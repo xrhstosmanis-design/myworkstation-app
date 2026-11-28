@@ -1,3 +1,4 @@
+import {AUTOMATIC_REPORT_RECIPIENT_LIMIT} from './report-recipients.js';
 import {readMonthlyConsumptionSupplement} from './consumption-monthly-report.js';
 import {readSettledMonthlySnapshotForReport} from './monthly-inventory-snapshot-repository.js';
 import {buildMonthlyInventorySummaryPayload} from './monthly-inventory-summary-email.js';
@@ -10,7 +11,7 @@ import {buildAutomaticSupplierPayload,completedSupplierReportMonth} from './supp
 import {invoiceAuditEmailPeriod} from './invoice-audit-email-period.js';
 import {createHash} from 'node:crypto';
 import {lockAutomaticReportBoundary} from './automatic-report-lock-boundary.js';
-import {automaticReportConfigurationSchema} from './automatic-report-settings.js';
+import {automaticReportConfigurationSchema,monthlyTurnoverDefault} from './automatic-report-settings.js';
 import {cashPreviewPeriod,completedReportPeriod,reportScheduleAllows} from './automatic-report-policy.js';
 import {readAutomaticCashPreviewInTransaction} from './automatic-report-source.js';
 import {buildAutomaticCashPayload,buildDailyCashMorningNotice} from './automatic-report-cash-payload.js';
@@ -40,11 +41,10 @@ export function cashGrantPeriodStart(grant,frequency){
     grant.grantedAt&&iso(grant.createdAt)<iso(grant.grantedAt)&&iso(grant.grantedAt)<=notBefore)return iso(grant.createdAt);
  return notBefore;
 }
-export function includesScheduledMonthlyTurnover({frequency,storeId},env){
- return frequency==='MONTHLY'&&(
-  storeId===env.MONTHLY_TURNOVER_REPORT_STORE_ID||
-  storeId===env.MONTHLY_TURNOVER_SCHEDULED_LAB_STORE_ID
- );
+export function includesScheduledMonthlyTurnover({frequency,storeId},env,configuration){
+ if(frequency!=='MONTHLY')return false;
+ const storePreference=configuration?.deliverySchedules?.cashMonthly?.includeTurnover;
+ return storePreference??monthlyTurnoverDefault(storeId,env);
 }
 export function createAutomaticReportEligibilityReader({activationProvider,persistence,reportType='CASH',env=process.env}){
  if(typeof activationProvider!=='function'||!persistence)throw new TypeError('Trusted dispatch dependencies required');
@@ -80,10 +80,11 @@ export function createAutomaticReportEligibilityReader({activationProvider,persi
   const [settings]=await tx.$queryRaw`SELECT "configurationJson","version" FROM "AutomaticReportSettings" WHERE "companyId"=${scope.companyId} AND "storeId"=${scope.storeId} FOR SHARE NOWAIT`;
   if(!nonCash&&(!settings||!Number.isSafeInteger(settings.version)||settings.version<1))hold();
   const configuration=settings?automaticReportConfigurationSchema.parse(settings.configurationJson):null;
+  if(!nonCash&&!configuration.terminals.length)hold();
   if(final?configuration.deliverySchedules?.cashDaily?.enabled===false:!reportScheduleAllows(new Date(now),reportType,scope.frequency,configuration))hold();
   const authorization=await persistence.readLockedDispatchAuthorization(tx,{companyId:scope.companyId,storeId:scope.storeId,now,activation:control,...(nonCash?{reportType}:{})});
   const {policy,grant,recipients}=authorization||{};
-  if(!policy||!grant||!Array.isArray(recipients)||!recipients.length||recipients.length>5||policy.dispatchEnabled!==true||policy.allowsProvisional!==true||grant.active!==true||grant.revokedAt||principal?.role!=='SUPER_ADMIN'||principal.id!==grant.principalId||String(principal.sessionVersion)!==String(grant.principalSessionVersion)||policy.lifecycleGeneration!==lifecycle.generation||grant.lifecycleGeneration!==lifecycle.generation||!policy.allowedFrequencies?.includes(scope.frequency)||!grant.allowedFrequencies?.includes(scope.frequency))hold();
+  if(!policy||!grant||!Array.isArray(recipients)||!recipients.length||recipients.length>AUTOMATIC_REPORT_RECIPIENT_LIMIT||policy.dispatchEnabled!==true||policy.allowsProvisional!==true||grant.active!==true||grant.revokedAt||principal?.role!=='SUPER_ADMIN'||principal.id!==grant.principalId||String(principal.sessionVersion)!==String(grant.principalSessionVersion)||policy.lifecycleGeneration!==lifecycle.generation||grant.lifecycleGeneration!==lifecycle.generation||!policy.allowedFrequencies?.includes(scope.frequency)||!grant.allowedFrequencies?.includes(scope.frequency))hold();
   safe(policy.revision);safe(grant.revision);
   const month=supplier||monthlyInventory?completedSupplierReportMonth(new Date(now)):null;
   const monthBoundary=value=>new Date(Date.parse(invoiceAuditEmailPeriod(value).nominalScheduledAt)+60000);
@@ -139,7 +140,7 @@ export function createAutomaticReportEligibilityReader({activationProvider,persi
   else{
    const preview=await readAutomaticCashPreviewInTransaction(tx,{actorId:principal.id,companyId:scope.companyId,storeId:scope.storeId,day:period.fromDay,frequency:scope.frequency,configuration,settingsVersion:settings.version,now:new Date(now),requireFinal:final});
    if(configuration.reviewedReconciliation===true&&preview.reviewedCash?.generation!==lifecycle.generation)hold();
-   if (includesScheduledMonthlyTurnover(scope,env)) {
+   if (includesScheduledMonthlyTurnover(scope,env,configuration)) {
      const turnoverScope = {
        companyId: scope.companyId,
        storeId: scope.storeId,

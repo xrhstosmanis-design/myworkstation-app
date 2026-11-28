@@ -1,3 +1,4 @@
+import {AUTOMATIC_REPORT_RECIPIENT_LIMIT} from './report-recipients.js';
 import {randomBytes,createHash,timingSafeEqual} from 'node:crypto';
 import {z} from 'zod';
 const fail=(status,code,message='Η ενέργεια αναφοράς δεν ολοκληρώθηκε.')=>{throw Object.assign(new Error(message),{status,code})};
@@ -54,7 +55,7 @@ export function createRecipientManagement({mutate,sendVerification}){
  const saveRecipient=(scope,input)=>mutate(scope,async({tx,scope:s,now})=>{
   const email=z.string().trim().toLowerCase().email().max(254).parse(input.email);if(/[,;\r\n]/.test(email))fail(400,'REPORT_RECIPIENT_INVALID');
   const rows=await tx.$queryRaw`SELECT "recipientId" FROM "AutomaticReportRecipient" WHERE "companyId"=${s.companyId} AND "storeId"=${s.storeId} AND "revokedAt" IS NULL ORDER BY "recipientId" FOR UPDATE`;
-  if(!input.recipientId){expected(0,input.expectedVersion);if(rows.length>=5)fail(409,'REPORT_RECIPIENT_LIMIT');
+  if(!input.recipientId){expected(0,input.expectedVersion);if(rows.length>=AUTOMATIC_REPORT_RECIPIENT_LIMIT)fail(409,'REPORT_RECIPIENT_LIMIT');
    const [previous]=await tx.$queryRaw`SELECT *,"version"::text AS "version" FROM "AutomaticReportRecipient" WHERE "companyId"=${s.companyId} AND "storeId"=${s.storeId} AND "email"=${email} FOR UPDATE`;
    if(previous){if(!previous.revokedAt)fail(409,'REPORT_RECIPIENT_EXISTS');await invalidateStoreDispatchRecipients(tx,s,{beforeEmails:[],afterEmails:[email],now});await tx.$executeRaw`UPDATE "AutomaticReportRecipient" SET "revokedAt"=NULL,"revokedBy"=NULL WHERE "companyId"=${s.companyId} AND "storeId"=${s.storeId} AND "recipientId"=${previous.recipientId}`;return {recipientId:previous.recipientId,version:Number(increment(previous.version)),email,verifiedAt:null}}
    const id=randomBytes(16).toString('hex');await tx.$executeRaw`INSERT INTO "AutomaticReportRecipient" ("recipientId","companyId","storeId","email","createdBy","createdAt","updatedBy","updatedAt") VALUES (${id},${s.companyId},${s.storeId},${email},${s.actorId},${now},${s.actorId},${now})`;return {recipientId:id,version:1,email,verifiedAt:null}}

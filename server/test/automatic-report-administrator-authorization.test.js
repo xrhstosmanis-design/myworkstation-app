@@ -43,3 +43,19 @@ test('supplier approval writes only monthly records for its report type',async()
   assert.ok(query.values.includes('SUPPLIER_COMPARISON'));
  }
 });
+
+test('SuperAdmin can add the sixth recipient and the seventh cannot create a record',async()=>{
+ const {recipient:template}=proof();
+ const writes=[];
+ const tx={$queryRaw:async()=>[],$executeRaw:async(strings,...values)=>writes.push(Prisma.sql(strings,...values))};
+ const context={tx,scope:{actorId:'admin',companyId:'c',storeId:'s'},actor:{id:'admin',role:'SUPER_ADMIN',sessionVersion:1},records:{recipients:Array.from({length:5},(_,i)=>({recipient:{...template,recipientId:'r'+i,email:'owner'+i+'@example.invalid'},consent:null}))},generation:'3',activation:{valid:true,enabled:true,epoch:'epoch',activationFingerprint:'fingerprint',issuedAt:'2026-11-01T00:00:00Z',notBefore:'2026-11-01T00:00:00Z'},now:new Date('2026-11-16T21:00:00Z')};
+ const input={email:'sixth@example.invalid',expectedRecipientVersion:0,expectedAuthorizationRevision:0,expectedGrantRevision:0,expectedPolicyRevision:0,allowedFrequencies:['DAILY'],explicitAuthorization:true};
+ const result=await authorizeAdministratorRecipient(context,input);
+ assert.equal(result.saved,true);
+ assert.match(writes[0].text,/^INSERT INTO "AutomaticReportRecipient"/);
+ assert.ok(writes[0].values.includes(input.email));
+ context.records.recipients.push({recipient:{...template,recipientId:result.recipientId,email:input.email},consent:null});
+ const before=writes.length;
+ await assert.rejects(authorizeAdministratorRecipient(context,{...input,email:'seventh@example.invalid'}),{code:'REPORT_RECIPIENT_LIMIT'});
+ assert.equal(writes.length,before);
+});

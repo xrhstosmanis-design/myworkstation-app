@@ -148,7 +148,7 @@ test('event automation refuses an unselected lifecycle profile before reading li
  }
 });
 
-test('scheduled monthly turnover preserves the existing store and admits only the independently configured LAB',()=>{
+test('scheduled monthly turnover preserves legacy defaults and accepts a store-specific preference',()=>{
  const env={MONTHLY_TURNOVER_REPORT_STORE_ID:'production',MONTHLY_TURNOVER_SCHEDULED_LAB_STORE_ID:'lab',MONTHLY_TURNOVER_LAB_STORE_ID:'manual-lab'};
  for(const storeId of ['production','lab']){
   assert.equal(includesScheduledMonthlyTurnover({storeId,frequency:'MONTHLY'},env),true);
@@ -156,6 +156,11 @@ test('scheduled monthly turnover preserves the existing store and admits only th
  }
  for(const storeId of ['other','manual-lab'])assert.equal(includesScheduledMonthlyTurnover({storeId,frequency:'MONTHLY'},env),false);
  assert.equal(includesScheduledMonthlyTurnover({storeId:'lab',frequency:'MONTHLY'},{}),false);
+ const include={deliverySchedules:{cashMonthly:{includeTurnover:true}}};
+ const exclude={deliverySchedules:{cashMonthly:{includeTurnover:false}}};
+ assert.equal(includesScheduledMonthlyTurnover({storeId:'other',frequency:'MONTHLY'},env,include),true);
+ assert.equal(includesScheduledMonthlyTurnover({storeId:'other',frequency:'WEEKLY'},env,include),false);
+ assert.equal(includesScheduledMonthlyTurnover({storeId:'production',frequency:'MONTHLY'},env,exclude),false);
 });
 
 test('adding monthly authority preserves daily dispatch without backdating the monthly cutoff',async()=>{

@@ -2,6 +2,7 @@
 import {readFileSync} from 'node:fs';
 import {createHash} from 'node:crypto';
 import {inspectReportSecurityCatalogue,projectReportSecurityCatalogue} from './automatic-report-security-compatibility.js';
+import {withMonthlyInventorySummaryConsent} from './automatic-report-event-schema.js';
 const bytes=readFileSync(new URL('../../../ops/backup/lifecycle/report-security-profile.proposed.json',import.meta.url),'utf8');
 const deepFreeze=value=>{if(value&&typeof value==='object'){for(const child of Object.values(value))deepFreeze(child);Object.freeze(value)}return value};
 export const reportSecurityDefinition=deepFreeze(JSON.parse(bytes));
@@ -18,11 +19,22 @@ export function withReportSecurityCompatibility(base){
 export function assertReportSecurityProfile(manifest){
  const d=definition(),base=structuredClone(manifest);
  if(base.executionDisabled!==true||JSON.stringify(base.reportSecurityCompatibility)!==JSON.stringify({format:d.format,definitionSha256:reportSecurityDefinitionHash}))fail();
+ const monthlyInventorySuffix='__MONTHLY_INVENTORY_SUMMARY_V1';
+ const includesMonthlyInventory=base.id.endsWith(monthlyInventorySuffix);
+ if(includesMonthlyInventory){
+  const guard=base.valueGuards.find(value=>value.table==='AutomaticReportEventConsent'&&value.column==='reportType');
+  if(guard?.allowed.pop()!=='MONTHLY_INVENTORY_SUMMARY')fail();
+  base.id=base.id.slice(0,-monthlyInventorySuffix.length);
+ }
  delete base.reportSecurityCompatibility;base.id=base.id.replace(/__REVIEWED_REPORT_SECURITY_V1$/,'');
  if(JSON.stringify(base.preservedReportSecurityTables)!==JSON.stringify([d.table]))fail();delete base.preservedReportSecurityTables;
  if(base.knownTables.pop()!==d.table||JSON.stringify(base.knownColumns[d.table])!==JSON.stringify(d.columns))fail();delete base.knownColumns[d.table];
  for(const column of [...d.reviewedColumns].reverse())if(base.reviewedColumns.pop()!==column)fail();
- if(hash(base)!==d.sourcePlanHash||JSON.stringify(withReportSecurityCompatibility(base))!==JSON.stringify(manifest))fail();return base;
+ if(hash(base)!==d.sourcePlanHash)fail();
+ const secured=withReportSecurityCompatibility(base);
+ const expected=includesMonthlyInventory?withMonthlyInventorySummaryConsent(secured):secured;
+ if(JSON.stringify(expected)!==JSON.stringify(manifest))fail();
+ return base;
 }
 export async function inspectReportSecurityProfile(tx,schema){
  if(typeof schema!=='string'||!schema)fail();

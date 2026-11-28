@@ -1,5 +1,7 @@
 import { z } from "zod";
 
+export const AUTOMATIC_REPORT_RECIPIENT_LIMIT=6;
+
 export function normalizeReportRecipients(value){
   return [...new Set((Array.isArray(value)?value:[value]).flatMap(item=>String(item||"").split(/[,;]/)).map(item=>item.trim().toLowerCase()).filter(Boolean))];
 }

@@ -51,10 +51,10 @@ function ReportDispatchManager(props){
  return <>
   <div role="group" aria-label="Τύπος αυτόματης αναφοράς">
    <button type="button" aria-pressed={type==='CASH'} onClick={()=>setType('CASH')}>Αναφορές ταμείου</button>
-   {props.company.name==='MYWORKSTATION LAB'&&props.store.name==='ΕΡΓΑΣΤΗΡΙΟ ΔΟΚΙΜΩΝ'&&<button type="button" aria-pressed={supplier} onClick={()=>setType('SUPPLIER_COMPARISON')}>Μηνιαία σύγκριση προμηθευτών</button>}
+   <button type="button" aria-pressed={supplier} onClick={()=>setType('SUPPLIER_COMPARISON')}>Μηνιαία σύγκριση προμηθευτών</button>
    <button type="button" aria-pressed={type==='PROMOTION_RESULT'} onClick={()=>setType('PROMOTION_RESULT')}>Αποτελέσματα προσφορών</button>
    <button type="button" aria-pressed={type==='INVENTORY_RESULT'} onClick={()=>setType('INVENTORY_RESULT')}>Αποτελέσματα απογραφής</button>
-   {props.company.name==='MYWORKSTATION LAB'&&props.store.name==='ΕΡΓΑΣΤΗΡΙΟ ΔΟΚΙΜΩΝ'&&<button type="button" aria-pressed={monthlyInventory} onClick={()=>setType('MONTHLY_INVENTORY_SUMMARY')}>Μηνιαία σύνοψη απογραφής</button>}
+   <button type="button" aria-pressed={monthlyInventory} onClick={()=>setType('MONTHLY_INVENTORY_SUMMARY')}>Μηνιαία σύνοψη απογραφής</button>
   </div>
   <ReportEventInstallationManager {...props}/>
   <ReportDispatchSettings key={type} monthlyInventory={monthlyInventory} supplier={supplier} event={['PROMOTION_RESULT','INVENTORY_RESULT'].includes(type)} inventory={type==='INVENTORY_RESULT'} {...props}/>
@@ -86,13 +86,18 @@ function ReportDispatchSettings({company,store,request,supplier=false,event=fals
  const setToken=(id,kind,value)=>setTokens(old=>({...old,[`${id}:${kind}`]:value}));
  const storeData=data?.scope===scope?data.result:null;
  const policy=storeData?.policy,grant=storeData?.grant;
+ const activeRecipients=storeData?.recipients?.filter(({recipient})=>!recipient.revokedAt)??[];
+ const recipientLimit=storeData?.recipientLimit??5;
+ const existingRecipient=activeRecipients.find(({recipient})=>recipient.email===email.trim().toLowerCase());
+ const canAddRecipient=activeRecipients.length<recipientLimit;
+ const canAuthorizeEmail=Boolean(email.trim()&&selected.length&&(existingRecipient||canAddRecipient));
  const authorize=(address,entry)=>mutate('/recipients/authorize',{
   email:address,...(entry?{recipientId:entry.recipient.recipientId}:{}),expectedRecipientVersion:entry?.recipient.version||0,
   expectedAuthorizationRevision:entry?.consent?.revision||0,expectedGrantRevision:grant?.revision||0,expectedPolicyRevision:policy?.revision||0,
   allowedFrequencies:selected,explicitAuthorization:true
  },r=>r.externalActivationEnabled?'Ο παραλήπτης εγκρίθηκε. Η αυτόματη αποστολή ενεργοποιήθηκε για επιλέξιμες περιόδους. Δεν στάλθηκε πρόσκληση.':'Η έγκριση και οι περίοδοι αποθηκεύτηκαν. Η κεντρική αποστολή είναι κλειστή. Δεν στάλθηκε πρόσκληση.');
  return <section className="report-settings-dispatch" aria-label="Αυτόματες αποστολές αναφορών" style={{borderTop:'1px solid #cbd5e1',marginTop:20,paddingTop:16}}>
-  <h3>{monthlyInventory?'Μηνιαία σύνοψη απογραφής':inventory?'Αποτελέσματα απογραφής':event?'Αποτελέσματα προσφορών':supplier?'Μηνιαία σύγκριση προμηθευτών LAB':'Αυτόματες αποστολές'}</h3>
+  <h3>{monthlyInventory?'Μηνιαία σύνοψη απογραφής':inventory?'Αποτελέσματα απογραφής':event?'Αποτελέσματα προσφορών':supplier?'Μηνιαία σύγκριση προμηθευτών':'Αυτόματες αποστολές'}</h3>
   <p>Κατάστημα: <strong>{store.name}</strong>. Οι αναφορές είναι προσωρινές· δεν αποτελούν οικονομική πιστοποίηση ή χρέωση εργαζομένου.</p>
   {error&&<p role="alert">{error}</p>}{message&&<p role="status">{message}</p>}
   {!storeData&&!error&&<p>Ανάγνωση κατάστασης αποστολών…</p>}
@@ -102,7 +107,7 @@ function ReportDispatchSettings({company,store,request,supplier=false,event=fals
    <p>Δεν αποστέλλονται παλιές ή ελλιπείς περίοδοι. Έναρξη επιτρεπόμενης περιόδου από {stamp(grant?.notBefore||storeData.activation?.notBefore)}. Οι αβέβαιες αποστολές δεν επαναλαμβάνονται αυτόματα.</p>
    <fieldset disabled={busy}>
     <legend>Περίοδοι και άδεια αποστολής</legend>
-    {scoped?<p>{monthlyInventory?'Αυτόματη αποστολή μετά την ολοκλήρωση της μηνιαίας καταγραφής αποθέματος.':inventory?'Αυτόματη αποστολή αποτελεσμάτων μετά από κάθε επιλέξιμη οριστικοποιημένη απογραφή.':event?'Αυτόματη αποστολή μετά τη λήξη κάθε επιλέξιμης προσφοράς.':'Μηνιαία αποστολή για το Εργαστήριο Δοκιμών.'}</p>:<>
+    {scoped?<p>{monthlyInventory?'Αυτόματη αποστολή μετά την ολοκλήρωση της μηνιαίας καταγραφής αποθέματος.':inventory?'Αυτόματη αποστολή αποτελεσμάτων μετά από κάθε επιλέξιμη οριστικοποιημένη απογραφή.':event?'Αυτόματη αποστολή μετά τη λήξη κάθε επιλέξιμης προσφοράς.':'Μηνιαία σύγκριση για τις ολοκληρωμένες αγορές του συγκεκριμένου καταστήματος.'}</p>:<>
     {frequencies.map(([value,label])=><label key={value} style={{display:'inline-block',marginRight:16}}><input type="checkbox" checked={selected.includes(value)} onChange={e=>setSelected(old=>e.target.checked?[...old,value]:old.filter(x=>x!==value))}/>{label}</label>)}
     <label style={{display:'block',margin:'12px 0'}}><input type="checkbox" checked={ack} onChange={e=>setAck(e.target.checked)}/>Εξουσιοδοτώ την αυτόματη αποστολή προσωρινών αναφορών μόνο για αυτό το κατάστημα και τις επιλεγμένες περιόδους.</label>
     <button type="button" disabled={!ack||!selected.length} onClick={()=>mutate('/grant',{expectedRevision:grant?.revision||0,active:true,allowedFrequencies:selected,explicitAuthorization:true},'Η εξουσιοδότηση αποθηκεύτηκε. Απαιτείται και εγκεκριμένος παραλήπτης.','PUT')}>Αποθήκευση εξουσιοδότησης</button>{' '}
@@ -111,13 +116,14 @@ function ReportDispatchSettings({company,store,request,supplier=false,event=fals
    </fieldset>
    <fieldset disabled={busy} style={{marginTop:16}}>
     <legend>Παραλήπτες αυτόματων αναφορών</legend>
+    <p>Ενεργοί παραλήπτες {activeRecipients.length} από {recipientLimit}.</p>
     <p>Ως Super Admin καταχώρισε το email και πάτησε «Αποθήκευση και ενεργοποίηση». Με αυτή την ενέργεια εγκρίνεις την αποστολή των αναφορών αυτού του καταστήματος στον συγκεκριμένο παραλήπτη, για τις επιλεγμένες περιόδους. Δεν απαιτείται πρόσκληση ή κωδικός. Οι αυτόματες αναφορές χρησιμοποιούν την ίδια αποθηκευμένη λίστα παραληπτών.</p>
     <label>Νέο email<input aria-label="Νέο email αυτόματων αναφορών" type="email" maxLength={254} value={email} onChange={e=>setEmail(e.target.value)}/></label>
-    <button type="button" disabled={!email||!selected.length} onClick={()=>authorize(email,storeData.recipients?.find(x=>!x.recipient.revokedAt&&x.recipient.email===email.trim().toLowerCase()))}>Αποθήκευση και ενεργοποίηση</button>
+    <button type="button" disabled={!canAuthorizeEmail} onClick={()=>authorize(email,existingRecipient)}>Αποθήκευση και ενεργοποίηση</button>
     {!scoped&&<details><summary>Προαιρετική πρόσκληση παραλήπτη</summary>
-    <button type="button" disabled={!email||!selected.length} onClick={()=>{const existing=storeData.recipients?.find(x=>!x.recipient.revokedAt&&x.recipient.email===email.trim().toLowerCase())?.recipient;mutate('/invitations',{email,expectedVersion:existing?.version||0,...(existing?{recipientId:existing.recipientId}:{}),allowedFrequencies:selected},r=>r.alreadyConfirmed?'Η υπάρχουσα έγκριση του παραλήπτη διατηρήθηκε. Δεν στάλθηκε νέα πρόσκληση.':'Η πρόσκληση στάλθηκε. Ο παραλήπτης επιβεβαιώνει από το email του.')}}>Αποθήκευση email</button>
+    <button type="button" disabled={!canAuthorizeEmail} onClick={()=>{const existing=existingRecipient?.recipient;mutate('/invitations',{email,expectedVersion:existing?.version||0,...(existing?{recipientId:existing.recipientId}:{}),allowedFrequencies:selected},r=>r.alreadyConfirmed?'Η υπάρχουσα έγκριση του παραλήπτη διατηρήθηκε. Δεν στάλθηκε νέα πρόσκληση.':'Η πρόσκληση στάλθηκε. Ο παραλήπτης επιβεβαιώνει από το email του.')}}>Αποθήκευση email</button>
     <details><summary>Παλαιά επιβεβαίωση με κωδικό</summary>
-    <button type="button" disabled={!email||storeData.recipients?.filter(x=>!x.recipient.revokedAt).length>=5} onClick={()=>mutate('/recipients',{email,expectedVersion:0},'Ο παραλήπτης προστέθηκε χωρίς επιβεβαίωση.','PUT')}>Προσθήκη παραλήπτη</button>
+    <button type="button" disabled={!email.trim()||!canAddRecipient} onClick={()=>mutate('/recipients',{email,expectedVersion:0},'Ο παραλήπτης προστέθηκε χωρίς επιβεβαίωση.','PUT')}>Προσθήκη παραλήπτη</button>
     </details>
     </details>}
     {(storeData.recipients||[]).map(({recipient:r,consent,authorization,authorizationBasis})=><div key={r.recipientId} style={{padding:'14px 0',borderTop:'1px solid #e2e8f0'}}>

@@ -50,6 +50,29 @@ test('actual dispatcher/repository/driver sends only after committed attempt and
  const h=fixture();let sends=0;const d=createAutomaticReportDispatcher({...h,clock:()=>NOW,sendMail:async m=>{sends++;assert.equal([...h.slots.values()][0].status,'ATTEMPTING');assert.equal(h.events.at(-1),'commit');assert.match(m.subject,/Προσωρινή/);return{accepted:[m.to],rejected:[],messageId:'synthetic'}}});
  const result=await d.dispatch(scope);assert.equal(result.attempted,1);assert.equal(result.outcomes[0].outcome,'ACCEPTED');assert.equal([...h.slots.values()][0].status,'ACCEPTED');await d.dispatch(scope);assert.equal(sends,1);
 });
+test('six authorized addresses each receive one delivery and excess recipients hold dispatch',async()=>{
+ const h=fixture();
+ const [template]=h.auth.recipients;
+ h.auth.recipients=Array.from({length:6},(_,index)=>({
+  recipient:{...template.recipient,recipientId:'r'+index,email:'recipient'+index+'@example.invalid'},
+  consent:{...template.consent}
+ }));
+ const sent=[];
+ const dispatcher=createAutomaticReportDispatcher({...h,clock:()=>NOW,sendMail:async message=>{
+  sent.push(message.to);
+  return {accepted:[message.to],rejected:[],messageId:'six-recipient-'+sent.length};
+ }});
+ const expected=h.auth.recipients.map(({recipient})=>recipient.email);
+ const delivered=await dispatcher.dispatch(scope);
+ assert.equal(delivered.attempted,6);
+ assert.ok(delivered.outcomes.every(result=>result.outcome==='ACCEPTED'));
+ assert.deepEqual(sent,expected);
+ assert.equal((await dispatcher.dispatch(scope)).attempted,0);
+ assert.deepEqual(sent,expected);
+ h.auth.recipients.push(template);
+ assert.equal((await dispatcher.dispatch(scope)).status,'HOLD');
+ assert.deepEqual(sent,expected);
+});
 test('default OFF and source HOLD cannot reach SMTP',async()=>{
  const h=fixture();let sends=0;const d=createAutomaticReportDispatcher({...h,clock:()=>NOW,sendMail:async()=>{sends++}});h.setControl({...control,enabled:false});assert.equal((await d.dispatch(scope)).status,'OFF');assert.equal(h.events.length,0);
  h.setControl(control);h.rows[1].status='OPEN';assert.equal((await d.dispatch(scope)).status,'HOLD');assert.equal(sends,0);
@@ -87,4 +110,14 @@ test('monthly supplier dispatch stores SMTP acceptance and does not resend on an
  assert.equal(messages[0].to,'recipient@example.invalid');
  assert.match(messages[0].subject,/Σύγκριση προμηθευτών 2026-11/);
  assert.match(messages[0].text,/Πρώτος.*Χαμηλότερο συγκρίσιμο κόστος/);
+});
+
+test('store with only an 08:00 schedule cannot produce a cash email without configured terminals',async()=>{
+ const h=fixture(), sent=[];
+ h.configuration.terminals=[];
+ h.configuration.deliverySchedules={cashDaily:{enabled:true,sendTime:'08:00'}};
+ const dispatcher=createAutomaticReportDispatcher({...h,clock:()=>NOW,sendMail:async message=>sent.push(message)});
+ assert.equal((await dispatcher.dispatch(scope)).status,'HOLD');
+ assert.equal(h.slots.size,0);
+ assert.deepEqual(sent,[]);
 });
