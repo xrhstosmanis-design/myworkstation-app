@@ -14,6 +14,8 @@ Owner /root / feat/sales-product-search-actions-20261128, same page continuation
 
 ## 27/11/2026 — Διανομή υπογεγραμμένου Android Chat 0.1.19 — LAB
 
+- 28/11/2026 · [Υπογεγραμμένο Android Chat 0.1.20](CHANGES/2026-11-28-android-chat-020-publication.md).
+
 Δημοσίευση του ελεγμένου APK από το signing run 46067143226. [Checkpoint](CHANGES/2026-11-27-chat-android-019-distribution.md).
 
 ## 27/11/2026 23:48 Athens — branding and sales fields / TECHNICALLY INSTALLED / AWAITING USER VISUAL
