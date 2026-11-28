@@ -1,9 +1,11 @@
+import {AUTOMATIC_EVENT_REPORTS,INVOICE_STOCK_EXCLUSION_REPORT} from './automatic-report-kinds.js';
+import {readInvoiceStockExclusionEvent,buildAutomaticInvoiceStockExclusionPayload} from './invoice-stock-exclusion-report.js';
 import {AUTOMATIC_REPORT_RECIPIENT_LIMIT} from './report-recipients.js';
 import {readMonthlyConsumptionSupplement} from './consumption-monthly-report.js';
 import {readSettledMonthlySnapshotForReport} from './monthly-inventory-snapshot-repository.js';
 import {buildMonthlyInventorySummaryPayload} from './monthly-inventory-summary-email.js';
 import {monthlyInventorySnapshotPeriod} from './monthly-inventory-snapshot-period.js';
-import {automaticReportEventLifecycleReady,monthlyInventorySummaryLifecycleReady} from './automatic-report-event-schema.js';
+import {automaticReportEventLifecycleReady,invoiceStockExclusionLifecycleReady,monthlyInventorySummaryLifecycleReady} from './automatic-report-event-schema.js';
 import {readInventoryResultEvent,buildAutomaticInventoryPayload} from './inventory-result-email.js';
 import {readPromotionResultEvent,buildAutomaticPromotionPayload} from './promotion-result-email.js';
 import {readDailyTurnover,readShiftTurnover} from './daily-turnover-report.js';
@@ -48,10 +50,11 @@ export function includesScheduledMonthlyTurnover({frequency,storeId},env,configu
 }
 export function createAutomaticReportEligibilityReader({activationProvider,persistence,reportType='CASH',env=process.env}){
  if(typeof activationProvider!=='function'||!persistence)throw new TypeError('Trusted dispatch dependencies required');
- if(!['CASH','SUPPLIER_COMPARISON','PROMOTION_RESULT','INVENTORY_RESULT','MONTHLY_INVENTORY_SUMMARY'].includes(reportType))throw new TypeError('Unsupported report type');
+ if(!['CASH','SUPPLIER_COMPARISON','MONTHLY_INVENTORY_SUMMARY',...AUTOMATIC_EVENT_REPORTS].includes(reportType))throw new TypeError('Unsupported report type');
  const supplier=reportType==='SUPPLIER_COMPARISON',promotion=reportType==='PROMOTION_RESULT',inventory=reportType==='INVENTORY_RESULT';
  const monthlyInventory=reportType==='MONTHLY_INVENTORY_SUMMARY';
- const eventReport=promotion||inventory;
+ const invoice=reportType===INVOICE_STOCK_EXCLUSION_REPORT;
+ const eventReport=AUTOMATIC_EVENT_REPORTS.includes(reportType);
  const nonCash=supplier||monthlyInventory||eventReport;
  const moduleKey=nonCash?'INVENTORY':'CASH_CONTROL';
  async function context(tx,raw,now,{inspectPapers=false}={}){
@@ -59,7 +62,7 @@ export function createAutomaticReportEligibilityReader({activationProvider,persi
   const final=scope.stage==='FINAL';
   const twoPhase=env.CASH_TWO_PHASE_DAILY_EMAIL==='true';
   if(final&&(nonCash||!twoPhase))hold();
-  if(eventReport&&!automaticReportEventLifecycleReady(env)||monthlyInventory&&!monthlyInventorySummaryLifecycleReady(env))hold();
+  if(eventReport&&!automaticReportEventLifecycleReady(env)||invoice&&!invoiceStockExclusionLifecycleReady(env)||monthlyInventory&&!monthlyInventorySummaryLifecycleReady(env))hold();
   if((supplier||monthlyInventory)&&scope.frequency!=='MONTHLY'||eventReport&&scope.frequency!=='EVENT'||!eventReport&&scope.frequency==='EVENT')hold();
   const control=activationProvider();if(!control?.valid||!control.enabled)hold();
   const lifecycle=await lockAutomaticReportBoundary(tx,scope);
@@ -94,7 +97,8 @@ export function createAutomaticReportEligibilityReader({activationProvider,persi
    const previous=completedSupplierReportMonth(Date.parse(month+'-15T12:00:00Z'));
    return {from:monthBoundary(previous),to:monthBoundary(month)};
   }
-  const event=inventory?await readInventoryResultEvent(tx,{...scope,now}):promotion?await readPromotionResultEvent(tx,{...scope,now}):null;
+  const eventReader=invoice?readInvoiceStockExclusionEvent:inventory?readInventoryResultEvent:promotion?readPromotionResultEvent:null;
+  const event=eventReader?await eventReader(tx,{...scope,now}):null;
   const period=eventReport?{from:new Date(event.from),to:new Date(event.to)}:monthlyInventory
    ? inventoryMonthPeriod(month)
    :supplier
@@ -134,6 +138,7 @@ export function createAutomaticReportEligibilityReader({activationProvider,persi
    if(!receipt)hold();
    payload=buildMonthlyInventorySummaryPayload(receipt,{...scope,storeName:store.name,issueMonth:month,period:{from,to},settingsVersion});
   }
+  else if(invoice)payload=buildAutomaticInvoiceStockExclusionPayload(event,{...scope,storeName:store.name,period:{from,to},settingsVersion});
   else if(inventory)payload=await buildAutomaticInventoryPayload(tx,{...scope,storeName:store.name,period:{from,to},settingsVersion,now});
   else if(promotion)payload=await buildAutomaticPromotionPayload(tx,{...scope,storeName:store.name,period:{from,to},settingsVersion,now});
   else if(supplier)payload=await buildAutomaticSupplierPayload(tx,{...scope,storeName:store.name,month,period:{from,to},settingsVersion});

@@ -1,3 +1,7 @@
+import {Prisma} from '@prisma/client';
+import {INVOICE_STOCK_EXCLUSION_REPORT} from './automatic-report-kinds.js';
+import {invoiceStockExclusionLifecycleReady} from './automatic-report-event-schema.js';
+
 const singleLine=value=>String(value??"").replace(/[\r\n]+/g," ").trim();
 
 export function buildInvoiceStockExclusionEmail(notice){
@@ -38,13 +42,20 @@ export async function resolveInvoiceStockExclusionRecipient(tx,companyId,storeId
   return owners.length===1?owners[0].email:null;
 }
 
-export async function dispatchInvoiceStockExclusionEmail(db,{send,resolveRecipient=resolveInvoiceStockExclusionRecipient}){
+export async function dispatchInvoiceStockExclusionEmail(db,{send,resolveRecipient=resolveInvoiceStockExclusionRecipient,scopedDelivery=false}){
   return db.$transaction(async tx=>{
+    // A scoped policy is durable even if paused. Its stores never fall back
+    // to the legacy owner-only transport after choosing scoped delivery.
+    const excludeScoped=scopedDelivery?Prisma.sql`AND NOT EXISTS (
+      SELECT 1 FROM "AutomaticReportDispatchPolicy" p
+      WHERE p."companyId"=e."companyId" AND p."storeId"=e."storeId"
+        AND p."reportType"=${INVOICE_STOCK_EXCLUSION_REPORT}
+    )`:Prisma.empty;
     const [notice]=await tx.$queryRaw`
-      SELECT * FROM "InvoiceStockExclusionEmail"
-      WHERE "sentAt" IS NULL AND "nextAttemptAt"<=NOW()
+      SELECT e.* FROM "InvoiceStockExclusionEmail" e
+      WHERE "sentAt" IS NULL AND "nextAttemptAt"<=NOW() ${excludeScoped}
       ORDER BY "nextAttemptAt","companyId","storeId","orderId","reopenVersion"
-      FOR UPDATE SKIP LOCKED LIMIT 1`;
+      FOR UPDATE OF e SKIP LOCKED LIMIT 1`;
     if(!notice)return "idle";
     let accepted=false;
     let messageId=null;
@@ -93,7 +104,7 @@ export function createInvoiceStockExclusionEmailScheduler({db,work,send}){
         schemaReady=true;
       }
       for(let i=0;i<10&&!work.stopping;i++){
-        if(await dispatchInvoiceStockExclusionEmail(db,{send})==="idle")break;
+        if(await dispatchInvoiceStockExclusionEmail(db,{send,scopedDelivery:invoiceStockExclusionLifecycleReady()})==="idle")break;
       }
     }finally{inflight=false}
   }

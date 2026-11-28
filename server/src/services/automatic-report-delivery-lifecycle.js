@@ -1,3 +1,4 @@
+import {AUTOMATIC_EVENT_REPORTS} from './automatic-report-kinds.js';
 import {createHash} from "node:crypto";
 
 // PURE METADATA MODEL ONLY. Trusted future adapters must freshly obtain the
@@ -46,13 +47,13 @@ function integer(value,min=1){if(!Number.isSafeInteger(value)||value<min)invalid
 function detached(value){return JSON.parse(JSON.stringify(value));}
 function frozen(value){if(value&&typeof value==="object"){for(const v of Object.values(value))frozen(v);Object.freeze(value);}return value;}
 const output=value=>frozen(detached(value));
-function inputKeys(value){return ["PROMOTION_RESULT","INVENTORY_RESULT"].includes(value?.reportType)?[...INPUT_KEYS,"eventId"]:Object.hasOwn(value??{},"stage")?[...INPUT_KEYS,"stage"]:INPUT_KEYS;}
+function inputKeys(value){return AUTOMATIC_EVENT_REPORTS.includes(value?.reportType)?[...INPUT_KEYS,"eventId"]:Object.hasOwn(value??{},"stage")?[...INPUT_KEYS,"stage"]:INPUT_KEYS;}
 function normalizeInput(value){
   safe(value);shape(value,inputKeys(value));const result={};
   result.companyId=text(value.companyId,"companyId");result.storeId=text(value.storeId,"storeId");
   const cash=value.reportType==="CASH"&&["DAILY","WEEKLY","MONTHLY"].includes(value.frequency);
   const monthlyReport=["SUPPLIER_COMPARISON","MONTHLY_INVENTORY_SUMMARY"].includes(value.reportType)&&value.frequency==="MONTHLY";
-  const promotionResult=["PROMOTION_RESULT","INVENTORY_RESULT"].includes(value.reportType)&&value.frequency==="EVENT";
+  const promotionResult=AUTOMATIC_EVENT_REPORTS.includes(value.reportType)&&value.frequency==="EVENT";
   if(!cash&&!monthlyReport&&!promotionResult)invalid("Unsupported report kind.");
   if(promotionResult)result.eventId=text(value.eventId,"eventId");
   if(Object.hasOwn(value,"stage")){
@@ -90,7 +91,7 @@ function normalizeInput(value){
 function slotId(input){
   // Versions/hashes deliberately excluded: editing a report/recipient setting
   // cannot create a second automatic-send permission for the same period.
-  const identity=["PROMOTION_RESULT","INVENTORY_RESULT"].includes(input.reportType)
+  const identity=AUTOMATIC_EVENT_REPORTS.includes(input.reportType)
     ?[input.companyId,input.storeId,input.reportType,input.eventId,input.recipient]
     :[input.companyId,input.storeId,input.reportType,input.frequency,input.periodFrom,input.periodTo,input.recipient];
   if(input.stage==="FINAL")identity.push(input.stage);

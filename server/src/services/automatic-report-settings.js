@@ -27,7 +27,8 @@ export const automaticReportConfigurationSchema=z.object({
     supplierMonthly:deliveryScheduleSchema.optional(),
     promotionResult:deliveryScheduleSchema.optional(),
     inventoryResult:deliveryScheduleSchema.optional(),
-    monthlyInventorySummary:deliveryScheduleSchema.optional()
+    monthlyInventorySummary:deliveryScheduleSchema.optional(),
+    invoiceStockExclusion:deliveryScheduleSchema.optional()
   }).strict().optional()
 }).strict().superRefine((config,ctx)=>{
   if(!config.terminals.length&&!config.dailySendTime&&!Object.keys(config.deliverySchedules??{}).length)ctx.addIssue({code:"custom",path:["terminals"],message:"Δήλωσε ταμεία ή αποθήκευσε πρόγραμμα αποστολών."});

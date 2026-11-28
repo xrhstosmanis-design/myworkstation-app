@@ -14,6 +14,9 @@ import {selectedStoreLifecycleManifest} from '../src/services/store-lifecycle-ma
 import {operationalReportCompatibilityDDL} from '../src/services/automatic-report-source-compatibility.js';
 import {reportColumnCompatibilityDDL} from '../src/services/automatic-report-column-compatibility.js';
 import {reportChatCompatibilityDDL} from '../src/services/automatic-report-chat-compatibility.js';
+import {listDueInvoiceStockExclusionEvents,readInvoiceStockExclusionEvent} from '../src/services/invoice-stock-exclusion-report.js';
+import {assertLifecycleMutation} from '../src/services/store-lifecycle-generation.js';
+import {dispatchInvoiceStockExclusionEmail} from '../src/services/invoice-stock-exclusion-email.js';
 
 const metadata=JSON.parse(readFileSync(new URL('./fixtures/ftext-full-schema-metadata-20261024.json',import.meta.url)));
 const q=value=>'"'+value.replaceAll('"','""')+'"';
@@ -312,6 +315,55 @@ test('native V3 to V4 security transition preserves global deny rows and all sou
    assert.deepEqual(withoutFences(after),withoutFences(before));
    assert.equal((await v5.install(actor,await request(v5))).transitionedEnrollments,0);
    assert.deepEqual(await snapshot(f),after);
+  });
+  await t.test('V5 to V6 adds the typed invoice-event route and preserves the prior source rows',async()=>{
+   const v6=createEvents(f.db,{sourceRevision:revision,enabled:true,profile:'REPORTS_ONLY_V5_TO_V6'});
+   const before=await snapshot(f);
+   const input=await request(v6);
+   assert.equal((await v6.install(actor,input)).transitionedEnrollments,3);
+   const after=await snapshot(f);
+   const withoutFences=data=>data.rows.filter(row=>row.table_name!=='StoreLifecycleFence');
+   assert.deepEqual(withoutFences(after),withoutFences(before));
+   assert.equal((await v6.install(actor,await request(v6))).transitionedEnrollments,0);
+
+   const now='2026-11-28T10:00:00.000Z';
+   const query={...scope,now};
+   const payload={orderId:'after-activation',postedAt:'2026-11-27T09:00:00.000Z',stockLineCount:0,excludedLines:[{quantity:1}]};
+   await f.db.$executeRaw`INSERT INTO "InvoiceStockExclusionEmail" ("companyId","storeId","orderId","reopenVersion","payload")
+    VALUES (${scope.companyId},${scope.storeId},${payload.orderId},0,${JSON.stringify(payload)}::jsonb),
+     (${scope.companyId},'sibling',${payload.orderId},0,${JSON.stringify(payload)}::jsonb),
+     (${scope.companyId},${scope.storeId},'too-early',0,${JSON.stringify({...payload,orderId:'too-early',postedAt:'2026-11-26T09:00:00.000Z'})}::jsonb)`;
+   assert.deepEqual(await listDueInvoiceStockExclusionEvents(f.db,query),[]);
+   const eventId='["after-activation", 0]';
+   const starts=new Date('2026-11-27T08:00:00.000Z');
+   await f.db.$transaction(async tx=>{
+    await assertLifecycleMutation(tx,scope,'7');
+    await tx.$executeRaw`INSERT INTO "AutomaticReportAutomationGrant" ("companyId","storeId","reportType","active","principalId",
+     "principalSessionVersion","allowedFrequencies","lifecycleGeneration","activationEpoch","activationFingerprint","notBefore",
+     "createdAt","grantedBy","grantedAt","updatedBy","updatedAt") VALUES (${scope.companyId},${scope.storeId},'INVOICE_STOCK_EXCLUSION',
+     true,${actor.id},1,ARRAY['EVENT'],7,'synthetic',${'a'.repeat(64)},${starts},${starts},${actor.id},${starts},${actor.id},${starts})`;
+    await tx.$executeRaw`INSERT INTO "AutomaticReportDispatchPolicy" ("companyId","storeId","reportType","dispatchEnabled",
+     "allowsProvisional","allowedFrequencies","lifecycleGeneration","updatedBy","updatedAt") VALUES
+     (${scope.companyId},${scope.storeId},'INVOICE_STOCK_EXCLUSION',false,true,ARRAY['EVENT'],7,${actor.id},${starts})`;
+   });
+   assert.deepEqual(await listDueInvoiceStockExclusionEvents(f.db,query),[{eventId}]);
+   assert.deepEqual(await listDueInvoiceStockExclusionEvents(f.db,{...query,storeId:'sibling'}),[]);
+   const event=await f.db.$transaction(tx=>readInvoiceStockExclusionEvent(tx,{...query,eventId}));
+   assert.deepEqual(event.payload,payload);
+   await assert.rejects(f.db.$transaction(tx=>readInvoiceStockExclusionEvent(tx,{...query,storeId:'foreign',eventId})),{code:'REPORT_DISPATCH_HOLD'});
+   await f.db.$executeRaw`UPDATE "InvoiceStockExclusionEmail" SET "attempts"=1 WHERE "companyId"=${scope.companyId} AND "storeId"=${scope.storeId} AND "orderId"=${payload.orderId}`;
+   assert.deepEqual(await listDueInvoiceStockExclusionEvents(f.db,query),[]);
+   await assert.rejects(f.db.$transaction(tx=>readInvoiceStockExclusionEvent(tx,{...query,eventId})),{code:'REPORT_DISPATCH_HOLD'});
+   await f.db.$executeRawUnsafe(`UPDATE "InvoiceStockExclusionEmail" SET "nextAttemptAt"='2099-01-01'`);
+   await f.db.$executeRaw`UPDATE "InvoiceStockExclusionEmail" SET "nextAttemptAt"='2020-01-01' WHERE "orderId"=${payload.orderId}`;
+   const legacyDeliveries=[];
+   const legacyOptions={scopedDelivery:true,resolveRecipient:async()=>'owner@example.invalid',send:async message=>{
+    legacyDeliveries.push(message.storeId);
+    return {accepted:[message.to],messageId:'legacy-invoice-fixture'};
+   }};
+   await dispatchInvoiceStockExclusionEmail(f.db,legacyOptions);
+   assert.equal(await dispatchInvoiceStockExclusionEmail(f.db,legacyOptions),'idle');
+   assert.deepEqual(legacyDeliveries,['sibling']);
   });
  }finally{await f.close();}
 });

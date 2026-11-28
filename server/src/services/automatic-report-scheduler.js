@@ -1,9 +1,10 @@
+import {AUTOMATIC_EVENT_REPORTS,INVOICE_STOCK_EXCLUSION_REPORT} from './automatic-report-kinds.js';
 import {AUTOMATIC_REPORT_RECIPIENT_LIMIT} from './report-recipients.js';
 // Explicitly started, bounded and drained by the existing server shutdown work.
 // No timers or database work run at import or factory construction.
 export function createAutomaticReportScheduler({db,dispatcher,reportType='CASH',activationProvider,work,clock=()=>new Date().toISOString(),intervalMs=60000,batchSize=5,maxAttempts=15,timers={setInterval,clearInterval},readPromotionEvents,readInventoryEvents,twoPhaseCash=process.env.CASH_TWO_PHASE_DAILY_EMAIL==='true'}){
  if(!db||!dispatcher||typeof dispatcher.dispatch!=='function'||typeof activationProvider!=='function'||!work||typeof work.track!=='function'||typeof work.onStop!=='function'||!Number.isInteger(intervalMs)||intervalMs<60000||!Number.isInteger(batchSize)||batchSize<1||batchSize>20||!Number.isInteger(maxAttempts)||maxAttempts<1||maxAttempts>60)throw new TypeError('Bounded scheduler dependencies required');
- const frequencies={CASH:['DAILY','WEEKLY','MONTHLY'],SUPPLIER_COMPARISON:['MONTHLY'],MONTHLY_INVENTORY_SUMMARY:['MONTHLY'],PROMOTION_RESULT:['EVENT'],INVENTORY_RESULT:['EVENT']};
+ const frequencies={CASH:['DAILY','WEEKLY','MONTHLY'],SUPPLIER_COMPARISON:['MONTHLY'],MONTHLY_INVENTORY_SUMMARY:['MONTHLY'],PROMOTION_RESULT:['EVENT'],INVENTORY_RESULT:['EVENT'],[INVOICE_STOCK_EXCLUSION_REPORT]:['EVENT']};
  if(!Object.hasOwn(frequencies,reportType))throw new TypeError('Unsupported scheduled report type');
  let timer=null,inflight=null,stopped=false,cursor=null;
  const eventCursors=new Map(),finalCursors=new Map();
@@ -23,8 +24,10 @@ export function createAutomaticReportScheduler({db,dispatcher,reportType='CASH',
    const latest=enabled();if(!latest||latest.fingerprint!==control.fingerprint)break;
    const eventKey=JSON.stringify([row.companyId,row.storeId]);
    let scopes=frequencies[reportType].map(frequency=>({...row,frequency}));
-   if(['PROMOTION_RESULT','INVENTORY_RESULT'].includes(reportType)){
-    const reader=reportType==='INVENTORY_RESULT'
+   if(AUTOMATIC_EVENT_REPORTS.includes(reportType)){
+    const reader=reportType===INVOICE_STOCK_EXCLUSION_REPORT
+     ?(await import('./invoice-stock-exclusion-report.js')).listDueInvoiceStockExclusionEvents
+     :reportType==='INVENTORY_RESULT'
      ?readInventoryEvents??(await import('./inventory-result-email.js')).listDueInventoryResultEvents
      :readPromotionEvents??(await import('./promotion-result-email.js')).listDuePromotionResultEvents;
     const events=await reader(db,{...row,now:clock(),limit:5,afterEventId:eventCursors.get(eventKey)||''});
@@ -65,7 +68,7 @@ export function createAutomaticReportScheduler({db,dispatcher,reportType='CASH',
     const result=await dispatcher.dispatch(scope,{maxAttempts:recipientBudget});
     if(!Number.isInteger(result.attempted)||result.attempted<0||result.attempted>recipientBudget)throw new Error('Invalid dispatcher attempt count');
     attempted+=result.attempted;
-    if(['PROMOTION_RESULT','INVENTORY_RESULT'].includes(reportType)){
+    if(AUTOMATIC_EVENT_REPORTS.includes(reportType)){
      eventCursors.delete(eventKey);eventCursors.set(eventKey,scope.eventId);
      if(eventCursors.size>1000)eventCursors.delete(eventCursors.keys().next().value);
     }

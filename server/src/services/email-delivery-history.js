@@ -1,3 +1,5 @@
+import {INVOICE_STOCK_EXCLUSION_REPORT} from './automatic-report-kinds.js';
+
 const historyLimit = 50;
 
 export async function readEmailDeliveryHistory(tx, {companyId, storeId}, reportSchemaReady, {supplierOnly=false,reportType=null}={}) {
@@ -29,7 +31,8 @@ export async function readEmailDeliveryHistory(tx, {companyId, storeId}, reportS
     WHERE e."companyId"=${companyId} AND e."storeId"=${storeId}
     ORDER BY "at" DESC NULLS LAST, e."orderId" DESC, e."reopenVersion" DESC LIMIT ${historyLimit}` : [];
 
-  return [...reports, ...invoices]
+  const scopedInvoiceIds=new Set(reports.filter(row=>row.type===INVOICE_STOCK_EXCLUSION_REPORT).map(row=>row.eventId));
+  return [...reports, ...invoices.filter(row=>!scopedInvoiceIds.has(row.id))]
     .sort((a, b) => (Date.parse(b.at) || 0) - (Date.parse(a.at) || 0))
     .slice(0, historyLimit);
 }
