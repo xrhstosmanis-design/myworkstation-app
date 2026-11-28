@@ -94,7 +94,7 @@
     "server/src/services/supplier-expected-receipts-lifecycle-inspection.js": "68c89d480cda10c17f00e8399d34385506765bfc592538d58345119bb12c64fa",
     "server/src/services/supplier-expected-receipts-compatibility-definition.js": "3c6aebcbe0b2106f891f637f13ea6c5f542cd328328a69933ef0c44995403662",
     "server/src/services/supplier-expected-receipts-compatibility.js": "7c599a5412a644fe078c347e105c453262d1b2d02cd491b25945e69c2fdea89a",
-    "server/src/services/automatic-report-security-transition.js": "35f98c1d27d249ae30e90b19359015eb8b9c221dced9ba4061479d692f963000",
+    "server/src/services/automatic-report-security-transition.js": "d1d1c8f7000a3261ae848895179fbc15fcf6b33e6bf2d3b522214019f10d1026",
     "server/src/services/automatic-report-security-compatibility.js": "54c6c24a794c7de5f7ff16f33844f3e0df31310648f3e7cfa3ccfd2af5c1017e",
     "ops/backup/lifecycle/report-security-profile.proposed.json": "467ebede27b7b9b8e0aefddfb274b5c32e89a0a056f65eb4e7443c42f651a074",
     "ops/backup/lifecycle/report-security-compatibility.proposed.json": "bb105475e3e14a3425d4fc67e5b2d855ee4c23f8c161d4c688bae5bbceca203f",
