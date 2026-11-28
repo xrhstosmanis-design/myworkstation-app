@@ -133,14 +133,26 @@ async function matchProducts(tx,companyId,supplierId,rows){
   const byBarcode=new Map();
   for(const p of products)for(const barcode of p.barcodes||[])byBarcode.set(String(barcode),p);
   const byId=new Map(products.map(product=>[product.id,product]));
-  const codes=[...new Set(rows.map(row=>row.code).filter(Boolean))];
+  const normalizeCode=value=>String(value||"").toLocaleUpperCase("el-GR").replace(/\s+/g,"");
+  const codes=[...new Set(rows.map(row=>normalizeCode(row.code)).filter(Boolean))];
   const mappings=codes.length?await tx.$queryRaw`
-    SELECT "supplierItemCode","productId","unitsPerPackage" FROM "SupplierProductMapping"
-    WHERE "companyId"=${companyId} AND "supplierId"=${supplierId}
-      AND "supplierItemCode"=ANY(${codes}::text[]) AND "confirmedAt" IS NOT NULL`:[];
-  const byCode=new Map(mappings.map(mapping=>[mapping.supplierItemCode,mapping]));
+    SELECT DISTINCT UPPER(REGEXP_REPLACE("supplierItemCode",'\\s+','','g')) AS "supplierItemCode",
+      "productId","unitsPerPackage"
+    FROM "SupplierProductMapping"
+    WHERE "companyId"=${companyId} AND "supplierId"=${supplierId} AND "confirmedAt" IS NOT NULL
+      AND UPPER(REGEXP_REPLACE("supplierItemCode",'\\s+','','g'))=ANY(${codes}::text[])`:[];
+  const byCode=new Map();
+  for(const mapping of mappings){
+    const code=mapping.supplierItemCode;
+    byCode.set(code,byCode.has(code)?null:mapping);
+  }
   for(const row of rows){
-    const mapping=byCode.get(row.code);
+    const code=normalizeCode(row.code);
+    const mapping=byCode.get(code);
+    if(mapping===null){
+      row.product=null;
+      continue;
+    }
     const mappedProduct=byId.get(mapping?.productId);
     let product=mappedProduct||(row.barcode?byBarcode.get(String(row.barcode)):null);
     const pack=Number(mapping?.unitsPerPackage);
