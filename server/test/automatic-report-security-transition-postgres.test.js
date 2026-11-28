@@ -298,5 +298,20 @@ test('native V3 to V4 security transition preserves global deny rows and all sou
    await refuseUnchanged(f,service,requestV4,{inspect:false});
    assert.equal((await service.inspect(actor,scope)).packet.installed,true);
   });
+  await t.test('V4 to V5 admits only the reviewed monthly inventory consent extension',async()=>{
+   const v5Profile='MONTHLY_INVENTORY_CAPTURE_EVENT_REPORTS_ONLY_V5';
+   const v5Manifest=selectedStoreLifecycleManifest({MWS_STORE_LIFECYCLE_PROFILE:v5Profile});
+   const guard=v5Manifest.valueGuards.find(value=>value.table==='AutomaticReportEventConsent'&&value.column==='reportType');
+   guard.allowed.push('UNREVIEWED');
+   assert.throws(()=>createLifecycleInstallationCore(v5Manifest,{sourceRevision:revision}),{code:'REPORT_SECURITY_PROFILE_CHANGED'});
+   const v5=createEvents(f.db,{sourceRevision:revision,enabled:true,profile:'REPORTS_ONLY_V4_TO_V5'});
+   const before=await snapshot(f);
+   assert.equal((await v5.install(actor,await request(v5))).transitionedEnrollments,3);
+   const after=await snapshot(f);
+   const withoutFences=data=>data.rows.filter(row=>row.table_name!=='StoreLifecycleFence');
+   assert.deepEqual(withoutFences(after),withoutFences(before));
+   assert.equal((await v5.install(actor,await request(v5))).transitionedEnrollments,0);
+   assert.deepEqual(await snapshot(f),after);
+  });
  }finally{await f.close();}
 });
