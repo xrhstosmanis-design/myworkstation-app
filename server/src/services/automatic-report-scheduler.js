@@ -1,3 +1,4 @@
+import {AUTOMATIC_REPORT_RECIPIENT_LIMIT} from './report-recipients.js';
 // Explicitly started, bounded and drained by the existing server shutdown work.
 // No timers or database work run at import or factory construction.
 export function createAutomaticReportScheduler({db,dispatcher,reportType='CASH',activationProvider,work,clock=()=>new Date().toISOString(),intervalMs=60000,batchSize=5,maxAttempts=15,timers={setInterval,clearInterval},readPromotionEvents,readInventoryEvents,twoPhaseCash=process.env.CASH_TWO_PHASE_DAILY_EMAIL==='true'}){
@@ -60,8 +61,9 @@ export function createAutomaticReportScheduler({db,dispatcher,reportType='CASH',
    for(const scope of scopes){
     if(stopped||work.stopping||attempted>=maxAttempts)break;
     const fresh=enabled();if(!fresh||fresh.fingerprint!==control.fingerprint)break;
-    const result=await dispatcher.dispatch(scope,{maxAttempts:Math.min(5,maxAttempts-attempted)});
-    if(!Number.isInteger(result.attempted)||result.attempted<0||result.attempted>Math.min(5,maxAttempts-attempted))throw new Error('Invalid dispatcher attempt count');
+    const recipientBudget=Math.min(AUTOMATIC_REPORT_RECIPIENT_LIMIT,maxAttempts-attempted);
+    const result=await dispatcher.dispatch(scope,{maxAttempts:recipientBudget});
+    if(!Number.isInteger(result.attempted)||result.attempted<0||result.attempted>recipientBudget)throw new Error('Invalid dispatcher attempt count');
     attempted+=result.attempted;
     if(['PROMOTION_RESULT','INVENTORY_RESULT'].includes(reportType)){
      eventCursors.delete(eventKey);eventCursors.set(eventKey,scope.eventId);

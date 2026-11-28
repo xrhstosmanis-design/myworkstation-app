@@ -1,3 +1,4 @@
+import {AUTOMATIC_REPORT_RECIPIENT_LIMIT} from './report-recipients.js';
 import {createHash,randomBytes} from 'node:crypto';
 import {z} from 'zod';
 import {Prisma} from '@prisma/client';
@@ -53,7 +54,7 @@ export async function authorizeAdministratorRecipient({tx,scope:s,actor,records,
  if(!entry){
   const previous=await tx.$queryRaw`SELECT "recipientId" FROM "AutomaticReportRecipient" WHERE "companyId"=${s.companyId} AND "storeId"=${s.storeId} AND "email"=${input.email} FOR UPDATE`;
   if(previous.length)fail('REPORT_RECIPIENT_REVOKED');
-  if(records.recipients.length>=5)fail('REPORT_RECIPIENT_LIMIT');
+  if(records.recipients.length>=AUTOMATIC_REPORT_RECIPIENT_LIMIT)fail('REPORT_RECIPIENT_LIMIT');
  }
  const g=records.grant,p=records.policy;
  const sameGrantAuthority=g?.active===true&&!g.revokedAt&&g.principalId===actor.id&&String(g.principalSessionVersion)===String(actor.sessionVersion)&&String(g.lifecycleGeneration)===String(generation)&&g.activationEpoch===activation.epoch&&g.activationFingerprint===activation.activationFingerprint&&iso(g.createdAt)>=iso(activation.issuedAt)&&iso(g.createdAt)<=now.toISOString()&&iso(g.notBefore)>=iso(activation.notBefore);

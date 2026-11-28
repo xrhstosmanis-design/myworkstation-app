@@ -1,3 +1,4 @@
+import {AUTOMATIC_REPORT_RECIPIENT_LIMIT} from './report-recipients.js';
 import {randomBytes,createHash,timingSafeEqual} from 'node:crypto';
 import {z} from 'zod';
 import {snapshotDispatchInput,positiveReceipt} from './automatic-report-recipients.js';
@@ -36,7 +37,7 @@ export function createAutomaticReportInvitations({db,mutate,readAuthorization,sc
    if(r){if(r.email!==input.email||String(r.version)!==String(input.expectedVersion))fail(409,'REPORT_REVISION_CHANGED')}
    else{
     if(input.expectedVersion!==0)fail(409,'REPORT_REVISION_CHANGED');
-    if(records.recipients.length>=5)fail(409,'REPORT_RECIPIENT_LIMIT');
+    if(records.recipients.length>=AUTOMATIC_REPORT_RECIPIENT_LIMIT)fail(409,'REPORT_RECIPIENT_LIMIT');
     // Revoked identities must use the existing explicit re-add workflow; never
     // silently resurrect old verification, consent or delivery authority.
     const old=await tx.$queryRaw`SELECT "recipientId" FROM "AutomaticReportRecipient" WHERE "companyId"=${s.companyId} AND "storeId"=${s.storeId} AND "email"=${input.email} FOR UPDATE`;

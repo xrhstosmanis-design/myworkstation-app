@@ -38,3 +38,11 @@ test('automatic paid paper reading requires the selected store reviewed report m
   assert.equal(automaticReportConfigurationSchema.safeParse({...legacy,automaticPaperReading:true}).success,false);
   assert.equal(automaticReportConfigurationSchema.parse({...legacy,reviewedReconciliation:true,automaticPaperReading:true}).automaticPaperReading,true);
 });
+
+test('schedule-only configuration saves a time without inventing register or shift data',()=>{
+ const value={...configuration(),terminals:[],deliverySchedules:{cashDaily:{enabled:true,sendTime:"08:00"},monthlyInventorySummary:{enabled:false}}};
+ const parsed=automaticReportConfigurationSchema.parse(value);
+ assert.deepEqual(parsed.terminals,[]);
+ assert.equal(parsed.deliverySchedules.cashDaily.sendTime,"08:00");
+ assert.equal(parsed.deliverySchedules.monthlyInventorySummary.enabled,false);
+});

@@ -1,3 +1,4 @@
+import {AUTOMATIC_REPORT_RECIPIENT_LIMIT} from '../services/report-recipients.js';
 import {Router} from 'express';
 import {createAutomaticReportManagement} from '../services/automatic-report-dispatch-policy.js';
 import {readActivation} from '../services/automatic-report-activation.js';
@@ -10,7 +11,7 @@ const explanations={
  REPORT_ACTIVATION_REQUIRED:'Απαιτείται πρώτα η τελική προετοιμασία ενεργοποίησης.',
  REPORT_CHALLENGE_COOLDOWN:'Περίμενε 60 δευτερόλεπτα πριν ζητήσεις νέο κωδικό.',
  REPORT_CHALLENGE_INVALID:'Ο κωδικός δεν ισχύει, έχει λήξει ή έχει ήδη χρησιμοποιηθεί.',
- REPORT_RECIPIENT_LIMIT:'Επιτρέπονται έως πέντε ενεργοί παραλήπτες ανά κατάστημα.',
+ REPORT_RECIPIENT_LIMIT:`Επιτρέπονται έως ${AUTOMATIC_REPORT_RECIPIENT_LIMIT} ενεργοί παραλήπτες ανά κατάστημα.`,
  REPORT_RECIPIENT_UNVERIFIED:'Επιβεβαίωσε πρώτα τη διεύθυνση email του παραλήπτη.',
  REPORT_POLICY_PREREQUISITES:'Χρειάζονται εξουσιοδότηση και εγκεκριμένος παραλήπτης για τις επιλεγμένες περιόδους.',
  REPORT_DISPATCH_BUSY:'Οι ρυθμίσεις χρησιμοποιούνται από άλλη εργασία. Ανανέωσε σε λίγο.'
@@ -47,8 +48,11 @@ export function createAutomaticReportDispatchRouter(db,{env=process.env,manageme
  const getSupplierService=()=>supplierService??=createAutomaticReportManagement({db,env,reportType:'SUPPLIER_COMPARISON',activationProvider:()=>readActivation(env),sendVerification:async()=>{throw new Error('Supplier invitations are unavailable')}});
  const supplierScope=async req=>{
   const s=scope(req);
-  if(req.user.supportContext||s.storeId!==env.MONTHLY_TURNOVER_LAB_STORE_ID||!await db.store.findFirst({where:{id:s.storeId,companyId:s.companyId,active:true,name:'ΕΡΓΑΣΤΗΡΙΟ ΔΟΚΙΜΩΝ',company:{name:'MYWORKSTATION LAB',active:true}},select:{id:true}})){
-   throw Object.assign(new Error('Η ρύθμιση επιτρέπεται μόνο στο Εργαστήριο Δοκιμών.'),{status:403});
+  if(req.user.supportContext){
+   throw Object.assign(new Error('Η σύγκριση προμηθευτών ρυθμίζεται από την Κεντρική Διαχείριση.'),{status:403});
+  }
+  if(!await db.store.findFirst({where:{id:s.storeId,companyId:s.companyId,active:true,company:{active:true}},select:{id:true}})){
+   throw Object.assign(new Error('Δεν βρέθηκε ενεργό κατάστημα στην επιλεγμένη εταιρεία.'),{status:404});
   }
   return s;
  };

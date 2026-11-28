@@ -5,10 +5,11 @@ import AutomaticReportDispatchManager from './AutomaticReportDispatchManager.jsx
 const deliveryScheduleLabels=[
   ["cashDaily","Ημερήσια ταμεία"],
   ["cashWeekly","Εβδομαδιαία ταμεία"],
-  ["cashMonthly","Μηνιαία ταμεία, τζίρος και βάρδιες"],
+  ["cashMonthly","Μηνιαία ταμεία"],
   ["supplierMonthly","Μηνιαία σύγκριση προμηθευτών"],
   ["promotionResult","Αποτελέσματα προσφορών"],
-  ["inventoryResult","Αποτελέσματα απογραφής"]
+  ["inventoryResult","Αποτελέσματα απογραφής"],
+  ["monthlyInventorySummary","Μηνιαία σύνοψη απογραφής"]
 ];
 const dateTime=value=>new Date(value).toLocaleString("el-GR",{timeZone:"Europe/Athens",hour12:false});
 const money=v=>Number(v).toLocaleString("el-GR",{style:"currency",currency:"EUR"});
@@ -66,7 +67,8 @@ export default function AutomaticReportSettingsManager({company,store,request,on
           const schedule=draft.deliverySchedules?.[key]??{enabled:true,sendTime:key==="cashDaily"?draft.dailySendTime:undefined};
           return <div className="report-settings-hours" key={key}>
             <label><input type="checkbox" checked={schedule.enabled} onChange={e=>changeSchedule(key,{...schedule,enabled:e.target.checked})}/>{label}</label>
-            <label>Ώρα αποστολής<input aria-label={`Ώρα αποστολής · ${label}`} type="time" value={schedule.sendTime??""} disabled={!schedule.enabled} onChange={e=>changeSchedule(key,{enabled:schedule.enabled,sendTime:e.target.value||undefined})}/></label>
+            <label>Ώρα αποστολής<input aria-label={`Ώρα αποστολής · ${label}`} type="time" value={schedule.sendTime??""} disabled={!schedule.enabled} onChange={e=>changeSchedule(key,{...schedule,sendTime:e.target.value||undefined})}/></label>
+            {key==="cashMonthly"&&<label><input type="checkbox" checked={schedule.includeTurnover??data.monthlyTurnoverDefault??false} disabled={!schedule.enabled} onChange={e=>changeSchedule(key,{...schedule,includeTurnover:e.target.checked})}/>Να περιλαμβάνει τζίρο και ανάλυση βαρδιών</label>}
           </div>;
         })}
       </fieldset>
@@ -81,7 +83,8 @@ export default function AutomaticReportSettingsManager({company,store,request,on
       <label><input type="checkbox" checked={draft.reviewedReconciliation===true} onChange={e=>change({...draft,reviewedReconciliation:e.target.checked,...(!e.target.checked&&draft.automaticPaperReading?{automaticPaperReading:false}:{})})}/>Αναφορά με ελεγμένους επανυπολογισμούς</label>
       {draft.reviewedReconciliation===true&&<label><input type="checkbox" checked={draft.automaticPaperReading===true} onChange={e=>change({...draft,automaticPaperReading:e.target.checked})}/>Αυτόματη ανάγνωση χειρόγραφων από Chat → Ταμεία πριν από την ημερήσια αποστολή (χρέωση AI)</label>}
       <label className="report-settings-confirm"><input type="checkbox" checked={confirmed} onChange={e=>setConfirmed(e.target.checked)}/>Επιβεβαιώνω τον εμφανιζόμενο κανόνα και τις αναμενόμενες βάρδιες αυτού του καταστήματος.</label>
-      <button type="submit" disabled={!confirmed||draft.terminals.length===0}>{busy==="save"?"Αποθήκευση…":"Αποθήκευση ρυθμίσεων αναφορών"}</button>
+      {!draft.terminals.length&&<p>Μπορείς να αποθηκεύσεις το πρόγραμμα τώρα. Οι αναφορές ταμείων περιμένουν μέχρι να δηλωθούν τα πραγματικά ταμεία και οι βάρδιες.</p>}
+      <button type="submit" disabled={!confirmed||!draft.terminals.length&&!draft.dailySendTime&&!Object.keys(draft.deliverySchedules??{}).length}>{busy==="save"?"Αποθήκευση…":"Αποθήκευση ρυθμίσεων αναφορών"}</button>
     </fieldset></form>
     <div className="report-settings-preview"><h3>Προεπισκόπηση αποθηκευμένων ρυθμίσεων</h3>{!data.settings&&<p>Αποθήκευσε πρώτα τις βάρδιες και τα ταμεία.</p>}{dirty&&<p>Υπάρχουν αλλαγές. Αποθήκευσέ τες πριν την προεπισκόπηση ή πάτησε Ανανέωση για απόρριψη.</p>}
       <label>Περίοδος αναφοράς<select aria-label="Περίοδος αναφοράς" value={frequency} disabled={Boolean(busy)} onChange={e=>{setFrequency(e.target.value);setReport(null)}}><option value="DAILY">Ημερήσια</option><option value="WEEKLY">Εβδομαδιαία · Δευτέρα–Κυριακή</option><option value="MONTHLY">Μηνιαία · ημερολογιακός μήνας</option></select></label>

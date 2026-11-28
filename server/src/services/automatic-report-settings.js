@@ -15,7 +15,7 @@ export const automaticReportConfigurationSchema=z.object({
     terminalPos:z.string().trim().min(1).max(120),
     requiredSlots:z.array(z.union([z.literal(1),z.literal(2),z.literal(3)])).min(1).max(3),
     sundayFirstShiftOnly:z.boolean().optional()
-  }).strict()).min(1).max(100),
+  }).strict()).max(100),
   cashRule:cashRuleSchema,
   reviewedReconciliation:z.boolean().optional(),
   automaticPaperReading:z.boolean().optional(),
@@ -23,12 +23,14 @@ export const automaticReportConfigurationSchema=z.object({
   deliverySchedules:z.object({
     cashDaily:deliveryScheduleSchema.optional(),
     cashWeekly:deliveryScheduleSchema.optional(),
-    cashMonthly:deliveryScheduleSchema.optional(),
+    cashMonthly:deliveryScheduleSchema.extend({includeTurnover:z.boolean().optional()}).optional(),
     supplierMonthly:deliveryScheduleSchema.optional(),
     promotionResult:deliveryScheduleSchema.optional(),
-    inventoryResult:deliveryScheduleSchema.optional()
+    inventoryResult:deliveryScheduleSchema.optional(),
+    monthlyInventorySummary:deliveryScheduleSchema.optional()
   }).strict().optional()
 }).strict().superRefine((config,ctx)=>{
+  if(!config.terminals.length&&!config.dailySendTime&&!Object.keys(config.deliverySchedules??{}).length)ctx.addIssue({code:"custom",path:["terminals"],message:"Δήλωσε ταμεία ή αποθήκευσε πρόγραμμα αποστολών."});
   if(config.automaticPaperReading===true&&config.reviewedReconciliation!==true)ctx.addIssue({code:"custom",path:["automaticPaperReading"],message:"Η αυτόματη ανάγνωση απαιτεί ελεγμένη αναφορά."});
   try{dailyCashReportReadiness([],{...config,companyId:"validation",storeId:"validation",day:"2026-01-01"},new Date("2026-01-02T12:00:00Z"))}catch(error){ctx.addIssue({code:"custom",message:error.message})}
 });
@@ -50,11 +52,14 @@ async function savedSettings(db,companyId,storeId){
   const rows=await db.$queryRaw`SELECT "configurationJson","version","updatedAt" FROM "AutomaticReportSettings" WHERE "companyId"=${companyId} AND "storeId"=${storeId} LIMIT 1`;
   const row=rows[0];return row?{configuration:automaticReportConfigurationSchema.parse(row.configurationJson),version:row.version,updatedAt:row.updatedAt}:null;
 }
+export function monthlyTurnoverDefault(storeId,env=process.env){
+  return typeof storeId==="string"&&storeId.length>0&&(storeId===env.MONTHLY_TURNOVER_REPORT_STORE_ID||storeId===env.MONTHLY_TURNOVER_SCHEDULED_LAB_STORE_ID);
+}
 export async function getAutomaticReportSettings(db,scope){
   return db.$transaction(async tx=>{
     const store=await automaticReportScope(tx,scope),rule=await readCashControlRule(tx,store),settings=await savedSettings(tx,scope.companyId,store.id);
     const terminals=await tx.$queryRaw`SELECT DISTINCT "terminalPos" FROM "CashShiftSession" WHERE "companyId"=${scope.companyId} AND "storeId"=${store.id} ORDER BY "terminalPos" LIMIT 101`;
-    return {store,settings,cashRule:cashRuleFields(rule),ruleSource:rule.source,observedTerminals:terminals.slice(0,100).map(t=>t.terminalPos),suggestedDay:completedReportPeriod(new Date(),"DAILY",settings?.configuration).toDay,dispatchEnabled:false};
+    return {store,settings,monthlyTurnoverDefault:monthlyTurnoverDefault(store.id),cashRule:cashRuleFields(rule),ruleSource:rule.source,observedTerminals:terminals.slice(0,100).map(t=>t.terminalPos),suggestedDay:completedReportPeriod(new Date(),"DAILY",settings?.configuration).toDay,dispatchEnabled:false};
   },{isolationLevel:"RepeatableRead"});
 }
 export async function saveAutomaticReportSettings(db,scope,input){
