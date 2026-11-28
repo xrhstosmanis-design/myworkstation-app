@@ -136,7 +136,7 @@ router.get("/supplier-price-comparison",requireStoreModule("INVENTORY"),async(re
       if(req.user.storeId!==storeId||req.user.companyId!==companyId||req.staffGrant?.capability!=='supplier-price-comparison.read')throw staffError();
       await requireStaffGrant(prisma,req.user,storeId,'supplier-price-comparison.read');
     }
-    const result=await readSupplierComparison(prisma,{storeId,companyId,month:req.query?.month});
+    const result=await readSupplierComparison(prisma,{storeId,companyId,month:req.query?.month,comparableOnly:req.query?.comparableOnly==='1'});
     if(delegated)await requireStaffGrant(prisma,req.user,storeId,'supplier-price-comparison.read');
     res.json(result);
   } catch(error) { next(error); }
