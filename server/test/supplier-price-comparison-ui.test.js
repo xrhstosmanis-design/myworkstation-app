@@ -47,7 +47,7 @@ test("supplier comparison production panel: isolated React/DOM acceptance",async
   try{
     await t.test("two suppliers: correct EUR/percent differences and distinct historical documents",async()=>{
       const calls=[];await mount(async path=>{calls.push(path);return pair;},"store & A");
-      assert.equal(calls[0],"/api/commerce/supplier-price-comparison?storeId=store+%26+A");
+      assert.equal(calls[0],"/api/commerce/supplier-price-comparison?storeId=store+%26+A&comparableOnly=1");
       assert.equal(rows().length,3);
       assert.match(cells(rows()[0])[0],/^Βήτα ΧΑΜΗΛΟΤΕΡΗ ΤΙΜΗ/);
       assert.equal(cells(rows()[0])[4],"0,000 €");
@@ -75,16 +75,16 @@ test("supplier comparison production panel: isolated React/DOM acceptance",async
       await mount(async()=>[quote("A","Μηδενική",0,null),quote("B","Αρνητική",-.1,null),quote("C","Ελλιπής",null,null),quote("D","Άκυρη","invalid",null)],"invalid");
       assert.equal(dom.window.document.querySelectorAll("tr.cheapest").length,0);
       for(const row of rows()){assert.equal(cells(row)[1],"—");assert.equal(cells(row)[4],"—");}
-      assert.match(body(),/Δεν υπάρχουν τιμές με επιβεβαιωμένη κοινή μονάδα/);
+      assert.match(body(),/Δεν βρέθηκαν συγκρίσιμα είδη/);
       await mount(async()=>[pair[0]],"single");
       assert.equal(dom.window.document.querySelectorAll(".supplier-comparison-badge").length,0);
-      assert.equal(cells(rows()[0])[4],"—");
-      assert.match(body(),/χρειάζεται δεύτερος προμηθευτής/);
+      assert.equal(rows().length,0);
+      assert.match(body(),/Δεν βρέθηκαν συγκρίσιμα είδη/);
     });
     await t.test("Greek search matches accents, SKU and supplier; missing query is empty",async()=>{
       await mount(async()=>pair,"search");
       for(const query of ["καφες","FIX-29","αλφα"]){await search(query);assert.equal(rows().length,3,query);}
-      await search("not-a-product");assert.equal(rows().length,0);assert.match(body(),/Δεν βρέθηκαν προϊόντα/);
+      await search("not-a-product");assert.equal(rows().length,0);assert.match(body(),/Δεν βρέθηκαν συγκρίσιμα είδη/);
       await search("");assert.equal(rows().length,3);
     });
     await t.test("loading, API rejection and malformed reply recover through the real refresh button",async()=>{
@@ -103,12 +103,12 @@ test("supplier comparison production panel: isolated React/DOM acceptance",async
       const old=deferred(), current=deferred(),calls=[];
       const api=async path=>{const store=new URL(path,"https://isolated.invalid").searchParams.get("storeId");calls.push(store);return store==="A"?old.promise:current.promise;};
       await mount(api,"A");await render(api,"B");assert.equal(rows().length,0);assert.match(body(),/Φόρτωση/);
-      await act(async()=>current.resolve([quote("B","Μόνο κατάστημα Β",7,7)]));
-      assert.equal(rows().length,1);assert.match(cells(rows()[0])[0],/^Μόνο κατάστημα Β/);assert.equal(cells(rows()[0])[1],"7,000 €");
-      await act(async()=>old.resolve(pair));assert.equal(rows().length,1);assert.match(cells(rows()[0])[0],/^Μόνο κατάστημα Β/);
+      await act(async()=>current.resolve([quote("B","Μόνο κατάστημα Β",7,7),quote("C","Δεύτερος Β",8,8)]));
+      assert.equal(rows().length,2);assert.match(cells(rows()[0])[0],/^Μόνο κατάστημα Β/);assert.equal(cells(rows()[0])[1],"7,000 €");
+      await act(async()=>old.resolve(pair));assert.equal(rows().length,2);assert.match(cells(rows()[0])[0],/^Μόνο κατάστημα Β/);
       assert.deepEqual(calls,["A","B"]);
       const next=deferred();await render(()=>next.promise,"C");assert.equal(rows().length,0);assert.match(body(),/Φόρτωση/);
-      await act(async()=>next.resolve([]));assert.match(body(),/Δεν υπάρχουν εγκεκριμένες αγορές/);
+      await act(async()=>next.resolve([]));assert.match(body(),/Δεν βρέθηκαν είδη με συγκρίσιμες αγορές/);
     });
     await t.test("no store sends no request; unmounted late reply causes no render",async()=>{
       let calls=0;await mount(async()=>{calls++;return pair;},"");
