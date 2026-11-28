@@ -1,5 +1,22 @@
 // Discovery only. A chat upload is not a dated receipt or an approved explanation.
 export const cashChatEvidenceLimit = 50;
+export const cashPaperCompletedPeriodAgeMs = 24 * 60 * 60_000;
+const athensDay = new Intl.DateTimeFormat('sv-SE', {timeZone:'Europe/Athens', year:'numeric', month:'2-digit', day:'2-digit'});
+
+export function cashPaperBusinessDay(value) {
+  return athensDay.format(new Date(value));
+}
+
+export function scheduledCashPaperWindow({from, to, now, final=false}) {
+  const start = new Date(from);
+  const end = new Date(to).getTime();
+  const current = new Date(now).getTime();
+  if (!Number.isFinite(start.getTime()) || !Number.isFinite(end) || !Number.isFinite(current) || start.getTime() >= end || current < end) {
+    throw new TypeError('A completed cash paper period is required');
+  }
+  const upper = final ? Math.min(current+1, end+cashPaperCompletedPeriodAgeMs) : current+1;
+  return {from:start, to:new Date(upper), cashDay:cashPaperBusinessDay(start)};
+}
 const supported = new Set(['image/jpeg', 'image/png', 'image/webp', 'application/pdf']);
 const nonempty = value => typeof value === 'string' && value.trim().length > 0;
 const unavailable = reason => ({status:'UNAVAILABLE', reason, sources:[], documentAssociation:'UNVERIFIED', readOnly:true});

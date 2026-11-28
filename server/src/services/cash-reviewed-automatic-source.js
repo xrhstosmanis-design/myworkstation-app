@@ -26,7 +26,7 @@ export function finalCashEvidence(report, fullReport, evidence){
 // This adapter runs inside the caller's existing authenticated, read-only
 // business-day transaction. It never calls the handwriting provider or writes
 // to the financial ledger. Failure always stays a hold, never a zero balance.
-export async function readReviewedAutomaticCash(tx,{actorId,companyId,storeId,period,rows,groups,rule,sourceFingerprint,ready,includeDailyEvidence=false,requireFinal=false}){
+export async function readReviewedAutomaticCash(tx,{actorId,companyId,storeId,period,rows,groups,rule,sourceFingerprint,ready,includeDailyEvidence=false,requireFinal=false,paperWindow=null}){
  const hold=reason=>({status:'HOLD',reason,report:null});
  if(!ready)return hold('SOURCE_NOT_READY');
  try{
@@ -38,14 +38,14 @@ export async function readReviewedAutomaticCash(tx,{actorId,companyId,storeId,pe
   scope.generation=state.generation;
   const repository=createCashReconciliationRepository(tx);
   const scanPeriod={from:period.fromDay,to:period.toDay},sessionIds=rows.map(row=>row.id);
-  const selected=await repository.readSelectedInTransaction(tx,scope,scanPeriod,sessionIds,{includeDailyEvidence:includeDailyEvidence||requireFinal});
+  const selected=await repository.readSelectedInTransaction(tx,scope,scanPeriod,sessionIds,{includeDailyEvidence:includeDailyEvidence||requireFinal,paperWindow});
   const report=projectAutomaticReviewedReport(selected.report);
   if(!validateAutomaticReviewedReport(report,{companyId,storeId,groups,rule,dayStartHour:period.dayStartHour}))return hold('REVIEWED_SOURCE_MISMATCH');
   const complete=canSendProvisionalCashReport(report);
   let finalEvidence;
   if(requireFinal){
    if(!complete)return hold('REVIEW_REQUIRED');
-   const full=await repository.readSelectedInTransaction(tx,{...scope,fullAudit:true},scanPeriod,sessionIds,{includeDailyEvidence:true});
+   const full=await repository.readSelectedInTransaction(tx,{...scope,fullAudit:true},scanPeriod,sessionIds,{includeDailyEvidence:true,paperWindow});
    if(full.head!==selected.head||full.generation!==selected.generation||
       hash(full.dailyEvidence)!==hash(selected.dailyEvidence))return hold('REVIEWED_SOURCE_MISMATCH');
    finalEvidence=finalCashEvidence(report,full.report,full.dailyEvidence);
