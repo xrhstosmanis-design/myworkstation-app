@@ -1,4 +1,3 @@
-import {INVOICE_STOCK_EXCLUSION_REPORT} from './automatic-report-kinds.js';
 import {parseWeeklyStockAlarmProfile} from './weekly-stock-alarm-profile.js';
 // Explicit lifecycle profile for event report authorizations. The default
 // manifest remains usable before the optional event schema is provisioned.
@@ -6,6 +5,7 @@ import {readFileSync} from 'node:fs';
 const extension=JSON.parse(readFileSync(new URL('../../../ops/backup/lifecycle/automatic-report-consent-extension.proposed.json',import.meta.url),'utf8'));
 if(extension.format!=='MWS_AUTOMATIC_REPORT_CONSENT_EXTENSION_V1')throw new Error('Invalid report consent lifecycle definition.');
 export const automaticReportEventConsentColumns=Object.freeze(extension.columns.map(column=>Object.freeze(column)));
+export const INVOICE_STOCK_EXCLUSION_REPORT='INVOICE_STOCK_EXCLUSION';
 
 export function withAutomaticReportEventConsent(manifest){
   const result=structuredClone(manifest);

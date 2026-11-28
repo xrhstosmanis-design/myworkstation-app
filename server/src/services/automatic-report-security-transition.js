@@ -2,8 +2,7 @@
 import {readFileSync} from 'node:fs';
 import {createHash} from 'node:crypto';
 import {inspectReportSecurityCatalogue,projectReportSecurityCatalogue} from './automatic-report-security-compatibility.js';
-import {withInvoiceStockExclusionConsent,withMonthlyInventorySummaryConsent} from './automatic-report-event-schema.js';
-import {INVOICE_STOCK_EXCLUSION_REPORT} from './automatic-report-kinds.js';
+import {INVOICE_STOCK_EXCLUSION_REPORT,withInvoiceStockExclusionConsent,withMonthlyInventorySummaryConsent} from './automatic-report-event-schema.js';
 const bytes=readFileSync(new URL('../../../ops/backup/lifecycle/report-security-profile.proposed.json',import.meta.url),'utf8');
 const deepFreeze=value=>{if(value&&typeof value==='object'){for(const child of Object.values(value))deepFreeze(child);Object.freeze(value)}return value};
 export const reportSecurityDefinition=deepFreeze(JSON.parse(bytes));
