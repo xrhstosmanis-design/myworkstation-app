@@ -2,9 +2,9 @@
 
 Έξι εγκεκριμένοι παραλήπτες, παραγωγική διάθεση μηνιαίων αναφορών και χωριστή αξιόπιστη ειδοποίηση γραμμών εκτός αποθήκης. [Ανάληψη και προϋποθέσεις](../../CHECKPOINTS/CHANGES/2026-11-28-all-store-automatic-mail-claim.md).
 
-## 28/11/2026 — Αναζήτηση είδους και δεξί κλικ στην Αναλυτική / LIVE / AWAITING USER VISUAL ONLY
+## 28/11/2026 — Αναζήτηση είδους και δεξί κλικ στην Αναλυτική / TECHNICALLY INSTALLED / AWAITING USER VISUAL ONLY
 
-ASSIGNED - /root / feat/sales-product-search-actions-20261128 retained until common final visual acceptance. Source #4324, full PR/main CI and guarded live revision449b7489 complete;7501PASS/0FAIL/4SKIP. All five tabs search description/SKU/barcode; genuine product right-click opens read-only card or purchases with selected store/period. No further source, production data repair or financial test assigned. Browser reached sign-in screen; no authenticated live visual acceptance. Single next action: owner full refresh and inspect selected-store Sales search/right-click (expand category products first). Technical installation only; no financial LAB PASS or USER PASS. [Final handoff](../../CHECKPOINTS/CHANGES/2026-11-28-sales-product-search-actions.md).
+ASSIGNED - /root / fix/sales-native-product-card-20261128 retained until common final visual acceptance. Search from4324 remains on all five tabs. User-rejected summary was replaced by4334 with the real Warehouse full card and the exact shared Warehouse purchases history/CSV. Full PR CI and forced-full exact-main CI46180166981 green (7508PASS/0FAIL/4SKIP); guarded live revision0b4a503b and actual served entry markers confirmed. No further source, production data repair or financial test assigned. Single next action: owner Ctrl+F5 and inspect selected-store Sales right-click (expand category products first). Technical installation only; no financial LAB PASS or USER PASS. [Final handoff](../../CHECKPOINTS/CHANGES/2026-11-28-sales-native-product-card.md).
 
 ## 27/11/2026 23:48 Athens — visible branding and complete sales fields / AWAITING USER VISUAL ONLY
 
