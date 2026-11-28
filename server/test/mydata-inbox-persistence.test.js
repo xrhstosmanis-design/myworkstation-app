@@ -34,6 +34,7 @@ test("real sync handler uses raw Supplier lookup and writes one draft, including
       if(sql.includes('MAX('))return [{lastMark:"0"}];
       if(sql.includes('originalPending'))return pendingOriginals;
       if(sql.includes('automaticPrefillChecked'))return emptyDrafts;
+      if(sql.includes('originalRecoveryVersion'))return [];
       throw new Error(`Unexpected query: ${sql}`);
     },
     async $transaction(callback){return callback(tx)}
