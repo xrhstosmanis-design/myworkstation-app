@@ -6,7 +6,7 @@ const fail=message=>{throw Object.assign(new Error(message),{status:400})};
 const knownAmount=value=>value!==null&&value!==undefined&&typeof value!=="boolean"&&String(value).trim()!==""&&Number.isFinite(Number(value));
 export function reportScheduleAllows(now,reportType,frequency,configuration){
   const scheduleKey=reportType==="CASH"?{DAILY:"cashDaily",WEEKLY:"cashWeekly",MONTHLY:"cashMonthly"}[frequency]
-    :{SUPPLIER_COMPARISON:"supplierMonthly",PROMOTION_RESULT:"promotionResult",INVENTORY_RESULT:"inventoryResult",MONTHLY_INVENTORY_SUMMARY:"monthlyInventorySummary"}[reportType];
+    :{SUPPLIER_COMPARISON:"supplierMonthly",PROMOTION_RESULT:"promotionResult",INVENTORY_RESULT:"inventoryResult",MONTHLY_INVENTORY_SUMMARY:"monthlyInventorySummary",INVOICE_STOCK_EXCLUSION:"invoiceStockExclusion"}[reportType];
   const schedule=configuration?.deliverySchedules?.[scheduleKey];
   if(schedule?.enabled===false)return false;
   const sendTime=schedule?.sendTime??(scheduleKey==="cashDaily"?configuration?.dailySendTime:undefined);

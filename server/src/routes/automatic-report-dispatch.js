@@ -1,3 +1,4 @@
+import {INVOICE_STOCK_EXCLUSION_REPORT} from '../services/automatic-report-kinds.js';
 import {AUTOMATIC_REPORT_RECIPIENT_LIMIT} from '../services/report-recipients.js';
 import {Router} from 'express';
 import {createAutomaticReportManagement} from '../services/automatic-report-dispatch-policy.js';
@@ -61,6 +62,11 @@ export function createAutomaticReportDispatchRouter(db,{env=process.env,manageme
  router.get('/promotion-results',handle(req=>getPromotionService().getDispatchManagement(scope(req))));
  router.post('/promotion-results/recipients/authorize',handle(req=>getPromotionService().authorizeAdministratorRecipient(scope(req),req.body)));
  router.put('/promotion-results/policy',handle(req=>getPromotionService().saveDispatchPolicy(scope(req),req.body)));
+ let invoiceService;
+ const getInvoiceService=()=>invoiceService??=createAutomaticReportManagement({db,env,reportType:INVOICE_STOCK_EXCLUSION_REPORT,activationProvider:()=>readActivation(env),sendVerification:async()=>{throw new Error('Event invitations are unavailable')}});
+ router.get('/invoice-stock-exclusions',handle(req=>getInvoiceService().getDispatchManagement(scope(req))));
+ router.post('/invoice-stock-exclusions/recipients/authorize',handle(req=>getInvoiceService().authorizeAdministratorRecipient(scope(req),req.body)));
+ router.put('/invoice-stock-exclusions/policy',handle(req=>getInvoiceService().saveDispatchPolicy(scope(req),req.body)));
  let inventoryService;
  const getInventoryService=()=>inventoryService??=createAutomaticReportManagement({db,env,reportType:'INVENTORY_RESULT',activationProvider:()=>readActivation(env),sendVerification:async()=>{throw new Error('Event invitations are unavailable')}});
  let monthlyInventoryService;

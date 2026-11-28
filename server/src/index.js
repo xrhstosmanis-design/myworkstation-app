@@ -1,3 +1,5 @@
+import {INVOICE_STOCK_EXCLUSION_REPORT} from './services/automatic-report-kinds.js';
+import {invoiceStockExclusionLifecycleReady} from './services/automatic-report-event-schema.js';
 import storeConsumptionFinancialRoutes from './routes/store-consumption-financial.js';
 import supplierDepositRoutes from "./routes/supplier-deposits.js";
 import weeklyStockAlarmRoutes from './routes/weekly-stock-alarm.js';
@@ -466,6 +468,10 @@ const monthlyInventoryReportScheduler=createAutomaticReportScheduler({db:prisma,
 const inventoryResultScheduler=createAutomaticReportScheduler({db:prisma,dispatcher:inventoryResultDispatcher,activationProvider:automaticReportActivationProvider,work:backgroundDrain,reportType:'INVENTORY_RESULT'});
 const monthlyInventoryCaptureJobs=createMonthlyInventoryCaptureJobs(prisma);
 const monthlyInventoryCaptureScheduler=createMonthlyInventoryCaptureScheduler({jobs:monthlyInventoryCaptureJobs,work:backgroundDrain});
+const invoiceStockReportScheduler=invoiceStockExclusionLifecycleReady()?createAutomaticReportScheduler({
+  db:prisma,activationProvider:automaticReportActivationProvider,work:backgroundDrain,reportType:INVOICE_STOCK_EXCLUSION_REPORT,
+  dispatcher:createAutomaticReportDispatcher({db:prisma,activationProvider:automaticReportActivationProvider,reportType:INVOICE_STOCK_EXCLUSION_REPORT})
+}):null;
 const invoiceStockEmailScheduler=createInvoiceStockExclusionEmailScheduler({
   db:prisma,work:backgroundDrain,
   send:({companyId,storeId,...message})=>createAutomaticReportSmtpTransport({companyId,storeId}).sendMail(message)
@@ -486,6 +492,7 @@ const server=app.listen(process.env.PORT||8080,()=>{
   inventoryResultScheduler.start();
   monthlyInventoryReportScheduler.start();
   invoiceStockEmailScheduler.start();
+  invoiceStockReportScheduler?.start();
   purchaseCostAlertScheduler.start();
   monthlyInventoryCaptureScheduler.start();
   weeklyStockAlarmScheduler.start();

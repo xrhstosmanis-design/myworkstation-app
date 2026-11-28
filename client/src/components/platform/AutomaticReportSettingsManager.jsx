@@ -9,7 +9,8 @@ const deliveryScheduleLabels=[
   ["supplierMonthly","Μηνιαία σύγκριση προμηθευτών"],
   ["promotionResult","Αποτελέσματα προσφορών"],
   ["inventoryResult","Αποτελέσματα απογραφής"],
-  ["monthlyInventorySummary","Μηνιαία σύνοψη απογραφής"]
+  ["monthlyInventorySummary","Μηνιαία σύνοψη απογραφής"],
+  ["invoiceStockExclusion","Γραμμές τιμολογίων εκτός αποθήκης"]
 ];
 const dateTime=value=>new Date(value).toLocaleString("el-GR",{timeZone:"Europe/Athens",hour12:false});
 const money=v=>Number(v).toLocaleString("el-GR",{style:"currency",currency:"EUR"});
