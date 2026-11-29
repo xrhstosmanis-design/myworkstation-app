@@ -21,3 +21,7 @@
 .supplier-comparison th,.supplier-comparison td{padding:6px 10px}
 .supplier-comparison-summary,.supplier-comparison-footer{padding:7px 12px;font-size:13px}
 .supplier-comparison-pages{display:flex;align-items:center;flex-wrap:wrap;gap:12px;margin-top:12px}
+
+.commerce-shell.window-maximized .commerce-hub:has(.supplier-comparison){overflow-y:auto!important;min-height:0!important}
+.commerce-shell.window-maximized .supplier-comparison{flex:0 0 auto}
+.supplier-comparison-actions{display:flex;gap:8px;flex-wrap:wrap}

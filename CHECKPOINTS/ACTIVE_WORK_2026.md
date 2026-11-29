@@ -1377,3 +1377,5 @@ Owner /root / fix/sales-native-product-card-20261128 retained. Claim4333 before 
 Owner /root / feat/negative-margin-warnings-20261128. Explicit new request: POS operators see products with negative margin and can inspect them in authorized Warehouse; invoice matching and finalization visibly warn about negative-margin products. Current main/history, complete rules/ownership/active/historical/pending registries and relevant cost/stock/invoice readers inspected; no negative-margin warning assignment found. Purchase writers, supplier packaging aliases, role/delegation, reports and all other owners retain their scopes. NOT TESTED / NOT INSTALLED. [Checkpoint](CHANGES/2026-11-28-negative-margin-warnings.md).
 
 - Proposal supplier code and demand details: see CHECKPOINTS/CHANGES/2026-11-28-proposal-supplier-code.md.
+
+- 29/11/2026 · [Κύλιση και εξαγωγές σύγκρισης](CHANGES/2026-11-29-supplier-comparison-export-scroll.md).

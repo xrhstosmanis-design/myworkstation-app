@@ -12,6 +12,18 @@ export default function SupplierPriceComparisonPanel({api,storeId}){
   const [query,setQuery]=useState(""),[basis,setBasis]=useState("lastCost");
   const [page,setPage]=useState(1);
   const request=useRef(0);
+  const [exportError,setExportError]=useState("");
+  async function exportExcel(){
+    setExportError("");
+    try{
+      const params=new URLSearchParams({storeId,comparableOnly:"1",format:"xlsx",basis,search:query.trim()});
+      const result=await api(`/api/commerce/supplier-price-comparison?${params}`);
+      const bytes=Uint8Array.from(atob(result.data),c=>c.charCodeAt(0));
+      const url=URL.createObjectURL(new Blob([bytes],{type:"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"}));
+      const link=document.createElement("a");link.href=url;link.download="supplier-comparison.xlsx";link.click();
+      setTimeout(()=>URL.revokeObjectURL(url),1000);
+    }catch(e){setExportError(e.message);}
+  }
   const load=async()=>{
     const current=++request.current;
     setRows([]);setPage(1);setError("");setLoading(true);
@@ -33,16 +45,40 @@ export default function SupplierPriceComparisonPanel({api,storeId}){
     return [...groups.values()].filter(product=>new Set(product.suppliers.filter(row=>validCost(row[basis])).map(row=>row.supplierId)).size>=2)
       .filter(product=>searchText([product.name,product.sku,...product.suppliers.map(row=>row.supplierName)].join(" ")).includes(searchText(query.trim())));
   },[rows,query,basis]);
+  function printComparison(){
+    setExportError("");
+    const printWindow=window.open("","_blank");
+    if(!printWindow){setExportError("Το παράθυρο εκτύπωσης αποκλείστηκε.");return;}
+    printWindow.opener=null;
+    const doc=printWindow.document;
+    doc.title="Σύγκριση Προμηθευτών";
+    const style=doc.createElement("style");
+    style.textContent="body{font:12px system-ui;margin:24px} table{border-collapse:collapse;width:100%}td,th{border:1px solid #aaa;padding:6px;text-align:left}thead{display:table-header-group}tr{break-inside:avoid}";
+    doc.head.append(style);
+    const heading=doc.createElement("h1");heading.textContent=doc.title;doc.body.append(heading);
+    const table=doc.createElement("table");doc.body.append(table);
+    const headers=table.createTHead().insertRow();
+    for(const label of ["Είδος","Κωδικός","Προμηθευτής","Μονάδα","Τελευταίο κόστος χωρίς ΦΠΑ","Ιστορικό ελάχιστο χωρίς ΦΠΑ","Παραστατικό"]){
+      const cell=doc.createElement("th");cell.textContent=label;headers.append(cell);
+    }
+    const body=table.createTBody();
+    for(const product of products)for(const supplier of product.suppliers){
+      const row=body.insertRow();
+      for(const value of [product.name,product.sku,supplier.supplierName,product.unitLabel,money(supplier.lastCost),money(supplier.bestCost),basis==="bestCost"?supplier.bestDocumentNumber:supplier.lastDocumentNumber])row.insertCell().textContent=value??"—";
+    }
+    printWindow.focus();printWindow.print();
+  }
   const pages=Math.max(1,Math.ceil(products.length/PAGE_SIZE));
   const currentPage=Math.min(page,pages);
   const visible=products.slice((currentPage-1)*PAGE_SIZE,currentPage*PAGE_SIZE);
   return <section className="commerce-box supplier-comparison" aria-label="Σύγκριση Προμηθευτών">
-    <div className="supplier-comparison-head"><div><h3>Σύγκριση Προμηθευτών</h3><p>Κόστος ανά κοινή μονάδα από εγκεκριμένες αγορές του επιλεγμένου καταστήματος.</p></div><button className="commerce-primary" disabled={loading||!storeId} onClick={load}>Ανανέωση σύγκρισης</button></div>
+    <div className="supplier-comparison-head"><div><h3>Σύγκριση Προμηθευτών</h3><p>Κόστος ανά κοινή μονάδα από εγκεκριμένες αγορές του επιλεγμένου καταστήματος.</p></div><div className="supplier-comparison-actions"><button className="commerce-primary" disabled={loading||!storeId} onClick={load}>Ανανέωση σύγκρισης</button><button type="button" disabled={!products.length} onClick={exportExcel}>Excel</button><button type="button" disabled={!products.length} onClick={printComparison}>PDF / Εκτύπωση</button></div></div>
     <div className="supplier-comparison-filters">
       <label>Προϊόν, κωδικός ή προμηθευτής<input value={query} onChange={e=>{setQuery(e.target.value);setPage(1)}} placeholder="Αναζήτηση στη σύγκριση"/></label>
       <label>Βάση σύγκρισης<select value={basis} onChange={e=>{setBasis(e.target.value);setPage(1)}}><option value="lastCost">Τελευταία αγορά ανά προμηθευτή</option><option value="bestCost">Χαμηλότερη ιστορική τιμή</option></select></label>
     </div>
     <div className="supplier-comparison-body" aria-busy={loading}>
+      {exportError&&<p role="alert">{exportError}</p>}
       {error?<div className="commerce-error" role="alert">{error} Πάτησε «Ανανέωση σύγκρισης» για νέα προσπάθεια.</div>
         :loading?<div role="status">Φόρτωση εγκεκριμένων αγορών…</div>
         :!storeId?<div className="supplier-comparison-empty">Επίλεξε κατάστημα για σύγκριση.</div>
