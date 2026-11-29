@@ -35,3 +35,8 @@ Monthly analysis is an immutable fingerprinted supplement of existing enabled/el
 Fresh checks: focused91 tests /89PASS /0FAIL /2optional native skips; the new native PostgreSQL19 test executed separately1PASS/0FAIL/0SKIP, verified immutable source counts/amounts, store/company/product isolation, package correction and4x6 normalization, store VAT0, credits/unknown costs, pagination/literal search and3000-product indexed query under5000ms; failed optional query recovered inside the same transaction. Additional mounted financial/POS and actual GET handler suite2PASS/0FAIL. Existing shared invoice FINAL/INVOICED, standalone approval, revoked financial grant and stale-store tests passed. Monthly payload/mail transport fixture confirms one existing-slot email contains the supplement and rejects scope tampering before send. Build PASS12.93s/TABLE_SERVICE entry-jEZpXtUp.js; diff check PASS. No production mail, financial transaction, price/stock/grant mutation or migration. No financial LAB/USER PASS.
 
 Full exact-head PR CI, main CI and guarded production installation remain pending. Single next action: publish source, require green full CI, merge and verify exact production health/bundle. Grouped manual acceptance later.
+
+
+### Matching entry review
+
+Actual separate entryLinesGrid now prepends the same saved negative-margin warning, so matching entry and the full order editor both show affected products. Its own rendering test verifies escaped names; actual FINAL/INVOICED controls remain covered. Earlier attempted string insertion missed the existing local columns declaration; corrected before installation. Additional actual matching grid test and invoice controls2PASS/0FAIL. PR4361 full CI must validate the updated exact head. No writer change.

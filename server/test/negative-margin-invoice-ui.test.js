@@ -21,3 +21,12 @@ test('actual invoice FINAL and INVOICED buttons show saved warnings, cancel with
   assert.ok(!alerts.some(s=>/not defined/.test(s)),alerts.join(';'));
  }finally{w.close()}
 });
+
+
+test('actual matching entry grid displays the same saved negative lines with escaped names',async()=>{
+ const source=(await readFile(new URL('../../client/src/components/commerce/installPurchaseOrdersSuite.js',import.meta.url),'utf8')).replace(/^import .*;\n/gm,'').replace(/export /g,'');
+ const dom=new JSDOM('<div></div>',{url:'https://fixture.invalid'});
+ const entry=new Function('invoiceMarginNoticeHtml','greeceDateInput','document','window','localStorage',source+';return entryLinesGrid;')(invoiceMarginNoticeHtml,()=> '2026-11-29',dom.window.document,dom.window,dom.window.localStorage);
+ const html=entry({order:{status:'NEW'},lines:[],totals:{net:0,gross:0},marginWarnings:[{productId:'p',name:'<img src=x>',margin:-10}]});
+ assert.match(html,/data-negative-margin-warning/);assert.match(html,/&lt;img/);assert.ok(!html.includes('<img'));dom.window.close();
+});
