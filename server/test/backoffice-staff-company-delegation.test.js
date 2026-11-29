@@ -102,3 +102,21 @@ test('wholesale delegation requires explicit permission and preserves dependenci
   }
   assert.equal(validCompanyReadDelegationCeiling(['wholesale-price-lists.edit-tier-price']),false);
 });
+
+test('supplier and customer delegation keeps the two company reports independent',()=>{
+  const suppliers=['supplier-control-report.read','supplier-balances.read','supplier-card.read','supplier-ledger.read','supplier-sales.read','supplier-catalog.read'];
+  const customers=['customer-control-report.read','customer-card.read','customer-ledger.read','customer-receipts.read'];
+  const keys=[...suppliers,...customers];
+  assert.deepEqual(companyReadDelegationOptions(keys,keys),keys);
+  assert.deepEqual(companyReadDelegationOptions(suppliers,customers),[]);
+  assert.deepEqual(companyReadDelegationOptions(keys,['customer-ledger.read']),['customer-ledger.read']);
+  for(const [same,...children] of [suppliers,customers]){
+    const other=same===suppliers[0]?customers[0]:suppliers[0];
+    for(const key of children){
+      assert.equal(companyCapabilitiesAfterDelegation([other],key,true),null);
+      assert.deepEqual(companyCapabilitiesAfterDelegation([same],key,true),[same,key]);
+      assert.equal(companyCapabilitiesAfterDelegation([same,key],same,false),null);
+    }
+  }
+  assert.equal(validCompanyReadDelegationCeiling(['supplier-balance.adjust']),false);
+});
