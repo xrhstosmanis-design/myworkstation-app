@@ -1384,3 +1384,5 @@ Owner /root / feat/negative-margin-warnings-20261128. Explicit new request: POS 
 - Proposal supplier code and demand details: see CHECKPOINTS/CHANGES/2026-11-28-proposal-supplier-code.md.
 
 - 29/11/2026 · [Κύλιση και εξαγωγές σύγκρισης](CHANGES/2026-11-29-supplier-comparison-export-scroll.md).
+
+- Proposal packaging comparison: CHECKPOINTS/CHANGES/2026-11-29-proposal-pack-comparison.md.
