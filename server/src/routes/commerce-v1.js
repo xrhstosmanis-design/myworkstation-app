@@ -138,6 +138,29 @@ router.get("/supplier-price-comparison",requireStoreModule("INVENTORY"),async(re
     }
     const result=await readSupplierComparison(prisma,{storeId,companyId,month:req.query?.month,comparableOnly:req.query?.comparableOnly==='1'});
     if(delegated)await requireStaffGrant(prisma,req.user,storeId,'supplier-price-comparison.read');
+    if(req.query?.format==="xlsx"){
+      if(req.query.month!==undefined) return res.status(400).json({error:"Η εξαγωγή αφορά την προβολή σύγκρισης."});
+      const basis=req.query.basis==="bestCost"?"bestCost":"lastCost";
+      const normalize=value=>String(value??"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLocaleLowerCase("el-GR");
+      const query=normalize(typeof req.query.search==="string"?req.query.search.trim().slice(0,250):"");
+      const groups=new Map();
+      for(const row of result){
+        if(!groups.has(row.productId))groups.set(row.productId,[]);
+        groups.get(row.productId).push(row);
+      }
+      const rows=[];
+      for(const group of groups.values()){
+        const first=group[0];
+        if(new Set(group.filter(row=>Number(row[basis])>0).map(row=>row.supplierId)).size<2)continue;
+        if(!normalize([first.productName,first.sku,...group.map(row=>row.supplierName)].join(" ")).includes(query))continue;
+        for(const row of group)rows.push({"Είδος":row.productName,"Κωδικός":row.sku,"Μονάδα":row.unitLabel,"Προμηθευτής":row.supplierName,"Τελευταίο κόστος χωρίς ΦΠΑ":row.lastCost,"Ιστορικό ελάχιστο χωρίς ΦΠΑ":row.bestCost,"Παραστατικό":basis==="bestCost"?row.bestDocumentNumber:row.lastDocumentNumber});
+      }
+      const imported=await import("xlsx");
+      const XLSX=imported.default??imported;
+      const book=XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(book,XLSX.utils.json_to_sheet(rows),"Σύγκριση");
+      return res.json({data:XLSX.write(book,{bookType:"xlsx",type:"base64"})});
+    }
     res.json(result);
   } catch(error) { next(error); }
 });
