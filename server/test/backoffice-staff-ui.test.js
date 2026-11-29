@@ -265,6 +265,7 @@ test('actual invoice editor separates read, edit and approval controls and locks
   let release;const pending=new Promise(resolve=>release=resolve);
   const api=async(path,options={})=>{calls.push({path,options});if(path.endsWith('/me'))return {...identity,stores:[{id:'a1',name:'A1',profile:'AUDITOR',capabilities:rights}]};
    if(path.startsWith('/api/purchase-orders/report?'))return {stores:[{id:'a1',name:'A1'}],suppliers:[{id:'sup',name:'Synthetic'}],orders:[order],summary:{count:1}};
+   if(path==='/api/purchase-orders/order/detail?marginCheck=true&storeId=a1')return {order,lines:[line],marginWarnings:[]};
    if(path.endsWith('/detail'))return {order,lines:[line],totals:{quantity:1,net:1,gross:1.24}};
    if(options.method==='PATCH'){await pending;Object.assign(order,JSON.parse(options.body));return {ok:true,status:order.status};}
    return {items:[],suppliers:[],total:0,archiveTotal:0};

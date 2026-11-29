@@ -1,3 +1,4 @@
+import {invoiceMarginWarnings} from "../../../shared/product-margin-warnings.mjs";
 import {staffInvoiceCompanyProduct} from '../services/staff-invoice-company-product.js';
 import {readMyDataPrintedEconomicsReview} from "../lib/mydata-printed-economics-review.js";
 import {invoiceTaxonomySchema,saveInvoiceStoreTaxonomy} from "../lib/invoice-line-taxonomy.js";
@@ -274,7 +275,7 @@ function invoiceDisplayMarkup(line,isMyDataDraft){
 }
 
 async function readOrderDetail(db,found,companyId,req){
-  const rows=await db.$queryRaw`SELECT l.*,p."name" AS "productName",p."sku",COALESCE(sp."salePrice",p."salePrice") AS "currentSalePrice",p."vatRate" AS "productVatRate",COALESCE(sp."categoryIdOverride",p."categoryId") AS "categoryId",CASE WHEN sp."categoryIdOverride" IS NULL THEN p."subcategoryId" ELSE sp."subcategoryIdOverride" END AS "subcategoryId",COALESCE(sp."vatDepartmentIdOverride",p."vatDepartmentId") AS "vatDepartmentId",c."name" AS "categoryName",sp."currentStock",(SELECT b."barcode" FROM "ProductBarcode" b WHERE b."productId"=p."id" ORDER BY b."createdAt" LIMIT 1) AS "primaryBarcode" FROM "PurchaseOrderLine" l LEFT JOIN "Product" p ON p."id"=l."productId" AND p."companyId"=${companyId} LEFT JOIN "StoreProduct" sp ON sp."productId"=p."id" AND sp."storeId"=${found.storeId} LEFT JOIN "ProductCategory" c ON c."id"=COALESCE(sp."categoryIdOverride",p."categoryId") WHERE l."orderId"=${found.id} ORDER BY COALESCE(l."ocrSequence",l."ocrLineIndex",2147483647),l."createdAt",l."id"`;
+  const rows=await db.$queryRaw`SELECT l.*,p."name" AS "productName",p."sku",COALESCE(sp."salePrice",p."salePrice") AS "currentSalePrice",p."vatRate" AS "productVatRate",CASE WHEN sp."vatDepartmentIdOverride" IS NULL THEN p."vatRate" ELSE margin_vd."vatRate" END AS "marginVatRate",margin_doc."documentType" AS "marginDocumentType",COALESCE(sp."categoryIdOverride",p."categoryId") AS "categoryId",CASE WHEN sp."categoryIdOverride" IS NULL THEN p."subcategoryId" ELSE sp."subcategoryIdOverride" END AS "subcategoryId",COALESCE(sp."vatDepartmentIdOverride",p."vatDepartmentId") AS "vatDepartmentId",c."name" AS "categoryName",sp."currentStock",(SELECT b."barcode" FROM "ProductBarcode" b WHERE b."productId"=p."id" ORDER BY b."createdAt" LIMIT 1) AS "primaryBarcode" FROM "PurchaseOrderLine" l LEFT JOIN "Product" p ON p."id"=l."productId" AND p."companyId"=${companyId} LEFT JOIN "StoreProduct" sp ON sp."productId"=p."id" AND sp."storeId"=${found.storeId} LEFT JOIN "VatDepartment" margin_vd ON margin_vd."id"=sp."vatDepartmentIdOverride" AND margin_vd."companyId"=${companyId} LEFT JOIN "PurchaseDocument" margin_doc ON margin_doc."id"=${found.sourceDocumentId||null} AND margin_doc."companyId"=${companyId} AND margin_doc."storeId"=${found.storeId} LEFT JOIN "ProductCategory" c ON c."id"=COALESCE(sp."categoryIdOverride",p."categoryId") WHERE l."orderId"=${found.id} ORDER BY COALESCE(l."ocrSequence",l."ocrLineIndex",2147483647),l."createdAt",l."id"`;
   const isMyDataDraft=found.status==="NEW" && /^myDATA\s*•\s*MARK\b/i.test(found.description||"");
   const lines=rows.map(r=>({...r,quantity:n(r.quantity),unitCost:n(r.unitCost),stockUnitsPerInvoiceUnit:r.invoiceUnit==="PACKAGE"&&r.stockUnitsPerInvoiceUnit!=null&&n(r.stockUnitsPerInvoiceUnit)===0?0:Math.max(1,n(r.stockUnitsPerInvoiceUnit)||1),discount1:n(r.discount1),discount2:n(r.discount2),discount3:n(r.discount3),exciseTotal:n(r.exciseTotal),vatRate:n(r.vatRate),initialUnitCost:n(r.initialUnitCost),markupPercent:invoiceDisplayMarkup(r,isMyDataDraft),proposedSalePrice:n(r.proposedSalePrice),netAmount:n(r.netAmount),vatAmount:n(r.vatAmount),grossAmount:n(r.grossAmount),currentSalePrice:n(r.currentSalePrice),currentStock:n(r.currentStock),gift:Boolean(r.gift)}));const totals=lines.reduce((a,r)=>{a.quantity+=r.quantity;a.net=money2(a.net+money2(r.netAmount+r.exciseTotal));a.vat+=r.vatAmount;a.gross+=r.grossAmount;return a},{quantity:0,net:0,vat:0,gross:0});if(req.user.staffAccess===true)await requireStaffGrant(db,req.user,found.storeId,'invoices.read',{additionalModules:['INVENTORY']});if(!found.supplierId&&/^myDATA\s*•\s*MARK\b/i.test(found.description||"")){
     const [source]=await db.$queryRaw`SELECT m."rawPayload"->>'xml' AS xml,m."issuerVat" FROM "MyDataInboundDocument" m WHERE m."companyId"=${companyId} AND m."storeId"=${found.storeId} AND m."rawPayload"->>'mydataDraftOrderId'=${found.id} LIMIT 1`;
@@ -285,7 +286,7 @@ async function readOrderDetail(db,found,companyId,req){
   }
   const mydataPrintedEconomics=found.status==="NEW"&&found.sourceType==="POS_OCR_DRAFT"
     ?await readMyDataPrintedEconomicsReview(db,{companyId,storeId:found.storeId,orderId:found.id}):null;
-  return {order:found,lines,totals,...(mydataPrintedEconomics?{mydataPrintedEconomics}:{})};
+  return {order:found,lines,totals,marginWarnings:invoiceMarginWarnings({order:found,lines:rows}),...(mydataPrintedEconomics?{mydataPrintedEconomics}:{})};
 }
 
 export async function readPurchaseOrderInspection(db,actor,storeId,orderId,{now=new Date()}={}){
@@ -320,6 +321,15 @@ router.get("/:orderId/detail",async(req,res,next)=>{try{
   if(req.invoiceInspectionStoreId){
     const result=await readPurchaseOrderInspection(prisma,req.user,req.invoiceInspectionStoreId,req.params.orderId);
     res.set('Cache-Control','no-store');return res.json(result);
+  }
+  if(Object.hasOwn(req.query,'marginCheck')){
+    const query=z.object({marginCheck:z.literal('true'),storeId:z.string().min(1).max(160)}).strict().parse(req.query);
+    if(req.user.storeId&&req.user.storeId!==query.storeId||req.posPurchaseOrderAccess&&req.posPurchaseOrderAccess.storeId!==query.storeId)return res.sendStatus(403);
+    const result=await prisma.$transaction(async tx=>{
+      await tx.$executeRawUnsafe('SET TRANSACTION READ ONLY');await tx.$executeRawUnsafe("SET LOCAL statement_timeout='5000ms'");
+      const records=await tx.$queryRaw`SELECT o.*,s."name" AS "supplierName",st."name" AS "storeName" FROM "PurchaseOrder" o JOIN "Store" st ON st."id"=o."storeId" AND st."companyId"=o."companyId" LEFT JOIN "Supplier" s ON s."id"=o."supplierId" AND s."companyId"=o."companyId" WHERE o."id"=${req.params.orderId} AND o."companyId"=${companyId} AND o."storeId"=${query.storeId} LIMIT 1`;
+      if(!records[0])throw Object.assign(Error('Δεν βρέθηκε στο επιλεγμένο κατάστημα.'),{status:404});return readOrderDetail(tx,records[0],companyId,req);
+    },{isolationLevel:'RepeatableRead',maxWait:2000,timeout:8000});res.set('Cache-Control','private, no-store');return res.json(result);
   }
   const found=await order(companyId,req.params.orderId);if(!found)return res.status(404).json({error:"Δεν βρέθηκε η παραγγελία."});
   if(req.user.staffAccess===true){if(found.storeId!==req.user.storeId)return res.status(404).json({error:'Δεν βρέθηκε στο επιλεγμένο κατάστημα.'});}else await repairPosOcrDisplayEconomics(found);

@@ -1,3 +1,4 @@
+import NegativeMarginReport from './NegativeMarginReport.jsx';
 import React, {useEffect,useState} from 'react';
 import {greeceDateInput} from '../../../../shared/greece-time.mjs';
 
@@ -5,6 +6,7 @@ import './store-financial-reports.css';
 import {operationalFinancialReports} from '../../../../shared/financial-consumption.mjs';
 
 const modes = {
+  'negative-margin':'Είδη με αρνητικό margin',
   monthly:'Πωλήσεις μήνα',
   categories:'Πωλήσεις ανά κατηγορία / υποκατηγορία',
   suppliers:'Πωλήσεις ανά προμηθευτή',
@@ -55,7 +57,7 @@ export default function StoreFinancialReports({api,store,version=0,allowedModes=
   },[search]);
 
   const range = from && to && from<=to ? {from,to} : null;
-  const options = useReport(api,store.id,range && mode && {
+  const options = useReport(api,store.id,range && mode && mode!=='negative-margin' && {
     ...range,report:mode,search:mode==='products'||operational?searchTerm:''
   },version);
   const rows = options.data?.rows || [];
@@ -82,6 +84,7 @@ export default function StoreFinancialReports({api,store,version=0,allowedModes=
 
   return <section className="panel store-financial-reports" aria-label="Οικονομικές αναφορές">
     <h2>Οικονομικές αναφορές · {store.name}</h2>
+    {enabledModes.includes('negative-margin')&&<button type="button" aria-pressed={mode==='negative-margin'} onClick={()=>changeMode('negative-margin')}>Είδη με αρνητικό margin</button>}
     <div className="store-financial-operation-choices" aria-label="Καταστροφές και ιδιοκατανάλωση">
       {Object.entries(operationalFinancialReports).filter(([key])=>enabledModes.includes(key)).map(([key,r])=>
         <button type="button" key={key} aria-pressed={mode===key} onClick={()=>changeMode(key)}>{r.label}</button>)}
@@ -91,9 +94,9 @@ export default function StoreFinancialReports({api,store,version=0,allowedModes=
       <label>Αναφορά<select value={mode} onChange={event=>changeMode(event.target.value)}>
         {Object.entries(modes).filter(([key])=>enabledModes.includes(key)).map(([value,label])=><option key={value} value={value}>{label}</option>)}
       </select></label>
-      <label>Μήνας<input type="month" value={from.slice(0,7)} max={today.slice(0,7)} onChange={event=>changeMonth(event.target.value)}/></label>
+      {mode!=='negative-margin'&&<><label>Μήνας<input type="month" value={from.slice(0,7)} max={today.slice(0,7)} onChange={event=>changeMonth(event.target.value)}/></label>
       <label>Από<input type="date" value={from} max={to||undefined} onChange={event=>setFrom(event.target.value)}/></label>
-      <label>Έως<input type="date" value={to} min={from||undefined} max={today} onChange={event=>setTo(event.target.value)}/></label>
+      <label>Έως<input type="date" value={to} min={from||undefined} max={today} onChange={event=>setTo(event.target.value)}/></label></>}
       {(mode==='products'||operational)&&<label>{operational?'Όνομα ή SKU':'Όνομα, SKU ή barcode'}<input value={search} maxLength={120}
         onChange={event=>{setSearch(event.target.value);setSelected('');}}/></label>}
       {(mode==='suppliers'||mode==='products')&&<label>{mode==='suppliers'?'Προμηθευτής':'Είδος'}
@@ -104,7 +107,8 @@ export default function StoreFinancialReports({api,store,version=0,allowedModes=
         </select>
       </label>}
     </div>
-    {!range&&<p role="status">Επίλεξε έγκυρη περίοδο.</p>}
+    {mode==='negative-margin'&&<NegativeMarginReport key={store.id} api={api} storeId={store.id} version={version}/>}
+    {!range&&mode!=='negative-margin'&&<p role="status">Επίλεξε έγκυρη περίοδο.</p>}
     {(options.loading||detail.loading)&&<p role="status">Φόρτωση αναφοράς…</p>}
     {(options.error||detail.error)&&<p role="alert">{options.error||detail.error}</p>}
     {options.data&&!rows.length&&<p>Δεν βρέθηκαν αποτελέσματα για τα επιλεγμένα φίλτρα.</p>}

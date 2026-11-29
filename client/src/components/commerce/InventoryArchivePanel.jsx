@@ -303,7 +303,7 @@ export default function InventoryArchivePanel({api,storeId,stores=[],onClose,ini
     const productId=initialProduct?.productId;
     if(!productId||!storeId||openingProductRef.current===productId)return;
     openingProductRef.current=productId;
-    openEdit(initialProduct).finally(()=>onInitialProductHandled?.());
+    openEdit(initialProduct,initialProduct.tab||"basic").finally(()=>onInitialProductHandled?.());
   },[initialProduct?.productId,storeId]);
   const editChange=(key,value)=>setEdit(x=>({...x,draft:{...x.draft,[key]:value}}));
   const removeSupplierCode=index=>setEdit(x=>{

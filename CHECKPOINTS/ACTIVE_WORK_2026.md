@@ -1395,3 +1395,18 @@ Owner /root / feat/negative-margin-warnings-20261128. Explicit new request: POS 
 ## 29/11/2026 — NEGATIVE-MARGIN-WARNINGS-01 / EXPANDED CLAIM / BEFORE SOURCE
 
 Owner /root retained, branch feat/negative-margin-expanded-20261129. Explicit user approval: «Εγκρίνω τη δημοσίευση κώδικα και τεχνικών καταγραφών στο δημόσιο GitHub xrhstosmanis-design/myworkstation-app και την εγκατάσταση μετά τους ελέγχους». Expand the original POS/invoice warnings with a selected-store Financial Reports button, SuperAdmin/Owner and explicitly granted Manager access, real Warehouse card/purchases handoff, and a monthly negative-margin supplement through existing eligible monthly store email and recipients. No duplicate scheduler, recipient expansion, financial transaction, production grant, migration, price/stock change or diagnostic email. Preserve peers' report, permission, packaging and invoice writer scopes. Previous unpushed source was lost after workspace reset; rebuild current main and verify afresh. NOT IMPLEMENTED/NOT INSTALLED. Owner retained; next action merge expanded claim before source, implement, validate and guarded release. Common grouped visual acceptance later.
+
+
+## 29/11/2026 — NEGATIVE-MARGIN-WARNINGS-01 / SOURCE PREPARED / NOT INSTALLED
+
+Owner /root retained. Expanded claim4360 merged d3be28d before source. POS/invoice warnings, Financial Reports button with explicit Manager read permission, native Warehouse card/purchases and immutable monthly email supplement implemented. Existing scopes/writers/grants and configured recipients preserved. Fresh focused89PASS/0FAIL/2optional skips, native PostgreSQL1PASS/0FAIL and additional mounted/handler2PASS; build/table-service and diff checks PASS. No business LAB/USER PASS. Next: publish source, full exact CI, guarded installation/health verification. [Checkpoint](CHANGES/2026-11-28-negative-margin-warnings.md).
+
+
+### 29/11/2026 — NEGATIVE-MARGIN-WARNINGS-01 / CI INTEGRATION FOLLOW-UP
+
+Owner /root retained. Complete PR4361 CI logs reviewed; pending source refresh preserves inactive backup guards and updates exact existing source hash plus real helper/VAT/preflight fixtures. Focused follow-ups65PASS/41PASS/27nativePASS/1mountedPASS, zero failures; two existing local image skips. No source financial writer/grant/activation change. NOT INSTALLED / no LAB PASS. Next: full corrected-head CI and exact guarded release. [Checkpoint](CHANGES/2026-11-28-negative-margin-warnings.md).
+
+
+### 29/11/2026 — NEGATIVE-MARGIN-WARNINGS-01 / FINAL CATALOGUE CHECK
+
+Owner /root retained. PR4361 CI46286486691:7537PASS/1review-catalogueFAIL/4existingSKIP. Added the separate STORE/read catalogue entry without granting rights; exact failed suite2PASS/0FAIL locally. No application writer change. Next full final-head CI/main CI/guarded release. NOT INSTALLED, no LAB PASS. [Checkpoint](CHANGES/2026-11-28-negative-margin-warnings.md).

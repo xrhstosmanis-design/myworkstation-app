@@ -1,3 +1,4 @@
+import negativeMarginFinancialRoutes from './routes/negative-margin-financial.js';
 import {INVOICE_STOCK_EXCLUSION_REPORT} from './services/automatic-report-kinds.js';
 import {invoiceStockExclusionLifecycleReady} from './services/automatic-report-event-schema.js';
 import storeConsumptionFinancialRoutes from './routes/store-consumption-financial.js';
@@ -417,6 +418,7 @@ app.use("/api/pos-order-suggestions",auth,posOrderSuggestionsRoutes);
 app.use("/api/stock-alarms",auth,weeklyStockAlarmRoutes);
 app.use("/api/platform/weekly-stock-alarm-installation/stores/:storeId",auth,createWeeklyStockAlarmInstallationRouter(prisma));
 app.use("/api/commerce/sales/financial-reports",auth,commerceTenantGuard,storeConsumptionFinancialRoutes);
+app.use("/api/commerce/sales/financial-reports",auth,commerceTenantGuard,negativeMarginFinancialRoutes);
 app.use("/api/commerce",auth,commerceTenantGuard,commerceV1Routes);
 app.use("/api/commerce/internet-product-search",auth,commerceTenantGuard,commerceAdvancedOnlineSearchRoutes);
 app.use("/api/attendance",auth,requireCompanyModule("ATTENDANCE"),attendanceRoutes);

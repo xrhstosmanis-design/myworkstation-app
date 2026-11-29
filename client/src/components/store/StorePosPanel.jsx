@@ -1,3 +1,4 @@
+import PosNegativeMarginNotice from './PosNegativeMarginNotice.jsx';
 import {useNetlinkPaidCheckout,netlinkIntentFromItems} from "../commerce/useNetlinkPaidCheckout.jsx";
 import PosOrderSuggestions from './PosOrderSuggestions.jsx';
 import PosScannedCashReturn,{pendingCashReturn} from './PosScannedCashReturn.jsx';
@@ -88,6 +89,8 @@ export default function StorePosPanel({api,store,operator=null,company=null,onLo
   useEffect(()=>{if(!purchaseOrdersOpen)setPurchaseOrdersMinimized(false)},[purchaseOrdersOpen]);
   const [headerMenuOpen,setHeaderMenuOpen]=useState(false);
   const [inventoryOpen,setInventoryOpen]=useState(false);
+  const [marginOpen,setMarginOpen]=useState(false),[marginProduct,setMarginProduct]=useState(null);
+  useEffect(()=>{setMarginOpen(false);setMarginProduct(null)},[store.id,operator,api]);
   useEffect(()=>setInventoryOpen(false),[store.id,operator,api]);
   useEffect(()=>setHeaderMenuOpen(false),[store.id]);
   useEffect(()=>{if(!canPurchaseOrders)setPurchaseOrdersOpen(false)},[canPurchaseOrders]);
@@ -212,7 +215,7 @@ export default function StorePosPanel({api,store,operator=null,company=null,onLo
   const [internalTransfer,setInternalTransfer]=useState(null);
   const [cashReturnOpen,setCashReturnOpen]=useState(()=>pendingCashReturn(store.id,operator?.id||operator?.employeeId));
   useEffect(()=>{setCashReturnOpen(pendingCashReturn(store.id,operator?.id||operator?.employeeId))},[store.id,operator?.id,operator?.employeeId]);
-  const scannerBlocked=Boolean(orderSuggestionsOpen||cashReturnOpen||internalTransfer==="open"||inventoryOpen||headerMenuOpen||cancelPending||busy||(fiscalPending&&!ftextDeclined)||customerReceiptOpen||activeModal||categoryModal||priceEdit||lineMenu||giftOffer||cardTerminalPicker||(purchaseOrdersOpen&&!purchaseOrdersMinimized)||barcodeOpen||attendanceOpen||chatOpen||netlinkPanel||Boolean(netlink.voucher)||storeMenu||posTextSizeMenu||dispatchReturn);
+  const scannerBlocked=Boolean(marginOpen||orderSuggestionsOpen||cashReturnOpen||internalTransfer==="open"||inventoryOpen||headerMenuOpen||cancelPending||busy||(fiscalPending&&!ftextDeclined)||customerReceiptOpen||activeModal||categoryModal||priceEdit||lineMenu||giftOffer||cardTerminalPicker||(purchaseOrdersOpen&&!purchaseOrdersMinimized)||barcodeOpen||attendanceOpen||chatOpen||netlinkPanel||Boolean(netlink.voucher)||storeMenu||posTextSizeMenu||dispatchReturn);
   const scannerReady=Boolean(data&&data.selectedStoreId===store.id);
   usePosScannerFocus({inputRef:scannerInput,storeId:store.id,ready:scannerReady,blocked:scannerBlocked,request:scanFocusRequest});
 
@@ -393,7 +396,8 @@ const changeAmount=completedChange(paymentMethod,paidNow,transactionId,result.ta
 
   return <article className="store-pos-card mws-standard-pos pos-modern" style={{"--pos-head":layout.theme?.headerColor||"#033d2f","--pos-accent":layout.theme?.accentColor||"#087a52","--pos-button-font":fontScale,"--pos-text-scale":selectedPosTextSize.scale}}>
     {chatOpen&&createPortal(<StoreChatPanel api={api} store={store} onClose={()=>setChatOpen(false)}/>,document.body)}
-    {inventoryOpen&&operator&&liveAccess?.inventoryPos===true&&createPortal(<React.Suspense fallback={<div role="status">Άνοιγμα Αποθήκης…</div>}><PosInventoryOverlay api={api} store={store} operator={operator} onClose={reason=>{setInventoryOpen(false);if(reason)setError(reason);else if(data?.selectedStoreId===store.id)load();requestScanFocus()}} onOrders={canPurchaseOrders?()=>{setInventoryOpen(false);setPurchaseOrdersOpen(true)}:null}/></React.Suspense>,document.body)}
+    <PosNegativeMarginNotice key={`margin:${store.id}:${operator?.id||operator?.employeeId||'owner'}`} api={api} storeId={store.id} actorId={operator?.id||operator?.employeeId} disabled={Boolean(busy||fiscalPending||cancelPending||cashReturnOpen)} canInspect={Boolean(operator&&liveAccess?.inventoryPos===true)} onOpenChange={setMarginOpen} onInspect={productId=>{if(!operator||liveAccess?.inventoryPos!==true)return;setMarginProduct({productId});setInventoryOpen(true)}}/>
+    {inventoryOpen&&operator&&liveAccess?.inventoryPos===true&&createPortal(<React.Suspense fallback={<div role="status">Άνοιγμα Αποθήκης…</div>}><PosInventoryOverlay api={api} store={store} operator={operator} initialProduct={marginProduct} onInitialProductHandled={()=>setMarginProduct(null)} onClose={reason=>{setInventoryOpen(false);if(reason)setError(reason);else if(data?.selectedStoreId===store.id)load();requestScanFocus()}} onOrders={canPurchaseOrders?()=>{setInventoryOpen(false);setPurchaseOrdersOpen(true)}:null}/></React.Suspense>,document.body)}
     {newProductOpen?.storeId===store.id&&newProductOpen.api===api&&canCreateProduct&&createPortal(<InventoryNewProductCard key={store.id} api={api} storeId={store.id} optionsPath={`/api/store-pos/stores/${encodeURIComponent(store.id)}/new-product/options`} createPath={`/api/store-pos/stores/${encodeURIComponent(store.id)}/new-product`} barcodePath={`/api/store-pos/stores/${encodeURIComponent(store.id)}/new-product/barcode/`} lookupAllowed={Boolean(liveAccess?.onlineProductSearch)} initialBarcode={/^\d{3,80}$/.test(unknownScan||query)?unknownScan||query:''} onClose={()=>{setNewProductOpen(null);requestScanFocus()}} onSaved={async result=>{if(selectedStoreId.current!==result.storeId)return;setNewProductOpen(null);await load();if(selectedStoreId.current===result.storeId){setMessage(`Το νέο είδος δημιουργήθηκε · SKU ${result.sku}. Το καλάθι διατηρήθηκε.`);onChanged?.();requestScanFocus()}}}/>,document.body)}
     {barcodeOpen&&createPortal(<PosBarcodeRegistrationModal key={store.id} api={api} store={store} initialQuery={typeof barcodeOpen==="string"?barcodeOpen:""} onClose={()=>setBarcodeOpen(false)} onChanged={auxiliaryChanged}/>,document.body)}
     {attendanceOpen&&createPortal(<PosAttendanceCardModal api={api} store={store} onClose={()=>setAttendanceOpen(false)} onChanged={auxiliaryChanged}/>,document.body)}
