@@ -1,3 +1,4 @@
+import {invoiceMarginWarnings} from '../../shared/product-margin-warnings.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
@@ -54,7 +55,7 @@ test('actual detail-reader body retains marker summary after description rename 
   assert.ok(start>=0&&end>start);
   const calls=[];
   const readDetail=vm.runInNewContext(`(${source.slice(start,end).trim()})`,{
-    n:Number,money2:n=>Math.round(n*100)/100,
+    invoiceMarginWarnings,n:Number,money2:n=>Math.round(n*100)/100,
     readMyDataPrintedEconomicsReview:async(db,scope)=>{calls.push(scope);return dto;}
   });
   const db={$queryRaw:async()=>[]};

@@ -43,6 +43,7 @@ function syntheticPdf(){
 async function fixture(){
  const f=await invoiceDbFixture();try{
   await f.seed({pos:false,mydata:false,payment:false});
+  await f.db.$executeRawUnsafe('CREATE TABLE IF NOT EXISTS "VatDepartment"("id" text PRIMARY KEY,"companyId" text,"vatRate" numeric)');
   await f.db.$executeRawUnsafe('ALTER TABLE "MyDataInboundDocument" ADD COLUMN "totalNet" numeric, ADD COLUMN "totalVat" numeric, ADD COLUMN "currency" text');
   await f.db.$executeRawUnsafe('ALTER TABLE "Product" ADD COLUMN "active" boolean DEFAULT true');
   await f.db.$executeRawUnsafe('ALTER TABLE "StoreProduct" ADD COLUMN "active" boolean DEFAULT true');

@@ -85,7 +85,6 @@ export default function StoreFinancialReports({api,store,version=0,allowedModes=
   return <section className="panel store-financial-reports" aria-label="Οικονομικές αναφορές">
     <h2>Οικονομικές αναφορές · {store.name}</h2>
     {enabledModes.includes('negative-margin')&&<button type="button" aria-pressed={mode==='negative-margin'} onClick={()=>changeMode('negative-margin')}>Είδη με αρνητικό margin</button>}
-    {mode==='negative-margin'&&<NegativeMarginReport key={store.id} api={api} storeId={store.id} version={version}/>}
     <div className="store-financial-operation-choices" aria-label="Καταστροφές και ιδιοκατανάλωση">
       {Object.entries(operationalFinancialReports).filter(([key])=>enabledModes.includes(key)).map(([key,r])=>
         <button type="button" key={key} aria-pressed={mode===key} onClick={()=>changeMode(key)}>{r.label}</button>)}
@@ -108,7 +107,8 @@ export default function StoreFinancialReports({api,store,version=0,allowedModes=
         </select>
       </label>}
     </div>
-    {!range&&<p role="status">Επίλεξε έγκυρη περίοδο.</p>}
+    {mode==='negative-margin'&&<NegativeMarginReport key={store.id} api={api} storeId={store.id} version={version}/>}
+    {!range&&mode!=='negative-margin'&&<p role="status">Επίλεξε έγκυρη περίοδο.</p>}
     {(options.loading||detail.loading)&&<p role="status">Φόρτωση αναφοράς…</p>}
     {(options.error||detail.error)&&<p role="alert">{options.error||detail.error}</p>}
     {options.data&&!rows.length&&<p>Δεν βρέθηκαν αποτελέσματα για τα επιλεγμένα φίλτρα.</p>}

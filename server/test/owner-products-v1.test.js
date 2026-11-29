@@ -100,7 +100,7 @@ test("store pricing opens the complete warehouse product card",()=>{
   assert.match(client,/onOpenFullProduct/);
   assert.match(client,/onClick=\{\(\)\s*=>\s*openProduct\(row\)\}/);
   assert.match(launcher,/initialProduct=\{inventoryInitialProduct\}/);
-  assert.match(inventoryCard,/openEdit\(initialProduct\)/);
+  assert.match(inventoryCard,/openEdit\(initialProduct,initialProduct\.tab\|\|"basic"\)/);
 });
 
 test("invoice-created products retain their supplier relationship",()=>{

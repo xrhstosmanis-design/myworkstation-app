@@ -1396,3 +1396,8 @@ Owner /root retained, branch feat/negative-margin-expanded-20261129. Explicit us
 ## 29/11/2026 — NEGATIVE-MARGIN-WARNINGS-01 / SOURCE PREPARED / NOT INSTALLED
 
 Owner /root retained. Expanded claim4360 merged d3be28d before source. POS/invoice warnings, Financial Reports button with explicit Manager read permission, native Warehouse card/purchases and immutable monthly email supplement implemented. Existing scopes/writers/grants and configured recipients preserved. Fresh focused89PASS/0FAIL/2optional skips, native PostgreSQL1PASS/0FAIL and additional mounted/handler2PASS; build/table-service and diff checks PASS. No business LAB/USER PASS. Next: publish source, full exact CI, guarded installation/health verification. [Checkpoint](CHANGES/2026-11-28-negative-margin-warnings.md).
+
+
+### 29/11/2026 — NEGATIVE-MARGIN-WARNINGS-01 / CI INTEGRATION FOLLOW-UP
+
+Owner /root retained. Complete PR4361 CI logs reviewed; pending source refresh preserves inactive backup guards and updates exact existing source hash plus real helper/VAT/preflight fixtures. Focused follow-ups65PASS/41PASS/27nativePASS/1mountedPASS, zero failures; two existing local image skips. No source financial writer/grant/activation change. NOT INSTALLED / no LAB PASS. Next: full corrected-head CI and exact guarded release. [Checkpoint](CHANGES/2026-11-28-negative-margin-warnings.md).
