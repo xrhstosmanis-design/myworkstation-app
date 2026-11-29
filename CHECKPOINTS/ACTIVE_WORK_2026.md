@@ -686,6 +686,8 @@ Release checkpoint: `CHECKPOINTS/CHANGES/2026-11-17-pos-packs-cash-returns-relea
 
 ## 24/11/2026 - Price catalog product card - LAB pending
 
+- 28/11/2026 · [Σύγκριση αγορών ανά είδος](CHANGES/2026-11-28-comparable-supplier-list.md).
+
 Price audit opens a pricing card with VAT-exclusive Margin and Markup, plus the full product card for a selected store. [Checkpoint](CHANGES/2026-11-24-price-catalog-product-card.md).
 
 ## Κεντρικός συντονισμός σελίδων — 13/11/2026

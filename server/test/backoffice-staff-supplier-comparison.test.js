@@ -27,7 +27,7 @@ test('supplier comparison is independently delegated through the canonical read 
   const result=[{productId:'product',supplierId:'supplier',lastCost:1.2}];
   new Function('router','requireStoreModule','prisma','readSupplierComparison','requireStaffGrant','staffError',source.slice(start,end))(
     {get:(_path,_guard,callback)=>{handler=callback}},()=>null,db,async(_db,scope)=>{
-      assert.deepEqual(scope,{companyId:'company',storeId:'store',month:undefined});
+      assert.deepEqual(scope,{companyId:'company',storeId:'store',month:undefined,comparableOnly:false});
       reads++;
       if(revokeWhileReading)capabilities=[];
       return result;

@@ -11,3 +11,13 @@
 .supplier-comparison-scroll{overflow-x:auto}.supplier-comparison table{width:100%;min-width:820px;border-collapse:collapse;font-size:16px;text-align:left}.supplier-comparison th{background:#143e5b;color:white;padding:14px 16px;font-weight:700;white-space:nowrap}.supplier-comparison td{padding:14px 16px;border-bottom:1px solid #e1e9f0;vertical-align:top}.supplier-comparison tbody tr:last-child td{border-bottom:0}.supplier-comparison tr.cheapest{background:#eaf8f1}.supplier-comparison td p{margin:6px 0 0;font-size:15px;line-height:1.4;color:#486378;max-width:290px}.supplier-comparison-price{white-space:nowrap;font-weight:700;font-variant-numeric:tabular-nums}.supplier-comparison-badge{display:block;width:fit-content;margin-top:7px;padding:4px 7px;background:#0b8065;border-radius:5px;color:white;font-size:13px;font-weight:700}.supplier-comparison-warning{color:#865719!important}
 .supplier-comparison-summary{margin:0;padding:14px 18px;border-top:1px solid #d6e4ec;background:#f5f9fc;font-size:16px;line-height:1.5}.supplier-comparison-footer{padding:16px 24px;border-top:1px solid #dae5ed;background:#f8fafc;font-size:15px;line-height:1.5;color:#486378}
 @media(max-width:640px){.supplier-comparison .supplier-comparison-head{align-items:flex-start;flex-direction:column;padding:18px}.supplier-comparison-filters{grid-template-columns:1fr;padding:18px}.supplier-comparison-body{padding:18px}.supplier-comparison-product header{align-items:flex-start;flex-direction:column}.supplier-comparison-count{white-space:normal}.supplier-comparison-footer{padding:18px}}
+
+.commerce-shell.window-maximized:has(.supplier-comparison){overflow-y:auto;overscroll-behavior-y:contain}
+.supplier-comparison .supplier-comparison-head,.supplier-comparison-filters,.supplier-comparison-body{padding:12px 16px}
+.supplier-comparison-products{gap:10px}
+.supplier-comparison-product header{gap:8px;padding:8px 12px}
+.supplier-comparison-product h4{font-size:16px}
+.supplier-comparison-product header p,.supplier-comparison td p{margin-top:3px;font-size:13px}
+.supplier-comparison th,.supplier-comparison td{padding:6px 10px}
+.supplier-comparison-summary,.supplier-comparison-footer{padding:7px 12px;font-size:13px}
+.supplier-comparison-pages{display:flex;align-items:center;flex-wrap:wrap;gap:12px;margin-top:12px}

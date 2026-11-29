@@ -1,11 +1,24 @@
 import {buildSupplierPriceComparison} from "../lib/supplier-price-comparison.js";
 
-export async function readSupplierComparison(db,{companyId,storeId,month}) {
+export async function readSupplierComparison(db,{companyId,storeId,month,comparableOnly=false}) {
     if (month !== undefined && (typeof month !== "string" || !/^[1-9]\d{3}-(0[1-9]|1[0-2])$/.test(month))) {
       throw Object.assign(new Error("Μη έγκυρος μήνας"), {status:400});
     }
     const fromDay = month ? month + "-01" : null;
     const lines = await db.$queryRaw`
+      WITH eligible_products AS (
+        SELECT candidate."productId"
+        FROM "PurchaseDocumentLine" candidate
+        JOIN "PurchaseDocument" invoice ON invoice."id"=candidate."purchaseDocumentId"
+        JOIN "Supplier" supplier ON supplier."id"=invoice."supplierId" AND supplier."companyId"=${companyId}
+        WHERE ${comparableOnly}::boolean AND invoice."companyId"=${companyId} AND invoice."storeId"=${storeId}
+          AND invoice."status"='APPROVED' AND invoice."documentType"='INVOICE'
+          AND candidate."quantity">0 AND candidate."netAmount">0
+          AND (${fromDay}::date IS NULL OR (invoice."documentDate">=${fromDay}::date
+            AND invoice."documentDate"<${fromDay}::date + INTERVAL '1 month'))
+        GROUP BY candidate."productId"
+        HAVING COUNT(DISTINCT supplier."id")>=2
+      )
       SELECT l."id" AS "lineId",l."quantity",l."unit",l."unitsPerPackage",l."netAmount",
         p."id" AS "productId",p."name" AS "productName",p."sku",p."unit" AS "productUnit",
         s."id" AS "supplierId",s."name" AS "supplierName",
@@ -36,6 +49,7 @@ export async function readSupplierComparison(db,{companyId,storeId,month}) {
           AND po."status" IN ('FINAL','INVOICED') AND pl."productId"=p."id"
       ) original ON d."sourceType"='PURCHASE_ORDER'
       WHERE d."companyId"=${companyId} AND d."storeId"=${storeId}
+        AND (NOT ${comparableOnly}::boolean OR l."productId" IN (SELECT "productId" FROM eligible_products))
         AND d."status"='APPROVED' AND d."documentType"='INVOICE'
         AND (${fromDay}::date IS NULL OR (d."documentDate">=${fromDay}::date
           AND d."documentDate"<${fromDay}::date + INTERVAL '1 month'))

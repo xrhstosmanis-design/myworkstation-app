@@ -1026,7 +1026,7 @@ test('supplier comparison uses its independent store right, drops late results a
     if(url.searchParams.get('storeId')==='a1')return first;
     assert.equal(url.searchParams.get('storeId'),'a2');
     if(denyRefresh)throw Object.assign(new Error('Η πρόσβαση ανακλήθηκε.'),{status:403});
-    return [supplierRow('Current store product')];
+    return [supplierRow('Current store product'),{...supplierRow('Current store product'),supplierId:'supplier-second',supplierName:'Second supplier'}];
   };
   const m=await mount(Workspace,{api,user:{fullName:'Fixture'},onLogout:()=>{}});
   const selectStore=async(id)=>m.act(async()=>{
