@@ -1,5 +1,7 @@
 ## 28/11/2026 — Νο 7 · Χειρόγραφα της επιχειρησιακής ημέρας στο αυτόματο email
 
+- 28/11/2026 · [Σύγκριση αγορών ανά είδος](CHANGES/2026-11-28-comparable-supplier-list.md).
+
 - [Καταγραφή και ανάληψη](CHANGES/2026-11-28-auto-cash-paper-business-day.md) · Σύγκριση προμηθευτών ενεργή στις ρυθμίσεις 8 καταστημάτων. Στενή συνέχεια του /root για το φίλτρο συνημμένων στο αυτόματο email. Πραγματική μηνιαία παράδοση και μεταβάσεις απογραφής και ειδοποίησης τιμολογίων εκκρεμούν.
 
 ## 28/11/2026 — Νο 7–9 · Αυτόματο email εξαιρούμενων γραμμών τιμολογίου
@@ -1357,4 +1359,7 @@ Owner /root / fix/sales-native-product-card-20261128 retained. Claim4333 before 
 
 - 28/11/2026 · POS και BackOffice · Αντιστοίχιση χωριστής συσκευασίας ανά κωδικό προμηθευτή. Τοπικές δοκιμές πέρασαν. LAB και εγκατάσταση εκκρεμούν. [Καταγραφή](CHANGES/2026-11-28-supplier-pack-mappings-followup.md) · PR #4341.
 
-- 28/11/2026 · [Σύγκριση αγορών ανά είδος](CHANGES/2026-11-28-comparable-supplier-list.md).
+
+## 28/11/2026 — NEGATIVE-MARGIN-WARNINGS-01 / ASSIGNED / BEFORE SOURCE
+
+Owner /root / feat/negative-margin-warnings-20261128. Explicit new request: POS operators see products with negative margin and can inspect them in authorized Warehouse; invoice matching and finalization visibly warn about negative-margin products. Current main/history, complete rules/ownership/active/historical/pending registries and relevant cost/stock/invoice readers inspected; no negative-margin warning assignment found. Purchase writers, supplier packaging aliases, role/delegation, reports and all other owners retain their scopes. NOT TESTED / NOT INSTALLED. [Checkpoint](CHANGES/2026-11-28-negative-margin-warnings.md).

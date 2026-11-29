@@ -1,0 +1,17 @@
+# POS and invoice negative-margin warnings
+
+
+
+## 28/11/2026 — NEGATIVE-MARGIN-WARNINGS-01 / ASSIGNED / BEFORE SOURCE
+
+Owner /root / feat/negative-margin-warnings-20261128. Explicit new request: POS operators see products with negative margin and can inspect them in authorized Warehouse; invoice matching and finalization visibly warn about negative-margin products. Current main/history, complete rules/ownership/active/historical/pending registries and relevant cost/stock/invoice readers inspected; no negative-margin warning assignment found. Purchase writers, supplier packaging aliases, role/delegation, reports and all other owners retain their scopes. NOT TESTED / NOT INSTALLED. [Checkpoint](CHANGES/2026-11-28-negative-margin-warnings.md).
+
+Scope: add a read-only, company/store-scoped POS warning list (no purchase-cost disclosure in the POS catalogue), with genuine product IDs and existing authorized Warehouse access. Preserve sale/fiscal/receipt flow; warning does not block POS checkout or grant new permissions. Bounded/paged reads, refresh throttling/cache and stale company/store/token rejection are required for24-hour stores.
+
+Invoice scope: existing shared Purchase Orders inspection/detail and line matching UI in BackOffice/POS; display a negative-margin line/list warning and explicit continue-or-correct prompt before finalization/invoicing. Use current persisted draft economics and selected-store retail, proposed retail when applicable, VAT-exclusive revenue, sequential discounts/excise and verified base-unit package quantities. Unknown/missing cost, invalid packaging, credit/return or non-positive selling price must not be fabricated as a valid negative-margin percentage. Other fiscal/identity/myDATA/header/stock/mapping validations and idempotent writers remain unchanged. Existing document approval flow will be inspected for an equivalent read-only warning hook if separately exposed.
+
+Runtime paths expected: new bounded shared margin warning math/read service and read routes; existing store-pos catalogue router/POS panel; existing POS Warehouse overlay for a real product handoff; Purchase Orders read detail/preview and common invoice installer. Any Warehouse cost-expression extraction must preserve its existing SQL semantics and be reused for base-unit cost warning evidence, not change accounting or historical-cost policy. Existing permissions, selected-store VAT override, credits, genuine unknown cost and supplier pack/code mapping remain protected. No auto price/stock update, production invoice finalization, migration, mail, paid scaling or grant.
+
+Before-source evidence: POS already warns for negative stock but has no negative-margin flag. Warehouse current margin is net retail minus effective normalized purchase cost; its package-correction/evidence path must be preserved. Purchase Orders UI is shared by POS and BackOffice and exposes matching, finalize and invoice actions. Final source/path selection follows current supported authorization hooks.
+
+Validation planned: pure net/VAT/discount/excise/package/zero/unknown cases, native PostgreSQL store/company/product/cost evidence with immutable before-after controls, mounted POS and actual invoice warning/continue/cancel/stale-scope behavior, plus required full CI and exact guarded release. Existing confirmed sales/native Warehouse card passes remain protected. Common user visual acceptance later; CI is not financial LAB PASS.
