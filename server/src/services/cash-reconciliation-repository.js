@@ -66,11 +66,11 @@ export function createCashReconciliationRepository(db){
   async function generationFor(tx,scope){const s=await readLifecycleGeneration(tx,scope);if(s.maintenance||s.retired)throw reconcileError('STORE_LIFECYCLE_MAINTENANCE');return s.generation;}
   // Internal consumer only: the caller supplies session IDs from its trusted,
   // same-transaction business-window query. This is not a public ID-list API.
-  async function readSelectedInTransaction(tx,scope,scanPeriod,sessionIds,{includeDailyEvidence=false}={}){
+  async function readSelectedInTransaction(tx,scope,scanPeriod,sessionIds,{includeDailyEvidence=false,paperWindow=null}={}){
     if(!periodSchema.safeParse(scanPeriod).success||!Array.isArray(sessionIds)||!sessionIds.length||sessionIds.length>200||sessionIds.some(id=>typeof id!=='string'||!id.trim())||new Set(sessionIds).size!==sessionIds.length)throw reconcileError('CASH_RECONCILIATION_SCOPE_INVALID',400);
     if(await generationFor(tx,scope)!==scope.generation)throw reconcileError('STORE_LIFECYCLE_STALE_GENERATION');
     const chain=await state(tx,scope);
-    const source=await readReconciliationSources(tx,scope,scanPeriod,sessionIds);
+    const source=await readReconciliationSources(tx,scope,scanPeriod,sessionIds,{paperWindow});
     const chosen=sessionIds.map(id=>source.sessions.get(id));
     if(chosen.some(s=>!s||s.session.status!=='CLOSED'||!s.session.openedAt||!s.session.closedAt||!Number.isFinite(new Date(s.session.openedAt).getTime())||!Number.isFinite(new Date(s.session.closedAt).getTime())||new Date(s.session.closedAt)<new Date(s.session.openedAt)))throw reconcileError('CASH_RECONCILIATION_SOURCE_CHANGED');
     chosen.sort((a,b)=>new Date(a.session.closedAt)-new Date(b.session.closedAt)||a.session.id.localeCompare(b.session.id));
@@ -85,7 +85,7 @@ export function createCashReconciliationRepository(db){
     for(const id of ids){
       sessions.set(id,{...sessions.get(id),netlinkEvidence:netlink.get(id)??null});
     }
-    const paper=await readStoredCashPaperEvidence(tx,scope,{...source,sessions},{checkChatSchema:true});
+    const paper=await readStoredCashPaperEvidence(tx,scope,{...source,sessions},{checkChatSchema:true,window:paperWindow});
     return {report,head:chain.head,generation:scope.generation,dailyEvidence:projectDailyCashEvidence(paper,netlink,ids)};
   }
   async function apply(scope,actor,request){

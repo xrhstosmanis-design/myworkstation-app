@@ -8,7 +8,7 @@ import {buildOrderSuggestions} from "../lib/order-suggestions.js";
 import {buildSupplierOrderGroups,SUPPLIER_EVIDENCE_LIMIT} from "../lib/supplier-order-groups.js";
 
 const optionsSchema=z.object({historyDays:z.coerce.number().int().min(7).max(90).default(30),coverageDays:z.coerce.number().int().min(1).max(60).default(7),leadDays:z.coerce.number().int().min(0).max(30).default(3)});
-export async function readOrderSuggestions(db,{storeId,companyId,options,now=new Date(),salesPeriod}){
+export async function readOrderSuggestions(db,{storeId,companyId,options,now=new Date(),salesPeriod,requireReceiptTiming=false}){
   if(db.$transaction)return db.$transaction(tx=>readOrderSuggestions(tx,{storeId,companyId,options,now,salesPeriod}),{isolationLevel:"RepeatableRead",timeout:30000});
   const from=salesPeriod?.from||new Date(now.getTime()-options.historyDays*86400000),to=salesPeriod?.toExclusive||now;
   // Sale.occurredAt stores UTC in timestamp without time zone. Explicit calendar
@@ -58,6 +58,10 @@ export async function readOrderSuggestions(db,{storeId,companyId,options,now=new
     row.expectedReceiptReviewReasons=[...new Set(pending.filter(item=>Number(item.remainingQuantity)!==0).flatMap(item=>[item.reviewReason,item.postedPurchaseReviewReason]).filter(Boolean))];
     const total=pending.filter(item=>!item.reviewReason).reduce((sum,item)=>sum+Number(item.remainingQuantity),0);
     row.confirmedPendingStockQuantity=Number.isFinite(total)&&total<=Number.MAX_SAFE_INTEGER?total:null;
+    if(requireReceiptTiming&&row.confirmedPendingStockQuantity>0){
+      row.undatedPendingStockQuantity=row.confirmedPendingStockQuantity;
+      row.confirmedPendingStockQuantity=0;
+    }
     if(row.confirmedPendingStockQuantity===null)row.expectedReceiptReviewReasons.push("Η αναμενόμενη ποσότητα χρειάζεται αριθμητικό έλεγχο.");
   }
   return {storeId,generatedAt:now.toISOString(),from:from.toISOString(),to:to.toISOString(),options,expectedReceipts,rows:buildOrderSuggestions(rows,{...options,calendarPeriod:Boolean(salesPeriod)})};
