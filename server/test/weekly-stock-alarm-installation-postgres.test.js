@@ -148,7 +148,29 @@ test('weekly admission covers the existing LAB, No14 order and report upgrade',{
     assert.equal(packet.targetPlanHash,'371d006bfc2bcdc491ef3fdc8d0b4ac68fb6d861520b0f6924a8da1657edc912');
     assert.throws(()=>service.install(actor,{...h.scope,packet}),{code:'REPORT_EVENT_INSTALL_AUTHORIZATION_REQUIRED'});
     await assert.rejects(service.install(actor,{...h.scope,packet:{...packet,catalogueSignature:'0'.repeat(64)},explicitAuthorization:true}),{code:'REPORT_EVENT_INSTALL_STATE_CHANGED'});
-    const installed=await service.install(actor,{...h.scope,packet,explicitAuthorization:true});
+    let announceLock,releaseLock,lockConflicts=0;
+    const locked=new Promise(resolve=>{announceLock=resolve;});
+    const release=new Promise(resolve=>{releaseLock=resolve;});
+    const blocker=f.db.$transaction(async tx=>{
+     await tx.$executeRawUnsafe('LOCK TABLE "StoreLifecycleFence" IN SHARE MODE');
+     announceLock();
+     await release;
+    },{timeout:15000});
+    await Promise.race([locked,blocker]);
+    const retryDatabase={$transaction(...args){
+     return f.db.$transaction(...args).catch(error=>{
+      if(error.code==='REPORT_EVENT_INSTALL_BUSY'){
+       lockConflicts++;
+       releaseLock();
+      }
+      throw error;
+     });
+    }};
+    const retryingService=createEvents(retryDatabase,{sourceRevision:h.revision,enabled:true,profile});
+    let installed;
+    try{installed=await retryingService.install(actor,{...h.scope,packet,explicitAuthorization:true});}
+    finally{releaseLock();await blocker;}
+    assert.equal(lockConflicts,1);
     assert.equal(installed.transitionedEnrollments,1);
     assert.equal(installed.productionActivated,false);
     assert.deepEqual(await allBusinessRows(),beforeRows);

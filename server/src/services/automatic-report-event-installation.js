@@ -1,5 +1,6 @@
 import {prepareReportSecuritySource} from './automatic-report-security-transition.js';
 import {createHash} from 'node:crypto';
+import {setTimeout as wait} from 'node:timers/promises';
 const hashSecurity=x=>createHash('sha256').update(JSON.stringify(x)).digest('hex');
 import {readFileSync} from 'node:fs';
 import {createLifecycleInstallationCore} from './store-lifecycle-executor.js';
@@ -11,6 +12,17 @@ import {requireLifecycleAdmin} from './store-lifecycle-preview.js';
 import {readLifecycleInstallationControls,readLifecycleInstallationGlobalState} from './monthly-inventory-snapshot-installation.js';
 const quote=value=>'"'+value.replaceAll('"','""')+'"';
 const fail=(code='REPORT_EVENT_INSTALL_REFUSED')=>{throw Object.assign(new Error('Event report installation preflight differs.'),{code,status:409})};
+const lockRetryDelays=[350,750,1500,2500,4500];
+const isLockConflict=error=>error?.code==='55P03'||error?.code==='P2010'&&error.meta?.code==='55P03';
+async function retryReportInstallationLock(install){
+ for(let attempt=0;;attempt++){
+  try{return await install();}
+  catch(error){
+   if(error?.code!=='REPORT_EVENT_INSTALL_BUSY'||attempt===lockRetryDelays.length)throw error;
+   await wait(lockRetryDelays[attempt]);
+  }
+ }
+}
 const copy=value=>{
  if(value===null||typeof value!=='object')return value;
  if(Array.isArray(value))return value.map(copy);
@@ -95,7 +107,7 @@ export function createAutomaticReportEventInstallation(db,{sourceRevision,enable
    if(!enabled)fail('REPORT_EVENT_INSTALL_DISABLED');
    if(input?.explicitAuthorization!==true)fail('REPORT_EVENT_INSTALL_AUTHORIZATION_REQUIRED');
    const scope=scopeInput(input),packet=copy(input.packet);if(packet?.sourceRevision!==sourceRevision||packet.oldPlanHash!==oldPlanHash||packet.targetPlanHash!==targetPlanHash)fail();
-   return transaction(actor,false,async(tx,admittedActor)=>{
+   const apply=()=>transaction(actor,false,async(tx,admittedActor)=>{
     await tx.$queryRawUnsafe("SELECT 1 AS locked FROM pg_advisory_xact_lock(hashtextextended('mws:monthly-snapshot-install-v1',0))");
     const schema=(await tx.$queryRawUnsafe('SELECT current_schema() AS schema'))[0]?.schema;if(schema!==packet.schema)fail();
     const relations=await tx.$queryRawUnsafe(`SELECT c.relname AS name FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname=$1 AND c.relkind IN ('r','p','f') ORDER BY c.relname LIMIT 601`,schema);
@@ -103,7 +115,12 @@ export function createAutomaticReportEventInstallation(db,{sourceRevision,enable
     if(weeklyLabTransition)for(const table of reportSupplierDepositTables)allowed.add(table);
     if(relations.length>600||relations.some(row=>!allowed.has(row.name)))fail();
     const names=relations.map(row=>row.name),ordered=[...(names.includes('StoreLifecycleFence')?['StoreLifecycleFence']:[]),...names.filter(name=>name!=='StoreLifecycleFence').sort()];
-    for(const name of ordered)await tx.$executeRawUnsafe(`LOCK TABLE ${quote(schema)}.${quote(name)} IN EXCLUSIVE MODE NOWAIT`);
+    try{
+     for(const name of ordered)await tx.$executeRawUnsafe(`LOCK TABLE ${quote(schema)}.${quote(name)} IN EXCLUSIVE MODE NOWAIT`);
+    }catch(error){
+     if(weeklyLabTransition&&isLockConflict(error))fail('REPORT_EVENT_INSTALL_BUSY');
+     throw error;
+    }
     const before=await observe(tx,admittedActor,scope);if(JSON.stringify(before.packet)!==JSON.stringify(packet))fail('REPORT_EVENT_INSTALL_STATE_CHANGED');
     if(!packet.installed){
      const statements=reportTypeTransition
@@ -120,6 +137,7 @@ export function createAutomaticReportEventInstallation(db,{sourceRevision,enable
     for(const fence of before.global.fences){const next=after.global.fences.find(row=>row.storeId===fence.storeId);if(!next||next.generation!==fence.generation||next.companyId!==fence.companyId)fail();}
     return {...description,installed:true,enrolled:true,companyId:scope.companyId,storeId:scope.storeId,transitionedEnrollments:packet.installed?0:before.global.fences.length,catalogueSignature:after.packet.catalogueSignature,productionActivated:false};
    });
+   return weeklyLabTransition?retryReportInstallationLock(apply):apply();
   }
  });
 }
