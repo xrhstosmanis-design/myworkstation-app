@@ -2,6 +2,10 @@
 
 - [Πεδίο αλλαγής και δοκιμές](CHANGES/2026-11-28-panormou-november-pdf-recovery.md) · PR #4342, 23 τοπικοί έλεγχοι. CI και εγκατάσταση εκκρεμούν.
 
+## 28/11/2026 — Νο 7 · Χειρόγραφα της επιχειρησιακής ημέρας στο αυτόματο email
+
+- [Καταγραφή και ανάληψη](CHANGES/2026-11-28-auto-cash-paper-business-day.md) · Σύγκριση προμηθευτών ενεργή στις ρυθμίσεις 8 καταστημάτων. Στενή συνέχεια του /root για το φίλτρο συνημμένων στο αυτόματο email. Πραγματική μηνιαία παράδοση και μεταβάσεις απογραφής και ειδοποίησης τιμολογίων εκκρεμούν.
+
 ## 28/11/2026 — Νο 7–9 · Αυτόματο email εξαιρούμενων γραμμών τιμολογίου
 
 - [Έλεγχοι και υπόλοιπα](CHANGES/2026-11-28-invoice-stock-exclusion-automatic-mail.md) · 73 Node και 14 PostgreSQL PASS σε απομονωμένες δοκιμές. Εγκατάσταση και πραγματική παράδοση εκκρεμούν.
@@ -1354,3 +1358,12 @@ Owner /root / fix/sales-native-product-card-20261128, continuation of #4324. Use
 ## 28/11/2026 21:48 Athens — Sales native card/purchases / TECHNICALLY INSTALLED / AWAITING USER VISUAL ONLY
 
 Owner /root / fix/sales-native-product-card-20261128 retained. Claim4333 before source; source4334 head17114503 fully green, mergeda7ddceba. Main queue cancellation by docs4337 resolved with existing forced-full CI46180166981 on exact0b4a503b:7512tests /7508PASS /0FAIL /4SKIP, all five jobs successful. Guarded deployment46182865517 successful; Render dep-dc5iv6ou01pc738u6nig LIVE19:48:19Z. Independent exact health0b4a503b and served entry-CekfcM92.js native-card/shared-purchases/search markers verified, old summary removed. Concurrent request46182985772 safely skipped its trigger because the same revision was already healthy; no duplicate deploy. No source/grant/business/infrastructure mutation beyond the approved release. No financial LAB/USER PASS. Full Warehouse card and exact Warehouse purchase history/CSV reused; current native permissions retained. No further source assigned. Single next action: owner Ctrl+F5 and inspect selected-store Sales right-click during common acceptance. [Checkpoint](CHANGES/2026-11-28-sales-native-product-card.md).
+
+- 28/11/2026 · POS και BackOffice · Αντιστοίχιση χωριστής συσκευασίας ανά κωδικό προμηθευτή. Τοπικές δοκιμές πέρασαν. LAB και εγκατάσταση εκκρεμούν. [Καταγραφή](CHANGES/2026-11-28-supplier-pack-mappings-followup.md) · PR #4341.
+
+
+## 28/11/2026 — NEGATIVE-MARGIN-WARNINGS-01 / ASSIGNED / BEFORE SOURCE
+
+Owner /root / feat/negative-margin-warnings-20261128. Explicit new request: POS operators see products with negative margin and can inspect them in authorized Warehouse; invoice matching and finalization visibly warn about negative-margin products. Current main/history, complete rules/ownership/active/historical/pending registries and relevant cost/stock/invoice readers inspected; no negative-margin warning assignment found. Purchase writers, supplier packaging aliases, role/delegation, reports and all other owners retain their scopes. NOT TESTED / NOT INSTALLED. [Checkpoint](CHANGES/2026-11-28-negative-margin-warnings.md).
+
+- Proposal supplier code and demand details: see CHECKPOINTS/CHANGES/2026-11-28-proposal-supplier-code.md.

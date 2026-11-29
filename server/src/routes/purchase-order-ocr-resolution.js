@@ -102,7 +102,7 @@ async function autoResolveExact(companyId,order,actor){
   const userId=actor?.id;
   if(!order||order.status!=="NEW")return 0;
   const unresolved=await prisma.$queryRaw`
-    SELECT "id","supplierCode","detectedBarcode","description","unitCost"
+    SELECT "id","supplierCode","detectedBarcode","description","unitCost","invoiceUnit","stockUnitsPerInvoiceUnit"
     FROM "PurchaseOrderLine"
     WHERE "orderId"=${order.id} AND "productId" IS NULL AND COALESCE("resolutionStatus",'MATCHED')='UNRESOLVED'
     ORDER BY "createdAt","id"`;
@@ -111,13 +111,17 @@ async function autoResolveExact(companyId,order,actor){
     const code=normCode(line.supplierCode);
     const barcode=String(line.detectedBarcode||"").trim();
     let productId=null;
+    let mappedPack=0;
     if(order.supplierId&&code){
       const mapped=await prisma.$queryRaw`
-        SELECT m."productId" FROM "SupplierProductMapping" m
+        SELECT DISTINCT m."productId",m."unitsPerPackage" FROM "SupplierProductMapping" m
         JOIN "Product" p ON p."id"=m."productId" AND p."companyId"=${companyId} AND p."active"=true
         WHERE m."companyId"=${companyId} AND m."supplierId"=${order.supplierId}
-          AND UPPER(REGEXP_REPLACE(TRIM(m."supplierItemCode"),'\\s+','','g'))=${code} LIMIT 1`;
+          AND m."confirmedAt" IS NOT NULL
+          AND UPPER(REGEXP_REPLACE(TRIM(m."supplierItemCode"),'\\s+','','g'))=${code} LIMIT 2`;
+      if(mapped.length>1)continue;
       productId=mapped[0]?.productId||null;
+      mappedPack=Number(mapped[0]?.unitsPerPackage);
     }
     if(!productId&&code){
       const exactSku=await prisma.$queryRaw`SELECT p."id" FROM "Product" p WHERE p."companyId"=${companyId} AND p."active"=true AND UPPER(REGEXP_REPLACE(TRIM(p."sku"),'\\s+','','g'))=${code} LIMIT 2`;
@@ -128,11 +132,21 @@ async function autoResolveExact(companyId,order,actor){
       if(exactBarcode.length===1)productId=exactBarcode[0].id;
     }
     if(!productId)continue;
-    await prisma.$transaction(async tx=>{
-      await tx.$executeRaw`UPDATE "PurchaseOrderLine" SET "productId"=${productId},"resolutionStatus"='MATCHED',"updatedAt"=NOW() WHERE "id"=${line.id} AND "orderId"=${order.id} AND "productId" IS NULL`;
-      await learnSupplierMapping(tx,{companyId,supplierId:order.supplierId,supplierCode:line.supplierCode,productId,barcode,description:line.description,userId,actor,unitCost:line.unitCost});
+    const missingPackage=line.invoiceUnit==="PACKAGE"&&Number(line.stockUnitsPerInvoiceUnit)<1;
+    const packageSize=missingPackage&&Number.isInteger(mappedPack)&&mappedPack>1&&mappedPack<=100000?mappedPack:null;
+    if(missingPackage&&!packageSize)continue;
+    const changed=await prisma.$transaction(async tx=>{
+      const updated=await tx.$executeRaw`UPDATE "PurchaseOrderLine"
+        SET "productId"=${productId},"resolutionStatus"='MATCHED',
+          "stockUnitsPerInvoiceUnit"=COALESCE(${packageSize},"stockUnitsPerInvoiceUnit"),"updatedAt"=NOW()
+        WHERE "id"=${line.id} AND "orderId"=${order.id} AND "productId" IS NULL
+          AND "invoiceUnit" IS NOT DISTINCT FROM ${line.invoiceUnit}
+          AND "stockUnitsPerInvoiceUnit" IS NOT DISTINCT FROM ${line.stockUnitsPerInvoiceUnit}`;
+      if(!updated)return false;
+      if(!mappedPack)await learnSupplierMapping(tx,{companyId,supplierId:order.supplierId,supplierCode:line.supplierCode,productId,barcode,description:line.description,userId,actor,unitCost:line.unitCost});
+      return true;
     });
-    resolved++;
+    if(changed)resolved++;
   }
   return resolved;
 }

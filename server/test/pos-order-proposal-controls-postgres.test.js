@@ -15,11 +15,11 @@ test('actual POS proposal HTTP/PostgreSQL: Greek date bounds, supplier scope, sn
   tables.ManagementParameters='"id" TEXT PRIMARY KEY,"companyId" TEXT UNIQUE,"settings" JSONB,"updatedAt" TIMESTAMPTZ';
   tables.ManagementParameterAudit='"id" TEXT PRIMARY KEY,"companyId" TEXT,"section" TEXT,"actorId" TEXT,"actorName" TEXT';
   tables.PurchaseOrderPosting='"purchaseDocumentId" TEXT,"companyId" TEXT,"supplierId" TEXT,"orderId" TEXT';
-  tables.PurchaseOrderLine+=',"invoiceUnit" TEXT';
+  tables.PurchaseOrderLine+=' ,"invoiceUnit" TEXT,"supplierCode" TEXT';
   tables.StockMovement='"id" TEXT PRIMARY KEY,"storeId" TEXT,"sourceId" TEXT,"sourceType" TEXT,"movementType" TEXT,"quantity" NUMERIC,"createdAt" TIMESTAMP';
   tables.Supplier='"id" TEXT PRIMARY KEY,"companyId" TEXT,"name" TEXT,"email" TEXT,"active" BOOLEAN';
   tables.PurchaseDocument='"id" TEXT PRIMARY KEY,"companyId" TEXT,"storeId" TEXT,"supplierId" TEXT,"status" TEXT,"documentType" TEXT,"documentDate" TIMESTAMP';
-  tables.PurchaseDocumentLine='"id" TEXT PRIMARY KEY,"purchaseDocumentId" TEXT,"productId" TEXT,"quantity" NUMERIC,"unit" TEXT,"unitsPerPackage" NUMERIC,"netAmount" NUMERIC';
+  tables.PurchaseDocumentLine='"id" TEXT PRIMARY KEY,"purchaseDocumentId" TEXT,"productId" TEXT,"quantity" NUMERIC,"unit" TEXT,"unitsPerPackage" NUMERIC,"netAmount" NUMERIC,"supplierItemCode" TEXT';
   tables.AuthAudit='"id" TEXT PRIMARY KEY,"userId" TEXT,"email" TEXT,"event" TEXT,"success" BOOLEAN,"deviceName" TEXT,"userAgent" TEXT,"ipAddress" TEXT,"createdAt" TIMESTAMP DEFAULT CURRENT_TIMESTAMP';
   for(const [name,columns] of Object.entries(tables))await db.$executeRawUnsafe(`CREATE TABLE "${name}" (${columns})`);
   for(const sql of [
@@ -86,12 +86,13 @@ test('actual POS proposal HTTP/PostgreSQL: Greek date bounds, supplier scope, sn
   await t.test('invoice line marked piece uses linked pack evidence and flags equal-price unit conflict',async()=>{
    await db.$executeRaw`UPDATE "PurchaseDocumentLine" SET "unit"='PIECE',"netAmount"=3.45 WHERE "id"='d1'`;
    await db.$executeRaw`INSERT INTO "PurchaseOrderPosting" VALUES ('old','a','sup','receipt')`;
-   await db.$executeRaw`INSERT INTO "PurchaseOrderLine" ("id","orderId","productId","quantity","stockUnitsPerInvoiceUnit","invoiceUnit") VALUES ('pack','receipt','p',1,12,'PACKAGE')`;
+   await db.$executeRaw`INSERT INTO "PurchaseOrderLine" ("id","orderId","productId","quantity","stockUnitsPerInvoiceUnit","invoiceUnit","supplierCode") VALUES ('pack','receipt','p',1,12,'PACKAGE','SUP-12')`;
    await db.$executeRaw`INSERT INTO "PurchaseDocument" VALUES ('new-piece','a','a1','sup','APPROVED','INVOICE','2026-11-23')`;
    await db.$executeRaw`INSERT INTO "PurchaseDocumentLine" ("id","purchaseDocumentId","productId","quantity","unit","netAmount") VALUES ('piece','new-piece','p',2,'PIECE',6.90)`;
    try{
     const [line]=(await calculate()).rows;
     assert.equal(line.supplierPack,12);
+    assert.equal(line.orderSupplierCode,'SUP-12');
     assert.equal(line.orderPackageCost,3.45);
     assert.equal(line.orderUnitCost,3.45/12);
     assert.equal(line.suggestedQuantity,36);

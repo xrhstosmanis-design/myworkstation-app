@@ -57,7 +57,7 @@ export async function readPosOrderProposal(db,scope){
  return db.$transaction(async tx=>{
   const suppliers=await readPosProposalSuppliers(tx,scope),supplier=scope.supplierId?suppliers.find(s=>s.id===scope.supplierId):null;
   if(scope.supplierId&&!supplier)throw proposalError(404,'Δεν βρέθηκε ενεργός προμηθευτής του καταστήματος.');
-  const proposal=await readOrderSuggestions(tx,scope);
+  const proposal=await readOrderSuggestions(tx,{...scope,requireReceiptTiming:true});
   let rows=proposal.rows;
   if(supplier){
    const matches=await tx.$queryRaw`SELECT p."id" FROM "Product" p JOIN "StoreProduct" sp ON sp."productId"=p."id" AND sp."storeId"=${scope.storeId} AND sp."active"=TRUE WHERE p."companyId"=${scope.companyId} AND p."active"=TRUE AND (
@@ -70,13 +70,15 @@ export async function readPosOrderProposal(db,scope){
    WITH receipt_costs AS (
     SELECT l."productId",s."id" AS "supplierId",s."name" AS "supplierName",
      d."documentDate" AS date,d."id" AS document,l."id" AS line,
+     COALESCE(NULLIF(btrim(posted.code),''),NULLIF(btrim(l."supplierItemCode"),'')) AS "supplierCode",
      CASE WHEN posted.pack>1 THEN posted.pack WHEN l."unit"='PACKAGE' THEN NULLIF(l."unitsPerPackage",0) ELSE 1 END AS pack,
      l."netAmount"/NULLIF(l."quantity",0) AS "invoiceUnitCost"
     FROM "PurchaseDocumentLine" l JOIN "PurchaseDocument" d ON d."id"=l."purchaseDocumentId"
     JOIN "Supplier" s ON s."id"=d."supplierId" AND s."companyId"=d."companyId" AND s."active"=TRUE
     LEFT JOIN LATERAL (
      SELECT CASE WHEN count(*)=1 AND max(o."quantity")=l."quantity"
-      AND bool_and(o."invoiceUnit"='PACKAGE') THEN max(o."stockUnitsPerInvoiceUnit") END AS pack
+      AND bool_and(o."invoiceUnit"='PACKAGE') THEN max(o."stockUnitsPerInvoiceUnit") END AS pack,
+      CASE WHEN count(*)=1 AND max(o."quantity")=l."quantity" THEN max(o."supplierCode") END AS code
      FROM "PurchaseOrderPosting" po JOIN "PurchaseOrder" ord ON ord."id"=po."orderId"
      JOIN "PurchaseOrderLine" o ON o."orderId"=ord."id" AND o."productId"=l."productId"
      WHERE po."purchaseDocumentId"=d."id" AND po."companyId"=d."companyId" AND po."supplierId"=s."id"
@@ -90,7 +92,7 @@ export async function readPosOrderProposal(db,scope){
      row_number() OVER (PARTITION BY "productId","supplierId",(pack>1) ORDER BY date DESC NULLS LAST,document DESC,line DESC) AS supplier_rank
     FROM receipt_costs
    )
-   SELECT "productId","supplierId","supplierName",pack,"invoiceUnitCost",latest::int
+   SELECT "productId","supplierId","supplierName","supplierCode",pack,"invoiceUnitCost",latest::int
    FROM ranked WHERE latest=1 OR (pack>1 AND supplier_rank=1)`:[];
   const byProduct=new Map(purchases.filter(row=>row.latest===1).map(row=>[row.productId,row]));
   const priorPacks=new Map(purchases.filter(row=>Number(row.pack)>1).map(row=>[supplierMinimumKey(row.supplierId,row.productId),row]));
@@ -114,6 +116,7 @@ export async function readPosOrderProposal(db,scope){
     orderSupplierId:supplierId,
     orderSupplierName:supplier?.name??purchase?.supplierName??null,
     orderUnitCost:Number.isFinite(cost)&&cost>=0?cost:null,
+    orderSupplierCode:basis?.supplierCode??null,
     orderPackageCost:pack&&cost!=null?Number(basis.invoiceUnitCost):null,
     warnings:[...row.warnings,...(conflict?['Η τελευταία αγορά γράφει τεμάχιο με ίδια τιμή κιβωτίου. Η εκτίμηση χρησιμοποιεί την προηγούμενη καταγεγραμμένη συσκευασία. Επιβεβαίωσε πριν την αποστολή.']:[])]};
   });
