@@ -4,6 +4,7 @@ const hashSecurity=x=>createHash('sha256').update(JSON.stringify(x)).digest('hex
 import {readFileSync} from 'node:fs';
 import {createLifecycleInstallationCore} from './store-lifecycle-executor.js';
 import {reviewedFreshStoreManifest,selectedStoreLifecycleManifest} from './store-lifecycle-manifest.js';
+import {WEEKLY_LAB_REPORTS_V4,WEEKLY_LAB_REPORTS_V6} from './weekly-stock-alarm-profile.js';
 import {requireLifecycleAdmin} from './store-lifecycle-preview.js';
 import {readLifecycleInstallationControls,readLifecycleInstallationGlobalState} from './monthly-inventory-snapshot-installation.js';
 const quote=value=>'"'+value.replaceAll('"','""')+'"';
@@ -22,13 +23,20 @@ const copy=value=>{
 const text=value=>typeof value==='string'&&value.trim()===value&&value.length>0&&value.length<=160&&!/[\u0000-\u001f\u007f]/.test(value);
 const migrations=['automatic-report-supplier-comparison.sql','automatic-report-promotion-result.sql','automatic-report-inventory-result.sql'].flatMap(name=>readFileSync(new URL('../../scripts/sql/'+name,import.meta.url),'utf8').split(';').map(sql=>sql.trim()).filter(sql=>sql&&sql!=='BEGIN'&&sql!=='COMMIT'));
 export function createAutomaticReportEventInstallation(db,{sourceRevision,enabled=false,profile='BASE',expectedSchema='public'}={}){
- if(!/^[a-f0-9]{40}$/.test(sourceRevision||'')||typeof enabled!=='boolean'||!['BASE','CAPTURE','CAPTURE_REPORTS_ONLY','CAPTURE_REPORTS_ONLY_V2','CAPTURE_REPORTS_ONLY_V3','REPORTS_ONLY_V3_TO_V4','REPORTS_ONLY_V4_TO_V5','REPORTS_ONLY_V5_TO_V6'].includes(profile))fail();
+ if(!/^[a-f0-9]{40}$/.test(sourceRevision||'')||typeof enabled!=='boolean'||!['BASE','CAPTURE','CAPTURE_REPORTS_ONLY','CAPTURE_REPORTS_ONLY_V2','CAPTURE_REPORTS_ONLY_V3','REPORTS_ONLY_V3_TO_V4','REPORTS_ONLY_V4_TO_V5','REPORTS_ONLY_V5_TO_V6','REPORTS_ONLY_WEEKLY_EFOOD_V4_TO_V6'].includes(profile))fail();
  const securityTransition=profile==='REPORTS_ONLY_V3_TO_V4';
- const invoiceTransition=profile==='REPORTS_ONLY_V5_TO_V6';
+ const weeklyLabTransition=profile==='REPORTS_ONLY_WEEKLY_EFOOD_V4_TO_V6';
+ const invoiceTransition=weeklyLabTransition||profile==='REPORTS_ONLY_V5_TO_V6';
  const monthlyInventoryTransition=profile==='REPORTS_ONLY_V4_TO_V5';
  const reportTypeTransition=monthlyInventoryTransition||invoiceTransition;
- const source=invoiceTransition?selectedStoreLifecycleManifest({MWS_STORE_LIFECYCLE_PROFILE:'MONTHLY_INVENTORY_CAPTURE_EVENT_REPORTS_ONLY_V5'}):monthlyInventoryTransition?selectedStoreLifecycleManifest({MWS_STORE_LIFECYCLE_PROFILE:'MONTHLY_INVENTORY_CAPTURE_EVENT_REPORTS_ONLY_V4'}):securityTransition?selectedStoreLifecycleManifest({MWS_STORE_LIFECYCLE_PROFILE:'MONTHLY_INVENTORY_CAPTURE_EVENT_REPORTS_ONLY_V3'}):profile!=='BASE'?selectedStoreLifecycleManifest({MWS_STORE_LIFECYCLE_PROFILE:'MONTHLY_INVENTORY_CAPTURE_V1'}):reviewedFreshStoreManifest();
- const targetProfile={BASE:'AUTOMATIC_EVENT_REPORTS_V1',CAPTURE:'MONTHLY_INVENTORY_CAPTURE_EVENT_REPORTS_V1',CAPTURE_REPORTS_ONLY:'MONTHLY_INVENTORY_CAPTURE_EVENT_REPORTS_ONLY_V1',CAPTURE_REPORTS_ONLY_V2:'MONTHLY_INVENTORY_CAPTURE_EVENT_REPORTS_ONLY_V2',CAPTURE_REPORTS_ONLY_V3:'MONTHLY_INVENTORY_CAPTURE_EVENT_REPORTS_ONLY_V3',REPORTS_ONLY_V3_TO_V4:'MONTHLY_INVENTORY_CAPTURE_EVENT_REPORTS_ONLY_V4',REPORTS_ONLY_V4_TO_V5:'MONTHLY_INVENTORY_CAPTURE_EVENT_REPORTS_ONLY_V5',REPORTS_ONLY_V5_TO_V6:'MONTHLY_INVENTORY_CAPTURE_EVENT_REPORTS_ONLY_V6'}[profile];
+ const transitionSource={
+  REPORTS_ONLY_V3_TO_V4:'MONTHLY_INVENTORY_CAPTURE_EVENT_REPORTS_ONLY_V3',
+  REPORTS_ONLY_V4_TO_V5:'MONTHLY_INVENTORY_CAPTURE_EVENT_REPORTS_ONLY_V4',
+  REPORTS_ONLY_V5_TO_V6:'MONTHLY_INVENTORY_CAPTURE_EVENT_REPORTS_ONLY_V5',
+  REPORTS_ONLY_WEEKLY_EFOOD_V4_TO_V6:WEEKLY_LAB_REPORTS_V4
+ }[profile];
+ const source=profile==='BASE'?reviewedFreshStoreManifest():selectedStoreLifecycleManifest({MWS_STORE_LIFECYCLE_PROFILE:transitionSource??'MONTHLY_INVENTORY_CAPTURE_V1'});
+ const targetProfile={BASE:'AUTOMATIC_EVENT_REPORTS_V1',CAPTURE:'MONTHLY_INVENTORY_CAPTURE_EVENT_REPORTS_V1',CAPTURE_REPORTS_ONLY:'MONTHLY_INVENTORY_CAPTURE_EVENT_REPORTS_ONLY_V1',CAPTURE_REPORTS_ONLY_V2:'MONTHLY_INVENTORY_CAPTURE_EVENT_REPORTS_ONLY_V2',CAPTURE_REPORTS_ONLY_V3:'MONTHLY_INVENTORY_CAPTURE_EVENT_REPORTS_ONLY_V3',REPORTS_ONLY_V3_TO_V4:'MONTHLY_INVENTORY_CAPTURE_EVENT_REPORTS_ONLY_V4',REPORTS_ONLY_V4_TO_V5:'MONTHLY_INVENTORY_CAPTURE_EVENT_REPORTS_ONLY_V5',REPORTS_ONLY_V5_TO_V6:'MONTHLY_INVENTORY_CAPTURE_EVENT_REPORTS_ONLY_V6',REPORTS_ONLY_WEEKLY_EFOOD_V4_TO_V6:WEEKLY_LAB_REPORTS_V6}[profile];
  const target=selectedStoreLifecycleManifest({MWS_STORE_LIFECYCLE_PROFILE:targetProfile});
  const sourceCore=createLifecycleInstallationCore(source,{sourceRevision}),targetCore=createLifecycleInstallationCore(target,{sourceRevision});
  const oldPlanHash=sourceCore.describe().planHash,targetPlanHash=targetCore.describe().planHash;
@@ -59,6 +67,7 @@ export function createAutomaticReportEventInstallation(db,{sourceRevision,enable
   let metadata;
   if(reportTypeTransition){
    if(schema!==expectedSchema||!global.fences.some(fence=>fence.companyId===scope.companyId&&fence.storeId===scope.storeId))fail('REPORT_EVENT_INSTALL_UNKNOWN_ENROLLMENT');
+   if(weeklyLabTransition&&global.fences.length!==1)fail('REPORT_EVENT_INSTALL_UNKNOWN_ENROLLMENT');
    metadata=await (installed?targetCore:sourceCore).inspectInTransaction(tx,actor);
   }else if(securityTransition){
    if(schema!==expectedSchema)fail('REPORT_SECURITY_SCHEMA_CHANGED');

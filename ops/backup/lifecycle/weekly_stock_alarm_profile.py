@@ -1,9 +1,14 @@
 """Versioned, reports-only weekly overlay. Legacy recovery profiles stay intact."""
 import copy,hashlib,json,pathlib
 SUFFIX='__WEEKLY_STOCK_ALARM_V1'
+REPORTS_ONLY_V6='MONTHLY_INVENTORY_CAPTURE_EVENT_REPORTS_ONLY_V6'
+REPORTS_ONLY_V6_PLAN_HASH='235e7927a5442818e9e5cafd51f477e93f8db3e6036e0e5cd378354277dfe522'
+WEEKLY_LAB_REPORTS_V6=REPORTS_ONLY_V6+'__EXISTING_EFOOD_LAB_V1'+SUFFIX
 def digest(value):
     return hashlib.sha256(json.dumps(value,separators=(',',':'),ensure_ascii=False).encode()).hexdigest()
 def weekly_source(profile):
+    if profile==WEEKLY_LAB_REPORTS_V6:
+        return REPORTS_ONLY_V6
     definition=json.loads((pathlib.Path(__file__).resolve().parent/'weekly-stock-alarm-definition.proposed.json').read_text())
     source=profile[:-len(SUFFIX)]
     if source.endswith('__NO14_COMPAT_V2'):
@@ -28,7 +33,8 @@ def weekly_manifest(profile,select):
     else:
         base=select({'MWS_STORE_LIFECYCLE_PROFILE':source})
     source_hash=digest(base)
-    if source_hash!=definition['sourceProfiles'][source]:
+    expected_hash=REPORTS_ONLY_V6_PLAN_HASH if profile==WEEKLY_LAB_REPORTS_V6 else definition['sourceProfiles'][source]
+    if source_hash!=expected_hash:
         raise ValueError('Weekly stock alarm source hash differs')
     result=copy.deepcopy(base)
     existing_lab='__EXISTING_EFOOD_LAB_V1' in profile

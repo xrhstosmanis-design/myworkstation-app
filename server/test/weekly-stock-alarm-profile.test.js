@@ -1,4 +1,4 @@
-import {automaticReportEventLifecycleReady} from '../src/services/automatic-report-event-schema.js';
+import {automaticReportEventLifecycleReady,invoiceStockExclusionLifecycleReady,monthlyInventorySummaryLifecycleReady} from '../src/services/automatic-report-event-schema.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
@@ -7,7 +7,8 @@ import {execFileSync} from 'node:child_process';
 import {fileURLToPath} from 'node:url';
 import {selectedStoreLifecycleManifest as select} from '../src/services/store-lifecycle-manifest.js';
 import {createLifecycleInstallationCore} from '../src/services/store-lifecycle-executor.js';
-import {weeklyAlarmDefinition,weeklyExistingLabDefinition,assertWeeklyStockAlarmProfile,WEEKLY_PROFILE_SUFFIX} from '../src/services/weekly-stock-alarm-profile.js';
+import {monthlyInventoryCaptureRuntimeManifest} from '../src/services/monthly-inventory-capture-schema.js';
+import {weeklyAlarmDefinition,weeklyExistingLabDefinition,assertWeeklyStockAlarmProfile,WEEKLY_PROFILE_SUFFIX,WEEKLY_LAB_REPORTS_V4,WEEKLY_LAB_REPORTS_V6} from '../src/services/weekly-stock-alarm-profile.js';
 const hash=v=>createHash('sha256').update(JSON.stringify(v)).digest('hex');
 test('weekly overlay keeps all reviewed legacy hashes and matches Python recovery selection',()=>{
  for(const [profile,expected]of Object.entries(weeklyAlarmDefinition.sourceProfiles)){
@@ -24,6 +25,30 @@ test('weekly overlay keeps all reviewed legacy hashes and matches Python recover
  const python=execFileSync('python3',['-c',`import json,worker;print(json.dumps(worker.selected_manifest_document({'MWS_STORE_LIFECYCLE_PROFILE':${JSON.stringify(combined)}})))`],{cwd:fileURLToPath(new URL('../../ops/backup/lifecycle/',import.meta.url)),encoding:'utf8'});assert.deepEqual(JSON.parse(python),target);
  const mutable=select({MWS_STORE_LIFECYCLE_PROFILE:'MONTHLY_INVENTORY_CAPTURE_EVENT_REPORTS_ONLY_V3'+WEEKLY_PROFILE_SUFFIX});mutable.knownColumns.WeeklyStockAlarmPolicy[0][1]='integer';assert.throws(()=>assertWeeklyStockAlarmProfile(mutable));assert.equal(select({MWS_STORE_LIFECYCLE_PROFILE:'MONTHLY_INVENTORY_CAPTURE_EVENT_REPORTS_ONLY_V3'+WEEKLY_PROFILE_SUFFIX}).knownColumns.WeeklyStockAlarmPolicy[0][1],'text');
  assert.throws(()=>select({MWS_STORE_LIFECYCLE_PROFILE:'BASE'+WEEKLY_PROFILE_SUFFIX}));assert.equal(automaticReportEventLifecycleReady({MWS_STORE_LIFECYCLE_PROFILE:'BASE'+WEEKLY_PROFILE_SUFFIX}),false);
+});
+
+test('existing LAB V6 preserves the installed V4 identity and matches Python recovery',()=>{
+ const env=profile=>({MWS_STORE_LIFECYCLE_PROFILE:profile});
+ const v6='MONTHLY_INVENTORY_CAPTURE_EVENT_REPORTS_ONLY_V6';
+ const source=select(env(WEEKLY_LAB_REPORTS_V4)),target=select(env(WEEKLY_LAB_REPORTS_V6));
+ assert.equal(hash(source),'93d396e07f7909f017731f4cc92ae5cc31beaf1dce34f6a754800b2e8d922b7d');
+ assert.equal(hash(target),'371d006bfc2bcdc491ef3fdc8d0b4ac68fb6d861520b0f6924a8da1657edc912');
+ assert.deepEqual(assertWeeklyStockAlarmProfile(target),select(env(v6)));
+ assert.deepEqual(target.knownTables,source.knownTables);
+ assert.deepEqual(target.knownColumns,source.knownColumns);
+ assert.equal(target.executionDisabled,true);
+ assert.equal(invoiceStockExclusionLifecycleReady(env(WEEKLY_LAB_REPORTS_V4)),false);
+ assert.equal(monthlyInventorySummaryLifecycleReady(env(WEEKLY_LAB_REPORTS_V4)),false);
+ assert.equal(invoiceStockExclusionLifecycleReady(env(WEEKLY_LAB_REPORTS_V6)),true);
+ assert.equal(monthlyInventorySummaryLifecycleReady(env(WEEKLY_LAB_REPORTS_V6)),true);
+ assert.deepEqual(monthlyInventoryCaptureRuntimeManifest(env(WEEKLY_LAB_REPORTS_V6)),target);
+ for(const envValue of [v6+WEEKLY_PROFILE_SUFFIX,v6+'__EXISTING_EFOOD_LAB_V1__NO14_COMPAT_V2'+WEEKLY_PROFILE_SUFFIX]){
+  assert.throws(()=>select(env(envValue)));
+  assert.equal(automaticReportEventLifecycleReady(env(envValue)),false);
+ }
+ const script="import json,sys,worker;print(json.dumps(worker.selected_manifest_document({'MWS_STORE_LIFECYCLE_PROFILE':sys.argv[1]})))";
+ const output=execFileSync('python3',['-c',script,WEEKLY_LAB_REPORTS_V6],{cwd:fileURLToPath(new URL('../../ops/backup/lifecycle/',import.meta.url)),encoding:'utf8'});
+ assert.deepEqual(JSON.parse(output),target);
 });
 
 test('recovery image explicitly packages only the new reviewed weekly files',()=>{
