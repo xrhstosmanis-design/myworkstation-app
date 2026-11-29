@@ -148,10 +148,10 @@ export default function PosOrderSuggestions({api,store,operator,open,onOpen,onCl
    <button type="button" disabled={sending||busy} onClick={()=>draftAction('load')}>Άνοιγμα πρόχειρου</button>
    <button type="button" disabled={sending||busy} onClick={()=>history?setHistory(null):draftAction('history')}>{history?'Κλείσιμο ιστορικού':'Ιστορικό αποστολών'}</button>
   </div>
-  {restoredAt&&<p role="status">Πρόχειρο της {new Date(restoredAt).toLocaleString('el-GR',{timeZone:'Europe/Athens'})}. Εμφανίζονται οι ποσότητες και οι τιμές της αποθήκευσης.</p>}
+  {restoredAt&&<p role="status">Πρόχειρο της {new Date(restoredAt).toLocaleString('el-GR',{timeZone:'Europe/Athens',hourCycle:'h23'})}. Εμφανίζονται οι ποσότητες και οι τιμές της αποθήκευσης.</p>}
   {history&&<section aria-label="Ιστορικό αποστολών">
    {!history.length?<p>Δεν υπάρχουν καταγεγραμμένες αποστολές.</p>:<ul>{history.map((entry,index)=><li key={index}>
-    {new Date(entry.createdAt).toLocaleString('el-GR',{timeZone:'Europe/Athens'})} · {entry.recipients?.join(', ')} · {{
+    {new Date(entry.createdAt).toLocaleString('el-GR',{timeZone:'Europe/Athens',hourCycle:'h23'})} · {entry.recipients?.join(', ')} · {{
      ACCEPTED:'Έγινε δεκτή',PARTIAL:'Μερική αποδοχή',PENDING:'Εκκρεμεί επιβεβαίωση',UNCONFIRMED:'Ανεπιβεβαίωτη',NOT_SENT:'Δεν ξεκίνησε'
     }[entry.status]||entry.status}{entry.rejected?.length>0&&` · Απορρίφθηκαν ${entry.rejected.join(', ')}`}
    </li>)}</ul>}

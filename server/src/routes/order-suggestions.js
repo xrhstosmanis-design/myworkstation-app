@@ -52,8 +52,8 @@ export async function readOrderSuggestions(db,{storeId,companyId,options,now=new
     ORDER BY p."name",p."id"`;
   const expectedReceipts=await expectedReceiptReadiness(db);
   const expected=expectedReceipts.available?await expectedReceiptRows(db,{storeId,companyId}):[];
-  const today=greeceDateInput(now);
-  const cutoff=new Date(Date.parse(today+'T00:00:00Z')+options.leadDays*86400000).toISOString().slice(0,10);
+  const today=requireReceiptTiming?greeceDateInput(now):null;
+  const cutoff=today?new Date(Date.parse(today+'T00:00:00Z')+options.leadDays*86400000).toISOString().slice(0,10):null;
   for(const row of rows){
     const pending=expected.filter(item=>item.productId===row.productId);
     row.expectedReceiptsAvailable=expectedReceipts.available;

@@ -79,9 +79,9 @@ export default function ExpectedReceiptsPanel({api,storeId,products,onChanged,on
       <label>Είδος<select required value={form.productId} onChange={e=>setForm({...form,productId:e.target.value})}><option value="">Επίλεξε είδος</option>{products.map(row=><option key={row.productId} value={row.productId}>{row.name} · {row.unitLabel}</option>)}</select></label>
       <label>Προμηθευτής<select required value={form.supplierId} onChange={e=>setForm({...form,supplierId:e.target.value})}><option value="">Επίλεξε προμηθευτή</option>{data.suppliers.map(row=><option key={row.id} value={row.id}>{row.name}</option>)}</select></label>
       <label>Ποσότητα αγοράς<input required type="number" min="0.000001" max="999999999.999999" step="0.000001" value={form.invoiceQuantity} onChange={e=>setForm({...form,invoiceQuantity:e.target.value})}/></label>
-      <label>Αναμενόμενη ημερομηνία παράδοσης<input type="date" value={form.arrivalDate} onChange={e=>setForm({...form,arrivalDate:e.target.value})}/></label>
       <label>Μονάδα αγοράς<input required maxLength="30" value={form.invoiceUnit} onChange={e=>setForm({...form,invoiceUnit:e.target.value})}/></label>
       <label>Μονάδες αποθήκης ανά μονάδα αγοράς<input required type="number" min="0.000001" max="999999999.999999" step="0.000001" value={form.stockUnitsPerInvoiceUnit} onChange={e=>setForm({...form,stockUnitsPerInvoiceUnit:e.target.value})}/></label>
+      <label>Αναμενόμενη ημερομηνία παράδοσης<input type="date" value={form.arrivalDate} onChange={e=>setForm({...form,arrivalDate:e.target.value})}/></label>
       {product&&form.invoiceQuantity&&<p>Αναγωγή για επιβεβαίωση: {expectedReceiptProduct(form.invoiceQuantity,form.stockUnitsPerInvoiceUnit)||'Έλεγξε ποσότητα και μετατροπή'} {product.unitLabel}. Η μετατροπή αποθηκεύεται με την επιβεβαίωση.</p>}
       <button disabled={busy||!!pendingIntent}>Επιβεβαίωση αναμενόμενης παραλαβής</button>
     </fieldset></form>}
