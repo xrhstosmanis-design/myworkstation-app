@@ -1410,3 +1410,5 @@ Owner /root retained. Complete PR4361 CI logs reviewed; pending source refresh p
 ### 29/11/2026 — NEGATIVE-MARGIN-WARNINGS-01 / FINAL CATALOGUE CHECK
 
 Owner /root retained. PR4361 CI46286486691:7537PASS/1review-catalogueFAIL/4existingSKIP. Added the separate STORE/read catalogue entry without granting rights; exact failed suite2PASS/0FAIL locally. No application writer change. Next full final-head CI/main CI/guarded release. NOT INSTALLED, no LAB PASS. [Checkpoint](CHANGES/2026-11-28-negative-margin-warnings.md).
+
+- 29/11/2026 · [Έλεγχος τιμής συσκευασίας στη σύγκριση προμηθευτών](CHANGES/2026-11-29-supplier-pack-price-guard.md).
