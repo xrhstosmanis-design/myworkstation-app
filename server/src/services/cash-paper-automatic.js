@@ -84,12 +84,12 @@ export function projectAutomaticPaperEvidence({scope,sessions,papers,discovery,s
   shiftCandidates.push(...candidates.map(candidate=>({...base,...candidate})));
   const observations=observeHandwrittenSections({extraction,storedDate,cashDay:notebookCashDay,
     declaredForDay:source.references.some(reference=>reference.declaredCashDay===notebookCashDay)});
-  for(const observation of observations){
+  for(const {openingLine,...observation} of observations){
    if(notebookSections.length===notebookSectionLimit){notebookSectionsOmitted++;continue;}
-   const candidate=candidates.find(match=>match.selected&&match.fromLine===observation.firstLine-1);
+   const candidate=candidates.find(match=>match.selected&&match.fromLine===openingLine);
    const hasReadableTime=extraction.lines.slice(observation.firstLine-1,observation.lastLine)
      .some(line=>!line.uncertain&&printedTime(line.timeText));
-   notebookSections.push({...observation,filename:base.filename,sessionId:candidate?.sessionId??null,hasReadableTime});
+   notebookSections.push({...observation,sourceId:source.sourceId,filename:base.filename,sessionId:candidate?.sessionId??null,hasReadableTime});
   }
   // The extraction schema caps physical lines at60. Reaching that boundary
   // cannot prove no additional original lines were omitted by the provider.
@@ -168,6 +168,13 @@ export function projectAutomaticPaperEvidence({scope,sessions,papers,discovery,s
   }
   for(const group of used.values())if(group.length>1)for(const item of group){item.status='UNRESOLVED';item.reason='REPEATED_LINE_MATCH';}
  }
- const result={version:1,storeId:scope.storeId,generation:scope.generation,shiftCandidates,...(notebookSections.length?{notebookSections,notebookSectionsOmitted}:{}),status:coverage.discoveryComplete&&items.every(i=>i.status!=='UNRESOLVED')?'COMPLETE':'INCOMPLETE',items,coverage:{...coverage,readCount,discoveryReason:typeof discovery?.reason==='string'?discovery.reason:null,complete:coverage.discoveryComplete&&items.every(i=>i.status!=='UNRESOLVED')},financialAdjustmentCents:0,humanApproval:false};
+ const sections=notebookSections.map(({sourceId,...section})=>{
+  const sectionItems=items.filter(item=>item.sourceId===sourceId&&Number.isInteger(item.line)&&item.line>=section.firstLine-1&&item.line<section.lastLine);
+  const matchedSession=sectionItems.find(item=>item.status==='MATCHED')?.sessionId;
+  const matched=Boolean(section.hasFullPrintedDate&&section.hasReadableTime&&matchedSession&&selected.has(matchedSession)&&sectionItems.every(
+    item=>item.status==='INFORMATIONAL'||item.status==='MATCHED'&&item.sessionId===matchedSession));
+  return {...section,matched,sessionId:matched?matchedSession:section.sessionId};
+ });
+ const result={version:1,storeId:scope.storeId,generation:scope.generation,shiftCandidates,...(sections.length?{notebookSections:sections,notebookSectionsOmitted}:{}),status:coverage.discoveryComplete&&items.every(i=>i.status!=='UNRESOLVED')?'COMPLETE':'INCOMPLETE',items,coverage:{...coverage,readCount,discoveryReason:typeof discovery?.reason==='string'?discovery.reason:null,complete:coverage.discoveryComplete&&items.every(i=>i.status!=='UNRESOLVED')},financialAdjustmentCents:0,humanApproval:false};
  return {...result,hash:hash(result)};
 }

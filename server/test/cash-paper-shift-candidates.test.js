@@ -147,3 +147,22 @@ test('a declared day admits unreadable dates as observations only and cannot ove
  const incompatible=dailyNotebookFixture(raw({dateText:'04/11/2026',documentDate:'2026-11-04'}),ledger,declared).build();
  assert.equal(incompatible.notebookSections,undefined);
 });
+
+test('a fully corroborated timed section appears under its shift without a false review warning',()=>{
+ const rows=[line('OTHER','Χειριστής: Άννα',null),
+  line('OPENING_CASH','Αρχικό','500,00',{timeText:'08:00'}),
+  line('CLOSING_CASH','Κλείσιμο','620,00',{timeText:'14:00'})];
+ const ledger=[original('a','500','21.4',{openedByName:'Άννα',actualOperational:'620'})];
+ const extraction=raw({dateText:'03/11/2026',documentDate:'2026-11-03',operatorText:'Άννα',lines:rows});
+ const {build,selectedIds,report}=dailyNotebookFixture(extraction,ledger);
+ const paper=build();
+ assert.equal(paper.coverage.complete,true);
+ assert.deepEqual(paper.notebookSections.map(s=>[s.printedOperator,s.sessionId,s.matched,s.firstLine,s.lastLine]),[['Άννα','a',true,1,3]]);
+ const evidence=projectDailyCashEvidence(paper,new Map(),selectedIds);
+ const body=dailyCashEvidenceText(evidence,report).join('\n');
+ assert.match(body,/Συσχέτιση με καταγεγραμμένες κινήσεις/);
+ assert.doesNotMatch(body,/χωρίς ασφαλή αντιστοίχιση βάρδιας|Προς έλεγχο|Η ώρα χρειάζεται έλεγχο/);
+ const duplicate=dailyNotebookFixture({...extraction,lines:[...rows,rows[2]]},ledger).build();
+ assert.equal(duplicate.coverage.complete,false);
+ assert.deepEqual(duplicate.notebookSections.map(s=>[s.sessionId,s.matched]),[[null,false]]);
+});

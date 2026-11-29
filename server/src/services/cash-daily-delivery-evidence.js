@@ -40,7 +40,8 @@ const notebookSectionSchema=z.object({
   }).strict()).min(1).max(Object.keys(notebookFieldLabels).length),
   filename:z.string().min(1).max(180),
   sessionId:z.string().min(1).max(200).nullable(),
-  hasReadableTime:z.boolean()
+  hasReadableTime:z.boolean(),
+  matched:z.boolean()
 }).strict().refine(section=>section.lastLine>=section.firstLine&&new Set(section.values.map(value=>value.field)).size===section.values.length);
 
 export const dailyCashEvidenceSchema=z.object({
@@ -58,8 +59,11 @@ export const dailyCashEvidenceSchema=z.object({
   notebookSectionsOmitted:count.optional()
 }).strict().refine(evidence=>{
   if(Boolean(evidence.notebookSections)!==(evidence.notebookSectionsOmitted!==undefined))return false;
-  const suggested=new Set(evidence.shifts.filter(shift=>shift.handwrittenCandidates).map(shift=>shift.sessionId));
-  return (evidence.notebookSections??[]).every(section=>section.sessionId===null||suggested.has(section.sessionId));
+  const shifts=new Map(evidence.shifts.map(shift=>[shift.sessionId,shift]));
+  return (evidence.notebookSections??[]).every(section=>{
+    if(section.matched)return section.hasFullPrintedDate&&section.hasReadableTime&&shifts.has(section.sessionId);
+    return section.sessionId===null||Boolean(shifts.get(section.sessionId)?.handwrittenCandidates);
+  });
 });
 
 function addIssue(group,reason){
@@ -90,7 +94,10 @@ export function projectDailyCashEvidence(paper,netlink,sessionIds){
     if(shift.comparisons.length===30){shift.omittedComparisons++;continue;}
     shift.comparisons.push({kind:item.kind,status,amountCents:item.amountCents,recordedAmountCents});
   }
-  const notebookSections=(paper.notebookSections??[]).map(section=>({...section,sessionId:shifts.has(section.sessionId)?section.sessionId:null}));
+  const notebookSections=(paper.notebookSections??[]).map(section=>{
+    const inReport=shifts.has(section.sessionId);
+    return {...section,sessionId:inReport?section.sessionId:null,matched:inReport&&section.matched};
+  });
   return dailyCashEvidenceSchema.parse({complete:paper.coverage.complete,unassigned:counts(unassigned),
     shifts:[...shifts.values()].map(shift=>({...shift,unresolved:counts(shift.unresolved)})),
     ...(notebookSections.length?{notebookSections,notebookSectionsOmitted:paper.notebookSectionsOmitted}:{})});
@@ -107,7 +114,8 @@ function notebookSectionText(section){
     ...(!section.hasReadableTime?['Η ώρα χρειάζεται έλεγχο']:[])
   ];
   return [
-    'Τετράδιο · '+section.filename+' · γραμμές '+section.firstLine+'–'+section.lastLine+' · Προς έλεγχο',
+    'Τετράδιο · '+section.filename+' · γραμμές '+section.firstLine+'–'+section.lastLine+
+      (section.matched?' · Συσχέτιση με καταγεγραμμένες κινήσεις':' · Προς έλεγχο'),
     'Όνομα στο τετράδιο · '+(section.printedOperator??'Χρειάζεται έλεγχο')+' · '+values.join(' · '),
     ...missing
   ];

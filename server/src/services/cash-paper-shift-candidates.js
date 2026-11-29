@@ -32,6 +32,8 @@ function sectionRanges(lines){
  return starts.map((from,index)=>({from,to:starts[index+1]??lines.length}));
 }
 
+const isOperatorHeading=heading=>normalized(heading?.label).startsWith('ΧΕΙΡΙΣΤΗΣ:');
+
 function sectionHeadingLabel(heading){
  if(heading?.kind!=='OTHER'||heading.uncertain||heading.requiresReview||
     heading.amountText!==null||heading.quantityText!==null||heading.timeText!==null)return null;
@@ -63,15 +65,18 @@ export function observeHandwrittenSections({extraction,storedDate,cashDay,declar
   partial ? partial===cashDay.slice(5) : !extraction.dateText?.trim()&&declaredForDay;
  if(!dateFits)return [];
  return sectionRanges(extraction.lines).map(({from,to})=>{
+  const heading=extraction.lines[from-1];
+  const firstLine=isOperatorHeading(heading)?from:from+1;
+  const lastLine=to<extraction.lines.length&&to-1>from&&isOperatorHeading(extraction.lines[to-1])?to-1:to;
   const values=new Map();
-  for(const line of extraction.lines.slice(from,to)){
+  for(const line of extraction.lines.slice(from,lastLine)){
    const key=field(line);
    if(!key)continue;
    const amount=!line.uncertain&&!line.requiresReview&&line.quantityText===null&&Number.isSafeInteger(line.amountCents)?line.amountCents:null;
    values.set(key,values.has(key)?null:amount);
   }
   return {
-   firstLine:from+1,lastLine:to,printedOperator:printedSectionName(extraction.lines[from-1]),hasFullPrintedDate:Boolean(storedDate),
+   openingLine:from,firstLine,lastLine,printedOperator:printedSectionName(heading),hasFullPrintedDate:Boolean(storedDate),
    values:[...values].map(([field,amountCents])=>({field,amountCents}))
   };
  });
@@ -97,7 +102,7 @@ export function handwrittenShiftCandidates({scope,extraction,originals,selectedI
   const heading=extraction.lines[from-1];
   const printedName=normalized(sectionHeadingLabel(heading)).match(/^ΧΕΙΡΙΣΤΗΣ:\s*([\p{L} ]+)$/u)?.[1];
   const nameParts=printedName?.split(' ').filter(Boolean)??[];
-  if(normalized(heading?.label).startsWith('ΧΕΙΡΙΣΤΗΣ:')&&!nameParts.length)continue;
+  if(isOperatorHeading(heading)&&!nameParts.length)continue;
   const candidates=originals.filter(original=>{
    const s=original.session,opened=day(s.openedAt),closed=day(s.closedAt);
    if(s.companyId!==scope.companyId||s.storeId!==scope.storeId||s.status!=='CLOSED'||!s.id||!s.terminalPos||!original.sourceHash||!opened||!closed||new Date(s.closedAt)<new Date(s.openedAt))return false;
