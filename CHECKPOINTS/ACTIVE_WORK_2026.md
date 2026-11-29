@@ -1,7 +1,5 @@
 ## 29/11/2026 — Νο 7–9 · Συμβατή εγκατάσταση απογραφής και ειδοποιήσεων τιμολογίου · ASSIGNED /root
 
-- 29/11/2026 · [Ημερομηνία φωτογραφιών ταμείου στο Android](CHANGES/2026-11-29-android-cash-photo-date.md).
-
 Συνέχεια του /root, κλάδος `fix/report-composite-transition-20261129`. Ρητός προέλεγχος και μετάβαση από το καταγεγραμμένο σύνθετο V4 στο αντίστοιχο σύνθετο V6, αρχικά στο υπάρχον LAB. Απομονωμένο PostgreSQL και συμβατότητα PASS. Πλήρες CI, προέλεγχος LAB, ενεργοποίηση και παράδοση εκκρεμούν. [Ανάληψη και έλεγχοι](CHANGES/2026-11-29-report-composite-transition.md).
 
 ## 28/11/2026 — Νο 7 · Χειρόγραφα της επιχειρησιακής ημέρας στο αυτόματο email
@@ -75,6 +73,7 @@ ASSIGNED /root. INSTALLED: source #4308, green full PR/main CI; exact healthy ru
 - 29/11/2026 · Νο 5 · [Επανεκχώρηση προβολών Observer και διακίνησης](CHANGES/2026-11-29-no5-logistics-read-delegation.md).
 - 29/11/2026 · Νο 5 · [Επανεκχώρηση εταιρικών προβολών χονδρικής](CHANGES/2026-11-29-no5-wholesale-read-delegation.md).
 - 29/11/2026 · Νο 5 · [Επανεκχώρηση προβολών προμηθευτών και πελατών](CHANGES/2026-11-29-no5-party-reads.md).
+- 29/11/2026 · Νο 5 · [Επανεκχώρηση εταιρικών αναφορών Ιδιοκτήτη](CHANGES/2026-11-29-no5-owner-report-reads.md).
 
 Branch `feat/financial-consumption-20261127`. Explicit owner request: Καταστροφές and Ιδιοκατανάλωση INSIDE existing Οικονομικές αναφορές; purchase and sale values, SuperAdmin/Owner and separately authorized Manager; monthly analysis in the existing monthly store email and configured recipients. Owner approved publication in this existing public repository on 27/11 after the disclosure question.
 
@@ -776,6 +775,8 @@ Price audit opens a pricing card with VAT-exclusive Margin and Markup, plus the 
 - 26/11/2026 · Νο 7 · [Έλεγχος παραστατικών στο ημερήσιο email](CHANGES/2026-11-26-no7-cash-email-document-status.md).
 
 ## 19/11/2026 — Νο 16 · Chat καταστημάτων / #4028
+
+- 29/11/2026 · [Ημερομηνία φωτογραφιών ταμείου στο Android](CHANGES/2026-11-29-android-cash-photo-date.md).
 
 21/11/2026 · Διαχείριση μελών και πρόσβασης μέσα στο Android Chat, με τα δικαιώματα του #4109 και ανανέωση ανοικτής συνομιλίας. [Checkpoint](CHANGES/2026-11-21-android-chat-moderation.md).
 

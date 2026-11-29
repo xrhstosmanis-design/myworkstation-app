@@ -12,7 +12,9 @@ export const delegatableCompanyReadKeys=Object.freeze([
   'wholesale-publications.read','wholesale-sellers.read','wholesale-seller-assignments.read','wholesale-store-options.read',
   'supplier-control-report.read','supplier-balances.read','supplier-card.read','supplier-ledger.read',
   'supplier-sales.read','supplier-catalog.read','customer-control-report.read','customer-card.read',
-  'customer-ledger.read','customer-receipts.read'
+  'customer-ledger.read','customer-receipts.read',
+  'dashboard.read','master-catalog.read','financial-store-options.read','financial-supplier-options.read',
+  'owner-shifts.read','owner-payments-report.read','business-picture.read','audit-events.read'
 ]);
 
 export function validCompanyReadDelegationCeiling(keys){

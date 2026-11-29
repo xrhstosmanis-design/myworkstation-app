@@ -120,3 +120,16 @@ test('supplier and customer delegation keeps the two company reports independent
   }
   assert.equal(validCompanyReadDelegationCeiling(['supplier-balance.adjust']),false);
 });
+
+test('financial report delegation requires the existing report filters',()=>{
+  const store='financial-store-options.read';
+  const supplier='financial-supplier-options.read';
+  const reports=['owner-shifts.read','owner-payments-report.read','business-picture.read'];
+  const keys=['dashboard.read','master-catalog.read',store,supplier,...reports,'audit-events.read'];
+  assert.deepEqual(companyReadDelegationOptions(keys,keys),keys);
+  assert.deepEqual(companyReadDelegationOptions(keys,['audit-events.read']),['audit-events.read']);
+  assert.deepEqual(companyReadDelegationOptions([store,supplier],reports),[]);
+  for(const key of reports)assert.equal(companyCapabilitiesAfterDelegation([supplier],key,true),null);
+  assert.equal(companyCapabilitiesAfterDelegation([store],reports[1],true),null);
+  assert.deepEqual(companyCapabilitiesAfterDelegation([store,supplier],reports[1],true),[store,supplier,reports[1]]);
+});
