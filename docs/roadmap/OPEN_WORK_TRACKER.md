@@ -1173,6 +1173,10 @@ Approval remains limited to the same production database dpg-d9isee7avr4c73bdglo
 
 This is a scheduling correction only: no production upgrade/state/source/deploy or new functional PASS. Existing selected-table recovery and heartbeat/startup evidence remain scoped; whole recovery, effective in-memory execution and future01Dec capture remain OPEN. The capacity change does not resize the backup Shell and is not proven to repair the SIGKILL cause. Existing owners and accepted evidence are preserved. The single next action is the guarded upgrade preflight in the new window; no diagnostic business replay.
 
+### 29/11/2026 — Νο 7 · Ανάγνωση μικτής φωτογραφίας τετραδίου · ASSIGNED BEFORE SOURCE /root
+
+[Συγκεκριμένο δείγμα και πεδίο](../../CHECKPOINTS/CHANGES/2026-11-29-no7-notebook-mixed-photo-reader.md). Συνέχεια του #4356 με χωριστή σειρά ανάγνωσης για τετράδιο και τυπωμένες αποδείξεις.
+
 ## 02/11/2026 — CASH-UNIFIED-AUDIT-15 / JOINT SECTION CANDIDATE SOURCE / AWAITING FULL CI AND LAB
 
 Same retained owner and branch fix/cash-joint-handwritten-20261102. Before-source claim3551/head94f3c35a passed applicable docsCI41523450228 (three SUCCESS/two classifier SKIP), merged340182dcd815191d14c967776bfd2fea58b34ef0 before edits. Current bounded implementation adds conservative section candidates only: exact opening headings delimit sections (including empty/uncertain boundaries); at least two distinct exact fields; strict expense-total labels, never supplier receipt inference; no uncertain/duplicate/timed/conflicting recognized fields. Unique same-day/day-month scoped CLOSED ledger candidate retains original checksum, reading hash, source hash, ledger snapshot hash and physical line proof. Partial dates are clearly ledger-derived candidates, not canonical printed dates or persisted owner date approval. Header operator does not assign the whole sheet. Raw/durable readings and prior timed matches remain unchanged; original unresolved date/line/coverage checks still apply, with zero adjustments/approvals. Source and report hashes cover suggestions. Unknown/multiple/wrong-year/foreign/open/repeated evidence fails closed.
