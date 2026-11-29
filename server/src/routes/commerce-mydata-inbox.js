@@ -166,7 +166,7 @@ export function syncMyDataStore(req,{db=prisma}={}){
   },{timeout:3600000,maxWait:5000}).then(result=>{syncStatus.set(key,{lastSyncAt:new Date().toISOString(),lastSyncError:null});return result},error=>{if(admitted)syncStatus.set(key,{...syncStatus.get(key),lastSyncError:error.code==='MYDATA_HTTP_ERROR'?error.message:"Ο τελευταίος έλεγχος δεν ολοκληρώθηκε."});throw error}).finally(()=>syncInFlight.delete(key));
   syncInFlight.set(key,{promise:run,delegated});return run;
 }
-// Opt-in historical recovery for verified provider URL formats.
+// Historical recovery for verified provider URL formats. Panormou has a November-only rollout.
 const originalRecoveryVersion = "verified-provider-formats-202611-v1";
 const panormouStoreId = "cmwqvuxrx001is8g4uqlyzwg2";
 
@@ -176,17 +176,16 @@ export async function recoverHistoricalOriginals({
   reconcileExisting = false,
   acquire = acquireOriginal,
 }) {
-  if (source !== "AADE_MYDATA_PRODUCTION" || !storeIds.split(",").map(id => id.trim()).includes(storeId)) {
+  const isPanormou = storeId === panormouStoreId;
+  if (source !== "AADE_MYDATA_PRODUCTION" || (!isPanormou && !storeIds.split(",").map(id => id.trim()).includes(storeId))) {
     return {downloaded: 0, failed: 0};
   }
-  const isPanormou = storeId === panormouStoreId;
-  const recoveryVersion = isPanormou ? "panormou-provider-formats-from-202601-v1" : originalRecoveryVersion;
+  const recoveryVersion = isPanormou ? "panormou-provider-formats-202611-v2" : originalRecoveryVersion;
   const candidates = await db.$queryRaw`
     SELECT m."inboxId" FROM "MyDataInboundDocument" m
     JOIN "DocumentInbox" i ON i."id"=m."inboxId" AND i."companyId"=m."companyId" AND i."storeId"=m."storeId"
     WHERE m."companyId"=${companyId} AND m."storeId"=${storeId}
-      AND CASE WHEN ${isPanormou} THEN m."issueDate">=DATE '2026-01-01'
-        ELSE m."issueDate">=DATE '2026-11-01' AND m."issueDate"<DATE '2026-12-01' END
+      AND m."issueDate">=DATE '2026-11-01' AND m."issueDate"<DATE '2026-12-01'
       AND m."rawPayload"->>'source'=${source}
       AND i."attachmentId" IS NULL AND i."status"='RECEIVED'
       AND m."rawPayload"->>'originalDownloaded' IS DISTINCT FROM 'true'

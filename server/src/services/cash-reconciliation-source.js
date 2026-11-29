@@ -79,7 +79,7 @@ export async function readStoredCashPaperEvidence(db,scope,{sessions,selectedIds
     :{status:'UNAVAILABLE',reason:'CHAT_SOURCE_UNAVAILABLE',sources:[]};
   const repository=createCashPaperRepository(db);
   const {discovery,papers}=await readStoredCashPaperPreview({repository,scope,discovery:discovered,admitted:boundAutomaticPaperDiscovery(discovered),byteLimit:automaticPaperByteLimit});
-  return projectAutomaticPaperEvidence({scope,sessions,papers,discovery,selectedIds,period,storeName:store.name});
+  return projectAutomaticPaperEvidence({scope,sessions,papers,discovery,selectedIds,period,storeName:store.name,notebookCashDay:window?.cashDay});
 }
 
 export async function readReconciliationSources(db,scope,period,extraIds=[],{paperWindow=null}={}){

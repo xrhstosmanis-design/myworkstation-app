@@ -4,13 +4,19 @@ export const WEEKLY_LAB_SUFFIX='__EXISTING_EFOOD_LAB_V1';
 export const weeklyExistingLabDefinition=JSON.parse(readFileSync(new URL('../../../ops/backup/lifecycle/weekly-stock-alarm-existing-lab.proposed.json',import.meta.url),'utf8'));
 export const WEEKLY_RECEIPT_SUFFIX='__NO14_COMPAT_V2';
 export const WEEKLY_PROFILE_SUFFIX='__WEEKLY_STOCK_ALARM_V1';
+const REPORTS_ONLY_V6='MONTHLY_INVENTORY_CAPTURE_EVENT_REPORTS_ONLY_V6';
+const REPORTS_ONLY_V6_PLAN_HASH='235e7927a5442818e9e5cafd51f477e93f8db3e6036e0e5cd378354277dfe522';
+export const WEEKLY_LAB_REPORTS_V4='MONTHLY_INVENTORY_CAPTURE_EVENT_REPORTS_ONLY_V4'+WEEKLY_LAB_SUFFIX+WEEKLY_PROFILE_SUFFIX;
+export const WEEKLY_LAB_REPORTS_V6=REPORTS_ONLY_V6+WEEKLY_LAB_SUFFIX+WEEKLY_PROFILE_SUFFIX;
 export const weeklyAlarmDefinition=JSON.parse(readFileSync(new URL('../../../ops/backup/lifecycle/weekly-stock-alarm-definition.proposed.json',import.meta.url),'utf8'));
 const hash=value=>createHash('sha256').update(JSON.stringify(value)).digest('hex');
 export const WEEKLY_ALARM_DEFINITION_HASH=hash(weeklyAlarmDefinition);
 export const WEEKLY_LAB_DEFINITION_HASH=hash(weeklyExistingLabDefinition);
 const fail=()=>{throw Object.assign(new Error('Weekly stock alarm profile differs.'),{status:409,code:'WEEKLY_ALARM_PROFILE_CHANGED'})};
 export function withWeeklyStockAlarmProfile(base,{expectedReceipts=false,existingLab=false}={}){
- const sourcePlanHash=hash(base);if(!Object.values(weeklyAlarmDefinition.sourceProfiles).includes(sourcePlanHash))fail();
+ const sourcePlanHash=hash(base);
+ const reviewedV6=sourcePlanHash===REPORTS_ONLY_V6_PLAN_HASH&&existingLab===true&&expectedReceipts===false;
+ if(!reviewedV6&&!Object.values(weeklyAlarmDefinition.sourceProfiles).includes(sourcePlanHash))fail();
  const result=structuredClone(base);
  if(typeof existingLab!=='boolean'||typeof expectedReceipts!=='boolean'||expectedReceipts&&sourcePlanHash!==weeklyAlarmDefinition.sourceProfiles.MONTHLY_INVENTORY_CAPTURE_EVENT_REPORTS_ONLY_V4)fail();
  if(existingLab){
@@ -54,5 +60,7 @@ export function parseWeeklyStockAlarmProfile(profile){
  if(typeof profile!=='string'||!profile.endsWith(WEEKLY_PROFILE_SUFFIX))fail();
  let sourceProfile=profile.slice(0,-WEEKLY_PROFILE_SUFFIX.length);const expectedReceipts=sourceProfile.endsWith(WEEKLY_RECEIPT_SUFFIX);if(expectedReceipts)sourceProfile=sourceProfile.slice(0,-WEEKLY_RECEIPT_SUFFIX.length);
  const existingLab=sourceProfile.endsWith(WEEKLY_LAB_SUFFIX);if(existingLab)sourceProfile=sourceProfile.slice(0,-WEEKLY_LAB_SUFFIX.length);
- if(!Object.hasOwn(weeklyAlarmDefinition.sourceProfiles,sourceProfile)||expectedReceipts&&sourceProfile!=='MONTHLY_INVENTORY_CAPTURE_EVENT_REPORTS_ONLY_V4')fail();return {sourceProfile,expectedReceipts,existingLab};
+ const reviewedV6=profile===WEEKLY_LAB_REPORTS_V6;
+ if(!reviewedV6&&(!Object.hasOwn(weeklyAlarmDefinition.sourceProfiles,sourceProfile)||expectedReceipts&&sourceProfile!=='MONTHLY_INVENTORY_CAPTURE_EVENT_REPORTS_ONLY_V4'))fail();
+ return {sourceProfile,expectedReceipts,existingLab};
 }

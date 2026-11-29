@@ -7,6 +7,8 @@ import {createWeeklyStockAlarmInstallation} from '../src/services/weekly-stock-a
 import {createExpectedReceiptInstallation} from '../src/services/supplier-expected-receipts-installation.js';
 import {createAutomaticReportEventInstallation as createEvents} from '../src/services/automatic-report-event-installation.js';
 import {reportChatCompatibilityDDL} from '../src/services/automatic-report-chat-compatibility.js';
+import {validateMonthlyInventoryCaptureSchema} from '../src/services/monthly-inventory-capture-schema.js';
+import {WEEKLY_LAB_REPORTS_V6} from '../src/services/weekly-stock-alarm-profile.js';
 import {inspectWeeklyAlarmCatalogue} from '../src/services/weekly-stock-alarm-catalogue.js';
 async function helpers(){
  const url=new URL('./automatic-report-chat-installation-postgres.test.js',import.meta.url);
@@ -53,16 +55,17 @@ test('weekly alarm actual V3 installation preserves legacy rows, validates catal
 });
 
 
-test('weekly admission covers existing security catalogue and No14-first or No14-after-security order',{skip:!isolated(),timeout:60000},async()=>{
- for(const transition of ['V3_SECURITY','NO14_FIRST']){
+test('weekly admission covers the existing LAB, No14 order and report upgrade',{skip:!isolated(),timeout:60000},async()=>{
+ for(const transition of ['V3_SECURITY','NO14_FIRST','V3_REPORT_UPGRADE']){
   const {h,f,actor}=await v3Fixture();
   try{
    if(transition==='NO14_FIRST'){
     const no14=createExpectedReceiptInstallation(f.db,{sourceRevision:h.revision,enabled:true});await no14.install(actor,{...h.scope,packet:(await no14.inspect(actor,h.scope)).packet,explicitAuthorization:true});
    }
+   const existingLab=transition!=='NO14_FIRST';
    const sourceProfile='MONTHLY_INVENTORY_CAPTURE_EVENT_REPORTS_ONLY_'+(transition==='NO14_FIRST'?'NO14_V1':'V3');
-   const weekly=createWeeklyStockAlarmInstallation(f.db,{sourceRevision:h.revision,enabled:true,sourceProfile,admitExistingSecurity:transition==='V3_SECURITY',admitExistingLab:transition==='V3_SECURITY'});
-   if(transition==='V3_SECURITY'){
+   const weekly=createWeeklyStockAlarmInstallation(f.db,{sourceRevision:h.revision,enabled:true,sourceProfile,admitExistingSecurity:existingLab,admitExistingLab:existingLab});
+   if(existingLab){
     await assert.rejects(weekly.inspect(actor,h.scope),{code:'WEEKLY_ALARM_EXISTING_LAB_CHANGED'});
     await f.db.$executeRawUnsafe('ALTER TABLE "StoreChatMessage" ADD COLUMN "cashDay" DATE');await ensureNetlinkPaidIssuanceSchema(f.db);await ensureEfoodLabOrderSchema(f.db);await f.db.$executeRawUnsafe('ALTER TABLE "CashShiftSession" ADD COLUMN "closeReconciliationStatus" TEXT, ALTER COLUMN "eftposTotal" DROP NOT NULL, ALTER COLUMN "cardVariance" DROP NOT NULL, ALTER COLUMN "expectedOpeningOperational" DROP NOT NULL, ALTER COLUMN "openingVariance" DROP NOT NULL');await f.db.$executeRawUnsafe('ALTER TABLE "StoreIntegrationCredential" ADD COLUMN "receiveFromDate" DATE');await f.db.$executeRawUnsafe(`INSERT INTO "EfoodLabOrderRun" VALUES ('synthetic-integration','00000000-0000-4000-8000-000000000001',10,'{}'::jsonb)`);
     await assert.rejects(weekly.inspect(actor,h.scope),{code:'REPORT_SECURITY_CATALOGUE_CHANGED'});
@@ -83,6 +86,54 @@ test('weekly admission covers existing security catalogue and No14-first or No14
    await weekly.install(actor,{...h.scope,packet:(await weekly.inspect(actor,h.scope)).packet,explicitAuthorization:true});
    if(transition==='V3_SECURITY'){
     const no14=createExpectedReceiptInstallation(f.db,{sourceRevision:h.revision,enabled:true,weeklyStockAlarm:true,sourceProfile:'MONTHLY_INVENTORY_CAPTURE_EVENT_REPORTS_ONLY_V4',existingLab:true});await no14.install(actor,{...h.scope,packet:(await no14.inspect(actor,h.scope)).packet,explicitAuthorization:true});
+   }
+   if(transition==='V3_REPORT_UPGRADE'){
+    const profile='REPORTS_ONLY_WEEKLY_EFOOD_V4_TO_V6';
+    const service=createEvents(f.db,{sourceRevision:h.revision,enabled:true,profile});
+    const plain=createEvents(f.db,{sourceRevision:h.revision,profile:'REPORTS_ONLY_V5_TO_V6'});
+    await assert.rejects(plain.inspect(actor,h.scope),{code:'REPORT_EVENT_INSTALL_UNKNOWN_ENROLLMENT'});
+    const constraints=()=>f.db.$queryRawUnsafe(`SELECT c.relname AS name,k.conname AS constraint,pg_get_constraintdef(k.oid) AS definition
+     FROM pg_constraint k JOIN pg_class c ON k.conrelid=c.oid
+     WHERE c.relnamespace='public'::regnamespace ORDER BY c.relname,k.conname`);
+    const fenceState=()=>f.db.$queryRawUnsafe('SELECT "storeId","companyId","generation","maintenance","retired","operationId" FROM "StoreLifecycleFence" ORDER BY "storeId"');
+    const allBusinessRows=async()=>(await f.rows()).filter(row=>row.table_name!=='StoreLifecycleFence');
+    const beforeConstraints=await constraints(),beforeFences=await fenceState(),beforeRows=await allBusinessRows();
+    const {packet}=await service.inspect(actor,h.scope);
+    assert.equal(packet.installed,false);
+    assert.equal(packet.oldPlanHash,'93d396e07f7909f017731f4cc92ae5cc31beaf1dce34f6a754800b2e8d922b7d');
+    assert.equal(packet.targetProfile,WEEKLY_LAB_REPORTS_V6);
+    assert.equal(packet.targetPlanHash,'371d006bfc2bcdc491ef3fdc8d0b4ac68fb6d861520b0f6924a8da1657edc912');
+    assert.throws(()=>service.install(actor,{...h.scope,packet}),{code:'REPORT_EVENT_INSTALL_AUTHORIZATION_REQUIRED'});
+    await assert.rejects(service.install(actor,{...h.scope,packet:{...packet,catalogueSignature:'0'.repeat(64)},explicitAuthorization:true}),{code:'REPORT_EVENT_INSTALL_STATE_CHANGED'});
+    const installed=await service.install(actor,{...h.scope,packet,explicitAuthorization:true});
+    assert.equal(installed.transitionedEnrollments,1);
+    assert.equal(installed.productionActivated,false);
+    assert.deepEqual(await allBusinessRows(),beforeRows);
+    assert.deepEqual(await fenceState(),beforeFences);
+    const beforeDefinition=new Map(beforeConstraints.map(row=>[row.constraint,row.definition]));
+    const changed=(await constraints()).filter(row=>row.definition!==beforeDefinition.get(row.constraint));
+    assert.deepEqual(changed.map(row=>row.constraint),[
+     'AutomaticReportAutomationGrant_reportType_check',
+     'AutomaticReportDispatchPolicy_reportType_check',
+     'AutomaticReportEventConsent_allowedFrequencies_check',
+     'AutomaticReportEventConsent_reportType_check',
+    ]);
+    assert.ok(changed.filter(row=>row.constraint.endsWith('_reportType_check')).every(row=>row.definition.includes('MONTHLY_INVENTORY_SUMMARY')&&row.definition.includes('INVOICE_STOCK_EXCLUSION')));
+    const frequencyCheck=changed.find(row=>row.constraint.endsWith('_allowedFrequencies_check')).definition;
+    assert.match(frequencyCheck,/cardinality\(.*\) <= 1/);
+    assert.match(frequencyCheck,/array_position\(.*NULL::text\) IS NULL/);
+    const after=(await service.inspect(actor,h.scope)).packet;
+    assert.equal(after.installed,true);
+    const repeated=await service.install(actor,{...h.scope,packet:after,explicitAuthorization:true});
+    assert.equal(repeated.transitionedEnrollments,0);
+    const oldProfile=process.env.MWS_STORE_LIFECYCLE_PROFILE;
+    try{
+     process.env.MWS_STORE_LIFECYCLE_PROFILE=WEEKLY_LAB_REPORTS_V6;
+     assert.deepEqual(await validateMonthlyInventoryCaptureSchema(f.db),{available:true,lifecycleGuardsInstalled:true});
+    }finally{
+     if(oldProfile===undefined)delete process.env.MWS_STORE_LIFECYCLE_PROFILE;
+     else process.env.MWS_STORE_LIFECYCLE_PROFILE=oldProfile;
+    }
    }
    await inspectWeeklyAlarmCatalogue(f.db,'public');assert.deepEqual(await business(),before);
   }finally{await f.close()}

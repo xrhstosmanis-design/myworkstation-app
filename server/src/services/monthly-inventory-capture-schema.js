@@ -5,6 +5,8 @@ import {createHash} from 'node:crypto';
 import {getReviewedMonthlyCaptureLifecycleGuardDefinitions} from './store-lifecycle-executor.js';
 import {monthlyInventorySnapshotLifecycleManifestProposal} from './monthly-inventory-snapshot-schema.js';
 import {backofficeCompanyProfile} from './backoffice-company-profile.js';
+import {selectedStoreLifecycleManifest} from './store-lifecycle-manifest.js';
+import {WEEKLY_LAB_REPORTS_V6} from './weekly-stock-alarm-profile.js';
 const grant='MonthlyInventoryCaptureGrant',job='MonthlyInventoryCaptureJob',names=[grant,job],q=s=>'"'+s.replaceAll('"','""')+'"',sha=s=>createHash('sha256').update(s).digest('hex');
 const fields={
  [grant]:[['id','text',true,null],['companyId','text',true,null],['storeId','text',true,null],['purpose','text',true,null],['purposeVersion','integer',true,'1'],['lifecycleGeneration','bigint',true,null],['revision','bigint',true,'1'],['active','boolean',true,'false'],['delegatorUserId','text',true,null],['delegatorSessionVersion','integer',true,null],['activationId','text',false,null],['firstIssueMonth','text',false,null],['firstScheduledFor','timestamp with time zone',false,null],['createdByUserId','text',true,null],['createdAt','timestamp with time zone',true,'clock_timestamp()'],['grantedByUserId','text',false,null],['grantedAt','timestamp with time zone',false,null],['revokedByUserId','text',false,null],['revokedAt','timestamp with time zone',false,null],['updatedByUserId','text',true,null],['updatedAt','timestamp with time zone',true,'clock_timestamp()']],
@@ -58,7 +60,12 @@ const fks=table=>[
 const unique=table=>table===grant?[['mws_capture_grant_scope',['companyId','storeId','purpose']],['mws_capture_grant_identity',scoped]]:[['mws_capture_job_slot',['companyId','storeId','lifecycleGeneration','issueMonth']]];
 export const monthlyInventoryCaptureRecoveryColumns=()=>Object.fromEntries(names.map(n=>[n,fields[n].map(c=>c.slice(0,3))]));
 export function monthlyInventoryCaptureLifecycleManifestProposal(){return JSON.parse(readFileSync(new URL('../../../ops/backup/lifecycle/monthly-inventory-capture-manifest.proposed.json',import.meta.url),'utf8'))}
-export function monthlyInventoryCaptureRuntimeManifest(env=process.env){return ['BACKOFFICE_COMPANY_CAPTURE_V1','BACKOFFICE_COMPANY_CURRENT_CAPTURE_V1'].includes(env.MWS_STORE_LIFECYCLE_PROFILE)?backofficeCompanyProfile(env).manifest:monthlyInventoryCaptureLifecycleManifestProposal()}
+export function monthlyInventoryCaptureRuntimeManifest(env=process.env){
+ const profile=env.MWS_STORE_LIFECYCLE_PROFILE;
+ if(profile===WEEKLY_LAB_REPORTS_V6)return selectedStoreLifecycleManifest(env);
+ if(['BACKOFFICE_COMPANY_CAPTURE_V1','BACKOFFICE_COMPANY_CURRENT_CAPTURE_V1'].includes(profile))return backofficeCompanyProfile(env).manifest;
+ return monthlyInventoryCaptureLifecycleManifestProposal();
+}
 export function assertMonthlyInventoryCaptureLifecycleCatalogue(manifest=monthlyInventoryCaptureLifecycleManifestProposal()){
  const baseline=monthlyInventorySnapshotLifecycleManifestProposal(),without=structuredClone(manifest),columns=monthlyInventoryCaptureRecoveryColumns();
  for(const table of names){

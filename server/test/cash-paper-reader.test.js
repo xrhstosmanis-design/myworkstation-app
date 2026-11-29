@@ -58,3 +58,40 @@ test('provider preserves the original null ISO extraction while deterministic pr
  assert.equal(normalizePaper(result).documentDate,'2026-10-27');
  assert.equal(result.documentDate,null);assert.equal(calls,1);
 });
+
+test('one mixed photograph requests notebook sections before separate printed slips in the same metered call',async()=>{
+ const scene=Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="384" height="256">
+  <rect width="384" height="256" fill="#eeeae0"/>
+  <path fill="#fff" d="M22 18h110v62H22z M25 94h106v60H25z M28 166h107v67H28z"/>
+  <path stroke="#1b3f6d" stroke-width="2" d="M188 33h111 M187 48h150 M189 59h92 M188 104h98 M188 120h147 M188 132h84 M188 175h105 M188 191h154 M188 203h91"/>
+ </svg>`);
+ const bytes=await sharp(scene).png().toBuffer();
+ const lines=[];
+ for(const [name,amount] of [['Άννα','100,00'],['Βασίλης',null],['Γιώργος','300,00']]){
+  lines.push({kind:'OTHER',label:'Χειριστής: '+name,amountText:null,quantityText:null,timeText:null,uncertain:false});
+  lines.push({kind:'OPENING_CASH',label:'ΑΡΧ. Τ.',amountText:amount,quantityText:null,timeText:null,uncertain:amount===null});
+ }
+ lines.push({kind:'EFTPOS',label:'Τυπωμένο σύνολο',amountText:'42,30',quantityText:null,timeText:'11:00',uncertain:false});
+ const expected={...raw,dateText:'3 Νοεμβρίου',documentDate:null,operatorText:null,shiftText:null,lines};
+ let reservations=0,calls=0;
+ const provider=createCashPaperProvider({env:{OPENAI_API_KEY:'synthetic'},meter:async(activity,settings,dispatch)=>{
+  reservations++;assert.equal(activity.feature,'CASH_PAPER_READING');
+  return dispatch(settings);
+ },transport:async(_url,options)=>{
+  calls++;
+  const request=JSON.parse(options.body);
+  assert.equal(request.input[0].content.filter(item=>item.type==='input_image').length,2);
+  assert.equal(request.max_output_tokens,4096);
+  assert.equal(request.text.format.strict,true);
+  assert.match(request.instructions,/Διάβασε πρώτα το τετράδιο από πάνω προς τα κάτω/);
+  assert.match(request.instructions,/OPENING_CASH ακόμη και με δυσανάγνωστο ποσό/);
+  assert.match(request.instructions,/όνομα βρίσκεται μόνο σε χαρτάκι, κράτησέ το μαζί με το χαρτάκι/);
+  assert.match(request.instructions,/Μετά το τετράδιο, διάβασε τις τυπωμένες αποδείξεις/);
+  return {ok:true,json:async()=>({output_text:JSON.stringify(expected)})};
+ }});
+ const content=await provider.prepare({mimeType:'image/png',filename:'synthetic-notebook.png',bytes});
+ const result=await provider.read(scope,content);
+ assert.deepEqual(result,expected);
+ assert.equal(reservations,1);
+ assert.equal(calls,1);
+});

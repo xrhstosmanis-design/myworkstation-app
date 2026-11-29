@@ -1,8 +1,10 @@
 ## 29/11/2026 — Νο 7–9 · Συμβατή εγκατάσταση απογραφής και ειδοποιήσεων τιμολογίου · ASSIGNED /root
 
-Συνέχεια του /root, κλάδος `fix/report-composite-transition-20261129`. Ρητός προέλεγχος και μετάβαση από το καταγεγραμμένο σύνθετο V4 στο αντίστοιχο σύνθετο V6, αρχικά στο υπάρχον LAB. Ενεργοποίηση και παράδοση εκκρεμούν. [Ανάληψη και έλεγχοι](CHANGES/2026-11-29-report-composite-transition.md).
+Συνέχεια του /root, κλάδος `fix/report-composite-transition-20261129`. Ρητός προέλεγχος και μετάβαση από το καταγεγραμμένο σύνθετο V4 στο αντίστοιχο σύνθετο V6, αρχικά στο υπάρχον LAB. Απομονωμένο PostgreSQL και συμβατότητα PASS. Πλήρες CI, προέλεγχος LAB, ενεργοποίηση και παράδοση εκκρεμούν. [Ανάληψη και έλεγχοι](CHANGES/2026-11-29-report-composite-transition.md).
 
 ## 28/11/2026 — Νο 7 · Χειρόγραφα της επιχειρησιακής ημέρας στο αυτόματο email
+
+Συνέχεια 29/11, /root, `fix/cash-notebook-email-20261129`. [Ενότητες αποθηκευμένου τετραδίου στο ημερήσιο email](CHANGES/2026-11-29-no7-notebook-email-sections.md). Η αντιστοίχιση παραμένει προς έλεγχο. 116 έλεγχοι Node και 3 PostgreSQL PASS. Πλήρες CI και νέα προγραμματισμένη παράδοση εκκρεμούν.
 
 - [Διόρθωση επιλογής συνημμένων](CHANGES/2026-11-28-auto-cash-paper-business-day-source.md) · 85 στοχευμένοι Node και 4 PostgreSQL έλεγχοι PASS. Πλήρης έλεγχος έκδοσης και πραγματική αποστολή εκκρεμούν.
 - [Καταγραφή και ανάληψη](CHANGES/2026-11-28-auto-cash-paper-business-day.md) · Σύγκριση προμηθευτών ενεργή στις ρυθμίσεις 8 καταστημάτων. Στενή συνέχεια του /root για το φίλτρο συνημμένων στο αυτόματο email. Πραγματική μηνιαία παράδοση και μεταβάσεις απογραφής και ειδοποίησης τιμολογίων εκκρεμούν.
@@ -16,6 +18,8 @@
 - [Έλεγχοι και υπόλοιπα](CHANGES/2026-11-28-all-store-automatic-mail-source.md) · 81 τοπικοί έλεγχοι PASS. CI, εγκατάσταση και LAB εκκρεμούν.
 
 ## 28/11/2026 21:09 Αθήνας — Νο 7–9 · Αυτόματα email σε όλα τα καταστήματα · ASSIGNED /root
+
+- 29/11, 15:51 Αθήνας · [Ενεργοποιημένες ρυθμίσεις παραγωγής](CHANGES/2026-11-29-automatic-mail-eight-stores-live.md) και στα οκτώ εμπορικά καταστήματα. Επιβεβαιώθηκαν ταμεία, σύγκριση προμηθευτών, αποτελέσματα προσφορών και απογραφής και ειδοποιήσεις AI. Εκκρεμούν η μηνιαία σύνοψη απογραφής, οι ειδοποιήσεις γραμμών τιμολογίων και η αντίστοιχη πραγματική παράδοση.
 
 - [Ανάληψη και πεδίο αλλαγής](CHANGES/2026-11-28-all-store-automatic-mail-claim.md). BEFORE SOURCE / NOT TESTED.
 
@@ -67,6 +71,7 @@ ASSIGNED /root. INSTALLED: source #4308, green full PR/main CI; exact healthy ru
 - 28/11/2026 · Νο 5 · [Επανεκχώρηση προβολών καρτέλας προϊόντος](CHANGES/2026-11-28-no5-product-detail-reads.md).
 - 28/11/2026 · Νο 5 · [Επανεκχώρηση εταιρικών τιμών και αγορών προϊόντος](CHANGES/2026-11-28-no5-product-price-purchase-reads.md).
 - 29/11/2026 · Νο 5 · [Επανεκχώρηση προβολών Observer και διακίνησης](CHANGES/2026-11-29-no5-logistics-read-delegation.md).
+- 29/11/2026 · Νο 5 · [Επανεκχώρηση εταιρικών προβολών χονδρικής](CHANGES/2026-11-29-no5-wholesale-read-delegation.md).
 
 Branch `feat/financial-consumption-20261127`. Explicit owner request: Καταστροφές and Ιδιοκατανάλωση INSIDE existing Οικονομικές αναφορές; purchase and sale values, SuperAdmin/Owner and separately authorized Manager; monthly analysis in the existing monthly store email and configured recipients. Owner approved publication in this existing public repository on 27/11 after the disclosure question.
 
@@ -262,6 +267,8 @@ Local Node20.20.2:8/8 targeted tests PASS,0FAIL0SKIP, including actual mounted c
 
 Owner /root, fix/central-purchase-status-buttons. Τρία κουμπιά κατάστασης στην κεντρική οθόνη, 18 τοπικοί έλεγχοι PASS. [Checkpoint](CHANGES/2026-11-22-central-purchase-status-buttons.md).
 
+- 29/11/2026 · Νο 7 · [Ανάγνωση μικτής φωτογραφίας τετραδίου και τυπωμένων χαρτιών](CHANGES/2026-11-29-no7-notebook-mixed-photo-reader.md) · 117 στοχευμένοι έλεγχοι PASS. Εκκρεμεί πραγματική ανάγνωση μετά την εγκατάσταση.
+
 - 22/11/2026 · Νο 7 · Αυτόματη ανάγνωση χειρόγραφων πριν από το ημερήσιο email · [Checkpoint](CHANGES/2026-11-22-no7-scheduled-cash-papers.md).
 
 - 21/11/2026 · Νο 7 · CASH-UNIFIED-AUDIT-15 · Τρεις βάρδιες ανά χειρόγραφο του Chat · 78 τοπικοί έλεγχοι PASS · CI και τελική κοινή δοκιμή εκκρεμούν · [Checkpoint](CHANGES/2026-11-21-no7-cash-chat-three-shifts.md).
@@ -293,6 +300,10 @@ Retained owner /root, same first-insert printed-discount scope. Local reconstruc
 <!-- Νο 3: PR #4052, CHECKPOINTS/CHANGES/2026-11-19-no3-ocr-consolidated.md. Πλήρες CI PASS 44779396092. Τελική κοινή δοκιμή εκκρεμεί. -->
 Warning: truncated output (original token count: 45914)
 Total output lines: 860
+
+## 28/11/2026 — Πανόρμου · Ανάκτηση PDF Νοεμβρίου
+
+- [Πεδίο αλλαγής και δοκιμές](CHANGES/2026-11-28-panormou-november-pdf-recovery.md) · PR #4342, 23 τοπικοί έλεγχοι. CI και εγκατάσταση εκκρεμούν.
 
 ## 20/11/2026 — SHIFT-CLOSE-SIGNED-LEDGER-01 — bounded pre-source claim
 
@@ -1371,5 +1382,7 @@ Owner /root / fix/sales-native-product-card-20261128 retained. Claim4333 before 
 Owner /root / feat/negative-margin-warnings-20261128. Explicit new request: POS operators see products with negative margin and can inspect them in authorized Warehouse; invoice matching and finalization visibly warn about negative-margin products. Current main/history, complete rules/ownership/active/historical/pending registries and relevant cost/stock/invoice readers inspected; no negative-margin warning assignment found. Purchase writers, supplier packaging aliases, role/delegation, reports and all other owners retain their scopes. NOT TESTED / NOT INSTALLED. [Checkpoint](CHANGES/2026-11-28-negative-margin-warnings.md).
 
 - Proposal supplier code and demand details: see CHECKPOINTS/CHANGES/2026-11-28-proposal-supplier-code.md.
+
+- 29/11/2026 · [Κύλιση και εξαγωγές σύγκρισης](CHANGES/2026-11-29-supplier-comparison-export-scroll.md).
 
 - Proposal packaging comparison: CHECKPOINTS/CHANGES/2026-11-29-proposal-pack-comparison.md.

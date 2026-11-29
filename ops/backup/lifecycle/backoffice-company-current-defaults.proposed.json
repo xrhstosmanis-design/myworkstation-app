@@ -24,7 +24,7 @@
     },
     {
       "path": "server/src/services/monthly-inventory-capture-schema.js",
-      "sha256": "933d7c73cad16f4851a8438e33947f3cfcb015ab701a72cb1dba7a0c79a918ea"
+      "sha256": "8359d91dbba9a75ceeb9d18c7b3b8d277ea046df25fa15bd9321e6b809edf910"
     }
   ],
   "tables": {
