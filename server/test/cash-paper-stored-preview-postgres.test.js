@@ -86,5 +86,30 @@ test('native stored preview: same-snapshot original validation, aggregate admiss
   assert.equal(dated.coverage.complete,true);
   assert.deepEqual(dated.items.map(item=>[item.filename,item.transactionId,item.status]),[['late-copy.pdf','expense','MATCHED']]);
   assert.deepEqual(await snapshot(),before);
+
+  const notebookBytes=Buffer.from('%PDF-1.4\nsynthetic-notebook\n%%EOF');
+  const notebookChecksum=createHash('sha256').update(notebookBytes).digest('hex');
+  const notebookKey=paperKey(scope,notebookChecksum);
+  const notebookLine=(kind,label,amountText)=>({kind,label,amountText,quantityText:null,timeText:null,uncertain:false});
+  const notebookRaw={...raw,dateText:null,documentDate:null,operatorText:null,lines:[
+   notebookLine('OTHER','Χειριστής: Άννα',null),notebookLine('OPENING_CASH','Αρχικό','100,00'),
+   notebookLine('OPENING_CASH','Αρχικό','200,00'),notebookLine('OPENING_CASH','Αρχικό','300,00')
+  ]};
+  await db.$executeRaw`INSERT INTO "StoreChatMessage" VALUES
+   ('notebook','c','s','CASH','2026-11-02 05:50','notebook.pdf','application/pdf',${notebookBytes.length},
+     ${notebookChecksum},${notebookBytes.toString('base64')},'2026-11-01')`;
+  const notebookIntent={...intent,checksum:notebookChecksum};
+  const notebookCompletion={...completion,checksum:notebookChecksum,raw:notebookRaw};
+  for(const [id,action,detail] of [[intentId(notebookKey),'CASH_PAPER_REQUESTED',notebookIntent],[completionId(notebookKey),'CASH_PAPER_COMPLETED',notebookCompletion]]){
+   await db.$executeRaw`INSERT INTO "WorkforceAuditLog" VALUES
+    (${id},'c','s',${CASH_PAPER_ENTITY},${notebookKey},${action},${JSON.stringify(detail)}::jsonb,'2026-11-02 05:51')`;
+  }
+  const notebookBefore=await snapshot();
+  const withNotebook=await readReportEvidence();
+  assert.deepEqual(withNotebook.notebookSections.map(section=>[section.printedOperator,section.sessionId,section.values[0].amountCents]),
+   [['Άννα',null,10000],[null,null,20000],[null,null,30000]]);
+  assert.ok(withNotebook.notebookSections.every(section=>!section.hasFullPrintedDate&&!section.hasReadableTime));
+  assert.equal(withNotebook.coverage.complete,false);
+  assert.deepEqual(await snapshot(),notebookBefore);
  }finally{await db.$disconnect();await admin.$executeRawUnsafe(`DROP SCHEMA IF EXISTS "${schema}" CASCADE`);await admin.$disconnect();}
 });

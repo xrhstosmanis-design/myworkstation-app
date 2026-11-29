@@ -1,4 +1,5 @@
 import {z} from 'zod';
+import {notebookFieldLabels,notebookSectionLimit} from './cash-paper-shift-candidates.js';
 
 const sources={
   OPENING_CASH:'Άνοιγμα ταμείου',
@@ -28,6 +29,20 @@ const comparisons=z.array(z.object({
   amountCents:cents,
   recordedAmountCents:cents
 }).strict()).max(30);
+const notebookSectionSchema=z.object({
+  firstLine:count.min(1).max(60),
+  lastLine:count.min(1).max(60),
+  printedOperator:z.string().min(1).max(100).regex(/^[\p{L}\p{M} ]+$/u).nullable(),
+  hasFullPrintedDate:z.boolean(),
+  values:z.array(z.object({
+    field:z.enum(Object.keys(notebookFieldLabels)),
+    amountCents:cents.nullable()
+  }).strict()).min(1).max(Object.keys(notebookFieldLabels).length),
+  filename:z.string().min(1).max(180),
+  sessionId:z.string().min(1).max(200).nullable(),
+  hasReadableTime:z.boolean()
+}).strict().refine(section=>section.lastLine>=section.firstLine&&new Set(section.values.map(value=>value.field)).size===section.values.length);
+
 export const dailyCashEvidenceSchema=z.object({
   complete:z.boolean(),
   unassigned:issueCounts,
@@ -38,8 +53,14 @@ export const dailyCashEvidenceSchema=z.object({
     handwrittenCandidates:count.positive().optional(),
     omittedComparisons:count,
     netlink:z.object({completedCount:count,reviewCount:count,amountCents:cents.nullable()}).strict().nullable()
-  }).strict()).min(1).max(200)
-}).strict();
+  }).strict()).min(1).max(200),
+  notebookSections:z.array(notebookSectionSchema).min(1).max(notebookSectionLimit).optional(),
+  notebookSectionsOmitted:count.optional()
+}).strict().refine(evidence=>{
+  if(Boolean(evidence.notebookSections)!==(evidence.notebookSectionsOmitted!==undefined))return false;
+  const suggested=new Set(evidence.shifts.filter(shift=>shift.handwrittenCandidates).map(shift=>shift.sessionId));
+  return (evidence.notebookSections??[]).every(section=>section.sessionId===null||suggested.has(section.sessionId));
+});
 
 function addIssue(group,reason){
   const key=Object.hasOwn(issues,reason)?reason:'OTHER';
@@ -69,18 +90,40 @@ export function projectDailyCashEvidence(paper,netlink,sessionIds){
     if(shift.comparisons.length===30){shift.omittedComparisons++;continue;}
     shift.comparisons.push({kind:item.kind,status,amountCents:item.amountCents,recordedAmountCents});
   }
+  const notebookSections=(paper.notebookSections??[]).map(section=>({...section,sessionId:shifts.has(section.sessionId)?section.sessionId:null}));
   return dailyCashEvidenceSchema.parse({complete:paper.coverage.complete,unassigned:counts(unassigned),
-    shifts:[...shifts.values()].map(shift=>({...shift,unresolved:counts(shift.unresolved)}))});
+    shifts:[...shifts.values()].map(shift=>({...shift,unresolved:counts(shift.unresolved)})),
+    ...(notebookSections.length?{notebookSections,notebookSectionsOmitted:paper.notebookSectionsOmitted}:{})});
 }
 
 const money=value=>new Intl.NumberFormat('el-GR',{style:'currency',currency:'EUR'}).format(value/100);
 const issueText=group=>group.map(({reason,count})=>issues[reason]+' ('+count+')').join(', ');
+
+function notebookSectionText(section){
+  const values=section.values.map(({field,amountCents})=>
+    notebookFieldLabels[field]+' '+(amountCents===null?'προς έλεγχο':money(amountCents)));
+  const missing=[
+    ...(!section.hasFullPrintedDate?['Η ημερομηνία χρειάζεται έλεγχο']:[]),
+    ...(!section.hasReadableTime?['Η ώρα χρειάζεται έλεγχο']:[])
+  ];
+  return [
+    'Τετράδιο · '+section.filename+' · γραμμές '+section.firstLine+'–'+section.lastLine+' · Προς έλεγχο',
+    'Όνομα στο τετράδιο · '+(section.printedOperator??'Χρειάζεται έλεγχο')+' · '+values.join(' · '),
+    ...missing
+  ];
+}
 
 export function dailyCashEvidenceText(evidence,report){
   const lines=['Διασταύρωση αποθηκευμένων χειρογράφων, POS, EFTPOS και Netlink',
     report.storeName+' · '+report.period.from+' — '+report.period.to];
   if(!evidence.complete)lines.push('Η διασταύρωση των συνημμένων παραμένει σε εκκρεμότητα.');
   if(evidence.unassigned.length)lines.push('Χωρίς ασφαλή αντιστοίχιση βάρδιας · '+issueText(evidence.unassigned));
+  const notebookByShift=new Map();
+  for(const section of evidence.notebookSections??[]){
+    const group=notebookByShift.get(section.sessionId)??[];
+    group.push(section);
+    notebookByShift.set(section.sessionId,group);
+  }
   const rows=new Map(report.rows.map(row=>[row.sessionId,row]));
   for(const shift of evidence.shifts){
     const row=rows.get(shift.sessionId);
@@ -88,6 +131,7 @@ export function dailyCashEvidenceText(evidence,report){
     if(shift.handwrittenCandidates){
       lines.push('Χειριστής POS: '+row.operatorName+' · Προτεινόμενες αντιστοιχίσεις χειρογράφου: '+shift.handwrittenCandidates+' · προς έλεγχο.');
     }
+    for(const section of notebookByShift.get(shift.sessionId)??[])lines.push(...notebookSectionText(section));
     if(shift.unresolved.length)lines.push('Εκκρεμεί: '+issueText(shift.unresolved));
     for(const item of shift.comparisons){
       const source=item.status==='NETLINK_SUBTOTAL_COMPARISON'?'Ονομαστική αξία Netlink':sources[item.kind];
@@ -101,5 +145,11 @@ export function dailyCashEvidenceText(evidence,report){
     if(shift.netlink?.reviewCount)lines.push('Κινήσεις Netlink προς διασταύρωση: '+shift.netlink.reviewCount);
     if(!shift.netlink)lines.push('Δεν τεκμηριώθηκε συσχετισμένο υποσύνολο Netlink για τη βάρδια.');
   }
+  const unassigned=notebookByShift.get(null);
+  if(unassigned?.length){
+    lines.push('Ενότητες τετραδίου χωρίς ασφαλή αντιστοίχιση βάρδιας');
+    for(const section of unassigned)lines.push(...notebookSectionText(section));
+  }
+  if(evidence.notebookSectionsOmitted)lines.push('Πρόσθετες ενότητες τετραδίου · '+evidence.notebookSectionsOmitted);
   return lines;
 }

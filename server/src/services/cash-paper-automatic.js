@@ -1,4 +1,4 @@
-import {handwrittenShiftCandidates} from './cash-paper-shift-candidates.js';
+import {handwrittenShiftCandidates,notebookSectionLimit,observeHandwrittenSections} from './cash-paper-shift-candidates.js';
 import {z} from 'zod';
 import {periodSchema,hash,transactionMatchesPaper,exactCents} from './cash-reconciliation-contract.js';
 import {paperError,normalizePaper} from './cash-paper-contract.js';
@@ -64,13 +64,13 @@ const sameTime=(printed,at,date)=>{const c=clock(at);return c&&printed&&c.day===
 
 // Corroboration is derived evidence, not a manual review, new expense or change
 // to employee liability. Every match retains the exact original source hash.
-export function projectAutomaticPaperEvidence({scope,sessions,papers,discovery,selectedIds=[...sessions.keys()],period,storeName}){
- const selected=new Set(selectedIds),items=[],shiftCandidates=[],sources=Array.isArray(papers)?papers:[],coverage=automaticPaperCoverage(discovery,sources);
+export function projectAutomaticPaperEvidence({scope,sessions,papers,discovery,selectedIds=[...sessions.keys()],period,storeName,notebookCashDay=null}){
+ const selected=new Set(selectedIds),items=[],shiftCandidates=[],notebookSections=[],sources=Array.isArray(papers)?papers:[],coverage=automaticPaperCoverage(discovery,sources);
  const all=[...sessions.values()].filter(s=>s?.session?.companyId===scope.companyId&&s.session.storeId===scope.storeId);
  const selectedSessions=all.filter(s=>selected.has(s.session.id));
  const spans=selectedSessions.map(s=>({from:clock(s.session.openedAt)?.day,to:clock(s.session.closedAt)?.day})).filter(s=>s.from&&s.to);
  const outside=date=>spans.length?spans.every(s=>date<s.from||date>s.to):period?date<period.from||date>period.to:false;
- let readCount=0;
+ let readCount=0,notebookSectionsOmitted=0;
  for(const source of sources){
   const uploaded=source?.references?.[0]?.uploadedAt,uploadedDate=uploaded?new Date(uploaded):null;
   const base={filename:String(source?.references?.[0]?.filename||'Συνημμένο').replace(/[\u0000-\u001f\u007f]/g,' ').slice(0,180),uploadedAt:uploadedDate&&Number.isFinite(+uploadedDate)?uploadedDate.toISOString():null,sourceId:source?.sourceId||null,checksum:source?.checksum||null,sourceKey:source?.reading?.sourceKey||null,readingHash:source?.reading?.extraction?hash(source.reading.extraction):null};
@@ -79,7 +79,18 @@ export function projectAutomaticPaperEvidence({scope,sessions,papers,discovery,s
   }
   let extraction;try{const value=source.reading.extraction;extraction=normalizePaper({dateText:value.dateText,documentDate:value.documentDate,operatorText:value.operatorText,shiftText:value.shiftText,notes:value.notes,lines:value.lines.map(({kind,label,amountText,quantityText,timeText,uncertain})=>({kind,label,amountText,quantityText,timeText,uncertain}))});}catch{items.push({...base,line:null,status:'UNRESOLVED',reason:'INVALID_READING'});continue;}
   readCount++;
-  shiftCandidates.push(...handwrittenShiftCandidates({scope,extraction,modelDocumentDate:source.reading.extraction.documentDate,originals:all,selectedIds}).map(candidate=>({...base,...candidate})));
+  const storedDate=source.reading.extraction.documentDate;
+  const candidates=handwrittenShiftCandidates({scope,extraction,modelDocumentDate:storedDate,originals:all,selectedIds});
+  shiftCandidates.push(...candidates.map(candidate=>({...base,...candidate})));
+  const observations=observeHandwrittenSections({extraction,storedDate,cashDay:notebookCashDay,
+    declaredForDay:source.references.some(reference=>reference.declaredCashDay===notebookCashDay)});
+  for(const observation of observations){
+   if(notebookSections.length===notebookSectionLimit){notebookSectionsOmitted++;continue;}
+   const candidate=candidates.find(match=>match.selected&&match.fromLine===observation.firstLine-1);
+   const hasReadableTime=extraction.lines.slice(observation.firstLine-1,observation.lastLine)
+     .some(line=>!line.uncertain&&printedTime(line.timeText));
+   notebookSections.push({...observation,filename:base.filename,sessionId:candidate?.sessionId??null,hasReadableTime});
+  }
   // The extraction schema caps physical lines at60. Reaching that boundary
   // cannot prove no additional original lines were omitted by the provider.
   if(extraction.lines.length>=60)items.push({...base,line:null,status:'UNRESOLVED',reason:'SOURCE_LINE_LIMIT'});
@@ -157,6 +168,6 @@ export function projectAutomaticPaperEvidence({scope,sessions,papers,discovery,s
   }
   for(const group of used.values())if(group.length>1)for(const item of group){item.status='UNRESOLVED';item.reason='REPEATED_LINE_MATCH';}
  }
- const result={version:1,storeId:scope.storeId,generation:scope.generation,shiftCandidates,status:coverage.discoveryComplete&&items.every(i=>i.status!=='UNRESOLVED')?'COMPLETE':'INCOMPLETE',items,coverage:{...coverage,readCount,discoveryReason:typeof discovery?.reason==='string'?discovery.reason:null,complete:coverage.discoveryComplete&&items.every(i=>i.status!=='UNRESOLVED')},financialAdjustmentCents:0,humanApproval:false};
+ const result={version:1,storeId:scope.storeId,generation:scope.generation,shiftCandidates,...(notebookSections.length?{notebookSections,notebookSectionsOmitted}:{}),status:coverage.discoveryComplete&&items.every(i=>i.status!=='UNRESOLVED')?'COMPLETE':'INCOMPLETE',items,coverage:{...coverage,readCount,discoveryReason:typeof discovery?.reason==='string'?discovery.reason:null,complete:coverage.discoveryComplete&&items.every(i=>i.status!=='UNRESOLVED')},financialAdjustmentCents:0,humanApproval:false};
  return {...result,hash:hash(result)};
 }

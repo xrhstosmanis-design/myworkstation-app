@@ -26,16 +26,66 @@ function field(line){
  return {POS:'cardSales',EFTPOS:'eftposTotal',ΕΞΟΔΑ:'expenses',ΣΥΝΟΛΟΕΞΟΔΩΝ:'expenses'}[label]||null;
 }
 
+function sectionRanges(lines){
+ const starts=[];
+ lines.forEach((line,index)=>{if(field(line)==='openingOperational')starts.push(index);});
+ return starts.map((from,index)=>({from,to:starts[index+1]??lines.length}));
+}
+
+function sectionHeadingLabel(heading){
+ if(heading?.kind!=='OTHER'||heading.uncertain||heading.requiresReview||
+    heading.amountText!==null||heading.quantityText!==null||heading.timeText!==null)return null;
+ return heading.label;
+}
+
+function printedSectionName(heading){
+ const label=sectionHeadingLabel(heading);
+ if(!label||!/^ΧΕΙΡΙΣΤΗΣ:\s*[\p{L} ]+$/u.test(normalized(label)))return null;
+ const name=label.slice(label.indexOf(':')+1).trim().replace(/ +/g,' ');
+ return name.length<=100&&/^[\p{L}\p{M} ]+$/u.test(name)?name:null;
+}
+
+export const notebookFieldLabels={
+ openingOperational:'Αρχικό ταμείο',
+ actualOperational:'Κλείσιμο ταμείου',
+ cardSales:'POS',
+ eftposTotal:'EFTPOS',
+ expenses:'Σύνολο εξόδων'
+};
+export const notebookSectionLimit=30;
+
+// The current report may show what was read under a confirmed scope while
+// keeping the printed date independent of a day-month or a Chat declaration.
+export function observeHandwrittenSections({extraction,storedDate,cashDay,declaredForDay}){
+ if(!cashDay)return [];
+ const partial=partialDate(extraction.dateText);
+ const dateFits=storedDate ? storedDate===cashDay :
+  partial ? partial===cashDay.slice(5) : !extraction.dateText?.trim()&&declaredForDay;
+ if(!dateFits)return [];
+ return sectionRanges(extraction.lines).map(({from,to})=>{
+  const values=new Map();
+  for(const line of extraction.lines.slice(from,to)){
+   const key=field(line);
+   if(!key)continue;
+   const amount=!line.uncertain&&!line.requiresReview&&line.quantityText===null&&Number.isSafeInteger(line.amountCents)?line.amountCents:null;
+   values.set(key,values.has(key)?null:amount);
+  }
+  return {
+   firstLine:from+1,lastLine:to,printedOperator:printedSectionName(extraction.lines[from-1]),hasFullPrintedDate:Boolean(storedDate),
+   values:[...values].map(([field,amountCents])=>({field,amountCents}))
+  };
+ });
+}
+
 // Suggestions only: never replace timed corroboration, printed dates, financial
 // evidence coverage or human review. Each section needs two distinct exact fields.
 export function handwrittenShiftCandidates({scope,extraction,originals,selectedIds,modelDocumentDate=null}){
  if(modelDocumentDate!==null&&modelDocumentDate!==extraction.documentDate)return [];
  const printedDate=extraction.documentDate,partial=printedDate?null:extraction.documentDate===null?partialDate(extraction.dateText):null;
  if(!printedDate&&!partial)return [];
- const starts=[];extraction.lines.forEach((line,index)=>{if(field(line)==='openingOperational')starts.push(index);});
  const selected=new Set(selectedIds),result=[];
- for(let section=0;section<starts.length;section++){
-  const from=starts[section],to=starts[section+1]??extraction.lines.length,opening=extraction.lines[from];
+ for(const {from,to} of sectionRanges(extraction.lines)){
+  const opening=extraction.lines[from];
   if(opening.requiresReview||opening.uncertain||!Number.isSafeInteger(opening.amountCents)||opening.amountCents<=0)continue;
   const fields=new Map();let conflict=false;
   for(let index=from;index<to;index++){
@@ -45,9 +95,7 @@ export function handwrittenShiftCandidates({scope,extraction,originals,selectedI
   }
   if(conflict||fields.size<2||![...fields.values()].some(f=>f.field!=='openingOperational'&&f.amountCents>0))continue;
   const heading=extraction.lines[from-1];
-  const printedName=heading?.kind==='OTHER'&&!heading.uncertain&&!heading.requiresReview&&
-    heading.amountText===null&&heading.quantityText===null&&heading.timeText===null
-    ?normalized(heading.label).match(/^ΧΕΙΡΙΣΤΗΣ:\s*([\p{L} ]+)$/u)?.[1]:null;
+  const printedName=normalized(sectionHeadingLabel(heading)).match(/^ΧΕΙΡΙΣΤΗΣ:\s*([\p{L} ]+)$/u)?.[1];
   const nameParts=printedName?.split(' ').filter(Boolean)??[];
   if(normalized(heading?.label).startsWith('ΧΕΙΡΙΣΤΗΣ:')&&!nameParts.length)continue;
   const candidates=originals.filter(original=>{
