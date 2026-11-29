@@ -1,4 +1,4 @@
-import {parseWeeklyStockAlarmProfile} from './weekly-stock-alarm-profile.js';
+import {parseWeeklyStockAlarmProfile,WEEKLY_LAB_REPORTS_V6} from './weekly-stock-alarm-profile.js';
 // Explicit lifecycle profile for event report authorizations. The default
 // manifest remains usable before the optional event schema is provisioned.
 import {readFileSync} from 'node:fs';
@@ -46,7 +46,7 @@ export function withInvoiceStockExclusionConsent(manifest){
 }
 
 export function invoiceStockExclusionLifecycleReady(env=process.env){
-  return env.MWS_STORE_LIFECYCLE_PROFILE==='MONTHLY_INVENTORY_CAPTURE_EVENT_REPORTS_ONLY_V6';
+  return ['MONTHLY_INVENTORY_CAPTURE_EVENT_REPORTS_ONLY_V6',WEEKLY_LAB_REPORTS_V6].includes(env.MWS_STORE_LIFECYCLE_PROFILE);
 }
 
 export function monthlyInventorySummaryLifecycleReady(env=process.env){
