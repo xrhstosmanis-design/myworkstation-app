@@ -1,5 +1,7 @@
 ## 29/11/2026 — Νο 7–9 · Συμβατή εγκατάσταση απογραφής και ειδοποιήσεων τιμολογίου · ASSIGNED /root
 
+- 29/11/2026 · [Ημερομηνία φωτογραφιών ταμείου στο Android](CHANGES/2026-11-29-android-cash-photo-date.md).
+
 Συνέχεια του /root, κλάδος `fix/report-composite-transition-20261129`. Ρητός προέλεγχος και μετάβαση από το καταγεγραμμένο σύνθετο V4 στο αντίστοιχο σύνθετο V6, αρχικά στο υπάρχον LAB. Απομονωμένο PostgreSQL και συμβατότητα PASS. Πλήρες CI, προέλεγχος LAB, ενεργοποίηση και παράδοση εκκρεμούν. [Ανάληψη και έλεγχοι](CHANGES/2026-11-29-report-composite-transition.md).
 
 ## 28/11/2026 — Νο 7 · Χειρόγραφα της επιχειρησιακής ημέρας στο αυτόματο email
@@ -72,6 +74,7 @@ ASSIGNED /root. INSTALLED: source #4308, green full PR/main CI; exact healthy ru
 - 28/11/2026 · Νο 5 · [Επανεκχώρηση εταιρικών τιμών και αγορών προϊόντος](CHANGES/2026-11-28-no5-product-price-purchase-reads.md).
 - 29/11/2026 · Νο 5 · [Επανεκχώρηση προβολών Observer και διακίνησης](CHANGES/2026-11-29-no5-logistics-read-delegation.md).
 - 29/11/2026 · Νο 5 · [Επανεκχώρηση εταιρικών προβολών χονδρικής](CHANGES/2026-11-29-no5-wholesale-read-delegation.md).
+- 29/11/2026 · Νο 5 · [Επανεκχώρηση προβολών προμηθευτών και πελατών](CHANGES/2026-11-29-no5-party-reads.md).
 
 Branch `feat/financial-consumption-20261127`. Explicit owner request: Καταστροφές and Ιδιοκατανάλωση INSIDE existing Οικονομικές αναφορές; purchase and sale values, SuperAdmin/Owner and separately authorized Manager; monthly analysis in the existing monthly store email and configured recipients. Owner approved publication in this existing public repository on 27/11 after the disclosure question.
 
@@ -1383,4 +1386,11 @@ Owner /root / feat/negative-margin-warnings-20261128. Explicit new request: POS 
 
 - Proposal supplier code and demand details: see CHECKPOINTS/CHANGES/2026-11-28-proposal-supplier-code.md.
 
-- 29/11/2026 · [Ημερομηνία φωτογραφιών ταμείου στο Android](CHANGES/2026-11-29-android-cash-photo-date.md).
+- 29/11/2026 · [Κύλιση και εξαγωγές σύγκρισης](CHANGES/2026-11-29-supplier-comparison-export-scroll.md).
+
+- Proposal packaging comparison: CHECKPOINTS/CHANGES/2026-11-29-proposal-pack-comparison.md.
+
+
+## 29/11/2026 — NEGATIVE-MARGIN-WARNINGS-01 / EXPANDED CLAIM / BEFORE SOURCE
+
+Owner /root retained, branch feat/negative-margin-expanded-20261129. Explicit user approval: «Εγκρίνω τη δημοσίευση κώδικα και τεχνικών καταγραφών στο δημόσιο GitHub xrhstosmanis-design/myworkstation-app και την εγκατάσταση μετά τους ελέγχους». Expand the original POS/invoice warnings with a selected-store Financial Reports button, SuperAdmin/Owner and explicitly granted Manager access, real Warehouse card/purchases handoff, and a monthly negative-margin supplement through existing eligible monthly store email and recipients. No duplicate scheduler, recipient expansion, financial transaction, production grant, migration, price/stock change or diagnostic email. Preserve peers' report, permission, packaging and invoice writer scopes. Previous unpushed source was lost after workspace reset; rebuild current main and verify afresh. NOT IMPLEMENTED/NOT INSTALLED. Owner retained; next action merge expanded claim before source, implement, validate and guarded release. Common grouped visual acceptance later.

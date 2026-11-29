@@ -1,5 +1,5 @@
 import {supplierMinimumKey,supplierMinimumSection} from '../lib/proposal-supplier-minimum.js';
-import {roundSupplierQuantity} from '../../../shared/order-proposal-quantities.mjs';
+import {roundSupplierQuantity,compareProposalPacks,proposalUrgency} from '../../../shared/order-proposal-quantities.mjs';
 import {readWeeklyStockAlarmState} from './weekly-stock-alarm.js';
 import {z} from 'zod';
 import {randomUUID} from 'node:crypto';
@@ -90,38 +90,52 @@ export async function readPosOrderProposal(db,scope){
    ), ranked AS (
     SELECT *,row_number() OVER (PARTITION BY "productId" ORDER BY date DESC NULLS LAST,document DESC,line DESC) AS latest,
      row_number() OVER (PARTITION BY "productId","supplierId",(pack>1) ORDER BY date DESC NULLS LAST,document DESC,line DESC) AS supplier_rank
+    ,row_number() OVER (PARTITION BY "productId","supplierId","supplierCode",pack ORDER BY date DESC NULLS LAST,document DESC,line DESC) AS code_rank
     FROM receipt_costs
    )
    SELECT "productId","supplierId","supplierName","supplierCode",pack,"invoiceUnitCost",latest::int
-   FROM ranked WHERE latest=1 OR (pack>1 AND supplier_rank=1)`:[];
+   FROM ranked WHERE latest=1 OR (pack>1 AND supplier_rank=1) OR ("supplierCode" IS NOT NULL AND pack>=1 AND code_rank=1)`:[];
   const byProduct=new Map(purchases.filter(row=>row.latest===1).map(row=>[row.productId,row]));
-  const priorPacks=new Map(purchases.filter(row=>Number(row.pack)>1).map(row=>[supplierMinimumKey(row.supplierId,row.productId),row]));
+  const offersByProduct=new Map();
+  for(const item of purchases){
+   const key=supplierMinimumKey(item.supplierId,item.productId);
+   const offers=offersByProduct.get(key)||[];
+   offers.push(item);
+   offersByProduct.set(key,offers);
+  }
+  for(const offers of offersByProduct.values())offers.sort((a,b)=>a.latest-b.latest);
   const [minimumSchema]=await tx.$queryRaw`SELECT to_regclass('"ManagementParameters"') IS NOT NULL AS ready`;
   const [configuration]=minimumSchema?.ready?await tx.$queryRaw`
    SELECT "settings"->${supplierMinimumSection} AS minimums FROM "ManagementParameters" WHERE "companyId"=${scope.companyId}`:[];
   rows=candidates.map(row=>{
    const purchase=byProduct.get(row.productId);
-   const priorPack=purchase?priorPacks.get(supplierMinimumKey(purchase.supplierId,row.productId)):null;
+   const offers=purchase?offersByProduct.get(supplierMinimumKey(purchase.supplierId,row.productId))??[]:[];
+   const priorPack=offers.find(item=>Number(item.pack)>1);
    const conflict=Boolean(purchase&&Number(purchase.pack)===1&&priorPack
     && purchase.invoiceUnitCost!=null&&priorPack.invoiceUnitCost!=null
     && Number(purchase.invoiceUnitCost)===Number(priorPack.invoiceUnitCost));
    const basis=conflict?priorPack:purchase;
-   const pack=Number(basis?.pack)>1?Number(basis.pack):null;
+   let pack=Number(basis?.pack)>1?Number(basis.pack):null;
    const cost=basis?.invoiceUnitCost!=null&&Number(basis.pack)>0?Number(basis.invoiceUnitCost)/Number(basis.pack):null;
    const supplierId=supplier?.id??purchase?.supplierId??null;
    const configured=supplierId?configuration?.minimums?.[supplierMinimumKey(supplierId,row.productId)]:null;
    const minimum=Number.isFinite(configured)&&configured>0&&configured<=100000000?configured:null;
-   return {...row,supplierPack:pack,supplierMinimum:minimum,requiredQuantity:row.suggestedQuantity,
-    suggestedQuantity:roundSupplierQuantity(row.suggestedQuantity,pack,minimum??0),
+   const packOptions=compareProposalPacks(offers.filter(item=>item.supplierCode&&!(conflict&&item===purchase)).map(item=>({
+    id:String(item.latest),code:item.supplierCode,pack:Number(item.pack),cost:item.invoiceUnitCost==null?null:Number(item.invoiceUnitCost)
+   })),row.suggestedQuantity,minimum??0).slice(0,12);
+   const preferred=packOptions.length>1?packOptions[0]:null;
+   if(preferred)pack=preferred.pack>1?preferred.pack:null;
+   return {...row,urgency:proposalUrgency(row,scope.options.leadDays),packOptions,supplierPack:pack,supplierMinimum:minimum,requiredQuantity:row.suggestedQuantity,
+    suggestedQuantity:preferred?.quantity??roundSupplierQuantity(row.suggestedQuantity,pack,minimum??0),
     orderSupplierId:supplierId,
     orderSupplierName:supplier?.name??purchase?.supplierName??null,
-    orderUnitCost:Number.isFinite(cost)&&cost>=0?cost:null,
-    orderSupplierCode:basis?.supplierCode??null,
-    orderPackageCost:pack&&cost!=null?Number(basis.invoiceUnitCost):null,
+    orderUnitCost:preferred?preferred.cost/preferred.pack:Number.isFinite(cost)&&cost>=0?cost:null,
+    orderSupplierCode:preferred?.code??basis?.supplierCode??null,
+    orderPackageCost:pack?(preferred?.cost??(cost!=null?Number(basis.invoiceUnitCost):null)):null,
     warnings:[...row.warnings,...(conflict?['Η τελευταία αγορά γράφει τεμάχιο με ίδια τιμή κιβωτίου. Η εκτίμηση χρησιμοποιεί την προηγούμενη καταγεγραμμένη συσκευασία. Επιβεβαίωσε πριν την αποστολή.']:[])]};
   });
   const alarmState=await readWeeklyStockAlarmState(tx,scope);
-  return {...proposal,supplierMinimumAvailable:minimumSchema?.ready===true,storeName:scope.storeName,period:scope.period,supplier,rows:rows.filter(r=>r.suggestedQuantity>0||r.suggestedQuantity==null),supplierBasis:'STORE_PURCHASE_HISTORY',automaticAlarm:alarmState.enabled,alarmState};
+  return {...proposal,supplierMinimumAvailable:minimumSchema?.ready===true,storeName:scope.storeName,period:scope.period,supplier,rows:rows.filter(r=>r.suggestedQuantity>0||r.suggestedQuantity==null).sort((a,b)=>b.urgency-a.urgency||(a.daysRemaining??Infinity)-(b.daysRemaining??Infinity)),supplierBasis:'STORE_PURCHASE_HISTORY',automaticAlarm:alarmState.enabled,alarmState};
  },{isolationLevel:'RepeatableRead',timeout:30000});
 }
 export function createPosProposalSnapshots({now=()=>Date.now(),ttl=600000,maxEntries=20,maxBytes=16777216}={}){

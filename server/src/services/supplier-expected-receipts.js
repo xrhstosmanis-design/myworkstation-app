@@ -11,13 +11,17 @@ const Decimal=Prisma.Decimal.clone({precision:60,toExpNeg:-100,toExpPos:100});
 const id=()=>crypto.randomUUID();
 const digest=value=>crypto.createHash('sha256').update(JSON.stringify(value)).digest('hex');
 const failure=(message,status=409)=>Object.assign(new Error(message),{status});
+const arrivalDate=z.string().regex(/^\d{4}-\d{2}-\d{2}$/).refine(value=>{
+  const date=new Date(value+'T00:00:00Z');
+  return Number.isFinite(date.getTime())&&date.toISOString().slice(0,10)===value;
+},'Μη έγκυρη ημερομηνία παραλαβής.');
 const quantity=z.union([z.string(),z.number()]).transform(String).refine(value=>/^\d{1,9}(?:\.\d{1,6})?$/.test(value)&&new Decimal(value).gt(0),'Μη έγκυρη ποσότητα.');
 const stockQuantity=z.union([z.string(),z.number()]).transform(String).refine(value=>/^\d{1,18}(?:\.\d{1,12})?$/.test(value)&&new Decimal(value).gt(0),'Μη έγκυρη ποσότητα αποθήκης.');
 const key=z.string().uuid();
 const storeId=z.string().min(1).max(200);
 const intentContextFields={intentActorId:storeId.optional(),intentCompanyId:storeId.optional(),intentGeneration:z.string().regex(/^(0|[1-9][0-9]{0,18})$/).refine(value=>BigInt(value)<=9223372036854775807n).optional()};
 export const expectedReceiptSchemas={
-  confirm:z.object({...intentContextFields,storeId,productId:storeId,supplierId:storeId,invoiceQuantity:quantity,invoiceUnit:z.string().trim().min(1).max(30),stockUnitsPerInvoiceUnit:quantity,idempotencyKey:key}).strict(),
+  confirm:z.object({...intentContextFields,storeId,productId:storeId,supplierId:storeId,invoiceQuantity:quantity,arrivalDate:arrivalDate.optional(),invoiceUnit:z.string().trim().min(1).max(30),stockUnitsPerInvoiceUnit:quantity,idempotencyKey:key}).strict(),
   link:z.object({...intentContextFields,storeId,version:z.number().int().nonnegative(),orderId:storeId,sourceDigest:z.string().regex(/^[a-f0-9]{64}$/),quantity:stockQuantity,idempotencyKey:key}).strict(),
   cancel:z.object({...intentContextFields,storeId,version:z.number().int().nonnegative(),reason:z.string().trim().min(1).max(500),idempotencyKey:key}).strict()
 };
@@ -104,7 +108,7 @@ export async function postedReceiptSource(db,scope,orderId,productId,{lock=false
 
 export async function expectedReceiptRows(db,scope){
   if(!(await expectedReceiptReadiness(db)).available)return [];
-  const rows=await db.$queryRaw`SELECT e.*,p."name" AS "productName",p."unit" AS "currentUnit",p."active" AS "productActive",sp."active" AS "storeActive",s."name" AS "supplierName",
+  const rows=await db.$queryRaw`SELECT e.*,confirmation."arrivalDate",p."name" AS "productName",p."unit" AS "currentUnit",p."active" AS "productActive",sp."active" AS "storeActive",s."name" AS "supplierName",
     EXISTS (
       SELECT 1 FROM "PurchaseOrder" o
       JOIN "PurchaseOrderPosting" pp ON pp."orderId"=o."id" AND pp."companyId"=o."companyId"
@@ -124,7 +128,15 @@ export async function expectedReceiptRows(db,scope){
         ),0)
     ) AS "postedQuantityNeedsReview",
     COALESCE((SELECT SUM(a."quantity") FROM "SupplierExpectedReceiptAllocation" a WHERE a."expectedLineId"=e."id" AND a."companyId"=e."companyId" AND a."storeId"=e."storeId"),0) AS "allocatedQuantity"
-    FROM "SupplierExpectedReceiptLine" e JOIN "Product" p ON p."id"=e."productId" AND p."companyId"=e."companyId"
+    FROM "SupplierExpectedReceiptLine" e
+    LEFT JOIN LATERAL (
+      SELECT MAX(op."result"->>'arrivalDate') AS "arrivalDate"
+      FROM "SupplierExpectedReceiptOperation" op
+      WHERE op."companyId"=e."companyId" AND op."storeId"=e."storeId"
+        AND op."actorId"=e."confirmedBy" AND op."result"->>'id'=e."id"
+        AND op."result" ? 'expectedStockQuantity'
+    ) confirmation ON TRUE
+    JOIN "Product" p ON p."id"=e."productId" AND p."companyId"=e."companyId"
     JOIN "StoreProduct" sp ON sp."storeId"=e."storeId" AND sp."productId"=e."productId"
     JOIN "Supplier" s ON s."id"=e."supplierId" AND s."companyId"=e."companyId"
     WHERE e."companyId"=${scope.companyId} AND e."storeId"=${scope.storeId} ORDER BY e."confirmedAt",e."id" LIMIT 2001`;
@@ -180,7 +192,7 @@ export async function mutateExpectedReceipt(db,req,scope,action,expectedId=null)
       if(products.length!==1||supplier.length!==1||!products[0].unit)throw failure('Επιβεβαίωσε ενεργό είδος και προμηθευτή στο κατάστημα.');
       const expectedStockQuantity=new Decimal(body.invoiceQuantity).times(body.stockUnitsPerInvoiceUnit).toString(),expectedId=id();
       await tx.$executeRaw`INSERT INTO "SupplierExpectedReceiptLine"("id","companyId","storeId","supplierId","productId","invoiceQuantity","invoiceUnit","stockUnit","stockUnitsPerInvoiceUnit","expectedStockQuantity","confirmedBy") VALUES(${expectedId},${scope.companyId},${scope.storeId},${body.supplierId},${body.productId},${body.invoiceQuantity}::numeric,${body.invoiceUnit},${products[0].unit},${body.stockUnitsPerInvoiceUnit}::numeric,${expectedStockQuantity}::numeric,${req.user.id})`;
-      result={id:expectedId,version:0,expectedStockQuantity};
+      result={id:expectedId,version:0,expectedStockQuantity,...(body.arrivalDate?{arrivalDate:body.arrivalDate}:{})};
     }else{
       const expected=(await tx.$queryRaw`SELECT * FROM "SupplierExpectedReceiptLine" WHERE "id"=${expectedId} AND "companyId"=${scope.companyId} AND "storeId"=${scope.storeId} FOR UPDATE`)[0];
       if(!expected)throw failure('Δεν βρέθηκε αναμονή.',404);
