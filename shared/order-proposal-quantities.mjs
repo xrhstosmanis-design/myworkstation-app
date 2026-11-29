@@ -57,3 +57,10 @@ export function proposalSupplierTotals(rows) {
  }
  return [...totals.values()];
 }
+
+export function proposalUrgency(row, leadDays) {
+ if (row.currentStock == null) return 0;
+ if (row.currentStock <= 0) return row.dailyDemand > 0 ? 3 : 1;
+ if (row.daysRemaining != null && row.daysRemaining <= leadDays) return 2;
+ return 0;
+}

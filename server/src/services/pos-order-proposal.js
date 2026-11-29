@@ -1,5 +1,5 @@
 import {supplierMinimumKey,supplierMinimumSection} from '../lib/proposal-supplier-minimum.js';
-import {roundSupplierQuantity,compareProposalPacks} from '../../../shared/order-proposal-quantities.mjs';
+import {roundSupplierQuantity,compareProposalPacks,proposalUrgency} from '../../../shared/order-proposal-quantities.mjs';
 import {readWeeklyStockAlarmState} from './weekly-stock-alarm.js';
 import {z} from 'zod';
 import {randomUUID} from 'node:crypto';
@@ -125,7 +125,7 @@ export async function readPosOrderProposal(db,scope){
    })),row.suggestedQuantity,minimum??0).slice(0,12);
    const preferred=packOptions.length>1?packOptions[0]:null;
    if(preferred)pack=preferred.pack>1?preferred.pack:null;
-   return {...row,packOptions,supplierPack:pack,supplierMinimum:minimum,requiredQuantity:row.suggestedQuantity,
+   return {...row,urgency:proposalUrgency(row,scope.options.leadDays),packOptions,supplierPack:pack,supplierMinimum:minimum,requiredQuantity:row.suggestedQuantity,
     suggestedQuantity:preferred?.quantity??roundSupplierQuantity(row.suggestedQuantity,pack,minimum??0),
     orderSupplierId:supplierId,
     orderSupplierName:supplier?.name??purchase?.supplierName??null,
@@ -135,7 +135,7 @@ export async function readPosOrderProposal(db,scope){
     warnings:[...row.warnings,...(conflict?['Η τελευταία αγορά γράφει τεμάχιο με ίδια τιμή κιβωτίου. Η εκτίμηση χρησιμοποιεί την προηγούμενη καταγεγραμμένη συσκευασία. Επιβεβαίωσε πριν την αποστολή.']:[])]};
   });
   const alarmState=await readWeeklyStockAlarmState(tx,scope);
-  return {...proposal,supplierMinimumAvailable:minimumSchema?.ready===true,storeName:scope.storeName,period:scope.period,supplier,rows:rows.filter(r=>r.suggestedQuantity>0||r.suggestedQuantity==null),supplierBasis:'STORE_PURCHASE_HISTORY',automaticAlarm:alarmState.enabled,alarmState};
+  return {...proposal,supplierMinimumAvailable:minimumSchema?.ready===true,storeName:scope.storeName,period:scope.period,supplier,rows:rows.filter(r=>r.suggestedQuantity>0||r.suggestedQuantity==null).sort((a,b)=>b.urgency-a.urgency||(a.daysRemaining??Infinity)-(b.daysRemaining??Infinity)),supplierBasis:'STORE_PURCHASE_HISTORY',automaticAlarm:alarmState.enabled,alarmState};
  },{isolationLevel:'RepeatableRead',timeout:30000});
 }
 export function createPosProposalSnapshots({now=()=>Date.now(),ttl=600000,maxEntries=20,maxBytes=16777216}={}){
