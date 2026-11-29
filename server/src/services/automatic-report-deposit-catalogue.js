@@ -13,10 +13,10 @@ function fail(){
  throw Object.assign(new Error('Supplier deposit catalogue differs from the reviewed report installation scope.'),{status:409,code:'REPORT_EVENT_INSTALL_DEPOSIT_CATALOGUE_CHANGED'});
 }
 
-export async function inspectReportSupplierDepositCatalogue(tx,schema,plan){
- if(!plan.executionDisabled||!reviewedPlans.has(plan.planHash))fail();
+export async function prepareReportSupplierDepositInspection(tx,schema,planHash){
+ if(!reviewedPlans.has(planHash))fail();
  const catalogue=await readWeeklyAlarmCatalogue(tx,schema,{names:reportSupplierDepositTables});
- if(!catalogue.relations.length)return null;
+ if(!catalogue.relations.length)return {tx,evidence:null};
  if(canonical(catalogue)!==canonical(expected))fail();
 
  const [checks]=await tx.$queryRawUnsafe(`SELECT
@@ -35,5 +35,15 @@ export async function inspectReportSupplierDepositCatalogue(tx,schema,plan){
      AND p.relname='SupplierDeposit' AND k.conname='SupplierDepositActivity_depositId_fkey'
      AND k.contype='f') AS "expectedForeignKey"`,schema,reportSupplierDepositTables);
  if(!checks?.ownersMatch||!checks.constraintsValid||checks.incomingForeignKeys!==1||!checks.expectedForeignKey)fail();
- return catalogue;
+ const preserved=new Set(reportSupplierDepositTables);
+ const inspection=new Proxy(tx,{get(target,key){
+  const original=Reflect.get(target,key);
+  if(key!=='$queryRawUnsafe')return typeof original==='function'?original.bind(target):original;
+  return async(sql,...args)=>{
+   const rows=await original.apply(target,[sql,...args]);
+   if(typeof sql!=='string'||!Array.isArray(rows)||!/\bFROM (?:pg_|information_schema\.)/.test(sql))return rows;
+   return rows.filter(row=>!['name','table','child','parent','table_name','tableName'].some(field=>preserved.has(row[field])));
+  };
+ }});
+ return {tx:inspection,evidence:catalogue};
 }

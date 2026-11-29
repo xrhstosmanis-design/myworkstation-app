@@ -10,7 +10,6 @@ import {prepareReportColumnInspection} from './automatic-report-column-compatibi
 import {assertReportOperationalProfile,assertReportColumnProfile,assertReportChatProfile} from './automatic-report-operational-profile.js';
 import {prepareOperationalReportInspection} from './automatic-report-source-compatibility.js';
 import {prepareAutomaticReportConsentInspection} from './automatic-report-consent-inspection.js';
-import {inspectReportSupplierDepositCatalogue} from './automatic-report-deposit-catalogue.js';
 // Internal execution core. No production manifest, recovery adapter or HTTP route is registered here.
 import {createHash,randomUUID} from 'node:crypto';
 import {requireLifecycleAdmin} from './store-lifecycle-preview.js';
@@ -170,9 +169,7 @@ function bindDatabaseReferences(plan,schema,fks){
  for(const entries of references.values())entries.sort((a,b)=>JSON.stringify(a).localeCompare(JSON.stringify(b)));
  plan.databaseReferences=references;
 }
-async function validateDatabase(tx,plan,schema,{allowUninstalled=false,preserveReportSupplierDeposits=false}={}){
- const depositCatalogue=preserveReportSupplierDeposits?await inspectReportSupplierDepositCatalogue(tx,schema,plan):null;
- const verifiedDeposits=new Set(depositCatalogue?.relations.map(row=>row.name));
+async function validateDatabase(tx,plan,schema,{allowUninstalled=false}={}){
  if(plan.weeklyExistingLabCompatibility)await inspectWeeklyExistingLabCatalogue(tx,schema);
  if(plan.weeklyStockAlarmCompatibility)await inspectWeeklyAlarmCatalogue(tx,schema);
  const reportSecurity=plan.reportSecurityCompatibility?await inspectReportSecurityProfile(tx,schema):null;
@@ -182,11 +179,11 @@ async function validateDatabase(tx,plan,schema,{allowUninstalled=false,preserveR
  const operational=plan.purpose==='COMPANY_READ_ONLY'?await inspectCompanyCurrentCaptureSource(tx,schema,{phase:plan.id==='BACKOFFICE_COMPANY_CURRENT_CAPTURE_PROPOSED_V1'?'TARGET':'SOURCE'}):plan.preservedOperationalTables.length?await prepareOperationalReportInspection(tx,schema):null;
  const relations=await tx.$queryRawUnsafe(`SELECT c.relname AS name,c.relkind::text AS kind,c.relispartition AS partition,c.relrowsecurity AS rls,c.relforcerowsecurity AS forced,EXISTS(SELECT 1 FROM pg_inherits i WHERE i.inhparent=c.oid OR i.inhrelid=c.oid) AS inherited,EXISTS(SELECT 1 FROM pg_rewrite w WHERE w.ev_class=c.oid AND w.rulename<>'_RETURN') AS rewritten FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname=$1 AND c.relkind IN ('r','p','f') ORDER BY c.relname`,schema);
  const columns=await tx.$queryRawUnsafe(`SELECT c.relname AS "table",a.attname AS name,format_type(a.atttypid,a.atttypmod) AS type,a.attnotnull AS "notNull",a.attidentity::text AS identity,a.attgenerated::text AS generated,pg_get_expr(d.adbin,d.adrelid) AS "defaultExpression" FROM pg_attribute a JOIN pg_class c ON c.oid=a.attrelid JOIN pg_namespace n ON n.oid=c.relnamespace LEFT JOIN pg_attrdef d ON d.adrelid=a.attrelid AND d.adnum=a.attnum WHERE n.nspname=$1 AND c.relkind IN ('r','p','f') AND a.attnum>0 AND NOT a.attisdropped ORDER BY c.relname,a.attnum`,schema);
- if(plan.knownTables){for(const relation of relations)if(!INTERNAL.has(relation.name)&&!plan.knownTables.includes(relation.name)&&!verifiedDeposits.has(relation.name))fail('Unreviewed database relation: '+relation.name);for(const name of plan.knownTables)if(!relations.some(r=>r.name===name))fail('Reviewed database relation missing: '+name)}
+ if(plan.knownTables){for(const relation of relations)if(!INTERNAL.has(relation.name)&&!plan.knownTables.includes(relation.name))fail('Unreviewed database relation: '+relation.name);for(const name of plan.knownTables)if(!relations.some(r=>r.name===name))fail('Reviewed database relation missing: '+name)}
  if(plan.knownColumns)for(const [name,expected] of Object.entries(plan.knownColumns))if(JSON.stringify(columns.filter(c=>c.table===name).map(c=>[c.name,c.type,c.notNull]))!==JSON.stringify(expected))fail('Reviewed column catalogue changed: '+name);
  for(const node of plan.ordered){const r=relations.find(r=>r.name===node.name);if(!r||r.kind!=='r'||r.partition||r.rls||r.forced||r.inherited||r.rewritten)fail('Complex or RLS relation requires a separate executor.');}
  if(columns.length>20000)fail('Schema review limit exceeded.');
- const byTable=new Map();for(const col of columns){if(!byTable.has(col.table))byTable.set(col.table,new Set());byTable.get(col.table).add(col.name);if(col.name==='storeId'&&!INTERNAL.has(col.table)&&!plan.nodes.has(col.table)&&!plan.preservedOperationalTables.includes(col.table)&&!plan.preservedReportSecurityTables.includes(col.table)&&!verifiedDeposits.has(col.table))fail('Unreviewed store table: '+col.table)}
+ const byTable=new Map();for(const col of columns){if(!byTable.has(col.table))byTable.set(col.table,new Set());byTable.get(col.table).add(col.name);if(col.name==='storeId'&&!INTERNAL.has(col.table)&&!plan.nodes.has(col.table)&&!plan.preservedOperationalTables.includes(col.table)&&!plan.preservedReportSecurityTables.includes(col.table))fail('Unreviewed store table: '+col.table)}
  for(const node of plan.ordered){const cols=byTable.get(node.name);if(!cols||node.owner.kind==='ROOT'&&!cols.has('id')||node.owner.kind==='DIRECT'&&!cols.has('storeId')||node.owner.kind==='BASE_STORE'&&!cols.has('baseStoreId'))fail('Reviewed table layout changed.');}
  for(const guard of plan.valueGuards)if(!columns.some(c=>c.table===guard.table&&c.name===guard.column&&c.type==='text'))fail('Reviewed value guard layout changed.');
  const fks=await readForeignKeys(tx,schema);
@@ -213,12 +210,12 @@ async function validateDatabase(tx,plan,schema,{allowUninstalled=false,preserveR
  for(const node of plan.ordered){const own=triggers.filter(t=>t.table===node.name),name=guardName(node);if(own.length!==(requireOwn?2:0)+(node.existingTriggers||[]).length)fail('Missing or additional database guards: '+node.name);for(const reviewed of node.existingTriggers||[]){const existing=own.find(t=>t.name===reviewed.name);if(!existing||Object.entries(reviewed).some(([key,value])=>key==='bodySha256'?createHash('sha256').update(existing.body).digest('hex')!==value:key==='attributeNames'?JSON.stringify(existing.attributeNames)!==JSON.stringify(value):existing[key]!==value))fail('Changed reviewed database guard: '+node.name+'.'+reviewed.name)}if(requireOwn)for(const [triggerName,mask,body] of [[name,31,guardBody(plan,schema,node)],[name+'_truncate',34,truncateBody]]){const trigger=own.find(t=>t.name===triggerName);if(!trigger||trigger.enabled!=='A'||trigger.mask!==mask||trigger.condition!==null||trigger.attributes!==''||trigger.body!==body||trigger.functionSchema!==schema||trigger.functionName!==triggerName||trigger.definer||trigger.language!=='plpgsql')fail('Changed database guard: '+node.name)}}
  // ID/JSON/attachment semantics must be reviewed in server code; this core cannot infer them.
  const reviewed=new Set((plan.reviewedColumns||[]));
- for(const col of columns.filter(c=>!INTERNAL.has(c.table)&&!verifiedDeposits.has(c.table))){
+ for(const col of columns.filter(c=>!INTERNAL.has(c.table))){
   if((/Id$/.test(col.name)&&!['companyId','storeId'].includes(col.name)&&!fks.some(f=>f.childSchema===schema&&f.child===col.table&&f.local.includes(col.name)))||['json','jsonb','bytea'].includes(col.type)||/storageKey|contentData|attachmentData|dataUrl|filePath|imageUrl|photoUrl/i.test(col.name))if(!reviewed.has(col.table+'.'+col.name))fail('Unreviewed application or attachment field: '+col.table+'.'+col.name);
  }
  const primaryKeys=plan.streaming?await tx.$queryRawUnsafe(`SELECT c.relname AS "table",a.attname AS name,format_type(a.atttypid,a.atttypmod) AS type,k.p::int AS position FROM pg_index i JOIN pg_class c ON c.oid=i.indrelid JOIN pg_namespace n ON n.oid=c.relnamespace JOIN LATERAL unnest(i.indkey) WITH ORDINALITY k(n,p) ON k.p<=i.indnkeyatts JOIN pg_attribute a ON a.attrelid=c.oid AND a.attnum=k.n WHERE n.nspname=$1 AND i.indisprimary ORDER BY c.relname,k.p`,schema):[];
  if(plan.streaming)for(const node of plan.ordered)if(!primaryKeys.some(k=>k.table===node.name))fail('Streaming requires a reviewed primary key: '+node.name);
- const descriptor={...(reportSecurity?{reportSecurity:reportSecurity.evidence}:{}),...(expectedReceipts?{expectedReceiptMetadata:expectedReceipts.evidence}:{}),...(chatCompatibility?{preservedChatMetadata:chatCompatibility.evidence}:{}),...(columnCompatibility?{reviewedColumnMetadata:columnCompatibility.evidence}:{}),...(operational?{preservedOperationalMetadata:operational.evidence}:{}),...(depositCatalogue?{preservedDepositMetadata:depositCatalogue}:{}),relations:relations.filter(r=>plan.nodes.has(r.name)),columns:columns.filter(c=>plan.nodes.has(c.table)),fks,links,uniqueKeys:uniqueKeys.filter(k=>links.some(l=>l.parent===k.table)),...(plan.streaming?{primaryKeys}: {})};
+ const descriptor={...(reportSecurity?{reportSecurity:reportSecurity.evidence}:{}),...(expectedReceipts?{expectedReceiptMetadata:expectedReceipts.evidence}:{}),...(chatCompatibility?{preservedChatMetadata:chatCompatibility.evidence}:{}),...(columnCompatibility?{reviewedColumnMetadata:columnCompatibility.evidence}:{}),...(operational?{preservedOperationalMetadata:operational.evidence}:{}),relations:relations.filter(r=>plan.nodes.has(r.name)),columns:columns.filter(c=>plan.nodes.has(c.table)),fks,links,uniqueKeys:uniqueKeys.filter(k=>links.some(l=>l.parent===k.table)),...(plan.streaming?{primaryKeys}: {})};
  return {columns:byTable,fks:[...fks,...links],primaryKeys,descriptor,guardsInstalled:installedCounts.every(n=>n===2),signature:hash(descriptor)};
 }
 async function* scopedRows(tx,plan,schema,scope,node,meta){
@@ -367,7 +364,7 @@ export function createLifecycleInstallationCore(manifest,{sourceRevision}={}){
 
  return Object.freeze({
   describe:()=>Object.freeze({id:plan.id,planHash:plan.planHash,sourceRevision}),
-  async inspectInTransaction(tx,actor,{preserveReportSupplierDeposits=false}={}){requireLifecycleAdmin(actor);const schema=await schemaFor(tx);return validateDatabase(tx,plan,schema,{allowUninstalled:true,preserveReportSupplierDeposits})},
+  async inspectInTransaction(tx,actor){requireLifecycleAdmin(actor);const schema=await schemaFor(tx);return validateDatabase(tx,plan,schema,{allowUninstalled:true})},
   async inspectAdditiveInTransaction(tx,actor,options){
    requireLifecycleAdmin(actor);
    const schema=await schemaFor(tx);
