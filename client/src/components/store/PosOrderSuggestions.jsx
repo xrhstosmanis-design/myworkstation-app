@@ -31,12 +31,14 @@ export default function PosOrderSuggestions({api,store,operator,open,onOpen,onCl
  const [quantities,setQuantities]=useState({});
  const [packs,setPacks]=useState({});
  const [removed,setRemoved]=useState({});
+ const [history,setHistory]=useState(null),[restoredAt,setRestoredAt]=useState('');
+ const restored=useRef(null);
  const [allowed,setAllowed]=useState(false),[data,setData]=useState(null),[error,setError]=useState(''),[busy,setBusy]=useState(false),[q,setQ]=useState('');
  const [filters,setFilters]=useState(defaults),[request,setRequest]=useState(defaults),[suppliers,setSuppliers]=useState([]);
  const [emailOpen,setEmailOpen]=useState(false),[recipients,setRecipients]=useState(''),[sending,setSending]=useState(false),[attempted,setAttempted]=useState(''),[message,setMessage]=useState('');
  const generation=useRef(0),sendingRef=useRef(false),closeRef=useRef(onClose);closeRef.current=onClose;
  const dirty=JSON.stringify(filters)!==JSON.stringify(request);
- useEffect(()=>{const id=++generation.current;let live=true;const initial=defaults();setAllowed(false);setData(null);setError('');setQ('');setFilters(initial);setRequest(initial);setSuppliers([]);setRecipients('');setEmailOpen(false);setMessage('');setAttempted('');setSending(false);sendingRef.current=false;
+ useEffect(()=>{const id=++generation.current;let live=true;const initial=defaults();restored.current=null;setRestoredAt('');setHistory(null);setAllowed(false);setData(null);setError('');setQ('');setFilters(initial);setRequest(initial);setSuppliers([]);setRecipients('');setEmailOpen(false);setMessage('');setAttempted('');setSending(false);sendingRef.current=false;
   const check=()=>api(`/api/pos-order-suggestions/stores/${encodeURIComponent(store.id)}/permission`).then(r=>{if(!live||generation.current!==id)return;if(r.storeId!==store.id||r.allowed!==true)throw Error('Δεν επιβεβαιώθηκε το δικαίωμα.');setAllowed(true)}).catch(()=>{if(live&&generation.current===id){setAllowed(false);setData(null);if(!backoffice)closeRef.current()}});
   check();const timer=setInterval(check,15000);window.addEventListener('focus',check);
   return()=>{live=false;generation.current++;clearInterval(timer);window.removeEventListener('focus',check)};
@@ -45,7 +47,9 @@ export default function PosOrderSuggestions({api,store,operator,open,onOpen,onCl
   api(`/api/pos-order-suggestions/stores/${encodeURIComponent(store.id)}/suppliers`).then(r=>{if(!live||id!==generation.current)return;if(r.storeId!==store.id)throw Error('Δεν επιβεβαιώθηκε το κατάστημα.');setSuppliers(r.suppliers||[])}).catch(e=>{if(live&&id===generation.current)setError(e.message)});
   return()=>{live=false};
  },[api,store.id,open,allowed]);
- useEffect(()=>{setQuantities({});setPacks({});setRemoved({});setData(null);if(!open||!allowed||dirty){setBusy(false);return;}let live=true;const id=generation.current;setBusy(true);setError('');setMessage('');setAttempted('');
+ useEffect(()=>{
+  if(restored.current===request){restored.current=null;return;}
+  setRestoredAt('');setQuantities({});setPacks({});setRemoved({});setData(null);if(!open||!allowed||dirty){setBusy(false);return;}let live=true;const id=generation.current;setBusy(true);setError('');setMessage('');setAttempted('');
   const params=new URLSearchParams(request);
   api(`/api/pos-order-suggestions/stores/${encodeURIComponent(store.id)}/proposal?${params}`).then(r=>{if(!live||id!==generation.current)return;if(r.storeId!==store.id||!Array.isArray(r.rows))throw Error('Δεν επιβεβαιώθηκε το κατάστημα.');setData(r);setRecipients(current=>current||r.supplier?.email||'')}).catch(e=>{if(live&&id===generation.current)setError(e.message)}).finally(()=>{if(live&&id===generation.current)setBusy(false)});
   return()=>{live=false};
@@ -71,6 +75,31 @@ export default function PosOrderSuggestions({api,store,operator,open,onOpen,onCl
   const previous=removed[id]?.quantity;
   setRemoved(current=>{const next={...current};delete next[id];return next});
   setQuantities(current=>{const next={...current};if(previous===undefined)delete next[id];else next[id]=previous;return next});
+ };
+ const draftAction=async(action)=>{
+  if(sendingRef.current||busy)return;
+  const id=generation.current;
+  const root=`/api/pos-order-suggestions/stores/${encodeURIComponent(store.id)}`;
+  sendingRef.current=true;setSending(true);setError('');setMessage('');
+  try{
+   if(action==='history'){
+    const result=await api(root+'/email-history');if(id===generation.current)setHistory(result.rows);
+   }else if(action==='save'){
+    await api(root+'/draft',{method:'PUT',body:JSON.stringify({reportId:data.reportId,packs,quantities,search:q})});
+    if(id===generation.current)setMessage('Αποθηκεύτηκε το πρόχειρο για αυτό το κατάστημα.');
+   }else{
+    const {draft}=await api(root+'/draft');if(id!==generation.current)return;
+    if(!draft){setMessage('Δεν υπάρχει αποθηκευμένο πρόχειρο.');return;}
+    const {report}=draft;
+    const criteria={supplierId:report.supplier?.id||'',fromDate:report.period.fromDate,toDate:report.period.toDate,
+     coverageDays:String(report.options.coverageDays),leadDays:String(report.options.leadDays)};
+    restored.current=criteria;setFilters(criteria);setRequest(criteria);setData(report);
+    setPacks(draft.packs);setQuantities(draft.quantities);setQ(draft.search);setEmailOpen(false);
+    setRemoved({});setAttempted(draft.attempted?report.reportId:'');setRestoredAt(draft.savedAt);
+    setRecipients(report.supplier?.email||'');
+   }
+  }catch(error){if(id===generation.current)setError(error.message)}
+  finally{if(id===generation.current){sendingRef.current=false;setSending(false)}}
  };
  const saveMinimum=async(row,minimum)=>{
   if(sendingRef.current||!data?.reportId)return;
@@ -114,6 +143,19 @@ export default function PosOrderSuggestions({api,store,operator,open,onOpen,onCl
   {data&&<p>Χρησιμοποιείται το τρέχον αποθηκευμένο alarm. {data?.automaticAlarm?'Η εβδομαδιαία αυτόματη αναπροσαρμογή είναι ενεργοποιημένη.':'Η εβδομαδιαία αυτόματη αναπροσαρμογή δεν είναι ενεργή.'}</p>}
   {dirty&&<p role="status">Άλλαξαν τα κριτήρια. Πάτησε «Υπολογισμός πρότασης».</p>}
   <div className="pos-order-proposals-actions"><input aria-label="Αναζήτηση πρότασης" placeholder="Όνομα ή κωδικός" maxLength="200" value={q} disabled={sending} onChange={e=>{setQ(e.target.value);setMessage('')}}/><button type="button" disabled={!ready||sending} onClick={()=>{try{printPosOrderProposal(finalReport,q)}catch(e){setError(e.message)}}}>Εκτύπωση</button><button type="button" disabled={!ready||sending||attempted===data?.reportId} onClick={()=>setEmailOpen(current=>!current)}>Αποστολή με email</button></div>
+  <div className="pos-order-proposals-actions">
+   <button type="button" disabled={!ready||sending||attempted===data?.reportId} onClick={()=>draftAction('save')}>Αποθήκευση πρόχειρου</button>
+   <button type="button" disabled={sending||busy} onClick={()=>draftAction('load')}>Άνοιγμα πρόχειρου</button>
+   <button type="button" disabled={sending||busy} onClick={()=>history?setHistory(null):draftAction('history')}>{history?'Κλείσιμο ιστορικού':'Ιστορικό αποστολών'}</button>
+  </div>
+  {restoredAt&&<p role="status">Πρόχειρο της {new Date(restoredAt).toLocaleString('el-GR',{timeZone:'Europe/Athens'})}. Εμφανίζονται οι ποσότητες και οι τιμές της αποθήκευσης.</p>}
+  {history&&<section aria-label="Ιστορικό αποστολών">
+   {!history.length?<p>Δεν υπάρχουν καταγεγραμμένες αποστολές.</p>:<ul>{history.map((entry,index)=><li key={index}>
+    {new Date(entry.createdAt).toLocaleString('el-GR',{timeZone:'Europe/Athens'})} · {entry.recipients?.join(', ')} · {{
+     ACCEPTED:'Έγινε δεκτή',PARTIAL:'Μερική αποδοχή',PENDING:'Εκκρεμεί επιβεβαίωση',UNCONFIRMED:'Ανεπιβεβαίωτη',NOT_SENT:'Δεν ξεκίνησε'
+    }[entry.status]||entry.status}{entry.rejected?.length>0&&` · Απορρίφθηκαν ${entry.rejected.join(', ')}`}
+   </li>)}</ul>}
+  </section>}
   {emailOpen&&ready&&<form className="pos-order-proposals-email" onSubmit={send}><label>Email παραληπτών<input aria-label="Email παραληπτών πρότασης" required maxLength="1000" value={recipients} disabled={sending||attempted===data.reportId} placeholder="email1@example.gr, email2@example.gr" onChange={e=>setRecipients(e.target.value)}/></label><p>Θα σταλεί η εμφανιζόμενη πρόταση με {finalRows.length} είδη. Η αποστολή δεν καταχωρίζει παραγγελία.</p><button type="submit" disabled={sending||attempted===data.reportId}>{sending?'Αποστολή…':'Αποστολή πρότασης'}</button>{attempted===data.reportId&&<p>Για νέα αποστολή χρειάζεται νέος υπολογισμός, αφού ελέγξεις την προηγούμενη αποστολή.</p>}</form>}
   {busy&&<p role="status">Υπολογισμός…</p>}{error&&<p role="alert">{error}</p>}{message&&<p role="status">{message}</p>}
   {data?.expectedReceipts?.available===false&&<p role="status">Οι αναμενόμενες παραλαβές δεν είναι διαθέσιμες στον υπολογισμό. Έλεγξέ τες πριν παραγγείλεις.</p>}

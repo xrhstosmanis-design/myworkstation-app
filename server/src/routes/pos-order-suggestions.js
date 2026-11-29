@@ -1,5 +1,5 @@
 import {supplierMinimumKey,supplierMinimumSection} from '../lib/proposal-supplier-minimum.js';
-import {randomUUID} from 'node:crypto';
+import {createHash,randomUUID} from 'node:crypto';
 import {applyProposalQuantities,applyProposalPacks} from '../../../shared/order-proposal-quantities.mjs';
 import {Router} from 'express';
 import {z} from 'zod';
@@ -48,6 +48,46 @@ export function createPosOrderSuggestionsRouter({db=defaultPrisma,read=readPosOr
   const report={...result,storeName:req.posProposalStore.name,period:parsed.period,supplier:result.supplier||null};
   const snapshot=snapshots.create(report,scope(req));res.json({...snapshot.report,reportId:snapshot.id});
  }));
+ const draftId=req=>'pos-proposal-draft:'+createHash('sha256').update(JSON.stringify(scope(req))).digest('hex');
+ const editsSchema={reportId:z.string().uuid(),search:z.string().max(200).default(''),
+  packs:z.record(z.string().max(16)).default({}),quantities:z.record(z.number().finite().min(0).max(100000000)).default({})};
+ router.put('/stores/:storeId/draft',admission,moduleGuard,handler(async(req,res)=>{
+  const input=z.object(editsSchema).strict().parse(req.body);
+  const entry=snapshots.get(input.reportId,scope(req));
+  if(entry.state!=='ready')throw fail(409,'Αυτή η πρόταση έχει ήδη απόπειρα αποστολής.');
+  try{applyProposalQuantities(applyProposalPacks(entry.report,input.packs),input.quantities)}
+  catch(error){throw fail(422,error.message)}
+  const deviceName=JSON.stringify({report:entry.report,packs:input.packs,quantities:input.quantities,search:input.search,
+   savedAt:clock().toISOString(),sendKey:entry.report.draftSendKey||input.reportId});
+  if(Buffer.byteLength(deviceName)>2097152)throw fail(422,'Η πρόταση είναι πολύ μεγάλη για αποθήκευση. Επίλεξε προμηθευτή.');
+  await recheck(req);
+  const id=draftId(req);
+  await db.authAudit.upsert({where:{id},update:{deviceName},create:{id,userId:req.user.id,email:req.user.email||'pos-operator',
+   event:'POS_ORDER_PROPOSAL_DRAFT',success:true,deviceName}});
+  res.json({ok:true});
+ }));
+ router.get('/stores/:storeId/draft',admission,moduleGuard,handler(async(req,res)=>{
+  const saved=await db.authAudit.findUnique({where:{id:draftId(req)},select:{event:true,deviceName:true}});
+  if(saved?.event!=='POS_ORDER_PROPOSAL_DRAFT')return res.json({draft:null});
+  const draft=JSON.parse(saved.deviceName);
+  const sent=await db.authAudit.findUnique({where:{id:'pos-proposal-email:'+draft.sendKey},select:{event:true}});
+  await recheck(req);
+  const snapshot=snapshots.create({...draft.report,draftSendKey:draft.sendKey},scope(req));
+  res.json({draft:{...draft,report:{...snapshot.report,reportId:snapshot.id},attempted:Boolean(sent)}});
+ }));
+ router.get('/stores/:storeId/email-history',admission,moduleGuard,handler(async(req,res)=>{
+  const {companyId,storeId,actorId}=scope(req);
+  const rows=await db.$queryRaw`
+   SELECT "createdAt","event","deviceName"::jsonb AS details FROM "AuthAudit"
+   WHERE "userId"=${req.user.id} AND "id" LIKE 'pos-proposal-email:%'
+    AND CASE WHEN "id" LIKE 'pos-proposal-email:%' THEN
+     "deviceName"::jsonb->>'companyId'=${companyId} AND "deviceName"::jsonb->>'storeId'=${storeId}
+      AND "deviceName"::jsonb->>'actorId'=${actorId} ELSE FALSE END
+   ORDER BY "createdAt" DESC,"id" DESC LIMIT 20`;
+  await recheck(req);
+  res.json({rows:rows.map(({createdAt,event,details})=>({createdAt,status:event.replace('POS_ORDER_PROPOSAL_EMAIL_',''),
+   recipients:details.recipients,accepted:details.accepted,rejected:details.rejected}))});
+ }));
  router.put('/stores/:storeId/supplier-minimum',admission,moduleGuard,handler(async(req,res)=>{
   if(req.user.tokenType==='STORE_OPERATOR'||(!isPlatformSuperAdmin(req.user)&&!['OWNER','ADMIN'].includes(req.user.role)))throw fail(403,'Απαιτείται πρόσβαση διαχειριστή.');
   const input=z.object({reportId:z.string().uuid(),productId:z.string().min(1).max(200),
@@ -90,7 +130,7 @@ export function createPosOrderSuggestionsRouter({db=defaultPrisma,read=readPosOr
   catch(error){throw fail(422,error.message)}
   const rendered=renderPosOrderProposal(report,input.search);
   if(!rendered.rowCount)throw fail(422,'Δεν υπάρχουν είδη για αποστολή με αυτά τα κριτήρια.');
-  const to=normalizeReportRecipients(input.recipients),auditId=`pos-proposal-email:${input.reportId}`;
+  const to=normalizeReportRecipients(input.recipients),auditId=`pos-proposal-email:${entry.report.draftSendKey||input.reportId}`;
   const auditContext={reportId:input.reportId,...scope(req),recipients:to,search:input.search,period:entry.report.period,supplierId:entry.report.supplier?.id||null};
   entry.state='sending';let auditStarted=false,smtpStarted=false;
   try{
