@@ -81,7 +81,7 @@
     "server/src/routes/purchase-orders.js": "df770baee5b6ae6fb89d5557ae7610c6fef41718ae01058254094f0258264a49",
     "server/src/commercial-bootstrap.js": "91069d5664d0ec0f1c04c665a3340dfa1546e01dd3c4db677db51f03ca121749",
     "server/src/routes/store-table-orders.js": "a01f3bacac575dcd88935659a08e3b1a0177a6cb3da49058f804bbb81b0c4bea",
-    "ops/backup/lifecycle/backoffice-company-current-defaults.proposed.json": "aa2b9527cd6738e3d2c3a36b3c071838bf7c408c36e140d7b610adf0fd726be2",
+    "ops/backup/lifecycle/backoffice-company-current-defaults.proposed.json": "855baaf3f6e3fc66c328964674c57b80bdc42a553bf73b742a4f45321662686f",
     "server/scripts/backoffice-company-current-default-review.mjs": "4e3cbad391b9f79a105950b7c51e8aa13a9482fd7d11d7e083786e3b1307ccc2",
     "server/src/services/ftext-cash-schema.js": "37e1e19b339281b38ab6a52bb63db17121741ce19a5fed0a97b59dfd8199ff27",
     "server/src/chat-interactions.mjs": "d22b4099f37b71d4ef4472b390046c01ac1da9f1cd8fb153d97a169a90fa7577",
