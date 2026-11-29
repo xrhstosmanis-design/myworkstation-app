@@ -2,7 +2,7 @@ import {readFileSync} from 'node:fs';
 import {readWeeklyAlarmCatalogue} from './weekly-stock-alarm-catalogue.js';
 
 export const reportSupplierDepositTables=Object.freeze(['SupplierDeposit','SupplierDepositActivity']);
-const expected=JSON.parse(readFileSync(new URL('../../../ops/backup/lifecycle/report-supplier-deposits.reviewed.json',import.meta.url),'utf8'));
+const expected=JSON.parse(readFileSync(new URL('./report-supplier-deposits.reviewed.json',import.meta.url),'utf8'));
 const canonical=value=>JSON.stringify(value,(_,entry)=>entry&&typeof entry==='object'&&!Array.isArray(entry)
  ?Object.fromEntries(Object.entries(entry).sort(([a],[b])=>a.localeCompare(b))):entry);
 const reviewedPlans=new Set([
