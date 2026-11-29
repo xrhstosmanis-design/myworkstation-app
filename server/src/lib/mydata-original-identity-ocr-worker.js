@@ -26,7 +26,8 @@ try{
  // without a bound merely because its compressed PDF is small.
  task=getDocument({data:new Uint8Array(bytes),verbosity:0,maxImageSize:10000000,isOffscreenCanvasSupported:false,isEvalSupported:false,stopAtErrors:true,disableFontFace:true,useSystemFonts:false,useWorkerFetch:false,disableAutoFetch:true,standardFontDataUrl:join(pdfRoot,'standard_fonts')+sep,cMapUrl:join(pdfRoot,'cmaps')+sep,cMapPacked:true});
  const pdf=await task.promise;
- if(pdf.numPages!==1)fail('MYDATA_IDENTITY_OCR_SINGLE_PAGE_REQUIRED');
+ const expectedPageCount=workerData?.expectedPageCount??1;
+ if(!Number.isInteger(expectedPageCount)||expectedPageCount<1||expectedPageCount>20||pdf.numPages!==expectedPageCount)fail('MYDATA_IDENTITY_OCR_PAGE_COUNT_MISMATCH');
  const page=await pdf.getPage(1),viewport=page.getViewport({scale:300/72});
  const width=Math.ceil(viewport.width),height=Math.ceil(viewport.height*.45);
  if(!Number.isSafeInteger(width)||!Number.isSafeInteger(height)||width<1||height<1||Math.max(width,Math.ceil(viewport.height))>5000||width*height>6000000)fail('MYDATA_IDENTITY_OCR_PIXEL_LIMIT');
@@ -42,7 +43,7 @@ try{
  canvas.width=canvas.height=0;page.cleanup();
  await recognizer.terminate();recognizer=null;
  await task.destroy();task=null;
- parentPort.postMessage({ok:true,value:{text,confidence,pageCount:1,checksum:createHash('sha256').update(bytes).digest('hex'),region:'FIRST_PAGE_TOP_45_PERCENT',width,height,backend:'LOCAL_TESSERACT_6_ENG_HEADER_V1'}});
+ parentPort.postMessage({ok:true,value:{text,confidence,pageCount:pdf.numPages,checksum:createHash('sha256').update(bytes).digest('hex'),region:'FIRST_PAGE_TOP_45_PERCENT',width,height,backend:'LOCAL_TESSERACT_6_ENG_HEADER_V1'}});
 }catch(error){
  await recognizer?.terminate().catch(()=>{});
  await task?.destroy().catch(()=>{});

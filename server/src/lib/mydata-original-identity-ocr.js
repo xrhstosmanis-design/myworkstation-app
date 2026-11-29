@@ -6,7 +6,8 @@ const failure=(code,status=409)=>Object.assign(new Error(code==='MYDATA_IDENTITY
 // Identity-only local CPU reader. No expected identifiers, model/provider URL,
 // wallet, job or database handle is accepted. One process-wide permit bounds
 // concurrent native/WASM work; it is released only after worker termination.
-export async function readOriginalIdentityHeader(bytes,{signal}={}){
+export async function readOriginalIdentityHeader(bytes,{signal,expectedPageCount=1}={}){
+ if(!Number.isInteger(expectedPageCount)||expectedPageCount<1||expectedPageCount>20)throw failure('MYDATA_IDENTITY_OCR_INVALID_PDF');
  if(!(bytes instanceof Uint8Array)||bytes.length<100||bytes.length>3400000||Buffer.from(bytes.subarray(0,5)).toString()!=='%PDF-')throw failure('MYDATA_IDENTITY_OCR_INVALID_PDF');
  if(signal?.aborted)throw signal.reason||failure('MYDATA_IDENTITY_OCR_ABORTED',504);
  if(occupied)throw failure('MYDATA_IDENTITY_OCR_BUSY',503);
@@ -14,7 +15,7 @@ export async function readOriginalIdentityHeader(bytes,{signal}={}){
  let worker;
  try{
   const copy=new Uint8Array(bytes);
-  worker=new Worker(new URL('./mydata-original-identity-ocr-worker.js',import.meta.url),{workerData:{bytes:copy},transferList:[copy.buffer],resourceLimits:{maxOldGenerationSizeMb:256}});
+  worker=new Worker(new URL('./mydata-original-identity-ocr-worker.js',import.meta.url),{workerData:{bytes:copy,expectedPageCount},transferList:[copy.buffer],resourceLimits:{maxOldGenerationSizeMb:256}});
  }catch{
   occupied=false;
   throw failure('MYDATA_IDENTITY_OCR_START_FAILED');
@@ -32,7 +33,7 @@ export async function readOriginalIdentityHeader(bytes,{signal}={}){
   worker.once('message',message=>{
    if(message?.ok!==true)return void finish(failure(message?.code==='MYDATA_IDENTITY_OCR_MODEL_MISMATCH'?'MYDATA_IDENTITY_OCR_MODEL_MISMATCH':'MYDATA_IDENTITY_OCR_FAILED'));
    const value=message.value;
-   if(!value||typeof value.text!=='string'||value.text.length>20000||value.pageCount!==1||value.region!=='FIRST_PAGE_TOP_45_PERCENT'||!Number.isFinite(value.confidence)||value.confidence<0||value.confidence>100||!/^[a-f0-9]{64}$/.test(value.checksum||'')||!Number.isSafeInteger(value.width)||!Number.isSafeInteger(value.height)||value.width<1||value.height<1||Math.max(value.width,value.height)>5000||value.width*value.height>6000000)return void finish(failure('MYDATA_IDENTITY_OCR_INVALID_RESULT'));
+   if(!value||typeof value.text!=='string'||value.text.length>20000||value.pageCount!==expectedPageCount||value.region!=='FIRST_PAGE_TOP_45_PERCENT'||!Number.isFinite(value.confidence)||value.confidence<0||value.confidence>100||!/^[a-f0-9]{64}$/.test(value.checksum||'')||!Number.isSafeInteger(value.width)||!Number.isSafeInteger(value.height)||value.width<1||value.height<1||Math.max(value.width,value.height)>5000||value.width*value.height>6000000)return void finish(failure('MYDATA_IDENTITY_OCR_INVALID_RESULT'));
    void finish(null,value);
   });
   worker.once('error',()=>void finish(failure('MYDATA_IDENTITY_OCR_WORKER_FAILED')));

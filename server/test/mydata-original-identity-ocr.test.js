@@ -124,3 +124,20 @@ test('OCR errors remain failures and timeout cancellation cannot return verified
   }finally{mock.mock.restore();}
  }
 });
+
+test("Panormou November Epsilon uses first-page OCR with an exact multipage proof",async()=>{
+ const base={storeId:"cmwqvuxrx001is8g4uqlyzwg2",issueDate:new Date("2026-11-29T00:00:00Z")};
+ const pdf=async()=>({text:embedded,pageCount:2});
+ const row=rowFor("epsilondigital.epsilonnet.gr","8",base);
+ const result=await fetchOriginalPdf(row,async()=>pdfResponse(),pdf,async(buffer,options)=>{
+  assert.deepEqual(buffer,bytes);
+  assert.equal(options.expectedPageCount,2);
+  return proof({pageCount:2});
+ });
+ assert.equal(result.pageCount,2);
+ await assert.rejects(fetchOriginalPdf(row,async()=>pdfResponse(),pdf,async()=>proof()),/δεν επιβεβαιώνει/);
+ for(const change of [{storeId:"other"},{issueDate:"2026-12-01"}]){
+  const outside=rowFor("epsilondigital.epsilonnet.gr","8",{...base,...change});
+  await assert.rejects(fetchOriginalPdf(outside,async()=>pdfResponse(),pdf,async()=>assert.fail("Unexpected OCR")),/δεν επιβεβαιώνει/);
+ }
+});

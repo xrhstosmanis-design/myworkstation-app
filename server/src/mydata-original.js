@@ -174,9 +174,9 @@ async function downloadOriginalPdf(row,fetcher,reader,signal,identityReader){
     if(!canReadIdentityHeader(url,text,pageCount,row))throw cause;
     // Expected identity fields never enter OCR generation. Only the same PDF
     // bytes and cancellation signal cross the isolated local reader boundary.
-    const header=await identityReader(bytes,{signal});
+    const header=await identityReader(bytes,pageCount===1?{signal}:{signal,expectedPageCount:pageCount});
     signal.throwIfAborted();
-    if(header?.checksum!==checksum||header?.pageCount!==1||header?.region!=="FIRST_PAGE_TOP_45_PERCENT"
+    if(header?.checksum!==checksum||header?.pageCount!==pageCount||header?.region!=="FIRST_PAGE_TOP_45_PERCENT"
       ||!Number.isFinite(header?.confidence)||(header.confidence<50||header.confidence>100)
       ||typeof header.text!=="string"||!header.text.trim()||header.text.length>20000)throw cause;
     text=String(text)+"\n"+header.text;
@@ -186,7 +186,7 @@ async function downloadOriginalPdf(row,fetcher,reader,signal,identityReader){
 }
 
 function canReadIdentityHeader(downloadUrl,text,pageCount,row){
-  if(pageCount!==1||!/^\d{9}$/.test(String(row.issuerVat??"")))return false;
+  if(!Number.isInteger(pageCount)||pageCount<1||pageCount>20||!/^\d{9}$/.test(String(row.issuerVat??"")))return false;
   const url=new URL(downloadUrl);
   const profiles=new Map([
     ["epsilondigital-3rdparte.epsilonnet.gr","169"],
@@ -194,7 +194,11 @@ function canReadIdentityHeader(downloadUrl,text,pageCount,row){
     ["epsilondigital-telekom.epsilonnet.gr","22"],
   ]);
   const format=url.pathname.match(/^\/fd\/[a-f0-9]{32}:(\d{1,3})\/pdf$/i)?.[1];
-  if(!format||profiles.get(url.hostname)!==format)return false;
+  const issueDate=row.issueDate instanceof Date?row.issueDate.toJSON()?.slice(0,10):row.issueDate;
+  const panormouNovember=row.storeId===panormouOriginalStoreId
+    && /^2026-11-(?:0[1-9]|[12][0-9]|30)$/.test(issueDate??"")
+    && url.hostname==="epsilondigital.epsilonnet.gr" && format==="8";
+  if(!panormouNovember&&(pageCount!==1||!format||profiles.get(url.hostname)!==format))return false;
   const tokens=String(text||"").match(/[0-9]+/g)||[];
   if(tokens.includes(String(row.issuerVat)))return false;
   for(const value of [row.mark,row.counterpartVat])if(!value||!tokens.includes(String(value)))return false;

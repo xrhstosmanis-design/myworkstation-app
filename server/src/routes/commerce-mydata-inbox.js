@@ -180,7 +180,7 @@ export async function recoverHistoricalOriginals({
   if (source !== "AADE_MYDATA_PRODUCTION" || (!isPanormou && !storeIds.split(",").map(id => id.trim()).includes(storeId))) {
     return {downloaded: 0, failed: 0};
   }
-  const recoveryVersion = isPanormou ? "panormou-provider-formats-202611-v2" : originalRecoveryVersion;
+  const recoveryVersion = isPanormou ? "panormou-provider-formats-202611-v3" : originalRecoveryVersion;
   const candidates = await db.$queryRaw`
     SELECT m."inboxId" FROM "MyDataInboundDocument" m
     JOIN "DocumentInbox" i ON i."id"=m."inboxId" AND i."companyId"=m."companyId" AND i."storeId"=m."storeId"

@@ -107,7 +107,7 @@ test('Authorized Panormou recovery selects November only without changing opt-in
       queries++;
       assert.match(strings.join('?'), /m\."issueDate">=DATE '2026-11-01' AND m\."issueDate"<DATE '2026-12-01'/);
       assert.deepEqual(values.slice(0, 3), ['company', storeId, 'AADE_MYDATA_PRODUCTION']);
-      assert.equal(values[4], 'panormou-provider-formats-202611-v2');
+      assert.equal(values[4], 'panormou-provider-formats-202611-v3');
       return [];
     },
   };
