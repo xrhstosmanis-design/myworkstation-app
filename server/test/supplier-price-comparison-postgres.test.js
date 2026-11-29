@@ -128,6 +128,26 @@ test("supplier comparison HTTP/SQL isolates stores, prices and module access",{s
           const corrected=body.find(row=>row.productId==="order"&&row.supplierId==="s2");assert.equal(corrected.lastCost,.4);assert.equal(corrected.evidenceId,"correct-own");
           assert.equal(body.find(row=>row.productId==="invalid-order").lastCost,null);
         });
+        await t.test("confirmed case size changes comparison cost only", async () => {
+          const key = "SUPPLIER_COMPARISON_PACK_OVERRIDES";
+          const previous = process.env[key];
+          process.env[key] = JSON.stringify([
+            {storeId:"a1", documentNumber:"po-explicit", supplierName:"Supplier A", sku:"SKU-O", unitsPerCase:24},
+            {storeId:"a2", documentNumber:"po-explicit", supplierName:"Supplier A", sku:"SKU-O", unitsPerCase:99}
+          ]);
+          await tx.$executeRaw`UPDATE "PurchaseOrderLine" SET "stockUnitsPerInvoiceUnit"=1, "invoiceUnit"='PIECE' WHERE "id"='ol1'`;
+          try {
+            const {body} = await request("a1");
+            assert.equal(body.find(row => row.productId==="order" && row.supplierId==="s1").lastCost, 15/48);
+            const [saved] = await tx.$queryRaw`SELECT "quantity", "stockUnitsPerInvoiceUnit" FROM "PurchaseOrderLine" WHERE "id"='ol1'`;
+            assert.equal(Number(saved.quantity), 2);
+            assert.equal(Number(saved.stockUnitsPerInvoiceUnit), 1);
+          } finally {
+            if (previous === undefined) delete process.env[key];
+            else process.env[key] = previous;
+            await tx.$executeRaw`UPDATE "PurchaseOrderLine" SET "stockUnitsPerInvoiceUnit"=12, "invoiceUnit"='PACKAGE' WHERE "id"='ol1'`;
+          }
+        });
         await t.test("real module guard rejects foreign stores, operator siblings, disabled modules and suspended licenses",async()=>{
           const cases=[["b1","owner",404,"TENANT_STORE_REJECTED"],["a2","operator",404,"TENANT_STORE_REJECTED"],["a-off","owner",403,"MODULE_DISABLED"],["c1","owner",404,"TENANT_STORE_REJECTED"],["missing","owner",404,null],[undefined,"owner",400,null]];
           for(const [store,user,status,code] of cases){const reads=comparisonReads;const result=await request(store,user);assert.equal(result.status,status,JSON.stringify(result.body));if(code)assert.equal(result.body.code,code);assert.equal(comparisonReads,reads,"Denied requests must not execute the price query");}
