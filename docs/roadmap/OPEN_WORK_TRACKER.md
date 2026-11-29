@@ -4,7 +4,7 @@
 
 ### 28/11/2026 — Νο 7 · Παράθυρο συνημμένων χειρογράφων στο αυτόματο email · ASSIGNED /root
 
-Συνέχεια 29/11, /root, `fix/cash-notebook-email-20261129`. [Ενότητες αποθηκευμένου τετραδίου στο ημερήσιο email](../../CHECKPOINTS/CHANGES/2026-11-29-no7-notebook-email-sections.md). Η αντιστοίχιση παραμένει προς έλεγχο. BEFORE SOURCE.
+Συνέχεια 29/11, /root, `fix/cash-notebook-email-20261129`. [Ενότητες αποθηκευμένου τετραδίου στο ημερήσιο email](../../CHECKPOINTS/CHANGES/2026-11-29-no7-notebook-email-sections.md). Η αντιστοίχιση παραμένει προς έλεγχο. 116 έλεγχοι Node και 3 PostgreSQL PASS. Πλήρες CI και νέα προγραμματισμένη παράδοση εκκρεμούν.
 
 Συνέχεια του Αυτόματα email, κλάδος `fix/automatic-cash-chat-day-20261128`, βάση `86c7fd7922`. Μόνο ανάγνωση αποθηκευμένων χειρογράφων μέσα στην επιχειρησιακή ημέρα που χρησιμοποιεί ήδη ο scheduler. Έλεγχος πρωινής και τελικής αναφοράς με το ίδιο παράθυρο. Η κύρια ανάθεση αντιστοίχισης χειρογράφων και ο χειροκίνητος έλεγχος παραμένουν στον υφιστάμενο ιδιοκτήτη τους. Η σύγκριση προμηθευτών ενεργοποιήθηκε στις ρυθμίσεις και των οκτώ εμπορικών καταστημάτων. Παράδοση και μεταβάσεις απογραφής και ειδοποιήσεων τιμολογίων εκκρεμούν.
 
@@ -1173,7 +1173,7 @@ Approval remains limited to the same production database dpg-d9isee7avr4c73bdglo
 
 This is a scheduling correction only: no production upgrade/state/source/deploy or new functional PASS. Existing selected-table recovery and heartbeat/startup evidence remain scoped; whole recovery, effective in-memory execution and future01Dec capture remain OPEN. The capacity change does not resize the backup Shell and is not proven to repair the SIGKILL cause. Existing owners and accepted evidence are preserved. The single next action is the guarded upgrade preflight in the new window; no diagnostic business replay.
 
-### 29/11/2026 — Νο 7 · Ανάγνωση μικτής φωτογραφίας τετραδίου · ASSIGNED BEFORE SOURCE /root
+### 29/11/2026 — Νο 7 · Ανάγνωση μικτής φωτογραφίας τετραδίου · SOURCE PASS / AWAITING CI AND LAB /root
 
 [Συγκεκριμένο δείγμα και πεδίο](../../CHECKPOINTS/CHANGES/2026-11-29-no7-notebook-mixed-photo-reader.md). Συνέχεια του #4356 με χωριστή σειρά ανάγνωσης για τετράδιο και τυπωμένες αποδείξεις.
 

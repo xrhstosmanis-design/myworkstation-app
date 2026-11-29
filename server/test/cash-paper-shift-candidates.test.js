@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {normalizePaper} from '../src/services/cash-paper-contract.js';
 import {handwrittenShiftCandidates} from '../src/services/cash-paper-shift-candidates.js';
 import {projectAutomaticPaperEvidence} from '../src/services/cash-paper-automatic.js';
+import {dailyCashEvidenceSchema,dailyCashEvidenceText,projectDailyCashEvidence} from '../src/services/cash-daily-delivery-evidence.js';
 const scope={companyId:'company',storeId:'store',generation:'0'};
 const line=(kind,label,amountText,extra={})=>({kind,label,amountText,quantityText:null,timeText:null,uncertain:false,...extra});
 const lines=()=>[line('OTHER','Αρχ/ταμ 500,00','500,00'),line('OTHER','POS 21,40','21,40'),line('OTHER','Αρχ. Ταμείου','620,00'),line('POS','POS','42,30')];
@@ -80,4 +81,88 @@ test('three handwritten operator headings separate shifts with identical amounts
  assert.deepEqual(run(raw({operatorText:null,lines:rows}),shifts).map(c=>c.operatorName),names);
  rows[3]={...rows[3],uncertain:true};
  assert.deepEqual(run(raw({operatorText:null,lines:rows}),[shifts[1]]),[]);
+});
+
+function dailyNotebookFixture(extraction,ledger,{declaredCashDay}={}){
+ const paper={sourceId:'notebook',checksum:'a'.repeat(64),
+  references:[{messageId:'notebook',filename:'synthetic-notebook.jpg',...(declaredCashDay?{declaredCashDay}:{})}],
+  reading:{status:'EXTRACTED_UNVERIFIED',extraction:normalizePaper(extraction)}};
+ const sessions=new Map(ledger.map(original=>[original.session.id,original]));
+ const selectedIds=[...sessions.keys()];
+ const build=(notebookCashDay='2026-11-03')=>projectAutomaticPaperEvidence({
+  scope,period:{from:'2026-11-03',to:'2026-11-03'},notebookCashDay,
+  discovery:{status:'AWAITING_READING',sources:[paper]},papers:[paper],sessions,selectedIds
+ });
+ const report={storeName:'Synthetic store',period:{from:'2026-11-03',to:'2026-11-03'},
+  rows:ledger.map(({session},i)=>({sessionId:session.id,day:'2026-11-03',shiftLabel:'Βάρδια '+(i+1),terminalPos:session.terminalPos,operatorName:session.openedByName}))};
+ return {build,selectedIds,report};
+}
+
+test('the daily email keeps all three notebook sections and separates a literal name from the POS operator',()=>{
+ const rows=[
+  line('OTHER','Χειριστής: Άννα',null),...lines().slice(0,2),
+  line('OTHER','Χειριστής:',null,{uncertain:true}),...lines().slice(2),
+  line('OPENING_CASH','Αρχικό','720,00'),line('POS','POS','52,30',{uncertain:true})
+ ];
+ const ledger=[original('a','500','21.4',{openedByName:'Άννα Δοκιμή'}),originals()[1],original('c','720','52.3')];
+ const {build,selectedIds,report}=dailyNotebookFixture(raw({lines:rows,operatorText:'Legacy heading'}),ledger);
+ const paper=build();
+ assert.deepEqual(paper.notebookSections.map(s=>[s.printedOperator,s.sessionId,s.hasFullPrintedDate,s.hasReadableTime]),[
+  ['Άννα','a',false,false],[null,null,false,false],[null,null,false,false]
+ ]);
+ assert.deepEqual(paper.notebookSections[2].values,[{field:'openingOperational',amountCents:72000},{field:'cardSales',amountCents:null}]);
+ assert.equal(paper.coverage.complete,false);
+ assert.equal(paper.financialAdjustmentCents,0);
+ const evidence=projectDailyCashEvidence(paper,new Map(),selectedIds);
+ const body=dailyCashEvidenceText(evidence,report).join('\n');
+ assert.equal((body.match(/Τετράδιο · synthetic-notebook.jpg/g)||[]).length,3);
+ assert.match(body,/Χειριστής POS: Άννα Δοκιμή.*\nΤετράδιο/);
+ assert.match(body,/Όνομα στο τετράδιο · Άννα · Αρχικό ταμείο/);
+ assert.match(body,/Ενότητες τετραδίου χωρίς ασφαλή αντιστοίχιση βάρδιας/);
+ assert.match(body,/POS προς έλεγχο/);
+ assert.match(body,/Η ώρα χρειάζεται έλεγχο/);
+ assert.equal(dailyCashEvidenceSchema.safeParse({...evidence,notebookSections:evidence.notebookSections.map((s,i)=>i===0?{...s,sessionId:'b'}:s)}).success,false);
+});
+
+test('three named notebook sections follow distinct existing shift suggestions',()=>{
+ const names=['Άννα','Βασίλης','Γιώργος'];
+ const rows=names.flatMap(name=>[line('OTHER','Χειριστής: '+name,null),...lines().slice(0,2)]);
+ const ledger=names.map((name,i)=>original(String(i),'500','21.4',{openedByName:name+' Δοκιμή'}));
+ const {build,selectedIds}=dailyNotebookFixture(raw({lines:rows}),ledger);
+ const paper=build();
+ assert.deepEqual(projectDailyCashEvidence(paper,new Map(),selectedIds).notebookSections.map(s=>s.sessionId),selectedIds);
+ assert.equal(build(null).notebookSections,undefined,'legacy callers do not gain new email fields');
+ assert.equal(build('2026-11-04').notebookSections,undefined,'past paperwork does not populate a new daily email');
+ const duplicate=dailyNotebookFixture(raw({lines:[...rows.slice(0,3),...rows.slice(0,3)]}),ledger).build();
+ assert.deepEqual(duplicate.notebookSections.map(section=>section.sessionId),[null,null]);
+});
+
+test('a declared day admits unreadable dates as observations only and cannot override an incompatible printed date',()=>{
+ const ledger=originals();
+ const declared={declaredCashDay:'2026-11-03'};
+ const unreadable=dailyNotebookFixture(raw({dateText:null}),ledger,declared).build();
+ assert.equal(unreadable.notebookSections.length,2);
+ assert.ok(unreadable.notebookSections.every(s=>!s.hasFullPrintedDate&&s.sessionId===null));
+ assert.equal(unreadable.coverage.complete,false);
+ const incompatible=dailyNotebookFixture(raw({dateText:'04/11/2026',documentDate:'2026-11-04'}),ledger,declared).build();
+ assert.equal(incompatible.notebookSections,undefined);
+});
+
+test('a fully corroborated timed section appears under its shift without a false review warning',()=>{
+ const rows=[line('OTHER','Χειριστής: Άννα',null),
+  line('OPENING_CASH','Αρχικό','500,00',{timeText:'08:00'}),
+  line('CLOSING_CASH','Κλείσιμο','620,00',{timeText:'14:00'})];
+ const ledger=[original('a','500','21.4',{openedByName:'Άννα',actualOperational:'620'})];
+ const extraction=raw({dateText:'03/11/2026',documentDate:'2026-11-03',operatorText:'Άννα',lines:rows});
+ const {build,selectedIds,report}=dailyNotebookFixture(extraction,ledger);
+ const paper=build();
+ assert.equal(paper.coverage.complete,true);
+ assert.deepEqual(paper.notebookSections.map(s=>[s.printedOperator,s.sessionId,s.matched,s.firstLine,s.lastLine]),[['Άννα','a',true,1,3]]);
+ const evidence=projectDailyCashEvidence(paper,new Map(),selectedIds);
+ const body=dailyCashEvidenceText(evidence,report).join('\n');
+ assert.match(body,/Συσχέτιση με καταγεγραμμένες κινήσεις/);
+ assert.doesNotMatch(body,/χωρίς ασφαλή αντιστοίχιση βάρδιας|Προς έλεγχο|Η ώρα χρειάζεται έλεγχο/);
+ const duplicate=dailyNotebookFixture({...extraction,lines:[...rows,rows[2]]},ledger).build();
+ assert.equal(duplicate.coverage.complete,false);
+ assert.deepEqual(duplicate.notebookSections.map(s=>[s.sessionId,s.matched]),[[null,false]]);
 });

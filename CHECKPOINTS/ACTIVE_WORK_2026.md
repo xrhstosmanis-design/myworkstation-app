@@ -4,7 +4,7 @@
 
 ## 28/11/2026 — Νο 7 · Χειρόγραφα της επιχειρησιακής ημέρας στο αυτόματο email
 
-Συνέχεια 29/11, /root, `fix/cash-notebook-email-20261129`. [Ενότητες αποθηκευμένου τετραδίου στο ημερήσιο email](CHANGES/2026-11-29-no7-notebook-email-sections.md). Η αντιστοίχιση παραμένει προς έλεγχο. BEFORE SOURCE.
+Συνέχεια 29/11, /root, `fix/cash-notebook-email-20261129`. [Ενότητες αποθηκευμένου τετραδίου στο ημερήσιο email](CHANGES/2026-11-29-no7-notebook-email-sections.md). Η αντιστοίχιση παραμένει προς έλεγχο. 116 έλεγχοι Node και 3 PostgreSQL PASS. Πλήρες CI και νέα προγραμματισμένη παράδοση εκκρεμούν.
 
 - [Διόρθωση επιλογής συνημμένων](CHANGES/2026-11-28-auto-cash-paper-business-day-source.md) · 85 στοχευμένοι Node και 4 PostgreSQL έλεγχοι PASS. Πλήρης έλεγχος έκδοσης και πραγματική αποστολή εκκρεμούν.
 - [Καταγραφή και ανάληψη](CHANGES/2026-11-28-auto-cash-paper-business-day.md) · Σύγκριση προμηθευτών ενεργή στις ρυθμίσεις 8 καταστημάτων. Στενή συνέχεια του /root για το φίλτρο συνημμένων στο αυτόματο email. Πραγματική μηνιαία παράδοση και μεταβάσεις απογραφής και ειδοποίησης τιμολογίων εκκρεμούν.
@@ -267,7 +267,7 @@ Local Node20.20.2:8/8 targeted tests PASS,0FAIL0SKIP, including actual mounted c
 
 Owner /root, fix/central-purchase-status-buttons. Τρία κουμπιά κατάστασης στην κεντρική οθόνη, 18 τοπικοί έλεγχοι PASS. [Checkpoint](CHANGES/2026-11-22-central-purchase-status-buttons.md).
 
-- 29/11/2026 · Νο 7 · [Ανάγνωση μικτής φωτογραφίας τετραδίου και τυπωμένων χαρτιών](CHANGES/2026-11-29-no7-notebook-mixed-photo-reader.md) · BEFORE SOURCE.
+- 29/11/2026 · Νο 7 · [Ανάγνωση μικτής φωτογραφίας τετραδίου και τυπωμένων χαρτιών](CHANGES/2026-11-29-no7-notebook-mixed-photo-reader.md) · 117 στοχευμένοι έλεγχοι PASS. Εκκρεμεί πραγματική ανάγνωση μετά την εγκατάσταση.
 
 - 22/11/2026 · Νο 7 · Αυτόματη ανάγνωση χειρόγραφων πριν από το ημερήσιο email · [Checkpoint](CHANGES/2026-11-22-no7-scheduled-cash-papers.md).
 
