@@ -1401,3 +1401,8 @@ Owner /root retained. Expanded claim4360 merged d3be28d before source. POS/invoi
 ### 29/11/2026 — NEGATIVE-MARGIN-WARNINGS-01 / CI INTEGRATION FOLLOW-UP
 
 Owner /root retained. Complete PR4361 CI logs reviewed; pending source refresh preserves inactive backup guards and updates exact existing source hash plus real helper/VAT/preflight fixtures. Focused follow-ups65PASS/41PASS/27nativePASS/1mountedPASS, zero failures; two existing local image skips. No source financial writer/grant/activation change. NOT INSTALLED / no LAB PASS. Next: full corrected-head CI and exact guarded release. [Checkpoint](CHANGES/2026-11-28-negative-margin-warnings.md).
+
+
+### 29/11/2026 — NEGATIVE-MARGIN-WARNINGS-01 / FINAL CATALOGUE CHECK
+
+Owner /root retained. PR4361 CI46286486691:7537PASS/1review-catalogueFAIL/4existingSKIP. Added the separate STORE/read catalogue entry without granting rights; exact failed suite2PASS/0FAIL locally. No application writer change. Next full final-head CI/main CI/guarded release. NOT INSTALLED, no LAB PASS. [Checkpoint](CHANGES/2026-11-28-negative-margin-warnings.md).
