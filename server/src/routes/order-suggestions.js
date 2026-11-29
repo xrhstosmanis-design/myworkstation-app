@@ -1,3 +1,4 @@
+import {greeceDateInput} from '../../../shared/greece-time.mjs';
 import {requireStaffGrant,staffError} from '../services/backoffice-staff-access.js';
 import {expectedReceiptRows,expectedReceiptReadiness} from '../services/supplier-expected-receipts.js';
 import {Router} from "express";
@@ -9,7 +10,7 @@ import {buildSupplierOrderGroups,SUPPLIER_EVIDENCE_LIMIT} from "../lib/supplier-
 
 const optionsSchema=z.object({historyDays:z.coerce.number().int().min(7).max(90).default(30),coverageDays:z.coerce.number().int().min(1).max(60).default(7),leadDays:z.coerce.number().int().min(0).max(30).default(3)});
 export async function readOrderSuggestions(db,{storeId,companyId,options,now=new Date(),salesPeriod,requireReceiptTiming=false}){
-  if(db.$transaction)return db.$transaction(tx=>readOrderSuggestions(tx,{storeId,companyId,options,now,salesPeriod}),{isolationLevel:"RepeatableRead",timeout:30000});
+  if(db.$transaction)return db.$transaction(tx=>readOrderSuggestions(tx,{storeId,companyId,options,now,salesPeriod,requireReceiptTiming}),{isolationLevel:"RepeatableRead",timeout:30000});
   const from=salesPeriod?.from||new Date(now.getTime()-options.historyDays*86400000),to=salesPeriod?.toExclusive||now;
   // Sale.occurredAt stores UTC in timestamp without time zone. Explicit calendar
   // bounds must stay UTC even when PostgreSQL uses Europe/Athens; retain legacy bounds.
@@ -51,16 +52,20 @@ export async function readOrderSuggestions(db,{storeId,companyId,options,now=new
     ORDER BY p."name",p."id"`;
   const expectedReceipts=await expectedReceiptReadiness(db);
   const expected=expectedReceipts.available?await expectedReceiptRows(db,{storeId,companyId}):[];
+  const today=greeceDateInput(now);
+  const cutoff=new Date(Date.parse(today+'T00:00:00Z')+options.leadDays*86400000).toISOString().slice(0,10);
   for(const row of rows){
     const pending=expected.filter(item=>item.productId===row.productId);
     row.expectedReceiptsAvailable=expectedReceipts.available;
     row.expectedReceiptsAvailabilityReason=expectedReceipts.reason;
     row.expectedReceiptReviewReasons=[...new Set(pending.filter(item=>Number(item.remainingQuantity)!==0).flatMap(item=>[item.reviewReason,item.postedPurchaseReviewReason]).filter(Boolean))];
-    const total=pending.filter(item=>!item.reviewReason).reduce((sum,item)=>sum+Number(item.remainingQuantity),0);
+    const safe=pending.filter(item=>!item.reviewReason);
+    const countable=requireReceiptTiming?safe.filter(item=>item.arrivalDate>=today&&item.arrivalDate<=cutoff):safe;
+    const total=countable.reduce((sum,item)=>sum+Number(item.remainingQuantity),0);
     row.confirmedPendingStockQuantity=Number.isFinite(total)&&total<=Number.MAX_SAFE_INTEGER?total:null;
-    if(requireReceiptTiming&&row.confirmedPendingStockQuantity>0){
-      row.undatedPendingStockQuantity=row.confirmedPendingStockQuantity;
-      row.confirmedPendingStockQuantity=0;
+    if(requireReceiptTiming){
+      const undated=safe.filter(item=>!item.arrivalDate).reduce((sum,item)=>sum+Number(item.remainingQuantity),0);
+      row.undatedPendingStockQuantity=Number.isFinite(undated)&&undated>0?undated:null;
     }
     if(row.confirmedPendingStockQuantity===null)row.expectedReceiptReviewReasons.push("Η αναμενόμενη ποσότητα χρειάζεται αριθμητικό έλεγχο.");
   }

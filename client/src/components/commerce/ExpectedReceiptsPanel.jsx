@@ -13,7 +13,7 @@ export default function ExpectedReceiptsPanel({api,storeId,products,onChanged,on
   const generation=useRef(0),operation=useRef(null);
   const [pendingIntent,setPendingIntent]=useState(null);
   const [data,setData]=useState(null),[error,setError]=useState(''),[busy,setBusy]=useState(false),[selection,setSelection]=useState(null),[candidates,setCandidates]=useState(null);
-  const [form,setForm]=useState({productId:'',supplierId:'',invoiceQuantity:'',invoiceUnit:'ΤΜΧ',stockUnitsPerInvoiceUnit:'1'});
+  const [form,setForm]=useState({productId:'',supplierId:'',invoiceQuantity:'',arrivalDate:'',invoiceUnit:'ΤΜΧ',stockUnitsPerInvoiceUnit:'1'});
   const [link,setLink]=useState({orderId:'',quantity:''}),[reason,setReason]=useState('');
   const load=async(token)=>{
     const result=await api(`/api/commerce/expected-receipts?${new URLSearchParams({storeId})}`);
@@ -25,7 +25,7 @@ export default function ExpectedReceiptsPanel({api,storeId,products,onChanged,on
     return result;
   };
   useEffect(()=>{
-    const token=++generation.current;setData(null);setSelection(null);setCandidates(null);operation.current=null;setPendingIntent(null);setForm({productId:'',supplierId:'',invoiceQuantity:'',invoiceUnit:'ΤΜΧ',stockUnitsPerInvoiceUnit:'1'});setError('');setBusy(true);
+    const token=++generation.current;setData(null);setSelection(null);setCandidates(null);operation.current=null;setPendingIntent(null);setForm({productId:'',supplierId:'',invoiceQuantity:'',arrivalDate:'',invoiceUnit:'ΤΜΧ',stockUnitsPerInvoiceUnit:'1'});setError('');setBusy(true);
     load(token).catch(e=>{if(token===generation.current)setError(e.message)}).finally(()=>{if(token===generation.current)setBusy(false)});
     return()=>{generation.current++};
   },[storeId,api]);
@@ -75,16 +75,17 @@ export default function ExpectedReceiptsPanel({api,storeId,products,onChanged,on
     <p>{data?.sourceSupportNote||'Οι αυτόνομες αγορές εκτός παραγγελίας χρειάζονται χωριστό έλεγχο και δεν προσφέρονται για σύνδεση εδώ.'}</p>
     {error&&<p role="alert">{error}</p>}
     {pendingIntent&&<section aria-label="Εκκρεμές αίτημα παραλαβής"><p role="status">Υπάρχει αποθηκευμένο αίτημα με αποτέλεσμα προς επιβεβαίωση. Οι άλλες ενέργειες περιμένουν τον επανέλεγχο. Μπορείς να κλείσεις την οθόνη και να επιστρέψεις.</p><p>{pendingLabel}{pendingProduct?` · ${pendingProduct}`:""}{pendingBody?.invoiceQuantity?` · ${pendingBody.invoiceQuantity} ${pendingBody.invoiceUnit}`:pendingBody?.quantity?` · ${pendingBody.quantity}`:""}</p><button type="button" disabled={busy} onClick={()=>sendIntent(pendingIntent)}>Επανέλεγχος εκκρεμούς αιτήματος</button></section>}
-    {data?.canWrite&&<form onSubmit={event=>{event.preventDefault();mutate('/api/commerce/expected-receipts',form)}}><fieldset disabled={busy||!!pendingIntent}>
+    {data?.canWrite&&<form onSubmit={event=>{event.preventDefault();mutate('/api/commerce/expected-receipts',Object.fromEntries(Object.entries(form).filter(([key,value])=>key!=='arrivalDate'||value)))}}><fieldset disabled={busy||!!pendingIntent}>
       <label>Είδος<select required value={form.productId} onChange={e=>setForm({...form,productId:e.target.value})}><option value="">Επίλεξε είδος</option>{products.map(row=><option key={row.productId} value={row.productId}>{row.name} · {row.unitLabel}</option>)}</select></label>
       <label>Προμηθευτής<select required value={form.supplierId} onChange={e=>setForm({...form,supplierId:e.target.value})}><option value="">Επίλεξε προμηθευτή</option>{data.suppliers.map(row=><option key={row.id} value={row.id}>{row.name}</option>)}</select></label>
       <label>Ποσότητα αγοράς<input required type="number" min="0.000001" max="999999999.999999" step="0.000001" value={form.invoiceQuantity} onChange={e=>setForm({...form,invoiceQuantity:e.target.value})}/></label>
+      <label>Αναμενόμενη ημερομηνία παράδοσης<input type="date" value={form.arrivalDate} onChange={e=>setForm({...form,arrivalDate:e.target.value})}/></label>
       <label>Μονάδα αγοράς<input required maxLength="30" value={form.invoiceUnit} onChange={e=>setForm({...form,invoiceUnit:e.target.value})}/></label>
       <label>Μονάδες αποθήκης ανά μονάδα αγοράς<input required type="number" min="0.000001" max="999999999.999999" step="0.000001" value={form.stockUnitsPerInvoiceUnit} onChange={e=>setForm({...form,stockUnitsPerInvoiceUnit:e.target.value})}/></label>
       {product&&form.invoiceQuantity&&<p>Αναγωγή για επιβεβαίωση: {expectedReceiptProduct(form.invoiceQuantity,form.stockUnitsPerInvoiceUnit)||'Έλεγξε ποσότητα και μετατροπή'} {product.unitLabel}. Η μετατροπή αποθηκεύεται με την επιβεβαίωση.</p>}
       <button disabled={busy||!!pendingIntent}>Επιβεβαίωση αναμενόμενης παραλαβής</button>
     </fieldset></form>}
-    {data&&<table><thead><tr><th>Είδος / προμηθευτής</th><th>Επιβεβαιωμένα</th><th>Συνδεδεμένα</th><th>Ακυρωμένα</th><th>Υπόλοιπο</th><th>Έλεγχος</th></tr></thead><tbody>{data.rows.map(row=><tr key={row.id}><td>{row.productName}<small>{row.supplierName} · {row.stockUnit}</small></td><td>{number(row.expectedStockQuantity)}</td><td>{number(row.allocatedQuantity)}</td><td>{number(row.cancelledQuantity)}</td><td>{number(row.remainingQuantity)}</td><td>{row.reviewReason||row.postedPurchaseReviewReason}{data.canWrite&&Number(row.remainingQuantity)>0&&<button disabled={busy||!!pendingIntent} onClick={()=>choose(row)}>Παραλαβή / ακύρωση υπολοίπου</button>}</td></tr>)}</tbody></table>}
+    {data&&<table><thead><tr><th>Είδος / προμηθευτής</th><th>Επιβεβαιωμένα</th><th>Συνδεδεμένα</th><th>Ακυρωμένα</th><th>Υπόλοιπο</th><th>Έλεγχος</th></tr></thead><tbody>{data.rows.map(row=><tr key={row.id}><td>{row.productName}<small>{row.supplierName} · {row.stockUnit}</small><small>{row.arrivalDate?.split('-').reverse().join('/')||'Χωρίς ημερομηνία παράδοσης'}</small></td><td>{number(row.expectedStockQuantity)}</td><td>{number(row.allocatedQuantity)}</td><td>{number(row.cancelledQuantity)}</td><td>{number(row.remainingQuantity)}</td><td>{row.reviewReason||row.postedPurchaseReviewReason}{data.canWrite&&Number(row.remainingQuantity)>0&&<button disabled={busy||!!pendingIntent} onClick={()=>choose(row)}>Παραλαβή / ακύρωση υπολοίπου</button>}</td></tr>)}</tbody></table>}
     {selection&&<section aria-label="Σύνδεση καταχωρισμένης παραλαβής">
       <h4>{selection.productName} · υπόλοιπο {number(selection.remainingQuantity)} {selection.stockUnit}</h4>
       {candidates?.postedPurchaseReviewReason&&<p role="status">{candidates.postedPurchaseReviewReason}</p>}
