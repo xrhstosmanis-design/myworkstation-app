@@ -1,3 +1,4 @@
+import {readNegativeMarginSnapshot} from '../services/negative-margin-warnings.js';
 import {requireStaffGrant,staffError} from '../services/backoffice-staff-access.js';
 import {packageCatalog} from '../lib/pos-stock-packages.js';
 import {revalidateCostRequest,customerSearchScope} from '../services/ai-customer-cost-runtime.js';
@@ -108,6 +109,12 @@ router.use("/stores/:storeId",async(req,res,next)=>{
 
 registerPermanentPriceRoutes(router,prisma);
 registerPosNewProductRoutes(router,prisma);
+
+router.get("/stores/:storeId/margin-warnings",async(req,res,next)=>{try{
+ const query=z.object({page:z.coerce.number().int().min(1).max(10000).default(1)}).strict().parse(req.query),store=req.storeOperatorStore;
+ if(!store||store.id!==req.params.storeId||store.companyId!==req.user.companyId)return res.sendStatus(403);
+ res.set('Cache-Control','private, no-store');res.json(await readNegativeMarginSnapshot(prisma,{companyId:req.user.companyId,storeId:store.id,page:query.page}));
+}catch(e){next(e)}});
 
 router.get("/stores/:storeId/access",async(req,res)=>{
   const rows=await prisma.$queryRaw`SELECT "settings" FROM "ManagementParameters" WHERE "companyId"=${req.user.companyId} LIMIT 1`.catch(()=>[]);

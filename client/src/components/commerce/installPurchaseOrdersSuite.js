@@ -1,3 +1,4 @@
+import {invoiceMarginNoticeHtml,confirmOrderMargin} from "../../lib/invoice-margin-warnings.js";
 import {showSupplierDeposits} from "./supplierDeposits.js";
 import {installMyDataPrintedEconomicsNotice} from "../../lib/mydata-printed-economics-notice.mjs";
 import {installInvoiceLineTaxonomy} from "./invoiceLineTaxonomy.js";
@@ -269,6 +270,7 @@ function showOrder(root,data,assistantSource=null,openAssistant=false){if(!root.
   if(!edit){m.querySelectorAll('[data-line-edit],[data-line-delete],[data-save-meta]').forEach(node=>node.remove());m.querySelectorAll('.po-order-meta input,.po-order-meta select').forEach(node=>node.disabled=true);}
   if(!approve)m.querySelectorAll('[data-finalize],[data-invoice]').forEach(node=>node.remove());
 }const refresh=async()=>{m.remove();await loadReport(root);openOrder(root,o.id,"",assistantSource)};const launchAssistant=(uploaded=null)=>import("../../invoice-assistant-pos-client.js").then(({openPosInvoiceAssistant})=>{if(!root.isConnected||!m.isConnected||posContext!==orderContext||state.storeId!==selectedStore)return;return openPosInvoiceAssistant(o.id,o,refresh,orderContext?api:null,assistantSource,()=>root.isConnected&&m.isConnected&&posContext===orderContext&&state.storeId===selectedStore,uploaded,{requireCatalogMatch:Boolean(orderContext?.staffCapabilities)})}).catch(error=>alert(error.message));m.querySelector("[data-invoice-assistant]")?.addEventListener("click",()=>launchAssistant());if(openAssistant&&m.querySelector("[data-invoice-assistant]"))launchAssistant();
+  m.querySelector(".po-order-meta")?.insertAdjacentHTML("afterend",invoiceMarginNoticeHtml(data));
   installMyDataPrintedEconomicsNotice(m,data.mydataPrintedEconomics,{orderId:o.id,storeId:o.storeId});
   const photoInput=m.querySelector("[data-order-photo-files]");
   m.querySelector("[data-order-photos]")?.addEventListener("click",()=>photoInput.click());
@@ -324,10 +326,11 @@ function showOrder(root,data,assistantSource=null,openAssistant=false){if(!root.
       })});
     }else for(const l of data.lines)await api(`/api/purchase-orders/${o.id}/lines/${l.id}`,{method:"DELETE"});
     await refresh()
-  }catch(e){alert(e.message)}});m.querySelector("[data-finalize]")?.addEventListener("click",async()=>{if(!data.lines.length)return alert("Η παραγγελία δεν έχει είδη.");if(posContext?.staffCapabilities&&!confirm("Επιβεβαιώνεις την οριστικοποίηση των ελεγμένων γραμμών;"))return;try{await api(`/api/purchase-orders/${o.id}`,{method:"PATCH",body:JSON.stringify({status:"FINAL",expectedReopenVersion:Number(o.reopenVersion||0)})});await refresh()}catch(e){alert(e.message)}});m.querySelector("[data-invoice]")?.addEventListener("click",async event=>{
+  }catch(e){alert(e.message)}});m.querySelector("[data-finalize]")?.addEventListener("click",async()=>{if(!data.lines.length)return alert("Η παραγγελία δεν έχει είδη.");try{if(!await confirmOrderMargin({api,order:o,current:()=>m.isConnected&&root.isConnected&&posContext===orderContext&&state.storeId===selectedStore,confirm,action:"οριστικοποίησης"}))return;if(posContext?.staffCapabilities&&!confirm("Επιβεβαιώνεις την οριστικοποίηση των ελεγμένων γραμμών;"))return;await api(`/api/purchase-orders/${o.id}`,{method:"PATCH",body:JSON.stringify({status:"FINAL",expectedReopenVersion:Number(o.reopenVersion||0)})});await refresh()}catch(e){alert(e.message)}});m.querySelector("[data-invoice]")?.addEventListener("click",async event=>{
   const button=event.currentTarget;
   button.disabled=true;
   try{
+    if(!await confirmOrderMargin({api,order:o,current:()=>m.isConnected&&root.isConnected&&posContext===orderContext&&state.storeId===selectedStore,confirm,action:"τιμολόγησης"}))return;
     const payload={status:"INVOICED",expectedReopenVersion:Number(o.reopenVersion||0)};
     if(o.awaitingInvoice===true){
       const excludedStockLineIds=await chooseInvoiceStockLines(data.lines.filter(line=>line.productId));
