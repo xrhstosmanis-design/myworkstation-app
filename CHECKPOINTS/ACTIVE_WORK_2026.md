@@ -1432,3 +1432,8 @@ Owner /root retained. Source PR4361 final head50ca9297d925d244d7a3ea70c9e9510d8b
 POS/invoice warnings, Financial Reports negative-margin search/native Warehouse card and purchases, separate Manager read permission, and supplement through existing configured monthly CASH email are installed. No new scheduler/activation/grant/recipient/mail/financial transaction, and no USER/LAB PASS. Single next action: grouped visual acceptance after Ctrl+F5 and observe next configured monthly delivery. [Checkpoint](CHANGES/2026-11-28-negative-margin-warnings.md).
 
 - 29/11/2026 · [Έλεγχος τιμής συσκευασίας στη σύγκριση προμηθευτών](CHANGES/2026-11-29-supplier-pack-price-guard.md).
+
+
+## 29/11/2026 — NEGATIVE-MARGIN-WARNINGS-01 / SUPER ADMIN ENTRY REGRESSION
+
+Owner /root retained. User screenshot is newer real FAIL: main.jsx hard-coded support report modes to only destructions/self-consumption. Added only the installed negative-margin mode; no sales exposure or grant change. Actual App-to-report selected-store regression reproduced missing button before fix, now all OWNER-support/SUPER_ADMIN/OWNER entries pass. Focused7PASS/0FAIL; full exact CI/release pending. No financial/stock/mail mutation or LAB PASS. Next full CI and guarded release. [Checkpoint](CHANGES/2026-11-29-negative-margin-super-admin-entry.md).
