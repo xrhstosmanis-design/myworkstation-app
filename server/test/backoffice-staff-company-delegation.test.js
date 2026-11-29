@@ -133,3 +133,23 @@ test('financial report delegation requires the existing report filters',()=>{
   assert.equal(companyCapabilitiesAfterDelegation([store],reports[1],true),null);
   assert.deepEqual(companyCapabilitiesAfterDelegation([store,supplier],reports[1],true),[store,supplier,reports[1]]);
 });
+
+test('configuration delegation preserves product, modifier, and store prerequisites',()=>{
+  const cases=[
+    ['modifier-inventory-prices.read',['modifiers.read','stores.read']],
+    ['preparation-product.read',['company-products.read']],
+    ['modifier-consumption.read',['modifiers.read','preparation-catalog.read']]
+  ];
+  for(const [key,parents] of cases){
+    assert.deepEqual(companyReadDelegationOptions([...parents,key],[key]),[key]);
+    assert.deepEqual(companyReadDelegationOptions(parents,[key]),[]);
+    assert.deepEqual(companyCapabilitiesAfterDelegation(parents,key,true),[...parents,key]);
+    for(const parent of parents){
+      assert.equal(companyCapabilitiesAfterDelegation(parents.filter(value=>value!==parent),key,true),null);
+    }
+  }
+  for(const key of ['parameters-backoffice.read','parameters-shifts.read','parameters-customers.read','parameters-purchases.read']){
+    assert.deepEqual(companyReadDelegationOptions([key],[key]),[key]);
+    assert.deepEqual(companyReadDelegationOptions([key],[]),[]);
+  }
+});
