@@ -6,6 +6,7 @@ import {createLifecycleInstallationCore} from './store-lifecycle-executor.js';
 import {reviewedFreshStoreManifest,selectedStoreLifecycleManifest} from './store-lifecycle-manifest.js';
 import {WEEKLY_LAB_REPORTS_V4,WEEKLY_LAB_REPORTS_V6} from './weekly-stock-alarm-profile.js';
 import {prepareReportSupplierDepositInspection,reportSupplierDepositTables} from './automatic-report-deposit-catalogue.js';
+import {prepareReportPosOcrGuardInspection} from './automatic-report-pos-ocr-guard.js';
 import {requireLifecycleAdmin} from './store-lifecycle-preview.js';
 import {readLifecycleInstallationControls,readLifecycleInstallationGlobalState} from './monthly-inventory-snapshot-installation.js';
 const quote=value=>'"'+value.replaceAll('"','""')+'"';
@@ -71,8 +72,10 @@ export function createAutomaticReportEventInstallation(db,{sourceRevision,enable
    if(weeklyLabTransition&&global.fences.length!==1)fail('REPORT_EVENT_INSTALL_UNKNOWN_ENROLLMENT');
    const core=installed?targetCore:sourceCore;
    const deposits=weeklyLabTransition?await prepareReportSupplierDepositInspection(tx,schema,installed?targetPlanHash:oldPlanHash):null;
-   metadata=await core.inspectInTransaction(deposits?.tx??tx,actor);
+   const posGuard=weeklyLabTransition?prepareReportPosOcrGuardInspection(deposits.tx,schema):null;
+   metadata=await core.inspectInTransaction(posGuard?.tx??tx,actor);
    if(deposits?.evidence)metadata={...metadata,signature:hashSecurity({source:metadata.signature,deposits:deposits.evidence})};
+   if(posGuard?.evidence)metadata={...metadata,signature:hashSecurity({source:metadata.signature,posOcrGuard:posGuard.evidence})};
   }else if(securityTransition){
    if(schema!==expectedSchema)fail('REPORT_SECURITY_SCHEMA_CHANGED');
    if(!global.fences.some(fence=>fence.companyId===scope.companyId&&fence.storeId===scope.storeId))fail('REPORT_SECURITY_SOURCE_ENROLLMENT_REQUIRED');
