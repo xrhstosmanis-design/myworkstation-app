@@ -1,3 +1,7 @@
+## 29/11/2026 — Νο 7–9 · Συμβατότητα αυτόματων αναφορών με προκαταβολές · ASSIGNED /root
+
+Ο πραγματικός προέλεγχος του LAB επέστρεψε 503. [Καταγραφή πηγής και δοκιμών](CHANGES/2026-11-29-report-deposit-catalogue-source.md). Η τοπική μετάβαση με τους δύο επιπλέον πίνακες πέρασε σε πραγματικό απομονωμένο PostgreSQL. Εκκρεμούν πλήρες CI, νέος προέλεγχος και ενεργοποίηση στο LAB.
+
 ## 29/11/2026 — Νο 7–9 · Συμβατή εγκατάσταση απογραφής και ειδοποιήσεων τιμολογίου · ASSIGNED /root
 
 Συνέχεια του /root, κλάδος `fix/report-composite-transition-20261129`. Ρητός προέλεγχος και μετάβαση από το καταγεγραμμένο σύνθετο V4 στο αντίστοιχο σύνθετο V6, αρχικά στο υπάρχον LAB. Απομονωμένο PostgreSQL και συμβατότητα PASS. Πλήρες CI, προέλεγχος LAB, ενεργοποίηση και παράδοση εκκρεμούν. [Ανάληψη και έλεγχοι](CHANGES/2026-11-29-report-composite-transition.md).
@@ -1410,5 +1414,12 @@ Owner /root retained. Complete PR4361 CI logs reviewed; pending source refresh p
 ### 29/11/2026 — NEGATIVE-MARGIN-WARNINGS-01 / FINAL CATALOGUE CHECK
 
 Owner /root retained. PR4361 CI46286486691:7537PASS/1review-catalogueFAIL/4existingSKIP. Added the separate STORE/read catalogue entry without granting rights; exact failed suite2PASS/0FAIL locally. No application writer change. Next full final-head CI/main CI/guarded release. NOT INSTALLED, no LAB PASS. [Checkpoint](CHANGES/2026-11-28-negative-margin-warnings.md).
+
+
+## 29/11/2026 — NEGATIVE-MARGIN-WARNINGS-01 / TECHNICALLY INSTALLED / USER ACCEPTANCE PENDING
+
+Owner /root retained. Source PR4361 final head50ca9297d925d244d7a3ea70c9e9510d8bde6cbe merged main5e663ad5c622d367507b73764f751e63f49be46f. Full PR CI46288165666 and exact MAIN push CI46289651947 SUCCESS:7543server tests/7539PASS/0FAIL/4existing optionalSKIP;8backup tests/8PASS/0FAIL; all five jobs, build and browser checks green. Guarded Deploy workflow46293051420 selected validated source5e663ad (workflow context2e65618 is a subsequent docs-only commit), verified eligible full MAIN CI and freshness, preserved rollback checkpoint and pinned the existing hook. Deploy job141440805444 SUCCESS; Render dep-dc66i66i0phs73fvhtpg LIVE at2026-11-29T18:09:13Z. Independent public health ok=true/revision5e663ad5c622d367507b73764f751e63f49be46f; served bootstrap main-Dn27hmgi.js loads actual entry-IEDxnKCy.js (3173063 decoded characters), verified financial-negative-margin.read, margin-warnings and negative-margin markers in the actual served entry. Previous healthy revision01e23d1f6edc72edef28d2199d26a5d93dd98a2a retained by the workflow artifact.
+
+POS/invoice warnings, Financial Reports negative-margin search/native Warehouse card and purchases, separate Manager read permission, and supplement through existing configured monthly CASH email are installed. No new scheduler/activation/grant/recipient/mail/financial transaction, and no USER/LAB PASS. Single next action: grouped visual acceptance after Ctrl+F5 and observe next configured monthly delivery. [Checkpoint](CHANGES/2026-11-28-negative-margin-warnings.md).
 
 - 29/11/2026 · [Έλεγχος τιμής συσκευασίας στη σύγκριση προμηθευτών](CHANGES/2026-11-29-supplier-pack-price-guard.md).
