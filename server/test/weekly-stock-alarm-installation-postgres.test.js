@@ -122,6 +122,19 @@ test('weekly admission covers the existing LAB, No14 order and report upgrade',{
     await f.db.$executeRawUnsafe('CREATE TABLE "UnknownReportRelation" (id TEXT)');
     await assert.rejects(service.inspect(actor,h.scope),/Unreviewed database relation: UnknownReportRelation/);
     await f.db.$executeRawUnsafe('DROP TABLE "UnknownReportRelation"');
+    const beforeOcrUpdate=(await service.inspect(actor,h.scope)).packet;
+    const bootstrap=readFileSync(new URL('../src/supplier-item-learning-bootstrap.js',import.meta.url),'utf8');
+    const currentBody=bootstrap.match(/CREATE OR REPLACE FUNCTION mws_sync_pos_ocr_line_to_document\(\) RETURNS trigger AS \$\$([\s\S]*?)\$\$/)?.[1];
+    assert.ok(currentBody?.includes('The reviewed order line is authoritative'));
+    const syncFunction='public.mws_sync_pos_ocr_line_to_document';
+    const setSyncBody=body=>f.db.$executeRawUnsafe(`CREATE OR REPLACE FUNCTION ${syncFunction}() RETURNS trigger AS $fixture$${body}$fixture$ LANGUAGE plpgsql`);
+    await setSyncBody(currentBody+'\n-- unreviewed change');
+    await assert.rejects(service.inspect(actor,h.scope),{code:'REPORT_EVENT_INSTALL_POS_OCR_GUARD_CHANGED'});
+    await setSyncBody(currentBody);
+    await f.db.$executeRawUnsafe('ALTER TABLE "PurchaseOrderLine" DISABLE TRIGGER trg_mws_sync_pos_ocr_line_to_document');
+    await assert.rejects(service.inspect(actor,h.scope),/Changed reviewed database guard/);
+    await f.db.$executeRawUnsafe('ALTER TABLE "PurchaseOrderLine" ENABLE TRIGGER trg_mws_sync_pos_ocr_line_to_document');
+    await assert.rejects(service.install(actor,{...h.scope,packet:beforeOcrUpdate,explicitAuthorization:true}),{code:'REPORT_EVENT_INSTALL_STATE_CHANGED'});
     const constraints=()=>f.db.$queryRawUnsafe(`SELECT c.relname AS name,k.conname AS constraint,pg_get_constraintdef(k.oid) AS definition
      FROM pg_constraint k JOIN pg_class c ON k.conrelid=c.oid
      WHERE c.relnamespace='public'::regnamespace ORDER BY c.relname,k.conname`);
@@ -135,11 +148,35 @@ test('weekly admission covers the existing LAB, No14 order and report upgrade',{
     assert.equal(packet.targetPlanHash,'371d006bfc2bcdc491ef3fdc8d0b4ac68fb6d861520b0f6924a8da1657edc912');
     assert.throws(()=>service.install(actor,{...h.scope,packet}),{code:'REPORT_EVENT_INSTALL_AUTHORIZATION_REQUIRED'});
     await assert.rejects(service.install(actor,{...h.scope,packet:{...packet,catalogueSignature:'0'.repeat(64)},explicitAuthorization:true}),{code:'REPORT_EVENT_INSTALL_STATE_CHANGED'});
-    const installed=await service.install(actor,{...h.scope,packet,explicitAuthorization:true});
+    let announceLock,releaseLock,lockConflicts=0;
+    const locked=new Promise(resolve=>{announceLock=resolve;});
+    const release=new Promise(resolve=>{releaseLock=resolve;});
+    const blocker=f.db.$transaction(async tx=>{
+     await tx.$executeRawUnsafe('LOCK TABLE "StoreLifecycleFence" IN SHARE MODE');
+     announceLock();
+     await release;
+    },{timeout:15000});
+    await Promise.race([locked,blocker]);
+    const retryDatabase={$transaction(...args){
+     return f.db.$transaction(...args).catch(error=>{
+      if(error.code==='REPORT_EVENT_INSTALL_BUSY'){
+       lockConflicts++;
+       releaseLock();
+      }
+      throw error;
+     });
+    }};
+    const retryingService=createEvents(retryDatabase,{sourceRevision:h.revision,enabled:true,profile});
+    let installed;
+    try{installed=await retryingService.install(actor,{...h.scope,packet,explicitAuthorization:true});}
+    finally{releaseLock();await blocker;}
+    assert.equal(lockConflicts,1);
     assert.equal(installed.transitionedEnrollments,1);
     assert.equal(installed.productionActivated,false);
     assert.deepEqual(await allBusinessRows(),beforeRows);
     assert.deepEqual(await fenceState(),beforeFences);
+    const [ocrGuard]=await f.db.$queryRawUnsafe(`SELECT p.prosrc AS body FROM pg_proc p WHERE p.oid='${syncFunction}()'::regprocedure`);
+    assert.equal(ocrGuard.body,currentBody);
     const beforeDefinition=new Map(beforeConstraints.map(row=>[row.constraint,row.definition]));
     const changed=(await constraints()).filter(row=>row.definition!==beforeDefinition.get(row.constraint));
     assert.deepEqual(changed.map(row=>row.constraint),[
