@@ -776,6 +776,8 @@ Price audit opens a pricing card with VAT-exclusive Margin and Markup, plus the 
 
 ## 19/11/2026 — Νο 16 · Chat καταστημάτων / #4028
 
+- 29/11/2026 · [Ημερομηνία φωτογραφιών ταμείου στο Android](CHANGES/2026-11-29-android-cash-photo-date.md).
+
 21/11/2026 · Διαχείριση μελών και πρόσβασης μέσα στο Android Chat, με τα δικαιώματα του #4109 και ανανέωση ανοικτής συνομιλίας. [Checkpoint](CHANGES/2026-11-21-android-chat-moderation.md).
 
 20/11/2026 · Συνέχεια No 16 με αφαίρεση μέλους ομάδας και ανάκληση/επαναφορά πρόσβασης στο Chat καταστήματος από ιδιοκτήτη ή Super Admin. Αναμένεται κοινός έλεγχος στο LAB. [Checkpoint](CHANGES/2026-11-20-chat-access-moderation.md).

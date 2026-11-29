@@ -601,16 +601,35 @@ public final class MainActivity extends Activity {
             if (videoDraft != null) sendVideoMessage(value);
             else if (voiceDraft != null) sendVoiceMessage(value);
             else if ("CASH".equals(activeTopic) && photos.size() > 0) chooseCashDay(value);
+            else if (topicsReady && "GENERAL".equals(activeTopic) && photos.size() > 0 && quotedMessage == null) choosePhotoPurpose(value);
             else sendPhotoMessage(value, null);
         }
     }
+    private void choosePhotoPurpose(String value) {
+        final long generation = epoch.capture();
+        final String captured = token, store = id(selected, "id"), company = id(selected, "companyId");
+        dismissImage();
+        imageDialog = new AlertDialog.Builder(this)
+            .setTitle("Τι αφορά η φωτογραφία;")
+            .setItems(new String[]{"Ταμείο · Επιλογή ημερομηνίας", "Γενική φωτογραφία"}, (dialog, choice) -> {
+                if (busy || !chatScope(generation, captured, store, company)
+                        || !"GENERAL".equals(activeTopic) || photos.size() == 0 || quotedMessage != null) return;
+                if (choice == 0) chooseCashDay(value);
+                else sendPhotoMessage(value, null);
+            })
+            .setNegativeButton("Ακύρωση", null)
+            .show();
+    }
+
     private void chooseCashDay(String value) {
         final long generation = epoch.capture();
         final String captured = token, store = id(selected, "id"), company = id(selected, "companyId");
+        final String sourceTopic = activeTopic;
         final ZoneId athens = ZoneId.of("Europe/Athens");
         final LocalDate today = LocalDate.now(athens), suggested = today.minusDays(1);
         DatePickerDialog picker = new DatePickerDialog(this, (view, year, month, day) -> {
-            if (busy || !chatScope(generation, captured, store, company) || !"CASH".equals(activeTopic) || photos.size() == 0) return;
+            if (busy || !chatScope(generation, captured, store, company) || !sourceTopic.equals(activeTopic) || photos.size() == 0
+                    || (!"CASH".equals(sourceTopic) && quotedMessage != null)) return;
             LocalDate selectedDay = LocalDate.of(year, month + 1, day);
             if (selectedDay.isAfter(today)) { status("Η ημερομηνία ταμείου δεν μπορεί να είναι μελλοντική."); return; }
             sendPhotoMessage(value, selectedDay.toString());
@@ -623,7 +642,10 @@ public final class MainActivity extends Activity {
 
     private void sendPhotoMessage(String value, String cashDay) {
         if (busy || !foreground || selected == null || !tab.equals("chat")) return;
-        JSONObject body = object("body", value, "category", messageCategory, "topic", activeTopic);
+        boolean cashFromGeneral = cashDay != null && "GENERAL".equals(activeTopic);
+        if (cashFromGeneral && (!topicsReady || quotedMessage != null)) return;
+        JSONObject body = object("body", value, "category", cashFromGeneral ? "GENERAL" : messageCategory,
+                "topic", cashFromGeneral ? "CASH" : activeTopic);
         if (!attachQuote(body)) return;
         final PhotoBatch.Photo first = photos.size() == 0 ? null : photos.get(0);
         if (first != null) {
