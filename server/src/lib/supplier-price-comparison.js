@@ -57,7 +57,24 @@ export function buildSupplierPriceComparison(lines) {
   return [...groups.values()].map(({first, documents}) => {
     const unit = comparisonUnit(first.productUnit);
     const purchases = [...documents.values()].sort((a, b) => new Date(b.date) - new Date(a.date) || new Date(b.createdAt) - new Date(a.createdAt) || String(b.id).localeCompare(String(a.id)));
-    const costs = purchases.map(document => ({...document, ...documentCost(document, unit)}));
+    const costs = purchases.map(document => {
+      const result = documentCost(document, unit);
+      const line = document.lines[0];
+      const invoiceCost = numeric(line.orderInvoiceUnitCost);
+      const ambiguousPiece = unit?.base === "PIECE" && line.sourceType === "PURCHASE_ORDER" &&
+        !line.correctionId && Number(line.orderPackFactor) === 1 && positive(invoiceCost) &&
+        purchases.some(other => {
+          const evidence = other.lines[0];
+          const previousCost = numeric(evidence.orderInvoiceUnitCost);
+          return other !== document && evidence.sourceType === "PURCHASE_ORDER" &&
+            !evidence.correctionId && Number(evidence.orderInvalidUnits) === 0 &&
+            Number(evidence.orderPackFactor) > 1 && positive(previousCost) &&
+            Math.abs(invoiceCost - previousCost) < 0.000001;
+        });
+      return {...document, ...(ambiguousPiece
+        ? {cost: null, reason: "Η τιμή που καταχωρίστηκε ως τεμάχιο συμπίπτει με τιμή γνωστής συσκευασίας. Χρειάζεται επιβεβαίωση μονάδας."}
+        : result)};
+    });
     const last = costs[0], comparable = costs.filter(row => positive(row.cost));
     const best = comparable.reduce((current, row) => !current || row.cost < current.cost ? row : current, null);
     return {

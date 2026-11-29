@@ -26,7 +26,8 @@ export async function readSupplierComparison(db,{companyId,storeId,month,compara
         d."createdAt" AS "documentCreatedAt",d."sourceType",
         correction."id" AS "correctionId",correction."unitCost" AS "correctedUnitCost",
         original."baseQuantity" AS "orderBaseQuantity",original."netAmount" AS "orderNetAmount",
-        original."invalidUnits" AS "orderInvalidUnits"
+        original."invalidUnits" AS "orderInvalidUnits",
+        original."packFactor" AS "orderPackFactor",original."invoiceUnitCost" AS "orderInvoiceUnitCost"
       FROM "PurchaseDocumentLine" l
       JOIN "PurchaseDocument" d ON d."id"=l."purchaseDocumentId"
       JOIN "Product" p ON p."id"=l."productId" AND p."companyId"=${companyId}
@@ -40,6 +41,8 @@ export async function readSupplierComparison(db,{companyId,storeId,month,compara
       ) correction ON true
       LEFT JOIN LATERAL (
         SELECT SUM(pl."quantity"*pl."stockUnitsPerInvoiceUnit") AS "baseQuantity",
+          CASE WHEN COUNT(*)=1 THEN MAX(pl."stockUnitsPerInvoiceUnit") END AS "packFactor",
+          CASE WHEN COUNT(*)=1 THEN SUM(pl."netAmount"+COALESCE(pl."exciseTotal",0))/NULLIF(SUM(pl."quantity"),0) END AS "invoiceUnitCost",
           SUM(pl."netAmount"+COALESCE(pl."exciseTotal",0)) AS "netAmount",
           COUNT(*) FILTER (WHERE pl."stockUnitsPerInvoiceUnit" IS NULL
             OR pl."stockUnitsPerInvoiceUnit"<=0 OR pl."quantity"<=0 OR pl."netAmount"<0
