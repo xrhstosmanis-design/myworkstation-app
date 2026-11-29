@@ -68,3 +68,20 @@ test('company price and purchase reads keep separate grants and store dependenci
     assert.deepEqual(companyCapabilitiesAfterDelegation([],key,true),[key]);
   }
 });
+
+test('Observer and logistics delegation preserves scope prerequisites',()=>{
+  const stores='stores.read';
+  const observerStores='connector-store-options.read';
+  const observerReads=['observer-status.read','observer-events.read'];
+  const keys=[observerStores,...observerReads,'logistics-readiness.read','dispatch-notes.read','provider-outbox.read'];
+  assert.deepEqual(companyReadDelegationOptions([stores,...keys],keys),keys);
+  assert.deepEqual(companyReadDelegationOptions([stores,...keys],['dispatch-notes.read']),['dispatch-notes.read']);
+  assert.deepEqual(companyReadDelegationOptions([stores,observerStores],keys),[observerStores]);
+  for(const key of observerReads){
+    assert.equal(companyCapabilitiesAfterDelegation([],key,true),null);
+    assert.deepEqual(companyCapabilitiesAfterDelegation([observerStores],key,true),[observerStores,key]);
+    assert.equal(companyCapabilitiesAfterDelegation([observerStores,key],observerStores,false),null);
+  }
+  assert.equal(companyCapabilitiesAfterDelegation([],'dispatch-notes.read',true),null);
+  assert.deepEqual(companyCapabilitiesAfterDelegation([stores],'dispatch-notes.read',true),[stores,'dispatch-notes.read']);
+});

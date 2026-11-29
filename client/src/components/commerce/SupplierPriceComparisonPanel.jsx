@@ -1,6 +1,7 @@
 import React,{useEffect,useMemo,useRef,useState} from "react";
 import "./supplier-price-comparison.css";
 
+const PAGE_SIZE=20;
 const validCost = value => value !== null && value !== undefined && Number.isFinite(Number(value)) && Number(value) > 0;
 const money = value => validCost(value) ? Number(value).toLocaleString("el-GR",{style:"currency",currency:"EUR",minimumFractionDigits:3,maximumFractionDigits:6}) : "—";
 const date = value => value && !Number.isNaN(new Date(value).getTime()) ? new Date(value).toLocaleDateString("el-GR",{timeZone:"Europe/Athens"}) : "—";
@@ -9,13 +10,14 @@ const searchText = value => String(value || "").normalize("NFD").replace(/[\u030
 export default function SupplierPriceComparisonPanel({api,storeId}){
   const [rows,setRows]=useState([]),[loading,setLoading]=useState(true),[error,setError]=useState("");
   const [query,setQuery]=useState(""),[basis,setBasis]=useState("lastCost");
+  const [page,setPage]=useState(1);
   const request=useRef(0);
   const load=async()=>{
     const current=++request.current;
-    setRows([]);setError("");setLoading(true);
+    setRows([]);setPage(1);setError("");setLoading(true);
     if(!storeId){setLoading(false);return;}
     try{
-      const result=await api(`/api/commerce/supplier-price-comparison?${new URLSearchParams({storeId})}`);
+      const result=await api(`/api/commerce/supplier-price-comparison?${new URLSearchParams({storeId,comparableOnly:'1'})}`);
       if(!Array.isArray(result))throw new Error("Η απάντηση της σύγκρισης δεν ήταν έγκυρη.");
       if(request.current===current)setRows(result);
     }catch(e){if(request.current===current)setError(e.message || "Δεν μπόρεσε να φορτωθεί η σύγκριση.");}
@@ -28,21 +30,25 @@ export default function SupplierPriceComparisonPanel({api,storeId}){
       if(!groups.has(row.productId))groups.set(row.productId,{id:row.productId,name:row.productName,sku:row.sku,unitLabel:row.unitLabel,suppliers:[]});
       groups.get(row.productId).suppliers.push(row);
     });
-    return [...groups.values()].filter(product=>searchText([product.name,product.sku,...product.suppliers.map(row=>row.supplierName)].join(" ")).includes(searchText(query.trim())));
-  },[rows,query]);
+    return [...groups.values()].filter(product=>new Set(product.suppliers.filter(row=>validCost(row[basis])).map(row=>row.supplierId)).size>=2)
+      .filter(product=>searchText([product.name,product.sku,...product.suppliers.map(row=>row.supplierName)].join(" ")).includes(searchText(query.trim())));
+  },[rows,query,basis]);
+  const pages=Math.max(1,Math.ceil(products.length/PAGE_SIZE));
+  const currentPage=Math.min(page,pages);
+  const visible=products.slice((currentPage-1)*PAGE_SIZE,currentPage*PAGE_SIZE);
   return <section className="commerce-box supplier-comparison" aria-label="Σύγκριση Προμηθευτών">
     <div className="supplier-comparison-head"><div><h3>Σύγκριση Προμηθευτών</h3><p>Κόστος ανά κοινή μονάδα από εγκεκριμένες αγορές του επιλεγμένου καταστήματος.</p></div><button className="commerce-primary" disabled={loading||!storeId} onClick={load}>Ανανέωση σύγκρισης</button></div>
     <div className="supplier-comparison-filters">
-      <label>Προϊόν, κωδικός ή προμηθευτής<input value={query} onChange={e=>setQuery(e.target.value)} placeholder="Αναζήτηση στη σύγκριση"/></label>
-      <label>Βάση σύγκρισης<select value={basis} onChange={e=>setBasis(e.target.value)}><option value="lastCost">Τελευταία αγορά ανά προμηθευτή</option><option value="bestCost">Χαμηλότερη ιστορική τιμή</option></select></label>
+      <label>Προϊόν, κωδικός ή προμηθευτής<input value={query} onChange={e=>{setQuery(e.target.value);setPage(1)}} placeholder="Αναζήτηση στη σύγκριση"/></label>
+      <label>Βάση σύγκρισης<select value={basis} onChange={e=>{setBasis(e.target.value);setPage(1)}}><option value="lastCost">Τελευταία αγορά ανά προμηθευτή</option><option value="bestCost">Χαμηλότερη ιστορική τιμή</option></select></label>
     </div>
     <div className="supplier-comparison-body" aria-busy={loading}>
       {error?<div className="commerce-error" role="alert">{error} Πάτησε «Ανανέωση σύγκρισης» για νέα προσπάθεια.</div>
         :loading?<div role="status">Φόρτωση εγκεκριμένων αγορών…</div>
         :!storeId?<div className="supplier-comparison-empty">Επίλεξε κατάστημα για σύγκριση.</div>
-        :rows.length===0?<div className="supplier-comparison-empty">Δεν υπάρχουν εγκεκριμένες αγορές με συνδεδεμένο προϊόν και προμηθευτή σε αυτό το κατάστημα.</div>
-        :products.length===0?<div className="supplier-comparison-empty">Δεν βρέθηκαν προϊόντα με αυτή την αναζήτηση.</div>
-        :<><p className="supplier-comparison-status" role="status">{products.length} {products.length===1?"προϊόν":"προϊόντα"} · {basis==="lastCost"?"Σύγκριση τελευταίων αγορών":"Σύγκριση ιστορικών ελαχίστων"} · χωρίς ΦΠΑ</p><div className="supplier-comparison-products">{products.map(product=>{
+        :rows.length===0?<div className="supplier-comparison-empty">Δεν βρέθηκαν είδη με συγκρίσιμες αγορές από τουλάχιστον δύο προμηθευτές.</div>
+        :products.length===0?<div className="supplier-comparison-empty">Δεν βρέθηκαν συγκρίσιμα είδη με τα επιλεγμένα κριτήρια.</div>
+        :<><p className="supplier-comparison-status" role="status">{products.length} {products.length===1?"προϊόν":"προϊόντα"} · {basis==="lastCost"?"Σύγκριση τελευταίων αγορών":"Σύγκριση ιστορικών ελαχίστων"} · χωρίς ΦΠΑ</p><div className="supplier-comparison-products">{visible.map(product=>{
           const suppliers=[...product.suppliers].sort((a,b)=>validCost(a[basis])&&validCost(b[basis])?Number(a[basis])-Number(b[basis]):validCost(a[basis])?-1:validCost(b[basis])?1:String(a.supplierName).localeCompare(String(b.supplierName),"el"));
           const comparable=suppliers.filter(row=>validCost(row[basis]));
           const minimum=comparable.length?Number(comparable[0][basis]):null;
@@ -60,7 +66,7 @@ export default function SupplierPriceComparisonPanel({api,storeId}){
             })}</tbody></table></div>
             <p className="supplier-comparison-summary">{canCompare?winners.length>1?"Υπάρχει ισοτιμία στη χαμηλότερη καταγεγραμμένη τιμή.":"Οι διαφορές υπολογίζονται αυτόματα από τη χαμηλότερη καταγεγραμμένη τιμή.":comparable.length===1?"Μία έγκυρη τιμή μόνο — χρειάζεται δεύτερος προμηθευτής για σύγκριση.":"Δεν υπάρχουν τιμές με επιβεβαιωμένη κοινή μονάδα."}</p>
           </article>;
-        })}</div></>}
+        })}</div>{pages>1&&<nav className="supplier-comparison-pages" aria-label="Σελίδες σύγκρισης"><button disabled={currentPage===1} onClick={()=>setPage(currentPage-1)}>Προηγούμενη</button><span>Σελίδα {currentPage} / {pages}</span><button disabled={currentPage===pages} onClick={()=>setPage(currentPage+1)}>Επόμενη</button></nav>}</>}
     </div>
     <div className="supplier-comparison-footer">Η τελευταία αγορά μπορεί να έχει διαφορετική ημερομηνία ανά προμηθευτή. Η ιστορική τιμή δεν αποτελεί σημερινή προσφορά. Το κόστος προκύπτει από τις καταγεγραμμένες καθαρές αξίες μετά τις εκπτώσεις και τις καταγεγραμμένες μετατροπές συσκευασίας. Ελλιπή στοιχεία μένουν εκτός σύγκρισης.</div>
   </section>;

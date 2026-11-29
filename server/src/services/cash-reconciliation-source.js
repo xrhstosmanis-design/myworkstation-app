@@ -62,24 +62,27 @@ export async function readReconciliationSession(db,scope,id,rule,eventCollector)
   if(deferEvents)eventCollector.push(result);
   return result;
 }
-export async function readStoredCashPaperEvidence(db,scope,{sessions,selectedIds,period,store},{checkChatSchema=false}={}){
+export async function readStoredCashPaperEvidence(db,scope,{sessions,selectedIds,period,store},{checkChatSchema=false,window=null}={}){
   // A failed query on a legacy schema aborts the scheduler's PostgreSQL
   // snapshot even when the discovery layer catches the exception.
   const [schema]=checkChatSchema?await db.$queryRaw`
-    SELECT COUNT(*)::int = 10 AS "available" FROM pg_attribute
+    SELECT COUNT(*) FILTER (WHERE attname<>'cashDay')::int = 10 AS "available",
+      COUNT(*) FILTER (WHERE attname='cashDay' AND atttypid='date'::regtype)::int = 1 AS "declaredDayAvailable"
+    FROM pg_attribute
     WHERE attrelid=to_regclass(format('%I.%I',current_schema(),'StoreChatMessage'))
       AND attnum>0 AND NOT attisdropped
       AND attname IN ('id','companyId','storeId','category','createdAt','attachmentName',
-        'attachmentMimeType','attachmentSize','attachmentChecksum','attachmentData')
-  `:[{available:true}];
-  const discovered=schema?.available?await readCashChatEvidence(db,scope)
+        'attachmentMimeType','attachmentSize','attachmentChecksum','attachmentData','cashDay')
+  `:[{available:true,declaredDayAvailable:true}];
+  const filter=window&&!schema?.declaredDayAvailable?{from:window.from,to:window.to}:window;
+  const discovered=schema?.available?await readCashChatEvidence(db,scope,filter)
     :{status:'UNAVAILABLE',reason:'CHAT_SOURCE_UNAVAILABLE',sources:[]};
   const repository=createCashPaperRepository(db);
   const {discovery,papers}=await readStoredCashPaperPreview({repository,scope,discovery:discovered,admitted:boundAutomaticPaperDiscovery(discovered),byteLimit:automaticPaperByteLimit});
   return projectAutomaticPaperEvidence({scope,sessions,papers,discovery,selectedIds,period,storeName:store.name});
 }
 
-export async function readReconciliationSources(db,scope,period,extraIds=[]){
+export async function readReconciliationSources(db,scope,period,extraIds=[],{paperWindow=null}={}){
   const stores=await db.store.findUnique({where:{id:scope.storeId},select:{id:true,companyId:true,name:true}});
   if(!stores||stores.companyId!==scope.companyId)throw reconcileError('CASH_RECONCILIATION_NOT_FOUND',404);
   const rule=await readCashControlRule(db,stores);
@@ -108,7 +111,7 @@ export async function readReconciliationSources(db,scope,period,extraIds=[]){
   }
   let paperEvidence;
   if(scope.fullAudit===true){
-    paperEvidence=await readStoredCashPaperEvidence(db,scope,{sessions,selectedIds,period,store:stores});
+    paperEvidence=await readStoredCashPaperEvidence(db,scope,{sessions,selectedIds,period,store:stores},{checkChatSchema:paperWindow!==null,window:paperWindow});
     for(const id of selectedIds){const original=sessions.get(id);
       original.fullEvidence={duplicates:await readCashReviewEvidence(db,{...original.session,sessionId:id},{includeChat:false}),events:await readFullCashEventEvidence(db,scope,original.session,original.automaticTransactions||[])};
     }
