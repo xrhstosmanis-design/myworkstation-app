@@ -5,6 +5,7 @@ import {readFileSync} from 'node:fs';
 import {createLifecycleInstallationCore} from './store-lifecycle-executor.js';
 import {reviewedFreshStoreManifest,selectedStoreLifecycleManifest} from './store-lifecycle-manifest.js';
 import {WEEKLY_LAB_REPORTS_V4,WEEKLY_LAB_REPORTS_V6} from './weekly-stock-alarm-profile.js';
+import {reportSupplierDepositTables} from './automatic-report-deposit-catalogue.js';
 import {requireLifecycleAdmin} from './store-lifecycle-preview.js';
 import {readLifecycleInstallationControls,readLifecycleInstallationGlobalState} from './monthly-inventory-snapshot-installation.js';
 const quote=value=>'"'+value.replaceAll('"','""')+'"';
@@ -68,7 +69,7 @@ export function createAutomaticReportEventInstallation(db,{sourceRevision,enable
   if(reportTypeTransition){
    if(schema!==expectedSchema||!global.fences.some(fence=>fence.companyId===scope.companyId&&fence.storeId===scope.storeId))fail('REPORT_EVENT_INSTALL_UNKNOWN_ENROLLMENT');
    if(weeklyLabTransition&&global.fences.length!==1)fail('REPORT_EVENT_INSTALL_UNKNOWN_ENROLLMENT');
-   metadata=await (installed?targetCore:sourceCore).inspectInTransaction(tx,actor);
+   metadata=await (installed?targetCore:sourceCore).inspectInTransaction(tx,actor,{preserveReportSupplierDeposits:weeklyLabTransition});
   }else if(securityTransition){
    if(schema!==expectedSchema)fail('REPORT_SECURITY_SCHEMA_CHANGED');
    if(!global.fences.some(fence=>fence.companyId===scope.companyId&&fence.storeId===scope.storeId))fail('REPORT_SECURITY_SOURCE_ENROLLMENT_REQUIRED');
@@ -93,6 +94,7 @@ export function createAutomaticReportEventInstallation(db,{sourceRevision,enable
     const schema=(await tx.$queryRawUnsafe('SELECT current_schema() AS schema'))[0]?.schema;if(schema!==packet.schema)fail();
     const relations=await tx.$queryRawUnsafe(`SELECT c.relname AS name FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname=$1 AND c.relkind IN ('r','p','f') ORDER BY c.relname LIMIT 601`,schema);
     const allowed=new Set([...target.knownTables,'StoreLifecycleFence','StoreLifecycleExecution','StoreLifecycleTombstone','StoreLifecycleRuntime']);
+    if(weeklyLabTransition)for(const table of reportSupplierDepositTables)allowed.add(table);
     if(relations.length>600||relations.some(row=>!allowed.has(row.name)))fail();
     const names=relations.map(row=>row.name),ordered=[...(names.includes('StoreLifecycleFence')?['StoreLifecycleFence']:[]),...names.filter(name=>name!=='StoreLifecycleFence').sort()];
     for(const name of ordered)await tx.$executeRawUnsafe(`LOCK TABLE ${quote(schema)}.${quote(name)} IN EXCLUSIVE MODE NOWAIT`);
