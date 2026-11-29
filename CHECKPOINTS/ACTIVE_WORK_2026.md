@@ -1443,3 +1443,5 @@ POS/invoice warnings, Financial Reports negative-margin search/native Warehouse 
 ## 29/11/2026 — NEGATIVE-MARGIN-WARNINGS-01 / SUPER ADMIN ENTRY REGRESSION
 
 Owner /root retained. User screenshot is newer real FAIL: main.jsx hard-coded support report modes to only destructions/self-consumption. Added only the installed negative-margin mode; no sales exposure or grant change. Actual App-to-report selected-store regression reproduced missing button before fix, now all OWNER-support/SUPER_ADMIN/OWNER entries pass. Focused7PASS/0FAIL; full exact CI/release pending. No financial/stock/mail mutation or LAB PASS. Next full CI and guarded release. [Checkpoint](CHANGES/2026-11-29-negative-margin-super-admin-entry.md).
+
+- 30/11/2026 · [Εμφάνιση τιμών προς έλεγχο στη σύγκριση](CHANGES/2026-11-30-supplier-review-visibility.md).
