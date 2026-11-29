@@ -1,6 +1,6 @@
 import {supplierMinimumKey,supplierMinimumSection} from '../lib/proposal-supplier-minimum.js';
 import {randomUUID} from 'node:crypto';
-import {applyProposalQuantities} from '../../../shared/order-proposal-quantities.mjs';
+import {applyProposalQuantities,applyProposalPacks} from '../../../shared/order-proposal-quantities.mjs';
 import {Router} from 'express';
 import {z} from 'zod';
 import {prisma as defaultPrisma} from '../prisma.js';
@@ -82,11 +82,11 @@ export function createPosOrderSuggestionsRouter({db=defaultPrisma,read=readPosOr
   res.json({ok:true});
  }));
  router.post('/stores/:storeId/email',admission,moduleGuard,handler(async(req,res)=>{
-  const input=z.object({reportId:z.string().uuid(),recipients:reportRecipientListSchema.refine(x=>x.length>0,'Συμπλήρωσε τουλάχιστον ένα email.'),search:z.string().trim().max(200).default(''),quantities:z.record(z.number().finite().min(0).max(100000000)).default({})}).parse(req.body);
+  const input=z.object({reportId:z.string().uuid(),recipients:reportRecipientListSchema.refine(x=>x.length>0,'Συμπλήρωσε τουλάχιστον ένα email.'),search:z.string().trim().max(200).default(''),packs:z.record(z.string().max(16)).default({}),quantities:z.record(z.number().finite().min(0).max(100000000)).default({})}).parse(req.body);
   const entry=snapshots.get(input.reportId,scope(req));
   if(entry.state!=='ready')throw fail(409,'Υπάρχει ήδη απόπειρα αποστολής αυτής της πρότασης. Έλεγξε την κατάστασή της πριν από νέα αποστολή.');
   let report;
-  try{report=applyProposalQuantities(entry.report,input.quantities)}
+  try{report=applyProposalQuantities(applyProposalPacks(entry.report,input.packs),input.quantities)}
   catch(error){throw fail(422,error.message)}
   const rendered=renderPosOrderProposal(report,input.search);
   if(!rendered.rowCount)throw fail(422,'Δεν υπάρχουν είδη για αποστολή με αυτά τα κριτήρια.');

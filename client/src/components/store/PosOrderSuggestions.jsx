@@ -1,4 +1,4 @@
-import {applyProposalQuantities,proposalSupplierTotals,roundSupplierQuantity} from '../../../../shared/order-proposal-quantities.mjs';
+import {applyProposalPacks,applyProposalQuantities,proposalSupplierTotals,roundSupplierQuantity} from '../../../../shared/order-proposal-quantities.mjs';
 import React,{useEffect,useRef,useState} from 'react';
 import {createPortal} from 'react-dom';
 import {greeceDateInput} from '../../../../shared/greece-time.mjs';
@@ -29,6 +29,7 @@ function SupplierMinimum({row,sending,onApply,onSave}){
 }
 export default function PosOrderSuggestions({api,store,operator,open,onOpen,onClose,backoffice=false}){
  const [quantities,setQuantities]=useState({});
+ const [packs,setPacks]=useState({});
  const [removed,setRemoved]=useState({});
  const [allowed,setAllowed]=useState(false),[data,setData]=useState(null),[error,setError]=useState(''),[busy,setBusy]=useState(false),[q,setQ]=useState('');
  const [filters,setFilters]=useState(defaults),[request,setRequest]=useState(defaults),[suppliers,setSuppliers]=useState([]);
@@ -44,7 +45,7 @@ export default function PosOrderSuggestions({api,store,operator,open,onOpen,onCl
   api(`/api/pos-order-suggestions/stores/${encodeURIComponent(store.id)}/suppliers`).then(r=>{if(!live||id!==generation.current)return;if(r.storeId!==store.id)throw Error('Δεν επιβεβαιώθηκε το κατάστημα.');setSuppliers(r.suppliers||[])}).catch(e=>{if(live&&id===generation.current)setError(e.message)});
   return()=>{live=false};
  },[api,store.id,open,allowed]);
- useEffect(()=>{setQuantities({});setRemoved({});setData(null);if(!open||!allowed||dirty){setBusy(false);return;}let live=true;const id=generation.current;setBusy(true);setError('');setMessage('');setAttempted('');
+ useEffect(()=>{setQuantities({});setPacks({});setRemoved({});setData(null);if(!open||!allowed||dirty){setBusy(false);return;}let live=true;const id=generation.current;setBusy(true);setError('');setMessage('');setAttempted('');
   const params=new URLSearchParams(request);
   api(`/api/pos-order-suggestions/stores/${encodeURIComponent(store.id)}/proposal?${params}`).then(r=>{if(!live||id!==generation.current)return;if(r.storeId!==store.id||!Array.isArray(r.rows))throw Error('Δεν επιβεβαιώθηκε το κατάστημα.');setData(r);setRecipients(current=>current||r.supplier?.email||'')}).catch(e=>{if(live&&id===generation.current)setError(e.message)}).finally(()=>{if(live&&id===generation.current)setBusy(false)});
   return()=>{live=false};
@@ -52,9 +53,10 @@ export default function PosOrderSuggestions({api,store,operator,open,onOpen,onCl
  if(!allowed)return backoffice?createPortal(<div className="pos-order-proposals-overlay"><section role="dialog" aria-label="Πρόταση παραγγελίας" className="pos-order-proposals-window"><button type="button" onClick={onClose}>Κλείσιμο</button><p role="status">Έλεγχος πρόσβασης. Αν η οθόνη δεν ανοίξει, έλεγξε την ενεργοποίηση και το δικαίωμα για το κατάστημα.</p></section></div>,document.body):null;
  const cadence=suppliers.find(s=>s.id===filters.supplierId)?.receiptCadence;
  const editable=Boolean(backoffice||data?.rows.some(row=>Object.hasOwn(row,'requiredQuantity')));
- const rows=data?posProposalRows(data,q).filter(row=>!Object.hasOwn(removed,row.productId)):[];
+ const packed=data?applyProposalPacks(data,packs):null;
+ const rows=packed?posProposalRows(packed,q).filter(row=>!Object.hasOwn(removed,row.productId)):[];
  let finalReport=data;
- try{if(data)finalReport=applyProposalQuantities(data,quantities)}catch{finalReport=null}
+ try{if(data)finalReport=applyProposalQuantities(packed,quantities)}catch{finalReport=null}
  const finalRows=finalReport?posProposalRows(finalReport,q):[];
  const totals=proposalSupplierTotals(finalRows);
  const finalByProduct=new Map(finalRows.map(row=>[row.productId,row]));
@@ -88,7 +90,7 @@ export default function PosOrderSuggestions({api,store,operator,open,onOpen,onCl
   const emails=[...new Set(recipients.split(/[,;]/).map(x=>x.trim().toLowerCase()).filter(Boolean))];
   if(!emails.length||emails.length>10||/[\r\n]/.test(recipients)||emails.some(x=>!/^\S+@\S+\.\S+$/.test(x))){setError('Συμπλήρωσε έως 10 έγκυρα email, χωρισμένα με κόμμα.');return;}
   const id=generation.current,reportId=data.reportId;sendingRef.current=true;setSending(true);setError('');setMessage('');
-  try{const r=await api(`/api/pos-order-suggestions/stores/${encodeURIComponent(store.id)}/email`,{method:'POST',body:JSON.stringify({reportId,recipients:emails.join(', '),search:q,...(Object.keys(quantities).length?{quantities}:{})})});
+  try{const r=await api(`/api/pos-order-suggestions/stores/${encodeURIComponent(store.id)}/email`,{method:'POST',body:JSON.stringify({reportId,recipients:emails.join(', '),search:q,...(Object.keys(packs).length?{packs}:{}),...(Object.keys(quantities).length?{quantities}:{})})});
    if(id!==generation.current)return;if(r.ok!==true||!['ACCEPTED','PARTIAL'].includes(r.status)||r.reportId!==reportId)throw Error('Δεν επιβεβαιώθηκε η αποστολή.');
    setMessage(r.status==='PARTIAL'?`Η αποστολή έγινε δεκτή για: ${(r.accepted||[]).join(', ')}. Δεν έγινε δεκτή για: ${(r.rejected||[]).join(', ')}. Έλεγξε πριν από νέα αποστολή.`:r.auditWarning?'Ο διακομιστής email δέχτηκε την αποστολή. Η καταγραφή ιστορικού χρειάζεται έλεγχο· μην την επαναλάβεις.':'Ο διακομιστής email δέχτηκε την πρόταση.');
   }catch(e){if(id===generation.current)setError(e.message||'Η κατάσταση αποστολής δεν επιβεβαιώθηκε. Έλεγξέ την πριν από νέα αποστολή.');}
@@ -122,6 +124,17 @@ export default function PosOrderSuggestions({api,store,operator,open,onOpen,onCl
    {Object.entries(removed).map(([id,line])=><div key={id}>{line.name} <button type="button" disabled={sending} onClick={()=>restoreLine(id)}>Επαναφορά</button></div>)}
   </details>}
   {data&&<div className="pos-order-proposals-scroll"><table><thead><tr><th>Είδος</th><th>Καθαρές πωλήσεις περιόδου</th><th>Απόθεμα</th><th>Alarm</th><th>Πρόταση</th><th>Έλεγχος</th></tr></thead><tbody>{rows.map(r=><tr key={r.productId}><td>{r.name}<small>{r.sku}</small>{r.orderSupplierCode&&<small>Κωδικός προμηθευτή {r.orderSupplierCode}</small>}</td><td>{fmt(r.netQuantity)}<small>Πωλήσεις {fmt(r.soldQuantity)} · επιστροφές {fmt(r.returnedQuantity)}</small></td><td>{fmt(r.currentStock)}</td><td>{fmt(r.minStock)}</td><td>{editable?<><input type="number" min="0" max="100000000" step="0.0001" aria-label={`Ποσότητα ${r.name}`} disabled={sending} value={Object.hasOwn(quantities,r.productId)?quantities[r.productId]??'':r.suggestedQuantity??''} onChange={e=>{const value=e.target.value;setQuantities(current=>({...current,[r.productId]:value===''?null:Number(value)}));setMessage('')}}/> {r.unitLabel}
+   {r.packOptions?.length>1&&<label>Συσκευασία
+    <select aria-label={`Συσκευασία ${r.name}`} value={packs[r.productId]??''} disabled={sending}
+     onChange={event=>{const value=event.target.value;setPacks(current=>{
+      const next={...current};if(value)next[r.productId]=value;else delete next[r.productId];return next;
+     });setQuantities(current=>{const next={...current};delete next[r.productId];return next});setMessage('')}}>
+     <option value="">Αυτόματη επιλογή χαμηλότερου κόστους</option>
+     {r.packOptions.map((option,index)=><option key={option.id} value={option.id}>
+      {index===0?'Χαμηλότερο σύνολο · ':''}{option.code} · {fmt(option.quantity/option.pack)} × {fmt(option.pack)} · {fmt(option.cents/100)} €
+     </option>)}
+    </select>
+   </label>}
    {r.orderSupplierId&&r.requiredQuantity>0&&<details className="proposal-minimum"><summary>Ρύθμιση ελάχιστου</summary><SupplierMinimum row={r} sending={sending} onSave={backoffice&&data.supplierMinimumAvailable?minimum=>saveMinimum(r,minimum):null}
     onApply={quantity=>{setQuantities(current=>({...current,[r.productId]:quantity}));setMessage('')}}/></details>}
    {finalByProduct.has(r.productId)&&<small>{proposalPackLabel(finalByProduct.get(r.productId))}</small>}
