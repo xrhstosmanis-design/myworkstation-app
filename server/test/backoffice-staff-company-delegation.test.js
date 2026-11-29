@@ -85,3 +85,20 @@ test('Observer and logistics delegation preserves scope prerequisites',()=>{
   assert.equal(companyCapabilitiesAfterDelegation([],'dispatch-notes.read',true),null);
   assert.deepEqual(companyCapabilitiesAfterDelegation([stores],'dispatch-notes.read',true),[stores,'dispatch-notes.read']);
 });
+
+test('wholesale delegation requires explicit permission and preserves dependencies',()=>{
+  const keys=['wholesale-customers.read','wholesale-price-lists.read','wholesale-site.read','wholesale-portal-accounts.read',
+    'wholesale-publications.read','wholesale-sellers.read','wholesale-seller-assignments.read','wholesale-store-options.read'];
+  assert.deepEqual(companyReadDelegationOptions(keys,keys),keys);
+  for(const key of keys){
+    assert.deepEqual(companyReadDelegationOptions(keys,[key]),[key]);
+    assert.deepEqual(companyReadDelegationOptions([], [key]),[]);
+  }
+  for(const [key,parent] of [['wholesale-publications.read','wholesale-site.read'],['wholesale-seller-assignments.read','wholesale-sellers.read']]){
+    const store='wholesale-store-options.read';
+    assert.equal(companyCapabilitiesAfterDelegation([parent],key,true),null);
+    assert.equal(companyCapabilitiesAfterDelegation([store],key,true),null);
+    assert.deepEqual(companyCapabilitiesAfterDelegation([parent,store],key,true),[parent,store,key]);
+  }
+  assert.equal(validCompanyReadDelegationCeiling(['wholesale-price-lists.edit-tier-price']),false);
+});
