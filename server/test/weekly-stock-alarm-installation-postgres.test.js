@@ -82,7 +82,7 @@ test('weekly admission covers the existing LAB, No14 order and report upgrade',{
     await assert.rejects(weekly.inspect(actor,h.scope),{code:'WEEKLY_ALARM_EXISTING_COLUMNS_CHANGED'});
     await f.db.$executeRawUnsafe('ALTER TABLE "StoreChatMessage" ALTER COLUMN "cashDay" DROP DEFAULT');
    }
-   const business=async()=>(await f.rows()).filter(r=>!r.table_name.startsWith('StoreLifecycle')&&!r.table_name.startsWith('WeeklyStockAlarm'));const before=await business();
+   const business=async()=>(await f.rows()).filter(r=>!r.table_name.startsWith('StoreLifecycle')&&!r.table_name.startsWith('WeeklyStockAlarm'));let before=await business();
    await weekly.install(actor,{...h.scope,packet:(await weekly.inspect(actor,h.scope)).packet,explicitAuthorization:true});
    if(transition==='V3_SECURITY'){
     const no14=createExpectedReceiptInstallation(f.db,{sourceRevision:h.revision,enabled:true,weeklyStockAlarm:true,sourceProfile:'MONTHLY_INVENTORY_CAPTURE_EVENT_REPORTS_ONLY_V4',existingLab:true});await no14.install(actor,{...h.scope,packet:(await no14.inspect(actor,h.scope)).packet,explicitAuthorization:true});
@@ -92,6 +92,36 @@ test('weekly admission covers the existing LAB, No14 order and report upgrade',{
     const service=createEvents(f.db,{sourceRevision:h.revision,enabled:true,profile});
     const plain=createEvents(f.db,{sourceRevision:h.revision,profile:'REPORTS_ONLY_V5_TO_V6'});
     await assert.rejects(plain.inspect(actor,h.scope),{code:'REPORT_EVENT_INSTALL_UNKNOWN_ENROLLMENT'});
+    const withoutDeposits=(await service.inspect(actor,h.scope)).packet;
+    await f.db.$executeRawUnsafe(`CREATE TABLE "SupplierDeposit" (
+     "id" TEXT PRIMARY KEY, "companyId" TEXT NOT NULL, "storeId" TEXT NOT NULL, "supplierId" TEXT NOT NULL,
+     "documentId" TEXT NOT NULL, "kind" TEXT NOT NULL, "label" TEXT NOT NULL, "quantity" INT NOT NULL,
+     "unitCents" INT NOT NULL, "dueDate" DATE, "createdAt" TIMESTAMPTZ NOT NULL DEFAULT NOW(), "actorId" TEXT NOT NULL,
+     UNIQUE ("documentId","kind","label"))`);
+    await assert.rejects(service.inspect(actor,h.scope),{code:'REPORT_EVENT_INSTALL_DEPOSIT_CATALOGUE_CHANGED'});
+    await f.db.$executeRawUnsafe('ALTER TABLE "SupplierDeposit" ADD COLUMN "productId" TEXT');
+    await f.db.$executeRawUnsafe('CREATE UNIQUE INDEX "SupplierDeposit_document_product_idx" ON "SupplierDeposit" ("documentId","kind","productId") WHERE "productId" IS NOT NULL');
+    await f.db.$executeRawUnsafe('CREATE INDEX "SupplierDeposit_store_idx" ON "SupplierDeposit" ("companyId","storeId","supplierId")');
+    await f.db.$executeRawUnsafe(`CREATE TABLE "SupplierDepositActivity" (
+     "id" TEXT PRIMARY KEY, "depositId" TEXT NOT NULL REFERENCES "SupplierDeposit" ("id"),
+     "kind" TEXT NOT NULL, "reference" TEXT NOT NULL, "quantity" INT NOT NULL,
+     "createdAt" TIMESTAMPTZ NOT NULL DEFAULT NOW(), "actorId" TEXT NOT NULL, UNIQUE ("depositId","kind","reference"))`);
+    await f.db.$executeRawUnsafe(`INSERT INTO "SupplierDeposit"
+     ("id","companyId","storeId","supplierId","documentId","kind","label","quantity","unitCents","actorId")
+     VALUES ('test-deposit','fixture-company','fixture-store','test-supplier','test-doc','CRATE','Fixture',3,100,'synthetic-admin')`);
+    await f.db.$executeRawUnsafe(`INSERT INTO "SupplierDepositActivity" ("id","depositId","kind","reference","quantity","actorId")
+     VALUES ('test-return','test-deposit','RETURN','test-reference',1,'synthetic-admin')`);
+    before=await business();
+    await assert.rejects(service.install(actor,{...h.scope,packet:withoutDeposits,explicitAuthorization:true}),{code:'REPORT_EVENT_INSTALL_STATE_CHANGED'});
+    await f.db.$executeRawUnsafe('ALTER TABLE "SupplierDeposit" ADD COLUMN "unknownField" TEXT');
+    await assert.rejects(service.inspect(actor,h.scope),{code:'REPORT_EVENT_INSTALL_DEPOSIT_CATALOGUE_CHANGED'});
+    await f.db.$executeRawUnsafe('ALTER TABLE "SupplierDeposit" DROP COLUMN "unknownField"');
+    await f.db.$executeRawUnsafe('CREATE TABLE "UnknownReportRelation" ("depositId" TEXT REFERENCES "SupplierDeposit"("id"))');
+    await assert.rejects(service.inspect(actor,h.scope),{code:'REPORT_EVENT_INSTALL_DEPOSIT_CATALOGUE_CHANGED'});
+    await f.db.$executeRawUnsafe('DROP TABLE "UnknownReportRelation"');
+    await f.db.$executeRawUnsafe('CREATE TABLE "UnknownReportRelation" (id TEXT)');
+    await assert.rejects(service.inspect(actor,h.scope),/Unreviewed database relation: UnknownReportRelation/);
+    await f.db.$executeRawUnsafe('DROP TABLE "UnknownReportRelation"');
     const constraints=()=>f.db.$queryRawUnsafe(`SELECT c.relname AS name,k.conname AS constraint,pg_get_constraintdef(k.oid) AS definition
      FROM pg_constraint k JOIN pg_class c ON k.conrelid=c.oid
      WHERE c.relnamespace='public'::regnamespace ORDER BY c.relname,k.conname`);
