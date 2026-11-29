@@ -1,9 +1,20 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createScheduledCashPaperReader} from '../src/services/cash-paper-scheduled.js';
+import {scheduledCashPaperWindow} from '../src/services/cash-chat-evidence.js';
 
 const scope={companyId:'synthetic-company',storeId:'synthetic-store'};
 const period={actorId:'synthetic-admin',generation:'1',from:'2026-11-21T03:00:00.000Z',to:'2026-11-22T03:00:00.000Z',now:'2026-11-22T03:10:00.000Z'};
+
+test('the common window uses Athens business day and keeps the final lookback bounded',()=>{
+  const morning=scheduledCashPaperWindow(period);
+  assert.equal(morning.from.toISOString(),period.from);
+  assert.equal(morning.to.toISOString(),'2026-11-22T03:10:00.001Z');
+  assert.equal(morning.cashDay,'2026-11-21');
+  const final=scheduledCashPaperWindow({...period,final:true,now:'2026-11-23T05:00:00.000Z'});
+  assert.equal(final.to.toISOString(),'2026-11-23T03:00:00.000Z');
+  assert.equal(final.cashDay,morning.cashDay);
+});
 function fixture({slot=false,finalSlot=false,enabled=true,allowed=true,pendingAt,foreignDate,declaredDay}={}){
   const sources=['a','b','c','d'].map(key=>({checksum:key.repeat(64),sizeBytes:300,references:[{messageId:key}]}));
   const calls=[],readings=new Map([[sources[0].checksum,{status:'EXTRACTED_UNVERIFIED',canReread:true}]]);
