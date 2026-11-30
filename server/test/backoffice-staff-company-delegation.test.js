@@ -185,3 +185,25 @@ test('inventory reports require explicit grants and retain snapshot store prereq
     assert.equal(companyCapabilitiesAfterDelegation([stores,key],stores,false),null);
   }
 });
+
+test('remaining company reports preserve explicit grants and report prerequisites',()=>{
+  const cases=[
+    ['reports-logins.read',[]],
+    ['reports-sale-deletions.read',[]],
+    ['reports-pos-sale-actions.read',[]],
+    ['reports-payroll-expenses.read',['stores.read','reports-sales-analysis.read']],
+    ['reports-supplier-invoices.read',['suppliers.read']],
+    ['reports-supplier-payments.read',['suppliers.read']],
+    ['reports-supplier-purchases.read',['suppliers.read']],
+    ['reports-customer-turnover.read',['customers.read']]
+  ];
+  for(const [key,parents] of cases){
+    assert.deepEqual(companyReadDelegationOptions([...parents,key],[key]),[key]);
+    assert.deepEqual(companyReadDelegationOptions(parents,[key]),[]);
+    assert.deepEqual(companyReadDelegationOptions([...parents,key],[]),[]);
+    assert.deepEqual(companyCapabilitiesAfterDelegation(parents,key,true),[...parents,key]);
+    for(const parent of parents){
+      assert.equal(companyCapabilitiesAfterDelegation(parents.filter(value=>value!==parent),key,true),null);
+    }
+  }
+});
