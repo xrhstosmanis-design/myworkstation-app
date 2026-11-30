@@ -1486,3 +1486,8 @@ Owner /root retained. User screenshot is newer real FAIL: main.jsx hard-coded su
 - 30/11/2026 · [Εμφάνιση τιμών προς έλεγχο στη σύγκριση](CHANGES/2026-11-30-supplier-review-visibility.md).
 
 - 30/11/2026 · Προστασία οριστικοποιημένης απογραφής κατά την επαναφορά αγοράς. CI και LAB εκκρεμούν. #4386.
+
+
+## 30/11/2026 — NEGATIVE-MARGIN-WARNINGS-01 / REPORT CONTROL APPEARANCE
+
+Owner /root retained. User requests existing buttons/search styled like Backoffice. Unified three-button row, report selector/search toolbar,44px consistent fields/actions, focus and responsive wrapping; no permissions/readers/writers/query/economics changed. Existing mounted actual entry/report2PASS/0FAIL and production build PASS. Localhost browser preview inaccessible; no visual/USER/LAB PASS claimed. Next exact PR/main CI and guarded installation. [Checkpoint](CHANGES/2026-11-30-financial-report-controls.md).
