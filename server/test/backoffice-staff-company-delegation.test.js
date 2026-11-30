@@ -153,3 +153,19 @@ test('configuration delegation preserves product, modifier, and store prerequisi
     assert.deepEqual(companyReadDelegationOptions([key],[]),[]);
   }
 });
+
+test('operational reports require separate permission and preserve store selection',()=>{
+  const independent=['reports-price-changes.read','reports-departments.read','reports-delivery.read'];
+  const scoped=['reports-stocktakes.read','reports-stock-analysis.read','reports-sales-analysis.read'];
+  const stores='stores.read';
+  const all=[stores,...independent,...scoped];
+  for(const key of [...independent,...scoped]){
+    assert.deepEqual(companyReadDelegationOptions(all,[key]),[key]);
+    assert.deepEqual(companyReadDelegationOptions([stores],[key]),[]);
+  }
+  for(const key of scoped){
+    assert.equal(companyCapabilitiesAfterDelegation([],key,true),null);
+    assert.deepEqual(companyCapabilitiesAfterDelegation([stores],key,true),[stores,key]);
+    assert.equal(companyCapabilitiesAfterDelegation([stores,key],stores,false),null);
+  }
+});
