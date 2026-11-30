@@ -228,7 +228,7 @@ async function performSync(req,branch=null){
   assertCustomerDemoOutboundAllowed({companyId:req.user.companyId,storeId:req.body.storeId});
   const delegated=req.user.staffAccess===true;
   await Promise.all([ensureSchema(),ensureStoreIntegrationSchema()]);const storeId=String(req.body?.storeId||"");
-  const store=await prisma.store.findFirst({where:{id:storeId,companyId:req.user.companyId},select:{id:true,name:true,company:{select:{taxId:true}}}});
+  const store=await prisma.store.findFirst({where:{id:storeId,companyId:req.user.companyId},select:{id:true,name:true,company:{select:{taxId:true,_count:{select:{stores:true}}}}}});
   if(!store)throw syncError("Δεν βρέθηκε το κατάστημα.",404);
   const companyVat=String(store.company?.taxId||"").replace(/\s/g,"");
   if(!/^\d{9}$/.test(companyVat))throw syncError("Πρέπει πρώτα να οριστεί το εννεαψήφιο ΑΦΜ της εταιρείας για ασφαλή λήψη myDATA.",409);
@@ -237,7 +237,8 @@ async function performSync(req,branch=null){
   if(!["SANDBOX","PRODUCTION"].includes(integration.environment))throw syncError("Μη έγκυρο περιβάλλον myDATA.",409);
   const xmlDraftScope=(integration.environment==="SANDBOX"
     && req.user.companyId===xmlDraftLabCompanyId && store.id===xmlDraftLabStoreId)
-    || (integration.environment==="PRODUCTION" && store.id===panormouStoreId);
+    || (integration.environment==="PRODUCTION"
+      && (store.id===panormouStoreId || branch!==null || store.company?._count?.stores===1));
   const canPrepareXmlDraft=xmlDraftScope
     && Boolean(req.license?.superAdminBypass||req.license?.activeModules?.includes("INVENTORY"));
   if(canPrepareXmlDraft)await ensureInvoiceCommonDraftSchema(prisma);
@@ -367,7 +368,7 @@ async function performSync(req,branch=null){
     await verifyPageWrites(tx);
     return replayPanormouNovemberXmlDrafts(tx,{companyId:req.user.companyId,storeId:store.id,companyVat,branch,userId:req.user.id});
   }):0;
-  const panormouProviderPattern=panormouProduction?providerOriginalRecoveryLinkPattern({includeExistingImpact:true,storeId:store.id}):null;
+  const panormouProviderPattern=panormouProduction?providerOriginalRecoveryLinkPattern({includeExistingImpact:true,includeOneSign:true,storeId:store.id}):null;
   const pending=await prisma.$queryRaw`SELECT m."inboxId" FROM "MyDataInboundDocument" m JOIN "DocumentInbox" i ON i."id"=m."inboxId" AND i."companyId"=m."companyId" AND i."storeId"=m."storeId" WHERE m."companyId"=${req.user.companyId} AND m."storeId"=${store.id} AND m."rawPayload"->>'originalPending'='true' AND i."attachmentId" IS NULL AND i."status"='RECEIVED' AND COALESCE((m."rawPayload"->>'originalAttempts')::int,0)<3
     AND (${receiveFromDate}::date IS NULL OR (m."issueDate">=${receiveFromDate}::date AND m."rawPayload"->>'source'=${source}))
     AND (NOT ${panormouProduction} OR (

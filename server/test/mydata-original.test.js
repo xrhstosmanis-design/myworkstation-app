@@ -31,9 +31,7 @@ test("Primer follows only the provider's exact same-invoice PDF redirect", async
   }, reader);
   assert.deepEqual(calls,[[source+"/pdf","manual"],[target,"error"]]);
   assert.deepEqual(result.bytes,bytes);
-  await assert.rejects(fetchOriginalPdf({...invoice,storeId:"other-store"}, async () => {
-    assert.fail("provider must not be contacted for another store");
-  }, reader), /διαφορετικό υποστηριζόμενο πάροχο/);
+  assert.equal(originalDownloadUrl(invoice.rawPayload.xml,invoice.issuerVat,"other-store"), source+"/pdf");
   for (const location of [target.replace(".gr/",".gr.example/"),target.replace(token,"B".repeat(40)),target+"?extra=1"]) {
     let requests = 0;
     await assert.rejects(fetchOriginalPdf(invoice, async () => {
