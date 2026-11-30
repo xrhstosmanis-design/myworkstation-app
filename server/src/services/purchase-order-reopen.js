@@ -99,10 +99,19 @@ async function load(tx,actor,orderId,storeId,capability){
  }
  const paymentIds=documents.map(d=>d.paymentTransactionId).filter(Boolean);
  const payments=await raw(tx,`SELECT "id","storeId","supplierId","type","amount","occurredAt","invoiceDocumentNumber","attachmentFilename","reversedAt" FROM "StoreTransaction" WHERE "companyId"=$1 AND "storeId"=$2 AND ("id"=ANY($3::text[]) OR "attachmentFilename"=ANY($4::text[])) ORDER BY "id" FOR SHARE`,companyId,storeId,paymentIds,documentIds);
- const snapshot={order,postings,stockPostings,documents,lines,documentLines,movements,stocks,pack,payments,...(selectionAudit.length?{selectionAudit}:{})};
+ const countedProducts=capability==="invoices.reopen"&&movements.length
+  ? await raw(tx,`SELECT DISTINCT sl."productId"
+    FROM "StocktakeLine" sl JOIN "Stocktake" st ON st."id"=sl."stocktakeId"
+    JOIN "StockMovement" m ON m."productId"=sl."productId" AND m."storeId"=st."storeId"
+    WHERE st."companyId"=$1 AND st."storeId"=$2 AND st."status"='FINALIZED'
+      AND sl."countedQuantity" IS NOT NULL AND m."id"=ANY($3::text[])
+      AND (sl."countedAt" IS NULL OR sl."countedAt">=m."createdAt")
+    ORDER BY sl."productId"`,companyId,storeId,movements.map(m=>m.id))
+  : [];
+ const snapshot={order,postings,stockPostings,documents,lines,documentLines,movements,stocks,pack,payments,...(countedProducts.length?{countedProducts}:{}),...(selectionAudit.length?{selectionAudit}:{})};
  const version=crypto.createHash("sha256").update(JSON.stringify(snapshot)).digest("hex");
  const stockChanges=stocks.map(s=>({productId:s.productId,name:s.productName||s.productId,sku:s.sku||"",before:n(s.currentStock),delta:-quantities.get(s.productId),after:round(n(s.currentStock)-quantities.get(s.productId))}));
- return {snapshot,version,stockChanges,hasPack,document,order};
+ return {snapshot,version,stockChanges,hasPack,document,order,countedProducts};
 }
 const LINE_AUDIT_KEYS=["id","productId","description","name","sku","quantity","unit","unitPrice","unitCost","discount","netAmount","vatRate","vatAmount","grossAmount"];
 /** Compact, bounded per-line audit of what an owner reopen is about to supersede (additive; no secrets, no file bytes). */
@@ -110,7 +119,7 @@ export function summarizeReopenLines(lines,limit=500){
  const rows=(Array.isArray(lines)?lines:[]).slice(0,limit).map(l=>Object.fromEntries(LINE_AUDIT_KEYS.filter(k=>l?.[k]!=null).map(k=>[k,typeof l[k]==="string"?l[k].slice(0,200):l[k]])));
  return {lineCount:Array.isArray(lines)?lines.length:0,truncated:Array.isArray(lines)&&lines.length>limit,lines:rows};
 }
-export function preview(data){return {orderId:data.order.id,storeId:data.order.storeId,invoiceNumber:data.order.invoiceNumber,status:data.order.status,reopenVersion:n(data.order.reopenVersion),version:data.version,stockChanges:data.stockChanges,negativeStockCount:data.stockChanges.filter(s=>s.after<0).length,expenseDelta:(data.document.documentType==="CREDIT_NOTE"?1:-1)*n(data.document.totalGross),paymentChanged:false,paymentCount:data.snapshot.payments.length,catalogPricesChanged:false,sourceFilesPreserved:true,lineAudit:summarizeReopenLines(data.snapshot.lines)};}
+export function preview(data){return {orderId:data.order.id,storeId:data.order.storeId,invoiceNumber:data.order.invoiceNumber,status:data.order.status,reopenVersion:n(data.order.reopenVersion),version:data.version,stockChanges:data.stockChanges,stocktakeProtectedProducts:data.countedProducts??[],negativeStockCount:data.stockChanges.filter(s=>s.after<0).length,expenseDelta:(data.document.documentType==="CREDIT_NOTE"?1:-1)*n(data.document.totalGross),paymentChanged:false,paymentCount:data.snapshot.payments.length,catalogPricesChanged:false,sourceFilesPreserved:true,lineAudit:summarizeReopenLines(data.snapshot.lines)};}
 export const previewPurchaseOrderReopen=(db,actor,orderId,storeId)=>previewPurchaseOrderTransition(db,actor,orderId,storeId,"invoices.reopen");
 export const previewPurchaseOrderCancel=(db,actor,orderId,storeId)=>previewPurchaseOrderTransition(db,actor,orderId,storeId,"invoices.cancel");
 async function previewPurchaseOrderTransition(db,actor,orderId,storeId,capability){
@@ -132,6 +141,7 @@ async function transitionPurchaseOrder(db,actor,orderId,input,target){
   if(prior){const [current]=await raw(tx,'SELECT "status","reopenVersion" FROM "PurchaseOrder" WHERE "id"=$1 AND "companyId"=$2 AND "storeId"=$3',orderId,actor.companyId,body.storeId);if(current?.status!==target||prior.result?.status!==target||n(current.reopenVersion)!==n(prior.result.reopenVersion))throw fail("Αυτή η επαναφορά έχει ήδη ολοκληρωθεί και η παραγγελία άλλαξε ξανά. Ανανέωσε την προβολή.");return {...prior.result,idempotent:true}}
   const data=await load(tx,actor,orderId,body.storeId,capability);
   if(data.version!==body.version)throw fail("Η παραγγελία ή το απόθεμα άλλαξε μετά την προεπισκόπηση. Άνοιξε νέα προεπισκόπηση.");
+  if(data.countedProducts.length)throw fail("Η αγορά περιέχει είδη που καλύπτονται από μεταγενέστερη απογραφή. Η επαναφορά θα άλλαζε καταμετρημένες ποσότητες.");
   if(data.stockChanges.some(s=>s.after<0)&&!body.confirmNegativeStock)throw fail("Η επαναφορά θα αφήσει αρνητικό απόθεμα σε ορισμένα είδη. Χρειάζεται ρητή επιβεβαίωση.",400);
   const auditId=crypto.randomUUID(),reopenVersion=n(data.order.reopenVersion)+1,actorName=actor.fullName||actor.name||actor.email||actor.id;
   const result={ok:true,status:target,orderId,storeId:body.storeId,reopenVersion,auditId,stockChanges:data.stockChanges,paymentChanged:false,catalogPricesChanged:false,idempotent:false};

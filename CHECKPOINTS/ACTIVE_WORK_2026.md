@@ -1476,3 +1476,5 @@ Owner /root retained. User screenshot is newer real FAIL: main.jsx hard-coded su
 - 30/11/2026 · [Χειροκίνητη προσθήκη είδους στην πρόταση](CHANGES/2026-11-30-manual-proposal-item.md).
 
 - 30/11/2026 · [Εμφάνιση τιμών προς έλεγχο στη σύγκριση](CHANGES/2026-11-30-supplier-review-visibility.md).
+
+- 30/11/2026 · Προστασία οριστικοποιημένης απογραφής κατά την επαναφορά αγοράς. CI και LAB εκκρεμούν. #4386.
