@@ -10,7 +10,7 @@ import {createMonthlyInvoiceAuditRouter} from '../src/routes/monthly-invoice-aud
 const isolated=()=>{try{const u=new URL(process.env.DATABASE_URL);return process.env.NODE_ENV==='test'&&['localhost','127.0.0.1','postgres'].includes(u.hostname)&&/test/i.test(u.pathname)}catch{return false}};
 const now=new Date('2026-10-28T12:00:00Z'),owner={id:'owner',companyId:'c',role:'OWNER'},request={storeId:'s',month:'2026-10'};
 const definitions={
- VatDepartment:'"id" text PRIMARY KEY,"companyId" text,"vatRate" numeric',
+ ManagementVatDepartment:'"id" text PRIMARY KEY,"companyId" text,"vatRate" numeric',
  User:'"id" text PRIMARY KEY,"role" text,"companyId" text',
  Company:'"id" text PRIMARY KEY,"name" text,"active" bool,"licenseStatus" text,"subscriptionEndsAt" timestamp',
  CompanyModule:'"id" text PRIMARY KEY,"companyId" text,"moduleKey" text,"active" bool,"startsAt" timestamp,"endsAt" timestamp',
