@@ -25,3 +25,8 @@ Manual invoices/PASS.md records only the observed opening steps and boundaries. 
 ### 30/11/2026 09:55 Europe/Athens — actual negative-margin report read
 
 User follow-up asks about margin. Same authenticated SuperAdmin/LAB session and independently confirmed installed22d42f1. Closed existing invoice without save, then opened Financial Reports → Είδη με αρνητικό margin. Actual report completed normally and displayed3rows with current unit cost/net retail/difference/margin and native item options,1of1page; no internal error or stale loading banner. No row selection, product/price/stock/settings mutation or email. This verifies availability of the installed selected-store read UI only; does not independently certify every source cost/pack or actual monthly mail delivery. Existing native VAT/package/unknown-cost tests and open physical operator/financial scopes retain their status.
+
+
+## 30/11/2026 — Επιβεβαίωση ιδιοκτήτη για τη διόρθωση
+
+Μετά την ενημέρωση ότι εγκαταστάθηκε η22d42f1 και ελέγχθηκαν στο LAB το άνοιγμα αντιστοίχισης και η αναφορά αρνητικού margin, ο ιδιοκτήτης απάντησε ακριβώς «Είναι οκ..». Καταγράφεται περιορισμένη επιβεβαίωση χρήστη για το αναφερθέν πρόβλημα μετά τη διόρθωση. Δεν προστέθηκαν από τον χρήστη αναγνωριστικό terminal/operator/παραστατικού ή συγκεκριμένη πράξη αποθήκευσης· δεν συνάγεται νέα οικονομική/stock μεταβολή, πλήρης αποδοχή όλων των ρόλων ή παράδοση μηνιαίου email. Δεν ζητείται επανάληψη αποδεκτής πράξης για τεκμηρίωση. Οι άλλες αναθέσεις και τα υπόλοιπα scopes διατηρούνται.
