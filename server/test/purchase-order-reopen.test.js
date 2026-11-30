@@ -25,6 +25,9 @@ async function fixture(){
  await f.db.$executeRawUnsafe(`UPDATE "StoreTransaction" SET "shiftId"='original-shift',"terminalId"='original-terminal',"operatorId"='original-operator'`);
  await f.db.$executeRawUnsafe('CREATE TABLE "User"("id" text PRIMARY KEY,"companyId" text)');
  await f.db.$executeRawUnsafe(`INSERT INTO "User" VALUES('owner','c')`);
+ await f.db.$executeRawUnsafe('CREATE TABLE "Stocktake" ("id" text PRIMARY KEY,"companyId" text,"storeId" text,"status" text)');
+ await f.db.$executeRawUnsafe('CREATE TABLE "StocktakeLine" ("stocktakeId" text,"productId" text,"countedQuantity" numeric,"countedAt" timestamptz)');
+ await f.db.$executeRawUnsafe('ALTER TABLE "StockMovement" ADD COLUMN "createdAt" timestamptz DEFAULT NOW()');
  await reopen.ensurePurchaseOrderReopenSchema(f.db);
 
  const packHandlers=await handlers('../src/routes/purchase-order-unresolved-guard.js',f.db);
@@ -44,6 +47,21 @@ test('reopen rejects unauthorized actors and malformed requests before database 
  for(const user of [null,{...actor,role:'CASHIER'},{...actor,tokenType:'STORE_OPERATOR'},{...actor,storeId:'other'}])await assert.rejects(reopen.previewPurchaseOrderReopen(db,user,'pos','s'),e=>e.status===403);
  assert.throws(()=>reopen.reopenSchema.parse({...confirmed({version:'a'.repeat(64)}),unexpected:true}));
  assert.throws(()=>reopen.assertReopenedIdentity({reopenVersion:1,supplierId:'a',invoiceNumber:'x'},{supplierId:'b'}));
+});
+
+test('reopening a counted purchase leaves the finalized stocktake quantities intact',{skip:!isolatedInvoiceDb()},async()=>{
+ const f=await fixture();try{
+  await f.finalize();
+  const stock=await f.stock();
+  await f.db.$executeRaw`INSERT INTO "Stocktake" VALUES ('count','c','s','FINALIZED')`;
+  await f.db.$executeRaw`INSERT INTO "StocktakeLine"
+    SELECT DISTINCT 'count',"productId",0,NOW()+INTERVAL '1 second'
+    FROM "StockMovement" WHERE "storeId"='s' AND "sourceId"='pos'`;
+  const preview=await reopen.previewPurchaseOrderReopen(f.db,actor,'pos','s');
+  assert.ok(preview.stocktakeProtectedProducts.length>0);
+  await assert.rejects(reopen.reopenPurchaseOrder(f.db,actor,'pos',confirmed(preview)),/μεταγενέστερη απογραφή/);
+  assert.equal(await f.stock(),stock);
+ }finally{await f.close()}
 });
 
 test('native FINAL and INVOICED reopen, pack inversion and corrected re-post retain same order, documents, original payment and control store',{skip:!isolatedInvoiceDb()},async()=>{
@@ -126,7 +144,6 @@ test('native registered HTTP reopen routes enforce actor/scope and perform one c
 
 test('native actual inventory ledger SQL reconciles full reopened history without synthetic double subtraction or false duplicate cycles',{skip:!isolatedInvoiceDb()},async()=>{
  const f=await fixture();try{
-  await f.db.$executeRawUnsafe('ALTER TABLE "StockMovement" ADD COLUMN "createdAt" timestamptz DEFAULT NOW()');
   await f.db.$executeRawUnsafe('ALTER TABLE "User" ADD COLUMN "fullName" text');
   for(const [name,columns] of Object.entries({Sale:'"id" text,"companyId" text,"storeId" text,"status" text,"source" text',SaleLine:'"id" text,"saleId" text,"productId" text,"quantity" numeric',OnlineOrder:'"id" text,"companyId" text,"storeId" text,"status" text',OnlineOrderLine:'"id" text,"orderId" text,"productId" text,"quantity" numeric',PreparationRecipeLine:'"companyId" text,"productId" text,"automatic" boolean,"ingredientProductId" text,"quantity" numeric'}))await f.db.$executeRawUnsafe(`CREATE TABLE "${name}"(${columns})`);
   await f.db.$executeRawUnsafe(`INSERT INTO "StockMovement"("id","storeId","productId","movementType","quantity","sourceType","sourceId") VALUES('opening','s','p','OPENING',10,'INITIAL','initial')`);

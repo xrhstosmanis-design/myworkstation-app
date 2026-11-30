@@ -1,3 +1,7 @@
+## 30Nov2026 - Staff invoice margin preflight
+
+Production SQLSTATE 25006 verified. Delegated preflight preserves grant locks and store filters. Focused regression passed; CI and release pending. See CHECKPOINTS/CHANGES/2026-11-30-staff-invoice-margin-read.md.
+
 ## 30/11/2026 — Κοινός κανόνας ενημερωτικού PDF μετά από κεντρική ενεργοποίηση
 
 Ρητό νέο αίτημα ιδιοκτήτη, με διευκρίνιση «Και τι κάνει». Προστέθηκε κοινή υποχρέωση για όλες τις σελίδες/λογαριασμούς: κάθε κεντρική ενεργοποίηση λειτουργίας/αλλαγής χρήσης συνοδεύεται από απλό PDF για χειριστές και ιδιοκτήτες, με τι κάνει, ποιοι το χρησιμοποιούν, πού βρίσκεται, βήματα, παράδειγμα και ουσιαστικές οδηγίες. AGENTS.md και COMMON_WORK_RULE.md συμφωνούν. Μόνο κανόνας τεκμηρίωσης/παράδοσης· καμία αλλαγή εφαρμογής, τιμών, αποθέματος, δικαιωμάτων ή email. Checkpoint CHANGES/2026-11-30-central-activation-operator-pdf-rule.md. Άλλοι owners/scopes διατηρούνται.
@@ -115,6 +119,7 @@ ASSIGNED /root. INSTALLED: source #4308, green full PR/main CI; exact healthy ru
 - 29/11/2026 · Νο 5 · [Επανεκχώρηση προβολών προμηθευτών και πελατών](CHANGES/2026-11-29-no5-party-reads.md).
 - 29/11/2026 · Νο 5 · [Επανεκχώρηση εταιρικών αναφορών Ιδιοκτήτη](CHANGES/2026-11-29-no5-owner-report-reads.md).
 - 29/11/2026 · Νο 5 · [Επανεκχώρηση προβολών εταιρικών ρυθμίσεων](CHANGES/2026-11-29-no5-config-reads.md).
+- 30/11/2026 · Νο 5 · [Επανεκχώρηση εταιρικών λειτουργικών αναφορών](CHANGES/2026-11-30-no5-operational-report-reads.md).
 
 Branch `feat/financial-consumption-20261127`. Explicit owner request: Καταστροφές and Ιδιοκατανάλωση INSIDE existing Οικονομικές αναφορές; purchase and sale values, SuperAdmin/Owner and separately authorized Manager; monthly analysis in the existing monthly store email and configured recipients. Owner approved publication in this existing public repository on 27/11 after the disclosure question.
 
@@ -1475,5 +1480,7 @@ Owner /root retained. User screenshot is newer real FAIL: main.jsx hard-coded su
 - 30/11/2026 · [Χειροκίνητη προσθήκη είδους στην πρόταση](CHANGES/2026-11-30-manual-proposal-item.md).
 
 - 30/11/2026 · [Εμφάνιση τιμών προς έλεγχο στη σύγκριση](CHANGES/2026-11-30-supplier-review-visibility.md).
+
+- 30/11/2026 · Προστασία οριστικοποιημένης απογραφής κατά την επαναφορά αγοράς. CI και LAB εκκρεμούν. #4386.
 
 - 30/11/2026 · [Καρτέλες και παραστατικό κόστους αρνητικού margin](CHANGES/2026-11-30-negative-margin-invoice-trace.md).
