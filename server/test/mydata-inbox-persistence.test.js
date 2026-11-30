@@ -11,7 +11,7 @@ test("real sync handler uses raw Supplier lookup and writes one draft, including
   const source=await readFile(new URL("../src/routes/commerce-mydata-inbox.js",import.meta.url),"utf8");
   const routes=new Map(),queries=[],writes=[];
   let matchingSupplier=true,alreadyExists=false,pendingOriginals=[],emptyDrafts=[];
-  const acquired=[],prepared=[];
+  const acquired=[],prepared=[],replays=[];
   let companyId="company-one",storeId="store-one",environment="PRODUCTION";
   const tx={
     async $queryRawUnsafe(sql){assert.match(sql,/current_schema/);return [{schema:'public',fence:null}]},
@@ -40,10 +40,10 @@ test("real sync handler uses raw Supplier lookup and writes one draft, including
     async $transaction(callback){return callback(tx)}
   };
   const key="__mydataPersistenceTest";
-  globalThis[key]={assertLifecycleMutation,readLifecycleGeneration,lifecycleMyDataLockKey,lifecycleContext,withLifecycleContext,assertCustomerDemoOutboundAllowed,isCustomerDemoTenant,prisma,myDataXmlDraftProvider,providerOriginalRecoveryLinkPattern,ensureInvoiceCommonDraftSchema:async()=>{},
+  globalThis[key]={assertLifecycleMutation,readLifecycleGeneration,lifecycleMyDataLockKey,lifecycleContext,withLifecycleContext,assertCustomerDemoOutboundAllowed,isCustomerDemoTenant,prisma,replayPanormouNovemberXmlDrafts:async(db,scope)=>{assert.equal(db,tx);replays.push(scope);return 5},myDataXmlDraftProvider,providerOriginalRecoveryLinkPattern,ensureInvoiceCommonDraftSchema:async()=>{},
     prepareMyDataXmlReviewDraft:async(db,row,actor,provider)=>{assert.equal(db,tx);prepared.push({row,actor,provider});return {purchaseOrderId:"draft"}},linkStoredPosInvoicePhotos:async()=>0,acquireOriginal:async(...args)=>{acquired.push(args);return {downloaded:true}},Router:()=>({post(path,...handlers){routes.set(path,handlers.at(-1))},get(){}}),...xmlHelpers};
   const injected=`import crypto from "node:crypto";
-    const {assertLifecycleMutation,readLifecycleGeneration,lifecycleMyDataLockKey,lifecycleContext,withLifecycleContext,assertCustomerDemoOutboundAllowed,isCustomerDemoTenant,prisma,acquireOriginal,myDataXmlDraftProvider,providerOriginalRecoveryLinkPattern,ensureInvoiceCommonDraftSchema,prepareMyDataXmlReviewDraft,linkStoredPosInvoicePhotos,Router,invoiceNodes,invoiceSummary,myDataError,nextPage,unwrapMyDataXml}=globalThis.${key};
+    const {assertLifecycleMutation,readLifecycleGeneration,lifecycleMyDataLockKey,lifecycleContext,withLifecycleContext,assertCustomerDemoOutboundAllowed,isCustomerDemoTenant,prisma,acquireOriginal,replayPanormouNovemberXmlDrafts,myDataXmlDraftProvider,providerOriginalRecoveryLinkPattern,ensureInvoiceCommonDraftSchema,prepareMyDataXmlReviewDraft,linkStoredPosInvoicePhotos,Router,invoiceNodes,invoiceSummary,myDataError,nextPage,unwrapMyDataXml}=globalThis.${key};
     const requireCompanyModule=()=>()=>{};
     const ensureStoreIntegrationSchema=async()=>{};
     const ensureMyDataBranchSchema=async()=>{},hasMyDataBranchMappings=async()=>false,readMyDataBranchForStore=async()=>null;
@@ -117,6 +117,9 @@ test("real sync handler uses raw Supplier lookup and writes one draft, including
     assert.equal(result.created,1);
     assert.equal(prepared.length,3);
     assert.equal(prepared[2].row.storeId,storeId);
+    assert.equal(result.xmlDraftsReplayed,5);
+    assert.equal(replays.length,1);
+    assert.equal(replays[0].companyVat,"088888888");
     storeId="other-store";
     await run();
     assert.equal(prepared.length,3);

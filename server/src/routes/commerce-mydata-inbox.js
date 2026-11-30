@@ -16,7 +16,7 @@ import {invoiceNodes,invoiceRecipientBranch,invoiceSummary,myDataError,nextPage,
 import {myDataHttpError} from "../mydata-http-error.js";
 import {archiveQuery,archiveExportRows,archiveReportHtml} from "../invoice-archive.js";
 import {linkStoredPosInvoicePhotos} from "../lib/pos-unlinked-mydata.js";
-import {acquireOriginal,myDataXmlDraftProvider,prepareMyDataXmlReviewDraft,fetchStaffMyDataInboxOriginal,prefillStoredMyDataDraft,providerOriginalRecoveryLinkPattern} from "../mydata-original.js";
+import {acquireOriginal,myDataXmlDraftProvider,prepareMyDataXmlReviewDraft,replayPanormouNovemberXmlDrafts,fetchStaffMyDataInboxOriginal,prefillStoredMyDataDraft,providerOriginalRecoveryLinkPattern} from "../mydata-original.js";
 import {lifecycleContext,withLifecycleContext} from '../services/store-lifecycle-context.js';
 import {assertLifecycleMutation,readLifecycleGeneration,lifecycleMyDataLockKey} from '../services/store-lifecycle-generation.js';
 
@@ -363,6 +363,10 @@ async function performSync(req,branch=null){
   }
   // Bounded retries only for records received after this feature; no historic mass ingestion.
   const panormouProduction=store.id===panormouStoreId && source==="AADE_MYDATA_PRODUCTION";
+  const xmlDraftsReplayed=panormouProduction&&canPrepareXmlDraft?await prisma.$transaction(async tx=>{
+    await verifyPageWrites(tx);
+    return replayPanormouNovemberXmlDrafts(tx,{companyId:req.user.companyId,storeId:store.id,companyVat,branch,userId:req.user.id});
+  }):0;
   const panormouProviderPattern=panormouProduction?providerOriginalRecoveryLinkPattern({includeExistingImpact:true,storeId:store.id}):null;
   const pending=await prisma.$queryRaw`SELECT m."inboxId" FROM "MyDataInboundDocument" m JOIN "DocumentInbox" i ON i."id"=m."inboxId" AND i."companyId"=m."companyId" AND i."storeId"=m."storeId" WHERE m."companyId"=${req.user.companyId} AND m."storeId"=${store.id} AND m."rawPayload"->>'originalPending'='true' AND i."attachmentId" IS NULL AND i."status"='RECEIVED' AND COALESCE((m."rawPayload"->>'originalAttempts')::int,0)<3
     AND (${receiveFromDate}::date IS NULL OR (m."issueDate">=${receiveFromDate}::date AND m."rawPayload"->>'source'=${source}))
@@ -409,7 +413,7 @@ async function performSync(req,branch=null){
     }
   }
   const message=created.length?`${created.length} νέα παραστατικά μπήκαν στα Πρόχειρα.`:fetched===0?"Η ΑΑΔΕ δεν επέστρεψε εισερχόμενα παραστατικά για αυτή τη σύνδεση και αυτό το διάστημα ΜΑΡΚ.":`Η ΑΑΔΕ επέστρεψε ${fetched} παραστατικά: ${duplicates} υπήρχαν ήδη, ${ignoredVat} δεν ταίριαξαν με το ΑΦΜ εταιρείας, ${missingMark} δεν είχαν ΜΑΡΚ. Δεν δημιουργήθηκε πρόχειρο.`;
-  return {ok:true,environment:integration.environment,fetched,created:created.length,duplicates,ignored,ignoredVat,ignoredBranch,missingMark,documents:created,originalsDownloaded,originalsFailed,existingPhotosLinked,stockUpdated:false,fiscalTransmission:false,message:message+` Πρωτότυπα PDF: ${originalsDownloaded} λήψεις, ${originalsFailed} σε αναμονή/έλεγχο.`};
+  return {ok:true,environment:integration.environment,fetched,created:created.length,duplicates,ignored,ignoredVat,ignoredBranch,missingMark,documents:created,originalsDownloaded,originalsFailed,xmlDraftsReplayed,existingPhotosLinked,stockUpdated:false,fiscalTransmission:false,message:message+` Πρωτότυπα PDF: ${originalsDownloaded} λήψεις, ${originalsFailed} σε αναμονή/έλεγχο.`};
 }
 
 router.post("/documents/mydata/sync",requireCompanyModule("DOCUMENTS"),async(req,res,next)=>{try{
