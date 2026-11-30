@@ -3,7 +3,7 @@ import React, {useEffect, useRef, useState} from 'react';
 const base = '/api/inventory-v2/stocktakes/valuation-report';
 const labels = {SENT:'Το email έγινε αποδεκτό από τον διακομιστή αποστολής.', PARTIAL:'Έγινε αποδεκτό για μέρος των παραληπτών.', FAILED:'Η αποστολή απέτυχε.', UNKNOWN:'Η αποστολή χρειάζεται επιβεβαίωση.', PENDING:'Η αποστολή εκκρεμεί ή χρειάζεται επιβεβαίωση.'};
 const names = {pdf:'PDF', xlsx:'Excel'};
-const date = new Intl.DateTimeFormat('el-GR', {timeZone:'Europe/Athens', dateStyle:'short', timeStyle:'short'});
+const date = new Intl.DateTimeFormat('el-GR', {timeZone:'Europe/Athens', dateStyle:'short', timeStyle:'short', hourCycle:'h23'});
 
 function download(file) {
   const bytes = Uint8Array.from(atob(file.base64), char => char.charCodeAt(0));

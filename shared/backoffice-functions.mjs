@@ -257,6 +257,7 @@ export const backofficeFunctionCatalogue=Object.freeze([
       "reopen",
       "delete",
       "import",
+      "valuation",
       "export",
       "print"
     ]
