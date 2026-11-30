@@ -78,7 +78,7 @@ export async function readSupplierComparison(db,{companyId,storeId,month,compara
           AND po."status" IN ('FINAL','INVOICED') AND pl."productId"=p."id"
       ) original ON d."sourceType"='PURCHASE_ORDER'
       WHERE d."companyId"=${companyId} AND d."storeId"=${storeId}
-        AND (${productIds!==null}::boolean=FALSE OR l."productId"=ANY(${productIds??[]}::text[]))
+        AND (${productIds!==null}::boolean=FALSE OR l."productId"=ANY(${productIds}::text[]))
         AND (NOT ${comparableOnly}::boolean OR l."productId" IN (SELECT "productId" FROM eligible_products))
         AND d."status"='APPROVED' AND d."documentType"='INVOICE'
         AND (${fromDay}::date IS NULL OR (d."documentDate">=${fromDay}::date
