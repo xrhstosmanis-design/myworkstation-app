@@ -137,7 +137,7 @@ export async function enforceBackofficeStaff(db,req,res){
   const inventory=path.match(/^\/api\/backoffice-staff\/inventory\/stores\/([^/]+)\/stocktakes(?:\/([^/]+))?$/);
   if(inventory&&inventory[1]!==storeId)throw staffError();
   const stocktake=path.match(/^\/api\/inventory-v2\/stocktakes\/([^/]+)/);
-  if(stocktake){
+  if(stocktake&&capability!=='inventory.valuation'){
     const rows=await db.$queryRaw`SELECT "id" FROM "Stocktake" WHERE "id"=${stocktake[1]} AND "companyId"=${user.companyId} AND "storeId"=${storeId} LIMIT 1`;
     // A deleted draft can have a durable operation receipt. Its exact scoped
     // writer rechecks live authority and the actor/payload-bound receipt.

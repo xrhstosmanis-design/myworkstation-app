@@ -535,7 +535,7 @@ export default function InventoryV2Center({
           )}
           </>}
           <h4>Απογραφές</h4>
-          {!delegated && <button type="button" disabled={locked} onClick={() => setShowValuation(value => !value)}>
+          {(!delegated || delegated.canValuation) && <button type="button" disabled={locked} onClick={() => setShowValuation(value => !value)}>
             {showValuation ? "Κλείσιμο συγκεντρωτικής αναφοράς" : "Συγκεντρωτική αναφορά"}
           </button>}
           {delegated?.listLoaded && !stocktakes.length && <p>Δεν υπάρχουν διαθέσιμες απογραφές στο κατάστημα.</p>}
@@ -556,7 +556,9 @@ export default function InventoryV2Center({
             <button type="button" disabled={locked||!delegated.pagination.hasNext} onClick={delegated.pagination.onNext}>Επόμενες απογραφές</button>
           </nav>}
         </aside>
-        {!delegated && showValuation ? <InventoryValuationReport api={api} stocktakes={stocktakes} storeId={storeId}/> :
+        {(!delegated || delegated.canValuation) && showValuation ? <InventoryValuationReport api={api}
+          stocktakes={delegated ? stocktakes.map(item => ({...item, storeId:delegated.storeId, storeName:delegated.storeName})) : stocktakes}
+          storeId={storeId}/> :
         <section className="op-box inv2-work">
           {current ? (
             <>
