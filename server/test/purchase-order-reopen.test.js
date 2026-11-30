@@ -61,6 +61,17 @@ test('reopening a counted purchase leaves the finalized stocktake quantities int
   assert.ok(preview.stocktakeProtectedProducts.length>0);
   await assert.rejects(reopen.reopenPurchaseOrder(f.db,actor,'pos',confirmed(preview)),/μεταγενέστερη απογραφή/);
   assert.equal(await f.stock(),stock);
+  const productId=preview.stocktakeProtectedProducts[0].productId;
+  const body={...confirmed(preview),corrections:[{productId,unitCost:0.562083}]};
+  await assert.rejects(reopen.correctCountedPurchaseCosts(f.db,actor,'pos',{...body,corrections:[{productId:'other',unitCost:1}]}),/καταμετρημένα είδη/);
+  const snapshot=()=>f.db.$queryRaw`SELECT (SELECT jsonb_agg(to_jsonb(m) ORDER BY m."id") FROM "StockMovement" m) AS movements,(SELECT jsonb_agg(to_jsonb(d) ORDER BY d."id") FROM "PurchaseDocument" d) AS documents`;
+  const before=await snapshot();
+  const result=await reopen.correctCountedPurchaseCosts(f.db,actor,'pos',body);
+  assert.deepEqual(result.corrections,body.corrections);
+  assert.deepEqual(await snapshot(),before);
+  assert.equal(await f.stock(),stock);
+  await assert.rejects(reopen.correctCountedPurchaseCosts(f.db,actor,'pos',body),/νέα προεπισκόπηση/);
+
  }finally{await f.close()}
 });
 

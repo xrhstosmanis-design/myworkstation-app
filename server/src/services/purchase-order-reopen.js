@@ -108,7 +108,12 @@ async function load(tx,actor,orderId,storeId,capability){
       AND (sl."countedAt" IS NULL OR sl."countedAt">=m."createdAt")
     ORDER BY sl."productId"`,companyId,storeId,movements.map(m=>m.id))
   : [];
- const snapshot={order,postings,stockPostings,documents,lines,documentLines,movements,stocks,pack,payments,...(countedProducts.length?{countedProducts}:{}),...(selectionAudit.length?{selectionAudit}:{})};
+ const costAudit=countedProducts.length
+  ? await raw(tx,`SELECT "id" FROM "StoreOperatorAudit"
+    WHERE "companyId"=$1 AND "storeId"=$2 AND "eventType"='PURCHASE_HISTORICAL_COST_CORRECTED'
+      AND "details"->>'purchaseDocumentId'=$3 ORDER BY "createdAt" DESC,"id" DESC LIMIT 1`,companyId,storeId,postedDocumentId)
+  : [];
+ const snapshot={order,postings,stockPostings,documents,lines,documentLines,movements,stocks,pack,payments,...(countedProducts.length?{countedProducts,costAudit}:{}),...(selectionAudit.length?{selectionAudit}:{})};
  const version=crypto.createHash("sha256").update(JSON.stringify(snapshot)).digest("hex");
  const stockChanges=stocks.map(s=>({productId:s.productId,name:s.productName||s.productId,sku:s.sku||"",before:n(s.currentStock),delta:-quantities.get(s.productId),after:round(n(s.currentStock)-quantities.get(s.productId))}));
  return {snapshot,version,stockChanges,hasPack,document,order,countedProducts};
@@ -126,6 +131,40 @@ async function previewPurchaseOrderTransition(db,actor,orderId,storeId,capabilit
  await authorizeTransition(db,actor,storeId,capability);await ensurePurchaseOrderReopenSchema(db);
  return db.$transaction(async tx=>{await authorizeTransition(tx,actor,storeId,capability);await lockInvoiceStore(tx,actor.companyId,storeId);return preview(await load(tx,actor,orderId,storeId,capability))},{timeout:20000});
 }
+const costCorrectionSchema=reopenSchema.omit({confirmNegativeStock:true}).extend({
+ corrections:z.array(z.object({
+  productId:z.string().min(1).max(160),
+  unitCost:z.number().positive().max(1000000)
+ }).strict()).min(1).max(250)
+});
+
+export async function correctCountedPurchaseCosts(db,actor,orderId,input){
+ const body=costCorrectionSchema.parse(input);
+ const capability="invoices.reopen";
+ await authorizeTransition(db,actor,body.storeId,capability);
+ await ensurePurchaseOrderReopenSchema(db);
+ return db.$transaction(async tx=>{
+  await authorizeTransition(tx,actor,body.storeId,capability);
+  await lockInvoiceStore(tx,actor.companyId,body.storeId);
+  const data=await load(tx,actor,orderId,body.storeId,capability);
+  if(data.order.status!=="INVOICED"||data.version!==body.version)
+   throw fail("Η αγορά άλλαξε. Άνοιξε νέα προεπισκόπηση.");
+  const protectedIds=new Set(data.countedProducts.map(row=>row.productId));
+  const selectedIds=new Set(body.corrections.map(row=>row.productId));
+  if(selectedIds.size!==body.corrections.length||body.corrections.some(row=>!protectedIds.has(row.productId)))
+   throw fail("Επίλεξε μόνο καταμετρημένα είδη του παραστατικού.");
+  const corrections=body.corrections.map(row=>({...row,unitCost:Number(row.unitCost.toFixed(6))}));
+  if(corrections.some(row=>row.unitCost<=0))throw fail("Καταχώρισε θετικό κόστος ανά τεμάχιο.",400);
+  const auditId=crypto.createHash("sha256").update(JSON.stringify([actor.companyId,body.storeId,orderId,body.version,corrections,body.reason])).digest("hex");
+  await run(tx,`INSERT INTO "StoreOperatorAudit" ("id","companyId","storeId","actorId","eventType","details")
+    VALUES ($1,$2,$3,$4,'PURCHASE_HISTORICAL_COST_CORRECTED',$5::jsonb) ON CONFLICT ("id") DO NOTHING`,
+    auditId,actor.companyId,body.storeId,actor.id,JSON.stringify({
+     orderId,purchaseDocumentId:data.document.id,reason:body.reason,corrections
+    }));
+  return {ok:true,corrections,auditId};
+ },{timeout:20000});
+}
+
 export const cancelSchema=reopenSchema;
 export const reopenPurchaseOrder=(db,actor,orderId,input)=>transitionPurchaseOrder(db,actor,orderId,input,"NEW");
 // Owner/authorized-manager void of a posted purchase: same audited inverse-stock transaction as reopen, but the order ends CANCELLED (terminal, not editable).
