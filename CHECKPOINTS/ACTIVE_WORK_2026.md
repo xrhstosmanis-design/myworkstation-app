@@ -1,3 +1,7 @@
+## 30/11/2026 20:29 Europe/Athens — #4393 / Συγκεντρωτική αποτίμηση απογραφών / ASSIGNED /root
+
+Κλάδος υλοποίησης `feat/inventory-valuation-delivery-4393`. Στενή ανάθεση για εξαγωγή PDF/Excel, εκτύπωση, χειροκίνητη αποστολή συνημμένων σε επιλεγμένους παραλήπτες και ιστορικό μόνο της υπάρχουσας συγκεντρωτικής αποτίμησης. [Checkpoint](CHANGES/2026-11-30-inventory-valuation-delivery-claim.md). Αναμονή συγχώνευσης της ανάληψης πριν από αλλαγές εφαρμογής.
+
 ## 30Nov2026 - POS invoice review display and quantity feedback
 
 Owner /root. Compact invoice margin warning and explicit invalid quantity feedback. See CHECKPOINTS/CHANGES/2026-11-30-pos-invoice-review-feedback.md.
