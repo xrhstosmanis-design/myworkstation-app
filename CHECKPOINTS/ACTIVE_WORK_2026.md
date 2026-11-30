@@ -1515,3 +1515,5 @@ Unified Backoffice report buttons, aligned report/search controls,44px targets, 
 30/11/2026 — Agent read-only production UI observation: reused existing signed-in SuperAdmin store session, opened the named store and Financial Reports using visible controls. Actual live screenshot and DOM-backed measurements confirm all three quick buttons on one row,44px height, blue active/white inactive state; report select and search are44px high on the same baseline with10px radius. No input edits, financial writes, grants or email. This is narrow desktop appearance evidence, not financial/report-data correctness or grouped USER acceptance; user acceptance remains pending. Tab preserved on the actual report for review.
 
 - 30/11/2026 · [Καρτέλες και παραστατικό κόστους αρνητικού margin](CHANGES/2026-11-30-negative-margin-invoice-trace.md).
+
+- 30/11/2026 · Κλείσιμο βάρδιας με εκκρεμή τιμολόγια · /root · fix/nonblocking-invoice-shift-close-20261130 · [Ανάληψη και έλεγχοι](CHANGES/2026-11-30-nonblocking-invoice-shift-close.md).

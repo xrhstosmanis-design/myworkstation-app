@@ -85,25 +85,25 @@ async function withCloseForm(run,{write=async()=>({variance:0}),overview=()=>({o
 
 const pending={count:3,missingCount:1,uploadedCount:1,reviewCount:1,fingerprint:'a'.repeat(64),rows:[]};
 const view=p=>({openSession:{id:'shift',openingSafe:0},suggestedOpening:{safe:0},pendingInvoices:p});
-test('mounted pending invoices block close without acknowledgement; counts/status are accurate',async()=>{
+test('mounted pending invoices are visible and allow normal close',async()=>{
  await withCloseForm(async({act,input,choose,submit,writes,closed})=>{
   await choose('PIN');await input(document.querySelector('[name="shift-close-pin"]'),'2468');
-  assert.equal(document.querySelector('.cash-submit').disabled,true);assert.match(document.body.textContent,/Προς ανέβασμα: 1/);assert.match(document.body.textContent,/Απαιτούν έλεγχο: 1/);
+  assert.equal(document.querySelector('.cash-submit').disabled,false);assert.match(document.body.textContent,/Προς ανέβασμα: 1/);assert.match(document.body.textContent,/Απαιτούν έλεγχο: 1/);
   assert.equal(document.querySelector('section[aria-label] input[type=checkbox]'),null);
-  await submit();assert.equal(writes.length,0);assert.equal(closed.length,0);
+  await submit();assert.equal(writes.length,1);assert.equal(closed.length,1);
  },{overview:()=>view(pending)});
 });
-test('actual stale409 refreshes pending state, keeps count confirmation and blocks close',async()=>{
+test('older server pending rejection refreshes state and permits a retry',async()=>{
  let current=null;
  await withCloseForm(async({act,input,choose,submit,writes,closed})=>{
   await choose('PIN');await input(document.querySelector('[name="shift-close-pin"]'),'2468');await submit();
   assert.equal(document.querySelector('[name="shift-close-pin"]').value,'');assert.equal(document.querySelector('.cash-form input[type="checkbox"]').checked,true);assert.equal(document.querySelector('input[required]').value,'0');
   assert.equal(document.querySelector('section[aria-label] input[type=checkbox]'),null);assert.equal(writes.length,1);
-  await input(document.querySelector('[name="shift-close-pin"]'),'1357');await submit();assert.equal(writes.length,1);assert.equal(closed.length,0);
+  await input(document.querySelector('[name="shift-close-pin"]'),'1357');await submit();assert.equal(writes.length,2);assert.equal(closed.length,1);
  },{overview:()=>view(current),write:async(body,index)=>{if(index===1){current=pending;throw Object.assign(new Error('changed'),{code:'MISSING_INVOICES_CONFIRMATION_REQUIRED'})}return {variance:0}}});
 });
 
-test('forced shortage keeps counts after pending409 and blocks forced closure while invoices are pending',async()=>{
+test('forced shortage keeps counts and allows a retry after older server pending rejection',async()=>{
  let current=null;
  await withCloseForm(async({act,input,choose,submit,writes,closed})=>{
   await choose('PIN');await input(document.querySelector('[name="shift-close-pin"]'),'2468');await submit();
@@ -111,7 +111,7 @@ test('forced shortage keeps counts after pending409 and blocks forced closure wh
   await input(document.querySelector('[name="shift-close-pin"]'),'1357');await act(async()=>document.querySelector('.close-shortage').click());
   assert.equal(writes.length,2);assert.equal(writes[1].forceCloseWithShortage,true);assert.equal(document.querySelector('.cash-form input[type="checkbox"]').checked,true);assert.equal(document.querySelector('input[required]').value,'0');assert.equal(document.querySelector('[name="shift-close-pin"]').value,'');assert.equal(document.querySelector('section[aria-label] input[type=checkbox]'),null);assert.equal(document.querySelector('.close-shortage').disabled,true);
   await input(document.querySelector('[name="shift-close-pin"]'),'8642');await act(async()=>document.querySelector('.close-shortage').click());
-  assert.equal(writes.length,2);assert.equal(closed.length,0);
+  assert.equal(writes.length,3);assert.equal(closed.length,1);
  },{overview:()=>view(current),write:async(body,index)=>{if(index===1)throw Error('Βρέθηκε έλλειμμα — επανακαταμέτρηση');if(index===2){current=pending;throw Object.assign(Error('changed pending'),{code:'MISSING_INVOICES_CONFIRMATION_REQUIRED'})}return {variance:-1}}});
 });
 
