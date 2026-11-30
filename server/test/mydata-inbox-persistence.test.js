@@ -12,6 +12,7 @@ test("real sync handler uses raw Supplier lookup and writes one draft, including
   const routes=new Map(),queries=[],writes=[];
   let matchingSupplier=true,alreadyExists=false,pendingOriginals=[],emptyDrafts=[];
   const acquired=[],prepared=[],replays=[];
+  let storeCount=2;
   let companyId="company-one",storeId="store-one",environment="PRODUCTION";
   const tx={
     async $queryRawUnsafe(sql){assert.match(sql,/current_schema/);return [{schema:'public',fence:null}]},
@@ -26,7 +27,7 @@ test("real sync handler uses raw Supplier lookup and writes one draft, including
     async $executeRaw(strings,...values){writes.push({sql:strings.join("?"),values});return 1}
   };
   const prisma={
-    store:{async findFirst(){return {id:storeId,company:{taxId:"088888888"}}}},
+    store:{async findFirst(){return {id:storeId,company:{taxId:"088888888",_count:{stores:storeCount}}}}},
     async $executeRawUnsafe(){return 0},
     async $queryRaw(strings){
       const sql=strings.join("?");
@@ -123,7 +124,12 @@ test("real sync handler uses raw Supplier lookup and writes one draft, including
     storeId="other-store";
     await run();
     assert.equal(prepared.length,3);
-
-
+    storeCount=1;
+    result=await run();
+    assert.equal(prepared.length,4);
+    assert.equal(prepared[3].row.storeId,storeId);
+    assert.equal(prepared[3].provider,"INVOSIGN");
+    assert.equal(result.xmlDraftsReplayed,0);
+    assert.equal(replays.length,1);
   }finally{globalThis.fetch=previousFetch}
 });

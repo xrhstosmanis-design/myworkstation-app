@@ -57,13 +57,14 @@ const megasoftOriginalUrl = new RegExp("^https://" + megasoftOriginalLink + "$")
 // PostgreSQL ARE syntax, with host and paths anchored inside the XML value.
 export const panormouOriginalStoreId = "cmwqvuxrx001is8g4uqlyzwg2";
 
-export function providerOriginalRecoveryLinkPattern({includeExistingImpact = false, includePanormouNovemberEpsilon = false, storeId} = {}) {
+export function providerOriginalRecoveryLinkPattern({includeExistingImpact = false, includePanormouNovemberEpsilon = false, includeOneSign = false, storeId} = {}) {
   return originalRecoveryLinkPattern([
     ...epsilonRecoveryFormats,
     ...(storeId === panormouOriginalStoreId && includePanormouNovemberEpsilon ? [
       "epsilondigital9[.]epsilonnet[.]gr/fd/[a-f0-9]{32}:145",
       "epsilondigital-3rdparte[.]epsilonnet[.]gr/fd/[a-f0-9]{32}:169",
     ] : []),
+    ...(includeOneSign ? ["onesign-api[.]onesys[.]gr/invoice/public/download/[0-9]{1,20}"] : []),
     ...(includeExistingImpact ? ["einvoice[.]impact[.]gr/p/EL[0-9]{9}/[a-f0-9]{40}/[a-f0-9]{32}"] : []),
     "einvoice[.]s1ecos[.]gr/p/EL[0-9]{9}/[a-f0-9]{40}/[a-f0-9]{32}",
     ...(storeId === panormouOriginalStoreId ? ["mydata[.]primer[.]gr/[a-f0-9]{40}"] : []),
@@ -146,7 +147,7 @@ export function originalDownloadUrl(xml,issuerVat,storeId){
     && /^\/iv\/invoice\/download\/([A-Za-z0-9]{4}_[0-9])\/\1~k1~[a-f0-9]{40}~[A-Za-z0-9_-]{43}\/?$/.test(url.pathname);
   const onesign = validIssuer && url.hostname === "onesign-api.onesys.gr"
     && /^\/invoice\/public\/download\/[0-9]{1,20}\/?$/.test(url.pathname);
-  const primer = validIssuer && storeId === panormouOriginalStoreId && url.hostname === "mydata.primer.gr"
+  const primer = validIssuer && url.hostname === "mydata.primer.gr"
     && /^\/[a-f0-9]{40}\/?$/i.test(url.pathname);
   if (url.protocol !== "https:" || url.username || url.password || url.port || url.search || url.hash || !(impact || epsilon || einvoicing || vs || onesign || primer)) {
     throw error("Ο σύνδεσμος απαιτεί διαφορετικό υποστηριζόμενο πάροχο ή δεν συμφωνεί με το ΑΦΜ εκδότη.");

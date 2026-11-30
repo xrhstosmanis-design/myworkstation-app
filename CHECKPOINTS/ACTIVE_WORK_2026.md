@@ -1,3 +1,7 @@
+## 30/11/2026 20:29 Europe/Athens — #4393 / Συγκεντρωτική αποτίμηση απογραφών / ASSIGNED /root
+
+Κλάδος υλοποίησης `feat/inventory-valuation-delivery-4393`. Στενή ανάθεση για εξαγωγή PDF/Excel, εκτύπωση, χειροκίνητη αποστολή συνημμένων σε επιλεγμένους παραλήπτες και ιστορικό μόνο της υπάρχουσας συγκεντρωτικής αποτίμησης. [Checkpoint](CHANGES/2026-11-30-inventory-valuation-delivery-claim.md). Αναμονή συγχώνευσης της ανάληψης πριν από αλλαγές εφαρμογής.
+
 ## 30Nov2026 - POS invoice review display and quantity feedback
 
 Owner /root. Compact invoice margin warning and explicit invalid quantity feedback. See CHECKPOINTS/CHANGES/2026-11-30-pos-invoice-review-feedback.md.
@@ -70,6 +74,10 @@ Retained /root negative-margin owner, branch fix/invoice-vat-table-20261130. Rea
 - 29/11, 15:51 Αθήνας · [Ενεργοποιημένες ρυθμίσεις παραγωγής](CHANGES/2026-11-29-automatic-mail-eight-stores-live.md) και στα οκτώ εμπορικά καταστήματα. Επιβεβαιώθηκαν ταμεία, σύγκριση προμηθευτών, αποτελέσματα προσφορών και απογραφής και ειδοποιήσεις AI. Εκκρεμούν η μηνιαία σύνοψη απογραφής, οι ειδοποιήσεις γραμμών τιμολογίων και η αντίστοιχη πραγματική παράδοση.
 
 - [Ανάληψη και πεδίο αλλαγής](CHANGES/2026-11-28-all-store-automatic-mail-claim.md). BEFORE SOURCE / NOT TESTED.
+
+## 30/11/2026 — Νο 09 · Κεντρική ανάγνωση παρόχων myDATA
+
+Επέκταση του αυτόματου συγχρονισμού για τα ενεργά καταστήματα. [Τεχνική καταγραφή](CHANGES/2026-11-30-central-mydata-providers.md).
 
 ## 28/11/2026 — Νο 09 · Αυτόματα πρόχειρα myDATA στο LAB
 
@@ -1518,5 +1526,7 @@ Unified Backoffice report buttons, aligned report/search controls,44px targets, 
 - 30/11/2026 · [Καρτέλες και παραστατικό κόστους αρνητικού margin](CHANGES/2026-11-30-negative-margin-invoice-trace.md).
 
 - 30/11/2026 · Κλείσιμο βάρδιας με εκκρεμή τιμολόγια · /root · fix/nonblocking-invoice-shift-close-20261130 · [Ανάληψη και έλεγχοι](CHANGES/2026-11-30-nonblocking-invoice-shift-close.md).
+
+- 30/11/2026 · [Επανέναρξη καρτέλας αρνητικού margin](CHANGES/2026-11-30-negative-margin-reopen.md).
 
 - 30/11/2026 · [Άνοιγμα τιμολογίου κόστους](CHANGES/2026-11-30-negative-margin-open-invoice.md).
