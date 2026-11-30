@@ -357,6 +357,10 @@ Total output lines: 860
 
 - [Δοκιμές και κατάσταση](CHANGES/2026-11-29-panormou-epsilon-ocr.md) · 39 τοπικοί έλεγχοι. CI και εγκατάσταση εκκρεμούν.
 
+## 30/11/2026 — Πανόρμου · Επανεπεξεργασία εκκρεμών XML Νοεμβρίου
+
+- [Πεδίο και δοκιμές](CHANGES/2026-11-30-panormou-xml-replay.md). CI και εγκατάσταση εκκρεμούν.
+
 ## 20/11/2026 — SHIFT-CLOSE-SIGNED-LEDGER-01 — bounded pre-source claim
 
 Owner /root, fix/shift-close-return-totals-20261120. Real LAB normal close rejects negative cashSales from returns before transaction. Only bounded close-schema signed ledger fields plus regression and necessary pinned hash; preserve physical-count/PIN/tenant/authoritative-ledger/pending guards and other No5/shared owners. [Claim and exact evidence](CHANGES/2026-11-20-shift-close-signed-ledger.md). Claim4107 merged a2929e8 before source. Source candidate:26targeted+32nativePASS/0FAIL; signed schema only, physical counts/credentials/authoritative transaction unchanged. FullCI/deploy and normalLAB close OPEN.
@@ -1482,5 +1486,10 @@ Owner /root retained. User screenshot is newer real FAIL: main.jsx hard-coded su
 - 30/11/2026 · [Εμφάνιση τιμών προς έλεγχο στη σύγκριση](CHANGES/2026-11-30-supplier-review-visibility.md).
 
 - 30/11/2026 · Προστασία οριστικοποιημένης απογραφής κατά την επαναφορά αγοράς. CI και LAB εκκρεμούν. #4386.
+
+
+## 30/11/2026 — NEGATIVE-MARGIN-WARNINGS-01 / REPORT CONTROL APPEARANCE
+
+Owner /root retained. User requests existing buttons/search styled like Backoffice. Unified three-button row, report selector/search toolbar,44px consistent fields/actions, focus and responsive wrapping; no permissions/readers/writers/query/economics changed. Existing mounted actual entry/report2PASS/0FAIL and production build PASS. Localhost browser preview inaccessible; no visual/USER/LAB PASS claimed. Next exact PR/main CI and guarded installation. [Checkpoint](CHANGES/2026-11-30-financial-report-controls.md).
 
 - 30/11/2026 · [Καρτέλες και παραστατικό κόστους αρνητικού margin](CHANGES/2026-11-30-negative-margin-invoice-trace.md).
