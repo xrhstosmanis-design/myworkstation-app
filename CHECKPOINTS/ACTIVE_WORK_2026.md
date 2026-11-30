@@ -1,3 +1,7 @@
+## 30/11/2026 — Κοινός κανόνας ενημερωτικού PDF μετά από κεντρική ενεργοποίηση
+
+Ρητό νέο αίτημα ιδιοκτήτη, με διευκρίνιση «Και τι κάνει». Προστέθηκε κοινή υποχρέωση για όλες τις σελίδες/λογαριασμούς: κάθε κεντρική ενεργοποίηση λειτουργίας/αλλαγής χρήσης συνοδεύεται από απλό PDF για χειριστές και ιδιοκτήτες, με τι κάνει, ποιοι το χρησιμοποιούν, πού βρίσκεται, βήματα, παράδειγμα και ουσιαστικές οδηγίες. AGENTS.md και COMMON_WORK_RULE.md συμφωνούν. Μόνο κανόνας τεκμηρίωσης/παράδοσης· καμία αλλαγή εφαρμογής, τιμών, αποθέματος, δικαιωμάτων ή email. Checkpoint CHANGES/2026-11-30-central-activation-operator-pdf-rule.md. Άλλοι owners/scopes διατηρούνται.
+
 ## 30Nov2026 - Shared BackOffice and POS shelf labels - SOURCE / AWAITING CI
 
 Retained owner /root. Claim #4384 merged 34ee27d. Archive toolbar opens the shared label dialog for the selected store with delegated products.print gating. Frontend build, Chromium 50-scan fixture and five focused tests passed locally. Full CI, release and physical print remain open. See CHECKPOINTS/CHANGES/2026-11-30-backoffice-shelf-labels.md.
