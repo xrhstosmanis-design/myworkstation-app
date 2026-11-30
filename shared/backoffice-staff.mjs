@@ -172,7 +172,7 @@ export const staffPermissionSections=Object.freeze([
     {key:'stock.read',label:'Προβολή κινήσεων αποθήκης',description:'Βλέπει τις κινήσεις, τις ποσότητες και το απόθεμα είδους στο επιλεγμένο κατάστημα.',requires:['products.read']},
     {key:'inventory.duplicates.read',label:'Έλεγχος διπλοεγγραφών αποθήκης',description:'Βλέπει πιθανά διπλά ενεργά είδη και το απόθεμά τους στο επιλεγμένο κατάστημα.'},
     {key:'products.read',label:'Προβολή ειδών',description:'Βλέπει είδη, τιμές, κόστος και απόθεμα του καταστήματος.'},
-    {key:'products.print',label:'Εκτύπωση τρέχουσας σελίδας ειδών',description:'Εκτυπώνει τα εμφανιζόμενα είδη του επιλεγμένου καταστήματος.',requires:['products.read']},
+    {key:'products.print',label:'Εκτύπωση ειδών και ετικετών',description:'Εκτυπώνει τα εμφανιζόμενα είδη και τις ετικέτες του επιλεγμένου καταστήματος.',requires:['products.read']},
     {key:'products.edit',label:'Επεξεργασία καρτέλας είδους',description:'Επεξεργάζεται την πλήρη καρτέλα είδους. Τα κοινά στοιχεία προϊόντος ισχύουν σε όλα τα καταστήματα που το διαθέτουν.',requires:['products.read']},
     {key:'products.price-edit',label:'Αλλαγή λιανικής στο κατάστημα',description:'Αλλάζει τη λιανική ενεργού είδους μόνο στο επιλεγμένο κατάστημα.',requires:['products.read']},
     {key:'products.create',label:'Νέο είδος',description:'Δημιουργεί πλήρη καρτέλα στο επιλεγμένο κατάστημα.',requires:['products.read']},
@@ -349,7 +349,7 @@ export function staffRequestCapability(method,path,body={},query={}){
   if(method==='GET'&&/^\/api\/(?:transactions|cash)\/stores\/[^/]+\/overview$/.test(path))return 'sales.read';
   if(method==='GET'&&/^\/api\/store-pos\/stores\/[^/]+\/sales\/recent$/.test(path))return 'sales.read';
   if(method==='GET'&&path==='/api/inventory-archive/duplicates')return 'inventory.duplicates.read';
-  if((method==='GET'&&path==='/api/inventory-archive')||(method==='POST'&&path==='/api/inventory-archive/export-xlsx'))return 'products.read';
+  if((method==='GET'&&['/api/inventory-archive','/api/inventory-archive/shelf-labels'].includes(path))||(method==='POST'&&path==='/api/inventory-archive/export-xlsx'))return 'products.read';
   if((method==='GET'&&path==='/api/owner-products/catalog')||
     (method==='GET'&&/^\/api\/owner-products\/[^/]+\/(?:details|composition)$/.test(path))||
     (method==='PATCH'&&/^\/api\/owner-products\/[^/]+\/card$/.test(path))||

@@ -1,6 +1,7 @@
 import {inventoryPurchaseUnitCostSql} from "../lib/inventory-purchase-unit-cost.js";
 import {Prisma} from "@prisma/client";
 import {productCardVatOptions} from '../lib/product-card-vat.js';
+import {getStoreLabelSettings} from "../services/store-label-settings.js";
 import {requireStaffGrant} from '../services/backoffice-staff-access.js';
 import {Router} from "express";
 import {prisma} from "../prisma.js";
@@ -137,6 +138,32 @@ router.get("/duplicates", async (req, res, next) => {
   } catch (error) {
     next(error);
   }
+});
+
+router.get("/shelf-labels",async(req,res,next)=>{
+  try{
+    if(scope?.kind==="POS_INVENTORY")return res.sendStatus(403);
+    const parsed=z.object({storeId:z.string().trim().min(1),barcode:z.string().regex(/^\d{13}$/).optional()}).safeParse(req.query);
+    if(!parsed.success)return res.status(400).json({error:"Επίλεξε κατάστημα και σκάναρε έγκυρο barcode."});
+    const {storeId,barcode}=parsed.data;
+    const {companyId}=req.user;
+    if(req.user.staffAccess===true&&(storeId!==req.user.storeId||!req.staffGrant?.capabilities?.includes("products.print")))return res.status(403).json({error:"Δεν επιτρέπεται εκτύπωση ετικετών για αυτό το κατάστημα."});
+    const store=await prisma.store.findFirst({where:{id:storeId,companyId,active:true},select:{id:true}});
+    if(!store)return res.status(404).json({error:"Δεν βρέθηκε ενεργό κατάστημα."});
+    if(!barcode)return res.json({storeId,settings:await getStoreLabelSettings(companyId,storeId)});
+
+    const matches=await prisma.$queryRaw`
+      SELECT p."id" AS "productId",p."name" AS "productName",p."sku",
+        COALESCE(pb."salePrice",sp."salePrice",p."salePrice",0) AS price
+      FROM "ProductBarcode" pb
+      JOIN "Product" p ON p."id"=pb."productId" AND p."companyId"=${companyId} AND p."active"=true
+      JOIN "StoreProduct" sp ON sp."productId"=p."id" AND sp."storeId"=${storeId} AND sp."active"=true
+      WHERE pb."barcode"=${barcode}
+      LIMIT 2
+    `;
+    if(matches.length!==1)return res.status(404).json({error:"Ο κωδικός δεν αντιστοιχεί σε ένα ενεργό είδος του καταστήματος."});
+    res.json({storeId,label:{...matches[0],barcode,price:Number(matches[0].price)}});
+  }catch(error){next(error)}
 });
 
 router.get("/",async(req,res,next)=>{

@@ -1,3 +1,7 @@
+## 30Nov2026 - Shared BackOffice and POS shelf labels - SOURCE / AWAITING CI
+
+Retained owner /root. Claim #4384 merged 34ee27d. Archive toolbar opens the shared label dialog for the selected store with delegated products.print gating. Frontend build, Chromium 50-scan fixture and five focused tests passed locally. Full CI, release and physical print remain open. See CHECKPOINTS/CHANGES/2026-11-30-backoffice-shelf-labels.md.
+
 ## 30Nov2026 - Central POS shelf label batches - SOURCE / AWAITING CI
 
 Retained shelf label owner /root. Claim #4382 merged fffdb45. Shared 14.5pt fitted descriptions and selected-store POS scan list for 1-50 labels, with one print command after all images decode. Frontend build and four focused checks passed locally. Full CI, deployment and physical print remain open. See CHECKPOINTS/CHANGES/2026-11-30-shelf-label-batch.md.
