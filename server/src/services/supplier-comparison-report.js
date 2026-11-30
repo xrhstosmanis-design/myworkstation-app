@@ -17,7 +17,7 @@ function comparisonPackOverrides(storeId) {
   ));
 }
 
-export async function readSupplierComparison(db,{companyId,storeId,month,comparableOnly=false}) {
+export async function readSupplierComparison(db,{companyId,storeId,month,comparableOnly=false,productIds=null}) {
     if (month !== undefined && (typeof month !== "string" || !/^[1-9]\d{3}-(0[1-9]|1[0-2])$/.test(month))) {
       throw Object.assign(new Error("Μη έγκυρος μήνας"), {status:400});
     }
@@ -78,6 +78,7 @@ export async function readSupplierComparison(db,{companyId,storeId,month,compara
           AND po."status" IN ('FINAL','INVOICED') AND pl."productId"=p."id"
       ) original ON d."sourceType"='PURCHASE_ORDER'
       WHERE d."companyId"=${companyId} AND d."storeId"=${storeId}
+        AND (${productIds!==null}::boolean=FALSE OR l."productId"=ANY(${productIds}::text[]))
         AND (NOT ${comparableOnly}::boolean OR l."productId" IN (SELECT "productId" FROM eligible_products))
         AND d."status"='APPROVED' AND d."documentType"='INVOICE'
         AND (${fromDay}::date IS NULL OR (d."documentDate">=${fromDay}::date
