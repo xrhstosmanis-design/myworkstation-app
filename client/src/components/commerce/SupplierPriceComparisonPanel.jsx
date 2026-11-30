@@ -13,16 +13,43 @@ export default function SupplierPriceComparisonPanel({api,storeId}){
   const [page,setPage]=useState(1);
   const request=useRef(0);
   const [exportError,setExportError]=useState("");
+  const [emailFile,setEmailFile]=useState(null);
+  const [preparingEmail,setPreparingEmail]=useState(false);
+  async function comparisonFile(){
+    const params=new URLSearchParams({storeId,comparableOnly:"1",format:"xlsx",basis,search:query.trim()});
+    const result=await api(`/api/commerce/supplier-price-comparison?${params}`);
+    const bytes=Uint8Array.from(atob(result.data),c=>c.charCodeAt(0));
+    return new File([bytes],"supplier-comparison.xlsx",{type:"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"});
+  }
+  function downloadComparison(file){
+    const url=URL.createObjectURL(file);
+    const link=document.createElement("a");
+    link.href=url;
+    link.download=file.name;
+    link.click();
+    setTimeout(()=>URL.revokeObjectURL(url),1000);
+  }
   async function exportExcel(){
     setExportError("");
-    try{
-      const params=new URLSearchParams({storeId,comparableOnly:"1",format:"xlsx",basis,search:query.trim()});
-      const result=await api(`/api/commerce/supplier-price-comparison?${params}`);
-      const bytes=Uint8Array.from(atob(result.data),c=>c.charCodeAt(0));
-      const url=URL.createObjectURL(new Blob([bytes],{type:"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"}));
-      const link=document.createElement("a");link.href=url;link.download="supplier-comparison.xlsx";link.click();
-      setTimeout(()=>URL.revokeObjectURL(url),1000);
-    }catch(e){setExportError(e.message);}
+    try{downloadComparison(await comparisonFile());}
+    catch(e){setExportError(e.message);}
+  }
+  async function prepareEmail(){
+    setExportError("");
+    setEmailFile(null);
+    setPreparingEmail(true);
+    try{setEmailFile({file:await comparisonFile(),storeId,query,basis,rows});}
+    catch(e){setExportError(e.message);}
+    finally{setPreparingEmail(false);}
+  }
+  const preparedFile=emailFile&&emailFile.storeId===storeId&&emailFile.query===query&&emailFile.basis===basis&&emailFile.rows===rows
+    ?emailFile.file:null;
+  const subject="MyWorkStation · Σύγκριση Προμηθευτών";
+  const draftLink=`mailto:?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent("Σας στέλνω τη σύγκριση προμηθευτών από το MyWorkStation.")}`;
+  const canShareFile=preparedFile&&navigator.share&&navigator.canShare?.({files:[preparedFile]});
+  async function shareComparison(){
+    try{await navigator.share({files:[preparedFile],title:subject});}
+    catch(e){if(e.name!=="AbortError")setExportError("Η κοινοποίηση απέτυχε. Μπορείς να κατεβάσεις το Excel και να το επισυνάψεις στο email.");}
   }
   const load=async()=>{
     const current=++request.current;
@@ -72,7 +99,12 @@ export default function SupplierPriceComparisonPanel({api,storeId}){
   const currentPage=Math.min(page,pages);
   const visible=products.slice((currentPage-1)*PAGE_SIZE,currentPage*PAGE_SIZE);
   return <section className="commerce-box supplier-comparison" aria-label="Σύγκριση Προμηθευτών">
-    <div className="supplier-comparison-head"><div><h3>Σύγκριση Προμηθευτών</h3><p>Κόστος ανά κοινή μονάδα από εγκεκριμένες αγορές του επιλεγμένου καταστήματος.</p></div><div className="supplier-comparison-actions"><button className="commerce-primary" disabled={loading||!storeId} onClick={load}>Ανανέωση σύγκρισης</button><button type="button" disabled={!products.length} onClick={exportExcel}>Excel</button><button type="button" disabled={!products.length} onClick={printComparison}>PDF / Εκτύπωση</button></div></div>
+    <div className="supplier-comparison-head"><div><h3>Σύγκριση Προμηθευτών</h3><p>Κόστος ανά κοινή μονάδα από εγκεκριμένες αγορές του επιλεγμένου καταστήματος.</p></div><div className="supplier-comparison-actions"><button className="commerce-primary" disabled={loading||!storeId} onClick={load}>Ανανέωση σύγκρισης</button><button type="button" disabled={!products.length} onClick={exportExcel}>Excel</button><button type="button" disabled={!products.length} onClick={printComparison}>PDF / Εκτύπωση</button><button type="button" disabled={!products.length||preparingEmail} onClick={prepareEmail}>{preparingEmail?"Ετοιμάζεται το Excel…":"Προετοιμασία email"}</button></div></div>
+    {preparedFile&&<div className="supplier-comparison-actions" role="group" aria-label="Προετοιμασία email σύγκρισης">
+      {canShareFile&&<button type="button" onClick={shareComparison}>Κοινοποίηση Excel</button>}
+      <button type="button" onClick={()=>downloadComparison(preparedFile)}>Λήψη Excel για επισύναψη</button>
+      <a href={draftLink}>Άνοιγμα προσχεδίου email</a>
+    </div>}
     <div className="supplier-comparison-filters">
       <label>Προϊόν, κωδικός ή προμηθευτής<input value={query} onChange={e=>{setQuery(e.target.value);setPage(1)}} placeholder="Αναζήτηση στη σύγκριση"/></label>
       <label>Βάση σύγκρισης<select value={basis} onChange={e=>{setBasis(e.target.value);setPage(1)}}><option value="lastCost">Τελευταία αγορά ανά προμηθευτή</option><option value="bestCost">Χαμηλότερη ιστορική τιμή</option></select></label>

@@ -45,6 +45,24 @@ test("supplier comparison production panel: isolated React/DOM acceptance",async
     input.dispatchEvent(new dom.window.Event("input",{bubbles:true}));
   });
   try{
+    await t.test("prepares a filtered email draft without sending or retaining stale results",async()=>{
+      const paths=[];
+      await mount(async path=>{
+        paths.push(path);
+        return path.includes("format=xlsx")?{data:"UEs="}:pair;
+      },"store A");
+      await search("FIX-29");
+      const button=[...dom.window.document.querySelectorAll("button")].find(node=>text(node)==="Προετοιμασία email");
+      await click(button);
+      const params=new URL(paths.at(-1),dom.window.location.href).searchParams;
+      assert.equal(params.get("storeId"),"store A");
+      assert.equal(params.get("search"),"FIX-29");
+      assert.equal(params.get("format"),"xlsx");
+      assert.match(dom.window.document.querySelector('a[href^="mailto:"]').href,/^mailto:\?subject=/);
+      await search("άλλο είδος");
+      assert.equal(dom.window.document.querySelector('a[href^="mailto:"]'),null);
+      assert.equal(paths.length,2);
+    });
     await t.test("two suppliers: correct EUR/percent differences and distinct historical documents",async()=>{
       const calls=[];await mount(async path=>{calls.push(path);return pair;},"store & A");
       assert.equal(calls[0],"/api/commerce/supplier-price-comparison?storeId=store+%26+A&comparableOnly=1");
