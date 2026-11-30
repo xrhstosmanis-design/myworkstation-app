@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import {prepareMyDataXmlReviewDraft,myDataXmlDraftProvider,originalDownloadUrl,verifyOriginalText,fetchOriginalPdf,acquireOriginal,panormouOriginalStoreId} from "../src/mydata-original.js";
+import {prepareMyDataXmlReviewDraft,myDataXmlDraftProvider,originalDownloadUrl,verifyOriginalText,fetchOriginalPdf,acquireOriginal,panormouOriginalStoreId,providerOriginalRecoveryLinkPattern} from "../src/mydata-original.js";
 
 test("Megasoft appends the PDF suffix to the exact InvoiceLink query value", () => {
   const link = "https://invoicelink.megasoft.gr/invoiceinspect/qr?QrCode=" + "A".repeat(100);
@@ -280,4 +280,18 @@ test("XML intake records a single review draft without an original attachment or
   assert.equal(writes.some(sql=>/DocumentAttachment|AiReaderJob|StoreTransaction|StockMovement/.test(sql)),false);
   assert.equal((await run()).purchaseOrderId,orderId);
   assert.equal(writes.filter(sql=>sql.startsWith('INSERT INTO "PurchaseOrder"')).length,1);
+});
+
+test("November Panormou recovery admits the exact two already supported Epsilon formats", () => {
+  const options = {storeId:panormouOriginalStoreId,includePanormouNovemberEpsilon:true};
+  const pattern = settings => new RegExp(providerOriginalRecoveryLinkPattern(settings)
+    .replaceAll("[[:alnum:]_]", "[a-z0-9_]").replaceAll("[[:space:]]", "\\s"),"i");
+  for(const [host,format] of [["epsilondigital9.epsilonnet.gr","145"],["epsilondigital-3rdparte.epsilonnet.gr","169"]]){
+    const link = `https://${host}/fd/${"a".repeat(32)}:${format}`;
+    const xml = `<downloadingInvoiceUrl>${link}</downloadingInvoiceUrl>`;
+    assert.match(xml,pattern(options));
+    assert.doesNotMatch(xml,pattern({storeId:panormouOriginalStoreId}));
+    assert.doesNotMatch(xml,pattern({...options,storeId:"other"}));
+    assert.equal(originalDownloadUrl(xml,"099999999"),link+"/pdf");
+  }
 });
