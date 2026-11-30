@@ -31,6 +31,8 @@ export default function PosOrderSuggestions({api,store,operator,open,onOpen,onCl
  const [quantities,setQuantities]=useState({});
  const [packs,setPacks]=useState({});
  const [removed,setRemoved]=useState({});
+ const [itemQuery,setItemQuery]=useState(''),[itemResults,setItemResults]=useState([]),[itemId,setItemId]=useState(''),[itemQty,setItemQty]=useState('1');
+ const [addOpen,setAddOpen]=useState(false),[itemsSearched,setItemsSearched]=useState(false);
  const [history,setHistory]=useState(null),[restoredAt,setRestoredAt]=useState('');
  const restored=useRef(null);
  const [allowed,setAllowed]=useState(false),[data,setData]=useState(null),[error,setError]=useState(''),[busy,setBusy]=useState(false),[q,setQ]=useState('');
@@ -49,7 +51,7 @@ export default function PosOrderSuggestions({api,store,operator,open,onOpen,onCl
  },[api,store.id,open,allowed]);
  useEffect(()=>{
   if(restored.current===request){restored.current=null;return;}
-  setRestoredAt('');setQuantities({});setPacks({});setRemoved({});setData(null);if(!open||!allowed||dirty){setBusy(false);return;}let live=true;const id=generation.current;setBusy(true);setError('');setMessage('');setAttempted('');
+  setAddOpen(false);setItemResults([]);setItemId('');setItemQuery('');setItemQty('1');setRestoredAt('');setQuantities({});setPacks({});setRemoved({});setData(null);if(!open||!allowed||dirty){setBusy(false);return;}let live=true;const id=generation.current;setBusy(true);setError('');setMessage('');setAttempted('');
   const params=new URLSearchParams(request);
   api(`/api/pos-order-suggestions/stores/${encodeURIComponent(store.id)}/proposal?${params}`).then(r=>{if(!live||id!==generation.current)return;if(r.storeId!==store.id||!Array.isArray(r.rows))throw Error('Δεν επιβεβαιώθηκε το κατάστημα.');setData(r);setRecipients(current=>current||r.supplier?.email||'')}).catch(e=>{if(live&&id===generation.current)setError(e.message)}).finally(()=>{if(live&&id===generation.current)setBusy(false)});
   return()=>{live=false};
@@ -75,6 +77,25 @@ export default function PosOrderSuggestions({api,store,operator,open,onOpen,onCl
   const previous=removed[id]?.quantity;
   setRemoved(current=>{const next={...current};delete next[id];return next});
   setQuantities(current=>{const next={...current};if(previous===undefined)delete next[id];else next[id]=previous;return next});
+ };
+ const manageItem=async event=>{
+  event.preventDefault();
+  if(!data?.reportId||sendingRef.current)return;
+  const id=generation.current,root=`/api/pos-order-suggestions/stores/${encodeURIComponent(store.id)}/proposal-items`;
+  const adding=event.nativeEvent.submitter?.value==='add';
+  sendingRef.current=true;setSending(true);setError('');setMessage('');
+  try{
+   if(adding){
+    const report=await api(root,{method:'POST',body:JSON.stringify({reportId:data.reportId,productId:itemId,quantity:Number(itemQty)})});
+    if(id!==generation.current)return;
+    setData(report);setQ('');setItemId('');setAddOpen(false);setMessage('Το είδος προστέθηκε στην πρόταση.');
+   }else{
+    const {items}=await api(root+'?'+new URLSearchParams({search:itemQuery.trim()}));
+    if(id!==generation.current)return;
+    setItemsSearched(true);setItemResults(items.filter(item=>!data.rows.some(row=>row.productId===item.id)));setItemId('');
+   }
+  }catch(error){if(id===generation.current)setError(error.message)}
+  finally{if(id===generation.current){sendingRef.current=false;setSending(false)}}
  };
  const draftAction=async(action)=>{
   if(sendingRef.current||busy)return;
@@ -148,6 +169,17 @@ export default function PosOrderSuggestions({api,store,operator,open,onOpen,onCl
    <button type="button" disabled={sending||busy} onClick={()=>draftAction('load')}>Άνοιγμα πρόχειρου</button>
    <button type="button" disabled={sending||busy} onClick={()=>history?setHistory(null):draftAction('history')}>{history?'Κλείσιμο ιστορικού':'Ιστορικό αποστολών'}</button>
   </div>
+  <button type="button" disabled={!data?.reportId||dirty||sending||attempted===data?.reportId} onClick={()=>setAddOpen(value=>!value)}>Προσθήκη είδους</button>
+  {addOpen&&data&&<form className="pos-order-proposals-filters" onSubmit={manageItem}>
+   <label>Όνομα ή κωδικός είδους<input maxLength="100" value={itemQuery} onChange={event=>{setItemQuery(event.target.value);setItemsSearched(false);setItemResults([]);setItemId('')}} disabled={sending}/></label>
+   <button type="submit" value="search" formNoValidate disabled={sending||itemQuery.trim().length<2}>Αναζήτηση είδους</button>
+   {itemsSearched&&itemResults.length===0&&<p role="status">Δεν βρέθηκαν διαθέσιμα είδη εκτός της πρότασης.</p>}
+   <label>Είδος<select required value={itemId} onChange={event=>setItemId(event.target.value)} disabled={sending}>
+    <option value="">Επίλεξε είδος</option>{itemResults.map(item=><option key={item.id} value={item.id}>{item.name} · {item.sku}</option>)}
+   </select></label>
+   <label>Ποσότητα<input required type="number" min="0.0001" max="100000000" step="0.0001" value={itemQty} onChange={event=>setItemQty(event.target.value)} disabled={sending}/></label>
+   <button type="submit" value="add" disabled={sending||!itemId}>Προσθήκη στην πρόταση</button>
+  </form>}
   {restoredAt&&<p role="status">Πρόχειρο της {new Date(restoredAt).toLocaleString('el-GR',{timeZone:'Europe/Athens',hourCycle:'h23'})}. Εμφανίζονται οι ποσότητες και οι τιμές της αποθήκευσης.</p>}
   {history&&<section aria-label="Ιστορικό αποστολών">
    {!history.length?<p>Δεν υπάρχουν καταγεγραμμένες αποστολές.</p>:<ul>{history.map((entry,index)=><li key={index}>

@@ -59,13 +59,15 @@ export async function readPosOrderProposal(db,scope){
   if(scope.supplierId&&!supplier)throw proposalError(404,'Δεν βρέθηκε ενεργός προμηθευτής του καταστήματος.');
   const proposal=await readOrderSuggestions(tx,{...scope,requireReceiptTiming:true});
   let rows=proposal.rows;
-  if(supplier){
+  const manual=scope.manualProductId;
+  if(manual)rows=rows.filter(row=>row.productId===manual);
+  if(supplier&&!manual){
    const matches=await tx.$queryRaw`SELECT p."id" FROM "Product" p JOIN "StoreProduct" sp ON sp."productId"=p."id" AND sp."storeId"=${scope.storeId} AND sp."active"=TRUE WHERE p."companyId"=${scope.companyId} AND p."active"=TRUE AND (
     EXISTS(SELECT 1 FROM "PurchaseDocumentLine" l JOIN "PurchaseDocument" d ON d."id"=l."purchaseDocumentId" WHERE l."productId"=p."id" AND d."companyId"=${scope.companyId} AND d."storeId"=${scope.storeId} AND d."supplierId"=${supplier.id} AND d."status"='APPROVED' AND d."documentType"='INVOICE' AND l."quantity">0)
     OR EXISTS(SELECT 1 FROM "PurchaseOrderLine" l JOIN "PurchaseOrder" o ON o."id"=l."orderId" WHERE l."productId"=p."id" AND o."companyId"=${scope.companyId} AND o."storeId"=${scope.storeId} AND o."supplierId"=${supplier.id} AND o."status"='FINAL' AND o."awaitingInvoice"=FALSE AND l."quantity">0))`;
    const ids=new Set(matches.map(x=>x.id));rows=rows.filter(r=>ids.has(r.productId));
   }
-  const candidates=rows.filter(row=>row.suggestedQuantity>0||row.suggestedQuantity==null);
+  const candidates=rows.filter(row=>manual||row.suggestedQuantity>0||row.suggestedQuantity==null);
   const purchases=candidates.length?await tx.$queryRaw`
    WITH receipt_costs AS (
     SELECT l."productId",s."id" AS "supplierId",s."name" AS "supplierName",
@@ -135,7 +137,7 @@ export async function readPosOrderProposal(db,scope){
     warnings:[...row.warnings,...(conflict?['Η τελευταία αγορά γράφει τεμάχιο με ίδια τιμή κιβωτίου. Η εκτίμηση χρησιμοποιεί την προηγούμενη καταγεγραμμένη συσκευασία. Επιβεβαίωσε πριν την αποστολή.']:[])]};
   });
   const alarmState=await readWeeklyStockAlarmState(tx,scope);
-  return {...proposal,supplierMinimumAvailable:minimumSchema?.ready===true,storeName:scope.storeName,period:scope.period,supplier,rows:rows.filter(r=>r.suggestedQuantity>0||r.suggestedQuantity==null).sort((a,b)=>b.urgency-a.urgency||(a.daysRemaining??Infinity)-(b.daysRemaining??Infinity)),supplierBasis:'STORE_PURCHASE_HISTORY',automaticAlarm:alarmState.enabled,alarmState};
+  return {...proposal,supplierMinimumAvailable:minimumSchema?.ready===true,storeName:scope.storeName,period:scope.period,supplier,rows:rows.filter(r=>manual||r.suggestedQuantity>0||r.suggestedQuantity==null).sort((a,b)=>b.urgency-a.urgency||(a.daysRemaining??Infinity)-(b.daysRemaining??Infinity)),supplierBasis:'STORE_PURCHASE_HISTORY',automaticAlarm:alarmState.enabled,alarmState};
  },{isolationLevel:'RepeatableRead',timeout:30000});
 }
 export function createPosProposalSnapshots({now=()=>Date.now(),ttl=600000,maxEntries=20,maxBytes=16777216}={}){
