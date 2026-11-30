@@ -1,3 +1,7 @@
+## 30Nov2026 - POS invoice review display and quantity feedback
+
+Owner /root. Compact invoice margin warning and explicit invalid quantity feedback. See CHECKPOINTS/CHANGES/2026-11-30-pos-invoice-review-feedback.md.
+
 ## 30Nov2026 - Staff invoice margin preflight
 
 Production SQLSTATE 25006 verified. Delegated preflight preserves grant locks and store filters. Focused regression passed; CI and release pending. See CHECKPOINTS/CHANGES/2026-11-30-staff-invoice-margin-read.md.

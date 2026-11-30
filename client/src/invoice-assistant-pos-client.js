@@ -23,6 +23,7 @@ const printedReviewIssue=line=>{
   const fields=["quantity","unitCost","discount1","discount2","discount3","exciseTotal","vatRate","netAmount","grossAmount","stockUnitsPerInvoiceUnit"];
   const missing=fields.filter(field=>String(line[field]??"").trim()===""||!Number.isFinite(number(line[field])));
   if(missing.length)return `Λείπουν ή δεν είναι αριθμοί: ${missing.map(field=>labels[field]||field).join(", ")}.`;
+  if(number(line.quantity)<=0)return "Η ποσότητα τιμολογίου πρέπει να είναι μεγαλύτερη από 0.";
   if(number(line.stockUnitsPerInvoiceUnit)<1||!Number.isInteger(number(line.stockUnitsPerInvoiceUnit)))return "Έλεγξε τα τεμάχια ανά συσκευασία.";
   const amounts=rowAmounts(line);
   if(Math.abs(amounts.net-number(line.netAmount))>0.05)return "Η ποσότητα × τιμή μετά τις εκπτώσεις δεν συμφωνεί με την καθαρή αξία γραμμής.";
@@ -299,6 +300,14 @@ export async function openPosInvoiceAssistant(orderId,order,onComplete,request=n
           return;
         }
         if(!quantityState().allowed){setApplyStatus("Επίλεξε όλες τις γραμμές που έλεγξες και επιβεβαίωσε τη διαφορά συνολικής ποσότητας πριν από την εφαρμογή.");return}
+        const invalidQuantityIndex=working.findIndex(row=>!Number.isFinite(number(row.quantity))||number(row.quantity)<=0);
+        if(invalidQuantityIndex!==-1){
+          const input=printedArea.querySelector(`[data-row="${invalidQuantityIndex}"][data-field="quantity"]`);
+          input?.focus();
+          input?.scrollIntoView?.({block:"nearest",inline:"nearest"});
+          setApplyStatus(`Γραμμή ${working[invalidQuantityIndex].sequence}: Η ποσότητα τιμολογίου πρέπει να είναι αριθμός μεγαλύτερος από 0. Έλεγξέ την στο πρωτότυπο.`);
+          return;
+        }
         const currentGross=working.reduce((sum,line)=>sum+rowAmounts(line).gross,0);
         if(printedTotal===null||Math.abs(currentGross-printedTotal)>0.05){setApplyStatus("Οι υπολογισμένες γραμμές δεν συμφωνούν με το τυπωμένο πληρωτέο εντός 0,05 €. Διόρθωσε πρώτα τις αξίες.");return}
         let chosen=[...proposals.querySelectorAll("[data-change]:checked")].map(node=>valid[Number(node.dataset.change)]);
@@ -307,7 +316,7 @@ export async function openPosInvoiceAssistant(orderId,order,onComplete,request=n
         const edited=[...printedArea.querySelectorAll("[data-edit-select]:checked")].map(node=>working[Number(node.dataset.editSelect)]);
         const rowPatches=new Map();
         for(const row of edited){
-          if(!validPrinted(row,true)){const issue=printedReviewIssue({...row,confidence:"certain"});const input=printedArea.querySelector(`[data-row="${working.indexOf(row)}"][data-field="${issue.includes("τεμάχια ανά συσκευασία")?"stockUnitsPerInvoiceUnit":issue.includes("μονάδα")?"invoiceUnit":issue.includes("περιγραφή")?"description":issue.includes("ποσότητα")?"quantity":issue.includes("εκπτώσεις")?"discount1":issue.includes("ΦΠΑ")?"vatRate":"unitCost"}"]`);input?.focus();input?.scrollIntoView?.({block:"nearest",inline:"nearest"});setApplyStatus(`Γραμμή ${row.sequence}: ${issue} Διόρθωσε το επισημασμένο πεδίο και ξαναπάτησε μεταφορά.`);return}
+          if(!validPrinted(row,true)){const issue=printedReviewIssue({...row,confidence:"certain"});const input=printedArea.querySelector(`[data-row="${working.indexOf(row)}"][data-field="${issue.includes("τεμάχια ανά συσκευασία")?"stockUnitsPerInvoiceUnit":issue.includes("μονάδα")?"invoiceUnit":issue.includes("περιγραφή")?"description":issue.toLocaleLowerCase("el-GR").includes("ποσότητα")?"quantity":issue.includes("εκπτώσεις")?"discount1":issue.includes("ΦΠΑ")?"vatRate":"unitCost"}"]`);input?.focus();input?.scrollIntoView?.({block:"nearest",inline:"nearest"});setApplyStatus(`Γραμμή ${row.sequence}: ${issue} Διόρθωσε το επισημασμένο πεδίο και ξαναπάτησε μεταφορά.`);return}
           if(!row.matchingLineId){const previous=additions.findIndex(line=>line.sequence===row.sequence);if(previous>=0)additions[previous]=row;else additions.push(row);continue}
           const before=lineById.get(row.matchingLineId);if(!before){setApplyStatus("Η γραμμή του πρόχειρου άλλαξε. Άνοιξε ξανά τον βοηθό.");return}
           const patch={};for(const field of editableFields){const value=row[field];if(field==="supplierCode"||field==="description"||field==="invoiceUnit"){if(String(value??"")!==String(before[field]??""))patch[field]=value}else if(Math.abs(number(value)-number(before[field]))>0.000001)patch[field]=number(value)}
