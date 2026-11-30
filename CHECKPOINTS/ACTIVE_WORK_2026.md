@@ -83,6 +83,8 @@ Owner /root / feat/sales-product-search-actions-20261128, same page continuation
 
 ## 27/11/2026 — Διανομή υπογεγραμμένου Android Chat 0.1.19 — LAB
 
+- 30/11/2026 · [Αποθήκευση ανανέωσης σύνδεσης Android Chat](CHANGES/2026-11-30-android-chat-session-write.md).
+
 - 28/11/2026 · [Υπογεγραμμένο Android Chat 0.1.20](CHANGES/2026-11-28-android-chat-020-publication.md).
 
 Δημοσίευση του ελεγμένου APK από το signing run 46067143226. [Checkpoint](CHANGES/2026-11-27-chat-android-019-distribution.md).
@@ -830,8 +832,6 @@ Price audit opens a pricing card with VAT-exclusive Margin and Markup, plus the 
 
 ## 19/11/2026 — Νο 16 · Chat καταστημάτων / #4028
 
-- 30/11/2026 · [Αποθήκευση ανανέωσης σύνδεσης Android Chat](CHANGES/2026-11-30-android-chat-session-write.md).
-
 - 29/11/2026 · [Ημερομηνία φωτογραφιών ταμείου στο Android](CHANGES/2026-11-29-android-cash-photo-date.md).
 - [Υπογεγραμμένο Android Chat 0.1.21](CHANGES/2026-11-29-android-chat-021-publication.md).
 
@@ -1488,3 +1488,8 @@ Owner /root retained. User screenshot is newer real FAIL: main.jsx hard-coded su
 - 30/11/2026 · [Εμφάνιση τιμών προς έλεγχο στη σύγκριση](CHANGES/2026-11-30-supplier-review-visibility.md).
 
 - 30/11/2026 · Προστασία οριστικοποιημένης απογραφής κατά την επαναφορά αγοράς. CI και LAB εκκρεμούν. #4386.
+
+
+## 30/11/2026 — NEGATIVE-MARGIN-WARNINGS-01 / REPORT CONTROL APPEARANCE
+
+Owner /root retained. User requests existing buttons/search styled like Backoffice. Unified three-button row, report selector/search toolbar,44px consistent fields/actions, focus and responsive wrapping; no permissions/readers/writers/query/economics changed. Existing mounted actual entry/report2PASS/0FAIL and production build PASS. Localhost browser preview inaccessible; no visual/USER/LAB PASS claimed. Next exact PR/main CI and guarded installation. [Checkpoint](CHANGES/2026-11-30-financial-report-controls.md).
