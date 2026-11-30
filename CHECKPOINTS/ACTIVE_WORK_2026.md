@@ -1,3 +1,19 @@
+## 30/11/2026 — Invoice/margin incident · OWNER CONFIRMED
+
+Owner reply after installed22d42f1 and LAB opening/report checks: «Είναι οκ..». Limited user confirmation of the reported incident correction; prior physical-operator acceptance reminder is superseded only for this reported issue. No new terminal/operator/save/financial/stock/monthly-mail evidence was supplied; wider scopes and peer owners remain unchanged. Checkpoint CHANGES/2026-11-30-invoice-vat-table-regression.md; invoice manual synchronized. No repeat transaction requested.
+
+## 30/11/2026 — Margin report: installed selected-store read observed
+
+Retained /root. User asks about margin after invoice read fix. Same installed22d42f1, authenticated SuperAdmin at selected LAB: Financial Reports → Είδη με αρνητικό margin returned3rows/1page normally, current cost/net-retail/difference/margin and native item options. No price/stock/save/mail operation. Read-availability observation only; actual POS operator, financial source completeness and monthly delivery remain open. Checkpoint CHANGES/2026-11-30-invoice-vat-table-regression.md; invoice manual adds this narrow navigation.
+
+## 30/11/2026 — Invoice matching VAT read regression · INSTALLED / operator acceptance OPEN
+
+Retained /root. PR4377 merged22d42f1; full exact PR46371352881/main46374416192 SUCCESS (7543serverPASS/0FAIL/4existingSKIP,8backupPASS; all5jobs). Guarded deployment46376398152 SUCCESS, Render dep-dc6ik85g1s2s73cms6a0 LIVE; independent exact health22d42f1. Actual SuperAdmin LAB existing FINAL invoice opened, matching search and VAT/category controls loaded; returned without saving. Before/after1line/net0.4750/gross0.5890/FINAL unchanged; original updatedAt retained. Manual documents this limited read/open/cancel observation. Actual Diadoxou operator save/financial/stock acceptance NOT TESTED; no broader Gate/role closure or peer scope change. [Checkpoint](CHANGES/2026-11-30-invoice-vat-table-regression.md). Next: physical POS refresh and operator confirmation, without invoice/payment replay.
+
+# 30/11/2026 — Invoice matching VAT relation regression / AWAITING CI AND RELEASE
+
+Retained /root negative-margin owner, branch fix/invoice-vat-table-20261130. Real user FAIL at Diadoxou: invoice opening returns internal error. Runtime82e4808, Render logs30Nov07:03:15UTC: PostgreSQL42P01 relation VatDepartment does not exist, readOrderDetail purchase-orders.js278. Canonical existing table is ManagementVatDepartment; three new margin reads and three synthetic fixtures used the wrong name. Bounded correction changes only those relation names, preserving company/store joins and original economics/writers. Existing assignment retained; other invoice/permission/report owners unchanged. No schema/data/stock/payment/grant change or transaction replay. Checkpoint CHANGES/2026-11-30-invoice-vat-table-regression.md. No LAB/USER PASS.
+
 ## 29/11/2026 — Νο 7–9 · Κλείδωμα στην εφαρμογή των δύο αναφορών του LAB · ASSIGNED /root
 
 [Καταγραφή πηγής και δοκιμών](CHANGES/2026-11-29-report-installer-lock-retry-source.md). Ο προέλεγχος στην παραγωγή πέρασε. Η εφαρμογή σταμάτησε στο κλείδωμα της εγγραφής LAB, με διατήρηση του V4. Η τοπική διόρθωση επαναλαμβάνει μόνο το συγκεκριμένο παροδικό σφάλμα. Εκκρεμούν πλήρες CI και επαλήθευση στο LAB.
@@ -1443,5 +1459,7 @@ POS/invoice warnings, Financial Reports negative-margin search/native Warehouse 
 ## 29/11/2026 — NEGATIVE-MARGIN-WARNINGS-01 / SUPER ADMIN ENTRY REGRESSION
 
 Owner /root retained. User screenshot is newer real FAIL: main.jsx hard-coded support report modes to only destructions/self-consumption. Added only the installed negative-margin mode; no sales exposure or grant change. Actual App-to-report selected-store regression reproduced missing button before fix, now all OWNER-support/SUPER_ADMIN/OWNER entries pass. Focused7PASS/0FAIL; full exact CI/release pending. No financial/stock/mail mutation or LAB PASS. Next full CI and guarded release. [Checkpoint](CHANGES/2026-11-29-negative-margin-super-admin-entry.md).
+
+- 30/11/2026 · [Χειροκίνητη προσθήκη είδους στην πρόταση](CHANGES/2026-11-30-manual-proposal-item.md).
 
 - 30/11/2026 · [Εμφάνιση τιμών προς έλεγχο στη σύγκριση](CHANGES/2026-11-30-supplier-review-visibility.md).

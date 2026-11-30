@@ -51,6 +51,36 @@ export function createPosOrderSuggestionsRouter({db=defaultPrisma,read=readPosOr
  const draftId=req=>'pos-proposal-draft:'+createHash('sha256').update(JSON.stringify(scope(req))).digest('hex');
  const editsSchema={reportId:z.string().uuid(),search:z.string().max(200).default(''),
   packs:z.record(z.string().max(16)).default({}),quantities:z.record(z.number().finite().min(0).max(100000000)).default({})};
+ router.get('/stores/:storeId/proposal-items',admission,moduleGuard,handler(async(req,res)=>{
+  const search=z.string().trim().min(2).max(100).parse(req.query.search);
+  const {companyId,storeId}=scope(req);
+  const items=await db.$queryRaw`
+   SELECT p."id",p."name",p."sku" FROM "Product" p
+   JOIN "StoreProduct" sp ON sp."productId"=p."id" AND sp."storeId"=${storeId}
+   WHERE p."companyId"=${companyId} AND p."active" AND sp."active" AND p."trackStock"
+    AND (strpos(lower(p."name"),lower(${search}))>0 OR strpos(lower(p."sku"),lower(${search}))>0)
+   ORDER BY p."name",p."id" LIMIT 30`;
+  await recheck(req);res.json({items});
+ }));
+ router.post('/stores/:storeId/proposal-items',admission,moduleGuard,handler(async(req,res)=>{
+  const input=z.object({reportId:z.string().uuid(),productId:z.string().min(1).max(200),
+   quantity:z.number().positive().max(100000000)}).strict().parse(req.body);
+  const entry=snapshots.get(input.reportId,scope(req));
+  if(entry.state!=='ready')throw fail(409,'Αυτή η πρόταση έχει ήδη απόπειρα αποστολής.');
+  if(entry.report.rows.some(row=>row.productId===input.productId))throw fail(409,'Το είδος υπάρχει ήδη στην πρόταση.');
+  const now=clock(),parsed=parsePosProposalOptions({...entry.report.options,...entry.report.period,supplierId:entry.report.supplier?.id||''},now);
+  const result=await read(db,{...scope(req),...parsed,storeName:req.posProposalStore.name,now,manualProductId:input.productId});
+  const item=result.rows.find(row=>row.productId===input.productId);
+  if(!item)throw fail(404,'Το είδος δεν είναι διαθέσιμο στο κατάστημα.');
+  let row;
+  try{[row]=applyProposalQuantities({rows:[item]},{[item.productId]:input.quantity}).rows}
+  catch(error){throw fail(422,error.message)}
+  await recheck(req);
+  if(entry.state!=='ready')throw fail(409,'Αυτή η πρόταση έχει ήδη απόπειρα αποστολής.');
+  const report={...entry.report,draftSendKey:entry.report.draftSendKey||input.reportId,rows:[...entry.report.rows,{...row,packOptions:[]}]};
+  const snapshot=snapshots.create(report,scope(req));
+  res.json({...snapshot.report,reportId:snapshot.id});
+ }));
  router.put('/stores/:storeId/draft',admission,moduleGuard,handler(async(req,res)=>{
   const input=z.object(editsSchema).strict().parse(req.body);
   const entry=snapshots.get(input.reportId,scope(req));
