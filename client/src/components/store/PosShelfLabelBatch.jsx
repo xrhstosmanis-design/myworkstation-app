@@ -2,16 +2,19 @@ import React, {useEffect, useRef, useState} from "react";
 import {barcodeCartProduct} from "../../utils/pos-scanner.js";
 import {isValidEan13, writeEan13LabelBatch} from "../../utils/ean13-label.js";
 
-export default function PosShelfLabelBatch({api, storeId, scanCatalog, audit, onClose}) {
+export default function PosShelfLabelBatch({api, storeId, scanCatalog, lookupLabel, loadConfig, audit, onClose}) {
   const dialog = useRef(null);
   const pending = useRef(null);
+  const scanQueue = useRef(Promise.resolve());
+  const scope = useRef(0);
+  const [waiting, setWaiting] = useState(0);
   const [rows, setRows] = useState([]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
 
   useEffect(() => {
     dialog.current.showModal();
-    return () => pending.current?.close();
+    return () => {scope.current++; pending.current?.close();};
   }, []);
 
   function addScan(event) {
@@ -20,7 +23,27 @@ export default function PosShelfLabelBatch({api, storeId, scanCatalog, audit, on
     const barcode = input.value.trim();
     input.select();
     if (!barcode || busy) return;
-    if (rows.length >= 50) return setError("Η λίστα έχει ήδη 50 ετικέτες.");
+    if (rows.length + waiting >= 50) return setError("Η λίστα έχει ήδη 50 ετικέτες.");
+    if (lookupLabel) {
+      if (!isValidEan13(barcode)) return setError("Σκάναρε barcode με έγκυρο EAN-13.");
+      input.value = "";
+      setError("");
+      setWaiting(count => count + 1);
+      const currentScope = scope.current;
+      scanQueue.current = scanQueue.current.then(async () => {
+        if (scope.current !== currentScope) return;
+        try {
+          const label = await lookupLabel(barcode);
+          if (label?.barcode !== barcode) throw Error("Δεν επιβεβαιώθηκε το είδος της ετικέτας.");
+          if (scope.current === currentScope) setRows(current => [...current, label]);
+        } catch (err) {
+          if (scope.current === currentScope) setError(`${barcode} · ${err.message}`);
+        } finally {
+          if (scope.current === currentScope) setWaiting(count => count - 1);
+        }
+      });
+      return;
+    }
     const product = scanCatalog.exact(barcode, {complete:true});
     if (!product) return setError("Ο κωδικός δεν αντιστοιχεί σε ένα είδος του καταστήματος.");
     if (!isValidEan13(barcode)) return setError(`Το «${product.name}» χρειάζεται έγκυρο EAN-13 για αυτή την ετικέτα.`);
@@ -34,18 +57,18 @@ export default function PosShelfLabelBatch({api, storeId, scanCatalog, audit, on
   }
 
   async function printBatch() {
-    if (!rows.length || pending.current) return;
+    if (!rows.length || waiting || pending.current) return;
     const popup = window.open("", "_blank", "width=620,height=640");
     if (!popup) return setError("Ο browser μπλόκαρε την προεπισκόπηση.");
     pending.current = popup;
     setBusy(true);
     setError("");
     try {
-      const config = await api(`/api/store-pos/stores/${encodeURIComponent(storeId)}/label-settings`);
+      const config = loadConfig ? await loadConfig() : await api(`/api/store-pos/stores/${encodeURIComponent(storeId)}/label-settings`);
       if (pending.current !== popup || popup.closed) return;
       writeEan13LabelBatch(popup, rows, config.settings, {printWhenReady:true});
       for (const {barcode, productId, productName, sku} of rows) {
-        void audit("LABEL_PREVIEW_OPENED", {barcode, productId, productName, sku:sku || null, source:"BATCH"});
+        void audit?.("LABEL_PREVIEW_OPENED", {barcode, productId, productName, sku:sku || null, source:"BATCH"});
       }
     } catch (err) {
       popup.close();
@@ -65,7 +88,7 @@ export default function PosShelfLabelBatch({api, storeId, scanCatalog, audit, on
       <button type="submit" disabled={busy}>Προσθήκη</button>
     </form>
     {error && <p role="alert">{error}</p>}
-    <p role="status">{rows.length} / 50 ετικέτες</p>
+    <p role="status">{rows.length} / 50 ετικέτες{waiting > 0 && ` · αναζήτηση ${waiting} κωδικών`}</p>
     <ol style={{maxHeight:"35vh", overflowY:"auto"}}>
       {rows.map((row, index) => <li key={index}>
         {row.productName} · {Number(row.price).toLocaleString("el-GR", {style:"currency", currency:"EUR"})}{" "}
@@ -73,6 +96,6 @@ export default function PosShelfLabelBatch({api, storeId, scanCatalog, audit, on
       </li>)}
     </ol>
     <button type="button" onClick={onClose}>Κλείσιμο</button>{" "}
-    <button type="button" disabled={busy || !rows.length} onClick={printBatch}>Εκτύπωση όλων</button>
+    <button type="button" disabled={busy || waiting > 0 || !rows.length} onClick={printBatch}>Εκτύπωση όλων</button>
   </dialog>;
 }
