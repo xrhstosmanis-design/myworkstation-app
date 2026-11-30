@@ -1531,3 +1531,8 @@ Unified Backoffice report buttons, aligned report/search controls,44px targets, 
 - 30/11/2026 · [Επανέναρξη καρτέλας αρνητικού margin](CHANGES/2026-11-30-negative-margin-reopen.md).
 
 - 30/11/2026 · [Άνοιγμα τιμολογίου κόστους](CHANGES/2026-11-30-negative-margin-open-invoice.md).
+
+
+## 30/11/2026 — NEGATIVE-MARGIN-WARNINGS-01 / FOLLOW-UP VERIFICATION
+
+Owner /root retained. User confirmed appearance only. Exact live18613da bounded existing suites11PASS/0FAIL/0SKIP; no financial writes. Read-only Platform Admin confirms selected store MONTHLY allowed and two active recipients; no actual monthly delivery or Manager/POS business PASS claimed. POS is at existing personal card/PIN login; next action user sign-in then read-only inspection. Prisma CLI telemetry attempt was rejected by approval review and not retried; unaffected checks completed with existing dependencies. Preserve No19 cache/auth ownership. [Checkpoint](CHANGES/2026-11-30-negative-margin-followup-verification.md).
