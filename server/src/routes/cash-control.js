@@ -631,7 +631,6 @@ router.post("/sessions/:sessionId/close",route(async(req,res)=>{
     const authentication=await verifyShiftCloseCredential(tx,req.user,session,body);
     if(!authentication.ok)return {authFailed:authentication};
     const pendingInvoices=await checkClosePendingInvoices(tx,{companyId:req.user.companyId,storeId:session.storeId,user:req.user,session});
-    if(pendingInvoices.confirmationRequired)return {pendingInvoiceConfirmationRequired:true,pendingInvoices};
     // KAT_SAFE_VAULT_CLOSE_ALERT_V1
     const previousSafe=money(session.openingSafe),safeDelta=Number((body.safe-previousSafe).toFixed(2)),safeReason=String(body.safeReason||"").trim();
     if(safeDelta < -0.009 && safeReason.length < 3){const error=new Error(`Το Χρηματοκιβώτιο μειώθηκε από ${previousSafe.toFixed(2)} € σε ${body.safe.toFixed(2)} €. Απαιτείται αιτιολογία πριν κλείσει η βάρδια.`);error.status=409;throw error}
@@ -660,7 +659,6 @@ router.post("/sessions/:sessionId/close",route(async(req,res)=>{
   });
   if(!closeResult)return res.status(409).json({error:"Η βάρδια έχει ήδη κλείσει ή δεν είναι πλέον ενεργή. Δεν δημιουργήθηκε δεύτερο κλείσιμο ή email."});
   if(closeResult.authFailed)return res.status(closeResult.authFailed.status).json({code:closeResult.authFailed.code,error:closeResult.authFailed.error});
-  if(closeResult.pendingInvoiceConfirmationRequired)return res.status(409).json({code:"MISSING_INVOICES_CONFIRMATION_REQUIRED",error:"Υπάρχουν εκκρεμότητες τιμολογίων. Σύνδεσε τα παραστατικά με τις υπάρχουσες πληρωμές πριν κλείσεις τη βάρδια.",pendingInvoices:closeResult.pendingInvoices});
   if(closeResult.recountRequired)return res.status(409).json({code:"SHIFT_RECOUNT_REQUIRED",error:`Βρέθηκε έλλειμμα ${Number(closeResult.shortage).toFixed(2)} €. Θέλεις να ξαναμετρήσεις; Πάτησε ΝΑΙ για επανακαταμέτρηση ή ΟΧΙ για κλείσιμο της βάρδιας με καταγεγραμμένο έλλειμμα. Η απόπειρα και τα ποσά καταγράφηκαν στα Συμβάντα.`,...closeResult});
   const {closed,storeId,safeChange,attendanceSync}=closeResult;
   const [store,owners]=await Promise.all([prisma.store.findFirst({where:{id:storeId,companyId:req.user.companyId},select:{name:true,responsibleEmail:true}}),prisma.user.findMany({where:{companyId:req.user.companyId,role:"OWNER"},select:{email:true}})]);
