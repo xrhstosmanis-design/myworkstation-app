@@ -40,7 +40,7 @@ function useReport(api, storeId, params, version) {
     ? response : {loading:true};
 }
 
-export default function StoreFinancialReports({api,store,version=0,allowedModes=Object.keys(modes)}) {
+export default function StoreFinancialReports({api,store,version=0,onOpenCostInvoice,allowedModes=Object.keys(modes)}) {
   const today = greeceDateInput();
   const [requestedMode,setMode] = useState('monthly');
   const enabledModes=Object.keys(modes).filter(key=>allowedModes.includes(key));
@@ -109,7 +109,7 @@ export default function StoreFinancialReports({api,store,version=0,allowedModes=
         </select>
       </label>}
     </div>}
-    {mode==='negative-margin'&&<NegativeMarginReport key={store.id} api={api} storeId={store.id} version={version} filterControls={reportChoice}/>}
+    {mode==='negative-margin'&&<NegativeMarginReport key={store.id} api={api} storeId={store.id} version={version} filterControls={reportChoice} onOpenCostInvoice={onOpenCostInvoice}/>}
     {!range&&mode!=='negative-margin'&&<p role="status">Επίλεξε έγκυρη περίοδο.</p>}
     {(options.loading||detail.loading)&&<p role="status">Φόρτωση αναφοράς…</p>}
     {(options.error||detail.error)&&<p role="alert">{options.error||detail.error}</p>}
