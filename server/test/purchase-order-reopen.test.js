@@ -27,6 +27,7 @@ async function fixture(){
  await f.db.$executeRawUnsafe(`INSERT INTO "User" VALUES('owner','c')`);
  await f.db.$executeRawUnsafe('CREATE TABLE "Stocktake" ("id" text PRIMARY KEY,"companyId" text,"storeId" text,"status" text)');
  await f.db.$executeRawUnsafe('CREATE TABLE "StocktakeLine" ("stocktakeId" text,"productId" text,"countedQuantity" numeric,"countedAt" timestamptz)');
+ await f.db.$executeRawUnsafe('ALTER TABLE "StockMovement" ADD COLUMN "createdAt" timestamptz DEFAULT NOW()');
  await reopen.ensurePurchaseOrderReopenSchema(f.db);
 
  const packHandlers=await handlers('../src/routes/purchase-order-unresolved-guard.js',f.db);
@@ -143,7 +144,6 @@ test('native registered HTTP reopen routes enforce actor/scope and perform one c
 
 test('native actual inventory ledger SQL reconciles full reopened history without synthetic double subtraction or false duplicate cycles',{skip:!isolatedInvoiceDb()},async()=>{
  const f=await fixture();try{
-  await f.db.$executeRawUnsafe('ALTER TABLE "StockMovement" ADD COLUMN "createdAt" timestamptz DEFAULT NOW()');
   await f.db.$executeRawUnsafe('ALTER TABLE "User" ADD COLUMN "fullName" text');
   for(const [name,columns] of Object.entries({Sale:'"id" text,"companyId" text,"storeId" text,"status" text,"source" text',SaleLine:'"id" text,"saleId" text,"productId" text,"quantity" numeric',OnlineOrder:'"id" text,"companyId" text,"storeId" text,"status" text',OnlineOrderLine:'"id" text,"orderId" text,"productId" text,"quantity" numeric',PreparationRecipeLine:'"companyId" text,"productId" text,"automatic" boolean,"ingredientProductId" text,"quantity" numeric'}))await f.db.$executeRawUnsafe(`CREATE TABLE "${name}"(${columns})`);
   await f.db.$executeRawUnsafe(`INSERT INTO "StockMovement"("id","storeId","productId","movementType","quantity","sourceType","sourceId") VALUES('opening','s','p','OPENING',10,'INITIAL','initial')`);
