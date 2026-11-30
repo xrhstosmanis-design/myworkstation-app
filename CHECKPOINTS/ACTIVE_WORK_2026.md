@@ -115,6 +115,7 @@ ASSIGNED /root. INSTALLED: source #4308, green full PR/main CI; exact healthy ru
 - 29/11/2026 · Νο 5 · [Επανεκχώρηση προβολών προμηθευτών και πελατών](CHANGES/2026-11-29-no5-party-reads.md).
 - 29/11/2026 · Νο 5 · [Επανεκχώρηση εταιρικών αναφορών Ιδιοκτήτη](CHANGES/2026-11-29-no5-owner-report-reads.md).
 - 29/11/2026 · Νο 5 · [Επανεκχώρηση προβολών εταιρικών ρυθμίσεων](CHANGES/2026-11-29-no5-config-reads.md).
+- 30/11/2026 · Νο 5 · [Επανεκχώρηση εταιρικών λειτουργικών αναφορών](CHANGES/2026-11-30-no5-operational-report-reads.md).
 
 Branch `feat/financial-consumption-20261127`. Explicit owner request: Καταστροφές and Ιδιοκατανάλωση INSIDE existing Οικονομικές αναφορές; purchase and sale values, SuperAdmin/Owner and separately authorized Manager; monthly analysis in the existing monthly store email and configured recipients. Owner approved publication in this existing public repository on 27/11 after the disclosure question.
 
