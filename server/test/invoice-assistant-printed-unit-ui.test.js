@@ -53,3 +53,11 @@ test("HARIBO 13-row fixture retains 55 printed pieces, discounts and accepted ce
   assert.equal(validPrinted({...rows[0],description:""},true),false);
   assert.equal(validPrinted({...rows[0],stockUnitsPerInvoiceUnit:"0"},true),false);
 });
+
+test("invalid invoice quantities report the quantity instead of a net amount mismatch",()=>{
+  for(const quantity of ['0','-2','2τ']){
+    const line={...base,invoiceUnit:'PIECE',quantity};
+    assert.equal(validPrinted(line,true),false);
+    assert.match(printedReviewIssue(line),/ποσότητα/i);
+  }
+});

@@ -1,3 +1,11 @@
+## 30/11/2026 20:29 Europe/Athens — #4393 / Συγκεντρωτική αποτίμηση απογραφών / ASSIGNED /root
+
+Κλάδος υλοποίησης `feat/inventory-valuation-delivery-4393`. Στενή ανάθεση για εξαγωγή PDF/Excel, εκτύπωση, χειροκίνητη αποστολή συνημμένων σε επιλεγμένους παραλήπτες και ιστορικό μόνο της υπάρχουσας συγκεντρωτικής αποτίμησης. [Checkpoint](CHANGES/2026-11-30-inventory-valuation-delivery-claim.md). Αναμονή συγχώνευσης της ανάληψης πριν από αλλαγές εφαρμογής.
+
+## 30Nov2026 - POS invoice review display and quantity feedback
+
+Owner /root. Compact invoice margin warning and explicit invalid quantity feedback. See CHECKPOINTS/CHANGES/2026-11-30-pos-invoice-review-feedback.md.
+
 ## 30Nov2026 - Staff invoice margin preflight
 
 Production SQLSTATE 25006 verified. Delegated preflight preserves grant locks and store filters. Focused regression passed; CI and release pending. See CHECKPOINTS/CHANGES/2026-11-30-staff-invoice-margin-read.md.
@@ -67,6 +75,10 @@ Retained /root negative-margin owner, branch fix/invoice-vat-table-20261130. Rea
 
 - [Ανάληψη και πεδίο αλλαγής](CHANGES/2026-11-28-all-store-automatic-mail-claim.md). BEFORE SOURCE / NOT TESTED.
 
+## 30/11/2026 — Νο 09 · Κεντρική ανάγνωση παρόχων myDATA
+
+Επέκταση του αυτόματου συγχρονισμού για τα ενεργά καταστήματα. [Τεχνική καταγραφή](CHANGES/2026-11-30-central-mydata-providers.md).
+
 ## 28/11/2026 — Νο 09 · Αυτόματα πρόχειρα myDATA στο LAB
 
 Συνέχεια της ανάθεσης 09 για Parochos.gr και iNVOsign. Τοπική υλοποίηση από XML και έλεγχοι. Εγκατάσταση και δοκιμή LAB εκκρεμούν. [Checkpoint](CHANGES/2026-11-28-mydata-provider-xml-drafts.md).
@@ -121,6 +133,7 @@ ASSIGNED /root. INSTALLED: source #4308, green full PR/main CI; exact healthy ru
 - 29/11/2026 · Νο 5 · [Επανεκχώρηση προβολών εταιρικών ρυθμίσεων](CHANGES/2026-11-29-no5-config-reads.md).
 - 30/11/2026 · Νο 5 · [Επανεκχώρηση εταιρικών λειτουργικών αναφορών](CHANGES/2026-11-30-no5-operational-report-reads.md).
 - 30/11/2026 · Νο 5 · [Επανεκχώρηση αναφορών αποθέματος και παραστατικών](CHANGES/2026-11-30-no5-inventory-report-reads.md).
+- 30/11/2026 · Νο 5 · [Επανεκχώρηση υπόλοιπων εταιρικών αναφορών](CHANGES/2026-11-30-no5-remaining-report-reads.md).
 
 Branch `feat/financial-consumption-20261127`. Explicit owner request: Καταστροφές and Ιδιοκατανάλωση INSIDE existing Οικονομικές αναφορές; purchase and sale values, SuperAdmin/Owner and separately authorized Manager; monthly analysis in the existing monthly store email and configured recipients. Owner approved publication in this existing public repository on 27/11 after the disclosure question.
 
@@ -353,6 +366,10 @@ Total output lines: 860
 ## 28/11/2026 — Πανόρμου · Ανάκτηση PDF Νοεμβρίου
 
 - [Πεδίο αλλαγής και δοκιμές](CHANGES/2026-11-28-panormou-november-pdf-recovery.md) · PR #4342, 23 τοπικοί έλεγχοι. CI και εγκατάσταση εκκρεμούν.
+
+## 30/11/2026 — Πανόρμου · Μορφές Epsilon 145 και 169
+
+- [Πεδίο και δοκιμές](CHANGES/2026-11-30-panormou-epsilon-recovery-formats.md). CI και εγκατάσταση εκκρεμούν.
 
 ## 29/11/2026 — Πανόρμου · Ταυτοποίηση PDF Epsilon Digital
 
@@ -753,6 +770,7 @@ Release checkpoint: `CHECKPOINTS/CHANGES/2026-11-17-pos-packs-cash-returns-relea
 [Checkpoint](CHANGES/2026-11-27-prepaid-expenses-by-shift.md). Εκκρεμεί LAB.
 
 - 30/11/2026 · [Αποθήκευση ανανέωσης σύνδεσης Android Chat](CHANGES/2026-11-30-android-chat-session-write.md).
+- [Android Chat 0.1.22 · Προετοιμασία έκδοσης](CHANGES/2026-11-30-android-chat-022-build.md).
 
 
 ## 24/11/2026 - Price catalog product card - LAB pending
@@ -1508,4 +1526,9 @@ Unified Backoffice report buttons, aligned report/search controls,44px targets, 
 
 - 30/11/2026 · [Καρτέλες και παραστατικό κόστους αρνητικού margin](CHANGES/2026-11-30-negative-margin-invoice-trace.md).
 
+- 30/11/2026 · Κλείσιμο βάρδιας με εκκρεμή τιμολόγια · /root · fix/nonblocking-invoice-shift-close-20261130 · [Ανάληψη και έλεγχοι](CHANGES/2026-11-30-nonblocking-invoice-shift-close.md).
+
+- 30/11/2026 · [Επανέναρξη καρτέλας αρνητικού margin](CHANGES/2026-11-30-negative-margin-reopen.md).
+
+- 30/11/2026 · [Άνοιγμα τιμολογίου κόστους](CHANGES/2026-11-30-negative-margin-open-invoice.md).
 - 30/11/2026 · Διόρθωση μόνο ιστορικού κόστους καταμετρημένων αγορών · #4386. CI και LAB εκκρεμούν.

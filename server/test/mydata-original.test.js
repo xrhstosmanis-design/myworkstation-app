@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import {prepareMyDataXmlReviewDraft,myDataXmlDraftProvider,originalDownloadUrl,verifyOriginalText,fetchOriginalPdf,acquireOriginal,panormouOriginalStoreId} from "../src/mydata-original.js";
+import {prepareMyDataXmlReviewDraft,myDataXmlDraftProvider,originalDownloadUrl,verifyOriginalText,fetchOriginalPdf,acquireOriginal,panormouOriginalStoreId,providerOriginalRecoveryLinkPattern} from "../src/mydata-original.js";
 
 test("Megasoft appends the PDF suffix to the exact InvoiceLink query value", () => {
   const link = "https://invoicelink.megasoft.gr/invoiceinspect/qr?QrCode=" + "A".repeat(100);
@@ -31,9 +31,7 @@ test("Primer follows only the provider's exact same-invoice PDF redirect", async
   }, reader);
   assert.deepEqual(calls,[[source+"/pdf","manual"],[target,"error"]]);
   assert.deepEqual(result.bytes,bytes);
-  await assert.rejects(fetchOriginalPdf({...invoice,storeId:"other-store"}, async () => {
-    assert.fail("provider must not be contacted for another store");
-  }, reader), /διαφορετικό υποστηριζόμενο πάροχο/);
+  assert.equal(originalDownloadUrl(invoice.rawPayload.xml,invoice.issuerVat,"other-store"), source+"/pdf");
   for (const location of [target.replace(".gr/",".gr.example/"),target.replace(token,"B".repeat(40)),target+"?extra=1"]) {
     let requests = 0;
     await assert.rejects(fetchOriginalPdf(invoice, async () => {
@@ -280,4 +278,18 @@ test("XML intake records a single review draft without an original attachment or
   assert.equal(writes.some(sql=>/DocumentAttachment|AiReaderJob|StoreTransaction|StockMovement/.test(sql)),false);
   assert.equal((await run()).purchaseOrderId,orderId);
   assert.equal(writes.filter(sql=>sql.startsWith('INSERT INTO "PurchaseOrder"')).length,1);
+});
+
+test("November Panormou recovery admits the exact two already supported Epsilon formats", () => {
+  const options = {storeId:panormouOriginalStoreId,includePanormouNovemberEpsilon:true};
+  const pattern = settings => new RegExp(providerOriginalRecoveryLinkPattern(settings)
+    .replaceAll("[[:alnum:]_]", "[a-z0-9_]").replaceAll("[[:space:]]", "\\s"),"i");
+  for(const [host,format] of [["epsilondigital9.epsilonnet.gr","145"],["epsilondigital-3rdparte.epsilonnet.gr","169"]]){
+    const link = `https://${host}/fd/${"a".repeat(32)}:${format}`;
+    const xml = `<downloadingInvoiceUrl>${link}</downloadingInvoiceUrl>`;
+    assert.match(xml,pattern(options));
+    assert.doesNotMatch(xml,pattern({storeId:panormouOriginalStoreId}));
+    assert.doesNotMatch(xml,pattern({...options,storeId:"other"}));
+    assert.equal(originalDownloadUrl(xml,"099999999"),link+"/pdf");
+  }
 });
