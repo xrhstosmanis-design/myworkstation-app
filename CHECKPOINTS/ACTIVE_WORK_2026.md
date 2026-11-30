@@ -751,6 +751,9 @@ Release checkpoint: `CHECKPOINTS/CHANGES/2026-11-17-pos-packs-cash-returns-relea
 
 [Checkpoint](CHANGES/2026-11-27-prepaid-expenses-by-shift.md). Εκκρεμεί LAB.
 
+- 30/11/2026 · [Αποθήκευση ανανέωσης σύνδεσης Android Chat](CHANGES/2026-11-30-android-chat-session-write.md).
+
+
 ## 24/11/2026 - Price catalog product card - LAB pending
 
 - 28/11/2026 · [Σύγκριση αγορών ανά είδος](CHANGES/2026-11-28-comparable-supplier-list.md).

@@ -6,6 +6,7 @@ import android.security.keystore.KeyProperties;
 import java.io.File;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
+import java.nio.file.StandardCopyOption;
 import java.security.KeyStore;
 import java.util.Arrays;
 import javax.crypto.Cipher;
@@ -35,7 +36,6 @@ final class TokenVault {
         return (SecretKey) store.getKey(alias, null);
     }
     void save(String token) throws Exception {
-        clear();
         if (token == null || token.isEmpty() || token.length() > 16384) throw new IllegalArgumentException("Invalid session");
         Cipher cipher = Cipher.getInstance("AES/GCM/NoPadding"); cipher.init(Cipher.ENCRYPT_MODE, key());
         byte[] plain = token.getBytes(StandardCharsets.UTF_8);
@@ -43,7 +43,14 @@ final class TokenVault {
             byte[] encrypted = cipher.doFinal(plain), iv = cipher.getIV();
             byte[] record = new byte[1 + iv.length + encrypted.length]; record[0] = (byte) iv.length;
             System.arraycopy(iv, 0, record, 1, iv.length); System.arraycopy(encrypted, 0, record, 1 + iv.length, encrypted.length);
-            Files.write(file.toPath(), record);
+            File replacement = File.createTempFile(file.getName(), ".tmp", file.getParentFile());
+            try {
+                Files.write(replacement.toPath(), record);
+                Files.move(replacement.toPath(), file.toPath(),
+                    StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
+            } finally {
+                Files.deleteIfExists(replacement.toPath());
+            }
         } finally { Arrays.fill(plain, (byte) 0); }
     }
     String load() {
