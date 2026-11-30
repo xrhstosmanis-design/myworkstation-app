@@ -833,6 +833,8 @@ Price audit opens a pricing card with VAT-exclusive Margin and Markup, plus the 
 
 ## 19/11/2026 — Νο 16 · Chat καταστημάτων / #4028
 
+- [Android Chat 0.1.22 · Προετοιμασία έκδοσης](CHANGES/2026-11-30-android-chat-022-build.md).
+
 - 29/11/2026 · [Ημερομηνία φωτογραφιών ταμείου στο Android](CHANGES/2026-11-29-android-cash-photo-date.md).
 - [Υπογεγραμμένο Android Chat 0.1.21](CHANGES/2026-11-29-android-chat-021-publication.md).
 
