@@ -15,6 +15,7 @@ export async function readNegativeMarginWarnings(db,{companyId,storeId,page=1,pa
  SELECT p."id" AS "productId",p."sku",p."name",${cost} AS "netCost",COALESCE(sp."salePrice",p."salePrice") AS "grossRetail",
  CASE WHEN sp."vatDepartmentIdOverride" IS NULL THEN p."vatRate" ELSE vd."vatRate" END AS vat,
  d."documentDate" AS "purchaseDate",d."id" AS "purchaseDocumentId",d."documentNumber" AS "purchaseDocumentNumber",
+ (SELECT po."id" FROM "PurchaseOrder" po WHERE d."sourceType"='PURCHASE_ORDER' AND po."id"=d."id" AND po."companyId"=d."companyId" AND po."storeId"=d."storeId") AS "purchaseOrderId",
  (SELECT s."name" FROM "Supplier" s WHERE s."id"=d."supplierId" AND s."companyId"=d."companyId") AS "purchaseSupplierName"
  FROM latest x JOIN "PurchaseDocumentLine" l ON l."id"=x."id" JOIN "PurchaseDocument" d ON d."id"=l."purchaseDocumentId"
  JOIN "Product" p ON p."id"=l."productId" AND p."companyId"=${companyId} AND p."active"=TRUE

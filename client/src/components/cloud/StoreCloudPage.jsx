@@ -178,7 +178,7 @@ function StoreWorkspace({api,store,onBack,onWorkforce,capabilities=null,onOpenCo
       </div>
     </div>
 
-    {canOpenFinancialReports&&financialOpen&&<StoreFinancialReports api={api} store={store} version={version} allowedModes={financialReportModes}/>}
+    {canOpenFinancialReports&&financialOpen&&<StoreFinancialReports api={api} store={store} version={version} allowedModes={financialReportModes} onOpenCostInvoice={order=>{if(navigationLocked||order.storeId!==store.id||refuseCompetingCommerce())return;window.dispatchEvent(new window.CustomEvent('mws:commerce-open',{detail:{view:'operations',storeId:store.id,invoiceOrder:order}}))}}/>}
     <div className="cloud-hero">
       <div>
         <span className="cloud-kicker">MYWORKSTATION · BACKOFFICE</span>
