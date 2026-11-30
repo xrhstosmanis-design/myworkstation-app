@@ -9,3 +9,14 @@ Correction: use existing ManagementVatDepartment in order detail/inspection, sta
 Read-only diagnosis only in production: no schema creation, VAT settings, financial/stock/payment mutation, invoice finalization or business transaction replay. Existing negative-margin ownership covers these exact read projections; peer scopes retained. Local Git push is unauthenticated; connected GitHub operations are the available publication fallback. Required full CI and guarded release remain mandatory. No LAB/USER PASS.
 
 Validation pending; next action focused tests, exact full PR/main CI and guarded release, then grouped real invoice opening/matching acceptance.
+
+
+## 30/11/2026 — TECHNICALLY LIVE / scoped LAB opening observation
+
+Source PR4377 head5b9ae2713692d3e4eb2558a4215e580d8b0d7d8f merged22d42f1137207e6693f7407d53e903b3980de4ba. Exact full PR CI46371352881 and main CI46374416192 SUCCESS, all5jobs; each7547server tests/7543PASS/0FAIL/4existing optionalSKIP,8backupPASS/0FAIL. Corrected native margin/store-VAT, monthly inspection and ALFA19 tests executed successfully. Local Node20:15PASS/0FAIL/7infrastructureSKIP.
+
+Guarded deployment46376398152/job141704901216 SUCCESS; confirmed full-main-CI/freshness, captured previous healthy82e4808 rollback checkpoint, pinned source22d42f1. Render dep-dc6ik85g1s2s73cms6a0 LIVE30Nov07:49:22UTC. Independent public /api/health verified ok=true/exact22d42f1137207e6693f7407d53e903b3980de4ba before UI acceptance.
+
+Actual authenticated Platform Super Admin, cloud Chrome, MYWORKSTATION LAB / ΕΡΓΑΣΤΗΡΙΟ ΔΟΚΙΜΩΝ, approximately09:50–09:52Europe/Athens. Opened existing FINAL synthetic LAB-4303-DISCOUNT-B (sourceTypeNULL, hence the existing POS OCR repair guard does not run). Actual order editor loaded its saved matched line; line editor loaded product search results, SKU/barcodes and existing store VAT/category/subcategory, without internal error. Returned with ←Επιστροφή, never Καταχώρηση, finalization, invoice, payment or email. Initial/final source reads agree: FINAL,1line, net0.4750/gross0.5890; after quantity1.0000 and original order updatedAt27Nov20:59:54.993082UTC. UI displayed0.48/0.59 and original5% discount, search122items/first25. No invoice/business action replay. This is observed read/open/cancel usability only, not a new financial/stock/control-delta acceptance.
+
+Manual invoices/PASS.md records only the observed opening steps and boundaries. No whole Gate/module/role PASS closure: actual matching SAVE with the Diadoxou STORE_OPERATOR, new financial/stock posting, Owner/Manager parity and broader invoice/negative-margin acceptances remain NOT TESTED/OPEN with retained owners. Existing pending roadmap and numbered Gates are not closed by this read observation. Single next action: refresh the physical Diadoxou POS and confirm normal invoice opening/matching under its actual operator; do not repeat an invoice/payment for diagnosis.
