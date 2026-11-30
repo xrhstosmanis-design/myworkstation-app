@@ -17,7 +17,7 @@ export async function readNegativeMarginWarnings(db,{companyId,storeId,page=1,pa
  FROM latest x JOIN "PurchaseDocumentLine" l ON l."id"=x."id" JOIN "PurchaseDocument" d ON d."id"=l."purchaseDocumentId"
  JOIN "Product" p ON p."id"=l."productId" AND p."companyId"=${companyId} AND p."active"=TRUE
  JOIN "StoreProduct" sp ON sp."productId"=p."id" AND sp."storeId"=${storeId} AND sp."active"=TRUE
- LEFT JOIN "VatDepartment" vd ON vd."id"=sp."vatDepartmentIdOverride" AND vd."companyId"=${companyId}
+ LEFT JOIN "ManagementVatDepartment" vd ON vd."id"=sp."vatDepartmentIdOverride" AND vd."companyId"=${companyId}
  ),netted AS (SELECT *,"grossRetail"::numeric/NULLIF(1+vat::numeric/100,0) AS "netRetail" FROM priced WHERE vat BETWEEN 0 AND 100),
  flagged AS (SELECT *,"netRetail"-"netCost" AS "unitDifference",100*("netRetail"-"netCost")/NULLIF("netRetail",0) AS margin FROM netted WHERE "netCost">0 AND "netRetail">0 AND "netCost">"netRetail"+0.00000001 AND (${term}='' OR strpos(lower("name"),${term})>0 OR strpos(lower(COALESCE("sku",'')),${term})>0))
  SELECT (SELECT COUNT(*)::int FROM flagged) AS total,

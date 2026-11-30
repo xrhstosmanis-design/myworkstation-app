@@ -1,3 +1,7 @@
+# 30/11/2026 — Invoice matching VAT relation regression / AWAITING CI AND RELEASE
+
+Retained /root negative-margin owner, branch fix/invoice-vat-table-20261130. Real user FAIL at Diadoxou: invoice opening returns internal error. Runtime82e4808, Render logs30Nov07:03:15UTC: PostgreSQL42P01 relation VatDepartment does not exist, readOrderDetail purchase-orders.js278. Canonical existing table is ManagementVatDepartment; three new margin reads and three synthetic fixtures used the wrong name. Bounded correction changes only those relation names, preserving company/store joins and original economics/writers. Existing assignment retained; other invoice/permission/report owners unchanged. No schema/data/stock/payment/grant change or transaction replay. Checkpoint CHANGES/2026-11-30-invoice-vat-table-regression.md. No LAB/USER PASS.
+
 ## 29/11/2026 — Νο 7–9 · Κλείδωμα στην εφαρμογή των δύο αναφορών του LAB · ASSIGNED /root
 
 [Καταγραφή πηγής και δοκιμών](CHANGES/2026-11-29-report-installer-lock-retry-source.md). Ο προέλεγχος στην παραγωγή πέρασε. Η εφαρμογή σταμάτησε στο κλείδωμα της εγγραφής LAB, με διατήρηση του V4. Η τοπική διόρθωση επαναλαμβάνει μόνο το συγκεκριμένο παροδικό σφάλμα. Εκκρεμούν πλήρες CI και επαλήθευση στο LAB.
