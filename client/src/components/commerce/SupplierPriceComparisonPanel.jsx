@@ -42,7 +42,7 @@ export default function SupplierPriceComparisonPanel({api,storeId}){
       if(!groups.has(row.productId))groups.set(row.productId,{id:row.productId,name:row.productName,sku:row.sku,unitLabel:row.unitLabel,suppliers:[]});
       groups.get(row.productId).suppliers.push(row);
     });
-    return [...groups.values()].filter(product=>new Set(product.suppliers.filter(row=>validCost(row[basis])).map(row=>row.supplierId)).size>=2)
+    return [...groups.values()].filter(product=>new Set(product.suppliers.map(row=>row.supplierId)).size>=2&&product.suppliers.some(row=>validCost(row[basis])||row.reason))
       .filter(product=>searchText([product.name,product.sku,...product.suppliers.map(row=>row.supplierName)].join(" ")).includes(searchText(query.trim())));
   },[rows,query,basis]);
   function printComparison(){
