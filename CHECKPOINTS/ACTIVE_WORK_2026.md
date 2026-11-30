@@ -1,3 +1,7 @@
+## 30Nov2026 - Central POS shelf label batches - SOURCE / AWAITING CI
+
+Retained shelf label owner /root. Claim #4382 merged fffdb45. Shared 14.5pt fitted descriptions and selected-store POS scan list for 1-50 labels, with one print command after all images decode. Frontend build and four focused checks passed locally. Full CI, deployment and physical print remain open. See CHECKPOINTS/CHANGES/2026-11-30-shelf-label-batch.md.
+
 ## 30/11/2026 — Invoice/margin incident · OWNER CONFIRMED
 
 Owner reply after installed22d42f1 and LAB opening/report checks: «Είναι οκ..». Limited user confirmation of the reported incident correction; prior physical-operator acceptance reminder is superseded only for this reported issue. No new terminal/operator/save/financial/stock/monthly-mail evidence was supplied; wider scopes and peer owners remain unchanged. Checkpoint CHANGES/2026-11-30-invoice-vat-table-regression.md; invoice manual synchronized. No repeat transaction requested.
