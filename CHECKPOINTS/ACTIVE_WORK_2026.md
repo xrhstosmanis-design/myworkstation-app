@@ -1,3 +1,7 @@
+## 30/11/2026 — Invoice/margin incident · OWNER CONFIRMED
+
+Owner reply after installed22d42f1 and LAB opening/report checks: «Είναι οκ..». Limited user confirmation of the reported incident correction; prior physical-operator acceptance reminder is superseded only for this reported issue. No new terminal/operator/save/financial/stock/monthly-mail evidence was supplied; wider scopes and peer owners remain unchanged. Checkpoint CHANGES/2026-11-30-invoice-vat-table-regression.md; invoice manual synchronized. No repeat transaction requested.
+
 ## 30/11/2026 — Margin report: installed selected-store read observed
 
 Retained /root. User asks about margin after invoice read fix. Same installed22d42f1, authenticated SuperAdmin at selected LAB: Financial Reports → Είδη με αρνητικό margin returned3rows/1page normally, current cost/net-retail/difference/margin and native item options. No price/stock/save/mail operation. Read-availability observation only; actual POS operator, financial source completeness and monthly delivery remain open. Checkpoint CHANGES/2026-11-30-invoice-vat-table-regression.md; invoice manual adds this narrow navigation.
