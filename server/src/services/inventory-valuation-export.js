@@ -97,7 +97,7 @@ function valuationPdf(report) {
     document.moveDown(.5).fontSize(9);
     valuationPresentation(report).summary.forEach((row, i) => document.text(summaryText(row, i)));
     document.moveDown();
-    const widths = [68, 164, 48, 75, 77, 99];
+    const widths = [58, 160, 57, 75, 92, 89];
     let y = document.y;
     function draw(cells, color, header = false) {
       document.fontSize(header ? 8 : 9);

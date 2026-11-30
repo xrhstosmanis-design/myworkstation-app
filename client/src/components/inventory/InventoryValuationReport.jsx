@@ -94,8 +94,9 @@ export default function InventoryValuationReport({api, stocktakes, storeId}) {
     </form>
     {error && <p role="alert">{error}</p>}
     {report && <>
-      <InventoryValuationDelivery key={report.reportHash} api={api} report={report} storeId={selectedStore}
-        printable={printable} onCsv={() => downloadReport(report)}/>
+      {report.deliveryAllowed ? <InventoryValuationDelivery key={report.reportHash} api={api} report={report} storeId={selectedStore}
+        printable={printable} onCsv={() => downloadReport(report)}/> :
+        <button type="button" onClick={() => downloadReport(report)}>Λήψη αναφοράς CSV</button>}
       <section ref={printable} aria-label="Αποτελέσματα συγκεντρωτικής αποτίμησης">
       <h4>{report.completedAt ? "Τελική αποτίμηση" : "Προσωρινή αποτίμηση"} · {report.storeName}</h4>
       <p>Έναρξη {date(report.startedAt)} · Ολοκλήρωση {date(report.completedAt)} · {report.stocktakes.length} απογραφές · {report.items.length} είδη</p>

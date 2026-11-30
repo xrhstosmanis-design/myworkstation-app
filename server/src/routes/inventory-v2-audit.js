@@ -112,7 +112,12 @@ async function readValuation(req, {storeId, stocktakeIds}) {
   }, {isolationLevel:"RepeatableRead"});
 }
 
-const valuationHandler = createValuationDeliveryHandler({db:prisma, schema:valuationSchema, readValuation, authorizeValuation});
+// Preserve the legacy ADMIN report and CSV without widening its delivery rights.
+const canDistributeValuation = user => Boolean(user.staffAccess || user.isSuperAdmin ||
+  ["SUPER_ADMIN", "OWNER", "MANAGER"].includes(user.role));
+const valuationHandler = createValuationDeliveryHandler({
+  db:prisma, schema:valuationSchema, readValuation, authorizeValuation, canDistributeValuation,
+});
 router.post("/stocktakes/valuation-report", valuationHandler("preview"));
 router.post("/stocktakes/valuation-report/export", valuationHandler("export"));
 router.post("/stocktakes/valuation-report/email", valuationHandler("email"));

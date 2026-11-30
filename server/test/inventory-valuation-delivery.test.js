@@ -76,6 +76,7 @@ function fixture(send) {
       return sample;
     },
     authorizeValuation:async req => req.historyAllowed !== false,
+    canDistributeValuation:user => user.role !== 'ADMIN',
     send,
   });
   async function call(action, body, overrides={}) {
@@ -116,6 +117,9 @@ test('the same email operation sends once, records partial acceptance, and rejec
   await assert.rejects(call('history',{...selection,storeId:'another-store'}),{status:404});
   await assert.rejects(call('email',body,{user:{id:'lab-actor',companyId:'another-company'}}),{status:404});
   await assert.rejects(call('email',body,{historyAllowed:false}),{status:403});
+  const legacyAdmin = {user:{id:'lab-admin',companyId:'lab-company',role:'ADMIN'}};
+  assert.equal((await call('preview',selection,legacyAdmin)).deliveryAllowed,false);
+  await assert.rejects(call('email',body,legacyAdmin),{status:403});
   assert.equal(mails.length,1);
 });
 

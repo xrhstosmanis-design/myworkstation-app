@@ -13,7 +13,7 @@ const reportHash = report => hash(report);
 const stocktakeKey = ids => hash([...new Set(ids)].sort());
 const optionList = items => [...new Set(items.map(email => email.trim().toLowerCase()))].sort();
 
-export function createValuationDeliveryHandler({db, schema, readValuation, authorizeValuation, send = sendEmail}) {
+export function createValuationDeliveryHandler({db, schema, readValuation, authorizeValuation, canDistributeValuation, send = sendEmail}) {
   const fingerprint = z.string().regex(/^[0-9a-f]{64}$/);
   const exportSchema = schema.extend({format:formatSchema, reportHash:fingerprint});
   const emailSchema = schema.extend({
@@ -104,11 +104,15 @@ export function createValuationDeliveryHandler({db, schema, readValuation, autho
         'Επίλεξε απογραφές, μία ή δύο μορφές αρχείου και έως 10 έγκυρους παραλήπτες.' :
         'Επίλεξε κατάστημα και έως 200 απογραφές του.');
       const input = parsed.data;
+      const deliveryAllowed = canDistributeValuation(req.user);
+      if (action !== 'preview' && !deliveryAllowed) {
+        throw error(403, 'Δεν έχεις πρόσβαση στην εξαγωγή ή αποστολή της αποτίμησης.');
+      }
       res.set('Cache-Control', 'private, no-store');
       const report = await readValuation(req, input);
       if (!report) throw missingReport();
       await verifyAccess(req, input.storeId, report);
-      if (action === 'preview') return res.json({...report, reportHash:reportHash(report), emailSubject:valuationPresentation(report).subject});
+      if (action === 'preview') return res.json({...report, reportHash:reportHash(report), emailSubject:valuationPresentation(report).subject, deliveryAllowed});
       if (input.reportHash && input.reportHash !== reportHash(report)) {
         throw error(409, 'Η αναφορά άλλαξε. Άνοιξε ξανά την προεπισκόπηση πριν συνεχίσεις.');
       }
