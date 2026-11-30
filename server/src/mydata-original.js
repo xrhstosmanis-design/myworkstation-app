@@ -1,7 +1,7 @@
 import {ensureInvoiceCommonDraftSchema,lockInvoiceStore,attachInboundToExistingDraft} from "./lib/invoice-common-draft.js";
 import {assertCustomerDemoOutboundAllowed} from "./customer-demo-runtime.js";
 import crypto from "node:crypto";
-import {invoiceDetailLines} from "./mydata-xml.js";
+import {invoiceDetailLines,invoiceRecipientBranch} from "./mydata-xml.js";
 import {evaluateStandaloneDeliveryAttachment} from './lib/mydata-standalone-original-eligibility.js';
 import {readStandaloneOriginalSnapshot} from './lib/mydata-standalone-original-metadata.js';
 import {matchesVerifiedEpsilonOriginal} from './lib/mydata-original-provider-profiles.js';
@@ -87,6 +87,38 @@ export function myDataXmlDraftProvider(xml, issuerVat){
 
 export async function prepareMyDataXmlReviewDraft(tx,row,userId,provider){
   return attachReviewDraft(tx,row,row.companyId,row.storeId,row.inboxId,userId,true,{xmlProvider:provider});
+}
+
+export async function replayPanormouNovemberXmlDrafts(tx,{companyId,storeId,companyVat,branch,userId}){
+  if(storeId!==panormouOriginalStoreId||!/^\d{9}$/.test(companyVat))return 0;
+  await lockInvoiceStore(tx,companyId,storeId);
+  const rows=await tx.$queryRaw`
+    SELECT m.* FROM "MyDataInboundDocument" m
+    JOIN "DocumentInbox" i ON i."id"=m."inboxId" AND i."companyId"=m."companyId" AND i."storeId"=m."storeId"
+    WHERE m."companyId"=${companyId} AND m."storeId"=${storeId} AND m."counterpartVat"=${companyVat}
+      AND m."issueDate">=DATE '2026-11-01' AND m."issueDate"<DATE '2026-12-01'
+      AND m."rawPayload"->>'source'='AADE_MYDATA_PRODUCTION'
+      AND m."rawPayload"->>'mydataDraftOrderId' IS NULL
+      AND m."rawPayload"->>'novemberXmlReplayReview' IS NULL
+      AND i."status"='RECEIVED' AND i."attachmentId" IS NULL
+      AND m."totalGross">0 AND m."documentNumber"<>'' AND COALESCE(m."currency",'EUR')='EUR'
+      AND m."invoiceType" ~ '^(1[.][1-6]|2[.][1-4]|5[.][12])$'
+      AND m."rawPayload"->>'xml' ~ 'https://(srv2[.]parochos[.]gr/fd/|invosign[.]gr/viewinvoice[.]php[?])'
+    ORDER BY m."fetchedAt",m."id" LIMIT 10 FOR UPDATE OF m,i`;
+  let created=0;
+  for(const row of rows){
+    const xml=row.rawPayload?.xml;
+    const provider=myDataXmlDraftProvider(xml,row.issuerVat);
+    if(!provider||(branch!==null&&invoiceRecipientBranch(xml)!==branch))continue;
+    const result=await prepareMyDataXmlReviewDraft(tx,row,userId,provider);
+    if(result.reconciliationRequired){
+      await tx.$executeRaw`UPDATE "MyDataInboundDocument" SET "rawPayload"="rawPayload"||jsonb_build_object('novemberXmlReplayReview',true)
+        WHERE "id"=${row.id} AND "companyId"=${companyId} AND "storeId"=${storeId}`;
+      await tx.$executeRaw`UPDATE "DocumentInbox" SET "note"='Υπάρχει πιθανή αντίστοιχη αγορά — απαιτείται έλεγχος', "updatedAt"=NOW()
+        WHERE "id"=${row.inboxId} AND "companyId"=${companyId} AND "storeId"=${storeId}`;
+    }else if(result.purchaseOrderId)created++;
+  }
+  return created;
 }
 
 export function originalDownloadUrl(xml,issuerVat,storeId){

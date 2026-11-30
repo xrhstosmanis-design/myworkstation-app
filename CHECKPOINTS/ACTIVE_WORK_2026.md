@@ -357,6 +357,10 @@ Total output lines: 860
 
 - [Δοκιμές και κατάσταση](CHANGES/2026-11-29-panormou-epsilon-ocr.md) · 39 τοπικοί έλεγχοι. CI και εγκατάσταση εκκρεμούν.
 
+## 30/11/2026 — Πανόρμου · Επανεπεξεργασία εκκρεμών XML Νοεμβρίου
+
+- [Πεδίο και δοκιμές](CHANGES/2026-11-30-panormou-xml-replay.md). CI και εγκατάσταση εκκρεμούν.
+
 ## 20/11/2026 — SHIFT-CLOSE-SIGNED-LEDGER-01 — bounded pre-source claim
 
 Owner /root, fix/shift-close-return-totals-20261120. Real LAB normal close rejects negative cashSales from returns before transaction. Only bounded close-schema signed ledger fields plus regression and necessary pinned hash; preserve physical-count/PIN/tenant/authoritative-ledger/pending guards and other No5/shared owners. [Claim and exact evidence](CHANGES/2026-11-20-shift-close-signed-ledger.md). Claim4107 merged a2929e8 before source. Source candidate:26targeted+32nativePASS/0FAIL; signed schema only, physical counts/credentials/authoritative transaction unchanged. FullCI/deploy and normalLAB close OPEN.
@@ -826,9 +830,10 @@ Price audit opens a pricing card with VAT-exclusive Margin and Markup, plus the 
 
 ## 19/11/2026 — Νο 16 · Chat καταστημάτων / #4028
 
+- 30/11/2026 · [Αποθήκευση ανανέωσης σύνδεσης Android Chat](CHANGES/2026-11-30-android-chat-session-write.md).
+
 - 29/11/2026 · [Ημερομηνία φωτογραφιών ταμείου στο Android](CHANGES/2026-11-29-android-cash-photo-date.md).
 - [Υπογεγραμμένο Android Chat 0.1.21](CHANGES/2026-11-29-android-chat-021-publication.md).
-- 30/11/2026 · [Αποθήκευση ανανέωσης σύνδεσης Android Chat](CHANGES/2026-11-30-android-chat-session-write.md).
 
 21/11/2026 · Διαχείριση μελών και πρόσβασης μέσα στο Android Chat, με τα δικαιώματα του #4109 και ανανέωση ανοικτής συνομιλίας. [Checkpoint](CHANGES/2026-11-21-android-chat-moderation.md).
 
