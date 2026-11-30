@@ -1,4 +1,5 @@
-import React, { useState } from "react";
+import InventoryValuationDelivery from "./InventoryValuationDelivery.jsx";
+import React, { useRef, useState } from "react";
 
 const date = value => value ? new Intl.DateTimeFormat("el-GR", {
   dateStyle: "short", timeStyle: "short", hour12: false, timeZone: "Europe/Athens",
@@ -46,6 +47,7 @@ export default function InventoryValuationReport({api, stocktakes, storeId}) {
   const [report, setReport] = useState(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const printable = useRef(null);
   const available = eligible.filter(s => s.storeId === selectedStore);
   const chosen = available.filter(s => selected.includes(s.id));
 
@@ -92,21 +94,25 @@ export default function InventoryValuationReport({api, stocktakes, storeId}) {
     </form>
     {error && <p role="alert">{error}</p>}
     {report && <>
+      {report.deliveryAllowed ? <InventoryValuationDelivery key={report.reportHash} api={api} report={report} storeId={selectedStore}
+        printable={printable} onCsv={() => downloadReport(report)}/> :
+        <button type="button" onClick={() => downloadReport(report)}>Λήψη αναφοράς CSV</button>}
+      <section ref={printable} aria-label="Αποτελέσματα συγκεντρωτικής αποτίμησης">
       <h4>{report.completedAt ? "Τελική αποτίμηση" : "Προσωρινή αποτίμηση"} · {report.storeName}</h4>
       <p>Έναρξη {date(report.startedAt)} · Ολοκλήρωση {date(report.completedAt)} · {report.stocktakes.length} απογραφές · {report.items.length} είδη</p>
       <p><strong>{report.missingRetail ? "Μερικό σύνολο λιανικής" : "Συνολική λιανική αξία"} {money(report.retailTotal)}</strong>{report.missingRetail > 0 && ` · ${report.missingRetail} είδη χωρίς τιμή`}</p>
       <p><strong>{report.missingCost ? "Μερικό σύνολο κόστους" : "Συνολική χονδρική αξία / κόστος"} {money(report.costTotal)}</strong>{report.missingCost > 0 && ` · ${report.missingCost} είδη χωρίς κόστος`}</p>
       <p>Η λιανική υπολογίζεται με τις τρέχουσες τιμές του καταστήματος. Το κόστος προέρχεται από την τελευταία καταμέτρηση.</p>
-      <button type="button" onClick={() => downloadReport(report)}>Λήψη αναφοράς CSV</button>
       <div style={{overflowX:"auto"}}>
         <table>
           <thead><tr><th>SKU</th><th>Είδος</th><th>Ποσότητα</th><th>Λιανική αξία</th><th>Κόστος</th></tr></thead>
-          <tbody>{report.items.map(item => <tr key={item.id}>
+          <tbody>{report.items.map(item => <tr key={item.id} style={item.unitCost == null ? {color:"#8b2121", backgroundColor:"#fff0f0"} : undefined}>
             <td>{item.sku}</td><td>{item.name}</td><td>{item.quantity}</td>
-            <td>{money(item.retailValue)}</td><td>{money(item.costValue)}</td>
+            <td>{money(item.retailValue)}</td><td>{item.unitCost == null ? "Χωρίς κόστος" : money(item.costValue)}</td>
           </tr>)}</tbody>
         </table>
       </div>
+      </section>
     </>}
   </section>;
 }
