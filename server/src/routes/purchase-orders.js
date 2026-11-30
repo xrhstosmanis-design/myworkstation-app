@@ -326,7 +326,9 @@ router.get("/:orderId/detail",async(req,res,next)=>{try{
     const query=z.object({marginCheck:z.literal('true'),storeId:z.string().min(1).max(160)}).strict().parse(req.query);
     if(req.user.storeId&&req.user.storeId!==query.storeId||req.posPurchaseOrderAccess&&req.posPurchaseOrderAccess.storeId!==query.storeId)return res.sendStatus(403);
     const result=await prisma.$transaction(async tx=>{
-      await tx.$executeRawUnsafe('SET TRANSACTION READ ONLY');await tx.$executeRawUnsafe("SET LOCAL statement_timeout='5000ms'");
+      // Delegated reads recheck the live grant with SELECT FOR SHARE in this snapshot.
+      if(req.user.staffAccess!==true)await tx.$executeRawUnsafe('SET TRANSACTION READ ONLY');
+      await tx.$executeRawUnsafe("SET LOCAL statement_timeout='5000ms'");
       const records=await tx.$queryRaw`SELECT o.*,s."name" AS "supplierName",st."name" AS "storeName" FROM "PurchaseOrder" o JOIN "Store" st ON st."id"=o."storeId" AND st."companyId"=o."companyId" LEFT JOIN "Supplier" s ON s."id"=o."supplierId" AND s."companyId"=o."companyId" WHERE o."id"=${req.params.orderId} AND o."companyId"=${companyId} AND o."storeId"=${query.storeId} LIMIT 1`;
       if(!records[0])throw Object.assign(Error('Δεν βρέθηκε στο επιλεγμένο κατάστημα.'),{status:404});return readOrderDetail(tx,records[0],companyId,req);
     },{isolationLevel:'RepeatableRead',maxWait:2000,timeout:8000});res.set('Cache-Control','private, no-store');return res.json(result);
