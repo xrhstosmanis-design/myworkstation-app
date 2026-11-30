@@ -1,0 +1,9 @@
+# Financial Reports: consistent buttons and filters
+
+30/11/2026. Existing NEGATIVE-MARGIN-WARNINGS-01 owner /root retained. User screenshot requests the existing report buttons and search to match the other Backoffice controls. Branch fix/financial-report-controls-20261130 from0da0825dae0540a9cc490221a278df7bc6f892f3. Presentation-only extension of the same assigned report; no grant, reader/writer, query, economics or monthly-delivery behavior change.
+
+All three quick report buttons now share one flex row and consistent Backoffice blue active/outlined inactive states. The existing report selector is passed as presentational filterControls into the negative-margin view so it shares one styled filter bar with the existing debounced name/SKU search. Inputs/selects/buttons have44px minimum targets, matching typography/borders/radii, visible keyboard focus, mobile wrapping and disabled pagination states. Item action and pagination buttons use the same scoped styles, without restyling native Warehouse cards. No new search behavior, permission or endpoint.
+
+Existing actual App support/Owner entry and mounted report/POS suites2PASS/0FAIL; client production build PASS10.20s/TABLE_SERVICE entry-eO4z6ty1.js. Browser access to the temporary localhost preview was unavailable/refused; no visual acceptance claimed and no browser-policy workaround used. CSS/JS build and mounted behavior are technical checks only. Full PR/main CI and guarded production installation pending. No financial transaction, stock change, email, activation or business LAB/USER PASS.
+
+This change only styles existing controls and does not activate a new function or change usage, so no new store activation/user-flow PDF is triggered. Preserve the existing pending grouped acceptance. Single next action: exact CI and guarded installation, verify served styles and obtain grouped visual acceptance. Owner retained.

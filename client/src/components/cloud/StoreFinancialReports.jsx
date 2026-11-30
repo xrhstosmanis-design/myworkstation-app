@@ -82,18 +82,20 @@ export default function StoreFinancialReports({api,store,version=0,allowedModes=
     setSearchTerm('');
   }
 
+  const reportChoice = (<label>Αναφορά<select value={mode} onChange={event=>changeMode(event.target.value)}>
+        {Object.entries(modes).filter(([key])=>enabledModes.includes(key)).map(([value,label])=><option key={value} value={value}>{label}</option>)}
+      </select></label>);
+
   return <section className="panel store-financial-reports" aria-label="Οικονομικές αναφορές">
     <h2>Οικονομικές αναφορές · {store.name}</h2>
-    {enabledModes.includes('negative-margin')&&<button type="button" aria-pressed={mode==='negative-margin'} onClick={()=>changeMode('negative-margin')}>Είδη με αρνητικό margin</button>}
-    <div className="store-financial-operation-choices" aria-label="Καταστροφές και ιδιοκατανάλωση">
+    <div className="store-financial-operation-choices" aria-label="Επιλογή οικονομικής αναφοράς">
+      {enabledModes.includes('negative-margin')&&<button type="button" aria-pressed={mode==='negative-margin'} onClick={()=>changeMode('negative-margin')}>Είδη με αρνητικό margin</button>}
       {Object.entries(operationalFinancialReports).filter(([key])=>enabledModes.includes(key)).map(([key,r])=>
         <button type="button" key={key} aria-pressed={mode===key} onClick={()=>changeMode(key)}>{r.label}</button>)}
     </div>
     {!enabledModes.length&&<p role="status">Δεν υπάρχει ενεργό δικαίωμα οικονομικής αναφοράς.</p>}
-    <div className="store-financial-filters">
-      <label>Αναφορά<select value={mode} onChange={event=>changeMode(event.target.value)}>
-        {Object.entries(modes).filter(([key])=>enabledModes.includes(key)).map(([value,label])=><option key={value} value={value}>{label}</option>)}
-      </select></label>
+    {mode!=='negative-margin'&&<div className="store-financial-filters">
+      {reportChoice}
       {mode!=='negative-margin'&&<><label>Μήνας<input type="month" value={from.slice(0,7)} max={today.slice(0,7)} onChange={event=>changeMonth(event.target.value)}/></label>
       <label>Από<input type="date" value={from} max={to||undefined} onChange={event=>setFrom(event.target.value)}/></label>
       <label>Έως<input type="date" value={to} min={from||undefined} max={today} onChange={event=>setTo(event.target.value)}/></label></>}
@@ -106,8 +108,8 @@ export default function StoreFinancialReports({api,store,version=0,allowedModes=
           {rows.map(row=><option key={row.id} value={row.id}>{row.name}{row.sku?' · '+row.sku:''}</option>)}
         </select>
       </label>}
-    </div>
-    {mode==='negative-margin'&&<NegativeMarginReport key={store.id} api={api} storeId={store.id} version={version}/>}
+    </div>}
+    {mode==='negative-margin'&&<NegativeMarginReport key={store.id} api={api} storeId={store.id} version={version} filterControls={reportChoice}/>}
     {!range&&mode!=='negative-margin'&&<p role="status">Επίλεξε έγκυρη περίοδο.</p>}
     {(options.loading||detail.loading)&&<p role="status">Φόρτωση αναφοράς…</p>}
     {(options.error||detail.error)&&<p role="alert">{options.error||detail.error}</p>}
