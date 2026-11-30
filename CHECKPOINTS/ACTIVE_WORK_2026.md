@@ -354,6 +354,10 @@ Total output lines: 860
 
 - [Πεδίο αλλαγής και δοκιμές](CHANGES/2026-11-28-panormou-november-pdf-recovery.md) · PR #4342, 23 τοπικοί έλεγχοι. CI και εγκατάσταση εκκρεμούν.
 
+## 30/11/2026 — Πανόρμου · Μορφές Epsilon 145 και 169
+
+- [Πεδίο και δοκιμές](CHANGES/2026-11-30-panormou-epsilon-recovery-formats.md). CI και εγκατάσταση εκκρεμούν.
+
 ## 29/11/2026 — Πανόρμου · Ταυτοποίηση PDF Epsilon Digital
 
 - [Δοκιμές και κατάσταση](CHANGES/2026-11-29-panormou-epsilon-ocr.md) · 39 τοπικοί έλεγχοι. CI και εγκατάσταση εκκρεμούν.

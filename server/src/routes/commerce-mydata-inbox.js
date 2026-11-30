@@ -196,8 +196,8 @@ export async function recoverHistoricalOriginals({
       AND m."rawPayload"->>'originalRecoveryVersion' IS DISTINCT FROM ${recoveryVersion}
       AND m."rawPayload"->>'xml' ~* CASE
         WHEN COALESCE((m."rawPayload"->>'originalAttempts')::int,0)=0
-        THEN ${providerOriginalRecoveryLinkPattern({includeExistingImpact:true,storeId})}
-        ELSE ${providerOriginalRecoveryLinkPattern({storeId})}
+        THEN ${providerOriginalRecoveryLinkPattern({includeExistingImpact:true,includePanormouNovemberEpsilon:isPanormou,storeId})}
+        ELSE ${providerOriginalRecoveryLinkPattern({includePanormouNovemberEpsilon:isPanormou,storeId})}
       END
     ORDER BY m."fetchedAt",m."id" LIMIT 2`;
   let downloaded = 0, failed = 0;
