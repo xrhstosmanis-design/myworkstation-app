@@ -751,6 +751,9 @@ Release checkpoint: `CHECKPOINTS/CHANGES/2026-11-17-pos-packs-cash-returns-relea
 
 [Checkpoint](CHANGES/2026-11-27-prepaid-expenses-by-shift.md). Εκκρεμεί LAB.
 
+- 30/11/2026 · [Αποθήκευση ανανέωσης σύνδεσης Android Chat](CHANGES/2026-11-30-android-chat-session-write.md).
+
+
 ## 24/11/2026 - Price catalog product card - LAB pending
 
 - 28/11/2026 · [Σύγκριση αγορών ανά είδος](CHANGES/2026-11-28-comparable-supplier-list.md).
@@ -1491,5 +1494,15 @@ Owner /root retained. User screenshot is newer real FAIL: main.jsx hard-coded su
 ## 30/11/2026 — NEGATIVE-MARGIN-WARNINGS-01 / REPORT CONTROL APPEARANCE
 
 Owner /root retained. User requests existing buttons/search styled like Backoffice. Unified three-button row, report selector/search toolbar,44px consistent fields/actions, focus and responsive wrapping; no permissions/readers/writers/query/economics changed. Existing mounted actual entry/report2PASS/0FAIL and production build PASS. Localhost browser preview inaccessible; no visual/USER/LAB PASS claimed. Next exact PR/main CI and guarded installation. [Checkpoint](CHANGES/2026-11-30-financial-report-controls.md).
+
+
+## 30/11/2026 — NEGATIVE-MARGIN-WARNINGS-01 / REPORT CONTROLS TECHNICALLY INSTALLED
+
+Owner /root retained. PR4396/head81c91ec5fd1bca3e064fc0ac5d50c4d2345a9733 merged main2580289bdce59650746c7d9cc860c65248e594f6. Full PR CI46427866778 and exact MAIN push CI46430718042 SUCCESS:7551 server tests/7547PASS/0FAIL/4 existing optionalSKIP;8 backup tests/8PASS/0FAIL; all five jobs, client build and HTTP/browser checks green. Guarded Deploy46434160188/job141901673337 SUCCESS, existing hook pinned to exact validated main. Render dep-dc6o33mq1p3s73dermkg LIVE at2026-11-30T14:03:21Z. Independent public health at14:04:18UTC returned ok=true and exact2580289 revision. Actual served entry-BCxyYc5H.js references main-AsxaJINC.css and actual Backoffice main-CaJuemfx.js; verified new search/pagination/item-menu control selectors in the served stylesheet and filterControls/quick-report row in the served Backoffice bundle. Previous healthy revision4542a63b7794ee6c348384cb13033df8020df6ac preserved by the deployment rollback checkpoint.
+
+Unified Backoffice report buttons, aligned report/search controls,44px targets, focus/mobile/pagination styles installed. Presentation only: no permissions, source economics, quantities, query or monthly-email behavior changed; no USER/financial LAB PASS. Single next action Ctrl+F5 and grouped visual acceptance of the signed-in store screen. [Checkpoint](CHANGES/2026-11-30-financial-report-controls.md).
+
+
+30/11/2026 — Agent read-only production UI observation: reused existing signed-in SuperAdmin store session, opened the named store and Financial Reports using visible controls. Actual live screenshot and DOM-backed measurements confirm all three quick buttons on one row,44px height, blue active/white inactive state; report select and search are44px high on the same baseline with10px radius. No input edits, financial writes, grants or email. This is narrow desktop appearance evidence, not financial/report-data correctness or grouped USER acceptance; user acceptance remains pending. Tab preserved on the actual report for review.
 
 - 30/11/2026 · [Καρτέλες και παραστατικό κόστους αρνητικού margin](CHANGES/2026-11-30-negative-margin-invoice-trace.md).
