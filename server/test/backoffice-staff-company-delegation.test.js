@@ -169,3 +169,19 @@ test('operational reports require separate permission and preserve store selecti
     assert.equal(companyCapabilitiesAfterDelegation([stores,key],stores,false),null);
   }
 });
+
+test('inventory reports require explicit grants and retain snapshot store prerequisites',()=>{
+  const stores='stores.read';
+  const snapshots=['reports-stock-snapshot.read','reports-item-snapshot.read'];
+  const keys=['reports-documents.read','reports-deactivations.read','reports-destructions.read','reports-movements.read',...snapshots];
+  assert.deepEqual(companyReadDelegationOptions([stores,...keys],keys),keys);
+  for(const key of keys){
+    assert.deepEqual(companyReadDelegationOptions([stores,...keys],[key]),[key]);
+    assert.deepEqual(companyReadDelegationOptions([stores],[key]),[]);
+  }
+  for(const key of snapshots){
+    assert.equal(companyCapabilitiesAfterDelegation([],key,true),null);
+    assert.deepEqual(companyCapabilitiesAfterDelegation([stores],key,true),[stores,key]);
+    assert.equal(companyCapabilitiesAfterDelegation([stores,key],stores,false),null);
+  }
+});
