@@ -21,3 +21,7 @@ test('actual report HTTP handler: tenants, manager read/email separation, revoca
   user={id:'manager',staffAccess:true,storeId:'s',companyId:'c'};capability='financial-slow-stock.email';assert.equal((await post({...body,operationId:'33333333-3333-4333-8333-333333333333'})).status,403);assert.equal(sends,3);
  }finally{server.closeAllConnections();await new Promise(r=>server.close(r))}
 });
+test('application composes the new report with auth and tenant guards before generic commerce without changing legacy route evaluation',async()=>{
+ const {readFile}=await import('node:fs/promises');const source=await readFile(new URL('../src/index.js',import.meta.url),'utf8'),commerce=await readFile(new URL('../src/routes/commerce-v1.js',import.meta.url),'utf8');
+ const native='app.use("/api/commerce",auth,commerceTenantGuard,slowStockFinancialRoutes);',legacy='app.use("/api/commerce",auth,commerceTenantGuard,commerceV1Routes);';assert.ok(source.includes(native));assert.ok(source.indexOf(native)<source.indexOf(legacy));assert.doesNotMatch(commerce,/slowStockFinancial/);
+});

@@ -1,4 +1,3 @@
-import slowStockFinancialRouter from './slow-stock-financial.js';
 import {readSalesItemDetails} from "../services/sales-item-details.js";
 import {salesProductSearch} from '../lib/sales-product-search.js';
 import {recordPurchaseCostIncrease} from "../services/purchase-cost-increase-event.js";
@@ -21,7 +20,6 @@ import lowValueProductsRouter from "./low-value-products.js";
 const router=Router();
 router.use(orderSuggestionsRouter);
 router.use(lowValueProductsRouter);
-router.use(slowStockFinancialRouter);
 const id=()=>crypto.randomUUID();
 const num=value=>Number(value||0);
 function imageAttachment(attachment){
