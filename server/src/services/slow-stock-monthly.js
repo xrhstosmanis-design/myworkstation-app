@@ -19,7 +19,7 @@ export async function readMonthlySlowStockSupplement(db,{companyId,storeId,fromD
   if(typeof db.$executeRawUnsafe==='function'){await db.$executeRawUnsafe('SAVEPOINT slow_stock_monthly');savepoint=true;}
   if(!await access(db,{companyId,storeId,now}))text+='\nΗ αναφορά χαμηλής απόδοσης δεν είναι ενεργή στο κατάστημα.';
   else{
-   const report=await reader(db,{companyId,storeId,now,includeLastPurchase:false,filters:slowStockFilters({from:fromDay,to:toDay,maxSold:2})});
+   const report=await reader(db,{companyId,storeId,now,includeLastPurchase:true,filters:slowStockFilters({from:fromDay,to:toDay,maxSold:2})});
    if(report.companyId!==companyId||report.storeId!==storeId||report.from!==fromDay||report.to!==toDay)throw Error('Scope mismatch');
    text=slowStockText({...report,storeName:'Μηνιαία αναφορά καταστήματος'}).replace(/^Τρέχον απόθεμα κατά τον υπολογισμό:.*$/m,'Τρέχον απόθεμα κατά τη δημιουργία της μηνιαίας αναφοράς. Δεν είναι απόθεμα τέλους επιλεγμένου μήνα.');
   }
