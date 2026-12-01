@@ -113,7 +113,7 @@ export default function StoreFinancialReports({api,store,version=0,onOpenCostInv
         </select>
       </label>}
     </div>}
-    {mode==='slow-stock'&&<SlowStockReport key={store.id} api={api} store={store} filterControls={reportChoice}/>}
+    {mode==='slow-stock'&&<SlowStockReport key={store.id} api={api} store={store} version={version} filterControls={reportChoice}/>}
     {mode==='negative-margin'&&<NegativeMarginReport key={store.id} api={api} storeId={store.id} version={version} filterControls={reportChoice} onOpenCostInvoice={onOpenCostInvoice}/>}
     {!range&&!['negative-margin','slow-stock'].includes(mode)&&<p role="status">Επίλεξε έγκυρη περίοδο.</p>}
     {(options.loading||detail.loading)&&<p role="status">Φόρτωση αναφοράς…</p>}

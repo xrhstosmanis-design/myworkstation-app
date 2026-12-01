@@ -28,7 +28,9 @@ export function createSlowStockFinancialRouter({db=prisma,moduleAccess=requireSt
   const data=await db.$transaction(tx=>reader(tx,{companyId:req.targetStore.companyId,storeId:input.storeId,filters}),{isolationLevel:'RepeatableRead',timeout:30000});
   if(data.storeId!==input.storeId||data.companyId!==req.targetStore.companyId)throw staffError();
   await verify(req,input.storeId,email);
-  const result={...data,storeName:req.targetStore.name||'Κατάστημα'};
+  const name=req.targetStore.name||(await db.store.findFirst({where:{id:input.storeId,companyId:req.targetStore.companyId},select:{name:true}}))?.name;
+  if(!name)throw staffError();
+  const result={...data,storeName:String(name).replace(/[\u0000-\u001f\u007f]/g,' ').slice(0,200)};
   return {...result,reportHash:slowStockHash(result),canEmail:!req.user.staffAccess};
  }
  router.get(base,moduleAccess('LOW_VALUE_PRODUCTS'),async(req,res,next)=>{try{

@@ -15,7 +15,7 @@ export function slowStockText(report){
  `Τρέχον απόθεμα κατά τον υπολογισμό: ${report.asOf} (UTC). Δεν είναι απόθεμα τέλους επιλεγμένου μήνα.`,
  `Κριτήρια: απόθεμα > 5 και πωληθείσα ποσότητα έως ${report.maxSold} μονάδες είδους. Οι επιστροφές δεν μειώνουν το κριτήριο πωλήσεων.`,
  'Μόνο στοιχεία για έλεγχο μεταφοράς ή επιστροφής σε προμηθευτή. Δεν γίνεται αυτόματη ενέργεια. Άγνωστες μονάδες/ασυνεπή στοιχεία εξαιρούνται.',
- `Είδη: ${report.rows.length}`,...report.rows.map(r=>`${clean(r.name)} · ${clean(r.sku)} · ${clean(r.unit)} · Απόθεμα ${r.stock} · Πωλήσεις ${r.sold} · Επιστροφές ${r.returned} · Καθαρή κίνηση ${r.net}`)].join('\n');
+ `Είδη: ${report.rows.length} · Εξαιρέθηκαν λόγω ελλιπών στοιχείων/μονάδας: ${report.excluded??0}`,...report.rows.map(r=>`${clean(r.name)} · ${clean(r.sku)} · ${clean(r.unit)} · Απόθεμα ${r.stock} · Πωλήσεις ${r.sold} · Επιστροφές ${r.returned} · Καθαρή κίνηση ${r.net}`)].join('\n');
 }
 const escape=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 export function slowStockPrintHtml(report){

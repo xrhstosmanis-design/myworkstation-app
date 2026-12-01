@@ -20,12 +20,14 @@ test('stock is strictly above five; gross sales threshold keeps returns separate
 test('canonical reader uses selected tenant, active tracked stock and bounded calendar SQL with no writer',async()=>{
  const filters=slowStockFilters({from:'2026-11-01',to:'2026-11-30',search:'%quoted',maxSold:2});let calls=0;
  const db={$queryRaw:async(strings,...values)=>{calls++;assert.ok(values.includes('company'));assert.ok(values.includes('store'));assert.ok(values.includes('%quoted'));assert.match(strings.join('?'),/s\."source" IN \('POS','POS_REVERSAL'\)/);assert.match(strings.join('?'),/sp\."currentStock">5/);assert.match(strings.join('?'),/LIMIT 10001/);return [row('p')];}};
- const report=await readSlowStockReport(db,{companyId:'company',storeId:'store',filters,now:new Date('2026-12-01T06:00:00Z')});assert.equal(calls,1);assert.equal(report.rows.length,1);assert.equal(report.stockBasis,'CURRENT_SNAPSHOT');assert.equal(slowStockHash(report),slowStockHash({...report,asOf:'later',canEmail:false}));assert.notEqual(slowStockHash(report),slowStockHash({...report,maxSold:3}));
+ const report=await readSlowStockReport(db,{companyId:'company',storeId:'store',filters,now:new Date('2026-12-01T06:00:00Z')});assert.equal(calls,1);assert.equal(report.rows.length,1);await assert.rejects(readSlowStockReport(db,{companyId:'company',storeId:'store',filters,now:new Date('2026-10-01')}));assert.equal(report.stockBasis,'CURRENT_SNAPSHOT');assert.equal(slowStockHash(report),slowStockHash({...report,asOf:'later',canEmail:false}));assert.notEqual(slowStockHash(report),slowStockHash({...report,maxSold:3}));
 });
 test('monthly source distinguishes unavailable, unlicensed and actual zero; immutable scope/fingerprint',async()=>{
  const scope={companyId:'c',storeId:'s',fromDay:'2026-11-01',toDay:'2026-11-30',now:new Date('2026-12-01T06:00:00Z')};let reads=0;
  const reader=async()=>{reads++;return {companyId:'c',storeId:'s',from:scope.fromDay,to:scope.toDay,maxSold:2,asOf:scope.now.toISOString(),rows:[]}};
  const disabled=await readMonthlySlowStockSupplement({},scope,reader,async()=>false);assert.equal(reads,0);assert.match(disabled.text,/δεν είναι ενεργή/);
+ const changingClock=async(_db,args)=>({...await reader(),asOf:args.now.toISOString()});
+ const once=await readMonthlySlowStockSupplement({},scope,changingClock,async()=>true),later=await readMonthlySlowStockSupplement({},{...scope,now:new Date('2026-12-01T06:00:10Z')},changingClock,async()=>true);assert.equal(once.fingerprint,later.fingerprint,'clock changes alone cannot invalidate a frozen monthly delivery');
  const empty=await readMonthlySlowStockSupplement({},scope,reader,async()=>true);assert.match(empty.text,/Είδη: 0/);
  const failed=await readMonthlySlowStockSupplement({},scope,async()=>{throw Error('offline')},async()=>true);assert.match(failed.text,/δεν ήταν διαθέσιμη/);assert.doesNotMatch(failed.text,/Είδη: 0/);
  assert.throws(()=>validateSlowStockMonthly({...empty,text:empty.text+'tampered'},scope));assert.throws(()=>validateSlowStockMonthly(empty,{...scope,storeId:'foreign'}));

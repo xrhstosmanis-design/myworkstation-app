@@ -21,7 +21,7 @@ export async function readMonthlySlowStockSupplement(db,{companyId,storeId,fromD
   else{
    const report=await reader(db,{companyId,storeId,now,filters:slowStockFilters({from:fromDay,to:toDay,maxSold:2})});
    if(report.companyId!==companyId||report.storeId!==storeId||report.from!==fromDay||report.to!==toDay)throw Error('Scope mismatch');
-   text=slowStockText({...report,storeName:'Μηνιαία αναφορά καταστήματος'});
+   text=slowStockText({...report,storeName:'Μηνιαία αναφορά καταστήματος'}).replace(/^Τρέχον απόθεμα κατά τον υπολογισμό:.*$/m,'Τρέχον απόθεμα κατά τη δημιουργία της μηνιαίας αναφοράς. Δεν είναι απόθεμα τέλους επιλεγμένου μήνα.');
   }
   if(Buffer.byteLength(text,'utf8')>200000)throw Error('Report too large');
   if(savepoint)await db.$executeRawUnsafe('RELEASE SAVEPOINT slow_stock_monthly');

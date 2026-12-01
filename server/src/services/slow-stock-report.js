@@ -1,5 +1,5 @@
 import {createHash} from 'node:crypto';
-import {greeceRangeDate} from '../../../shared/greece-time.mjs';
+import {greeceRangeDate,greeceDateInput} from '../../../shared/greece-time.mjs';
 import {comparisonUnit} from '../lib/supplier-price-comparison.js';
 const invalid=()=>Object.assign(Error('Επίλεξε έγκυρο διάστημα έως 366 ημέρες και όριο πωλήσεων 0–10000.'),{status:400});
 export function slowStockFilters(query){
@@ -22,7 +22,7 @@ export function slowStockRows(raw,maxSold){
 }
 export function slowStockHash(report){const {asOf,reportHash,canEmail,...content}=report;return createHash('sha256').update(JSON.stringify(content)).digest('hex');}
 export async function readSlowStockReport(db,{companyId,storeId,filters,now=new Date()}){
- const {start,end,from,to,search,maxSold}=filters;if(!companyId||!storeId)throw invalid();
+ const {start,end,from,to,search,maxSold}=filters;if(!companyId||!storeId||!Number.isFinite(now.getTime())||to>greeceDateInput(now))throw invalid();
  const raw=await db.$queryRaw`
  WITH candidates AS (
   SELECT p."id" AS "productId",p."name",p."sku",p."unit",sp."currentStock" AS stock
