@@ -1,3 +1,11 @@
+## 30/11/2026 — #4393 / Συγκεντρωτική αποτίμηση / LIVE, μερικός έλεγχος LAB
+
+Η #4411 εγκαταστάθηκε στο Render, έκδοση `9565e5ec`. Πλήρες CI του PR και του main, και έλεγχος υγείας της ακριβούς έκδοσης επιτυχείς. Στο LAB συμφωνούν οθόνη, PDF, Excel και προεπισκόπηση εκτύπωσης ως Super Admin. Εκκρεμούν οι προσωπικοί ρόλοι και η παράδοση email. [Καταγραφή και οδηγίες](CHANGES/2026-11-30-inventory-valuation-delivery.md).
+
+## 30/11/2026 — #4393 / Συγκεντρωτική αποτίμηση / SOURCE AWAITING CI
+
+Ανάληψη #4409 στο main. PDF, Excel, εκτύπωση, χειροκίνητο email και ιστορικό στην υφιστάμενη συγκεντρωτική αναφορά. Δεν αλλάζουν ποσότητες, κόστος, τιμολόγια και κατάσταση απογραφής. [Checkpoint](CHANGES/2026-11-30-inventory-valuation-delivery.md). LAB και Render εκκρεμούν.
+
 ## 30/11/2026 20:29 Europe/Athens — #4393 / Συγκεντρωτική αποτίμηση απογραφών / ASSIGNED /root
 
 Κλάδος υλοποίησης `feat/inventory-valuation-delivery-4393`. Στενή ανάθεση για εξαγωγή PDF/Excel, εκτύπωση, χειροκίνητη αποστολή συνημμένων σε επιλεγμένους παραλήπτες και ιστορικό μόνο της υπάρχουσας συγκεντρωτικής αποτίμησης. [Checkpoint](CHANGES/2026-11-30-inventory-valuation-delivery-claim.md). Αναμονή συγχώνευσης της ανάληψης πριν από αλλαγές εφαρμογής.
@@ -1531,4 +1539,9 @@ Unified Backoffice report buttons, aligned report/search controls,44px targets, 
 - 30/11/2026 · [Επανέναρξη καρτέλας αρνητικού margin](CHANGES/2026-11-30-negative-margin-reopen.md).
 
 - 30/11/2026 · [Άνοιγμα τιμολογίου κόστους](CHANGES/2026-11-30-negative-margin-open-invoice.md).
+
+
+## 30/11/2026 — NEGATIVE-MARGIN-WARNINGS-01 / FOLLOW-UP VERIFICATION
+
+Owner /root retained. User confirmed appearance only. Exact live18613da bounded existing suites11PASS/0FAIL/0SKIP; no financial writes. Read-only Platform Admin confirms selected store MONTHLY allowed and two active recipients; no actual monthly delivery or Manager/POS business PASS claimed. POS is at existing personal card/PIN login; next action user sign-in then read-only inspection. Prisma CLI telemetry attempt was rejected by approval review and not retried; unaffected checks completed with existing dependencies. Preserve No19 cache/auth ownership. [Checkpoint](CHANGES/2026-11-30-negative-margin-followup-verification.md).
 - 30/11/2026 · Διόρθωση μόνο ιστορικού κόστους καταμετρημένων αγορών · #4386. CI και LAB εκκρεμούν.

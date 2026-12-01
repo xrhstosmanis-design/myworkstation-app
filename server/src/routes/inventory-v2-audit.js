@@ -1,3 +1,6 @@
+import {createValuationDeliveryHandler} from "../services/inventory-valuation-delivery.js";
+import {requireStaffGrant} from "../services/backoffice-staff-access.js";
+import {z} from "zod";
 import {inventoryStocktakeScopeAllowed,inventoryStoreScopeAllowed} from "../lib/inventory-stocktake-scope.js";
 import {createInventoryReconciliationHandler,createInventoryReviewHandler} from "../services/inventory-reconciliation-handler.js";
 import { Router } from "express";
@@ -42,26 +45,34 @@ const requireLossDetection = async (req, res, stocktake) => {
   });
   return false;
 };
-router.post("/stocktakes/valuation-report", async (req, res, next) => {
-  try {
-    const user = req.user;
-    if (user?.staffAccess || user?.tokenType === "INVENTORY_COUNTER" ||
-        !(roles.has(user?.role) || user?.isSuperAdmin)) {
-      return res.status(403).json({error:"Δεν έχεις πρόσβαση στην αποτίμηση απογραφών."});
-    }
-    const {storeId, stocktakeIds} = req.body || {};
-    if (typeof storeId !== "string" || !inventoryStoreScopeAllowed(user, storeId) ||
-        !Array.isArray(stocktakeIds) || stocktakeIds.length < 1 || stocktakeIds.length > 200 ||
-        stocktakeIds.some(id => typeof id !== "string" || !id || id.length > 128)) {
-      return res.status(400).json({error:"Επίλεξε κατάστημα και έως 200 απογραφές του."});
-    }
-    const ids = [...new Set(stocktakeIds)];
-    const report = await prisma.$transaction(async tx => {
+const valuationSchema = z.object({
+  storeId:z.string().min(1).max(128),
+  stocktakeIds:z.array(z.string().min(1).max(128)).min(1).max(200),
+}).strict();
+
+async function authorizeValuation(req, storeId) {
+  const user = req.user;
+  if (!user?.companyId || user.tokenType === "INVENTORY_COUNTER" ||
+      !(roles.has(user.role) || user.isSuperAdmin || user.staffAccess) ||
+      (user.role === "MANAGER" && !user.storeId) || !inventoryStoreScopeAllowed(user, storeId)) {
+    throw Object.assign(new Error("Δεν έχεις πρόσβαση στην αποτίμηση αυτού του καταστήματος."), {status:403});
+  }
+  if (!user.staffAccess) return true;
+  const {grant} = await requireStaffGrant(prisma, user, storeId, "inventory.valuation");
+  return grant.capabilities.includes("inventory.history.read");
+}
+
+async function readValuation(req, {storeId, stocktakeIds}) {
+  const historyAllowed = await authorizeValuation(req, storeId);
+  const user = req.user;
+  const ids = [...new Set(stocktakeIds)];
+  return prisma.$transaction(async tx => {
       const stocktakes = await tx.$queryRaw`
         SELECT id, name, status, "startedAt", "finalizedAt" FROM "Stocktake"
         WHERE "companyId" = ${user.companyId} AND "storeId" = ${storeId}
           AND "inventoryVersion" = 2 AND status IN ('DRAFT','FINALIZED')
           AND id = ANY(${ids}::text[])
+          AND (${historyAllowed} OR status = 'DRAFT')
         ORDER BY "startedAt", id
       `;
       if (stocktakes.length !== ids.length) return null;
@@ -85,25 +96,32 @@ router.post("/stocktakes/valuation-report", async (req, res, next) => {
                   CASE WHEN quantity = 0 THEN 0 ELSE round(quantity * "unitCost", 2) END AS "costValue"
         FROM valued ORDER BY name, id
       `;
-      const store = await tx.store.findFirst({where:{id:storeId,companyId:user.companyId},select:{name:true}});
+      const store = await tx.store.findFirst({where:{id:storeId,companyId:user.companyId},select:{name:true,responsibleEmail:true}});
       if (!store) return null;
       const finalized = stocktakes.every(s => s.status === "FINALIZED" && s.finalizedAt);
       return {
         storeName:store.name, stocktakes, items,
+        recipientOptions:String(store.responsibleEmail || "").split(/[,;]/).map(email => email.trim()).filter(email => z.string().email().safeParse(email).success),
         startedAt:stocktakes[0].startedAt,
         completedAt:finalized ? stocktakes.reduce((latest, s) => s.finalizedAt > latest ? s.finalizedAt : latest, stocktakes[0].finalizedAt) : null,
         retailTotal:items.reduce((sum, item) => sum + Math.round(n(item.retailValue) * 100), 0) / 100,
         costTotal:items.reduce((sum, item) => sum + Math.round(n(item.costValue) * 100), 0) / 100,
         missingRetail:items.filter(item => item.retailValue === null).length,
-        missingCost:items.filter(item => item.costValue === null).length,
+        missingCost:items.filter(item => item.unitCost === null).length,
       };
-    }, {isolationLevel:"RepeatableRead"});
-    if (!report) return res.status(404).json({error:"Δεν βρέθηκαν όλες οι επιλεγμένες απογραφές στο κατάστημα."});
-    res.json(report);
-  } catch (error) {
-    next(error);
-  }
+  }, {isolationLevel:"RepeatableRead"});
+}
+
+// Preserve the legacy ADMIN report and CSV without widening its delivery rights.
+const canDistributeValuation = user => Boolean(user.staffAccess || user.isSuperAdmin ||
+  ["SUPER_ADMIN", "OWNER", "MANAGER"].includes(user.role));
+const valuationHandler = createValuationDeliveryHandler({
+  db:prisma, schema:valuationSchema, readValuation, authorizeValuation, canDistributeValuation,
 });
+router.post("/stocktakes/valuation-report", valuationHandler("preview"));
+router.post("/stocktakes/valuation-report/export", valuationHandler("export"));
+router.post("/stocktakes/valuation-report/email", valuationHandler("email"));
+router.post("/stocktakes/valuation-report/history", valuationHandler("history"));
 
 // Existing count/read grants do not confer cost or loss-investigation access.
 router.get("/stocktakes/:stocktakeId/reconciliation", createInventoryReconciliationHandler({db:prisma,access,requireLossDetection}));
