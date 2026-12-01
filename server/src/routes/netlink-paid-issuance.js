@@ -42,7 +42,7 @@ export function createPaidNetlinkRouter({db,provider,storeFor,prepareCheckout}){
  router.post('/issuance-intents/:requestId/issue',async(req,res,next)=>{try{enabled();res.set('Cache-Control','no-store');const tenant=await scope(req,req.body),id=requestId.parse(req.params.requestId);await authorized(req,tenant,id,{nativeCheckout:true});res.json(await store.issue(tenant,id))}catch(e){next(e)}});
  // Recovery is separately gated: reviewing provider evidence never purchases a card.
  router.post('/issuance-intents/:requestId/nonexecution-review',async(req,res,next)=>{try{
-  res.set('Cache-Control','no-store');const body=scopeSchema.extend({confirmedNotExecuted:z.literal(true),expectedStationId:z.string().regex(/^[0-9]{1,20}$/),providerReference:z.string().trim().min(10).max(500),confirmedAt:z.string().datetime({offset:true}),expectedUpdatedAt:z.string().datetime({offset:true})}).strict().parse(req.body);
+  res.set('Cache-Control','no-store');const body=scopeSchema.extend({confirmedNotExecuted:z.literal(true),confirmedProviderRequestId:z.string().regex(/^[1-9][0-9]{0,9}$/).optional(),expectedStationId:z.string().regex(/^[0-9]{1,20}$/),providerReference:z.string().trim().min(10).max(500),confirmedAt:z.string().datetime({offset:true}),expectedUpdatedAt:z.string().datetime({offset:true})}).strict().parse(req.body);
   const tenant=await scope(req,body),id=requestId.parse(req.params.requestId);if(!privileged(req.user))throw Object.assign(new Error('Ο έλεγχος παρόχου απαιτεί υπεύθυνο καταστήματος.'),{status:403});await authorized(req,tenant,id);
   res.json(await recovery.authorize(tenant,id,{...body,actorId:req.user.id}));
  }catch(e){next(e)}});

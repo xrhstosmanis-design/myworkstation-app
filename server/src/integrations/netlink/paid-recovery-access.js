@@ -15,7 +15,7 @@ export async function readReviewedRecoveryAccess(db,scope,actorId,requestId=null
  AND COALESCE(r."details"->>'resolutionId','')<>'' AND COALESCE(r."details"->>'fingerprint','')<>''
  AND COALESCE(r."details"->>'confirmedAt','')<>'' AND COALESCE(r."details"->>'providerReference','')<>''
  AND COALESCE(r."details"->>'providerRequestId','')~'^[1-9][0-9]{0,9}$'
- AND (SELECT COUNT(*) FROM "StoreOperatorAudit" x WHERE x."companyId"=n."companyId" AND x."storeId"=n."storeId" AND x."eventType"='NETLINK_NONEXECUTION_REVIEW' AND x."details"->>'requestId'=n."requestId")=1
+ AND r."id"=(SELECT x."id" FROM "StoreOperatorAudit" x WHERE x."companyId"=n."companyId" AND x."storeId"=n."storeId" AND x."eventType"='NETLINK_NONEXECUTION_REVIEW' AND x."details"->>'requestId'=n."requestId" ORDER BY length(x."details"->>'providerRequestId') DESC NULLS LAST, (x."details"->>'providerRequestId') DESC,x."id" DESC LIMIT 1)
  AND (n."status"='RECOVERY_READY' OR d."handledByActor")
  ORDER BY (n."status"='RECOVERY_READY') DESC,n."createdAt" DESC LIMIT 100`;
 }
