@@ -140,15 +140,18 @@ export async function readPosOrderProposal(db,scope){
   return {...proposal,supplierMinimumAvailable:minimumSchema?.ready===true,storeName:scope.storeName,period:scope.period,supplier,rows:rows.filter(r=>manual||r.suggestedQuantity>0||r.suggestedQuantity==null).sort((a,b)=>b.urgency-a.urgency||(a.daysRemaining??Infinity)-(b.daysRemaining??Infinity)),supplierBasis:'STORE_PURCHASE_HISTORY',automaticAlarm:alarmState.enabled,alarmState};
  },{isolationLevel:'RepeatableRead',timeout:30000});
 }
+export const POS_PROPOSAL_MAX_REPORT_BYTES=8*1024*1024;
+
 export function createPosProposalSnapshots({now=()=>Date.now(),ttl=600000,maxEntries=20,maxBytes=16777216}={}){
  const entries=new Map();let bytes=0;
  const remove=id=>{const x=entries.get(id);if(x){bytes-=x.bytes;entries.delete(id)}};
  return {
   create(report,scope){
    for(const [id,x] of entries)if(x.expires<=now())remove(id);
-   const copy=JSON.parse(JSON.stringify(report)),size=Buffer.byteLength(JSON.stringify(copy));
-   if(size>2097152||size>maxBytes)throw proposalError(422,'Η πρόταση είναι πολύ μεγάλη. Επίλεξε προμηθευτή για μικρότερη προβολή.');
+   const serialized=JSON.stringify(report),size=Buffer.byteLength(serialized);
+   if(size>POS_PROPOSAL_MAX_REPORT_BYTES||size>maxBytes)throw proposalError(422,'Η πρόταση είναι πολύ μεγάλη. Επίλεξε προμηθευτή για μικρότερη προβολή.');
    while(entries.size>=maxEntries||bytes+size>maxBytes){const key=[...entries].find(([,x])=>x.state!=='sending')?.[0];if(!key)throw proposalError(503,'Υπάρχουν αποστολές σε εξέλιξη. Προσπάθησε αργότερα.');remove(key)}
+   const copy=JSON.parse(serialized);
    const id=randomUUID(),entry={report:copy,...scope,expires:now()+ttl,state:'ready',bytes:size};entries.set(id,entry);bytes+=size;return {id,report:copy};
   },
   get(id,scope){const x=entries.get(id);if(!x||x.expires<=now()||['companyId','storeId','actorId'].some(k=>x[k]!==scope[k]))throw proposalError(409,'Η πρόταση έληξε ή δεν ανήκει σε αυτή τη συνεδρία. Υπολόγισέ την ξανά.');return x;}

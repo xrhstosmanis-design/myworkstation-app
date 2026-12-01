@@ -5,10 +5,12 @@ import {Router} from 'express';
 import {z} from 'zod';
 import {prisma as defaultPrisma} from '../prisma.js';
 import {requireStoreModule,isPlatformSuperAdmin} from '../middleware/module-access.js';
-import {readPosOrderProposal,readPosProposalSuppliers,parsePosProposalOptions,createPosProposalSnapshots} from '../services/pos-order-proposal.js';
+import {readPosOrderProposal,readPosProposalSuppliers,parsePosProposalOptions,createPosProposalSnapshots,POS_PROPOSAL_MAX_REPORT_BYTES} from '../services/pos-order-proposal.js';
 import {sendEmail} from '../services/mail.js';
 import {reportRecipientListSchema,normalizeReportRecipients} from '../services/report-recipients.js';
 import {renderPosOrderProposal} from '../../../shared/pos-order-proposal-report.mjs';
+// Allow room for draft edits and metadata around the calculated report.
+const maxDraftBytes=POS_PROPOSAL_MAX_REPORT_BYTES+1024*1024;
 const fail=(status,message)=>Object.assign(new Error(message),{status});
 export async function requirePosOrderSuggestion(db,user,storeId){
  if(user?.staffAccess===true)throw fail(403,'Απαιτείται σύνδεση χειριστή POS.');
@@ -89,7 +91,7 @@ export function createPosOrderSuggestionsRouter({db=defaultPrisma,read=readPosOr
   catch(error){throw fail(422,error.message)}
   const deviceName=JSON.stringify({report:entry.report,packs:input.packs,quantities:input.quantities,search:input.search,
    savedAt:clock().toISOString(),sendKey:entry.report.draftSendKey||input.reportId});
-  if(Buffer.byteLength(deviceName)>2097152)throw fail(422,'Η πρόταση είναι πολύ μεγάλη για αποθήκευση. Επίλεξε προμηθευτή.');
+  if(Buffer.byteLength(deviceName)>maxDraftBytes)throw fail(422,'Η πρόταση είναι πολύ μεγάλη για αποθήκευση. Επίλεξε προμηθευτή.');
   await recheck(req);
   const id=draftId(req);
   await db.authAudit.upsert({where:{id},update:{deviceName},create:{id,userId:req.user.id,email:req.user.email||'pos-operator',
