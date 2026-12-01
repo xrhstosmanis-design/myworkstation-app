@@ -1,5 +1,7 @@
 import {fixedCardFromMenu,moneyCents,netlinkPaidError} from '../../../../shared/netlink-fixed-card.mjs';
 
+export const VODAFONE_CASH_ADJUSTMENT_MODE='NETLINK_VODAFONE_CASH_ADJUSTMENT';
+
 export function assertVodafoneReplacementEligible(original){
  if(original.status!=='UNKNOWN'||String(original.productId)!=='153'||
     moneyCents(original.amount)!==1500||moneyCents(original.serviceFeeAmount)!==50||
@@ -26,13 +28,16 @@ export function quoteVodafoneReplacement(original,menu){
  };
 }
 
-export function assertVodafoneCashSettlement({scope,original,adjustment,payments,cashEntries}){
+export function assertVodafoneCashSettlement({scope,original,adjustment,payments,cashEntries,fiscalCommits}){
  const [cashEntry]=cashEntries??[];
+ const [fiscalCommit]=fiscalCommits??[];
  const valid=adjustment?.companyId===scope.companyId&&adjustment?.storeId===scope.storeId&&
   adjustment.originalSaleId===original.saleId&&adjustment.id!==original.saleId&&
+  adjustment.transactionMode===VODAFONE_CASH_ADJUSTMENT_MODE&&
   adjustment.status==='COMPLETED'&&adjustment.fiscalStatus==='ISSUED'&&
   moneyCents(adjustment.total)===100&&payments?.length===1&&
-  payments[0].method==='CASH'&&moneyCents(payments[0].amount)===100&&
+  fiscalCommits?.length===1&&fiscalCommit.status==='SALE_COMMITTED'&&fiscalCommit.paymentMethod==='CASH'&&
+  moneyCents(fiscalCommit.total)===100&&payments[0].method==='CASH'&&moneyCents(payments[0].amount)===100&&
   cashEntries?.length===1&&cashEntry.companyId===scope.companyId&&cashEntry.storeId===scope.storeId&&
   cashEntry.sessionId&&cashEntry.type==='SALE_CASH'&&
   cashEntry.description===`POS πώληση ${adjustment.id} · ΜΕΤΡΗΤΑ`&&moneyCents(cashEntry.amount)===100;
@@ -42,20 +47,25 @@ export function assertVodafoneCashSettlement({scope,original,adjustment,payments
 export async function readVodafoneCashSettlement(db,scope,original){
  if(!original.saleId)return null;
  const adjustments=await db.$queryRaw`SELECT s."id",s."companyId",s."storeId",
-  to_jsonb(s)->>'originalSaleId' AS "originalSaleId",s."status",s."fiscalStatus",s."total"
+  to_jsonb(s)->>'originalSaleId' AS "originalSaleId",to_jsonb(s)->>'transactionMode' AS "transactionMode",s."status",s."fiscalStatus",s."total"
   FROM "Sale" s WHERE s."companyId"=${scope.companyId} AND s."storeId"=${scope.storeId}
   AND to_jsonb(s)->>'originalSaleId'=${original.saleId} AND s."status"='COMPLETED'
   LIMIT 2`;
  if(adjustments.length!==1)return null;
  const [adjustment]=adjustments;
- const [payments,cashEntries]=await Promise.all([
+ const [payments,cashEntries,fiscalCommits]=await Promise.all([
   db.$queryRaw`SELECT "method","amount" FROM "Payment" WHERE "saleId"=${adjustment.id}`,
   db.$queryRaw`SELECT t."companyId",t."storeId",t."sessionId",t."type",t."description",t."amount"
    FROM "StoreTransaction" t JOIN "CashShiftSession" shift
    ON shift."id"=t."sessionId" AND shift."companyId"=t."companyId" AND shift."storeId"=t."storeId"
    WHERE t."companyId"=${scope.companyId} AND t."storeId"=${scope.storeId} AND t."type"='SALE_CASH'
-   AND t."description"=${`POS πώληση ${adjustment.id} · ΜΕΤΡΗΤΑ`} LIMIT 2`
+   AND t."description"=${`POS πώληση ${adjustment.id} · ΜΕΤΡΗΤΑ`} LIMIT 2`,
+  db.$queryRaw`SELECT r."status",r."paymentMethod",r."total" FROM "RbsCapDriverV1Request" r
+   JOIN "Sale" s ON s."id"=r."saleId" AND s."companyId"=r."companyId" AND s."storeId"=r."storeId"
+   AND s."clientTransactionId"=r."clientTransactionId"
+   WHERE r."companyId"=${scope.companyId} AND r."storeId"=${scope.storeId} AND r."saleId"=${adjustment.id}
+   AND r."status"='SALE_COMMITTED' LIMIT 2`
  ]);
- assertVodafoneCashSettlement({scope,original,adjustment,payments,cashEntries});
+ assertVodafoneCashSettlement({scope,original,adjustment,payments,cashEntries,fiscalCommits});
  return {saleId:adjustment.id,shiftId:cashEntries[0].sessionId};
 }
