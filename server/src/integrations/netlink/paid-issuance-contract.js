@@ -1,7 +1,7 @@
 import {validFiscalReceipt} from './fiscal-gate.js';
 import {assertNetlinkProviderRequestId} from './provider-request-id.js';
 
-import {NETLINK_SERVICE_CENTS,netlinkPaidError,moneyCents} from "../../../../shared/netlink-fixed-card.mjs";
+import {assertNetlinkProductAvailable,NETLINK_SERVICE_CENTS,netlinkPaidError,moneyCents} from "../../../../shared/netlink-fixed-card.mjs";
 export {NETLINK_SERVICE_CENTS,netlinkPaidError,moneyCents,fixedCardFromMenu} from "../../../../shared/netlink-fixed-card.mjs";
 const reject=(code,message)=>{throw netlinkPaidError(code,message)};
 const sameScope=(row,scope)=>row&&row.companyId===scope.companyId&&row.storeId===scope.storeId;
@@ -40,6 +40,7 @@ export async function dispatchPaidNetlink({repository,scope,requestId,loadEviden
  if(!sameScope(intent,scope)||intent.requestId!==requestId)reject('NETLINK_INTENT_SCOPE','Η κάρτα ανήκει σε διαφορετικό κατάστημα ή αίτημα.');
  if(intent.status==='COMPLETED')return {status:'COMPLETED',idempotentReplay:true,requestId};
  if(['EXECUTING','UNKNOWN','AMOUNT_REVIEW'].includes(intent.status))return {status:intent.status,idempotentReplay:true,requestId};
+ assertNetlinkProductAvailable(intent.productId);
  if(intent.status!=='READY_FOR_PAYMENT')reject('NETLINK_INTENT_NOT_READY','Η κάρτα δεν είναι διαθέσιμη για έκδοση.');
  assertNetlinkProviderRequestId(intent.providerRequestId);
  const evidence=await loadEvidence(intent);

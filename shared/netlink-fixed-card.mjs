@@ -7,7 +7,14 @@ export function moneyCents(value){
  if(!Number.isFinite(n)||!Number.isSafeInteger(c)||c<0||Math.abs(n-c/100)>0.0000001)reject('NETLINK_AMOUNT_INVALID','Μη έγκυρο ποσό Netlink.');
  return c;
 }
+export function isRetiredNetlinkProduct(productId){
+ return String(productId).trim()==='153';
+}
+export function assertNetlinkProductAvailable(productId){
+ if(isRetiredNetlinkProduct(productId))reject('NETLINK_PRODUCT_UNAVAILABLE','Η Vodafone 15 € έχει καταργηθεί από τη Netlink.');
+}
 export function fixedCardFromMenu(menu,productId){
+ assertNetlinkProductAvailable(productId);
  const root=menu?.data?.data??menu?.data??menu;
  const groups=Array.isArray(root?.groups)?root.groups:Array.isArray(root?.tabs)?root.tabs.filter(t=>t?.disabled!==true).flatMap(t=>t.groups||[]):[];
  const matches=groups.filter(g=>g?.disabled!==true).flatMap(g=>g.products||[]).filter(p=>p?.disabled!==true&&String(p.productId??p.id)===String(productId));

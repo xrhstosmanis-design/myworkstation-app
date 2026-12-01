@@ -1564,3 +1564,7 @@ Owner /root, branch feat/financial-slow-stock-20261201, issue #4414. Explicit ow
 ## 01/12/2026 — FINANCIAL-SLOW-STOCK-01 · TECHNICALLY INSTALLED
 
 /root, #4414 / #4416. Full main CI 46601875843 attempt 2 and guarded deploy 46608951609 succeeded. Independent health confirms exact b1b96fb48e9c83b06fa43a516687504cc4e8e01a. Updated operator PDF v1. Hosted LAB report/roles blocked by expired session, actual mail/inbox NOT TESTED. No manual PASS closure. [Deployment and acceptance evidence](CHANGES/2026-12-01-financial-slow-stock-live.md).
+
+01/12/2026 · Netlink /root · Vodafone 15 € (153) retired by provider. Hide from POS catalogue and reject new or stale unpaid selections before collection. Source PR #4423 pending CI and release. CHECKPOINTS/CHANGES/2026-12-01-netlink-retired-vodafone-153.md.
+
+01/12/2026 — Netlink Vodafone replacement #4425. Local tests pass. PostgreSQL and POS acceptance pending. See CHECKPOINTS/CHANGES/2026-12-01-netlink-vodafone-cash-source.md.
