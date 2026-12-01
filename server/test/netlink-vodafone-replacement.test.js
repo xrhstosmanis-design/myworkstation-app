@@ -64,7 +64,8 @@ test('settlement lookup returns the linked cashier shift only for a unique adjus
   return {$queryRaw:async(strings,...values)=>{
    const sql=strings.join('?');
    if(sql.includes('FROM "Sale"')){
-    assert.deepEqual(values,['company','store','paid-sale']);
+    assert.deepEqual(values,['paid-sale',VODAFONE_CASH_ADJUSTMENT_MODE,'company','store','paid-sale','old-card','old-card']);
+    assert.match(sql,/vodafoneReplacementRequestId/);
     return adjustments;
    }
    if(sql.includes('FROM "Payment"')){
