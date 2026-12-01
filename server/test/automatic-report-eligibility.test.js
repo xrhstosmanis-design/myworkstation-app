@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {dispatchPolicyFingerprint} from '../src/services/automatic-report-dispatch-policy.js';
 import {readActivation,ACTIVATION_SERVICE_ID} from '../src/services/automatic-report-activation.js';
 import {createAutomaticReportEligibilityReader,automaticReportScopeInput,includesScheduledMonthlyTurnover,cashGrantPeriodStart} from '../src/services/automatic-report-eligibility.js';
+import {automaticCashMailPresentation} from '../src/services/automatic-report-cash-mail-presentation.js';
 const NOW='2026-10-22T12:00:00.000Z';
 const control=readActivation({RENDER_SERVICE_ID:ACTIVATION_SERVICE_ID,AUTOMATIC_REPORT_ACTIVATION_CONTROL:JSON.stringify({v:1,serviceId:ACTIVATION_SERVICE_ID,epoch:'11111111-1111-4111-8111-111111111111',issuedAt:'2026-10-19T00:00:00.000Z',notBefore:'2026-10-20T04:00:00.000Z',enabled:true})});
 const scope={companyId:'c',storeId:'s',frequency:'DAILY'};
@@ -186,6 +187,45 @@ test('store schedule gates daily delivery before source work and allows explicit
  await assert.rejects(read.readContext(h.tx,scope,NOW),{code:'REPORT_DISPATCH_HOLD'});
  h.configuration.deliverySchedules.cashDaily.enabled=true;
  assert.equal((await read.readContext(h.tx,scope,NOW)).inputs.length,1);
+});
+
+test('two-stage daily cash sends a fenced morning notice for a missing reviewed shift',async()=>{
+ const h=fixture();
+ h.rows.pop();
+ h.configuration.reviewedReconciliation=true;
+ h.configuration.deliverySchedules={cashDaily:{enabled:true,sendTime:'08:00'}};
+ const env={CASH_TWO_PHASE_DAILY_EMAIL:'true'};
+ const read=createAutomaticReportEligibilityReader({...h,env});
+ await assert.rejects(read.readContext(h.tx,scope,'2026-10-22T04:59:59.000Z'),{code:'REPORT_DISPATCH_HOLD'});
+ const {inputs,payload}=await read.readContext(h.tx,scope,'2026-10-22T05:00:00.000Z');
+ const content=JSON.parse(payload.body);
+ assert.deepEqual(content.missingShiftSlots,[3]);
+ assert.equal(content.financialReconciliationComplete,false);
+ assert.equal(Object.hasOwn(content,'reviewedCash'),false);
+ assert.equal(Object.hasOwn(content,'groups'),false);
+ assert.match(automaticCashMailPresentation(content).text,/χωρίς καταχώριση σε τουλάχιστον ένα ταμείο: 3η/);
+ await h.persistence.putImmutablePayload(h.tx,{payload});
+ assert.equal((await read({tx:h.tx,companyId:'c',storeId:'s',input:inputs[0],now:NOW})).consentActive,true);
+ h.auth.recipients[0].consent.active=false;
+ await assert.rejects(read({tx:h.tx,companyId:'c',storeId:'s',input:inputs[0],now:NOW}),{code:'REPORT_DISPATCH_HOLD'});
+});
+
+test('a configured morning schedule can report missing terminal setup without clearing other gates',async()=>{
+ const h=fixture();
+ h.rows[1].status='OPEN';
+ h.rows[1].closedAt=null;
+ h.configuration.terminals=[];
+ h.configuration.deliverySchedules={cashDaily:{enabled:true,sendTime:'08:00'}};
+ const read=createAutomaticReportEligibilityReader({...h,env:{CASH_TWO_PHASE_DAILY_EMAIL:'true'}});
+ const {payload}=await read.readContext(h.tx,scope,NOW);
+ const mail=automaticCashMailPresentation(JSON.parse(payload.body));
+ assert.match(mail.text,/Εκκρεμεί η ρύθμιση τερματικών/);
+ assert.match(mail.text,/Λείπει έγκυρο κλείσιμο/);
+ assert.doesNotMatch(mail.text,/Synthetic.*€|shift1/);
+ const legacy=createAutomaticReportEligibilityReader({...h,env:{}});
+ await assert.rejects(legacy.readContext(h.tx,scope,NOW),{code:'REPORT_DISPATCH_HOLD'});
+ h.configuration.deliverySchedules.cashDaily.enabled=false;
+ await assert.rejects(read.readContext(h.tx,scope,NOW),{code:'REPORT_DISPATCH_HOLD'});
 });
 
 test('daily cash covers the business day in progress when the store and recipient were authorized',async()=>{
