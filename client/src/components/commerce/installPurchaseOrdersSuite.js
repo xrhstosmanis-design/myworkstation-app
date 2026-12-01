@@ -167,7 +167,33 @@ async function showReopen(root,parent,order,refresh,contextValid){
   if(preview.stocktakeProtectedProducts?.length){
    const protectedIds=new Set(preview.stocktakeProtectedProducts.map(row=>row.productId));
    const products=preview.stockChanges.filter(row=>protectedIds.has(row.productId));
-   modal(`<div class="po-modal-title blue"><h2>Επαναφορά για διόρθωση</h2><button data-po-close>×</button></div><div style="padding:20px"><p role="alert">Η επαναφορά έχει μπλοκαριστεί επειδή τα παρακάτω είδη περιλαμβάνονται σε μεταγενέστερη οριστικοποιημένη απογραφή.</p><ul>${products.map(row=>`<li>${esc(row.sku||"")} ${esc(row.name)}</li>`).join("")}</ul><button type="button" data-po-close>Κλείσιμο</button></div>`);
+   const box=modal(`<div class="po-modal-title blue"><h2>Διόρθωση μόνο κόστους</h2><button data-po-close>×</button></div>
+    <form style="padding:20px;display:grid;gap:12px">
+     <p>Τα παρακάτω είδη έχουν μετρηθεί σε οριστικοποιημένη απογραφή. Συμπλήρωσε το σωστό καθαρό κόστος ανά τεμάχιο μόνο για τα είδη που χρειάζονται διόρθωση.</p>
+     ${products.map(row=>`<label>${esc(row.sku||"")} ${esc(row.name)} <input type="number" min="0.000001" max="1000000" step="0.000001" data-cost-product="${esc(row.productId)}"> €</label>`).join("")}
+     <label>Αιτιολογία<textarea name="reason" required minlength="5" maxlength="500"></textarea></label>
+     <p role="alert" data-reopen-error></p>
+     <div><button type="button" data-po-close>Κλείσιμο</button> <button class="primary" type="submit">Αποθήκευση μόνο κόστους</button></div>
+    </form>`);
+   const form=box.querySelector("form");
+   form.addEventListener("submit",async event=>{
+    event.preventDefault();
+    const submit=form.querySelector('[type="submit"]');
+    if(submit.disabled||!valid()||!box.isConnected)return;
+    const errorText=form.querySelector("[data-reopen-error]");
+    const corrections=[...form.querySelectorAll("[data-cost-product]")].filter(input=>input.value!=="")
+     .map(input=>({productId:input.dataset.costProduct,unitCost:Number(input.value)}));
+    if(!corrections.length){errorText.textContent="Συμπλήρωσε το κόστος τουλάχιστον ενός είδους.";return}
+    submit.disabled=true;
+    try{
+     await api(`/api/purchase-orders/${encodeURIComponent(order.id)}/correct-historical-cost`,{
+      method:"POST",
+      body:JSON.stringify({storeId:order.storeId,version:preview.version,reason:form.elements.reason.value.trim(),confirm:true,corrections})
+     });
+     if(valid()&&box.isConnected){box.remove();await refresh();notify(root,"Το ιστορικό κόστος ενημερώθηκε.")}
+    }catch(error){if(valid()&&box.isConnected)errorText.textContent=error.message}
+    finally{submit.disabled=false}
+   });
    return;
   }
   const box=modal(`<div class="po-modal-title blue"><h2>Επαναφορά για διόρθωση</h2><button data-po-close>×</button></div><form data-reopen-form style="padding:20px;display:grid;gap:16px"><p>Το ίδιο τιμολόγιο θα ανοίξει ως Νέα παραγγελία. Οι αρχικές φωτογραφίες και οι πληρωμές διατηρούνται. Δεν γίνεται επιστροφή μετρητών.</p><p>Προσωρινή αφαίρεση αξίας αγοράς: <b>${money(preview.expenseDelta)}</b>. Οι τιμές καταλόγου παραμένουν ως έχουν. Προμηθευτής και αριθμός τιμολογίου παραμένουν σταθερά· διορθώνονται οι γραμμές.</p>${reopenLineAuditHtml(preview)}<div style="max-height:40vh;overflow:auto"><table style="width:100%"><thead><tr><th>Προϊόν</th><th>Πριν</th><th>Αντιστροφή</th><th>Μετά</th></tr></thead><tbody>${preview.stockChanges.map(c=>`<tr><td>${esc(c.name)}</td><td>${compactNumber(c.before)}</td><td>${compactNumber(c.delta)}</td><td>${compactNumber(c.after)}</td></tr>`).join("")}</tbody></table></div><label>Αιτιολογία επαναφοράς<textarea name="reason" required minlength="5" maxlength="500" style="width:100%;min-height:80px;font-size:18px"></textarea></label><label><input name="confirm" type="checkbox" required> Επιβεβαιώνω την επαναφορά και τις παραπάνω αντιστροφές αποθήκης.</label>${preview.negativeStockCount?`<label style="color:#a12622"><input name="negative" type="checkbox" required> Επιβεβαιώνω ότι ${preview.negativeStockCount} είδη θα μείνουν με αρνητικό απόθεμα.</label>`:""}<p data-reopen-error role="alert"></p><div><button type="button" data-po-close>Άκυρο</button> <button type="submit" class="primary">Επαναφορά της ίδιας παραγγελίας</button></div></form>`);
