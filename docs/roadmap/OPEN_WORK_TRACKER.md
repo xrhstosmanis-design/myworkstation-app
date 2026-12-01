@@ -14650,3 +14650,8 @@ Retained #28 owner, continuation of #3753. Hosted LAB observed one of two select
 ### Διόρθωση αγοράς μετά από απογραφή
 
 30/11/2026 · ASSIGNED /root · codex/invoice-stocktake-cost-correction · PR #4386. Έλεγχος ανά είδος και κατάστημα, με χωριστή διόρθωση ιστορικού κόστους όταν έχει ήδη μετρηθεί η παραλαβή. Κατάσταση: δεν έχει δοκιμαστεί.
+
+
+## 01/12/2026 — FINANCIAL-SLOW-STOCK-01 / ASSIGNED / BEFORE SOURCE
+
+Owner /root, branch feat/financial-slow-stock-20261201, issue #4414. Explicit owner continuation 01/12. Independent extension inside StoreFinancialReports: read-only selected-store calendar period, current tracked stock >5, configurable maximum gross sold base units (provisional default2, pending preference), names/SKU/barcode search, full filtered print and explicit manual email, eligible immutable monthly CASH supplement through existing delivery authority/recipients. No auto stock transfer/supplier return, price or financial mutation. Preserve original No31 owner codex/task31-product-value-20261005 and LowValueProductsPanel/readLowValueProducts endpoints/behavior/PASS; no takeover of that scope. New service/router/UI and scoped integration only; existing monthly delivery owners retain their scope. No grants/recipients/settings changes. Source/CI/deploy/LAB NOT TESTED. Checkpoint CHECKPOINTS/CHANGES/2026-12-01-financial-slow-stock-claim.md. Acceptance: strict stock5/6 and sold threshold0/2/3, returns separate, units/package, calendar Athens/DST, current snapshot disclosure, unknown/cap fail closed, tenant/role/revocation, stale store responses, full print/email and immutable monthly dedup. Next: source after merged claim, tests/full CI/guarded deployment, grouped acceptance and installed-scope PDF.
