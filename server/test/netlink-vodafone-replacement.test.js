@@ -28,14 +28,23 @@ test('catalogue lookup rejects disabled or ambiguous Vodafone replacements',()=>
 
 test('replacement cash settlement must link a completed fiscal euro to the original sale',()=>{
  const scope={companyId:'company',storeId:'store'};
- const original={saleId:'paid-sale'};
+ const original={saleId:'paid-sale',requestId:'old-card',saleProductId:'card-value'};
  const adjustment={...scope,id:'cash-adjustment',originalSaleId:original.saleId,transactionMode:VODAFONE_CASH_ADJUSTMENT_MODE,status:'COMPLETED',fiscalStatus:'ISSUED',total:'1.00'};
  const payments=[{method:'CASH',amount:'1.00'}];
  const cashEntry={...scope,sessionId:'shift',type:'SALE_CASH',description:'POS πώληση cash-adjustment · ΜΕΤΡΗΤΑ',amount:'1.00'};
- const fiscalCommit={status:'SALE_COMMITTED',paymentMethod:'CASH',total:'1.00'};
+ const checkoutJson={items:[{overrideReason:'VODAFONE_CASH_ADJUSTMENT:old-card'}],resolvedItems:[{productId:'card-value',quantity:1,lineTotal:1}]};
+ const fiscalCommit={status:'SALE_COMMITTED',paymentMethod:'CASH',total:'1.00',checkoutJson};
  const proof={scope,original,adjustment,payments,cashEntries:[cashEntry],fiscalCommits:[fiscalCommit]};
  assert.throws(()=>assertVodafoneCashSettlement({...proof,fiscalCommits:[]}),{code:'NETLINK_REPLACEMENT_CASH_REQUIRED'});
  assert.doesNotThrow(()=>assertVodafoneCashSettlement(proof));
+ for(const total of [5,6,10]){
+  const basket={items:[...checkoutJson.items,{}],resolvedItems:[...checkoutJson.resolvedItems,{productId:'other',quantity:1,lineTotal:total-1}]};
+  const combined={...proof,adjustment:{...adjustment,total},payments:[{method:'CASH',amount:total}],
+   cashEntries:[{...cashEntry,amount:total}],fiscalCommits:[{...fiscalCommit,total,checkoutJson:basket}]};
+  assert.doesNotThrow(()=>assertVodafoneCashSettlement(combined));
+  assert.throws(()=>assertVodafoneCashSettlement({...combined,fiscalCommits:[{...fiscalCommit,total,checkoutJson:{...basket,items:[{},{}]}}]}),{code:'NETLINK_REPLACEMENT_CASH_REQUIRED'});
+ }
+
  for(const change of [{storeId:'other'},{originalSaleId:'other'},{fiscalStatus:'NON_FISCAL'},{transactionMode:'EXCHANGE'},{total:'16.50'}]){
   assert.throws(()=>assertVodafoneCashSettlement({...proof,adjustment:{...adjustment,...change}}),{code:'NETLINK_REPLACEMENT_CASH_REQUIRED'});
  }
@@ -47,7 +56,7 @@ test('replacement cash settlement must link a completed fiscal euro to the origi
 
 test('settlement lookup returns the linked cashier shift only for a unique adjustment',async()=>{
  const scope={companyId:'company',storeId:'store'};
- const original={saleId:'paid-sale'};
+ const original={saleId:'paid-sale',requestId:'old-card',saleProductId:'card-value'};
  const adjustment={...scope,id:'cash-adjustment',originalSaleId:original.saleId,transactionMode:VODAFONE_CASH_ADJUSTMENT_MODE,status:'COMPLETED',fiscalStatus:'ISSUED',total:'1.00'};
  const payment={method:'CASH',amount:'1.00'};
  const movement={...scope,sessionId:'shift',type:'SALE_CASH',description:'POS πώληση cash-adjustment · ΜΕΤΡΗΤΑ',amount:'1.00'};
@@ -64,7 +73,8 @@ test('settlement lookup returns the linked cashier shift only for a unique adjus
    }
    if(sql.includes('FROM "RbsCapDriverV1Request"')){
     assert.deepEqual(values,['company','store','cash-adjustment']);
-    return [{status:'SALE_COMMITTED',paymentMethod:'CASH',total:'1.00'}];
+    return [{status:'SALE_COMMITTED',paymentMethod:'CASH',total:'1.00',
+     checkoutJson:{items:[{overrideReason:'VODAFONE_CASH_ADJUSTMENT:old-card'}],resolvedItems:[{productId:'card-value',quantity:1,lineTotal:1}]}}];
    }
    assert.match(sql,/JOIN "CashShiftSession"/);
    assert.deepEqual(values,['company','store',movement.description]);

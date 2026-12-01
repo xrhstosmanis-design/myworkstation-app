@@ -28,19 +28,31 @@ export function quoteVodafoneReplacement(original,menu){
  };
 }
 
+export function hasVodafoneDifferenceLine(original,checkoutItems,resolvedItems){
+ if(!Array.isArray(checkoutItems)||!Array.isArray(resolvedItems)||checkoutItems.length!==resolvedItems.length)return false;
+ const marker=`VODAFONE_CASH_ADJUSTMENT:${original.requestId}`;
+ const indexes=checkoutItems.flatMap((item,index)=>item.overrideReason===marker?[index]:[]);
+ if(indexes.length!==1)return false;
+ const line=resolvedItems[indexes[0]];
+ return line?.productId===original.saleProductId&&Number(line.quantity)===1&&moneyCents(line.lineTotal)===100;
+}
+
 export function assertVodafoneCashSettlement({scope,original,adjustment,payments,cashEntries,fiscalCommits}){
  const [cashEntry]=cashEntries??[];
  const [fiscalCommit]=fiscalCommits??[];
+ const totalCents=adjustment?moneyCents(adjustment.total):0;
  const valid=adjustment?.companyId===scope.companyId&&adjustment?.storeId===scope.storeId&&
   adjustment.originalSaleId===original.saleId&&adjustment.id!==original.saleId&&
   adjustment.transactionMode===VODAFONE_CASH_ADJUSTMENT_MODE&&
   adjustment.status==='COMPLETED'&&adjustment.fiscalStatus==='ISSUED'&&
-  moneyCents(adjustment.total)===100&&payments?.length===1&&
+  totalCents>=100&&payments?.length===1&&
   fiscalCommits?.length===1&&fiscalCommit.status==='SALE_COMMITTED'&&fiscalCommit.paymentMethod==='CASH'&&
-  moneyCents(fiscalCommit.total)===100&&payments[0].method==='CASH'&&moneyCents(payments[0].amount)===100&&
+  moneyCents(fiscalCommit.total)===totalCents&&
+  hasVodafoneDifferenceLine(original,fiscalCommit.checkoutJson?.items,fiscalCommit.checkoutJson?.resolvedItems)&&
+  payments[0].method==='CASH'&&moneyCents(payments[0].amount)===totalCents&&
   cashEntries?.length===1&&cashEntry.companyId===scope.companyId&&cashEntry.storeId===scope.storeId&&
   cashEntry.sessionId&&cashEntry.type==='SALE_CASH'&&
-  cashEntry.description===`POS πώληση ${adjustment.id} · ΜΕΤΡΗΤΑ`&&moneyCents(cashEntry.amount)===100;
+  cashEntry.description===`POS πώληση ${adjustment.id} · ΜΕΤΡΗΤΑ`&&moneyCents(cashEntry.amount)===totalCents;
  if(!valid)throw netlinkPaidError('NETLINK_REPLACEMENT_CASH_REQUIRED','Απαιτείται καταχωρισμένη είσπραξη 1 € μετρητών με απόδειξη, συνδεδεμένη με την αρχική πώληση.');
 }
 
@@ -60,7 +72,7 @@ export async function readVodafoneCashSettlement(db,scope,original){
    ON shift."id"=t."sessionId" AND shift."companyId"=t."companyId" AND shift."storeId"=t."storeId"
    WHERE t."companyId"=${scope.companyId} AND t."storeId"=${scope.storeId} AND t."type"='SALE_CASH'
    AND t."description"=${`POS πώληση ${adjustment.id} · ΜΕΤΡΗΤΑ`} LIMIT 2`,
-  db.$queryRaw`SELECT r."status",r."paymentMethod",r."total" FROM "RbsCapDriverV1Request" r
+  db.$queryRaw`SELECT r."status",r."paymentMethod",r."total",r."checkoutJson" FROM "RbsCapDriverV1Request" r
    JOIN "Sale" s ON s."id"=r."saleId" AND s."companyId"=r."companyId" AND s."storeId"=r."storeId"
    AND s."clientTransactionId"=r."clientTransactionId"
    WHERE r."companyId"=${scope.companyId} AND r."storeId"=${scope.storeId} AND r."saleId"=${adjustment.id}

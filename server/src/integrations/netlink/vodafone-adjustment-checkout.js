@@ -3,19 +3,19 @@ import {readNetlinkPaidConfig} from './paid-issuance-store.js';
 import {readNetlinkNativeEvidence} from './paid-native-evidence.js';
 import {recoveryFingerprint} from './paid-recovery.js';
 import {moneyCents,netlinkPaidError} from '../../../../shared/netlink-fixed-card.mjs';
-import {assertVodafoneReplacementEligible} from './vodafone-replacement.js';
+import {assertVodafoneReplacementEligible,hasVodafoneDifferenceLine} from './vodafone-replacement.js';
 
 export async function assertVodafoneAdjustmentCheckout(db,scope,requestId,body,items,summary){
- const reject=()=>{throw netlinkPaidError('NETLINK_REPLACEMENT_CHECKOUT_INVALID','Η είσπραξη πρέπει να αφορά αποκλειστικά τη διαφορά 1 € της πληρωμένης Vodafone.');};
+ const reject=()=>{throw netlinkPaidError('NETLINK_REPLACEMENT_CHECKOUT_INVALID','Το καλάθι πρέπει να περιέχει μία γραμμή διαφοράς 1 € για την πληρωμένη Vodafone.');};
  if(body.clientTransactionId!==requestId||body.paymentMethod!=='CASH'||body.operationChannel!=='COUNTER'||
     body.audience!=='NORMAL'||body.customerId||body.tableOrderId||body.onlineOrderId||body.redeemPoints||
-    items.length!==1||moneyCents(summary.total)!==100||moneyCents(summary.discount)!==0)reject();
+    moneyCents(summary.total)<100)reject();
  const [stored]=await db.$queryRaw`SELECT * FROM "NetlinkTransaction" WHERE "companyId"=${scope.companyId}
   AND "storeId"=${scope.storeId} AND "requestId"=${requestId} AND "issuanceIntentEnc" IS NOT NULL FOR UPDATE`;
  const original=decodePaidIntent(stored,scope);
  if(!original)reject();
  assertVodafoneReplacementEligible(original);
- if(original.checkoutId===requestId||items[0].productId!==original.saleProductId||items[0].quantity!==1)reject();
+ if(original.checkoutId===requestId||!hasVodafoneDifferenceLine(original,body.items,items))reject();
  const config=await readNetlinkPaidConfig(db,scope);
  if(config.saleProduct.id!==original.saleProductId)reject();
  const proof=await readNetlinkNativeEvidence(db,scope,original);

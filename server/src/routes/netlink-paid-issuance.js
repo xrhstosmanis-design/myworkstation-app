@@ -48,7 +48,7 @@ export function createPaidNetlinkRouter({db,provider,storeFor,prepareCheckout}){
   if(!saleState||saleState.reversalState||saleState.hasLinkedSale&&!settlement){
    throw Object.assign(new Error('Η αρχική πώληση έχει ήδη συνδεδεμένη αλλαγή ή επιστροφή.'),{status:409,code:'NETLINK_REPLACEMENT_ALREADY_LINKED'});
   }
-  res.json({...quoteVodafoneReplacement(original,await provider(tenant).menu()),cashRecorded:Boolean(settlement)});
+  res.json({...quoteVodafoneReplacement(original,await provider(tenant).menu()),cashRecorded:Boolean(settlement),saleProductId:original.saleProductId});
  }catch(e){next(e)}});
  router.post('/issuance-intents/:requestId/vodafone-replacement-issue',async(req,res,next)=>{try{
   enabled();
