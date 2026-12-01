@@ -12922,15 +12922,15 @@ Checkpoint: CHECKPOINTS/CHANGES/2026-10-07-n19-supplier-pdf.md · manual docs/ma
 
 ### 31 — Προϊόντα χαμηλής απόδοσης
 
-**Κατάσταση:** PR1772 / OPEN
+**Κατάσταση:** PASS — συνολική αποδοχή Ιδιοκτήτη σε Android στο LAB
 
-**Υπόλοιπο / όρια PASS:** Υλοποίηση υπάρχει. Τελικό head CI4484 failure: Linux cancelled/build skipped, Windows PASS. Νεότερο main reconciliation, πράσινο CI, merge/deploy, read-only LAB/Owner/device αποδοχή.
+**Υπόλοιπο / όρια PASS:** Η συνολική αποδοχή της αναφοράς σε Android στο LAB ολοκληρώθηκε. Καταγράφηκε συνολική επιβεβαίωση για την αναφορά στο κινητό.
 
 **Υπεύθυνη σελίδα / branch:** codex/task31-product-value-20261005
 
 **Ανάληψη (χρόνος / ακριβές scope / checkpoint / PR):** Διατήρηση παλιάς ανάθεσης όπου υπάρχει· νέα καταγραφή εκκρεμεί.
 
-**Ολοκλήρωση (χρόνος / scope / τεκμήριο / PR / CI / revision):** Βλέπε υπάρχοντα τεκμήρια PASS· κάθε νέο αποτέλεσμα καταγράφεται εδώ.
+**Ολοκλήρωση (χρόνος / scope / τεκμήριο / PR / CI / revision):** 17/11/2026 · Επιβεβαίωση Ιδιοκτήτη μετά την εγκατάσταση του [#3984](https://github.com/xrhstosmanis-design/myworkstation-app/pull/3984) (`105fb6af`). [#3986](https://github.com/xrhstosmanis-design/myworkstation-app/pull/3986) · [Τεκμήριο](../../CHECKPOINTS/CHANGES/2026-11-17-no31-mobile-report.md).
 
 ### 32 — AI Βοηθός Ιδιοκτήτη
 
