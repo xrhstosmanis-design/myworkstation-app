@@ -44,7 +44,7 @@ export async function dispatchPaidNetlink({repository,scope,requestId,loadEviden
  assertNetlinkProviderRequestId(intent.providerRequestId);
  const evidence=await loadEvidence(intent);
  const paid=assertNetlinkPaidSale({...evidence,scope,intent});
- const claimed=await repository.claim(scope,requestId,{saleId:evidence.sale.id,...paid});
+ const claimed=await repository.claim(scope,requestId,{saleId:evidence.sale.id,...paid,providerRequestId:intent.providerRequestId});
  if(!claimed)return {status:'EXECUTING',idempotentReplay:true,requestId};
  let result;
  try{result=await provider.execute(intent.productId,{requestId:intent.providerRequestId,payload:{}})}

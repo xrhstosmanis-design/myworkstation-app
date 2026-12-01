@@ -154,6 +154,15 @@ test('native paid issuance SQL/HTTP: mixed basket, encryption, receipt gate, onc
    assert.equal((await request(retryPath,fulfillBody,'manager')).body.status,'UNKNOWN');assert.equal(calls,6);
    const uncertainAfter=(await db.$queryRaw`SELECT "updatedAt" FROM "NetlinkTransaction" WHERE "requestId"=${uncertainId}`)[0];
    assert.equal((await request(uncertainReview,{...uncertainBody,expectedUpdatedAt:uncertainAfter.updatedAt.toISOString()},'manager')).body.code,'NETLINK_RECOVERY_ALREADY_REVIEWED');assert.equal(calls,6);
+   const failedAttempt=(await db.$queryRaw`SELECT "details"->>'providerRequestId' AS "providerRequestId" FROM "StoreOperatorAudit" WHERE "eventType"='NETLINK_PAID_RECOVERY_DISPATCH' AND "details"->>'requestId'=${uncertainId}`)[0];
+   const replacementReview={...uncertainBody,confirmedAt:new Date().toISOString(),expectedUpdatedAt:uncertainAfter.updatedAt.toISOString(),confirmedProviderRequestId:failedAttempt.providerRequestId};
+   assert.equal((await request(uncertainReview,{...replacementReview,confirmedProviderRequestId:'1790000000'},'manager')).body.code,'NETLINK_RECOVERY_ALREADY_REVIEWED');
+   assert.equal((await request(uncertainReview,replacementReview,'manager')).body.status,'RECOVERY_READY');
+   providerFailure=false;
+   const replacements=await Promise.all([request(retryPath,fulfillBody,'cashier-b'),request(retryPath,fulfillBody,'cashier-b')]);
+   assert.ok(replacements.some(reply=>reply.body.status==='COMPLETED'));assert.equal(calls,7);
+   const replaced=(await db.$queryRaw`SELECT "saleId","fiscalNumber","status" FROM "NetlinkTransaction" WHERE "requestId"=${uncertainId}`)[0];
+   assert.deepEqual(replaced,{saleId:uncertain.saleId,fiscalNumber:uncertain.fiscalNumber,status:'COMPLETED'});
    const sales=await db.$queryRaw`SELECT COUNT(*)::int AS n FROM "Sale"`;assert.equal(sales[0].n,3);
    const payments=await db.$queryRaw`SELECT COUNT(*)::int AS n FROM "Payment"`;assert.equal(payments[0].n,3);
   }finally{oldRecovery===undefined?delete process.env.NETLINK_ENABLE_PAID_RECOVERY:process.env.NETLINK_ENABLE_PAID_RECOVERY=oldRecovery}
