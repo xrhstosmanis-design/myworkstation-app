@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {assertVodafoneCashSettlement,quoteVodafoneReplacement} from '../src/integrations/netlink/vodafone-replacement.js';
+import {assertVodafoneCashSettlement,quoteVodafoneReplacement,readVodafoneCashSettlement} from '../src/integrations/netlink/vodafone-replacement.js';
 
 const original={requestId:'paid-request',status:'UNKNOWN',productId:'153',amount:'15',serviceFeeAmount:'0.50',customerTotal:'15.50'};
 const menu=amount=>({groups:[{products:[{id:555,title:'Vodafone',flow:'execute',amount}]}]});
@@ -41,4 +41,31 @@ test('replacement cash settlement must link a completed fiscal euro to the origi
  for(const cashEntries of [[],[cashEntry,cashEntry],[{...cashEntry,storeId:'other'}],[{...cashEntry,description:'Other sale'}],[{...cashEntry,amount:2}]]){
   assert.throws(()=>assertVodafoneCashSettlement({...proof,cashEntries}),{code:'NETLINK_REPLACEMENT_CASH_REQUIRED'});
  }
+});
+
+test('settlement lookup returns the linked cashier shift only for a unique adjustment',async()=>{
+ const scope={companyId:'company',storeId:'store'};
+ const original={saleId:'paid-sale'};
+ const adjustment={...scope,id:'cash-adjustment',originalSaleId:original.saleId,status:'COMPLETED',fiscalStatus:'ISSUED',total:'1.00'};
+ const payment={method:'CASH',amount:'1.00'};
+ const movement={...scope,sessionId:'shift',type:'SALE_CASH',description:'POS πώληση cash-adjustment · ΜΕΤΡΗΤΑ',amount:'1.00'};
+ function db(adjustments,cashEntries){
+  return {$queryRaw:async(strings,...values)=>{
+   const sql=strings.join('?');
+   if(sql.includes('FROM "Sale"')){
+    assert.deepEqual(values,['company','store','paid-sale']);
+    return adjustments;
+   }
+   if(sql.includes('FROM "Payment"')){
+    assert.deepEqual(values,['cash-adjustment']);
+    return [payment];
+   }
+   assert.match(sql,/JOIN "CashShiftSession"/);
+   assert.deepEqual(values,['company','store',movement.description]);
+   return cashEntries;
+  }};
+ }
+ assert.deepEqual(await readVodafoneCashSettlement(db([adjustment],[movement]),scope,original),{saleId:'cash-adjustment',shiftId:'shift'});
+ assert.equal(await readVodafoneCashSettlement(db([adjustment,adjustment],[movement]),scope,original),null);
+ await assert.rejects(readVodafoneCashSettlement(db([adjustment],[]),scope,original),{code:'NETLINK_REPLACEMENT_CASH_REQUIRED'});
 });

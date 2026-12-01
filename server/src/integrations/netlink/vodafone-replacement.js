@@ -40,6 +40,7 @@ export function assertVodafoneCashSettlement({scope,original,adjustment,payments
 }
 
 export async function readVodafoneCashSettlement(db,scope,original){
+ if(!original.saleId)return null;
  const adjustments=await db.$queryRaw`SELECT s."id",s."companyId",s."storeId",
   to_jsonb(s)->>'originalSaleId' AS "originalSaleId",s."status",s."fiscalStatus",s."total"
   FROM "Sale" s WHERE s."companyId"=${scope.companyId} AND s."storeId"=${scope.storeId}
