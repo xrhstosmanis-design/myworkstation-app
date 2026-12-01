@@ -1,0 +1,11 @@
+# FINANCIAL-SLOW-STOCK-01 — Source candidate
+
+01/12/2026 · /root · feat/financial-slow-stock-20261201 · #4414. Claim #4415 merged1c6f0aebe before source. Independent financial integration; No31 LowValueProductsPanel, original reader/endpoints and previous PASS unchanged.
+
+New selected-store calendar report: active tracked stock strictly>5 and configurable gross sold native-unit quantity<=2 by default; zero included, returns separate. Parameterized single aggregate SQL; half-open Europe/Athens calendar bounds; current stock snapshot disclosed separately, no historical end-month stock claim. Name/SKU/barcode search and complete filtered print. Source caps at10000 with explicit error rather than partial list; unsupported units and malformed values disclosed/excluded.
+
+SuperAdmin/Owner and explicit MANAGER read grant, separately explicit email grant; LOW_VALUE_PRODUCTS licensing preserved. New capabilities declared, no grants or recipient/settings changes. Fresh read/scope/grant verification before response and email; immutable report hash, scoped unique audit attempt and operation ID prevent concurrent/repeated SMTP submission, UNKNOWN never automatically retries. Manual email sends full current filtered report as plain text with explicit recipients. Monthly CASH supplement uses existing authorized delivery slots/recipients and immutable payload validation; gated by store/company licensing, source failure distinct from zero. Monthly defaults stock>5/sold<=2; manual filters do not alter monthly policy.
+
+Local validation: 7/7 pure/reader, actual mounted Financial Reports UI and actual HTTP handler tests PASS; production frontend build PASS. Native isolated PostgreSQL test added (awaiting CI database). Existing ungenerated local Prisma dependency retained; no Prisma CLI generation, telemetry retry, production DB, actual email, stock/price/payment/invoice/fiscal mutations. Full CI, guarded deployment, actual LAB/Owner/Manager/inbox acceptance remain NOT TESTED. No financial or USER PASS closure/manual claim.
+
+Next: full PR CI including native PostgreSQL/auth/automatic-report regressions, repair failures, full main CI and official guarded install, grouped read-only hosted acceptance and simple installed-scope operator PDF. Owner retained until complete/handoff.

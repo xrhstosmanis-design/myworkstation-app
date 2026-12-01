@@ -1,3 +1,4 @@
+import {validateSlowStockMonthly} from './slow-stock-monthly.js';
 import {validateNegativeMarginMonthly} from './negative-margin-monthly.js';
 import {AUTOMATIC_EVENT_REPORTS,INVOICE_STOCK_EXCLUSION_PAYLOAD,INVOICE_STOCK_EXCLUSION_REPORT} from './automatic-report-kinds.js';
 import {validateConsumptionMonthly} from './consumption-monthly-presentation.js';
@@ -60,6 +61,7 @@ function request(raw){
     text(content.subject,300);
     if(typeof content.text!=='string'||!content.text.trim())fail();
   }
+  if(content.slowStockMonthly){if(monthlyText||promotion||p.frequency!=='MONTHLY')fail();try{validateSlowStockMonthly(content.slowStockMonthly,{companyId:p.scope.companyId,storeId:p.scope.storeId,fromDay:content.period.fromDay,toDay:content.period.toDay})}catch{fail()}}
   if(content.negativeMarginMonthly){if(monthlyText||promotion||p.frequency!=='MONTHLY')fail();try{validateNegativeMarginMonthly(content.negativeMarginMonthly,{companyId:p.scope.companyId,storeId:p.scope.storeId,fromDay:content.period.fromDay,toDay:content.period.toDay})}catch{fail()}}
   if(content.consumptionMonthly){
     if(monthlyText||promotion||content.frequency!=='MONTHLY')fail();
@@ -139,7 +141,7 @@ export function createAutomaticReportMailAdapter({startAttempt,sendMail}){
       const baseText = turnover
         ? [...monthlyTurnoverMailSections(turnover, content.shiftTurnover, content.storeName), cashText].join("\n\n")
         : cashText;
-      const text=[baseText,...(content.consumptionMonthly?[content.consumptionMonthly.text]:[]),...(content.negativeMarginMonthly?[content.negativeMarginMonthly.text]:[])].join('\n\n');
+      const text=[baseText,...(content.consumptionMonthly?[content.consumptionMonthly.text]:[]),...(content.negativeMarginMonthly?[content.negativeMarginMonthly.text]:[]),...(content.slowStockMonthly?[content.slowStockMonthly.text]:[])].join('\n\n');
       const subject=presentation.subject;
       const result=await sendMail(Object.freeze({to:r.input.recipient,subject,text}));
       return evidence(result,r.input.recipient);

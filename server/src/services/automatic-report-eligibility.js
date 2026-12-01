@@ -1,3 +1,4 @@
+import {readMonthlySlowStockSupplement} from './slow-stock-monthly.js';
 import {readMonthlyNegativeMarginSupplement} from './negative-margin-monthly.js';
 import {AUTOMATIC_EVENT_REPORTS,INVOICE_STOCK_EXCLUSION_REPORT} from './automatic-report-kinds.js';
 import {readInvoiceStockExclusionEvent,buildAutomaticInvoiceStockExclusionPayload} from './invoice-stock-exclusion-report.js';
@@ -161,6 +162,7 @@ export function createAutomaticReportEligibilityReader({activationProvider,persi
    }
    if(scope.frequency==='MONTHLY')preview.consumptionMonthly=await readMonthlyConsumptionSupplement(tx,{companyId:scope.companyId,storeId:scope.storeId,fromDay:preview.period.fromDay,toDay:preview.period.toDay,now:new Date(now)});
    if(scope.frequency==='MONTHLY')preview.negativeMarginMonthly=await readMonthlyNegativeMarginSupplement(tx,{companyId:scope.companyId,storeId:scope.storeId,fromDay:preview.period.fromDay,toDay:preview.period.toDay,now:new Date(now)});
+   if(scope.frequency==='MONTHLY')preview.slowStockMonthly=await readMonthlySlowStockSupplement(tx,{companyId:scope.companyId,storeId:scope.storeId,fromDay:preview.period.fromDay,toDay:preview.period.toDay,now:new Date(now)});
    const args={preview,companyId:scope.companyId,storeId:scope.storeId,settingsVersion:settings.version};
    const needsNotice=twoPhase&&!final&&scope.frequency==='DAILY'&&(preview.sourceReadiness==='HOLD'||preview.complete===false||preview.reviewedCash?.status==='HOLD');
    payload=needsNotice?buildDailyCashMorningNotice(args):buildAutomaticCashPayload(args);

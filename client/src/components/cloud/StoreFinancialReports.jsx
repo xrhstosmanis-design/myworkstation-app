@@ -1,3 +1,5 @@
+import SlowStockReport from './SlowStockReport.jsx';
+import {slowStockLabel} from '../../../../shared/slow-stock-report.mjs';
 import NegativeMarginReport from './NegativeMarginReport.jsx';
 import React, {useEffect,useState} from 'react';
 import {greeceDateInput} from '../../../../shared/greece-time.mjs';
@@ -6,6 +8,7 @@ import './store-financial-reports.css';
 import {operationalFinancialReports} from '../../../../shared/financial-consumption.mjs';
 
 const modes = {
+  'slow-stock':slowStockLabel,
   'negative-margin':'Είδη με αρνητικό margin',
   monthly:'Πωλήσεις μήνα',
   categories:'Πωλήσεις ανά κατηγορία / υποκατηγορία',
@@ -57,7 +60,7 @@ export default function StoreFinancialReports({api,store,version=0,onOpenCostInv
   },[search]);
 
   const range = from && to && from<=to ? {from,to} : null;
-  const options = useReport(api,store.id,range && mode && mode!=='negative-margin' && {
+  const options = useReport(api,store.id,range && mode && !['negative-margin','slow-stock'].includes(mode) && {
     ...range,report:mode,search:mode==='products'||operational?searchTerm:''
   },version);
   const rows = options.data?.rows || [];
@@ -89,14 +92,15 @@ export default function StoreFinancialReports({api,store,version=0,onOpenCostInv
   return <section className="panel store-financial-reports" aria-label="Οικονομικές αναφορές">
     <h2>Οικονομικές αναφορές · {store.name}</h2>
     <div className="store-financial-operation-choices" aria-label="Επιλογή οικονομικής αναφοράς">
+      {enabledModes.includes('slow-stock')&&<button type="button" aria-pressed={mode==='slow-stock'} onClick={()=>changeMode('slow-stock')}>{slowStockLabel}</button>}
       {enabledModes.includes('negative-margin')&&<button type="button" aria-pressed={mode==='negative-margin'} onClick={()=>changeMode('negative-margin')}>Είδη με αρνητικό margin</button>}
       {Object.entries(operationalFinancialReports).filter(([key])=>enabledModes.includes(key)).map(([key,r])=>
         <button type="button" key={key} aria-pressed={mode===key} onClick={()=>changeMode(key)}>{r.label}</button>)}
     </div>
     {!enabledModes.length&&<p role="status">Δεν υπάρχει ενεργό δικαίωμα οικονομικής αναφοράς.</p>}
-    {mode!=='negative-margin'&&<div className="store-financial-filters">
+    {!['negative-margin','slow-stock'].includes(mode)&&<div className="store-financial-filters">
       {reportChoice}
-      {mode!=='negative-margin'&&<><label>Μήνας<input type="month" value={from.slice(0,7)} max={today.slice(0,7)} onChange={event=>changeMonth(event.target.value)}/></label>
+      {!['negative-margin','slow-stock'].includes(mode)&&<><label>Μήνας<input type="month" value={from.slice(0,7)} max={today.slice(0,7)} onChange={event=>changeMonth(event.target.value)}/></label>
       <label>Από<input type="date" value={from} max={to||undefined} onChange={event=>setFrom(event.target.value)}/></label>
       <label>Έως<input type="date" value={to} min={from||undefined} max={today} onChange={event=>setTo(event.target.value)}/></label></>}
       {(mode==='products'||operational)&&<label>{operational?'Όνομα ή SKU':'Όνομα, SKU ή barcode'}<input value={search} maxLength={120}
@@ -109,8 +113,9 @@ export default function StoreFinancialReports({api,store,version=0,onOpenCostInv
         </select>
       </label>}
     </div>}
+    {mode==='slow-stock'&&<SlowStockReport key={store.id} api={api} store={store} filterControls={reportChoice}/>}
     {mode==='negative-margin'&&<NegativeMarginReport key={store.id} api={api} storeId={store.id} version={version} filterControls={reportChoice} onOpenCostInvoice={onOpenCostInvoice}/>}
-    {!range&&mode!=='negative-margin'&&<p role="status">Επίλεξε έγκυρη περίοδο.</p>}
+    {!range&&!['negative-margin','slow-stock'].includes(mode)&&<p role="status">Επίλεξε έγκυρη περίοδο.</p>}
     {(options.loading||detail.loading)&&<p role="status">Φόρτωση αναφοράς…</p>}
     {(options.error||detail.error)&&<p role="alert">{options.error||detail.error}</p>}
     {options.data&&!rows.length&&<p>Δεν βρέθηκαν αποτελέσματα για τα επιλεγμένα φίλτρα.</p>}
