@@ -1,3 +1,4 @@
+import {assertNetlinkProductAvailable} from '../../../../shared/netlink-fixed-card.mjs';
 import {assertNetlinkProviderRequestId,nextNetlinkProviderRequestId} from './provider-request-id.js';
 import {decodePaidIntent as openIntent} from './paid-intent-codec.js';
 import {netlinkIntentIdsFromItems,netlinkItemMarker} from '../../../../shared/netlink-checkout-items.mjs';
@@ -26,7 +27,8 @@ export function createNetlinkPaidStore({db,provider,clock=()=>new Date(),evidenc
   async claim(scope,id,paid){return db.$transaction(async tx=>{
    const raw=(await tx.$queryRaw`SELECT * FROM "NetlinkTransaction" WHERE "companyId"=${scope.companyId} AND "storeId"=${scope.storeId} AND "requestId"=${id} AND "issuanceIntentEnc" IS NOT NULL FOR UPDATE`)[0];
    if(raw?.status!=='READY_FOR_PAYMENT')return false;
-   const current=openIntent(raw,scope),proof=await evidence(tx,scope,current);assertNetlinkPaidSale({...proof,scope,intent:current});
+   const current=openIntent(raw,scope);assertNetlinkProductAvailable(current.productId);
+   const proof=await evidence(tx,scope,current);assertNetlinkPaidSale({...proof,scope,intent:current});
    const completion=proof.rbsCommit||proof.fiscal;
    const n=await tx.$executeRaw`UPDATE "NetlinkTransaction" SET "status"='EXECUTING',"saleId"=${proof.sale.id},"paymentMethod"=${paid.paymentMethod},"providerDispatchedAt"=NOW(),"fiscalNumber"=${completion.fiscalNumber||null},"fiscalIssuedAt"=${completion.issuedAt},"fiscalEvidence"=${JSON.stringify({type:completion.evidenceType,id:completion.evidenceId,number:completion.fiscalNumber||null,cardEvidence:proof.cardProof?.evidenceId||null})}::jsonb,"updatedAt"=NOW() WHERE "id"=${raw.id} AND "status"='READY_FOR_PAYMENT'`;
    return Number(n)===1;
@@ -38,6 +40,7 @@ export function createNetlinkPaidStore({db,provider,clock=()=>new Date(),evidenc
  return {
   load,view,
   async create(scope,{requestId,checkoutId,productId,actorId,actorName,checkoutContext}){
+   assertNetlinkProductAvailable(productId);
    const previous=await load(scope,requestId);if(previous){if(previous.operatorId!==actorId)throw netlinkPaidError('NETLINK_INTENT_OPERATOR','Το ίδιο αίτημα ανήκει σε διαφορετικό χειριστή.',403);if(previous.productId!==productId||previous.checkoutId!==checkoutId)fail('NETLINK_DUPLICATE_REQUEST','Το ίδιο αίτημα αφορά διαφορετική κάρτα.');return {...(previous.status==='READY_FOR_PAYMENT'?checkoutView(previous,await readNetlinkPaidConfig(db,scope)):view(previous)),idempotentReplay:true}}
    const sale=(await db.$queryRaw`SELECT "id" FROM "Sale" WHERE "companyId"=${scope.companyId} AND "storeId"=${scope.storeId} AND "clientTransactionId"=${checkoutId} LIMIT 1`)[0];
    if(sale)fail('NETLINK_SALE_ALREADY_EXISTS','Η κάρτα πρέπει να επιλεγεί πριν από την πληρωμή.');
@@ -71,6 +74,7 @@ export async function assertNetlinkCheckoutDraft(db,scope,body,items,summary){
  for(const id of ids){
   const row=openIntent((await db.$queryRaw`SELECT * FROM "NetlinkTransaction" WHERE "companyId"=${scope.companyId} AND "storeId"=${scope.storeId} AND "requestId"=${id} AND "issuanceIntentEnc" IS NOT NULL LIMIT 1`)[0],scope);
   if(!row||row.checkoutId!==checkoutId||row.status!=='READY_FOR_PAYMENT')fail('NETLINK_INTENT_NOT_READY','Η κάρτα δεν αντιστοιχεί στο τρέχον καλάθι.');
+  assertNetlinkProductAvailable(row.productId);
   assertNetlinkProviderRequestId(row.providerRequestId);
   if(!body.fiscalRequestId&&Date.now()>new Date(row.expiresAt).getTime())fail('NETLINK_QUOTE_EXPIRED','Η επιλογή της κάρτας έληξε. Επίλεξέ την ξανά πριν πληρώσεις.');
   const indexes=body.items.flatMap((r,i)=>netlinkItemMarker(r)?.requestId===id?[i]:[]);
