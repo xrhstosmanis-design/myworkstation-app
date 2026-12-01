@@ -11,11 +11,11 @@ export default function SlowStockReport({api,store,filterControls,version=0}){
  useEffect(()=>{setPage(0);setResult(null);setMessage('');operation.current=null;const controller=new AbortController(),id=++sequence.current;setBusy(true);setError('');
   const timer=setTimeout(()=>{api('/api/commerce/sales/financial-reports/slow-stock?'+new URLSearchParams({storeId:store.id,...filters}),{signal:controller.signal,cache:'no-store'}).then(data=>{
    if(id!==sequence.current||controller.signal.aborted)return;
-   if(data.storeId!==store.id||!Array.isArray(data.rows)||!data.reportHash)throw Error('Δεν επιβεβαιώθηκε το επιλεγμένο κατάστημα.');setResult({key,api,...data});
+   if(data.storeId!==store.id||!Array.isArray(data.rows)||!data.reportHash)throw Error('Δεν επιβεβαιώθηκε το επιλεγμένο κατάστημα.');setResult({...data,key,api,version,refresh});
   }).catch(e=>{if(!controller.signal.aborted&&id===sequence.current)setError(e.message||'Δεν φορτώθηκε η αναφορά.')}).finally(()=>{if(!controller.signal.aborted&&id===sequence.current)setBusy(false)});},250);
   return()=>{sequence.current++;controller.abort();clearTimeout(timer)};
  },[api,store.id,key,version,refresh]);
- const data=result?.key===key&&result.api===api&&result.storeId===store.id?result:null;
+ const data=result?.key===key&&result.api===api&&result.storeId===store.id&&result.version===version&&result.refresh===refresh?result:null;
  function month(value){if(!value)return;const d=new Date(value+'-01T00:00:00Z');d.setUTCMonth(d.getUTCMonth()+1);d.setUTCDate(0);setFilters({...filters,from:value+'-01',to:d.toISOString().slice(0,10)})}
  function print(){if(!data)return;const w=window.open('','_blank');if(!w)return setError('Επίτρεψε τα αναδυόμενα παράθυρα για εκτύπωση.');w.document.write(slowStockPrintHtml(data));w.document.close();w.focus();w.print();}
  async function email(){

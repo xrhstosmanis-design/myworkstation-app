@@ -13,3 +13,5 @@ Next: full PR CI including native PostgreSQL/auth/automatic-report regressions, 
 ## Review follow-up before release
 
 Local7PASS repeated after review. Explicit future-period rejection, real scoped store name lookup for email/print, read-only lifecycle capability routing, server/toolbar refresh, 50-row UI pagination with complete print/email, stable monthly fingerprint when only the clock advances. Source data changes remain bound to a new snapshot; clock-only drift must not invalidate an eligible immutable monthly delivery. Still not installed/NOT TESTED in hosted roles.
+
+Final local review: refresh/version identity suppresses stale export controls immediately; concurrent identical manual email requests submit SMTP once in the actual handler test. Local7PASS again. No additional runtime scope or real outbound action.

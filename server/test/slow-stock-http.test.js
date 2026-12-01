@@ -17,6 +17,7 @@ test('actual report HTTP handler: tenants, manager read/email separation, revoca
   user={id:'owner',role:'OWNER',companyId:'c'};const body={storeId:'s',from:'2026-11-01',to:'2026-11-30',maxSold:2,search:'',operationId:'11111111-1111-4111-8111-111111111111',reportHash:preview.reportHash,recipients:['owner@example.invalid']};
   assert.equal((await post({...body,reportHash:'0'.repeat(64)})).status,409);assert.equal(sends,0);assert.equal((await (await post(body)).json()).status,'SENT');assert.equal((await (await post(body)).json()).status,'SENT');assert.equal(sends,1);
   assert.equal((await post({...body,recipients:['other@example.invalid']})).status,409);uncertain=true;const other={...body,operationId:'22222222-2222-4222-8222-222222222222'};assert.equal((await (await post(other)).json()).status,'UNKNOWN');assert.equal((await (await post(other)).json()).status,'UNKNOWN');assert.equal(sends,2);
-  user={id:'manager',staffAccess:true,storeId:'s',companyId:'c'};capability='financial-slow-stock.email';assert.equal((await post({...body,operationId:'33333333-3333-4333-8333-333333333333'})).status,403);assert.equal(sends,2);
+  uncertain=false;const concurrent={...body,operationId:'44444444-4444-4444-8444-444444444444'};const outcomes=await Promise.all([post(concurrent),post(concurrent)]);assert.ok(outcomes.every(r=>r.status===200));assert.equal(sends,3);
+  user={id:'manager',staffAccess:true,storeId:'s',companyId:'c'};capability='financial-slow-stock.email';assert.equal((await post({...body,operationId:'33333333-3333-4333-8333-333333333333'})).status,403);assert.equal(sends,3);
  }finally{server.closeAllConnections();await new Promise(r=>server.close(r))}
 });
