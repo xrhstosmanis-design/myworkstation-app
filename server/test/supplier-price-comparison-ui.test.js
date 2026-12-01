@@ -105,21 +105,38 @@ test("supplier comparison production panel: isolated React/DOM acceptance",async
       await search("not-a-product");assert.equal(rows().length,0);assert.match(body(),/Δεν βρέθηκαν συγκρίσιμα είδη/);
       await search("");assert.equal(rows().length,3);
     });
-    await t.test("prints the filtered product list and the document of the chosen cost basis",async()=>{
+    await t.test("groups PDFs by product and prints per-unit differences for the selected cost basis",async()=>{
       const output=new JSDOM("<!doctype html><html><head></head><body></body></html>");
       const originalOpen=dom.window.open;
       let printCalls=0;
-      dom.window.open=()=>({document:output.window.document,focus(){},print(){printCalls++;}});
+      dom.window.open=()=>{
+        output.window.document.head.replaceChildren();
+        output.window.document.body.replaceChildren();
+        return {document:output.window.document,focus(){},print(){printCalls++;}};
+      };
+      const other={productId:"other",productName:"Σοκολάτα",sku:"OTHER",unitLabel:"κιλό"};
+      const groups=()=>[...output.window.document.querySelectorAll(".print-product")];
+      const differences=section=>[...section.querySelectorAll(".print-difference")].map(text);
+      const print=()=>click([...dom.window.document.querySelectorAll("button")].find(node=>text(node)==="PDF / Εκτύπωση"));
       try{
-        await mount(async()=>[...pair,quote("D","Άλλος",2,3,{productId:"other",productName:"Σοκολάτα",sku:"OTHER"}),quote("E","Επόμενος",3,4,{productId:"other",productName:"Σοκολάτα",sku:"OTHER"})],"print");
+        await mount(async()=>[...pair,quote("D","Άλλος",2,3,other),quote("E","Επόμενος",3,4,other)],"print");
+        await print();
+        assert.equal(groups().length,2);
+        assert.match(text(groups()[0].querySelector("h2")),/Καφές δοκιμής.*FIX-29.*τεμ/);
+        assert.match(text(groups()[1].querySelector("h2")),/Σοκολάτα.*OTHER.*κιλό/);
+        assert.deepEqual(differences(groups()[0]),["0,000 €","+0,750 € (+100%)","—"]);
+        assert.deepEqual(differences(groups()[1]),["0,000 €","+1,000 € (+50%)"]);
+        assert.match(text(groups()[0]),/B-LAST/);
+
         await search("FIX-29");
         const select=dom.window.document.querySelector("select");
         await act(async()=>{select.value="bestCost";select.dispatchEvent(new dom.window.Event("change",{bubbles:true}));});
-        await click([...dom.window.document.querySelectorAll("button")].find(node=>text(node)==="PDF / Εκτύπωση"));
-        assert.equal(printCalls,1);
-        assert.equal(output.window.document.querySelectorAll("tbody tr").length,3);
-        assert.match(output.window.document.body.textContent,/τεμ\..*A-HIST/);
-        assert.doesNotMatch(output.window.document.body.textContent,/OTHER|A-LAST/);
+        await print();
+        assert.equal(printCalls,2);
+        assert.equal(groups().length,1);
+        assert.deepEqual(differences(groups()[0]),["0,000 €","+0,100 € (+20%)","+0,400 € (+80%)"]);
+        assert.match(text(groups()[0]),/A-HIST/);
+        assert.doesNotMatch(text(output.window.document.body),/OTHER|A-LAST/);
       }finally{dom.window.open=originalOpen;output.window.close();}
     });
     await t.test("opens only the selected invoice and keeps filters on close",async()=>{
