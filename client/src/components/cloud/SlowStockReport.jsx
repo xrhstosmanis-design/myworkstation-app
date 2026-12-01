@@ -1,6 +1,6 @@
 import React,{useEffect,useRef,useState} from 'react';
 import {greeceDateInput} from '../../../../shared/greece-time.mjs';
-import {previousClosedMonth,slowStockPrintHtml} from '../../../../shared/slow-stock-report.mjs';
+import {formatSlowStockPurchaseDate,previousClosedMonth,slowStockPrintHtml} from '../../../../shared/slow-stock-report.mjs';
 const n=value=>Number(value).toLocaleString('el-GR',{maximumFractionDigits:3});
 export default function SlowStockReport({api,store,filterControls,version=0}){
  const [filters,setFilters]=useState(()=>({...previousClosedMonth(greeceDateInput()),maxSold:2,search:''}));
@@ -42,7 +42,7 @@ export default function SlowStockReport({api,store,filterControls,version=0}){
   {busy&&<p role="status">Επεξεργασία…</p>}{error&&<p role="alert">{error}</p>}{message&&<p role="status">{message}</p>}
   {data&&<><p>{data.rows.length} είδη · Απόθεμα κατά τον υπολογισμό: {new Date(data.asOf).toLocaleString('el-GR',{timeZone:'Europe/Athens',hourCycle:'h23'})}. Δεν είναι απόθεμα τέλους μήνα.</p>
    {data.excluded>0&&<p role="status">{data.excluded} είδη εξαιρέθηκαν λόγω άγνωστης μονάδας ή ασυνεπών στοιχείων.</p>}
-   <div className="store-financial-table"><table><thead><tr>{['Είδος','Κωδικός','Μονάδα','Απόθεμα','Πωλήσεις','Επιστροφές','Καθαρή κίνηση'].map(x=><th key={x}>{x}</th>)}</tr></thead><tbody>{data.rows.slice(page*50,page*50+50).map(r=><tr key={r.productId}><td>{r.name}</td><td>{r.sku}</td><td>{r.unit}</td><td>{n(r.stock)}</td><td>{n(r.sold)}</td><td>{n(r.returned)}</td><td>{n(r.net)}</td></tr>)}</tbody></table></div>
+   <div className="store-financial-table slow-stock-table" role="region" aria-label="Πίνακας υψηλού αποθέματος" tabIndex={0}><table><thead><tr>{['Είδος','Κωδικός','Μονάδα','Τελευταία αγορά','Απόθεμα','Πωλήσεις','Επιστροφές','Καθαρή κίνηση'].map(x=><th key={x} scope="col">{x}</th>)}</tr></thead><tbody>{data.rows.slice(page*50,page*50+50).map(r=><tr key={r.productId}><td className="slow-stock-name">{r.name}</td><td className="slow-stock-code">{r.sku}</td><td>{r.unit}</td><td className="slow-stock-purchase">{formatSlowStockPurchaseDate(r.lastPurchaseDate)}</td><td><span className="slow-stock-quantity">{n(r.stock)}</span></td><td className={r.sold===0?'slow-stock-zero-sales':undefined}>{n(r.sold)}</td><td>{n(r.returned)}</td><td>{n(r.net)}</td></tr>)}</tbody></table></div>
    {data.rows.length>50&&<nav className="store-financial-pagination" aria-label="Σελίδες αναφοράς"><button type="button" disabled={page===0} onClick={()=>setPage(x=>x-1)}>Προηγούμενα</button><span> {page+1} / {Math.ceil(data.rows.length/50)} </span><button type="button" disabled={(page+1)*50>=data.rows.length} onClick={()=>setPage(x=>x+1)}>Επόμενα</button></nav>}
    {!data.rows.length&&<p>Δεν βρέθηκαν είδη με τα επιλεγμένα κριτήρια.</p>}
    {data.canEmail&&<div className="store-financial-filters"><label>Παραλήπτες email<input type="text" placeholder="Διαχωρισμός με κόμμα" value={recipients} onChange={e=>setRecipients(e.target.value)} maxLength={2540}/></label><button type="button" disabled={busy} onClick={email}>Αποστολή με email</button></div>}
