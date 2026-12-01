@@ -31,8 +31,16 @@ export function automaticCashMailPresentation(content){
  if(Object.hasOwn(content,'morningNotice')){
   const reasons={SHIFT_SOURCE_PENDING:'Εκκρεμεί η συγκέντρωση των στοιχείων για τις απαιτούμενες βάρδιες.',SHIFT_REVIEW_PENDING:'Εκκρεμεί ο έλεγχος των στοιχείων των βαρδιών ή των χειρογράφων.'};
   check(content.frequency==='DAILY'&&!final&&Object.hasOwn(reasons,content.morningNotice)&&!Object.hasOwn(content,'reviewedCash')&&!Object.hasOwn(content,'groups'));
+  const missing=content.missingShiftSlots??[];
+  check(Array.isArray(missing)&&missing.length<=3&&missing.every((slot,i)=>[1,2,3].includes(slot)&&(!i||slot>missing[i-1])));
+  check([content.terminalsNotConfigured,content.shiftClosePending].every(value=>value===undefined||value===true));
+  const lines=[store,`Περίοδος: ${from} – ${to} (ώρα Ελλάδας)`,reasons[content.morningNotice]];
+  if(content.terminalsNotConfigured)lines.push('Εκκρεμεί η ρύθμιση τερματικών ταμείου για το κατάστημα.');
+  if(missing.length)lines.push(`Βάρδιες χωρίς καταχώριση σε τουλάχιστον ένα ταμείο: ${missing.map(slot=>`${slot}η`).join(', ')}.`);
+  if(content.shiftClosePending)lines.push('Λείπει έγκυρο κλείσιμο για τουλάχιστον μία βάρδια.');
+  lines.push('Η τελική αναφορά θα αποσταλεί όταν ολοκληρωθεί ο έλεγχος.');
   return Object.freeze({subject:`Πρωινή ενημέρωση ταμείων · ${store.slice(0,160)} · ${from.slice(0,10)}`,
-    text:[store,`Περίοδος: ${from} – ${to} (ώρα Ελλάδας)`,reasons[content.morningNotice],'Η τελική αναφορά θα αποσταλεί όταν ολοκληρωθεί ο έλεγχος.'].join('\n')});
+    text:lines.join('\n')});
  }
  check(Number.isSafeInteger(content.sourceCount)&&content.sourceCount>0&&content.sourceCount<=1000);
  const frequency=frequencies[content.frequency],turnover=Boolean(content.dailyTurnover);
