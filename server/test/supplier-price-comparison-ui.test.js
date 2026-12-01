@@ -10,8 +10,8 @@ import {JSDOM} from "jsdom";
 const quote=(supplierId,supplierName,lastCost,bestCost,extra={})=>({
   productId:"fixture-product",productName:"Καφές δοκιμής",sku:"FIX-29",unitLabel:"τεμ.",
   supplierId,supplierName,lastCost,bestCost,comparablePurchaseCount:2,excludedPurchaseCount:0,
-  lastDocumentNumber:`${supplierId}-LAST`,lastPurchaseAt:"2026-10-03T09:00:00Z",
-  bestDocumentNumber:`${supplierId}-HIST`,bestPurchaseAt:"2026-09-01T09:00:00Z",...extra
+  lastDocumentId:`${supplierId}/LAST`,lastDocumentNumber:`${supplierId}-LAST`,lastPurchaseAt:"2026-10-03T09:00:00Z",
+  bestDocumentId:`${supplierId}/HIST`,bestDocumentNumber:`${supplierId}-HIST`,bestPurchaseAt:"2026-09-01T09:00:00Z",...extra
 });
 const pair=[quote("A","Άλφα",1.50,.50),quote("B","Βήτα",.75,.60),
   quote("C","Ελλιπής τελευταία",null,.90,{reason:"Μη επιβεβαιωμένη κοινή μονάδα",excludedPurchaseCount:1})];
@@ -32,8 +32,8 @@ test("supplier comparison production panel: isolated React/DOM acceptance",async
   const {createRoot}=await import("react-dom/client");
   const {act}=React;
   const root=createRoot(dom.window.document.getElementById("root"));
-  const render=(api,storeId)=>act(async()=>{root.render(React.createElement(Panel,{api,storeId}));});
-  const mount=async(api,storeId)=>{await act(async()=>root.render(null));await render(api,storeId);};
+  const render=(api,storeId,canViewInvoices=false)=>act(async()=>{root.render(React.createElement(Panel,{api,storeId,canViewInvoices}));});
+  const mount=async(api,storeId,canViewInvoices=false)=>{await act(async()=>root.render(null));await render(api,storeId,canViewInvoices);};
   const rows=()=>[...dom.window.document.querySelectorAll("tbody tr")];
   const cells=row=>[...row.querySelectorAll("td")].map(cell=>cell.children.length?[...cell.children].map(text).join(" "):text(cell));
   const body=()=>text(dom.window.document.querySelector(".supplier-comparison-body"));
@@ -104,6 +104,64 @@ test("supplier comparison production panel: isolated React/DOM acceptance",async
       for(const query of ["καφες","FIX-29","αλφα"]){await search(query);assert.equal(rows().length,3,query);}
       await search("not-a-product");assert.equal(rows().length,0);assert.match(body(),/Δεν βρέθηκαν συγκρίσιμα είδη/);
       await search("");assert.equal(rows().length,3);
+    });
+    await t.test("prints the filtered product list and the document of the chosen cost basis",async()=>{
+      const output=new JSDOM("<!doctype html><html><head></head><body></body></html>");
+      const originalOpen=dom.window.open;
+      let printCalls=0;
+      dom.window.open=()=>({document:output.window.document,focus(){},print(){printCalls++;}});
+      try{
+        await mount(async()=>[...pair,quote("D","Άλλος",2,3,{productId:"other",productName:"Σοκολάτα",sku:"OTHER"}),quote("E","Επόμενος",3,4,{productId:"other",productName:"Σοκολάτα",sku:"OTHER"})],"print");
+        await search("FIX-29");
+        const select=dom.window.document.querySelector("select");
+        await act(async()=>{select.value="bestCost";select.dispatchEvent(new dom.window.Event("change",{bubbles:true}));});
+        await click([...dom.window.document.querySelectorAll("button")].find(node=>text(node)==="PDF / Εκτύπωση"));
+        assert.equal(printCalls,1);
+        assert.equal(output.window.document.querySelectorAll("tbody tr").length,3);
+        assert.match(output.window.document.body.textContent,/τεμ\..*A-HIST/);
+        assert.doesNotMatch(output.window.document.body.textContent,/OTHER|A-LAST/);
+      }finally{dom.window.open=originalOpen;output.window.close();}
+    });
+    await t.test("opens only the selected invoice and keeps filters on close",async()=>{
+      const proto=dom.window.HTMLDialogElement.prototype;
+      proto.showModal=function(){this.setAttribute("open","");};
+      proto.close=function(){this.removeAttribute("open");};
+      const calls=[];
+      const late=deferred();
+      const api=async path=>{
+        calls.push(path);
+        if(path.includes("/invoices/A%2FLAST?"))return late.promise;
+        if(path.includes("/invoices/")){
+          return {id:"A/HIST",storeId:"store A",documentNumber:"A-HIST",supplierName:"Άλφα",documentDate:"2026-09-01",totalGross:12.4,
+            lines:[{id:"l",description:"Καφές συσκευασία",quantity:1,unit:"PACKAGE",unitsPerPackage:24,netAmount:10,vatAmount:2.4,grossAmount:12.4},
+              {id:"l2",description:"Κενά στοιχεία",quantity:null,unit:null,netAmount:null,vatAmount:0,grossAmount:null}]};
+        }
+        return pair;
+      };
+      await mount(api,"store A");
+      assert.equal(dom.window.document.querySelector("td button"),null);
+      await mount(api,"store A",true);
+      await search("FIX-29");
+      await click([...dom.window.document.querySelectorAll("td button")].find(node=>text(node)==="A-LAST"));
+      assert.ok(dom.window.document.querySelector("dialog[open] [role=status]"));
+      await click(dom.window.document.querySelector("dialog button"));
+      await act(async()=>late.resolve({id:"A/LAST",storeId:"store A",lines:[]}));
+      assert.equal(dom.window.document.querySelector("dialog"),null);
+      const select=dom.window.document.querySelector("select");
+      await act(async()=>{select.value="bestCost";select.dispatchEvent(new dom.window.Event("change",{bubbles:true}));});
+      await click([...dom.window.document.querySelectorAll("td button")].find(node=>text(node)==="A-HIST"));
+      const dialog=dom.window.document.querySelector("dialog[open]");
+      assert.match(text(dialog),/Τιμολόγιο A-HIST.*Συσκευασία · 24 τεμ\..*12,40 €/);
+      assert.deepEqual(cells(dialog.querySelector("tbody tr:last-child")),["Κενά στοιχεία","—","—","—","0,00 €","—"]);
+      assert.equal(calls.at(-1),"/api/commerce/supplier-price-comparison/invoices/A%2FHIST?storeId=store+A");
+      await click(dialog.querySelector("button"));
+      assert.equal(dom.window.document.querySelector("dialog"),null);
+      assert.equal(dom.window.document.querySelector("input").value,"FIX-29");
+      assert.equal(select.value,"bestCost");
+      await click([...dom.window.document.querySelectorAll("td button")].find(node=>text(node)==="A-HIST"));
+      await render(api,"store B",true);
+      await render(api,"store A",true);
+      assert.equal(dom.window.document.querySelector("dialog"),null);
     });
     await t.test("loading, API rejection and malformed reply recover through the real refresh button",async()=>{
       const waiting=deferred();await mount(()=>waiting.promise,"loading");

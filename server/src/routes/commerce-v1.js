@@ -11,6 +11,7 @@ import {z} from "zod";
 import {prisma} from "../prisma.js";
 import {requireCompanyModule,requireStoreModule} from "../middleware/module-access.js";
 import {readSupplierComparison} from "../services/supplier-comparison-report.js";
+import {authorizeMonthlyInvoiceAuditInTransaction} from "../services/monthly-invoice-audit.js";
 import {createInvoiceIssuerSupplier} from "../services/invoice-supplier-directory.js";
 import {uploadInvoiceInboxOriginal} from "../services/invoice-inbox-upload.js";
 import {mobileUploads} from "./mobile-invoice-upload.js";
@@ -128,6 +129,53 @@ router.post("/purchase-orders/:orderId/issuer-supplier",requireCompanyModule("IN
   }catch(error){next(error)}
 });
 
+router.get("/supplier-price-comparison/invoices/:documentId",requireStoreModule("INVENTORY"),async(req,res,next)=>{
+  try {
+    const user=req.user;
+    if(user?.staffAccess===true){
+      return res.status(403).json({error:"Δεν έχεις δικαίωμα προβολής του παραστατικού αγορών."});
+    }
+    const {id:storeId,companyId}=req.targetStore;
+    const {documentId}=req.params;
+    const rows=await prisma.$transaction(async tx=>{
+      await tx.$executeRawUnsafe("SET TRANSACTION READ ONLY");
+      await tx.$executeRawUnsafe("SET LOCAL statement_timeout = '8000ms'");
+      await authorizeMonthlyInvoiceAuditInTransaction(tx,user,storeId,new Date());
+      return tx.$queryRaw`
+        SELECT d."id",d."documentNumber",d."documentDate",d."totalNet",d."totalVat",d."totalGross",
+          s."name" AS "supplierName", l."id" AS "lineId",l."description",l."quantity",l."unit",
+          l."unitsPerPackage",l."netAmount",l."vatAmount",l."grossAmount"
+        FROM "PurchaseDocument" d
+        JOIN "Supplier" s ON s."id"=d."supplierId" AND s."companyId"=d."companyId"
+        LEFT JOIN "PurchaseOrder" po ON d."sourceType"='PURCHASE_ORDER' AND po."id"=d."id"
+          AND po."companyId"=d."companyId" AND po."storeId"=d."storeId" AND po."status" IN ('FINAL','INVOICED')
+        LEFT JOIN LATERAL (
+          SELECT pl."id",pl."description",pl."quantity",pl."invoiceUnit" AS "unit",
+            pl."stockUnitsPerInvoiceUnit" AS "unitsPerPackage",
+            pl."netAmount"+COALESCE(pl."exciseTotal",0) AS "netAmount",pl."vatAmount",pl."grossAmount",pl."createdAt"
+          FROM "PurchaseOrderLine" pl WHERE pl."orderId"=po."id"
+          UNION ALL
+          SELECT dl."id",dl."description",dl."quantity",
+            CASE WHEN d."sourceType"<>'PURCHASE_ORDER' THEN dl."unit" END,
+            CASE WHEN d."sourceType"<>'PURCHASE_ORDER' THEN dl."unitsPerPackage" END,
+            dl."netAmount",dl."vatAmount",dl."grossAmount",dl."createdAt"
+          FROM "PurchaseDocumentLine" dl WHERE dl."purchaseDocumentId"=d."id"
+            AND NOT EXISTS (SELECT 1 FROM "PurchaseOrderLine" pl WHERE pl."orderId"=po."id")
+        ) l ON true
+        WHERE d."id"=${documentId} AND d."companyId"=${companyId} AND d."storeId"=${storeId}
+          AND d."status"='APPROVED' AND d."documentType"='INVOICE'
+        ORDER BY l."createdAt",l."id"
+      `;
+    },{isolationLevel:"RepeatableRead",maxWait:2000,timeout:10000});
+    if(!rows.length)return res.status(404).json({error:"Δεν βρέθηκε εγκεκριμένο τιμολόγιο στο επιλεγμένο κατάστημα."});
+    const {id,documentNumber,documentDate,totalNet,totalVat,totalGross,supplierName}=rows[0];
+    const lines=rows.filter(row=>row.lineId).map(({lineId,description,quantity,unit,unitsPerPackage,netAmount,vatAmount,grossAmount})=>({
+      id:lineId,description,quantity,unit,unitsPerPackage,netAmount,vatAmount,grossAmount
+    }));
+    res.set("Cache-Control","no-store").json({id,storeId,documentNumber,documentDate,supplierName,totalNet,totalVat,totalGross,lines});
+  }catch(error){next(error);}
+});
+
 router.get("/supplier-price-comparison",requireStoreModule("INVENTORY"),async(req,res,next)=>{
   try {
     const {id: storeId, companyId} = req.targetStore;
@@ -136,7 +184,7 @@ router.get("/supplier-price-comparison",requireStoreModule("INVENTORY"),async(re
       if(req.user.storeId!==storeId||req.user.companyId!==companyId||req.staffGrant?.capability!=='supplier-price-comparison.read')throw staffError();
       await requireStaffGrant(prisma,req.user,storeId,'supplier-price-comparison.read');
     }
-    const result=await readSupplierComparison(prisma,{storeId,companyId,month:req.query?.month,comparableOnly:req.query?.comparableOnly==='1'});
+    const result=await readSupplierComparison(prisma,{storeId,companyId,month:req.query?.month,comparableOnly:req.query?.comparableOnly==='1'||req.query?.format==="xlsx"});
     if(delegated)await requireStaffGrant(prisma,req.user,storeId,'supplier-price-comparison.read');
     if(req.query?.format==="xlsx"){
       if(req.query.month!==undefined) return res.status(400).json({error:"Η εξαγωγή αφορά την προβολή σύγκρισης."});
@@ -151,7 +199,7 @@ router.get("/supplier-price-comparison",requireStoreModule("INVENTORY"),async(re
       const rows=[];
       for(const group of groups.values()){
         const first=group[0];
-        if(new Set(group.filter(row=>Number(row[basis])>0).map(row=>row.supplierId)).size<2)continue;
+        if(new Set(group.map(row=>row.supplierId)).size<2||!group.some(row=>Number(row[basis])>0||row.reason))continue;
         if(!normalize([first.productName,first.sku,...group.map(row=>row.supplierName)].join(" ")).includes(query))continue;
         for(const row of group)rows.push({"Είδος":row.productName,"Κωδικός":row.sku,"Μονάδα":row.unitLabel,"Προμηθευτής":row.supplierName,"Τελευταίο κόστος χωρίς ΦΠΑ":row.lastCost,"Ιστορικό ελάχιστο χωρίς ΦΠΑ":row.bestCost,"Παραστατικό":basis==="bestCost"?row.bestDocumentNumber:row.lastDocumentNumber});
       }
