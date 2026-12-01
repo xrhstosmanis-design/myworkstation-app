@@ -1,0 +1,9 @@
+# FINANCIAL-SLOW-STOCK-01 · Εγκατάσταση 01/12/2026
+
+Owner /root · #4414 · PR #4416. Claim #4415. The existing No31 ownership and routes are separate.
+
+- PR head `9bdecd378ba52aaebaa561f6cdcca085fbaa1dff`, tree `0e6b9809a9e3162b16eff4d89d9d68ff104bec61`. Full PR CI 46595551970 attempt 2 passed. Merge `b1b96fb48e9c83b06fa43a516687504cc4e8e01a`.
+- Main CI [46601875843](https://github.com/xrhstosmanis-design/myworkstation-app/actions/runs/46601875843) attempt 1 failed the pre-existing CAPTURE fixture with PostgreSQL 0A000 at its before/after DDL projection. Deployment was skipped. The failed job was retried without source or guard changes. Attempt 2 passed all five jobs: 7,565 passed, 0 failed, 4 existing skips, plus 8 backup checks passed. Native slow-stock SQL (including recorded POS package quantities) passed in the isolated CI database.
+- Guarded [deployment 46608951609](https://github.com/xrhstosmanis-design/myworkstation-app/actions/runs/46608951609) succeeded. Independent public `/api/health` returned `ok=true` and the exact merge revision on 01/12/2026.
+- Hosted read-only acceptance: the Platform Admin tab displayed the login screen and the existing Backoffice session reported expiration, including after opening Backoffice again. Actual Financial Reports open/search/readback in LAB and separate Owner/Manager acceptance remain NOT TESTED. Actual SMTP and monthly inbox delivery remain NOT TESTED. No mail, permissions, report settings or business records were changed for verification. No manual PASS closure.
+- The Greek operator PDF was updated and visually checked as one page after installation. Same Library item `MyWorkStation_Ypsilo_Apothema_Xamiles_Poliseis.pdf`, version 1. Next acceptance step: use an authorized existing LAB session to open the Financial Reports entry and verify scoped views without producing transactions or outbound mail.

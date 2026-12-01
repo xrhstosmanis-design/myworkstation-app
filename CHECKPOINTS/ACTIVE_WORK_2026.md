@@ -1558,3 +1558,7 @@ Owner /root, branch feat/financial-slow-stock-20261201, issue #4414. Explicit ow
 01/12 FINANCIAL-SLOW-STOCK-01 review: source PR#4416, explicit package stock postings now normalize sale units without inferring current factors; partial sources fail closed. Local8focused+2catalogue PASS, final fullCI/nativeSQL/deploy/hosted acceptance pending. OriginalNo31 unchanged; owner/root retained. Prepared operator PDF is marked draft, not activation. See source checkpoint.
 
 01/12 FINANCIAL-SLOW-STOCK-01 fullCI46592919458 found4integration failures (3legacy router-evaluation bindings,1explicit Greek24hour clock). New nativeSQL/pack snapshot, HTTP and UI cases passed. Corrected independent application composition before generic commerce with unchanged auth+tenant guards, restored legacy commerce source, explicit h23; assertions preserved. New fullCI required; not installed. Source checkpoint remains authoritative, owner/root retained.
+
+## 01/12/2026 — FINANCIAL-SLOW-STOCK-01 · TECHNICALLY INSTALLED
+
+/root, #4414 / #4416. Full main CI 46601875843 attempt 2 and guarded deploy 46608951609 succeeded. Independent health confirms exact b1b96fb48e9c83b06fa43a516687504cc4e8e01a. Updated operator PDF v1. Hosted LAB report/roles blocked by expired session, actual mail/inbox NOT TESTED. No manual PASS closure. [Deployment and acceptance evidence](CHANGES/2026-12-01-financial-slow-stock-live.md).
