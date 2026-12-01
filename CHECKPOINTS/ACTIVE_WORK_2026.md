@@ -1588,3 +1588,8 @@ Owner /root, branch feat/financial-slow-stock-20261201, issue #4414. Explicit ow
 ## 01/12/2026 — FINANCIAL-SLOW-STOCK-01 · Τελευταία αγορά
 
 Ίδια ανάθεση /root (#4414). Βελτίωση πίνακα και ημερομηνία τελευταίας εγκεκριμένης αγοράς στο επιλεγμένο κατάστημα. [Αλλαγή και έλεγχοι](CHANGES/2026-12-01-slow-stock-last-purchase.md).
+
+
+## 02/12/2026 — FINANCIAL-SLOW-STOCK-01 · Τελευταία αγορά στο αυτόματο μηνιαίο email
+
+Συνέχεια #4414. [Καταγραφή](CHANGES/2026-12-02-slow-stock-monthly-last-purchase.md).
