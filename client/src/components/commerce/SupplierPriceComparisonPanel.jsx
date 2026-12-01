@@ -10,6 +10,32 @@ const amount = new Intl.NumberFormat("el-GR",{style:"currency",currency:"EUR",ma
 const units = new Intl.NumberFormat("el-GR",{maximumFractionDigits:4});
 const formatInvoiceValue = (value, formatter) => value==null||value===""||!Number.isFinite(Number(value)) ? "—" : formatter.format(Number(value));
 
+
+const PRICE_TOLERANCE = 1e-8;
+
+function compareSuppliers(rows, basis){
+  const suppliers = [...rows].sort((a,b)=>{
+    const aValid = validCost(a[basis]), bValid = validCost(b[basis]);
+    if(aValid && bValid) return Number(a[basis])-Number(b[basis]);
+    if(aValid !== bValid) return aValid ? -1 : 1;
+    return String(a.supplierName).localeCompare(String(b.supplierName),"el");
+  });
+  const comparable = suppliers.filter(row=>validCost(row[basis]));
+  const minimum = comparable.length ? Number(comparable[0][basis]) : null;
+  const winners = comparable.filter(row=>Number(row[basis])-minimum<PRICE_TOLERANCE);
+  return {suppliers,comparable,minimum,winners,canCompare:comparable.length>=2};
+}
+
+function comparePrice(supplier, basis, minimum, canCompare){
+  const delta = canCompare && validCost(supplier[basis]) ? Number(supplier[basis])-minimum : null;
+  if(delta===null) return {difference:"—",percentage:null};
+  if(delta<PRICE_TOLERANCE) return {difference:"0,000 €",percentage:null};
+  return {
+    difference:`+${money(delta)}`,
+    percentage:`+${(delta/minimum*100).toLocaleString("el-GR",{maximumFractionDigits:2})}%`,
+  };
+}
+
 function ComparisonInvoice({api,storeId,documentId,onClose}){
   const dialog=useRef(null);
   const [result,setResult]=useState(null);
@@ -137,18 +163,66 @@ export default function SupplierPriceComparisonPanel({api,storeId,canViewInvoice
     const doc=printWindow.document;
     doc.title="Σύγκριση Προμηθευτών";
     const style=doc.createElement("style");
-    style.textContent="body{font:12px system-ui;margin:24px} table{border-collapse:collapse;width:100%}td,th{border:1px solid #aaa;padding:6px;text-align:left}thead{display:table-header-group}tr{break-inside:avoid}";
+    style.textContent=`
+      body{font:12px system-ui;margin:24px;color:#172535}
+      h1{font-size:20px;margin:0 0 6px}
+      .print-basis{margin:0 0 18px}
+      .print-product{margin:0 0 16px;break-inside:avoid}
+      .print-product h2{font-size:14px;margin:0 0 5px;padding:0 0 4px;border-bottom:2px solid #536e84;break-after:avoid}
+      .print-product h2 span{font-size:11px;font-weight:normal}
+      table{border-collapse:collapse;table-layout:fixed;width:100%}
+      th:first-child{width:26%}
+      th:nth-child(2),th:nth-child(3){width:15%}
+      th:nth-child(4){width:21%}
+      th:last-child{width:23%}
+      td,th{border:1px solid #aaa;padding:5px;text-align:left;overflow-wrap:break-word}
+      thead{display:table-header-group}
+      tr{break-inside:avoid}
+      .print-winner td:first-child,.print-winner td:last-child{font-weight:bold}
+      .print-difference{white-space:nowrap}
+    `;
     doc.head.append(style);
     const heading=doc.createElement("h1");heading.textContent=doc.title;doc.body.append(heading);
-    const table=doc.createElement("table");doc.body.append(table);
-    const headers=table.createTHead().insertRow();
-    for(const label of ["Είδος","Κωδικός","Προμηθευτής","Μονάδα","Τελευταίο κόστος χωρίς ΦΠΑ","Ιστορικό ελάχιστο χωρίς ΦΠΑ","Παραστατικό"]){
-      const cell=doc.createElement("th");cell.textContent=label;headers.append(cell);
-    }
-    const body=table.createTBody();
-    for(const product of products)for(const supplier of product.suppliers){
-      const row=body.insertRow();
-      for(const value of [product.name,product.sku,supplier.supplierName,product.unitLabel,money(supplier.lastCost),money(supplier.bestCost),basis==="bestCost"?supplier.bestDocumentNumber:supplier.lastDocumentNumber])row.insertCell().textContent=value??"—";
+    const basisNote=doc.createElement("p");
+    basisNote.className="print-basis";
+    const basisLabel=basis==="lastCost"?"Τελευταίες αγορές":"Χαμηλότερες ιστορικές τιμές";
+    basisNote.textContent=`${basisLabel} · Κόστος χωρίς ΦΠΑ · Διαφορά από τη χαμηλότερη συγκρίσιμη τιμή του ίδιου είδους.`;
+    doc.body.append(basisNote);
+
+    for(const product of products){
+      const section=doc.createElement("section");
+      section.className="print-product";
+      const title=doc.createElement("h2");
+      title.textContent=product.name;
+      const details=doc.createElement("span");
+      details.textContent=` · ${product.sku||"—"} · ${product.unitLabel}`;
+      title.append(details);
+      section.append(title);
+
+      const table=doc.createElement("table");
+      const headers=table.createTHead().insertRow();
+      for(const label of ["Προμηθευτής","Τελευταίο κόστος","Ιστορικό ελάχιστο","Παραστατικό σύγκρισης",`Διαφορά ανά ${product.unitLabel}`]){
+        const cell=doc.createElement("th");
+        cell.scope="col";
+        cell.textContent=label;
+        headers.append(cell);
+      }
+      const body=table.createTBody();
+      const {suppliers,minimum,winners,canCompare}=compareSuppliers(product.suppliers,basis);
+      for(const supplier of suppliers){
+        const row=body.insertRow();
+        if(canCompare && winners.includes(supplier)) row.className="print-winner";
+        const documentNumber=basis==="bestCost"?supplier.bestDocumentNumber:supplier.lastDocumentNumber;
+        for(const value of [supplier.supplierName,money(supplier.lastCost),money(supplier.bestCost),documentNumber]){
+          row.insertCell().textContent=value??"—";
+        }
+        const {difference,percentage}=comparePrice(supplier,basis,minimum,canCompare);
+        const differenceCell=row.insertCell();
+        differenceCell.className="print-difference";
+        differenceCell.textContent=percentage?`${difference} (${percentage})`:difference;
+      }
+      section.append(table);
+      doc.body.append(section);
     }
     printWindow.focus();printWindow.print();
   }
@@ -174,16 +248,12 @@ export default function SupplierPriceComparisonPanel({api,storeId,canViewInvoice
         :rows.length===0?<div className="supplier-comparison-empty">Δεν βρέθηκαν είδη με συγκρίσιμες αγορές από τουλάχιστον δύο προμηθευτές.</div>
         :products.length===0?<div className="supplier-comparison-empty">Δεν βρέθηκαν συγκρίσιμα είδη με τα επιλεγμένα κριτήρια.</div>
         :<><p className="supplier-comparison-status" role="status">{products.length} {products.length===1?"προϊόν":"προϊόντα"} · {basis==="lastCost"?"Σύγκριση τελευταίων αγορών":"Σύγκριση ιστορικών ελαχίστων"} · χωρίς ΦΠΑ</p><div className="supplier-comparison-products">{visible.map(product=>{
-          const suppliers=[...product.suppliers].sort((a,b)=>validCost(a[basis])&&validCost(b[basis])?Number(a[basis])-Number(b[basis]):validCost(a[basis])?-1:validCost(b[basis])?1:String(a.supplierName).localeCompare(String(b.supplierName),"el"));
-          const comparable=suppliers.filter(row=>validCost(row[basis]));
-          const minimum=comparable.length?Number(comparable[0][basis]):null;
-          const winners=comparable.filter(row=>Math.abs(Number(row[basis])-minimum)<1e-8);
-          const canCompare=comparable.length>=2;
+          const {suppliers,comparable,minimum,winners,canCompare}=compareSuppliers(product.suppliers,basis);
           return <article className="supplier-comparison-product" key={product.id}>
             <header><div><h4>{product.name}</h4><p>Κωδικός: {product.sku||"—"} · Μονάδα σύγκρισης: {product.unitLabel}</p></div><span className="supplier-comparison-count">{suppliers.length} {suppliers.length===1?"προμηθευτής":"προμηθευτές"} · {comparable.length} {comparable.length===1?"έγκυρη τιμή":"έγκυρες τιμές"}</span></header>
             <div className="supplier-comparison-scroll"><table><thead><tr><th>Προμηθευτής</th><th>Τελευταίο κόστος / {product.unitLabel}</th><th>Ιστορικό ελάχιστο / {product.unitLabel}</th><th>Παραστατικό σύγκρισης</th><th>Διαφορά ανά {product.unitLabel}</th></tr></thead><tbody>{suppliers.map(supplier=>{
-              const winner=canCompare&&validCost(supplier[basis])&&Math.abs(Number(supplier[basis])-minimum)<1e-8;
-              const delta=canCompare&&validCost(supplier[basis])?Number(supplier[basis])-minimum:null;
+              const winner=canCompare&&winners.includes(supplier);
+              const {difference,percentage}=comparePrice(supplier,basis,minimum,canCompare);
               const documentNumber=basis==="lastCost"?supplier.lastDocumentNumber:supplier.bestDocumentNumber;
               const documentId=basis==="lastCost"?supplier.lastDocumentId:supplier.bestDocumentId;
               const documentDate=basis==="lastCost"?supplier.lastPurchaseAt:supplier.bestPurchaseAt;
@@ -193,7 +263,7 @@ export default function SupplierPriceComparisonPanel({api,storeId,canViewInvoice
                   ? <button type="button" onClick={()=>setSelectedInvoice({documentId,storeId})}>{documentLabel}</button>
                   : <b>{documentLabel}</b>}
                 <p>{date(documentDate)}</p>
-              </td><td><span className="supplier-comparison-price">{delta===null?"—":delta<1e-8?"0,000 €":`+${money(delta)}`}</span>{delta!==null&&delta>=1e-8&&<p>+{(delta/minimum*100).toLocaleString("el-GR",{maximumFractionDigits:2})}% από τη χαμηλότερη</p>}</td></tr>;
+              </td><td><span className="supplier-comparison-price">{difference}</span>{percentage&&<p>{percentage} από τη χαμηλότερη</p>}</td></tr>;
             })}</tbody></table></div>
             <p className="supplier-comparison-summary">{canCompare?winners.length>1?"Υπάρχει ισοτιμία στη χαμηλότερη καταγεγραμμένη τιμή.":"Οι διαφορές υπολογίζονται αυτόματα από τη χαμηλότερη καταγεγραμμένη τιμή.":comparable.length===1?"Μία έγκυρη τιμή μόνο — χρειάζεται δεύτερος προμηθευτής για σύγκριση.":"Δεν υπάρχουν τιμές με επιβεβαιωμένη κοινή μονάδα."}</p>
           </article>;
