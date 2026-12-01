@@ -18,3 +18,10 @@ test('replacement stops if the original or the replacement price does not match'
  assert.throws(()=>quoteVodafoneReplacement(original,menu(17)),{code:'NETLINK_REPLACEMENT_PRICE_CHANGED'});
  assert.throws(()=>quoteVodafoneReplacement(original,{groups:[]}),{code:'NETLINK_PRODUCT_UNAVAILABLE'});
 });
+
+test('catalogue lookup rejects disabled or ambiguous Vodafone replacements',()=>{
+ const products=[{id:555,title:'Vodafone 16 €',flow:'execute',disabled:true}];
+ assert.throws(()=>quoteVodafoneReplacement(original,{groups:[{products}]}),{code:'NETLINK_PRODUCT_UNAVAILABLE'});
+ const duplicatePrices=[...menu(16).groups[0].products,...menu(17).groups[0].products];
+ assert.throws(()=>quoteVodafoneReplacement(original,{groups:[{products:duplicatePrices}]}),{code:'NETLINK_PRICE_AMBIGUOUS'});
+});
