@@ -84,9 +84,19 @@ export function buildDailyCashMorningNotice({preview:p,companyId,storeId,setting
   check(p.sourceReadiness==="HOLD"||p.complete===false||p.reviewedCash?.status==="HOLD","A complete report must use the regular payload.");
   const scope={companyId,storeId},bounds=period(jsonPeriod(p.period),jsonPeriod(cashPreviewPeriod(p.period.fromDay,"DAILY",{dayStartHour:p.period.dayStartHour})));
   const reason=p.sourceReadiness==="HOLD"||p.complete===false?"SHIFT_SOURCE_PENDING":"SHIFT_REVIEW_PENDING";
+  const holds=p.holds??[];
+  const missingShiftSlots=[...new Set(holds.flatMap(({code,slot})=>{
+    if(code==="THIRD_SHIFT_MISSING")return [3];
+    return code==="SHIFT_SLOT_MISSING"&&[1,2,3].includes(slot)?[slot]:[];
+  }))].sort(order);
+  const terminalsNotConfigured=holds.some(({code})=>code==="TERMINALS_NOT_CONFIGURED");
+  const shiftClosePending=holds.some(({code})=>code==="SHIFT_NOT_CLOSED");
   const financialLimitations=[...LIMITATIONS],financialFinality="PROVISIONAL";
   const content={format:FORMAT,scope,storeName:label(p.store.name,1000),period:bounds,frequency:"DAILY",settingsVersion,
-    sourceFingerprint:p.sourceFingerprint,financialFinality,financialReconciliationComplete:false,employeeLiabilityAdjusted:false,financialLimitations,morningNotice:reason};
+    sourceFingerprint:p.sourceFingerprint,financialFinality,financialReconciliationComplete:false,employeeLiabilityAdjusted:false,financialLimitations,morningNotice:reason,
+    ...(missingShiftSlots.length?{missingShiftSlots}:{}),
+    ...(terminalsNotConfigured?{terminalsNotConfigured:true}:{}),
+    ...(shiftClosePending?{shiftClosePending:true}:{})};
   const body=canonical(content),byteLength=Buffer.byteLength(body,"utf8");
   return freeze({format:FORMAT,scope,period:bounds,frequency:"DAILY",sourceFingerprint:p.sourceFingerprint,financialFinality,
     financialLimitations,contentType:"application/json; charset=utf-8",body,byteLength,payloadFingerprint:createHash("sha256").update(body,"utf8").digest("hex")});

@@ -63,6 +63,7 @@ export function createAutomaticReportEligibilityReader({activationProvider,persi
   const scope=automaticReportScopeInput(raw);now=iso(now);
   const final=scope.stage==='FINAL';
   const twoPhase=env.CASH_TWO_PHASE_DAILY_EMAIL==='true';
+  const canSendMorningNotice=twoPhase&&!final&&!nonCash&&scope.frequency==='DAILY';
   if(final&&(nonCash||!twoPhase))hold();
   if(eventReport&&!automaticReportEventLifecycleReady(env)||invoice&&!invoiceStockExclusionLifecycleReady(env)||monthlyInventory&&!monthlyInventorySummaryLifecycleReady(env))hold();
   if((supplier||monthlyInventory)&&scope.frequency!=='MONTHLY'||eventReport&&scope.frequency!=='EVENT'||!eventReport&&scope.frequency==='EVENT')hold();
@@ -85,7 +86,8 @@ export function createAutomaticReportEligibilityReader({activationProvider,persi
   const [settings]=await tx.$queryRaw`SELECT "configurationJson","version" FROM "AutomaticReportSettings" WHERE "companyId"=${scope.companyId} AND "storeId"=${scope.storeId} FOR SHARE NOWAIT`;
   if(!nonCash&&(!settings||!Number.isSafeInteger(settings.version)||settings.version<1))hold();
   const configuration=settings?automaticReportConfigurationSchema.parse(settings.configurationJson):null;
-  if(!nonCash&&!configuration.terminals.length)hold();
+  if(!nonCash&&!configuration.terminals.length&&
+     !(canSendMorningNotice&&configuration.deliverySchedules?.cashDaily?.enabled===true))hold();
   if(final?configuration.deliverySchedules?.cashDaily?.enabled===false:!reportScheduleAllows(new Date(now),reportType,scope.frequency,configuration))hold();
   const authorization=await persistence.readLockedDispatchAuthorization(tx,{companyId:scope.companyId,storeId:scope.storeId,now,activation:control,...(nonCash?{reportType}:{})});
   const {policy,grant,recipients}=authorization||{};
@@ -146,7 +148,12 @@ export function createAutomaticReportEligibilityReader({activationProvider,persi
   else if(supplier)payload=await buildAutomaticSupplierPayload(tx,{...scope,storeName:store.name,month,period:{from,to},settingsVersion});
   else{
    const preview=await readAutomaticCashPreviewInTransaction(tx,{actorId:principal.id,companyId:scope.companyId,storeId:scope.storeId,day:period.fromDay,frequency:scope.frequency,configuration,settingsVersion:settings.version,now:new Date(now),requireFinal:final,scheduled:true});
-   if(configuration.reviewedReconciliation===true&&preview.reviewedCash?.generation!==lifecycle.generation)hold();
+   const reviewed=preview.reviewedCash;
+   const needsNotice=canSendMorningNotice&&(preview.sourceReadiness==='HOLD'||preview.complete===false||reviewed?.status==='HOLD');
+   // A notice contains no reviewed evidence. A failed review can have no
+   // receipt, but a receipt with a stale generation must still stop delivery.
+   if(configuration.reviewedReconciliation===true&&reviewed?.generation!==lifecycle.generation&&
+      !(needsNotice&&reviewed?.status==='HOLD'&&reviewed.generation===undefined&&reviewed.report===null))hold();
    if (includesScheduledMonthlyTurnover(scope,env,configuration)) {
      const turnoverScope = {
        companyId: scope.companyId,
@@ -164,7 +171,6 @@ export function createAutomaticReportEligibilityReader({activationProvider,persi
    if(scope.frequency==='MONTHLY')preview.negativeMarginMonthly=await readMonthlyNegativeMarginSupplement(tx,{companyId:scope.companyId,storeId:scope.storeId,fromDay:preview.period.fromDay,toDay:preview.period.toDay,now:new Date(now)});
    if(scope.frequency==='MONTHLY')preview.slowStockMonthly=await readMonthlySlowStockSupplement(tx,{companyId:scope.companyId,storeId:scope.storeId,fromDay:preview.period.fromDay,toDay:preview.period.toDay,now:new Date(now)});
    const args={preview,companyId:scope.companyId,storeId:scope.storeId,settingsVersion:settings.version};
-   const needsNotice=twoPhase&&!final&&scope.frequency==='DAILY'&&(preview.sourceReadiness==='HOLD'||preview.complete===false||preview.reviewedCash?.status==='HOLD');
    payload=needsNotice?buildDailyCashMorningNotice(args):buildAutomaticCashPayload(args);
   }
   if(payload.period.from!==from||payload.period.to!==to||(payload.financialFinality==='FINAL')!==final)hold();

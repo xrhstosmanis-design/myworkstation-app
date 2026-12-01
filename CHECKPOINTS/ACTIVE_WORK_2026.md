@@ -2,6 +2,10 @@
 
 Συνέχεια #4193. Αυξήθηκε το όριο πρότασης και προχείρου. CI και αποδοχή καταστήματος εκκρεμούν. [Καταγραφή](CHANGES/2026-12-01-no14-large-proposal.md).
 
+## 01/12/2026 — Νο 7 / Πρωινή αναφορά ταμείων με εκκρεμότητες / AWAITING CI
+
+Συνέχεια της ενεργής ανάθεσης αυτόματων email από /root. Η πρωινή ενημέρωση των 08:00 περνά από τους υπάρχοντες ελέγχους αποστολής και αναφέρει ελλείψεις βαρδιών, κλεισίματος ή ρύθμισης τερματικού όταν είναι ενεργή η ροή δύο σταδίων. [Checkpoint](CHANGES/2026-12-01-no7-cash-morning-holds.md). LAB και ενεργοποίηση εκκρεμούν.
+
 ## 30/11/2026 — #4393 / Συγκεντρωτική αποτίμηση / LIVE, μερικός έλεγχος LAB
 
 - 01/12/2026 · [Άνοιγμα παραστατικού σύγκρισης προμηθευτών](CHANGES/2026-12-01-supplier-comparison-invoice-preview.md) · Περιορισμένη συνέχεια της υπάρχουσας ανάθεσης, /root. NOT TESTED στο LAB.
@@ -1576,3 +1580,7 @@ Owner /root, branch feat/financial-slow-stock-20261201, issue #4414. Explicit ow
 01/12/2026 — Netlink Vodafone replacement #4425. Local tests pass. PostgreSQL and POS acceptance pending. See CHECKPOINTS/CHANGES/2026-12-01-netlink-vodafone-cash-source.md.
 
 01/12/2026 · Netlink /root · PR #4428 recognizes the already issued Vodafone cash adjustment from the committed RBS checkout; no new collection. Production verification and release pending. See CHECKPOINTS/CHANGES/2026-12-01-netlink-rbs-vodafone-receipt-recovery.md.
+
+## 01/12/2026 — FINANCIAL-SLOW-STOCK-01 · Τελευταία αγορά
+
+Ίδια ανάθεση /root (#4414). Βελτίωση πίνακα και ημερομηνία τελευταίας εγκεκριμένης αγοράς στο επιλεγμένο κατάστημα. [Αλλαγή και έλεγχοι](CHANGES/2026-12-01-slow-stock-last-purchase.md).

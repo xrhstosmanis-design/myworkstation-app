@@ -57,3 +57,38 @@
 .slow-stock-report .store-financial-filters > button:hover:not(:disabled) { background:#edf2ff; border-color:#90a8eb; }
 .slow-stock-report .store-financial-filters > button:disabled { opacity:.5; cursor:not-allowed; }
 .slow-stock-report .store-financial-filters > button:focus-visible { outline:3px solid #a9bdff; outline-offset:2px; }
+
+.slow-stock-report .slow-stock-table {
+  border: 1px solid #dbe5f2;
+  border-radius: 12px;
+  background: #fff;
+}
+.slow-stock-table:focus-visible { outline: 3px solid #a9bdff; outline-offset: 3px; }
+.slow-stock-table table { min-width: 860px; font-variant-numeric: tabular-nums; }
+.slow-stock-report .slow-stock-table th,
+.slow-stock-report .slow-stock-table td { padding: 11px 12px; }
+.slow-stock-report .slow-stock-table thead th {
+  color: #23395f;
+  background: #eaf1fb;
+  white-space: nowrap;
+}
+.slow-stock-table tbody tr:nth-child(even) { background: #f6f9fd; }
+.slow-stock-table tbody tr:hover { background: #eaf2ff; }
+.slow-stock-table tbody tr:last-child td { border-bottom: 0; }
+.slow-stock-report .slow-stock-table .slow-stock-name {
+  min-width: 220px;
+  text-align: left;
+  font-weight: 650;
+}
+.slow-stock-table .slow-stock-code { color: #4a5d7a; white-space: nowrap; }
+.slow-stock-table .slow-stock-purchase { white-space: nowrap; }
+.slow-stock-quantity {
+  display: inline-block;
+  min-width: 3ch;
+  padding: 3px 8px;
+  border-radius: 6px;
+  background: #e4edff;
+  color: #244c98;
+  font-weight: 700;
+}
+.slow-stock-table .slow-stock-zero-sales { color: #925111; font-weight: 700; }
