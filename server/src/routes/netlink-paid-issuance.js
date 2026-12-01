@@ -1,4 +1,4 @@
-import {assertVodafoneReplacementEligible,quoteVodafoneReplacement} from '../integrations/netlink/vodafone-replacement.js';
+import {assertVodafoneReplacementEligible,quoteVodafoneReplacement,readVodafoneCashSettlement} from '../integrations/netlink/vodafone-replacement.js';
 import {readNetlinkNativeEvidence} from '../integrations/netlink/paid-native-evidence.js';
 import {netlinkCheckoutTerminal} from '../integrations/netlink/paid-checkout-readiness.js';
 import {recordNetlinkVoucherDelivery} from '../integrations/netlink/voucher-delivery.js';
@@ -43,10 +43,11 @@ export function createPaidNetlinkRouter({db,provider,storeFor,prepareCheckout}){
     WHERE reversal."companyId"=s."companyId" AND reversal."storeId"=s."storeId"
       AND to_jsonb(reversal)->>'originalSaleId'=s."id" AND reversal."status" NOT IN ('CANCELLED','VOIDED')) AS "hasLinkedSale"
    FROM "Sale" s WHERE s."companyId"=${tenant.companyId} AND s."storeId"=${tenant.storeId} AND s."id"=${proof.sale.id}`;
-  if(!saleState||saleState.reversalState||saleState.hasLinkedSale){
+  const settlement=saleState?.hasLinkedSale&&!saleState.reversalState?await readVodafoneCashSettlement(db,tenant,original):null;
+  if(!saleState||saleState.reversalState||saleState.hasLinkedSale&&!settlement){
    throw Object.assign(new Error('Η αρχική πώληση έχει ήδη συνδεδεμένη αλλαγή ή επιστροφή.'),{status:409,code:'NETLINK_REPLACEMENT_ALREADY_LINKED'});
   }
-  res.json(quoteVodafoneReplacement(original,await provider(tenant).menu()));
+  res.json({...quoteVodafoneReplacement(original,await provider(tenant).menu()),cashRecorded:Boolean(settlement)});
  }catch(e){next(e)}});
  router.post('/issuance-intents',async(req,res,next)=>{try{
   enabled();const body=z.object({storeId:scopeSchema.shape.storeId,requestId,checkoutId:requestId,productId:z.string().trim().min(1).max(160)}).strict().parse(req.body);const tenant=await scope(req,body);

@@ -30,7 +30,7 @@ function VodafoneReplacementPreview({api,storeId,intent}){
  }
  return <div>
   <button type="button" disabled={loading} onClick={check}>{loading?'Έλεγχος…':'Έλεγχος αντικατάστασης Vodafone 16 €'}</button>
-  {result&&<p>Διαφορά μετρητών: {(result.cashDifferenceCents/100).toLocaleString("el-GR",{style:"currency",currency:"EUR"})}. Η είσπραξη και η έκδοση εκκρεμούν.</p>}
+  {result&&<p>Διαφορά μετρητών: {(result.cashDifferenceCents/100).toLocaleString("el-GR",{style:"currency",currency:"EUR"})}. {result.cashRecorded?"Η είσπραξη έχει καταχωριστεί. Εκκρεμεί η έκδοση.":"Η είσπραξη και η έκδοση εκκρεμούν."}</p>}
   {error&&<p role="alert">{error}</p>}
  </div>;
 }

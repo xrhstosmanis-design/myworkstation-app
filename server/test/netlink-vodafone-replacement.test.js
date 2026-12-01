@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {quoteVodafoneReplacement} from '../src/integrations/netlink/vodafone-replacement.js';
+import {assertVodafoneCashSettlement,quoteVodafoneReplacement} from '../src/integrations/netlink/vodafone-replacement.js';
 
 const original={requestId:'paid-request',status:'UNKNOWN',productId:'153',amount:'15',serviceFeeAmount:'0.50',customerTotal:'15.50'};
 const menu=amount=>({groups:[{products:[{id:555,title:'Vodafone',flow:'execute',amount}]}]});
@@ -24,4 +24,21 @@ test('catalogue lookup rejects disabled or ambiguous Vodafone replacements',()=>
  assert.throws(()=>quoteVodafoneReplacement(original,{groups:[{products}]}),{code:'NETLINK_PRODUCT_UNAVAILABLE'});
  const duplicatePrices=[...menu(16).groups[0].products,...menu(17).groups[0].products];
  assert.throws(()=>quoteVodafoneReplacement(original,{groups:[{products:duplicatePrices}]}),{code:'NETLINK_PRICE_AMBIGUOUS'});
+});
+
+test('replacement cash settlement must link a completed fiscal euro to the original sale',()=>{
+ const scope={companyId:'company',storeId:'store'};
+ const original={saleId:'paid-sale'};
+ const adjustment={...scope,id:'cash-adjustment',originalSaleId:original.saleId,status:'COMPLETED',fiscalStatus:'ISSUED',total:'1.00'};
+ const payments=[{method:'CASH',amount:'1.00'}];
+ const cashEntry={...scope,sessionId:'shift',type:'SALE_CASH',description:'POS πώληση cash-adjustment · ΜΕΤΡΗΤΑ',amount:'1.00'};
+ const proof={scope,original,adjustment,payments,cashEntries:[cashEntry]};
+ assert.doesNotThrow(()=>assertVodafoneCashSettlement(proof));
+ for(const change of [{storeId:'other'},{originalSaleId:'other'},{fiscalStatus:'NON_FISCAL'},{total:'16.50'}]){
+  assert.throws(()=>assertVodafoneCashSettlement({...proof,adjustment:{...adjustment,...change}}),{code:'NETLINK_REPLACEMENT_CASH_REQUIRED'});
+ }
+ assert.throws(()=>assertVodafoneCashSettlement({...proof,payments:[{method:'CARD',amount:1}]}),{code:'NETLINK_REPLACEMENT_CASH_REQUIRED'});
+ for(const cashEntries of [[],[cashEntry,cashEntry],[{...cashEntry,storeId:'other'}],[{...cashEntry,description:'Other sale'}],[{...cashEntry,amount:2}]]){
+  assert.throws(()=>assertVodafoneCashSettlement({...proof,cashEntries}),{code:'NETLINK_REPLACEMENT_CASH_REQUIRED'});
+ }
 });
