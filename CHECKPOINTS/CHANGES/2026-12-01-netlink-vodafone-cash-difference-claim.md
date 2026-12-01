@@ -1,0 +1,3 @@
+# 01/12/2026 — Vodafone replacement with cash difference
+
+Netlink owner /root. Owner authorized 153 → 555 replacement with exactly €1 cash collected by the employee. Preserve the €15.50 original payment and receipt, one €0.50 fee, and same store scope. Reuse normal fiscal evidence and cash-shift attribution for the €1 linked adjustment, and require the provider result for the €16 product before printing. Retain the failed requests and block duplicate collection and dispatch; account for failure after the €1 was paid. Do not edit the live sale or post a synthetic payment. Catalogue retirement tracked separately in #4423. This claim precedes source edits and isolated POS/SQL testing.
