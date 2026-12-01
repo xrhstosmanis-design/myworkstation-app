@@ -23,26 +23,39 @@ export function slowStockRows(raw,maxSold){
 export function slowStockHash(report){const {asOf,reportHash,canEmail,...content}=report;return createHash('sha256').update(JSON.stringify(content)).digest('hex');}
 export async function readSlowStockReport(db,{companyId,storeId,filters,now=new Date()}){
  const {start,end,from,to,search,maxSold}=filters;if(!companyId||!storeId||!Number.isFinite(now.getTime())||to>greeceDateInput(now))throw invalid();
- const raw=await db.$queryRaw`
- WITH candidates AS (
+ // Use the immutable stock posting for POS packs, never today's pack factor.
+ const [tables]=await db.$queryRaw`SELECT to_regclass('"PosPackageStockPosting"')::text AS posting,to_regclass('"StoreStockPackage"')::text AS package`;
+ const packs=Boolean(tables?.posting&&tables?.package);
+ if(Boolean(tables?.posting)!==Boolean(tables?.package))throw Object.assign(Error('Η πηγή συσκευασιών δεν είναι πλήρης. Απαιτείται έλεγχος.'),{status:503});
+ const product=packs?'COALESCE(pp."baseProductId",cfg."baseProductId",l."productId")':'l."productId"';
+ const quantity=packs?`CASE WHEN pp."id" IS NOT NULL THEN -pp."quantity" WHEN s."source"='POS_REVERSAL' THEN -ABS(l."quantity") ELSE l."quantity" END`:`CASE WHEN s."source"='POS_REVERSAL' THEN -ABS(l."quantity") ELSE l."quantity" END`;
+ const joins=packs?`LEFT JOIN "PosPackageStockPosting" pp ON pp."lineId"=l."id" AND pp."saleId"=s."id" AND pp."companyId"=$1 AND pp."storeId"=$2
+ LEFT JOIN "StoreStockPackage" cfg ON cfg."productId"=l."productId" AND cfg."companyId"=$1 AND cfg."storeId"=$2`:'';
+ const missingPack=packs?' OR (cfg."productId" IS NOT NULL AND pp."id" IS NULL)':'';
+ const virtualPack=packs?'AND NOT EXISTS(SELECT 1 FROM "StoreStockPackage" cfg WHERE cfg."companyId"=$1 AND cfg."storeId"=$2 AND cfg."productId"=p."id")':'';
+ // Only trusted static fragments above enter SQL. All caller values stay bound.
+ const sql=`WITH candidates AS (
   SELECT p."id" AS "productId",p."name",p."sku",p."unit",sp."currentStock" AS stock
-  FROM "StoreProduct" sp JOIN "Product" p ON p."id"=sp."productId" AND p."companyId"=${companyId}
-  WHERE sp."storeId"=${storeId} AND sp."active"=true AND p."active"=true AND p."trackStock"=true AND sp."currentStock">5
-   AND (${search}='' OR strpos(lower(p."name"),lower(${search}))>0 OR strpos(lower(p."sku"),lower(${search}))>0
-    OR EXISTS(SELECT 1 FROM "ProductBarcode" b WHERE b."productId"=p."id" AND b."barcode"=${search}))
- ), movement AS (
-  SELECT l."productId",
-   SUM(CASE WHEN s."source"='POS' AND l."quantity">0 THEN l."quantity" ELSE 0 END) AS sold,
-   SUM(CASE WHEN s."source"='POS_REVERSAL' THEN ABS(l."quantity") WHEN l."quantity"<0 THEN -l."quantity" ELSE 0 END) AS returned,
-   BOOL_OR(l."quantity" IS NULL OR l."quantity"='NaN'::numeric) AS invalid
-  FROM "Sale" s JOIN "SaleLine" l ON l."saleId"=s."id" JOIN candidates c ON c."productId"=l."productId"
-  WHERE s."companyId"=${companyId} AND s."storeId"=${storeId} AND s."status"='COMPLETED'
+  FROM "StoreProduct" sp JOIN "Product" p ON p."id"=sp."productId" AND p."companyId"=$1
+  WHERE sp."storeId"=$2 AND sp."active"=true AND p."active"=true AND p."trackStock"=true AND sp."currentStock">5
+   ${virtualPack}
+   AND ($3='' OR strpos(lower(p."name"),lower($3))>0 OR strpos(lower(p."sku"),lower($3))>0
+    OR EXISTS(SELECT 1 FROM "ProductBarcode" b WHERE b."productId"=p."id" AND b."barcode"=$3))
+ ), normalized AS (
+  SELECT ${product} AS "productId",${quantity} AS quantity,
+   (l."quantity" IS NULL OR l."quantity"='NaN'::numeric${missingPack}) AS invalid
+  FROM "Sale" s JOIN "SaleLine" l ON l."saleId"=s."id" ${joins}
+  WHERE s."companyId"=$1 AND s."storeId"=$2 AND s."status"='COMPLETED'
    AND s."source" IN ('POS','POS_REVERSAL') AND COALESCE(s."transactionMode",'NORMAL')<>'CREDIT'
-   AND s."occurredAt">=${start.toISOString().slice(0,-1)}::timestamp AND s."occurredAt"<${end.toISOString().slice(0,-1)}::timestamp
-  GROUP BY l."productId"
+   AND s."occurredAt">=$4::timestamp AND s."occurredAt"<$5::timestamp
+ ), movement AS (
+  SELECT n."productId",SUM(GREATEST(n.quantity,0)) AS sold,SUM(GREATEST(-n.quantity,0)) AS returned,
+   BOOL_OR(n.invalid OR n.quantity IS NULL OR n.quantity='NaN'::numeric) AS invalid
+  FROM normalized n JOIN candidates c ON c."productId"=n."productId" GROUP BY n."productId"
  ) SELECT c.*,COALESCE(m.sold,0) AS sold,COALESCE(m.returned,0) AS returned,COALESCE(m.invalid,false) AS invalid
  FROM candidates c LEFT JOIN movement m ON m."productId"=c."productId"
- WHERE COALESCE(m.sold,0)<=${maxSold} ORDER BY c."name",c."productId" LIMIT 10001`;
+ WHERE COALESCE(m.sold,0)<=$6 ORDER BY c."name",c."productId" LIMIT 10001`;
+ const raw=await db.$queryRawUnsafe(sql,companyId,storeId,search,start.toISOString().slice(0,-1),end.toISOString().slice(0,-1),maxSold);
  const result=slowStockRows(raw,maxSold);
  return {companyId,storeId,from,to,maxSold,search,asOf:now.toISOString(),stockBasis:'CURRENT_SNAPSHOT',...result};
 }

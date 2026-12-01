@@ -19,7 +19,7 @@ test('stock is strictly above five; gross sales threshold keeps returns separate
 });
 test('canonical reader uses selected tenant, active tracked stock and bounded calendar SQL with no writer',async()=>{
  const filters=slowStockFilters({from:'2026-11-01',to:'2026-11-30',search:'%quoted',maxSold:2});let calls=0;
- const db={$queryRaw:async(strings,...values)=>{calls++;assert.ok(values.includes('company'));assert.ok(values.includes('store'));assert.ok(values.includes('%quoted'));assert.match(strings.join('?'),/s\."source" IN \('POS','POS_REVERSAL'\)/);assert.match(strings.join('?'),/sp\."currentStock">5/);assert.match(strings.join('?'),/LIMIT 10001/);return [row('p')];}};
+ const db={$queryRaw:async()=>[{posting:null,package:null}],$queryRawUnsafe:async(sql,...values)=>{calls++;assert.ok(values.includes('company'));assert.ok(values.includes('store'));assert.ok(values.includes('%quoted'));assert.match(sql,/s\."source" IN \('POS','POS_REVERSAL'\)/);assert.match(sql,/sp\."currentStock">5/);assert.match(sql,/LIMIT 10001/);assert.ok(!sql.includes('%quoted'));return [row('p')];}};
  const report=await readSlowStockReport(db,{companyId:'company',storeId:'store',filters,now:new Date('2026-12-01T06:00:00Z')});assert.equal(calls,1);assert.equal(report.rows.length,1);await assert.rejects(readSlowStockReport(db,{companyId:'company',storeId:'store',filters,now:new Date('2026-10-01')}));assert.equal(report.stockBasis,'CURRENT_SNAPSHOT');assert.equal(slowStockHash(report),slowStockHash({...report,asOf:'later',canEmail:false}));assert.notEqual(slowStockHash(report),slowStockHash({...report,maxSold:3}));
 });
 test('monthly source distinguishes unavailable, unlicensed and actual zero; immutable scope/fingerprint',async()=>{
@@ -38,4 +38,10 @@ test('financial access and full print preserve selected filters and escape all i
  assert.ok(allowedFinancialModes(['financial-slow-stock.read']).includes('slow-stock'));assert.ok(!allowedFinancialModes(['financial-slow-stock.email']).includes('slow-stock'));
  const report={storeName:'A & B',from:'2026-11-01',to:'2026-11-30',asOf:'2026-12-01T06:00:00Z',maxSold:2,rows:Array.from({length:101},(_,i)=>({...row('P'+i),net:0}))};
  const html=slowStockPrintHtml(report);assert.match(html,/P100/);assert.doesNotMatch(html,/<script>/);assert.match(html,/&lt;script&gt;/);assert.match(slowStockText(report),/Δεν είναι απόθεμα τέλους/);
+});
+test('POS pack variants bind original stock postings and fail closed for partial package sources',async()=>{
+ let sql='';const filters=slowStockFilters({from:'2026-11-01',to:'2026-11-30',maxSold:24});
+ const db={$queryRaw:async()=>[{posting:'posting',package:'package'}],$queryRawUnsafe:async(text,...values)=>{sql=text;assert.equal(values[0],'c');assert.equal(values[1],'s');return [row('base',60,24)]}};
+ const report=await readSlowStockReport(db,{companyId:'c',storeId:'s',filters});assert.equal(report.rows[0].sold,24);assert.match(sql,/-pp\."quantity"/);assert.match(sql,/pp\."lineId"=l\."id" AND pp\."saleId"=s\."id"/);assert.doesNotMatch(sql,/unitsPerPackage/);assert.match(sql,/cfg\."productId" IS NOT NULL AND pp\."id" IS NULL/);
+ await assert.rejects(readSlowStockReport({...db,$queryRaw:async()=>[{posting:'posting',package:null}]},{companyId:'c',storeId:'s',filters}),/δεν είναι πλήρης/);
 });

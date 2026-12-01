@@ -8,8 +8,8 @@ import './store-financial-reports.css';
 import {operationalFinancialReports} from '../../../../shared/financial-consumption.mjs';
 
 const modes = {
-  'slow-stock':slowStockLabel,
   'negative-margin':'Είδη με αρνητικό margin',
+  'slow-stock':slowStockLabel,
   monthly:'Πωλήσεις μήνα',
   categories:'Πωλήσεις ανά κατηγορία / υποκατηγορία',
   suppliers:'Πωλήσεις ανά προμηθευτή',
