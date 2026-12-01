@@ -6,8 +6,64 @@ const validCost = value => value !== null && value !== undefined && Number.isFin
 const money = value => validCost(value) ? Number(value).toLocaleString("el-GR",{style:"currency",currency:"EUR",minimumFractionDigits:3,maximumFractionDigits:6}) : "—";
 const date = value => value && !Number.isNaN(new Date(value).getTime()) ? new Date(value).toLocaleDateString("el-GR",{timeZone:"Europe/Athens"}) : "—";
 const searchText = value => String(value || "").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLocaleLowerCase("el-GR");
+const amount = new Intl.NumberFormat("el-GR",{style:"currency",currency:"EUR",maximumFractionDigits:4});
+const units = new Intl.NumberFormat("el-GR",{maximumFractionDigits:4});
+const formatInvoiceValue = (value, formatter) => value==null||value===""||!Number.isFinite(Number(value)) ? "—" : formatter.format(Number(value));
 
-export default function SupplierPriceComparisonPanel({api,storeId}){
+function ComparisonInvoice({api,storeId,documentId,onClose}){
+  const dialog=useRef(null);
+  const [result,setResult]=useState(null);
+  useEffect(()=>{
+    const node=dialog.current;
+    node.showModal();
+    return ()=>{if(node.open)node.close();};
+  },[]);
+  useEffect(()=>{
+    let active=true;
+    const params=new URLSearchParams({storeId});
+    async function load(){
+      try{
+        const invoice=await api(`/api/commerce/supplier-price-comparison/invoices/${encodeURIComponent(documentId)}?${params}`);
+        if(invoice?.id!==documentId||invoice.storeId!==storeId||!Array.isArray(invoice.lines)){
+          throw new Error("Δεν επιβεβαιώθηκε το παραστατικό του επιλεγμένου καταστήματος.");
+        }
+        if(active)setResult({invoice});
+      }catch(error){
+        if(active)setResult({error:error.message||"Δεν μπόρεσε να ανοίξει το παραστατικό."});
+      }
+    }
+    load();
+    return ()=>{active=false;};
+  },[api,storeId,documentId]);
+  const invoice=result?.invoice;
+  return <dialog ref={dialog} className="supplier-comparison-invoice" aria-label="Προβολή παραστατικού" onCancel={event=>{event.preventDefault();onClose();}}>
+    <header>
+      <h3>Τιμολόγιο {invoice?.documentNumber||""}</h3>
+      <button type="button" onClick={onClose}>Κλείσιμο</button>
+    </header>
+    {!result&&<p role="status">Φόρτωση τιμολογίου…</p>}
+    {result?.error&&<p role="alert">{result.error}</p>}
+    {invoice&&<>
+      <p>{invoice.supplierName} · {date(invoice.documentDate)}</p>
+      <div className="supplier-comparison-scroll">
+        <table>
+          <thead><tr><th>Περιγραφή</th><th>Ποσότητα</th><th>Μονάδα</th><th>Καθαρή αξία</th><th>ΦΠΑ</th><th>Σύνολο</th></tr></thead>
+          <tbody>{invoice.lines.map(line=><tr key={line.id}>
+            <td>{line.description}</td><td>{formatInvoiceValue(line.quantity,units)}</td>
+            <td>{line.unit==="PACKAGE"?"Συσκευασία":line.unit==="PIECE"?"τεμ.":line.unit||"—"}
+              {line.unit==="PACKAGE"&&Number(line.unitsPerPackage)>0&&` · ${units.format(Number(line.unitsPerPackage))} τεμ.`}
+            </td>
+            <td>{formatInvoiceValue(line.netAmount,amount)}</td><td>{formatInvoiceValue(line.vatAmount,amount)}</td><td>{formatInvoiceValue(line.grossAmount,amount)}</td>
+          </tr>)}</tbody>
+        </table>
+      </div>
+      {!invoice.lines.length&&<p>Δεν υπάρχουν αποθηκευμένες γραμμές στο τιμολόγιο.</p>}
+      <p><strong>Σύνολο τιμολογίου {formatInvoiceValue(invoice.totalGross,amount)}</strong></p>
+    </>}
+  </dialog>;
+}
+
+export default function SupplierPriceComparisonPanel({api,storeId,canViewInvoices=false}){
   const [rows,setRows]=useState([]),[loading,setLoading]=useState(true),[error,setError]=useState("");
   const [query,setQuery]=useState(""),[basis,setBasis]=useState("lastCost");
   const [page,setPage]=useState(1);
@@ -15,6 +71,7 @@ export default function SupplierPriceComparisonPanel({api,storeId}){
   const [exportError,setExportError]=useState("");
   const [emailFile,setEmailFile]=useState(null);
   const [preparingEmail,setPreparingEmail]=useState(false);
+  const [selectedInvoice,setSelectedInvoice]=useState(null);
   async function comparisonFile(){
     const params=new URLSearchParams({storeId,comparableOnly:"1",format:"xlsx",basis,search:query.trim()});
     const result=await api(`/api/commerce/supplier-price-comparison?${params}`);
@@ -53,7 +110,7 @@ export default function SupplierPriceComparisonPanel({api,storeId}){
   }
   const load=async()=>{
     const current=++request.current;
-    setRows([]);setPage(1);setError("");setLoading(true);
+    setRows([]);setPage(1);setError("");setLoading(true);setSelectedInvoice(null);
     if(!storeId){setLoading(false);return;}
     try{
       const result=await api(`/api/commerce/supplier-price-comparison?${new URLSearchParams({storeId,comparableOnly:'1'})}`);
@@ -106,7 +163,7 @@ export default function SupplierPriceComparisonPanel({api,storeId}){
       <a href={draftLink}>Άνοιγμα προσχεδίου email</a>
     </div>}
     <div className="supplier-comparison-filters">
-      <label>Προϊόν, κωδικός ή προμηθευτής<input value={query} onChange={e=>{setQuery(e.target.value);setPage(1)}} placeholder="Αναζήτηση στη σύγκριση"/></label>
+      <label>Προϊόν, κωδικός ή προμηθευτής<input value={query} maxLength={250} onChange={e=>{setQuery(e.target.value);setPage(1)}} placeholder="Αναζήτηση στη σύγκριση"/></label>
       <label>Βάση σύγκρισης<select value={basis} onChange={e=>{setBasis(e.target.value);setPage(1)}}><option value="lastCost">Τελευταία αγορά ανά προμηθευτή</option><option value="bestCost">Χαμηλότερη ιστορική τιμή</option></select></label>
     </div>
     <div className="supplier-comparison-body" aria-busy={loading}>
@@ -130,12 +187,21 @@ export default function SupplierPriceComparisonPanel({api,storeId}){
               const documentNumber=basis==="lastCost"?supplier.lastDocumentNumber:supplier.bestDocumentNumber;
               const documentId=basis==="lastCost"?supplier.lastDocumentId:supplier.bestDocumentId;
               const documentDate=basis==="lastCost"?supplier.lastPurchaseAt:supplier.bestPurchaseAt;
-              return <tr className={winner?"cheapest":""} key={supplier.supplierId}><td><b>{supplier.supplierName}</b>{winner&&<span className="supplier-comparison-badge">{winners.length>1?"ΙΔΙΑ ΧΑΜΗΛΟΤΕΡΗ ΤΙΜΗ":"ΧΑΜΗΛΟΤΕΡΗ ΤΙΜΗ"}</span>}<p>{supplier.comparablePurchaseCount} {supplier.comparablePurchaseCount===1?"συγκρίσιμο παραστατικό":"συγκρίσιμα παραστατικά"}</p>{supplier.excludedPurchaseCount>0&&<p className="supplier-comparison-warning">{supplier.excludedPurchaseCount} {supplier.excludedPurchaseCount===1?"παραστατικό":"παραστατικά"} εκτός σύγκρισης</p>}</td><td><span className="supplier-comparison-price">{money(supplier.lastCost)}</span>{supplier.reason&&<p className="supplier-comparison-warning">{supplier.reason}</p>}{supplier.normalizationNote&&<p>{supplier.normalizationNote}</p>}</td><td className="supplier-comparison-price">{money(supplier.bestCost)}</td><td><b>{documentNumber||documentId||"—"}</b><p>{date(documentDate)}</p></td><td><span className="supplier-comparison-price">{delta===null?"—":delta<1e-8?"0,000 €":`+${money(delta)}`}</span>{delta!==null&&delta>=1e-8&&<p>+{(delta/minimum*100).toLocaleString("el-GR",{maximumFractionDigits:2})}% από τη χαμηλότερη</p>}</td></tr>;
+              const documentLabel=documentNumber||documentId||"—";
+              return <tr className={winner?"cheapest":""} key={supplier.supplierId}><td><b>{supplier.supplierName}</b>{winner&&<span className="supplier-comparison-badge">{winners.length>1?"ΙΔΙΑ ΧΑΜΗΛΟΤΕΡΗ ΤΙΜΗ":"ΧΑΜΗΛΟΤΕΡΗ ΤΙΜΗ"}</span>}<p>{supplier.comparablePurchaseCount} {supplier.comparablePurchaseCount===1?"συγκρίσιμο παραστατικό":"συγκρίσιμα παραστατικά"}</p>{supplier.excludedPurchaseCount>0&&<p className="supplier-comparison-warning">{supplier.excludedPurchaseCount} {supplier.excludedPurchaseCount===1?"παραστατικό":"παραστατικά"} εκτός σύγκρισης</p>}</td><td><span className="supplier-comparison-price">{money(supplier.lastCost)}</span>{supplier.reason&&<p className="supplier-comparison-warning">{supplier.reason}</p>}{supplier.normalizationNote&&<p>{supplier.normalizationNote}</p>}</td><td className="supplier-comparison-price">{money(supplier.bestCost)}</td><td>
+                {canViewInvoices&&documentId
+                  ? <button type="button" onClick={()=>setSelectedInvoice({documentId,storeId})}>{documentLabel}</button>
+                  : <b>{documentLabel}</b>}
+                <p>{date(documentDate)}</p>
+              </td><td><span className="supplier-comparison-price">{delta===null?"—":delta<1e-8?"0,000 €":`+${money(delta)}`}</span>{delta!==null&&delta>=1e-8&&<p>+{(delta/minimum*100).toLocaleString("el-GR",{maximumFractionDigits:2})}% από τη χαμηλότερη</p>}</td></tr>;
             })}</tbody></table></div>
             <p className="supplier-comparison-summary">{canCompare?winners.length>1?"Υπάρχει ισοτιμία στη χαμηλότερη καταγεγραμμένη τιμή.":"Οι διαφορές υπολογίζονται αυτόματα από τη χαμηλότερη καταγεγραμμένη τιμή.":comparable.length===1?"Μία έγκυρη τιμή μόνο — χρειάζεται δεύτερος προμηθευτής για σύγκριση.":"Δεν υπάρχουν τιμές με επιβεβαιωμένη κοινή μονάδα."}</p>
           </article>;
         })}</div>{pages>1&&<nav className="supplier-comparison-pages" aria-label="Σελίδες σύγκρισης"><button disabled={currentPage===1} onClick={()=>setPage(currentPage-1)}>Προηγούμενη</button><span>Σελίδα {currentPage} / {pages}</span><button disabled={currentPage===pages} onClick={()=>setPage(currentPage+1)}>Επόμενη</button></nav>}</>}
     </div>
     <div className="supplier-comparison-footer">Η τελευταία αγορά μπορεί να έχει διαφορετική ημερομηνία ανά προμηθευτή. Η ιστορική τιμή δεν αποτελεί σημερινή προσφορά. Το κόστος προκύπτει από τις καταγεγραμμένες καθαρές αξίες μετά τις εκπτώσεις και τις καταγεγραμμένες μετατροπές συσκευασίας. Ελλιπή στοιχεία μένουν εκτός σύγκρισης.</div>
+    {canViewInvoices&&selectedInvoice?.storeId===storeId&&<ComparisonInvoice
+      key={selectedInvoice.documentId} api={api} storeId={storeId} documentId={selectedInvoice.documentId} onClose={()=>setSelectedInvoice(null)}
+    />}
   </section>;
 }

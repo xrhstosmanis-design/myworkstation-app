@@ -25,3 +25,19 @@
 .commerce-shell.window-maximized .commerce-hub:has(.supplier-comparison){overflow-y:auto!important;min-height:0!important}
 .commerce-shell.window-maximized .supplier-comparison{flex:0 0 auto}
 .supplier-comparison-actions{display:flex;gap:8px;flex-wrap:wrap}
+
+.supplier-comparison-invoice {
+  width: min(940px, calc(100vw - 32px));
+  max-height: calc(100dvh - 32px);
+  border: 1px solid #16486b;
+  border-radius: 12px;
+  padding: 20px;
+}
+.supplier-comparison-invoice::backdrop { background: rgb(0 0 0 / 45%); }
+.supplier-comparison-invoice > header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.supplier-comparison-invoice table { min-width: max-content; }
