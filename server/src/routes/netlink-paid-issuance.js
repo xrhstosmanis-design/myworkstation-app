@@ -1,3 +1,4 @@
+import {issueVodafoneReplacement} from '../integrations/netlink/vodafone-replacement-issue.js';
 import {assertVodafoneReplacementEligible,quoteVodafoneReplacement,readVodafoneCashSettlement} from '../integrations/netlink/vodafone-replacement.js';
 import {readNetlinkNativeEvidence} from '../integrations/netlink/paid-native-evidence.js';
 import {netlinkCheckoutTerminal} from '../integrations/netlink/paid-checkout-readiness.js';
@@ -48,6 +49,15 @@ export function createPaidNetlinkRouter({db,provider,storeFor,prepareCheckout}){
    throw Object.assign(new Error('Η αρχική πώληση έχει ήδη συνδεδεμένη αλλαγή ή επιστροφή.'),{status:409,code:'NETLINK_REPLACEMENT_ALREADY_LINKED'});
   }
   res.json({...quoteVodafoneReplacement(original,await provider(tenant).menu()),cashRecorded:Boolean(settlement)});
+ }catch(e){next(e)}});
+ router.post('/issuance-intents/:requestId/vodafone-replacement-issue',async(req,res,next)=>{try{
+  enabled();
+  res.set('Cache-Control','no-store');
+  const body=scopeSchema.extend({fulfillExistingPaidPurchase:z.literal(true)}).strict().parse(req.body);
+  const tenant=await scope(req,body),originalId=requestId.parse(req.params.requestId);
+  if(!storeOperator(req.user,tenant))throw Object.assign(new Error('Η αντικατάσταση εκδίδεται από το POS του καταστήματος.'),{status:403});
+  await authorized(req,tenant,originalId);
+  res.json(await issueVodafoneReplacement({db,scope:tenant,originalId,actor:req.user,provider:provider(tenant)}));
  }catch(e){next(e)}});
  router.post('/issuance-intents',async(req,res,next)=>{try{
   enabled();const body=z.object({storeId:scopeSchema.shape.storeId,requestId,checkoutId:requestId,productId:z.string().trim().min(1).max(160)}).strict().parse(req.body);const tenant=await scope(req,body);
