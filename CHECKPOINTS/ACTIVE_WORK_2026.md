@@ -38,6 +38,8 @@ Owner reply after installed22d42f1 and LAB opening/report checks: «Είναι �
 
 Retained /root. User asks about margin after invoice read fix. Same installed22d42f1, authenticated SuperAdmin at selected LAB: Financial Reports → Είδη με αρνητικό margin returned3rows/1page normally, current cost/net-retail/difference/margin and native item options. No price/stock/save/mail operation. Read-availability observation only; actual POS operator, financial source completeness and monthly delivery remain open. Checkpoint CHANGES/2026-11-30-invoice-vat-table-regression.md; invoice manual adds this narrow navigation.
 
+- 30/11/2026 · [Προετοιμασία email σύγκρισης](CHANGES/2026-11-30-supplier-comparison-email-draft.md) · 17 τοπικοί έλεγχοι PASS.
+
 ## 30/11/2026 — Invoice matching VAT read regression · INSTALLED / operator acceptance OPEN
 
 Retained /root. PR4377 merged22d42f1; full exact PR46371352881/main46374416192 SUCCESS (7543serverPASS/0FAIL/4existingSKIP,8backupPASS; all5jobs). Guarded deployment46376398152 SUCCESS, Render dep-dc6ik85g1s2s73cms6a0 LIVE; independent exact health22d42f1. Actual SuperAdmin LAB existing FINAL invoice opened, matching search and VAT/category controls loaded; returned without saving. Before/after1line/net0.4750/gross0.5890/FINAL unchanged; original updatedAt retained. Manual documents this limited read/open/cancel observation. Actual Diadoxou operator save/financial/stock acceptance NOT TESTED; no broader Gate/role closure or peer scope change. [Checkpoint](CHANGES/2026-11-30-invoice-vat-table-regression.md). Next: physical POS refresh and operator confirmation, without invoice/payment replay.
