@@ -59,9 +59,16 @@ export function assertVodafoneCashSettlement({scope,original,adjustment,payments
 export async function readVodafoneCashSettlement(db,scope,original){
  if(!original.saleId)return null;
  const adjustments=await db.$queryRaw`SELECT s."id",s."companyId",s."storeId",
-  to_jsonb(s)->>'originalSaleId' AS "originalSaleId",to_jsonb(s)->>'transactionMode' AS "transactionMode",s."status",s."fiscalStatus",s."total"
+  COALESCE(s."originalSaleId",${original.saleId}) AS "originalSaleId",
+  CASE WHEN s."originalSaleId" IS NULL THEN ${VODAFONE_CASH_ADJUSTMENT_MODE} ELSE s."transactionMode" END AS "transactionMode",
+  s."status",s."fiscalStatus",s."total"
   FROM "Sale" s WHERE s."companyId"=${scope.companyId} AND s."storeId"=${scope.storeId}
-  AND to_jsonb(s)->>'originalSaleId'=${original.saleId} AND s."status"='COMPLETED'
+  AND s."status"='COMPLETED' AND COALESCE(s."reversalState",'')=''
+  AND (s."originalSaleId"=${original.saleId} OR (s."originalSaleId" IS NULL AND s."transactionMode"='NORMAL'
+   AND s."clientTransactionId"=${original.requestId} AND EXISTS(
+    SELECT 1 FROM "RbsCapDriverV1Request" r WHERE r."saleId"=s."id" AND r."storeId"=s."storeId"
+    AND r."companyId"=s."companyId" AND r."clientTransactionId"=s."clientTransactionId"
+    AND r."status"='SALE_COMMITTED' AND r."checkoutJson"->>'vodafoneReplacementRequestId'=${original.requestId})))
   LIMIT 2`;
  if(adjustments.length!==1)return null;
  const [adjustment]=adjustments;

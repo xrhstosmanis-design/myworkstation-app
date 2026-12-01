@@ -44,7 +44,7 @@ export function createPaidNetlinkRouter({db,provider,storeFor,prepareCheckout}){
     WHERE reversal."companyId"=s."companyId" AND reversal."storeId"=s."storeId"
       AND to_jsonb(reversal)->>'originalSaleId'=s."id" AND reversal."status" NOT IN ('CANCELLED','VOIDED')) AS "hasLinkedSale"
    FROM "Sale" s WHERE s."companyId"=${tenant.companyId} AND s."storeId"=${tenant.storeId} AND s."id"=${proof.sale.id}`;
-  const settlement=saleState?.hasLinkedSale&&!saleState.reversalState?await readVodafoneCashSettlement(db,tenant,original):null;
+  const settlement=saleState&&!saleState.reversalState?await readVodafoneCashSettlement(db,tenant,original):null;
   if(!saleState||saleState.reversalState||saleState.hasLinkedSale&&!settlement){
    throw Object.assign(new Error('Η αρχική πώληση έχει ήδη συνδεδεμένη αλλαγή ή επιστροφή.'),{status:409,code:'NETLINK_REPLACEMENT_ALREADY_LINKED'});
   }
