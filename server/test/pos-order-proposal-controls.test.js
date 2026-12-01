@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {parsePosProposalOptions,createPosProposalSnapshots} from '../src/services/pos-order-proposal.js';
+import {parsePosProposalOptions,createPosProposalSnapshots,POS_PROPOSAL_MAX_REPORT_BYTES} from '../src/services/pos-order-proposal.js';
 import {buildOrderSuggestions} from '../src/lib/order-suggestions.js';
 import {posProposalRows,renderPosOrderProposal} from '../../shared/pos-order-proposal-report.mjs';
 const now=new Date('2026-11-25T12:00:00Z'),scope={companyId:'c',storeId:'s',actorId:'op'};
@@ -32,6 +32,13 @@ test('snapshots bind actor/company/store, freeze the calculated data and expire 
  for(const changed of [{actorId:'other'},{companyId:'other'},{storeId:'other'}])assert.throws(()=>cache.get(one.id,{...scope,...changed}),/έληξε/);
  const two=cache.create(report,scope);cache.create(report,scope);assert.throws(()=>cache.get(one.id,scope));assert.ok(cache.get(two.id,scope));time+=101;assert.throws(()=>cache.get(two.id,scope));
  assert.throws(()=>cache.create({...report,huge:'x'.repeat(2097153)},scope),/μεγάλη/);
+});
+test('snapshots accept a proposal above the old byte limit and enforce the new limit',()=>{
+ const cache=createPosProposalSnapshots();
+ const largeReport={...report,fixture:'α'.repeat(1024*1024)};
+ const snapshot=cache.create(largeReport,scope);
+ assert.equal(cache.get(snapshot.id,scope).report.fixture,largeReport.fixture);
+ assert.throws(()=>cache.create({...report,fixture:'α'.repeat(POS_PROPOSAL_MAX_REPORT_BYTES/2)},scope),{status:422});
 });
 test('SMTP adapter exposes partial recipient rejection only when requested, preserving legacy return shape',async()=>{
  const nodemailer=(await import('nodemailer')).default,{sendEmail}=await import('../src/services/mail.js');

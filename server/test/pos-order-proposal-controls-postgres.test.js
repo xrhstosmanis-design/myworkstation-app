@@ -139,6 +139,37 @@ test('actual POS proposal HTTP/PostgreSQL: Greek date bounds, supplier scope, sn
    for(const recipient of ['revoke@example.invalid','module@example.invalid']){const report=await calculate();assert.equal((await post('/stores/a1/email',{reportId:report.reportId,recipients:recipient})).status,403);await db.$executeRawUnsafe(`UPDATE "StoreOperatorProfile" SET "permissions"='{"orderSuggestionsPos":true}'::jsonb`);await db.$executeRawUnsafe(`UPDATE "CompanyModule" SET "active"=TRUE`)}
    assert.equal(sent.length,count);
   });
+  await t.test('draft restores the original proposal and its edits after the snapshot expires',async()=>{
+   const draftPath='/stores/a1/draft';
+   const empty=await get(draftPath);
+   assert.equal(empty.status,200);
+   assert.deepEqual(await empty.json(),{draft:null});
+
+   const report=await calculate();
+   const edits={search:'WATER',packs:{},quantities:{p:42}};
+   const saved=await fetch(root+draftPath,{
+    method:'PUT',headers:{'content-type':'application/json'},
+    body:JSON.stringify({reportId:report.reportId,...edits})
+   });
+   assert.equal(saved.status,200,await saved.clone().text());
+   cacheTime+=600001;
+
+   const restored=await get(draftPath);
+   assert.equal(restored.status,200,await restored.clone().text());
+   const {draft}=await restored.json();
+   assert.notEqual(draft.report.reportId,report.reportId);
+   assert.deepEqual(draft.report.rows,report.rows);
+   assert.deepEqual(draft.report.period,report.period);
+   assert.equal(draft.report.supplier.id,report.supplier.id);
+   assert.equal(draft.attempted,false);
+   assert.equal(draft.search,edits.search);
+   assert.deepEqual(draft.packs,edits.packs);
+   assert.deepEqual(draft.quantities,edits.quantities);
+
+   const owner=await fetch(root+draftPath,{headers:{'x-actor':'owner'}});
+   assert.equal(owner.status,200);
+   assert.deepEqual(await owner.json(),{draft:null});
+  });
   assert.equal(await controls(),before);
  }finally{
   if(server)await new Promise(resolve=>server.close(resolve));if(globalDb)await globalDb.$disconnect();if(db)await db.$disconnect();await admin.$executeRawUnsafe(`DROP SCHEMA IF EXISTS "${schema}" CASCADE`);await admin.$disconnect();if(previous===undefined)delete process.env.DATABASE_URL;else process.env.DATABASE_URL=previous;
