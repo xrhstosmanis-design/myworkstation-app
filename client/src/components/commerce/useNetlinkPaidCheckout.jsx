@@ -37,6 +37,20 @@ export function useNetlinkPaidCheckout({api,storeId,operatorId,storeName,getChec
    }return true;
   },
   complete,
+  async issueVodafoneReplacement(originalId){
+   const valid=current(),key='replacement:'+storeId+':'+originalId;
+   if(!valid()||locks.current.has(key))return;
+   locks.current.add(key);
+   try{
+    const result=await api(`/api/netlink/issuance-intents/${encodeURIComponent(originalId)}/vodafone-replacement-issue`,{
+     method:'POST',body:JSON.stringify({storeId,fulfillExistingPaidPurchase:true})
+    });
+    if(!valid())return;
+    if(result.status==='COMPLETED')await receipt(result.requestId,{autoPrint:result.idempotentReplay!==true});
+    else onError?.('Η έκδοση της αντικατάστασης εκκρεμεί για έλεγχο. Μην εισπράξεις ξανά τη διαφορά.');
+   }catch(error){if(valid())onError?.(error.message||'Δεν επιβεβαιώθηκε η έκδοση της αντικατάστασης.');}
+   finally{locks.current.delete(key);}
+  },
   async recover(intent){if(intent.status==='COMPLETED'){try{await receipt(intent.requestId)}catch{onError?.('Δεν φορτώθηκε η ήδη εκδοθείσα κάρτα. Δεν έγινε νέα αγορά.')}}else if(intent.status==='RECOVERY_READY'){if(window.confirm('Να ολοκληρωθεί μία φορά η ήδη πληρωμένη κάρτα; Δεν θα γίνει νέα είσπραξη ή νέα απόδειξη.'))await complete(intent.requestId,{recovery:true})}else if(intent.paid&&intent.status==='READY_FOR_PAYMENT')await complete(intent.requestId)}
  };
 }

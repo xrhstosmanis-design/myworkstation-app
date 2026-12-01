@@ -47,6 +47,10 @@ export async function dispatchPaidNetlink({repository,scope,requestId,loadEviden
  const paid=assertNetlinkPaidSale({...evidence,scope,intent});
  const claimed=await repository.claim(scope,requestId,{saleId:evidence.sale.id,...paid});
  if(!claimed)return {status:'EXECUTING',idempotentReplay:true,requestId};
+ return executeClaimedNetlink({repository,scope,requestId,intent,paid,provider,encryptResult});
+}
+
+export async function executeClaimedNetlink({repository,scope,requestId,intent,paid,provider,encryptResult}){
  let result;
  try{result=await provider.execute(intent.productId,{requestId:intent.providerRequestId,payload:{}})}
  catch(error){const status=Number(error?.providerStatus),providerHttpStatus=Number.isInteger(status)&&status>=400&&status<=599?status:null;await repository.uncertain(scope,requestId,providerHttpStatus?`NETLINK_PROVIDER_HTTP_${providerHttpStatus}`:'NETLINK_PROVIDER_RESULT_UNCERTAIN').catch(()=>{});return {status:'UNKNOWN',requestId,requiresReview:true,...(providerHttpStatus?{providerHttpStatus}:{})}}

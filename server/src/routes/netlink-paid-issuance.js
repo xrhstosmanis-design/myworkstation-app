@@ -1,7 +1,10 @@
+import {issueVodafoneReplacement} from '../integrations/netlink/vodafone-replacement-issue.js';
+import {assertVodafoneReplacementEligible,quoteVodafoneReplacement,readVodafoneCashSettlement} from '../integrations/netlink/vodafone-replacement.js';
+import {readNetlinkNativeEvidence} from '../integrations/netlink/paid-native-evidence.js';
 import {netlinkCheckoutTerminal} from '../integrations/netlink/paid-checkout-readiness.js';
 import {recordNetlinkVoucherDelivery} from '../integrations/netlink/voucher-delivery.js';
 import {readReviewedRecoveryAccess} from '../integrations/netlink/paid-recovery-access.js';
-import {createNetlinkPaidRecovery} from '../integrations/netlink/paid-recovery.js';
+import {createNetlinkPaidRecovery,recoveryFingerprint} from '../integrations/netlink/paid-recovery.js';
 import {Router} from 'express';
 import {z} from 'zod';
 import {createNetlinkPaidStore} from '../integrations/netlink/paid-issuance-store.js';
@@ -27,6 +30,34 @@ export function createPaidNetlinkRouter({db,provider,storeFor,prepareCheckout}){
   res.set('Cache-Control','no-store');const tenant=await scope(req,req.query),isPos=storeOperator(req.user,tenant);
   const shared=isPos&&!privileged(req.user)?await readReviewedRecoveryAccess(db,tenant,req.user.id):[];
   res.json({items:await store.list(tenant,privileged(req.user)?null:req.user.id,shared.map(x=>x.requestId)),canAuthorizeRecovery:privileged(req.user),canReprintIssued:privileged(req.user),canCompleteReviewedRecovery:privileged(req.user)||isPos,recoveryStationId:privileged(req.user)?(await recovery.reviewContext(tenant).catch(()=>null))?.stationId||null:null,recoveryEnabled:process.env.NETLINK_ENABLE_PAID_RECOVERY==='true'});
+ }catch(e){next(e)}});
+ router.get('/issuance-intents/:requestId/vodafone-replacement-preview',async(req,res,next)=>{try{
+  res.set('Cache-Control','no-store');
+  const tenant=await scope(req,req.query),id=requestId.parse(req.params.requestId);
+  const original=await authorized(req,tenant,id);
+  assertVodafoneReplacementEligible(original);
+  const proof=await readNetlinkNativeEvidence(db,tenant,original);
+  recoveryFingerprint(original,proof);
+  const [saleState]=await db.$queryRaw`SELECT
+   COALESCE(to_jsonb(s)->>'reversalState','') AS "reversalState",
+   EXISTS(SELECT 1 FROM "Sale" reversal
+    WHERE reversal."companyId"=s."companyId" AND reversal."storeId"=s."storeId"
+      AND to_jsonb(reversal)->>'originalSaleId'=s."id" AND reversal."status" NOT IN ('CANCELLED','VOIDED')) AS "hasLinkedSale"
+   FROM "Sale" s WHERE s."companyId"=${tenant.companyId} AND s."storeId"=${tenant.storeId} AND s."id"=${proof.sale.id}`;
+  const settlement=saleState?.hasLinkedSale&&!saleState.reversalState?await readVodafoneCashSettlement(db,tenant,original):null;
+  if(!saleState||saleState.reversalState||saleState.hasLinkedSale&&!settlement){
+   throw Object.assign(new Error('Η αρχική πώληση έχει ήδη συνδεδεμένη αλλαγή ή επιστροφή.'),{status:409,code:'NETLINK_REPLACEMENT_ALREADY_LINKED'});
+  }
+  res.json({...quoteVodafoneReplacement(original,await provider(tenant).menu()),cashRecorded:Boolean(settlement),saleProductId:original.saleProductId});
+ }catch(e){next(e)}});
+ router.post('/issuance-intents/:requestId/vodafone-replacement-issue',async(req,res,next)=>{try{
+  enabled();
+  res.set('Cache-Control','no-store');
+  const body=scopeSchema.extend({fulfillExistingPaidPurchase:z.literal(true)}).strict().parse(req.body);
+  const tenant=await scope(req,body),originalId=requestId.parse(req.params.requestId);
+  if(!storeOperator(req.user,tenant))throw Object.assign(new Error('Η αντικατάσταση εκδίδεται από το POS του καταστήματος.'),{status:403});
+  await authorized(req,tenant,originalId);
+  res.json(await issueVodafoneReplacement({db,scope:tenant,originalId,actor:req.user,provider:provider(tenant)}));
  }catch(e){next(e)}});
  router.post('/issuance-intents',async(req,res,next)=>{try{
   enabled();const body=z.object({storeId:scopeSchema.shape.storeId,requestId,checkoutId:requestId,productId:z.string().trim().min(1).max(160)}).strict().parse(req.body);const tenant=await scope(req,body);
