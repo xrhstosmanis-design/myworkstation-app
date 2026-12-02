@@ -20,7 +20,9 @@ test('actual inventory bulk SET requires reviewed selection and explicit confirm
   await until(()=>!button(w,'Ομαδική διόρθωση').disabled);button(w,'Ομαδική διόρθωση').click();
   (await until(()=>labelInput(w,'Προσθήκη συνοδευτικού SET'))).click();await pause();
   button(w,'Καταχώρηση').click();await pause();assert.equal(calls.filter(c=>c.options.method==='PATCH').length,0);
-  value(w,w.document.getElementById('ia-set-product-search'),'FEE');
+  const productSearch=await until(()=>[...w.document.querySelectorAll('label')]
+    .find(label=>label.textContent.includes('Συσχετιζόμενο είδος · Αναζήτηση'))?.control);
+  value(w,productSearch,'FEE');
   (await until(()=>[...w.document.querySelectorAll('.ia-set-search-results button')].find(b=>b.textContent.includes('Synthetic Fee')))).click();
   await pause();value(w,labelInput(w,'Τιμή συνοδευτικού'),'0.05');await pause();labelInput(w,'Αφαίρεση ίδιας').click();await pause();
   assert.match(w.document.body.textContent,/Synthetic Coffee A/);assert.match(w.document.body.textContent,/Synthetic Coffee B/);
