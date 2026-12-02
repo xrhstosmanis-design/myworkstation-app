@@ -5,6 +5,7 @@ import { z } from "zod";
 import { prisma } from "../prisma.js";
 import operatorPermissionDelegation from "./operator-permission-delegation.js";
 import {registerWorkforceSupplierComparisonRoutes} from "./operator-workforce-supplier-comparison.js";
+import {registerWorkforceOperatorPermissionRoutes} from "./operator-workforce-permissions.js";
 
 const router=Router();
 router.use(operatorPermissionDelegation);
@@ -126,10 +127,17 @@ export async function readOperatorProfileRows(companyId,storeId,{db=prisma}={}){
 router.get("/stores/:storeId/operators",route(async(req,res)=>{
   const store=await scopedStore(req,req.params.storeId);
   const rows=await readOperatorProfileRows(store.companyId,store.id);
+  if(req.query.legacyUnlinked==="1"){
+    const links=await prisma.workforceEmployee.findMany({where:{companyId:store.companyId,baseStoreId:store.id,legacyEmployeeId:{in:rows.map(row=>row.employeeId)}},
+      select:{legacyEmployeeId:true}});
+    const linked=new Set(links.map(row=>row.legacyEmployeeId));
+    return res.json({store:{id:store.id,name:store.name},operators:rows.filter(row=>!linked.has(row.employeeId))});
+  }
   res.json({store:{id:store.id,name:store.name},operators:rows});
 }));
 
 registerWorkforceSupplierComparisonRoutes(router,{prisma,route,scopedStore,audit});
+registerWorkforceOperatorPermissionRoutes(router,{prisma,route,scopedStore,audit});
 
 router.post("/stores/:storeId/operators/copy-permissions",route(async(req,res)=>{
   const store=await scopedStore(req,req.params.storeId);
