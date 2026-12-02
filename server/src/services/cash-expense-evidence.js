@@ -7,8 +7,8 @@ const cents=value=>{
   return Number.isFinite(n)&&Number.isSafeInteger(rounded)&&Math.abs(n*100-rounded)<0.000001?rounded:null;
 };
 const money=value=>value==null?null:value/100;
-export function expenseDocumentCheck(row,document,sourceStatus='AVAILABLE'){
-  const amount=cents(row.amount),linked=Boolean(row.purchaseDocumentId);
+export function expenseDocumentCheck(row,document,sourceStatus='AVAILABLE',lookupRequired=false){
+  const amount=cents(row.amount),linked=Boolean(row.purchaseDocumentId)||lookupRequired;
   const base={...row,amount:money(amount),documentTotal:null,documentPaymentTotal:null,cashPaymentTotal:null,externalPaymentTotal:null,paymentCount:null,difference:null,remainingDocumentAmount:null,paymentSource:row.subtractFromShift===true?'CASH_SHIFT':row.subtractFromShift===false?'EXTERNAL':'UNKNOWN',hasEvidence:Boolean(row.hasAttachment),status:'NO_DOCUMENT'};
   if(row.reversedAt)return {...base,status:'REVERSED'};
   if(!linked)return {...base,status:row.hasAttachment?'ATTACHMENT_ONLY':'NO_DOCUMENT'};
@@ -21,13 +21,15 @@ export function expenseDocumentCheck(row,document,sourceStatus='AVAILABLE'){
 }
 export async function readCashExpenseEvidence(db,scope,transactions){
   const expenses=transactions.filter(row=>expenseTypes.has(row.type));
-  const ids=[...new Set(expenses.filter(row=>!row.reversedAt&&row.purchaseDocumentId).map(row=>row.purchaseDocumentId))];
+  const current=expenses.filter(row=>!row.reversedAt);
+  const ids=[...new Set(current.map(row=>row.purchaseDocumentId).filter(Boolean))];
+  const unlinkedIds=[...new Set(current.filter(row=>row.type==='SUPPLIER_PAYMENT'&&!row.purchaseDocumentId).map(row=>row.id))];
   let documents=[],status='AVAILABLE';
-  if(ids.length){
-    if(!scope.companyId||!scope.storeId||ids.length>500)status='UNAVAILABLE';
+  if(ids.length||unlinkedIds.length){
+    if(!scope.companyId||!scope.storeId||ids.length+unlinkedIds.length>500)status='UNAVAILABLE';
     else try{
       documents=await db.$queryRaw`
-        SELECT p."id",p."documentNumber",p."status" AS "documentStatus",p."totalGross" AS "documentTotal",
+        SELECT p."id",p."documentNumber",p."status" AS "documentStatus",p."totalGross" AS "documentTotal",to_jsonb(p)->>'paymentTransactionId' AS "paymentTransactionId",
           a."paymentCount",a."invalidPaymentCount",a."documentPaymentTotal",a."cashPaymentTotal",a."externalPaymentTotal"
         FROM "PurchaseDocument" p
         CROSS JOIN LATERAL (
@@ -38,18 +40,35 @@ export async function readCashExpenseEvidence(db,scope,transactions){
             COALESCE(SUM(t."amount") FILTER (WHERE t."subtractFromShift"=false),0) AS "externalPaymentTotal"
           FROM "StoreTransaction" t
           WHERE t."companyId"=p."companyId" AND t."storeId"=p."storeId"
-            AND t."attachmentMimeType"=${purchaseDocumentMime} AND t."attachmentFilename"=p."id"
+            AND ((t."attachmentMimeType"=${purchaseDocumentMime} AND t."attachmentFilename"=p."id")
+              OR (t."type"='SUPPLIER_PAYMENT' AND t."id"=to_jsonb(p)->>'paymentTransactionId'
+                AND (t."attachmentMimeType" IS DISTINCT FROM ${purchaseDocumentMime} OR t."attachmentFilename"=p."id")))
             AND t."type" IN ('SUPPLIER_PAYMENT','OTHER_EXPENSE') AND t."reversedAt" IS NULL
         ) a
-        WHERE p."companyId"=${scope.companyId} AND p."storeId"=${scope.storeId} AND p."id"=ANY(${ids}::text[])`;
+        WHERE p."companyId"=${scope.companyId} AND p."storeId"=${scope.storeId} AND (p."id"=ANY(${ids}::text[]) OR (to_jsonb(p)->>'paymentTransactionId')=ANY(${unlinkedIds}::text[])) LIMIT 501`;
     }catch{status='UNAVAILABLE'}
   }
+  if(documents.length>500){
+    documents=[];
+    status='UNAVAILABLE';
+  }
   const byId=new Map(documents.map(doc=>[doc.id,doc]));
-  return expenses.map(row=>expenseDocumentCheck(row,byId.get(row.purchaseDocumentId),status));
+  const byPayment=new Map();
+  for(const doc of documents){
+    if(doc.paymentTransactionId)byPayment.set(doc.paymentTransactionId,byPayment.has(doc.paymentTransactionId)?null:doc);
+  }
+  return expenses.map(row=>{
+    if(row.purchaseDocumentId||row.reversedAt||row.type!=='SUPPLIER_PAYMENT')return expenseDocumentCheck(row,byId.get(row.purchaseDocumentId),status);
+    if(status!=='AVAILABLE'||byPayment.has(row.id)){
+      const document=byPayment.get(row.id);
+      return expenseDocumentCheck({...row,purchaseDocumentId:document?.id??null},document,status==='AVAILABLE'&&!document?'UNAVAILABLE':status,true);
+    }
+    return expenseDocumentCheck(row,null,status);
+  });
 }
 export function cashExpenseFindings(checks){
   return checks.filter(row=>!['MATCHED','REVERSED'].includes(row.status)).map(row=>({
     code:row.status==='NO_DOCUMENT'?'EXPENSE_WITHOUT_DOCUMENT':row.status==='AMOUNT_MISMATCH'?'EXPENSE_DOCUMENT_MISMATCH':row.status==='PARTIALLY_PAID'?'EXPENSE_DOCUMENT_PARTIAL':'EXPENSE_DOCUMENT_UNVERIFIED',
-    severity:row.status==='PARTIALLY_PAID'?'LOW':'MEDIUM',transactionId:row.id,amount:row.amount,documentStatus:row.status,documentTotal:row.documentTotal,documentPaymentTotal:row.documentPaymentTotal,cashPaymentTotal:row.cashPaymentTotal,externalPaymentTotal:row.externalPaymentTotal,paymentCount:row.paymentCount,difference:row.difference,remainingDocumentAmount:row.remainingDocumentAmount,paymentSource:row.paymentSource,actorName:row.actorName,at:row.occurredAt
+    documentNumber:row.documentNumber,severity:row.status==='PARTIALLY_PAID'?'LOW':'MEDIUM',transactionId:row.id,amount:row.amount,documentStatus:row.status,documentTotal:row.documentTotal,documentPaymentTotal:row.documentPaymentTotal,cashPaymentTotal:row.cashPaymentTotal,externalPaymentTotal:row.externalPaymentTotal,paymentCount:row.paymentCount,difference:row.difference,remainingDocumentAmount:row.remainingDocumentAmount,paymentSource:row.paymentSource,actorName:row.actorName,at:row.occurredAt
   }));
 }
