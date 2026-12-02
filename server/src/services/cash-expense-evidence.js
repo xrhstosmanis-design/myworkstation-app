@@ -23,11 +23,15 @@ export async function readCashExpenseEvidence(db,scope,transactions){
   const expenses=transactions.filter(row=>expenseTypes.has(row.type));
   const current=expenses.filter(row=>!row.reversedAt);
   const ids=[...new Set(current.map(row=>row.purchaseDocumentId).filter(Boolean))];
-  const unlinkedIds=[...new Set(current.filter(row=>row.type==='SUPPLIER_PAYMENT'&&!row.purchaseDocumentId).map(row=>row.id))];
+  const unlinkedIds=[...new Set(current.filter(row=>row.type==='SUPPLIER_PAYMENT'&&!row.purchaseDocumentId&&cents(row.amount)>0).map(row=>row.id))];
   let documents=[],status='AVAILABLE';
   if(ids.length||unlinkedIds.length){
     if(!scope.companyId||!scope.storeId||ids.length+unlinkedIds.length>500)status='UNAVAILABLE';
     else try{
+      if(unlinkedIds.length){
+        const [schema]=await db.$queryRaw`SELECT to_regclass('"PurchaseDocument"') IS NOT NULL AS available`;
+        if(!schema?.available)return expenses.map(row=>expenseDocumentCheck(row,null,'UNAVAILABLE',unlinkedIds.includes(row.id)));
+      }
       documents=await db.$queryRaw`
         SELECT p."id",p."documentNumber",p."status" AS "documentStatus",p."totalGross" AS "documentTotal",to_jsonb(p)->>'paymentTransactionId' AS "paymentTransactionId",
           a."paymentCount",a."invalidPaymentCount",a."documentPaymentTotal",a."cashPaymentTotal",a."externalPaymentTotal"

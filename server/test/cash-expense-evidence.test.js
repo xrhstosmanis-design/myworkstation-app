@@ -74,8 +74,8 @@ test('actual daily report leaves selected-period expense totals intact while rea
 test('a unique direct invoice payment link is used without an attachment, with ambiguous links held',async()=>{
  const payment={...row,type:'SUPPLIER_PAYMENT',purchaseDocumentId:null};
  const linked={...doc,paymentTransactionId:payment.id};
- const db={$queryRaw:async()=>[linked]};
+ const db={$queryRaw:async strings=>strings.join("").includes("to_regclass")?[{available:true}]:[linked]};
  assert.equal((await readCashExpenseEvidence(db,{companyId:'c',storeId:'s'},[payment]))[0].status,'MATCHED');
- db.$queryRaw=async()=>[linked,{...linked,id:'other'}];
+ db.$queryRaw=async strings=>strings.join('').includes('to_regclass')?[{available:true}]:[linked,{...linked,id:'other'}];
  assert.equal((await readCashExpenseEvidence(db,{companyId:'c',storeId:'s'},[payment]))[0].status,'SOURCE_UNAVAILABLE');
 });
