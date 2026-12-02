@@ -40,3 +40,39 @@ test('P05 deposit PDF yields the printed amount, never a prefilled form amount',
   assert.equal(await readBankDepositProofPdf(Buffer.from('%PDF- unreadable')),null);
   assert.equal(await readBankDepositProofPdf(await fixture('g5-p09-bank-transfer.pdf')),null);
 });
+
+test('initial deposit persists the PDF amount and provenance in the same transaction',async()=>{
+ const source=await readFile(new URL('../src/routes/store-transactions.js',import.meta.url),'utf8');
+ const start=source.indexOf('router.post("/stores/:storeId/bank-deposits"');
+ const end=source.indexOf('router.get(',start);
+ let handler;
+ const calls=[];
+ const tx={
+  $queryRaw:async(strings,...values)=>{
+   const sql=strings.join('?');
+   if(sql.includes('SELECT "id" FROM "StoreTransaction"'))return [];
+   if(sql.includes('INSERT INTO "StoreTransaction"'))return [{id:'deposit'}];
+   assert.match(sql,/INSERT INTO "BankLedgerEntry".*"proofAmount"/);
+   calls.push(values);
+   return [{id:'ledger',status:values[5]}];
+  },
+  $executeRaw:async(strings,...values)=>{
+   assert.match(strings.join('?'),/BANK_DEPOSIT_PROOF_UPLOADED/);
+   calls.push(JSON.parse(values.at(-1)));
+  }
+ };
+ const deps={router:{post:(_path,route)=>{handler=route}},route:fn=>fn,
+  assertStoreAccess:()=>{},ownedStore:async()=>({id:'s'}),z:(await import('zod')).z,
+  parseAttachment:attachment=>attachment?{...attachment,mimeType:'application/pdf'}:null,
+  readBankDepositProofPdf,requestTerminal:async()=>'MAIN',paymentId:()=> 'deposit',
+  prisma:{$transaction:fn=>fn(tx)},virtualBankAccount:async()=>({id:'account',bankName:'TEST'}),
+  crypto:{randomUUID:()=> 'id'},normalize:row=>row};
+ new Function(...Object.keys(deps),source.slice(start,end))(...Object.values(deps));
+ const dataUrl='data:application/pdf;base64,'+(await fixture('g5-p05-bank-deposit.pdf')).toString('base64');
+ let response;
+ await handler({params:{storeId:'s'},user:{companyId:'c',id:'u'},body:{amount:1,depositedAt:'2026-12-01T08:00:00Z',depositor:'TEST',attachment:{dataUrl,filename:'proof.pdf'},idempotencyKey:'test-deposit'}},
+  {status(code){assert.equal(code,201);return this},json(value){response=value}});
+ assert.equal(response.status,'DISCREPANCY');
+ assert(calls[0].includes(0.10));
+ assert.deepEqual(calls[1],{bankLedgerEntryId:'ledger',transactionId:'deposit',expectedAmount:1,proofAmount:0.10,difference:-0.90,proofSource:'PDF_TEXT'});
+});
