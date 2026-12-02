@@ -7,8 +7,13 @@ async function claim(db){
       FROM "StoreOperatorAudit" a
       JOIN "Store" s ON s."id"=a."storeId" AND s."companyId"=a."companyId" AND s."active"
       JOIN "Company" c ON c."id"=a."companyId" AND c."active"
-      WHERE a."eventType" IN ('PURCHASE_COST_INCREASED','SUPPLIER_DISCOUNT_REDUCED')
+      WHERE a."eventType"='PURCHASE_COST_INCREASED'
         AND a."details"->>'emailStatus'='PENDING'
+        AND jsonb_typeof(a."details"->'previousCost')='number'
+        AND jsonb_typeof(a."details"->'newCost')='number'
+        AND a."details"->'newCost'>a."details"->'previousCost'
+        AND (a."details"->>'source' IN ('PRODUCT_CARD','MASTER_CATALOG','COMMERCE_PRODUCT')
+          OR (a."details"->>'source'='PURCHASE_ORDER' AND a."details"->>'costBasis'='INVOICE_FINAL_UNIT_NET'))
       ORDER BY a."createdAt",a."id" LIMIT 1 FOR UPDATE OF a SKIP LOCKED`;
     if(!event)return null;
     const recipients=await tx.$queryRaw`
@@ -37,8 +42,7 @@ export async function dispatchPurchaseCostAlert(db,send){
   if(!event)return false;
   if(!event.recipients.length)return true;
   const {id,companyId,storeId,storeName,details}=event;
-  const subject=[storeName,details.productName,
-    details.previousDiscount==null?"Αύξηση τιμής αγοράς":"Μείωση έκπτωσης προμηθευτή"].map(line).join(" · ").slice(0,250);
+  const subject=[storeName,details.productName,"Αύξηση τελικής τιμής αγοράς"].map(line).join(" · ").slice(0,250);
   const text=[line(details.description),details.supplierName&&"Προμηθευτής: "+line(details.supplierName),
     details.documentId&&"Καταχώριση αγοράς: "+line(details.documentId)].filter(Boolean).join("\n");
   const deliveries=[];

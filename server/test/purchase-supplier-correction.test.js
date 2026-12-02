@@ -1,4 +1,4 @@
-import {recordPurchaseCostIncrease,recordSupplierDiscountReduction} from '../src/services/purchase-cost-increase-event.js';
+import {recordSupplierPurchaseChanges} from '../src/services/purchase-cost-increase-event.js';
 import {invoiceTaxonomySchema,saveInvoiceStoreTaxonomy} from "../src/lib/invoice-line-taxonomy.js";
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -14,7 +14,7 @@ async function registered(file,db){
  const handlers={},router={use(){},get:(p,...f)=>handlers['GET '+p]=f.at(-1),post:(p,...f)=>handlers['POST '+p]=f.at(-1),patch:(p,...f)=>handlers['PATCH '+p]=f.at(-1),delete(){}};
  const src=(await readFile(new URL(file,import.meta.url),'utf8')).replace(/^import .*;\n/gm,'').replace(/export /g,'').replace('default router;','return router;');
  if(file.endsWith('/purchase-order-posting-guard.js'))await installPurchaseAlertFixture(db);
- const deps={recordPurchaseCostIncrease,recordSupplierDiscountReduction,invoiceTaxonomySchema,saveInvoiceStoreTaxonomy,Router:()=>router,prisma:db,crypto,z,...common,...correction,assertReopenedIdentity:()=>{},reuseReopenedPurchaseDocument:()=>{throw Error('Not reopened')}};
+ const deps={recordSupplierPurchaseChanges,invoiceTaxonomySchema,saveInvoiceStoreTaxonomy,Router:()=>router,prisma:db,crypto,z,...common,...correction,assertReopenedIdentity:()=>{},reuseReopenedPurchaseDocument:()=>{throw Error('Not reopened')}};
  new Function(...Object.keys(deps),src)(...Object.values(deps));return handlers;
 }
 async function fixture({posted=true,payment=true}={}){
