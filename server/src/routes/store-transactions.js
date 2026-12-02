@@ -602,9 +602,7 @@ router.post("/stores/:storeId/supplier-settlements",route(async(req,res)=>{
   const paymentSource=body.paymentMethod==="CASH_SHIFT"?"CASH_SHIFT":"EXTERNAL";
   const transactionId=paymentId(req.user.companyId,store.id,body.idempotencyKey);
   const settlementId=crypto.randomUUID(),actorName=req.user.fullName||"Χρήστης",terminalPos=await requestTerminal(req);
-  // Document-backed owner payments keep existing automatic confirmation.
-  // A responsibility statement is not proof and always waits for human review.
-  const initialStatus=(body.paymentMethod==="BANK_TRANSFER"&&!attachment)||Math.abs(advanceAmount)>1.005?"PENDING_REVIEW":"CONFIRMED";
+  const initialStatus="CONFIRMED";
   const result=await prisma.$transaction(async tx=>{
     if(req.user?.staffAccess===true)await requireStaffAction(tx,req,store.id,'payments.supplier');
     await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended(${transactionId},0))::text AS locked`;
@@ -672,7 +670,7 @@ router.post("/stores/:storeId/supplier-settlements",route(async(req,res)=>{
       await tx.$executeRawUnsafe(`CREATE TABLE IF NOT EXISTS "StoreOperatorAudit" ("id" TEXT PRIMARY KEY,"companyId" TEXT NOT NULL,"storeId" TEXT NOT NULL,"operatorId" TEXT,"actorId" TEXT NOT NULL,"eventType" TEXT NOT NULL,"details" JSONB NOT NULL DEFAULT '{}'::jsonb,"createdAt" TIMESTAMPTZ NOT NULL DEFAULT NOW())`);
       await tx.$executeRaw`
         INSERT INTO "StoreOperatorAudit" ("id","companyId","storeId","operatorId","actorId","eventType","details")
-        VALUES (${crypto.randomUUID()},${req.user.companyId},${store.id},${req.user.operatorId||req.user.id},${req.user.id},${noDocument?"SUPPLIER_SETTLEMENT_NO_DOCUMENT_DECLARED":ownerPayment?"SUPPLIER_SETTLEMENT_CONFIRMED":"SUPPLIER_ADVANCE_DECLARED"},${JSON.stringify({settlementId,transactionId,supplierId:body.supplierId,supplierName:suppliers[0].name,amount:total,allocatedTotal,advanceAmount,advanceAcknowledged:body.advanceAcknowledged,allocations:body.allocations.map(row=>({...row,documentNumber:documents.find(document=>document.id===row.purchaseDocumentId)?.documentNumber||null})),status:initialStatus,evidenceMode:body.evidenceMode,responsibilityDeclaration:declaration,actorName,acceptedAt:noDocument?new Date().toISOString():null,paymentMethod:body.paymentMethod,note:noDocument?"Ρητή δήλωση χωρίς αποδεικτικό — προς έλεγχο.":ownerPayment?"Αυτόματη επιβεβαίωση πληρωμής ιδιοκτήτη.":"Ρητή καταχώριση έναντι — προς έλεγχο."})}::jsonb)
+        VALUES (${crypto.randomUUID()},${req.user.companyId},${store.id},${req.user.operatorId||req.user.id},${req.user.id},${noDocument?"SUPPLIER_SETTLEMENT_NO_DOCUMENT_DECLARED":ownerPayment?"SUPPLIER_SETTLEMENT_CONFIRMED":"SUPPLIER_ADVANCE_DECLARED"},${JSON.stringify({settlementId,transactionId,supplierId:body.supplierId,supplierName:suppliers[0].name,amount:total,allocatedTotal,advanceAmount,advanceAcknowledged:body.advanceAcknowledged,allocations:body.allocations.map(row=>({...row,documentNumber:documents.find(document=>document.id===row.purchaseDocumentId)?.documentNumber||null})),status:initialStatus,evidenceMode:body.evidenceMode,responsibilityDeclaration:declaration,actorName,acceptedAt:noDocument?new Date().toISOString():null,paymentMethod:body.paymentMethod,note:noDocument?"Καταχωρισμένη πληρωμή χωρίς αποδεικτικό.":ownerPayment?"Αυτόματη επιβεβαίωση πληρωμής ιδιοκτήτη.":"Καταχωρισμένη πληρωμή έναντι."})}::jsonb)
       `;
     }
     return {transaction:normalize(transaction[0]),supplier:suppliers[0],settlementId,bankAccount};
@@ -705,13 +703,13 @@ router.get("/stores/:storeId/bank-ledger",route(async(req,res)=>{
   await prisma.$transaction(tx=>syncVirtualBankInflows(tx,{companyId:req.user.companyId,storeId:store.id,userId:req.user.id}));
   const accounts=await prisma.$queryRaw`
     SELECT a."id",a."name",a."bankName",a."ibanMasked",
-      COALESCE(SUM(CASE WHEN e."status"='CONFIRMED' THEN e."amount" ELSE 0 END),0) AS "availableBalance",
+      COALESCE(SUM(CASE WHEN e."status"<>'CANCELLED' THEN e."amount" ELSE 0 END),0) AS "availableBalance",
       COALESCE(SUM(CASE WHEN e."status" IN ('PENDING_PROOF','PENDING_REVIEW','DISCREPANCY') THEN e."amount" ELSE 0 END),0) AS "pendingAmount"
     FROM "BankAccount" a LEFT JOIN "BankLedgerEntry" e ON e."bankAccountId"=a."id" AND e."companyId"=a."companyId"
     WHERE a."companyId"=${req.user.companyId} AND a."storeId"=${store.id} AND a."name"='Ταμείο Τράπεζας' AND a."active"=true
     GROUP BY a."id" ORDER BY a."name"`;
   const entries=await prisma.$queryRaw`SELECT e."id",e."bankAccountId",e."type",e."amount",e."status",e."occurredAt",e."attachmentFilename",e."createdByName",a."name" AS "accountName",a."bankName" FROM "BankLedgerEntry" e JOIN "BankAccount" a ON a."id"=e."bankAccountId" WHERE e."companyId"=${req.user.companyId} AND e."storeId"=${store.id} ORDER BY e."occurredAt" DESC LIMIT 100`;
-  res.json({accounts:accounts.map(row=>{const availableBalance=Number(row.availableBalance||0),pendingAmount=Number(row.pendingAmount||0);return {...row,availableBalance,pendingAmount,projectedBalance:Number((availableBalance+pendingAmount).toFixed(2))}}),entries:entries.map(row=>({...row,amount:Number(row.amount||0)}))});
+  res.json({accounts:accounts.map(row=>{const availableBalance=Number(row.availableBalance||0),pendingAmount=Number(row.pendingAmount||0);return {...row,availableBalance,pendingAmount,projectedBalance:availableBalance}}),entries:entries.map(row=>({...row,amount:Number(row.amount||0)}))});
 }));
 
 router.get("/stores/:storeId/bank-deposits/pending-proof",route(async(req,res)=>{
@@ -757,14 +755,14 @@ router.get("/bank-ledger/summary",requireSuperAdminSettlementReview,route(async(
   for(const store of stores)await prisma.$transaction(tx=>syncVirtualBankInflows(tx,{companyId:store.companyId,storeId:store.id,userId:req.user.id}));
   const rows=await prisma.$queryRaw`
     SELECT c."name" AS "companyName",s."name" AS "storeName",a."id" AS "bankAccountId",a."bankName",a."name" AS "accountName",
-      COALESCE(SUM(CASE WHEN e."status"='CONFIRMED' THEN e."amount" ELSE 0 END),0) AS "availableBalance",
+      COALESCE(SUM(CASE WHEN e."status"<>'CANCELLED' THEN e."amount" ELSE 0 END),0) AS "availableBalance",
       COALESCE(SUM(CASE WHEN e."status" IN ('PENDING_PROOF','PENDING_REVIEW','DISCREPANCY') THEN e."amount" ELSE 0 END),0) AS "pendingAmount"
     FROM "BankAccount" a JOIN "Company" c ON c."id"=a."companyId" JOIN "Store" s ON s."id"=a."storeId"
     LEFT JOIN "BankLedgerEntry" e ON e."bankAccountId"=a."id" AND e."companyId"=a."companyId"
     WHERE a."active"=true AND a."name"='Ταμείο Τράπεζας' AND (${companyId}::text IS NULL OR a."companyId"=${companyId}) AND (${storeId}::text IS NULL OR a."storeId"=${storeId}) GROUP BY c."name",s."name",a."id" ORDER BY c."name",s."name"`;
   const totals=rows.reduce((sum,row)=>({availableBalance:sum.availableBalance+Number(row.availableBalance||0),pendingAmount:sum.pendingAmount+Number(row.pendingAmount||0)}),{availableBalance:0,pendingAmount:0});
-  totals.availableBalance=Number(totals.availableBalance.toFixed(2));totals.pendingAmount=Number(totals.pendingAmount.toFixed(2));totals.projectedBalance=Number((totals.availableBalance+totals.pendingAmount).toFixed(2));
-  res.json({items:rows.map(row=>{const availableBalance=Number(row.availableBalance||0),pendingAmount=Number(row.pendingAmount||0);return {...row,availableBalance,pendingAmount,projectedBalance:Number((availableBalance+pendingAmount).toFixed(2))}}),totals});
+  totals.availableBalance=Number(totals.availableBalance.toFixed(2));totals.pendingAmount=Number(totals.pendingAmount.toFixed(2));totals.projectedBalance=totals.availableBalance;
+  res.json({items:rows.map(row=>{const availableBalance=Number(row.availableBalance||0),pendingAmount=Number(row.pendingAmount||0);return {...row,availableBalance,pendingAmount,projectedBalance:availableBalance}}),totals});
 }));
 
 router.get("/bank-ledger/review",requireSuperAdminSettlementReview,route(async(req,res)=>{
@@ -1330,10 +1328,10 @@ router.post("/stores/:storeId",route(async(req,res)=>{
     if(Number(bound)!==1){const error=new Error("Η κατηγορία εξόδου δεν αποθηκεύτηκε. Η πληρωμή δεν καταχωρίστηκε.");error.status=409;throw error}
     transaction.expenseCategoryId=body.expenseCategoryId;
   }
-  const expenseStatus=selectedPaymentMethod==="BANK_TRANSFER"&&!legacyAttachment?"PENDING_REVIEW":"CONFIRMED";
+  const expenseStatus="CONFIRMED";
   if(body.type==="OTHER_EXPENSE")await tx.$executeRaw`
     INSERT INTO "OtherExpenseReview" ("id","companyId","storeId","transactionId","status","reviewedBy","reviewedAt","reviewNote")
-    VALUES (${crypto.randomUUID()},${req.user.companyId},${store.id},${transaction.id},${expenseStatus},${expenseStatus==="CONFIRMED"?req.user.id:null},${expenseStatus==="CONFIRMED"?new Date():null},${expenseStatus==="CONFIRMED"?"Καταχώριση από ιδιοκτήτη / υπερδιαχειριστή":null})
+    VALUES (${crypto.randomUUID()},${req.user.companyId},${store.id},${transaction.id},${expenseStatus},${req.user.id},NOW(),'Αυτόματη επιβεβαίωση κατά την καταχώριση')
     ON CONFLICT ("transactionId") DO NOTHING
   `;
   if(req.user?.staffAccess===true)await tx.$executeRaw`INSERT INTO "StoreOperatorAudit" ("id","companyId","storeId","operatorId","actorId","eventType","details") VALUES (${crypto.randomUUID()},${req.user.companyId},${store.id},NULL,${req.user.id},'BACKOFFICE_STAFF_EXPENSE_RECORDED',${JSON.stringify({transactionId:transaction.id,amount:body.amount,paymentMethod:selectedPaymentMethod,evidenceMode:body.evidenceMode,responsibilityAcknowledged:req.body.responsibilityAcknowledged===true,status:expenseStatus,terminalPos})}::jsonb)`;

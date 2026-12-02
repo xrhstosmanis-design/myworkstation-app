@@ -496,7 +496,7 @@ test('native personal BackOffice identities, hashed PIN, scoped HTTP count, revo
       assert.equal((await invoke({idempotencyKey:'revoked-between-admission-and-write'})).status,401);
       assert.equal(Number((await db.$queryRaw`SELECT COUNT(*) AS count FROM "StoreTransaction"`)[0].count),1);assert.equal(Number((await db.$queryRaw`SELECT COUNT(*) AS count FROM "OtherExpenseReview"`)[0].count),1);assert.equal(await controls(),before);
     });
-    await t.test('native delegated supplier settlement stays pending, requires its separate cash right and never duplicates a payment',async()=>{
+    await t.test('native delegated supplier settlement posts immediately, requires its separate cash right and never duplicates a payment',async()=>{
       for(const sql of [
         'CREATE TABLE "Supplier" ("id" text PRIMARY KEY,"companyId" text,"name" text,"taxId" text,"active" boolean DEFAULT true)',
         'CREATE TABLE "PurchaseDocument" ("id" text PRIMARY KEY,"companyId" text,"storeId" text,"supplierId" text,"documentNumber" text,"documentDate" timestamptz,"totalGross" numeric,"status" text,"settlementMode" text)',
@@ -517,8 +517,8 @@ test('native personal BackOffice identities, hashed PIN, scoped HTTP count, revo
       const invoke=async changes=>{const req={user:principal,staffGrant:{capability:'payments.supplier'},params:{storeId:'a1'},body:{...body,...changes},get:()=> 'POS2'},out={status:200},res={status(value){out.status=value;return this},json(value){out.body=value;return this}};try{await handler(req,res)}catch(error){out.status=error.status||500;out.body={error:error.message}}return out};
       const before=Number((await db.$queryRaw`SELECT COUNT(*) AS count FROM "StoreTransaction"`)[0].count);
       assert.equal((await invoke({paymentMethod:'CASH_SHIFT'})).status,403);assert.equal((await invoke({supplierId:'supplier-b'})).status,404);
-      const saved=await invoke();assert.equal(saved.status,201,JSON.stringify(saved));assert.equal(saved.body.status,'PENDING_REVIEW');assert.equal(saved.body.transaction.actorId,created.id);assert.equal(saved.body.advanceAmount,2);
-      const settlement=(await db.$queryRaw`SELECT * FROM "SupplierPaymentSettlement"`)[0];assert.equal(settlement.status,'PENDING_REVIEW');assert.equal(settlement.createdBy,created.id);
+      const saved=await invoke();assert.equal(saved.status,201,JSON.stringify(saved));assert.equal(saved.body.status,'CONFIRMED');assert.equal(saved.body.transaction.actorId,created.id);assert.equal(saved.body.advanceAmount,2);
+      const settlement=(await db.$queryRaw`SELECT * FROM "SupplierPaymentSettlement"`)[0];assert.equal(settlement.status,'CONFIRMED');assert.equal(settlement.createdBy,created.id);
       assert.equal((await invoke()).status,409);assert.equal(Number((await db.$queryRaw`SELECT COUNT(*) AS count FROM "StoreTransaction"`)[0].count),before+1);assert.equal(Number((await db.$queryRaw`SELECT COUNT(*) AS count FROM "SupplierPaymentSettlement"`)[0].count),1);
       assert.equal(Number((await db.$queryRaw`SELECT "amount" FROM "Sale" WHERE "id"='control'`)[0].amount),77.33);assert.equal(Number((await db.$queryRaw`SELECT "currentStock" FROM "StoreProduct" WHERE "storeId"='a2'`)[0].currentStock),42);
     });
