@@ -38,6 +38,13 @@ export function automaticCashMailPresentation(content){
   if(content.terminalsNotConfigured)lines.push('Εκκρεμεί η ρύθμιση τερματικών ταμείου για το κατάστημα.');
   if(missing.length)lines.push(`Βάρδιες χωρίς καταχώριση σε τουλάχιστον ένα ταμείο: ${missing.map(slot=>`${slot}η`).join(', ')}.`);
   if(content.shiftClosePending)lines.push('Λείπει έγκυρο κλείσιμο για τουλάχιστον μία βάρδια.');
+  const available=content.availableShifts??[];
+  check(Array.isArray(available)&&available.length<=1000);
+  if(available.length)lines.push('', 'Διαθέσιμες κλεισμένες βάρδιες · προσωρινά στοιχεία');
+  for(const shift of available){
+   check(instant(shift.openedAt)>=content.period.from&&shift.openedAt<content.period.to);
+   lines.push(`${local(shift.openedAt)} · Ταμείο ${label(shift.terminal)} · Διαφορά μετρητών ${money(moneyCents(shift.variance),true)}`);
+  }
   lines.push('Η τελική αναφορά θα αποσταλεί όταν ολοκληρωθεί ο έλεγχος.');
   return Object.freeze({subject:`Πρωινή ενημέρωση ταμείων · ${store.slice(0,160)} · ${from.slice(0,10)}`,
     text:lines.join('\n')});

@@ -4,7 +4,7 @@ import {dispatchPolicyFingerprint} from '../src/services/automatic-report-dispat
 import {readActivation,ACTIVATION_SERVICE_ID} from '../src/services/automatic-report-activation.js';
 import {createAutomaticReportEligibilityReader,automaticReportScopeInput,includesScheduledMonthlyTurnover,cashGrantPeriodStart} from '../src/services/automatic-report-eligibility.js';
 import {automaticCashMailPresentation} from '../src/services/automatic-report-cash-mail-presentation.js';
-const NOW='2026-10-22T12:00:00.000Z';
+const NOW='2026-10-22T05:00:00.000Z';
 const control=readActivation({RENDER_SERVICE_ID:ACTIVATION_SERVICE_ID,AUTOMATIC_REPORT_ACTIVATION_CONTROL:JSON.stringify({v:1,serviceId:ACTIVATION_SERVICE_ID,epoch:'11111111-1111-4111-8111-111111111111',issuedAt:'2026-10-19T00:00:00.000Z',notBefore:'2026-10-20T04:00:00.000Z',enabled:true})});
 const scope={companyId:'c',storeId:'s',frequency:'DAILY'};
 function fixture(){

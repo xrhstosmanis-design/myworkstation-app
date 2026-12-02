@@ -91,9 +91,16 @@ export function buildDailyCashMorningNotice({preview:p,companyId,storeId,setting
   }))].sort(order);
   const terminalsNotConfigured=holds.some(({code})=>code==="TERMINALS_NOT_CONFIGURED");
   const shiftClosePending=holds.some(({code})=>code==="SHIFT_NOT_CLOSED");
+  const availableShifts=(p.availableShifts??[]).map(row=>{
+    const openedAt=iso(row.openedAt);
+    check(openedAt>=bounds.from&&openedAt<bounds.to,"Available shift is outside the report period.");
+    return {terminal:label(row.terminal,120),openedAt,variance:cents(row.variance)/100};
+  });
+  check(availableShifts.length<=1000,"Too many available shifts.");
   const financialLimitations=[...LIMITATIONS],financialFinality="PROVISIONAL";
   const content={format:FORMAT,scope,storeName:label(p.store.name,1000),period:bounds,frequency:"DAILY",settingsVersion,
     sourceFingerprint:p.sourceFingerprint,financialFinality,financialReconciliationComplete:false,employeeLiabilityAdjusted:false,financialLimitations,morningNotice:reason,
+    ...(availableShifts.length?{availableShifts}:{}),
     ...(missingShiftSlots.length?{missingShiftSlots}:{}),
     ...(terminalsNotConfigured?{terminalsNotConfigured:true}:{}),
     ...(shiftClosePending?{shiftClosePending:true}:{})};

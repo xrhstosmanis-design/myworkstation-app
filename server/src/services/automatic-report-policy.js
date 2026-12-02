@@ -10,6 +10,13 @@ export function reportScheduleAllows(now,reportType,frequency,configuration){
   const schedule=configuration?.deliverySchedules?.[scheduleKey];
   if(schedule?.enabled===false)return false;
   const sendTime=schedule?.sendTime??(scheduleKey==="cashDaily"?configuration?.dailySendTime:undefined);
+  if(scheduleKey==="cashDaily"){
+    const [scheduledHour,scheduledMinute]=(sendTime??"08:00").split(":").map(Number);
+    const {hour,minute}=parts(now);
+    const minutesSinceScheduled=(+hour-scheduledHour)*60+(+minute-scheduledMinute);
+    // The scheduler polls every minute and processes bounded batches.
+    return minutesSinceScheduled>=0&&minutesSinceScheduled<5;
+  }
   if(sendTime===undefined)return true;
   const {hour,minute}=parts(now);
   return `${hour}:${minute}`>=sendTime;

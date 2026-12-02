@@ -231,3 +231,14 @@ test('incomplete morning preview produces a period-bound notice without unverifi
  assert.equal(Object.hasOwn(content,'groups'),false);
  assert.equal(content.period.from,source.period.from.toISOString());
 });
+
+test('morning notice renders available shifts alongside missing shifts',async()=>{
+ const {automaticCashMailPresentation}=await import('../src/services/automatic-report-cash-mail-presentation.js');
+ const source=await preview('DAILY','2026-10-15',rows=>rows.slice(0,1));
+ source.availableShifts=[{terminal:'MAIN',openedAt:source.period.from.toISOString(),variance:-10}];
+ const content=JSON.parse(buildDailyCashMorningNotice({preview:source,companyId:'fixture-company',storeId:'fixture-store',settingsVersion:7}).body);
+ const {text}=automaticCashMailPresentation(content);
+ assert.match(text,/Διαθέσιμες κλεισμένες βάρδιες/);
+ assert.match(text,/MAIN · Διαφορά μετρητών −10,00 €/);
+ assert.match(text,/Βάρδιες χωρίς καταχώριση/);
+});
