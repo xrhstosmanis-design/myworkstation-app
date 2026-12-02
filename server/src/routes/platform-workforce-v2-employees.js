@@ -14,6 +14,7 @@ import {createChatStaffInvitation} from "../chat-staff-invitation.mjs";
 import {chatEnabled} from "../chat-mobile.mjs";
 import {companyModuleState,effectiveModuleEnabled} from "../middleware/module-access.js";
 import {assertRemunerationCanBeDeferred} from "../workforce-pending-pay.js";
+import {existingAdditionalPosLink,revokeUnassignedPosSessions} from "../services/workforce-pos-account.js";
 
 const router=Router({mergeParams:true});
 router.get("/:employeeId/chat-invitation",createChatStaffInvitation({db:prisma,contextFor,loadEmployee,chatEnabled,companyModuleState,effectiveModuleEnabled}));
@@ -36,6 +37,12 @@ async function syncPosCredential(tx,employee,storeId,pinHash,actorId){
   let legacyId=employee.legacyEmployeeId;
   if(!legacyId){
     const legacy=await tx.employee.findFirst({where:{storeId,fullName:employee.fullName},select:{id:true}});
+    if(legacy){
+      await tx.$queryRaw`SELECT "id" FROM "Employee" WHERE "id"=${legacy.id} AND "storeId"=${storeId} FOR UPDATE`;
+      if(await existingAdditionalPosLink(tx,{id:storeId,companyId:employee.companyId},legacy.id)){
+        throw Object.assign(new Error("Ο χειριστής POS ανήκει ήδη σε άλλη καρτέλα εργαζομένου."),{status:409});
+      }
+    }
     const row=legacy||await tx.employee.create({data:{fullName:employee.fullName,phone:employee.phone||null,email:employee.email||null,position:"Χειριστής",storeId,active:true}});
     legacyId=row.id;
     await tx.workforceEmployee.update({where:{id:employee.id},data:{legacyEmployeeId:legacyId}});
@@ -154,6 +161,7 @@ router.put("/:employeeId",async(req,res,next)=>{
       await tx.workforceEmployeeStoreAccess.deleteMany({where:{employeeId:existing.id}});
       await tx.workforceEmployeeRole.createMany({data:body.roleIds.map(roleId=>({id:crypto.randomUUID(),employeeId:existing.id,roleId,primary:roleId===body.primaryRoleId}))});
       await tx.workforceEmployeeStoreAccess.createMany({data:refs.storeAccess.map(access=>({id:crypto.randomUUID(),employeeId:existing.id,storeId:access.storeId,isBaseStore:access.storeId===body.baseStoreId,canSchedule:access.canSchedule,active:true}))});
+      await revokeUnassignedPosSessions(tx,context.company.id,existing.id);
       if(body.paymentType==="HOURLY"){
         if(!currentRate||Number(currentRate.hourlyRate)!==Number(body.hourlyRate)){
           if(currentRate)await tx.workforceHourlyRate.update({where:{id:currentRate.id},data:{validTo:new Date(body.effectiveFrom.getTime()-1)}});
@@ -212,6 +220,7 @@ router.patch("/:employeeId/status",async(req,res,next)=>{
     if(existing.active===body.active)return res.json({item:await employeeResponse(context.company.id,existing.id),changed:false});
     await prisma.$transaction(async tx=>{
       const updated=await tx.workforceEmployee.update({where:{id:existing.id},data:{active:body.active}});
+      if(!body.active)await revokeUnassignedPosSessions(tx,context.company.id,existing.id);
       await audit(tx,req,{companyId:context.company.id,storeId:context.store.id,action:body.active?"WORKFORCE_EMPLOYEE_ACTIVATED":"WORKFORCE_EMPLOYEE_DEACTIVATED",entityType:"WORKFORCE_EMPLOYEE",entityId:existing.id,before:existing,after:updated,reason:body.reason});
     });
     res.json({item:await employeeResponse(context.company.id,existing.id),changed:true});

@@ -179,6 +179,15 @@ export async function auth(req,res,next){
                COALESCE(p."posAccess",TRUE) AS "posAccess",
                p."terminalPos" AS "terminalPos",
                COALESCE(p."permissions",'{}'::jsonb) AS "profilePermissions",
+               (NOT COALESCE(p."permissions"?'workforcePosLink',false) OR EXISTS (
+                 SELECT 1 FROM "WorkforceEmployee" w
+                 WHERE w."id"=p."permissions"->'workforcePosLink'->>'employeeId' AND w."companyId"=c."companyId" AND w."active"
+                   AND (w."baseStoreId"=c."storeId" OR EXISTS (
+                     SELECT 1 FROM "WorkforceEmployeeStoreAccess" access
+                     WHERE access."employeeId"=w."id" AND access."storeId"=c."storeId" AND access."active"
+                   ))
+                 )
+               ) AS "workforceStoreAllowed",
                EXISTS (SELECT 1 FROM "CashShiftSession" shift
                  WHERE shift."companyId"=c."companyId" AND shift."storeId"=c."storeId" AND shift."status"='OPEN'
                    AND UPPER(COALESCE(NULLIF(TRIM(shift."terminalPos"),''),'MAIN'))=UPPER(COALESCE(NULLIF(TRIM(${payload.terminalPos||payload.terminalpos||null}),''),NULLIF(TRIM(p."terminalPos"),''),'MAIN'))
@@ -202,7 +211,7 @@ export async function auth(req,res,next){
       if(!operator||operatorSessionExpired||operator.operatorSessionRevokedAt||!operator.active||!operator.employeeActive||!operator.storeActive||!operator.companyActive){
         return res.status(401).json({error:"Η πρόσβαση Store Mode δεν είναι πλέον ενεργή. Συνδεθείτε ξανά.",code:"STORE_OPERATOR_SESSION_REVOKED"});
       }
-      if(operator.posAccess===false){
+      if(operator.posAccess===false||operator.workforceStoreAllowed===false){
         return res.status(403).json({error:"Η πρόσβαση POS του χειριστή έχει απενεργοποιηθεί από το BackOffice.",code:"STORE_OPERATOR_POS_ACCESS_DISABLED"});
       }
       if(operator.role!==payload.role){

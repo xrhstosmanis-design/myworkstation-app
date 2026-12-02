@@ -104,8 +104,8 @@ test('existing operator PIN reset is opt-in, scoped and audited without recordin
 
 test('POS PIN login compares the verified hash under the credential lock',()=>{
   const login=readFileSync(new URL('../src/routes/store-operators.js',import.meta.url),'utf8');
-  assert.match(login,/FOR UPDATE`[\s\S]*credential\.pinHash!==expectedPinHash[\s\S]*STORE_OPERATOR_PIN_CHANGED/);
-  assert.match(login,/createOperatorSession\(req,operator,operator\.pinHash\)/);
+  assert.match(login,/FOR UPDATE`[\s\S]*workforcePosPin\(tx,[\s\S]*identity\.pinHash!==expectedPinHash[\s\S]*STORE_OPERATOR_PIN_CHANGED/);
+  assert.match(login,/createOperatorSession\(req,operator,identity\.pinHash\)/);
 });
 
 test('template copy requires its own grant and only updates approved POS flags',()=>{

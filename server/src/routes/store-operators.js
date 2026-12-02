@@ -9,6 +9,7 @@ import { z } from "zod";
 import { prisma } from "../prisma.js";
 import { auth } from "../middleware/auth.js";
 import {createLegacyWorkCardCode,createWorkCardCode,normalizeWorkCard} from "../workforce-card-code.js";
+import {lockWorkforcePosOwner,workforcePosPin} from "../services/workforce-pos-account.js";
 
 const router=Router();
 let tablesPromise;
@@ -215,11 +216,13 @@ async function createOperatorSession(req,row,expectedPinHash){
     const terminalLock=JSON.stringify(["POS_OPERATOR",row.companyId,row.storeId,row.terminalPos]);
     await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended(${terminalLock},0))::text AS locked`;
     await assertPosShiftOwner(tx,{companyId:row.companyId,storeId:row.storeId,operatorId:row.id,terminalPos:row.terminalPos});
+    await lockWorkforcePosOwner(tx,row);
     // Serialize logins for this operator: two concurrent POS requests must not both pass the check.
     const [credential]=await tx.$queryRaw`
       SELECT "id","pinHash" FROM "StoreOperatorCredential" WHERE "id"=${row.id}
         AND "companyId"=${row.companyId} AND "storeId"=${row.storeId} AND "active"=TRUE FOR UPDATE`;
-    if(credential&&expectedPinHash!==undefined&&credential.pinHash!==expectedPinHash){
+    const identity=credential?await workforcePosPin(tx,{...row,pinHash:credential.pinHash}):null;
+    if(identity?.allowed&&expectedPinHash!==undefined&&identity.pinHash!==expectedPinHash){
       const error=new Error("Το PIN άλλαξε. Χρησιμοποίησε το νέο PIN.");
       error.status=401;
       error.code="STORE_OPERATOR_PIN_CHANGED";
@@ -228,7 +231,7 @@ async function createOperatorSession(req,row,expectedPinHash){
     const [profile]=credential?await tx.$queryRaw`
       SELECT "posAccess" FROM "StoreOperatorProfile"
       WHERE "companyId"=${row.companyId} AND "storeId"=${row.storeId} AND "employeeId"=${row.employeeId}`:[];
-    if(!credential||profile?.posAccess===false){
+    if(!credential||!identity?.allowed||profile?.posAccess===false){
       const error=new Error("Η πρόσβαση POS του χειριστή δεν είναι ενεργή.");
       error.status=403;error.code="STORE_OPERATOR_POS_ACCESS_DISABLED";throw error;
     }
@@ -347,11 +350,21 @@ router.get("/stores/:storeId/directory",route(async(req,res)=>{
   const store=await activeStore(req.params.storeId);
   const rows=await prisma.$queryRaw`
     SELECT c."id",c."employeeId",c."displayName",
-           (c."pinHash" IS NOT NULL) AS "hasPin",
+           (CASE WHEN profile."permissions"->'workforcePosLink'->>'usesWorkforcePin'='true' THEN
+               CASE WHEN w."legacyEmployeeId" IS NULL THEN w."pinHash"
+                    WHEN base."active" THEN base."pinHash" END
+             ELSE c."pinHash" END IS NOT NULL) AS "hasPin",
            (c."cardCodeHash" IS NOT NULL) AS "hasCard"
     FROM "StoreOperatorCredential" c
     JOIN "Employee" e ON e."id"=c."employeeId"
+    LEFT JOIN "StoreOperatorProfile" profile ON profile."employeeId"=e."id" AND profile."storeId"=c."storeId" AND profile."companyId"=c."companyId"
+    LEFT JOIN "WorkforceEmployee" w ON w."id"=profile."permissions"->'workforcePosLink'->>'employeeId' AND w."companyId"=c."companyId" AND w."active"
+    LEFT JOIN "WorkforceEmployeeStoreAccess" access ON access."employeeId"=w."id" AND access."storeId"=c."storeId" AND access."active"
+    LEFT JOIN "StoreOperatorCredential" base ON base."companyId"=w."companyId" AND base."storeId"=w."baseStoreId"
+      AND base."employeeId"=w."legacyEmployeeId"
     WHERE c."storeId"=${store.id} AND c."active"=TRUE AND e."active"=TRUE
+      AND (NOT COALESCE(profile."permissions"?'workforcePosLink',false) OR (w."id" IS NOT NULL AND (w."baseStoreId"=c."storeId" OR access."id" IS NOT NULL)
+           AND profile."posAccess" IS DISTINCT FROM false))
     ORDER BY c."displayName" ASC
   `;
   res.json({store:{id:store.id,name:store.name,companyName:store.company.name},operators:rows});
@@ -374,7 +387,8 @@ router.post("/login/pin",route(async(req,res)=>{
     LIMIT 1
   `;
   const operator=rows[0];
-  if(!operator||!operator.pinHash||!(await bcrypt.compare(body.pin,operator.pinHash))){
+  const identity=operator?await workforcePosPin(prisma,operator):null;
+  if(!identity?.allowed||!identity.pinHash||!(await bcrypt.compare(body.pin,identity.pinHash))){
     await recordLoginFailure(body.storeId,subjectKey);
     return res.status(401).json({error:"Λανθασμένο PIN."});
   }
@@ -382,7 +396,7 @@ router.post("/login/pin",route(async(req,res)=>{
   await assertOperatorTerminalAvailable(operator);
   await clearLoginFailures(body.storeId,subjectKey);
   await prisma.$executeRaw`UPDATE "StoreOperatorCredential" SET "lastLoginAt"=NOW() WHERE "id"=${operator.id}`;
-  const operatorSessionId=await createOperatorSession(req,operator,operator.pinHash);
+  const operatorSessionId=await createOperatorSession(req,operator,identity.pinHash);
   await audit({companyId:operator.companyId,storeId:operator.storeId,operatorId:operator.id,actorId:operator.id,eventType:"OPERATOR_LOGIN_PIN",details:{employeeId:operator.employeeId,terminalPos:operator.terminalPos}});
   res.json({
     token:operatorToken(operator,operatorSessionId),
