@@ -1,0 +1,42 @@
+:root {
+  color-scheme: light;
+  font-family: system-ui, sans-serif;
+  color: #173a32;
+  background: #e7f2eb;
+}
+
+body { margin: 0; }
+
+.price-checker {
+  box-sizing: border-box;
+  min-height: 100dvh;
+  display: grid;
+  align-content: start;
+  justify-items: center;
+  gap: 1.25rem;
+  padding: clamp(1rem, 3vw, 2rem);
+  text-align: center;
+}
+
+.price-checker h1 { font-size: clamp(2rem, 5vw, 3rem); margin: .25rem 0 0; }
+.price-checker p { margin: .4rem 0; font-size: clamp(1.05rem, 2vw, 1.4rem); }
+.checker-viewfinder { width: min(100%, 30rem); }
+.checker-viewfinder video {
+  display: block;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  object-fit: cover;
+  border-radius: 1rem;
+  background: #18312a;
+}
+.checker-result { width: min(100%, 42rem); }
+.checker-result h2 { font-size: clamp(1.3rem, 3vw, 2rem); margin: 0; }
+.checker-result strong { display: block; font-size: clamp(3rem, 10vw, 5.5rem); line-height: 1.15; }
+.price-checker button {
+  padding: .8rem 1rem;
+  font: inherit;
+  color: white;
+  background: #175b47;
+  border: none;
+  border-radius: .55rem;
+}

@@ -1,3 +1,4 @@
+import {EasExitHistory} from "../store/EasExitAlerts.jsx";
 import NetlinkPaidRecoveryWorkspace from './NetlinkPaidRecoveryWorkspace.jsx';
 import React,{useEffect,useMemo,useRef,useState} from "react";
 import {BarChart3,Boxes,Camera,ChevronRight,ClipboardCheck,ClipboardList,Clock3,FileScan,Files,LockKeyhole,PackagePlus,RadioTower,RefreshCw,ShoppingCart,Truck} from "lucide-react";
@@ -13,6 +14,7 @@ import AttendanceManagementPanel from "./AttendanceManagementPanel.jsx";
 import DispatchProviderPanel from "./DispatchProviderPanel.jsx";
 import ConnectorObserverPanel from "./ConnectorObserverPanel.jsx";
 import PendingCenterPanel from "./PendingCenterPanel.jsx";
+import RfidTagAdmin from "./RfidTagAdmin.jsx";
 import BackofficeVideoAuditPanel from "./BackofficeVideoAuditPanel.jsx";
 import OwnerAssistantPanel from "../voice/OwnerAssistantPanel.jsx";
 import MonthlyInvoiceAuditPanel from "./MonthlyInvoiceAuditPanel.jsx";
@@ -236,6 +238,7 @@ export default function CommerceHub({api,stores=[],activeStoreId="",initialTab="
         <button disabled={!active.has("INVENTORY")} className={`${tab==="dispatch"?"active":""} ${!active.has("INVENTORY")?"locked":""}`} onClick={()=>setTab("dispatch")}><Truck/> Δελτία / Πάροχος</button>
         {netlinkRecoveryAccess.available&&netlinkRecoveryAccess.storeId===storeId&&<button className={tab==="netlinkPaid"?"active":""} onClick={()=>setTab("netlinkPaid")}>Πληρωμένες κάρτες Netlink</button>}
         <button disabled={!active.has("CONNECTOR_RBS")} className={`${tab==="observer"?"active":""} ${!active.has("CONNECTOR_RBS")?"locked":""}`} onClick={()=>setTab("observer")}><RadioTower/> RBS Observer</button>
+        {activeStoreId&&<button type="button" className={tab==="easAlarms"?"active":""} onClick={()=>setTab("easAlarms")}>Συναγερμοί εξόδου</button>}
         <button disabled={!active.has("VIDEO_EVENTS")} className={`${tab==="video"?"active":""} ${!active.has("VIDEO_EVENTS")?"locked":""}`} onClick={()=>setTab("video")}><Camera/> Κάμερες / Video Audit</button>
       </div>
       {tab==="monthlyInventoryCapture"?<p aria-label="Επιλεγμένο κατάστημα εξουσιοδότησης">Κατάστημα: <strong>{stores.find(store=>store.id===activeStoreId)?.name||stores.find(store=>store.id===activeStoreId)?.id||"Καμία έγκυρη επιλογή"}</strong></p>:<label>Κατάστημα <select value={tab==="ownerAssistant"?assistantStoreId:storeId} onChange={e=>{setStoreId(e.target.value);setAssistantStoreId(e.target.value)}}>{tab==="ownerAssistant"&&<option value="">Επίλεξε κατάστημα</option>}{stores.map(s=><option key={s.id} value={s.id}>{s.name}</option>)}</select></label>}
@@ -246,12 +249,14 @@ export default function CommerceHub({api,stores=[],activeStoreId="",initialTab="
 
     {tab==="netlinkPaid"&&netlinkRecoveryAccess.available&&netlinkRecoveryAccess.storeId===storeId&&stores.some(s=>s.id===storeId)&&<NetlinkPaidRecoveryWorkspace key={storeId} api={api} storeId={storeId} storeName={stores.find(s=>s.id===storeId)?.name} onClose={()=>setTab("modules")}/>}
     {tab==="ownerAssistant"&&<OwnerAssistantPanel key={assistantStoreId} api={api} storeId={stores.find(s=>s.id===assistantStoreId)?.id||""} storeName={stores.find(s=>s.id===assistantStoreId)?.name||""}/>}
+    {tab==="easAlarms"&&stores.some(store=>store.id===activeStoreId)&&<EasExitHistory key={activeStoreId} api={api} storeId={activeStoreId}/>}
     {tab==="video"&&active.has("VIDEO_EVENTS")&&<BackofficeVideoAuditPanel api={api} storeId={storeId}/>}
     {tab==="supplierComparison"&&active.has("INVENTORY")&&<SupplierPriceComparisonPanel key={storeId} api={api} storeId={storeId} canViewInvoices/>}
     {tab==="orderSuggestions"&&active.has("ORDER_SUGGESTIONS")&&<OrderSuggestionsPanel key={storeId} api={api} storeId={storeId}/> }
     {tab==="lowValue"&&canReadLowValue&&<LowValueProductsPanel key={storeId} api={api} storeId={storeId}/> }
 
     {tab==="inventory"&&<>
+      {storeId&&<RfidTagAdmin key={storeId} api={api} storeId={storeId} products={inventory}/>}
       <div className="commerce-cards"><article className="commerce-card"><span>Προϊόντα</span><strong>{overview?.products||products.length}</strong></article><article className="commerce-card"><span>Προμηθευτές</span><strong>{overview?.suppliers||suppliers.length}</strong></article><article className="commerce-card"><span>Παραστατικά αγορών</span><strong>{overview?.purchases||purchases.length}</strong></article><article className="commerce-card"><span>Καταγεγραμμένες πωλήσεις</span><strong>{overview?.sales||0}</strong></article></div>
       <div className="commerce-grid"><section className="commerce-box"><h3>Απόθεμα καταστήματος</h3><div className="commerce-table"><div className="commerce-row head"><span>Προϊόν</span><span>SKU</span><span>Τιμή</span><span>Απόθεμα</span><span>Κόστος</span></div>{inventory.map(row=><div className="commerce-row" key={row.id}><span><b>{row.name}</b><small>{row.categoryName||"Χωρίς κατηγορία"}</small></span><span>{row.sku||"—"}</span><span>{money(row.salePrice)}</span><span>{number(row.currentStock)}</span><span>{money(row.costPrice)}</span></div>)}</div></section><aside className="commerce-box"><h3>Νέο προϊόν</h3><form className="commerce-form" onSubmit={addProduct}><input name="name" placeholder="Όνομα προϊόντος" required/><input name="sku" placeholder="Κωδικός / SKU"/><input name="barcode" placeholder="Barcode"/><input name="salePrice" type="number" step="0.01" min="0" placeholder="Τιμή πώλησης"/><input name="costPrice" type="number" step="0.01" min="0" placeholder="Κόστος"/><input name="vatRate" type="number" step="0.01" defaultValue="24"/><input name="openingStock" type="number" step="0.001" placeholder="Αρχικό απόθεμα"/><button><PackagePlus/>Αποθήκευση προϊόντος</button></form><h3>Νέος προμηθευτής</h3><form className="commerce-form" onSubmit={addSupplier}><input name="name" placeholder="Επωνυμία" required/><input name="taxId" placeholder="ΑΦΜ"/><input name="phone" placeholder="Τηλέφωνο"/><button>Αποθήκευση προμηθευτή</button></form><h3>Κίνηση αποθήκης</h3><form className="commerce-form" onSubmit={adjustStock}><select name="productId" required><option value="">Προϊόν</option>{inventory.map(p=><option key={p.id} value={p.id}>{p.name}</option>)}</select><select name="movementType"><option value="ADJUSTMENT">Διόρθωση +</option><option value="PURCHASE">Παραλαβή</option><option value="WASTE">Φύρα</option><option value="TRANSFER_IN">Μεταφορά εισόδου</option><option value="TRANSFER_OUT">Μεταφορά εξόδου</option></select><input name="quantity" type="number" step="0.001" required placeholder="Ποσότητα"/><input name="note" placeholder="Σημείωση"/><button>Καταχώριση κίνησης</button></form></aside></div>
       <SupplierManagementPanel api={api} suppliers={suppliers} onChanged={loadInventory}/>

@@ -284,12 +284,10 @@ router.post("/:orderId/ocr-lines/:lineId/create-product",async(req,res,next)=>{
       if(savedBarcode)await tx.$executeRaw`INSERT INTO "ProductBarcode" ("id","productId","barcode","unitMultiplier") VALUES (${id()},${productId},${savedBarcode},1)`;
       await tx.$executeRaw`INSERT INTO "StoreProduct" ("id","storeId","productId","salePrice","currentStock","active") VALUES (${id()},${line.storeId},${productId},${body.salePrice},0,true) ON CONFLICT ("storeId","productId") DO NOTHING`;
       await tx.$executeRaw`UPDATE "PurchaseOrderLine" SET "productId"=${productId},"supplierCode"=${supplierCode||null},"description"=${body.name},"quantity"=${quantity},"gift"=${body.gift??line.gift??false},"unitCost"=${unitCost},"invoiceUnit"=${body.invoiceUnit},"stockUnitsPerInvoiceUnit"=${packSize},"discount1"=${body.discount1},"discount2"=${body.discount2},"discount3"=${body.discount3},"exciseTotal"=${excise},"vatRate"=${body.vatRate},"markupPercent"=${body.markupPercent},"netAmount"=${net},"vatAmount"=${vat},"grossAmount"=${net+excise+vat},"proposedSalePrice"=${body.salePrice},"resolutionStatus"='MATCHED',"updatedAt"=NOW() WHERE "id"=${line.id} AND "orderId"=${line.orderId}`;
-      if(delegated){
-        await tx.$executeRaw`INSERT INTO "StoreOperatorAudit" ("id","companyId","storeId","operatorId","actorId","eventType","details")
-          VALUES (${id()},${companyId},${line.storeId},NULL,${req.user.id},'INVOICE_LINE_PRODUCT_CREATED',
-            ${JSON.stringify({orderId:line.orderId,lineId:line.id,productId,barcode:savedBarcode,barcodeMode:body.barcodeMode,fingerprint,stockChanged:false})}::jsonb)`;
-        return {ok:true,productId,barcode:savedBarcode,barcodeMode:body.barcodeMode,mappingLearned:false};
-      }
+      await tx.$executeRaw`INSERT INTO "StoreOperatorAudit" ("id","companyId","storeId","operatorId","actorId","eventType","details")
+        VALUES (${id()},${companyId},${line.storeId},${req.user.operatorId||null},${req.user.id},'INVOICE_LINE_PRODUCT_CREATED',
+          ${JSON.stringify({orderId:line.orderId,lineId:line.id,productId,barcode:savedBarcode,barcodeMode:body.barcodeMode,fingerprint,stockChanged:false})}::jsonb)`;
+      if(delegated)return {ok:true,productId,barcode:savedBarcode,barcodeMode:body.barcodeMode,mappingLearned:false};
       await learnSupplierMapping(tx,{companyId:req.user.companyId,supplierId:line.supplierId,supplierCode,productId,barcode:savedBarcode,description:body.name,userId:req.user.id,actor:req.user,unitCost:pieceCost,unitsPerPackage:packSize,discount1:body.discount1,discount2:body.discount2,discount3:body.discount3,excisePerInvoiceUnit:excise/quantity,markupPercent:body.markupPercent});
       await learnCentralInvoiceCorrection(tx,{actor:req.user,companyId:req.user.companyId,supplierId:line.supplierId,line:{...line,supplierCode,description:body.name,quantity,gift:body.gift??line.gift??false,unitCost,invoiceUnit:body.invoiceUnit,stockUnitsPerInvoiceUnit:packSize,discount1:body.discount1,discount2:body.discount2,discount3:body.discount3,exciseTotal:excise,netAmount:net,proposedSalePrice:body.salePrice,barcode:savedBarcode}});
       return {ok:true,productId,barcode:savedBarcode,barcodeMode:body.barcodeMode,mappingLearned:Boolean(line.supplierId&&String(supplierCode||"").trim())};

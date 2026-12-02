@@ -232,6 +232,35 @@ async function applyBarcodePrices(req,requested,resolved){
     return {...item,barcode,retailPrice:price,unitPrice:price,effectiveUnitPrice:price,price,priceSource:"BARCODE",promotionId:null,promotionType:null,discount:0,lineTotal:round2(price*item.quantity)};
   }));
 }
+
+// A kiosk may request only the anonymous one-item POS quote for its assigned store.
+export async function readStorePriceCheckerQuote({companyId, storeId}, barcode) {
+  const digits = barcode.replace(/^0+(?=\d)/, "");
+  const aliases = Array.from({length: 19 - Math.max(6, digits.length)}, (_, index) =>
+    digits.padStart(Math.max(6, digits.length) + index, "0"));
+  const matches = await prisma.$queryRaw`
+    SELECT DISTINCT ON (p."id") p."id" AS "productId", pb."barcode",
+      COALESCE(sp."salePrice", p."salePrice") AS "catalogPrice", pb."salePrice" AS "barcodePrice"
+    FROM "ProductBarcode" pb
+    JOIN "Product" p ON p."id" = pb."productId" AND p."companyId" = ${companyId} AND p."active" = TRUE
+    JOIN "StoreProduct" sp ON sp."productId" = p."id" AND sp."storeId" = ${storeId} AND sp."active" = TRUE
+    WHERE pb."barcode" = ANY(${aliases}::text[])
+    ORDER BY p."id", (pb."barcode" = ${barcode}) DESC, pb."barcode" LIMIT 2`;
+  if (matches.length !== 1) return null;
+  const [match] = matches;
+  if (match.catalogPrice == null && match.barcodePrice == null) return null;
+  const request = {user: {companyId}, params: {storeId}};
+  const store = {id: storeId};
+  const items = [{productId: match.productId, barcode: match.barcode, quantity: 1}];
+  const [quoted] = await applyBarcodePrices(request, items, await resolveItems(request, store, items));
+  return {
+    name: quoted.name,
+    price: quoted.lineTotal,
+    regularPrice: quoted.promotionId ? quoted.retailPrice : null,
+    onOffer: Boolean(quoted.promotionId)
+  };
+}
+
 function priceTableItems(requestedItems,resolvedItems,storedLines){
   const byId=new Map(storedLines.map(line=>[line.id,line]));
   const invalid=()=>Object.assign(new Error("Οι γραμμές του τραπεζιού έχουν αλλάξει. Φόρτωσε ξανά την παραγγελία."),{status:409});

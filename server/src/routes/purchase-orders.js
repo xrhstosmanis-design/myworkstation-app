@@ -1,3 +1,4 @@
+import {readInvoiceShelfLabels} from "../services/invoice-shelf-labels.js";
 import {invoiceMarginWarnings} from "../../../shared/product-margin-warnings.mjs";
 import {staffInvoiceCompanyProduct} from '../services/staff-invoice-company-product.js';
 import {readMyDataPrintedEconomicsReview} from "../lib/mydata-printed-economics-review.js";
@@ -334,6 +335,14 @@ router.get("/:orderId/detail",async(req,res,next)=>{try{
     },{isolationLevel:'RepeatableRead',maxWait:2000,timeout:8000});res.set('Cache-Control','private, no-store');return res.json(result);
   }
   const found=await order(companyId,req.params.orderId);if(!found)return res.status(404).json({error:"Δεν βρέθηκε η παραγγελία."});
+  if(req.query.shelfLabels==="true"){
+    if(!await store(companyId,found.storeId) || req.user.storeId && req.user.storeId!==found.storeId ||
+       req.query.storeId!==found.storeId || req.posPurchaseOrderAccess) return res.sendStatus(404);
+    if(req.user.staffAccess===true && !["products.read","products.print"].every(cap=>req.staffGrant?.capabilities?.includes(cap)))
+      return res.sendStatus(403);
+    res.set("Cache-Control","private, no-store");
+    return res.json(await readInvoiceShelfLabels(prisma,found));
+  }
   if(req.user.staffAccess===true){if(found.storeId!==req.user.storeId)return res.status(404).json({error:'Δεν βρέθηκε στο επιλεγμένο κατάστημα.'});}else await repairPosOcrDisplayEconomics(found);
   res.json(await readOrderDetail(prisma,found,companyId,req));
 }catch(error){next(error)}});

@@ -1,3 +1,5 @@
+import {installInvoiceShelfLabels} from '../../client/src/components/commerce/invoiceShelfLabels.js';
+import * as shelfLabels from '../src/services/invoice-shelf-labels.js';
 import {recordSupplierPurchaseChanges} from '../src/services/purchase-cost-increase-event.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -12,7 +14,7 @@ const actor={id:'owner',companyId:'c',role:'OWNER',fullName:'Isolated owner'};
 const confirmed=p=>({storeId:'s',version:p.version,reason:'Accidental finalization correction',confirm:true});
 async function handlers(file,db,extra={}){
  const h={},router={use(){},get:(p,...f)=>h['GET '+p]=f.at(-1),post:(p,...f)=>h['POST '+p]=f.at(-1),patch:(p,...f)=>h['PATCH '+p]=f.at(-1),delete(){}};
- const deps={recordSupplierPurchaseChanges,Router:()=>router,z,crypto,prisma:db,requireCompanyModule:()=>()=>{},purchaseOrderTotalReconciliationGuard:()=>{},...common,...reopen,...extra};
+ const deps={recordSupplierPurchaseChanges,Router:()=>router,z,crypto,prisma:db,requireCompanyModule:()=>()=>{},purchaseOrderTotalReconciliationGuard:()=>{},...common,...shelfLabels,...reopen,...extra};
  const src=(await readFile(new URL(file,import.meta.url),'utf8')).replace(/^import .*;\n/gm,'').replace('export default router;','return router;').replaceAll('export async function ','async function ');
  new Function(...Object.keys(deps),src)(...Object.values(deps));return h;
 }
@@ -313,7 +315,7 @@ test('synthetic full-stack BackOffice cancellation uses isolated HTTP and Postgr
    if(options.method==='POST')resolvePost(response.status);
    return response;
   };
-  const showCancel=new Function('document','window','localStorage','fetch','greeceDateInput','installInvoiceProductMatcher',clientSource+';return showCancel;')(doc,dom.window,dom.window.localStorage,clientFetch,()=> '2026-10-18',()=>{});
+  const showCancel=new Function('installInvoiceShelfLabels','document','window','localStorage','fetch','greeceDateInput','installInvoiceProductMatcher',clientSource+';return showCancel;')(installInvoiceShelfLabels,doc,dom.window,dom.window.localStorage,clientFetch,()=> '2026-10-18',()=>{});
   let refreshes=0;
   await showCancel(root,parent,{id:'pos',storeId:'s',status:'INVOICED',awaitingInvoice:false},()=>refreshes++,()=>true);
   const form=doc.querySelector('[data-cancel-form]');
