@@ -1,3 +1,7 @@
+## 02/12/2026 — Αναζήτηση ειδών Internet σε POS και BackOffice / AWAITING CI
+
+[Καταγραφή και αποδοχή](CHANGES/2026-12-02-pos-backoffice-internet-search.md).
+
 ## 02/12/2026 21:46 Europe/Athens — Ταμπελάκια, Price Checker και αντικλεπτικές πύλες · ASSIGNED - /root
 
 Κεντρικός συντονισμός: /root, κλάδος `feat/retail-shelf-tools`. Ανεξάρτητες αναθέσεις:
