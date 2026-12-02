@@ -1,3 +1,7 @@
+## 02/12/2026 — REMOTE #4248 / SERVER INSTALLED / WINDOWS UPDATE + OWNER TEST OPEN
+
+PR #4250 merged fa61a37; full PR/main and Windows checks passed, normal guard46869177692 succeeded, independent health verifies exact live source. Matching verified Windows package and one-page Greek update/acceptance guide prepared. Owner must update Agent and personally test harmless Notepad input, stability beyond six minutes and STOP. Physical USER FAIL remains OPEN; retained original owner, no overall/manual PASS. [Release receipt](CHANGES/2026-12-02-remote-input-release.md).
+
 ## 02/12/2026 — REMOTE #4248 / continuation / AWAITING LAB
 
 PR #4250 synchronized with main; prior full and Windows CI green. Review reproduced frame-age budget extension and corrected total monotonic age including server age and heartbeat wait. Fresh exact-head CI required; physical input/disconnect USER FAIL remains OPEN. Retained existing owner.
