@@ -32,8 +32,8 @@ test("supplier comparison production panel: isolated React/DOM acceptance",async
   const {createRoot}=await import("react-dom/client");
   const {act}=React;
   const root=createRoot(dom.window.document.getElementById("root"));
-  const render=(api,storeId,canViewInvoices=false)=>act(async()=>{root.render(React.createElement(Panel,{api,storeId,canViewInvoices}));});
-  const mount=async(api,storeId,canViewInvoices=false)=>{await act(async()=>root.render(null));await render(api,storeId,canViewInvoices);};
+  const render=(api,storeId,canViewInvoices=false,pos=false)=>act(async()=>{root.render(React.createElement(Panel,{api,storeId,canViewInvoices,pos}));});
+  const mount=async(api,storeId,canViewInvoices=false,pos=false)=>{await act(async()=>root.render(null));await render(api,storeId,canViewInvoices,pos);};
   const rows=()=>[...dom.window.document.querySelectorAll("tbody tr")];
   const cells=row=>[...row.querySelectorAll("td")].map(cell=>cell.children.length?[...cell.children].map(text).join(" "):text(cell));
   const body=()=>text(dom.window.document.querySelector(".supplier-comparison-body"));
@@ -45,6 +45,16 @@ test("supplier comparison production panel: isolated React/DOM acceptance",async
     input.dispatchEvent(new dom.window.Event("input",{bubbles:true}));
   });
   try{
+    await t.test("POS opens the store-scoped report and keeps printing available",async()=>{
+      const paths=[];
+      await mount(async path=>{paths.push(path);return pair;},"store & A",true,true);
+      assert.deepEqual(paths,["/api/store-pos/stores/store%20%26%20A/supplier-comparison"]);
+      assert.match(body(),/\+0,750 €.*\+100% από τη χαμηλότερη/);
+      const actions=[...dom.window.document.querySelectorAll("button")].map(text);
+      assert.ok(actions.includes("PDF / Εκτύπωση"));
+      assert.ok(!actions.includes("Excel")&&!actions.includes("Προετοιμασία email"));
+      assert.equal(dom.window.document.querySelector("td button"),null);
+    });
     await t.test("prepares a filtered email draft without sending or retaining stale results",async()=>{
       const paths=[];
       await mount(async path=>{

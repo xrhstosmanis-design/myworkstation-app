@@ -78,12 +78,14 @@ const playChatAlert=()=>{try{const AudioContext=window.AudioContext||window.webk
 function LocalNumericPad({value,onChange}){const press=key=>{const current=String(value??"");if(key==="⌫")return onChange(current.slice(0,-1));if(key==="C")return onChange("");if(key===","){if(current.includes(",")||current.includes("."))return;return onChange(`${current||"0"},`)}onChange(`${current}${key}`.replace(/^0+(?=\d)/,""))};return <div className="pos-price-keypad" style={{display:"grid",gridTemplateColumns:"repeat(3,1fr)",gap:7}}>{[7,8,9,4,5,6,1,2,3,0,",","⌫"].map(key=><button type="button" key={key} onClick={()=>press(String(key))} style={{minHeight:52,border:"1px solid #c7d5d1",borderRadius:8,background:"#fff",fontSize:20,fontWeight:900}}>{key}</button>)}<button type="button" onClick={()=>press("C")} style={{gridColumn:"1/-1",minHeight:44,border:"1px solid #c7d5d1",borderRadius:8,fontWeight:900}}>ΚΑΘΑΡΙΣΜΟΣ</button></div>}
 
 const PosInventoryOverlay=React.lazy(()=>import("./PosInventoryOverlay.jsx"));
+const PosSupplierComparison=React.lazy(()=>import("./PosSupplierComparison.jsx"));
 
 export default function StorePosPanel({api,store,operator=null,company=null,onLogout,onChanged,canEditCategories=false,canRegisterBarcode=true,canPurchaseOrders=false,runtimeAccess=null}){
   const [tableServiceAvailable,setTableServiceAvailable]=useState(false);
   const [bakingOpen,setBakingOpen]=useState(false);
   useEffect(()=>setBakingOpen(false),[store.id]);
   const [orderSuggestionsOpen,setOrderSuggestionsOpen]=useState(false);
+  const [supplierComparisonOpen,setSupplierComparisonOpen]=useState(false);
   useEffect(()=>setOrderSuggestionsOpen(false),[store.id,operator,api]);
   const [purchaseOrdersOpen,setPurchaseOrdersOpen]=useState(false);
   const [purchaseOrdersMinimized,setPurchaseOrdersMinimized]=useState(false);
@@ -151,6 +153,9 @@ export default function StorePosPanel({api,store,operator=null,company=null,onLo
   useEffect(()=>{setPriceEdit(null);setPriceScope("CURRENT_TRANSACTION")},[store.id]);
   const priceSaveLock=useRef(false);
   const liveAccess=runtimeAccess?{...(data?.access||{}),...runtimeAccess,onlineProductSearch:Boolean(runtimeAccess.onlineBarcode)}:data?.access;
+  const canOpenSupplierComparison=Boolean(operator&&runtimeAccess?.supplierComparisonPos===true&&
+    data?.selectedStoreId===store.id&&connectionStatus==="ONLINE");
+  useEffect(()=>{setSupplierComparisonOpen(false)},[store.id,operator?.id,canOpenSupplierComparison]);
   const canCreateProduct=data?.selectedStoreId===store.id&&data?.access?.newProduct===true&&runtimeAccess?.newProduct!==false;
   useEffect(()=>{if(!canCreateProduct)setNewProductOpen(null)},[canCreateProduct]);
   const canCloseWithoutPrint=data?.selectedStoreId===store.id&&liveAccess?.closeWithoutPrint===true;
@@ -219,7 +224,7 @@ export default function StorePosPanel({api,store,operator=null,company=null,onLo
   const [internalTransfer,setInternalTransfer]=useState(null);
   const [cashReturnOpen,setCashReturnOpen]=useState(()=>pendingCashReturn(store.id,operator?.id||operator?.employeeId));
   useEffect(()=>{setCashReturnOpen(pendingCashReturn(store.id,operator?.id||operator?.employeeId))},[store.id,operator?.id,operator?.employeeId]);
-  const scannerBlocked=Boolean(labelBatchOpen||marginOpen||orderSuggestionsOpen||cashReturnOpen||internalTransfer==="open"||inventoryOpen||headerMenuOpen||cancelPending||busy||(fiscalPending&&!ftextDeclined)||customerReceiptOpen||activeModal||categoryModal||priceEdit||lineMenu||giftOffer||cardTerminalPicker||(purchaseOrdersOpen&&!purchaseOrdersMinimized)||barcodeOpen||attendanceOpen||chatOpen||netlinkPanel||Boolean(netlink.voucher)||storeMenu||posTextSizeMenu||dispatchReturn);
+  const scannerBlocked=Boolean(labelBatchOpen||marginOpen||orderSuggestionsOpen||supplierComparisonOpen||cashReturnOpen||internalTransfer==="open"||inventoryOpen||headerMenuOpen||cancelPending||busy||(fiscalPending&&!ftextDeclined)||customerReceiptOpen||activeModal||categoryModal||priceEdit||lineMenu||giftOffer||cardTerminalPicker||(purchaseOrdersOpen&&!purchaseOrdersMinimized)||barcodeOpen||attendanceOpen||chatOpen||netlinkPanel||Boolean(netlink.voucher)||storeMenu||posTextSizeMenu||dispatchReturn);
   const scannerReady=Boolean(data&&data.selectedStoreId===store.id);
   usePosScannerFocus({inputRef:scannerInput,storeId:store.id,ready:scannerReady,blocked:scannerBlocked,request:scanFocusRequest});
 
@@ -430,6 +435,8 @@ const changeAmount=completedChange(paymentMethod,paidNow,transactionId,result.ta
         {operator&&liveAccess?.inventoryPos===true&&<button type="button" className="store-chat-top-button" disabled={data?.selectedStoreId!==store.id||busy||cancelPending||Boolean(fiscalPending)||connectionStatus!=="ONLINE"} onClick={()=>setInventoryOpen(true)}>▣ Αποθήκη</button>}
         {canCreateProduct&&<button type="button" className="store-chat-top-button" data-pos-new-product="" disabled={busy||cancelPending||Boolean(fiscalPending)||connectionStatus!=="ONLINE"} title="Νέο είδος · Πλήρης καρτέλα" onClick={()=>setNewProductOpen({storeId:store.id,api})}>＋ Νέο είδος</button>}
         <span data-invoice-assistant-dock-host=""/>
+        {canOpenSupplierComparison&&<button type="button" className="store-chat-top-button"
+          disabled={busy||cancelPending||Boolean(fiscalPending)} onClick={()=>setSupplierComparisonOpen(true)}>Σύγκριση προμηθευτών</button>}
         <PosOrderSuggestions key={`order-suggestions:${store.id}`} api={api} store={store} operator={operator} open={orderSuggestionsOpen} onOpen={()=>setOrderSuggestionsOpen(true)} onClose={()=>setOrderSuggestionsOpen(false)}/>
         {canPurchaseOrders&&<button type="button" className="store-chat-top-button" onClick={()=>{document.dispatchEvent(new Event("mws:invoice-workspace-restore"));document.dispatchEvent(new Event("mws:invoice-assistant-restore"));setPurchaseOrdersOpen(true)}}>▤ Τιμολόγια / Παραλαβές</button>}
         {tableServiceAvailable&&<button type="button" className="store-chat-top-button table-service-top-button" onClick={()=>setActiveModal("TABLES")}><Wifi size={18}/> Ασύρματη παραγγελιοληψία</button>}
@@ -439,6 +446,10 @@ const changeAmount=completedChange(paymentMethod,paidNow,transactionId,result.ta
         <PosOnlineRadioPlayer key={store.id} api={api} store={store} persistentLauncher/>
       </div></PosHeaderActionsMenu></div>{chatNotice&&<div className="store-chat-in-app-alert" role="alert"><b>💬 Νέο μήνυμα</b><button type="button" onClick={()=>{setChatNotice(null);setChatOpen(true)}}>Άνοιγμα</button><button type="button" aria-label="Κλείσιμο ειδοποίησης" onClick={()=>setChatNotice(null)}>×</button></div>}<span data-online-orders-host="true" style={{display:"inline-flex",alignItems:"center",minHeight:42}}></span>{operator&&<div style={{display:"flex",alignItems:"center",gap:7,padding:"7px 10px",border:"1px solid #ffffff30",borderRadius:10}}><ContactRound size={18}/><div><small style={{display:"block"}}>Χειριστής</small><b>{operator.fullName}</b></div></div>}<div style={{display:"flex",alignItems:"center",gap:5,fontWeight:900,fontSize:12}}>{connectionStatus==="ONLINE"?<Wifi size={17}/>:<WifiOff size={17}/>}<span role="status">{connectionStatus==="ONLINE"?"Συνδεδεμένο":connectionStatus==="OFFLINE"?"Εκτός σύνδεσης":"Έλεγχος σύνδεσης…"}</span></div><div role="status" title="Εκκρεμείς πωλήσεις μόνο σε αυτόν τον υπολογιστή" style={{padding:"5px 8px",border:"1px solid #ffffff30",borderRadius:7,fontWeight:800,fontSize:11,maxWidth:220,overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}}>Ουρά: {offlineQueueRows.length}{offlineQueueRows.length>0?` · ${offlineQueueRows.map(row=>row.id.slice(0,8)).join(", ")}`:""}</div></div><div className="runtime-top-actions"><button type="button" onClick={refreshPos} disabled={refreshing} aria-busy={refreshing} title="Πλήρης ανανέωση POS"><RefreshCw className={refreshing?"is-spinning":""}/>{refreshing?"Ανανέωση…":"Ανανέωση"}</button>{onLogout&&<button onClick={onLogout}><LogOut/>Έξοδος</button>}</div></div>
     </PosCollapsibleHeader>
+    {supplierComparisonOpen&&canOpenSupplierComparison&&
+      <React.Suspense fallback={<p role="status">Άνοιγμα σύγκρισης προμηθευτών…</p>}>
+        <PosSupplierComparison api={api} storeId={store.id} onClose={()=>{setSupplierComparisonOpen(false);requestScanFocus()}}/>
+      </React.Suspense>}
     {purchaseOrdersOpen&&canPurchaseOrders&&<PosPurchaseOrdersModal api={api} store={store} onVisibilityChange={setPurchaseOrdersMinimized} onClose={()=>setPurchaseOrdersOpen(false)}/>}
     {posTextSizeMenu&&<div className="pos-text-size-overlay" onMouseDown={event=>event.target===event.currentTarget&&setPosTextSizeMenu(false)}><section><header><div><small>ΕΜΦΑΝΙΣΗ POS</small><h2>Μέγεθος γραμμάτων</h2><p>Μία ρύθμιση για ολόκληρο το POS.</p></div><button type="button" onClick={()=>setPosTextSizeMenu(false)} aria-label="Κλείσιμο"><X/></button></header><div className="pos-text-size-options"><label>Μέγεθος<select value={posTextSize} onChange={event=>choosePosTextSize(event.target.value)} aria-label="Μέγεθος γραμμάτων">{POS_TEXT_SIZES.map(option=><option key={option.id} value={option.id}>{option.label}</option>)}</select><small>Συντομεύσεις: Κανονικά 12, Μεγάλα 14, Πολύ μεγάλα 16. Αλλάζει μόνο τα γράμματα — όχι τη διάταξη.</small></label></div></section></div>}
     {error&&<div className="store-pos-alert error" role="alert" aria-atomic="true">{error}</div>}{changeNotice&&<div className="pos-change-notice" role="status" aria-live="polite" aria-atomic="true" data-change-phase={changeNotice.phase}><span>ΡΕΣΤΑ</span><strong>{euro(changeNotice.amount)}</strong></div>}
