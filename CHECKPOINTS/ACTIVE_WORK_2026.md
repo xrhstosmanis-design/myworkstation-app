@@ -1,3 +1,11 @@
+## 02/12/2026 — REMOTE #4248 / continuation / AWAITING LAB
+
+PR #4250 synchronized with main; prior full and Windows CI green. Review reproduced frame-age budget extension and corrected total monotonic age including server age and heartbeat wait. Fresh exact-head CI required; physical input/disconnect USER FAIL remains OPEN. Retained existing owner.
+
+## 25/11/2026 — REMOTE #4248 / Ριζαρείου εικόνα LIVE αλλά εντολές FAIL / BEFORE SOURCE
+
+Owner-directed continuation, existing POS-ATTENDED-REMOTE-02 assignment retained. Branch `fix/remote-rizareio-frame-freshness-20261125`, checkpoint `CHECKPOINTS/CHANGES/2026-11-25-remote-rizareio-input.md`. Read-only audit: attended connection 19:42:40Z, DEVICE_STOP 19:48:38Z; no fixed expiry and no proof of manual STOP. Bounded source fix planned for cross-clock frame freshness gate, with fail-closed original input security. Do not touch remote Windows consent or production, no real desktop/finance input. Native CI and physical owner retest required; PASS NOT TESTED.
+
 ## 02/12/2026 — Ενιαία καρτέλα δικαιωμάτων εργαζομένου / AWAITING CI
 
 Από «Προσωπικό & Πρόγραμμα → Εργαζόμενοι → Δικαιώματα» διαχειρίζεσαι POS και Backoffice στην ίδια καρτέλα. Υπάρχει ρητή σύνδεση ήδη καταχωρισμένου λογαριασμού. [Ανάληψη, έλεγχοι και εκκρεμότητες](CHANGES/2026-12-02-workforce-unified-access.md)
