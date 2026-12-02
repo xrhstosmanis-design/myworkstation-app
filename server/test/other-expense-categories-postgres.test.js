@@ -101,7 +101,7 @@ test('native registered expense route binds only active same-company categories 
     const bank=await run(request({paymentSource:'EXTERNAL',paymentMethod:'BANK_TRANSFER'}));
     assert.equal(bank.status,201,bank.data.error);assert.equal(bank.data.expenseCategoryId,'active');
     const bankRows=await db.$queryRaw`SELECT amount,status FROM "BankLedgerEntry" WHERE "sourceTransactionId"=${bank.data.id}`;
-    assert.equal(bankRows.length,1);assert.equal(Number(bankRows[0].amount),-1.25);assert.equal(bankRows[0].status,'PENDING_REVIEW');
+    assert.equal(bankRows.length,1);assert.equal(Number(bankRows[0].amount),-1.25);assert.equal(bankRows[0].status,'CONFIRMED');
     const refund=await run(request({amount:-1.25}));assert.equal(refund.status,201,refund.data.error);assert.equal(refund.data.amount,-1.25);assert.equal(refund.data.expenseCategoryId,'active');
     const uncategorized=await run(request({expenseCategoryId:undefined}));assert.equal(uncategorized.status,201,uncategorized.data.error);assert.equal(uncategorized.data.expenseCategoryId,null);
     const beforeRollback=await counts();denyBinding=true;
