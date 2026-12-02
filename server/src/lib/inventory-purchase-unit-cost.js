@@ -1,8 +1,8 @@
 import {Prisma} from "@prisma/client";
 // Canonical Warehouse base-unit cost, including posted package corrections.
-export const inventoryPurchaseUnitCostSql=()=>Prisma.sql`CASE WHEN d."documentType" IS DISTINCT FROM 'CREDIT_NOTE' THEN COALESCE(
+export const inventoryPurchaseUnitCostSql=(auditSource=Prisma.sql`"StoreOperatorAudit"`)=>Prisma.sql`CASE WHEN d."documentType" IS DISTINCT FROM 'CREDIT_NOTE' THEN COALESCE(
       (SELECT (entry->>'unitCost')::numeric
-       FROM "StoreOperatorAudit" a
+       FROM ${auditSource} a
        CROSS JOIN LATERAL jsonb_array_elements(a."details"->'corrections') entry
        WHERE a."companyId"=d."companyId" AND a."storeId"=d."storeId"
          AND a."eventType"='PURCHASE_HISTORICAL_COST_CORRECTED'
