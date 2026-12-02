@@ -17,14 +17,23 @@ let id=0,buffer='',errors='';const pending=new Map();browser.stderr.on('data',da
 browser.stdio[4].on('data',data=>{buffer+=data;let end;while((end=buffer.indexOf('\0'))>=0){const raw=buffer.slice(0,end);buffer=buffer.slice(end+1);if(!raw)continue;const message=JSON.parse(raw),request=pending.get(message.id);if(request){pending.delete(message.id);clearTimeout(request.timer);message.error?request.reject(Error(JSON.stringify(message.error))):request.resolve(message.result)}}});
 const cdp=(method,params={},sessionId)=>new Promise((resolve,reject)=>{const n=++id,timer=setTimeout(()=>{pending.delete(n);reject(Error(method+' timed out: '+errors))},20000);pending.set(n,{resolve,reject,timer});browser.stdio[3].write(JSON.stringify({id:n,method,params,...(sessionId?{sessionId}:{})})+'\0')});
 const evaluate=async(sessionId,expression)=>{const result=await cdp('Runtime.evaluate',{expression,awaitPromise:true,returnByValue:true},sessionId);assert.equal(result.exceptionDetails,undefined,JSON.stringify(result.exceptionDetails));return result.result.value};
+const searchSelector=JSON.stringify('.ia-modal.set-editor .ia-set-picker input[type="search"]');
 const geometry=[];
 try{
   for(const [width,height] of [[1280,800],[1024,768],[800,600]]){
     const {targetId}=await cdp('Target.createTarget',{url:'about:blank'}),{sessionId}=await cdp('Target.attachToTarget',{targetId,flatten:true});
     await cdp('Emulation.setDeviceMetricsOverride',{width,height,deviceScaleFactor:1,mobile:false},sessionId);
     await cdp('Page.enable',{},sessionId);await cdp('Page.navigate',{url:'file://'+path.join(out,'index.html')},sessionId);
-    await evaluate(sessionId,`(async()=>{const wait=async(fn)=>{for(let i=0;i<120;i++){if(fn())return;await new Promise(r=>setTimeout(r,30))}throw Error('SET fixture did not render')};await wait(()=>[...document.querySelectorAll('.ia-card-tabs button')].some(b=>b.textContent==='SET'));[...document.querySelectorAll('.ia-card-tabs button')].find(b=>b.textContent==='SET').click();await wait(()=>document.querySelector('#ia-set-product-search'));const input=document.querySelector('#ia-set-product-search');Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(input,'VODAFONE');input.dispatchEvent(new Event('input',{bubbles:true}));await wait(()=>document.querySelector('.ia-set-search-results button'))})()`);
-    const view=await evaluate(sessionId,`(()=>{const rect=s=>{const r=document.querySelector(s).getBoundingClientRect();return{x:r.x,y:r.y,width:r.width,height:r.height,bottom:r.bottom}};return{modal:rect('.ia-modal.set-editor'),footer:rect('.ia-modal-actions'),search:rect('#ia-set-product-search'),table:rect('.ia-card-table.composition'),resultCount:document.querySelectorAll('.ia-set-search-results button').length}})()`);
+    await evaluate(sessionId,`(async()=>{
+      const wait=async(fn)=>{for(let i=0;i<120;i++){const result=fn();if(result)return result;await new Promise(r=>setTimeout(r,30))}throw Error('SET fixture did not render')};
+      const tab=await wait(()=>[...document.querySelectorAll('.ia-card-tabs button')].find(button=>button.textContent==='SET'));
+      tab.click();
+      const input=await wait(()=>document.querySelector(${searchSelector}));
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(input,'VODAFONE');
+      input.dispatchEvent(new Event('input',{bubbles:true}));
+      await wait(()=>document.querySelector('.ia-set-search-results button'));
+    })()`);
+    const view=await evaluate(sessionId,`(()=>{const rect=s=>{const r=document.querySelector(s).getBoundingClientRect();return{x:r.x,y:r.y,width:r.width,height:r.height,bottom:r.bottom}};return{modal:rect('.ia-modal.set-editor'),footer:rect('.ia-modal-actions'),search:rect(${searchSelector}),table:rect('.ia-card-table.composition'),resultCount:document.querySelectorAll('.ia-set-search-results button').length}})()`);
     assert.ok(view.modal.x>=0&&view.modal.y>=0&&view.modal.bottom<=height+1&&view.modal.x+view.modal.width<=width+1,'SET modal must fit viewport');
     assert.ok(view.footer.y>=0&&view.footer.bottom<=height+1,'SET actions must remain visible');assert.ok(view.search.height>=48,'Search has a readable touch target');assert.equal(view.resultCount,8);
     const shot=await cdp('Page.captureScreenshot',{format:'png',captureBeyondViewport:false},sessionId);await fs.writeFile(path.join(out,`set-${width}.png`),Buffer.from(shot.data,'base64'));
