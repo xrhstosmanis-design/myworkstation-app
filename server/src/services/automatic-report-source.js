@@ -89,12 +89,16 @@ export async function readAutomaticCashPreviewInTransaction(tx,{actorId,companyI
     const groups=ready?summarizeCashVariances(ownedRows.map(row=>({...row,cashChain:row.terminalPos.toUpperCase().includes(rule.deliveryTerminalPattern.toUpperCase())?"DELIVERY":"STORE"})),settings):null;
     const sourceFingerprint=createHash("sha256").update(JSON.stringify({companyId,storeId,day,frequency,period,configuration,rule,rows})).digest("hex");
     const includeDailyEvidence=frequency==="DAILY";
+    const availableShifts=scheduled&&includeDailyEvidence&&rows.length<=sourceLimit
+      ? ownedRows.filter(row=>row.status==="CLOSED"&&row.companyId===companyId&&row.storeId===storeId&&row.terminalPos?.trim()&&row.closedAt&&new Date(row.closedAt)>=new Date(row.openedAt)&&new Date(row.closedAt)<=now&&Number.isFinite(row.variance))
+        .map(row=>({terminal:row.terminalPos,openedAt:new Date(row.openedAt).toISOString(),variance:row.variance}))
+      : [];
     const paperWindow=ready&&scheduled&&includeDailyEvidence&&configuration.reviewedReconciliation===true
       ? scheduledCashPaperWindow({from:period.from,to:period.to,now,final:requireFinal}):null;
     const reviewedCash=configuration.reviewedReconciliation===true?await readReviewedAutomaticCash(tx,{actorId,companyId,storeId,period,rows:ownedRows,groups,rule,sourceFingerprint,ready,includeDailyEvidence,requireFinal,paperWindow}):null;
     return {kind:`${frequency}_CASH_PREVIEW`,frequency,store,period,ready,holds,dayReadiness,sourceCount:ownedRows.length,
       ...(configuration.reviewedReconciliation===true?{reviewedReconciliation:true,reviewedCash}:{}),
-      complete:rows.length<=sourceLimit,groups,...(frequency==="MONTHLY"?{openingOperatorSummary:ready?summarizeOpeningOperators(groups):null}:{}),sourceFingerprint,generatedAt:new Date(now),
+      complete:rows.length<=sourceLimit,groups,...(availableShifts.length?{availableShifts}:{}),...(frequency==="MONTHLY"?{openingOperatorSummary:ready?summarizeOpeningOperators(groups):null}:{}),sourceFingerprint,generatedAt:new Date(now),
       rule:rule?{mode:rule.mode,deliveryTerminalPattern:rule.deliveryTerminalPattern,carryOverEnabled:rule.carryOverEnabled,posEftposEnabled:rule.posEftposEnabled}:null,
       settingsVersion:settingsVersion??null,employeeLiabilityAdjusted:false,deliveryStatus:"PREVIEW_ONLY",
       // Closure readiness certifies only this shift snapshot, not settlement,
