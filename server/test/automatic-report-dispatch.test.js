@@ -4,7 +4,7 @@ import {dispatchPolicyFingerprint} from '../src/services/automatic-report-dispat
 import {readActivation,ACTIVATION_SERVICE_ID} from '../src/services/automatic-report-activation.js';
 import {createAutomaticReportDispatcher} from '../src/services/automatic-report-dispatch.js';
 import {INVOICE_STOCK_EXCLUSION_REPORT} from '../src/services/automatic-report-kinds.js';
-const NOW='2026-10-22T12:00:00.000Z';
+const NOW='2026-10-22T05:00:00.000Z';
 const control=readActivation({RENDER_SERVICE_ID:ACTIVATION_SERVICE_ID,AUTOMATIC_REPORT_ACTIVATION_CONTROL:JSON.stringify({v:1,serviceId:ACTIVATION_SERVICE_ID,epoch:'11111111-1111-4111-8111-111111111111',issuedAt:'2026-10-19T00:00:00.000Z',notBefore:'2026-10-20T04:00:00.000Z',enabled:true})});
 const scope={companyId:'c',storeId:'s',frequency:'DAILY'};
 function fixture(){
@@ -147,7 +147,7 @@ test('an invoice exclusion reaches six store recipients once and an ambiguous ad
   return [{payload:{orderId:'order1',invoiceNumber:'TEST-123',postedAt:'2026-10-22T11:00:00.000Z',
    stockLineCount:2,excludedLines:[{code:'TEA',description:'Τσάι',quantity:5,unit:'ΤΜΧ'}]}}];
  };
- const dispatcher=createAutomaticReportDispatcher({...h,reportType:INVOICE_STOCK_EXCLUSION_REPORT,clock:()=>NOW,sendMail:async message=>{
+ const dispatcher=createAutomaticReportDispatcher({...h,reportType:INVOICE_STOCK_EXCLUSION_REPORT,clock:()=> '2026-10-22T12:00:00.000Z',sendMail:async message=>{
   assert.match(message.subject,/εκτός αποθήκης/);
   assert.match(message.text,/TEST-123[\s\S]+Τσάι/);
   assert.equal(h.events.at(-1),'commit');
