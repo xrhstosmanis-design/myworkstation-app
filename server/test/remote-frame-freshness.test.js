@@ -8,7 +8,7 @@ test('browser clock skew never changes server-confirmed fresh frame eligibility'
  const gate=createRemoteFrameFreshness({now:()=>browser});
  assert.equal(gate.observe({sequence:1,at:1730000000000},{serverAgeMs:100}),true);
  assert.equal(gate.isFresh(),true);
- browser+=4999;assert.equal(gate.isFresh(),true);
+ browser+=4899;assert.equal(gate.isFresh(),true);
  browser+=1;assert.equal(gate.isFresh(),false);
 });
 
@@ -80,4 +80,12 @@ test('V2 device command freshness is measured only on server clock at dequeue',(
  sessions.command(session,{type:'key',key:'Tab'});
  t+=3200;
  assert.ok(sessions.takeCommands(session)[0].ageMs>=3000);
+});
+
+
+test('frame budget includes age already spent on server before local receipt',()=>{
+ let t=1000;const gate=createRemoteFrameFreshness({now:()=>t});
+ assert.equal(gate.observe({sequence:1},{serverAgeMs:4990}),true);
+ t+=9;assert.equal(gate.isFresh(),true);
+ t+=1;assert.equal(gate.isFresh(),false);
 });
