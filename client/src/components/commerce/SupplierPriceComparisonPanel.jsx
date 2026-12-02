@@ -89,7 +89,7 @@ function ComparisonInvoice({api,storeId,documentId,onClose}){
   </dialog>;
 }
 
-export default function SupplierPriceComparisonPanel({api,storeId,canViewInvoices=false}){
+export default function SupplierPriceComparisonPanel({api,storeId,canViewInvoices=false,pos=false}){
   const [rows,setRows]=useState([]),[loading,setLoading]=useState(true),[error,setError]=useState("");
   const [query,setQuery]=useState(""),[basis,setBasis]=useState("lastCost");
   const [page,setPage]=useState(1);
@@ -139,13 +139,16 @@ export default function SupplierPriceComparisonPanel({api,storeId,canViewInvoice
     setRows([]);setPage(1);setError("");setLoading(true);setSelectedInvoice(null);
     if(!storeId){setLoading(false);return;}
     try{
-      const result=await api(`/api/commerce/supplier-price-comparison?${new URLSearchParams({storeId,comparableOnly:'1'})}`);
+      const path=pos
+        ?`/api/store-pos/stores/${encodeURIComponent(storeId)}/supplier-comparison`
+        :`/api/commerce/supplier-price-comparison?${new URLSearchParams({storeId,comparableOnly:"1"})}`;
+      const result=await api(path);
       if(!Array.isArray(result))throw new Error("Η απάντηση της σύγκρισης δεν ήταν έγκυρη.");
       if(request.current===current)setRows(result);
     }catch(e){if(request.current===current)setError(e.message || "Δεν μπόρεσε να φορτωθεί η σύγκριση.");}
     finally{if(request.current===current)setLoading(false);}
   };
-  useEffect(()=>{load();return()=>{request.current++;};},[storeId]);
+  useEffect(()=>{load();return()=>{request.current++;};},[storeId,pos]);
   const products=useMemo(()=>{
     const groups=new Map();
     rows.forEach(row=>{
@@ -230,7 +233,7 @@ export default function SupplierPriceComparisonPanel({api,storeId,canViewInvoice
   const currentPage=Math.min(page,pages);
   const visible=products.slice((currentPage-1)*PAGE_SIZE,currentPage*PAGE_SIZE);
   return <section className="commerce-box supplier-comparison" aria-label="Σύγκριση Προμηθευτών">
-    <div className="supplier-comparison-head"><div><h3>Σύγκριση Προμηθευτών</h3><p>Κόστος ανά κοινή μονάδα από εγκεκριμένες αγορές του επιλεγμένου καταστήματος.</p></div><div className="supplier-comparison-actions"><button className="commerce-primary" disabled={loading||!storeId} onClick={load}>Ανανέωση σύγκρισης</button><button type="button" disabled={!products.length} onClick={exportExcel}>Excel</button><button type="button" disabled={!products.length} onClick={printComparison}>PDF / Εκτύπωση</button><button type="button" disabled={!products.length||preparingEmail} onClick={prepareEmail}>{preparingEmail?"Ετοιμάζεται το Excel…":"Προετοιμασία email"}</button></div></div>
+    <div className="supplier-comparison-head"><div><h3>Σύγκριση Προμηθευτών</h3><p>Κόστος ανά κοινή μονάδα από εγκεκριμένες αγορές του επιλεγμένου καταστήματος.</p></div><div className="supplier-comparison-actions"><button className="commerce-primary" disabled={loading||!storeId} onClick={load}>Ανανέωση σύγκρισης</button>{!pos&&<button type="button" disabled={!products.length} onClick={exportExcel}>Excel</button>}<button type="button" disabled={!products.length} onClick={printComparison}>PDF / Εκτύπωση</button>{!pos&&<button type="button" disabled={!products.length||preparingEmail} onClick={prepareEmail}>{preparingEmail?"Ετοιμάζεται το Excel…":"Προετοιμασία email"}</button>}</div></div>
     {preparedFile&&<div className="supplier-comparison-actions" role="group" aria-label="Προετοιμασία email σύγκρισης">
       {canShareFile&&<button type="button" onClick={shareComparison}>Κοινοποίηση Excel</button>}
       <button type="button" onClick={()=>downloadComparison(preparedFile)}>Λήψη Excel για επισύναψη</button>
@@ -259,7 +262,7 @@ export default function SupplierPriceComparisonPanel({api,storeId,canViewInvoice
               const documentDate=basis==="lastCost"?supplier.lastPurchaseAt:supplier.bestPurchaseAt;
               const documentLabel=documentNumber||documentId||"—";
               return <tr className={winner?"cheapest":""} key={supplier.supplierId}><td><b>{supplier.supplierName}</b>{winner&&<span className="supplier-comparison-badge">{winners.length>1?"ΙΔΙΑ ΧΑΜΗΛΟΤΕΡΗ ΤΙΜΗ":"ΧΑΜΗΛΟΤΕΡΗ ΤΙΜΗ"}</span>}<p>{supplier.comparablePurchaseCount} {supplier.comparablePurchaseCount===1?"συγκρίσιμο παραστατικό":"συγκρίσιμα παραστατικά"}</p>{supplier.excludedPurchaseCount>0&&<p className="supplier-comparison-warning">{supplier.excludedPurchaseCount} {supplier.excludedPurchaseCount===1?"παραστατικό":"παραστατικά"} εκτός σύγκρισης</p>}</td><td><span className="supplier-comparison-price">{money(supplier.lastCost)}</span>{supplier.reason&&<p className="supplier-comparison-warning">{supplier.reason}</p>}{supplier.normalizationNote&&<p>{supplier.normalizationNote}</p>}</td><td className="supplier-comparison-price">{money(supplier.bestCost)}</td><td>
-                {canViewInvoices&&documentId
+                {!pos&&canViewInvoices&&documentId
                   ? <button type="button" onClick={()=>setSelectedInvoice({documentId,storeId})}>{documentLabel}</button>
                   : <b>{documentLabel}</b>}
                 <p>{date(documentDate)}</p>
@@ -270,7 +273,7 @@ export default function SupplierPriceComparisonPanel({api,storeId,canViewInvoice
         })}</div>{pages>1&&<nav className="supplier-comparison-pages" aria-label="Σελίδες σύγκρισης"><button disabled={currentPage===1} onClick={()=>setPage(currentPage-1)}>Προηγούμενη</button><span>Σελίδα {currentPage} / {pages}</span><button disabled={currentPage===pages} onClick={()=>setPage(currentPage+1)}>Επόμενη</button></nav>}</>}
     </div>
     <div className="supplier-comparison-footer">Η τελευταία αγορά μπορεί να έχει διαφορετική ημερομηνία ανά προμηθευτή. Η ιστορική τιμή δεν αποτελεί σημερινή προσφορά. Το κόστος προκύπτει από τις καταγεγραμμένες καθαρές αξίες μετά τις εκπτώσεις και τις καταγεγραμμένες μετατροπές συσκευασίας. Ελλιπή στοιχεία μένουν εκτός σύγκρισης.</div>
-    {canViewInvoices&&selectedInvoice?.storeId===storeId&&<ComparisonInvoice
+    {!pos&&canViewInvoices&&selectedInvoice?.storeId===storeId&&<ComparisonInvoice
       key={selectedInvoice.documentId} api={api} storeId={storeId} documentId={selectedInvoice.documentId} onClose={()=>setSelectedInvoice(null)}
     />}
   </section>;

@@ -75,6 +75,7 @@ router.get("/bootstrap",async(req,res,next)=>{
       ruleDefinitions:WORKFORCE_RULE_DEFINITIONS,ruleSeverities:WORKFORCE_RULE_SEVERITIES,shiftCategories:WORKFORCE_SHIFT_CATEGORIES,
       moduleStates:moduleStates.states,
       capabilities:{
+        posSupplierComparisonManagement:!req.user?.staffAccess&&["SUPER_ADMIN","OWNER","ADMIN"].includes(req.user?.role),
         chatInvitations:mayInviteToChat(req.user),employeeCreate:true,employeeUpdate:true,roleManagement:true,multiStoreAccess:true,
         rulesManagement,shiftTemplateManagement:true,migrationPreview:true,migrationApply:isSuperAdmin(req.user)
       },
