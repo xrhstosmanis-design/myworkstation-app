@@ -31,7 +31,7 @@ test('missing document, image-only, unavailable, invalid and reversed data canno
 });
 test('reader is bounded/read-only, one owned aggregate across periods, unavailable source remains explicit',async()=>{
  const calls=[],db={$queryRaw:async(strings,...values)=>{calls.push({sql:strings.join(''),values});return [doc]}};
- const checks=await readCashExpenseEvidence(db,{companyId:'c',storeId:'s'},[row,{...row,id:'second'},{...row,id:'sale',type:'SALE_CASH'}]);assert.equal(checks.length,2);assert(checks.every(c=>c.status==='MATCHED'));assert.equal(calls.length,1);assert.deepEqual(calls[0].values.slice(-3),['c','s',['doc']]);assert(!/INSERT|UPDATE|DELETE/.test(calls[0].sql));
+ const checks=await readCashExpenseEvidence(db,{companyId:'c',storeId:'s'},[row,{...row,id:'second'},{...row,id:'sale',type:'SALE_CASH'}]);assert.equal(checks.length,2);assert(checks.every(c=>c.status==='MATCHED'));assert.equal(calls.length,1);assert.deepEqual(calls[0].values.slice(-4),['c','s',['doc'],[]]);assert(!/INSERT|UPDATE|DELETE/.test(calls[0].sql));
  const fail=await readCashExpenseEvidence({$queryRaw:async()=>{throw Error('missing table')}},{companyId:'c',storeId:'s'},[row]);assert.equal(fail[0].status,'SOURCE_UNAVAILABLE');
  assert.equal((await readCashExpenseEvidence(db,{storeId:'s'},[row]))[0].status,'SOURCE_UNAVAILABLE');
 });
@@ -69,4 +69,13 @@ test('actual daily report leaves selected-period expense totals intact while rea
  const deps={router:{get:(_path,fn)=>{handler=fn}},route:fn=>fn,prisma:dailyDb,assertStoreAccess:()=>{},ownedStore:async()=>({id:'s'}),reportDateSchema:{parse:x=>x},resolveCashReportPeriod:()=>({from:'2026-10-01',to:'2026-10-01'}),ensurePosSaleSafetySchema:async()=>{},cashControlRule:async()=>({mode:'FULL'}),normalize:x=>x,money:v=>Number(v||0),readCashExpenseEvidence,buildKatShiftReconciliation:()=>({status:'AGREEMENT'})};
  new Function(...Object.keys(deps),source.slice(start,end).replace(/^export /gm,''))(...Object.values(deps));let result;await handler({params:{storeId:'s'},query:{date:'2026-10-01'},user:{companyId:'c'}},{json:x=>{result=x}});
  assert.equal(result.totals.expenses,31);assert.equal(result.totals.variance,-5);assert.equal(result.expenseChecks[0].documentPaymentTotal,124);assert.equal(result.expenseChecks[0].cashPaymentTotal,31);assert.equal(result.expenseChecks[0].externalPaymentTotal,93);assert(!result.alerts.some(x=>x.type==='AMOUNT_MISMATCH'));assert.equal(result.coverageStatus,'PROVISIONAL');
+});
+
+test('a unique direct invoice payment link is used without an attachment, with ambiguous links held',async()=>{
+ const payment={...row,type:'SUPPLIER_PAYMENT',purchaseDocumentId:null};
+ const linked={...doc,paymentTransactionId:payment.id};
+ const db={$queryRaw:async strings=>strings.join("").includes("to_regclass")?[{available:true}]:[linked]};
+ assert.equal((await readCashExpenseEvidence(db,{companyId:'c',storeId:'s'},[payment]))[0].status,'MATCHED');
+ db.$queryRaw=async strings=>strings.join('').includes('to_regclass')?[{available:true}]:[linked,{...linked,id:'other'}];
+ assert.equal((await readCashExpenseEvidence(db,{companyId:'c',storeId:'s'},[payment]))[0].status,'SOURCE_UNAVAILABLE');
 });

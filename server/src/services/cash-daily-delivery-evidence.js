@@ -5,6 +5,8 @@ const sources={
   OPENING_CASH:'Άνοιγμα ταμείου',
   CLOSING_CASH:'Κλείσιμο ταμείου',
   POS:'POS',
+  EXPENSE:'Κίνηση εξόδου',
+  BANK_DEPOSIT:'Καταχώριση τραπεζικής κατάθεσης',
   EFTPOS:'EFTPOS',
   PREPAID:'Προπληρωμένες κάρτες'
 };
@@ -15,6 +17,9 @@ const issues={
   AMBIGUOUS_MATCH:'Περισσότερες από μία πιθανές αντιστοιχίσεις',
   NO_MATCHING_RECORDED_MOVEMENT:'Χρειάζεται αντιστοίχιση με κίνηση',
   REPEATED_LINE_MATCH:'Πολλαπλές γραμμές αντιστοιχούν στην ίδια κίνηση',
+  OKTO_SOURCE_UNAVAILABLE:'Λείπει η αντίστοιχη κίνηση OKTO για διασταύρωση',
+  BANK_PROOF_UNVERIFIED:'Λείπει επιβεβαιωμένο ποσό τραπεζικού αποδεικτικού',
+  BANK_PROOF_DIFFERS:'Διαφορά στο τραπεζικό αποδεικτικό',
   OTHER:'Χρειάζεται έλεγχος συνημμένου'
 };
 const count=z.number().int().nonnegative().safe();
@@ -25,10 +30,10 @@ const issueCounts=z.array(z.object({
 }).strict()).max(Object.keys(issues).length);
 const comparisons=z.array(z.object({
   kind:z.enum(Object.keys(sources)),
-  status:z.enum(['MATCHED','EFTPOS_TOTAL_DIFFERS','NETLINK_SUBTOTAL_COMPARISON']),
+  status:z.enum(['MATCHED','EFTPOS_TOTAL_DIFFERS','POS_TOTAL_DIFFERS','NETLINK_SUBTOTAL_COMPARISON','OKTO_EXPENSE_CORROBORATION','BANK_PROOF_MATCHED','BANK_PROOF_DIFFERS']),
   amountCents:cents,
   recordedAmountCents:cents
-}).strict()).max(30);
+}).strict().refine(item=>item.status!=='BANK_PROOF_DIFFERS'||Number.isSafeInteger(item.amountCents-item.recordedAmountCents))).max(30);
 const notebookSectionSchema=z.object({
   firstLine:count.min(1).max(60),
   lastLine:count.min(1).max(60),
@@ -86,10 +91,11 @@ export function projectDailyCashEvidence(paper,netlink,sessionIds){
     const shift=shifts.get(item.sessionId);
     if(item.status==='UNRESOLVED')addIssue(shift?.unresolved??unassigned,item.reason);
     if(!shift||!Object.hasOwn(sources,item.kind)||!Number.isSafeInteger(item.amountCents))continue;
-    const status=item.status==='MATCHED'&&['SHIFT_TOTAL','SHIFT_BOUNDARY'].includes(item.evidenceBasis)
+    const ledgerMatch=['EXPENSE','BANK_DEPOSIT'].includes(item.kind)&&item.evidenceBasis==='LEDGER_TRANSACTION';
+    const status=item.status==='MATCHED'&&(['SHIFT_TOTAL','SHIFT_BOUNDARY'].includes(item.evidenceBasis)||ledgerMatch)
       ?'MATCHED':item.reason;
-    if(!['MATCHED','EFTPOS_TOTAL_DIFFERS','NETLINK_SUBTOTAL_COMPARISON'].includes(status))continue;
-    const recordedAmountCents=status==='MATCHED'?item.amountCents:item.recordedAmountCents;
+    if(!['MATCHED','EFTPOS_TOTAL_DIFFERS','POS_TOTAL_DIFFERS','NETLINK_SUBTOTAL_COMPARISON','OKTO_EXPENSE_CORROBORATION','BANK_PROOF_MATCHED','BANK_PROOF_DIFFERS'].includes(status))continue;
+    const recordedAmountCents=['MATCHED','OKTO_EXPENSE_CORROBORATION'].includes(status)?item.amountCents:item.recordedAmountCents;
     if(!Number.isSafeInteger(recordedAmountCents))continue;
     if(shift.comparisons.length===30){shift.omittedComparisons++;continue;}
     shift.comparisons.push({kind:item.kind,status,amountCents:item.amountCents,recordedAmountCents});
@@ -142,9 +148,9 @@ export function dailyCashEvidenceText(evidence,report){
     for(const section of notebookByShift.get(shift.sessionId)??[])lines.push(...notebookSectionText(section));
     if(shift.unresolved.length)lines.push('Εκκρεμεί: '+issueText(shift.unresolved));
     for(const item of shift.comparisons){
-      const source=item.status==='NETLINK_SUBTOTAL_COMPARISON'?'Ονομαστική αξία Netlink':sources[item.kind];
+      const source=item.status.startsWith('BANK_PROOF_')?'Τραπεζικό αποδεικτικό':item.status==='OKTO_EXPENSE_CORROBORATION'?'Καταχωρισμένο έξοδο OKTO':item.status==='NETLINK_SUBTOTAL_COMPARISON'?'Ονομαστική αξία Netlink':sources[item.kind];
       lines.push(source+' · συνημμένο '+money(item.amountCents)+' · καταγεγραμμένο '+money(item.recordedAmountCents)
-        +(item.status==='MATCHED'?' · συμφωνεί':item.status==='EFTPOS_TOTAL_DIFFERS'?' · Χρειάζεται έλεγχο με το αναλυτικό.':' · εκκρεμεί διασταύρωση'));
+        +(item.status==='BANK_PROOF_MATCHED'?' · συμφωνεί με την κατάθεση':item.status==='BANK_PROOF_DIFFERS'?' · διαφορά ποσού '+money(item.amountCents-item.recordedAmountCents):item.status==='OKTO_EXPENSE_CORROBORATION'?' · συμφωνεί με την εγγραφή εξόδου':item.status==='MATCHED'?(item.kind==='BANK_DEPOSIT'?' · συμφωνεί με την εγγραφή ταμείου':' · συμφωνεί'):['POS_TOTAL_DIFFERS','EFTPOS_TOTAL_DIFFERS'].includes(item.status)?' · Χρειάζεται έλεγχο με το αναλυτικό.':' · εκκρεμεί διασταύρωση'));
     }
     if(shift.omittedComparisons)lines.push('Πρόσθετες συγκρίσεις στο BackOffice: '+shift.omittedComparisons);
     if(shift.netlink?.completedCount&&shift.netlink.amountCents!==null){
