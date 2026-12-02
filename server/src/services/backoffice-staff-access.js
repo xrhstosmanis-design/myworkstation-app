@@ -93,6 +93,8 @@ export async function enforceBackofficeStaff(db,req,res){
   if(workforce&&(workforce[1]!==user.companyId||workforce[2]!==storeId))throw staffError();
   const chatRead=path.match(/^\/api\/store-chat\/stores\/([^/]+)\/messages(?:\/search|\/[^/]+\/attachment)?$/);
   if(chatRead&&(chatRead[1]!==storeId||path.endsWith('/attachment')&&req.query?.download==='1'))throw staffError();
+  const promotionAnalytics=path.match(/^\/api\/promotion-analytics\/stores\/([^/]+)$/);
+  if(promotionAnalytics&&promotionAnalytics[1]!==storeId)throw staffError();
   const nativeStoreRead=path.match(/^\/api\/(?:video-admin|production-printers)\/stores\/([^/]+)$/);
   if(nativeStoreRead&&nativeStoreRead[1]!==storeId)throw staffError();
   const online=path.match(/^\/api\/public\/kat\/backoffice-managed\/stores\/([^/]+)\/orders$/);
@@ -149,6 +151,7 @@ export async function enforceBackofficeStaff(db,req,res){
   return true;
 }
 function modulesForCapability(capability){
+ if(capability==='promotions.advanced.read')return ['OFFERS_ADVANCED'];
  if(slowStockCapabilities.includes(capability))return ['LOW_VALUE_PRODUCTS'];
  if(capability===negativeMarginCapability||operationalFinancialCapabilities.includes(capability))return ['INVENTORY'];
  const passive=finalPassiveStoreActions.find(action=>action.key===capability);if(passive)return [...passive.modules];

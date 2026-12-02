@@ -1,3 +1,4 @@
+import AdvancedPromotionAnalytics from '../commerce/AdvancedPromotionAnalytics.jsx';
 import NativePromotionAnalysis from "../commerce/NativePromotionAnalysis.jsx";
 import {greeceDateTimeInput,greeceDateTimeToIso} from "../../../../shared/greece-time.mjs";
 import React,{useEffect,useMemo,useState} from "react";
@@ -12,6 +13,10 @@ export default function PlatformPromotionCenter(){
   const [catalog,setCatalog]=useState({rows:[],categories:[],subcategories:[]}),[promotionList,setPromotionList]=useState([]),[analysis,setAnalysis]=useState({items:[],totals:{}}),[targets,setTargets]=useState([]),[query,setQuery]=useState(""),[category,setCategory]=useState(""),[subcategory,setSubcategory]=useState("");
   const [products,setProducts]=useState([]),[giftProducts,setGiftProducts]=useState([]),[stores,setStores]=useState([]),[type,setType]=useState("LEAFLET"),[offerMode,setOfferMode]=useState("DISCOUNT_PERCENT"),[discount,setDiscount]=useState("10"),[discountAmount,setDiscountAmount]=useState("0.50"),[offerPrice,setOfferPrice]=useState(""),[saleQty,setSaleQty]=useState("1"),[bonusQty,setBonusQty]=useState("1"),[validFrom,setValidFrom]=useState(localNow()),[validUntil,setValidUntil]=useState("");
   const [efoodStoreIds, setEfoodStoreIds] = useState([]);
+  const [analyticsOpen,setAnalyticsOpen]=useState(false);
+  const [analyticsStoreId,setAnalyticsStoreId]=useState("");
+  const analyticsStores=targets.flatMap(company=>(company.stores||[]).map(store=>({...store,companyName:company.name})));
+  const analyticsStore=analyticsStores.find(store=>store.id===analyticsStoreId);
   const [efoodStoreId, setEfoodStoreId] = useState("");
   const efoodStores = targets.flatMap(company =>
     (company.stores || []).filter(store => efoodStoreIds.includes(store.id))
@@ -55,6 +60,18 @@ export default function PlatformPromotionCenter(){
   const toggleVisible=()=>setProducts(visibleAll?products.filter(id=>!(catalog.rows||[]).some(r=>r.id===id)):[...new Set([...products,...(catalog.rows||[]).map(r=>r.id)])]);
   const launcher=toolbar?createPortal(<button onClick={()=>setOpen(true)}><Gift/>Προσφορές & Δώρα</button>,toolbar):null;
   return <>{launcher}{open&&<div className="platform-promo-overlay"><section className="platform-promo-modal"><header><div><small>SUPER ADMIN</small><h2>Κεντρικές Προσφορές & Δώρα</h2><p>Επίλεξε προϊόντα και ακριβώς τα καταστήματα όπου θα ισχύει η ενέργεια.</p></div><button onClick={()=>setOpen(false)}><XCircle/></button></header>{error&&<div className="pp-alert error">{error}</div>}{done&&<div className="pp-alert success">{done}</div>}
+    <div className="pp-controls">
+      <button type="button" aria-expanded={analyticsOpen} onClick={()=>setAnalyticsOpen(value=>!value)}>Προηγμένες αναλύσεις προσφορών</button>
+    </div>
+    {analyticsOpen&&<section>
+      <label>Κατάστημα αναφοράς
+        <select value={analyticsStoreId} onChange={event=>setAnalyticsStoreId(event.target.value)}>
+          <option value="">Επιλογή καταστήματος</option>
+          {analyticsStores.map(store=><option key={store.id} value={store.id}>{store.companyName} · {store.name}</option>)}
+        </select>
+      </label>
+      {analyticsStore&&<AdvancedPromotionAnalytics key={analyticsStore.id} api={api} storeId={analyticsStore.id} storeName={analyticsStore.name}/>}
+    </section>}
     <div className="pp-controls">
       <label>Κατάστημα για Excel efood
         <select value={efoodStoreId} onChange={event => setEfoodStoreId(event.target.value)}>

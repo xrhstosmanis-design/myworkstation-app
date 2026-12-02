@@ -35,8 +35,10 @@ test('promotion analytics HTTP denies operators, delegated access, disabled modu
   let user;
   let reads = 0;
   let exports = 0;
+  let revoked = false;
+  let staffGrant;
   const report = {companyId:store.companyId,storeId:store.id,items:[]};
-  app.use((req,_res,next)=>{req.user=user;next()});
+  app.use((req,_res,next)=>{req.user=user;req.staffGrant=staffGrant;next()});
   app.use(createPromotionAnalyticsRouter({
     db:{store:{findFirst:async ({where})=>{
       assert.deepEqual(where,{id:store.id,companyId:store.companyId,active:true});
@@ -56,6 +58,12 @@ test('promotion analytics HTTP denies operators, delegated access, disabled modu
       reads++;
       return report;
     },
+    verifyStaff:async (_db,req,storeId,capability)=>{
+      if (!req.user.staffAccess) return;
+      assert.equal(storeId,store.id);
+      assert.equal(capability,'promotions.advanced.read');
+      if (revoked) throw Object.assign(new Error('Revoked'),{status:403});
+    },
     exportReport:async (value,format)=>{
       assert.equal(value,report);
       assert.equal(format,'xlsx');
@@ -71,15 +79,24 @@ test('promotion analytics HTTP denies operators, delegated access, disabled modu
   try{
     user = {role:'OWNER',companyId:'tenant'};
     assert.equal((await call()).status,200);
-    user = {role:'ADMIN',companyId:'tenant'};
+    user = {role:'SUPER_ADMIN',companyId:'tenant'};
     assert.equal((await call()).status,200);
     user = {role:'MANAGER',companyId:'tenant'};
+    assert.equal((await call()).status,403);
+    user = {role:'MANAGER',companyId:'tenant',storeId:store.id,staffAccess:true};
+    staffGrant = {capability:'promotions.read'};
+    assert.equal((await call()).status,403);
+    staffGrant = {capability:'promotions.advanced.read'};
     const exportResponse = await call('store','&format=xlsx');
     assert.equal(exportResponse.status,200);
     assert.deepEqual(await exportResponse.json(),{filename:'report.xlsx'});
     assert.match(exportResponse.headers.get('cache-control'),/no-store/);
     assert.equal((await call('store','&format=csv')).status,400);
-    assert.equal((await call('other')).status,404);
+    assert.equal((await call('other')).status,403);
+    revoked = true;
+    assert.equal((await call()).status,403);
+    revoked = false;
+    staffGrant = undefined;
     user = {role:'OWNER',companyId:'other'};
     assert.equal((await call()).status,404);
     user = {role:'OWNER',companyId:'tenant',isSuperAdmin:true,supportContext:{companyId:'tenant',storeId:'other'}};
@@ -91,7 +108,7 @@ test('promotion analytics HTTP denies operators, delegated access, disabled modu
     user = {role:'OWNER',companyId:'tenant'};
     active = false;
     assert.equal((await call('store','&format=xlsx')).status,403);
-    assert.equal(reads,3);
+    assert.equal(reads,4);
     assert.equal(exports,1);
   }finally{
     await new Promise(resolve=>server.close(resolve));
