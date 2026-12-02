@@ -13358,9 +13358,9 @@ Local Node24.19.0:8/8 focused diagnostic tests PASS, including real local HTTP40
 
 **Υπόλοιπο / όρια PASS:** Πλήρης αποδοχή προαιρετικών modules, gates και αδειοδότηση/χρέωση.
 
-**Υπεύθυνη σελίδα / branch:** Έλεγχος ανά ανεξάρτητο module
+**Υπεύθυνη σελίδα / branch:** Νο 30 / `feat/optional-advanced-promotion-analysis` για OFFERS_ADVANCED
 
-**Ανάληψη (χρόνος / ακριβές scope / checkpoint / PR):** Διατήρηση παλιάς ανάθεσης όπου υπάρχει· νέα καταγραφή εκκρεμεί.
+**Ανάληψη (χρόνος / ακριβές scope / checkpoint / PR):** 02/12/2026 · Ανάθεση μόνο για τις Προηγμένες Αναλύσεις Προσφορών. [Πεδίο και δοκιμές](../../CHECKPOINTS/CHANGES/2026-12-02-optional-advanced-promotion-analysis-claim.md).
 
 **Ολοκλήρωση (χρόνος / scope / τεκμήριο / PR / CI / revision):** Βλέπε υπάρχοντα τεκμήρια PASS· κάθε νέο αποτέλεσμα καταγράφεται εδώ.
 
