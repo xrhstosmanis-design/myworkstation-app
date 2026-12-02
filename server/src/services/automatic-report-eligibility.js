@@ -18,7 +18,7 @@ import {lockAutomaticReportBoundary} from './automatic-report-lock-boundary.js';
 import {automaticReportConfigurationSchema,monthlyTurnoverDefault} from './automatic-report-settings.js';
 import {cashPreviewPeriod,completedReportPeriod,reportScheduleAllows} from './automatic-report-policy.js';
 import {readAutomaticCashPreviewInTransaction} from './automatic-report-source.js';
-import {buildAutomaticCashPayload,buildDailyCashMorningNotice} from './automatic-report-cash-payload.js';
+import {buildAutomaticCashPayload} from './automatic-report-cash-payload.js';
 import {activationAllows} from './automatic-report-activation.js';
 import {reportRecipientAuthority} from './automatic-report-administrator-authorization.js';
 
@@ -63,7 +63,6 @@ export function createAutomaticReportEligibilityReader({activationProvider,persi
   const scope=automaticReportScopeInput(raw);now=iso(now);
   const final=scope.stage==='FINAL';
   const twoPhase=env.CASH_TWO_PHASE_DAILY_EMAIL==='true';
-  const canSendMorningNotice=twoPhase&&!final&&!nonCash&&scope.frequency==='DAILY';
   if(final&&(nonCash||!twoPhase))hold();
   if(eventReport&&!automaticReportEventLifecycleReady(env)||invoice&&!invoiceStockExclusionLifecycleReady(env)||monthlyInventory&&!monthlyInventorySummaryLifecycleReady(env))hold();
   if((supplier||monthlyInventory)&&scope.frequency!=='MONTHLY'||eventReport&&scope.frequency!=='EVENT'||!eventReport&&scope.frequency==='EVENT')hold();
@@ -86,9 +85,8 @@ export function createAutomaticReportEligibilityReader({activationProvider,persi
   const [settings]=await tx.$queryRaw`SELECT "configurationJson","version" FROM "AutomaticReportSettings" WHERE "companyId"=${scope.companyId} AND "storeId"=${scope.storeId} FOR SHARE NOWAIT`;
   if(!nonCash&&(!settings||!Number.isSafeInteger(settings.version)||settings.version<1))hold();
   const configuration=settings?automaticReportConfigurationSchema.parse(settings.configurationJson):null;
-  if(!nonCash&&!configuration.terminals.length&&
-     !(canSendMorningNotice&&configuration.deliverySchedules?.cashDaily?.enabled===true))hold();
-  if(final?configuration.deliverySchedules?.cashDaily?.enabled===false:!reportScheduleAllows(new Date(now),reportType,scope.frequency,configuration))hold();
+  if(!nonCash&&!configuration.terminals.length)hold();
+  if(!reportScheduleAllows(new Date(now),reportType,scope.frequency,configuration))hold();
   const authorization=await persistence.readLockedDispatchAuthorization(tx,{companyId:scope.companyId,storeId:scope.storeId,now,activation:control,...(nonCash?{reportType}:{})});
   const {policy,grant,recipients}=authorization||{};
   if(!policy||!grant||!Array.isArray(recipients)||!recipients.length||recipients.length>AUTOMATIC_REPORT_RECIPIENT_LIMIT||policy.dispatchEnabled!==true||policy.allowsProvisional!==true||grant.active!==true||grant.revokedAt||principal?.role!=='SUPER_ADMIN'||principal.id!==grant.principalId||String(principal.sessionVersion)!==String(grant.principalSessionVersion)||policy.lifecycleGeneration!==lifecycle.generation||grant.lifecycleGeneration!==lifecycle.generation||!policy.allowedFrequencies?.includes(scope.frequency)||!grant.allowedFrequencies?.includes(scope.frequency))hold();
@@ -130,9 +128,9 @@ export function createAutomaticReportEligibilityReader({activationProvider,persi
   const settingsVersion=nonCash?safe(policy.revision):settings.version;
   const automaticPapers=!nonCash&&scope.frequency==='DAILY'&&configuration.automaticPaperReading===true
    ? {actorId:principal.id,generation:lifecycle.generation,from,to,now,...(final?{stage:'FINAL'}:{})}:null;
-  if(final&&automaticPapers&&inspectPapers&&recipients.some(({recipient,consent})=>{
+  if(automaticPapers&&inspectPapers&&recipients.some(({recipient,consent})=>{
    const authority=reportRecipientAuthority(recipient,consent,{generation:lifecycle.generation,principalId:principal.id});
-   return authority&&typeof recipient.email==='string'&&morningRecipients.has(recipient.email.trim().toLowerCase())&&
+   return authority&&typeof recipient.email==='string'&&(!final||morningRecipients.has(recipient.email.trim().toLowerCase()))&&
     consent.allowedFrequencies.includes('DAILY')&&authority.authorizedAt>=control.issuedAt&&authority.authorizedAt<=now&&
     (authority.basis==='SUPER_ADMIN'?periodAfterAuthorization(authority.authorizedAt):from>=authority.authorizedAt&&iso(recipient.verifiedAt)<=now);
   }))return {automaticPapers};
@@ -149,11 +147,8 @@ export function createAutomaticReportEligibilityReader({activationProvider,persi
   else{
    const preview=await readAutomaticCashPreviewInTransaction(tx,{actorId:principal.id,companyId:scope.companyId,storeId:scope.storeId,day:period.fromDay,frequency:scope.frequency,configuration,settingsVersion:settings.version,now:new Date(now),requireFinal:final,scheduled:true});
    const reviewed=preview.reviewedCash;
-   const needsNotice=canSendMorningNotice&&(preview.sourceReadiness==='HOLD'||preview.complete===false||reviewed?.status==='HOLD');
-   // A notice contains no reviewed evidence. A failed review can have no
-   // receipt, but a receipt with a stale generation must still stop delivery.
-   if(configuration.reviewedReconciliation===true&&reviewed?.generation!==lifecycle.generation&&
-      !(needsNotice&&reviewed?.status==='HOLD'&&reviewed.generation===undefined&&reviewed.report===null))hold();
+   if(dailyCash&&(preview.sourceReadiness!=='READY'||preview.complete!==true||reviewed?.status==='HOLD'))hold();
+   if(configuration.reviewedReconciliation===true&&reviewed?.generation!==lifecycle.generation)hold();
    if (includesScheduledMonthlyTurnover(scope,env,configuration)) {
      const turnoverScope = {
        companyId: scope.companyId,
@@ -171,7 +166,7 @@ export function createAutomaticReportEligibilityReader({activationProvider,persi
    if(scope.frequency==='MONTHLY')preview.negativeMarginMonthly=await readMonthlyNegativeMarginSupplement(tx,{companyId:scope.companyId,storeId:scope.storeId,fromDay:preview.period.fromDay,toDay:preview.period.toDay,now:new Date(now)});
    if(scope.frequency==='MONTHLY')preview.slowStockMonthly=await readMonthlySlowStockSupplement(tx,{companyId:scope.companyId,storeId:scope.storeId,fromDay:preview.period.fromDay,toDay:preview.period.toDay,now:new Date(now)});
    const args={preview,companyId:scope.companyId,storeId:scope.storeId,settingsVersion:settings.version};
-   payload=needsNotice?buildDailyCashMorningNotice(args):buildAutomaticCashPayload(args);
+   payload=buildAutomaticCashPayload(args);
   }
   if(payload.period.from!==from||payload.period.to!==to||(payload.financialFinality==='FINAL')!==final)hold();
   // Re-read activation after source work as well as independently at every start.
@@ -189,7 +184,7 @@ export function createAutomaticReportEligibilityReader({activationProvider,persi
    authorities[recipient.email]={basis:authority.basis,mailboxVerified:!!recipient.verifiedAt};
   }
   if(!eligible.length)hold();
-  return {scope,now,payload,inputs:eligible,activation:control,authorities,automaticPapers:twoPhase&&scope.frequency==='DAILY'&&!final?null:automaticPapers};
+  return {scope,now,payload,inputs:eligible,activation:control,authorities,automaticPapers};
  }
  const reader=async({tx,companyId,storeId,input,now})=>{
   const current=await context(tx,{companyId,storeId,frequency:input.frequency,...(input.eventId?{eventId:input.eventId}:{}),...(input.stage==='FINAL'?{stage:'FINAL',periodFrom:input.periodFrom,periodTo:input.periodTo}:{})},now);
