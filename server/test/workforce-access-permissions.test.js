@@ -163,7 +163,7 @@ test("POS central editor bounds patches, ignores unlinked stores and preserves o
     const {PrismaClient}=await import("@prisma/client");
     const db=new PrismaClient();
     try{
-      await db.$transaction(async tx=>exercise({$queryRaw:tx.$queryRaw.bind(tx),$transaction:fn=>fn(tx)},
+      await db.$transaction(async tx=>exercise({$queryRaw:tx.$queryRaw.bind(tx),$executeRaw:tx.$executeRaw.bind(tx),$transaction:fn=>fn(tx)},
         sql=>tx.$executeRawUnsafe(sql)),{timeout:25000});
     }finally{await db.$disconnect();}
     return;
