@@ -4,7 +4,7 @@ import {readNetlinkNativeEvidence} from '../integrations/netlink/paid-native-evi
 import {netlinkCheckoutTerminal} from '../integrations/netlink/paid-checkout-readiness.js';
 import {recordNetlinkVoucherDelivery} from '../integrations/netlink/voucher-delivery.js';
 import {readReviewedRecoveryAccess} from '../integrations/netlink/paid-recovery-access.js';
-import {createNetlinkPaidRecovery,recoveryFingerprint} from '../integrations/netlink/paid-recovery.js';
+import {createNetlinkPaidRecovery,readReversedRecoveryIds,recoveryFingerprint} from '../integrations/netlink/paid-recovery.js';
 import {Router} from 'express';
 import {z} from 'zod';
 import {createNetlinkPaidStore} from '../integrations/netlink/paid-issuance-store.js';
@@ -29,7 +29,9 @@ export function createPaidNetlinkRouter({db,provider,storeFor,prepareCheckout}){
  router.get('/issuance-intents',async(req,res,next)=>{try{
   res.set('Cache-Control','no-store');const tenant=await scope(req,req.query),isPos=storeOperator(req.user,tenant);
   const shared=isPos&&!privileged(req.user)?await readReviewedRecoveryAccess(db,tenant,req.user.id):[];
-  res.json({items:await store.list(tenant,privileged(req.user)?null:req.user.id,shared.map(x=>x.requestId)),canAuthorizeRecovery:privileged(req.user),canReprintIssued:privileged(req.user),canCompleteReviewedRecovery:privileged(req.user)||isPos,recoveryStationId:privileged(req.user)?(await recovery.reviewContext(tenant).catch(()=>null))?.stationId||null:null,recoveryEnabled:process.env.NETLINK_ENABLE_PAID_RECOVERY==='true'});
+  const items=(await store.list(tenant,privileged(req.user)?null:req.user.id,shared.map(x=>x.requestId))).filter(item=>item.status!=='CANCELLED_UNISSUED');
+  const reversed=new Set(await readReversedRecoveryIds(db,tenant,items.filter(item=>item.status==='RECOVERY_READY').map(item=>item.requestId)));
+  res.json({items:items.map(item=>({...item,reversed:reversed.has(item.requestId),canArchive:privileged(req.user)&&reversed.has(item.requestId)})),canAuthorizeRecovery:privileged(req.user),canReprintIssued:privileged(req.user),canCompleteReviewedRecovery:privileged(req.user)||isPos,recoveryStationId:privileged(req.user)?(await recovery.reviewContext(tenant).catch(()=>null))?.stationId||null:null,recoveryEnabled:process.env.NETLINK_ENABLE_PAID_RECOVERY==='true'});
  }catch(e){next(e)}});
  router.get('/issuance-intents/:requestId/vodafone-replacement-preview',async(req,res,next)=>{try{
   res.set('Cache-Control','no-store');
@@ -76,6 +78,13 @@ export function createPaidNetlinkRouter({db,provider,storeFor,prepareCheckout}){
   res.set('Cache-Control','no-store');const body=scopeSchema.extend({confirmedNotExecuted:z.literal(true),expectedStationId:z.string().regex(/^[0-9]{1,20}$/),providerReference:z.string().trim().min(10).max(500),confirmedAt:z.string().datetime({offset:true}),expectedUpdatedAt:z.string().datetime({offset:true})}).strict().parse(req.body);
   const tenant=await scope(req,body),id=requestId.parse(req.params.requestId);if(!privileged(req.user))throw Object.assign(new Error('Ο έλεγχος παρόχου απαιτεί υπεύθυνο καταστήματος.'),{status:403});await authorized(req,tenant,id);
   res.json(await recovery.authorize(tenant,id,{...body,actorId:req.user.id}));
+ }catch(e){next(e)}});
+ router.post('/issuance-intents/:requestId/archive-unissued',async(req,res,next)=>{try{
+  res.set('Cache-Control','no-store');
+  const tenant=await scope(req,scopeSchema.strict().parse(req.body)),id=requestId.parse(req.params.requestId);
+  if(!privileged(req.user))throw Object.assign(new Error('Η διαγραφή από τις εκκρεμότητες απαιτεί υπεύθυνο καταστήματος.'),{status:403});
+  await authorized(req,tenant,id);
+  res.json(await recovery.archive(tenant,id,{actorId:req.user.id}));
  }catch(e){next(e)}});
  router.post('/issuance-intents/:requestId/recover-paid',async(req,res,next)=>{try{
   res.set('Cache-Control','no-store');const body=scopeSchema.extend({fulfillExistingPaidPurchase:z.literal(true)}).strict().parse(req.body),tenant=await scope(req,body),id=requestId.parse(req.params.requestId);
