@@ -59,7 +59,7 @@ export async function readReconciliationSession(db,scope,id,rule,eventCollector)
   const next=session.nextSession;
   const nextClosed=Boolean(next&&next.companyId===scope.companyId&&next.storeId===scope.storeId&&next.terminalPos===session.terminalPos&&next.status==='CLOSED'&&next.closedAt&&new Date(next.closedAt)>=new Date(next.openedAt)&&new Date(session.closedAt)<=new Date(next.openedAt));
   const result={session,sourceHash,...(automaticSnapshot?{automaticSnapshot,automaticTransactions:transactions.map(t=>t.record)}:{}),expenseFindings,eventSales,initialCents,cardCents,basisCents,reviewStatus:review.balance.status,explainedCents:exactCents(review.balance.explainedAmount),nextClosed,
-    transactions:transactions.map(t=>({id:t.record.id,type:t.record.type,amountCents:exactCents(t.record.amount),reversed:Boolean(t.record.reversedAt),cashEffect:t.record.subtractFromShift===true,description:t.record.description,paymentMethod:t.record.paymentMethod,occurredAt:t.record.occurredAt}))};
+    transactions:transactions.map(t=>({id:t.record.id,type:t.record.type,amountCents:exactCents(t.record.amount),reversed:Boolean(t.record.reversedAt),cashEffect:t.record.subtractFromShift===true,...(typeof t.record.description==='string'&&typeof t.record.paymentMethod==='string'?{description:t.record.description,paymentMethod:t.record.paymentMethod}:{}),occurredAt:t.record.occurredAt}))};
   if(deferEvents)eventCollector.push(result);
   return result;
 }
