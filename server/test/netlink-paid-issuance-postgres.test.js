@@ -148,6 +148,10 @@ test('native paid issuance SQL/HTTP: mixed basket, encryption, receipt gate, onc
    const rollback=(await db.$queryRaw`SELECT "status","issuanceIntentEnc","updatedAt" FROM "NetlinkTransaction" WHERE "requestId"=${uncertainId}`)[0];assert.equal(rollback.status,'UNKNOWN');assert.equal(rollback.issuanceIntentEnc,uncertain.issuanceIntentEnc);assert.deepEqual(rollback.updatedAt,uncertain.updatedAt);
    await db.$executeRawUnsafe('DROP TRIGGER reject_recovery_audit ON "StoreOperatorAudit"');
    assert.equal((await request(uncertainReview,uncertainBody,'manager')).status,200);
+   const archivePath=`/issuance-intents/${uncertainId}/archive-unissued`;
+   assert.equal((await request(archivePath,{storeId:'store'},'cashier-b')).status,403);
+   assert.equal((await request(archivePath,{storeId:'store'},'manager')).status,409);
+   assert.equal(calls,5);
    process.env.NETLINK_ENABLE_EXECUTE='false';
    const retryPath=`/issuance-intents/${uncertainId}/recover-paid`;
    assert.equal((await request(retryPath,fulfillBody,'manager')).body.status,'UNKNOWN');assert.equal(calls,6);
@@ -156,6 +160,33 @@ test('native paid issuance SQL/HTTP: mixed basket, encryption, receipt gate, onc
    assert.equal((await request(uncertainReview,{...uncertainBody,expectedUpdatedAt:uncertainAfter.updatedAt.toISOString()},'manager')).body.code,'NETLINK_RECOVERY_ALREADY_REVIEWED');assert.equal(calls,6);
    const sales=await db.$queryRaw`SELECT COUNT(*)::int AS n FROM "Sale"`;assert.equal(sales[0].n,3);
    const payments=await db.$queryRaw`SELECT COUNT(*)::int AS n FROM "Payment"`;assert.equal(payments[0].n,3);
+   // Separate confirmed nonexecution whose full POS reversal is already recorded.
+   process.env.NETLINK_ENABLE_EXECUTE='true';
+   const archiveId=randomUUID(),archiveCheckout=randomUUID();
+   const archiveIntent=await request('/issuance-intents',{storeId:'store',requestId:archiveId,checkoutId:archiveCheckout,productId:'card10'});
+   await request(`/issuance-checkouts/${archiveCheckout}/cash-received`,{storeId:'store',received:true,amount:10.5,requestIds:[archiveId]});
+   await db.$executeRaw`INSERT INTO "Sale"("id","companyId","storeId","clientTransactionId","status","fiscalStatus","total") VALUES('archive-sale','company','store',${archiveCheckout},'COMPLETED','ISSUED',10.5)`;
+   await db.$executeRaw`INSERT INTO "SaleLine" VALUES('av','archive-sale','value',1,10,0,10),('af','archive-sale','fee',1,.5,0,.5)`;
+   await db.$executeRaw`INSERT INTO "Payment" VALUES('archive-sale','CASH',10.5)`;
+   await db.$executeRaw`INSERT INTO "RbsCapDriverV1Request" VALUES('company','store','archive-sale',${archiveCheckout},'SALE_COMMITTED','CASH',NULL,${JSON.stringify({items:archiveIntent.body.items.map(i=>({productId:i.id,overrideReason:i.overrideReason}))})}::jsonb)`;
+   await db.$executeRaw`INSERT INTO "FiscalDocument" VALUES('archive-fiscal','archive-sale','ISSUED','SYNTHETIC/1/45',NOW())`;
+   await request(`/issuance-intents/${archiveId}/issue`,{storeId:'store'});assert.equal(calls,7);
+   const archiveRow=(await db.$queryRaw`SELECT "updatedAt" FROM "NetlinkTransaction" WHERE "requestId"=${archiveId}`)[0];
+   assert.equal((await request(`/issuance-intents/${archiveId}/nonexecution-review`,{...confirmation,confirmedAt:new Date().toISOString(),expectedUpdatedAt:archiveRow.updatedAt.toISOString()},'manager')).status,200);
+   await db.$executeRawUnsafe('ALTER TABLE "Sale" ADD COLUMN "source" text, ADD COLUMN "originalSaleId" text, ADD COLUMN "reversalState" text');
+   await db.$executeRaw`UPDATE "Sale" SET "reversalState"='RETURN_PARTIAL' WHERE "id"='archive-sale'`;
+   await db.$executeRaw`INSERT INTO "Sale"("id","companyId","storeId","status","total","source","originalSaleId") VALUES('archive-refund','company','store','COMPLETED',-10.5,'POS_REVERSAL','archive-sale')`;
+   const deletePath=`/issuance-intents/${archiveId}/archive-unissued`;
+   const pendingBefore=(await request('/issuance-intents?storeId=store',null,'manager','GET')).body.items.find(item=>item.requestId===archiveId);
+   assert.equal(pendingBefore.canArchive,true);
+   assert.ok(pendingBefore.providerDispatchedAt);
+
+   assert.equal((await request(`/issuance-intents/${archiveId}/recover-paid`,fulfillBody,'manager')).body.code,'NETLINK_RECOVERY_REVERSED');
+   assert.equal((await request(deletePath,{storeId:'store'},'manager')).body.status,'CANCELLED_UNISSUED');
+   assert.equal((await request(deletePath,{storeId:'store'},'manager')).body.status,'CANCELLED_UNISSUED');
+   assert.equal((await db.$queryRaw`SELECT COUNT(*)::int AS n FROM "StoreOperatorAudit" WHERE "eventType"='NETLINK_UNISSUED_ARCHIVED'`)[0].n,1);
+   assert.equal(calls,7);
+
   }finally{oldRecovery===undefined?delete process.env.NETLINK_ENABLE_PAID_RECOVERY:process.env.NETLINK_ENABLE_PAID_RECOVERY=oldRecovery}
  }finally{
   if(server)await new Promise(resolve=>server.close(resolve));await db.$disconnect();await admin.$executeRawUnsafe(`DROP SCHEMA IF EXISTS "${schema}" CASCADE`);await admin.$disconnect();
