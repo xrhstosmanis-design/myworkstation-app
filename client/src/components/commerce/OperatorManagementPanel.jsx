@@ -19,7 +19,7 @@ function rowDraft(row){return {
   terminalPos:row.terminalPos||"",cashLimit:row.cashLimit==null?"":Number(row.cashLimit),notes:row.notes||"",retailSaleSeries:row.retailSaleSeries||"",retailReturnSeries:row.retailReturnSeries||"",installationAddress:row.installationAddress||"",installationPhone:row.installationPhone||""
 }}
 
-export default function OperatorManagementPanel({api,store,onClose}){
+export default function OperatorManagementPanel({api,store,onClose,legacyMaintenance=false}){
   const [data,setData]=useState(null),[loading,setLoading]=useState(true),[error,setError]=useState(""),[message,setMessage]=useState("");
   const [q,setQ]=useState(""),[onlyActive,setOnlyActive]=useState(true),[selected,setSelected]=useState("");
   const [modal,setModal]=useState(null),[tab,setTab]=useState("details"),[draft,setDraft]=useState(null),[busy,setBusy]=useState(false);
@@ -56,7 +56,7 @@ export default function OperatorManagementPanel({api,store,onClose}){
         </button>)}
         {!rows.length&&<div className="om-empty">Δεν βρέθηκαν χειριστές με τα φίλτρα που επέλεξες.</div>}
       </div></div>}
-      <footer className="om-footer"><button onClick={onClose}><X/>Κλείσιμο</button><button className="primary" onClick={openNew}><Plus/>Νέα εγγραφή</button><button onClick={load}><RefreshCw/>Ανανέωση</button><button onClick={copyAthenaPermissions} disabled={busy}>Ίδια δικαιώματα με Αθηνά</button><button onClick={printPin}><Printer/>Εκτύπωση PIN</button><span className="spacer"/><label>Μόνο οι ενεργοί χειριστές <input type="checkbox" checked={onlyActive} onChange={e=>setOnlyActive(e.target.checked)}/><i>{onlyActive?"ΝΑΙ":"ΟΧΙ"}</i></label></footer>
+      <footer className="om-footer"><button onClick={onClose}><X/>Κλείσιμο</button>{!legacyMaintenance&&<button className="primary" onClick={openNew}><Plus/>Νέα εγγραφή</button>}<button onClick={load}><RefreshCw/>Ανανέωση</button><button onClick={copyAthenaPermissions} disabled={busy}>Ίδια δικαιώματα με Αθηνά</button><button onClick={printPin}><Printer/>Εκτύπωση PIN</button><span className="spacer"/><label>Μόνο οι ενεργοί χειριστές <input type="checkbox" checked={onlyActive} onChange={e=>setOnlyActive(e.target.checked)}/><i>{onlyActive?"ΝΑΙ":"ΟΧΙ"}</i></label></footer>
     </section>
 
     {modal==="edit"&&draft&&<div className="om-modal-overlay"><div className="om-modal wide">

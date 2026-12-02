@@ -14,6 +14,8 @@ const backofficeReadDelegationCeiling=z.array(z.enum(staffDelegatableReadKeys)).
 const grants=z.array(z.object({storeId:z.string().trim().min(1).max(200),profile:z.enum(['MANAGER','STOCKTAKER','AUDITOR']),capabilities:z.array(z.enum(staffCapabilities)).max(staffCapabilities.length),posPermissionCeiling,backofficeReadDelegationCeiling}).strict()).max(100).refine(rows=>new Set(rows.map(r=>r.storeId)).size===rows.length,'Διπλό κατάστημα.').refine(rows=>rows.every(r=>validStaffCapabilities(r.capabilities)),'Μη έγκυρα δικαιώματα χειριστή.');
 const companyPolicy=z.array(z.enum(staffCompanyCapabilities)).max(staffCompanyCapabilities.length).refine(validStaffCompanyCapabilities,'Μη έγκυρες εταιρικές παραχωρήσεις.');
 export const createStaffInput=z.object({username:z.string().trim().toLowerCase().regex(/^[a-z0-9][a-z0-9._-]{2,79}$/),fullName:z.string().trim().min(2).max(180),password:password.optional(),pin,grants,companyCapabilities:companyPolicy.optional()}).strict();
+const workforceStaffInput=createStaffInput.omit({fullName:true});
+const linkWorkforceStaffInput=z.object({accountId:z.string().min(1).max(200),expectedRevision:z.number().int().positive()}).strict();
 export const updateStaffInput=z.object({expectedRevision:z.number().int().positive(),active:z.boolean(),grants,password:password.optional(),pin:pin.optional(),companyCapabilities:companyPolicy.optional()}).strict();
 async function authorizeCompanyPolicy(tx,actor,input){
  if(!Object.hasOwn(input,'companyCapabilities'))return false;
@@ -78,19 +80,64 @@ function authorizeGrantCeilings(actor,grants){
   if(actor.role!=="OWNER"&&grants.some(row=>Object.hasOwn(row,"posPermissionCeiling")||Object.hasOwn(row,"backofficeReadDelegationCeiling")))throw staffError();
 }
 
-export async function createStaffAccount(db,user,input){
-  const b=createStaffInput.parse(input),userId=crypto.randomUUID();
+async function workforceEmployeeForStaff(db,companyId,id,{lock=false}={}){
+  if(typeof id!=="string"||!id||id.length>200)throw staffError(404,"STAFF_WORKFORCE_EMPLOYEE_NOT_FOUND");
+  const rows=lock?await db.$queryRaw`
+    SELECT "id","fullName","userId" FROM "WorkforceEmployee"
+    WHERE "id"=${id} AND "companyId"=${companyId} AND "active" FOR UPDATE`
+    :await db.$queryRaw`
+    SELECT "id","fullName","userId" FROM "WorkforceEmployee"
+    WHERE "id"=${id} AND "companyId"=${companyId} AND "active"`;
+  if(!rows[0])throw staffError(404,"STAFF_WORKFORCE_EMPLOYEE_NOT_FOUND","Δεν βρέθηκε ενεργός εργαζόμενος στην εταιρεία.");
+  return rows[0];
+}
+
+export async function workforceStaffAccount(db,user,id){
+  await authorizeStaffAdmin(db,user);
+  return workforceEmployeeForStaff(db,user.companyId,id);
+}
+
+export async function linkWorkforceStaffAccount(db,user,id,input){
+  const {accountId,expectedRevision}=linkWorkforceStaffInput.parse(input);
+  return db.$transaction(async tx=>{
+    await authorizeStaffAdmin(tx,user);
+    const employee=await workforceEmployeeForStaff(tx,user.companyId,id,{lock:true});
+    if(employee.userId&&employee.userId!==accountId)throw staffError(409,"STAFF_WORKFORCE_ACCOUNT_LINKED","Η καρτέλα έχει ήδη συνδεδεμένο λογαριασμό.");
+    const [account]=await tx.$queryRaw`
+      SELECT a."revision"
+      FROM "BackofficeStaffAccount" a
+      JOIN "User" u ON u."id"=a."userId" AND u."companyId"=a."companyId" AND u."role"::text='EMPLOYEE'
+      WHERE a."userId"=${accountId} AND a."companyId"=${user.companyId}
+      FOR UPDATE OF a`;
+    if(!account)throw staffError(404,"STAFF_NOT_FOUND","Δεν βρέθηκε λογαριασμός Backoffice στην εταιρεία.");
+    if(account.revision!==expectedRevision)throw staffError(409,"STAFF_STALE","Ο λογαριασμός άλλαξε. Ανανέωσε πριν συνεχίσεις.");
+    const linked=await tx.workforceEmployee.findUnique({where:{userId:accountId},select:{id:true}});
+    if(linked&&linked.id!==id)throw staffError(409,"STAFF_WORKFORCE_ACCOUNT_LINKED","Ο λογαριασμός ανήκει ήδη σε άλλη καρτέλα.");
+    if(!employee.userId){
+      await tx.workforceEmployee.update({where:{id},data:{userId:accountId},select:{id:true}});
+      await auditStaffGrantChange(tx,user,accountId,"WORKFORCE_ACCOUNT_LINKED",{workforceEmployeeId:id});
+    }
+    return {id:accountId,revision:account.revision};
+  },{timeout:15000});
+}
+
+export async function createStaffAccount(db,user,input,{workforceEmployeeId}={}){
+  const b=(workforceEmployeeId===undefined?createStaffInput:workforceStaffInput).parse(input),userId=crypto.randomUUID();
   // PIN-only identities never reuse the short PIN as an ordinary password.
   // The random fallback is not returned, stored in plaintext or shared.
   const [passwordHash,pinHash]=await Promise.all([bcrypt.hash(b.password??crypto.randomBytes(32).toString('hex'),12),bcrypt.hash(b.pin,12)]);
   return db.$transaction(async tx=>{
     const actor=await authorizeStaffAdmin(tx,user);const companyChanged=await authorizeCompanyPolicy(tx,actor,b);authorizeGrantCeilings(actor,b.grants);await validateGrants(tx,user.companyId,b.grants);
+    const employee=workforceEmployeeId===undefined?null:await workforceEmployeeForStaff(tx,user.companyId,workforceEmployeeId,{lock:true});
+    if(employee?.userId)throw staffError(409,"STAFF_WORKFORCE_ACCOUNT_LINKED","Η καρτέλα έχει ήδη συνδεδεμένο λογαριασμό.");
+    const fullName=employee?.fullName??b.fullName;
     // New identity only: never attach privileges to an existing company User.
-    await tx.user.create({data:{id:userId,email:`${userId}@staff.myworkstation.invalid`,fullName:b.fullName,passwordHash,role:'EMPLOYEE',companyId:user.companyId,mustChangePassword:false},select:{id:true}});
+    await tx.user.create({data:{id:userId,email:`${userId}@staff.myworkstation.invalid`,fullName,passwordHash,role:'EMPLOYEE',companyId:user.companyId,mustChangePassword:false},select:{id:true}});
     await tx.$executeRaw`INSERT INTO "BackofficeStaffAccount" ("userId","companyId","username","pinHash") VALUES (${userId},${user.companyId},${b.username},${pinHash})`;
+    if(employee)await tx.workforceEmployee.update({where:{id:employee.id},data:{userId},select:{id:true}});
     if(companyChanged)await tx.$executeRaw`UPDATE "BackofficeStaffAccount" SET "companyCapabilities"=${JSON.stringify(b.companyCapabilities)}::jsonb WHERE "userId"=${userId} AND "companyId"=${user.companyId}`;
     await writeGrants(tx,user,userId,1,b.grants);
-    await auditStaffGrantChange(tx,user,userId,'CREATED',{username:b.username,fullName:b.fullName,active:true,grants:b.grants,...(companyChanged?{companyCapabilities:b.companyCapabilities}:{})});
+    await auditStaffGrantChange(tx,user,userId,'CREATED',{username:b.username,fullName,active:true,grants:b.grants,...(employee?{workforceEmployeeId:employee.id}:{}),...(companyChanged?{companyCapabilities:b.companyCapabilities}:{})});
     return {id:userId,username:b.username,revision:1};
   },{timeout:15000});
 }

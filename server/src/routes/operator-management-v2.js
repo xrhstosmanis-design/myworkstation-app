@@ -5,6 +5,7 @@ import { z } from "zod";
 import { prisma } from "../prisma.js";
 import operatorPermissionDelegation from "./operator-permission-delegation.js";
 import {registerWorkforceSupplierComparisonRoutes} from "./operator-workforce-supplier-comparison.js";
+import {registerWorkforceOperatorPermissionRoutes} from "./operator-workforce-permissions.js";
 
 const router=Router();
 router.use(operatorPermissionDelegation);
@@ -130,6 +131,7 @@ router.get("/stores/:storeId/operators",route(async(req,res)=>{
 }));
 
 registerWorkforceSupplierComparisonRoutes(router,{prisma,route,scopedStore,audit});
+registerWorkforceOperatorPermissionRoutes(router,{prisma,route,scopedStore,audit});
 
 router.post("/stores/:storeId/operators/copy-permissions",route(async(req,res)=>{
   const store=await scopedStore(req,req.params.storeId);
