@@ -55,7 +55,7 @@ test('native delegated invoice metadata and canonical approval preserve one post
   const before=await f.snapshot();const edited=await invoke(edit,'invoices.edit',{description:'Native reviewed metadata'});assert.ifError(edited.failure);assert.equal(edited.result.ok,true);
   assert.equal(await f.snapshot(),before);assert.equal((await db.$queryRaw`SELECT "description" FROM "PurchaseOrder" WHERE "id"='pos'`)[0].description,'Native reviewed metadata');
   assert.equal((await db.$queryRaw`SELECT "actorId" FROM "StoreOperatorAudit" WHERE "eventType"='PURCHASE_ORDER_DRAFT_UPDATED'`)[0].actorId,'delegated');
-  await db.$executeRawUnsafe('ALTER TABLE "PurchaseOrderLine" ADD COLUMN IF NOT EXISTS "gift" boolean DEFAULT false,ADD COLUMN IF NOT EXISTS "markupPercent" numeric DEFAULT 0,ADD COLUMN IF NOT EXISTS "updatedAt" timestamptz DEFAULT now(),ADD COLUMN IF NOT EXISTS "resolutionStatus" text DEFAULT \'MATCHED\',ADD COLUMN IF NOT EXISTS "ocrReviewReasons" text');
+  await db.$executeRawUnsafe('ALTER TABLE "PurchaseOrderLine" ADD COLUMN IF NOT EXISTS "initialUnitCost" numeric,ADD COLUMN IF NOT EXISTS "gift" boolean DEFAULT false,ADD COLUMN IF NOT EXISTS "markupPercent" numeric DEFAULT 0,ADD COLUMN IF NOT EXISTS "updatedAt" timestamptz DEFAULT now(),ADD COLUMN IF NOT EXISTS "resolutionStatus" text DEFAULT \'MATCHED\',ADD COLUMN IF NOT EXISTS "ocrReviewReasons" text');
   const calc=source.slice(source.indexOf('function calc('),source.indexOf('async function learnConfirmedLineCorrection('));
   const lineSchema=source.slice(source.indexOf('const lineSchema='),source.indexOf('router.get("/report",'));
   const auditState=source.slice(source.indexOf('const auditLineState='),source.indexOf('async function writePurchaseAudit('));
@@ -63,7 +63,7 @@ test('native delegated invoice metadata and canonical approval preserve one post
   const lineBindings={...deps,invoiceTaxonomySchema,saveInvoiceStoreTaxonomy,router:{patch:(_path,h)=>editLine=h,post:(_path,h)=>transferLines=h},product:async()=>null,n:value=>Number(value||0),purchasePrintedRounding,lockEditablePurchaseOrder,
    line:async(_company,id)=>(await db.$queryRaw`SELECT * FROM "PurchaseOrderLine" WHERE "id"=${id}`)[0],
    learnConfirmedLineCorrection:()=>assert.fail('store-only staff edit must not change company supplier learning'),learnCentralInvoiceCorrection:()=>assert.fail('store-only staff edit must not change cross-company learning')};
-  new Function(...Object.keys(lineBindings),calc+lineSchema+auditState+source.slice(source.indexOf('function purchaseBatchError('),source.indexOf('router.post("/:orderId/lines",'))+source.slice(lineStart,lineEnd)+assistantTransferSource(source))(...Object.values(lineBindings));
+  new Function(...Object.keys(lineBindings),audit+calc+lineSchema+auditState+source.slice(source.indexOf('function purchaseBatchError('),source.indexOf('router.post("/:orderId/lines",'))+source.slice(lineStart,lineEnd)+assistantTransferSource(source))(...Object.values(lineBindings));
   const changedLine=await invoke(editLine,'invoices.edit',{description:'Reviewed store-only line',quantity:3});assert.ifError(changedLine.failure);assert.equal(changedLine.result.ok,true);assert.equal(changedLine.result.mappingLearned,false);assert.equal(changedLine.result.centralLearning.learned,false);assert.equal(await f.snapshot(),before);
   await db.$executeRawUnsafe('CREATE TABLE "ProductCategory" ("id" text,"companyId" text,"active" boolean)');
   await db.$executeRawUnsafe('CREATE TABLE "ProductSubcategory" ("id" text,"categoryId" text,"companyId" text,"active" boolean)');
@@ -96,7 +96,6 @@ test('native delegated invoice metadata and canonical approval preserve one post
   assert.ifError(savedTransfer.failure);
   assert.equal(savedTransfer.result.count,1);
   const draftSnapshot=async()=>(await rowSnapshot()).map(row=>({id:row.id,updatedAt:row.updatedAt.toISOString()}));
-  await db.$executeRawUnsafe('ALTER TABLE "PurchaseOrderLine" ADD COLUMN IF NOT EXISTS "initialUnitCost" numeric');
   const unmatched=await invoke(transferLines,'invoices.edit',{...payload,snapshot:await draftSnapshot(),updates:[],
     additions:[{description:'Reviewed unmatched product',supplierCode:'MANUAL-5',quantity:1,unitCost:5.5,vatRate:13}]});
   assert.ifError(unmatched.failure);
