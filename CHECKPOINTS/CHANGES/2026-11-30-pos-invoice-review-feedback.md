@@ -1,0 +1,2 @@
+# POS invoice review feedback
+The order warning now starts collapsed and its expanded list scrolls separately to leave room for the invoice grid and its existing product matching actions. The assistant focuses invalid quantities and identifies the relevant row before comparing totals. Cost conversion, matching permissions and financial validation retain their existing rules. Local UI tests passed. Full CI and physical POS acceptance remain open.

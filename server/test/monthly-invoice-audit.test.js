@@ -283,7 +283,7 @@ test('monthly ordinary report observes payment without changing draft posting or
  assert.equal(r.items[0].payment.status,'PAID');assert.equal(r.financialSummary.paid,1);assert.equal(r.financialSummary.financialPending,0);
  assert.equal(r.paymentCoverage.available,true);
  const query=fix.trace.find(x=>x.sql?.includes('FROM "StoreTransaction" t'));
- assert.match(query.sql, /t\."companyId"=/);assert.match(query.sql,/t\."storeId"=/);assert.match(query.sql,/SUPPLIER_PAYMENT/);assert.match(query.sql,/ss\."status"<>/);
+ assert.match(query.sql, /t\."companyId"=/);assert.match(query.sql,/t\."storeId"=/);assert.match(query.sql,/SUPPLIER_PAYMENT/);assert.match(query.sql,/ss\."status"=\x27CANCELLED\x27/);
  assert.ok(query.values.includes('c'));assert.ok(query.values.includes('s'));assert.ok(query.values.some(v=>Array.isArray(v)&&v.includes('paid')));
  assert.ok(fix.trace.filter(x=>x.sql).every(x=>!/^(INSERT|UPDATE|DELETE|CREATE|ALTER)/.test(x.sql.trim())));
 });

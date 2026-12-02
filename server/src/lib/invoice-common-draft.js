@@ -458,7 +458,7 @@ export async function reconcileInvoiceDrafts(tx,scope,{posOrderId,expectedVersio
 }
 // Called during original acquisition. Exact POS-first headers can reuse its
 // existing draft; uncertain candidates keep the PDF for the review screen.
-export async function attachInboundToExistingDraft(tx,scope,actorId){
+export async function attachInboundToExistingDraft(tx,scope,actorId,{reviewOnly=false}={}){
  const row=await inbound(tx,scope),orders=await candidateOrders(tx,row),pos=orders.filter(o=>!o.isMyData);
  if((row.rawPayload?.mydataDraftOrderId||row.jobDocumentId)&&!orders.some(o=>o.isMyData))throw error("Το συνδεδεμένο πρόχειρο έχει διαγραφεί. Δεν δημιουργείται δεύτερο.");
  if(!pos.length){
@@ -467,7 +467,7 @@ export async function attachInboundToExistingDraft(tx,scope,actorId){
   return canonical?{ok:true,reused:true,orderId:canonical.orderId,documentId:canonical.documentId,purchaseOrderId:canonical.orderId,downloaded:false,stockUpdated:false,paymentChanged:false}:null;
  }
  const exact=pos.filter(o=>o.exact);
- if(exact.length!==1||pos.length!==1)return {reconciliationRequired:true,candidateOrderIds:pos.map(o=>o.orderId),downloaded:false};
+ if(reviewOnly||exact.length!==1||pos.length!==1)return {reconciliationRequired:true,candidateOrderIds:pos.map(o=>o.orderId),downloaded:false};
  try{
   const result=await reconcileInvoiceDrafts(tx,scope,{posOrderId:exact[0].orderId,automatic:true,actorId});
   return {...result,purchaseOrderId:result.orderId,downloaded:false};
@@ -509,7 +509,7 @@ export async function assertNoUnresolvedInbound(tx,identity){
   {...identity,documentType:identity.documentType||"INVOICE"},{documentNumber:[r.series,r.documentNumber].filter(Boolean).join(" "),documentDate:r.issueDate,documentType:inboundType(r),totalGross:r.totalGross}));
  if(crossSupplier.length)throw error(`Πιθανό διπλό τιμολόγιο ${identity.documentNumber}: ίδιος αριθμός, ημερομηνία και ποσό στη θυρίδα myDATA, αλλά διαφορετικό ή κενό ΑΦΜ. Έλεγξε τα πρωτότυπα και τον προμηθευτή πριν από νέα πληρωμή ή πρόχειρο.`,"INVOICE_SUPPLIER_IDENTITY_REVIEW");
  const exact=sameSupplier.filter(r=>sameInvoiceNumber(identity.documentNumber,r.series,r.documentNumber)&&day(r.issueDate)===day(identity.documentDate)&&Math.abs(amount(r.totalGross)-amount(identity.totalGross))<=.050001);
- if(sameSupplier.length&&exact.length!==1)throw error("Υπάρχει πιθανό ίδιο τιμολόγιο στη θυρίδα myDATA με διαφορετικά στοιχεία. Αντιστοίχισε τα πρωτότυπα στο BackOffice πριν από νέα πληρωμή ή πρόχειρο.");
+ if(sameSupplier.length&&exact.length!==1)throw error("Υπάρχει πιθανό ίδιο τιμολόγιο στη θυρίδα myDATA με διαφορετικά στοιχεία. Αντιστοίχισε τα πρωτότυπα στο BackOffice πριν από νέα πληρωμή ή πρόχειρο.","INVOICE_HEADER_REVIEW_REQUIRED");
 }
 // Covers the race where myDATA created its shell after POS's initial precheck.
 // Payment validation has already run in the POS route; this binds stored pages.

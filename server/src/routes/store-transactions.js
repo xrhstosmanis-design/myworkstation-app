@@ -1,3 +1,4 @@
+import {listManualAllocationDocuments,manualPaymentAllocation} from "../services/manual-payment-allocation.js";
 import { findMyDataPurchase, hasMyDataPurchaseLines } from "../lib/mydata-pos-receipt.js";
 import {findExistingInvoicePaymentReview} from "../lib/pos-invoice-duplicate-review.js";
 import {lockInvoiceStore} from "../lib/invoice-common-draft.js";
@@ -208,6 +209,7 @@ function requireLedgerAccess(req,res,next){
     const capability=req.staffGrant?.capability;
     const path=String(req.originalUrl||"").split("?")[0];
     if(['sales.read','payments.supplier','payments.expense'].includes(capability))return next();
+    if(capability==='approvals.supplier-recovery'&&/^\/api\/transactions\/stores\/[^/]+\/payments\/[^/]+\/(?:correction-context|correct-amount)$/.test(path))return next();
     if(capability==='approvals.expense-confirm'&&req.method==='POST'&&/^\/api\/transactions\/other-expenses\/[^/]+\/review$/.test(path))return next();
     if(capability==='approvals.supplier-recovery'&&['GET','POST'].includes(req.method)&&/^\/api\/transactions\/other-expenses\/[^/]+\/supplier-advance$/.test(path))return next();
     if(capability==='payments.advance-allocate'&&req.method==='POST'&&/^\/api\/transactions\/stores\/[^/]+\/supplier-advances\/[^/]+\/allocate$/.test(path))return next();
@@ -487,8 +489,17 @@ router.use(auth,requireLedgerAccess);
 
 async function correctionScope(req){
   assertStoreAccess(req,req.params.storeId);
-  await ownedStore(req.params.storeId,req.user.companyId);
-  return {companyId:req.user.companyId,storeId:req.params.storeId,transactionId:req.params.transactionId,user:req.user,terminalPos:await requestTerminal(req)};
+  const storeId=req.params.storeId;
+  const platform=req.user.tokenType!=='STORE_OPERATOR'&&req.user.staffAccess!==true&&isSuperAdminReview(req);
+  const store=platform
+    ?(await prisma.$queryRaw`SELECT "id","companyId" FROM "Store" WHERE "id"=${storeId} AND "active"=true`)[0]
+    :await ownedStore(storeId,req.user.companyId);
+  if(!store)throw Object.assign(new Error("Δεν βρέθηκε το ενεργό κατάστημα."),{status:404});
+  const companyId=store.companyId||req.user.companyId;
+  const user={...req.user,companyId,role:platform?'SUPER_ADMIN':req.user.role,paymentCorrectionCapability:req.staffGrant?.capability};
+  const authorize=req.user.staffAccess===true?db=>requireStaffAction(db,req,storeId,'approvals.supplier-recovery'):null;
+  if(authorize)await authorize(prisma);
+  return {companyId,storeId,transactionId:req.params.transactionId,user,authorize,terminalPos:platform?null:await requestTerminal(req)};
 }
 router.get("/stores/:storeId/payments/:transactionId/correction-context",route(async(req,res)=>{
   res.json(await paymentCorrectionContext(prisma,await correctionScope(req)));
@@ -591,9 +602,7 @@ router.post("/stores/:storeId/supplier-settlements",route(async(req,res)=>{
   const paymentSource=body.paymentMethod==="CASH_SHIFT"?"CASH_SHIFT":"EXTERNAL";
   const transactionId=paymentId(req.user.companyId,store.id,body.idempotencyKey);
   const settlementId=crypto.randomUUID(),actorName=req.user.fullName||"Χρήστης",terminalPos=await requestTerminal(req);
-  // Document-backed owner payments keep existing automatic confirmation.
-  // A responsibility statement is not proof and always waits for human review.
-  const initialStatus=(body.paymentMethod==="BANK_TRANSFER"&&!attachment)||Math.abs(advanceAmount)>1.005?"PENDING_REVIEW":"CONFIRMED";
+  const initialStatus="CONFIRMED";
   const result=await prisma.$transaction(async tx=>{
     if(req.user?.staffAccess===true)await requireStaffAction(tx,req,store.id,'payments.supplier');
     await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended(${transactionId},0))::text AS locked`;
@@ -661,7 +670,7 @@ router.post("/stores/:storeId/supplier-settlements",route(async(req,res)=>{
       await tx.$executeRawUnsafe(`CREATE TABLE IF NOT EXISTS "StoreOperatorAudit" ("id" TEXT PRIMARY KEY,"companyId" TEXT NOT NULL,"storeId" TEXT NOT NULL,"operatorId" TEXT,"actorId" TEXT NOT NULL,"eventType" TEXT NOT NULL,"details" JSONB NOT NULL DEFAULT '{}'::jsonb,"createdAt" TIMESTAMPTZ NOT NULL DEFAULT NOW())`);
       await tx.$executeRaw`
         INSERT INTO "StoreOperatorAudit" ("id","companyId","storeId","operatorId","actorId","eventType","details")
-        VALUES (${crypto.randomUUID()},${req.user.companyId},${store.id},${req.user.operatorId||req.user.id},${req.user.id},${noDocument?"SUPPLIER_SETTLEMENT_NO_DOCUMENT_DECLARED":ownerPayment?"SUPPLIER_SETTLEMENT_CONFIRMED":"SUPPLIER_ADVANCE_DECLARED"},${JSON.stringify({settlementId,transactionId,supplierId:body.supplierId,supplierName:suppliers[0].name,amount:total,allocatedTotal,advanceAmount,advanceAcknowledged:body.advanceAcknowledged,allocations:body.allocations.map(row=>({...row,documentNumber:documents.find(document=>document.id===row.purchaseDocumentId)?.documentNumber||null})),status:initialStatus,evidenceMode:body.evidenceMode,responsibilityDeclaration:declaration,actorName,acceptedAt:noDocument?new Date().toISOString():null,paymentMethod:body.paymentMethod,note:noDocument?"Ρητή δήλωση χωρίς αποδεικτικό — προς έλεγχο.":ownerPayment?"Αυτόματη επιβεβαίωση πληρωμής ιδιοκτήτη.":"Ρητή καταχώριση έναντι — προς έλεγχο."})}::jsonb)
+        VALUES (${crypto.randomUUID()},${req.user.companyId},${store.id},${req.user.operatorId||req.user.id},${req.user.id},${noDocument?"SUPPLIER_SETTLEMENT_NO_DOCUMENT_DECLARED":ownerPayment?"SUPPLIER_SETTLEMENT_CONFIRMED":"SUPPLIER_ADVANCE_DECLARED"},${JSON.stringify({settlementId,transactionId,supplierId:body.supplierId,supplierName:suppliers[0].name,amount:total,allocatedTotal,advanceAmount,advanceAcknowledged:body.advanceAcknowledged,allocations:body.allocations.map(row=>({...row,documentNumber:documents.find(document=>document.id===row.purchaseDocumentId)?.documentNumber||null})),status:initialStatus,evidenceMode:body.evidenceMode,responsibilityDeclaration:declaration,actorName,acceptedAt:noDocument?new Date().toISOString():null,paymentMethod:body.paymentMethod,note:noDocument?"Καταχωρισμένη πληρωμή χωρίς αποδεικτικό.":ownerPayment?"Αυτόματη επιβεβαίωση πληρωμής ιδιοκτήτη.":"Καταχωρισμένη πληρωμή έναντι."})}::jsonb)
       `;
     }
     return {transaction:normalize(transaction[0]),supplier:suppliers[0],settlementId,bankAccount};
@@ -694,13 +703,13 @@ router.get("/stores/:storeId/bank-ledger",route(async(req,res)=>{
   await prisma.$transaction(tx=>syncVirtualBankInflows(tx,{companyId:req.user.companyId,storeId:store.id,userId:req.user.id}));
   const accounts=await prisma.$queryRaw`
     SELECT a."id",a."name",a."bankName",a."ibanMasked",
-      COALESCE(SUM(CASE WHEN e."status"='CONFIRMED' THEN e."amount" ELSE 0 END),0) AS "availableBalance",
+      COALESCE(SUM(CASE WHEN e."status"<>'CANCELLED' THEN e."amount" ELSE 0 END),0) AS "availableBalance",
       COALESCE(SUM(CASE WHEN e."status" IN ('PENDING_PROOF','PENDING_REVIEW','DISCREPANCY') THEN e."amount" ELSE 0 END),0) AS "pendingAmount"
     FROM "BankAccount" a LEFT JOIN "BankLedgerEntry" e ON e."bankAccountId"=a."id" AND e."companyId"=a."companyId"
     WHERE a."companyId"=${req.user.companyId} AND a."storeId"=${store.id} AND a."name"='Ταμείο Τράπεζας' AND a."active"=true
     GROUP BY a."id" ORDER BY a."name"`;
   const entries=await prisma.$queryRaw`SELECT e."id",e."bankAccountId",e."type",e."amount",e."status",e."occurredAt",e."attachmentFilename",e."createdByName",a."name" AS "accountName",a."bankName" FROM "BankLedgerEntry" e JOIN "BankAccount" a ON a."id"=e."bankAccountId" WHERE e."companyId"=${req.user.companyId} AND e."storeId"=${store.id} ORDER BY e."occurredAt" DESC LIMIT 100`;
-  res.json({accounts:accounts.map(row=>{const availableBalance=Number(row.availableBalance||0),pendingAmount=Number(row.pendingAmount||0);return {...row,availableBalance,pendingAmount,projectedBalance:Number((availableBalance+pendingAmount).toFixed(2))}}),entries:entries.map(row=>({...row,amount:Number(row.amount||0)}))});
+  res.json({accounts:accounts.map(row=>{const availableBalance=Number(row.availableBalance||0),pendingAmount=Number(row.pendingAmount||0);return {...row,availableBalance,pendingAmount,projectedBalance:availableBalance}}),entries:entries.map(row=>({...row,amount:Number(row.amount||0)}))});
 }));
 
 router.get("/stores/:storeId/bank-deposits/pending-proof",route(async(req,res)=>{
@@ -746,14 +755,14 @@ router.get("/bank-ledger/summary",requireSuperAdminSettlementReview,route(async(
   for(const store of stores)await prisma.$transaction(tx=>syncVirtualBankInflows(tx,{companyId:store.companyId,storeId:store.id,userId:req.user.id}));
   const rows=await prisma.$queryRaw`
     SELECT c."name" AS "companyName",s."name" AS "storeName",a."id" AS "bankAccountId",a."bankName",a."name" AS "accountName",
-      COALESCE(SUM(CASE WHEN e."status"='CONFIRMED' THEN e."amount" ELSE 0 END),0) AS "availableBalance",
+      COALESCE(SUM(CASE WHEN e."status"<>'CANCELLED' THEN e."amount" ELSE 0 END),0) AS "availableBalance",
       COALESCE(SUM(CASE WHEN e."status" IN ('PENDING_PROOF','PENDING_REVIEW','DISCREPANCY') THEN e."amount" ELSE 0 END),0) AS "pendingAmount"
     FROM "BankAccount" a JOIN "Company" c ON c."id"=a."companyId" JOIN "Store" s ON s."id"=a."storeId"
     LEFT JOIN "BankLedgerEntry" e ON e."bankAccountId"=a."id" AND e."companyId"=a."companyId"
     WHERE a."active"=true AND a."name"='Ταμείο Τράπεζας' AND (${companyId}::text IS NULL OR a."companyId"=${companyId}) AND (${storeId}::text IS NULL OR a."storeId"=${storeId}) GROUP BY c."name",s."name",a."id" ORDER BY c."name",s."name"`;
   const totals=rows.reduce((sum,row)=>({availableBalance:sum.availableBalance+Number(row.availableBalance||0),pendingAmount:sum.pendingAmount+Number(row.pendingAmount||0)}),{availableBalance:0,pendingAmount:0});
-  totals.availableBalance=Number(totals.availableBalance.toFixed(2));totals.pendingAmount=Number(totals.pendingAmount.toFixed(2));totals.projectedBalance=Number((totals.availableBalance+totals.pendingAmount).toFixed(2));
-  res.json({items:rows.map(row=>{const availableBalance=Number(row.availableBalance||0),pendingAmount=Number(row.pendingAmount||0);return {...row,availableBalance,pendingAmount,projectedBalance:Number((availableBalance+pendingAmount).toFixed(2))}}),totals});
+  totals.availableBalance=Number(totals.availableBalance.toFixed(2));totals.pendingAmount=Number(totals.pendingAmount.toFixed(2));totals.projectedBalance=totals.availableBalance;
+  res.json({items:rows.map(row=>{const availableBalance=Number(row.availableBalance||0),pendingAmount=Number(row.pendingAmount||0);return {...row,availableBalance,pendingAmount,projectedBalance:availableBalance}}),totals});
 }));
 
 router.get("/bank-ledger/review",requireSuperAdminSettlementReview,route(async(req,res)=>{
@@ -787,12 +796,13 @@ router.get("/supplier-settlements/review",requireSuperAdminSettlementReview,rout
   const filters=z.object({
     companyId:z.string().trim().max(180).optional().default(""),
     storeId:z.string().trim().max(180).optional().default(""),
+    view:z.enum(["review","history"]).default("review"),
     from:z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
     to:z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional()
   }).parse(req.query||{});
   if(filters.from&&filters.to&&filters.from>filters.to)return res.status(400).json({error:"Η ημερομηνία «Από» δεν μπορεί να είναι μετά την «Έως»."});
   const rows=await prisma.$queryRaw`
-    SELECT ss."id",ss."status",ss."paymentMethod",ss."paidAt",ss."note",ss."createdAt",ss."createdByName",
+    SELECT ss."id",ss."storeId",ss."status",ss."paymentMethod",ss."paidAt",ss."note",ss."createdAt",ss."createdByName",
            t."id" AS "transactionId",t."amount",EXISTS (SELECT 1 FROM "StoreOperatorAudit" audit WHERE audit."companyId"=ss."companyId" AND audit."storeId"=ss."storeId" AND audit."details"->>'transactionId'=t."id" AND (audit."eventType"='OTHER_EXPENSE_SUPPLIER_ADVANCE' OR (audit."eventType" IN ('SUPPLIER_SETTLEMENT_NO_DOCUMENT_DECLARED','SUPPLIER_SETTLEMENT_CONFIRMED','SUPPLIER_ADVANCE_DECLARED') AND audit."details"->>'advanceAcknowledged'='true'))) AS "advanceDeclared",t."attachmentFilename",(t."attachmentData" IS NOT NULL) AS "hasAttachment",t."occurredAt",s."name" AS "supplierName",st."name" AS "storeName",c."name" AS "companyName",owner."fullName" AS "ownerName",
            COALESCE(json_agg(json_build_object('purchaseDocumentId',a."purchaseDocumentId",'amount',a."amount",'documentNumber',p."documentNumber") ORDER BY p."documentDate") FILTER (WHERE a."id" IS NOT NULL),'[]'::json) AS allocations
     FROM "SupplierPaymentSettlement" ss
@@ -803,15 +813,36 @@ router.get("/supplier-settlements/review",requireSuperAdminSettlementReview,rout
     LEFT JOIN LATERAL (SELECT u."fullName" FROM "User" u WHERE u."companyId"=c."id" AND u."role"='OWNER' ORDER BY u."createdAt" ASC LIMIT 1) owner ON TRUE
     LEFT JOIN "SupplierPaymentAllocation" a ON a."settlementId"=ss."id" AND a."companyId"=ss."companyId" AND (${!delegatedApprovalsRead(req)} OR EXISTS(SELECT 1 FROM "PurchaseDocument" scoped WHERE scoped."id"=a."purchaseDocumentId" AND scoped."companyId"=ss."companyId" AND scoped."storeId"=ss."storeId"))
     LEFT JOIN "PurchaseDocument" p ON p."id"=a."purchaseDocumentId" AND p."companyId"=ss."companyId" AND (${!delegatedApprovalsRead(req)} OR p."storeId"=ss."storeId")
-    WHERE ss."status" IN ('PENDING_REVIEW','DISCREPANCY')
-      AND ((ss."paymentMethod"='BANK_TRANSFER' AND t."attachmentData" IS NULL) OR ABS(t."amount"-COALESCE((SELECT SUM(aa."amount") FROM "SupplierPaymentAllocation" aa WHERE aa."settlementId"=ss."id"),0))>1.005)
+    WHERE ((${filters.view}='history' AND ss."status"<>'CANCELLED' AND t."reversedAt" IS NULL AND t."storeId"=ss."storeId")
+      OR (${filters.view}='review' AND ss."status" IN ('PENDING_REVIEW','DISCREPANCY')
+        AND ((ss."paymentMethod"='BANK_TRANSFER' AND t."attachmentData" IS NULL) OR ABS(t."amount"-COALESCE((SELECT SUM(aa."amount") FROM "SupplierPaymentAllocation" aa WHERE aa."settlementId"=ss."id"),0))>1.005)))
       AND (${scopeCompanyId}::text IS NULL OR ss."companyId"=${scopeCompanyId})
       AND (${filters.companyId}='' OR ss."companyId"=${filters.companyId})
       AND (${filters.storeId}='' OR ss."storeId"=${filters.storeId})
       AND (${filters.from||null}::date IS NULL OR ss."paidAt">=(${filters.from||null}::date::timestamp AT TIME ZONE 'Europe/Athens'))
       AND (${filters.to||null}::date IS NULL OR ss."paidAt"<((${filters.to||null}::date+INTERVAL '1 day') AT TIME ZONE 'Europe/Athens'))
-    GROUP BY ss."id",t."id",s."name",st."name",c."name",owner."fullName" ORDER BY ss."createdAt" ASC LIMIT 500
+    GROUP BY ss."id",t."id",s."name",st."name",c."name",owner."fullName" ORDER BY CASE WHEN ${filters.view}='history' THEN ss."paidAt" END DESC, ss."createdAt" ASC LIMIT 500
   `;
+
+  const directRows=filters.view==="history"?await prisma.$queryRaw`
+    SELECT t."id",t."id" AS "transactionId",t."storeId",t."amount",t."paymentMethod",
+      t."occurredAt" AS "paidAt",t."occurredAt" AS "createdAt",t."actorName" AS "createdByName",
+      t."description" AS "note",t."attachmentFilename",t."attachmentData" IS NOT NULL AS "hasAttachment",
+      COALESCE(NULLIF(t."supplierName",''),s."name",'Προμηθευτής') AS "supplierName",
+      st."name" AS "storeName",c."name" AS "companyName",'DIRECT' AS "status"
+    FROM "StoreTransaction" t
+    JOIN "Store" st ON st."id"=t."storeId" AND st."companyId"=t."companyId"
+    JOIN "Company" c ON c."id"=t."companyId"
+    LEFT JOIN "Supplier" s ON s."id"=t."supplierId" AND s."companyId"=t."companyId"
+    WHERE t."type"='SUPPLIER_PAYMENT' AND t."reversedAt" IS NULL
+      AND NOT EXISTS (SELECT 1 FROM "SupplierPaymentSettlement" ss WHERE ss."transactionId"=t."id" AND ss."companyId"=t."companyId" AND ss."storeId"=t."storeId")
+      AND (${scopeCompanyId}::text IS NULL OR t."companyId"=${scopeCompanyId})
+      AND (${filters.companyId}='' OR t."companyId"=${filters.companyId})
+      AND (${filters.storeId}='' OR t."storeId"=${filters.storeId})
+      AND (${filters.from||null}::date IS NULL OR t."occurredAt">=(${filters.from||null}::date::timestamp AT TIME ZONE 'Europe/Athens'))
+      AND (${filters.to||null}::date IS NULL OR t."occurredAt"<((${filters.to||null}::date+INTERVAL '1 day') AT TIME ZONE 'Europe/Athens'))
+    ORDER BY t."occurredAt" DESC,t."id" LIMIT 500
+  `:[];
   const companies=delegatedApprovalsRead(req)?[]:await prisma.$queryRaw`
     SELECT c."id",c."name",owner."fullName" AS "ownerName"
     FROM "Company" c
@@ -820,7 +851,8 @@ router.get("/supplier-settlements/review",requireSuperAdminSettlementReview,rout
     ORDER BY c."name"
   `;
   const stores=delegatedApprovalsRead(req)?[]:await prisma.$queryRaw`SELECT "id","companyId","name" FROM "Store" WHERE (${scopeCompanyId}::text IS NULL OR "companyId"=${scopeCompanyId}) ORDER BY "name"`;
-  const items=rows.map(row=>{
+  const historyRows=filters.view==="history"?[...rows,...directRows].sort((a,b)=>new Date(b.paidAt)-new Date(a.paidAt)).slice(0,500):rows;
+  const items=historyRows.map(row=>{
     const amount=Number(row.amount||0),allocations=Array.isArray(row.allocations)?row.allocations:[];
     const allocationTotal=Number(allocations.reduce((sum,item)=>sum+Number(item.amount||0),0).toFixed(2));
     const checks=[];
@@ -849,6 +881,48 @@ router.get("/supplier-settlements/:settlementId/attachment",requireSuperAdminSet
   res.json({dataUrl:rows[0].attachmentData,mimeType:rows[0].attachmentMimeType,filename:rows[0].attachmentFilename});
 }));
 
+// Manual allocation of an existing cash payment: no new ledger transaction.
+function manualAllocationActor(req){
+  const user=req.user;
+  if(!user?.id||user.staffAccess===true||user.tokenType==='STORE_OPERATOR'||!['OWNER','SUPER_ADMIN'].includes(user.role)){
+    throw Object.assign(new Error('FORBIDDEN'),{status:403});
+  }
+  if(user.supportContext){
+    return {...user,role:'OWNER',storeId:user.supportContext.storeId||user.storeId};
+  }
+  return isSuperAdminReview(req)?{...user,role:'SUPER_ADMIN'}:user;
+}
+
+router.get('/supplier-settlements/:settlementId/manual-allocation/context',requireSuperAdminSettlementReview,route(async(req,res)=>{
+  const user=manualAllocationActor(req);
+  const [payment]=await prisma.$queryRaw`SELECT ss."id",ss."companyId",ss."storeId",ss."supplierId",t."amount", (t."attachmentData" IS NOT NULL) AS "hasBankProof", ss."paymentMethod" FROM "SupplierPaymentSettlement" ss JOIN "StoreTransaction" t ON t."id"=ss."transactionId" AND t."companyId"=ss."companyId" AND t."storeId"=ss."storeId" WHERE ss."id"=${req.params.settlementId} AND (${user.role==='SUPER_ADMIN'} OR ss."companyId"=${user.companyId||''}) AND (${user.storeId||null}::text IS NULL OR ss."storeId"=${user.storeId||null}) AND ss."status" IN ('PENDING_REVIEW','DISCREPANCY') AND t."paymentMethod"=ss."paymentMethod" AND t."type"='SUPPLIER_PAYMENT' AND t."reversedAt" IS NULL`;
+  if(!payment)return res.status(409).json({error:'PAYMENT_NOT_ELIGIBLE'});
+  const existingAllocations=await prisma.$queryRaw`SELECT a."purchaseDocumentId",a."amount",d."documentNumber" FROM "SupplierPaymentAllocation" a LEFT JOIN "PurchaseDocument" d ON d."id"=a."purchaseDocumentId" AND d."companyId"=a."companyId" AND d."storeId"=${payment.storeId} WHERE a."settlementId"=${payment.id} AND a."companyId"=${payment.companyId} ORDER BY a."id"`;
+  const suppliers=await prisma.$queryRaw`SELECT "id","name","taxId" FROM "Supplier" WHERE "companyId"=${payment.companyId} AND "active"=true ORDER BY "name"`;
+  const supplierId=String(req.query.supplierId||payment.supplierId);
+  if(existingAllocations.length&&supplierId!==payment.supplierId)return res.status(409).json({error:'SUPPLIER_CHANGE_WITH_EXISTING_ALLOCATIONS'});
+  if(!suppliers.some(s=>s.id===supplierId))return res.status(400).json({error:'INVALID_SUPPLIER'});
+  const documents=await listManualAllocationDocuments(prisma,payment.companyId,payment.storeId,supplierId);
+  res.json({payment:{...payment,amount:Number(payment.amount)},existingAllocations:existingAllocations.map(a=>({...a,amount:Number(a.amount)})),suppliers,documents});
+}));
+
+const manualAllocationInput=z.object({
+  companyId:z.string().min(1).max(180),storeId:z.string().min(1).max(180),
+  targetSupplierId:z.string().min(1).max(180),
+  allocations:z.array(z.object({purchaseDocumentId:z.string().min(1).max(180),amount:z.number().positive().max(999999999)}).strict()).min(1).max(80),
+  confirmSupplierChange:z.boolean().default(false),
+  reason:z.string().trim().min(5).max(500),
+  expectedVersion:z.string().regex(/^[a-f0-9]{64}$/).optional()
+}).strict();
+for(const action of ['preview','apply']){
+  router.post('/supplier-settlements/:settlementId/manual-allocation/'+action,requireSuperAdminSettlementReview,route(async(req,res)=>{
+    const body=manualAllocationInput.parse(req.body||{});
+    if(action==='apply'&&!body.expectedVersion)return res.status(400).json({error:'PREVIEW_REQUIRED'});
+    const result=await manualPaymentAllocation(prisma,manualAllocationActor(req),{...body,settlementId:req.params.settlementId},{preview:action==='preview'});
+    res.json({ok:true,...result});
+  }));
+}
+
 router.post("/supplier-settlements/:settlementId/review",requireSuperAdminSettlementReview,route(async(req,res)=>{
   const scopeCompanyId=reviewScopeCompanyId(req);
   const body=z.object({status:z.enum(["CONFIRMED","DISCREPANCY"]).optional().default("CONFIRMED"),note:z.string().trim().max(500).optional().default("")}).parse(req.body||{});
@@ -856,7 +930,11 @@ router.post("/supplier-settlements/:settlementId/review",requireSuperAdminSettle
   const rows=await prisma.$transaction(async tx=>{
     const updated=await tx.$queryRaw`
       UPDATE "SupplierPaymentSettlement" SET "status"=${status},"reviewedBy"=${req.user.id},"reviewedAt"=NOW(),"reviewNote"=${body.note}
-      WHERE "id"=${req.params.settlementId} AND (${scopeCompanyId}::text IS NULL OR "companyId"=${scopeCompanyId}) AND "status" IN ('PENDING_REVIEW','DISCREPANCY') RETURNING *
+      WHERE "id"=${req.params.settlementId} AND (${scopeCompanyId}::text IS NULL OR "companyId"=${scopeCompanyId}) AND "status" IN ('PENDING_REVIEW','DISCREPANCY')
+        AND (${status}<>'CONFIRMED' OR "paymentMethod"<>'BANK_TRANSFER' OR EXISTS (
+          SELECT 1 FROM "StoreTransaction" t WHERE t."id"="SupplierPaymentSettlement"."transactionId"
+            AND t."companyId"="SupplierPaymentSettlement"."companyId" AND t."attachmentData" IS NOT NULL
+        )) RETURNING *
     `;
     if(!updated[0])return updated;
     await tx.$executeRaw`
@@ -912,7 +990,7 @@ router.get("/other-expenses/review",requireSuperAdminSettlementReview,route(asyn
   const filters=z.object({companyId:z.string().trim().max(180).optional().default(""),storeId:z.string().trim().max(180).optional().default(""),from:z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),to:z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional()}).parse(req.query||{});
   if(filters.from&&filters.to&&filters.from>filters.to)return res.status(400).json({error:"Η ημερομηνία «Από» δεν μπορεί να είναι μετά την «Έως»."});
   const items=await prisma.$queryRaw`
-    SELECT er."id",er."status",er."createdAt",t."id" AS "transactionId",t."amount",t."description",t."paymentMethod",t."attachmentFilename",t."attachmentData" IS NOT NULL AS "hasAttachment",t."occurredAt",t."actorName",st."name" AS "storeName",c."name" AS "companyName",owner."fullName" AS "ownerName"
+    SELECT er."id",er."status",er."createdAt",er."storeId",t."id" AS "transactionId",t."amount",t."description",t."paymentMethod",t."attachmentFilename",t."attachmentData" IS NOT NULL AS "hasAttachment",t."occurredAt",t."actorName",st."name" AS "storeName",c."name" AS "companyName",owner."fullName" AS "ownerName"
     FROM "OtherExpenseReview" er
     JOIN "StoreTransaction" t ON t."id"=er."transactionId" AND t."companyId"=er."companyId" AND (${!delegatedApprovalsRead(req)} OR t."storeId"=er."storeId") AND t."reversedAt" IS NULL
     JOIN "Store" st ON st."id"=er."storeId" AND st."companyId"=er."companyId"
@@ -1250,10 +1328,10 @@ router.post("/stores/:storeId",route(async(req,res)=>{
     if(Number(bound)!==1){const error=new Error("Η κατηγορία εξόδου δεν αποθηκεύτηκε. Η πληρωμή δεν καταχωρίστηκε.");error.status=409;throw error}
     transaction.expenseCategoryId=body.expenseCategoryId;
   }
-  const expenseStatus=selectedPaymentMethod==="BANK_TRANSFER"&&!legacyAttachment?"PENDING_REVIEW":"CONFIRMED";
+  const expenseStatus="CONFIRMED";
   if(body.type==="OTHER_EXPENSE")await tx.$executeRaw`
     INSERT INTO "OtherExpenseReview" ("id","companyId","storeId","transactionId","status","reviewedBy","reviewedAt","reviewNote")
-    VALUES (${crypto.randomUUID()},${req.user.companyId},${store.id},${transaction.id},${expenseStatus},${expenseStatus==="CONFIRMED"?req.user.id:null},${expenseStatus==="CONFIRMED"?new Date():null},${expenseStatus==="CONFIRMED"?"Καταχώριση από ιδιοκτήτη / υπερδιαχειριστή":null})
+    VALUES (${crypto.randomUUID()},${req.user.companyId},${store.id},${transaction.id},${expenseStatus},${req.user.id},NOW(),'Αυτόματη επιβεβαίωση κατά την καταχώριση')
     ON CONFLICT ("transactionId") DO NOTHING
   `;
   if(req.user?.staffAccess===true)await tx.$executeRaw`INSERT INTO "StoreOperatorAudit" ("id","companyId","storeId","operatorId","actorId","eventType","details") VALUES (${crypto.randomUUID()},${req.user.companyId},${store.id},NULL,${req.user.id},'BACKOFFICE_STAFF_EXPENSE_RECORDED',${JSON.stringify({transactionId:transaction.id,amount:body.amount,paymentMethod:selectedPaymentMethod,evidenceMode:body.evidenceMode,responsibilityAcknowledged:req.body.responsibilityAcknowledged===true,status:expenseStatus,terminalPos})}::jsonb)`;

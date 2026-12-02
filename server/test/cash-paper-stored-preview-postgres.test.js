@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createHash,randomUUID} from 'node:crypto';
-import {readCashChatEvidence} from '../src/services/cash-chat-evidence.js';
+import {readCashChatEvidence,scheduledCashPaperWindow} from '../src/services/cash-chat-evidence.js';
+import {readStoredCashPaperEvidence} from '../src/services/cash-reconciliation-source.js';
 import {createCashPaperRepository} from '../src/services/cash-paper-repository.js';
 import {paperKey,intentId,completionId,CASH_PAPER_ENTITY} from '../src/services/cash-paper-contract.js';
 import {boundAutomaticPaperDiscovery,automaticPaperByteLimit,projectAutomaticPaperEvidence} from '../src/services/cash-paper-automatic.js';
@@ -14,7 +15,7 @@ test('native stored preview: same-snapshot original validation, aggregate admiss
  const raw={dateText:'01/11/2026',documentDate:'2026-11-01',operatorText:'TEST',shiftText:null,notes:[],lines:[{kind:'EXPENSE',label:'synthetic expense',amountText:'10,00',quantityText:null,timeText:'11:30',uncertain:false}]};
  const original={session:{id:'shift',companyId:'c',storeId:'s',status:'CLOSED',openedByName:'TEST',openedAt:'2026-11-01T09:00:00Z',closedAt:'2026-11-01T10:00:00Z'},sourceHash:'a'.repeat(64),transactions:[{id:'expense',type:'OTHER_EXPENSE',cashEffect:true,amountCents:1000,occurredAt:'2026-11-01T09:30:00Z'}]};
  const sessions=new Map([['shift',original]]),originalBefore=JSON.stringify(original);
- async function snapshot(){return {messages:await db.$queryRaw`SELECT * FROM "StoreChatMessage" ORDER BY "id"`,readings:await db.$queryRaw`SELECT * FROM "WorkforceAuditLog" ORDER BY "id"`,ledger:await db.$queryRaw`SELECT * FROM "StoreTransaction" ORDER BY "id"`,reviews:await db.$queryRaw`SELECT * FROM "CashControlReview" ORDER BY "id"`};}
+ async function snapshot(){return {messages:await db.$queryRaw`SELECT row_to_json(message) AS "message" FROM "StoreChatMessage" message ORDER BY "id"`,readings:await db.$queryRaw`SELECT * FROM "WorkforceAuditLog" ORDER BY "id"`,ledger:await db.$queryRaw`SELECT * FROM "StoreTransaction" ORDER BY "id"`,reviews:await db.$queryRaw`SELECT * FROM "CashControlReview" ORDER BY "id"`};}
  async function read(selectedScope=scope){
   const before=await snapshot(),validated=[];
   const result=await db.$transaction(async tx=>{
@@ -54,5 +55,61 @@ test('native stored preview: same-snapshot original validation, aggregate admiss
   await assert.rejects(createCashPaperRepository(db).source({...scope,storeId:'control'},'good',checksum),e=>e.code==='CASH_PAPER_NOT_FOUND');
   await db.$executeRaw`UPDATE "StoreChatMessage" SET "attachmentData"=${Buffer.from('%PDF-1.4\ntampered\n%%EOF').toString('base64')} WHERE "id"='good'`;
   const tampered=await read();assert.equal(tampered.evidence.coverage.readCount,0);assert.equal(tampered.preview.papers.find(p=>p.checksum===checksum).reading.status,'REQUIRES_REVIEW');assert.equal(tampered.evidence.coverage.complete,false);assert.doesNotMatch(JSON.stringify(tampered.preview.papers),/synthetic expense/);
+
+  const period={from:'2026-11-01',to:'2026-11-01'};
+  const window=scheduledCashPaperWindow({from:'2026-11-01T05:00:00Z',to:'2026-11-02T05:00:00Z',now:'2026-11-02T06:00:00Z'});
+  const readReportEvidence=()=>db.$transaction(async tx=>{
+   await tx.$executeRawUnsafe('SET TRANSACTION READ ONLY');
+   // Fixture timestamp literals represent the UTC values in the Chat table.
+   await tx.$executeRawUnsafe("SET LOCAL TIME ZONE 'UTC'");
+   const result=await readStoredCashPaperEvidence(tx,scope,{sessions,selectedIds:['shift'],period,store:{name:'synthetic'}},{checkChatSchema:true,window});
+   assert.equal((await tx.$queryRaw`SELECT 1 AS n`)[0].n,1);
+   return result;
+  },{isolationLevel:'RepeatableRead'});
+  await db.$executeRaw`DELETE FROM "StoreChatMessage" WHERE "id"='oversized'`;
+  await db.$executeRaw`UPDATE "StoreChatMessage" SET "attachmentData"=${bytes.toString('base64')} WHERE "id"='good'`;
+  await db.$executeRaw`INSERT INTO "StoreChatMessage" VALUES ('old','c','s','CASH','2026-10-31 21:00','old.pdf','application/pdf',7,${'c'.repeat(64)},'unused')`;
+  const legacyBefore=await snapshot();
+  const legacy=await readReportEvidence();
+  assert.equal(legacy.coverage.complete,true);
+  assert.deepEqual(legacy.items.map(item=>[item.filename,item.status]),[['good.pdf','MATCHED']]);
+  assert.deepEqual(await snapshot(),legacyBefore);
+
+  await db.$executeRawUnsafe('ALTER TABLE "StoreChatMessage" ADD COLUMN "cashDay" date');
+  await db.$executeRaw`INSERT INTO "StoreChatMessage" VALUES
+   ('late','c','s','CASH','2026-11-02 05:45','late-copy.pdf','application/pdf',${bytes.length},${checksum},${bytes.toString('base64')},'2026-11-01'),
+   ('other-day','c','s','CASH','2026-11-02 05:50','other-day.pdf','application/pdf',7,${'d'.repeat(64)},'unused','2026-11-02'),
+   ('future','c','s','CASH','2026-11-02 06:05','future.pdf','application/pdf',7,${'e'.repeat(64)},'unused','2026-11-01')`;
+  const before=await snapshot();
+  const dated=await readReportEvidence();
+  assert.equal(dated.coverage.sourceCount,1);
+  assert.equal(dated.coverage.complete,true);
+  assert.deepEqual(dated.items.map(item=>[item.filename,item.transactionId,item.status]),[['late-copy.pdf','expense','MATCHED']]);
+  assert.deepEqual(await snapshot(),before);
+
+  const notebookBytes=Buffer.from('%PDF-1.4\nsynthetic-notebook\n%%EOF');
+  const notebookChecksum=createHash('sha256').update(notebookBytes).digest('hex');
+  const notebookKey=paperKey(scope,notebookChecksum);
+  const notebookLine=(kind,label,amountText)=>({kind,label,amountText,quantityText:null,timeText:null,uncertain:false});
+  const notebookRaw={...raw,dateText:null,documentDate:null,operatorText:null,lines:[
+   notebookLine('OTHER','Χειριστής: Άννα',null),notebookLine('OPENING_CASH','Αρχικό','100,00'),
+   notebookLine('OPENING_CASH','Αρχικό','200,00'),notebookLine('OPENING_CASH','Αρχικό','300,00')
+  ]};
+  await db.$executeRaw`INSERT INTO "StoreChatMessage" VALUES
+   ('notebook','c','s','CASH','2026-11-02 05:50','notebook.pdf','application/pdf',${notebookBytes.length},
+     ${notebookChecksum},${notebookBytes.toString('base64')},'2026-11-01')`;
+  const notebookIntent={...intent,checksum:notebookChecksum};
+  const notebookCompletion={...completion,checksum:notebookChecksum,raw:notebookRaw};
+  for(const [id,action,detail] of [[intentId(notebookKey),'CASH_PAPER_REQUESTED',notebookIntent],[completionId(notebookKey),'CASH_PAPER_COMPLETED',notebookCompletion]]){
+   await db.$executeRaw`INSERT INTO "WorkforceAuditLog" VALUES
+    (${id},'c','s',${CASH_PAPER_ENTITY},${notebookKey},${action},${JSON.stringify(detail)}::jsonb,'2026-11-02 05:51')`;
+  }
+  const notebookBefore=await snapshot();
+  const withNotebook=await readReportEvidence();
+  assert.deepEqual(withNotebook.notebookSections.map(section=>[section.printedOperator,section.sessionId,section.values[0].amountCents]),
+   [['Άννα',null,10000],[null,null,20000],[null,null,30000]]);
+  assert.ok(withNotebook.notebookSections.every(section=>!section.hasFullPrintedDate&&!section.hasReadableTime));
+  assert.equal(withNotebook.coverage.complete,false);
+  assert.deepEqual(await snapshot(),notebookBefore);
  }finally{await db.$disconnect();await admin.$executeRawUnsafe(`DROP SCHEMA IF EXISTS "${schema}" CASCADE`);await admin.$disconnect();}
 });

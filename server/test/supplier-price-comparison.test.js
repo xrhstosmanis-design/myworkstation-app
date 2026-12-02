@@ -77,7 +77,7 @@ test("comparison route uses the licensed target store/company and only reads app
   const {sql,values}=queries[0];
   assert.match(sql,/d\."status"='APPROVED' AND d\."documentType"='INVOICE'/);
   assert.match(sql,/p\."companyId"=\?/);assert.match(sql,/s\."companyId"=\?/);assert.match(sql,/d\."storeId"=\?/);
-  assert.ok(values.every(value=>["target-store","target-company",null].includes(value)));
+  assert.ok(values.every(value=>["target-store","target-company","[]",null,false].includes(value)));
   assert.doesNotMatch(sql,/\b(?:INSERT|UPDATE|DELETE|ALTER)\b/);
 });
 

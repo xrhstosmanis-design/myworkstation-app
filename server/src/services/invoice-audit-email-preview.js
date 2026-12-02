@@ -1,3 +1,4 @@
+import {AUTOMATIC_REPORT_RECIPIENT_LIMIT} from './report-recipients.js';
 import {readSupplierComparison} from './supplier-comparison-report.js';
 import {readMonthlyInvoiceAudit} from './monthly-invoice-audit.js';
 import {buildInvoiceAuditEmailPayload} from './invoice-audit-email-payload.js';
@@ -51,9 +52,9 @@ async function recipientSummary(db,actor,input,clock){
   if(!Object.entries(columns).every(([table,names])=>names.every(column=>schema.some(r=>r.table===table&&r.column===column))))return unavailable(observedAt,'RECIPIENT_SCHEMA_UNAVAILABLE');
   const lifecycle=await readLifecycleGeneration(tx,{companyId:actor.companyId,storeId:input.storeId});
   if(lifecycle.maintenance||lifecycle.retired)return unavailable(observedAt,'STORE_LIFECYCLE_UNAVAILABLE');
-  const rows=await tx.$queryRawUnsafe(`SELECT r."email",r."version"::text AS "version",r."verifiedAt",COUNT(*) OVER()::text AS "sourceCount",c."recipientVersion"::text AS "recipientVersion",c."active",c."allowedFrequencies",c."lifecycleGeneration"::text AS "lifecycleGeneration",c."consentedAt",c."proofHash",c."revokedAt" AS "consentRevokedAt" FROM "AutomaticReportRecipient" r LEFT JOIN "AutomaticReportRecipientConsent" c ON c."companyId"=r."companyId" AND c."storeId"=r."storeId" AND c."recipientId"=r."recipientId" WHERE r."companyId"=$1 AND r."storeId"=$2 AND r."revokedAt" IS NULL ORDER BY r."recipientId" LIMIT 6`,actor.companyId,input.storeId);
+  const rows=await tx.$queryRawUnsafe(`SELECT r."email",r."version"::text AS "version",r."verifiedAt",COUNT(*) OVER()::text AS "sourceCount",c."recipientVersion"::text AS "recipientVersion",c."active",c."allowedFrequencies",c."lifecycleGeneration"::text AS "lifecycleGeneration",c."consentedAt",c."proofHash",c."revokedAt" AS "consentRevokedAt" FROM "AutomaticReportRecipient" r LEFT JOIN "AutomaticReportRecipientConsent" c ON c."companyId"=r."companyId" AND c."storeId"=r."storeId" AND c."recipientId"=r."recipientId" WHERE r."companyId"=$1 AND r."storeId"=$2 AND r."revokedAt" IS NULL ORDER BY r."recipientId" LIMIT ${AUTOMATIC_REPORT_RECIPIENT_LIMIT+1}`,actor.companyId,input.storeId);
   const total=rows.length?Number(rows[0].sourceCount):0;
-  if(!Number.isSafeInteger(total)||total!==rows.length||total>5)return unavailable(observedAt,'RECIPIENT_SOURCE_LIMIT');
+  if(!Number.isSafeInteger(total)||total!==rows.length||total>AUTOMATIC_REPORT_RECIPIENT_LIMIT)return unavailable(observedAt,'RECIPIENT_SOURCE_LIMIT');
   const verified=rows.filter(r=>email(r.email)&&validDate(r.verifiedAt,now)&&/^[1-9]\d{0,15}$/.test(r.version)&&Number.isSafeInteger(Number(r.version)));
   const eligible=r=>r.active===true&&!r.consentRevokedAt&&String(r.recipientVersion)===r.version&&String(r.lifecycleGeneration)===lifecycle.generation&&Array.isArray(r.allowedFrequencies)&&r.allowedFrequencies.includes('MONTHLY')&&validDate(r.consentedAt,now)&&new Date(r.consentedAt)>=new Date(r.verifiedAt)&&typeof r.proofHash==='string'&&/^[a-f0-9]{64}$/.test(r.proofHash);
   return {available:true,observedAt,reason:null,verifiedCount:verified.length,monthlyConsentEligibleCount:verified.filter(eligible).length,identities:verified.map(r=>({maskedEmail:masked(r.email),monthlyConsentEligible:eligible(r)})),purposeConsent:'NOT_ASSUMED'};

@@ -1,3 +1,9 @@
+import slowStockFinancialRoutes from './routes/slow-stock-financial.js';
+import negativeMarginFinancialRoutes from './routes/negative-margin-financial.js';
+import {INVOICE_STOCK_EXCLUSION_REPORT} from './services/automatic-report-kinds.js';
+import {invoiceStockExclusionLifecycleReady} from './services/automatic-report-event-schema.js';
+import storeConsumptionFinancialRoutes from './routes/store-consumption-financial.js';
+import supplierDepositRoutes from "./routes/supplier-deposits.js";
 import weeklyStockAlarmRoutes from './routes/weekly-stock-alarm.js';
 import {createWeeklyStockAlarmScheduler} from './services/weekly-stock-alarm-scheduler.js';
 import {createWeeklyStockAlarmInstallationRouter} from './routes/weekly-stock-alarm-installation.js';
@@ -5,6 +11,7 @@ import posOrderSuggestionsRoutes from './routes/pos-order-suggestions.js';
 import {readStaffStoreReport} from './services/backoffice-staff-store-reports.js';
 import {readStaffSalesExtra} from './services/backoffice-staff-sales-extra.js';
 import {readStaffWorkforceView} from './services/backoffice-staff-workforce.js';
+import {createPurchaseCostAlertScheduler} from "./services/purchase-cost-alert-email.js";
 import {createInvoiceStockExclusionEmailScheduler} from "./services/invoice-stock-exclusion-email.js";
 import {readStaffCompanyDirectory} from './services/backoffice-staff-company.js';
 import {createAutomaticReportSmtpTransport} from "./services/mail.js";
@@ -148,6 +155,7 @@ import ownerProductsActiveCatalogRoutes from "./routes/owner-products-active-cat
 import ownerProductActionRoutes from "./routes/owner-product-actions.js";
 import ownerProductSmartEntryRoutes from "./routes/owner-product-smart-entry.js";
 import storeChatRoutes,{ensureStoreChatSchema} from "./routes/store-chat.js";
+import storeChatOwnContentRoutes from "./routes/store-chat-own-content.js";
 import pendingCenterRoutes from "./routes/pending-center.js";
 import ownerProductCompositionRoutes from "./routes/owner-product-compositions.js";
 import masterCatalogPreviewRoutes from "./routes/master-catalog-preview.js";
@@ -311,6 +319,7 @@ app.use("/api/purchase-orders",auth,requireCompanyModule("INVENTORY"),purchaseOr
 app.use("/api/purchase-orders",auth,requireCompanyModule("INVENTORY"),purchaseOrderRoutes);
 app.use("/api/purchase-document-adjustments",auth,requireCompanyModule("INVENTORY"),purchaseDocumentAdjustmentRoutes);
 app.use("/api/supplier-control",auth,requireCompanyModule("INVENTORY"),supplierControlRoutes);
+app.use("/api/supplier-deposits",auth,requireCompanyModule("INVENTORY"),supplierDepositRoutes);
 app.use("/api/customer-control",auth,requireCompanyModule("CORE"),customerControlReversalAwareRoutes);
 app.use("/api/customer-control",auth,requireCompanyModule("CORE"),customerOperatorCardRoutes);
 app.use("/api/customer-control",auth,requireCompanyModule("CORE"),customerControlRoutes);
@@ -387,7 +396,7 @@ app.use("/api/owner-products",auth,requireOwnerProductAccess,productAuditCapture
 app.use("/api/owner-products",auth,requireOwnerProductAccess,ownerProductSmartEntryRoutes);
 app.use("/api/store-chat",nativeChatPushRoutes);
 app.use("/api/store-chat/mobile",auth,chatMobileRoutes);
-app.use("/api/store-chat",auth,requireStoreModule("STORE_CHAT"),storeChatRoutes);
+app.use("/api/store-chat",auth,requireStoreModule("STORE_CHAT"),storeChatRoutes,storeChatOwnContentRoutes);
 app.use("/api/pending-center",auth,requireCompanyModule("PENDING_CENTER"),pendingCenterRoutes);
 app.use("/api/owner-products",auth,requireOwnerProductAccess,ownerProductCompositionRoutes);
 app.use("/api/owner-products",auth,requireOwnerProductAccess,ownerProductActionRoutes);
@@ -409,6 +418,9 @@ app.use("/api/commerce",auth,commerceTenantGuard,expectedReceiptRoutes);
 app.use("/api/pos-order-suggestions",auth,posOrderSuggestionsRoutes);
 app.use("/api/stock-alarms",auth,weeklyStockAlarmRoutes);
 app.use("/api/platform/weekly-stock-alarm-installation/stores/:storeId",auth,createWeeklyStockAlarmInstallationRouter(prisma));
+app.use("/api/commerce/sales/financial-reports",auth,commerceTenantGuard,storeConsumptionFinancialRoutes);
+app.use("/api/commerce/sales/financial-reports",auth,commerceTenantGuard,negativeMarginFinancialRoutes);
+app.use("/api/commerce",auth,commerceTenantGuard,slowStockFinancialRoutes);
 app.use("/api/commerce",auth,commerceTenantGuard,commerceV1Routes);
 app.use("/api/commerce/internet-product-search",auth,commerceTenantGuard,commerceAdvancedOnlineSearchRoutes);
 app.use("/api/attendance",auth,requireCompanyModule("ATTENDANCE"),attendanceRoutes);
@@ -460,7 +472,15 @@ const monthlyInventoryReportScheduler=createAutomaticReportScheduler({db:prisma,
 const inventoryResultScheduler=createAutomaticReportScheduler({db:prisma,dispatcher:inventoryResultDispatcher,activationProvider:automaticReportActivationProvider,work:backgroundDrain,reportType:'INVENTORY_RESULT'});
 const monthlyInventoryCaptureJobs=createMonthlyInventoryCaptureJobs(prisma);
 const monthlyInventoryCaptureScheduler=createMonthlyInventoryCaptureScheduler({jobs:monthlyInventoryCaptureJobs,work:backgroundDrain});
+const invoiceStockReportScheduler=invoiceStockExclusionLifecycleReady()?createAutomaticReportScheduler({
+  db:prisma,activationProvider:automaticReportActivationProvider,work:backgroundDrain,reportType:INVOICE_STOCK_EXCLUSION_REPORT,
+  dispatcher:createAutomaticReportDispatcher({db:prisma,activationProvider:automaticReportActivationProvider,reportType:INVOICE_STOCK_EXCLUSION_REPORT})
+}):null;
 const invoiceStockEmailScheduler=createInvoiceStockExclusionEmailScheduler({
+  db:prisma,work:backgroundDrain,
+  send:({companyId,storeId,...message})=>createAutomaticReportSmtpTransport({companyId,storeId}).sendMail(message)
+});
+const purchaseCostAlertScheduler=createPurchaseCostAlertScheduler({
   db:prisma,work:backgroundDrain,
   send:({companyId,storeId,...message})=>createAutomaticReportSmtpTransport({companyId,storeId}).sendMail(message)
 });
@@ -476,6 +496,8 @@ const server=app.listen(process.env.PORT||8080,()=>{
   inventoryResultScheduler.start();
   monthlyInventoryReportScheduler.start();
   invoiceStockEmailScheduler.start();
+  invoiceStockReportScheduler?.start();
+  purchaseCostAlertScheduler.start();
   monthlyInventoryCaptureScheduler.start();
   weeklyStockAlarmScheduler.start();
 });

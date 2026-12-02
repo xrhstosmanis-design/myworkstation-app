@@ -10,7 +10,7 @@ test('supplier comparison is independently delegated through the canonical read 
   assert.equal(validStaffCapabilities([capability]),true);
   for(const profile of Object.values(staffProfiles))assert.equal(profile.capabilities.includes(capability),false);
   assert.equal(staffRequestCapability('GET','/api/commerce/supplier-price-comparison'),capability);
-  for(const [method,path] of [['POST','/api/commerce/supplier-price-comparison'],['GET','/api/commerce/supplier-price-comparison/export'],['GET','/api/commerce/suppliers']])assert.equal(staffRequestCapability(method,path),null);
+  for(const [method,path] of [['POST','/api/commerce/supplier-price-comparison'],['GET','/api/commerce/supplier-price-comparison/export'],['GET','/api/commerce/supplier-price-comparison/invoices/document'],['GET','/api/commerce/suppliers']])assert.equal(staffRequestCapability(method,path),null);
   let capabilities=[capability],revokeWhileReading=false,active=true,reads=0;
   const principal={id:'reader',companyId:'company',role:'EMPLOYEE',tokenType:'BACKOFFICE_USER',staffAccess:true,sessionId:'session',sessionVersion:0};
   const db={company:{findUnique:async()=>({active:true,licenseStatus:'ACTIVE',modules:[{moduleKey:'INVENTORY',active}]})},$queryRaw:async(strings,...values)=>{
@@ -27,7 +27,7 @@ test('supplier comparison is independently delegated through the canonical read 
   const result=[{productId:'product',supplierId:'supplier',lastCost:1.2}];
   new Function('router','requireStoreModule','prisma','readSupplierComparison','requireStaffGrant','staffError',source.slice(start,end))(
     {get:(_path,_guard,callback)=>{handler=callback}},()=>null,db,async(_db,scope)=>{
-      assert.deepEqual(scope,{companyId:'company',storeId:'store',month:undefined});
+      assert.deepEqual(scope,{companyId:'company',storeId:'store',month:undefined,comparableOnly:false});
       reads++;
       if(revokeWhileReading)capabilities=[];
       return result;

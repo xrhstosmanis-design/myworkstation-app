@@ -30,6 +30,11 @@ test('actual local PDF4/canvas/WASM header reader: bounded proof, refusals, abor
  });
  await t.test('actual PDF geometry and multipage documents refuse without OCR expansion',async()=>{
   for(const bytes of [await pdf({pages:2}),await pdf({size:[1500,2000]})])await assert.rejects(readOriginalIdentityHeader(bytes),error=>error.code==='MYDATA_IDENTITY_OCR_FAILED');
+  const multipage=await pdf({pages:2});
+  const result=await readOriginalIdentityHeader(multipage,{expectedPageCount:2});
+  assert.equal(result.pageCount,2);
+  assert.match(result.text,/099999999/);
+  await assert.rejects(readOriginalIdentityHeader(multipage,{expectedPageCount:3}),error=>error.code==='MYDATA_IDENTITY_OCR_FAILED');
   await assert.rejects(readOriginalIdentityHeader(Buffer.from('%PDF-'+ 'broken'.repeat(30))),error=>error.code==='MYDATA_IDENTITY_OCR_FAILED');
  });
  await t.test('a small compressed PDF cannot expand an oversized issuer image into OCR proof',async()=>{

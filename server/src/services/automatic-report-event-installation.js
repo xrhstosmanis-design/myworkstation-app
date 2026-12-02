@@ -1,13 +1,28 @@
 import {prepareReportSecuritySource} from './automatic-report-security-transition.js';
 import {createHash} from 'node:crypto';
+import {setTimeout as wait} from 'node:timers/promises';
 const hashSecurity=x=>createHash('sha256').update(JSON.stringify(x)).digest('hex');
 import {readFileSync} from 'node:fs';
 import {createLifecycleInstallationCore} from './store-lifecycle-executor.js';
 import {reviewedFreshStoreManifest,selectedStoreLifecycleManifest} from './store-lifecycle-manifest.js';
+import {WEEKLY_LAB_REPORTS_V4,WEEKLY_LAB_REPORTS_V6} from './weekly-stock-alarm-profile.js';
+import {prepareReportSupplierDepositInspection,reportSupplierDepositTables} from './automatic-report-deposit-catalogue.js';
+import {prepareReportPosOcrGuardInspection} from './automatic-report-pos-ocr-guard.js';
 import {requireLifecycleAdmin} from './store-lifecycle-preview.js';
 import {readLifecycleInstallationControls,readLifecycleInstallationGlobalState} from './monthly-inventory-snapshot-installation.js';
 const quote=value=>'"'+value.replaceAll('"','""')+'"';
 const fail=(code='REPORT_EVENT_INSTALL_REFUSED')=>{throw Object.assign(new Error('Event report installation preflight differs.'),{code,status:409})};
+const lockRetryDelays=[350,750,1500,2500,4500];
+const isLockConflict=error=>error?.code==='55P03'||error?.code==='P2010'&&error.meta?.code==='55P03';
+async function retryReportInstallationLock(install){
+ for(let attempt=0;;attempt++){
+  try{return await install();}
+  catch(error){
+   if(error?.code!=='REPORT_EVENT_INSTALL_BUSY'||attempt===lockRetryDelays.length)throw error;
+   await wait(lockRetryDelays[attempt]);
+  }
+ }
+}
 const copy=value=>{
  if(value===null||typeof value!=='object')return value;
  if(Array.isArray(value))return value.map(copy);
@@ -22,11 +37,20 @@ const copy=value=>{
 const text=value=>typeof value==='string'&&value.trim()===value&&value.length>0&&value.length<=160&&!/[\u0000-\u001f\u007f]/.test(value);
 const migrations=['automatic-report-supplier-comparison.sql','automatic-report-promotion-result.sql','automatic-report-inventory-result.sql'].flatMap(name=>readFileSync(new URL('../../scripts/sql/'+name,import.meta.url),'utf8').split(';').map(sql=>sql.trim()).filter(sql=>sql&&sql!=='BEGIN'&&sql!=='COMMIT'));
 export function createAutomaticReportEventInstallation(db,{sourceRevision,enabled=false,profile='BASE',expectedSchema='public'}={}){
- if(!/^[a-f0-9]{40}$/.test(sourceRevision||'')||typeof enabled!=='boolean'||!['BASE','CAPTURE','CAPTURE_REPORTS_ONLY','CAPTURE_REPORTS_ONLY_V2','CAPTURE_REPORTS_ONLY_V3','REPORTS_ONLY_V3_TO_V4','REPORTS_ONLY_V4_TO_V5'].includes(profile))fail();
+ if(!/^[a-f0-9]{40}$/.test(sourceRevision||'')||typeof enabled!=='boolean'||!['BASE','CAPTURE','CAPTURE_REPORTS_ONLY','CAPTURE_REPORTS_ONLY_V2','CAPTURE_REPORTS_ONLY_V3','REPORTS_ONLY_V3_TO_V4','REPORTS_ONLY_V4_TO_V5','REPORTS_ONLY_V5_TO_V6','REPORTS_ONLY_WEEKLY_EFOOD_V4_TO_V6'].includes(profile))fail();
  const securityTransition=profile==='REPORTS_ONLY_V3_TO_V4';
+ const weeklyLabTransition=profile==='REPORTS_ONLY_WEEKLY_EFOOD_V4_TO_V6';
+ const invoiceTransition=weeklyLabTransition||profile==='REPORTS_ONLY_V5_TO_V6';
  const monthlyInventoryTransition=profile==='REPORTS_ONLY_V4_TO_V5';
- const source=monthlyInventoryTransition?selectedStoreLifecycleManifest({MWS_STORE_LIFECYCLE_PROFILE:'MONTHLY_INVENTORY_CAPTURE_EVENT_REPORTS_ONLY_V4'}):securityTransition?selectedStoreLifecycleManifest({MWS_STORE_LIFECYCLE_PROFILE:'MONTHLY_INVENTORY_CAPTURE_EVENT_REPORTS_ONLY_V3'}):profile!=='BASE'?selectedStoreLifecycleManifest({MWS_STORE_LIFECYCLE_PROFILE:'MONTHLY_INVENTORY_CAPTURE_V1'}):reviewedFreshStoreManifest();
- const targetProfile={BASE:'AUTOMATIC_EVENT_REPORTS_V1',CAPTURE:'MONTHLY_INVENTORY_CAPTURE_EVENT_REPORTS_V1',CAPTURE_REPORTS_ONLY:'MONTHLY_INVENTORY_CAPTURE_EVENT_REPORTS_ONLY_V1',CAPTURE_REPORTS_ONLY_V2:'MONTHLY_INVENTORY_CAPTURE_EVENT_REPORTS_ONLY_V2',CAPTURE_REPORTS_ONLY_V3:'MONTHLY_INVENTORY_CAPTURE_EVENT_REPORTS_ONLY_V3',REPORTS_ONLY_V3_TO_V4:'MONTHLY_INVENTORY_CAPTURE_EVENT_REPORTS_ONLY_V4',REPORTS_ONLY_V4_TO_V5:'MONTHLY_INVENTORY_CAPTURE_EVENT_REPORTS_ONLY_V5'}[profile];
+ const reportTypeTransition=monthlyInventoryTransition||invoiceTransition;
+ const transitionSource={
+  REPORTS_ONLY_V3_TO_V4:'MONTHLY_INVENTORY_CAPTURE_EVENT_REPORTS_ONLY_V3',
+  REPORTS_ONLY_V4_TO_V5:'MONTHLY_INVENTORY_CAPTURE_EVENT_REPORTS_ONLY_V4',
+  REPORTS_ONLY_V5_TO_V6:'MONTHLY_INVENTORY_CAPTURE_EVENT_REPORTS_ONLY_V5',
+  REPORTS_ONLY_WEEKLY_EFOOD_V4_TO_V6:WEEKLY_LAB_REPORTS_V4
+ }[profile];
+ const source=profile==='BASE'?reviewedFreshStoreManifest():selectedStoreLifecycleManifest({MWS_STORE_LIFECYCLE_PROFILE:transitionSource??'MONTHLY_INVENTORY_CAPTURE_V1'});
+ const targetProfile={BASE:'AUTOMATIC_EVENT_REPORTS_V1',CAPTURE:'MONTHLY_INVENTORY_CAPTURE_EVENT_REPORTS_V1',CAPTURE_REPORTS_ONLY:'MONTHLY_INVENTORY_CAPTURE_EVENT_REPORTS_ONLY_V1',CAPTURE_REPORTS_ONLY_V2:'MONTHLY_INVENTORY_CAPTURE_EVENT_REPORTS_ONLY_V2',CAPTURE_REPORTS_ONLY_V3:'MONTHLY_INVENTORY_CAPTURE_EVENT_REPORTS_ONLY_V3',REPORTS_ONLY_V3_TO_V4:'MONTHLY_INVENTORY_CAPTURE_EVENT_REPORTS_ONLY_V4',REPORTS_ONLY_V4_TO_V5:'MONTHLY_INVENTORY_CAPTURE_EVENT_REPORTS_ONLY_V5',REPORTS_ONLY_V5_TO_V6:'MONTHLY_INVENTORY_CAPTURE_EVENT_REPORTS_ONLY_V6',REPORTS_ONLY_WEEKLY_EFOOD_V4_TO_V6:WEEKLY_LAB_REPORTS_V6}[profile];
  const target=selectedStoreLifecycleManifest({MWS_STORE_LIFECYCLE_PROFILE:targetProfile});
  const sourceCore=createLifecycleInstallationCore(source,{sourceRevision}),targetCore=createLifecycleInstallationCore(target,{sourceRevision});
  const oldPlanHash=sourceCore.describe().planHash,targetPlanHash=targetCore.describe().planHash;
@@ -55,9 +79,15 @@ export function createAutomaticReportEventInstallation(db,{sourceRevision,enable
   const installed=hashes.has(targetPlanHash);
   const additions=await tx.$queryRawUnsafe(`SELECT name FROM unnest($1::text[]) name WHERE to_regclass(format('%I.%I',$2,name)) IS NOT NULL ORDER BY name`,['AutomaticReportSupplierComparisonConsent','AutomaticReportEventConsent'],schema);
   let metadata;
-  if(monthlyInventoryTransition){
+  if(reportTypeTransition){
    if(schema!==expectedSchema||!global.fences.some(fence=>fence.companyId===scope.companyId&&fence.storeId===scope.storeId))fail('REPORT_EVENT_INSTALL_UNKNOWN_ENROLLMENT');
-   metadata=await (installed?targetCore:sourceCore).inspectInTransaction(tx,actor);
+   if(weeklyLabTransition&&global.fences.length!==1)fail('REPORT_EVENT_INSTALL_UNKNOWN_ENROLLMENT');
+   const core=installed?targetCore:sourceCore;
+   const deposits=weeklyLabTransition?await prepareReportSupplierDepositInspection(tx,schema,installed?targetPlanHash:oldPlanHash):null;
+   const posGuard=weeklyLabTransition?prepareReportPosOcrGuardInspection(deposits.tx,schema):null;
+   metadata=await core.inspectInTransaction(posGuard?.tx??tx,actor);
+   if(deposits?.evidence)metadata={...metadata,signature:hashSecurity({source:metadata.signature,deposits:deposits.evidence})};
+   if(posGuard?.evidence)metadata={...metadata,signature:hashSecurity({source:metadata.signature,posOcrGuard:posGuard.evidence})};
   }else if(securityTransition){
    if(schema!==expectedSchema)fail('REPORT_SECURITY_SCHEMA_CHANGED');
    if(!global.fences.some(fence=>fence.companyId===scope.companyId&&fence.storeId===scope.storeId))fail('REPORT_SECURITY_SOURCE_ENROLLMENT_REQUIRED');
@@ -77,18 +107,24 @@ export function createAutomaticReportEventInstallation(db,{sourceRevision,enable
    if(!enabled)fail('REPORT_EVENT_INSTALL_DISABLED');
    if(input?.explicitAuthorization!==true)fail('REPORT_EVENT_INSTALL_AUTHORIZATION_REQUIRED');
    const scope=scopeInput(input),packet=copy(input.packet);if(packet?.sourceRevision!==sourceRevision||packet.oldPlanHash!==oldPlanHash||packet.targetPlanHash!==targetPlanHash)fail();
-   return transaction(actor,false,async(tx,admittedActor)=>{
+   const apply=()=>transaction(actor,false,async(tx,admittedActor)=>{
     await tx.$queryRawUnsafe("SELECT 1 AS locked FROM pg_advisory_xact_lock(hashtextextended('mws:monthly-snapshot-install-v1',0))");
     const schema=(await tx.$queryRawUnsafe('SELECT current_schema() AS schema'))[0]?.schema;if(schema!==packet.schema)fail();
     const relations=await tx.$queryRawUnsafe(`SELECT c.relname AS name FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname=$1 AND c.relkind IN ('r','p','f') ORDER BY c.relname LIMIT 601`,schema);
     const allowed=new Set([...target.knownTables,'StoreLifecycleFence','StoreLifecycleExecution','StoreLifecycleTombstone','StoreLifecycleRuntime']);
+    if(weeklyLabTransition)for(const table of reportSupplierDepositTables)allowed.add(table);
     if(relations.length>600||relations.some(row=>!allowed.has(row.name)))fail();
     const names=relations.map(row=>row.name),ordered=[...(names.includes('StoreLifecycleFence')?['StoreLifecycleFence']:[]),...names.filter(name=>name!=='StoreLifecycleFence').sort()];
-    for(const name of ordered)await tx.$executeRawUnsafe(`LOCK TABLE ${quote(schema)}.${quote(name)} IN EXCLUSIVE MODE NOWAIT`);
+    try{
+     for(const name of ordered)await tx.$executeRawUnsafe(`LOCK TABLE ${quote(schema)}.${quote(name)} IN EXCLUSIVE MODE NOWAIT`);
+    }catch(error){
+     if(weeklyLabTransition&&isLockConflict(error))fail('REPORT_EVENT_INSTALL_BUSY');
+     throw error;
+    }
     const before=await observe(tx,admittedActor,scope);if(JSON.stringify(before.packet)!==JSON.stringify(packet))fail('REPORT_EVENT_INSTALL_STATE_CHANGED');
     if(!packet.installed){
-     const statements=monthlyInventoryTransition
-      ? readFileSync(new URL('../../scripts/sql/automatic-report-monthly-inventory-summary.sql',import.meta.url),'utf8').split(';').map(sql=>sql.trim()).filter(sql=>sql&&sql!=='BEGIN'&&sql!=='COMMIT')
+     const statements=reportTypeTransition
+      ? readFileSync(new URL(invoiceTransition?'../../scripts/sql/automatic-report-invoice-stock-exclusion.sql':'../../scripts/sql/automatic-report-monthly-inventory-summary.sql',import.meta.url),'utf8').split(';').map(sql=>sql.trim()).filter(sql=>sql&&sql!=='BEGIN'&&sql!=='COMMIT')
       : securityTransition?[]:migrations;
      for(const sql of statements)await tx.$executeRawUnsafe(sql);
      for(const fence of before.global.fences){
@@ -96,11 +132,12 @@ export function createAutomaticReportEventInstallation(db,{sourceRevision,enable
       if(changed!==1)fail('REPORT_EVENT_INSTALL_STATE_CHANGED');
      }
     }
-    if(!securityTransition&&!monthlyInventoryTransition)await targetCore.installInTransaction(tx,admittedActor,scope);
+    if(!securityTransition&&!reportTypeTransition)await targetCore.installInTransaction(tx,admittedActor,scope);
     const after=await observe(tx,admittedActor,scope);if(!after.packet.installed)fail();
     for(const fence of before.global.fences){const next=after.global.fences.find(row=>row.storeId===fence.storeId);if(!next||next.generation!==fence.generation||next.companyId!==fence.companyId)fail();}
     return {...description,installed:true,enrolled:true,companyId:scope.companyId,storeId:scope.storeId,transitionedEnrollments:packet.installed?0:before.global.fences.length,catalogueSignature:after.packet.catalogueSignature,productionActivated:false};
    });
+   return weeklyLabTransition?retryReportInstallationLock(apply):apply();
   }
  });
 }

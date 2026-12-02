@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import {dispatchPolicyFingerprint} from '../src/services/automatic-report-dispatch-policy.js';
 import {readActivation,ACTIVATION_SERVICE_ID} from '../src/services/automatic-report-activation.js';
 import {createAutomaticReportDispatcher} from '../src/services/automatic-report-dispatch.js';
-const NOW='2026-10-22T12:00:00.000Z';
+import {INVOICE_STOCK_EXCLUSION_REPORT} from '../src/services/automatic-report-kinds.js';
+const NOW='2026-10-22T05:00:00.000Z';
 const control=readActivation({RENDER_SERVICE_ID:ACTIVATION_SERVICE_ID,AUTOMATIC_REPORT_ACTIVATION_CONTROL:JSON.stringify({v:1,serviceId:ACTIVATION_SERVICE_ID,epoch:'11111111-1111-4111-8111-111111111111',issuedAt:'2026-10-19T00:00:00.000Z',notBefore:'2026-10-20T04:00:00.000Z',enabled:true})});
 const scope={companyId:'c',storeId:'s',frequency:'DAILY'};
 function fixture(){
@@ -50,6 +51,29 @@ test('actual dispatcher/repository/driver sends only after committed attempt and
  const h=fixture();let sends=0;const d=createAutomaticReportDispatcher({...h,clock:()=>NOW,sendMail:async m=>{sends++;assert.equal([...h.slots.values()][0].status,'ATTEMPTING');assert.equal(h.events.at(-1),'commit');assert.match(m.subject,/Προσωρινή/);return{accepted:[m.to],rejected:[],messageId:'synthetic'}}});
  const result=await d.dispatch(scope);assert.equal(result.attempted,1);assert.equal(result.outcomes[0].outcome,'ACCEPTED');assert.equal([...h.slots.values()][0].status,'ACCEPTED');await d.dispatch(scope);assert.equal(sends,1);
 });
+test('six authorized addresses each receive one delivery and excess recipients hold dispatch',async()=>{
+ const h=fixture();
+ const [template]=h.auth.recipients;
+ h.auth.recipients=Array.from({length:6},(_,index)=>({
+  recipient:{...template.recipient,recipientId:'r'+index,email:'recipient'+index+'@example.invalid'},
+  consent:{...template.consent}
+ }));
+ const sent=[];
+ const dispatcher=createAutomaticReportDispatcher({...h,clock:()=>NOW,sendMail:async message=>{
+  sent.push(message.to);
+  return {accepted:[message.to],rejected:[],messageId:'six-recipient-'+sent.length};
+ }});
+ const expected=h.auth.recipients.map(({recipient})=>recipient.email);
+ const delivered=await dispatcher.dispatch(scope);
+ assert.equal(delivered.attempted,6);
+ assert.ok(delivered.outcomes.every(result=>result.outcome==='ACCEPTED'));
+ assert.deepEqual(sent,expected);
+ assert.equal((await dispatcher.dispatch(scope)).attempted,0);
+ assert.deepEqual(sent,expected);
+ h.auth.recipients.push(template);
+ assert.equal((await dispatcher.dispatch(scope)).status,'HOLD');
+ assert.deepEqual(sent,expected);
+});
 test('default OFF and source HOLD cannot reach SMTP',async()=>{
  const h=fixture();let sends=0;const d=createAutomaticReportDispatcher({...h,clock:()=>NOW,sendMail:async()=>{sends++}});h.setControl({...control,enabled:false});assert.equal((await d.dispatch(scope)).status,'OFF');assert.equal(h.events.length,0);
  h.setControl(control);h.rows[1].status='OPEN';assert.equal((await d.dispatch(scope)).status,'HOLD');assert.equal(sends,0);
@@ -87,4 +111,58 @@ test('monthly supplier dispatch stores SMTP acceptance and does not resend on an
  assert.equal(messages[0].to,'recipient@example.invalid');
  assert.match(messages[0].subject,/Σύγκριση προμηθευτών 2026-11/);
  assert.match(messages[0].text,/Πρώτος.*Χαμηλότερο συγκρίσιμο κόστος/);
+});
+
+test('store with only an 08:00 schedule cannot produce a cash email without configured terminals',async()=>{
+ const h=fixture(), sent=[];
+ h.configuration.terminals=[];
+ h.configuration.deliverySchedules={cashDaily:{enabled:true,sendTime:'08:00'}};
+ const dispatcher=createAutomaticReportDispatcher({...h,clock:()=>NOW,sendMail:async message=>sent.push(message)});
+ assert.equal((await dispatcher.dispatch(scope)).status,'HOLD');
+ assert.equal(h.slots.size,0);
+ assert.deepEqual(sent,[]);
+});
+
+test('an invoice exclusion reaches six store recipients once and an ambiguous address is not retried',async t=>{
+ const profile='MWS_STORE_LIFECYCLE_PROFILE';
+ const original=process.env[profile];
+ t.after(()=>{if(original===undefined)delete process.env[profile];else process.env[profile]=original});
+ const h=fixture(),sent=[];
+ const event={...scope,frequency:'EVENT',eventId:'["order1", 0]'};
+ const [template]=h.auth.recipients;
+ for(const item of [h.auth.policy,h.auth.grant,template.consent])item.allowedFrequencies=['EVENT'];
+ h.auth.recipients=Array.from({length:6},(_,index)=>({
+  recipient:{...template.recipient,recipientId:'r'+index,email:'invoice'+index+'@example.invalid'},
+  consent:{...template.consent}
+ }));
+ h.persistence.readLockedDispatchAuthorization=async(_tx,request)=>{
+  assert.equal(request.reportType,INVOICE_STOCK_EXCLUSION_REPORT);
+  return h.auth;
+ };
+ const query=h.tx.$queryRaw;
+ h.tx.$queryRaw=async(strings,...values)=>{
+  if(!strings.join('?').includes('FROM "InvoiceStockExclusionEmail"'))return query(strings,...values);
+  assert.deepEqual(values.slice(2),['order1',0,event.eventId]);
+  if(values[0]!==scope.companyId||values[1]!==scope.storeId)return [];
+  return [{payload:{orderId:'order1',invoiceNumber:'TEST-123',postedAt:'2026-10-22T11:00:00.000Z',
+   stockLineCount:2,excludedLines:[{code:'TEA',description:'Τσάι',quantity:5,unit:'ΤΜΧ'}]}}];
+ };
+ const dispatcher=createAutomaticReportDispatcher({...h,reportType:INVOICE_STOCK_EXCLUSION_REPORT,clock:()=>'2026-10-22T12:00:00.000Z',sendMail:async message=>{
+  assert.match(message.subject,/εκτός αποθήκης/);
+  assert.match(message.text,/TEST-123[\s\S]+Τσάι/);
+  assert.equal(h.events.at(-1),'commit');
+  sent.push(message.to);
+  return sent.length===6?{messageId:'uncertain'}:{accepted:[message.to],rejected:[],messageId:'invoice-'+sent.length};
+ }});
+ process.env[profile]='MONTHLY_INVENTORY_CAPTURE_EVENT_REPORTS_ONLY_V5';
+ assert.equal((await dispatcher.dispatch(event)).status,'HOLD');
+ assert.deepEqual(sent,[]);
+ process.env[profile]='MONTHLY_INVENTORY_CAPTURE_EVENT_REPORTS_ONLY_V6';
+ assert.equal((await dispatcher.dispatch({...event,storeId:'different'})).status,'HOLD');
+ const result=await dispatcher.dispatch(event);
+ assert.equal(result.attempted,6);
+ assert.deepEqual(result.outcomes.map(outcome=>outcome.outcome),['ACCEPTED','ACCEPTED','ACCEPTED','ACCEPTED','ACCEPTED','UNKNOWN']);
+ assert.deepEqual(sent,h.auth.recipients.map(({recipient})=>recipient.email));
+ assert.equal((await dispatcher.dispatch(event)).attempted,0);
+ assert.equal(sent.length,6);
 });

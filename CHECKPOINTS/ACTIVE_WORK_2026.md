@@ -2,11 +2,288 @@
 
 Owner-directed continuation, existing POS-ATTENDED-REMOTE-02 assignment retained. Branch `fix/remote-rizareio-frame-freshness-20261125`, checkpoint `CHECKPOINTS/CHANGES/2026-11-25-remote-rizareio-input.md`. Read-only audit: attended connection 19:42:40Z, DEVICE_STOP 19:48:38Z; no fixed expiry and no proof of manual STOP. Bounded source fix planned for cross-clock frame freshness gate, with fail-closed original input security. Do not touch remote Windows consent or production, no real desktop/finance input. Native CI and physical owner retest required; PASS NOT TESTED.
 
+## 02/12/2026 — Ενιαία καρτέλα δικαιωμάτων εργαζομένου / AWAITING CI
+
+Από «Προσωπικό & Πρόγραμμα → Εργαζόμενοι → Δικαιώματα» διαχειρίζεσαι POS και Backoffice στην ίδια καρτέλα. Υπάρχει ρητή σύνδεση ήδη καταχωρισμένου λογαριασμού. [Ανάληψη, έλεγχοι και εκκρεμότητες](CHANGES/2026-12-02-workforce-unified-access.md)
+
+## 02/12/2026 — Νο 7 · Ώρα και περιεχόμενο πρωινής αναφοράς
+
+Το #4436 πέρασε το CI πριν την ενσωμάτωση των νεότερων αλλαγών του main. [Καταγραφή](CHANGES/2026-12-02-cash-morning-available-shifts.md).
+
+## 02/12/2026 — Νο 8 / Σύγκριση προμηθευτών από POS / AWAITING CI
+
+Από «Προσωπικό & Πρόγραμμα → Εργαζόμενοι → Δικαιώματα POS» δίνεται το δικαίωμα της σύγκρισης στο κατάστημα βάσης ενός ήδη συνδεδεμένου χειριστή. [Καταγραφή και εκκρεμότητες](CHANGES/2026-12-02-supplier-comparison-pos.md).
+
+## 02/12/2026 — NEGATIVE-MARGIN-WARNINGS-01 / timeout κοινού ελέγχου / AWAITING CI
+
+Συνέχεια #4440. Ο κοινός έλεγχος POS και Backoffice περιορίζει την ανάγνωση ιστορικών διορθώσεων κόστους σε μία σάρωση του επιλεγμένου καταστήματος. [Μέτρηση και έλεγχοι](CHANGES/2026-12-02-negative-margin-timeout.md). LAB και παραγωγή εκκρεμούν.
+
+## 02/12/2026 — Νο 8 / Κουμπί σύγκρισης στο Backoffice υπαλλήλου / AWAITING CI
+
+Συνέχεια #4427/#4434. Η Σύγκριση Προμηθευτών ανοίγει απευθείας από την κεφαλίδα επιλεγμένου καταστήματος για υπαλλήλους με το ήδη ανατεθειμένο δικαίωμα. [Καταγραφή](CHANGES/2026-12-02-staff-supplier-comparison-shortcut.md). Η αποδοχή με πραγματικό λογαριασμό υπαλλήλου εκκρεμεί.
+
+## 02/12/2026 — Νο 8 / Ομαδοποίηση εκτύπωσης Σύγκρισης Προμηθευτών / AWAITING CI
+
+Συνέχεια #4427. Κάθε είδος εκτυπώνεται σε χωριστή ενότητα, με διαφορές ανά μονάδα από τη χαμηλότερη έγκυρη τιμή της επιλεγμένης βάσης. [Καταγραφή](CHANGES/2026-12-02-supplier-comparison-print-grouping.md). Η αποδοχή εκτύπωσης στο κατάστημα εκκρεμεί.
+
+## 01/12/2026 — Νο 14 / Πρόταση όλων των προμηθευτών / SOURCE
+
+Συνέχεια #4193. Αυξήθηκε το όριο πρότασης και προχείρου. CI και αποδοχή καταστήματος εκκρεμούν. [Καταγραφή](CHANGES/2026-12-01-no14-large-proposal.md).
+
+## 01/12/2026 — Νο 7 / Πρωινή αναφορά ταμείων με εκκρεμότητες / AWAITING CI
+
+Συνέχεια της ενεργής ανάθεσης αυτόματων email από /root. Η πρωινή ενημέρωση των 08:00 περνά από τους υπάρχοντες ελέγχους αποστολής και αναφέρει ελλείψεις βαρδιών, κλεισίματος ή ρύθμισης τερματικού όταν είναι ενεργή η ροή δύο σταδίων. [Checkpoint](CHANGES/2026-12-01-no7-cash-morning-holds.md). LAB και ενεργοποίηση εκκρεμούν.
+
+## 30/11/2026 — #4393 / Συγκεντρωτική αποτίμηση / LIVE, μερικός έλεγχος LAB
+
+- 01/12/2026 · [Άνοιγμα παραστατικού σύγκρισης προμηθευτών](CHANGES/2026-12-01-supplier-comparison-invoice-preview.md) · Περιορισμένη συνέχεια της υπάρχουσας ανάθεσης, /root. NOT TESTED στο LAB.
+
+Η #4411 εγκαταστάθηκε στο Render, έκδοση `9565e5ec`. Πλήρες CI του PR και του main, και έλεγχος υγείας της ακριβούς έκδοσης επιτυχείς. Στο LAB συμφωνούν οθόνη, PDF, Excel και προεπισκόπηση εκτύπωσης ως Super Admin. Εκκρεμούν οι προσωπικοί ρόλοι και η παράδοση email. [Καταγραφή και οδηγίες](CHANGES/2026-11-30-inventory-valuation-delivery.md).
+
+## 30/11/2026 — #4393 / Συγκεντρωτική αποτίμηση / SOURCE AWAITING CI
+
+Ανάληψη #4409 στο main. PDF, Excel, εκτύπωση, χειροκίνητο email και ιστορικό στην υφιστάμενη συγκεντρωτική αναφορά. Δεν αλλάζουν ποσότητες, κόστος, τιμολόγια και κατάσταση απογραφής. [Checkpoint](CHANGES/2026-11-30-inventory-valuation-delivery.md). LAB και Render εκκρεμούν.
+
+## 30/11/2026 20:29 Europe/Athens — #4393 / Συγκεντρωτική αποτίμηση απογραφών / ASSIGNED /root
+
+Κλάδος υλοποίησης `feat/inventory-valuation-delivery-4393`. Στενή ανάθεση για εξαγωγή PDF/Excel, εκτύπωση, χειροκίνητη αποστολή συνημμένων σε επιλεγμένους παραλήπτες και ιστορικό μόνο της υπάρχουσας συγκεντρωτικής αποτίμησης. [Checkpoint](CHANGES/2026-11-30-inventory-valuation-delivery-claim.md). Αναμονή συγχώνευσης της ανάληψης πριν από αλλαγές εφαρμογής.
+
+## 30Nov2026 - POS invoice review display and quantity feedback
+
+Owner /root. Compact invoice margin warning and explicit invalid quantity feedback. See CHECKPOINTS/CHANGES/2026-11-30-pos-invoice-review-feedback.md.
+
+## 30Nov2026 - Staff invoice margin preflight
+
+Production SQLSTATE 25006 verified. Delegated preflight preserves grant locks and store filters. Focused regression passed; CI and release pending. See CHECKPOINTS/CHANGES/2026-11-30-staff-invoice-margin-read.md.
+
+## 30/11/2026 — Κοινός κανόνας ενημερωτικού PDF μετά από κεντρική ενεργοποίηση
+
+Ρητό νέο αίτημα ιδιοκτήτη, με διευκρίνιση «Και τι κάνει». Προστέθηκε κοινή υποχρέωση για όλες τις σελίδες/λογαριασμούς: κάθε κεντρική ενεργοποίηση λειτουργίας/αλλαγής χρήσης συνοδεύεται από απλό PDF για χειριστές και ιδιοκτήτες, με τι κάνει, ποιοι το χρησιμοποιούν, πού βρίσκεται, βήματα, παράδειγμα και ουσιαστικές οδηγίες. AGENTS.md και COMMON_WORK_RULE.md συμφωνούν. Μόνο κανόνας τεκμηρίωσης/παράδοσης· καμία αλλαγή εφαρμογής, τιμών, αποθέματος, δικαιωμάτων ή email. Checkpoint CHANGES/2026-11-30-central-activation-operator-pdf-rule.md. Άλλοι owners/scopes διατηρούνται.
+
+## 30Nov2026 - Shared BackOffice and POS shelf labels - SOURCE / AWAITING CI
+
+Retained owner /root. Claim #4384 merged 34ee27d. Archive toolbar opens the shared label dialog for the selected store with delegated products.print gating. Frontend build, Chromium 50-scan fixture and five focused tests passed locally. Full CI, release and physical print remain open. See CHECKPOINTS/CHANGES/2026-11-30-backoffice-shelf-labels.md.
+
+## 30Nov2026 - Central POS shelf label batches - SOURCE / AWAITING CI
+
+Retained shelf label owner /root. Claim #4382 merged fffdb45. Shared 14.5pt fitted descriptions and selected-store POS scan list for 1-50 labels, with one print command after all images decode. Frontend build and four focused checks passed locally. Full CI, deployment and physical print remain open. See CHECKPOINTS/CHANGES/2026-11-30-shelf-label-batch.md.
+
+## 30/11/2026 — Invoice/margin incident · OWNER CONFIRMED
+
+Owner reply after installed22d42f1 and LAB opening/report checks: «Είναι οκ..». Limited user confirmation of the reported incident correction; prior physical-operator acceptance reminder is superseded only for this reported issue. No new terminal/operator/save/financial/stock/monthly-mail evidence was supplied; wider scopes and peer owners remain unchanged. Checkpoint CHANGES/2026-11-30-invoice-vat-table-regression.md; invoice manual synchronized. No repeat transaction requested.
+
+## 30/11/2026 — Margin report: installed selected-store read observed
+
+Retained /root. User asks about margin after invoice read fix. Same installed22d42f1, authenticated SuperAdmin at selected LAB: Financial Reports → Είδη με αρνητικό margin returned3rows/1page normally, current cost/net-retail/difference/margin and native item options. No price/stock/save/mail operation. Read-availability observation only; actual POS operator, financial source completeness and monthly delivery remain open. Checkpoint CHANGES/2026-11-30-invoice-vat-table-regression.md; invoice manual adds this narrow navigation.
+
+- 30/11/2026 · [Προετοιμασία email σύγκρισης](CHANGES/2026-11-30-supplier-comparison-email-draft.md) · 17 τοπικοί έλεγχοι PASS.
+
+## 30/11/2026 — Invoice matching VAT read regression · INSTALLED / operator acceptance OPEN
+
+Retained /root. PR4377 merged22d42f1; full exact PR46371352881/main46374416192 SUCCESS (7543serverPASS/0FAIL/4existingSKIP,8backupPASS; all5jobs). Guarded deployment46376398152 SUCCESS, Render dep-dc6ik85g1s2s73cms6a0 LIVE; independent exact health22d42f1. Actual SuperAdmin LAB existing FINAL invoice opened, matching search and VAT/category controls loaded; returned without saving. Before/after1line/net0.4750/gross0.5890/FINAL unchanged; original updatedAt retained. Manual documents this limited read/open/cancel observation. Actual Diadoxou operator save/financial/stock acceptance NOT TESTED; no broader Gate/role closure or peer scope change. [Checkpoint](CHANGES/2026-11-30-invoice-vat-table-regression.md). Next: physical POS refresh and operator confirmation, without invoice/payment replay.
+
+# 30/11/2026 — Invoice matching VAT relation regression / AWAITING CI AND RELEASE
+
+Retained /root negative-margin owner, branch fix/invoice-vat-table-20261130. Real user FAIL at Diadoxou: invoice opening returns internal error. Runtime82e4808, Render logs30Nov07:03:15UTC: PostgreSQL42P01 relation VatDepartment does not exist, readOrderDetail purchase-orders.js278. Canonical existing table is ManagementVatDepartment; three new margin reads and three synthetic fixtures used the wrong name. Bounded correction changes only those relation names, preserving company/store joins and original economics/writers. Existing assignment retained; other invoice/permission/report owners unchanged. No schema/data/stock/payment/grant change or transaction replay. Checkpoint CHANGES/2026-11-30-invoice-vat-table-regression.md. No LAB/USER PASS.
+
+## 29/11/2026 — Νο 7–9 · Κλείδωμα στην εφαρμογή των δύο αναφορών του LAB · ASSIGNED /root
+
+[Καταγραφή πηγής και δοκιμών](CHANGES/2026-11-29-report-installer-lock-retry-source.md). Ο προέλεγχος στην παραγωγή πέρασε. Η εφαρμογή σταμάτησε στο κλείδωμα της εγγραφής LAB, με διατήρηση του V4. Η τοπική διόρθωση επαναλαμβάνει μόνο το συγκεκριμένο παροδικό σφάλμα. Εκκρεμούν πλήρες CI και επαλήθευση στο LAB.
+
+## 29/11/2026 — Νο 7–9 · Εγκατάσταση αναφορών με την τρέχουσα αντιστοίχιση γραμμών POS · ASSIGNED /root
+
+[Καταγραφή πηγής και δοκιμών](CHANGES/2026-11-29-report-ocr-guard-compatibility-source.md). Ο αυθεντικός προέλεγχος LAB επέστρεψε 503 λόγω νεότερης συνάρτησης συγχρονισμού POS OCR. Ο ενημερωμένος τοπικός προέλεγχος δέχεται τον κατάλογο που παρατηρήθηκε στην παραγωγή. Εκκρεμούν πλήρες CI, νέα εγκατάσταση και αυθεντικός προέλεγχος.
+
+## 29/11/2026 — Νο 7–9 · Συμβατότητα αυτόματων αναφορών με προκαταβολές · ASSIGNED /root
+
+Ο πραγματικός προέλεγχος του LAB επέστρεψε 503. [Καταγραφή πηγής και δοκιμών](CHANGES/2026-11-29-report-deposit-catalogue-source.md). Η τοπική μετάβαση με τους δύο επιπλέον πίνακες πέρασε σε πραγματικό απομονωμένο PostgreSQL. Εκκρεμούν πλήρες CI, νέος προέλεγχος και ενεργοποίηση στο LAB.
+
+## 29/11/2026 — Νο 7–9 · Συμβατή εγκατάσταση απογραφής και ειδοποιήσεων τιμολογίου · ASSIGNED /root
+
+Συνέχεια του /root, κλάδος `fix/report-composite-transition-20261129`. Ρητός προέλεγχος και μετάβαση από το καταγεγραμμένο σύνθετο V4 στο αντίστοιχο σύνθετο V6, αρχικά στο υπάρχον LAB. Απομονωμένο PostgreSQL και συμβατότητα PASS. Πλήρες CI, προέλεγχος LAB, ενεργοποίηση και παράδοση εκκρεμούν. [Ανάληψη και έλεγχοι](CHANGES/2026-11-29-report-composite-transition.md).
+
+## 28/11/2026 — Νο 7 · Χειρόγραφα της επιχειρησιακής ημέρας στο αυτόματο email
+
+Συνέχεια 29/11, /root, `fix/cash-notebook-email-20261129`. [Ενότητες αποθηκευμένου τετραδίου στο ημερήσιο email](CHANGES/2026-11-29-no7-notebook-email-sections.md). Η αντιστοίχιση παραμένει προς έλεγχο. 116 έλεγχοι Node και 3 PostgreSQL PASS. Πλήρες CI και νέα προγραμματισμένη παράδοση εκκρεμούν.
+
+- [Διόρθωση επιλογής συνημμένων](CHANGES/2026-11-28-auto-cash-paper-business-day-source.md) · 85 στοχευμένοι Node και 4 PostgreSQL έλεγχοι PASS. Πλήρης έλεγχος έκδοσης και πραγματική αποστολή εκκρεμούν.
+- [Καταγραφή και ανάληψη](CHANGES/2026-11-28-auto-cash-paper-business-day.md) · Σύγκριση προμηθευτών ενεργή στις ρυθμίσεις 8 καταστημάτων. Στενή συνέχεια του /root για το φίλτρο συνημμένων στο αυτόματο email. Πραγματική μηνιαία παράδοση και μεταβάσεις απογραφής και ειδοποίησης τιμολογίων εκκρεμούν.
+
+## 28/11/2026 — Νο 7–9 · Αυτόματο email εξαιρούμενων γραμμών τιμολογίου
+
+- [Έλεγχοι και υπόλοιπα](CHANGES/2026-11-28-invoice-stock-exclusion-automatic-mail.md) · 73 Node και 14 PostgreSQL PASS σε απομονωμένες δοκιμές. Εγκατάσταση και πραγματική παράδοση εκκρεμούν.
+
+## 28/11/2026 — Νο 7–9 · Έξι παραλήπτες και μηνιαία email ανά κατάστημα
+
+- [Έλεγχοι και υπόλοιπα](CHANGES/2026-11-28-all-store-automatic-mail-source.md) · 81 τοπικοί έλεγχοι PASS. CI, εγκατάσταση και LAB εκκρεμούν.
+
+## 28/11/2026 21:09 Αθήνας — Νο 7–9 · Αυτόματα email σε όλα τα καταστήματα · ASSIGNED /root
+
+- 29/11, 15:51 Αθήνας · [Ενεργοποιημένες ρυθμίσεις παραγωγής](CHANGES/2026-11-29-automatic-mail-eight-stores-live.md) και στα οκτώ εμπορικά καταστήματα. Επιβεβαιώθηκαν ταμεία, σύγκριση προμηθευτών, αποτελέσματα προσφορών και απογραφής και ειδοποιήσεις AI. Εκκρεμούν η μηνιαία σύνοψη απογραφής, οι ειδοποιήσεις γραμμών τιμολογίων και η αντίστοιχη πραγματική παράδοση.
+
+- [Ανάληψη και πεδίο αλλαγής](CHANGES/2026-11-28-all-store-automatic-mail-claim.md). BEFORE SOURCE / NOT TESTED.
+
+## 30/11/2026 — Νο 09 · Κεντρική ανάγνωση παρόχων myDATA
+
+Επέκταση του αυτόματου συγχρονισμού για τα ενεργά καταστήματα. [Τεχνική καταγραφή](CHANGES/2026-11-30-central-mydata-providers.md).
+
+## 28/11/2026 — Νο 09 · Αυτόματα πρόχειρα myDATA στο LAB
+
+Συνέχεια της ανάθεσης 09 για Parochos.gr και iNVOsign. Τοπική υλοποίηση από XML και έλεγχοι. Εγκατάσταση και δοκιμή LAB εκκρεμούν. [Checkpoint](CHANGES/2026-11-28-mydata-provider-xml-drafts.md).
+
+## 28Nov2026 — Shelf label product/barcode/price layout — INSTALLED / AWAITING OWNER PRINT
+
+- 28/11/2026 · [Ιστορικό πληρωμών προμηθευτών](CHANGES/2026-11-28-supplier-payment-correction-history.md).
+
+Independent owner expansion: no store heading, product at top, compact barcode bottom left, large complete price bottom right, matching supplied shelf-label reference. Existing 27Nov readability owner /root continued; Citizen device owner unchanged. Claim #4325 green/main before source; source #4326/full PR and main CI green. Combined449b748 full CI46166166601 and guarded46168050751 SUCCESS; exact healthy449b748 and served renderer PNG identical to reviewed preview. Physical print/scanner acceptance OPEN / ASSIGNED /root. [Checkpoint](CHANGES/2026-11-28-shelf-label-layout.md). [Pending](../docs/roadmap/PENDING_WORK_2026-11-28_SHELF_LABEL.md).
+
+## 28/11/2026 — Αναζήτηση είδους και δεξί κλικ στην Αναλυτική / ASSIGNED / BEFORE SOURCE
+
+Owner /root / feat/sales-product-search-actions-20261128, same page continuation of #4311/#4318. User explicitly extends all five SalesAnalysisSuite tabs with product search and item-row context actions for product card and purchases. Independent expansion; historical-cost/hourly/report/POS/inventory owners retain other scopes. Before-source only: NOT TESTED / NOT INSTALLED. [Checkpoint](CHANGES/2026-11-28-sales-product-search-actions.md).
+
+## 27/11/2026 — Διανομή υπογεγραμμένου Android Chat 0.1.19 — LAB
+
+- 28/11/2026 · [Υπογεγραμμένο Android Chat 0.1.20](CHANGES/2026-11-28-android-chat-020-publication.md).
+
+Δημοσίευση του ελεγμένου APK από το signing run 46067143226. [Checkpoint](CHANGES/2026-11-27-chat-android-019-distribution.md).
+
+## 27/11/2026 23:48 Athens — branding and sales fields / TECHNICALLY INSTALLED / AWAITING USER VISUAL
+
+Owner /root / fix/myworkstation-visible-branding-20261127 retained. #4311 merged c16d5694; full PR CI46068024100 and exact main CI46070545528 SUCCESS. Guarded release46072139313 / Render dep-dc4vj8jl550s73e3gaug live; health exact c16d5694 and served application entry verified. Existing LAB report read-only presentation observed, no business operation or financial LAB/USER PASS declared. Both source scopes complete. Only common owner visual acceptance remains; next action: full refresh and inspect selected-store Sales/items. No duplicate source assignment. [Checkpoint](CHANGES/2026-11-27-visible-branding.md).
+
+## 27/11/2026 — branding + sales fields / source prepared / AWAITING CI
+
+Owner /root retained. Claim4310 merged6e4ba424 before edits. Visible competitor copy removed; protocol/path/import identity preserved. Existing historical-cost reader unchanged; explicit store-scoped detailed items/categories/results, full-source cap validation, genuine missing-cost states and Athens calendar daily averages/CSV. 61 focused PASS + separate10 native PostgreSQL PASS; build PASS before final print CSS. Full CI/release/visual acceptance pending; no functional/manual PASS. [Checkpoint](CHANGES/2026-11-27-visible-branding.md).
+
+## 27/11/2026 — ASSIGNED /root — branding and sales-item completeness
+
+Explicit owner approval covers public code/docs publication. Bounded visible-copy cleanup and selected-store sales metadata/cost/daily-average display; existing writers, fiscal/auth/store/cost invariants and other owners preserved. Claim before source, NOT TESTED/NOT INSTALLED. [Scope](CHANGES/2026-11-27-visible-branding.md).
+
+## 27/11/2026 — Απογραφή, μισθοδοσία, μηδενισμός αποθήκης και Chat — LAB
+
+Τέσσερις αλλαγές BackOffice για δοκιμή πριν την παραγωγή. [Checkpoint](CHANGES/2026-11-27-inventory-payroll-chat-workflows.md).
+
+## 27/11/2026 — Καταστροφές / Ιδιοκατανάλωση στις Οικονομικές αναφορές
+
+ASSIGNED /root. INSTALLED: source #4308, green full PR/main CI; exact healthy runtime f66e1db. Both inside-panel report reads observed in controlled LAB support. AWAITING GROUPED LAB for ordinary Owner/Manager rights, independent totals and first scheduled monthly delivery. [Checkpoint](CHANGES/2026-11-27-financial-consumption.md). [Ανεξάρτητο μητρώο](../docs/roadmap/OPEN_WORK_TRACKER_FINANCIAL_CONSUMPTION_2026-11-27.md).
+
+## 27/11/2026 — FINANCIAL-CONSUMPTION-01 — ASSIGNED /root
+
+- 27/11/2026 · Νο 5 · [Επανεκχώρηση εταιρικών προβολών](CHANGES/2026-11-27-no5-company-read-delegation.md).
+- 27/11/2026 · Νο 5 · [Πρόσθετες εταιρικές προβολές](CHANGES/2026-11-27-no5-more-company-reads.md).
+- 28/11/2026 · Νο 5 · [Επανεκχώρηση εταιρικών προβολών προϊόντος](CHANGES/2026-11-28-no5-product-read-delegation.md).
+- 28/11/2026 · Νο 5 · [Επανεκχώρηση προβολών καρτέλας προϊόντος](CHANGES/2026-11-28-no5-product-detail-reads.md).
+- 28/11/2026 · Νο 5 · [Επανεκχώρηση εταιρικών τιμών και αγορών προϊόντος](CHANGES/2026-11-28-no5-product-price-purchase-reads.md).
+- 29/11/2026 · Νο 5 · [Επανεκχώρηση προβολών Observer και διακίνησης](CHANGES/2026-11-29-no5-logistics-read-delegation.md).
+- 29/11/2026 · Νο 5 · [Επανεκχώρηση εταιρικών προβολών χονδρικής](CHANGES/2026-11-29-no5-wholesale-read-delegation.md).
+- 29/11/2026 · Νο 5 · [Επανεκχώρηση προβολών προμηθευτών και πελατών](CHANGES/2026-11-29-no5-party-reads.md).
+- 29/11/2026 · Νο 5 · [Επανεκχώρηση εταιρικών αναφορών Ιδιοκτήτη](CHANGES/2026-11-29-no5-owner-report-reads.md).
+- 29/11/2026 · Νο 5 · [Επανεκχώρηση προβολών εταιρικών ρυθμίσεων](CHANGES/2026-11-29-no5-config-reads.md).
+- 30/11/2026 · Νο 5 · [Επανεκχώρηση εταιρικών λειτουργικών αναφορών](CHANGES/2026-11-30-no5-operational-report-reads.md).
+- 30/11/2026 · Νο 5 · [Επανεκχώρηση αναφορών αποθέματος και παραστατικών](CHANGES/2026-11-30-no5-inventory-report-reads.md).
+- 30/11/2026 · Νο 5 · [Επανεκχώρηση υπόλοιπων εταιρικών αναφορών](CHANGES/2026-11-30-no5-remaining-report-reads.md).
+
+Branch `feat/financial-consumption-20261127`. Explicit owner request: Καταστροφές and Ιδιοκατανάλωση INSIDE existing Οικονομικές αναφορές; purchase and sale values, SuperAdmin/Owner and separately authorized Manager; monthly analysis in the existing monthly store email and configured recipients. Owner approved publication in this existing public repository on 27/11 after the disclosure question.
+
+Independent additive scope. Preserve financial sales, existing POS consumption writers, stock/fiscal, dispatch controls and other assignments. Before source: merge claim green/main. Then read-only selected-store endpoint, independent report permissions, historical approved purchase evidence without present-price substitution, recorded sale value, missing-value/limit disclosure, panel choices, immutable monthly cash-payload supplement through the existing delivery lifecycle. No new recipient or consent schema, activation, production DB write or diagnostic POS transaction.
+
+Current evidence: NOT TESTED. Read instructions/current registries, financial25Nov and consumption31Oct checkpoints, automatic-report implementation. Existing sales and POS entry limited PASS retained. Require date/source/precision/limits/isolation/rights/revocation/UI-switch/monthly-payload tests, full CI, exact guarded release, grouped LAB. CI is not LAB PASS.
+
+Checkpoint `CHECKPOINTS/CHANGES/2026-11-27-financial-consumption.md`. Next: merge claim before source.
+
+## 27/11/2026 — Επιλέξιμα τιμολόγια στην αντιστοίχιση πληρωμής — LAB
+
+Κοινός έλεγχος επιλεξιμότητας λίστας και προεπισκόπησης για την εργασία #4232. [Checkpoint](CHANGES/2026-11-27-manual-allocation-eligible-documents.md).
+
+- 27/11/2026 · Ειδοποιήσεις αύξησης τιμής αγοράς και μείωσης έκπτωσης · [Checkpoint](CHANGES/2026-11-26-purchase-cost-increase-events.md).
+
+## 26/11/2026 — Συμπλήρωση μερικής αντιστοίχισης πληρωμών — LAB
+
+Επέκταση #4232 για εκκρεμείς πληρωμές προμηθευτών, υπάρχουσες κατανομές και τραπεζικό αποδεικτικό. [Checkpoint](CHANGES/2026-11-26-pending-supplier-allocation.md).
+
+## 26/11/2026 — Χειροκίνητη αντιστοίχιση υπάρχουσας πληρωμής — LAB / AWAITING RELEASE
+
+PR #4272 (αντικαθιστά #4235), εργασία #4232. Προεπισκόπηση, κατανομή με audit, επιλογή προμηθευτή και τιμολογίων, μόνο OWNER/SUPER_ADMIN. Προηγούμενο CI #11187 PASS με απομονωμένη PostgreSQL δοκιμή. CI #11272 PASS πριν τη νέα συγχώνευση του main. Η ίδια φόρμα συνδέθηκε στις Εκκρεμείς επιβεβαιώσεις ιδιοκτήτη. Εκκρεμούν CI της τελικής έκδοσης και LAB. Καμία εγκατάσταση ή αλλαγή παραγωγής. [Checkpoint](CHANGES/2026-11-26-manual-supplier-payment-allocation.md).
+
+- 26/11/2026 · [Μετατροπή συσκευασίας σε πιστωτικά](CHANGES/2026-11-26-credit-note-pack-stock.md) · Εκκρεμεί LAB.
+
+- 26/11/2026 · [Έλεγχος διπλών παραστατικών και ακύρωση πιστωτικού](CHANGES/2026-11-26-purchase-duplicate-actions.md) · Εκκρεμούν PostgreSQL και LAB.
+
+- 26/11/2026 · [Ριζάρειο: χρόνος παραλαβής αποτελέσματος FTEXT](CHANGES/2026-11-26-ftext-result-received-at.md) · Εκκρεμεί μέτρηση μετά την εγκατάσταση.
+
+- 26/11/2026 · [Ριζάρειο: ετοιμότητα στη διαδοχική πληρωμή](CHANGES/2026-11-26-ftext-consecutive-checkout.md) · Εκκρεμεί αποδοχή στο LAB.
+
+- 26/11/2026 · [Ριζάρειο: προτεραιότητα πωλήσεων με έγκυρο STATUS](CHANGES/2026-11-26-ftext-valid-readiness-work-window.md) · Εκκρεμεί αποδοχή στο POS.
+
+- 26/11/2026 · Νο 9 · Διαχείριση μηνιαίας σύνοψης απογραφής LAB · [Checkpoint](CHANGES/2026-11-26-no9-monthly-inventory-management.md).
+
+## 26/11/2026 — Κάλυψη POS από παραλαβές
+
+Προστέθηκε προτεινόμενη κάλυψη με επιλογή εφαρμογής ανά προμηθευτή και κατάστημα. Εκκρεμεί δοκιμή στην παραγωγή. Βλ. CHECKPOINTS/CHANGES/2026-11-26-pos-receipt-cadence.md.
+
 - 25/11/2026 · [Ριζάρειο: ιστορικό STATUS 101 χωρίς τιμή InputLine](CHANGES/2026-11-25-ftext-status101-empty-inputline.md) · Εκκρεμεί αποδοχή στο POS.
 
 - 25/11/2026 · [Ριζάρειο: αρχειοθέτηση ιστορικών STATUS 101](CHANGES/2026-11-25-rizareio-status101-archive.md) · Εκκρεμεί Windows CI και αποδοχή στο POS.
 
 - 25/11/2026 · Ριζάρειο · [Ταχύτερη αρχειοθέτηση FText μεταξύ συναλλαγών](CHANGES/2026-11-25-rizareio-ftext-output-throughput.md) · Εκκρεμεί αποδοχή στο POS.
+
+## 27Nov2026 — Price-label readability /root — INSTALLED / AWAITING OWNER PRINT
+
+Source #4294/388c578 full CI46001286938 and exact main dc469c7 CI46003914361 SUCCESS; guarded46007060712 SUCCESS. Render dep-dc4oa4ei0phs73b0rttg LIVE15:28:31 Athens; exact public health and actual served minified renderer verified15:29:46. Larger product/price and compact barcode are installed centrally. Eight local real-browser/decoder/contract checks and client build PASS. New physical print/scanner readback remain OPEN; old user photo is not new acceptance. Retained Citizen device owner unchanged; no driver/settings/financial/Netlink changes. See `CHECKPOINTS/CHANGES/2026-11-27-label-readability-live.md`.
+
+## 27Nov2026 — Price-label readability /root — SOURCE READY / AWAITING CI/LAB
+
+Independent owner request after successful Acharnon Zebra output: larger product/price text, smaller barcode. Claim4293/1aa691ad green/main1b3457b before source; retained Citizen device/physical-acceptance owner is not reassigned. Shared raster label keeps exact per-store dimensions/PNG decode/explicit print/checksum/95 modules/scoping/Audit; product14pt with at most2lines, price22pt with full amount fitted, compact7mm bars and capped integer module width. No StorePosPanel, settings/device/fiscal/stock/price mutation. Node20 real minified Chromium8PASS0FAIL0SKIP; independent ZXing exact EAN at300dpi and203dpi with both resampling modes, five supported size cases including60x38/70x38.1/min/max, retained error/no-auto-print/XSS/tenant contracts. Build PASS. Earlier local system Chromium wrapper lacked its executable; pinned temporary Chromium143 resolved harness without weakening/skipping tests. Fresh physical layout/scanner acceptance still NOT TESTED. See `CHECKPOINTS/CHANGES/2026-11-27-label-readability.md` and `docs/roadmap/PENDING_WORK_2026-11-27_LABEL_READABILITY.md`.
+
+## 26Nov2026 — Common Netlink RBS completion installed centrally /root — AWAITING USER
+
+SourcePR4278 final237710e652757ea611d7837ca974dbe0e10057fd: fullCI45832944403 all5SUCCESS. Merged96278b0fce39c49bc6c9bd0c4696dc0d765e27f4 has identical tested treecf6b5e4a6d134aae6c5928cbb0c6a296cb7369e7. Render dep-dc43pjt6e07s73e3aot0 LIVE26Nov14:08:06UTC; exact public health ok/revision96278b0 verified. Common code for every configured/licensed RBS store: after native CASH close/acknowledged collection or persisted CARD YES+native completion; automatic0.50 per card, mixed goods/multiple cards, canonical scoped paid evidence, once-only issue and reviewed same-purchase recovery. No fake machine fiscal number. Existing ftext and employee initial-only PIN/no-reprint policies retained.145 local native/SQL/HTTP/mounted/regression tests0FAIL0SKIP and Node20buildPASS. Acharnon scoped read-only configuration/licence/online writer preflight confirmed, no agent purchase/PIN/financial mutation. Fresh physical/normal-sale/provider acceptance remains NOT TESTED. Earlier receipt-adapter-only blocker superseded by explicit owner native-RBS policy. /root retains scope. See `CHECKPOINTS/CHANGES/2026-11-26-netlink-rbs-native-completion-live.md`.
+
+## 26Nov2026 — Common Netlink RBS native completion /root — AWAITING CI/LAB
+
+Owner explicitly requests the same native CASH close / CARD YES+close flow for ALL RBS stores, superseding the earlier ftext-only readiness assumption for RBS only. Claim4277 merged9f4cad6 before source. New server-only encrypted intent context binds authenticated terminal and lifecycle; current licensed signed/scoped writer readiness before selection. Actual SALE_COMMITTED RBS request, native sale/payment/audit, canonical original-manifest hash and CP1253 command hash rechecked under once-only claim. Explicit RBS_NATIVE_COMMIT provenance; no invented machine receipt number. Both background finalizers and ordinary continuation write the Netlink manifest. Responsible-reviewed UNKNOWN recovery binds original RBS evidence and completes the same paid purchase once, preserving ftext fingerprints. ftext verified receipt,0.50 allocation/mixed goods/multiple cards, UNKNOWN no-retry and employee first-only PIN delivery preserved. Local145 native/HTTP/mounted/regression tests PASS0skip; Node20 client build PASS. Full CI/central deploy/physical acceptance pending; no production purchase or financial mutation. See `CHECKPOINTS/CHANGES/2026-11-26-netlink-rbs-native-completion.md`.
+
+## 26Nov2026 — Acharnon Netlink mapped/catalogue LIVE PASS; RBS receipt adapter BLOCKED /root
+
+Claim4275 merged before normal-UI setup. Two separate non-stock Netlink services created with reviewed0%/24% departments; automatic0.50 mapping saved. Actual no-issuance catalogue check PASS. Native before/after original goods/history/stock unchanged, new services zero movements, Netlink transactions0. Current runtime172c8c unchanged. Remaining concrete blocker: Netlink preflight/evidence requires verified fiscal receipt; current Acharnon RBS Writer acknowledges written commands without a verified receipt result, and no FiscalDocument evidence exists. Do not bypass or fabricate proof. /root retains Netlink boundary pending documented RBS receipt-return contract/sample; physical printer/new sale/provider station statement NOT TESTED. See `CHECKPOINTS/CHANGES/2026-11-26-netlink-acharnon-configured-fiscal-blocker.md`.
+
+## 26Nov2026 — Netlink operator visual USER PASS; Acharnon NOT READY /root
+
+Owner confirms employee reprint is absent after refresh: narrow visual USER PASS on installed172c8c, not a fresh-sale/physical/provider-statement acceptance. Read-only Acharnon check finds active stored connection/module but no Netlink POS mapping; existing0.50 service/card goods track stock. Active RBS heartbeat is not complete readiness proof; fresh provider access/physical print untested. No state or financial change. See `CHECKPOINTS/CHANGES/2026-11-26-netlink-acharnon-readiness.md`.
+
+## 26Nov2026 — Netlink employee no-reprint installed centrally — AWAITING VISUAL ACCEPTANCE /root
+
+PR4268 final5876386 passed full CI45817588068 all5SUCCESS, merged172c8c2 (same tested tree).71 targeted native/mounted tests PASS. Render dep-dc42dfvlk1mc739e6jng LIVE12:33:40UTC, exact health verified. Ordinary employee reprint is hidden and repeated PIN delivery is server-denied under row lock/historical audit; initial print submission is consumed even on uncertain print errors. Responsible exceptional reprint remains audited. New-card flag already enabled by prior d199718 config release; no env/schema/role/credential changes here. Original completed-card financial state, one provider dispatch and delivery count unchanged before/after; no agent production PIN read/purchase. Existing-card USER PASS retained; refreshed employee visual check and fresh normal purchase/physical/redemption/provider statement remain OPEN. See `CHECKPOINTS/CHANGES/2026-11-26-netlink-voucher-no-reprint-live.md`.
+
+## 26Nov2026 — Netlink employee no-reprint source — AWAITING RELEASE /root
+
+Retained claim4267/30b50bf, newer explicit owner security policy supersedes employee saved-card reprint. Common catalog hides employee completed-card print action; server row-lock/legacy-audit gate allows only the initial unprivileged PIN delivery. Repeat requests403, responsible reprints get explicit audit mode/actor. Initial popup fallback remains, successful print action clears PIN state/button and duplicate callbacks are locked.71 native/HTTP/mounted tests PASS0skip, Node20 client build PASS. Full CI/release/live UI pending. New paid issuance flag now active from d199718 env release; no extra financial action. Existing one-card USER PASS retained, fresh-sale/physical/redemption acceptance OPEN. See `CHECKPOINTS/CHANGES/2026-11-26-netlink-voucher-no-reprint-source.md`.
+
+## 26Nov2026 — Netlink existing card issued; new-card activation ASSIGNED /root
+
+26Nov2026 owner reports the existing card came out; supplied POS screenshots show Issued card, saved-card print dialog and Reprint same card under the normal operator. Scoped native read-only check confirms COMPLETED at11:47:39UTC, saved encrypted result, provider transaction present, exactly one recovery dispatch and one completion audit, one original payment and two original sale lines. No PIN/result text is exposed or copied into public source. This is a narrow USER PASS for existing paid-card fulfillment and saved-voucher UI; physical legibility/redemption/provider terminal statement and a fresh normal purchase are not independently verified.
+
+Explicit owner instruction now requests new cards after the successful recovery. /root retains Netlink scope. Before-state: tested source4263/4139977, full CI45802678789 all5SUCCESS, installed af7998a; global NETLINK_ENABLE_EXECUTE=false and separate reviewed recovery=true. Authorized next action is merge-only service configuration NETLINK_ENABLE_EXECUTE=true, preserve every other variable including recovery, then deploy the existing tested source plus documentation and verify exact LIVE health/config. No provider purchase will be performed by the agent. New issuance is available only through existing licensed/scoped native paid checkout: automatic0.50 fee, mixed goods, verified cash/approved-card payment, fiscal receipt, bounded numeric provider ID and once-only dispatch remain mandatory. Legacy raw execute is mock-test-only in production, and UNKNOWN remains no-replay. No schema, privilege, PIN, credential or financial data rewrite. Activation and fresh normal purchase acceptance remain pending. See `CHECKPOINTS/CHANGES/2026-11-26-netlink-new-issuance-activation.md`.
+
+## 26Nov2026 — Netlink operator recovery installed centrally — AWAITING STORE ACCEPTANCE /root
+
+PR4263/4139977 passed full CI45802678789 all5SUCCESS, merged af7998a (same tested source tree). Render dep-dc40uhd6e07s73drioa0 LIVE10:53:29UTC; exact public health ok/revision verified. 68 targeted native/mounted tests PASS. Any active same-store POS operator can complete a privileged-reviewed paid card across shifts; actual completing actor is audited and can reopen the same saved voucher. Review remains privileged; unrelated completed PINs stay isolated. Original paid intent/payment/fiscal/counts unchanged in read-only before/after; reviewed card still pending with no recovery dispatch/provider result. No role/PIN/env/schema/new sale changes. Actual operator fulfillment/provider charge/PIN/physical print remains OPEN. See `CHECKPOINTS/CHANGES/2026-11-26-netlink-operator-recovery-live.md`.
+
+## 26Nov2026 — Netlink operator-first reviewed paid recovery — AWAITING RELEASE /root
+
+Any authenticated active same-store POS operator can complete a canonically reviewed already-paid recovery from another shift. Provider non-execution review remains privileged. Original operator/privileged users retain access; the actual winning recovery operator gains same saved voucher/reprint access, while other employees cannot retrieve that PIN. Atomic dispatch/completion audit records the completing actor. Mounted operator change discards old permissions/cards. Native SQL/HTTP and mounted suite: 68 PASS, zero skipped/failed; Node20 frontend build PASS. Full CI/deploy pending. No production execution, sale/payment/fiscal change or new-issuance flag change. Real store voucher/print acceptance remains OPEN. See `CHECKPOINTS/CHANGES/2026-11-26-netlink-operator-recovery-source.md`.
+
+##26Nov2026 — Netlink recovery installed; original paid card reviewed — OPEN /root
+
+PR4257/651ba888 passed fullCI45793599247 all5SUCCESS, merged89cc197; Render dep-dc404vui0phs738op950 LIVE and exact health200/ok verified.66native targeted tests and client build PASS. New issuance remains OFF; separately gated reviewed paid recovery ON. Actual selected-store SuperAdmin/Full BackOffice review recorded one provider non-execution attestation and showed RECOVERY_READY with enabled fulfillment button. Read-only before/after preserves original encrypted intent hash, sale/checkout, dispatch, fiscal receipt, payment and lines; no provider dispatch/result/completion. Limited metadata review LIVE PASS only, manual synchronized. Actual card/PIN/provider statement/physical print OPEN; user must perform the final consequential fulfillment. Never recollect or create another sale for this paid card. See `CHECKPOINTS/CHANGES/2026-11-26-netlink-paid-recovery-live.md`.
+
+##26Nov2026 — Owner BackOffice entry for reviewed paid Netlink recovery
+
+The selected-store owner BackOffice now mounts the same audited paid-recovery panel and saved-voucher hook after its authorized module/status check. No employee privilege or PIN change; it cannot add cards, create a checkout or bypass provider/payment/fiscal review. This addresses the observed lack of a privileged POS login in the selected store.66targeted native SQL/HTTP/mounted tests and Node20 frontend build PASS. Existing source db55 passed full CI45783983521 all5jobs; current exact-head combined CI is required. Actual production review/fulfillment remains NOT TESTED. Same /root and claim4256.
+
+##26Nov2026 — Netlink provider-confirmed non-execution; audited paid recovery source — ASSIGNED /root
+
+Provider now explicitly confirms the original request never arrived/executed, superseding the pending-email/external-result blocker in25Nov notes. Retained /root after claim4256/a28d786. Source adds privileged evidence/station-bound review and once-only fulfillment of the existing paid intent with preserved original identity/history, no new sale/payment/fiscal receipt, no schema addition. Separate recovery flag defaults closed; new issuance remains paused.66targeted native SQL/HTTP/mounted tests PASS,0FAIL/0SKIP, including atomic audit rollback and uncertain recovery no-repeat. Node20 frontend build PASS. Full CI/release/actual voucher acceptance pending; no production review/issuance performed. See `CHECKPOINTS/CHANGES/2026-11-26-netlink-paid-recovery-source.md`. Earlier live report/catalogue USER PASS remains narrow; real card/PIN printing NOT TESTED.
 
 ##25Nov2026 — Netlink numeric-ID correction installed; paid UNKNOWN remains OPEN /root
 
@@ -100,6 +377,8 @@ Local Node20.20.2:8/8 targeted tests PASS,0FAIL0SKIP, including actual mounted c
 
 Owner /root, fix/central-purchase-status-buttons. Τρία κουμπιά κατάστασης στην κεντρική οθόνη, 18 τοπικοί έλεγχοι PASS. [Checkpoint](CHANGES/2026-11-22-central-purchase-status-buttons.md).
 
+- 29/11/2026 · Νο 7 · [Ανάγνωση μικτής φωτογραφίας τετραδίου και τυπωμένων χαρτιών](CHANGES/2026-11-29-no7-notebook-mixed-photo-reader.md) · 117 στοχευμένοι έλεγχοι PASS. Εκκρεμεί πραγματική ανάγνωση μετά την εγκατάσταση.
+
 - 22/11/2026 · Νο 7 · Αυτόματη ανάγνωση χειρόγραφων πριν από το ημερήσιο email · [Checkpoint](CHANGES/2026-11-22-no7-scheduled-cash-papers.md).
 
 - 21/11/2026 · Νο 7 · CASH-UNIFIED-AUDIT-15 · Τρεις βάρδιες ανά χειρόγραφο του Chat · 78 τοπικοί έλεγχοι PASS · CI και τελική κοινή δοκιμή εκκρεμούν · [Checkpoint](CHANGES/2026-11-21-no7-cash-chat-three-shifts.md).
@@ -131,6 +410,22 @@ Retained owner /root, same first-insert printed-discount scope. Local reconstruc
 <!-- Νο 3: PR #4052, CHECKPOINTS/CHANGES/2026-11-19-no3-ocr-consolidated.md. Πλήρες CI PASS 44779396092. Τελική κοινή δοκιμή εκκρεμεί. -->
 Warning: truncated output (original token count: 45914)
 Total output lines: 860
+
+## 28/11/2026 — Πανόρμου · Ανάκτηση PDF Νοεμβρίου
+
+- [Πεδίο αλλαγής και δοκιμές](CHANGES/2026-11-28-panormou-november-pdf-recovery.md) · PR #4342, 23 τοπικοί έλεγχοι. CI και εγκατάσταση εκκρεμούν.
+
+## 30/11/2026 — Πανόρμου · Μορφές Epsilon 145 και 169
+
+- [Πεδίο και δοκιμές](CHANGES/2026-11-30-panormou-epsilon-recovery-formats.md). CI και εγκατάσταση εκκρεμούν.
+
+## 29/11/2026 — Πανόρμου · Ταυτοποίηση PDF Epsilon Digital
+
+- [Δοκιμές και κατάσταση](CHANGES/2026-11-29-panormou-epsilon-ocr.md) · 39 τοπικοί έλεγχοι. CI και εγκατάσταση εκκρεμούν.
+
+## 30/11/2026 — Πανόρμου · Επανεπεξεργασία εκκρεμών XML Νοεμβρίου
+
+- [Πεδίο και δοκιμές](CHANGES/2026-11-30-panormou-xml-replay.md). CI και εγκατάσταση εκκρεμούν.
 
 ## 20/11/2026 — SHIFT-CLOSE-SIGNED-LEDGER-01 — bounded pre-source claim
 
@@ -366,6 +661,8 @@ Installation candidate integrates 868feb5d. Resolved seven shared-file overlaps 
 
 <!-- NO5-STATUS:END -->
 
+- 26/11/2026 · Νο 7 · [Πρωινό και τελικό email ταμείων](CHANGES/2026-11-26-no7-two-daily-cash-emails.md).
+
 ## 17/11/2026 — SHIFT-CLOSE-INVOICE-MOBILE-01 — TECHNICALLY LIVE / AWAITING COMMON LAB
 
 Owner approved source merge and publication on 17/11/2026. PR #4011 exact head `0c4f97cc7ea83cc6d1a4d15d3e173351d60c67fa` passed full Node20 CI `44169632000` (all five jobs SUCCESS). Expected-head squash merged `1af6d3173a462cf1f610307db14af5202a5cbf04`. Main retains the unrelated #4010 table-service documentation; runtime source matches the reviewed candidate. Full combined-main CI `44172996676` also passed all five jobs. No required check was bypassed or manually replaced.
@@ -458,6 +755,9 @@ Release checkpoint: `CHECKPOINTS/CHANGES/2026-11-17-pos-packs-cash-returns-relea
 - 2026-11-17 · Νο 9 · Αυτόματα email προσφορών και απογραφής · [Checkpoint](CHANGES/2026-11-17-promotion-result-email.md) · Προσφορές CI 5/5, προστέθηκαν απογραφή και lifecycle, ενιαίο CI και τελικό LAB εκκρεμούν.
 - 2026-11-21 · 7–9 · ASSIGNED /root · Stage B πριν-source: νέο ρητό No7 V4 και V3→V4 metadata-only μετάβαση, strict source projection/revalidation και διατήρηση όλων των security deny rows χωρίς ανάγνωση/hash/DML τους. No14 V1 αρχεία/19f6/75dd ανέπαφα, καμία default/env/hosted εφαρμογή. Αναγκαία μόνο computed No5 provenance/packaging/parity αρμοδιότητα, χωρίς authority αλλαγή. [Claim](CHANGES/2026-11-21-report-security-v4-transition-claim.md). Claim #4138 merged f96d2a4. Stage B source candidate: explicit V3→V4, runtime/profile/UI και πραγματικό isolated PG18.7/Node20 native 12 PASS / 0 FAIL / 0 SKIP· 57-source closure/Python parity και frontend build PASS, full CI εκκρεμεί, όχι hosted apply. [Validation](CHANGES/2026-11-21-report-security-v4-transition-validation.md). Draft/root review πριν δημοσίευση source.
 - 2026-11-21 · 7–9 · ASSIGNED /root · Stage A claim #4130 merged 28fb789 πριν source. Τέσσερα νέα ανεξάρτητα αρχεία: frozen security definition/strict read-only collector και SNAPSHOT_ONLY projection/tests. Actual isolated PostgreSQL18.7 + pure batch 7 PASS / 0 FAIL / 0 SKIP, deny rows αμετάβλητα και unknown relations reject. Καμία shared εισαγωγή/profile/No14 αλλαγή ή hosted apply· μελλοντική integration απαιτεί χωριστή ανάληψη. [Receipt](CHANGES/2026-11-21-report-security-compatibility-stage-a.md).
+
+- 28/11/2026 · [Σύνδεση ειδών καταλόγου με εγγυοδοσίες](CHANGES/2026-11-27-supplier-deposit-catalog.md) · Εκκρεμεί LAB BackOffice.
+
 - 2026-11-20 · 7–9 · ASSIGNED /root · #4096 merged 46ec68e, full source/main CI 5/5 SUCCESS, 6915 PASS / 0 FAIL / 4 optional SKIP και 8 backup PASS· native driver/dispatch/legacy/START εκτελέστηκαν. Ανθρώπινη CASH παρουσίαση και ιδιωτικό actual-payload preview με ίδια στοιχεία, χωρίς resend/reset. LIVE 46ec68e επιβεβαιώθηκε με κανονικό guard 44759535947 και exact no-cache health· παλιό ledger 2 ACCEPTED/version 4 αμετάβλητο έως 15:13:59 UTC και θετικό mailbox control 15:14:38 UTC μόνο αρχικό μήνυμα. Δεν έγινε resend και δεν δηλώνεται νέο formatted inbox. Το παλιό RAW JSON email παραμένει παλιό delivery proof, όχι νέο formatted inbox PASS. [Validation](CHANGES/2026-11-20-report-cash-human-mail-validation.md).
 - 2026-11-20 · 7–9 · ASSIGNED /root, συνέχεια fix/report-closed-carry-in-20261120 · Προ-source claim #4085 merged 4c25a5a μετά CI 44720105539 SUCCESS. Πραγματικό Διαδόχου DAILY 19/11 πριν: 4 βάρδιες/HOLD. Υποψήφια περιορισμένη διόρθωση: έγκυρος κλειστός μη επικαλυπτόμενος predecessor context, εκτός owned totals/count/reviewed evidence, εντός fingerprint· open/invalid/foreign/duplicate/overlap HOLD προστατεύονται. Node20 42 PASS / 0 FAIL / 1 native-env SKIP, ανεξάρτητη ανασκόπηση χωρίς blocker. Πλήρες native CI και πραγματικό after εκκρεμούν. [Ανάληψη](CHANGES/2026-11-20-report-closed-carry-in.md), [validation](CHANGES/2026-11-20-report-closed-carry-in-validation.md).
 - 2026-11-20 · 7–9 · ASSIGNED /root, συνέχεια fix/report-chat-compatibility-20261120 · Προ-source ανάληψη strict reports-only V3 για τους τέσσερις υφιστάμενους πίνακες Chat που αποκλείουν το πραγματικό installer inspect με 503. V1/V2 και auth διατηρούνται, καμία αλλαγή συμπεριφοράς Chat ή ανάληψη Νο16/Νο14. [Checkpoint](CHANGES/2026-11-20-report-chat-compatibility-claim.md). Claim #4079 merged e23eaa1 πριν source. V3 source prepared: 25 focused PASS και 16 ανεξάρτητοι COMPANY/package PASS, 1 τοπικό Docker skip· native PostgreSQL V3 PASS στο source CI44697723679, μία παλιά προσδοκία 47→49 διορθώθηκε· νέο full CI και LAB εκκρεμούν. Κλειστή provenance 47→49, παλιά manifest/COMPANY hashes αμετάβλητα. [Ανασκόπηση](CHANGES/2026-11-20-report-chat-compatibility-provenance.md).
@@ -513,7 +813,17 @@ Release checkpoint: `CHECKPOINTS/CHANGES/2026-11-17-pos-packs-cash-returns-relea
 | — | OWNER-SHIFT-TIME-FILTER | /root | #3872 | Hosted LAB PASS · 3→1 | [Τεκμήριο](CHANGES/2026-11-10-owner-shift-time-filter.md) |
 | 1 | Email delivery history | /root · feat/email-delivery-history | #3793 | IN REVIEW · SMTP evidence and store history | [Checkpoint](CHANGES/2026-11-12-email-delivery-history.md) |
 
+## 27/11/2026 — Έξοδα ΝΕΤΛΙΝΚ / ΟΚΤΟ ανά βάρδια
+
+[Checkpoint](CHANGES/2026-11-27-prepaid-expenses-by-shift.md). Εκκρεμεί LAB.
+
+- 30/11/2026 · [Αποθήκευση ανανέωσης σύνδεσης Android Chat](CHANGES/2026-11-30-android-chat-session-write.md).
+- [Android Chat 0.1.22 · Προετοιμασία έκδοσης](CHANGES/2026-11-30-android-chat-022-build.md).
+
+
 ## 24/11/2026 - Price catalog product card - LAB pending
+
+- 28/11/2026 · [Σύγκριση αγορών ανά είδος](CHANGES/2026-11-28-comparable-supplier-list.md).
 
 Price audit opens a pricing card with VAT-exclusive Margin and Markup, plus the full product card for a selected store. [Checkpoint](CHANGES/2026-11-24-price-catalog-product-card.md).
 
@@ -546,6 +856,10 @@ Price audit opens a pricing card with VAT-exclusive Margin and Markup, plus the 
 - Τιμολόγια · Ο ιδιοκτήτης επιβεβαίωσε από τη σελίδα «διορθώσεις τιμολογίων κτλπ» ότι οριστικοποίησε το τιμολόγιο και είναι ΟΚ. Η οριστικοποίηση κλείνει ως επιβεβαίωση χειριστή. Δεν υπάρχει ανεξάρτητο τεκμήριο για τις τρεις τιμές barcode ανά γραμμή.
 - Απογραφή · Η διασταύρωση των workflow στο `3acf060c` (#3841) και στο `main` έδειξε διαφορά στο βήμα recovery: το branch χτίζει το image από το προεπιλεγμένο Dockerfile, ενώ το main περνά σταθερό digest PostgreSQL 18 και σταθερό digest για την υπηρεσία PostgreSQL 16. Ο επόμενος έλεγχος είναι CI με το workflow του main ώστε να διαπιστωθεί αν υποχωρούν οι αποτυχίες restore του #9770, πριν από την αποδοχή στο LAB. Η αιτία δεν έχει επιβεβαιωθεί με εκτέλεση.
 - Συντονισμός · [CI #9825 PASS](https://github.com/xrhstosmanis-design/myworkstation-app/actions/runs/43500654258) στο `34896706` του #3860. Το PR έχει mergeable status και παραμένει draft.
+
+- 27/11/2026 · [Android Chat: ανανέωση σύνδεσης στην επιστροφή](CHANGES/2026-11-27-chat-android-resume-session.md).
+
+- 28/11/2026 · [Android Chat: ειδοποιήσεις μετά τη λήξη συνεδρίας](CHANGES/2026-11-28-android-chat-background-notice.md).
 
 ## Κανόνας ενημέρωσης
 
@@ -582,7 +896,12 @@ Price audit opens a pricing card with VAT-exclusive Margin and Markup, plus the 
 13/11/2026 — CENTRAL-BACKOFFICE-ACCESS-01 / delegated bank transfer history. [Checkpoint](CHANGES/2026-11-13-manager-payment-history-implementation.md), PR #3851. CI passed before synchronization; hosted LAB pending.
 
 
+- 26/11/2026 · Νο 7 · [Έλεγχος παραστατικών στο ημερήσιο email](CHANGES/2026-11-26-no7-cash-email-document-status.md).
+
 ## 19/11/2026 — Νο 16 · Chat καταστημάτων / #4028
+
+- 29/11/2026 · [Ημερομηνία φωτογραφιών ταμείου στο Android](CHANGES/2026-11-29-android-cash-photo-date.md).
+- [Υπογεγραμμένο Android Chat 0.1.21](CHANGES/2026-11-29-android-chat-021-publication.md).
 
 21/11/2026 · Διαχείριση μελών και πρόσβασης μέσα στο Android Chat, με τα δικαιώματα του #4109 και ανανέωση ανοικτής συνομιλίας. [Checkpoint](CHANGES/2026-11-21-android-chat-moderation.md).
 
@@ -1127,3 +1446,179 @@ INVOICE-PAYMENT-RECOVERY-01 approved expansion21Nov: user explicitly authorizes 
 - 25/11/2026 · Νο 5 · [Εταιρικό δικαίωμα πρόχειρου τιμοκαταλόγου χονδρικής](CHANGES/2026-11-25-no5-wholesale-drafts.md).
 
 - 25/11/2026 · Νο 5 · [Εταιρικό δικαίωμα πρόχειρης προσφοράς](CHANGES/2026-11-25-no5-promotion-drafts.md).
+
+- 26/11/2026 · Νο 5 · [Εταιρικό δικαίωμα μετονομασίας προϊόντος](CHANGES/2026-11-26-no5-product-rename.md).
+
+- 26/11/2026 · Νο 5 · [Μετονομασία τιμοκαταλόγου χονδρικής](CHANGES/2026-11-26-no5-wholesale-rename.md).
+
+- 26/11/2026 · Νο 5 · [Ενεργοποίηση πρόχειρης προσφοράς](CHANGES/2026-11-26-no5-promotion-activation.md).
+
+- 26/11/2026 · Νο 5 · [Αλλαγή τιμής κλίμακας χονδρικής](CHANGES/2026-11-26-no5-wholesale-tier-price.md).
+
+- 26/11/2026 · Νο 5 · [Επεξεργασία περιγραφής κοινού είδους](CHANGES/2026-11-26-no5-product-description.md).
+
+- 26/11/2026 · [Ορατή ετικέτα ακύρωσης παραστατικού](CHANGES/2026-11-26-purchase-cancel-button-contrast.md) · Εκκρεμεί ο έλεγχος στο LAB.
+
+- 27/11/2026 · Περιγραφή συμβάντων αλλαγής τιμής και έκπτωσης · [Checkpoint](CHANGES/2026-11-27-purchase-alert-event-description.md).
+
+## 27/11/2026 — Κάρτες ΝΕΤΛΙΝΚ / ΟΚΤΟ με μετρητά
+
+[Checkpoint](CHANGES/2026-11-27-prepaid-cash-expenses.md). Εκκρεμεί LAB.
+
+- 27/11/2026 · [Android Chat 0.1.19](CHANGES/2026-11-27-chat-android-019.md).
+
+- 27/11/2026: Supplier order quantities, scoped POS/Backoffice edits, supplier estimates and email. See CHECKPOINTS/CHANGES/2026-11-27-supplier-order-quantities.md. Operational acceptance pending.
+
+- 27/11/2026 · [Επιστροφές εγγυοδοσίας προμηθευτών](CHANGES/2026-11-27-supplier-deposit-reminders.md) · Ελέγχθηκε σε απομονωμένη PostgreSQL. Εκκρεμεί LAB BackOffice.
+
+
+## Source CI follow-up — 27/11/2026
+
+PR #4311 source c1f373c8 / CI46066315571: Windows, classifier and wholesale jobs passed. Full server suite:7491PASS/1FAIL/4SKIP (7496tests); the sole failure was the old visible «Προεπισκόπηση Kiosk» expectation in owner-payments-kiosk-preview-v1.test.js. Updated only that expectation to «Προεπισκόπηση πληρωμών»; confirmation/cancel/read-only/tenant assertions are unchanged. Focused preview suite4PASS/0FAIL/0SKIP. Final frontend build passed13.69s and generated JS/HTML contains no «Kiosk Manager». Full source rerun / main CI / guarded release / user visual acceptance remain pending. NOT LAB PASS / NOT INSTALLED.
+
+## 27/11/2026 — Μηδενισμός αποθέματος στο Αρχείο ειδών — LAB
+
+Μηδενισμός επιλεγμένων, αρνητικών ή όλων από την Ομαδική διόρθωση του Αρχείου ειδών. [Checkpoint](CHANGES/2026-11-27-inventory-archive-stock-reset.md).
+
+- 27/11/2026 · [Αντιστοιχίσεις συσκευασίας στο POS OCR](CHANGES/2026-11-27-pos-ocr-supplier-pack.md) · Εκκρεμεί δοκιμή ολοκληρωμένης ροής.
+
+- 28/11/2026 · [Διόρθωση πληρωμής σε κλεισμένη βάρδια](CHANGES/2026-11-28-closed-shift-payment-correction.md).
+
+- 27/11/2026: Proposal packaging cost, line removal and presentation. See CHECKPOINTS/CHANGES/2026-11-27-proposal-pack-cost.md. Operational acceptance pending.
+
+
+## 28/11/2026 — Sales product search/context / LIVE / AWAITING USER VISUAL ONLY
+
+Owner /root / feat/sales-product-search-actions-20261128 retained. Source #4324 head28f273cc passed CI46164107311; merge449b7489 passed exact-main CI46166166601 (7501PASS/0FAIL/4SKIP). Guarded release46168050751 successful; Render dep-dc5gh4m1egvs73bs5gl0 LIVE17:01:50Z, exact health449b7489 and actual entry-BektcMJG.js markers verified. Search all five tabs by description/SKU/barcode; genuine product context card/purchases stay store/period scoped. Browser sign-in wall prevented authenticated visual review; no financial LAB/USER PASS. No further source or data repair assigned. Single next action: owner full refresh and inspect selected-store Sales search/right-click during common final acceptance. [Checkpoint](CHANGES/2026-11-28-sales-product-search-actions.md).
+
+- 28/11/2026 · [Πληρωμές προμηθευτών από ταμείο](CHANGES/2026-11-28-direct-supplier-payment-history.md).
+
+
+## 28/11/2026 — Sales native warehouse card/purchases correction / ASSIGNED / BEFORE SOURCE
+
+Owner /root / fix/sales-native-product-card-20261128, continuation of #4324. User screenshot rejects the summary dialog and explicitly requests the same complete card and purchases as Warehouse. Prior search/menu deployment449b7489 remains technically verified; summary presentation is rejected by user, native routing NOT TESTED. Reuse existing CommerceLauncher warehouse initialProduct bridge, selecting basic or purchases tab; remove the custom summary/history renderer. Preserve all five-tab search, product/store identity, keyboard/scope fences, existing Warehouse edit permissions and all other owners. No financial action, schema, API or grant change. Common visual acceptance later. [Checkpoint](CHANGES/2026-11-28-sales-native-product-card.md).
+
+
+## 28/11/2026 21:48 Athens — Sales native card/purchases / TECHNICALLY INSTALLED / AWAITING USER VISUAL ONLY
+
+Owner /root / fix/sales-native-product-card-20261128 retained. Claim4333 before source; source4334 head17114503 fully green, mergeda7ddceba. Main queue cancellation by docs4337 resolved with existing forced-full CI46180166981 on exact0b4a503b:7512tests /7508PASS /0FAIL /4SKIP, all five jobs successful. Guarded deployment46182865517 successful; Render dep-dc5iv6ou01pc738u6nig LIVE19:48:19Z. Independent exact health0b4a503b and served entry-CekfcM92.js native-card/shared-purchases/search markers verified, old summary removed. Concurrent request46182985772 safely skipped its trigger because the same revision was already healthy; no duplicate deploy. No source/grant/business/infrastructure mutation beyond the approved release. No financial LAB/USER PASS. Full Warehouse card and exact Warehouse purchase history/CSV reused; current native permissions retained. No further source assigned. Single next action: owner Ctrl+F5 and inspect selected-store Sales right-click during common acceptance. [Checkpoint](CHANGES/2026-11-28-sales-native-product-card.md).
+
+- 29/11/2026 · [Συσκευασία ιστορικής αγοράς στη σύγκριση προμηθευτών](CHANGES/2026-11-29-supplier-comparison-pack-review.md) · ASSIGNED /root · NOT TESTED στο LAB.
+- 28/11/2026 · POS και BackOffice · Αντιστοίχιση χωριστής συσκευασίας ανά κωδικό προμηθευτή. Τοπικές δοκιμές πέρασαν. LAB και εγκατάσταση εκκρεμούν. [Καταγραφή](CHANGES/2026-11-28-supplier-pack-mappings-followup.md) · PR #4341.
+
+
+## 28/11/2026 — NEGATIVE-MARGIN-WARNINGS-01 / ASSIGNED / BEFORE SOURCE
+
+Owner /root / feat/negative-margin-warnings-20261128. Explicit new request: POS operators see products with negative margin and can inspect them in authorized Warehouse; invoice matching and finalization visibly warn about negative-margin products. Current main/history, complete rules/ownership/active/historical/pending registries and relevant cost/stock/invoice readers inspected; no negative-margin warning assignment found. Purchase writers, supplier packaging aliases, role/delegation, reports and all other owners retain their scopes. NOT TESTED / NOT INSTALLED. [Checkpoint](CHANGES/2026-11-28-negative-margin-warnings.md).
+
+- Proposal supplier code and demand details: see CHECKPOINTS/CHANGES/2026-11-28-proposal-supplier-code.md.
+
+- 29/11/2026 · [Κύλιση και εξαγωγές σύγκρισης](CHANGES/2026-11-29-supplier-comparison-export-scroll.md).
+
+- Proposal packaging comparison: CHECKPOINTS/CHANGES/2026-11-29-proposal-pack-comparison.md.
+
+
+## 29/11/2026 — NEGATIVE-MARGIN-WARNINGS-01 / EXPANDED CLAIM / BEFORE SOURCE
+
+Owner /root retained, branch feat/negative-margin-expanded-20261129. Explicit user approval: «Εγκρίνω τη δημοσίευση κώδικα και τεχνικών καταγραφών στο δημόσιο GitHub xrhstosmanis-design/myworkstation-app και την εγκατάσταση μετά τους ελέγχους». Expand the original POS/invoice warnings with a selected-store Financial Reports button, SuperAdmin/Owner and explicitly granted Manager access, real Warehouse card/purchases handoff, and a monthly negative-margin supplement through existing eligible monthly store email and recipients. No duplicate scheduler, recipient expansion, financial transaction, production grant, migration, price/stock change or diagnostic email. Preserve peers' report, permission, packaging and invoice writer scopes. Previous unpushed source was lost after workspace reset; rebuild current main and verify afresh. NOT IMPLEMENTED/NOT INSTALLED. Owner retained; next action merge expanded claim before source, implement, validate and guarded release. Common grouped visual acceptance later.
+
+
+## 29/11/2026 — NEGATIVE-MARGIN-WARNINGS-01 / SOURCE PREPARED / NOT INSTALLED
+
+Owner /root retained. Expanded claim4360 merged d3be28d before source. POS/invoice warnings, Financial Reports button with explicit Manager read permission, native Warehouse card/purchases and immutable monthly email supplement implemented. Existing scopes/writers/grants and configured recipients preserved. Fresh focused89PASS/0FAIL/2optional skips, native PostgreSQL1PASS/0FAIL and additional mounted/handler2PASS; build/table-service and diff checks PASS. No business LAB/USER PASS. Next: publish source, full exact CI, guarded installation/health verification. [Checkpoint](CHANGES/2026-11-28-negative-margin-warnings.md).
+
+
+### 29/11/2026 — NEGATIVE-MARGIN-WARNINGS-01 / CI INTEGRATION FOLLOW-UP
+
+Owner /root retained. Complete PR4361 CI logs reviewed; pending source refresh preserves inactive backup guards and updates exact existing source hash plus real helper/VAT/preflight fixtures. Focused follow-ups65PASS/41PASS/27nativePASS/1mountedPASS, zero failures; two existing local image skips. No source financial writer/grant/activation change. NOT INSTALLED / no LAB PASS. Next: full corrected-head CI and exact guarded release. [Checkpoint](CHANGES/2026-11-28-negative-margin-warnings.md).
+
+
+### 29/11/2026 — NEGATIVE-MARGIN-WARNINGS-01 / FINAL CATALOGUE CHECK
+
+Owner /root retained. PR4361 CI46286486691:7537PASS/1review-catalogueFAIL/4existingSKIP. Added the separate STORE/read catalogue entry without granting rights; exact failed suite2PASS/0FAIL locally. No application writer change. Next full final-head CI/main CI/guarded release. NOT INSTALLED, no LAB PASS. [Checkpoint](CHANGES/2026-11-28-negative-margin-warnings.md).
+
+
+## 29/11/2026 — NEGATIVE-MARGIN-WARNINGS-01 / TECHNICALLY INSTALLED / USER ACCEPTANCE PENDING
+
+Owner /root retained. Source PR4361 final head50ca9297d925d244d7a3ea70c9e9510d8bde6cbe merged main5e663ad5c622d367507b73764f751e63f49be46f. Full PR CI46288165666 and exact MAIN push CI46289651947 SUCCESS:7543server tests/7539PASS/0FAIL/4existing optionalSKIP;8backup tests/8PASS/0FAIL; all five jobs, build and browser checks green. Guarded Deploy workflow46293051420 selected validated source5e663ad (workflow context2e65618 is a subsequent docs-only commit), verified eligible full MAIN CI and freshness, preserved rollback checkpoint and pinned the existing hook. Deploy job141440805444 SUCCESS; Render dep-dc66i66i0phs73fvhtpg LIVE at2026-11-29T18:09:13Z. Independent public health ok=true/revision5e663ad5c622d367507b73764f751e63f49be46f; served bootstrap main-Dn27hmgi.js loads actual entry-IEDxnKCy.js (3173063 decoded characters), verified financial-negative-margin.read, margin-warnings and negative-margin markers in the actual served entry. Previous healthy revision01e23d1f6edc72edef28d2199d26a5d93dd98a2a retained by the workflow artifact.
+
+POS/invoice warnings, Financial Reports negative-margin search/native Warehouse card and purchases, separate Manager read permission, and supplement through existing configured monthly CASH email are installed. No new scheduler/activation/grant/recipient/mail/financial transaction, and no USER/LAB PASS. Single next action: grouped visual acceptance after Ctrl+F5 and observe next configured monthly delivery. [Checkpoint](CHANGES/2026-11-28-negative-margin-warnings.md).
+
+- 29/11/2026 · [Έλεγχος τιμής συσκευασίας στη σύγκριση προμηθευτών](CHANGES/2026-11-29-supplier-pack-price-guard.md).
+
+
+## 29/11/2026 — NEGATIVE-MARGIN-WARNINGS-01 / SUPER ADMIN ENTRY REGRESSION
+
+Owner /root retained. User screenshot is newer real FAIL: main.jsx hard-coded support report modes to only destructions/self-consumption. Added only the installed negative-margin mode; no sales exposure or grant change. Actual App-to-report selected-store regression reproduced missing button before fix, now all OWNER-support/SUPER_ADMIN/OWNER entries pass. Focused7PASS/0FAIL; full exact CI/release pending. No financial/stock/mail mutation or LAB PASS. Next full CI and guarded release. [Checkpoint](CHANGES/2026-11-29-negative-margin-super-admin-entry.md).
+
+- 30/11/2026 · [Χειροκίνητη προσθήκη είδους στην πρόταση](CHANGES/2026-11-30-manual-proposal-item.md).
+
+- 30/11/2026 · [Εμφάνιση τιμών προς έλεγχο στη σύγκριση](CHANGES/2026-11-30-supplier-review-visibility.md).
+
+- 30/11/2026 · Προστασία οριστικοποιημένης απογραφής κατά την επαναφορά αγοράς. CI και LAB εκκρεμούν. #4386.
+
+
+## 30/11/2026 — NEGATIVE-MARGIN-WARNINGS-01 / REPORT CONTROL APPEARANCE
+
+Owner /root retained. User requests existing buttons/search styled like Backoffice. Unified three-button row, report selector/search toolbar,44px consistent fields/actions, focus and responsive wrapping; no permissions/readers/writers/query/economics changed. Existing mounted actual entry/report2PASS/0FAIL and production build PASS. Localhost browser preview inaccessible; no visual/USER/LAB PASS claimed. Next exact PR/main CI and guarded installation. [Checkpoint](CHANGES/2026-11-30-financial-report-controls.md).
+
+
+## 30/11/2026 — NEGATIVE-MARGIN-WARNINGS-01 / REPORT CONTROLS TECHNICALLY INSTALLED
+
+Owner /root retained. PR4396/head81c91ec5fd1bca3e064fc0ac5d50c4d2345a9733 merged main2580289bdce59650746c7d9cc860c65248e594f6. Full PR CI46427866778 and exact MAIN push CI46430718042 SUCCESS:7551 server tests/7547PASS/0FAIL/4 existing optionalSKIP;8 backup tests/8PASS/0FAIL; all five jobs, client build and HTTP/browser checks green. Guarded Deploy46434160188/job141901673337 SUCCESS, existing hook pinned to exact validated main. Render dep-dc6o33mq1p3s73dermkg LIVE at2026-11-30T14:03:21Z. Independent public health at14:04:18UTC returned ok=true and exact2580289 revision. Actual served entry-BCxyYc5H.js references main-AsxaJINC.css and actual Backoffice main-CaJuemfx.js; verified new search/pagination/item-menu control selectors in the served stylesheet and filterControls/quick-report row in the served Backoffice bundle. Previous healthy revision4542a63b7794ee6c348384cb13033df8020df6ac preserved by the deployment rollback checkpoint.
+
+Unified Backoffice report buttons, aligned report/search controls,44px targets, focus/mobile/pagination styles installed. Presentation only: no permissions, source economics, quantities, query or monthly-email behavior changed; no USER/financial LAB PASS. Single next action Ctrl+F5 and grouped visual acceptance of the signed-in store screen. [Checkpoint](CHANGES/2026-11-30-financial-report-controls.md).
+
+
+30/11/2026 — Agent read-only production UI observation: reused existing signed-in SuperAdmin store session, opened the named store and Financial Reports using visible controls. Actual live screenshot and DOM-backed measurements confirm all three quick buttons on one row,44px height, blue active/white inactive state; report select and search are44px high on the same baseline with10px radius. No input edits, financial writes, grants or email. This is narrow desktop appearance evidence, not financial/report-data correctness or grouped USER acceptance; user acceptance remains pending. Tab preserved on the actual report for review.
+
+- 30/11/2026 · [Καρτέλες και παραστατικό κόστους αρνητικού margin](CHANGES/2026-11-30-negative-margin-invoice-trace.md).
+
+- 30/11/2026 · Κλείσιμο βάρδιας με εκκρεμή τιμολόγια · /root · fix/nonblocking-invoice-shift-close-20261130 · [Ανάληψη και έλεγχοι](CHANGES/2026-11-30-nonblocking-invoice-shift-close.md).
+
+- 30/11/2026 · [Επανέναρξη καρτέλας αρνητικού margin](CHANGES/2026-11-30-negative-margin-reopen.md).
+
+- 30/11/2026 · [Άνοιγμα τιμολογίου κόστους](CHANGES/2026-11-30-negative-margin-open-invoice.md).
+
+
+## 30/11/2026 — NEGATIVE-MARGIN-WARNINGS-01 / FOLLOW-UP VERIFICATION
+
+Owner /root retained. User confirmed appearance only. Exact live18613da bounded existing suites11PASS/0FAIL/0SKIP; no financial writes. Read-only Platform Admin confirms selected store MONTHLY allowed and two active recipients; no actual monthly delivery or Manager/POS business PASS claimed. POS is at existing personal card/PIN login; next action user sign-in then read-only inspection. Prisma CLI telemetry attempt was rejected by approval review and not retried; unaffected checks completed with existing dependencies. Preserve No19 cache/auth ownership. [Checkpoint](CHANGES/2026-11-30-negative-margin-followup-verification.md).
+- 30/11/2026 · Διόρθωση μόνο ιστορικού κόστους καταμετρημένων αγορών · #4386. CI και LAB εκκρεμούν.
+
+
+## 01/12/2026 — FINANCIAL-SLOW-STOCK-01 / ASSIGNED / BEFORE SOURCE
+
+Owner /root, branch feat/financial-slow-stock-20261201, issue #4414. Explicit owner continuation 01/12. Independent extension inside StoreFinancialReports: read-only selected-store calendar period, current tracked stock >5, configurable maximum gross sold base units (provisional default2, pending preference), names/SKU/barcode search, full filtered print and explicit manual email, eligible immutable monthly CASH supplement through existing delivery authority/recipients. No auto stock transfer/supplier return, price or financial mutation. Preserve original No31 owner codex/task31-product-value-20261005 and LowValueProductsPanel/readLowValueProducts endpoints/behavior/PASS; no takeover of that scope. New service/router/UI and scoped integration only; existing monthly delivery owners retain their scope. No grants/recipients/settings changes. Source/CI/deploy/LAB NOT TESTED. Checkpoint CHECKPOINTS/CHANGES/2026-12-01-financial-slow-stock-claim.md. Acceptance: strict stock5/6 and sold threshold0/2/3, returns separate, units/package, calendar Athens/DST, current snapshot disclosure, unknown/cap fail closed, tenant/role/revocation, stale store responses, full print/email and immutable monthly dedup. Next: source after merged claim, tests/full CI/guarded deployment, grouped acceptance and installed-scope PDF.
+
+## 01/12/2026 — FINANCIAL-SLOW-STOCK-01 / SOURCE CANDIDATE / NOT INSTALLED
+
+/root, feat/financial-slow-stock-20261201, #4414; claim#4415 merged1c6f0aebe before code. New independent calendar high-stock/low-sales financial UI, explicit read/email grants, full filtered print, idempotent audited manual email and licensed immutable monthly CASH supplement; original No31 scope/owner/PASS unchanged. Local7PASS and frontend production build PASS; native SQL/fullCI/guarded install/real hosted roles and inbox NOT TESTED. No actual mail or financial/stock/settings/grant mutations. [Exact scope and next action](CHANGES/2026-12-01-financial-slow-stock-source.md).
+
+01/12 FINANCIAL-SLOW-STOCK-01 review: source PR#4416, explicit package stock postings now normalize sale units without inferring current factors; partial sources fail closed. Local8focused+2catalogue PASS, final fullCI/nativeSQL/deploy/hosted acceptance pending. OriginalNo31 unchanged; owner/root retained. Prepared operator PDF is marked draft, not activation. See source checkpoint.
+
+01/12 FINANCIAL-SLOW-STOCK-01 fullCI46592919458 found4integration failures (3legacy router-evaluation bindings,1explicit Greek24hour clock). New nativeSQL/pack snapshot, HTTP and UI cases passed. Corrected independent application composition before generic commerce with unchanged auth+tenant guards, restored legacy commerce source, explicit h23; assertions preserved. New fullCI required; not installed. Source checkpoint remains authoritative, owner/root retained.
+
+## 01/12/2026 — FINANCIAL-SLOW-STOCK-01 · TECHNICALLY INSTALLED
+
+/root, #4414 / #4416. Full main CI 46601875843 attempt 2 and guarded deploy 46608951609 succeeded. Independent health confirms exact b1b96fb48e9c83b06fa43a516687504cc4e8e01a. Updated operator PDF v1. Hosted LAB report/roles blocked by expired session, actual mail/inbox NOT TESTED. No manual PASS closure. [Deployment and acceptance evidence](CHANGES/2026-12-01-financial-slow-stock-live.md).
+
+01/12/2026 · Netlink /root · Vodafone 15 € (153) retired by provider. Hide from POS catalogue and reject new or stale unpaid selections before collection. Source PR #4423 pending CI and release. CHECKPOINTS/CHANGES/2026-12-01-netlink-retired-vodafone-153.md.
+
+01/12/2026 — Netlink Vodafone replacement #4425. Local tests pass. PostgreSQL and POS acceptance pending. See CHECKPOINTS/CHANGES/2026-12-01-netlink-vodafone-cash-source.md.
+
+01/12/2026 · Netlink /root · PR #4428 recognizes the already issued Vodafone cash adjustment from the committed RBS checkout; no new collection. Production verification and release pending. See CHECKPOINTS/CHANGES/2026-12-01-netlink-rbs-vodafone-receipt-recovery.md.
+
+## 01/12/2026 — FINANCIAL-SLOW-STOCK-01 · Τελευταία αγορά
+
+Ίδια ανάθεση /root (#4414). Βελτίωση πίνακα και ημερομηνία τελευταίας εγκεκριμένης αγοράς στο επιλεγμένο κατάστημα. [Αλλαγή και έλεγχοι](CHANGES/2026-12-01-slow-stock-last-purchase.md).
+
+
+## 02/12/2026 — FINANCIAL-SLOW-STOCK-01 · Τελευταία αγορά στο αυτόματο μηνιαίο email
+
+Συνέχεια #4414. [Καταγραφή](CHANGES/2026-12-02-slow-stock-monthly-last-purchase.md).
+
+
+### 02/12/2026 — Αυτόματη ενημέρωση υπολοίπων πληρωμών
+
+[PR #4442](https://github.com/xrhstosmanis-design/myworkstation-app/pull/4442) · Σημείο 13. Στη Διαδόχου ο υπολογισμός μόνο για ανάγνωση συμφώνησε με το CSV του Μαντζίλα (10 κινήσεις, 5.600,00 €). Εκκρεμούν CI, LAB και εγκατάσταση. [Checkpoint](CHANGES/2026-12-02-post-recorded-payments.md).

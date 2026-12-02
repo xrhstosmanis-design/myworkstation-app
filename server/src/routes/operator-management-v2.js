@@ -4,6 +4,8 @@ import crypto from "crypto";
 import { z } from "zod";
 import { prisma } from "../prisma.js";
 import operatorPermissionDelegation from "./operator-permission-delegation.js";
+import {registerWorkforceSupplierComparisonRoutes} from "./operator-workforce-supplier-comparison.js";
+import {registerWorkforceOperatorPermissionRoutes} from "./operator-workforce-permissions.js";
 
 const router=Router();
 router.use(operatorPermissionDelegation);
@@ -82,8 +84,8 @@ async function scopedStore(req,storeId){
   if(!store){const error=new Error("Δεν βρέθηκε ενεργό κατάστημα.");error.status=404;throw error}
   return store;
 }
-async function audit({store,operatorId=null,actorId,eventType,details={}}){
-  await prisma.$executeRaw`
+async function audit({store,operatorId=null,actorId,eventType,details={}},db=prisma){
+  await db.$executeRaw`
     INSERT INTO "StoreOperatorAudit" ("id","companyId","storeId","operatorId","actorId","eventType","details")
     VALUES (${crypto.randomUUID()},${store.companyId},${store.id},${operatorId},${actorId},${eventType},CAST(${JSON.stringify(details)} AS jsonb))
   `;
@@ -125,8 +127,17 @@ export async function readOperatorProfileRows(companyId,storeId,{db=prisma}={}){
 router.get("/stores/:storeId/operators",route(async(req,res)=>{
   const store=await scopedStore(req,req.params.storeId);
   const rows=await readOperatorProfileRows(store.companyId,store.id);
+  if(req.query.legacyUnlinked==="1"){
+    const links=await prisma.workforceEmployee.findMany({where:{companyId:store.companyId,baseStoreId:store.id,legacyEmployeeId:{in:rows.map(row=>row.employeeId)}},
+      select:{legacyEmployeeId:true}});
+    const linked=new Set(links.map(row=>row.legacyEmployeeId));
+    return res.json({store:{id:store.id,name:store.name},operators:rows.filter(row=>!linked.has(row.employeeId))});
+  }
   res.json({store:{id:store.id,name:store.name},operators:rows});
 }));
+
+registerWorkforceSupplierComparisonRoutes(router,{prisma,route,scopedStore,audit});
+registerWorkforceOperatorPermissionRoutes(router,{prisma,route,scopedStore,audit});
 
 router.post("/stores/:storeId/operators/copy-permissions",route(async(req,res)=>{
   const store=await scopedStore(req,req.params.storeId);
@@ -134,10 +145,11 @@ router.post("/stores/:storeId/operators/copy-permissions",route(async(req,res)=>
   const sourceRows=await prisma.$queryRaw`SELECT c."employeeId",p."posAccess",p."backofficeAccess",p."powerUser",p."permissions",p."backofficeMenu",p."backofficeTabs",p."customerDisplay" FROM "StoreOperatorCredential" c LEFT JOIN "StoreOperatorProfile" p ON p."storeId"=c."storeId" AND p."employeeId"=c."employeeId" WHERE c."storeId"=${store.id} AND c."employeeId"=${body.sourceEmployeeId} LIMIT 1`;
   const source=sourceRows[0];
   if(!source){const error=new Error("Δεν βρέθηκε ο χειριστής-πρότυπο.");error.status=404;throw error}
+  const {supplierComparisonPos:_comparisonPermission,...permissions}=source.permissions||{};
   const targets=await prisma.$queryRaw`SELECT c."id" AS "credentialId",c."employeeId",c."displayName" FROM "StoreOperatorCredential" c WHERE c."storeId"=${store.id} AND c."employeeId"<>${body.sourceEmployeeId} AND UPPER(TRIM(c."displayName"))<>UPPER('ΧΡΗΣΤΟΣ ΜΑΝΗΣ')`;
   for(const target of targets){
     await prisma.$executeRaw`UPDATE "StoreOperatorCredential" SET "role"='EMPLOYEE',"active"=TRUE,"updatedAt"=NOW() WHERE "id"=${target.credentialId}`;
-    await prisma.$executeRaw`INSERT INTO "StoreOperatorProfile" ("id","companyId","storeId","employeeId","posAccess","backofficeAccess","powerUser","permissions","backofficeMenu","backofficeTabs","customerDisplay","createdBy","updatedAt") VALUES (${crypto.randomUUID()},${store.companyId},${store.id},${target.employeeId},${source.posAccess!==false},${source.backofficeAccess===true},${source.powerUser===true},CAST(${JSON.stringify(source.permissions||{})} AS jsonb),CAST(${JSON.stringify(source.backofficeMenu||{})} AS jsonb),CAST(${JSON.stringify(source.backofficeTabs||{})} AS jsonb),CAST(${JSON.stringify(source.customerDisplay||{})} AS jsonb),${req.user.id},NOW()) ON CONFLICT ("storeId","employeeId") DO UPDATE SET "posAccess"=EXCLUDED."posAccess","backofficeAccess"=EXCLUDED."backofficeAccess","powerUser"=EXCLUDED."powerUser","permissions"=EXCLUDED."permissions","backofficeMenu"=EXCLUDED."backofficeMenu","backofficeTabs"=EXCLUDED."backofficeTabs","customerDisplay"=EXCLUDED."customerDisplay","updatedAt"=NOW()`;
+    await prisma.$executeRaw`INSERT INTO "StoreOperatorProfile" ("id","companyId","storeId","employeeId","posAccess","backofficeAccess","powerUser","permissions","backofficeMenu","backofficeTabs","customerDisplay","createdBy","updatedAt") VALUES (${crypto.randomUUID()},${store.companyId},${store.id},${target.employeeId},${source.posAccess!==false},${source.backofficeAccess===true},${source.powerUser===true},CAST(${JSON.stringify(permissions)} AS jsonb),CAST(${JSON.stringify(source.backofficeMenu||{})} AS jsonb),CAST(${JSON.stringify(source.backofficeTabs||{})} AS jsonb),CAST(${JSON.stringify(source.customerDisplay||{})} AS jsonb),${req.user.id},NOW()) ON CONFLICT ("storeId","employeeId") DO UPDATE SET "posAccess"=EXCLUDED."posAccess","backofficeAccess"=EXCLUDED."backofficeAccess","powerUser"=EXCLUDED."powerUser","permissions"=EXCLUDED."permissions"||CASE WHEN "StoreOperatorProfile"."permissions" ? 'supplierComparisonPos' THEN jsonb_build_object('supplierComparisonPos',"StoreOperatorProfile"."permissions"->'supplierComparisonPos') ELSE '{}'::jsonb END,"backofficeMenu"=EXCLUDED."backofficeMenu","backofficeTabs"=EXCLUDED."backofficeTabs","customerDisplay"=EXCLUDED."customerDisplay","updatedAt"=NOW()`;
     await audit({store,operatorId:target.credentialId,actorId:req.user.id,eventType:"OPERATOR_PERMISSIONS_COPIED",details:{sourceEmployeeId:body.sourceEmployeeId,targetEmployeeId:target.employeeId,sourceDisplayName:"Αθηνά Μάρη"}});
   }
   res.json({ok:true,updated:targets.length,sourceEmployeeId:body.sourceEmployeeId});

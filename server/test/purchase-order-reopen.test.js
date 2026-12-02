@@ -1,3 +1,4 @@
+import {recordPurchaseCostIncrease,recordSupplierDiscountReduction} from '../src/services/purchase-cost-increase-event.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
@@ -6,12 +7,12 @@ import {z} from 'zod';
 import * as common from '../src/lib/invoice-common-draft.js';
 import * as reopen from '../src/services/purchase-order-reopen.js';
 import {loadInvoiceAssistantSource} from '../src/lib/invoice-assistant-source.js';
-import {invoiceDbFixture,invoicePackPostingFixture,isolatedInvoiceDb} from './helpers/invoice-common-draft-fixture.js';
+import {invoiceDbFixture,invoicePackPostingFixture,isolatedInvoiceDb,installPurchaseAlertFixture} from './helpers/invoice-common-draft-fixture.js';
 const actor={id:'owner',companyId:'c',role:'OWNER',fullName:'Isolated owner'};
 const confirmed=p=>({storeId:'s',version:p.version,reason:'Accidental finalization correction',confirm:true});
 async function handlers(file,db,extra={}){
  const h={},router={use(){},get:(p,...f)=>h['GET '+p]=f.at(-1),post:(p,...f)=>h['POST '+p]=f.at(-1),patch:(p,...f)=>h['PATCH '+p]=f.at(-1),delete(){}};
- const deps={Router:()=>router,z,crypto,prisma:db,requireCompanyModule:()=>()=>{},purchaseOrderTotalReconciliationGuard:()=>{},...common,...reopen,...extra};
+ const deps={recordPurchaseCostIncrease,recordSupplierDiscountReduction,Router:()=>router,z,crypto,prisma:db,requireCompanyModule:()=>()=>{},purchaseOrderTotalReconciliationGuard:()=>{},...common,...reopen,...extra};
  const src=(await readFile(new URL(file,import.meta.url),'utf8')).replace(/^import .*;\n/gm,'').replace('export default router;','return router;').replaceAll('export async function ','async function ');
  new Function(...Object.keys(deps),src)(...Object.values(deps));return h;
 }
@@ -24,10 +25,14 @@ async function fixture(){
  await f.db.$executeRawUnsafe(`UPDATE "StoreTransaction" SET "shiftId"='original-shift',"terminalId"='original-terminal',"operatorId"='original-operator'`);
  await f.db.$executeRawUnsafe('CREATE TABLE "User"("id" text PRIMARY KEY,"companyId" text)');
  await f.db.$executeRawUnsafe(`INSERT INTO "User" VALUES('owner','c')`);
+ await f.db.$executeRawUnsafe('CREATE TABLE "Stocktake" ("id" text PRIMARY KEY,"companyId" text,"storeId" text,"status" text)');
+ await f.db.$executeRawUnsafe('CREATE TABLE "StocktakeLine" ("stocktakeId" text,"productId" text,"countedQuantity" numeric,"countedAt" timestamptz)');
+ await f.db.$executeRawUnsafe('ALTER TABLE "StockMovement" ADD COLUMN "createdAt" timestamptz DEFAULT NOW()');
  await reopen.ensurePurchaseOrderReopenSchema(f.db);
 
  const packHandlers=await handlers('../src/routes/purchase-order-unresolved-guard.js',f.db);
  const packRoute=await invoicePackPostingFixture(f.db);const pack=packRoute.applyPackStockCorrection;
+ await installPurchaseAlertFixture(f.db);
  const posting=await handlers('../src/routes/purchase-order-posting-guard.js',f.db,{applyPackStockCorrectionInTransaction:packRoute.applyPackStockCorrectionInTransaction});
  const patch=(body,user=actor)=>invoke(posting['PATCH /:orderId'],{orderId:'pos'},body,user);
  const finalize=async(version=0)=>{const r=await patch({status:'FINAL',expectedReopenVersion:version});assert.ifError(r.failure);assert.equal(r.result.awaitingInvoice,true);assert.ifError((await patch({status:'INVOICED',expectedReopenVersion:version})).failure)};
@@ -42,6 +47,32 @@ test('reopen rejects unauthorized actors and malformed requests before database 
  for(const user of [null,{...actor,role:'CASHIER'},{...actor,tokenType:'STORE_OPERATOR'},{...actor,storeId:'other'}])await assert.rejects(reopen.previewPurchaseOrderReopen(db,user,'pos','s'),e=>e.status===403);
  assert.throws(()=>reopen.reopenSchema.parse({...confirmed({version:'a'.repeat(64)}),unexpected:true}));
  assert.throws(()=>reopen.assertReopenedIdentity({reopenVersion:1,supplierId:'a',invoiceNumber:'x'},{supplierId:'b'}));
+});
+
+test('reopening a counted purchase leaves the finalized stocktake quantities intact',{skip:!isolatedInvoiceDb()},async()=>{
+ const f=await fixture();try{
+  await f.finalize();
+  const stock=await f.stock();
+  await f.db.$executeRaw`INSERT INTO "Stocktake" VALUES ('count','c','s','FINALIZED')`;
+  await f.db.$executeRaw`INSERT INTO "StocktakeLine"
+    SELECT DISTINCT 'count',"productId",0,NOW()+INTERVAL '1 second'
+    FROM "StockMovement" WHERE "storeId"='s' AND "sourceId"='pos'`;
+  const preview=await reopen.previewPurchaseOrderReopen(f.db,actor,'pos','s');
+  assert.ok(preview.stocktakeProtectedProducts.length>0);
+  await assert.rejects(reopen.reopenPurchaseOrder(f.db,actor,'pos',confirmed(preview)),/μεταγενέστερη απογραφή/);
+  assert.equal(await f.stock(),stock);
+  const productId=preview.stocktakeProtectedProducts[0].productId;
+  const body={...confirmed(preview),corrections:[{productId,unitCost:0.562083}]};
+  await assert.rejects(reopen.correctCountedPurchaseCosts(f.db,actor,'pos',{...body,corrections:[{productId:'other',unitCost:1}]}),/καταμετρημένα είδη/);
+  const snapshot=()=>f.db.$queryRaw`SELECT (SELECT jsonb_agg(to_jsonb(m) ORDER BY m."id") FROM "StockMovement" m) AS movements,(SELECT jsonb_agg(to_jsonb(d) ORDER BY d."id") FROM "PurchaseDocument" d) AS documents`;
+  const before=await snapshot();
+  const result=await reopen.correctCountedPurchaseCosts(f.db,actor,'pos',body);
+  assert.deepEqual(result.corrections,body.corrections);
+  assert.deepEqual(await snapshot(),before);
+  assert.equal(await f.stock(),stock);
+  await assert.rejects(reopen.correctCountedPurchaseCosts(f.db,actor,'pos',body),/νέα προεπισκόπηση/);
+
+ }finally{await f.close()}
 });
 
 test('native FINAL and INVOICED reopen, pack inversion and corrected re-post retain same order, documents, original payment and control store',{skip:!isolatedInvoiceDb()},async()=>{
@@ -124,7 +155,6 @@ test('native registered HTTP reopen routes enforce actor/scope and perform one c
 
 test('native actual inventory ledger SQL reconciles full reopened history without synthetic double subtraction or false duplicate cycles',{skip:!isolatedInvoiceDb()},async()=>{
  const f=await fixture();try{
-  await f.db.$executeRawUnsafe('ALTER TABLE "StockMovement" ADD COLUMN "createdAt" timestamptz DEFAULT NOW()');
   await f.db.$executeRawUnsafe('ALTER TABLE "User" ADD COLUMN "fullName" text');
   for(const [name,columns] of Object.entries({Sale:'"id" text,"companyId" text,"storeId" text,"status" text,"source" text',SaleLine:'"id" text,"saleId" text,"productId" text,"quantity" numeric',OnlineOrder:'"id" text,"companyId" text,"storeId" text,"status" text',OnlineOrderLine:'"id" text,"orderId" text,"productId" text,"quantity" numeric',PreparationRecipeLine:'"companyId" text,"productId" text,"automatic" boolean,"ingredientProductId" text,"quantity" numeric'}))await f.db.$executeRawUnsafe(`CREATE TABLE "${name}"(${columns})`);
   await f.db.$executeRawUnsafe(`INSERT INTO "StockMovement"("id","storeId","productId","movementType","quantity","sourceType","sourceId") VALUES('opening','s','p','OPENING',10,'INITIAL','initial')`);
@@ -337,7 +367,7 @@ test('native personal manager cancellation requires a live store grant and audit
    'CREATE TABLE "Company" ("id" text PRIMARY KEY,"name" text NOT NULL,"active" boolean DEFAULT true,"licenseStatus" text DEFAULT \'ACTIVE\',"subscriptionEndsAt" timestamptz)',
    'CREATE TABLE "CompanyModule" ("id" text PRIMARY KEY,"companyId" text,"moduleKey" text,"active" boolean DEFAULT true,"startsAt" timestamptz,"endsAt" timestamptz)',
    'CREATE TABLE "StorePaidModule" ("storeId" text,"moduleKey" text,"active" boolean,"startsAt" timestamptz,"endsAt" timestamptz)',
-   'ALTER TABLE "Store" ADD COLUMN "active" boolean DEFAULT true',
+   'ALTER TABLE "Store" ADD COLUMN IF NOT EXISTS "active" boolean DEFAULT true',
    'ALTER TABLE "User" ADD COLUMN "fullName" text,ADD COLUMN "email" text,ADD COLUMN "role" text,ADD COLUMN "sessionVersion" integer DEFAULT 0,ADD COLUMN "mustChangePassword" boolean DEFAULT false',
    'CREATE TABLE "UserSession" ("id" text PRIMARY KEY,"userId" text,"expiresAt" timestamptz,"revokedAt" timestamptz)',
   ])await f.db.$executeRawUnsafe(sql);

@@ -125,8 +125,9 @@ public final class MainActivity extends Activity {
     }
     @Override protected void onResume() {
         super.onResume(); foreground = true;
-        if (!token.isEmpty() && NativePush.opted(this) && !needsChatRenewal()) NativePush.register(this, token, ok -> {});
+        if (!token.isEmpty() && NativePush.opted(this) && !needsChatRenewal() && !needsSuperAdminRenewal()) NativePush.register(this, token, ok -> {});
         if (token.isEmpty()) { restoreTwoFactor(); if (!entryStore.isEmpty()) openEntryStore(); else loginScreen(); }
+        else if (needsSuperAdminRenewal()) renewSuperAdminOnResume();
         else if (needsChatRenewal()) renewChatConnection();
         else if (!pushStore.isEmpty()) stores();
         else if (selected != null) conversation();
@@ -275,6 +276,17 @@ public final class MainActivity extends Activity {
             if (selected != null) conversation(); else stores();
         });
         content.addView(button("Συνέχεια χωρίς ανανέωση", () -> { navigate(); stores(); }));
+    }
+    private void renewSuperAdminOnResume() {
+        layout("Σύνδεση Chat", "Ανανέωση της σύνδεσής σου…");
+        call("/api/auth/renew", "POST", object(), false, data -> {
+            saveRenewedSuperAdminConnection(data);
+            if (!pushStore.isEmpty() || selected == null) stores(); else conversation();
+        });
+        content.addView(button("Συνέχεια στο Chat", () -> {
+            navigate();
+            if (!pushStore.isEmpty() || selected == null) stores(); else conversation();
+        }));
     }
     private boolean needsSuperAdminRenewal() {
         if (token.isEmpty() || !identity.optBoolean("isSuperAdmin") ||
@@ -589,16 +601,35 @@ public final class MainActivity extends Activity {
             if (videoDraft != null) sendVideoMessage(value);
             else if (voiceDraft != null) sendVoiceMessage(value);
             else if ("CASH".equals(activeTopic) && photos.size() > 0) chooseCashDay(value);
+            else if (topicsReady && "GENERAL".equals(activeTopic) && photos.size() > 0 && quotedMessage == null) choosePhotoPurpose(value);
             else sendPhotoMessage(value, null);
         }
     }
+    private void choosePhotoPurpose(String value) {
+        final long generation = epoch.capture();
+        final String captured = token, store = id(selected, "id"), company = id(selected, "companyId");
+        dismissImage();
+        imageDialog = new AlertDialog.Builder(this)
+            .setTitle("Τι αφορά η φωτογραφία;")
+            .setItems(new String[]{"Ταμείο · Επιλογή ημερομηνίας", "Γενική φωτογραφία"}, (dialog, choice) -> {
+                if (busy || !chatScope(generation, captured, store, company)
+                        || !"GENERAL".equals(activeTopic) || photos.size() == 0 || quotedMessage != null) return;
+                if (choice == 0) chooseCashDay(value);
+                else sendPhotoMessage(value, null);
+            })
+            .setNegativeButton("Ακύρωση", null)
+            .show();
+    }
+
     private void chooseCashDay(String value) {
         final long generation = epoch.capture();
         final String captured = token, store = id(selected, "id"), company = id(selected, "companyId");
+        final String sourceTopic = activeTopic;
         final ZoneId athens = ZoneId.of("Europe/Athens");
         final LocalDate today = LocalDate.now(athens), suggested = today.minusDays(1);
         DatePickerDialog picker = new DatePickerDialog(this, (view, year, month, day) -> {
-            if (busy || !chatScope(generation, captured, store, company) || !"CASH".equals(activeTopic) || photos.size() == 0) return;
+            if (busy || !chatScope(generation, captured, store, company) || !sourceTopic.equals(activeTopic) || photos.size() == 0
+                    || (!"CASH".equals(sourceTopic) && quotedMessage != null)) return;
             LocalDate selectedDay = LocalDate.of(year, month + 1, day);
             if (selectedDay.isAfter(today)) { status("Η ημερομηνία ταμείου δεν μπορεί να είναι μελλοντική."); return; }
             sendPhotoMessage(value, selectedDay.toString());
@@ -611,7 +642,10 @@ public final class MainActivity extends Activity {
 
     private void sendPhotoMessage(String value, String cashDay) {
         if (busy || !foreground || selected == null || !tab.equals("chat")) return;
-        JSONObject body = object("body", value, "category", messageCategory, "topic", activeTopic);
+        boolean cashFromGeneral = cashDay != null && "GENERAL".equals(activeTopic);
+        if (cashFromGeneral && (!topicsReady || quotedMessage != null)) return;
+        JSONObject body = object("body", value, "category", cashFromGeneral ? "GENERAL" : messageCategory,
+                "topic", cashFromGeneral ? "CASH" : activeTopic);
         if (!attachQuote(body)) return;
         final PhotoBatch.Photo first = photos.size() == 0 ? null : photos.get(0);
         if (first != null) {
@@ -720,6 +754,27 @@ public final class MainActivity extends Activity {
         final long generation=epoch.capture();final String captured=token,store=id(selected,"id"),company=id(selected,"companyId");
         return ()->{if(!busy&&chatScope(generation,captured,store,company)){dismissImage();action.run();}};
     }
+    private void changeOwnMessage(JSONObject row, boolean remove) {
+        String path = chatBase() + "/messages/" + enc(row.optString("id")) + "/own-content";
+        EditText draft = remove ? null : input("Μήνυμα", InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE, 5000);
+        AlertDialog.Builder builder = new AlertDialog.Builder(this).setTitle(remove ? "Διαγραφή μηνύματος" : "Διόρθωση μηνύματος");
+        if (draft == null) {
+            builder.setMessage("Να διαγραφεί αυτό το μήνυμα για όλους;");
+        } else {
+            draft.setText(row.optString("body"));
+            draft.setSelection(draft.length());
+            builder.setView(draft);
+        }
+        Runnable submit = scopedMessageAction(() -> {
+            String body = draft == null ? "" : draft.getText().toString().trim();
+            if (!remove && (body.isEmpty() || body.equals(row.optString("body")))) return;
+            call(path, remove ? "DELETE" : "PATCH", remove ? null : object("body", body), false, ignored -> loadMessages(false));
+        });
+        imageDialog = builder.setNegativeButton("Ακύρωση", null)
+                .setPositiveButton(remove ? "Διαγραφή" : "Αποθήκευση", (dialog, which) -> submit.run()).create();
+        imageDialog.getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
+        imageDialog.show();
+    }
     private LinearLayout buildMessageActions(JSONObject row, boolean own) {
         final ArrayList<String> readers=own&&row!=null?ReadReceipts.names(row.optJSONArray("readers"),row.optString("senderId")):new ArrayList<>();
         LinearLayout actions=new LinearLayout(this); actions.setOrientation(LinearLayout.VERTICAL); actions.setTag("message-actions");
@@ -735,6 +790,10 @@ public final class MainActivity extends Activity {
                     .setItems(readers.toArray(new String[0]), null).setPositiveButton("Κλείσιμο", null).create();
                 imageDialog.getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE); imageDialog.show();
             })));
+        }
+        if (own && row != null && row.isNull("taskId") && row.isNull("aiReaderJobId") && !row.optString("body").equals("Το μήνυμα διαγράφηκε.") && ChatInteractions.validId(row.optString("id"))) {
+            actions.addView(button("Διόρθωση μηνύματος", scopedMessageAction(() -> changeOwnMessage(row, false))));
+            actions.addView(button("Διαγραφή μηνύματος", scopedMessageAction(() -> changeOwnMessage(row, true))));
         }
         if (row != null && interactionsReady && ChatInteractions.validId(row.optString("id"))) {
             actions.addView(button("Απάντηση", scopedMessageAction(() -> chooseChatReply(row))));

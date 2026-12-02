@@ -74,6 +74,10 @@ test("supplier comparison HTTP/SQL isolates stores, prices and module access",{s
       await tx.$executeRawUnsafe(`INSERT INTO "PurchaseOrder" VALUES ('po-explicit','a','a1','INVOICED'),('po-corrected','a','a1','FINAL'),('po-invalid','a','a1','FINAL')`);
       await tx.$executeRawUnsafe(`INSERT INTO "PurchaseOrderLine" VALUES ('ol1','po-explicit','order',2,12,12,3,'PACKAGE'),('ol2','po-corrected','order',2,12,20,0,'PACKAGE'),('ol3','po-invalid','invalid-order',2,0,12,0,'PACKAGE')`);
       await tx.$executeRawUnsafe(`INSERT INTO "StockMovement" VALUES ('correct-own','a1','order','PURCHASE_ORDER','po-corrected','PURCHASE_PACK_CORRECTION',.4,'2026-10-01'),('correct-sibling','a2','order','PURCHASE_ORDER','po-corrected','PURCHASE_PACK_CORRECTION',.001,'2026-10-04')`);
+      await tx.$executeRawUnsafe('ALTER TABLE "PurchaseDocument" ADD COLUMN "totalNet" NUMERIC, ADD COLUMN "totalVat" NUMERIC, ADD COLUMN "totalGross" NUMERIC');
+      for(const name of ["PurchaseDocumentLine","PurchaseOrderLine"]){
+        await tx.$executeRawUnsafe(`ALTER TABLE "${name}" ADD COLUMN "description" TEXT, ADD COLUMN "vatAmount" NUMERIC, ADD COLUMN "grossAmount" NUMERIC, ADD COLUMN "createdAt" TIMESTAMP`);
+      }
 
       let comparisonReads=0;
       const db={
@@ -89,19 +93,27 @@ test("supplier comparison HTTP/SQL isolates stores, prices and module access",{s
           return {...row,subscriptionEndsAt:null,modules:(await tx.$queryRaw`SELECT "moduleKey","active" FROM "CompanyModule" WHERE "companyId"=${where.id}`).map(module=>({...module,startsAt:null,endsAt:null}))};
         }}
       };
+      db.$transaction=async fn=>fn({...db,$executeRawUnsafe:async statement=>{
+        assert.ok(["SET TRANSACTION READ ONLY","SET LOCAL statement_timeout = '8000ms'"].includes(statement));
+      }});
       const moduleSource=await readFile(new URL("../src/middleware/module-access.js",import.meta.url),"utf8");
       const guards=new Function("prisma","ownerRestrictedModuleKeys",moduleSource.replace(/^import .*;\s*$/gm,"").replace(/^export /gm,"")+"\nreturn {requireCompanyModule,requireStoreModule};")(db,ownerRestrictedModuleKeys);
       const routeSource=await readFile(new URL("../src/routes/commerce-v1.js",import.meta.url),"utf8");
       const registrations=[];
       const router=Object.fromEntries(["get","post","patch","put","delete","use"].map(method=>[method,(...args)=>registrations.push({method,args})]));
-      new Function("Router","prisma","requireCompanyModule","requireStoreModule","readSupplierComparison","orderSuggestionsRouter","lowValueProductsRouter",routeSource.replace(/^import .*;\s*$/gm,"").replace(/export default router;?/,""))(()=>router,db,guards.requireCompanyModule,guards.requireStoreModule,readSupplierComparison,express.Router(),express.Router());
+      new Function("Router","prisma","requireCompanyModule","requireStoreModule","readSupplierComparison","orderSuggestionsRouter","lowValueProductsRouter","authorizeMonthlyInvoiceAuditInTransaction",routeSource.replace(/^import .*;\s*$/gm,"").replace(/export default router;?/,""))(()=>router,db,guards.requireCompanyModule,guards.requireStoreModule,readSupplierComparison,express.Router(),express.Router(),async(_tx,actor,storeId)=>{
+        if(actor.role==="OWNER"&&storeId==="a1")return;
+        throw Object.assign(new Error("Fixture invoice access denied"),{status:403});
+      });
       const route=registrations.find(row=>row.method==="get"&&row.args[0]==="/supplier-price-comparison");
       assert.ok(route,"Production comparison route must be registered");
       const users={owner:{role:"OWNER",companyId:"a"},admin:{role:"SUPER_ADMIN",companyId:"different-login-company"},operator:{role:"EMPLOYEE",tokenType:"STORE_OPERATOR",companyId:"a",storeId:"a1"}};
       const app=express();
       app.use((req,res,next)=>{req.user=users[req.get("x-fixture-user")];return req.user?next():res.status(401).json({error:"Fixture requires a signed-in context"});});
       app.get("/api/commerce/supplier-price-comparison",...route.args.slice(1));
-      app.use((error,req,res,next)=>res.status(500).json({error:error.message}));
+      const invoiceRoute=registrations.find(row=>row.method==="get"&&row.args[0]==="/supplier-price-comparison/invoices/:documentId");
+      app.get("/api/commerce/supplier-price-comparison/invoices/:documentId",...invoiceRoute.args.slice(1));
+      app.use((error,req,res,next)=>res.status(error.status||500).json({error:error.message}));
       const server=app.listen(0,"127.0.0.1");
       await once(server,"listening");
       const base=`http://127.0.0.1:${server.address().port}/api/commerce/supplier-price-comparison`;
@@ -112,6 +124,31 @@ test("supplier comparison HTTP/SQL isolates stores, prices and module access",{s
       const snapshot=async()=>Promise.all(Object.keys(tables).map(async name=>(await tx.$queryRawUnsafe(`SELECT COUNT(*)::int AS count,md5(string_agg(row_to_json(t)::text,',' ORDER BY "id")) AS digest FROM "${name}" t`))[0]));
       const before=await snapshot();
       try{
+        await t.test("invoice preview reads the recorded order units and only approved same-store invoices",async()=>{
+          const preview=async(id,user="owner")=>{
+            const response=await fetch(`${base}/invoices/${id}?storeId=a1`,{headers:{"x-fixture-user":user}});
+            return {status:response.status,body:await response.json(),cache:response.headers.get("cache-control")};
+          };
+          const posted=await preview("po-explicit");
+          assert.equal(posted.status,200,JSON.stringify(posted.body));
+          assert.equal(posted.cache,"no-store");
+          assert.equal(posted.body.lines[0].unit,"PACKAGE");
+          assert.equal(Number(posted.body.lines[0].unitsPerPackage),12);
+          assert.equal(Number(posted.body.lines[0].netAmount),15);
+          assert.equal((await preview("vendor-b")).body.lines.find(line=>line.id==="b-p").unit,"PACKAGE");
+          for(const id of ["draft","credit","sibling","foreign","bad-supplier","missing"]){
+            assert.equal((await preview(id)).status,404,id);
+          }
+          assert.equal((await preview("new","operator")).status,403);
+        });
+        await t.test("monthly comparisons require positive actual purchases from two suppliers",async()=>{
+          await tx.$executeRaw`INSERT INTO "PurchaseDocumentLine" ("id","purchaseDocumentId","productId","quantity","unit","netAmount") VALUES ('zero-b','vendor-b','zero',1,'PIECE',1)`;
+          try{
+            const month=await fetch(`${base}?storeId=a1&month=2026-10`,{headers:{"x-fixture-user":"owner"}});
+            assert.equal(month.status,200);
+            assert.deepEqual((await month.json()).map(row=>row.productId).sort(),["kg","order","piece"]);
+          }finally{await tx.$executeRaw`DELETE FROM "PurchaseDocumentLine" WHERE "id"='zero-b'`;}
+        });
         await t.test("two suppliers, discounted package cost, weighted rows and distinct historical evidence",async()=>{
           const {status,body}=await request("a1");assert.equal(status,200,JSON.stringify(body));assert.equal(body.length,9);
           const find=(product,supplier)=>body.find(row=>row.productId===product&&row.supplierId===supplier);
@@ -127,6 +164,26 @@ test("supplier comparison HTTP/SQL isolates stores, prices and module access",{s
           const own=body.find(row=>row.productId==="order"&&row.supplierId==="s1");assert.equal(own.lastCost,.625);
           const corrected=body.find(row=>row.productId==="order"&&row.supplierId==="s2");assert.equal(corrected.lastCost,.4);assert.equal(corrected.evidenceId,"correct-own");
           assert.equal(body.find(row=>row.productId==="invalid-order").lastCost,null);
+        });
+        await t.test("confirmed case size changes comparison cost only", async () => {
+          const key = "SUPPLIER_COMPARISON_PACK_OVERRIDES";
+          const previous = process.env[key];
+          process.env[key] = JSON.stringify([
+            {storeId:"a1", documentNumber:"po-explicit", supplierName:"Supplier A", sku:"SKU-O", unitsPerCase:24},
+            {storeId:"a2", documentNumber:"po-explicit", supplierName:"Supplier A", sku:"SKU-O", unitsPerCase:99}
+          ]);
+          await tx.$executeRaw`UPDATE "PurchaseOrderLine" SET "stockUnitsPerInvoiceUnit"=1, "invoiceUnit"='PIECE' WHERE "id"='ol1'`;
+          try {
+            const {body} = await request("a1");
+            assert.equal(body.find(row => row.productId==="order" && row.supplierId==="s1").lastCost, 15/48);
+            const [saved] = await tx.$queryRaw`SELECT "quantity", "stockUnitsPerInvoiceUnit" FROM "PurchaseOrderLine" WHERE "id"='ol1'`;
+            assert.equal(Number(saved.quantity), 2);
+            assert.equal(Number(saved.stockUnitsPerInvoiceUnit), 1);
+          } finally {
+            if (previous === undefined) delete process.env[key];
+            else process.env[key] = previous;
+            await tx.$executeRaw`UPDATE "PurchaseOrderLine" SET "stockUnitsPerInvoiceUnit"=12, "invoiceUnit"='PACKAGE' WHERE "id"='ol1'`;
+          }
         });
         await t.test("real module guard rejects foreign stores, operator siblings, disabled modules and suspended licenses",async()=>{
           const cases=[["b1","owner",404,"TENANT_STORE_REJECTED"],["a2","operator",404,"TENANT_STORE_REJECTED"],["a-off","owner",403,"MODULE_DISABLED"],["c1","owner",404,"TENANT_STORE_REJECTED"],["missing","owner",404,null],[undefined,"owner",400,null]];

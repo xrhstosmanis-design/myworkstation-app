@@ -45,7 +45,8 @@ test('Python recovery worker and JavaScript use identical event manifests from t
   const {readFileSync}=await import('node:fs');
   const directory=fileURLToPath(new URL('../../ops/backup/lifecycle',import.meta.url));
   const script='import sys,json,hashlib\nsys.path.insert(0,sys.argv[1])\nimport worker\nprofiles=json.loads(sys.argv[2])\nprint(json.dumps([hashlib.sha256(worker.compact(worker.selected_manifest_document({"MWS_STORE_LIFECYCLE_PROFILE":profile})).encode()).hexdigest() for profile in profiles]))';
-  const profiles=['BASE','MONTHLY_INVENTORY_CAPTURE_V1','AUTOMATIC_EVENT_REPORTS_V1','MONTHLY_INVENTORY_CAPTURE_EVENT_REPORTS_V1'];
+  const profiles=['BASE','MONTHLY_INVENTORY_CAPTURE_V1','AUTOMATIC_EVENT_REPORTS_V1','MONTHLY_INVENTORY_CAPTURE_EVENT_REPORTS_V1',
+    'MONTHLY_INVENTORY_CAPTURE_EVENT_REPORTS_ONLY_V5','MONTHLY_INVENTORY_CAPTURE_EVENT_REPORTS_ONLY_V6'];
   const result=spawnSync('python3',['-c',script,directory,JSON.stringify(profiles)],{encoding:'utf8',timeout:15000});
   assert.equal(result.status,0,result.stderr);
   const expected=profiles.map(profile=>createHash('sha256').update(JSON.stringify(selectedStoreLifecycleManifest({MWS_STORE_LIFECYCLE_PROFILE:profile}))).digest('hex'));

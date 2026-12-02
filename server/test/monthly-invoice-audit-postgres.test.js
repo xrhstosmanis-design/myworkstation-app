@@ -10,6 +10,7 @@ import {createMonthlyInvoiceAuditRouter} from '../src/routes/monthly-invoice-aud
 const isolated=()=>{try{const u=new URL(process.env.DATABASE_URL);return process.env.NODE_ENV==='test'&&['localhost','127.0.0.1','postgres'].includes(u.hostname)&&/test/i.test(u.pathname)}catch{return false}};
 const now=new Date('2026-10-28T12:00:00Z'),owner={id:'owner',companyId:'c',role:'OWNER'},request={storeId:'s',month:'2026-10'};
 const definitions={
+ ManagementVatDepartment:'"id" text PRIMARY KEY,"companyId" text,"vatRate" numeric',
  User:'"id" text PRIMARY KEY,"role" text,"companyId" text',
  Company:'"id" text PRIMARY KEY,"name" text,"active" bool,"licenseStatus" text,"subscriptionEndsAt" timestamp',
  CompanyModule:'"id" text PRIMARY KEY,"companyId" text,"moduleKey" text,"active" bool,"startsAt" timestamp,"endsAt" timestamp',
@@ -182,8 +183,8 @@ test('native monthly invoice audit executes the registered reader with complete 
    before=await digest();r=await report();assert.equal(row(r).payment.status,'PARTIALLY_PAID');assert.equal(row(r).payment.remainingCents,634);assert.equal(await digest(),before);
    await db.$executeRawUnsafe(`INSERT INTO "StoreTransaction"("id","companyId","storeId","supplierId","amount","invoiceDocumentNumber","type","attachmentMimeType","attachmentFilename","subtractFromShift") VALUES('financial-installment','c','control','sup',6.34,'PP 1','SUPPLIER_PAYMENT','application/vnd.myworkstation.purchase-document','financial-source',false)`);
    before=await digest();r=await report();assert.equal(row(r).payment.status,'PAID');assert.equal(row(r).payment.paidCents,1234);assert.equal(row(r).payment.paymentCount,2);assert.equal(await digest(),before);
-   await db.$executeRawUnsafe(`INSERT INTO "SupplierPaymentSettlement" VALUES('financial-settlement','c','control','financial-payment','sup','PENDING')`);
-   before=await digest();r=await report();assert.equal(row(r).payment.status,'UNCONFIRMED');assert.equal(row(r).payment.remainingCents,null);assert.equal(await digest(),before);
+   await db.$executeRawUnsafe(`INSERT INTO "SupplierPaymentSettlement" VALUES('financial-settlement','c','control','financial-payment','sup','PENDING_REVIEW')`);
+   before=await digest();r=await report();assert.equal(row(r).payment.status,'PAID');assert.equal(row(r).payment.paidCents,1234);assert.equal(row(r).payment.paymentCount,2);assert.equal(await digest(),before);
    await db.$executeRawUnsafe(`UPDATE "SupplierPaymentSettlement" SET "status"='CONFIRMED'`);
    await db.$executeRawUnsafe(`INSERT INTO "SupplierPaymentAllocation" VALUES('financial-allocation','c','financial-settlement','financial-source',6)`);
    const first=await report();assert.ok(first.nextPage);

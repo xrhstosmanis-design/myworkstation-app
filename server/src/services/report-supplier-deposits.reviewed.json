@@ -1,0 +1,44 @@
+{
+  "relations": [
+    {"forced":false,"inherited":false,"kind":"r","name":"SupplierDeposit","partition":false,"rewritten":false,"rls":false},
+    {"forced":false,"inherited":false,"kind":"r","name":"SupplierDepositActivity","partition":false,"rewritten":false,"rls":false}
+  ],
+  "columns": [
+    {"defaultExpression":null,"generated":"","identity":"","name":"id","notNull":true,"table":"SupplierDeposit","type":"text"},
+    {"defaultExpression":null,"generated":"","identity":"","name":"companyId","notNull":true,"table":"SupplierDeposit","type":"text"},
+    {"defaultExpression":null,"generated":"","identity":"","name":"storeId","notNull":true,"table":"SupplierDeposit","type":"text"},
+    {"defaultExpression":null,"generated":"","identity":"","name":"supplierId","notNull":true,"table":"SupplierDeposit","type":"text"},
+    {"defaultExpression":null,"generated":"","identity":"","name":"documentId","notNull":true,"table":"SupplierDeposit","type":"text"},
+    {"defaultExpression":null,"generated":"","identity":"","name":"kind","notNull":true,"table":"SupplierDeposit","type":"text"},
+    {"defaultExpression":null,"generated":"","identity":"","name":"label","notNull":true,"table":"SupplierDeposit","type":"text"},
+    {"defaultExpression":null,"generated":"","identity":"","name":"quantity","notNull":true,"table":"SupplierDeposit","type":"integer"},
+    {"defaultExpression":null,"generated":"","identity":"","name":"unitCents","notNull":true,"table":"SupplierDeposit","type":"integer"},
+    {"defaultExpression":null,"generated":"","identity":"","name":"dueDate","notNull":false,"table":"SupplierDeposit","type":"date"},
+    {"defaultExpression":"now()","generated":"","identity":"","name":"createdAt","notNull":true,"table":"SupplierDeposit","type":"timestamp with time zone"},
+    {"defaultExpression":null,"generated":"","identity":"","name":"actorId","notNull":true,"table":"SupplierDeposit","type":"text"},
+    {"defaultExpression":null,"generated":"","identity":"","name":"productId","notNull":false,"table":"SupplierDeposit","type":"text"},
+    {"defaultExpression":null,"generated":"","identity":"","name":"id","notNull":true,"table":"SupplierDepositActivity","type":"text"},
+    {"defaultExpression":null,"generated":"","identity":"","name":"depositId","notNull":true,"table":"SupplierDepositActivity","type":"text"},
+    {"defaultExpression":null,"generated":"","identity":"","name":"kind","notNull":true,"table":"SupplierDepositActivity","type":"text"},
+    {"defaultExpression":null,"generated":"","identity":"","name":"reference","notNull":true,"table":"SupplierDepositActivity","type":"text"},
+    {"defaultExpression":null,"generated":"","identity":"","name":"quantity","notNull":true,"table":"SupplierDepositActivity","type":"integer"},
+    {"defaultExpression":"now()","generated":"","identity":"","name":"createdAt","notNull":true,"table":"SupplierDepositActivity","type":"timestamp with time zone"},
+    {"defaultExpression":null,"generated":"","identity":"","name":"actorId","notNull":true,"table":"SupplierDepositActivity","type":"text"}
+  ],
+  "constraints": [
+    {"definition":"UNIQUE (\"documentId\", kind, label)","name":"SupplierDeposit_documentId_kind_label_key","table":"SupplierDeposit","type":"u"},
+    {"definition":"PRIMARY KEY (id)","name":"SupplierDeposit_pkey","table":"SupplierDeposit","type":"p"},
+    {"definition":"FOREIGN KEY (\"depositId\") REFERENCES \"SupplierDeposit\"(id)","name":"SupplierDepositActivity_depositId_fkey","table":"SupplierDepositActivity","type":"f"},
+    {"definition":"UNIQUE (\"depositId\", kind, reference)","name":"SupplierDepositActivity_depositId_kind_reference_key","table":"SupplierDepositActivity","type":"u"},
+    {"definition":"PRIMARY KEY (id)","name":"SupplierDepositActivity_pkey","table":"SupplierDepositActivity","type":"p"}
+  ],
+  "indexes": [
+    {"definition":"CREATE UNIQUE INDEX \"SupplierDeposit_documentId_kind_label_key\" ON __SCHEMA__.\"SupplierDeposit\" USING btree (\"documentId\", kind, label)","name":"SupplierDeposit_documentId_kind_label_key","ready":true,"table":"SupplierDeposit","unique":true,"valid":true},
+    {"definition":"CREATE UNIQUE INDEX \"SupplierDeposit_document_product_idx\" ON __SCHEMA__.\"SupplierDeposit\" USING btree (\"documentId\", kind, \"productId\") WHERE (\"productId\" IS NOT NULL)","name":"SupplierDeposit_document_product_idx","ready":true,"table":"SupplierDeposit","unique":true,"valid":true},
+    {"definition":"CREATE UNIQUE INDEX \"SupplierDeposit_pkey\" ON __SCHEMA__.\"SupplierDeposit\" USING btree (id)","name":"SupplierDeposit_pkey","ready":true,"table":"SupplierDeposit","unique":true,"valid":true},
+    {"definition":"CREATE INDEX \"SupplierDeposit_store_idx\" ON __SCHEMA__.\"SupplierDeposit\" USING btree (\"companyId\", \"storeId\", \"supplierId\")","name":"SupplierDeposit_store_idx","ready":true,"table":"SupplierDeposit","unique":false,"valid":true},
+    {"definition":"CREATE UNIQUE INDEX \"SupplierDepositActivity_depositId_kind_reference_key\" ON __SCHEMA__.\"SupplierDepositActivity\" USING btree (\"depositId\", kind, reference)","name":"SupplierDepositActivity_depositId_kind_reference_key","ready":true,"table":"SupplierDepositActivity","unique":true,"valid":true},
+    {"definition":"CREATE UNIQUE INDEX \"SupplierDepositActivity_pkey\" ON __SCHEMA__.\"SupplierDepositActivity\" USING btree (id)","name":"SupplierDepositActivity_pkey","ready":true,"table":"SupplierDepositActivity","unique":true,"valid":true}
+  ],
+  "triggers": []
+}

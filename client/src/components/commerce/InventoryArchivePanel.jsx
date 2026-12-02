@@ -1,3 +1,4 @@
+import PosShelfLabelBatch from "../store/PosShelfLabelBatch.jsx";
 import StockPackageEditor from './StockPackageEditor.jsx';
 import {inventoryCsv,printInventoryRows,printInventoryArchivePage,inventoryHistoryColumns} from "./inventory-export.js";
 import {greeceDateInput} from "../../../../shared/greece-time.mjs";
@@ -36,9 +37,18 @@ const newCardBlank=()=>({name:"",sku:"",description:"",categoryId:"",subcategory
 
 function Modal({title,children,onClose,wide=false,className=""}){return <div className="ia-modal-backdrop"><section className={`ia-modal ${wide?"wide":""} ${className}`} ><header><b>{title}</b><button onClick={onClose}><X/></button></header>{children}</section></div>}
 
-export default function InventoryArchivePanel({api,storeId,stores=[],onClose,initialProduct=null,onInitialProductHandled,readOnly=false,operatorCapabilities=null,onOrders=null,staffCardEdit=false,staffPriceEdit=false,staffPrint=false,stockMovementRead=false,companyId=null}){
+export default function InventoryArchivePanel({api,storeId,stores=[],onClose,initialProduct=null,onInitialProductHandled,readOnly=false,operatorCapabilities=null,onOrders=null,staffCardEdit=false,reportCardView=false,staffPriceEdit=false,staffPrint=false,stockMovementRead=false,companyId=null}){
   const operatorMode=operatorCapabilities!==null;
-  const can=key=>!operatorMode||operatorCapabilities[key]===true;
+  const [labelScope,setLabelScope]=useState(null);
+  const labelsAllowed=Boolean(storeId&&!operatorMode&&(!readOnly||staffPrint));
+  const labelPath=`/api/inventory-archive/shelf-labels?storeId=${encodeURIComponent(storeId)}`;
+  useEffect(()=>{setLabelScope(null)},[storeId,companyId,api,labelsAllowed]);
+  async function loadShelfLabel(barcode) {
+    const result=await api(barcode?`${labelPath}&barcode=${encodeURIComponent(barcode)}`:labelPath);
+    if(result?.storeId!==storeId)throw Error("Δεν επιβεβαιώθηκε το κατάστημα για τις ετικέτες.");
+    return result;
+  }
+  const can=key=>!reportCardView&&(!operatorMode||operatorCapabilities[key]===true);
   const [operatorMenu,setOperatorMenu]=useState(null),[history,setHistory]=useState(null);
   const longPress=useRef(null);
   useEffect(()=>()=>clearTimeout(longPress.current),[]);
@@ -237,6 +247,21 @@ export default function InventoryArchivePanel({api,storeId,stores=[],onClose,ini
   };
 
   const openBulk=()=>{setBulk({...bulkBlank(),requestId:crypto.randomUUID()});setError("");setModal("bulk")};
+  const resetArchiveStock=async(scope)=>{
+    if(readOnly||operatorMode||!can("edit")||!storeId||bulkSavingRef.current||loading)return;
+    if(scope==="SELECTED"&&!checked.length)return;
+    const selectedStore=storeId,storeName=store?.name||data.store?.name||"επιλεγμένο κατάστημα";
+    const description=scope==="ALL"?"όλα τα είδη, ανεξάρτητα από φίλτρα":scope==="NEGATIVE"?"μόνο τα είδη με αρνητικό απόθεμα, σε όλες τις σελίδες":`${checked.length} επιλεγμένα είδη`;
+    if(!window.confirm(`Να μηδενιστεί το απόθεμα για ${description} στο «${storeName}»;`))return;
+    bulkSavingRef.current=true;setLoading(true);setError("");
+    try{
+      const result=await api("/api/owner-products/bulk-stock-reset",{method:"POST",body:JSON.stringify({scope,storeId:selectedStore,...(scope==="SELECTED"?{productIds:checked}:{})})});
+      if(cardScopeRef.current!==selectedStore)return;
+      setModal(null);await load();
+      if(cardScopeRef.current===selectedStore)setMessage(`Μηδενίστηκε το απόθεμα σε ${result.changed} είδη στο «${storeName}».`);
+    }catch(error){if(cardScopeRef.current===selectedStore)setError(error.message);}
+    finally{bulkSavingRef.current=false;if(cardScopeRef.current===selectedStore)setLoading(false);}
+  };
   const applyBulk=async()=>{
     if(bulkSavingRef.current)return;
     if(!bulk.allProducts&&!checked.length)return setError("Επίλεξε πρώτα είδη.");
@@ -262,7 +287,7 @@ export default function InventoryArchivePanel({api,storeId,stores=[],onClose,ini
   };
 
   const openEdit=async (row,tab="basic")=>{
-    if(readOnly&&!staffCardEdit)return;
+    if(readOnly&&!staffCardEdit&&!reportCardView)return;
     const selectedStore=storeId,token=++newCardGeneration.current;
     setSelected(row);setLoading(true);setError("");
     try{
@@ -288,7 +313,7 @@ export default function InventoryArchivePanel({api,storeId,stores=[],onClose,ini
     const productId=initialProduct?.productId;
     if(!productId||!storeId||openingProductRef.current===productId)return;
     openingProductRef.current=productId;
-    openEdit(initialProduct).finally(()=>onInitialProductHandled?.());
+    openEdit(initialProduct,initialProduct.tab||"basic").finally(()=>onInitialProductHandled?.());
   },[initialProduct?.productId,storeId]);
   const editChange=(key,value)=>setEdit(x=>({...x,draft:{...x.draft,[key]:value}}));
   const removeSupplierCode=index=>setEdit(x=>{
@@ -312,7 +337,7 @@ export default function InventoryArchivePanel({api,storeId,stores=[],onClose,ini
     return {...x,draft:metrics};
   });
   const saveEdit=async()=>{
-    if(!edit||savingCardRef.current)return;
+    if(reportCardView||!edit||savingCardRef.current)return;
     if(!edit.draft.vatDepartmentId||(productDetails?.vatDepartments||[]).every(v=>v.id!==edit.draft.vatDepartmentId))return setError("Επίλεξε ενεργό Τμήμα ΦΠΑ πριν την καταχώρηση.");
     setLoading(true);setError("");try{
       const base=Number(edit.draft.salePrice||0);const product=edit.product;const storesPayload=(product.stores||[]).map(s=>({storeId:s.storeId,active:s.storeId===storeId?edit.draft.active:s.active!==false,salePrice:s.storeId===storeId?base:Number(s.salePrice??product.salePrice??0),minStock:s.minStock===null||s.minStock===undefined?null:Number(s.minStock)}));
@@ -362,11 +387,15 @@ export default function InventoryArchivePanel({api,storeId,stores=[],onClose,ini
   return <div className="ia-shell" data-pos-inventory={operatorMode?"true":undefined} onContextMenu={operatorMode?event=>{const row=event.target.closest('.ia-row.data');if(!row)return;event.preventDefault();setOperatorMenu(data.items.find(item=>item.productId===row.dataset.productId)||null)}:undefined} onPointerDown={operatorMode?event=>{if(event.pointerType==='mouse')return;const row=event.target.closest('.ia-row.data');if(row)longPress.current=setTimeout(()=>setOperatorMenu(data.items.find(item=>item.productId===row.dataset.productId)||null),650)}:undefined} onPointerUp={()=>clearTimeout(longPress.current)} onPointerMove={()=>clearTimeout(longPress.current)} onPointerCancel={()=>clearTimeout(longPress.current)}>
     {operatorMenu&&<Modal title={operatorMenu.name} onClose={()=>setOperatorMenu(null)}><div className="ia-toolbar-actions"><button onClick={()=>{openEdit(operatorMenu);setOperatorMenu(null)}}>Καρτέλα είδους / τιμές / barcode</button>{['movements','purchases','price-history'].map((kind,index)=><button key={kind} onClick={async()=>{const row=operatorMenu;setOperatorMenu(null);setError("");try{const result=await api(`/api/owner-products/${row.productId}/${kind}?storeId=${encodeURIComponent(storeId)}`);setHistory({kind,title:['Κινήσεις είδους','Ιστορικό αγορών','Αλλαγές τιμών'][index],rows:Array.isArray(result)?result:result.movements||result.purchases||[]})}catch(failure){setError(failure.message)}}}>{['Κινήσεις είδους','Ιστορικό αγορών','Αλλαγές τιμών'][index]}</button>)}{can('print')&&<><button onClick={()=>printInventoryRows([operatorMenu])}>Ετικέτα barcode</button><button onClick={()=>printInventoryRows(data.items.filter(row=>checked.includes(row.productId)).length?data.items.filter(row=>checked.includes(row.productId)):[operatorMenu])}>Ετικέτες επιλεγμένων</button>{['A4','A5','A6'].map(size=><button key={size} onClick={()=>printInventoryRows([operatorMenu],{size,labels:false})}>Φυλλάδιο {size}</button>)}</>}<button onClick={()=>inventoryCsv('eidos.csv',[['sku','Κωδικός'],['barcode','Barcode'],['name','Περιγραφή'],['salePrice','Λιανική'],['currentStock','Απόθεμα']],[operatorMenu])}>Εξαγωγή είδους CSV</button><button onClick={()=>{openDelivery(operatorMenu);setOperatorMenu(null)}}>e‑Delivery</button></div></Modal>}
     {history&&<Modal wide title={history.title} onClose={closeHistory}>{history.stockRead&&<form className="ia-toolbar-actions" onSubmit={event=>{event.preventDefault();openStockMovements()}}><label>Από<input aria-label="Κινήσεις από" type="date" required value={movementFrom} onChange={event=>setMovementFrom(event.target.value)}/></label><label>Έως<input aria-label="Κινήσεις έως" type="date" required value={movementTo} onChange={event=>setMovementTo(event.target.value)}/></label><button disabled={history.loading}>Ανανέωση κινήσεων</button>{history.scope===movementScope.current&&history.currentStock!==undefined&&<span>Τρέχον απόθεμα {qty(history.currentStock)}</span>}</form>}{history.stockRead&&!history.loading&&history.scope===movementScope.current&&history.reconciliationAccess&&<div className="ia-alert"><b>{history.reconciliationAccess.allowed?(history.reconciliation?.status==='AGREEMENT'?'ΣΥΜΦΩΝΙΑ STOCK':'ΧΡΕΙΑΖΕΤΑΙ ΕΛΕΓΧΟΣ'):'ΕΛΕΓΧΟΣ ΣΥΜΦΩΝΙΑΣ STOCK'}</b>{history.reconciliationAccess.allowed?<><span> Καταγεγραμμένες κινήσεις {qty(history.reconciliation?.ledgerStock)}</span><span> · Διαφορά {qty(history.reconciliation?.difference)}</span><span> · Κινήσεις {history.reconciliation?.movementCount??0}</span><span> · Πιθανές διπλές {history.reconciliation?.duplicateCandidates?.length??0}</span></>:<p>Διαθέσιμο στο module «Έλεγχος Απωλειών».</p>}</div>}{!history.stockRead&&<button onClick={()=>inventoryCsv('istoriko.csv',inventoryHistoryColumns[history.kind],history.rows)}>Excel / CSV</button>}<div style={{overflow:'auto'}}>{history.loading?<p role="status">Φόρτωση κινήσεων…</p>:history.stockRead&&history.scope!==movementScope.current?<p>Επίλεξε Ανανέωση κινήσεων για το διάστημα.</p>:history.rows.length?<table><thead><tr>{inventoryHistoryColumns[history.kind].map(([key,label])=><th key={key}>{label}</th>)}</tr></thead><tbody>{history.rows.map((row,index)=><tr key={index}>{inventoryHistoryColumns[history.kind].map(([key])=><td key={key}>{key==='createdAt'||key==='invoicedAt'?when(row[key]||row.createdAt):String(row[key]??'—')}</td>)}</tr>)}</tbody></table>:<p>Δεν υπάρχουν εγγραφές.</p>}</div></Modal>}
+    {labelsAllowed&&labelScope?.storeId===storeId&&labelScope.companyId===companyId&&labelScope.api===api&&
+      <PosShelfLabelBatch key={storeId} api={api} storeId={storeId} lookupLabel={async barcode=>(await loadShelfLabel(barcode)).label}
+        loadConfig={()=>loadShelfLabel()} onClose={()=>setLabelScope(null)}/>}
     <header className="ia-titlebar"><div><b>Αρχείο ειδών (Αποθήκη)</b><small>{store?.name||data.store?.name||"Κατάστημα"}</small></div><div className="ia-title-actions">
       <button type="button" onClick={()=>{
         filtersRef.current?.scrollIntoView({block:"start"});
         filtersRef.current?.querySelector("select")?.focus({preventScroll:true});
       }}>Φίλτρα</button>
+      {labelsAllowed&&<button type="button" onClick={()=>setLabelScope({storeId,companyId,api})}>Ετικέτες προϊόντων</button>}
       <button onClick={()=>load()} disabled={loading}><RefreshCw/>Ανανέωση</button></div></header>
     <section className="ia-filters ia-filters-expanded" ref={filtersRef}><div className="ia-filter-title">{operatorMode ? "Φίλτρα αποθήκης" : "Κριτήρια αναζήτησης"}</div><label>Κατηγορία<select value={category} onChange={e=>{setCategory(e.target.value);setPage(1);load(1,{category:e.target.value})}}><option value="">Όλες</option>{data.categories.map(x=><option key={x}>{x}</option>)}</select></label><label>Υποκατηγορία<select value={subcategory} onChange={e=>{setSubcategory(e.target.value);setPage(1);load(1,{subcategory:e.target.value})}}><option value="">Όλες</option>{data.subcategories.map(x=><option key={x}>{x}</option>)}</select></label><form className="ia-search-form" onSubmit={search}><Search/><label>Περιγραφή / SKU / Barcode<input value={query} onChange={e=>setQuery(e.target.value)}/></label><button>Αναζήτηση</button></form><label className="ia-status">Εμφάνιση<select value={status} onChange={e=>{setStatus(e.target.value);setPage(1);load(1,{status:e.target.value})}}><option value="ACTIVE">Μόνο ενεργά είδη</option><option value="ALL">Όλα τα είδη</option><option value="INACTIVE">Ανενεργά είδη</option></select></label>
       <label>Τμήμα ΦΠΑ<select value={vatDepartment} onChange={e=>{setVatDepartment(e.target.value);load(1,{vatDepartment:e.target.value})}}>
@@ -432,7 +461,15 @@ export default function InventoryArchivePanel({api,storeId,stores=[],onClose,ini
       {merge.preview&&<><table><thead><tr><th>Είδος</th><th>Ενέργεια</th><th>Λιανική</th><th>Απόθεμα</th></tr></thead><tbody>{merge.preview.rows.map(r=><tr key={r.id}><td>{r.sku} · {r.name}</td><td>{r.id===merge.targetId?"Διατήρηση":"Αρχειοθέτηση"}</td><td>{money(r.salePrice)}</td><td>{qty(r.currentStock)}</td></tr>)}</tbody></table><p><b>Τελικό απόθεμα: {qty(merge.preview.combinedStock)}</b></p><p>Barcode: {merge.preview.barcodes.map(b=>`${b.barcode}${b.salePrice==null?"":` (${money(b.salePrice)})`}`).join(", ")||"Δεν υπάρχουν"}</p>{merge.preview.blockers.length>0?<div role="alert">{merge.preview.blockers.map((b,i)=><p key={i}>{b}</p>)}</div>:<><label>Αιτιολογία<input value={merge.reason} onChange={e=>setMerge(x=>({...x,reason:e.target.value}))} maxLength="300"/></label><label className="check"><input type="checkbox" checked={merge.confirmed} onChange={e=>setMerge(x=>({...x,confirmed:e.target.checked}))}/>Έλεγξα ότι είναι το ίδιο προϊόν και επιβεβαιώνω την καρτέλα που κρατάω.</label></>}</>}
       </div><div className="ia-modal-actions"><button onClick={()=>setModal(null)} disabled={loading}>Επιστροφή</button><button className="primary" onClick={confirmMerge} disabled={loading||!merge.preview||merge.preview.blockers.length>0||!merge.confirmed||merge.reason.trim().length<3}>Επιβεβαίωση συγχώνευσης</button></div></Modal>}
 
-    {modal==="bulk"&&<Modal title={`Ομαδική διόρθωση · ${bulk.allProducts?"Όλα τα είδη":`${checked.length} είδη`}`} onClose={()=>!loading&&setModal(null)}>{error&&<div className="ia-alert error" role="alert">{error}</div>}<p className="ia-bulk-note">Λιανική και κατάσταση: μόνο {store?.name||"επιλεγμένο κατάστημα"}. Κατηγορία, υποκατηγορία, Τμήμα ΦΠΑ και άδεια αλλαγής τιμής POS: κοινά στοιχεία της εταιρικής καρτέλας, ισχύουν όπου χρησιμοποιείται το ίδιο προϊόν.</p><div className="ia-form-grid"><label>Εφαρμογή άδειας POS<select value={bulk.allProducts?"ALL":"SELECTED"} onChange={e=>setBulk(x=>({...x,allProducts:e.target.value==="ALL"}))}><option value="SELECTED">Στα επιλεγμένα ({checked.length})</option><option value="ALL">Σε όλα τα είδη του καταστήματος</option></select></label><label>Αλλαγή τιμής στο POS<select value={bulk.allowPosPriceChange} disabled={!can("prices")} onChange={e=>setBulk(x=>({...x,allowPosPriceChange:e.target.value}))}><option value="KEEP">Χωρίς αλλαγή</option><option value="YES">Ναι</option><option value="NO">Όχι</option></select></label></div>{bulk.allProducts?<p className="ia-bulk-note">Θα αλλάξει μόνο η άδεια αλλαγής τιμής POS σε όλα τα είδη του επιλεγμένου καταστήματος, ενεργά και ανενεργά, σε όλες τις σελίδες και ανεξάρτητα από τα φίλτρα αναζήτησης. Οι τιμές και τα δικαιώματα χειριστών παραμένουν ίδια.</p>:<><div className="ia-form-grid">
+    {modal==="bulk"&&<Modal title={`Ομαδική διόρθωση · ${bulk.allProducts?"Όλα τα είδη":`${checked.length} είδη`}`} onClose={()=>!loading&&setModal(null)}>{error&&<div className="ia-alert error" role="alert">{error}</div>}{!readOnly&&!operatorMode&&can("edit")&&<fieldset className="ia-stock-reset">
+        <legend>Μηδενισμός αποθέματος · {store?.name||data.store?.name||"επιλεγμένο κατάστημα"}</legend>
+        <p>Οι επιλογές «αρνητικά» και «όλα» εφαρμόζονται σε όλες τις σελίδες του καταστήματος.</p>
+        <div className="ia-stock-reset-actions">
+          <button type="button" disabled={loading||!storeId||!checked.length} onClick={()=>resetArchiveStock("SELECTED")}>Μηδενισμός επιλεγμένων ({checked.length})</button>
+          <button type="button" disabled={loading||!storeId} onClick={()=>resetArchiveStock("NEGATIVE")}>Μηδενισμός μόνο αρνητικών</button>
+          <button type="button" disabled={loading||!storeId} onClick={()=>resetArchiveStock("ALL")}>Μηδενισμός όλων στο κατάστημα</button>
+        </div>
+      </fieldset>}<p className="ia-bulk-note">Λιανική και κατάσταση: μόνο {store?.name||"επιλεγμένο κατάστημα"}. Κατηγορία, υποκατηγορία, Τμήμα ΦΠΑ και άδεια αλλαγής τιμής POS: κοινά στοιχεία της εταιρικής καρτέλας, ισχύουν όπου χρησιμοποιείται το ίδιο προϊόν.</p><div className="ia-form-grid"><label>Εφαρμογή άδειας POS<select value={bulk.allProducts?"ALL":"SELECTED"} onChange={e=>setBulk(x=>({...x,allProducts:e.target.value==="ALL"}))}><option value="SELECTED">Στα επιλεγμένα ({checked.length})</option><option value="ALL">Σε όλα τα είδη του καταστήματος</option></select></label><label>Αλλαγή τιμής στο POS<select value={bulk.allowPosPriceChange} disabled={!can("prices")} onChange={e=>setBulk(x=>({...x,allowPosPriceChange:e.target.value}))}><option value="KEEP">Χωρίς αλλαγή</option><option value="YES">Ναι</option><option value="NO">Όχι</option></select></label></div>{bulk.allProducts?<p className="ia-bulk-note">Θα αλλάξει μόνο η άδεια αλλαγής τιμής POS σε όλα τα είδη του επιλεγμένου καταστήματος, ενεργά και ανενεργά, σε όλες τις σελίδες και ανεξάρτητα από τα φίλτρα αναζήτησης. Οι τιμές και τα δικαιώματα χειριστών παραμένουν ίδια.</p>:<><div className="ia-form-grid">
       <label>Κατηγορία<select value={bulk.categoryId} disabled={!can("edit")} onChange={e=>setBulk(x=>({...x,categoryId:e.target.value,subcategoryId:"KEEP"}))}><option value="">Χωρίς αλλαγή</option>{taxonomyCategories.map(c=><option key={c.id} value={c.id}>{c.name}</option>)}</select></label>
       <label>Υποκατηγορία<select value={bulk.subcategoryId} disabled={!can("edit")} onChange={e=>setBulk(x=>({...x,subcategoryId:e.target.value}))}><option value="KEEP">{bulk.categoryId?"Χωρίς υποκατηγορία στη νέα κατηγορία":"Χωρίς αλλαγή"}</option><option value="">Καθαρισμός υποκατηγορίας</option>{taxonomySubcategories.filter(c=>c.categoryId===bulk.categoryId).map(c=><option key={c.id} value={c.id}>{c.name}</option>)}</select></label>
       <label>Τμήμα ΦΠΑ<select value={bulk.vatDepartmentId} disabled={!can("edit")} onChange={e=>setBulk(x=>({...x,vatDepartmentId:e.target.value}))}><option value="">Χωρίς αλλαγή</option>{(data.vatDepartments||[]).map(v=><option key={v.id} value={v.id}>{v.description} · {Number(v.vatRate)}% · ταμειακή {v.cashRegisterDepartment??"—"}</option>)}</select></label>
@@ -462,7 +499,7 @@ export default function InventoryArchivePanel({api,storeId,stores=[],onClose,ini
       {editTab==="suppliers"&&<div className="ia-card-table suppliers editable"><div className="head"><span>Προμηθευτής</span><span>Κωδικός τιμολογίου</span><span>Τελευταία τιμή</span><span>Τελευταία αγορά</span><span></span></div>{edit.draft.supplierCodes.map((row,index)=>{const history=(productDetails?.supplierCodes||[]).find(x=>x.supplierId===row.supplierId);return <div key={`${row.supplierId}-${index}`}><select disabled={!can("edit")} value={row.supplierId} onChange={e=>editChange("supplierCodes",edit.draft.supplierCodes.map((x,i)=>i===index?{...x,supplierId:e.target.value}:x))}><option value="">Επιλογή προμηθευτή</option>{(productDetails?.suppliers||[]).map(s=><option key={s.id} value={s.id}>{s.name}</option>)}</select><input disabled={!can("edit")} value={row.supplierCode} placeholder="Κωδικός είδους στο τιμολόγιο" onChange={e=>editChange("supplierCodes",edit.draft.supplierCodes.map((x,i)=>i===index?{...x,supplierCode:e.target.value}:x))}/><span>{money(history?.lastCost)}</span><span>{when(history?.lastPurchaseAt)}</span><button disabled={loading||!can("edit")} onClick={()=>removeSupplierCode(index)}>Διαγραφή</button></div>})}<button disabled={loading||!can("edit")} className="ia-add-row" onClick={()=>editChange("supplierCodes",[...edit.draft.supplierCodes,{supplierId:"",supplierCode:""}])}>+ Νέος κωδικός προμηθευτή</button></div>}
       {editTab==="statistics"&&<div className="ia-stat-grid">{[["Ποσότητα πωλήσεων",qty(productDetails?.statistics?.soldQuantity)],["Συνολικός τζίρος",money(productDetails?.statistics?.salesGross)],["Τζίρος χωρίς ΦΠΑ",money(productDetails?.statistics?.salesNet)],["Απόθεμα",qty(productDetails?.statistics?.currentStock)],["Ποσότητα αγορών",qty(productDetails?.statistics?.purchaseQuantity)],["Αγορές χωρίς ΦΠΑ",money(productDetails?.statistics?.purchasesNet)],["Τελευταία πώληση",when(productDetails?.statistics?.lastSaleAt)],["Τελευταία απογραφή",when(productDetails?.statistics?.lastStocktakeAt)],["Τελευταία αλλαγή λιανικής",when(productDetails?.statistics?.lastPriceChangeAt)]].map(([label,value])=><article key={label}><small>{label}</small><b>{value}</b></article>)}</div>}
       {editTab==="purchases"&&<div className="ia-card-table purchases"><div className="head"><span>Προμηθευτής</span><span>Ημερομηνία</span><span>Παραστατικό</span><span>Ποσότητα</span><span>Καθαρή αγορά</span><span>Τιμή αγοράς</span><span>Σύνολο</span><span>ΦΠΑ</span></div>{(productDetails?.purchases||[]).map(row=><div key={row.id}><b>{row.supplierName||"—"}</b><span>{when(row.documentDate)}</span><span>{row.documentNumber||"—"}</span><span>{qty(row.quantity)}</span><span>{money(row.netAmount)}</span><span>{money(row.unitCost)}</span><span>{money(row.grossAmount)}</span><span>{qty(row.vatRate)}%</span></div>)}</div>}
-      <div className="ia-modal-actions"><button onClick={()=>{if(savingCardRef.current)return;newCardGeneration.current++;setModal(null);setEdit(null);setChecked([]);setSelected(null);setBulk(bulkBlank());setData({items:[],categories:[],subcategories:[],taxonomy:{categories:[],subcategories:[]},page:1,pages:1,total:0,totals:{}});setProductDetails(null)}}>Επιστροφή</button><button className="primary" onClick={saveEdit} disabled={loading||(!can("edit")&&!can("prices")&&!can("barcodes"))}>{loading?"Αποθήκευση…":"Καταχώρηση"}</button></div></Modal>}
+      <div className="ia-modal-actions"><button onClick={()=>{if(savingCardRef.current)return;newCardGeneration.current++;setModal(null);setEdit(null);setChecked([]);setSelected(null);setBulk(bulkBlank());setData({items:[],categories:[],subcategories:[],taxonomy:{categories:[],subcategories:[]},page:1,pages:1,total:0,totals:{}});setProductDetails(null)}}>Επιστροφή</button><button hidden={reportCardView} className="primary" onClick={saveEdit} disabled={loading||(!can("edit")&&!can("prices")&&!can("barcodes"))}>{loading?"Αποθήκευση…":"Καταχώρηση"}</button></div></Modal>}
 
     {modal==="delivery"&&delivery&&<Modal wide title={`e‑Delivery · ${selected?.name||"Είδος"}`} onClose={()=>{setModal(null);setDelivery(null)}}><ProductDeliveryFields editable={can("edit")} pricesEditable={can("prices")} draft={delivery} onChange={(key,value)=>setDelivery(d=>({...d,[key]:value}))}/><div className="ia-modal-actions"><button onClick={()=>{setModal(null);setDelivery(null)}}>Επιστροφή</button><button className="primary" onClick={saveDelivery} disabled={loading||!can("edit")}>Καταχώρηση</button></div></Modal>}
 

@@ -1,3 +1,4 @@
+import CompanyReadDelegationCeiling from './backoffice/CompanyReadDelegationCeiling.jsx';
 import {delegatedReadOptions,readDelegationRight} from './backoffice/StaffReadDelegation.jsx';
 import {POS_MENU_PERMISSIONS,POS_PERMISSIONS} from '../../../shared/pos-operator-permissions.mjs';
 import CompanyAuthorityReadiness,{companyAuthoritySupported} from './backoffice/CompanyAuthorityReadiness.jsx';
@@ -23,10 +24,13 @@ function grantsMatch(expected,stored){
   });
 }
 
-export default function BackofficeStaffAdmin({api}){
+export default function BackofficeStaffAdmin({api,workforceEmployeeId,legacyMaintenance=false}){
   const [area,setArea]=useState('BACKOFFICE'),[posStoreId,setPosStoreId]=useState('');
   const [data,setData]=useState(null),[edit,setEdit]=useState(null),[grants,setGrants]=useState([]),[busy,setBusy]=useState(false),[error,setError]=useState(''),[message,setMessage]=useState('');
+  const [ceilingAccount,setCeilingAccount]=useState(null);
   const [companyCapabilities,setCompanyCapabilities]=useState([]);
+  const [linkAccountId,setLinkAccountId]=useState('');
+  const workforcePath=workforceEmployeeId?`/api/backoffice-staff/admin/workforce-employees/${encodeURIComponent(workforceEmployeeId)}`:null;
   const canEditReadDelegationCeiling=data?.canEditBackofficeReadDelegationCeiling===true;
   const canEditPosPermissionCeiling=data?.canEditPosPermissionCeiling===true;
   const companySupported=companyAuthoritySupported(data?.companyAuthority);
@@ -36,14 +40,31 @@ export default function BackofficeStaffAdmin({api}){
     const id=++sequence.current;
     setData(null);
     try{
-      const result=await api('/api/backoffice-staff/admin');
+      const path=workforcePath?`/api/backoffice-staff/admin?workforceEmployeeId=${encodeURIComponent(workforceEmployeeId)}`:
+        legacyMaintenance?'/api/backoffice-staff/admin?legacyUnlinked=1':'/api/backoffice-staff/admin';
+      const result=await api(path);
       if(id!==sequence.current)return null;
+      if(workforcePath&&result.workforce?.id!==workforceEmployeeId)throw Error('Δεν επιβεβαιώθηκε η καρτέλα εργαζομένου.');
       setData(result);
       return result;
     }catch(e){if(id===sequence.current)setError(e.message);return null}
   };
-  useEffect(()=>{load();return()=>{sequence.current++}},[api]);
-  const open=account=>{formApi.current=api;setCompanyCapabilities(Array.isArray(account?.companyCapabilities)?[...account.companyCapabilities]:[]);setEdit(account||{id:null,active:true});setGrants((account?.grants||[]).map(({storeId,profile,capabilities,posPermissionCeiling,backofficeReadDelegationCeiling})=>({storeId,profile,capabilities,...(canEditPosPermissionCeiling&&posPermissionCeiling!==undefined?{posPermissionCeiling}:{}),...(canEditReadDelegationCeiling&&Array.isArray(backofficeReadDelegationCeiling)?{backofficeReadDelegationCeiling}:{})})));setError('');setMessage('')};
+  useEffect(()=>{setCeilingAccount(null);load();return()=>{sequence.current++}},[api,workforceEmployeeId,legacyMaintenance]);
+  const linkAccount=async event=>{
+    event.preventDefault();
+    const account=data?.workforce?.linkableAccounts.find(item=>item.id===linkAccountId);
+    if(!account||saving.current)return;
+    saving.current=true;setBusy(true);setError('');setMessage('');
+    try{
+      await api(`${workforcePath}/link`,{method:'PUT',body:JSON.stringify({accountId:account.id,expectedRevision:account.revision})});
+      if(currentApi.current!==api)return;
+      const refreshed=await load();
+      if(refreshed?.accounts.some(item=>item.id===account.id))setMessage('Ο υπάρχων λογαριασμός συνδέθηκε με την καρτέλα εργαζομένου.');
+      else setError('Η σύνδεση του λογαριασμού δεν επιβεβαιώθηκε.');
+    }catch(error){if(currentApi.current===api)setError(error.message)}
+    finally{saving.current=false;setBusy(false)}
+  };
+  const open=account=>{setCeilingAccount(null);formApi.current=api;setCompanyCapabilities(Array.isArray(account?.companyCapabilities)?[...account.companyCapabilities]:[]);setEdit(account||{id:null,active:true});setGrants((account?.grants||[]).map(({storeId,profile,capabilities,posPermissionCeiling,backofficeReadDelegationCeiling})=>({storeId,profile,capabilities,...(canEditPosPermissionCeiling&&posPermissionCeiling!==undefined?{posPermissionCeiling}:{}),...(canEditReadDelegationCeiling&&Array.isArray(backofficeReadDelegationCeiling)?{backofficeReadDelegationCeiling}:{})})));setError('');setMessage('')};
   const toggleStore=(storeId,on)=>setGrants(rows=>on?[...rows,{storeId,profile:'STOCKTAKER',capabilities:[]}]:rows.filter(r=>r.storeId!==storeId));
   const setPosCeiling=(storeId,ceiling)=>setGrants(rows=>rows.map(row=>
     row.storeId===storeId?{...row,posPermissionCeiling:ceiling}:row));
@@ -58,10 +79,12 @@ export default function BackofficeStaffAdmin({api}){
   const save=async e=>{
     e.preventDefault();if(saving.current||formApi.current!==api||currentApi.current!==api)return;saving.current=true;setBusy(true);setError('');setMessage('');
     const form=e.currentTarget,f=new FormData(form),password=String(f.get('password')||''),pin=String(f.get('pin')||'');
-    const body=edit.id?{expectedRevision:edit.revision,active:f.get('active')==='on',grants,...(password?{password}:{}),...(pin?{pin}:{})}:{username:f.get('username'),fullName:f.get('fullName'),...(password?{password}:{}),pin,grants};
+    const body=edit.id?{expectedRevision:edit.revision,active:f.get('active')==='on',grants,...(password?{password}:{}),...(pin?{pin}:{})}
+      :{username:f.get('username'),...(workforcePath?{}:{fullName:f.get('fullName')}),...(password?{password}:{}),pin,grants};
     if(companySupported&&(!edit.id||validStaffCompanyCapabilities(edit.companyCapabilities)))body.companyCapabilities=[...companyCapabilities];
     try{
-      const saved=await api(edit.id?`/api/backoffice-staff/admin/accounts/${encodeURIComponent(edit.id)}`:'/api/backoffice-staff/admin/accounts',{method:edit.id?'PUT':'POST',body:JSON.stringify(body)});
+      const path=edit.id?`/api/backoffice-staff/admin/accounts/${encodeURIComponent(edit.id)}`:workforcePath?`${workforcePath}/account`:'/api/backoffice-staff/admin/accounts';
+      const saved=await api(path,{method:edit.id?'PUT':'POST',body:JSON.stringify(body)});
       if(currentApi.current!==api)return;
       form.reset();setEdit(null);setGrants([]);
       const refreshed=await load();
@@ -74,17 +97,33 @@ export default function BackofficeStaffAdmin({api}){
     }catch(e){if(currentApi.current!==api)return;setError((e.message||'Δεν επιβεβαιώθηκε η αποθήκευση.')+' Ανανέωσε τη λίστα πριν επαναλάβεις.');setEdit(null);setGrants([]);await load()}
     finally{saving.current=false;setBusy(false)}
   };
-  return <section className="panel staff-panel"><h2>Χειριστές και δικαιώματα</h2><p>Δημιούργησε χειριστή, επίλεξε τα καταστήματά του και όρισε ξεχωριστά τι βλέπει και τι κάνει σε καθένα.</p>
-    <nav className="staff-actions" aria-label="Τύπος πρόσβασης χειριστή"><button type="button" aria-pressed={area==='BACKOFFICE'} onClick={()=>setArea('BACKOFFICE')}>Πρόσβαση BackOffice</button><button type="button" aria-pressed={area==='POS'} onClick={()=>setArea('POS')}>Χειριστές POS</button></nav>
-    {area==='POS'&&<section aria-label="Δικαιώματα χειριστών POS"><label>Κατάστημα POS<select value={posStoreId} onChange={e=>setPosStoreId(e.target.value)}><option value="">Επίλεξε κατάστημα</option>{data?.stores.map(s=><option key={s.id} value={s.id}>{s.name}</option>)}</select></label>{posStoreId&&data?.stores.some(s=>s.id===posStoreId)&&<React.Suspense fallback={<p role="status">Φόρτωση χειριστών…</p>}><OperatorManagementPanel key={posStoreId} api={api} store={data.stores.find(s=>s.id===posStoreId)} onClose={()=>setPosStoreId('')}/></React.Suspense>}</section>}
+  return <section className={workforcePath?"staff-panel":"panel staff-panel"}>
+    <h2>{workforcePath?"Πρόσβαση Backoffice":legacyMaintenance?"Συντήρηση παλαιών προφίλ":"Χειριστές και δικαιώματα"}</h2>
+    {!workforcePath&&<><p>{legacyMaintenance?"Εδώ εμφανίζονται προφίλ που περιμένουν σύνδεση με καρτέλα εργαζομένου.":"Δημιούργησε χειριστή, επίλεξε τα καταστήματά του και όρισε ξεχωριστά τι βλέπει και τι κάνει σε καθένα."}</p>
+    <nav className="staff-actions" aria-label="Τύπος πρόσβασης χειριστή"><button type="button" aria-pressed={area==='BACKOFFICE'} onClick={()=>setArea('BACKOFFICE')}>Πρόσβαση BackOffice</button><button type="button" aria-pressed={area==='POS'} onClick={()=>setArea('POS')}>Χειριστές POS</button></nav></>}
+    {area==='POS'&&<section aria-label="Δικαιώματα χειριστών POS"><label>Κατάστημα POS<select value={posStoreId} onChange={e=>setPosStoreId(e.target.value)}><option value="">Επίλεξε κατάστημα</option>{data?.stores.map(s=><option key={s.id} value={s.id}>{s.name}</option>)}</select></label>{posStoreId&&data?.stores.some(s=>s.id===posStoreId)&&<React.Suspense fallback={<p role="status">Φόρτωση χειριστών…</p>}><OperatorManagementPanel key={posStoreId} api={api} legacyMaintenance={legacyMaintenance} store={data.stores.find(s=>s.id===posStoreId)} onClose={()=>setPosStoreId('')}/></React.Suspense>}</section>}
     <div hidden={area!=='BACKOFFICE'}>
     <p>Ο ρόλος περιγράφει τη θέση του χειριστή. Τα επιλεγμένα δικαιώματα ορίζουν την πρόσβασή του. Η αλλαγή ρόλου δεν αλλάζει αυτόματα τα δικαιώματα.</p>
     {error&&<p role="alert">{error}</p>}{message&&<p role="status">{message}</p>}
-    <div className="staff-actions"><button type="button" disabled={busy} onClick={()=>{setEdit(null);load()}}>Ανανέωση λίστας</button><button type="button" disabled={busy||!data} onClick={()=>open(null)}>Νέος χειριστής</button></div>
+    {!workforcePath&&<div className="staff-actions"><button type="button" disabled={busy} onClick={()=>{setEdit(null);setCeilingAccount(null);load()}}>Ανανέωση λίστας</button>{!legacyMaintenance&&<button type="button" disabled={busy||!data} onClick={()=>open(null)}>Νέος χειριστής</button>}</div>}
+    {workforcePath&&data&&!edit&&!data.accounts.length&&(
+      data.workforce.hasLinkedIdentity?<p>Η καρτέλα έχει συνδεδεμένο χρήστη χωρίς λογαριασμό προσωπικού Backoffice.</p>:
+      <div className="staff-actions">
+        <button type="button" disabled={busy} onClick={()=>open(null)}>Ενεργοποίηση πρόσβασης Backoffice</button>
+        {data.workforce.linkableAccounts.length>0&&<form onSubmit={linkAccount}>
+          <label>Υπάρχων λογαριασμός Backoffice<select value={linkAccountId} onChange={event=>setLinkAccountId(event.target.value)} disabled={busy}>
+            <option value="">Επίλεξε τον λογαριασμό του εργαζομένου</option>
+            {data.workforce.linkableAccounts.map(account=><option key={account.id} value={account.id}>{account.fullName} · {account.username}</option>)}
+          </select></label>
+          <button type="submit" disabled={busy||!linkAccountId}>Σύνδεση υπάρχοντος λογαριασμού</button>
+        </form>}
+      </div>
+    )}
     {data&&<CompanyAuthorityReadiness authority={data.companyAuthority}/>}
-    {data&&<><ul className="staff-accounts">{data.accounts.map(a=><li key={a.id}><b>{a.fullName}</b> · {a.username} · {a.active?'Ενεργός':'Ανενεργός'}<span>{a.grants.length} καταστήματα</span><button type="button" disabled={busy} onClick={()=>open(a)}>Δικαιώματα / Απενεργοποίηση</button></li>)}</ul>{!data.accounts.length&&<p>Δεν έχουν δημιουργηθεί προσωπικές προσβάσεις.</p>}</>}
+    {data&&<><ul className="staff-accounts">{data.accounts.map(a=><li key={a.id}><b>{a.fullName}</b> · {a.username} · {a.active?'Ενεργός':'Ανενεργός'}<span>{a.grants.length} καταστήματα</span><button type="button" disabled={busy} onClick={()=>open(a)}>Δικαιώματα / Απενεργοποίηση</button>{companySupported&&canEditReadDelegationCeiling&&<button type="button" disabled={busy} onClick={()=>{setEdit(null);setCeilingAccount(a);setMessage('')}}>Όριο εταιρικής επανεκχώρησης</button>}</li>)}</ul>{!data.accounts.length&&<p>Δεν έχουν δημιουργηθεί προσωπικές προσβάσεις.</p>}</>}
+    {ceilingAccount&&data&&companySupported&&canEditReadDelegationCeiling&&<CompanyReadDelegationCeiling key={JSON.stringify([data.companyId,ceilingAccount.id])} api={api} companyId={data.companyId} account={ceilingAccount} onClose={()=>setCeilingAccount(null)} onSaved={()=>{setCeilingAccount(null);setMessage('Αποθηκεύτηκε το όριο εταιρικής επανεκχώρησης.');load()}}/>}
     {edit&&data&&formApi.current===api&&<form key={edit.id||'new'} onSubmit={save} autoComplete="off"><h3>{edit.id?`${edit.fullName} · ${edit.username}`:'Νέος λογαριασμός'}</h3>
-      {!edit.id&&<><label>Ονοματεπώνυμο<input name="fullName" required minLength={2} maxLength={180}/></label><label>Username<input name="username" required pattern="[a-zA-Z0-9][a-zA-Z0-9._-]{2,79}" minLength={3} maxLength={80} autoComplete="off"/></label></>}
+      {!edit.id&&<>{!workforcePath&&<label>Ονοματεπώνυμο<input name="fullName" required minLength={2} maxLength={180}/></label>}<label>{workforcePath?'Όνομα χρήστη':'Username'}<input name="username" required pattern="[a-zA-Z0-9][a-zA-Z0-9._-]{2,79}" minLength={3} maxLength={80} autoComplete="off"/></label></>}
       <label>{edit.id?'Νέος κωδικός (προαιρετικά)':'Προσωπικός κωδικός (προαιρετικά)'}<input name="password" type="password" autoComplete="new-password" minLength={10} maxLength={100}/></label>
       <label>{edit.id?'Νέο PIN (προαιρετικά)':'Προσωπικό PIN, 4–12 ψηφία'}<input name="pin" type="password" inputMode="numeric" autoComplete="new-password" required={!edit.id} pattern="[0-9]{4,12}"/></label>
       {!edit.id&&<p>Για απλή είσοδο αρκούν το username και το PIN. Ο ξεχωριστός κωδικός είναι προαιρετικός.</p>}

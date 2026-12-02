@@ -1,3 +1,6 @@
+import {slowStockCapabilities,slowStockRequestCapability,slowStockLabel} from './slow-stock-report.mjs';
+import {negativeMarginCapability} from './negative-margin-report.mjs';
+import {operationalFinancialCapabilities,operationalFinancialReports,operationalFinancialRequestCapability} from './financial-consumption.mjs';
 import {finalPassiveStoreActions,finalPassiveStoreRequest} from './backoffice-staff-final-passive.mjs';
 import {storeReportCapabilities,storeReportNames,storeReportLabels,storeReportRequestCapability} from './backoffice-staff-reports.mjs';
 import {expectedReceiptAction} from './supplier-expected-receipts.mjs';
@@ -19,10 +22,13 @@ export const staffDelegatableReadKeys=Object.freeze([
 ]);
 export const staffReadDelegationCapability='staff-grants.manage-reads';
 
-export const staffCapabilities=Object.freeze([staffReadDelegationCapability,'inventory.read','inventory.duplicates.read','inventory.history.read','inventory.expected.read','inventory.export','inventory.count','inventory.create','inventory.finalize','inventory.clear','inventory.bulk-zero','inventory.delete','cash.read','products.read','products.print','products.price-edit','products.edit','products.create','products.opening-stock','sales.read','invoices.read','invoices.upload-original','invoices.fetch-original','invoices.sync-mydata','invoices.email','invoices.create','invoices.value-only','invoices.correct-supplier','invoices.supplier-lookup','invoices.supplier-lookup-official','invoices.supplier-create','invoices.mydata-prefill','invoices.edit','invoices.approve','invoices.reopen','invoices.cancel','payments.read','payments.import-kiosk','payments.supplier','payments.advance-allocate','payments.expense','payments.cash','payments.owner-withdrawal','sales.cancel','shifts.read','shifts.export','shifts.print','shifts.close','shifts.force-close','shifts.closing-count','supplier-price-comparison.read','low-value-products.read','order-suggestions.read','analytics.read','handover.read','employees.read','employees.edit','operator-profiles.manage-permissions','operator-profiles.manage-pos-access','operator-profiles.create-employee','operator-profiles.reset-pin','operator-profiles.copy-permissions','schedule.read','schedule.export','schedule.print','schedule.create','schedule.edit','schedule.preview','schedule.approve','schedule.publish','schedule.approve-exception','attendance.read','attendance.clock','attendance.export','attendance.print','attendance.correct','attendance.approve-review','attendance.approve-overtime','leaves.read','leaves.create','leaves.approve','leaves.reject','leaves.cancel','stock.read','payroll.read','pending.read','promotions.read','baking.read','monthly-invoice-audit.read','online-orders.read','table-service.read','stock-transfers.read','invoice-ai.read','invoice-ai.photo-preview','invoice-ai.original-preview','wholesale.read','video.read','printers.read','chat.read','radio.read','approvals.read','approvals.expense-confirm','approvals.supplier-recovery','monthly-inventory.read','workforce-roles.read','workforce-rules.read','workforce-rules.manage','shift-templates.read','shift-templates.manage','workforce-audit.read','unsold-products.read','sales-journal.read',...storeReportCapabilities,...finalPassiveStoreActions.map(action=>action.key)]);
+export const staffCapabilities=Object.freeze([...slowStockCapabilities,negativeMarginCapability,...operationalFinancialCapabilities,staffReadDelegationCapability,'inventory.read','inventory.duplicates.read','inventory.history.read','inventory.expected.read','inventory.valuation','inventory.export','inventory.count','inventory.create','inventory.finalize','inventory.clear','inventory.bulk-zero','inventory.delete','cash.read','products.read','products.print','products.price-edit','products.edit','products.create','products.opening-stock','sales.read','invoices.read','invoices.upload-original','invoices.fetch-original','invoices.sync-mydata','invoices.email','invoices.create','invoices.value-only','invoices.correct-supplier','invoices.supplier-lookup','invoices.supplier-lookup-official','invoices.supplier-create','invoices.mydata-prefill','invoices.edit','invoices.approve','invoices.reopen','invoices.cancel','payments.read','payments.import-kiosk','payments.supplier','payments.advance-allocate','payments.expense','payments.cash','payments.owner-withdrawal','sales.cancel','shifts.read','shifts.export','shifts.print','shifts.close','shifts.force-close','shifts.closing-count','supplier-price-comparison.read','low-value-products.read','order-suggestions.read','analytics.read','handover.read','employees.read','employees.edit','operator-profiles.manage-permissions','operator-profiles.manage-pos-access','operator-profiles.create-employee','operator-profiles.reset-pin','operator-profiles.copy-permissions','schedule.read','schedule.export','schedule.print','schedule.create','schedule.edit','schedule.preview','schedule.approve','schedule.publish','schedule.approve-exception','attendance.read','attendance.clock','attendance.export','attendance.print','attendance.correct','attendance.approve-review','attendance.approve-overtime','leaves.read','leaves.create','leaves.approve','leaves.reject','leaves.cancel','stock.read','payroll.read','pending.read','promotions.read','baking.read','monthly-invoice-audit.read','online-orders.read','table-service.read','stock-transfers.read','invoice-ai.read','invoice-ai.photo-preview','invoice-ai.original-preview','wholesale.read','video.read','printers.read','chat.read','radio.read','approvals.read','approvals.expense-confirm','approvals.supplier-recovery','monthly-inventory.read','workforce-roles.read','workforce-rules.read','workforce-rules.manage','shift-templates.read','shift-templates.manage','workforce-audit.read','unsold-products.read','sales-journal.read',...storeReportCapabilities,...finalPassiveStoreActions.map(action=>action.key)]);
 export const staffPermissionSections=Object.freeze([
  {key:'owner-withdrawals',label:'Αναλήψεις ιδιοκτήτη',actions:[{key:'payments.owner-withdrawal',label:'Καταχώριση ανάληψης ιδιοκτήτη',description:'Καταχωρίζει παραλαβή μετρητών από ιδιοκτήτη σε ανοικτή ή κλεισμένη βάρδια του καταστήματος, με προεπισκόπηση και συμβάν.',requires:['payments.read','shifts.read']}]},
  {key:'final-passive',label:'Πρόσθετες παθητικές προβολές',actions:finalPassiveStoreActions.map(({modules,...action})=>action)},
+ {key:'financial-slow-stock',label:slowStockLabel,actions:[{key:slowStockCapabilities[0],label:'Ανάγνωση υψηλού αποθέματος / χαμηλών πωλήσεων'},{key:slowStockCapabilities[1],label:'Αποστολή αναφοράς με email',description:'Απαιτεί και το αντίστοιχο δικαίωμα ανάγνωσης.'}]},
+ {key:'financial-negative-margin',label:'Οικονομικές αναφορές · Αρνητικό margin',actions:[{key:negativeMarginCapability,label:'Είδη με αρνητικό margin',description:'Ανάγνωση κόστους και καθαρής λιανικής μόνο στο επιλεγμένο κατάστημα.'}]},
+ {key:'financial-consumption',label:'Οικονομικές αναφορές · Καταστροφές / Ιδιοκατανάλωση',actions:Object.values(operationalFinancialReports).map(r=>({key:r.capability,label:r.label+' · αξίες αγοράς και πώλησης',description:'Προβολή μόνο του επιλεγμένου καταστήματος με ανεξάρτητη εκχώρηση, χωρίς καταχώριση ή αλλαγή αποθέματος.'}))},
  {key:'store-reports',label:'Αναφορές επιλεγμένου καταστήματος',actions:storeReportCapabilities.map((key,i)=>({key,label:storeReportLabels[i]+' καταστήματος',description:storeReportNames[i]==='payroll-expenses'?'Βλέπει ονόματα υπαλλήλων και συνδεδεμένες καταγεγραμμένες πληρωμές μόνο του επιλεγμένου καταστήματος, χωρίς απόδειξη εξόφλησης ή δεδουλευμένων.':'Βλέπει την αναφορά και τις διαθέσιμες οικονομικές αξίες μόνο του επιλεγμένου καταστήματος, χωρίς αλλαγές ή εξαγωγή.'}))},
  {key:'sales-extra',label:'Πρόσθετες προβολές πωλήσεων',actions:[
   {key:'unsold-products.read',label:'Προβολή απούλητων ειδών καταστήματος',description:'Βλέπει τα ενεργά απούλητα είδη του καταστήματος στο επιλεγμένο διάστημα, χωρίς κόστη ή αλλαγές.'},
@@ -168,7 +174,7 @@ export const staffPermissionSections=Object.freeze([
     {key:'stock.read',label:'Προβολή κινήσεων αποθήκης',description:'Βλέπει τις κινήσεις, τις ποσότητες και το απόθεμα είδους στο επιλεγμένο κατάστημα.',requires:['products.read']},
     {key:'inventory.duplicates.read',label:'Έλεγχος διπλοεγγραφών αποθήκης',description:'Βλέπει πιθανά διπλά ενεργά είδη και το απόθεμά τους στο επιλεγμένο κατάστημα.'},
     {key:'products.read',label:'Προβολή ειδών',description:'Βλέπει είδη, τιμές, κόστος και απόθεμα του καταστήματος.'},
-    {key:'products.print',label:'Εκτύπωση τρέχουσας σελίδας ειδών',description:'Εκτυπώνει τα εμφανιζόμενα είδη του επιλεγμένου καταστήματος.',requires:['products.read']},
+    {key:'products.print',label:'Εκτύπωση ειδών και ετικετών',description:'Εκτυπώνει τα εμφανιζόμενα είδη και τις ετικέτες του επιλεγμένου καταστήματος.',requires:['products.read']},
     {key:'products.edit',label:'Επεξεργασία καρτέλας είδους',description:'Επεξεργάζεται την πλήρη καρτέλα είδους. Τα κοινά στοιχεία προϊόντος ισχύουν σε όλα τα καταστήματα που το διαθέτουν.',requires:['products.read']},
     {key:'products.price-edit',label:'Αλλαγή λιανικής στο κατάστημα',description:'Αλλάζει τη λιανική ενεργού είδους μόνο στο επιλεγμένο κατάστημα.',requires:['products.read']},
     {key:'products.create',label:'Νέο είδος',description:'Δημιουργεί πλήρη καρτέλα στο επιλεγμένο κατάστημα.',requires:['products.read']},
@@ -178,6 +184,7 @@ export const staffPermissionSections=Object.freeze([
     {key:'inventory.read',label:'Προβολή',description:'Βλέπει τις ανοιχτές απογραφές του καταστήματος.'},
     {key:'inventory.history.read',label:'Προβολή ολοκληρωμένων απογραφών',description:'Βλέπει τις ολοκληρωμένες απογραφές και τις καταμετρημένες ποσότητες του καταστήματος. Δεν επιτρέπει αλλαγές, κόστος ή εξαγωγές.',requires:['inventory.read']},
     {key:'inventory.expected.read',label:'Προβολή θεωρητικού αποθέματος και διαφοράς',description:'Βλέπει τη θεωρητική ποσότητα και τη διαφορά καταμέτρησης. Δεν επιτρέπει οριστικοποίηση ή προβολή κόστους.',requires:['inventory.read']},
+    {key:'inventory.valuation',label:'Συγκεντρωτική αποτίμηση απογραφών και αποστολή',description:'Προβάλλει το καταγεγραμμένο κόστος, εξάγει και στέλνει την αποτίμηση του καταστήματος.',requires:['inventory.read']},
     {key:'inventory.export',label:'Εξαγωγή γραμμών σελίδας απογραφής',description:'Εξάγει την τρέχουσα σελίδα απογραφής του καταστήματος σε CSV. Χωρίς κόστος ή αποτίμηση.',requires:['inventory.read']},
     {key:'inventory.count',label:'Καταμέτρηση',description:'Καταχωρίζει ποσότητες σε ανοιχτή απογραφή.',requires:['inventory.read']},
     {key:'inventory.clear',label:'Διαγραφή μέτρησης',description:'Αφαιρεί καταμέτρηση γραμμής ανοικτής απογραφής, χωρίς αλλαγή αποθέματος.',requires:['inventory.read']},
@@ -217,6 +224,7 @@ export function staffRequestCapability(method,path,body={},query={}){
  if(method==='GET'&&path==='/api/store-pos/sales/journal')return 'sales-journal.read';
   if(method==='GET'&&/^\/api\/store-chat\/stores\/[^/]+\/messages(?:\/search|\/[^/]+\/attachment)?$/.test(path))return 'chat.read';
   if(method==='GET'&&/^\/api\/store-pos\/stores\/[^/]+\/online-radio$/.test(path))return 'radio.read';
+  if(((method==='GET'&&path.endsWith('/correction-context'))||(method==='POST'&&path.endsWith('/correct-amount')))&&/^\/api\/transactions\/stores\/[^/]+\/payments\/[^/]+\/(?:correction-context|correct-amount)$/.test(path))return 'approvals.supplier-recovery';
   if(['GET','POST'].includes(method)&&/^\/api\/transactions\/other-expenses\/[^/]+\/supplier-advance$/.test(path))return 'approvals.supplier-recovery';
   if(method==='POST'&&body?.status==='CONFIRMED'&&/^\/api\/transactions\/other-expenses\/[^/]+\/review$/.test(path))return 'approvals.expense-confirm';
   if(method==='GET'&&['/api/transactions/supplier-settlements/review','/api/transactions/other-expenses/review','/api/transactions/bank-ledger/review'].includes(path))return 'approvals.read';
@@ -276,6 +284,9 @@ export function staffRequestCapability(method,path,body={},query={}){
   if(method==='PATCH'&&/^\/api\/platform\/store-modules\/companies\/[^/]+\/stores\/[^/]+\/workforce-v2\/employees\/[^/]+\/details$/.test(path))return 'employees.edit';
   if(method==='GET'&&/^\/api\/platform\/store-modules\/companies\/[^/]+\/stores\/[^/]+\/workforce-v2\/employees(?:\/[^/]+)?$/.test(path))return 'employees.read';
   if(method==='GET'&&(path==='/api/commerce/handover'||/^\/api\/commerce\/handover\/[^/]+\/attachment$/.test(path)))return 'handover.read';
+  const slowStock=slowStockRequestCapability(method,path);if(slowStock)return slowStock;
+  if(method==='GET'&&path==='/api/commerce/sales/financial-reports/negative-margin')return negativeMarginCapability;
+  const operationalReport=operationalFinancialRequestCapability(method,path);if(operationalReport)return operationalReport;
   if(method==='GET'&&path==='/api/commerce/sales/financial-reports')return 'store-reports-sales-analysis.read';
   if(method==='GET'&&path==='/api/commerce/sales/advanced-report')return 'analytics.read';
   if(method==='GET'&&['/api/commerce/order-suggestions','/api/commerce/order-suggestions/by-supplier'].includes(path))return 'order-suggestions.read';
@@ -318,6 +329,8 @@ export function staffRequestCapability(method,path,body={},query={}){
     return null;
   }
   if(method==='POST'&&/^\/api\/commerce\/purchase-orders\/[^/]+\/issuer-supplier$/.test(path))return 'invoices.supplier-create';
+  if(method==='GET'&&path==='/api/supplier-deposits')return 'invoices.read';
+  if(method==='POST'&&/^\/api\/supplier-deposits(?:\/[^/]+\/(?:RETURN|CREDIT))?$/.test(path))return 'invoices.edit';
   if(method==='GET'&&(path==='/api/purchase-orders/report'||/^\/api\/purchase-orders\/[^/]+\/detail$/.test(path)))return 'invoices.read';
   if(method==='GET'&&/^\/api\/purchase-orders\/[^/]+\/lines\/[^/]+\/product-reference$/.test(path))return 'invoices.read';
   const invoiceProductCompanyPath=/^\/api\/purchase-orders\/[^/]+\/lines\/[^/]+\/product-company-(card|barcodes)$/.test(path);
@@ -340,7 +353,7 @@ export function staffRequestCapability(method,path,body={},query={}){
   if(method==='GET'&&/^\/api\/(?:transactions|cash)\/stores\/[^/]+\/overview$/.test(path))return 'sales.read';
   if(method==='GET'&&/^\/api\/store-pos\/stores\/[^/]+\/sales\/recent$/.test(path))return 'sales.read';
   if(method==='GET'&&path==='/api/inventory-archive/duplicates')return 'inventory.duplicates.read';
-  if((method==='GET'&&path==='/api/inventory-archive')||(method==='POST'&&path==='/api/inventory-archive/export-xlsx'))return 'products.read';
+  if((method==='GET'&&['/api/inventory-archive','/api/inventory-archive/shelf-labels'].includes(path))||(method==='POST'&&path==='/api/inventory-archive/export-xlsx'))return 'products.read';
   if((method==='GET'&&path==='/api/owner-products/catalog')||
     (method==='GET'&&/^\/api\/owner-products\/[^/]+\/(?:details|composition)$/.test(path))||
     (method==='PATCH'&&/^\/api\/owner-products\/[^/]+\/card$/.test(path))||
@@ -355,6 +368,7 @@ export function staffRequestCapability(method,path,body={},query={}){
   if(method==='GET'&&/^\/api\/lifecycle\/stores\/[^/]+$/.test(path))return 'LIFECYCLE';
   if(method==='GET'&&/^\/api\/backoffice-staff\/cash\/stores\/[^/]+$/.test(path))return 'cash.read';
   if(method==='GET'&&/^\/api\/backoffice-staff\/inventory\/stores\/[^/]+\/stocktakes(?:\/[^/]+)?$/.test(path))return 'inventory.read';
+  if(method==='POST'&&/^\/api\/inventory-v2\/stocktakes\/valuation-report(?:\/(?:export|email|history))?$/.test(path))return 'inventory.valuation';
   if(method==='POST'&&/^\/api\/inventory-v2\/stocktakes\/[^/]+\/count$/.test(path))return 'inventory.count';
   if(method==='POST'&&/^\/api\/inventory-v2\/stocktakes\/[^/]+\/lines$/.test(path))return 'inventory.count';
   return null;

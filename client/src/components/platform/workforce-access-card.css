@@ -1,0 +1,24 @@
+.workforce-access-card {
+  box-sizing: border-box;
+  width: min(940px, calc(100vw - 24px));
+  max-height: calc(100dvh - 24px);
+  overflow: auto;
+  padding: clamp(14px, 3vw, 28px);
+  border: 1px solid #c7d5e0;
+  border-radius: 14px;
+  background: #fff;
+  color: #172d44;
+}
+.workforce-access-card::backdrop { background: rgb(17 33 51 / 53%); }
+.workforce-access-card > header { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+.workforce-access-card > header h2 { margin: 0; font-size: 1.35rem; }
+.workforce-access-card > header p { margin: 6px 0 16px; }
+.workforce-access-card > nav { display: flex; gap: 8px; margin-bottom: 16px; }
+.workforce-access-card > nav button[aria-pressed="false"] { background: #e9eff4; color: #213d54; }
+.workforce-access-store { display: grid; gap: 6px; margin: 0 0 12px; max-width: 360px; }
+.workforce-access-card form > fieldset { border: 1px solid #d5e0e9; border-radius: 8px; margin: 0 0 14px; padding: 14px; min-width: 0; }
+.workforce-access-grid { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(220px,100%),1fr)); gap: 10px 18px; }
+.workforce-access-card .workforce-access-check { display: flex; align-items: flex-start; gap: 8px; }
+.workforce-access-check input[type="checkbox"] { width: auto; margin: 3px 0 0; flex: none; }
+.workforce-access-card [role="alert"] { color: #992b2b; }
+.workforce-access-card [role="status"] { color: #0c6252; }

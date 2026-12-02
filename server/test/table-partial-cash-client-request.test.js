@@ -26,7 +26,7 @@ function partialRequest(input){
   if(!args)return {errors};
   const [paymentMethod,payments,continuation,partialCents]=args;
   const body=vm.runInNewContext(serializeSource,{
-    paymentMethod,payments,continuation,partialCents,customer:null,
+    paymentMethod,payments,continuation,partialCents,replacementId:undefined,customer:null,
     tableOrderId:"11111111-1111-4111-8111-111111111111",redeemPoints:0,
     tableCash:{paidCents:0},payableTotal:2,operationChannel:"COUNTER",
     activeCart:[{productId:"coffee",tableLineId:"22222222-2222-4222-8222-222222222222",quantity:2}],
@@ -41,6 +41,7 @@ test("partial cash form serializes 0,50 without a mixed payments value and passe
   assert.equal(request.paymentMethod,"CASH");
   assert.equal(request.tableCashAmountCents,50);
   assert.equal(Object.hasOwn(request,"payments"),false);
+  assert.equal(Object.hasOwn(request,"vodafoneReplacementRequestId"),false);
   assert.equal(checkoutSchema.safeParse(request).success,true);
   const previous=checkoutSchema.safeParse({...request,payments:null});
   assert.equal(previous.success,false);

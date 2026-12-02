@@ -1,3 +1,4 @@
+import {invoiceMarginWarnings} from "../../../shared/product-margin-warnings.mjs";
 import {ensureInvoiceCommonDraftSchema,lockInvoiceStore,assertInvoiceStockAvailable,recordInvoiceStockPosting} from "../lib/invoice-common-draft.js";
 import crypto from "crypto";
 import {Router} from "express";
@@ -216,6 +217,19 @@ router.post("/ai-reader/jobs/:jobId/create-product",requireCompanyModule("AI_REA
     res.status(product.reused?200:201).json({ok:true,product,message:product.reused?"Υπήρχε ήδη προϊόν για τη γραμμή και συνδέθηκε.":"Το νέο προϊόν δημιουργήθηκε. Η ποσότητα θα περάσει στην αποθήκη μόνο μετά την έγκριση του πρόχειρου."});
   }catch(error){next(error)}
 });
+router.get("/purchases/:documentId/margin-warnings",requireCompanyModule("INVENTORY"),async(req,res,next)=>{try{
+ if(!canApprove(req))return res.sendStatus(403);
+ const {storeId}=z.object({storeId:z.string().min(1).max(160)}).strict().parse(req.query);
+ if(req.user.storeId&&req.user.storeId!==storeId)return res.sendStatus(403);
+ const result=await prisma.$transaction(async tx=>{
+  await tx.$executeRawUnsafe('SET TRANSACTION READ ONLY');await tx.$executeRawUnsafe("SET LOCAL statement_timeout='5000ms'");
+  const [doc]=await tx.$queryRaw`SELECT d."id",d."storeId",d."documentType" FROM "PurchaseDocument" d JOIN "Store" st ON st."id"=d."storeId" AND st."companyId"=d."companyId" AND st."active"=TRUE WHERE d."id"=${req.params.documentId} AND d."companyId"=${req.user.companyId} AND d."storeId"=${storeId} LIMIT 1`;
+  if(!doc)throw Object.assign(Error('Δεν βρέθηκε το παραστατικό στο κατάστημα.'),{status:404});
+  const rows=await tx.$queryRaw`SELECT l.*,p."name" AS "productName",p."sku",COALESCE(sp."salePrice",p."salePrice") AS "currentSalePrice",CASE WHEN sp."vatDepartmentIdOverride" IS NULL THEN p."vatRate" ELSE vd."vatRate" END AS "marginVatRate" FROM "PurchaseDocumentLine" l JOIN "Product" p ON p."id"=l."productId" AND p."companyId"=${req.user.companyId} LEFT JOIN "StoreProduct" sp ON sp."productId"=p."id" AND sp."storeId"=${storeId} LEFT JOIN "ManagementVatDepartment" vd ON vd."id"=sp."vatDepartmentIdOverride" AND vd."companyId"=${req.user.companyId} WHERE l."purchaseDocumentId"=${doc.id}`;
+  return {documentId:doc.id,storeId,marginWarnings:invoiceMarginWarnings({order:doc,lines:rows.map(r=>({...r,invoiceUnit:r.unit,stockUnitsPerInvoiceUnit:r.unitsPerPackage}))})};
+ },{isolationLevel:'RepeatableRead',maxWait:2000,timeout:8000});res.set('Cache-Control','private, no-store');res.json(result);
+}catch(e){next(e)}});
+
 router.post("/purchases/:documentId/approve",requireCompanyModule("INVENTORY"),async(req,res,next)=>{
   try{
     if(!canApprove(req))return res.status(403).json({error:"Μόνο Ιδιοκτήτης ή Διαχειριστής μπορεί να εγκρίνει παραστατικό για την αποθήκη."});

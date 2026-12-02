@@ -1,3 +1,35 @@
+## 02/12/2026 — Ειδοποίηση ανεξόφλητων τιμολογίων στο κλείσιμο βάρδιας / ASSIGNED /root
+
+Κλάδος `feat/shift-close-unpaid-invoice-notice-20261202`. Ειδοποίηση ιδιοκτήτη για ανεξόφλητα τιμολόγια κατά το επιτυχές κλείσιμο βάρδιας POS. Έλεγχος του υπολοίπου του συγκεκριμένου παραστατικού στην ίδια βάρδια και στο ίδιο κατάστημα, με τις καταχωρισμένες πληρωμές μέχρι το κλείσιμο. Αποφυγή διπλής ειδοποίησης σε επανάληψη κλεισίματος. Χρήση των δηλωμένων παραληπτών ιδιοκτήτη του καταστήματος και της ελεγχόμενης αποστολής. Καμία αλλαγή σε πληρωμές, καταχώριση τιμολογίου ή υπάρχον ωράριο αναφορών. [Ανάληψη](../../CHECKPOINTS/CHANGES/2026-12-02-shift-close-unpaid-invoices-claim.md).
+
+## 30/11/2026 20:29 Europe/Athens — #4393 / Συγκεντρωτική αποτίμηση απογραφών / ASSIGNED /root
+
+Κλάδος υλοποίησης `feat/inventory-valuation-delivery-4393`. Στενή ανάθεση για εξαγωγή PDF/Excel, εκτύπωση, χειροκίνητη αποστολή συνημμένων σε επιλεγμένους παραλήπτες και ιστορικό μόνο της υπάρχουσας συγκεντρωτικής αποτίμησης. [Checkpoint](../../CHECKPOINTS/CHANGES/2026-11-30-inventory-valuation-delivery-claim.md). Αναμονή συγχώνευσης της ανάληψης πριν από αλλαγές εφαρμογής.
+
+### 29/11/2026 — Νο 7–9 · Συμβατή εγκατάσταση απογραφής και ειδοποιήσεων τιμολογίου · ASSIGNED /root
+
+Συνέχεια του /root, κλάδος `fix/report-composite-transition-20261129`. Ρητός προέλεγχος και μετάβαση από το καταγεγραμμένο σύνθετο V4 στο αντίστοιχο σύνθετο V6, αρχικά στο υπάρχον LAB. Απομονωμένο PostgreSQL και συμβατότητα PASS. Πλήρες CI, προέλεγχος LAB, ενεργοποίηση και παράδοση εκκρεμούν. [Ανάληψη και έλεγχοι](../../CHECKPOINTS/CHANGES/2026-11-29-report-composite-transition.md).
+
+### 28/11/2026 — Νο 7 · Παράθυρο συνημμένων χειρογράφων στο αυτόματο email · ASSIGNED /root
+
+Συνέχεια 29/11, /root, `fix/cash-notebook-email-20261129`. [Ενότητες αποθηκευμένου τετραδίου στο ημερήσιο email](../../CHECKPOINTS/CHANGES/2026-11-29-no7-notebook-email-sections.md). Η αντιστοίχιση παραμένει προς έλεγχο. 116 έλεγχοι Node και 3 PostgreSQL PASS. Πλήρες CI και νέα προγραμματισμένη παράδοση εκκρεμούν.
+
+Συνέχεια του Αυτόματα email, κλάδος `fix/automatic-cash-chat-day-20261128`, βάση `86c7fd7922`. Μόνο ανάγνωση αποθηκευμένων χειρογράφων μέσα στην επιχειρησιακή ημέρα που χρησιμοποιεί ήδη ο scheduler. Έλεγχος πρωινής και τελικής αναφοράς με το ίδιο παράθυρο. Η κύρια ανάθεση αντιστοίχισης χειρογράφων και ο χειροκίνητος έλεγχος παραμένουν στον υφιστάμενο ιδιοκτήτη τους. Η σύγκριση προμηθευτών ενεργοποιήθηκε στις ρυθμίσεις και των οκτώ εμπορικών καταστημάτων. Παράδοση και μεταβάσεις απογραφής και ειδοποιήσεων τιμολογίων εκκρεμούν.
+
+[Checkpoint](../../CHECKPOINTS/CHANGES/2026-11-28-auto-cash-paper-business-day.md).
+
+### 28/11/2026 21:09 Αθήνας — Νο 7–9 · Αυτόματα email σε όλα τα καταστήματα · ASSIGNED /root
+
+Συνέχεια της υπάρχουσας ανάθεσης του ιδιοκτήτη για αυτόματες αναφορές. Πηγή: `fix/automatic-mail-all-stores-20261128`. Βάση: `a7ddceba`. Κατάσταση BEFORE SOURCE / NOT TESTED.
+
+Πρώτο σκέλος: έως έξι εγκεκριμένοι παραλήπτες ανά κατάστημα σε διαχείριση, συναίνεση, προεπισκόπηση, επιλεξιμότητα και αποστολή. Δοκιμές για έξι πραγματικά διαφορετικούς προορισμούς με δοκιμαστικό μεταφορέα, απόρριψη έβδομου και επανάληψη χωρίς διπλά email. Διατηρούνται οι υφιστάμενοι παραλήπτες και η εξουσιοδότηση ανά αναφορά, εταιρεία και κατάστημα.
+
+Επόμενα σκέλη: διάθεση μηνιαίας σύγκρισης προμηθευτών, τζίρου/βαρδιών και σύνοψης απογραφής μέσω χωριστής πολιτικής ανά επιλέξιμο κατάστημα. Έλεγχος ενεργοποίησης του υπάρχοντος lifecycle και δεδομένων της περιόδου. Ειδοποίηση γραμμών εκτός αποθήκης με διακριτή έγκριση και ανθεκτική καταγραφή ανά παραλήπτη. Η ώρα 08:00 παραμένει ρύθμιση ανά κατάστημα και η οικονομική αναφορά απαιτεί πραγματικά ταμεία και βάρδιες. Οι εκκρεμείς παλιές αποστολές δεν επανεκκινούν αυτόματα από την αλλαγή. Διατηρούνται οι υπάρχουσες αναθέσεις, οι έλεγχοι ενεργοποίησης και οι έλεγχοι πριν από εγκατάσταση.
+
+Παρατήρηση παραγωγής: ταμεία, αποτελέσματα προσφορών/απογραφής και λίστες ειδοποιήσεων επιβεβαιωμένα στις ρυθμίσεις 8 καταστημάτων. Ώρα 08:00 αποθηκευμένη σε 3. Το ιστορικό στη Διαδόχου δείχνει αναμονή για μοναδικό παραλήπτη στην ειδοποίηση γραμμών εκτός αποθήκης. Η ξεχωριστή σύγκριση προμηθευτών δεν ήταν προσβάσιμη στο υπάρχον LAB και η μηνιαία σύνοψη απογραφής δείχνει εκκρεμή προετοιμασία. Καμία νέα αποστολή ή αλλαγή δεδομένων από την ανάληψη.
+
+[Checkpoint](../../CHECKPOINTS/CHANGES/2026-11-28-all-store-automatic-mail-claim.md).
+
 ## 18/11/2026 21:31 Αθήνας — CENTRAL-WAREHOUSE-FILTER-PARITY-01 — ASSIGNED /root / BEFORE SOURCE
 
 Νέο αίτημα ιδιοκτήτη της 18/11/2026 με δύο εικόνες: ίδια επάνω φίλτρα στην αποθήκη της Κεντρικής Διαχείρισης όπως στην αποθήκη από POS. Branch `feat/central-warehouse-filter-parity-20261118`, base `0a45f48d6`. Ανεξάρτητο στενό scope εμφάνισης/αναζήτησης, χωρίς ανάληψη δικαιωμάτων, επεξεργασίας προϊόντων, imports, merges ή αποθέματος άλλων σελίδων.
@@ -1148,6 +1180,10 @@ Retained central D8/TODAY executor and POS-DB-LOCK incident owner. Explicit owne
 Approval remains limited to the same production database dpg-d9isee7avr4c73bdglog-a, basic_256mb to basic_1gb/0.5CPU/1GiB, compute USD19/month versus USD6 (+USD13/month), storage unchanged, with accepted short downtime. Before execution verify identity, current plan, access, backup and health; perform at most one normal supported plan change only inside the new slot, and do not repeat if already1GiB. Unsupported authenticated update capability means BLOCKED, never substitute a new database, credentials, gate bypass, source deploy, app restart, reset, restore, migration, permission or business action.
 
 This is a scheduling correction only: no production upgrade/state/source/deploy or new functional PASS. Existing selected-table recovery and heartbeat/startup evidence remain scoped; whole recovery, effective in-memory execution and future01Dec capture remain OPEN. The capacity change does not resize the backup Shell and is not proven to repair the SIGKILL cause. Existing owners and accepted evidence are preserved. The single next action is the guarded upgrade preflight in the new window; no diagnostic business replay.
+
+### 29/11/2026 — Νο 7 · Ανάγνωση μικτής φωτογραφίας τετραδίου · SOURCE PASS / AWAITING CI AND LAB /root
+
+[Συγκεκριμένο δείγμα και πεδίο](../../CHECKPOINTS/CHANGES/2026-11-29-no7-notebook-mixed-photo-reader.md). Συνέχεια του #4356 με χωριστή σειρά ανάγνωσης για τετράδιο και τυπωμένες αποδείξεις.
 
 ## 02/11/2026 — CASH-UNIFIED-AUDIT-15 / JOINT SECTION CANDIDATE SOURCE / AWAITING FULL CI AND LAB
 
@@ -12890,15 +12926,15 @@ Checkpoint: CHECKPOINTS/CHANGES/2026-10-07-n19-supplier-pdf.md · manual docs/ma
 
 ### 31 — Προϊόντα χαμηλής απόδοσης
 
-**Κατάσταση:** PR1772 / OPEN
+**Κατάσταση:** PASS — συνολική αποδοχή Ιδιοκτήτη σε Android στο LAB
 
-**Υπόλοιπο / όρια PASS:** Υλοποίηση υπάρχει. Τελικό head CI4484 failure: Linux cancelled/build skipped, Windows PASS. Νεότερο main reconciliation, πράσινο CI, merge/deploy, read-only LAB/Owner/device αποδοχή.
+**Υπόλοιπο / όρια PASS:** Η συνολική αποδοχή της αναφοράς σε Android στο LAB ολοκληρώθηκε. Καταγράφηκε συνολική επιβεβαίωση για την αναφορά στο κινητό.
 
 **Υπεύθυνη σελίδα / branch:** codex/task31-product-value-20261005
 
 **Ανάληψη (χρόνος / ακριβές scope / checkpoint / PR):** Διατήρηση παλιάς ανάθεσης όπου υπάρχει· νέα καταγραφή εκκρεμεί.
 
-**Ολοκλήρωση (χρόνος / scope / τεκμήριο / PR / CI / revision):** Βλέπε υπάρχοντα τεκμήρια PASS· κάθε νέο αποτέλεσμα καταγράφεται εδώ.
+**Ολοκλήρωση (χρόνος / scope / τεκμήριο / PR / CI / revision):** 17/11/2026 · Επιβεβαίωση Ιδιοκτήτη μετά την εγκατάσταση του [#3984](https://github.com/xrhstosmanis-design/myworkstation-app/pull/3984) (`105fb6af`). [#3986](https://github.com/xrhstosmanis-design/myworkstation-app/pull/3986) · [Τεκμήριο](../../CHECKPOINTS/CHANGES/2026-11-17-no31-mobile-report.md).
 
 ### 32 — AI Βοηθός Ιδιοκτήτη
 
@@ -14613,3 +14649,13 @@ Retained #28 owner, continuation of #3727 and merged checkpoint #3752. Isolated 
 ## INVOICE-OWNER-FINALIZATION-01 / #28 / BackOffice multi-photo dispatch correction
 
 Retained #28 owner, continuation of #3753. Hosted LAB observed one of two selected synthetic JPEGs dispatched by the capture listener, 1.24 instead of the printed 2.48. No draft was created. Scope: preserve single-file intake and delegate multi-photo read, retry and draft creation to the existing multi-page flow. No production invoice, payment, stock posting or supplier profile changes. Source CI and hosted LAB verification pending.
+
+
+### Διόρθωση αγοράς μετά από απογραφή
+
+30/11/2026 · ASSIGNED /root · codex/invoice-stocktake-cost-correction · PR #4386. Έλεγχος ανά είδος και κατάστημα, με χωριστή διόρθωση ιστορικού κόστους όταν έχει ήδη μετρηθεί η παραλαβή. Κατάσταση: δεν έχει δοκιμαστεί.
+
+
+## 01/12/2026 — FINANCIAL-SLOW-STOCK-01 / ASSIGNED / BEFORE SOURCE
+
+Owner /root, branch feat/financial-slow-stock-20261201, issue #4414. Explicit owner continuation 01/12. Independent extension inside StoreFinancialReports: read-only selected-store calendar period, current tracked stock >5, configurable maximum gross sold base units (provisional default2, pending preference), names/SKU/barcode search, full filtered print and explicit manual email, eligible immutable monthly CASH supplement through existing delivery authority/recipients. No auto stock transfer/supplier return, price or financial mutation. Preserve original No31 owner codex/task31-product-value-20261005 and LowValueProductsPanel/readLowValueProducts endpoints/behavior/PASS; no takeover of that scope. New service/router/UI and scoped integration only; existing monthly delivery owners retain their scope. No grants/recipients/settings changes. Source/CI/deploy/LAB NOT TESTED. Checkpoint CHECKPOINTS/CHANGES/2026-12-01-financial-slow-stock-claim.md. Acceptance: strict stock5/6 and sold threshold0/2/3, returns separate, units/package, calendar Athens/DST, current snapshot disclosure, unknown/cap fail closed, tenant/role/revocation, stale store responses, full print/email and immutable monthly dedup. Next: source after merged claim, tests/full CI/guarded deployment, grouped acceptance and installed-scope PDF.

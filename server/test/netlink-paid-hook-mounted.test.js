@@ -50,3 +50,42 @@ test('several completed cards remain queued for individual printing without anot
   await f.act(async()=>f.hook.closeVoucher());assert.equal(f.hook.voucher,null);assert.equal(calls.length,4);
  }finally{await f.close()}
 });
+
+test('reviewed paid recovery requires explicit confirmation and never repeats payment or fiscal checkout',async()=>{
+ const f=await fixture(),calls=[],errors=[];
+ const api=async(url,options)=>{calls.push({url,body:JSON.parse(options.body)});return {status:'UNKNOWN'}};
+ try{
+  await f.render({api,storeId:'A',operatorId:'manager',getCheckoutId:()=> 'unused',onError:x=>errors.push(x)});
+  const intent={requestId:ids[0],status:'RECOVERY_READY',paid:true};
+  window.confirm=()=>false;await f.hook.recover(intent);assert.equal(calls.length,0);
+  window.confirm=()=>true;await f.hook.recover(intent);assert.equal(calls.length,1);assert.ok(calls[0].url.endsWith('/recover-paid'));assert.deepEqual(calls[0].body,{storeId:'A',fulfillExistingPaidPurchase:true});assert.equal(errors.length,1);assert.equal(f.hook.voucher,null);
+  const previous=f.hook;await f.render({api,storeId:'B',operatorId:'other',getCheckoutId:()=> 'unused'});await previous.recover(intent);assert.equal(calls.length,1);
+  await f.hook.recover({...intent,status:'UNKNOWN'});assert.equal(calls.length,1);
+ }finally{await f.close()}
+});
+
+
+test('initial popup fallback prints once and clears PIN bytes from voucher state',async()=>{
+ const f=await fixture(),calls=[],popups=[];let prints=0;
+ const api=async url=>{calls.push(url);return url.endsWith('/issue')?{status:'COMPLETED',idempotentReplay:false}:{requestId:ids[0],deliveryId:'initial-delivery',title:'Synthetic',transactionId:'synthetic-tx',amount:5,serviceFeeAmount:.5,customerTotal:5.5,lines:['PRIVATE-SYNTHETIC-PIN']}};
+ try{
+  await f.render({api,storeId:'A',operatorId:'employee',getCheckoutId:()=> 'checkout'});window.open=()=>null;
+  await f.act(async()=>f.hook.complete(ids[0]));assert.equal(f.hook.canPrintVoucher,true);assert.deepEqual(f.hook.voucher.lines,['PRIVATE-SYNTHETIC-PIN']);
+  window.open=()=>{const popup=new JSDOM('<html><head></head><body></body></html>');popups.push(popup);popup.window.focus=()=>{};popup.window.print=()=>{prints++};return popup.window};
+  const before=f.hook;await f.act(async()=>Promise.all([before.printVoucher(),before.printVoucher()]));assert.equal(prints,1);assert.equal(f.hook.canPrintVoucher,false);assert.equal(f.hook.voucher.lines,undefined);
+  await f.act(async()=>before.printVoucher());await f.act(async()=>f.hook.printVoucher());assert.equal(prints,1);assert.equal(calls.filter(url=>url.endsWith('/receipt')).length,1);
+  await f.render({api,storeId:'A',operatorId:'other',getCheckoutId:()=> 'checkout'});assert.equal(f.hook.voucher,null);
+ }finally{for(const popup of popups)popup.window.close();await f.close()}
+});
+
+
+test('uncertain browser print submission consumes the initial action and requires responsible recovery',async()=>{
+ const f=await fixture(),popups=[];let prints=0;
+ const api=async url=>url.endsWith('/issue')?{status:'COMPLETED',idempotentReplay:false}:{requestId:ids[0],deliveryId:'uncertain-print',title:'Synthetic',transactionId:'synthetic-tx',amount:5,serviceFeeAmount:.5,customerTotal:5.5,lines:['PRIVATE-SYNTHETIC-PIN']};
+ try{
+  await f.render({api,storeId:'A',operatorId:'employee',getCheckoutId:()=> 'checkout'});
+  window.open=()=>{const popup=new JSDOM('<html><head></head><body></body></html>');popups.push(popup);popup.window.focus=()=>{};popup.window.print=()=>{prints++;throw Error('Synthetic uncertain print failure')};return popup.window};
+  await f.act(async()=>f.hook.complete(ids[0]));assert.equal(prints,1);assert.equal(f.hook.canPrintVoucher,false);assert.equal(f.hook.voucher.lines,undefined);
+  await f.act(async()=>f.hook.printVoucher());assert.equal(prints,1);
+ }finally{for(const popup of popups)popup.window.close();await f.close()}
+});

@@ -7,3 +7,9 @@
 - Related candidate: Windows RemoteCommandChannel exception cancels session -> DEVICE_STOP during finally; reason indistinguishable in audit. Needs separate scoped diagnostic/telemetry and tests; do not weaken stop / heartbeat.
 - Scope: client Controller + narrow pure helper/tests for cross-clock skew, stale same-sequence, fresh update, fail closed. No production config, agent installation or live session, payments, FTEXT or fiscal changes.
 - BEFORE-SOURCE status: no source edit yet; all PR/CI/Windows/physical acceptance NOT TESTED. Required full exact-head CI and owner-only Notepad physical test before production activation. Active work entry only, preserve other assignments.
+
+## 02/12/2026 — continuation / main reconciliation / AWAITING LAB
+
+Owner requested completion after reporting existing remote control unusable. Exact previous source b1f70b2361a4d0fb439aab25e088bf2db091233c has completed successful full MyWorkStation CI 45706820418 and Windows build 45706820479. Earlier in-progress reports are superseded for those runs only.
+
+Reconciled current main 92a6608ab978fde31b269731966be5c9eb3610c9 into the existing PR #4250 branch. Only conflict was ACTIVE_WORK; retained complete main content and the four-line remote prefix. All eleven runtime/test source blobs remain identical to b1f70b2; new main source is preserved. Fresh full CI and Windows build are required for the combined revision before merge/release. Existing owner and original physical USER FAIL #4248 remain unchanged. No production deployment, Windows installation, invitation, desktop input or business operation occurred. Next: review combined exact-head checks, normal guarded release, then owner-installed matching Windows package and owner-only harmless Notepad acceptance.

@@ -1,3 +1,6 @@
+import {readSupplierComparison} from "../services/supplier-comparison-report.js";
+import {requireStoreModule} from "../middleware/module-access.js";
+import {readNegativeMarginSnapshot} from '../services/negative-margin-warnings.js';
 import {requireStaffGrant,staffError} from '../services/backoffice-staff-access.js';
 import {packageCatalog} from '../lib/pos-stock-packages.js';
 import {revalidateCostRequest,customerSearchScope} from '../services/ai-customer-cost-runtime.js';
@@ -43,7 +46,7 @@ async function operatorAccess(req,storeId){
   if(!row||row.posAccess===false){const error=new Error("Ο χειριστής δεν έχει ενεργή πρόσβαση στο POS από το BackOffice.");error.status=403;throw error}
   const p=row.permissions&&typeof row.permissions==="object"?row.permissions:{};
   return {
-    closeWithoutPrint:p.closeWithoutPrint===true,newProduct:posNewProductAllowed(req.user,row),purchaseOrders:row.backofficeMenu?.orders===true,leftKeys:Boolean(p.leftKeys),editPosButtons:Boolean(p.editPosButtons),onlineProductSearch:Boolean(p.onlineBarcode),transferAmount:Boolean(p.transferAmount),shiftTransactions:Boolean(p.shiftTransactionsPos),allShiftTransactions:Boolean(p.allShiftTransactionsPos),supplierPayment:Boolean(p.supplierPayment),thirdPartyPayment:Boolean(p.thirdPartyPayment),returnItems:Boolean(p.returnItems),changeRetail:Boolean(p.changeRetail),addBarcode:Boolean(p.addBarcode),editDescription:Boolean(p.editDescription),customerCardOnly:Boolean(p.customerCardOnly),cash:Boolean(p.cash),cards:Boolean(p.cards),initialCash:Boolean(p.initialCash),sameShiftPayments:p.sameShiftPayments!==false,centralCashPos:Boolean(p.centralCashPos),closeShift:Boolean(p.closeShift)
+    supplierComparisonPos:p.supplierComparisonPos===true,closeWithoutPrint:p.closeWithoutPrint===true,newProduct:posNewProductAllowed(req.user,row),purchaseOrders:row.backofficeMenu?.orders===true,leftKeys:Boolean(p.leftKeys),editPosButtons:Boolean(p.editPosButtons),onlineProductSearch:Boolean(p.onlineBarcode),transferAmount:Boolean(p.transferAmount),shiftTransactions:Boolean(p.shiftTransactionsPos),allShiftTransactions:Boolean(p.allShiftTransactionsPos),supplierPayment:Boolean(p.supplierPayment),thirdPartyPayment:Boolean(p.thirdPartyPayment),returnItems:Boolean(p.returnItems),changeRetail:Boolean(p.changeRetail),addBarcode:Boolean(p.addBarcode),editDescription:Boolean(p.editDescription),customerCardOnly:Boolean(p.customerCardOnly),cash:Boolean(p.cash),cards:Boolean(p.cards),initialCash:Boolean(p.initialCash),sameShiftPayments:p.sameShiftPayments!==false,centralCashPos:Boolean(p.centralCashPos),closeShift:Boolean(p.closeShift)
   };
 }
 async function audit(req,store,eventType,details={}){
@@ -108,6 +111,28 @@ router.use("/stores/:storeId",async(req,res,next)=>{
 
 registerPermanentPriceRoutes(router,prisma);
 registerPosNewProductRoutes(router,prisma);
+
+router.get("/stores/:storeId/supplier-comparison",(req,res,next)=>requireStoreModule("INVENTORY")(req,res,next),async(req,res,next)=>{
+  try{
+    const store=req.storeOperatorStore;
+    const mayRead=access=>access?.supplierComparisonPos===true;
+    if(!store||store.id!==req.params.storeId||req.user?.tokenType!=="STORE_OPERATOR"||req.user.storeId!==store.id||
+       req.user.companyId!==store.companyId||!mayRead(req.storeOperatorAccess)){
+      return res.status(403).json({error:"Απαιτείται δικαίωμα «Σύγκριση προμηθευτών στο POS»."});
+    }
+    const rows=await readSupplierComparison(prisma,{companyId:store.companyId,storeId:store.id,comparableOnly:true});
+    if(!mayRead(await operatorAccess(req,store.id))){
+      return res.status(403).json({error:"Το δικαίωμα σύγκρισης προμηθευτών ανακλήθηκε."});
+    }
+    res.set("Cache-Control","private, no-store").json(rows);
+  }catch(error){next(error)}
+});
+
+router.get("/stores/:storeId/margin-warnings",async(req,res,next)=>{try{
+ const query=z.object({page:z.coerce.number().int().min(1).max(10000).default(1)}).strict().parse(req.query),store=req.storeOperatorStore;
+ if(!store||store.id!==req.params.storeId||store.companyId!==req.user.companyId)return res.sendStatus(403);
+ res.set('Cache-Control','private, no-store');res.json(await readNegativeMarginSnapshot(prisma,{companyId:req.user.companyId,storeId:store.id,page:query.page}));
+}catch(e){next(e)}});
 
 router.get("/stores/:storeId/access",async(req,res)=>{
   const rows=await prisma.$queryRaw`SELECT "settings" FROM "ManagementParameters" WHERE "companyId"=${req.user.companyId} LIMIT 1`.catch(()=>[]);

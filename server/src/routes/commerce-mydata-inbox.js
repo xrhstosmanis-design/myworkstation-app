@@ -1,3 +1,4 @@
+import {ensureInvoiceCommonDraftSchema} from "../lib/invoice-common-draft.js";
 import {ensureMyDataBranchSchema,hasMyDataBranchMappings,readMyDataBranchForStore} from "../services/mydata-store-branch.js";
 import {readMyDataPdfDraftReadiness} from '../lib/mydata-pdf-draft-readiness.js';
 import {greeceDateInput,greeceExportRows} from "../../../shared/greece-time.mjs";
@@ -15,7 +16,7 @@ import {invoiceNodes,invoiceRecipientBranch,invoiceSummary,myDataError,nextPage,
 import {myDataHttpError} from "../mydata-http-error.js";
 import {archiveQuery,archiveExportRows,archiveReportHtml} from "../invoice-archive.js";
 import {linkStoredPosInvoicePhotos} from "../lib/pos-unlinked-mydata.js";
-import {acquireOriginal,fetchStaffMyDataInboxOriginal,prefillStoredMyDataDraft,providerOriginalRecoveryLinkPattern} from "../mydata-original.js";
+import {acquireOriginal,myDataXmlDraftProvider,prepareMyDataXmlReviewDraft,replayPanormouNovemberXmlDrafts,fetchStaffMyDataInboxOriginal,prefillStoredMyDataDraft,providerOriginalRecoveryLinkPattern} from "../mydata-original.js";
 import {lifecycleContext,withLifecycleContext} from '../services/store-lifecycle-context.js';
 import {assertLifecycleMutation,readLifecycleGeneration,lifecycleMyDataLockKey} from '../services/store-lifecycle-generation.js';
 
@@ -23,6 +24,8 @@ import {myDataReceivingScope,readMyDataReceivingContinuation,saveMyDataReceiving
 
 const router=Router();
 let schemaPromise;
+const xmlDraftLabCompanyId="cmulmjjoa000oqlbfyi0h53ju";
+const xmlDraftLabStoreId="cmulmjjoc000qqlbf2bn2ifj0";
 
 function canSync(req){return req.user?.tokenType!=="STORE_OPERATOR"&&["SUPER_ADMIN","OWNER","ADMIN","MANAGER"].includes(req.user?.role)}
 async function ensureSchema(){
@@ -163,7 +166,7 @@ export function syncMyDataStore(req,{db=prisma}={}){
   },{timeout:3600000,maxWait:5000}).then(result=>{syncStatus.set(key,{lastSyncAt:new Date().toISOString(),lastSyncError:null});return result},error=>{if(admitted)syncStatus.set(key,{...syncStatus.get(key),lastSyncError:error.code==='MYDATA_HTTP_ERROR'?error.message:"Ο τελευταίος έλεγχος δεν ολοκληρώθηκε."});throw error}).finally(()=>syncInFlight.delete(key));
   syncInFlight.set(key,{promise:run,delegated});return run;
 }
-// Opt-in historical recovery for verified provider URL formats.
+// Historical recovery for verified provider URL formats. Panormou has a November-only rollout.
 const originalRecoveryVersion = "verified-provider-formats-202611-v1";
 const panormouStoreId = "cmwqvuxrx001is8g4uqlyzwg2";
 
@@ -173,17 +176,16 @@ export async function recoverHistoricalOriginals({
   reconcileExisting = false,
   acquire = acquireOriginal,
 }) {
-  if (source !== "AADE_MYDATA_PRODUCTION" || !storeIds.split(",").map(id => id.trim()).includes(storeId)) {
+  const isPanormou = storeId === panormouStoreId;
+  if (source !== "AADE_MYDATA_PRODUCTION" || (!isPanormou && !storeIds.split(",").map(id => id.trim()).includes(storeId))) {
     return {downloaded: 0, failed: 0};
   }
-  const isPanormou = storeId === panormouStoreId;
-  const recoveryVersion = isPanormou ? "panormou-provider-formats-from-202601-v1" : originalRecoveryVersion;
+  const recoveryVersion = isPanormou ? "panormou-provider-formats-202611-v3" : originalRecoveryVersion;
   const candidates = await db.$queryRaw`
     SELECT m."inboxId" FROM "MyDataInboundDocument" m
     JOIN "DocumentInbox" i ON i."id"=m."inboxId" AND i."companyId"=m."companyId" AND i."storeId"=m."storeId"
     WHERE m."companyId"=${companyId} AND m."storeId"=${storeId}
-      AND CASE WHEN ${isPanormou} THEN m."issueDate">=DATE '2026-01-01'
-        ELSE m."issueDate">=DATE '2026-11-01' AND m."issueDate"<DATE '2026-12-01' END
+      AND m."issueDate">=DATE '2026-11-01' AND m."issueDate"<DATE '2026-12-01'
       AND m."rawPayload"->>'source'=${source}
       AND i."attachmentId" IS NULL AND i."status"='RECEIVED'
       AND m."rawPayload"->>'originalDownloaded' IS DISTINCT FROM 'true'
@@ -194,8 +196,8 @@ export async function recoverHistoricalOriginals({
       AND m."rawPayload"->>'originalRecoveryVersion' IS DISTINCT FROM ${recoveryVersion}
       AND m."rawPayload"->>'xml' ~* CASE
         WHEN COALESCE((m."rawPayload"->>'originalAttempts')::int,0)=0
-        THEN ${providerOriginalRecoveryLinkPattern({includeExistingImpact:true})}
-        ELSE ${providerOriginalRecoveryLinkPattern()}
+        THEN ${providerOriginalRecoveryLinkPattern({includeExistingImpact:true,includePanormouNovemberEpsilon:isPanormou,storeId})}
+        ELSE ${providerOriginalRecoveryLinkPattern({includePanormouNovemberEpsilon:isPanormou,storeId})}
       END
     ORDER BY m."fetchedAt",m."id" LIMIT 2`;
   let downloaded = 0, failed = 0;
@@ -226,13 +228,20 @@ async function performSync(req,branch=null){
   assertCustomerDemoOutboundAllowed({companyId:req.user.companyId,storeId:req.body.storeId});
   const delegated=req.user.staffAccess===true;
   await Promise.all([ensureSchema(),ensureStoreIntegrationSchema()]);const storeId=String(req.body?.storeId||"");
-  const store=await prisma.store.findFirst({where:{id:storeId,companyId:req.user.companyId},select:{id:true,name:true,company:{select:{taxId:true}}}});
+  const store=await prisma.store.findFirst({where:{id:storeId,companyId:req.user.companyId},select:{id:true,name:true,company:{select:{taxId:true,_count:{select:{stores:true}}}}}});
   if(!store)throw syncError("Δεν βρέθηκε το κατάστημα.",404);
   const companyVat=String(store.company?.taxId||"").replace(/\s/g,"");
   if(!/^\d{9}$/.test(companyVat))throw syncError("Πρέπει πρώτα να οριστεί το εννεαψήφιο ΑΦΜ της εταιρείας για ασφαλή λήψη myDATA.",409);
   const rows=await prisma.$queryRaw`SELECT "environment","credentialsEnc","enabled","metadataJson","receiveFromDate"::text AS "receiveFromDate" FROM "StoreIntegrationCredential" WHERE "companyId"=${req.user.companyId} AND "storeId"=${store.id} AND "kind"='MYDATA' LIMIT 1`;
   const integration=rows[0];if(!integration?.enabled)throw syncError("Δεν έχει ενεργοποιηθεί σύνδεση myDATA για αυτό το κατάστημα.",409);
   if(!["SANDBOX","PRODUCTION"].includes(integration.environment))throw syncError("Μη έγκυρο περιβάλλον myDATA.",409);
+  const xmlDraftScope=(integration.environment==="SANDBOX"
+    && req.user.companyId===xmlDraftLabCompanyId && store.id===xmlDraftLabStoreId)
+    || (integration.environment==="PRODUCTION"
+      && (store.id===panormouStoreId || branch!==null || store.company?._count?.stores===1));
+  const canPrepareXmlDraft=xmlDraftScope
+    && Boolean(req.license?.superAdminBypass||req.license?.activeModules?.includes("INVENTORY"));
+  if(canPrepareXmlDraft)await ensureInvoiceCommonDraftSchema(prisma);
   const credentials=decryptStoreIntegrationCredentials(integration.credentialsEnc);
   // The cursor belongs to this store AND environment. Never reuse a sandbox MARK in production.
   const source=`AADE_MYDATA_${integration.environment}`;
@@ -273,7 +282,18 @@ async function performSync(req,branch=null){
       const inboxId=crypto.randomUUID(),recordId=crypto.randomUUID(),title=["myDATA",doc.series,doc.documentNumber].filter(Boolean).join(" ");
       const note=`${title} • MARK ${doc.mark} • ${doc.totalGross.toFixed(2)} € • Πρόχειρο — απαιτείται πρωτότυπο PDF/OCR και επιβεβαίωση πριν την αποθήκη`;
       await tx.$executeRaw`INSERT INTO "DocumentInbox" ("id","companyId","storeId","supplierId","status","note","responsibleName","createdByUserId") VALUES (${inboxId},${req.user.companyId},${store.id},${supplier?.id||null},'RECEIVED',${note},'Αυτόματη λήψη myDATA',${req.user.id})`;
-      await tx.$executeRaw`INSERT INTO "MyDataInboundDocument" ("id","companyId","storeId","inboxId","mark","uid","issuerVat","counterpartVat","series","documentNumber","issueDate","invoiceType","currency","totalNet","totalVat","totalGross","rawPayload") VALUES (${recordId},${req.user.companyId},${store.id},${inboxId},${doc.mark},${doc.uid},${doc.issuerVat},${doc.counterpartVat},${doc.series},${doc.documentNumber},${doc.issueDate?new Date(`${doc.issueDate}T00:00:00Z`):null},${doc.invoiceType},${doc.currency},${doc.totalNet},${doc.totalVat},${doc.totalGross},${JSON.stringify({source,xml:invoice,originalPending:true,...(branch===null?{}:{recipientBranch:branch})})}::jsonb)`;
+      const provider=canPrepareXmlDraft?myDataXmlDraftProvider(invoice,doc.issuerVat):null;
+      const issueDate=doc.issueDate?new Date(`${doc.issueDate}T00:00:00Z`):null;
+      const rawPayload={source,xml:invoice,originalPending:!provider,...(provider?{mydataViewerProvider:provider}:{}),...(branch===null?{}:{recipientBranch:branch})};
+      await tx.$executeRaw`INSERT INTO "MyDataInboundDocument" ("id","companyId","storeId","inboxId","mark","uid","issuerVat","counterpartVat","series","documentNumber","issueDate","invoiceType","currency","totalNet","totalVat","totalGross","rawPayload") VALUES (${recordId},${req.user.companyId},${store.id},${inboxId},${doc.mark},${doc.uid},${doc.issuerVat},${doc.counterpartVat},${doc.series},${doc.documentNumber},${issueDate},${doc.invoiceType},${doc.currency},${doc.totalNet},${doc.totalVat},${doc.totalGross},${JSON.stringify(rawPayload)}::jsonb)`;
+      if(provider&&issueDate&&Number.isFinite(issueDate.getTime())&&doc.documentNumber&&doc.totalGross>0&&(!doc.currency||doc.currency==="EUR")
+          && /^(?:1\.[1-6]|2\.[1-4]|5\.[12])$/.test(doc.invoiceType)){
+        const result=await prepareMyDataXmlReviewDraft(tx,{...doc,id:recordId,companyId:req.user.companyId,
+          storeId:store.id,inboxId,issueDate,rawPayload},req.user.id,provider);
+        if(result.reconciliationRequired)await tx.$executeRaw`UPDATE "DocumentInbox"
+          SET "note"=${title+" • Υπάρχει πιθανή αντίστοιχη αγορά — απαιτείται έλεγχος"}
+          WHERE "id"=${inboxId} AND "companyId"=${req.user.companyId} AND "storeId"=${store.id}`;
+      }
       return {id:inboxId,...doc,supplierName:supplier?.name||null};
   }
   function matchingInvoices(invoices){
@@ -344,7 +364,11 @@ async function performSync(req,branch=null){
   }
   // Bounded retries only for records received after this feature; no historic mass ingestion.
   const panormouProduction=store.id===panormouStoreId && source==="AADE_MYDATA_PRODUCTION";
-  const panormouProviderPattern=panormouProduction?providerOriginalRecoveryLinkPattern({includeExistingImpact:true}):null;
+  const xmlDraftsReplayed=panormouProduction&&canPrepareXmlDraft?await prisma.$transaction(async tx=>{
+    await verifyPageWrites(tx);
+    return replayPanormouNovemberXmlDrafts(tx,{companyId:req.user.companyId,storeId:store.id,companyVat,branch,userId:req.user.id});
+  }):0;
+  const panormouProviderPattern=panormouProduction?providerOriginalRecoveryLinkPattern({includeExistingImpact:true,includeOneSign:true,storeId:store.id}):null;
   const pending=await prisma.$queryRaw`SELECT m."inboxId" FROM "MyDataInboundDocument" m JOIN "DocumentInbox" i ON i."id"=m."inboxId" AND i."companyId"=m."companyId" AND i."storeId"=m."storeId" WHERE m."companyId"=${req.user.companyId} AND m."storeId"=${store.id} AND m."rawPayload"->>'originalPending'='true' AND i."attachmentId" IS NULL AND i."status"='RECEIVED' AND COALESCE((m."rawPayload"->>'originalAttempts')::int,0)<3
     AND (${receiveFromDate}::date IS NULL OR (m."issueDate">=${receiveFromDate}::date AND m."rawPayload"->>'source'=${source}))
     AND (NOT ${panormouProduction} OR (
@@ -390,7 +414,7 @@ async function performSync(req,branch=null){
     }
   }
   const message=created.length?`${created.length} νέα παραστατικά μπήκαν στα Πρόχειρα.`:fetched===0?"Η ΑΑΔΕ δεν επέστρεψε εισερχόμενα παραστατικά για αυτή τη σύνδεση και αυτό το διάστημα ΜΑΡΚ.":`Η ΑΑΔΕ επέστρεψε ${fetched} παραστατικά: ${duplicates} υπήρχαν ήδη, ${ignoredVat} δεν ταίριαξαν με το ΑΦΜ εταιρείας, ${missingMark} δεν είχαν ΜΑΡΚ. Δεν δημιουργήθηκε πρόχειρο.`;
-  return {ok:true,environment:integration.environment,fetched,created:created.length,duplicates,ignored,ignoredVat,ignoredBranch,missingMark,documents:created,originalsDownloaded,originalsFailed,existingPhotosLinked,stockUpdated:false,fiscalTransmission:false,message:message+` Πρωτότυπα PDF: ${originalsDownloaded} λήψεις, ${originalsFailed} σε αναμονή/έλεγχο.`};
+  return {ok:true,environment:integration.environment,fetched,created:created.length,duplicates,ignored,ignoredVat,ignoredBranch,missingMark,documents:created,originalsDownloaded,originalsFailed,xmlDraftsReplayed,existingPhotosLinked,stockUpdated:false,fiscalTransmission:false,message:message+` Πρωτότυπα PDF: ${originalsDownloaded} λήψεις, ${originalsFailed} σε αναμονή/έλεγχο.`};
 }
 
 router.post("/documents/mydata/sync",requireCompanyModule("DOCUMENTS"),async(req,res,next)=>{try{
@@ -408,7 +432,7 @@ export async function runMyDataReceivingSweep(){
     if(backgroundDrain.stopping||workerBusy)return;workerBusy=true;
     try{
       await Promise.all([ensureSchema(),ensureStoreIntegrationSchema()]);
-      const targets=await prisma.$queryRaw`SELECT c."companyId",c."storeId" FROM "StoreIntegrationCredential" c JOIN "Store" s ON s."id"=c."storeId" AND s."companyId"=c."companyId" WHERE c."kind"='MYDATA' AND c."enabled"=true AND c."environment"='PRODUCTION' AND s."active"=true AND c."companyId" NOT ILIKE 'customer-demo-%' AND c."storeId" NOT ILIKE 'customer-demo-%' ORDER BY c."companyId",c."storeId"`;
+      const targets=await prisma.$queryRaw`SELECT c."companyId",c."storeId" FROM "StoreIntegrationCredential" c JOIN "Store" s ON s."id"=c."storeId" AND s."companyId"=c."companyId" WHERE c."kind"='MYDATA' AND c."enabled"=true AND (c."environment"='PRODUCTION' OR (c."environment"='SANDBOX' AND c."companyId"=${xmlDraftLabCompanyId} AND c."storeId"=${xmlDraftLabStoreId})) AND s."active"=true AND c."companyId" NOT ILIKE 'customer-demo-%' AND c."storeId" NOT ILIKE 'customer-demo-%' ORDER BY c."companyId",c."storeId"`;
       for(const target of targets){if(backgroundDrain.stopping)break;if(isCustomerDemoTenant(target))continue;try{
         const state=await companyModuleState(target.companyId);
         if(!state?.licenseAllowed||!state.activeModules.includes("DOCUMENTS"))continue;

@@ -1,3 +1,32 @@
+## 30/11/2026 20:29 Europe/Athens — #4393 / Συγκεντρωτική αποτίμηση απογραφών / ASSIGNED /root
+
+Κλάδος υλοποίησης `feat/inventory-valuation-delivery-4393`. Στενή ανάθεση για εξαγωγή PDF/Excel, εκτύπωση, χειροκίνητη αποστολή συνημμένων σε επιλεγμένους παραλήπτες και ιστορικό μόνο της υπάρχουσας συγκεντρωτικής αποτίμησης. [Checkpoint](../../CHECKPOINTS/CHANGES/2026-11-30-inventory-valuation-delivery-claim.md). Αναμονή συγχώνευσης της ανάληψης πριν από αλλαγές εφαρμογής.
+
+
+### Διόρθωση αγοράς μετά από απογραφή
+
+30/11/2026 · ASSIGNED /root · codex/invoice-stocktake-cost-correction · PR #4386. Έλεγχος γραμμής αγοράς και καταμετρημένου αποθέματος, με χωριστή διόρθωση ιστορικού κόστους.
+
+## 29/11/2026 — Νο 7–9 · Συμβατή εγκατάσταση απογραφής και ειδοποιήσεων τιμολογίου · ASSIGNED /root
+
+Συνέχεια του /root, κλάδος `fix/report-composite-transition-20261129`. Ρητός προέλεγχος και μετάβαση από το καταγεγραμμένο σύνθετο V4 στο αντίστοιχο σύνθετο V6, αρχικά στο υπάρχον LAB. Απομονωμένο PostgreSQL και συμβατότητα PASS. Πλήρες CI, προέλεγχος LAB, ενεργοποίηση και παράδοση εκκρεμούν. [Ανάληψη και έλεγχοι](../../CHECKPOINTS/CHANGES/2026-11-29-report-composite-transition.md).
+
+## 28/11/2026 — Νο 7 · Παράθυρο συνημμένων χειρογράφων στο αυτόματο email · ASSIGNED /root
+
+Στενή συνέχεια του Αυτόματα email. Κλάδος `fix/automatic-cash-chat-day-20261128`. Χρήση της ίδιας επιχειρησιακής ημέρας για τον προγραμματισμένο αναγνώστη και την ανάγνωση των αποθηκευμένων αποτελεσμάτων του email. [Ανάληψη και παραγωγική καταγραφή](../../CHECKPOINTS/CHANGES/2026-11-28-auto-cash-paper-business-day.md).
+
+## 28/11/2026 21:09 Αθήνας — Νο 7–9 · Αυτόματα email σε όλα τα καταστήματα · ASSIGNED /root
+
+Έξι εγκεκριμένοι παραλήπτες, παραγωγική διάθεση μηνιαίων αναφορών και χωριστή αξιόπιστη ειδοποίηση γραμμών εκτός αποθήκης. [Ανάληψη και προϋποθέσεις](../../CHECKPOINTS/CHANGES/2026-11-28-all-store-automatic-mail-claim.md).
+
+## 28/11/2026 — Αναζήτηση είδους και δεξί κλικ στην Αναλυτική / TECHNICALLY INSTALLED / AWAITING USER VISUAL ONLY
+
+ASSIGNED - /root / fix/sales-native-product-card-20261128 retained until common final visual acceptance. Search from4324 remains on all five tabs. User-rejected summary was replaced by4334 with the real Warehouse full card and the exact shared Warehouse purchases history/CSV. Full PR CI and forced-full exact-main CI46180166981 green (7508PASS/0FAIL/4SKIP); guarded live revision0b4a503b and actual served entry markers confirmed. No further source, production data repair or financial test assigned. Single next action: owner Ctrl+F5 and inspect selected-store Sales right-click (expand category products first). Technical installation only; no financial LAB PASS or USER PASS. [Final handoff](../../CHECKPOINTS/CHANGES/2026-11-28-sales-native-product-card.md).
+
+## 27/11/2026 23:48 Athens — visible branding and complete sales fields / AWAITING USER VISUAL ONLY
+
+ASSIGNED - /root / fix/myworkstation-visible-branding-20261127, owner retained until common final visual acceptance. Implementation #4311, full PR/main CI and guarded live revision c16d5694 complete. No further source work, data repair or production load test assigned. Single next action: owner full refresh and inspect selected-store Sales/items. Technical installation only; no financial LAB PASS or USER PASS. [Final handoff](../../CHECKPOINTS/CHANGES/2026-11-27-visible-branding.md).
+
 ## 24/11/2026 — Πρόσθετοι παραλήπτες ειδοποιήσεων πορτοφολιού AI
 
 ASSIGNED - /root / fix/ai-wallet-extra-email. Στενή συνέχεια της ανάθεσης πορτοφολιού AI. Αποθήκευση εταιρικής λίστας, μεμονωμένη παράδοση και έλεγχοι ανάκλησης και επαναφοράς. BEFORE SOURCE. [Checkpoint](../../CHECKPOINTS/CHANGES/2026-11-24-ai-wallet-extra-email.md).
@@ -12915,3 +12944,8 @@ Read-only preparation selected MYWORKSTATION LAB / ΕΡΓΑΣΤΗΡΙΟ ΔΟΚΙ
 Fresh selected-store preview on exact healthyc7830ad loaded the new existing-credit preservation message; the false double-magnitude discrepancy is absent. The POS and original tables agree with the physical row. Only the original paid-credit table radio is enabled; both radios and the confirmation checkbox remain unchecked. This is read-only hosted preview evidence, not a consolidation or measured LAB PASS.
 
 Scope remains OPEN / AWAITING MEASURED LAB. Single next action: identify an eligible existing synthetic applied-credit family and publish its measured original/financial/audit/stock/control baseline before one reviewed consolidation. If no such family is available, retain that prerequisite rather than reuse a real customer credit, seed production SQL or claim CI as LAB PASS. Real historical consolidation remains unexecuted. Owner retained until exact recorded completion or a named handoff. Checkpoint CHECKPOINTS/CHANGES/2026-11-03-invoice-credit-consolidation.md.
+
+
+## 01/12/2026 — FINANCIAL-SLOW-STOCK-01 / ASSIGNED / BEFORE SOURCE
+
+Owner /root, branch feat/financial-slow-stock-20261201, issue #4414. Explicit owner continuation 01/12. Independent extension inside StoreFinancialReports: read-only selected-store calendar period, current tracked stock >5, configurable maximum gross sold base units (provisional default2, pending preference), names/SKU/barcode search, full filtered print and explicit manual email, eligible immutable monthly CASH supplement through existing delivery authority/recipients. No auto stock transfer/supplier return, price or financial mutation. Preserve original No31 owner codex/task31-product-value-20261005 and LowValueProductsPanel/readLowValueProducts endpoints/behavior/PASS; no takeover of that scope. New service/router/UI and scoped integration only; existing monthly delivery owners retain their scope. No grants/recipients/settings changes. Source/CI/deploy/LAB NOT TESTED. Checkpoint CHECKPOINTS/CHANGES/2026-12-01-financial-slow-stock-claim.md. Acceptance: strict stock5/6 and sold threshold0/2/3, returns separate, units/package, calendar Athens/DST, current snapshot disclosure, unknown/cap fail closed, tenant/role/revocation, stale store responses, full print/email and immutable monthly dedup. Next: source after merged claim, tests/full CI/guarded deployment, grouped acceptance and installed-scope PDF.

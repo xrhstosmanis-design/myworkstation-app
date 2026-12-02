@@ -1,7 +1,14 @@
+import {listCompanyDelegatedReads,changeCompanyDelegatedRead} from '../services/backoffice-staff-company-delegated-reads.js';
+import {readCompanyDelegationCeiling,saveCompanyDelegationCeiling} from '../services/backoffice-staff-company-delegation-ceiling.js';
 import {saveStaffAccountStatus} from "../services/backoffice-staff-account-status.js";
 import {saveStaffCompanyVatDepartment,activateStaffCompanyVatDraft} from "../services/backoffice-staff-company-vat.js";
 import {saveStaffDisplayName} from "../services/backoffice-staff-display-name.js";
+import {saveStaffProductDescription} from "../services/backoffice-staff-product-description.js";
+import {renameStaffCompanyProduct} from "../services/backoffice-staff-product-rename.js";
+import {activateStaffPromotionDraft,listStaffPromotionDrafts} from "../services/backoffice-staff-promotion-activation.js";
 import {createStaffPromotionDraft} from "../services/backoffice-staff-promotion-draft.js";
+import {saveStaffWholesaleTierPrice} from "../services/backoffice-staff-wholesale-tier-price.js";
+import {renameStaffWholesalePriceList} from "../services/backoffice-staff-wholesale-rename.js";
 import {createStaffWholesalePriceListDraft} from "../services/backoffice-staff-wholesale-draft.js";
 import {saveStaffCompanyCategory,reactivateStaffCompanyCategory} from "../services/backoffice-staff-company-taxonomy.js";
 import {correctStaffSupplierTaxId} from '../services/backoffice-staff-supplier-tax-id.js';
@@ -20,7 +27,7 @@ import {staffProfiles} from '../../../shared/backoffice-staff.mjs';
 import {liveStaff,requireStaffGrant,staffError} from '../services/backoffice-staff-access.js';
 import {listDelegatedStaffReads,changeDelegatedStaffRead} from '../services/backoffice-staff-read-delegation.js';
 import {decodeStoredStaffCapabilities} from '../services/staff-pos-permission-ceiling.js';
-import {authorizeStaffAdmin,createStaffAccount,updateStaffAccount,verifyStaffLogin} from '../services/backoffice-staff-accounts.js';
+import {authorizeStaffAdmin,createStaffAccount,linkWorkforceStaffAccount,updateStaffAccount,verifyStaffLogin,workforceStaffAccount} from '../services/backoffice-staff-accounts.js';
 import {periodSchema} from '../services/cash-reconciliation-contract.js';
 import {createCashReconciliationRepository} from '../services/cash-reconciliation-repository.js';
 import {isBackofficeCompanyInstalled} from '../services/backoffice-company-profile.js';
@@ -82,8 +89,32 @@ export function createBackofficeStaffRouter({db,authenticate,issueSession,reposi
     res.json(result.session);
   }catch(error){failure(res,error)}});
   router.use(authenticate);
+  router.get('/company/delegated-reads',async(req,res)=>{
+    try{res.json(await listCompanyDelegatedReads(db,req))}catch(error){failure(res,error)}
+  });
+  router.patch('/company/delegated-reads',async(req,res)=>{
+    try{res.json(await changeCompanyDelegatedRead(db,req))}catch(error){failure(res,error)}
+  });
+  router.post("/company/product-descriptions",async(req,res)=>{
+    try{res.json(await saveStaffProductDescription(db,req))}catch(error){failure(res,error)}
+  });
+  router.post("/company/product-renames",async(req,res)=>{
+    try{res.json(await renameStaffCompanyProduct(db,req))}catch(error){failure(res,error)}
+  });
+  router.get("/company/promotion-draft-activation",async(req,res)=>{
+    try{res.json(await listStaffPromotionDrafts(db,req))}catch(error){failure(res,error)}
+  });
+  router.post("/company/promotion-draft-activation",async(req,res)=>{
+    try{res.json(await activateStaffPromotionDraft(db,req))}catch(error){failure(res,error)}
+  });
   router.post("/company/promotion-drafts",async(req,res)=>{
     try{res.status(201).json(await createStaffPromotionDraft(db,req))}catch(error){failure(res,error)}
+  });
+  router.post("/company/wholesale-config/tier-prices",async(req,res)=>{
+    try{res.json(await saveStaffWholesaleTierPrice(db,req))}catch(error){failure(res,error)}
+  });
+  router.post("/company/wholesale-config/price-list-renames",async(req,res)=>{
+    try{res.json(await renameStaffWholesalePriceList(db,req))}catch(error){failure(res,error)}
   });
   router.post("/company/wholesale-config/price-list-drafts",async(req,res)=>{
     try{res.status(201).json(await createStaffWholesalePriceListDraft(db,req))}catch(error){failure(res,error)}
@@ -166,6 +197,7 @@ export function createBackofficeStaffRouter({db,authenticate,issueSession,reposi
   }catch(error){failure(res,error)}});
   router.get('/admin',async(req,res)=>{try{
     const actor=await authorizeStaffAdmin(db,req.user);
+    const employee=req.query.workforceEmployeeId===undefined?null:await workforceStaffAccount(db,req.user,req.query.workforceEmployeeId);
     const companyInstalled=actor.role==='OWNER'&&await isBackofficeCompanyInstalled(db);
     const accounts=await db.$queryRaw`SELECT a."userId" AS "id",a."username",a."active",a."revision",u."fullName" FROM "BackofficeStaffAccount" a JOIN "User" u ON u."id"=a."userId" AND u."companyId"=a."companyId" WHERE a."companyId"=${req.user.companyId} ORDER BY u."fullName" LIMIT 501`;
     const grants=await db.$queryRaw`SELECT "userId","storeId","profile","capabilities","active","revision" FROM "BackofficeStaffGrant" WHERE "companyId"=${req.user.companyId} AND "active"=true ORDER BY "userId","storeId" LIMIT 50001`;
@@ -180,9 +212,32 @@ export function createBackofficeStaffRouter({db,authenticate,issueSession,reposi
     if(stores.length>100)throw staffError(503,'STAFF_LIMIT');
     await authorizeStaffAdmin(db,req.user);
     if(companyInstalled&&(!await isBackofficeCompanyInstalled(db)||companyPolicies.length!==accounts.length||accounts.some(a=>!companyPolicies.some(p=>p.userId===a.id&&p.revision===a.revision))))throw staffError(409,'STAFF_STALE');
-    res.json({companyId:req.user.companyId,canEditPosPermissionCeiling,canEditBackofficeReadDelegationCeiling:canEditPosPermissionCeiling,accounts:accounts.map(a=>({...a,grants:visibleGrants.filter(g=>g.userId===a.id),...(companyInstalled?{companyCapabilities:companyPolicies.find(p=>p.userId===a.id).companyCapabilities}:{})})),stores,profiles:staffProfiles,...(companyInstalled?{companyAuthority:companyAuthorityDescription()}:{})});
+    const legacyOnly=!employee&&req.query.legacyUnlinked==="1";
+    const linkedRows=(legacyOnly||employee&&!employee.userId)
+      ?await db.workforceEmployee.findMany({where:{userId:{in:accounts.map(a=>a.id)}},select:{userId:true}})
+      :[];
+    const linked=new Set(linkedRows.map(row=>row.userId));
+    const exposedAccounts=employee?accounts.filter(a=>a.id===employee.userId):
+      legacyOnly?accounts.filter(a=>!linked.has(a.id)):accounts;
+    res.json({companyId:req.user.companyId,canEditPosPermissionCeiling,canEditBackofficeReadDelegationCeiling:canEditPosPermissionCeiling,
+      accounts:exposedAccounts.map(a=>({...a,grants:visibleGrants.filter(g=>g.userId===a.id),...(companyInstalled?{companyCapabilities:companyPolicies.find(p=>p.userId===a.id).companyCapabilities}:{})})),
+      stores,profiles:staffProfiles,...(companyInstalled?{companyAuthority:companyAuthorityDescription()}:{}),
+      ...(employee?{workforce:{id:employee.id,hasLinkedIdentity:Boolean(employee.userId),linkableAccounts:employee.userId?[]:
+        accounts.filter(a=>!linked.has(a.id)).map(({id,username,fullName,revision})=>({id,username,fullName,revision}))}}:{})});
   }catch(error){failure(res,error)}});
+  router.get('/admin/accounts/:userId/company-read-delegation',async(req,res)=>{
+    try{res.json(await readCompanyDelegationCeiling(db,req.user,req.params.userId))}catch(error){failure(res,error)}
+  });
+  router.put('/admin/accounts/:userId/company-read-delegation',async(req,res)=>{
+    try{res.json(await saveCompanyDelegationCeiling(db,req.user,req.params.userId,req.body))}catch(error){failure(res,error)}
+  });
   router.post('/admin/accounts',async(req,res)=>{try{res.status(201).json(await createStaffAccount(db,req.user,req.body))}catch(error){failure(res,error)}});
+  router.post('/admin/workforce-employees/:employeeId/account',async(req,res)=>{try{
+    res.status(201).json(await createStaffAccount(db,req.user,req.body,{workforceEmployeeId:req.params.employeeId}));
+  }catch(error){failure(res,error)}});
+  router.put('/admin/workforce-employees/:employeeId/link',async(req,res)=>{try{
+    res.json(await linkWorkforceStaffAccount(db,req.user,req.params.employeeId,req.body));
+  }catch(error){failure(res,error)}});
   router.put('/admin/accounts/:userId',async(req,res)=>{try{res.json(await updateStaffAccount(db,req.user,req.params.userId,req.body))}catch(error){failure(res,error)}});
   for(const [section,capability] of [['sales','sales.read'],['shifts','shifts.close']])router.get(`/${section}/stores/:storeId/terminals`,async(req,res)=>{try{
     const {storeId}=req.params;if(storeId!==req.user.storeId)throw staffError();

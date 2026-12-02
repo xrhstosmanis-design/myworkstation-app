@@ -97,7 +97,10 @@ test('native registered invoice email preview reads actual known findings and fr
   await t.test('both source observations are read-only snapshots and an over-limit recipient source is never partial exact',async()=>{
    const states=[];const instrument={$transaction:(fn,options)=>db.$transaction(tx=>fn(new Proxy(tx,{get(target,key){if(key==='$queryRawUnsafe')return async(...args)=>{const rows=await target.$queryRawUnsafe(...args);const [state]=await target.$queryRawUnsafe("SELECT current_setting('transaction_isolation') AS isolation,current_setting('transaction_read_only') AS readonly");states.push(state);return rows};const value=target[key];return typeof value==='function'?value.bind(target):value}})),options)};
    const before=await digest(),r=await readInvoiceAuditEmailPreview(instrument,owner,input);assert.equal(r.separateSnapshots,true);assert.ok(states.length>3);assert.ok(states.every(s=>s.isolation==='repeatable read'&&s.readonly==='on'));assert.equal(await digest(),before);
-   await db.$executeRawUnsafe(`INSERT INTO "AutomaticReportRecipient" SELECT 'extra-'||n,'c','s','extra'||n||'@example.test',1,'2026-01-01'::timestamptz,NULL FROM generate_series(1,5)n`);const overflow=await read();assert.equal(overflow.recipients.available,false);assert.equal(overflow.recipients.verifiedCount,null);assert.deepEqual(overflow.recipients.identities,[]);
+   await db.$executeRawUnsafe(`INSERT INTO "AutomaticReportRecipient" SELECT 'extra-'||n,'c','s','extra'||n||'@example.test',1,'2026-01-01'::timestamptz,NULL FROM generate_series(1,5)n`);
+   const exact=await read();assert.equal(exact.recipients.available,true);assert.equal(exact.recipients.verifiedCount,6);assert.equal(exact.recipients.identities.length,6);
+   await db.$executeRawUnsafe(`INSERT INTO "AutomaticReportRecipient" VALUES ('overflow','c','s','overflow@example.test',1,'2026-01-01'::timestamptz,NULL)`);
+   const overflow=await read();assert.equal(overflow.recipients.available,false);assert.equal(overflow.recipients.verifiedCount,null);assert.deepEqual(overflow.recipients.identities,[]);
   });
  }finally{await db.$disconnect();await admin.$executeRawUnsafe(`DROP SCHEMA "${schema}" CASCADE`);await admin.$disconnect()}
 });

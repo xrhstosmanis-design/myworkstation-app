@@ -1,0 +1,2 @@
+# Staff invoice margin preflight
+Production logs confirmed SQLSTATE 25006 in the live delegated invoice grant check. The fix lets the delegated margin snapshot acquire its existing permission locks and retains the database read-only mode for other roles. No changes to finalization, inventory or payment writers. Focused HTTP route test exercises the permission lock, revoked session and foreign-store denial. No production action replayed. Full CI and release pending.

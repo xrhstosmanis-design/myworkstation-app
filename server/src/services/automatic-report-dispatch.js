@@ -1,3 +1,4 @@
+import {AUTOMATIC_REPORT_RECIPIENT_LIMIT} from './report-recipients.js';
 import * as defaultPersistence from './automatic-report-dispatch-policy.js';
 import {randomBytes} from 'node:crypto';
 import {createAutomaticReportEligibilityReader,automaticReportScopeInput} from './automatic-report-eligibility.js';
@@ -18,7 +19,7 @@ export function createAutomaticReportDispatcher({db,persistence=defaultPersisten
  async function prepare(raw,inspectPapers=false){
   const scope=automaticReportScopeInput(raw),now=clock();
   return transactional.$transaction(async tx=>{
-   const context=await eligibility.readContext(tx,scope,now);
+   const context=await eligibility.readContext(tx,scope,now,{inspectPapers});
    if(inspectPapers&&context.automaticPapers)return {automaticPapers:context.automaticPapers};
    await persistence.putImmutablePayload(tx,{companyId:scope.companyId,storeId:scope.storeId,payload:context.payload,now,lifecycleGeneration:context.inputs[0].snapshot.lifecycleGeneration});
    const bound=createAutomaticReportDeliveryRepository({db:{$transaction:fn=>fn(tx)},readEligibility:eligibility});
@@ -27,8 +28,8 @@ export function createAutomaticReportDispatcher({db,persistence=defaultPersisten
    return Object.freeze({scope,payload:context.payload,slots});
   });
  }
- return Object.freeze({prepare,async dispatch(raw,{maxAttempts=5}={}){
-  if(!Number.isInteger(maxAttempts)||maxAttempts<1||maxAttempts>5)throw new TypeError('Bounded recipient attempts required');
+ return Object.freeze({prepare,async dispatch(raw,{maxAttempts=AUTOMATIC_REPORT_RECIPIENT_LIMIT}={}){
+  if(!Number.isInteger(maxAttempts)||maxAttempts<1||maxAttempts>AUTOMATIC_REPORT_RECIPIENT_LIMIT)throw new TypeError('Bounded recipient attempts required');
   const scope=automaticReportScopeInput(raw),control=activationProvider();
   if(!control?.valid||!control.enabled)return {status:'OFF',attempted:0,outcomes:[]};
   let prepared;

@@ -3,13 +3,14 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import vm from "node:vm";
 
+const costReader=fs.readFileSync(new URL("../src/lib/inventory-purchase-unit-cost.js",import.meta.url),"utf8");
 const route=fs.readFileSync(new URL("../src/routes/inventory-archive.js",import.meta.url),"utf8");
 
 test("archive prices corrected package purchases by stocked piece in latest and average cost",()=>{
-  assert.match(route,/sm\."movementType"='PURCHASE_PACK_CORRECTION'/);
-  assert.match(route,/sm\."sourceId"=d\."id"/);
-  assert.match(route,/l\."netAmount"\/\(l\."quantity"\*CASE WHEN l\."unit"='PACKAGE' THEN l\."unitsPerPackage"/);
-  assert.match(route,/SUM\(pl\."quantity"\*CASE WHEN pl\."invoiceUnit"='PACKAGE' THEN pl\."stockUnitsPerInvoiceUnit"/);
+  assert.match(costReader,/sm\."movementType"='PURCHASE_PACK_CORRECTION'/);
+  assert.match(costReader,/sm\."sourceId"=d\."id"/);
+  assert.match(costReader,/l\."netAmount"\/\(l\."quantity"\*CASE WHEN l\."unit"='PACKAGE' THEN l\."unitsPerPackage"/);
+  assert.match(costReader,/SUM\(pl\."quantity"\*CASE WHEN pl\."invoiceUnit"='PACKAGE' THEN pl\."stockUnitsPerInvoiceUnit"/);
   assert.match(route,/\$\{purchaseUnitCost\} AS "unitCost"/);
   assert.match(route,/AVG\(NULLIF\(\$\{purchaseUnitCost\},0\)\)/);
 });

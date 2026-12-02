@@ -1,3 +1,6 @@
+import {readSalesItemDetails} from "../services/sales-item-details.js";
+import {salesProductSearch} from '../lib/sales-product-search.js';
+import {recordPurchaseCostIncrease} from "../services/purchase-cost-increase-event.js";
 import {financialReportFilters,readStoreFinancialReport} from "../services/store-financial-reports.js";
 import {LOCAL_INVOICE_OCR_LIMITS} from "../../../shared/local-invoice-ocr-limits.mjs";
 import {greeceRangeDate} from "../../../shared/greece-time.mjs";
@@ -8,6 +11,7 @@ import {z} from "zod";
 import {prisma} from "../prisma.js";
 import {requireCompanyModule,requireStoreModule} from "../middleware/module-access.js";
 import {readSupplierComparison} from "../services/supplier-comparison-report.js";
+import {authorizeMonthlyInvoiceAuditInTransaction} from "../services/monthly-invoice-audit.js";
 import {createInvoiceIssuerSupplier} from "../services/invoice-supplier-directory.js";
 import {uploadInvoiceInboxOriginal} from "../services/invoice-inbox-upload.js";
 import {mobileUploads} from "./mobile-invoice-upload.js";
@@ -105,7 +109,11 @@ router.patch("/products/:productId",requireCompanyModule("INVENTORY"),async(req,
     const product=await ownedProduct(req.user.companyId,req.params.productId);
     if(!product)return res.status(404).json({error:"Δεν βρέθηκε το προϊόν."});
     const body=z.object({name:z.string().trim().min(1).max(180).optional(),salePrice:z.coerce.number().min(0).optional(),costPrice:z.coerce.number().min(0).optional(),vatRate:z.coerce.number().min(0).max(100).optional(),active:z.boolean().optional()}).parse(req.body||{});
-    await prisma.$executeRaw`UPDATE "Product" SET "name"=COALESCE(${body.name??null},"name"),"salePrice"=COALESCE(${body.salePrice??null},"salePrice"),"costPrice"=COALESCE(${body.costPrice??null},"costPrice"),"vatRate"=COALESCE(${body.vatRate??null},"vatRate"),"active"=COALESCE(${body.active??null},"active"),"updatedAt"=CURRENT_TIMESTAMP WHERE "id"=${req.params.productId} AND "companyId"=${req.user.companyId}`;
+    await prisma.$transaction(async tx=>{
+      const [previous]=body.costPrice===undefined?[]:await tx.$queryRaw`SELECT "name","costPrice" FROM "Product" WHERE "id"=${product.id} AND "companyId"=${req.user.companyId} FOR UPDATE`;
+      await tx.$executeRaw`UPDATE "Product" SET "name"=COALESCE(${body.name??null},"name"),"salePrice"=COALESCE(${body.salePrice??null},"salePrice"),"costPrice"=COALESCE(${body.costPrice??null},"costPrice"),"vatRate"=COALESCE(${body.vatRate??null},"vatRate"),"active"=COALESCE(${body.active??null},"active"),"updatedAt"=CURRENT_TIMESTAMP WHERE "id"=${req.params.productId} AND "companyId"=${req.user.companyId}`;
+      if(previous)await recordPurchaseCostIncrease(tx,{companyId:req.user.companyId,actorId:req.user.id,productId:product.id,productName:body.name??previous.name,previousCost:previous.costPrice,source:"COMMERCE_PRODUCT"});
+    });
     res.json({ok:true});
   }catch(error){next(error)}
 });
@@ -121,6 +129,53 @@ router.post("/purchase-orders/:orderId/issuer-supplier",requireCompanyModule("IN
   }catch(error){next(error)}
 });
 
+router.get("/supplier-price-comparison/invoices/:documentId",requireStoreModule("INVENTORY"),async(req,res,next)=>{
+  try {
+    const user=req.user;
+    if(user?.staffAccess===true){
+      return res.status(403).json({error:"Δεν έχεις δικαίωμα προβολής του παραστατικού αγορών."});
+    }
+    const {id:storeId,companyId}=req.targetStore;
+    const {documentId}=req.params;
+    const rows=await prisma.$transaction(async tx=>{
+      await tx.$executeRawUnsafe("SET TRANSACTION READ ONLY");
+      await tx.$executeRawUnsafe("SET LOCAL statement_timeout = '8000ms'");
+      await authorizeMonthlyInvoiceAuditInTransaction(tx,user,storeId,new Date());
+      return tx.$queryRaw`
+        SELECT d."id",d."documentNumber",d."documentDate",d."totalNet",d."totalVat",d."totalGross",
+          s."name" AS "supplierName", l."id" AS "lineId",l."description",l."quantity",l."unit",
+          l."unitsPerPackage",l."netAmount",l."vatAmount",l."grossAmount"
+        FROM "PurchaseDocument" d
+        JOIN "Supplier" s ON s."id"=d."supplierId" AND s."companyId"=d."companyId"
+        LEFT JOIN "PurchaseOrder" po ON d."sourceType"='PURCHASE_ORDER' AND po."id"=d."id"
+          AND po."companyId"=d."companyId" AND po."storeId"=d."storeId" AND po."status" IN ('FINAL','INVOICED')
+        LEFT JOIN LATERAL (
+          SELECT pl."id",pl."description",pl."quantity",pl."invoiceUnit" AS "unit",
+            pl."stockUnitsPerInvoiceUnit" AS "unitsPerPackage",
+            pl."netAmount"+COALESCE(pl."exciseTotal",0) AS "netAmount",pl."vatAmount",pl."grossAmount",pl."createdAt"
+          FROM "PurchaseOrderLine" pl WHERE pl."orderId"=po."id"
+          UNION ALL
+          SELECT dl."id",dl."description",dl."quantity",
+            CASE WHEN d."sourceType"<>'PURCHASE_ORDER' THEN dl."unit" END,
+            CASE WHEN d."sourceType"<>'PURCHASE_ORDER' THEN dl."unitsPerPackage" END,
+            dl."netAmount",dl."vatAmount",dl."grossAmount",dl."createdAt"
+          FROM "PurchaseDocumentLine" dl WHERE dl."purchaseDocumentId"=d."id"
+            AND NOT EXISTS (SELECT 1 FROM "PurchaseOrderLine" pl WHERE pl."orderId"=po."id")
+        ) l ON true
+        WHERE d."id"=${documentId} AND d."companyId"=${companyId} AND d."storeId"=${storeId}
+          AND d."status"='APPROVED' AND d."documentType"='INVOICE'
+        ORDER BY l."createdAt",l."id"
+      `;
+    },{isolationLevel:"RepeatableRead",maxWait:2000,timeout:10000});
+    if(!rows.length)return res.status(404).json({error:"Δεν βρέθηκε εγκεκριμένο τιμολόγιο στο επιλεγμένο κατάστημα."});
+    const {id,documentNumber,documentDate,totalNet,totalVat,totalGross,supplierName}=rows[0];
+    const lines=rows.filter(row=>row.lineId).map(({lineId,description,quantity,unit,unitsPerPackage,netAmount,vatAmount,grossAmount})=>({
+      id:lineId,description,quantity,unit,unitsPerPackage,netAmount,vatAmount,grossAmount
+    }));
+    res.set("Cache-Control","no-store").json({id,storeId,documentNumber,documentDate,supplierName,totalNet,totalVat,totalGross,lines});
+  }catch(error){next(error);}
+});
+
 router.get("/supplier-price-comparison",requireStoreModule("INVENTORY"),async(req,res,next)=>{
   try {
     const {id: storeId, companyId} = req.targetStore;
@@ -129,8 +184,31 @@ router.get("/supplier-price-comparison",requireStoreModule("INVENTORY"),async(re
       if(req.user.storeId!==storeId||req.user.companyId!==companyId||req.staffGrant?.capability!=='supplier-price-comparison.read')throw staffError();
       await requireStaffGrant(prisma,req.user,storeId,'supplier-price-comparison.read');
     }
-    const result=await readSupplierComparison(prisma,{storeId,companyId,month:req.query?.month});
+    const result=await readSupplierComparison(prisma,{storeId,companyId,month:req.query?.month,comparableOnly:req.query?.comparableOnly==='1'||req.query?.format==="xlsx"});
     if(delegated)await requireStaffGrant(prisma,req.user,storeId,'supplier-price-comparison.read');
+    if(req.query?.format==="xlsx"){
+      if(req.query.month!==undefined) return res.status(400).json({error:"Η εξαγωγή αφορά την προβολή σύγκρισης."});
+      const basis=req.query.basis==="bestCost"?"bestCost":"lastCost";
+      const normalize=value=>String(value??"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLocaleLowerCase("el-GR");
+      const query=normalize(typeof req.query.search==="string"?req.query.search.trim().slice(0,250):"");
+      const groups=new Map();
+      for(const row of result){
+        if(!groups.has(row.productId))groups.set(row.productId,[]);
+        groups.get(row.productId).push(row);
+      }
+      const rows=[];
+      for(const group of groups.values()){
+        const first=group[0];
+        if(new Set(group.map(row=>row.supplierId)).size<2||!group.some(row=>Number(row[basis])>0||row.reason))continue;
+        if(!normalize([first.productName,first.sku,...group.map(row=>row.supplierName)].join(" ")).includes(query))continue;
+        for(const row of group)rows.push({"Είδος":row.productName,"Κωδικός":row.sku,"Μονάδα":row.unitLabel,"Προμηθευτής":row.supplierName,"Τελευταίο κόστος χωρίς ΦΠΑ":row.lastCost,"Ιστορικό ελάχιστο χωρίς ΦΠΑ":row.bestCost,"Παραστατικό":basis==="bestCost"?row.bestDocumentNumber:row.lastDocumentNumber});
+      }
+      const imported=await import("xlsx");
+      const XLSX=imported.default??imported;
+      const book=XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(book,XLSX.utils.json_to_sheet(rows),"Σύγκριση");
+      return res.json({data:XLSX.write(book,{bookType:"xlsx",type:"base64"})});
+    }
     res.json(result);
   } catch(error) { next(error); }
 });
@@ -245,7 +323,7 @@ router.post("/sales",requireCompanyModule("POS"),async(req,res,next)=>{
       for(const payment of body.payments)await tx.$executeRaw`INSERT INTO "Payment" ("id","saleId","method","amount","terminalRef") VALUES (${id()},${saleId},${payment.method},${payment.amount},${payment.terminalRef||null})`;
       if(body.customerId&&body.payments.some(p=>p.method==='CREDIT')){const credit=body.payments.filter(p=>p.method==='CREDIT').reduce((s,p)=>s+p.amount,0);await tx.$executeRaw`UPDATE "Customer" SET "balance"="balance"+${credit},"updatedAt"=CURRENT_TIMESTAMP WHERE "id"=${body.customerId} AND "companyId"=${req.user.companyId}`;await tx.$executeRaw`INSERT INTO "CustomerLedger" ("id","customerId","storeId","entryType","amount","referenceType","referenceId","note") VALUES (${id()},${body.customerId},${body.storeId},'SALE_CREDIT',${credit},'SALE',${saleId},'Πίστωση από πώληση')`;}
     });
-    res.status(201).json({id:saleId,subtotal,discount,total,fiscalStatus:"NON_FISCAL",message:"Η πώληση καταγράφηκε μη φορολογικά. Η φορολογική απόδειξη παραμένει στον Kiosk Manager/RBS μέχρι την ενεργοποίηση του Connector."});
+    res.status(201).json({id:saleId,subtotal,discount,total,fiscalStatus:"NON_FISCAL",message:"Η πώληση καταγράφηκε μη φορολογικά. Η φορολογική απόδειξη παραμένει στο ταμειακό σύστημα/RBS μέχρι την ενεργοποίηση του Connector."});
   }catch(error){next(error)}
 });
 
@@ -265,6 +343,7 @@ router.get("/sales/report",requireCompanyModule("SALES_ANALYTICS"),async(req,res
 
 router.get("/sales/unsold-products",requireCompanyModule("SALES_ANALYTICS"),async(req,res,next)=>{
   try{
+    const search=salesProductSearch(req.query.q);
     const {storeId,from:fromDate,to:toDate}=z.object({
       storeId:z.string().trim().min(1),
       from:z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
@@ -282,6 +361,9 @@ router.get("/sales/unsold-products",requireCompanyModule("SALES_ANALYTICS"),asyn
       FROM "StoreProduct" sp
       JOIN "Product" p ON p.id=sp."productId" AND p."companyId"=${req.user.companyId}
       WHERE sp."storeId"=${storeId} AND sp.active AND p.active
+      AND (${search.text===''} OR TRANSLATE(LOWER(p.name),'άέήίόύώϊΐϋΰς','αεηιουωιιυυσ') LIKE ${search.like}
+        OR TRANSLATE(LOWER(p.sku),'άέήίόύώϊΐϋΰς','αεηιουωιιυυσ') LIKE ${search.like}
+        OR EXISTS(SELECT 1 FROM "ProductBarcode" pb WHERE pb."productId"=p.id AND TRANSLATE(LOWER(pb."barcode"),'άέήίόύώϊΐϋΰς','αεηιουωιιυυσ') LIKE ${search.like}))
       AND NOT EXISTS (
         SELECT 1 FROM "SaleLine" l
         JOIN "Sale" s ON s.id=l."saleId"
@@ -290,7 +372,7 @@ router.get("/sales/unsold-products",requireCompanyModule("SALES_ANALYTICS"),asyn
           AND s."occurredAt">=${from} AND s."occurredAt"<=${to}
       )
       ORDER BY p.name,p.sku,p.id`;
-    res.json({storeId,products});
+    res.json({storeId,search:search.text,products});
   }catch(error){next(error)}
 });
 
@@ -323,6 +405,12 @@ router.get("/sales/advanced-report",requireCompanyModule("SALES_ANALYTICS"),asyn
     }
     const storeId=req.query.storeId?String(req.query.storeId):null;if(storeId&&!await ownedStore(req.user.companyId,storeId))return res.status(404).json({error:"Δεν βρέθηκε το κατάστημα."});
     const to=req.query.to?greeceRangeDate(req.query.to,true):new Date(),from=req.query.from?greeceRangeDate(req.query.from):new Date(to.getTime()-30*86400000);if(!Number.isFinite(from.getTime())||!Number.isFinite(to.getTime())||from>to)return res.status(400).json({error:"Μη έγκυρο διάστημα ημερομηνιών."});
+    if(req.query.itemDetails!==undefined){
+      if(req.query.itemDetails!=="1")return res.status(400).json({error:"Μη έγκυρη επιλογή αναλυτικών ειδών."});
+      const details=await readSalesItemDetails({companyId:req.user.companyId,storeId,from:req.query.from,to:req.query.to,timeZone:req.query.timeZone,q:req.query.q});
+      if(delegated)await requireStaffGrant(prisma,req.user,req.user.storeId,'analytics.read');
+      return res.json(details);
+    }
     const duration=to.getTime()-from.getTime(),compareTo=req.query.compareTo?greeceRangeDate(req.query.compareTo,true):new Date(from.getTime()-1),compareFrom=req.query.compareFrom?greeceRangeDate(req.query.compareFrom):new Date(compareTo.getTime()-duration);
     const [summary,comparison,daily,hours,categories,products,employees,storeRows,methods,statuses]=await Promise.all([
       prisma.$queryRaw`SELECT COUNT(*) FILTER (WHERE "status"='COMPLETED')::int AS sales,COALESCE(SUM("total") FILTER (WHERE "status"='COMPLETED'),0) AS revenue,COALESCE(AVG("total") FILTER (WHERE "status"='COMPLETED'),0) AS average,COALESCE(SUM("discount") FILTER (WHERE "status"='COMPLETED'),0) AS discounts FROM "Sale" WHERE "companyId"=${req.user.companyId} AND (${storeId}::text IS NULL OR "storeId"=${storeId}) AND "occurredAt">=${from} AND "occurredAt"<=${to}`,

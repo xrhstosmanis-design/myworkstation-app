@@ -265,6 +265,7 @@ test('actual invoice editor separates read, edit and approval controls and locks
   let release;const pending=new Promise(resolve=>release=resolve);
   const api=async(path,options={})=>{calls.push({path,options});if(path.endsWith('/me'))return {...identity,stores:[{id:'a1',name:'A1',profile:'AUDITOR',capabilities:rights}]};
    if(path.startsWith('/api/purchase-orders/report?'))return {stores:[{id:'a1',name:'A1'}],suppliers:[{id:'sup',name:'Synthetic'}],orders:[order],summary:{count:1}};
+   if(path==='/api/purchase-orders/order/detail?marginCheck=true&storeId=a1')return {order,lines:[line],marginWarnings:[]};
    if(path.endsWith('/detail'))return {order,lines:[line],totals:{quantity:1,net:1,gross:1.24}};
    if(options.method==='PATCH'){await pending;Object.assign(order,JSON.parse(options.body));return {ok:true,status:order.status};}
    return {items:[],suppliers:[],total:0,archiveTotal:0};
@@ -1026,7 +1027,7 @@ test('supplier comparison uses its independent store right, drops late results a
     if(url.searchParams.get('storeId')==='a1')return first;
     assert.equal(url.searchParams.get('storeId'),'a2');
     if(denyRefresh)throw Object.assign(new Error('Η πρόσβαση ανακλήθηκε.'),{status:403});
-    return [supplierRow('Current store product')];
+    return [supplierRow('Current store product'),{...supplierRow('Current store product'),supplierId:'supplier-second',supplierName:'Second supplier'}];
   };
   const m=await mount(Workspace,{api,user:{fullName:'Fixture'},onLogout:()=>{}});
   const selectStore=async(id)=>m.act(async()=>{
@@ -1034,18 +1035,24 @@ test('supplier comparison uses its independent store right, drops late results a
     select.value=id;
     select.dispatchEvent(new Event('change',{bubbles:true}));
   });
+  const shortcut=()=>[...document.querySelectorAll('.staff-store-heading button')]
+    .find(node=>node.textContent.trim()==='Σύγκριση προμηθευτών');
   try{
-    assert.equal(button('Σύγκριση προμηθευτών'),undefined);
+    assert.equal(shortcut(),undefined);
     assert.equal(calls.length,1);
     await selectStore('a1');
     assert.equal(button('Τιμολόγια'),undefined);
     assert.equal(button('Είδη και αποθήκη'),undefined);
-    await m.act(async()=>button('Σύγκριση προμηθευτών').click());
+    assert.equal(shortcut().getAttribute('aria-expanded'),'false');
+    await m.act(async()=>shortcut().click());
+    assert.equal(shortcut().getAttribute('aria-expanded'),'true');
     await m.act(async()=>new Promise(resolve=>setTimeout(resolve,60)));
     assert.equal(calls.length,2);
     await selectStore('a2');
     assert.equal(document.querySelector('.supplier-comparison'),null);
-    await m.act(async()=>button('Σύγκριση προμηθευτών').click());
+    assert.equal(shortcut().getAttribute('aria-expanded'),'false');
+    await m.act(async()=>shortcut().click());
+    assert.equal(shortcut().getAttribute('aria-expanded'),'true');
     assert.match(document.querySelector('.supplier-comparison').textContent,/Current store product/);
     await m.act(async()=>resolveFirst([supplierRow('Late previous store product')]));
     assert.doesNotMatch(document.body.textContent,/Late previous store product/);
@@ -1054,6 +1061,7 @@ test('supplier comparison uses its independent store right, drops late results a
     assert.match(document.querySelector('[role="alert"]').textContent,/Η πρόσβαση ανακλήθηκε/);
     assert.doesNotMatch(document.body.textContent,/Current store product/);
     await selectStore('a3');
+    assert.equal(shortcut(),undefined);
     assert.equal(button('Σύγκριση προμηθευτών'),undefined);
     assert.equal(document.querySelector('.supplier-comparison'),null);
     assert.equal(calls.length,4);

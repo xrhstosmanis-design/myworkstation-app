@@ -1,4 +1,6 @@
-import {automaticReportEventLifecycleReady,monthlyInventorySummaryLifecycleReady} from './automatic-report-event-schema.js';
+import {AUTOMATIC_EVENT_REPORTS,INVOICE_STOCK_EXCLUSION_REPORT} from './automatic-report-kinds.js';
+import {AUTOMATIC_REPORT_RECIPIENT_LIMIT} from './report-recipients.js';
+import {automaticReportEventLifecycleReady,invoiceStockExclusionLifecycleReady,monthlyInventorySummaryLifecycleReady} from './automatic-report-event-schema.js';
 import {readEmailDeliveryHistory} from './email-delivery-history.js';
 import {z} from 'zod';
 import {createHash} from 'node:crypto';
@@ -17,7 +19,7 @@ const tables=['AutomaticReportDispatchPolicy','AutomaticReportAutomationGrant','
 export async function dispatchSchemaReady(tx){const rows=await tx.$queryRawUnsafe(`SELECT ${tables.map((name,i)=>`to_regclass(format('%I.%I',current_schema(),'${name}'))::text AS t${i}`).join(',')}`);const count=rows[0]?tables.filter((_x,i)=>!!rows[0]['t'+i]).length:0;if(count!==0&&count!==6)fail(409,'REPORT_DISPATCH_SCHEMA_REQUIRED');return count===6}
 const columns={policy:'*,"revision"::text AS "revision","lifecycleGeneration"::text AS "lifecycleGeneration"',grant:'*,"revision"::text AS "revision","lifecycleGeneration"::text AS "lifecycleGeneration"'};
 export async function readLockedReportPolicyAndGrant(tx,{companyId,storeId,reportType='CASH'}){
- if(!['CASH','SUPPLIER_COMPARISON','PROMOTION_RESULT','INVENTORY_RESULT','MONTHLY_INVENTORY_SUMMARY'].includes(reportType))fail(400,'REPORT_TYPE_INVALID');
+ if(!['CASH','SUPPLIER_COMPARISON','MONTHLY_INVENTORY_SUMMARY',...AUTOMATIC_EVENT_REPORTS].includes(reportType))fail(400,'REPORT_TYPE_INVALID');
  const policy=(await tx.$queryRawUnsafe(`SELECT ${columns.policy} FROM "AutomaticReportDispatchPolicy" WHERE "companyId"=$1 AND "storeId"=$2 AND "reportType"=$3 FOR SHARE NOWAIT`,companyId,storeId,reportType))[0]||null;
  const grant=(await tx.$queryRawUnsafe(`SELECT ${columns.grant} FROM "AutomaticReportAutomationGrant" WHERE "companyId"=$1 AND "storeId"=$2 AND "reportType"=$3 FOR SHARE NOWAIT`,companyId,storeId,reportType))[0]||null;
  return {policy,grant};
@@ -25,11 +27,11 @@ export async function readLockedReportPolicyAndGrant(tx,{companyId,storeId,repor
 export async function readLockedDispatchAuthorization(tx,{companyId,storeId,reportType='CASH'}){
  const {policy,grant}=await readLockedReportPolicyAndGrant(tx,{companyId,storeId,reportType});
  const recipients=await tx.$queryRaw`SELECT *,"version"::text AS "version" FROM "AutomaticReportRecipient" WHERE "companyId"=${companyId} AND "storeId"=${storeId} AND "revokedAt" IS NULL ORDER BY "recipientId" FOR SHARE NOWAIT`;
- if(recipients.length>5)fail(409,'REPORT_RECIPIENT_LIMIT');
+ if(recipients.length>AUTOMATIC_REPORT_RECIPIENT_LIMIT)fail(409,'REPORT_RECIPIENT_LIMIT');
  const cashConsents=()=>tx.$queryRaw`SELECT *,"revision"::text AS "revision","recipientVersion"::text AS "recipientVersion","lifecycleGeneration"::text AS "lifecycleGeneration" FROM "AutomaticReportRecipientConsent" WHERE "companyId"=${companyId} AND "storeId"=${storeId} ORDER BY "recipientId" FOR SHARE NOWAIT`;
  const supplierConsents=()=> tx.$queryRaw`SELECT *,"revision"::text AS "revision","recipientVersion"::text AS "recipientVersion","lifecycleGeneration"::text AS "lifecycleGeneration" FROM "AutomaticReportSupplierComparisonConsent" WHERE "companyId"=${companyId} AND "storeId"=${storeId} ORDER BY "recipientId" FOR SHARE NOWAIT`;
  const eventConsents=()=>tx.$queryRaw`SELECT *,"revision"::text AS "revision","recipientVersion"::text AS "recipientVersion","lifecycleGeneration"::text AS "lifecycleGeneration" FROM "AutomaticReportEventConsent" WHERE "companyId"=${companyId} AND "storeId"=${storeId} AND "reportType"=${reportType} ORDER BY "recipientId" FOR SHARE NOWAIT`;
- const consents=await (reportType==='CASH'?cashConsents():['PROMOTION_RESULT','INVENTORY_RESULT','MONTHLY_INVENTORY_SUMMARY'].includes(reportType)?eventConsents():supplierConsents());
+ const consents=await (reportType==='CASH'?cashConsents():['MONTHLY_INVENTORY_SUMMARY',...AUTOMATIC_EVENT_REPORTS].includes(reportType)?eventConsents():supplierConsents());
  return {policy,grant,recipients:recipients.map(recipient=>({recipient,consent:consents.find(c=>c.recipientId===recipient.recipientId)||null}))};
 }
 export function dispatchPolicyFingerprint({policy,grant,recipient}){return hash({format:'MWS_AUTOMATIC_REPORT_AUTH_V1',policy:{revision:String(policy.revision),dispatchEnabled:policy.dispatchEnabled,allowsProvisional:policy.allowsProvisional,allowedFrequencies:[...policy.allowedFrequencies].sort(),lifecycleGeneration:String(policy.lifecycleGeneration)},grant:{revision:String(grant.revision),active:grant.active,principalId:grant.principalId,principalSessionVersion:grant.principalSessionVersion,allowedFrequencies:[...grant.allowedFrequencies].sort(),lifecycleGeneration:String(grant.lifecycleGeneration),activationEpoch:grant.activationEpoch,activationFingerprint:grant.activationFingerprint,notBefore:new Date(grant.notBefore).toISOString(),createdAt:new Date(grant.createdAt).toISOString(),grantedAt:new Date(grant.grantedAt).toISOString()},recipientId:recipient.recipientId})}
@@ -38,7 +40,8 @@ function payloadMetadata({companyId,storeId,payload},generation){
  const bytes=Buffer.from(payload.body,'utf8');if(bytes.length<1||bytes.length>2097152||payload.byteLength!==bytes.length||hash(payload.body)!==payload.payloadFingerprint)fail(400,'REPORT_PAYLOAD_INVALID');
  let body;try{body=JSON.parse(payload.body)}catch{fail(400,'REPORT_PAYLOAD_INVALID')}
  if(body.scope?.companyId!==companyId||body.scope?.storeId!==storeId||body.settingsVersion<1||body.frequency!==payload.frequency||body.sourceFingerprint!==payload.sourceFingerprint||body.period?.from!==payload.period?.from||body.period?.to!==payload.period?.to)fail(400,'REPORT_PAYLOAD_INVALID');
- if(typeof generation!=='string'||!/^(0|[1-9]\d{0,18})$/.test(generation)||BigInt(generation)>9223372036854775807n||!Number.isSafeInteger(body.settingsVersion)||body.financialFinality!=='PROVISIONAL'||body.financialReconciliationComplete!==false||body.employeeLiabilityAdjusted!==false)fail(400,'REPORT_PAYLOAD_INVALID');
+ const final=payload.format==='MWS_AUTOMATIC_CASH_PAYLOAD_V1'&&payload.frequency==='DAILY'&&body.financialFinality==='FINAL'&&Boolean(body.reviewedCash?.finalEvidence);
+ if(typeof generation!=='string'||!/^(0|[1-9]\d{0,18})$/.test(generation)||BigInt(generation)>9223372036854775807n||!Number.isSafeInteger(body.settingsVersion)||body.financialFinality!==(final?'FINAL':'PROVISIONAL')||body.financialFinality!==payload.financialFinality||body.financialReconciliationComplete!==final||body.employeeLiabilityAdjusted!==false)fail(400,'REPORT_PAYLOAD_INVALID');
  return {bytes,body,generation,payloadId:hash(['MWS_REPORT_PAYLOAD_V1',companyId,storeId,payload.frequency,payload.period.from,payload.period.to,payload.payloadFingerprint])};
 }
 export async function putImmutablePayload(tx,args){
@@ -55,10 +58,10 @@ export async function readImmutablePayload(tx,s){
 const publicRecord=r=>{if(!r)return null;const output={};for(const [k,v]of Object.entries(r))if(!k.startsWith('challenge')&&k!=='proofHash'){output[k]=typeof v==='bigint'?Number(v):['revision','version','recipientVersion'].includes(k)?Number(v):v instanceof Date?v.toISOString():v}return output};
 export function createAutomaticReportManagement({db,activationProvider,sendVerification,clock=()=>new Date(),reportType='CASH',env=process.env}){
  if(!db||typeof db.$transaction!=='function'||typeof activationProvider!=='function'||typeof sendVerification!=='function')throw new TypeError('Invalid automatic report management dependencies');
- if(!['CASH','SUPPLIER_COMPARISON','PROMOTION_RESULT','INVENTORY_RESULT','MONTHLY_INVENTORY_SUMMARY'].includes(reportType))fail(400,'REPORT_TYPE_INVALID');
+ if(!['CASH','SUPPLIER_COMPARISON','MONTHLY_INVENTORY_SUMMARY',...AUTOMATIC_EVENT_REPORTS].includes(reportType))fail(400,'REPORT_TYPE_INVALID');
  const supplier=reportType==='SUPPLIER_COMPARISON';
  const monthlyInventory=reportType==='MONTHLY_INVENTORY_SUMMARY';
- const event=['PROMOTION_RESULT','INVENTORY_RESULT'].includes(reportType),typedConsent=event||monthlyInventory,scoped=supplier||typedConsent;
+ const event=AUTOMATIC_EVENT_REPORTS.includes(reportType),typedConsent=event||monthlyInventory,scoped=supplier||typedConsent;
  function transaction(scope,work,write=true){
   scope=snapshotDispatchInput(scope);
   const s={actorId:scope?.actorId,companyId:scope?.companyId,storeId:scope?.storeId};if(Object.values(s).some(x=>typeof x!=='string'||!x.trim()||/[\u0000-\u001f]/.test(x)))fail(400,'REPORT_SCOPE_INVALID');
@@ -66,7 +69,8 @@ export function createAutomaticReportManagement({db,activationProvider,sendVerif
   return db.$transaction(async tx=>{
    const actor=await tx.user.findUnique({where:{id:s.actorId},select:{id:true,role:true,sessionVersion:true}});if(actor?.role!=='SUPER_ADMIN')fail(403,'REPORT_SUPER_ADMIN_REQUIRED');
    const eventReady=!typedConsent||automaticReportEventLifecycleReady(env)&&(await tx.$queryRaw`SELECT to_regclass('"AutomaticReportEventConsent"') IS NOT NULL AS ready`)[0]?.ready===true;
-   const ready=(!monthlyInventory||monthlyInventorySummaryLifecycleReady(env))&&eventReady&&await dispatchSchemaReady(tx)&&(!supplier||(await tx.$queryRaw`SELECT to_regclass('"AutomaticReportSupplierComparisonConsent"') IS NOT NULL AS ready`)[0]?.ready===true);
+   const invoiceReady=reportType!==INVOICE_STOCK_EXCLUSION_REPORT||invoiceStockExclusionLifecycleReady(env);
+   const ready=invoiceReady&&(!monthlyInventory||monthlyInventorySummaryLifecycleReady(env))&&eventReady&&await dispatchSchemaReady(tx)&&(!supplier||(await tx.$queryRaw`SELECT to_regclass('"AutomaticReportSupplierComparisonConsent"') IS NOT NULL AS ready`)[0]?.ready===true);
    const state=ready?await lockAutomaticReportBoundary(tx,{companyId:s.companyId,storeId:s.storeId,expectedGeneration:generation}):null;
    const rows=write?await tx.$queryRaw`SELECT "id","companyId","name" FROM "Store" WHERE "id"=${s.storeId} AND "companyId"=${s.companyId} AND "active"=true FOR NO KEY UPDATE NOWAIT`:await tx.$queryRaw`SELECT "id","companyId","name" FROM "Store" WHERE "id"=${s.storeId} AND "companyId"=${s.companyId} AND "active"=true FOR SHARE NOWAIT`;
    if(!rows.length)fail(404,'REPORT_STORE_NOT_FOUND');
@@ -83,7 +87,7 @@ export function createAutomaticReportManagement({db,activationProvider,sendVerif
  const invitations=createAutomaticReportInvitations({db,mutate:transaction,readAuthorization:readLockedDispatchAuthorization,schemaReady:dispatchSchemaReady,sendInvitation:sendVerification,clock});
  const api={...recipientApi,issueRecipientInvitation:invitations.issue,
   authorizeAdministratorRecipient:(scope,input)=>transaction(scope,context=>authorizeAdministratorRecipient({...context,env},input)),
-  getDispatchManagement:scope=>transaction(scope,async({tx,scope:s,records,activation,generation})=>({history:await readEmailDeliveryHistory(tx,s,true,{supplierOnly:supplier,...(typedConsent?{reportType}:{})}),schemaReady:true,policy:publicRecord(records.policy),grant:publicRecord(records.grant),recipients:records.recipients.map(({recipient,consent})=>({recipient:publicRecord(recipient),consent:publicRecord(consent),authorizationBasis:consent?.consentedBy?.startsWith(ADMINISTRATOR_AUTHORITY_PREFIX)?'SUPER_ADMIN':'RECIPIENT',authorization:reportRecipientAuthority(recipient,consent,{generation,principalId:records.grant?.principalId})})),activation:{valid:activation?.valid===true,enabled:activation?.enabled===true,notBefore:activation?.notBefore||null,epoch:activation?.epoch||null}}),false),
+  getDispatchManagement:scope=>transaction(scope,async({tx,scope:s,records,activation,generation})=>({history:await readEmailDeliveryHistory(tx,s,true,{supplierOnly:supplier,...(typedConsent?{reportType}:{})}),schemaReady:true,recipientLimit:AUTOMATIC_REPORT_RECIPIENT_LIMIT,policy:publicRecord(records.policy),grant:publicRecord(records.grant),recipients:records.recipients.map(({recipient,consent})=>({recipient:publicRecord(recipient),consent:publicRecord(consent),authorizationBasis:consent?.consentedBy?.startsWith(ADMINISTRATOR_AUTHORITY_PREFIX)?'SUPER_ADMIN':'RECIPIENT',authorization:reportRecipientAuthority(recipient,consent,{generation,principalId:records.grant?.principalId})})),activation:{valid:activation?.valid===true,enabled:activation?.enabled===true,notBefore:activation?.notBefore||null,epoch:activation?.epoch||null}}),false),
   saveDispatchPolicy:(scope,input)=>transaction(scope,async({tx,scope:s,now,generation,records})=>{
    expected(records.policy?.revision,input.expectedRevision);if(typeof input.dispatchEnabled!=='boolean'||typeof input.allowsProvisional!=='boolean')fail(400,'REPORT_POLICY_INVALID');const allowed=freq(input.allowedFrequencies);
    if(scoped&&(input.dispatchEnabled||allowed.some(value=>value!==(event?'EVENT':'MONTHLY')))||!scoped&&allowed.includes('EVENT'))fail(400,'REPORT_POLICY_INVALID');
