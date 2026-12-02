@@ -1035,18 +1035,24 @@ test('supplier comparison uses its independent store right, drops late results a
     select.value=id;
     select.dispatchEvent(new Event('change',{bubbles:true}));
   });
+  const shortcut=()=>[...document.querySelectorAll('.staff-store-heading button')]
+    .find(node=>node.textContent.trim()==='Σύγκριση προμηθευτών');
   try{
-    assert.equal(button('Σύγκριση προμηθευτών'),undefined);
+    assert.equal(shortcut(),undefined);
     assert.equal(calls.length,1);
     await selectStore('a1');
     assert.equal(button('Τιμολόγια'),undefined);
     assert.equal(button('Είδη και αποθήκη'),undefined);
-    await m.act(async()=>button('Σύγκριση προμηθευτών').click());
+    assert.equal(shortcut().getAttribute('aria-expanded'),'false');
+    await m.act(async()=>shortcut().click());
+    assert.equal(shortcut().getAttribute('aria-expanded'),'true');
     await m.act(async()=>new Promise(resolve=>setTimeout(resolve,60)));
     assert.equal(calls.length,2);
     await selectStore('a2');
     assert.equal(document.querySelector('.supplier-comparison'),null);
-    await m.act(async()=>button('Σύγκριση προμηθευτών').click());
+    assert.equal(shortcut().getAttribute('aria-expanded'),'false');
+    await m.act(async()=>shortcut().click());
+    assert.equal(shortcut().getAttribute('aria-expanded'),'true');
     assert.match(document.querySelector('.supplier-comparison').textContent,/Current store product/);
     await m.act(async()=>resolveFirst([supplierRow('Late previous store product')]));
     assert.doesNotMatch(document.body.textContent,/Late previous store product/);
@@ -1055,6 +1061,7 @@ test('supplier comparison uses its independent store right, drops late results a
     assert.match(document.querySelector('[role="alert"]').textContent,/Η πρόσβαση ανακλήθηκε/);
     assert.doesNotMatch(document.body.textContent,/Current store product/);
     await selectStore('a3');
+    assert.equal(shortcut(),undefined);
     assert.equal(button('Σύγκριση προμηθευτών'),undefined);
     assert.equal(document.querySelector('.supplier-comparison'),null);
     assert.equal(calls.length,4);

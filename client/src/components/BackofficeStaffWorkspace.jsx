@@ -86,6 +86,8 @@ export default function BackofficeStaffWorkspace({api,user,onLogout}){
   const openCommerce=commerceView?()=>setView(commerceView):undefined;
   useEffect(()=>{let live=true;setIdentity(null);api('/api/backoffice-staff/me').then(d=>{if(live){identitySource.current={api,user};setIdentity(d)}}).catch(e=>{if(live)setError(e.message)});return()=>{live=false;sequence.current++}},[api,user]);
   useEffect(()=>{sequence.current++;selectedStocktakeId.current=null;setData(null);setDetail(null);setInventoryPages([]);setError('');setBusy(false);setNewProduct(false);setInventoryNewOrigin(null);setStocktakeMessage('');if(view==='inventory'&&storeId&&capabilities.includes('inventory.read'))void load()},[storeId,view,from,to]);
+  const canOpenSupplierComparison=capabilities.includes('supplier-price-comparison.read')&&
+    identitySource.current?.api===api&&identitySource.current?.user===user;
   const financialModes=allowedFinancialModes(capabilities);
   const canOpenFinancialReports=selected?.profile==='MANAGER'&&financialModes.length>0&&
     identitySource.current?.api===api&&identitySource.current?.user===user;
@@ -195,6 +197,9 @@ export default function BackofficeStaffWorkspace({api,user,onLogout}){
     <section hidden={page==='company'} className="panel staff-panel staff-store-panel"><div className="staff-store-heading"><label>Κατάστημα<select aria-label="Κατάστημα" value={storeId} disabled={busy||productBusy||Boolean(pending||stocktakeOperation)} onChange={e=>{sequence.current++;setData(null);setDetail(null);setView('');setPage('stores');setStoreId(e.target.value)}}><option value="">Επίλεξε κατάστημα</option>{identity?.stores.map(s=><option key={s.id} value={s.id}>{s.name}</option>)}</select></label>
       {identity&&!identity.stores.length&&<p>Δεν υπάρχει ενεργή ανάθεση καταστήματος. Επικοινώνησε με τον ιδιοκτήτη.</p>}
       {selected&&<><h2>{selected.name}</h2><p>{staffProfiles[selected.profile]?.label||'Προσωπική πρόσβαση'}</p>{!view&&<p>Επίλεξε λειτουργία από το μενού. Εμφανίζονται όσα σου έχει επιτρέψει ο ιδιοκτήτης.</p>}</>}
+      {canOpenSupplierComparison&&<button type="button" className="cloud-refresh" aria-expanded={view==='supplier-comparison'}
+        disabled={busy||productBusy||Boolean(pending||stocktakeOperation)}
+        onClick={()=>setView(view==='supplier-comparison'?'':'supplier-comparison')}>Σύγκριση προμηθευτών</button>}
       {canOpenFinancialReports&&<button type="button" className="cloud-refresh" aria-expanded={view==='financial-reports'}
         disabled={busy||productBusy||Boolean(pending||stocktakeOperation)}
         onClick={()=>setView(view==='financial-reports'?'':'financial-reports')}>Οικονομικές αναφορές</button>}
@@ -265,7 +270,7 @@ export default function BackofficeStaffWorkspace({api,user,onLogout}){
       {view==='analytics'&&selected&&capabilities.includes('analytics.read')&&<React.Suspense fallback={<p role="status">Φόρτωση ανάλυσης πωλήσεων…</p>}><AdvancedSalesAnalytics key={storeId} api={scoped} stores={[selected]} initialStoreId={storeId}/></React.Suspense>}
       {view==='order-suggestions'&&selected&&capabilities.includes('order-suggestions.read')&&<React.Suspense fallback={<p role="status">Φόρτωση προτάσεων παραγγελίας…</p>}><OrderSuggestionsPanel key={storeId} api={scoped} storeId={storeId}/></React.Suspense>}
       {view==='low-value-products'&&selected&&capabilities.includes('low-value-products.read')&&<React.Suspense fallback={<p role="status">Φόρτωση προϊόντων χαμηλής απόδοσης…</p>}><LowValueProductsPanel key={storeId} api={scoped} storeId={storeId}/></React.Suspense>}
-      {view==='supplier-comparison'&&selected&&capabilities.includes('supplier-price-comparison.read')&&<React.Suspense fallback={<p role="status">Φόρτωση σύγκρισης προμηθευτών…</p>}><SupplierPriceComparisonPanel key={storeId} api={scoped} storeId={storeId}/></React.Suspense>}
+      {view==='supplier-comparison'&&canOpenSupplierComparison&&<React.Suspense fallback={<p role="status">Φόρτωση σύγκρισης προμηθευτών…</p>}><SupplierPriceComparisonPanel key={storeId} api={scoped} storeId={storeId}/></React.Suspense>}
       {view==='invoices'&&selected&&capabilities.includes('invoices.read')&&<React.Suspense fallback={<p role="status">Φόρτωση τιμολογίων…</p>}><div className="staff-actions"><button type="button" disabled={productBusy} onClick={()=>setInvoicePage('archive')}>Θυρίδα και πρωτότυπα</button><button type="button" disabled={productBusy} onClick={()=>setInvoicePage('purchases')}>Αγορές και πρόχειρα τιμολογίων</button></div>{invoicePage==='archive'?<InvoiceInboxPanel key={storeId} api={scoped} stores={[selected]} readOnly canUploadOriginal={capabilities.includes('invoices.upload-original')} canFetchOriginal={capabilities.includes('invoices.fetch-original')} canSyncMyData={capabilities.includes('invoices.sync-mydata')}/>:<StaffInvoicePurchases key={storeId} api={scoped} store={selected} capabilities={capabilities} companyCapabilities={companyCapabilities}/>}</React.Suspense>}
       {view==='delegated-reads'&&selected&&capabilities.includes('staff-grants.manage-reads')&&
         <React.Suspense fallback={<p role="status">Φόρτωση παραχωρήσεων…</p>}>
