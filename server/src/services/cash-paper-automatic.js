@@ -113,6 +113,26 @@ export function projectAutomaticPaperEvidence({scope,sessions,papers,discovery,s
    // Exact scoped metadata remains visible, but never claims a ledger match.
    if(line.kind==='OTHER'&&line.amountText===null&&line.quantityText===null&&line.timeText===null&&headerLabels.has(normalized(line.label).replace(/\s*:\s*/g,':'))){items.push({...detail,status:'INFORMATIONAL',reason:'VERIFIED_DOCUMENT_HEADER'});return;}
    const time=printedTime(line.timeText);
+   const label=normalized(line.label);
+   const okto=/\b(?:OKTO|OCTO)\b|(?:^|[^\p{L}])ΟΚΤΟ(?:$|[^\p{L}])/u;
+   if(line.kind==='PREPAID'&&okto.test(label)){
+    const individualExpense=/^(?:ΠΛΗΡΩΜΗ|ΕΞΟΔΟ) (?:OKTO|OCTO|ΟΚΤΟ)$/.test(label);
+    const matches=individualExpense&&time?all.flatMap(original=>{
+     if(!operatorMatches(extraction.operatorText,original.session.openedByName))return [];
+     return (original.transactions||[]).filter(transaction=>transaction.type==='OTHER_EXPENSE'&&!transaction.reversed&&
+      ['CASH_SHIFT','CORPORATE_CARD'].includes(transaction.paymentMethod)&&okto.test(normalized(transaction.description))&&
+      !/NET[ -]*LINK|ΝΕΤ[ -]*ΛΙΝΚ/.test(normalized(transaction.description))&&transaction.amountCents===line.amountCents&&
+      sameTime(time,transaction.occurredAt,extraction.documentDate)).map(transaction=>({original,transaction}));
+    }):[];
+    const match=matches[0];
+    if(matches.length===1){
+     const {original,transaction}=match;
+     const inReport=selected.has(original.session.id);
+     items.push({...detail,sessionId:original.session.id,sourceHash:original.sourceHash,transactionId:transaction.id,
+      evidenceBasis:'LEDGER_TRANSACTION',status:inReport?'MATCHED':'OUT_OF_PERIOD',reason:inReport?'OKTO_EXPENSE_CORROBORATION':'CONTEXT_SHIFT_ONLY'});
+    }else items.push({...detail,status:'UNRESOLVED',reason:matches.length?'AMBIGUOUS_MATCH':'OKTO_SOURCE_UNAVAILABLE'});
+    return;
+   }
    if(!time){items.push({...detail,status:'UNRESOLVED',reason:'LINE_TIME_UNREADABLE'});return;}
    // Compare only an explicitly identified face-value total, not fees,
    // settlement, OKTO, or an unqualified prepaid aggregate.
@@ -124,8 +144,8 @@ export function projectAutomaticPaperEvidence({scope,sessions,papers,discovery,s
      return;
     }
    }
-   const candidates=[],eftposBoundaries=[];
-   const explicitEftposTotal=line.kind==='EFTPOS'&&/^(?:ΣΥΝΟΛΟ EFTPOS|EFTPOS TOTAL|TOTAL EFTPOS)$/.test(normalized(line.label).replace(/:$/,''));
+   const candidates=[],cardBoundaries=[];
+   const explicitCardTotal=['POS','EFTPOS'].includes(line.kind)&&[`ΣΥΝΟΛΟ ${line.kind}`,`${line.kind} TOTAL`,`TOTAL ${line.kind}`].includes(normalized(line.label).replace(/:$/,''));
    for(const original of all){
     const session=original.session;
     if(!operatorMatches(extraction.operatorText,session.openedByName))continue;
@@ -138,7 +158,7 @@ export function projectAutomaticPaperEvidence({scope,sessions,papers,discovery,s
      if(['POS','EFTPOS'].includes(line.kind)){
       const field=line.kind==='POS'?'cardSales':'eftposTotal',amount=exactCents(original.automaticSnapshot?.[field]??session[field]);
       if(session.status==='CLOSED'&&sameTime(time,session.closedAt,extraction.documentDate)){
-       if(explicitEftposTotal)eftposBoundaries.push({original,amount});
+       if(explicitCardTotal)cardBoundaries.push({original,amount});
        if(amount!==null&&amount===line.amountCents)candidates.push({original,transactionId:null,evidenceBasis:'SHIFT_TOTAL'});
       }
      }
@@ -147,14 +167,14 @@ export function projectAutomaticPaperEvidence({scope,sessions,papers,discovery,s
      }
     }
    }
-   if(!candidates.length&&eftposBoundaries.length===1){
-    const {original,amount}=eftposBoundaries[0];
+   if(!candidates.length&&cardBoundaries.length===1){
+    const {original,amount}=cardBoundaries[0];
     if(selected.has(original.session.id)&&amount!==null&&Number.isSafeInteger(line.amountCents)&&Number.isSafeInteger(line.amountCents-amount)){
-     items.push({...detail,sessionId:original.session.id,sourceHash:original.sourceHash,evidenceBasis:'SHIFT_TOTAL',recordedAmountCents:amount,status:'UNRESOLVED',reason:'EFTPOS_TOTAL_DIFFERS'});
+     items.push({...detail,sessionId:original.session.id,sourceHash:original.sourceHash,evidenceBasis:'SHIFT_TOTAL',recordedAmountCents:amount,status:'UNRESOLVED',reason:line.kind==='POS'?'POS_TOTAL_DIFFERS':'EFTPOS_TOTAL_DIFFERS'});
      return;
     }
    }
-   if(candidates.length!==1){items.push({...detail,status:'UNRESOLVED',reason:candidates.length||eftposBoundaries.length>1?'AMBIGUOUS_MATCH':'NO_MATCHING_RECORDED_MOVEMENT'});return;}
+   if(candidates.length!==1){items.push({...detail,status:'UNRESOLVED',reason:candidates.length||cardBoundaries.length>1?'AMBIGUOUS_MATCH':'NO_MATCHING_RECORDED_MOVEMENT'});return;}
    const match=candidates[0];
    items.push({...detail,sessionId:match.original.session.id,transactionId:match.transactionId,evidenceBasis:match.evidenceBasis,sourceHash:match.original.sourceHash,status:selected.has(match.original.session.id)?'MATCHED':'OUT_OF_PERIOD',reason:selected.has(match.original.session.id)?'UNIQUE_RECORDED_CORROBORATION':'CONTEXT_SHIFT_ONLY'});
   });

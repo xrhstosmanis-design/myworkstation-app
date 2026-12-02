@@ -12,15 +12,19 @@ test('daily evidence publishes only scoped comparisons, aggregates and pending r
     {sessionId:'main',kind:'EFTPOS',status:'UNRESOLVED',reason:'EFTPOS_TOTAL_DIFFERS',amountCents:2900,recordedAmountCents:3000},
     {sessionId:'main',kind:'PREPAID',status:'UNRESOLVED',reason:'NETLINK_SUBTOTAL_COMPARISON',amountCents:5000,recordedAmountCents:5000},
     {sessionId:'main',kind:'POS',status:'MATCHED',evidenceBasis:'LEDGER_TRANSACTION',amountCents:4000},
+    {sessionId:'main',kind:'BANK_DEPOSIT',status:'MATCHED',evidenceBasis:'LEDGER_TRANSACTION',amountCents:1900},
+    {sessionId:'main',kind:'EXPENSE',status:'MATCHED',evidenceBasis:'LEDGER_TRANSACTION',amountCents:1800},
     {sessionId:null,status:'UNRESOLVED',reason:'DOCUMENT_DATE_UNREADABLE'},
     {sessionId:'outside',kind:'POS',status:'OUT_OF_PERIOD',amountCents:9000}
   ]},netlink,['main']);
   assert.equal(evidence.shifts.length,1);
-  assert.deepEqual(evidence.shifts[0].comparisons.map(row=>row.status),['MATCHED','EFTPOS_TOTAL_DIFFERS','NETLINK_SUBTOTAL_COMPARISON']);
+  assert.deepEqual(evidence.shifts[0].comparisons.map(row=>row.status),['MATCHED','EFTPOS_TOTAL_DIFFERS','NETLINK_SUBTOTAL_COMPARISON','MATCHED','MATCHED']);
   assert.deepEqual(evidence.unassigned,[{reason:'DOCUMENT_DATE_UNREADABLE',count:1}]);
   const text=dailyCashEvidenceText(evidence,{storeName:'LAB',period:{from:'2026-11-17',to:'2026-11-18'},rows:[
     {sessionId:'main',day:'2026-11-18',shiftLabel:'Βραδινή',terminalPos:'MAIN'}
   ]}).join('\n');
+  assert.match(text,/Καταχώριση τραπεζικής κατάθεσης.*συμφωνεί/);
+  assert.match(text,/Κίνηση εξόδου.*συμφωνεί/);
   assert.match(text,/Βραδινή · MAIN/);
   assert.match(text,/Η διασταύρωση των συνημμένων παραμένει σε εκκρεμότητα/);
   assert.match(text,/EFTPOS.*Χρειάζεται έλεγχο με το αναλυτικό/);

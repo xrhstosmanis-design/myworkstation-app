@@ -74,6 +74,10 @@ test('printed POS and EFTPOS shift totals require exact closing date/time and re
  const mismatch=totalSource('EFTPOS',{label:'Σύνολο EFTPOS',amountText:'119,00'});
  const report=project({sessions:new Map([['night',counted]]),papers:[mismatch]});
  assert.equal(report.items[0].reason,'EFTPOS_TOTAL_DIFFERS');
+ const pos=project({sessions:new Map([['night',counted]]),papers:[totalSource('POS',{label:'Σύνολο POS',amountText:'119,00'})]}).items[0];
+ assert.equal(pos.reason,'POS_TOTAL_DIFFERS');
+ assert.equal(pos.sessionId,'night');
+ assert.equal(pos.recordedAmountCents,12000);
  assert.equal(report.items[0].status,'UNRESOLVED');
  assert.equal(report.items[0].sessionId,'night');
  assert.equal(report.items[0].recordedAmountCents,11800);
@@ -189,4 +193,13 @@ test('compares explicit Netlink face value against a unique shift subtotal witho
  assert.equal(result.items[0].status,'UNRESOLVED');
  assert.equal(result.financialAdjustmentCents,0);
  assert.notEqual(project({sessions:new Map([['night',counted]]),papers:[slip('Σύνολο αξίας καρτών OKTO')]}).items[0].reason,'NETLINK_SUBTOTAL_COMPARISON');
+});
+
+test('a provider expense line requires a unique scoped OKTO ledger movement',()=>{
+ const paper={...source,reading:{...reading,extraction:normalizePaper({...raw,lines:[{...raw.lines[0],kind:'PREPAID',label:'Πληρωμή OKTO'}]})}};
+ const transaction={...original.transactions[0],description:'OKTO',paymentMethod:'CASH_SHIFT'};
+ const compare=transactions=>project({sessions:new Map([['night',{...original,transactions}]]),papers:[paper]}).items[0];
+ assert.equal(compare([transaction]).reason,'OKTO_EXPENSE_CORROBORATION');
+ assert.equal(compare([{...transaction,description:'OKTO Netlink'}]).reason,'OKTO_SOURCE_UNAVAILABLE');
+ assert.equal(compare([transaction,{...transaction,id:'other'}]).reason,'AMBIGUOUS_MATCH');
 });
