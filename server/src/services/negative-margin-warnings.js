@@ -1,11 +1,17 @@
+import {Prisma} from "@prisma/client";
 import {readSupplierComparison} from './supplier-comparison-report.js';
 import {inventoryPurchaseUnitCostSql} from '../lib/inventory-purchase-unit-cost.js';
-const cost=inventoryPurchaseUnitCostSql();
+const cost=inventoryPurchaseUnitCostSql(Prisma.sql`margin_cost_audits`);
 export async function readNegativeMarginWarnings(db,{companyId,storeId,page=1,pageSize=30,search='',now=new Date(),financial=false}){
  if(!companyId||!storeId||!Number.isInteger(page)||page<1||page>10000||!Number.isInteger(pageSize)||pageSize<1||pageSize>200||typeof search!=='string'||search.length>120)throw Object.assign(Error('Μη έγκυρο κατάστημα ή φίλτρο.'),{status:400});
  const term=search.trim().toLocaleLowerCase('el-GR');
+ // Read the store audit once instead of rescanning its full history per product.
  const rows=await db.$queryRaw`
- WITH latest AS (
+ WITH margin_cost_audits AS MATERIALIZED (
+ SELECT "id","companyId","storeId","eventType","details","createdAt"
+ FROM "StoreOperatorAudit"
+ WHERE "companyId"=${companyId} AND "storeId"=${storeId} AND "eventType"='PURCHASE_HISTORICAL_COST_CORRECTED'
+ ),latest AS (
  SELECT DISTINCT ON(l."productId") l."id" FROM "PurchaseDocumentLine" l JOIN "PurchaseDocument" d ON d."id"=l."purchaseDocumentId"
  JOIN "StoreProduct" sp ON sp."productId"=l."productId" AND sp."storeId"=${storeId} AND sp."active"=TRUE
  JOIN "Product" p ON p."id"=l."productId" AND p."companyId"=${companyId} AND p."active"=TRUE
