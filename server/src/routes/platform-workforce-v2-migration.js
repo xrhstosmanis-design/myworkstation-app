@@ -2,6 +2,7 @@ import crypto from "crypto";
 import {Router} from "express";
 import {z} from "zod";
 import {prisma} from "../prisma.js";
+import {additionalPosProfiles,existingAdditionalPosLink} from "../services/workforce-pos-account.js";
 import {audit,contextFor,isSuperAdmin,storesForContext} from "./workforce-v2-access.js";
 import {buildWorkforceMigrationPreview,workforceRoleCode} from "../workforce-v2-migration.js";
 
@@ -14,9 +15,12 @@ const previewInput=z.object({
 
 async function loadMigrationPreview(req,context,body){
   const visibleStores=await storesForContext(req,context.company.id),visibleStoreIds=visibleStores.map(item=>item.id);
+  const storeId=body.scope==="STORE"?context.store.id:{in:visibleStoreIds};
+  const linked=await additionalPosProfiles(prisma,context.company.id,body.scope==="STORE"?context.store.id:null);
   const legacyEmployees=await prisma.employee.findMany({
-    where:{store:{companyId:context.company.id},storeId:body.scope==="STORE"?context.store.id:{in:visibleStoreIds},
-      ...(body.includeInactive?{}:{active:true}),...(body.legacyEmployeeIds.length?{id:{in:body.legacyEmployeeIds}}:{})},
+    where:{store:{companyId:context.company.id},storeId,
+      ...(body.includeInactive?{}:{active:true}),id:{notIn:linked.map(row=>row.employeeId),
+        ...(body.legacyEmployeeIds.length?{in:body.legacyEmployeeIds}:{})}},
     include:{store:true,rules:{include:{shiftType:true}}},orderBy:{fullName:"asc"},take:1000
   });
   const [workforceEmployees,roles]=await Promise.all([
@@ -57,6 +61,10 @@ router.post("/apply",async(req,res,next)=>{
     const created=await prisma.$transaction(async tx=>{
       const rows=[];
       for(const row of selectedRows){
+        const [legacy]=await tx.$queryRaw`SELECT "id" FROM "Employee" WHERE "id"=${row.legacy.id} AND "storeId"=${row.legacy.storeId} FOR UPDATE`;
+        if(!legacy||await existingAdditionalPosLink(tx,{companyId:context.company.id,id:row.legacy.storeId},legacy.id)){
+          throw Object.assign(new Error("Η σύνδεση του χειριστή άλλαξε. Δημιούργησε νέα προεπισκόπηση."),{status:409,code:"WORKFORCE_MIGRATION_PREVIEW_STALE"});
+        }
         const roleName=row.roleMapping.role?.name||row.roleMapping.proposedName||"Εργαζόμενος";
         const roleCode=workforceRoleCode(row.roleMapping.role?.code||row.roleMapping.proposedCode||roleName);
         let role=row.roleMapping.role||await tx.workforceRole.findFirst({where:{companyId:context.company.id,OR:[{code:roleCode},{name:{equals:roleName,mode:"insensitive"}}]}});

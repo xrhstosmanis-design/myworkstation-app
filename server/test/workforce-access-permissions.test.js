@@ -1,7 +1,9 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import {readFile} from "node:fs/promises";
 import {registerWorkforceOperatorPermissionRoutes} from "../src/routes/operator-workforce-permissions.js";
 import {createStaffAccount,linkWorkforceStaffAccount} from "../src/services/backoffice-staff-accounts.js";
+import {revokeUnassignedPosSessions,workforcePosPin} from "../src/services/workforce-pos-account.js";
 
 test("Backoffice links an existing account to only one employee and creates no duplicate person",async()=>{
   const owner={id:"owner",tokenType:"BACKOFFICE_USER",role:"OWNER",companyId:"company",sessionId:"session",sessionVersion:1};
@@ -46,14 +48,20 @@ test("Backoffice links an existing account to only one employee and creates no d
 test("POS central editor bounds patches, ignores unlinked stores and preserves other settings",async t=>{
   async function exercise(prisma,execute){
     for(const sql of `
-      CREATE TEMP TABLE "WorkforceEmployee" ("id" text,"companyId" text,"baseStoreId" text,"legacyEmployeeId" text UNIQUE,"active" bool);
-      CREATE TEMP TABLE "Employee" ("id" text,"storeId" text,"active" bool);
-      CREATE TEMP TABLE "StoreOperatorCredential" ("id" text,"employeeId" text,"storeId" text,"companyId" text,"role" text,"displayName" text,"active" bool);
+      CREATE TEMP TABLE "WorkforceEmployee" ("id" text,"companyId" text,"baseStoreId" text,"legacyEmployeeId" text UNIQUE,"active" bool,"fullName" text,"pinHash" text);
+      CREATE TEMP TABLE "WorkforceEmployeeStoreAccess" ("id" text,"employeeId" text,"storeId" text,"active" bool);
+      CREATE TEMP TABLE "Employee" ("id" text,"storeId" text,"active" bool,"fullName" text);
+      CREATE TEMP TABLE "StoreOperatorCredential" ("id" text,"employeeId" text,"storeId" text,"companyId" text,"role" text,"displayName" text,
+        "active" bool DEFAULT true,"pinHash" text,"createdBy" text);
+      CREATE TEMP TABLE "StoreOperatorSession" ("id" text,"operatorId" text,"companyId" text,"storeId" text,"revokedAt" timestamptz);
       CREATE TEMP TABLE "StoreOperatorProfile" ("id" text,"companyId" text,"storeId" text,"employeeId" text,"posAccess" bool,
-        "permissions" jsonb,"backofficeMenu" jsonb,"createdBy" text,"username" text,"updatedAt" timestamptz DEFAULT clock_timestamp(),UNIQUE ("storeId","employeeId"));
-      INSERT INTO "WorkforceEmployee" VALUES ('workforce','company','store','legacy',true),('unlinked','company','store',null,true);
-      INSERT INTO "Employee" VALUES ('legacy','store',true),('other','store',true);
-      INSERT INTO "StoreOperatorCredential" VALUES ('operator','legacy','store','company','MANAGER','Existing',true),('candidate','other','store','company','EMPLOYEE','Candidate',true);
+        "permissions" jsonb DEFAULT '{}',"backofficeMenu" jsonb DEFAULT '{}',"createdBy" text,"username" text,"updatedAt" timestamptz DEFAULT clock_timestamp(),UNIQUE ("storeId","employeeId"));
+      INSERT INTO "WorkforceEmployee" VALUES ('workforce','company','store','legacy',true,'Same employee',null),('unlinked','company','store',null,true,'Other worker',null);
+      INSERT INTO "WorkforceEmployeeStoreAccess" VALUES ('second','workforce','second',true),('third','workforce','third',true);
+      INSERT INTO "Employee" VALUES ('legacy','store',true,'Same employee'),('other','store',true,'Other worker'),('second-employee','second',true,'Same employee');
+      INSERT INTO "StoreOperatorCredential" ("id","employeeId","storeId","companyId","role","displayName","pinHash") VALUES
+        ('operator','legacy','store','company','MANAGER','Existing','base-v1'),('candidate','other','store','company','EMPLOYEE','Candidate',null),
+        ('second-operator','second-employee','second','company','MANAGER','Existing at second','local-pin');
       INSERT INTO "StoreOperatorProfile" ("id","companyId","storeId","employeeId","posAccess","permissions","backofficeMenu","username")
         VALUES ('profile','company','store','legacy',true,'{"cash":true,"retainedFlag":true}','{"orders":true,"otherMenu":false}','original');
     `.split(";").map(s=>s.trim()).filter(Boolean))await execute(sql);
@@ -65,10 +73,15 @@ test("POS central editor bounds patches, ignores unlinked stores and preserves o
     });
     const runtime={...prisma,$transaction:fn=>prisma.$transaction(tx=>fn({
       $queryRaw:tx.$queryRaw.bind(tx),$executeRaw:tx.$executeRaw.bind(tx),workforceEmployee:workforceEmployee(tx),
+      employee:{create:async({data})=>{
+        const id="activated-employee";
+        await tx.$executeRaw`INSERT INTO "Employee" VALUES (${id},${data.storeId},true,${data.fullName})`;
+        return {id};
+      }},
     }))};
     const handlers={},audits=[];
     const capture=method=>(path,handler)=>{handlers[method]=handler;};
-    registerWorkforceOperatorPermissionRoutes({get:capture("GET"),put:capture("PUT"),patch:capture("PATCH")},{
+    registerWorkforceOperatorPermissionRoutes({get:capture("GET"),put:capture("PUT"),patch:capture("PATCH"),post:capture("POST")},{
       prisma:runtime,route:handler=>async(req,res)=>{
         try{await handler(req,res);}catch(e){if(!e.status&&e.name!=="ZodError")throw e;res.status(e.status??400).json({error:e.message});}
       },scopedStore:async(req,id)=>({id,companyId:req.user.companyId}),audit:async event=>audits.push(event),
@@ -99,6 +112,48 @@ test("POS central editor bounds patches, ignores unlinked stores and preserves o
     assert.deepEqual(profile,[{employeeId:"legacy",username:"original",permissions:{cash:true,retainedFlag:true,supplierComparisonPos:true},backofficeMenu:{orders:false,otherMenu:false}}]);
     assert.deepEqual(audits.map(event=>[event.operatorId,event.eventType]),
       [["operator","WORKFORCE_POS_RIGHTS_UPDATED"],["candidate","WORKFORCE_POS_OPERATOR_LINKED"]]);
+
+    const second={...base.params,storeId:"second"},third={...base.params,storeId:"third"};
+    assert.equal((await send("GET",{params:second})).body.canActivate,true);
+    assert.equal((await send("POST",{params:second})).code,409,"same-name record requires explicit selection");
+    assert.equal((await send("PUT",{params:second,body:{operatorId:"second-operator"}})).body.role,"MANAGER");
+    assert.deepEqual(await workforcePosPin(prisma,{employeeId:"second-employee",companyId:"company",storeId:"second",pinHash:"local-pin"}),
+      {allowed:true,pinHash:"local-pin"});
+    const activated=(await send("POST",{params:third})).body;
+    assert.equal(activated.linked,true);
+    assert.equal(activated.role,"EMPLOYEE");
+    assert.equal(activated.posAccess,false);
+    assert.deepEqual(activated.permissions,{});
+    assert.deepEqual((await send("POST",{params:third})).body,activated);
+    const thirdPatch={revision:activated.revision,posAccess:true,permissions:{inventoryPos:true},backofficeMenu:{}};
+    assert.deepEqual((await send("PATCH",{params:third,body:thirdPatch})).body.permissions,{inventoryPos:true});
+    assert.deepEqual((await send("GET")).body.permissions,{cash:true,supplierComparisonPos:true});
+    const thirdLogin={employeeId:"activated-employee",companyId:"company",storeId:"third",pinHash:null};
+    assert.deepEqual(await workforcePosPin(prisma,thirdLogin),{allowed:true,pinHash:"base-v1"});
+    const auth=await readFile(new URL("../src/middleware/auth.js",import.meta.url),"utf8");
+    const start=auth.indexOf('(NOT COALESCE(p."permissions"?\'workforcePosLink\',false) OR EXISTS');
+    const end=auth.indexOf('AS "workforceStoreAllowed"',start)+'AS "workforceStoreAllowed"'.length;
+    assert.ok(start>=0&&end>start,"live operator authentication must include store membership");
+    const liveGate=()=>execute(`INSERT INTO "GateAssertion"
+      SELECT ${auth.slice(start,end)} FROM "StoreOperatorCredential" c
+      LEFT JOIN "StoreOperatorProfile" p ON p."employeeId"=c."employeeId" AND p."companyId"=c."companyId" AND p."storeId"=c."storeId"
+      WHERE c."employeeId"='activated-employee'`);
+    // Both database adapters use the same SELECT expression as the session middleware.
+    await execute(`CREATE TEMP TABLE "GateAssertion" ("workforceStoreAllowed" bool)`);
+    await liveGate();
+    await execute(`UPDATE "StoreOperatorCredential" SET "pinHash"='base-v2' WHERE "id"='operator'`);
+    assert.deepEqual(await workforcePosPin(prisma,thirdLogin),{allowed:true,pinHash:"base-v2"});
+    await execute(`INSERT INTO "StoreOperatorSession" SELECT "id","id","companyId","storeId",NULL FROM "StoreOperatorCredential"`);
+    await execute(`UPDATE "WorkforceEmployeeStoreAccess" SET "active"=false WHERE "id"='third'`);
+    await revokeUnassignedPosSessions(prisma,"company","workforce");
+    await liveGate();
+    assert.deepEqual(await prisma.$queryRaw`SELECT "workforceStoreAllowed" FROM "GateAssertion" ORDER BY "workforceStoreAllowed"`,
+      [{workforceStoreAllowed:false},{workforceStoreAllowed:true}]);
+    assert.equal((await workforcePosPin(prisma,thirdLogin)).allowed,false);
+    assert.equal((await send("GET",{params:third})).body.linked,false);
+    assert.equal((await send("POST",{params:third})).code,404);
+    const revoked=await prisma.$queryRaw`SELECT "storeId" FROM "StoreOperatorSession" WHERE "revokedAt" IS NOT NULL`;
+    assert.deepEqual(revoked,[{storeId:"third"}]);
   }
   if(process.env.DATABASE_URL){
     const url=new URL(process.env.DATABASE_URL);

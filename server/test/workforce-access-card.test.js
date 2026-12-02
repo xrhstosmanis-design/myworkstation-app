@@ -20,9 +20,11 @@ test("one employee card edits the linked POS profile and the linked Backoffice a
   const React=await import("react"),{createRoot}=await import("react-dom/client"),{act}=React;
   const root=createRoot(document.querySelector("#root")),calls=[];
   const store={id:"store",name:"Κατάστημα βάσης"};
-  const employee={id:"employee",fullName:"Υπάλληλος δοκιμής",baseStoreId:store.id,storeAccess:[]};
+  const second={id:"second",name:"Δεύτερο κατάστημα"};
+  const employee={id:"employee",fullName:"Υπάλληλος δοκιμής",baseStoreId:store.id,storeAccess:[{storeId:second.id,active:true}]};
   const account={id:"staff",username:"staff.demo",fullName:employee.fullName,active:true,revision:1,grants:[]};
   const posPath="/api/operator-management/stores/store/workforce-employees/employee/permissions";
+  const secondPath=posPath.replace("/stores/store/","/stores/second/");
   const staffPath="/api/backoffice-staff/admin?workforceEmployeeId=employee";
   const request=async(path,options={})=>{
     const body=options.body&&JSON.parse(options.body);
@@ -30,6 +32,9 @@ test("one employee card edits the linked POS profile and the linked Backoffice a
     if(path===staffPath)return {companyId:"company",workforce:{id:"employee",hasLinkedIdentity:true,linkableAccounts:[]},accounts:[account],stores:[store]};
     if(path===posPath)return {linked:true,posAccess:true,operatorActive:true,role:"EMPLOYEE",revision:body?"v2":"v1",
       permissions:{cash:true,...body?.permissions},backofficeMenu:{orders:true}};
+    if(path===secondPath)return {linked:false,canActivate:true,linkableOperators:[]};
+    if(path===secondPath+"/activate")return {linked:true,posAccess:false,operatorActive:true,role:"EMPLOYEE",revision:"second-v1",
+      permissions:{},backofficeMenu:{}};
     if(path==="/api/backoffice-staff/admin/accounts/staff"){account.revision++;account.grants=body.grants;return {id:"staff",revision:account.revision};}
     assert.fail("Unexpected path "+path);
   };
@@ -37,16 +42,22 @@ test("one employee card edits the linked POS profile and the linked Backoffice a
   const checkbox=text=>[...document.querySelectorAll("label")].find(node=>node.textContent.trim()===text)?.querySelector("input");
   const click=node=>act(async()=>{assert.ok(node);node.click();});
   try{
-    await act(async()=>{root.render(React.createElement(module.exports.default,{employee,stores:[store,{id:"foreign",name:"Άλλο κατάστημα"}],
+    await act(async()=>{root.render(React.createElement(module.exports.default,{employee,stores:[store,second,{id:"foreign",name:"Άλλο κατάστημα"}],
       currentStoreId:"store",request,capabilities:{posSupplierComparisonManagement:true,backofficeStaffManagement:true},onClose(){}}));});
     assert.match(document.querySelector("dialog[open]").textContent,/Υπάλληλος δοκιμής/);
-    assert.equal(document.querySelector('section[aria-label="Δικαιώματα POS"] select').options.length,1);
+    const select=document.querySelector('section[aria-label="Δικαιώματα POS"] select');
+    assert.deepEqual([...select.options].map(option=>option.value),["store","second"]);
     assert.equal(checkbox("Μετρητά").checked,true);
     assert.equal(checkbox("Παραγγελίες (Τιμολόγια / Παραλαβές στο PoS)").checked,true);
     await click(checkbox("Σύγκριση προμηθευτών στο POS"));
     await click(button("Αποθήκευση δικαιωμάτων POS"));
     assert.deepEqual(calls.find(x=>x.method==="PATCH"),{path:posPath,method:"PATCH",
       body:{revision:"v1",posAccess:true,permissions:{supplierComparisonPos:true},backofficeMenu:{}}});
+    await act(async()=>{select.value="second";select.dispatchEvent(new dom.window.Event("change",{bubbles:true}));});
+    await click(button("Προσθήκη POS για το κατάστημα"));
+    assert.equal(checkbox("Μετρητά").checked,false);
+    assert.equal(checkbox("Πρόσβαση στις πωλήσεις POS").checked,false);
+    assert.deepEqual(calls.find(x=>x.method==="POST"),{path:secondPath+"/activate",method:"POST",body:{}});
     await click(button("Backoffice"));
     assert.equal(document.querySelector('section[aria-label="Δικαιώματα POS"]').hidden,true);
     await click(button("Δικαιώματα / Απενεργοποίηση"));

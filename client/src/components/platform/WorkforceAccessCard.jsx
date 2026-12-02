@@ -38,6 +38,14 @@ function PosPermissions({request,employeeId,storeId}){
       setProfile(current);setDraft({posAccess:current.posAccess,permissions:{},backofficeMenu:{}});
     }catch(error){setError(error.message)}finally{setBusy(false)}
   }
+  async function activate(){
+    setBusy(true);setError("");setSaved(false);
+    try {
+      const current=await request(`${path}/activate`,{method:"POST",body:"{}"});
+      if(!current?.linked)throw Error("Η προσθήκη του καταστήματος δεν επιβεβαιώθηκε.");
+      setProfile(current);setDraft({posAccess:current.posAccess,permissions:{},backofficeMenu:{}});
+    }catch(error){setError(error.message)}finally{setBusy(false)}
+  }
   if(!profile)return error?<p role="alert">{error}</p>:<p role="status">Φόρτωση δικαιωμάτων POS…</p>;
   if(!profile.linked)return <>
     <p>Δεν υπάρχει συνδεδεμένος χειριστής POS για το επιλεγμένο κατάστημα.</p>
@@ -51,6 +59,7 @@ function PosPermissions({request,employeeId,storeId}){
       </select></label>
       <button type="submit" disabled={!operatorId||busy}>Σύνδεση υπάρχοντος χειριστή</button>
     </form>}
+    {profile.canActivate&&<button type="button" disabled={busy} onClick={activate}>Προσθήκη POS για το κατάστημα</button>}
   </>;
   const changed=profile.posAccess!==draft.posAccess||Object.keys(draft.permissions).length||Object.keys(draft.backofficeMenu).length;
   const checkbox=([key,label],group)=>(
