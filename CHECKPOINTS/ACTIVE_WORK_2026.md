@@ -1647,3 +1647,5 @@ Owner /root, branch feat/financial-slow-stock-20261201, issue #4414. Explicit ow
 ## 02/12/2026 — Νο 30 · Προηγμένες Αναλύσεις Προσφορών
 
 Ανάθεση OFFERS_ADVANCED για υλοποίηση και δοκιμή στο LAB. [Πεδίο και δοκιμές](CHANGES/2026-12-02-optional-advanced-promotion-analysis-claim.md).
+
+Πρώτη υλοποίηση προβολής και εξαγωγών. [Καταγραφή και εκκρεμής αποδοχή](CHANGES/2026-12-02-optional-advanced-promotion-analysis.md).

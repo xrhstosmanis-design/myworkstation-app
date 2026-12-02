@@ -9,6 +9,7 @@ import OrderSuggestionsPanel from "./OrderSuggestionsPanel.jsx";
 import LowValueProductsPanel from "./LowValueProductsPanel.jsx";
 import RecipeManagementPanel from "./RecipeManagementPanel.jsx";
 import AdvancedSalesAnalytics from "./AdvancedSalesAnalytics.jsx";
+import AdvancedPromotionAnalytics from "./AdvancedPromotionAnalytics.jsx";
 import AttendanceManagementPanel from "./AttendanceManagementPanel.jsx";
 import DispatchProviderPanel from "./DispatchProviderPanel.jsx";
 import ConnectorObserverPanel from "./ConnectorObserverPanel.jsx";
@@ -88,6 +89,7 @@ export default function CommerceHub({api,stores=[],activeStoreId="",initialTab="
   useEffect(()=>{let current=true;setNetlinkRecoveryAccess({storeId:null,available:false});if(storeId&&stores.some(s=>s.id===storeId))api(`/api/netlink/status?${new URLSearchParams({storeId})}`).then(()=>{if(current)setNetlinkRecoveryAccess({storeId,available:true})}).catch(()=>{});return()=>{current=false}},[api,storeId]);
   const active=new Set(activeModules);
   const lowValueCompanyAccess=active.has("LOW_VALUE_PRODUCTS");
+  const promotionAnalyticsStore = active.has("OFFERS_ADVANCED") ? stores.find(store => store.id === storeId) : null;
   const canReadLowValue=Boolean(storeId)&&lowValueAccessStoreId===storeId;
 
   useEffect(()=>{const preferred=stores.find(store=>store.id===activeStoreId)?.id||stores[0]?.id||"";if(preferred&&storeId!==preferred)setStoreId(preferred)},[stores,activeStoreId]);
@@ -228,6 +230,7 @@ export default function CommerceHub({api,stores=[],activeStoreId="",initialTab="
         <button disabled={!canReadLowValue} className={tab==="lowValue"?"active":""} onClick={()=>setTab("lowValue")}>Προϊόντα Χαμηλής Απόδοσης</button>
         
         <button disabled={!active.has("SALES_ANALYTICS")} className={`${tab==="analytics"?"active":""} ${!active.has("SALES_ANALYTICS")?"locked":""}`} onClick={()=>setTab("analytics")}><BarChart3/> Αναλυτική</button>
+        {promotionAnalyticsStore && <button type="button" className={tab==="promotionAnalytics"?"active":""} onClick={()=>setTab("promotionAnalytics")}>Προηγμένες αναλύσεις προσφορών</button>}
         <button disabled={!active.has("SHIFT_HANDOVER")} className={`${tab==="handover"?"active":""} ${!active.has("SHIFT_HANDOVER")?"locked":""}`} onClick={()=>setTab("handover")}><ClipboardCheck/> Παράδοση</button>
         <button disabled={!active.has("PENDING_CENTER")} className={`${tab==="pending"?"active":""} ${!active.has("PENDING_CENTER")?"locked":""}`} onClick={()=>setTab("pending")}><ClipboardList/> Κέντρο Εκκρεμοτήτων</button>
         <button disabled={!active.has("DOCUMENTS")} className={`${tab==="documents"?"active":""} ${!active.has("DOCUMENTS")?"locked":""}`} onClick={()=>setTab("documents")}><Files/> Θυρίδα Τιμολογίων</button>
@@ -267,6 +270,7 @@ export default function CommerceHub({api,stores=[],activeStoreId="",initialTab="
       <footer>{(posLayout.buttons||[]).filter(button=>button.visible).map(button=><button style={{background:button.color,color:String(button.color).toLowerCase()==="#ffffff"?"#173f34":"#fff"}} key={button.id} disabled={(button.action==="CASH"||button.action==="CARD")&&!cart.length} onClick={()=>runPosAction(button.action)}>{button.label}</button>)}<div className="store-pos-total"><span>ΣΥΝΟΛΟ</span><b>{money(cartTotal)}</b></div></footer>
     </div></>}
 
+    {tab==="promotionAnalytics" && promotionAnalyticsStore && <AdvancedPromotionAnalytics key={promotionAnalyticsStore.id} api={api} storeId={promotionAnalyticsStore.id} storeName={promotionAnalyticsStore.name}/>}
     {tab==="analytics"&&<AdvancedSalesAnalytics api={api} stores={stores} initialStoreId={storeId}/>}
     {tab==="invoiceMonthAudit"&&active.has("INVENTORY")&&<MonthlyInvoiceAuditPanel key={activeStoreId} api={api} storeId={stores.find(store=>store.id===activeStoreId)?.id||""} storeName={stores.find(store=>store.id===activeStoreId)?.name||""} onOpenInvoiceOrder={detail=>{if(!detail?.orderId||!activeStoreId||detail.storeId!==activeStoreId||!stores.some(store=>store.id===activeStoreId))return;const target={...detail,storeId:activeStoreId,navigationOnly:true,readOnly:true,monthlyAudit:true};if(onOpenInvoiceOrder){onOpenInvoiceOrder(target);return}commerceRoot.current?.dispatchEvent(new window.CustomEvent("purchase-orders:open",{bubbles:true,detail:target}))}}/>}
     {tab==="monthlyInventoryCapture"&&active.has("INVENTORY")&&<MonthlyInventoryCapturePanel api={api} storeId={stores.find(store=>store.id===activeStoreId)?.id||""} storeName={stores.find(store=>store.id===activeStoreId)?.name||""}/>}
