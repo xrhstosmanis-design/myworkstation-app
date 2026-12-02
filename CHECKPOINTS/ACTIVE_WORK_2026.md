@@ -1593,3 +1593,8 @@ Owner /root, branch feat/financial-slow-stock-20261201, issue #4414. Explicit ow
 ## 02/12/2026 — FINANCIAL-SLOW-STOCK-01 · Τελευταία αγορά στο αυτόματο μηνιαίο email
 
 Συνέχεια #4414. [Καταγραφή](CHANGES/2026-12-02-slow-stock-monthly-last-purchase.md).
+
+
+### 02/12/2026 — Αυτόματη ενημέρωση υπολοίπων πληρωμών
+
+[PR #4442](https://github.com/xrhstosmanis-design/myworkstation-app/pull/4442) · Σημείο 13. Στη Διαδόχου ο υπολογισμός μόνο για ανάγνωση συμφώνησε με το CSV του Μαντζίλα (10 κινήσεις, 5.600,00 €). Εκκρεμούν CI, LAB και εγκατάσταση. [Checkpoint](CHANGES/2026-12-02-post-recorded-payments.md).
