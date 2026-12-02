@@ -212,11 +212,13 @@ export function createBackofficeStaffRouter({db,authenticate,issueSession,reposi
     if(stores.length>100)throw staffError(503,'STAFF_LIMIT');
     await authorizeStaffAdmin(db,req.user);
     if(companyInstalled&&(!await isBackofficeCompanyInstalled(db)||companyPolicies.length!==accounts.length||accounts.some(a=>!companyPolicies.some(p=>p.userId===a.id&&p.revision===a.revision))))throw staffError(409,'STAFF_STALE');
-    const candidates=employee&&!employee.userId
+    const legacyOnly=!employee&&req.query.legacyUnlinked==="1";
+    const linkedRows=(legacyOnly||employee&&!employee.userId)
       ?await db.workforceEmployee.findMany({where:{userId:{in:accounts.map(a=>a.id)}},select:{userId:true}})
       :[];
-    const linked=new Set(candidates.map(row=>row.userId));
-    const exposedAccounts=employee?accounts.filter(a=>a.id===employee.userId):accounts;
+    const linked=new Set(linkedRows.map(row=>row.userId));
+    const exposedAccounts=employee?accounts.filter(a=>a.id===employee.userId):
+      legacyOnly?accounts.filter(a=>!linked.has(a.id)):accounts;
     res.json({companyId:req.user.companyId,canEditPosPermissionCeiling,canEditBackofficeReadDelegationCeiling:canEditPosPermissionCeiling,
       accounts:exposedAccounts.map(a=>({...a,grants:visibleGrants.filter(g=>g.userId===a.id),...(companyInstalled?{companyCapabilities:companyPolicies.find(p=>p.userId===a.id).companyCapabilities}:{})})),
       stores,profiles:staffProfiles,...(companyInstalled?{companyAuthority:companyAuthorityDescription()}:{}),

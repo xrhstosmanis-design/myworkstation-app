@@ -127,6 +127,12 @@ export async function readOperatorProfileRows(companyId,storeId,{db=prisma}={}){
 router.get("/stores/:storeId/operators",route(async(req,res)=>{
   const store=await scopedStore(req,req.params.storeId);
   const rows=await readOperatorProfileRows(store.companyId,store.id);
+  if(req.query.legacyUnlinked==="1"){
+    const links=await prisma.workforceEmployee.findMany({where:{companyId:store.companyId,baseStoreId:store.id,legacyEmployeeId:{in:rows.map(row=>row.employeeId)}},
+      select:{legacyEmployeeId:true}});
+    const linked=new Set(links.map(row=>row.legacyEmployeeId));
+    return res.json({store:{id:store.id,name:store.name},operators:rows.filter(row=>!linked.has(row.employeeId))});
+  }
   res.json({store:{id:store.id,name:store.name},operators:rows});
 }));
 

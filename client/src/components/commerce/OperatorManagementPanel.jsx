@@ -23,8 +23,8 @@ export default function OperatorManagementPanel({api,store,onClose,legacyMainten
   const [data,setData]=useState(null),[loading,setLoading]=useState(true),[error,setError]=useState(""),[message,setMessage]=useState("");
   const [q,setQ]=useState(""),[onlyActive,setOnlyActive]=useState(true),[selected,setSelected]=useState("");
   const [modal,setModal]=useState(null),[tab,setTab]=useState("details"),[draft,setDraft]=useState(null),[busy,setBusy]=useState(false);
-  const load=async()=>{setLoading(true);setError("");try{setData(await api(`/api/operator-management/stores/${store.id}/operators`))}catch(e){setError(e.message)}finally{setLoading(false)}};
-  useEffect(()=>{load()},[store.id]);
+  const load=async()=>{setLoading(true);setError("");try{setData(await api(`/api/operator-management/stores/${store.id}/operators${legacyMaintenance?"?legacyUnlinked=1":""}`))}catch(e){setError(e.message)}finally{setLoading(false)}};
+  useEffect(()=>{load()},[store.id,legacyMaintenance]);
   const rows=useMemo(()=>{
     return (data?.operators||[]).filter(r=>(!onlyActive||r.active)&&matchesGreekSearch(q,[r.username,r.userEmail,r.employeeEmail,r.displayName,r.role,r.stationPhone,r.mobilePhone,r.employeePhone]));
   },[data,q,onlyActive]);
@@ -56,7 +56,7 @@ export default function OperatorManagementPanel({api,store,onClose,legacyMainten
         </button>)}
         {!rows.length&&<div className="om-empty">Δεν βρέθηκαν χειριστές με τα φίλτρα που επέλεξες.</div>}
       </div></div>}
-      <footer className="om-footer"><button onClick={onClose}><X/>Κλείσιμο</button>{!legacyMaintenance&&<button className="primary" onClick={openNew}><Plus/>Νέα εγγραφή</button>}<button onClick={load}><RefreshCw/>Ανανέωση</button><button onClick={copyAthenaPermissions} disabled={busy}>Ίδια δικαιώματα με Αθηνά</button><button onClick={printPin}><Printer/>Εκτύπωση PIN</button><span className="spacer"/><label>Μόνο οι ενεργοί χειριστές <input type="checkbox" checked={onlyActive} onChange={e=>setOnlyActive(e.target.checked)}/><i>{onlyActive?"ΝΑΙ":"ΟΧΙ"}</i></label></footer>
+      <footer className="om-footer"><button onClick={onClose}><X/>Κλείσιμο</button>{!legacyMaintenance&&<button className="primary" onClick={openNew}><Plus/>Νέα εγγραφή</button>}<button onClick={load}><RefreshCw/>Ανανέωση</button>{!legacyMaintenance&&<button onClick={copyAthenaPermissions} disabled={busy}>Ίδια δικαιώματα με Αθηνά</button>}<button onClick={printPin}><Printer/>Εκτύπωση PIN</button><span className="spacer"/><label>Μόνο οι ενεργοί χειριστές <input type="checkbox" checked={onlyActive} onChange={e=>setOnlyActive(e.target.checked)}/><i>{onlyActive?"ΝΑΙ":"ΟΧΙ"}</i></label></footer>
     </section>
 
     {modal==="edit"&&draft&&<div className="om-modal-overlay"><div className="om-modal wide">

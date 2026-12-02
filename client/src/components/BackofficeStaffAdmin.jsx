@@ -40,7 +40,8 @@ export default function BackofficeStaffAdmin({api,workforceEmployeeId,legacyMain
     const id=++sequence.current;
     setData(null);
     try{
-      const path=workforcePath?`/api/backoffice-staff/admin?workforceEmployeeId=${encodeURIComponent(workforceEmployeeId)}`:'/api/backoffice-staff/admin';
+      const path=workforcePath?`/api/backoffice-staff/admin?workforceEmployeeId=${encodeURIComponent(workforceEmployeeId)}`:
+        legacyMaintenance?'/api/backoffice-staff/admin?legacyUnlinked=1':'/api/backoffice-staff/admin';
       const result=await api(path);
       if(id!==sequence.current)return null;
       if(workforcePath&&result.workforce?.id!==workforceEmployeeId)throw Error('Δεν επιβεβαιώθηκε η καρτέλα εργαζομένου.');
@@ -48,7 +49,7 @@ export default function BackofficeStaffAdmin({api,workforceEmployeeId,legacyMain
       return result;
     }catch(e){if(id===sequence.current)setError(e.message);return null}
   };
-  useEffect(()=>{setCeilingAccount(null);load();return()=>{sequence.current++}},[api,workforceEmployeeId]);
+  useEffect(()=>{setCeilingAccount(null);load();return()=>{sequence.current++}},[api,workforceEmployeeId,legacyMaintenance]);
   const linkAccount=async event=>{
     event.preventDefault();
     const account=data?.workforce?.linkableAccounts.find(item=>item.id===linkAccountId);
@@ -98,7 +99,7 @@ export default function BackofficeStaffAdmin({api,workforceEmployeeId,legacyMain
   };
   return <section className={workforcePath?"staff-panel":"panel staff-panel"}>
     <h2>{workforcePath?"Πρόσβαση Backoffice":legacyMaintenance?"Συντήρηση παλαιών προφίλ":"Χειριστές και δικαιώματα"}</h2>
-    {!workforcePath&&<><p>{legacyMaintenance?"Οι νέοι εργαζόμενοι καταχωρίζονται από την καρτέλα Εργαζόμενοι.":"Δημιούργησε χειριστή, επίλεξε τα καταστήματά του και όρισε ξεχωριστά τι βλέπει και τι κάνει σε καθένα."}</p>
+    {!workforcePath&&<><p>{legacyMaintenance?"Εδώ εμφανίζονται προφίλ που περιμένουν σύνδεση με καρτέλα εργαζομένου.":"Δημιούργησε χειριστή, επίλεξε τα καταστήματά του και όρισε ξεχωριστά τι βλέπει και τι κάνει σε καθένα."}</p>
     <nav className="staff-actions" aria-label="Τύπος πρόσβασης χειριστή"><button type="button" aria-pressed={area==='BACKOFFICE'} onClick={()=>setArea('BACKOFFICE')}>Πρόσβαση BackOffice</button><button type="button" aria-pressed={area==='POS'} onClick={()=>setArea('POS')}>Χειριστές POS</button></nav></>}
     {area==='POS'&&<section aria-label="Δικαιώματα χειριστών POS"><label>Κατάστημα POS<select value={posStoreId} onChange={e=>setPosStoreId(e.target.value)}><option value="">Επίλεξε κατάστημα</option>{data?.stores.map(s=><option key={s.id} value={s.id}>{s.name}</option>)}</select></label>{posStoreId&&data?.stores.some(s=>s.id===posStoreId)&&<React.Suspense fallback={<p role="status">Φόρτωση χειριστών…</p>}><OperatorManagementPanel key={posStoreId} api={api} legacyMaintenance={legacyMaintenance} store={data.stores.find(s=>s.id===posStoreId)} onClose={()=>setPosStoreId('')}/></React.Suspense>}</section>}
     <div hidden={area!=='BACKOFFICE'}>
