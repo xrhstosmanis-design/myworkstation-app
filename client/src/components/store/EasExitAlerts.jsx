@@ -8,7 +8,7 @@ const resolutions = {
 };
 
 const alarmTime = value => new Intl.DateTimeFormat("el-GR", {
-  dateStyle: "short", timeStyle: "medium", timeZone: "Europe/Athens",
+  dateStyle: "short", timeStyle: "medium", timeZone: "Europe/Athens", hourCycle: "h23",
 }).format(new Date(value));
 
 const endpoint = storeId => `/api/eas/stores/${encodeURIComponent(storeId)}`;
