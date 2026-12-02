@@ -436,7 +436,6 @@ router.post("/:orderId/assistant-line-transfer",async(req,res,next)=>{try{
   const body=assistantTransferSchema.parse(req.body);
   const found=await order(req.user.companyId,req.params.orderId);
   if(!found||(req.posPurchaseOrderAccess&&req.posPurchaseOrderAccess.storeId!==found.storeId))throw purchaseBatchError(404,"Δεν βρέθηκε το πρόχειρο.");
-  if(req.user.staffAccess===true&&body.additions.some(line=>!line.productId))throw purchaseBatchError(403,"Οι νέες γραμμές χρειάζονται αντιστοίχιση προϊόντος.");
   editable(found);
   const changed=await prisma.$transaction(async tx=>{
     if(req.user.staffAccess===true){
@@ -467,7 +466,11 @@ router.post("/:orderId/assistant-line-transfer",async(req,res,next)=>{try{
     }
     for(const {id,patch} of body.updates)await patchPurchaseLine(tx,req,found,byId.get(id),patch);
     const added=[];
-    for(const line of body.additions)added.push(await addPurchaseLine(tx,req,found,line));
+    for(const line of body.additions){
+      const created=await addPurchaseLine(tx,req,found,line);
+      if(!line.productId)await tx.$executeRaw`UPDATE "PurchaseOrderLine" SET "resolutionStatus"='UNRESOLVED' WHERE "id"=${created.id}`;
+      added.push(created);
+    }
     for(const id of body.deletions)await deletePurchaseLine(tx,req,found,byId.get(id));
     return {count:editedIds.length+added.length,addedIds:added.map(line=>line.id)};
   },{timeout:30000});

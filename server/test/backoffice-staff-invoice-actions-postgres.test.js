@@ -95,6 +95,18 @@ test('native delegated invoice metadata and canonical approval preserve one post
   const savedTransfer=await invoke(transferLines,'invoices.edit',{...payload,additions:[],updates:[{id:'line-pos',patch:{description:'Reviewed store-only line'}}]});
   assert.ifError(savedTransfer.failure);
   assert.equal(savedTransfer.result.count,1);
+  const draftSnapshot=async()=>(await rowSnapshot()).map(row=>({id:row.id,updatedAt:row.updatedAt.toISOString()}));
+  await db.$executeRawUnsafe('ALTER TABLE "PurchaseOrderLine" ADD COLUMN IF NOT EXISTS "initialUnitCost" numeric');
+  const unmatched=await invoke(transferLines,'invoices.edit',{...payload,snapshot:await draftSnapshot(),updates:[],
+    additions:[{description:'Reviewed unmatched product',supplierCode:'MANUAL-5',quantity:1,unitCost:5.5,vatRate:13}]});
+  assert.ifError(unmatched.failure);
+  assert.equal(unmatched.result.count,1);
+  const [unmatchedId]=unmatched.result.addedIds;
+  assert.deepEqual(await db.$queryRaw`SELECT "orderId","productId","resolutionStatus","supplierCode" FROM "PurchaseOrderLine" WHERE "id"=${unmatchedId}`,
+    [{orderId:'pos',productId:null,resolutionStatus:'UNRESOLVED',supplierCode:'MANUAL-5'}]);
+  assert.equal(await f.snapshot(),beforeApproval);
+  const cleanup=await invoke(transferLines,'invoices.edit',{...payload,snapshot:await draftSnapshot(),updates:[],additions:[],deletions:[unmatchedId]});
+  assert.ifError(cleanup.failure);
   const handlers={},router={use:()=>{},post:()=>{},delete:()=>{},patch:(path,h)=>handlers[path]=h};
   await installPurchaseAlertFixture(db);
   const posting=(await readFile(new URL('../src/routes/purchase-order-posting-guard.js',import.meta.url),'utf8')).replace(/^import .*;\n/gm,'').replace('export default router;','return router;');
