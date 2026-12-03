@@ -23,7 +23,7 @@ test("DECAF modifier substitutes espresso beans rather than adding a second coff
 
 test("extra espresso dose follows the actual bean type including decaf",()=>{
   assert.match(preparation,/extra_modifier_id IS NOT NULL AND coffee_base_ingredient_id IS NOT NULL/);
-  assert.match(preparation,/consume_qty:=product_qty\*9/);
+  assert.match(preparation,/mws_preparation_stock_quantity\(coffee_base_ingredient_id, NEW\."companyId", product_qty\*9, 'GR'\)/);
   assert.match(defaults,/await set\("EXTRA","EXTRA ΔΟΣΗ",ingredientSku\.beans,9,"GR"\)/);
 });
 
