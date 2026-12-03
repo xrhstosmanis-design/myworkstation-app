@@ -153,7 +153,16 @@ export default function CommerceHub({api,stores=[],activeStoreId="",initialTab="
     if(tab==="ai")loadAi().catch(e=>setError(e.message));
   },[tab,storeId,activeModules.join("|")]);
 
-  const statusModules=useMemo(()=>catalog.filter(m=>["INVENTORY","SALES_ANALYTICS","SHIFT_HANDOVER","STORE_CHAT","PENDING_CENTER","AI_READER","DOCUMENTS","ATTENDANCE","CONNECTOR_RBS","REMOTE_SUPPORT","VIDEO_EVENTS"].includes(m.key)),[catalog]);
+  const [priceCheckerAccess,setPriceCheckerAccess]=useState(null);
+  useEffect(()=>{
+    let current=true;
+    setPriceCheckerAccess(null);
+    if(storeId)api(`/api/price-checker/stores/${encodeURIComponent(storeId)}/devices`)
+      .then(()=>{if(current)setPriceCheckerAccess({storeId,active:true})})
+      .catch(()=>{if(current)setPriceCheckerAccess({storeId,active:false})});
+    return()=>{current=false};
+  },[api,storeId,catalog]);
+  const statusModules=useMemo(()=>catalog.filter(m=>["INVENTORY","SALES_ANALYTICS","SHIFT_HANDOVER","STORE_CHAT","PENDING_CENTER","AI_READER","DOCUMENTS","ATTENDANCE","CONNECTOR_RBS","REMOTE_SUPPORT","VIDEO_EVENTS"].includes(m.key)),[catalog]).concat(storeId?[{key:"PRICE_CHECKER",name:"Price Checker",description:"Έλεγχος τιμών με barcode",commercialReady:true,active:priceCheckerAccess?.storeId===storeId&&priceCheckerAccess.active}]:[]);
   const moduleVisuals={
     INVENTORY:{tone:"blue",icon:"▣",subtitle:"Αποθήκη, απογραφή και συνταγές"},SALES_ANALYTICS:{tone:"green",icon:"▥",subtitle:"Πωλήσεις, στοιχεία και αναλύσεις"},SHIFT_HANDOVER:{tone:"yellow",icon:"✓",subtitle:"Παράδοση και συνέχεια βάρδιας"},STORE_CHAT:{tone:"pink",icon:"●",subtitle:"Επικοινωνία ανά κατάστημα"},PENDING_CENTER:{tone:"purple",icon:"⌁",subtitle:"Εργασίες και εκκρεμότητες"},AI_READER:{tone:"purple",icon:"✦",subtitle:"Ανάγνωση παραστατικών με AI"},DOCUMENTS:{tone:"cyan",icon:"▤",subtitle:"Έγγραφα, τιμολόγια και αρχεία"},ATTENDANCE:{tone:"blue",icon:"◷",subtitle:"Παρουσίες και ώρες εργασίας"},CONNECTOR_RBS:{tone:"yellow",icon:"⌁",subtitle:"Σύνδεση ταμειακής και CapDriver"},REMOTE_SUPPORT:{tone:"pink",icon:"↗",subtitle:"Απομακρυσμένη τεχνική υποστήριξη"},VIDEO_EVENTS:{tone:"green",icon:"◉",subtitle:"Συμβάντα βίντεο και κάμερες"}
   };

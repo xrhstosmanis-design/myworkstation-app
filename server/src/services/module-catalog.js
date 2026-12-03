@@ -12,6 +12,7 @@ export const moduleCatalog=[
   {key:"POS",name:"MyWorkStation POS",description:"Μη φορολογικές πωλήσεις pilot, προϊόντα, πελάτες και πληρωμές. Φορολογική έκδοση μόνο μέσω Connector RBS.",category:"POS",commercialReady:true},
   {key:"ONLINE_ORDERING",name:"Ηλεκτρονικό κατάστημα / Παραγγελίες",description:"Προαιρετικό online κατάστημα ανά πελάτη και κατάστημα, με Delivery/Pickup, online τιμές, σύνδεση POS, stock και audit.",category:"OPERATIONS",commercialReady:true},
   {key:"TABLE_SERVICE",name:"Ασύρματη Παραγγελιοληψία & Τραπέζια",description:"Σερβιτόροι, τραπέζια, παρασκευή, πληρωμή, φύρα χωρίς απόδειξη, αποθήκη και πλήρες BackOffice audit ανά κατάστημα.",category:"OPERATIONS",commercialReady:true},
+  {key:"PRICE_CHECKER",name:"Price Checker",description:"Έλεγχος τιμών με barcode από έως τέσσερις συνδεδεμένες συσκευές ανά κατάστημα.",category:"POS",commercialReady:true},
   {key:"ADVANCED_ONLINE_PRODUCT_SEARCH",name:"Προηγμένη αναζήτηση προϊόντων στο διαδίκτυο",description:"Βαθιά online αναζήτηση barcode μετά από Master Catalog και OpenFoodFacts, με Google search provider, quota και καταγραφή χρήσης.",category:"POS",commercialReady:true,requiresTechnicalActivation:true},
   {key:"SALES_ANALYTICS",name:"Αναλυτική Πωλήσεων",description:"Τζίρος, προϊόντα, τρόποι πληρωμής και συγκρίσεις περιόδων.",category:"REPORTS",commercialReady:true,ownerOnly:true},
   {key:"SHIFT_HANDOVER",name:"Παράδοση Βάρδιας",description:"Εκκρεμότητες, προτεραιότητες και επιβεβαίωση από την επόμενη βάρδια.",category:"CONTROL",commercialReady:true},
