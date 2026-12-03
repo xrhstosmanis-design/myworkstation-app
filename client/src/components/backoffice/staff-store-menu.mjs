@@ -38,6 +38,7 @@ const views = [
   ["baking.read", "stock", "baking", "Ψησίματα"],
   ["monthly-invoice-audit.read", "invoices", "monthly-invoice-audit", "Έλεγχος τιμολογίων μήνα"],
   ["pending.read", "support", "pending", "Εκκρεμότητες Chat"],
+  ["promotions.advanced.read", "stock", "promotion-analytics", "Προηγμένες αναλύσεις προσφορών"],
   ["promotions.read", "stock", "promotions", "Προσφορές"],
   ["payroll.read", "people", "payroll", "Μισθοδοσία"],
   ["stock.read", "stock", "stock", "Κινήσεις αποθήκης"],

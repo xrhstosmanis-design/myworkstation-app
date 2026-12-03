@@ -97,6 +97,7 @@ import wholesalePortalAdminRoutes from "./routes/wholesale-portal-admin.js";
 import wholesaleSellerAdminRoutes from "./routes/wholesale-seller-admin.js";
 import wholesaleSellerRoutes from "./routes/wholesale-sellers.js";
 import priceCatalogPromotionGuardRoutes from "./routes/price-catalog-promotion-guard.js";
+import promotionAnalyticsRoutes from "./routes/promotion-analytics.js";
 import priceCatalogImportRoutes from "./routes/price-catalog-import.js";
 import priceCatalogRoutes from "./routes/price-catalog-normalized.js";
 import kioskReportsPosSaleActionsRoutes from "./routes/kiosk-reports-pos-sale-actions.js";
@@ -329,6 +330,7 @@ app.use("/api/wholesale/seller-admin",auth,createWholesaleEntitlementGuard(),who
 app.use("/api/wholesale/sellers",auth,createWholesaleEntitlementGuard(),wholesaleSellerRoutes);
 app.use("/api/wholesale/portal",auth,createWholesaleEntitlementGuard(),wholesalePortalAdminRoutes);
 app.use("/api/wholesale",auth,createWholesaleEntitlementGuard(),wholesaleB2BRoutes);
+app.use("/api/promotion-analytics",auth,promotionAnalyticsRoutes);
 app.use("/api/price-catalog",auth,requireCompanyModule("INVENTORY"),priceCatalogPromotionGuardRoutes);
 app.use("/api/price-catalog",auth,requireCompanyModule("INVENTORY"),priceCatalogImportRoutes);
 app.use("/api/price-catalog",auth,requireCompanyModule("INVENTORY"),priceCatalogRoutes);

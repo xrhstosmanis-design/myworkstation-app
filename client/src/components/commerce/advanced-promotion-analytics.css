@@ -1,0 +1,40 @@
+.advanced-promotion-filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 12px;
+  margin-block: 12px;
+}
+
+.advanced-promotion-filters label {
+  display: grid;
+  gap: 4px;
+}
+
+.advanced-promotion-table {
+  overflow-x: auto;
+}
+
+.advanced-promotion-table table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.advanced-promotion-table caption {
+  padding-block: 8px;
+  text-align: start;
+  font-weight: 600;
+}
+
+.advanced-promotion-table :is(th, td) {
+  padding: 8px;
+  border-bottom: 1px solid #d6e0e5;
+  text-align: start;
+}
+
+.advanced-promotion-table tbody td:nth-child(n + 4),
+.advanced-promotion-table tfoot td {
+  text-align: end;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}

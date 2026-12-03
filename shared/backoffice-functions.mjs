@@ -221,6 +221,7 @@ export const backofficeFunctionCatalogue=Object.freeze([
     "scope": "STORE",
     "actions": [
       "read",
+      "advanced.read",
       "create",
       "edit",
       "activate",
