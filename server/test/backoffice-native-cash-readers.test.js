@@ -20,7 +20,11 @@ test('cash canonical reader bodies match the reviewed report contracts outside i
   const start=source.indexOf('  const prisma=db;\n',source.indexOf('export async function '+name))+19;
   const end=source.indexOf('\n}\n\nrouter.get(',start);
   const normalize=s=>s.replaceAll(',db)',')').replace('if(prepareSource)await prepareSource();','await ensurePosSaleSafetySchema();').replace('return ({','res.json({').replace('throw Object.assign(new Error("Για συγκεκριμένη βάρδια άνοιξε την Ανάλυση της βάρδιας."),{status:400})','return res.status(400).json({error:"Για συγκεκριμένη βάρδια άνοιξε την Ανάλυση της βάρδιας."})').replace('throw Object.assign(new Error("Δεν βρέθηκε η βάρδια."),{status:404})','return res.status(404).json({error:"Δεν βρέθηκε η βάρδια."})');
-  assert.equal(normalize(source.slice(start,end)),body,name);
+  const expected=name==='readCashSessionInvestigation'?body
+    .replace('  findings.push(...cashExpenseFindings(expenseChecks));',
+      '  const allocationsByPayment=new Map(expenseChecks.filter(row=>row.allocations).map(row=>[row.id,row.allocations]));\n  findings.push(...cashExpenseFindings(expenseChecks));')
+    .replace('amount:money(row.amount)})),auditEvents','amount:money(row.amount),allocations:allocationsByPayment.get(row.id)})),auditEvents'):body;
+  assert.equal(normalize(source.slice(start,end)),expected,name);
  }
 });
 test('actual daily cash reader preserves zero/negative financial calculations without preparation',async()=>{

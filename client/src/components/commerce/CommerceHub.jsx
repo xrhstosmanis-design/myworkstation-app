@@ -1,4 +1,4 @@
-import {EasExitHistory} from "../store/EasExitAlerts.jsx";
+import EasExitHistory from "../store/EasExitAlerts.jsx";
 import NetlinkPaidRecoveryWorkspace from './NetlinkPaidRecoveryWorkspace.jsx';
 import React,{useEffect,useMemo,useRef,useState} from "react";
 import {BarChart3,Boxes,Camera,ChevronRight,ClipboardCheck,ClipboardList,Clock3,FileScan,Files,LockKeyhole,PackagePlus,RadioTower,RefreshCw,ShoppingCart,Truck} from "lucide-react";

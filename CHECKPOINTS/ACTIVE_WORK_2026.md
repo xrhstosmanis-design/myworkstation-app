@@ -11,6 +11,10 @@
 
 [Checkpoint](CHANGES/2026-12-02-retail-shelf-tools-source.md).
 
+## 02/12/2026 — Αναζήτηση ειδών Internet σε POS και BackOffice / AWAITING CI
+
+[Καταγραφή και αποδοχή](CHANGES/2026-12-02-pos-backoffice-internet-search.md).
+
 ## 02/12/2026 21:46 Europe/Athens — Ταμπελάκια, Price Checker και αντικλεπτικές πύλες · ASSIGNED - /root
 
 Κεντρικός συντονισμός: /root, κλάδος `feat/retail-shelf-tools`. Ανεξάρτητες αναθέσεις:
@@ -1677,3 +1681,7 @@ Owner /root, branch feat/financial-slow-stock-20261201, issue #4414. Explicit ow
 ## 02/12/2026 — Νο 30 · Προηγμένες Αναλύσεις Προσφορών
 
 Ανάθεση OFFERS_ADVANCED για υλοποίηση και δοκιμή στο LAB. [Πεδίο και δοκιμές](CHANGES/2026-12-02-optional-advanced-promotion-analysis-claim.md).
+
+### 02/12/2026 — Αντιστοίχιση πληρωμών προμηθευτών στις αναφορές ταμείων
+
+Σημείο 13. Οι κινήσεις βάρδιας, οι αναφορές ταμείων και η λογιστική καρτέλα δείχνουν τα συνδεδεμένα παραστατικά και τα επιμέρους ποσά. 51 στοχευμένοι έλεγχοι PASS. Εκκρεμούν GitHub CI, εγκατάσταση και έλεγχος πραγματικής αναφοράς. [Checkpoint](CHANGES/2026-12-02-show-payment-allocations.md).

@@ -19,6 +19,29 @@ export function expenseDocumentCheck(row,document,sourceStatus='AVAILABLE'){
   const difference=paid-gross;
   return {...base,hasEvidence:true,documentNumber:document.documentNumber,documentTotal:money(gross),documentPaymentTotal:money(paid),cashPaymentTotal:money(cash),externalPaymentTotal:money(external),paymentCount:count,difference:money(difference),remainingDocumentAmount:money(Math.max(0,-difference)),status:difference===0?'MATCHED':difference<0?'PARTIALLY_PAID':'AMOUNT_MISMATCH'};
 }
+export async function readSupplierPaymentAllocations(db,scope,paymentIds){
+  const allocations=new Map();
+  if(paymentIds.length&&scope.companyId){
+    const rows=await db.$queryRaw`
+      SELECT t."id",d."documentNumber",d."documentType",a."amount"
+      FROM "StoreTransaction" t
+      JOIN "SupplierPaymentSettlement" s ON s."transactionId"=t."id"
+        AND s."companyId"=t."companyId" AND s."storeId"=t."storeId" AND s."supplierId"=t."supplierId"
+        AND s."status"<>'CANCELLED'
+      JOIN "SupplierPaymentAllocation" a ON a."settlementId"=s."id" AND a."companyId"=s."companyId"
+      JOIN "PurchaseDocument" d ON d."id"=a."purchaseDocumentId"
+        AND d."companyId"=s."companyId" AND d."storeId"=s."storeId" AND d."supplierId"=s."supplierId"
+      WHERE t."companyId"=${scope.companyId} AND (${scope.storeId??null}::text IS NULL OR t."storeId"=${scope.storeId??null})
+        AND t."id"=ANY(${paymentIds}::text[]) AND t."reversedAt" IS NULL
+      ORDER BY t."id",d."documentNumber",a."id"`;
+    for(const {id,documentNumber,documentType,amount} of rows){
+      const linked=allocations.get(id)||[];
+      linked.push({documentNumber:documentNumber||'Χωρίς αριθμό',documentType,amountCents:cents(amount)});
+      allocations.set(id,linked);
+    }
+  }
+  return allocations;
+}
 export async function readCashExpenseEvidence(db,scope,transactions){
   const expenses=transactions.filter(row=>expenseTypes.has(row.type));
   const ids=[...new Set(expenses.filter(row=>!row.reversedAt&&row.purchaseDocumentId).map(row=>row.purchaseDocumentId))];
@@ -45,7 +68,15 @@ export async function readCashExpenseEvidence(db,scope,transactions){
     }catch{status='UNAVAILABLE'}
   }
   const byId=new Map(documents.map(doc=>[doc.id,doc]));
-  return expenses.map(row=>expenseDocumentCheck(row,byId.get(row.purchaseDocumentId),status));
+  const paymentIds=expenses.filter(row=>row.type==='SUPPLIER_PAYMENT'&&!row.reversedAt&&!row.purchaseDocumentId).map(row=>row.id);
+  const allocations=await readSupplierPaymentAllocations(db,scope,paymentIds);
+  return expenses.map(row=>{
+    const result=expenseDocumentCheck(row,byId.get(row.purchaseDocumentId),status);
+    const linked=allocations.get(row.id);
+    if(!linked)return result;
+    const matched=linked.every(item=>item.amountCents>0)&&linked.reduce((sum,item)=>sum+item.amountCents,0)===cents(row.amount);
+    return {...result,allocations:linked,status:matched?'MATCHED':'DOCUMENT_RECHECK'};
+  });
 }
 export function cashExpenseFindings(checks){
   return checks.filter(row=>!['MATCHED','REVERSED'].includes(row.status)).map(row=>({

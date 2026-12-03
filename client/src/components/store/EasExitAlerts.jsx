@@ -76,7 +76,7 @@ export function EasExitAlerts({api, storeId}) {
   </aside>;
 }
 
-export function EasExitHistory({api, storeId}) {
+export default function EasExitHistory({api, storeId}) {
   const [alarms, setAlarms] = useState(null);
   const [failure, setFailure] = useState("");
   const [revision, setRevision] = useState(0);
