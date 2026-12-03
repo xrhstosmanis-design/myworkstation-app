@@ -1,3 +1,4 @@
+import * as shelfLabels from '../src/services/invoice-shelf-labels.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
@@ -30,7 +31,7 @@ async function draftSnapshot(db){
 }
 async function handlers(path,db){
  const found={},router={use:()=>{},get:()=>{},post:(p,...f)=>found['POST '+p]=f.at(-1),patch:(p,...f)=>found['PATCH '+p]=f.at(-1),delete:()=>{}};
- const deps={Router:()=>router,z,crypto,prisma:db,requireCompanyModule:()=>()=>{},...common};
+ const deps={Router:()=>router,z,crypto,prisma:db,requireCompanyModule:()=>()=>{},...common,...shelfLabels};
  const src=(await readFile(new URL(path,import.meta.url),'utf8')).replace(/^import .*;\n/gm,'').replace('export default router;','return router;');
  new Function(...Object.keys(deps),src)(...Object.values(deps));return found;
 }
