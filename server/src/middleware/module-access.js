@@ -107,7 +107,7 @@ export function storeTenantAccessAllowed(user,store){
   return true;
 }
 
-export function requireStoreModule(moduleKey,{temporaryAccess}={}){
+export function requireStoreModule(moduleKey,{temporaryAccess,superAdminBypass=true}={}){
   return async(req,res,next)=>{
     try{
       const storeId=String(req.body?.storeId||req.params?.storeId||req.query?.storeId||req.path.match(/\/stores\/([^/]+)/)?.[1]||req.path.match(/\/inspection\/([^/]+)/)?.[1]||"");
@@ -117,7 +117,7 @@ export function requireStoreModule(moduleKey,{temporaryAccess}={}){
       if(!storeTenantAccessAllowed(req.user,store)){
         return res.status(404).json({error:"Δεν βρέθηκε κατάστημα.",code:"TENANT_STORE_REJECTED"});
       }
-      if(hasPermanentSuperAdminAccess(req.user,moduleKey)){
+      if(superAdminBypass&&hasPermanentSuperAdminAccess(req.user,moduleKey)){
         req.license={superAdminBypass:true,activeModules:[moduleKey]};
         req.targetStore=store;
         return next();

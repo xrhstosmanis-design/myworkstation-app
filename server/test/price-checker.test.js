@@ -28,7 +28,7 @@ test("paired lookup is limited to the assigned store and uses the public one-ite
   };
   prisma.company.findUnique = async ({where}) => {
     assert.equal(where.id, companyId);
-    return {active: true, licenseStatus: "ACTIVE", modules: [{moduleKey: "STORE_MODE", active: scopeEnabled}]};
+    return {active: true, licenseStatus: "ACTIVE", modules: [{moduleKey: "STORE_MODE", active: true}, {moduleKey: "PRICE_CHECKER", active: scopeEnabled}]};
   };
   prisma.$executeRaw = async () => 1;
   prisma.$executeRawUnsafe = async () => 1;
@@ -95,6 +95,8 @@ test("paired lookup is limited to the assigned store and uses the public one-ite
     assert.equal((await post("/price", {barcode})).status, 404);
     scopeEnabled = false;
     assert.equal((await post("/price", {barcode})).status, 403);
+    assert.equal((await post("/status", {})).status, 403);
+    assert.equal((await post("/pair", {pairing: credential})).status, 403);
   } finally {
     prisma.$queryRaw = original.query;
     prisma.$executeRaw = original.execute;
