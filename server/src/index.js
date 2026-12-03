@@ -387,7 +387,8 @@ app.use("/api/store-pos",auth,requireCompanyModule("STORE_MODE"),posSaleActionsR
 app.use("/api/store-pos",auth,requireCompanyModule("STORE_MODE"),storePosExchangeRoutes);
 app.use("/api/store-pos",auth,requireCompanyModule("STORE_MODE"),storePosInternalTransferRoutes);
 app.use("/api/store-pos",auth,requireCompanyModule("STORE_MODE"),storePosConsumptionRoutes);
-app.use("/api/store-pos",auth,requireCompanyModule("STORE_MODE"),posCashPaperRoutes,storePosRoutes);
+app.use("/api/store-pos",auth,requireCompanyModule("STORE_MODE"),posCashPaperRoutes);
+app.use("/api/store-pos",auth,requireCompanyModule("STORE_MODE"),storePosRoutes);
 app.use("/api/store-pos",auth,requireCompanyModule("STORE_MODE"),paymentDeviceAttemptRoutes);
 app.use("/api/store-pos",auth,requireCompanyModule("STORE_MODE"),storeTableOrdersRoutes);
 app.use("/api/store-pos",auth,requireCompanyModule("STORE_MODE"),storePosPilotActionsRoutes);
