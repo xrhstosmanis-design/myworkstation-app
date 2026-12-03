@@ -64,7 +64,7 @@ export async function readReconciliationSession(db,scope,id,rule,eventCollector)
   const eventSales=deferEvents?null:await readCashEventSales(db,scope,session);
   const next=session.nextSession;
   const nextClosed=Boolean(next&&next.companyId===scope.companyId&&next.storeId===scope.storeId&&next.terminalPos===session.terminalPos&&next.status==='CLOSED'&&next.closedAt&&new Date(next.closedAt)>=new Date(next.openedAt)&&new Date(session.closedAt)<=new Date(next.openedAt));
-  const result={session,sourceHash,...(automaticSnapshot?{automaticSnapshot,automaticTransactions:transactions.map(t=>t.record)}:{}),expenseFindings,payrollPayments,...(expenseAllocations.length?{expenseAllocations}:{}),eventSales,initialCents,cardCents,basisCents,reviewStatus:review.balance.status,explainedCents:exactCents(review.balance.explainedAmount),nextClosed,
+  const result={session,sourceHash,...(automaticSnapshot?{automaticSnapshot,automaticTransactions:transactions.map(t=>t.record)}:{}),expenseFindings,...(payrollPayments.length?{payrollPayments}:{}),...(expenseAllocations.length?{expenseAllocations}:{}),eventSales,initialCents,cardCents,basisCents,reviewStatus:review.balance.status,explainedCents:exactCents(review.balance.explainedAmount),nextClosed,
     transactions:transactions.map(t=>({id:t.record.id,type:t.record.type,amountCents:exactCents(t.record.amount),reversed:Boolean(t.record.reversedAt),cashEffect:t.record.subtractFromShift===true,occurredAt:t.record.occurredAt}))};
   if(deferEvents)eventCollector.push(result);
   return result;
