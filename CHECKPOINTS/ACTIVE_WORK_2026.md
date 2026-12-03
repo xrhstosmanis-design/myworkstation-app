@@ -1,3 +1,7 @@
+## 03/12/2026 — Netlink · αναγνώριση συνδεδεμένης πλήρους επιστροφής
+
+Συνέχεια #4455 /root. [Διόρθωση και έλεγχοι](CHANGES/2026-12-03-netlink-linked-full-reversal.md).
+
 ## 02/12/2026 — Αναζήτηση ειδών Internet σε POS και BackOffice / AWAITING CI
 
 [Καταγραφή και αποδοχή](CHANGES/2026-12-02-pos-backoffice-internet-search.md).
