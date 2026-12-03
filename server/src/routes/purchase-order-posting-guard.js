@@ -1,3 +1,4 @@
+import {invoiceShelfLabelReason,saveInvoiceShelfLabels} from "../services/invoice-shelf-labels.js";
 import {recordSupplierPurchaseChanges} from "../services/purchase-cost-increase-event.js";
 import {applyPackStockCorrectionInTransaction} from "./purchase-order-unresolved-guard.js";
 import {requireStaffAction} from '../services/backoffice-staff-access.js';
@@ -388,8 +389,24 @@ router.patch("/:orderId",async(req,res,next)=>{
           stockByProduct.set(row.productId,current);
         }
 
+        const createdItems = await tx.$queryRaw`
+          SELECT "details"->>'productId' AS "productId" FROM "StoreOperatorAudit"
+          WHERE "companyId"=${companyId} AND "storeId"=${found.storeId}
+            AND "eventType"='INVOICE_LINE_PRODUCT_CREATED' AND "details"->>'orderId'=${found.id}`;
+        const createdProductIds = new Set(createdItems.map(item => item.productId));
+        const labelSuggestions = [];
         for(const [productId,agg] of stockByProduct){
-          await tx.$queryRaw`SELECT 1 FROM "Product" WHERE "id"=${productId} AND "companyId"=${companyId} FOR UPDATE`;
+          const [product] = await tx.$queryRaw`SELECT "salePrice" FROM "Product"
+            WHERE "id"=${productId} AND "companyId"=${companyId} FOR UPDATE`;
+          const [storeProduct] = await tx.$queryRaw`SELECT "salePrice" FROM "StoreProduct"
+            WHERE "storeId"=${found.storeId} AND "productId"=${productId} FOR UPDATE`;
+          const previousPrice = Number(storeProduct?.salePrice ?? product?.salePrice ?? 0);
+          const reason = product && invoiceShelfLabelReason({
+            newAtStore:!storeProduct || (!Number(found.reopenVersion) && createdProductIds.has(productId)),
+            previousPrice, appliedPrice:agg.proposedSalePrice
+          });
+          if(reason)labelSuggestions.push({productId,reason,previousPrice:reason==="NEW_PRODUCT"?null:previousPrice,
+            appliedPrice:agg.proposedSalePrice>0?agg.proposedSalePrice:previousPrice});
           const landedUnitCost=agg.quantity>0?(agg.net+agg.excise)/agg.quantity:0;
           if(agg.stockQuantity!==0||agg.proposedSalePrice>0)await tx.$executeRaw`
             INSERT INTO "StoreProduct" ("id","storeId","productId","salePrice","currentStock")
@@ -435,6 +452,7 @@ router.patch("/:orderId",async(req,res,next)=>{
             "status"='FINAL',"updatedByName"=${actor},"finalizedAt"=COALESCE("finalizedAt",NOW()),"updatedAt"=NOW()
           WHERE "id"=${found.id} AND "companyId"=${companyId}`;
         await recordInvoiceStockPosting(tx,{companyId,storeId:found.storeId,sourceDocumentId:commonSource,orderId:found.id,postedDocumentId:purchaseDocumentId,path:"PURCHASE_ORDER"});
+        await saveInvoiceShelfLabels(tx,{order:found,actor:req.user,suggestions:labelSuggestions});
         if(deferredPosting){
           if(excludedStockLineIds.size){
             const [store]=await tx.$queryRaw`SELECT "name" FROM "Store" WHERE "id"=${found.storeId} AND "companyId"=${companyId}`;

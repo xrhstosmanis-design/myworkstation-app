@@ -1,3 +1,4 @@
+import {EAS_PLATFORM, ingestEasAlarm} from "./eas-alarms.js";
 import {rejectReservedFtextPairing,FTEXT_PLATFORM} from '../services/ftext-installation.js';
 import {assertLifecycleMutation} from "../services/store-lifecycle-generation.js";
 import {storeLifecycleErrorResponse} from "../middleware/store-lifecycle-errors.js";
@@ -191,6 +192,7 @@ async function deviceAuth(req,res,next){
     const device=rows[0];
     if(!device||device.status!=="ACTIVE"||device.tokenVersion!==payload.tokenVersion) return res.status(401).json({error:"Η συσκευή δεν είναι ενεργή."});
     if(device.platform===FTEXT_PLATFORM)return res.status(403).json({error:'Χρησιμοποίησε τη σύνδεση ftext.'});
+    if(device.platform===EAS_PLATFORM&&(req.method!=="POST"||req.path!=="/device/eas/alarms"))return res.status(403).json({error:"Η πύλη EAS επιτρέπεται μόνο να αναφέρει συναγερμούς."});
     assertCustomerDemoOutboundAllowed(device);
     req.device=device;
     req.rbsBinding=payload.rbsBinding||null;
@@ -278,6 +280,8 @@ router.post("/pair",route(async(req,res)=>{
   await audit({companyId:pair.companyId,storeId:pair.storeId,actorType:"DEVICE",actorId:device.id,eventType:"DEVICE_PAIRED",details:{name:device.name,platform:device.platform}});
   send(res,{token:deviceToken(device,rbsBinding),device:{id:device.id,name:device.name,deviceKey:device.deviceKey,storeId:device.storeId,terminalPos:rbsBinding?.terminalPos||null,fiscalDeviceCode:rbsBinding?.fiscalDeviceCode||null},store:{id:pair.storeId,name:pair.storeName}},201);
 }));
+
+router.post("/device/eas/alarms", deviceAuth, ingestEasAlarm);
 
 router.get("/device/bootstrap",deviceAuth,route(async(req,res)=>{
   const [store,catalog,seq,cursor]=await Promise.all([

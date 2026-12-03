@@ -69,7 +69,9 @@ async function prepareRasterLabel(labels, printWhenReady) {
       // Narrow stock retains a stacked fallback so the barcode stays scannable.
       const sideBySide = innerWidth >= px(46);
       const fontScale = Math.min(1, innerHeight / px(34));
-      const productPt = 14.5 * fontScale, pricePt = (sideBySide ? 36 : 22) * fontScale;
+      const productPt = 14.5 * fontScale;
+      const pricePt = (sideBySide ? (data.unitPriceText ? 28 : 36) : (data.unitPriceText ? 16 : 22)) * fontScale;
+      const unitPriceHeight = data.unitPriceText ? 9 * dpi / 72 * 1.1 * fontScale : 0;
       ctx.font = `bold ${productPt * dpi / 72}px Arial, sans-serif`;
       const name = Array.from(String(data.productName).replace(/[\r\n\t]/g, ' ').trim());
       let split = name.length;
@@ -89,7 +91,7 @@ async function prepareRasterLabel(labels, printWhenReady) {
       const nameLineHeight = productPt * dpi / 72 * 1.1;
       const nameHeight = nameLineHeight * productLines.length;
       const digitsHeight = 8 * dpi / 72 * fontScale;
-      const priceHeight = pricePt * dpi / 72 * 1.1;
+      const priceHeight = pricePt * dpi / 72 * 1.1 + unitPriceHeight;
       const barHeight = px(7 * fontScale);
       const digitsGap = px(0.7 * fontScale);
       const barcodeHeight = barHeight + digitsGap + digitsHeight;
@@ -119,6 +121,10 @@ async function prepareRasterLabel(labels, printWhenReady) {
       ctx.font = `bold ${pricePt * dpi / 72}px Arial, sans-serif`;
       const priceY = sideBySide ? bottomY + (bottomHeight - priceHeight) / 2 : bottomY + barcodeHeight + px(1);
       ctx.fillText(data.priceText, priceCenter, priceY, priceWidth);
+      if (data.unitPriceText) {
+        ctx.font = `bold ${9 * dpi / 72 * fontScale}px Arial, sans-serif`;
+        ctx.fillText(data.unitPriceText, priceCenter, priceY + priceHeight - unitPriceHeight, priceWidth);
+      }
       const png = canvas.toDataURL('image/png');
       if (!png.startsWith('data:image/png;base64,')) throw new Error('PNG_UNAVAILABLE');
       image.src = png;
@@ -152,9 +158,10 @@ export function writeEan13LabelBatch(printWindow, labels, settings, {printWhenRe
   const widthMm = dimension(settings?.widthMm, 60, 30, 100);
   const heightMm = dimension(settings?.heightMm, 38, 25, 80);
   const escapeHtml = text => String(text ?? '').replace(/[&<>"']/g, char => ({'&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;'}[char]));
-  const rows = labels.map(({barcode, productName, price}) => ({
+  const rows = labels.map(({barcode, productName, price, unitPrice}) => ({
     barcode, bits:encodeEan13(barcode), productName:String(productName ?? ''),
     priceText:Number(price || 0).toLocaleString('el-GR', {style:'currency', currency:'EUR'}),
+    ...(unitPrice ? {unitPriceText:`${Number(unitPrice.price).toLocaleString('el-GR', {style:'currency',currency:'EUR'})}/${unitPrice.unit}`} : {}),
     widthMm, heightMm,
   }));
   const data = JSON.stringify(rows).replace(/</g, '\\u003c');

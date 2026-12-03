@@ -9,6 +9,7 @@ export default defineConfig({
   build:{rollupOptions:{input:{
     main:fileURLToPath(new URL("./index.html",import.meta.url)),
     b2b:fileURLToPath(new URL("./b2b.html",import.meta.url)),
+    priceChecker:fileURLToPath(new URL("./price-checker.html",import.meta.url)),
     wholesale:fileURLToPath(new URL("./wholesale.html",import.meta.url))
   }}}
 });

@@ -1,3 +1,4 @@
+import {installInvoiceShelfLabels} from '../../client/src/components/commerce/invoiceShelfLabels.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
@@ -10,7 +11,7 @@ test('actual invoice FINAL and INVOICED buttons show saved warnings, cancel with
  const data={order:{id:'o',storeId:'s',status:'NEW',supplierId:'sup',invoiceNumber:'FIXTURE'},lines:[{id:'l',productId:'p',description:'Νερό',quantity:1,netAmount:2,grossAmount:2.48,currentSalePrice:1.24,marginVatRate:24}],totals:{net:2,gross:2.48},marginWarnings:[{productId:'p',name:'Νερό',margin:-100}]};
  const fetch=async(path,options={})=>{calls.push({path,options});if(path.includes('marginCheck')&&hold)return new Promise(r=>release=()=>r({ok:true,json:async()=>data}));return {ok:true,json:async()=>path.includes('/report')?{items:[],stores:[],suppliers:[],totals:{}}:data}};
  const source=(await readFile(new URL('../../client/src/components/commerce/installPurchaseOrdersSuite.js',import.meta.url),'utf8')).replace(/^import .*;\n/gm,'').replace(/export /g,'');
- const alerts=[],confirm=()=>allowed,open=new Function('installMyDataPrintedEconomicsNotice','invoiceMarginNoticeHtml','confirmOrderMargin','document','window','localStorage','fetch','greeceDateInput','installInvoiceProductMatcher','alert','confirm',source+';return openOrder;')(installMyDataPrintedEconomicsNotice,invoiceMarginNoticeHtml,opts=>confirmOrderMargin({...opts,confirm}),doc,w,w.localStorage,fetch,()=> '2026-11-29',()=>{},s=>alerts.push(s),confirm);
+ const alerts=[],confirm=()=>allowed,open=new Function('installInvoiceShelfLabels','installMyDataPrintedEconomicsNotice','invoiceMarginNoticeHtml','confirmOrderMargin','document','window','localStorage','fetch','greeceDateInput','installInvoiceProductMatcher','alert','confirm',source+';return openOrder;')(installInvoiceShelfLabels,installMyDataPrintedEconomicsNotice,invoiceMarginNoticeHtml,opts=>confirmOrderMargin({...opts,confirm}),doc,w,w.localStorage,fetch,()=> '2026-11-29',()=>{},s=>alerts.push(s),confirm);
  const root=doc.querySelector('#root'),tick=()=>new Promise(r=>setTimeout(r,20)),writes=()=>calls.filter(c=>c.options.method==='PATCH');
  try{
   await open(root,'o');assert.ok(doc.querySelector('[data-negative-margin-warning]'));doc.querySelector('[data-finalize]').click();await tick();assert.equal(writes().length,0);assert.ok(calls.some(c=>c.path.includes('marginCheck=true&storeId=s')));

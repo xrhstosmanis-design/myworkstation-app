@@ -1,0 +1,113 @@
+import React, {useEffect, useRef, useState} from "react";
+
+const statusNames = {ONLINE: "Συνδεδεμένο", OFFLINE: "Εκτός σύνδεσης", PAIRING: "Περιμένει σύνδεση"};
+
+export default function PriceCheckerDevices({api, store, onClose}) {
+  const [devices, setDevices] = useState([]);
+  const [maximum, setMaximum] = useState(4);
+  const [name, setName] = useState("");
+  const [link, setLink] = useState("");
+  const [error, setError] = useState("");
+  const [note, setNote] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [loaded, setLoaded] = useState(false);
+  const revision = useRef(0);
+  const mounted = useRef(true);
+  const endpoint = "/api/price-checker/stores/" + encodeURIComponent(store.id) + "/devices";
+
+  async function load() {
+    const current = ++revision.current;
+    try {
+      const result = await api(endpoint);
+      if (current !== revision.current) return;
+      setDevices(result.devices);
+      setMaximum(result.maximumDevices);
+      setLoaded(true);
+    } catch (failure) {
+      if (current === revision.current) setError(failure.message);
+    }
+  }
+
+  useEffect(() => {
+    mounted.current = true;
+    load();
+    const timer = setInterval(load, 25000);
+    return () => {
+      revision.current++;
+      mounted.current = false;
+      clearInterval(timer);
+    };
+  }, [endpoint]);
+
+  async function addDevice(event) {
+    event.preventDefault();
+    setBusy(true);
+    setError("");
+    setNote("");
+    setLink("");
+    try {
+      const device = await api(endpoint, {method: "POST", body: JSON.stringify({name})});
+      if (!mounted.current) return;
+      const target = new URL("/price-checker.html", location.origin);
+      target.hash = new URLSearchParams({"σύνδεση": device.pairing}).toString();
+      setLink(target.toString());
+      setName("");
+      await load();
+    } catch (failure) {
+      if (mounted.current) setError(failure.message);
+    } finally {
+      if (mounted.current) setBusy(false);
+    }
+  }
+
+  async function removeDevice(device) {
+    if (!window.confirm("Να αποσυνδεθεί το tablet «" + device.name + "»;")) return;
+    setBusy(true);
+    setError("");
+    setLink("");
+    try {
+      await api(endpoint + "/" + encodeURIComponent(device.id), {method: "DELETE"});
+      if (mounted.current) await load();
+    } catch (failure) {
+      if (mounted.current) setError(failure.message);
+    } finally {
+      if (mounted.current) setBusy(false);
+    }
+  }
+
+  async function copyLink() {
+    try {
+      await navigator.clipboard.writeText(link);
+      setNote("Ο σύνδεσμος αντιγράφηκε.");
+    } catch {
+      setNote("Επίλεξε και αντέγραψε τον σύνδεσμο από το πεδίο.");
+    }
+  }
+
+  return <section className="card" aria-label="Tablet ελέγχου τιμής">
+    <button className="owner-tool-close" type="button" onClick={onClose}>Κλείσιμο Price Checker</button>
+    <h3>Price Checker · {store.name}</h3>
+    {error && <p role="alert">{error}</p>}
+    {loaded && <>
+      <p>{devices.length} από {maximum} tablet</p>
+      {devices.length > 0 && <ul>
+        {devices.map(device => <li key={device.id}>
+          <strong>{device.name}</strong> · {statusNames[device.status]}{" "}
+          <button type="button" disabled={busy} onClick={() => removeDevice(device)}>Αποσύνδεση</button>
+        </li>)}
+      </ul>}
+      <form onSubmit={addDevice}>
+        <label>Όνομα tablet{" "}
+          <input required maxLength={64} value={name} onChange={event => setName(event.target.value)} placeholder="π.χ. Ψυγεία"/>
+        </label>{" "}
+        <button type="submit" disabled={busy || devices.length >= maximum || !name.trim()}>Σύνδεση νέου tablet</button>
+      </form>
+    </>}
+    {link && <div>
+      <p>Άνοιξε τον σύνδεσμο στο tablet μέσα σε 15 λεπτά και επίτρεψε τη χρήση της κάμερας.</p>
+      <input aria-label="Σύνδεσμος μίας χρήσης" readOnly value={link}/>{" "}
+      <button type="button" onClick={copyLink}>Αντιγραφή συνδέσμου</button>
+      {note && <p role="status">{note}</p>}
+    </div>}
+  </section>;
+}

@@ -49,6 +49,7 @@ import {createBackofficeStaffRouter} from "./routes/backoffice-staff.js";
 import {ensureBackofficeStaffSchema} from "./backoffice-staff-bootstrap.js";
 import apiRoutes from "./routes/api.js";
 import cloudV1Routes from "./routes/cloud-v1.js";
+import easAlarmRoutes from "./routes/eas-alarms.js";
 import katOnlineOrderingRoutes from "./routes/kat-online-ordering.js";
 import katOnlineOrderingModifierRoutes from "./routes/kat-online-ordering-modifiers.js";
 import cashControlRoutes,{ensureCashControlSchema} from "./routes/cash-control.js";
@@ -80,6 +81,7 @@ import {posPurchaseOrderAccess} from "./middleware/pos-purchase-order-access.js"
 import purchaseOrderActionRoutes from "./routes/purchase-order-actions.js";
 import purchaseOrderUnresolvedGuardRoutes from "./routes/purchase-order-unresolved-guard.js";
 import purchaseOrderPostingGuardRoutes from "./routes/purchase-order-posting-guard.js";
+import {invoiceShelfLabelsDetail} from "./routes/invoice-shelf-labels-detail.js";
 import purchaseOrderRoutes,{ensurePurchaseOrderSchema,purchaseOrderInspectionAdmission,createPurchaseOrderInspectionHandler} from "./routes/purchase-orders.js";
 import purchaseOrderOcrResolutionRoutes from "./routes/purchase-order-ocr-resolution.js";
 import purchaseOrderTotalReconciliationGuardRoutes from "./routes/purchase-order-total-reconciliation-guard.js";
@@ -120,6 +122,7 @@ import inventoryV2AuditRoutes from "./routes/inventory-v2-audit.js";
 import posSaleActionsRoutes,{ensurePosSaleActionSchema} from "./routes/pos-sale-actions.js";
 import storePosCatalogRoutes from "./routes/store-pos-catalog.js";
 import storePosRoutes from "./routes/store-pos.js";
+import priceCheckerRoutes from "./routes/price-checker.js";
 import paymentDeviceAttemptRoutes from "./routes/payment-device-attempts.js";
 import storeTableOrdersRoutes from "./routes/store-table-orders.js";
 import storePreparationRoutes from "./routes/store-preparation.js";
@@ -215,6 +218,7 @@ import { ensureKatOnlineOrderingSchema } from "./kat-online-ordering-bootstrap.j
 import { ensureVideoEventsSchema } from "./video-events-bootstrap.js";
 import {ensureStorePaidModulesSchema} from "./store-paid-modules.js";
 import videoConnectorDeviceRoutes from "./routes/video-connector-device.js";
+import {rfidRouter, rfidDeviceRouter} from "./routes/rfid-exit.js";
 import backofficeVideoAdminRoutes from "./routes/backoffice-video-admin.js";
 
 if(!process.env.JWT_SECRET) throw new Error("Λείπει το JWT_SECRET.");
@@ -240,6 +244,7 @@ app.use("/api/auth",authRoutes);
 app.use("/api/backoffice-staff",createBackofficeStaffRouter({db:prisma,authenticate:auth,issueSession}));
 app.use("/api/lifecycle",storeLifecycleStateRoutes);
 app.use("/api/public/inventory-v2",inventoryV2PublicRoutes);
+app.use("/api/price-checker",priceCheckerRoutes);
 app.use("/api/system/backup-monitor",backupMonitorRoutes);
 // Exact delegated sales reports do not execute legacy journal bootstrap.
 app.get(['/api/commerce/sales/unsold-products','/api/store-pos/sales/journal'],auth,async(req,res,next)=>{
@@ -308,6 +313,7 @@ app.use("/api/owner-shifts",auth,requireCompanyModule("CASH_CONTROL"),ownerShift
 app.use("/api/owner-assistant",ownerAssistantRoutes);
 app.use('/api/ai-wallet',aiOwnerWalletRoutes);
 startAiOwnerWalletNotices();
+app.get("/api/purchase-orders/:orderId/detail",(req,res,next)=>req.query.shelfLabels==="true"?next():next("route"),auth,requireCompanyModule("INVENTORY"),invoiceShelfLabelsDetail);
 app.get("/api/purchase-orders/:orderId/detail",auth,purchaseOrderInspectionAdmission,requireStoreModule("INVENTORY"),createPurchaseOrderInspectionHandler(prisma));
 app.use("/api/purchase-orders",auth,posPurchaseOrderAccess,requireCompanyModule("INVENTORY"),invoiceAliasGuard);
 
@@ -385,8 +391,11 @@ app.use("/api/store-pos",auth,requireCompanyModule("STORE_MODE"),paymentDeviceAt
 app.use("/api/store-pos",auth,requireCompanyModule("STORE_MODE"),storeTableOrdersRoutes);
 app.use("/api/store-pos",auth,requireCompanyModule("STORE_MODE"),storePosPilotActionsRoutes);
 app.use("/api/pilot",auth,requireCompanyModule("PILOT_REPORT"),pilotReportRoutes);
+app.use("/api/rfid-exit",auth,requireCompanyModule("STORE_MODE"),rfidRouter);
+app.use("/api/cloud/v1/device/rfid-exit",rfidDeviceRouter);
 app.use("/api/cloud/v1/device/video",videoConnectorDeviceRoutes);
 app.use("/api/cloud/v1",cloudV1Routes);
+app.use("/api/eas", auth, easAlarmRoutes);
 app.use("/api/ftext/v1",ftextRoutes);
 app.use("/mobile-invoice-upload",mobileInvoiceUploadRoutes);
 app.use("/api/cash",auth,requireCompanyModule("CASH_CONTROL"),cashControlRoutes);
@@ -438,6 +447,13 @@ const __dirname=path.dirname(fileURLToPath(import.meta.url));
 const dist=path.resolve(__dirname,"../../client/dist");
 app.get(["/wholesale","/wholesale.html"],(req,res)=>{
   res.set({"Cache-Control":"no-store","Referrer-Policy":"no-referrer","X-Content-Type-Options":"nosniff"}).sendFile(path.join(dist,"wholesale.html"));
+});
+app.get(["/price-checker", "/price-checker.html"], (_req, res) => {
+  res.set({
+    "Cache-Control": "no-store",
+    "Referrer-Policy": "no-referrer",
+    "Permissions-Policy": "camera=(self), microphone=()"
+  }).sendFile(path.join(dist, "price-checker.html"));
 });
 app.use(express.static(dist));
 registerChatPwa(app,{dist,readFile,path});

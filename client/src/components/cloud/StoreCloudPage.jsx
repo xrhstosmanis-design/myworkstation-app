@@ -1,3 +1,4 @@
+import PriceCheckerDevices from "./PriceCheckerDevices.jsx";
 import React,{useEffect,useRef,useState} from "react";
 import {flushSync} from "react-dom";
 import {ArrowLeft,BriefcaseBusiness,Barcode,Copy,KeyRound,RefreshCw,ShieldCheck,Users,WalletCards} from "lucide-react";
@@ -70,6 +71,7 @@ function StoreWorkspace({api,store,onBack,onWorkforce,capabilities=null,onOpenCo
     invoiceOpenRef.current=true;setInvoiceEntryMessage("");setInvoiceOpen(true);
   };
   const [financialOpen,setFinancialOpen]=useState(false);
+  const [priceCheckersOpen,setPriceCheckersOpen]=useState(false);
   const openCommerce=()=>{if(refuseCompetingCommerce())return;onOpenCommerce?onOpenCommerce():window.dispatchEvent(new window.CustomEvent("mws:commerce-open",{detail:{view:"products",storeId:store.id}}))};
   const closeInvoices=()=>{if(navigationLocked)return;invoiceOpenRef.current=false;setInvoiceEntryMessage("");setInvoiceOpen(false)};
   const openInvoiceOrder=order=>{
@@ -174,11 +176,13 @@ function StoreWorkspace({api,store,onBack,onWorkforce,capabilities=null,onOpenCo
         }}><BriefcaseBusiness/>Λοιπές εμπορικές λειτουργίες</button>}
         {(!delegated||onOpenCommerce)&&<button className="cloud-refresh" type="button" disabled={navigationLocked} onClick={openCommerce}><BriefcaseBusiness/>Εμπορική λειτουργία</button>}
         {!delegated&&<button className="cloud-refresh" type="button" aria-expanded={invoiceOpen} disabled={navigationLocked} onClick={openInvoices}>Θυρίδα τιμολογίων καταστήματος</button>}
+        {!delegated&&<button className="cloud-refresh" type="button" aria-expanded={priceCheckersOpen} disabled={navigationLocked} onClick={()=>setPriceCheckersOpen(open=>!open)}>Price Checker</button>}
         {!delegated&&<ScreenRecorderWindowLauncher/>}
       </div>
     </div>
 
     {canOpenFinancialReports&&financialOpen&&<StoreFinancialReports api={api} store={store} version={version} allowedModes={financialReportModes} onOpenCostInvoice={order=>{if(navigationLocked||order.storeId!==store.id||refuseCompetingCommerce())return;window.dispatchEvent(new window.CustomEvent('mws:commerce-open',{detail:{view:'operations',storeId:store.id,invoiceOrder:order}}))}}/>}
+    {!delegated&&priceCheckersOpen&&<PriceCheckerDevices api={api} store={store} onClose={()=>setPriceCheckersOpen(false)}/>}
     <div className="cloud-hero">
       <div>
         <span className="cloud-kicker">MYWORKSTATION · BACKOFFICE</span>
