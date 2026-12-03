@@ -14,7 +14,8 @@ export function recoveryFingerprint(row,proof){
  if(!completion||proof.rbsCommit&&(row.fiscalEvidence?.type!=='RBS_NATIVE_COMMIT'||row.fiscalEvidence?.id!==proof.rbsCommit.evidenceId||row.fiscalNumber!==null)||!row.saleId||proof.sale.id!==row.saleId||!row.providerDispatchedAt||(completion.fiscalNumber??null)!==(row.fiscalNumber??null)||row.providerTransactionId||row.completedAt||row.issuanceResultEnc)fail('NETLINK_RECOVERY_EVIDENCE','Η αρχική πληρωμή ή η απόδειξη χρειάζεται διασταύρωση.');
  return hash([row.companyId,row.storeId,row.requestId,row.checkoutId,row.saleId,row.productId,row.issuanceIntentEnc,iso(row.providerDispatchedAt),paid,proof.lines,proof.payments,proof.cashConfirmation,proof.cardProof||null,...(proof.rbsCommit?[proof.rbsCommit]:[])]);
 }
-// A linked, completed full reversal is the local proof that no payment remains.
+// A linked, completed full reversal proves that no payment remains.
+// Older POS reversals can leave the original sale reversal state empty.
 export async function readReversedRecoveryIds(db,scope,requestIds){
  if(!requestIds.length)return [];
  const rows=await db.$queryRaw`
@@ -23,7 +24,6 @@ export async function readReversedRecoveryIds(db,scope,requestIds){
   WHERE n."companyId"=${scope.companyId} AND n."storeId"=${scope.storeId} AND n."requestId"=ANY(${requestIds}::text[])
     AND n."status"='RECOVERY_READY' AND n."errorCode"='NETLINK_PROVIDER_NONEXECUTION_CONFIRMED'
     AND n."completedAt" IS NULL AND n."providerTransactionId" IS NULL AND n."issuanceResultEnc" IS NULL
-    AND to_jsonb(s)->>'reversalState' IN ('CANCEL','RETURN','RETURN_PARTIAL')
     AND EXISTS (SELECT 1 FROM "Sale" r
       WHERE r."companyId"=s."companyId" AND r."storeId"=s."storeId" AND to_jsonb(r)->>'source'='POS_REVERSAL'
         AND r."status"='COMPLETED' AND r."total"=-s."total"
