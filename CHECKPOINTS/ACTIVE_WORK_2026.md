@@ -1,3 +1,7 @@
+## 03/12/2026 — Λυκόβρυση · ανεξάρτητη φόρμα κατηγοριών
+
+Το #4482 είναι στην παραγωγή. Η παλιά φόρμα κατηγοριών χρειάζεται ξεχωριστή απομόνωση συνεδρίας. [Checkpoint](CHANGES/2026-12-03-category-installer-company-scope.md).
+
 ## 03/12/2026 — Ενεργοποίηση Price Checker ως module
 
 /root · [Price Checker ανά κατάστημα](CHANGES/2026-12-03-price-checker-module.md).
