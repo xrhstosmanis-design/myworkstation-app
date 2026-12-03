@@ -24,7 +24,7 @@ export async function ensurePreparationBatchTable(){
  await prisma.$executeRawUnsafe(`
    CREATE OR REPLACE FUNCTION mws_preparation_stock_quantity(
      ingredient_id TEXT, company_id TEXT, recipe_quantity NUMERIC, recipe_unit TEXT
-   ) RETURNS TABLE (quantity NUMERIC, unit TEXT) AS $
+   ) RETURNS TABLE (quantity NUMERIC, unit TEXT) AS $$
      SELECT CASE
               WHEN recipe_unit = 'GR' AND p."unit" = 'KG' THEN ROUND(recipe_quantity / 1000, 4)
               WHEN recipe_unit = 'ML' AND p."unit" = 'LITER' THEN ROUND(recipe_quantity / 1000, 4)
@@ -37,7 +37,7 @@ export async function ensurePreparationBatchTable(){
             END
        FROM (SELECT 1) seed
        LEFT JOIN "Product" p ON p."id" = ingredient_id AND p."companyId" = company_id;
-   $ LANGUAGE sql STABLE
+   $$ LANGUAGE sql STABLE
  `);
  await prisma.$executeRawUnsafe(`CREATE OR REPLACE FUNCTION mws_record_preparation_stock_movement() RETURNS trigger AS $$ BEGIN INSERT INTO "StockMovement" ("id","storeId","productId","movementType","quantity","sourceType","sourceId","note","createdByUserId") VALUES (gen_random_uuid()::text,NEW."storeId",NEW."ingredientProductId",'RECIPE_CONSUMPTION',-NEW."quantity",'POS_PREPARATION',NEW."saleId",'Κατανάλωση συνταγής / modifier από ολοκληρωμένη πώληση POS',NULL); RETURN NEW; END; $$ LANGUAGE plpgsql`);
  await prisma.$executeRawUnsafe(`DROP TRIGGER IF EXISTS "mws_record_preparation_stock_movement_after_insert" ON "PreparationStockConsumption"`);
