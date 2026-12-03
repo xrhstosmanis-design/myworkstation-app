@@ -46,3 +46,19 @@ test('all payment/fiscal/fee checks happen before claiming or contacting provide
  const evidence=fixture();evidence.sale.total=10;let claimed=0,called=0;const repository=memoryRepository(evidence);repository.claim=async()=>{claimed++;return true};
  await assert.rejects(()=>dispatchPaidNetlink({repository,scope,requestId:'card-intent-id',provider:{execute:async()=>called++},loadEvidence:async()=>evidence,encryptResult:async()=>''}),{code:'NETLINK_PAID_TOTAL_MISMATCH'});assert.equal(claimed,0);assert.equal(called,0);
 });
+
+test('limit notice is safe and does not authorize a retry or refund',async()=>{
+ for(const [status,reason,notice] of [[400,'Customer limit exceeded: PRIVATE','NETLINK_LIMIT_REPORTED'],[400,'Service unavailable',undefined],[502,'Customer limit exceeded',undefined]]){
+  const evidence=fixture(),repository=memoryRepository(evidence);
+  let dispatches=0;
+  const opts={repository,scope,requestId:'card-intent-id',loadEvidence:async()=>evidence,
+   provider:{execute:async()=>{dispatches++;throw Object.assign(new Error('PRIVATE'),{providerStatus:status,providerBody:{errorResponse:{reason}}});}}};
+  const result=await dispatchPaidNetlink(opts);
+  assert.equal(result.status,'UNKNOWN');
+  assert.equal(result.requiresReview,true);
+  assert.equal(result.operatorNotice,notice);
+  assert.doesNotMatch(JSON.stringify(result),/PRIVATE/);
+  assert.equal((await dispatchPaidNetlink(opts)).idempotentReplay,true);
+  assert.equal(dispatches,1);
+ }
+});

@@ -1,5 +1,5 @@
 import {readCashEventSales,readCashEventSalesBatch,cashEventSessionBatchLimit} from './cash-event-sales-source.js';
-import {readCashExpenseEvidence,cashExpenseFindings,purchaseDocumentMime} from './cash-expense-evidence.js';
+import {readCashExpenseEvidence,cashExpenseFindings,purchaseDocumentMime,recordedPosPayrollKind} from './cash-expense-evidence.js';
 import {readCashReviewState} from './cash-review-balance.js';
 import {readCashControlRule} from './cash-control-rules.js';
 import {exactCents,hash,reconcileError} from './cash-reconciliation-contract.js';
@@ -52,7 +52,13 @@ export async function readReconciliationSession(db,scope,id,rule,eventCollector)
   const originalTransactions=transactions.map(({record,attachmentDigest})=>({record,attachmentDigest}));
   const sourceHash=hash({version:1,session,transactions:originalTransactions,review,rule});
   const expenseInputs=transactions.map(({record,hasAttachment})=>({...record,hasAttachment,purchaseDocumentId:record.attachmentMimeType===purchaseDocumentMime?record.attachmentFilename:null}));
-  const expenseChecks=await readCashExpenseEvidence(db,scope,expenseInputs);
+  const payrollPayments=[],otherExpenses=[];
+  for(const row of expenseInputs){
+    const kind=recordedPosPayrollKind(row);
+    if(kind)payrollPayments.push({kind,amountCents:exactCents(row.amount)});
+    else otherExpenses.push(row);
+  }
+  const expenseChecks=await readCashExpenseEvidence(db,scope,otherExpenses);
   const payrollExpenses=expenseChecks.filter(row=>row.status==='PAYROLL_RECORDED').map(row=>({amountCents:exactCents(row.amount)}));
   const supplierAdvances=expenseChecks.filter(row=>row.status==='SUPPLIER_ADVANCE_RECORDED').map(row=>({amountCents:exactCents(row.amount),documents:[],advance:true}));
   const expenseAllocations=expenseChecks.filter(row=>row.type==='SUPPLIER_PAYMENT'&&row.status==='MATCHED'&&(row.allocations||row.documentNumber))
@@ -64,7 +70,7 @@ export async function readReconciliationSession(db,scope,id,rule,eventCollector)
   const eventSales=deferEvents?null:await readCashEventSales(db,scope,session);
   const next=session.nextSession;
   const nextClosed=Boolean(next&&next.companyId===scope.companyId&&next.storeId===scope.storeId&&next.terminalPos===session.terminalPos&&next.status==='CLOSED'&&next.closedAt&&new Date(next.closedAt)>=new Date(next.openedAt)&&new Date(session.closedAt)<=new Date(next.openedAt));
-  const result={session,sourceHash,...(automaticSnapshot?{automaticSnapshot,automaticTransactions:transactions.map(t=>t.record)}:{}),expenseFindings,...(payrollExpenses.length?{payrollExpenses}:{}),...(expenseAllocations.length?{expenseAllocations}:{}),eventSales,initialCents,cardCents,basisCents,reviewStatus:review.balance.status,explainedCents:exactCents(review.balance.explainedAmount),nextClosed,
+  const result={session,sourceHash,...(automaticSnapshot?{automaticSnapshot,automaticTransactions:transactions.map(t=>t.record)}:{}),expenseFindings,...(payrollPayments.length?{payrollPayments}:{}),...(payrollExpenses.length?{payrollExpenses}:{}),...(expenseAllocations.length?{expenseAllocations}:{}),eventSales,initialCents,cardCents,basisCents,reviewStatus:review.balance.status,explainedCents:exactCents(review.balance.explainedAmount),nextClosed,
     transactions:transactions.map(t=>({id:t.record.id,type:t.record.type,amountCents:exactCents(t.record.amount),reversed:Boolean(t.record.reversedAt),cashEffect:t.record.subtractFromShift===true,...(typeof t.record.description==='string'&&typeof t.record.paymentMethod==='string'?{description:t.record.description,paymentMethod:t.record.paymentMethod}:{}),occurredAt:t.record.occurredAt}))};
   if(deferEvents)eventCollector.push(result);
   return result;

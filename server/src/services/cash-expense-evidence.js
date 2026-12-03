@@ -7,6 +7,12 @@ const cents=value=>{
   return Number.isFinite(n)&&Number.isSafeInteger(rounded)&&Math.abs(n*100-rounded)<0.000001?rounded:null;
 };
 const money=value=>value==null?null:value/100;
+export function recordedPosPayrollKind(row){
+  if(row.type!=='OTHER_EXPENSE'||row.reversedAt||row.purchaseDocumentId||!(cents(row.amount)>0))return null;
+  const description=String(row.description||'').replace(/^ΧΩΡΙΣ ΠΑΡΑΣΤΑΤΙΚΟ — Δηλώνω υπεύθυνα ότι [^\n]+?την ευθύνη της καταχώρισης\. /u,'');
+  const match=description.match(/^ΜΙΣΘΟΔΟΣΙΑ — Εργαζόμενος: [^\n]+? — Περίοδος: [^\n]+? — Είδος: (Υπερωρία|Εξόφληση ρεπό|Προκαταβολή|Διαφορά μισθοδοσίας)(?= — |$)/u);
+  return match?.[1]||null;
+}
 export function expenseDocumentCheck(row,document,sourceStatus='AVAILABLE',lookupRequired=false){
   const amount=cents(row.amount),linked=Boolean(row.purchaseDocumentId)||lookupRequired;
   const base={...row,amount:money(amount),documentTotal:null,documentPaymentTotal:null,cashPaymentTotal:null,externalPaymentTotal:null,paymentCount:null,difference:null,remainingDocumentAmount:null,paymentSource:row.subtractFromShift===true?'CASH_SHIFT':row.subtractFromShift===false?'EXTERNAL':'UNKNOWN',hasEvidence:Boolean(row.hasAttachment),status:'NO_DOCUMENT'};

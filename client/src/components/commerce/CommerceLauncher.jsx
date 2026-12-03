@@ -1,5 +1,6 @@
 import React,{useCallback,useEffect,useRef,useState} from "react";
 import {Boxes,Globe2,Maximize2,Minimize2,Settings2,ShoppingBag,Utensils,X} from "lucide-react";
+import {createBackofficeSessionBoundary,readBackofficeContext} from "../../utils/backofficeSessionBoundary.mjs";
 import CommerceHub from "./CommerceHub.jsx";
 import KioskStyleProductCenterWithStock from "./KioskStyleProductCenterWithStock.jsx";
 import InventoryArchivePanel from "./InventoryArchivePanel.jsx";
@@ -47,6 +48,7 @@ export default function CommerceLauncher(){
   const [supportStoreId,setSupportStoreId]=useState(supportStoreFromUrl);
   const entryStoreRef=useRef(supportStoreFromUrl);
   const openRequestRef=useRef(0);
+  const [retailRequest,setRetailRequest]=useState(()=>request);
   const wholesaleLockRef=useRef(false);
   const [wholesaleSubmissionLocked,setWholesaleSubmissionLocked]=useState(false);
   const lockWholesaleSubmission=useCallback(locked=>{wholesaleLockRef.current=Boolean(locked);setWholesaleSubmissionLocked(Boolean(locked))},[]);
@@ -140,12 +142,21 @@ export default function CommerceLauncher(){
     if(!window.dispatchEvent(new window.CustomEvent("mws:commerce-entry-request",{cancelable:true})))return;
     visibleRef.current=true;refreshWholesaleAccess();
     const requestId=++openRequestRef.current;
+    // Tie the request used by this workspace to the session that opened it.
+    // Other tabs can change the token stored for this origin.
+    const workspaceRequest=createBackofficeSessionBoundary({
+      readContext:()=>readBackofficeContext(localStorage),
+      request,
+      isCurrent:()=>visibleRef.current&&openRequestRef.current===requestId,
+      onInvalidated:()=>setEntryError("Η σύνδεση του BackOffice άλλαξε. Κλείσε το παράθυρο και άνοιξέ το ξανά από το κατάστημα."),
+    }).request;
+    setRetailRequest(()=>workspaceRequest);
     setMode(operations?"legacy":"products");setLegacyView("operations");setVisible(true);setMinimized(false);setMaximized(true);setParametersOpen(false);
     entryStoreRef.current=requestedStoreId;
     setSupportStoreId(requestedStoreId);setEntryLoading(scoped);setEntryError("");setInvoiceOrder(null);setWarehouseOrders(null);setWarehouseOrdersError("");
     if(scoped){setStores([]);setInventoryStoreId("");setInventoryInitialProduct(null);setActiveModules([]);setInternetSearchOpen(false)}
     try{
-      const [list,license]=await Promise.all([request("/api/stores"),request("/api/license/current")]);
+      const [list,license]=await Promise.all([workspaceRequest("/api/stores"),workspaceRequest("/api/license/current")]);
       if(requestId!==openRequestRef.current||!visibleRef.current)return;
       const scopedStores=scoped?list.filter(store=>store.id===requestedStoreId&&store.active!==false):list;
       if(scoped&&(!requestedStoreId||!scopedStores.length))throw new Error("Το επιλεγμένο κατάστημα δεν είναι διαθέσιμο. Κλείσε και άνοιξε ξανά τις λειτουργίες από το κατάστημά σου.");
@@ -212,19 +223,19 @@ export default function CommerceLauncher(){
         <button className={mode==="legacy"||mode==="inventory"?"active":""} disabled={wholesaleSubmissionLocked} onClick={()=>{if(wholesaleLockRef.current)return;setMode("legacy");setLegacyView("operations")}}>Λοιπές εμπορικές λειτουργίες</button>
         {activeModules.includes("ADVANCED_ONLINE_PRODUCT_SEARCH")&&<button onClick={()=>setInternetSearchOpen(true)}><Globe2/>Αναζήτηση προϊόντων στο Internet</button>}
       </div>
-      {mode==="wholesale"?<WholesaleSuiteWorkspace api={request} stores={stores} activeStoreId={supportStoreId} identity={wholesaleIdentity} access={wholesaleAccess} getAccess={getWholesaleAccess} onRefreshAccess={refreshWholesaleAccess} onSubmissionLockChange={lockWholesaleSubmission}/>:mode==="products"?<KioskStyleProductCenterWithStock api={request} stores={stores} activeStoreId={supportStoreId} onOpenFullProduct={product=>{setInventoryInitialProduct(product);setInventoryStoreId(product.storeId||supportStoreId||stores[0]?.id||"");setMode("inventory")}}/>:mode==="inventory"?<InventoryArchivePanel api={request} onOrders={openWarehouseOrders} stores={stores} storeId={inventoryStoreId||stores[0]?.id||""} initialProduct={inventoryInitialProduct} onInitialProductHandled={()=>setInventoryInitialProduct(null)} onClose={()=>{setInventoryInitialProduct(null);setMode("products")}}/>:<>
+      {mode==="wholesale"?<WholesaleSuiteWorkspace api={request} stores={stores} activeStoreId={supportStoreId} identity={wholesaleIdentity} access={wholesaleAccess} getAccess={getWholesaleAccess} onRefreshAccess={refreshWholesaleAccess} onSubmissionLockChange={lockWholesaleSubmission}/>:mode==="products"?<KioskStyleProductCenterWithStock api={retailRequest} stores={stores} activeStoreId={supportStoreId} onOpenFullProduct={product=>{setInventoryInitialProduct(product);setInventoryStoreId(product.storeId||supportStoreId||stores[0]?.id||"");setMode("inventory")}}/>:mode==="inventory"?<InventoryArchivePanel api={retailRequest} onOrders={openWarehouseOrders} stores={stores} storeId={inventoryStoreId||stores[0]?.id||""} initialProduct={inventoryInitialProduct} onInitialProductHandled={()=>setInventoryInitialProduct(null)} onClose={()=>{setInventoryInitialProduct(null);setMode("products")}}/>:<>
         <div className="commerce-mode-switch">
           <button className={legacyView==="operations"?"active":""} disabled={wholesaleSubmissionLocked} onClick={()=>{if(!wholesaleLockRef.current)setLegacyView("operations")}}>Εμπορικές λειτουργίες</button>
           <button className={legacyView==="online"?"active":""} disabled={wholesaleSubmissionLocked} onClick={()=>{if(!wholesaleLockRef.current)setLegacyView("online")}}><ShoppingBag/>Online Παραγγελίες</button>
           {activeModules.includes("TABLE_SERVICE")&&<button className={legacyView==="tables"?"active":""} disabled={wholesaleSubmissionLocked} onClick={()=>{if(!wholesaleLockRef.current)setLegacyView("tables")}}><Utensils/>Τραπέζια / Σερβιτόροι</button>}
         </div>
         {warehouseOrdersError&&<p role="alert">{warehouseOrdersError}</p>}
-        {legacyView==="online"?<OnlineOrdersBackofficePanel api={request} stores={stores} activeStoreId={supportStoreId}/>:legacyView==="tables"&&activeModules.includes("TABLE_SERVICE")?<TableServiceBackofficePanel api={request} stores={stores} activeStoreId={supportStoreId}/>:<CommerceHub key={supportStoreId} canConfigureMyDataBranch={readStored("user")?.role==="OWNER"&&!readStored("supportContext")} api={request} stores={stores} activeStoreId={supportStoreId} initialInvoiceOrder={invoiceOrder} warehouseOrders={warehouseOrders} onWarehouseOrdersHandled={finishWarehouseOrders} onInitialInvoiceOrderHandled={()=>setInvoiceOrder(null)}/>}
+        {legacyView==="online"?<OnlineOrdersBackofficePanel api={retailRequest} stores={stores} activeStoreId={supportStoreId}/>:legacyView==="tables"&&activeModules.includes("TABLE_SERVICE")?<TableServiceBackofficePanel api={retailRequest} stores={stores} activeStoreId={supportStoreId}/>:<CommerceHub key={supportStoreId} canConfigureMyDataBranch={readStored("user")?.role==="OWNER"&&!readStored("supportContext")} api={retailRequest} stores={stores} activeStoreId={supportStoreId} initialInvoiceOrder={invoiceOrder} warehouseOrders={warehouseOrders} onWarehouseOrdersHandled={finishWarehouseOrders} onInitialInvoiceOrderHandled={()=>setInvoiceOrder(null)}/>}
       </>}
-      <SmartProductEntryBridge api={request} stores={stores}/>
+      <SmartProductEntryBridge api={retailRequest} stores={stores}/>
       {canManageParameters&&<button className="commerce-parameters-gear" title="Παράμετροι" aria-label="Παράμετροι" onClick={()=>setParametersOpen(true)}><Settings2/></button>}
-      {parametersOpen&&canManageParameters&&<ManagementParametersPanel api={request} onClose={()=>setParametersOpen(false)}/>} 
-      {internetSearchOpen&&<InternetProductSearchPanel api={request} stores={stores} onClose={()=>setInternetSearchOpen(false)}/>}
+      {parametersOpen&&canManageParameters&&<ManagementParametersPanel api={retailRequest} onClose={()=>setParametersOpen(false)}/>} 
+      {internetSearchOpen&&<InternetProductSearchPanel api={retailRequest} stores={stores} onClose={()=>setInternetSearchOpen(false)}/>}
       </>}
       </>}
     </section></div>}

@@ -77,6 +77,7 @@ export function projectReconciliation(source,records,paperValidity=new Map()){
     const reportTimestamp=source.byOpening?row.openedAt:row.closedAt;
     row.day=reportTimestamp?cashReportRowDay(reportTimestamp):null;
     row.expenseFindings=original.expenseFindings||[];
+    if(original.payrollPayments?.length)row.payrollPayments=original.payrollPayments;
     if(original.payrollExpenses?.length)row.payrollExpenses=original.payrollExpenses;
     if(original.expenseAllocations?.length)row.expenseAllocations=original.expenseAllocations;
     if(original.netlinkEvidence!==undefined)row.netlinkEvidence=original.netlinkEvidence;
@@ -235,6 +236,9 @@ export function reconciliationText(report,{dailyMail=false}={}){
       }
     }
     if(row.automaticAudit?.irisCents)lines.push('Εκκρεμεί ο διαχωρισμός IRIS από το παραπάνω καταχωρισμένο σύνολο καρτών.');
+    for(const payment of row.payrollPayments||[]){
+      lines.push(`Δηλωμένη πληρωμή μισθοδοσίας · ${payment.kind} · ${money(payment.amountCents)}.`);
+    }
     for(const payment of row.payrollExpenses||[])lines.push(`Μισθοδοσία · ${money(payment.amountCents)} · Συνδεδεμένη εγκεκριμένη καταχώριση.`);
     for(const payment of row.expenseAllocations||[]){
       if(payment.advance){lines.push(`Πληρωμή προμηθευτή ${money(payment.amountCents)} · Επιβεβαιωμένο έναντι.`);continue;}
