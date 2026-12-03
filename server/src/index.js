@@ -54,6 +54,7 @@ import katOnlineOrderingRoutes from "./routes/kat-online-ordering.js";
 import katOnlineOrderingModifierRoutes from "./routes/kat-online-ordering-modifiers.js";
 import cashControlRoutes,{ensureCashControlSchema} from "./routes/cash-control.js";
 import cashPaperRoutes from "./routes/cash-papers.js";
+import posCashPaperRoutes from "./routes/cash-paper-pos.js";
 import cashReconciliationRoutes from "./routes/cash-reconciliation.js";
 import {ensureAutomaticReportSettingsSchema} from "./services/automatic-report-settings.js";
 import storeOperatorRoutes from "./routes/store-operators.js";
@@ -386,7 +387,7 @@ app.use("/api/store-pos",auth,requireCompanyModule("STORE_MODE"),posSaleActionsR
 app.use("/api/store-pos",auth,requireCompanyModule("STORE_MODE"),storePosExchangeRoutes);
 app.use("/api/store-pos",auth,requireCompanyModule("STORE_MODE"),storePosInternalTransferRoutes);
 app.use("/api/store-pos",auth,requireCompanyModule("STORE_MODE"),storePosConsumptionRoutes);
-app.use("/api/store-pos",auth,requireCompanyModule("STORE_MODE"),storePosRoutes);
+app.use("/api/store-pos",auth,requireCompanyModule("STORE_MODE"),posCashPaperRoutes,storePosRoutes);
 app.use("/api/store-pos",auth,requireCompanyModule("STORE_MODE"),paymentDeviceAttemptRoutes);
 app.use("/api/store-pos",auth,requireCompanyModule("STORE_MODE"),storeTableOrdersRoutes);
 app.use("/api/store-pos",auth,requireCompanyModule("STORE_MODE"),storePosPilotActionsRoutes);

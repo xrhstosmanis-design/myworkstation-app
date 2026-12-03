@@ -24,6 +24,7 @@ import {Barcode,ContactRound,CreditCard,Globe2,Keyboard,LogOut,MessageCircle,Pen
 import PosPurchaseOrdersModal from "./PosPurchaseOrdersModal.jsx";
 import StorePosStandardModals from "./StorePosStandardModals.jsx";
 import StoreChatPanel from "./StoreChatPanel.jsx";
+import PosCashPaperSubmission from "./PosCashPaperSubmission.jsx";
 import StoreTableOrdersModal from "./StoreTableOrdersModal.jsx";
 import StoreConsumptionMenu from "./StoreConsumptionMenu.jsx";
 import StorePosButtonEditor from "./StorePosButtonEditor.jsx";
@@ -84,6 +85,15 @@ import PosRfidExit, {usePosRfidExit} from "./PosRfidExit.jsx";
 
 export default function StorePosPanel({api,store,operator=null,company=null,onLogout,onChanged,canEditCategories=false,canRegisterBarcode=true,canPurchaseOrders=false,runtimeAccess=null}){
   const [tableServiceAvailable,setTableServiceAvailable]=useState(false);
+  const [cashPaperStatus,setCashPaperStatus]=useState(null),[cashPaperOpen,setCashPaperOpen]=useState(false);
+  useEffect(()=>{
+    let current=true;
+    setCashPaperStatus(null);setCashPaperOpen(false);
+    if(operator)api(`/api/store-pos/stores/${encodeURIComponent(store.id)}/cash-papers`)
+      .then(result=>{if(current&&result?.storeId===store.id)setCashPaperStatus(result);}).catch(()=>{});
+    return()=>{current=false;};
+  },[api,store.id,operator?.id,operator?.employeeId]);
+
   const [bakingOpen,setBakingOpen]=useState(false);
   useEffect(()=>setBakingOpen(false),[store.id]);
   const [orderSuggestionsOpen,setOrderSuggestionsOpen]=useState(false);
@@ -227,7 +237,7 @@ export default function StorePosPanel({api,store,operator=null,company=null,onLo
   const [internalTransfer,setInternalTransfer]=useState(null);
   const [cashReturnOpen,setCashReturnOpen]=useState(()=>pendingCashReturn(store.id,operator?.id||operator?.employeeId));
   useEffect(()=>{setCashReturnOpen(pendingCashReturn(store.id,operator?.id||operator?.employeeId))},[store.id,operator?.id,operator?.employeeId]);
-  const scannerBlocked=Boolean(labelBatchOpen||marginOpen||orderSuggestionsOpen||supplierComparisonOpen||cashReturnOpen||internalTransfer==="open"||inventoryOpen||headerMenuOpen||cancelPending||busy||(fiscalPending&&!ftextDeclined)||customerReceiptOpen||activeModal||categoryModal||priceEdit||lineMenu||giftOffer||cardTerminalPicker||(purchaseOrdersOpen&&!purchaseOrdersMinimized)||barcodeOpen||attendanceOpen||chatOpen||netlinkPanel||Boolean(netlink.voucher)||storeMenu||posTextSizeMenu||dispatchReturn);
+  const scannerBlocked=Boolean(cashPaperOpen||labelBatchOpen||marginOpen||orderSuggestionsOpen||supplierComparisonOpen||cashReturnOpen||internalTransfer==="open"||inventoryOpen||headerMenuOpen||cancelPending||busy||(fiscalPending&&!ftextDeclined)||customerReceiptOpen||activeModal||categoryModal||priceEdit||lineMenu||giftOffer||cardTerminalPicker||(purchaseOrdersOpen&&!purchaseOrdersMinimized)||barcodeOpen||attendanceOpen||chatOpen||netlinkPanel||Boolean(netlink.voucher)||storeMenu||posTextSizeMenu||dispatchReturn);
   const scannerReady=Boolean(data&&data.selectedStoreId===store.id);
   usePosScannerFocus({inputRef:scannerInput,storeId:store.id,ready:scannerReady,blocked:scannerBlocked,request:scanFocusRequest});
 
@@ -434,6 +444,9 @@ const changeAmount=completedChange(paymentMethod,paidNow,transactionId,result.ta
  }if(!fiscalPending?.request?.id||busy)return;setBusy(true);setError("");try{const result=await api(`/api/store-pos/stores/${store.id}/rbs-capdriver-v1/${encodeURIComponent(fiscalPending.request.id)}/outcome`,{method:"POST",body:JSON.stringify({outcome})});if(outcome==="YES"&&result.allowSaleCommit){setFiscalPending(current=>current?{...current,phase:"COMMITTING",request:result.request}:current);await checkout(fiscalPending.request.paymentMethod,null,{requestId:result.request.id,clientTransactionId:fiscalPending.clientTransactionId,checkout:result.request.checkout})}else if(outcome==="NO"){setFiscalPending(current=>current?{...current,phase:"DECLINED",request:result.request}:current);checkoutKey.current=null;setMessage("Μετά τον έλεγχο, η συναλλαγή σημειώθηκε ως μη επιτυχής. Δεν καταχωρίστηκε πώληση ή stock.")}else setFiscalPending(current=>current?{...current,phase:"CHECK",request:result.request}:current)}catch(err){setError(err.message)}finally{setBusy(false)}};
 
   return <article className="store-pos-card mws-standard-pos pos-modern" style={{"--pos-head":layout.theme?.headerColor||"#033d2f","--pos-accent":layout.theme?.accentColor||"#087a52","--pos-button-font":fontScale,"--pos-text-scale":selectedPosTextSize.scale}}>
+    {cashPaperOpen&&cashPaperStatus?.storeId===store.id&&createPortal(
+      <PosCashPaperSubmission key={store.id} api={api} store={store} initial={cashPaperStatus}
+        onClose={()=>setCashPaperOpen(false)} onSubmitted={setCashPaperStatus}/>,document.body)}
     {chatOpen&&createPortal(<StoreChatPanel api={api} store={store} onClose={()=>setChatOpen(false)}/>,document.body)}
     <PosNegativeMarginNotice key={`margin:${store.id}:${operator?.id||operator?.employeeId||'owner'}`} api={api} storeId={store.id} actorId={operator?.id||operator?.employeeId} disabled={Boolean(busy||fiscalPending||cancelPending||cashReturnOpen)} canInspect={Boolean(operator&&liveAccess?.inventoryPos===true)} onOpenChange={setMarginOpen} onInspect={productId=>{if(!operator||liveAccess?.inventoryPos!==true)return;setMarginProduct({productId});setInventoryOpen(true)}}/>
     {inventoryOpen&&operator&&liveAccess?.inventoryPos===true&&createPortal(<React.Suspense fallback={<div role="status">Άνοιγμα Αποθήκης…</div>}><PosInventoryOverlay api={api} store={store} operator={operator} initialProduct={marginProduct} onInitialProductHandled={()=>setMarginProduct(null)} onClose={reason=>{setInventoryOpen(false);if(reason)setError(reason);else if(data?.selectedStoreId===store.id)load();requestScanFocus()}} onOrders={canPurchaseOrders?()=>{setInventoryOpen(false);setPurchaseOrdersOpen(true)}:null}/></React.Suspense>,document.body)}
@@ -458,6 +471,8 @@ const changeAmount=completedChange(paymentMethod,paidNow,transactionId,result.ta
         <PosOrderSuggestions key={`order-suggestions:${store.id}`} api={api} store={store} operator={operator} open={orderSuggestionsOpen} onOpen={()=>setOrderSuggestionsOpen(true)} onClose={()=>setOrderSuggestionsOpen(false)}/>
         {canPurchaseOrders&&<button type="button" className="store-chat-top-button" onClick={()=>{document.dispatchEvent(new Event("mws:invoice-workspace-restore"));document.dispatchEvent(new Event("mws:invoice-assistant-restore"));setPurchaseOrdersOpen(true)}}>▤ Τιμολόγια / Παραλαβές</button>}
         {tableServiceAvailable&&<button type="button" className="store-chat-top-button table-service-top-button" onClick={()=>setActiveModal("TABLES")}><Wifi size={18}/> Ασύρματη παραγγελιοληψία</button>}
+        {cashPaperStatus?.storeId===store.id&&<button type="button" className="store-chat-top-button"
+          disabled={busy||cancelPending||Boolean(fiscalPending)} onClick={()=>setCashPaperOpen(true)}>Χειρόγραφα ημέρας</button>}
         <button type="button" className="store-chat-top-button" title="Chat καταστήματος" onClick={()=>setChatOpen(true)}>💬 Chat</button>
         {canRegisterBarcode&&<button type="button" className="store-chat-top-button" title="Έλεγχος και καταχώρηση νέου Barcode" onClick={()=>setBarcodeOpen(true)}><Barcode size={15}/> Barcode{pendingBarcodeCount>0&&<span aria-label={`${pendingBarcodeCount} είδη χωρίς barcode`} role="status"> · {pendingBarcodeCount}</span>}</button>}
         <button type="button" className="store-chat-top-button" title="Προσέλευση ή αποχώρηση εργαζομένου" onClick={()=>setAttendanceOpen(true)}><ContactRound size={15}/> Κάρτα εργασίας</button>

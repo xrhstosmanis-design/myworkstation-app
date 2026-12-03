@@ -4,6 +4,7 @@ import {readCashReviewState} from './cash-review-balance.js';
 import {readCashControlRule} from './cash-control-rules.js';
 import {exactCents,hash,reconcileError} from './cash-reconciliation-contract.js';
 import {readCashChatEvidence} from './cash-chat-evidence.js';
+import {discoverPosCashPapers} from './cash-paper-pos-submission.js';
 import {createCashPaperRepository} from './cash-paper-repository.js';
 import {projectAutomaticPaperEvidence,boundAutomaticPaperDiscovery,automaticPaperByteLimit} from './cash-paper-automatic.js';
 import {readStoredCashPaperPreview} from './cash-paper-stored-preview.js';
@@ -82,8 +83,9 @@ export async function readStoredCashPaperEvidence(db,scope,{sessions,selectedIds
         'attachmentMimeType','attachmentSize','attachmentChecksum','attachmentData','cashDay')
   `:[{available:true,declaredDayAvailable:true}];
   const filter=window&&!schema?.declaredDayAvailable?{from:window.from,to:window.to}:window;
-  const discovered=schema?.available?await readCashChatEvidence(db,scope,filter)
-    :{status:'UNAVAILABLE',reason:'CHAT_SOURCE_UNAVAILABLE',sources:[]};
+  const cashDay=window?.cashDay??(period.from===period.to?period.from:null);
+  const discovered=await discoverPosCashPapers(db,scope,cashDay,{before:window?.to})??(schema?.available?await readCashChatEvidence(db,scope,filter)
+    :{status:'UNAVAILABLE',reason:'CHAT_SOURCE_UNAVAILABLE',sources:[]});
   const repository=createCashPaperRepository(db);
   const {discovery,papers}=await readStoredCashPaperPreview({repository,scope,discovery:discovered,admitted:boundAutomaticPaperDiscovery(discovered),byteLimit:automaticPaperByteLimit});
   return projectAutomaticPaperEvidence({scope,sessions,papers,discovery,selectedIds,period,storeName:store.name,notebookCashDay:window?.cashDay});

@@ -7,9 +7,10 @@ import {createCashPaperRepository} from '../services/cash-paper-repository.js';
 import {createCashPaperReader} from '../services/cash-paper-reader.js';
 import {createCashPaperProvider} from '../services/cash-paper-provider.js';
 import {paperRequest,paperError} from '../services/cash-paper-contract.js';
+import {readPosCashPaperSubmission} from '../services/cash-paper-pos-submission.js';
 import {automaticPaperRequest,createAutomaticPaperRunner,boundAutomaticPaperDiscovery} from '../services/cash-paper-automatic.js';
 
-export async function authorizeCashPaper(db,user,storeId){
+export async function authorizeCashPaper(db,user,storeId,{pos=false}={}){
   if(!user?.id||user.tokenType==='STORE_OPERATOR'||user.tokenType==='STORE_CHAT_OPERATOR')throw paperError('CASH_PAPER_ACCESS_DENIED',403);
   const actor=await db.user.findUnique({where:{id:user.id},select:{id:true,fullName:true,role:true,companyId:true,mustChangePassword:true}});
   if(!actor||actor.mustChangePassword||!['SUPER_ADMIN','OWNER'].includes(actor.role))throw paperError('CASH_PAPER_ACCESS_DENIED',403);
@@ -23,7 +24,7 @@ export async function authorizeCashPaper(db,user,storeId){
     }
     const licence=await companyModuleState(store.companyId,{db});
     if(!licence?.licenseAllowed)throw paperError('CASH_PAPER_ACCESS_DENIED',403);
-    for(const moduleKey of ['CASH_CONTROL','STORE_CHAT','AI_READER']){
+    for(const moduleKey of pos?['CASH_CONTROL','AI_READER']:['CASH_CONTROL','STORE_CHAT','AI_READER']){
       const rows=await db.$queryRaw`SELECT "active","startsAt","endsAt" FROM "StorePaidModule" WHERE "storeId"=${store.id} AND "moduleKey"=${moduleKey} LIMIT 1`;
       if(!effectiveModuleEnabled(licence.activeModules.includes(moduleKey),rows[0]?{...rows[0],configured:true}:{configured:false}))throw paperError('CASH_PAPER_ACCESS_DENIED',403);
     }
@@ -49,6 +50,25 @@ export function createCashPaperRouter({db=prisma,provider=createCashPaperProvide
     if(await repository.generation(scope)!==scope.generation)throw paperError('STORE_LIFECYCLE_STALE_GENERATION');
     res.setHeader('Cache-Control','private, no-store');res.json(result);
   }catch(error){errorResponse(res,error);}});
+  router.get('/stores/:storeId/pos-submission',async(req,res)=>{try{
+    if(process.env.POS_CASH_PAPERS_ENABLED!=='true')throw paperError('CASH_PAPER_NOT_FOUND',404);
+    const {scope}=await authorize(db,req.user,req.params.storeId,{pos:true});scope.generation=await repository.generation(scope);
+    res.setHeader('Cache-Control','private, no-store');
+    const cashDay=req.query.cashDay;
+    if(cashDay===undefined)return res.json({available:true,storeId:scope.storeId});
+    const parsed=typeof cashDay==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(cashDay)?Date.parse(cashDay+'T00:00:00Z'):NaN;
+    if(!Number.isFinite(parsed)||new Date(parsed).toISOString().slice(0,10)!==cashDay){
+      return res.status(400).json({error:'Επίλεξε έγκυρη ημερομηνία.'});
+    }
+    const submission=await readPosCashPaperSubmission(db,scope,cashDay);
+    const photos=await Promise.all((submission?.photos??[]).map(async photo=>{
+      const source=await repository.source(scope,photo.messageId,photo.checksum);
+      return {...photo,data:source.bytes.toString('base64'),reading:await repository.get(scope,photo.checksum)};
+    }));
+    await authorize(db,req.user,req.params.storeId,{pos:true});
+    if(await repository.generation(scope)!==scope.generation)throw paperError('STORE_LIFECYCLE_STALE_GENERATION');
+    res.setHeader('Cache-Control','private, no-store');res.json({storeId:scope.storeId,cashDay,generation:scope.generation,photos});
+  }catch(error){errorResponse(res,error);}});
   router.get('/stores/:storeId',async(req,res)=>{try{
     const {scope}=await authorize(db,req.user,req.params.storeId);scope.generation=await repository.generation(scope);
     const discovery=await readCashChatEvidence(db,scope);
@@ -60,9 +80,10 @@ export function createCashPaperRouter({db=prisma,provider=createCashPaperProvide
   }catch(error){errorResponse(res,error);}});
   const readAttachment=reread=>async(req,res)=>{try{
     const parsed=paperRequest.safeParse(req.body);if(!parsed.success)return res.status(400).json({error:'Μη έγκυρα στοιχεία συνημμένου.',code:'CASH_PAPER_INVALID_REQUEST'});
-    const {scope,actor}=await authorize(db,req.user,req.params.storeId);scope.generation=parsed.data.generation;scope.activity=walletActivityFromRequest({...req,user:{...req.user,companyId:scope.companyId}},{storeId:scope.storeId,purpose:'CASH_PAPER_READING'});
+    const options={pos:parsed.data.messageId.startsWith('pos-cash-paper:')};
+    const {scope,actor}=await authorize(db,req.user,req.params.storeId,options);scope.generation=parsed.data.generation;scope.activity=walletActivityFromRequest({...req,user:{...req.user,companyId:scope.companyId}},{storeId:scope.storeId,purpose:'CASH_PAPER_READING'});
     const result=await (reread?reader.reread(scope,actor,parsed.data):reader.read(scope,actor,parsed.data));
-    await authorize(db,req.user,req.params.storeId);
+    await authorize(db,req.user,req.params.storeId,options);
     if(await repository.generation(scope)!==scope.generation)throw paperError('STORE_LIFECYCLE_STALE_GENERATION');
     res.setHeader('Cache-Control','private, no-store');res.json({...result,storeId:scope.storeId,checksum:parsed.data.checksum,generation:scope.generation});
   }catch(error){errorResponse(res,error);}};

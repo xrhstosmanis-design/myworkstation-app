@@ -4,13 +4,14 @@ import {createCashPaperReader} from './cash-paper-reader.js';
 import {cashPaperBusinessDay,cashPaperCompletedPeriodAgeMs,readCashChatEvidence,scheduledCashPaperWindow} from './cash-chat-evidence.js';
 import {companyModuleState,effectiveModuleEnabled} from '../middleware/module-access.js';
 import {walletActivitySchema} from './ai-wallet-activity.js';
+import {discoverPosCashPapers} from './cash-paper-pos-submission.js';
 
 const maxAttachments=3;
 
-async function canReadChatPapers(db,{companyId,storeId}){
+async function canReadChatPapers(db,{companyId,storeId},{pos=false}={}){
   const license=await companyModuleState(companyId,{db});
   if(!license?.licenseAllowed)return false;
-  for(const moduleKey of ['STORE_CHAT','AI_READER']){
+  for(const moduleKey of pos?['CASH_CONTROL','AI_READER']:['STORE_CHAT','AI_READER']){
     const [override]=await db.$queryRaw`SELECT "active","startsAt","endsAt" FROM "StorePaidModule"
       WHERE "companyId"=${companyId} AND "storeId"=${storeId} AND "moduleKey"=${moduleKey} LIMIT 1`;
     if(!effectiveModuleEnabled(license.activeModules.includes(moduleKey),override?{...override,configured:true}:{configured:false}))return false;
@@ -38,12 +39,14 @@ export function createScheduledCashPaperReader(db,{
           AND "record"->'input'->>'reportType'='CASH' AND "record"->'input'->>'frequency'='DAILY'
           AND "record"->'input'->>'periodFrom'=${period.from} AND "record"->'input'->>'periodTo'=${period.to}
           AND (NOT ${final} OR "record"->'input'->>'stage'='FINAL') LIMIT 1`;
-      if(slot||!await authorized(db,scope))return 'DONE';
+      if(slot)return 'DONE';
       const actor=await db.user.findUnique({where:{id:period.actorId},select:{id:true,role:true,fullName:true,mustChangePassword:true}});
       if(actor?.role!=='SUPER_ADMIN'||actor.mustChangePassword)return 'DONE';
       const window=scheduledCashPaperWindow({from,to,now,final});
       const {cashDay}=window,endDay=cashPaperBusinessDay(to);
-      const discovery=await discover(db,scope,window);
+      const pos=await discoverPosCashPapers(db,scope,cashDay,{env,before:window.to});
+      if(!await authorized(db,scope,{pos:Boolean(pos)}))return 'DONE';
+      const discovery=pos??await discover(db,scope,window);
       const candidates=discovery.sources.filter(source=>source.checksum&&Number.isSafeInteger(source.sizeBytes)&&
         source.sizeBytes>0&&source.sizeBytes<=7*1024*1024&&source.references[0]?.messageId);
       const inspected=await Promise.all(candidates.map(async source=>({source,reading:await repository.get(scope,source.checksum)})));
