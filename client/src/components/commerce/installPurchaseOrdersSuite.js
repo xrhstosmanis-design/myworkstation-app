@@ -227,6 +227,39 @@ async function showCancel(root,parent,order,refresh,contextValid){
 }
 
 function orderGrid(data){return `<div class="po-line-grid po-order-lines"><div class="row head"><span>α/α</span><span></span><span>ΚΩΔ</span><span>Περιγραφή</span><span>Αποθήκη</span><span>Λιανική</span><span>Ποσ. αποθήκης</span><span>Καθ. αξία</span><span>ΕΦΚ</span><span>Σύνολο</span><span>% ΦΠΑ</span><span>Σύνολο με ΦΠΑ</span><span>Αρχική αξία</span><span>Έκπτ1</span><span>Έκπτ2</span><span>Έκπτ3</span><span>markup</span><span>προτ. λιανική</span><span>Κατηγορία</span><span>εσωτ. ΚΩΔ</span><span>BarCode</span></div>${data.lines.map((l,i)=>`<div class="row ${l.productId?"po-line-linked":""}"><span title="${l.productId?"Αντιστοιχίστηκε με προϊόν καταλόγου":"Εκκρεμεί αντιστοίχιση"}">${l.productId?"<b class='po-line-check' aria-label='Αντιστοιχίστηκε'>✓</b> ":""}${i+1}</span><span><button class="icon" data-line-edit="${l.id}">✎</button><button class="icon danger" data-line-delete="${l.id}">🗑</button></span><button class="link" data-product-card="${l.id}">${esc(l.supplierCode||"—")}</button><button class="link desc" data-product-card="${l.id}">${esc(l.description)}${pendingPack(l)?'<small style="display:block;color:#92400e;font-weight:700">ΔΙΟΡΘΩΣΕΙΣ · Τεμάχια ανά κιβώτιο</small>':""}${data.order.status==="NEW"&&/^myDATA\s*•\s*MARK\b/i.test(data.order.description||"")&&!l.productId?'<small style="display:block;color:#92400e;font-weight:700">Χρειάζεται αντιστοίχιση προϊόντος</small>':""}</button><span>${l.currentStock??0}</span><b title="Λιανική καταλόγου ή τιμολογίου">${money(Number(l.currentSalePrice)>0?l.currentSalePrice:l.proposedSalePrice)}</b><strong title="Ποσότητα τιμολογίου: ${compactNumber(l.quantity,3)}">${pendingPack(l)?"—":stockQuantityLabel(l)}</strong><span title="Τιμή συσκευασίας: ${Number(l.unitCost).toFixed(6)}">${pendingPack(l)?"—":stockUnitCost(l).toFixed(6)}</span><span>${money(l.exciseTotal)}</span><strong>${money(l.netAmount)}</strong><span>${compactNumber(l.vatRate,4)}</span><b>${money(l.grossAmount)}</b><span>${(Number(l.initialUnitCost||0)/Math.max(1,Number(l.stockUnitsPerInvoiceUnit||1))).toFixed(6)}</span><span>${compactNumber(l.discount1)}</span><span>${compactNumber(l.discount2)}</span><span>${compactNumber(l.discount3)}</span><b title="Markup επί του μικτού κόστους ανά τεμάχιο αποθήκης">${compactNumber(l.productId&&!l.gift&&!pendingPack(l)&&stockQuantity(l)>0&&Number(l.grossAmount)>0&&(Number(l.proposedSalePrice)>0||Number(l.currentSalePrice)>0)?((Number(l.proposedSalePrice)>0?Number(l.proposedSalePrice):Number(l.currentSalePrice))*stockQuantity(l)/Number(l.grossAmount)-1)*100:l.markupPercent,2)}%</b><strong>${money(l.proposedSalePrice)}</strong><span>${esc(l.categoryName||"—")}</span><span>${esc(l.sku||"—")}</span><button class="link" data-barcodes="${l.productId||""}" data-reference-line="${l.id}">${esc(l.primaryBarcode||"—")}</button></div>`).join("")||'<div class="po-empty">Δεν υπάρχουν γραμμές. Πάτησε «Νέο είδος».</div>'}<div class="row totals"><span></span><span></span><span></span><b>${data.lines.length} είδη</b><span></span><span></span><strong>ανά τεμάχιο</strong><span></span><span></span><strong>${money(data.totals.net)}</strong><span></span><strong>${money(data.totals.gross)}</strong></div></div>`}
+function chooseInvoiceRetailPrices(lines){
+  const candidates=new Map();
+  for(const line of lines){
+    const proposedPrice=Number(line.proposedSalePrice);
+    if(line.productId&&proposedPrice>0)candidates.set(line.productId,{
+      productId:line.productId,description:line.productName||line.description,
+      expectedPrice:Number(line.currentSalePrice??0),proposedPrice
+    });
+  }
+  const changes=[...candidates.values()].filter(item=>item.expectedPrice!==item.proposedPrice);
+  if(!changes.length)return Promise.resolve([]);
+  const dialog=document.createElement("dialog");
+  dialog.innerHTML=`<form method="dialog">
+    <h2>Λιανικές τιμές καταστήματος</h2>
+    <p>Οι τρέχουσες τιμές διατηρούνται. Επίλεξε μόνο τις νέες τιμές που θέλεις να εφαρμόσεις.</p>
+    <ul>${changes.map((item,index)=>`<li><label><input type="checkbox" name="retailChange" value="${index}"> ${esc(item.description)} · ${money(item.expectedPrice)} → ${money(item.proposedPrice)}</label></li>`).join("")}</ul>
+    <button value="cancel" autofocus>Επιστροφή</button>
+    <button value="continue">Συνέχεια</button>
+  </form>`;
+  document.body.appendChild(dialog);
+  return new Promise(resolve=>{
+    dialog.addEventListener("close",()=>{
+      const selected=[...dialog.querySelectorAll('[name="retailChange"]:checked')].map(input=>{
+        const {productId,expectedPrice,proposedPrice}=changes[Number(input.value)];
+        return {productId,expectedPrice,proposedPrice};
+      });
+      resolve(dialog.returnValue==="continue"?selected:null);
+      dialog.remove();
+    },{once:true});
+    dialog.showModal();
+  });
+}
+
 function chooseInvoiceStockLines(lines){
   const dialog=document.createElement("dialog");
   dialog.innerHTML=`<form method="dialog">
@@ -362,7 +395,10 @@ function showOrder(root,data,assistantSource=null,openAssistant=false){if(!root.
       })});
     }else for(const l of data.lines)await api(`/api/purchase-orders/${o.id}/lines/${l.id}`,{method:"DELETE"});
     await refresh()
-  }catch(e){alert(e.message)}});m.querySelector("[data-finalize]")?.addEventListener("click",async()=>{if(!data.lines.length)return alert("Η παραγγελία δεν έχει είδη.");try{if(!await confirmOrderMargin({api,order:o,current:()=>m.isConnected&&root.isConnected&&posContext===orderContext&&state.storeId===selectedStore,confirm,action:"οριστικοποίησης"}))return;if(posContext?.staffCapabilities&&!confirm("Επιβεβαιώνεις την οριστικοποίηση των ελεγμένων γραμμών;"))return;await api(`/api/purchase-orders/${o.id}`,{method:"PATCH",body:JSON.stringify({status:"FINAL",expectedReopenVersion:Number(o.reopenVersion||0)})});await refresh()}catch(e){alert(e.message)}});m.querySelector("[data-invoice]")?.addEventListener("click",async event=>{
+  }catch(e){alert(e.message)}});m.querySelector("[data-finalize]")?.addEventListener("click",async()=>{if(!data.lines.length)return alert("Η παραγγελία δεν έχει είδη.");try{if(!await confirmOrderMargin({api,order:o,current:()=>m.isConnected&&root.isConnected&&posContext===orderContext&&state.storeId===selectedStore,confirm,action:"οριστικοποίησης"}))return;if(posContext?.staffCapabilities&&!confirm("Επιβεβαιώνεις την οριστικοποίηση των ελεγμένων γραμμών;"))return;const retailPriceSelections=o.sourceType==="POS_OCR_DRAFT"&&o.sourceDocumentId
+  ?[]:await chooseInvoiceRetailPrices(data.lines);
+ if(retailPriceSelections===null||!m.isConnected||posContext!==orderContext||state.storeId!==selectedStore)return;
+ await api(`/api/purchase-orders/${o.id}`,{method:"PATCH",body:JSON.stringify({status:"FINAL",expectedReopenVersion:Number(o.reopenVersion||0),...(retailPriceSelections.length?{retailPriceSelections}:{})})});await refresh()}catch(e){alert(e.message)}});m.querySelector("[data-invoice]")?.addEventListener("click",async event=>{
   const button=event.currentTarget;
   button.disabled=true;
   try{
@@ -372,7 +408,11 @@ function showOrder(root,data,assistantSource=null,openAssistant=false){if(!root.
       const excludedStockLineIds=await chooseInvoiceStockLines(data.lines.filter(line=>line.productId));
       if(excludedStockLineIds===null)return;
       if(excludedStockLineIds.length)payload.excludeStockLineIds=excludedStockLineIds;
+      const retailPriceSelections=await chooseInvoiceRetailPrices(data.lines);
+      if(retailPriceSelections===null)return;
+      if(retailPriceSelections.length)payload.retailPriceSelections=retailPriceSelections;
     }else if(posContext&&!confirm("Επιβεβαιώνεις την ολοκλήρωση της τιμολόγησης;"))return;
+    if(!m.isConnected||posContext!==orderContext||state.storeId!==selectedStore)return;
     await api(`/api/purchase-orders/${o.id}`,{method:"PATCH",body:JSON.stringify(payload)});
     await refresh();
   }catch(error){alert(error.message)}finally{button.disabled=false}
