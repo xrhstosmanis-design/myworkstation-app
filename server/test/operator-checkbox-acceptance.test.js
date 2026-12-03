@@ -85,7 +85,9 @@ test('actual operator editor toggles every retained checkbox and preserves remov
   await click(find('Καταχώρηση'));assert.equal(saves.length,1);
   const {supplierComparisonPos,...retainedPermissions}=saves[0].permissions;
   assert.equal(supplierComparisonPos,true);
-  assert.equal(Object.entries(retainedPermissions).filter(([k,v])=>v&& !['stockBackoffice','mixedPaymentChange','centralCashPos','editDescription'].includes(k)).length,26);
+  assert.equal(Object.entries(retainedPermissions).filter(([k,v])=>v&& !['stockBackoffice','mixedPaymentChange','centralCashPos','editDescription'].includes(k)).length,28);
+  assert.equal(saves[0].permissions.postPurchaseInvoice,true);
+  assert.equal(saves[0].permissions.editInvoiceProductTaxonomy,true);
   assert.equal(saves[0].permissions.orderSuggestionsPos,true);
   assert.equal(saves[0].permissions.inventoryPos,true);
   assert.equal(saves[0].permissions.inventoryMerge,true);
