@@ -8,6 +8,7 @@ import {readStorePriceCheckerQuote} from "./store-pos.js";
 
 const router = Router();
 const maximumDevices = 4;
+const requirePriceChecker = requireStoreModule("PRICE_CHECKER", {superAdminBypass: false});
 const staffRoles = new Set(["OWNER", "ADMIN", "MANAGER"]);
 const credential = z.string().regex(/^[A-Za-z0-9_-]{43}$/);
 const token = () => randomBytes(32).toString("base64url");
@@ -54,7 +55,7 @@ router.use("/stores/:storeId/devices", auth, async (req, res, next) => {
     });
     if (!store || (!isPlatformSuperAdmin(req.user) && req.user.companyId !== store.companyId)) return res.sendStatus(404);
     req.priceCheckerStore = store;
-    return requireStoreModule("STORE_MODE")(req, res, next);
+    return requirePriceChecker(req, res, next);
   } catch (error) {
     next(error);
   }
@@ -119,14 +120,31 @@ router.delete("/stores/:storeId/devices/:deviceId", async (req, res, next) => {
   }
 });
 
-router.post("/kiosk/pair", async (req, res, next) => {
+async function authorizePairing(req, res, next) {
   try {
-    const pairing = z.object({pairing: credential}).strict().parse(req.body).pairing;
+    const {pairing} = z.object({pairing: credential}).strict().parse(req.body);
     await ensureDeviceTable();
+    const pairingHash = hash(pairing);
+    const [device] = await prisma.$queryRaw`
+      SELECT d."storeId" FROM "PriceCheckerDevice" d
+      JOIN "Store" s ON s."id" = d."storeId" AND s."companyId" = d."companyId"
+      WHERE d."pairingHash" = ${pairingHash} AND d."pairingExpiresAt" > NOW()
+        AND d."revokedAt" IS NULL AND s."active" = TRUE`;
+    if (!device) return res.status(410).json({error: "Ο σύνδεσμος σύνδεσης έληξε ή έχει ήδη χρησιμοποιηθεί."});
+    req.priceCheckerPairingHash = pairingHash;
+    req.params.storeId = device.storeId;
+    return requirePriceChecker(req, res, next);
+  } catch (error) {
+    next(error);
+  }
+}
+
+router.post("/kiosk/pair", authorizePairing, async (req, res, next) => {
+  try {
     const deviceToken = token();
     const changed = await prisma.$executeRaw`
       UPDATE "PriceCheckerDevice" SET "deviceHash" = ${hash(deviceToken)}, "pairingHash" = NULL
-      WHERE "pairingHash" = ${hash(pairing)} AND "pairingExpiresAt" > NOW() AND "revokedAt" IS NULL`;
+      WHERE "pairingHash" = ${req.priceCheckerPairingHash} AND "storeId" = ${req.params.storeId} AND "pairingExpiresAt" > NOW() AND "revokedAt" IS NULL`;
     if (!changed) return res.status(410).json({error: "Ο σύνδεσμος σύνδεσης έληξε ή έχει ήδη χρησιμοποιηθεί."});
     return res.json({deviceToken});
   } catch (error) {
@@ -147,7 +165,7 @@ async function authorizeDevice(req, res, next) {
     if (!device) return res.sendStatus(401);
     req.priceCheckerDevice = device;
     req.params.storeId = device.storeId;
-    return requireStoreModule("STORE_MODE")(req, res, next);
+    return requirePriceChecker(req, res, next);
   } catch (error) {
     next(error);
   }
