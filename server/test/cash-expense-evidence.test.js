@@ -25,13 +25,13 @@ test('missing document, image-only, unavailable, invalid and reversed data canno
  assert.equal(expenseDocumentCheck({...row,purchaseDocumentId:null},null).status,'NO_DOCUMENT');
  assert.equal(expenseDocumentCheck({...row,purchaseDocumentId:null,hasAttachment:true},null).status,'ATTACHMENT_ONLY');
  assert.equal(expenseDocumentCheck(row,null).status,'DOCUMENT_UNRESOLVED');assert.equal(expenseDocumentCheck(row,doc,'UNAVAILABLE').status,'SOURCE_UNAVAILABLE');
- for(const bad of [{documentStatus:'DRAFT'},{documentTotal:0},{documentTotal:NaN},{documentTotal:124.001},{documentPaymentTotal:NaN},{invalidPaymentCount:1},{paymentCount:0},{cashPaymentTotal:1}])assert.equal(expenseDocumentCheck(row,{...doc,...bad}).status,'DOCUMENT_RECHECK');
+ for(const bad of [{documentStatus:'REOPENED'},{documentTotal:0},{documentTotal:NaN},{documentTotal:124.001},{documentPaymentTotal:NaN},{invalidPaymentCount:1},{paymentCount:0},{cashPaymentTotal:1}])assert.equal(expenseDocumentCheck(row,{...doc,...bad}).status,'DOCUMENT_RECHECK');
  for(const bad of [{amount:-1},{amount:null},{amount:31.001},{subtractFromShift:null},{subtractFromShift:true,sessionId:null}])assert.equal(expenseDocumentCheck({...row,...bad},doc).status,'DOCUMENT_RECHECK');
  const reversed=expenseDocumentCheck({...row,reversedAt:'2026-10-16'},null);assert.equal(reversed.status,'REVERSED');assert.deepEqual(cashExpenseFindings([reversed]),[]);
 });
 test('reader is bounded/read-only, one owned aggregate across periods, unavailable source remains explicit',async()=>{
  const calls=[],db={$queryRaw:async(strings,...values)=>{calls.push({sql:strings.join(''),values});return [doc]}};
- const checks=await readCashExpenseEvidence(db,{companyId:'c',storeId:'s'},[row,{...row,id:'second'},{...row,id:'sale',type:'SALE_CASH'}]);assert.equal(checks.length,2);assert(checks.every(c=>c.status==='MATCHED'));assert.equal(calls.length,1);assert.deepEqual(calls[0].values.slice(-3),['c','s',['doc']]);assert(!/INSERT|UPDATE|DELETE/.test(calls[0].sql));
+ const checks=await readCashExpenseEvidence(db,{companyId:'c',storeId:'s'},[row,{...row,id:'second'},{...row,id:'sale',type:'SALE_CASH'}]);assert.equal(checks.length,2);assert(checks.every(c=>c.status==='MATCHED'));assert.equal(calls.length,1);assert.deepEqual(calls[0].values.slice(-4),['c','s',['doc'],[]]);assert(!/INSERT|UPDATE|DELETE/.test(calls[0].sql));
  const fail=await readCashExpenseEvidence({$queryRaw:async()=>{throw Error('missing table')}},{companyId:'c',storeId:'s'},[row]);assert.equal(fail[0].status,'SOURCE_UNAVAILABLE');
  assert.equal((await readCashExpenseEvidence(db,{storeId:'s'},[row]))[0].status,'SOURCE_UNAVAILABLE');
 });
@@ -69,4 +69,64 @@ test('actual daily report leaves selected-period expense totals intact while rea
  const deps={router:{get:(_path,fn)=>{handler=fn}},route:fn=>fn,prisma:dailyDb,assertStoreAccess:()=>{},ownedStore:async()=>({id:'s'}),reportDateSchema:{parse:x=>x},resolveCashReportPeriod:()=>({from:'2026-10-01',to:'2026-10-01'}),ensurePosSaleSafetySchema:async()=>{},cashControlRule:async()=>({mode:'FULL'}),normalize:x=>x,money:v=>Number(v||0),readCashExpenseEvidence,buildKatShiftReconciliation:()=>({status:'AGREEMENT'})};
  new Function(...Object.keys(deps),source.slice(start,end).replace(/^export /gm,''))(...Object.values(deps));let result;await handler({params:{storeId:'s'},query:{date:'2026-10-01'},user:{companyId:'c'}},{json:x=>{result=x}});
  assert.equal(result.totals.expenses,31);assert.equal(result.totals.variance,-5);assert.equal(result.expenseChecks[0].documentPaymentTotal,124);assert.equal(result.expenseChecks[0].cashPaymentTotal,31);assert.equal(result.expenseChecks[0].externalPaymentTotal,93);assert(!result.alerts.some(x=>x.type==='AMOUNT_MISMATCH'));assert.equal(result.coverageStatus,'PROVISIONAL');
+});
+
+test('a unique direct invoice payment link is used without an attachment, with ambiguous links held',async()=>{
+ const payment={...row,type:'SUPPLIER_PAYMENT',purchaseDocumentId:null};
+ const linked={...doc,paymentTransactionId:payment.id};
+ const db={$queryRaw:async strings=>strings.join("").includes("to_regclass")?[{available:true}]:[linked]};
+ assert.equal((await readCashExpenseEvidence(db,{companyId:'c',storeId:'s'},[payment]))[0].status,'MATCHED');
+ db.$queryRaw=async strings=>strings.join('').includes('to_regclass')?[{available:true}]:[linked,{...linked,id:'other'}];
+ assert.equal((await readCashExpenseEvidence(db,{companyId:'c',storeId:'s'},[payment]))[0].status,'SOURCE_UNAVAILABLE');
+});
+
+test('only an explicitly linked approved payroll movement avoids the missing expense document finding',async()=>{
+ const payroll={...row,id:'payroll',type:'OTHER_EXPENSE',amount:60,purchaseDocumentId:null};
+ const unlinked={...payroll,id:'unlinked',notes:'Ρεπό'};
+ const db={$queryRaw:async(strings,...values)=>{
+   const sql=strings.join('');
+   if(sql.includes('to_regclass'))return [{available:true}];
+   assert.match(sql,/p\."sourceType"='STORE_TRANSACTION'/);
+   assert.match(sql,/COUNT\(\*\)=1/);
+   assert.match(sql,/p\."approvalStatus"='APPROVED'/);
+   assert.match(sql,/p\."amount"=t\."amount"/);
+   assert.match(sql,/p\."paymentMethod"=t\."paymentMethod"/);
+   assert.deepEqual(values,['c','s',['payroll','unlinked']]);
+   return [{id:'payroll'}];
+ }};
+ const checks=await readCashExpenseEvidence(db,{companyId:'c',storeId:'s'},[payroll,unlinked]);
+ assert.deepEqual(checks.map(check=>[check.status,check.amount]),[['PAYROLL_RECORDED',60],['NO_DOCUMENT',60]]);
+ assert.deepEqual(cashExpenseFindings(checks).map(finding=>finding.transactionId),['unlinked']);
+});
+
+test('POS payment retains its exact invoice number while BackOffice approval is pending',()=>{
+ const linked={...row,type:'SUPPLIER_PAYMENT',amount:103.04,subtractFromShift:true,sessionId:'shift'};
+ const invoice={...doc,documentType:'INVOICE',documentNumber:'DOC-103',documentStatus:'DRAFT',documentTotal:103.04,documentPaymentTotal:103.04,cashPaymentTotal:103.04,externalPaymentTotal:0,paymentCount:1};
+ const draft=expenseDocumentCheck(linked,invoice);
+ assert.equal(draft.documentNumber,'DOC-103');
+ assert.equal(draft.status,'DOCUMENT_AWAITING_APPROVAL');
+ assert.equal(cashExpenseFindings([draft])[0].awaitingDocumentApproval,true);
+ const approved=expenseDocumentCheck(linked,{...invoice,documentStatus:'APPROVED'});
+ assert.equal(approved.status,'MATCHED');
+ assert.equal(approved.documentNumber,'DOC-103');
+ assert.deepEqual(cashExpenseFindings([approved]),[]);
+});
+
+test('confirmed unallocated advance retains its cash amount and clears only its document finding',async()=>{
+ const advance={...row,id:'advance',type:'SUPPLIER_PAYMENT',amount:44.18,purchaseDocumentId:null};
+ const unverified={...advance,id:'no-proof'};
+ const db={$queryRaw:async strings=>{
+   const sql=strings.join('');
+   if(sql.includes('AS "allocationsAvailable"'))return [{allocationsAvailable:true,advanceEvidenceAvailable:true}];
+   if(sql.includes('to_regclass'))return [{available:true}];
+   if(sql.includes("s.\"status\"='CONFIRMED'")){
+     assert.match(sql,/advanceAcknowledged/);
+     assert.match(sql,/NOT EXISTS \(SELECT 1 FROM "SupplierPaymentAllocation"/);
+     return [{id:'advance'}];
+   }
+   return [];
+ }};
+ const checks=await readCashExpenseEvidence(db,{companyId:'c',storeId:'s'},[advance,unverified]);
+ assert.deepEqual(checks.map(check=>[check.status,check.amount]),[['SUPPLIER_ADVANCE_RECORDED',44.18],['NO_DOCUMENT',44.18]]);
+ assert.deepEqual(cashExpenseFindings(checks).map(finding=>finding.transactionId),['no-proof']);
 });

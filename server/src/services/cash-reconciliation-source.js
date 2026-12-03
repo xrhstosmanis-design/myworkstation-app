@@ -12,6 +12,7 @@ import {readFullCashEventEvidence} from './cash-full-audit.js';
 
 import {readCashNetlinkShiftEvidence} from './cash-netlink-shift-evidence.js';
 
+const safeDocumentNumber=value=>String(value??'').replace(/[\u0000-\u001f\u007f]/g,' ').trim().slice(0,200);
 export const cashReconciliationSourceLimit=200;
 export async function readReconciliationSession(db,scope,id,rule,eventCollector){
   const rows=await db.$queryRaw`SELECT s."id",s."companyId",s."storeId",s."terminalPos",s."status",s."openedBy",s."openedByName",s."shiftLabel",s."openedAt",s."closedAt",s."variance",s."cardVariance",s."openingOperational",s."actualOperational",s."updatedAt",to_jsonb(s) AS "automaticSnapshot",to_jsonb(n) AS "nextSession",to_jsonb(p) AS "previousSession",current_setting('transaction_isolation') AS "sourceIsolation" FROM "CashShiftSession" s LEFT JOIN LATERAL (
@@ -52,14 +53,19 @@ export async function readReconciliationSession(db,scope,id,rule,eventCollector)
   const sourceHash=hash({version:1,session,transactions:originalTransactions,review,rule});
   const expenseInputs=transactions.map(({record,hasAttachment})=>({...record,hasAttachment,purchaseDocumentId:record.attachmentMimeType===purchaseDocumentMime?record.attachmentFilename:null}));
   const expenseChecks=await readCashExpenseEvidence(db,scope,expenseInputs);
-  const expenseAllocations=expenseChecks.filter(row=>row.allocations&&row.status==="MATCHED").map(row=>({amountCents:exactCents(row.amount),documents:row.allocations}));
-  const expenseFindings=cashExpenseFindings(expenseChecks).map(f=>({code:f.code,amountCents:exactCents(f.amount),occurredAt:f.at?new Date(f.at).toISOString():null,transactionId:f.transactionId,evidenceHash:hash(f)}));
+  const payrollExpenses=expenseChecks.filter(row=>row.status==='PAYROLL_RECORDED').map(row=>({amountCents:exactCents(row.amount)}));
+  const supplierAdvances=expenseChecks.filter(row=>row.status==='SUPPLIER_ADVANCE_RECORDED').map(row=>({amountCents:exactCents(row.amount),documents:[],advance:true}));
+  const expenseAllocations=expenseChecks.filter(row=>row.type==='SUPPLIER_PAYMENT'&&row.status==='MATCHED'&&(row.allocations||row.documentNumber))
+    .map(row=>({amountCents:exactCents(row.amount),documents:row.allocations??[{
+      documentNumber:safeDocumentNumber(row.documentNumber),documentType:row.documentType??'INVOICE',amountCents:exactCents(row.amount)
+    }]})).concat(supplierAdvances);
+  const expenseFindings=cashExpenseFindings(expenseChecks).map(({documentNumber,...f})=>({code:f.code,amountCents:exactCents(f.amount),occurredAt:f.at?new Date(f.at).toISOString():null,transactionId:f.transactionId,evidenceHash:hash(f),...(documentNumber?{documentNumber:safeDocumentNumber(documentNumber)}:{}),...(f.awaitingDocumentApproval?{awaitingDocumentApproval:true}:{}),...(f.documentTotal==null?{}:{documentTotalCents:exactCents(f.documentTotal),documentPaidCents:exactCents(f.documentPaymentTotal),documentRemainingCents:exactCents(f.remainingDocumentAmount)})}));
   const deferEvents=eventCollector&&['repeatable read','serializable'].includes(sourceIsolation);
   const eventSales=deferEvents?null:await readCashEventSales(db,scope,session);
   const next=session.nextSession;
   const nextClosed=Boolean(next&&next.companyId===scope.companyId&&next.storeId===scope.storeId&&next.terminalPos===session.terminalPos&&next.status==='CLOSED'&&next.closedAt&&new Date(next.closedAt)>=new Date(next.openedAt)&&new Date(session.closedAt)<=new Date(next.openedAt));
-  const result={session,sourceHash,...(automaticSnapshot?{automaticSnapshot,automaticTransactions:transactions.map(t=>t.record)}:{}),expenseFindings,...(expenseAllocations.length?{expenseAllocations}:{}),eventSales,initialCents,cardCents,basisCents,reviewStatus:review.balance.status,explainedCents:exactCents(review.balance.explainedAmount),nextClosed,
-    transactions:transactions.map(t=>({id:t.record.id,type:t.record.type,amountCents:exactCents(t.record.amount),reversed:Boolean(t.record.reversedAt),cashEffect:t.record.subtractFromShift===true,occurredAt:t.record.occurredAt}))};
+  const result={session,sourceHash,...(automaticSnapshot?{automaticSnapshot,automaticTransactions:transactions.map(t=>t.record)}:{}),expenseFindings,...(payrollExpenses.length?{payrollExpenses}:{}),...(expenseAllocations.length?{expenseAllocations}:{}),eventSales,initialCents,cardCents,basisCents,reviewStatus:review.balance.status,explainedCents:exactCents(review.balance.explainedAmount),nextClosed,
+    transactions:transactions.map(t=>({id:t.record.id,type:t.record.type,amountCents:exactCents(t.record.amount),reversed:Boolean(t.record.reversedAt),cashEffect:t.record.subtractFromShift===true,...(typeof t.record.description==='string'&&typeof t.record.paymentMethod==='string'?{description:t.record.description,paymentMethod:t.record.paymentMethod}:{}),occurredAt:t.record.occurredAt}))};
   if(deferEvents)eventCollector.push(result);
   return result;
 }
