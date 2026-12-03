@@ -51,7 +51,7 @@ test("BackOffice includes complete searchable table history",()=>{
 });
 
 test("Owner and Super Admin configure dining areas and tables from the shared BackOffice",()=>{
-  assert.match(launcher,/<TableServiceBackofficePanel api=\{request\} stores=\{stores\} activeStoreId=\{supportStoreId\}/);
+  assert.match(launcher,/<TableServiceBackofficePanel api=\{retailRequest\} stores=\{stores\} activeStoreId=\{supportStoreId\}/);
   assert.match(backoffice,/ΡΥΘΜΙΣΗ ΚΑΤΑΣΤΗΜΑΤΟΣ/);
   assert.match(backoffice,/ΔΗΜΙΟΥΡΓΙΑ ΣΑΛΑΣ/);
   assert.match(backoffice,/ΔΗΜΙΟΥΡΓΙΑ ΤΡΑΠΕΖΙΟΥ/);
