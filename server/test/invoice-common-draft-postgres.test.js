@@ -234,3 +234,31 @@ test('native deliberately deleted original draft is never resurrected by automat
   assert.equal(await f.snapshot(),before);assert.equal((await f.db.$queryRawUnsafe('SELECT COUNT(*)::int AS count FROM "PurchaseOrder"'))[0].count,1);
  }finally{await f.close()}
 });
+
+test('invoice posting preserves store retail unless the operator confirms the displayed change', {skip:!isolatedInvoiceDb()}, async()=>{
+ for(const accept of [false,true]){
+  const f=await invoiceDbFixture();
+  try{
+   await f.seed({posLines:1});
+   const preview=await common.previewInvoiceReconciliation(f.db,scope);
+   await f.db.$transaction(tx=>common.reconcileInvoiceDrafts(tx,scope,confirmed(preview)));
+   await f.db.$executeRaw`UPDATE "StoreProduct" SET "salePrice"=3 WHERE "storeId"='s'`;
+   await f.db.$executeRaw`UPDATE "StoreProduct" SET "salePrice"=4 WHERE "storeId"='control'`;
+   await f.db.$executeRaw`UPDATE "Product" SET "salePrice"=3.5 WHERE "id"='p'`;
+   await f.db.$executeRaw`UPDATE "PurchaseOrderLine" SET "proposedSalePrice"=3.5 WHERE "id"='line-pos'`;
+   const {applyPackStockCorrectionInTransaction}=await invoicePackPostingFixture(f.db);
+   await installPurchaseAlertFixture(f.db);
+   const routes=await actualHandlers('../src/routes/purchase-order-posting-guard.js',f.db,{applyPackStockCorrectionInTransaction});
+   const post=body=>invoke(routes['PATCH /:orderId'],{orderId:'pos'},body);
+   assert.equal((await post({status:'FINAL'})).result.awaitingInvoice,true);
+   const stale=await post({status:'INVOICED',retailPriceSelections:[{productId:'p',expectedPrice:2.5,proposedPrice:3.5}]});
+   assert.equal(stale.failure?.status,409);
+   const result=await post({status:'INVOICED',...(accept?{retailPriceSelections:[{productId:'p',expectedPrice:3,proposedPrice:3.5}]}:{})});
+   assert.ifError(result.failure);
+   assert.equal(result.result.status,'INVOICED');
+   const stores=await f.db.$queryRaw`SELECT "storeId","salePrice","currentStock" FROM "StoreProduct" ORDER BY "storeId"`;
+   assert.deepEqual(stores.map(row=>[row.storeId,Number(row.salePrice),Number(row.currentStock)]),[['control',4,20],['s',accept?3.5:3,13]]);
+   assert.equal(Number((await f.db.$queryRaw`SELECT "salePrice" FROM "Product" WHERE "id"='p'`)[0].salePrice),3.5);
+  }finally{await f.close()}
+ }
+});
