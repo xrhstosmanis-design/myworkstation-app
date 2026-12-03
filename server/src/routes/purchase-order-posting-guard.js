@@ -394,6 +394,17 @@ router.patch("/:orderId",async(req,res,next)=>{
           WHERE "companyId"=${companyId} AND "storeId"=${found.storeId}
             AND "eventType"='INVOICE_LINE_PRODUCT_CREATED' AND "details"->>'orderId'=${found.id}`;
         const createdProductIds = new Set(createdItems.map(item => item.productId));
+        const retailSelections=req.body?.retailPriceSelections??[];
+        const selectedRetail=new Map();
+        if(!Array.isArray(retailSelections)||retailSelections.length>stockByProduct.size)
+          throw Object.assign(new Error("Οι επιλογές λιανικής δεν αντιστοιχούν στο παραστατικό."),{status:400});
+        for(const selection of retailSelections){
+          const {productId,expectedPrice,proposedPrice}=selection??{};
+          if(!stockByProduct.has(productId)||selectedRetail.has(productId)
+              ||!Number.isFinite(expectedPrice)||expectedPrice<0||!Number.isFinite(proposedPrice)||proposedPrice<=0)
+            throw Object.assign(new Error("Μη έγκυρη επιλογή λιανικής."),{status:400});
+          selectedRetail.set(productId,{expectedPrice,proposedPrice});
+        }
         const labelSuggestions = [];
         for(const [productId,agg] of stockByProduct){
           const [product] = await tx.$queryRaw`SELECT "salePrice" FROM "Product"
@@ -401,16 +412,21 @@ router.patch("/:orderId",async(req,res,next)=>{
           const [storeProduct] = await tx.$queryRaw`SELECT "salePrice" FROM "StoreProduct"
             WHERE "storeId"=${found.storeId} AND "productId"=${productId} FOR UPDATE`;
           const previousPrice = Number(storeProduct?.salePrice ?? product?.salePrice ?? 0);
+          const selection=selectedRetail.get(productId);
+          if(selection&&(selection.expectedPrice!==previousPrice||selection.proposedPrice!==agg.proposedSalePrice))
+            throw Object.assign(new Error("Η λιανική άλλαξε. Άνοιξε ξανά το παραστατικό και επιβεβαίωσε την τιμή."),{status:409});
+          const newAtStore=!storeProduct || (!Number(found.reopenVersion) && createdProductIds.has(productId));
+          const priceToApply=agg.proposedSalePrice>0&&(selection||(!storeProduct&&previousPrice===0))
+            ?agg.proposedSalePrice:null;
           const reason = product && invoiceShelfLabelReason({
-            newAtStore:!storeProduct || (!Number(found.reopenVersion) && createdProductIds.has(productId)),
-            previousPrice, appliedPrice:agg.proposedSalePrice
+            newAtStore,previousPrice,appliedPrice:priceToApply??previousPrice
           });
           if(reason)labelSuggestions.push({productId,reason,previousPrice:reason==="NEW_PRODUCT"?null:previousPrice,
-            appliedPrice:agg.proposedSalePrice>0?agg.proposedSalePrice:previousPrice});
+            appliedPrice:priceToApply??previousPrice});
           const landedUnitCost=agg.quantity>0?(agg.net+agg.excise)/agg.quantity:0;
-          if(agg.stockQuantity!==0||agg.proposedSalePrice>0)await tx.$executeRaw`
+          if(agg.stockQuantity!==0||priceToApply!==null)await tx.$executeRaw`
             INSERT INTO "StoreProduct" ("id","storeId","productId","salePrice","currentStock")
-            VALUES (${id()},${found.storeId},${productId},${agg.proposedSalePrice>0?agg.proposedSalePrice:null},${agg.stockQuantity})
+            VALUES (${id()},${found.storeId},${productId},${priceToApply},${agg.stockQuantity})
             ON CONFLICT ("storeId","productId") DO UPDATE SET
               "currentStock"="StoreProduct"."currentStock"+EXCLUDED."currentStock",
               "salePrice"=COALESCE(EXCLUDED."salePrice","StoreProduct"."salePrice"),
@@ -421,7 +437,6 @@ router.patch("/:orderId",async(req,res,next)=>{
           await tx.$executeRaw`
             UPDATE "Product" SET
               "costPrice"=${landedUnitCost},
-              "salePrice"=CASE WHEN ${agg.proposedSalePrice}>0 THEN ${agg.proposedSalePrice} ELSE "salePrice" END,
               "updatedAt"=NOW()
             WHERE "id"=${productId} AND "companyId"=${companyId}`;
           if(effectiveSupplierId){
