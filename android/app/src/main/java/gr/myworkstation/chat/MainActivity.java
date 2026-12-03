@@ -46,7 +46,8 @@ public final class MainActivity extends Activity {
     private final ExecutorService worker = Executors.newFixedThreadPool(2);
     private ChatApi api = new ChatApi();
     private final RequestEpoch epoch = new RequestEpoch();
-    private TokenVault vault, pendingTwoFactor;
+    private TokenVault vault, pendingTwoFactor, chatRefreshVault;
+    private String chatRefreshToken = "";
     private String pushStore = "", pushCompany = "";
     private String entryStore = "";
     private String token = "", challenge = "", view = "login", tab = "chat", photoBinding = "", photoToken = "";
@@ -97,7 +98,7 @@ public final class MainActivity extends Activity {
     private final Runnable refresh = new Runnable() {
         @Override public void run() {
             if (foreground && !busy && needsSuperAdminRenewal())
-                call("/api/auth/renew", "POST", object(), false, MainActivity.this::saveRenewedSuperAdminConnection);
+                renewSuperAdmin(MainActivity.this::saveRenewedSuperAdminConnection);
             else if (foreground && needsChatRenewal() && selected != null && view.equals("conversation") && !busy)
                 call("/api/store-chat/stores/" + enc(identity.optString("storeId")) + "/mobile-renew", "POST", object(), false, MainActivity.this::saveRenewedConnection);
             if (foreground && !token.isEmpty() && selected != null && view.equals("conversation") && tab.equals("chat") && !busy) {
@@ -115,11 +116,13 @@ public final class MainActivity extends Activity {
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
         if (android.os.Build.VERSION.SDK_INT >= 33) setRecentsScreenshotEnabled(false);
         vault = new TokenVault(this); pendingTwoFactor = TokenVault.pendingTwoFactor(this); token = vault.load();
-        if (token.isEmpty()) restoreTwoFactor(); else clearTwoFactor();
+        chatRefreshVault = TokenVault.androidChatRefresh(this);
+        chatRefreshToken = chatRefreshVault.load();
+        if (token.isEmpty()) { chatRefreshVault.clear(); chatRefreshToken = ""; restoreTwoFactor(); } else clearTwoFactor();
         receivePushIntent(getIntent());
         receiveStoreEntry(getIntent());
         if (!token.isEmpty()) {
-            try { identity = claims(token); if (identity.optLong("exp") * 1000L <= System.currentTimeMillis()) clearSession(); }
+            try { identity = claims(token); if (identity.optLong("exp") * 1000L <= System.currentTimeMillis() && !hasRememberedChat()) clearSession(); }
             catch (Exception ignored) { clearSession(); }
         }
     }
@@ -212,7 +215,15 @@ public final class MainActivity extends Activity {
         if (user == null || user.optBoolean("mustChangePassword")) { status("Χρειάζεται αλλαγή προσωρινού κωδικού από το Backoffice."); return; }
         String next = result.getString("token"); JSONObject decoded = claims(next);
         if (!decoded.optString("tokenType").equals("BACKOFFICE_USER") && !decoded.optString("tokenType").equals("STORE_CHAT_OPERATOR")) throw new IllegalArgumentException();
-        NativePush.clearNotifications(this); vault.save(next); navigate(); token = next; identity = decoded; clearTwoFactor(); entryStore = ""; selected = null; stores();
+        String refreshToken = result.optString("refreshToken");
+        chatRefreshVault.clear();
+        chatRefreshToken = "";
+        vault.save(next);
+        if (decoded.optBoolean("androidChatRemembered") && !refreshToken.isEmpty()) {
+            chatRefreshVault.save(refreshToken);
+            chatRefreshToken = refreshToken;
+        }
+        NativePush.clearNotifications(this); navigate(); token = next; identity = decoded; clearTwoFactor(); entryStore = ""; selected = null; stores();
     }
     private void restoreTwoFactor() {
         String saved = pendingTwoFactor.load();
@@ -233,7 +244,7 @@ public final class MainActivity extends Activity {
                 clearTwoFactor(); loginScreen(); status("Η επιβεβαίωση έληξε μετά από 5 λεπτά. Συνδέσου ξανά."); return;
             }
             String value = password.getText().toString(); password.setText("");
-            JSONObject body = challenge.isEmpty() ? object("email", email.getText().toString().trim(), "password", value, "deviceName", "MW Chat Android") : object("challengeToken", challenge, "code", value, "deviceName", "MW Chat Android");
+            JSONObject body = challenge.isEmpty() ? object("email", email.getText().toString().trim(), "password", value, "deviceName", "MW Chat Android") : object("challengeToken", challenge, "code", value, "deviceName", "MW Chat Android", "rememberAndroidChat", true);
             call(challenge.isEmpty() ? "/api/auth/login" : "/api/auth/2fa/verify", "POST", body, true, this::accept);
         }));
         content.addView(button("Σύνδεση εργαζομένου με PIN", () -> { navigate(); clearTwoFactor(); operatorEntry(); }));
@@ -277,13 +288,26 @@ public final class MainActivity extends Activity {
         });
         content.addView(button("Συνέχεια χωρίς ανανέωση", () -> { navigate(); stores(); }));
     }
+    private boolean hasRememberedChat() {
+        return identity.optBoolean("androidChatRemembered") && !chatRefreshToken.isEmpty();
+    }
+
+    private void renewSuperAdmin(Success success) {
+        if (hasRememberedChat()) {
+            call("/api/auth/android-chat/refresh", "POST", object("refreshToken", chatRefreshToken), false, success);
+        } else {
+            call("/api/auth/renew", "POST", object(), false, success);
+        }
+    }
+
     private void renewSuperAdminOnResume() {
         layout("Σύνδεση Chat", "Ανανέωση της σύνδεσής σου…");
-        call("/api/auth/renew", "POST", object(), false, data -> {
+        renewSuperAdmin(data -> {
             saveRenewedSuperAdminConnection(data);
             if (!pushStore.isEmpty() || selected == null) stores(); else conversation();
         });
         content.addView(button("Συνέχεια στο Chat", () -> {
+            if (identity.optLong("exp") * 1000L <= System.currentTimeMillis()) { renewSuperAdminOnResume(); return; }
             navigate();
             if (!pushStore.isEmpty() || selected == null) stores(); else conversation();
         }));
@@ -293,7 +317,7 @@ public final class MainActivity extends Activity {
                 !"BACKOFFICE_USER".equals(identity.optString("tokenType")) ||
                 identity.optString("sessionId").isEmpty()) return false;
         long remaining = identity.optLong("exp") * 1000L - System.currentTimeMillis();
-        return remaining > 0 && remaining <= 10L * 60_000L;
+        return remaining <= 10L * 60_000L && (remaining > 0 || hasRememberedChat());
     }
 
     private void saveRenewedSuperAdminConnection(JSONObject data) throws Exception {
@@ -1685,7 +1709,7 @@ public final class MainActivity extends Activity {
         clearSession(); loginScreen();
         worker.execute(() -> { try { api.json(path, "POST", object(), captured); } catch (Exception ignored) { /* Never retain content or credential to retry later. */ } });
     }
-    private void clearSession() { activeTopic = "GENERAL"; uncertainForwardStoreId = ""; entryStore = ""; NativePush.logout(this); pushStore = ""; pushCompany = ""; navigate(); token = ""; identity = new JSONObject(); selected = null; uncertainStoreId = ""; try { clearTwoFactor(); vault.clear(); } catch (Exception ignored) { finishAndRemoveTask(); } }
+    private void clearSession() { activeTopic = "GENERAL"; uncertainForwardStoreId = ""; entryStore = ""; NativePush.logout(this); pushStore = ""; pushCompany = ""; navigate(); token = ""; identity = new JSONObject(); selected = null; uncertainStoreId = ""; chatRefreshToken = ""; try { clearTwoFactor(); chatRefreshVault.clear(); vault.clear(); } catch (Exception ignored) { finishAndRemoveTask(); } }
     private void enableNativePush() {
         if (busy || token.isEmpty()) return;
         if (android.os.Build.VERSION.SDK_INT >= 33 && checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED) {

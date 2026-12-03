@@ -1,3 +1,4 @@
+import { createHmac } from "node:crypto";
 import {assertCustomerDemoRuntimeClosed} from "../customer-demo-runtime.js";
 import { Router } from "express";
 import bcrypt from "bcryptjs";
@@ -21,6 +22,16 @@ import {
 const router = Router();
 const SESSION_HOURS=12;
 const SUPPORT_TOKEN_HOURS=2;
+const ANDROID_CHAT_SESSION_DAYS=30;
+const androidChatRefreshKey=()=>createHmac("sha256",process.env.JWT_SECRET)
+  .update("myworkstation/android-chat/refresh/v1").digest();
+
+function androidChatAccessToken(user,sessionId){
+  const claims={id:user.id,sessionId,sessionVersion:user.sessionVersion};
+  return jwt.sign({...claims,companyId:user.companyId,role:"OWNER",platformRole:"SUPER_ADMIN",
+    isSuperAdmin:true,androidChatRemembered:true,fullName:user.fullName,email:user.email,tokenType:"BACKOFFICE_USER"},
+    process.env.JWT_SECRET,{expiresIn:`${SESSION_HOURS}h`});
+}
 
 function ipAddress(req){
   const forwarded=req.headers["x-forwarded-for"];
@@ -95,7 +106,7 @@ export async function issueSession(user,req,deviceName,db=prisma){
 // support scope identical to the verified token; a client cannot choose a company.
 router.post("/renew",auth,async(req,res,next)=>{
   try{
-    if(req.user.tokenType!=="BACKOFFICE_USER"||!req.user.sessionId)return res.status(403).json({error:"Η ανανέωση αφορά μόνο ενεργή σύνδεση BackOffice."});
+    if(req.user.tokenType!=="BACKOFFICE_USER"||!req.user.sessionId||req.user.androidChatRemembered)return res.status(403).json({error:"Η ανανέωση αφορά μόνο ενεργή σύνδεση BackOffice."});
     const user=await prisma.user.findUnique({where:{id:req.user.id},include:{company:true}});
     const platformRole=req.user.platformRole||req.user.role;
     if(!user||user.role!==platformRole||user.sessionVersion!==req.user.sessionVersion||(!user.company.active&&user.role!=="SUPER_ADMIN"))return res.status(401).json({error:"Η συνεδρία δεν είναι πλέον ενεργή."});
@@ -275,10 +286,11 @@ router.post("/2fa/enable",async(req,res,next)=>{
 
 router.post("/2fa/verify",async(req,res,next)=>{
   try{
-    const {challengeToken,code,deviceName}=z.object({
+    const {challengeToken,code,deviceName,rememberAndroidChat}=z.object({
       challengeToken:z.string().min(20),
       code:z.string().min(6).max(20),
-      deviceName:z.string().max(80).optional()
+      deviceName:z.string().max(80).optional(),
+      rememberAndroidChat:z.boolean().optional()
     }).parse(req.body||{});
     const payload=jwt.verify(challengeToken,process.env.JWT_SECRET);
     if(payload.purpose!=="TOTP_CHALLENGE")return res.status(401).json({error:"Η επιβεβαίωση έληξε. Συνδέσου ξανά."});
@@ -304,9 +316,42 @@ router.post("/2fa/verify",async(req,res,next)=>{
     }
     const result=await issueSession(user,req,deviceName);
     await audit(req,{userId:user.id,email:user.email,event:usedRecovery?"RECOVERY_LOGIN_SUCCESS":"TOTP_LOGIN_SUCCESS",success:true,deviceName});
+    if(rememberAndroidChat&&!user.mustChangePassword){
+      const expiresAt=new Date(Date.now()+ANDROID_CHAT_SESSION_DAYS*86400000);
+      const updated=await prisma.userSession.updateMany({
+        where:{id:result.session.id,userId:user.id,revokedAt:null},
+        data:{expiresAt}
+      });
+      if(updated.count!==1)return res.status(401).json({error:"Η συνεδρία δεν είναι πλέον ενεργή."});
+      const refreshToken=jwt.sign({id:user.id,sessionId:result.session.id,sessionVersion:user.sessionVersion},
+        androidChatRefreshKey(),{algorithm:"HS256",audience:"android-chat-refresh",expiresIn:`${ANDROID_CHAT_SESSION_DAYS}d`});
+      return res.json({...result,token:androidChatAccessToken(user,result.session.id),session:{...result.session,expiresAt},refreshToken,usedRecovery});
+    }
     res.json({...result,usedRecovery});
   }catch(error){
     if(error?.name==="JsonWebTokenError"||error?.name==="TokenExpiredError")return res.status(401).json({error:"Η επιβεβαίωση έληξε. Συνδέσου ξανά."});
+    next(error);
+  }
+});
+
+router.post("/android-chat/refresh",async(req,res,next)=>{
+  try{
+    const refreshToken=req.body?.refreshToken;
+    if(typeof refreshToken!=="string"||refreshToken.length>4096)return res.sendStatus(401);
+    const claims=jwt.verify(refreshToken,androidChatRefreshKey(),{algorithms:["HS256"],audience:"android-chat-refresh"});
+    const user=await prisma.user.findUnique({where:{id:claims.id}});
+    if(!user||user.role!=="SUPER_ADMIN"||!user.totpEnabled||user.mustChangePassword||
+      user.sessionVersion!==claims.sessionVersion)return res.sendStatus(401);
+    assertCustomerDemoRuntimeClosed(user);
+    const updated=await prisma.userSession.updateMany({
+      where:{id:claims.sessionId,userId:user.id,revokedAt:null,expiresAt:{gt:new Date()},
+        user:{role:"SUPER_ADMIN",sessionVersion:claims.sessionVersion,totpEnabled:true,mustChangePassword:false}},
+      data:{lastSeenAt:new Date()}
+    });
+    if(updated.count!==1)return res.sendStatus(401);
+    res.json({token:androidChatAccessToken(user,claims.sessionId)});
+  }catch(error){
+    if(["JsonWebTokenError","TokenExpiredError","NotBeforeError"].includes(error?.name))return res.sendStatus(401);
     next(error);
   }
 });
