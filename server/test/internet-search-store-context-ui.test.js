@@ -117,3 +117,14 @@ test('invalid retained result callback cannot consume the current write generati
   await h.resolve(write,{ok:true});assert.equal(document.querySelector('button.internet-search-submit').disabled,false,'valid current completion still owns its busy generation');
  }finally{await h.cleanup()}
 });
+
+test('Master Catalog identification remains visible when Internet search is unavailable',async()=>{
+ const h=await fixture();
+ try{
+  await h.search('5201234567890');
+  await h.resolve(h.pending.at(-1),{configured:false,own:null,rows:[],masterCatalogProduct:{name:'Synthetic catalog product',brandName:'Synthetic brand',barcode:'5201234567890'}});
+  assert.match(document.body.textContent,/Master Catalog.*Synthetic catalog product.*5201234567890/);
+  assert.match(document.body.textContent,/Δεν έχει ρυθμιστεί online provider/);
+  assert.equal([...document.querySelectorAll('button')].some(b=>b.textContent==='Υποβολή πρότασης'),false);
+ }finally{await h.cleanup()}
+});

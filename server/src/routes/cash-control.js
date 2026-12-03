@@ -510,6 +510,7 @@ export async function readCashSessionInvestigation(req,{db=prisma}={}){
   if(awaitingCount)findings.push({code:"SHIFT_AWAITING_COUNT",severity:"MEDIUM"});
   if(unassignedAuditEvents.length)findings.push({code:"AUDIT_ASSOCIATION_UNRESOLVED",severity:"MEDIUM",count:unassignedAuditEvents.length});
   const expenseChecks=await readCashExpenseEvidence(prisma,{companyId:req.user.companyId,storeId:session.storeId},transactions);
+  const allocationsByPayment=new Map(expenseChecks.filter(row=>row.allocations).map(row=>[row.id,row.allocations]));
   findings.push(...cashExpenseFindings(expenseChecks));
   for(const row of transactions){if(row.reversedAt)findings.push({code:"REVERSED_TRANSACTION",severity:"MEDIUM",transactionId:row.id,amount:money(row.amount),actorName:row.reversedByName||row.actorName,at:row.reversedAt,reason:row.reversalReason})}
   for(const event of auditEvents){const high=/CANCEL|RETURN|VOID|DUPLICATE_CONFIRMED|OVERRIDE/i.test(event.type);findings.push({code:`AUDIT_${event.type}`,severity:high?"HIGH":"MEDIUM",...event})}
@@ -537,7 +538,7 @@ export async function readCashSessionInvestigation(req,{db=prisma}={}){
   }
   const reviewEvidence=!awaitingCount&&req.user.tokenType!=="STORE_OPERATOR"&&req.user.role==="OWNER"
     ?await readCashReviewEvidence(prisma,{...session,sessionId:session.id,auditRule:controlRule},{includeChat:chatAllowed}):null;
-  return ({session,controlRule,varianceConsidered,unassignedAuditEvents,auditAssociation:{linked:auditEvents.length,unassigned:unassignedAuditEvents.length,excluded:association.excluded.length},coverageStatus:"PROVISIONAL",initialVariance,cardVariance,expenseChecks,transactions:transactions.map(row=>({...row,amount:money(row.amount)})),auditEvents,findings,reviews,currentSnapshot,recheckRequired,reviewBalance,confirmedExplanations,unexplainedVariance,finalizedShortage,reviewEvidence,status:awaitingCount?"AWAITING_COUNT":recheckRequired?"RECHECK_REQUIRED":finalizedShortage?"CONFIRMED_SHORTAGE":findings.length?"NEEDS_REVIEW":"AGREEMENT",rule:"Κανένα ύποπτο εύρημα δεν μειώνει αυτόματα τη διαφορά χωρίς επιβεβαίωση διαχειριστή."});
+  return ({session,controlRule,varianceConsidered,unassignedAuditEvents,auditAssociation:{linked:auditEvents.length,unassigned:unassignedAuditEvents.length,excluded:association.excluded.length},coverageStatus:"PROVISIONAL",initialVariance,cardVariance,expenseChecks,transactions:transactions.map(row=>({...row,amount:money(row.amount),allocations:allocationsByPayment.get(row.id)})),auditEvents,findings,reviews,currentSnapshot,recheckRequired,reviewBalance,confirmedExplanations,unexplainedVariance,finalizedShortage,reviewEvidence,status:awaitingCount?"AWAITING_COUNT":recheckRequired?"RECHECK_REQUIRED":finalizedShortage?"CONFIRMED_SHORTAGE":findings.length?"NEEDS_REVIEW":"AGREEMENT",rule:"Κανένα ύποπτο εύρημα δεν μειώνει αυτόματα τη διαφορά χωρίς επιβεβαίωση διαχειριστή."});
 }
 
 router.get("/sessions/:sessionId/investigation",route(async(req,res)=>{res.json(await readCashSessionInvestigation(req))}));

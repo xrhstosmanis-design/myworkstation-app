@@ -62,6 +62,10 @@ test('native exact loaded-ledger review snapshot preserves legacy source/report 
   for(const sql of [
    'CREATE TABLE "CashShiftSession"("id" text primary key,"companyId" text,"storeId" text,"terminalPos" text,"status" text,"openedBy" text,"openedByName" text,"shiftLabel" text,"openedAt" timestamptz,"closedAt" timestamptz,"variance" numeric,"cardVariance" numeric,"openingOperational" numeric,"actualOperational" numeric,"updatedAt" timestamptz)',
    'CREATE TABLE "StoreTransaction"("id" text primary key,"companyId" text,"storeId" text,"sessionId" text,"type" text,"amount" numeric,"attachmentData" text,"attachmentMimeType" text,"attachmentFilename" text,"subtractFromShift" boolean,"occurredAt" timestamptz,"createdAt" timestamptz,"reversedAt" timestamptz)',
+   'ALTER TABLE "StoreTransaction" ADD COLUMN "supplierId" text',
+   'CREATE TABLE "SupplierPaymentSettlement"("id" text,"transactionId" text,"companyId" text,"storeId" text,"supplierId" text,"status" text)',
+   'CREATE TABLE "SupplierPaymentAllocation"("id" text,"settlementId" text,"companyId" text,"purchaseDocumentId" text,"amount" numeric)',
+   'CREATE TABLE "PurchaseDocument"("id" text,"companyId" text,"storeId" text,"supplierId" text,"documentNumber" text,"documentType" text)',
    'CREATE TABLE "CashControlReview"("id" text primary key,"companyId" text,"storeId" text,"sessionId" text,"decision" text,"amount" numeric,"note" text,"actorId" text,"actorName" text,"snapshotJson" jsonb,"createdAt" timestamptz)'
   ])await db.$executeRawUnsafe(sql);
   for(const id of ['decimal','precision','bounds','nulls','empty','guard'])await db.$executeRaw`INSERT INTO "CashShiftSession" VALUES (${id},'co','store',${id},'CLOSED',${'operator-'+id},'Synthetic','Day','2026-11-01T06:00:00Z','2026-11-01T14:00:00Z',-5,0,100,95,'2026-11-01T14:00:00Z')`;

@@ -19,3 +19,11 @@ test('actual market search provider timeout/error is inside one cost boundary an
  await assert.rejects(internetMarketSearch('synthetic product',async(provider,invoke)=>{boundaries++;try{return await invoke();}catch{throw Object.assign(new Error(),{code:'AI_WALLET_USAGE_REVIEW'});}},{env,transport:async()=>{paid++;throw new Error('lost response');}}),e=>e.code==='AI_WALLET_USAGE_REVIEW');
  assert.equal(boundaries,1);assert.equal(paid,1);
 });
+
+test('incomplete Google CSE configuration does not invoke search or billing',async()=>{
+ for(const env of [{},{GOOGLE_CSE_API_KEY:'synthetic'},{GOOGLE_CSE_CX:'synthetic'}]){
+  const unexpected=()=>assert.fail('Unconfigured search invoked a provider or billing');
+  const result=await internetMarketSearch('synthetic product',unexpected,{env,transport:unexpected});
+  assert.deepEqual(result,{configured:false,rows:[],reason:'PROVIDER_NOT_CONFIGURED'});
+ }
+});
