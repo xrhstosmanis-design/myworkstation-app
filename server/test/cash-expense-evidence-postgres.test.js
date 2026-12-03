@@ -22,7 +22,7 @@ test('native expense evidence: actual tenant-safe SQL, equal/cent/mixed/cross-da
   const before=await snapshot(),out=await readCashExpenseEvidence(db,{companyId:'c',storeId:'s'},rows),byId=new Map(out.map(r=>[r.id,r]));
   const equal=byId.get('equal-0');assert.equal(equal.status,'MATCHED');assert.equal(equal.documentPaymentTotal,124);assert.equal(equal.paymentCount,3);assert.equal(equal.cashPaymentTotal,31);assert.equal(equal.externalPaymentTotal,93);assert.equal(equal.amount,31);
   const cent=byId.get('cent-0');assert.equal(cent.status,'MATCHED');assert.equal(cent.documentPaymentTotal,1.24);assert.equal(cent.paymentCount,3);assert.equal(cent.amount,.03);
-  assert.equal(byId.get('partial-0').status,'PARTIALLY_PAID');assert.equal(byId.get('partial-0').remainingDocumentAmount,93);assert.equal(byId.get('over-0').status,'AMOUNT_MISMATCH');assert.equal(byId.get('bad-0').status,'DOCUMENT_RECHECK');assert.equal(byId.get('draft-0').status,'DOCUMENT_RECHECK');
+  assert.equal(byId.get('partial-0').status,'PARTIALLY_PAID');assert.equal(byId.get('partial-0').remainingDocumentAmount,93);assert.equal(byId.get('over-0').status,'AMOUNT_MISMATCH');assert.equal(byId.get('bad-0').status,'DOCUMENT_RECHECK');assert.equal(byId.get('draft-0').status,'DOCUMENT_AWAITING_APPROVAL');assert.equal(byId.get('draft-0').documentNumber,'DRAFT');
   const reference=id=>({id:'reference-'+id,type:'OTHER_EXPENSE',amount:1,purchaseDocumentId:id,subtractFromShift:false});
   const foreign=await readCashExpenseEvidence(db,{companyId:'c',storeId:'s'},['foreign','other-store','missing'].map(reference));assert(foreign.every(r=>r.status==='DOCUMENT_UNRESOLVED'));assert.doesNotMatch(JSON.stringify(foreign),/PRIVATE/);
   assert.deepEqual(await snapshot(),before);
