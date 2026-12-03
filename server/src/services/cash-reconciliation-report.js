@@ -77,6 +77,7 @@ export function projectReconciliation(source,records,paperValidity=new Map()){
     const reportTimestamp=source.byOpening?row.openedAt:row.closedAt;
     row.day=reportTimestamp?cashReportRowDay(reportTimestamp):null;
     row.expenseFindings=original.expenseFindings||[];
+    if(original.payrollPayments?.length)row.payrollPayments=original.payrollPayments;
     if(original.expenseAllocations?.length)row.expenseAllocations=original.expenseAllocations;
     if(original.netlinkEvidence!==undefined)row.netlinkEvidence=original.netlinkEvidence;
     if(original.eventSales)row.eventSales=original.eventSales;
@@ -237,6 +238,9 @@ export function reconciliationText(report,{dailyMail=false}={}){
     for(const payment of row.expenseAllocations||[]){
       const details=payment.documents.map(document=>`${document.documentType==='CREDIT_NOTE'?'Πιστωτικό ':''}${document.documentNumber} (${money(document.amountCents)})`).join(', ');
       lines.push(`Πληρωμή προμηθευτή ${money(payment.amountCents)} · Αντιστοίχιση: ${details}.`);
+    }
+    for(const payment of row.payrollPayments||[]){
+      lines.push(`Δηλωμένη πληρωμή μισθοδοσίας · ${payment.kind} · ${money(payment.amountCents)}.`);
     }
     for(const finding of row.expenseFindings||[]){
       const amount=money(finding.amountCents),when=finding.occurredAt?new Date(finding.occurredAt).toLocaleString('el-GR',{timeZone:'Europe/Athens',dateStyle:'short',timeStyle:'short',hour12:false}):'χωρίς ώρα';
