@@ -47,7 +47,7 @@ export function createPosPurchaseOrderAccess(db=prisma,entitlement=requireStoreM
    }
    // Never let report default to company-wide or select another store.
    req.query.storeId=storeId;req.params.storeId=storeId;
-   return entitlement(req,res,error=>{if(error)return next(error);req.posPurchaseOrderAccess={storeId,companyId,canEditProductTaxonomy};next()});
+   return entitlement(req,res,error=>{if(error)return next(error);req.posPurchaseOrderAccess={storeId,companyId,canPostInvoice,canEditProductTaxonomy};next()});
   }catch(error){next(error)}
  };
 }

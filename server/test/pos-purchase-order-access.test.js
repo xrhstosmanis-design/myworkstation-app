@@ -78,7 +78,7 @@ test('POS final posting and invoice product taxonomy are independent store permi
  const create={baseUrl:'/api/commerce/purchase-orders',path:'/one/ocr-lines/line/create-product',method:'POST',body:{vatDepartmentId:null}};
  const postOnly=fixture({permissions:{postPurchaseInvoice:true}});
  const taxonomyOnly=fixture({permissions:{editInvoiceProductTaxonomy:true}});
- assert.equal((await postOnly.run(post)).next,true);
+ assert.equal((await postOnly.run(post)).req.posPurchaseOrderAccess.canPostInvoice,true);
  assert.equal((await postOnly.run(update)).res.code,403);
  assert.equal((await postOnly.run(create)).res.code,403);
  assert.equal((await taxonomyOnly.run(post)).res.code,403);

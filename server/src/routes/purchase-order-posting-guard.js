@@ -196,8 +196,12 @@ router.patch("/:orderId",async(req,res,next)=>{
       if(!duplicate)return next();
       return res.status(409).json({error:`Το παραστατικό ${documentNumber} υπάρχει ήδη (${duplicate.status}). Έλεγξε την υπάρχουσα εγγραφή πριν συνεχίσεις.`,code:"INVOICE_DUPLICATE_REVIEW_REQUIRED"});
     }
-    if(requestedStatus==="NEW"||requestedStatus==="INVOICED"){
-      if(req.user?.tokenType==="STORE_OPERATOR")return res.status(403).json({error:"Η διόρθωση και η τελική τιμολόγηση γίνονται από εξουσιοδοτημένο χρήστη στο BackOffice."});
+    if(req.user?.tokenType==="STORE_OPERATOR"){
+      if(requestedStatus==="NEW")return res.status(403).json({error:"Η επιστροφή για διόρθωση γίνεται από εξουσιοδοτημένο χρήστη στο BackOffice."});
+      if(requestedStatus==="INVOICED"&&req.posPurchaseOrderAccess?.canPostInvoice!==true)
+        return res.status(403).json({error:"Δεν έχεις δικαίωμα τελικής καταχώρισης τιμολογίου στο POS."});
+      if(requestedStatus==="INVOICED"&&["supplierId","invoiceNumber","description"].some(key=>Object.hasOwn(req.body,key)))
+        return res.status(403).json({error:"Τα στοιχεία του οριστικοποιημένου παραστατικού διορθώνονται στο BackOffice."});
     }
     if(!(req.user?.staffAccess===true&&req.staffGrant?.capability==='invoices.approve')&&!req.posPurchaseOrderAccess&&(req.user?.tokenType==="STORE_OPERATOR"||!roles.has(req.user?.role)))return res.status(403).json({error:"Δεν έχεις δικαίωμα οριστικοποίησης αγορών."});
 
