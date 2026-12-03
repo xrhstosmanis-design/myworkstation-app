@@ -241,6 +241,9 @@ export function reconciliationText(report,{dailyMail=false}={}){
     for(const finding of row.expenseFindings||[]){
       const amount=money(finding.amountCents),when=finding.occurredAt?new Date(finding.occurredAt).toLocaleString('el-GR',{timeZone:'Europe/Athens',dateStyle:'short',timeStyle:'short',hour12:false}):'χωρίς ώρα';
       const prefix=isExpenseIssueClosed(report,row,finding)?'Αρχικό εύρημα (κλειστή εκκρεμότητα με τεκμηρίωση)':'Εκκρεμότητα';
+      const settlement=Number.isSafeInteger(finding.documentTotalCents)&&Number.isSafeInteger(finding.documentPaidCents)&&Number.isSafeInteger(finding.documentRemainingCents)
+        ? ` · Παραστατικό${finding.documentNumber?' '+finding.documentNumber:''} · Αξία ${money(finding.documentTotalCents)} · Καταχωρισμένες πληρωμές ${money(finding.documentPaidCents)} · Υπόλοιπο ${money(finding.documentRemainingCents)}`
+        : '';
       if(dailyMail){
         const status=isExpenseIssueClosed(report,row,finding)?'Ελέγχθηκε':'Προς έλεγχο';
         const detail={
@@ -249,10 +252,10 @@ export function reconciliationText(report,{dailyMail=false}={}){
           EXPENSE_DOCUMENT_PARTIAL:'μερική κάλυψη του ποσού παραστατικού από καταχωρισμένες κινήσεις',
           EXPENSE_DOCUMENT_UNVERIFIED:'η τεκμηρίωση της καταχωρισμένης κίνησης χρειάζεται επαλήθευση'
         }[finding.code];
-        lines.push(`Έλεγχος παραστατικού · ${when} · ${amount} · ${status}: ${detail}.`);
+        lines.push(`Έλεγχος παραστατικού · ${when} · ${amount} · ${status}: ${detail}${settlement}.`);
         continue;
       }
-      lines.push(finding.code==='EXPENSE_WITHOUT_DOCUMENT'?`${prefix} ${when}: έξοδο ${amount} χωρίς παραστατικό.`:`${prefix} ${when}: παραστατικό ή πληρωμή ${amount} χρειάζεται επανέλεγχο.`);
+      lines.push(finding.code==='EXPENSE_WITHOUT_DOCUMENT'?`${prefix} ${when}: έξοδο ${amount} χωρίς παραστατικό.`:`${prefix} ${when}: παραστατικό ή πληρωμή ${amount} χρειάζεται επανέλεγχο${settlement}.`);
     }
     if(row.automaticallyCalculated)lines.push('Το αποτέλεσμα μετρητών υπολογίστηκε αυτόματα από τις διαθέσιμες κινήσεις και παραδόσεις.');
     if(row.automaticAudit)lines.push(...automaticCashAuditText(row.automaticAudit));
@@ -276,7 +279,13 @@ export function reconciliationText(report,{dailyMail=false}={}){
     for(const candidate of (report.paperEvidence.shiftCandidates||[]).slice(0,30))lines.push(`Προτεινόμενη βάρδια — ΠΡΟΣ ΕΛΕΓΧΟ · ${candidate.filename} · γραμμές ${candidate.fromLine+1}–${candidate.toLine+1} · ${candidate.operatorName||'χωρίς όνομα'} · ${candidate.terminalPos} · ${candidate.candidateDate}${candidate.dateBasis==='LEDGER_DAY_MONTH_CANDIDATE'?' (έτος από την υποψήφια καταχωρισμένη βάρδια, όχι από το χειρόγραφο)':''}${candidate.selected?'':' · εκτός επιλεγμένης περιόδου'} · συμφωνούν: ${candidate.proof.map(field=>candidateFields[field.field]+' '+money(field.amountCents)).join(', ')}. Δεν αποτελεί επιβεβαίωση ποσών ή τελικό αποτέλεσμα.`);
     const reasons={VERIFIED_DOCUMENT_HEADER:'επαληθευμένη επικεφαλίδα εγγράφου',NO_FINANCIAL_DOCUMENT_LINES:'δεν αναγνωρίστηκαν οικονομικές γραμμές',REPEATED_LINE_MATCH:'περισσότερες γραμμές χρησιμοποιούν την ίδια κίνηση και χρειάζονται έλεγχο',SOURCE_LINE_LIMIT:'συμπληρώθηκε το όριο γραμμών και δεν επιβεβαιώθηκε πλήρης κάλυψη',DOCUMENT_NOTES_REQUIRE_REVIEW:'υπάρχουν σημειώσεις της ανάγνωσης που χρειάζονται έλεγχο',CURRENT_SOURCE_UNAVAILABLE:'το πρωτότυπο χρειάζεται επανέλεγχο',NOT_READ:'δεν έχει διαβαστεί (δεν έχει καταγραφεί αίτημα ανάγνωσης για αυτό το συνημμένο)',PENDING:'καταγράφηκε αίτημα ανάγνωσης αλλά δεν υπάρχει αποθηκευμένο αποτέλεσμα',REQUIRES_REVIEW:'δεν επιβεβαιώθηκε η κατάσταση του πρωτοτύπου ή της ανάγνωσης',NETLINK_SUBTOTAL_COMPARISON:'σύγκριση με το καταχωρισμένο υποσύνολο, εκκρεμεί επιβεβαίωση πληρότητας',EFTPOS_TOTAL_DIFFERS:'το σύνολο του αποκόμματος διαφέρει από το καταχωρισμένο EFTPOS',READING_UNCERTAIN:'έγινε προσπάθεια ανάγνωσης χωρίς αποθηκευμένο αξιοποιήσιμο αποτέλεσμα',INVALID_INTENT:'δεν επαληθεύτηκε η εγγραφή του αιτήματος ανάγνωσης',INVALID_COMPLETION:'δεν επαληθεύτηκε η εγγραφή ολοκλήρωσης της ανάγνωσης',INVALID_SOURCE:'μη διαθέσιμο πρωτότυπο',INVALID_READING:'μη επιβεβαιωμένη ανάγνωση',DOCUMENT_DATE_UNREADABLE:'δεν διαβάστηκε πλήρης ημερομηνία',PRINTED_DATE_OUTSIDE_SELECTED_SHIFTS:'η αναγραφόμενη ημερομηνία είναι εκτός περιόδου',NO_DOCUMENT_LINES:'δεν αναγνωρίστηκαν γραμμές',UNCERTAIN_LINE:'ασαφή στοιχεία γραμμής',LINE_TIME_UNREADABLE:'δεν διαβάστηκε σαφής ώρα',AMBIGUOUS_MATCH:'περισσότερες από μία πιθανές αντιστοιχίσεις',NO_MATCHING_RECORDED_MOVEMENT:'δεν βρέθηκε αντίστοιχη καταχωρισμένη κίνηση',UNIQUE_RECORDED_CORROBORATION:'μοναδική συμφωνία με καταχωρισμένα στοιχεία',CONTEXT_SHIFT_ONLY:'αφορά βάρδια εκτός επιλεγμένης περιόδου'};
     if(report.paperEvidence.items.length>100)lines.push(`Εμφανίζονται 100 από ${report.paperEvidence.items.length} γραμμές. Οι υπόλοιπες περιλαμβάνονται στον έλεγχο κάλυψης.`);
-    for(const item of report.paperEvidence.items.slice(0,100))lines.push(`${item.status==='MATCHED'?'Συμφωνεί με καταχωρισμένη κίνηση':item.status==='OUT_OF_PERIOD'?'Εκτός επιλεγμένων βαρδιών':item.status==='INFORMATIONAL'?'Πληροφορία εγγράφου':'Χρειάζεται διευκρίνιση'} · ${item.filename||'Συνημμένο'}${item.uploadedAt?' (ανέβηκε '+new Date(item.uploadedAt).toLocaleString('el-GR',{timeZone:'Europe/Athens',hourCycle:'h23'})+')':''} · γραμμή ${item.line===null?'—':item.line+1}${item.label?' · '+item.label:''}${item.date?' · ημερομηνία εγγράφου '+item.date:''}${item.timeText?' · ώρα '+item.timeText:''}${Number.isSafeInteger(item.amountCents)?' · '+money(item.amountCents):''}${item.transactionId?' · κίνηση '+item.transactionId:''} · ${reasons[item.reason]||'χρειάζεται διευκρίνιση'}${item.note?' · '+item.note:''}.`);
+    for(const item of report.paperEvidence.items.slice(0,100)){
+      if(item.reason.startsWith('BANK_PROOF_')){
+        lines.push(`Τραπεζικό αποδεικτικό · καταχώριση ${money(item.recordedAmountCents)} · ${item.amountCents===null?'ποσό αποδεικτικού ανεπιβεβαίωτο':`ποσό αποδεικτικού ${money(item.amountCents)}`} · ${item.status==='MATCHED'?'συμφωνεί':item.reason==='BANK_PROOF_DIFFERS'?'διαφορά ποσού':'προς έλεγχο'}.`);
+        continue;
+      }
+      lines.push(`${item.status==='MATCHED'?'Συμφωνεί με καταχωρισμένη κίνηση':item.status==='OUT_OF_PERIOD'?'Εκτός επιλεγμένων βαρδιών':item.status==='INFORMATIONAL'?'Πληροφορία εγγράφου':'Χρειάζεται διευκρίνιση'} · ${item.filename||'Συνημμένο'}${item.uploadedAt?' (ανέβηκε '+new Date(item.uploadedAt).toLocaleString('el-GR',{timeZone:'Europe/Athens',hourCycle:'h23'})+')':''} · γραμμή ${item.line===null?'—':item.line+1}${item.label?' · '+item.label:''}${item.date?' · ημερομηνία εγγράφου '+item.date:''}${item.timeText?' · ώρα '+item.timeText:''}${Number.isSafeInteger(item.amountCents)?' · '+money(item.amountCents):''}${item.transactionId?' · κίνηση '+item.transactionId:''} · ${reasons[item.reason]||'χρειάζεται διευκρίνιση'}${item.note?' · '+item.note:''}.`);
+    }
   }
   const eventRows=report.rows.filter(r=>r.eventSales&&(r.eventSales.status!=='AVAILABLE'||r.eventSales.findings.length));
   if(eventRows.length){lines.push('','ΕΛΕΓΧΟΣ ΣΥΜΒΑΝΤΩΝ — ΑΛΛΑΓΕΣ ΤΙΜΩΝ ΚΑΙ ΕΚΠΤΩΣΕΙΣ');for(const row of eventRows)lines.push(...cashEventSalesText(row.eventSales,{storeName:report.storeName,shiftLabel:row.shiftLabel}));}

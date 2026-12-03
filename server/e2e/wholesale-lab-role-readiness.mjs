@@ -26,7 +26,7 @@ const server=http.createServer((req,res)=>{
 });
 await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
 const origin='http://127.0.0.1:'+server.address().port;
-const browser=spawn(chrome,['--headless=new','--no-sandbox','--disable-dev-shm-usage','--disable-gpu','--disable-background-networking','--no-first-run','--remote-debugging-pipe','--no-startup-window',`--user-data-dir=${profile}`],{stdio:['ignore','ignore','pipe','pipe','pipe']});
+const browser=spawn(chrome,['--headless=new','--no-sandbox','--disable-dev-shm-usage','--disable-gpu','--disable-background-networking','--no-first-run','--remote-debugging-pipe',`--user-data-dir=${profile}`,'about:blank'],{stdio:['ignore','ignore','pipe','pipe','pipe']});
 const browserStopped=new Promise(resolve=>browser.once('exit',resolve));
 let serial=0,buffer='',errors='';const pending=new Map();
 browser.stderr.on('data',bytes=>errors=(errors+bytes).slice(-4000));
@@ -41,6 +41,8 @@ try{
   for(let attempt=0;attempt<2;attempt++){
     hold=true;mode='valid';const page=await createPage();
     await wait(page.sessionId,`document.readyState==='complete'&&document.querySelector('[data-role=owner]')`);
+    const metadataDeadline=Date.now()+5000;
+    while(!held.length&&Date.now()<metadataDeadline)await new Promise(resolve=>setTimeout(resolve,20));
     assert.equal(held.length,1);const before=await observe(page.sessionId);assert.equal(before.buttonEnabled,false,'Roles must be unavailable before metadata and handlers are ready');
     assert.equal(await evaluate(page.sessionId,`[...document.querySelectorAll('[data-role]')].every(b=>b.matches(':disabled'))`),true);
     await evaluate(page.sessionId,`document.querySelector('[data-role=owner]').click()`);assert.equal(sessionPosts,attempt);
