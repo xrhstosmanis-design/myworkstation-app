@@ -4,6 +4,8 @@ export const POS_PERMISSIONS=[
   ["orderSuggestionsPos","Πρόταση παραγγελίας στο POS"],
   ["inventoryPos","Αποθήκη από POS"],
   ["inventoryMerge","Συγχώνευση διπλοεγγραφών από POS"],
+  ["postPurchaseInvoice","Τελική καταχώριση τιμολογίου (PoS)"],
+  ["editInvoiceProductTaxonomy","Αλλαγή κατηγορίας, υποκατηγορίας και τμήματος ΦΠΑ είδους (PoS)"],
   ["editDescription","Επεξεργασία στοιχείων ειδών (PoS)"],
   ["newProduct","Νέο είδος · Πλήρης καρτέλα (PoS)"],
   ["stockPos","στήλη Stock (PoS)"],

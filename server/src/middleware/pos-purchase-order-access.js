@@ -28,6 +28,14 @@ export function createPosPurchaseOrderAccess(db=prisma,entitlement=requireStoreM
    if(!collection&&!orderAction&&!ocrAction)return res.status(403).json({error:"Η ενέργεια δεν ανήκει στην καταχώριση τιμολογίου POS.",code:"POS_ORDERS_ACTION_DENIED"});
    if((req.body?.addBarcode||(/\/confirm-product$/.test(tail)&&Boolean(req.body?.barcode))||(/\/create-product$/.test(tail)&&["PROVIDED","GENERATED"].includes(req.body?.barcodeMode)))&&profile.permissions?.addBarcode!==true)
     return res.status(403).json({error:"Δεν έχεις δικαίωμα προσθήκης barcode.",code:"POS_ORDERS_BARCODE_DENIED"});
+   const canPostInvoice=profile.permissions?.postPurchaseInvoice===true;
+   const canEditProductTaxonomy=profile.permissions?.editInvoiceProductTaxonomy===true;
+   if(!commerce&&orderAction&&!tail&&method==="PATCH"&&req.body?.status==="INVOICED"&&!canPostInvoice)
+    return res.status(403).json({error:"Δεν έχεις δικαίωμα τελικής καταχώρισης τιμολογίου στο POS."});
+   const changesTaxonomy=!commerce&&orderAction&&/^lines\/[^/]+$/.test(tail)&&method==="PATCH"&&req.body?.productTaxonomy!==undefined
+    ||commerce&&ocrAction&&/\/create-product$/.test(tail)&&["categoryId","subcategoryId","vatDepartmentId"].some(key=>Object.hasOwn(req.body||{},key));
+   if(changesTaxonomy&&!canEditProductTaxonomy)
+    return res.status(403).json({error:"Δεν έχεις δικαίωμα αλλαγής κατηγορίας, υποκατηγορίας ή τμήματος ΦΠΑ στο POS."});
    if(!collection){
     const rows=await db.$queryRaw`SELECT "id","storeId","reopenVersion" FROM "PurchaseOrder" WHERE "id"=${orderId} AND "companyId"=${companyId} AND "storeId"=${storeId} LIMIT 1`;
     if(!rows[0])return res.status(404).json({error:"Δεν βρέθηκε η παραγγελία."});
@@ -39,7 +47,7 @@ export function createPosPurchaseOrderAccess(db=prisma,entitlement=requireStoreM
    }
    // Never let report default to company-wide or select another store.
    req.query.storeId=storeId;req.params.storeId=storeId;
-   return entitlement(req,res,error=>{if(error)return next(error);req.posPurchaseOrderAccess={storeId,companyId};next()});
+   return entitlement(req,res,error=>{if(error)return next(error);req.posPurchaseOrderAccess={storeId,companyId,canEditProductTaxonomy};next()});
   }catch(error){next(error)}
  };
 }

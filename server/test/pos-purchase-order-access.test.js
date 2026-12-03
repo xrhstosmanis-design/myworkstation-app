@@ -4,10 +4,10 @@ import {readFileSync} from 'node:fs';
 const source=readFileSync(new URL('../src/middleware/pos-purchase-order-access.js',import.meta.url),'utf8');
 const createPosPurchaseOrderAccess=new Function('prisma','requireStoreModule',source.replace(/^import .*;$/gm,'').replaceAll('export ', '')+';return createPosPurchaseOrderAccess;')({},()=>()=>{});
 
-function fixture({orders=true,posAccess=true,orderStore='A',lineOrder='one',role='EMPLOYEE',reopenVersion=0}={}){
+function fixture({orders=true,posAccess=true,orderStore='A',lineOrder='one',role='EMPLOYEE',reopenVersion=0,permissions={}}={}){
  const calls=[],entitlements=[];let granted=orders;
  const db={$queryRaw:async(strings,...values)=>{const sql=strings.join('?');calls.push({sql,values});
-  if(sql.includes('StoreOperatorCredential'))return values.includes('co')?[{backofficeMenu:{orders:granted},permissions:{},posAccess}]:[];
+  if(sql.includes('StoreOperatorCredential'))return values.includes('co')?[{backofficeMenu:{orders:granted},permissions,posAccess}]:[];
   if(sql.includes('PurchaseOrderLine'))return values.includes(lineOrder)?[{id:'line'}]:[];
   if(sql.includes('PurchaseOrder'))return values.includes(orderStore)&&values.includes('one')?[{id:'one',storeId:orderStore,reopenVersion}]:[];
   throw Error(sql);
@@ -70,4 +70,20 @@ test('assistant line transfer requires a scoped writable POS draft',async()=>{
  assert.equal((await fixture().run({...request,body:{storeId:'B'}})).res.code,403);
  assert.equal((await fixture({orderStore:'B'}).run(request)).res.code,404);
  assert.equal((await fixture({reopenVersion:1}).run(request)).res.body.code,'POS_ORDERS_REOPEN_DENIED');
+});
+
+test('POS final posting and invoice product taxonomy are independent store permissions',async()=>{
+ const post={path:'/one',method:'PATCH',body:{status:'INVOICED'}};
+ const update={path:'/one/lines/line',method:'PATCH',body:{productTaxonomy:{categoryId:'category'}}};
+ const create={baseUrl:'/api/commerce/purchase-orders',path:'/one/ocr-lines/line/create-product',method:'POST',body:{vatDepartmentId:null}};
+ const postOnly=fixture({permissions:{postPurchaseInvoice:true}});
+ const taxonomyOnly=fixture({permissions:{editInvoiceProductTaxonomy:true}});
+ assert.equal((await postOnly.run(post)).next,true);
+ assert.equal((await postOnly.run(update)).res.code,403);
+ assert.equal((await postOnly.run(create)).res.code,403);
+ assert.equal((await taxonomyOnly.run(post)).res.code,403);
+ assert.equal((await taxonomyOnly.run(update)).req.posPurchaseOrderAccess.canEditProductTaxonomy,true);
+ assert.equal((await taxonomyOnly.run(create)).next,true);
+ assert.equal((await postOnly.run({...post,body:{...post.body,storeId:'B'}})).res.code,403);
+ assert.equal((await fixture({reopenVersion:1,permissions:{postPurchaseInvoice:true}}).run(post)).res.body.code,'POS_ORDERS_REOPEN_DENIED');
 });

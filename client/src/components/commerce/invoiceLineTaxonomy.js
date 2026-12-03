@@ -20,7 +20,7 @@ export function installInvoiceLineTaxonomy({form,order,line,api,esc,enabled=true
    options=data;const selected=data.product||{};
    render('vatDepartmentId',data.vatDepartments||[],selected.vatDepartmentId);
    render('categoryId',data.categories||[],selected.categoryId);subs(selected.subcategoryId);
-   status.textContent=enabled?'Αποθηκεύονται μόνο με την Καταχώρηση.':'Η αλλαγή αυτών των στοιχείων απαιτεί διαχειριστή.';
+   status.textContent=enabled?'Αποθηκεύονται μόνο με την Καταχώρηση.':'Δεν έχεις δικαίωμα αλλαγής αυτών των στοιχείων.';
   }catch(error){if(current===revision&&form.isConnected)status.textContent=`Δεν φορτώθηκαν τα στοιχεία: ${error.message}`;}})();
   return ready;
  }

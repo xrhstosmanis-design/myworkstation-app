@@ -376,7 +376,7 @@ async function addPurchaseLine(tx,req,found,body){
   return {id:lineId,...c};
 }
 async function patchPurchaseLine(tx,req,found,current,body,{allowDelegatedTaxonomy=false}={}){
-  if(body.productTaxonomy&&(req.user?.staffAccess===true&&!allowDelegatedTaxonomy||req.user?.tokenType==="STORE_OPERATOR"))throw purchaseBatchError(403,"Η αλλαγή στοιχείων είδους απαιτεί διαχειριστή.");
+  if(body.productTaxonomy&&(req.user?.staffAccess===true&&!allowDelegatedTaxonomy||req.user?.tokenType==="STORE_OPERATOR"&&!req.posPurchaseOrderAccess?.canEditProductTaxonomy))throw purchaseBatchError(403,"Δεν έχεις δικαίωμα αλλαγής στοιχείων είδους.");
   const companyId=found.companyId;if(body.productId&&!await product(companyId,body.productId,tx))throw purchaseBatchError(404,"Δεν βρέθηκε το προϊόν.");const rounded=purchasePrintedRounding(found,body,current,calc(body,current)),c=rounded.calculated;
   if(current.invoiceUnit==="PACKAGE"&&current.stockUnitsPerInvoiceUnit!=null&&n(current.stockUnitsPerInvoiceUnit)===0&&body.stockUnitsPerInvoiceUnit==null&&body.invoiceUnit!=="PIECE"){
     throw purchaseBatchError(409,"Επιβεβαίωσε τα τεμάχια ανά κιβώτιο πριν αποθηκεύσεις τη γραμμή.");

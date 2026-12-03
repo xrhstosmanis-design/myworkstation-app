@@ -14,7 +14,7 @@ export default function PosPurchaseOrdersModal({api,store,onClose,onVisibilityCh
    if(!active)return;if(result.access?.purchaseOrders!==true)throw new Error("Δεν έχεις δικαίωμα «Παραγγελίες» από το BackOffice.");
    const {mountPosPurchaseOrders}=await import("../commerce/installPurchaseOrdersSuite.js");
    if(!active)return;
-   dispose=mountPosPurchaseOrders(root.current,{request:api,store});
+   dispose=mountPosPurchaseOrders(root.current,{request:api,store,canPostInvoice:result.access.postPurchaseInvoice===true,canEditProductTaxonomy:result.access.editInvoiceProductTaxonomy===true});
   }).catch(err=>{if(active)setError(err.message)});
   return()=>{active=false;controller.abort();dispose?.()};
  },[api,store.id]);
