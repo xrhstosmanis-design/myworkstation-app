@@ -79,7 +79,7 @@ export async function readCashExpenseEvidence(db,scope,transactions){
         if(!schema?.available)return expenses.map(row=>expenseDocumentCheck(row,null,'UNAVAILABLE',unlinkedIds.includes(row.id)));
       }
       documents=await db.$queryRaw`
-        SELECT p."id",p."documentNumber",p."documentType",p."status" AS "documentStatus",p."totalGross" AS "documentTotal",to_jsonb(p)->>'paymentTransactionId' AS "paymentTransactionId",
+        SELECT p."id",p."documentNumber",to_jsonb(p)->>'documentType' AS "documentType",p."status" AS "documentStatus",p."totalGross" AS "documentTotal",to_jsonb(p)->>'paymentTransactionId' AS "paymentTransactionId",
           a."paymentCount",a."invalidPaymentCount",a."documentPaymentTotal",a."cashPaymentTotal",a."externalPaymentTotal"
         FROM "PurchaseDocument" p
         CROSS JOIN LATERAL (
