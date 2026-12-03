@@ -53,7 +53,15 @@ export async function dispatchPaidNetlink({repository,scope,requestId,loadEviden
 export async function executeClaimedNetlink({repository,scope,requestId,intent,paid,provider,encryptResult}){
  let result;
  try{result=await provider.execute(intent.productId,{requestId:intent.providerRequestId,payload:{}})}
- catch(error){const status=Number(error?.providerStatus),providerHttpStatus=Number.isInteger(status)&&status>=400&&status<=599?status:null;await repository.uncertain(scope,requestId,providerHttpStatus?`NETLINK_PROVIDER_HTTP_${providerHttpStatus}`:'NETLINK_PROVIDER_RESULT_UNCERTAIN').catch(()=>{});return {status:'UNKNOWN',requestId,requiresReview:true,...(providerHttpStatus?{providerHttpStatus}:{})}}
+ catch(error){
+  const status=Number(error?.providerStatus);
+  const providerHttpStatus=Number.isInteger(status)&&status>=400&&status<=599?status:null;
+  const reason=error?.providerBody?.errorResponse?.reason;
+  const limitReported=providerHttpStatus>=400&&providerHttpStatus<500&&typeof reason==='string'&&
+   /\b(?:limit\s+(?:has been\s+)?(?:exceeded|reached)|(?:exceeded|reached)\s+(?:the\s+)?limit)\b|(?:υπέρβαση ορίου|έχει φτάσει το όρι)/iu.test(reason);
+  await repository.uncertain(scope,requestId,providerHttpStatus?`NETLINK_PROVIDER_HTTP_${providerHttpStatus}`:'NETLINK_PROVIDER_RESULT_UNCERTAIN').catch(()=>{});
+  return {status:'UNKNOWN',requestId,requiresReview:true,...(providerHttpStatus?{providerHttpStatus}:{}),...(limitReported?{operatorNotice:'NETLINK_LIMIT_REPORTED'}:{})};
+ }
  try{
   const data=result?.data??result;
   if(!['string','number'].includes(typeof data?.transactionId)||!String(data.transactionId).trim()||String(data.transactionId).length>160||!Array.isArray(data.lines)||!data.lines.length||data.lines.length>1000||data.lines.some(l=>typeof l!=='string'||l.length>4000)||data.requestId!==undefined&&String(data.requestId)!==intent.providerRequestId||moneyCents(data.amount)!==paid.cardCents){
