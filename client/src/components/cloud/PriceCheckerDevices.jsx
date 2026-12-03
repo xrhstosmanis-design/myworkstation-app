@@ -1,7 +1,5 @@
 import React, {useEffect, useRef, useState} from "react";
 
-import QRCode from "qrcode";
-
 const statusNames = {ONLINE: "Συνδεδεμένο", OFFLINE: "Εκτός σύνδεσης", PAIRING: "Περιμένει σύνδεση"};
 
 export default function PriceCheckerDevices({api, store, onClose}) {
@@ -45,7 +43,8 @@ export default function PriceCheckerDevices({api, store, onClose}) {
   useEffect(() => {
     if (!link) return;
     let active = true;
-    QRCode.toDataURL(link, {width: 256, margin: 4, errorCorrectionLevel: "M"})
+    import("qrcode")
+      .then(({default: encoder}) => encoder.toDataURL(link, {width: 256, margin: 4, errorCorrectionLevel: "M"}))
       .then(image => {
         if (active) setPairingQr({link, image});
       })
