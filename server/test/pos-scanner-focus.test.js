@@ -160,7 +160,7 @@ test('unknown POS scan is consumed synchronously and the next scan starts empty 
   assert.equal(audits('UNKNOWN_PRODUCT_SCAN').length,1,'empty Enter cannot repeat the same miss');
   assert.equal(audits('UNKNOWN_PRODUCT_SCAN')[0].options.body.includes(unknown),true);
   assert.match(document.querySelector('.standard-search-results').textContent,new RegExp(unknown),'warning keeps separate failed code');
-  const online=[...document.querySelectorAll('button')].find(b=>b.textContent==='Online αναζήτηση');assert.ok(online);
+  const online=[...document.querySelectorAll('button')].find(b=>b.textContent==='Αναζήτηση στο Internet');assert.ok(online);
   await act(async()=>online.click());
   assert.ok(calls.some(c=>c.path.endsWith('/online-product-search?q='+unknown)));
   await act(async()=>{append(second);enter()});

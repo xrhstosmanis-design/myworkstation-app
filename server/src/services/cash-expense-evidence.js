@@ -19,6 +19,29 @@ export function expenseDocumentCheck(row,document,sourceStatus='AVAILABLE',looku
   const difference=paid-gross;
   return {...base,hasEvidence:true,documentNumber:document.documentNumber,documentTotal:money(gross),documentPaymentTotal:money(paid),cashPaymentTotal:money(cash),externalPaymentTotal:money(external),paymentCount:count,difference:money(difference),remainingDocumentAmount:money(Math.max(0,-difference)),status:difference===0?'MATCHED':difference<0?'PARTIALLY_PAID':'AMOUNT_MISMATCH'};
 }
+export async function readSupplierPaymentAllocations(db,scope,paymentIds){
+  const allocations=new Map();
+  if(paymentIds.length&&scope.companyId){
+    const rows=await db.$queryRaw`
+      SELECT t."id",d."documentNumber",d."documentType",a."amount"
+      FROM "StoreTransaction" t
+      JOIN "SupplierPaymentSettlement" s ON s."transactionId"=t."id"
+        AND s."companyId"=t."companyId" AND s."storeId"=t."storeId" AND s."supplierId"=t."supplierId"
+        AND s."status"<>'CANCELLED'
+      JOIN "SupplierPaymentAllocation" a ON a."settlementId"=s."id" AND a."companyId"=s."companyId"
+      JOIN "PurchaseDocument" d ON d."id"=a."purchaseDocumentId"
+        AND d."companyId"=s."companyId" AND d."storeId"=s."storeId" AND d."supplierId"=s."supplierId"
+      WHERE t."companyId"=${scope.companyId} AND (${scope.storeId??null}::text IS NULL OR t."storeId"=${scope.storeId??null})
+        AND t."id"=ANY(${paymentIds}::text[]) AND t."reversedAt" IS NULL
+      ORDER BY t."id",d."documentNumber",a."id"`;
+    for(const {id,documentNumber,documentType,amount} of rows){
+      const linked=allocations.get(id)||[];
+      linked.push({documentNumber:documentNumber||'Χωρίς αριθμό',documentType,amountCents:cents(amount)});
+      allocations.set(id,linked);
+    }
+  }
+  return allocations;
+}
 export async function readCashExpenseEvidence(db,scope,transactions){
   const expenses=transactions.filter(row=>expenseTypes.has(row.type));
   const current=expenses.filter(row=>!row.reversedAt);
@@ -57,11 +80,19 @@ export async function readCashExpenseEvidence(db,scope,transactions){
     status='UNAVAILABLE';
   }
   const byId=new Map(documents.map(doc=>[doc.id,doc]));
+  const [allocationSchema]=unlinkedIds.length?await db.$queryRaw`SELECT to_regclass('"SupplierPaymentSettlement"') IS NOT NULL AND to_regclass('"SupplierPaymentAllocation"') IS NOT NULL AS "allocationsAvailable"`:[];
+  const allocations=allocationSchema?.allocationsAvailable?await readSupplierPaymentAllocations(db,scope,unlinkedIds):new Map();
   const byPayment=new Map();
   for(const doc of documents){
     if(doc.paymentTransactionId)byPayment.set(doc.paymentTransactionId,byPayment.has(doc.paymentTransactionId)?null:doc);
   }
   return expenses.map(row=>{
+    const linked=allocations.get(row.id);
+    if(linked){
+      const result=expenseDocumentCheck(row,byId.get(row.purchaseDocumentId),status);
+      const matched=linked.every(item=>item.amountCents>0)&&linked.reduce((sum,item)=>sum+item.amountCents,0)===cents(row.amount);
+      return {...result,allocations:linked,status:matched?'MATCHED':'DOCUMENT_RECHECK'};
+    }
     if(row.purchaseDocumentId||row.reversedAt||row.type!=='SUPPLIER_PAYMENT')return expenseDocumentCheck(row,byId.get(row.purchaseDocumentId),status);
     if(status!=='AVAILABLE'||byPayment.has(row.id)){
       const document=byPayment.get(row.id);

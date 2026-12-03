@@ -20,3 +20,30 @@ test('actual modern POS keeps all20 quicks, inline nested catalog, original cart
   assert.equal(calls.some(c=>/checkout/.test(c.path)),false);assert.ok(calls.filter(c=>c.path.endsWith('/audit')).length>=3);
  }});
 });
+
+test('POS offers online lookup for a typed barcode missing from the store',async()=>{
+  const barcode='5212345678901';
+  await withMountedPos({
+    onlineBarcode:true,
+    apiOverride:async path=>{
+      if(path.includes('/online-product-search?'))return {
+        rows:[{id:'online-row',name:'Είδος δοκιμής',barcodes:[barcode],source:'OPEN_FOOD_FACTS'}]
+      };
+    },
+    run:async({dom,act,click,calls})=>{
+      const scanner=document.querySelector('[data-pos-scanner]');
+      await act(async()=>{
+        Object.getOwnPropertyDescriptor(dom.window.HTMLInputElement.prototype,'value').set.call(scanner,barcode);
+        scanner.dispatchEvent(new dom.window.Event('input',{bubbles:true}));
+      });
+      const search=[...document.querySelectorAll('.standard-search-results button')]
+        .find(button=>button.textContent.includes('Αναζήτηση στο Internet'));
+      assert.ok(search);
+      assert.equal(calls.some(call=>call.path.includes('/online-product-search?')),false);
+      await click(search);
+      assert.ok(calls.some(call=>call.path===`/api/store-pos/stores/A/online-product-search?q=${barcode}`));
+      assert.match(document.querySelector('.standard-search-results').textContent,/Είδος δοκιμής.*Open Food Facts/);
+      assert.equal(document.querySelectorAll('.standard-line').length,0);
+    }
+  });
+});
