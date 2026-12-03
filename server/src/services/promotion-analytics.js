@@ -17,7 +17,7 @@ export function promotionAnalyticsFilters({from,to,format}) {
   return {from,to,format,start,end};
 }
 
-export async function readPromotionAnalytics(db, {id:storeId,companyId,name:storeName}, {from,to,start,end}) {
+export async function readPromotionAnalytics(db, {id:storeId,companyId,name:storeName}, {from,to,start,end,eventId=null}) {
   const rows = await db.$queryRaw`
     WITH lines AS (
       SELECT s."id" AS "saleId", l."productId", l."description", l."quantity", l."lineTotal", l."discount",
@@ -47,7 +47,7 @@ export async function readPromotionAnalytics(db, {id:storeId,companyId,name:stor
         COALESCE(SUM(-l."lineTotal") FILTER (WHERE l."quantity"<0),0) AS "returnedAmount"
       FROM lines l
       JOIN "PriceCatalogPromotion" pr ON pr."id"=l."promotionId" AND pr."companyId"=${companyId}
-      WHERE EXISTS (
+      WHERE (${eventId}::text IS NULL OR l."promotionId"=${eventId}) AND EXISTS (
         SELECT 1 FROM "PriceCatalogPromotionStore" ps
         WHERE ps."promotionId"=pr."id" AND ps."companyId"=${companyId} AND ps."storeId"=${storeId}
       )
