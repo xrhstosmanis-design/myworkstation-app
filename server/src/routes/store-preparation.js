@@ -21,6 +21,24 @@ export async function ensurePreparationBatchTable(){
  await prisma.$executeRawUnsafe(`CREATE TABLE IF NOT EXISTS "PreparationStockConsumption" ("id" TEXT PRIMARY KEY,"companyId" TEXT NOT NULL,"storeId" TEXT NOT NULL,"saleId" TEXT NOT NULL,"batchId" TEXT NOT NULL,"sourceProductId" TEXT NOT NULL,"ingredientProductId" TEXT NOT NULL,"modifierId" TEXT,"quantity" NUMERIC(14,4) NOT NULL,"unit" TEXT NOT NULL DEFAULT 'PCS',"kind" TEXT NOT NULL,"createdAt" TIMESTAMPTZ NOT NULL DEFAULT NOW())`);
  await prisma.$executeRawUnsafe(`CREATE INDEX IF NOT EXISTS "PreparationStockConsumption_sale_idx" ON "PreparationStockConsumption"("companyId","storeId","saleId")`);
  await prisma.$executeRawUnsafe(`CREATE UNIQUE INDEX IF NOT EXISTS "PreparationStockConsumption_once_idx" ON "PreparationStockConsumption"("batchId","sourceProductId","ingredientProductId",COALESCE("modifierId",''),"kind")`);
+ await prisma.$executeRawUnsafe(`
+   CREATE OR REPLACE FUNCTION mws_preparation_stock_quantity(
+     ingredient_id TEXT, company_id TEXT, recipe_quantity NUMERIC, recipe_unit TEXT
+   ) RETURNS TABLE (quantity NUMERIC, unit TEXT) AS $
+     SELECT CASE
+              WHEN recipe_unit = 'GR' AND p."unit" = 'KG' THEN ROUND(recipe_quantity / 1000, 4)
+              WHEN recipe_unit = 'ML' AND p."unit" = 'LITER' THEN ROUND(recipe_quantity / 1000, 4)
+              ELSE recipe_quantity
+            END,
+            CASE
+              WHEN recipe_unit = 'GR' AND p."unit" = 'KG' THEN 'KG'
+              WHEN recipe_unit = 'ML' AND p."unit" = 'LITER' THEN 'LITER'
+              ELSE recipe_unit
+            END
+       FROM (SELECT 1) seed
+       LEFT JOIN "Product" p ON p."id" = ingredient_id AND p."companyId" = company_id;
+   $ LANGUAGE sql STABLE
+ `);
  await prisma.$executeRawUnsafe(`CREATE OR REPLACE FUNCTION mws_record_preparation_stock_movement() RETURNS trigger AS $$ BEGIN INSERT INTO "StockMovement" ("id","storeId","productId","movementType","quantity","sourceType","sourceId","note","createdByUserId") VALUES (gen_random_uuid()::text,NEW."storeId",NEW."ingredientProductId",'RECIPE_CONSUMPTION',-NEW."quantity",'POS_PREPARATION',NEW."saleId",'Κατανάλωση συνταγής / modifier από ολοκληρωμένη πώληση POS',NULL); RETURN NEW; END; $$ LANGUAGE plpgsql`);
  await prisma.$executeRawUnsafe(`DROP TRIGGER IF EXISTS "mws_record_preparation_stock_movement_after_insert" ON "PreparationStockConsumption"`);
  await prisma.$executeRawUnsafe(`CREATE TRIGGER "mws_record_preparation_stock_movement_after_insert" AFTER INSERT ON "PreparationStockConsumption" FOR EACH ROW EXECUTE FUNCTION mws_record_preparation_stock_movement()`);
@@ -37,6 +55,7 @@ export async function ensurePreparationBatchTable(){
    modifier_row RECORD;
    product_qty NUMERIC;
    consume_qty NUMERIC;
+   consume_unit TEXT;
    mismatch BOOLEAN;
    milk_modifier_id TEXT;
    milk_target_ingredient_id TEXT;
@@ -156,34 +175,39 @@ export async function ensurePreparationBatchTable(){
              IF recipe_row.ingredient_sku='MWS-PREP-DECAF' OR decaf_modifier_id IS NOT NULL THEN coffee_base_ingredient_id:=decaf_ingredient_id; ELSE coffee_base_ingredient_id:=recipe_row."ingredientProductId"; END IF;
              CONTINUE;
            END IF;
-           consume_qty := product_qty * recipe_row."quantity";
+           SELECT c.quantity, c.unit INTO consume_qty, consume_unit
+             FROM mws_preparation_stock_quantity(recipe_row."ingredientProductId", NEW."companyId", product_qty * recipe_row."quantity", recipe_row."unit") c;
            UPDATE "StoreProduct" sp SET "currentStock"=COALESCE(sp."currentStock",0)-consume_qty FROM "Product" p
            WHERE sp."storeId"=NEW."storeId" AND sp."productId"=recipe_row."ingredientProductId" AND sp."active"=TRUE AND p."id"=sp."productId" AND p."companyId"=NEW."companyId" AND p."trackStock"=TRUE;
-           INSERT INTO "PreparationStockConsumption" ("id","companyId","storeId","saleId","batchId","sourceProductId","ingredientProductId","modifierId","quantity","unit","kind") VALUES (gen_random_uuid()::text,NEW."companyId",NEW."storeId",sale_id,batch_id,prep_item->>'productId',recipe_row."ingredientProductId",NULL,consume_qty,recipe_row."unit",'RECIPE') ON CONFLICT DO NOTHING;
+           INSERT INTO "PreparationStockConsumption" ("id","companyId","storeId","saleId","batchId","sourceProductId","ingredientProductId","modifierId","quantity","unit","kind") VALUES (gen_random_uuid()::text,NEW."companyId",NEW."storeId",sale_id,batch_id,prep_item->>'productId',recipe_row."ingredientProductId",NULL,consume_qty,consume_unit,'RECIPE') ON CONFLICT DO NOTHING;
          END LOOP;
 
          IF coffee_base_qty>0 AND coffee_base_ingredient_id IS NOT NULL THEN
-           consume_qty:=product_qty*coffee_base_qty;
+           SELECT c.quantity, c.unit INTO consume_qty, consume_unit
+             FROM mws_preparation_stock_quantity(coffee_base_ingredient_id, NEW."companyId", product_qty*coffee_base_qty, 'GR') c;
            UPDATE "StoreProduct" sp SET "currentStock"=COALESCE(sp."currentStock",0)-consume_qty FROM "Product" p WHERE sp."storeId"=NEW."storeId" AND sp."productId"=coffee_base_ingredient_id AND sp."active"=TRUE AND p."id"=sp."productId" AND p."companyId"=NEW."companyId" AND p."trackStock"=TRUE;
-           INSERT INTO "PreparationStockConsumption" ("id","companyId","storeId","saleId","batchId","sourceProductId","ingredientProductId","modifierId","quantity","unit","kind") VALUES (gen_random_uuid()::text,NEW."companyId",NEW."storeId",sale_id,batch_id,prep_item->>'productId',coffee_base_ingredient_id,decaf_modifier_id,consume_qty,'GR',CASE WHEN decaf_modifier_id IS NULL THEN 'RECIPE' ELSE 'MODIFIER_SUBSTITUTION' END) ON CONFLICT DO NOTHING;
+           INSERT INTO "PreparationStockConsumption" ("id","companyId","storeId","saleId","batchId","sourceProductId","ingredientProductId","modifierId","quantity","unit","kind") VALUES (gen_random_uuid()::text,NEW."companyId",NEW."storeId",sale_id,batch_id,prep_item->>'productId',coffee_base_ingredient_id,decaf_modifier_id,consume_qty,consume_unit,CASE WHEN decaf_modifier_id IS NULL THEN 'RECIPE' ELSE 'MODIFIER_SUBSTITUTION' END) ON CONFLICT DO NOTHING;
          END IF;
          IF extra_modifier_id IS NOT NULL AND coffee_base_ingredient_id IS NOT NULL THEN
-           consume_qty:=product_qty*9;
+           SELECT c.quantity, c.unit INTO consume_qty, consume_unit
+             FROM mws_preparation_stock_quantity(coffee_base_ingredient_id, NEW."companyId", product_qty*9, 'GR') c;
            UPDATE "StoreProduct" sp SET "currentStock"=COALESCE(sp."currentStock",0)-consume_qty FROM "Product" p WHERE sp."storeId"=NEW."storeId" AND sp."productId"=coffee_base_ingredient_id AND sp."active"=TRUE AND p."id"=sp."productId" AND p."companyId"=NEW."companyId" AND p."trackStock"=TRUE;
-           INSERT INTO "PreparationStockConsumption" ("id","companyId","storeId","saleId","batchId","sourceProductId","ingredientProductId","modifierId","quantity","unit","kind") VALUES (gen_random_uuid()::text,NEW."companyId",NEW."storeId",sale_id,batch_id,prep_item->>'productId',coffee_base_ingredient_id,extra_modifier_id,consume_qty,'GR','MODIFIER') ON CONFLICT DO NOTHING;
+           INSERT INTO "PreparationStockConsumption" ("id","companyId","storeId","saleId","batchId","sourceProductId","ingredientProductId","modifierId","quantity","unit","kind") VALUES (gen_random_uuid()::text,NEW."companyId",NEW."storeId",sale_id,batch_id,prep_item->>'productId',coffee_base_ingredient_id,extra_modifier_id,consume_qty,consume_unit,'MODIFIER') ON CONFLICT DO NOTHING;
          END IF;
          -- MODIFIER-ONLY MILK: one selected milk, product-specific ML, one stock write.
          IF milk_qty>0 AND milk_target_sku IS NOT NULL THEN
            SELECT p."id" INTO milk_target_ingredient_id FROM "Product" p WHERE p."companyId"=NEW."companyId" AND p."sku"=milk_target_sku AND p."active"=TRUE LIMIT 1;
            IF milk_target_ingredient_id IS NULL THEN RAISE EXCEPTION 'Δεν βρέθηκε ενεργό υλικό για το επιλεγμένο γάλα (%).',milk_target_sku USING ERRCODE='P0001'; END IF;
-           consume_qty:=product_qty*milk_qty;
+           SELECT c.quantity, c.unit INTO consume_qty, consume_unit
+             FROM mws_preparation_stock_quantity(milk_target_ingredient_id, NEW."companyId", product_qty*milk_qty, 'ML') c;
            UPDATE "StoreProduct" sp SET "currentStock"=COALESCE(sp."currentStock",0)-consume_qty FROM "Product" p WHERE sp."storeId"=NEW."storeId" AND sp."productId"=milk_target_ingredient_id AND sp."active"=TRUE AND p."id"=sp."productId" AND p."companyId"=NEW."companyId" AND p."trackStock"=TRUE;
-           INSERT INTO "PreparationStockConsumption" ("id","companyId","storeId","saleId","batchId","sourceProductId","ingredientProductId","modifierId","quantity","unit","kind") VALUES (gen_random_uuid()::text,NEW."companyId",NEW."storeId",sale_id,batch_id,prep_item->>'productId',milk_target_ingredient_id,milk_modifier_id,consume_qty,'ML','MODIFIER_MILK') ON CONFLICT DO NOTHING;
+           INSERT INTO "PreparationStockConsumption" ("id","companyId","storeId","saleId","batchId","sourceProductId","ingredientProductId","modifierId","quantity","unit","kind") VALUES (gen_random_uuid()::text,NEW."companyId",NEW."storeId",sale_id,batch_id,prep_item->>'productId',milk_target_ingredient_id,milk_modifier_id,consume_qty,consume_unit,'MODIFIER_MILK') ON CONFLICT DO NOTHING;
          END IF;
          IF ice_target_qty IS NOT NULL AND ice_target_ingredient_id IS NOT NULL AND ice_target_qty>0 THEN
-           consume_qty:=product_qty*ice_target_qty;
+           SELECT c.quantity, c.unit INTO consume_qty, consume_unit
+             FROM mws_preparation_stock_quantity(ice_target_ingredient_id, NEW."companyId", product_qty*ice_target_qty, 'GR') c;
            UPDATE "StoreProduct" sp SET "currentStock"=COALESCE(sp."currentStock",0)-consume_qty FROM "Product" p WHERE sp."storeId"=NEW."storeId" AND sp."productId"=ice_target_ingredient_id AND sp."active"=TRUE AND p."id"=sp."productId" AND p."companyId"=NEW."companyId" AND p."trackStock"=TRUE;
-           INSERT INTO "PreparationStockConsumption" ("id","companyId","storeId","saleId","batchId","sourceProductId","ingredientProductId","modifierId","quantity","unit","kind") VALUES (gen_random_uuid()::text,NEW."companyId",NEW."storeId",sale_id,batch_id,prep_item->>'productId',ice_target_ingredient_id,ice_modifier_id,consume_qty,'GR','MODIFIER_SUBSTITUTION') ON CONFLICT DO NOTHING;
+           INSERT INTO "PreparationStockConsumption" ("id","companyId","storeId","saleId","batchId","sourceProductId","ingredientProductId","modifierId","quantity","unit","kind") VALUES (gen_random_uuid()::text,NEW."companyId",NEW."storeId",sale_id,batch_id,prep_item->>'productId',ice_target_ingredient_id,ice_modifier_id,consume_qty,consume_unit,'MODIFIER_SUBSTITUTION') ON CONFLICT DO NOTHING;
          END IF;
 
          FOR modifier_json IN SELECT value FROM jsonb_array_elements(COALESCE(prep_item->'modifiers','[]'::jsonb)) LOOP
@@ -192,9 +216,10 @@ export async function ensurePreparationBatchTable(){
              IF UPPER(modifier_row.group_name)='ΓΑΛΑ' THEN CONTINUE; END IF;
              IF UPPER(modifier_row.group_name)='ΠΑΓΟΣ' OR modifier_row.ingredient_sku LIKE 'MWS-PREP-MILK-%' THEN CONTINUE; END IF;
              IF UPPER(modifier_row.modifier_name) IN ('DECAF','EXTRA ΔΟΣΗ') THEN CONTINUE; END IF;
-             consume_qty := product_qty * modifier_row."quantity";
+             SELECT c.quantity, c.unit INTO consume_qty, consume_unit
+             FROM mws_preparation_stock_quantity(modifier_row."ingredientProductId", NEW."companyId", product_qty * modifier_row."quantity", modifier_row."unit") c;
              UPDATE "StoreProduct" sp SET "currentStock"=COALESCE(sp."currentStock",0)-consume_qty FROM "Product" p WHERE sp."storeId"=NEW."storeId" AND sp."productId"=modifier_row."ingredientProductId" AND sp."active"=TRUE AND p."id"=sp."productId" AND p."companyId"=NEW."companyId" AND p."trackStock"=TRUE;
-             INSERT INTO "PreparationStockConsumption" ("id","companyId","storeId","saleId","batchId","sourceProductId","ingredientProductId","modifierId","quantity","unit","kind") VALUES (gen_random_uuid()::text,NEW."companyId",NEW."storeId",sale_id,batch_id,prep_item->>'productId',modifier_row."ingredientProductId",modifier_row."modifierId",consume_qty,modifier_row."unit",'MODIFIER') ON CONFLICT DO NOTHING;
+             INSERT INTO "PreparationStockConsumption" ("id","companyId","storeId","saleId","batchId","sourceProductId","ingredientProductId","modifierId","quantity","unit","kind") VALUES (gen_random_uuid()::text,NEW."companyId",NEW."storeId",sale_id,batch_id,prep_item->>'productId',modifier_row."ingredientProductId",modifier_row."modifierId",consume_qty,consume_unit,'MODIFIER') ON CONFLICT DO NOTHING;
            END LOOP;
          END LOOP;
        END LOOP;
