@@ -1,6 +1,13 @@
 ## 03/12/2026 — Price Checker · QR ζεύξης
 
 [Υλοποίηση και αποδοχή](CHANGES/2026-12-03-price-checker-pairing-qr.md).
+## 03/12/2026 — Ενεργοποίηση Price Checker ως module
+
+/root · [Price Checker ανά κατάστημα](CHANGES/2026-12-03-price-checker-module.md).
+
+## 03/12/2026 — Λυκόβρυση · απομόνωση συνεδρίας εμπορικού BackOffice
+
+Διόρθωση δρομολόγησης αιτημάτων της αποθήκης μετά από αλλαγή εταιρείας σε άλλη καρτέλα. 21 unit tests πέρασαν. CI, εγκατάσταση και LAB εκκρεμούν. [Checkpoint](CHANGES/2026-12-03-commerce-workspace-company-scope.md).
 
 ## 03/12/2026 — Λυκόβρυση · αστοχία εταιρικού περιβάλλοντος και αποκατάσταση Daily Bite
 
