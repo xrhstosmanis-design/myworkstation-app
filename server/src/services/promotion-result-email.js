@@ -1,3 +1,4 @@
+import {readPromotionAnalytics} from './promotion-analytics.js';
 import {createHash} from 'node:crypto';
 import {readSalesAnalysisReport} from '../routes/kiosk-reports-sales-v4.js';
 
@@ -37,7 +38,7 @@ export async function readPromotionResultEvent(db,{companyId,storeId,eventId,now
   return {eventId,from,to,promotion};
 }
 
-export async function buildAutomaticPromotionPayload(db,{companyId,storeId,storeName,eventId,settingsVersion,period,now=new Date()}, {readReport=readSalesAnalysisReport}={}){
+export async function buildAutomaticPromotionPayload(db,{companyId,storeId,storeName,eventId,settingsVersion,period,now=new Date()}, {readReport=readSalesAnalysisReport,readAnalytics=readPromotionAnalytics}={}){
   const event=await readPromotionResultEvent(db,{companyId,storeId,eventId,now});
   if(event.from!==period.from||event.to!==period.to)hold();
   // The canonical reader retains promotion attribution, reversals and source coverage.
@@ -54,7 +55,20 @@ export async function buildAutomaticPromotionPayload(db,{companyId,storeId,store
     lines.push(`${clean(item.sku||item.productId)} · ${clean(item.name)} · ${item.salesQuantity} ${clean(item.unit)} · Πωλήσεις ${money.format(grossCents[index]/100)} · Έκπτωση ${money.format(discountCents[index]/100)}`);
   }
   lines.push('',`Σύνολο πωλήσεων: ${money.format(totalCents/100)}`,`Σύνολο εκπτώσεων: ${money.format(totalDiscountCents/100)}`);
-  const sourceFingerprint=digest({companyId,storeId,event:event.promotion,items});
+  const analytics=await readAnalytics(db,{id:storeId,companyId,name:storeName},{
+    from:period.from,to:period.to,start:new Date(period.from),end:new Date(period.to),eventId
+  });
+  if(analytics.companyId!==companyId||analytics.storeId!==storeId||analytics.truncated||
+     !Array.isArray(analytics.items)||analytics.items.some(row=>row.promotionId!==eventId))hold();
+  const supplierLabel=row=>clean(row.supplierName||(row.supplierStatus==='AMBIGUOUS'?'Πολλαπλές αντιστοιχίσεις':'Χωρίς αντιστοίχιση'));
+  lines.push('','Προηγμένες αναλύσεις προσφοράς');
+  if(!analytics.items.length)lines.push('Δεν καταγράφηκαν κινήσεις της προσφοράς στο κατάστημα.');
+  for(const row of analytics.items){
+    lines.push(`${supplierLabel(row)} · ${clean(row.productName)} · Συναλλαγές ${row.salesCount} · Τεμάχια ${row.soldQuantity} · Αξία ${money.format(row.salesAmount)} · Εκπτώσεις ${money.format(row.discountAmount)} · Επιστροφές ${row.returnedQuantity} τεμ. / ${money.format(row.returnedAmount)}`);
+  }
+  const totals=analytics.totals;
+  lines.push(`Σύνολα ανάλυσης · Συναλλαγές ${totals.salesCount} · Τεμάχια ${totals.soldQuantity} · Αξία ${money.format(totals.salesAmount)} · Εκπτώσεις ${money.format(totals.discountAmount)} · Επιστροφές ${totals.returnedQuantity} τεμ. / ${money.format(totals.returnedAmount)}`,analytics.note);
+  const sourceFingerprint=digest({companyId,storeId,event:event.promotion,items,analytics});
   const content={format:PROMOTION_RESULT_PAYLOAD_FORMAT,scope:{companyId,storeId},frequency:'EVENT',period,settingsVersion,eventId,sourceFingerprint,
     financialFinality:'PROVISIONAL',financialLimitations:['Αποτελέσματα από καταχωρισμένες πωλήσεις και αντιλογισμούς της περιόδου.'],
     financialReconciliationComplete:false,employeeLiabilityAdjusted:false,

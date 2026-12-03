@@ -38,3 +38,75 @@
   white-space: nowrap;
   font-variant-numeric: tabular-nums;
 }
+
+.advanced-promotion-analytics {
+  --promotion-ink: #17364b;
+  --promotion-accent: #086d64;
+  padding: clamp(14px, 2vw, 24px);
+  border: 1px solid #d5e3e7;
+  border-radius: 16px;
+  background: #fff;
+  color: var(--promotion-ink);
+}
+
+.advanced-promotion-analytics h3 {
+  margin: 0 0 8px;
+  font-size: 1.15rem;
+}
+
+.advanced-promotion-filters :is(input, button) {
+  min-height: 36px;
+  padding-inline: 12px;
+  border: 1px solid #b9ccd4;
+  border-radius: 8px;
+  font: inherit;
+}
+
+.advanced-promotion-filters button {
+  background: #edf7f5;
+  color: #075a53;
+  font-weight: 650;
+}
+
+.advanced-promotion-filters button[type="submit"] {
+  border-color: var(--promotion-accent);
+  background: var(--promotion-accent);
+  color: #fff;
+}
+
+.advanced-promotion-filters button:disabled {
+  opacity: .55;
+}
+
+.advanced-promotion-table {
+  border: 1px solid #d5e3e7;
+  border-radius: 12px;
+}
+
+.advanced-promotion-table caption {
+  padding: 12px 14px;
+  background: #f0f8f6;
+  color: #075a53;
+}
+
+.advanced-promotion-table :is(th, td) {
+  padding: 10px 12px;
+}
+
+.advanced-promotion-table thead th {
+  background: #e8f0f4;
+}
+
+.advanced-promotion-table tbody tr:nth-child(even) {
+  background: #f7fafb;
+}
+
+.advanced-promotion-table tbody tr:hover {
+  background: #edf7f5;
+}
+
+.advanced-promotion-table tfoot {
+  background: #e2f1ee;
+  color: #0c544e;
+  font-weight: 700;
+}

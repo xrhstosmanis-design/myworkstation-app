@@ -4,7 +4,13 @@ import {buildAutomaticPromotionPayload,readPromotionResultEvent,listDuePromotion
 
 const scope={companyId:'company',storeId:'store',eventId:'promo',now:'2026-11-17T12:00:00.000Z'};
 const promotion={id:'promo',companyId:'company',validFrom:new Date('2026-11-01T00:00:00.000Z'),validUntil:new Date('2026-11-10T00:00:00.000Z'),updatedAt:new Date('2026-11-01T00:00:00Z')};
-const db={async $queryRaw(){return [promotion]}};
+const db={async $queryRaw(strings,...values){
+  if(!strings.join('').includes('WITH lines AS'))return [promotion];
+  assert.ok(values.includes(scope.companyId));
+  assert.ok(values.includes(scope.storeId));
+  assert.ok(values.includes(scope.eventId));
+  return [{promotionId:'promo',productId:'a',productName:'A',supplierName:'Προμηθευτής Α',supplierStatus:'MAPPED',salesCount:1,soldQuantity:2,salesAmount:3,discountAmount:1,returnedQuantity:1,returnedAmount:1.5}];
+}};
 const args={...scope,storeName:'LAB',settingsVersion:1,period:{from:promotion.validFrom.toISOString(),to:new Date(promotion.validUntil.getTime()+1).toISOString()}};
 const report={sourceCoverage:{complete:true},unattributedPromotionReversal:false,items:[{promotionId:'promo',productId:'a',name:'A',unit:'ΤΜΧ',salesQuantity:2,grossSales:3,discountValue:1},{promotionId:'other',productId:'b',name:'B',salesQuantity:10,grossSales:20,discountValue:5}]};
 test('event source rejects missing, open and unfinished promotions',async()=>{
@@ -19,6 +25,7 @@ test('event payload includes only the selected promotion and hashes stable resul
   const body=JSON.parse(payload.body);
   assert.equal(body.eventId,'promo');assert.equal(body.frequency,'EVENT');
   assert.match(body.text,/Σύνολο πωλήσεων: 3,00/);assert.doesNotMatch(body.text,/B ·/);
+  assert.match(body.text,/Προμηθευτής Α.*Επιστροφές 1 τεμ. \/ 1,50/);
   assert.equal(called.input.promotionsOnly,true);assert.equal(called.options.db,db);
   const changedStock={...report,items:report.items.map(item=>({...item,currentStock:123}))};
   const stable=await buildAutomaticPromotionPayload(db,args,{readReport:async()=>changedStock});
