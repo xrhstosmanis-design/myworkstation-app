@@ -16,6 +16,8 @@
 
 ## 02/12/2026 — Αναζήτηση ειδών Internet σε POS και BackOffice / AWAITING CI
 
+- 03/12/2026 · [Android Chat Super Admin · διατήρηση σύνδεσης](CHANGES/2026-12-03-android-chat-admin-remembered.md). Τοπική υλοποίηση. Εκκρεμούν GitHub, Android CI, υπογραφή και δοκιμή συσκευής.
+
 [Καταγραφή και αποδοχή](CHANGES/2026-12-02-pos-backoffice-internet-search.md).
 
 ## 02/12/2026 21:46 Europe/Athens — Ταμπελάκια, Price Checker και αντικλεπτικές πύλες · ASSIGNED - /root

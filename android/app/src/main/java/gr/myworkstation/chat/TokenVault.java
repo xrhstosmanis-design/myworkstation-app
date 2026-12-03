@@ -19,11 +19,16 @@ final class TokenVault {
     private static final String ALIAS = "mws-chat-session-v1";
     private final File file;
     private final String alias;
-    TokenVault(Context context) { this(context, false); }
-    static TokenVault pendingTwoFactor(Context context) { return new TokenVault(context, true); }
-    private TokenVault(Context context, boolean pending) {
-        file = new File(context.getNoBackupFilesDir(), pending ? "pending-2fa.enc" : "connection.enc");
-        alias = pending ? "mws-chat-pending-2fa-v1" : ALIAS;
+    TokenVault(Context context) { this(context, "connection.enc", ALIAS); }
+    static TokenVault pendingTwoFactor(Context context) {
+        return new TokenVault(context, "pending-2fa.enc", "mws-chat-pending-2fa-v1");
+    }
+    static TokenVault androidChatRefresh(Context context) {
+        return new TokenVault(context, "chat-refresh.enc", "mws-chat-refresh-v1");
+    }
+    private TokenVault(Context context, String filename, String keyAlias) {
+        file = new File(context.getNoBackupFilesDir(), filename);
+        alias = keyAlias;
     }
     private SecretKey key() throws Exception {
         KeyStore store = KeyStore.getInstance("AndroidKeyStore"); store.load(null);
