@@ -174,9 +174,11 @@ test('native paid issuance SQL/HTTP: mixed basket, encryption, receipt gate, onc
    const archiveRow=(await db.$queryRaw`SELECT "updatedAt" FROM "NetlinkTransaction" WHERE "requestId"=${archiveId}`)[0];
    assert.equal((await request(`/issuance-intents/${archiveId}/nonexecution-review`,{...confirmation,confirmedAt:new Date().toISOString(),expectedUpdatedAt:archiveRow.updatedAt.toISOString()},'manager')).status,200);
    await db.$executeRawUnsafe('ALTER TABLE "Sale" ADD COLUMN "source" text, ADD COLUMN "originalSaleId" text, ADD COLUMN "reversalState" text');
-   await db.$executeRaw`UPDATE "Sale" SET "reversalState"='RETURN_PARTIAL' WHERE "id"='archive-sale'`;
-   await db.$executeRaw`INSERT INTO "Sale"("id","companyId","storeId","status","total","source","originalSaleId") VALUES('archive-refund','company','store','COMPLETED',-10.5,'POS_REVERSAL','archive-sale')`;
+   await db.$executeRaw`INSERT INTO "Sale"("id","companyId","storeId","status","total","source","originalSaleId") VALUES('archive-refund','company','store','COMPLETED',-5,'POS_REVERSAL','archive-sale')`;
    const deletePath=`/issuance-intents/${archiveId}/archive-unissued`;
+   const partialRefund=(await request('/issuance-intents?storeId=store',null,'manager','GET')).body.items.find(item=>item.requestId===archiveId);
+   assert.equal(partialRefund.canArchive,false);
+   await db.$executeRaw`UPDATE "Sale" SET "total"=-10.5 WHERE "id"='archive-refund'`;
    const pendingBefore=(await request('/issuance-intents?storeId=store',null,'manager','GET')).body.items.find(item=>item.requestId===archiveId);
    assert.equal(pendingBefore.canArchive,true);
    assert.ok(pendingBefore.providerDispatchedAt);
