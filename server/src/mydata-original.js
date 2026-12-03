@@ -506,7 +506,9 @@ async function prefillReviewDraft(tx,row,job,companyId,storeId,orderId,supplierI
     LEFT JOIN "StoreProduct" sp ON sp."productId"=p."id" AND sp."storeId"=${storeId} AND sp."active"
     WHERE m."companyId"=${companyId} AND m."supplierId"=${supplierId}
       AND m."supplierItemCode"=ANY(${supplierCodes}::text[]) AND m."confirmedAt" IS NOT NULL` : [];
-  const storeMappings = supplierId && supplierCodes.length ? await tx.$queryRaw`
+  const [auditTable] = supplierId && supplierCodes.length ? await tx.$queryRaw`
+    SELECT to_regclass('"StoreOperatorAudit"') IS NOT NULL AS "available"` : [];
+  const storeMappings = auditTable?.available ? await tx.$queryRaw`
     SELECT DISTINCT ON (a."details"->'after'->>'supplierCode')
       a."details"->'after'->>'supplierCode' AS "supplierItemCode",
       a."details"->'after'->>'stockUnitsPerInvoiceUnit' AS "unitsPerPackage",
