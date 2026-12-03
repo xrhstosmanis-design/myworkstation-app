@@ -60,7 +60,11 @@ test('actual operator editor toggles every retained checkbox and preserves remov
  try{
   await act(async()=>{root.render(React.createElement(m.exports.default,{api,store:{id:'A'},onClose(){}}));await new Promise(r=>setTimeout(r,10))});
   await click(document.querySelector('[title="Διόρθωση"]'));
-  const boxes=[...document.querySelectorAll('.om-modal input[type="checkbox"]')];assert.equal(boxes.length,29);
+  const boxes=[...document.querySelectorAll('.om-modal input[type="checkbox"]')];assert.equal(boxes.length,31);
+  for(const label of ["Τελική καταχώριση τιμολογίου", "Αλλαγή κατηγορίας, υποκατηγορίας και τμήματος ΦΠΑ"]){
+    const box=boxes.find(input=>input.closest("label")?.textContent.includes(label));
+    assert.ok(box);assert.equal(box.checked,false);
+  }
   const proposalBox=boxes.find(b=>b.closest("label")?.textContent.includes("Πρόταση παραγγελίας στο POS"));assert.ok(proposalBox);assert.equal(proposalBox.checked,false);
   const newProductBox=boxes.find(b=>b.closest("label")?.textContent.includes("Νέο είδος"));assert.ok(newProductBox);assert.equal(newProductBox.checked,false);
   const noPrintBox=boxes.find(b=>b.closest("label")?.textContent.includes("Κλείσιμο χωρίς εκτύπωση"));assert.ok(noPrintBox);assert.equal(noPrintBox.checked,false);
