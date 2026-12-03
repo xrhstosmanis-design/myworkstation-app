@@ -21,7 +21,7 @@ export function useNetlinkPaidCheckout({api,storeId,operatorId,storeName,getChec
   const batchValid=current();if(!batchValid())return;
   if(Array.isArray(itemsOrId)){for(const id of netlinkIntentIdsFromItems(itemsOrId)){if(!batchValid())break;await complete(id)}return}
   const id=itemsOrId;if(!id)return;const key=storeId+':'+id;if(locks.current.has(key))return;locks.current.add(key);const valid=current();
-  try{const result=await api(`/api/netlink/issuance-intents/${encodeURIComponent(id)}/${recovery?'recover-paid':'issue'}`,{method:'POST',body:JSON.stringify({storeId,...(recovery?{fulfillExistingPaidPurchase:true}:{})})});if(!valid())return;if(result.status==='COMPLETED'){try{await receipt(id,{autoPrint:result.idempotentReplay!==true})}catch{if(valid())onError?.('Η κάρτα έχει εκδοθεί. Η πρόσβαση στην εκτύπωση χρειάζεται υπεύθυνο. Μην κάνεις νέα αγορά.')}}else onError?.('Η έκδοση της κάρτας εκκρεμεί για έλεγχο Netlink. Μην κάνεις δεύτερη πληρωμή ή νέα αγορά κάρτας.');}
+  try{const result=await api(`/api/netlink/issuance-intents/${encodeURIComponent(id)}/${recovery?'recover-paid':'issue'}`,{method:'POST',body:JSON.stringify({storeId,...(recovery?{fulfillExistingPaidPurchase:true}:{})})});if(!valid())return;if(result.status==='COMPLETED'){try{await receipt(id,{autoPrint:result.idempotentReplay!==true})}catch{if(valid())onError?.('Η κάρτα έχει εκδοθεί. Η πρόσβαση στην εκτύπωση χρειάζεται υπεύθυνο. Μην κάνεις νέα αγορά.')}}else onError?.(result.operatorNotice==='NETLINK_LIMIT_REPORTED'?'Η Netlink ανέφερε υπέρβαση ορίου. Η έκδοση χρειάζεται έλεγχο. Μην χρεώσεις ξανά.':'Η έκδοση της κάρτας εκκρεμεί για έλεγχο Netlink. Μην κάνεις δεύτερη πληρωμή ή νέα αγορά κάρτας.');}
   catch{if(valid())onError?.('Η έκδοση Netlink δεν επιβεβαιώθηκε. Έλεγξε την εκκρεμή κάρτα από το Netlink, χωρίς δεύτερη πληρωμή.');}finally{locks.current.delete(key)}
  }
  return {buying,voucher,pendingVoucherCount:vouchers.length,closeVoucher:()=>setVouchers(rows=>rows.slice(1)),canPrintVoucher:Boolean(voucher&&!voucher.printed&&!voucher.printing),printVoucher:async()=>{if(voucher)await printOnce(voucher)},
@@ -47,7 +47,7 @@ export function useNetlinkPaidCheckout({api,storeId,operatorId,storeName,getChec
     });
     if(!valid())return;
     if(result.status==='COMPLETED')await receipt(result.requestId,{autoPrint:result.idempotentReplay!==true});
-    else onError?.('Η έκδοση της αντικατάστασης εκκρεμεί για έλεγχο. Μην εισπράξεις ξανά τη διαφορά.');
+    else onError?.(result.operatorNotice==='NETLINK_LIMIT_REPORTED'?'Η Netlink ανέφερε υπέρβαση ορίου. Η έκδοση χρειάζεται έλεγχο. Μην χρεώσεις ξανά.':'Η έκδοση της αντικατάστασης εκκρεμεί για έλεγχο. Μην εισπράξεις ξανά τη διαφορά.');
    }catch(error){if(valid())onError?.(error.message||'Δεν επιβεβαιώθηκε η έκδοση της αντικατάστασης.');}
    finally{locks.current.delete(key);}
   },
