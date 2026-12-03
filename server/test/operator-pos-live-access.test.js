@@ -58,8 +58,8 @@ test('actual mounted POS applies live cart guards and opens the existing barcode
   const search=document.querySelector('input[placeholder="Barcode, SKU ή αναζήτηση προϊόντος"]');
   await act(async()=>{Object.getOwnPropertyDescriptor(dom.window.HTMLInputElement.prototype,'value').set.call(search,'NO_FIXTURE_CODE');search.dispatchEvent(new dom.window.Event('input',{bubbles:true}));});
   await act(async()=>{search.dispatchEvent(new dom.window.KeyboardEvent('keydown',{key:'Enter',bubbles:true}));await new Promise(r=>setTimeout(r,10));});
-  await render({...denied,onlineBarcode:true});assert.ok(find('Online αναζήτηση'));
-  await render(denied);assert.equal(find('Online αναζήτηση'),undefined);
+  await render({...denied,onlineBarcode:true});assert.ok(find('Αναζήτηση στο Internet'));
+  await render(denied);assert.equal(find('Αναζήτηση στο Internet'),undefined);
   const priceCalls=()=>calls.filter(c=>c.path.endsWith('/audit')&&JSON.parse(c.options.body||'{}').actionType==='PRICE_CHANGE');
   await render(denied);const deniedPrice=document.querySelector('.line-price-action');assert.equal(deniedPrice.disabled,true);await click(deniedPrice);assert.equal(document.querySelector('.pos-price-modal'),null);assert.equal(priceCalls().length,0);
   const priceRights={...denied,changeRetail:true};
