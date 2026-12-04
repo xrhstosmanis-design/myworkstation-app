@@ -153,7 +153,7 @@ test('shift report viewing is an independent exact read grant',()=>{
   const capability='shifts.read';
   assert.equal(validStaffCapabilities([capability]),true);
   assert.deepEqual(changeStaffCapability([],capability,true),[capability]);
-  for(const profile of Object.values(staffProfiles))assert.equal(profile.capabilities.includes(capability),false);
+  for(const [key,profile] of Object.entries(staffProfiles))assert.equal(profile.capabilities.includes(capability),key==='PARTNER');
   for(const prefix of ['/api/cash-control','/api/cash']){
    const path=prefix+'/stores/store/reporting-overview';
    assert.equal(staffRequestCapability('GET',path),capability);

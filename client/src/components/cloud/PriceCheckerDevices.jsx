@@ -7,6 +7,7 @@ export default function PriceCheckerDevices({api, store, onClose}) {
   const [maximum, setMaximum] = useState(4);
   const [name, setName] = useState("");
   const [link, setLink] = useState("");
+  const [pairingQr, setPairingQr] = useState(null);
   const [error, setError] = useState("");
   const [note, setNote] = useState("");
   const [busy, setBusy] = useState(false);
@@ -38,6 +39,20 @@ export default function PriceCheckerDevices({api, store, onClose}) {
       clearInterval(timer);
     };
   }, [endpoint]);
+
+  useEffect(() => {
+    if (!link) return;
+    let active = true;
+    import("qrcode")
+      .then(({default: encoder}) => encoder.toDataURL(link, {width: 256, margin: 4, errorCorrectionLevel: "M"}))
+      .then(image => {
+        if (active) setPairingQr({link, image});
+      })
+      .catch(() => {
+        if (active) setPairingQr({link, image: null});
+      });
+    return () => { active = false; };
+  }, [link]);
 
   async function addDevice(event) {
     event.preventDefault();
@@ -104,7 +119,10 @@ export default function PriceCheckerDevices({api, store, onClose}) {
       </form>
     </>}
     {link && <div>
-      <p>Άνοιξε τον σύνδεσμο στο tablet μέσα σε 15 λεπτά και επίτρεψε τη χρήση της κάμερας.</p>
+      <p>Σκάναρε το QR με την κάμερα του κινητού ή του tablet μέσα σε 15 λεπτά. Άνοιξε τη σελίδα που εμφανίζεται και επίτρεψε τη χρήση της κάμερας.</p>
+      {pairingQr?.link === link && (pairingQr.image
+        ? <img src={pairingQr.image} alt="QR ζεύξης Price Checker" width={256} height={256} style={{display: "block", maxWidth: "100%", height: "auto", marginBottom: 12}}/>
+        : <p role="status">Το QR δεν δημιουργήθηκε. Μπορείς να αντιγράψεις τον σύνδεσμο.</p>)}
       <input aria-label="Σύνδεσμος μίας χρήσης" readOnly value={link}/>{" "}
       <button type="button" onClick={copyLink}>Αντιγραφή συνδέσμου</button>
       {note && <p role="status">{note}</p>}

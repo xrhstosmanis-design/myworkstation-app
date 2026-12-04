@@ -36,7 +36,7 @@ def company_manifest(document, profile):
 
 
 CURRENT_SOURCE_FENCE_PLAN_HASH = '59ca657191a03dfeb751e907d95abe4291a3fc61da30c9d0602a116ed78757c2'
-CURRENT_PHASE_HASHES = {'SOURCE': 'b4bf19367ca9371ad527c19a3246bf0309c9e0044b7c9a109cf9852e597bf0aa', 'TARGET': '9485ee86e3f706b4ead00cdaa240646e761b93f7420a40233dd97b12442f5419'}
+CURRENT_PHASE_HASHES = {'SOURCE': '2ddfa21f220eae5cac3612cc5c54a6f96d94a313b2e0f8076ace314e728b1364', 'TARGET': 'b8bfa7993fe4c5d2d8e5ac509e3df59325f03375fd055cd5ced8be65a71f2f12'}
 
 
 def current_company_manifest(document, phase):
@@ -68,19 +68,25 @@ def current_company_manifest(document, phase):
     target['knownTables'].append(supplier)
     target['knownColumns'][supplier] = copy.deepcopy(target['knownColumns']['AutomaticReportRecipientConsent'])
     current_columns = json.loads(source_file('ops/backup/lifecycle/backoffice-company-current-columns.proposed.json').read_text())
-    if current_columns.get('format') != 'MWS_BACKOFFICE_COMPANY_CURRENT_COLUMNS_V1' or len(current_columns.get('columns', [])) != 6 or current_columns.get('productionActivated') is not False or current_columns.get('ownershipInference') is not False or current_columns.get('scopedRecovery') is not False:
+    if current_columns.get('format') != 'MWS_BACKOFFICE_COMPANY_CURRENT_COLUMNS_V1' or len(current_columns.get('columns', [])) != 7 or [table.get('name') for table in current_columns.get('tables', [])] != ['DispatchExchangeLink','DispatchStockPosting'] or current_columns.get('productionActivated') is not False or current_columns.get('ownershipInference') is not False or current_columns.get('scopedRecovery') is not False:
         raise ValueError('Unreviewed current runtime columns')
+    for table in current_columns['tables']:
+        if table['name'] in target['knownTables']:
+            raise ValueError('Duplicate reviewed retail table')
+        target['knownTables'].append(table['name'])
+        target['knownColumns'][table['name']] = copy.deepcopy(table['columns'])
+        non_owning.append(table['name'])
     for column in current_columns['columns']:
         if column['position'] != len(target['knownColumns'][column['table']]) + 1:
             raise ValueError('Current runtime column order differs')
         target['knownColumns'][column['table']].append([column['name'], column['type'], column['notNull']])
-    target['reviewedColumns'].extend(current_columns['opaquePreservedColumns'] + operational['reviewedColumns'] + [supplier + '.' + name for name in ('recipientId', 'consentedBy', 'revokedBy', 'updatedBy')])
+    target['reviewedColumns'].extend([table['name']+'.'+column[0] for table in current_columns['tables'] for column in table['columns']] + current_columns['opaquePreservedColumns'] + operational['reviewedColumns'] + [supplier + '.' + name for name in ('recipientId', 'consentedBy', 'revokedBy', 'updatedBy')])
     stock = next(table for table in target['tables'] if table['name'] == 'StoreProduct')
     stock['existingTriggers'] = stock.get('existingTriggers', []) + [copy.deepcopy(operational['packageTrigger'])]
     if phase == 'TARGET':
         target['knownColumns']['BackofficeStaffAccount'].append(['companyCapabilities', 'jsonb', True])
         target['reviewedColumns'].append('BackofficeStaffAccount.companyCapabilities')
-    if len(target['knownTables']) != 287 or any(table['name'] in non_owning for table in target['tables']) or 'executionDisabled' in target:
+    if len(target['knownTables']) != 289 or any(table['name'] in non_owning for table in target['tables']) or 'executionDisabled' in target:
         raise ValueError('Current company cannot own or recover operational rows')
     if hashlib.sha256(compact(target).encode()).hexdigest() != CURRENT_PHASE_HASHES[phase]:
         raise ValueError('Current company compiled plan differs')

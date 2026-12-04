@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import crypto from 'node:crypto';
+import {providerOriginalRecoveryLinkPattern} from '../src/mydata-original.js';
 import {myDataHttpError} from '../src/mydata-http-error.js';
 import * as xml from '../src/mydata-xml.js';
 import {assertLifecycleMutation,readLifecycleGeneration,lifecycleMyDataLockKey} from '../src/services/store-lifecycle-generation.js';
@@ -27,7 +28,7 @@ async function fixture(){
       throw new Error('Unexpected query');
     }
   };
-  const dependencies={...xml,crypto,myDataHttpError,prisma,assertLifecycleMutation,readLifecycleGeneration,lifecycleMyDataLockKey,lifecycleContext,withLifecycleContext,assertCustomerDemoOutboundAllowed,isCustomerDemoTenant,
+  const dependencies={...xml,crypto,myDataHttpError,providerOriginalRecoveryLinkPattern,prisma,assertLifecycleMutation,readLifecycleGeneration,lifecycleMyDataLockKey,lifecycleContext,withLifecycleContext,assertCustomerDemoOutboundAllowed,isCustomerDemoTenant,
     backgroundDrain:{stopping:false},Router:()=>({post(path,...handlers){routes.set(path,handlers.at(-1))},get(path,...handlers){routes.set(path,handlers.at(-1))}}),
     requireCompanyModule:()=>()=>{},companyModuleState:async()=>({licenseAllowed:true,activeModules:['DOCUMENTS']}),
     ensureMyDataBranchSchema:async()=>{},hasMyDataBranchMappings:async()=>false,readMyDataBranchForStore:async()=>null,

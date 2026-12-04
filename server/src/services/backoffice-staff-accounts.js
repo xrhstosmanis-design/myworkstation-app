@@ -1,3 +1,4 @@
+import {validPartnerGrant} from '../../../shared/backoffice-partner.mjs';
 import crypto from 'node:crypto';
 import bcrypt from 'bcryptjs';
 import {z} from 'zod';
@@ -7,16 +8,24 @@ import {bindFreshLifecycleRead} from './store-lifecycle-generation.js';
 import {staffCompanyCapabilities,validStaffCompanyCapabilities} from '../../../shared/backoffice-staff-company.mjs';
 import {isBackofficeCompanyInstalled} from './backoffice-company-profile.js';
 import {decodeStoredStaffCapabilities,encodeStoredStaffCapabilities,posPermissionKeys,validPosPermissionCeiling,validBackofficeReadDelegationCeiling} from './staff-pos-permission-ceiling.js';
+const staffIdentifier=z.string().trim().toLowerCase().refine(value=>/^[a-z0-9][a-z0-9._-]{2,79}$/.test(value)||z.string().max(254).email().safeParse(value).success,'Συμπλήρωσε έγκυρο username ή email.');
 const pin=z.string().regex(/^\d{4,12}$/,'Το PIN πρέπει να έχει 4–12 ψηφία.');
 const password=z.string().min(10).max(100).refine(value=>Buffer.byteLength(value,'utf8')<=72,'Ο κωδικός είναι πολύ μεγάλος.');
 const posPermissionCeiling=z.array(z.enum(posPermissionKeys)).max(posPermissionKeys.length).refine(validPosPermissionCeiling).nullable().optional();
 const backofficeReadDelegationCeiling=z.array(z.enum(staffDelegatableReadKeys)).max(staffDelegatableReadKeys.length).refine(validBackofficeReadDelegationCeiling).optional();
-const grants=z.array(z.object({storeId:z.string().trim().min(1).max(200),profile:z.enum(['MANAGER','STOCKTAKER','AUDITOR']),capabilities:z.array(z.enum(staffCapabilities)).max(staffCapabilities.length),posPermissionCeiling,backofficeReadDelegationCeiling}).strict()).max(100).refine(rows=>new Set(rows.map(r=>r.storeId)).size===rows.length,'Διπλό κατάστημα.').refine(rows=>rows.every(r=>validStaffCapabilities(r.capabilities)),'Μη έγκυρα δικαιώματα χειριστή.');
+const grants=z.array(z.object({storeId:z.string().trim().min(1).max(200),profile:z.enum(['MANAGER','STOCKTAKER','AUDITOR','PARTNER']),capabilities:z.array(z.enum(staffCapabilities)).max(staffCapabilities.length),posPermissionCeiling,backofficeReadDelegationCeiling}).strict()).max(100).refine(rows=>new Set(rows.map(r=>r.storeId)).size===rows.length,'Διπλό κατάστημα.').refine(rows=>rows.every(r=>validStaffCapabilities(r.capabilities)),'Μη έγκυρα δικαιώματα χειριστή.').refine(rows=>rows.every(r=>r.profile!=='PARTNER'||validPartnerGrant(r)),'Ο συνέταιρος έχει μόνο προβολές και εξαγωγές.');
 const companyPolicy=z.array(z.enum(staffCompanyCapabilities)).max(staffCompanyCapabilities.length).refine(validStaffCompanyCapabilities,'Μη έγκυρες εταιρικές παραχωρήσεις.');
-export const createStaffInput=z.object({username:z.string().trim().toLowerCase().regex(/^[a-z0-9][a-z0-9._-]{2,79}$/),fullName:z.string().trim().min(2).max(180),password:password.optional(),pin,grants,companyCapabilities:companyPolicy.optional()}).strict();
-const workforceStaffInput=createStaffInput.omit({fullName:true});
+const createStaffShape=z.object({username:staffIdentifier,fullName:z.string().trim().min(2).max(180),password:password.optional(),pin:pin.optional(),grants,companyCapabilities:companyPolicy.optional()}).strict();
+function validatePartnerAccount(body,ctx){
+ const partner=body.grants.some(grant=>grant.profile==='PARTNER');
+ if(partner&&(!z.string().email().safeParse(body.username).success||!body.password))ctx.addIssue({code:z.ZodIssueCode.custom,message:'Ο συνέταιρος χρειάζεται email και προσωπικό κωδικό.'});
+ if(!partner&&!body.pin)ctx.addIssue({code:z.ZodIssueCode.custom,path:['pin'],message:'Συμπλήρωσε προσωπικό PIN.'});
+ if(partner&&(body.grants.some(grant=>grant.profile!=='PARTNER')||body.companyCapabilities?.length))ctx.addIssue({code:z.ZodIssueCode.custom,message:'Ο λογαριασμός συνέταιρου περιορίζεται στα επιλεγμένα καταστήματα.'});
+}
+export const createStaffInput=createStaffShape.superRefine(validatePartnerAccount);
+const workforceStaffInput=createStaffShape.omit({fullName:true}).superRefine(validatePartnerAccount);
 const linkWorkforceStaffInput=z.object({accountId:z.string().min(1).max(200),expectedRevision:z.number().int().positive()}).strict();
-export const updateStaffInput=z.object({expectedRevision:z.number().int().positive(),active:z.boolean(),grants,password:password.optional(),pin:pin.optional(),companyCapabilities:companyPolicy.optional()}).strict();
+export const updateStaffInput=z.object({expectedRevision:z.number().int().positive(),active:z.boolean(),grants,password:password.optional(),pin:pin.optional(),companyCapabilities:companyPolicy.optional()}).strict().refine(body=>!body.grants.some(grant=>grant.profile==='PARTNER')||body.grants.every(grant=>grant.profile==='PARTNER')&&!body.companyCapabilities?.length,'Ο συνέταιρος περιορίζεται στα επιλεγμένα καταστήματα.');
 async function authorizeCompanyPolicy(tx,actor,input){
  if(!Object.hasOwn(input,'companyCapabilities'))return false;
  if(actor.role!=='OWNER')throw staffError();
@@ -125,7 +134,7 @@ export async function createStaffAccount(db,user,input,{workforceEmployeeId}={})
   const b=(workforceEmployeeId===undefined?createStaffInput:workforceStaffInput).parse(input),userId=crypto.randomUUID();
   // PIN-only identities never reuse the short PIN as an ordinary password.
   // The random fallback is not returned, stored in plaintext or shared.
-  const [passwordHash,pinHash]=await Promise.all([bcrypt.hash(b.password??crypto.randomBytes(32).toString('hex'),12),bcrypt.hash(b.pin,12)]);
+  const [passwordHash,pinHash]=await Promise.all([bcrypt.hash(b.password??crypto.randomBytes(32).toString('hex'),12),bcrypt.hash(b.pin??crypto.randomBytes(32).toString('hex'),12)]);
   return db.$transaction(async tx=>{
     const actor=await authorizeStaffAdmin(tx,user);const companyChanged=await authorizeCompanyPolicy(tx,actor,b);authorizeGrantCeilings(actor,b.grants);await validateGrants(tx,user.companyId,b.grants);
     const employee=workforceEmployeeId===undefined?null:await workforceEmployeeForStaff(tx,user.companyId,workforceEmployeeId,{lock:true});
@@ -147,15 +156,24 @@ export async function revokeStaffSessions(tx,userId,passwordHash=null){
 }
 export async function updateStaffAccount(db,user,userId,input){
   const b=updateStaffInput.parse(input);
-  const passwordHash=b.password?await bcrypt.hash(b.password,12):null,pinHash=b.pin?await bcrypt.hash(b.pin,12):null;
+  const passwordHash=b.password?await bcrypt.hash(b.password,12):null,pinHash=b.pin?await bcrypt.hash(b.pin??crypto.randomBytes(32).toString('hex'),12):null;
   return db.$transaction(async tx=>{
     const actor=await authorizeStaffAdmin(tx,user);const companyChanged=await authorizeCompanyPolicy(tx,actor,b);authorizeGrantCeilings(actor,b.grants);await validateGrants(tx,user.companyId,b.grants);
-    const rows=await tx.$queryRaw`SELECT "userId","active","revision" FROM "BackofficeStaffAccount" WHERE "userId"=${userId} AND "companyId"=${user.companyId} FOR UPDATE`;
+    const rows=await tx.$queryRaw`SELECT "userId","active","revision","username" FROM "BackofficeStaffAccount" WHERE "userId"=${userId} AND "companyId"=${user.companyId} FOR UPDATE`;
     const before=rows[0];if(!before)throw staffError(404,'STAFF_NOT_FOUND','Δεν βρέθηκε ο λογαριασμός.');
     if(before.revision!==b.expectedRevision)throw staffError(409,'STAFF_STALE','Υπάρχει νεότερη αλλαγή. Ανανέωσε πριν αποθηκεύσεις.');
     const companyBefore=companyChanged?(await tx.$queryRaw`SELECT a."companyCapabilities" FROM "BackofficeStaffAccount" a JOIN "User" u ON u."id"=a."userId" AND u."companyId"=a."companyId" WHERE a."userId"=${userId} AND a."companyId"=${user.companyId} AND u."role"::text='EMPLOYEE' FOR SHARE OF u`)[0]?.companyCapabilities:undefined;
     if(companyChanged&&!validStaffCompanyCapabilities(companyBefore))throw staffError();
     const previous=await tx.$queryRaw`SELECT "storeId","profile","capabilities","active" FROM "BackofficeStaffGrant" WHERE "userId"=${userId} AND "companyId"=${user.companyId} ORDER BY "storeId"`;
+    if(b.grants.some(grant=>grant.profile==='PARTNER')){
+      if(!z.string().email().safeParse(before.username).success||!previous.length||previous.some(grant=>grant.profile!=='PARTNER'))throw staffError(400,'STAFF_PARTNER_NEW_IDENTITY','Δημιούργησε νέο λογαριασμό συνέταιρου με email και προσωπικό κωδικό.');
+      const metadata=await tx.$queryRaw`SELECT 1 FROM information_schema.columns WHERE table_schema=current_schema() AND table_name='BackofficeStaffAccount' AND column_name='companyCapabilities'`;
+      if(metadata.length){
+        const policy=(await tx.$queryRaw`SELECT "companyCapabilities" FROM "BackofficeStaffAccount" WHERE "userId"=${userId} AND "companyId"=${user.companyId}`)[0]?.companyCapabilities;
+        if(!Array.isArray(policy)||policy.length)throw staffError(403,'STAFF_PARTNER_STORE_ONLY','Ανάκλησε πρώτα τα εταιρικά δικαιώματα· ο συνέταιρος περιορίζεται στα επιλεγμένα καταστήματα.');
+      }
+    }
+
     await tx.$executeRaw`UPDATE "BackofficeStaffAccount" SET "active"=${b.active},"revision"="revision"+1,"updatedAt"=NOW() WHERE "userId"=${userId} AND "companyId"=${user.companyId}`;
     if(companyChanged)await tx.$executeRaw`UPDATE "BackofficeStaffAccount" SET "companyCapabilities"=${JSON.stringify(b.companyCapabilities)}::jsonb WHERE "userId"=${userId} AND "companyId"=${user.companyId}`;
     if(pinHash)await tx.$executeRaw`UPDATE "BackofficeStaffAccount" SET "pinHash"=${pinHash} WHERE "userId"=${userId} AND "companyId"=${user.companyId}`;
@@ -165,7 +183,7 @@ export async function updateStaffAccount(db,user,userId,input){
     return {id:userId,revision:before.revision+1};
   },{timeout:15000});
 }
-export const staffLoginInput=z.object({username:z.string().trim().toLowerCase().regex(/^[a-z0-9][a-z0-9._-]{2,79}$/),password:z.string().min(1).max(100).optional(),pin:pin.optional()}).strict().refine(b=>Boolean(b.password)!==Boolean(b.pin),'Συμπλήρωσε κωδικό ή PIN.');
+export const staffLoginInput=z.object({username:staffIdentifier,password:z.string().min(1).max(100).optional(),pin:pin.optional()}).strict().refine(b=>Boolean(b.password)!==Boolean(b.pin),'Συμπλήρωσε κωδικό ή PIN.');
 // Durable per-IP AND per-username limits include nonexistent accounts. Guard
 // keys are HMACs, never raw identifiers. Failed credentials commit the attempts.
 export async function verifyStaffLogin(db,input,ip,secret,issue){

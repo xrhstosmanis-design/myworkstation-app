@@ -1,3 +1,4 @@
+import {dispatchExchangeSchema} from "./services/dispatch-exchange.js";
 import {prisma} from "./prisma.js";
 
 const statements=[
@@ -221,6 +222,8 @@ const statements=[
   CONSTRAINT "DispatchNoteLine_productId_fkey" FOREIGN KEY ("productId") REFERENCES "Product"("id") ON DELETE SET NULL ON UPDATE CASCADE
 )`,
 `CREATE INDEX IF NOT EXISTS "DispatchNoteLine_note_idx" ON "DispatchNoteLine"("dispatchNoteId")`,
+
+...dispatchExchangeSchema,
 
 `CREATE TABLE IF NOT EXISTS "ProviderOutbox" (
   "id" TEXT NOT NULL,

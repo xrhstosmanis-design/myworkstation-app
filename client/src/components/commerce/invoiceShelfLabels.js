@@ -41,7 +41,7 @@ export function installInvoiceShelfLabels({modal,order,api,isCurrent,mayPrint}) 
     dialog.style.width = "min(850px, 94vw)";
     dialog.setAttribute("aria-label","Προτεινόμενα ταμπελάκια τιμών");
     dialog.innerHTML = `<h2>Προτεινόμενα ταμπελάκια τιμών</h2>
-      <p role="status"></p><div style="max-height:55vh;overflow:auto"><table>
+      <label>Εκτύπωση για <select data-label-group aria-label="Εκτύπωση για"></select></label><p data-label-count></p><p role="status"></p><div style="max-height:55vh;overflow:auto"><table>
       <thead><tr><th>Είδος</th><th>Barcode</th><th>Αιτία</th><th>Παλιά λιανική</th><th>Τρέχουσα λιανική</th><th>Επιλογή</th><th>Αντίτυπα</th></tr></thead><tbody></tbody></table></div>
       <p><button type="button" data-close>Κλείσιμο</button> <button type="button" data-preview>Προεπισκόπηση επιλεγμένων</button></p>`;
     modal.append(dialog);
@@ -50,21 +50,41 @@ export function installInvoiceShelfLabels({modal,order,api,isCurrent,mayPrint}) 
     const status = dialog.querySelector("[role=status]");
     const preview = dialog.querySelector("[data-preview]");
     const body = dialog.querySelector("tbody");
+    const group = dialog.querySelector("[data-label-group]");
+    let displayedData = result;
+    const itemsFor = (data, mode) => {
+      const items = data.items ?? data.suggestions;
+      return mode === "ALL" ? items : items.filter(row=>row.reason === mode);
+    };
+    group.addEventListener("change",()=>{ if (!busy) render(displayedData); });
     const inputs = [];
     let busy = false;
 
     function render(data) {
       body.replaceChildren();
       inputs.length = 0;
-      status.textContent = data.status === "NO_CAPTURE" ? "Το τιμολόγιο δεν έχει καταγεγραμμένες προτάσεις ετικετών."
+      displayedData = data;
+      const mode = group.value || "ALL";
+      group.replaceChildren();
+      for (const [value,label] of [["ALL","Όλα τα είδη"],["RETAIL_CHANGED","Αλλαγές λιανικής"],["NEW_PRODUCT","Νέα είδη"]]) {
+        const option = document.createElement("option");
+        option.value = value;
+        option.textContent = `${label} (${itemsFor(data,value).length})`;
+        option.disabled = value !== "ALL" && data.status === "NO_CAPTURE";
+        group.append(option);
+      }
+      group.value = data.status === "NO_CAPTURE" ? "ALL" : mode;
+      const candidates = itemsFor(data,group.value);
+      dialog.querySelector("[data-label-count]").textContent = `${candidates.length} επιλογές ετικέτας · ${new Set(candidates.map(row=>row.productId)).size} είδη`;
+      status.textContent = data.status === "NO_CAPTURE" ? "Δεν υπάρχει ιστορική καταγραφή νέων ειδών ή αλλαγών λιανικής. Μπορείς να εκτυπώσεις όλα τα είδη με τις τρέχουσες τιμές."
         : data.status === "NOT_POSTED" ? "Η καταχώριση του τιμολογίου δεν έχει ολοκληρωθεί."
-        : data.suggestions.length ? "Επίλεξε έως 50 ετικέτες ανά εκτύπωση." : "Δεν υπάρχουν προϊόντα για νέα ταμπελάκια.";
-      for (const candidate of data.suggestions) {
+        : candidates.length ? "Επίλεξε έως 50 ετικέτες ανά εκτύπωση." : "Δεν υπάρχουν είδη για αυτή την επιλογή.";
+      for (const candidate of candidates) {
         const {productName,barcode,reason,previousPrice,price} = candidate;
         const row = body.insertRow();
         textCell(row,productName);
         textCell(row,barcode || "—");
-        textCell(row,reason === "NEW_PRODUCT" ? "Νέο είδος" : "Αλλαγή λιανικής");
+        textCell(row,reason === "NEW_PRODUCT" ? "Νέο είδος" : reason === "RETAIL_CHANGED" ? "Αλλαγή λιανικής" : "Είδος τιμολογίου");
         textCell(row,previousPrice == null ? "—" : money(previousPrice));
         textCell(row,price > 0 ? money(price) : "Ορίστε τιμή λιανικής");
         const selection = document.createElement("input");
@@ -105,15 +125,17 @@ export function installInvoiceShelfLabels({modal,order,api,isCurrent,mayPrint}) 
       }
       busy = true;
       preview.disabled = true;
+      group.disabled = true;
+      const selectedGroup = group.value;
       try {
         const fresh = await load();
         if (!dialog.isConnected || popup.closed) {
           popup.close();
           return;
         }
-        const current = new Map(fresh.suggestions.map(row=>[row.barcode,row]));
+        const current = new Map(itemsFor(fresh,selectedGroup).map(row=>[`${row.productId}:${row.barcode}`,row]));
         const changed = selected.some(({candidate})=>{
-          const row = current.get(candidate.barcode);
+          const row = current.get(`${candidate.productId}:${candidate.barcode}`);
           return !row || row.productId !== candidate.productId || row.price !== candidate.price ||
             JSON.stringify(row.unitPrice) !== JSON.stringify(candidate.unitPrice) || row.productName !== candidate.productName;
         });
@@ -123,13 +145,14 @@ export function installInvoiceShelfLabels({modal,order,api,isCurrent,mayPrint}) 
           status.textContent = "Οι τιμές ή τα είδη ενημερώθηκαν. Έλεγξε ξανά την επιλογή πριν εκτυπώσεις.";
           return;
         }
-        const labels = selected.flatMap(({candidate,count})=>Array(count).fill(current.get(candidate.barcode)));
+        const labels = selected.flatMap(({candidate,count})=>Array(count).fill(current.get(`${candidate.productId}:${candidate.barcode}`)));
         writeEan13LabelBatch(popup,labels,fresh.settings);
       } catch (error) {
         popup.close();
         status.textContent = error.message;
       } finally {
         busy = false;
+        group.disabled = false;
         preview.disabled = !inputs.some(({selection})=>!selection.disabled);
       }
     });

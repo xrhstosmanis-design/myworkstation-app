@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {staffRequestCapability} from '../../shared/backoffice-staff.mjs';
+import {readShiftCashTransfers,isShiftCashTransfer} from '../src/lib/shift-cash-transfer.js';
 
 const source=readFileSync(new URL('../src/routes/store-transactions.js',import.meta.url),'utf8');
 function overview({staff=true,revoked=false}={}){
@@ -9,17 +10,21 @@ function overview({staff=true,revoked=false}={}){
   const end=source.indexOf('\nrouter.get("/stores/:storeId/cash-transfer/context"',start);
   assert.ok(start>=0&&end>start);
   let handler,reconciled=0,revalidated=0;
-  const db={$queryRaw:async(strings)=>{
+  const db={$queryRaw:async(strings,...values)=>{
     const sql=strings.join('?');
     if(sql.includes('FROM "CashShiftSession"'))return [{id:'shift',shiftLabel:'Synthetic shift',terminalPos:'MAIN',openingOperational:4}];
     if(sql.includes('FROM "Supplier"')||sql.includes('FROM "PurchaseDocument"')){assert.equal(staff,false,'staff read must not load unrelated company supplier/invoice pickers');return []}
+    if(sql.includes('FROM "StoreTransaction" t')&&sql.includes('counterpart."terminalPos"')){
+      assert.deepEqual(values,['company','store','shift'],'paired transfer reads stay pinned to the admitted active session');
+      return [{id:`shift-cash-transfer-${'a'.repeat(64)}-in`,sessionId:'shift',type:'TRANSFER_AMOUNT',amount:3,actorId:'another-operator',counterpartTerminalPos:'SECOND',counterpartShiftLabel:'Other shift'}];
+    }
     if(sql.includes('FROM "StoreTransaction"'))return [];
     assert.fail(sql);
   },$executeRaw:()=>assert.fail('read must not execute a business mutation')};
-  new Function('router','route','assertStoreAccess','ownedStore','requestTerminal','prisma','reconcileOnlineSalesForOpenSession','normalize','totals','canCorrectPayment','requireStaffGrant',source.slice(start,end))(
+  new Function('router','route','assertStoreAccess','ownedStore','requestTerminal','prisma','reconcileOnlineSalesForOpenSession','normalize','totals','canCorrectPayment','requireStaffGrant','readShiftCashTransfers','isShiftCashTransfer',source.slice(start,end))(
     {get:(_path,h)=>{handler=h}},h=>h,()=>{},async()=>({id:'store',name:'Synthetic'}),async()=> 'MAIN',db,
     async()=>{reconciled++},row=>row,()=>({}),()=>false,
-    async(_db,user,storeId,cap)=>{revalidated++;assert.equal(user.staffAccess,true);assert.equal(storeId,'store');assert.equal(cap,'sales.read');if(revoked)throw Object.assign(Error('revoked'),{status:403})}
+    async(_db,user,storeId,cap)=>{revalidated++;assert.equal(user.staffAccess,true);assert.equal(storeId,'store');assert.equal(cap,'sales.read');if(revoked)throw Object.assign(Error('revoked'),{status:403})},readShiftCashTransfers,isShiftCashTransfer
   );
   return {invoke:async()=>{let result;await handler({params:{storeId:'store'},user:{id:'reader',companyId:'company',staffAccess:staff,role:staff?'EMPLOYEE':'OWNER',tokenType:'BACKOFFICE_USER'}},{json:x=>{result=x}});return result},observe:()=>({reconciled,revalidated})};
 }
@@ -28,6 +33,7 @@ test('delegated sales read reuses actual overview without online reconciliation,
   assert.deepEqual(route.observe(),{reconciled:0,revalidated:1});
   assert.equal(result.store.id,'store');assert.deepEqual(result.suppliers,[]);assert.deepEqual(result.purchaseDocuments,[]);
   assert.equal(result.access.canReverse,false);assert.equal(result.access.canForceClose,false);
+  assert.equal(result.shiftTransfers.length,1);assert.equal(result.shiftTransfers[0].sessionId,'shift');assert.equal(result.shiftTransfers[0].actorId,'another-operator');assert.equal(result.shiftTransfers[0].counterpartTerminalPos,'SECOND');
 });
 test('ordinary owner overview keeps existing online reconciliation',async()=>{
   const route=overview({staff:false}),result=await route.invoke();

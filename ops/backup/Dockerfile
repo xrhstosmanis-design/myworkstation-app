@@ -27,6 +27,7 @@ COPY server/src/services/store-lifecycle-executor.js \
      server/src/services/automatic-report-chat-compatibility.js \
      server/src/services/automatic-report-source-compatibility.js \
      server/src/services/backoffice-company-current-capture.js \
+     server/src/services/dispatch-exchange.js \
      server/src/services/backoffice-company-read-worker-ready.js \
      server/src/services/automatic-report-consent-inspection.js \
      server/src/services/automatic-report-event-schema.js \
@@ -46,7 +47,7 @@ COPY server/scripts/store-lifecycle-verify-copy.py /backup/company-source/server
 COPY server/scripts/backoffice-company-current-default-review.mjs /backup/company-source/server/scripts/backoffice-company-current-default-review.mjs
 COPY server/src/chat-interactions.mjs /backup/company-source/server/src/chat-interactions.mjs
 COPY server/scripts/backoffice-company-current-guard-review.mjs /backup/company-source/server/scripts/backoffice-company-current-guard-review.mjs
-COPY server/src/backoffice-staff-bootstrap.js server/src/commercial-bootstrap.js /backup/company-source/server/src/
+COPY server/src/backoffice-staff-bootstrap.js server/src/backoffice-partner-bootstrap.js server/src/extended-modules-bootstrap.js server/src/commercial-bootstrap.js /backup/company-source/server/src/
 COPY server/src/routes/purchase-orders.js server/src/routes/store-table-orders.js /backup/company-source/server/src/routes/
 COPY server/test/fixtures/ftext-full-schema-metadata-20261024.json /backup/company-source/server/test/fixtures/ftext-full-schema-metadata-20261024.json
 COPY ops/backup/history /backup/history

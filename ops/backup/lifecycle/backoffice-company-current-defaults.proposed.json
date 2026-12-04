@@ -4,7 +4,19 @@
   "sourceFiles": [
     {
       "path": "server/src/backoffice-staff-bootstrap.js",
-      "sha256": "2c9cb29576a050c0cc938cbc5931f5e184ea043869b1ff77edb6678ccd8a3b42"
+      "sha256": "539b039fc919a6d6292bc691ad4845b488fad54ec93a82f5478dc6ec28e2f06d"
+    },
+    {
+      "path": "server/src/backoffice-partner-bootstrap.js",
+      "sha256": "703a6eab6738aaf6346d7ff4f51aea94b6280dcb49b0c03001eaa9fd43d1173b"
+    },
+    {
+      "path": "server/src/extended-modules-bootstrap.js",
+      "sha256": "85b05528520a07bbd80ab0198ae9291eab42fda44f6ffc9ce824d5f8950dba3d"
+    },
+    {
+      "path": "server/src/services/dispatch-exchange.js",
+      "sha256": "2c2862be05b48436d1d300363f199a98c3793a58c82c4af7e36bf2fd3b77af43"
     },
     {
       "path": "server/src/services/ai-owner-wallet-schema.js",
@@ -318,7 +330,7 @@
     },
     "BackofficeStaffAccount": {
       "source": "server/src/backoffice-staff-bootstrap.js",
-      "createSqlSha256": "976d6668e4ab40b01afd6140be41239167f74aba186b7a2b5f4f605e55f23415",
+      "createSqlSha256": "ed54b513a4ec7021347a8b04b9caa01fbf9559624029bc4e3638cbde2f538575",
       "columns": [
         {
           "name": "userId",
@@ -420,7 +432,7 @@
     },
     "BackofficeStaffGrant": {
       "source": "server/src/backoffice-staff-bootstrap.js",
-      "createSqlSha256": "2793337df86a40801d6527915a09c6419fa5bb4e8ecd25f283877dc50e6118e3",
+      "createSqlSha256": "11fa2329325f1198c4834d119217d68e05286ee747f1dd0625b67cefd64bc9e5",
       "columns": [
         {
           "name": "userId",
@@ -497,6 +509,102 @@
         {
           "name": "blockedUntil",
           "defaultExpression": null,
+          "identity": "",
+          "generated": ""
+        }
+      ]
+    },
+    "DispatchExchangeLink": {
+      "source": "server/src/services/dispatch-exchange.js",
+      "createSqlSha256": "f26ef0eb5f141fd59fc3908b954a45d49ac88e27721321b2ef1b8a6210e911a0",
+      "columns": [
+        {
+          "name": "noteId",
+          "defaultExpression": null,
+          "identity": "",
+          "generated": ""
+        },
+        {
+          "name": "orderId",
+          "defaultExpression": null,
+          "identity": "",
+          "generated": ""
+        },
+        {
+          "name": "lineId",
+          "defaultExpression": null,
+          "identity": "",
+          "generated": ""
+        },
+        {
+          "name": "companyId",
+          "defaultExpression": null,
+          "identity": "",
+          "generated": ""
+        },
+        {
+          "name": "storeId",
+          "defaultExpression": null,
+          "identity": "",
+          "generated": ""
+        },
+        {
+          "name": "reopenVersion",
+          "defaultExpression": null,
+          "identity": "",
+          "generated": ""
+        },
+        {
+          "name": "createdByUserId",
+          "defaultExpression": null,
+          "identity": "",
+          "generated": ""
+        },
+        {
+          "name": "createdAt",
+          "defaultExpression": "now()",
+          "identity": "",
+          "generated": ""
+        }
+      ]
+    },
+    "DispatchStockPosting": {
+      "source": "server/src/services/dispatch-exchange.js",
+      "createSqlSha256": "ac2d10fe7687fdfdf402842b5381ad207efa0a0c6f70ac76dc997b6be7e471ef",
+      "columns": [
+        {
+          "name": "noteId",
+          "defaultExpression": null,
+          "identity": "",
+          "generated": ""
+        },
+        {
+          "name": "companyId",
+          "defaultExpression": null,
+          "identity": "",
+          "generated": ""
+        },
+        {
+          "name": "storeId",
+          "defaultExpression": null,
+          "identity": "",
+          "generated": ""
+        },
+        {
+          "name": "proofReference",
+          "defaultExpression": null,
+          "identity": "",
+          "generated": ""
+        },
+        {
+          "name": "createdByUserId",
+          "defaultExpression": null,
+          "identity": "",
+          "generated": ""
+        },
+        {
+          "name": "createdAt",
+          "defaultExpression": "now()",
           "identity": "",
           "generated": ""
         }

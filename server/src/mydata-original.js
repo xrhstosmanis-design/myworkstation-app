@@ -57,7 +57,8 @@ const megasoftOriginalUrl = new RegExp("^https://" + megasoftOriginalLink + "$")
 // PostgreSQL ARE syntax, with host and paths anchored inside the XML value.
 export const panormouOriginalStoreId = "cmwqvuxrx001is8g4uqlyzwg2";
 
-export function providerOriginalRecoveryLinkPattern({includeExistingImpact = false, includePanormouNovemberEpsilon = false, includeOneSign = false, storeId} = {}) {
+export function providerOriginalRecoveryLinkPattern({includeExistingImpact = false, includePanormouNovemberEpsilon = false, includeOneSign = false, includeCentralFormats = false, megasoftOnly = false, storeId} = {}) {
+  if (megasoftOnly) return originalRecoveryLinkPattern([megasoftOriginalLink]);
   return originalRecoveryLinkPattern([
     ...epsilonRecoveryFormats,
     ...(storeId === panormouOriginalStoreId && includePanormouNovemberEpsilon ? [
@@ -67,7 +68,8 @@ export function providerOriginalRecoveryLinkPattern({includeExistingImpact = fal
     ...(includeOneSign ? ["onesign-api[.]onesys[.]gr/invoice/public/download/[0-9]{1,20}"] : []),
     ...(includeExistingImpact ? ["einvoice[.]impact[.]gr/p/EL[0-9]{9}/[a-f0-9]{40}/[a-f0-9]{32}"] : []),
     "einvoice[.]s1ecos[.]gr/p/EL[0-9]{9}/[a-f0-9]{40}/[a-f0-9]{32}",
-    ...(storeId === panormouOriginalStoreId ? ["mydata[.]primer[.]gr/[a-f0-9]{40}"] : []),
+    ...(storeId === panormouOriginalStoreId || includeCentralFormats ? ["mydata[.]primer[.]gr/[a-f0-9]{40}"] : []),
+    ...(includeCentralFormats ? [megasoftOriginalLink] : []),
     "e-invoicing[.]gr/edocuments/ViewInvoice/-1/[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}_[a-z0-9]{6,8}",
     String.raw`vs[.]gr/iv/invoice/download/([a-z0-9]{4}_[0-9])/\1~k1~[a-f0-9]{40}~[a-z0-9_-]{43}`,
   ]);
@@ -133,7 +135,7 @@ export function originalDownloadUrl(xml,issuerVat,storeId){
   if(/[\u0000-\u0020\u007f]/.test(decoded))throw error("Μη έγκυρος σύνδεσμος πρωτοτύπου.");
   let url;try{url=new URL(decoded)}catch{throw error("Μη έγκυρος σύνδεσμος πρωτοτύπου.")}
   const validIssuer = /^\d{9}$/.test(issuerVat);
-  if (validIssuer && storeId === panormouOriginalStoreId && megasoftOriginalUrl.test(decoded)) {
+  if (validIssuer && megasoftOriginalUrl.test(decoded)) {
     return decoded.endsWith("/pdf") ? decoded : decoded + "/pdf";
   }
   const impact = validIssuer && ["einvoice.impact.gr","einvoice.s1ecos.gr"].includes(url.hostname)
@@ -188,7 +190,13 @@ async function downloadOriginalPdf(row,fetcher,reader,signal,identityReader){
   const sourceUrl = new URL(url);
   const primer = sourceUrl.hostname === "mydata.primer.gr";
   const options = {redirect:"error",signal,headers:{Accept:"application/pdf"}};
-  let response = await fetcher(url, primer ? {...options,redirect:"manual"} : options);
+  let response;
+  try {
+    response = await fetcher(url, primer ? {...options,redirect:"manual"} : options);
+  } catch (cause) {
+    if (signal.aborted || cause?.name === "TimeoutError" || Number.isInteger(cause?.status)) throw cause;
+    throw Object.assign(error("Απέτυχε η επικοινωνία με τον πάροχο."), {originalStage:"transport"});
+  }
   if (primer && response.status === 301) {
     const expected = `https://mydata-backend.primer.gr/invoice${sourceUrl.pathname}`;
     await response.body?.cancel();
@@ -197,7 +205,11 @@ async function downloadOriginalPdf(row,fetcher,reader,signal,identityReader){
     }
     response = await fetcher(expected, options);
   }
-  if(!response.ok||!/^application\/pdf\b/i.test(response.headers.get("content-type")||""))throw error("Ο πάροχος δεν επέστρεψε πρωτότυπο PDF.");
+  if(!response.ok||!/^application\/pdf\b/i.test(response.headers.get("content-type")||"")){
+    throw Object.assign(error("Ο πάροχος δεν επέστρεψε πρωτότυπο PDF."), {
+      originalStage:response.ok?"content_type":"http", originalHttpStatus:response.status,
+    });
+  }
   const max=3400000;
   if(Number(response.headers.get("content-length"))>max)throw error("Το PDF υπερβαίνει τα 3,4 MB.");
   const chunks=[];let size=0;
@@ -208,7 +220,7 @@ async function downloadOriginalPdf(row,fetcher,reader,signal,identityReader){
   signal.throwIfAborted();
   const checksum=crypto.createHash("sha256").update(bytes).digest("hex");
   try{verifyOriginalText(text,row)}catch(cause){
-    if(!canReadIdentityHeader(url,text,pageCount,row))throw cause;
+    if(!canReadIdentityHeader(url,text,pageCount,row))throw Object.assign(cause,{originalStage:"identity"});
     // Expected identity fields never enter OCR generation. Only the same PDF
     // bytes and cancellation signal cross the isolated local reader boundary.
     const header=await identityReader(bytes,pageCount===1?{signal}:{signal,expectedPageCount:pageCount});

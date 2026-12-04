@@ -5,6 +5,7 @@ import {JSDOM} from 'jsdom';
 import {validateAuditTimes} from '../src/lib/audit-readable-records.js';
 import {greeceDateInput} from '../../shared/greece-time.mjs';
 import {athensCalendarStart} from '../src/lib/athens-calendar-start.js';
+import {shiftCashTransferLabel} from '../../shared/audit-readable.mjs';
 
 test('Athens audit calendar bounds include post-midnight receipts and DST days',()=>{
   assert.equal(athensCalendarStart('2026-10-12').toISOString(),'2026-10-11T21:00:00.000Z');
@@ -33,7 +34,7 @@ test('actual Audit filters preserve tenant/store boundaries while using Athens d
 test('actual Audit receipt rows show CASH/CARD without changing legacy external expense labels',async()=>{
   const s=await readFile(new URL('../../client/src/components/commerce/installKioskReportsAuditV2.js',import.meta.url),'utf8');
   const extract=(from,to)=>{const a=s.indexOf(from),b=s.indexOf(to,a);assert.ok(a>=0&&b>a);return s.slice(a,b)};
-  const eventLabel=new Function('isPosCancel',extract('const eventLabel=','\nconst financialText=')+';return eventLabel;')(()=>false);
+  const eventLabel=new Function('isPosCancel','shiftCashTransferLabel',extract('const eventLabel=','\nconst financialText=')+';return eventLabel;')(()=>false,shiftCashTransferLabel);
   const paymentLabel=new Function(extract('const paymentLabel=','\nconst onlineAction=')+';return paymentLabel;')();
   const esc=v=>String(v).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;');
   const row=c=>'<div class="kr-row">'+c.map(v=>'<span>'+v+'</span>').join('')+'</div>';
@@ -42,6 +43,13 @@ test('actual Audit receipt rows show CASH/CARD without changing legacy external 
   const rows=[...dom.window.document.querySelectorAll('.kr-row')].map(el=>el.textContent);
   assert.match(rows[0],/Είσπραξη οφειλής μετρητών.*cash-id.*0.3.*Μετρητά/);assert.doesNotMatch(rows[0],/Εξωτερικά/);
   assert.match(rows[1],/Είσπραξη οφειλής κάρτας.*card-id.*0.5.*Κάρτα/);assert.doesNotMatch(rows[1],/Εξωτερικά/);
-  assert.match(rows[2],/Εξωτερικά/);assert.equal(paymentLabel({paymentSource:'CASH_SHIFT'}),'Μετρητά βάρδιας');assert.equal(paymentLabel({paymentSource:'AUDIT_EVENT'}),'Συμβάν');
+  assert.match(rows[2],/Λοιπά έξοδα.*Εξωτερικά/);assert.equal(paymentLabel({paymentSource:'CASH_SHIFT'}),'Μετρητά βάρδιας');assert.equal(paymentLabel({paymentSource:'AUDIT_EVENT'}),'Συμβάν');
+  // Use the real imported helper rather than stubbing away the newly declared
+  // eventLabel dependency; legacy receipts/expenses/transfers keep their labels.
+  assert.equal(eventLabel({id:'legacy-transfer',eventType:'TRANSFER_AMOUNT'}),'Μεταφορά ποσού');
+  assert.equal(eventLabel({id:'shift-cash-transfer-'+ 'a'.repeat(64)+'-out',eventType:'TRANSFER_OUT'}),'Μετρητά προς άλλη βάρδια');
+  assert.equal(eventLabel({id:'shift-cash-transfer-'+ 'a'.repeat(64)+'-in',eventType:'TRANSFER_AMOUNT'}),'Παραλαβή μετρητών από άλλη βάρδια');
+  assert.equal(eventLabel({id:'shift-cash-transfer-'+ 'a'.repeat(64)+'-in',eventType:'CUSTOMER_RECEIPT_CARD'}),'Είσπραξη οφειλής κάρτας');
+  assert.equal(eventLabel({id:'shift-cash-transfer-malformed-in',eventType:'OTHER_EXPENSE'}),'Λοιπά έξοδα');
   dom.window.close();
 });
