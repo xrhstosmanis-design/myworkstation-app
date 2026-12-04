@@ -11,6 +11,7 @@ test("Megasoft appends the PDF suffix to the exact InvoiceLink query value", () 
   for (const invalid of [link + "&amp;extra=1", link + "/", link + "#x", link.replace(".gr/", ".gr.example/")]) {
     assert.throws(() => originalDownloadUrl(xml(invalid), issuer, panormouOriginalStoreId));
   }
+  assert.equal(originalDownloadUrl(xml(link), issuer, "another-store"), link + "/pdf");
   assert.throws(() => originalDownloadUrl(xml(link), ""));
 });
 
