@@ -54,7 +54,7 @@ public class ConversationAppearanceTest {
                         View root=(View)get(a,"root");float density=a.getResources().getDisplayMetrics().density;
                         for(int width:new int[]{320,360}){
                             int w=Math.round(width*density),h=Math.round(720*density);root.measure(View.MeasureSpec.makeMeasureSpec(w,View.MeasureSpec.EXACTLY),View.MeasureSpec.makeMeasureSpec(h,View.MeasureSpec.EXACTLY));root.layout(0,0,w,h);
-                            LinearLayout topics=root.findViewWithTag("chat-topics");assertEquals(3,topics.getChildCount());for(int n=0;n<3;n++){Button topic=(Button)topics.getChildAt(n);assertTrue("Topic touch target",topic.getHeight()>=Math.round(48*density));assertTrue("Topic label fits",topic.getLayout().getEllipsisCount(0)==0);}
+                            LinearLayout topics=root.findViewWithTag("chat-topics");for(String value:ChatTopics.VALUES){Button topic=topics.findViewWithTag("topic-"+value);assertTrue("Topic touch target",topic.getHeight()>=Math.round(48*density));assertTrue("Topic label fits",topic.getLayout().getEllipsisCount(0)==0);}
                             LinearLayout tools=root.findViewWithTag("chat-tools");assertEquals(View.GONE,tools.getVisibility());assertEquals(3,tools.getChildCount());
                             for(String key:new String[]{"categoryButton","announcementSettingsButton","announcementsButton","historySearchButton"}){Button b=(Button)get(a,key);assertEquals(View.VISIBLE,b.getVisibility());assertFalse("Tools must be reachable through overflow, not occupy message height",b.isShown());}
                             assertTrue("Messages should recover phone height",((View)get(a,"scroll")).getHeight()>=Math.round(400*density));
