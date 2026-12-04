@@ -1,3 +1,7 @@
+## 04/12/2026 — Ετικέτες οριστικοποιημένου τιμολογίου και διόρθωση barcode νέου είδους · ASSIGNED /root
+
+Κλάδος `feat/invoice-label-print-options-20261204`, ανάθεση `/root/labels` υπό τον υπάρχοντα συντονισμό #4464. Εκτύπωση για όλα τα είδη, αλλαγές λιανικής ή νέα είδη, με πλήθος ανά επιλογή. Διόρθωση barcode στο πρόχειρο νέο είδος και ρητή επιλογή υπάρχοντος είδους σε σύγκρουση. LAB NOT TESTED. [Checkpoint](../../CHECKPOINTS/CHANGES/2026-12-04-invoice-label-print-options.md).
+
 ## 02/12/2026 21:46 Europe/Athens — Ταμπελάκια, Price Checker και αντικλεπτικές πύλες · ASSIGNED - /root
 
 Κεντρικός συντονισμός: /root, κλάδος `feat/retail-shelf-tools`. Ανεξάρτητες αναθέσεις:
