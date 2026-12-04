@@ -1,3 +1,4 @@
+import {upgradeBackofficePartnerSchema} from './backoffice-partner-bootstrap.js';
 const ready=new WeakMap();
 // Account, login guard and immutable audit are company/security data. Grants
 // are explicit Store links; retain on reset, cascade on real Store deletion.
@@ -15,6 +16,7 @@ export function ensureBackofficeStaffSchema(db){
       'CREATE INDEX IF NOT EXISTS "BackofficeStaffAudit_company_time" ON "BackofficeStaffAudit"("companyId","createdAt")',
       `CREATE TABLE IF NOT EXISTS "BackofficeStaffLoginGuard" ("key" TEXT PRIMARY KEY,"attempts" INTEGER NOT NULL DEFAULT 0,"windowStartedAt" TIMESTAMPTZ NOT NULL DEFAULT NOW(),"blockedUntil" TIMESTAMPTZ)`
     ])await tx.$executeRawUnsafe(sql);
+    await upgradeBackofficePartnerSchema(tx);
   }).catch(error=>{ready.delete(db);throw error});
   ready.set(db,work);return work;
 }

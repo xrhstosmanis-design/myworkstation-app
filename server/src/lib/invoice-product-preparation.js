@@ -31,22 +31,24 @@ async function exactIdentities(db,companyId,supplierId,line,barcode,name){
  return db.$queryRaw`SELECT DISTINCT p."id",p."name",p."active" FROM "Product" p WHERE p."companyId"=${companyId} AND ((${barcode}<>'' AND EXISTS(SELECT 1 FROM "ProductBarcode" b WHERE b."productId"=p."id" AND b."barcode"=${barcode})) OR (${String(line.supplierCode||'').trim()}<>'' AND EXISTS(SELECT 1 FROM "SupplierProductMapping" m WHERE m."companyId"=${companyId} AND m."supplierId"=${supplierId||''} AND m."productId"=p."id" AND UPPER(TRIM(m."supplierItemCode"))=UPPER(${String(line.supplierCode||'').trim()}))) OR (${String(line.supplierCode||'').trim()}<>'' AND EXISTS(SELECT 1 FROM "SupplierProductLink" sl WHERE sl."companyId"=${companyId} AND sl."supplierId"=${supplierId||''} AND sl."productId"=p."id" AND sl."active"=true AND UPPER(TRIM(sl."supplierCode"))=UPPER(${String(line.supplierCode||'').trim()}))) OR translate(upper(p."name"),'ΆΈΉΊΌΎΏΪΫ','ΑΕΗΙΟΥΩΙΥ')=${plain(name).trim()}) LIMIT 20`;
 }
 const pack=value=>[...plain(value).matchAll(/(\d+(?:[.,]\d+)?)\s*(KG|GR|G|ML|LT|L)\b/g)].map(x=>`${Number(x[1].replace(',','.'))*(['KG','LT','L'].includes(x[2])?1000:1)}${['ML','LT','L'].includes(x[2])?'ML':'G'}`).sort().join('|');
-export async function previewInvoiceProduct(db,user,orderId,lineId,storeId){
+export async function previewInvoiceProduct(db,user,orderId,lineId,storeId,correctedBarcode){
+ const reviewedBarcode=correctedBarcode===undefined?undefined:schema.shape.barcode.parse(correctedBarcode);
  const scoped=await lineScope(db,user,orderId,lineId,storeId);editable(scoped.order,scoped.line);
  const {order,line,version}=scoped,companyId=user.companyId,patterns=catalogPatterns(line.description);
+ const barcode=reviewedBarcode ?? String(line.detectedBarcode||'');
  const [categories,subcategories,vatDepartments,identities,candidates]=await Promise.all([
  db.$queryRaw`SELECT "id","name" FROM "ProductCategory" WHERE "companyId"=${companyId} AND "active"=true ORDER BY "name"`,
  db.$queryRaw`SELECT "id","categoryId","name" FROM "ProductSubcategory" WHERE "companyId"=${companyId} AND "active"=true ORDER BY "name"`,
- productCardVatOptions(db,companyId),exactIdentities(db,companyId,order.supplierId,line,String(line.detectedBarcode||''),line.description),
- db.$queryRaw`SELECT p."id",p."name",p."sku",p."unit",p."categoryId",p."subcategoryId",p."vatDepartmentId",p."vatRate",COALESCE(sp."salePrice",p."salePrice") AS "salePrice" FROM "Product" p JOIN "StoreProduct" sp ON sp."productId"=p."id" AND sp."storeId"=${storeId} AND sp."active"=true WHERE p."companyId"=${companyId} AND p."active"=true AND (translate(upper(p."name"),'ΆΈΉΊΌΎΏΪΫ','ΑΕΗΙΟΥΩΙΥ') ILIKE ANY(${patterns}::text[]) OR EXISTS(SELECT 1 FROM "SupplierProductMapping" m WHERE m."companyId"=${companyId} AND m."supplierId"=${order.supplierId||''} AND m."supplierItemCode"=${line.supplierCode||''} AND m."productId"=p."id") OR EXISTS(SELECT 1 FROM "ProductBarcode" b WHERE b."productId"=p."id" AND b."barcode"=${line.detectedBarcode||''})) ORDER BY p."name",p."id" LIMIT 1001`
+ productCardVatOptions(db,companyId),exactIdentities(db,companyId,order.supplierId,line,barcode,line.description),
+ db.$queryRaw`SELECT p."id",p."name",p."sku",p."unit",p."categoryId",p."subcategoryId",p."vatDepartmentId",p."vatRate",COALESCE(sp."salePrice",p."salePrice") AS "salePrice",EXISTS(SELECT 1 FROM "ProductBarcode" exact WHERE exact."productId"=p."id" AND exact."barcode"=${barcode}) AS "barcodeMatch" FROM "Product" p JOIN "StoreProduct" sp ON sp."productId"=p."id" AND sp."storeId"=${storeId} AND sp."active"=true WHERE p."companyId"=${companyId} AND p."active"=true AND (translate(upper(p."name"),'ΆΈΉΊΌΎΏΪΫ','ΑΕΗΙΟΥΩΙΥ') ILIKE ANY(${patterns}::text[]) OR EXISTS(SELECT 1 FROM "SupplierProductMapping" m WHERE m."companyId"=${companyId} AND m."supplierId"=${order.supplierId||''} AND m."supplierItemCode"=${line.supplierCode||''} AND m."productId"=p."id") OR EXISTS(SELECT 1 FROM "ProductBarcode" b WHERE b."productId"=p."id" AND b."barcode"=${barcode})) ORDER BY "barcodeMatch" DESC,p."name",p."id" LIMIT 1001`
  ]);
- const ranked=rankCatalogMatches(candidates.slice(0,1000),line.description).slice(0,12);
+ const ranked=rankCatalogMatches(candidates.slice(0,1000),line.description).sort((a,b)=>Number(b.barcodeMatch)-Number(a.barcodeMatch)).slice(0,12);
  // A same-size, strong name suggestion is evidence for price/category only, never identity.
  const evidence=pack(line.description)?ranked.filter(x=>pack(x.name)===pack(line.description)&&x.matchScore>=25&&Number(x.salePrice)>0&&Number(x.vatRate)===Number(line.vatRate)):[];
  const reference=evidence.length&&new Set(evidence.map(x=>String(x.salePrice))).size===1?evidence[0]:null;
  const deps=vatDepartments.filter(x=>Number(x.vatRate)===Number(line.vatRate));
  const cost=invoiceProductCost(line);
- return {storeId,orderId,lineId,version,line,categories,subcategories,vatDepartments,candidates:ranked,identities,truncated:candidates.length>1000,reference:reference?{id:reference.id,name:reference.name,salePrice:Number(reference.salePrice)}:null,proposal:{name:line.description,barcode:/^\d{6,18}$/.test(line.detectedBarcode||'')?line.detectedBarcode:'',categoryId:reference?.categoryId||null,subcategoryId:reference?.subcategoryId||null,vatDepartmentId:deps.length===1?deps[0].id:'',salePrice:reference?Number(reference.salePrice):null,unit:'PIECE',costPrice:cost,allowPosPriceChange:true},notice:'ΠΡΟΣ ΕΛΕΓΧΟ: σύγκρινε ονομασία, γεύση, μέγεθος και μονάδα με το πρωτότυπο. Οι προτάσεις δεν αποθηκεύουν είδος ή απόθεμα.'};
+ return {storeId,orderId,lineId,version,line,categories,subcategories,vatDepartments,candidates:ranked,identities,truncated:candidates.length>1000,reference:reference?{id:reference.id,name:reference.name,salePrice:Number(reference.salePrice)}:null,proposal:{name:line.description,barcode:/^\d{6,18}$/.test(barcode)?barcode:'',categoryId:reference?.categoryId||null,subcategoryId:reference?.subcategoryId||null,vatDepartmentId:deps.length===1?deps[0].id:'',salePrice:reference?Number(reference.salePrice):null,unit:'PIECE',costPrice:cost,allowPosPriceChange:true},notice:'ΠΡΟΣ ΕΛΕΓΧΟ: σύγκρινε ονομασία, γεύση, μέγεθος και μονάδα με το πρωτότυπο. Οι προτάσεις δεν αποθηκεύουν είδος ή απόθεμα.'};
 }
 export async function confirmInvoiceProduct(db,user,orderId,lineId,input,learnSupplierMapping){
  const body=schema.parse(input),companyId=user?.companyId;
@@ -82,7 +84,7 @@ export async function confirmInvoiceProduct(db,user,orderId,lineId,input,learnSu
    sku=product.sku;
    if(body.barcode){const found=await tx.$queryRaw`SELECT "id" FROM "ProductBarcode" WHERE "productId"=${productId} AND "barcode"=${body.barcode}`;if(!found[0])await tx.$executeRaw`INSERT INTO "ProductBarcode" ("id","productId","barcode","unitMultiplier") VALUES (${crypto.randomUUID()},${productId},${body.barcode},1)`;}
   }
-  await tx.$executeRaw`UPDATE "PurchaseOrderLine" SET "productId"=${productId},"resolutionStatus"='MATCHED',"updatedAt"=NOW() WHERE "id"=${lineId} AND "orderId"=${orderId}`;
+  await tx.$executeRaw`UPDATE "PurchaseOrderLine" SET "productId"=${productId},"detectedBarcode"=${body.barcode || null},"resolutionStatus"='MATCHED',"updatedAt"=NOW() WHERE "id"=${lineId} AND "orderId"=${orderId}`;
   await learnSupplierMapping(tx,{companyId,supplierId:order.supplierId,supplierCode:line.supplierCode,productId,barcode:body.barcode,description:line.description,userId:user.id,actor:user,unitCost:cost,unitsPerPackage:factor,discount1:line.discount1,discount2:line.discount2,discount3:line.discount3,excisePerInvoiceUnit:Number(line.exciseTotal||0)/quantity});
   const result={productId,sku,orderId,lineId,stockUpdated:false,invoiceEconomicsChanged:false,idempotent:false};
   await tx.$executeRaw`INSERT INTO "StoreOperatorAudit" ("id","companyId","storeId","operatorId","actorId","eventType","details") VALUES (${crypto.randomUUID()},${companyId},${body.storeId},${user.operatorId||user.id},${user.id},'INVOICE_PRODUCT_PREPARED',${JSON.stringify({requestId:body.requestId,fingerprint,result,mode:body.mode,version,reviewed:true})}::jsonb)`;
@@ -90,6 +92,6 @@ export async function confirmInvoiceProduct(db,user,orderId,lineId,input,learnSu
  },{timeout:15000});
 }
 export function registerInvoiceProductPreparation(router,db,learnSupplierMapping){
- router.get('/:orderId/ocr-lines/:lineId/product-proposal',async(req,res,next)=>{try{res.json(await previewInvoiceProduct(db,req.user,req.params.orderId,req.params.lineId,String(req.query.storeId||'')))}catch(e){next(e)}});
+ router.get('/:orderId/ocr-lines/:lineId/product-proposal',async(req,res,next)=>{try{res.json(await previewInvoiceProduct(db,req.user,req.params.orderId,req.params.lineId,String(req.query.storeId||''),req.query.barcode))}catch(e){next(e)}});
  router.post('/:orderId/ocr-lines/:lineId/confirm-product',async(req,res,next)=>{try{res.json(await confirmInvoiceProduct(db,req.user,req.params.orderId,req.params.lineId,req.body,learnSupplierMapping))}catch(e){next(e)}});
 }

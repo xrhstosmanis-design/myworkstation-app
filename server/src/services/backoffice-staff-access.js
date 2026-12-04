@@ -1,3 +1,4 @@
+import {validPartnerGrant} from '../../../shared/backoffice-partner.mjs';
 import {slowStockCapabilities} from '../../../shared/slow-stock-report.mjs';
 import {negativeMarginCapability} from '../../../shared/negative-margin-report.mjs';
 import {operationalFinancialCapabilities} from '../../../shared/financial-consumption.mjs';
@@ -23,7 +24,7 @@ export async function staffAccount(db,user){
 }
 export async function liveStaff(db,user){
   if(user?.tokenType!=='BACKOFFICE_USER'||!user.sessionId||user.supportContext||user.isSuperAdmin||user.role!=='EMPLOYEE')throw staffError(401,'STAFF_SESSION_INVALID','Η προσωπική σύνδεση δεν είναι πλέον ενεργή.');
-  const rows=await db.$queryRaw`SELECT a."userId",a."companyId",a."username",a."active",a."revision",u."fullName",u."email",u."mustChangePassword" FROM "BackofficeStaffAccount" a JOIN "User" u ON u."id"=a."userId" AND u."companyId"=a."companyId" JOIN "UserSession" s ON s."userId"=u."id" JOIN "Company" c ON c."id"=u."companyId" WHERE a."userId"=${user.id} AND a."companyId"=${user.companyId} AND a."active"=true AND u."role"::text='EMPLOYEE' AND u."sessionVersion"=${user.sessionVersion} AND s."id"=${user.sessionId} AND s."revokedAt" IS NULL AND s."expiresAt">clock_timestamp() AND c."active"=true LIMIT 1 FOR SHARE OF a,u,s,c`;
+  const rows=await db.$queryRaw`SELECT a."userId",a."companyId",a."username",a."active",a."revision",u."fullName",u."email",u."mustChangePassword",EXISTS(SELECT 1 FROM "BackofficeStaffGrant" partner WHERE partner."userId"=a."userId" AND partner."companyId"=a."companyId" AND partner."profile"='PARTNER') AS "partnerAccess" FROM "BackofficeStaffAccount" a JOIN "User" u ON u."id"=a."userId" AND u."companyId"=a."companyId" JOIN "UserSession" s ON s."userId"=u."id" JOIN "Company" c ON c."id"=u."companyId" WHERE a."userId"=${user.id} AND a."companyId"=${user.companyId} AND a."active"=true AND u."role"::text='EMPLOYEE' AND u."sessionVersion"=${user.sessionVersion} AND s."id"=${user.sessionId} AND s."revokedAt" IS NULL AND s."expiresAt">clock_timestamp() AND c."active"=true LIMIT 1 FOR SHARE OF a,u,s,c`;
   if(!rows[0])throw staffError(401,'STAFF_SESSION_INVALID','Η προσωπική σύνδεση δεν είναι πλέον ενεργή.');
   return rows[0];
 }
@@ -33,7 +34,7 @@ export async function requireStaffGrant(db,user,storeId,capability,{additionalMo
   if(typeof storeId!=='string'||!storeId||storeId.length>200||!staffCapabilities.includes(capability))throw staffError();
   const rows=await db.$queryRaw`SELECT g."profile",g."capabilities",g."revision" FROM "BackofficeStaffGrant" g JOIN "Store" s ON s."id"=g."storeId" AND s."companyId"=g."companyId" WHERE g."userId"=${user.id} AND g."companyId"=${user.companyId} AND g."storeId"=${storeId} AND g."active"=true AND s."active"=true LIMIT 1 FOR SHARE OF g,s`;
   const grant=rows[0]?{...rows[0],...decodeStoredStaffCapabilities(rows[0].capabilities)}:null;
-  if(!grant||!staffProfiles[grant.profile]||!validStaffCapabilities(grant.capabilities)||!grant.capabilities.includes(capability))throw staffError();
+  if(!grant||!staffProfiles[grant.profile]||!validStaffCapabilities(grant.capabilities)||(grant.profile==='PARTNER'&&!validPartnerGrant(grant))||!grant.capabilities.includes(capability))throw staffError();
   const license=await companyModuleState(user.companyId,{db});
   if(!license?.licenseAllowed)throw staffError(403,'LICENSE_INACTIVE','Η άδεια της εταιρείας δεν είναι ενεργή.');
   if(storeReportCapabilities.includes(capability)&&!freeStoreReportCapabilities.includes(capability)&&!license.activeModules?.includes('INVENTORY'))throw staffError(403,'MODULE_DISABLED','Η εταιρική λειτουργία αναφορών αποθήκης δεν είναι ενεργή.');
