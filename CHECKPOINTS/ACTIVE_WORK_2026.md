@@ -1,3 +1,7 @@
+## 04/12/2026 — Διάγνωση λήψης Megasoft
+
+[Καταγραφή](CHANGES/2026-12-04-megasoft-receiving-diagnostic.md).
+
 ## 04/12/2026 — Κοινές μορφές παρόχων myDATA
 
 Κοινή ενημέρωση για όλες τις σελίδες MyWorkStation. Οι επαληθευμένες μορφές λήψης προστίθενται στο κοινό μητρώο παρόχων για όλα τα καταστήματα. Πρώτη διόρθωση η μορφή Megasoft InvoiceLink. [Καταγραφή](CHANGES/2026-12-04-central-mydata-provider-formats.md).
