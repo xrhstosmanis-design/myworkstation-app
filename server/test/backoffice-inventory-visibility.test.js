@@ -3,12 +3,12 @@ import assert from 'node:assert/strict';
 import {inventoryReadVisibility,personalInventoryLine} from '../src/services/backoffice-staff-inventory-read.js';
 import {staffProfiles,validStaffCapabilities,changeStaffCapability,staffRequestCapability} from '../../shared/backoffice-staff.mjs';
 
-test('history and theory are independent read rights; old finalizer compatibility and profiles are unchanged',()=>{
+test('history and theory are independent read rights; legacy profiles stay unchanged and partner explicitly receives both views',()=>{
   for(const key of ['inventory.history.read','inventory.expected.read']){
     assert.equal(validStaffCapabilities([key]),false);
     assert.equal(validStaffCapabilities(['inventory.read',key]),true);
     assert.deepEqual(new Set(changeStaffCapability([],key,true)),new Set([key,'inventory.read']));
-    for(const profile of Object.values(staffProfiles))assert.equal(profile.capabilities.includes(key),false);
+    for(const [name,profile] of Object.entries(staffProfiles))assert.equal(profile.capabilities.includes(key),name==='PARTNER');
   }
   const view=capabilities=>inventoryReadVisibility({capabilities});
   assert.deepEqual(view(['inventory.read']),{history:false,expected:false,finalizer:false});

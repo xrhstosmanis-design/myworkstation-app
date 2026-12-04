@@ -2,16 +2,581 @@
   "format": "MWS_BACKOFFICE_COMPANY_CURRENT_COLUMNS_V1",
   "productionActivated": false,
   "columns": [
-    {"table":"PurchaseOrder","name":"awaitingInvoice","position":18,"type":"boolean","notNull":true,"defaultExpression":"false","identity":"","generated":""},
-    {"table":"StoreProduct","name":"costPriceOverride","position":10,"type":"numeric(12,4)","notNull":false,"defaultExpression":null,"identity":"","generated":""},
-    {"table":"StoreProduct","name":"vatDepartmentIdOverride","position":11,"type":"text","notNull":false,"defaultExpression":null,"identity":"","generated":""},
-    {"table":"StoreProduct","name":"categoryIdOverride","position":12,"type":"text","notNull":false,"defaultExpression":null,"identity":"","generated":""},
-    {"table":"StoreProduct","name":"subcategoryIdOverride","position":13,"type":"text","notNull":false,"defaultExpression":null,"identity":"","generated":""},
-    {"table":"TableOrder","name":"cashParts","position":14,"type":"jsonb","notNull":true,"defaultExpression":"'[]'::jsonb","identity":"","generated":""}
+    {
+      "table": "DispatchNote",
+      "name": "supplierId",
+      "position": 21,
+      "type": "text",
+      "notNull": false,
+      "defaultExpression": null,
+      "identity": "",
+      "generated": ""
+    },
+    {
+      "table": "PurchaseOrder",
+      "name": "awaitingInvoice",
+      "position": 18,
+      "type": "boolean",
+      "notNull": true,
+      "defaultExpression": "false",
+      "identity": "",
+      "generated": ""
+    },
+    {
+      "table": "StoreProduct",
+      "name": "costPriceOverride",
+      "position": 10,
+      "type": "numeric(12,4)",
+      "notNull": false,
+      "defaultExpression": null,
+      "identity": "",
+      "generated": ""
+    },
+    {
+      "table": "StoreProduct",
+      "name": "vatDepartmentIdOverride",
+      "position": 11,
+      "type": "text",
+      "notNull": false,
+      "defaultExpression": null,
+      "identity": "",
+      "generated": ""
+    },
+    {
+      "table": "StoreProduct",
+      "name": "categoryIdOverride",
+      "position": 12,
+      "type": "text",
+      "notNull": false,
+      "defaultExpression": null,
+      "identity": "",
+      "generated": ""
+    },
+    {
+      "table": "StoreProduct",
+      "name": "subcategoryIdOverride",
+      "position": 13,
+      "type": "text",
+      "notNull": false,
+      "defaultExpression": null,
+      "identity": "",
+      "generated": ""
+    },
+    {
+      "table": "TableOrder",
+      "name": "cashParts",
+      "position": 14,
+      "type": "jsonb",
+      "notNull": true,
+      "defaultExpression": "'[]'::jsonb",
+      "identity": "",
+      "generated": ""
+    }
   ],
-  "costCheck": {"table":"StoreProduct","name":"StoreProduct_costPriceOverride_check","kind":"c","validated":true,"deferrable":false,"deferred":false,"definition":"CHECK (\"costPriceOverride\" >= 0::numeric)"},
-  "opaquePreservedColumns": ["StoreProduct.vatDepartmentIdOverride","StoreProduct.categoryIdOverride","StoreProduct.subcategoryIdOverride","TableOrder.cashParts"],
+  "costCheck": {
+    "table": "StoreProduct",
+    "name": "StoreProduct_costPriceOverride_check",
+    "kind": "c",
+    "validated": true,
+    "deferrable": false,
+    "deferred": false,
+    "definition": "CHECK (\"costPriceOverride\" >= 0::numeric)"
+  },
+  "opaquePreservedColumns": [
+    "DispatchNote.supplierId",
+    "StoreProduct.vatDepartmentIdOverride",
+    "StoreProduct.categoryIdOverride",
+    "StoreProduct.subcategoryIdOverride",
+    "TableOrder.cashParts"
+  ],
   "ownershipInference": false,
   "scopedRecovery": false,
-  "sourceInputs": ["server/src/routes/purchase-orders.js","server/src/commercial-bootstrap.js","server/src/routes/store-table-orders.js"]
+  "sourceInputs": [
+    "server/src/routes/purchase-orders.js",
+    "server/src/commercial-bootstrap.js",
+    "server/src/routes/store-table-orders.js",
+    "server/src/backoffice-staff-bootstrap.js",
+    "server/src/backoffice-partner-bootstrap.js",
+    "server/src/extended-modules-bootstrap.js",
+    "server/src/services/dispatch-exchange.js"
+  ],
+  "tables": [
+    {
+      "name": "DispatchExchangeLink",
+      "columns": [
+        [
+          "noteId",
+          "text",
+          true
+        ],
+        [
+          "orderId",
+          "text",
+          true
+        ],
+        [
+          "lineId",
+          "text",
+          true
+        ],
+        [
+          "companyId",
+          "text",
+          true
+        ],
+        [
+          "storeId",
+          "text",
+          true
+        ],
+        [
+          "reopenVersion",
+          "integer",
+          true
+        ],
+        [
+          "createdByUserId",
+          "text",
+          true
+        ],
+        [
+          "createdAt",
+          "timestamp with time zone",
+          true
+        ]
+      ]
+    },
+    {
+      "name": "DispatchStockPosting",
+      "columns": [
+        [
+          "noteId",
+          "text",
+          true
+        ],
+        [
+          "companyId",
+          "text",
+          true
+        ],
+        [
+          "storeId",
+          "text",
+          true
+        ],
+        [
+          "proofReference",
+          "text",
+          true
+        ],
+        [
+          "createdByUserId",
+          "text",
+          true
+        ],
+        [
+          "createdAt",
+          "timestamp with time zone",
+          true
+        ]
+      ]
+    }
+  ],
+  "retailConstraints": [
+    {
+      "table": "BackofficeStaffAccount",
+      "name": "BackofficeStaffAccount_username_v2_check",
+      "kind": "c",
+      "validated": true,
+      "deferrable": false,
+      "deferred": false,
+      "definition": "CHECK (username ~ '^[a-z0-9][a-z0-9._-]{2,79}$'::text OR length(username) >= 3 AND length(username) <= 254 AND username = lower(username) AND username ~ '^[^[:space:]@]+@[^[:space:]@]+[.][^[:space:]@]+$'::text)"
+    },
+    {
+      "table": "BackofficeStaffGrant",
+      "name": "BackofficeStaffGrant_profile_v2_check",
+      "kind": "c",
+      "validated": true,
+      "deferrable": false,
+      "deferred": false,
+      "definition": "CHECK (profile = ANY (ARRAY['MANAGER'::text, 'STOCKTAKER'::text, 'AUDITOR'::text, 'PARTNER'::text]))"
+    },
+    {
+      "table": "DispatchExchangeLink",
+      "name": "DispatchExchangeLink_lineId_key",
+      "kind": "u",
+      "validated": true,
+      "deferrable": false,
+      "deferred": false,
+      "definition": "UNIQUE (\"lineId\")"
+    },
+    {
+      "table": "DispatchExchangeLink",
+      "name": "DispatchExchangeLink_noteId_fkey",
+      "kind": "f",
+      "validated": true,
+      "deferrable": false,
+      "deferred": false,
+      "definition": "FOREIGN KEY (\"noteId\") REFERENCES \"DispatchNote\"(id)"
+    },
+    {
+      "table": "DispatchExchangeLink",
+      "name": "DispatchExchangeLink_pkey",
+      "kind": "p",
+      "validated": true,
+      "deferrable": false,
+      "deferred": false,
+      "definition": "PRIMARY KEY (\"noteId\", \"lineId\")"
+    },
+    {
+      "table": "DispatchStockPosting",
+      "name": "DispatchStockPosting_noteId_fkey",
+      "kind": "f",
+      "validated": true,
+      "deferrable": false,
+      "deferred": false,
+      "definition": "FOREIGN KEY (\"noteId\") REFERENCES \"DispatchNote\"(id)"
+    },
+    {
+      "table": "DispatchStockPosting",
+      "name": "DispatchStockPosting_pkey",
+      "kind": "p",
+      "validated": true,
+      "deferrable": false,
+      "deferred": false,
+      "definition": "PRIMARY KEY (\"noteId\")"
+    }
+  ],
+  "retailCatalogue": {
+    "relations": [
+      {
+        "name": "DispatchExchangeLink",
+        "kind": "r",
+        "persistence": "p",
+        "partition": false,
+        "rls": false,
+        "forced": false,
+        "ownedByCurrentUser": true,
+        "acl": null,
+        "options": null,
+        "replicaIdentity": "d",
+        "defaultTablespace": true,
+        "inherited": false,
+        "rewritten": false
+      },
+      {
+        "name": "DispatchStockPosting",
+        "kind": "r",
+        "persistence": "p",
+        "partition": false,
+        "rls": false,
+        "forced": false,
+        "ownedByCurrentUser": true,
+        "acl": null,
+        "options": null,
+        "replicaIdentity": "d",
+        "defaultTablespace": true,
+        "inherited": false,
+        "rewritten": false
+      }
+    ],
+    "columns": [
+      {
+        "table": "DispatchExchangeLink",
+        "name": "noteId",
+        "position": 1,
+        "type": "text",
+        "notNull": true,
+        "identity": "",
+        "generated": "",
+        "defaultExpression": null,
+        "acl": null,
+        "collation": "default",
+        "collationSchema": "pg_catalog"
+      },
+      {
+        "table": "DispatchExchangeLink",
+        "name": "orderId",
+        "position": 2,
+        "type": "text",
+        "notNull": true,
+        "identity": "",
+        "generated": "",
+        "defaultExpression": null,
+        "acl": null,
+        "collation": "default",
+        "collationSchema": "pg_catalog"
+      },
+      {
+        "table": "DispatchExchangeLink",
+        "name": "lineId",
+        "position": 3,
+        "type": "text",
+        "notNull": true,
+        "identity": "",
+        "generated": "",
+        "defaultExpression": null,
+        "acl": null,
+        "collation": "default",
+        "collationSchema": "pg_catalog"
+      },
+      {
+        "table": "DispatchExchangeLink",
+        "name": "companyId",
+        "position": 4,
+        "type": "text",
+        "notNull": true,
+        "identity": "",
+        "generated": "",
+        "defaultExpression": null,
+        "acl": null,
+        "collation": "default",
+        "collationSchema": "pg_catalog"
+      },
+      {
+        "table": "DispatchExchangeLink",
+        "name": "storeId",
+        "position": 5,
+        "type": "text",
+        "notNull": true,
+        "identity": "",
+        "generated": "",
+        "defaultExpression": null,
+        "acl": null,
+        "collation": "default",
+        "collationSchema": "pg_catalog"
+      },
+      {
+        "table": "DispatchExchangeLink",
+        "name": "reopenVersion",
+        "position": 6,
+        "type": "integer",
+        "notNull": true,
+        "identity": "",
+        "generated": "",
+        "defaultExpression": null,
+        "acl": null,
+        "collation": null,
+        "collationSchema": null
+      },
+      {
+        "table": "DispatchExchangeLink",
+        "name": "createdByUserId",
+        "position": 7,
+        "type": "text",
+        "notNull": true,
+        "identity": "",
+        "generated": "",
+        "defaultExpression": null,
+        "acl": null,
+        "collation": "default",
+        "collationSchema": "pg_catalog"
+      },
+      {
+        "table": "DispatchExchangeLink",
+        "name": "createdAt",
+        "position": 8,
+        "type": "timestamp with time zone",
+        "notNull": true,
+        "identity": "",
+        "generated": "",
+        "defaultExpression": "now()",
+        "acl": null,
+        "collation": null,
+        "collationSchema": null
+      },
+      {
+        "table": "DispatchStockPosting",
+        "name": "noteId",
+        "position": 1,
+        "type": "text",
+        "notNull": true,
+        "identity": "",
+        "generated": "",
+        "defaultExpression": null,
+        "acl": null,
+        "collation": "default",
+        "collationSchema": "pg_catalog"
+      },
+      {
+        "table": "DispatchStockPosting",
+        "name": "companyId",
+        "position": 2,
+        "type": "text",
+        "notNull": true,
+        "identity": "",
+        "generated": "",
+        "defaultExpression": null,
+        "acl": null,
+        "collation": "default",
+        "collationSchema": "pg_catalog"
+      },
+      {
+        "table": "DispatchStockPosting",
+        "name": "storeId",
+        "position": 3,
+        "type": "text",
+        "notNull": true,
+        "identity": "",
+        "generated": "",
+        "defaultExpression": null,
+        "acl": null,
+        "collation": "default",
+        "collationSchema": "pg_catalog"
+      },
+      {
+        "table": "DispatchStockPosting",
+        "name": "proofReference",
+        "position": 4,
+        "type": "text",
+        "notNull": true,
+        "identity": "",
+        "generated": "",
+        "defaultExpression": null,
+        "acl": null,
+        "collation": "default",
+        "collationSchema": "pg_catalog"
+      },
+      {
+        "table": "DispatchStockPosting",
+        "name": "createdByUserId",
+        "position": 5,
+        "type": "text",
+        "notNull": true,
+        "identity": "",
+        "generated": "",
+        "defaultExpression": null,
+        "acl": null,
+        "collation": "default",
+        "collationSchema": "pg_catalog"
+      },
+      {
+        "table": "DispatchStockPosting",
+        "name": "createdAt",
+        "position": 6,
+        "type": "timestamp with time zone",
+        "notNull": true,
+        "identity": "",
+        "generated": "",
+        "defaultExpression": "now()",
+        "acl": null,
+        "collation": null,
+        "collationSchema": null
+      }
+    ],
+    "constraints": [
+      {
+        "schema": "__SCHEMA__",
+        "table": "DispatchExchangeLink",
+        "name": "DispatchExchangeLink_lineId_key",
+        "kind": "u",
+        "deferrable": false,
+        "deferred": false,
+        "validated": true,
+        "parentSchema": null,
+        "parentTable": null,
+        "onDelete": " ",
+        "onUpdate": " ",
+        "definition": "UNIQUE (\"lineId\")"
+      },
+      {
+        "schema": "__SCHEMA__",
+        "table": "DispatchExchangeLink",
+        "name": "DispatchExchangeLink_noteId_fkey",
+        "kind": "f",
+        "deferrable": false,
+        "deferred": false,
+        "validated": true,
+        "parentSchema": "__SCHEMA__",
+        "parentTable": "DispatchNote",
+        "onDelete": "a",
+        "onUpdate": "a",
+        "definition": "FOREIGN KEY (\"noteId\") REFERENCES \"DispatchNote\"(id)"
+      },
+      {
+        "schema": "__SCHEMA__",
+        "table": "DispatchExchangeLink",
+        "name": "DispatchExchangeLink_pkey",
+        "kind": "p",
+        "deferrable": false,
+        "deferred": false,
+        "validated": true,
+        "parentSchema": null,
+        "parentTable": null,
+        "onDelete": " ",
+        "onUpdate": " ",
+        "definition": "PRIMARY KEY (\"noteId\", \"lineId\")"
+      },
+      {
+        "schema": "__SCHEMA__",
+        "table": "DispatchStockPosting",
+        "name": "DispatchStockPosting_noteId_fkey",
+        "kind": "f",
+        "deferrable": false,
+        "deferred": false,
+        "validated": true,
+        "parentSchema": "__SCHEMA__",
+        "parentTable": "DispatchNote",
+        "onDelete": "a",
+        "onUpdate": "a",
+        "definition": "FOREIGN KEY (\"noteId\") REFERENCES \"DispatchNote\"(id)"
+      },
+      {
+        "schema": "__SCHEMA__",
+        "table": "DispatchStockPosting",
+        "name": "DispatchStockPosting_pkey",
+        "kind": "p",
+        "deferrable": false,
+        "deferred": false,
+        "validated": true,
+        "parentSchema": null,
+        "parentTable": null,
+        "onDelete": " ",
+        "onUpdate": " ",
+        "definition": "PRIMARY KEY (\"noteId\")"
+      }
+    ],
+    "indexes": [
+      {
+        "table": "DispatchExchangeLink",
+        "name": "DispatchExchangeLink_lineId_key",
+        "definition": "CREATE UNIQUE INDEX \"DispatchExchangeLink_lineId_key\" ON __SCHEMA__.\"DispatchExchangeLink\" USING btree (\"lineId\")",
+        "primary": false,
+        "unique": true,
+        "valid": true,
+        "ready": true,
+        "immediate": true,
+        "replicaIdentity": false,
+        "ownedByCurrentUser": true,
+        "options": null
+      },
+      {
+        "table": "DispatchExchangeLink",
+        "name": "DispatchExchangeLink_pkey",
+        "definition": "CREATE UNIQUE INDEX \"DispatchExchangeLink_pkey\" ON __SCHEMA__.\"DispatchExchangeLink\" USING btree (\"noteId\", \"lineId\")",
+        "primary": true,
+        "unique": true,
+        "valid": true,
+        "ready": true,
+        "immediate": true,
+        "replicaIdentity": false,
+        "ownedByCurrentUser": true,
+        "options": null
+      },
+      {
+        "table": "DispatchStockPosting",
+        "name": "DispatchStockPosting_pkey",
+        "definition": "CREATE UNIQUE INDEX \"DispatchStockPosting_pkey\" ON __SCHEMA__.\"DispatchStockPosting\" USING btree (\"noteId\")",
+        "primary": true,
+        "unique": true,
+        "valid": true,
+        "ready": true,
+        "immediate": true,
+        "replicaIdentity": false,
+        "ownedByCurrentUser": true,
+        "options": null
+      }
+    ],
+    "triggers": []
+  }
 }

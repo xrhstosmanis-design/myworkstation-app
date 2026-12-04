@@ -62,3 +62,9 @@ npm exec --yes --package=node@20 -- node /tmp/mws-v2-test-pg/run-tests.mjs label
 ## Επόμενο βήμα
 
 Κεντρικό build/CI, merge και επιβεβαίωση εγκατεστημένου revision. Μετά κοινή πραγματική συνεδρία LAB για τις τρεις επιλογές και Zebra, αποθήκευση/άνοιγμα και εκτύπωση διορθωμένου barcode με ιδιοκτήτη/υπεύθυνο και μετρημένο πριν/μετά. Παραμένει **AWAITING LAB**, χωρίς τελικό PASS ή ισχυρισμό παραγωγικής ενεργοποίησης.
+
+## Ενοποιημένο CI — διόρθωση χώρου POS μετά το κουμπί Φύρας
+
+Ο συντονιστής ανέθεσε ανεξάρτητη περιορισμένη διόρθωση layout μετά τις έξι πραγματικές αποτυχίες Chromium του CI #11884. Το νέο ένατο footer action έπεφτε σε δεύτερη γραμμή σε desktop (σταθερές 8 στήλες) και τρίτη σε στενή οθόνη (4 στήλες), αφαιρώντας χρήσιμο ύψος καλαθιού. Αλλάχθηκαν μόνο οι στήλες στο `client/src/components/store/pos-ui-v2.css`: 9 desktop / 5 narrow. Δεν άλλαξαν component/business flows, μέγεθος αφής ή thresholds/tests.
+
+Η αμετάβλητη `server/test/pos-ui-v2-layout.test.js` πέρασε **42/42, 0 FAIL, 0 SKIP**, σε πραγματικό Chromium 158, Node20, με το actual production component, 15 γραμμές καλαθιού, 20 κατηγορίες και 20 πλήκτρα, και έλεγχο hit targets όλων των footer/payment controls. Με δύο notices και keypad και στις δύο καταστάσεις: 1366×768 FONT20 καλάθι 125,09375px, 1366×625 FONT12 109,3125px, 682×512 scale1,5 FONT12 ορατό καλάθι 102px. Και οι έξι προηγούμενες αποτυχίες υπερβαίνουν πλέον το αμετάβλητο όριο 90px. Παραμένει AWAITING κεντρικό CI/deploy/LAB.

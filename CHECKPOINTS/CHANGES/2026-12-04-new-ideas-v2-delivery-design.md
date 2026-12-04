@@ -78,3 +78,12 @@ node --test server/test/provider-dispatch-foundation-v1.test.js server/test/manu
 Αρχική προσπάθεια σε προηγούμενη ξεχωριστή loopback διεργασία απέτυχε λόγω μη προσβάσιμης test PG, όχι λόγω source assertion. Η επανάληψη με τον same-process απομονωμένο PG wrapper του συντονιστή εκτελεί πραγματικά τις native υποπεριπτώσεις. Η συνδυασμένη πρώτη ολοκλήρωση είχε **15/15 PASS, 0 FAIL, 0 SKIP**, μαζί με τους 7 υπάρχοντες baseline ελέγχους. Μετά την τελική ενίσχυση αποκλεισμού ήδη συνδεδεμένων candidates/κλειδώματος ακύρωσης εκτελείται εκ νέου το ίδιο σύνολο. Και τα δύο JSX αρχεία πέρασαν esbuild parsing. Το πλήρες build/CI/εγκατάσταση και το πραγματικό LAB παραμένουν ευθύνη του συντονιστή και δεν δηλώνονται PASS εδώ.
 
 Τελική επανάληψη μετά τις παραπάνω ενισχύσεις: **15/15 PASS, 0 FAIL, 0 SKIP**, Node20, native PostgreSQL και mounted React εκτελέστηκαν. Δεν έγιναν commits ή αλλαγή branch από τον υποβοηθό.
+
+## Στοχευμένη συμφιλίωση δοκιμών Audit μετά το CI11884
+
+Ο συντονιστής ανέθεσε αποκλειστικά δύο ασυμβατότητες των extracted test harnesses με τις σκόπιμες ID-aware ετικέτες βαρδιών. Δεν τροποποιήθηκε production source.
+
+- `backoffice-staff-company-owner-audit.test.js`: το ανεξάρτητο αρχικό digest `41177f1b2306689c4dd74c22c4a5bc52fb9d369397e95d952c07128dcb4862e2` παραμένει αμετάβλητο. Κανονικοποιούνται μόνο δύο ακριβείς, μοναδικές προσθήκες `row.id` στα label calls φίλτρου/προβολής. Όλα τα αρχικά SQL, οι οικονομικοί υπολογισμοί και οι υπόλοιπες περιγραφές παραμένουν υπό έλεγχο byte-equivalence ολόκληρου σώματος. Δεν αντικαταστάθηκε γενικά το αναμενόμενο hash.
+- `customer-receipt-audit-readback.test.js`: το extracted πραγματικό `eventLabel` λαμβάνει την πραγματική εισαγόμενη εξάρτηση `shiftCashTransferLabel`, όχι stub. Διατηρούνται οι CASH/CARD εισπράξεις και τα παλιά εξωτερικά έξοδα· προστέθηκαν σαφείς assertions για παλιά μεταφορά, νέα εξερχόμενη/εισερχόμενη βάρδια, λάθος eventType και malformed ID.
+
+Η στοχευμένη επανάληψη με Node20 και τον απομονωμένο wrapper `deliveryauditlabels` πέρασε **7/7 PASS, 0 FAIL, 0 SKIP**, μαζί με `git diff --check`. Πρόκειται για read-only adapter/mocked source και πραγματικά extracted DOM/formatter tests· δεν αποτελεί νέα hosted ή πραγματική LAB οικονομική δοκιμή. Δεν έγιναν commits από τον υποβοηθό.

@@ -1,5 +1,19 @@
 # Νέες ιδέες ν2 — μεταφορά μετρητών ενεργών βαρδιών
 
+## Native complete-payments harness — CI 11884 follow-up
+
+Το `my-payments-complete-native.test.js` εκτελεί το πλήρες πραγματικό `store-transactions` route source αφαιρώντας imports. Προστέθηκαν αποκλειστικά οι πραγματικές `readShiftCashTransfers` / `isShiftCashTransfer` στο evaluator dependency injection. Η production υπηρεσία και η πραγματική SQL εκτελούνται στην απομονωμένη βάση· δεν προστέθηκε no-op υποκατάστατο.
+
+Διατηρούνται ακριβώς οι **129** ledger εγγραφές του fixture, το πλήρες σύνολο παλιών πληρωμών **480 €**, το παλιό `recent` όριο **80**, οι έλεγχοι άλλου actor/company/store/terminal/closed/external και before-query authorization. Προστέθηκε επιβεβαίωση ότι παλιές πωλήσεις/πληρωμές δεν εμφανίζονται ως paired transfers και ότι κλειστή βάρδια επιστρέφει κενή προβολή. Δεν άλλαξε production source.
+
+Node20 + isolated PG wrapper `cashcifix`: **20 PASS / 0 FAIL / 0 SKIP**, στις 8 σουίτες my-payments-complete-native, backoffice-staff-sales, shift-cash-transfer, shift-cash-transfer-ui, operator-cash-transfer, operator-cash-transfer-ui, backoffice-api-transfer-auth, store-shift-transactions-session-isolation-v1. Το αναμενόμενο 403 του αρνητικού foreign-store test εμφανίζεται ως διαγνωστικό log και το test περνά.
+
+## CI fixture adaptation — delegated sales overview
+
+Το αρχικό CI 11883 κατέγραψε `readShiftCashTransfers is not defined` σε τρεις δοκιμές `backoffice-staff-sales.test.js`: ο evaluator απομονώνει το πραγματικό route body και αφαιρεί imports, άρα έλειπαν οι νέες dependency injections. Η παραγωγική διαδρομή εισάγει σωστά τις υπηρεσίες και δεν άλλαξε. Το fixture εισάγει πλέον τις πραγματικές `readShiftCashTransfers` / `isShiftCashTransfer`, ελέγχει τα ακριβή company/store/activeSession SQL bindings και επιστρέφει συγκεκριμένη παραλαβή άλλου actor. Προστέθηκαν assertions ότι η delegated ανάγνωση δείχνει τη σωστή παραλαβή. Όλοι οι προϋπάρχοντες έλεγχοι read-only, pickers, owner reconciliation και late revocation παραμένουν.
+
+Node20 + isolated PG wrapper `cashcifix`, 9 suites (backoffice-staff-sales, shift-cash-transfer, shift-cash-transfer-ui, operator-cash-transfer, operator-cash-transfer-ui, backoffice-api-transfer-auth, store-shift-transactions-session-isolation-v1, operator-shift-mounted-revocation, operator-active-shift-payment-access): **21 PASS / 0 FAIL / 0 SKIP**. Αυτό είναι προσαρμογή test harness, όχι source workaround ή LAB PASS.
+
 ## Integration review — διαχωρισμός owner reports
 
 Νεότερος έλεγχος βρήκε ότι οι 3 owner-transfer domains του `assistant-business-reports.js` διάβαζαν μόνο τους τύπους `TRANSFER_OUT`/`TRANSFER_AMOUNT` και επομένως θα απέδιδαν μεταφορά μεταξύ βαρδιών στον ιδιοκτήτη. Η SQL αποκλείει πλέον τα νέα `shift-cash-transfer-%` IDs **πριν το ORDER/LIMIT 501**, μόνο για `TRANSFERS_TO_OWNER`, `TRANSFERS_FROM_OWNER`, `TRANSFERS`. Τα PAYMENTS/SUPPLIER_PAYMENTS/EXPENSES και η υπόλοιπη AI συμπεριφορά διατηρούνται.
