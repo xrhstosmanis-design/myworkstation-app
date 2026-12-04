@@ -11,7 +11,11 @@ test("actual Events installer starts today in Athens, preserves explicit refresh
  for(const n of names)if(n!=="Date")Object.defineProperty(globalThis,n,{configurable:true,writable:true,value:dom.window[n]});globalThis.Date=Clock;
  const oldCreate=URL.createObjectURL,oldRevoke=URL.revokeObjectURL;URL.createObjectURL=b=>{blobs.push(b);return"blob:isolated"};URL.revokeObjectURL=()=>{};dom.window.HTMLAnchorElement.prototype.click=function(){};
  const tick=async()=>{for(let i=0;i<4;i++)await new Promise(r=>setTimeout(r,0))};
- globalThis.fetch=async path=>{calls.push(new URL(path,location.href));return {ok:true,json:async()=>({items:[{id:"internal-id",createdAt:"2026-10-15T21:02:00Z",eventType:"STOCK_SALE",eventLabel:"Έξοδος αποθέματος από πώληση",description:"original-id",readableDescription:"ΝΕΡΟ · Έξοδος 2",readableFinancials:"Μεταβολή αποθέματος: -2",actorName:"Ντίνος",storeName:"Κατάστημα",sourceType:"StockMovement"}]})}};
+ globalThis.fetch=async path=>{calls.push(new URL(path,location.href));return {ok:true,json:async()=>({items:[{id:"internal-id",createdAt:"2026-10-15T21:02:00Z",eventType:"STOCK_SALE",eventLabel:"Έξοδος αποθέματος από πώληση",description:"original-id",readableDescription:"ΝΕΡΟ · Έξοδος 2",readableFinancials:"Μεταβολή αποθέματος: -2",actorName:"Ντίνος",storeName:"Κατάστημα",sourceType:"StockMovement"},...[
+  {id:`shift-cash-transfer-${"a".repeat(64)}-out`,eventType:"TRANSFER_OUT",eventLabel:"Μετρητά προς Ιδιοκτήτη"},
+  {id:`shift-cash-transfer-${"a".repeat(64)}-in`,eventType:"TRANSFER_AMOUNT",eventLabel:"Μεταφορά ποσού"},
+  {id:"old-owner-transfer",eventType:"TRANSFER_OUT",eventLabel:"Μετρητά προς Ιδιοκτήτη"}
+ ].map(row=>({...row,amount:30,createdAt:"2026-10-15T21:02:00Z",description:"Καταχωρισμένη μεταφορά",actorName:"Χειριστής",sourceType:"StoreTransaction"}))]})}};
  try{
  const {installKioskReportsAuditV2}=await import("../../client/src/components/commerce/installKioskReportsAuditV2.js");installKioskReportsAuditV2();
  const root=document.querySelector("section"),click=s=>root.querySelector(s).click();
@@ -20,7 +24,8 @@ test("actual Events installer starts today in Athens, preserves explicit refresh
  root.querySelector("[data-kr-from]").value="2026-10-10";root.querySelector('[data-video-filter="timeFrom"]').value="00:01";root.querySelector('[data-video-filter="timeTo"]').value="00:10";click("[data-kr-search]");await tick();assert.equal(calls.at(-1).searchParams.get("from"),"2026-10-10");assert.equal(calls.at(-1).searchParams.get("timeFrom"),"00:01");assert.equal(calls.at(-1).searchParams.get("timeTo"),"00:10");
  click("[data-kr-refresh]");await tick();assert.equal(calls.at(-1).searchParams.get("from"),"2026-10-10");
  assert.match(root.textContent,/ΝΕΡΟ · Έξοδος 2/);assert.ok(root.querySelector(".kr-audit-technical"));assert.equal(root.querySelector(".kr-audit-technical").open,false);assert.doesNotMatch(root.querySelector(".kr-head").textContent,/Transaction ID/);
- click("[data-kr-export]");assert.equal(blobs.length,1);const csv=await blobs[0].text();assert.match(csv,/Ημερομηνία και ώρα Ελλάδας/);assert.match(csv,/ΝΕΡΟ · Έξοδος 2/);assert.match(csv,/Ντίνος/);assert.match(csv,/original-id/);
+ assert.match(root.textContent,/Μετρητά προς άλλη βάρδια/);assert.match(root.textContent,/Παραλαβή μετρητών από άλλη βάρδια/);assert.match(root.textContent,/Μετρητά προς Ιδιοκτήτη/);
+ click("[data-kr-export]");assert.equal(blobs.length,1);const csv=await blobs[0].text();assert.match(csv,/Ημερομηνία και ώρα Ελλάδας/);assert.match(csv,/ΝΕΡΟ · Έξοδος 2/);assert.match(csv,/Ντίνος/);assert.match(csv,/original-id/);assert.match(csv,/Μετρητά προς άλλη βάρδια/);assert.match(csv,/Παραλαβή μετρητών από άλλη βάρδια/);assert.match(csv,/Μετρητά προς Ιδιοκτήτη/);
  click('[data-kr-tab="other"]');click('[data-kr-tab="audit-events"]');await tick();assert.equal(root.querySelector("[data-kr-from]").value,"2026-10-16");assert.equal(root.querySelector('[data-video-filter="timeFrom"]').value,"");
  }finally{URL.createObjectURL=oldCreate;URL.revokeObjectURL=oldRevoke;dom.window.close();for(const[n,d]of saved){if(d)Object.defineProperty(globalThis,n,d);else delete globalThis[n]}}
 });

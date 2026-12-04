@@ -23,6 +23,7 @@ export async function readStaffCompanyPolicy(db,userId,companyId){
 const nativeFree=[staffAccountStatusCapability,staffDisplayNameCapability,'staff-policy.read','audit-event-context.read','product-set.read','product-stock-package.read','reports-deactivations.read','reports-sale-deletions.read','reports-pos-sale-actions.read','reports-destructions.read','license-status.read','audit-events.read'];
 export async function requireStaffCompanyGrant(db,user,capability){
  const account=await liveStaff(db,user);
+ if(account.partnerAccess===true)throw staffError(403,'STAFF_PARTNER_STORE_ONLY','Ο συνέταιρος έχει πρόσβαση μόνο στα επιλεγμένα καταστήματα.');
  if(account.mustChangePassword||!staffCompanyCapabilities.includes(capability)||user.storeId||user.platformRole==='SUPER_ADMIN')throw staffError();
  if(!await isBackofficeCompanyInstalled(db))throw staffError(503,'STAFF_COMPANY_UNAVAILABLE','Οι εταιρικές παραχωρήσεις δεν έχουν εγκατασταθεί στην ενεργή έκδοση.');
  const capabilities=await readStaffCompanyPolicy(db,user.id,user.companyId);

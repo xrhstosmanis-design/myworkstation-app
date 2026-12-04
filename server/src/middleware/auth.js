@@ -42,6 +42,9 @@ function enforceStorePaymentPermissions(req,res,permissions){
   if(/\/cash-transfer(?:\?|$)/.test(String(req.originalUrl||""))&&(!permissions.includes("TRANSFER_AMOUNT")||req.body?.direction!=="OUT")){
     res.status(403).json({error:"Δεν έχεις δικαίωμα μεταφοράς μετρητών προς τον Ιδιοκτήτη."});return false;
   }
+  if(/\/shift-cash-transfer(?:\?|$)/.test(String(req.originalUrl||""))&&!permissions.includes("TRANSFER_AMOUNT")){
+    res.status(403).json({error:"Δεν έχεις δικαίωμα μεταφοράς μετρητών μεταξύ βαρδιών."});return false;
+  }
   const type=String(req.body?.type||"");
   const payment=type==="SUPPLIER_PAYMENT"||type==="OTHER_EXPENSE";
   if(type==="SUPPLIER_PAYMENT"&&!permissions.includes("SUPPLIER_PAYMENT")){

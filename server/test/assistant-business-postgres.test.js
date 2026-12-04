@@ -31,8 +31,12 @@ test('native business SELECTs isolate every domain, transfer direction, reversal
   await db.$executeRaw`INSERT INTO "BankLedgerEntry" VALUES('bank','c','s','2026-10-01T01:00:00Z','CASH_DEPOSIT','PENDING_PROOF',20.10),('cancelled','c','s','2026-10-01T01:00:00Z','CASH_DEPOSIT','CANCELLED',999)`;
   const {readAssistantBusiness}=await import('../src/services/assistant-business-reports.js'),scope={companyId:'c',storeId:'s',storeName:'LAB'},args={domain:'TRANSFERS_TO_OWNER',from:'2026-10-01',to:'2026-10-01',query:null,status:null},now=new Date('2026-10-16T00:00:00Z');
   const snapshot=()=>db.$queryRaw`SELECT (SELECT count(*)::int FROM "StoreTransaction") AS tx,(SELECT count(*)::int FROM "PurchaseDocument") AS docs,(SELECT sum("amount") FROM "StoreTransaction") AS money,(SELECT count(*)::int FROM "WorkforceEmployee") AS staff`;
+  // Newer internal rows exceed the source cap but must never hide old owner transfers.
+  await db.$executeRaw`INSERT INTO "StoreTransaction" ("id","companyId","storeId","occurredAt","type","description","amount","actorName","paymentMethod") SELECT 'shift-cash-transfer-'||lpad(i::text,64,'0')||suffix,'c','s','2026-10-01T10:00:00Z'::timestamptz,type,'Μεταφορά μεταξύ βαρδιών',30,'Χειριστής','CASH_SHIFT' FROM generate_series(1,520) i CROSS JOIN (VALUES ('-out','TRANSFER_OUT'),('-in','TRANSFER_AMOUNT')) directions(suffix,type)`;
   const before=await snapshot();
   const out=await readAssistantBusiness(args,scope,{db,now});assert.deepEqual(out.rows.map(r=>r.recordId),['out']);assert.equal(out.totals.amount,20.1);
+  const incoming=await readAssistantBusiness({...args,domain:'TRANSFERS_FROM_OWNER'},scope,{db,now});assert.deepEqual(incoming.rows.map(r=>r.recordId),['in']);assert.equal(incoming.totals.amount,20.1);
+  const payments=await readAssistantBusiness({...args,domain:'PAYMENTS'},scope,{db,now});assert.equal(payments.totals.amount,40.2);
   const both=await readAssistantBusiness({...args,domain:'TRANSFERS'},scope,{db,now});assert.equal(both.totals.count,2);assert.equal(both.totals.amount,null);
   for(const [domain,id] of [['SUPPLIER_PAYMENTS','pay'],['EXPENSES','expense'],['INVOICES','invoice'],['SUPPLIERS','supplier'],['STAFF','staff'],['CASH_SHIFTS','shift'],['POS_EVENTS','event'],['BANK_MOVEMENTS','bank']]){
    const a=['STAFF','SUPPLIERS'].includes(domain)?{...args,domain,from:null,to:null}:{...args,domain};const r=await readAssistantBusiness(a,scope,{db,now});assert.deepEqual(r.rows.map(x=>x.recordId),[id],domain);assert.doesNotMatch(JSON.stringify(r),/SECRET|pinHash|details/);

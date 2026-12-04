@@ -47,6 +47,7 @@ window.fetch=async(input,init={})=>{
   if(url&&/\/api\/store-pos\/stores\/[^/]+\/waste(?:\?|$)/.test(url)&&String(init?.method||"GET").toUpperCase()==="POST"){
     let body={};
     try{body=JSON.parse(init.body||"{}")}catch{}
+    if(body.kind==="WASTE")return originalFetch(input,init);
     const nextUrl=url.replace(/\/waste(?=\?|$)/,"/consumption");
     return originalFetch(nextUrl,{...init,body:JSON.stringify({...body,kind:state.kind})});
   }

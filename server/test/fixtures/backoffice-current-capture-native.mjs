@@ -1,10 +1,14 @@
+import {ensureDispatchExchangeSchema} from '../../src/services/dispatch-exchange.js';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 const operational=JSON.parse(readFileSync(new URL('../../../ops/backup/lifecycle/report-operational-compatibility.proposed.json',import.meta.url)));
 const q=name=>'"'+name.replaceAll('"','""')+'"';
-export const currentCapturePreservedTables=Object.freeze([...operational.tables.map(t=>t.name),'AutomaticReportSupplierComparisonConsent']);
+export const currentCapturePreservedTables=Object.freeze([...operational.tables.map(t=>t.name),'AutomaticReportSupplierComparisonConsent','DispatchExchangeLink','DispatchStockPosting']);
 export function nativeCurrentCapturePreservedSeedPlan(){
  const at=new Date('2026-11-01T08:00Z'),rows=[],add=(table,row,json=[])=>rows.push({table,row,json});
+ add('DispatchNote',{id:'current-capture-dispatch',companyId:'company',storeId:'selected',documentNumber:'CURRENT-SYNTHETIC',direction:'OUTBOUND',recipientName:'Synthetic',destinationAddress:'Synthetic',status:'FINAL',fiscalStatus:'PENDING',createdByUserId:'admin',supplierId:'opaque-synthetic-supplier',createdAt:at,updatedAt:at});
+ add('DispatchExchangeLink',{noteId:'current-capture-dispatch',orderId:'current-capture-awaiting',lineId:'opaque-synthetic-line',companyId:'company',storeId:'selected',reopenVersion:0,createdByUserId:'admin',createdAt:at});
+ add('DispatchStockPosting',{noteId:'current-capture-dispatch',companyId:'company',storeId:'selected',proofReference:'SYNTHETIC-PRESERVED-NOT-PROVIDER',createdByUserId:'admin',createdAt:at});
  add('PurchaseOrder',{id:'current-capture-awaiting',companyId:'company',storeId:'selected',awaitingInvoice:true});
  add('TableOrder',{id:'current-capture-order',companyId:'company',storeId:'selected',tableId:'current-capture-table-ref',operatorId:'admin',cashParts:[{amount:0,note:'preserved opaque synthetic'}]},['cashParts']);
  add('Product',{id:'current-capture-base-item',companyId:'company',name:'Current capture base',salePrice:0,costPrice:0});
@@ -31,6 +35,7 @@ export async function createNativeCurrentCaptureSource(db){
  // Explicit isolated test provisioning only. The installer never invokes this.
  for(const sql of operational.ddl)await db.$executeRawUnsafe(sql);
  const currentColumns=JSON.parse(readFileSync(new URL('../../../ops/backup/lifecycle/backoffice-company-current-columns.proposed.json',import.meta.url)));for(const column of currentColumns.columns)await db.$executeRawUnsafe(`ALTER TABLE ${q(column.table)} ADD COLUMN ${q(column.name)} ${column.type}${column.notNull?' NOT NULL':''}${column.defaultExpression===null?'':' DEFAULT '+column.defaultExpression}`);const check=currentColumns.costCheck;await db.$executeRawUnsafe(`ALTER TABLE ${q(check.table)} ADD CONSTRAINT ${q(check.name)} ${check.definition}`);
+ await ensureDispatchExchangeSchema(db);
  // Use the actual reviewed Supplier migration CREATE, including its extra
  // MONTHLY-only CHECK. Do not execute its unrelated DispatchPolicy ALTERs.
  await db.$executeRawUnsafe(nativeCurrentCaptureSupplierDDL());
@@ -40,7 +45,7 @@ export async function createNativeCurrentCaptureSource(db){
  return snapshotNativeCurrentCapturePreserved(db);
 }
 export async function snapshotNativeCurrentCapturePreserved(db){
- const rows={};for(const table of currentCapturePreservedTables)rows[table]=await db.$queryRawUnsafe(`SELECT row_to_json(t)::text AS row FROM ${q(table)} t ORDER BY row_to_json(t)::text COLLATE "C"`);const {inspectCompanyCurrentCaptureSource}=await import('../../src/services/backoffice-company-current-capture.js');const installed=(await db.$queryRawUnsafe("SELECT 1 FROM information_schema.columns WHERE table_schema='public' AND table_name='BackofficeStaffAccount' AND column_name='companyCapabilities'")).length===1;const inspection=await inspectCompanyCurrentCaptureSource(db,'public',{phase:installed?'TARGET':'SOURCE'});inspection.evidence.defaults=inspection.evidence.defaults.filter(row=>!(row.table==='BackofficeStaffAccount'&&row.name==='companyCapabilities'));const runtimeValues={purchaseOrders:await db.$queryRawUnsafe('SELECT "id","awaitingInvoice" FROM "PurchaseOrder" ORDER BY "id"'),storeProducts:await db.$queryRawUnsafe('SELECT "id","costPriceOverride"::text AS "costPriceOverride","vatDepartmentIdOverride","categoryIdOverride","subcategoryIdOverride" FROM "StoreProduct" ORDER BY "id"'),tableOrders:await db.$queryRawUnsafe('SELECT "id","cashParts"::text AS "cashParts" FROM "TableOrder" ORDER BY "id"')};return{rows,catalogue:inspection.evidence,runtimeValues};
+ const rows={};for(const table of currentCapturePreservedTables)rows[table]=await db.$queryRawUnsafe(`SELECT row_to_json(t)::text AS row FROM ${q(table)} t ORDER BY row_to_json(t)::text COLLATE "C"`);const {inspectCompanyCurrentCaptureSource}=await import('../../src/services/backoffice-company-current-capture.js');const installed=(await db.$queryRawUnsafe("SELECT 1 FROM information_schema.columns WHERE table_schema='public' AND table_name='BackofficeStaffAccount' AND column_name='companyCapabilities'")).length===1;const inspection=await inspectCompanyCurrentCaptureSource(db,'public',{phase:installed?'TARGET':'SOURCE'});inspection.evidence.defaults=inspection.evidence.defaults.filter(row=>!(row.table==='BackofficeStaffAccount'&&row.name==='companyCapabilities'));const runtimeValues={dispatchNotes:await db.$queryRawUnsafe('SELECT "id","supplierId" FROM "DispatchNote" ORDER BY "id"'),purchaseOrders:await db.$queryRawUnsafe('SELECT "id","awaitingInvoice" FROM "PurchaseOrder" ORDER BY "id"'),storeProducts:await db.$queryRawUnsafe('SELECT "id","costPriceOverride"::text AS "costPriceOverride","vatDepartmentIdOverride","categoryIdOverride","subcategoryIdOverride" FROM "StoreProduct" ORDER BY "id"'),tableOrders:await db.$queryRawUnsafe('SELECT "id","cashParts"::text AS "cashParts" FROM "TableOrder" ORDER BY "id"')};return{rows,catalogue:inspection.evidence,runtimeValues};
 }
 export async function verifyNativeCurrentCaptureDrift({db,runWorker}){
  const packageFunction=operational.ddl.find(sql=>sql.startsWith('CREATE OR REPLACE FUNCTION "mws_guard_package_stock"'));

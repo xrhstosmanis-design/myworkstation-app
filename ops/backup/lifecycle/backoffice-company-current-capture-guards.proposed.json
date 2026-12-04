@@ -588,6 +588,18 @@
       ]
     },
     {
+      "child": "DispatchExchangeLink",
+      "parent": "DispatchNote",
+      "childSchema": "public",
+      "parentSchema": "public",
+      "local": [
+        "noteId"
+      ],
+      "remote": [
+        "id"
+      ]
+    },
+    {
       "child": "DispatchNote",
       "parent": "Company",
       "childSchema": "public",
@@ -630,6 +642,18 @@
       "parentSchema": "public",
       "local": [
         "productId"
+      ],
+      "remote": [
+        "id"
+      ]
+    },
+    {
+      "child": "DispatchStockPosting",
+      "parent": "DispatchNote",
+      "childSchema": "public",
+      "parentSchema": "public",
+      "local": [
+        "noteId"
       ],
       "remote": [
         "id"
@@ -5753,7 +5777,7 @@
       ]
     },
     "TARGET": {
-      "guardPlanHash": "9485ee86e3f706b4ead00cdaa240646e761b93f7420a40233dd97b12442f5419",
+      "guardPlanHash": "b8bfa7993fe4c5d2d8e5ac509e3df59325f03375fd055cd5ced8be65a71f2f12",
       "guards": [
         {
           "table": "AdvancedOnlineSearchUsage",

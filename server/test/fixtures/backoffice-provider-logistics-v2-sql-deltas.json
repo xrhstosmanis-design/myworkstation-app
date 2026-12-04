@@ -1,0 +1,11 @@
+{
+  "description": "Reviewed deliberate v2 deltas only: generic draft supplierId validation, transaction note lock before cancellation, cancellation refusal for stock-posted/exchange-linked notes. All other pre-extraction SQL bytes remain frozen by original digest.",
+  "baselineRevision": "90b466ce7",
+  "baselineCount": 21,
+  "baselineSha256": "845b46c1d814dd23bdbb07269f469f560891e1a1f472572c76c3670117533d93",
+  "currentCount": 23,
+  "supplierLookup": "SELECT \"id\" FROM \"Supplier\" WHERE \"id\"=${body.supplierId} AND \"companyId\"=${companyId} AND \"active\"=true",
+  "cancellationLock": "SELECT \"id\" FROM \"DispatchNote\" WHERE \"id\"=${noteId} AND \"companyId\"=${companyId} FOR UPDATE",
+  "legacyCancellation": "UPDATE \"DispatchNote\" SET \"status\"='CANCELLED_LOCAL',\"cancelledAt\"=CURRENT_TIMESTAMP,\"cancelledByUserId\"=${req.user.id},\"cancellationReason\"=${body.reason},\"updatedAt\"=CURRENT_TIMESTAMP WHERE \"id\"=${noteId} AND \"companyId\"=${companyId} AND \"status\" IN ('DRAFT','FINALIZED_LOCAL') RETURNING \"id\"",
+  "guardedCancellation": "UPDATE \"DispatchNote\" SET \"status\"='CANCELLED_LOCAL',\"cancelledAt\"=CURRENT_TIMESTAMP,\"cancelledByUserId\"=${req.user.id},\"cancellationReason\"=${body.reason},\"updatedAt\"=CURRENT_TIMESTAMP WHERE \"id\"=${noteId} AND \"companyId\"=${companyId} AND \"status\" IN ('DRAFT','FINALIZED_LOCAL') AND NOT EXISTS (SELECT 1 FROM \"DispatchStockPosting\" p WHERE p.\"noteId\"=\"DispatchNote\".\"id\") AND NOT EXISTS (SELECT 1 FROM \"DispatchExchangeLink\" x WHERE x.\"noteId\"=\"DispatchNote\".\"id\") RETURNING \"id\""
+}

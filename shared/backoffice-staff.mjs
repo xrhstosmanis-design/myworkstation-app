@@ -1,3 +1,4 @@
+import {partnerCapabilities} from './backoffice-partner.mjs';
 import {slowStockCapabilities,slowStockRequestCapability,slowStockLabel} from './slow-stock-report.mjs';
 import {negativeMarginCapability} from './negative-margin-report.mjs';
 import {operationalFinancialCapabilities,operationalFinancialReports,operationalFinancialRequestCapability} from './financial-consumption.mjs';
@@ -9,7 +10,8 @@ import {expectedReceiptAction} from './supplier-expected-receipts.mjs';
 export const staffProfiles=Object.freeze({
   MANAGER:{label:'Υπεύθυνος',capabilities:['inventory.read','inventory.count','cash.read']},
   STOCKTAKER:{label:'Απογραφέας',capabilities:['inventory.read','inventory.count']},
-  AUDITOR:{label:'Ελεγκτής',capabilities:['cash.read']}
+  AUDITOR:{label:'Ελεγκτής',capabilities:['cash.read']},
+  PARTNER:{label:'Συνέταιρος · προβολές και εξαγωγές',capabilities:partnerCapabilities}
 });
 export const staffDelegatableReadKeys=Object.freeze([
   'products.read','inventory.read','invoices.read','sales.read','shifts.read',

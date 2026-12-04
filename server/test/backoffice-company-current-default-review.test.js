@@ -7,7 +7,7 @@ import {buildCurrentDefaultReview} from '../scripts/backoffice-company-current-d
 test('Current defaults review is reproducible from canonical source DDL without a database',async()=>{
  const stored=JSON.parse(await readFile(new URL('../../ops/backup/lifecycle/backoffice-company-current-defaults.proposed.json',import.meta.url),'utf8'));
  const generated=await buildCurrentDefaultReview();assert.deepEqual(generated,stored);
- assert.equal(Object.keys(generated.tables).length,14);assert.equal(Object.values(generated.tables).reduce((sum,t)=>sum+t.columns.length,0),168);
+ assert.equal(Object.keys(generated.tables).length,16);assert.equal(Object.values(generated.tables).reduce((sum,t)=>sum+t.columns.length,0),182);
  assert.equal(generated.policy,'SOURCE_DERIVED_DEFAULTS_ONLY_NO_LIVE_ROW_OR_SCHEMA_ADMISSION');
  for(const item of generated.sourceFiles){const bytes=await readFile(new URL('../../'+item.path,import.meta.url));assert.equal(createHash('sha256').update(bytes).digest('hex'),item.sha256)}
 });

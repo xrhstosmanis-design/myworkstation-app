@@ -2,6 +2,18 @@
 
 [Υποβολή, ανάγνωση και προβολή στην αναφορά ταμείων](CHANGES/2026-12-03-no7-pos-cash-papers-reconstructed.md).
 
+## 04/12/2026 22:01 Europe/Athens — Νέες ιδέες ν2 · INSTALLED / AWAITING LAB
+
+/root, συνέχεια #4492/#4493. Κοινός κώδικας1–5/7 εγκαταστάθηκε στο ακριβές f1ff525a με fullPR/mainCI και guarded deploy SUCCESS, ανεξάρτητο health200/oktrue. Το6 παραμένει BLOCKED PROVIDER. Ασφαλής σύνδεση SuperAdmin2FA και ενιαία hostedLAB/Zebra αποδοχή εκκρεμούν. Κανένα τελικό PASS. [Νεότερη καταγραφή και οδηγίες PDF](CHANGES/2026-12-04-new-ideas-v2-02.md).
+
+## 04/12/2026 — Νέες ιδέες ν2 · Υλοποίηση / AWAITING CI και LAB
+
+Συνέχεια #4492 με τέσσερις βοηθούς. Το μικρό [ενεργό μητρώο ν2](CHANGES/2026-12-04-new-ideas-v2-01.md) περιέχει τις επτά αναθέσεις, την τρέχουσα πρόοδο και τα ακριβή υπόλοιπα. Οι παλιές αναθέσεις διατηρούνται. Κανένα νέο LAB PASS.
+
+## 04/12/2026 — Διάγνωση λήψης Megasoft
+
+[Καταγραφή](CHANGES/2026-12-04-megasoft-receiving-diagnostic.md).
+
 ## 04/12/2026 — Κοινές μορφές παρόχων myDATA
 
 Κοινή ενημέρωση για όλες τις σελίδες MyWorkStation. Οι επαληθευμένες μορφές λήψης προστίθενται στο κοινό μητρώο παρόχων για όλα τα καταστήματα. Πρώτη διόρθωση η μορφή Megasoft InvoiceLink. [Καταγραφή](CHANGES/2026-12-04-central-mydata-provider-formats.md).
