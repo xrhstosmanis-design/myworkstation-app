@@ -1,5 +1,5 @@
 // Keep the existing WASTE accounting path; only the POS entry step changes.
-export async function submitPosCloseWithoutPrint({api,storeId,cart,tableOrderId=null,note=null}) {
+export async function submitPosCloseWithoutPrint({api,storeId,cart,tableOrderId=null,note=null,kind=null}) {
   const items=(cart||[]).filter(row=>!row.exchangeReturn).map(row=>({
     productId:row.id,
     quantity:Number(String(row.quantity||1).replace(",",".")),
@@ -14,6 +14,6 @@ export async function submitPosCloseWithoutPrint({api,storeId,cart,tableOrderId=
     ?`/api/store-pos/stores/${storeId}/table-orders/${tableOrderId}/waste`
     :`/api/store-pos/stores/${storeId}/waste`;
   return api(endpoint,{method:"POST",body:JSON.stringify({
-    items,note:reason,
+    items,note:reason,...(kind==="WASTE"?{kind}:{}),
   })});
 }

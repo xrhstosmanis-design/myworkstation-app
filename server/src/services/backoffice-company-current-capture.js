@@ -3,7 +3,7 @@
 import {readFileSync} from 'node:fs';
 import {createHash} from 'node:crypto';
 import {isDeepStrictEqual} from 'node:util';
-import {prepareOperationalReportInspection} from './automatic-report-source-compatibility.js';
+import {prepareOperationalReportInspection,readOperationalReportCatalogue} from './automatic-report-source-compatibility.js';
 export const currentCaptureRuntimeProfile='BACKOFFICE_COMPANY_CURRENT_CAPTURE_V1';
 export const currentCapturePurpose='COMPANY_READ_ONLY';
 export const currentCaptureSourceFencePlanHash='59ca657191a03dfeb751e907d95abe4291a3fc61da30c9d0602a116ed78757c2';
@@ -23,14 +23,14 @@ export function buildCompanyCurrentCaptureProposal(source=read('monthly-inventor
  manifest.companyCurrentCatalogue={format:currentCaptureCatalogueFormat,phase,nonOwningTables};
  for(const table of operational.tables){if(manifest.knownTables.includes(table.name))fail();manifest.knownTables.push(table.name);manifest.knownColumns[table.name]=structuredClone(table.columns)}
  manifest.knownTables.push(supplier);manifest.knownColumns[supplier]=structuredClone(manifest.knownColumns.AutomaticReportRecipientConsent);
- const currentColumns=read('backoffice-company-current-columns.proposed.json');if(currentColumns.format!=='MWS_BACKOFFICE_COMPANY_CURRENT_COLUMNS_V1'||currentColumns.columns.length!==6||currentColumns.productionActivated!==false||currentColumns.ownershipInference!==false||currentColumns.scopedRecovery!==false)fail();for(const column of currentColumns.columns){if(column.position!==manifest.knownColumns[column.table]?.length+1)fail();manifest.knownColumns[column.table].push([column.name,column.type,column.notNull])}
- const additions=[...currentColumns.opaquePreservedColumns,...operational.reviewedColumns,...['recipientId','consentedBy','revokedBy','updatedBy'].map(column=>supplier+'.'+column)];
+ const currentColumns=read('backoffice-company-current-columns.proposed.json');if(currentColumns.format!=='MWS_BACKOFFICE_COMPANY_CURRENT_COLUMNS_V1'||currentColumns.columns.length!==7||!isDeepStrictEqual(currentColumns.tables?.map(table=>table.name),['DispatchExchangeLink','DispatchStockPosting'])||currentColumns.productionActivated!==false||currentColumns.ownershipInference!==false||currentColumns.scopedRecovery!==false)fail();for(const table of currentColumns.tables){if(manifest.knownTables.includes(table.name))fail();manifest.knownTables.push(table.name);manifest.knownColumns[table.name]=structuredClone(table.columns);nonOwningTables.push(table.name)}for(const column of currentColumns.columns){if(column.position!==manifest.knownColumns[column.table]?.length+1)fail();manifest.knownColumns[column.table].push([column.name,column.type,column.notNull])}
+ const additions=[...currentColumns.tables.flatMap(table=>table.columns.map(([column])=>table.name+'.'+column)),...currentColumns.opaquePreservedColumns,...operational.reviewedColumns,...['recipientId','consentedBy','revokedBy','updatedBy'].map(column=>supplier+'.'+column)];
  manifest.reviewedColumns.push(...additions);
  manifest.tables.find(table=>table.name==='StoreProduct').existingTriggers=[...(manifest.tables.find(table=>table.name==='StoreProduct').existingTriggers||[]),structuredClone(operational.packageTrigger)];
  review.profileId=manifest.id;
  for(const column of additions){if(review.columns.some(entry=>entry.column===column))fail();review.columns.push({column,classification:'CURRENT_COMPANY_NONOWNING_CATALOGUE_PRESERVE'})}
  if(phase==='TARGET'){const column='BackofficeStaffAccount.companyCapabilities';manifest.knownColumns.BackofficeStaffAccount.push(['companyCapabilities','jsonb',true]);manifest.reviewedColumns.push(column);review.columns.push({column,classification:'COMPANY_SECURITY_POLICY_NEVER_STORE_OWNERSHIP_OR_DELETION_SELECTOR'})}
- if(manifest.tables.some(table=>nonOwningTables.includes(table.name))||manifest.knownTables.length!==287||review.executionEnabled!==false)fail();
+ if(manifest.tables.some(table=>nonOwningTables.includes(table.name))||manifest.knownTables.length!==289||review.executionEnabled!==false)fail();
  return{manifest,review};
 }
 export function assertCompanyCurrentCaptureManifest(manifest){
@@ -43,7 +43,7 @@ export function assertCompanyCurrentCaptureManifest(manifest){
 export async function inspectCompanyCurrentCaptureDefaults(tx,schema,{phase='SOURCE'}={}){
  if(!['SOURCE','TARGET'].includes(phase))fail();
  const artifact=read('backoffice-company-current-defaults.proposed.json');
- if(artifact.format!=='MWS_COMPANY_CURRENT_CAPTURE_DEFAULT_REVIEW_V1'||artifact.policy!=='SOURCE_DERIVED_DEFAULTS_ONLY_NO_LIVE_ROW_OR_SCHEMA_ADMISSION'||Object.keys(artifact.tables).length!==14)fail();
+ if(artifact.format!=='MWS_COMPANY_CURRENT_CAPTURE_DEFAULT_REVIEW_V1'||artifact.policy!=='SOURCE_DERIVED_DEFAULTS_ONLY_NO_LIVE_ROW_OR_SCHEMA_ADMISSION'||Object.keys(artifact.tables).length!==16)fail();
  for(const input of artifact.sourceFiles)if(createHash('sha256').update(readFileSync(new URL('../../../'+input.path,import.meta.url))).digest('hex')!==input.sha256)fail();
  const immutable=JSON.parse(readFileSync(new URL('../../test/fixtures/ftext-full-schema-metadata-20261024.json',import.meta.url),'utf8'));
  const expected=immutable.columns.map(column=>({table:column.table,name:column.name,defaultExpression:column.default??null,identity:column.identity,generated:column.generated}));
@@ -62,13 +62,31 @@ export async function inspectCompanyCurrentCaptureDefaults(tx,schema,{phase='SOU
 export async function inspectCompanyCurrentCaptureSource(tx,schema,{phase='SOURCE'}={}){
  const source=read('monthly-inventory-capture-manifest.proposed.json');
  const currentColumns=read('backoffice-company-current-columns.proposed.json');
- const columns=await tx.$queryRawUnsafe(`SELECT c.relname AS "table",a.attname AS name,a.attnum::int AS position,format_type(a.atttypid,a.atttypmod) AS type,a.attnotnull AS "notNull",pg_get_expr(d.adbin,d.adrelid) AS "defaultExpression",a.attidentity::text AS identity,a.attgenerated::text AS generated FROM pg_attribute a JOIN pg_class c ON c.oid=a.attrelid JOIN pg_namespace n ON n.oid=c.relnamespace LEFT JOIN pg_attrdef d ON d.adrelid=a.attrelid AND d.adnum=a.attnum WHERE n.nspname=$1 AND c.relname=ANY($2::text[]) AND a.attname=ANY($3::text[]) AND a.attnum>0 AND NOT a.attisdropped ORDER BY c.relname,a.attnum`,schema,['PurchaseOrder','StoreProduct','TableOrder'],currentColumns.columns.map(column=>column.name));
+ const columns=await tx.$queryRawUnsafe(`SELECT c.relname AS "table",a.attname AS name,a.attnum::int AS position,format_type(a.atttypid,a.atttypmod) AS type,a.attnotnull AS "notNull",pg_get_expr(d.adbin,d.adrelid) AS "defaultExpression",a.attidentity::text AS identity,a.attgenerated::text AS generated FROM pg_attribute a JOIN pg_class c ON c.oid=a.attrelid JOIN pg_namespace n ON n.oid=c.relnamespace LEFT JOIN pg_attrdef d ON d.adrelid=a.attrelid AND d.adnum=a.attnum WHERE n.nspname=$1 AND EXISTS (SELECT 1 FROM jsonb_to_recordset($2::jsonb) AS reviewed("table" text,name text) WHERE reviewed."table"=c.relname AND reviewed.name=a.attname) AND a.attnum>0 AND NOT a.attisdropped ORDER BY c.relname,a.attnum`,schema,JSON.stringify(currentColumns.columns.map(({table,name})=>({table,name}))));
  if(!isDeepStrictEqual(columns,currentColumns.columns))fail();
- const checks=await tx.$queryRawUnsafe(`SELECT c.relname AS "table",k.conname AS name,k.contype::text AS kind,k.convalidated AS validated,k.condeferrable AS deferrable,k.condeferred AS deferred,pg_get_constraintdef(k.oid,true) AS definition FROM pg_constraint k JOIN pg_class c ON c.oid=k.conrelid JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname=$1 AND c.relname='StoreProduct' AND k.conname='StoreProduct_costPriceOverride_check'`,schema);if(!isDeepStrictEqual(checks,[currentColumns.costCheck]))fail();
+ const checks=await tx.$queryRawUnsafe(`SELECT c.relname AS "table",k.conname AS name,k.contype::text AS kind,k.convalidated AS validated,k.condeferrable AS deferrable,k.condeferred AS deferred,pg_get_constraintdef(k.oid,true) AS definition FROM pg_constraint k JOIN pg_class c ON c.oid=k.conrelid JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname=$1 AND ((c.relname='StoreProduct' AND k.conname='StoreProduct_costPriceOverride_check') OR (c.relname IN ('BackofficeStaffAccount','BackofficeStaffGrant') AND k.contype='c') OR (c.relname IN ('DispatchExchangeLink','DispatchStockPosting') AND k.contype IN ('c','p','u','f'))) ORDER BY c.relname,k.conname`,schema);if(!isDeepStrictEqual(checks,[currentColumns.costCheck,...currentColumns.retailConstraints].sort((a,b)=>(a.table+'.'+a.name).localeCompare(b.table+'.'+b.name))))fail();
  const defaults=await inspectCompanyCurrentCaptureDefaults(tx,schema,{phase});
+ const retailCatalogue=await readOperationalReportCatalogue(tx,schema,currentColumns.tables.map(table=>table.name));
+ // The shared catalogue reader also returns the separately reviewed package
+ // trigger. It remains fully verified by prepareOperationalReportInspection.
+ retailCatalogue.triggers=retailCatalogue.triggers.filter(row=>row.table!=='StoreProduct');
+ const canonical=value=>JSON.stringify(value,(_key,entry)=>entry&&typeof entry==='object'&&!Array.isArray(entry)?Object.fromEntries(Object.entries(entry).sort(([a],[b])=>a.localeCompare(b))):entry);
+ if(canonical(retailCatalogue)!==canonical(currentColumns.retailCatalogue))fail();
  const operational=await prepareOperationalReportInspection(tx,schema);
  const {prepareAutomaticReportConsentInspection}=await import('./automatic-report-consent-inspection.js');
  const supplier=await prepareAutomaticReportConsentInspection(operational.tx,schema,source,{extensions:['AutomaticReportSupplierComparisonConsent']});
- const projected=new Proxy(supplier.tx,{get(target,key){const value=target[key];if(key==='$queryRawUnsafe')return async(sql,...values)=>{const rows=await value.call(target,sql,...values);if(values.length===1&&values[0]===schema&&sql.startsWith('SELECT c.relname AS "table",a.attname AS name,format_type(a.atttypid,a.atttypmod) AS type,'))return rows.filter(row=>!currentColumns.columns.some(column=>column.table===row.table&&column.name===row.name));return rows};return typeof value==='function'?value.bind(target):value}});
- return{tx:projected,evidence:{format:currentCaptureCatalogueFormat,columns,checks,defaults,operational:operational.evidence,supplier:supplier.evidence}};
+ const retailTables=new Set(currentColumns.tables.map(table=>table.name));
+ // The complete retail catalogue is checked above. Project only those exact
+ // nonowning additions out of the unchanged legacy SOURCE guard inspection.
+ const projected=new Proxy(supplier.tx,{get(target,key){const value=target[key];if(key==='$queryRawUnsafe')return async(sql,...values)=>{
+  const rows=await value.call(target,sql,...values);
+  if(values.length!==1||values[0]!==schema)return rows;
+  if(sql.startsWith('SELECT c.relname AS name,c.relkind::text AS kind,c.relispartition AS partition,'))return rows.filter(row=>!retailTables.has(row.name));
+  if(sql.startsWith('SELECT c.relname AS "table",a.attname AS name,format_type(a.atttypid,a.atttypmod) AS type,'))return rows.filter(row=>!retailTables.has(row.table)&&!currentColumns.columns.some(column=>column.table===row.table&&column.name===row.name));
+  if(sql.startsWith('SELECT child.relname AS child,parent.relname AS parent,'))return rows.filter(row=>!retailTables.has(row.child)&&!retailTables.has(row.parent));
+  if(sql.startsWith('SELECT c.relname AS "table",ARRAY(SELECT a.attname::text FROM unnest(i.indkey)')||sql.startsWith('SELECT c.relname AS "table",t.tgname AS name,t.tgenabled::text AS enabled,'))return rows.filter(row=>!retailTables.has(row.table));
+  return rows;
+ };return typeof value==='function'?value.bind(target):value}});
+
+ return{tx:projected,evidence:{format:currentCaptureCatalogueFormat,columns,checks,defaults,retailCatalogue,operational:operational.evidence,supplier:supplier.evidence}};
 }

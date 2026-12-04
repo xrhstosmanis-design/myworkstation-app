@@ -1,7 +1,7 @@
 # Νέες ιδέες ν2 — Ετικέτες τιμολογίου και διόρθωση barcode
 
 Ημερομηνία: 04/12/2026. Συντονισμός `/root`, υποεργασία `/root/labels_barcode`.
-Κατάσταση: **DESIGN ONLY / NOT TESTED**. Δεν αλλάχθηκε κώδικας ή επιχειρησιακό δεδομένο.
+Κατάσταση: **IMPLEMENTED / AWAITING CI, DEPLOY, LAB**. Η τοπική υλοποίηση ολοκληρώθηκε μετά τη δημοσίευση της κεντρικής ανάθεσης #4492 στο main `90b466ce7`. Καμία παραγωγική μεταβολή δεδομένων ή LAB πράξη.
 Συνέχεια της υπάρχουσας ανάθεσης [#4491](https://github.com/xrhstosmanis-design/myworkstation-app/pull/4491), όχι δεύτερη παράλληλη ιδιοκτησία.
 Προηγούμενη βάση: [πρώτη υλοποίηση](2026-12-02-retail-shelf-tools-source.md), PR #4465.
 Το checkpoint της ανοικτής #4491 ορίζει τις τρεις επιλογές και τη διόρθωση barcode.
@@ -40,6 +40,31 @@
 Εντολή: `node --test server/test/invoice-shelf-labels.test.js server/test/invoice-product-preparation.test.js`.
 Αποτέλεσμα: δύο suites απέτυχαν κατά τη φόρτωση, **0 tests passed**. Το `@prisma/client` δεν παρείχε export `PrismaClient`, επειδή λείπει generated client. Host Node `v24.22.3`, ενώ το repository απαιτεί Node20. Δεν έγινε πρόσβαση σε βάση ή business mutation. Οι ενσωματωμένοι έλεγχοι PostgreSQL απαιτούν απομονωμένο localhost test DB· δεν θεωρούνται PASS όταν παραλείπονται.
 
+## Υλοποίηση και τοπική επαλήθευση
+
+- Το υφιστάμενο endpoint επιστρέφει όλα τα ενεργά είδη του συγκεκριμένου τελικού τιμολογίου (`items`) και διατηρεί συμβατό το `suggestions` για νέες καρτέλες/αλλαγές λιανικής.
+- Η οθόνη έχει τις τρεις επιλογές με πλήθος ανά επιλογή, αριθμό διαφορετικών ειδών και αντίτυπα ανά barcode. Παλιά τιμολόγια χωρίς capture επιτρέπουν «όλα» και δεν επινοούν ιστορική ταξινόμηση. Διατηρείται το όριο 50 και ο έλεγχος τιμής αμέσως πριν την προεπισκόπηση.
+- Προστέθηκε «Έλεγχος barcode / ανανέωση προτάσεων». Ο έλεγχος μόνο διαβάζει και εμφανίζει τις υποψήφιες καρτέλες για τη διορθωμένη τιμή. Η ακριβής ταυτότητα barcode προηγείται των προτάσεων ονομασίας ακόμη και όταν υπάρχουν πάνω από δώδεκα ισχυρότερα name matches. Δεν προεπιλέγεται υπάρχον είδος και απαιτείται νέος έλεγχος χρήστη.
+- Η επιβεβαίωση αποθηκεύει το διορθωμένο detectedBarcode στη γραμμή μαζί με ProductBarcode και supplier mapping μέσα στην ίδια transaction. Διπλές καρτέλες, stale version και late failures διατηρούν τις υφιστάμενες προστασίες.
+
+Εκτελέστηκαν **16/16 PASS, 0 FAIL, 0 SKIP**, σε Node `20.20.2`, πραγματικό απομονωμένο τοπικό PostgreSQL και JSDOM. Εντολή από τη ρίζα του checkout:
+
+```text
+npm exec --yes --package=node@20 -- node /tmp/mws-v2-test-pg/run-tests.mjs labels server/test/invoice-product-preparation.test.js server/test/invoice-shelf-labels.test.js server/test/invoice-product-preparation-mounted.test.js
+```
+
+Ο προσωρινός wrapper εκκινεί και σταματά synthetic PostgreSQL στο ίδιο process/network namespace, με NODE_ENV=test και localhost test database. Η πρώτη απόπειρα με ανεξάρτητο PG tool session απέτυχε λόγω απομόνωσης loopback και δεν αποτελεί αποτυχία επιχειρησιακής ροής. Τα παλιότερα environment failures παραμένουν ιστορικά παραπάνω· η νεότερη επιτυχής εκτέλεση τα υπερκαλύπτει για αυτό το scope. Το `git diff --check` πέρασε.
+
+Κάλυψη: τρεις κατηγορίες/πλήθη/κενά, παλιό τιμολόγιο, ενεργή και barcode-specific λιανική, απομόνωση invoice membership/εταιρείας/καταστήματος, fresh-price και αλλαγή κατηγορίας πριν εκτύπωση, καθυστερημένη απόκριση άλλου καταστήματος, readonly corrected lookup, explicit επιλογή, persistence, no duplicate product/barcode, idempotency, οικονομικά/απόθεμα και rollback.
+
+Αρχεία: `client/src/components/commerce/invoiceShelfLabels.js`, `client/src/invoice-assistant-products.js`, `server/src/services/invoice-shelf-labels.js`, `server/src/lib/invoice-product-preparation.js` και οι τρεις στοχευμένες σουίτες παραπάνω.
+
 ## Επόμενο βήμα
 
-Κεντρική εξουσιοδοτημένη δημοσίευση της ανάθεσης και προετοιμασία Node20/generated Prisma. Μετά υλοποίηση στα οριοθετημένα αρχεία και στοχευμένοι έλεγχοι. Η απόρριψη push από automatic review καταγράφεται στον κεντρικό συντονισμό.
+Κεντρικό build/CI, merge και επιβεβαίωση εγκατεστημένου revision. Μετά κοινή πραγματική συνεδρία LAB για τις τρεις επιλογές και Zebra, αποθήκευση/άνοιγμα και εκτύπωση διορθωμένου barcode με ιδιοκτήτη/υπεύθυνο και μετρημένο πριν/μετά. Παραμένει **AWAITING LAB**, χωρίς τελικό PASS ή ισχυρισμό παραγωγικής ενεργοποίησης.
+
+## Ενοποιημένο CI — διόρθωση χώρου POS μετά το κουμπί Φύρας
+
+Ο συντονιστής ανέθεσε ανεξάρτητη περιορισμένη διόρθωση layout μετά τις έξι πραγματικές αποτυχίες Chromium του CI #11884. Το νέο ένατο footer action έπεφτε σε δεύτερη γραμμή σε desktop (σταθερές 8 στήλες) και τρίτη σε στενή οθόνη (4 στήλες), αφαιρώντας χρήσιμο ύψος καλαθιού. Αλλάχθηκαν μόνο οι στήλες στο `client/src/components/store/pos-ui-v2.css`: 9 desktop / 5 narrow. Δεν άλλαξαν component/business flows, μέγεθος αφής ή thresholds/tests.
+
+Η αμετάβλητη `server/test/pos-ui-v2-layout.test.js` πέρασε **42/42, 0 FAIL, 0 SKIP**, σε πραγματικό Chromium 158, Node20, με το actual production component, 15 γραμμές καλαθιού, 20 κατηγορίες και 20 πλήκτρα, και έλεγχο hit targets όλων των footer/payment controls. Με δύο notices και keypad και στις δύο καταστάσεις: 1366×768 FONT20 καλάθι 125,09375px, 1366×625 FONT12 109,3125px, 682×512 scale1,5 FONT12 ορατό καλάθι 102px. Και οι έξι προηγούμενες αποτυχίες υπερβαίνουν πλέον το αμετάβλητο όριο 90px. Παραμένει AWAITING κεντρικό CI/deploy/LAB.

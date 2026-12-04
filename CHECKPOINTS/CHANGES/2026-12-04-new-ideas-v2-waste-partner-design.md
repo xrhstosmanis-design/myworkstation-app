@@ -1,7 +1,7 @@
 # Νέες ιδέες ν2 — φύρα και πρόσβαση συνέταιρου
 
 Ημερομηνία: 04/12/2026. Συντονιστής: `/root`, υποβοηθός `/root/waste_partner`.
-Κατάσταση: **ΣΧΕΔΙΑΣΜΟΣ / NOT TESTED**. Δεν έγινε αλλαγή εφαρμογής, schema ή παραγωγικών δεδομένων.
+Τρέχουσα κατάσταση: **ΥΛΟΠΟΙΗΣΗ / AWAITING LAB**. Οι ενότητες σχεδιασμού παρακάτω διατηρούν το αρχικό baseline. Η νεότερη ολοκλήρωση και οι δοκιμές καταγράφονται στο τέλος. Καμία αλλαγή παραγωγικών δεδομένων.
 
 ## Αντικείμενο και τρέχον σημείο
 
@@ -55,3 +55,40 @@
 ## Επόμενο βήμα
 
 Επίλυση του εμποδίου δημοσίευσης της κεντρικής ανάθεσης από τον συντονιστή και κατόπιν περιορισμένη υλοποίηση/δοκιμές. Το παρόν αρχείο είναι σχέδιο και baseline, **όχι υλοποίηση, CI PASS, εγκατάσταση ή LAB PASS**.
+
+
+## Νεότερο αποτέλεσμα υλοποίησης — 04/12/2026
+
+Η ανάθεση δημοσιεύτηκε με το #4492 και πράσινο CI #11881 στο `main` `90b466ce7` πριν από τις αλλαγές κώδικα. Υλοποίηση στον κοινό κλάδο `feat/new-ideas-v2-implementation-20261204`, χωρίς ανεξάρτητο commit/push από τον υποβοηθό.
+
+### Έγινε
+
+- Νέο POS κουμπί **Φύρα** ανοίγει χωριστό παράθυρο με **Λήξη / Φθορά / Λάθος παρασκευή**. Η επιλογή στέλνει μία υπάρχουσα WASTE καταχώριση, με ποσότητες καλαθιού και επιλεγμένη αιτία, χωρίς τιμές πελάτη ή fiscal checkout. Ακύρωση δεν γράφει τίποτε· αποτυχία κρατά καλάθι· παλιό callback μετά από ανάκληση/επανεκχώρηση δεν γράφει.
+- Η νέα ρητή WASTE επιλογή διατηρεί τον αρχικό server `/waste` handler και δεν κληρονομεί παλιά DOM επιλογή SELF_CONSUMPTION από το consumption bootstrap. Η υφιστάμενη άμεση **Κλείσιμο χωρίς Εκτύπωση** και η υπόλοιπη legacy consumption συμπεριφορά διατηρούνται.
+- Νέο staff profile **PARTNER / Συνέταιρος**, με προσωπικό email/password και ρητά επιλεγμένα καταστήματα. Το preset περιλαμβάνει προβολές/εξαγωγές πωλήσεων, ταμείων, αποθήκης, τιμολογίων και σχετικών store reports. Δεν περιλαμβάνει μεταβολές δεδομένων ή εταιρικά grants.
+- Χωριστή εμφανής είσοδος **Συνέταιρος · Email και κωδικός** μέσω του υπάρχοντος staff endpoint/ACL, χωρίς αλλαγή OWNER auth. Για νέον συνέταιρο το password είναι υποχρεωτικό και το PIN προαιρετικό· αν παραλειφθεί, αποθηκεύεται hash τυχαίου μη εμφανιζόμενου μυστικού αντί αριθμητικού PIN.
+- Additive transactional upgrade των username/profile CHECK constraints, με τον υπάρχοντα advisory lock του staff schema. Διατηρεί τις παλιές τιμές και είναι επαναλήψιμο. Εκτελέστηκε μόνο σε απομονωμένο τοπικό PostgreSQL.
+- Create/update/live grant ελέγχουν PARTNER ceiling, αποκλείοντας write capabilities και μη κενά POS/read-delegation ceilings. Το profile δεν αρκεί μόνο ως UI preset.
+- Απαγορεύεται μετατροπή παλιού non-email/staff identity σε PARTNER· απαιτείται νέος λογαριασμός με email/password. Update υπάρχοντος PARTNER αρνείται διατηρημένα εταιρικά grants. Το live company guard αρνείται ανεξάρτητα κάθε company-wide capability για ταυτότητα με PARTNER grant, ενώ το `/me` δεν εκθέτει εταιρικές επιλογές της.
+
+### Έλεγχοι
+
+**90/90 PASS, 0 FAIL, 0 SKIP**, Node.js 20. Το PostgreSQL suite έτρεξε με τοπικό synthetic cluster στον ίδιο process wrapper (`staff`), όχι σε πραγματικό κατάστημα ή παραγωγική βάση.
+
+Ακριβής συγκεντρωτική εντολή:
+
+```sh
+npm exec --yes --package=node@20 -- node /tmp/mws-v2-test-pg/run-tests.mjs staff   server/test/backoffice-partner-postgres.test.js   server/test/backoffice-partner.test.js   server/test/backoffice-staff.test.js   server/test/backoffice-staff-company-reports.test.js   server/test/backoffice-staff-ui.test.js   server/test/pos-waste-reasons.test.js   server/test/pos-close-without-print-permission.test.js   server/test/pos-close-without-print.test.js
+```
+
+Αποτελέσματα: `/tmp/mws-partner-waste-tests.log` (προσωρινό τοπικό log· τα ελεγχόμενα tests βρίσκονται στο repository).
+
+Native PostgreSQL τεκμήρια: αναβάθμιση παλιού schema και διατήρηση old account/grant, νέο email/password create/login με hashed μυστικά, απόρριψη λάθους password πριν session issuance, ξένο store/company, revoked session/grant, forged writer capabilities, persisted POS/read ceilings, απόρριψη conversion παλιού staff, απόρριψη retained company policy update και live company-wide bypass.
+
+Mounted POS τεκμήρια: και οι τρεις αιτίες χωρίς πληκτρολόγηση, ακριβές ένα payload ανά επιλογή/διπλό κλικ, ακύρωση μηδενικών writes, καλάθι διατηρημένο σε αποτυχία, απόρριψη stale revoked/regranted callback, κανένα checkout/fiscal endpoint. Τα παλιά no-print/permission assertions παραμένουν πράσινα. Η παλιά δοκιμή που απαιτούσε μηδενικά `shifts.read` σε όλα τα προφίλ εξαιρεί πλέον μόνο το νέο PARTNER preset· οι παλιοί ρόλοι διατηρούν την ίδια απαίτηση.
+
+### Απομένει
+
+Ενιαίος έλεγχος integration/build/CI από τον συντονιστή, merge, επιβεβαίωση ακριβούς εγκατεστημένου revision και κοινή τελική αποδοχή LAB. Απαιτείται πραγματική δοκιμή ιδιοκτήτη/συνέταιρου σε επιλεγμένα και μη επιλεγμένα καταστήματα και μία μετρημένη LAB φύρα με πριν/μετά/control. Δεν δηλώνεται εγκατάσταση, τελικό PASS ή διαθέσιμη λειτουργία σε όλα τα καταστήματα. Το απλό PDF χρήσης παραδίδεται μετά την πραγματική κεντρική ενεργοποίηση σύμφωνα με τον κοινό κανόνα.
+
+Ο υποβοηθός ολοκλήρωσε τις δικές του αλλαγές και τις παραδίδει **AWAITING LAB** στον συντονιστή για integration. Δεν μεταβάλλει άλλους ενεργούς owners ή την ευρύτερη λίστα.

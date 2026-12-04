@@ -30,9 +30,9 @@ test('mounted operator closes revoked transactions and does not reopen them on r
   await settle(()=>document.querySelector('b').click());assert.equal(button('Συναλλαγέςβάρδιας').disabled,true);
   rights={...rights,shiftTransactions:true};await settle(refresh);assert.equal(button('Συναλλαγέςβάρδιας').disabled,false);assert.equal(document.querySelector('[data-testid="transactions"]'),null);
   await settle(()=>button('Συναλλαγέςβάρδιας').click());assert.ok(document.querySelector('[data-testid="transactions"]'));
-  await settle(()=>button('Close').click());await settle(()=>document.querySelector('b').click());await settle(()=>button('ΜεταφοράπροςΙδιοκτήτη').click());assert.ok(document.querySelector('[data-testid="transfer"]'));
+  await settle(()=>button('Close').click());await settle(()=>document.querySelector('b').click());await settle(()=>button('Μεταφοράμετρητών').click());assert.ok(document.querySelector('[data-testid="transfer"]'));
   rights={...rights,transferAmount:false};await settle(refresh);assert.equal(document.querySelector('[data-testid="transfer"]'),null);
-  await settle(()=>document.querySelector('b').click());assert.equal(button('ΜεταφοράπροςΙδιοκτήτη').disabled,true);
+  await settle(()=>document.querySelector('b').click());assert.equal(button('Μεταφοράμετρητών').disabled,true);
   assert.equal(calls.some(c=>c.options?.method==='POST'),false);
  }finally{await act(async()=>root.unmount());dom.window.close();for(const k of keys){const d=previous.get(k);if(d)Object.defineProperty(globalThis,k,d);else delete globalThis[k]}}
 });

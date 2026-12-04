@@ -8,7 +8,7 @@ import {enforceBackofficeStaff,requireStaffGrant,staffError} from '../src/servic
 const capability='supplier-price-comparison.read';
 test('supplier comparison is independently delegated through the canonical read with live withdrawal and scoped admission',async()=>{
   assert.equal(validStaffCapabilities([capability]),true);
-  for(const profile of Object.values(staffProfiles))assert.equal(profile.capabilities.includes(capability),false);
+  for(const [name,profile] of Object.entries(staffProfiles))assert.equal(profile.capabilities.includes(capability),name==='PARTNER');
   assert.equal(staffRequestCapability('GET','/api/commerce/supplier-price-comparison'),capability);
   for(const [method,path] of [['POST','/api/commerce/supplier-price-comparison'],['GET','/api/commerce/supplier-price-comparison/export'],['GET','/api/commerce/supplier-price-comparison/invoices/document'],['GET','/api/commerce/suppliers']])assert.equal(staffRequestCapability(method,path),null);
   let capabilities=[capability],revokeWhileReading=false,active=true,reads=0;
@@ -72,7 +72,7 @@ test('supplier comparison is independently delegated through the canonical read 
 test('low-value report independently requires its explicit right and selected-store module',async()=>{
   const right='low-value-products.read';
   assert.equal(validStaffCapabilities([right]),true);
-  for(const profile of Object.values(staffProfiles))assert.equal(profile.capabilities.includes(right),false);
+  for(const [name,profile] of Object.entries(staffProfiles))assert.equal(profile.capabilities.includes(right),name==='PARTNER');
   for(const path of ['/api/commerce/low-value-products/access','/api/commerce/low-value-products']){
     assert.equal(staffRequestCapability('GET',path),right);
     assert.equal(staffRequestCapability('POST',path),null);

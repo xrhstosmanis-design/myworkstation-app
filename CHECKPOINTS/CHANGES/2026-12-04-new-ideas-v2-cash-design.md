@@ -1,5 +1,48 @@
 # Νέες ιδέες ν2 — μεταφορά μετρητών ενεργών βαρδιών
 
+## Native complete-payments harness — CI 11884 follow-up
+
+Το `my-payments-complete-native.test.js` εκτελεί το πλήρες πραγματικό `store-transactions` route source αφαιρώντας imports. Προστέθηκαν αποκλειστικά οι πραγματικές `readShiftCashTransfers` / `isShiftCashTransfer` στο evaluator dependency injection. Η production υπηρεσία και η πραγματική SQL εκτελούνται στην απομονωμένη βάση· δεν προστέθηκε no-op υποκατάστατο.
+
+Διατηρούνται ακριβώς οι **129** ledger εγγραφές του fixture, το πλήρες σύνολο παλιών πληρωμών **480 €**, το παλιό `recent` όριο **80**, οι έλεγχοι άλλου actor/company/store/terminal/closed/external και before-query authorization. Προστέθηκε επιβεβαίωση ότι παλιές πωλήσεις/πληρωμές δεν εμφανίζονται ως paired transfers και ότι κλειστή βάρδια επιστρέφει κενή προβολή. Δεν άλλαξε production source.
+
+Node20 + isolated PG wrapper `cashcifix`: **20 PASS / 0 FAIL / 0 SKIP**, στις 8 σουίτες my-payments-complete-native, backoffice-staff-sales, shift-cash-transfer, shift-cash-transfer-ui, operator-cash-transfer, operator-cash-transfer-ui, backoffice-api-transfer-auth, store-shift-transactions-session-isolation-v1. Το αναμενόμενο 403 του αρνητικού foreign-store test εμφανίζεται ως διαγνωστικό log και το test περνά.
+
+## CI fixture adaptation — delegated sales overview
+
+Το αρχικό CI 11883 κατέγραψε `readShiftCashTransfers is not defined` σε τρεις δοκιμές `backoffice-staff-sales.test.js`: ο evaluator απομονώνει το πραγματικό route body και αφαιρεί imports, άρα έλειπαν οι νέες dependency injections. Η παραγωγική διαδρομή εισάγει σωστά τις υπηρεσίες και δεν άλλαξε. Το fixture εισάγει πλέον τις πραγματικές `readShiftCashTransfers` / `isShiftCashTransfer`, ελέγχει τα ακριβή company/store/activeSession SQL bindings και επιστρέφει συγκεκριμένη παραλαβή άλλου actor. Προστέθηκαν assertions ότι η delegated ανάγνωση δείχνει τη σωστή παραλαβή. Όλοι οι προϋπάρχοντες έλεγχοι read-only, pickers, owner reconciliation και late revocation παραμένουν.
+
+Node20 + isolated PG wrapper `cashcifix`, 9 suites (backoffice-staff-sales, shift-cash-transfer, shift-cash-transfer-ui, operator-cash-transfer, operator-cash-transfer-ui, backoffice-api-transfer-auth, store-shift-transactions-session-isolation-v1, operator-shift-mounted-revocation, operator-active-shift-payment-access): **21 PASS / 0 FAIL / 0 SKIP**. Αυτό είναι προσαρμογή test harness, όχι source workaround ή LAB PASS.
+
+## Integration review — διαχωρισμός owner reports
+
+Νεότερος έλεγχος βρήκε ότι οι 3 owner-transfer domains του `assistant-business-reports.js` διάβαζαν μόνο τους τύπους `TRANSFER_OUT`/`TRANSFER_AMOUNT` και επομένως θα απέδιδαν μεταφορά μεταξύ βαρδιών στον ιδιοκτήτη. Η SQL αποκλείει πλέον τα νέα `shift-cash-transfer-%` IDs **πριν το ORDER/LIMIT 501**, μόνο για `TRANSFERS_TO_OWNER`, `TRANSFERS_FROM_OWNER`, `TRANSFERS`. Τα PAYMENTS/SUPPLIER_PAYMENTS/EXPENSES και η υπόλοιπη AI συμπεριφορά διατηρούνται.
+
+Native regression στο `server/test/assistant-business-postgres.test.js`: 520 νεότερα paired OUT και 520 IN, παλιές owner OUT/IN, owner reports επιστρέφουν τις παλιές πραγματικές owner κινήσεις με 20,10 € ανά κατεύθυνση, χωρίς source-limit false result· οι πραγματικές πληρωμές μένουν 40,20 €. Snapshot πριν/μετά επιβεβαιώνει read-only συμπεριφορά. Node20 + isolated PG wrapper `cash`: **23 PASS / 0 FAIL / 0 SKIP** στις assistant-business-postgres/reports/period, assistant-transfer-numeric-filters και shift-cash-transfer σουίτες.
+
+Έλεγχος των υπόλοιπων type consumers: cash-control, store-transactions totals, old/new cash-transfer available balance, owner-cash-withdrawal available balance, owner-shifts force-close arithmetic και cash-automatic-audit είναι γενικοί υπολογισμοί βάρδιας και πρέπει να περιλαμβάνουν paired κινήσεις. Το cash-reconciliation `REFILL` είναι γενική ενίσχυση μετρητών χωρίς ισχυρισμό προέλευσης από ιδιοκτήτη. Οι owner-shifts report/UI έχουν γενικό τίτλο μεταφοράς, όχι owner-only report. Τα stock movement `TRANSFER_OUT` αφορούν άλλο πίνακα και δεν επηρεάζονται.
+
+Διορθώθηκαν επίσης δύο συγκεκριμένες ετικέτες παρουσίασης: StoreTransactionsPanel και kiosk-reports-audit διακρίνουν πλέον τα νέα paired IDs ως «Μετρητά προς άλλη βάρδια» / «Παραλαβή μετρητών από άλλη βάρδια». Κοινός read-only helper `shiftCashTransferLabel(id,type)` στο `shared/audit-readable.mjs` χρησιμοποιείται σε backend filtering/labels, readable audit, audit UI/CSV και ledger UI. Ο αρχικός ledger type/ID/amount και όλες οι παλιές owner ετικέτες διατηρούνται. Το νέο StoreShiftTransactionsModal ήδη διέκρινε άλλη βάρδια.
+
+Τελικό integration suite: **40 PASS / 0 FAIL / 0 SKIP**, Node20 + isolated PG wrapper `cash`, στις 8 σουίτες assistant-business-postgres/reports/period, assistant-transfer-numeric-filters, shift-cash-transfer, shift-cash-transfer-ui, audit-readable-day-ui και kiosk-reports-audit-v2. Πραγματικό mounted audit installer αποδίδει και εξάγει CSV με paired OUT/IN διακριτές ετικέτες μαζί με παλιά owner OUT· pure έλεγχος του πραγματικού compiled ledger label και readable audit διατηρεί raw στοιχεία και παλιά owner labels. Καμία αλλαγή σε cash arithmetic, reconciliation semantics ή γενική AI δρομολόγηση.
+
+## Νεότερη καταγραφή — υλοποίηση / AWAITING LAB
+
+Η ανάθεση δημοσιεύτηκε με #4492, πράσινο CI 11881, main `90b466ce7`. Η παρακάτω αρχική read-only καταγραφή διατηρείται ως ιστορικό. Με την εντολή συνέχισης του `/root` υλοποιήθηκε το cash scope στον κοινό κλάδο `feat/new-ideas-v2-implementation-20261204`, χωρίς ξεχωριστό commit ή παραγωγική πράξη από τον υποβοηθό.
+
+**Υλοποίηση:** νέο `POST /api/transactions/stores/:storeId/shift-cash-transfer` και υπηρεσία `server/src/lib/shift-cash-transfer.js`. Ατομικό ζεύγος `TRANSFER_OUT`/`TRANSFER_AMOUNT` σε μία DB συναλλαγή, deterministic request identity, ακριβής replay, έλεγχος υπολοίπου, κοινή εταιρεία/κατάστημα, ενεργές διαφορετικές βάρδιες και source δεμένη στο τρέχον terminal. Κλείδωμα και των δύο βαρδιών σε σταθερή σειρά. Δεν αλλάζει αρχικό ταμείο, πώληση, έξοδο ή απόθεμα. Το πραγματικό υπάρχον `TRANSFER_AMOUNT` δικαίωμα επανελέγχεται στο auth· η παλιά απαγόρευση operator→owner `IN` παραμένει.
+
+**Προβολή:** ο χειριστής επιλέγει Ιδιοκτήτη ή άλλη ενεργή βάρδια από τη φόρμα «Μεταφορά μετρητών». Η φόρμα και το timeline δείχνουν χωριστές παραλαβές/παραδόσεις με counterpart ταμείο/βάρδια, ποσό, χειριστή και χρόνο. Η minimal context προβολή επιτρέπει στον transfer-only χειριστή να δει τις μεταφορές της δικής του ενεργής βάρδιας χωρίς πρόσβαση στο γενικό ledger. Οι νέες παραλαβές άλλου χειριστή περιλαμβάνονται στην πλήρη active-session προβολή, όχι μόνο στις τελευταίες 80 κινήσεις. Μετά το πρώτο POST κλειδώνουν τα στοιχεία και η επανάληψη χρησιμοποιεί immutable ίδιο path/body/key, ώστε αβέβαιη απόκριση και αλλαγή προορισμού να μη δημιουργούν δεύτερη μεταφορά. Αλλαγή καταστήματος κρύβει το προηγούμενο context.
+
+**Αντιλογισμός:** η γενική μεμονωμένη ακύρωση αποκλείεται για τις paired εγγραφές, ώστε να μη μείνει μόνο η μία πλευρά. Η εφαρμογή εξηγεί ότι πραγματική επιστροφή γίνεται με νέα αντίστροφη μεταφορά ανάμεσα σε ενεργές βάρδιες. Η παλιά owner-transfer συμπεριφορά διατηρείται.
+
+**Έλεγχοι:** Node **20.20.2**, synthetic PostgreSQL cluster `cash` του wrapper `/tmp/mws-v2-test-pg/run-tests.mjs`: **15 PASS / 0 FAIL / 0 SKIP**, στις 8 σουίτες `shift-cash-transfer`, `shift-cash-transfer-ui`, `operator-cash-transfer`, `operator-cash-transfer-ui`, `backoffice-api-transfer-auth`, `store-shift-transactions-session-isolation-v1`, `operator-shift-mounted-revocation`, `operator-active-shift-payment-access`. Έγιναν πραγματικά isolated-PG tests για ζεύγη, διατήρηση συνολικών μετρητών, δύο παραλαβές από διαφορετικές βάρδιες, πραγματικό έξοδο χωριστά και αναμενόμενο υπόλοιπο, counterpart projection, tenant/store/terminal/closed isolation, concurrent overdraft, αντίστροφες μεταφορές χωρίς deadlock και exact replay μετά κλείσιμο. Mounted tests καλύπτουν επιλογή, παραλαβή άλλου actor, διπλό click, immutable retry, κλείδωμα στοιχείων, ανάκληση δικαιωμάτων και απόκρυψη παλιού store context. Δύο selectors παλιού regression test ενημερώθηκαν για το νέο γενικό menu label «Μεταφορά μετρητών», με όλους τους υπάρχοντες ελέγχους ανάκλησης διατηρημένους.
+
+Η πρώτη απόπειρα σύνδεσης σε DB από προηγούμενο exec απέτυχε λόγω χωριστού loopback namespace· διορθώθηκε με wrapper που ξεκινά DB και tests στην ίδια εκτέλεση. Μεταγενέστερο τοπικό typo στο fixture SQL διορθώθηκε πριν το τελικό 15/15. Τα παραπάνω δεν αποτελούν CI ή LAB PASS.
+
+**Απομένουν:** ενιαίο frontend build/full CI, code review, εγκατάσταση και έλεγχος ακριβούς revision από `/root`, ομαδοποιημένη LAB συνεδρία με baseline/after και πραγματική ορατότητα και στα δύο POS. PDF χειριστών μετά επιβεβαιωμένη κεντρική ενεργοποίηση. Δεν καταχωρίστηκε ποσό σε LAB ή πραγματικό κατάστημα και δεν άλλαξαν δικαιώματα.
+
+
 ## Κατάσταση
 
 Read-only design / baseline, 04/12/2026. Συντονισμός `/root`, υποεργασία `cash_transfer`. Δεν έγινε αλλαγή κώδικα, χρηματική καταχώριση, αλλαγή δικαιωμάτων ή LAB πράξη. Η δημοσίευση της κεντρικής ανάθεσης εκκρεμεί· δεν ξεκινά υλοποίηση πριν ολοκληρωθεί. Η νέα ροή είναι **NOT IMPLEMENTED / NOT TESTED LAB**.

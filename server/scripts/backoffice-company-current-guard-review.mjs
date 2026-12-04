@@ -24,6 +24,7 @@ for(const column of ['delegatorUserId','createdByUserId','grantedByUserId','revo
 add('MonthlyInventoryCaptureJob','MonthlyInventoryCaptureGrant',['grantId','companyId','storeId','lifecycleGeneration','purpose','purposeVersion'],['id','companyId','storeId','lifecycleGeneration','purpose','purposeVersion']);
 for(const row of operational.catalogue.constraints.filter(row=>row.kind==='f'))parse(row.table,row.definition);
 add('AutomaticReportSupplierComparisonConsent','AutomaticReportRecipient',['companyId','storeId','recipientId'],['companyId','storeId','recipientId']);
+for(const table of ['DispatchExchangeLink','DispatchStockPosting'])add(table,'DispatchNote',['noteId'],['id']);
 foreignKeys.sort((a,b)=>JSON.stringify(a).localeCompare(JSON.stringify(b)));
 const phaseRows=Object.fromEntries([['SOURCE',source],['TARGET',target]].map(([phase,manifest])=>[phase,{guardPlanHash:hash(manifest),guards:reviewLifecycleGuardDefinitions(manifest,{schema:'public',foreignKeys})}]));
 const variable=['table','name','mask','bodySha256','functionName'],defaults=row=>Object.fromEntries(Object.entries(row).filter(([key])=>!variable.includes(key))),guardDefaults=defaults(phaseRows.SOURCE.guards[0]);

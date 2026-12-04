@@ -62,3 +62,25 @@ test('native real printed ΤΜΧ proposal and confirm use piece cost while retai
  assert.equal(Number((await f.db.$queryRaw`SELECT "costPrice" FROM "Product"`)[0].costPrice),11);assert.equal((await f.db.$queryRaw`SELECT * FROM "StockMovement"`).length,0);
  }finally{await f.close()}
 });
+
+test('corrected barcode lookup is read-only and explicit existing selection persists correction without duplicate card or stock',{skip:!isolated()},async()=>{
+ const f=await fixture();try{
+  const firstPreview=await previewInvoiceProduct(f.db,user,'order','line','store');
+  const corrected='5201219000118';
+  const first=await confirmInvoiceProduct(f.db,user,'order','line',{...payload(firstPreview),barcode:corrected},learning);
+  await f.db.$executeRaw`INSERT INTO "PurchaseOrderLine"("id","orderId","supplierCode","description","detectedBarcode","quantity","unitCost","netAmount","exciseTotal","vatRate","grossAmount","invoiceUnit","stockUnitsPerInvoiceUnit","discount1","discount2","discount3","resolutionStatus") VALUES('correct-line','order','SUP2','Different printed description','5200000000001',1,1,1,0,13,1.13,'PIECE',1,0,0,0,'UNRESOLVED')`;
+  for(let i=0;i<13;i++){
+   await f.db.$executeRaw`INSERT INTO "Product"("id","companyId","name","unit","salePrice","active","vatRate","vatDepartmentId") VALUES (${`similar-${i}`},'company',${`Different printed description ${i}`},'PIECE',2,true,13,'vat13')`;
+   await f.db.$executeRaw`INSERT INTO "StoreProduct"("id","storeId","productId","salePrice","currentStock","active") VALUES (${`sp-similar-${i}`},'store',${`similar-${i}`},2,0,true)`;
+  }
+  const before=await snapshot(f.db);
+  const proposal=await previewInvoiceProduct(f.db,user,'order','correct-line','store',corrected);
+  assert.deepEqual(await snapshot(f.db),before);assert.equal(proposal.proposal.barcode,corrected);assert.equal(proposal.identities[0].id,first.productId);assert.equal(proposal.candidates[0].id,first.productId,'exact corrected barcode stays selectable ahead of more than twelve name suggestions');
+  await assert.rejects(()=>previewInvoiceProduct(f.db,user,'order','correct-line','store','bad barcode'));
+  await assert.rejects(()=>confirmInvoiceProduct(f.db,user,'order','correct-line',{...payload(proposal),barcode:corrected},learning),e=>e.status===409);assert.deepEqual(await snapshot(f.db),before);
+  const body={...payload(proposal),barcode:corrected,mode:'EXISTING',productId:first.productId};
+  const result=await confirmInvoiceProduct(f.db,user,'order','correct-line',body,learning);const repeated=await confirmInvoiceProduct(f.db,user,'order','correct-line',body,learning);assert.equal(repeated.idempotent,true);assert.equal(result.productId,first.productId);
+  const after=await snapshot(f.db);assert.deepEqual(after.Product,before.Product);assert.deepEqual(after.ProductBarcode,before.ProductBarcode);assert.deepEqual(after.StoreProduct,before.StoreProduct);assert.deepEqual(after.StockMovement,before.StockMovement);
+  const line=after.PurchaseOrderLine.find(x=>x.row.id==='correct-line').row;assert.equal(line.detectedBarcode,corrected);assert.equal(line.productId,first.productId);assert.equal(Number(line.netAmount),1);assert.equal(Number(line.grossAmount),1.13);assert.equal(line.description,'Different printed description');
+ }finally{await f.close()}
+});

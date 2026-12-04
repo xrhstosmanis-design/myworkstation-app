@@ -68,6 +68,14 @@ test('native audit extraction retains all original SQL, financial calculations a
   ['const description=withdrawalDescription||transferDescription||','const description=transferDescription||']
  ];
  for(const [addition,legacy]of withdrawalAdapters){assert.equal(body.split(addition).length,2,'only the exact reviewed withdrawal adapter is permitted');body=body.replace(addition,legacy);}
+ // The paired-shift feature adds the existing immutable row ID only to the
+ // two label call sites. Normalize exactly those calls; keep the complete old
+ // SQL/filter/financial body and its independently frozen digest unchanged.
+ const shiftLabelAdapters=[
+  ['greekAuditEventLabel(row.eventType,row.id).toLocaleLowerCase("el-GR").includes(eventTypeQuery)','greekAuditEventLabel(row.eventType).toLocaleLowerCase("el-GR").includes(eventTypeQuery)'],
+  ['eventLabel:greekAuditEventLabel(row.eventType,row.id)','eventLabel:greekAuditEventLabel(row.eventType)']
+ ];
+ for(const [addition,legacy]of shiftLabelAdapters){assert.equal(body.split(addition).length,2,'only the exact reviewed ID-aware label call is permitted');body=body.replace(addition,legacy);}
  assert.equal(createHash('sha256').update(body).digest('hex'),'41177f1b2306689c4dd74c22c4a5bc52fb9d369397e95d952c07128dcb4862e2');
  assert.match(source,/videoAccessAllowed:\(\)=>hasVideoAccess\(req\)/,'Owner video-access check remains at the original late return point');
 });

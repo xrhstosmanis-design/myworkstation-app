@@ -18,6 +18,7 @@ import { expenseReviewStatus } from "./expense-review-policy.js";
 import { ownerSupplierProofError, readBankDepositProofPdf, readSupplierProofPdf, supplierProofMismatch } from "./supplier-proof-pdf-check.js";
 
 import {recordCashTransfer} from "../lib/store-cash-transfer.js";
+import {recordShiftCashTransfer,isShiftCashTransfer,readShiftCashTransfers} from "../lib/shift-cash-transfer.js";
 import {canCorrectPayment,correctPaymentAmount,paymentCorrectionContext} from "../lib/payment-amount-correction.js";
 
 const router=Router();
@@ -1118,6 +1119,8 @@ router.get("/stores/:storeId/overview",route(async(req,res)=>{
       AND "type" IN ('SUPPLIER_PAYMENT','OTHER_EXPENSE')
     ORDER BY "occurredAt" DESC,"id" DESC
   `;
+  // Complete selected active-session transfers, including cash received from another operator.
+  const shiftTransfers=!openSession?[]:await readShiftCashTransfers(prisma,{companyId:req.user.companyId,storeId:store.id,sessionId:openSession.id});
   const recent=recentRows.map(row=>({...normalize(row),canCorrectAmount:canCorrectPayment(req.user,row,openRows.find(session=>session.id===row.sessionId)?{...openRows.find(session=>session.id===row.sessionId),status:"OPEN",companyId:req.user.companyId,storeId:store.id}:null,terminalPos)}));
   const myPayments=myPaymentRows.map(row=>({...normalize(row),canCorrectAmount:canCorrectPayment(req.user,row,{...openSession,status:"OPEN",companyId:req.user.companyId,storeId:store.id},terminalPos)}));
   const suppliers=req.user.staffAccess===true?[]:await prisma.$queryRaw`SELECT "id","name","taxId" FROM "Supplier" WHERE "companyId"=${req.user.companyId} AND "active"=true ORDER BY "name"`;
@@ -1140,6 +1143,7 @@ router.get("/stores/:storeId/overview",route(async(req,res)=>{
     store:{id:store.id,name:store.name},
     openSession,
     openSessions:openRows,
+    shiftTransfers:shiftTransfers.filter(isShiftCashTransfer).map(normalize),
     summary:totals(sessionRows),
     summaryBySession:Object.fromEntries(openRows.map(session=>[session.id,totals(sessionRows.filter(row=>row.sessionId===session.id))])),
     suppliers,
@@ -1155,7 +1159,10 @@ router.get("/stores/:storeId/cash-transfer/context",route(async(req,res)=>{
   const store=await ownedStore(req.params.storeId,req.user.companyId),terminalPos=await requestTerminal(req),operator=req.user?.tokenType==="STORE_OPERATOR";
   if(operator&&!req.user.permissions?.includes("TRANSFER_AMOUNT"))return res.status(403).json({error:"Δεν έχεις δικαίωμα Μεταφοράς ποσού."});
   const sessions=await prisma.$queryRaw`SELECT "id","terminalPos","shiftLabel" FROM "CashShiftSession" WHERE "companyId"=${req.user.companyId} AND "storeId"=${store.id} AND "status"='OPEN' AND (${!operator} OR "terminalPos"=${terminalPos}) ORDER BY "openedAt" DESC`;
-  res.json({openSessions:sessions,openSession:sessions.find(s=>s.terminalPos===terminalPos)||sessions[0]||null});
+  const destinationSessions=await prisma.$queryRaw`SELECT "id","terminalPos","shiftLabel" FROM "CashShiftSession" WHERE "companyId"=${req.user.companyId} AND "storeId"=${store.id} AND "status"='OPEN' ORDER BY "openedAt" DESC`;
+  const openSession=sessions.find(s=>s.terminalPos===terminalPos)||(!operator?sessions[0]:null)||null;
+  const shiftTransfers=!openSession?[]:await readShiftCashTransfers(prisma,{companyId:req.user.companyId,storeId:store.id,sessionId:openSession.id});
+  res.json({storeId:store.id,openSessions:sessions,destinationSessions,openSession,shiftTransfers:shiftTransfers.map(normalize)});
 }));
 
 router.post("/stores/:storeId/cash-transfer",route(async(req,res)=>{
@@ -1163,6 +1170,13 @@ router.post("/stores/:storeId/cash-transfer",route(async(req,res)=>{
   const store=await ownedStore(req.params.storeId,req.user.companyId),terminalPos=await requestTerminal(req);
   const result=await recordCashTransfer(prisma,{user:req.user,storeId:store.id,terminalPos,body:req.body});
   res.status(result.duplicate?200:201).json({ok:true,...result,transaction:normalize(result.transaction)});
+}));
+
+router.post("/stores/:storeId/shift-cash-transfer",route(async(req,res)=>{
+  assertStoreAccess(req,req.params.storeId);
+  const store=await ownedStore(req.params.storeId,req.user.companyId),terminalPos=await requestTerminal(req);
+  const result=await recordShiftCashTransfer(prisma,{user:req.user,storeId:store.id,terminalPos,body:req.body});
+  res.status(result.duplicate?200:201).json({ok:true,...result,transactions:result.transactions.map(normalize)});
 }));
 
 router.get("/stores/:storeId/pending-invoices",route(async(req,res)=>{
@@ -1386,6 +1400,7 @@ router.post("/:transactionId/reverse",route(async(req,res)=>{
   const transaction=found[0];
   if(!transaction)return res.status(404).json({error:"Δεν βρέθηκε συναλλαγή."});
   assertStoreAccess(req,transaction.storeId);
+  if(isShiftCashTransfer(transaction))return res.status(409).json({error:"Η μεταφορά συνδέει δύο βάρδιες και δεν ακυρώνεται μεμονωμένα. Για επιστροφή μετρητών καταχώρισε νέα αντίστροφη μεταφορά μεταξύ των ενεργών βαρδιών."});
   if(transaction.reversedAt)return res.status(409).json({error:"Η συναλλαγή έχει ήδη ακυρωθεί."});
   const actorName=req.user.fullName||"Χρήστης";
   const rows=await prisma.$transaction(async tx=>{

@@ -1,3 +1,4 @@
+import {partnerCapabilities} from '../../../shared/backoffice-partner.mjs';
 import CompanyReadDelegationCeiling from './backoffice/CompanyReadDelegationCeiling.jsx';
 import {delegatedReadOptions,readDelegationRight} from './backoffice/StaffReadDelegation.jsx';
 import {POS_MENU_PERMISSIONS,POS_PERMISSIONS} from '../../../shared/pos-operator-permissions.mjs';
@@ -65,22 +66,22 @@ export default function BackofficeStaffAdmin({api,workforceEmployeeId,legacyMain
     finally{saving.current=false;setBusy(false)}
   };
   const open=account=>{setCeilingAccount(null);formApi.current=api;setCompanyCapabilities(Array.isArray(account?.companyCapabilities)?[...account.companyCapabilities]:[]);setEdit(account||{id:null,active:true});setGrants((account?.grants||[]).map(({storeId,profile,capabilities,posPermissionCeiling,backofficeReadDelegationCeiling})=>({storeId,profile,capabilities,...(canEditPosPermissionCeiling&&posPermissionCeiling!==undefined?{posPermissionCeiling}:{}),...(canEditReadDelegationCeiling&&Array.isArray(backofficeReadDelegationCeiling)?{backofficeReadDelegationCeiling}:{})})));setError('');setMessage('')};
-  const toggleStore=(storeId,on)=>setGrants(rows=>on?[...rows,{storeId,profile:'STOCKTAKER',capabilities:[]}]:rows.filter(r=>r.storeId!==storeId));
+  const toggleStore=(storeId,on)=>setGrants(rows=>on?[...rows,rows.some(row=>row.profile==='PARTNER')?{storeId,profile:'PARTNER',capabilities:[...partnerCapabilities]}:{storeId,profile:'STOCKTAKER',capabilities:[]}]:rows.filter(r=>r.storeId!==storeId));
   const setPosCeiling=(storeId,ceiling)=>setGrants(rows=>rows.map(row=>
     row.storeId===storeId?{...row,posPermissionCeiling:ceiling}:row));
-  const changeProfile=(storeId,profile)=>setGrants(rows=>rows.map(r=>r.storeId===storeId?{...r,profile}:r));
+  const changeProfile=(storeId,profile)=>{if(profile==='PARTNER')setCompanyCapabilities([]);setGrants(rows=>rows.map(r=>profile==='PARTNER'?{...r,profile,capabilities:[...partnerCapabilities]}:r.storeId===storeId?{...r,profile}:r))};
   const applyProfile=storeId=>setGrants(rows=>rows.map(r=>r.storeId===storeId?{...r,capabilities:[...staffProfiles[r.profile].capabilities]}:r));
   const selectStoreCapabilities=(storeId,capabilities)=>setGrants(rows=>rows.map(row=>
-    row.storeId===storeId?{...row,capabilities:[...capabilities]}:row));
+    row.storeId===storeId?{...row,capabilities:capabilities.filter(key=>row.profile!=='PARTNER'||partnerCapabilities.includes(key))}:row));
   const toggleCapability=(storeId,cap,on)=>setGrants(rows=>rows.map(r=>{
-    if(r.storeId!==storeId)return r;
+    if(r.storeId!==storeId||r.profile==='PARTNER'&&!partnerCapabilities.includes(cap))return r;
     return {...r,capabilities:changeStaffCapability(r.capabilities,cap,on)};
   }));
   const save=async e=>{
     e.preventDefault();if(saving.current||formApi.current!==api||currentApi.current!==api)return;saving.current=true;setBusy(true);setError('');setMessage('');
     const form=e.currentTarget,f=new FormData(form),password=String(f.get('password')||''),pin=String(f.get('pin')||'');
     const body=edit.id?{expectedRevision:edit.revision,active:f.get('active')==='on',grants,...(password?{password}:{}),...(pin?{pin}:{})}
-      :{username:f.get('username'),...(workforcePath?{}:{fullName:f.get('fullName')}),...(password?{password}:{}),pin,grants};
+      :{username:f.get('username'),...(workforcePath?{}:{fullName:f.get('fullName')}),...(password?{password}:{}),...(pin?{pin}:{}),grants};
     if(companySupported&&(!edit.id||validStaffCompanyCapabilities(edit.companyCapabilities)))body.companyCapabilities=[...companyCapabilities];
     try{
       const path=edit.id?`/api/backoffice-staff/admin/accounts/${encodeURIComponent(edit.id)}`:workforcePath?`${workforcePath}/account`:'/api/backoffice-staff/admin/accounts';
@@ -123,12 +124,12 @@ export default function BackofficeStaffAdmin({api,workforceEmployeeId,legacyMain
     {data&&<><ul className="staff-accounts">{data.accounts.map(a=><li key={a.id}><b>{a.fullName}</b> · {a.username} · {a.active?'Ενεργός':'Ανενεργός'}<span>{a.grants.length} καταστήματα</span><button type="button" disabled={busy} onClick={()=>open(a)}>Δικαιώματα / Απενεργοποίηση</button>{companySupported&&canEditReadDelegationCeiling&&<button type="button" disabled={busy} onClick={()=>{setEdit(null);setCeilingAccount(a);setMessage('')}}>Όριο εταιρικής επανεκχώρησης</button>}</li>)}</ul>{!data.accounts.length&&<p>Δεν έχουν δημιουργηθεί προσωπικές προσβάσεις.</p>}</>}
     {ceilingAccount&&data&&companySupported&&canEditReadDelegationCeiling&&<CompanyReadDelegationCeiling key={JSON.stringify([data.companyId,ceilingAccount.id])} api={api} companyId={data.companyId} account={ceilingAccount} onClose={()=>setCeilingAccount(null)} onSaved={()=>{setCeilingAccount(null);setMessage('Αποθηκεύτηκε το όριο εταιρικής επανεκχώρησης.');load()}}/>}
     {edit&&data&&formApi.current===api&&<form key={edit.id||'new'} onSubmit={save} autoComplete="off"><h3>{edit.id?`${edit.fullName} · ${edit.username}`:'Νέος λογαριασμός'}</h3>
-      {!edit.id&&<>{!workforcePath&&<label>Ονοματεπώνυμο<input name="fullName" required minLength={2} maxLength={180}/></label>}<label>{workforcePath?'Όνομα χρήστη':'Username'}<input name="username" required pattern="[a-zA-Z0-9][a-zA-Z0-9._-]{2,79}" minLength={3} maxLength={80} autoComplete="off"/></label></>}
-      <label>{edit.id?'Νέος κωδικός (προαιρετικά)':'Προσωπικός κωδικός (προαιρετικά)'}<input name="password" type="password" autoComplete="new-password" minLength={10} maxLength={100}/></label>
-      <label>{edit.id?'Νέο PIN (προαιρετικά)':'Προσωπικό PIN, 4–12 ψηφία'}<input name="pin" type="password" inputMode="numeric" autoComplete="new-password" required={!edit.id} pattern="[0-9]{4,12}"/></label>
-      {!edit.id&&<p>Για απλή είσοδο αρκούν το username και το PIN. Ο ξεχωριστός κωδικός είναι προαιρετικός.</p>}
+      {!edit.id&&<>{!workforcePath&&<label>Ονοματεπώνυμο<input name="fullName" required minLength={2} maxLength={180}/></label>}<label>{workforcePath?'Όνομα χρήστη':'Username ή email συνέταιρου'}<input name="username" required minLength={3} maxLength={254} autoComplete="off"/></label></>}
+      <label>{edit.id?'Νέος κωδικός (προαιρετικά)':'Προσωπικός κωδικός (προαιρετικά)'}<input name="password" type="password" autoComplete="new-password" required={!edit.id&&grants.some(grant=>grant.profile==='PARTNER')} minLength={10} maxLength={100}/></label>
+      <label>{edit.id?'Νέο PIN (προαιρετικά)':'Προσωπικό PIN, 4–12 ψηφία'}<input name="pin" type="password" inputMode="numeric" autoComplete="new-password" required={!edit.id&&!grants.some(grant=>grant.profile==='PARTNER')} pattern="[0-9]{4,12}"/></label>
+      {!edit.id&&<p>Για το προσωπικό αρκούν username και PIN. Ο συνέταιρος χρησιμοποιεί το email του και προσωπικό κωδικό, με προβολές μόνο στα επιλεγμένα καταστήματα.</p>}
       {edit.id&&<label className="staff-check"><input name="active" type="checkbox" defaultChecked={edit.active}/>Ενεργός λογαριασμός</label>}
-      {companySupported&&(!edit.id||validStaffCompanyCapabilities(edit.companyCapabilities))&&<fieldset disabled={busy}><legend>Εταιρικά δικαιώματα</legend><p>Επίλεξε χωριστά τις προβολές και τις ενέργειες που επιτρέπονται σε ολόκληρη την εταιρεία.</p>
+      {companySupported&&!grants.some(grant=>grant.profile==='PARTNER')&&(!edit.id||validStaffCompanyCapabilities(edit.companyCapabilities))&&<fieldset disabled={busy}><legend>Εταιρικά δικαιώματα</legend><p>Επίλεξε χωριστά τις προβολές και τις ενέργειες που επιτρέπονται σε ολόκληρη την εταιρεία.</p>
         <div className="staff-actions" aria-label="Μαζική επιλογή εταιρικών δικαιωμάτων">
           <button type="button" disabled={capabilitiesMatch(staffCompanyCapabilities,companyCapabilities)} onClick={()=>setCompanyCapabilities([...staffCompanyCapabilities])}>Όλα τα διαθέσιμα εταιρικά δικαιώματα</button>
           <button type="button" disabled={!companyCapabilities.length} onClick={()=>setCompanyCapabilities([])}>Καθαρισμός εταιρικών επιλογών</button>
@@ -164,7 +165,7 @@ export default function BackofficeStaffAdmin({api,workforceEmployeeId,legacyMain
                 {staffPermissionSections.map(section=><fieldset key={section.key}>
                   <legend>{section.label}</legend>
                   {section.actions.map(action=><label key={action.key} className="staff-check">
-                    <input type="checkbox" aria-label={`${store.name}: ${section.label} — ${action.label}`} checked={grant.capabilities.includes(action.key)} onChange={e=>toggleCapability(store.id,action.key,e.target.checked)}/>
+                    <input type="checkbox" disabled={grant.profile==='PARTNER'&&!partnerCapabilities.includes(action.key)} aria-label={`${store.name}: ${section.label} — ${action.label}`} checked={grant.capabilities.includes(action.key)} onChange={e=>toggleCapability(store.id,action.key,e.target.checked)}/>
                     <span><b>{action.label}</b><small>{action.description}</small></span>
                   </label>)}
                 </fieldset>)}

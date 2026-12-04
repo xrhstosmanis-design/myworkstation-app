@@ -180,7 +180,7 @@ export function createBackofficeStaffRouter({db,authenticate,issueSession,reposi
   router.get('/me',async(req,res)=>{try{
     const account=await liveStaff(db,req.user);
     const companyInstalled=await isBackofficeCompanyInstalled(db);
-    const companyCapabilities=companyInstalled?await readStaffCompanyPolicy(db,account.userId,account.companyId):undefined;
+    const companyCapabilities=companyInstalled?(account.partnerAccess===true?[]:await readStaffCompanyPolicy(db,account.userId,account.companyId)):undefined;
     const stores=await db.$queryRaw`SELECT s."id",s."name",g."profile",g."capabilities",g."revision" FROM "BackofficeStaffGrant" g JOIN "Store" s ON s."id"=g."storeId" AND s."companyId"=g."companyId" WHERE g."userId"=${req.user.id} AND g."companyId"=${req.user.companyId} AND g."active"=true AND s."active"=true ORDER BY s."name" LIMIT 101`;
     if(stores.length>100)throw staffError(503,'STAFF_LIMIT','Υπάρχουν περισσότερα καταστήματα από το επιτρεπόμενο όριο.');
     const after=await liveStaff(db,req.user);
