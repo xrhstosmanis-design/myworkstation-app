@@ -507,7 +507,10 @@ async function prefillReviewDraft(tx,row,job,companyId,storeId,orderId,supplierI
     WHERE m."companyId"=${companyId} AND m."supplierId"=${supplierId}
       AND m."supplierItemCode"=ANY(${supplierCodes}::text[]) AND m."confirmedAt" IS NOT NULL` : [];
   const [auditTable] = supplierId && supplierCodes.length ? await tx.$queryRaw`
-    SELECT to_regclass('"StoreOperatorAudit"') IS NOT NULL AS "available"` : [];
+    SELECT EXISTS (
+      SELECT 1 FROM pg_attribute
+      WHERE attrelid=to_regclass('"StoreOperatorAudit"') AND attname='createdAt' AND NOT attisdropped
+    ) AS "available"` : [];
   const storeMappings = auditTable?.available ? await tx.$queryRaw`
     SELECT DISTINCT ON (a."details"->'after'->>'supplierCode')
       a."details"->'after'->>'supplierCode' AS "supplierItemCode",
