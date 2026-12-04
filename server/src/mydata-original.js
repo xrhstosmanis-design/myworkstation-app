@@ -190,7 +190,13 @@ async function downloadOriginalPdf(row,fetcher,reader,signal,identityReader){
   const sourceUrl = new URL(url);
   const primer = sourceUrl.hostname === "mydata.primer.gr";
   const options = {redirect:"error",signal,headers:{Accept:"application/pdf"}};
-  let response = await fetcher(url, primer ? {...options,redirect:"manual"} : options);
+  let response;
+  try {
+    response = await fetcher(url, primer ? {...options,redirect:"manual"} : options);
+  } catch (cause) {
+    if (signal.aborted || cause?.name === "TimeoutError" || Number.isInteger(cause?.status)) throw cause;
+    throw Object.assign(error("Απέτυχε η επικοινωνία με τον πάροχο."), {originalStage:"transport"});
+  }
   if (primer && response.status === 301) {
     const expected = `https://mydata-backend.primer.gr/invoice${sourceUrl.pathname}`;
     await response.body?.cancel();
@@ -199,7 +205,11 @@ async function downloadOriginalPdf(row,fetcher,reader,signal,identityReader){
     }
     response = await fetcher(expected, options);
   }
-  if(!response.ok||!/^application\/pdf\b/i.test(response.headers.get("content-type")||""))throw error("Ο πάροχος δεν επέστρεψε πρωτότυπο PDF.");
+  if(!response.ok||!/^application\/pdf\b/i.test(response.headers.get("content-type")||"")){
+    throw Object.assign(error("Ο πάροχος δεν επέστρεψε πρωτότυπο PDF."), {
+      originalStage:response.ok?"content_type":"http", originalHttpStatus:response.status,
+    });
+  }
   const max=3400000;
   if(Number(response.headers.get("content-length"))>max)throw error("Το PDF υπερβαίνει τα 3,4 MB.");
   const chunks=[];let size=0;
@@ -210,7 +220,7 @@ async function downloadOriginalPdf(row,fetcher,reader,signal,identityReader){
   signal.throwIfAborted();
   const checksum=crypto.createHash("sha256").update(bytes).digest("hex");
   try{verifyOriginalText(text,row)}catch(cause){
-    if(!canReadIdentityHeader(url,text,pageCount,row))throw cause;
+    if(!canReadIdentityHeader(url,text,pageCount,row))throw Object.assign(cause,{originalStage:"identity"});
     // Expected identity fields never enter OCR generation. Only the same PDF
     // bytes and cancellation signal cross the isolated local reader boundary.
     const header=await identityReader(bytes,pageCount===1?{signal}:{signal,expectedPageCount:pageCount});
