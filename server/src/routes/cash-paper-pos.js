@@ -1,3 +1,4 @@
+import {posCashPapersEnabled} from '../services/cash-paper-pos-submission.js';
 import {Router} from 'express';
 import {prisma} from '../prisma.js';
 import {companyModuleState,effectiveModuleEnabled} from '../middleware/module-access.js';
@@ -39,7 +40,7 @@ async function authorize(req){
 
 const handler=action=>async(req,res)=>{
   res.setHeader('Cache-Control','private, no-store');
-  if(process.env.POS_CASH_PAPERS_ENABLED!=='true')return res.status(404).json({available:false});
+  if(!posCashPapersEnabled(req.params.storeId))return res.status(404).json({available:false});
   try{
     const context=await authorize(req);
     return res.json(await action(req,context));

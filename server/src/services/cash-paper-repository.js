@@ -1,3 +1,4 @@
+import {posCashPapersEnabled} from './cash-paper-pos-submission.js';
 import {readLifecycleGeneration,assertLifecycleMutation} from './store-lifecycle-generation.js';
 import {CASH_PAPER_ENTITY,paperKey,paperRereadKey,intentId,completionId,paperError,validatePaperSource,normalizePaper} from './cash-paper-contract.js';
 
@@ -48,7 +49,7 @@ export function createCashPaperRepository(db){
   }
   async function source(tx,scope,messageId,checksum){
     if(messageId.startsWith('pos-cash-paper:')){
-      if(process.env.POS_CASH_PAPERS_ENABLED!=='true')throw paperError('CASH_PAPER_NOT_FOUND',404);
+      if(!posCashPapersEnabled(scope.storeId))throw paperError('CASH_PAPER_NOT_FOUND',404);
       const [row]=await tx.$queryRaw`
         SELECT p."id",s."companyId",s."storeId",p."filename" AS "attachmentName",p."mimeType" AS "attachmentMimeType",
           octet_length(p."data") AS "attachmentSize",p."checksum" AS "attachmentChecksum",p."data"

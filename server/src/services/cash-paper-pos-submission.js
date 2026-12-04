@@ -3,6 +3,11 @@ import {z} from 'zod';
 import {assertLifecycleMutation} from './store-lifecycle-generation.js';
 import {paperError,validatePaperSource} from './cash-paper-contract.js';
 
+export function posCashPapersEnabled(storeId,env=process.env){
+  if(env.POS_CASH_PAPERS_ENABLED!=='true'||!storeId)return false;
+  return String(env.POS_CASH_PAPERS_STORE_IDS??'').split(',').some(id=>id.trim()===storeId);
+}
+
 const maxBytes=3*1024*1024;
 const requestSchema=z.object({
   cashDay:z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
@@ -78,7 +83,7 @@ export function savePosCashPaperSubmission(db,scope,actorId,{cashDay,attachments
 }
 
 export async function discoverPosCashPapers(db,scope,cashDay,{env=process.env,before=null}={}){
-  if(env.POS_CASH_PAPERS_ENABLED!=='true'||!cashDay)return null;
+  if(!posCashPapersEnabled(scope.storeId,env)||!cashDay)return null;
   const submission=await readPosCashPaperSubmission(db,scope,cashDay);
   if(!submission||before&&new Date(submission.createdAt)>=before)return null;
   return {status:'AWAITING_READING',discoveryScope:'POS_DAILY_SUBMISSION',documentAssociation:'UNVERIFIED',readOnly:true,

@@ -6,7 +6,7 @@ const scope={companyId:'company',storeId:'store',generation:'3'};
 const cashDay='2026-12-02';
 const jpeg={filename:'notebook.jpg',mimeType:'image/jpeg',data:'/9j/2Q=='};
 const input={cashDay,generation:'3',photos:[jpeg]};
-const enable={env:{POS_CASH_PAPERS_ENABLED:'true'}};
+const enable={env:{POS_CASH_PAPERS_ENABLED:'true',POS_CASH_PAPERS_STORE_IDS:'store'}};
 
 test('accepts only scoped canonical image inputs for the selected cash day',()=>{
   const parsed=parsePosCashPapers(scope,input,cashDay);
@@ -31,6 +31,8 @@ test('exposes finalized POS metadata only for the selected generation, date and 
     return [{id:'submission',createdAt,messageId:'pos-cash-paper:one',filename:'notebook.jpg',mimeType:'image/jpeg',checksum:'a'.repeat(64),sizeBytes:4}];
   }};
   assert.equal(await discoverPosCashPapers(db,scope,cashDay,{env:{}}),null);
+  assert.equal(await discoverPosCashPapers(db,scope,cashDay,{env:{POS_CASH_PAPERS_ENABLED:'true'}}),null);
+  assert.equal(await discoverPosCashPapers(db,{...scope,storeId:'another-store'},cashDay,enable),null);
   assert.equal(reads,0);
   assert.equal(await discoverPosCashPapers(db,scope,cashDay,{...enable,before:createdAt}),null);
   const discovered=await discoverPosCashPapers(db,scope,cashDay,{...enable,before:new Date('2026-12-03T06:00:00Z')});

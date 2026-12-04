@@ -1,3 +1,4 @@
+import {posCashPapersEnabled} from '../services/cash-paper-pos-submission.js';
 import {walletActivityFromRequest} from '../services/ai-wallet-activity.js';
 import {Router} from 'express';
 import {prisma} from '../prisma.js';
@@ -51,7 +52,7 @@ export function createCashPaperRouter({db=prisma,provider=createCashPaperProvide
     res.setHeader('Cache-Control','private, no-store');res.json(result);
   }catch(error){errorResponse(res,error);}});
   router.get('/stores/:storeId/pos-submission',async(req,res)=>{try{
-    if(process.env.POS_CASH_PAPERS_ENABLED!=='true')throw paperError('CASH_PAPER_NOT_FOUND',404);
+    if(!posCashPapersEnabled(req.params.storeId))throw paperError('CASH_PAPER_NOT_FOUND',404);
     const {scope}=await authorize(db,req.user,req.params.storeId,{pos:true});scope.generation=await repository.generation(scope);
     res.setHeader('Cache-Control','private, no-store');
     const cashDay=req.query.cashDay;
