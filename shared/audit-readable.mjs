@@ -1,5 +1,10 @@
 // Read-only presentation. Original ledger values and identifiers are preserved.
 export const auditExtraLabels={POS_TRANSFER_CREDIT_CREATED:"Διακίνηση επί πιστώσει",POS_TRANSFER_STOCK_RECEIVED:"Παραλαβή εσωτερικής διακίνησης",POS_TRANSFER_SETTLED:"Εξόφληση εσωτερικής διακίνησης",POS_TRANSFER_CASH_RECEIVED:"Είσπραξη μετρητών διακίνησης",POS_TRANSFER_PDF_ACCEPTED:"Αποδοχή email διακίνησης με PDF",STOCK_SALE:"Έξοδος αποθέματος από πώληση",STOCK_PURCHASE:"Παραλαβή αποθέματος από τιμολόγιο",STOCK_RETURN:"Επιστροφή στο απόθεμα",STOCK_RETURN_IN:"Επιστροφή στο απόθεμα",STOCK_RETURN_OUT:"Επιστροφή αποθέματος",STOCK_TRANSFER_IN:"Παραλαβή μεταφοράς αποθέματος",STOCK_TRANSFER_OUT:"Αποστολή μεταφοράς αποθέματος",STOCK_INITIAL:"Αρχικό απόθεμα",STOCK_OPENING:"Αρχικό απόθεμα",STOCK_ADJUSTMENT:"Διόρθωση αποθέματος",STOCK_PRODUCTION:"Παραγωγή προϊόντος",STOCK_CONSUMPTION:"Κατανάλωση αποθέματος"};
+// New paired shift transfers retain ledger types but have a distinct cash counterparty.
+export function shiftCashTransferLabel(id,type){
+ if(!/^shift-cash-transfer-[a-f0-9]{64}-(out|in)$/.test(String(id||"")))return null;
+ return type==='TRANSFER_OUT'?"Μετρητά προς άλλη βάρδια":type==='TRANSFER_AMOUNT'?"Παραλαβή μετρητών από άλλη βάρδια":null;
+}
 const has=v=>v!==null&&v!==undefined&&v!==""&&Number.isFinite(Number(v));
 const money=v=>Number(v).toLocaleString("el-GR",{style:"currency",currency:"EUR"});
 const number=v=>Number(v).toLocaleString("el-GR",{maximumFractionDigits:4});
@@ -9,7 +14,7 @@ export function auditBusinessText(value){return String(value??"").replace(uuid,"
 export function auditActorName(row){const name=String(row.actorName||"").trim();return name&&!name.match(uuid)&&!name.match(opaque)?name:"Δεν καταγράφηκε όνομα χειριστή";}
 export function auditReadableRecord(row){
  const d=row.financialDetails&&typeof row.financialDetails==="object"?row.financialDetails:{};
- const label=auditExtraLabels[row.eventType]||(/[Α-Ωα-ω]/.test(row.eventLabel||"")?row.eventLabel:"Άλλη καταγεγραμμένη κίνηση");
+ const label=shiftCashTransferLabel(row.id,row.eventType)||auditExtraLabels[row.eventType]||(/[Α-Ωα-ω]/.test(row.eventLabel||"")?row.eventLabel:"Άλλη καταγεγραμμένη κίνηση");
  const lines=Array.isArray(row.saleItems)?row.saleItems:Array.isArray(d.items)?d.items:[];
  const lineText=lines.map(l=>{const name=l.description||l.productName||l.name||"Δεν καταγράφηκε όνομα είδους",q=l.quantity,price=l.unitPrice??l.price,total=l.lineTotal??l.amount;return [name,has(q)?"Ποσότητα "+number(q):"",has(price)?"Τιμή "+money(price):"",has(total)?"Αξία "+money(total):"",has(l.discount)&&Number(l.discount)!==0?"Έκπτωση "+money(l.discount):""].filter(Boolean).join(" · ")}).join("\n");
  const stock=row.sourceType==="StockMovement",product=d.productName||d.name,qty=d.newQuantity??d.quantity,reason=d.reason||d.note||row.reversalReason||"";

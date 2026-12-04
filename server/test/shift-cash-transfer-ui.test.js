@@ -38,3 +38,15 @@ test("mounted shift transfer selects another active shift, shows incoming cash a
 
   } finally { await act(async () => root.unmount()); dom.window.close(); for (const key of keys) { const descriptor = previous.get(key); if (descriptor) Object.defineProperty(globalThis, key, descriptor); else delete globalThis[key]; } }
 });
+
+test("actual ledger and readable audit labels distinguish internal cash while retaining owner labels",async()=>{
+ const compiled=await build({entryPoints:[fileURLToPath(new URL("../../client/src/components/store/StoreTransactionsPanel.jsx",import.meta.url))],bundle:true,write:false,format:"cjs",platform:"node",external:["react","react-dom","react/jsx-runtime"],loader:{".css":"empty"}}),module={exports:{}};
+ new Function("require","module","exports",compiled.outputFiles[0].text)(createRequire(import.meta.url),module,module.exports);
+ const label=module.exports.storeTransactionLabel,{auditReadableRecord}=await import("../../shared/audit-readable.mjs");
+ const out=`shift-cash-transfer-${"a".repeat(64)}-out`,incoming=`shift-cash-transfer-${"a".repeat(64)}-in`;
+ assert.equal(label("TRANSFER_OUT",out),"Μετρητά προς άλλη βάρδια");assert.equal(label("TRANSFER_AMOUNT",incoming),"Παραλαβή μετρητών από άλλη βάρδια");
+ assert.equal(label("TRANSFER_OUT","cash-transfer-existing"),"Μετρητά προς Ιδιοκτήτη");assert.equal(label("TRANSFER_OUT"),"Μετρητά προς Ιδιοκτήτη");
+ const original={id:out,eventType:"TRANSFER_OUT",eventLabel:"Μετρητά προς Ιδιοκτήτη",amount:30,description:"Καταχωρισμένη μεταφορά"};
+ const shown=auditReadableRecord(original);assert.equal(shown.eventLabel,"Μετρητά προς άλλη βάρδια");assert.equal(shown.eventType,"TRANSFER_OUT");assert.equal(shown.amount,30);assert.equal(shown.id,out);assert.equal(original.eventLabel,"Μετρητά προς Ιδιοκτήτη");
+ assert.equal(auditReadableRecord({...original,id:"old-owner-transfer"}).eventLabel,"Μετρητά προς Ιδιοκτήτη");
+});

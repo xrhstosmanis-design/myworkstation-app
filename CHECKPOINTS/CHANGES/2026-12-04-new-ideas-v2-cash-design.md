@@ -1,5 +1,17 @@
 # Νέες ιδέες ν2 — μεταφορά μετρητών ενεργών βαρδιών
 
+## Integration review — διαχωρισμός owner reports
+
+Νεότερος έλεγχος βρήκε ότι οι 3 owner-transfer domains του `assistant-business-reports.js` διάβαζαν μόνο τους τύπους `TRANSFER_OUT`/`TRANSFER_AMOUNT` και επομένως θα απέδιδαν μεταφορά μεταξύ βαρδιών στον ιδιοκτήτη. Η SQL αποκλείει πλέον τα νέα `shift-cash-transfer-%` IDs **πριν το ORDER/LIMIT 501**, μόνο για `TRANSFERS_TO_OWNER`, `TRANSFERS_FROM_OWNER`, `TRANSFERS`. Τα PAYMENTS/SUPPLIER_PAYMENTS/EXPENSES και η υπόλοιπη AI συμπεριφορά διατηρούνται.
+
+Native regression στο `server/test/assistant-business-postgres.test.js`: 520 νεότερα paired OUT και 520 IN, παλιές owner OUT/IN, owner reports επιστρέφουν τις παλιές πραγματικές owner κινήσεις με 20,10 € ανά κατεύθυνση, χωρίς source-limit false result· οι πραγματικές πληρωμές μένουν 40,20 €. Snapshot πριν/μετά επιβεβαιώνει read-only συμπεριφορά. Node20 + isolated PG wrapper `cash`: **23 PASS / 0 FAIL / 0 SKIP** στις assistant-business-postgres/reports/period, assistant-transfer-numeric-filters και shift-cash-transfer σουίτες.
+
+Έλεγχος των υπόλοιπων type consumers: cash-control, store-transactions totals, old/new cash-transfer available balance, owner-cash-withdrawal available balance, owner-shifts force-close arithmetic και cash-automatic-audit είναι γενικοί υπολογισμοί βάρδιας και πρέπει να περιλαμβάνουν paired κινήσεις. Το cash-reconciliation `REFILL` είναι γενική ενίσχυση μετρητών χωρίς ισχυρισμό προέλευσης από ιδιοκτήτη. Οι owner-shifts report/UI έχουν γενικό τίτλο μεταφοράς, όχι owner-only report. Τα stock movement `TRANSFER_OUT` αφορούν άλλο πίνακα και δεν επηρεάζονται.
+
+Διορθώθηκαν επίσης δύο συγκεκριμένες ετικέτες παρουσίασης: StoreTransactionsPanel και kiosk-reports-audit διακρίνουν πλέον τα νέα paired IDs ως «Μετρητά προς άλλη βάρδια» / «Παραλαβή μετρητών από άλλη βάρδια». Κοινός read-only helper `shiftCashTransferLabel(id,type)` στο `shared/audit-readable.mjs` χρησιμοποιείται σε backend filtering/labels, readable audit, audit UI/CSV και ledger UI. Ο αρχικός ledger type/ID/amount και όλες οι παλιές owner ετικέτες διατηρούνται. Το νέο StoreShiftTransactionsModal ήδη διέκρινε άλλη βάρδια.
+
+Τελικό integration suite: **40 PASS / 0 FAIL / 0 SKIP**, Node20 + isolated PG wrapper `cash`, στις 8 σουίτες assistant-business-postgres/reports/period, assistant-transfer-numeric-filters, shift-cash-transfer, shift-cash-transfer-ui, audit-readable-day-ui και kiosk-reports-audit-v2. Πραγματικό mounted audit installer αποδίδει και εξάγει CSV με paired OUT/IN διακριτές ετικέτες μαζί με παλιά owner OUT· pure έλεγχος του πραγματικού compiled ledger label και readable audit διατηρεί raw στοιχεία και παλιά owner labels. Καμία αλλαγή σε cash arithmetic, reconciliation semantics ή γενική AI δρομολόγηση.
+
 ## Νεότερη καταγραφή — υλοποίηση / AWAITING LAB
 
 Η ανάθεση δημοσιεύτηκε με #4492, πράσινο CI 11881, main `90b466ce7`. Η παρακάτω αρχική read-only καταγραφή διατηρείται ως ιστορικό. Με την εντολή συνέχισης του `/root` υλοποιήθηκε το cash scope στον κοινό κλάδο `feat/new-ideas-v2-implementation-20261204`, χωρίς ξεχωριστό commit ή παραγωγική πράξη από τον υποβοηθό.
