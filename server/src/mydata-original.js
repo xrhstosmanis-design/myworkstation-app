@@ -57,7 +57,8 @@ const megasoftOriginalUrl = new RegExp("^https://" + megasoftOriginalLink + "$")
 // PostgreSQL ARE syntax, with host and paths anchored inside the XML value.
 export const panormouOriginalStoreId = "cmwqvuxrx001is8g4uqlyzwg2";
 
-export function providerOriginalRecoveryLinkPattern({includeExistingImpact = false, includePanormouNovemberEpsilon = false, includeOneSign = false, storeId} = {}) {
+export function providerOriginalRecoveryLinkPattern({includeExistingImpact = false, includePanormouNovemberEpsilon = false, includeOneSign = false, includeCentralFormats = false, megasoftOnly = false, storeId} = {}) {
+  if (megasoftOnly) return originalRecoveryLinkPattern([megasoftOriginalLink]);
   return originalRecoveryLinkPattern([
     ...epsilonRecoveryFormats,
     ...(storeId === panormouOriginalStoreId && includePanormouNovemberEpsilon ? [
@@ -67,7 +68,8 @@ export function providerOriginalRecoveryLinkPattern({includeExistingImpact = fal
     ...(includeOneSign ? ["onesign-api[.]onesys[.]gr/invoice/public/download/[0-9]{1,20}"] : []),
     ...(includeExistingImpact ? ["einvoice[.]impact[.]gr/p/EL[0-9]{9}/[a-f0-9]{40}/[a-f0-9]{32}"] : []),
     "einvoice[.]s1ecos[.]gr/p/EL[0-9]{9}/[a-f0-9]{40}/[a-f0-9]{32}",
-    ...(storeId === panormouOriginalStoreId ? ["mydata[.]primer[.]gr/[a-f0-9]{40}"] : []),
+    ...(storeId === panormouOriginalStoreId || includeCentralFormats ? ["mydata[.]primer[.]gr/[a-f0-9]{40}"] : []),
+    ...(includeCentralFormats ? [megasoftOriginalLink] : []),
     "e-invoicing[.]gr/edocuments/ViewInvoice/-1/[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}_[a-z0-9]{6,8}",
     String.raw`vs[.]gr/iv/invoice/download/([a-z0-9]{4}_[0-9])/\1~k1~[a-f0-9]{40}~[a-z0-9_-]{43}`,
   ]);
@@ -133,7 +135,7 @@ export function originalDownloadUrl(xml,issuerVat,storeId){
   if(/[\u0000-\u0020\u007f]/.test(decoded))throw error("Μη έγκυρος σύνδεσμος πρωτοτύπου.");
   let url;try{url=new URL(decoded)}catch{throw error("Μη έγκυρος σύνδεσμος πρωτοτύπου.")}
   const validIssuer = /^\d{9}$/.test(issuerVat);
-  if (validIssuer && storeId === panormouOriginalStoreId && megasoftOriginalUrl.test(decoded)) {
+  if (validIssuer && megasoftOriginalUrl.test(decoded)) {
     return decoded.endsWith("/pdf") ? decoded : decoded + "/pdf";
   }
   const impact = validIssuer && ["einvoice.impact.gr","einvoice.s1ecos.gr"].includes(url.hostname)

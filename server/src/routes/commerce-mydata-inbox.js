@@ -368,15 +368,37 @@ async function performSync(req,branch=null){
     await verifyPageWrites(tx);
     return replayPanormouNovemberXmlDrafts(tx,{companyId:req.user.companyId,storeId:store.id,companyVat,branch,userId:req.user.id});
   }):0;
-  const panormouProviderPattern=panormouProduction?providerOriginalRecoveryLinkPattern({includeExistingImpact:true,includeOneSign:true,storeId:store.id}):null;
-  const pending=await prisma.$queryRaw`SELECT m."inboxId" FROM "MyDataInboundDocument" m JOIN "DocumentInbox" i ON i."id"=m."inboxId" AND i."companyId"=m."companyId" AND i."storeId"=m."storeId" WHERE m."companyId"=${req.user.companyId} AND m."storeId"=${store.id} AND m."rawPayload"->>'originalPending'='true' AND i."attachmentId" IS NULL AND i."status"='RECEIVED' AND COALESCE((m."rawPayload"->>'originalAttempts')::int,0)<3
+  const productionOriginals=source==="AADE_MYDATA_PRODUCTION";
+  const megasoftOriginalRecoveryPattern=productionOriginals ?providerOriginalRecoveryLinkPattern({megasoftOnly:true}):null;
+  const centralProviderPattern=productionOriginals
+    ?providerOriginalRecoveryLinkPattern({includeExistingImpact:true,includeOneSign:true,includeCentralFormats:true,storeId:store.id})
+    :null;
+  const panormouProviderPattern=panormouProduction?providerOriginalRecoveryLinkPattern({includeExistingImpact:true,includeOneSign:true,includeCentralFormats:true,storeId:store.id}):null;
+  const lykovrysiProduction=source==="AADE_MYDATA_PRODUCTION"
+    && req.user.companyId==="cmx7kprho0010szft3ug10fg1"
+    && store.id==="cmx7kprhr0012szftv1dgiblv";
+  const pending=await prisma.$queryRaw`SELECT m."inboxId" FROM "MyDataInboundDocument" m JOIN "DocumentInbox" i ON i."id"=m."inboxId" AND i."companyId"=m."companyId" AND i."storeId"=m."storeId" WHERE m."companyId"=${req.user.companyId} AND m."storeId"=${store.id} AND m."rawPayload"->>'originalPending'='true' AND i."attachmentId" IS NULL AND i."status"='RECEIVED' AND (
+      COALESCE((m."rawPayload"->>'originalAttempts')::int,0)<3
+      OR (${productionOriginals} AND m."rawPayload"->>'source'=${source}
+        AND COALESCE((m."rawPayload"->>'originalAttempts')::int,0)=3
+        AND m."invoiceType" ~ '^(1[.][1-6]|2[.][1-4]|5[.][12])$'
+        AND m."rawPayload"->>'xml' ~* ${megasoftOriginalRecoveryPattern})
+    )
     AND (${receiveFromDate}::date IS NULL OR (m."issueDate">=${receiveFromDate}::date AND m."rawPayload"->>'source'=${source}))
     AND (NOT ${panormouProduction} OR (
       m."issueDate">=DATE '2026-11-01'
       AND m."rawPayload"->>'source'=${source}
       AND m."rawPayload"->>'xml' ~* ${panormouProviderPattern}
     ))
-    ORDER BY m."fetchedAt" ASC LIMIT 3`;
+    AND (NOT ${lykovrysiProduction} OR (
+      m."invoiceType" ~ '^(1[.][1-6]|2[.][1-4]|5[.][12])$'
+      AND m."rawPayload"->>'xml' ~* '<(?:[[:alnum:]_]+:)?downloadingInvoiceUrl[^>]*>[[:space:]]*https://'
+    ))
+    ORDER BY
+      CASE WHEN ${productionOriginals} AND m."rawPayload"->>'xml' ~* ${centralProviderPattern} THEN 0
+           WHEN ${productionOriginals} THEN 1 ELSE 0 END,
+      CASE WHEN ${productionOriginals} THEN COALESCE((m."rawPayload"->>'originalAttempts')::int,0) ELSE 0 END,
+      m."fetchedAt" ASC, m."id" ASC LIMIT 3`;
   let originalsDownloaded=0,originalsFailed=0;
   for(const item of pending){try{
     const result=await acquireOriginal(prisma,req.user.companyId,store.id,item.inboxId,req.user.id,Boolean(req.license?.superAdminBypass||(req.license?.activeModules?.includes("AI_READER")&&req.license?.activeModules?.includes("INVENTORY"))));
