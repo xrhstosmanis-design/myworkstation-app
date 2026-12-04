@@ -78,6 +78,7 @@ export function projectReconciliation(source,records,paperValidity=new Map()){
     row.day=reportTimestamp?cashReportRowDay(reportTimestamp):null;
     row.expenseFindings=original.expenseFindings||[];
     if(original.payrollPayments?.length)row.payrollPayments=original.payrollPayments;
+    if(original.payrollExpenses?.length)row.payrollExpenses=original.payrollExpenses;
     if(original.expenseAllocations?.length)row.expenseAllocations=original.expenseAllocations;
     if(original.netlinkEvidence!==undefined)row.netlinkEvidence=original.netlinkEvidence;
     if(original.eventSales)row.eventSales=original.eventSales;
@@ -86,7 +87,7 @@ export function projectReconciliation(source,records,paperValidity=new Map()){
     row.nextSessionId=original.session.nextSession?.id||null;row.previousSessionId=original.session.previousSession?.id||null;
   }
   const selected=source.selectedIds.map(id=>rows.get(id));
-  const sourceReportHash=hash({period:source.period,rows:selected.map(r=>({id:r.sessionId,sourceHash:r.sourceHash,planHash:r.planHash,status:r.status,associations:r.associations,pendingEvidence:r.pendingEvidence||[],...(r.automaticAudit?{automaticAudit:r.automaticAudit}:{}),...(r.expenseFindings?.length?{expenseFindings:r.expenseFindings}:{}),...(r.eventSales?{eventSales:r.eventSales}:{}),...(r.netlinkEvidence!==undefined?{netlinkEvidence:r.netlinkEvidence}:{})})),...(source.kioskEventSales?{kioskEventSales:source.kioskEventSales}:{})});
+  const sourceReportHash=hash({period:source.period,rows:selected.map(r=>({id:r.sessionId,sourceHash:r.sourceHash,planHash:r.planHash,status:r.status,associations:r.associations,pendingEvidence:r.pendingEvidence||[],...(r.automaticAudit?{automaticAudit:r.automaticAudit}:{}),...(r.expenseAllocations?.length?{expenseAllocations:r.expenseAllocations}:{}),...(r.payrollExpenses?.length?{payrollExpenses:r.payrollExpenses}:{}),...(r.expenseFindings?.length?{expenseFindings:r.expenseFindings}:{}),...(r.eventSales?{eventSales:r.eventSales}:{}),...(r.netlinkEvidence!==undefined?{netlinkEvidence:r.netlinkEvidence}:{})})),...(source.kioskEventSales?{kioskEventSales:source.kioskEventSales}:{})});
   const checkpoint=source.byOpening?null:[...records].reverse().find(r=>r.data.kind==='CHECKPOINT');
   const totals={shortageCents:0,surplusCents:0,pending:selected.filter(r=>!r.reviewed&&r.status!=='NOT_APPLICABLE').length},employees=new Map();
   const operatorNames=new Map();for(const r of rows.values()){const names=operatorNames.get(r.operatorId)||new Set();names.add(r.operatorName);operatorNames.set(r.operatorId,names);}
@@ -235,16 +236,25 @@ export function reconciliationText(report,{dailyMail=false}={}){
       }
     }
     if(row.automaticAudit?.irisCents)lines.push('Εκκρεμεί ο διαχωρισμός IRIS από το παραπάνω καταχωρισμένο σύνολο καρτών.');
-    for(const payment of row.expenseAllocations||[]){
-      const details=payment.documents.map(document=>`${document.documentType==='CREDIT_NOTE'?'Πιστωτικό ':''}${document.documentNumber} (${money(document.amountCents)})`).join(', ');
-      lines.push(`Πληρωμή προμηθευτή ${money(payment.amountCents)} · Αντιστοίχιση: ${details}.`);
-    }
     for(const payment of row.payrollPayments||[]){
       lines.push(`Δηλωμένη πληρωμή μισθοδοσίας · ${payment.kind} · ${money(payment.amountCents)}.`);
+    }
+    for(const payment of row.payrollExpenses||[])lines.push(`Μισθοδοσία · ${money(payment.amountCents)} · Συνδεδεμένη εγκεκριμένη καταχώριση.`);
+    for(const payment of row.expenseAllocations||[]){
+      if(payment.advance){lines.push(`Πληρωμή προμηθευτή ${money(payment.amountCents)} · Επιβεβαιωμένο έναντι.`);continue;}
+      const details=payment.documents.map(document=>`${document.documentType==='CREDIT_NOTE'?'Πιστωτικό ':''}${document.documentNumber} (${money(document.amountCents)})`).join(', ');
+      lines.push(`Πληρωμή προμηθευτή ${money(payment.amountCents)} · Αντιστοίχιση: ${details}.`);
     }
     for(const finding of row.expenseFindings||[]){
       const amount=money(finding.amountCents),when=finding.occurredAt?new Date(finding.occurredAt).toLocaleString('el-GR',{timeZone:'Europe/Athens',dateStyle:'short',timeStyle:'short',hour12:false}):'χωρίς ώρα';
       const prefix=isExpenseIssueClosed(report,row,finding)?'Αρχικό εύρημα (κλειστή εκκρεμότητα με τεκμηρίωση)':'Εκκρεμότητα';
+      const settlement=Number.isSafeInteger(finding.documentTotalCents)&&Number.isSafeInteger(finding.documentPaidCents)&&Number.isSafeInteger(finding.documentRemainingCents)
+        ? ` · Παραστατικό${finding.documentNumber?' '+finding.documentNumber:''} · Αξία ${money(finding.documentTotalCents)} · Καταχωρισμένες πληρωμές ${money(finding.documentPaidCents)} · Υπόλοιπο ${money(finding.documentRemainingCents)}`
+        : finding.documentNumber? ` · Συνδεδεμένο παραστατικό ${finding.documentNumber}` : '';
+      if(finding.awaitingDocumentApproval&&!isExpenseIssueClosed(report,row,finding)){
+        lines.push(`Καταχωρισμένη κίνηση ${amount} · ${when} · Συνδεδεμένο παραστατικό${finding.documentNumber?' '+finding.documentNumber:''} · Αναμονή έγκρισης στο BackOffice.`);
+        continue;
+      }
       if(dailyMail){
         const status=isExpenseIssueClosed(report,row,finding)?'Ελέγχθηκε':'Προς έλεγχο';
         const detail={
@@ -253,10 +263,10 @@ export function reconciliationText(report,{dailyMail=false}={}){
           EXPENSE_DOCUMENT_PARTIAL:'μερική κάλυψη του ποσού παραστατικού από καταχωρισμένες κινήσεις',
           EXPENSE_DOCUMENT_UNVERIFIED:'η τεκμηρίωση της καταχωρισμένης κίνησης χρειάζεται επαλήθευση'
         }[finding.code];
-        lines.push(`Έλεγχος παραστατικού · ${when} · ${amount} · ${status}: ${detail}.`);
+        lines.push(`Έλεγχος παραστατικού · ${when} · ${amount} · ${status}: ${detail}${settlement}.`);
         continue;
       }
-      lines.push(finding.code==='EXPENSE_WITHOUT_DOCUMENT'?`${prefix} ${when}: έξοδο ${amount} χωρίς παραστατικό.`:`${prefix} ${when}: παραστατικό ή πληρωμή ${amount} χρειάζεται επανέλεγχο.`);
+      lines.push(finding.code==='EXPENSE_WITHOUT_DOCUMENT'?`${prefix} ${when}: έξοδο ${amount} χωρίς παραστατικό.`:`${prefix} ${when}: παραστατικό ή πληρωμή ${amount} χρειάζεται επανέλεγχο${settlement}.`);
     }
     if(row.automaticallyCalculated)lines.push('Το αποτέλεσμα μετρητών υπολογίστηκε αυτόματα από τις διαθέσιμες κινήσεις και παραδόσεις.');
     if(row.automaticAudit)lines.push(...automaticCashAuditText(row.automaticAudit));
