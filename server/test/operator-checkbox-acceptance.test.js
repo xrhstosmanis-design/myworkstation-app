@@ -6,6 +6,7 @@ import {build} from 'esbuild';
 import {JSDOM} from 'jsdom';
 import {createRequire} from 'node:module';
 import {fileURLToPath} from 'node:url';
+import {POS_PERMISSIONS} from '../../shared/pos-operator-permissions.mjs';
 
 test('current profile display rights refresh on catalog and access, never on unrelated responses',()=>{
  const src=fs.readFileSync(new URL('../src/middleware/auth.js',import.meta.url),'utf8');
@@ -17,6 +18,7 @@ test('current profile display rights refresh on catalog and access, never on unr
   res.json({access:{purchaseOrders:true,stockPos:false},shiftClosePolicy:{showExpectedAmounts:false}});
   assert.equal(result.access.stockPos,true);assert.equal(result.access.purchaseOrders,true);assert.equal(result.access.hidePrinter,true);
   assert.equal(result.shiftClosePolicy.showExpectedAmounts,false);
+  assert.equal(result.access.supplierReturnsPos,false,'a missing explicit supplier-return grant remains disabled');
   const nextRes={json:x=>{result=x}};expose({method:'GET',originalUrl:path},nextRes,{stockPos:false,hidePrinter:false});
   nextRes.json({access:{purchaseOrders:false}});assert.equal(result.access.stockPos,false);assert.equal(result.access.hidePrinter,false);
  }
@@ -60,7 +62,18 @@ test('actual operator editor toggles every retained checkbox and preserves remov
  try{
   await act(async()=>{root.render(React.createElement(m.exports.default,{api,store:{id:'A'},onClose(){}}));await new Promise(r=>setTimeout(r,10))});
   await click(document.querySelector('[title="Διόρθωση"]'));
-  const boxes=[...document.querySelectorAll('.om-modal input[type="checkbox"]')];assert.equal(boxes.length,31);
+  const boxes=[...document.querySelectorAll('.om-modal input[type="checkbox"]')];
+  // Freeze the retained rights explicitly: a new shared key needs a deliberate
+  // acceptance update, not a silent checkbox-count increase.
+  const legacyKeys=['orderSuggestionsPos','inventoryPos','inventoryMerge','postPurchaseInvoice','editInvoiceProductTaxonomy','editDescription','newProduct','stockPos','confirmDeleteSale','editPosButtons','closeWithoutPrint','deleteSaleReason','addBarcode','onlineBarcode','changeRetail','returnItems','customersPos','customerCardOnly','thirdPartyPayment','hidePrinter','supplierPayment','sameShiftPayments','transferAmount','shiftTransactionsPos','allShiftTransactionsPos','cash','initialCash','closeShift','cards'];
+  assert.deepEqual(new Set(POS_PERMISSIONS.map(([key])=>key)),new Set([...legacyKeys,'supplierReturnsPos']));
+  assert.equal(new Set(POS_PERMISSIONS.map(([key])=>key)).size,POS_PERMISSIONS.length);
+  const labelOf=box=>box.closest('label')?.textContent.trim();
+  assert.deepEqual(new Set(boxes.map(labelOf)),new Set(['Πρόσβαση στις Πωλήσεις (PoS)','ενεργός',...POS_PERMISSIONS.map(([,label])=>label)]));
+  assert.equal(boxes.length,POS_PERMISSIONS.length+2);
+  const byKey=new Map(POS_PERMISSIONS.map(([key,label])=>[key,boxes.find(box=>labelOf(box)===label)]));
+  for(const [key,box]of byKey){assert.ok(box,key+' has its actual checkbox');assert.equal(box.checked,Boolean(row.permissions[key]),key+' preserves its stored/default value');}
+  const supplierReturnBox=byKey.get('supplierReturnsPos');assert.equal(supplierReturnBox.checked,false);
   for(const label of ["Τελική καταχώριση τιμολογίου", "Αλλαγή κατηγορίας, υποκατηγορίας και τμήματος ΦΠΑ"]){
     const box=boxes.find(input=>input.closest("label")?.textContent.includes(label));
     assert.ok(box);assert.equal(box.checked,false);
@@ -71,7 +84,8 @@ test('actual operator editor toggles every retained checkbox and preserves remov
   const inventoryBox=boxes.find(b=>b.closest("label")?.textContent.includes("Αποθήκη από POS"));assert.ok(inventoryBox);assert.equal(inventoryBox.checked,false);
   const mergeBox=boxes.find(b=>b.closest("label")?.textContent.includes("Συγχώνευση διπλοεγγραφών από POS"));assert.ok(mergeBox);assert.equal(mergeBox.checked,false);
   const metadataBox=boxes.find(b=>b.closest("label")?.textContent.includes("Επεξεργασία στοιχείων ειδών"));assert.ok(metadataBox);assert.equal(metadataBox.checked,true);
-  for(const b of boxes.slice(2))await click(b);
+  for(const [key,box]of byKey){await click(box);assert.equal(box.checked,!Boolean(row.permissions[key]),key+' toggles independently');}
+  assert.equal(supplierReturnBox.checked,true);await click(supplierReturnBox);assert.equal(supplierReturnBox.checked,false);await click(supplierReturnBox);assert.equal(supplierReturnBox.checked,true);
   assert.equal(metadataBox.checked,false);await click(metadataBox);
   assert.equal(proposalBox.checked,true);await click(proposalBox);assert.equal(proposalBox.checked,false);await click(proposalBox);
   await click(find('Δικαιώματα πρόσβασης'));
@@ -85,7 +99,10 @@ test('actual operator editor toggles every retained checkbox and preserves remov
   await click(find('Καταχώρηση'));assert.equal(saves.length,1);
   const {supplierComparisonPos,...retainedPermissions}=saves[0].permissions;
   assert.equal(supplierComparisonPos,true);
-  assert.equal(Object.entries(retainedPermissions).filter(([k,v])=>v&& !['stockBackoffice','mixedPaymentChange','centralCashPos','editDescription'].includes(k)).length,28);
+  const enabledReviewed=Object.entries(retainedPermissions).filter(([key,value])=>value&&!['stockBackoffice','mixedPaymentChange','centralCashPos','editDescription'].includes(key)).map(([key])=>key);
+  assert.deepEqual(new Set(enabledReviewed),new Set([...legacyKeys.filter(key=>key!=='editDescription'),'supplierReturnsPos']));
+  for(const [key]of POS_PERMISSIONS)assert.equal(saves[0].permissions[key],true,key+' round-trips through the actual editor save');
+  for(const key of ['stockBackoffice','mixedPaymentChange','centralCashPos'])assert.equal(saves[0].permissions[key],true,key+' removed legacy value is preserved');
   assert.equal(saves[0].permissions.postPurchaseInvoice,true);
   assert.equal(saves[0].permissions.editInvoiceProductTaxonomy,true);
   assert.equal(saves[0].permissions.orderSuggestionsPos,true);
