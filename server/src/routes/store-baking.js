@@ -1,4 +1,4 @@
-import {requireStaffGrant,staffError} from '../services/backoffice-staff-access.js';
+import {requireStaffGrant,requireStaffAction,staffError} from '../services/backoffice-staff-access.js';
 import {changeSameProductBakedStock,sameProductBakingSchema} from '../store-baking-same-product.js';
 import {Router} from 'express';
 import {prisma} from '../prisma.js';
@@ -9,8 +9,9 @@ async function context(req){
  const storeId=req.params.storeId;
  const delegated=req.user?.staffAccess===true;
  if(delegated){
-  if(req.method!=='GET'||req.staffGrant?.capability!=='baking.read'||req.user.storeId!==storeId)throw staffError();
-  await requireStaffGrant(prisma,req.user,storeId,'baking.read');
+  const capability=req.method==='GET'?'baking.read':req.method==='POST'?'baking.create':null;
+  if(!capability||req.staffGrant?.capability!==capability||req.user.storeId!==storeId)throw staffError();
+  await requireStaffGrant(prisma,req.user,storeId,capability);
  }
  if(req.user?.tokenType==='STORE_OPERATOR'&&req.user.storeId!==storeId)throw Object.assign(new Error('Η πρόσβαση ισχύει μόνο για το δικό σου κατάστημα.'),{status:403});
  if(!delegated&&req.user?.tokenType!=='STORE_OPERATOR'&&!['OWNER','ADMIN','MANAGER','SUPER_ADMIN'].includes(req.user?.role))throw Object.assign(new Error('Δεν έχετε δικαίωμα καταχώρισης ψησίματος.'),{status:403});
@@ -26,6 +27,7 @@ router.get('/stores/:storeId/baking',async(req,res,next)=>{try{
  }catch(e){next(e)}});
 router.post('/stores/:storeId/baking',async(req,res,next)=>{try{
  const store=await context(req),result=await prisma.$transaction(async tx=>{
+ if(req.user.staffAccess===true)await requireStaffAction(tx,req,store.id,'baking.create');
  const ctx={companyId:req.user.companyId,storeId:store.id,actorId:req.user.id,actorName:req.user.fullName||'Χειριστής',body:req.body};
  if(req.body?.sourceProductId)return recordBaking(tx,ctx);
  const value=sameProductBakingSchema.parse(req.body),policy=await readBakingPolicy(tx,ctx.companyId,ctx.storeId,value.productId);

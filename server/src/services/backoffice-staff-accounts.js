@@ -1,4 +1,3 @@
-import {validPartnerGrant} from '../../../shared/backoffice-partner.mjs';
 import crypto from 'node:crypto';
 import bcrypt from 'bcryptjs';
 import {z} from 'zod';
@@ -13,7 +12,7 @@ const pin=z.string().regex(/^\d{4,12}$/,'Το PIN πρέπει να έχει 4�
 const password=z.string().min(10).max(100).refine(value=>Buffer.byteLength(value,'utf8')<=72,'Ο κωδικός είναι πολύ μεγάλος.');
 const posPermissionCeiling=z.array(z.enum(posPermissionKeys)).max(posPermissionKeys.length).refine(validPosPermissionCeiling).nullable().optional();
 const backofficeReadDelegationCeiling=z.array(z.enum(staffDelegatableReadKeys)).max(staffDelegatableReadKeys.length).refine(validBackofficeReadDelegationCeiling).optional();
-const grants=z.array(z.object({storeId:z.string().trim().min(1).max(200),profile:z.enum(['MANAGER','STOCKTAKER','AUDITOR','PARTNER']),capabilities:z.array(z.enum(staffCapabilities)).max(staffCapabilities.length),posPermissionCeiling,backofficeReadDelegationCeiling}).strict()).max(100).refine(rows=>new Set(rows.map(r=>r.storeId)).size===rows.length,'Διπλό κατάστημα.').refine(rows=>rows.every(r=>validStaffCapabilities(r.capabilities)),'Μη έγκυρα δικαιώματα χειριστή.').refine(rows=>rows.every(r=>r.profile!=='PARTNER'||validPartnerGrant(r)),'Ο συνέταιρος έχει μόνο προβολές και εξαγωγές.');
+const grants=z.array(z.object({storeId:z.string().trim().min(1).max(200),profile:z.enum(['MANAGER','STOCKTAKER','AUDITOR','PARTNER']),capabilities:z.array(z.enum(staffCapabilities)).max(staffCapabilities.length),posPermissionCeiling,backofficeReadDelegationCeiling}).strict()).max(100).refine(rows=>new Set(rows.map(r=>r.storeId)).size===rows.length,'Διπλό κατάστημα.').refine(rows=>rows.every(r=>validStaffCapabilities(r.capabilities)),'Μη έγκυρα δικαιώματα χειριστή.');
 const companyPolicy=z.array(z.enum(staffCompanyCapabilities)).max(staffCompanyCapabilities.length).refine(validStaffCompanyCapabilities,'Μη έγκυρες εταιρικές παραχωρήσεις.');
 const createStaffShape=z.object({username:staffIdentifier,fullName:z.string().trim().min(2).max(180),password:password.optional(),pin:pin.optional(),grants,companyCapabilities:companyPolicy.optional()}).strict();
 function validatePartnerAccount(body,ctx){

@@ -1,6 +1,7 @@
 export const POS_SUPPLIER_COMPARISON_PERMISSION=["supplierComparisonPos","Σύγκριση προμηθευτών στο POS"];
 
 export const POS_PERMISSIONS=[
+  ["supplierReturnsPos","Επιστροφές προμηθευτή / Δ.Α. και αντικατάσταση στο POS"],
   ["orderSuggestionsPos","Πρόταση παραγγελίας στο POS"],
   ["inventoryPos","Αποθήκη από POS"],
   ["inventoryMerge","Συγχώνευση διπλοεγγραφών από POS"],

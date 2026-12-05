@@ -4,6 +4,7 @@ import fs from "node:fs";
 
 const route=fs.readFileSync(new URL("../src/routes/provider-logistics.js",import.meta.url),"utf8");
 const pos=fs.readFileSync(new URL("../../client/src/components/store/StorePosPanel.jsx",import.meta.url),"utf8");
+const modal=fs.readFileSync(new URL("../../client/src/components/store/StoreSupplierReturnModal.jsx",import.meta.url),"utf8");
 
 test("POS operator can finalize only a dispatch note from the same store",()=>{
   assert.match(route,/store-pos\/supplier-return-drafts\/:noteId\/finalize/);
@@ -20,20 +21,21 @@ test("POS finalization is idempotent and queues myDATA without premature stock m
 });
 
 test("POS exposes draft and finalization actions with an honest provider warning",()=>{
-  assert.match(pos,/Αποθήκευση πρόχειρου/);
-  assert.match(pos,/Οριστικοποίηση δελτίου/);
-  assert.match(pos,/δεν εμφανίζεται MARK και δεν αφαιρείται stock/);
+  assert.match(modal,/Αποθήκευση πρόχειρου/);
+  assert.match(modal,/Οριστικοποίηση δελτίου/);
+  assert.match(modal,/δεν εμφανίζεται MARK και δεν αφαιρείται stock/);
 });
 
 test("dispatch number is generated automatically and overwritten by the server",()=>{
   assert.match(route,/documentNumber=`ΔΑ-ΕΠ-/);
   assert.match(route,/crypto\.randomUUID\(\)\.slice\(0,8\)/);
-  assert.match(pos,/documentNumber:automaticDispatchNumber\(\)/);
+  assert.match(modal,/requestId:crypto\.randomUUID\(\)/);
+  assert.doesNotMatch(modal,/documentNumber:automaticDispatchNumber/);
 });
 
 test("successful POS finalization clears the sale screen and confirms the server number",()=>{
   assert.match(route,/res\.json=body=>sendJson\(\{\.\.\.body,documentNumber\}\)/);
-  assert.match(pos,/if\(finalize\)clearCart\(\)/);
-  assert.match(pos,/Αριθμός δελτίου: \$\{documentNumber\}/);
+  assert.match(pos,/JSON\.stringify\(dispatchItems\(\)\)===JSON\.stringify\(result\.lines\)\)clearCart\(\)/);
+  assert.match(pos,/Αριθμός δελτίου: \$\{result\.documentNumber\}/);
   assert.doesNotMatch(pos,/if\(!finalize\)clearCart\(\)/);
 });
