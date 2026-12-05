@@ -166,12 +166,9 @@ import masterCatalogPreviewRoutes from "./routes/master-catalog-preview.js";
 import masterCatalogRoutes from "./routes/master-catalog.js";
 import masterCatalogMaintenanceRoutes from "./routes/master-catalog-maintenance.js";
 import platformAdvancedOnlineSearchRoutes from "./routes/platform-advanced-online-search.js";
-import platformInvoiceLearningAiRoutes from "./routes/platform-invoice-learning-ai.js";
-import platformInvoiceBarcodeResolverRoutes from "./routes/platform-invoice-barcode-resolver.js";
 import commerceAdvancedOnlineSearchRoutes from "./routes/commerce-advanced-online-search.js";
 import platformInvoiceLearningProductSearchRoutes from "./routes/platform-invoice-learning-product-search.js";
 import platformAdminRoutes from "./routes/platform-admin.js";
-import platformInvoiceLearningWorkspaceRoutes,{ensureInvoiceLearningWorkspaceSchema} from "./routes/platform-invoice-learning-workspace.js";
 import {createBackofficeCompanyInstallationRouter} from './routes/backoffice-company-installation.js';
 import {createAutomaticReportEventInstallationRouter} from './routes/automatic-report-event-installation.js';
 import {createExpectedReceiptInstallationRouter} from './routes/supplier-expected-receipts-installation.js';
@@ -263,8 +260,6 @@ app.use("/api/platform",auth,platformAuditCapture);
 app.use("/api/platform",blockPreparedDemoMutation);
 app.use("/api/platform/customer-demos",customerDemoRoutes);
 app.use("/api/platform",platformAuditRoutes);
-app.use("/api/platform",platformInvoiceLearningAiRoutes);
-app.use("/api/platform",platformInvoiceBarcodeResolverRoutes);
 app.use("/api/platform/advanced-online-search",platformAdvancedOnlineSearchRoutes);
 app.use("/api/platform/internet-product-search",commerceAdvancedOnlineSearchRoutes);
 app.use("/api/platform",platformInvoiceLearningProductSearchRoutes);
@@ -282,7 +277,6 @@ app.use('/api/platform/companies/:companyId/stores/:storeId/expected-receipt-ins
 app.use('/api/platform/expected-receipt-installation/stores/:storeId',auth,createExpectedReceiptInstallationRouter(prisma));
 app.use('/api/platform/companies/:companyId/stores/:storeId/report-dispatch',auth,createAutomaticReportDispatchRouter(prisma));
 app.use("/api/platform",platformAdminRoutes);
-app.use("/api/platform",platformInvoiceLearningWorkspaceRoutes);
 app.use("/api/platform",platformStoreIntegrationsRoutes);
 app.use("/api/platform",platformEfoodIntegrationRoutes);
 app.use("/api/platform/device-operations",platformDeviceOperationsRoutes);
@@ -448,7 +442,7 @@ app.use("/api/netlink",auth,requireCompanyModule("NETLINK_PREPAID"),netlinkRoute
 app.use("/api",auth,requireOperationalModuleByPath,apiRoutes);
 app.use((error,_req,res,next)=>String(error?.code||"").startsWith("AI_WALLET_")?walletHttpError(error,res):next(error));
 app.use(storeLifecycleErrors);
-app.use((err,req,res,next)=>{if(!(err?.status===503&&err?.message==="Το Online κατάστημα είναι προσωρινά κλειστό."))console.error(err);if(String(err?.meta?.message||err?.meta?.database_error||'').includes('MWS_BAKED_TOTAL_GUARD'))return res.status(409).json({error:'Το συνολικό απόθεμα δεν μπορεί να γίνει μικρότερο από τα ψημένα. Καταγράψτε πρώτα την πραγματική φύρα ή επιστροφή.'});if(err?.name==="ZodError") return res.status(400).json({error:"Ελέγξτε τα στοιχεία της φόρμας.",details:err.issues});if(err?.type==="entity.too.large")return res.status(413).json({error:"Το αρχείο είναι πολύ μεγάλο για εισαγωγή."});if(!err?.status&&/\/api\/store-pos\/stores\/[^/]+\/sales\/[^/]+\/reverse$/.test(req.originalUrl||req.url||"")){const raw=String(err?.meta?.message||err?.message||"");const dbCode=String(err?.meta?.code||err?.code||"UNKNOWN").replace(/[^A-Za-z0-9_-]/g,"").slice(0,24)||"UNKNOWN";const stage=raw.includes("SaleLine")?"SALE_LINE":raw.includes("Payment")?"PAYMENT":raw.includes("StoreProduct")?"STOCK":raw.includes("StoreTransaction")?"LEDGER":raw.includes("PosSaleActionAudit")||raw.includes("StoreOperatorAudit")?"AUDIT":raw.includes("Sale")?"SALE":"UNKNOWN";return res.status(500).json({error:`Η επιστροφή απέτυχε στο στάδιο ${stage}. Κωδικός ${dbCode}.`,code:`POS_RETURN_${stage}_FAILED`,stage});}res.status(err?.status||500).json({error:err?.status?err.message:"Παρουσιάστηκε εσωτερικό σφάλμα."})});
+app.use((err,req,res,next)=>{if(!(err?.status===503&&err?.message==="Το Online κατάστημα είναι προσωρινά κλειστό."))console.error(err);if(String(err?.meta?.message||err?.meta?.database_error||'').includes('MWS_BAKED_TOTAL_GUARD'))return res.status(409).json({error:'Το συνολικό απόθεμα δεν μπορεί να γίνει μικρότερο από τα ψημένα. Καταγράψτε πρώτα την πραγματική φύρα ή επιστροφή.'});if(err?.name==="ZodError") return res.status(400).json({error:"Ελέγξτε τα στοιχεία της φόρμας.",details:err.issues});if(err?.type==="entity.too.large")return res.status(413).json({error:"Το αρχείο είναι πολύ μεγάλο για εισαγωγή."});res.status(err?.status||500).json({error:err?.status?err.message:"Παρουσιάστηκε εσωτερικό σφάλμα."})});
 const __dirname=path.dirname(fileURLToPath(import.meta.url));
 const dist=path.resolve(__dirname,"../../client/dist");
 app.get(["/wholesale","/wholesale.html"],(req,res)=>{
@@ -477,7 +471,7 @@ app.get("/b2b/:publicSlug",(req,res)=>{
   res.set({"Cache-Control":"no-store","Referrer-Policy":"no-referrer","X-Content-Type-Options":"nosniff"}).sendFile(path.join(dist,"b2b.html"));
 });
 app.get("*",(req,res,next)=>{if(req.path.startsWith("/api/")) return next();res.sendFile(path.join(dist,"index.html"))});
-try{await ensurePlatformSchema();await ensureCashControlSchema();await ensureAutomaticReportSettingsSchema(prisma);await ensurePlatformAuditSchema();await ensureCommercialSchema();await ensureExtendedModulesSchema();await ensureCommerceCompatibility();await ensureMasterCatalogSchema();await ensureInvoiceLearningWorkspaceSchema();await ensureOwnerProductSchema();await ensureProductDeliverySchema();await ensurePosPricingSchema();await ensurePosSaleSafetySchema();await ensurePosSaleActionSchema();await ensureKatAiReaderTestEntitlement();await ensurePurchaseOrderSchema();await ensureSupplierItemLearningSchema();await ensureKatPreparationSeed();await productionPrinting.ensure();await ensureKatPreparationCleanup();await ensureDailyBiteCoffeeBehavior();await ensureStoreBakingSchema(prisma);await ensureKatOnlineOrderingSchema();await ensureVideoEventsSchema()}catch(error){console.error("Platform/commercial schema bootstrap failed.",error);process.exit(1)}
+try{await ensurePlatformSchema();await ensureCashControlSchema();await ensureAutomaticReportSettingsSchema(prisma);await ensurePlatformAuditSchema();await ensureCommercialSchema();await ensureExtendedModulesSchema();await ensureCommerceCompatibility();await ensureMasterCatalogSchema();await ensureOwnerProductSchema();await ensureProductDeliverySchema();await ensurePosPricingSchema();await ensurePosSaleSafetySchema();await ensurePosSaleActionSchema();await ensureKatAiReaderTestEntitlement();await ensurePurchaseOrderSchema();await ensureSupplierItemLearningSchema();await ensureKatPreparationSeed();await productionPrinting.ensure();await ensureKatPreparationCleanup();await ensureDailyBiteCoffeeBehavior();await ensureStoreBakingSchema(prisma);await ensureKatOnlineOrderingSchema();await ensureVideoEventsSchema()}catch(error){console.error("Platform/commercial schema bootstrap failed.",error);process.exit(1)}
 await ensureStorePaidModulesSchema();
 await ensureStoreChatSchema();
 await ensureBackofficeStaffSchema(prisma);
