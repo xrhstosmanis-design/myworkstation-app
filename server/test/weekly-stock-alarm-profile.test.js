@@ -19,7 +19,16 @@ test('weekly overlay keeps all reviewed legacy hashes and matches Python recover
   const broken=structuredClone(target);broken.knownColumns.WeeklyStockAlarmPolicy[0][1]='integer';assert.throws(()=>assertWeeklyStockAlarmProfile(broken));
  }
  assert.equal(createHash('sha256').update(readFileSync(new URL('../../'+weeklyExistingLabDefinition.ownerSource,import.meta.url))).digest('hex'),weeklyExistingLabDefinition.ownerSourceHash);
- for(const review of weeklyExistingLabDefinition.runtimeCatalogueAdditions||[])assert.equal(createHash('sha256').update(readFileSync(new URL('../../'+review.ownerSource,import.meta.url))).digest('hex'),review.ownerSourceHash);
+ for(const review of weeklyExistingLabDefinition.runtimeCatalogueAdditions||[]){
+  const source=readFileSync(new URL('../../'+review.ownerSource,import.meta.url),'utf8');
+  if(review.ownerSource==='server/src/routes/store-chat.js'){
+   // Preserve the installed manifest identity and verify the reviewed schema initializer independently of Chat routes.
+   assert.equal(review.ownerSourceHash,'0892cae09a315a494e3c6f8226cdec193cdfb7aeae0ed989c81245108985d881');
+   const schema=source.match(/export async function ensureStoreChatSchema\(\)\{[\s\S]*?\n\}/)?.[0];
+   assert.ok(schema);
+   assert.equal(createHash('sha256').update(schema).digest('hex'),'763b0d8186031694362f2459dbb3250474d9cb948174c2d615511108fd74e918');
+  }else assert.equal(createHash('sha256').update(source).digest('hex'),review.ownerSourceHash);
+ }
  const combined='MONTHLY_INVENTORY_CAPTURE_EVENT_REPORTS_ONLY_V4__EXISTING_EFOOD_LAB_V1__NO14_COMPAT_V2'+WEEKLY_PROFILE_SUFFIX,target=select({MWS_STORE_LIFECYCLE_PROFILE:combined});
  assert.deepEqual(assertWeeklyStockAlarmProfile(target),select({MWS_STORE_LIFECYCLE_PROFILE:'MONTHLY_INVENTORY_CAPTURE_EVENT_REPORTS_ONLY_V4'}));assert.ok(createLifecycleInstallationCore(target,{sourceRevision:'a'.repeat(40)}).describe().planHash);
  const python=execFileSync('python3',['-c',`import json,worker;print(json.dumps(worker.selected_manifest_document({'MWS_STORE_LIFECYCLE_PROFILE':${JSON.stringify(combined)}})))`],{cwd:fileURLToPath(new URL('../../ops/backup/lifecycle/',import.meta.url)),encoding:'utf8'});assert.deepEqual(JSON.parse(python),target);

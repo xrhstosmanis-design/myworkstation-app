@@ -2,6 +2,10 @@
 
 [Υλοποίηση και τοπικοί έλεγχοι](CHANGES/2026-12-05-older-draft-saved-mappings.md).
 
+## 05/12/2026 16:10 Europe/Athens — Νέες ιδέες ν2 · αιτίες Καταστροφής / INSTALLED
+
+/root με4βοηθούς. PR4503/main4635e5af1, CI11920/11921 όλα5/5SUCCESS και guardedRender4747 2/2SUCCESS. ExactRenderlive/health4635e5af1, πραγματική οθόνη LAB POS2 με τις3αιτίες μόνο στην Καταστροφή· κάθε επιλογή συμπληρώνει την αιτιολογία και απαιτεί επιβεβαίωση. Δεν έγινε business submit, τελικό καλάθι κενό. Παραδόθηκαν απλές οδηγίες PDF. Πλήρης μετρημένη stock/financial αποδοχή και λοιπά ν2 παραμένουν OPEN, κανένα νέο τελικό PASS. [Μέρος07 — ακριβή τεκμήρια και επόμενο βήμα](CHANGES/2026-12-05-new-ideas-v2-07-installation.md).
+
 ## 05/12/2026 — Νέες ιδέες ν2 · αιτίες στην Καταστροφή / IN PROGRESS
 
 /root, ίδια ανάθεση με τρεις βοηθούς. Ρητή διόρθωση ιδιοκτήτη: Λήξη, Φθορά, Λάθος παρασκευή στην υπάρχουσα Καταστροφή, χωρίς αλλαγή των λογιστικών κανόνων Φύρας. [Μέρος05 — scope, προηγούμενος έλεγχος δικαιωμάτων και υπόλοιπα](CHANGES/2026-12-05-new-ideas-v2-05-destruction.md). Claim δημοσιεύτηκε στο main με #4502. Κανένα νέο τελικό LAB PASS.
@@ -23,6 +27,8 @@
 Συνέχεια /root με τέσσερις βοηθούς, NOT TESTED. Νέα ρητή απαίτηση για configurable πλήρη δικαιώματα PARTNER και επιστροφές/αντικαταστάσεις από POS με operator permissions. [Ανάθεση και όρια](CHANGES/2026-12-05-new-ideas-v2-03.md).
 
 ## 04/12/2026 22:01 Europe/Athens — Νέες ιδέες ν2 · INSTALLED / AWAITING LAB
+
+- 05/12/2026 · Νο 16 · [Καθαριότητες – Εκκρεμότητες στο Chat](CHANGES/2026-12-05-chat-cleaning-tasks.md). Εκκρεμεί LAB.
 
 /root, συνέχεια #4492/#4493. Κοινός κώδικας1–5/7 εγκαταστάθηκε στο ακριβές f1ff525a με fullPR/mainCI και guarded deploy SUCCESS, ανεξάρτητο health200/oktrue. Το6 παραμένει BLOCKED PROVIDER. Ασφαλής σύνδεση SuperAdmin2FA και ενιαία hostedLAB/Zebra αποδοχή εκκρεμούν. Κανένα τελικό PASS. [Νεότερη καταγραφή και οδηγίες PDF](CHANGES/2026-12-04-new-ideas-v2-02.md).
 
@@ -1804,3 +1810,8 @@ Owner /root, branch feat/financial-slow-stock-20261201, issue #4414. Explicit ow
 03/12/2026 · Netlink /root · PR #4480 adds a POS alert for a provider-reported limit. Payment, issuance and refund eligibility are unchanged. See CHECKPOINTS/CHANGES/2026-12-03-netlink-limit-operator-message.md.
 
 - 03/12/2026 · Αχαρνών 309 · Αντιστοιχίσεις υπευθύνου και ΠΙΑ 4681 · [Τοπική υλοποίηση](CHANGES/2026-12-03-acharnon-invoice-mapping.md).
+
+## 03/12/2026 — Νο 7 · Χειρόγραφα ημέρας από POS · AWAITING CI / LAB
+
+[Υποβολή, ανάγνωση και προβολή στην αναφορά ταμείων](CHANGES/2026-12-03-no7-pos-cash-papers-reconstructed.md).
+
