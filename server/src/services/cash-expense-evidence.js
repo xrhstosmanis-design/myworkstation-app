@@ -22,8 +22,9 @@ export function expenseDocumentCheck(row,document,sourceStatus='AVAILABLE',looku
   if(!document)return {...base,status:'DOCUMENT_UNRESOLVED'};
   const gross=cents(document.documentTotal),paid=cents(document.documentPaymentTotal),cash=cents(document.cashPaymentTotal),external=cents(document.externalPaymentTotal),count=Number(document.paymentCount);
   const reference={documentNumber:document.documentNumber,documentType:document.documentType};
-  if(document.documentStatus==='DRAFT')return {...base,...reference,status:'DOCUMENT_AWAITING_APPROVAL'};
-  if(document.documentStatus!=='APPROVED'||gross==null||gross<=0||amount==null||amount<=0||paid==null||cash==null||external==null||paid<amount||cash<0||external<0||cash+external!==paid||!Number.isSafeInteger(count)||count<1||Number(document.invalidPaymentCount)!==0||base.paymentSource==='UNKNOWN'||(row.subtractFromShift===true&&!row.sessionId))return {...base,...reference,status:'DOCUMENT_RECHECK'};
+  const supplierDraft=document.documentStatus==='DRAFT'&&row.type==='SUPPLIER_PAYMENT';
+  if(document.documentStatus==='DRAFT'&&!supplierDraft)return {...base,...reference,status:'DOCUMENT_AWAITING_APPROVAL'};
+  if((document.documentStatus!=='APPROVED'&&!supplierDraft)||gross==null||gross<=0||amount==null||amount<=0||paid==null||cash==null||external==null||paid<amount||cash<0||external<0||cash+external!==paid||!Number.isSafeInteger(count)||count<1||Number(document.invalidPaymentCount)!==0||base.paymentSource==='UNKNOWN'||(row.subtractFromShift===true&&!row.sessionId))return {...base,...reference,status:'DOCUMENT_RECHECK'};
   const difference=paid-gross;
   return {...base,hasEvidence:true,...reference,documentTotal:money(gross),documentPaymentTotal:money(paid),cashPaymentTotal:money(cash),externalPaymentTotal:money(external),paymentCount:count,difference:money(difference),remainingDocumentAmount:money(Math.max(0,-difference)),status:difference===0?'MATCHED':difference<0?'PARTIALLY_PAID':'AMOUNT_MISMATCH'};
 }
