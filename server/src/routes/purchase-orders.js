@@ -1,3 +1,5 @@
+import {readConfirmedInvoiceMappings} from "../mydata-original.js";
+import {lockInvoiceStore} from "../lib/invoice-common-draft.js";
 import {invoiceMarginWarnings} from "../../../shared/product-margin-warnings.mjs";
 import {staffInvoiceCompanyProduct} from '../services/staff-invoice-company-product.js';
 import {readMyDataPrintedEconomicsReview} from "../lib/mydata-printed-economics-review.js";
@@ -115,7 +117,7 @@ async function supplier(companyId,supplierId){if(!supplierId)return null;const r
 async function product(companyId,productId,db=prisma){if(!productId)return null;const rows=await db.$queryRaw`SELECT p."id",p."name",p."sku",p."salePrice",p."vatRate",p."categoryId",c."name" AS "categoryName" FROM "Product" p LEFT JOIN "ProductCategory" c ON c."id"=p."categoryId" WHERE p."id"=${String(productId)} AND p."companyId"=${companyId} LIMIT 1`;return rows[0]||null}
 async function order(companyId,orderId){const rows=await prisma.$queryRaw`SELECT o.*,s."name" AS "supplierName",st."name" AS "storeName" FROM "PurchaseOrder" o JOIN "Store" st ON st."id"=o."storeId" AND st."companyId"=o."companyId" LEFT JOIN "Supplier" s ON s."id"=o."supplierId" WHERE o."id"=${orderId} AND o."companyId"=${companyId} LIMIT 1`;return rows[0]||null}
 async function line(companyId,lineId){const rows=await prisma.$queryRaw`SELECT l.*,o."companyId",o."status",o."storeId",o."supplierId" FROM "PurchaseOrderLine" l JOIN "PurchaseOrder" o ON o."id"=l."orderId" WHERE l."id"=${lineId} AND o."companyId"=${companyId} LIMIT 1`;return rows[0]||null}
-function editable(found){if(found?.status==="CANCELLED"){const error=new Error("Η ακυρωμένη παραγγελία δεν επιτρέπεται να αλλάξει.");error.status=409;throw error}if(found?.status==="INVOICED"||found?.awaitingInvoice){const error=new Error("Η τιμολογημένη παραγγελία είναι κλειδωμένη για αλλαγές.");error.status=409;throw error}}
+function editable(found){if(found?.status==="ARCHIVED")throw Object.assign(new Error("Το αρχειοθετημένο τιμολόγιο είναι μόνο για προβολή."),{status:409});if(found?.status==="CANCELLED"){const error=new Error("Η ακυρωμένη παραγγελία δεν επιτρέπεται να αλλάξει.");error.status=409;throw error}if(found?.status==="INVOICED"||found?.awaitingInvoice){const error=new Error("Η τιμολογημένη παραγγελία είναι κλειδωμένη για αλλαγές.");error.status=409;throw error}}
 async function repairPosOcrDisplayEconomics(found){
   if(found?.sourceType!=="POS_OCR_DRAFT"||found?.status!=="NEW"||Number(found.reopenVersion)>0)return 0;
   let repaired=0;
@@ -203,7 +205,7 @@ const lineSchema=z.object({productTaxonomy:invoiceTaxonomySchema.optional(),prin
 
 router.get("/report",async(req,res,next)=>{try{
   res.set("Cache-Control","no-store");
-  const q=z.object({from:z.string().optional(),to:z.string().optional(),supplierId:z.string().optional(),storeId:z.string().optional(),status:z.enum(["ALL","NEW","FINAL","INVOICED"]).optional().default("ALL"),q:z.string().max(160).optional()}).parse(req.query||{});const companyId=req.user.companyId;
+  const q=z.object({from:z.string().optional(),to:z.string().optional(),supplierId:z.string().optional(),storeId:z.string().optional(),status:z.enum(["ALL","NEW","FINAL","INVOICED","ARCHIVED"]).optional().default("ALL"),q:z.string().max(160).optional()}).parse(req.query||{});const companyId=req.user.companyId;
   if(req.user.staffAccess===true)q.storeId=req.user.storeId;
   const to=q.to?greeceRangeDate(q.to,true):new Date(),from=q.from?greeceRangeDate(q.from):greeceMonthStart(to);if(!Number.isFinite(from.getTime())||!Number.isFinite(to.getTime())||from>to)return res.status(400).json({error:"Μη έγκυρο διάστημα ημερομηνιών."});
   const stores=await prisma.store.findMany({where:{companyId,active:true,...(req.user.staffAccess===true?{id:req.user.storeId}:req.posPurchaseOrderAccess?{id:req.posPurchaseOrderAccess.storeId}:{})},select:{id:true,name:true},orderBy:{name:"asc"}});const suppliers=await prisma.$queryRaw`SELECT "id","name","taxId" FROM "Supplier" WHERE "companyId"=${companyId} AND "active"=true ORDER BY "name"`;
@@ -241,6 +243,44 @@ router.get("/:orderId/supplier-correction-preview",async(req,res,next)=>{try{
 }catch(error){next(error)}});
 router.post("/:orderId/supplier-correction",async(req,res,next)=>{try{
   res.json(await correctPurchaseSupplier(prisma,req.user,req.params.orderId,req.body,supplierCorrectionOptions(req)));
+}catch(error){next(error)}});
+
+router.post("/:orderId/archive",async(req,res,next)=>{try{
+  if(req.user.staffAccess===true||req.posPurchaseOrderAccess||!roles.has(req.user.role))return res.sendStatus(403);
+  const companyId=req.user.companyId,orderId=req.params.orderId;
+  const {storeId}=z.object({storeId:z.string().min(1)}).parse(req.body||{});
+  if(!await store(companyId,storeId))return res.sendStatus(404);
+  const result=await prisma.$transaction(async tx=>{
+    await lockInvoiceStore(tx,companyId,storeId);
+    const [found]=await tx.$queryRaw`SELECT "status","sourceDocumentId","awaitingInvoice","reopenVersion" FROM "PurchaseOrder"
+      WHERE "id"=${orderId} AND "companyId"=${companyId} AND "storeId"=${storeId} FOR UPDATE`;
+    if(!found)return 404;
+    if(found.status==="ARCHIVED")return 200;
+    if(found.status!=="NEW"||found.awaitingInvoice||Number(found.reopenVersion)>0)return 409;
+    const [document]=await tx.$queryRaw`SELECT d."id",m."inboxId" FROM "PurchaseDocument" d
+      JOIN "MyDataInboundDocument" m ON m."companyId"=d."companyId" AND m."storeId"=d."storeId"
+        AND m."rawPayload"->>'mydataDraftDocumentId'=d."id" AND m."rawPayload"->>'mydataDraftOrderId'=${orderId}
+      WHERE d."id"=${found.sourceDocumentId} AND d."companyId"=${companyId} AND d."storeId"=${storeId}
+        AND d."purchaseOrderId"=${orderId} AND d."status"='DRAFT' AND d."paymentTransactionId" IS NULL
+        AND NOT EXISTS (SELECT 1 FROM "PurchaseOrderPosting" p WHERE p."orderId"=${orderId})
+      LIMIT 1 FOR UPDATE OF d`;
+    if(!document)return 409;
+    const allocationsTable=await tx.$queryRaw`SELECT to_regclass('public."SupplierPaymentAllocation"')::text AS name`;
+    if(allocationsTable[0]?.name){
+      const allocations=await tx.$queryRaw`SELECT 1 FROM "SupplierPaymentAllocation"
+        WHERE "companyId"=${companyId} AND "purchaseDocumentId"=${document.id} LIMIT 1`;
+      if(allocations.length)return 409;
+    }
+    await tx.$executeRaw`UPDATE "PurchaseOrder" SET "status"='ARCHIVED',"updatedAt"=NOW(),"updatedByName"=${req.user.fullName||"Χρήστης"} WHERE "id"=${orderId}`;
+    await tx.$executeRaw`UPDATE "PurchaseDocument" SET "status"='ARCHIVED',"updatedAt"=NOW() WHERE "id"=${document.id}`;
+    if(document.inboxId)await tx.$executeRaw`UPDATE "DocumentInbox" SET "status"='ARCHIVED',"updatedAt"=NOW()
+      WHERE "id"=${document.inboxId} AND "companyId"=${companyId} AND "storeId"=${storeId}`;
+    await writePurchaseAudit(tx,req,{storeId,eventType:"PURCHASE_INVOICE_DRAFT_ARCHIVED",details:{orderId,documentId:document.id}});
+    return 200;
+  });
+  if(result===409)return res.status(409).json({error:"Αρχειοθετούνται μόνο πρόχειρα myDATA χωρίς καταχώριση ή συνδεδεμένη πληρωμή."});
+  if(result===404)return res.sendStatus(404);
+  res.json({ok:true,status:"ARCHIVED"});
 }catch(error){next(error)}});
 
 router.patch("/:orderId",async(req,res,next)=>{try{
@@ -342,6 +382,45 @@ router.get("/:orderId/detail",async(req,res,next)=>{try{
   const found=await order(companyId,req.params.orderId);if(!found)return res.status(404).json({error:"Δεν βρέθηκε η παραγγελία."});
   if(req.user.staffAccess===true){if(found.storeId!==req.user.storeId)return res.status(404).json({error:'Δεν βρέθηκε στο επιλεγμένο κατάστημα.'});}else await repairPosOcrDisplayEconomics(found);
   res.json(await readOrderDetail(prisma,found,companyId,req));
+}catch(error){next(error)}});
+
+router.post("/:orderId/saved-mappings",async(req,res,next)=>{try{
+  const {storeId, confirmed}=z.object({storeId:z.string().min(1),confirmed:z.array(z.object({id:z.string(),productId:z.string()})).min(1).max(1000).optional()}).strict().parse(req.body);
+  const companyId=req.user.companyId,found=await order(companyId,req.params.orderId);
+  if(!found||found.storeId!==storeId||req.user.storeId&&req.user.storeId!==storeId)return res.sendStatus(404);
+  if(req.posPurchaseOrderAccess||req.user.tokenType==="STORE_OPERATOR")return res.sendStatus(403);
+  const result=await prisma.$transaction(async tx=>{
+    if(req.user.staffAccess===true)await requireStaffOrderAction(tx,req,found.id,'invoices.edit');
+    if(found.status!=="NEW"||found.awaitingInvoice||!found.supplierId||Number(found.reopenVersion))throw purchaseBatchError(409,"Η αγορά δεν είναι επεξεργάσιμο πρόχειρο με προμηθευτή.");
+    await lockPurchaseSupplierMetadata(tx,found);
+    const lines=await tx.$queryRaw`SELECT "id","supplierCode","description" FROM "PurchaseOrderLine"
+      WHERE "orderId"=${found.id} AND "productId" IS NULL AND NULLIF("supplierCode",'') IS NOT NULL
+      AND COALESCE("ocrLineType",'PRODUCT')='PRODUCT' ORDER BY "id" LIMIT 1001 FOR UPDATE`;
+    if(lines.length>1000)throw purchaseBatchError(409,"Το πρόχειρο υπερβαίνει τις 1.000 εκκρεμείς γραμμές.");
+    const supplierCodes=[...new Set(lines.map(line=>line.supplierCode))];
+    const mappings=await readConfirmedInvoiceMappings(tx,{companyId,storeId,supplierId:found.supplierId,supplierCodes});
+    const matches=lines.flatMap(line=>{
+      const mapping=mappings.get(line.supplierCode);
+      return mapping?.productId?[{...line,productId:mapping.productId}]:[];
+    });
+    if(!confirmed){
+      if(!matches.length)return {matches};
+      const productIds=[...new Set(matches.map(line=>line.productId))];
+      const products=await tx.$queryRaw`SELECT "id","name" FROM "Product" WHERE "companyId"=${companyId} AND "id"=ANY(${productIds}::text[])`;
+      const names=new Map(products.map(product=>[product.id,product.name]));
+      return {matches:matches.map(line=>({...line,productName:names.get(line.productId)}))};
+    }
+    const byId=new Map(matches.map(line=>[line.id,line.productId]));
+    if(new Set(confirmed.map(line=>line.id)).size!==confirmed.length||confirmed.some(line=>byId.get(line.id)!==line.productId))
+      throw purchaseBatchError(409,"Οι αντιστοιχίσεις άλλαξαν. Άνοιξε ξανά την προεπισκόπηση.");
+    for(const line of confirmed)await tx.$executeRaw`UPDATE "PurchaseOrderLine" SET "productId"=${line.productId},
+      "resolutionStatus"=CASE WHEN NULLIF("ocrReviewReasons",'') IS NULL THEN 'MATCHED' ELSE "resolutionStatus" END,
+      "updatedAt"=NOW() WHERE "id"=${line.id} AND "orderId"=${found.id} AND "productId" IS NULL`;
+    await tx.$executeRaw`UPDATE "PurchaseOrder" SET "updatedAt"=NOW() WHERE "id"=${found.id}`;
+    await writePurchaseAudit(tx,req,{storeId,eventType:"PURCHASE_SAVED_MAPPINGS_APPLIED",details:{orderId:found.id,supplierId:found.supplierId,lines:confirmed}});
+    return {applied:confirmed.length};
+  });
+  res.json(result);
 }catch(error){next(error)}});
 
 router.post("/:orderId/reconcile-ocr-total",async(req,res,next)=>{try{

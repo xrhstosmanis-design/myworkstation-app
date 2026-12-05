@@ -189,13 +189,20 @@ async function downloadOriginalPdf(row,fetcher,reader,signal,identityReader){
   const url=originalDownloadUrl(row.rawPayload?.xml,row.issuerVat,row.storeId);
   const sourceUrl = new URL(url);
   const primer = sourceUrl.hostname === "mydata.primer.gr";
+  const megasoft = sourceUrl.hostname === "invoicelink.megasoft.gr";
   const options = {redirect:"error",signal,headers:{Accept:"application/pdf"}};
   let response;
   try {
-    response = await fetcher(url, primer ? {...options,redirect:"manual"} : options);
+    response = await fetcher(url, (primer || megasoft) ? {...options,redirect:"manual"} : options);
   } catch (cause) {
     if (signal.aborted || cause?.name === "TimeoutError" || Number.isInteger(cause?.status)) throw cause;
     throw Object.assign(error("Απέτυχε η επικοινωνία με τον πάροχο."), {originalStage:"transport"});
+  }
+  if (megasoft && [301,302,303,307,308].includes(response.status)) {
+    await response.body?.cancel().catch(()=>{});
+    throw Object.assign(error("Η Megasoft επέστρεψε ανακατεύθυνση."), {
+      originalStage:"redirect", originalHttpStatus:response.status,
+    });
   }
   if (primer && response.status === 301) {
     const expected = `https://mydata-backend.primer.gr/invoice${sourceUrl.pathname}`;
@@ -400,6 +407,7 @@ async function attachReviewDraft(tx,row,companyId,storeId,inboxId,userId,enabled
   await lockInvoiceStore(tx,companyId,storeId);
   const inbox=await tx.$queryRaw`SELECT "id","attachmentId","status" FROM "DocumentInbox" WHERE "id"=${inboxId} AND "companyId"=${companyId} AND "storeId"=${storeId} LIMIT 1 FOR UPDATE`;
   if(!inbox[0]||(!inbox[0].attachmentId&&!xmlProvider))throw error("Δεν βρέθηκε το παραστατικό για το πρόχειρο.",404);
+  if(inbox[0].status==="ARCHIVED")throw error("Το τιμολόγιο έχει αρχειοθετηθεί.",409);
   const jobs=inbox[0].attachmentId?await tx.$queryRaw`SELECT "id","companyId","storeId","attachmentId","purchaseDocumentId","resultJson" FROM "AiReaderJob" WHERE "attachmentId"=${inbox[0].attachmentId} AND "companyId"=${companyId} AND "storeId"=${storeId} ORDER BY "createdAt","id" LIMIT 1 FOR UPDATE`:[];
   const job=jobs[0];
   const common=await attachInboundToExistingDraft(tx,{companyId,storeId,inboxId},userId,{reviewOnly:Boolean(xmlProvider)});
@@ -511,32 +519,7 @@ async function prefillReviewDraft(tx,row,job,companyId,storeId,orderId,supplierI
   const isCarton = line => line.measurementUnit === 7
     && /^(κιβώτιο|κιβωτια|κιβώτια|κυτίο|κυτιο|κυτία|κυτια|κιβ\.?|κβ\.?|carton)$/iu.test(line.measurementUnitTitle || "");
   const supplierCodes = [...new Set(lines.map(line => line.itemCode).filter(Boolean))];
-  const mappings = supplierId && supplierCodes.length ? await tx.$queryRaw`
-    SELECT m."supplierItemCode",m."unitsPerPackage",sp."productId"
-    FROM "SupplierProductMapping" m
-    LEFT JOIN "Product" p ON p."id"=m."productId" AND p."companyId"=m."companyId" AND p."active"
-    LEFT JOIN "StoreProduct" sp ON sp."productId"=p."id" AND sp."storeId"=${storeId} AND sp."active"
-    WHERE m."companyId"=${companyId} AND m."supplierId"=${supplierId}
-      AND m."supplierItemCode"=ANY(${supplierCodes}::text[]) AND m."confirmedAt" IS NOT NULL` : [];
-  const [auditTable] = supplierId && supplierCodes.length ? await tx.$queryRaw`
-    SELECT EXISTS (
-      SELECT 1 FROM pg_attribute
-      WHERE attrelid=to_regclass('"StoreOperatorAudit"') AND attname='createdAt' AND NOT attisdropped
-    ) AS "available"` : [];
-  const storeMappings = auditTable?.available ? await tx.$queryRaw`
-    SELECT DISTINCT ON (a."details"->'after'->>'supplierCode')
-      a."details"->'after'->>'supplierCode' AS "supplierItemCode",
-      a."details"->'after'->>'stockUnitsPerInvoiceUnit' AS "unitsPerPackage",
-      sp."productId"
-    FROM "StoreOperatorAudit" a
-    JOIN "Product" p ON p."id"=a."details"->'after'->>'productId' AND p."companyId"=a."companyId" AND p."active"
-    JOIN "StoreProduct" sp ON sp."productId"=p."id" AND sp."storeId"=a."storeId" AND sp."active"
-    WHERE a."companyId"=${companyId} AND a."storeId"=${storeId}
-      AND a."eventType"='INVOICE_LINE_CORRECTED' AND a."details"->>'storeMappingConfirmed'='true'
-      AND a."details"->>'supplierId'=${supplierId}
-      AND (a."details"->'after'->>'supplierCode')=ANY(${supplierCodes}::text[])
-    ORDER BY a."details"->'after'->>'supplierCode',a."createdAt" DESC,a."id" DESC` : [];
-  const byCode = new Map([...mappings, ...storeMappings].map(mapping => [mapping.supplierItemCode, mapping]));
+  const byCode = await readConfirmedInvoiceMappings(tx,{companyId,storeId,supplierId,supplierCodes});
   const unitsFor = line => line.measurementUnit === 1 ? 1
     : isCarton(line) ? Number(byCode.get(line.itemCode)?.unitsPerPackage || 0)
     : line.measurementUnit === 7 ? 0 : undefined;
@@ -629,4 +612,33 @@ async function prefillReviewDraft(tx,row,job,companyId,storeId,orderId,supplierI
     return true;
   }
   return false;
+}
+
+export async function readConfirmedInvoiceMappings(tx,{companyId,storeId,supplierId,supplierCodes}){
+  const mappings = supplierId && supplierCodes.length ? await tx.$queryRaw`
+    SELECT m."supplierItemCode",m."unitsPerPackage",sp."productId"
+    FROM "SupplierProductMapping" m
+    LEFT JOIN "Product" p ON p."id"=m."productId" AND p."companyId"=m."companyId" AND p."active"
+    LEFT JOIN "StoreProduct" sp ON sp."productId"=p."id" AND sp."storeId"=${storeId} AND sp."active"
+    WHERE m."companyId"=${companyId} AND m."supplierId"=${supplierId}
+      AND m."supplierItemCode"=ANY(${supplierCodes}::text[]) AND m."confirmedAt" IS NOT NULL` : [];
+  const [auditTable] = supplierId && supplierCodes.length ? await tx.$queryRaw`
+    SELECT EXISTS (
+      SELECT 1 FROM pg_attribute
+      WHERE attrelid=to_regclass('"StoreOperatorAudit"') AND attname='createdAt' AND NOT attisdropped
+    ) AS "available"` : [];
+  const storeMappings = auditTable?.available ? await tx.$queryRaw`
+    SELECT DISTINCT ON (a."details"->'after'->>'supplierCode')
+      a."details"->'after'->>'supplierCode' AS "supplierItemCode",
+      a."details"->'after'->>'stockUnitsPerInvoiceUnit' AS "unitsPerPackage",
+      sp."productId"
+    FROM "StoreOperatorAudit" a
+    JOIN "Product" p ON p."id"=a."details"->'after'->>'productId' AND p."companyId"=a."companyId" AND p."active"
+    JOIN "StoreProduct" sp ON sp."productId"=p."id" AND sp."storeId"=a."storeId" AND sp."active"
+    WHERE a."companyId"=${companyId} AND a."storeId"=${storeId}
+      AND a."eventType"='INVOICE_LINE_CORRECTED' AND a."details"->>'storeMappingConfirmed'='true'
+      AND a."details"->>'supplierId'=${supplierId}
+      AND (a."details"->'after'->>'supplierCode')=ANY(${supplierCodes}::text[])
+    ORDER BY a."details"->'after'->>'supplierCode',a."createdAt" DESC,a."id" DESC` : [];
+  return new Map([...mappings, ...storeMappings].map(mapping => [mapping.supplierItemCode, mapping]));
 }

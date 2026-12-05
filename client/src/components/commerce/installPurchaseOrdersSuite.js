@@ -27,13 +27,14 @@ function formatInvoiceIssueDate(value){
   return day&&month&&year ? `${day}/${month}/${year}` : "Άγνωστη";
 }
 const fmt=value=>value?new Date(value).toLocaleString("el-GR",{timeZone:"Europe/Athens",hour12:false,day:"2-digit",month:"2-digit",year:"numeric",hour:"2-digit",minute:"2-digit"}):"—";
-const statusLabel=value=>({NEW:"Νέα παραγγελία",FINAL:"Οριστική",INVOICED:"Τιμολογημένη",CANCELLED:"Ακυρωμένη"}[value]||value||"—");
+const statusLabel=value=>({NEW:"Νέα παραγγελία",FINAL:"Οριστική",INVOICED:"Τιμολογημένη",CANCELLED:"Ακυρωμένη",ARCHIVED:"Αρχειοθετημένη"}[value]||value||"—");
 const assistantDraftDescription=(value,status)=>{const text=String(value||"").replace(/αναμονή πλήρους ανάγνωσης/g,"Ανάγνωση από βοηθό");return status==="INVOICED"?text.replace(/(?:Ανάγνωση από βοηθό\s*[·—-]?\s*)?(?:ΠΡΟΣ ΕΛΕΓΧΟ|πρόχειρο για έλεγχο)/gi,"Ολοκληρωμένη τιμολόγηση"):text};
 const ocrJobDiagnostic=(job,status)=>{if(!job||status==="INVOICED")return "";const draftForAssistant=job.status==="AWAITING_APPROVAL"&&job.stage==="POS_BACKGROUND_COMPLETE";return draftForAssistant?`<small data-ocr-job-status style="display:block;margin-top:4px;color:#6a5200;font-weight:800">Ανάγνωση από βοηθό · πρόχειρο για έλεγχο · ${fmt(job.updatedAt)}</small>`:`<small data-ocr-job-status style="display:block;margin-top:4px;color:${job.error?"#a12622":"#6a5200"};font-weight:800">OCR job: ${esc(job.status||"—")} / ${esc(job.stage||"—")} · ${fmt(job.updatedAt)}${job.error?` · ${esc(job.error)}`:""}</small>`};
 const orderViews=[
   ["NEW","Νέες παραγγελίες"],
   ["FINAL","Οριστικοποιημένες προς έλεγχο"],
   ["INVOICED","Τιμολογημένες"],
+  ["ARCHIVED","Αρχειοθετημένες"],
 ];
 const state={active:false,tab:"orders",from:monthStart(),to:today(),storeId:"",supplierId:"",status:"NEW",q:"",report:null,proposal:[],loading:false,lastRefresh:null,recovery:null};
 let reportRequestId=0;
@@ -301,7 +302,7 @@ function chooseInvoiceStockLines(lines){
     dialog.showModal();
   });
 }
-function showOrder(root,data,assistantSource=null,openAssistant=false){if(!root.isConnected)return;const orderContext=posContext,selectedStore=state.storeId;const o=data.order,manualPhotos=(!posContext&&allowed()||staffCan("invoice-ai.photo-preview")&&staffCan("invoices.edit"))&&o.status==="NEW"&&!o.awaitingInvoice&&!o.sourceType&&!o.sourceDocumentId,locked=o.status==="INVOICED"||o.status==="CANCELLED"||o.awaitingInvoice===true,identityLocked=locked||Number(o.reopenVersion)>0;const m=modal(`<div class="po-modal-title blue"><div><h2>Διόρθωση παραγγελίας ${esc(o.invoiceNumber||String(o.id).slice(0,8))}</h2><b>[${esc(o.supplierName||(o.mydataIssuerName?`${o.mydataIssuerName} · Προς αντιστοίχιση`:"Χωρίς προμηθευτή"))}]</b></div><button data-po-close>×</button></div><div class="po-order-meta"><label>Προμηθευτής<select data-order-supplier ${identityLocked||o.sourceType==="POS_OCR_DRAFT"&&!posContext?"disabled":""}><option value="">Χωρίς</option>${(state.report?.suppliers||[]).map(s=>`<option value="${esc(s.id)}" ${o.supplierId===s.id?"selected":""}>${esc(s.name)}${s.taxId?` · ΑΦΜ ${esc(s.taxId)}`:" · ΑΦΜ μη καταχωρισμένο"}</option>`).join("")}</select></label><label>Αρ. τιμολογίου<input data-order-invoice value="${esc(o.invoiceNumber||"")}" ${identityLocked?"disabled":""}></label><label>Ημερομηνία έκδοσης<output>${esc(formatInvoiceIssueDate(o.invoiceIssueDate))}</output></label><label>Περιγραφή<input data-order-description value="${esc(assistantDraftDescription(o.description,o.status))}" ${locked?"disabled":""}></label><span class="po-status-large">${o.awaitingInvoice?"Προς έλεγχο / Τιμολόγηση":statusLabel(o.status)}</span><button data-save-meta ${locked?"disabled":""}>Αποθήκευση στοιχείων</button></div>${data.learningNotice?`<div role="status" style="padding:10px;color:#176b32">${esc(data.learningNotice)}</div>`:""}<div class="po-order-toolbar">${manualPhotos?'<button type="button" data-order-photos>Φωτογραφίες → Βοηθός</button><input type="file" data-order-photo-files accept="image/jpeg,image/png,image/webp" multiple hidden>':""}${o.sourceType==="POS_OCR_DRAFT"&&o.status==="NEW"&&(!Number(o.reopenVersion)||(!posContext&&allowed()))?`<button data-invoice-assistant type="button">✦ Βοηθός τιμολογίου</button>`:""}${(!posContext&&allowed()||staffCan("invoices.mydata-prefill"))&&!locked&&o.status==="NEW"&&!data.lines.length&&/^myDATA\s*•\s*MARK\b/i.test(o.description||"")?'<button type="button" data-mydata-prefill>Συμπλήρωση από myDATA</button>':""}${o.sourceType==="POS_OCR_DRAFT"&&!Number(o.reopenVersion)&&(!posContext&&allowed()||staffCan("invoices.correct-supplier"))?'<button data-correct-supplier type="button">Διόρθωση προμηθευτή</button>':""}<button data-add-line ${locked?"disabled":""}>＋ Νέο είδος</button><button data-delete-all ${locked?"disabled":""}>🗑 Διαγραφή Όλων</button><span></span>${!o.awaitingInvoice&&(o.status==="FINAL"||o.status==="INVOICED")&&(!posContext&&allowed()||staffCan("invoices.reopen"))?'<button data-reopen>↶ Επαναφορά για διόρθωση</button>':""}${!o.awaitingInvoice&&(o.status==="FINAL"||o.status==="INVOICED")&&canCancelInvoice()?'<button type="button" class="danger" data-cancel-invoice>Ακύρωση παραστατικού</button>':""}${o.awaitingInvoice&&(!posContext&&allowed()||staffCan("invoices.approve"))?'<button data-return-to-draft>↶ Επιστροφή για διόρθωση</button>':""}<button data-finalize ${o.status!=="NEW"?"disabled":""}>✓ Οριστικοποίηση</button><button data-email>✉ Αποστολή email</button>${!posContext||posContext.staffCapabilities||posContext.canPostInvoice?`<button data-invoice ${o.status!=="FINAL"?"disabled":""}>● Τιμολόγηση</button>`:""}</div>${orderGrid(data)}<div class="po-order-footer"><button data-po-close>← Επιστροφή</button><button data-order-export>Excel / CSV</button></div>`);if(o.status==="CANCELLED")m.querySelectorAll("[data-email],[data-line-edit],[data-line-delete]").forEach(node=>node.remove());if(posContext){m.querySelector("[data-email]")?.remove();m.querySelectorAll("[data-product-card],[data-barcodes]").forEach(button=>{button.disabled=true;button.title="Διαχείριση καταλόγου από το BackOffice"})}if(posContext?.staffCapabilities){
+function showOrder(root,data,assistantSource=null,openAssistant=false){if(!root.isConnected)return;const orderContext=posContext,selectedStore=state.storeId;const o=data.order,manualPhotos=(!posContext&&allowed()||staffCan("invoice-ai.photo-preview")&&staffCan("invoices.edit"))&&o.status==="NEW"&&!o.awaitingInvoice&&!o.sourceType&&!o.sourceDocumentId,locked=o.status==="ARCHIVED"||o.status==="INVOICED"||o.status==="CANCELLED"||o.awaitingInvoice===true,identityLocked=locked||Number(o.reopenVersion)>0;const m=modal(`<div class="po-modal-title blue"><div><h2>Διόρθωση παραγγελίας ${esc(o.invoiceNumber||String(o.id).slice(0,8))}</h2><b>[${esc(o.supplierName||(o.mydataIssuerName?`${o.mydataIssuerName} · Προς αντιστοίχιση`:"Χωρίς προμηθευτή"))}]</b></div><button data-po-close>×</button></div><div class="po-order-meta"><label>Προμηθευτής<select data-order-supplier ${identityLocked||o.sourceType==="POS_OCR_DRAFT"&&!posContext?"disabled":""}><option value="">Χωρίς</option>${(state.report?.suppliers||[]).map(s=>`<option value="${esc(s.id)}" ${o.supplierId===s.id?"selected":""}>${esc(s.name)}${s.taxId?` · ΑΦΜ ${esc(s.taxId)}`:" · ΑΦΜ μη καταχωρισμένο"}</option>`).join("")}</select></label><label>Αρ. τιμολογίου<input data-order-invoice value="${esc(o.invoiceNumber||"")}" ${identityLocked?"disabled":""}></label><label>Ημερομηνία έκδοσης<output>${esc(formatInvoiceIssueDate(o.invoiceIssueDate))}</output></label><label>Περιγραφή<input data-order-description value="${esc(assistantDraftDescription(o.description,o.status))}" ${locked?"disabled":""}></label><span class="po-status-large">${o.awaitingInvoice?"Προς έλεγχο / Τιμολόγηση":statusLabel(o.status)}</span><button data-save-meta ${locked?"disabled":""}>Αποθήκευση στοιχείων</button></div>${data.learningNotice?`<div role="status" style="padding:10px;color:#176b32">${esc(data.learningNotice)}</div>`:""}<div class="po-order-toolbar">${!posContext&&allowed()&&o.status==="NEW"&&o.sourceType==="POS_OCR_DRAFT"&&/^myDATA\s*•\s*MARK\b/i.test(o.description||"")?'<button type="button" data-archive-invoice>Αρχειοθέτηση</button>':""}${manualPhotos?'<button type="button" data-order-photos>Φωτογραφίες → Βοηθός</button><input type="file" data-order-photo-files accept="image/jpeg,image/png,image/webp" multiple hidden>':""}${o.sourceType==="POS_OCR_DRAFT"&&o.status==="NEW"&&(!Number(o.reopenVersion)||(!posContext&&allowed()))?`<button data-invoice-assistant type="button">✦ Βοηθός τιμολογίου</button>`:""}${(!posContext&&allowed()||staffCan("invoices.mydata-prefill"))&&!locked&&o.status==="NEW"&&!data.lines.length&&/^myDATA\s*•\s*MARK\b/i.test(o.description||"")?'<button type="button" data-mydata-prefill>Συμπλήρωση από myDATA</button>':""}${o.sourceType==="POS_OCR_DRAFT"&&!Number(o.reopenVersion)&&(!posContext&&allowed()||staffCan("invoices.correct-supplier"))?'<button data-correct-supplier type="button">Διόρθωση προμηθευτή</button>':""}<button data-add-line ${locked?"disabled":""}>＋ Νέο είδος</button><button data-delete-all ${locked?"disabled":""}>🗑 Διαγραφή Όλων</button><span></span>${!o.awaitingInvoice&&(o.status==="FINAL"||o.status==="INVOICED")&&(!posContext&&allowed()||staffCan("invoices.reopen"))?'<button data-reopen>↶ Επαναφορά για διόρθωση</button>':""}${!o.awaitingInvoice&&(o.status==="FINAL"||o.status==="INVOICED")&&canCancelInvoice()?'<button type="button" class="danger" data-cancel-invoice>Ακύρωση παραστατικού</button>':""}${o.awaitingInvoice&&(!posContext&&allowed()||staffCan("invoices.approve"))?'<button data-return-to-draft>↶ Επιστροφή για διόρθωση</button>':""}<button data-finalize ${o.status!=="NEW"?"disabled":""}>✓ Οριστικοποίηση</button><button data-email>✉ Αποστολή email</button>${!posContext||posContext.staffCapabilities||posContext.canPostInvoice?`<button data-invoice ${o.status!=="FINAL"?"disabled":""}>● Τιμολόγηση</button>`:""}</div>${orderGrid(data)}<div class="po-order-footer"><button data-po-close>← Επιστροφή</button><button data-order-export>Excel / CSV</button></div>`);if(o.status==="CANCELLED")m.querySelectorAll("[data-email],[data-line-edit],[data-line-delete]").forEach(node=>node.remove());if(posContext){m.querySelector("[data-email]")?.remove();m.querySelectorAll("[data-product-card],[data-barcodes]").forEach(button=>{button.disabled=true;button.title="Διαχείριση καταλόγου από το BackOffice"})}if(posContext?.staffCapabilities){
   const edit=staffCan('invoices.edit')&&o.status==='NEW',approve=staffCan('invoices.approve');
   const canDeleteAll=edit&&!locked&&data.lines.length<=1000&&data.lines.every(line=>Boolean(line.updatedAt))&&
     (o.sourceType==="POS_OCR_DRAFT"||!o.sourceType&&!o.sourceDocumentId);
@@ -340,6 +341,44 @@ function showOrder(root,data,assistantSource=null,openAssistant=false){if(!root.
   if(!edit){m.querySelectorAll('[data-line-edit],[data-line-delete],[data-save-meta]').forEach(node=>node.remove());m.querySelectorAll('.po-order-meta input,.po-order-meta select').forEach(node=>node.disabled=true);}
   if(!approve)m.querySelectorAll('[data-finalize],[data-invoice]').forEach(node=>node.remove());
 }const refresh=async()=>{m.remove();await loadReport(root);openOrder(root,o.id,"",assistantSource)};const launchAssistant=(uploaded=null)=>import("../../invoice-assistant-pos-client.js").then(({openPosInvoiceAssistant})=>{if(!root.isConnected||!m.isConnected||posContext!==orderContext||state.storeId!==selectedStore)return;return openPosInvoiceAssistant(o.id,o,refresh,orderContext?api:null,assistantSource,()=>root.isConnected&&m.isConnected&&posContext===orderContext&&state.storeId===selectedStore,uploaded)}).catch(error=>alert(error.message));m.querySelector("[data-invoice-assistant]")?.addEventListener("click",()=>launchAssistant());if(openAssistant&&m.querySelector("[data-invoice-assistant]"))launchAssistant();
+  if(o.status==="NEW"&&!locked&&selectedStore===o.storeId&&o.supplierId&&!Number(o.reopenVersion)
+    &&(!posContext&&allowed()||staffCan("invoices.edit"))){
+    const button=document.createElement("button");
+    button.type="button";
+    button.dataset.savedMappings="";
+    button.textContent="Εφαρμογή αποθηκευμένων αντιστοιχίσεων";
+    m.querySelector(".po-order-toolbar")?.prepend(button);
+    const current=()=>m.isConnected&&posContext===orderContext&&state.storeId===selectedStore;
+    button.addEventListener("click",async()=>{
+      if(!current())return;
+      button.disabled=true;
+      const endpoint=`/api/purchase-orders/${encodeURIComponent(o.id)}/saved-mappings`;
+      const request=body=>api(endpoint,{method:"POST",body:JSON.stringify({storeId:selectedStore,...body})});
+      try{
+        const {matches}=await request({});
+        if(!current())return;
+        if(!matches.length){alert("Δεν βρέθηκαν αποθηκευμένες αντιστοιχίσεις για τις εκκρεμείς γραμμές.");return;}
+        const preview=modal(`<div class="po-modal-title blue"><h2>Προεπισκόπηση αντιστοιχίσεων</h2></div>
+          <div style="max-height:55vh;overflow:auto"><ul>${matches.map(line=>`<li>${esc(line.supplierCode)} · ${esc(line.description)} → ${esc(line.productName)}</li>`).join("")}</ul></div>
+          <button type="button" data-mapping-cancel>Άκυρο</button>
+          <button type="button" data-mapping-apply>Εφαρμογή (${matches.length})</button>`);
+        preview.querySelector("[data-mapping-cancel]").onclick=()=>preview.remove();
+        preview.querySelector("[data-mapping-apply]").onclick=async event=>{
+          if(!current()){preview.remove();return;}
+          event.currentTarget.disabled=true;
+          try{
+            await request({confirmed:matches.map(({id,productId})=>({id,productId}))});
+            if(current()){
+              m.remove();
+              await openOrder(root,o.id,"",assistantSource,false,true,selectedStore);
+            }
+          }catch(error){if(current())alert(error.message)}
+          finally{preview.remove()}
+        };
+      }catch(error){if(current())alert(error.message)}
+      finally{button.disabled=false}
+    });
+  }
   installInvoiceShelfLabels({modal:m,order:o,api,
     isCurrent:()=>m.isConnected&&root.isConnected&&posContext===orderContext&&state.storeId===selectedStore,
     mayPrint:posContext?.staffCapabilities?staffCan("products.read")&&staffCan("products.print"):!posContext&&allowed()});
@@ -380,6 +419,19 @@ function showOrder(root,data,assistantSource=null,openAssistant=false){if(!root.
   });
   m.querySelector("[data-correct-supplier]")?.addEventListener("click",()=>showPurchaseSupplierCorrection({root,parent:m,order:o,suppliers:state.report?.suppliers||[],api,modal,esc,money,refresh,staff:Boolean(posContext?.staffCapabilities),lookup:!posContext?.staffCapabilities||staffCan("invoices.supplier-lookup"),officialLookup:!posContext?.staffCapabilities||staffCan("invoices.supplier-lookup-official"),create:!posContext?.staffCapabilities||staffCan("invoices.supplier-create"),current:()=>posContext===orderContext&&state.storeId===selectedStore}));
   m.querySelector("[data-return-to-draft]")?.addEventListener("click",async()=>{try{await api(`/api/purchase-orders/${o.id}`,{method:"PATCH",body:JSON.stringify({status:"NEW",returnForCorrection:true,expectedReopenVersion:Number(o.reopenVersion||0)})});await refresh()}catch(error){alert(error.message)}});
+  m.querySelector("[data-archive-invoice]")?.addEventListener("click",async event=>{
+    if(!confirm("Αρχειοθέτηση τιμολογίου χωρίς καταχώριση;"))return;
+    const button=event.currentTarget;
+    button.disabled=true;
+    try{
+      await api(`/api/purchase-orders/${encodeURIComponent(o.id)}/archive`,{method:"POST",body:JSON.stringify({storeId:o.storeId})});
+      if(m.isConnected&&root.isConnected&&posContext===orderContext&&state.storeId===selectedStore){
+        m.remove();
+        await loadReport(root,true);
+      }
+    }catch(error){if(m.isConnected)alert(error.message)}
+    finally{button.disabled=false}
+  });
   m.querySelector("[data-reopen]")?.addEventListener("click",()=>showReopen(root,m,o,refresh,()=>posContext===orderContext&&state.storeId===selectedStore));
    m.querySelector("[data-cancel-invoice]")?.addEventListener("click",()=>showCancel(root,m,o,refresh,()=>posContext===orderContext&&state.storeId===selectedStore));
   m.querySelector("[data-save-meta]")?.addEventListener("click",async()=>{try{await api(`/api/purchase-orders/${o.id}`,{method:"PATCH",body:JSON.stringify({supplierId:m.querySelector("[data-order-supplier]").value||null,invoiceNumber:m.querySelector("[data-order-invoice]").value||null,description:m.querySelector("[data-order-description]").value||null})});await refresh()}catch(e){alert(e.message)}});

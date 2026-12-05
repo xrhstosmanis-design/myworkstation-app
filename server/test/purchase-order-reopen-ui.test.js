@@ -101,3 +101,35 @@ test('cancel preview does not open when source order or selected store becomes s
  await pending;assert.equal(doc.querySelector('[data-cancel-form]'),null);
  dom.window.close();
 });
+
+test('saved mappings require confirmation in the selected store and stay hidden on finalized orders',async()=>{
+ const dom=new JSDOM('<div id="root"></div>',{url:'https://fixture.invalid'}),doc=dom.window.document,calls=[];
+ dom.window.localStorage.setItem('user',JSON.stringify({role:'SUPER_ADMIN'}));
+ const source=(await readFile(new URL('../../client/src/components/commerce/installPurchaseOrdersSuite.js',import.meta.url),'utf8')).replace(/^import .*;\n/gm,'').replace(/export /g,'');
+ const order={id:'old',storeId:'s',status:'NEW',supplierId:'supplier'};
+ const fetch=async(path,options={})=>{
+   calls.push({path,body:options.body&&JSON.parse(options.body)});
+   const result=path.endsWith('/saved-mappings')?{matches:[{id:'line',supplierCode:'010',description:'Original',productId:'product',productName:'Saved product'}]}:{order,lines:[],totals:{net:0,gross:0}};
+   return {ok:true,json:async()=>result};
+ };
+ const show=new Function('installInvoiceShelfLabels','installMyDataPrintedEconomicsNotice','invoiceMarginNoticeHtml','confirmOrderMargin','document','window','localStorage','fetch','greeceDateInput','installInvoiceProductMatcher',source+';state.storeId="s";return showOrder;')(installInvoiceShelfLabels,installMyDataPrintedEconomicsNotice,invoiceMarginNoticeHtml,confirmOrderMargin,doc,dom.window,dom.window.localStorage,fetch,()=> '2026-12-05',()=>{});
+ const root=doc.querySelector('#root');
+ const showStatus=status=>show(root,{order:{...order,status},lines:[],totals:{net:0,gross:0}});
+ showStatus('FINAL');
+ assert.equal(doc.querySelector('[data-saved-mappings]'),null);
+ doc.querySelector('.po-modal-overlay').remove();
+ showStatus('NEW');
+ doc.querySelector('[data-saved-mappings]').click();
+ await tick();
+ assert.deepEqual(calls.map(call=>call.body),[{storeId:'s'}]);
+ assert.match(doc.querySelector('[data-mapping-apply]').closest('section').textContent,/010 · Original → Saved product/);
+ doc.querySelector('[data-mapping-cancel]').click();
+ assert.equal(calls.length,1);
+ doc.querySelector('[data-saved-mappings]').click();
+ await tick();
+ doc.querySelector('[data-mapping-apply]').click();
+ await tick();
+ assert.deepEqual(calls[2],{path:'/api/purchase-orders/old/saved-mappings',body:{storeId:'s',confirmed:[{id:'line',productId:'product'}]}});
+ assert.equal(calls[3].path,'/api/purchase-orders/old/detail');
+ dom.window.close();
+});
