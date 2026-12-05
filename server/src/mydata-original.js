@@ -608,7 +608,7 @@ async function prefillReviewDraft(tx,row,job,companyId,storeId,orderId,supplierI
 
 export async function readConfirmedInvoiceMappings(tx,{companyId,storeId,supplierId,supplierCodes}){
   const mappings = supplierId && supplierCodes.length ? await tx.$queryRaw`
-    SELECT m."supplierItemCode",m."unitsPerPackage",sp."productId",p."name" AS "productName"
+    SELECT m."supplierItemCode",m."unitsPerPackage",sp."productId"
     FROM "SupplierProductMapping" m
     LEFT JOIN "Product" p ON p."id"=m."productId" AND p."companyId"=m."companyId" AND p."active"
     LEFT JOIN "StoreProduct" sp ON sp."productId"=p."id" AND sp."storeId"=${storeId} AND sp."active"
@@ -623,7 +623,7 @@ export async function readConfirmedInvoiceMappings(tx,{companyId,storeId,supplie
     SELECT DISTINCT ON (a."details"->'after'->>'supplierCode')
       a."details"->'after'->>'supplierCode' AS "supplierItemCode",
       a."details"->'after'->>'stockUnitsPerInvoiceUnit' AS "unitsPerPackage",
-      sp."productId",p."name" AS "productName"
+      sp."productId"
     FROM "StoreOperatorAudit" a
     JOIN "Product" p ON p."id"=a."details"->'after'->>'productId' AND p."companyId"=a."companyId" AND p."active"
     JOIN "StoreProduct" sp ON sp."productId"=p."id" AND sp."storeId"=a."storeId" AND sp."active"

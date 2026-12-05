@@ -362,9 +362,15 @@ router.post("/:orderId/saved-mappings",async(req,res,next)=>{try{
     const mappings=await readConfirmedInvoiceMappings(tx,{companyId,storeId,supplierId:found.supplierId,supplierCodes});
     const matches=lines.flatMap(line=>{
       const mapping=mappings.get(line.supplierCode);
-      return mapping?.productId?[{...line,productId:mapping.productId,productName:mapping.productName}]:[];
+      return mapping?.productId?[{...line,productId:mapping.productId}]:[];
     });
-    if(!confirmed)return {matches};
+    if(!confirmed){
+      if(!matches.length)return {matches};
+      const productIds=[...new Set(matches.map(line=>line.productId))];
+      const products=await tx.$queryRaw`SELECT "id","name" FROM "Product" WHERE "companyId"=${companyId} AND "id"=ANY(${productIds}::text[])`;
+      const names=new Map(products.map(product=>[product.id,product.name]));
+      return {matches:matches.map(line=>({...line,productName:names.get(line.productId)}))};
+    }
     const byId=new Map(matches.map(line=>[line.id,line.productId]));
     if(new Set(confirmed.map(line=>line.id)).size!==confirmed.length||confirmed.some(line=>byId.get(line.id)!==line.productId))
       throw purchaseBatchError(409,"Οι αντιστοιχίσεις άλλαξαν. Άνοιξε ξανά την προεπισκόπηση.");
