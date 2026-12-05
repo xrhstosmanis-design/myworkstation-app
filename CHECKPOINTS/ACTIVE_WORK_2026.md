@@ -1,3 +1,7 @@
+## 05/12/2026 — Νέες ιδέες ν2 · δικαιώματα συνεταίρου και POS επιστροφές
+
+Συνέχεια /root με τέσσερις βοηθούς, NOT TESTED. Νέα ρητή απαίτηση για configurable πλήρη δικαιώματα PARTNER και επιστροφές/αντικαταστάσεις από POS με operator permissions. [Ανάθεση και όρια](CHANGES/2026-12-05-new-ideas-v2-03.md).
+
 ## 04/12/2026 22:01 Europe/Athens — Νέες ιδέες ν2 · INSTALLED / AWAITING LAB
 
 /root, συνέχεια #4492/#4493. Κοινός κώδικας1–5/7 εγκαταστάθηκε στο ακριβές f1ff525a με fullPR/mainCI και guarded deploy SUCCESS, ανεξάρτητο health200/oktrue. Το6 παραμένει BLOCKED PROVIDER. Ασφαλής σύνδεση SuperAdmin2FA και ενιαία hostedLAB/Zebra αποδοχή εκκρεμούν. Κανένα τελικό PASS. [Νεότερη καταγραφή και οδηγίες PDF](CHANGES/2026-12-04-new-ideas-v2-02.md).
