@@ -1,3 +1,7 @@
+## 05/12/2026 23:20 Europe/Athens — Νέες ιδέες ν2 · δύο υπόλοιπες καταστροφές LAB
+
+/root, ίδια ανάθεση. Πραγματικός LAB POS2, ίδιο store/SKU1, μία Φθορά23:16:01 (33e5d82a…) και μία Λάθος παρασκευή23:19:47 (732b00b5…). Δημοσιευμένο fresh baseline πριν από κάθε πράξη: PR4518/4519, πράσινο docs CI και merge. Stock3→2→1, ledger19→20→21/διαφορά0/διπλές0· controlSKU2−2/2 αμετάβλητο. MAIN6,90€/count3/κινήσεις3/τελευταία23:03 αμετάβλητα, λοιπά0€. Τρεις χωριστές αιτίες στην αναφορά με συνολική αξία αναφοράς3,60€, όχι είσπραξη. Sourcebd579dbbd/fullmainCI11954/livehealth verified. Δεν επαναλαμβάνονται οι πράξεις. Οι δύο υποβολές ολοκληρώθηκαν· raw fiscal/physical printing/δεύτερο terminal και ευρύτερη αποδοχή OPEN. Επόμενο επιστροφές POS με νέο πριν/permission readback, provider BLOCKED. [Μέρος13 — μετρήσεις, IDs και όρια](CHANGES/2026-12-05-new-ideas-v2-13-two-reasons-result.md).
+
 ## 05/12/2026 — Διόρθωση επιβεβαίωσης κάρτας FTEXT
 
 [Ριζαρείου POS 01](CHANGES/2026-12-05-ftext-existing-card-confirm.md).
