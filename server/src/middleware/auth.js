@@ -28,6 +28,7 @@ function storeRuntimePermissions(profile){
   if(rights.transferAmount)permissions.push("TRANSFER_AMOUNT");
   if(p.permissions?.sameShiftPayments)permissions.push("SAME_SHIFT_PAYMENTS");
   if(rights.returnItems)permissions.push("RETURN_ITEMS");
+  if(rights.supplierReturnsPos===true)permissions.push("SUPPLIER_RETURNS_POS");
   if(rights.changeRetail)permissions.push("CHANGE_RETAIL");
   if(rights.addBarcode)permissions.push("ADD_BARCODE");
   if(rights.editDescription)permissions.push("EDIT_DESCRIPTION");
@@ -116,7 +117,7 @@ function exposeStorePosRuntimeAccess(req,res,rights){
   const path=String(req.originalUrl||"").split("?")[0];
   if(req.method!=="GET"||!/^\/api\/store-pos\/stores\/[^/]+(?:\/access)?$/.test(path))return;
   const send=res.json.bind(res);
-  res.json=body=>send({...body,access:{...(body?.access||{}),...rights,closeWithoutPrint:rights.closeWithoutPrint===true}});
+  res.json=body=>send({...body,access:{...(body?.access||{}),...rights,closeWithoutPrint:rights.closeWithoutPrint===true,supplierReturnsPos:rights.supplierReturnsPos===true}});
 }
 
 export async function auth(req,res,next){

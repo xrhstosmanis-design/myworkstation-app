@@ -1,3 +1,4 @@
+import {staffRadioControl} from '../services/backoffice-radio-control.js';
 import {readSupplierComparison} from "../services/supplier-comparison-report.js";
 import {requireStoreModule} from "../middleware/module-access.js";
 import {readNegativeMarginSnapshot} from '../services/negative-margin-warnings.js';
@@ -34,7 +35,7 @@ async function storeFor(req,storeId){
   if(!row){const error=new Error("Δεν βρέθηκε ενεργό κατάστημα.");error.status=404;throw error}
   return row;
 }
-const adminAccess={closeWithoutPrint:true,leftKeys:true,editPosButtons:true,onlineProductSearch:true,transferAmount:true,shiftTransactions:true,allShiftTransactions:true,supplierPayment:true,thirdPartyPayment:true,returnItems:true,changeRetail:true,addBarcode:true,editDescription:true,customerCardOnly:false,cash:true,cards:true,initialCash:true,centralCashPos:true,closeShift:true,purchaseOrders:true,postPurchaseInvoice:true,editInvoiceProductTaxonomy:true};
+const adminAccess={supplierReturnsPos:true,closeWithoutPrint:true,leftKeys:true,editPosButtons:true,onlineProductSearch:true,transferAmount:true,shiftTransactions:true,allShiftTransactions:true,supplierPayment:true,thirdPartyPayment:true,returnItems:true,changeRetail:true,addBarcode:true,editDescription:true,customerCardOnly:false,cash:true,cards:true,initialCash:true,centralCashPos:true,closeShift:true,purchaseOrders:true,postPurchaseInvoice:true,editInvoiceProductTaxonomy:true};
 async function operatorAccess(req,storeId){
   if(req.user?.tokenType!=="STORE_OPERATOR")return {...adminAccess,newProduct:posNewProductAllowed(req.user)};
   const rows=await prisma.$queryRaw`
@@ -46,7 +47,7 @@ async function operatorAccess(req,storeId){
   if(!row||row.posAccess===false){const error=new Error("Ο χειριστής δεν έχει ενεργή πρόσβαση στο POS από το BackOffice.");error.status=403;throw error}
   const p=row.permissions&&typeof row.permissions==="object"?row.permissions:{};
   return {
-    supplierComparisonPos:p.supplierComparisonPos===true,closeWithoutPrint:p.closeWithoutPrint===true,newProduct:posNewProductAllowed(req.user,row),purchaseOrders:row.backofficeMenu?.orders===true,postPurchaseInvoice:p.postPurchaseInvoice===true,editInvoiceProductTaxonomy:p.editInvoiceProductTaxonomy===true,leftKeys:Boolean(p.leftKeys),editPosButtons:Boolean(p.editPosButtons),onlineProductSearch:Boolean(p.onlineBarcode),transferAmount:Boolean(p.transferAmount),shiftTransactions:Boolean(p.shiftTransactionsPos),allShiftTransactions:Boolean(p.allShiftTransactionsPos),supplierPayment:Boolean(p.supplierPayment),thirdPartyPayment:Boolean(p.thirdPartyPayment),returnItems:Boolean(p.returnItems),changeRetail:Boolean(p.changeRetail),addBarcode:Boolean(p.addBarcode),editDescription:Boolean(p.editDescription),customerCardOnly:Boolean(p.customerCardOnly),cash:Boolean(p.cash),cards:Boolean(p.cards),initialCash:Boolean(p.initialCash),sameShiftPayments:p.sameShiftPayments!==false,centralCashPos:Boolean(p.centralCashPos),closeShift:Boolean(p.closeShift)
+    supplierReturnsPos:p.supplierReturnsPos===true,supplierComparisonPos:p.supplierComparisonPos===true,closeWithoutPrint:p.closeWithoutPrint===true,newProduct:posNewProductAllowed(req.user,row),purchaseOrders:row.backofficeMenu?.orders===true,postPurchaseInvoice:p.postPurchaseInvoice===true,editInvoiceProductTaxonomy:p.editInvoiceProductTaxonomy===true,leftKeys:Boolean(p.leftKeys),editPosButtons:Boolean(p.editPosButtons),onlineProductSearch:Boolean(p.onlineBarcode),transferAmount:Boolean(p.transferAmount),shiftTransactions:Boolean(p.shiftTransactionsPos),allShiftTransactions:Boolean(p.allShiftTransactionsPos),supplierPayment:Boolean(p.supplierPayment),thirdPartyPayment:Boolean(p.thirdPartyPayment),returnItems:Boolean(p.returnItems),changeRetail:Boolean(p.changeRetail),addBarcode:Boolean(p.addBarcode),editDescription:Boolean(p.editDescription),customerCardOnly:Boolean(p.customerCardOnly),cash:Boolean(p.cash),cards:Boolean(p.cards),initialCash:Boolean(p.initialCash),sameShiftPayments:p.sameShiftPayments!==false,centralCashPos:Boolean(p.centralCashPos),closeShift:Boolean(p.closeShift)
   };
 }
 async function audit(req,store,eventType,details={}){
@@ -95,6 +96,11 @@ function layoutForAccess(rawLayout,access){if(!rawLayout||typeof rawLayout!=="ob
 
 router.use("/stores/:storeId",async(req,res,next)=>{
   try{
+    if(req.user?.staffAccess===true&&req.staffGrant?.capability==='radio.control'){
+      if(req.user.storeId!==req.params.storeId||!(req.method==='GET'&&req.path==='/online-radio'&&req.query.staffControl==='1'||req.method==='PUT'&&req.path==='/online-radio/state'))throw staffError();
+      await requireStaffGrant(prisma,req.user,req.params.storeId,'radio.control');
+      req.storeOperatorStore=await storeFor(req,req.params.storeId);req.storeOperatorAccess={};return next();
+    }
     if(req.user?.staffAccess===true&&req.staffGrant?.capability==='radio.read'){
       if(req.method!=='GET'||req.path!=='/online-radio'||req.user.storeId!==req.params.storeId)throw staffError();
       await requireStaffGrant(prisma,req.user,req.params.storeId,'radio.read');
@@ -238,6 +244,7 @@ router.get("/stores/:storeId/barcode-sales-report",async(req,res,next)=>{
 
 router.get("/stores/:storeId/online-radio",async(req,res,next)=>{
   try{
+    if(req.user?.staffAccess===true&&req.staffGrant?.capability==='radio.control')return res.json(await staffRadioControl(prisma,req,req.params.storeId));
     if(req.user?.staffAccess===true){
       const store=req.storeOperatorStore,companyId=req.user.companyId,storeId=store.id;
       const readRadioAccess=async()=>{
@@ -277,6 +284,7 @@ router.put("/stores/:storeId/online-radio/config",async(req,res,next)=>{
 
 router.put("/stores/:storeId/online-radio/state",async(req,res,next)=>{
   try{
+    if(req.user?.staffAccess===true){const body=z.object({stationId:z.string().min(1).optional().nullable(),volume:z.coerce.number().min(0).max(1)}).parse(req.body||{});return res.json(await staffRadioControl(prisma,req,req.params.storeId,body));}
     const store=req.storeOperatorStore,body=z.object({stationId:z.string().min(1).optional().nullable(),volume:z.coerce.number().min(0).max(1)}).parse(req.body||{}),terminal=String(req.user.terminalPos||"MAIN").trim().toUpperCase();
     const allowed=await prisma.$queryRaw`SELECT 1 FROM "StoreOnlineRadioConfig" cfg JOIN "StorePaidModule" m ON m."storeId"=cfg."storeId" AND m."companyId"=cfg."companyId" AND m."moduleKey"='ONLINE_RADIO' AND m."active"=TRUE WHERE cfg."companyId"=${req.user.companyId} AND cfg."storeId"=${store.id} AND cfg."enabled"=TRUE AND (${body.stationId}::text IS NULL OR cfg."allowedStationIds" ? ${body.stationId}) LIMIT 1`;
     if(!allowed[0])return res.status(403).json({error:"Το Online Ράδιο ή ο επιλεγμένος σταθμός δεν είναι ενεργός για αυτό το κατάστημα."});

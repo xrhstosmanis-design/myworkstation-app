@@ -137,3 +137,36 @@ test('readonly radio lists all allowed names and marks only an actual saved stat
   const selected=document.querySelectorAll('[aria-label="Επιτρεπόμενοι σταθμοί"] [aria-current="true"]');assert.equal(selected.length,1);assert.match(selected[0].textContent,/Second allowed/);assert.ok(!document.body.textContent.includes('Δεν έχει αποθηκευτεί τρέχων σταθμός'));assert.equal(document.querySelector('audio'),null);
  }finally{await m.close()}
 });
+
+test('delegated radio control loads only selected store, persists selected station and closes playback on revocation',async()=>{
+ const Radio=await component('store/PosOnlineRadioPlayer'),calls=[];
+ let revoke=false;
+ const api=async(path,options={})=>{calls.push({path,options});if(options.method==='PUT'){if(revoke)throw Error('Ανακλήθηκε το δικαίωμα');return {ok:true}}return {...radioResult(path,'a1'),stations:[{id:'station1',name:'One',streamUrl:'https://radio.invalid/one'},{id:'station2',name:'Two',streamUrl:'https://radio.invalid/two'}]}};
+ const m=await mount(Radio,{api,companyId:'a',store:{id:'a1'},readOnly:false,delegatedControl:true});
+ const pause=window.HTMLMediaElement.prototype.pause;window.HTMLMediaElement.prototype.pause=()=>{};
+ try{
+  assert.equal(calls[0].path,'/api/store-pos/stores/a1/online-radio?staffControl=1');
+  assert.ok(document.querySelector('audio'));const select=document.querySelector('select');
+  await m.act(async()=>{select.value='station2';select.dispatchEvent(new Event('change',{bubbles:true}))});
+  assert.equal(calls[1].options.method,'PUT');assert.deepEqual(JSON.parse(calls[1].options.body),{stationId:'station2',volume:.4});
+  revoke=true;await m.act(async()=>{select.value='station1';select.dispatchEvent(new Event('change',{bubbles:true}))});
+  assert.ok(document.body.textContent.includes('Ανακλήθηκε το δικαίωμα'));assert.equal(document.querySelector('audio'),null);
+ }finally{await m.close();m.dom.window.HTMLMediaElement.prototype.pause=pause}
+});
+
+test('pending radio playback cannot persist to an old store after store, permission or API changes',async()=>{
+ const Radio=await component('store/PosOnlineRadioPlayer');
+ for(const change of ['store','permission','api']){
+  const calls=[];let resolvePlay;
+  const api=async(path,options={})=>{calls.push({path,options});const id=path.includes('/a2/')?'a2':'a1';return {...radioResult(path,id),stations:[{id:'station1',name:'One',streamUrl:'https://radio.invalid/one'}]}};
+  const props={api,companyId:'a',store:{id:'a1'},readOnly:false,delegatedControl:true};
+  const m=await mount(Radio,props),prototype=window.HTMLMediaElement.prototype,play=prototype.play,pause=prototype.pause;
+  prototype.play=()=>new Promise(resolve=>{resolvePlay=resolve});prototype.pause=()=>{};
+  try{
+   await m.act(async()=>button('Play').click());assert.equal(typeof resolvePlay,'function');
+   const next=change==='store'?{...props,store:{id:'a2'}}:change==='permission'?{...props,readOnly:true,delegatedControl:false}:{...props,api:(...args)=>api(...args)};
+   await m.render(next);await m.act(async()=>resolvePlay());
+   assert.equal(calls.filter(c=>c.options.method==='PUT').length,0,change);
+  }finally{await m.close();prototype.play=play;prototype.pause=pause}
+ }
+});

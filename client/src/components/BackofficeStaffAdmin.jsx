@@ -72,9 +72,9 @@ export default function BackofficeStaffAdmin({api,workforceEmployeeId,legacyMain
   const changeProfile=(storeId,profile)=>{if(profile==='PARTNER')setCompanyCapabilities([]);setGrants(rows=>rows.map(r=>profile==='PARTNER'?{...r,profile,capabilities:[...partnerCapabilities]}:r.storeId===storeId?{...r,profile}:r))};
   const applyProfile=storeId=>setGrants(rows=>rows.map(r=>r.storeId===storeId?{...r,capabilities:[...staffProfiles[r.profile].capabilities]}:r));
   const selectStoreCapabilities=(storeId,capabilities)=>setGrants(rows=>rows.map(row=>
-    row.storeId===storeId?{...row,capabilities:capabilities.filter(key=>row.profile!=='PARTNER'||partnerCapabilities.includes(key))}:row));
+    row.storeId===storeId?{...row,capabilities:[...capabilities]}:row));
   const toggleCapability=(storeId,cap,on)=>setGrants(rows=>rows.map(r=>{
-    if(r.storeId!==storeId||r.profile==='PARTNER'&&!partnerCapabilities.includes(cap))return r;
+    if(r.storeId!==storeId)return r;
     return {...r,capabilities:changeStaffCapability(r.capabilities,cap,on)};
   }));
   const save=async e=>{
@@ -127,7 +127,7 @@ export default function BackofficeStaffAdmin({api,workforceEmployeeId,legacyMain
       {!edit.id&&<>{!workforcePath&&<label>Ονοματεπώνυμο<input name="fullName" required minLength={2} maxLength={180}/></label>}<label>{workforcePath?'Όνομα χρήστη':'Username ή email συνέταιρου'}<input name="username" required minLength={3} maxLength={254} autoComplete="off"/></label></>}
       <label>{edit.id?'Νέος κωδικός (προαιρετικά)':'Προσωπικός κωδικός (προαιρετικά)'}<input name="password" type="password" autoComplete="new-password" required={!edit.id&&grants.some(grant=>grant.profile==='PARTNER')} minLength={10} maxLength={100}/></label>
       <label>{edit.id?'Νέο PIN (προαιρετικά)':'Προσωπικό PIN, 4–12 ψηφία'}<input name="pin" type="password" inputMode="numeric" autoComplete="new-password" required={!edit.id&&!grants.some(grant=>grant.profile==='PARTNER')} pattern="[0-9]{4,12}"/></label>
-      {!edit.id&&<p>Για το προσωπικό αρκούν username και PIN. Ο συνέταιρος χρησιμοποιεί το email του και προσωπικό κωδικό, με προβολές μόνο στα επιλεγμένα καταστήματα.</p>}
+      {!edit.id&&<p>Για το προσωπικό αρκούν username και PIN. Ο συνέταιρος χρησιμοποιεί το email του και προσωπικό κωδικό. Επίλεξε ανά κατάστημα τις προβολές και τις ενέργειες που του επιτρέπεις.</p>}
       {edit.id&&<label className="staff-check"><input name="active" type="checkbox" defaultChecked={edit.active}/>Ενεργός λογαριασμός</label>}
       {companySupported&&!grants.some(grant=>grant.profile==='PARTNER')&&(!edit.id||validStaffCompanyCapabilities(edit.companyCapabilities))&&<fieldset disabled={busy}><legend>Εταιρικά δικαιώματα</legend><p>Επίλεξε χωριστά τις προβολές και τις ενέργειες που επιτρέπονται σε ολόκληρη την εταιρεία.</p>
         <div className="staff-actions" aria-label="Μαζική επιλογή εταιρικών δικαιωμάτων">
@@ -165,7 +165,7 @@ export default function BackofficeStaffAdmin({api,workforceEmployeeId,legacyMain
                 {staffPermissionSections.map(section=><fieldset key={section.key}>
                   <legend>{section.label}</legend>
                   {section.actions.map(action=><label key={action.key} className="staff-check">
-                    <input type="checkbox" disabled={grant.profile==='PARTNER'&&!partnerCapabilities.includes(action.key)} aria-label={`${store.name}: ${section.label} — ${action.label}`} checked={grant.capabilities.includes(action.key)} onChange={e=>toggleCapability(store.id,action.key,e.target.checked)}/>
+                    <input type="checkbox" aria-label={`${store.name}: ${section.label} — ${action.label}`} checked={grant.capabilities.includes(action.key)} onChange={e=>toggleCapability(store.id,action.key,e.target.checked)}/>
                     <span><b>{action.label}</b><small>{action.description}</small></span>
                   </label>)}
                 </fieldset>)}
