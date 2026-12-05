@@ -382,7 +382,7 @@ async function performSync(req,branch=null){
       OR (${productionOriginals} AND m."rawPayload"->>'source'=${source}
         AND (COALESCE((m."rawPayload"->>'originalAttempts')::int,0)=3
           OR (${lykovrysiProduction} AND m."mark"='400016227791772'
-            AND COALESCE((m."rawPayload"->>'originalAttempts')::int,0)=4))
+            AND COALESCE((m."rawPayload"->>'originalAttempts')::int,0) IN (4,5)))
         AND m."invoiceType" ~ '^(1[.][1-6]|2[.][1-4]|5[.][12])$'
         AND m."rawPayload"->>'xml' ~* ${megasoftOriginalRecoveryPattern})
     )
@@ -407,7 +407,7 @@ async function performSync(req,branch=null){
     if(result.downloaded)originalsDownloaded++;
   }catch(cause){
     originalsFailed++;
-    const originalStage=["transport","http","content_type","identity"].includes(cause?.originalStage)
+    const originalStage=["transport","http","content_type","identity","redirect"].includes(cause?.originalStage)
       ? cause.originalStage : cause?.status===504 ? "timeout" : "other";
     const originalHttpStatus=Number.isInteger(cause?.originalHttpStatus)
       && cause.originalHttpStatus>=100 && cause.originalHttpStatus<=599 ? cause.originalHttpStatus : null;
