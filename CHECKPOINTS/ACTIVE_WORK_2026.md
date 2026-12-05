@@ -1815,3 +1815,6 @@ Owner /root, branch feat/financial-slow-stock-20261201, issue #4414. Explicit ow
 
 [Υποβολή, ανάγνωση και προβολή στην αναφορά ταμείων](CHANGES/2026-12-03-no7-pos-cash-papers-reconstructed.md).
 
+### 05/12/2026 — Νο 30 · Προηγμένες Αναλύσεις Προσφορών
+
+Διαθεσιμότητα για ρητή ενεργοποίηση ανά εταιρεία στο PR #4510. [Checkpoint](CHANGES/2026-12-05-offers-advanced-catalog.md).
