@@ -28,7 +28,7 @@ test("catalog view merges customer entitlements",()=>{
 });
 
 test("new owner modules are registered but cannot be sold before implementation",()=>{
-  const expected=["OFFERS_ADVANCED","INVOICE_CHANNEL","CASHIER_PERFORMANCE","PROFITABILITY","SUPPLIER_COMPARISON","LOW_VALUE_PRODUCTS","OWNER_MONTHLY_REPORT","SMART_AUDIT"];
+  const expected=["INVOICE_CHANNEL","CASHIER_PERFORMANCE","PROFITABILITY","SUPPLIER_COMPARISON","LOW_VALUE_PRODUCTS","OWNER_MONTHLY_REPORT","SMART_AUDIT"];
   for(const key of expected){
     const module=moduleCatalog.find(row=>row.key===key);
     assert.ok(module,`${key} must be registered`);
@@ -61,4 +61,10 @@ test("installed order suggestions can be explicitly enabled without default enti
  for(const defaults of Object.values(planDefaults))assert.equal(defaults.includes(module.key),false);
  assert.equal(catalogView([{moduleKey:module.key,active:true}]).find(row=>row.key===module.key).active,true);
  assert.equal(catalogView([{moduleKey:module.key,active:false}]).find(row=>row.key===module.key).active,false);
+});
+
+test("advanced promotion analytics is available as an optional owner module",()=>{
+  const module=moduleCatalog.find(row=>row.key==="OFFERS_ADVANCED");
+  assert.equal(module.commercialReady,true);
+  assert.ok(ownerRestrictedModuleKeys.includes(module.key));
 });

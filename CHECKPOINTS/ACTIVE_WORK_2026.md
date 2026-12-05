@@ -1,7 +1,3 @@
-## 05/12/2026 — Αποθηκευμένες αντιστοιχίσεις σε παλιά πρόχειρα
-
-[Υλοποίηση και τοπικοί έλεγχοι](CHANGES/2026-12-05-older-draft-saved-mappings.md).
-
 ## 05/12/2026 17:20 Europe/Athens — Νέες ιδέες ν2 · μία πραγματική Καταστροφή Λήξη
 
 /root, ίδιος owner. Baseline4509/ede745 δημοσιεύτηκε πριν το ένα submit17:18:12, source1687/CI11928/guard4749/Renderlive verified. LABPOS2, SKU LAB-EXCEL-20260909-01: stock4→3, ledger18→19/διαφορά0/διπλές0, reference f9c9e161-938a-473f-ac23-b7dd0b68e11a. ControlSKU2 stock−2/ledger2 αμετάβλητα. MAIN count/κινήσεις0, cash/card/IRIS/έξοδα/σύνολο όλα0€ πριν/μετά. Νέα οικονομική γραμμή Λήξη/1PIECE/LABPOS2/reference1,20€· το άγνωστο κόστος μένει Μη διαθέσιμο. Δεν επαναλαμβάνεται αυτή η πράξη και δεν επαναφέρεται stock για διάγνωση. Φυσική εκτύπωση/raw flags/δεύτερο terminal/άλλες αιτίες και ευρύτερα ν2 παραμένουν OPEN, κανένα συνολικό τελικό PASS. [Μέρος09 — ακριβές αποτέλεσμα, όρια και συνέχεια](CHANGES/2026-12-05-new-ideas-v2-09-lab-result.md).
@@ -1819,3 +1815,10 @@ Owner /root, branch feat/financial-slow-stock-20261201, issue #4414. Explicit ow
 
 [Υποβολή, ανάγνωση και προβολή στην αναφορά ταμείων](CHANGES/2026-12-03-no7-pos-cash-papers-reconstructed.md).
 
+### 05/12/2026 — Νο 30 · Προηγμένες Αναλύσεις Προσφορών
+
+Διαθεσιμότητα για ρητή ενεργοποίηση ανά εταιρεία στο PR #4510. [Checkpoint](CHANGES/2026-12-05-offers-advanced-catalog.md).
+
+## 05/12/2026 — Αποθηκευμένες αντιστοιχίσεις σε παλιά πρόχειρα
+
+[Υλοποίηση και τοπικοί έλεγχοι](CHANGES/2026-12-05-older-draft-saved-mappings.md).
