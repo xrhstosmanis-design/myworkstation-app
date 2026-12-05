@@ -341,6 +341,44 @@ function showOrder(root,data,assistantSource=null,openAssistant=false){if(!root.
   if(!edit){m.querySelectorAll('[data-line-edit],[data-line-delete],[data-save-meta]').forEach(node=>node.remove());m.querySelectorAll('.po-order-meta input,.po-order-meta select').forEach(node=>node.disabled=true);}
   if(!approve)m.querySelectorAll('[data-finalize],[data-invoice]').forEach(node=>node.remove());
 }const refresh=async()=>{m.remove();await loadReport(root);openOrder(root,o.id,"",assistantSource)};const launchAssistant=(uploaded=null)=>import("../../invoice-assistant-pos-client.js").then(({openPosInvoiceAssistant})=>{if(!root.isConnected||!m.isConnected||posContext!==orderContext||state.storeId!==selectedStore)return;return openPosInvoiceAssistant(o.id,o,refresh,orderContext?api:null,assistantSource,()=>root.isConnected&&m.isConnected&&posContext===orderContext&&state.storeId===selectedStore,uploaded)}).catch(error=>alert(error.message));m.querySelector("[data-invoice-assistant]")?.addEventListener("click",()=>launchAssistant());if(openAssistant&&m.querySelector("[data-invoice-assistant]"))launchAssistant();
+  if(o.status==="NEW"&&!locked&&selectedStore===o.storeId&&o.supplierId&&!Number(o.reopenVersion)
+    &&(!posContext&&allowed()||staffCan("invoices.edit"))){
+    const button=document.createElement("button");
+    button.type="button";
+    button.dataset.savedMappings="";
+    button.textContent="Εφαρμογή αποθηκευμένων αντιστοιχίσεων";
+    m.querySelector(".po-order-toolbar")?.prepend(button);
+    const current=()=>m.isConnected&&posContext===orderContext&&state.storeId===selectedStore;
+    button.addEventListener("click",async()=>{
+      if(!current())return;
+      button.disabled=true;
+      const endpoint=`/api/purchase-orders/${encodeURIComponent(o.id)}/saved-mappings`;
+      const request=body=>api(endpoint,{method:"POST",body:JSON.stringify({storeId:selectedStore,...body})});
+      try{
+        const {matches}=await request({});
+        if(!current())return;
+        if(!matches.length){alert("Δεν βρέθηκαν αποθηκευμένες αντιστοιχίσεις για τις εκκρεμείς γραμμές.");return;}
+        const preview=modal(`<div class="po-modal-title blue"><h2>Προεπισκόπηση αντιστοιχίσεων</h2></div>
+          <div style="max-height:55vh;overflow:auto"><ul>${matches.map(line=>`<li>${esc(line.supplierCode)} · ${esc(line.description)} → ${esc(line.productName)}</li>`).join("")}</ul></div>
+          <button type="button" data-mapping-cancel>Άκυρο</button>
+          <button type="button" data-mapping-apply>Εφαρμογή (${matches.length})</button>`);
+        preview.querySelector("[data-mapping-cancel]").onclick=()=>preview.remove();
+        preview.querySelector("[data-mapping-apply]").onclick=async event=>{
+          if(!current()){preview.remove();return;}
+          event.currentTarget.disabled=true;
+          try{
+            await request({confirmed:matches.map(({id,productId})=>({id,productId}))});
+            if(current()){
+              m.remove();
+              await openOrder(root,o.id,"",assistantSource,false,true,selectedStore);
+            }
+          }catch(error){if(current())alert(error.message)}
+          finally{preview.remove()}
+        };
+      }catch(error){if(current())alert(error.message)}
+      finally{button.disabled=false}
+    });
+  }
   installInvoiceShelfLabels({modal:m,order:o,api,
     isCurrent:()=>m.isConnected&&root.isConnected&&posContext===orderContext&&state.storeId===selectedStore,
     mayPrint:posContext?.staffCapabilities?staffCan("products.read")&&staffCan("products.print"):!posContext&&allowed()});

@@ -326,7 +326,7 @@ export function staffRequestCapability(method,path,body={},query={}){
   if(method==='POST'&&path==='/api/commerce/documents/mydata/sync')return 'invoices.sync-mydata';
   if(method==='POST'&&/^\/api\/commerce\/documents\/inbox\/[^/]+\/provider-original$/.test(path))return 'invoices.fetch-original';
   if(method==='POST'&&/^\/api\/commerce\/documents\/mydata\/orders\/[^/]+\/prefill$/.test(path))return 'invoices.mydata-prefill';
-  if(method==='POST'&&/^\/api\/purchase-orders\/[^/]+\/reconcile-ocr-total$/.test(path))return 'invoices.edit';
+  if(method==='POST'&&/^\/api\/purchase-orders\/[^/]+\/(?:reconcile-ocr-total|saved-mappings)$/.test(path))return 'invoices.edit';
   if(method==='GET'&&/^\/api\/purchase-orders\/[^/]+\/supplier-correction-preview$/.test(path))return 'invoices.correct-supplier';
   if(method==='POST'&&/^\/api\/purchase-orders\/[^/]+\/supplier-correction$/.test(path))return 'invoices.correct-supplier';
   if(method==='GET'&&path==='/api/commerce/vat-lookup'){

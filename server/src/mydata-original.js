@@ -519,32 +519,7 @@ async function prefillReviewDraft(tx,row,job,companyId,storeId,orderId,supplierI
   const isCarton = line => line.measurementUnit === 7
     && /^(κιβώτιο|κιβωτια|κιβώτια|κυτίο|κυτιο|κυτία|κυτια|κιβ\.?|κβ\.?|carton)$/iu.test(line.measurementUnitTitle || "");
   const supplierCodes = [...new Set(lines.map(line => line.itemCode).filter(Boolean))];
-  const mappings = supplierId && supplierCodes.length ? await tx.$queryRaw`
-    SELECT m."supplierItemCode",m."unitsPerPackage",sp."productId"
-    FROM "SupplierProductMapping" m
-    LEFT JOIN "Product" p ON p."id"=m."productId" AND p."companyId"=m."companyId" AND p."active"
-    LEFT JOIN "StoreProduct" sp ON sp."productId"=p."id" AND sp."storeId"=${storeId} AND sp."active"
-    WHERE m."companyId"=${companyId} AND m."supplierId"=${supplierId}
-      AND m."supplierItemCode"=ANY(${supplierCodes}::text[]) AND m."confirmedAt" IS NOT NULL` : [];
-  const [auditTable] = supplierId && supplierCodes.length ? await tx.$queryRaw`
-    SELECT EXISTS (
-      SELECT 1 FROM pg_attribute
-      WHERE attrelid=to_regclass('"StoreOperatorAudit"') AND attname='createdAt' AND NOT attisdropped
-    ) AS "available"` : [];
-  const storeMappings = auditTable?.available ? await tx.$queryRaw`
-    SELECT DISTINCT ON (a."details"->'after'->>'supplierCode')
-      a."details"->'after'->>'supplierCode' AS "supplierItemCode",
-      a."details"->'after'->>'stockUnitsPerInvoiceUnit' AS "unitsPerPackage",
-      sp."productId"
-    FROM "StoreOperatorAudit" a
-    JOIN "Product" p ON p."id"=a."details"->'after'->>'productId' AND p."companyId"=a."companyId" AND p."active"
-    JOIN "StoreProduct" sp ON sp."productId"=p."id" AND sp."storeId"=a."storeId" AND sp."active"
-    WHERE a."companyId"=${companyId} AND a."storeId"=${storeId}
-      AND a."eventType"='INVOICE_LINE_CORRECTED' AND a."details"->>'storeMappingConfirmed'='true'
-      AND a."details"->>'supplierId'=${supplierId}
-      AND (a."details"->'after'->>'supplierCode')=ANY(${supplierCodes}::text[])
-    ORDER BY a."details"->'after'->>'supplierCode',a."createdAt" DESC,a."id" DESC` : [];
-  const byCode = new Map([...mappings, ...storeMappings].map(mapping => [mapping.supplierItemCode, mapping]));
+  const byCode = await readConfirmedInvoiceMappings(tx,{companyId,storeId,supplierId,supplierCodes});
   const unitsFor = line => line.measurementUnit === 1 ? 1
     : isCarton(line) ? Number(byCode.get(line.itemCode)?.unitsPerPackage || 0)
     : line.measurementUnit === 7 ? 0 : undefined;
@@ -637,4 +612,33 @@ async function prefillReviewDraft(tx,row,job,companyId,storeId,orderId,supplierI
     return true;
   }
   return false;
+}
+
+export async function readConfirmedInvoiceMappings(tx,{companyId,storeId,supplierId,supplierCodes}){
+  const mappings = supplierId && supplierCodes.length ? await tx.$queryRaw`
+    SELECT m."supplierItemCode",m."unitsPerPackage",sp."productId"
+    FROM "SupplierProductMapping" m
+    LEFT JOIN "Product" p ON p."id"=m."productId" AND p."companyId"=m."companyId" AND p."active"
+    LEFT JOIN "StoreProduct" sp ON sp."productId"=p."id" AND sp."storeId"=${storeId} AND sp."active"
+    WHERE m."companyId"=${companyId} AND m."supplierId"=${supplierId}
+      AND m."supplierItemCode"=ANY(${supplierCodes}::text[]) AND m."confirmedAt" IS NOT NULL` : [];
+  const [auditTable] = supplierId && supplierCodes.length ? await tx.$queryRaw`
+    SELECT EXISTS (
+      SELECT 1 FROM pg_attribute
+      WHERE attrelid=to_regclass('"StoreOperatorAudit"') AND attname='createdAt' AND NOT attisdropped
+    ) AS "available"` : [];
+  const storeMappings = auditTable?.available ? await tx.$queryRaw`
+    SELECT DISTINCT ON (a."details"->'after'->>'supplierCode')
+      a."details"->'after'->>'supplierCode' AS "supplierItemCode",
+      a."details"->'after'->>'stockUnitsPerInvoiceUnit' AS "unitsPerPackage",
+      sp."productId"
+    FROM "StoreOperatorAudit" a
+    JOIN "Product" p ON p."id"=a."details"->'after'->>'productId' AND p."companyId"=a."companyId" AND p."active"
+    JOIN "StoreProduct" sp ON sp."productId"=p."id" AND sp."storeId"=a."storeId" AND sp."active"
+    WHERE a."companyId"=${companyId} AND a."storeId"=${storeId}
+      AND a."eventType"='INVOICE_LINE_CORRECTED' AND a."details"->>'storeMappingConfirmed'='true'
+      AND a."details"->>'supplierId'=${supplierId}
+      AND (a."details"->'after'->>'supplierCode')=ANY(${supplierCodes}::text[])
+    ORDER BY a."details"->'after'->>'supplierCode',a."createdAt" DESC,a."id" DESC` : [];
+  return new Map([...mappings, ...storeMappings].map(mapping => [mapping.supplierItemCode, mapping]));
 }

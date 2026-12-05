@@ -1822,3 +1822,7 @@ Owner /root, branch feat/financial-slow-stock-20261201, issue #4414. Explicit ow
 ### 05/12/2026 — Νο 30 · Προηγμένες Αναλύσεις Προσφορών
 
 Διαθεσιμότητα για ρητή ενεργοποίηση ανά εταιρεία στο PR #4510. [Checkpoint](CHANGES/2026-12-05-offers-advanced-catalog.md).
+
+## 05/12/2026 — Αποθηκευμένες αντιστοιχίσεις σε παλιά πρόχειρα
+
+[Υλοποίηση και τοπικοί έλεγχοι](CHANGES/2026-12-05-older-draft-saved-mappings.md).
