@@ -1,3 +1,5 @@
+Νεότερη συνέχεια: [Μέρος16 — επιστροφή POS, τοπικό finalize και αποκατάσταση δικαιώματος](2026-12-05-new-ideas-v2-16-pos-return-result.md).
+
 # Νέες ιδέες ν2 — Μέρος13 — Οι δύο υπόλοιπες καταστροφές στο LAB
 
 Συνέχεια [Μέρους12](2026-12-05-new-ideas-v2-12-wear-result.md). Owner /root, ίδια ανάθεση. **MEASURED LAB OBSERVATIONS / TWO ACTIONS COMPLETED / BROADER ACCEPTANCE OPEN**. Δεν είναι συνολικό τελικό PASS όλων των επτά εργασιών.
