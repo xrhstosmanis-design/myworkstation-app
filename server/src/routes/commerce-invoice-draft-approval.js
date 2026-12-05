@@ -95,6 +95,7 @@ router.post("/documents/inbox/:inboxId/reprocess",requireCompanyModule("DOCUMENT
         LIMIT 1 FOR UPDATE OF i`;
       const inbox=rows[0];
       if(!inbox){const error=new Error("Δεν βρέθηκε το παλιό τιμολόγιο στη Θυρίδα.");error.status=404;throw error}
+      if(inbox.status==="ARCHIVED")throw Object.assign(new Error("Το τιμολόγιο έχει αρχειοθετηθεί."),{status:409});
       if(!inbox.contentData){const error=new Error("Το παλιό τιμολόγιο δεν έχει διαθέσιμο αρχείο για επανεπεξεργασία.");error.status=409;throw error}
       const jobs=await tx.$queryRaw`
         SELECT "id","status","purchaseDocumentId","resultJson"
