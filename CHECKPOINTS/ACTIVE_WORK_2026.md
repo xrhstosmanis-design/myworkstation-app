@@ -1,6 +1,6 @@
-## 03/12/2026 — Νο 7 · Χειρόγραφα ημέρας από POS · AWAITING CI / LAB
+## 05/12/2026 — Νέες ιδέες ν2 · αιτίες στην Καταστροφή / IN PROGRESS
 
-[Υποβολή, ανάγνωση και προβολή στην αναφορά ταμείων](CHANGES/2026-12-03-no7-pos-cash-papers-reconstructed.md).
+/root, ίδια ανάθεση με τρεις βοηθούς. Ρητή διόρθωση ιδιοκτήτη: Λήξη, Φθορά, Λάθος παρασκευή στην υπάρχουσα Καταστροφή, χωρίς αλλαγή των λογιστικών κανόνων Φύρας. [Μέρος05 — scope, προηγούμενος έλεγχος δικαιωμάτων και υπόλοιπα](CHANGES/2026-12-05-new-ideas-v2-05-destruction.md). Claim δημοσιεύτηκε στο main με #4502. Κανένα νέο τελικό LAB PASS.
 
 ## 05/12/2026 — Ημερομηνία έκδοσης στα πρόχειρα αγορών
 
@@ -1800,3 +1800,8 @@ Owner /root, branch feat/financial-slow-stock-20261201, issue #4414. Explicit ow
 03/12/2026 · Netlink /root · PR #4480 adds a POS alert for a provider-reported limit. Payment, issuance and refund eligibility are unchanged. See CHECKPOINTS/CHANGES/2026-12-03-netlink-limit-operator-message.md.
 
 - 03/12/2026 · Αχαρνών 309 · Αντιστοιχίσεις υπευθύνου και ΠΙΑ 4681 · [Τοπική υλοποίηση](CHANGES/2026-12-03-acharnon-invoice-mapping.md).
+
+## 03/12/2026 — Νο 7 · Χειρόγραφα ημέρας από POS · AWAITING CI / LAB
+
+[Υποβολή, ανάγνωση και προβολή στην αναφορά ταμείων](CHANGES/2026-12-03-no7-pos-cash-papers-reconstructed.md).
+

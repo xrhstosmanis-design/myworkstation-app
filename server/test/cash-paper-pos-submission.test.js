@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {parsePosCashPapers,discoverPosCashPapers} from '../src/services/cash-paper-pos-submission.js';
+import {parsePosCashPapers,discoverPosCashPapers,posCashPapersEnabled} from '../src/services/cash-paper-pos-submission.js';
 
 const scope={companyId:'company',storeId:'store',generation:'3'};
 const cashDay='2026-12-02';
@@ -46,4 +46,11 @@ test('accepts five distinct cash paper photos and rejects a sixth',()=>{
   const photos=Array.from({length:6},(_,index)=>({...jpeg,filename:`page-${index}.jpg`,data:Buffer.from([255,216,255,index,255,217]).toString('base64')}));
   assert.equal(parsePosCashPapers(scope,{...input,photos:photos.slice(0,5)},cashDay).attachments.length,5);
   assert.throws(()=>parsePosCashPapers(scope,{...input,photos},cashDay),{code:'CASH_PAPER_INVALID_REQUEST'});
+});
+
+test('all-store rollout requires explicit wildcard and master switch',()=>{
+  const env={POS_CASH_PAPERS_ENABLED:'true',POS_CASH_PAPERS_STORE_IDS:'*'};
+  assert.equal(posCashPapersEnabled('store',env),true);
+  assert.equal(posCashPapersEnabled('another-store',env),true);
+  assert.equal(posCashPapersEnabled('store',{...env,POS_CASH_PAPERS_ENABLED:'false'}),false);
 });

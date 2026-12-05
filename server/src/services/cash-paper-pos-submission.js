@@ -5,7 +5,7 @@ import {paperError,validatePaperSource} from './cash-paper-contract.js';
 
 export function posCashPapersEnabled(storeId,env=process.env){
   if(env.POS_CASH_PAPERS_ENABLED!=='true'||!storeId)return false;
-  return String(env.POS_CASH_PAPERS_STORE_IDS??'').split(',').some(id=>id.trim()===storeId);
+  return String(env.POS_CASH_PAPERS_STORE_IDS??'').split(',').some(id=>id.trim()===storeId||id.trim()==='*');
 }
 
 export const maxPosCashPaperPhotos=5;
