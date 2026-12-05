@@ -2,6 +2,10 @@
 
 [Υποβολή, ανάγνωση και προβολή στην αναφορά ταμείων](CHANGES/2026-12-03-no7-pos-cash-papers-reconstructed.md).
 
+## 05/12/2026 — Ημερομηνία έκδοσης στα πρόχειρα αγορών
+
+[Διάγνωση και αλλαγή εμφάνισης](CHANGES/2026-12-05-purchase-invoice-issue-date.md).
+
 ## 05/12/2026 03:28 Europe/Athens - Νέες ιδέες ν2 / δικαιώματα και POS επιστροφές - INSTALLED / AWAITING LAB
 
 /root με 4 βοηθούς. Το PR4498 εγκαταστάθηκε στο ακριβές b3e921807. Πλήρες PR/main CI11900/11901 και guarded Render4740: SUCCESS, ανεξάρτητο health200/ok=true. Δικαιώματα ενεργειών PARTNER ανά κατάστημα και POS επιστροφές/αντικαταστάσεις με supplierReturnsPos, ασφαλή retry και σύνδεση χωρίς δεύτερη κίνηση. Παραδόθηκε απλό PDF. Το σημείο6 παραμένει BLOCKED PROVIDER, το hosted LAB και οι ευρύτερες πράξεις εκτός catalogue παραμένουν OPEN. Κανένα τελικό PASS. [Πλήρης καταγραφή και επόμενο βήμα](CHANGES/2026-12-05-new-ideas-v2-03.md).
@@ -1794,3 +1798,5 @@ Owner /root, branch feat/financial-slow-stock-20261201, issue #4414. Explicit ow
 [Ανάλυση ανά κατάστημα στη λήξη προσφοράς](CHANGES/2026-12-03-promotion-results-mail-table.md).
 
 03/12/2026 · Netlink /root · PR #4480 adds a POS alert for a provider-reported limit. Payment, issuance and refund eligibility are unchanged. See CHECKPOINTS/CHANGES/2026-12-03-netlink-limit-operator-message.md.
+
+- 03/12/2026 · Αχαρνών 309 · Αντιστοιχίσεις υπευθύνου και ΠΙΑ 4681 · [Τοπική υλοποίηση](CHANGES/2026-12-03-acharnon-invoice-mapping.md).

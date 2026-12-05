@@ -31,7 +31,11 @@ async function load(tx,actor,orderId,{storeId,supplierId}){
  if(!target?.active||!/^\d{9}$/.test(String(target.taxId||'').trim()))throw fail("Επίλεξε ενεργό προμηθευτή της ίδιας εταιρείας με καταχωρισμένο εννιαψήφιο ΑΦΜ.",400);
  const documents=await raw(tx,`SELECT * FROM "PurchaseDocument" WHERE "companyId"=$1 AND ("id"=$2 OR "id"=$3 OR "purchaseOrderId"=$2) ORDER BY "id" FOR UPDATE`,companyId,orderId,order.sourceDocumentId);
  const source=documents.find(d=>d.id===order.sourceDocumentId),projection=documents.find(d=>d.id===orderId),posted=order.status!=="NEW";
- if(!source||source.storeId!==storeId||source.purchaseOrderId!==orderId||source.sourceType!=="POS_OCR_DRAFT"||source.status!=="DRAFT"||documents.length!==(posted?2:1)||posted&&(!projection||projection.storeId!==storeId||projection.sourceType!=="PURCHASE_ORDER"||projection.status!=="APPROVED")||documents.some(d=>d.supplierId!==order.supplierId||d.documentType!=="INVOICE"||number(d.documentNumber)!==number(order.invoiceNumber)||!(Number(d.totalGross)>0)))throw fail("Τα συνδεδεμένα παραστατικά δεν συμφωνούν με την ίδια αγορά. Δεν έγινε αλλαγή.");
+ if(!source||source.storeId!==storeId||source.purchaseOrderId!==orderId||source.sourceType!=="POS_OCR_DRAFT"||source.status!=="DRAFT")throw fail("Το αρχικό πρόχειρο δεν συμφωνεί με τη σύνδεση της αγοράς. Δεν έγινε αλλαγή.");
+ if(documents.length!==(posted?2:1)||posted&&(!projection||projection.storeId!==storeId||projection.sourceType!=="PURCHASE_ORDER"||projection.status!=="APPROVED"))throw fail("Οι συνδεδεμένες εγγραφές δεν συμφωνούν με την κατάσταση της αγοράς. Δεν έγινε αλλαγή.");
+ if(documents.some(d=>d.supplierId!==order.supplierId))throw fail("Ο προμηθευτής διαφέρει μεταξύ της αγοράς και συνδεδεμένου παραστατικού. Δεν έγινε αλλαγή.");
+ if(documents.some(d=>d.documentType!=="INVOICE"||number(d.documentNumber)!==number(order.invoiceNumber)))throw fail("Ο τύπος ή ο αριθμός συνδεδεμένου παραστατικού διαφέρει από την αγορά. Δεν έγινε αλλαγή.");
+ if(documents.some(d=>!(Number(d.totalGross)>0)))throw fail("Συνδεδεμένο παραστατικό δεν έχει θετικό συνολικό ποσό. Δεν έγινε αλλαγή.");
  const ids=documents.map(d=>d.id);
  if(await exists(tx,'SupplierPaymentAllocation')){
   const allocated=await raw(tx,'SELECT "id" FROM "SupplierPaymentAllocation" WHERE "companyId"=$1 AND "purchaseDocumentId"=ANY($2::text[]) LIMIT 1',companyId,ids);
