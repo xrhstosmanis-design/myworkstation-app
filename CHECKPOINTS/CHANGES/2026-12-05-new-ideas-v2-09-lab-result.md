@@ -1,3 +1,5 @@
+Νεότερη συνέχεια: [Μέρος13 — οι δύο υπόλοιπες πραγματικές αιτίες](2026-12-05-new-ideas-v2-13-two-reasons-result.md). Το παρόν διατηρεί το ιστορικό της Λήξης.
+
 # Νέες ιδέες ν2 — Μέρος09 — Μία πραγματική Καταστροφή «Λήξη»
 
 Συνέχεια [Μέρους08 — baseline πριν την πράξη](2026-12-05-new-ideas-v2-08-lab-baseline.md). Owner /root, ίδια ανάθεση. **MEASURED LAB OBSERVATION / ONE STOCK ACTION COMPLETED / BROADER ACCEPTANCE OPEN**. Δεν είναι συνολικό τελικό PASS της Καταστροφής ή των επτά εργασιών ν2.
