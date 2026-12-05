@@ -1,3 +1,7 @@
+## 05/12/2026 — Διόρθωση επιβεβαίωσης κάρτας FTEXT
+
+[Ριζαρείου POS 01](CHANGES/2026-12-05-ftext-existing-card-confirm.md).
+
 ## 05/12/2026 — Αρχειοθέτηση προχείρων myDATA
 
 [Αλλαγή και έλεγχος](CHANGES/2026-12-05-mydata-draft-archive.md).
