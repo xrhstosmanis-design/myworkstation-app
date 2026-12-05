@@ -7,3 +7,7 @@ CI11916/run47524005432:7680 PASS,1 FAIL,4 optional skips. Μόνη αποτυχ�
 ASSIGNED / NOT TESTED: μόνο στο συγκεκριμένο test θα χρησιμοποιηθεί σταθερό row_to_json(a) AS account και ρητά πεδία grant, με flatten για την ίδια αυστηρή σύγκριση παλιών πεδίων και χωριστό companyCapabilities=[]. Όλοι οι έλεγχοι πραγματικού backup/restore, authorization, idempotency, stocks, epochs, native reports και runtime παραμένουν. Καμία αλλαγή production source, schema, CI permissions, skips ή assertions αποδοχής. Απλό retry βάσει τύχης διαφορετικής σύνδεσης δεν επιλέγεται.
 
 Μετά διόρθωση απαιτούνται πλήρες CI και κανονική εγκατάσταση. Τα1–7 του ν2 και τα πραγματικά LAB υπόλοιπα παραμένουν όπως στο Μέρος05. Καμία οικονομική ή stock πράξη δεν εκτελέστηκε.
+
+## Υλοποίηση fixture — AWAITING FULL CI
+
+Η ανάθεση δημοσιεύτηκε στο main με PR4504 /5fae8a7aa μετά docs CI11918 SUCCESS. Προστέθηκε σταθερή JSON προβολή λογαριασμού στο υπάρχον test, πριν και μετά από την πραγματική εγκατάσταση. Διατηρείται σύγκριση όλων των παλιών πεδίων/grants και χωριστό assertion για companyCapabilities=[]. Δεν παρακάμπτεται prepared-plan error με retry ή skip. Τοπικός native PostgreSQL δεν είναι διαθέσιμος, συνεπώς native proof παραμένει AWAITING FULL CI. Δεν αλλάζει κανένας παραγωγικός writer.

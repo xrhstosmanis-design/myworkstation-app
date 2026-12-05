@@ -13,3 +13,20 @@
 ## Υπόλοιπα
 
 Στοχευμένα regression tests, πλήρες CI, merge/main CI, ακριβής εγκατεστημένη έκδοση και ελεγχόμενη LAB αποδοχή παραμένουν OPEN. Πριν από οποιαδήποτε μεταβολή stock απαιτείται νέο καταγεγραμμένο SKU/ποσότητα/shift/report/control baseline. Καμία αυτόματη επανάληψη αμφίβολης υποβολής. Μετά εγκατάσταση παραδίδονται ενημερωμένες απλές οδηγίες PDF. Πάροχος παραμένει BLOCKED PROVIDER.
+
+## Υλοποίηση — AWAITING CI / LAB
+
+- StoreConsumptionMenu: τα τρία presets εμφανίζονται μόνο μετά επιλογή ΚΑΤΑΣΤΡΟΦΗ ΠΡΟΪΟΝΤΩΝ. Επιλογή συμπληρώνει την αιτιολογία χωρίς εγγραφή. Η υπάρχουσα «Καταχώριση καταστροφής» υποβάλλει PRODUCT_DESTRUCTION/note/items. Η ελεύθερη άλλη αιτιολογία διατηρείται. Ref lock εμποδίζει διπλό click και καθυστερημένη απάντηση άλλου store/API δεν καθαρίζει το νέο καλάθι.
+- StorePosPanel: η Φύρα υποβάλλεται από τη χωριστή υπάρχουσα WASTE ροή χωρίς τις τρεις αιτίες. Το παλιό Κλείσιμο χωρίς Εκτύπωση, η αιτιολογία τραπεζιού και οι fresh permission checks διατηρούνται. Το μη χρησιμοποιούμενο StoreWasteReasonDialog αφαιρείται.
+- Δεν αλλάζει ο server/accounting/schema. Το υφιστάμενο PRODUCT_DESTRUCTION διατηρεί μηδενική Sale/γραμμές και referenceValue στην αιτιολογημένη λειτουργική εγγραφή, χωρίς Payment/StoreTransaction. Ορισμένα γενικά στατιστικά πλήθους/ποσότητας μπορούν να περιλαμβάνουν την εγγραφή· η απαίτηση μηδενικού τζίρου αφορά ποσό. Δεν εξισώνεται με το ανεξάρτητο δικαίωμα Καταστροφής από καρτέλα αποθήκης.
+- Τοπικό frontend build PASS. Πρώτοι legacy no-print/consumption έλεγχοι8/8 και επιπλέον16/16 PASS μετά τοπική παραγωγή Prisma client (η πρώτη εκτέλεση των read-report tests είχε2 setup failures πριν από generate, χωρίς αλλαγή source).
+
+Η αλλαγή δεν είναι ακόμη εγκατεστημένη και δεν έχει νέο LAB PASS. Επόμενο βήμα: ολοκλήρωση mounted UI/geometry tests και πλήρες GitHub CI.
+
+## Τοπική επαλήθευση πριν το PR
+
+Mounted UI + legacy no-print/consumption17/17 PASS, πρόσθετα permissions/financial read-side16/16 PASS, frontend build PASS. Δεν δημιουργήθηκε συναλλαγή στην πραγματική βάση. Ο τοπικός geometry runner επέστρεψε47 setup failures/ECONNRESET: υπάρχει wrapper /usr/bin/chromium αλλά λείπει /usr/lib/chromium/chromium (επιβεβαίωση με --version). Δεν καταγράφεται geometry PASS· οι πραγματικοί browser έλεγχοι απαιτούνται στο πλήρες CI. Η αλλαγή παραμένει AWAITING CI / LAB.
+
+## CI11916 — ανεξάρτητο fixture blocker
+
+Πλήρης εκτέλεση PR4503/dea0354fa:7685 tests,7680 PASS,1 FAIL,4 optional skips. Τα destruction/waste mounted cases πέρασαν. Μόνη αποτυχία native CAPTURE company installation από prepared SELECT a.* μετά ADD COLUMN· τεκμηριώθηκε ξεχωριστά και αναλήφθηκε μόνο το test με #4504. [Μέρος06 — ακριβής αιτία και διατήρηση assertions](2026-12-05-new-ideas-v2-06-ci-fixture.md). Δεν έγινε merge ή εγκατάσταση του source με κόκκινο CI.
