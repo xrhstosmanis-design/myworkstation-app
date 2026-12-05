@@ -1,3 +1,4 @@
+import express from 'express';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
@@ -5,12 +6,12 @@ import {PrismaClient} from '@prisma/client';
 import {ensureBackofficeStaffSchema} from '../src/backoffice-staff-bootstrap.js';
 import {upgradeBackofficePartnerSchema} from '../src/backoffice-partner-bootstrap.js';
 import {createStaffAccount,updateStaffAccount,verifyStaffLogin} from '../src/services/backoffice-staff-accounts.js';
-import {requireStaffGrant} from '../src/services/backoffice-staff-access.js';
+import {requireStaffGrant,enforceBackofficeStaff,requireStaffAction} from '../src/services/backoffice-staff-access.js';
 import {requireStaffCompanyGrant} from '../src/services/backoffice-staff-company.js';
 import {partnerCapabilities} from '../../shared/backoffice-partner.mjs';
 
 const isolated=()=>{try{const u=new URL(process.env.DATABASE_URL);return process.env.NODE_ENV==='test'&&['localhost','127.0.0.1','postgres'].includes(u.hostname)&&['/mws_v2_test','/myworkstation_test'].includes(u.pathname)}catch{return false}};
-test('native old-schema upgrade, email/password creation, live store isolation and partner write denial',{skip:!isolated(),timeout:90000},async()=>{
+test('native old-schema upgrade, email/password creation, live store isolation and explicit partner action grants',{skip:!isolated(),timeout:90000},async()=>{
  const schema='partner_'+crypto.randomBytes(8).toString('hex'),admin=new PrismaClient(),url=new URL(process.env.DATABASE_URL);url.searchParams.set('schema',schema);
  const db=new PrismaClient({datasourceUrl:url.toString()});
  try{
@@ -60,11 +61,38 @@ test('native old-schema upgrade, email/password creation, live store isolation a
   for(const [actor,store,cap] of [[user,'A2','cash.read'],[user,'B1','cash.read'],[{...user,companyId:'B'},'B1','cash.read'],[user,'A1','payments.cash'],[user,'A1','products.edit']])await assert.rejects(requireStaffGrant(db,actor,store,cap));
   for(const policy of [ ['cash.read','mws:pos-permission-ceiling:v1','mws:pos-permission-ceiling:v1:cash'],['cash.read','mws:backoffice-read-ceiling:v1','mws:backoffice-read-ceiling:v1:products.read'] ]){
     await db.$executeRaw`UPDATE "BackofficeStaffGrant" SET "capabilities"=${JSON.stringify(policy)}::jsonb WHERE "userId"=${created.id}`;
-    await assert.rejects(requireStaffGrant(db,user,'A1','cash.read'),{code:'STAFF_ACCESS_DENIED'});
+    await requireStaffGrant(db,user,'A1','cash.read');
+    await assert.rejects(requireStaffGrant(db,user,'A1','operator-profiles.manage-permissions'),{code:'STAFF_ACCESS_DENIED'});
+    await assert.rejects(requireStaffGrant(db,user,'A1','staff-grants.manage-reads'),{code:'STAFF_ACCESS_DENIED'});
   }
-  // Corrupt/overbroad stored capabilities must not turn a PARTNER into a writer.
-  await db.$executeRaw`UPDATE "BackofficeStaffGrant" SET "capabilities"='["cash.read","payments.cash"]'::jsonb WHERE "userId"=${created.id}`;
+  await db.$executeRawUnsafe(`CREATE TABLE "PartnerWriteFixture" ("companyId" TEXT,"storeId" TEXT PRIMARY KEY,"value" INTEGER NOT NULL DEFAULT 0)`);
+  await db.$executeRaw`INSERT INTO "PartnerWriteFixture" ("companyId","storeId") VALUES ('A','A1'),('A','A2'),('B','B1')`;
+  const app=express();app.use(express.json());let businessEntries=0,currentActor=user;
+  app.use(async(req,res,next)=>{try{req.user={...currentActor};await enforceBackofficeStaff(db,req,res);next()}catch(error){next(error)}});
+  app.patch('/api/owner-products/p/card',async(req,res,next)=>{try{
+    await db.$transaction(async tx=>{await requireStaffAction(tx,req,req.user.storeId,'products.edit');businessEntries++;await tx.$executeRaw`UPDATE "PartnerWriteFixture" SET "value"="value"+1 WHERE "companyId"=${req.user.companyId} AND "storeId"=${req.user.storeId}`});res.json({ok:true});
+  }catch(error){next(error)}});
+  app.use((error,_req,res,_next)=>res.status(error.status||500).json({code:error.code||'ERROR'}));
+  const server=app.listen(0,'127.0.0.1');await new Promise(resolve=>server.once('listening',resolve));
+  const request=async(storeId='A1',body={})=>fetch(`http://127.0.0.1:${server.address().port}/api/owner-products/p/card`,{method:'PATCH',headers:{'content-type':'application/json','x-backoffice-store-id':storeId},body:JSON.stringify(body)});
+  const totals=()=>db.$queryRaw`SELECT "storeId","value" FROM "PartnerWriteFixture" ORDER BY "storeId"`;
+  try{
+    await db.$executeRaw`UPDATE "BackofficeStaffGrant" SET "capabilities"='["products.read"]'::jsonb WHERE "userId"=${created.id}`;
+    assert.equal((await request()).status,403);assert.equal(businessEntries,0);
+    await db.$executeRaw`UPDATE "BackofficeStaffGrant" SET "capabilities"='["products.read","products.edit"]'::jsonb WHERE "userId"=${created.id}`;
+    assert.equal((await request()).status,200);assert.equal(businessEntries,1);
+    const after=await totals();assert.deepEqual(after,[{storeId:'A1',value:1},{storeId:'A2',value:0},{storeId:'B1',value:0}]);
+    for(const store of ['A2','B1'])assert.equal((await request(store)).status,403);
+    assert.equal((await request('A1',{storeId:'A2'})).status,403);
+    currentActor={...user,companyId:'B'};assert.equal((await request('B1')).status,401);currentActor=user;
+    await db.$executeRaw`UPDATE "BackofficeStaffGrant" SET "capabilities"='["products.read"]'::jsonb WHERE "userId"=${created.id}`;
+    assert.equal((await request()).status,403);assert.equal(businessEntries,1);assert.deepEqual(await totals(),after);
+  }finally{server.closeAllConnections?.();await new Promise(resolve=>server.close(resolve))}
+  // Explicitly persisted capabilities authorize actions; the profile is not a ceiling.
+  await db.$executeRaw`UPDATE "BackofficeStaffGrant" SET "capabilities"='["payments.read","payments.cash"]'::jsonb WHERE "userId"=${created.id}`;
   await assert.rejects(requireStaffGrant(db,user,'A1','payments.cash'),{code:'STAFF_ACCESS_DENIED'});
+  await db.$executeRaw`UPDATE "BackofficeStaffGrant" SET "capabilities"='["payments.read","sales.read","payments.cash"]'::jsonb WHERE "userId"=${created.id}`;
+  await requireStaffGrant(db,user,'A1','payments.cash');
   await db.$executeRaw`UPDATE "BackofficeStaffGrant" SET "capabilities"='["cash.read"]'::jsonb,"active"=false WHERE "userId"=${created.id}`;
   await assert.rejects(requireStaffGrant(db,user,'A1','cash.read'),{code:'STAFF_ACCESS_DENIED'});
   await db.$executeRaw`UPDATE "BackofficeStaffGrant" SET "active"=true WHERE "userId"=${created.id}`;

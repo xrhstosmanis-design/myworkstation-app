@@ -13,6 +13,7 @@ const groups = [
 
 // Register each new dedicated store view here with its capability and group.
 const views = [
+  ["supplier-returns.manage","invoices","supplier-returns","Επιστροφές προμηθευτή / Δ.Α."],
   ["payments.import-kiosk","cash","kiosk-import","Εισαγωγή πληρωμών Kiosk"],
   ["staff-grants.manage-reads","people","delegated-reads","Παραχώρηση προβολών καταστήματος"],
   ["operator-profiles.manage-permissions","people","operator-permissions","Δικαιώματα χειριστών POS"],

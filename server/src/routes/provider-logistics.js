@@ -1,3 +1,4 @@
+import posSupplierReturnsRouter from "./pos-supplier-returns.js";
 import {readDispatchExchange,linkDispatchExchange,postDispatchStock} from "../services/dispatch-exchange.js";
 import crypto from "crypto";
 import {Router} from "express";
@@ -9,6 +10,8 @@ const roles=new Set(["OWNER","ADMIN","MANAGER"]);
 async function posStore(req,storeId){const id=String(storeId||"");if(req.user?.tokenType==="STORE_OPERATOR"&&req.user?.storeId!==id)return null;return storeFor(req.user.companyId,id)}
 function dispatchPayload(note,lines){return {documentType:"DISPATCH_NOTE",documentNumber:note.documentNumber,store:{id:note.storeId,name:note.storeName},recipient:{name:note.recipientName,taxId:note.recipientTaxId,address:note.destinationAddress},direction:note.direction,purpose:note.purpose,dispatchedAt:note.dispatchedAt,lines}}
 const payloadHash=payload=>crypto.createHash("sha256").update(JSON.stringify(payload)).digest("hex");
+
+router.use("/store-pos",posSupplierReturnsRouter);
 
 router.get("/store-pos/suppliers",async(req,res,next)=>{
   try{const store=await posStore(req,req.query.storeId);if(!store)return res.status(403).json({error:"Δεν επιτρέπεται πρόσβαση σε άλλο κατάστημα."});const rows=await prisma.$queryRaw`SELECT "id","name","taxId","address","city" FROM "Supplier" WHERE "companyId"=${req.user.companyId} AND "active"=true ORDER BY "name"`;res.json(rows)}catch(error){next(error)}

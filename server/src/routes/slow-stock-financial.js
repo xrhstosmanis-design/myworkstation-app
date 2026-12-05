@@ -1,3 +1,4 @@
+import {staffFinancialProfile} from '../../../shared/backoffice-partner.mjs';
 import {Router} from 'express';
 import {z} from 'zod';
 import {createHash} from 'node:crypto';
@@ -18,8 +19,8 @@ export function createSlowStockFinancialRouter({db=prisma,moduleAccess=requireSt
   if(user?.staffAccess){
    const cap=email?'financial-slow-stock.email':'financial-slow-stock.read';
    if(user.storeId!==storeId||user.companyId!==store.companyId||req.staffGrant?.capability!==cap)throw staffError();
-   if((await requireGrant(db,user,storeId,'financial-slow-stock.read')).grant.profile!=='MANAGER')throw staffError();
-   if(email&&(await requireGrant(db,user,storeId,cap)).grant.profile!=='MANAGER')throw staffError();
+   if(!staffFinancialProfile((await requireGrant(db,user,storeId,'financial-slow-stock.read')).grant.profile))throw staffError();
+   if(email&&!staffFinancialProfile((await requireGrant(db,user,storeId,cap)).grant.profile))throw staffError();
   }else if(!isPlatformSuperAdmin(user)&&(user?.role!=='OWNER'||user.companyId!==store.companyId||user.supportContext))throw staffError();
  }
  async function report(req,input,email=false){
@@ -36,7 +37,7 @@ export function createSlowStockFinancialRouter({db=prisma,moduleAccess=requireSt
  router.get(base,moduleAccess('LOW_VALUE_PRODUCTS'),async(req,res,next)=>{try{
   res.set('Cache-Control','private, no-store');
   const data=await report(req,req.query);
-  if(req.user.staffAccess){try{data.canEmail=(await requireGrant(db,req.user,req.query.storeId,'financial-slow-stock.email')).grant.profile==='MANAGER'}catch{data.canEmail=false}}
+  if(req.user.staffAccess){try{data.canEmail=staffFinancialProfile((await requireGrant(db,req.user,req.query.storeId,'financial-slow-stock.email')).grant.profile)}catch{data.canEmail=false}}
   await verify(req,req.query.storeId);
   res.json(data);
  }catch(error){next(error)}});

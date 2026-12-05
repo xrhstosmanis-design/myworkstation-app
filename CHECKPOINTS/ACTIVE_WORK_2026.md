@@ -1,3 +1,7 @@
+## 05/12/2026 — Νέες ιδέες ν2 · υλοποίηση δικαιωμάτων και POS επιστροφών / AWAITING CI
+
+/root με τέσσερις βοηθούς. Configurable PARTNER store actions, νέο operator permission supplierReturnsPos και scoped create/list/finalize/exchange από POS, immutable retries και no-stock link. Πάροχος BLOCKED, hosted LAB NOT TESTED. [Τρέχον μέρος 03](CHANGES/2026-12-05-new-ideas-v2-03.md).
+
 ## 05/12/2026 — Νέες ιδέες ν2 · δικαιώματα συνεταίρου και POS επιστροφές
 
 Συνέχεια /root με τέσσερις βοηθούς, NOT TESTED. Νέα ρητή απαίτηση για configurable πλήρη δικαιώματα PARTNER και επιστροφές/αντικαταστάσεις από POS με operator permissions. [Ανάθεση και όρια](CHANGES/2026-12-05-new-ideas-v2-03.md).

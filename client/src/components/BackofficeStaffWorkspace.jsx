@@ -1,3 +1,4 @@
+import {staffFinancialProfile} from '../../../shared/backoffice-partner.mjs';
 import {allowedFinancialModes} from '../../../shared/financial-consumption.mjs';
 import {Boxes, ChartNoAxesCombined, ChevronDown, ClipboardList, Headset, ReceiptText, ShoppingCart, UsersRound} from "lucide-react";
 import CompanyAuthorityReadiness,{companyAuthoritySupported} from './backoffice/CompanyAuthorityReadiness.jsx';
@@ -31,6 +32,7 @@ const StaffPromotionsPanel=React.lazy(()=>import('./commerce/StaffPromotionsPane
 import React,{useCallback,useEffect,useRef,useState} from 'react';
 const OrderSuggestionsPanel=React.lazy(()=>import('./commerce/OrderSuggestionsPanel.jsx'));
 const InvoiceInboxPanel=React.lazy(()=>import('./commerce/InvoiceInboxPanel.jsx'));
+const StoreSupplierReturnModal=React.lazy(()=>import('./store/StoreSupplierReturnModal.jsx'));
 const StaffInvoicePurchases=React.lazy(()=>import('./commerce/StaffInvoicePurchases.jsx'));
 const PosSaleActionsPanel=React.lazy(()=>import('./commerce/PosSaleActionsPanel.jsx'));
 const StoreShiftClosePanel=React.lazy(()=>import('./store/StoreShiftClosePanel.jsx'));
@@ -90,7 +92,7 @@ export default function BackofficeStaffWorkspace({api,user,onLogout}){
   const canOpenSupplierComparison=capabilities.includes('supplier-price-comparison.read')&&
     identitySource.current?.api===api&&identitySource.current?.user===user;
   const financialModes=allowedFinancialModes(capabilities);
-  const canOpenFinancialReports=selected?.profile==='MANAGER'&&financialModes.length>0&&
+  const canOpenFinancialReports=staffFinancialProfile(selected?.profile)&&financialModes.length>0&&
     identitySource.current?.api===api&&identitySource.current?.user===user;
   const scoped=useCallback(async(path,options={})=>{
     const own=scope.current;
@@ -236,7 +238,7 @@ export default function BackofficeStaffWorkspace({api,user,onLogout}){
 
       {view==='monthly-inventory'&&selected&&capabilities.includes('monthly-inventory.read')&&<React.Suspense fallback={<p role="status">Φόρτωση κατάστασης μηνιαίας παρατήρησης…</p>}><MonthlyInventoryCapturePanel key={storeId} api={scoped} companyId={identity.companyId} storeId={storeId} storeName={selected.name} readOnly/></React.Suspense>}
       {view==='chat'&&selected&&capabilities.includes('chat.read')&&<React.Suspense fallback={<p role="status">Φόρτωση Chat…</p>}><StoreChatPanel key={storeId} api={scoped} companyId={identity.companyId} store={{...selected,companyId:identity.companyId}} readOnly onClose={()=>setView('')}/></React.Suspense>}
-      {view==='radio'&&selected&&capabilities.includes('radio.read')&&<React.Suspense fallback={<p role="status">Φόρτωση ραδιοφώνου…</p>}><PosOnlineRadioPlayer key={storeId} api={scoped} companyId={identity.companyId} store={selected} readOnly onClose={()=>setView('')}/></React.Suspense>}
+      {view==='radio'&&selected&&capabilities.includes('radio.read')&&<React.Suspense fallback={<p role="status">Φόρτωση ραδιοφώνου…</p>}><PosOnlineRadioPlayer key={storeId} api={scoped} companyId={identity.companyId} store={selected} readOnly={!capabilities.includes("radio.control")} delegatedControl={capabilities.includes("radio.control")} onClose={()=>setView('')}/></React.Suspense>}
       {view==='approvals'&&selected&&capabilities.includes('approvals.supplier-recovery')&&<React.Suspense fallback={<p role="status">Φόρτωση…</p>}>
         <button type="button" onClick={()=>{setRecoveryNotice('');setRecoveryStoreId(storeId)}}>Σύνδεση εξόδου ως έναντι προμηθευτή</button>
         {recoveryNotice&&<p role="status">{recoveryNotice}</p>}
@@ -250,7 +252,7 @@ export default function BackofficeStaffWorkspace({api,user,onLogout}){
       {view==='invoice-ai'&&selected&&capabilities.includes('invoice-ai.read')&&<React.Suspense fallback={<p role="status">Φόρτωση αναγνώσεων…</p>}><AiReaderPanel key={storeId} api={scoped} companyId={identity.companyId} storeId={storeId} readOnly/></React.Suspense>}
       {view==='online-orders'&&selected&&capabilities.includes('online-orders.read')&&<React.Suspense fallback={<p role="status">Φόρτωση Online Παραγγελιών…</p>}><OnlineOrdersBackofficePanel key={storeId} api={scoped} companyId={identity.companyId} stores={[selected]} activeStoreId={storeId} readOnly/></React.Suspense>}
       {view==='table-service'&&selected&&capabilities.includes('table-service.read')&&<React.Suspense fallback={<p role="status">Φόρτωση τραπεζιών…</p>}><TableServiceBackofficePanel key={storeId} api={scoped} companyId={identity.companyId} stores={[selected]} activeStoreId={storeId} readOnly/></React.Suspense>}
-      {view==='baking'&&selected&&capabilities.includes('baking.read')&&<React.Suspense fallback={<p role="status">Φόρτωση ψησιμάτων…</p>}><StoreBakingModal key={storeId} api={scoped} companyId={identity.companyId} store={selected} readOnly onClose={()=>setView('')}/></React.Suspense>}
+      {view==='baking'&&selected&&capabilities.includes('baking.read')&&<React.Suspense fallback={<p role="status">Φόρτωση ψησιμάτων…</p>}><StoreBakingModal key={storeId} api={scoped} companyId={identity.companyId} store={selected} readOnly canCreate={capabilities.includes("baking.create")} onClose={()=>setView('')}/></React.Suspense>}
       {view==='monthly-invoice-audit'&&selected&&capabilities.includes('monthly-invoice-audit.read')&&<React.Suspense fallback={<p role="status">Φόρτωση ελέγχου τιμολογίων…</p>}><MonthlyInvoiceAuditPanel key={storeId} api={scoped} companyId={identity.companyId} storeId={storeId} storeName={selected.name} delegated/></React.Suspense>}
       {view==='pending'&&selected&&capabilities.includes('pending.read')&&<React.Suspense fallback={<p role="status">Φόρτωση εκκρεμοτήτων…</p>}><PendingCenterPanel key={storeId} api={scoped} stores={[selected]} scopeStoreId={storeId} companyId={identity.companyId} readOnly/></React.Suspense>}
       {view==='promotion-analytics'&&selected&&capabilities.includes('promotions.advanced.read')&&<React.Suspense fallback={<p role="status">Φόρτωση ανάλυσης…</p>}><AdvancedPromotionAnalytics key={storeId} api={scoped} storeId={storeId} storeName={selected.name}/></React.Suspense>}
@@ -264,7 +266,8 @@ export default function BackofficeStaffWorkspace({api,user,onLogout}){
       {view==='leaves'&&selected&&identity?.companyId&&capabilities.includes('leaves.read')&&<React.Suspense fallback={<p role="status">Φόρτωση αδειών και ρεπό…</p>}><WorkforceV2ScheduleTab key={`${identity.companyId}:${storeId}:leaves`} company={{id:identity.companyId}} store={selected} request={scoped} readOnly readOnlySection="LEAVE" canCreateLeave={capabilities.includes("leaves.create")} canApproveLeave={capabilities.includes("leaves.approve")} canRejectLeave={capabilities.includes("leaves.reject")} canCancelLeave={capabilities.includes("leaves.cancel")}/></React.Suspense>}
       {view==='attendance'&&selected&&identity?.companyId&&capabilities.includes('attendance.read')&&<React.Suspense fallback={<p role="status">Φόρτωση παρουσιών…</p>}><WorkforceV2AttendanceTab key={`${identity.companyId}:${storeId}`} company={{id:identity.companyId}} store={selected} request={scoped} readOnly canExport={capabilities.includes("attendance.export")} canPrint={capabilities.includes("attendance.print")} canClock={capabilities.includes("attendance.clock")} canCorrect={capabilities.includes("attendance.correct")} canApproveReview={capabilities.includes("attendance.approve-review")} canApproveOvertime={capabilities.includes("attendance.approve-overtime")}/></React.Suspense>}
       {view==='employees'&&selected&&identity?.companyId&&capabilities.includes('employees.read')&&<React.Suspense fallback={<p role="status">Φόρτωση προσωπικού…</p>}><WorkforceV2EmployeesPanel key={`${identity.companyId}:${storeId}`} company={{id:identity.companyId}} store={selected} request={scoped} readOnly canEditDetails={capabilities.includes("employees.edit")}/></React.Suspense>}
-      {view==='handover'&&selected&&capabilities.includes('handover.read')&&<React.Suspense fallback={<p role="status">Φόρτωση παραδόσεων βάρδιας…</p>}><StoreHandoverPanel key={storeId} api={scoped} store={selected} readOnly/></React.Suspense>}
+      {view==='supplier-returns'&&selected&&capabilities.includes('supplier-returns.manage')&&<React.Suspense fallback={<p role="status">Φόρτωση επιστροφών προμηθευτή…</p>}><StoreSupplierReturnModal key={JSON.stringify([identity.companyId,identity.userId,storeId])} api={scoped} store={selected} actorId={identity.userId||user?.id} allowed={capabilities.includes('supplier-returns.manage')} staffMode items={[]} onClose={()=>setView('')}/></React.Suspense>}
+      {view==='handover'&&selected&&capabilities.includes('handover.read')&&<React.Suspense fallback={<p role="status">Φόρτωση παραδόσεων βάρδιας…</p>}><StoreHandoverPanel key={storeId} api={scoped} store={selected} readOnly canCreate={capabilities.includes("handover.create")} canAcknowledge={capabilities.includes("handover.acknowledge")}/></React.Suspense>}
       {page!=='company'&&view==='financial-reports'&&canOpenFinancialReports&&
         <React.Suspense fallback={<p role="status">Φόρτωση αναφορών…</p>}>
           <StoreFinancialReports key={storeId} api={scoped} store={selected} allowedModes={financialModes}/>
