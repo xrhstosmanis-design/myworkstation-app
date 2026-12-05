@@ -428,24 +428,28 @@ public final class MainActivity extends Activity {
         if (tab.equals("chat")) { Button more=chatButton("⋮", scopedChatAction(this::showChatTools), false); more.setContentDescription("Περισσότερα εργαλεία συνομιλίας"); tabs.addView(more,new LinearLayout.LayoutParams(dp(48),dp(48))); }
         root.addView(tabs, 1);
         if (tab.equals("chat")) {
+            android.widget.HorizontalScrollView topicStrip = new android.widget.HorizontalScrollView(this);
+            topicStrip.setFillViewport(true);
             LinearLayout topics = new LinearLayout(this);
-            topics.setOrientation(LinearLayout.VERTICAL);
             topics.setTag("chat-topics");
             topics.setPadding(dp(8),0,dp(8),dp(4));
-            LinearLayout commonTopics = new LinearLayout(this);
-            topics.addView(commonTopics);
+            topicStrip.addView(topics);
             for (String topic : ChatTopics.VALUES) {
-                Button topicTab = chatButton(ChatTopics.label(topic), () -> changeTopic(topic), activeTopic.equals(topic));
+                boolean selectedTopic = activeTopic.equals(topic);
+                Button topicTab = chatButton(ChatTopics.label(topic), () -> changeTopic(topic), selectedTopic);
                 topicTab.setTag("topic-"+topic);
-                topicTab.setSelected(activeTopic.equals(topic));
+                topicTab.setSelected(selectedTopic);
                 topicTab.setContentDescription("Θέμα: "+ChatTopics.label(topic));
-                if ("CLEANING_TASKS".equals(topic)) {
-                    topics.addView(topicTab, new LinearLayout.LayoutParams(-1, dp(48)));
-                } else {
-                    commonTopics.addView(topicTab, toolParams());
-                }
+                topicTab.setSingleLine(true);
+                LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-2, -2, 1);
+                params.setMargins(dp(3), 0, dp(3), 0);
+                topics.addView(topicTab, params);
+                if (selectedTopic) topicStrip.post(() -> {
+                    int hiddenWidth = topicTab.getRight() - topicStrip.getWidth();
+                    if (hiddenWidth > 0) topicStrip.scrollTo(hiddenWidth, 0);
+                });
             }
-            root.addView(topics,2);
+            root.addView(topicStrip,2);
         }
         if (tab.equals("chat")) {
             LinearLayout options = new LinearLayout(this);
