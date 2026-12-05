@@ -24,6 +24,8 @@
 
 ## 04/12/2026 22:01 Europe/Athens — Νέες ιδέες ν2 · INSTALLED / AWAITING LAB
 
+- 05/12/2026 · Νο 16 · [Καθαριότητες – Εκκρεμότητες στο Chat](CHANGES/2026-12-05-chat-cleaning-tasks.md). Εκκρεμεί LAB.
+
 /root, συνέχεια #4492/#4493. Κοινός κώδικας1–5/7 εγκαταστάθηκε στο ακριβές f1ff525a με fullPR/mainCI και guarded deploy SUCCESS, ανεξάρτητο health200/oktrue. Το6 παραμένει BLOCKED PROVIDER. Ασφαλής σύνδεση SuperAdmin2FA και ενιαία hostedLAB/Zebra αποδοχή εκκρεμούν. Κανένα τελικό PASS. [Νεότερη καταγραφή και οδηγίες PDF](CHANGES/2026-12-04-new-ideas-v2-02.md).
 
 ## 04/12/2026 — Νέες ιδέες ν2 · Υλοποίηση / AWAITING CI και LAB

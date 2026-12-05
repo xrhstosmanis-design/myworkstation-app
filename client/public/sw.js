@@ -17,7 +17,7 @@ const sameStore=(client,storeId)=>{
     return url.origin===self.location.origin&&[`/store/${encodeURIComponent(String(storeId))}`,`/chat/${encodeURIComponent(String(storeId))}`].includes(url.pathname.replace(/\/$/,""));
   }catch{return false}
 };
-const replyTarget=(messageId,topic)=>typeof messageId==="string"&&/^[A-Za-z0-9][A-Za-z0-9_.:-]{0,159}$/.test(messageId)&&["GENERAL","CASH","INVOICE"].includes(topic)?{messageId,topic}:null;
+const replyTarget=(messageId,topic)=>typeof messageId==="string"&&/^[A-Za-z0-9][A-Za-z0-9_.:-]{0,159}$/.test(messageId)&&["GENERAL","CASH","INVOICE","CLEANING_TASKS"].includes(topic)?{messageId,topic}:null;
 self.addEventListener("push",event=>{
   let data={};
   try{data=event.data?.json()||{}}catch{}
