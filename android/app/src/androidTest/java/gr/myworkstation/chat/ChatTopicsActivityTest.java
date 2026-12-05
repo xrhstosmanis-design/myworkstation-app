@@ -16,7 +16,7 @@ import java.lang.reflect.Field;import java.lang.reflect.Method;import java.util.
   final CopyOnWriteArrayList<JSONObject> sent=new CopyOnWriteArrayList<>();final CopyOnWriteArrayList<String> paths=new CopyOnWriteArrayList<>();boolean wrongResponse;int writes;
   @Override JSONObject json(String p,String method,JSONObject b,String token)throws Exception{
    assertEquals("fixture-token",token);paths.add(p);
-   if(method.equals("GET")){String topic=p.contains("topic=INVOICE")?"INVOICE":p.contains("topic=CASH")?"CASH":"GENERAL";assertTrue(p.endsWith("topic="+topic));
+   if(method.equals("GET")){String topic=p.substring(p.lastIndexOf("topic=")+6);assertTrue(ChatTopics.valid(topic));
     JSONObject row=new JSONObject().put("id","topic-message").put("senderId","actor").put("senderName","Δοκιμή").put("body","Μήνυμα "+topic).put("category",topic.equals("CASH")?"SHIFT":topic).put("topic",topic).put("readByMe",true).put("deliveredByMe",true);
     return new JSONObject().put("store",store()).put("topic",wrongResponse?"INVOICE":topic).put("topicsAvailable",true).put("rows",new JSONArray().put(row)).put("pinnedAnnouncements",new JSONArray()).put("interactionsAvailable",true).put("searchForwardAvailable",true).put("voiceMessagesAvailable",true).put("videoMessagesAvailable",true).put("settings",new JSONObject()).put("permissions",new JSONObject().put("canPin",true));
    }
