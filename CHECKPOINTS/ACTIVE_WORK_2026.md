@@ -1,3 +1,7 @@
+## 05/12/2026 03:28 Europe/Athens - Νέες ιδέες ν2 / δικαιώματα και POS επιστροφές - INSTALLED / AWAITING LAB
+
+/root με 4 βοηθούς. Το PR4498 εγκαταστάθηκε στο ακριβές b3e921807. Πλήρες PR/main CI11900/11901 και guarded Render4740: SUCCESS, ανεξάρτητο health200/ok=true. Δικαιώματα ενεργειών PARTNER ανά κατάστημα και POS επιστροφές/αντικαταστάσεις με supplierReturnsPos, ασφαλή retry και σύνδεση χωρίς δεύτερη κίνηση. Παραδόθηκε απλό PDF. Το σημείο6 παραμένει BLOCKED PROVIDER, το hosted LAB και οι ευρύτερες πράξεις εκτός catalogue παραμένουν OPEN. Κανένα τελικό PASS. [Πλήρης καταγραφή και επόμενο βήμα](CHANGES/2026-12-05-new-ideas-v2-03.md).
+
 ## 05/12/2026 — Νέες ιδέες ν2 · υλοποίηση δικαιωμάτων και POS επιστροφών / AWAITING CI
 
 /root με τέσσερις βοηθούς. Configurable PARTNER store actions, νέο operator permission supplierReturnsPos και scoped create/list/finalize/exchange από POS, immutable retries και no-stock link. Πάροχος BLOCKED, hosted LAB NOT TESTED. [Τρέχον μέρος 03](CHANGES/2026-12-05-new-ideas-v2-03.md).
