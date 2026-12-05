@@ -4,10 +4,10 @@ import express from 'express';
 import {createStoreConsumptionFinancialRouter} from '../src/routes/store-consumption-financial.js';
 
 test('mounted financial report routes enforce manager grant before and after source read, role and store isolation',async()=>{
-  let user,grant,reads=0,checks=0,revoke=false;
+  let user,grant,reads=0,checks=0,revoke=false,profile='MANAGER';
   const app=express();app.use((req,_res,next)=>{req.user=user;req.staffGrant=grant;next()});
   app.use('/api/commerce/sales/financial-reports',createStoreConsumptionFinancialRouter({db:{},moduleAccess:()=> (req,_res,next)=>{req.targetStore={id:'s',companyId:'c'};next()},
-    requireGrant:async()=>{checks++;if(revoke&&checks%2===0)throw Object.assign(Error('revoked'),{status:403});return {grant:{profile:'MANAGER'}}},
+    requireGrant:async()=>{checks++;if(revoke&&checks%2===0)throw Object.assign(Error('revoked'),{status:403});return {grant:{profile}}},
     reader:async(_db,args)=>{reads++;return {storeId:args.storeId,report:args.report,rows:[]}}
   }));
   app.use((e,_req,res,_next)=>res.status(e.status||500).json({error:e.message}));
@@ -22,6 +22,8 @@ test('mounted financial report routes enforce manager grant before and after sou
     user={role:'OWNER',isSuperAdmin:true,supportContext:{companyId:'c',storeId:'other'},companyId:'c'};assert.equal((await fetch(url+'destructions'+query)).status,403);
     user={role:'EMPLOYEE',staffAccess:true,companyId:'c',storeId:'s'};grant={capability:'financial-self-consumption.read'};checks=0;
     assert.equal((await fetch(url+'self-consumption'+query)).status,200);assert.equal(checks,2);
+    profile='PARTNER';checks=0;assert.equal((await fetch(url+'self-consumption'+query)).status,200);assert.equal(checks,2);
+    profile='AUDITOR';const beforeAuditor=reads;assert.equal((await fetch(url+'self-consumption'+query)).status,403);assert.equal(reads,beforeAuditor);profile='PARTNER';
     const before=reads;assert.equal((await fetch(url+'destructions'+query)).status,403);assert.equal(reads,before);
     checks=0;revoke=true;assert.equal((await fetch(url+'self-consumption'+query)).status,403);
     assert.equal((await fetch(url+'self-consumption'+query.replace('storeId=s','storeId=other'))).status,403);

@@ -14,7 +14,7 @@ async function prepareImage(file){
   return {dataUrl:canvas.toDataURL("image/jpeg",.78),filename:(file.name||"paradosi-vardias.jpg").replace(/\.[^.]+$/,".jpg")};
 }
 
-export default function StoreHandoverPanel({api,store,readOnly=false}){
+export default function StoreHandoverPanel({api,store,readOnly=false,canCreate=!readOnly,canAcknowledge=!readOnly}){
   const [items,setItems]=useState([]);
   const [attachment,setAttachment]=useState(null);
   const [attachmentName,setAttachmentName]=useState("");
@@ -25,7 +25,7 @@ export default function StoreHandoverPanel({api,store,readOnly=false}){
 
   const listRequest=useRef(0),attachmentRequest=useRef(0),imageRequest=useRef(0),writing=useRef(false);
   const currentScope=useRef("");
-  const scope=JSON.stringify([store?.id,readOnly]);
+  const scope=JSON.stringify([store?.id,readOnly,canCreate,canAcknowledge]);
   currentScope.current=scope;
   const [loadedScope,setLoadedScope]=useState("");
   const visibleItems=loadedScope===scope?items:[];
@@ -46,10 +46,10 @@ export default function StoreHandoverPanel({api,store,readOnly=false}){
     currentScope.current=scope;
     setAttachment(null);setAttachmentName("");setMessage("");setBusy(false);load();
     return()=>{currentScope.current="";listRequest.current++;attachmentRequest.current++;imageRequest.current++};
-  },[store?.id,readOnly,api]);
+  },[store?.id,readOnly,canCreate,canAcknowledge,api]);
   const create=async event=>{
     event.preventDefault();
-    if(readOnly||writing.current||currentScope.current!==scope)return;
+    if(!canCreate||writing.current||currentScope.current!==scope)return;
     const form=event.currentTarget,f=new FormData(form),own=scope;
     writing.current=true;setBusy(true);setError("");setMessage("");
     try{
@@ -60,7 +60,7 @@ export default function StoreHandoverPanel({api,store,readOnly=false}){
     finally{writing.current=false;if(own===currentScope.current)setBusy(false)}
   };
   const acknowledge=async id=>{
-    if(readOnly||writing.current||currentScope.current!==scope)return;
+    if(!canAcknowledge||writing.current||currentScope.current!==scope)return;
     const own=scope;
     writing.current=true;setBusy(true);setError("");setMessage("");
     try{
@@ -71,7 +71,7 @@ export default function StoreHandoverPanel({api,store,readOnly=false}){
     finally{writing.current=false;if(own===currentScope.current)setBusy(false)}
   };
   const choose=async event=>{
-    if(readOnly||currentScope.current!==scope)return;
+    if(!canCreate||currentScope.current!==scope)return;
     const current=++imageRequest.current,own=scope;
     setError("");
     try{
@@ -102,8 +102,8 @@ export default function StoreHandoverPanel({api,store,readOnly=false}){
     <div className="cloud-panel-head"><div><h3><ClipboardCheck/>Παράδοση Βάρδιας</h3><p>Εκκρεμότητες, συνημμένα και ονομαστική επιβεβαίωση από την επόμενη βάρδια.</p></div><button onClick={load} disabled={loading||busy}><RefreshCw/>Ανανέωση</button></div>
     {error&&<div role="alert" className="cloud-alert cloud-error">{error}</div>}{message&&<div className="cloud-alert cloud-success">{message}</div>}
     <div className={`handover-store-grid${readOnly?" handover-read-only":""}`}>
-      <section><h4>Ανοιχτές και πρόσφατες παραδόσεις</h4>{loading?<div className="cloud-loading">Φόρτωση…</div>:visibleItems.length===0?<div className="cloud-empty">Δεν υπάρχουν παραδόσεις βάρδιας.</div>:<div className="handover-store-list">{visibleItems.map(item=><article className={`handover-store-item ${item.priority}`} key={item.id}><div className="handover-store-status"><b>{item.priority}</b><em>{item.status==="OPEN"?"ΑΝΟΙΧΤΗ":"ΠΑΡΑΛΗΦΘΗΚΕ"}</em></div><p>{item.message}</p><small>{when(item.createdAt)} · Από: {item.fromName||"Χρήστης"}</small>{item.acknowledgedByName&&<small><CheckCircle2/>Παρέλαβε: {item.acknowledgedByName} · {when(item.acknowledgedAt)}</small>}<div className="handover-store-actions">{item.hasAttachment&&<button onClick={()=>view(item)}><Eye/>Συνημμένο</button>}{!readOnly&&item.status==="OPEN"&&<button disabled={busy} className="primary" onClick={()=>acknowledge(item.id)}><CheckCircle2/>Επιβεβαίωση παραλαβής</button>}</div></article>)}</div>}</section>
-      {!readOnly&&<form onSubmit={create}><h4>Νέα παράδοση</h4><label>Προτεραιότητα<select name="priority" defaultValue="NORMAL"><option value="LOW">Χαμηλή</option><option value="NORMAL">Κανονική</option><option value="HIGH">Υψηλή</option><option value="SOS">SOS</option></select></label><label>Μήνυμα<textarea name="message" rows="5" maxLength="1000" required placeholder="Τι πρέπει να γνωρίζει η επόμενη βάρδια;"/></label><label className="handover-photo"><span><Camera/>Προαιρετικό συνημμένο</span><input type="file" accept="image/jpeg,image/png,image/webp" capture="environment" onChange={choose}/><small>{attachmentName||"Κάμερα ή επιλογή εικόνας"}</small></label><button className="handover-submit" disabled={busy}>{busy?"Αποστολή…":"Παράδοση στην επόμενη βάρδια"}</button></form>}
+      <section><h4>Ανοιχτές και πρόσφατες παραδόσεις</h4>{loading?<div className="cloud-loading">Φόρτωση…</div>:visibleItems.length===0?<div className="cloud-empty">Δεν υπάρχουν παραδόσεις βάρδιας.</div>:<div className="handover-store-list">{visibleItems.map(item=><article className={`handover-store-item ${item.priority}`} key={item.id}><div className="handover-store-status"><b>{item.priority}</b><em>{item.status==="OPEN"?"ΑΝΟΙΧΤΗ":"ΠΑΡΑΛΗΦΘΗΚΕ"}</em></div><p>{item.message}</p><small>{when(item.createdAt)} · Από: {item.fromName||"Χρήστης"}</small>{item.acknowledgedByName&&<small><CheckCircle2/>Παρέλαβε: {item.acknowledgedByName} · {when(item.acknowledgedAt)}</small>}<div className="handover-store-actions">{item.hasAttachment&&<button onClick={()=>view(item)}><Eye/>Συνημμένο</button>}{canAcknowledge&&item.status==="OPEN"&&<button disabled={busy} className="primary" onClick={()=>acknowledge(item.id)}><CheckCircle2/>Επιβεβαίωση παραλαβής</button>}</div></article>)}</div>}</section>
+      {canCreate&&<form onSubmit={create}><h4>Νέα παράδοση</h4><label>Προτεραιότητα<select name="priority" defaultValue="NORMAL"><option value="LOW">Χαμηλή</option><option value="NORMAL">Κανονική</option><option value="HIGH">Υψηλή</option><option value="SOS">SOS</option></select></label><label>Μήνυμα<textarea name="message" rows="5" maxLength="1000" required placeholder="Τι πρέπει να γνωρίζει η επόμενη βάρδια;"/></label><label className="handover-photo"><span><Camera/>Προαιρετικό συνημμένο</span><input type="file" accept="image/jpeg,image/png,image/webp" capture="environment" onChange={choose}/><small>{attachmentName||"Κάμερα ή επιλογή εικόνας"}</small></label><button className="handover-submit" disabled={busy}>{busy?"Αποστολή…":"Παράδοση στην επόμενη βάρδια"}</button></form>}
     </div>
   </article>;
 }

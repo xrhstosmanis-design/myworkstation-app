@@ -1,15 +1,15 @@
 import {useEffect,useRef,useState} from "react";
 import QRCode from "qrcode";
 
-export default function useMobileDocumentPhotos({api,storeId,count,onFiles,setMessage}){
+export default function useMobileDocumentPhotos({api,storeId,count,onFiles,setMessage,maxFiles=5}){
   const [qr,setQr]=useState(""),[pending,setPending]=useState(false),session=useRef({generation:0,timer:null}),latest=useRef({onFiles,setMessage});latest.current={onFiles,setMessage};
   const cancel=()=>{session.current.generation++;clearInterval(session.current.timer);session.current.timer=null;setQr("");setPending(false)};
   useEffect(()=>{cancel();return()=>{session.current.generation++;clearInterval(session.current.timer)}},[storeId]);
   const createQr=async()=>{
-    cancel();if(count>=5)return latest.current.setMessage?.("⚠️ Έχουν ήδη επιλεγεί 5 φωτογραφίες.");
+    cancel();if(count>=maxFiles)return latest.current.setMessage?.(`Έχουν ήδη επιλεγεί ${maxFiles} φωτογραφίες.`);
     const generation=session.current.generation,active=()=>generation===session.current.generation;setPending(true);
     try{
-      const result=await api("/api/commerce/mobile-invoice-upload-sessions",{method:"POST",body:JSON.stringify({storeId,maxFiles:5-count})});
+      const result=await api("/api/commerce/mobile-invoice-upload-sessions",{method:"POST",body:JSON.stringify({storeId,maxFiles:maxFiles-count})});
       if(!active())return;const image=await QRCode.toDataURL(result.url);if(!active())return;setQr(image);
       let polling=false;const expires=Date.now()+600000;
       session.current.timer=setInterval(async()=>{

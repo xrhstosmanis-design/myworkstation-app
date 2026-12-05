@@ -30,6 +30,8 @@ test("POS can prepare the same return dispatch note without changing stock",()=>
   assert.match(provider,/store-pos\/supplier-return-drafts/);
   assert.match(provider,/stockChanged:false/);
   assert.match(pos,/ΔΕΛΤΙΟ ΕΠΙΣΤΡΟΦΗΣ/);
-  assert.match(pos,/Αποθήκευση πρόχειρου/);
-  assert.match(pos,/δεν αλλάζει πριν από επιτυχημένη διαβίβαση/);
+  const modal=fs.readFileSync(new URL("../../client/src/components/store/StoreSupplierReturnModal.jsx",import.meta.url),"utf8");
+  assert.match(pos,/StoreSupplierReturnModal/);
+  assert.match(modal,/Αποθήκευση πρόχειρου/);
+  assert.match(modal,/δεν εμφανίζεται MARK και δεν αφαιρείται stock/);
 });

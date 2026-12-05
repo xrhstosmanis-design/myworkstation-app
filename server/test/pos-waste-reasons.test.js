@@ -5,7 +5,7 @@ import {createRequire} from 'node:module';
 import {fileURLToPath} from 'node:url';
 import {JSDOM} from 'jsdom';
 
-test('mounted POS selects each waste reason without typing, cancels safely and preserves the cart on failure',{timeout:30000},async()=>{
+test('mounted POS waste submits directly without destruction reasons, posts once and preserves cart on failure or stale permission',{timeout:30000},async()=>{
  const compiled=await build({entryPoints:[fileURLToPath(new URL('../../client/src/components/store/StorePosPanel.jsx',import.meta.url))],bundle:true,write:false,format:'cjs',platform:'node',external:['react','react-dom','react-dom/client','react/jsx-runtime','pdfjs-dist/build/pdf.worker.min.mjs?url','pdfjs-dist/build/pdf.mjs'],loader:{'.css':'empty'},logOverride:{'empty-import-meta':'silent'},logLevel:'silent'});
  const module={exports:{}};new Function('require','module','exports',compiled.outputFiles[0].text)(createRequire(import.meta.url),module,module.exports);
  const dom=new JSDOM('<div id="root"></div>',{url:'https://isolated.invalid'});
@@ -29,20 +29,21 @@ test('mounted POS selects each waste reason without typing, cancels safely and p
  const writes=()=>calls.filter(call=>call.path.endsWith('/waste'));
  const add=()=>click(document.querySelector('.standard-quick button:not(:disabled)'));
  try{
-  await render(true);await add();await click(button('Φύρα'));
-  assert.ok(document.querySelector('[aria-label="Αιτία φύρας"]'));
-  assert.equal(document.querySelector('[aria-label="Αιτία φύρας"] input'),null);
-  await click(button('Επιστροφή στο καλάθι'));assert.equal(writes().length,0);assert.equal(document.querySelectorAll('.standard-line').length,1);
-  for(const reason of ['Λήξη','Φθορά','Λάθος παρασκευή']){
-   await click(button('Φύρα'));const choice=button(reason);await React.act(async()=>{choice.click();choice.click()});
-   assert.deepEqual(JSON.parse(writes().at(-1).options.body),{items:[{productId:'p',quantity:1}],note:reason,kind:'WASTE'});
-   assert.equal(document.querySelectorAll('.standard-line').length,0);await add();
-  }
-  assert.equal(writes().length,3);rejectNext=true;await click(button('Φύρα'));await click(button('Φθορά'));
-  assert.equal(writes().length,4);assert.equal(document.querySelectorAll('.standard-line').length,1);assert.match(document.querySelector('.store-pos-alert.error').textContent,/rejected/);
-  const choice=button('Λήξη'),oldHandler=choice[Object.keys(choice).find(key=>key.startsWith('__reactProps$'))].onClick;
-  await render(false);assert.equal(button('Φύρα'),undefined);await React.act(async()=>oldHandler());assert.equal(writes().length,4);
-  await render(true);await React.act(async()=>oldHandler());assert.equal(writes().length,4);
-  assert.equal(calls.some(call=>/\/checkout$|rbs-capdriver-v1$/.test(call.path)&&call.options.method==='POST'),false);
+  await render(true);await add();
+  const initial=button('Φύρα');assert.ok(initial);assert.ok(button('Κλείσιμο χωρίς Εκτύπωση'));
+  await React.act(async()=>{initial.click();initial.click()});
+  assert.equal(writes().length,1);
+  assert.deepEqual(JSON.parse(writes()[0].options.body),{items:[{productId:'p',quantity:1}],note:null,kind:'WASTE'});
+  assert.equal(document.querySelectorAll('.standard-line').length,0);
+  assert.equal(document.querySelector('[aria-label="Αιτία φύρας"]'),null);
+  for(const reason of ['Λήξη','Φθορά','Λάθος παρασκευή'])assert.equal(button(reason),undefined,'Destruction reasons must not be offered by waste');
+  await add();rejectNext=true;await click(button('Φύρα'));
+  assert.equal(writes().length,2);assert.equal(document.querySelectorAll('.standard-line').length,1);assert.match(document.querySelector('.store-pos-alert.error').textContent,/rejected/);
+  assert.deepEqual(JSON.parse(writes()[1].options.body),{items:[{productId:'p',quantity:1}],note:null,kind:'WASTE'});
+  const old=button('Φύρα'),oldHandler=old[Object.keys(old).find(key=>key.startsWith('__reactProps$'))].onClick;
+  await render(false);assert.equal(button('Φύρα'),undefined);await React.act(async()=>oldHandler());assert.equal(writes().length,2);
+  await render(true);await React.act(async()=>oldHandler());assert.equal(writes().length,2);
+  assert.equal(document.querySelectorAll('.standard-line').length,1);await click(button('Φύρα'));assert.equal(writes().length,3);assert.equal(document.querySelectorAll('.standard-line').length,0);
+  assert.equal(calls.some(call=>/\/consumption$|\/checkout$|rbs-capdriver-v1$/.test(call.path)&&call.options.method==='POST'),false);
  }finally{await React.act(async()=>root.unmount());dom.window.close();for(const [key,value]of saved)value?Object.defineProperty(globalThis,key,value):delete globalThis[key]}
 });

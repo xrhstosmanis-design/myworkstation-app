@@ -1,4 +1,4 @@
-import {validPartnerGrant} from '../../../shared/backoffice-partner.mjs';
+import {storeWriteModules,storeWriteRequest} from '../../../shared/backoffice-staff-store-actions.mjs';
 import {slowStockCapabilities} from '../../../shared/slow-stock-report.mjs';
 import {negativeMarginCapability} from '../../../shared/negative-margin-report.mjs';
 import {operationalFinancialCapabilities} from '../../../shared/financial-consumption.mjs';
@@ -34,7 +34,7 @@ export async function requireStaffGrant(db,user,storeId,capability,{additionalMo
   if(typeof storeId!=='string'||!storeId||storeId.length>200||!staffCapabilities.includes(capability))throw staffError();
   const rows=await db.$queryRaw`SELECT g."profile",g."capabilities",g."revision" FROM "BackofficeStaffGrant" g JOIN "Store" s ON s."id"=g."storeId" AND s."companyId"=g."companyId" WHERE g."userId"=${user.id} AND g."companyId"=${user.companyId} AND g."storeId"=${storeId} AND g."active"=true AND s."active"=true LIMIT 1 FOR SHARE OF g,s`;
   const grant=rows[0]?{...rows[0],...decodeStoredStaffCapabilities(rows[0].capabilities)}:null;
-  if(!grant||!staffProfiles[grant.profile]||!validStaffCapabilities(grant.capabilities)||(grant.profile==='PARTNER'&&!validPartnerGrant(grant))||!grant.capabilities.includes(capability))throw staffError();
+  if(!grant||!staffProfiles[grant.profile]||!validStaffCapabilities(grant.capabilities)||!grant.capabilities.includes(capability))throw staffError();
   const license=await companyModuleState(user.companyId,{db});
   if(!license?.licenseAllowed)throw staffError(403,'LICENSE_INACTIVE','Η άδεια της εταιρείας δεν είναι ενεργή.');
   if(storeReportCapabilities.includes(capability)&&!freeStoreReportCapabilities.includes(capability)&&!license.activeModules?.includes('INVENTORY'))throw staffError(403,'MODULE_DISABLED','Η εταιρική λειτουργία αναφορών αποθήκης δεν είναι ενεργή.');
@@ -86,6 +86,8 @@ export async function enforceBackofficeStaff(db,req,res){
     throw disabled||staffError();
   }
   const storeId=req.get('x-backoffice-store-id');
+  const storeWrite=storeWriteRequest(req.method,path,req.body||{},req.query||{});
+  if(storeWrite?.storeId&&storeWrite.storeId!==storeId)throw staffError();
   const passive=finalPassiveStoreRequest(req.method,path);if(passive&&passive.storeId!==storeId)throw staffError();
   if(!storeId||req.query?.storeId&&req.query.storeId!==storeId||req.body?.storeId&&req.body.storeId!==storeId)throw staffError();
   if(storeReportCapabilities.includes(capability)&&req.query?.storeId!==storeId)throw staffError();
@@ -152,6 +154,7 @@ export async function enforceBackofficeStaff(db,req,res){
   return true;
 }
 function modulesForCapability(capability){
+ if(storeWriteModules[capability])return [...storeWriteModules[capability]];
  if(capability==='promotions.advanced.read')return ['OFFERS_ADVANCED'];
  if(slowStockCapabilities.includes(capability))return ['LOW_VALUE_PRODUCTS'];
  if(capability===negativeMarginCapability||operationalFinancialCapabilities.includes(capability))return ['INVENTORY'];

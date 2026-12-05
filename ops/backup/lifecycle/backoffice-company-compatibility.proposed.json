@@ -78,7 +78,7 @@
     "server/src/services/automatic-report-event-schema.js": "3560ec998debbae9f74295536dbbc559f9aa529c171138034fb967fc054398ca",
     "ops/backup/lifecycle/automatic-report-consent-extension.proposed.json": "118d1ee7145c7e8672390da804a88fe6234eae3a701f745cd742505017ce7d23",
     "ops/backup/lifecycle/backoffice-company-current-columns.proposed.json": "918e6284cd66750215dc27b3df726b8537202e38b65db211daefbb3e9b81366f",
-    "server/src/routes/purchase-orders.js": "8bad531ef6e8a585a371a3c75563f36020cd7a7fb4cb05aa0b46762bee0b8b6c",
+    "server/src/routes/purchase-orders.js": "e4e6b322765e56969844f5c757b94a396a8628e9441d442ab12ed1ee4cbff029",
     "server/src/commercial-bootstrap.js": "91069d5664d0ec0f1c04c665a3340dfa1546e01dd3c4db677db51f03ca121749",
     "server/src/routes/store-table-orders.js": "a01f3bacac575dcd88935659a08e3b1a0177a6cb3da49058f804bbb81b0c4bea",
     "ops/backup/lifecycle/backoffice-company-current-defaults.proposed.json": "d05ce8f9c422f6af0fb316fef012e9b5bc8ce54e585f5b74c1f8fb81444fc36f",
