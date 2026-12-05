@@ -14,6 +14,7 @@ const xmlDraftJoin=`LEFT JOIN "PurchaseOrder" xml_order
  AND xml_document."companyId"=i."companyId" AND xml_document."storeId"=i."storeId"
  AND xml_document."status" IN ('DRAFT','APPROVED')`;
 const archiveProcessingState=`CASE
+ WHEN i."status"='ARCHIVED' THEN 'ARCHIVED'
  WHEN m."rawPayload"->>'mydataDraftSource'='AADE_XML' AND i."attachmentId" IS NULL THEN
    CASE WHEN xml_document."id" IS NULL THEN 'LINK_REVIEW'
         WHEN xml_order."status"='INVOICED' OR xml_document."status"='APPROVED' THEN 'REGISTERED'
@@ -28,9 +29,9 @@ export function archiveQuery(companyId,storeId,filters={},count=false,withAlloca
   const values=[companyId,storeId],where=['i."companyId"=$1','i."storeId"=$2'];
   const add=(sql,value)=>{values.push(value);where.push(sql.replace("?",`$${values.length}`))};
   const processing=String(filters.processing||"ALL");
-  if(!["ALL","PENDING","REGISTERED","DRAFT","NO_DRAFT","LINK_REVIEW"].includes(processing))throw Object.assign(new Error("Μη έγκυρη κατάσταση θυρίδας."),{status:400});
+  if(!["ALL","PENDING","REGISTERED","DRAFT","NO_DRAFT","LINK_REVIEW","ARCHIVED"].includes(processing))throw Object.assign(new Error("Μη έγκυρη κατάσταση θυρίδας."),{status:400});
   const withProcessing=!count||processing!=="ALL";
-  if(processing!=="ALL")where.push(processing==="PENDING"?`(${archiveProcessingState})<>'REGISTERED'`:`(${archiveProcessingState})='${processing}'`);
+  if(processing!=="ALL")where.push(processing==="PENDING"?`(${archiveProcessingState}) NOT IN ('REGISTERED','ARCHIVED')`:`(${archiveProcessingState})='${processing}'`);
   if(filters.supplier)add('s."name"=?',String(filters.supplier).slice(0,180));
   const validDate=value=>/^\d{4}-\d{2}-\d{2}$/.test(value)&&!Number.isNaN(Date.parse(value))&&new Date(value).toISOString().slice(0,10)===value;
   for(const value of [filters.date,filters.dateFrom,filters.dateTo])if(value&&!validDate(value))throw Object.assign(new Error("Μη έγκυρη ημερομηνία."),{status:400});
