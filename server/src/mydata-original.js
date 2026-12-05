@@ -407,6 +407,7 @@ async function attachReviewDraft(tx,row,companyId,storeId,inboxId,userId,enabled
   await lockInvoiceStore(tx,companyId,storeId);
   const inbox=await tx.$queryRaw`SELECT "id","attachmentId","status" FROM "DocumentInbox" WHERE "id"=${inboxId} AND "companyId"=${companyId} AND "storeId"=${storeId} LIMIT 1 FOR UPDATE`;
   if(!inbox[0]||(!inbox[0].attachmentId&&!xmlProvider))throw error("Δεν βρέθηκε το παραστατικό για το πρόχειρο.",404);
+  if(inbox[0].status==="ARCHIVED")throw error("Το τιμολόγιο έχει αρχειοθετηθεί.",409);
   const jobs=inbox[0].attachmentId?await tx.$queryRaw`SELECT "id","companyId","storeId","attachmentId","purchaseDocumentId","resultJson" FROM "AiReaderJob" WHERE "attachmentId"=${inbox[0].attachmentId} AND "companyId"=${companyId} AND "storeId"=${storeId} ORDER BY "createdAt","id" LIMIT 1 FOR UPDATE`:[];
   const job=jobs[0];
   const common=await attachInboundToExistingDraft(tx,{companyId,storeId,inboxId},userId,{reviewOnly:Boolean(xmlProvider)});
