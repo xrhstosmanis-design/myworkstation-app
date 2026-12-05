@@ -1,3 +1,4 @@
+import {posCashPapersEnabled} from './cash-paper-pos-submission.js';
 import {readLifecycleGeneration,assertLifecycleMutation} from './store-lifecycle-generation.js';
 import {CASH_PAPER_ENTITY,paperKey,paperRereadKey,intentId,completionId,paperError,validatePaperSource,normalizePaper} from './cash-paper-contract.js';
 
@@ -47,6 +48,17 @@ export function createCashPaperRepository(db){
     return readState(db,scope,checksum,true);
   }
   async function source(tx,scope,messageId,checksum){
+    if(messageId.startsWith('pos-cash-paper:')){
+      if(!posCashPapersEnabled(scope.storeId))throw paperError('CASH_PAPER_NOT_FOUND',404);
+      const [row]=await tx.$queryRaw`
+        SELECT p."id",s."companyId",s."storeId",p."filename" AS "attachmentName",p."mimeType" AS "attachmentMimeType",
+          octet_length(p."data") AS "attachmentSize",p."checksum" AS "attachmentChecksum",p."data"
+        FROM "CashPaperPosPhoto" p JOIN "CashPaperPosSubmission" s ON s."id"=p."submissionId"
+        WHERE p."id"=${messageId} AND s."companyId"=${scope.companyId} AND s."storeId"=${scope.storeId}
+          AND s."generation"=${scope.generation}`;
+      if(row)row.attachmentData=Buffer.from(row.data).toString('base64');
+      return validatePaperSource(row,scope,checksum);
+    }
     const rows=await tx.$queryRaw`SELECT "id","companyId","storeId","attachmentName","attachmentMimeType","attachmentSize","attachmentChecksum","attachmentData" FROM "StoreChatMessage" WHERE "companyId"=${scope.companyId} AND "storeId"=${scope.storeId} AND "id"=${messageId} LIMIT 1`;
     return validatePaperSource(rows[0],scope,checksum);
   }

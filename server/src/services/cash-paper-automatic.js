@@ -24,7 +24,8 @@ export function automaticPaperCoverage(discovery,sources){
  const snapshot=discovery?.sources;
  const valid=discoveryStatuses.has(discovery?.status)&&Array.isArray(snapshot)&&Array.isArray(sources)&&sources.length<=50&&sources.every(validSource)&&new Set(sources.map(s=>s.checksum)).size===sources.length&&snapshot.length===sources.length&&snapshot.every(s=>validSource(s)&&sources.some(p=>p.sourceId===s.sourceId&&p.checksum===s.checksum));
  const discoveryComplete=valid&&['AWAITING_READING','NO_ATTACHMENTS_IN_DISCOVERY'].includes(discovery.status)&&((discovery.status==='NO_ATTACHMENTS_IN_DISCOVERY')===(sources.length===0));
- return {scope:'SUPPORTED_STORE_CHAT_ATTACHMENTS',discoveryComplete,limited:!discoveryComplete,sourceCount:Array.isArray(sources)?sources.length:0};
+ const scope=discovery?.discoveryScope==='POS_DAILY_SUBMISSION'?'POS_DAILY_SUBMISSION':'SUPPORTED_STORE_CHAT_ATTACHMENTS';
+ return {scope,discoveryComplete,limited:!discoveryComplete,sourceCount:Array.isArray(sources)?sources.length:0};
 }
 // Each explicit request dispatches at most one durable reader operation. Report
 // GETs never invoke this runner; pending/uncertain requests are never retried.
