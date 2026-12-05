@@ -50,7 +50,7 @@ const handler=action=>async(req,res)=>{
       CASH_PAPER_DAY_CHANGED:'Η ημερομηνία άλλαξε. Άνοιξε ξανά την υποβολή.',
       CASH_PAPER_ALREADY_SUBMITTED:'Υπάρχει ήδη οριστική υποβολή για την ημέρα.',
       CASH_PAPER_DUPLICATE_PHOTO:'Η ίδια φωτογραφία προστέθηκε δύο φορές.',
-      CASH_PAPER_UNSUPPORTED:'Επίλεξε έως τρεις φωτογραφίες JPG, PNG ή WebP, συνολικά έως 3 MB.'
+      CASH_PAPER_UNSUPPORTED:'Επίλεξε έως πέντε φωτογραφίες JPG, PNG ή WebP, συνολικά έως 3 MB.'
     };
     return res.status(error.status>=400&&error.status<=503?error.status:503)
       .json({error:messages[error.code]||'Δεν ολοκληρώθηκε το αίτημα χειρογράφων.'});

@@ -5,6 +5,7 @@ import useCameraAcquisition from './useCameraAcquisition.js';
 import {captureCameraFrame} from '../../lib/camera-acquisition.js';
 import React,{useEffect,useRef,useState} from 'react';
 
+const maxPhotos=5;
 const maxBytes=3*1024*1024;
 const readPhoto=file=>new Promise((resolve,reject)=>{
   const reader=new FileReader();
@@ -22,8 +23,8 @@ export default function PosCashPaperSubmission({api,store,initial,onClose,onSubm
   const addFiles=added=>{
     if(!active.current||running.current||!added.length)return;
     const next=[...files,...added];
-    if(next.length>3||next.reduce((total,file)=>total+file.size,0)>maxBytes){
-      setError('Επίλεξε έως τρεις φωτογραφίες, συνολικά έως 3 MB.');
+    if(next.length>maxPhotos||next.reduce((total,file)=>total+file.size,0)>maxBytes){
+      setError('Επίλεξε έως πέντε φωτογραφίες, συνολικά έως 3 MB.');
       return;
     }
     if(added.some(file=>!['image/jpeg','image/png','image/webp'].includes(file.type))){
@@ -32,7 +33,7 @@ export default function PosCashPaperSubmission({api,store,initial,onClose,onSubm
     }
     setError('');setFiles(next);
   };
-  const mobile=useMobileDocumentPhotos({api,storeId:store.id,count:files.length,onFiles:addFiles,setMessage:setError,maxFiles:3});
+  const mobile=useMobileDocumentPhotos({api,storeId:store.id,count:files.length,onFiles:addFiles,setMessage:setError,maxFiles:maxPhotos});
   const stopCamera=()=>{camera.cancel();setStream(null);setOpeningCamera(false);};
   useEffect(()=>{
     if(stream&&video.current)video.current.srcObject=stream;
@@ -65,8 +66,8 @@ export default function PosCashPaperSubmission({api,store,initial,onClose,onSubm
   const submit=async event=>{
     event.preventDefault();
     if(running.current||status.submitted||mobile.pending||openingCamera||stream||!files.length)return;
-    if(files.length>3||files.reduce((total,file)=>total+file.size,0)>maxBytes){
-      setError('Επίλεξε έως τρεις φωτογραφίες, συνολικά έως 3 MB.');
+    if(files.length>maxPhotos||files.reduce((total,file)=>total+file.size,0)>maxBytes){
+      setError('Επίλεξε έως πέντε φωτογραφίες, συνολικά έως 3 MB.');
       return;
     }
     running.current=true;
@@ -97,14 +98,14 @@ export default function PosCashPaperSubmission({api,store,initial,onClose,onSubm
       :'Οι φωτογραφίες καταχωρίστηκαν. Η ανάγνωση εκκρεμεί ή χρειάζεται έλεγχο στο BackOffice.'}</p>:
       <form onSubmit={submit}>
         <label>Φωτογραφίες από αρχεία <input type="file" accept="image/jpeg,image/png,image/webp" multiple
-          disabled={busy||mobile.pending||openingCamera||Boolean(stream)||files.length>=3}
+          disabled={busy||mobile.pending||openingCamera||Boolean(stream)||files.length>=maxPhotos}
           onChange={event=>{const added=Array.from(event.target.files||[]);event.target.value='';addFiles(added);}}/></label>
-        <button type="button" disabled={busy||mobile.pending||openingCamera||Boolean(stream)||files.length>=3}
+        <button type="button" disabled={busy||mobile.pending||openingCamera||Boolean(stream)||files.length>=maxPhotos}
           onClick={mobile.createQr}>QR για κινητό</button>
-        <button type="button" disabled={busy||mobile.pending||openingCamera||Boolean(stream)||files.length>=3}
+        <button type="button" disabled={busy||mobile.pending||openingCamera||Boolean(stream)||files.length>=maxPhotos}
           onClick={startCamera}>Κάμερα υπολογιστή</button>
-        <DocumentScanButton scopeKey={scopeKey} onFiles={addFiles} maxPages={3-files.length}
-          disabled={busy||mobile.pending||openingCamera||Boolean(stream)||files.length>=3}/>
+        <DocumentScanButton scopeKey={scopeKey} onFiles={addFiles} maxPages={maxPhotos-files.length}
+          disabled={busy||mobile.pending||openingCamera||Boolean(stream)||files.length>=maxPhotos}/>
         <MobileDocumentPhotosQr mobile={mobile} label="QR για φωτογραφίες χειρογράφων"
           instructions="Σκάναρε το QR με το κινητό, επίλεξε τις φωτογραφίες και πάτησε «Αποστολή όλων». Ολοκλήρωσε την υποβολή στο POS."/>
         {stream&&<div className="pos-camera-live">
@@ -112,7 +113,7 @@ export default function PosCashPaperSubmission({api,store,initial,onClose,onSubm
           <button type="button" onClick={capture}>Φωτογράφιση</button>
           <button type="button" onClick={stopCamera}>Κλείσιμο κάμερας</button>
         </div>}
-        <p>Έως τρεις φωτογραφίες, συνολικά έως 3 MB.</p>
+        <p>Έως πέντε φωτογραφίες, συνολικά έως 3 MB.</p>
         {files.length>0&&<ul>{files.map((file,index)=><li key={index}>{file.name}
           <button type="button" disabled={busy||mobile.pending||openingCamera||Boolean(stream)}
             onClick={()=>setFiles(current=>current.filter((_,position)=>position!==index))}>Αφαίρεση</button>

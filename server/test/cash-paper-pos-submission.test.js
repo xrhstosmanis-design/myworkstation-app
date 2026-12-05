@@ -41,3 +41,9 @@ test('exposes finalized POS metadata only for the selected generation, date and 
   assert.equal(discovered.sources[0].mimeType,'image/jpeg');
   assert.equal('data' in discovered.sources[0],false);
 });
+
+test('accepts five distinct cash paper photos and rejects a sixth',()=>{
+  const photos=Array.from({length:6},(_,index)=>({...jpeg,filename:`page-${index}.jpg`,data:Buffer.from([255,216,255,index,255,217]).toString('base64')}));
+  assert.equal(parsePosCashPapers(scope,{...input,photos:photos.slice(0,5)},cashDay).attachments.length,5);
+  assert.throws(()=>parsePosCashPapers(scope,{...input,photos},cashDay),{code:'CASH_PAPER_INVALID_REQUEST'});
+});

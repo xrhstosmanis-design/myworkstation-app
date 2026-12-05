@@ -8,6 +8,7 @@ export function posCashPapersEnabled(storeId,env=process.env){
   return String(env.POS_CASH_PAPERS_STORE_IDS??'').split(',').some(id=>id.trim()===storeId);
 }
 
+export const maxPosCashPaperPhotos=5;
 const maxBytes=3*1024*1024;
 const requestSchema=z.object({
   cashDay:z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
@@ -16,7 +17,7 @@ const requestSchema=z.object({
     filename:z.string().trim().min(1).max(180),
     mimeType:z.enum(['image/jpeg','image/png','image/webp']),
     data:z.string().min(4).max(4*maxBytes/3)
-  }).strict()).min(1).max(3)
+  }).strict()).min(1).max(maxPosCashPaperPhotos)
 }).strict();
 
 export function parsePosCashPapers(scope,input,expectedCashDay){

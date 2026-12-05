@@ -12,7 +12,7 @@ CREATE TABLE "CashPaperPosSubmission" (
 CREATE TABLE "CashPaperPosPhoto" (
     "id" TEXT PRIMARY KEY,
     "submissionId" TEXT NOT NULL REFERENCES "CashPaperPosSubmission" ("id") ON DELETE CASCADE,
-    "position" INTEGER NOT NULL CHECK ("position" BETWEEN 1 AND 3),
+    "position" INTEGER NOT NULL CHECK ("position" BETWEEN 1 AND 5),
     "filename" TEXT NOT NULL,
     "mimeType" TEXT NOT NULL CHECK ("mimeType" IN ('image/jpeg', 'image/png', 'image/webp')),
     "checksum" TEXT NOT NULL CHECK ("checksum" ~ '^[0-9a-f]{64}$'),

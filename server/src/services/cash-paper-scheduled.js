@@ -4,7 +4,7 @@ import {createCashPaperReader} from './cash-paper-reader.js';
 import {cashPaperBusinessDay,cashPaperCompletedPeriodAgeMs,readCashChatEvidence,scheduledCashPaperWindow} from './cash-chat-evidence.js';
 import {companyModuleState,effectiveModuleEnabled} from '../middleware/module-access.js';
 import {walletActivitySchema} from './ai-wallet-activity.js';
-import {discoverPosCashPapers} from './cash-paper-pos-submission.js';
+import {discoverPosCashPapers,maxPosCashPaperPhotos} from './cash-paper-pos-submission.js';
 
 const maxAttachments=3;
 
@@ -55,7 +55,7 @@ export function createScheduledCashPaperReader(db,{
         if(final&&source.references.some(reference=>reference.declaredCashDay))return false;
         const printedDay=reading.extraction?.documentDate;
         return reading.status!=='EXTRACTED_UNVERIFIED'||!printedDay||(printedDay>=cashDay&&printedDay<=endDay);
-      }).slice(0,maxAttachments);
+      }).slice(0,pos?maxPosCashPaperPhotos:maxAttachments);
       const readings=selected.map(({reading})=>reading);
       if(readings.some(reading=>{
         const pendingAt=reading.status==='PENDING'?reading.requestedAt:reading.rereadRequestedAt;
