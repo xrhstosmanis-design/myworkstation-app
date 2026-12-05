@@ -99,13 +99,17 @@ test('only an explicitly linked approved payroll movement avoids the missing exp
  assert.deepEqual(cashExpenseFindings(checks).map(finding=>finding.transactionId),['unlinked']);
 });
 
-test('POS payment retains its exact invoice number while BackOffice approval is pending',()=>{
+test('POS supplier payments with matching draft invoices need no cash approval',()=>{
  const linked={...row,type:'SUPPLIER_PAYMENT',amount:103.04,subtractFromShift:true,sessionId:'shift'};
  const invoice={...doc,documentType:'INVOICE',documentNumber:'DOC-103',documentStatus:'DRAFT',documentTotal:103.04,documentPaymentTotal:103.04,cashPaymentTotal:103.04,externalPaymentTotal:0,paymentCount:1};
  const draft=expenseDocumentCheck(linked,invoice);
  assert.equal(draft.documentNumber,'DOC-103');
- assert.equal(draft.status,'DOCUMENT_AWAITING_APPROVAL');
- assert.equal(cashExpenseFindings([draft])[0].awaitingDocumentApproval,true);
+ assert.equal(draft.status,'MATCHED');
+ assert.deepEqual(cashExpenseFindings([draft]),[]);
+ const mismatch=expenseDocumentCheck(linked,{...invoice,documentTotal:100});
+ assert.equal(cashExpenseFindings([mismatch])[0].code,'EXPENSE_DOCUMENT_MISMATCH');
+ const partial=expenseDocumentCheck(linked,{...invoice,documentTotal:110});
+ assert.equal(cashExpenseFindings([partial])[0].code,'EXPENSE_DOCUMENT_PARTIAL');
  const approved=expenseDocumentCheck(linked,{...invoice,documentStatus:'APPROVED'});
  assert.equal(approved.status,'MATCHED');
  assert.equal(approved.documentNumber,'DOC-103');
