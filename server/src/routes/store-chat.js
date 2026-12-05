@@ -3,7 +3,7 @@ import {requireStaffGrant,staffError} from '../services/backoffice-staff-access.
 import {chatGroupRoster} from "../chat-groups.mjs";
 import {ensureChatGroups,mountChatGroups} from "../chat-groups.mjs";
 import {ensureChatNotificationPreferences,mutedChatUsers,setChatTopicMuted} from "../chat-notification-preferences.js";
-import {categoryTopic,chatTopic,topicRow} from '../chat-topics.mjs';
+import {CHAT_CATEGORIES,categoryTopic,chatTopic,topicRow} from '../chat-topics.mjs';
 import {searchChatMessages,forwardChatMessage,forwardInput} from "../chat-search-forward.mjs";
 import {mobileChatStores} from "../chat-mobile.mjs";
 import {ensureStoreChatInteractions,chatSendContext,chatMessageId,acknowledgeChatDelivery,setChatReaction} from "../chat-interactions.mjs";
@@ -18,7 +18,7 @@ import {companyModuleState,effectiveModuleEnabled,isPlatformSuperAdmin,requireSt
 import {ensureStoreChatPushSchema,saveStoreChatPushSubscription,sendStoreChatPush,storeChatPushPublicKey} from "../store-chat-push.js";
 
 const router=express.Router();
-const TYPES=new Set(["GENERAL","SHIFT","CASH","INVOICE","PAYMENT","STOCK_SHORTAGE","EQUIPMENT","ORDER","ANNOUNCEMENT","INCIDENT","CLEANING_TASKS"]);
+const TYPES=new Set(CHAT_CATEGORIES);
 const ATTACHMENT_TYPES=new Set(["image/jpeg","image/png","image/webp","application/pdf"]),MAX_ATTACHMENT_BYTES=7*1024*1024;
 
 export async function ensureStoreChatSchema(){
