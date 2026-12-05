@@ -189,13 +189,20 @@ async function downloadOriginalPdf(row,fetcher,reader,signal,identityReader){
   const url=originalDownloadUrl(row.rawPayload?.xml,row.issuerVat,row.storeId);
   const sourceUrl = new URL(url);
   const primer = sourceUrl.hostname === "mydata.primer.gr";
+  const megasoft = sourceUrl.hostname === "invoicelink.megasoft.gr";
   const options = {redirect:"error",signal,headers:{Accept:"application/pdf"}};
   let response;
   try {
-    response = await fetcher(url, primer ? {...options,redirect:"manual"} : options);
+    response = await fetcher(url, (primer || megasoft) ? {...options,redirect:"manual"} : options);
   } catch (cause) {
     if (signal.aborted || cause?.name === "TimeoutError" || Number.isInteger(cause?.status)) throw cause;
     throw Object.assign(error("Απέτυχε η επικοινωνία με τον πάροχο."), {originalStage:"transport"});
+  }
+  if (megasoft && [301,302,303,307,308].includes(response.status)) {
+    await response.body?.cancel().catch(()=>{});
+    throw Object.assign(error("Η Megasoft επέστρεψε ανακατεύθυνση."), {
+      originalStage:"redirect", originalHttpStatus:response.status,
+    });
   }
   if (primer && response.status === 301) {
     const expected = `https://mydata-backend.primer.gr/invoice${sourceUrl.pathname}`;

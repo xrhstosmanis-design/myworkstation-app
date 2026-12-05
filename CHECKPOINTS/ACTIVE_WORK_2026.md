@@ -42,7 +42,7 @@
 
 ## 04/12/2026 — Διάγνωση λήψης Megasoft
 
-[Καταγραφή](CHANGES/2026-12-04-megasoft-receiving-diagnostic.md).
+[Καταγραφή](CHANGES/2026-12-04-megasoft-receiving-diagnostic.md). [Διάγνωση ανακατεύθυνσης](CHANGES/2026-12-04-megasoft-redirect-diagnosis.md).
 
 ## 04/12/2026 — Κοινές μορφές παρόχων myDATA
 
