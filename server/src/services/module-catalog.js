@@ -26,7 +26,7 @@ export const moduleCatalog=[
   {key:"CONNECTOR_FTEXT",name:"Connector ftext",description:"Ζεύξη ανά POS και έλεγχος επικοινωνίας μέσω του υπάρχοντος FTEXT+. Η φορολογική πώληση δεν είναι ακόμη διαθέσιμη.",category:"CONNECTORS",commercialReady:false,requiresTechnicalActivation:true},
   {key:"CONNECTOR_RBS",name:"Connector RBS / CapDriver",description:"Τοπική διασύνδεση με CapDriver και φορολογική RBS.",category:"CONNECTORS",commercialReady:false,requiresTechnicalActivation:true},
   {key:"REMOTE_SUPPORT",name:"Απομακρυσμένη υποστήριξη",description:"Απομακρυσμένη υποστήριξη με audit και έγκριση χρήστη.",category:"SUPPORT",commercialReady:false,requiresTechnicalActivation:true},
-  {key:"OFFERS_ADVANCED",name:"Προσφορές & Προωθητικές Ενέργειες",description:"Αναλύσεις προσφορών, προμηθευτών, επιστροφών και εξαγωγές Excel/PDF.",category:"REPORTS",commercialReady:false,ownerOnly:true},
+  {key:"OFFERS_ADVANCED",name:"Προσφορές & Προωθητικές Ενέργειες",description:"Αναλύσεις προσφορών, προμηθευτών, επιστροφών και εξαγωγές Excel/PDF.",category:"REPORTS",commercialReady:true,ownerOnly:true},
   {key:"INVOICE_CHANNEL",name:"Κανάλι Τιμολογίων Καταστήματος",description:"Αποστολή εικόνων/PDF τιμολογίων από το POS, παρακολούθηση κατάστασης και σύνδεση με BackOffice.",category:"OPERATIONS",commercialReady:false},
   {key:"PENDING_CENTER",name:"Κέντρο Εκκρεμοτήτων",description:"Κεντρική διαχείριση εκκρεμοτήτων Chat ανά κατάστημα, με φίλτρα, ολοκλήρωση και audit.",category:"CONTROL",commercialReady:true,ownerOnly:true},
   {key:"CASHIER_PERFORMANCE",name:"Μηνιαία Στατιστικά Ταμείων",description:"Στατιστικά ανά εργαζόμενο και βαθμολογία μόνο μετά από ανθρώπινη επιβεβαίωση.",category:"REPORTS",commercialReady:false,ownerOnly:true},
