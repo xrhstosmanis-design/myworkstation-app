@@ -26,3 +26,7 @@
 ## Τοπική επαλήθευση πριν το PR
 
 Mounted UI + legacy no-print/consumption17/17 PASS, πρόσθετα permissions/financial read-side16/16 PASS, frontend build PASS. Δεν δημιουργήθηκε συναλλαγή στην πραγματική βάση. Ο τοπικός geometry runner επέστρεψε47 setup failures/ECONNRESET: υπάρχει wrapper /usr/bin/chromium αλλά λείπει /usr/lib/chromium/chromium (επιβεβαίωση με --version). Δεν καταγράφεται geometry PASS· οι πραγματικοί browser έλεγχοι απαιτούνται στο πλήρες CI. Η αλλαγή παραμένει AWAITING CI / LAB.
+
+## CI11916 — ανεξάρτητο fixture blocker
+
+Πλήρης εκτέλεση PR4503/dea0354fa:7685 tests,7680 PASS,1 FAIL,4 optional skips. Τα destruction/waste mounted cases πέρασαν. Μόνη αποτυχία native CAPTURE company installation από prepared SELECT a.* μετά ADD COLUMN· τεκμηριώθηκε ξεχωριστά και αναλήφθηκε μόνο το test με #4504. [Μέρος06 — ακριβής αιτία και διατήρηση assertions](2026-12-05-new-ideas-v2-06-ci-fixture.md). Δεν έγινε merge ή εγκατάσταση του source με κόκκινο CI.
