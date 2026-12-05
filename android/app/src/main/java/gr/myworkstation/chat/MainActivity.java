@@ -419,12 +419,37 @@ public final class MainActivity extends Activity {
         tabs.addView(chatButton(tab.equals("ai") ? "Μηνύματα" : "Βοηθός AI", () -> {
             if (busy) return; navigate(); tab = tab.equals("ai") ? "chat" : "ai"; conversation();
         }, false), toolParams());
+        if (tab.equals("chat")) {
+            historySearchButton = chatButton("⌕", scopedChatAction(this::showHistorySearch), false);
+            historySearchButton.setContentDescription("Αναζήτηση μηνυμάτων");
+            historySearchButton.setVisibility(View.GONE);
+            tabs.addView(historySearchButton, new LinearLayout.LayoutParams(dp(48), dp(48)));
+        }
         if (tab.equals("chat")) { Button more=chatButton("⋮", scopedChatAction(this::showChatTools), false); more.setContentDescription("Περισσότερα εργαλεία συνομιλίας"); tabs.addView(more,new LinearLayout.LayoutParams(dp(48),dp(48))); }
         root.addView(tabs, 1);
         if (tab.equals("chat")) {
-            LinearLayout topics = new LinearLayout(this); topics.setTag("chat-topics"); topics.setPadding(dp(8),0,dp(8),dp(4));
-            for (String topic : ChatTopics.VALUES) { Button topicTab=chatButton(ChatTopics.label(topic), () -> changeTopic(topic), activeTopic.equals(topic)); topicTab.setTag("topic-"+topic); topicTab.setSelected(activeTopic.equals(topic)); topicTab.setContentDescription("Θέμα: "+ChatTopics.label(topic)); topics.addView(topicTab,toolParams()); }
-            root.addView(topics,2);
+            android.widget.HorizontalScrollView topicStrip = new android.widget.HorizontalScrollView(this);
+            topicStrip.setFillViewport(true);
+            LinearLayout topics = new LinearLayout(this);
+            topics.setTag("chat-topics");
+            topics.setPadding(dp(8),0,dp(8),dp(4));
+            topicStrip.addView(topics);
+            for (String topic : ChatTopics.VALUES) {
+                boolean selectedTopic = activeTopic.equals(topic);
+                Button topicTab = chatButton(ChatTopics.label(topic), () -> changeTopic(topic), selectedTopic);
+                topicTab.setTag("topic-"+topic);
+                topicTab.setSelected(selectedTopic);
+                topicTab.setContentDescription("Θέμα: "+ChatTopics.label(topic));
+                topicTab.setSingleLine(true);
+                LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-2, -2, 1);
+                params.setMargins(dp(3), 0, dp(3), 0);
+                topics.addView(topicTab, params);
+                if (selectedTopic) topicStrip.post(() -> {
+                    int hiddenWidth = topicTab.getRight() - topicStrip.getWidth();
+                    if (hiddenWidth > 0) topicStrip.scrollTo(hiddenWidth, 0);
+                });
+            }
+            root.addView(topicStrip,2);
         }
         if (tab.equals("chat")) {
             LinearLayout options = new LinearLayout(this);
@@ -432,7 +457,6 @@ public final class MainActivity extends Activity {
             categoryButton.setContentDescription("Κατηγορία νέου μηνύματος"); categoryButton.setVisibility(View.GONE); options.addView(categoryButton, toolParams());
             announcementSettingsButton = chatButton("Ρυθμίσεις", scopedChatAction(this::showAnnouncementSettings), false); announcementSettingsButton.setVisibility(View.GONE); options.addView(announcementSettingsButton, toolParams());
             announcementsButton = chatButton("Ανακοινώσεις καταστήματος", scopedChatAction(this::showPinnedAnnouncements), false); announcementsButton.setVisibility(View.GONE); options.addView(announcementsButton, toolParams()); options.setVisibility(View.GONE); root.addView(options);
-            historySearchButton = chatButton("Αναζήτηση μηνυμάτων", scopedChatAction(this::showHistorySearch), false); historySearchButton.setVisibility(View.GONE); options.addView(historySearchButton);
         }
 
         root.removeView(contentScroll); scroll = new ScrollView(this); scroll.setFillViewport(false); scroll.setBackgroundColor(0xfff4f1f8);

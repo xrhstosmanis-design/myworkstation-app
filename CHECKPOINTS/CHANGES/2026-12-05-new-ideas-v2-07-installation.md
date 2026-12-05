@@ -1,5 +1,7 @@
 # Νέες ιδέες ν2 — Μέρος07 — Μεταφορά αιτιών στην Καταστροφή
 
+Νεότερη συνέχεια: [Μέρος08 — αρχικές τιμές πριν από μία καταστροφή LAB](2026-12-05-new-ideas-v2-08-lab-baseline.md).
+
 Συνέχεια [Μέρους05](2026-12-05-new-ideas-v2-05-destruction.md) και [fixture Μέρους06](2026-12-05-new-ideas-v2-06-ci-fixture.md). Owner /root με τέσσερις βοηθούς, ίδια ανάθεση. **INSTALLED / HOSTED UI OBSERVED — FULL STOCK/FINANCIAL LAB OPEN**.
 
 ## Επιβεβαιωμένος κώδικας και CI

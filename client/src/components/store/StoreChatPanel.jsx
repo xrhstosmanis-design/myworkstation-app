@@ -14,7 +14,7 @@ import {BadgeCheck,Bot,CheckCircle2,ClipboardList,Download,Eye,FileText,Image,Me
 import "./store-chat.css";
 import {pushSubscriptionFailure} from "./store-chat-push-diagnostic.mjs";
 
-const labels={GENERAL:"Γενικό",SHIFT:"Βάρδια",CASH:"Ταμείο",INVOICE:"Τιμολόγιο",PAYMENT:"Πληρωμή",STOCK_SHORTAGE:"Έλλειψη προϊόντος",EQUIPMENT:"Βλάβη",ORDER:"Παραγγελία",ANNOUNCEMENT:"Ανακοίνωση",INCIDENT:"Συμβάν"};
+const labels={CLEANING_TASKS:"Καθαριότητες – Εκκρεμότητες",GENERAL:"Γενικό",SHIFT:"Βάρδια",CASH:"Ταμείο",INVOICE:"Τιμολόγιο",PAYMENT:"Πληρωμή",STOCK_SHORTAGE:"Έλλειψη προϊόντος",EQUIPMENT:"Βλάβη",ORDER:"Παραγγελία",ANNOUNCEMENT:"Ανακοίνωση",INCIDENT:"Συμβάν"};
 const readerNames=readers=>{if(Array.isArray(readers))return readers;if(typeof readers==="string"){try{const parsed=JSON.parse(readers);return Array.isArray(parsed)?parsed:[]}catch{return[]}}return[]};
 const readFile=file=>new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(reader.result);reader.onerror=()=>reject(new Error("Δεν διαβάστηκε το αρχείο."));reader.readAsDataURL(file)});
 const authToken=()=>/^\/chat(?:\/|$)/.test(location.pathname)?chatToken():localStorage.getItem("token")||sessionStorage.getItem("storeOperatorToken")||"";

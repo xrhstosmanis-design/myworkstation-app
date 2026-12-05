@@ -3,7 +3,7 @@ import {CheckCircle2,ClipboardList,RefreshCw,RotateCcw} from "lucide-react";
 import "./pending-center.css";
 import PendingSourcesPanel from "./PendingSourcesPanel.jsx";
 
-const labels={GENERAL:"Γενικό",SHIFT:"Βάρδια",CASH:"Ταμείο",INVOICE:"Τιμολόγιο",PAYMENT:"Πληρωμή",STOCK_SHORTAGE:"Έλλειψη προϊόντος",EQUIPMENT:"Βλάβη",ORDER:"Παραγγελία",ANNOUNCEMENT:"Ανακοίνωση",INCIDENT:"Συμβάν"};
+const labels={CLEANING_TASKS:"Καθαριότητες – Εκκρεμότητες",GENERAL:"Γενικό",SHIFT:"Βάρδια",CASH:"Ταμείο",INVOICE:"Τιμολόγιο",PAYMENT:"Πληρωμή",STOCK_SHORTAGE:"Έλλειψη προϊόντος",EQUIPMENT:"Βλάβη",ORDER:"Παραγγελία",ANNOUNCEMENT:"Ανακοίνωση",INCIDENT:"Συμβάν"};
 
 export default function PendingCenterPanel({api,stores=[],modules=[],onOpenSource,scopeStoreId,companyId,readOnly=false}){
   const[storedRows,setRows]=useState([]),[selectedStoreId,setStoreId]=useState(scopeStoreId??""),[status,setStatus]=useState("OPEN"),[busy,setBusy]=useState(false),[error,setError]=useState("");

@@ -18,7 +18,7 @@ import {companyModuleState,effectiveModuleEnabled,isPlatformSuperAdmin,requireSt
 import {ensureStoreChatPushSchema,saveStoreChatPushSubscription,sendStoreChatPush,storeChatPushPublicKey} from "../store-chat-push.js";
 
 const router=express.Router();
-const TYPES=new Set(["GENERAL","SHIFT","CASH","INVOICE","PAYMENT","STOCK_SHORTAGE","EQUIPMENT","ORDER","ANNOUNCEMENT","INCIDENT"]);
+const TYPES=new Set(["GENERAL","SHIFT","CASH","INVOICE","PAYMENT","STOCK_SHORTAGE","EQUIPMENT","ORDER","ANNOUNCEMENT","INCIDENT","CLEANING_TASKS"]);
 const ATTACHMENT_TYPES=new Set(["image/jpeg","image/png","image/webp","application/pdf"]),MAX_ATTACHMENT_BYTES=7*1024*1024;
 
 export async function ensureStoreChatSchema(){
@@ -169,7 +169,7 @@ router.get("/stores/:storeId/messages",async(req,res,next)=>{try{
     WITH timeline AS MATERIALIZED (
       SELECT candidate."id" FROM "StoreChatMessage" candidate
       WHERE candidate."companyId"=${store.companyId} AND candidate."storeId"=${store.id}
-      AND (${topic}::text IS NULL OR CASE WHEN candidate."category" IN ('CASH','SHIFT') THEN 'CASH' WHEN candidate."category"='INVOICE' THEN 'INVOICE' ELSE 'GENERAL' END=${topic})
+      AND (${topic}::text IS NULL OR CASE WHEN candidate."category" IN ('CASH','SHIFT') THEN 'CASH' WHEN candidate."category" IN ('INVOICE','CLEANING_TASKS') THEN candidate."category" ELSE 'GENERAL' END=${topic})
       ORDER BY (candidate."senderId"=${req.user.id} OR EXISTS(SELECT 1 FROM "StoreChatRead" mine WHERE mine."messageId"=candidate."id" AND mine."userId"=${req.user.id})) ASC,candidate."pinned" DESC,candidate."createdAt" DESC
       LIMIT ${limit}
     ), pin_candidates AS MATERIALIZED (

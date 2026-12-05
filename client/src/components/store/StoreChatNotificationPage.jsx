@@ -1,3 +1,4 @@
+import {CHAT_TOPICS} from "./chat-topics.mjs";
 import {activateMobileChatPush} from "./chat-mobile-push.mjs";
 
 import React,{useEffect,useRef,useState} from "react";
@@ -10,7 +11,7 @@ import {loadNotificationChatStore} from "./store-chat-notification-loader.mjs";
 import {chatApi,chatSession,chatToken,saveChatSession,clearChatSession} from "./chat-mobile-session.mjs";
 import {mobileChatUrl,registerChatWorker} from "./chat-mobile-install.mjs";
 import "./chat-mobile-app.css";
-const validReply=value=>value&&typeof value.messageId==="string"&&/^[A-Za-z0-9][A-Za-z0-9_.:-]{0,159}$/.test(value.messageId)&&["GENERAL","CASH","INVOICE"].includes(value.topic)?value:null;
+const validReply=value=>value&&typeof value.messageId==="string"&&/^[A-Za-z0-9][A-Za-z0-9_.:-]{0,159}$/.test(value.messageId)&&CHAT_TOPICS.some(item=>item.id===value.topic)?value:null;
 const replyFromUrl=()=>{const params=new URLSearchParams(location.search);return validReply({messageId:params.get("reply"),topic:params.get("topic")})};
 export default function StoreChatNotificationPage({storeId}){
  const [session,setSession]=useState(chatSession),[loggedIn,setLoggedIn]=useState(()=>!!chatToken()),[stores,setStores]=useState([]),[store,setStore]=useState(null),[target,setTarget]=useState(storeId||""),[error,setError]=useState(""),[busy,setBusy]=useState(false),[operatorLogin,setOperatorLogin]=useState(false),[push,setPush]=useState(""),[canSwitch,setCanSwitch]=useState(false);
