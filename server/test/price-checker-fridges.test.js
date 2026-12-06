@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import express from "express";
 import {PrismaClient} from "@prisma/client";
+import {capturePriceCheckerDailyReports, latestPriceCheckerDailyReport} from "../src/services/price-checker-daily-report.js";
 import {scanPriceCheckerCatalog} from "../src/services/price-checker-catalog-watch.js";
 import {sweepPriceCheckerBackground} from "../src/services/price-checker-background.js";
 import {registerPriceCheckerShelf} from "../src/services/price-checker-shelf.js";
@@ -179,9 +180,9 @@ test("saved fridges, one-time QR and shelf price changes stay scoped to the stor
     assert.deepEqual(await sweepPriceCheckerBackground({db, enabled: async () => false, readQuote: async () => assert.fail("Disabled store queried")}), {checked: 0});
     assert.equal((await (await request(base)).json()).fridges[0].needsReprint, null);
 
-    await db.$executeRaw`CREATE TABLE "Company" ("id" TEXT, "active" BOOLEAN)`;
-    await db.$executeRaw`CREATE TABLE "CompanyModule" ("companyId" TEXT, "moduleKey" TEXT, "active" BOOLEAN)`;
-    await db.$executeRaw`CREATE TABLE "StorePaidModule" ("companyId" TEXT, "storeId" TEXT, "moduleKey" TEXT, "active" BOOLEAN)`;
+    await db.$executeRaw`CREATE TABLE "Company" ("id" TEXT, "active" BOOLEAN, "licenseStatus" TEXT DEFAULT 'ACTIVE', "subscriptionEndsAt" TIMESTAMPTZ)`;
+    await db.$executeRaw`CREATE TABLE "CompanyModule" ("companyId" TEXT, "moduleKey" TEXT, "active" BOOLEAN, "startsAt" TIMESTAMPTZ, "endsAt" TIMESTAMPTZ)`;
+    await db.$executeRaw`CREATE TABLE "StorePaidModule" ("companyId" TEXT, "storeId" TEXT, "moduleKey" TEXT, "active" BOOLEAN, "startsAt" TIMESTAMPTZ, "endsAt" TIMESTAMPTZ)`;
     await db.$executeRaw`CREATE TABLE "Product" ("id" TEXT, "companyId" TEXT, "active" BOOLEAN)`;
     await db.$executeRaw`CREATE TABLE "ProductBarcode" ("productId" TEXT, "barcode" TEXT)`;
     await db.$executeRaw`CREATE TABLE "StoreProduct" ("productId" TEXT, "storeId" TEXT, "active" BOOLEAN)`;
@@ -229,6 +230,27 @@ test("saved fridges, one-time QR and shelf price changes stay scoped to the stor
     assert.deepEqual(await scan(), {checked: 24});
     await nextScan();
     assert.deepEqual(await scan(), {checked: 2});
+
+    const capture = time => capturePriceCheckerDailyReports({db, now: new Date(time), enabled: async scope => {
+      assert.deepEqual(scope, {companyId: "alpha", storeId: "first"});
+      return true;
+    }});
+    const scope = {companyId: "alpha", storeId: "first"};
+    const reportTime = new Date("2026-12-07T06:00:00Z");
+    await db.$executeRaw`UPDATE "PriceCheckerBackgroundPrice" SET "checkedAt" = ${reportTime}, "quotedCents" = 200, "quotedName" = 'Χυμός'`;
+    assert.deepEqual(await capture("2026-12-07T05:59:59Z"), {captured: 0});
+    assert.equal(await latestPriceCheckerDailyReport(db, scope), null);
+    assert.deepEqual(await capture(reportTime), {captured: 1});
+    const firstReport = await latestPriceCheckerDailyReport(db, scope);
+    assert.equal(firstReport.reportDay, "2026-12-07");
+    assert.equal(firstReport.snapshot.checks[0].name, "Χυμός");
+    assert.equal(firstReport.snapshot.checks[0].status, "PRINT_REQUIRED");
+    await db.$executeRaw`UPDATE "PriceCheckerBackgroundPrice" SET "quotedCents" = 175`;
+    assert.deepEqual(await capture("2026-12-07T06:05:00Z"), {captured: 0});
+    assert.deepEqual(await latestPriceCheckerDailyReport(db, scope), firstReport);
+    assert.equal(await latestPriceCheckerDailyReport(db, {...scope, companyId: "other"}), null);
+    assert.deepEqual(await capture("2026-12-08T06:00:00Z"), {captured: 1});
+    assert.equal((await latestPriceCheckerDailyReport(db, scope)).snapshot.checks[0].status, "REVIEW");
   } finally {
     listener.closeAllConnections();
     await new Promise(resolve => listener.close(resolve));

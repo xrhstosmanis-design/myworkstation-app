@@ -2,7 +2,7 @@ import {randomUUID} from "node:crypto";
 import {z} from "zod";
 import {calculateUnitPrice} from "../price-compliance-rules.js";
 import {readPriceCheckerCatalogChanges} from "./price-checker-catalog-watch.js";
-import {ensurePriceCheckerBackground} from "./price-checker-background.js";
+import {ensurePriceCheckerBackground} from "./price-checker-background-schema.js";
 
 const barcode = z.string().regex(/^\d{6,18}$/);
 const observed = z.object({barcode, cents: z.number().int().min(0).max(99999999)}).strict();
@@ -20,11 +20,10 @@ function isPrintableBarcode(value) {
   return /^\d{13}$/.test(value) && [...value].reduce((sum, digit, index) => sum + Number(digit) * (index % 2 ? 3 : 1), 0) % 10 === 0;
 }
 
-export function registerPriceCheckerShelf(router, db, readQuote, readLabelSettings) {
-  const path = "/stores/:storeId/shelf-checks";
-  let ready;
-  function ensureTable() {
-    ready ||= (async () => {
+const shelfTables = new WeakMap();
+export function ensurePriceCheckerShelf(db) {
+  if (!shelfTables.has(db)) {
+    const ready = (async () => {
       await db.$executeRaw`CREATE TABLE IF NOT EXISTS "PriceCheckerShelfCheck" (
       "companyId" TEXT NOT NULL, "storeId" TEXT NOT NULL, "barcode" TEXT NOT NULL,
       "observedCents" INTEGER NOT NULL, "observedAt" TIMESTAMPTZ NOT NULL DEFAULT NOW(), "observedBy" TEXT,
@@ -35,9 +34,15 @@ export function registerPriceCheckerShelf(router, db, readQuote, readLabelSettin
         ADD COLUMN IF NOT EXISTS "printCents" INTEGER,
         ADD COLUMN IF NOT EXISTS "printName" TEXT,
         ADD COLUMN IF NOT EXISTS "placedAt" TIMESTAMPTZ`;
-    })().catch(error => { ready = undefined; throw error; });
-    return ready;
+    })().catch(error => { shelfTables.delete(db); throw error; });
+    shelfTables.set(db, ready);
   }
+  return shelfTables.get(db);
+}
+
+
+export function registerPriceCheckerShelf(router, db, readQuote, readLabelSettings) {
+  const path = "/stores/:storeId/shelf-checks";
 
   function withQuote(row, quote) {
     const activeCents = quote ? Math.round(quote.price * 100) : null;
@@ -52,7 +57,7 @@ export function registerPriceCheckerShelf(router, db, readQuote, readLabelSettin
 
   router.get(path + "/catalog-changes", async (req, res, next) => {
     try {
-      await ensureTable();
+      await ensurePriceCheckerShelf(db);
       const {id: storeId, companyId} = req.priceCheckerStore;
       return res.json(await readPriceCheckerCatalogChanges(db, {companyId, storeId}));
     } catch (error) { next(error); }
@@ -60,7 +65,7 @@ export function registerPriceCheckerShelf(router, db, readQuote, readLabelSettin
 
   router.get(path, async (req, res, next) => {
     try {
-      await ensureTable();
+      await ensurePriceCheckerShelf(db);
       const {id: storeId, companyId} = req.priceCheckerStore;
       await ensurePriceCheckerBackground(db);
       const rows = await db.$queryRaw`SELECT s."barcode", s."observedCents", s."observedAt", s."printId", s."printCents", s."printName", s."placedAt", p."checkedAt" AS "backgroundCheckedAt",
@@ -88,7 +93,7 @@ export function registerPriceCheckerShelf(router, db, readQuote, readLabelSettin
       const {barcode, cents} = input.data;
       const quote = await readQuote({companyId, storeId}, barcode);
       if (!quote) return res.status(404).json({error: "Δεν βρέθηκε μοναδικό προϊόν με ενεργή τιμή."});
-      await ensureTable();
+      await ensurePriceCheckerShelf(db);
       const row = await db.$transaction(async tx => {
         await tx.$queryRaw`SELECT 1::integer FROM pg_advisory_xact_lock(hashtext(${"price-checker-shelf:" + storeId}))`;
         const [result] = await tx.$queryRaw`INSERT INTO "PriceCheckerShelfCheck"
@@ -124,7 +129,7 @@ export function registerPriceCheckerShelf(router, db, readQuote, readLabelSettin
       const unitPrice = unit ? {price: unit.cents / 100, unit: {piece: "τεμ.", wash: "δόση"}[unit.unit] ?? unit.unit} : null;
       prepared.push({code, quote, cents, label: {barcode: code, productName: quote.name, price: quote.price, unitPrice, uniformPriceText: true}});
     }
-    await ensureTable();
+    await ensurePriceCheckerShelf(db);
     const settings = await readLabelSettings(companyId, storeId);
     const rows = new Map();
     const ordered = [...prepared].sort((a, b) => a.code.localeCompare(b.code));
@@ -177,7 +182,7 @@ export function registerPriceCheckerShelf(router, db, readQuote, readLabelSettin
       const quote = await readQuote({companyId, storeId}, code);
       if (!quote) return res.status(404).json({error: "Δεν βρέθηκε ενεργή τιμή για επιβεβαίωση."});
       const cents = Math.round(quote.price * 100);
-      await ensureTable();
+      await ensurePriceCheckerShelf(db);
       const [row] = await db.$queryRaw`UPDATE "PriceCheckerShelfCheck" SET "observedCents" = ${cents},
         "observedAt" = NOW(), "placedAt" = NOW(), "observedBy" = ${req.user?.id ?? null}, "printId" = NULL, "printCents" = NULL, "printName" = NULL
         WHERE "companyId" = ${companyId} AND "storeId" = ${storeId} AND "barcode" = ${code}
@@ -192,7 +197,7 @@ export function registerPriceCheckerShelf(router, db, readQuote, readLabelSettin
     try {
       const parsed = barcode.safeParse(req.params.barcode);
       if (!parsed.success) return res.sendStatus(400);
-      await ensureTable();
+      await ensurePriceCheckerShelf(db);
       const {id: storeId, companyId} = req.priceCheckerStore;
       await db.$executeRaw`DELETE FROM "PriceCheckerShelfCheck" WHERE "companyId" = ${companyId}
         AND "storeId" = ${storeId} AND "barcode" = ${parsed.data}`;

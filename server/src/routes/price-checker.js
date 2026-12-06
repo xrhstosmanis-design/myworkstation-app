@@ -4,6 +4,7 @@ import {z} from "zod";
 import {auth} from "../middleware/auth.js";
 import {isPlatformSuperAdmin, requireStoreModule} from "../middleware/module-access.js";
 import {prisma} from "../prisma.js";
+import {latestPriceCheckerDailyReport} from "../services/price-checker-daily-report.js";
 import {getStoreLabelSettings} from "../services/store-label-settings.js";
 import {registerPriceCheckerShelf} from "../services/price-checker-shelf.js";
 import {registerPriceCheckerFridges} from "../services/price-checker-fridges.js";
@@ -49,7 +50,7 @@ function mayManage(user, storeId) {
 }
 
 router.use(noStore);
-router.use(["/stores/:storeId/devices", "/stores/:storeId/quote", "/stores/:storeId/fridges", "/stores/:storeId/shelf-checks"], auth, async (req, res, next) => {
+router.use(["/stores/:storeId/devices", "/stores/:storeId/quote", "/stores/:storeId/fridges", "/stores/:storeId/shelf-checks", "/stores/:storeId/daily-report"], auth, async (req, res, next) => {
   try {
     if (req.body?.storeId !== undefined) return res.sendStatus(400);
     if (!mayManage(req.user, req.params.storeId)) return res.sendStatus(403);
@@ -67,6 +68,13 @@ router.use(["/stores/:storeId/devices", "/stores/:storeId/quote", "/stores/:stor
 
 registerPriceCheckerFridges(router, prisma, readStorePriceCheckerQuote);
 registerPriceCheckerShelf(router, prisma, readStorePriceCheckerQuote, getStoreLabelSettings);
+
+router.get("/stores/:storeId/daily-report", async (req, res, next) => {
+  try {
+    const {id: storeId, companyId} = req.priceCheckerStore;
+    return res.json({daily: await latestPriceCheckerDailyReport(prisma, {companyId, storeId})});
+  } catch (error) { next(error); }
+});
 
 router.post("/stores/:storeId/quote", async (req, res, next) => {
   try {

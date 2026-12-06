@@ -1,6 +1,6 @@
 import {createHash, randomBytes, randomUUID} from "node:crypto";
 import {z} from "zod";
-import {ensurePriceCheckerBackground} from "./price-checker-background.js";
+import {ensurePriceCheckerBackground} from "./price-checker-background-schema.js";
 
 const barcode = z.string().regex(/^\d{6,18}$/);
 const unique = codes => new Set(codes).size === codes.length;
@@ -20,6 +20,23 @@ const transfer = z.object({
   codes: z.array(barcode).min(1).max(12).refine(unique)
 }).strict();
 const digest = value => createHash("sha256").update(value).digest("hex");
+
+export async function readPriceCheckerFridgeSummaries(db, {companyId, storeId}) {
+  await ensurePriceCheckerBackground(db);
+  return db.$queryRaw`SELECT f."id", f."title", f."items", f."revision",
+        CASE WHEN f."priceReference" IS NULL THEN NULL
+          WHEN EXISTS (SELECT 1 FROM jsonb_each_text(f."priceReference") ref
+            JOIN "PriceCheckerBackgroundPrice" p ON p."companyId" = f."companyId"
+              AND p."storeId" = f."storeId" AND p."barcode" = ref.key
+            WHERE p."checkedAt" >= f."updatedAt" AND p."quotedCents" IS DISTINCT FROM ref.value::integer) THEN TRUE
+          WHEN NOT EXISTS (SELECT 1 FROM jsonb_each_text(f."priceReference") ref
+            LEFT JOIN "PriceCheckerBackgroundPrice" p ON p."companyId" = f."companyId"
+              AND p."storeId" = f."storeId" AND p."barcode" = ref.key
+            WHERE ref.value IS NULL OR p."checkedAt" IS NULL OR p."checkedAt" < f."updatedAt") THEN FALSE
+          ELSE NULL END AS "needsReprint"
+        FROM "PriceCheckerFridge" f WHERE f."companyId" = ${companyId} AND f."storeId" = ${storeId}
+        ORDER BY f."updatedAt" DESC, f."id" LIMIT 25`;
+}
 
 export function registerPriceCheckerFridges(router, db, readQuote) {
   let ready;
@@ -46,20 +63,7 @@ export function registerPriceCheckerFridges(router, db, readQuote) {
     try {
       await ensureTables();
       const {id: storeId, companyId} = req.priceCheckerStore;
-      await ensurePriceCheckerBackground(db);
-      const fridges = await db.$queryRaw`SELECT f."id", f."title", f."items", f."revision",
-        CASE WHEN f."priceReference" IS NULL THEN NULL
-          WHEN EXISTS (SELECT 1 FROM jsonb_each_text(f."priceReference") ref
-            JOIN "PriceCheckerBackgroundPrice" p ON p."companyId" = f."companyId"
-              AND p."storeId" = f."storeId" AND p."barcode" = ref.key
-            WHERE p."checkedAt" >= f."updatedAt" AND p."quotedCents" IS DISTINCT FROM ref.value::integer) THEN TRUE
-          WHEN NOT EXISTS (SELECT 1 FROM jsonb_each_text(f."priceReference") ref
-            LEFT JOIN "PriceCheckerBackgroundPrice" p ON p."companyId" = f."companyId"
-              AND p."storeId" = f."storeId" AND p."barcode" = ref.key
-            WHERE ref.value IS NULL OR p."checkedAt" IS NULL OR p."checkedAt" < f."updatedAt") THEN FALSE
-          ELSE NULL END AS "needsReprint"
-        FROM "PriceCheckerFridge" f WHERE f."companyId" = ${companyId} AND f."storeId" = ${storeId}
-        ORDER BY f."updatedAt" DESC, f."id" LIMIT 25`;
+      const fridges = await readPriceCheckerFridgeSummaries(db, {companyId, storeId});
       res.json({fridges});
     } catch (error) { next(error); }
   });

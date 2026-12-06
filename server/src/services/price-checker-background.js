@@ -1,20 +1,8 @@
+import {ensurePriceCheckerBackground} from "./price-checker-background-schema.js";
+import {capturePriceCheckerDailyReports} from "./price-checker-daily-report.js";
 import {scanPriceCheckerCatalog} from "./price-checker-catalog-watch.js";
 
-const tables = new WeakMap();
 const interval = 60_000;
-
-export function ensurePriceCheckerBackground(db) {
-  if (!tables.has(db)) {
-    const ready = db.$executeRaw`CREATE TABLE IF NOT EXISTS "PriceCheckerBackgroundPrice" (
-      "companyId" TEXT NOT NULL, "storeId" TEXT NOT NULL, "barcode" TEXT NOT NULL,
-      "quotedCents" INTEGER, "checkedAt" TIMESTAMPTZ,
-      "dueAt" TIMESTAMPTZ NOT NULL DEFAULT NOW(), "leaseUntil" TIMESTAMPTZ,
-      PRIMARY KEY ("companyId", "storeId", "barcode")
-    )`.catch(error => { tables.delete(db); throw error; });
-    tables.set(db, ready);
-  }
-  return tables.get(db);
-}
 
 async function candidates(db) {
   const [present] = await db.$queryRaw`SELECT
@@ -60,7 +48,7 @@ export async function sweepPriceCheckerBackground({db, readQuote, enabled, stopp
       const quote = allowed ? await readQuote({companyId, storeId}, barcode) : null;
       const cents = quote ? Math.round(quote.price * 100) : null;
       await db.$executeRaw`UPDATE "PriceCheckerBackgroundPrice" SET
-        "quotedCents" = ${cents}, "checkedAt" = CASE WHEN ${allowed} THEN NOW() ELSE NULL END,
+        "quotedCents" = ${cents}, "quotedName" = ${quote?.name ?? null}, "checkedAt" = CASE WHEN ${allowed} THEN NOW() ELSE NULL END,
         "dueAt" = NOW() + CASE WHEN ${allowed} THEN INTERVAL '1 minute' ELSE INTERVAL '15 minutes' END,
         "leaseUntil" = NULL
         WHERE "companyId" = ${companyId} AND "storeId" = ${storeId} AND "barcode" = ${barcode}
@@ -82,7 +70,8 @@ export function createPriceCheckerBackground({db, readQuote, enabled, work, onEr
     const options = {db, readQuote, enabled, onError, stopping: () => work.stopping};
     current = work.track((async () => {
       await sweepPriceCheckerBackground(options).catch(onError);
-      await scanPriceCheckerCatalog(options);
+      await scanPriceCheckerCatalog(options).catch(onError);
+      await capturePriceCheckerDailyReports(options);
     })());
     current.then(() => { current = null; }, error => { current = null; onError(error); });
   }
