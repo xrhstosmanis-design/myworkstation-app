@@ -24,7 +24,7 @@ body { margin: 0; }
 .checker-viewfinder video {
   display: block;
   width: 100%;
-  aspect-ratio: 16 / 9;
+  max-height: 52dvh;
   object-fit: contain;
   border-radius: 1rem;
   background: #18312a;
@@ -50,4 +50,12 @@ body { margin: 0; }
   font: inherit;
   border: 1px solid #6b8e82;
   border-radius: .55rem;
+}
+
+
+@media (orientation: landscape) and (max-height: 550px) {
+  .price-checker { gap: .4rem; padding: .5rem; }
+  .price-checker h1 { font-size: 1.4rem; margin: 0; }
+  .price-checker p { margin: 0; font-size: .95rem; }
+  .checker-viewfinder video { max-height: 43dvh; }
 }
