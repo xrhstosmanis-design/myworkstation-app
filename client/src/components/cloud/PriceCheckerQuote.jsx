@@ -1,6 +1,7 @@
-import React, {useState} from "react";
+import React, {useCallback, useEffect, useRef, useState} from "react";
 
 const euro = new Intl.NumberFormat("el-GR", {style: "currency", currency: "EUR"});
+const shelfStatuses = {MATCH: "Συμφωνεί", PRINT_REQUIRED: "Χρειάζεται επανεκτύπωση", REVIEW: "Τιμή προς έλεγχο"};
 const amountPattern = /^\d{1,6}(?:[,.]\d{1,2})?$/;
 
 function shelfPriceInCents(value) {
@@ -19,6 +20,77 @@ export default function PriceCheckerQuote({api, storeId}) {
   const [quote, setQuote] = useState(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [shelfError, setShelfError] = useState("");
+  const [shelfNotice, setShelfNotice] = useState("");
+  const [checks, setChecks] = useState([]);
+  const [mutating, setMutating] = useState(false);
+  const [refreshing, setRefreshing] = useState(false);
+  const request = useRef(null);
+  const editing = useRef(false);
+  const shelfEndpoint = `/api/price-checker/stores/${encodeURIComponent(storeId)}/shelf-checks`;
+
+  const refreshShelf = useCallback(async () => {
+    if (request.current || editing.current) return;
+    const controller = new AbortController();
+    request.current = controller;
+    setRefreshing(true);
+    try {
+      const result = await api(shelfEndpoint, {signal: controller.signal});
+      if (!controller.signal.aborted) { setChecks(result.checks); setShelfError(""); }
+    } catch (failure) {
+      if (!controller.signal.aborted) setShelfError(failure.message);
+    } finally {
+      if (request.current === controller) {
+        request.current = null;
+        setRefreshing(false);
+      }
+    }
+  }, [api, shelfEndpoint]);
+
+  useEffect(() => {
+    refreshShelf();
+    const timer = setInterval(() => {
+      if (document.visibilityState === "visible") refreshShelf();
+    }, 60_000);
+    return () => {
+      clearInterval(timer);
+      request.current?.abort();
+      request.current = null;
+    };
+  }, [refreshShelf]);
+
+  async function mutateShelf(operation) {
+    if (editing.current) return;
+    editing.current = true;
+    request.current?.abort();
+    setMutating(true);
+    setShelfError("");
+    setShelfNotice("");
+    try {
+      await operation();
+    } catch (failure) {
+      setShelfError(failure.message);
+    } finally {
+      editing.current = false;
+      setMutating(false);
+    }
+  }
+
+  function recordShelfPrice() {
+    if (!quote || shelfCents === null) return;
+    mutateShelf(async () => {
+      const row = await api(shelfEndpoint, {method: "PUT", body: JSON.stringify({barcode: quote.barcode, cents: shelfCents})});
+      setChecks(current => [row, ...current.filter(item => item.barcode !== row.barcode)]);
+      setShelfNotice("Η τιμή που διαβάστηκε στο ράφι καταγράφηκε.");
+    });
+  }
+
+  function removeShelfPrice(code) {
+    mutateShelf(async () => {
+      await api(`${shelfEndpoint}/${encodeURIComponent(code)}`, {method: "DELETE"});
+      setChecks(current => current.filter(item => item.barcode !== code));
+    });
+  }
 
   async function checkPrice(event) {
     event.preventDefault();
@@ -61,9 +133,27 @@ export default function PriceCheckerQuote({api, storeId}) {
         <input inputMode="decimal" maxLength={9} value={shelfPrice}
           onChange={event => setShelfPrice(event.target.value)}/>
       </label>
+      <button type="button" disabled={mutating || shelfCents === null} onClick={recordShelfPrice}>Καταγραφή τιμής που είδα στο ράφι</button>
       {shelfPrice.trim() && <p role="status">{shelfCents === null ? "Καταχώρισε ποσό σε ευρώ, π.χ. 2,50." :
         matches ? "Η τιμή στο καρτελάκι συμφωνεί με το POS." : "Η τιμή στο καρτελάκι διαφέρει από το POS."}</p>}
     </>}
+    <details>
+      <summary>Παρακολούθηση καρτελακίων ({checks.filter(row => row.status === "PRINT_REQUIRED").length} για επανεκτύπωση)</summary>
+      <button type="button" disabled={mutating || refreshing} onClick={refreshShelf}>Ανανέωση τιμών</button>
+      {!checks.length && <p>Καταχώρισε την τιμή που βλέπεις στο ράφι για να παρακολουθείται το καρτελάκι.</p>}
+      {checks.length > 0 && <table>
+        <thead><tr><th>Προϊόν</th><th>Τιμή στο ράφι</th><th>Ενεργή τιμή</th><th>Κατάσταση</th><th>Ενέργεια</th></tr></thead>
+        <tbody>{checks.map(row => <tr key={row.barcode}>
+          <td>{row.name ?? row.barcode}</td><td>{euro.format(row.observedCents / 100)}</td>
+          <td>{row.activeCents === null ? "—" : euro.format(row.activeCents / 100)}</td>
+          <td>{shelfStatuses[row.status]}</td>
+          <td><button type="button" disabled={mutating} onClick={() => removeShelfPrice(row.barcode)}
+            aria-label={`Αφαίρεση ${row.name ?? row.barcode} από την παρακολούθηση`}>Αφαίρεση</button></td>
+        </tr>)}</tbody>
+      </table>}
+    </details>
+    {shelfNotice && <p role="status">{shelfNotice}</p>}
+    {shelfError && <p role="alert">{shelfError}</p>}
     <p><a href="https://gge.mindev.gov.gr/tomeas-emporiou/kanones-dieppy/" target="_blank" rel="noreferrer">
       Επίσημος κανονισμός ΔΙ.Ε.Π.Π.Υ.
     </a></p>

@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import express from "express";
 import {PrismaClient} from "@prisma/client";
+import {registerPriceCheckerShelf} from "../src/services/price-checker-shelf.js";
 import {registerPriceCheckerFridges} from "../src/services/price-checker-fridges.js";
 
 const wasm = process.env.MWS_FINANCIAL_PGLITE_MODULE;
@@ -13,7 +14,7 @@ const native = (() => {
   } catch { return false; }
 })();
 
-test("fridge catalog persists and isolates revisions, and QR accepts only its first bundle", {skip: !wasm && !native}, async () => {
+test("saved fridges, one-time QR and shelf price changes stay scoped to the store", {skip: !wasm && !native}, async () => {
   let db, close;
   if (wasm) {
     const {PGlite} = await import(wasm);
@@ -41,13 +42,15 @@ test("fridge catalog persists and isolates revisions, and QR accepts only its fi
   }
   const app = express();
   app.use(express.json());
-  app.use("/stores/:storeId/fridges", (req, res, next) => {
+  app.use(["/stores/:storeId/fridges", "/stores/:storeId/shelf-checks"], (req, res, next) => {
     const companyId = req.get("x-test-company");
     if (!companyId) return res.sendStatus(401);
     req.priceCheckerStore = {id: req.params.storeId, companyId};
     next();
   });
   registerPriceCheckerFridges(app, db);
+  let activeQuote = {name: "Χυμός", price: 1.5};
+  registerPriceCheckerShelf(app, db, async () => activeQuote);
   const listener = app.listen(0, "127.0.0.1");
   await new Promise(resolve => listener.once("listening", resolve));
   const request = (path, method = "GET", body, company = "alpha") => fetch(`http://127.0.0.1:${listener.address().port}${path}`, {
@@ -85,6 +88,25 @@ test("fridge catalog persists and isolates revisions, and QR accepts only its fi
     await db.$executeRaw`UPDATE "PriceCheckerFridgeTransfer" SET "expiresAt" = NOW() - INTERVAL '1 second'`;
     assert.equal((await request(receive)).status, 404);
     assert.equal((await request("/fridge-transfer", "POST", {token, codes}, "")).status, 410);
+
+    const shelf = "/stores/first/shelf-checks";
+    const observation = {barcode: items[0].barcode, cents: 150};
+    assert.equal((await request(shelf, "PUT", observation, "")).status, 401);
+    assert.equal((await (await request(shelf, "PUT", observation)).json()).status, "MATCH");
+    assert.deepEqual(await (await request(shelf, "GET", undefined, "other")).json(), {checks: []});
+    assert.deepEqual(await (await request("/stores/second/shelf-checks")).json(), {checks: []});
+    activeQuote = {name: "Χυμός", price: 1.25};
+    const repriced = await (await request(shelf)).json();
+    assert.equal(repriced.checks[0].status, "PRINT_REQUIRED");
+    assert.equal(repriced.checks[0].activeCents, 125);
+    assert.equal(repriced.checks[0].observedCents, 150);
+    assert.equal((await (await request(shelf, "PUT", {...observation, cents: 125})).json()).status, "MATCH");
+    activeQuote = {name: "Χυμός", price: 1.5};
+    assert.equal((await (await request(shelf)).json()).checks[0].status, "PRINT_REQUIRED");
+    activeQuote = null;
+    assert.equal((await (await request(shelf)).json()).checks[0].status, "REVIEW");
+    assert.equal((await request(`${shelf}/${observation.barcode}`, "DELETE")).status, 204);
+    assert.deepEqual(await (await request(shelf)).json(), {checks: []});
   } finally {
     listener.closeAllConnections();
     await new Promise(resolve => listener.close(resolve));

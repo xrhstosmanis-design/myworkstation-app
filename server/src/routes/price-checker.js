@@ -4,6 +4,7 @@ import {z} from "zod";
 import {auth} from "../middleware/auth.js";
 import {isPlatformSuperAdmin, requireStoreModule} from "../middleware/module-access.js";
 import {prisma} from "../prisma.js";
+import {registerPriceCheckerShelf} from "../services/price-checker-shelf.js";
 import {registerPriceCheckerFridges} from "../services/price-checker-fridges.js";
 import {readStorePriceCheckerQuote} from "./store-pos.js";
 
@@ -47,7 +48,7 @@ function mayManage(user, storeId) {
 }
 
 router.use(noStore);
-router.use(["/stores/:storeId/devices", "/stores/:storeId/quote", "/stores/:storeId/fridges"], auth, async (req, res, next) => {
+router.use(["/stores/:storeId/devices", "/stores/:storeId/quote", "/stores/:storeId/fridges", "/stores/:storeId/shelf-checks"], auth, async (req, res, next) => {
   try {
     if (req.body?.storeId !== undefined) return res.sendStatus(400);
     if (!mayManage(req.user, req.params.storeId)) return res.sendStatus(403);
@@ -64,6 +65,7 @@ router.use(["/stores/:storeId/devices", "/stores/:storeId/quote", "/stores/:stor
 });
 
 registerPriceCheckerFridges(router, prisma);
+registerPriceCheckerShelf(router, prisma, readStorePriceCheckerQuote);
 
 router.post("/stores/:storeId/quote", async (req, res, next) => {
   try {
