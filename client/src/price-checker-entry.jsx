@@ -8,6 +8,7 @@ const storageKey = "mws:price-checker:credential";
 const money = new Intl.NumberFormat("el-GR", {style: "currency", currency: "EUR"});
 const formats = [BarcodeFormat.EAN_13, BarcodeFormat.EAN_8, BarcodeFormat.UPC_A,
   BarcodeFormat.UPC_E, BarcodeFormat.CODE_128, BarcodeFormat.ITF];
+const nativeFormats = ["ean_13", "ean_8", "upc_a", "upc_e", "code_128", "itf"];
 const hints = new Map([
   [DecodeHintType.POSSIBLE_FORMATS, formats],
   [DecodeHintType.TRY_HARDER, true]
@@ -123,6 +124,7 @@ function PriceChecker() {
     let running = true;
     let stream;
     let controls;
+    let scanFrame;
     let previousBarcode;
     let lastSeen = 0;
     setCameraError("");
@@ -157,6 +159,51 @@ function PriceChecker() {
 
     scanBarcode.current = scan;
 
+    function acceptBarcode(value) {
+      const barcode = String(value ?? "").trim();
+      if (!running || !/^\d{6,18}$/.test(barcode)) return;
+      const now = performance.now();
+      const isNew = barcode !== previousBarcode || now - lastSeen > 1800;
+      previousBarcode = barcode;
+      lastSeen = now;
+      if (isNew) scan(barcode);
+    }
+
+    async function startFallback(preview) {
+      if (!running) return;
+      controls = await new BrowserMultiFormatReader(hints, {delayBetweenScanSuccess: 250})
+        .decodeFromStream(stream, preview, result => acceptBarcode(result?.getText()));
+      if (!running) controls.stop();
+    }
+
+    async function startDecoder(preview) {
+      let detector;
+      try {
+        detector = new window.BarcodeDetector({formats: nativeFormats});
+      } catch {
+        return startFallback(preview);
+      }
+      preview.srcObject = stream;
+      await preview.play();
+
+      async function detectFrame() {
+        if (!running) return;
+        try {
+          if (preview.readyState >= 2) {
+            const codes = await detector.detect(preview);
+            const code = codes.find(item => /^\d{6,18}$/.test(item.rawValue?.trim()));
+            acceptBarcode(code?.rawValue);
+          }
+        } catch {
+          await startFallback(preview).catch(handleCameraError);
+          return;
+        }
+        if (running) scanFrame = requestAnimationFrame(detectFrame);
+      }
+
+      scanFrame = requestAnimationFrame(detectFrame);
+    }
+
     async function startCamera() {
       try {
         stream = await navigator.mediaDevices.getUserMedia({
@@ -169,30 +216,24 @@ function PriceChecker() {
         });
         if (!running) return stream.getTracks().forEach(track => track.stop());
         setActiveFacing(stream.getVideoTracks()[0]?.getSettings?.().facingMode || null);
-        controls = await new BrowserMultiFormatReader(hints, {delayBetweenScanSuccess: 250})
-          .decodeFromStream(stream, video.current, result => {
-            if (!running || !result) return;
-            const barcode = result.getText();
-            if (!/^\d{6,18}$/.test(barcode)) return;
-            const now = performance.now();
-            const isNew = barcode !== previousBarcode || now - lastSeen > 1800;
-            previousBarcode = barcode;
-            lastSeen = now;
-            if (isNew) scan(barcode);
-          });
-        if (!running) controls.stop();
+        await startDecoder(video.current);
       } catch {
-        stream?.getTracks().forEach(track => track.stop());
-        if (running) setCameraError(cameraFacing === "user"
-          ? "Η μπροστινή κάμερα δεν άνοιξε."
-          : "Η πίσω κάμερα δεν άνοιξε.");
+        handleCameraError();
       }
+    }
+
+    function handleCameraError() {
+      stream?.getTracks().forEach(track => track.stop());
+      if (running) setCameraError(cameraFacing === "user"
+        ? "Η μπροστινή κάμερα δεν άνοιξε."
+        : "Η πίσω κάμερα δεν άνοιξε.");
     }
 
     startCamera();
     return () => {
       running = false;
       scanBarcode.current = null;
+      cancelAnimationFrame(scanFrame);
       controls?.stop();
       stream?.getTracks().forEach(track => track.stop());
       lookup.current?.abort();
@@ -211,15 +252,15 @@ function PriceChecker() {
       ? "Σύνδεση με το κατάστημα…" : "Χρειάζεται σύνδεση του tablet από το BackOffice.")}</p>}
     {ready && <>
       <p className="checker-instruction">Σκάναρε το barcode για να δεις την τιμή.</p>
-      <div className="checker-viewfinder" hidden={Boolean(cameraError)}>
-        <video ref={video} muted autoPlay playsInline aria-label="Κάμερα barcode"/>
-      </div>
       <button type="button" onClick={() => {
         setCameraFacing(nextFacing);
         setCameraAttempt(value => value + 1);
       }}>
         {nextFacing === "user" ? "Μπροστινή κάμερα" : "Πίσω κάμερα"}
       </button>
+      <div className="checker-viewfinder" hidden={Boolean(cameraError)}>
+        <video ref={video} muted autoPlay playsInline aria-label="Κάμερα barcode"/>
+      </div>
       {(cameraError || connectionError) && <div role="status">
         <p>{cameraError || connectionError}</p>
         {cameraError && <button type="button" onClick={() => setCameraAttempt(value => value + 1)}>Άνοιγμα κάμερας</button>}
