@@ -1,6 +1,14 @@
-## 06/12/2026 — Νέες ιδέες ν2 · prepared NEW labels / AWAITING CI, εγκατάσταση και LAB
+## 2026-12-06T17:16+02:00 — Νέες ιδέες ν2 · διόρθωση εναλλαγής πινάκων ASSIGNED
 
-/root με labels_barcode, ίδια scopes4/5. Claim4538/main8481152/CI12005 δημοσιεύτηκε πριν τη διόρθωση της αναγνώρισης prepared NEW στις ετικέτες. Barcode01 με scoped persistence PASS/SKU100028984/stock0, καμία επανάληψη. Νέος αυστηρά scoped audit helper και πραγματικό posting-handler regression μαζί με προετοιμασία/capture/read: Node20+isolatedPG17,31/31PASS,0FAIL/0SKIP. Stock/retail/fiscal/permissions κανόνες παραμένουν ίδια. Hosted θετικές ετικέτες και existing match OPEN. [Μέρος22 — τεκμήρια και τρέχουσα συνέχεια](CHANGES/2026-12-06-new-ideas-v2-22-prepared-labels.md).
+/root, ίδια scopes4/5 και καταγεγραμμένη dependency του Μέρους26. Μόνο PO αποχώρηση προς μεταγενέστερο κουμπί Suppliers στο ίδιο module strip. LAB FAIL κρυμμένων πινάκων επιβεβαιωμένο· current main29a6052 περιέχει νέο supplier-first4532 που διατηρείται. Καμία επιχειρησιακή επανάληψη/stock/πληρωμή/άδεια. Claim πριν source, native integration και fullCI/exact release/read-only LAB απαιτούνται. [Μέρος27](CHANGES/2026-12-06-new-ideas-v2-27-navigation-claim.md). Όλοι άλλοι owners/PASS/όρια παραμένουν.
+
+## 06/12/2026 15:58 Europe/Athens — Νέες ιδέες ν2 · Ετικέτες scoped LAB PASS
+
+/root, ίδια scopes4/5. Verified LIVE4725301 / mainCI12019 όλα5SUCCESS / guard4783 / Render dep-dcamd70jo6nc73bt4rtg. Ήδη υπάρχοντα CREDIT01/02: χωριστά FINAL→INVOICED μία φορά, stock0→1→2 και δύο PURCHASE15:49:34/15:55:50, supplier5,58→6,71→7,84€, MAIN6,90€/3 και controlstock1 αμετάβλητα. NEW1 στο01 και Changed1 στο02, δύο οπτικά σωστά αντίτυπα2€/2,50€, παλιό01 διάβασε φρέσκια2,50€. Scoped UI PASS, όχι φυσικός Zebra/scanner ή γενικό ρόλων/καταστημάτων. Πλοήγηση Παραγγελίες→Προμηθευτές OPEN: αντίθετες κλάσεις απόκρυψης επιβεβαιωμένες, κανονική reload ανακτά· καμία επανάληψη καταχώρισης. Δίσελιδο PDF barcode/ετικετών αποθηκεύτηκε version1. [Μέρος26](CHANGES/2026-12-06-new-ideas-v2-26-label-lab-result.md), [μετρημένη παρτίδα](CHANGES/2026-12-06-new-ideas-v2-25-label-lab-baseline.md). Νεότερη αυτή η καταγραφή για το δοκιμασμένο σκέλος· ιστορικό AWAITING INSTALL παρακάτω δεν είναι τρέχον. Υπόλοιπα επτά εργασιών/άλλοι owners διατηρούνται.
+
+## 06/12/2026 — Νέες ιδέες ν2 · Barcode PASS / ετικέτες AWAITING INSTALL
+
+/root, ίδια scopes4/5. NEW01 και explicit EXISTING02 στο ίδιο SKU100028984/barcode9906120600025: μία καρτέλα/ένα barcode, retail2€, stock0/κινήσεις0, controlstock1 και MAIN6,90€/count3 αμετάβλητα. Μόνο το συγκεκριμένο UI εύρος έχει PASS. PDF barcode ετοιμάστηκε και αποθηκεύτηκε. Διόρθωση prepared NEW:4539/head5172f1e/fullPRCI12011 όλα5 SUCCESS,7721 tests/7717 PASS/0 FAIL/4 optional SKIP+8 recovery PASS, main4af41144. MainCI12019/4725301 όλα5 SUCCESS. Guard4783 trigger SUCCESS / Render dep-dcamd70jo6nc73bt4rtg LIVE15:45:42, ανεξάρτητο /api/health exact4725301· το12016 superseded/cancelled. [Φρέσκο πριν/παρτίδα](CHANGES/2026-12-06-new-ideas-v2-25-label-lab-baseline.md). Θετική προεπισκόπηση/φυσικός Zebra OPEN. [Μέρος24](CHANGES/2026-12-06-new-ideas-v2-24-label-installation.md),[πριν/μετά barcode](CHANGES/2026-12-06-new-ideas-v2-23-existing-match-baseline.md).
 
 ## 06/12/2026 14:28 Europe/Athens — Νέες ιδέες ν2 · ένα CREDIT πρόχειρο / πριν barcode save
 
@@ -1886,6 +1894,10 @@ Owner /root, branch feat/financial-slow-stock-20261201, issue #4414. Explicit ow
 ## 06/12/2026 — Διάθεση Android Chat 0.1.23
 
 [Καταγραφή έκδοσης](CHANGES/2026-12-06-android-chat-023-publication.md).
+
+## 06/12/2026 — Νο 14 / Επιλογή προμηθευτή πριν τον υπολογισμό στο POS / AWAITING CI
+
+[Καταγραφή και δοκιμές](CHANGES/2026-12-06-pos-proposal-select-supplier.md).
 
 ### 06/12/2026 — Νο 7 · Κεντρική εγκατάσταση χειρογράφων POS
 
