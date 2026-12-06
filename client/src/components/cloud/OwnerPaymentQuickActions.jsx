@@ -14,7 +14,7 @@ const categories=[
   {id:"CHECKS",label:"Επιταγές",type:"SUPPLIER_PAYMENT",icon:ReceiptText},
   {id:"SUPPLIER",label:"Πληρωμή Προμηθευτή",type:"SUPPLIER_PAYMENT",icon:Truck},
   {id:"PAYROLL",label:"Μισθοδοσία",type:"OTHER_EXPENSE",icon:UsersRound},
-  {id:"OTHER",label:"Λοιπά Έξοδα",type:"OTHER_EXPENSE",icon:WalletCards},
+  {id:"OTHER",label:"Έξοδα καταστήματος",type:"OTHER_EXPENSE",icon:WalletCards},
   {id:"UTILITIES",label:"Λογαριασμοί ΔΕΚΟ",type:"OTHER_EXPENSE",icon:Landmark},
   {id:"RENT",label:"Ενοίκια",type:"OTHER_EXPENSE",icon:Building2},
   {id:"TRANSFER",label:"Μεταφορά Ποσού",type:"TRANSFER_AMOUNT",icon:Banknote}
@@ -36,6 +36,7 @@ const safeKey=()=>`owner-${Date.now()}-${Math.random().toString(36).slice(2,10)}
 export default function OwnerPaymentQuickActions({api,store,onChanged,delegatedCapabilities=null}){
   const [ledger,setLedger]=useState(null),[active,setActive]=useState(null),[busy,setBusy]=useState(false),[error,setError]=useState(""),[message,setMessage]=useState(""),[bankOpen,setBankOpen]=useState(false),[businessOpen,setBusinessOpen]=useState(false),[supplierPaymentsOpen,setSupplierPaymentsOpen]=useState(false);
   const [form,setForm]=useState({amount:"",supplierId:"",purchaseDocumentId:"",description:"",paymentSource:"EXTERNAL"});
+  const [expenseCatalog,setExpenseCatalog]=useState(null);
   const [transferOpen,setTransferOpen]=useState(false);
   const [withdrawalOpen,setWithdrawalOpen]=useState(false);
   const [expenseDocumentOpen,setExpenseDocumentOpen]=useState(false);
@@ -89,13 +90,26 @@ export default function OwnerPaymentQuickActions({api,store,onChanged,delegatedC
   };
   useEffect(()=>{load();return()=>{loadSequence.current++}},[store.id,allowed,delegated,canUseCash]);
   useEffect(()=>{if(selectedDocument?.supplierId)setForm(current=>({...current,supplierId:selectedDocument.supplierId}))},[selectedDocument?.id]);
+  useEffect(()=>{
+    if(active?.id!=="OTHER")return;
+    let cancelled=false;
+    setExpenseCatalog(null);
+    api("/api/management/expense-categories")
+      .then(result=>{if(!cancelled)setExpenseCatalog({items:(result.items||[]).filter(row=>row.active)})})
+      .catch(error=>{if(!cancelled)setExpenseCatalog({error:error.message})});
+    return()=>{cancelled=true};
+  },[active?.id,store.id]);
   if(!allowed)return null;
 
-  const open=category=>{paymentKey.current=safeKey();setResponsibility(false);setError("");setMessage("");if(category.type==="TRANSFER_AMOUNT"){setTransferOpen(true);return}if(category.type==="SUPPLIER_PAYMENT"){setSupplierPaymentsOpen(true);return}setActive(category);setForm({amount:"",supplierId:"",purchaseDocumentId:"",description:category.label,paymentSource:"EXTERNAL"})};
+  const open=category=>{paymentKey.current=safeKey();setResponsibility(false);setError("");setMessage("");if(category.type==="TRANSFER_AMOUNT"){setTransferOpen(true);return}if(category.type==="SUPPLIER_PAYMENT"){setSupplierPaymentsOpen(true);return}setActive(category);setForm({amount:"",supplierId:"",purchaseDocumentId:"",description:category.id==="OTHER"?"":category.label,expenseCategoryId:"",paymentSource:"EXTERNAL"})};
   const close=()=>{if(!busy)setActive(null)};
   const submit=async event=>{
     event.preventDefault();
     const amount=n(form.amount);
+    if(active.id==="OTHER"&&!expenseCatalog?.items?.some(row=>row.id===form.expenseCategoryId))
+      return setError("Επίλεξε κατηγορία εξόδου.");
+    if(active.id==="OTHER"&&expenseCatalog.items.find(row=>row.id===form.expenseCategoryId)?.description==="Άλλο έξοδο"&&!form.description.trim())
+      return setError("Συμπλήρωσε περιγραφή για το άλλο έξοδο.");
     if(amount<=0)return setError("Βάλε ποσό μεγαλύτερο από 0.");
     if(active.type==="SUPPLIER_PAYMENT"&&!form.supplierId)return setError("Επίλεξε προμηθευτή.");
     if(active.document&&!form.purchaseDocumentId)return setError("Επίλεξε παραστατικό από την υπάρχουσα λειτουργία ανάγνωσης παραστατικών.");
@@ -109,7 +123,10 @@ export default function OwnerPaymentQuickActions({api,store,onChanged,delegatedC
             type:active.type,
             amount,
             supplierId:active.type==="SUPPLIER_PAYMENT"?form.supplierId:null,
-            description:form.description||active.label,
+            description:active.id==="OTHER"
+              ? [expenseCatalog.items.find(row=>row.id===form.expenseCategoryId)?.description,form.description.trim()].filter(Boolean).join(" — ")
+              : form.description||active.label,
+            expenseCategoryId:active.id==="OTHER"?form.expenseCategoryId:null,
             evidenceMode:active.document||linkedDocument?"DOCUMENT":"NO_DOCUMENT",
             purchaseDocumentId:active.document||linkedDocument?form.purchaseDocumentId:null,
             paymentSource:form.paymentSource,
@@ -172,6 +189,13 @@ export default function OwnerPaymentQuickActions({api,store,onChanged,delegatedC
         {requiresShift&&!ledger?.openSession&&<div style={{padding:11,borderRadius:11,background:"#fff7e6",color:"#8a5a00"}}>Δεν υπάρχει ενεργή βάρδια στο κατάστημα για αυτή την κίνηση. Οι εξωτερικές πληρωμές μπορούν να καταχωριστούν κανονικά χωρίς βάρδια.</div>}
         {active.type==="SUPPLIER_PAYMENT"&&<label style={{display:"grid",gap:6,fontWeight:700}}>Προμηθευτής<select value={form.supplierId} onChange={e=>setForm({...form,supplierId:e.target.value})} style={{padding:12,border:"1px solid #ccd8e6",borderRadius:10}}><option value="">Επίλεξε προμηθευτή</option>{suppliers.map(row=><option key={row.id} value={row.id}>{row.name}</option>)}</select></label>}
         {active.document&&<label style={{display:"grid",gap:6,fontWeight:700}}>Παραστατικό<select value={form.purchaseDocumentId} onChange={e=>setForm({...form,purchaseDocumentId:e.target.value})} style={{padding:12,border:"1px solid #ccd8e6",borderRadius:10}}><option value="">Επίλεξε παραστατικό</option>{documents.map(row=><option key={row.id} value={row.id}>{row.supplierName||"Προμηθευτής"} · {row.documentNumber||row.id.slice(0,8)} · {money(row.totalGross)}</option>)}</select></label>}
+        {active.id==="OTHER"&&<label style={{display:"grid",gap:6,fontWeight:700}}>Κατηγορία εξόδου
+          <select required disabled={busy||!expenseCatalog?.items?.length} value={form.expenseCategoryId} onChange={event=>setForm(current=>({...current,expenseCategoryId:event.target.value}))}>
+            <option value="">{expenseCatalog?.items?.length?"Επίλεξε κατηγορία":expenseCatalog?.items?"Δεν υπάρχουν ενεργές κατηγορίες":"Φόρτωση κατηγοριών…"}</option>
+            {expenseCatalog?.items?.map(row=><option key={row.id} value={row.id}>{row.description}</option>)}
+          </select>
+          {expenseCatalog?.error&&<small role="alert">{expenseCatalog.error}</small>}
+        </label>}
         {expenseDocumentAllowed&&<label style={{display:"grid",gridColumn:"1 / -1",minWidth:0,gap:8,fontSize:16,fontWeight:700}}>Παραστατικό εξόδου (προαιρετικό)<select value={form.purchaseDocumentId} onChange={e=>setForm({...form,purchaseDocumentId:e.target.value})} style={{padding:12,width:"100%",minWidth:0,boxSizing:"border-box",minHeight:48,fontSize:16,border:"1px solid #ccd8e6",borderRadius:10}}><option value="">Χωρίς σύνδεση παραστατικού</option>{approvedExpenseDocuments.map(row=><option key={row.id} value={row.id}>{row.supplierName||"Προμηθευτής"} · {row.documentNumber||row.id.slice(0,8)} · {money(row.totalGross)}</option>)}</select><span style={{fontWeight:400,lineHeight:1.5}}>Επίλεξε μόνο παραστατικό που αφορά αυτό το έξοδο. Το ποσό πληρωμής συμπληρώνεται ξεχωριστά. Κάθε πληρωμή εμφανίζεται στη δική της ημερομηνία. Καθαρή αξία και ΦΠΑ επιμερίζονται αναλογικά από συνεπές εγκεκριμένο παραστατικό. Χωρίς έγκυρη ανάλυση ΦΠΑ, ολόκληρο το ποσό αφαιρείται ως έξοδο με ΦΠΑ 0% στην εικόνα ιδιοκτήτη. Τα αρχικά παραστατικά δεν αλλάζουν.</span></label>}
         {!delegated&&expenseDocumentAllowed&&<button type="button" onClick={()=>setExpenseDocumentOpen(true)} style={{gridColumn:"1 / -1",padding:12,minHeight:48,border:"1px solid #ccd8e6",borderRadius:10,fontSize:16,fontWeight:700,background:"#f6f9fc"}}>Νέο / πρόχειρο παραστατικό υπηρεσίας</button>}
         <label style={{display:"grid",gap:6,fontWeight:700}}>Ποσό<input inputMode="decimal" value={form.amount} onChange={e=>setForm({...form,amount:e.target.value})} placeholder="0,00" style={{padding:12,border:"1px solid #ccd8e6",borderRadius:10,fontSize:18,fontWeight:800}}/></label>

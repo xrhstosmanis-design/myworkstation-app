@@ -1302,8 +1302,9 @@ router.post("/stores/:storeId",route(async(req,res)=>{
   // A centrally selected category is read and locked in the same transaction as
   // this new expense. Deactivation/rename must wait until its binding commits.
   if(body.expenseCategoryId){
-    const categories=await tx.$queryRaw`SELECT "id" FROM "ManagementExpenseCategory" WHERE "id"=${body.expenseCategoryId} AND "companyId"=${req.user.companyId} AND "active"=true FOR SHARE`;
+    const categories=await tx.$queryRaw`SELECT "id","description" FROM "ManagementExpenseCategory" WHERE "id"=${body.expenseCategoryId} AND "companyId"=${req.user.companyId} AND "active"=true FOR SHARE`;
     if(!categories[0])return {error:"Η κατηγορία εξόδου δεν είναι διαθέσιμη. Ανανέωσε τις κατηγορίες και επίλεξε ενεργή κατηγορία."};
+    if(categories[0].description==="Άλλο έξοδο"&&!body.description) return {error:"Συμπλήρωσε περιγραφή για το άλλο έξοδο."};
   }
   let rows;
   if(invoicePaymentKey){
