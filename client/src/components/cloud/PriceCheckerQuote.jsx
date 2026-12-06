@@ -1,4 +1,5 @@
 import React, {useCallback, useEffect, useRef, useState} from "react";
+import {greeceExportValue} from "../../../../shared/greece-time.mjs";
 import PriceCheckerShelfBatch from "./PriceCheckerShelfBatch.jsx";
 import PriceCheckerShelfLabelActions from "./PriceCheckerShelfLabelActions.jsx";
 
@@ -191,7 +192,7 @@ export default function PriceCheckerQuote({api, storeId}) {
       <summary>Αλλαγές τιμής χωρίς καταγραφή ραφιού ({catalogChanges?.changes.length ?? 0}{catalogChanges?.hasMore ? "+" : ""})</summary>
       {catalogError && <p role="alert">{catalogError}</p>}
       {catalogChanges && <>
-        <p>{catalogChanges.completedAt ? `Τελευταίος πλήρης κύκλος: ${new Date(catalogChanges.completedAt).toLocaleString("el-GR", {timeZone: "Europe/Athens"})}` : "Ο πρώτος κύκλος ελέγχου του καταλόγου εκκρεμεί."}</p>
+        <p>{catalogChanges.completedAt ? `Τελευταίος πλήρης κύκλος: ${greeceExportValue(catalogChanges.completedAt)}` : "Ο πρώτος κύκλος ελέγχου του καταλόγου εκκρεμεί."}</p>
         {catalogChanges.changes.length > 0 && <table>
           <thead><tr><th>Προϊόν</th><th>Προηγούμενη τιμή POS</th><th>Τελευταία τιμή ελέγχου</th><th>Ενέργεια</th></tr></thead>
           <tbody>{catalogChanges.changes.map(row => <tr key={row.barcode}>
