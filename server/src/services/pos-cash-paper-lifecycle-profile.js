@@ -19,9 +19,38 @@ function fail(){
   throw Object.assign(new Error('Invalid POS cash paper lifecycle profile.'),{status:409,code:'POS_CASH_PAPER_PROFILE_CHANGED'});
 }
 
+const productionCatalogue=definition.reportsOnlyProductionCatalogue;
+
+// Existing operational tables remain in the full backup. The reports-only
+// profile cannot execute a scoped reset, restore or deletion for these tables.
+export function posCashPaperProductionCatalogue(source){
+  if(source.id!==productionCatalogue.sourceId)return null;
+  if(source.executionDisabled!==true)fail();
+  return productionCatalogue;
+}
+
+function applyProductionCatalogue(result,catalogue){
+  if(result.knownColumns.DispatchNote.some(([name])=>name===catalogue.dispatchNoteColumn[0]))fail();
+  result.knownColumns.DispatchNote.push(structuredClone(catalogue.dispatchNoteColumn));
+  result.reviewedColumns.push('DispatchNote.supplierId');
+  for(const {name,columns} of catalogue.tables){
+    if(result.knownTables.includes(name)||Object.hasOwn(result.knownColumns,name)||result.tables.some(row=>row.name===name))fail();
+    result.knownTables.push(name);
+    result.knownColumns[name]=structuredClone(columns);
+    result.reviewedColumns.push(...columns.map(([column])=>name+'.'+column));
+  }
+}
+
+export function withPosCashPaperProductionCatalogue(source){
+  const result=structuredClone(source);
+  const catalogue=posCashPaperProductionCatalogue(source);
+  if(catalogue)applyProductionCatalogue(result,catalogue);
+  return result;
+}
+
 export function withPosCashPaperLifecycleProfile(base){
   if(!base?.id||base.purpose!==undefined||base.id.endsWith(POS_CASH_PAPER_PROFILE_SUFFIX))fail();
-  const result=structuredClone(base);
+  const result=withPosCashPaperProductionCatalogue(base);
   result.id+=POS_CASH_PAPER_PROFILE_SUFFIX;
   for(const {name,columns,owner,reset,reviewedColumns} of definition.tables){
     if(result.knownTables.includes(name)||Object.hasOwn(result.knownColumns,name)||result.tables.some(row=>row.name===name))fail();
@@ -41,6 +70,17 @@ export function assertPosCashPaperLifecycleProfile(manifest){
     delete base.knownColumns[name];
     base.tables=base.tables.filter(value=>value.name!==name);
     base.reviewedColumns=base.reviewedColumns.filter(value=>!reviewedColumns.includes(value));
+  }
+  const catalogue=posCashPaperProductionCatalogue(base);
+  if(catalogue){
+    base.knownColumns.DispatchNote.pop();
+    const removed=new Set(['DispatchNote.supplierId']);
+    for(const {name,columns} of catalogue.tables){
+      base.knownTables=base.knownTables.filter(value=>value!==name);
+      delete base.knownColumns[name];
+      for(const [column] of columns)removed.add(name+'.'+column);
+    }
+    base.reviewedColumns=base.reviewedColumns.filter(column=>!removed.has(column));
   }
   if(JSON.stringify(withPosCashPaperLifecycleProfile(base))!==JSON.stringify(manifest))fail();
   return base;
