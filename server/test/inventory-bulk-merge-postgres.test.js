@@ -20,6 +20,7 @@ test('native bulk and four-card merge preserve control, history, stock and repla
  ManagementVatDepartment:'"id" text primary key,"companyId" text,"vatRate" numeric,"active" bool',
  ProductCategory:'"id" text primary key,"companyId" text,"active" bool',ProductSubcategory:'"id" text primary key,"companyId" text,"categoryId" text,"active" bool',
  ProductBarcode:'"id" text primary key,"productId" text,"barcode" text,"unitMultiplier" numeric default 1,"salePrice" numeric,"updatedAt" timestamp default NOW(),unique("productId","barcode")',
+ Supplier:'"id" text,"companyId" text,"name" text',
  SupplierProductLink:'"id" text primary key,"companyId" text,"productId" text,"supplierId" text,"supplierCode" text,"active" bool,"updatedAt" timestamp default NOW(),unique("companyId","supplierId","productId")',
  SupplierProductMapping:'"id" text primary key,"companyId" text,"productId" text,"updatedAt" timestamp default NOW(),"supplierId" text,"supplierItemCode" text,"unitsPerPackage" numeric,"lastUnitCost" numeric,"usageCount" int default 1,unique("companyId","supplierId","supplierItemCode")',
  ProductSetItem:'"id" text,"companyId" text,"productId" text,"relatedProductId" text',PreparationRecipeLine:'"id" text,"companyId" text,"productId" text,"ingredientProductId" text',
@@ -80,9 +81,27 @@ test('native bulk and four-card merge preserve control, history, stock and repla
  await db.$executeRaw`INSERT INTO "RbsCapDriverV1Request" VALUES ('done','co','A','SALE_COMMITTED','{"items":[{"productId":"p2"}]}'),('unrelated','co','A','DISPATCHED','{"resolvedItems":[{"productId":"control"}]}')`;
  await assert.rejects(db.$transaction(tx=>lockActiveSaleProducts(tx,{companyId:'foreign',storeId:'A',productIds:['p2']})),/καρτέλα/);
 
+ await db.$executeRawUnsafe('ALTER TABLE "PurchaseDocument" ADD COLUMN "documentNumber" text');
+ await db.$executeRawUnsafe('ALTER TABLE "PurchaseOrder" ADD COLUMN "invoiceNumber" text');
+ await db.$executeRaw`INSERT INTO "PurchaseDocument"("id","companyId","storeId","status","documentNumber")
+  VALUES ('draft','co','A','DRAFT','LAB-DRAFT-01'),('foreign-draft','foreign','A','DRAFT','PRIVATE')`;
+ await db.$executeRaw`INSERT INTO "PurchaseDocumentLine" VALUES ('draft-line','draft','p2',2),('foreign-line','foreign-draft','p2',2)`;
+ await db.$executeRaw`INSERT INTO "PurchaseOrder"("id","companyId","storeId","status","invoiceNumber")
+  VALUES ('open-order','co','A','DRAFT','LAB-ORDER-01'),('other-store-order','co','B','DRAFT','PRIVATE')`;
+ await db.$executeRaw`INSERT INTO "PurchaseOrderLine" VALUES ('open-line','open-order','p2'),('other-line','other-store-order','p2')`;
+ const pendingDetails=(await previewInventoryMerge(db,user,choice)).blockerDetails;
+ assert.deepEqual(pendingDetails.find(detail=>detail.kind==='PURCHASE_DRAFT').entries,[{id:'draft',productId:'p2',number:'LAB-DRAFT-01'}]);
+ assert.deepEqual(pendingDetails.find(detail=>detail.kind==='PURCHASE_ORDER').entries,[{id:'open-order',productId:'p2',number:'LAB-ORDER-01'}]);
+ await db.$executeRaw`UPDATE "PurchaseDocument" SET "status"='APPROVED' WHERE "id"='draft'`;
+ await db.$executeRaw`UPDATE "PurchaseOrder" SET "status"='FINAL' WHERE "id"='open-order'`;
+
  // Identical supplier codes are safe; inconsistent ownership/codes still block.
  await db.$executeRaw`UPDATE "SupplierProductLink" SET "supplierCode"='DIFFERENT' WHERE "id"='s3'`;
- assert.ok((await previewInventoryMerge(db,user,choice)).blockers.some(b=>b.includes('διαφορετικοί κωδικοί')));
+ await db.$executeRaw`INSERT INTO "Supplier" VALUES ('supplier2','foreign','Other Company'),('supplier2','co','LAB Supplier')`;
+ const supplierBlock=await previewInventoryMerge(db,user,choice);
+ assert.ok(supplierBlock.blockers.some(b=>b.includes('διαφορετικοί κωδικοί')));
+ assert.ok(supplierBlock.blockerDetails.find(detail=>detail.kind==='SUPPLIER_CODE').entries
+  .some(entry=>entry.productId==='p3'&&entry.code==='DIFFERENT'&&entry.supplier==='LAB Supplier'));
  await db.$executeRaw`UPDATE "SupplierProductLink" SET "supplierCode"=NULL WHERE "id"='s3'`;
  assert.deepEqual((await previewInventoryMerge(db,user,choice)).blockers,[],'blank duplicate code must not lose the known target code');
  await db.$executeRaw`UPDATE "SupplierProductLink" SET "supplierCode"='CODE2' WHERE "id"='s3'`;
