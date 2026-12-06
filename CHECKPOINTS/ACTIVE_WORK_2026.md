@@ -1,6 +1,6 @@
 ## 06/12/2026 — Νέες ιδέες ν2 · Barcode PASS / ετικέτες AWAITING INSTALL
 
-/root, ίδια scopes4/5. NEW01 και explicit EXISTING02 στο ίδιο SKU100028984/barcode9906120600025: μία καρτέλα/ένα barcode, retail2€, stock0/κινήσεις0, controlstock1 και MAIN6,90€/count3 αμετάβλητα. Μόνο το συγκεκριμένο UI εύρος έχει PASS. PDF barcode ετοιμάστηκε και αποθηκεύτηκε. Διόρθωση prepared NEW:4539/head5172f1e/fullPRCI12011 όλα5 SUCCESS,7721 tests/7717 PASS/0 FAIL/4 optional SKIP+8 recovery PASS, main4af41144. MainCI12016 και guarded εγκατάσταση εκκρεμούν. Θετική προεπισκόπηση/φυσικός Zebra OPEN. [Μέρος24](CHANGES/2026-12-06-new-ideas-v2-24-label-installation.md),[πριν/μετά barcode](CHANGES/2026-12-06-new-ideas-v2-23-existing-match-baseline.md).
+/root, ίδια scopes4/5. NEW01 και explicit EXISTING02 στο ίδιο SKU100028984/barcode9906120600025: μία καρτέλα/ένα barcode, retail2€, stock0/κινήσεις0, controlstock1 και MAIN6,90€/count3 αμετάβλητα. Μόνο το συγκεκριμένο UI εύρος έχει PASS. PDF barcode ετοιμάστηκε και αποθηκεύτηκε. Διόρθωση prepared NEW:4539/head5172f1e/fullPRCI12011 όλα5 SUCCESS,7721 tests/7717 PASS/0 FAIL/4 optional SKIP+8 recovery PASS, main4af41144. MainCI12019/4725301 και guarded εγκατάσταση εκκρεμούν· το12016 superseded/cancelled. Θετική προεπισκόπηση/φυσικός Zebra OPEN. [Μέρος24](CHANGES/2026-12-06-new-ideas-v2-24-label-installation.md),[πριν/μετά barcode](CHANGES/2026-12-06-new-ideas-v2-23-existing-match-baseline.md).
 
 ## 06/12/2026 14:28 Europe/Athens — Νέες ιδέες ν2 · ένα CREDIT πρόχειρο / πριν barcode save
 
@@ -20,7 +20,7 @@
 
 ## 06/12/2026 — Price Checker · Εναλλαγή κάμερας
 
-[Δοκιμή Διαδόχου](CHANGES/2026-12-06-price-checker-camera.md).
+[Δοκιμή Διαδόχου](CHANGES/2026-12-06-price-checker-camera.md). [Κάδρο και ταχύτητα σάρωσης](CHANGES/2026-12-06-price-checker-responsive-scan.md).
 
 ## 06/12/2026 — Μαζική αρχειοθέτηση προχείρων myDATA
 
