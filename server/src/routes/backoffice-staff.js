@@ -247,6 +247,16 @@ export function createBackofficeStaffRouter({db,authenticate,issueSession,reposi
     await requireStaffGrant(db,req.user,storeId,capability);
     res.json({storeId,terminals:[...new Set(['MAIN',...rows.map(row=>row.terminalPos).filter(Boolean)])]});
   }catch(error){failure(res,error)}});
+  router.get('/payments/stores/:storeId/expense-categories',async(req,res)=>{try{
+    const {storeId}=req.params;
+    if(storeId!==req.user.storeId)throw staffError();
+    await requireStaffGrant(db,req.user,storeId,'payments.expense');
+    const items=await db.$queryRaw`
+      SELECT "id","description","active" FROM "ManagementExpenseCategory"
+      WHERE "companyId"=${req.user.companyId} AND "active"=true ORDER BY "description"`;
+    res.setHeader('Cache-Control','private, no-store');
+    res.json({items});
+  }catch(error){failure(res,error)}});
   router.get('/payments/stores/:storeId',async(req,res)=>{try{
     const {storeId}=req.params;if(storeId!==req.user.storeId)throw staffError();
     await requireStaffGrant(db,req.user,storeId,'payments.read');

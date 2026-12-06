@@ -30,7 +30,7 @@ const ledgerStart=ledgerSource.indexOf("const tableStatements=[");
 const ledgerEnd=ledgerSource.indexOf("async function ensureTables()",ledgerStart);
 assert.ok(ledgerStart>=0&&ledgerEnd>ledgerStart,"Locate the actual ledger initialization array");
 const ledgerStatements=Array.from(ledgerSource.slice(ledgerStart,ledgerEnd).matchAll(/\`(ALTER TABLE "StoreTransaction" ADD COLUMN IF NOT EXISTS [^\`]+)\`/g),match=>match[1]);
-assert.equal(ledgerStatements.length,9,"Exercise all nine actual ledger initialization definitions");
+assert.equal(ledgerStatements.length,10,"Exercise all ten actual ledger initialization definitions");
 statements.push(...ledgerStatements);
 
 const tables=["Product","ProductBarcode","PurchaseDocument","StoreTransaction"];
