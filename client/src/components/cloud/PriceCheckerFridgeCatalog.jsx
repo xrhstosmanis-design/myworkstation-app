@@ -56,6 +56,7 @@ export default function PriceCheckerFridgeCatalog({api, store}) {
   const [title, setTitle] = useState("Ψυγείο");
   const [barcode, setBarcode] = useState("");
   const [rows, setRows] = useState([]);
+  const [photoSearch, setPhotoSearch] = useState(null);
   const [saved, setSaved] = useState([]);
   const [catalog, setCatalog] = useState(null);
   const [transfer, setTransfer] = useState(null);
@@ -139,6 +140,13 @@ export default function PriceCheckerFridgeCatalog({api, store}) {
     }, () => barcodeInput.current?.focus());
   }
 
+  async function searchPhotoText(text, signal) {
+    const result = await api(`${endpoint}/product-search`, {
+      method: "POST", signal, body: JSON.stringify({text})
+    });
+    if (!signal.aborted) setPhotoSearch({text, matches: result.matches});
+  }
+
   function readPhoto(event) {
     const file = event.target.files?.[0];
     event.target.value = "";
@@ -146,8 +154,19 @@ export default function PriceCheckerFridgeCatalog({api, store}) {
     run(async signal => {
       const {readBarcodePhoto} = await import("../../lib/product-barcode-photo.js");
       const codes = await readBarcodePhoto(file, {signal});
-      if (!codes.length) throw Error("Δεν διαβάστηκε barcode. Δοκίμασε κοντινή λήψη ή πληκτρολόγησέ το.");
-      await addCodes(codes, signal);
+      if (codes.length) {
+        setPhotoSearch(null);
+        await addCodes(codes, signal);
+        return;
+      }
+      setPhotoSearch({text: "", matches: null});
+      const {recognizeLocalInvoice} = await import("../../lib/local-invoice-ocr.mjs");
+      if (signal.aborted) return;
+      const {rawText} = await recognizeLocalInvoice(file, () => []);
+      if (signal.aborted) return;
+      const text = rawText.replace(/\s+/g, " ").trim().slice(0, 240);
+      setPhotoSearch({text, matches: null});
+      if (text.length >= 3) await searchPhotoText(text, signal);
     });
   }
 
@@ -157,6 +176,7 @@ export default function PriceCheckerFridgeCatalog({api, store}) {
 
   function newCatalog() {
     setCatalog(null);
+    setPhotoSearch(null);
     setTransfer(null);
     setRows([]);
     setTitle("Ψυγείο");
@@ -175,6 +195,7 @@ export default function PriceCheckerFridgeCatalog({api, store}) {
       setSaved(result.fridges);
       setCatalog(current);
       setTitle(current.title);
+      setPhotoSearch(null);
       setTransfer(null);
       setRows(current.items.map((item, index) => {
         const quote = quotes[index];
@@ -266,8 +287,27 @@ export default function PriceCheckerFridgeCatalog({api, store}) {
         maxLength={18} value={barcode} onChange={event => setBarcode(event.target.value)} disabled={busy}/></label>{" "}
       <button type="submit" disabled={busy || rows.length >= limit}>Προσθήκη προϊόντος</button>
     </form>
-    <label>Φωτογραφία με ορατά barcode <input type="file" accept="image/jpeg,image/png,image/webp"
+    <label>Φωτογραφία προϊόντων ή ψυγείου <input type="file" accept="image/jpeg,image/png,image/webp"
       disabled={busy || rows.length >= limit} onChange={readPhoto}/></label>
+    {photoSearch && <div>
+      <form onSubmit={event => {
+        event.preventDefault();
+        run(signal => searchPhotoText(photoSearch.text.trim(), signal));
+      }}>
+        <label>Κείμενο συσκευασίας <input value={photoSearch.text} required minLength={3} maxLength={240}
+          disabled={busy} onChange={event => setPhotoSearch({text: event.target.value, matches: null})}/></label>{" "}
+        <button type="submit" disabled={busy || photoSearch.text.trim().length < 3}>Αναζήτηση στο κατάστημα</button>{" "}
+        <button type="button" disabled={busy} onClick={() => setPhotoSearch(null)}>Κλείσιμο</button>
+      </form>
+      {photoSearch.matches?.length === 0 && <p role="status">Δεν βρέθηκε προϊόν. Δοκίμασε άλλη ονομασία ή το barcode.</p>}
+      {photoSearch.matches?.length > 0 && <ul aria-label="Προτεινόμενα προϊόντα">
+        {photoSearch.matches.map(item => <li key={JSON.stringify([item.name, item.barcode])}>
+          {item.name} · {item.barcode}{" "}
+          <button type="button" disabled={busy || rows.length >= limit || rows.some(row => row.barcode === item.barcode)}
+            onClick={() => run(signal => addCodes([item.barcode], signal))}>Προσθήκη</button>
+        </li>)}
+      </ul>}
+    </div>}
     <p><button type="button" disabled={busy || rows.length >= limit} onClick={createTransfer}>QR για κινητό</button></p>
     {transfer && <div>
       <img src={transfer.qr} alt="QR μεταφοράς barcode ψυγείου" width="240" height="240"/>

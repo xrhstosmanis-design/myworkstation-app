@@ -4,6 +4,7 @@ import {z} from "zod";
 import {auth} from "../middleware/auth.js";
 import {isPlatformSuperAdmin, requireStoreModule} from "../middleware/module-access.js";
 import {prisma} from "../prisma.js";
+import {searchPriceCheckerProducts} from "../services/price-checker-product-search.js";
 import {readPriceCheckerPosAlerts} from "../services/price-checker-pos-alerts.js";
 import {latestPriceCheckerDailyReport} from "../services/price-checker-daily-report.js";
 import {getStoreLabelSettings} from "../services/store-label-settings.js";
@@ -96,6 +97,16 @@ router.get("/stores/:storeId/daily-report", async (req, res, next) => {
   try {
     const {id: storeId, companyId} = req.priceCheckerStore;
     return res.json({daily: await latestPriceCheckerDailyReport(prisma, {companyId, storeId})});
+  } catch (error) { next(error); }
+});
+
+router.post("/stores/:storeId/fridges/product-search", async (req, res, next) => {
+  try {
+    const input = z.object({text: z.string().trim().min(3).max(240)}).strict().safeParse(req.body);
+    if (!input.success) return res.status(400).json({error: "Πληκτρολόγησε από 3 έως 240 χαρακτήρες."});
+    const {id: storeId, companyId} = req.priceCheckerStore;
+    const matches = await searchPriceCheckerProducts(prisma, {companyId, storeId}, input.data.text);
+    return res.json({matches});
   } catch (error) { next(error); }
 });
 

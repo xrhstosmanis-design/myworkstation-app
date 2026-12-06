@@ -1,3 +1,7 @@
+## 2026-12-06T20:52+02:00 — #4546 · Αναζήτηση προϊόντων από φωτογραφία ψυγείου
+
+Στο draft #4547 προστέθηκε ανάγνωση κειμένου όταν η φωτογραφία ψυγείου δεν έχει αναγνώσιμο barcode. Ο υπεύθυνος επιβεβαιώνει είδος από τον ενεργό κατάλογο του καταστήματος. PostgreSQL/PGlite, Chromium και build PASS. Το προηγούμενο CI του POS πέρασε. Εκκρεμούν νέο CI, εγκατάσταση και ενιαία φυσική δοκιμή LAB. [Καταγραφή](CHANGES/2026-12-06-price-checker-fridge-photo-text.md).
+
 ## 2026-12-06T20:25+02:00 — #4546 · Ένδειξη Price Checker στο POS
 
 Στο draft #4547 προστέθηκε ένδειξη στην κύρια οθόνη POS με αυτόματη ανανέωση και ανάλυση εκκρεμοτήτων ανά κατάστημα. Τοπικές δοκιμές API, PostgreSQL/PGlite, Chromium και build επιβεβαιώνουν το σκέλος POS. Κεντρικό CI, εγκατάσταση και ενιαία φυσική δοκιμή LAB εκκρεμούν. [Καταγραφή](CHANGES/2026-12-06-price-checker-pos-alerts.md).
@@ -41,6 +45,18 @@
 ## 2026-12-06T18:37+02:00 — #4546 · Έλεγχος τιμής στο BackOffice
 
 Στο υπάρχον Price Checker προστέθηκε ανάγνωση ενεργής τιμής POS και σύγκριση με την τιμή του καρτελακίου, καθώς και σύνδεσμος ΔΙ.Ε.Π.Π.Υ. Τοπικό HTTP και frontend build PASS. Κεντρικό CI, εγκατάσταση και ενιαία αποδοχή LAB εκκρεμούν. [Καταγραφή πρώτου σκέλους](CHANGES/2026-12-06-price-checker-backoffice-quote.md).
+
+## 06/12/2026 20:40 Europe/Athens — Νέες ιδέες ν2 · μία εικονική FUND01 / POS02setuppending
+
+/root,ίδιαcashανάθεση. Μετάρητήέγκριση/4555green12082/maind22f:μίαOwner→POS01ενίσχυση2€μεαιτίαFUND01. ΠρινPOS01cash0/count0,μετάcash2/inflows-ownerIN2/count1/movement1,opening/sales-total/expenses/cardsIRIS0·MAIN4,75€/1/last16:37αμετάβλητο,combined4,75→6,75. Θετικόμήνυμα/κλειδωμένοsubmit,μίαledgerκίνηση20:40. [Μέρος34](CHANGES/2026-12-06-new-ideas-v2-34-funding-result.md). Setupμόνο,όχιpairedtransferPASS. Μετάgreen/mainμίαεγκεκριμένηενεργοποίησηPOS02,ασφαλέςloginκαινέοbeforeπρινinitial3€. ΚαμίαεπανάληψηFUND01/κλείσιμο/άδεια/stock/fiscal/CapDriver. Άλλοιowners/PASSδιατηρούνται.
+
+## 06/12/2026 20:36 Europe/Athens — Νέες ιδέες ν2 · POS01 συνδέθηκε / αρχικό0 / transferOPEN
+
+/root, ίδιαcashανάθεση. ΘετικόΧειριστής1/tab14/καλάθι0/ουρά0· υπάρχουσαPOS01βάρδια20:34:25με0€/0κινήσεις. ΑνεξάρτητοBO17δύοενεργά:POS01όλα0,MAIN4,75€/1/last16:37/λοιπά0. Καμίαsubmittransfer· read-onlyφόρμασωστόPOS01/MAIN. Η manualβάρδιαδενείχεμετρημένοbeforeκαιδενπαρουσιάζεταιPASS. [Μέρος33](CHANGES/2026-12-06-new-ideas-v2-33-zero-opening.md). Εγκρίθηκε ρητά συγκεκριμένηεικονικήOwnerενίσχυση2€αντίinitial2€,δενεκτελέστηκε· μετάgreen/mainφρέσκιαεπιβεβαίωσηίδιωνποσώνπρινμίαfund01· ανεξάρτητασυνεχίζεταιτοεγκεκριμένοlinkPOS02. ΠροηγούμεναPASS/owners/όριαδιατηρούνται.
+
+## 06/12/2026 — Νέες ιδέες ν2 · LAB-POS-01 ενεργοποιήθηκε / προσωπικό PIN pending
+
+/root, ίδιαcashανάθεση. Μετά4553/green12075/main5380 και ρητήLABέγκριση: έναΝέοlink/κανονικόΆνοιγμασεαυτόPC, θετικόbindingLAB-POS-01 στοtab14. LABPOS2→POS01PINrequest απορρίφθηκε πρινυποβολή απόautoreviewmismatch· αντίστοιχοςΧειριστής1 επιλέχθηκε και secureloginαπάντησεΛανθασμένοPIN. Καμίανέαβάρδια/χρήματα/stock/άδεια/mapping/CapDriver και κανέναδεύτεροlink. [Μέρος32](CHANGES/2026-12-06-new-ideas-v2-32-terminal-one.md). Επόμενο προσωπικήείσοδοςΧειριστή1 στοήδηενεργοποιημένοPOS01, έπειτα νέοfreshbaseline πρινopening2€. Λοιπάsetup/μεταφορέςOPEN/NOTTESTED, προηγούμεναPASS/ownersδιατηρούνται.
 
 ## 06/12/2026 20:19 Europe/Athens — Νέες ιδέες ν2 · cash setup πριν / OPEN
 
@@ -1966,3 +1982,7 @@ Owner /root, branch feat/financial-slow-stock-20261201, issue #4414. Explicit ow
 ### 06/12/2026 — Νο 7 · Κεντρική εγκατάσταση χειρογράφων POS
 
 [Έλεγχος σχήματος και κριτήρια αποδοχής](CHANGES/2026-12-06-no7-pos-cash-papers-central-schema.md). LAB NOT TESTED.
+
+### 06/12/2026 — Νο 7 · Κατάλογος παραγωγής για χειρόγραφα POS
+
+[Διόρθωση #4550 και επαλήθευση καταλόγου](CHANGES/2026-12-06-no7-pos-cash-papers-central-schema.md). Εκκρεμεί ενεργοποίηση στη Διαδόχου.

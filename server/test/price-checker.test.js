@@ -64,6 +64,10 @@ test("paired and BackOffice lookup share the active POS price and respect store 
         active: true, employeeActive: true, storeActive: true, companyActive: true,
         operatorSessionExpiresAt: new Date(Date.now() + 60000)}];
     }
+    if (sql.includes("unnest(")) {
+      assert.deepEqual(values, [storeId, ["χυμοσ"], companyId]);
+      return [{name: "Χυμός", barcode}];
+    }
     if (sql.includes('AS "fridges"')) return [{fridges: false}];
     if (sql.includes('AS "placement"')) {
       assert.deepEqual(values.slice(-2), [companyId, storeId]);
@@ -115,6 +119,13 @@ test("paired and BackOffice lookup share the active POS price and respect store 
     assert.deepEqual(await alerts.json(), {storeId, reprint: 2, review: 1, placement: 3, catalog: 0,
       catalogHasMore: false, catalogReady: false, fridges: 0, fridgeReview: 0});
     assert.equal((await post(managedQuote, {barcode}, operatorToken)).status, 403);
+    const productSearch = `/stores/${storeId}/fridges/product-search`;
+    assert.equal((await post(productSearch, {text: "Χυμός"}, operatorToken)).status, 403);
+    assert.equal((await post(productSearch, {text: "Χυμός"}, foreignToken)).status, 404);
+    assert.equal((await post(productSearch, {text: "XY"}, ownerToken)).status, 400);
+    const matches = await post(productSearch, {text: "ΧΥΜΟΣ"}, ownerToken);
+    assert.equal(matches.status, 200);
+    assert.deepEqual(await matches.json(), {matches: [{name: "Χυμός", barcode}]});
     assert.equal((await post("/kiosk/price", {barcode}, "B".repeat(43))).status, 401);
     assert.equal((await post("/kiosk/price", {barcode, storeId: "foreign"})).status, 400);
     assert.equal(lastLookup, null);

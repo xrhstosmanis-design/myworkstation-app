@@ -4,6 +4,7 @@ import test from "node:test";
 import express from "express";
 import {PrismaClient} from "@prisma/client";
 import {capturePriceCheckerDailyReports, latestPriceCheckerDailyReport} from "../src/services/price-checker-daily-report.js";
+import {searchPriceCheckerProducts} from "../src/services/price-checker-product-search.js";
 import {readPriceCheckerPosAlerts} from "../src/services/price-checker-pos-alerts.js";
 import {scanPriceCheckerCatalog} from "../src/services/price-checker-catalog-watch.js";
 import {sweepPriceCheckerBackground} from "../src/services/price-checker-background.js";
@@ -194,6 +195,12 @@ test("saved fridges, one-time QR and shelf price changes stay scoped to the stor
     await db.$executeRaw`INSERT INTO "ProductBarcode" VALUES ('juice', ${observation.barcode}), ('juice', ${observation.barcode}), ('hidden', '111111'), ('foreign', '222222')`;
     await db.$executeRaw`INSERT INTO "StoreProduct" VALUES ('juice', 'first', TRUE), ('juice', 'second', TRUE), ('hidden', 'first', TRUE), ('foreign', 'outsider', TRUE)`;
     const scope = {companyId: "alpha", storeId: "first"};
+    await db.$executeRaw`ALTER TABLE "Product" ADD COLUMN "name" TEXT DEFAULT 'Χυμός Πορτοκάλι'`;
+    assert.deepEqual(await searchPriceCheckerProducts(db, scope, "ΧΥΜΟΣ ΠΟΡΤΟΚΑΛΙ 500"), [
+      {name: "Χυμός Πορτοκάλι", barcode: observation.barcode}
+    ]);
+    assert.deepEqual(await searchPriceCheckerProducts(db, {...scope, companyId: "other"}, "χυμος"), []);
+    assert.deepEqual(await searchPriceCheckerProducts(db, scope, "500 100"), []);
     const changes = () => request(`${shelf}/catalog-changes`).then(response => response.json());
     const scan = () => scanPriceCheckerCatalog({db, enabled: async scope => {
       assert.deepEqual(scope, {companyId: "alpha", storeId: "first"});
