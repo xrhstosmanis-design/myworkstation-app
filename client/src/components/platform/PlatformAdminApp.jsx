@@ -221,7 +221,7 @@ export default function PlatformAdminApp(){
   const [aiTwinSelection,setAiTwinSelection]=useState(returnedTwin);
   const [aiTwinOrigin,setAiTwinOrigin]=useState(null);
   const [aiTwinNavigationError,setAiTwinNavigationError]=useState("");
-  const aiTwinOriginRef=useRef(null),dataRef=useRef(data),cashLoadSequence=useRef(0),cashEmailSendInFlight=useRef(false);
+  const aiTwinOriginRef=useRef(null),dataRef=useRef(data),cashLoadSequence=useRef(0),cashEmailSendInFlight=useRef(false),cashEmailPreviewRequest=useRef(null);
   dataRef.current=data;
   const currentTwinOrigin=origin=>Boolean(origin&&aiTwinOriginRef.current===origin&&resolveTwinContext(dataRef.current?.companies,origin));
   const twinRequest=useMemo(()=>aiTwinOrigin?guardTwinRequest((path,options={})=>request(path,{...options,n40Scope:aiTwinOrigin}),()=>currentTwinOrigin(aiTwinOrigin)):request,[aiTwinOrigin]);
@@ -611,9 +611,11 @@ export default function PlatformAdminApp(){
     const sequence=++cashLoadSequence.current,date=cashReport.from||cashReport.date,api=requestFor("cash"),origin=scopeFor("cash"),context=readBackofficeContext(localStorage).key;
     const current=()=>sequence===cashLoadSequence.current&&readBackofficeContext(localStorage).key===context&&(origin?currentTwinOrigin(origin):aiTwinOriginRef.current?.destination!=="cash");
     const key="cash-"+(mode==="owners"?"email":"preview")+":"+store.storeId;
+    const previewRequest={};
+    cashEmailPreviewRequest.current=previewRequest;
     setCashEmailDraft(null);setBusy(key);setError("");setMessage("");
     try{
-      const preview=await api("/api/platform/cash-control/stores/"+store.storeId+"/email-preview?date="+date+"&dateBasis=SHIFT_OPENED_CALENDAR_DAY"+(mode==="self"?"&mode=self":""));
+      const preview=await api("/api/platform/cash-control/stores/"+store.storeId+"/email-preview?date="+date+"&dateBasis=SHIFT_OPENED_CALENDAR_DAY"+(mode==="self"?"&mode=self":""),{signal:AbortSignal.timeout(30000)});
       if(!current())return;
       if(preview.storeId!==store.storeId||preview.date!==date||typeof preview.text!=="string"||!preview.text||!/^[a-f0-9]{64}$/.test(preview.reportHash)||!String(preview.generation).match(/^(0|[1-9][0-9]{0,18})$/)||!Array.isArray(preview.rows)||!Array.isArray(preview.recipients)||preview.recipients.some(recipient=>typeof recipient!=="string"))throw new Error("Ανανέωσε την προεπισκόπηση της αναφοράς.");
       if(mode==="self"&&(typeof preview.personalRecipient!=="string"||!preview.personalRecipient))throw new Error("Δεν βρέθηκε παραλήπτης προσωπικής δοκιμής.");
@@ -622,7 +624,14 @@ export default function PlatformAdminApp(){
         throw new Error("Η αναφορά email περιλαμβάνει διαφορετικές βάρδιες από την αναζήτηση. Ανανέωσε τα αποτελέσματα.");
       }
       setCashEmailDraft({...preview,mode,sequence,api,current,report:cashReport});
-    }catch(err){if(current())setError(err.message)}finally{if(current())setBusy(value=>value===key?"":value)}
+    }catch(err){
+      if(current())setError(err.name==="TimeoutError"?"Η προεπισκόπηση δεν φορτώθηκε εγκαίρως. Δοκίμασε ξανά.":err.message);
+    }finally{
+      if(cashEmailPreviewRequest.current===previewRequest){
+        cashEmailPreviewRequest.current=null;
+        setBusy(value=>value===key?"":value);
+      }
+    }
   };
   const previewAndSendCashReport=store=>openCashEmailPreview(store,"owners");
   const sendCashPreviewToMe=store=>openCashEmailPreview(store,"self");
@@ -747,7 +756,7 @@ export default function PlatformAdminApp(){
       <p role="status">{!cashReportMatchesSelection()&&"Τα φίλτρα άλλαξαν — πάτησε Αναζήτηση. "}Εμφανιζόμενη περίοδος: {cashReport.from||cashReport.date} έως {cashReport.to||cashReport.date} · {cashReport.fromTime}–{cashReport.toTime}. Βάσει έναρξης βάρδιας.</p><div className="cash-report-totals"><span>Βάρδιες <b>{cashReport.totals.shifts}</b></span>{cashReport.totals.awaitingCount>0&&<span>Εκκρεμείς καταμετρήσεις <b>{cashReport.totals.awaitingCount}</b></span>}<span>Συνολικό έλλειμμα <b>{cashMoney(cashReport.totals.shortage)}</b></span><span>Πλεόνασμα <b>{cashMoney(cashReport.totals.surplus)}</b></span><span>Καθαρή διαφορά <b className={cashReport.totals.variance===null?"":Math.abs(cashReport.totals.variance)>.009?"bad":"ok"}>{cashMoney(cashReport.totals.variance)}</b></span><span>POS–EFTPOS <b>{cashMoney(cashReport.totals.cardVariance)}</b></span><span>Χωρίς παραστατικό <b>{cashReport.totals.expensesWithoutDocument}</b></span></div>
       {(scopeFor("cash")?scopeFor("cash").storeId:cashStoreId)&&<CashPaperReadingPanel api={requestFor("cash")} storeId={scopeFor("cash")?scopeFor("cash").storeId:cashStoreId}/>}
       {(scopeFor("cash")?scopeFor("cash").storeId:cashStoreId)&&<CashReconciliationPanel api={requestFor("cash")} storeId={scopeFor("cash")?scopeFor("cash").storeId:cashStoreId} from={cashReport.from||cashReport.date} to={cashReport.to||cashReport.date}/>}
-      <div className="cash-store-summaries">{(cashReport.stores||[]).map(store=><article key={store.storeId}><small>{store.companyName}</small><h3>{store.storeName}</h3><span>Βάρδιες <b>{store.shifts}</b></span><span>Έλλειμμα <b className="bad">{cashMoney(store.shortage)}</b></span><span>Πλεόνασμα <b className="ok">{cashMoney(store.surplus)}</b></span><span>POS–EFTPOS <b>{cashMoney(store.cardVariance)}</b></span><span>Χωρίς παραστατικό <b>{store.expensesWithoutDocument}</b></span><button type="button" className="secondary" onClick={()=>sendCashPreviewToMe(store)} disabled={busy===`cash-preview:${store.storeId}`}><Send/>{busy===`cash-preview:${store.storeId}`?"Αποστολή…":"Δοκιμή στο email μου"}</button><button type="button" onClick={()=>previewAndSendCashReport(store)} disabled={busy===`cash-email:${store.storeId}`}><Send/>{busy===`cash-email:${store.storeId}`?"Αποστολή…":"Προεπισκόπηση & email ιδιοκτητών"}</button><button type="button" className="secondary" aria-label="Αρχικά ελλείμματα καταστήματος (CSV)" title="Αρχικές διαφορές πριν από τους επανυπολογισμούς (CSV)" onClick={()=>downloadShortages(store)} disabled={busy===`cash-export:${store.storeId}`}><Download/>{busy===`cash-export:${store.storeId}`?"Δημιουργία…":"Excel ελλειμμάτων"}</button></article>)}</div>
+      <div className="cash-store-summaries">{(cashReport.stores||[]).map(store=><article key={store.storeId}><small>{store.companyName}</small><h3>{store.storeName}</h3><span>Βάρδιες <b>{store.shifts}</b></span><span>Έλλειμμα <b className="bad">{cashMoney(store.shortage)}</b></span><span>Πλεόνασμα <b className="ok">{cashMoney(store.surplus)}</b></span><span>POS–EFTPOS <b>{cashMoney(store.cardVariance)}</b></span><span>Χωρίς παραστατικό <b>{store.expensesWithoutDocument}</b></span><button type="button" className="secondary" onClick={()=>sendCashPreviewToMe(store)} disabled={busy===`cash-preview:${store.storeId}`}><Send/>{busy===`cash-preview:${store.storeId}`?"Αποστολή…":"Δοκιμή στο email μου"}</button><button type="button" onClick={()=>previewAndSendCashReport(store)} disabled={busy===`cash-email:${store.storeId}`}><Send/>{busy===`cash-email:${store.storeId}`?"Φόρτωση προεπισκόπησης…":"Προεπισκόπηση & email ιδιοκτητών"}</button><button type="button" className="secondary" aria-label="Αρχικά ελλείμματα καταστήματος (CSV)" title="Αρχικές διαφορές πριν από τους επανυπολογισμούς (CSV)" onClick={()=>downloadShortages(store)} disabled={busy===`cash-export:${store.storeId}`}><Download/>{busy===`cash-export:${store.storeId}`?"Δημιουργία…":"Excel ελλειμμάτων"}</button></article>)}</div>
       {cashReport.rows.length>0&&<section className="site-style-cash-reports">{(cashReport.stores||[]).map(store=>{const rows=cashReport.rows.filter(row=>row.storeId===store.storeId);const suspicious=rows.flatMap(row=>(row.investigation?.findings||[]).map(finding=>({row,finding})));const finalText=store.awaitingCount>0?"Εκκρεμεί φυσική καταμέτρηση":store.variance<-.009?`Έλλειμμα ${cashMoney(Math.abs(store.variance))}`:store.variance>.009?`Πλεόνασμα ${cashMoney(store.variance)}`:"Χωρίς διαφορά";return <article className="site-style-store-report" key={`site-report:${store.storeId}`}>
         <div className="site-result-head"><div><span className="result-ok">✓</span><div><h3>{rows.every(row=>row.investigation?.completed===true)?"Ο έλεγχος των βαρδιών ολοκληρώθηκε":"Προσωρινό αποτέλεσμα — εκκρεμούν έλεγχοι"}</h3><p>{store.storeName} · αναλύθηκαν {rows.length} βάρδιες</p></div></div><span className="badge positive">Πραγματική ανάλυση</span></div>
         <div className="site-shift-table"><table><thead><tr><th>Ημερομηνία</th><th>Όνομα</th><th>Ώρες</th><th>Διαφορά</th><th>POS / EFTPOS</th><th>Αποτέλεσμα</th></tr></thead><tbody>{rows.map(row=>{const report=cashWrittenReport(row);return <tr className={report.alert?"sos-table-row":""} key={`site-row:${row.sessionId}`}><td>{cashReportDateLabel(cashReportRowDay(row.openedAt))}</td><td><strong>{row.openedByName||"Χωρίς όνομα"}</strong></td><td>{athensTime(row.openedAt)}–{athensTime(row.closedAt)}<small>{row.shiftLabel||"Βάρδια"} · {row.terminalPos||"MAIN"}</small></td><td className={row.variance<-.009?"negative":row.variance>.009?"positive":""}>{cashMoney(row.variance)}</td><td>{cashMoney(row.cardVariance)}</td><td>{report.alert&&<span className="sos-badge">SOS</span>}{cashShiftResult(row)}</td></tr>})}</tbody></table></div>
