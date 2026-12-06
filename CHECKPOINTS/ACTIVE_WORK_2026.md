@@ -2,9 +2,37 @@
 
 [Διόρθωση φόρτωσης και έλεγχοι](CHANGES/2026-12-06-cash-email-preview-loading.md).
 
+## 06/12/2026 20:40 Europe/Athens — Νέες ιδέες ν2 · μία εικονική FUND01 / POS02setuppending
+
+/root,ίδιαcashανάθεση. Μετάρητήέγκριση/4555green12082/maind22f:μίαOwner→POS01ενίσχυση2€μεαιτίαFUND01. ΠρινPOS01cash0/count0,μετάcash2/inflows-ownerIN2/count1/movement1,opening/sales-total/expenses/cardsIRIS0·MAIN4,75€/1/last16:37αμετάβλητο,combined4,75→6,75. Θετικόμήνυμα/κλειδωμένοsubmit,μίαledgerκίνηση20:40. [Μέρος34](CHANGES/2026-12-06-new-ideas-v2-34-funding-result.md). Setupμόνο,όχιpairedtransferPASS. Μετάgreen/mainμίαεγκεκριμένηενεργοποίησηPOS02,ασφαλέςloginκαινέοbeforeπρινinitial3€. ΚαμίαεπανάληψηFUND01/κλείσιμο/άδεια/stock/fiscal/CapDriver. Άλλοιowners/PASSδιατηρούνται.
+
+## 06/12/2026 20:36 Europe/Athens — Νέες ιδέες ν2 · POS01 συνδέθηκε / αρχικό0 / transferOPEN
+
+/root, ίδιαcashανάθεση. ΘετικόΧειριστής1/tab14/καλάθι0/ουρά0· υπάρχουσαPOS01βάρδια20:34:25με0€/0κινήσεις. ΑνεξάρτητοBO17δύοενεργά:POS01όλα0,MAIN4,75€/1/last16:37/λοιπά0. Καμίαsubmittransfer· read-onlyφόρμασωστόPOS01/MAIN. Η manualβάρδιαδενείχεμετρημένοbeforeκαιδενπαρουσιάζεταιPASS. [Μέρος33](CHANGES/2026-12-06-new-ideas-v2-33-zero-opening.md). Εγκρίθηκε ρητά συγκεκριμένηεικονικήOwnerενίσχυση2€αντίinitial2€,δενεκτελέστηκε· μετάgreen/mainφρέσκιαεπιβεβαίωσηίδιωνποσώνπρινμίαfund01· ανεξάρτητασυνεχίζεταιτοεγκεκριμένοlinkPOS02. ΠροηγούμεναPASS/owners/όριαδιατηρούνται.
+
+## 06/12/2026 — Νέες ιδέες ν2 · LAB-POS-01 ενεργοποιήθηκε / προσωπικό PIN pending
+
+/root, ίδιαcashανάθεση. Μετά4553/green12075/main5380 και ρητήLABέγκριση: έναΝέοlink/κανονικόΆνοιγμασεαυτόPC, θετικόbindingLAB-POS-01 στοtab14. LABPOS2→POS01PINrequest απορρίφθηκε πρινυποβολή απόautoreviewmismatch· αντίστοιχοςΧειριστής1 επιλέχθηκε και secureloginαπάντησεΛανθασμένοPIN. Καμίανέαβάρδια/χρήματα/stock/άδεια/mapping/CapDriver και κανέναδεύτεροlink. [Μέρος32](CHANGES/2026-12-06-new-ideas-v2-32-terminal-one.md). Επόμενο προσωπικήείσοδοςΧειριστή1 στοήδηενεργοποιημένοPOS01, έπειτα νέοfreshbaseline πρινopening2€. Λοιπάsetup/μεταφορέςOPEN/NOTTESTED, προηγούμεναPASS/ownersδιατηρούνται.
+
+## 06/12/2026 20:19 Europe/Athens — Νέες ιδέες ν2 · cash setup πριν / OPEN
+
+/root, ίδια ανάθεση. Μετά νέα είσοδο άνοιξε κανονικά η λίστα υπαρχόντωνLAB-POS-01/02· παλιό403 ιστορικό, καμίαauthsourceαλλαγή. Ρητή έγκριση μόνοLAB για νέαlinks/δύοεικονικέςαρχικές2€/3€/χωριστές1€μεταφορέςπροςMAIN. ΦρέσκοBO μόνοMAIN4,75€/1/last16:37, λοιπά0. Κανέναsetup/transferακόμη. [Μέρος31](CHANGES/2026-12-06-new-ideas-v2-31-cash-setup.md). Μετάgreen/main κανονικάlinks/login, νέοfreshbaseline πρινκάθεάνοιγμα/μεταφορά. Άλλεςάδειες/καταστήματα/CapDriver/owners/PASS διατηρούνται.
+
+## 06/12/2026 20:15 Europe/Athens — Νέες ιδέες ν2 · μεταφορά ταμείου OPEN / πρόσβαση τερματικών
+
+/root, συνέχεια ίδιας cash ανάθεσης. Μετά κανονική ασφαλή είσοδο, θετικό PlatformAdminUI αλλά Εγκαταστάσεις/Τερματικά σωστούLAB απορρίφθηκε με403/«Δεν υπάρχει δικαίωμα». Report b7769911… επιβεβαίωσε installation-terminals/device-routing. Δεν έγινε καμία μεταφορά/setup/άδεια ή οικονομικήπράξη και δεν υπάρχει φρέσκο baseline/PASS. [Μέρος30](CHANGES/2026-12-06-new-ideas-v2-30-cash-access.md). Επόμενο κανονική αποκατάσταση πρόσβασης από υπάρχον session/access owner, μετά φρέσκο συγκεκριμένο LAB setup/μετρήσεις. Όλα προηγούμεναPASS/άλλοιowners διατηρούνται· κανένα auth bypass ή νέαπαράλληληανάθεση.
+
+## 06/12/2026 19:23 Europe/Athens — Νέες ιδέες ν2 · πλοήγηση scoped LAB PASS
+
+/root, ίδια bounded dependency4/5. PR4545/head244ce7f8/fullCI12049 και main0f4dd1f87/fullCI12053 όλα5SUCCESS· guard4791/RenderLIVE19:11:24/ανεξάρτητο exacthealth. Φρέσκος SuperAdmin στο σωστόLAB:4 κύκλοι Suppliers→Orders→Suppliers χωρίςreload/κενήπροβολή, κάθεβήμα μόνοσωστόsuitevisible/selectedLAB. Πριν/μετά MAIN4,75€/1/last16:37, ownstock2/retail2,50,controlstock1/retail1,20,supplier7,84€/10,85 αμετάβλητα. Καμία νέα επιχειρησιακή πράξη. ManualκαιδίσελιδοPDFversion2 ενημερώθηκαν. [Μέρος29](CHANGES/2026-12-06-new-ideas-v2-29-navigation-pass.md). Οι παλιότερες OPEN/AWAITING για αυτή τη συγκεκριμένη πλοήγηση είναι ιστορικές· λοιποί owners/επτά εργασίες/φυσικόςεκτυπωτής παραμένουν με τα όριά τους.
+
 ## 2026-12-06T18:32+02:00 — #4546 · Ενιαίο Price Checker · ASSIGNED /root
 
 Συνέχεια #4547 στον κλάδο `feature/price-compliance-4546`. Στο υπάρχον BackOffice → Price Checker μπαίνουν έλεγχος τιμής POS και καρτελακίων, κατάλογος ψυγείου από φωτογραφία ή QR/σάρωση barcode και ο επίσημος κανονισμός. Υφιστάμενη σάρωση και εκτύπωση επαναχρησιμοποιούνται. Έξι τοπικές δοκιμές των αρχικών κανόνων επιτυχείς. Ενσωμάτωση, εγκατάσταση και LAB εκκρεμούν. [Πεδίο και κριτήρια](CHANGES/2026-12-06-price-compliance-4546-claim.md).
+
+## 06/12/2026 — Νέες ιδέες ν2 · source πλοήγησης AWAITING LAB
+
+/root, ίδια bounded dependency4/5. Claim4544/003800e30 πριν source. Ένας strip capture listener αποχωρεί από PO και για μεταγενέστερο Suppliers button, με native handlers/selected store/permissions/writers/4532 αμετάβλητα. Native actual integration OWNER/SUPER_ADMIN απέτυχε πριν και περνά μετά. Batches26/26 και31/31 χωρίς FAIL/SKIP, Workbuild/TABLE_SERVICE PASS. FullCI/main/exactrelease και πραγματική read-only LAB εναλλαγή εκκρεμούν. Προστατευμένα01/02 και labels δεν επαναλαμβάνονται. [Μέρος28](CHANGES/2026-12-06-new-ideas-v2-28-navigation-source.md). Κανένα συνολικό functional PASS.
 
 ## 2026-12-06T17:16+02:00 — Νέες ιδέες ν2 · διόρθωση εναλλαγής πινάκων ASSIGNED
 
@@ -1910,3 +1938,7 @@ Owner /root, branch feat/financial-slow-stock-20261201, issue #4414. Explicit ow
 ### 06/12/2026 — Νο 7 · Κεντρική εγκατάσταση χειρογράφων POS
 
 [Έλεγχος σχήματος και κριτήρια αποδοχής](CHANGES/2026-12-06-no7-pos-cash-papers-central-schema.md). LAB NOT TESTED.
+
+### 06/12/2026 — Νο 7 · Κατάλογος παραγωγής για χειρόγραφα POS
+
+[Διόρθωση #4550 και επαλήθευση καταλόγου](CHANGES/2026-12-06-no7-pos-cash-papers-central-schema.md). Εκκρεμεί ενεργοποίηση στη Διαδόχου.
