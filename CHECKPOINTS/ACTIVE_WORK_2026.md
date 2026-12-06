@@ -2,6 +2,10 @@
 
 /root, ίδια ανάθεση ετικετών/barcode και συνεδρίας. Claim PR4525/maincf87bd545 δημοσιεύτηκε πριν κώδικα. Νέο default-document transport fence ελέγχει κάθε same-originAPI fetch και response/body/clone, αποσύρει ανεξάρτητο commerce root και παλιά/καθυστερημένα overlays, κρατά νόμιμη renewal ίδιας ταυτότητας. Ρητή login/companyswitch/logout αποσύρει παλιό document πριν κανονική νέα πλοήγηση. Καμία αλλαγή server auth/δικαιωμάτων/τιμολόγησης/stock. Το πραγματικό read-only FAIL06/12 παραμένει AWAITING LAB μέχρι exact εγκατάσταση και επανέλεγχο. Ετικέτες: παρατηρήθηκε μόνο σωστό παλιό NO_CAPTURE/invalidbarcode refusal, θετική barcode persistence/preview/φυσικόςZebra OPEN. [Μέρος18 — υλοποίηση και όρια](CHANGES/2026-12-06-new-ideas-v2-18-document-boundary.md).
 
+## 06/12/2026 — Price Checker · Εναλλαγή κάμερας
+
+[Δοκιμή Διαδόχου](CHANGES/2026-12-06-price-checker-camera.md).
+
 ## 06/12/2026 — Μαζική αρχειοθέτηση προχείρων myDATA
 
 [Υλοποίηση και έλεγχος](CHANGES/2026-12-06-mydata-bulk-archive.md).
