@@ -1,0 +1,10 @@
+.price-checker-fridge-toggle { margin-block: .8rem; }
+.price-checker-fridge form,
+.price-checker-fridge .fridge-products li { margin-block: .7rem; }
+.price-checker-fridge .fridge-products label { display: inline-block; margin-block: .2rem; }
+.price-checker-fridge .fridge-sheet { max-width: 24rem; border: 1px solid #aaa; padding: .8rem; margin-block: .75rem; }
+.fridge-sheet h2 { font-size: 1.15rem; overflow-wrap: anywhere; }
+.fridge-sheet table { width: 100%; border-collapse: collapse; }
+.fridge-sheet th, .fridge-sheet td { padding: .35rem; text-align: left; vertical-align: top; border-bottom: 1px solid #aaa; overflow-wrap: anywhere; }
+.fridge-sheet small { display: block; font-size: .85em; }
+.fridge-sheet .fridge-price, .fridge-sheet .fridge-unit-price { font-weight: bold; }
