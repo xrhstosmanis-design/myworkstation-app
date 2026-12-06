@@ -85,8 +85,8 @@ const inspectionMatch=window.location.pathname.match(/^\/pos-inspection\/([^/]+)
 const inventoryMatch=window.location.pathname.match(/^\/inventory\/([^/]+)\/?$/);
 const remoteAssistMatch=window.location.pathname.match(/^\/remote-assist\/([^/]+)\/?$/);
 const defaultBackoffice=!platformMatch&&!chatMatch&&!posMatch&&!storeMatch&&!inspectionMatch&&!inventoryMatch&&!remoteAssistMatch&&!katTestMatch&&!n40AuditMatch;
-let commerceReactRoot=null,purchaseOrdersHostObserver=null;
-const retireBackoffice=createBackofficeDocumentSurface({window,document,onRetire:()=>{commerceReactRoot?.unmount();commerceReactRoot=null;purchaseOrdersHostObserver?.disconnect()}});
+let commerceReactRoot=null,stopPurchaseOrdersHostObserver=()=>{};
+const retireBackoffice=createBackofficeDocumentSurface({window,document,onRetire:()=>{commerceReactRoot?.unmount();commerceReactRoot=null;stopPurchaseOrdersHostObserver()}});
 if(defaultBackoffice)installBackofficeDocumentBoundary({window,onInvalidated:retireBackoffice,onCommitted:()=>retireBackoffice("context-committed")});
 const TEST_COMPANY_ID="kat-test-company";
 const TEST_STORE_ID="kat-test-store";
@@ -141,8 +141,9 @@ const installPromotionStoreGuardSafely=()=>{if(!document.querySelector(".price-c
 const installLeafletImportSafely=()=>{if(!document.querySelector(".price-catalog-suite"))return;installLeafletImport()};
 const installOperatorManagementSafely=()=>{if(!document.querySelector(".commerce-hub")||document.querySelector("[data-operator-management-launch]"))return;installOperatorManagementSuite(storeApi)};
 installReportsSafely();installPurchaseOrdersSafely();installSupplierControlSafely();installCustomerControlSafely();installPriceCatalogSafely();installPromotionStoreScopeSafely();installPromotionStoreGuardSafely();installLeafletImportSafely();installOperatorManagementSafely();
-purchaseOrdersHostObserver=new MutationObserver(()=>{syncKioskReportStore();installReportsSafely();installPurchaseOrdersSafely();installSupplierControlSafely();installCustomerControlSafely();installPriceCatalogSafely();installPromotionStoreScopeSafely();installPromotionStoreGuardSafely();installLeafletImportSafely();installOperatorManagementSafely()});
+const purchaseOrdersHostObserver=new MutationObserver(()=>{syncKioskReportStore();installReportsSafely();installPurchaseOrdersSafely();installSupplierControlSafely();installCustomerControlSafely();installPriceCatalogSafely();installPromotionStoreScopeSafely();installPromotionStoreGuardSafely();installLeafletImportSafely();installOperatorManagementSafely()});
 purchaseOrdersHostObserver.observe(document.documentElement,{childList:true,subtree:true,attributes:true,attributeFilter:["data-report-store-id"]});
+stopPurchaseOrdersHostObserver=()=>purchaseOrdersHostObserver.disconnect();
 
 if(n40AuditMatch){document.title="MyWorkStation No40 LAB audit";createRoot(document.getElementById("root")).render(<N40ReadonlyAudit/>)}
 else if(chatMatch){document.title="MyWorkStation Chat";createRoot(document.getElementById("root")).render(<StoreChatNotificationPage storeId={chatMatch[1]?decodeURIComponent(chatMatch[1]):undefined}/>)}
