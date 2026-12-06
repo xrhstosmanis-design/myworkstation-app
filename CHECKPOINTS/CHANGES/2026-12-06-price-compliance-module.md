@@ -3,7 +3,13 @@
 Status: OPEN / draft PR #4547. The initial standalone rules passed six local Node tests on 2026-12-06. BackOffice, store entitlement, PDF delivery and LAB acceptance are pending.
 
 ## Commercial terms
-150 EUR net, one-time, no recurring charge. At 24% VAT: 36 EUR tax, 186 EUR gross. Existing module catalog, entitlement and billing; idempotent purchases; store scope and Enterprise treatment pending explicit decision. Existing Price Checker and labels unaffected.
+150 EUR net, one-time, no recurring charge. At 24% VAT: 36 EUR tax, 186 EUR gross. Existing module catalog, entitlement and billing; idempotent purchases; store scope and Enterprise treatment pending explicit decision. The existing Price Checker is the BackOffice entry point for the combined feature; its scanner and label workflows are reused.
+
+## Ενιαίο Price Checker στο BackOffice
+
+Το Price Checker, ο έλεγχος τιμών και καρτελακίων, οι τιμοκατάλογοι ψυγείων και η πρόσβαση στον επίσημο κανονισμό εμφανίζονται μαζί στην υπάρχουσα ενότητα Price Checker. Η μία εμπορική τιμή που έχει συμφωνηθεί για την ενιαία λειτουργία είναι 150 € πλέον ΦΠΑ εφάπαξ. Η μεταχείριση των ήδη ενεργών αδειών και του Enterprise θα καθοριστεί πριν από αλλαγές αδειοδότησης ή χρεώσεις.
+
+Για κάθε ψυγείο, ο χειριστής συνδέεται από QR για να σαρώσει τα barcode των προϊόντων ή ξεκινά από φωτογραφία του ψυγείου. Επιβεβαιώνει τις αντιστοιχίσεις πριν την εκτύπωση. Από τα επιβεβαιωμένα προϊόντα δημιουργείται μικρός, ευανάγνωστος τιμοκατάλογος για το τζάμι (πρότυπο Α6), με την ενεργή λιανική του επιλεγμένου καταστήματος, ΦΠΑ και τιμή μονάδας όπου απαιτείται. Αλλαγή ενεργής τιμής θέτει τον αντίστοιχο κατάλογο σε εκκρεμότητα επανεκτύπωσης. Η ανάγνωση φωτογραφίας και η εκτύπωση καταλόγου εκκρεμούν ως υλοποίηση και αποδοχή LAB.
 
 ## Official regulation and customer handover
 - Official current rules: https://gge.mindev.gov.gr/tomeas-emporiou/kanones-dieppy/
