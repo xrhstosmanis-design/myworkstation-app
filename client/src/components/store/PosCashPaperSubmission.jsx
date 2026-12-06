@@ -7,12 +7,21 @@ import React,{useEffect,useRef,useState} from 'react';
 
 const maxPhotos=5;
 const maxBytes=3*1024*1024;
-const readPhoto=file=>new Promise((resolve,reject)=>{
-  const reader=new FileReader();
-  reader.onerror=()=>reject(new Error('Δεν άνοιξε η φωτογραφία.'));
-  reader.onload=()=>resolve({filename:file.name,mimeType:file.type,data:String(reader.result).split(',',2)[1]});
-  reader.readAsDataURL(file);
-});
+const readPhoto=async file=>{
+  const header=new Uint8Array(await file.slice(0,12).arrayBuffer());
+  const startsWith=(signature,offset=0)=>signature.every((byte,index)=>header[offset+index]===byte);
+  let mimeType;
+  if(startsWith([0xff,0xd8]))mimeType='image/jpeg';
+  else if(startsWith([0x89,0x50,0x4e,0x47,0x0d,0x0a,0x1a,0x0a]))mimeType='image/png';
+  else if(startsWith([0x52,0x49,0x46,0x46])&&startsWith([0x57,0x45,0x42,0x50],8))mimeType='image/webp';
+  else throw new Error('Επίλεξε φωτογραφίες JPG, PNG ή WebP.');
+  return new Promise((resolve,reject)=>{
+    const reader=new FileReader();
+    reader.onerror=()=>reject(new Error('Δεν άνοιξε η φωτογραφία.'));
+    reader.onload=()=>resolve({filename:file.name,mimeType,data:String(reader.result).split(',',2)[1]});
+    reader.readAsDataURL(file);
+  });
+};
 
 export default function PosCashPaperSubmission({api,store,initial,onClose,onSubmitted}){
   const [files,setFiles]=useState([]),[status,setStatus]=useState(initial),[busy,setBusy]=useState(false),[error,setError]=useState('');
