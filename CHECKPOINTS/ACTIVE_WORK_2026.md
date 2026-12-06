@@ -1846,3 +1846,7 @@ Owner /root, branch feat/financial-slow-stock-20261201, issue #4414. Explicit ow
 ### 2026-12-05 · Σημείο 13 · Πρόσημο πιστωτικών στο CSV παραγγελιών
 
 Διόρθωση εξαγωγής για τα συνδεδεμένα πιστωτικά. [Checkpoint](CHANGES/2026-12-05-purchase-order-csv-credit-sign.md). Εκκρεμεί επαλήθευση στο LAB.
+
+### 05/12/2026 — Νο 30 · Προβολή αναλύσεων στον ιδιοκτήτη
+
+[Διόρθωση σημείου εισόδου και εκκρεμής επαλήθευση](CHANGES/2026-12-05-offers-advanced-owner-entry.md).
