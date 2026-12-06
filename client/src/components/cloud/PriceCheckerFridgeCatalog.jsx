@@ -19,6 +19,7 @@ function quantity(value) {
 }
 
 function pricePerUnit(row) {
+  if (row.price === null) return null;
   const amount = quantity(row.amount);
   const measure = measures[row.measure];
   if (!measure || !amount) return null;
@@ -55,6 +56,10 @@ export default function PriceCheckerFridgeCatalog({api, store}) {
   const [title, setTitle] = useState("Ψυγείο");
   const [barcode, setBarcode] = useState("");
   const [rows, setRows] = useState([]);
+  const [saved, setSaved] = useState([]);
+  const [catalog, setCatalog] = useState(null);
+  const [transfer, setTransfer] = useState(null);
+  const [note, setNote] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const preview = useRef(null);
@@ -62,14 +67,23 @@ export default function PriceCheckerFridgeCatalog({api, store}) {
   const barcodeInput = useRef(null);
   useEffect(() => () => running.current?.abort(), []);
 
+  const endpoint = `/api/price-checker/stores/${encodeURIComponent(store.id)}/fridges`;
+  useEffect(() => {
+    const controller = new AbortController();
+    api(endpoint, {signal: controller.signal}).then(result => {
+      if (!controller.signal.aborted) setSaved(current => [...new Map([...result.fridges, ...current].map(row => [row.id, row])).values()]);
+    }).catch(error => { if (!controller.signal.aborted) setError(error.message); });
+    return () => controller.abort();
+  }, [api, endpoint]);
   const lookup = (code, signal) => readStorePriceCheckerQuote(api, store.id, code, signal);
-  const ready = title.trim() && rows.length > 0 && rows.every(row => row.measure === "exempt" || pricePerUnit(row));
+  const ready = title.trim() && rows.length > 0 && rows.every(row => row.price !== null && (row.measure === "exempt" || pricePerUnit(row)));
 
   async function run(operation, onFinish) {
     if (running.current) return;
     const controller = new AbortController();
     running.current = controller;
     setError("");
+    setNote("");
     setBusy(true);
     try {
       await operation(controller.signal);
@@ -127,6 +141,74 @@ export default function PriceCheckerFridgeCatalog({api, store}) {
     setRows(current => current.map(row => row.barcode === code ? {...row, ...change} : row));
   }
 
+  function newCatalog() {
+    setCatalog(null);
+    setTransfer(null);
+    setRows([]);
+    setTitle("Ψυγείο");
+    setNote("");
+    setError("");
+  }
+
+  function openCatalog(selected) {
+    if (!selected) return;
+    run(async signal => {
+      const result = await api(endpoint, {signal});
+      const current = result.fridges.find(row => row.id === selected);
+      if (!current) throw Error("Ο τιμοκατάλογος δεν είναι διαθέσιμος.");
+      const quotes = await Promise.allSettled(current.items.map(item => lookup(item.barcode, signal)));
+      if (signal.aborted) return;
+      setSaved(result.fridges);
+      setCatalog(current);
+      setTitle(current.title);
+      setTransfer(null);
+      setRows(current.items.map((item, index) => {
+        const quote = quotes[index];
+        return quote.status === "fulfilled" ? {...item, ...quote.value} : {...item, name: item.barcode, price: null};
+      }));
+    });
+  }
+
+  function saveCatalog() {
+    run(async signal => {
+      const current = await api(catalog ? `${endpoint}/${encodeURIComponent(catalog.id)}` : endpoint, {
+        method: catalog ? "PUT" : "POST", signal,
+        body: JSON.stringify({title: title.trim(), items: rows.map(({barcode, amount, measure}) => ({barcode, amount, measure})),
+          ...(catalog ? {revision: catalog.revision} : {})})
+      });
+      if (signal.aborted) return;
+      setCatalog(current);
+      setSaved(prior => [current, ...prior.filter(row => row.id !== current.id)]);
+      setNote("Ο τιμοκατάλογος αποθηκεύτηκε.");
+    });
+  }
+
+  function createTransfer() {
+    run(async signal => {
+      const [{default: encoder}, data] = await Promise.all([
+        import("qrcode"), api(`${endpoint}/transfer`, {method: "POST", body: "{}", signal})
+      ]);
+      const url = new URL("/price-checker.html", location.origin);
+      url.hash = new URLSearchParams({"fridge-scan": data.token}).toString();
+      const svg = await encoder.toString(url.toString(), {type: "svg", width: 240, margin: 4, errorCorrectionLevel: "M"});
+      const qr = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
+      if (!signal.aborted) setTransfer({id: data.transferId, url: url.toString(), qr});
+    });
+  }
+
+  function receiveTransfer() {
+    run(async signal => {
+      const {codes} = await api(`${endpoint}/transfer/${encodeURIComponent(transfer.id)}`, {signal});
+      if (signal.aborted) return;
+      if (!codes) {
+        setNote("Περιμένει αποστολή από το κινητό.");
+        return;
+      }
+      await addCodes(codes, signal);
+      if (!signal.aborted) setTransfer(null);
+    });
+  }
+
   function preparePrint() {
     if (!ready || running.current) return;
     const printWindow = window.open("", "_blank");
@@ -157,6 +239,11 @@ export default function PriceCheckerFridgeCatalog({api, store}) {
 
   const pages = [rows.slice(0, 6), rows.slice(6)].filter(page => page.length);
   return <section className="price-checker-fridge" aria-label="Τιμοκατάλογος ψυγείου">
+    <label>Αποθηκευμένοι κατάλογοι <select value={catalog?.id ?? ""} disabled={busy} onChange={event => openCatalog(event.target.value)}>
+      <option value="" disabled>Επιλογή ψυγείου</option>
+      {saved.map(row => <option key={row.id} value={row.id}>{row.title}</option>)}
+    </select></label>{" "}
+    <button type="button" disabled={busy} onClick={newCatalog}>Νέος κατάλογος</button>
     <label>Όνομα ψυγείου <input value={title} maxLength={70} disabled={busy}
       onChange={event => setTitle(event.target.value)}/></label>
     <form onSubmit={submitBarcode}>
@@ -166,6 +253,14 @@ export default function PriceCheckerFridgeCatalog({api, store}) {
     </form>
     <label>Φωτογραφία με ορατά barcode <input type="file" accept="image/jpeg,image/png,image/webp"
       disabled={busy || rows.length >= limit} onChange={readPhoto}/></label>
+    <p><button type="button" disabled={busy || rows.length >= limit} onClick={createTransfer}>QR για κινητό</button></p>
+    {transfer && <div>
+      <img src={transfer.qr} alt="QR μεταφοράς barcode ψυγείου" width="240" height="240"/>
+      <p>Σκάναρε το QR και στείλε τα barcode από το κινητό μέσα σε 10 λεπτά.</p>
+      <a href={transfer.url} target="_blank" rel="noreferrer">Άνοιγμα σελίδας σάρωσης</a>{" "}
+      <button type="button" disabled={busy} onClick={receiveTransfer}>Λήψη barcode</button>
+    </div>}
+    {note && <p role="status">{note}</p>}
     {busy && <p role="status">Γίνεται έλεγχος προϊόντων και τιμών…</p>}
     {error && <p role="alert">{error}</p>}
     {rows.length > 0 && <>
@@ -192,7 +287,7 @@ export default function PriceCheckerFridgeCatalog({api, store}) {
           <table><thead><tr><th scope="col">Προϊόν</th><th scope="col">Τιμή</th><th scope="col">Ανά μονάδα</th></tr></thead>
             <tbody>{page.map(row => <tr key={row.barcode}>
               <td>{row.name}{row.measure !== "exempt" && quantity(row.amount) && row.measure && <small>{decimal.format(quantity(row.amount))} {row.measure}</small>}</td>
-              <td className="fridge-price">{euro.format(row.price)}</td>
+              <td className="fridge-price">{row.price === null ? "Τιμή μη διαθέσιμη" : euro.format(row.price)}</td>
               <td className="fridge-unit-price">{pricePerUnit(row) ?? (row.measure === "exempt" ? "" : "Προς έλεγχο")}</td>
             </tr>)}</tbody>
           </table>
@@ -200,6 +295,7 @@ export default function PriceCheckerFridgeCatalog({api, store}) {
         </section>)}
       </div>
       {!ready && <p>Συμπλήρωσε όνομα ψυγείου και στοιχεία μονάδας ή επιβεβαίωσε την εξαίρεση για κάθε είδος.</p>}
+      <button type="button" disabled={!title.trim() || busy} onClick={saveCatalog}>Αποθήκευση καταλόγου</button>{" "}
       <button type="button" disabled={!ready || busy} onClick={preparePrint}>Εκτύπωση ή PDF Α6</button>
     </>}
   </section>;

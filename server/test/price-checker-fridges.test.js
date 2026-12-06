@@ -1,0 +1,93 @@
+import {randomUUID} from "node:crypto";
+import assert from "node:assert/strict";
+import test from "node:test";
+import express from "express";
+import {PrismaClient} from "@prisma/client";
+import {registerPriceCheckerFridges} from "../src/services/price-checker-fridges.js";
+
+const wasm = process.env.MWS_FINANCIAL_PGLITE_MODULE;
+const native = (() => {
+  try {
+    const url = new URL(process.env.DATABASE_URL);
+    return ["localhost", "127.0.0.1", "postgres"].includes(url.hostname) && /test/i.test(url.pathname);
+  } catch { return false; }
+})();
+
+test("fridge catalog persists and isolates revisions, and QR accepts only its first bundle", {skip: !wasm && !native}, async () => {
+  let db, close;
+  if (wasm) {
+    const {PGlite} = await import(wasm);
+    const pg = new PGlite();
+    const statement = sql => sql.map((part, i) => i ? `$${i}${part}` : part).join("");
+    const adapt = client => ({
+      $executeRaw: (sql, ...args) => client.query(statement(sql), args),
+      $queryRaw: async (sql, ...args) => (await client.query(statement(sql), args)).rows,
+      $transaction: operation => client.transaction(tx => operation(adapt(tx)))
+    });
+    db = adapt(pg);
+    close = () => pg.close();
+  } else {
+    const admin = new PrismaClient();
+    const schema = "price_fridge_test_" + randomUUID().replaceAll("-", "");
+    await admin.$executeRawUnsafe(`CREATE SCHEMA "${schema}"`);
+    const url = new URL(process.env.DATABASE_URL);
+    url.searchParams.set("schema", schema);
+    db = new PrismaClient({datasourceUrl: url.toString()});
+    close = async () => {
+      await db.$disconnect();
+      await admin.$executeRawUnsafe(`DROP SCHEMA "${schema}" CASCADE`);
+      await admin.$disconnect();
+    };
+  }
+  const app = express();
+  app.use(express.json());
+  app.use("/stores/:storeId/fridges", (req, res, next) => {
+    const companyId = req.get("x-test-company");
+    if (!companyId) return res.sendStatus(401);
+    req.priceCheckerStore = {id: req.params.storeId, companyId};
+    next();
+  });
+  registerPriceCheckerFridges(app, db);
+  const listener = app.listen(0, "127.0.0.1");
+  await new Promise(resolve => listener.once("listening", resolve));
+  const request = (path, method = "GET", body, company = "alpha") => fetch(`http://127.0.0.1:${listener.address().port}${path}`, {
+    method, headers: {"content-type": "application/json", "x-test-company": company},
+    ...(body ? {body: JSON.stringify(body)} : {})
+  });
+  const base = "/stores/first/fridges";
+  const items = [{barcode: "0012345678905", measure: "ml", amount: "500"}];
+  try {
+    const created = await request(base, "POST", {title: "Ψυγείο ποτών", items});
+    assert.equal(created.status, 201);
+    const row = await created.json();
+    assert.deepEqual(row.items, items);
+    assert.equal(row.revision, 1);
+    assert.deepEqual(await (await request(base)).json(), {fridges: [row]});
+    assert.deepEqual(await (await request(base, "GET", undefined, "other")).json(), {fridges: []});
+    assert.deepEqual(await (await request("/stores/second/fridges")).json(), {fridges: []});
+    const update = {title: "Ψυγείο νερών", items, revision: 1};
+    assert.equal((await request(base + "/" + row.id, "PUT", update, "other")).status, 409);
+    const updated = await request(base + "/" + row.id, "PUT", update);
+    assert.equal((await updated.json()).revision, 2);
+    assert.equal((await request(base + "/" + row.id, "PUT", update)).status, 409);
+    assert.equal((await request(base, "POST", {title: "Διπλό", items: [...items, ...items]})).status, 400);
+    const issued = await request(base + "/transfer", "POST", {});
+    assert.equal(issued.status, 201);
+    const {token, transferId} = await issued.json();
+    const receive = base + "/transfer/" + transferId;
+    assert.deepEqual(await (await request(receive)).json(), {codes: null});
+    const codes = [items[0].barcode, "5201222667919"];
+    assert.equal((await request("/fridge-transfer", "POST", {token, codes}, "")).status, 204);
+    assert.equal((await request("/fridge-transfer", "POST", {token, codes}, "")).status, 204);
+    assert.equal((await request("/fridge-transfer", "POST", {token, codes: ["111111"]}, "")).status, 410);
+    assert.equal((await request(receive, "GET", undefined, "other")).status, 404);
+    assert.deepEqual(await (await request(receive)).json(), {codes});
+    await db.$executeRaw`UPDATE "PriceCheckerFridgeTransfer" SET "expiresAt" = NOW() - INTERVAL '1 second'`;
+    assert.equal((await request(receive)).status, 404);
+    assert.equal((await request("/fridge-transfer", "POST", {token, codes}, "")).status, 410);
+  } finally {
+    listener.closeAllConnections();
+    await new Promise(resolve => listener.close(resolve));
+    await close();
+  }
+});
