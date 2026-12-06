@@ -1,10 +1,26 @@
+## 06/12/2026 — Νέες ιδέες ν2 · prepared NEW labels / AWAITING CI, εγκατάσταση και LAB
+
+/root με labels_barcode, ίδια scopes4/5. Claim4538/main8481152/CI12005 δημοσιεύτηκε πριν τη διόρθωση της αναγνώρισης prepared NEW στις ετικέτες. Barcode01 με scoped persistence PASS/SKU100028984/stock0, καμία επανάληψη. Νέος αυστηρά scoped audit helper και πραγματικό posting-handler regression μαζί με προετοιμασία/capture/read: Node20+isolatedPG17,31/31PASS,0FAIL/0SKIP. Stock/retail/fiscal/permissions κανόνες παραμένουν ίδια. Hosted θετικές ετικέτες και existing match OPEN. [Μέρος22 — τεκμήρια και τρέχουσα συνέχεια](CHANGES/2026-12-06-new-ideas-v2-22-prepared-labels.md).
+
+## 06/12/2026 14:28 Europe/Athens — Νέες ιδέες ν2 · ένα CREDIT πρόχειρο / πριν barcode save
+
+/root, ίδιοscope4/5. Baseline4534/6702b8db/CI11999πρινμίαupload-submit. ΝέοLAB-V2-BC-20261206-01:ακριβέςφίλτρο0→1,NEW+1/net1€/gross1,13€,1σωστήφυσικήγραμμή,ίδιες3POSκινήσεις/MAIN6,90€/δικέςτουπληρωμές0€. Linebcc58416…μεκενόbarcode/stock0/retail0. Read-onlyέλεγχος9906120600025,ρητόNEW/retail2€/ΔΟΚΙΜΑΣΤΙΚΑ/ΕΙΔΗ13%. Δενπατήθηκεconfirm·επόμενομίααποθήκευσημετάδημοσίευσηbaseline. ΚανένασυνολικόPASS. [Μέρος21](CHANGES/2026-12-06-new-ideas-v2-21-barcode-save.md).
+
+## 06/12/2026 14:23 Europe/Athens — Νέες ιδέες ν2 · barcode baseline / NOT TESTED
+
+/root, ίδιος owner4/5. Νέα κανονική είσοδος LABPOS2 στο δικό μας POS57· καλάθι/ουρά0. Φρέσκο ίδιο POSshift22/11 11:51:23 με3 κινήσεις μετρητών συνολικά6,90€ και μηδενικές δικέςτου πληρωμές/έξοδα· BO58 μόνοMAIN συμφωνεί. Επόμενο ένα συνθετικό CREDIT upload01 χωρίς πληρωμή/stock. Καμία μεταβολή ακόμη, θετικό barcode/ετικέτες NOT TESTED. [Μέρος20 — αναγνωρισμένο επόμενο βήμα και όρια](CHANGES/2026-12-06-new-ideas-v2-20-barcode-lab.md).
+
 ## 06/12/2026 13:07 Europe/Athens — Νέες ιδέες ν2 · legacy συνεδρία / scoped LAB UI PASS
 
 /root, ίδια ανάθεση ετικετών και barcode. Runtime70ca0821 / PR4527, sourceCI11987, mainCI11988 και guard4772, ακριβής εγκατάσταση. Baseline PR4528 / main86268a03 πριν τη μία κανονική επιστροφή στο Super Admin. Στο LAB51/53 ο ανοικτός native διάλογος ετικετών αποσύρθηκε: μόνο μήνυμα επανεισόδου, open/modal0, εστίαση στο «Άνοιγμα Backoffice». Νέα LAB πρόσβαση δεν αναβίωσε την παλιά φόρμα. Το Enter έφερε φρέσκο σωστό LAB και επανάνοιξε το ίδιο τιμολόγιο/ετικέτες. MAIN6,90 € / count3 / κινήσεις3, ίδια4 INVOICED / net8,05 / gross9,98 και SKU LAB-NO21-COMPARE-01 stock2 με ίδιες τιμές. Καμία επιχειρησιακή ή οικονομική καταχώριση, αλλαγή δικαιωμάτων ή AI billing. Ενημερώθηκε το manual και αποθηκεύτηκε ελεγμένο μονοσέλιδο PDF. Μόνο η συγκεκριμένη ροή UI πέρασε· κεντρικό BACKOFFICE-SESSION-01 με ίδιο ιδιοκτήτη/OPEN, λοιποί ρόλοι, barcode persistence, θετική εκτύπωση και φυσικός Zebra OPEN. [Μέρος19 — baseline και πραγματικό αποτέλεσμα](CHANGES/2026-12-06-new-ideas-v2-19-session-installation.md).
 
+## 06/12/2026 — Daily Bite · Κεντρική κατανάλωση αποθέματος ανά επιλογή καφέ
+
+Η καρτέλα παρασκευής απέκτησε ορισμό ποσότητας για κάθε ήδη συνδεδεμένη επιλογή. Ο κατάλογος εμφανίζει και τα ενεργά υλικά αποθήκης Daily Bite και τα αναλώσιμα που χρησιμοποιούνται ήδη στις συνταγές. Πέρασε ο τοπικός έλεγχος 0/4/8 g. CI, εγκατάσταση και ενιαία πώληση LAB εκκρεμούν. [Καταγραφή](CHANGES/2026-12-06-daily-bite-modifier-stock-editor.md).
+
 ## 06/12/2026 — Price Checker · Εναλλαγή κάμερας
 
-[Δοκιμή Διαδόχου](CHANGES/2026-12-06-price-checker-camera.md).
+[Δοκιμή Διαδόχου](CHANGES/2026-12-06-price-checker-camera.md). [Κάδρο και ταχύτητα σάρωσης](CHANGES/2026-12-06-price-checker-responsive-scan.md).
 
 ## 06/12/2026 — Μαζική αρχειοθέτηση προχείρων myDATA
 
@@ -1866,6 +1882,10 @@ Owner /root, branch feat/financial-slow-stock-20261201, issue #4414. Explicit ow
 ### 06/12/2026 — Νο 30 · Κύλιση αναλύσεων προσφορών
 
 [Εξαγωγές ιδιοκτήτη και διόρθωση κύλισης](CHANGES/2026-12-06-offers-owner-scroll.md).
+
+## 06/12/2026 — Διάθεση Android Chat 0.1.23
+
+[Καταγραφή έκδοσης](CHANGES/2026-12-06-android-chat-023-publication.md).
 
 ### 06/12/2026 — Νο 7 · Κεντρική εγκατάσταση χειρογράφων POS
 
