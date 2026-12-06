@@ -122,8 +122,9 @@ import inventoryV2ImportRoutes from "./routes/inventory-v2-import.js";
 import inventoryV2AuditRoutes from "./routes/inventory-v2-audit.js";
 import posSaleActionsRoutes,{ensurePosSaleActionSchema} from "./routes/pos-sale-actions.js";
 import storePosCatalogRoutes from "./routes/store-pos-catalog.js";
-import storePosRoutes from "./routes/store-pos.js";
+import storePosRoutes,{readStorePriceCheckerQuote} from "./routes/store-pos.js";
 import priceCheckerRoutes from "./routes/price-checker.js";
+import {createPriceCheckerBackground} from "./services/price-checker-background.js";
 import paymentDeviceAttemptRoutes from "./routes/payment-device-attempts.js";
 import storeTableOrdersRoutes from "./routes/store-table-orders.js";
 import storePreparationRoutes from "./routes/store-preparation.js";
@@ -198,7 +199,7 @@ import { auth } from "./middleware/auth.js";
 import { commerceTenantGuard } from "./middleware/commerce-tenant-guard.js";
 import { requireOwnerProductAccess } from "./middleware/owner-product-access.js";
 import { productAuditCapture } from "./middleware/product-audit-capture.js";
-import { requireCompanyModule,requireCompanyOrStoreModule,requireOperationalModuleByPath,requireStoreModule } from "./middleware/module-access.js";
+import { companyModuleState,effectiveModuleEnabled,storeModuleOverride,requireCompanyModule,requireCompanyOrStoreModule,requireOperationalModuleByPath,requireStoreModule } from "./middleware/module-access.js";
 import { ensurePlatformSchema } from "./platform-bootstrap.js";
 import customerDemoRoutes from "./routes/customer-demo.js";
 import { blockPreparedDemoMutation } from "./middleware/customer-demo-preparation.js";
@@ -505,6 +506,14 @@ const purchaseCostAlertScheduler=createPurchaseCostAlertScheduler({
   send:({companyId,storeId,...message})=>createAutomaticReportSmtpTransport({companyId,storeId}).sendMail(message)
 });
 const weeklyStockAlarmScheduler=createWeeklyStockAlarmScheduler({db:prisma,work:backgroundDrain});
+const priceCheckerBackground=createPriceCheckerBackground({
+  db:prisma, work:backgroundDrain, readQuote:readStorePriceCheckerQuote,
+  enabled:async ({companyId,storeId})=>{
+    const state=await companyModuleState(companyId);
+    if(!state?.licenseAllowed)return false;
+    return effectiveModuleEnabled(state.activeModules.includes("PRICE_CHECKER"),await storeModuleOverride(storeId,"PRICE_CHECKER"));
+  }
+});
 const server=app.listen(process.env.PORT||8080,()=>{
   console.log(`MyWorkStation v0.22.0 on port ${process.env.PORT||8080}`);
   startPosInvoiceBackgroundWorker();
@@ -520,5 +529,6 @@ const server=app.listen(process.env.PORT||8080,()=>{
   purchaseCostAlertScheduler.start();
   monthlyInventoryCaptureScheduler.start();
   weeklyStockAlarmScheduler.start();
+  priceCheckerBackground.start();
 });
 shutdown.install(server);

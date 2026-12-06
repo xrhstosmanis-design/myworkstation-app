@@ -1,3 +1,4 @@
+import PriceCheckerFridgeMobile from "./components/cloud/PriceCheckerFridgeMobile.jsx";
 import React, {useEffect, useRef, useState} from "react";
 import {createRoot} from "react-dom/client";
 import {BrowserMultiFormatReader} from "@zxing/browser";
@@ -299,5 +300,7 @@ function PriceChecker() {
   </main>;
 }
 
-document.title = "MyWorkStation · Έλεγχος τιμής";
-createRoot(document.getElementById("root")).render(<PriceChecker/>);
+const fridgeTransfer = new URLSearchParams(location.hash.slice(1)).get("fridge-scan");
+if (fridgeTransfer !== null) history.replaceState(null, "", location.pathname + location.search);
+document.title = fridgeTransfer === null ? "MyWorkStation · Έλεγχος τιμής" : "MyWorkStation · Barcode ψυγείου";
+createRoot(document.getElementById("root")).render(fridgeTransfer === null ? <PriceChecker/> : <PriceCheckerFridgeMobile token={fridgeTransfer}/>);

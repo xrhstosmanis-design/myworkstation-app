@@ -1,0 +1,11 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {unitPriceRequirement as rule,calculateUnitPrice as price,labelStatus,commercialTerms} from './price-compliance-rules.js';
+const store={type:'MINI_MARKET',areaM2:50,sellsBakery:false};
+const item={packaged:true,salesChannel:'IN_STORE',legalCategory:'STANDARD',specialRulesReviewed:true,netQuantity:330,quantityUnit:'ml'};
+test('store boundaries',()=>{assert.equal(rule({...store,areaM2:49},item).status,'EXEMPT');assert.equal(rule(store,item).status,'REQUIRED');assert.equal(rule({...store,areaM2:49,sellsBakery:true},item).status,'REQUIRED');assert.equal(rule({type:'KIOSK'},item).status,'EXEMPT');assert.equal(rule({},item).status,'REVIEW');});
+test('packaged product exemptions',()=>{for(const [category,q] of [['ICE_CREAM',200],['CHOCOLATE',100]]){assert.equal(rule(store,{...item,legalCategory:category,netQuantity:q,quantityUnit:'g'}).status,'EXEMPT');assert.equal(rule(store,{...item,legalCategory:category,netQuantity:q+1,quantityUnit:'g'}).status,'REVIEW');}assert.equal(rule(store,{...item,netQuantity:50,customarilySoldByPiece:true}).status,'EXEMPT');assert.equal(rule(store,{...item,netQuantity:51,customarilySoldByPiece:true}).status,'REQUIRED');});
+test('unknowns fail to review',()=>{assert.equal(rule(store,{...item,netQuantity:null}).status,'REVIEW');assert.equal(rule(store,{...item,packaged:false}).status,'REVIEW');assert.equal(rule(store,{...item,salesChannel:'ONLINE'}).status,'REVIEW');});
+test('unit conversion',()=>{assert.deepEqual(price(100,330,'ml'),{cents:303,unit:'L'});assert.deepEqual(price(250,500,'g'),{cents:500,unit:'kg'});assert.equal(price(100,0,'g'),null);assert.equal(price(100,1,'toString'),null);});
+test('label changes invalidate confirmation',()=>{assert.equal(labelStatus('v2','v1','v1'),'PRINT_REQUIRED');assert.equal(labelStatus('v2','v2','v1'),'PLACEMENT_REQUIRED');assert.equal(labelStatus('v2','v2','v2'),'CONFIRMED');assert.equal(labelStatus(null,null,null),'REVIEW');});
+test('one time net price',()=>{assert.equal(commercialTerms.netCents,15000);assert.equal(commercialTerms.billing,'ONE_TIME');});

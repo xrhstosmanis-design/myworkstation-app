@@ -1,0 +1,50 @@
+.pos-price-checker {
+  position: relative;
+  font: 700 calc(12px * var(--pos-text-scale, 1)) Arial, sans-serif;
+  color: #15364f;
+}
+
+.mws-standard-pos .pos-flat-header .pos-price-checker button {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 44px;
+  padding: 0 7px;
+  border: 1px solid #9bbcad;
+  border-radius: 8px;
+  background: #fff;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.pos-price-checker button:focus-visible { outline: 3px solid #17815f; outline-offset: 1px; }
+.pos-price-checker button span { padding: 3px 6px; border-radius: 12px; background: #e8f2ef; }
+.mws-standard-pos .pos-flat-header .pos-price-checker button.pos-price-checker-pending {
+  border-color: #ad7416;
+  background: #fff1cd;
+  color: #643c00;
+}
+.pos-price-checker button.pos-price-checker-pending span { background: #f7d283; }
+
+.pos-price-checker-panel {
+  position: fixed;
+  inset: auto;
+  top: max(8px, min(var(--pos-price-checker-y), calc(100% - 230px)));
+  left: max(8px, min(var(--pos-price-checker-x), calc(100% - 270px)));
+  margin: 0;
+  color: #15364f;
+  font: inherit;
+  box-sizing: border-box;
+  width: min(258px, calc(100vw - 16px));
+  max-height: min(50dvh, 222px);
+  overflow: auto;
+  padding: 12px;
+  border: 1px solid #9bbcad;
+  border-radius: 8px;
+  background: #fff;
+  box-shadow: 0 4px 14px #15364f33;
+}
+
+.pos-price-checker-panel dl { display: grid; grid-template-columns: 1fr auto; gap: 8px; margin: 10px 0 0; }
+.pos-price-checker-panel dd { margin: 0; text-align: right; }
+.pos-price-checker-panel p { margin: 8px 0 0; }

@@ -69,20 +69,41 @@ const PANORMOU_VAT_PROFILES=new Map([
   ["63",{department:10,vatRate:0}]
 ]);
 
+// Drakou's confirmed Kiosk departments. The service row has a blank legacy
+// VAT code; its separate record ID must not become a fiscal VAT code.
+const DRAKOU_VAT_PROFILES=new Map([
+  ["12",{department:1,vatRate:0}],
+  ["14",{department:2,vatRate:0}],
+  ["45",{department:3,vatRate:0}],
+  ["21",{department:4,vatRate:6}],
+  ["42",{department:5,vatRate:13}],
+  ["15",{department:6,vatRate:24}],
+  ["",{department:7,vatRate:24}],
+  ["62",{department:8,vatRate:0}],
+  ["63",{department:9,vatRate:0}]
+]);
+
 export function resolveRbsCapDriverFiscalProfile({companyId,storeId,storeCompanyId,vatCode,department,vatRate}={}){
+  // Keep the tenant binding in private service configuration. The store's
+  // server-loaded owner must also match the authenticated company.
+  const drakouCompanyId=String(process.env.RBS_CAP_DRIVER_DRAKOU_COMPANY_ID??"").trim();
+  const drakouStoreId=String(process.env.RBS_CAP_DRIVER_DRAKOU_STORE_ID??"").trim();
+  const drakou=Boolean(drakouCompanyId&&drakouStoreId&&companyId===drakouCompanyId
+    &&storeId===drakouStoreId&&storeCompanyId===companyId);
   const acharnon=storeId==="cmw0pwyvo000uokg2jrjm1p0c"
     &&typeof companyId==="string"&&companyId.length>0&&companyId===storeCompanyId;
   const panormou=companyId==="cmwqvuxru001gs8g43mop69tt"&&storeId==="cmwqvuxrx001is8g4uqlyzwg2";
-  const profiles=panormou?PANORMOU_VAT_PROFILES:acharnon?ACHARNON_VAT_PROFILES
+  const profiles=drakou?DRAKOU_VAT_PROFILES:panormou?PANORMOU_VAT_PROFILES:acharnon?ACHARNON_VAT_PROFILES
     :companyId==="cmulmjjoa000oqlbfyi0h53ju"&&storeId==="cmulmjjoc000qqlbf2bn2ifj0"
       ?DIADOXOU_VAT_PROFILES:RBS_CAP_DRIVER_KIOSK_VAT_PROFILES;
   const code=String(vatCode??"").trim();
   // Panormou's imported catalogue omitted legacy IDs. A blank code can
   // resolve only by an exact, confirmed RBS department and VAT pair.
-  const profile=panormou&&!code
+  const profile=!drakou&&panormou&&!code
     ?[...profiles.values()].find(entry=>entry.department===Number(department)&&entry.vatRate===Number(vatRate)&&String(vatRate??"").trim()!=="")
     :profiles.get(code);
-  if(!profile||Number(department)!==profile.department||!Number.isFinite(Number(vatRate))||Math.abs(Number(vatRate)-profile.vatRate)>0.001)throw new Error("Kiosk VAT code, register department and VAT rate do not match the confirmed register profile");
+  const explicitVatRate=typeof vatRate==="number"||(typeof vatRate==="string"&&vatRate.trim()!=="");
+  if((drakou&&!explicitVatRate)||!profile||Number(department)!==profile.department||!Number.isFinite(Number(vatRate))||Math.abs(Number(vatRate)-profile.vatRate)>0.001)throw new Error("Kiosk VAT code, register department and VAT rate do not match the confirmed register profile");
   return profile;
 }
 
