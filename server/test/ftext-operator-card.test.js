@@ -39,6 +39,18 @@ test('only original cashier can decide after response, immutable decisions bind 
  await assert.rejects(recordFtextOperatorDecision(tx,row.id,scope,'cashier',{outcome:'NO'},{context}));
  assert.throws(()=>assertFtextOperatorCardApproved({...saved,resultHash:'e'.repeat(64)},settings));
  saved=structuredClone(row);await recordFtextOperatorDecision(tx,row.id,scope,'cashier',{outcome:'NO'},{context});assert.equal(ftextCashRequestView(saved).operatorConfirmationRequired,false);assert.throws(()=>assertFtextOperatorCardApproved(saved,settings));
+ assert.equal(ftextCashRequestView(saved).canCorrectCardDecline,true);
+ await assert.rejects(recordFtextOperatorDecision(tx,row.id,scope,'cashier',{outcome:'YES'},{context}));
+ await assert.rejects(recordFtextOperatorDecision(tx,row.id,scope,'foreign',{outcome:'YES',correctDecline:true},{context}));
+ const receipt=saved.result;
+ await recordFtextOperatorDecision(tx,row.id,scope,'cashier',{outcome:'YES',correctDecline:true},{context});
+ assert.equal(saved.checkoutJson.ftextCardDecision.corrects,'NO');
+ assert.deepEqual(saved.checkoutJson.ftextCardDecisionHistory.map(item=>item.outcome),['NO','YES']);
+ assert.deepEqual(saved.result,receipt);
+ assert.doesNotThrow(()=>assertFtextOperatorCardApproved(saved,settings));
+ const completedWrites=writes;
+ await recordFtextOperatorDecision(tx,row.id,scope,'cashier',{outcome:'YES',correctDecline:true},{context});
+ assert.equal(writes,completedWrites);
 });
 
 test('unknown NO uses only the original operator decision and current configuration; release never invents physical checks',async()=>{
