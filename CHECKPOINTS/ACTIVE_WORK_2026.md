@@ -1,6 +1,10 @@
-## 06/12/2026 — Διάθεση Android Chat 0.1.23
+## 06/12/2026 13:07 Europe/Athens — Νέες ιδέες ν2 · legacy συνεδρία / scoped LAB UI PASS
 
-[Καταγραφή έκδοσης](CHANGES/2026-12-06-android-chat-023-publication.md).
+/root, ίδια ανάθεση ετικετών και barcode. Runtime70ca0821 / PR4527, sourceCI11987, mainCI11988 και guard4772, ακριβής εγκατάσταση. Baseline PR4528 / main86268a03 πριν τη μία κανονική επιστροφή στο Super Admin. Στο LAB51/53 ο ανοικτός native διάλογος ετικετών αποσύρθηκε: μόνο μήνυμα επανεισόδου, open/modal0, εστίαση στο «Άνοιγμα Backoffice». Νέα LAB πρόσβαση δεν αναβίωσε την παλιά φόρμα. Το Enter έφερε φρέσκο σωστό LAB και επανάνοιξε το ίδιο τιμολόγιο/ετικέτες. MAIN6,90 € / count3 / κινήσεις3, ίδια4 INVOICED / net8,05 / gross9,98 και SKU LAB-NO21-COMPARE-01 stock2 με ίδιες τιμές. Καμία επιχειρησιακή ή οικονομική καταχώριση, αλλαγή δικαιωμάτων ή AI billing. Ενημερώθηκε το manual και αποθηκεύτηκε ελεγμένο μονοσέλιδο PDF. Μόνο η συγκεκριμένη ροή UI πέρασε· κεντρικό BACKOFFICE-SESSION-01 με ίδιο ιδιοκτήτη/OPEN, λοιποί ρόλοι, barcode persistence, θετική εκτύπωση και φυσικός Zebra OPEN. [Μέρος19 — baseline και πραγματικό αποτέλεσμα](CHANGES/2026-12-06-new-ideas-v2-19-session-installation.md).
+
+## 06/12/2026 — Price Checker · Εναλλαγή κάμερας
+
+[Δοκιμή Διαδόχου](CHANGES/2026-12-06-price-checker-camera.md).
 
 ## 06/12/2026 — Μαζική αρχειοθέτηση προχείρων myDATA
 
@@ -1858,3 +1862,11 @@ Owner /root, branch feat/financial-slow-stock-20261201, issue #4414. Explicit ow
 ### 05/12/2026 — Νο 30 · Προβολή αναλύσεων στον ιδιοκτήτη
 
 [Διόρθωση σημείου εισόδου και εκκρεμής επαλήθευση](CHANGES/2026-12-05-offers-advanced-owner-entry.md).
+
+### 06/12/2026 — Νο 30 · Κύλιση αναλύσεων προσφορών
+
+[Εξαγωγές ιδιοκτήτη και διόρθωση κύλισης](CHANGES/2026-12-06-offers-owner-scroll.md).
+
+## 06/12/2026 — Διάθεση Android Chat 0.1.23
+
+[Καταγραφή έκδοσης](CHANGES/2026-12-06-android-chat-023-publication.md).

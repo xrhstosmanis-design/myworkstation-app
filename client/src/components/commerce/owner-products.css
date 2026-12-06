@@ -1266,21 +1266,21 @@ body:has(.commerce-shell.window-maximized .owner-products-colorful) {
   overflow: hidden;
 }
 
-/* N45: bound Master separately, so a populated card cannot disappear below the window. */
-.commerce-shell:not(.window-minimized):has(.owner-products > .op-master-workspace) {
+/* Keep the master catalog and promotion report reachable inside the commercial window. */
+.commerce-shell:not(.window-minimized):has(.owner-products > :is(.op-master-workspace, .advanced-promotion-analytics)) {
   box-sizing: border-box;
   max-height: calc(100dvh - 28px);
   display: flex !important;
   flex-direction: column !important;
   overflow: hidden !important;
 }
-.commerce-shell.window-maximized:has(.owner-products > .op-master-workspace) {
+.commerce-shell.window-maximized:has(.owner-products > :is(.op-master-workspace, .advanced-promotion-analytics)) {
   height: 100dvh !important;
   max-height: 100dvh;
 }
-.commerce-shell:has(.owner-products > .op-master-workspace) > :is(.commerce-window-bar, .commerce-mode-switch) { flex: 0 0 auto; }
-.commerce-shell:has(.owner-products > .op-master-workspace) > div:has(> .kiosk-shell),
-.commerce-shell .kiosk-shell:has(> .owner-products > .op-master-workspace) {
+.commerce-shell:has(.owner-products > :is(.op-master-workspace, .advanced-promotion-analytics)) > :is(.commerce-window-bar, .commerce-mode-switch) { flex: 0 0 auto; }
+.commerce-shell:has(.owner-products > :is(.op-master-workspace, .advanced-promotion-analytics)) > div:has(> .kiosk-shell),
+.commerce-shell .kiosk-shell:has(> .owner-products > :is(.op-master-workspace, .advanced-promotion-analytics)) {
   flex: 1 1 0;
   min-height: 0;
   min-width: 0;
@@ -1288,11 +1288,11 @@ body:has(.commerce-shell.window-maximized .owner-products-colorful) {
   flex-direction: column;
   overflow: hidden;
 }
-.commerce-shell .kiosk-shell:has(> .owner-products > .op-master-workspace) {
+.commerce-shell .kiosk-shell:has(> .owner-products > :is(.op-master-workspace, .advanced-promotion-analytics)) {
   display: grid;
   grid-template-rows: minmax(0, 1fr);
 }
-.commerce-shell .kiosk-shell > .owner-products:has(> .op-master-workspace) {
+.commerce-shell .kiosk-shell > .owner-products:has(> :is(.op-master-workspace, .advanced-promotion-analytics)) {
   flex: 1 1 0;
   min-height: 0;
   min-width: 0;

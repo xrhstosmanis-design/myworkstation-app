@@ -2,6 +2,7 @@ import {greeceDateInput} from "../../shared/greece-time.mjs";
 
 import React,{useEffect,useMemo,useRef,useState} from "react";
 import {createBackofficeSessionBoundary,readBackofficeContext,watchBackofficeContext} from "./utils/backofficeSessionBoundary.mjs";
+import {commitBackofficeDocumentContext,invalidateBackofficeDocument} from "./utils/backofficeDocumentBoundary.mjs";
 import {n40ReadHeaders,n40PublishRead} from "../../shared/n40-read-trace.mjs";
 import {createRoot} from "react-dom/client";
 import {Users,CalendarDays,Building2,LayoutDashboard,LogOut,MessageCircle,Plus,Settings2,Edit3,Power,Palmtree,Printer,Send,UserRoundCheck} from "lucide-react";
@@ -43,8 +44,12 @@ function Login({onLogin}){
        return;
      }
      if(typeof d?.token!=="string"||!d.token.trim()||["undefined","null"].includes(d.token.trim())||typeof d?.user?.id!=="string"||!d.user.id.trim())throw new Error("Η σύνδεση δεν ολοκληρώθηκε. Δεν επιστράφηκε έγκυρη συνεδρία.");
-     localStorage.removeItem("supportContext");sessionStorage.removeItem("platformToken");
-     localStorage.setItem("token",d.token);localStorage.setItem("user",JSON.stringify(d.user));onLogin(d.user);
+     const replaced=commitBackofficeDocumentContext(()=>{
+       localStorage.removeItem("supportContext");sessionStorage.removeItem("platformToken");
+       localStorage.setItem("token",d.token);localStorage.setItem("user",JSON.stringify(d.user));
+     });
+     if(replaced){window.location.assign("/");return}
+     onLogin(d.user);
    }catch(x){setError(x.message)}
  };
  return <div className="login-shell"><form className="login-card" onSubmit={submit}><div className="mark">MW</div><h1>MyWorkStation</h1><p>Διαχείριση προσωπικού και βαρδιών</p><label>Τρόπος εισόδου<select value={loginMode} onChange={e=>{setLoginMode(e.target.value);setPassword("");setError("");setPlatformRequired(false)}}><option value="email">Ιδιοκτήτης · Email και κωδικός</option><option value="partner">Συνέταιρος · Email και κωδικός</option><option value="staff">Προσωπικό · Username και κωδικός</option><option value="pin">Προσωπικό · Username και PIN</option></select></label>{loginMode==="email"?<label>Email<input value={email} onChange={e=>setEmail(e.target.value)}/></label>:<label>{loginMode==="partner"?"Email συνέταιρου":"Username"}<input type={loginMode==="partner"?"email":"text"} value={username} autoComplete="username" onChange={e=>setUsername(e.target.value)}/></label>}<label>{loginMode==="pin"?"Προσωπικό PIN, 4–12 ψηφία":"Κωδικός"}<input type="password" inputMode={loginMode==="pin"?"numeric":undefined} pattern={loginMode==="pin"?"[0-9]{4,12}":undefined} minLength={loginMode==="pin"?4:undefined} maxLength={loginMode==="pin"?12:undefined} value={password} onChange={e=>setPassword(e.target.value)}/></label>{error&&<div className="error" role="alert">{error}</div>}{platformRequired&&<a href="https://myworkstation-app.onrender.com/platform-admin">Είσοδος Super Admin με 2FA</a>}<button>Σύνδεση</button></form></div>
@@ -55,7 +60,7 @@ function App(){
  const [sessionProblem,setSessionProblem]=useState("");
  const boundaryRef=useRef(null),mountedRef=useRef(true);
  const boundary=useMemo(()=>{
-   const next=createBackofficeSessionBoundary({readContext:()=>readBackofficeContext(localStorage),request:api,isCurrent:()=>boundaryRef.current===next,onInvalidated:reason=>{if(mountedRef.current)setSessionProblem(reason)}});
+   const next=createBackofficeSessionBoundary({readContext:()=>readBackofficeContext(localStorage),request:api,isCurrent:()=>boundaryRef.current===next,onInvalidated:reason=>{invalidateBackofficeDocument(reason);if(mountedRef.current)setSessionProblem(reason)}});
    return next;
  },[user]);
  boundaryRef.current=boundary;
@@ -90,8 +95,10 @@ function App(){
    const platformToken=sessionStorage.getItem("platformToken");
    try{await scopedApi("/api/platform/support-access/exit",{method:"POST",body:"{}"})}catch(error){console.warn("Support access exit audit failed",error)}
    if(!boundary.check())return;
-   if(platformToken)localStorage.setItem("token",platformToken);else localStorage.removeItem("token");
-   sessionStorage.removeItem("platformToken");localStorage.removeItem("supportContext");localStorage.removeItem("user");
+   commitBackofficeDocumentContext(()=>{
+     if(platformToken)localStorage.setItem("token",platformToken);else localStorage.removeItem("token");
+     sessionStorage.removeItem("platformToken");localStorage.removeItem("supportContext");localStorage.removeItem("user");
+   });
    window.location.href="/platform-admin";
  };
  const ownerDirectory=user?.role==="OWNER"&&!supportContext;
@@ -116,9 +123,11 @@ function App(){
      if(typeof result?.token!=="string"||!result.token.trim()||result.user?.id!==user.id||result.user?.company?.id!==companyId){
        throw new Error("Δεν επιβεβαιώθηκε η νέα επιχείρηση.");
      }
-     sessionStorage.setItem("ownerSelectedStoreId",storeId);
-     localStorage.setItem("token",result.token);
-     localStorage.setItem("user",JSON.stringify(result.user));
+     commitBackofficeDocumentContext(()=>{
+       sessionStorage.setItem("ownerSelectedStoreId",storeId);
+       localStorage.setItem("token",result.token);
+       localStorage.setItem("user",JSON.stringify(result.user));
+     });
      window.location.assign("/");
    }catch(error){
      if(ownerCompanySwitch.current===switchRequest&&boundary.check()){
@@ -166,10 +175,10 @@ function App(){
    setMetrics(null);setOwnerCompanies([]);setLoadError("");setOwnerSwitchError("");
    setSessionProblem("");setUser(next);
  };
- const logout=()=>{cancelOwnerCompanySwitch();localStorage.clear();setSessionProblem("");setUser(null)};
+ const logout=()=>{cancelOwnerCompanySwitch();if(commitBackofficeDocumentContext(()=>localStorage.clear())){window.location.assign("/");return}setSessionProblem("");setUser(null)};
  if(!user)return <Login onLogin={startSession}/>;
- if(sessionProblem)return <div className="login-shell"><section className="login-card" role="alert"><h1>Η προβολή Backoffice διακόπηκε</h1><p>{sessionProblem==="unauthorized"?"Η συνεδρία δεν είναι πλέον ενεργή.":"Η σύνδεση άλλαξε. Τα δεδομένα της προηγούμενης προβολής αποσύρθηκαν."}</p><p>Οι αυτόματες ανανεώσεις αυτής της προβολής σταμάτησαν. Άνοιξε ξανά το Backoffice ή συνδέσου με τον λογαριασμό που θέλεις.</p><button type="button" onClick={()=>window.location.assign("/")}>Άνοιγμα Backoffice</button><button type="button" onClick={()=>{setSessionProblem("");setUser(null)}}>Νέα σύνδεση</button></section></div>;
- if(user.staffAccess)return <BackofficeStaffWorkspace api={scopedApi} user={user} onLogout={()=>logoutBackofficeStaff({storage:localStorage,request:scopedApi,onLogout:()=>{setSessionProblem("");setUser(null)}})}/>;
+ if(sessionProblem)return <div className="login-shell"><section className="login-card" role="alert"><h1>Η προβολή Backoffice διακόπηκε</h1><p>{sessionProblem==="unauthorized"?"Η συνεδρία δεν είναι πλέον ενεργή.":"Η σύνδεση άλλαξε. Τα δεδομένα της προηγούμενης προβολής αποσύρθηκαν."}</p><p>Οι αυτόματες ανανεώσεις αυτής της προβολής σταμάτησαν. Άνοιξε ξανά το Backoffice ή συνδέσου με τον λογαριασμό που θέλεις.</p><button type="button" onClick={()=>window.location.assign("/")}>Άνοιγμα Backoffice</button><button type="button" onClick={()=>{if(document.documentElement.hasAttribute("data-backoffice-document-retired")){window.location.assign("/");return}setSessionProblem("");setUser(null)}}>Νέα σύνδεση</button></section></div>;
+ if(user.staffAccess)return <BackofficeStaffWorkspace api={scopedApi} user={user} onLogout={()=>logoutBackofficeStaff({storage:localStorage,request:scopedApi,commit:callback=>{if(commitBackofficeDocumentContext(callback))window.location.assign("/")},onLogout:()=>{setSessionProblem("");setUser(null)}})}/>;
  return <BackofficeShell className={ownerDirectory?"owner-backoffice":""} companyName={companyName} title={({"staff-access":"Χειριστές και δικαιώματα",dashboard:"Αρχική",workforce:"Προσωπικό & Πρόγραμμα",stores:"Καταστήματα",chat:"Chat καταστημάτων"})[page]} subtitle={supportContext?`ΠΡΟΣΒΑΣΗ SUPER ADMIN · ${supportContext.companyName}${supportContext.storeName?` · ${supportContext.storeName}`:""}`:`Καλώς ήρθες, ${user.fullName}`} navigation={<nav><Nav active={page==="dashboard"} onClick={()=>navigate("dashboard")} icon={<LayoutDashboard/>}>Αρχική</Nav><Nav active={page==="workforce"} onClick={()=>navigate("workforce")} icon={<Users/>}>Προσωπικό & Πρόγραμμα</Nav><Nav active={page==="stores"} onClick={()=>navigate("stores")} icon={<Building2/>}>Καταστήματα</Nav>{activeModules.includes("STORE_CHAT")&&<Nav active={page==="chat"} onClick={()=>navigate("chat")} icon={<MessageCircle/>}>Chat</Nav>}</nav>} footer={<>{supportContext&&<button className="logout" onClick={returnToPlatform}><LogOut/>Επιστροφή στο Super Admin</button>}{!supportContext&&<button className="logout" onClick={logout}><LogOut/>Έξοδος</button>}</>}> {loadError&&<div role="alert" className="notice">Η φόρτωση διακόπηκε: {loadError} <button type="button" onClick={()=>load().catch(error=>setLoadError(error.message||"Η φόρτωση απέτυχε."))}>Δοκίμασε ξανά</button></div>}
  {ownerSwitchError&&<div role="alert" className="notice">{ownerSwitchError}</div>}
  {page==="dashboard"&&<>{ownerDirectory&&<OwnerStoreDirectory companies={ownerCompanies} switching={switchingOwnerCompany} onSelect={selectOwnerStore}/>}<div className="cards"><Card t="Καταστήματα" v={stats?.stores||0}/><Card t="Ενεργοί εργαζόμενοι" v={stats?.employees||0}/><Card t="Έκτακτοι" v={stats?.temporary||0}/><Card t="Ακάλυπτες βάρδιες" v={stats?.uncovered||0}/></div><section className="panel"><h2>MyWorkStation v0.6</h2><p>Smart Shift Engine 2.0 με κανόνες ανάπαυσης, όρια ωρών και δείκτη ποιότητας.</p><div className="notice">Η μηχανή εξηγεί τις αναθέσεις, αποφεύγει πρωινή μετά από νύχτα και περιορίζει τη χρήση έκτακτων.</div></section></>}

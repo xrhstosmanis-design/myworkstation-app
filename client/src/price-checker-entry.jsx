@@ -8,7 +8,10 @@ const storageKey = "mws:price-checker:credential";
 const money = new Intl.NumberFormat("el-GR", {style: "currency", currency: "EUR"});
 const formats = [BarcodeFormat.EAN_13, BarcodeFormat.EAN_8, BarcodeFormat.UPC_A,
   BarcodeFormat.UPC_E, BarcodeFormat.CODE_128, BarcodeFormat.ITF];
-const hints = new Map([[DecodeHintType.POSSIBLE_FORMATS, formats]]);
+const hints = new Map([
+  [DecodeHintType.POSSIBLE_FORMATS, formats],
+  [DecodeHintType.TRY_HARDER, true]
+]);
 const fallback = "Ρώτησε στο ταμείο";
 
 async function request(path, {credential, body, signal} = {}) {
@@ -42,10 +45,14 @@ function PriceChecker() {
   const [connectionError, setConnectionError] = useState("");
   const [cameraError, setCameraError] = useState("");
   const [cameraAttempt, setCameraAttempt] = useState(0);
+  const [cameraFacing, setCameraFacing] = useState(null);
+  const [activeFacing, setActiveFacing] = useState(null);
+  const [manualBarcode, setManualBarcode] = useState("");
   const [reading, setReading] = useState(null);
   const video = useRef(null);
   const clearTimer = useRef(null);
   const lookup = useRef(null);
+  const scanBarcode = useRef(null);
 
   useEffect(() => {
     if (!pairing) return;
@@ -119,6 +126,7 @@ function PriceChecker() {
     let previousBarcode;
     let lastSeen = 0;
     setCameraError("");
+    setActiveFacing(null);
     setReading(null);
 
     async function scan(barcode) {
@@ -147,10 +155,20 @@ function PriceChecker() {
       }
     }
 
+    scanBarcode.current = scan;
+
     async function startCamera() {
       try {
-        stream = await navigator.mediaDevices.getUserMedia({video: {facingMode: {ideal: "environment"}}, audio: false});
+        stream = await navigator.mediaDevices.getUserMedia({
+          video: {
+            facingMode: cameraFacing ? {exact: cameraFacing} : {ideal: "environment"},
+            width: {ideal: 1280},
+            height: {ideal: 720}
+          },
+          audio: false
+        });
         if (!running) return stream.getTracks().forEach(track => track.stop());
+        setActiveFacing(stream.getVideoTracks()[0]?.getSettings?.().facingMode || null);
         controls = await new BrowserMultiFormatReader(hints, {delayBetweenScanSuccess: 250})
           .decodeFromStream(stream, video.current, result => {
             if (!running || !result) return;
@@ -164,19 +182,25 @@ function PriceChecker() {
           });
         if (!running) controls.stop();
       } catch {
-        if (running) setCameraError("Η κάμερα δεν είναι διαθέσιμη. " + fallback);
+        stream?.getTracks().forEach(track => track.stop());
+        if (running) setCameraError(cameraFacing === "user"
+          ? "Η μπροστινή κάμερα δεν άνοιξε."
+          : "Η πίσω κάμερα δεν άνοιξε.");
       }
     }
 
     startCamera();
     return () => {
       running = false;
+      scanBarcode.current = null;
       controls?.stop();
       stream?.getTracks().forEach(track => track.stop());
       lookup.current?.abort();
       clearTimeout(clearTimer.current);
     };
-  }, [deviceToken, ready, cameraAttempt]);
+  }, [deviceToken, ready, cameraAttempt, cameraFacing]);
+
+  const nextFacing = (activeFacing || cameraFacing) === "user" ? "environment" : "user";
 
   return <main className="price-checker">
     <header>
@@ -190,10 +214,29 @@ function PriceChecker() {
       <div className="checker-viewfinder" hidden={Boolean(cameraError)}>
         <video ref={video} muted autoPlay playsInline aria-label="Κάμερα barcode"/>
       </div>
+      <button type="button" onClick={() => {
+        setCameraFacing(nextFacing);
+        setCameraAttempt(value => value + 1);
+      }}>
+        {nextFacing === "user" ? "Μπροστινή κάμερα" : "Πίσω κάμερα"}
+      </button>
       {(cameraError || connectionError) && <div role="status">
         <p>{cameraError || connectionError}</p>
         {cameraError && <button type="button" onClick={() => setCameraAttempt(value => value + 1)}>Άνοιγμα κάμερας</button>}
       </div>}
+      <form className="checker-manual" onSubmit={event => {
+        event.preventDefault();
+        const barcode = manualBarcode.trim();
+        if (/^\d{6,18}$/.test(barcode)) scanBarcode.current?.(barcode);
+      }}>
+        <label htmlFor="checker-barcode">Barcode προϊόντος</label>
+        <div>
+          <input id="checker-barcode" inputMode="numeric" autoComplete="off" required
+            pattern="[0-9]{6,18}" maxLength={18} value={manualBarcode}
+            onChange={event => setManualBarcode(event.target.value)} />
+          <button type="submit">Έλεγχος τιμής</button>
+        </div>
+      </form>
       <section className="checker-result" aria-live="polite">
         {reading?.type === "loading" && <p>Έλεγχος τιμής…</p>}
         {reading?.type === "error" && <p>{reading.text}</p>}
