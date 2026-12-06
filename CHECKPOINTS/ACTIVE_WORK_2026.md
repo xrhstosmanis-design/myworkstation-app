@@ -1,3 +1,7 @@
+## 06/12/2026 14:28 Europe/Athens — Νέες ιδέες ν2 · ένα CREDIT πρόχειρο / πριν barcode save
+
+/root, ίδιοscope4/5. Baseline4534/6702b8db/CI11999πρινμίαupload-submit. ΝέοLAB-V2-BC-20261206-01:ακριβέςφίλτρο0→1,NEW+1/net1€/gross1,13€,1σωστήφυσικήγραμμή,ίδιες3POSκινήσεις/MAIN6,90€/δικέςτουπληρωμές0€. Linebcc58416…μεκενόbarcode/stock0/retail0. Read-onlyέλεγχος9906120600025,ρητόNEW/retail2€/ΔΟΚΙΜΑΣΤΙΚΑ/ΕΙΔΗ13%. Δενπατήθηκεconfirm·επόμενομίααποθήκευσημετάδημοσίευσηbaseline. ΚανένασυνολικόPASS. [Μέρος21](CHANGES/2026-12-06-new-ideas-v2-21-barcode-save.md).
+
 ## 06/12/2026 14:23 Europe/Athens — Νέες ιδέες ν2 · barcode baseline / NOT TESTED
 
 /root, ίδιος owner4/5. Νέα κανονική είσοδος LABPOS2 στο δικό μας POS57· καλάθι/ουρά0. Φρέσκο ίδιο POSshift22/11 11:51:23 με3 κινήσεις μετρητών συνολικά6,90€ και μηδενικές δικέςτου πληρωμές/έξοδα· BO58 μόνοMAIN συμφωνεί. Επόμενο ένα συνθετικό CREDIT upload01 χωρίς πληρωμή/stock. Καμία μεταβολή ακόμη, θετικό barcode/ετικέτες NOT TESTED. [Μέρος20 — αναγνωρισμένο επόμενο βήμα και όρια](CHANGES/2026-12-06-new-ideas-v2-20-barcode-lab.md).
