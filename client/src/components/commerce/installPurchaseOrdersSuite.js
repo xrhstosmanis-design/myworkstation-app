@@ -62,7 +62,7 @@ function bindNative(strip,hub,custom){
   // Capture departures on this strip instead of binding a one-time button list.
   strip.addEventListener("click",event=>{
     const button=event.target.closest?.("button");
-    if(button&&button!==custom&&strip.contains(button))deactivate(hub,custom);
+    if(button&&!button.disabled&&button!==custom&&strip.contains(button))deactivate(hub,custom);
   },true);
 }
 function header(){if(posContext)return `<div class="po-title"><h2>Τιμολόγια / Παραλαβές</h2>${staffCan("invoices.read")?'<button type="button" data-po-deposits>Εγγυοδοσίες</button>':""}${staffCan("invoices.value-only")?'<button type="button" data-po-value-invoice>Τιμολόγιο μόνο με αξίες</button>':""}<button data-po-refresh ${state.loading?"disabled":""}>↻ Ανανέωση</button><small data-po-refresh-status role="status">${refreshStatus()}</small></div>`;return `<div class="po-title"><div><h2>Παραγγελίες και Αγορές</h2><p>Πλήρης ροή παραγγελίας, γραμμών, markup, λιανικής και barcodes πάνω στα πραγματικά δεδομένα MyWorkStation.</p></div><div><button data-po-refresh ${state.loading?"disabled":""} aria-busy="${state.loading}">${state.loading?"Ανανέωση…":"↻ Ανανέωση"}</button><small data-po-refresh-status role="status" style="display:block;margin-top:4px">${refreshStatus()}</small></div></div><div class="po-tabs"><button data-po-tab="orders" class="${state.tab==="orders"?"active":""}">▤ Παραγγελίες</button><button data-po-tab="proposal" class="${state.tab==="proposal"?"active":""}">✣ Πρόταση παραγγελίας</button>${allowed()?'<button type="button" data-po-deposits>Εγγυοδοσίες</button>':""}<button data-po-tab="alarm" class="${state.tab==="alarm"?"active":""}">ⓘ alarm Stock</button></div>`}

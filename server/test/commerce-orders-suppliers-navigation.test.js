@@ -67,6 +67,14 @@ for(const role of ['OWNER','SUPER_ADMIN'])test(`actual ${role} Orders and later-
       assert.equal(hub.querySelector('.supplier-control-suite').classList.contains('po-native-hidden'),false);
     }
     orders.click();await settle();
+    // Disabled controls can contain icons that dispatch a bubbling click. They
+    // must not retire the current view when their own action cannot run.
+    const disabled=document.createElement('button');disabled.disabled=true;
+    disabled.innerHTML='<span>Unavailable feature</span>';strip.append(disabled);
+    const beforeDisabled=calls.length;disabled.firstElementChild.click();await settle();
+    expectOnly('.purchase-orders-suite');assert.equal(calls.length,beforeDisabled);
+    strip.dispatchEvent(new window.MouseEvent('click',{bubbles:true}));await settle();
+    expectOnly('.purchase-orders-suite');assert.equal(calls.length,beforeDisabled);
     // A native opener added after both installers must also retire Orders.
     const late=document.createElement('button');late.textContent='Late native control';strip.append(late);
     late.click();await settle();assert.equal(visible('.purchase-orders-suite'),false);

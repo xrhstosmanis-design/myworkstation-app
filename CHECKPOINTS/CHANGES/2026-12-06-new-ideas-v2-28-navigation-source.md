@@ -17,3 +17,9 @@ Batches:26 PASS/0 FAIL/0 SKIP για νέα πλοήγηση, refresh, visibilit
 ## Κατάσταση
 
 Local τεχνικοί έλεγχοι PASS. Full source/main CI, κανονικό exact guarded release και hosted read-only LAB acceptance εκκρεμούν. Δεν δίνεται ακόμη functional PASS ούτε αλλάζει το manual/PDF. Τα ήδη τιμολογημένα01/02 και τα προηγούμενα scoped labels PASS δεν επαναλαμβάνονται. Η τελική δοκιμή θα είναι μόνο πλοήγηση Suppliers→Orders→Suppliers σε φρέσκια σωστή LAB σύνδεση, με before/after ίδιων στοιχείων και χωρίς ανάγκη reload. Άλλες επτά εργασίες/φυσικός εκτυπωτής παραμένουν χωριστές.
+
+## Προστασία απενεργοποιημένου κουμπιού στο ίδιο bounded fix
+
+Κατά τον έλεγχο της capture αποχώρησης εντοπίστηκε ότι nested icon σε disabled button μπορεί να στείλει bubbling click, ενώ ο native handler δεν εκτελείται. Το ίδιο πραγματικό integration απέτυχε και για τους δύο ρόλους όταν προστέθηκε η assertion διατήρησης του PO panel. Προστέθηκε μόνο έλεγχος !button.disabled στην ίδια συνθήκη αποχώρησης. Disabled nested click και κενό strip click τώρα κρατούν τον τρέχοντα πίνακα χωρίς αίτηση. Το επόμενο ενεργό late button συνεχίζει να αποχωρεί κανονικά.
+
+Final targeted navigation/refresh:10 PASS/0 FAIL/0 SKIP με Node20. Το αρχικό be32c449/PR CI12034/run47666659160 είναι superseded από αυτή την οριοθετημένη προστασία, όχι αποδοχή της τελικής έκδοσης. Χρειάζεται το CI του τελικού head, main και exact install πριν LAB. Τα προηγούμενα local batches είναι τεκμήρια των αναφερόμενων εκτελέσεων, όχι δήλωση πλήρους hosted PASS.
