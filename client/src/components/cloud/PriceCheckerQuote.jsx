@@ -1,4 +1,5 @@
 import React, {useCallback, useEffect, useRef, useState} from "react";
+import PriceCheckerShelfBatch from "./PriceCheckerShelfBatch.jsx";
 import PriceCheckerShelfLabelActions from "./PriceCheckerShelfLabelActions.jsx";
 
 const euro = new Intl.NumberFormat("el-GR", {style: "currency", currency: "EUR"});
@@ -156,6 +157,10 @@ export default function PriceCheckerQuote({api, storeId}) {
             aria-label={`Αφαίρεση ${row.name ?? row.barcode} από την παρακολούθηση`}>Αφαίρεση</button></td>
         </tr>)}</tbody>
       </table>}
+      <PriceCheckerShelfBatch api={api} endpoint={shelfEndpoint} checks={checks} onPrepared={updated => {
+        const byBarcode = new Map(updated.map(row => [row.barcode, row]));
+        setChecks(current => current.map(row => byBarcode.get(row.barcode) ?? row));
+      }}/>
       {labelRow && <PriceCheckerShelfLabelActions key={labelCode} api={api} endpoint={shelfEndpoint} row={labelRow}
         onChange={updated => setChecks(current => current.map(item => item.barcode === updated.barcode ? updated : item))}
         onClose={() => setLabelCode(null)}/>}

@@ -123,7 +123,9 @@ test("saved fridges, one-time QR and shelf price changes stay scoped to the stor
     assert.equal((await (await request(shelf)).json()).checks[0].backgroundStatus, "PRINT_REQUIRED");
     const labelPath = `${shelf}/${observation.barcode}`;
     assert.equal((await request(labelPath + "/print", "POST", {})).status, 400);
-    const prepared = await (await request(labelPath + "/print", "POST", {unit: "ml", quantity: 500})).json();
+    const preparedResponse = await request(labelPath + "/print", "POST", {unit: "ml", quantity: 500});
+    const prepared = await preparedResponse.json();
+    assert.equal(preparedResponse.status, 200, JSON.stringify(prepared));
     assert.deepEqual(prepared.label.unitPrice, {price: 3, unit: "L"});
     assert.equal(prepared.label.uniformPriceText, true);
     assert.equal(prepared.check.status, "PRINT_REQUIRED");
@@ -140,6 +142,34 @@ test("saved fridges, one-time QR and shelf price changes stay scoped to the stor
     assert.equal(result.status, "MATCH");
     assert.ok(result.placedAt);
     assert.equal(result.printId, null);
+    const secondCode = "5201222667919";
+    await request(shelf, "PUT", {...observation, cents: 150});
+    await request(shelf, "PUT", {barcode: secondCode, cents: 200});
+    const batch = {items: [
+      {barcode: observation.barcode, measurement: {unit: "ml", quantity: 500}, expectedCents: 200},
+      {barcode: secondCode, measurement: {exempt: true}, expectedCents: 200}
+    ]};
+    const batchPath = shelf + "/print-batch";
+    assert.equal((await request(batchPath, "POST", batch)).status, 409);
+    const rolledBack = (await (await request(shelf)).json()).checks.find(row => row.barcode === observation.barcode);
+    assert.equal(rolledBack.printId, null);
+    await request(shelf, "PUT", {barcode: secondCode, cents: 125});
+    assert.equal((await request(batchPath, "POST", {items: [...batch.items, batch.items[0]]})).status, 400);
+    const stale = {items: [batch.items[0], {...batch.items[1], expectedCents: 150}]};
+    assert.equal((await request(batchPath, "POST", stale)).status, 409);
+    const written = await request(batchPath, "POST", batch);
+    assert.equal(written.status, 200);
+    const labels = await written.json();
+    assert.deepEqual(labels.labels.map(row => row.barcode), [observation.barcode, secondCode]);
+    assert.deepEqual(labels.labels.map(row => row.unitPrice), [{price: 4, unit: "L"}, null]);
+    assert.notEqual(labels.checks[0].printId, labels.checks[1].printId);
+    assert.deepEqual(labels.checks.map(row => row.status), ["PRINT_REQUIRED", "PRINT_REQUIRED"]);
+    const placed = await request(labelPath + "/placed", "POST", {barcode: observation.barcode, printId: labels.checks[0].printId});
+    assert.equal(placed.status, 200);
+    const independentlyPending = (await (await request(shelf)).json()).checks.find(row => row.barcode === secondCode);
+    assert.equal(independentlyPending.status, "PRINT_REQUIRED");
+    assert.equal(independentlyPending.printId, labels.checks[1].printId);
+    await request(`${shelf}/${secondCode}`, "DELETE");
     activeQuote = null;
     assert.equal((await (await request(shelf)).json()).checks[0].status, "REVIEW");
     assert.equal((await request(`${shelf}/${observation.barcode}`, "DELETE")).status, 204);
