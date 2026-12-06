@@ -1,6 +1,10 @@
-## 2026-12-06T18:32+02:00 — Price Compliance #4546 · προετοιμασία ενιαίου Price Checker
+## 2026-12-06T18:37+02:00 — #4546 · Έλεγχος τιμής στο BackOffice
 
-Owner `/root`, branch `feature/price-compliance-4546`, draft PR #4547. Πεδίο: έλεγχος τιμής POS και ετικετών, τιμοκατάλογος ψυγείου από φωτογραφία ή QR/σάρωση barcode και επίσημος κανονισμός στην υπάρχουσα ενότητα. Οι διορθώσεις κάμερας του #4543 και οι υπάρχουσες ροές εκτύπωσης διατηρούνται. Αρχικοί κανόνες: έξι τοπικές δοκιμές επιτυχείς. Εκκρεμούν κοινή δημοσίευση της ανάληψης στο main, υλοποίηση στο BackOffice και τελική δοκιμή LAB. [Πεδίο και κριτήρια](CHANGES/2026-12-06-price-compliance-module.md).
+Στο υπάρχον Price Checker προστέθηκε ανάγνωση ενεργής τιμής POS και σύγκριση με την τιμή του καρτελακίου, καθώς και σύνδεσμος ΔΙ.Ε.Π.Π.Υ. Τοπικό HTTP και frontend build PASS. Κεντρικό CI, εγκατάσταση και ενιαία αποδοχή LAB εκκρεμούν. [Καταγραφή πρώτου σκέλους](CHANGES/2026-12-06-price-checker-backoffice-quote.md).
+
+## 2026-12-06T18:32+02:00 — #4546 · Ενιαίο Price Checker · ASSIGNED /root
+
+Συνέχεια #4547 στον κλάδο `feature/price-compliance-4546`. Στο υπάρχον BackOffice → Price Checker μπαίνουν έλεγχος τιμής POS και καρτελακίων, κατάλογος ψυγείου από φωτογραφία ή QR/σάρωση barcode και ο επίσημος κανονισμός. Υφιστάμενη σάρωση και εκτύπωση επαναχρησιμοποιούνται. Έξι τοπικές δοκιμές των αρχικών κανόνων επιτυχείς. Ενσωμάτωση, εγκατάσταση και LAB εκκρεμούν. [Πεδίο και κριτήρια](CHANGES/2026-12-06-price-compliance-4546-claim.md).
 
 ## 2026-12-06T17:16+02:00 — Νέες ιδέες ν2 · διόρθωση εναλλαγής πινάκων ASSIGNED
 
@@ -32,7 +36,7 @@ Owner `/root`, branch `feature/price-compliance-4546`, draft PR #4547. Πεδί�
 
 ## 06/12/2026 — Price Checker · Εναλλαγή κάμερας
 
-[Δοκιμή Διαδόχου](CHANGES/2026-12-06-price-checker-camera.md). [Κάδρο και ταχύτητα σάρωσης](CHANGES/2026-12-06-price-checker-responsive-scan.md).
+[Δοκιμή Διαδόχου](CHANGES/2026-12-06-price-checker-camera.md). [Κάδρο και ταχύτητα σάρωσης](CHANGES/2026-12-06-price-checker-responsive-scan.md). [Ορατή τιμή και μπροστινή κάμερα](CHANGES/2026-12-06-price-checker-visible-result.md).
 
 ## 06/12/2026 — Μαζική αρχειοθέτηση προχείρων myDATA
 
@@ -1902,3 +1906,7 @@ Owner /root, branch feat/financial-slow-stock-20261201, issue #4414. Explicit ow
 ## 06/12/2026 — Νο 14 / Επιλογή προμηθευτή πριν τον υπολογισμό στο POS / AWAITING CI
 
 [Καταγραφή και δοκιμές](CHANGES/2026-12-06-pos-proposal-select-supplier.md).
+
+### 06/12/2026 — Νο 7 · Κεντρική εγκατάσταση χειρογράφων POS
+
+[Έλεγχος σχήματος και κριτήρια αποδοχής](CHANGES/2026-12-06-no7-pos-cash-papers-central-schema.md). LAB NOT TESTED.

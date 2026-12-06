@@ -1,5 +1,7 @@
 import React, {useEffect, useRef, useState} from "react";
 
+import PriceCheckerQuote from "./PriceCheckerQuote.jsx";
+
 const statusNames = {ONLINE: "Συνδεδεμένο", OFFLINE: "Εκτός σύνδεσης", PAIRING: "Περιμένει σύνδεση"};
 
 export default function PriceCheckerDevices({api, store, onClose}) {
@@ -104,6 +106,8 @@ export default function PriceCheckerDevices({api, store, onClose}) {
     <h3>Price Checker · {store.name}</h3>
     {error && <p role="alert">{error}</p>}
     {loaded && <>
+      <PriceCheckerQuote key={store.id} api={api} storeId={store.id}/>
+      <h4>Συνδεδεμένες συσκευές</h4>
       <p>{devices.length} από {maximum} tablet</p>
       {devices.length > 0 && <ul>
         {devices.map(device => <li key={device.id}>
