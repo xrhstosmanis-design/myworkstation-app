@@ -1,3 +1,7 @@
+## 06/12/2026 — Δράκου · προφίλ RBS · ASSIGNED πριν από source
+
+/root, `fix/drakou-rbs-profile-20261206`. Διόρθωση του ειδικού runtime profile RBS και απομονωμένοι έλεγχοι αντιστοίχισης. Αρχεία: `server/src/rbs-capdriver-v1.js`, νέο `server/test/rbs-capdriver-drakou-profile.test.js`. Η εισαγωγή καταλόγου #3751 και άλλες αναθέσεις διατηρούνται. Source/CI/εγκατάσταση/φυσική δοκιμή NOT TESTED. [Πεδίο και κριτήρια](CHANGES/2026-12-06-drakou-rbs-fiscal-profile.md).
+
 ## 06/12/2026 — Νέες ιδέες ν2 · POS02 ενεργοποιήθηκε / προσωπικήείσοδοςpending
 
 /root,ίδιαcashανάθεση. Μετά4556green12084/mainf40fκαιρητήέγκριση:μίαΝέοlink/κανονικήενεργοποίησηLAB-POS-02/tab19,θετικόbinding. SecureLABPOS2loginεπέστρεψεsubmission_failed/παλιόtab19έκλεισε·κανονικήfreshverification24δείχνεισωστόbindingLABPOS2/POS02καιφόρμαPIN,όχιθετικήoperatorσυνεδρία. [Μέρος35](CHANGES/2026-12-06-new-ideas-v2-35-pos02-login.md). Καμίαinitial3€/pairedtransfer·μόνηχρηματικήπράξηFUND01στοΜέρος34,δενεπαναλαμβάνεται. Επόμενοπροσωπικήείσοδοςστο24χωρίςνέοlink,μετάνέοfreshbaseline. Όλαάλλαόρια/owners/PASSδιατηρούνται.
