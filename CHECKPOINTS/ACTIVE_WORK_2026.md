@@ -1,3 +1,7 @@
+## 06/12/2026 — Price Checker · Εναλλαγή κάμερας
+
+[Δοκιμή Διαδόχου](CHANGES/2026-12-06-price-checker-camera.md).
+
 ## 06/12/2026 — Μαζική αρχειοθέτηση προχείρων myDATA
 
 [Υλοποίηση και έλεγχος](CHANGES/2026-12-06-mydata-bulk-archive.md).
