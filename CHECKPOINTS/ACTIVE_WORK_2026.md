@@ -1866,3 +1866,7 @@ Owner /root, branch feat/financial-slow-stock-20261201, issue #4414. Explicit ow
 ### 06/12/2026 — Νο 30 · Κύλιση αναλύσεων προσφορών
 
 [Εξαγωγές ιδιοκτήτη και διόρθωση κύλισης](CHANGES/2026-12-06-offers-owner-scroll.md).
+
+### 06/12/2026 — Νο 7 · Κεντρική εγκατάσταση χειρογράφων POS
+
+[Έλεγχος σχήματος και κριτήρια αποδοχής](CHANGES/2026-12-06-no7-pos-cash-papers-central-schema.md). LAB NOT TESTED.
