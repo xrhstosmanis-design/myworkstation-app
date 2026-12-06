@@ -30,9 +30,17 @@
 
 Στο υπάρχον Price Checker προστέθηκε ανάγνωση ενεργής τιμής POS και σύγκριση με την τιμή του καρτελακίου, καθώς και σύνδεσμος ΔΙ.Ε.Π.Π.Υ. Τοπικό HTTP και frontend build PASS. Κεντρικό CI, εγκατάσταση και ενιαία αποδοχή LAB εκκρεμούν. [Καταγραφή πρώτου σκέλους](CHANGES/2026-12-06-price-checker-backoffice-quote.md).
 
+## 06/12/2026 19:23 Europe/Athens — Νέες ιδέες ν2 · πλοήγηση scoped LAB PASS
+
+/root, ίδια bounded dependency4/5. PR4545/head244ce7f8/fullCI12049 και main0f4dd1f87/fullCI12053 όλα5SUCCESS· guard4791/RenderLIVE19:11:24/ανεξάρτητο exacthealth. Φρέσκος SuperAdmin στο σωστόLAB:4 κύκλοι Suppliers→Orders→Suppliers χωρίςreload/κενήπροβολή, κάθεβήμα μόνοσωστόsuitevisible/selectedLAB. Πριν/μετά MAIN4,75€/1/last16:37, ownstock2/retail2,50,controlstock1/retail1,20,supplier7,84€/10,85 αμετάβλητα. Καμία νέα επιχειρησιακή πράξη. ManualκαιδίσελιδοPDFversion2 ενημερώθηκαν. [Μέρος29](CHANGES/2026-12-06-new-ideas-v2-29-navigation-pass.md). Οι παλιότερες OPEN/AWAITING για αυτή τη συγκεκριμένη πλοήγηση είναι ιστορικές· λοιποί owners/επτά εργασίες/φυσικόςεκτυπωτής παραμένουν με τα όριά τους.
+
 ## 2026-12-06T18:32+02:00 — #4546 · Ενιαίο Price Checker · ASSIGNED /root
 
 Συνέχεια #4547 στον κλάδο `feature/price-compliance-4546`. Στο υπάρχον BackOffice → Price Checker μπαίνουν έλεγχος τιμής POS και καρτελακίων, κατάλογος ψυγείου από φωτογραφία ή QR/σάρωση barcode και ο επίσημος κανονισμός. Υφιστάμενη σάρωση και εκτύπωση επαναχρησιμοποιούνται. Έξι τοπικές δοκιμές των αρχικών κανόνων επιτυχείς. Ενσωμάτωση, εγκατάσταση και LAB εκκρεμούν. [Πεδίο και κριτήρια](CHANGES/2026-12-06-price-compliance-4546-claim.md).
+
+## 06/12/2026 — Νέες ιδέες ν2 · source πλοήγησης AWAITING LAB
+
+/root, ίδια bounded dependency4/5. Claim4544/003800e30 πριν source. Ένας strip capture listener αποχωρεί από PO και για μεταγενέστερο Suppliers button, με native handlers/selected store/permissions/writers/4532 αμετάβλητα. Native actual integration OWNER/SUPER_ADMIN απέτυχε πριν και περνά μετά. Batches26/26 και31/31 χωρίς FAIL/SKIP, Workbuild/TABLE_SERVICE PASS. FullCI/main/exactrelease και πραγματική read-only LAB εναλλαγή εκκρεμούν. Προστατευμένα01/02 και labels δεν επαναλαμβάνονται. [Μέρος28](CHANGES/2026-12-06-new-ideas-v2-28-navigation-source.md). Κανένα συνολικό functional PASS.
 
 ## 2026-12-06T17:16+02:00 — Νέες ιδέες ν2 · διόρθωση εναλλαγής πινάκων ASSIGNED
 
