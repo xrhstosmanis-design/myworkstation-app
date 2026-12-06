@@ -12,6 +12,10 @@ test('POS proposal production React controls: grants and stale stores',async t=>
  const React=await import('react'),{act}=React,{createRoot}=await import('react-dom/client'),root=createRoot(document.getElementById('root')),operator={id:'op'};let closes=0;
  const render=async(C,props)=>act(async()=>root.render(React.createElement(C,props))),clear=()=>act(async()=>root.render(null)),tick=()=>act(async()=>{}),text=()=>document.body.textContent;
  const base={store:{id:'a',name:'A'},operator,open:true,onOpen(){},onClose(){closes++}};
+ const submitProposal=()=>act(async()=>document.querySelector('form.pos-order-proposals-filters').dispatchEvent(new dom.window.Event('submit',{bubbles:true,cancelable:true})));
+ const selectSupplier=()=>act(async()=>{const select=document.querySelector('[aria-label="Προμηθευτής πρότασης"]');select.value='sup';select.dispatchEvent(new dom.window.Event('change',{bubbles:true}));});
+ const supplierList=storeId=>({storeId,suppliers:[{id:'sup',name:'Supplier A'}]});
+
  try{
   await t.test('actual license editor exposes installed opt-in proposal and preserves other module terms',async()=>{
    const License=await component('../../client/src/components/platform/CommercialLicensePanel.jsx');
@@ -28,8 +32,8 @@ test('POS proposal production React controls: grants and stale stores',async t=>
    await clear();
   });
   await t.test('unauthorized POS operator sees no launcher and makes no proposal request',async()=>{const calls=[];await render(Pos,{...base,api:async path=>{calls.push(path);throw Error('403')}});assert.equal(document.querySelector('button'),null);assert.equal(calls.length,1);assert.ok(calls[0].endsWith('/permission'));await clear()});
-  await t.test('proposal is read-only and grant revocation on focus removes its data',async()=>{let allowed=true;const calls=[],api=async path=>{calls.push(path);if(path.endsWith('/permission')){if(!allowed)throw Error('403');return {storeId:'a',allowed:true}}return {storeId:'a',expectedReceipts:{available:false},rows:[{productId:'p',name:'Water',sku:'P',currentStock:4,minStock:20,suggestedQuantity:16,unitLabel:'τεμ.',reason:'Κάλυψη',warnings:[]}]}};await render(Pos,{...base,api});await tick();assert.match(text(),/Water/);assert.match(text(),/16/);assert.match(text(),/δεν είναι διαθέσιμες στον υπολογισμό/);assert.equal(calls.filter(p=>new URL(p,'https://isolated.invalid').pathname.endsWith('/proposal')).length,1);allowed=false;await act(async()=>window.dispatchEvent(new dom.window.Event('focus')));assert.doesNotMatch(text(),/Water/);assert.equal(document.querySelector('[role=dialog]'),null);assert.ok(closes>0);await clear()});
-  await t.test('late response from previous store cannot populate the new POS context',async()=>{let resolveA;const pending=new Promise(r=>resolveA=r),api=async path=>path.endsWith('/permission')?{storeId:path.includes('/a/')?'a':'b',allowed:true}:path.includes('/a/')?pending:{storeId:'b',rows:[]};await render(Pos,{...base,api});await tick();await render(Pos,{...base,api,store:{id:'b',name:'B'}});await act(async()=>resolveA({storeId:'a',rows:[{productId:'p',name:'OLD STORE',suggestedQuantity:3,warnings:[]}]}));assert.doesNotMatch(text(),/OLD STORE/);await clear()});
+  await t.test('proposal is read-only and grant revocation on focus removes its data',async()=>{let allowed=true;const calls=[],api=async path=>{calls.push(path);if(path.endsWith('/permission')){if(!allowed)throw Error('403');return {storeId:'a',allowed:true}}if(path.endsWith('/suppliers'))return supplierList('a');return {storeId:'a',expectedReceipts:{available:false},rows:[{productId:'p',name:'Water',sku:'P',currentStock:4,minStock:20,suggestedQuantity:16,unitLabel:'τεμ.',reason:'Κάλυψη',warnings:[]}]}};await render(Pos,{...base,api});await tick();await selectSupplier();await submitProposal();assert.match(text(),/Water/);assert.match(text(),/16/);assert.match(text(),/δεν είναι διαθέσιμες στον υπολογισμό/);assert.equal(calls.filter(p=>new URL(p,'https://isolated.invalid').pathname.endsWith('/proposal')).length,1);allowed=false;await act(async()=>window.dispatchEvent(new dom.window.Event('focus')));assert.doesNotMatch(text(),/Water/);assert.equal(document.querySelector('[role=dialog]'),null);assert.ok(closes>0);await clear()});
+  await t.test('late response from previous store cannot populate the new POS context',async()=>{let resolveA;const pending=new Promise(r=>resolveA=r),api=async path=>path.endsWith('/permission')?{storeId:path.includes('/a/')?'a':'b',allowed:true}:path.endsWith('/suppliers')?supplierList(path.includes('/a/')?'a':'b'):path.includes('/a/')?pending:{storeId:'b',rows:[]};await render(Pos,{...base,api});await tick();await selectSupplier();await submitProposal();await render(Pos,{...base,api,store:{id:'b',name:'B'}});await act(async()=>resolveA({storeId:'a',rows:[{productId:'p',name:'OLD STORE',suggestedQuantity:3,warnings:[]}]}));assert.doesNotMatch(text(),/OLD STORE/);await clear()});
 
   await t.test('actual POS form applies supplier/dates/coverage and sends/prints exactly the displayed snapshot',async()=>{
    const calls=[],printed=[];let completeMail;let seq=0;
@@ -44,11 +48,12 @@ test('POS proposal production React controls: grants and stale stores',async t=>
    const oldOpen=window.open;let popup;
    window.open=()=>popup={document:{write(x){printed.push(x)},close(){}},focus(){},print(){printed.push('PRINT')}};
    try{
-    await render(Pos,{...base,api});await tick();assert.match(text(),/Water/);
+    await render(Pos,{...base,api});await tick();assert.equal(button('Υπολογισμός πρότασης').disabled,true);await submitProposal();
+    assert.equal(seq,0);assert.doesNotMatch(text(),/Water/);
     await act(async()=>{const select=document.querySelector('[aria-label="Προμηθευτής πρότασης"]');select.value='sup';select.dispatchEvent(new dom.window.Event('change',{bubbles:true}));input('Πωλήσεις από','2026-11-01');input('Πωλήσεις έως','2026-11-20');input('Ημέρες κάλυψης','21');input('Ημέρες μέχρι παράδοση','0');});
-    assert.doesNotMatch(text(),/Water/);assert.equal(button('Εκτύπωση').disabled,true);assert.match(text(),/Άλλαξαν τα κριτήρια/);
+    assert.doesNotMatch(text(),/Water/);assert.equal(button('Εκτύπωση').disabled,true);assert.match(text(),/Πάτησε «Υπολογισμός πρότασης»/);assert.equal(seq,0);
     await act(async()=>document.querySelector('form.pos-order-proposals-filters').dispatchEvent(new dom.window.Event('submit',{bubbles:true,cancelable:true})));await tick();
-    const proposal=calls.filter(x=>new URL(x.path,'https://isolated.invalid').pathname.endsWith('/proposal')).at(-1),query=new URL(proposal.path,'https://isolated.invalid').searchParams;
+    assert.equal(seq,1);const proposal=calls.filter(x=>new URL(x.path,'https://isolated.invalid').pathname.endsWith('/proposal')).at(-1),query=new URL(proposal.path,'https://isolated.invalid').searchParams;
     for(const [key,value] of Object.entries({supplierId:'sup',fromDate:'2026-11-01',toDate:'2026-11-20',coverageDays:'21',leadDays:'0'}))assert.equal(query.get(key),value);
     await act(async()=>input('Αναζήτηση πρότασης','WATER'));assert.match(text(),/Water/);assert.doesNotMatch(text(),/Milk/);
     await act(async()=>button('Εκτύπωση').click());assert.equal(popup.opener,null);assert.equal(printed.at(-1),'PRINT');assert.match(printed[0],/Water &lt;b&gt;500ml&lt;\/b&gt;/);assert.ok(!printed[0].includes('MILK'));assert.match(printed[0],/2026-11-01/);assert.match(printed[0],/21/);assert.match(printed[0],/19/);
@@ -57,6 +62,8 @@ test('POS proposal production React controls: grants and stale stores',async t=>
     await act(async()=>{const form=document.querySelector('form.pos-order-proposals-email');form.dispatchEvent(new dom.window.Event('submit',{bubbles:true,cancelable:true}));form.dispatchEvent(new dom.window.Event('submit',{bubbles:true,cancelable:true}));});
     const emails=calls.filter(x=>x.method==='POST');assert.equal(emails.length,1);const body=JSON.parse(emails[0].body);assert.equal(body.recipients,'one@example.invalid, two@example.invalid');assert.equal(body.search,'WATER');assert.ok(body.reportId);
     await act(async()=>completeMail());assert.match(text(),/διακομιστής email δέχτηκε/);assert.equal(button('Αποστολή πρότασης').disabled,true);
+    await render(Pos,{...base,api,open:false});await render(Pos,{...base,api});
+    assert.equal(seq,1);assert.equal(button('Υπολογισμός πρότασης').disabled,true);
     await clear();
    }finally{window.open=oldOpen}
   });
