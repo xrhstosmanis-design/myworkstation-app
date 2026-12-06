@@ -1,3 +1,7 @@
+## 06/12/2026 20:40 Europe/Athens — Νέες ιδέες ν2 · μία εικονική FUND01 / POS02setuppending
+
+/root,ίδιαcashανάθεση. Μετάρητήέγκριση/4555green12082/maind22f:μίαOwner→POS01ενίσχυση2€μεαιτίαFUND01. ΠρινPOS01cash0/count0,μετάcash2/inflows-ownerIN2/count1/movement1,opening/sales-total/expenses/cardsIRIS0·MAIN4,75€/1/last16:37αμετάβλητο,combined4,75→6,75. Θετικόμήνυμα/κλειδωμένοsubmit,μίαledgerκίνηση20:40. [Μέρος34](CHANGES/2026-12-06-new-ideas-v2-34-funding-result.md). Setupμόνο,όχιpairedtransferPASS. Μετάgreen/mainμίαεγκεκριμένηενεργοποίησηPOS02,ασφαλέςloginκαινέοbeforeπρινinitial3€. ΚαμίαεπανάληψηFUND01/κλείσιμο/άδεια/stock/fiscal/CapDriver. Άλλοιowners/PASSδιατηρούνται.
+
 ## 06/12/2026 20:36 Europe/Athens — Νέες ιδέες ν2 · POS01 συνδέθηκε / αρχικό0 / transferOPEN
 
 /root, ίδιαcashανάθεση. ΘετικόΧειριστής1/tab14/καλάθι0/ουρά0· υπάρχουσαPOS01βάρδια20:34:25με0€/0κινήσεις. ΑνεξάρτητοBO17δύοενεργά:POS01όλα0,MAIN4,75€/1/last16:37/λοιπά0. Καμίαsubmittransfer· read-onlyφόρμασωστόPOS01/MAIN. Η manualβάρδιαδενείχεμετρημένοbeforeκαιδενπαρουσιάζεταιPASS. [Μέρος33](CHANGES/2026-12-06-new-ideas-v2-33-zero-opening.md). Εγκρίθηκε ρητά συγκεκριμένηεικονικήOwnerενίσχυση2€αντίinitial2€,δενεκτελέστηκε· μετάgreen/mainφρέσκιαεπιβεβαίωσηίδιωνποσώνπρινμίαfund01· ανεξάρτητασυνεχίζεταιτοεγκεκριμένοlinkPOS02. ΠροηγούμεναPASS/owners/όριαδιατηρούνται.
