@@ -59,3 +59,21 @@ body { margin: 0; }
   .price-checker p { margin: 0; font-size: .95rem; }
   .checker-viewfinder video { max-height: 43dvh; }
 }
+
+.checker-scan-area {
+  display: grid;
+  align-items: center;
+  justify-items: center;
+  gap: .5rem;
+  width: min(100%, 55rem);
+}
+.checker-result { min-width: 0; overflow-wrap: anywhere; }
+.checker-result:empty { display: none; }
+
+@media (orientation: landscape) {
+  .checker-scan-area[data-reading="true"]:has(.checker-viewfinder:not([hidden])) {
+    grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+  }
+  .checker-result h2 { font-size: clamp(1rem, 3.5dvh, 1.65rem); }
+  .checker-result strong { font-size: clamp(1.75rem, 12dvh, 4.5rem); }
+}

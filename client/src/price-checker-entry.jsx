@@ -209,13 +209,19 @@ function PriceChecker() {
         stream = await navigator.mediaDevices.getUserMedia({
           video: {
             facingMode: cameraFacing ? {exact: cameraFacing} : {ideal: "environment"},
-            width: {ideal: 1280},
-            height: {ideal: 720}
+            width: {ideal: cameraFacing === "user" ? 1920 : 1280},
+            height: {ideal: cameraFacing === "user" ? 1080 : 720}
           },
           audio: false
         });
         if (!running) return stream.getTracks().forEach(track => track.stop());
-        setActiveFacing(stream.getVideoTracks()[0]?.getSettings?.().facingMode || null);
+        const track = stream.getVideoTracks()[0];
+        const facing = track?.getSettings?.().facingMode || cameraFacing;
+        setActiveFacing(facing || null);
+        if (facing === "user" && track?.getCapabilities?.().focusMode?.includes("continuous")) {
+          // Fixed-focus cameras can still scan using the browser's defaults.
+          track.applyConstraints({advanced: [{focusMode: "continuous"}]}).catch(() => {});
+        }
         await startDecoder(video.current);
       } catch {
         handleCameraError();
@@ -258,8 +264,19 @@ function PriceChecker() {
       }}>
         {nextFacing === "user" ? "Μπροστινή κάμερα" : "Πίσω κάμερα"}
       </button>
-      <div className="checker-viewfinder" hidden={Boolean(cameraError)}>
-        <video ref={video} muted autoPlay playsInline aria-label="Κάμερα barcode"/>
+      <div className="checker-scan-area" data-reading={Boolean(reading)}>
+        <div className="checker-viewfinder" hidden={Boolean(cameraError)}>
+          <video ref={video} muted autoPlay playsInline aria-label="Κάμερα barcode"/>
+        </div>
+        <section className="checker-result" aria-live="polite">
+          {reading?.type === "loading" && <p>Έλεγχος τιμής…</p>}
+          {reading?.type === "error" && <p>{reading.text}</p>}
+          {reading?.type === "result" && <>
+            <h2>{reading.name}</h2>
+            <strong>{money.format(reading.price)}</strong>
+            {reading.onOffer && <p>Προσφορά · Αρχική τιμή {money.format(reading.regularPrice)}</p>}
+          </>}
+        </section>
       </div>
       {(cameraError || connectionError) && <div role="status">
         <p>{cameraError || connectionError}</p>
@@ -278,15 +295,6 @@ function PriceChecker() {
           <button type="submit">Έλεγχος τιμής</button>
         </div>
       </form>
-      <section className="checker-result" aria-live="polite">
-        {reading?.type === "loading" && <p>Έλεγχος τιμής…</p>}
-        {reading?.type === "error" && <p>{reading.text}</p>}
-        {reading?.type === "result" && <>
-          <h2>{reading.name}</h2>
-          <strong>{money.format(reading.price)}</strong>
-          {reading.onOffer && <p>Προσφορά · Αρχική τιμή {money.format(reading.regularPrice)}</p>}
-        </>}
-      </section>
     </>}
   </main>;
 }
