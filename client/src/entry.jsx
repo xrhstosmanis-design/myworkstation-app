@@ -1,4 +1,6 @@
 import {installN40VisibleReadTrace} from "./utils/n40VisibleReadTrace.js";
+import {installBackofficeDocumentBoundary} from "./utils/backofficeDocumentBoundary.mjs";
+import {createBackofficeDocumentSurface} from "./utils/backofficeDocumentSurface.mjs";
 import React,{useState} from "react";
 import {createRoot} from "react-dom/client";
 import StoreOperatorApp from "./components/store/StoreOperatorWithOnlineOrders.jsx";
@@ -82,6 +84,10 @@ const storeMatch=window.location.pathname.match(/^\/store\/([^/]+)\/?$/);
 const inspectionMatch=window.location.pathname.match(/^\/pos-inspection\/([^/]+)\/?$/);
 const inventoryMatch=window.location.pathname.match(/^\/inventory\/([^/]+)\/?$/);
 const remoteAssistMatch=window.location.pathname.match(/^\/remote-assist\/([^/]+)\/?$/);
+const defaultBackoffice=!platformMatch&&!chatMatch&&!posMatch&&!storeMatch&&!inspectionMatch&&!inventoryMatch&&!remoteAssistMatch&&!katTestMatch&&!n40AuditMatch;
+let commerceReactRoot=null,stopPurchaseOrdersHostObserver=()=>{};
+const retireBackoffice=createBackofficeDocumentSurface({window,document,onRetire:()=>{commerceReactRoot?.unmount();commerceReactRoot=null;stopPurchaseOrdersHostObserver()}});
+if(defaultBackoffice)installBackofficeDocumentBoundary({window,onInvalidated:retireBackoffice,onCommitted:()=>retireBackoffice("context-committed")});
 const TEST_COMPANY_ID="kat-test-company";
 const TEST_STORE_ID="kat-test-store";
 
@@ -137,6 +143,7 @@ const installOperatorManagementSafely=()=>{if(!document.querySelector(".commerce
 installReportsSafely();installPurchaseOrdersSafely();installSupplierControlSafely();installCustomerControlSafely();installPriceCatalogSafely();installPromotionStoreScopeSafely();installPromotionStoreGuardSafely();installLeafletImportSafely();installOperatorManagementSafely();
 const purchaseOrdersHostObserver=new MutationObserver(()=>{syncKioskReportStore();installReportsSafely();installPurchaseOrdersSafely();installSupplierControlSafely();installCustomerControlSafely();installPriceCatalogSafely();installPromotionStoreScopeSafely();installPromotionStoreGuardSafely();installLeafletImportSafely();installOperatorManagementSafely()});
 purchaseOrdersHostObserver.observe(document.documentElement,{childList:true,subtree:true,attributes:true,attributeFilter:["data-report-store-id"]});
+stopPurchaseOrdersHostObserver=()=>purchaseOrdersHostObserver.disconnect();
 
 if(n40AuditMatch){document.title="MyWorkStation No40 LAB audit";createRoot(document.getElementById("root")).render(<N40ReadonlyAudit/>)}
 else if(chatMatch){document.title="MyWorkStation Chat";createRoot(document.getElementById("root")).render(<StoreChatNotificationPage storeId={chatMatch[1]?decodeURIComponent(chatMatch[1]):undefined}/>)}
@@ -147,4 +154,4 @@ else if(inventoryMatch){document.title="MyWorkStation Inventory";createRoot(docu
 else if(platformMatch){document.title="MyWorkStation Platform Admin";createRoot(document.getElementById("root")).render(<><PlatformAdminApp/><CommercialLicenseCenter/><MasterCatalogCenter/><PlatformPromotionCenter/></>)}
 else if(posMatch){const storeId=decodeURIComponent(posMatch[1]);const stored=readStored("storeOperatorSession");const staleTestSession=stored&&(stored.store?.id!==TEST_STORE_ID||stored.company?.id!==TEST_COMPANY_ID||stored.store?.name!=="TEST"||stored.company?.name!=="TEST"||storeId!==TEST_STORE_ID);document.title="MyWorkStation POS";if(staleTestSession)returnFromStaleTestPos();else createRoot(document.getElementById("root")).render(<><CommercialPosApp api={storeApi} storeId={storeId}/><PosSaleActionsPanel api={storeApi} storeId={storeId}/></>)}
 else if(storeMatch){const storeId=decodeURIComponent(storeMatch[1]);document.title="MyWorkStation Store Mode";createRoot(document.getElementById("root")).render(<StoreOperatorApp api={storeApi} storeId={storeId}/>)}
-else{installOwnerPasswordChangeGate();installModuleUiEnforcement();import("./main.jsx");const commerceRoot=document.createElement("div");commerceRoot.id="commerce-root";document.body.appendChild(commerceRoot);createRoot(commerceRoot).render(<CommerceLauncher/>)}
+else{installOwnerPasswordChangeGate();installModuleUiEnforcement();import("./main.jsx");const commerceRoot=document.createElement("div");commerceRoot.id="commerce-root";document.body.appendChild(commerceRoot);commerceReactRoot=createRoot(commerceRoot);commerceReactRoot.render(<CommerceLauncher/>)}
