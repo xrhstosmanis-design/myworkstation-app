@@ -1,3 +1,7 @@
+## 2026-12-06T18:32+02:00 — #4546 · Ενιαίο Price Checker · ASSIGNED /root
+
+Συνέχεια #4547 στον κλάδο `feature/price-compliance-4546`. Στο υπάρχον BackOffice → Price Checker μπαίνουν έλεγχος τιμής POS και καρτελακίων, κατάλογος ψυγείου από φωτογραφία ή QR/σάρωση barcode και ο επίσημος κανονισμός. Υφιστάμενη σάρωση και εκτύπωση επαναχρησιμοποιούνται. Έξι τοπικές δοκιμές των αρχικών κανόνων επιτυχείς. Ενσωμάτωση, εγκατάσταση και LAB εκκρεμούν. [Πεδίο και κριτήρια](CHANGES/2026-12-06-price-compliance-4546-claim.md).
+
 ## 2026-12-06T17:16+02:00 — Νέες ιδέες ν2 · διόρθωση εναλλαγής πινάκων ASSIGNED
 
 /root, ίδια scopes4/5 και καταγεγραμμένη dependency του Μέρους26. Μόνο PO αποχώρηση προς μεταγενέστερο κουμπί Suppliers στο ίδιο module strip. LAB FAIL κρυμμένων πινάκων επιβεβαιωμένο· current main29a6052 περιέχει νέο supplier-first4532 που διατηρείται. Καμία επιχειρησιακή επανάληψη/stock/πληρωμή/άδεια. Claim πριν source, native integration και fullCI/exact release/read-only LAB απαιτούνται. [Μέρος27](CHANGES/2026-12-06-new-ideas-v2-27-navigation-claim.md). Όλοι άλλοι owners/PASS/όρια παραμένουν.
