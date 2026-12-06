@@ -1,6 +1,7 @@
 import {randomUUID} from "node:crypto";
 import {z} from "zod";
 import {calculateUnitPrice} from "../price-compliance-rules.js";
+import {readPriceCheckerCatalogChanges} from "./price-checker-catalog-watch.js";
 import {ensurePriceCheckerBackground} from "./price-checker-background.js";
 
 const barcode = z.string().regex(/^\d{6,18}$/);
@@ -48,6 +49,14 @@ export function registerPriceCheckerShelf(router, db, readQuote, readLabelSettin
       status: activeCents === null ? "REVIEW" : activeCents === row.observedCents ? "MATCH" : "PRINT_REQUIRED"
     };
   }
+
+  router.get(path + "/catalog-changes", async (req, res, next) => {
+    try {
+      await ensureTable();
+      const {id: storeId, companyId} = req.priceCheckerStore;
+      return res.json(await readPriceCheckerCatalogChanges(db, {companyId, storeId}));
+    } catch (error) { next(error); }
+  });
 
   router.get(path, async (req, res, next) => {
     try {

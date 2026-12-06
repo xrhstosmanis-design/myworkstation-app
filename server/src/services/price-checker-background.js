@@ -1,3 +1,5 @@
+import {scanPriceCheckerCatalog} from "./price-checker-catalog-watch.js";
+
 const tables = new WeakMap();
 const interval = 60_000;
 
@@ -77,7 +79,11 @@ export function createPriceCheckerBackground({db, readQuote, enabled, work, onEr
   work.onStop(() => clearInterval(timer));
   function tick() {
     if (current || work.stopping) return;
-    current = work.track(sweepPriceCheckerBackground({db, readQuote, enabled, onError, stopping: () => work.stopping}));
+    const options = {db, readQuote, enabled, onError, stopping: () => work.stopping};
+    current = work.track((async () => {
+      await sweepPriceCheckerBackground(options).catch(onError);
+      await scanPriceCheckerCatalog(options);
+    })());
     current.then(() => { current = null; }, error => { current = null; onError(error); });
   }
   return {start() {

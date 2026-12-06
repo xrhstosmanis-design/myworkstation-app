@@ -25,6 +25,9 @@ export default function PriceCheckerQuote({api, storeId}) {
   const [shelfError, setShelfError] = useState("");
   const [shelfNotice, setShelfNotice] = useState("");
   const [checks, setChecks] = useState([]);
+  const [catalogChanges, setCatalogChanges] = useState(null);
+  const [catalogError, setCatalogError] = useState("");
+  const barcodeField = useRef(null);
   const [labelCode, setLabelCode] = useState(null);
   const [mutating, setMutating] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
@@ -38,8 +41,18 @@ export default function PriceCheckerQuote({api, storeId}) {
     request.current = controller;
     setRefreshing(true);
     try {
-      const result = await api(shelfEndpoint, {signal: controller.signal});
-      if (!controller.signal.aborted) { setChecks(result.checks); setShelfError(""); }
+      const [result, catalog] = await Promise.allSettled([
+        api(shelfEndpoint, {signal: controller.signal}),
+        api(`${shelfEndpoint}/catalog-changes`, {signal: controller.signal})
+      ]);
+      if (controller.signal.aborted) return;
+      if (catalog.status === "fulfilled") {
+        setCatalogChanges(catalog.value);
+        setCatalogError("");
+      } else setCatalogError(catalog.reason.message);
+      if (result.status === "rejected") throw result.reason;
+      setChecks(result.value.checks);
+      setShelfError("");
     } catch (failure) {
       if (!controller.signal.aborted) setShelfError(failure.message);
     } finally {
@@ -84,6 +97,7 @@ export default function PriceCheckerQuote({api, storeId}) {
     mutateShelf(async () => {
       const row = await api(shelfEndpoint, {method: "PUT", body: JSON.stringify({barcode: quote.barcode, cents: shelfCents})});
       setChecks(current => [row, ...current.filter(item => item.barcode !== row.barcode)]);
+      setCatalogChanges(current => current && ({...current, changes: current.changes.filter(item => item.barcode !== row.barcode)}));
       setShelfNotice("Η τιμή που διαβάστηκε στο ράφι καταγράφηκε.");
     });
   }
@@ -93,6 +107,14 @@ export default function PriceCheckerQuote({api, storeId}) {
       await api(`${shelfEndpoint}/${encodeURIComponent(code)}`, {method: "DELETE"});
       setChecks(current => current.filter(item => item.barcode !== code));
     });
+  }
+
+  function pickCatalogChange(code) {
+    setBarcode(code);
+    setShelfPrice("");
+    setQuote(null);
+    setError("");
+    barcodeField.current?.focus();
   }
 
   async function checkPrice(event) {
@@ -118,7 +140,7 @@ export default function PriceCheckerQuote({api, storeId}) {
     <h4>Έλεγχος τιμής και καρτελακίου</h4>
     <form onSubmit={checkPrice}>
       <label>Barcode προϊόντος{" "}
-        <input required inputMode="numeric" value={barcode} pattern="[0-9]{6,18}" maxLength={18}
+        <input ref={barcodeField} required inputMode="numeric" value={barcode} pattern="[0-9]{6,18}" maxLength={18}
           disabled={busy} onChange={event => {
             setBarcode(event.target.value);
             setShelfPrice("");
@@ -164,6 +186,21 @@ export default function PriceCheckerQuote({api, storeId}) {
       {labelRow && <PriceCheckerShelfLabelActions key={labelCode} api={api} endpoint={shelfEndpoint} row={labelRow}
         onChange={updated => setChecks(current => current.map(item => item.barcode === updated.barcode ? updated : item))}
         onClose={() => setLabelCode(null)}/>}
+    </details>
+    <details>
+      <summary>Αλλαγές τιμής χωρίς καταγραφή ραφιού ({catalogChanges?.changes.length ?? 0}{catalogChanges?.hasMore ? "+" : ""})</summary>
+      {catalogError && <p role="alert">{catalogError}</p>}
+      {catalogChanges && <>
+        <p>{catalogChanges.completedAt ? `Τελευταίος πλήρης κύκλος: ${new Date(catalogChanges.completedAt).toLocaleString("el-GR", {timeZone: "Europe/Athens"})}` : "Ο πρώτος κύκλος ελέγχου του καταλόγου εκκρεμεί."}</p>
+        {catalogChanges.changes.length > 0 && <table>
+          <thead><tr><th>Προϊόν</th><th>Προηγούμενη τιμή POS</th><th>Τελευταία τιμή ελέγχου</th><th>Ενέργεια</th></tr></thead>
+          <tbody>{catalogChanges.changes.map(row => <tr key={row.barcode}>
+            <td>{row.name} · {row.barcode}</td><td>{euro.format(row.previousCents / 100)}</td>
+            <td>{euro.format(row.currentCents / 100)}</td>
+            <td><button type="button" disabled={busy || mutating} onClick={() => pickCatalogChange(row.barcode)}>Έλεγχος στο ράφι</button></td>
+          </tr>)}</tbody>
+        </table>}
+      </>}
     </details>
     {shelfNotice && <p role="status">{shelfNotice}</p>}
     {shelfError && <p role="alert">{shelfError}</p>}
