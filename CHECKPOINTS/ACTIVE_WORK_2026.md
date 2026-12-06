@@ -1890,3 +1890,7 @@ Owner /root, branch feat/financial-slow-stock-20261201, issue #4414. Explicit ow
 ## 06/12/2026 — Διάθεση Android Chat 0.1.23
 
 [Καταγραφή έκδοσης](CHANGES/2026-12-06-android-chat-023-publication.md).
+
+## 06/12/2026 — Νο 14 / Επιλογή προμηθευτή πριν τον υπολογισμό στο POS / AWAITING CI
+
+[Καταγραφή και δοκιμές](CHANGES/2026-12-06-pos-proposal-select-supplier.md).

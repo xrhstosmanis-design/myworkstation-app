@@ -36,11 +36,12 @@ export default function PosOrderSuggestions({api,store,operator,open,onOpen,onCl
  const [history,setHistory]=useState(null),[restoredAt,setRestoredAt]=useState('');
  const restored=useRef(null);
  const [allowed,setAllowed]=useState(false),[data,setData]=useState(null),[error,setError]=useState(''),[busy,setBusy]=useState(false),[q,setQ]=useState('');
- const [filters,setFilters]=useState(defaults),[request,setRequest]=useState(defaults),[suppliers,setSuppliers]=useState([]);
+ const [filters,setFilters]=useState(defaults),[request,setRequest]=useState(()=>backoffice?defaults():null),[suppliers,setSuppliers]=useState([]);
  const [emailOpen,setEmailOpen]=useState(false),[recipients,setRecipients]=useState(''),[sending,setSending]=useState(false),[attempted,setAttempted]=useState(''),[message,setMessage]=useState('');
  const generation=useRef(0),sendingRef=useRef(false),closeRef=useRef(onClose);closeRef.current=onClose;
- const dirty=JSON.stringify(filters)!==JSON.stringify(request);
- useEffect(()=>{const id=++generation.current;let live=true;const initial=defaults();restored.current=null;setRestoredAt('');setHistory(null);setAllowed(false);setData(null);setError('');setQ('');setFilters(initial);setRequest(initial);setSuppliers([]);setRecipients('');setEmailOpen(false);setMessage('');setAttempted('');setSending(false);sendingRef.current=false;
+ const dirty=Boolean(request)&&JSON.stringify(filters)!==JSON.stringify(request);
+ useEffect(()=>{if(!open&&!backoffice){setFilters(defaults());setRequest(null)}},[open,backoffice]);
+ useEffect(()=>{const id=++generation.current;let live=true;const initial=defaults();restored.current=null;setRestoredAt('');setHistory(null);setAllowed(false);setData(null);setError('');setQ('');setFilters(initial);setRequest(backoffice?initial:null);setSuppliers([]);setRecipients('');setEmailOpen(false);setMessage('');setAttempted('');setSending(false);sendingRef.current=false;
   const check=()=>api(`/api/pos-order-suggestions/stores/${encodeURIComponent(store.id)}/permission`).then(r=>{if(!live||generation.current!==id)return;if(r.storeId!==store.id||r.allowed!==true)throw Error('Δεν επιβεβαιώθηκε το δικαίωμα.');setAllowed(true)}).catch(()=>{if(live&&generation.current===id){setAllowed(false);setData(null);if(!backoffice)closeRef.current()}});
   check();const timer=setInterval(check,15000);window.addEventListener('focus',check);
   return()=>{live=false;generation.current++;clearInterval(timer);window.removeEventListener('focus',check)};
@@ -51,11 +52,11 @@ export default function PosOrderSuggestions({api,store,operator,open,onOpen,onCl
  },[api,store.id,open,allowed]);
  useEffect(()=>{
   if(restored.current===request){restored.current=null;return;}
-  setAddOpen(false);setItemResults([]);setItemId('');setItemQuery('');setItemQty('1');setRestoredAt('');setQuantities({});setPacks({});setRemoved({});setData(null);if(!open||!allowed||dirty){setBusy(false);return;}let live=true;const id=generation.current;setBusy(true);setError('');setMessage('');setAttempted('');
+  setAddOpen(false);setItemResults([]);setItemId('');setItemQuery('');setItemQty('1');setRestoredAt('');setQuantities({});setPacks({});setRemoved({});setData(null);if(!open||!allowed||!request||(!backoffice&&!request.supplierId)||dirty){setBusy(false);return;}let live=true;const id=generation.current;setBusy(true);setError('');setMessage('');setAttempted('');
   const params=new URLSearchParams(request);
   api(`/api/pos-order-suggestions/stores/${encodeURIComponent(store.id)}/proposal?${params}`).then(r=>{if(!live||id!==generation.current)return;if(r.storeId!==store.id||!Array.isArray(r.rows))throw Error('Δεν επιβεβαιώθηκε το κατάστημα.');setData(r);setRecipients(current=>current||r.supplier?.email||'')}).catch(e=>{if(live&&id===generation.current)setError(e.message)}).finally(()=>{if(live&&id===generation.current)setBusy(false)});
   return()=>{live=false};
- },[api,store.id,open,allowed,request,dirty]);
+ },[api,store.id,open,allowed,request,dirty,backoffice]);
  if(!allowed)return backoffice?createPortal(<div className="pos-order-proposals-overlay"><section role="dialog" aria-label="Πρόταση παραγγελίας" className="pos-order-proposals-window"><button type="button" onClick={onClose}>Κλείσιμο</button><p role="status">Έλεγχος πρόσβασης. Αν η οθόνη δεν ανοίξει, έλεγξε την ενεργοποίηση και το δικαίωμα για το κατάστημα.</p></section></div>,document.body):null;
  const cadence=suppliers.find(s=>s.id===filters.supplierId)?.receiptCadence;
  const editable=Boolean(backoffice||data?.rows.some(row=>Object.hasOwn(row,'requiredQuantity')));
@@ -67,8 +68,8 @@ export default function PosOrderSuggestions({api,store,operator,open,onOpen,onCl
  const totals=proposalSupplierTotals(finalRows);
  const finalByProduct=new Map(finalRows.map(row=>[row.productId,row]));
  const ready=Boolean(finalReport?.reportId)&&!dirty&&!busy&&finalRows.length>0;
- const change=(key,value)=>{setFilters(current=>({...current,[key]:value}));setData(null);setError('');setMessage('');setEmailOpen(false);if(key==='supplierId')setRecipients(suppliers.find(s=>s.id===value)?.email||'')};
- const calculate=e=>{e.preventDefault();setRequest({...filters});setEmailOpen(false)};
+ const change=(key,value)=>{if(!backoffice)setRequest(null);setFilters(current=>({...current,[key]:value}));setData(null);setError('');setMessage('');setEmailOpen(false);if(key==='supplierId')setRecipients(suppliers.find(s=>s.id===value)?.email||'')};
+ const calculate=e=>{e.preventDefault();if(!backoffice&&!filters.supplierId)return;setRequest({...filters});setEmailOpen(false)};
  const removeLine=row=>{
   setRemoved(current=>({...current,[row.productId]:{name:row.name,quantity:quantities[row.productId]}}));
   setQuantities(current=>({...current,[row.productId]:0}));
@@ -148,12 +149,12 @@ export default function PosOrderSuggestions({api,store,operator,open,onOpen,onCl
  };
  return <>{!backoffice&&<button type="button" className="store-chat-top-button" onClick={onOpen}>✣ Πρόταση παραγγελίας</button>}{open&&createPortal(<div className="pos-order-proposals-overlay"><section role="dialog" aria-modal="true" aria-label="Πρόταση παραγγελίας" className="pos-order-proposals-window"><header><div><h2>Πρόταση παραγγελίας</h2><p>{store.name} · μόνο το κατάστημα αυτού του POS</p></div><button type="button" onClick={onClose}>{backoffice?'Κλείσιμο':'Επιστροφή στο POS'}</button></header>
   <form className="pos-order-proposals-filters" onSubmit={calculate}>
-   <label>Προμηθευτής<select aria-label="Προμηθευτής πρότασης" value={filters.supplierId} disabled={sending} onChange={e=>change('supplierId',e.target.value)}><option value="">Όλοι οι προμηθευτές</option>{suppliers.map(s=><option key={s.id} value={s.id}>{s.name}</option>)}</select></label>
+   <label>Προμηθευτής<select aria-label="Προμηθευτής πρότασης" value={filters.supplierId} disabled={sending} onChange={e=>change('supplierId',e.target.value)}><option value="">{backoffice?'Όλοι οι προμηθευτές':'Επίλεξε προμηθευτή'}</option>{suppliers.map(s=><option key={s.id} value={s.id}>{s.name}</option>)}</select></label>
    <label>Πωλήσεις από<input aria-label="Πωλήσεις από" type="date" required value={filters.fromDate} max={filters.toDate} disabled={sending} onChange={e=>change('fromDate',e.target.value)}/></label>
    <label>Πωλήσεις έως<input aria-label="Πωλήσεις έως" type="date" required value={filters.toDate} min={filters.fromDate} max={greeceDateInput()} disabled={sending} onChange={e=>change('toDate',e.target.value)}/></label>
    <label>Ημέρες κάλυψης<input aria-label="Ημέρες κάλυψης" type="number" min="1" max="60" required value={filters.coverageDays} disabled={sending} onChange={e=>change('coverageDays',e.target.value)}/></label>
    <label>Ημέρες μέχρι παράδοση<input aria-label="Ημέρες μέχρι παράδοση" type="number" min="0" max="30" required value={filters.leadDays} disabled={sending} onChange={e=>change('leadDays',e.target.value)}/></label>
-   <button type="submit" disabled={busy||sending}>{busy?'Υπολογισμός…':'Υπολογισμός πρότασης'}</button>
+   <button type="submit" disabled={busy||sending||(!backoffice&&!filters.supplierId)}>{busy?'Υπολογισμός…':'Υπολογισμός πρότασης'}</button>
   </form>
   {filters.supplierId&&<div className="pos-order-proposals-hint">
    {cadence?<><span>Κάλυψη βάσει παραλαβών: {cadence.coverageDays} ημέρες ({cadence.receiptDays} ημέρες με καταχωρισμένη παραλαβή στις τελευταίες 56).</span>{' '}
@@ -162,7 +163,8 @@ export default function PosOrderSuggestions({api,store,operator,open,onOpen,onCl
   </div>}
   <p className="pos-order-proposals-hint">Περίοδος πωλήσεων έως 366 ημέρες, με τις δύο ημερομηνίες μέσα στον υπολογισμό. Τα είδη προμηθευτή προκύπτουν από προηγούμενες εγκεκριμένες αγορές του καταστήματος. Η σημερινή ημέρα μπορεί να είναι μερική.</p>
   {data&&<p>Χρησιμοποιείται το τρέχον αποθηκευμένο alarm. {data?.automaticAlarm?'Η εβδομαδιαία αυτόματη αναπροσαρμογή είναι ενεργοποιημένη.':'Η εβδομαδιαία αυτόματη αναπροσαρμογή δεν είναι ενεργή.'}</p>}
-  {dirty&&<p role="status">Άλλαξαν τα κριτήρια. Πάτησε «Υπολογισμός πρότασης».</p>}
+  {!backoffice&&!filters.supplierId&&<p role="status">Επίλεξε προμηθευτή για να υπολογίσεις την πρόταση.</p>}
+  {(dirty||(!backoffice&&!request&&filters.supplierId))&&<p role="status">Πάτησε «Υπολογισμός πρότασης».</p>}
   <div className="pos-order-proposals-actions"><input aria-label="Αναζήτηση πρότασης" placeholder="Όνομα ή κωδικός" maxLength="200" value={q} disabled={sending} onChange={e=>{setQ(e.target.value);setMessage('')}}/><button type="button" disabled={!ready||sending} onClick={()=>{try{printPosOrderProposal(finalReport,q)}catch(e){setError(e.message)}}}>Εκτύπωση</button><button type="button" disabled={!ready||sending||attempted===data?.reportId} onClick={()=>setEmailOpen(current=>!current)}>Αποστολή με email</button></div>
   <div className="pos-order-proposals-actions">
    <button type="button" disabled={!ready||sending||attempted===data?.reportId} onClick={()=>draftAction('save')}>Αποθήκευση πρόχειρου</button>
