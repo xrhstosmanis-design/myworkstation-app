@@ -22,7 +22,17 @@ router.use(async(req,res,next)=>{try{await ensure();next()}catch(e){next(e)}});
 
 router.get("/catalog",async(req,res,next)=>{try{const companyId=req.user.companyId;const [groups,ingredients]=await Promise.all([
  prisma.$queryRaw`SELECT g."id",g."description",g."active",COALESCE((SELECT json_agg(json_build_object('id',m."id",'description',m."description",'price',m."price",'sequence',m."sequence",'active',m."active") ORDER BY m."sequence",m."description") FROM "ManagementModifier" m WHERE m."companyId"=${companyId} AND m."groupId"=g."id" AND m."active"=true),'[]') AS "items" FROM "ManagementModifierGroup" g WHERE g."companyId"=${companyId} AND g."active"=true ORDER BY g."description"`,
- prisma.$queryRaw`SELECT "id","sku","name" FROM "Product" WHERE "companyId"=${companyId} AND "active"=true AND "sku" LIKE 'MWS-PREP-%' ORDER BY "name"`
+ prisma.$queryRaw`
+  SELECT p."id", p."sku", p."name"
+  FROM "Product" p
+  WHERE p."companyId"=${companyId} AND p."active"=true
+    AND (
+      p."sku" LIKE 'MWS-PREP-%'
+      OR (p."trackStock"=true AND (p."sku" LIKE 'DB-PREP-%' OR COALESCE(p."salePrice",0)=0))
+      OR p."id" IN (SELECT r."ingredientProductId" FROM "PreparationRecipeLine" r WHERE r."companyId"=${companyId})
+      OR p."id" IN (SELECT c."ingredientProductId" FROM "PreparationModifierConsumption" c WHERE c."companyId"=${companyId})
+    )
+  ORDER BY p."name"`
  ]);res.json({groups:groups.map(g=>({...g,items:(g.items||[]).map(m=>({...m,price:n(m.price)}))})),ingredients})}catch(e){next(e)}});
 
 router.get("/products/:productId",async(req,res,next)=>{try{const companyId=req.user.companyId,productId=req.params.productId;const product=(await prisma.$queryRaw`SELECT "id","name","sku" FROM "Product" WHERE "id"=${productId} AND "companyId"=${companyId} LIMIT 1`)[0];if(!product)return res.status(404).json({error:"Δεν βρέθηκε προϊόν."});const [settings,recipe,groups]=await Promise.all([
