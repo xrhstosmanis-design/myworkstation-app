@@ -1,19 +1,19 @@
 {
   "package": "gr.myworkstation.chat.preview",
-  "version": "0.1.21-preview",
-  "versionCode": 22,
+  "version": "0.1.23-preview",
+  "versionCode": 24,
   "minimumAndroid": 8,
   "videoCaptureMinimumAndroid": 11,
   "maximumVideoSeconds": 30,
   "maximumVideoBytes": 12582912,
   "videoFormat": "MP4 H264/AAC",
-  "path": "/downloads/chat-android/MyWorkStation-Chat-Android-0.1.21-Preview.apk",
-  "sha256": "fc44c61f0b4a5df5635aacf69e24488eb4fdeaeeab67fc52add9ae0e19a2b78e",
+  "path": "/downloads/chat-android/MyWorkStation-Chat-Android-0.1.23-Preview.apk",
+  "sha256": "662ae4398b34bd2693a0c94cf887c4b33ed5f6fcd8e31b59b5acc306770c74e5",
   "bytes": 3736620,
-  "sourceCommit": "5e663ad5c622d367507b73764f751e63f49be46f",
-  "ciRun": 46289651947,
+  "sourceCommit": "901a9dba5371abbf46a00de64050acfb4a9029b8",
+  "ciRun": 47539004826,
   "signerCertificateSha256": "17c4d56123c6015a58343faba73d26a8b7d085a1baff7e680500767ae084ea97",
   "signing": "stable-owner-key",
-  "acceptance": "TECHNICAL CANDIDATE; physical acceptance pending for cash photo date.",
-  "signingRun": 46291155370
+  "acceptance": "TECHNICAL CANDIDATE; physical acceptance pending for cleaning and pending work.",
+  "signingRun": 47547424613
 }
