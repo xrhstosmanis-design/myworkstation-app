@@ -438,6 +438,20 @@
       "supplierId",
       "text",
       false
+    ],
+    "updatedGuards": [
+      {
+        "table": "PurchaseOrderLine",
+        "name": "trg_mws_sync_pos_ocr_line_to_document",
+        "prior": "2182bbf788e47fecdf7fab1f44beb9c94fb0c037c303db7c7fcc925f9fd5d37c",
+        "current": "fc9a5387352c2c1daa8051577c72984dff60344b339aefbe7d8fc2ae4c93e9ff"
+      },
+      {
+        "table": "StoreOperatorAudit",
+        "name": "mws_consume_preparation_stock_after_pos_sale",
+        "prior": "d289005f837970bdce45450cc3c0f1f2a365c7f0b9108686a0538fe0c8df524a",
+        "current": "122fa77cf6980abdf2b6006a31410a4fd340e703cb8835b6c2ef28b2bbfe3156"
+      }
     ]
   }
 }
