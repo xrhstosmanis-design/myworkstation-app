@@ -1,3 +1,7 @@
+## 06/12/2026 20:15 Europe/Athens — Νέες ιδέες ν2 · μεταφορά ταμείου OPEN / πρόσβαση τερματικών
+
+/root, συνέχεια ίδιας cash ανάθεσης. Μετά κανονική ασφαλή είσοδο, θετικό PlatformAdminUI αλλά Εγκαταστάσεις/Τερματικά σωστούLAB απορρίφθηκε με403/«Δεν υπάρχει δικαίωμα». Report b7769911… επιβεβαίωσε installation-terminals/device-routing. Δεν έγινε καμία μεταφορά/setup/άδεια ή οικονομικήπράξη και δεν υπάρχει φρέσκο baseline/PASS. [Μέρος30](CHANGES/2026-12-06-new-ideas-v2-30-cash-access.md). Επόμενο κανονική αποκατάσταση πρόσβασης από υπάρχον session/access owner, μετά φρέσκο συγκεκριμένο LAB setup/μετρήσεις. Όλα προηγούμεναPASS/άλλοιowners διατηρούνται· κανένα auth bypass ή νέαπαράλληληανάθεση.
+
 ## 06/12/2026 19:23 Europe/Athens — Νέες ιδέες ν2 · πλοήγηση scoped LAB PASS
 
 /root, ίδια bounded dependency4/5. PR4545/head244ce7f8/fullCI12049 και main0f4dd1f87/fullCI12053 όλα5SUCCESS· guard4791/RenderLIVE19:11:24/ανεξάρτητο exacthealth. Φρέσκος SuperAdmin στο σωστόLAB:4 κύκλοι Suppliers→Orders→Suppliers χωρίςreload/κενήπροβολή, κάθεβήμα μόνοσωστόsuitevisible/selectedLAB. Πριν/μετά MAIN4,75€/1/last16:37, ownstock2/retail2,50,controlstock1/retail1,20,supplier7,84€/10,85 αμετάβλητα. Καμία νέα επιχειρησιακή πράξη. ManualκαιδίσελιδοPDFversion2 ενημερώθηκαν. [Μέρος29](CHANGES/2026-12-06-new-ideas-v2-29-navigation-pass.md). Οι παλιότερες OPEN/AWAITING για αυτή τη συγκεκριμένη πλοήγηση είναι ιστορικές· λοιποί owners/επτά εργασίες/φυσικόςεκτυπωτής παραμένουν με τα όριά τους.
