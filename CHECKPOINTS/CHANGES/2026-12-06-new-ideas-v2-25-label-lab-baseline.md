@@ -31,3 +31,7 @@
 Main4725301d2e351908ecd09cda7be636e2cc1e9344 περιέχει4af41144. CI12019/run47653729186 όλα5 SUCCESS· build146097635224 με7721 tests/7717 PASS/0 FAIL/4 optional SKIP και8 recovery PASS. Guard4783/run47656639417: classify146104479462SUCCESS, deploy146104532181 fullCI/freshness+rollback+triggerSUCCESS, αναμονή exact revision. Render dep-dcamd70jo6nc73bt4rtg: build_in_progress για4725301, trigger15:43:56. Χωρίς δικό μας force/redeploy/cancel.
 
 **Υποχρεωτική προϋπόθεση πριν τη δοκιμή:** ανεξάρτητο RenderLIVE/health exact4725301, κανονική ανανέωση του δικού μας BO58, τελική πράσινη δημοσίευση του παρόντος και φρέσκο readback πριν κάθε πράξη. Δεν παρουσιάζεται pending deployment ως εγκατάσταση ή UI PASS.
+
+## Επιβεβαιωμένη εγκατάσταση — 15:46
+
+Render dep-dcamd70jo6nc73bt4rtg LIVE, finished15:45:42 Europe/Athens, exact4725301d2e351908ecd09cda7be636e2cc1e9344. Ανεξάρτητη κανονική browser προβολή /api/health:oktrue/version0.22.0+kat-test-pos/revisionίδιο4725301. Έγινε κανονικό reload μόνο του δικού μας BO58. Το παλιό pending15:44 παραπάνω είναι ιστορικό και υπερκαλύπτεται από την παρούσα πραγματική εγκατάσταση. Hosted positive ετικέτες παραμένουν NOT TESTED μέχρι τις παρακάτω πράξεις.
