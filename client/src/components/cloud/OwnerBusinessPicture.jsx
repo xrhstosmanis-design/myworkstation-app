@@ -2,6 +2,7 @@ import React,{useEffect,useMemo,useRef,useState} from "react";
 import {ChevronDown,ChevronRight,Download,Maximize2,Minimize2,Printer,RefreshCw,Search,X} from "lucide-react";
 
 import {businessPicturePreset} from "./business-picture-dates.js";
+import BusinessPictureExpenseCategories from "./BusinessPictureExpenseCategories.jsx";
 import BusinessPictureExpenseDetails from "./BusinessPictureExpenseDetails.jsx";
 import BusinessPictureCostDetails from "./BusinessPictureCostDetails.jsx";
 import {businessPictureCell,businessPictureCsv,businessPictureVisibleValue} from "./business-picture-values.js";
@@ -69,6 +70,7 @@ export default function OwnerBusinessPicture({api,store,onClose}){
           <p>{data?.calculationNotes?.units}</p><p>{data?.calculationNotes?.expenses} {data?.calculationNotes?.costCoverage} <b>Υπολογισμός:</b> {data?.calculationNotes?.grossProfit} {data?.calculationNotes?.netProfit}</p>
         </div></details>
       </div>}
+      {!busy&&!error&&data&&<BusinessPictureExpenseCategories entries={data.expenseEntries||[]}/>}
       {error&&<div className="business-picture-error">{error}</div>}
       {busy?<div className="business-picture-loading">Φόρτωση οικονομικής εικόνας…</div>:<div className="business-picture-table-wrap"><table><thead><tr><th>Έτος-Μήνας</th>{columns.map(([,label])=><th key={label}>{label}</th>)}</tr></thead><tbody>
         {(data?.monthly||[]).map(row=><React.Fragment key={row.month}><tr className="business-month" onClick={()=>setExpanded(expanded===row.month?"":row.month)}><td><button>{expanded===row.month?<ChevronDown/>:<ChevronRight/>}</button>{monthLabel(row.month)}</td>{rowCells(row)}</tr>{expanded===row.month&&(daysByMonth.get(row.month)||[]).map(day=><tr className="business-day" key={day.day}><td>{dayLabel(day.day)}<small>{day.transactions} συναλλαγές · {day.documents} αγορές</small></td>{rowCells(day)}</tr>)}</React.Fragment>)}
