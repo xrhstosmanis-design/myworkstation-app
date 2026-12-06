@@ -1,5 +1,7 @@
 # Νέες ιδέες ν2 — Μέρος 22 — barcode αποθηκεύτηκε / νέα είδη ετικετών
 
+Νεότερη συνέχεια: [Μέρος24](2026-12-06-new-ideas-v2-24-label-installation.md).
+
 Συνέχεια [Μέρους 21](2026-12-06-new-ideas-v2-21-barcode-save.md). Owner /root με labels_barcode, ίδια scopes 4/5 της αρχικής ανάθεσης. Branch docs/new-ideas-v2-22-prepared-label-claim-20261206. Καμία αλλαγή άλλων αναθέσεων.
 
 ## Πραγματικό περιορισμένο αποτέλεσμα barcode — 06/12/2026 περίπου 14:29–14:31 Europe/Athens

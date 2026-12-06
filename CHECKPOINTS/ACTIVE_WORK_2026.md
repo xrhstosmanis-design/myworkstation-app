@@ -1,6 +1,6 @@
-## 06/12/2026 — Νέες ιδέες ν2 · prepared NEW labels / AWAITING CI, εγκατάσταση και LAB
+## 06/12/2026 — Νέες ιδέες ν2 · Barcode PASS / ετικέτες AWAITING INSTALL
 
-/root με labels_barcode, ίδια scopes4/5. Claim4538/main8481152/CI12005 δημοσιεύτηκε πριν τη διόρθωση της αναγνώρισης prepared NEW στις ετικέτες. Barcode01 με scoped persistence PASS/SKU100028984/stock0, καμία επανάληψη. Νέος αυστηρά scoped audit helper και πραγματικό posting-handler regression μαζί με προετοιμασία/capture/read: Node20+isolatedPG17,31/31PASS,0FAIL/0SKIP. Stock/retail/fiscal/permissions κανόνες παραμένουν ίδια. Hosted θετικές ετικέτες και existing match OPEN. [Μέρος22 — τεκμήρια και τρέχουσα συνέχεια](CHANGES/2026-12-06-new-ideas-v2-22-prepared-labels.md).
+/root, ίδια scopes4/5. NEW01 και explicit EXISTING02 στο ίδιο SKU100028984/barcode9906120600025: μία καρτέλα/ένα barcode, retail2€, stock0/κινήσεις0, controlstock1 και MAIN6,90€/count3 αμετάβλητα. Μόνο το συγκεκριμένο UI εύρος έχει PASS. PDF barcode ετοιμάστηκε και αποθηκεύτηκε. Διόρθωση prepared NEW:4539/head5172f1e/fullPRCI12011 όλα5 SUCCESS,7721 tests/7717 PASS/0 FAIL/4 optional SKIP+8 recovery PASS, main4af41144. MainCI12019/4725301 όλα5 SUCCESS. Guard4783 trigger SUCCESS / Render dep-dcamd70jo6nc73bt4rtg LIVE15:45:42, ανεξάρτητο /api/health exact4725301· το12016 superseded/cancelled. [Φρέσκο πριν/παρτίδα](CHANGES/2026-12-06-new-ideas-v2-25-label-lab-baseline.md). Θετική προεπισκόπηση/φυσικός Zebra OPEN. [Μέρος24](CHANGES/2026-12-06-new-ideas-v2-24-label-installation.md),[πριν/μετά barcode](CHANGES/2026-12-06-new-ideas-v2-23-existing-match-baseline.md).
 
 ## 06/12/2026 14:28 Europe/Athens — Νέες ιδέες ν2 · ένα CREDIT πρόχειρο / πριν barcode save
 
