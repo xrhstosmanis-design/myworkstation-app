@@ -1,3 +1,7 @@
+## 06/12/2026 — TABLE_SERVICE · QR καταστήματος · ASSIGNED /root
+
+Κλάδος υλοποίησης: `fix/table-service-qr`. Ρητή έγκριση Χρήστου για QR που ανοίγει το Store Mode του επιλεγμένου καταστήματος. Η είσοδος με προσωπικό PIN, τα δικαιώματα, η αποστολή γύρου και η εξόφληση στο POS χρησιμοποιούν την υπάρχουσα ροή. QR: NOT TESTED. Καμία αλλαγή σε υφιστάμενη ανάθεση ή αποδοχή του TABLE_SERVICE. [Πεδίο και έλεγχος](CHANGES/2026-12-06-table-service-store-qr-claim.md).
+
 ## 06/12/2026 20:40 Europe/Athens — Νέες ιδέες ν2 · μία εικονική FUND01 / POS02setuppending
 
 /root,ίδιαcashανάθεση. Μετάρητήέγκριση/4555green12082/maind22f:μίαOwner→POS01ενίσχυση2€μεαιτίαFUND01. ΠρινPOS01cash0/count0,μετάcash2/inflows-ownerIN2/count1/movement1,opening/sales-total/expenses/cardsIRIS0·MAIN4,75€/1/last16:37αμετάβλητο,combined4,75→6,75. Θετικόμήνυμα/κλειδωμένοsubmit,μίαledgerκίνηση20:40. [Μέρος34](CHANGES/2026-12-06-new-ideas-v2-34-funding-result.md). Setupμόνο,όχιpairedtransferPASS. Μετάgreen/mainμίαεγκεκριμένηενεργοποίησηPOS02,ασφαλέςloginκαινέοbeforeπρινinitial3€. ΚαμίαεπανάληψηFUND01/κλείσιμο/άδεια/stock/fiscal/CapDriver. Άλλοιowners/PASSδιατηρούνται.
