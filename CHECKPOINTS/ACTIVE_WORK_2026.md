@@ -1,3 +1,7 @@
+## 06/12/2026 — Δράκου · προφίλ RBS · SOURCE / τοπικοί έλεγχοι PASS
+
+/root, `fix/drakou-rbs-profile-20261206`, claim #4562. Ειδικό προφίλ εννέα τμημάτων με ιδιωτικό company/store binding και server-loaded ownership. Υπηρεσίες: κενός legacy code, τμήμα 7 / 24%· το ξεχωριστό ID δεν γίνεται κωδικός ΦΠΑ. Node 20: 37/37 στοχευμένοι έλεγχοι PASS, ανεξάρτητη ανασκόπηση χωρίς ευρήματα. Πλήρες CI/guarded εγκατάσταση pending, φυσική δοκιμή NOT TESTED. Άλλες αναθέσεις διατηρούνται. [Υλοποίηση και έλεγχοι](CHANGES/2026-12-06-drakou-rbs-profile-implementation.md).
+
 ## 06/12/2026 — Δράκου · προφίλ RBS · ASSIGNED πριν από source
 
 /root, `fix/drakou-rbs-profile-20261206`. Διόρθωση του ειδικού runtime profile RBS και απομονωμένοι έλεγχοι αντιστοίχισης. Αρχεία: `server/src/rbs-capdriver-v1.js`, νέο `server/test/rbs-capdriver-drakou-profile.test.js`. Η εισαγωγή καταλόγου #3751 και άλλες αναθέσεις διατηρούνται. Source/CI/εγκατάσταση/φυσική δοκιμή NOT TESTED. [Πεδίο και κριτήρια](CHANGES/2026-12-06-drakou-rbs-fiscal-profile.md).
