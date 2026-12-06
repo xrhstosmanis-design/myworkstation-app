@@ -8,6 +8,11 @@ function shelfPriceInCents(value) {
   return amountPattern.test(trimmed) ? Math.round(Number(trimmed.replace(",", ".")) * 100) : null;
 }
 
+export function readStorePriceCheckerQuote(api, storeId, barcode, signal) {
+  const endpoint = `/api/price-checker/stores/${encodeURIComponent(storeId)}/quote`;
+  return api(endpoint, {method: "POST", body: JSON.stringify({barcode}), signal});
+}
+
 export default function PriceCheckerQuote({api, storeId}) {
   const [barcode, setBarcode] = useState("");
   const [shelfPrice, setShelfPrice] = useState("");
@@ -22,8 +27,7 @@ export default function PriceCheckerQuote({api, storeId}) {
     setError("");
     setBusy(true);
     try {
-      const endpoint = `/api/price-checker/stores/${encodeURIComponent(storeId)}/quote`;
-      setQuote(await api(endpoint, {method: "POST", body: JSON.stringify({barcode: barcode.trim()})}));
+      setQuote(await readStorePriceCheckerQuote(api, storeId, barcode.trim()));
     } catch (failure) {
       setError(failure.message);
     } finally {
