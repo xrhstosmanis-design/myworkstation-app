@@ -94,11 +94,11 @@ export default function OwnerPaymentQuickActions({api,store,onChanged,delegatedC
     if(active?.id!=="OTHER")return;
     let cancelled=false;
     setExpenseCatalog(null);
-    api("/api/management/expense-categories")
+    api(delegated? `/api/backoffice-staff/payments/stores/${store.id}/expense-categories` : "/api/management/expense-categories")
       .then(result=>{if(!cancelled)setExpenseCatalog({items:(result.items||[]).filter(row=>row.active)})})
       .catch(error=>{if(!cancelled)setExpenseCatalog({error:error.message})});
     return()=>{cancelled=true};
-  },[active?.id,store.id]);
+  },[active?.id,store.id,delegated]);
   if(!allowed)return null;
 
   const open=category=>{paymentKey.current=safeKey();setResponsibility(false);setError("");setMessage("");if(category.type==="TRANSFER_AMOUNT"){setTransferOpen(true);return}if(category.type==="SUPPLIER_PAYMENT"){setSupplierPaymentsOpen(true);return}setActive(category);setForm({amount:"",supplierId:"",purchaseDocumentId:"",description:category.id==="OTHER"?"":category.label,expenseCategoryId:"",paymentSource:"EXTERNAL"})};
