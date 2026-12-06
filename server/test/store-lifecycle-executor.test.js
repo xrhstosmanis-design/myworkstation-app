@@ -77,10 +77,14 @@ async function fixture({proofOverride,afterVerified,extraManifest,extraDdl=()=>[
     await verifyLifecycleRecoveryStream(bytes,readOptions);
     await admin.$executeRawUnsafe(`CREATE SCHEMA "${restore}"`);for(const sql of [...ddl(restore),...extraDdl(restore)])await admin.$executeRawUnsafe(sql);
     await admin.$transaction(async tx=>{for await(const chunk of readLifecycleRecoveryStream(bytes,readOptions))for(const row of chunk.rows)await tx.$executeRawUnsafe(`INSERT INTO "${restore}"."${chunk.table}" SELECT * FROM json_populate_record(NULL::"${restore}"."${chunk.table}",$1::json)`,row)},{timeout:120000});
+    const tables=await admin.$transaction(async tx=>{
+    await tx.$executeRawUnsafe("SET LOCAL TimeZone='UTC'");
     const tables=[];for(const table of snapshot.tables){
-     const rows=async function*(){for(let offset=0;;offset++){const r=await admin.$queryRawUnsafe(`SELECT row_to_json(t)::text AS row FROM "${restore}"."${table.name}" t ORDER BY "id" OFFSET $1 LIMIT 1`,offset);if(!r.length)return;yield r[0].row}};
+     const rows=async function*(){for(let offset=0;;offset++){const r=await tx.$queryRawUnsafe(`SELECT row_to_json(t)::text AS row FROM "${restore}"."${table.name}" t ORDER BY "id" OFFSET $1 LIMIT 1`,offset);if(!r.length)return;yield r[0].row}};
      tables.push({name:table.name,action:table.action,...await digestLifecycleRows(rows())});
     }
+    return tables;
+    });
     const restoredSnapshotHash=lifecycleExecutionSnapshotHash({...snapshot,tables});assert.equal(restoredSnapshotHash,snapshot.snapshotHash);
     if(afterVerified)await afterVerified(snapshot);
     return {sourceRevision:'1'.repeat(40),manifestHash:snapshot.planHash,...snapshot.scope,snapshotHash:snapshot.snapshotHash,restoredSnapshotHash,artifactSha256:saved.sha256,storageReadbackVerified:true};
@@ -563,7 +567,7 @@ test('native POS photo transition preserves generations and restores exact scope
  const migration=await readFile(new URL('../prisma/migrations/20261203073000_cash_paper_pos_submission/migration.sql',import.meta.url),'utf8');
  const statements=migration.split(';').map(sql=>sql.trim()).filter(Boolean);
  const photoDdl=schema=>statements.map(sql=>sql.replaceAll('"CashPaperPosSubmission"',`"${schema}"."CashPaperPosSubmission"`).replaceAll('"CashPaperPosPhoto"',`"${schema}"."CashPaperPosPhoto"`));
- const f=await fixture({extraDdl:schema=>schema.startsWith('lifecycle_stream_restore_')?photoDdl(schema):[]});
+ const f=await fixture({extraManifest:{...manifest,streaming:true},extraDdl:schema=>schema.startsWith('lifecycle_stream_restore_')?photoDdl(schema):[]});
  try{
   const columns=await f.db.$queryRawUnsafe(`SELECT c.relname AS "table", a.attname AS name, format_type(a.atttypid,a.atttypmod) AS type, a.attnotnull AS "required" FROM pg_attribute a JOIN pg_class c ON c.oid=a.attrelid WHERE c.relnamespace=current_schema()::regnamespace AND c.relkind='r' AND a.attnum>0 AND NOT a.attisdropped ORDER BY c.relname,a.attnum`);
   const knownColumns={};
