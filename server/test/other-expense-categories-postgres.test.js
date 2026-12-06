@@ -65,7 +65,7 @@ test('native registered expense route binds only active same-company categories 
     for(const sql of tables)await db.$executeRawUnsafe(sql);
     // This existing nullable column/catalog belongs to the central management
     // schema. The production route adds neither table nor column.
-    await db.$executeRawUnsafe('ALTER TABLE "StoreTransaction" ADD COLUMN "expenseCategoryId" TEXT');
+    await db.$executeRawUnsafe('ALTER TABLE "StoreTransaction" ADD COLUMN IF NOT EXISTS "expenseCategoryId" TEXT');
     await db.$executeRawUnsafe('CREATE TABLE "ManagementExpenseCategory" (id TEXT PRIMARY KEY,"companyId" TEXT NOT NULL,description TEXT NOT NULL,active BOOLEAN NOT NULL)');
     await db.$executeRaw`INSERT INTO "ManagementExpenseCategory" VALUES ('active','company','Synthetic supplies',true),('other-active','company','Synthetic transport',true),('inactive','company','Synthetic inactive',false),('foreign','foreign','Synthetic foreign',true)`;
     await db.$executeRaw`INSERT INTO "CashShiftSession" (id,"companyId","storeId","terminalPos","openedBy",status) VALUES ('shift','company','store','MAIN','operator','OPEN'),('control-shift','company','store','CONTROL','control','OPEN')`;
