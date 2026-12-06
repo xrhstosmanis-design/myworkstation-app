@@ -1,3 +1,7 @@
+## 06/12/2026 — Νέες ιδέες ν2 · LAB-POS-01 ενεργοποιήθηκε / προσωπικό PIN pending
+
+/root, ίδιαcashανάθεση. Μετά4553/green12075/main5380 και ρητήLABέγκριση: έναΝέοlink/κανονικόΆνοιγμασεαυτόPC, θετικόbindingLAB-POS-01 στοtab14. LABPOS2→POS01PINrequest απορρίφθηκε πρινυποβολή απόautoreviewmismatch· αντίστοιχοςΧειριστής1 επιλέχθηκε και secureloginαπάντησεΛανθασμένοPIN. Καμίανέαβάρδια/χρήματα/stock/άδεια/mapping/CapDriver και κανέναδεύτεροlink. [Μέρος32](CHANGES/2026-12-06-new-ideas-v2-32-terminal-one.md). Επόμενο προσωπικήείσοδοςΧειριστή1 στοήδηενεργοποιημένοPOS01, έπειτα νέοfreshbaseline πρινopening2€. Λοιπάsetup/μεταφορέςOPEN/NOTTESTED, προηγούμεναPASS/ownersδιατηρούνται.
+
 ## 06/12/2026 20:19 Europe/Athens — Νέες ιδέες ν2 · cash setup πριν / OPEN
 
 /root, ίδια ανάθεση. Μετά νέα είσοδο άνοιξε κανονικά η λίστα υπαρχόντωνLAB-POS-01/02· παλιό403 ιστορικό, καμίαauthsourceαλλαγή. Ρητή έγκριση μόνοLAB για νέαlinks/δύοεικονικέςαρχικές2€/3€/χωριστές1€μεταφορέςπροςMAIN. ΦρέσκοBO μόνοMAIN4,75€/1/last16:37, λοιπά0. Κανέναsetup/transferακόμη. [Μέρος31](CHANGES/2026-12-06-new-ideas-v2-31-cash-setup.md). Μετάgreen/main κανονικάlinks/login, νέοfreshbaseline πρινκάθεάνοιγμα/μεταφορά. Άλλεςάδειες/καταστήματα/CapDriver/owners/PASS διατηρούνται.
