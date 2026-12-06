@@ -64,3 +64,18 @@ test('app executor generates the four additional guards without changing existin
     [submission,31],[submission,34],[photo,31],[photo,34]
   ]);
 });
+
+test('production reports-only catalogue preserves the six existing relations and exact DispatchNote extension',()=>{
+  const key='MONTHLY_INVENTORY_CAPTURE_EVENT_REPORTS_ONLY_V6__EXISTING_EFOOD_LAB_V1__WEEKLY_STOCK_ALARM_V1';
+  const base=select(key);
+  const extended=select(key+POS_CASH_PAPER_PROFILE_SUFFIX);
+  const relations=['DispatchExchangeLink','DispatchStockPosting','EasExitAlarm','PriceCheckerDevice','SupplierDeposit','SupplierDepositActivity'];
+  assert.equal(extended.executionDisabled,true);
+  assert.deepEqual(extended.knownTables.slice(-8),[...relations,submission,photo]);
+  assert.deepEqual(extended.knownColumns.DispatchNote,[...base.knownColumns.DispatchNote,['supplierId','text',false]]);
+  assert(extended.tables.every(table=>!relations.includes(table.name)));
+  assert.deepEqual(assertPosCashPaperLifecycleProfile(extended),base);
+  const changed=structuredClone(extended);
+  changed.knownColumns.SupplierDeposit[0][2]=false;
+  assert.throws(()=>assertPosCashPaperLifecycleProfile(changed),{code:'POS_CASH_PAPER_PROFILE_CHANGED'});
+});

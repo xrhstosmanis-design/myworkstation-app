@@ -3,32 +3,441 @@
     {
       "name": "CashPaperPosSubmission",
       "columns": [
-        ["id", "text", true],
-        ["companyId", "text", true],
-        ["storeId", "text", true],
-        ["generation", "text", true],
-        ["cashDay", "date", true],
-        ["submittedBy", "text", true],
-        ["createdAt", "timestamp with time zone", true]
+        [
+          "id",
+          "text",
+          true
+        ],
+        [
+          "companyId",
+          "text",
+          true
+        ],
+        [
+          "storeId",
+          "text",
+          true
+        ],
+        [
+          "generation",
+          "text",
+          true
+        ],
+        [
+          "cashDay",
+          "date",
+          true
+        ],
+        [
+          "submittedBy",
+          "text",
+          true
+        ],
+        [
+          "createdAt",
+          "timestamp with time zone",
+          true
+        ]
       ],
-      "owner": {"kind": "DIRECT"},
+      "owner": {
+        "kind": "DIRECT"
+      },
       "reset": "REMOVE",
-      "reviewedColumns": ["CashPaperPosSubmission.submittedBy"]
+      "reviewedColumns": [
+        "CashPaperPosSubmission.submittedBy"
+      ]
     },
     {
       "name": "CashPaperPosPhoto",
       "columns": [
-        ["id", "text", true],
-        ["submissionId", "text", true],
-        ["position", "integer", true],
-        ["filename", "text", true],
-        ["mimeType", "text", true],
-        ["checksum", "text", true],
-        ["data", "bytea", true]
+        [
+          "id",
+          "text",
+          true
+        ],
+        [
+          "submissionId",
+          "text",
+          true
+        ],
+        [
+          "position",
+          "integer",
+          true
+        ],
+        [
+          "filename",
+          "text",
+          true
+        ],
+        [
+          "mimeType",
+          "text",
+          true
+        ],
+        [
+          "checksum",
+          "text",
+          true
+        ],
+        [
+          "data",
+          "bytea",
+          true
+        ]
       ],
-      "owner": {"kind": "CHILD", "parent": "CashPaperPosSubmission", "columns": [["submissionId", "id"]]},
+      "owner": {
+        "kind": "CHILD",
+        "parent": "CashPaperPosSubmission",
+        "columns": [
+          [
+            "submissionId",
+            "id"
+          ]
+        ]
+      },
       "reset": "REMOVE",
-      "reviewedColumns": ["CashPaperPosPhoto.data"]
+      "reviewedColumns": [
+        "CashPaperPosPhoto.data"
+      ]
     }
-  ]
+  ],
+  "reportsOnlyProductionCatalogue": {
+    "sourceId": "MONTHLY_INVENTORY_CAPTURE_PROPOSED_V1__AUTOMATIC_EVENT_REPORTS_V1__REPORTS_ONLY_OPERATIONAL_V1__REVIEWED_REPORT_COLUMNS_V1__REVIEWED_REPORT_CHAT_V1__REVIEWED_REPORT_SECURITY_V1__MONTHLY_INVENTORY_SUMMARY_V1__INVOICE_STOCK_EXCLUSION_V1__EXISTING_EFOOD_LAB_V1__WEEKLY_STOCK_ALARM_V1",
+    "tables": [
+      {
+        "columns": [
+          [
+            "noteId",
+            "text",
+            true
+          ],
+          [
+            "orderId",
+            "text",
+            true
+          ],
+          [
+            "lineId",
+            "text",
+            true
+          ],
+          [
+            "companyId",
+            "text",
+            true
+          ],
+          [
+            "storeId",
+            "text",
+            true
+          ],
+          [
+            "reopenVersion",
+            "integer",
+            true
+          ],
+          [
+            "createdByUserId",
+            "text",
+            true
+          ],
+          [
+            "createdAt",
+            "timestamp with time zone",
+            true
+          ]
+        ],
+        "keys": [
+          "FOREIGN KEY (\"noteId\") REFERENCES \"DispatchNote\"(id)",
+          "PRIMARY KEY (\"noteId\", \"lineId\")"
+        ],
+        "name": "DispatchExchangeLink"
+      },
+      {
+        "columns": [
+          [
+            "noteId",
+            "text",
+            true
+          ],
+          [
+            "companyId",
+            "text",
+            true
+          ],
+          [
+            "storeId",
+            "text",
+            true
+          ],
+          [
+            "proofReference",
+            "text",
+            true
+          ],
+          [
+            "createdByUserId",
+            "text",
+            true
+          ],
+          [
+            "createdAt",
+            "timestamp with time zone",
+            true
+          ]
+        ],
+        "keys": [
+          "FOREIGN KEY (\"noteId\") REFERENCES \"DispatchNote\"(id)",
+          "PRIMARY KEY (\"noteId\")"
+        ],
+        "name": "DispatchStockPosting"
+      },
+      {
+        "columns": [
+          [
+            "id",
+            "text",
+            true
+          ],
+          [
+            "companyId",
+            "text",
+            true
+          ],
+          [
+            "storeId",
+            "text",
+            true
+          ],
+          [
+            "deviceId",
+            "text",
+            true
+          ],
+          [
+            "eventId",
+            "text",
+            true
+          ],
+          [
+            "gateName",
+            "text",
+            true
+          ],
+          [
+            "occurredAt",
+            "timestamp with time zone",
+            true
+          ],
+          [
+            "receivedAt",
+            "timestamp with time zone",
+            true
+          ],
+          [
+            "shiftId",
+            "text",
+            false
+          ],
+          [
+            "resolution",
+            "text",
+            false
+          ],
+          [
+            "resolvedAt",
+            "timestamp with time zone",
+            false
+          ],
+          [
+            "resolvedBy",
+            "text",
+            false
+          ]
+        ],
+        "keys": [
+          "FOREIGN KEY (\"companyId\") REFERENCES \"Company\"(id) ON DELETE CASCADE",
+          "FOREIGN KEY (\"storeId\") REFERENCES \"Store\"(id) ON DELETE CASCADE",
+          "PRIMARY KEY (id)"
+        ],
+        "name": "EasExitAlarm"
+      },
+      {
+        "columns": [
+          [
+            "id",
+            "text",
+            true
+          ],
+          [
+            "companyId",
+            "text",
+            true
+          ],
+          [
+            "storeId",
+            "text",
+            true
+          ],
+          [
+            "name",
+            "text",
+            true
+          ],
+          [
+            "pairingHash",
+            "text",
+            false
+          ],
+          [
+            "pairingExpiresAt",
+            "timestamp with time zone",
+            true
+          ],
+          [
+            "deviceHash",
+            "text",
+            false
+          ],
+          [
+            "lastSeenAt",
+            "timestamp with time zone",
+            false
+          ],
+          [
+            "revokedAt",
+            "timestamp with time zone",
+            false
+          ]
+        ],
+        "keys": [
+          "PRIMARY KEY (id)"
+        ],
+        "name": "PriceCheckerDevice"
+      },
+      {
+        "columns": [
+          [
+            "id",
+            "text",
+            true
+          ],
+          [
+            "companyId",
+            "text",
+            true
+          ],
+          [
+            "storeId",
+            "text",
+            true
+          ],
+          [
+            "supplierId",
+            "text",
+            true
+          ],
+          [
+            "documentId",
+            "text",
+            true
+          ],
+          [
+            "kind",
+            "text",
+            true
+          ],
+          [
+            "label",
+            "text",
+            true
+          ],
+          [
+            "quantity",
+            "integer",
+            true
+          ],
+          [
+            "unitCents",
+            "integer",
+            true
+          ],
+          [
+            "dueDate",
+            "date",
+            false
+          ],
+          [
+            "createdAt",
+            "timestamp with time zone",
+            true
+          ],
+          [
+            "actorId",
+            "text",
+            true
+          ],
+          [
+            "productId",
+            "text",
+            false
+          ]
+        ],
+        "keys": [
+          "PRIMARY KEY (id)"
+        ],
+        "name": "SupplierDeposit"
+      },
+      {
+        "columns": [
+          [
+            "id",
+            "text",
+            true
+          ],
+          [
+            "depositId",
+            "text",
+            true
+          ],
+          [
+            "kind",
+            "text",
+            true
+          ],
+          [
+            "reference",
+            "text",
+            true
+          ],
+          [
+            "quantity",
+            "integer",
+            true
+          ],
+          [
+            "createdAt",
+            "timestamp with time zone",
+            true
+          ],
+          [
+            "actorId",
+            "text",
+            true
+          ]
+        ],
+        "keys": [
+          "FOREIGN KEY (\"depositId\") REFERENCES \"SupplierDeposit\"(id)",
+          "PRIMARY KEY (id)"
+        ],
+        "name": "SupplierDepositActivity"
+      }
+    ],
+    "dispatchNoteColumn": [
+      "supplierId",
+      "text",
+      false
+    ]
+  }
 }
