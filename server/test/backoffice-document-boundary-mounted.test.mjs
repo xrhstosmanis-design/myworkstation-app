@@ -8,7 +8,7 @@ import {installBackofficeDocumentBoundary,commitBackofficeDocumentContext,invali
 import {createBackofficeDocumentSurface} from '../../client/src/utils/backofficeDocumentSurface.mjs';
 
 const token=(session,companyId='company-A')=>`fixture.${Buffer.from(JSON.stringify({id:'owner',companyId,sessionId:session,tokenType:'BACKOFFICE_USER'})).toString('base64url')}.fixture`;
-async function fixture(run){
+async function fixture(run,{afterTeardown=()=>{}}={}){
  const dom=new JSDOM('<div id="root"></div><div id="commerce-root"></div><aside id="old-overlay"><button>Old dialog action</button></aside>',{url:'https://isolated.invalid/'});
  const keys=['window','document','navigator','HTMLElement','Event','IS_REACT_ACT_ENVIRONMENT'],saved=new Map(keys.map(k=>[k,Object.getOwnPropertyDescriptor(globalThis,k)]));
  for(const key of keys)Object.defineProperty(globalThis,key,{configurable:true,writable:true,value:key==='IS_REACT_ACT_ENVIRONMENT'?true:dom.window[key]});
@@ -17,7 +17,7 @@ async function fixture(run){
  const oldToken=token('old');localStorageSeed();
  function localStorageSeed(){dom.window.localStorage.setItem('token',oldToken);dom.window.localStorage.setItem('user',JSON.stringify({id:'owner',company:{id:'company-A'}}))}
  dom.window.fetch=async path=>{nativeCalls++;return path==='/api/delayed'?new Promise(resolve=>{release=resolve}):{ok:true,status:200,json:async()=>({secret:'old-body'})}};
- const retire=createBackofficeDocumentSurface({window:dom.window,document:dom.window.document,onRetire:()=>{retireCalls++;roots[1].unmount()}});
+ const retire=createBackofficeDocumentSurface({window:dom.window,document:dom.window.document,onRetire:()=>{retireCalls++;roots[1].unmount();afterTeardown()}});
  boundary=installBackofficeDocumentBoundary({window:dom.window,onInvalidated:retire,onCommitted:()=>retire('context-committed')});
  try{
   await act(async()=>{roots[0].render(React.createElement('button',{onClick:()=>oldActions++},'Old app action'));roots[1].render(React.createElement('div',null,'Sensitive legacy commerce'))});
@@ -125,3 +125,21 @@ test('actual mounted App Login commits through installed document boundary befor
   await assert.rejects(dom.window.fetch('/api/new-context-read'),{code:'BACKOFFICE_SESSION_CHANGED'});assert.equal(calls.length,1);
  }finally{boundary.dispose();await act(async()=>root.unmount());dom.window.close();for(const [key,value]of saved)value?Object.defineProperty(globalThis,key,value):delete globalThis[key]}
 });
+
+
+test('retirement withdraws open native dialogs and focuses keyboard recovery after root teardown',async()=>fixture(async({dom,retire})=>{
+ const oldButton=document.querySelector('#root button');
+ oldButton.focus();assert.equal(document.activeElement,oldButton);
+ const dialog=document.createElement('dialog');dialog.setAttribute('open','');dialog.innerHTML='<button>Old native modal action</button>';document.body.appendChild(dialog);
+ // DOM withdrawal is asserted directly: JSDOM does not implement a browser's
+ // native modal top layer or inert focus navigation.
+ const nativeClose=document.createElement('dialog');nativeClose.setAttribute('open','');let closes=0;nativeClose.close=()=>{closes++;nativeClose.removeAttribute('open')};document.body.appendChild(nativeClose);
+ await act(async()=>retire('context-changed'));
+ assert.equal(closes,1);assert.equal(nativeClose.isConnected,true);assert.equal(nativeClose.hasAttribute('open'),false);
+ assert.equal(dialog.isConnected,false);assert.equal(document.querySelector('dialog[open]'),null);
+ const recovery=document.querySelector('[data-backoffice-session-fence] button');
+ assert.equal(document.activeElement,recovery);
+ const insideTab=new dom.window.KeyboardEvent('keydown',{key:'Tab',bubbles:true,cancelable:true});recovery.dispatchEvent(insideTab);assert.equal(insideTab.defaultPrevented,false);
+ const outsideTab=new dom.window.KeyboardEvent('keydown',{key:'Tab',bubbles:true,cancelable:true});oldButton.dispatchEvent(outsideTab);assert.equal(outsideTab.defaultPrevented,true);
+ assert.equal(document.activeElement,recovery);
+},{afterTeardown:()=>document.querySelector('#root button').focus()}));

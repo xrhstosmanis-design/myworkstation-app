@@ -11,6 +11,11 @@ export function createBackofficeDocumentSurface({window:win,document:doc,onRetir
     style.textContent='html[data-backoffice-document-retired] body > :not([data-backoffice-session-fence]){display:none!important}';
     doc.head.appendChild(style);
     for(const child of doc.body.children)child.inert=true;
+    // A native modal also makes nodes outside it inert. Close its top layer
+    // before focusing recovery; keep React-owned nodes until their unmount.
+    for(const dialog of doc.querySelectorAll("dialog[open]")){
+      try{dialog.close()}catch{dialog.remove()}
+    }
     const fence=doc.createElement("main");
     fence.setAttribute("data-backoffice-session-fence","");
     fence.setAttribute("role","alert");
@@ -24,5 +29,6 @@ export function createBackofficeDocumentSurface({window:win,document:doc,onRetir
     const stopOldEvent=event=>{if(!fence.contains(event.target)){event.preventDefault();event.stopImmediatePropagation()}};
     for(const name of ["click","submit","keydown","pointerdown"])doc.addEventListener(name,stopOldEvent,true);
     onRetire();
+    button.focus();
   };
 }
