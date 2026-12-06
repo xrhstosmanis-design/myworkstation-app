@@ -1,3 +1,7 @@
+## 06/12/2026 - TABLE_SERVICE store QR / SOURCE CANDIDATE / LAB NOT TESTED
+
+Claim #4559 merged after green CI. Source branch `fix/table-service-qr-20261206` adds the selected-store QR in BackOffice. See [source checkpoint](CHANGES/2026-12-06-table-service-store-qr-source.md). CI, release and physical scan acceptance are pending.
+
 ## 06/12/2026 — TABLE_SERVICE · QR καταστήματος · ASSIGNED /root
 
 Κλάδος υλοποίησης: `fix/table-service-qr`. Ρητή έγκριση Χρήστου για QR που ανοίγει το Store Mode του επιλεγμένου καταστήματος. Η είσοδος με προσωπικό PIN, τα δικαιώματα, η αποστολή γύρου και η εξόφληση στο POS χρησιμοποιούν την υπάρχουσα ροή. QR: NOT TESTED. Καμία αλλαγή σε υφιστάμενη ανάθεση ή αποδοχή του TABLE_SERVICE. [Πεδίο και έλεγχος](CHANGES/2026-12-06-table-service-store-qr-claim.md).
