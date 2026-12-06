@@ -1,3 +1,7 @@
+## 06/12/2026 — Διάθεση Android Chat 0.1.23
+
+[Καταγραφή έκδοσης](CHANGES/2026-12-06-android-chat-023-publication.md).
+
 ## 05/12/2026 — Αρχειοθέτηση προχείρων myDATA
 
 [Αλλαγή και έλεγχος](CHANGES/2026-12-05-mydata-draft-archive.md).
