@@ -15,6 +15,7 @@ import sys
 import tempfile
 import uuid
 from verify_restore import compact, ident, literal, verify_archive, ROW_DIGEST_FORMAT
+from pos_cash_paper_profile import SUFFIX as POS_CASH_PAPER_PROFILE_SUFFIX, pos_cash_paper_manifest
 
 PROTOCOL = 'MWS_STORE_RECOVERY_PROOF_V1'
 COMPANY_READ_PROTOCOL = 'MWS_BACKOFFICE_COMPANY_READ_CAPABILITY_V1'
@@ -24,6 +25,9 @@ def selected_manifest_file(env=None):
     profile = configuration.get('MWS_STORE_LIFECYCLE_PROFILE', 'BASE')
     if not isinstance(profile, str):
         raise ValueError('Invalid store lifecycle profile')
+    if profile.endswith(POS_CASH_PAPER_PROFILE_SUFFIX):
+        source = profile[:-len(POS_CASH_PAPER_PROFILE_SUFFIX)]
+        return selected_manifest_file({'MWS_STORE_LIFECYCLE_PROFILE': source})
     if profile.endswith('__WEEKLY_STOCK_ALARM_V1'):
         from weekly_stock_alarm_profile import weekly_source
         source=weekly_source(profile)
@@ -43,6 +47,9 @@ def selected_manifest_document(env=None):
     profile = configuration.get('MWS_STORE_LIFECYCLE_PROFILE', 'BASE')
     if not isinstance(profile, str):
         raise ValueError('Invalid store lifecycle profile')
+    if profile.endswith(POS_CASH_PAPER_PROFILE_SUFFIX):
+        source = profile[:-len(POS_CASH_PAPER_PROFILE_SUFFIX)]
+        return pos_cash_paper_manifest(selected_manifest_document({'MWS_STORE_LIFECYCLE_PROFILE': source}))
     if profile.endswith('__WEEKLY_STOCK_ALARM_V1'):
         from weekly_stock_alarm_profile import weekly_manifest
         return weekly_manifest(configuration['MWS_STORE_LIFECYCLE_PROFILE'],selected_manifest_document)

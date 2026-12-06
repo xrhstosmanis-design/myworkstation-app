@@ -1,0 +1,34 @@
+{
+  "tables": [
+    {
+      "name": "CashPaperPosSubmission",
+      "columns": [
+        ["id", "text", true],
+        ["companyId", "text", true],
+        ["storeId", "text", true],
+        ["generation", "text", true],
+        ["cashDay", "date", true],
+        ["submittedBy", "text", true],
+        ["createdAt", "timestamp with time zone", true]
+      ],
+      "owner": {"kind": "DIRECT"},
+      "reset": "REMOVE",
+      "reviewedColumns": ["CashPaperPosSubmission.submittedBy"]
+    },
+    {
+      "name": "CashPaperPosPhoto",
+      "columns": [
+        ["id", "text", true],
+        ["submissionId", "text", true],
+        ["position", "integer", true],
+        ["filename", "text", true],
+        ["mimeType", "text", true],
+        ["checksum", "text", true],
+        ["data", "bytea", true]
+      ],
+      "owner": {"kind": "CHILD", "parent": "CashPaperPosSubmission", "columns": [["submissionId", "id"]]},
+      "reset": "REMOVE",
+      "reviewedColumns": ["CashPaperPosPhoto.data"]
+    }
+  ]
+}

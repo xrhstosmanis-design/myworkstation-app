@@ -1,3 +1,4 @@
+import {POS_CASH_PAPER_PROFILE_SUFFIX,assertPosCashPaperLifecycleProfile} from './pos-cash-paper-lifecycle-profile.js';
 import {inspectWeeklyExistingLabCatalogue} from './weekly-stock-alarm-existing-lab.js';
 import {inspectWeeklyAlarmCatalogue} from './weekly-stock-alarm-catalogue.js';
 import {assertWeeklyStockAlarmProfile,weeklyAlarmDefinition} from './weekly-stock-alarm-profile.js';
@@ -36,7 +37,8 @@ const freeze=value=>{if(value&&typeof value==='object'){Object.freeze(value);for
 const drainFingerprint=(plan,scope,mode,operationId)=>hash({phase:'DRAINING',operationId,companyId:scope.companyId,storeId:scope.storeId,mode,planHash:plan.planHash,sourceRevision:plan.sourceRevision});
 const uuid=/^[a-f0-9]{8}-[a-f0-9]{4}-[1-5][a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/i;
 function planFor(manifest){
- const inherited=manifest?.weeklyStockAlarmCompatibility?assertWeeklyStockAlarmProfile(manifest):manifest;
+ const source=manifest?.id?.endsWith?.(POS_CASH_PAPER_PROFILE_SUFFIX)?assertPosCashPaperLifecycleProfile(manifest):manifest;
+ const inherited=source?.weeklyStockAlarmCompatibility?assertWeeklyStockAlarmProfile(source):source;
  if(manifest.preservedReportSecurityTables!==undefined&&!manifest.reportSecurityCompatibility)throw Object.assign(new Error('Report security profile differs.'),{code:'REPORT_SECURITY_PROFILE_CHANGED',status:409});
  const securityLegacy=inherited.reportSecurityCompatibility?assertReportSecurityProfile(inherited):inherited;
  const legacy=securityLegacy.expectedReceiptCompatibility!==undefined?assertExpectedReceiptProfile(securityLegacy):securityLegacy;
