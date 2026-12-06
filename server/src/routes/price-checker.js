@@ -4,12 +4,19 @@ import {z} from "zod";
 import {auth} from "../middleware/auth.js";
 import {isPlatformSuperAdmin, requireStoreModule} from "../middleware/module-access.js";
 import {prisma} from "../prisma.js";
+import {searchPriceCheckerProducts} from "../services/price-checker-product-search.js";
+import {readPriceCheckerPosAlerts} from "../services/price-checker-pos-alerts.js";
+import {latestPriceCheckerDailyReport} from "../services/price-checker-daily-report.js";
+import {getStoreLabelSettings} from "../services/store-label-settings.js";
+import {registerPriceCheckerShelf} from "../services/price-checker-shelf.js";
+import {registerPriceCheckerFridges} from "../services/price-checker-fridges.js";
 import {readStorePriceCheckerQuote} from "./store-pos.js";
 
 const router = Router();
 const maximumDevices = 4;
 const requirePriceChecker = requireStoreModule("PRICE_CHECKER", {superAdminBypass: false});
 const staffRoles = new Set(["OWNER", "ADMIN", "MANAGER"]);
+const quoteRequest = z.object({barcode: z.string().regex(/^\d{6,18}$/)}).strict();
 const credential = z.string().regex(/^[A-Za-z0-9_-]{43}$/);
 const token = () => randomBytes(32).toString("base64url");
 const hash = value => createHash("sha256").update(value).digest("hex");
@@ -45,7 +52,7 @@ function mayManage(user, storeId) {
 }
 
 router.use(noStore);
-router.use("/stores/:storeId/devices", auth, async (req, res, next) => {
+router.use(["/stores/:storeId/devices", "/stores/:storeId/quote", "/stores/:storeId/fridges", "/stores/:storeId/shelf-checks", "/stores/:storeId/daily-report"], auth, async (req, res, next) => {
   try {
     if (req.body?.storeId !== undefined) return res.sendStatus(400);
     if (!mayManage(req.user, req.params.storeId)) return res.sendStatus(403);
@@ -56,6 +63,62 @@ router.use("/stores/:storeId/devices", auth, async (req, res, next) => {
     if (!store || (!isPlatformSuperAdmin(req.user) && req.user.companyId !== store.companyId)) return res.sendStatus(404);
     req.priceCheckerStore = store;
     return requirePriceChecker(req, res, next);
+  } catch (error) {
+    next(error);
+  }
+});
+
+registerPriceCheckerFridges(router, prisma, readStorePriceCheckerQuote);
+registerPriceCheckerShelf(router, prisma, readStorePriceCheckerQuote, getStoreLabelSettings);
+
+router.get("/stores/:storeId/pos-alerts", auth, (req, res, next) => {
+  const {storeId} = req.params;
+  if (req.body?.storeId !== undefined) return res.sendStatus(400);
+  const allowed = req.user?.tokenType === "STORE_OPERATOR"
+    ? req.user.storeId === storeId
+    : mayManage(req.user, storeId);
+  if (!allowed) return res.sendStatus(403);
+  return requirePriceChecker(req, res, next);
+}, async (req, res, next) => {
+  try {
+    const {id: storeId, companyId} = req.targetStore;
+    if (req.user.tokenType !== "STORE_OPERATOR") {
+      const activeStore = await prisma.store.findFirst({
+        where: {id: storeId, companyId, active: true, company: {active: true}},
+        select: {id: true}
+      });
+      if (!activeStore) return res.sendStatus(404);
+    }
+    return res.json(await readPriceCheckerPosAlerts(prisma, {companyId, storeId}));
+  } catch (error) { next(error); }
+});
+
+router.get("/stores/:storeId/daily-report", async (req, res, next) => {
+  try {
+    const {id: storeId, companyId} = req.priceCheckerStore;
+    return res.json({daily: await latestPriceCheckerDailyReport(prisma, {companyId, storeId})});
+  } catch (error) { next(error); }
+});
+
+router.post("/stores/:storeId/fridges/product-search", async (req, res, next) => {
+  try {
+    const input = z.object({text: z.string().trim().min(3).max(240)}).strict().safeParse(req.body);
+    if (!input.success) return res.status(400).json({error: "Πληκτρολόγησε από 3 έως 240 χαρακτήρες."});
+    const {id: storeId, companyId} = req.priceCheckerStore;
+    const matches = await searchPriceCheckerProducts(prisma, {companyId, storeId}, input.data.text);
+    return res.json({matches});
+  } catch (error) { next(error); }
+});
+
+router.post("/stores/:storeId/quote", async (req, res, next) => {
+  try {
+    const request = quoteRequest.safeParse(req.body);
+    if (!request.success) return res.status(400).json({error: "Σκάναρε ή πληκτρολόγησε έγκυρο barcode."});
+    const {barcode} = request.data;
+    const {id: storeId, companyId} = req.priceCheckerStore;
+    const quote = await readStorePriceCheckerQuote({companyId, storeId}, barcode);
+    if (!quote) return res.status(404).json({error: "Δεν βρέθηκε μοναδικό προϊόν με ενεργή τιμή σε αυτό το κατάστημα."});
+    return res.json({barcode, ...quote});
   } catch (error) {
     next(error);
   }
@@ -185,7 +248,7 @@ router.post("/kiosk/status", authorizeDevice, async (req, res, next) => {
 
 router.post("/kiosk/price", authorizeDevice, async (req, res, next) => {
   try {
-    const {barcode} = z.object({barcode: z.string().regex(/^\d{6,18}$/)}).strict().parse(req.body);
+    const {barcode} = quoteRequest.parse(req.body);
     const {companyId, storeId} = req.priceCheckerDevice;
     const result = await readStorePriceCheckerQuote({companyId, storeId}, barcode);
     if (!result) return res.sendStatus(404);
