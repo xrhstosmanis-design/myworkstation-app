@@ -80,6 +80,8 @@ test("standalone payroll entry supports rest-day, advance and overtime without c
   assert.equal(Boolean(document.querySelector('input[type="number"]')),kind==="OVERTIME");
   await click("Καταχώριση μισθοδοσίας");assert.equal(posted(f).length,1);const payload=JSON.parse(posted(f)[0].options.body);
   assert.equal(payload.type,"OTHER_EXPENSE");assert.equal(payload.amount,10);assert.equal(payload.subtractFromShift,true);assert.equal(payload.paymentSource,"CASH_SHIFT");assert.equal(payload.evidenceMode,"NO_DOCUMENT");
+  assert.deepEqual(payload.payroll,{employeeId:"employee",period:"2026-10",kind,...(kind==="OVERTIME"?{hours:2.5}:{})});
+  assert.ok(payload.idempotencyKey);
   for(const text of ["LAB ΕΡΓΑΖΟΜΕΝΟΣ","2026-10",label,"Αιτιολογία: Εικονική αιτιολογία"])assert.ok(payload.description.includes(text),text);
   assert.equal(payload.description.includes("Ώρες: 2.5"),kind==="OVERTIME");assert.equal(f.closes,1);
  });

@@ -7,6 +7,7 @@ import {supplierAdvanceContext,associateExpenseAsAdvance,allocateSupplierAdvance
 import {requireStaffGrant,staffError} from '../services/backoffice-staff-access.js';
 import {createPendingInvoicePayment,readPendingInvoices,capturePendingInvoice} from "../services/pos-pending-invoices.js";
 import {supplierCreditCashContext,applySupplierCreditCash,assertCreditCashUnlinked} from "../lib/supplier-credit-cash.js";
+import {listLedgerPayrollEmployees,resolveLedgerPayroll,linkLedgerPayroll,payrollCategoryLabel} from "../services/ledger-payroll.js";
 import {executeHotTableBootstrap} from "../hot-table-schema.js";
 import { Router } from "express";
 import crypto from "crypto";
@@ -228,8 +229,9 @@ function requireLedgerAccess(req,res,next){
   const transferContext=req.method==="GET"&&/\/stores\/[^/]+\/cash-transfer\/context(?:\?|$)/.test(String(req.originalUrl||""))&&permissions.includes("TRANSFER_AMOUNT");
   const creditContext=req.method==="GET"&&/\/stores\/[^/]+\/supplier-credit-cash(?:\?|$)/.test(String(req.originalUrl||""))&&permissions.includes("SUPPLIER_PAYMENT")&&permissions.includes("SAME_SHIFT_PAYMENTS");
   const pendingInvoiceContext=req.method==="GET"&&/\/stores\/[^/]+\/pending-invoices(?:\?|$)/.test(String(req.originalUrl||""))&&permissions.includes("SUPPLIER_PAYMENT");
+  const payrollEmployeesContext=req.method==="GET"&&/\/stores\/[^/]+\/payroll-employees(?:\?|$)/.test(String(req.originalUrl||""))&&permissions.includes("THIRD_PARTY_PAYMENT");
   const operator=req.user?.tokenType==="STORE_OPERATOR"&&(
-    permissions.includes("STORE_LEDGER")||permissions.includes("CASH_CONTROL")||actionPermission||transferContext||creditContext||pendingInvoiceContext
+    permissions.includes("STORE_LEDGER")||permissions.includes("CASH_CONTROL")||actionPermission||transferContext||creditContext||pendingInvoiceContext||payrollEmployeesContext
   );
   if(!backoffice&&!superAdmin&&!operator)return res.status(403).json({error:"Δεν έχεις δικαίωμα καταχώρισης συναλλαγών."});
   next();
@@ -321,6 +323,12 @@ const transactionSchema=z.object({
   amount:z.coerce.number().finite().refine(value=>value!==0,{message:"Το ποσό δεν μπορεί να είναι μηδενικό."}).refine(value=>Math.abs(value)<=999999999,{message:"Το ποσό είναι πολύ μεγάλο."}),
   description:z.string().trim().max(500).optional().nullable(),
   expenseCategoryId:z.string().trim().min(1).max(180).optional().nullable(),
+  payroll:z.object({
+    employeeId:z.string().trim().min(1).max(180),
+    period:z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/),
+    kind:z.enum(["PAYROLL","OVERTIME","REST_DAY","ADVANCE","DIFFERENCE"]),
+    hours:z.number().finite().positive().max(744).optional()
+  }).strict().refine(value=>(value.kind==="OVERTIME")===(value.hours!==undefined)).optional(),
   supplierName:z.string().trim().max(180).optional().nullable(),
   supplierId:z.string().optional().nullable(),
   invoiceDocumentNumber:z.string().trim().min(1).max(80).optional().nullable(),
@@ -531,7 +539,9 @@ router.post("/stores/:storeId/bank-deposits",route(async(req,res)=>{
 router.get("/stores/:storeId/payroll-employees",route(async(req,res)=>{
   assertStoreAccess(req,req.params.storeId);
   const store=await ownedStore(req.params.storeId,req.user.companyId);
-  const items=await prisma.$queryRaw`SELECT e."id",e."fullName",e."position" FROM "Employee" e JOIN "Store" s ON s."id"=e."storeId" WHERE s."companyId"=${req.user.companyId} AND e."storeId"=${store.id} AND e."active"=true ORDER BY e."fullName"`;
+  if(req.user.tokenType==="STORE_OPERATOR"&&!req.user.permissions?.includes("THIRD_PARTY_PAYMENT"))
+    return res.status(403).json({error:"Δεν έχεις δικαίωμα πληρωμής μισθοδοσίας."});
+  const items=await listLedgerPayrollEmployees(prisma,req.user.companyId,store.id);
   res.json({items});
 }));
 
@@ -1204,6 +1214,16 @@ router.post("/stores/:storeId",route(async(req,res)=>{
   if (body.existingMyDataDate && (body.type !== "SUPPLIER_PAYMENT" || body.amount <= 0 || body.evidenceMode !== "DOCUMENT" || !body.purchaseDocumentId || !body.supplierId || !body.invoiceDocumentNumber || body.deferredInvoice)) {
     return res.status(400).json({error:"Χρειάζεται επιλογή απλήρωτου τιμολογίου myDATA για αυτή την πληρωμή."});
   }
+  if(body.payroll){
+    if(body.type!=="OTHER_EXPENSE"||body.deferredInvoice||body.supplierId||body.supplierName||body.invoiceDocumentNumber||
+       body.amount<=0||Math.abs(body.amount*100-Math.round(body.amount*100))>0.00001||!body.description||
+       !body.idempotencyKey||!["CASH_SHIFT","BANK_TRANSFER","CORPORATE_CARD"].includes(body.paymentMethod)||
+       (body.paymentSource==="CASH_SHIFT")!==(body.paymentMethod==="CASH_SHIFT")||!body.paymentSource)
+      return res.status(400).json({error:"Έλεγξε το ποσό, την αιτιολογία και τον τρόπο της πληρωμής μισθοδοσίας."});
+    if(req.user.tokenType==="STORE_OPERATOR"&&(!req.user.permissions?.includes("THIRD_PARTY_PAYMENT")||
+       body.paymentSource==="CASH_SHIFT"&&!req.user.permissions?.includes("SAME_SHIFT_PAYMENTS")))
+      return res.status(403).json({error:"Δεν έχεις δικαίωμα για αυτόν τον τρόπο πληρωμής μισθοδοσίας."});
+  }
   if(body.expenseCategoryId&&(body.type!=="OTHER_EXPENSE"||body.deferredInvoice))return res.status(400).json({error:"Η κατηγορία εξόδου επιτρέπεται μόνο στα λοιπά έξοδα χωρίς αναβολή τιμολογίου."});
   if(body.deferredInvoice){
     const result=await createPendingInvoicePayment(prisma,{companyId:req.user.companyId,storeId:store.id,user:req.user,terminalPos:await requestTerminal(req)},body);
@@ -1300,12 +1320,15 @@ router.post("/stores/:storeId",route(async(req,res)=>{
   };
   const persist=async tx=>{
   if(req.user?.staffAccess===true)await requireStaffAction(tx,req,store.id,'payments.expense');
-  // A centrally selected category is read and locked in the same transaction as
-  // this new expense. Deactivation/rename must wait until its binding commits.
-  if(body.expenseCategoryId){
-    const categories=await tx.$queryRaw`SELECT "id","description" FROM "ManagementExpenseCategory" WHERE "id"=${body.expenseCategoryId} AND "companyId"=${req.user.companyId} AND "active"=true FOR SHARE`;
+  if(body.payroll&&req.user?.staffAccess===true)await requireStaffGrant(tx,req.user,store.id,"payroll.read");
+  const payrollContext=body.payroll?await resolveLedgerPayroll(tx,{companyId:req.user.companyId,storeId:store.id,payroll:body.payroll}):null;
+  const expenseCategoryId=payrollContext?.categoryId||body.expenseCategoryId;
+  // Hold the category row through the ledger and Workforce writes.
+  if(expenseCategoryId&&!payrollContext){
+    const categories=await tx.$queryRaw`SELECT "id","description" FROM "ManagementExpenseCategory" WHERE "id"=${expenseCategoryId} AND "companyId"=${req.user.companyId} AND "active"=true FOR SHARE`;
     if(!categories[0])return {error:"Η κατηγορία εξόδου δεν είναι διαθέσιμη. Ανανέωσε τις κατηγορίες και επίλεξε ενεργή κατηγορία."};
     if(categories[0].description==="Άλλο έξοδο"&&!body.description) return {error:"Συμπλήρωσε περιγραφή για το άλλο έξοδο."};
+    if(categories[0].description===payrollCategoryLabel)return {error:"Καταχώρισε την πληρωμή από τη «Μισθοδοσία» και επίλεξε εργαζόμενο."};
   }
   let rows;
   if(invoicePaymentKey){
@@ -1339,11 +1362,12 @@ router.post("/stores/:storeId",route(async(req,res)=>{
   }else rows=await insertTransaction(tx);
   if(!rows[0])return {error:"Η βάρδια έχει κλείσει ή δεν είναι πλέον ενεργή. Η συναλλαγή δεν αποθηκεύτηκε."};
   const transaction=normalize(rows[0]);
-  if(body.expenseCategoryId){
-    const bound=await tx.$executeRaw`UPDATE "StoreTransaction" SET "expenseCategoryId"=${body.expenseCategoryId} WHERE "id"=${transaction.id} AND "companyId"=${req.user.companyId} AND "storeId"=${store.id} AND "type"='OTHER_EXPENSE' AND "expenseCategoryId" IS NULL`;
+  if(expenseCategoryId){
+    const bound=await tx.$executeRaw`UPDATE "StoreTransaction" SET "expenseCategoryId"=${expenseCategoryId} WHERE "id"=${transaction.id} AND "companyId"=${req.user.companyId} AND "storeId"=${store.id} AND "type"='OTHER_EXPENSE' AND "expenseCategoryId" IS NULL`;
     if(Number(bound)!==1){const error=new Error("Η κατηγορία εξόδου δεν αποθηκεύτηκε. Η πληρωμή δεν καταχωρίστηκε.");error.status=409;throw error}
-    transaction.expenseCategoryId=body.expenseCategoryId;
+    transaction.expenseCategoryId=expenseCategoryId;
   }
+  if(payrollContext)await linkLedgerPayroll(tx,{companyId:req.user.companyId,storeId:store.id,userId:req.user.id,transaction,payroll:body.payroll});
   const expenseStatus="CONFIRMED";
   if(body.type==="OTHER_EXPENSE")await tx.$executeRaw`
     INSERT INTO "OtherExpenseReview" ("id","companyId","storeId","transactionId","status","reviewedBy","reviewedAt","reviewNote")
@@ -1361,7 +1385,7 @@ router.post("/stores/:storeId",route(async(req,res)=>{
   };if(tx===prisma)await prisma.$transaction(bankEntry);else await bankEntry(tx);}
   return {transaction};
   };
-  const persisted=req.user?.staffAccess===true||body.expenseCategoryId?await prisma.$transaction(persist):await persist(prisma);
+  const persisted=req.user?.staffAccess===true||body.expenseCategoryId||body.payroll?await prisma.$transaction(persist):await persist(prisma);
   if(persisted.error)return res.status(409).json(persisted);
   const transaction=persisted.transaction;
   const emailNotification=body.type==="PERCENTAGES"?await notifyLedgerAlert({companyId:req.user.companyId,store,kind:"PERCENTAGES",transaction,actorName}):null;

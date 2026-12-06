@@ -1,3 +1,4 @@
+import {listLedgerPayrollEmployees} from "../services/ledger-payroll.js";
 import {listCompanyDelegatedReads,changeCompanyDelegatedRead} from '../services/backoffice-staff-company-delegated-reads.js';
 import {readCompanyDelegationCeiling,saveCompanyDelegationCeiling} from '../services/backoffice-staff-company-delegation-ceiling.js';
 import {saveStaffAccountStatus} from "../services/backoffice-staff-account-status.js";
@@ -246,6 +247,14 @@ export function createBackofficeStaffRouter({db,authenticate,issueSession,reposi
     if(rows.length>100)throw staffError(503,'STAFF_LIMIT');
     await requireStaffGrant(db,req.user,storeId,capability);
     res.json({storeId,terminals:[...new Set(['MAIN',...rows.map(row=>row.terminalPos).filter(Boolean)])]});
+  }catch(error){failure(res,error)}});
+  router.get('/payments/stores/:storeId/payroll-employees',async(req,res)=>{try{
+    const {storeId}=req.params;
+    if(storeId!==req.user.storeId)throw staffError();
+    await requireStaffGrant(db,req.user,storeId,'payments.expense');
+    await requireStaffGrant(db,req.user,storeId,'payroll.read');
+    res.setHeader('Cache-Control','private, no-store');
+    res.json({items:await listLedgerPayrollEmployees(db,req.user.companyId,storeId)});
   }catch(error){failure(res,error)}});
   router.get('/payments/stores/:storeId/expense-categories',async(req,res)=>{try{
     const {storeId}=req.params;

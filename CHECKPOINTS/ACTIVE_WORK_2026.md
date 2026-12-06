@@ -285,6 +285,10 @@ Owner-directed continuation, existing POS-ATTENDED-REMOTE-02 assignment retained
 
 Ανοιχτό το #4478. [Έλεγχοι και εκκρεμότητες](CHANGES/2026-12-03-pos-payroll-cash-report.md).
 
+## 06/12/2026 — Καταχώριση μισθοδοσίας ανά εργαζόμενο
+
+[Καταχώριση από POS και BackOffice, υπάρχουσα αναφορά και αποδοχή LAB](CHANGES/2026-12-06-ledger-payroll-employee.md).
+
 
 ## 06/12/2026 — Νο 7 · Προεπισκόπηση email ταμείων
 
