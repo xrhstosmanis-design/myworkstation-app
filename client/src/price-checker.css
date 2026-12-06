@@ -25,7 +25,7 @@ body { margin: 0; }
   display: block;
   width: 100%;
   aspect-ratio: 16 / 9;
-  object-fit: cover;
+  object-fit: contain;
   border-radius: 1rem;
   background: #18312a;
 }
@@ -38,5 +38,16 @@ body { margin: 0; }
   color: white;
   background: #175b47;
   border: none;
+  border-radius: .55rem;
+}
+
+.checker-manual { display: grid; gap: .45rem; width: min(100%, 30rem); }
+.checker-manual > div { display: flex; flex-wrap: wrap; gap: .5rem; }
+.checker-manual input {
+  flex: 1;
+  min-width: 9rem;
+  padding: .65rem;
+  font: inherit;
+  border: 1px solid #6b8e82;
   border-radius: .55rem;
 }
