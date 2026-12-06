@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import crypto from 'node:crypto';
 import {z} from 'zod';
+import {payrollCategoryLabel} from '../src/services/ledger-payroll.js';
 import {expenseReviewStatus} from '../src/routes/expense-review-policy.js';
 
 const source=fs.readFileSync(new URL('../src/routes/store-transactions.js',import.meta.url),'utf8').replace(/^import .*;\n/gm,'').replace(/^export default .*;\n/gm,'');
@@ -14,7 +15,7 @@ const request=(extra={})=>({type:'OTHER_EXPENSE',amount:1.25,description:'Synthe
 function register(db){
   const routes=new Map();let guard;
   const Router=()=>({use(...args){guard=args.at(-1)},...Object.fromEntries(['get','post'].map(method=>[method,(path,...handlers)=>routes.set(method+path,handlers.at(-1))]))});
-  const tables=new Function('Router','prisma','crypto','z','auth','executeHotTableBootstrap','expenseReviewStatus',source+';return tableStatements;')(Router,db,crypto,z,()=>{},async()=>{},expenseReviewStatus);
+  const tables=new Function('Router','prisma','crypto','z','auth','executeHotTableBootstrap','expenseReviewStatus','payrollCategoryLabel',source+';return tableStatements;')(Router,db,crypto,z,()=>{},async()=>{},expenseReviewStatus,payrollCategoryLabel);
   const run=(body=request(),user=actor,storeId='store')=>new Promise(resolve=>{
     let status=200;
     const req={method:'POST',user,body,params:{storeId},query:{},headers:{},originalUrl:`/api/transactions/stores/${storeId}`};

@@ -66,7 +66,7 @@ async function payrollFilled(env,{kind="REST_DAY",reason="Εικονική αι�
 }
 function payrollFixture(options={}){
  const f=fixture(options),original=f.api;
- f.props.api=async(path,request)=>path.endsWith("/payroll-employees")?{items:[{id:"employee",fullName:"LAB ΕΡΓΑΖΟΜΕΝΟΣ"}]}:original(path,request);
+ f.props.api=async(path,request)=>path.endsWith("/workforce-payroll-employees")?{items:[{id:"employee",fullName:"LAB ΕΡΓΑΖΟΜΕΝΟΣ"}]}:original(path,request);
  return f;
 }
 test("standalone payroll entry supports rest-day, advance and overtime without categories, with full reason",async()=>{

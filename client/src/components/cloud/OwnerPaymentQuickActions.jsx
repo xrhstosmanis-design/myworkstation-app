@@ -104,7 +104,7 @@ export default function OwnerPaymentQuickActions({api,store,onChanged,delegatedC
     if(active?.id!=="PAYROLL")return;
     let cancelled=false;
     setPayrollEmployees(null);
-    const path=delegated?`/api/backoffice-staff/payments/stores/${store.id}/payroll-employees`:`/api/transactions/stores/${store.id}/payroll-employees`;
+    const path=delegated?`/api/backoffice-staff/payments/stores/${store.id}/payroll-employees`:`/api/transactions/stores/${store.id}/workforce-payroll-employees`;
     api(path).then(result=>{if(!cancelled)setPayrollEmployees({items:result.items||[]})})
       .catch(error=>{if(!cancelled)setPayrollEmployees({error:error.message})});
     return()=>{cancelled=true};

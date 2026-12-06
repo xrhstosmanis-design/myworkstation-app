@@ -56,7 +56,7 @@ useEffect(()=>{if(menuOpen)menuRef.current?.querySelector("button")?.focus();els
   setPayrollEmployees([]);
   setForm(current=>({...current,payrollEmployeeId:""}));
   payrollSubmission.current=null;
-  api(`/api/transactions/stores/${store.id}/payroll-employees`)
+  api(`/api/transactions/stores/${store.id}/workforce-payroll-employees`)
     .then(result=>{if(!cancelled)setPayrollEmployees(result?.items||[])})
     .catch(()=>{if(!cancelled)setPayrollEmployees([])});
   return()=>{cancelled=true};
@@ -85,7 +85,7 @@ useEffect(()=>{if(menuOpen)menuRef.current?.querySelector("button")?.focus();els
   const fingerprint=JSON.stringify(request);
   if(payrollSubmission.current?.fingerprint!==fingerprint)payrollSubmission.current={fingerprint,key:crypto.randomUUID()};
   request.idempotencyKey=payrollSubmission.current.key;
-}if(noDocument){request.evidenceMode="NO_DOCUMENT";request.idempotencyKey||=crypto.randomUUID()}else{const dataUrl=await fileToDataUrl(form.file);request.attachment={dataUrl,filename:form.file.name||"parastatiko.jpg"}}await api(`/api/transactions/stores/${store.id}`,{method:"POST",body:JSON.stringify(request)});if(payrollExpense)payrollSubmission.current=null;setLocalError("");setError?.("");setMessage(negativeOtherExpense?`Η επιστροφή ${euro(amount)} καταχωρίστηκε στο ταμείο της βάρδιας και στο BackOffice.`:`Το έξοδο ${euro(amount)}${selectedExpenseCategory?.description?` (${selectedExpenseCategory.description})`:""} καταχωρίστηκε με ${paymentMethodLabel} και στο BackOffice.`);onChanged?.();paymentCompleted()}catch(e){setPaymentError(e.message)}finally{setBusy(false)}};
+}if(noDocument){request.evidenceMode="NO_DOCUMENT";if(!payrollExpense)request.idempotencyKey=crypto.randomUUID()}else{const dataUrl=await fileToDataUrl(form.file);request.attachment={dataUrl,filename:form.file.name||"parastatiko.jpg"}}await api(`/api/transactions/stores/${store.id}`,{method:"POST",body:JSON.stringify(request)});if(payrollExpense)payrollSubmission.current=null;setLocalError("");setError?.("");setMessage(negativeOtherExpense?`Η επιστροφή ${euro(amount)} καταχωρίστηκε στο ταμείο της βάρδιας και στο BackOffice.`:`Το έξοδο ${euro(amount)}${selectedExpenseCategory?.description?` (${selectedExpenseCategory.description})`:""} καταχωρίστηκε με ${paymentMethodLabel} και στο BackOffice.`);onChanged?.();paymentCompleted()}catch(e){setPaymentError(e.message)}finally{setBusy(false)}};
  const supplierMode=form.type==="SUPPLIER_PAYMENT",bankMode=form.type==="BANK_DEPOSIT",suppliers=ledger?.suppliers||[];
  const returnToMenu=()=>{if(contentRef.current?.querySelector("video"))return setPaymentError("Κλείσε πρώτα την κάμερα και μετά επίλεξε «Όλες οι πληρωμές».");stopCamera();setMenuOpen(true);setPaymentError("")};
  useEffect(()=>{if(!menuOpen||!sectionOpened||!contentRef.current)return;const revealCamera=()=>{if(contentRef.current?.querySelector("video")){setMenuOpen(false);setPaymentError("Κλείσε πρώτα την κάμερα και μετά επίλεξε «Όλες οι πληρωμές».")}};revealCamera();const observer=new window.MutationObserver(revealCamera);observer.observe(contentRef.current,{childList:true,subtree:true});return()=>observer.disconnect()},[menuOpen,sectionOpened]);

@@ -229,7 +229,7 @@ function requireLedgerAccess(req,res,next){
   const transferContext=req.method==="GET"&&/\/stores\/[^/]+\/cash-transfer\/context(?:\?|$)/.test(String(req.originalUrl||""))&&permissions.includes("TRANSFER_AMOUNT");
   const creditContext=req.method==="GET"&&/\/stores\/[^/]+\/supplier-credit-cash(?:\?|$)/.test(String(req.originalUrl||""))&&permissions.includes("SUPPLIER_PAYMENT")&&permissions.includes("SAME_SHIFT_PAYMENTS");
   const pendingInvoiceContext=req.method==="GET"&&/\/stores\/[^/]+\/pending-invoices(?:\?|$)/.test(String(req.originalUrl||""))&&permissions.includes("SUPPLIER_PAYMENT");
-  const payrollEmployeesContext=req.method==="GET"&&/\/stores\/[^/]+\/payroll-employees(?:\?|$)/.test(String(req.originalUrl||""))&&permissions.includes("THIRD_PARTY_PAYMENT");
+  const payrollEmployeesContext=req.method==="GET"&&/\/stores\/[^/]+\/workforce-payroll-employees(?:\?|$)/.test(String(req.originalUrl||""))&&permissions.includes("THIRD_PARTY_PAYMENT");
   const operator=req.user?.tokenType==="STORE_OPERATOR"&&(
     permissions.includes("STORE_LEDGER")||permissions.includes("CASH_CONTROL")||actionPermission||transferContext||creditContext||pendingInvoiceContext||payrollEmployeesContext
   );
@@ -537,6 +537,12 @@ router.post("/stores/:storeId/bank-deposits",route(async(req,res)=>{
 }));
 
 router.get("/stores/:storeId/payroll-employees",route(async(req,res)=>{
+  assertStoreAccess(req,req.params.storeId);
+  const store=await ownedStore(req.params.storeId,req.user.companyId);
+  const items=await prisma.$queryRaw`SELECT e."id",e."fullName",e."position" FROM "Employee" e JOIN "Store" s ON s."id"=e."storeId" WHERE s."companyId"=${req.user.companyId} AND e."storeId"=${store.id} AND e."active"=true ORDER BY e."fullName"`;
+  res.json({items});
+}));
+router.get("/stores/:storeId/workforce-payroll-employees",route(async(req,res)=>{
   assertStoreAccess(req,req.params.storeId);
   const store=await ownedStore(req.params.storeId,req.user.companyId);
   if(req.user.tokenType==="STORE_OPERATOR"&&!req.user.permissions?.includes("THIRD_PARTY_PAYMENT"))
