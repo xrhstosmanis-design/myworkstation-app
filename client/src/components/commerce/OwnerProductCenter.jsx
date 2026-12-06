@@ -63,13 +63,19 @@ const productQualityIssues = (product) => {
 };
 const localInputDate = value=>greeceDateTimeInput(value||new Date());
 
+import AdvancedPromotionAnalytics from "./AdvancedPromotionAnalytics.jsx";
+
 export default function OwnerProductCenter({
+  promotionAnalyticsStore,
   api,
   stores = [],
   onOpenFullProduct,
 }) {
   const [tab, setTab] = useState(
-    () => sessionStorage.getItem("mws:owner-products-tab") || "master",
+    () => {
+      const savedTab = sessionStorage.getItem("mws:owner-products-tab");
+      return savedTab === "promotion-analytics" && !promotionAnalyticsStore ? "promotions" : savedTab || "master";
+    },
   );
   const [masterQuery, setMasterQuery] = useState("");
   const [masterResults, setMasterResults] = useState([]);
@@ -910,6 +916,11 @@ export default function OwnerProductCenter({
           <BadgePercent />
           Προσφορές
         </button>
+        {promotionAnalyticsStore && (
+          <button type="button" className={tab === "promotion-analytics" ? "active" : ""} onClick={() => setTab("promotion-analytics")}>
+            Προηγμένες αναλύσεις προσφορών
+          </button>
+        )}
         <button
           className={tab === "promotion-import" ? "active" : ""}
           onClick={() => setTab("promotion-import")}
@@ -1987,6 +1998,9 @@ export default function OwnerProductCenter({
         </div>
       )}
 
+      {tab === "promotion-analytics" && promotionAnalyticsStore && (
+        <AdvancedPromotionAnalytics key={promotionAnalyticsStore.id} api={api} storeId={promotionAnalyticsStore.id} storeName={promotionAnalyticsStore.name} />
+      )}
       {tab === "promotions" && (
         <div className="op-grid two offers-workspace">
           <section className="op-box">

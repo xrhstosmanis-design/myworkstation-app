@@ -74,7 +74,80 @@ function selectOrderView(root,status){
   root.querySelector(`[data-po-order-view="${status}"]`)?.focus();
   return loadReport(root,true);
 }
-function ordersHtml(){const r=state.report||{},s=r.summary||{},rows=r.orders||[];return `${posContext?"":orderViewButtons()}${filters()}<div class="po-cards"><article><small>Παραγγελίες</small><b>${s.count||0}</b></article><article><small>Νέες</small><b>${s.NEW||0}</b></article><article><small>Οριστικές</small><b>${s.FINAL||0}</b></article><article><small>Τιμολογημένες</small><b>${s.INVOICED||0}</b></article><article><small>Αξία χωρίς ΦΠΑ</small><b>${money(s.net)}</b></article><article><small>Αξία με ΦΠΑ</small><b>${money(s.gross)}</b></article></div><section class="po-panel"><div class="po-panel-head"><b>Παραγγελίες</b><small>Το μολύβι ανοίγει πλήρη διόρθωση παραγγελίας.</small></div><div class="po-orders-table"><div class="row head"><span></span><span>Κατάσταση</span><span>Αρ. τιμολογίου</span><span>Προμηθευτής</span><span>Κατάστημα</span><span>Αξία (χ.ΦΠΑ)</span><span>Αξία (με ΦΠΑ)</span><span>Περιγραφή</span><span>Ενημέρωση</span><span>Χειριστής ενημέρωσης</span></div>${rows.map(o=>`<div class="row"><span><button class="icon" data-po-open="${esc(o.id)}">✎</button></span><span><b class="status ${String(o.status).toLowerCase()}">${o.awaitingInvoice?"Προς έλεγχο / Τιμολόγηση":statusLabel(o.status)}</b></span><span>${esc(o.invoiceNumber||String(o.id).slice(0,8))}<small>Έκδοση: ${esc(formatInvoiceIssueDate(o.invoiceIssueDate))}</small></span><span><b>${esc(o.supplierName||"—")}</b><small>${o.lineCount||0} είδη</small></span><span>${esc(o.storeName||"—")}</span><strong>${money(o.totalNet)}</strong><strong>${money(o.totalGross)}</strong><span>${esc(assistantDraftDescription(o.description,o.status))}${ocrJobDiagnostic(o.ocrJob,o.status)}</span><span>${fmt(o.updatedAt)}</span><span>${esc(o.updatedByName||o.createdByName||"—")}</span></div>`).join("")||'<div class="po-empty">Δεν υπάρχουν παραγγελίες για τα κριτήρια.</div>'}</div></section>`}
+const isMyDataArchiveCandidate=order=>Boolean(order.storeId&&order.status==="NEW"&&!order.awaitingInvoice&&/^myDATA\s*•\s*MARK\b/i.test(order.description||""));
+const archivePurchaseDraft=order=>api(`/api/purchase-orders/${encodeURIComponent(order.id)}/archive`,{
+  method:"POST",body:JSON.stringify({storeId:order.storeId})
+});
+function bindBulkArchive(root){
+  const toolbar=root.querySelector("[data-po-bulk-archive]");
+  if(!toolbar)return;
+  const table=root.querySelector(".po-orders-table");
+  const selectAll=toolbar.querySelector("[data-po-select-all]");
+  const archive=toolbar.querySelector("[data-po-archive-selected]");
+  const status=toolbar.querySelector("[data-po-archive-count]");
+  const all=()=>[...table.querySelectorAll("[data-po-archive-select]")];
+  const visible=()=>all().filter(input=>!input.closest('[data-mws-column-filter-hidden="1"],[hidden]'));
+  function updateSelection(){
+    const shown=visible();
+    const selected=shown.filter(input=>input.checked).length;
+    selectAll.disabled=!shown.length;
+    selectAll.checked=shown.length>0&&selected===shown.length;
+    selectAll.indeterminate=selected>0&&selected<shown.length;
+    archive.disabled=selected===0;
+    status.textContent=`Επιλεγμένα: ${selected}`;
+  }
+  selectAll.addEventListener("change",()=>{
+    for(const input of visible())input.checked=selectAll.checked;
+    updateSelection();
+  });
+  table.addEventListener("change",event=>{
+    if(event.target.matches("[data-po-archive-select]"))updateSelection();
+  });
+  table.addEventListener("mws:column-filters-applied",()=>{
+    const shown=new Set(visible());
+    for(const input of all())if(!shown.has(input))input.checked=false;
+    updateSelection();
+  });
+  archive.addEventListener("click",async()=>{
+    if(root.dataset.poArchiveBusy||state.loading)return;
+    const ids=new Set(visible().filter(input=>input.checked).map(input=>input.value));
+    const selected=(state.report?.orders||[]).filter(order=>ids.has(order.id)&&isMyDataArchiveCandidate(order));
+    if(!selected.length||!confirm(`Αρχειοθέτηση ${selected.length} επιλεγμένων τιμολογίων χωρίς καταχώριση;`))return;
+    const token=localStorage.getItem("token");
+    const current=()=>root.isConnected&&!root.hidden&&toolbar.isConnected&&!posContext&&localStorage.getItem("token")===token;
+    root.dataset.poArchiveBusy="1";
+    archive.disabled=true;
+    selectAll.disabled=true;
+    for(const input of all())input.disabled=true;
+    let completed=0,attempted=0;
+    const failures=[];
+    try{
+      for(let offset=0;offset<selected.length&&current();offset+=4){
+        const batch=selected.slice(offset,offset+4);
+        const results=await Promise.allSettled(batch.map(archivePurchaseDraft));
+        attempted+=batch.length;
+        results.forEach((result,index)=>{
+          if(result.status==="fulfilled")completed++;
+          else failures.push(`${batch[index].invoiceNumber||batch[index].id}: ${result.reason?.message||"Σφάλμα αρχειοθέτησης"}`);
+        });
+        if(current())status.textContent=`Επεξεργάστηκαν ${attempted} από ${selected.length}`;
+      }
+      if(current()){
+        await loadReport(root,true);
+        const failed=failures.length;
+        notify(root,`Αρχειοθετήθηκαν ${completed} από ${selected.length}.${failed?` Απέτυχαν ${failed}. ${failures.slice(0,3).join(" · ")}`:""}`,failed>0);
+      }
+    }finally{
+      delete root.dataset.poArchiveBusy;
+      if(toolbar.isConnected){
+        for(const input of all())input.disabled=false;
+        updateSelection();
+      }
+    }
+  });
+  updateSelection();
+}
+function ordersHtml(){const r=state.report||{},s=r.summary||{},rows=r.orders||[],canArchive=!posContext&&allowed()&&rows.some(isMyDataArchiveCandidate);return `${posContext?"":orderViewButtons()}${filters()}<div class="po-cards"><article><small>Παραγγελίες</small><b>${s.count||0}</b></article><article><small>Νέες</small><b>${s.NEW||0}</b></article><article><small>Οριστικές</small><b>${s.FINAL||0}</b></article><article><small>Τιμολογημένες</small><b>${s.INVOICED||0}</b></article><article><small>Αξία χωρίς ΦΠΑ</small><b>${money(s.net)}</b></article><article><small>Αξία με ΦΠΑ</small><b>${money(s.gross)}</b></article></div><section class="po-panel"><div class="po-panel-head"><b>Παραγγελίες</b><small>Το μολύβι ανοίγει πλήρη διόρθωση παραγγελίας.</small></div>${canArchive?`<div class="po-bulk-archive" data-po-bulk-archive><label><input type="checkbox" data-po-select-all> Επιλογή όλων των εμφανιζόμενων</label><span data-po-archive-count aria-live="polite"></span><button type="button" data-po-archive-selected disabled>Αρχειοθέτηση επιλεγμένων</button></div>`:""}<div class="po-orders-table"><div class="row head"><span></span><span>Κατάσταση</span><span>Αρ. τιμολογίου</span><span>Προμηθευτής</span><span>Κατάστημα</span><span>Αξία (χ.ΦΠΑ)</span><span>Αξία (με ΦΠΑ)</span><span>Περιγραφή</span><span>Ενημέρωση</span><span>Χειριστής ενημέρωσης</span></div>${rows.map(o=>`<div class="row"><span>${canArchive&&isMyDataArchiveCandidate(o)?`<input type="checkbox" data-po-archive-select value="${esc(o.id)}" aria-label="Επιλογή τιμολογίου ${esc(o.invoiceNumber||o.id)}">`:""}<button class="icon" data-po-open="${esc(o.id)}">✎</button></span><span><b class="status ${String(o.status).toLowerCase()}">${o.awaitingInvoice?"Προς έλεγχο / Τιμολόγηση":statusLabel(o.status)}</b></span><span>${esc(o.invoiceNumber||String(o.id).slice(0,8))}<small>Έκδοση: ${esc(formatInvoiceIssueDate(o.invoiceIssueDate))}</small></span><span><b>${esc(o.supplierName||"—")}</b><small>${o.lineCount||0} είδη</small></span><span>${esc(o.storeName||"—")}</span><strong>${money(o.totalNet)}</strong><strong>${money(o.totalGross)}</strong><span>${esc(assistantDraftDescription(o.description,o.status))}${ocrJobDiagnostic(o.ocrJob,o.status)}</span><span>${fmt(o.updatedAt)}</span><span>${esc(o.updatedByName||o.createdByName||"—")}</span></div>`).join("")||'<div class="po-empty">Δεν υπάρχουν παραγγελίες για τα κριτήρια.</div>'}</div></section>`}
 async function openEditableProposal(root){
  const store=(state.report?.stores||[]).find(candidate=>candidate.id===state.storeId);
  if(!store){notify(root,"Επίλεξε κατάστημα.",true);return}
@@ -115,11 +188,11 @@ async function loadReport(root,readOnly=false){
   finally{if(requestId===reportRequestId){state.loading=false;if(root.isConnected)updateRefreshControls(root)}}
 }
 async function loadStock(root){if(!state.storeId){state.proposal=[];render(root);return}try{state.proposal=await api(`/api/purchase-orders/stock-proposal?storeId=${encodeURIComponent(state.storeId)}`);render(root)}catch(error){notify(root,error.message,true)}}
-function bindRoot(root){root.querySelector("[data-po-deposits]")?.addEventListener("click",()=>{
+function bindRoot(root){bindBulkArchive(root);root.querySelector("[data-po-deposits]")?.addEventListener("click",()=>{
  const stores=posContext?[posContext.store]:state.report?.stores||[];
  showSupplierDeposits({modal,api,esc,money,stores,storeId:posContext?.store.id||state.storeId,canWrite:posContext?staffCan("invoices.edit"):allowed()});
 });root.querySelector("[data-po-edit-proposal]")?.addEventListener("click",()=>openEditableProposal(root));root.querySelectorAll("[data-po-order-view]").forEach(button=>button.addEventListener("click",()=>selectOrderView(root,button.dataset.poOrderView)));root.querySelector("[data-po-refresh]")?.addEventListener("click",()=>refreshReport(root));root.querySelectorAll("[data-po-tab]").forEach(btn=>btn.addEventListener("click",async()=>{state.tab=btn.dataset.poTab;render(root);if(state.tab!=="orders")await loadStock(root)}));root.querySelector("[data-po-search]")?.addEventListener("click",()=>refreshReport(root));root.querySelectorAll("[data-po-open]").forEach(btn=>btn.addEventListener("click",()=>openOrder(root,btn.dataset.poOpen)));root.querySelector("[data-po-new]")?.addEventListener("click",()=>newOrder(root));root.querySelector("[data-po-value-invoice]")?.addEventListener("click",()=>newValueInvoice(root));root.querySelector("[data-po-export]")?.addEventListener("click",exportOrders);root.querySelector("[data-po-proposal-store]")?.addEventListener("change",e=>{state.storeId=e.target.value;loadStock(root)});root.querySelector("[data-po-load-stock]")?.addEventListener("click",()=>loadStock(root))}
-function exportOrders(){const rows=state.report?.orders||[];const lines=[["Κατάσταση","Αρ. τιμολογίου","Προμηθευτής","Κατάστημα","Χωρίς ΦΠΑ","Με ΦΠΑ","Ενημέρωση"],...rows.map(o=>[o.awaitingInvoice?"Προς έλεγχο / Τιμολόγηση":statusLabel(o.status),o.invoiceNumber||"",o.supplierName||"",o.storeName||"",o.totalNet,o.totalGross,fmt(o.updatedAt)])];const csv="\ufeff"+lines.map(r=>r.map(v=>`"${String(v??"").replace(/"/g,'""')}"`).join(";")).join("\r\n");const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([csv],{type:"text/csv;charset=utf-8"}));a.download=`paraggelies_${state.from}_${state.to}.csv`;a.click();URL.revokeObjectURL(a.href)}
+function exportOrders(){const rows=state.report?.orders||[];const lines=[["Κατάσταση","Αρ. τιμολογίου","Προμηθευτής","Κατάστημα","Χωρίς ΦΠΑ","Με ΦΠΑ","Ενημέρωση"],...rows.map(o=>[o.awaitingInvoice?"Προς έλεγχο / Τιμολόγηση":statusLabel(o.status),o.invoiceNumber||"",o.supplierName||"",o.storeName||"",o.isCreditNote?-Math.abs(o.totalNet):o.totalNet,o.isCreditNote?-Math.abs(o.totalGross):o.totalGross,fmt(o.updatedAt)])];const csv="\ufeff"+lines.map(r=>r.map(v=>`"${String(v??"").replace(/"/g,'""')}"`).join(";")).join("\r\n");const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([csv],{type:"text/csv;charset=utf-8"}));a.download=`paraggelies_${state.from}_${state.to}.csv`;a.click();URL.revokeObjectURL(a.href)}
 function newValueInvoice(root){
   if(!staffCan("invoices.value-only")||!state.report)return;
   const storeId=posContext.store.id,idempotencyKey=crypto.randomUUID(),suppliers=state.report.suppliers||[];
@@ -424,7 +497,7 @@ function showOrder(root,data,assistantSource=null,openAssistant=false){if(!root.
     const button=event.currentTarget;
     button.disabled=true;
     try{
-      await api(`/api/purchase-orders/${encodeURIComponent(o.id)}/archive`,{method:"POST",body:JSON.stringify({storeId:o.storeId})});
+      await archivePurchaseDraft(o);
       if(m.isConnected&&root.isConnected&&posContext===orderContext&&state.storeId===selectedStore){
         m.remove();
         await loadReport(root,true);

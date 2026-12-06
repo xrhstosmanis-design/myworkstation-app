@@ -40,3 +40,5 @@
 }
 
 :is(.po-modal,.pos-po-modal) .po-order-toolbar button[data-cancel-invoice]{background:#fff;color:#9f241c;border-color:#bd4d44}
+
+.po-bulk-archive{display:flex;flex-wrap:wrap;align-items:center;gap:12px;padding:8px 12px}.po-bulk-archive label{display:inline-flex;align-items:center;gap:6px}.po-orders-table [data-po-archive-select]{display:block;margin:4px auto;cursor:pointer}
