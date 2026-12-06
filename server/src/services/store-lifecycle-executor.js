@@ -1,4 +1,4 @@
-import {POS_CASH_PAPER_PROFILE_SUFFIX,assertPosCashPaperLifecycleProfile} from './pos-cash-paper-lifecycle-profile.js';
+import {POS_CASH_PAPER_PROFILE_SUFFIX,assertPosCashPaperLifecycleProfile,posCashPaperProductionCatalogue,withPosCashPaperProductionCatalogue} from './pos-cash-paper-lifecycle-profile.js';
 import {inspectWeeklyExistingLabCatalogue} from './weekly-stock-alarm-existing-lab.js';
 import {inspectWeeklyAlarmCatalogue} from './weekly-stock-alarm-catalogue.js';
 import {assertWeeklyStockAlarmProfile,weeklyAlarmDefinition} from './weekly-stock-alarm-profile.js';
@@ -38,6 +38,7 @@ const drainFingerprint=(plan,scope,mode,operationId)=>hash({phase:'DRAINING',ope
 const uuid=/^[a-f0-9]{8}-[a-f0-9]{4}-[1-5][a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/i;
 function planFor(manifest){
  const source=manifest?.id?.endsWith?.(POS_CASH_PAPER_PROFILE_SUFFIX)?assertPosCashPaperLifecycleProfile(manifest):manifest;
+ const posCatalogue=source===manifest?null:posCashPaperProductionCatalogue(source);
  const inherited=source?.weeklyStockAlarmCompatibility?assertWeeklyStockAlarmProfile(source):source;
  if(manifest.preservedReportSecurityTables!==undefined&&!manifest.reportSecurityCompatibility)throw Object.assign(new Error('Report security profile differs.'),{code:'REPORT_SECURITY_PROFILE_CHANGED',status:409});
  const securityLegacy=inherited.reportSecurityCompatibility?assertReportSecurityProfile(inherited):inherited;
@@ -79,7 +80,7 @@ function planFor(manifest){
  const visit=name=>{if(visiting.has(name))fail('Cyclic ownership requires a separate reviewed plan.');if(visited.has(name))return;const row=nodes.get(name);if(!row)fail('Missing ownership parent.');visiting.add(name);if(childOwner(row)){if(!validColumns(row.owner.columns))fail('Invalid ownership columns.');visit(row.owner.parent)}if(row.owner.kind==='BASE_STORE')visit('Store');visiting.delete(name);visited.add(name);ordered.push(row)};
  for(const name of nodes.keys())visit(name);
  if(manifest.streaming!==undefined&&typeof manifest.streaming!=='boolean')fail('Invalid streaming policy.');
- return {weeklyExistingLabCompatibility:manifest.weeklyStockAlarmCompatibility?.existingLabCompatibility,weeklyStockAlarmCompatibility:manifest.weeklyStockAlarmCompatibility,expectedReceiptCompatibility:manifest.expectedReceiptCompatibility||(manifest.weeklyStockAlarmCompatibility?.expectedReceipts?weeklyAlarmDefinition.expectedReceiptProfileDelta.compatibility:undefined),id:manifest.id,executionDisabled:manifest.executionDisabled===true,purpose:manifest.purpose,reportSecurityCompatibility:manifest.reportSecurityCompatibility||null,reviewedColumnExtensions:manifest.reviewedColumnExtensions||[],preservedReportChatTables:manifest.preservedReportChatTables||[],preservedReportSecurityTables:manifest.reportSecurityCompatibility?[...manifest.preservedReportSecurityTables]:[],preservedOperationalTables:manifest.companyCurrentCatalogue?.nonOwningTables||manifest.preservedOperationalTables||[],nodes,ordered,knownTables:manifest.knownTables,knownColumns:manifest.knownColumns,valueGuards:manifest.valueGuards||[],streaming:manifest.streaming===true,planHash:hash(manifest)};
+ return {posCatalogue,weeklyExistingLabCompatibility:manifest.weeklyStockAlarmCompatibility?.existingLabCompatibility,weeklyStockAlarmCompatibility:manifest.weeklyStockAlarmCompatibility,expectedReceiptCompatibility:manifest.expectedReceiptCompatibility||(manifest.weeklyStockAlarmCompatibility?.expectedReceipts?weeklyAlarmDefinition.expectedReceiptProfileDelta.compatibility:undefined),id:manifest.id,executionDisabled:manifest.executionDisabled===true,purpose:manifest.purpose,reportSecurityCompatibility:manifest.reportSecurityCompatibility||null,reviewedColumnExtensions:manifest.reviewedColumnExtensions||[],preservedReportChatTables:manifest.preservedReportChatTables||[],preservedReportSecurityTables:manifest.reportSecurityCompatibility?[...manifest.preservedReportSecurityTables]:[],preservedOperationalTables:[...(manifest.companyCurrentCatalogue?.nonOwningTables||manifest.preservedOperationalTables||[]),...(posCatalogue?.tables.map(table=>table.name)||[])],nodes,ordered,knownTables:manifest.knownTables,knownColumns:manifest.knownColumns,valueGuards:manifest.valueGuards||[],streaming:manifest.streaming===true,planHash:hash(manifest)};
 }
 function predicate(plan,schema,node,alias,depth=0){
  if(node.owner.kind==='ROOT')return `${alias}."id"=$1`;
@@ -206,6 +207,15 @@ async function validateDatabase(tx,plan,schema,{allowUninstalled=false}={}){
   if(!(link.applicationReference&&link.historical)&&(await tx.$queryRawUnsafe(`SELECT 1 FROM ${q(schema)}.${q(link.child)} c WHERE ${required} AND NOT EXISTS (SELECT 1 FROM ${q(schema)}.${q(link.parent)} p WHERE ${join}) LIMIT 1`)).length)fail('Unowned application reference requires explicit review.');
  }
  const triggers=await tx.$queryRawUnsafe(`SELECT c.relname AS "table",t.tgname AS name,t.tgenabled::text AS enabled,t.tgtype::int AS mask,t.tgqual::text AS condition,t.tgattr::text AS attributes,ARRAY(SELECT a.attname::text FROM unnest(t.tgattr::smallint[]) WITH ORDINALITY k(n,p) JOIN pg_attribute a ON a.attrelid=t.tgrelid AND a.attnum=k.n ORDER BY k.p) AS "attributeNames",p.prosrc AS body,pn.nspname AS "functionSchema",p.proname AS "functionName",p.prosecdef AS definer,l.lanname AS language FROM pg_trigger t JOIN pg_class c ON c.oid=t.tgrelid JOIN pg_namespace n ON n.oid=c.relnamespace JOIN pg_proc p ON p.oid=t.tgfoid JOIN pg_namespace pn ON pn.oid=p.pronamespace JOIN pg_language l ON l.oid=p.prolang WHERE n.nspname=$1 AND NOT t.tgisinternal`,schema);
+ if(plan.posCatalogue){
+  const expected=plan.posCatalogue.tables;
+  for(const table of expected){
+   const relation=relations.find(row=>row.name===table.name);
+   if(!relation||relation.kind!=='r'||relation.partition||relation.rls||relation.forced||relation.inherited||relation.rewritten||triggers.some(trigger=>trigger.table===table.name))fail('Preserved POS catalogue relation changed: '+table.name);
+  }
+  const keys=await tx.$queryRawUnsafe(`SELECT c.relname AS name,array_agg(pg_get_constraintdef(k.oid) ORDER BY pg_get_constraintdef(k.oid) COLLATE "C") AS keys FROM pg_constraint k JOIN pg_class c ON c.oid=k.conrelid JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname=$1 AND c.relname=ANY($2::text[]) AND k.contype IN ('f','p') GROUP BY c.relname`,schema,expected.map(table=>table.name));
+  for(const table of expected)if(JSON.stringify(keys.find(row=>row.name===table.name)?.keys)!==JSON.stringify([...table.keys].sort()))fail('Preserved POS catalogue keys changed: '+table.name);
+ }
  const installedCounts=plan.ordered.map(node=>triggers.filter(t=>t.table===node.name&&[guardName(node),guardName(node)+'_truncate'].includes(t.name)).length);
  if(allowUninstalled&&installedCounts.some(n=>n>0)&&installedCounts.some(n=>n===0))fail('Partially installed lifecycle guards.');
  const requireOwn=!allowUninstalled||installedCounts.some(n=>n>0);
@@ -346,7 +356,15 @@ export function createLifecycleCatalogueReadiness(manifest){
 export async function transitionPosCashPaperCatalogue(tx, target, createTables,{expectedSchema='public'}={}){
  const source=assertPosCashPaperLifecycleProfile(target);
  const oldPlan=planFor(source),newPlan=planFor(target);
- oldPlan.reviewedColumns=source.reviewedColumns||[];
+ const catalogue=posCashPaperProductionCatalogue(source);
+ const physicalSource=withPosCashPaperProductionCatalogue(source);
+ oldPlan.knownColumns=physicalSource.knownColumns;
+ oldPlan.knownTables=physicalSource.knownTables;
+ oldPlan.reviewedColumns=physicalSource.reviewedColumns||[];
+ if(catalogue){
+  oldPlan.posCatalogue=catalogue;
+  oldPlan.preservedOperationalTables.push(...catalogue.tables.map(table=>table.name));
+ }
  newPlan.reviewedColumns=target.reviewedColumns||[];
  const schema=await schemaFor(tx);
  if(schema!==expectedSchema)fail('POS cash paper transition requires the reviewed public schema.');
