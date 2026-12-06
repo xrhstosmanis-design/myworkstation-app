@@ -3,6 +3,18 @@ import {readFileSync} from 'node:fs';
 const definition=JSON.parse(readFileSync(new URL('../../../ops/backup/lifecycle/pos-cash-paper-definition.proposed.json',import.meta.url),'utf8'));
 export const POS_CASH_PAPER_PROFILE_SUFFIX='__POS_CASH_PAPERS_V1';
 
+export function posCashPaperSchemaStartupMode(env){
+  if(env.NODE_ENV!=='production')return 'SKIP';
+  const install=env.POS_CASH_PAPERS_SCHEMA_INSTALL==='true';
+  const enabled=env.POS_CASH_PAPERS_ENABLED==='true';
+  if(!install&&!enabled)return 'SKIP';
+  if(!env.MWS_STORE_LIFECYCLE_PROFILE?.endsWith(POS_CASH_PAPER_PROFILE_SUFFIX)){
+    throw new Error('POS cash papers require the matching lifecycle profile.');
+  }
+  if(install&&enabled)throw new Error('Provision POS cash paper storage before enabling photo uploads.');
+  return install?'INSTALL':'VERIFY';
+}
+
 function fail(){
   throw Object.assign(new Error('Invalid POS cash paper lifecycle profile.'),{status:409,code:'POS_CASH_PAPER_PROFILE_CHANGED'});
 }

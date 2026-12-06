@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {POS_CASH_PAPER_PROFILE_SUFFIX,assertPosCashPaperLifecycleProfile} from '../src/services/pos-cash-paper-lifecycle-profile.js';
+import {POS_CASH_PAPER_PROFILE_SUFFIX,assertPosCashPaperLifecycleProfile,posCashPaperSchemaStartupMode} from '../src/services/pos-cash-paper-lifecycle-profile.js';
+import {reviewLifecycleGuardDefinitions} from '../src/services/store-lifecycle-executor.js';
 import {selectedStoreLifecycleManifest} from '../src/services/store-lifecycle-manifest.js';
 
 const select=profile=>selectedStoreLifecycleManifest({MWS_STORE_LIFECYCLE_PROFILE:profile});
@@ -33,4 +34,33 @@ test('the POS extension preserves existing execution locks and rejects company r
   assert.equal(result.executionDisabled,true);
   assert.deepEqual(assertPosCashPaperLifecycleProfile(result),base);
   assert.throws(()=>select('BASE'+POS_CASH_PAPER_PROFILE_SUFFIX.repeat(2)),{code:'POS_CASH_PAPER_PROFILE_CHANGED'});
+});
+
+
+test('startup provisions only with an explicit install phase and verifies on the separate upload phase',()=>{
+  const prod={NODE_ENV:'production'};
+  const install={POS_CASH_PAPERS_SCHEMA_INSTALL:'true'};
+  const enabled={POS_CASH_PAPERS_ENABLED:'true'};
+  const profile={MWS_STORE_LIFECYCLE_PROFILE:'BASE'+POS_CASH_PAPER_PROFILE_SUFFIX};
+  assert.equal(posCashPaperSchemaStartupMode(prod),'SKIP');
+  assert.equal(posCashPaperSchemaStartupMode({...prod,...profile}),'SKIP');
+  assert.equal(posCashPaperSchemaStartupMode({...install,...profile,NODE_ENV:'test'}),'SKIP');
+  assert.equal(posCashPaperSchemaStartupMode({...prod,...install,...profile}),'INSTALL');
+  assert.equal(posCashPaperSchemaStartupMode({...prod,...enabled,...profile}),'VERIFY');
+  assert.throws(()=>posCashPaperSchemaStartupMode({...prod,...install}),/matching lifecycle profile/);
+  assert.throws(()=>posCashPaperSchemaStartupMode({...prod,...enabled,MWS_STORE_LIFECYCLE_PROFILE:'BASE'}),/matching lifecycle profile/);
+  assert.throws(()=>posCashPaperSchemaStartupMode({...prod,...install,...enabled,...profile}),/before enabling photo uploads/);
+});
+
+test('app executor generates the four additional guards without changing existing guard definitions',()=>{
+  const config={schema:'public',foreignKeys:[{
+    child:photo,parent:submission,local:['submissionId'],remote:['id'],childSchema:'public',parentSchema:'public'
+  }]};
+  const source='MONTHLY_INVENTORY_CAPTURE_EVENT_REPORTS_ONLY_V6__EXISTING_EFOOD_LAB_V1__WEEKLY_STOCK_ALARM_V1';
+  const base=reviewLifecycleGuardDefinitions(select(source),config);
+  const extended=reviewLifecycleGuardDefinitions(select(source+POS_CASH_PAPER_PROFILE_SUFFIX),config);
+  assert.deepEqual(extended.slice(0,base.length),base);
+  assert.deepEqual(extended.slice(base.length).map(({table,mask})=>[table,mask]),[
+    [submission,31],[submission,34],[photo,31],[photo,34]
+  ]);
 });

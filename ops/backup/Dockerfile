@@ -36,6 +36,7 @@ COPY server/src/services/store-lifecycle-executor.js \
      server/src/services/monthly-inventory-snapshot-schema.js \
      server/src/services/store-lifecycle-worker-ready.js \
      server/src/services/store-lifecycle-manifest.js \
+     server/src/services/pos-cash-paper-lifecycle-profile.js \
      server/src/services/backoffice-company-profile.js \
      server/src/services/backoffice-company-installation-proof.js \
      server/src/services/backoffice-company-installation.js \
