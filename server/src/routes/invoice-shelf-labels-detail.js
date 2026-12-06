@@ -13,7 +13,12 @@ export async function invoiceShelfLabelsDetail(req, res, next) {
           !["products.read", "products.print"].every(capability => capabilities.includes(capability))) {
         return res.sendStatus(403);
       }
-    } else if (tokenType === "STORE_OPERATOR" || !managementRoles.has(role)) {
+    } else if (tokenType === "STORE_OPERATOR") {
+      const access = req.posPurchaseOrderAccess;
+      if (access?.canPostInvoice !== true || access.companyId !== companyId || access.storeId !== storeId) {
+        return res.sendStatus(403);
+      }
+    } else if (!managementRoles.has(role)) {
       return res.sendStatus(403);
     }
     if (typeof storeId !== "string" || !storeId || (assignedStoreId && assignedStoreId !== storeId)) {
@@ -26,6 +31,9 @@ export async function invoiceShelfLabelsDetail(req, res, next) {
       WHERE o."id" = ${req.params.orderId} AND o."companyId" = ${companyId} AND o."storeId" = ${storeId}`;
     if (!order) return res.sendStatus(404);
     res.set("Cache-Control", "private, no-store");
+    if (tokenType === "STORE_OPERATOR" && order.status !== "INVOICED") {
+      return res.json({storeId, status:"NOT_POSTED", suggestions:[], items:[]});
+    }
     return res.json(await readInvoiceShelfLabels(prisma, order));
   } catch (error) {
     return next(error);
