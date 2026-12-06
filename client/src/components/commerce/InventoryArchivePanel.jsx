@@ -17,8 +17,6 @@ const money=value=>value===null||value===undefined?"—":`${Number(value).toFixe
 const qty=value=>value===null||value===undefined?"—":Number(value).toLocaleString("el-GR",{maximumFractionDigits:3});
 const pct=value=>value===null||value===undefined?"—":`${Number(value).toFixed(2)}%`;
 const when=value=>value?new Date(value).toLocaleString("el-GR",{timeZone:"Europe/Athens",hour12:false}):"—";
-const vatFactor=vatRate=>1+Number(vatRate||0)/100;
-
 const mergeBlockerActions={
  PURCHASE_DRAFT:"Έλεγξε το πρόχειρο στις Αγορές και ολοκλήρωσε ή διόρθωσε την εκκρεμή καταχώριση.",
  PURCHASE_ORDER:"Έλεγξε την ανοικτή παραγγελία στις Αγορές πριν συνεχίσεις.",
@@ -48,6 +46,7 @@ function InventoryMergeBlockers({preview}){
  </div>;
 }
 
+const vatFactor=vatRate=>1+Number(vatRate||0)/100;
 const priceMetrics=(costValue,grossRetail,vatRate)=>{
   const cost=Number(costValue||0),sale=Number(grossRetail||0)/vatFactor(vatRate);
   return {margin:sale>0?((sale-cost)/sale)*100:0,markup:cost>0?((sale-cost)/cost)*100:0};
