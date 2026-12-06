@@ -1,4 +1,5 @@
 import React, {useCallback, useEffect, useRef, useState} from "react";
+import PriceCheckerShelfLabelActions from "./PriceCheckerShelfLabelActions.jsx";
 
 const euro = new Intl.NumberFormat("el-GR", {style: "currency", currency: "EUR"});
 const shelfStatuses = {MATCH: "Συμφωνεί", PRINT_REQUIRED: "Χρειάζεται επανεκτύπωση", REVIEW: "Τιμή προς έλεγχο"};
@@ -23,6 +24,7 @@ export default function PriceCheckerQuote({api, storeId}) {
   const [shelfError, setShelfError] = useState("");
   const [shelfNotice, setShelfNotice] = useState("");
   const [checks, setChecks] = useState([]);
+  const [labelCode, setLabelCode] = useState(null);
   const [mutating, setMutating] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   const request = useRef(null);
@@ -108,6 +110,7 @@ export default function PriceCheckerQuote({api, storeId}) {
   }
 
   const shelfCents = shelfPriceInCents(shelfPrice);
+  const labelRow = checks.find(row => row.barcode === labelCode);
   const matches = quote && shelfCents !== null && shelfCents === Math.round(quote.price * 100);
 
   return <section aria-label="Έλεγχος τιμής και καρτελακίου">
@@ -147,10 +150,15 @@ export default function PriceCheckerQuote({api, storeId}) {
           <td>{row.name ?? row.barcode}</td><td>{euro.format(row.observedCents / 100)}</td>
           <td>{row.activeCents === null ? "—" : euro.format(row.activeCents / 100)}</td>
           <td>{shelfStatuses[row.status]}</td>
-          <td><button type="button" disabled={mutating} onClick={() => removeShelfPrice(row.barcode)}
+          <td>{(row.status === "PRINT_REQUIRED" || row.printId) && <button type="button" disabled={mutating}
+            onClick={() => setLabelCode(row.barcode)}>Εκτύπωση / τοποθέτηση</button>}{" "}
+          <button type="button" disabled={mutating} onClick={() => removeShelfPrice(row.barcode)}
             aria-label={`Αφαίρεση ${row.name ?? row.barcode} από την παρακολούθηση`}>Αφαίρεση</button></td>
         </tr>)}</tbody>
       </table>}
+      {labelRow && <PriceCheckerShelfLabelActions key={labelCode} api={api} endpoint={shelfEndpoint} row={labelRow}
+        onChange={updated => setChecks(current => current.map(item => item.barcode === updated.barcode ? updated : item))}
+        onClose={() => setLabelCode(null)}/>}
     </details>
     {shelfNotice && <p role="status">{shelfNotice}</p>}
     {shelfError && <p role="alert">{shelfError}</p>}

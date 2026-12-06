@@ -4,6 +4,7 @@ import {z} from "zod";
 import {auth} from "../middleware/auth.js";
 import {isPlatformSuperAdmin, requireStoreModule} from "../middleware/module-access.js";
 import {prisma} from "../prisma.js";
+import {getStoreLabelSettings} from "../services/store-label-settings.js";
 import {registerPriceCheckerShelf} from "../services/price-checker-shelf.js";
 import {registerPriceCheckerFridges} from "../services/price-checker-fridges.js";
 import {readStorePriceCheckerQuote} from "./store-pos.js";
@@ -65,7 +66,7 @@ router.use(["/stores/:storeId/devices", "/stores/:storeId/quote", "/stores/:stor
 });
 
 registerPriceCheckerFridges(router, prisma, readStorePriceCheckerQuote);
-registerPriceCheckerShelf(router, prisma, readStorePriceCheckerQuote);
+registerPriceCheckerShelf(router, prisma, readStorePriceCheckerQuote, getStoreLabelSettings);
 
 router.post("/stores/:storeId/quote", async (req, res, next) => {
   try {

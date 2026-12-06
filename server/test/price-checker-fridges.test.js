@@ -54,7 +54,7 @@ test("saved fridges, one-time QR and shelf price changes stay scoped to the stor
   let activeQuote = {name: "Χυμός", price: 1.5};
   const readQuote = async () => activeQuote;
   registerPriceCheckerFridges(app, db, readQuote);
-  registerPriceCheckerShelf(app, db, readQuote);
+  registerPriceCheckerShelf(app, db, readQuote, async () => ({widthMm: 60, heightMm: 38}));
   const runBackground = () => sweepPriceCheckerBackground({db, readQuote, enabled: async scope => {
     assert.deepEqual(scope, {companyId: "alpha", storeId: "first"});
     return true;
@@ -121,6 +121,25 @@ test("saved fridges, one-time QR and shelf price changes stay scoped to the stor
     assert.deepEqual(await runBackground(), {checked: 1});
     assert.equal((await (await request(base)).json()).fridges[0].needsReprint, false);
     assert.equal((await (await request(shelf)).json()).checks[0].backgroundStatus, "PRINT_REQUIRED");
+    const labelPath = `${shelf}/${observation.barcode}`;
+    assert.equal((await request(labelPath + "/print", "POST", {})).status, 400);
+    const prepared = await (await request(labelPath + "/print", "POST", {unit: "ml", quantity: 500})).json();
+    assert.deepEqual(prepared.label.unitPrice, {price: 3, unit: "L"});
+    assert.equal(prepared.label.uniformPriceText, true);
+    assert.equal(prepared.check.status, "PRINT_REQUIRED");
+    assert.equal(prepared.check.placedAt, null);
+    assert.ok(prepared.check.printId);
+    assert.equal((await request(labelPath + "/placed", "POST", {barcode: "5201222667919", printId: prepared.check.printId})).status, 400);
+    activeQuote = {name: "Χυμός", price: 2};
+    assert.equal((await request(labelPath + "/placed", "POST", {barcode: observation.barcode, printId: prepared.check.printId})).status, 409);
+    const next = await (await request(labelPath + "/print", "POST", {unit: "ml", quantity: 500})).json();
+    assert.notEqual(next.check.printId, prepared.check.printId);
+    assert.equal((await request(labelPath + "/placed", "POST", {barcode: observation.barcode, printId: next.check.printId}, "other")).status, 409);
+    const result = await (await request(labelPath + "/placed", "POST", {barcode: observation.barcode, printId: next.check.printId})).json();
+    assert.equal(result.observedCents, 200);
+    assert.equal(result.status, "MATCH");
+    assert.ok(result.placedAt);
+    assert.equal(result.printId, null);
     activeQuote = null;
     assert.equal((await (await request(shelf)).json()).checks[0].status, "REVIEW");
     assert.equal((await request(`${shelf}/${observation.barcode}`, "DELETE")).status, 204);
