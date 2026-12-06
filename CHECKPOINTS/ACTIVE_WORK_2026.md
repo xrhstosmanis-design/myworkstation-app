@@ -285,6 +285,11 @@ Owner-directed continuation, existing POS-ATTENDED-REMOTE-02 assignment retained
 
 Ανοιχτό το #4478. [Έλεγχοι και εκκρεμότητες](CHANGES/2026-12-03-pos-payroll-cash-report.md).
 
+
+## 06/12/2026 — Νο 7 · Προεπισκόπηση email ταμείων
+
+[Διόρθωση φόρτωσης και έλεγχοι](CHANGES/2026-12-06-cash-email-preview-loading.md).
+
 ## 02/12/2026 — Νο 7 · Ώρα και περιεχόμενο πρωινής αναφοράς
 
 Το #4436 πέρασε το CI πριν την ενσωμάτωση των νεότερων αλλαγών του main. [Καταγραφή](CHANGES/2026-12-02-cash-morning-available-shifts.md).
