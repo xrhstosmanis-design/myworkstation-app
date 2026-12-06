@@ -1,3 +1,7 @@
+## 06/12/2026 — Price Checker · Κάδρο και ταχύτητα σάρωσης
+
+[Δοκιμή Διαδόχου και εκκρεμή επαλήθευση](CHANGES/2026-12-06-price-checker-responsive-scan.md).
+
 ## 06/12/2026 13:07 Europe/Athens — Νέες ιδέες ν2 · legacy συνεδρία / scoped LAB UI PASS
 
 /root, ίδια ανάθεση ετικετών και barcode. Runtime70ca0821 / PR4527, sourceCI11987, mainCI11988 και guard4772, ακριβής εγκατάσταση. Baseline PR4528 / main86268a03 πριν τη μία κανονική επιστροφή στο Super Admin. Στο LAB51/53 ο ανοικτός native διάλογος ετικετών αποσύρθηκε: μόνο μήνυμα επανεισόδου, open/modal0, εστίαση στο «Άνοιγμα Backoffice». Νέα LAB πρόσβαση δεν αναβίωσε την παλιά φόρμα. Το Enter έφερε φρέσκο σωστό LAB και επανάνοιξε το ίδιο τιμολόγιο/ετικέτες. MAIN6,90 € / count3 / κινήσεις3, ίδια4 INVOICED / net8,05 / gross9,98 και SKU LAB-NO21-COMPARE-01 stock2 με ίδιες τιμές. Καμία επιχειρησιακή ή οικονομική καταχώριση, αλλαγή δικαιωμάτων ή AI billing. Ενημερώθηκε το manual και αποθηκεύτηκε ελεγμένο μονοσέλιδο PDF. Μόνο η συγκεκριμένη ροή UI πέρασε· κεντρικό BACKOFFICE-SESSION-01 με ίδιο ιδιοκτήτη/OPEN, λοιποί ρόλοι, barcode persistence, θετική εκτύπωση και φυσικός Zebra OPEN. [Μέρος19 — baseline και πραγματικό αποτέλεσμα](CHANGES/2026-12-06-new-ideas-v2-19-session-installation.md).
