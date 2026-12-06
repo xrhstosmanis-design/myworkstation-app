@@ -1,4 +1,4 @@
-import {invoiceShelfLabelReason,saveInvoiceShelfLabels} from "../services/invoice-shelf-labels.js";
+import {invoiceShelfLabelReason,saveInvoiceShelfLabels,readInvoiceCreatedProductIds} from "../services/invoice-shelf-labels.js";
 import {recordSupplierPurchaseChanges} from "../services/purchase-cost-increase-event.js";
 import {applyPackStockCorrectionInTransaction} from "./purchase-order-unresolved-guard.js";
 import {requireStaffAction} from '../services/backoffice-staff-access.js';
@@ -390,11 +390,7 @@ router.patch("/:orderId",async(req,res,next)=>{
           stockByProduct.set(row.productId,current);
         }
 
-        const createdItems = await tx.$queryRaw`
-          SELECT "details"->>'productId' AS "productId" FROM "StoreOperatorAudit"
-          WHERE "companyId"=${companyId} AND "storeId"=${found.storeId}
-            AND "eventType"='INVOICE_LINE_PRODUCT_CREATED' AND "details"->>'orderId'=${found.id}`;
-        const createdProductIds = new Set(createdItems.map(item => item.productId));
+        const createdProductIds = await readInvoiceCreatedProductIds(tx,found);
         const retailSelections=req.body?.retailPriceSelections??[];
         const selectedRetail=new Map();
         if(!Array.isArray(retailSelections)||retailSelections.length>stockByProduct.size)

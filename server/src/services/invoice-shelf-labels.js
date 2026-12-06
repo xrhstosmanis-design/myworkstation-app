@@ -4,6 +4,22 @@ import {getStoreLabelSettings} from "./store-label-settings.js";
 const eventType = "INVOICE_SHELF_LABEL_SUGGESTIONS";
 const cents = value => Math.round((Number(value) + Number.EPSILON) * 100);
 
+export async function readInvoiceCreatedProductIds(tx, order) {
+  // Reposting an existing purchase must not mark its cards as newly created again.
+  if (Number(order.reopenVersion || 0)) return new Set();
+  const rows = await tx.$queryRaw`
+    SELECT CASE WHEN "eventType"='INVOICE_LINE_PRODUCT_CREATED'
+      THEN "details"->>'productId' ELSE "details"->'result'->>'productId' END AS "productId"
+    FROM "StoreOperatorAudit"
+    WHERE "companyId"=${order.companyId} AND "storeId"=${order.storeId}
+      AND (("eventType"='INVOICE_LINE_PRODUCT_CREATED' AND "details"->>'orderId'=${order.id})
+        OR ("eventType"='INVOICE_PRODUCT_PREPARED' AND "details"->>'mode'='NEW'
+          AND "details"->'result'->>'orderId'=${order.id}
+          AND jsonb_typeof("details"->'result'->'productId')='string'
+          AND LENGTH(TRIM("details"->'result'->>'productId'))>0))`;
+  return new Set(rows.map(row => row.productId).filter(Boolean));
+}
+
 export function invoiceShelfLabelReason({newAtStore, previousPrice, appliedPrice}) {
   if (newAtStore) return "NEW_PRODUCT";
   return Number(appliedPrice) > 0 && cents(previousPrice) !== cents(appliedPrice)

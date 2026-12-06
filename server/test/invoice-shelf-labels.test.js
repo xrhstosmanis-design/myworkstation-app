@@ -1,12 +1,103 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {JSDOM} from "jsdom";
+import {readFileSync} from "node:fs";
+import {randomUUID} from "node:crypto";
+import crypto from "node:crypto";
+import * as shelfLabels from "../src/services/invoice-shelf-labels.js";
+import * as common from "../src/lib/invoice-common-draft.js";
+import * as reopen from "../src/services/purchase-order-reopen.js";
+import {recordSupplierPurchaseChanges} from "../src/services/purchase-cost-increase-event.js";
+import {invoiceDbFixture,invoicePackPostingFixture,installPurchaseAlertFixture} from "./helpers/invoice-common-draft-fixture.js";
+import {mappingConfirmationUserId} from "../src/lib/supplier-mapping-confirmation-actor.js";
+import {previewInvoiceProduct,confirmInvoiceProduct} from "../src/lib/invoice-product-preparation.js";
 import {fixture,isolated} from "./helpers/invoice-product-preparation-fixture.js";
-import {invoiceShelfLabelReason,readInvoiceShelfLabels,saveInvoiceShelfLabels} from "../src/services/invoice-shelf-labels.js";
+import {invoiceShelfLabelReason,readInvoiceShelfLabels,saveInvoiceShelfLabels,readInvoiceCreatedProductIds} from "../src/services/invoice-shelf-labels.js";
 import {installInvoiceShelfLabels} from "../../client/src/components/commerce/invoiceShelfLabels.js";
 
 const order = {id:"invoice",companyId:"company",storeId:"store",status:"FINAL",reopenVersion:2};
 const barcode = "5201219000118";
+
+test('native production posting route captures prepared NEW while unchanged existing cards remain outside suggestions',{skip:!isolated()},async()=>{
+ for(const mode of ['NEW','EXISTING']){
+  const f=await invoiceDbFixture();try{
+   await f.seed({mydata:false,posLines:1,payment:false});
+   await f.db.$executeRawUnsafe('DELETE FROM "MyDataInboundDocument"');
+   await reopen.ensurePurchaseOrderReopenSchema(f.db);
+   await installPurchaseAlertFixture(f.db);
+   await f.db.$executeRaw`UPDATE "Product" SET "salePrice"=2 WHERE "id"='p'`;
+   await f.db.$executeRaw`UPDATE "StoreProduct" SET "salePrice"=2 WHERE "id"='stock'`;
+   const pack=await invoicePackPostingFixture(f.db);
+   await f.db.$executeRaw`INSERT INTO "StoreOperatorAudit" ("id","companyId","storeId","actorId","eventType","details") VALUES (${randomUUID()},'c','s','owner','INVOICE_PRODUCT_PREPARED',${JSON.stringify({mode,result:{orderId:'pos',productId:'p'}})}::jsonb)`;
+   const handlers={},router={use(){},post(){},delete(){},patch:(path,...callbacks)=>{handlers[path]=callbacks.at(-1)}};
+   const deps={Router:()=>router,prisma:f.db,crypto,recordSupplierPurchaseChanges,...common,...reopen,...shelfLabels,applyPackStockCorrectionInTransaction:pack.applyPackStockCorrectionInTransaction};
+   const source=readFileSync(new URL('../src/routes/purchase-order-posting-guard.js',import.meta.url),'utf8').replace(/^import .*;\n/gm,'').replace('export default router;','return router;');
+   new Function(...Object.keys(deps),source)(...Object.values(deps));
+   const call=async status=>{let result,failure;await handlers['/:orderId']({params:{orderId:'pos'},body:{status,expectedReopenVersion:0},user:{id:'owner',companyId:'c',role:'OWNER',fullName:'Fixture owner'}},{json:value=>(result=value)},error=>{failure=error});assert.ifError(failure);return result};
+   assert.equal((await call('FINAL')).awaitingInvoice,true);
+   assert.equal((await f.db.$queryRaw`SELECT "id" FROM "StoreOperatorAudit" WHERE "eventType"='INVOICE_SHELF_LABEL_SUGGESTIONS'`).length,0);
+   assert.equal((await call('INVOICED')).status,'INVOICED');
+   const [capture]=await f.db.$queryRaw`SELECT "details" FROM "StoreOperatorAudit" WHERE "eventType"='INVOICE_SHELF_LABEL_SUGGESTIONS'`;
+   assert.deepEqual(capture.details.suggestions,mode==='NEW'?[{productId:'p',reason:'NEW_PRODUCT',previousPrice:null,appliedPrice:2}]:[]);
+  }finally{await f.close()}
+ }
+});
+
+test('native prepared NEW card remains a new invoice label despite its existing zero-stock store card',{skip:!isolated()},async()=>{
+ const f=await fixture();try{
+  await f.db.$executeRawUnsafe('ALTER TABLE "StoreOperatorAudit" ADD COLUMN "createdAt" timestamptz DEFAULT NOW()');
+  const user={id:'owner',companyId:'company',role:'OWNER'};
+  const source=readFileSync(new URL('../src/routes/purchase-order-ocr-resolution.js',import.meta.url),'utf8');
+  const learning=new Function('id','mappingConfirmationUserId',source.slice(source.indexOf('async function learnSupplierMapping('),source.indexOf('registerInvoiceProductPreparation(router,'))+';return learnSupplierMapping;')(()=>randomUUID(),mappingConfirmationUserId);
+  const economics=()=>f.db.$queryRaw`SELECT "quantity","unitCost","netAmount","exciseTotal","vatRate","grossAmount" FROM "PurchaseOrderLine" WHERE "id"='line'`;
+  const before=await economics(),proposal=await previewInvoiceProduct(f.db,user,'order','line','store');
+  const result=await confirmInvoiceProduct(f.db,user,'order','line',{requestId:randomUUID(),storeId:'store',version:proposal.version,reviewed:true,mode:'NEW',name:proposal.proposal.name,barcode:'9906120600025',categoryId:'cat',subcategoryId:'sub',vatDepartmentId:'vat13',salePrice:2,allowPosPriceChange:true,unit:'PIECE'},learning);
+  const posted={id:'order',companyId:'company',storeId:'store',status:'INVOICED',reopenVersion:0};
+  const [storeCard]=await f.db.$queryRaw`SELECT "currentStock","salePrice" FROM "StoreProduct" WHERE "storeId"='store' AND "productId"=${result.productId}`;
+  assert.equal(Number(storeCard.currentStock),0);assert.equal(Number(storeCard.salePrice),2);
+  const created=await readInvoiceCreatedProductIds(f.db,posted);
+  assert.deepEqual([...created],[result.productId]);
+  const reason=invoiceShelfLabelReason({newAtStore:!storeCard||(!posted.reopenVersion&&created.has(result.productId)),previousPrice:2,appliedPrice:2});
+  assert.equal(reason,'NEW_PRODUCT');
+  await saveInvoiceShelfLabels(f.db,{order:posted,actor:user,suggestions:[{productId:result.productId,reason,previousPrice:null,appliedPrice:2}]});
+  const labels=await readInvoiceShelfLabels(f.db,posted,async()=>({}));
+  assert.equal(labels.status,'READY');assert.equal(labels.items.length,1);assert.equal(labels.suggestions.length,1);
+  assert.equal(labels.suggestions[0].reason,'NEW_PRODUCT');assert.equal(labels.suggestions[0].barcode,'9906120600025');assert.equal(labels.suggestions[0].price,2);
+  assert.equal(labels.items.filter(x=>x.reason==='RETAIL_CHANGED').length,0);
+  assert.deepEqual(await economics(),before);
+  assert.deepEqual(await f.db.$queryRaw`SELECT "quantity" FROM "StockMovement"`,[]);
+  assert.equal(Number((await f.db.$queryRaw`SELECT "currentStock" FROM "StoreProduct" WHERE "productId"=${result.productId}`)[0].currentStock),0);
+  assert.deepEqual([...await readInvoiceCreatedProductIds(f.db,{...posted,reopenVersion:1})],[]);
+  assert.equal((await readInvoiceShelfLabels(f.db,{...posted,reopenVersion:1},async()=>({}))).status,'NO_CAPTURE');
+  assert.equal((await readInvoiceShelfLabels(f.db,posted,async()=>({}))).suggestions[0].reason,'NEW_PRODUCT','original capture remains intact');
+ }finally{await f.close()}
+});
+
+test('native created-card audit lookup isolates preparation mode and invoice scope while retaining legacy creation',{skip:!isolated()},async()=>{
+ const f=await fixture();try{
+  const scoped={id:'order',companyId:'company',storeId:'store',reopenVersion:0};
+  const prepared=(productId,extra={})=>({mode:'NEW',result:{orderId:'order',productId},...extra});
+  const cases=[
+   ['valid','company','store','INVOICE_PRODUCT_PREPARED',prepared('prepared')],
+   ['legacy','company','store','INVOICE_LINE_PRODUCT_CREATED',{orderId:'order',productId:'legacy'}],
+   ['existing','company','store','INVOICE_PRODUCT_PREPARED',prepared('existing',{mode:'EXISTING'})],
+   ['tenant','foreign','store','INVOICE_PRODUCT_PREPARED',prepared('foreign-company')],
+   ['store','company','control','INVOICE_PRODUCT_PREPARED',prepared('foreign-store')],
+   ['order','company','store','INVOICE_PRODUCT_PREPARED',{mode:'NEW',result:{orderId:'another',productId:'foreign-order'}}],
+   ['flat','company','store','INVOICE_PRODUCT_PREPARED',{mode:'NEW',orderId:'order',productId:'flat'}],
+   ['missing','company','store','INVOICE_PRODUCT_PREPARED',{mode:'NEW',result:{orderId:'order'}}],
+   ['blank','company','store','INVOICE_PRODUCT_PREPARED',prepared(' ')],
+   ['number','company','store','INVOICE_PRODUCT_PREPARED',prepared(123)],
+   ['old-tenant','foreign','store','INVOICE_LINE_PRODUCT_CREATED',{orderId:'order',productId:'old-foreign'}],
+   ['old-store','company','control','INVOICE_LINE_PRODUCT_CREATED',{orderId:'order',productId:'old-store'}],
+   ['old-order','company','store','INVOICE_LINE_PRODUCT_CREATED',{orderId:'another',productId:'old-order'}]
+  ];
+  for(const [id,companyId,storeId,eventType,details] of cases)await f.db.$executeRaw`INSERT INTO "StoreOperatorAudit" ("id","companyId","storeId","eventType","details") VALUES (${id},${companyId},${storeId},${eventType},${JSON.stringify(details)}::jsonb)`;
+  assert.deepEqual([...await readInvoiceCreatedProductIds(f.db,scoped)].sort(),['legacy','prepared']);
+  assert.deepEqual([...await readInvoiceCreatedProductIds(f.db,{...scoped,reopenVersion:1})],[]);
+  assert.equal(invoiceShelfLabelReason({newAtStore:true,previousPrice:2,appliedPrice:2}),'NEW_PRODUCT','a genuinely absent store card remains new independently of audit');
+ }finally{await f.close()}
+});
 
 test("invoice shelf suggestions use retail cents, independently of purchase cost",()=>{
   assert.equal(invoiceShelfLabelReason({newAtStore:true,previousPrice:0,appliedPrice:0}),"NEW_PRODUCT");
