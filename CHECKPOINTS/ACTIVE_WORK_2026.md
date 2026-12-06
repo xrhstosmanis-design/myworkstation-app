@@ -1862,3 +1862,7 @@ Owner /root, branch feat/financial-slow-stock-20261201, issue #4414. Explicit ow
 ### 05/12/2026 — Νο 30 · Προβολή αναλύσεων στον ιδιοκτήτη
 
 [Διόρθωση σημείου εισόδου και εκκρεμής επαλήθευση](CHANGES/2026-12-05-offers-advanced-owner-entry.md).
+
+### 06/12/2026 — Νο 30 · Κύλιση αναλύσεων προσφορών
+
+[Εξαγωγές ιδιοκτήτη και διόρθωση κύλισης](CHANGES/2026-12-06-offers-owner-scroll.md).
