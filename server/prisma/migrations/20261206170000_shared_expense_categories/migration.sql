@@ -13,9 +13,8 @@ CREATE UNIQUE INDEX IF NOT EXISTS "ManagementExpenseCategory_company_description
 
 CREATE INDEX IF NOT EXISTS "ManagementExpenseCategory_company_idx" ON "ManagementExpenseCategory"("companyId","active");
 
-ALTER TABLE "StoreTransaction" ADD COLUMN IF NOT EXISTS "expenseCategoryId" TEXT;
+ALTER TABLE IF EXISTS "StoreTransaction" ADD COLUMN IF NOT EXISTS "expenseCategoryId" TEXT;
 
-CREATE INDEX IF NOT EXISTS "StoreTransaction_expense_category_idx" ON "StoreTransaction"("companyId","expenseCategoryId","occurredAt" DESC);
 
 INSERT INTO "ManagementExpenseCategory" ("id", "companyId", "description")
 SELECT 'standard-expense:' || company."id" || ':' || defaults.code, company."id", defaults.label
