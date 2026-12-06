@@ -341,6 +341,45 @@ export function createLifecycleCatalogueReadiness(manifest){
  plan.reviewedColumns=reviewed.reviewedColumns||[];
  return async db=>validateDatabase(db,plan,await schemaFor(db));
 }
+// Extend the exact existing catalogue in one transaction. Existing guards and
+// store generations are preserved. The caller must commit before enabling uploads.
+export async function transitionPosCashPaperCatalogue(tx, target, createTables){
+ const source=assertPosCashPaperLifecycleProfile(target);
+ const oldPlan=planFor(source),newPlan=planFor(target);
+ oldPlan.reviewedColumns=source.reviewedColumns||[];
+ newPlan.reviewedColumns=target.reviewedColumns||[];
+ const schema=await schemaFor(tx);
+ if(schema!=='public')fail('POS cash paper transition requires the reviewed public schema.');
+ await tx.$queryRawUnsafe("SELECT 1 AS locked FROM pg_advisory_xact_lock(hashtextextended('mws:monthly-snapshot-install-v1',0))");
+ await tx.$executeRawUnsafe('LOCK TABLE public."StoreLifecycleFence", public."StoreLifecycleExecution" IN EXCLUSIVE MODE NOWAIT');
+ const fences=await tx.$queryRawUnsafe('SELECT "planHash","maintenance","retired","operationId" FROM public."StoreLifecycleFence" LIMIT 1001');
+ const work=await tx.$queryRawUnsafe(`SELECT 1 FROM public."StoreLifecycleExecution" WHERE "state" NOT IN ('COMPLETED','REOPENED','ABORTED') LIMIT 1`);
+ if(work.length||fences.length>1000||fences.some(f=>f.maintenance||f.retired||f.operationId!==null))fail('POS cash paper transition requires idle store lifecycle controls.');
+ const [tables]=await tx.$queryRawUnsafe(`SELECT to_regclass('public."CashPaperPosSubmission"') IS NOT NULL AS submission,to_regclass('public."CashPaperPosPhoto"') IS NOT NULL AS photo`);
+ if(tables.submission!==tables.photo)fail('POS cash paper catalogue is partially installed.');
+ const expectedHash=tables.submission?newPlan.planHash:oldPlan.planHash;
+ if(fences.some(f=>f.planHash!==expectedHash))fail('POS cash paper source enrollment differs.');
+ if(tables.submission){
+  if(!(await validateDatabase(tx,newPlan,schema)).guardsInstalled)fail('POS cash paper guards are missing.');
+  return;
+ }
+ if(!(await validateDatabase(tx,oldPlan,schema)).guardsInstalled)fail('POS cash paper source guards are missing.');
+ await createTables(tx);
+ bindDatabaseReferences(newPlan,schema,await readForeignKeys(tx,schema));
+ for(const table of ['CashPaperPosSubmission','CashPaperPosPhoto']){
+  const node=newPlan.nodes.get(table),name=guardName(node);
+  for(const [fn,body,event,level] of [[name,guardBody(newPlan,schema,node),'INSERT OR UPDATE OR DELETE','ROW'],[name+'_truncate',truncateBody,'TRUNCATE','STATEMENT']]){
+   const functionName=`${q(schema)}.${q(fn)}`;
+   const relation=`${q(schema)}.${q(table)}`;
+   await tx.$executeRawUnsafe(`CREATE FUNCTION ${functionName}() RETURNS trigger LANGUAGE plpgsql AS $mws$${body}$mws$`);
+   await tx.$executeRawUnsafe(`CREATE TRIGGER ${q(fn)} BEFORE ${event} ON ${relation} FOR EACH ${level} EXECUTE FUNCTION ${functionName}()`);
+   await tx.$executeRawUnsafe(`ALTER TABLE ${relation} ENABLE ALWAYS TRIGGER ${q(fn)}`);
+  }
+ }
+ if(!(await validateDatabase(tx,newPlan,schema)).guardsInstalled)fail('POS cash paper target guards are missing.');
+ const changed=await tx.$executeRawUnsafe('UPDATE public."StoreLifecycleFence" SET "planHash"=$1 WHERE "planHash"=$2',newPlan.planHash,oldPlan.planHash);
+ if(changed!==fences.length)fail('POS cash paper enrollment changed during transition.');
+}
 async function installLifecyclePlanInTransaction(tx,actor,scope,plan){requireLifecycleAdmin(actor);
    const schema=await schemaFor(tx);
    if(!(await tx.$queryRawUnsafe(`SELECT 1 FROM ${q(schema)}."Store" WHERE "id"=$1 AND "companyId"=$2`,scope?.storeId,scope?.companyId)).length)fail('Store not found in selected company.',404);
