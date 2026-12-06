@@ -1,6 +1,10 @@
-## 06/12/2026 — Νο 7 · Προεπισκόπηση email ταμείων
+## 06/12/2026 — Νέες ιδέες ν2 · POS02 ενεργοποιήθηκε / προσωπικήείσοδοςpending
 
-[Διόρθωση φόρτωσης και έλεγχοι](CHANGES/2026-12-06-cash-email-preview-loading.md).
+/root,ίδιαcashανάθεση. Μετά4556green12084/mainf40fκαιρητήέγκριση:μίαΝέοlink/κανονικήενεργοποίησηLAB-POS-02/tab19,θετικόbinding. SecureLABPOS2loginεπέστρεψεsubmission_failed/παλιόtab19έκλεισε·κανονικήfreshverification24δείχνεισωστόbindingLABPOS2/POS02καιφόρμαPIN,όχιθετικήoperatorσυνεδρία. [Μέρος35](CHANGES/2026-12-06-new-ideas-v2-35-pos02-login.md). Καμίαinitial3€/pairedtransfer·μόνηχρηματικήπράξηFUND01στοΜέρος34,δενεπαναλαμβάνεται. Επόμενοπροσωπικήείσοδοςστο24χωρίςνέοlink,μετάνέοfreshbaseline. Όλαάλλαόρια/owners/PASSδιατηρούνται.
+
+## 06/12/2026 — TABLE_SERVICE · QR καταστήματος · ASSIGNED /root
+
+Κλάδος υλοποίησης: `fix/table-service-qr`. Ρητή έγκριση Χρήστου για QR που ανοίγει το Store Mode του επιλεγμένου καταστήματος. Η είσοδος με προσωπικό PIN, τα δικαιώματα, η αποστολή γύρου και η εξόφληση στο POS χρησιμοποιούν την υπάρχουσα ροή. QR: NOT TESTED. Καμία αλλαγή σε υφιστάμενη ανάθεση ή αποδοχή του TABLE_SERVICE. [Πεδίο και έλεγχος](CHANGES/2026-12-06-table-service-store-qr-claim.md).
 
 ## 06/12/2026 20:40 Europe/Athens — Νέες ιδέες ν2 · μία εικονική FUND01 / POS02setuppending
 
@@ -64,7 +68,11 @@
 
 ## 06/12/2026 — Price Checker · Εναλλαγή κάμερας
 
-[Δοκιμή Διαδόχου](CHANGES/2026-12-06-price-checker-camera.md). [Κάδρο και ταχύτητα σάρωσης](CHANGES/2026-12-06-price-checker-responsive-scan.md). [Ορατή τιμή και μπροστινή κάμερα](CHANGES/2026-12-06-price-checker-visible-result.md).
+[Δοκιμή Διαδόχου](CHANGES/2026-12-06-price-checker-camera.md).
+
+## 06/12/2026 — Κατηγορίες εξόδων σε POS και BackOffice
+
+[Κοινός κατάλογος και αναφορά εξόδων](CHANGES/2026-12-06-shared-expense-categories.md). [Κάδρο και ταχύτητα σάρωσης](CHANGES/2026-12-06-price-checker-responsive-scan.md). [Ορατή τιμή και μπροστινή κάμερα](CHANGES/2026-12-06-price-checker-visible-result.md).
 
 ## 06/12/2026 — Μαζική αρχειοθέτηση προχείρων myDATA
 
@@ -268,6 +276,11 @@ Owner-directed continuation, existing POS-ATTENDED-REMOTE-02 assignment retained
 ## 03/12/2026 — Νο 7 · Μισθοδοσία POS στην ημερήσια αναφορά
 
 Ανοιχτό το #4478. [Έλεγχοι και εκκρεμότητες](CHANGES/2026-12-03-pos-payroll-cash-report.md).
+
+
+## 06/12/2026 — Νο 7 · Προεπισκόπηση email ταμείων
+
+[Διόρθωση φόρτωσης και έλεγχοι](CHANGES/2026-12-06-cash-email-preview-loading.md).
 
 ## 02/12/2026 — Νο 7 · Ώρα και περιεχόμενο πρωινής αναφοράς
 
@@ -1942,3 +1955,7 @@ Owner /root, branch feat/financial-slow-stock-20261201, issue #4414. Explicit ow
 ### 06/12/2026 — Νο 7 · Κατάλογος παραγωγής για χειρόγραφα POS
 
 [Διόρθωση #4550 και επαλήθευση καταλόγου](CHANGES/2026-12-06-no7-pos-cash-papers-central-schema.md). Εκκρεμεί ενεργοποίηση στη Διαδόχου.
+
+### 06/12/2026 — Νο 7 · Υπογραφές triggers στη Διαδόχου
+
+Ο έλεγχος παραγωγής βρήκε δύο παλιές υπογραφές στον κατάλογο. Οι τρέχουσες υπογραφές αντιστοιχούν στον κώδικα POS OCR και ανάλωσης παρασκευών. Η διόρθωση δεν αλλάζει τα triggers. Η παραγωγική βάση δεν δημιουργήθηκε ούτε τροποποιήθηκε από την απόπειρα και η ενεργοποίηση εκκρεμεί.

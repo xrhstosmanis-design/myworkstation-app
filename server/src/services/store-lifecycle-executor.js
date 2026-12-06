@@ -363,6 +363,7 @@ export async function transitionPosCashPaperCatalogue(tx, target, createTables,{
  oldPlan.reviewedColumns=physicalSource.reviewedColumns||[];
  if(catalogue){
   oldPlan.posCatalogue=catalogue;
+  for(const table of physicalSource.tables)if(catalogue.updatedGuards.some(guard=>guard.table===table.name))oldPlan.nodes.get(table.name).existingTriggers=table.existingTriggers;
   oldPlan.preservedOperationalTables.push(...catalogue.tables.map(table=>table.name));
  }
  newPlan.reviewedColumns=target.reviewedColumns||[];
