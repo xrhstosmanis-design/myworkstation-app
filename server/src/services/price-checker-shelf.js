@@ -1,4 +1,5 @@
 import {z} from "zod";
+import {ensurePriceCheckerBackground} from "./price-checker-background.js";
 
 const barcode = z.string().regex(/^\d{6,18}$/);
 const observed = z.object({barcode, cents: z.number().int().min(0).max(99999999)}).strict();
@@ -21,6 +22,7 @@ export function registerPriceCheckerShelf(router, db, readQuote) {
     return {
       barcode: row.barcode, name: quote?.name ?? null, observedCents: row.observedCents,
       observedAt: row.observedAt, activeCents,
+      backgroundCheckedAt: row.backgroundCheckedAt ?? null, backgroundStatus: row.backgroundStatus ?? null,
       status: activeCents === null ? "REVIEW" : activeCents === row.observedCents ? "MATCH" : "PRINT_REQUIRED"
     };
   }
@@ -29,9 +31,15 @@ export function registerPriceCheckerShelf(router, db, readQuote) {
     try {
       await ensureTable();
       const {id: storeId, companyId} = req.priceCheckerStore;
-      const rows = await db.$queryRaw`SELECT "barcode", "observedCents", "observedAt" FROM "PriceCheckerShelfCheck"
-        WHERE "companyId" = ${companyId} AND "storeId" = ${storeId}
-        ORDER BY "observedAt" DESC, "barcode" LIMIT ${limit}`;
+      await ensurePriceCheckerBackground(db);
+      const rows = await db.$queryRaw`SELECT s."barcode", s."observedCents", s."observedAt", p."checkedAt" AS "backgroundCheckedAt",
+        CASE WHEN p."checkedAt" IS NULL OR p."checkedAt" < s."observedAt" THEN NULL
+          WHEN p."quotedCents" IS NULL THEN 'REVIEW'
+          WHEN p."quotedCents" = s."observedCents" THEN 'MATCH'
+          ELSE 'PRINT_REQUIRED' END AS "backgroundStatus"
+        FROM "PriceCheckerShelfCheck" s LEFT JOIN "PriceCheckerBackgroundPrice" p USING ("companyId", "storeId", "barcode")
+        WHERE s."companyId" = ${companyId} AND s."storeId" = ${storeId}
+        ORDER BY s."observedAt" DESC, s."barcode" LIMIT ${limit}`;
       const checks = [];
       for (let offset = 0; offset < rows.length; offset += 5) {
         checks.push(...await Promise.all(rows.slice(offset, offset + 5).map(async row =>

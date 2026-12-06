@@ -1,5 +1,6 @@
 import {createHash, randomBytes, randomUUID} from "node:crypto";
 import {z} from "zod";
+import {ensurePriceCheckerBackground} from "./price-checker-background.js";
 
 const barcode = z.string().regex(/^\d{6,18}$/);
 const unique = codes => new Set(codes).size === codes.length;
@@ -20,7 +21,7 @@ const transfer = z.object({
 }).strict();
 const digest = value => createHash("sha256").update(value).digest("hex");
 
-export function registerPriceCheckerFridges(router, db) {
+export function registerPriceCheckerFridges(router, db, readQuote) {
   let ready;
   function ensureTables() {
     ready ||= (async () => {
@@ -29,6 +30,7 @@ export function registerPriceCheckerFridges(router, db) {
         "title" TEXT NOT NULL, "items" JSONB NOT NULL, "revision" INTEGER NOT NULL DEFAULT 1,
         "updatedAt" TIMESTAMPTZ NOT NULL DEFAULT NOW()
       )`;
+      await db.$executeRaw`ALTER TABLE "PriceCheckerFridge" ADD COLUMN IF NOT EXISTS "priceReference" JSONB`;
       await db.$executeRaw`CREATE INDEX IF NOT EXISTS "PriceCheckerFridge_scope_idx"
         ON "PriceCheckerFridge" ("companyId", "storeId", "updatedAt")`;
       await db.$executeRaw`CREATE TABLE IF NOT EXISTS "PriceCheckerFridgeTransfer" (
@@ -44,9 +46,20 @@ export function registerPriceCheckerFridges(router, db) {
     try {
       await ensureTables();
       const {id: storeId, companyId} = req.priceCheckerStore;
-      const fridges = await db.$queryRaw`SELECT "id", "title", "items", "revision"
-        FROM "PriceCheckerFridge" WHERE "companyId" = ${companyId} AND "storeId" = ${storeId}
-        ORDER BY "updatedAt" DESC, "id" LIMIT 25`;
+      await ensurePriceCheckerBackground(db);
+      const fridges = await db.$queryRaw`SELECT f."id", f."title", f."items", f."revision",
+        CASE WHEN f."priceReference" IS NULL THEN NULL
+          WHEN EXISTS (SELECT 1 FROM jsonb_each_text(f."priceReference") ref
+            JOIN "PriceCheckerBackgroundPrice" p ON p."companyId" = f."companyId"
+              AND p."storeId" = f."storeId" AND p."barcode" = ref.key
+            WHERE p."checkedAt" >= f."updatedAt" AND p."quotedCents" IS DISTINCT FROM ref.value::integer) THEN TRUE
+          WHEN NOT EXISTS (SELECT 1 FROM jsonb_each_text(f."priceReference") ref
+            LEFT JOIN "PriceCheckerBackgroundPrice" p ON p."companyId" = f."companyId"
+              AND p."storeId" = f."storeId" AND p."barcode" = ref.key
+            WHERE ref.value IS NULL OR p."checkedAt" IS NULL OR p."checkedAt" < f."updatedAt") THEN FALSE
+          ELSE NULL END AS "needsReprint"
+        FROM "PriceCheckerFridge" f WHERE f."companyId" = ${companyId} AND f."storeId" = ${storeId}
+        ORDER BY f."updatedAt" DESC, f."id" LIMIT 25`;
       res.json({fridges});
     } catch (error) { next(error); }
   });
@@ -62,26 +75,31 @@ export function registerPriceCheckerFridges(router, db) {
       const {id: storeId, companyId} = req.priceCheckerStore;
       const {title, items, revision} = input.data;
       const serialized = JSON.stringify(items);
+      const prices = await Promise.all(items.map(async ({barcode}) => {
+        const quote = await readQuote({companyId, storeId}, barcode);
+        return [barcode, quote ? Math.round(quote.price * 100) : null];
+      }));
+      const reference = JSON.stringify(Object.fromEntries(prices));
       if (current) {
         const [updated] = await db.$queryRaw`UPDATE "PriceCheckerFridge" SET "title" = ${title},
-          "items" = ${serialized}::jsonb, "revision" = "revision" + 1, "updatedAt" = NOW()
+          "items" = ${serialized}::jsonb, "priceReference" = ${reference}::jsonb, "revision" = "revision" + 1, "updatedAt" = NOW()
           WHERE "id" = ${current.data}::uuid AND "companyId" = ${companyId} AND "storeId" = ${storeId}
             AND "revision" = ${revision} RETURNING "id", "title", "items", "revision"`;
         if (!updated) return res.status(409).json({error: "Ο κατάλογος άλλαξε ή δεν είναι διαθέσιμος. Φόρτωσέ τον ξανά."});
-        return res.json(updated);
+        return res.json({...updated, needsReprint: null});
       }
       const saved = await db.$transaction(async tx => {
         await tx.$queryRaw`SELECT 1::integer FROM pg_advisory_xact_lock(hashtext(${"price-checker-fridge:" + storeId}))`;
         const [{count}] = await tx.$queryRaw`SELECT COUNT(*)::integer AS count FROM "PriceCheckerFridge"
           WHERE "companyId" = ${companyId} AND "storeId" = ${storeId}`;
         if (count >= 25) return null;
-        const [row] = await tx.$queryRaw`INSERT INTO "PriceCheckerFridge" ("id", "companyId", "storeId", "title", "items")
-          VALUES (${randomUUID()}::uuid, ${companyId}, ${storeId}, ${title}, ${serialized}::jsonb)
+        const [row] = await tx.$queryRaw`INSERT INTO "PriceCheckerFridge" ("id", "companyId", "storeId", "title", "items", "priceReference")
+          VALUES (${randomUUID()}::uuid, ${companyId}, ${storeId}, ${title}, ${serialized}::jsonb, ${reference}::jsonb)
           RETURNING "id", "title", "items", "revision"`;
         return row;
       });
       if (!saved) return res.status(409).json({error: "Έως 25 τιμοκατάλογοι ανά κατάστημα."});
-      return res.status(201).json(saved);
+      return res.status(201).json({...saved, needsReprint: null});
     } catch (error) { next(error); }
   }
   router.post(base, save);

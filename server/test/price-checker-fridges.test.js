@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import express from "express";
 import {PrismaClient} from "@prisma/client";
+import {sweepPriceCheckerBackground} from "../src/services/price-checker-background.js";
 import {registerPriceCheckerShelf} from "../src/services/price-checker-shelf.js";
 import {registerPriceCheckerFridges} from "../src/services/price-checker-fridges.js";
 
@@ -48,9 +49,16 @@ test("saved fridges, one-time QR and shelf price changes stay scoped to the stor
     req.priceCheckerStore = {id: req.params.storeId, companyId};
     next();
   });
-  registerPriceCheckerFridges(app, db);
+  await db.$executeRaw`CREATE TABLE "Store" ("id" TEXT PRIMARY KEY, "companyId" TEXT NOT NULL, "active" BOOLEAN NOT NULL)`;
+  await db.$executeRaw`INSERT INTO "Store" VALUES ('first', 'alpha', TRUE), ('second', 'alpha', FALSE)`;
   let activeQuote = {name: "Χυμός", price: 1.5};
-  registerPriceCheckerShelf(app, db, async () => activeQuote);
+  const readQuote = async () => activeQuote;
+  registerPriceCheckerFridges(app, db, readQuote);
+  registerPriceCheckerShelf(app, db, readQuote);
+  const runBackground = () => sweepPriceCheckerBackground({db, readQuote, enabled: async scope => {
+    assert.deepEqual(scope, {companyId: "alpha", storeId: "first"});
+    return true;
+  }, onError: error => { throw error; }});
   const listener = app.listen(0, "127.0.0.1");
   await new Promise(resolve => listener.once("listening", resolve));
   const request = (path, method = "GET", body, company = "alpha") => fetch(`http://127.0.0.1:${listener.address().port}${path}`, {
@@ -66,6 +74,8 @@ test("saved fridges, one-time QR and shelf price changes stay scoped to the stor
     assert.deepEqual(row.items, items);
     assert.equal(row.revision, 1);
     assert.deepEqual(await (await request(base)).json(), {fridges: [row]});
+    assert.deepEqual(await runBackground(), {checked: 1});
+    assert.equal((await (await request(base)).json()).fridges[0].needsReprint, false);
     assert.deepEqual(await (await request(base, "GET", undefined, "other")).json(), {fridges: []});
     assert.deepEqual(await (await request("/stores/second/fridges")).json(), {fridges: []});
     const update = {title: "Ψυγείο νερών", items, revision: 1};
@@ -96,17 +106,28 @@ test("saved fridges, one-time QR and shelf price changes stay scoped to the stor
     assert.deepEqual(await (await request(shelf, "GET", undefined, "other")).json(), {checks: []});
     assert.deepEqual(await (await request("/stores/second/shelf-checks")).json(), {checks: []});
     activeQuote = {name: "Χυμός", price: 1.25};
+    await db.$executeRaw`UPDATE "PriceCheckerBackgroundPrice" SET "dueAt" = NOW() - INTERVAL '1 second'`;
+    assert.deepEqual(await runBackground(), {checked: 1});
+    assert.equal((await (await request(base)).json()).fridges[0].needsReprint, true);
     const repriced = await (await request(shelf)).json();
     assert.equal(repriced.checks[0].status, "PRINT_REQUIRED");
     assert.equal(repriced.checks[0].activeCents, 125);
     assert.equal(repriced.checks[0].observedCents, 150);
+    assert.ok(repriced.checks[0].backgroundCheckedAt);
+    assert.equal(repriced.checks[0].backgroundStatus, "PRINT_REQUIRED");
     assert.equal((await (await request(shelf, "PUT", {...observation, cents: 125})).json()).status, "MATCH");
     activeQuote = {name: "Χυμός", price: 1.5};
-    assert.equal((await (await request(shelf)).json()).checks[0].status, "PRINT_REQUIRED");
+    await db.$executeRaw`UPDATE "PriceCheckerBackgroundPrice" SET "dueAt" = NOW() - INTERVAL '1 second'`;
+    assert.deepEqual(await runBackground(), {checked: 1});
+    assert.equal((await (await request(base)).json()).fridges[0].needsReprint, false);
+    assert.equal((await (await request(shelf)).json()).checks[0].backgroundStatus, "PRINT_REQUIRED");
     activeQuote = null;
     assert.equal((await (await request(shelf)).json()).checks[0].status, "REVIEW");
     assert.equal((await request(`${shelf}/${observation.barcode}`, "DELETE")).status, 204);
     assert.deepEqual(await (await request(shelf)).json(), {checks: []});
+    await db.$executeRaw`UPDATE "PriceCheckerBackgroundPrice" SET "dueAt" = NOW() - INTERVAL '1 second'`;
+    assert.deepEqual(await sweepPriceCheckerBackground({db, enabled: async () => false, readQuote: async () => assert.fail("Disabled store queried")}), {checked: 0});
+    assert.equal((await (await request(base)).json()).fridges[0].needsReprint, null);
   } finally {
     listener.closeAllConnections();
     await new Promise(resolve => listener.close(resolve));

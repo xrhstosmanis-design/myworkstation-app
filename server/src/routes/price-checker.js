@@ -64,7 +64,7 @@ router.use(["/stores/:storeId/devices", "/stores/:storeId/quote", "/stores/:stor
   }
 });
 
-registerPriceCheckerFridges(router, prisma);
+registerPriceCheckerFridges(router, prisma, readStorePriceCheckerQuote);
 registerPriceCheckerShelf(router, prisma, readStorePriceCheckerQuote);
 
 router.post("/stores/:storeId/quote", async (req, res, next) => {

@@ -30,7 +30,7 @@ export function effectiveModuleEnabled(companyActive,storeOverride){
   return storeOverride?.configured?isCurrentlyActive(storeOverride):Boolean(companyActive);
 }
 
-async function storeModuleOverride(storeId,moduleKey){
+export async function storeModuleOverride(storeId,moduleKey){
   const rows=await prisma.$queryRaw`SELECT "active","startsAt","endsAt" FROM "StorePaidModule" WHERE "storeId"=${storeId} AND "moduleKey"=${moduleKey} LIMIT 1`;
   const row=rows[0];
   return row?{...row,configured:true}:{configured:false};

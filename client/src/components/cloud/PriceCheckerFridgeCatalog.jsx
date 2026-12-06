@@ -70,10 +70,24 @@ export default function PriceCheckerFridgeCatalog({api, store}) {
   const endpoint = `/api/price-checker/stores/${encodeURIComponent(store.id)}/fridges`;
   useEffect(() => {
     const controller = new AbortController();
-    api(endpoint, {signal: controller.signal}).then(result => {
-      if (!controller.signal.aborted) setSaved(current => [...new Map([...result.fridges, ...current].map(row => [row.id, row])).values()]);
-    }).catch(error => { if (!controller.signal.aborted) setError(error.message); });
-    return () => controller.abort();
+    let pending = false;
+    function refresh() {
+      if (pending) return;
+      pending = true;
+      api(endpoint, {signal: controller.signal}).then(result => {
+        if (controller.signal.aborted) return;
+        setSaved(current => {
+          const merged = new Map(current.map(row => [row.id, row]));
+          for (const row of result.fridges) {
+            if ((merged.get(row.id)?.revision ?? 0) <= row.revision) merged.set(row.id, row);
+          }
+          return [...merged.values()];
+        });
+      }).catch(error => { if (!controller.signal.aborted) setError(error.message); }).finally(() => { pending = false; });
+    }
+    refresh();
+    const timer = setInterval(() => { if (document.visibilityState === "visible") refresh(); }, 60_000);
+    return () => { clearInterval(timer); controller.abort(); };
   }, [api, endpoint]);
   const lookup = (code, signal) => readStorePriceCheckerQuote(api, store.id, code, signal);
   const ready = title.trim() && rows.length > 0 && rows.every(row => row.price !== null && (row.measure === "exempt" || pricePerUnit(row)));
@@ -241,9 +255,10 @@ export default function PriceCheckerFridgeCatalog({api, store}) {
   return <section className="price-checker-fridge" aria-label="Τιμοκατάλογος ψυγείου">
     <label>Αποθηκευμένοι κατάλογοι <select value={catalog?.id ?? ""} disabled={busy} onChange={event => openCatalog(event.target.value)}>
       <option value="" disabled>Επιλογή ψυγείου</option>
-      {saved.map(row => <option key={row.id} value={row.id}>{row.title}</option>)}
+      {saved.map(row => <option key={row.id} value={row.id}>{row.title}{row.needsReprint ? " — Αλλαγή τιμής" : ""}</option>)}
     </select></label>{" "}
     <button type="button" disabled={busy} onClick={newCatalog}>Νέος κατάλογος</button>
+    {saved.some(row => row.id === catalog?.id && row.needsReprint) && <p role="status">Η ενεργή τιμή άλλαξε μετά την τελευταία αποθήκευση. Έλεγξε τον κατάλογο που είναι στο ψυγείο.</p>}
     <label>Όνομα ψυγείου <input value={title} maxLength={70} disabled={busy}
       onChange={event => setTitle(event.target.value)}/></label>
     <form onSubmit={submitBarcode}>
