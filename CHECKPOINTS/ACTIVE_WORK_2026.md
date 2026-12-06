@@ -1,3 +1,7 @@
+## 2026-12-06T18:32+02:00 — #4546 · Ενιαίο Price Checker · ASSIGNED /root
+
+Συνέχεια #4547 στον κλάδο `feature/price-compliance-4546`. Στο υπάρχον BackOffice → Price Checker μπαίνουν έλεγχος τιμής POS και καρτελακίων, κατάλογος ψυγείου από φωτογραφία ή QR/σάρωση barcode και ο επίσημος κανονισμός. Υφιστάμενη σάρωση και εκτύπωση επαναχρησιμοποιούνται. Έξι τοπικές δοκιμές των αρχικών κανόνων επιτυχείς. Ενσωμάτωση, εγκατάσταση και LAB εκκρεμούν. [Πεδίο και κριτήρια](CHANGES/2026-12-06-price-compliance-4546-claim.md).
+
 ## 06/12/2026 — Νέες ιδέες ν2 · source πλοήγησης AWAITING LAB
 
 /root, ίδια bounded dependency4/5. Claim4544/003800e30 πριν source. Ένας strip capture listener αποχωρεί από PO και για μεταγενέστερο Suppliers button, με native handlers/selected store/permissions/writers/4532 αμετάβλητα. Native actual integration OWNER/SUPER_ADMIN απέτυχε πριν και περνά μετά. Batches26/26 και31/31 χωρίς FAIL/SKIP, Workbuild/TABLE_SERVICE PASS. FullCI/main/exactrelease και πραγματική read-only LAB εναλλαγή εκκρεμούν. Προστατευμένα01/02 και labels δεν επαναλαμβάνονται. [Μέρος28](CHANGES/2026-12-06-new-ideas-v2-28-navigation-source.md). Κανένα συνολικό functional PASS.
@@ -32,7 +36,7 @@
 
 ## 06/12/2026 — Price Checker · Εναλλαγή κάμερας
 
-[Δοκιμή Διαδόχου](CHANGES/2026-12-06-price-checker-camera.md). [Κάδρο και ταχύτητα σάρωσης](CHANGES/2026-12-06-price-checker-responsive-scan.md).
+[Δοκιμή Διαδόχου](CHANGES/2026-12-06-price-checker-camera.md). [Κάδρο και ταχύτητα σάρωσης](CHANGES/2026-12-06-price-checker-responsive-scan.md). [Ορατή τιμή και μπροστινή κάμερα](CHANGES/2026-12-06-price-checker-visible-result.md).
 
 ## 06/12/2026 — Μαζική αρχειοθέτηση προχείρων myDATA
 
@@ -1902,3 +1906,7 @@ Owner /root, branch feat/financial-slow-stock-20261201, issue #4414. Explicit ow
 ## 06/12/2026 — Νο 14 / Επιλογή προμηθευτή πριν τον υπολογισμό στο POS / AWAITING CI
 
 [Καταγραφή και δοκιμές](CHANGES/2026-12-06-pos-proposal-select-supplier.md).
+
+### 06/12/2026 — Νο 7 · Κεντρική εγκατάσταση χειρογράφων POS
+
+[Έλεγχος σχήματος και κριτήρια αποδοχής](CHANGES/2026-12-06-no7-pos-cash-papers-central-schema.md). LAB NOT TESTED.
