@@ -29,7 +29,16 @@ export function posCashPaperProductionCatalogue(source){
   return productionCatalogue;
 }
 
+function replaceReviewedGuardHashes(manifest,catalogue,from,to){
+  for(const guard of catalogue.updatedGuards){
+    const trigger=manifest.tables.find(table=>table.name===guard.table)?.existingTriggers?.find(row=>row.name===guard.name);
+    if(trigger?.bodySha256!==guard[from])fail();
+    trigger.bodySha256=guard[to];
+  }
+}
+
 function applyProductionCatalogue(result,catalogue){
+  replaceReviewedGuardHashes(result,catalogue,'prior','current');
   if(result.knownColumns.DispatchNote.some(([name])=>name===catalogue.dispatchNoteColumn[0]))fail();
   result.knownColumns.DispatchNote.push(structuredClone(catalogue.dispatchNoteColumn));
   result.reviewedColumns.push('DispatchNote.supplierId');
@@ -73,6 +82,7 @@ export function assertPosCashPaperLifecycleProfile(manifest){
   }
   const catalogue=posCashPaperProductionCatalogue(base);
   if(catalogue){
+    replaceReviewedGuardHashes(base,catalogue,'current','prior');
     base.knownColumns.DispatchNote.pop();
     const removed=new Set(['DispatchNote.supplierId']);
     for(const {name,columns} of catalogue.tables){

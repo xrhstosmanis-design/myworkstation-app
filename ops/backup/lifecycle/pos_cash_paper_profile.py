@@ -15,6 +15,12 @@ def pos_cash_paper_manifest(base):
     if base['id'] == catalogue['sourceId']:
         if base.get('executionDisabled') is not True:
             raise ValueError('Production catalogue requires the reports-only profile')
+        for guard in catalogue['updatedGuards']:
+            table = next(table for table in result['tables'] if table['name'] == guard['table'])
+            trigger = next(trigger for trigger in table.get('existingTriggers', []) if trigger['name'] == guard['name'])
+            if trigger.get('bodySha256') != guard['prior']:
+                raise ValueError('Production catalogue source trigger differs')
+            trigger['bodySha256'] = guard['current']
         column = catalogue['dispatchNoteColumn']
         if any(existing[0] == column[0] for existing in result['knownColumns']['DispatchNote']):
             raise ValueError('DispatchNote supplier column already declared')
