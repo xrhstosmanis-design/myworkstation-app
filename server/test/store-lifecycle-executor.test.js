@@ -4,9 +4,10 @@ import {createHash,randomBytes,randomUUID} from 'node:crypto';
 import {mkdtemp,readFile,rm} from 'node:fs/promises';
 import path from 'node:path';
 import {tmpdir} from 'node:os';
-import {createLifecycleExecutionCore,createLifecycleInspectionCore,lifecycleExecutionSnapshotHash} from '../src/services/store-lifecycle-executor.js';
+import {createLifecycleExecutionCore,createLifecycleInspectionCore,transitionPosCashPaperCatalogue,lifecycleExecutionSnapshotHash} from '../src/services/store-lifecycle-executor.js';
 import {STORE_RECOVERY_FORMAT,persistLifecycleRecovery,openLifecycleRecovery} from '../src/services/store-lifecycle-recovery.js';
 import {persistLifecycleRecoveryStream,readLifecycleRecoveryStream,verifyLifecycleRecoveryStream,digestLifecycleRows} from '../src/services/store-lifecycle-recovery-stream.js';
+import {withPosCashPaperLifecycleProfile} from '../src/services/pos-cash-paper-lifecycle-profile.js';
 import {FRESH_STORE_KEEP} from '../src/services/store-lifecycle-policy.js';
 const actor={id:'admin',isSuperAdmin:true},scope={companyId:'company',storeId:'target'};
 const manifest={id:'ISOLATED_REVIEWED_FIXTURE_V1',reviewedColumns:['StoreRbsInstallationSettings.config'],tables:[
@@ -76,10 +77,14 @@ async function fixture({proofOverride,afterVerified,extraManifest,extraDdl=()=>[
     await verifyLifecycleRecoveryStream(bytes,readOptions);
     await admin.$executeRawUnsafe(`CREATE SCHEMA "${restore}"`);for(const sql of [...ddl(restore),...extraDdl(restore)])await admin.$executeRawUnsafe(sql);
     await admin.$transaction(async tx=>{for await(const chunk of readLifecycleRecoveryStream(bytes,readOptions))for(const row of chunk.rows)await tx.$executeRawUnsafe(`INSERT INTO "${restore}"."${chunk.table}" SELECT * FROM json_populate_record(NULL::"${restore}"."${chunk.table}",$1::json)`,row)},{timeout:120000});
+    const tables=await admin.$transaction(async tx=>{
+    await tx.$executeRawUnsafe("SET LOCAL TimeZone='UTC'");
     const tables=[];for(const table of snapshot.tables){
-     const rows=async function*(){for(let offset=0;;offset++){const r=await admin.$queryRawUnsafe(`SELECT row_to_json(t)::text AS row FROM "${restore}"."${table.name}" t ORDER BY "id" OFFSET $1 LIMIT 1`,offset);if(!r.length)return;yield r[0].row}};
+     const rows=async function*(){for(let offset=0;;offset++){const r=await tx.$queryRawUnsafe(`SELECT row_to_json(t)::text AS row FROM "${restore}"."${table.name}" t ORDER BY "id" OFFSET $1 LIMIT 1`,offset);if(!r.length)return;yield r[0].row}};
      tables.push({name:table.name,action:table.action,...await digestLifecycleRows(rows())});
     }
+    return tables;
+    });
     const restoredSnapshotHash=lifecycleExecutionSnapshotHash({...snapshot,tables});assert.equal(restoredSnapshotHash,snapshot.snapshotHash);
     if(afterVerified)await afterVerified(snapshot);
     return {sourceRevision:'1'.repeat(40),manifestHash:snapshot.planHash,...snapshot.scope,snapshotHash:snapshot.snapshotHash,restoredSnapshotHash,artifactSha256:saved.sha256,storageReadbackVerified:true};
@@ -555,5 +560,36 @@ test('native central execution with a real encrypted fixture restore finishes gu
   const state=await controller.status(actor,scope,start.operationId);assert.equal(state.state,'REOPENED');assert.equal(state.result.executedBy,actor.id);assert.equal(state.result.physicalEvidence.attestedBy,actor.id);
   const after=await f.snapshot();for(const name of ['Store','StoreInstallationTerminal','StoreFiscalDevice','StoreEftposDevice','Product'])assert.deepEqual(after[name],before[name]);for(const name of ['Sale','SaleLine'])assert.deepEqual(after[name],before[name].filter(r=>!r.row.includes('"storeId":"target"')));
   assert.equal((await controller.execute(actor,scope,{...prep,confirmation:'Target'})).idempotentReplay,true);assert.equal(f.proofCalls(),1);await assert.rejects(f.db.$executeRawUnsafe(`INSERT INTO "Sale" VALUES('old-stale','company','target',1)`),matches(/STORE_LIFECYCLE_STALE_GENERATION/));
+ }finally{await f.close()}
+});
+
+test('native POS photo transition preserves generations and restores exact scoped picture bytes before reset',{skip:!isolated},async()=>{
+ const migration=await readFile(new URL('../prisma/migrations/20261203073000_cash_paper_pos_submission/migration.sql',import.meta.url),'utf8');
+ const statements=migration.split(';').map(sql=>sql.trim()).filter(Boolean);
+ const photoDdl=schema=>statements.map(sql=>sql.replaceAll('"CashPaperPosSubmission"',`"${schema}"."CashPaperPosSubmission"`).replaceAll('"CashPaperPosPhoto"',`"${schema}"."CashPaperPosPhoto"`));
+ const f=await fixture({extraManifest:{...manifest,streaming:true},extraDdl:schema=>schema.startsWith('lifecycle_stream_restore_')?photoDdl(schema):[]});
+ try{
+  const columns=await f.db.$queryRawUnsafe(`SELECT c.relname AS "table", a.attname AS name, format_type(a.atttypid,a.atttypmod) AS type, a.attnotnull AS "required" FROM pg_attribute a JOIN pg_class c ON c.oid=a.attrelid WHERE c.relnamespace=current_schema()::regnamespace AND c.relkind='r' AND a.attnum>0 AND NOT a.attisdropped ORDER BY c.relname,a.attnum`);
+  const knownColumns={};
+  for(const col of columns)(knownColumns[col.table]??=[]).push([col.name,col.type,col.required]);
+  const source={...manifest,streaming:true,knownTables:Object.keys(knownColumns),knownColumns};
+  const options={persistAndVerifyRecovery:f.recoveryAdapter,sourceRevision:'1'.repeat(40)};
+  const original=createLifecycleExecutionCore(source,options);
+  const target=withPosCashPaperLifecycleProfile(source);
+  const extended=createLifecycleExecutionCore(target,options);
+  await original.install(f.db,actor,scope);
+  const createTables=async tx=>{for(const sql of photoDdl(f.schema))await tx.$executeRawUnsafe(sql)};
+  const transition=install=>f.db.$transaction(tx=>transitionPosCashPaperCatalogue(tx,target,install,{expectedSchema:f.schema}));
+  await transition(createTables);
+  await transition(()=>assert.fail('an installed catalogue must not recreate its tables'));
+  assert.deepEqual(await f.db.$queryRawUnsafe('SELECT "generation"::text AS generation FROM "StoreLifecycleFence"'),[{generation:'0'}]);
+  for(const store of ['target','sibling']){
+   await f.db.$executeRawUnsafe(`INSERT INTO "CashPaperPosSubmission" ("id","companyId","storeId","generation","cashDay","submittedBy") VALUES ($1,'company',$1,'0','2026-12-05','operator')`,store);
+   await f.db.$executeRawUnsafe(`INSERT INTO "CashPaperPosPhoto" VALUES ($1,$1,1,'photo.jpg','image/jpeg',repeat('a',64),decode('ffd801ffd9','hex'))`,store);
+  }
+  const prep=await extended.prepare(f.db,actor,scope,'RESET');
+  const result=await extended.execute(f.db,actor,{...scope,...prep});
+  for(const table of ['CashPaperPosSubmission','CashPaperPosPhoto'])assert.equal(result.deleted.find(row=>row.table===table).count,1);
+  assert.deepEqual(await f.db.$queryRawUnsafe(`SELECT "submissionId",encode(data,'hex') AS data FROM "CashPaperPosPhoto"`),[{submissionId:'sibling',data:'ffd801ffd9'}]);
  }finally{await f.close()}
 });
