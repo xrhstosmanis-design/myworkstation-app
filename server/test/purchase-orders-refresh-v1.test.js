@@ -16,7 +16,7 @@ function fixture(){
   controls.set("[data-po-search]",{addEventListener(name,handler){this[name]=handler}});
   const root={isConnected:true,hidden:false,querySelector:selector=>controls.get(selector)||null,querySelectorAll:selector=>selector==="[data-po-order-view]"?viewButtons:[]};
   const launch={dataset:{},addEventListener(){}};
-  const strip={querySelector:()=>launch,querySelectorAll:()=>[launch]};
+  const strip={dataset:{},addEventListener(){},querySelector:()=>launch,querySelectorAll:()=>[launch]};
   const hub={querySelector:selector=>selector===".commerce-module-strip"?strip:selector===".purchase-orders-suite"?root:null};
   const context=vm.createContext({URLSearchParams,Date,greeceDateTimeToIso,greeceDateInput,setTimeout:()=>0,clearTimeout(){},
     document:{documentElement:{},addEventListener(name,handler){listeners[name]=handler},querySelectorAll:()=>[hub]},

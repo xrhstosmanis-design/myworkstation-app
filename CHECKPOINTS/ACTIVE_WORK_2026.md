@@ -1,3 +1,7 @@
+## 06/12/2026 — Νέες ιδέες ν2 · source πλοήγησης AWAITING LAB
+
+/root, ίδια bounded dependency4/5. Claim4544/003800e30 πριν source. Ένας strip capture listener αποχωρεί από PO και για μεταγενέστερο Suppliers button, με native handlers/selected store/permissions/writers/4532 αμετάβλητα. Native actual integration OWNER/SUPER_ADMIN απέτυχε πριν και περνά μετά. Batches26/26 και31/31 χωρίς FAIL/SKIP, Workbuild/TABLE_SERVICE PASS. FullCI/main/exactrelease και πραγματική read-only LAB εναλλαγή εκκρεμούν. Προστατευμένα01/02 και labels δεν επαναλαμβάνονται. [Μέρος28](CHANGES/2026-12-06-new-ideas-v2-28-navigation-source.md). Κανένα συνολικό functional PASS.
+
 ## 2026-12-06T17:16+02:00 — Νέες ιδέες ν2 · διόρθωση εναλλαγής πινάκων ASSIGNED
 
 /root, ίδια scopes4/5 και καταγεγραμμένη dependency του Μέρους26. Μόνο PO αποχώρηση προς μεταγενέστερο κουμπί Suppliers στο ίδιο module strip. LAB FAIL κρυμμένων πινάκων επιβεβαιωμένο· current main29a6052 περιέχει νέο supplier-first4532 που διατηρείται. Καμία επιχειρησιακή επανάληψη/stock/πληρωμή/άδεια. Claim πριν source, native integration και fullCI/exact release/read-only LAB απαιτούνται. [Μέρος27](CHANGES/2026-12-06-new-ideas-v2-27-navigation-claim.md). Όλοι άλλοι owners/PASS/όρια παραμένουν.
