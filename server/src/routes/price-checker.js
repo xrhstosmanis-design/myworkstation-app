@@ -4,6 +4,7 @@ import {z} from "zod";
 import {auth} from "../middleware/auth.js";
 import {isPlatformSuperAdmin, requireStoreModule} from "../middleware/module-access.js";
 import {prisma} from "../prisma.js";
+import {readPriceCheckerPosAlerts} from "../services/price-checker-pos-alerts.js";
 import {latestPriceCheckerDailyReport} from "../services/price-checker-daily-report.js";
 import {getStoreLabelSettings} from "../services/store-label-settings.js";
 import {registerPriceCheckerShelf} from "../services/price-checker-shelf.js";
@@ -68,6 +69,28 @@ router.use(["/stores/:storeId/devices", "/stores/:storeId/quote", "/stores/:stor
 
 registerPriceCheckerFridges(router, prisma, readStorePriceCheckerQuote);
 registerPriceCheckerShelf(router, prisma, readStorePriceCheckerQuote, getStoreLabelSettings);
+
+router.get("/stores/:storeId/pos-alerts", auth, (req, res, next) => {
+  const {storeId} = req.params;
+  if (req.body?.storeId !== undefined) return res.sendStatus(400);
+  const allowed = req.user?.tokenType === "STORE_OPERATOR"
+    ? req.user.storeId === storeId
+    : mayManage(req.user, storeId);
+  if (!allowed) return res.sendStatus(403);
+  return requirePriceChecker(req, res, next);
+}, async (req, res, next) => {
+  try {
+    const {id: storeId, companyId} = req.targetStore;
+    if (req.user.tokenType !== "STORE_OPERATOR") {
+      const activeStore = await prisma.store.findFirst({
+        where: {id: storeId, companyId, active: true, company: {active: true}},
+        select: {id: true}
+      });
+      if (!activeStore) return res.sendStatus(404);
+    }
+    return res.json(await readPriceCheckerPosAlerts(prisma, {companyId, storeId}));
+  } catch (error) { next(error); }
+});
 
 router.get("/stores/:storeId/daily-report", async (req, res, next) => {
   try {

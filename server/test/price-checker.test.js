@@ -18,6 +18,10 @@ test("paired and BackOffice lookup share the active POS price and respect store 
   const ownerToken = jwt.sign({role: "OWNER", companyId}, secret);
   const foreignToken = jwt.sign({role: "OWNER", companyId: "foreign-company"}, secret);
   const managerToken = jwt.sign({role: "MANAGER", companyId, storeId: "other-store"}, secret);
+  const operatorToken = jwt.sign({
+    tokenType: "STORE_OPERATOR", operatorSessionId: "session", operatorId: "operator",
+    employeeId: "employee", storeId, companyId, role: "EMPLOYEE"
+  }, secret);
   const original = {
     query: prisma.$queryRaw,
     execute: prisma.$executeRaw,
@@ -55,6 +59,17 @@ test("paired and BackOffice lookup share the active POS price and respect store 
       const match = {productId: "product", barcode, catalogPrice: 3, barcodePrice};
       return matchMode === "unique" ? [match] : [match, {...match, productId: "other"}];
     }
+    if (sql.includes('FROM "StoreOperatorCredential" c')) {
+      return [{id: "operator", employeeId: "employee", storeId, companyId, role: "EMPLOYEE",
+        active: true, employeeActive: true, storeActive: true, companyActive: true,
+        operatorSessionExpiresAt: new Date(Date.now() + 60000)}];
+    }
+    if (sql.includes('AS "fridges"')) return [{fridges: false}];
+    if (sql.includes('AS "placement"')) {
+      assert.deepEqual(values.slice(-2), [companyId, storeId]);
+      return [{reprint: 2, review: 1, placement: 3}];
+    }
+    if (sql.includes('FROM "PriceCheckerCatalogCursor"')) return [];
     if (sql.includes("to_regclass")) return [];
     if (sql.includes('FROM "StoreProduct" sp')) {
       assert.ok(values.includes(companyId));
@@ -86,7 +101,20 @@ test("paired and BackOffice lookup share the active POS price and respect store 
     body: JSON.stringify(body)
   });
 
+  const posAlerts = (bearer, requestedStore = storeId) => fetch(base + `/stores/${requestedStore}/pos-alerts`, {
+    headers: {Authorization: "Bearer " + bearer}
+  });
+
   try {
+    assert.equal((await posAlerts(credential)).status, 401);
+    assert.equal((await posAlerts(operatorToken, "other-store")).status, 403);
+    assert.equal((await posAlerts(foreignToken)).status, 404);
+    const alerts = await posAlerts(operatorToken);
+    assert.equal(alerts.status, 200);
+    assert.equal(alerts.headers.get("cache-control"), "private, no-store");
+    assert.deepEqual(await alerts.json(), {storeId, reprint: 2, review: 1, placement: 3, catalog: 0,
+      catalogHasMore: false, catalogReady: false, fridges: 0, fridgeReview: 0});
+    assert.equal((await post(managedQuote, {barcode}, operatorToken)).status, 403);
     assert.equal((await post("/kiosk/price", {barcode}, "B".repeat(43))).status, 401);
     assert.equal((await post("/kiosk/price", {barcode, storeId: "foreign"})).status, 400);
     assert.equal(lastLookup, null);
@@ -115,6 +143,7 @@ test("paired and BackOffice lookup share the active POS price and respect store 
     assert.equal((await post("/kiosk/price", {barcode})).status, 404);
     assert.equal((await post(managedQuote, {barcode}, ownerToken)).status, 404);
     scopeEnabled = false;
+    assert.equal((await posAlerts(operatorToken)).status, 403);
     assert.equal((await post(managedQuote, {barcode}, ownerToken)).status, 403);
     assert.equal((await post("/kiosk/price", {barcode})).status, 403);
     assert.equal((await post("/kiosk/status", {})).status, 403);

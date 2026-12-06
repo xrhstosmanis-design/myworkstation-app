@@ -4,6 +4,7 @@ import test from "node:test";
 import express from "express";
 import {PrismaClient} from "@prisma/client";
 import {capturePriceCheckerDailyReports, latestPriceCheckerDailyReport} from "../src/services/price-checker-daily-report.js";
+import {readPriceCheckerPosAlerts} from "../src/services/price-checker-pos-alerts.js";
 import {scanPriceCheckerCatalog} from "../src/services/price-checker-catalog-watch.js";
 import {sweepPriceCheckerBackground} from "../src/services/price-checker-background.js";
 import {registerPriceCheckerShelf} from "../src/services/price-checker-shelf.js";
@@ -192,6 +193,7 @@ test("saved fridges, one-time QR and shelf price changes stay scoped to the stor
     await db.$executeRaw`INSERT INTO "Product" VALUES ('juice', 'alpha', TRUE), ('hidden', 'alpha', FALSE), ('foreign', 'other', TRUE)`;
     await db.$executeRaw`INSERT INTO "ProductBarcode" VALUES ('juice', ${observation.barcode}), ('juice', ${observation.barcode}), ('hidden', '111111'), ('foreign', '222222')`;
     await db.$executeRaw`INSERT INTO "StoreProduct" VALUES ('juice', 'first', TRUE), ('juice', 'second', TRUE), ('hidden', 'first', TRUE), ('foreign', 'outsider', TRUE)`;
+    const scope = {companyId: "alpha", storeId: "first"};
     const changes = () => request(`${shelf}/catalog-changes`).then(response => response.json());
     const scan = () => scanPriceCheckerCatalog({db, enabled: async scope => {
       assert.deepEqual(scope, {companyId: "alpha", storeId: "first"});
@@ -210,6 +212,8 @@ test("saved fridges, one-time QR and shelf price changes stay scoped to the stor
     assert.deepEqual(await scan(), {checked: 1});
     const review = await changes();
     assert.equal(review.changes.length, 1);
+    assert.equal((await readPriceCheckerPosAlerts(db, scope)).catalog, 1);
+    assert.equal((await readPriceCheckerPosAlerts(db, {...scope, companyId: "other"})).catalog, 0);
     assert.equal(review.changes[0].barcode, observation.barcode);
     assert.equal(review.changes[0].previousCents, 200);
     assert.equal(review.changes[0].currentCents, 175);
@@ -235,7 +239,6 @@ test("saved fridges, one-time QR and shelf price changes stay scoped to the stor
       assert.deepEqual(scope, {companyId: "alpha", storeId: "first"});
       return true;
     }});
-    const scope = {companyId: "alpha", storeId: "first"};
     const reportTime = new Date("2026-12-07T06:00:00Z");
     await db.$executeRaw`UPDATE "PriceCheckerBackgroundPrice" SET "checkedAt" = ${reportTime}, "quotedCents" = 200, "quotedName" = 'Χυμός'`;
     assert.deepEqual(await capture("2026-12-07T05:59:59Z"), {captured: 0});
@@ -245,6 +248,14 @@ test("saved fridges, one-time QR and shelf price changes stay scoped to the stor
     assert.equal(firstReport.reportDay, "2026-12-07");
     assert.equal(firstReport.snapshot.checks[0].name, "Χυμός");
     assert.equal(firstReport.snapshot.checks[0].status, "PRINT_REQUIRED");
+    const alerts = await readPriceCheckerPosAlerts(db, scope, reportTime);
+    assert.equal(alerts.storeId, "first");
+    assert.equal(alerts.reprint, 1);
+    assert.equal(alerts.placement, 0);
+    assert.equal(alerts.catalogReady, true);
+    await db.$executeRaw`UPDATE "PriceCheckerShelfCheck" SET "printId" = ${randomUUID()}::uuid, "printCents" = 200, "printName" = 'Χυμός'`;
+    assert.equal((await readPriceCheckerPosAlerts(db, scope, reportTime)).placement, 1);
+    assert.equal((await readPriceCheckerPosAlerts(db, scope, new Date("2026-12-07T06:16:00Z"))).review, 1);
     await db.$executeRaw`UPDATE "PriceCheckerBackgroundPrice" SET "quotedCents" = 175`;
     assert.deepEqual(await capture("2026-12-07T06:05:00Z"), {captured: 0});
     assert.deepEqual(await latestPriceCheckerDailyReport(db, scope), firstReport);
