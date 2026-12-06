@@ -1,3 +1,7 @@
+## 06/12/2026 14:31 Europe/Athens — Νέες ιδέες ν2 · barcode scoped UI PASS / prepared NEW labels gap
+
+/root, ίδιος owner4/5. Baseline4536/84320ff/CI12003 πριν ένα confirm. Ίδιο CREDIT01/linebcc58416… επαναφορτώθηκε αντιστοιχισμένο με SKU100028984/barcode9906120600025/retail2€/stock0, ίδια qty1/net1/gross1,13 και NEW. Ανεξάρτητος εταιρικός κατάλογος: ένα αποτέλεσμα/ένα barcode/multiplier1/μόνο LAB. Περιορισμένο UI persistence PASS, όχι συνολικό ή raw DB/stock/printing PASS. Πριν posting βρέθηκε legacy-only audit lookup που χάνει preparedNEW από την ομάδα Νέα είδη. Claim μικρής source διόρθωσης με labels_barcode μετά πράσινο CI/main αυτού του checkpoint. [Μέρος22 — αποτέλεσμα και ακριβές scope](CHANGES/2026-12-06-new-ideas-v2-22-prepared-labels.md).
+
 ## 06/12/2026 14:28 Europe/Athens — Νέες ιδέες ν2 · ένα CREDIT πρόχειρο / πριν barcode save
 
 /root, ίδιοscope4/5. Baseline4534/6702b8db/CI11999πρινμίαupload-submit. ΝέοLAB-V2-BC-20261206-01:ακριβέςφίλτρο0→1,NEW+1/net1€/gross1,13€,1σωστήφυσικήγραμμή,ίδιες3POSκινήσεις/MAIN6,90€/δικέςτουπληρωμές0€. Linebcc58416…μεκενόbarcode/stock0/retail0. Read-onlyέλεγχος9906120600025,ρητόNEW/retail2€/ΔΟΚΙΜΑΣΤΙΚΑ/ΕΙΔΗ13%. Δενπατήθηκεconfirm·επόμενομίααποθήκευσημετάδημοσίευσηbaseline. ΚανένασυνολικόPASS. [Μέρος21](CHANGES/2026-12-06-new-ideas-v2-21-barcode-save.md).
