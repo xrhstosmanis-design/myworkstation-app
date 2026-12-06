@@ -46,6 +46,22 @@
 
 Στο υπάρχον Price Checker προστέθηκε ανάγνωση ενεργής τιμής POS και σύγκριση με την τιμή του καρτελακίου, καθώς και σύνδεσμος ΔΙ.Ε.Π.Π.Υ. Τοπικό HTTP και frontend build PASS. Κεντρικό CI, εγκατάσταση και ενιαία αποδοχή LAB εκκρεμούν. [Καταγραφή πρώτου σκέλους](CHANGES/2026-12-06-price-checker-backoffice-quote.md).
 
+## 06/12/2026 — Νέες ιδέες ν2 · STOPPED BY USER / ζητείται άλλη σελίδα
+
+**Η /root δεν ολοκλήρωσε σωστά την οργάνωση/εκτέλεση της μεταφοράς και ο χρήστης τη σταμάτησε ρητά λόγω της ταλαιπωρίας με συνεχείς συνδέσεις. Όλες οι εργασίες αυτής της σελίδας παύουν. ΖΗΤΕΙΤΑΙ ΑΝΑΛΗΨΗ ΑΠΟ ΑΛΛΗ ΣΕΛΙΔΑ· δεν έχει ακόμη οριστεί νέα.** [Μέρος36 — πλήρης παράδοση και ακριβές σημείο συνέχειας](CHANGES/2026-12-06-new-ideas-v2-36-user-stop-handoff.md). Δύο υπάρχοντα terminals ενεργοποιήθηκαν, μία εγκεκριμένη εικονική FUND01 2€ στο POS01 ολοκληρώθηκε· καμία paired μεταφορά. Τελευταία μετρημένα20:40:POS01cash2€/1,MAIN4,75€/1,combined6,75,expenses0· ιστορικά, όχι νέο baseline. LABPOS2 μπλοκάρει λόγω OPEN MAIN, παλιά POS01 συνεδρία έκλεισε, πρόσθετη εγκεκριμένη επανέκδοση POS01 δεν έγινε και SuperAdmin είσοδος εκκρεμεί. Η νέα σελίδα διαβάζει/αναλαμβάνει πρώτα και μετά ελέγχει φρέσκια κανονική πρόσβαση/ποσά για μία1€ POS01→MAIN. Δεν επαναλαμβάνει FUND01, δεν κλείνει MAIN και δεν αλλάζει PIN/άδειες/CapDriver. Όλα προηγούμενα scoped PASS και ανεξάρτητοι owners διατηρούνται. Παλιές ενδείξεις ενεργής συνέχισης /root παρακάτω είναι ιστορικές.
+
+## 06/12/2026 — Δράκου · προφίλ RBS · ASSIGNED πριν από source
+
+/root, `fix/drakou-rbs-profile-20261206`. Διόρθωση του ειδικού runtime profile RBS και απομονωμένοι έλεγχοι αντιστοίχισης. Αρχεία: `server/src/rbs-capdriver-v1.js`, νέο `server/test/rbs-capdriver-drakou-profile.test.js`. Η εισαγωγή καταλόγου #3751 και άλλες αναθέσεις διατηρούνται. Source/CI/εγκατάσταση/φυσική δοκιμή NOT TESTED. [Πεδίο και κριτήρια](CHANGES/2026-12-06-drakou-rbs-fiscal-profile.md).
+
+## 06/12/2026 — Νέες ιδέες ν2 · POS02 ενεργοποιήθηκε / προσωπικήείσοδοςpending
+
+/root,ίδιαcashανάθεση. Μετά4556green12084/mainf40fκαιρητήέγκριση:μίαΝέοlink/κανονικήενεργοποίησηLAB-POS-02/tab19,θετικόbinding. SecureLABPOS2loginεπέστρεψεsubmission_failed/παλιόtab19έκλεισε·κανονικήfreshverification24δείχνεισωστόbindingLABPOS2/POS02καιφόρμαPIN,όχιθετικήoperatorσυνεδρία. [Μέρος35](CHANGES/2026-12-06-new-ideas-v2-35-pos02-login.md). Καμίαinitial3€/pairedtransfer·μόνηχρηματικήπράξηFUND01στοΜέρος34,δενεπαναλαμβάνεται. Επόμενοπροσωπικήείσοδοςστο24χωρίςνέοlink,μετάνέοfreshbaseline. Όλαάλλαόρια/owners/PASSδιατηρούνται.
+
+## 06/12/2026 — TABLE_SERVICE · QR καταστήματος · ASSIGNED /root
+
+Κλάδος υλοποίησης: `fix/table-service-qr`. Ρητή έγκριση Χρήστου για QR που ανοίγει το Store Mode του επιλεγμένου καταστήματος. Η είσοδος με προσωπικό PIN, τα δικαιώματα, η αποστολή γύρου και η εξόφληση στο POS χρησιμοποιούν την υπάρχουσα ροή. QR: NOT TESTED. Καμία αλλαγή σε υφιστάμενη ανάθεση ή αποδοχή του TABLE_SERVICE. [Πεδίο και έλεγχος](CHANGES/2026-12-06-table-service-store-qr-claim.md).
+
 ## 06/12/2026 20:40 Europe/Athens — Νέες ιδέες ν2 · μία εικονική FUND01 / POS02setuppending
 
 /root,ίδιαcashανάθεση. Μετάρητήέγκριση/4555green12082/maind22f:μίαOwner→POS01ενίσχυση2€μεαιτίαFUND01. ΠρινPOS01cash0/count0,μετάcash2/inflows-ownerIN2/count1/movement1,opening/sales-total/expenses/cardsIRIS0·MAIN4,75€/1/last16:37αμετάβλητο,combined4,75→6,75. Θετικόμήνυμα/κλειδωμένοsubmit,μίαledgerκίνηση20:40. [Μέρος34](CHANGES/2026-12-06-new-ideas-v2-34-funding-result.md). Setupμόνο,όχιpairedtransferPASS. Μετάgreen/mainμίαεγκεκριμένηενεργοποίησηPOS02,ασφαλέςloginκαινέοbeforeπρινinitial3€. ΚαμίαεπανάληψηFUND01/κλείσιμο/άδεια/stock/fiscal/CapDriver. Άλλοιowners/PASSδιατηρούνται.
@@ -109,6 +125,10 @@
 ## 06/12/2026 — Price Checker · Εναλλαγή κάμερας
 
 [Δοκιμή Διαδόχου](CHANGES/2026-12-06-price-checker-camera.md). [Κάδρο και ταχύτητα σάρωσης](CHANGES/2026-12-06-price-checker-responsive-scan.md). [Ορατή τιμή και μπροστινή κάμερα](CHANGES/2026-12-06-price-checker-visible-result.md).
+
+## 06/12/2026 — Κατηγορίες εξόδων σε POS και BackOffice
+
+[Κοινός κατάλογος και αναφορά εξόδων](CHANGES/2026-12-06-shared-expense-categories.md). [Κάδρο και ταχύτητα σάρωσης](CHANGES/2026-12-06-price-checker-responsive-scan.md). [Ορατή τιμή και μπροστινή κάμερα](CHANGES/2026-12-06-price-checker-visible-result.md).
 
 ## 06/12/2026 — Μαζική αρχειοθέτηση προχείρων myDATA
 
@@ -1986,3 +2006,7 @@ Owner /root, branch feat/financial-slow-stock-20261201, issue #4414. Explicit ow
 ### 06/12/2026 — Νο 7 · Κατάλογος παραγωγής για χειρόγραφα POS
 
 [Διόρθωση #4550 και επαλήθευση καταλόγου](CHANGES/2026-12-06-no7-pos-cash-papers-central-schema.md). Εκκρεμεί ενεργοποίηση στη Διαδόχου.
+
+### 06/12/2026 — Νο 7 · Υπογραφές triggers στη Διαδόχου
+
+Ο έλεγχος παραγωγής βρήκε δύο παλιές υπογραφές στον κατάλογο. Οι τρέχουσες υπογραφές αντιστοιχούν στον κώδικα POS OCR και ανάλωσης παρασκευών. Η διόρθωση δεν αλλάζει τα triggers. Η παραγωγική βάση δεν δημιουργήθηκε ούτε τροποποιήθηκε από την απόπειρα και η ενεργοποίηση εκκρεμεί.
