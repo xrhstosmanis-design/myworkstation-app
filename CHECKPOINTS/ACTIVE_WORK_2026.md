@@ -24,7 +24,7 @@
 
 ## 06/12/2026 — Price Checker · Εναλλαγή κάμερας
 
-[Δοκιμή Διαδόχου](CHANGES/2026-12-06-price-checker-camera.md). [Κάδρο και ταχύτητα σάρωσης](CHANGES/2026-12-06-price-checker-responsive-scan.md).
+[Δοκιμή Διαδόχου](CHANGES/2026-12-06-price-checker-camera.md). [Κάδρο και ταχύτητα σάρωσης](CHANGES/2026-12-06-price-checker-responsive-scan.md). [Ορατή τιμή και μπροστινή κάμερα](CHANGES/2026-12-06-price-checker-visible-result.md).
 
 ## 06/12/2026 — Μαζική αρχειοθέτηση προχείρων myDATA
 
