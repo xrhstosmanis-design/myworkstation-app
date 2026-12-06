@@ -70,8 +70,11 @@ async function prepareRasterLabel(labels, printWhenReady) {
       const sideBySide = innerWidth >= px(46);
       const fontScale = Math.min(1, innerHeight / px(34));
       const productPt = 14.5 * fontScale;
-      const pricePt = (sideBySide ? (data.unitPriceText ? 28 : 36) : (data.unitPriceText ? 16 : 22)) * fontScale;
-      const unitPriceHeight = data.unitPriceText ? 9 * dpi / 72 * 1.1 * fontScale : 0;
+      const evenPrices = data.uniformPriceText && data.unitPriceText;
+      const pricePt = (evenPrices ? (sideBySide ? 14 : 11) :
+        (sideBySide ? (data.unitPriceText ? 28 : 36) : (data.unitPriceText ? 16 : 22))) * fontScale;
+      const unitPt = evenPrices ? pricePt : 9 * fontScale;
+      const unitPriceHeight = data.unitPriceText ? unitPt * dpi / 72 * 1.1 : 0;
       ctx.font = `bold ${productPt * dpi / 72}px Arial, sans-serif`;
       const name = Array.from(String(data.productName).replace(/[\r\n\t]/g, ' ').trim());
       let split = name.length;
@@ -120,9 +123,15 @@ async function prepareRasterLabel(labels, printWhenReady) {
       // Fit the entire amount; never truncate monetary digits or the currency.
       ctx.font = `bold ${pricePt * dpi / 72}px Arial, sans-serif`;
       const priceY = sideBySide ? bottomY + (bottomHeight - priceHeight) / 2 : bottomY + barcodeHeight + px(1);
+      if (evenPrices) {
+        const width = Math.max(ctx.measureText(data.priceText).width, ctx.measureText(data.unitPriceText).width);
+        const fit = Math.min(1, priceWidth / width);
+        if (fit * pricePt < 7 || priceY + priceHeight > canvas.height - paddingY) throw new Error('PRICE_LABEL_TOO_SMALL');
+        ctx.font = `bold ${fit * pricePt * dpi / 72}px Arial, sans-serif`;
+      }
       ctx.fillText(data.priceText, priceCenter, priceY, priceWidth);
       if (data.unitPriceText) {
-        ctx.font = `bold ${9 * dpi / 72 * fontScale}px Arial, sans-serif`;
+        if (!evenPrices) ctx.font = `bold ${unitPt * dpi / 72}px Arial, sans-serif`;
         ctx.fillText(data.unitPriceText, priceCenter, priceY + priceHeight - unitPriceHeight, priceWidth);
       }
       const png = canvas.toDataURL('image/png');
@@ -158,11 +167,11 @@ export function writeEan13LabelBatch(printWindow, labels, settings, {printWhenRe
   const widthMm = dimension(settings?.widthMm, 60, 30, 100);
   const heightMm = dimension(settings?.heightMm, 38, 25, 80);
   const escapeHtml = text => String(text ?? '').replace(/[&<>"']/g, char => ({'&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;'}[char]));
-  const rows = labels.map(({barcode, productName, price, unitPrice}) => ({
+  const rows = labels.map(({barcode, productName, price, unitPrice, uniformPriceText}) => ({
     barcode, bits:encodeEan13(barcode), productName:String(productName ?? ''),
     priceText:Number(price || 0).toLocaleString('el-GR', {style:'currency', currency:'EUR'}),
     ...(unitPrice ? {unitPriceText:`${Number(unitPrice.price).toLocaleString('el-GR', {style:'currency',currency:'EUR'})}/${unitPrice.unit}`} : {}),
-    widthMm, heightMm,
+    uniformPriceText: uniformPriceText === true, widthMm, heightMm,
   }));
   const data = JSON.stringify(rows).replace(/</g, '\\u003c');
   const images = rows.map(({productName, barcode, priceText}, index) =>

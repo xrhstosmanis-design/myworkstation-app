@@ -4,12 +4,16 @@ import {z} from "zod";
 import {auth} from "../middleware/auth.js";
 import {isPlatformSuperAdmin, requireStoreModule} from "../middleware/module-access.js";
 import {prisma} from "../prisma.js";
+import {getStoreLabelSettings} from "../services/store-label-settings.js";
+import {registerPriceCheckerShelf} from "../services/price-checker-shelf.js";
+import {registerPriceCheckerFridges} from "../services/price-checker-fridges.js";
 import {readStorePriceCheckerQuote} from "./store-pos.js";
 
 const router = Router();
 const maximumDevices = 4;
 const requirePriceChecker = requireStoreModule("PRICE_CHECKER", {superAdminBypass: false});
 const staffRoles = new Set(["OWNER", "ADMIN", "MANAGER"]);
+const quoteRequest = z.object({barcode: z.string().regex(/^\d{6,18}$/)}).strict();
 const credential = z.string().regex(/^[A-Za-z0-9_-]{43}$/);
 const token = () => randomBytes(32).toString("base64url");
 const hash = value => createHash("sha256").update(value).digest("hex");
@@ -45,7 +49,7 @@ function mayManage(user, storeId) {
 }
 
 router.use(noStore);
-router.use("/stores/:storeId/devices", auth, async (req, res, next) => {
+router.use(["/stores/:storeId/devices", "/stores/:storeId/quote", "/stores/:storeId/fridges", "/stores/:storeId/shelf-checks"], auth, async (req, res, next) => {
   try {
     if (req.body?.storeId !== undefined) return res.sendStatus(400);
     if (!mayManage(req.user, req.params.storeId)) return res.sendStatus(403);
@@ -56,6 +60,23 @@ router.use("/stores/:storeId/devices", auth, async (req, res, next) => {
     if (!store || (!isPlatformSuperAdmin(req.user) && req.user.companyId !== store.companyId)) return res.sendStatus(404);
     req.priceCheckerStore = store;
     return requirePriceChecker(req, res, next);
+  } catch (error) {
+    next(error);
+  }
+});
+
+registerPriceCheckerFridges(router, prisma, readStorePriceCheckerQuote);
+registerPriceCheckerShelf(router, prisma, readStorePriceCheckerQuote, getStoreLabelSettings);
+
+router.post("/stores/:storeId/quote", async (req, res, next) => {
+  try {
+    const request = quoteRequest.safeParse(req.body);
+    if (!request.success) return res.status(400).json({error: "Σκάναρε ή πληκτρολόγησε έγκυρο barcode."});
+    const {barcode} = request.data;
+    const {id: storeId, companyId} = req.priceCheckerStore;
+    const quote = await readStorePriceCheckerQuote({companyId, storeId}, barcode);
+    if (!quote) return res.status(404).json({error: "Δεν βρέθηκε μοναδικό προϊόν με ενεργή τιμή σε αυτό το κατάστημα."});
+    return res.json({barcode, ...quote});
   } catch (error) {
     next(error);
   }
@@ -185,7 +206,7 @@ router.post("/kiosk/status", authorizeDevice, async (req, res, next) => {
 
 router.post("/kiosk/price", authorizeDevice, async (req, res, next) => {
   try {
-    const {barcode} = z.object({barcode: z.string().regex(/^\d{6,18}$/)}).strict().parse(req.body);
+    const {barcode} = quoteRequest.parse(req.body);
     const {companyId, storeId} = req.priceCheckerDevice;
     const result = await readStorePriceCheckerQuote({companyId, storeId}, barcode);
     if (!result) return res.sendStatus(404);
