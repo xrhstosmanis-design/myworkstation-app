@@ -316,6 +316,9 @@ function totals(rows){
   };
 }
 
+const SUPPLIER_PAYMENT_PHOTO_MAX_BYTES = 5_000_000;
+const TRANSACTION_ATTACHMENT_MAX_DATA_URL_LENGTH = 4 * Math.ceil(SUPPLIER_PAYMENT_PHOTO_MAX_BYTES / 3) + 32;
+
 const transactionSchema=z.object({
   type:z.enum(["SALE_CASH","SALE_CARD","SUPPLIER_PAYMENT","OTHER_EXPENSE","PERCENTAGES","TRANSFER_AMOUNT"]),
   amount:z.coerce.number().finite().refine(value=>value!==0,{message:"Το ποσό δεν μπορεί να είναι μηδενικό."}).refine(value=>Math.abs(value)<=999999999,{message:"Το ποσό είναι πολύ μεγάλο."}),
@@ -332,7 +335,7 @@ const transactionSchema=z.object({
   paymentMethod:z.enum(["CASH_SHIFT","CORPORATE_CARD","BANK_TRANSFER","EMPLOYEE_REIMBURSEMENT"]).optional().nullable(),
   idempotencyKey:z.string().trim().min(8).max(180).optional().nullable(),
   subtractFromShift:z.coerce.boolean().optional().default(false),
-  attachment:z.object({dataUrl:z.string().max(1800000),filename:z.string().trim().min(1).max(180)}).optional().nullable()
+  attachment:z.object({dataUrl:z.string().max(TRANSACTION_ATTACHMENT_MAX_DATA_URL_LENGTH),filename:z.string().trim().min(1).max(180)}).optional().nullable()
 });
 
 const supplierSettlementSchema=z.object({
@@ -362,12 +365,18 @@ function supplierSettlementResponsibility(body,supplierName,total){
   return `Δηλώνω υπεύθυνα ότι πραγματοποίησα την πληρωμή ${total.toFixed(2)} € στον προμηθευτή ${supplierName} με ${method} και αναλαμβάνω την ευθύνη της καταχώρισης χωρίς αποδεικτικό.`;
 }
 
-function parseAttachment(attachment){
+function parseAttachment(attachment, { allowLargerPhoto = false } = {}){
   if(!attachment)return null;
   const match=/^data:(image\/(?:jpeg|png|webp)|application\/pdf);base64,([A-Za-z0-9+/=]+)$/.exec(attachment.dataUrl);
   if(!match){const error=new Error("Το παραστατικό πρέπει να είναι JPEG, PNG, WEBP ή PDF.");error.status=400;throw error}
   const bytes=Buffer.from(match[2],"base64");
-  if(bytes.length<100||bytes.length>1200000){const error=new Error("Το παραστατικό πρέπει να είναι έως 1,2 MB.");error.status=400;throw error}
+  const largerPhoto = allowLargerPhoto && match[1].startsWith("image/");
+  const maxBytes = largerPhoto ? SUPPLIER_PAYMENT_PHOTO_MAX_BYTES : 1_200_000;
+  if (bytes.length < 100 || bytes.length > maxBytes) {
+    const error = new Error(largerPhoto ? "Η φωτογραφία πρέπει να είναι έως 5 MB." : "Το παραστατικό πρέπει να είναι έως 1,2 MB.");
+    error.status = 400;
+    throw error;
+  }
   if(match[1]==="application/pdf"&&!bytes.subarray(0,5).equals(Buffer.from("%PDF-"))){const error=new Error("Το PDF παραστατικό δεν είναι έγκυρο.");error.status=400;throw error}
   return {dataUrl:attachment.dataUrl,mimeType:match[1],filename:attachment.filename,checksum:crypto.createHash("sha256").update(bytes).digest("hex")};
 }
@@ -1243,7 +1252,7 @@ router.post("/stores/:storeId",route(async(req,res)=>{
       if(!body.description||body.description.trim().length<3)return res.status(400).json({error:"Η αιτιολογία/περιγραφή είναι υποχρεωτική όταν δεν υπάρχει παραστατικό."});
     }
   }
-  const legacyAttachment=parseAttachment(body.attachment);
+  const legacyAttachment=parseAttachment(body.attachment, { allowLargerPhoto: body.type === "SUPPLIER_PAYMENT" });
   const actorName=req.user.fullName||"Χρήστης",terminalPos=await requestTerminal(req);
   const paymentKey=isPayment?(body.idempotencyKey||legacyAttachment?.checksum):null;
   const invoiceReference=body.type==="SUPPLIER_PAYMENT"?invoicePaymentReference(body):"";

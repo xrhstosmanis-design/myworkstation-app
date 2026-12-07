@@ -1,3 +1,4 @@
+import {requestAadeBasicRegistry} from "../services/aade-basic-registry.js";
 import {Router} from "express";
 import {staffRequestCapability} from "../../../shared/backoffice-staff.mjs";
 import {prisma} from "../prisma.js";
@@ -16,15 +17,7 @@ export function normalizeViesResult(payload,taxId){
   return {valid,taxId,name,address:String(payload?.address||"").replace(/\s+/g," ").trim(),source:"EU_VIES",requestDate:payload?.requestDate||null};
 }
 
-const xmlEscape=value=>String(value||"").replace(/[&<>"']/g,char=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&apos;"}[char]));
-const xmlValue=(xml,name)=>{const match=String(xml||"").match(new RegExp(`<(?:\\w+:)?${name}[^>]*>([\\s\\S]*?)<\\/(?:\\w+:)?${name}>`,"i"));return match?match[1].replace(/<[^>]+>/g,"").replace(/&amp;/g,"&").replace(/&lt;/g,"<").replace(/&gt;/g,">").trim():""};
-export function normalizeAadeResult(xml,taxId){
-  const error=xmlValue(xml,"error_descr")||xmlValue(xml,"faultstring");
-  if(error)return {valid:false,taxId,error,source:"AADE_BASIC_REGISTRY"};
-  const name=xmlValue(xml,"onomasia"),city=xmlValue(xml,"postal_area_description"),profession=xmlValue(xml,"firm_act_descr");
-  const address=[xmlValue(xml,"postal_address"),xmlValue(xml,"postal_address_no"),xmlValue(xml,"postal_zip_code"),city].filter(Boolean).join(" ");
-  return {valid:Boolean(name),taxId,name,address,city,profession,source:"AADE_BASIC_REGISTRY"};
-}
+export {normalizeAadeResult} from "../services/aade-basic-registry.js";
 
 export function staffVatLookupCapability(req,storeId){
   const query=req.query||{};
@@ -59,10 +52,8 @@ router.get("/vat-lookup",requireCompanyModule("DOCUMENTS"),async(req,res,next)=>
   if(configured[0]?.enabled){
     const company=await prisma.company.findUnique({where:{id:req.user.companyId},select:{taxId:true}}),credentials=decryptStoreIntegrationCredentials(configured[0].credentialsEnc),calledBy=clean(company?.taxId);
     if(!/^\d{9}$/.test(calledBy))return res.status(409).json({error:"Για αναζήτηση ΑΑΔΕ πρέπει να έχει καταχωριστεί το ΑΦΜ της επιχείρησης στο MyWorkStation."});
-    const envelope=`<?xml version="1.0" encoding="UTF-8"?><env:Envelope xmlns:env="http://www.w3.org/2003/05/soap-envelope" xmlns:ns1="http://rgwspublic2/RgWsPublic2Service" xmlns:ns2="http://rgwspublic2/RgWsPublic2"><env:Header><wsse:Security xmlns:wsse="http://docs.oasis-open.org/wss/2004/01/oasis-200401-wss-wssecurity-secext-1.0.xsd"><wsse:UsernameToken><wsse:Username>${xmlEscape(credentials.accountId)}</wsse:Username><wsse:Password>${xmlEscape(credentials.secret)}</wsse:Password></wsse:UsernameToken></wsse:Security></env:Header><env:Body><ns1:rgWsPublic2AfmMethod><ns1:INPUT_REC><ns2:afm_called_by>${calledBy}</ns2:afm_called_by><ns2:afm_called_for>${taxId}</ns2:afm_called_for></ns1:INPUT_REC></ns1:rgWsPublic2AfmMethod></env:Body></env:Envelope>`;
     if(staff)await requireStaffGrant(prisma,req.user,storeId,capability);
-    const aade=await fetch("https://www1.gsis.gr/wsaade/RgWsPublic2/RgWsPublic2",{method:"POST",headers:{"Content-Type":"application/soap+xml; charset=utf-8; action=\"http://rgwspublic2/RgWsPublic2Service:rgWsPublic2AfmMethod\""},body:envelope,signal:AbortSignal.timeout(15000)});
-    const result=normalizeAadeResult(await aade.text(),taxId);
+    const aade=await requestAadeBasicRegistry({credentials,calledBy,taxId}),result=aade.result;
     if(staff)await requireStaffGrant(prisma,req.user,storeId,capability);
     if(staff&&result.error)return res.status(aade.ok?422:502).json({error:"Η ΑΑΔΕ δεν επιβεβαίωσε τα στοιχεία για αυτό το ΑΦΜ.",source:result.source});
     if(!aade.ok)return res.status(502).json({error:result.error||`Η υπηρεσία ΑΑΔΕ δεν απάντησε σωστά (${aade.status}). Δεν άλλαξαν στοιχεία.`,source:result.source});

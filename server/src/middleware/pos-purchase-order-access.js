@@ -23,9 +23,12 @@ export function createPosPurchaseOrderAccess(db=prisma,entitlement=requireStoreM
    const collection=!commerce&&((path==="/report"&&method==="GET")||(path==="/"&&method==="POST"));
    const match=path.match(/^\/([^/]+)(?:\/(.*))?$/);
    const tail=match?.[2]||"",orderId=match?.[1];
+   const supplierAction=!commerce&&match&&((tail==="issuer-supplier-preview"&&method==="GET")||(tail==="issuer-supplier"&&method==="POST"));
    const orderAction=!commerce&&match&&((!tail&&method==="PATCH")||(tail==="detail"&&method==="GET")||(tail==="reconcile-ocr-total"&&method==="POST")||(["lines","assistant-line-transfer"].includes(tail)&&method==="POST")||(/^lines\/[^/]+$/.test(tail)&&["PATCH","DELETE"].includes(method)));
    const ocrAction=commerce&&match&&((tail==="ocr-lines"&&method==="GET")||(/^ocr-lines\/[^/]+\/(?:search|options|catalog-matches|product-proposal)$/.test(tail)&&method==="GET")||(/^ocr-lines\/[^/]+\/(?:resolve-existing|create-product|confirm-product)$/.test(tail)&&method==="POST")||(/^invoice-assistant\/(?:source|preview)$/.test(tail)&&["GET","POST"].includes(method)));
-   if(!collection&&!orderAction&&!ocrAction)return res.status(403).json({error:"Η ενέργεια δεν ανήκει στην καταχώριση τιμολογίου POS.",code:"POS_ORDERS_ACTION_DENIED"});
+   if(!collection&&!orderAction&&!ocrAction&&!supplierAction)return res.status(403).json({error:"Η ενέργεια δεν ανήκει στην καταχώριση τιμολογίου POS.",code:"POS_ORDERS_ACTION_DENIED"});
+   const canCreateInvoiceSupplier=profile.permissions?.createInvoiceSupplier===true;
+   if(supplierAction&&!canCreateInvoiceSupplier)return res.status(403).json({error:"Δεν έχεις δικαίωμα δημιουργίας προμηθευτή από πρόχειρο.",code:"POS_INVOICE_SUPPLIER_DENIED"});
    if((req.body?.addBarcode||(/\/confirm-product$/.test(tail)&&Boolean(req.body?.barcode))||(/\/create-product$/.test(tail)&&["PROVIDED","GENERATED"].includes(req.body?.barcodeMode)))&&profile.permissions?.addBarcode!==true)
     return res.status(403).json({error:"Δεν έχεις δικαίωμα προσθήκης barcode.",code:"POS_ORDERS_BARCODE_DENIED"});
    const canPostInvoice=profile.permissions?.postPurchaseInvoice===true;
@@ -47,7 +50,7 @@ export function createPosPurchaseOrderAccess(db=prisma,entitlement=requireStoreM
    }
    // Never let report default to company-wide or select another store.
    req.query.storeId=storeId;req.params.storeId=storeId;
-   return entitlement(req,res,error=>{if(error)return next(error);req.posPurchaseOrderAccess={storeId,companyId,canPostInvoice,canEditProductTaxonomy};next()});
+   return entitlement(req,res,error=>{if(error)return next(error);req.posPurchaseOrderAccess={storeId,companyId,canPostInvoice,canEditProductTaxonomy,canCreateInvoiceSupplier};next()});
   }catch(error){next(error)}
  };
 }

@@ -1,3 +1,75 @@
+## 07/12/2026 — POS · Όριο φωτογραφίας πληρωμής προμηθευτή
+
+PR #4582. Υποψήφια αύξηση από 1,2 σε 5 MB για JPEG, PNG και WEBP στην απευθείας πληρωμή προμηθευτή. Οι τέσσερις τοπικοί έλεγχοι ορίων πέρασαν. Εκκρεμούν κεντρικό CI, LAB και εγκατάσταση. [Checkpoint](CHANGES/2026-12-07-pos-supplier-payment-photo-limit.md).
+
+## 07/12/2026 — POS supplier release · startup catalogue dependency · TECHNICAL RELEASE VERIFIED / UI AUTH PENDING / AWAITING LAB
+
+/root, merged claim #4578 και source PR #4579. Το αρχικό full CI12144 διατηρείται ως FAIL: δύο νέα native cases σταμάτησαν στον shared fixture loader πριν από assertions. Η διόρθωση μόνο helper/pure test πέρασε ανεξάρτητο byte review· runtime/definition/68-entry packet και guards έμειναν ίδια. Final head `ab8bdf9a`: full PR CI12145 και exact main CI12146 όλα5 SUCCESS, 7.788 PASS/0 FAIL/5 expected SKIP, με πραγματικό PASS και των δύο νέων native cases και actual Docker/worker· πρόσθετο AIwallet9/9 PASS. Merge `90ab563bf7079deadbe3fabdcbfb735849f64193`. Πρώτο guard4819 attempt1 FAIL από bounded55P03· το automatic επόμενο start πέρασε catalogue/listening αλλά το healthy324 παρέμεινε σε όλα τα health samples. Μετά πλήρη διάγνωση και fresh preflight εγκρίθηκε και χρησιμοποιήθηκε ακριβώς μία κανονική επανεκτέλεση του ίδιου guarded job, χωρίς source/guard/DB/settings αλλαγή. Attempt2 SUCCESS, exact90ab LIVE 07/12 13:22:32 Ελλάδας και ανεξάρτητο HTTP200/oktrue/exact revision στις13:23:26. No7/PriceChecker/No5 και #4569 ιδιοκτησία διατηρούνται. Fresh authenticated UI εκκρεμεί μετά λήξη συνεδρίας και απαιτεί χειροκίνητη σύνδεση· κανονικό POS LAB παραμένει NOT TESTED. Ο τελικός περιορισμένος read-only έλεγχος δεν βρήκε grant της νέας άδειας στα εξετασμένα ενεργά προφίλ, χωρίς μεταβολή δικαιωμάτων/συνεδριών/business records. Ο δίσελιδος ελληνικός οδηγός ιδιοκτήτη/χειριστή δημιουργήθηκε, ελέγχθηκε οπτικά και αποθηκεύτηκε για χωριστή παράδοση. [Πλήρες ιστορικό και τεχνική closure](CHANGES/2026-12-07-pos-supplier-release-catalogue.md).
+
+## 07/12/2026 — POS · Προμηθευτής από πρόχειρο τιμολογίου · TECHNICAL RELEASE VERIFIED / UI AUTH PENDING / AWAITING LAB
+
+/root, claims #4573/#4576, source #4574 και actual-schema correction #4577. Το αρχικό `588fdaeb` ακυρώθηκε πριν από deployment λόγω ανύπαρκτου Employee.companyId στο νέο query/fixture· mainCI12137 CANCELLED, guard4816 SKIPPED, χωρίς εγκατάσταση. Το διορθωμένο auth ακολουθεί employee ID και ρητή αντιστοίχιση session company/store, διατηρώντας όλα τα tenant/profile/workforce και αρχικά NEW/unlinked/unpaid όρια. Corrective PR/main πλήρη CI PASS, actual native SQL/HTTP/concurrency PASS· ο μεταγενέστερος startup blocker αντιμετωπίστηκε χωριστά με claims/source #4578/#4579. Final90ab: full PR/main όλα5 SUCCESS, guard4819 attempt1 FAIL από55P03 διατηρημένο, ακριβώς μία diagnosed κανονική επανεκτέλεση attempt2 SUCCESS. Exact `90ab563bf7079deadbe3fabdcbfb735849f64193` LIVE και ανεξάρτητο health PASS στις07/12. Η νέα `createInvoiceSupplier` διατίθεται ως χωριστή ρύθμιση ανά χειριστή, με default `false`. Ο τελικός scoped read-only έλεγχος επιβεβαίωσε ότι παραμένει χωρίς grant στα εξετασμένα τρέχοντα ενεργά προφίλ· το invoice/orders prerequisite παραμένει ανεξάρτητο. Καμία αλλαγή δικαιωμάτων ή παραγωγική δοκιμαστική δημιουργία. Δεν υπήρχε κατάλληλη ordinary POS συνεδρία για αποδοχή στο συγκεκριμένο snapshot, χωρίς συμπέρασμα για logout ή κλείσιμο καταστήματος. Fresh admin UI auth/χειροκίνητη σύνδεση και POS LAB αποδοχή εκκρεμούν. Ο δίσελιδος ελληνικός οδηγός ελέγχθηκε οπτικά και αποθηκεύτηκε. [Υλοποίηση, πλήρες release history και όρια αποδοχής](CHANGES/2026-12-07-pos-draft-supplier-permission.md).
+
+## 07/12/2026 — Δράκου · σαφείς ενδείξεις POS · TECHNICAL RELEASE VERIFIED / UI AUTH PENDING / AWAITING LAB
+
+/root, claim #4571 και PR #4572. Οι τρεις λεκτικές αλλαγές και όλα τα conditions/handlers/runtime μηνύματα παραμένουν όπως ελέγχθηκαν. Το πρώτο CI είχε παλιό assertion και synthetic clock fixture, διορθωμένα μόνο στα tests· final PR/main CI PASS. Το αρχικό `855800b7` rollout απέτυχε από startup55P03 και δεν επαναλήφθηκε. Οι ίδιες wording bytes περιλαμβάνονται πλέον στο πλήρως ελεγμένο descendant `90ab563bf7079deadbe3fabdcbfb735849f64193`: exact mainCI12146 SUCCESS, πρώτη guarded απόπειρα FAIL διατηρημένη, μία diagnosed guarded επανεκτέλεση SUCCESS και ανεξάρτητο exact health LIVE στις07/12. Fresh authenticated visual check/χειροκίνητη σύνδεση εκκρεμούν μετά λήξη συνεδρίας· δεν προκύπτει νέα terminal/card/POS acceptance. Η ήδη επιβεβαιωμένη κανονική λειτουργία καταστήματος παραμένει επιλυμένη. Ο χωριστός δίσελιδος ελληνικός οδηγός ιδιοκτήτη/χειριστή ολοκληρώθηκε και αποθηκεύτηκε· η νέα άδεια προμηθευτή δεν χορηγήθηκε από αυτή τη λεκτική αλλαγή. [Τεχνική εγκατάσταση και όλα τα προηγούμενα αποτελέσματα](CHANGES/2026-12-07-pos-status-wording-source.md).
+
+## 2026-12-06T20:52+02:00 — #4546 · Αναζήτηση προϊόντων από φωτογραφία ψυγείου
+
+Στο draft #4547 προστέθηκε ανάγνωση κειμένου όταν η φωτογραφία ψυγείου δεν έχει αναγνώσιμο barcode. Ο υπεύθυνος επιβεβαιώνει είδος από τον ενεργό κατάλογο του καταστήματος. PostgreSQL/PGlite, Chromium και build PASS. Το προηγούμενο CI του POS πέρασε. Εκκρεμούν νέο CI, εγκατάσταση και ενιαία φυσική δοκιμή LAB. [Καταγραφή](CHANGES/2026-12-06-price-checker-fridge-photo-text.md).
+
+## 2026-12-06T20:25+02:00 — #4546 · Ένδειξη Price Checker στο POS
+
+Στο draft #4547 προστέθηκε ένδειξη στην κύρια οθόνη POS με αυτόματη ανανέωση και ανάλυση εκκρεμοτήτων ανά κατάστημα. Τοπικές δοκιμές API, PostgreSQL/PGlite, Chromium και build επιβεβαιώνουν το σκέλος POS. Κεντρικό CI, εγκατάσταση και ενιαία φυσική δοκιμή LAB εκκρεμούν. [Καταγραφή](CHANGES/2026-12-06-price-checker-pos-alerts.md).
+
+## 2026-12-06T20:14+02:00 — #4546 · Ημερήσιο στιγμιότυπο Price Checker
+
+Στο draft #4547 προστέθηκε ημερήσιο στιγμιότυπο ανά κατάστημα από τις 08:00 ώρα Ελλάδας, με ατομική αποθήκευση και προβολή/CSV στο υπάρχον BackOffice. Τοπικό PostgreSQL/PGlite, UI, ώρα Ελλάδας και build PASS. Κεντρικό CI, ειδική εξουσιοδότηση και αποστολή email, αναγνώριση χωρίς ορατό barcode και φυσικό LAB εκκρεμούν. [Καταγραφή](CHANGES/2026-12-06-price-checker-daily-snapshot.md).
+
+## 2026-12-06T20:08+02:00 — #4546 · Αναφορά εκκρεμοτήτων Price Checker
+
+Στο draft #4547 προστέθηκε προβολή και CSV ανά κατάστημα για καρτελάκια, αλλαγές καταλόγου και ψυγεία. Διορθώθηκε η μοναδική αποτυχία του προηγούμενου CI για μορφή ώρας 24ώρου. Τοπικές δοκιμές ώρας, CSV, UI και build PASS. Κεντρικό CI, αυτόματη αποστολή, αναγνώριση χωρίς ορατό barcode και φυσικό LAB εκκρεμούν. [Καταγραφή](CHANGES/2026-12-06-price-checker-exception-report.md).
+
+## 2026-12-06T19:40+02:00 — #4546 · Αυτόματος έλεγχος ενεργού καταλόγου Price Checker
+
+Στο draft #4547 προστέθηκε σταδιακός έλεγχος καταλόγου ανά κατάστημα. Αλλαγή ενεργής τιμής χωρίς καταγραφή ραφιού εμφανίζεται για φυσικό έλεγχο από τον υπεύθυνο. Τοπικό PostgreSQL/PGlite, UI και build PASS. Κεντρικό CI, αναφορές και φυσικό LAB εκκρεμούν. [Καταγραφή](CHANGES/2026-12-06-price-checker-active-catalog-watch.md).
+
+## 2026-12-06T19:26+02:00 — #4546 · Μαζική εκτύπωση καρτελακίων Price Checker
+
+Στο draft #4547 προστέθηκε μία προεπισκόπηση για επιλεγμένες εκκρεμείς ετικέτες EAN-13, με επανέλεγχο όλων των ενεργών τιμών και χωριστή επιβεβαίωση τοποθέτησης. Τοπικό PostgreSQL/PGlite, UI, Chromium και build PASS. Κεντρικό CI, γενική κάλυψη ενεργών ειδών, αναφορές και φυσικό LAB εκκρεμούν. [Καταγραφή](CHANGES/2026-12-06-price-checker-shelf-print-batch.md).
+
+## 2026-12-06T19:21+02:00 — #4546 · Εκτύπωση καρτελακίου και σάρωση τοποθέτησης
+
+Στο draft #4547 προστέθηκε προεπισκόπηση ετικέτας EAN-13 από την ενεργή λιανική και χωριστή επιβεβαίωση τοποθέτησης με έλεγχο έκδοσης και barcode. Τοπικό PostgreSQL/PGlite, Chromium και build PASS. Εκκρεμούν γενική κάλυψη ενεργών ειδών, μαζική εκτύπωση, αναφορές, κεντρικό CI και φυσικό LAB. [Καταγραφή](CHANGES/2026-12-06-price-checker-shelf-print-placement.md).
+
+## 2026-12-06T19:12+02:00 — #4546 · Αυτόματος έλεγχος τιμών Price Checker
+
+Στο draft #4547 προστέθηκε έλεγχος server για καταγεγραμμένα καρτελάκια και αποθηκευμένους καταλόγους ψυγείου χωρίς ανοιχτό BackOffice. Έλεγχος ενεργής τιμής POS και άδειας, με απομόνωση καταστήματος. Τοπικό PostgreSQL/PGlite PASS. Εκκρεμούν γενική κάλυψη ενεργών ειδών, επιβεβαίωση τοποθέτησης, εκτύπωση καρτελακίων, αναφορές και φυσικό LAB. [Καταγραφή](CHANGES/2026-12-06-price-checker-background-watch.md).
+
+## 2026-12-06T19:06+02:00 — #4546 · Παρακολούθηση τιμής καρτελακίου
+
+Στο draft #4547 η παρατηρημένη τιμή ραφιού συγκρίνεται με την ενεργή λιανική του POS για τα είδη που έχουν καταγραφεί ανά κατάστημα. Διαφορά εμφανίζεται ως εκκρεμότητα επανεκτύπωσης. Τοπικές δοκιμές και build PASS. Εκτύπωση από την ίδια λίστα, αναφορές, κεντρικό CI και φυσικό LAB εκκρεμούν. [Καταγραφή](CHANGES/2026-12-06-price-checker-shelf-watch.md).
+
+## 2026-12-06T19:01+02:00 — #4546 · QR κινητού και αποθήκευση καταλόγων ψυγείου
+
+Στο draft #4547 προστέθηκε αποθήκευση ανά κατάστημα με έκδοση και QR κινητού για μεταφορά barcode. Τοπικός ενιαίος έλεγχος UI / HTTP / PostgreSQL μέχρι το παράθυρο Α6 PASS. Κεντρικό CI, πραγματική κάμερα/εκτύπωση LAB και υπόλοιπες λειτουργίες συμμόρφωσης εκκρεμούν. [Καταγραφή](CHANGES/2026-12-06-price-checker-fridge-qr-save.md).
+
+## 2026-12-06T18:51+02:00 — #4546 · Προεπισκόπηση και εκτύπωση τιμοκαταλόγου ψυγείου Α6
+
+Στο draft #4547 προστέθηκε προσωρινός κατάλογος για το τρέχον κατάστημα με barcode ή φωτογραφία με ορατά barcode, τιμή μονάδας, προεπισκόπηση Α6 και επανέλεγχο ενεργής τιμής πριν την εκτύπωση. Τοπικό UI/build PASS. Εγκατάσταση, φυσική εκτύπωση LAB, QR κινητού, αποθήκευση καταλόγων και αυτόματη παρακολούθηση αλλαγών εκκρεμούν. [Καταγραφή](CHANGES/2026-12-06-price-checker-fridge-a6.md).
+
+## 2026-12-06T18:37+02:00 — #4546 · Έλεγχος τιμής στο BackOffice
+
+Στο υπάρχον Price Checker προστέθηκε ανάγνωση ενεργής τιμής POS και σύγκριση με την τιμή του καρτελακίου, καθώς και σύνδεσμος ΔΙ.Ε.Π.Π.Υ. Τοπικό HTTP και frontend build PASS. Κεντρικό CI, εγκατάσταση και ενιαία αποδοχή LAB εκκρεμούν. [Καταγραφή πρώτου σκέλους](CHANGES/2026-12-06-price-checker-backoffice-quote.md).
+
+## 06/12/2026 — Νέες ιδέες ν2 · STOPPED BY USER / ζητείται άλλη σελίδα
+
+**Η /root δεν ολοκλήρωσε σωστά την οργάνωση/εκτέλεση της μεταφοράς και ο χρήστης τη σταμάτησε ρητά λόγω της ταλαιπωρίας με συνεχείς συνδέσεις. Όλες οι εργασίες αυτής της σελίδας παύουν. ΖΗΤΕΙΤΑΙ ΑΝΑΛΗΨΗ ΑΠΟ ΑΛΛΗ ΣΕΛΙΔΑ· δεν έχει ακόμη οριστεί νέα.** [Μέρος36 — πλήρης παράδοση και ακριβές σημείο συνέχειας](CHANGES/2026-12-06-new-ideas-v2-36-user-stop-handoff.md). Δύο υπάρχοντα terminals ενεργοποιήθηκαν, μία εγκεκριμένη εικονική FUND01 2€ στο POS01 ολοκληρώθηκε· καμία paired μεταφορά. Τελευταία μετρημένα20:40:POS01cash2€/1,MAIN4,75€/1,combined6,75,expenses0· ιστορικά, όχι νέο baseline. LABPOS2 μπλοκάρει λόγω OPEN MAIN, παλιά POS01 συνεδρία έκλεισε, πρόσθετη εγκεκριμένη επανέκδοση POS01 δεν έγινε και SuperAdmin είσοδος εκκρεμεί. Η νέα σελίδα διαβάζει/αναλαμβάνει πρώτα και μετά ελέγχει φρέσκια κανονική πρόσβαση/ποσά για μία1€ POS01→MAIN. Δεν επαναλαμβάνει FUND01, δεν κλείνει MAIN και δεν αλλάζει PIN/άδειες/CapDriver. Όλα προηγούμενα scoped PASS και ανεξάρτητοι owners διατηρούνται. Παλιές ενδείξεις ενεργής συνέχισης /root παρακάτω είναι ιστορικές.
+
+## 06/12/2026 — Δράκου · προφίλ RBS · CODE / CI / RELEASE PASS
+
+/root, claim #4562, source #4563. Εγκαταστάθηκε το ειδικό προφίλ εννέα τμημάτων με ιδιωτικό company/store binding· υπηρεσίες τμήμα 7 / 24%. Exact PR CI και πλήρες CI της εγκατεστημένης έκδοσης PASS. Παραγωγικό revision `324c6514baf883adef17f0cc4801ddda91c1054d`, guarded release και health PASS. Φυσική απόδειξη/κάρτα NOT TESTED. Η εισαγωγή καταλόγου #3751 και οι άλλες αναθέσεις διατηρούνται. [Εγκατάσταση και υπόλοιπο](CHANGES/2026-12-06-drakou-rbs-profile-release.md).
+
 ## 06/12/2026 — Νέες ιδέες ν2 · POS02 ενεργοποιήθηκε / προσωπικήείσοδοςpending
 
 /root,ίδιαcashανάθεση. Μετά4556green12084/mainf40fκαιρητήέγκριση:μίαΝέοlink/κανονικήενεργοποίησηLAB-POS-02/tab19,θετικόbinding. SecureLABPOS2loginεπέστρεψεsubmission_failed/παλιόtab19έκλεισε·κανονικήfreshverification24δείχνεισωστόbindingLABPOS2/POS02καιφόρμαPIN,όχιθετικήoperatorσυνεδρία. [Μέρος35](CHANGES/2026-12-06-new-ideas-v2-35-pos02-login.md). Καμίαinitial3€/pairedtransfer·μόνηχρηματικήπράξηFUND01στοΜέρος34,δενεπαναλαμβάνεται. Επόμενοπροσωπικήείσοδοςστο24χωρίςνέοlink,μετάνέοfreshbaseline. Όλαάλλαόρια/owners/PASSδιατηρούνται.
@@ -5,6 +77,8 @@
 ## 06/12/2026 — TABLE_SERVICE · QR καταστήματος · ASSIGNED /root
 
 Κλάδος υλοποίησης: `fix/table-service-qr`. Ρητή έγκριση Χρήστου για QR που ανοίγει το Store Mode του επιλεγμένου καταστήματος. Η είσοδος με προσωπικό PIN, τα δικαιώματα, η αποστολή γύρου και η εξόφληση στο POS χρησιμοποιούν την υπάρχουσα ροή. QR: NOT TESTED. Καμία αλλαγή σε υφιστάμενη ανάθεση ή αποδοχή του TABLE_SERVICE. [Πεδίο και έλεγχος](CHANGES/2026-12-06-table-service-store-qr-claim.md).
+
+Το PR #4560 προσθέτει το QR του επιλεγμένου καταστήματος στο BackOffice. Το CI 47691189132 πέρασε στο προηγούμενο head `7784b524`. Εκκρεμούν πλήρες CI στο νέο head, εγκατάσταση και φυσική δοκιμή QR/PIN σε δύο καταστήματα. [Υλοποίηση και αποδοχή](CHANGES/2026-12-06-table-service-store-qr-source.md).
 
 ## 06/12/2026 20:40 Europe/Athens — Νέες ιδέες ν2 · μία εικονική FUND01 / POS02setuppending
 
@@ -68,7 +142,7 @@
 
 ## 06/12/2026 — Price Checker · Εναλλαγή κάμερας
 
-[Δοκιμή Διαδόχου](CHANGES/2026-12-06-price-checker-camera.md).
+[Δοκιμή Διαδόχου](CHANGES/2026-12-06-price-checker-camera.md). [Κάδρο και ταχύτητα σάρωσης](CHANGES/2026-12-06-price-checker-responsive-scan.md). [Ορατή τιμή και μπροστινή κάμερα](CHANGES/2026-12-06-price-checker-visible-result.md).
 
 ## 06/12/2026 — Κατηγορίες εξόδων σε POS και BackOffice
 
@@ -276,6 +350,11 @@ Owner-directed continuation, existing POS-ATTENDED-REMOTE-02 assignment retained
 ## 03/12/2026 — Νο 7 · Μισθοδοσία POS στην ημερήσια αναφορά
 
 Ανοιχτό το #4478. [Έλεγχοι και εκκρεμότητες](CHANGES/2026-12-03-pos-payroll-cash-report.md).
+
+
+## 06/12/2026 — Νο 7 · Προεπισκόπηση email ταμείων
+
+[Διόρθωση φόρτωσης και έλεγχοι](CHANGES/2026-12-06-cash-email-preview-loading.md).
 
 ## 02/12/2026 — Νο 7 · Ώρα και περιεχόμενο πρωινής αναφοράς
 
@@ -1150,6 +1229,8 @@ Price audit opens a pricing card with VAT-exclusive Margin and Markup, plus the 
 
 12/11/2026 — Inventory Archive: start product merge directly from duplicate results. See CHECKPOINTS/CHANGES/2026-11-12-inventory-merge-duplicates.md.
 
+06/12/2026 — Συγχώνευση διπλοεγγραφών · /root/duplicates · [Αναφορές πρόχειρων, παραγγελιών και κωδικών προμηθευτή](CHANGES/2026-12-06-inventory-merge-blocker-details.md). Τοπικό PostgreSQL και React 8/8. Εκκρεμεί κεντρικός έλεγχος.
+
 12/11/2026 — Πληρωμή POS με υπάρχον παραστατικό myDATA. CI και LAB εκκρεμούν. [Checkpoint](CHANGES/2026-11-12-pos-pay-existing-mydata.md).
 
 12/11/2026 — Export active efood offers per store using the in-store euro discount. See CHECKPOINTS/CHANGES/2026-11-12-efood-offer-export.md.
@@ -1955,6 +2036,6 @@ Owner /root, branch feat/financial-slow-stock-20261201, issue #4414. Explicit ow
 
 Ο έλεγχος παραγωγής βρήκε δύο παλιές υπογραφές στον κατάλογο. Οι τρέχουσες υπογραφές αντιστοιχούν στον κώδικα POS OCR και ανάλωσης παρασκευών. Η διόρθωση δεν αλλάζει τα triggers. Η παραγωγική βάση δεν δημιουργήθηκε ούτε τροποποιήθηκε από την απόπειρα και η ενεργοποίηση εκκρεμεί.
 
-## 06/12/2026 - TABLE_SERVICE store QR / SOURCE CANDIDATE / LAB NOT TESTED
+## 06/12/2026 — Εργασία 1 · Διαδόχου · ετοιμότητα myDATA για Δελτίο Αποστολής
 
-Claim #4559 merged after green CI. Source branch `fix/table-service-qr-20261206` adds the selected-store QR in BackOffice. See [source checkpoint](CHANGES/2026-12-06-table-service-store-qr-source.md). CI, release and physical scan acceptance are pending.
+ASSIGNED - feat/diadochou-aade-dispatch-readiness. [Πεδίο ελέγχου και όρια αποδοχής](CHANGES/2026-12-06-diadochou-aade-dispatch-readiness.md).

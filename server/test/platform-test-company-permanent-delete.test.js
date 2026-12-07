@@ -38,5 +38,5 @@ test("deleted KAT TEST is not exposed by the production platform or POS chrome",
   assert.doesNotMatch(entry,/window\.location\.(?:assign|replace)\("\/platform-admin\/kat-test"\)/);
   assert.doesNotMatch(commercialPos,/window\.location\.assign\("\/platform-admin\/kat-test"\)/);
   assert.doesNotMatch(storePos,/KAT TEST \/ PILOT/);
-  assert.match(storePos,/ΠΙΛΟΤΙΚΗ ΛΕΙΤΟΥΡΓΙΑ/);
+  assert.match(storePos,/ΕΚΔΟΣΗ ΑΠΟΔΕΙΞΕΩΝ/);
 });
