@@ -1,6 +1,7 @@
 import posSupplierReturnsRouter from "./pos-supplier-returns.js";
 import {readDispatchExchange,linkDispatchExchange,postDispatchStock} from "../services/dispatch-exchange.js";
 import {readMyDataDispatchPreparation} from "../services/mydata-dispatch-preparation.js";
+import {previewMyDataDispatchDraft} from "../services/mydata-dispatch-draft-preview.js";
 import crypto from "crypto";
 import {Router} from "express";
 import {z} from "zod";
@@ -58,6 +59,18 @@ router.get("/dispatch-notes",async(req,res,next)=>{try{res.json(await readDispat
 
 export async function readDispatchNote(companyId,rawQuery={},noteId=null,{db=prisma}={}){const prisma=db;const notes=await prisma.$queryRaw`SELECT d.*,s."name" AS "storeName" FROM "DispatchNote" d JOIN "Store" s ON s."id"=d."storeId" WHERE d."id"=${noteId} AND d."companyId"=${companyId} LIMIT 1`;if(!notes[0])throw Object.assign(new Error("Δεν βρέθηκε το δελτίο."),{status:404});const lines=await prisma.$queryRaw`SELECT l."id",l."productId",l."description",l."quantity",l."unit",p."sku" FROM "DispatchNoteLine" l LEFT JOIN "Product" p ON p."id"=l."productId" WHERE l."dispatchNoteId"=${notes[0].id} ORDER BY l."createdAt"`;return ({note:notes[0],lines})}
 router.get("/dispatch-notes/:noteId",async(req,res,next)=>{try{res.json(await readDispatchNote(req.user.companyId,req.query,req.params.noteId))}catch(error){if(error.status===404)return res.status(404).json({error:error.message});next(error)}});
+
+router.post("/dispatch-notes/:noteId/mydata-preview",async(req,res,next)=>{
+  try{
+    res.set("Cache-Control","private, no-store");
+    res.json(await previewMyDataDispatchDraft(prisma,{
+      companyId:req.user.companyId,noteId:req.params.noteId,body:req.body
+    }));
+  }catch(error){
+    if(error.status)return res.status(error.status).json({error:error.message});
+    next(error);
+  }
+});
 
 router.post("/dispatch-notes",async(req,res,next)=>{
   try{const line=z.object({productId:z.string().optional().nullable(),description:z.string().trim().min(1).max(250),quantity:z.coerce.number().positive().max(1000000),unit:z.enum(["PIECE","PACKAGE","KG","LITER"]).default("PIECE")});const body=z.object({storeId:z.string(),supplierId:z.string().optional().nullable(),documentNumber:z.string().trim().min(1).max(80),direction:z.enum(["OUTBOUND","INTERNAL_TRANSFER"]).default("OUTBOUND"),recipientName:z.string().trim().min(2).max(180),recipientTaxId:z.string().trim().max(30).optional().nullable(),destinationAddress:z.string().trim().min(3).max(300),purpose:z.string().trim().max(300).optional().nullable(),dispatchedAt:z.coerce.date().optional().nullable(),lines:z.array(line).min(1).max(500)}).parse(req.body||{});const store=await storeFor(req.user.companyId,body.storeId);if(!store)return res.status(404).json({error:"Δεν βρέθηκε το κατάστημα."});const duplicate=await prisma.$queryRaw`SELECT "id" FROM "DispatchNote" WHERE "companyId"=${req.user.companyId} AND "documentNumber"=${body.documentNumber} LIMIT 1`;if(duplicate[0])return res.status(409).json({error:"Ο αριθμός δελτίου χρησιμοποιείται ήδη."});if(body.supplierId){const supplier=await prisma.$queryRaw`SELECT "id" FROM "Supplier" WHERE "id"=${body.supplierId} AND "companyId"=${req.user.companyId} AND "active"=true`;if(!supplier[0])return res.status(404).json({error:"Δεν βρέθηκε ενεργός προμηθευτής."})}const productIds=[...new Set(body.lines.map(row=>row.productId).filter(Boolean))];if(productIds.length){const products=await prisma.$queryRaw`SELECT "id" FROM "Product" WHERE "companyId"=${req.user.companyId} AND "id"=ANY(${productIds}::text[])`;if(products.length!==productIds.length)return res.status(404).json({error:"Ένα προϊόν δεν ανήκει στην εταιρεία."})}const noteId=uid();await prisma.$transaction(async tx=>{await tx.$executeRaw`INSERT INTO "DispatchNote" ("id","companyId","storeId","supplierId","documentNumber","direction","recipientName","recipientTaxId","destinationAddress","purpose","dispatchedAt","createdByUserId") VALUES (${noteId},${req.user.companyId},${store.id},${body.supplierId||null},${body.documentNumber},${body.direction},${body.recipientName},${body.recipientTaxId||null},${body.destinationAddress},${body.purpose||null},${body.dispatchedAt||null},${req.user.id})`;for(const row of body.lines)await tx.$executeRaw`INSERT INTO "DispatchNoteLine" ("id","dispatchNoteId","productId","description","quantity","unit") VALUES (${uid()},${noteId},${row.productId||null},${row.description},${row.quantity},${row.unit})`});res.status(201).json({id:noteId,status:"DRAFT",fiscalStatus:"NOT_SUBMITTED"})}catch(error){next(error)}
