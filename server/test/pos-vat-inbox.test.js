@@ -37,6 +37,23 @@ test('actual POS inbox handler denies unowned/permissionless roles before data a
  assert.equal((await invoke(h,{...body,inboxId:'inbox'})).result.header.mark,row.mark);
  assert.equal((await invoke(h,{...body,taxId:'011111111',inboxId:'inbox'})).status,409);
 });
+test('credit MARK lookup returns only the selected store canonical credit header',async()=>{
+ const lib=await library(),calls=[];
+ const credit={...row,invoiceType:'5.2',series:'0',documentNumber:'12345678901234',totalGross:11.03};
+ const db={store:{findFirst:async()=>({company:{taxId:row.counterpartVat}})},$queryRaw:async(strings,...values)=>{calls.push(values);return [credit]}};
+ const h=await handler(db,lib,()=>assert.fail('header lookup must not fetch a PDF'));
+ const user={companyId:'c',tokenType:'STORE_OPERATOR',storeId:'s',permissions:['SUPPLIER_PAYMENT']};
+ const body={storeId:'s',creditMark:credit.mark};
+ assert.equal((await invoke(h,{...body,storeId:'other'},user)).status,403);
+ assert.equal((await invoke(h,{...body,creditMark:'invalid'},user)).status,400);
+ assert.equal(calls.length,0);
+ const result=await invoke(h,body,user);
+ assert.equal(result.result.header.documentType,'CREDIT_NOTE');
+ assert.equal(result.result.header.documentNumber,'0 12345678901234');
+ assert.deepEqual(calls[0],['c','s',row.counterpartVat,credit.mark]);
+ db.$queryRaw=async()=>[credit,credit];
+ assert.equal((await invoke(h,body,user)).status,404);
+});
 test('native actual selected-store inbox SQL and concurrent empty draft queue preserve financial/stock/control rows',{skip:!isolatedInvoiceDb()},async()=>{
  const f=await invoiceDbFixture();try{
   await f.seed({pos:false,mydata:true,payment:true});
