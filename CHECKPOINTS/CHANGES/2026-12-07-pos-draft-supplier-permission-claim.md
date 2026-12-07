@@ -28,3 +28,25 @@ Require full PR CI, exact main CI and the existing guarded deployment with exact
 After central activation, publish the actual scoped result, remaining limits and a short Greek operator/owner PDF. No secret, customer identifier or real invoice content belongs in this public checkpoint.
 
 Next action: merge this documentation claim before source edits, then implement the bounded permission and initial-assignment flow in the isolated branch.
+
+## 7 December 2026 — before-source extension: one reviewed provenance binding
+
+The first full [PR CI 12131](https://github.com/xrhstosmanis-design/myworkstation-app/actions/runs/47770491302) on [PR #4574](https://github.com/xrhstosmanis-design/myworkstation-app/pull/4574), head `3e4a619dd48e5f1b3dc2c9f2e63f56504500212b`, executed the new native supplier SQL/HTTP cases and the cross-store same-AFM concurrency case successfully. The complete run was not green: eleven company compatibility/package cases correctly refused the changed purchase-orders provenance, alongside four existing fixture mismatches being corrected separately. No merge or release is claimed.
+
+Additional scope is **only** `sourceHashes["server/src/routes/purchase-orders.js"]` in `ops/backup/lifecycle/backoffice-company-compatibility.proposed.json`. This documentation extension must pass its applicable CI and merge before that metadata entry is edited.
+
+Reviewed current binding:
+
+- Existing base route SHA-256: `03b6eb82b9e16da26d6ff24c996e03130817fcb0871d0ca079d10a4de739c106`.
+- Reviewed feature route SHA-256: `e9734b52d1d55edb2e2af69e34c97be088dc7debb6ba885a7fa653923b360663`.
+- The existing `ensurePurchaseOrderSchema` span through the `requireAccess` boundary is byte-identical; SHA-256 `9e5cc5cb9484f598e8ef9c733a14a1fb66b5e8cfb869229d8506f620f1fb38be`.
+
+The route diff adds one reviewed service import and the two bounded GET/POST handlers. It changes no DDL, catalogue, default, lifecycle guard or existing correction handler. The new service uses existing tables and columns. A read-only audit of all 66 packet bindings found this route as the sole mismatch; all other 65 bindings match.
+
+Independent verification used the actual Node20 compatibility verifier with an in-memory packet clone only. Replacing this single digest verified BASE, CAPTURE and CURRENT_CAPTURE while preserving the complete variants object and both inactive flags. Tampering with the digest or enabling either flag remained rejected. No metadata file was changed by that check.
+
+Preserve packet identity, all BASE/CAPTURE/CURRENT plan and review hashes, inactive flags, ownership classifications, rollback requirements and the other 65 bindings. Preserve the JavaScript/Python source lists, existing Docker copy, guard logic, current-columns/default catalogues and worker behavior. The route is already in both source lists and the Docker package; no dependency-list extension is required. This is the selected schema/provenance binding, not a generic JavaScript import closure. No schema mutation, backup execution, restore, activation or takeover of retained No5/No7/lifecycle ownership is authorized.
+
+Precedents and constraints: [company compatibility preparation](../../docs/roadmap/BACKOFFICE_COMPANY_COMPATIBILITY_PREPARATION.md), the [same purchase-orders provenance extension](2026-11-20-no2-printed-discounts-claim.md) and its cited [earlier No5 binding review](2026-11-18-no5-main-purchase-order-binding.md). The recent same-entry update is commit `9dffc656917b56692ea63f3e7c30b919c6714a0b`.
+
+After this extension is green and merged, apply the exact one-entry refresh and rerun the existing compatibility/profile/package/installation-proof checks. The new exact source head still requires full PR CI, actual recovery-image and native PostgreSQL proofs, exact main CI and the existing guarded deployment. If review requires another binding or policy change, record that distinct scope before editing it. The original supplier feature, normal POS LAB acceptance and user guide remain under the existing owner and their stated gates.

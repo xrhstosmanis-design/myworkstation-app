@@ -44,9 +44,21 @@ POS_INVOICE_SUPPLIER_PGLITE_MODULE=<scratch-only installed PGlite module> node -
 
 No PGlite dependency was added to the application. Under CI, the new native SQL tests automatically use the existing isolated PostgreSQL harness.
 
+## First full CI feedback and reviewed compatibility update
+
+PR #4574 head `3e4a619dd48e5f1b3dc2c9f2e63f56504500212b`, full CI 12131 / 47770491302: **7776 tests, 7757 PASS, 15 FAIL, 4 SKIP**. All new native supplier SQL/HTTP cases passed, including the actual cross-store concurrency case without a skip. The failures were eleven compatibility/package/proof cases rejecting the changed route's pinned source bytes, one explicit operator-checkbox acceptance key set and three legacy staff-invoice fixture cases whose fake router lacked GET registration.
+
+The operator acceptance fixture now explicitly reviews the new key and its initially disabled/saved state. The staff-invoice fixture records and checks the actual GET/POST registrations while retaining its original scope/grant/write/audit assertions. Their focused checks passed: **7/7** runtime/editor target, **3/3** legacy staff-create target and **1/1** selected actual HTTP case. No application behavior was changed to satisfy these fixtures.
+
+The before-source provenance extension was published separately as PR #4576, passed applicable docs CI 12134 / 47773163416 and merged as `e2be9cb754fd7019f0bb466f134be59c45d17968` **before** the metadata edit. Only `sourceHashes["server/src/routes/purchase-orders.js"]` in `ops/backup/lifecycle/backoffice-company-compatibility.proposed.json` changed, from `03b6eb82b9e16da26d6ff24c996e03130817fcb0871d0ca079d10a4de739c106` to the reviewed route digest `e9734b52d1d55edb2e2af69e34c97be088dc7debb6ba885a7fa653923b360663`.
+
+The route's full schema-bootstrap span is byte-identical to the base (`9e5cc5cb9484f598e8ef9c733a14a1fb66b5e8cfb869229d8506f620f1fb38be`). All 65 other bindings, packet identity, variants, plan/review hashes, source lists, Docker copy paths and inactive flags are unchanged. The real verifier passes with the one reviewed entry and continues to reject tampered bytes or activation flags. No guard was weakened, no schema/worker authority was expanded and no backup or restore ran in production.
+
+After the one-entry edit, the existing compatibility/profile/relocated-package/installation-proof targets passed **14 tests, 0 FAIL**, with **2 explicit local skips** for native PostgreSQL and the actual production Docker image. Both remain required in the next full CI. The application runtime files are unchanged from the first full CI; a new exact-head full PR/main run is still required.
+
 ## Release and acceptance still required
 
-Require the exact full PR and main CI gates and the existing guarded deploy with matching healthy revision. Preserve the independent cosmetic POS release until its exact target is live; do not invalidate or bypass its guard.
+Require the exact full PR and main CI gates and the existing guarded deploy with matching healthy revision. The intermediate cosmetic revision `855800b7818d625b96317543d7936188af7e3599` passed full CI but its rollout failed on transient PostgreSQL 55P03 contention in the unchanged startup lifecycle path; guarded run 4812 completed FAILURE while retaining the healthy previous revision. The technical outcome is recorded in the existing wording checkpoint by docs PR #4575. The approved continuation is the fully validated feature descendant, which includes the same wording change, through the normal guarded release. Do not retry the old target, bypass startup locks or take over that separate lifecycle source owner.
 
 Normal POS LAB acceptance requires a real authorized LAB operator session, the specific new grant and a new explicitly synthetic nonfinancial draft, with fresh before/after and unaffected-store controls. Read-only inspection found no eligible existing unlinked LAB draft and no ordinary LAB operator session in this browser. PlatformAdmin support access is a BackOffice context and cannot substitute for POS operator evidence. Do not extract PINs/tokens, copy production AADE credentials into LAB or replay accepted financial records.
 
