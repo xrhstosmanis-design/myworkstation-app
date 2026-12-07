@@ -14,7 +14,7 @@
 
 Το θέμα και το κείμενο προβάλλονται από το αποθηκευμένο ημερήσιο στιγμιότυπο στο BackOffice. Τοπικές δοκιμές, Chromium και build PASS. Η εξουσιοδότηση παραληπτών και η αυτόματη αποστολή εκκρεμούν. [Καταγραφή](CHANGES/2026-12-07-price-checker-email-preview.md).
 
-## 2026-12-07T19:23+02:00 — BackOffice · Φόρτωση κατηγοριών ειδών · ASSIGNED /root
+## 2026-12-07T19:23+02:00 — BackOffice · Φόρτωση κατηγοριών ειδών · SOURCE /root
 
 Πεδίο: η κοινή οθόνη κατηγοριών ειδών. Κλάδος υλοποίησης `fix/backoffice-item-categories-loading`. Καταστάσεις αρχικής φόρτωσης και αποτυχίας, επιβεβαίωση αποθήκευσης και χωριστή ενημέρωση όταν δεν ανανεωθεί η λίστα. Το BACKOFFICE-SESSION-01 διατηρεί τον ιδιοκτήτη του. LAB NOT TESTED. [Checkpoint](CHANGES/2026-12-07-backoffice-item-categories-loading.md).
 
