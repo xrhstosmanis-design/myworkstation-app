@@ -4,6 +4,7 @@ import {resolveProductCardVat} from './product-card-vat.js';
 import {inventorySupplierMergePlan,applyInventorySupplierMerge} from './inventory-supplier-merge.js';
 const fail=(message,status=409)=>{throw Object.assign(new Error(message),{status})};
 const selection=z.object({storeId:z.string().min(1),productIds:z.array(z.string().min(1)).min(2).max(4),targetId:z.string().min(1)});
+const blockerDetailLimit=20;
 const hash=value=>createHash('sha256').update(JSON.stringify(value)).digest('hex');
 function access(user,body,scope){const operatorAllowed=user?.tokenType==='STORE_OPERATOR'&&scope?.kind==='POS_INVENTORY'&&scope.capabilities.merge===true&&scope.actorId===user.id&&scope.companyId===user.companyId&&scope.storeId===body.storeId;
  if(!user?.companyId||(!operatorAllowed&&(user.tokenType==='STORE_OPERATOR'||!['OWNER','SUPER_ADMIN'].includes(user.role)))||(user.storeId&&user.storeId!==body.storeId))fail('Δεν επιτρέπεται η συγχώνευση στο κατάστημα.',403);if(new Set(body.productIds).size!==body.productIds.length||!body.productIds.includes(body.targetId))fail('Επίλεξε 2–4 διαφορετικά είδη και ποιο θα κρατηθεί.',400)}
@@ -13,7 +14,8 @@ function access(user,body,scope){const operatorAllowed=user?.tokenType==='STORE_
  * must never turn a genuine draft into an eligible merge.
  */
 export async function pendingInventoryPurchaseDocuments(tx,companyId,storeId,productIds){
- return tx.$queryRaw`SELECT l."id" FROM "PurchaseDocumentLine" l
+ return tx.$queryRaw`SELECT DISTINCT d."id",l."productId",NULLIF(to_jsonb(d)->>'documentNumber','') AS "number"
+ FROM "PurchaseDocumentLine" l
  JOIN "PurchaseDocument" d ON d."id"=l."purchaseDocumentId"
  WHERE d."companyId"=${companyId} AND d."storeId"=${storeId}
   AND d."status"='DRAFT' AND l."productId"=ANY(${productIds}::text[])
@@ -26,7 +28,7 @@ export async function pendingInventoryPurchaseDocuments(tx,companyId,storeId,pro
     AND o."companyId"=d."companyId" AND o."storeId"=d."storeId"
     AND d."sourceType"='POS_OCR_DRAFT' AND o."sourceType"='POS_OCR_DRAFT'
     AND o."status" IN ('FINAL','INVOICED')
-  ) LIMIT 1`;
+  ) ORDER BY d."id",l."productId" LIMIT ${blockerDetailLimit+1}`;
 }
 
 async function preview(tx,user,body){
@@ -34,7 +36,12 @@ async function preview(tx,user,body){
  if(!await tx.store.findFirst({where:{id:body.storeId,companyId:company,active:true},select:{id:true}}))fail('Μη έγκυρο κατάστημα.',403);
  const rows=await tx.$queryRaw`SELECT p."id",p."name",p."sku",p."unit",p."vatDepartmentId",p."vatRate",p."costPrice",p."trackStock",p."isSet",p."isRecipe",p."eDeliveryEnabled",p."efoodEnabled",p."woltEnabled",p."updatedAt",sp."updatedAt" AS "storeUpdatedAt",COALESCE(sp."salePrice",p."salePrice",0) AS "salePrice",sp."currentStock" FROM "Product" p JOIN "StoreProduct" sp ON sp."productId"=p."id" AND sp."storeId"=${body.storeId} WHERE p."companyId"=${company} AND p."id"=ANY(${ids}::text[]) AND p."active"=true AND sp."active"=true ORDER BY p."id" FOR UPDATE OF p,sp`;
  if(rows.length!==ids.length)fail('Η επιλογή άλλαξε ή περιέχει ανενεργό είδος. Ανανέωσε.');
- const target=rows.find(r=>r.id===body.targetId),blockers=[];
+ const target=rows.find(r=>r.id===body.targetId),blockers=[],blockerDetails=[];
+ function addBlockerDetails(message,kind,entries){
+  if(!entries.length)return;
+  blockers.push(message);
+  blockerDetails.push({message,kind,entries:entries.slice(0,blockerDetailLimit),hasMore:entries.length>blockerDetailLimit});
+ }
  const department=target.vatDepartmentId?await resolveProductCardVat(tx,company,target.vatDepartmentId,Number(target.vatRate)):null;
  if(!department)blockers.push('Συμπλήρωσε πρώτα ενεργό Τμήμα ΦΠΑ στο είδος που κρατάς.');
  if(rows.some(r=>r.unit!==target.unit||Number(r.vatRate)!==Number(target.vatRate)||(r.vatDepartmentId&&r.vatDepartmentId!==target.vatDepartmentId)))blockers.push('Τα είδη πρέπει να έχουν ίδια μονάδα και συμβατό Τμήμα ΦΠΑ.');
@@ -45,8 +52,15 @@ async function preview(tx,user,body){
  if(composition.length)blockers.push('Υπάρχει σύνθεση ή συνταγή που χρησιμοποιεί επιλεγμένο είδος.');
  // Open shifts are normal in 24-hour stores; only selected-product work blocks.
  if((await tx.$queryRaw`SELECT l."id" FROM "StocktakeLine" l JOIN "Stocktake" s ON s."id"=l."stocktakeId" WHERE s."companyId"=${company} AND s."storeId"=${body.storeId} AND s."status"='DRAFT' AND l."productId"=ANY(${ids}::text[]) LIMIT 1`).length)blockers.push('Υπάρχει ανοικτή απογραφή με επιλεγμένο είδος.');
- if((await pendingInventoryPurchaseDocuments(tx,company,body.storeId,ids)).length)blockers.push('Υπάρχει πρόχειρο παραστατικό με επιλεγμένο είδος.');
- if((await tx.$queryRaw`SELECT l."id" FROM "PurchaseOrderLine" l JOIN "PurchaseOrder" o ON o."id"=l."orderId" WHERE o."companyId"=${company} AND o."storeId"=${body.storeId} AND o."status" NOT IN ('FINAL','INVOICED','CANCELLED') AND l."productId"=ANY(${ids}::text[]) LIMIT 1`).length)blockers.push('Υπάρχει ανοικτή παραγγελία με επιλεγμένο είδος.');
+ const drafts=await pendingInventoryPurchaseDocuments(tx,company,body.storeId,ids);
+ addBlockerDetails('Υπάρχει πρόχειρο παραστατικό με επιλεγμένο είδος.','PURCHASE_DRAFT',drafts);
+ const orders=await tx.$queryRaw`
+  SELECT DISTINCT o."id",l."productId",COALESCE(NULLIF(to_jsonb(o)->>'invoiceNumber',''),NULLIF(to_jsonb(o)->>'documentNumber','')) AS "number"
+  FROM "PurchaseOrderLine" l JOIN "PurchaseOrder" o ON o."id"=l."orderId"
+  WHERE o."companyId"=${company} AND o."storeId"=${body.storeId}
+    AND o."status" NOT IN ('FINAL','INVOICED','CANCELLED') AND l."productId"=ANY(${ids}::text[])
+  ORDER BY o."id",l."productId" LIMIT ${blockerDetailLimit+1}`;
+ addBlockerDetails('Υπάρχει ανοικτή παραγγελία με επιλεγμένο είδος.','PURCHASE_ORDER',orders);
  const barcodes=await tx.$queryRaw`SELECT "id","productId","barcode","unitMultiplier","salePrice","updatedAt" FROM "ProductBarcode" WHERE "productId"=ANY(${ids}::text[]) ORDER BY "id" FOR UPDATE`;
  if(barcodes.some(b=>Number(b.unitMultiplier)!==1))blockers.push('Υπάρχει barcode συσκευασίας. Απαιτείται έλεγχος μετατροπής μονάδων.');
  if(new Set(barcodes.map(b=>b.barcode)).size!==barcodes.length)blockers.push('Υπάρχουν ίδια barcode σε διαφορετικές καρτέλες. Διόρθωσέ τα πρώτα.');
@@ -54,7 +68,16 @@ async function preview(tx,user,body){
  if(foreignBarcodes.length)blockers.push('Barcode χρησιμοποιείται σε τρίτη καρτέλα.');
  const suppliers=await tx.$queryRaw`SELECT "id","productId","supplierId","supplierCode","active","updatedAt" FROM "SupplierProductLink" WHERE "companyId"=${company} AND "productId"=ANY(${ids}::text[]) ORDER BY "id" FOR UPDATE`;
  const supplierPlan=inventorySupplierMergePlan(suppliers,body.targetId);
- if(supplierPlan.some(group=>group.codes.length>1))blockers.push('Υπάρχουν διαφορετικοί κωδικοί στον ίδιο προμηθευτή. Απαιτείται έλεγχος αντιστοίχισης.');
+ const conflictingSupplierIds=supplierPlan.filter(group=>group.codes.length>1).map(group=>group.supplierId);
+ if(conflictingSupplierIds.length){
+  const names=await tx.$queryRaw`SELECT "id","name" FROM "Supplier" WHERE "companyId"=${company} AND "id"=ANY(${conflictingSupplierIds}::text[])`;
+  const nameById=new Map(names.map(row=>[row.id,row.name]));
+  const conflictingIds=new Set(conflictingSupplierIds);
+  addBlockerDetails('Υπάρχουν διαφορετικοί κωδικοί στον ίδιο προμηθευτή. Απαιτείται έλεγχος αντιστοίχισης.','SUPPLIER_CODE',
+   suppliers.filter(row=>conflictingIds.has(row.supplierId)&&row.supplierCode?.trim()).map(row=>({
+    id:row.id,productId:row.productId,supplier:nameById.get(row.supplierId)||row.supplierId,code:row.supplierCode
+   })));
+ }
  const conflictingSupplierCodes=await tx.$queryRaw`SELECT m."id" FROM "SupplierProductMapping" m
  JOIN "SupplierProductLink" link ON link."companyId"=m."companyId" AND link."supplierId"=m."supplierId"
   AND UPPER(REGEXP_REPLACE(TRIM(COALESCE(link."supplierCode",'')),'[[:space:]]+','','g'))=UPPER(REGEXP_REPLACE(TRIM(m."supplierItemCode"),'[[:space:]]+','','g'))
@@ -70,7 +93,7 @@ async function preview(tx,user,body){
  const stock=rows.reduce((sum,r)=>sum+Number(r.currentStock||0),0);
  if(!Number.isFinite(stock))fail('Μη έγκυρο απόθεμα.');
  const state={storeId:body.storeId,targetId:body.targetId,rows,barcodes,suppliers,supplierPlan,mappings,blockers};
- return {rows:rows.map(r=>({...r,salePrice:Number(r.salePrice),currentStock:Number(r.currentStock||0),vatRate:Number(r.vatRate)})),barcodes:barcodes.map(b=>({barcode:b.barcode,productId:b.productId,salePrice:b.salePrice==null?null:Number(b.salePrice)})),targetId:target.id,combinedStock:stock,blockers,previewHash:hash(state),state};
+ return {rows:rows.map(r=>({...r,salePrice:Number(r.salePrice),currentStock:Number(r.currentStock||0),vatRate:Number(r.vatRate)})),barcodes:barcodes.map(b=>({barcode:b.barcode,productId:b.productId,salePrice:b.salePrice==null?null:Number(b.salePrice)})),targetId:target.id,combinedStock:stock,blockers,blockerDetails,previewHash:hash(state),state};
 }
 export async function previewInventoryMerge(db,user,input,scope){const body=selection.strict().parse(input);access(user,body,scope);return db.$transaction(async tx=>{const {state,...result}=await preview(tx,user,body);return result})}
 async function serializable(db,operation){

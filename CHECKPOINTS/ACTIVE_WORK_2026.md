@@ -1223,6 +1223,8 @@ Price audit opens a pricing card with VAT-exclusive Margin and Markup, plus the 
 
 12/11/2026 — Inventory Archive: start product merge directly from duplicate results. See CHECKPOINTS/CHANGES/2026-11-12-inventory-merge-duplicates.md.
 
+06/12/2026 — Συγχώνευση διπλοεγγραφών · /root/duplicates · [Αναφορές πρόχειρων, παραγγελιών και κωδικών προμηθευτή](CHANGES/2026-12-06-inventory-merge-blocker-details.md). Τοπικό PostgreSQL και React 8/8. Εκκρεμεί κεντρικός έλεγχος.
+
 12/11/2026 — Πληρωμή POS με υπάρχον παραστατικό myDATA. CI και LAB εκκρεμούν. [Checkpoint](CHANGES/2026-11-12-pos-pay-existing-mydata.md).
 
 12/11/2026 — Export active efood offers per store using the in-store euro discount. See CHECKPOINTS/CHANGES/2026-11-12-efood-offer-export.md.

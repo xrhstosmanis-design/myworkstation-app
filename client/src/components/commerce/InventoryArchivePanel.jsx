@@ -17,6 +17,35 @@ const money=value=>value===null||value===undefined?"—":`${Number(value).toFixe
 const qty=value=>value===null||value===undefined?"—":Number(value).toLocaleString("el-GR",{maximumFractionDigits:3});
 const pct=value=>value===null||value===undefined?"—":`${Number(value).toFixed(2)}%`;
 const when=value=>value?new Date(value).toLocaleString("el-GR",{timeZone:"Europe/Athens",hour12:false}):"—";
+const mergeBlockerActions={
+ PURCHASE_DRAFT:"Έλεγξε το πρόχειρο στις Αγορές και ολοκλήρωσε ή διόρθωσε την εκκρεμή καταχώριση.",
+ PURCHASE_ORDER:"Έλεγξε την ανοικτή παραγγελία στις Αγορές πριν συνεχίσεις.",
+ SUPPLIER_CODE:"Έλεγξε την αντιστοίχιση του προμηθευτή στις καρτέλες των ειδών."
+};
+
+function InventoryMergeBlockers({preview}){
+ const skuById=new Map(preview.rows.map(row=>[row.id,row.sku]));
+ const detailsByMessage=new Map((preview.blockerDetails||[]).map(detail=>[detail.message,detail]));
+ return <div role="alert">
+  <strong>Η συγχώνευση είναι σε αναμονή</strong>
+  {preview.blockers.map(message=>{
+   const detail=detailsByMessage.get(message);
+   return <div key={message}>
+    <p>{message}</p>
+    {detail&&<>
+     <ul>{detail.entries.map(entry=><li key={JSON.stringify([entry.id,entry.productId])}>
+      {detail.kind==="SUPPLIER_CODE"?`${entry.supplier} · Κωδικός προμηθευτή ${entry.code}`:entry.number||`Αναφορά ${entry.id}`}
+      {skuById.get(entry.productId)&&` · SKU ${skuById.get(entry.productId)}`}
+     </li>)}</ul>
+     {detail.hasMore&&<p>Υπάρχουν και άλλες σχετικές καταχωρίσεις.</p>}
+     <p>{mergeBlockerActions[detail.kind]}</p>
+    </>}
+   </div>;
+  })}
+  <p>Μετά τον έλεγχο, άνοιξε ξανά την προεπισκόπηση.</p>
+ </div>;
+}
+
 const vatFactor=vatRate=>1+Number(vatRate||0)/100;
 const priceMetrics=(costValue,grossRetail,vatRate)=>{
   const cost=Number(costValue||0),sale=Number(grossRetail||0)/vatFactor(vatRate);
@@ -458,7 +487,7 @@ export default function InventoryArchivePanel({api,storeId,stores=[],onClose,ini
       </div>
     </Modal>}
     {modal==="merge"&&merge&&<Modal title={`Συγχώνευση ${merge.items.length} ειδών σε ένα`} onClose={()=>!loading&&setModal(null)} wide><div className="ia-merge-body">{error&&<div role="alert">{error}</div>}<p>Κράτησε μία καρτέλα με το όνομα, SKU, τιμή και κατηγορίες της. Τα barcode μεταφέρονται σε αυτήν και τα αποθέματα αθροίζονται. Οι παλιές καρτέλες απενεργοποιούνται, διατηρώντας το ιστορικό πωλήσεων και παραστατικών τους.</p><p>Η ανοιχτή βάρδια επιτρέπεται. Ελέγχονται οι εκκρεμότητες των επιλεγμένων ειδών. Μετά τη συγχώνευση, ανανέωσε τον κατάλογο στα POS· αν κάποιο παλιό καλάθι περιέχει συγχωνευμένο είδος, πρόσθεσέ το ξανά.</p><label>Είδος που θα κρατηθεί<select value={merge.targetId} disabled={loading} onChange={e=>setMerge(x=>({...x,targetId:e.target.value,preview:null,confirmed:false}))}><option value="">— Επίλεξε καρτέλα —</option>{merge.items.map(item=><option key={item.id} value={item.id}>{item.sku} · {item.name}{item.salePrice==null?"":` · ${money(item.salePrice)}`}</option>)}</select></label><button onClick={previewMerge} disabled={loading||!merge.targetId}>Προεπισκόπηση συγχώνευσης</button>
-      {merge.preview&&<><table><thead><tr><th>Είδος</th><th>Ενέργεια</th><th>Λιανική</th><th>Απόθεμα</th></tr></thead><tbody>{merge.preview.rows.map(r=><tr key={r.id}><td>{r.sku} · {r.name}</td><td>{r.id===merge.targetId?"Διατήρηση":"Αρχειοθέτηση"}</td><td>{money(r.salePrice)}</td><td>{qty(r.currentStock)}</td></tr>)}</tbody></table><p><b>Τελικό απόθεμα: {qty(merge.preview.combinedStock)}</b></p><p>Barcode: {merge.preview.barcodes.map(b=>`${b.barcode}${b.salePrice==null?"":` (${money(b.salePrice)})`}`).join(", ")||"Δεν υπάρχουν"}</p>{merge.preview.blockers.length>0?<div role="alert">{merge.preview.blockers.map((b,i)=><p key={i}>{b}</p>)}</div>:<><label>Αιτιολογία<input value={merge.reason} onChange={e=>setMerge(x=>({...x,reason:e.target.value}))} maxLength="300"/></label><label className="check"><input type="checkbox" checked={merge.confirmed} onChange={e=>setMerge(x=>({...x,confirmed:e.target.checked}))}/>Έλεγξα ότι είναι το ίδιο προϊόν και επιβεβαιώνω την καρτέλα που κρατάω.</label></>}</>}
+      {merge.preview&&<><table><thead><tr><th>Είδος</th><th>Ενέργεια</th><th>Λιανική</th><th>Απόθεμα</th></tr></thead><tbody>{merge.preview.rows.map(r=><tr key={r.id}><td>{r.sku} · {r.name}</td><td>{r.id===merge.targetId?"Διατήρηση":"Αρχειοθέτηση"}</td><td>{money(r.salePrice)}</td><td>{qty(r.currentStock)}</td></tr>)}</tbody></table><p><b>Τελικό απόθεμα: {qty(merge.preview.combinedStock)}</b></p><p>Barcode: {merge.preview.barcodes.map(b=>`${b.barcode}${b.salePrice==null?"":` (${money(b.salePrice)})`}`).join(", ")||"Δεν υπάρχουν"}</p>{merge.preview.blockers.length>0?<InventoryMergeBlockers preview={merge.preview}/>:<><label>Αιτιολογία<input value={merge.reason} onChange={e=>setMerge(x=>({...x,reason:e.target.value}))} maxLength="300"/></label><label className="check"><input type="checkbox" checked={merge.confirmed} onChange={e=>setMerge(x=>({...x,confirmed:e.target.checked}))}/>Έλεγξα ότι είναι το ίδιο προϊόν και επιβεβαιώνω την καρτέλα που κρατάω.</label></>}</>}
       </div><div className="ia-modal-actions"><button onClick={()=>setModal(null)} disabled={loading}>Επιστροφή</button><button className="primary" onClick={confirmMerge} disabled={loading||!merge.preview||merge.preview.blockers.length>0||!merge.confirmed||merge.reason.trim().length<3}>Επιβεβαίωση συγχώνευσης</button></div></Modal>}
 
     {modal==="bulk"&&<Modal title={`Ομαδική διόρθωση · ${bulk.allProducts?"Όλα τα είδη":`${checked.length} είδη`}`} onClose={()=>!loading&&setModal(null)}>{error&&<div className="ia-alert error" role="alert">{error}</div>}{!readOnly&&!operatorMode&&can("edit")&&<fieldset className="ia-stock-reset">
