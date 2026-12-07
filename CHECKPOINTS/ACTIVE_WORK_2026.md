@@ -1,3 +1,7 @@
+## 07/12/2026 — Θυρίδα myDATA · Πρόχειρο από αποθηκευμένο XML
+
+Προστέθηκε επιλογή για εισερχόμενα τιμολόγια χωρίς συνημμένο. Εκκρεμεί δοκιμή με PostgreSQL και εγκατάσταση. [Checkpoint](CHANGES/2026-12-07-mydata-stored-xml-review.md).
+
 ## 07/12/2026 — POS · Πιστωτικό myDATA με MARK
 
 PR #4587. Ο χειριστής αναζητά το MARK στο κατάστημά του και χρησιμοποιεί τον ακριβή αριθμό myDATA στη ροή πιστωτικού. Στο CI 12173 πέρασε το build-and-test, το wholesale LAB σταμάτησε σε Chromium Target.createTarget timeout. Νέο CI μετά την ενσωμάτωση του ενημερωμένου main. Η δοκιμή με χειριστή POS εκκρεμεί. [Checkpoint](CHANGES/2026-12-07-pos-credit-mydata-mark.md).
