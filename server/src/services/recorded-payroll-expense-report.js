@@ -32,7 +32,14 @@ function isoDate(value){
 }
 function scopeInput({user,storeId,from,to,timeZone},now){
   if(!user||user.tokenType==="STORE_OPERATOR"||!["OWNER","SUPER_ADMIN"].includes(user.role))throw failure(403,"RECORDED_EXPENSE_ROLE_DENIED","Η αναφορά απαιτεί Ιδιοκτήτη ή Super Admin.");
-  return scopeValues({companyId:user.companyId,storeId,from,to,timeZone,superAdmin:user.role==="SUPER_ADMIN"},now);
+  const support=user.supportContext;
+  const supportAdmin=user.tokenType==="BACKOFFICE_USER"&&user.role==="OWNER"&&
+    user.platformRole==="SUPER_ADMIN"&&user.isSuperAdmin===true&&Boolean(user.sessionId);
+  if(support&&(!supportAdmin||support.companyId!==user.companyId||(support.storeId&&support.storeId!==storeId)||
+    !["ALL","BACKOFFICE"].includes(support.destination))){
+    throw failure(403,"RECORDED_EXPENSE_SUPPORT_SCOPE_DENIED","Η αναφορά δεν ανήκει στο επιλεγμένο κατάστημα υποστήριξης.");
+  }
+  return scopeValues({companyId:user.companyId,storeId,from,to,timeZone,superAdmin:user.role==="SUPER_ADMIN"||Boolean(supportAdmin&&support?.storeId===storeId&&storeId)},now);
 }
 function scopeValues({companyId,storeId,from,to,timeZone,superAdmin=false},now){
   if(!text(companyId))throw failure(400,"RECORDED_EXPENSE_SCOPE_REQUIRED","Επίλεξε εταιρεία για την αναφορά.");
