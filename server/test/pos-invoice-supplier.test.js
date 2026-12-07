@@ -17,24 +17,24 @@ const secret="isolated-pos-invoice-supplier-proof-secret";
 const revision="2026-01-01T00:00:00.000Z";
 const options={secret,lookup:async(_db,_s,taxId)=>({taxId,name:"ΕΠΙΒΕΒΑΙΩΜΕΝΟΣ ΠΡΟΜΗΘΕΥΤΗΣ",revision})};
 const definitions={
- Company:'"id" text PRIMARY KEY,"active" boolean DEFAULT true,"licenseStatus" text DEFAULT \'ACTIVE\',"subscriptionEndsAt" timestamptz,"taxId" text',
+ Company:'"id" text PRIMARY KEY,"active" boolean DEFAULT true,"licenseStatus" text DEFAULT \'ACTIVE\',"subscriptionEndsAt" timestamp,"taxId" text',
  Store:'"id" text PRIMARY KEY,"companyId" text,"active" boolean DEFAULT true',
- Employee:'"id" text PRIMARY KEY,"companyId" text,"active" boolean DEFAULT true',
+ Employee:'"id" text PRIMARY KEY,"storeId" text NOT NULL REFERENCES "Store"("id"),"active" boolean NOT NULL DEFAULT true',
  StoreOperatorCredential:'"id" text PRIMARY KEY,"companyId" text,"storeId" text,"employeeId" text,"displayName" text,"role" text,"active" boolean DEFAULT true',
- StoreOperatorSession:'"id" text PRIMARY KEY,"operatorId" text,"expiresAt" timestamptz,"revokedAt" timestamptz',
+ StoreOperatorSession:'"id" text PRIMARY KEY,"operatorId" text NOT NULL,"companyId" text NOT NULL,"storeId" text NOT NULL,"expiresAt" timestamptz NOT NULL,"revokedAt" timestamptz',
  StoreOperatorProfile:'"companyId" text,"storeId" text,"employeeId" text,"posAccess" boolean DEFAULT true,"backofficeMenu" jsonb,"permissions" jsonb',
  WorkforceEmployee:'"id" text PRIMARY KEY,"companyId" text,"active" boolean,"baseStoreId" text',
  WorkforceEmployeeStoreAccess:'"employeeId" text,"storeId" text,"active" boolean',
- CompanyModule:'"companyId" text,"moduleKey" text,"active" boolean DEFAULT true,"startsAt" timestamptz,"endsAt" timestamptz',
+ CompanyModule:'"companyId" text,"moduleKey" text,"active" boolean DEFAULT true,"startsAt" timestamp,"endsAt" timestamp',
  StorePaidModule:'"companyId" text,"storeId" text,"moduleKey" text,"active" boolean,"startsAt" timestamptz,"endsAt" timestamptz',
  StoreInstallationTerminal:'"id" text PRIMARY KEY,"companyId" text,"storeId" text,"terminalPos" text,"active" boolean',
  StoreIntegrationCredential:'"companyId" text,"storeId" text,"kind" text,"enabled" boolean,"providerName" text,"environment" text,"updatedAt" timestamptz',
- Supplier:'"id" text PRIMARY KEY,"companyId" text,"name" text,"taxId" text,"active" boolean DEFAULT true',
+ Supplier:'"id" text PRIMARY KEY,"companyId" text NOT NULL,"name" text NOT NULL,"taxId" text,"active" boolean NOT NULL DEFAULT true,"createdAt" timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP,"updatedAt" timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP,"myfEnabled" boolean NOT NULL DEFAULT true,"supplierCategory" text NOT NULL DEFAULT \'A\',"scope" text NOT NULL DEFAULT \'INTERNAL\',"paymentPreference" text NOT NULL DEFAULT \'CREDIT\',"vatMode" text NOT NULL DEFAULT \'NORMAL\'',
  PurchaseOrder:'"id" text PRIMARY KEY,"companyId" text,"storeId" text,"supplierId" text,"status" text DEFAULT \'NEW\',"sourceType" text,"sourceDocumentId" text,"reopenVersion" int DEFAULT 0,"awaitingInvoice" boolean DEFAULT false,"invoiceNumber" text,"description" text,"updatedAt" timestamptz DEFAULT NOW(),"updatedByName" text,"finalizedAt" timestamptz,"invoicedAt" timestamptz',
- PurchaseDocument:'"id" text PRIMARY KEY,"companyId" text,"storeId" text,"supplierId" text,"purchaseOrderId" text,"status" text,"sourceType" text,"documentType" text,"documentNumber" text,"totalGross" numeric,"paymentTransactionId" text,"settlementMode" text,"updatedAt" timestamptz DEFAULT NOW()',
+ PurchaseDocument:'"id" text PRIMARY KEY,"companyId" text,"storeId" text,"supplierId" text,"purchaseOrderId" text,"status" text,"sourceType" text,"documentType" text,"documentNumber" text,"totalGross" numeric,"paymentTransactionId" text,"settlementMode" text,"updatedAt" timestamp DEFAULT NOW()',
  PurchaseOrderLine:'"id" text PRIMARY KEY,"orderId" text,"quantity" numeric,"unitCost" numeric',
  MyDataInboundDocument:'"id" text PRIMARY KEY,"companyId" text,"storeId" text,"issuerVat" text,"rawPayload" jsonb',
- StoreOperatorAudit:'"id" text PRIMARY KEY,"companyId" text,"storeId" text,"operatorId" text,"actorId" text,"eventType" text,"details" jsonb',
+ StoreOperatorAudit:'"id" text PRIMARY KEY,"companyId" text NOT NULL,"storeId" text NOT NULL,"operatorId" text,"actorId" text NOT NULL,"eventType" text NOT NULL,"details" jsonb NOT NULL DEFAULT \'{}\'::jsonb,"createdAt" timestamptz NOT NULL DEFAULT NOW()',
  StoreTransaction:'"id" text PRIMARY KEY,"companyId" text,"storeId" text,"attachmentFilename" text,"amount" numeric',
  StoreProduct:'"id" text PRIMARY KEY,"currentStock" numeric',
  StockMovement:'"id" text PRIMARY KEY,"quantity" numeric',
@@ -66,9 +66,9 @@ async function fixture(t){
  for(const sql of [
   `INSERT INTO "Company"("id","taxId") VALUES('company','099999999'),('foreign','088888888')`,
   `INSERT INTO "Store"("id","companyId") VALUES('store','company'),('other-store','company')`,
-  `INSERT INTO "Employee"("id","companyId") VALUES('employee','company')`,
+  `INSERT INTO "Employee"("id","storeId") VALUES('employee','store')`,
   `INSERT INTO "StoreOperatorCredential"("id","companyId","storeId","employeeId","displayName","role") VALUES('operator','company','store','employee','Synthetic operator','EMPLOYEE')`,
-  `INSERT INTO "StoreOperatorSession"("id","operatorId","expiresAt") VALUES('session','operator',NOW()+INTERVAL '1 day')`,
+  `INSERT INTO "StoreOperatorSession"("id","operatorId","companyId","storeId","expiresAt") VALUES('session','operator','company','store',NOW()+INTERVAL '1 day')`,
   `INSERT INTO "StoreOperatorProfile"("companyId","storeId","employeeId","backofficeMenu","permissions") VALUES('company','store','employee','{"orders":true}','{"createInvoiceSupplier":true}')`,
   `INSERT INTO "CompanyModule"("companyId","moduleKey") VALUES('company','INVENTORY'),('company','DOCUMENTS')`,
   `INSERT INTO "StoreIntegrationCredential" VALUES('company','store','VAT_LOOKUP',true,'AADE','PRODUCTION','${revision}')`,
@@ -105,8 +105,14 @@ test("AADE adapter checks the response AFM, preserves legacy result and escapes 
  }
 });
 
-test("manual draft asks for AFM then creates and links once without changing money, stock or lines",sqlTest,async t=>{
+test("manual draft uses the actual Employee store schema and links once without changing money, stock or lines",sqlTest,async t=>{
  const f=await fixture(t),before=await f.snapshot();
+ const employeeColumns=await f.query(`SELECT column_name FROM information_schema.columns WHERE table_schema=current_schema() AND table_name='Employee'`);
+ assert.ok(employeeColumns.some(c=>c.column_name==='storeId'));
+ assert.equal(employeeColumns.some(c=>c.column_name==='companyId'),false);
+ const prismaSchema=await readFile(new URL('../prisma/schema.prisma',import.meta.url),'utf8');
+ const employeeModel=prismaSchema.match(/model Employee \{([\s\S]*?)\n\}/)?.[1];
+ assert.ok(employeeModel);assert.match(employeeModel,/\bstoreId\s+String\b/);assert.doesNotMatch(employeeModel,/\bcompanyId\b/);
  const initial=await f.preview({taxId:undefined});assert.equal(initial.needsTaxId,true);assert.equal(initial.previewToken,null);
  const p=await f.preview();assert.equal(p.taxIdFixed,false);assert.equal(p.issuer.nameSource,'AADE');
  assert.equal((await f.query('SELECT * FROM "Supplier"')).length,0);
@@ -139,12 +145,12 @@ test("owned non-myDATA OCR supports typed AFM; guessed or shared originals are r
 });
 
 test("unique active formatted AFM is reused unchanged; inactive and ambiguous identities fail",sqlTest,async t=>{
- const f=await fixture(t);await f.exec(`INSERT INTO "Supplier" VALUES('existing','company','Existing legal name','EL 123 456 789',true),('foreign','foreign','Other company','123456789',true)`);
+ const f=await fixture(t);await f.exec(`INSERT INTO "Supplier"("id","companyId","name","taxId","active") VALUES('existing','company','Existing legal name','EL 123 456 789',true),('foreign','foreign','Other company','123456789',true)`);
  const p=await f.preview();assert.equal(p.existingSupplier.taxId,'123456789');const saved=await f.commit(p);assert.equal(saved.created,false);assert.equal(saved.supplier.id,'existing');
  assert.equal((await f.query(`SELECT "taxId","name" FROM "Supplier" WHERE "id"='existing'`))[0].taxId,'EL 123 456 789');
  await f.exec(`UPDATE "Supplier" SET "active"=false WHERE "id"='existing'`);await assert.rejects(f.commit(p),{code:'SUPPLIER_INACTIVE'});
  await f.exec(`UPDATE "Supplier" SET "active"=true WHERE "id"='existing'`);await f.exec(`UPDATE "PurchaseOrder" SET "supplierId"=NULL`);
- await f.exec(`INSERT INTO "Supplier" VALUES('duplicate','company','Duplicate','123456789',true)`);await assert.rejects(f.preview(),{code:'SUPPLIER_AFM_AMBIGUOUS'});
+ await f.exec(`INSERT INTO "Supplier"("id","companyId","name","taxId","active") VALUES('duplicate','company','Duplicate','123456789',true)`);await assert.rejects(f.preview(),{code:'SUPPLIER_AFM_AMBIGUOUS'});
 });
 
 test("fresh permission, operator session, role, company/store and modules are rechecked before writes",sqlTest,async t=>{
@@ -155,6 +161,8 @@ test("fresh permission, operator session, role, company/store and modules are re
   [`UPDATE "StoreOperatorProfile" SET "backofficeMenu"='{}'`,`UPDATE "StoreOperatorProfile" SET "backofficeMenu"='{"orders":true}'`],
   [`UPDATE "StoreOperatorProfile" SET "posAccess"=false`,`UPDATE "StoreOperatorProfile" SET "posAccess"=true`],
   [`UPDATE "StoreOperatorSession" SET "revokedAt"=NOW()`,`UPDATE "StoreOperatorSession" SET "revokedAt"=NULL`],
+  [`UPDATE "StoreOperatorSession" SET "companyId"='foreign'`,`UPDATE "StoreOperatorSession" SET "companyId"='company'`],
+  [`UPDATE "StoreOperatorSession" SET "storeId"='other-store'`,`UPDATE "StoreOperatorSession" SET "storeId"='store'`],
   [`UPDATE "StoreOperatorSession" SET "expiresAt"=NOW()-INTERVAL '1 hour'`,`UPDATE "StoreOperatorSession" SET "expiresAt"=NOW()+INTERVAL '1 day'`],
   [`UPDATE "StoreOperatorCredential" SET "active"=false`,`UPDATE "StoreOperatorCredential" SET "active"=true`],
   [`UPDATE "Employee" SET "active"=false`,`UPDATE "Employee" SET "active"=true`],
@@ -210,9 +218,9 @@ test("audit failure rolls supplier creation and both initial links back atomical
 test("concurrent same-AFM drafts across stores and same-store retry create one supplier",{skip:!native},async t=>{
  const f=await fixture(t);
  for(const sql of [
-  `INSERT INTO "Employee"("id","companyId") VALUES('employee-2','company')`,
+  `INSERT INTO "Employee"("id","storeId") VALUES('employee-2','other-store')`,
   `INSERT INTO "StoreOperatorCredential"("id","companyId","storeId","employeeId","displayName","role") VALUES('operator-2','company','other-store','employee-2','Second synthetic operator','EMPLOYEE')`,
-  `INSERT INTO "StoreOperatorSession"("id","operatorId","expiresAt") VALUES('session-2','operator-2',NOW()+INTERVAL '1 day')`,
+  `INSERT INTO "StoreOperatorSession"("id","operatorId","companyId","storeId","expiresAt") VALUES('session-2','operator-2','company','other-store',NOW()+INTERVAL '1 day')`,
   `INSERT INTO "StoreOperatorProfile"("companyId","storeId","employeeId","backofficeMenu","permissions") VALUES('company','other-store','employee-2','{"orders":true}','{"createInvoiceSupplier":true}')`,
   `INSERT INTO "StoreIntegrationCredential" VALUES('company','other-store','VAT_LOOKUP',true,'AADE','PRODUCTION','${revision}')`,
   `INSERT INTO "PurchaseOrder"("id","companyId","storeId","invoiceNumber") VALUES('second','company','other-store','INV 2')`

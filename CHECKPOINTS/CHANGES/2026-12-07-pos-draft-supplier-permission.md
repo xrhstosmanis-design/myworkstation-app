@@ -4,7 +4,7 @@
 
 - Owner: `/root`; branch: `feat/pos-draft-supplier-permission-20261207`.
 - Before-source claim: PR #4573, merged as `e9242303a3b6d8e2dfd237e5e7a4f7de0df3b612`; see [claim](2026-12-07-pos-draft-supplier-permission-claim.md).
-- Source implementation and focused local validation complete. Full PR/main CI, guarded deployment and normal POS LAB acceptance remain pending at this source checkpoint. This is **NOT LIVE / NOT LAB PASS**.
+- The initial source passed full PR CI and merged, but a real-schema authorization mismatch was found before deployment. Its exact main CI was cancelled and the dependent guarded deploy skipped. A narrow service/fixture correction is prepared under the same ownership; fresh full PR/main CI, guarded deployment and normal POS LAB acceptance are required. This is **NOT LIVE / NOT LAB PASS**.
 - No production supplier, invoice, operator grant, payment, stock or fiscal write was made for implementation/testing. The user's existing operating store is not a replay target.
 
 ## User-visible change
@@ -63,3 +63,22 @@ Require the exact full PR and main CI gates and the existing guarded deploy with
 Normal POS LAB acceptance requires a real authorized LAB operator session, the specific new grant and a new explicitly synthetic nonfinancial draft, with fresh before/after and unaffected-store controls. Read-only inspection found no eligible existing unlinked LAB draft and no ordinary LAB operator session in this browser. PlatformAdmin support access is a BackOffice context and cannot substitute for POS operator evidence. Do not extract PINs/tokens, copy production AADE credentials into LAB or replay accepted financial records.
 
 After activation, record the exact installed result and actual acceptance scope and provide the short Greek owner/operator PDF. Until normal LAB evidence is obtained, retain **AWAITING LAB** rather than a global FIXED/PASS claim.
+
+## Pre-deployment schema correction — 7 December 2026
+
+Corrected head `408568bf4bf6ff0c3bcfb2038d311fe57d7e3dbf` passed [full PR CI 12136](https://github.com/xrhstosmanis-design/myworkstation-app/actions/runs/47773945526), all five jobs SUCCESS: **7776 server tests, 7772 PASS, 0 FAIL, 4 optional skips**, plus eight backup delivery checks. All fifteen previous failures passed explicitly, including the actual recovery Docker package and native BASE/CAPTURE/CURRENT_CAPTURE installation paths. The new supplier SQL/HTTP and cross-store concurrency tests also passed. PR #4574 merged as `588fdaebc951d0330bf759595ae6981a651c8eaa` with exactly the reviewed tree.
+
+A subsequent schema review found that the new authorization SQL referenced `Employee.companyId`, although the existing [Prisma Employee model](https://github.com/xrhstosmanis-design/myworkstation-app/blob/588fdaebc951d0330bf759595ae6981a651c8eaa/server/prisma/schema.prisma) has `storeId` and no `companyId`. The synthetic fixture had incorrectly supplied that extra column, so the passing native-engine tests did not establish this real schema contract. This finding invalidated release readiness despite the green PR run.
+
+[Exact main CI 12137](https://github.com/xrhstosmanis-design/myworkstation-app/actions/runs/47776257484) was deliberately cancelled through the normal GitHub UI before deployment and is terminal **CANCELLED**. Its dependent [guarded run 4816](https://github.com/xrhstosmanis-design/myworkstation-app/actions/runs/47777623290) is terminal **SKIPPED**, including its deploy job. Revision `588fdaeb` was not deployed. The prior healthy release remained in service; no workflow, guard, permission or production database setting was changed to stop this run.
+
+The corrective branch `fix/pos-draft-supplier-employee-schema-20261207` changes only the new service and its existing regression fixture, plus this owned checkpoint and active entry:
+
+- Match the existing normal authentication join through `e.id = c.employeeId`. Keep the credential, profile, Store, Company, active state and workforce scope checks. Do not introduce an employee base-store restriction that would change the existing workforce access model.
+- Bind the persisted operator session to the same company and store in addition to its operator ID, with explicit rejection cases for each mismatch.
+- Remove the invented Employee company column from the SQL fixture, require its real store column and compare its Employee contract with the committed Prisma model. Align the selected timestamp types and Supplier/Audit required defaults with the existing schema.
+- Preserve the PurchaseOrder route bytes, the reviewed sixty-six-entry compatibility packet, middleware, original correction owners, No7 startup path, all permission defaults and business-state restrictions.
+
+Focused Node20 SQL/HTTP/access/legacy registration checks: **28 tests, 27 PASS, 0 FAIL, 1 explicit native-only concurrency skip**. The unchanged native concurrency case must run in the new full CI. Metadata review found no other nonexistent column referenced by this service; optional-table reads retain their existing existence guard. The corrected authorization query compiled under read-only `EXPLAIN (FORMAT JSON)`, without `ANALYZE`, using synthetic nonexistent identities. No production business rows were executed or changed for that check.
+
+An independent service/fixture review completed before publication. This corrective source still requires fresh exact-head full PR CI, exact merged-main CI and the existing guarded deploy with independently matching health. Do not rerun or deploy the known-blocked `588fdaeb` target. Normal operator LAB acceptance and the final Greek guide remain separate from this source correction.
