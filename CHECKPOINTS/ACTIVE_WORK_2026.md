@@ -1,4 +1,4 @@
-## 2026-12-07T19:23+02:00 — BackOffice · Φόρτωση κατηγοριών ειδών · ASSIGNED /root
+## 2026-12-07T19:23+02:00 — BackOffice · Φόρτωση κατηγοριών ειδών · SOURCE /root
 
 Πεδίο: η κοινή οθόνη κατηγοριών ειδών. Κλάδος υλοποίησης `fix/backoffice-item-categories-loading`. Καταστάσεις αρχικής φόρτωσης και αποτυχίας, επιβεβαίωση αποθήκευσης και χωριστή ενημέρωση όταν δεν ανανεωθεί η λίστα. Το BACKOFFICE-SESSION-01 διατηρεί τον ιδιοκτήτη του. LAB NOT TESTED. [Checkpoint](CHANGES/2026-12-07-backoffice-item-categories-loading.md).
 
