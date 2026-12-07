@@ -1,4 +1,5 @@
 import test from "node:test";
+import crypto from "node:crypto";
 import assert from "node:assert/strict";
 import {readFile} from "node:fs/promises";
 
@@ -9,10 +10,21 @@ test("legacy supplier payments and other expenses keep protected photo compatibi
   assert.match(route,/needsPhoto=body\.type==="SUPPLIER_PAYMENT"\|\|body\.type==="OTHER_EXPENSE"/);
   assert.match(route,/Η φωτογραφία παραστατικού είναι υποχρεωτική/);
   assert.match(route,/image\\\/\(\?:jpeg\|png\|webp\)/);
-  assert.match(route,/bytes\.length>1200000/);
   assert.match(route,/attachmentChecksum/);
   assert.match(route,/ADD COLUMN IF NOT EXISTS "supplierId"/);
   assert.match(route,/"supplierId",\s*"supplierName"/);
+});
+
+test("supplier payment photos accept 5 MB and other proofs retain the existing limit",()=>{
+  const constants=route.slice(route.indexOf("const SUPPLIER_PAYMENT_PHOTO_MAX_BYTES ="),route.indexOf("const transactionSchema="));
+  const parser=route.slice(route.indexOf("function parseAttachment("),route.indexOf("function paymentId("));
+  const parse=new Function("crypto",constants+parser+"return parseAttachment")(crypto);
+  const proof=(size,mime="image/jpeg")=>({dataUrl:`data:${mime};base64,${Buffer.alloc(size).toString("base64")}`,filename:"proof.jpg"});
+  const supplierPayment={allowLargerPhoto:true};
+  assert.equal(parse(proof(5_000_000),supplierPayment).mimeType,"image/jpeg");
+  assert.throws(()=>parse(proof(5_000_001),supplierPayment),/5 MB/);
+  assert.throws(()=>parse(proof(1_200_001)),/1,2 MB/);
+  assert.throws(()=>parse(proof(1_200_001,"application/pdf"),supplierPayment),/1,2 MB/);
 });
 
 test("store operators only receive and open their own transactions",()=>{
