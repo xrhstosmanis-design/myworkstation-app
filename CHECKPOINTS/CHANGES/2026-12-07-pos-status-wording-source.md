@@ -13,3 +13,13 @@ Node 20.20.2 production client build PASS. The first local build lacked the shar
 ## Status and operational boundary
 
 LOCAL BUILD / INDEPENDENT REVIEW PASS. Full source CI, main CI, guarded release and served wording verification pending at this source checkpoint. Physical terminal activation, Windows Writer communication, receipt and EFTPOS acceptance remain separate; no business or device operation is performed by this source change. No physical PASS is claimed. Private store diagnostic data and activation credentials are excluded from public artifacts. Existing catalog and other concurrent assignments remain preserved.
+
+## CI follow-up — existing tests only
+
+The initial PR head `7c3e5f66da6a5da75553d8d94831b15be03179c3` completed [CI 12126](https://github.com/xrhstosmanis-design/myworkstation-app/actions/runs/47760663426) with 7744 passing tests, two failures and four skips. Both failures are addressed without changing the reviewed runtime literals or any other production source.
+
+The existing deleted-test-company chrome check still required the removed pilot heading. Its single positive text assertion now requires the issuance heading; all existing checks excluding the deleted test company and its redirects remain unchanged.
+
+The existing Price Checker fixture fixed its report and quote time while its synthetic shelf observation used the host clock. After that fixed report time, the observation became newer than the quote, correctly producing REVIEW under the production freshness rule. The fixture now sets only its selected synthetic company/store/barcode observation to one minute before the report. The runtime condition `checkedAt >= observedAt`, expected PRINT_REQUIRED, later stale-quote REVIEW assertions and tenant-isolation assertions remain unchanged. This is a bounded test-clock correction, not a transfer of Price Checker ownership.
+
+Node 20.20.2: existing platform test 5/5 PASS; existing fridge fixture with isolated in-memory PGlite 1/1 PASS, zero failures or skips. The isolated fixture had an empty DATABASE_URL and only a loopback HTTP listener. No production database, settings, dependencies or lockfiles changed. The new exact head still requires full PR CI, main CI and the existing guarded deployment; this follow-up does not claim release or physical acceptance.
