@@ -67,7 +67,9 @@ router.post("/documents/inbox/:inboxId/original",requireCompanyModule("DOCUMENTS
   res.json({...result,pdfReadiness});
 }catch(error){next(error)}});
 
-router.post("/documents/mydata/orders/:orderId/prefill",posPurchaseOrderAccess,requireCompanyModule("DOCUMENTS"),requireCompanyModule("AI_READER"),requireCompanyModule("INVENTORY"),async(req,res,next)=>{try{
+router.post("/documents/mydata/orders/:orderId/prefill",
+  (req,res,next)=>req.user?.tokenType==="STORE_OPERATOR"?posPurchaseOrderAccess(req,res,next):next(),
+  requireCompanyModule("DOCUMENTS"),requireCompanyModule("AI_READER"),requireCompanyModule("INVENTORY"),async(req,res,next)=>{try{
   if(req.user.staffAccess===true){
     const storeId=req.body?.storeId;
     if(typeof storeId!=="string"||!storeId||storeId.length>160)throw syncError("Επίλεξε κατάστημα.",400);
