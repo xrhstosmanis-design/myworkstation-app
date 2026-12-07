@@ -1,3 +1,7 @@
+## 2026-12-07T19:23+02:00 — BackOffice · Φόρτωση κατηγοριών ειδών · ASSIGNED /root
+
+Πεδίο: η κοινή οθόνη κατηγοριών ειδών. Κλάδος υλοποίησης `fix/backoffice-item-categories-loading`. Καταστάσεις αρχικής φόρτωσης και αποτυχίας, επιβεβαίωση αποθήκευσης και χωριστή ενημέρωση όταν δεν ανανεωθεί η λίστα. Το BACKOFFICE-SESSION-01 διατηρεί τον ιδιοκτήτη του. LAB NOT TESTED. [Checkpoint](../../CHECKPOINTS/CHANGES/2026-12-07-backoffice-item-categories-loading.md).
+
 ## 06/12/2026 — TABLE_SERVICE · QR καταστήματος · ASSIGNED /root
 
 Κλάδος υλοποίησης: `fix/table-service-qr`. Ρητή έγκριση Χρήστου για QR που ανοίγει το Store Mode του επιλεγμένου καταστήματος. Η είσοδος με προσωπικό PIN, τα δικαιώματα, η αποστολή γύρου και η εξόφληση στο POS χρησιμοποιούν την υπάρχουσα ροή. QR: NOT TESTED. Καμία αλλαγή σε υφιστάμενη ανάθεση ή αποδοχή του TABLE_SERVICE. [Πεδίο και έλεγχος](../../CHECKPOINTS/CHANGES/2026-12-06-table-service-store-qr-claim.md).
