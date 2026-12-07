@@ -243,9 +243,12 @@ export default function StoreSupplierInvoicePremiumFast({api,store,suppliers=[],
         return;
       }
       if (useExistingMyData) {
-        if (!duplicateCheck.paymentReused && !window.confirm(`Χρήση του τιμολογίου myDATA ${duplicateCheck.canonicalDocumentNumber} ως παραστατικό για την πληρωμή ${num(amount).toFixed(2)} €;`)) return;
+        if (!duplicateCheck.paymentReused && !window.confirm(`Χρήση του τιμολογίου myDATA ${duplicateCheck.canonicalDocumentNumber} ως παραστατικό για την πληρωμή ${paymentAmount.toFixed(2)} €;`)) return;
       }
-      if(duplicateCheck?.paymentReused&&!window.confirm(`Το τιμολόγιο ${documentNumber.trim()} έχει ήδη πληρωθεί (${num(amount).toFixed(2)} €). Δεν θα καταχωριστεί ξανά πληρωμή ή πίστωση.\n\nΝα συνεχίσουμε με σύνδεση της υπάρχουσας πληρωμής;`)){
+      const recordedOffset=Number(duplicateCheck?.recordedPackagingOffset||0);
+      const recordedAmount=duplicateCheck?.recordedPaymentAmount??num(amount);
+      const recordedOffsetText=recordedOffset>0?` και συμψηφισμός τελάρων ${recordedOffset.toFixed(2)} €`:"";
+      if(duplicateCheck?.paymentReused&&!window.confirm(`Το τιμολόγιο ${documentNumber.trim()} έχει ήδη πληρωθεί (${recordedAmount.toFixed(2)} €${recordedOffsetText}). Δεν θα καταχωριστεί ξανά πληρωμή ή πίστωση.\n\nΝα συνεχίσουμε με σύνδεση της υπάρχουσας πληρωμής;`)){
         setStatus("Η επανεισαγωγή ακυρώθηκε. Η υπάρχουσα πληρωμή διατηρείται.");setBusy(false);return;
       }
       const key=paymentKey(),totalGross=num(amount),submittedDocumentNumber=duplicateCheck?.canonicalDocumentNumber||documentNumber.trim();
