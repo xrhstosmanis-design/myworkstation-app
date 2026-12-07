@@ -1,6 +1,10 @@
 ## 07/12/2026 — POS · Πιστωτικό myDATA με MARK
 
-Ο χειριστής αναζητά το MARK στο κατάστημά του και χρησιμοποιεί τον ακριβή αριθμό myDATA στη ροή πιστωτικού. CI και LAB εκκρεμούν. [Checkpoint](CHANGES/2026-12-07-pos-credit-mydata-mark.md).
+PR #4587. Ο χειριστής αναζητά το MARK στο κατάστημά του και χρησιμοποιεί τον ακριβή αριθμό myDATA στη ροή πιστωτικού. Στο CI 12173 πέρασε το build-and-test, το wholesale LAB σταμάτησε σε Chromium Target.createTarget timeout. Νέο CI μετά την ενσωμάτωση του ενημερωμένου main. Η δοκιμή με χειριστή POS εκκρεμεί. [Checkpoint](CHANGES/2026-12-07-pos-credit-mydata-mark.md).
+
+## 07/12/2026 — POS Παραγγελίες · δικαιώματα χειριστών · ASSIGNED /root
+
+Μεμονωμένη και μαζική αρχειοθέτηση, προμηθευτής, γραμμές, myDATA, ταμπελάκια, τιμολόγηση και επιμέρους δικαιώματα. LAB NOT TESTED. [Πεδίο και αναθέσεις](CHANGES/2026-12-07-pos-invoice-operator-rights-claim.md).
 
 ## 07/12/2026 — POS · Αντιστοίχιση σειράς myDATA για πληρωμή
 
@@ -2057,3 +2061,7 @@ ASSIGNED - feat/diadochou-aade-dispatch-readiness. [Πεδίο ελέγχου κ
 ## 07/12/2026 — Εργασία 1 · Δομημένη προεπισκόπηση πρόχειρης επιστροφής Δ.Α.
 
 ASSIGNED - feat/aade-draft-structured-preparation. [Ακριβές εύρος](CHANGES/2026-12-07-aade-draft-structured-preparation.md).
+
+## 07/12/2026 — Νο 7 · Φωτογραφίες χειρογράφων στο BackOffice
+
+[Προβολή ιδιοκτήτη και υπευθύνου](CHANGES/2026-12-07-no7-cash-photo-view.md) · CI / LAB εκκρεμούν.
