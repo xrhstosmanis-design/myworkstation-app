@@ -8,9 +8,9 @@ const source=fs.readFileSync(new URL('../../client/src/components/store/StoreSup
 const start=source.indexOf('  const submit=async()=>{'),end=source.indexOf('  return <div className="pos-payment-form-v3-root',start);
 assert.ok(start>=0&&end>start);
 const handler=source.slice(start,end);
-async function submit({confirmed=true,changed=false,paid=false,unlinked=false,changedMark=false,mode='PAID'}={}){
+async function submit({confirmed=true,changed=false,paid=false,unlinked=false,changedMark=false,mode='PAID',offsetCents=0}={}){
  const calls=[],messages=[],prompts=[];let checks=0,completed=0;
- const context=vm.createContext({ready:true,selectedInboxId:null,documentType:'INVOICE',mode,amount:'3.39',documentNumber:'OCR-X 9042',documentDate:'2026-10-12',store:{id:'s'},supplierId:'sup',supplier:{name:'Synthetic supplier'},file:{name:'photo.jpg'},fileDataUrl:'source',pages:[{file:{name:'photo.jpg',type:'image/jpeg'},dataUrl:'source'}],num:Number,paymentKey:()=> 'key',paymentSource:'CASH_SHIFT',paymentMethod:'CASH',paymentMethodLabel:'μετρητά',setBusy:()=>{},setStatus:()=>{},setMessage:v=>messages.push(v),onChanged:()=>{},onCompleted:()=>completed++,monitorBackgroundV244:()=>{},window:{confirm:v=>{prompts.push(v);return confirmed},dispatchEvent:()=>{}},CustomEvent:class{},api:async(path,opt)=>{
+ const context=vm.createContext({ready:true,selectedInboxId:null,documentType:'INVOICE',mode,amount:'3.39',documentNumber:'OCR-X 9042',documentDate:'2026-10-12',store:{id:'s'},supplierId:'sup',supplier:{name:'Synthetic supplier'},file:{name:'photo.jpg'},fileDataUrl:'source',pages:[{file:{name:'photo.jpg',type:'image/jpeg'},dataUrl:'source'}],num:Number,offsetCents,paymentAmount:(339-offsetCents)/100,paymentKey:()=> 'key',paymentSource:'CASH_SHIFT',paymentMethod:'CASH',paymentMethodLabel:'μετρητά',setBusy:()=>{},setStatus:()=>{},setMessage:v=>messages.push(v),onChanged:()=>{},onCompleted:()=>completed++,monitorBackgroundV244:()=>{},window:{confirm:v=>{prompts.push(v);return confirmed},dispatchEvent:()=>{}},CustomEvent:class{},api:async(path,opt)=>{
   const body=JSON.parse(opt.body);calls.push({path,body});
   if(path.endsWith('fast-duplicate-check')){
    if(++checks===1)return {myDataHeaderReviewRequired:true,canonicalDocumentNumber:'21-ΤΔΑ 6836',canonicalDocumentDate:'2026-10-12',myDataTotalGross:3.39,myDataMark:'400001'};
@@ -76,4 +76,14 @@ test('actual POS confirms a header without a draft, rechecks it and submits one 
 });
 test('actual POS refuses an unlinked header whose MARK changed before payment',async()=>{
  const r=await submit({unlinked:true,changedMark:true});assert.equal(r.calls.length,2);assert.equal(r.completed,0);
+});
+
+test("POS with packaging offset sends net cash and preserves the gross invoice in handoff",async()=>{
+ const result=await submit({offsetCents:40});
+ const payment=result.calls.find(call=>call.path.startsWith('/api/transactions/'));
+ const handoff=result.calls.find(call=>call.path.endsWith('fast-handoff'));
+ assert.equal(payment.body.amount,2.99);
+ assert.equal(payment.body.returnablePackagingOffset,0.40);
+ assert.equal(handoff.body.totalGross,3.39);
+ assert.equal(handoff.body.paymentTransactionId,'first-payment');
 });

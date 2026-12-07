@@ -102,6 +102,7 @@ const tableStatements=[
   ,`ALTER TABLE "StoreTransaction" ADD COLUMN IF NOT EXISTS "expenseCategoryId" TEXT`
   ,`ALTER TABLE "StoreTransaction" ADD COLUMN IF NOT EXISTS "invoiceDocumentNumber" TEXT`
   ,`ALTER TABLE "StoreTransaction" ADD COLUMN IF NOT EXISTS "invoicePaymentKey" TEXT`
+  ,`ALTER TABLE "StoreTransaction" ADD COLUMN IF NOT EXISTS "returnablePackagingOffset" DECIMAL(12,2)`
   ,`CREATE UNIQUE INDEX IF NOT EXISTS "StoreTransaction_active_invoice_payment_unique" ON "StoreTransaction" ("companyId","invoicePaymentKey") WHERE "type"='SUPPLIER_PAYMENT' AND "reversedAt" IS NULL AND "invoicePaymentKey" IS NOT NULL`
   ,`CREATE INDEX IF NOT EXISTS "StoreTransaction_supplier_idx" ON "StoreTransaction" ("companyId","supplierId","occurredAt" DESC)`
   ,`ALTER TABLE "PurchaseDocument" ADD COLUMN IF NOT EXISTS "settlementMode" TEXT`
@@ -184,7 +185,7 @@ async function requireApprovalsRead(req){
 }
 async function sendApprovalsRead(req,res,items){
  await requireApprovalsRead(req);
- const keys=['id','transactionId','sourceTransactionId','type','status','paymentMethod','paidAt','note','createdAt','createdByName','amount','proofAmount','advanceDeclared','attachmentFilename','hasAttachment','occurredAt','supplierName','storeName','description','actorName','advanceAmount','automaticCheck','allocations'];
+ const keys=['id','transactionId','sourceTransactionId','type','status','paymentMethod','paidAt','note','createdAt','createdByName','amount','proofAmount','advanceDeclared','attachmentFilename','hasAttachment','occurredAt','supplierName','storeName','description','actorName','advanceAmount','automaticCheck','allocations','invoiceDocumentNumber','returnablePackagingOffset','invoiceGrossAmount'];
  const pick=(value,allowed)=>Object.fromEntries(allowed.filter(key=>value?.[key]!==undefined).map(key=>[key,value[key]]));
  const safeItems=items.map(item=>({...Object.fromEntries(keys.filter(key=>item[key]!==undefined).map(key=>[key,item[key]])),
   ...(item.automaticCheck?{automaticCheck:{...pick(item.automaticCheck,['matched','allocationTotal','advanceAmount']),checks:(item.automaticCheck.checks||[]).filter(value=>typeof value==='string')}}:{}),
@@ -335,6 +336,7 @@ const transactionSchema=z.object({
   supplierName:z.string().trim().max(180).optional().nullable(),
   supplierId:z.string().optional().nullable(),
   invoiceDocumentNumber:z.string().trim().min(1).max(80).optional().nullable(),
+  returnablePackagingOffset:z.number().positive().max(999999999).optional(),
   existingMyDataDate:z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
   deferredInvoice:z.object({documentDate:z.string().regex(/^\d{4}-\d{2}-\d{2}$/),sessionId:z.string().trim().min(1).max(180)}).optional(),
   evidenceMode:z.enum(["DOCUMENT","NO_DOCUMENT"]).optional().nullable(),
@@ -853,6 +855,8 @@ router.get("/supplier-settlements/review",requireSuperAdminSettlementReview,rout
 
   const directRows=filters.view==="history"?await prisma.$queryRaw`
     SELECT t."id",t."id" AS "transactionId",t."storeId",t."amount",t."paymentMethod",
+      t."invoiceDocumentNumber",
+      (to_jsonb(t)->>'returnablePackagingOffset')::numeric AS "returnablePackagingOffset",
       t."occurredAt" AS "paidAt",t."occurredAt" AS "createdAt",t."actorName" AS "createdByName",
       t."description" AS "note",t."attachmentFilename",t."attachmentData" IS NOT NULL AS "hasAttachment",
       COALESCE(NULLIF(t."supplierName",''),s."name",'Προμηθευτής') AS "supplierName",
@@ -881,6 +885,11 @@ router.get("/supplier-settlements/review",requireSuperAdminSettlementReview,rout
   const historyRows=filters.view==="history"?[...rows,...directRows].sort((a,b)=>new Date(b.paidAt)-new Date(a.paidAt)).slice(0,500):rows;
   const items=historyRows.map(row=>{
     const amount=Number(row.amount||0),allocations=Array.isArray(row.allocations)?row.allocations:[];
+    if(row.status==="DIRECT"&&Number(row.returnablePackagingOffset)>0){
+      const returnablePackagingOffset=Number(row.returnablePackagingOffset);
+      const invoiceGrossAmount=(Math.round(amount*100)+Math.round(returnablePackagingOffset*100))/100;
+      return {...row,amount,returnablePackagingOffset,invoiceGrossAmount};
+    }
     const allocationTotal=Number(allocations.reduce((sum,item)=>sum+Number(item.amount||0),0).toFixed(2));
     const checks=[];
     if(!row.hasAttachment)checks.push("Δεν υπάρχει αποδεικτικό πληρωμής.");
@@ -1285,6 +1294,16 @@ router.post("/stores/:storeId",route(async(req,res)=>{
   const supplierTaxId=String(supplier?.taxId||"").replace(/\D/g,"");
   const invoiceSupplierKey=supplierTaxId?`VAT:${supplierTaxId}`:`ID:${body.supplierId||""}`;
   const invoicePaymentKey=invoiceReference?`${req.user.companyId}:${invoiceSupplierKey}:${invoiceReference}`:null;
+  const returnablePackagingOffset=body.returnablePackagingOffset??null;
+  const amountCents=Math.round(body.amount*100);
+  const offsetCents=Math.round((returnablePackagingOffset??0)*100);
+  if(returnablePackagingOffset!==null&&(
+    !invoicePaymentKey||!supplier||!body.invoiceDocumentNumber||!body.idempotencyKey||!body.paymentSource||
+    body.deferredInvoice||(!legacyAttachment&&!body.existingMyDataDate)||
+    amountCents<=0||offsetCents<=0||amountCents+offsetCents>99999999900||
+    Math.abs(body.amount*100-amountCents)>0.00001||
+    Math.abs(returnablePackagingOffset*100-offsetCents)>0.00001
+  ))return res.status(400).json({error:"Ο συμψηφισμός τελάρων απαιτεί θετική πληρωμή, ποσό σε λεπτά του ευρώ και συνημμένο ή επιλεγμένο τιμολόγιο myDATA."});
   const invoicePaymentChecksum=invoicePaymentKey?crypto.createHash("sha256").update(`supplier-invoice:${invoicePaymentKey}`).digest("hex"):null;
   const selectedPaymentSource=body.paymentSource||(body.subtractFromShift?"CASH_SHIFT":"EXTERNAL");
   const selectedPaymentMethod=body.paymentMethod||(selectedPaymentSource==="CASH_SHIFT"?"CASH_SHIFT":"CORPORATE_CARD");
@@ -1348,6 +1367,8 @@ router.post("/stores/:storeId",route(async(req,res)=>{
   let rows;
   if(invoicePaymentKey){
     const checkInvoicePayment=async tx=>{
+      const offset=body.returnablePackagingOffset;
+      const invoiceGross=offset===undefined?body.amount:(Math.round(body.amount*100)+Math.round(offset*100))/100;
       // Same lock order as invoice creation: store first, exact key second.
       await lockInvoiceStore(tx,req.user.companyId,store.id);
       await tx.$queryRaw`SELECT (pg_advisory_xact_lock(hashtext(${`supplier-invoice-payment:${invoicePaymentKey}`})) IS NULL) AS locked`;
@@ -1360,15 +1381,23 @@ router.post("/stores/:storeId",route(async(req,res)=>{
           AND (t."invoicePaymentKey"=${invoicePaymentKey} OR POSITION(${invoiceReference} IN UPPER(REGEXP_REPLACE(COALESCE(t."description",''),'[^A-ZΑ-Ω0-9]','','g')))>0)
         ORDER BY t."occurredAt" ASC LIMIT 1`;
       if(duplicate[0])return {duplicate:duplicate[0],rows:null};
-      const review=Number(body.amount)>0?await findExistingInvoicePaymentReview(tx,{companyId:req.user.companyId,storeId:store.id,supplierId:body.supplierId,supplierTaxId,documentNumber:body.invoiceDocumentNumber||invoiceReference,totalGross:body.amount}):null;
+      const review=Number(body.amount)>0?await findExistingInvoicePaymentReview(tx,{companyId:req.user.companyId,storeId:store.id,supplierId:body.supplierId,supplierTaxId,documentNumber:body.invoiceDocumentNumber||invoiceReference,totalGross:invoiceGross}):null;
       if(review)return {review,rows:null};
       if (body.existingMyDataDate) {
-        const match = await findMyDataPurchase(tx, {companyId:req.user.companyId,storeId:store.id,supplierId:body.supplierId,supplierTaxId,documentNumber:body.invoiceDocumentNumber,documentDate:body.existingMyDataDate,totalGross:body.amount});
+        const match = await findMyDataPurchase(tx, {companyId:req.user.companyId,storeId:store.id,supplierId:body.supplierId,supplierTaxId,documentNumber:body.invoiceDocumentNumber,documentDate:body.existingMyDataDate,totalGross:invoiceGross});
         if (match?.documentId !== purchaseDocument?.id || !match || match.paymentTransactionId || match.settlementMode === "PAID" || match.resultJson?.mydataPosReceipt?.receivedAt || match.rawPayload?.mydataPosReceipt?.receivedAt || !await hasMyDataPurchaseLines(tx,match)) {
           throw Object.assign(new Error("Το τιμολόγιο myDATA άλλαξε. Έλεγξε το παραστατικό πριν την πληρωμή."), {status:409});
         }
       }
-      return {duplicate:null,rows:await insertTransaction(tx)};
+      const rows=await insertTransaction(tx);
+      if(offset!==undefined&&rows[0]){
+        const count=await tx.$executeRaw`UPDATE "StoreTransaction"
+          SET "returnablePackagingOffset"=${offset}
+          WHERE "id"=${rows[0].id} AND "companyId"=${req.user.companyId} AND "storeId"=${store.id}`;
+        if(Number(count)!==1)throw Object.assign(new Error("Ο συμψηφισμός τελάρων δεν αποθηκεύτηκε."),{status:409});
+        rows[0].returnablePackagingOffset=offset;
+      }
+      return {duplicate:null,rows};
     };
     const outcome=tx===prisma?await prisma.$transaction(checkInvoicePayment):await checkInvoicePayment(tx);
     if(outcome.review)return {error:"Υπάρχει πιθανή πληρωμή του ίδιου τιμολογίου με διαφορετική γραφή αριθμού ή σειράς. Απαιτείται έλεγχος στο BackOffice. Δεν έγινε νέα πληρωμή.",code:"INVOICE_PAYMENT_REVIEW_REQUIRED"};
