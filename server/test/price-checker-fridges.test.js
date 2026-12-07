@@ -247,6 +247,10 @@ test("saved fridges, one-time QR and shelf price changes stay scoped to the stor
       return true;
     }});
     const reportTime = new Date("2026-12-07T06:00:00Z");
+    // Keep the synthetic observation before the fixed report, independent of the host date.
+    const observationTime = new Date(reportTime.getTime() - 60_000);
+    await db.$executeRaw`UPDATE "PriceCheckerShelfCheck" SET "observedAt" = ${observationTime}
+      WHERE "companyId" = ${scope.companyId} AND "storeId" = ${scope.storeId} AND "barcode" = ${observation.barcode}`;
     await db.$executeRaw`UPDATE "PriceCheckerBackgroundPrice" SET "checkedAt" = ${reportTime}, "quotedCents" = 200, "quotedName" = 'Χυμός'`;
     assert.deepEqual(await capture("2026-12-07T05:59:59Z"), {captured: 0});
     assert.equal(await latestPriceCheckerDailyReport(db, scope), null);

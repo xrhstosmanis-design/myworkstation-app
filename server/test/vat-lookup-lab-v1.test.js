@@ -56,7 +56,7 @@ test("official AADE lookup bypasses the local supplier shortcut and distinguishe
 });
 
 test("AADE request matches the live WSDL SOAP 1.2 binding",()=>{
-  const route=fs.readFileSync(new URL("../src/routes/commerce-vat-lookup.js",import.meta.url),"utf8");
+  const route=fs.readFileSync(new URL("../src/services/aade-basic-registry.js",import.meta.url),"utf8");
   assert.match(route,/http:\/\/www\.w3\.org\/2003\/05\/soap-envelope/);
   assert.match(route,/application\/soap\+xml; charset=utf-8/);
   assert.match(route,/RgWsPublic2Service:rgWsPublic2AfmMethod/);
@@ -64,7 +64,7 @@ test("AADE request matches the live WSDL SOAP 1.2 binding",()=>{
 });
 
 test("AADE credentials use the official WS-Security UsernameToken header",()=>{
-  const route=fs.readFileSync(new URL("../src/routes/commerce-vat-lookup.js",import.meta.url),"utf8");
+  const route=fs.readFileSync(new URL("../src/services/aade-basic-registry.js",import.meta.url),"utf8");
   assert.match(route,/oasis-200401-wss-wssecurity-secext-1\.0\.xsd/);
   assert.match(route,/<wsse:Security/);
   assert.match(route,/<wsse:UsernameToken>/);
@@ -86,7 +86,7 @@ test("delegated official lookup requires its own live scoped grant and explicit 
   assert.equal(staffRequestCapability("GET","/api/commerce/vat-lookup",{official:"1"},{}),null);
   const route=fs.readFileSync(new URL("../src/routes/commerce-vat-lookup.js",import.meta.url),"utf8");
   const grant='if(staff)await requireStaffGrant(prisma,req.user,storeId,capability);';
-  const aade=route.indexOf('const aade=await fetch("https://www1.gsis.gr/');
+  const aade=route.indexOf('const aade=await requestAadeBasicRegistry(');
   assert.ok(route.indexOf(grant)<aade&&route.lastIndexOf(grant)>aade);
   assert.match(route,/"companyId"=\$\{req\.user\.companyId\} AND "storeId"=\$\{store\.id\} AND "kind"='VAT_LOOKUP'/);
   assert.ok(route.indexOf("if(official)return res.status(409)")<route.indexOf("const response=await fetch"));

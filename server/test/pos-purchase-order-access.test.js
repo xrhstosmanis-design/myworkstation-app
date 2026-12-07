@@ -87,3 +87,15 @@ test('POS final posting and invoice product taxonomy are independent store permi
  assert.equal((await postOnly.run({...post,body:{...post.body,storeId:'B'}})).res.code,403);
  assert.equal((await fixture({reopenVersion:1,permissions:{postPurchaseInvoice:true}}).run(post)).res.body.code,'POS_ORDERS_REOPEN_DENIED');
 });
+
+test('initial supplier preview and commit require their own explicit current POS permission',async()=>{
+ const requests=[{path:'/one/issuer-supplier-preview',query:{storeId:'A'}},{path:'/one/issuer-supplier',method:'POST',body:{storeId:'A',previewToken:'proof'}}];
+ for(const role of ['EMPLOYEE','MANAGER'])for(const request of requests){
+  for(const permissions of [{},{supplierPayment:true},{createInvoiceSupplier:'true'},{createInvoiceSupplier:false}])assert.equal((await fixture({role,permissions}).run(request)).res.code,403);
+  assert.equal((await fixture({role,permissions:{createInvoiceSupplier:true}}).run(request)).req.posPurchaseOrderAccess.canCreateInvoiceSupplier,true);
+ }
+ const yes=fixture({permissions:{createInvoiceSupplier:true}});
+ for(const request of [{path:'/one/supplier-correction-preview'},{path:'/one/supplier-correction',method:'POST'},{path:'/one/issuer-supplier',method:'GET'},{path:'/one/issuer-supplier-preview',method:'POST'},{path:'/one/issuer-supplier',method:'POST',baseUrl:'/api/commerce/purchase-orders'}])assert.equal((await yes.run(request)).res.code,403);
+ for(const options of [{orders:false},{posAccess:false},{orderStore:'B'},{reopenVersion:1}])assert.equal((await fixture({...options,permissions:{createInvoiceSupplier:true}}).run(requests[0])).next,false);
+ assert.equal((await yes.run({...requests[1],body:{storeId:'B'}})).res.code,403);
+});
