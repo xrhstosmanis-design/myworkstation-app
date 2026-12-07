@@ -40,7 +40,7 @@ const category=(id,description=id)=>({id,description,active:true});
 function stream(){let stops=0;const track={getCapabilities:()=>({}),stop(){stops++}};return {getTracks:()=>[track],getVideoTracks:()=>[track],get stops(){return stops}}}
 function fixture({categories=async()=>({items:[]}),post=async()=>({id:"expense"})}={}){
  const calls=[],errors=[];let closes=0;
- const api=async(path,options)=>{calls.push({path,options});if(path==="/api/management/expense-categories")return categories();if(path.endsWith("/overview"))return {openSession:{openedAt:new Date().toISOString()}};if(path.endsWith("/access"))return {access:{supplierPayment:true,thirdPartyPayment:true,sameShiftPayments:true}};if(path.endsWith("/payroll-employees"))return {items:[{id:"employee",fullName:"LAB EMPLOYEE"}]};if(options?.method==="POST")return post();return {items:[]}};
+ const api=async(path,options)=>{calls.push({path,options});if(path==="/api/management/expense-categories")return categories();if(path.endsWith("/overview"))return {openSession:{openedAt:new Date().toISOString()}};if(path.endsWith("/access"))return {access:{supplierPayment:true,thirdPartyPayment:true,sameShiftPayments:true}};if(path.endsWith("/workforce-payroll-employees"))return {items:[{id:"employee",fullName:"LAB EMPLOYEE"}]};if(options?.method==="POST")return post();return {items:[]}};
  return {api,calls,errors,get closes(){return closes},props:{api,store:{id:"own",name:"LAB"},runtimeAccess:{supplierPayment:true,thirdPartyPayment:true,sameShiftPayments:true},initialPaymentType:"OTHER_EXPENSE",onClose:()=>closes++,setMessage(){},setError:error=>errors.push(error)}};
 }
 async function readyExpense(h){await h.click("1");await h.change(h.field("Παρατηρήσεις"),"synthetic LAB expense");const ack=[...document.querySelectorAll('input[type="checkbox"]')].find(x=>x.parentElement.textContent.includes("Δήλωση ευθύνης"));await h.React.act(async()=>ack.click())}
@@ -115,7 +115,7 @@ test("catalog requests fence earlier responses across store switches",async()=>e
 test("payroll omits a carried category binding",async()=>environment(async h=>{
  const f=fixture({categories:async()=>({items:[category("normal")]})});await h.React.act(async()=>h.root.render(h.React.createElement(Modal,f.props)));await h.change(h.field("Κατηγορία εξόδου"),"normal");await h.click("← Όλες οι πληρωμές");await h.click("Μισθοδοσία");
  await h.change(h.field("Εργαζόμενος"),"employee");await h.change(h.field("Περίοδος μισθοδοσίας"),"2026-11");await h.change(h.field("Αιτιολογία"),"synthetic rest day");await h.click("1");const ack=[...document.querySelectorAll('input[type="checkbox"]')].find(x=>x.parentElement.textContent.includes("Δήλωση ευθύνης"));await h.React.act(async()=>ack.click());await h.click(" Καταχώριση μισθοδοσίας");
- const posts=f.calls.filter(x=>x.options?.method==="POST");assert.equal(posts.length,1);assert.equal(JSON.parse(posts[0].options.body).expenseCategoryId,undefined);assert.match(JSON.parse(posts[0].options.body).description,/ΜΙΣΘΟΔΟΣΙΑ/);
+ const posts=f.calls.filter(x=>x.options?.method==="POST");assert.equal(posts.length,1);assert.equal(JSON.parse(posts[0].options.body).expenseCategoryId,undefined);assert.match(JSON.parse(posts[0].options.body).description,/ΜΙΣΘΟΔΟΣΙΑ/);assert.deepEqual(JSON.parse(posts[0].options.body).payroll,{employeeId:"employee",period:"2026-11",kind:"REST_DAY"});
 }));
 
 test("an opened camera stops on store change or withdrawal of expense permission",async()=>{
