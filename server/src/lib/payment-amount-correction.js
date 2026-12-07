@@ -8,7 +8,7 @@ const amount=z.coerce.number().finite().refine(v=>v!==0&&Math.abs(v)<=999999999&
 export const paymentCorrectionSchema=z.object({amount,expectedAmount:amount,expectedCorrectionId:z.string().uuid().nullable(),reason:z.string().trim().min(3).max(500),idempotencyKey:z.string().uuid(),allocations:z.array(z.object({purchaseDocumentId:z.string().min(1).max(180),amount:amount.refine(v=>v>0)})).max(100).default([])}).strict();
 
 export function canCorrectPayment(user,row,session,terminalPos){
- if(!row||!session||row.sessionId!==session.id||row.companyId!==user?.companyId||row.storeId!==session.storeId||row.reversedAt||!['SUPPLIER_PAYMENT','OTHER_EXPENSE'].includes(row.type))return false;
+ if(!row||Number(row.returnablePackagingOffset)>0||!session||row.sessionId!==session.id||row.companyId!==user?.companyId||row.storeId!==session.storeId||row.reversedAt||!['SUPPLIER_PAYMENT','OTHER_EXPENSE'].includes(row.type))return false;
  if(user?.tokenType==='STORE_OPERATOR'){
   if(session.status!=='OPEN')return false;
   const permissions=user.permissions||[];

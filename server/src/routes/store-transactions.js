@@ -185,7 +185,7 @@ async function requireApprovalsRead(req){
 }
 async function sendApprovalsRead(req,res,items){
  await requireApprovalsRead(req);
- const keys=['id','transactionId','sourceTransactionId','type','status','paymentMethod','paidAt','note','createdAt','createdByName','amount','proofAmount','advanceDeclared','attachmentFilename','hasAttachment','occurredAt','supplierName','storeName','description','actorName','advanceAmount','automaticCheck','allocations'];
+ const keys=['id','transactionId','sourceTransactionId','type','status','paymentMethod','paidAt','note','createdAt','createdByName','amount','proofAmount','advanceDeclared','attachmentFilename','hasAttachment','occurredAt','supplierName','storeName','description','actorName','advanceAmount','automaticCheck','allocations','invoiceDocumentNumber','returnablePackagingOffset','invoiceGrossAmount'];
  const pick=(value,allowed)=>Object.fromEntries(allowed.filter(key=>value?.[key]!==undefined).map(key=>[key,value[key]]));
  const safeItems=items.map(item=>({...Object.fromEntries(keys.filter(key=>item[key]!==undefined).map(key=>[key,item[key]])),
   ...(item.automaticCheck?{automaticCheck:{...pick(item.automaticCheck,['matched','allocationTotal','advanceAmount']),checks:(item.automaticCheck.checks||[]).filter(value=>typeof value==='string')}}:{}),
@@ -855,6 +855,8 @@ router.get("/supplier-settlements/review",requireSuperAdminSettlementReview,rout
 
   const directRows=filters.view==="history"?await prisma.$queryRaw`
     SELECT t."id",t."id" AS "transactionId",t."storeId",t."amount",t."paymentMethod",
+      t."invoiceDocumentNumber",
+      (to_jsonb(t)->>'returnablePackagingOffset')::numeric AS "returnablePackagingOffset",
       t."occurredAt" AS "paidAt",t."occurredAt" AS "createdAt",t."actorName" AS "createdByName",
       t."description" AS "note",t."attachmentFilename",t."attachmentData" IS NOT NULL AS "hasAttachment",
       COALESCE(NULLIF(t."supplierName",''),s."name",'Προμηθευτής') AS "supplierName",
@@ -883,6 +885,11 @@ router.get("/supplier-settlements/review",requireSuperAdminSettlementReview,rout
   const historyRows=filters.view==="history"?[...rows,...directRows].sort((a,b)=>new Date(b.paidAt)-new Date(a.paidAt)).slice(0,500):rows;
   const items=historyRows.map(row=>{
     const amount=Number(row.amount||0),allocations=Array.isArray(row.allocations)?row.allocations:[];
+    if(row.status==="DIRECT"&&Number(row.returnablePackagingOffset)>0){
+      const returnablePackagingOffset=Number(row.returnablePackagingOffset);
+      const invoiceGrossAmount=(Math.round(amount*100)+Math.round(returnablePackagingOffset*100))/100;
+      return {...row,amount,returnablePackagingOffset,invoiceGrossAmount};
+    }
     const allocationTotal=Number(allocations.reduce((sum,item)=>sum+Number(item.amount||0),0).toFixed(2));
     const checks=[];
     if(!row.hasAttachment)checks.push("Δεν υπάρχει αποδεικτικό πληρωμής.");
