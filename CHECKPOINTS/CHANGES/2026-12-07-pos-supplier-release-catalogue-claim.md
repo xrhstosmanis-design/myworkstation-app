@@ -63,6 +63,7 @@ Only the following source, packaging and test paths are claimed:
 | `.dockerignore` | Permit those exact package artifacts only. |
 | `server/test/pos-cash-paper-price-checker-compatibility.test.js` | New pure exact-target, contract, rejection and preservation checks. |
 | `server/test/pos-cash-paper-price-checker-compatibility-postgres.test.js` | New isolated native coverage using the real retained Price Checker schema creators. |
+| `server/test/helpers/pos-cash-paper-compatibility-fixture.js` | New test-only shared fixture, owned by the UI reviewer, reusing the actual enrolled profile for native compatibility and retry suites: `createPosCashPaperCompatibilityFixture(t,{presentTables})` returns `{admin,db,schema,manifest,snapshot,close}`. No production scope; avoids importing a test suite. |
 | `ops/backup/lifecycle/test_worker_reports_only.py` | Prove reports-only worker remains DISABLED before DB/archive/capability access and retains its exact selected manifest. |
 | `server/scripts/ensure-pos-cash-paper-schema.js` | Startup-only bounded whole-transaction `55P03` handling described above. |
 | `server/test/pos-cash-paper-startup-retry.test.js` | New exact retry count, rollback-before-wait, budget, final-failure and non-lock rejection checks. |
