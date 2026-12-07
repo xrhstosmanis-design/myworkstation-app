@@ -1,3 +1,7 @@
+## 07/12/2026 — POS · Πιστωτικό myDATA με MARK
+
+PR #4587. Ο χειριστής αναζητά το MARK στο κατάστημά του και χρησιμοποιεί τον ακριβή αριθμό myDATA στη ροή πιστωτικού. Στο CI 12173 πέρασε το build-and-test, το wholesale LAB σταμάτησε σε Chromium Target.createTarget timeout. Νέο CI μετά την ενσωμάτωση του ενημερωμένου main. Η δοκιμή με χειριστή POS εκκρεμεί. [Checkpoint](CHANGES/2026-12-07-pos-credit-mydata-mark.md).
+
 ## 07/12/2026 — POS Παραγγελίες · δικαιώματα χειριστών · ASSIGNED /root
 
 Μεμονωμένη και μαζική αρχειοθέτηση, προμηθευτής, γραμμές, myDATA, ταμπελάκια, τιμολόγηση και επιμέρους δικαιώματα. LAB NOT TESTED. [Πεδίο και αναθέσεις](CHANGES/2026-12-07-pos-invoice-operator-rights-claim.md).
