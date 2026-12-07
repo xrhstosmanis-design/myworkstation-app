@@ -40,10 +40,10 @@ export async function authorizePosInvoiceSupplier(tx,actor,s,{now=new Date(),doc
       AND w."companyId"=c."companyId" AND w."active" AND (w."baseStoreId"=c."storeId" OR EXISTS (
         SELECT 1 FROM "WorkforceEmployeeStoreAccess" a WHERE a."employeeId"=w."id" AND a."storeId"=c."storeId" AND a."active")))) AS "workforceAllowed"
     FROM "StoreOperatorCredential" c
-    JOIN "Employee" e ON e."id"=c."employeeId" AND e."companyId"=c."companyId"
+    JOIN "Employee" e ON e."id"=c."employeeId"
     JOIN "Store" s ON s."id"=c."storeId" AND s."companyId"=c."companyId"
     JOIN "Company" co ON co."id"=c."companyId"
-    JOIN "StoreOperatorSession" os ON os."id"=$1 AND os."operatorId"=c."id"
+    JOIN "StoreOperatorSession" os ON os."id"=$1 AND os."operatorId"=c."id" AND os."companyId"=c."companyId" AND os."storeId"=c."storeId"
     JOIN "StoreOperatorProfile" p ON p."employeeId"=c."employeeId" AND p."storeId"=c."storeId" AND p."companyId"=c."companyId"
     WHERE c."id"=$2 AND c."employeeId"=$3 AND c."companyId"=$4 AND c."storeId"=$5
     FOR SHARE OF c,e,s,co,os,p`,s.sessionId,s.operatorId,s.employeeId,s.companyId,s.storeId);
