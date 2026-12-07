@@ -2045,3 +2045,7 @@ Owner /root, branch feat/financial-slow-stock-20261201, issue #4414. Explicit ow
 ## 06/12/2026 — Εργασία 1 · Διαδόχου · ετοιμότητα myDATA για Δελτίο Αποστολής
 
 ASSIGNED - feat/diadochou-aade-dispatch-readiness. [Πεδίο ελέγχου και όρια αποδοχής](CHANGES/2026-12-06-diadochou-aade-dispatch-readiness.md).
+
+## 07/12/2026 — Εργασία 1 · Δομημένη προεπισκόπηση πρόχειρης επιστροφής Δ.Α.
+
+ASSIGNED - feat/aade-draft-structured-preparation. [Ακριβές εύρος](CHANGES/2026-12-07-aade-draft-structured-preparation.md).
