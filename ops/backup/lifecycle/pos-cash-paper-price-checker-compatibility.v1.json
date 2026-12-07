@@ -1,0 +1,436 @@
+{
+  "format": "MWS_POS_CASH_PAPER_PRICE_CHECKER_COMPATIBILITY_V1",
+  "profileId": "MONTHLY_INVENTORY_CAPTURE_PROPOSED_V1__AUTOMATIC_EVENT_REPORTS_V1__REPORTS_ONLY_OPERATIONAL_V1__REVIEWED_REPORT_COLUMNS_V1__REVIEWED_REPORT_CHAT_V1__REVIEWED_REPORT_SECURITY_V1__MONTHLY_INVENTORY_SUMMARY_V1__INVOICE_STOCK_EXCLUSION_V1__EXISTING_EFOOD_LAB_V1__WEEKLY_STOCK_ALARM_V1__POS_CASH_PAPERS_V1",
+  "planHash": "439d93e4c83c79d332ea42b65bea8758182b553909812833035a798b9d50c43d",
+  "executionDisabled": true,
+  "presence": "LAZY_KNOWN_SUBSETS",
+  "ownership": "PRESERVED_NON_OWNING",
+  "tables": [
+    {
+      "name": "PriceCheckerBackgroundPrice",
+      "source": "server/src/services/price-checker-background-schema.js",
+      "columns": [
+        [
+          "companyId",
+          "text",
+          true,
+          null
+        ],
+        [
+          "storeId",
+          "text",
+          true,
+          null
+        ],
+        [
+          "barcode",
+          "text",
+          true,
+          null
+        ],
+        [
+          "quotedCents",
+          "integer",
+          false,
+          null
+        ],
+        [
+          "checkedAt",
+          "timestamp with time zone",
+          false,
+          null
+        ],
+        [
+          "dueAt",
+          "timestamp with time zone",
+          true,
+          "now()"
+        ],
+        [
+          "leaseUntil",
+          "timestamp with time zone",
+          false,
+          null
+        ],
+        [
+          "quotedName",
+          "text",
+          false,
+          null
+        ]
+      ],
+      "primaryKey": [
+        "companyId",
+        "storeId",
+        "barcode"
+      ]
+    },
+    {
+      "name": "PriceCheckerCatalogCursor",
+      "source": "server/src/services/price-checker-catalog-watch.js",
+      "columns": [
+        [
+          "companyId",
+          "text",
+          true,
+          null
+        ],
+        [
+          "storeId",
+          "text",
+          true,
+          null
+        ],
+        [
+          "afterBarcode",
+          "text",
+          true,
+          "''::text"
+        ],
+        [
+          "nextAt",
+          "timestamp with time zone",
+          true,
+          "now()"
+        ],
+        [
+          "completedAt",
+          "timestamp with time zone",
+          false,
+          null
+        ],
+        [
+          "leaseId",
+          "uuid",
+          false,
+          null
+        ],
+        [
+          "leaseUntil",
+          "timestamp with time zone",
+          false,
+          null
+        ]
+      ],
+      "primaryKey": [
+        "companyId",
+        "storeId"
+      ]
+    },
+    {
+      "name": "PriceCheckerCatalogPrice",
+      "source": "server/src/services/price-checker-catalog-watch.js",
+      "columns": [
+        [
+          "companyId",
+          "text",
+          true,
+          null
+        ],
+        [
+          "storeId",
+          "text",
+          true,
+          null
+        ],
+        [
+          "barcode",
+          "text",
+          true,
+          null
+        ],
+        [
+          "name",
+          "text",
+          true,
+          null
+        ],
+        [
+          "currentCents",
+          "integer",
+          true,
+          null
+        ],
+        [
+          "previousCents",
+          "integer",
+          false,
+          null
+        ],
+        [
+          "changedAt",
+          "timestamp with time zone",
+          false,
+          null
+        ],
+        [
+          "available",
+          "boolean",
+          true,
+          "true"
+        ]
+      ],
+      "primaryKey": [
+        "companyId",
+        "storeId",
+        "barcode"
+      ],
+      "indexes": [
+        {
+          "name": "PriceCheckerCatalogPrice_changes",
+          "columns": [
+            "companyId",
+            "storeId",
+            "changedAt",
+            "barcode"
+          ],
+          "options": [
+            0,
+            0,
+            3,
+            0
+          ],
+          "predicate": "(\"changedAt\" IS NOT NULL)"
+        }
+      ]
+    },
+    {
+      "name": "PriceCheckerDailyReport",
+      "source": "server/src/services/price-checker-daily-report.js",
+      "columns": [
+        [
+          "companyId",
+          "text",
+          true,
+          null
+        ],
+        [
+          "storeId",
+          "text",
+          true,
+          null
+        ],
+        [
+          "reportDay",
+          "date",
+          true,
+          null
+        ],
+        [
+          "capturedAt",
+          "timestamp with time zone",
+          true,
+          null
+        ],
+        [
+          "snapshot",
+          "jsonb",
+          true,
+          null
+        ]
+      ],
+      "primaryKey": [
+        "companyId",
+        "storeId",
+        "reportDay"
+      ]
+    },
+    {
+      "name": "PriceCheckerFridge",
+      "source": "server/src/services/price-checker-fridges.js",
+      "columns": [
+        [
+          "id",
+          "uuid",
+          true,
+          null
+        ],
+        [
+          "companyId",
+          "text",
+          true,
+          null
+        ],
+        [
+          "storeId",
+          "text",
+          true,
+          null
+        ],
+        [
+          "title",
+          "text",
+          true,
+          null
+        ],
+        [
+          "items",
+          "jsonb",
+          true,
+          null
+        ],
+        [
+          "revision",
+          "integer",
+          true,
+          "1"
+        ],
+        [
+          "updatedAt",
+          "timestamp with time zone",
+          true,
+          "now()"
+        ],
+        [
+          "priceReference",
+          "jsonb",
+          false,
+          null
+        ]
+      ],
+      "primaryKey": [
+        "id"
+      ],
+      "indexes": [
+        {
+          "name": "PriceCheckerFridge_scope_idx",
+          "columns": [
+            "companyId",
+            "storeId",
+            "updatedAt"
+          ],
+          "options": [
+            0,
+            0,
+            0
+          ],
+          "predicate": null
+        }
+      ]
+    },
+    {
+      "name": "PriceCheckerFridgeTransfer",
+      "source": "server/src/services/price-checker-fridges.js",
+      "columns": [
+        [
+          "id",
+          "uuid",
+          true,
+          null
+        ],
+        [
+          "companyId",
+          "text",
+          true,
+          null
+        ],
+        [
+          "storeId",
+          "text",
+          true,
+          null
+        ],
+        [
+          "tokenHash",
+          "text",
+          true,
+          null
+        ],
+        [
+          "expiresAt",
+          "timestamp with time zone",
+          true,
+          null
+        ],
+        [
+          "codes",
+          "jsonb",
+          false,
+          null
+        ]
+      ],
+      "primaryKey": [
+        "id"
+      ],
+      "unique": [
+        {
+          "name": "PriceCheckerFridgeTransfer_tokenHash_key",
+          "columns": [
+            "tokenHash"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "PriceCheckerShelfCheck",
+      "source": "server/src/services/price-checker-shelf.js",
+      "columns": [
+        [
+          "companyId",
+          "text",
+          true,
+          null
+        ],
+        [
+          "storeId",
+          "text",
+          true,
+          null
+        ],
+        [
+          "barcode",
+          "text",
+          true,
+          null
+        ],
+        [
+          "observedCents",
+          "integer",
+          true,
+          null
+        ],
+        [
+          "observedAt",
+          "timestamp with time zone",
+          true,
+          "now()"
+        ],
+        [
+          "observedBy",
+          "text",
+          false,
+          null
+        ],
+        [
+          "printId",
+          "uuid",
+          false,
+          null
+        ],
+        [
+          "printCents",
+          "integer",
+          false,
+          null
+        ],
+        [
+          "printName",
+          "text",
+          false,
+          null
+        ],
+        [
+          "placedAt",
+          "timestamp with time zone",
+          false,
+          null
+        ]
+      ],
+      "primaryKey": [
+        "companyId",
+        "storeId",
+        "barcode"
+      ]
+    }
+  ]
+}

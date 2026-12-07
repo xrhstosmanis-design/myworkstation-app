@@ -1,4 +1,5 @@
 import {POS_CASH_PAPER_PROFILE_SUFFIX,assertPosCashPaperLifecycleProfile,posCashPaperProductionCatalogue,withPosCashPaperProductionCatalogue} from './pos-cash-paper-lifecycle-profile.js';
+import {projectPosCashPaperPriceCheckerCatalogue} from './pos-cash-paper-price-checker-compatibility.js';
 import {inspectWeeklyExistingLabCatalogue} from './weekly-stock-alarm-existing-lab.js';
 import {inspectWeeklyAlarmCatalogue} from './weekly-stock-alarm-catalogue.js';
 import {assertWeeklyStockAlarmProfile,weeklyAlarmDefinition} from './weekly-stock-alarm-profile.js';
@@ -173,6 +174,7 @@ function bindDatabaseReferences(plan,schema,fks){
  plan.databaseReferences=references;
 }
 async function validateDatabase(tx,plan,schema,{allowUninstalled=false}={}){
+ plan=await projectPosCashPaperPriceCheckerCatalogue(tx,plan,schema);
  if(plan.weeklyExistingLabCompatibility)await inspectWeeklyExistingLabCatalogue(tx,schema);
  if(plan.weeklyStockAlarmCompatibility)await inspectWeeklyAlarmCatalogue(tx,schema);
  const reportSecurity=plan.reportSecurityCompatibility?await inspectReportSecurityProfile(tx,schema):null;

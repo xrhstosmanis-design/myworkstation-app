@@ -6,6 +6,7 @@ export const POS_PERMISSIONS=[
   ["inventoryPos","Αποθήκη από POS"],
   ["inventoryMerge","Συγχώνευση διπλοεγγραφών από POS"],
   ["postPurchaseInvoice","Τελική καταχώριση τιμολογίου (PoS)"],
+  ["createInvoiceSupplier","Δημιουργία προμηθευτή από πρόχειρο τιμολογίου (PoS)"],
   ["editInvoiceProductTaxonomy","Αλλαγή κατηγορίας, υποκατηγορίας και τμήματος ΦΠΑ είδους (PoS)"],
   ["editDescription","Επεξεργασία στοιχείων ειδών (PoS)"],
   ["newProduct","Νέο είδος · Πλήρης καρτέλα (PoS)"],

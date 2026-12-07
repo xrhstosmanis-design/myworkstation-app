@@ -4,6 +4,7 @@ import {showSupplierDeposits} from "./supplierDeposits.js";
 import {installMyDataPrintedEconomicsNotice} from "../../lib/mydata-printed-economics-notice.mjs";
 import {installInvoiceLineTaxonomy} from "./invoiceLineTaxonomy.js";
 import {showPurchaseSupplierCorrection} from "./purchaseSupplierCorrection.js";
+import {canAssignPosInvoiceSupplier,showPosPurchaseSupplier,applyPosSupplierToDraft} from "./posPurchaseSupplier.js";
 import {greeceDateTimeToIso,greeceDateInput} from "../../../../shared/greece-time.mjs";
 import {installInvoiceProductMatcher} from "../../invoice-product-matcher.js";
 const allowed=()=>{try{return ["SUPER_ADMIN","OWNER","ADMIN","MANAGER"].includes(JSON.parse(localStorage.getItem("user")||"{}").role)}catch{return false}};
@@ -502,6 +503,21 @@ function showOrder(root,data,assistantSource=null,openAssistant=false){if(!root.
     finally{button.disabled=false}
   });
   m.querySelector("[data-correct-supplier]")?.addEventListener("click",()=>showPurchaseSupplierCorrection({root,parent:m,order:o,suppliers:state.report?.suppliers||[],api,modal,esc,money,refresh,staff:Boolean(posContext?.staffCapabilities),lookup:!posContext?.staffCapabilities||staffCan("invoices.supplier-lookup"),officialLookup:!posContext?.staffCapabilities||staffCan("invoices.supplier-lookup-official"),create:!posContext?.staffCapabilities||staffCan("invoices.supplier-create"),current:()=>posContext===orderContext&&state.storeId===selectedStore}));
+  if(orderContext?.canCreateInvoiceSupplier===true&&!orderContext.staffCapabilities&&canAssignPosInvoiceSupplier(o,orderContext)){
+    const button=document.createElement("button");
+    button.type="button";
+    button.dataset.createInvoiceSupplier="";
+    button.textContent="Προμηθευτής τιμολογίου";
+    m.querySelector(".po-order-toolbar")?.prepend(button);
+    button.addEventListener("click",()=>showPosPurchaseSupplier({root,parent:m,order:o,api,modal,esc,
+      current:()=>posContext===orderContext&&state.storeId===selectedStore&&canAssignPosInvoiceSupplier(o,orderContext),
+      onLinked:result=>{
+        applyPosSupplierToDraft(m,o,result.supplier);
+        const suppliers=state.report?.suppliers;
+        if(Array.isArray(suppliers)&&!suppliers.some(row=>row.id===result.supplier.id))suppliers.push({...result.supplier});
+      }
+    }));
+  }
   m.querySelector("[data-return-to-draft]")?.addEventListener("click",async()=>{try{await api(`/api/purchase-orders/${o.id}`,{method:"PATCH",body:JSON.stringify({status:"NEW",returnForCorrection:true,expectedReopenVersion:Number(o.reopenVersion||0)})});await refresh()}catch(error){alert(error.message)}});
   m.querySelector("[data-archive-invoice]")?.addEventListener("click",async event=>{
     if(!confirm("Αρχειοθέτηση τιμολογίου χωρίς καταχώριση;"))return;
@@ -699,9 +715,9 @@ async function inspectMonthlyOrder(hub,detail){
 
 export function installPurchaseOrdersSuite(){install();if(suiteListenersInstalled)return;suiteListenersInstalled=true;document.addEventListener("purchase-orders:refresh",refreshActiveSuite);document.addEventListener("purchase-orders:open",async event=>{const hub=event.target.closest?.(".commerce-hub")||document.querySelector(".commerce-hub"),button=hub?.querySelector("[data-purchase-orders-launch]");if(!hub||!button||!event.detail?.orderId)return;if(event.detail.monthlyAudit===true){if(event.target.closest?.(".commerce-hub")===hub)await inspectMonthlyOrder(hub,event.detail);return;}const readOnly=event.detail.readOnly===true||event.detail.navigationOnly===true;state.tab="orders";state.storeId=event.detail.storeId||"";state.supplierId="";state.q="";state.status="NEW";state.from="2000-01-01";state.to=today();activate(hub,button,readOnly);const root=hub.querySelector(".purchase-orders-suite");try{await openOrder(root,event.detail.orderId,"",event.detail.assistantSource||null,event.detail.openAssistant===true,readOnly,event.detail.navigationOnly===true?state.storeId:null)}catch(error){notify(root,error.message,true)}});const observer=new MutationObserver(install);observer.observe(document.documentElement,{childList:true,subtree:true})}
 
-export function mountPosPurchaseOrders(root,{request,store,staffCapabilities=null,canEditCompanyProduct=false,canEditCompanyBarcodes=false,canPostInvoice=false,canEditProductTaxonomy=false}){
+export function mountPosPurchaseOrders(root,{request,store,staffCapabilities=null,canEditCompanyProduct=false,canEditCompanyBarcodes=false,canPostInvoice=false,canEditProductTaxonomy=false,canCreateInvoiceSupplier=false}){
  if(posContext)throw new Error("Η οθόνη τιμολογίων είναι ήδη ανοιχτή.");
- const context={request,store,staffCapabilities,canEditCompanyProduct,canEditCompanyBarcodes,canPostInvoice,canEditProductTaxonomy,staffBusy:false,controller:new AbortController()};posContext=context;posClosed=false;
+ const context={request,store,staffCapabilities,canEditCompanyProduct,canEditCompanyBarcodes,canPostInvoice,canEditProductTaxonomy,canCreateInvoiceSupplier,staffBusy:false,controller:new AbortController()};posContext=context;posClosed=false;
  Object.assign(state,{active:true,tab:"orders",storeId:store.id,supplierId:"",q:"",status:"ALL",from:"2000-01-01",to:today(),report:null,proposal:[],loading:false,lastRefresh:null,recovery:null});
  root.classList.add("purchase-orders-suite");root.dataset.posInvoiceWorkspace="1";
  render(root);void loadReport(root);

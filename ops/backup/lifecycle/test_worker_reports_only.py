@@ -2,6 +2,7 @@ import json
 import pathlib
 import tempfile
 import unittest
+from contextlib import ExitStack
 from unittest.mock import patch
 import worker
 import verify_restore
@@ -127,6 +128,66 @@ class ReportsOnlyV4ScheduledProcess(unittest.TestCase):
             result = subprocess.run(['sh', str(script), sys.executable, worker.__file__, str(marker)], env=environment, capture_output=True, text=True)
             self.assertEqual(result.returncode, 0, result.stderr)
             self.assertEqual(json.loads(result.stdout)['state'], 'DISABLED')
+            self.assertEqual(marker.read_text(), 'cleanup')
+
+
+class ReportsOnlyPosCashPaperTarget(unittest.TestCase):
+    PROFILE = 'MONTHLY_INVENTORY_CAPTURE_EVENT_REPORTS_ONLY_V6__EXISTING_EFOOD_LAB_V1__WEEKLY_STOCK_ALARM_V1__POS_CASH_PAPERS_V1'
+    TARGET_HASH = '439d93e4c83c79d332ea42b65bea8758182b553909812833035a798b9d50c43d'
+
+    def document(self):
+        return worker.selected_manifest_document({'MWS_STORE_LIFECYCLE_PROFILE': self.PROFILE})
+
+    def test_exact_target_retains_original_manifest_hash_and_disabled_authority(self):
+        import hashlib
+        document = self.document()
+        self.assertIs(document['executionDisabled'], True)
+        self.assertEqual(hashlib.sha256(verify_restore.compact(document).encode()).hexdigest(), self.TARGET_HASH)
+        predecessor = worker.selected_manifest_document({'MWS_STORE_LIFECYCLE_PROFILE': self.PROFILE.removesuffix('__POS_CASH_PAPERS_V1')})
+        self.assertEqual(hashlib.sha256(verify_restore.compact(predecessor).encode()).hexdigest(), '371d006bfc2bcdc491ef3fdc8d0b4ac68fb6d861520b0f6924a8da1657edc912')
+
+    def test_exact_target_refuses_before_configuration_database_archive_or_capability_access(self):
+        forbidden_configuration = {'DATABASE_URL', 'AWS_REGION', 'S3_BUCKET_NAME', 'S3_ENDPOINT_URL', 'BACKUP_MONITOR_SECRET'}
+
+        class NoRuntimeConfiguration(dict):
+            def get(self, key, default=None):
+                if key in forbidden_configuration:
+                    raise AssertionError('unexpected runtime configuration access')
+                return super().get(key, default)
+
+            def __getitem__(self, key):
+                if key in forbidden_configuration:
+                    raise AssertionError('unexpected runtime configuration access')
+                return super().__getitem__(key)
+
+        document = self.document()
+        before = verify_restore.compact(document)
+        with tempfile.TemporaryDirectory() as directory:
+            filename = pathlib.Path(directory) / 'manifest.json'
+            filename.write_text(before)
+            with ExitStack() as stack:
+                stack.enter_context(patch.object(worker.os, 'environ', NoRuntimeConfiguration(MWS_STORE_LIFECYCLE_PROFILE=self.PROFILE)))
+                blocked = [stack.enter_context(patch.object(worker, name, side_effect=AssertionError('unexpected ' + name)))
+                           for name in ('query', 'run', 's3', 'publish_capability', 'publish_company_read_capability', 'process_company_read', 'verify_archive')]
+                blocked.append(stack.enter_context(patch.object(worker.os, 'umask', side_effect=AssertionError('unexpected worker execution'))))
+                self.assertEqual(worker.process_one(filename, None), {'state':'DISABLED', 'reason':'REPORTS_ONLY_PROFILE'})
+                for operation in blocked:
+                    operation.assert_not_called()
+                with self.assertRaisesRegex(ValueError, 'reports-only'):
+                    verify_restore.verify_archive(None, None, document, None)
+        self.assertEqual(verify_restore.compact(document), before)
+
+    def test_exact_target_cli_exits_success_without_worker_credentials_and_allows_cleanup(self):
+        import subprocess
+        import sys
+        with tempfile.TemporaryDirectory() as directory:
+            script = pathlib.Path(directory) / 'worker_then_cleanup.sh'
+            marker = pathlib.Path(directory) / 'cleanup'
+            script.write_text('set -e\n"$1" "$2"\nprintf cleanup > "$3"\n')
+            result = subprocess.run(['/bin/sh', str(script), sys.executable, worker.__file__, str(marker)],
+                                    env={'MWS_STORE_LIFECYCLE_PROFILE':self.PROFILE}, capture_output=True, text=True)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertEqual(json.loads(result.stdout), {'state':'DISABLED', 'reason':'REPORTS_ONLY_PROFILE'})
             self.assertEqual(marker.read_text(), 'cleanup')
 
 
