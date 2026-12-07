@@ -41,3 +41,27 @@ export function buildPriceCheckerReportCsv(report, storeName, capturedAt) {
   ];
   return "\ufeff" + rows.map(row => row.map(csvCell).join(";")).join("\r\n");
 }
+
+export function buildPriceCheckerDailyEmail(report, storeName, capturedAt) {
+  const clean = value => String(value ?? "").replace(/[\r\n\u2028\u2029]+/g, " ").trim();
+  const name = clean(storeName);
+  const subject = `Price Checker · Ημερήσια αναφορά · ${name}`;
+  const coverage = [
+    ...(report.completedAt === null ? ["Εκκρεμεί ο πρώτος πλήρης έλεγχος του καταλόγου."] : []),
+    ...(report.hasMore ? ["Περιλαμβάνονται οι 50 πιο πρόσφατες αλλαγές καταλόγου."] : [])
+  ];
+  const entries = report.rows.map(row => {
+    const barcode = row.barcode ? ` (${clean(row.barcode)})` : "";
+    const prices = row.previous || row.active
+      ? ` · Τιμή αναφοράς ${row.previous || "—"} · Ενεργή τιμή POS ${row.active || "—"}` : "";
+    return `• ${row.type}: ${clean(row.subject)}${barcode} · ${row.status}${prices}`;
+  });
+  const text = [
+    `Κατάστημα: ${name}`,
+    `Ημερήσιο στιγμιότυπο: ${greeceExportValue(capturedAt)}`,
+    ...coverage,
+    "",
+    ...(entries.length ? entries : ["Δεν βρέθηκαν εκκρεμότητες στα διαθέσιμα στοιχεία."])
+  ].join("\n");
+  return {subject, text};
+}

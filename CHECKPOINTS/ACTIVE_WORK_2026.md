@@ -1,3 +1,7 @@
+## 2026-12-07T19:09+02:00 — #4546 · Προεπισκόπηση ημερήσιου email Price Checker
+
+Το θέμα και το κείμενο προβάλλονται από το αποθηκευμένο ημερήσιο στιγμιότυπο στο BackOffice. Τοπικές δοκιμές, Chromium και build PASS. Η εξουσιοδότηση παραληπτών και η αυτόματη αποστολή εκκρεμούν. [Καταγραφή](CHANGES/2026-12-07-price-checker-email-preview.md).
+
 ## 07/12/2026 — POS · Πιστωτικό myDATA με MARK
 
 PR #4587. Ο χειριστής αναζητά το MARK στο κατάστημά του και χρησιμοποιεί τον ακριβή αριθμό myDATA στη ροή πιστωτικού. Στο CI 12173 πέρασε το build-and-test, το wholesale LAB σταμάτησε σε Chromium Target.createTarget timeout. Νέο CI μετά την ενσωμάτωση του ενημερωμένου main. Η δοκιμή με χειριστή POS εκκρεμεί. [Checkpoint](CHANGES/2026-12-07-pos-credit-mydata-mark.md).
