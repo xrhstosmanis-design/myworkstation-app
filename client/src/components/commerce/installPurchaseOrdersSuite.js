@@ -464,7 +464,9 @@ function showOrder(root,data,assistantSource=null,openAssistant=false){if(!root.
   }
   installInvoiceShelfLabels({modal:m,order:o,api,
     isCurrent:()=>m.isConnected&&root.isConnected&&posContext===orderContext&&state.storeId===selectedStore,
-    mayPrint:posContext?.staffCapabilities?staffCan("products.read")&&staffCan("products.print"):!posContext&&allowed()});
+    mayPrint:orderContext?.staffCapabilities
+      ? staffCan("products.read")&&staffCan("products.print")
+      : orderContext ? orderContext.canPostInvoice===true&&o.status==="INVOICED" : allowed()});
   m.querySelector(".po-order-meta")?.insertAdjacentHTML("afterend",invoiceMarginNoticeHtml(data));
   installMyDataPrintedEconomicsNotice(m,data.mydataPrintedEconomics,{orderId:o.id,storeId:o.storeId});
   const photoInput=m.querySelector("[data-order-photo-files]");

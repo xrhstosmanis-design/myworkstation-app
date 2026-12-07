@@ -18,11 +18,13 @@ export function createPosPurchaseOrderAccess(db=prisma,entitlement=requireStoreM
     return res.status(403).json({error:"Δεν έχεις δικαίωμα «Παραγγελίες» από το BackOffice.",code:"POS_ORDERS_ACCESS_DENIED"});
    for(const requested of [req.query?.storeId,req.body?.storeId])if(requested&&String(requested)!==storeId)
     return res.status(403).json({error:"Η πρόσβαση ισχύει μόνο για το κατάστημά σου.",code:"POS_ORDERS_STORE_DENIED"});
-   const path=String(req.path||"/").replace(/\/$/,"")||"/",method=req.method;
+   const invoiceShelfLabels=req.route?.path==="/api/purchase-orders/:orderId/detail"&&req.query?.shelfLabels==="true";
+   const path=invoiceShelfLabels?"/"+encodeURIComponent(req.params.orderId)+"/detail":String(req.path||"/").replace(/\/$/,"")||"/";
+   const method=req.method;
    const commerce=String(req.baseUrl||"").includes("/commerce/");
    const collection=!commerce&&((path==="/report"&&method==="GET")||(path==="/"&&method==="POST"));
    const match=path.match(/^\/([^/]+)(?:\/(.*))?$/);
-   const tail=match?.[2]||"",orderId=match?.[1];
+   const tail=match?.[2]||"",orderId=invoiceShelfLabels?req.params.orderId:match?.[1];
    const supplierAction=!commerce&&match&&((tail==="issuer-supplier-preview"&&method==="GET")||(tail==="issuer-supplier"&&method==="POST"));
    const orderAction=!commerce&&match&&((!tail&&method==="PATCH")||(tail==="detail"&&method==="GET")||(tail==="reconcile-ocr-total"&&method==="POST")||(["lines","assistant-line-transfer"].includes(tail)&&method==="POST")||(/^lines\/[^/]+$/.test(tail)&&["PATCH","DELETE"].includes(method)));
    const ocrAction=commerce&&match&&((tail==="ocr-lines"&&method==="GET")||(/^ocr-lines\/[^/]+\/(?:search|options|catalog-matches|product-proposal)$/.test(tail)&&method==="GET")||(/^ocr-lines\/[^/]+\/(?:resolve-existing|create-product|confirm-product)$/.test(tail)&&method==="POST")||(/^invoice-assistant\/(?:source|preview)$/.test(tail)&&["GET","POST"].includes(method)));
@@ -32,6 +34,8 @@ export function createPosPurchaseOrderAccess(db=prisma,entitlement=requireStoreM
    if((req.body?.addBarcode||(/\/confirm-product$/.test(tail)&&Boolean(req.body?.barcode))||(/\/create-product$/.test(tail)&&["PROVIDED","GENERATED"].includes(req.body?.barcodeMode)))&&profile.permissions?.addBarcode!==true)
     return res.status(403).json({error:"Δεν έχεις δικαίωμα προσθήκης barcode.",code:"POS_ORDERS_BARCODE_DENIED"});
    const canPostInvoice=profile.permissions?.postPurchaseInvoice===true;
+   if(invoiceShelfLabels&&!canPostInvoice)
+    return res.status(403).json({error:"Δεν έχεις δικαίωμα τελικής καταχώρισης τιμολογίου στο POS."});
    const canEditProductTaxonomy=profile.permissions?.editInvoiceProductTaxonomy===true;
    if(!commerce&&orderAction&&!tail&&method==="PATCH"&&req.body?.status==="INVOICED"&&!canPostInvoice)
     return res.status(403).json({error:"Δεν έχεις δικαίωμα τελικής καταχώρισης τιμολογίου στο POS."});

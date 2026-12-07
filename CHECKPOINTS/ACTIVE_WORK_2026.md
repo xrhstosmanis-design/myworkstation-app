@@ -118,6 +118,10 @@ PR #4582. Υποψήφια αύξηση από 1,2 σε 5 MB για JPEG, PNG κ
 
 /root, ίδια scopes4/5. Verified LIVE4725301 / mainCI12019 όλα5SUCCESS / guard4783 / Render dep-dcamd70jo6nc73bt4rtg. Ήδη υπάρχοντα CREDIT01/02: χωριστά FINAL→INVOICED μία φορά, stock0→1→2 και δύο PURCHASE15:49:34/15:55:50, supplier5,58→6,71→7,84€, MAIN6,90€/3 και controlstock1 αμετάβλητα. NEW1 στο01 και Changed1 στο02, δύο οπτικά σωστά αντίτυπα2€/2,50€, παλιό01 διάβασε φρέσκια2,50€. Scoped UI PASS, όχι φυσικός Zebra/scanner ή γενικό ρόλων/καταστημάτων. Πλοήγηση Παραγγελίες→Προμηθευτές OPEN: αντίθετες κλάσεις απόκρυψης επιβεβαιωμένες, κανονική reload ανακτά· καμία επανάληψη καταχώρισης. Δίσελιδο PDF barcode/ετικετών αποθηκεύτηκε version1. [Μέρος26](CHANGES/2026-12-06-new-ideas-v2-26-label-lab-result.md), [μετρημένη παρτίδα](CHANGES/2026-12-06-new-ideas-v2-25-label-lab-baseline.md). Νεότερη αυτή η καταγραφή για το δοκιμασμένο σκέλος· ιστορικό AWAITING INSTALL παρακάτω δεν είναι τρέχον. Υπόλοιπα επτά εργασιών/άλλοι owners διατηρούνται.
 
+## 06/12/2026 — Ετικέτες από τιμολόγηση POS
+
+/root/labels · [Ανάθεση και κριτήριο LAB](CHANGES/2026-12-06-pos-invoice-label-print.md).
+
 ## 06/12/2026 — Νέες ιδέες ν2 · Barcode PASS / ετικέτες AWAITING INSTALL
 
 /root, ίδια scopes4/5. NEW01 και explicit EXISTING02 στο ίδιο SKU100028984/barcode9906120600025: μία καρτέλα/ένα barcode, retail2€, stock0/κινήσεις0, controlstock1 και MAIN6,90€/count3 αμετάβλητα. Μόνο το συγκεκριμένο UI εύρος έχει PASS. PDF barcode ετοιμάστηκε και αποθηκεύτηκε. Διόρθωση prepared NEW:4539/head5172f1e/fullPRCI12011 όλα5 SUCCESS,7721 tests/7717 PASS/0 FAIL/4 optional SKIP+8 recovery PASS, main4af41144. MainCI12019/4725301 όλα5 SUCCESS. Guard4783 trigger SUCCESS / Render dep-dcamd70jo6nc73bt4rtg LIVE15:45:42, ανεξάρτητο /api/health exact4725301· το12016 superseded/cancelled. [Φρέσκο πριν/παρτίδα](CHANGES/2026-12-06-new-ideas-v2-25-label-lab-baseline.md). Θετική προεπισκόπηση/φυσικός Zebra OPEN. [Μέρος24](CHANGES/2026-12-06-new-ideas-v2-24-label-installation.md),[πριν/μετά barcode](CHANGES/2026-12-06-new-ideas-v2-23-existing-match-baseline.md).

@@ -13,8 +13,8 @@ function fixture({orders=true,posAccess=true,orderStore='A',lineOrder='one',role
   throw Error(sql);
  }};
  const guard=createPosPurchaseOrderAccess(db,(req,res,next)=>{entitlements.push(req.params.storeId);next()});
- const run=async({path='/report',method='GET',query={},body={},tokenType='STORE_OPERATOR',companyId='co',baseUrl='/api/purchase-orders'}={})=>{
-  const req={user:{id:'op',operatorId:'op',storeId:'A',companyId,tokenType,role},path,method,query,body,params:{},baseUrl};
+ const run=async({path='/report',method='GET',query={},body={},tokenType='STORE_OPERATOR',companyId='co',baseUrl='/api/purchase-orders',route,params={}}={})=>{
+  const req={user:{id:'op',operatorId:'op',storeId:'A',companyId,tokenType,role},path,method,query,body,params,baseUrl,route};
   const res={code:200,status(code){this.code=code;return this},json(body){this.body=body;return this}};let next=false,error;
   await guard(req,res,e=>{if(e)error=e;else next=true});if(error)throw error;return {req,res,next};
  };
@@ -98,4 +98,19 @@ test('initial supplier preview and commit require their own explicit current POS
  for(const request of [{path:'/one/supplier-correction-preview'},{path:'/one/supplier-correction',method:'POST'},{path:'/one/issuer-supplier',method:'GET'},{path:'/one/issuer-supplier-preview',method:'POST'},{path:'/one/issuer-supplier',method:'POST',baseUrl:'/api/commerce/purchase-orders'}])assert.equal((await yes.run(request)).res.code,403);
  for(const options of [{orders:false},{posAccess:false},{orderStore:'B'},{reopenVersion:1}])assert.equal((await fixture({...options,permissions:{createInvoiceSupplier:true}}).run(requests[0])).next,false);
  assert.equal((await yes.run({...requests[1],body:{storeId:'B'}})).res.code,403);
+});
+
+test('direct POS invoice label reads require current posting rights and same-store invoice access',async()=>{
+ const request={path:'/api/purchase-orders/one/detail',baseUrl:'',route:{path:'/api/purchase-orders/:orderId/detail'},params:{orderId:'one'},query:{shelfLabels:'true',storeId:'A'}};
+ const granted=fixture({permissions:{postPurchaseInvoice:true}});
+ const allowed=await granted.run({...request,query:{...request.query},params:{...request.params}});
+ assert.equal(allowed.next,true);
+ assert.equal(allowed.req.posPurchaseOrderAccess.canPostInvoice,true);
+ assert.deepEqual(granted.entitlements,['A']);
+ assert.equal((await fixture().run(request)).res.code,403);
+ assert.equal((await fixture({posAccess:false,permissions:{postPurchaseInvoice:true}}).run(request)).res.code,403);
+ assert.equal((await fixture({orderStore:'B',permissions:{postPurchaseInvoice:true}}).run(request)).res.code,404);
+ assert.equal((await granted.run({...request,query:{shelfLabels:'true',storeId:'B'}})).res.code,403);
+ granted.revoke();
+ assert.equal((await granted.run(request)).res.code,403);
 });
