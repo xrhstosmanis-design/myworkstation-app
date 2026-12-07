@@ -1,4 +1,4 @@
-export function showPurchaseSupplierCorrection({root,parent,order,suppliers,api,modal,esc,money,refresh,current,staff=false,lookup=true,officialLookup=false,create=true}){
+export function showPurchaseSupplierCorrection({root,parent,order,suppliers,api,modal,esc,money,refresh,current,staff=false,lookup=true,officialLookup=false,create=true,posOperator=false}){
  const valid=()=>root.isConnected&&parent.isConnected&&current();
  if(!valid()||parent.dataset.supplierCorrectionBusy)return;
  parent.dataset.supplierCorrectionBusy='1';
@@ -66,7 +66,11 @@ export function showPurchaseSupplierCorrection({root,parent,order,suppliers,api,
   updateOfficial();
   officialResult.textContent='Έλεγχος ΑΦΜ στην ΑΑΔΕ…';
   try{
-   const result=await api(`/api/commerce/vat-lookup?storeId=${encodeURIComponent(order.storeId)}&taxId=${encodeURIComponent(taxId)}&official=1`);
+   const storeId=encodeURIComponent(order.storeId);
+   const endpoint=posOperator
+    ? `/api/purchase-orders/${encodeURIComponent(order.id)}/supplier-correction-preview?storeId=${storeId}&supplierId=${encodeURIComponent(select.value)}&official=1`
+    : `/api/commerce/vat-lookup?storeId=${storeId}&taxId=${encodeURIComponent(taxId)}&official=1`;
+   const result=await api(endpoint);
    if(alive()&&request===officialGeneration)officialResult.textContent=[result.name,result.address].filter(Boolean).join(' · ');
   }catch(e){if(alive()&&request===officialGeneration)officialResult.textContent=e.message}
   finally{officialPending=false;if(alive())updateOfficial()}

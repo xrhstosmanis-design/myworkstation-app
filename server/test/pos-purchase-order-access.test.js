@@ -114,3 +114,58 @@ test('direct POS invoice label reads require current posting rights and same-sto
  granted.revoke();
  assert.equal((await granted.run(request)).res.code,403);
 });
+
+test('POS supplier correction requires its own live grant within the order store',async()=>{
+ const preview={path:'/one/supplier-correction-preview',query:{storeId:'A',supplierId:'target'}};
+ const commit={path:'/one/supplier-correction',method:'POST',body:{storeId:'A',supplierId:'target'}};
+ for(const request of [preview,commit]){
+  const granted=fixture({permissions:{correctInvoiceSupplier:true}});
+  assert.equal((await granted.run(request)).next,true);
+  granted.revoke();
+  assert.equal((await granted.run(request)).res.code,403);
+  assert.equal((await fixture({permissions:{createInvoiceSupplier:true}}).run(request)).res.body.code,'POS_INVOICE_SUPPLIER_CORRECTION_DENIED');
+  assert.equal((await fixture({permissions:{correctInvoiceSupplier:true},orderStore:'B'}).run(request)).res.code,404);
+  assert.equal((await fixture({permissions:{correctInvoiceSupplier:true},reopenVersion:1}).run(request)).res.body.code,'POS_ORDERS_REOPEN_DENIED');
+ }
+});
+test('draft archive requires its explicit POS permission and a same-store draft',async()=>{
+ const request={path:'/one/archive',method:'POST',body:{storeId:'A'}};
+ for(const permissions of [{},{postPurchaseInvoice:true},{archivePurchaseInvoiceDraft:'true'}]){
+  assert.equal((await fixture({permissions,role:'MANAGER'}).run(request)).res.body.code,'POS_INVOICE_ARCHIVE_DENIED');
+ }
+ const permissions={archivePurchaseInvoiceDraft:true};
+ const f=fixture({permissions});
+ assert.equal((await f.run(request)).req.posPurchaseOrderAccess.canArchivePurchaseInvoiceDraft,true);
+ assert.equal((await f.run({path:'/one/archive',method:'GET'})).res.code,403);
+ assert.equal((await f.run({...request,baseUrl:'/api/commerce/purchase-orders'})).res.code,403);
+ assert.equal((await f.run({...request,body:{storeId:'B'}})).res.code,403);
+ assert.equal((await fixture({permissions,orderStore:'B'}).run(request)).res.code,404);
+ assert.equal((await fixture({permissions,reopenVersion:1}).run(request)).res.body.code,'POS_ORDERS_REOPEN_DENIED');
+ permissions.archivePurchaseInvoiceDraft=false;
+ assert.equal((await f.run(request)).res.body.code,'POS_INVOICE_ARCHIVE_DENIED');
+});
+
+test('POS order catalog search requires same-store order and live Orders grant',async()=>{
+ const search={path:'/one/catalog-matches',baseUrl:'/api/commerce/purchase-orders',method:'GET',query:{q:'coffee'}};
+ const granted=fixture();
+ assert.equal((await granted.run(search)).next,true);
+ assert.equal((await fixture({orderStore:'B'}).run(search)).res.code,404);
+ assert.equal((await fixture({reopenVersion:1}).run(search)).res.code,403);
+ assert.equal((await granted.run({...search,method:'POST'})).res.code,403);
+ granted.revoke();
+ assert.equal((await granted.run(search)).res.code,403);
+});
+
+test('POS myDATA prefill grants only the mounted action on a current same-store order',async()=>{
+ const route={path:'/documents/mydata/orders/:orderId/prefill'};
+ const request={path:'/documents/mydata/orders/one/prefill',baseUrl:'/api/commerce',route,params:{orderId:'one'},method:'POST',body:{storeId:'A'}};
+ const granted=fixture();
+ assert.equal((await granted.run({...request,params:{...request.params}})).next,true);
+ assert.equal((await granted.run({...request,route:undefined})).res.code,403);
+ assert.equal((await granted.run({...request,method:'GET'})).res.code,403);
+ assert.equal((await granted.run({...request,body:{storeId:'B'}})).res.code,403);
+ assert.equal((await fixture({orderStore:'B'}).run(request)).res.code,404);
+ assert.equal((await fixture({reopenVersion:1}).run(request)).res.code,403);
+ granted.revoke();
+ assert.equal((await granted.run(request)).res.code,403);
+});
