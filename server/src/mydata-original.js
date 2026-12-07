@@ -462,7 +462,7 @@ async function attachReviewDraft(tx,row,companyId,storeId,inboxId,userId,enabled
 
 // For delegated prefill, the source is already attached to the specific
 // draft. Never invoke the download, draft creation or reconciliation paths.
-export async function prefillStoredMyDataDraft(db,{companyId,storeId,orderId,actorId},verify){
+export async function prefillStoredMyDataDraft(db,{companyId,storeId,orderId,actorId,operatorId=null},verify){
   return db.$transaction(async tx=>{
     await verify(tx);
     await lockInvoiceStore(tx,companyId,storeId);
@@ -491,7 +491,7 @@ export async function prefillStoredMyDataDraft(db,{companyId,storeId,orderId,act
     if(!filled)return {lineCount};
     const details=JSON.stringify({orderId,documentId:row.sourceDocumentId,inboxId:row.inboxId,lineCount});
     await tx.$executeRaw`INSERT INTO "StoreOperatorAudit" ("id","companyId","storeId","operatorId","actorId","eventType","details")
-      VALUES (${crypto.randomUUID()},${companyId},${storeId},NULL,${actorId},'PURCHASE_MYDATA_PREFILLED',${details}::jsonb)`;
+      VALUES (${crypto.randomUUID()},${companyId},${storeId},${operatorId},${actorId},'PURCHASE_MYDATA_PREFILLED',${details}::jsonb)`;
     return {lineCount};
   },{timeout:30000});
 }
