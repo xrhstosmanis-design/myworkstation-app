@@ -22,6 +22,7 @@ export const automaticReportConfigurationSchema=z.object({
   dailySendTime:sendTimeSchema.optional(),
   deliverySchedules:z.object({
     cashDaily:deliveryScheduleSchema.optional(),
+    priceCheckerDaily:z.object({enabled:z.boolean()}).strict().optional(),
     cashWeekly:deliveryScheduleSchema.optional(),
     cashMonthly:deliveryScheduleSchema.extend({includeTurnover:z.boolean().optional()}).optional(),
     supplierMonthly:deliveryScheduleSchema.optional(),

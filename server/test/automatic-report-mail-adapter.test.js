@@ -1,3 +1,5 @@
+import {buildPriceCheckerDailyMailPayload} from "../src/services/price-checker-daily-mail.js";
+import {PRICE_CHECKER_DAILY_REPORT} from "../src/services/automatic-report-kinds.js";
 import {readMonthlyNegativeMarginSupplement} from '../src/services/negative-margin-monthly.js';
 import {readMonthlyConsumptionSupplement} from '../src/services/consumption-monthly-report.js';
 import {summarizeDailyTurnover} from "../src/services/daily-turnover-summary.js";
@@ -233,4 +235,39 @@ test('monthly negative margin is frozen into existing scoped email and tampering
  assert.equal((await h.adapter.attempt(f.args)).outcome,'ACCEPTED');assert.equal(h.calls.filter(c=>c.kind==='send').length,1);assert.match(h.calls.find(c=>c.kind==='send').args[0].text,/Negative fixture/);
  const changed=wire(f.args),body=JSON.parse(changed.payload.body);body.negativeMarginMonthly.storeId='foreign';changed.payload.body=JSON.stringify(body);changed.payload.byteLength=Buffer.byteLength(changed.payload.body);changed.payload.payloadFingerprint=digest(changed.payload.body);
  const denied=harness(f);await assert.rejects(denied.adapter.attempt(changed),{code:'INVALID_MAIL_ATTEMPT'});assert.deepEqual(denied.calls,[]);await assert.rejects(fixture('DAILY',false,undefined,false,true));
+});
+
+test("Price Checker payload dispatches the same daily preview to exactly one authorized synthetic recipient", async () => {
+  const cash = await fixture();
+  const scope = {companyId: "c", storeId: "s"};
+  const snapshot = {...scope, capturedAt:"2026-12-07T06:00:57.000Z", reportDay:"2026-12-07", snapshot:{
+    checks:[{name:"Νερό",barcode:"5201222667919",status:"REVIEW",observedCents:150}],
+    catalog:{changes:[],completedAt:null},fridges:[]
+  }};
+  const settings = {...scope, storeName:"Εργαστήριο", settingsVersion:7};
+  const payload = buildPriceCheckerDailyMailPayload(snapshot, settings);
+  const now = "2026-12-07T06:01:00.000Z";
+  const input = {
+    ...cash.started.input, reportType:PRICE_CHECKER_DAILY_REPORT, periodFrom:payload.period.from, periodTo:payload.period.to,
+    snapshot:{...cash.started.input.snapshot, sourceFingerprint:payload.sourceFingerprint, payloadFingerprint:payload.payloadFingerprint}
+  };
+  const current = {...cash.current, ...input, checkedAt:now};
+  const pending = createDeliverySlot(input,{now,current});
+  const claimed = claimDelivery(pending,{expectedVersion:1,token:"attempt-one",now,leaseMs:60000});
+  const started = startDelivery(claimed,{expectedVersion:2,token:"attempt-one",now,current});
+  const args = {scope:{...scope,slotId:started.slotId},expectedVersion:2,token:"attempt-one",now,payload};
+  const h = harness({started});
+  assert.equal((await h.adapter.attempt(args)).outcome,"ACCEPTED");
+  const outbound = h.calls[1].args[0];
+  assert.equal(outbound.to,recipient);
+  assert.match(outbound.subject,/Price Checker.*Εργαστήριο/);
+  assert.match(outbound.text,/08:00:57/);
+  assert.match(outbound.text,/Νερό \(5201222667919\)/);
+  const cashInput = {...input, reportType:"CASH"};
+  assert.notEqual(started.slotId, createDeliverySlot(cashInput,{now,current:{...current,reportType:"CASH"}}).slotId);
+  assert.throws(()=>buildPriceCheckerDailyMailPayload({...snapshot,storeId:"other"},settings),/scope mismatch/);
+  assert.throws(()=>buildPriceCheckerDailyMailPayload({...snapshot,capturedAt:"2026-12-07T05:59:59.000Z"},settings),/predates/);
+  const rejected = harness({started},{start:async()=>cash.started});
+  assert.equal((await rejected.adapter.attempt(args)).reason,"START_RECEIPT_INVALID");
+  assert.deepEqual(rejected.calls.map(call=>call.kind),["start"]);
 });

@@ -15,7 +15,11 @@ test('mounted dispatch controls separate mailbox verification, consent and grant
  const root=createRoot(document.getElementById('root')),calls=[];
  const recipient={recipientId:'r',email:'recipient@example.test',version:1,verifiedAt:null,revokedAt:null};
  let consent=null,grant=null,lateLoad,holdLoad=false;
- const snapshot=path=>({schemaReady:true,activation:{enabled:false,notBefore:'2026-10-23T05:00:00.000Z'},policy:null,grant,recipients:path.includes('/stores/B/')?[]:[{recipient:{...recipient},consent}]});
+ let includeRevoked=false;
+ const snapshot=path=>({schemaReady:true,activation:{enabled:false,notBefore:'2026-10-23T05:00:00.000Z'},policy:null,grant,recipients:path.includes('/stores/B/')?[]:[
+  {recipient:{...recipient},consent},
+  ...(includeRevoked?[{recipient:{recipientId:'revoked',email:'revoked@example.test',revokedAt:'2026-10-21T12:00:00.000Z'}}]:[])
+ ]});
  const request=async(path,options={})=>{
   calls.push({path,...options});
   if(!options.method){const result=snapshot(path);if(holdLoad&&path.includes('/stores/A/'))return new Promise(resolve=>{lateLoad=()=>resolve(result)});return result}
@@ -51,6 +55,19 @@ test('mounted dispatch controls separate mailbox verification, consent and grant
   holdLoad=true;await act(async()=>button('Ανανέωση κατάστασης αποστολών').click());assert.ok(lateLoad);
   await render('B');assert.doesNotMatch(document.body.textContent,/recipient@example.test/);
   await act(async()=>lateLoad());assert.doesNotMatch(document.body.textContent,/recipient@example.test/,'old A load cannot populate B');
+  holdLoad=false;includeRevoked=true;
+  const writes=calls.filter(call=>call.method).length;
+  await render('A');
+  await act(async()=>button('Ημερήσια αναφορά Price Checker').click());
+  const priceRecipients=document.querySelector('[aria-label="Δηλωμένοι παραλήπτες Price Checker"]');
+  assert.match(priceRecipients.textContent,/recipient@example.test/);
+  assert.doesNotMatch(priceRecipients.textContent,/revoked@example.test/);
+  assert.equal(calls.at(-1).path,'/api/platform/companies/c/stores/A/report-dispatch');
+  await render('B');
+  await act(async()=>button('Ημερήσια αναφορά Price Checker').click());
+  assert.doesNotMatch(document.body.textContent,/recipient@example.test/);
+  assert.equal(calls.at(-1).path,'/api/platform/companies/c/stores/B/report-dispatch');
+  assert.equal(calls.filter(call=>call.method).length,writes,'viewing the roster cannot start dispatch');
   assert.equal(dom.window.localStorage.length,0);assert.equal(dom.window.sessionStorage.length,0);
  }finally{await act(async()=>root.unmount());dom.window.close();for(const [k,d]of previous)d?Object.defineProperty(globalThis,k,d):delete globalThis[k]}
 });

@@ -30,6 +30,7 @@ function DeliveryHistory({history}){
       : row.type==='INVENTORY_RESULT' ? ['Αποτελέσματα απογραφής',row.eventId].filter(Boolean).join(' · ')
       : row.type==='PROMOTION_RESULT' ? ['Αποτελέσματα προσφοράς',row.eventId].filter(Boolean).join(' · ')
       : row.type==='MONTHLY_INVENTORY_SUMMARY' ? 'Μηνιαία σύνοψη απογραφής'
+      : row.type==='PRICE_CHECKER_DAILY' ? 'Ημερήσια αναφορά Price Checker'
       : row.type==='SUPPLIER_COMPARISON' ? 'Μηνιαία σύγκριση προμηθευτών'
       : [frequencies.find(([value])=>value===row.frequency)?.[1],'αναφορά ταμείου'].filter(Boolean).join(' ')}</td>
      <td>{deliveryStatus[row.status]||'Άγνωστη κατάσταση'}{deliveryFailure[row.failure]&&<div>{deliveryFailure[row.failure]}</div>}</td>
@@ -49,6 +50,7 @@ function ReportDispatchManager(props){
  const supplier=type==='SUPPLIER_COMPARISON';
  const invoice=type==='INVOICE_STOCK_EXCLUSION';
  const monthlyInventory=type==='MONTHLY_INVENTORY_SUMMARY';
+ const priceChecker=type==='PRICE_CHECKER_DAILY';
  return <>
   <div role="group" aria-label="Τύπος αυτόματης αναφοράς">
    <button type="button" aria-pressed={type==='CASH'} onClick={()=>setType('CASH')}>Αναφορές ταμείου</button>
@@ -57,13 +59,14 @@ function ReportDispatchManager(props){
    <button type="button" aria-pressed={type==='INVENTORY_RESULT'} onClick={()=>setType('INVENTORY_RESULT')}>Αποτελέσματα απογραφής</button>
    <button type="button" aria-pressed={invoice} onClick={()=>setType('INVOICE_STOCK_EXCLUSION')}>Γραμμές τιμολογίων εκτός αποθήκης</button>
    <button type="button" aria-pressed={monthlyInventory} onClick={()=>setType('MONTHLY_INVENTORY_SUMMARY')}>Μηνιαία σύνοψη απογραφής</button>
+   <button type="button" aria-pressed={priceChecker} onClick={()=>setType('PRICE_CHECKER_DAILY')}>Ημερήσια αναφορά Price Checker</button>
   </div>
   <ReportEventInstallationManager {...props}/>
-  <ReportDispatchSettings key={type} monthlyInventory={monthlyInventory} supplier={supplier} invoice={invoice} event={invoice||['PROMOTION_RESULT','INVENTORY_RESULT'].includes(type)} inventory={type==='INVENTORY_RESULT'} {...props}/>
+  <ReportDispatchSettings key={type} priceChecker={priceChecker} monthlyInventory={monthlyInventory} supplier={supplier} invoice={invoice} event={invoice||['PROMOTION_RESULT','INVENTORY_RESULT'].includes(type)} inventory={type==='INVENTORY_RESULT'} {...props}/>
  </>;
 }
 
-function ReportDispatchSettings({company,store,request,supplier=false,event=false,inventory=false,monthlyInventory=false,invoice=false}){
+function ReportDispatchSettings({company,store,request,supplier=false,event=false,inventory=false,monthlyInventory=false,invoice=false,priceChecker=false}){
  const scoped=supplier||event||monthlyInventory;
  const initialFrequencies=event?['EVENT']:(supplier||monthlyInventory)?['MONTHLY']:['DAILY'];
  const scope=`${company.id}:${store.id}`,current=useRef(scope),sequence=useRef(0);
@@ -98,6 +101,17 @@ function ReportDispatchSettings({company,store,request,supplier=false,event=fals
   expectedAuthorizationRevision:entry?.consent?.revision||0,expectedGrantRevision:grant?.revision||0,expectedPolicyRevision:policy?.revision||0,
   allowedFrequencies:selected,explicitAuthorization:true
  },r=>r.externalActivationEnabled?'Ο παραλήπτης εγκρίθηκε. Η αυτόματη αποστολή ενεργοποιήθηκε για επιλέξιμες περιόδους. Δεν στάλθηκε πρόσκληση.':'Η έγκριση και οι περίοδοι αποθηκεύτηκαν. Η κεντρική αποστολή είναι κλειστή. Δεν στάλθηκε πρόσκληση.');
+ if(priceChecker)return <section aria-label="Δηλωμένοι παραλήπτες Price Checker">
+  <h3>Δηλωμένοι παραλήπτες · {store.name}</h3>
+  <p>Η ημερήσια αναφορά χρησιμοποιεί τους ενεργούς παραλήπτες του καταστήματος με δικαίωμα ημερήσιας αποστολής.</p>
+  {busy&&<p role="status">Ανάγνωση παραληπτών…</p>}
+  {error&&<p role="alert">{error}</p>}
+  {!busy&&!error&&storeData?.schemaReady===false&&<p>Η λίστα παραληπτών δεν είναι διαθέσιμη για αυτό το κατάστημα.</p>}
+  {!busy&&!error&&storeData?.schemaReady===true&&(activeRecipients.length
+   ? <ul>{activeRecipients.map(({recipient})=><li key={recipient.recipientId}>{recipient.email}</li>)}</ul>
+   : <p>Δεν υπάρχουν ενεργοί δηλωμένοι παραλήπτες για αυτό το κατάστημα.</p>)}
+  <button type="button" disabled={busy} onClick={load}>Ανανέωση παραληπτών</button>
+ </section>;
  return <section className="report-settings-dispatch" aria-label="Αυτόματες αποστολές αναφορών" style={{borderTop:'1px solid #cbd5e1',marginTop:20,paddingTop:16}}>
   <h3>{invoice?'Γραμμές τιμολογίων εκτός αποθήκης':monthlyInventory?'Μηνιαία σύνοψη απογραφής':inventory?'Αποτελέσματα απογραφής':event?'Αποτελέσματα προσφορών':supplier?'Μηνιαία σύγκριση προμηθευτών':'Αυτόματες αποστολές'}</h3>
   <p>Κατάστημα: <strong>{store.name}</strong>. Οι αναφορές είναι προσωρινές· δεν αποτελούν οικονομική πιστοποίηση ή χρέωση εργαζομένου.</p>

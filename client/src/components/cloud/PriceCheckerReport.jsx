@@ -1,6 +1,6 @@
 import React, {useEffect, useRef, useState} from "react";
 import {greeceDateInput, greeceExportValue} from "../../../../shared/greece-time.mjs";
-import {buildPriceCheckerReport, buildPriceCheckerReportCsv, priceCheckerReportCells, priceCheckerReportColumns} from "./price-checker-report.mjs";
+import {buildPriceCheckerDailyEmail, buildPriceCheckerReport, buildPriceCheckerReportCsv, priceCheckerReportCells, priceCheckerReportColumns} from "../../../../shared/price-checker-report.mjs";
 
 export default function PriceCheckerReport({api, store}) {
   const [snapshot, setSnapshot] = useState(null);
@@ -55,6 +55,10 @@ export default function PriceCheckerReport({api, store}) {
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
 
+  const email = snapshot?.reportDay
+    ? buildPriceCheckerDailyEmail(snapshot.report, store.name, snapshot.capturedAt)
+    : null;
+
   return <details>
     <summary>Αναφορά εκκρεμοτήτων Price Checker</summary>
     <button type="button" disabled={busy} onClick={() => load()}>{busy ? "Φόρτωση…" : "Ενημέρωση αναφοράς"}</button>{" "}
@@ -64,6 +68,11 @@ export default function PriceCheckerReport({api, store}) {
     {note && <p role="status">{note}</p>}
     {snapshot && <>
       <p>{snapshot.reportDay ? "Ημερήσιο στιγμιότυπο" : "Τρέχουσα αναφορά"} · {greeceExportValue(snapshot.capturedAt)}</p>
+      {email && <details key={snapshot.reportDay}>
+        <summary>Προεπισκόπηση ημερήσιου email</summary>
+        <p><strong>Θέμα</strong> {email.subject}</p>
+        <p style={{whiteSpace: "pre-wrap", overflowWrap: "anywhere"}}>{email.text}</p>
+      </details>}
       {snapshot.report.completedAt === null && <p>Ο πρώτος πλήρης κύκλος ελέγχου του καταλόγου εκκρεμεί.</p>}
       {snapshot.report.hasMore && <p>Περιλαμβάνονται οι 50 πιο πρόσφατες αλλαγές καταλόγου.</p>}
       {snapshot.report.rows.length === 0 ? <p>Δεν βρέθηκαν εκκρεμότητες στα διαθέσιμα στοιχεία.</p> :

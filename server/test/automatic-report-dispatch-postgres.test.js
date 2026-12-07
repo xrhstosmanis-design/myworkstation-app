@@ -1,3 +1,5 @@
+import {PRICE_CHECKER_DAILY_REPORT} from "../src/services/automatic-report-kinds.js";
+import {createAutomaticReportScheduler} from "../src/services/automatic-report-scheduler.js";
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {randomBytes} from 'node:crypto';
@@ -108,6 +110,46 @@ async function runAutomaticReportDispatchRegression(a,b,subtest){
  await subtest('principal sessionVersion and source changes after prepare cannot reuse old permission or payload',async()=>{
   await attemptPrepared(()=>a.$executeRawUnsafe('UPDATE "User" SET "sessionVersion"=2'));await a.$executeRawUnsafe('UPDATE "User" SET "sessionVersion"=1');await clean();
   await attemptPrepared(()=>a.$executeRawUnsafe('UPDATE "CashShiftSession" SET "variance"=-99 WHERE "id"=\'shift0\''));await a.$executeRawUnsafe('UPDATE "CashShiftSession" SET "variance"=0 WHERE "id"=\'shift0\'');await clean();
+ });
+ await subtest('Price Checker scheduler uses current same-store subscribed recipients and one delivery identity per day',async()=>{
+  await a.$executeRawUnsafe(`CREATE TABLE "PriceCheckerDailyReport" ("companyId" text,"storeId" text,"reportDay" date,"capturedAt" timestamptz,"snapshot" jsonb,PRIMARY KEY ("companyId","storeId","reportDay"))`);
+  await a.$executeRawUnsafe(`INSERT INTO "CompanyModule" VALUES('c','PRICE_CHECKER',true,NULL,NULL)`);
+  const snapshot={checks:[],catalog:{completedAt:null,changes:[],hasMore:false},fridges:[]};
+  const add=day=>a.$executeRaw`INSERT INTO "PriceCheckerDailyReport" VALUES('c','s',${day}::date,${new Date(day+'T05:00:00Z')},${JSON.stringify(snapshot)}::jsonb)`;
+  const setSchedule=enabled=>a.$executeRaw`UPDATE "AutomaticReportSettings" SET "configurationJson"=${JSON.stringify({...configuration,deliverySchedules:{priceCheckerDaily:{enabled}}})}::jsonb WHERE "storeId"='s'`;
+  let clock=NOW;
+  const messages=[];
+  const dispatcher=createAutomaticReportDispatcher({...dependencies,reportType:PRICE_CHECKER_DAILY_REPORT,clock:()=>clock,sendMail:async message=>{
+   messages.push(message);
+   return {messageId:'synthetic-price-checker-id',accepted:[message.to],rejected:[]};
+  }});
+  const scheduler=createAutomaticReportScheduler({db:a,dispatcher,reportType:PRICE_CHECKER_DAILY_REPORT,clock:()=>clock,
+   activationProvider:()=>activation,work:{track:task=>task,onStop(){}}});
+  await add('2026-10-21');
+  await add('2026-10-22');
+  assert.equal((await dispatcher.dispatch(scope)).attempted,0,'store must opt in');
+  await setSchedule(true);
+  clock='2026-10-22T04:59:59.000Z';
+  assert.equal((await dispatcher.dispatch(scope)).attempted,0,'before Athens 08:00');
+  clock=NOW;
+  await a.$executeRawUnsafe('UPDATE "AutomaticReportRecipientConsent" SET "active"=false');
+  assert.equal((await dispatcher.dispatch(scope)).attempted,0,'revoked daily authority');
+  await a.$executeRawUnsafe('UPDATE "AutomaticReportRecipientConsent" SET "active"=true');
+  await a.$executeRawUnsafe(`INSERT INTO "AutomaticReportRecipient" ("recipientId","companyId","storeId","email","createdBy","createdAt","updatedBy","updatedAt") VALUES('foreign','other','control','foreign@example.invalid','sa',NOW(),'sa',NOW())`);
+  assert.equal((await scheduler.sweep()).attempted,1);
+  assert.equal(messages.length,1);
+  assert.equal(messages[0].to,'recipient@example.invalid');
+  assert.match(messages[0].subject,/Price Checker.*Synthetic/);
+  assert.match(messages[0].text,/2026-10-22 08:00:00/);
+  assert.equal((await scheduler.sweep()).attempted,0);
+  assert.equal((await scheduler.sweep()).attempted,0,'durable slot prevents resend');
+  assert.equal(messages.length,1);
+  const [delivery]=await a.$queryRaw`SELECT "record"->'input'->>'reportType' AS type FROM "AutomaticReportDeliverySlot"`;
+  assert.equal(delivery.type,PRICE_CHECKER_DAILY_REPORT);
+  clock='2026-10-23T12:00:00.000Z';
+  assert.equal((await dispatcher.dispatch(scope)).attempted,0,'never falls back to yesterday’s report');
+  await clean();
+  await setSchedule(false);
  });
  await subtest('external epoch restore barrier and missing enrolled fence fail closed, unchanged control store',async()=>{
   activation={...control,epoch:'22222222-2222-4222-8222-222222222222'};assert.equal((await d.dispatch(scope)).status,'HOLD');assert.equal(sends,0);activation=control;
