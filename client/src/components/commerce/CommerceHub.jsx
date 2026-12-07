@@ -1,3 +1,4 @@
+import CashPosPaperReport from '../cloud/CashPosPaperReport.jsx';
 import EasExitHistory from "../store/EasExitAlerts.jsx";
 import NetlinkPaidRecoveryWorkspace from './NetlinkPaidRecoveryWorkspace.jsx';
 import React,{useEffect,useMemo,useRef,useState} from "react";
@@ -252,6 +253,7 @@ export default function CommerceHub({api,stores=[],activeStoreId="",initialTab="
         <button disabled={!active.has("CONNECTOR_RBS")} className={`${tab==="observer"?"active":""} ${!active.has("CONNECTOR_RBS")?"locked":""}`} onClick={()=>setTab("observer")}><RadioTower/> RBS Observer</button>
         {activeStoreId&&<button type="button" className={tab==="easAlarms"?"active":""} onClick={()=>setTab("easAlarms")}>Συναγερμοί εξόδου</button>}
         <button disabled={!active.has("VIDEO_EVENTS")} className={`${tab==="video"?"active":""} ${!active.has("VIDEO_EVENTS")?"locked":""}`} onClick={()=>setTab("video")}><Camera/> Κάμερες / Video Audit</button>
+        <button type="button" className={tab==="cashPhotos"?"active":""} onClick={()=>setTab("cashPhotos")}><Camera/> Φωτογραφίες χειρογράφων</button>
       </div>
       {tab==="monthlyInventoryCapture"?<p aria-label="Επιλεγμένο κατάστημα εξουσιοδότησης">Κατάστημα: <strong>{stores.find(store=>store.id===activeStoreId)?.name||stores.find(store=>store.id===activeStoreId)?.id||"Καμία έγκυρη επιλογή"}</strong></p>:<label>Κατάστημα <select value={tab==="ownerAssistant"?assistantStoreId:storeId} onChange={e=>{setStoreId(e.target.value);setAssistantStoreId(e.target.value)}}>{tab==="ownerAssistant"&&<option value="">Επίλεξε κατάστημα</option>}{stores.map(s=><option key={s.id} value={s.id}>{s.name}</option>)}</select></label>}
       {error&&<div className="commerce-error">{error}</div>}{message&&<div className="commerce-success">{message}</div>}
@@ -259,6 +261,9 @@ export default function CommerceHub({api,stores=[],activeStoreId="",initialTab="
 
     {tab==="modules"&&<section className="commerce-status-grid commerce-reference-modules">{statusModules.map(module=>{const visual=moduleVisuals[module.key]||{tone:"blue",icon:"◆",subtitle:module.description};return <article key={module.key} className={`commerce-status-card commerce-reference-card tone-${visual.tone} ${module.active?"active":""} ${!module.commercialReady?"locked":""}`}><span className="commerce-reference-icon" aria-hidden="true">{visual.icon}</span><div className="commerce-reference-copy"><b>{module.name}</b><p>{visual.subtitle||module.description}</p></div><span className="commerce-reference-arrow" aria-hidden="true"><ChevronRight/></span><em>{module.active?"ΕΝΕΡΓΟ":module.commercialReady?"ΔΙΑΘΕΣΙΜΟ":"ΚΛΕΙΔΩΜΕΝΟ"}</em>{!module.commercialReady&&<LockKeyhole className="commerce-reference-lock"/>}</article>})}</section>}
 
+    {tab==="cashPhotos"&&(stores.some(store=>store.id===storeId)&&storeId
+      ?<CashPosPaperReport key={storeId} api={api} storeId={storeId} standalone/>
+      :<p>Επίλεξε κατάστημα για να δεις τις φωτογραφίες.</p>)}
     {tab==="netlinkPaid"&&netlinkRecoveryAccess.available&&netlinkRecoveryAccess.storeId===storeId&&stores.some(s=>s.id===storeId)&&<NetlinkPaidRecoveryWorkspace key={storeId} api={api} storeId={storeId} storeName={stores.find(s=>s.id===storeId)?.name} onClose={()=>setTab("modules")}/>}
     {tab==="ownerAssistant"&&<OwnerAssistantPanel key={assistantStoreId} api={api} storeId={stores.find(s=>s.id===assistantStoreId)?.id||""} storeName={stores.find(s=>s.id===assistantStoreId)?.name||""}/>}
     {tab==="easAlarms"&&stores.some(store=>store.id===activeStoreId)&&<EasExitHistory key={activeStoreId} api={api} storeId={activeStoreId}/>}
