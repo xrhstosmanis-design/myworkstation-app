@@ -9,7 +9,14 @@ const mount=new Function('router','z','id','prisma','requireStaffAction','store'
 
 function fixture({hasGrant=true,hasSupplier=true,delegated=true}={}){
   const calls=[];
-  let handler;
+  const handlers=new Map();
+  const register=method=>(path,handler)=>{
+    assert.equal(typeof path,'string');
+    assert.equal(typeof handler,'function');
+    const key=`${method} ${path}`;
+    assert.equal(handlers.has(key),false);
+    handlers.set(key,handler);
+  };
   const db={
     $queryRaw:async(strings,...values)=>{
       assert.match(strings.join('?'),/"companyId"=\?.*"active"=true FOR SHARE/);
@@ -23,7 +30,7 @@ function fixture({hasGrant=true,hasSupplier=true,delegated=true}={}){
       calls.push('insert');
     }
   };
-  mount({post:(path,fn)=>{assert.equal(path,'/');handler=fn}},z,()=> 'draft',
+  mount({get:register('GET'),post:register('POST')},z,()=> 'draft',
     {$transaction:async fn=>{calls.push('transaction');return fn(db)}},
     async(tx,req,storeId,capability)=>{
       assert.equal(tx,db);
@@ -39,6 +46,12 @@ function fixture({hasGrant=true,hasSupplier=true,delegated=true}={}){
       assert.equal(event.eventType,'PURCHASE_ORDER_DRAFT_CREATED');
       calls.push('audit');
     });
+  assert.deepEqual([...handlers.keys()],[
+    'POST /',
+    'GET /:orderId/issuer-supplier-preview',
+    'POST /:orderId/issuer-supplier'
+  ]);
+  const handler=handlers.get('POST /');
   async function run(storeId='store'){
     const body={storeId,supplierId:'sup',invoiceNumber:'A1'};
     const user={id:'actor',companyId:'company',storeId:'store',staffAccess:delegated};

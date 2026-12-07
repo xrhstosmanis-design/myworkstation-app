@@ -8,6 +8,7 @@ import {authorizeMonthlyInvoiceAuditInTransaction} from '../services/monthly-inv
 import {invoiceIssuerName} from "../mydata-xml.js";
 import {requireStaffAction,requireStaffGrant,requireStaffOrderAction,staffError} from '../services/backoffice-staff-access.js';
 import {previewPurchaseSupplierCorrection,correctPurchaseSupplier,lockPurchaseSupplierMetadata} from "../services/purchase-supplier-correction.js";
+import {previewPosInvoiceSupplier,commitPosInvoiceSupplier} from "../services/pos-invoice-supplier.js";
 import {assertReopenedIdentity,lockEditablePurchaseOrder} from "../services/purchase-order-reopen.js";
 import {greeceRangeDate,greeceMonthStart} from "../../../shared/greece-time.mjs";
 import {executeHotTableBootstrap} from "../hot-table-schema.js";
@@ -237,6 +238,15 @@ router.post("/",async(req,res,next)=>{try{
 }catch(error){next(error)}});
 
 const supplierCorrectionOptions=req=>({verify:(tx,storeId)=>requireStaffAction(tx,req,storeId,"invoices.correct-supplier")});
+
+router.get("/:orderId/issuer-supplier-preview",async(req,res,next)=>{try{
+  res.set("Cache-Control","no-store");
+  res.json(await previewPosInvoiceSupplier(prisma,req.user,req.params.orderId,req.query));
+}catch(error){next(error)}});
+router.post("/:orderId/issuer-supplier",async(req,res,next)=>{try{
+  res.set("Cache-Control","no-store");
+  res.json(await commitPosInvoiceSupplier(prisma,req.user,req.params.orderId,req.body));
+}catch(error){next(error)}});
 
 router.get("/:orderId/supplier-correction-preview",async(req,res,next)=>{try{
   res.set("Cache-Control","no-store");res.json(await previewPurchaseSupplierCorrection(prisma,req.user,req.params.orderId,{storeId:String(req.query.storeId||""),supplierId:String(req.query.supplierId||"")},supplierCorrectionOptions(req)));
