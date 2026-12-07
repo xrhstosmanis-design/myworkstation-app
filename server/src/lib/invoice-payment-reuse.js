@@ -12,13 +12,21 @@ export function assertReusableInvoicePayment(payment,{companyId,storeId,supplier
   // supplierTaxId is loaded from Supplier in the same company, never from the request.
   const sameSupplier=payment?.supplierId===supplierId||Boolean(taxId(supplierTaxId)&&taxId(payment?.supplierTaxId)===taxId(supplierTaxId));
   const amount=Number(payment?.amount),total=Number(totalGross);
+  const packagingOffset=Number(payment?.returnablePackagingOffset??0);
+  const hasPackagingOffset=packagingOffset!==0;
+  const amountMatches=Number.isFinite(amount)&&amount>0&&Number.isFinite(total)&&total>0&&(
+    hasPackagingOffset
+      ? Number.isFinite(packagingOffset)&&packagingOffset>0&&
+        Math.round(amount*100)+Math.round(packagingOffset*100)===Math.round(total*100)
+      : Math.abs(amount-total)<=0.050001
+  );
   const mismatches=[];
   if(!payment||payment.type!=="SUPPLIER_PAYMENT"||payment.reversedAt)mismatches.push("μη ενεργή πληρωμή");
   if(companyId&&payment?.companyId!==companyId)mismatches.push("εταιρεία");
   if(payment?.storeId!==storeId)mismatches.push("κατάστημα");
   if(!sameSupplier)mismatches.push("προμηθευτής / ΑΦΜ");
   if(!invoiceToken(documentNumber)||invoiceToken(paymentInvoiceNumber(payment))!==invoiceToken(documentNumber))mismatches.push("αριθμός τιμολογίου");
-  if(!Number.isFinite(amount)||!(amount>0)||!Number.isFinite(total)||!(total>0)||Math.abs(amount-total)>0.050001){
+  if(!amountMatches){
     mismatches.push(`ποσό (πληρωμή ${Number.isFinite(amount)?amount.toFixed(2):"άγνωστο"} €, τιμολόγιο ${Number.isFinite(total)&&total>0?total.toFixed(2):"δεν εστάλη"} €)`);
   }
   if(mismatches.length)throw Object.assign(new Error(`Η υπάρχουσα πληρωμή δεν συμφωνεί: ${mismatches.join(", ")}. Δεν έγινε νέα πληρωμή.`),{status:409,code:"INVOICE_PAYMENT_MISMATCH"});
@@ -34,7 +42,7 @@ export async function findInvoicePayment(tx,{companyId,supplierId,supplierTaxId,
   // PostgreSQL must decompose accents before filtering, just like invoiceToken.
   // Otherwise a stored Ά is removed entirely while the requested token retains Α.
   const rows=await tx.$queryRaw`
-    SELECT t."id",t."companyId",s."taxId" AS "supplierTaxId",t."storeId",t."supplierId",t."type",t."amount",t."reversedAt",t."invoiceDocumentNumber",t."description",t."occurredAt"
+    SELECT t."id",t."companyId",s."taxId" AS "supplierTaxId",t."storeId",t."supplierId",t."type",t."amount",to_jsonb(t)->>'returnablePackagingOffset' AS "returnablePackagingOffset",t."reversedAt",t."invoiceDocumentNumber",t."description",t."occurredAt"
     FROM "StoreTransaction" t
     LEFT JOIN "Supplier" s ON s."id"=t."supplierId" AND s."companyId"=t."companyId"
     WHERE t."companyId"=${companyId} AND t."type"='SUPPLIER_PAYMENT' AND t."reversedAt" IS NULL

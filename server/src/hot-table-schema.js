@@ -9,7 +9,8 @@ const storeTransactionColumns=new Map([
   ["attachmentData","TEXT"],["attachmentMimeType","TEXT"],
   ["attachmentFilename","TEXT"],["attachmentChecksum","TEXT"],
   ["paymentMethod","TEXT"],["subtractFromShift","BOOLEAN NOT NULL DEFAULT false"],
-  ["supplierId","TEXT"],["expenseCategoryId","TEXT"],["invoiceDocumentNumber","TEXT"],["invoicePaymentKey","TEXT"]
+  ["supplierId","TEXT"],["expenseCategoryId","TEXT"],["invoiceDocumentNumber","TEXT"],["invoicePaymentKey","TEXT"],
+  ["returnablePackagingOffset","DECIMAL(12,2)"]
 ]);
 
 export async function executeHotTableBootstrap(client,statement){
