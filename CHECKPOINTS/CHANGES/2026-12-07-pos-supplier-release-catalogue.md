@@ -2,7 +2,7 @@
 
 Date: 07/12/2026. Owner: /root. Source branch: `fix/pos-supplier-release-catalogue-20261207`.
 
-Status: **SOURCE PREPARED / AWAITING FULL CI — NOT LIVE / AWAITING POS ACCEPTANCE**.
+Status: **FIXTURE CORRECTED / AWAITING FRESH FULL CI — NOT LIVE / AWAITING POS ACCEPTANCE**.
 
 Authority: the [bounded before-source claim](2026-12-07-pos-supplier-release-catalogue-claim.md), merged in [#4578](https://github.com/xrhstosmanis-design/myworkstation-app/pull/4578) at `be4b4edb30d7cd9649533f19e65cb268122e0d3d`. Exact final claim head `69ab1852049457115de0f08ae5a922fe3c6b769a` passed docs CI 12142; exact main docs CI 12143 passed, and guarded deployment 4818 skipped deployment. Source work began only after that merge.
 
@@ -66,11 +66,31 @@ These bytes were checked against the reviewed freeze. The protected original POS
 | Inspector pure plus retained No7 profile checks | 9 PASS, 0 FAIL, 0 SKIP. Exact target, immutable definition/hash, known lazy subsets and metadata drift refusals passed. |
 | Actual Price Checker creators and SQL catalogue inspection in isolated PGlite | 1 PASS, 0 FAIL, 1 explicit native PostgreSQL SKIP. Actual creator DDL and 14 rolled-back physical drift cases passed in the emulator. Native full transition and lock behavior are still required in CI. |
 | Final source/test review | Root reviewed inspector, definition, startup, native/retry suites and the shared fixture; independent evidence review reported no findings. The explicit payload is frozen for publication review. |
-| Full source PR CI | Not run at this checkpoint; exact frozen publication awaits the final root file-list/byte check. |
+| First full source PR CI 12144, exact head `9253b70f0f224f8fae0e5d9d64367a1ae1027fe0` | FAILURE: 7,792 tests, 7,785 PASS, 2 FAIL, 5 SKIP. Both failures occurred during shared native fixture construction, before the new compatibility/retry assertions. The other four full workflow jobs passed. |
+| Actual Docker and retained worker checks in CI 12144 | Required actual production recovery package test #776 PASS and CURRENT/worker test #797 PASS. These scoped passes do not override the failed native cases. |
+| Existing additional AI wallet recovery gate 124 | 9 PASS, 0 FAIL, 0 SKIP, including native schema/archive and recovery-image checks. |
+| Reviewed shared-fixture correction and combined local regressions | 21 tests: 19 PASS, 0 FAIL, 2 explicit native SKIP. Actual inherited loader chain reaches its unchanged native-isolation guard; both native scenarios still require a fresh CI PASS. |
 | Exact main full CI, guarded deployment and independent health | Pending. Source is NOT LIVE. |
 | Ordinary POS/operator LAB acceptance | NOT TESTED. Admin visibility, synthetic SQL and CI do not substitute for this acceptance. |
 
-Local native/Docker skips are explicit environment limits, not passes. Existing CI provisions PostgreSQL 16, builds the actual PostgreSQL 18 recovery image, discovers the new Node suites, and runs the Python reports-only suite through its retained worker test wrapper. No workflow weakening or additional permission is included.
+Local native/Docker skips are explicit environment limits, not passes. The first full CI actually built and verified the recovery Docker package and ran the retained worker checks, but both new native scenarios failed before their assertions. Existing CI provisions PostgreSQL 16, discovers the new Node suites, and runs the Python reports-only suite through its retained worker test wrapper. No workflow weakening or additional permission is included.
+
+## First full CI failure and reviewed fixture correction
+
+Source [PR #4579](https://github.com/xrhstosmanis-design/myworkstation-app/pull/4579) published exactly the 18 frozen files. Root independently verified every remote Git blob, parent and tree against the reviewed local payload. [CI 12144](https://github.com/xrhstosmanis-design/myworkstation-app/actions/runs/47792317043), build job 146537484013 at exact head `9253b70f0f224f8fae0e5d9d64367a1ae1027fe0`, completed with exactly two failures:
+
+- Native installed-target compatibility/preservation, case #4456.
+- Native transient-Fence-lock retry/preservation, case #4469.
+
+Both reported `TypeError: Invalid URL` / `ERR_INVALID_URL` during `createPosCashPaperCompatibilityFixture`. The inherited fixture's metadata expression `new URL('./fixtures/ftext-full-schema-metadata-20261024.json', import.meta.url)` was evaluated inside an encoded data-URL module. The outer loader transformation had also changed an inner replacement literal, leaving that nested relative URL unresolved. Both cases stopped during shared fixture construction, before their native compatibility, rollback/lock or preservation assertions.
+
+The complete server run recorded 7,792 tests, 7,785 PASS, 2 FAIL and 5 SKIP. Actual recovery Docker/package test #776 and worker test #797 passed; the four other full CI jobs and the additional AI wallet recovery workflow passed. These are bounded positive observations, not a native PASS for either failed scenario. No merge or deployment followed the failed run.
+
+The reviewed follow-up changes only the shared test helper and its owned pure regression. The loader preserves the nested replacement literal, with source assertions covering that contract. A child process loads the actual inherited weekly fixture, chat fixture and metadata, then calls the genuine `v3Fixture`; it reaches the unchanged native-isolation guard before SQL access. This specifically reproduces and checks the formerly failing loader path without pretending to execute native PostgreSQL.
+
+Combined local checks after the fixture correction: 21 tests, 19 PASS, 0 FAIL, 2 explicit native SKIP. Root and independent evidence review passed the corrected files. Helper SHA-256: `14cd71c866625a6ef190789489ff76ddefb522734cc58293b5299883ac2f411e`; pure test SHA-256: `8dbe032b9f698cf6d03dfe332d67febc2338e1141416da747ceda00c58576161`.
+
+Runtime inspector, physical definition, startup logic and the 68-entry provenance packet remain byte-identical. Native assertions, skips, authority and guards were not edited. This first failure is retained. A fresh exact source head and complete CI are required; there is no retry of the old head, production write or release bypass.
 
 ## Protected ownership and remaining gates
 
@@ -78,10 +98,10 @@ The change is the bounded release prerequisite claimed in #4578. Price Checker b
 
 Next required steps:
 
-1. Confirm the frozen explicit 16 source/package/test files plus this checkpoint and only this lane's ACTIVE section against the reviewed hashes; exclude local dependency links and cache artifacts.
-2. Publish the exact reviewed payload and require all five full PR CI jobs SUCCESS, including native schema/lock preservation, actual Docker package and negative catalogue cases.
+1. Confirm the frozen four-file amendment: shared helper, owned pure regression, this checkpoint and only this lane's ACTIVE section. Runtime/definition/packet bytes stay unchanged; exclude local dependency links and cache artifacts.
+2. Publish a new exact reviewed PR head; require fresh full CI with all five jobs and the existing AI wallet gate SUCCESS. Both new native schema/lock scenarios and actual Docker/package cases must actually PASS, never be skipped or relabeled from the first failure.
 3. Recheck exact head, current main and ownership before a normal expected-head merge. Require exact main full CI, then the existing pinned guarded deployment and independently verified health on its intended revision.
 4. If the new target fails, retain the healthy revision and diagnose the exact failure before any further action. No old-target retry or bypass is authorized.
 5. After actual LIVE, coordinate only the owned technical closure sections. Ordinary POS/LAB acceptance remains separate; no grant, business write or receipt test is inferred or performed by this release task. The parent lane owns read-only UI confirmation and the plain Greek owner/operator guide.
 
-Current result: the bounded runtime implementation, source/test review and listed local checks are complete. **Native CI, source release and ordinary POS acceptance are still pending.**
+Current result: the first full CI failure is diagnosed and the shared native loader correction is reviewed with focused local evidence. **Both new native assertions, successful fresh full CI, source release and ordinary POS acceptance remain pending.**

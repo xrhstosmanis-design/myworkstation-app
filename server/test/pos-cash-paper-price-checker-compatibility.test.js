@@ -6,7 +6,7 @@ import {spawnSync} from 'node:child_process';
 import {fileURLToPath} from 'node:url';
 import {projectPosCashPaperPriceCheckerCatalogue} from '../src/services/pos-cash-paper-price-checker-compatibility.js';
 import {selectedStoreLifecycleManifest} from '../src/services/store-lifecycle-manifest.js';
-import {posCashPaperProfile,priceCheckerNames} from './helpers/pos-cash-paper-compatibility-fixture.js';
+import {posCashPaperProfile,priceCheckerNames,loadReviewedWeeklyFixture} from './helpers/pos-cash-paper-compatibility-fixture.js';
 
 const definition=JSON.parse(readFileSync(new URL('../../ops/backup/lifecycle/pos-cash-paper-price-checker-compatibility.v1.json',import.meta.url),'utf8'));
 const hash=value=>createHash('sha256').update(JSON.stringify(value)).digest('hex');
@@ -43,6 +43,23 @@ function dbFor(meta){
   assert.fail('Unexpected metadata query');
  }};
 }
+
+test('reviewed native fixture loads both real module levels before the mandatory isolated database boundary',async()=>{
+ const weekly=await loadReviewedWeeklyFixture(),chat=await weekly.helpers();
+ assert.equal(typeof weekly.v3Fixture,'function');
+ for(const name of ['fixture','addCurrentReportSources','seedChat'])assert.equal(typeof chat[name],'function');
+ assert.deepEqual(chat.scope,{companyId:'fixture-company',storeId:'target'});
+ // A separate process executes the same native entry through Prisma loading.
+ // Its cleared DB URL must stop at the existing guard before any SQL is issued.
+ const source=`import assert from 'node:assert/strict';
+ import {loadReviewedWeeklyFixture} from ${JSON.stringify(new URL('./helpers/pos-cash-paper-compatibility-fixture.js',import.meta.url).href)};
+ const weekly=await loadReviewedWeeklyFixture();
+ await assert.rejects(weekly.v3Fixture(),{name:'AssertionError',message:'Actual isolated PostgreSQL is mandatory'});
+ process.stdout.write('REACHED_ISOLATED_DATABASE_BOUNDARY');`;
+ const result=spawnSync(process.execPath,['--input-type=module','-e',source],{encoding:'utf8',timeout:15000,
+  env:{...process.env,NODE_ENV:'test',DATABASE_URL:'',TEST_DATABASE_URL:'',DIRECT_URL:''}});
+ assert.equal(result.status,0,result.stderr);assert.equal(result.stdout,'REACHED_ISOLATED_DATABASE_BOUNDARY');
+});
 
 test('independent definition binds the existing canonical target and JS/Python enrolled hashes stay unchanged',()=>{
  const target=selectedStoreLifecycleManifest({MWS_STORE_LIFECYCLE_PROFILE:posCashPaperProfile});

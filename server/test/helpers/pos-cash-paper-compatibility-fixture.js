@@ -52,16 +52,20 @@ export async function installPriceCheckerFixtureTables(db,presentTables='all'){
  return present;
 }
 
-async function reviewedWeeklyFixture(){
+export async function loadReviewedWeeklyFixture(){
  const url=new URL('../weekly-stock-alarm-installation-postgres.test.js',import.meta.url);
  let source=readFileSync(url,'utf8');
  assert(source.includes('async function v3Fixture(){'));
  source=source.replace("import test from 'node:test';",'const test=()=>{};')
   .replace(/from '(\.\.?\/[^']+)'/g,(_,path)=>`from '${new URL(path,url).href}'`)
   .replaceAll("import.meta.resolve('@prisma/client')",JSON.stringify(import.meta.resolve('@prisma/client')))
-  .replaceAll('import.meta.url',JSON.stringify(url.href));
- source+='\nexport {v3Fixture};';
- return (await import('data:text/javascript;base64,'+Buffer.from(source).toString('base64'))).v3Fixture();
+  // Preserve the nested loader's literal search string; only executable URL
+  // bases belong to this module. Replacing the literal breaks its chat loader.
+  .replace(/new URL\('([^']+)',import\.meta\.url\)/g,(_,path)=>`new URL(${JSON.stringify(path)},${JSON.stringify(url.href)})`);
+ assert.equal((source.match(/import\.meta\.url/g)||[]).length,1,'Only the nested URL replacement literal may remain');
+ assert.ok(source.includes(".replaceAll('import.meta.url',JSON.stringify(url.href))"),'Nested fixture URL rebasing must remain intact');
+ source+='\nexport {v3Fixture,helpers};';
+ return import('data:text/javascript;base64,'+Buffer.from(source).toString('base64'));
 }
 
 function staticSchema(file){
@@ -72,7 +76,7 @@ function staticSchema(file){
 
 export async function createPosCashPaperCompatibilityFixture(t,{presentTables='all'}={}){
  assert.ok(isolatedPosCashPaperDatabase(),'An isolated native PostgreSQL test database is mandatory');
- const {h,f,actor}=await reviewedWeeklyFixture();
+ const {h,f,actor}=await (await loadReviewedWeeklyFixture()).v3Fixture();
  let closed=false;
  const close=async()=>{if(!closed){closed=true;await f.close()}};
  t?.after(close);
