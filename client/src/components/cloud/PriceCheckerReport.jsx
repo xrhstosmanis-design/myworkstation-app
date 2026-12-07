@@ -76,12 +76,12 @@ export default function PriceCheckerReport({api, store}) {
       {snapshot.report.completedAt === null && <p>Ο πρώτος πλήρης κύκλος ελέγχου του καταλόγου εκκρεμεί.</p>}
       {snapshot.report.hasMore && <p>Περιλαμβάνονται οι 50 πιο πρόσφατες αλλαγές καταλόγου.</p>}
       {snapshot.report.rows.length === 0 ? <p>Δεν βρέθηκαν εκκρεμότητες στα διαθέσιμα στοιχεία.</p> :
-        <table>
+        <div className="price-checker-owner-table"><table>
           <thead><tr>{priceCheckerReportColumns.map(column => <th scope="col" key={column}>{column}</th>)}</tr></thead>
           <tbody>{snapshot.report.rows.map(row => <tr key={row.key}>
             {priceCheckerReportCells(row).map((cell, index) => <td key={priceCheckerReportColumns[index]}>{cell || "—"}</td>)}
           </tr>)}</tbody>
-        </table>}
+        </table></div>}
     </>}
   </details>;
 }

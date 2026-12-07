@@ -137,9 +137,9 @@ export default function PriceCheckerQuote({api, storeId}) {
   const labelRow = checks.find(row => row.barcode === labelCode);
   const matches = quote && shelfCents !== null && shelfCents === Math.round(quote.price * 100);
 
-  return <section aria-label="Έλεγχος τιμής και καρτελακίου">
+  return <section className="price-checker-owner-quote" aria-label="Έλεγχος τιμής και καρτελακίου">
     <h4>Έλεγχος τιμής και καρτελακίου</h4>
-    <form onSubmit={checkPrice}>
+    <form className="price-checker-owner-scan" onSubmit={checkPrice}>
       <label>Barcode προϊόντος{" "}
         <input ref={barcodeField} required inputMode="numeric" value={barcode} pattern="[0-9]{6,18}" maxLength={18}
           disabled={busy} onChange={event => {
@@ -152,7 +152,7 @@ export default function PriceCheckerQuote({api, storeId}) {
       <button type="submit" disabled={busy}>{busy ? "Έλεγχος…" : "Έλεγχος τιμής"}</button>
     </form>
     {error && <p role="alert">{error}</p>}
-    {quote && <>
+    {quote && <div className="price-checker-owner-result">
       <p role="status">{quote.name} · Τιμή στο POS <strong>{euro.format(quote.price)}</strong>{" "}
         {quote.onOffer && <span>· Προσφορά (κανονική {euro.format(quote.regularPrice)})</span>}
       </p>
@@ -163,12 +163,12 @@ export default function PriceCheckerQuote({api, storeId}) {
       <button type="button" disabled={mutating || shelfCents === null} onClick={recordShelfPrice}>Καταγραφή τιμής που είδα στο ράφι</button>
       {shelfPrice.trim() && <p role="status">{shelfCents === null ? "Καταχώρισε ποσό σε ευρώ, π.χ. 2,50." :
         matches ? "Η τιμή στο καρτελάκι συμφωνεί με το POS." : "Η τιμή στο καρτελάκι διαφέρει από το POS."}</p>}
-    </>}
+    </div>}
     <details>
       <summary>Παρακολούθηση καρτελακίων ({checks.filter(row => row.status === "PRINT_REQUIRED").length} για επανεκτύπωση)</summary>
       <button type="button" disabled={mutating || refreshing} onClick={refreshShelf}>Ανανέωση τιμών</button>
       {!checks.length && <p>Καταχώρισε την τιμή που βλέπεις στο ράφι για να παρακολουθείται το καρτελάκι.</p>}
-      {checks.length > 0 && <table>
+      {checks.length > 0 && <div className="price-checker-owner-table"><table>
         <thead><tr><th>Προϊόν</th><th>Τιμή στο ράφι</th><th>Ενεργή τιμή</th><th>Κατάσταση</th><th>Ενέργεια</th></tr></thead>
         <tbody>{checks.map(row => <tr key={row.barcode}>
           <td>{row.name ?? row.barcode}</td><td>{euro.format(row.observedCents / 100)}</td>
@@ -179,7 +179,7 @@ export default function PriceCheckerQuote({api, storeId}) {
           <button type="button" disabled={mutating} onClick={() => removeShelfPrice(row.barcode)}
             aria-label={`Αφαίρεση ${row.name ?? row.barcode} από την παρακολούθηση`}>Αφαίρεση</button></td>
         </tr>)}</tbody>
-      </table>}
+      </table></div>}
       <PriceCheckerShelfBatch api={api} endpoint={shelfEndpoint} checks={checks} onPrepared={updated => {
         const byBarcode = new Map(updated.map(row => [row.barcode, row]));
         setChecks(current => current.map(row => byBarcode.get(row.barcode) ?? row));
@@ -193,14 +193,14 @@ export default function PriceCheckerQuote({api, storeId}) {
       {catalogError && <p role="alert">{catalogError}</p>}
       {catalogChanges && <>
         <p>{catalogChanges.completedAt ? `Τελευταίος πλήρης κύκλος: ${greeceExportValue(catalogChanges.completedAt)}` : "Ο πρώτος κύκλος ελέγχου του καταλόγου εκκρεμεί."}</p>
-        {catalogChanges.changes.length > 0 && <table>
+        {catalogChanges.changes.length > 0 && <div className="price-checker-owner-table"><table>
           <thead><tr><th>Προϊόν</th><th>Προηγούμενη τιμή POS</th><th>Τελευταία τιμή ελέγχου</th><th>Ενέργεια</th></tr></thead>
           <tbody>{catalogChanges.changes.map(row => <tr key={row.barcode}>
             <td>{row.name} · {row.barcode}</td><td>{euro.format(row.previousCents / 100)}</td>
             <td>{euro.format(row.currentCents / 100)}</td>
             <td><button type="button" disabled={busy || mutating} onClick={() => pickCatalogChange(row.barcode)}>Έλεγχος στο ράφι</button></td>
           </tr>)}</tbody>
-        </table>}
+        </table></div>}
       </>}
     </details>
     {shelfNotice && <p role="status">{shelfNotice}</p>}
