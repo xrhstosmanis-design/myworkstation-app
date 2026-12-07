@@ -96,6 +96,35 @@ export async function prepareMyDataXmlReviewDraft(tx,row,userId,provider){
   return attachReviewDraft(tx,row,row.companyId,row.storeId,row.inboxId,userId,true,{xmlProvider:provider});
 }
 
+const storedXmlReviewSource="AADE_STORED_XML";
+const isStoredXmlDraft=row=>row?.status==="IN_REVIEW"&&row.rawPayload?.mydataViewerProvider===storedXmlReviewSource&&Boolean(row.rawPayload.mydataDraftOrderId);
+
+export async function createStoredMyDataReviewDraft(db,{companyId,storeId,inboxId,actorId}){
+  await ensureInvoiceCommonDraftSchema(db);
+  return db.$transaction(async tx=>{
+    await lockInvoiceStore(tx,companyId,storeId);
+    const rows=await lookupProviderInbox(tx,{companyId,storeId,inboxId},{lock:true});
+    const row=rows[0];
+    if(rows.length!==1)throw error("Δεν βρέθηκε μοναδική εγγραφή myDATA.",404);
+    const {source,xml}=row.rawPayload||{};
+    const totals=[row.totalNet,row.totalVat,row.totalGross].map(value=>Math.round(Number(value)*100));
+    if(source!=="AADE_MYDATA_PRODUCTION"||!/^[0-9]+$/.test(row.mark)||!/^[0-9]{9}$/.test(row.issuerVat)
+      ||!/^(?:1\.[1-6]|2\.[1-4])$/.test(row.invoiceType)||!row.documentNumber||!row.issueDate
+      ||(row.currency&&row.currency!=="EUR")||typeof xml!=="string"||!xml.trim()||xml.length>1000000
+      ||totals.some(value=>!Number.isSafeInteger(value)||value<0)||totals[2]<=0||totals[0]+totals[1]!==totals[2]){
+      throw error("Τα αποθηκευμένα στοιχεία myDATA χρειάζονται έλεγχο πριν δημιουργηθεί πρόχειρο.",409);
+    }
+    if(row.attachmentId||(row.status!=="RECEIVED"&&!isStoredXmlDraft(row))){
+      throw error("Χρησιμοποίησε το συνδεδεμένο παραστατικό ή τη ροή πρωτοτύπου.",409);
+    }
+    const suppliers=await tx.$queryRaw`SELECT "id" FROM "Supplier" WHERE "companyId"=${companyId}
+      AND "active"=true AND regexp_replace(COALESCE("taxId",''),'[^0-9]','','g')=${row.issuerVat} LIMIT 2`;
+    if(suppliers.length!==1)throw error("Απαιτείται μοναδικός ενεργός προμηθευτής με το ΑΦΜ του myDATA.",409);
+    const result=await prepareMyDataXmlReviewDraft(tx,row,actorId,storedXmlReviewSource);
+    return {...result,xmlReviewDraft:true};
+  },{timeout:30000});
+}
+
 export async function replayPanormouNovemberXmlDrafts(tx,{companyId,storeId,companyVat,branch,userId}){
   if(storeId!==panormouOriginalStoreId||!/^\d{9}$/.test(companyVat))return 0;
   await lockInvoiceStore(tx,companyId,storeId);
@@ -271,14 +300,17 @@ export async function acquireOriginal(prisma,companyId,storeId,inboxId,userId,cr
   const row=rows[0];if(!row)throw error("Δεν βρέθηκε το παραστατικό.",404);
   if(createAiJob===true&&row.invoiceType==='9.3')return acquireStandaloneOriginal(prisma,row,{companyId,storeId,inboxId},download);
   if(row.attachmentId)return prisma.$transaction(tx=>attachReviewDraft(tx,row,companyId,storeId,inboxId,userId,createAiJob));
-  if(row.status!=="RECEIVED")throw error("Το παραστατικό έχει ήδη μεταφερθεί για έλεγχο.");
+  if(row.status!=="RECEIVED"&&!isStoredXmlDraft(row))throw error("Το παραστατικό έχει ήδη μεταφερθεί για έλεγχο.");
   const pdf=await download(row);
   return prisma.$transaction(async tx=>{
     await lockInvoiceStore(tx,companyId,storeId);
     const current=await tx.$queryRaw`SELECT "id","attachmentId","status" FROM "DocumentInbox" WHERE "id"=${inboxId} AND "companyId"=${companyId} AND "storeId"=${storeId} LIMIT 1 FOR UPDATE`;
     if(!current[0])throw error("Δεν βρέθηκε το παραστατικό.",404);
     if(current[0].attachmentId)return attachReviewDraft(tx,{...row,attachmentId:current[0].attachmentId},companyId,storeId,inboxId,userId,createAiJob);
-    if(current[0].status!=="RECEIVED")throw error("Το παραστατικό έχει ήδη μεταφερθεί για έλεγχο.");
+    if(current[0].status!=="RECEIVED"){
+      const [fresh]=await lookupProviderInbox(tx,{companyId,storeId,inboxId},{lock:true});
+      if(!isStoredXmlDraft(fresh)||providerOriginalIdentity(fresh)!==providerOriginalIdentity(row))throw error("Το παραστατικό έχει ήδη μεταφερθεί για έλεγχο.");
+    }
     const attachmentId=crypto.randomUUID(),jobId=createAiJob?crypto.randomUUID():null;
     await tx.$executeRaw`INSERT INTO "DocumentAttachment" ("id","companyId","storeId","documentType","filename","mimeType","storageKey","checksum","contentData") VALUES (${attachmentId},${companyId},${storeId},'AI_READER_SOURCE',${pdf.filename},'application/pdf',${"DATABASE:"+pdf.checksum},${pdf.checksum},${"data:application/pdf;base64,"+pdf.bytes.toString("base64")})`;
     if(jobId)await tx.$executeRaw`INSERT INTO "AiReaderJob" ("id","companyId","storeId","attachmentId","stage","status","localConfidence","resultJson","requestedByUserId") VALUES (${jobId},${companyId},${storeId},${attachmentId},'LOCAL','LOCAL_COMPLETE',0,${JSON.stringify({rawText:pdf.text,lines:[],pageCount:pdf.pageCount,source:"MYDATA_PROVIDER_ORIGINAL",myDataMark:row.mark,requiresHumanReview:true,providerOriginalTextProof:providerOriginalTextProof(row,pdf)})}::jsonb,${userId})`;
