@@ -1,4 +1,4 @@
-import {AUTOMATIC_EVENT_REPORTS} from './automatic-report-kinds.js';
+import {PRICE_CHECKER_DAILY_REPORT,AUTOMATIC_EVENT_REPORTS} from './automatic-report-kinds.js';
 import {createHash} from "node:crypto";
 
 // PURE METADATA MODEL ONLY. Trusted future adapters must freshly obtain the
@@ -54,7 +54,8 @@ function normalizeInput(value){
   const cash=value.reportType==="CASH"&&["DAILY","WEEKLY","MONTHLY"].includes(value.frequency);
   const monthlyReport=["SUPPLIER_COMPARISON","MONTHLY_INVENTORY_SUMMARY"].includes(value.reportType)&&value.frequency==="MONTHLY";
   const promotionResult=AUTOMATIC_EVENT_REPORTS.includes(value.reportType)&&value.frequency==="EVENT";
-  if(!cash&&!monthlyReport&&!promotionResult)invalid("Unsupported report kind.");
+  const priceChecker=value.reportType===PRICE_CHECKER_DAILY_REPORT&&value.frequency==="DAILY";
+  if(!cash&&!monthlyReport&&!promotionResult&&!priceChecker)invalid("Unsupported report kind.");
   if(promotionResult)result.eventId=text(value.eventId,"eventId");
   if(Object.hasOwn(value,"stage")){
     if(!cash||value.frequency!=="DAILY"||value.stage!=="FINAL")invalid("Only daily cash reports support a final delivery stage.");

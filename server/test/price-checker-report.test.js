@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import {buildPriceCheckerDailyEmail, buildPriceCheckerReport, buildPriceCheckerReportCsv} from "../../client/src/components/cloud/price-checker-report.mjs";
+import {buildPriceCheckerDailyEmail, buildPriceCheckerReport, buildPriceCheckerReportCsv} from "../../shared/price-checker-report.mjs";
 
 test("Price Checker report keeps shelf, catalog and fridge exceptions distinct and safely exports in Athens time", () => {
   const checks = [

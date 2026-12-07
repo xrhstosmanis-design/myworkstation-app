@@ -1,4 +1,4 @@
-import {greeceExportValue} from "../../../../shared/greece-time.mjs";
+import {greeceExportValue} from "./greece-time.mjs";
 
 const euro = new Intl.NumberFormat("el-GR", {style: "currency", currency: "EUR"});
 export const priceCheckerReportColumns = ["Κατηγορία", "Είδος / ψυγείο", "Barcode", "Τιμή αναφοράς", "Ενεργή τιμή POS", "Εκκρεμότητα"];

@@ -17,7 +17,7 @@ import {invoiceNodes,invoiceRecipientBranch,invoiceSummary,myDataError,nextPage,
 import {myDataHttpError} from "../mydata-http-error.js";
 import {archiveQuery,archiveExportRows,archiveReportHtml} from "../invoice-archive.js";
 import {linkStoredPosInvoicePhotos} from "../lib/pos-unlinked-mydata.js";
-import {acquireOriginal,myDataXmlDraftProvider,prepareMyDataXmlReviewDraft,replayPanormouNovemberXmlDrafts,fetchStaffMyDataInboxOriginal,prefillStoredMyDataDraft,providerOriginalRecoveryLinkPattern} from "../mydata-original.js";
+import {acquireOriginal,createStoredMyDataReviewDraft,myDataXmlDraftProvider,prepareMyDataXmlReviewDraft,replayPanormouNovemberXmlDrafts,fetchStaffMyDataInboxOriginal,prefillStoredMyDataDraft,providerOriginalRecoveryLinkPattern} from "../mydata-original.js";
 import {lifecycleContext,withLifecycleContext} from '../services/store-lifecycle-context.js';
 import {assertLifecycleMutation,readLifecycleGeneration,lifecycleMyDataLockKey} from '../services/store-lifecycle-generation.js';
 
@@ -62,6 +62,10 @@ router.post("/documents/inbox/:inboxId/original",requireCompanyModule("DOCUMENTS
   const store=await prisma.store.findFirst({where:{id:String(req.body?.storeId||""),companyId:req.user.companyId},select:{id:true}});
   if(!store)return res.status(404).json({error:"Δεν βρέθηκε το κατάστημα."});
   await ensureSchema();
+  if(req.body?.storedXmlReview===true){
+    const result=await createStoredMyDataReviewDraft(prisma,{companyId:req.user.companyId,storeId:store.id,inboxId:req.params.inboxId,actorId:req.user.id});
+    return res.json(result);
+  }
   const result=await acquireOriginal(prisma,req.user.companyId,store.id,req.params.inboxId,req.user.id,true);
   const pdfReadiness=await readMyDataPdfDraftReadiness(prisma,{companyId:req.user.companyId,storeId:store.id,inboxId:req.params.inboxId,orderId:result.reconciliationRequired?null:result.purchaseOrderId});
   res.json({...result,pdfReadiness});

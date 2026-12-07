@@ -1,6 +1,6 @@
 import React, {useEffect, useRef, useState} from "react";
 import {greeceDateInput, greeceExportValue} from "../../../../shared/greece-time.mjs";
-import {buildPriceCheckerDailyEmail, buildPriceCheckerReport, buildPriceCheckerReportCsv, priceCheckerReportCells, priceCheckerReportColumns} from "./price-checker-report.mjs";
+import {buildPriceCheckerDailyEmail, buildPriceCheckerReport, buildPriceCheckerReportCsv, priceCheckerReportCells, priceCheckerReportColumns} from "../../../../shared/price-checker-report.mjs";
 
 export default function PriceCheckerReport({api, store}) {
   const [snapshot, setSnapshot] = useState(null);
