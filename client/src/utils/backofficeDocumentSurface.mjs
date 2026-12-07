@@ -24,7 +24,16 @@ export function createBackofficeDocumentSurface({window:win,document:doc,onRetir
     title.textContent="Η προβολή Backoffice διακόπηκε";
     message.textContent=reason==="unauthorized"?"Η συνεδρία δεν είναι πλέον ενεργή.":reason==="context-committed"?"Άνοιγμα της νέας προβολής…":"Η σύνδεση άλλαξε. Τα δεδομένα της προηγούμενης προβολής αποσύρθηκαν.";
     button.textContent="Άνοιγμα Backoffice";
-    button.addEventListener("click",()=>win.location.assign("/"));
+    const rejectedSession=reason==="unauthorized"
+      ? ["token","user","supportContext"].map(key=>[key,win.localStorage.getItem(key)])
+      : null;
+    button.addEventListener("click",()=>{
+      if(rejectedSession?.every(([key,value])=>win.localStorage.getItem(key)===value)){
+        for(const [key] of rejectedSession)win.localStorage.removeItem(key);
+        win.sessionStorage.removeItem("platformToken");
+      }
+      win.location.assign("/");
+    });
     fence.append(title,message,button);doc.body.appendChild(fence);
     const stopOldEvent=event=>{if(!fence.contains(event.target)){event.preventDefault();event.stopImmediatePropagation()}};
     for(const name of ["click","submit","keydown","pointerdown"])doc.addEventListener(name,stopOldEvent,true);
