@@ -1,4 +1,4 @@
-import React,{useEffect,useMemo,useState} from "react";
+import React,{useEffect,useRef,useState} from "react";
 import {ArrowLeftRight,Barcode,Check,ChevronLeft,ChevronRight,Download,Edit3,Plus,RefreshCw,Search,Trash2,X} from "lucide-react";
 import "./management-categories.css";
 
@@ -36,19 +36,84 @@ function ProductList({api,scope,storeId,categories,onClose}){
 }
 
 export default function ManagementCategoriesPanel({api,store,onClose}){
-  const [data,setData]=useState({categories:[],subcategories:[],totalProducts:0,selectedCategoryId:null});const [selectedCategoryId,setSelectedCategoryId]=useState(null);const [dialog,setDialog]=useState(null);const [busy,setBusy]=useState(false);const [error,setError]=useState("");const [message,setMessage]=useState("");
-  const selectedCategory=useMemo(()=>data.categories.find(c=>c.id===selectedCategoryId)||null,[data.categories,selectedCategoryId]);
-  const load=async(categoryId=selectedCategoryId)=>{setBusy(true);setError("");try{const suffix=categoryId?`?categoryId=${encodeURIComponent(categoryId)}`:"";const result=await api(`/api/management/categories${suffix}`);setData(result);setSelectedCategoryId(result.selectedCategoryId||null)}catch(e){setError(e.message)}finally{setBusy(false)}};
+  const [data,setData]=useState(null);
+  const [dialog,setDialog]=useState(null);
+  const [busy,setBusy]=useState(true);
+  const [loadError,setLoadError]=useState("");
+  const [error,setError]=useState("");
+  const [message,setMessage]=useState("");
+  const operationInProgress=useRef(false);
+  const selectedCategoryId=data?.selectedCategoryId||null;
+  const selectedCategory=data?.categories.find(category=>category.id===selectedCategoryId);
+
+  const readCategories=async(categoryId)=>{
+    try{
+      const suffix=categoryId?`?categoryId=${encodeURIComponent(categoryId)}`:"";
+      const result=await api(`/api/management/categories${suffix}`);
+      setData(result);
+      setLoadError("");
+      return true;
+    }catch(error){
+      setLoadError(error.message||"Η φόρτωση απέτυχε.");
+      return false;
+    }
+  };
+
+  const runOperation=async(action)=>{
+    if(operationInProgress.current)return;
+    operationInProgress.current=true;
+    setBusy(true);
+    setError("");
+    try{await action()}
+    catch(error){setError(error.message||"Η ενέργεια απέτυχε.")}
+    finally{
+      operationInProgress.current=false;
+      setBusy(false);
+    }
+  };
+
+  const load=(categoryId=selectedCategoryId)=>runOperation(()=>readCategories(categoryId));
   useEffect(()=>{load(null)},[]);
-  const chooseCategory=id=>load(id);
-  const saveCategory=async payload=>{setBusy(true);setError("");try{if(dialog?.item)await api(`/api/management/categories/${dialog.item.id}`,{method:"PATCH",body:JSON.stringify(payload)});else await api("/api/management/categories",{method:"POST",body:JSON.stringify(payload)});setDialog(null);setMessage("Η κατηγορία αποθηκεύτηκε.");await load(dialog?.item?.id||selectedCategoryId)}catch(e){setError(e.message)}finally{setBusy(false)}};
-  const saveSubcategory=async payload=>{setBusy(true);setError("");try{if(dialog?.item)await api(`/api/management/subcategories/${dialog.item.id}`,{method:"PATCH",body:JSON.stringify(payload)});else await api("/api/management/subcategories",{method:"POST",body:JSON.stringify({...payload,categoryId:selectedCategoryId})});setDialog(null);setMessage("Η υποκατηγορία αποθηκεύτηκε.");await load(selectedCategoryId)}catch(e){setError(e.message)}finally{setBusy(false)}};
-  const transfer=async categoryId=>{setBusy(true);setError("");try{await api(`/api/management/subcategories/${dialog.item.id}/transfer`,{method:"PATCH",body:JSON.stringify({categoryId})});setDialog(null);setMessage("Η υποκατηγορία και τα είδη της μεταφέρθηκαν.");await load(selectedCategoryId)}catch(e){setError(e.message)}finally{setBusy(false)}};
-  const softDelete=async(type,item)=>{if(!window.confirm(`Να απενεργοποιηθεί «${item.name}»;`))return;setBusy(true);setError("");try{await api(`/api/management/${type}/${item.id}`,{method:"DELETE"});setMessage("Η εγγραφή απενεργοποιήθηκε χωρίς διαγραφή ιστορικού.");await load(selectedCategoryId)}catch(e){setError(e.message)}finally{setBusy(false)}};
+
+  const mutate=(path,options,confirmation,categoryId=selectedCategoryId)=>runOperation(async()=>{
+    setMessage("");
+    await api(path,options);
+    setDialog(null);
+    await readCategories(categoryId);
+    setMessage(confirmation);
+  });
+
+  const saveCategory=payload=>{
+    const item=dialog?.item;
+    return mutate(item?`/api/management/categories/${item.id}`:"/api/management/categories",
+      {method:item?"PATCH":"POST",body:JSON.stringify(payload)},
+      "Η κατηγορία αποθηκεύτηκε.",item?.id||selectedCategoryId);
+  };
+
+  const saveSubcategory=payload=>{
+    const item=dialog?.item;
+    return mutate(item?`/api/management/subcategories/${item.id}`:"/api/management/subcategories",
+      {method:item?"PATCH":"POST",body:JSON.stringify(item?payload:{...payload,categoryId:selectedCategoryId})},
+      "Η υποκατηγορία αποθηκεύτηκε.");
+  };
+
+  const transfer=categoryId=>mutate(`/api/management/subcategories/${dialog.item.id}/transfer`,
+    {method:"PATCH",body:JSON.stringify({categoryId})},"Η υποκατηγορία και τα είδη της μεταφέρθηκαν.");
+
+  const softDelete=(type,item)=>{
+    if(busy||!window.confirm(`Να απενεργοποιηθεί «${item.name}»;`))return;
+    return mutate(`/api/management/${type}/${item.id}`,{method:"DELETE"},
+      "Η εγγραφή απενεργοποιήθηκε χωρίς διαγραφή ιστορικού.");
+  };
+  const actionsDisabled=busy||!data||Boolean(loadError);
   const newRecord=()=>setDialog({type:"choose-new"});
   const exportCategories=()=>downloadCsv("κατηγορίες_ειδών.csv",["Κωδικός","Περιγραφή","Υποκατηγορίες","Είδη","% ειδών","Ενεργή"],data.categories.map(c=>[c.legacyCode||"",c.name,c.subcategoryCount,c.productCount,pct(c.percent),c.active?"ΝΑΙ":"ΟΧΙ"]));
   const openProducts=(scope)=>setDialog({type:"products",scope});
-  return <div className="management-suite"><div className="mg-top-groups"><span>PoS προμήθειες</span><span>Business Units</span></div><div className="mg-tabs"><button className="active">Κατηγορίες ειδών</button>{["Τμήματα ΦΠΑ","Κατηγορίες εξόδων","Εταιρείες","Modifiers","Κατηγορίες πελατών","Επαγγέλματα","Τράπεζες","Τρόποι αποστολής","PoS τερματικά"].map(x=><button key={x} disabled title="Αναμονή επόμενης φωτογραφίας">{x}</button>)}</div>{error&&<div className="mg-alert error">{error}</div>}{message&&<div className="mg-alert success">{message}</div>}<div className="mg-workspace"><section className="mg-panel"><header><b>Κατηγορίες</b><span>{data.categories.length}</span></header><div className="mg-category-head"><span></span><span>Κωδικός</span><span></span><span>Περιγραφή</span><span>Υποκατηγορίες</span><span>Είδη</span><span>% ειδών</span></div><div className="mg-category-list">{data.categories.map(c=><div key={c.id} className={`mg-category-row ${c.id===selectedCategoryId?"selected":""} ${!c.active?"inactive":""}`} onClick={()=>chooseCategory(c.id)}><button className="danger" onClick={e=>{e.stopPropagation();softDelete("categories",c)}}><Trash2/></button><span>{c.legacyCode||"—"}</span><button onClick={e=>{e.stopPropagation();setDialog({type:"category",item:c})}}><Edit3/></button><strong>{c.name}</strong><span>{c.subcategoryCount}</span><button className="barcode-count" onClick={e=>{e.stopPropagation();openProducts({categoryId:c.id,name:c.name})}}><Barcode/>{c.productCount}</button><span>{pct(c.percent)}</span></div>)}</div><footer><b>{data.categories.length}</b><span>{data.categories.reduce((s,c)=>s+c.subcategoryCount,0)} υποκατηγορίες</span><span>{data.totalProducts} είδη</span><span>100,00%</span></footer></section><section className="mg-panel sub"><header><b>Υποκατηγορίες {selectedCategory?`(${selectedCategory.name})`:""}</b><span>{data.subcategories.length}</span></header><div className="mg-sub-head"><span>Μεταφορά</span><span>Περιγραφή</span><span>Ιδιότητα</span><span>Είδη</span><span>Πόντοι</span><span>Ομάδα PLU</span><span>Χαρακτηρισμός</span><span>Κωδικός</span><span></span></div><div className="mg-sub-list">{data.subcategories.map(s=><div className={`mg-sub-row ${!s.active?"inactive":""}`} key={s.id}><button title="Μεταφορά" onClick={()=>setDialog({type:"transfer",item:s})}><ArrowLeftRight/></button><button className="description" onClick={()=>setDialog({type:"subcategory",item:s})}>{s.name}</button><span>{PROPERTY_LABELS[s.property]||s.property}</span><button className="barcode-count" onClick={()=>openProducts({subcategoryId:s.id,categoryId:s.categoryId,name:s.name})}><Barcode/>{s.productCount}</button><span>{Number(s.points||0).toFixed(2)}</span><span>{s.pluGroup||0}</span><span>{CLASS_LABELS[s.classification]||s.classification}</span><span>{s.legacyCode||"—"}</span><button className="danger" onClick={()=>softDelete("subcategories",s)}><Trash2/></button></div>)}</div><footer><span>{data.subcategories.length} υποκατηγορίες</span><b>{data.subcategories.reduce((sum,s)=>sum+s.productCount,0)} είδη</b></footer></section></div><div className="mg-footer"><button onClick={onClose}><X/>Κλείσιμο</button><button onClick={()=>load(selectedCategoryId)}><RefreshCw/>Ανανέωση</button><button className="primary" onClick={newRecord}><Plus/>Νέα εγγραφή</button><button onClick={exportCategories}><Download/>Excel / CSV</button></div>
+  return <div className="management-suite" aria-busy={busy}><div className="mg-top-groups"><span>PoS προμήθειες</span><span>Business Units</span></div><div className="mg-tabs"><button className="active">Κατηγορίες ειδών</button>{["Τμήματα ΦΠΑ","Κατηγορίες εξόδων","Εταιρείες","Modifiers","Κατηγορίες πελατών","Επαγγέλματα","Τράπεζες","Τρόποι αποστολής","PoS τερματικά"].map(x=><button key={x} disabled title="Αναμονή επόμενης φωτογραφίας">{x}</button>)}</div>{busy&&<div role="status">{data?"Ενημέρωση κατηγοριών…":"Φόρτωση κατηγοριών…"}</div>}
+  {loadError&&!busy&&<div className="mg-alert error" role="alert">{data?"Η λίστα δεν ανανεώθηκε. Εμφανίζονται τα τελευταία διαθέσιμα στοιχεία.":"Αποτυχία φόρτωσης κατηγοριών."} {loadError} Πάτησε «Ανανέωση».</div>}
+  {error&&<div className="mg-alert error" role="alert">{error}</div>}
+  {message&&<div className="mg-alert success" role="status">{message}</div>}
+  {data&&<div className="mg-workspace"><section className="mg-panel"><header><b>Κατηγορίες</b><span>{data.categories.length}</span></header><div className="mg-category-head"><span></span><span>Κωδικός</span><span></span><span>Περιγραφή</span><span>Υποκατηγορίες</span><span>Είδη</span><span>% ειδών</span></div><div className="mg-category-list">{data.categories.map(c=><div key={c.id} className={`mg-category-row ${c.id===selectedCategoryId?"selected":""} ${!c.active?"inactive":""}`} onClick={()=>{if(!actionsDisabled)load(c.id)}}><button className="danger" disabled={actionsDisabled} onClick={e=>{e.stopPropagation();softDelete("categories",c)}}><Trash2/></button><span>{c.legacyCode||"—"}</span><button disabled={actionsDisabled} onClick={e=>{e.stopPropagation();setDialog({type:"category",item:c})}}><Edit3/></button><strong>{c.name}</strong><span>{c.subcategoryCount}</span><button className="barcode-count" disabled={actionsDisabled} onClick={e=>{e.stopPropagation();openProducts({categoryId:c.id,name:c.name})}}><Barcode/>{c.productCount}</button><span>{pct(c.percent)}</span></div>)}</div><footer><b>{data.categories.length}</b><span>{data.categories.reduce((s,c)=>s+c.subcategoryCount,0)} υποκατηγορίες</span><span>{data.totalProducts} είδη</span><span>100,00%</span></footer></section><section className="mg-panel sub"><header><b>Υποκατηγορίες {selectedCategory?`(${selectedCategory.name})`:""}</b><span>{data.subcategories.length}</span></header><div className="mg-sub-head"><span>Μεταφορά</span><span>Περιγραφή</span><span>Ιδιότητα</span><span>Είδη</span><span>Πόντοι</span><span>Ομάδα PLU</span><span>Χαρακτηρισμός</span><span>Κωδικός</span><span></span></div><div className="mg-sub-list">{data.subcategories.map(s=><div className={`mg-sub-row ${!s.active?"inactive":""}`} key={s.id}><button title="Μεταφορά" disabled={actionsDisabled} onClick={()=>setDialog({type:"transfer",item:s})}><ArrowLeftRight/></button><button className="description" disabled={actionsDisabled} onClick={()=>setDialog({type:"subcategory",item:s})}>{s.name}</button><span>{PROPERTY_LABELS[s.property]||s.property}</span><button className="barcode-count" disabled={actionsDisabled} onClick={()=>openProducts({subcategoryId:s.id,categoryId:s.categoryId,name:s.name})}><Barcode/>{s.productCount}</button><span>{Number(s.points||0).toFixed(2)}</span><span>{s.pluGroup||0}</span><span>{CLASS_LABELS[s.classification]||s.classification}</span><span>{s.legacyCode||"—"}</span><button className="danger" disabled={actionsDisabled} onClick={()=>softDelete("subcategories",s)}><Trash2/></button></div>)}</div><footer><span>{data.subcategories.length} υποκατηγορίες</span><b>{data.subcategories.reduce((sum,s)=>sum+s.productCount,0)} είδη</b></footer></section></div>}<div className="mg-footer"><button onClick={onClose}><X/>Κλείσιμο</button><button disabled={busy} onClick={()=>load()}><RefreshCw/>Ανανέωση</button><button className="primary" disabled={actionsDisabled} onClick={newRecord}><Plus/>Νέα εγγραφή</button><button disabled={actionsDisabled} onClick={exportCategories}><Download/>Excel / CSV</button></div>
   {dialog?.type==="category"&&<Modal title="Διόρθωση Κατηγορίας" onClose={()=>setDialog(null)}><CategoryForm item={dialog.item} busy={busy} onClose={()=>setDialog(null)} onSave={saveCategory}/></Modal>}
   {dialog?.type==="subcategory"&&<Modal title="Διόρθωση υποκατηγορίας ειδών" onClose={()=>setDialog(null)}><SubcategoryForm item={dialog.item} category={selectedCategory} busy={busy} onClose={()=>setDialog(null)} onSave={saveSubcategory}/></Modal>}
   {dialog?.type==="transfer"&&<Modal title="Μεταφορά υποκατηγορίας" onClose={()=>setDialog(null)}><TransferForm item={dialog.item} categories={data.categories} busy={busy} onClose={()=>setDialog(null)} onSave={transfer}/></Modal>}
