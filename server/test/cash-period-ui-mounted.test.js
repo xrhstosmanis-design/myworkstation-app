@@ -4,6 +4,7 @@ import {createRequire} from "node:module";
 import {fileURLToPath} from "node:url";
 import {build} from "esbuild";
 import {JSDOM} from "jsdom";
+import {staffRequestCapability} from "../../shared/backoffice-staff.mjs";
 
 test("actual backoffice period controls request the whole week/month and reject a late other-store result",async()=>{
   const dom=new JSDOM('<div id="root"></div>',{url:"https://isolated.invalid/"});
@@ -18,7 +19,8 @@ test("actual backoffice period controls request the whole week/month and reject 
     const pending=/^\/api\/transactions\/stores\/(A|B)\/pending-invoices$/.exec(path);
     if(pending)return {storeId:pending[1],rows:[],count:0,missingCount:0,uploadedCount:0,reviewCount:0,fingerprint:"0".repeat(64),openSession:null};
     const papers=/^\/api\/cash-papers\/stores\/(A|B)\/pos-submission$/.exec(path);
-    if(papers)return {storeId:papers[1],available:false};
+    if(papers)return {storeId:papers[1],available:true};
+    if(path==="/api/backoffice-staff/cash/stores/B/pos-submission")return {storeId:"B",available:true};
     if(path.includes("daily-summary")){
       const row={sessions:[{id:"shift",openedAt:"2026-10-15T04:00Z",closedAt:"2026-10-15T12:00Z",closedByName:path.includes("/A/")?"FROM STORE A":"FROM STORE B",variance:0}]};
       if(delayed&&path.includes("/A/"))return new Promise(resolve=>{finish=()=>resolve(row)});
@@ -30,6 +32,7 @@ test("actual backoffice period controls request the whole week/month and reject 
   const select=async value=>act(async()=>{const el=document.querySelector('.cash-shift-search select');Object.getOwnPropertyDescriptor(dom.window.HTMLSelectElement.prototype,"value").set.call(el,value);el.dispatchEvent(new dom.window.Event("change",{bubbles:true}))});
   try{
     await render("A");assert.match(document.body.textContent,/FROM STORE A/);
+    assert.match(document.querySelector(".cash-paper-photos summary").textContent,/Φωτογραφίες χειρογράφων/);
     await select("WEEK");let query=new URL("https://isolated.invalid"+calls.filter(x=>x.includes("daily-summary")).at(-1)).searchParams;
     assert.equal(query.get("period"),"WEEK");assert.equal((Date.parse(query.get("to"))-Date.parse(query.get("from")))/86400000,6);
     await select("MONTH");query=new URL("https://isolated.invalid"+calls.filter(x=>x.includes("daily-summary")).at(-1)).searchParams;
@@ -41,6 +44,12 @@ test("actual backoffice period controls request the whole week/month and reject 
     assert(calls.every(path=>/^\/api\/cash-papers\/stores\/(A|B)\/pos-submission$/.test(path)||path.startsWith("/api/cash/stores/")||/^\/api\/transactions\/stores\/(A|B)\/pending-invoices$/.test(path)));
     assert(requests.every(request=>request.method==="GET"&&request.body===undefined)); // Read-only, no payment or shift mutation.
     assert.deepEqual([...new Set(calls.filter(path=>/^\/api\/transactions\/stores\/(A|B)\/pending-invoices$/.test(path)))].sort(),["/api/transactions/stores/A/pending-invoices","/api/transactions/stores/B/pending-invoices"]);
+    const staffPath="/api/backoffice-staff/cash/stores/B/pos-submission";
+    assert.equal(staffRequestCapability("GET",staffPath),"cash.read");
+    assert.equal(staffRequestCapability("POST",staffPath),null);
+    await act(async()=>root.render(React.createElement(module.exports.default,{api,store:{id:"B",profile:"MANAGER"},readOnly:true})));
+    assert.ok(calls.includes(staffPath));
+    assert.match(document.querySelector(".cash-paper-photos summary").textContent,/Φωτογραφίες χειρογράφων/);
   }finally{
     await act(async()=>root.unmount());dom.window.close();
     for(const key of keys){const descriptor=previous.get(key);if(descriptor)Object.defineProperty(globalThis,key,descriptor);else delete globalThis[key];}
