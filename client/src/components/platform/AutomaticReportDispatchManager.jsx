@@ -30,6 +30,7 @@ function DeliveryHistory({history}){
       : row.type==='INVENTORY_RESULT' ? ['Αποτελέσματα απογραφής',row.eventId].filter(Boolean).join(' · ')
       : row.type==='PROMOTION_RESULT' ? ['Αποτελέσματα προσφοράς',row.eventId].filter(Boolean).join(' · ')
       : row.type==='MONTHLY_INVENTORY_SUMMARY' ? 'Μηνιαία σύνοψη απογραφής'
+      : row.type==='PRICE_CHECKER_DAILY' ? 'Ημερήσια αναφορά Price Checker'
       : row.type==='SUPPLIER_COMPARISON' ? 'Μηνιαία σύγκριση προμηθευτών'
       : [frequencies.find(([value])=>value===row.frequency)?.[1],'αναφορά ταμείου'].filter(Boolean).join(' ')}</td>
      <td>{deliveryStatus[row.status]||'Άγνωστη κατάσταση'}{deliveryFailure[row.failure]&&<div>{deliveryFailure[row.failure]}</div>}</td>
@@ -102,7 +103,7 @@ function ReportDispatchSettings({company,store,request,supplier=false,event=fals
  },r=>r.externalActivationEnabled?'Ο παραλήπτης εγκρίθηκε. Η αυτόματη αποστολή ενεργοποιήθηκε για επιλέξιμες περιόδους. Δεν στάλθηκε πρόσκληση.':'Η έγκριση και οι περίοδοι αποθηκεύτηκαν. Η κεντρική αποστολή είναι κλειστή. Δεν στάλθηκε πρόσκληση.');
  if(priceChecker)return <section aria-label="Δηλωμένοι παραλήπτες Price Checker">
   <h3>Δηλωμένοι παραλήπτες · {store.name}</h3>
-  <p>Η αυτόματη αποστολή Price Checker παραμένει ανενεργή.</p>
+  <p>Η ημερήσια αναφορά χρησιμοποιεί τους ενεργούς παραλήπτες του καταστήματος με δικαίωμα ημερήσιας αποστολής.</p>
   {busy&&<p role="status">Ανάγνωση παραληπτών…</p>}
   {error&&<p role="alert">{error}</p>}
   {!busy&&!error&&storeData?.schemaReady===false&&<p>Η λίστα παραληπτών δεν είναι διαθέσιμη για αυτό το κατάστημα.</p>}

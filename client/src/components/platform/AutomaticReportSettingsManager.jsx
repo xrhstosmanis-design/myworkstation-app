@@ -56,7 +56,7 @@ export default function AutomaticReportSettingsManager({company,store,request,on
   return <div className="platform-modal automatic-report-settings-modal"><section role="dialog" aria-modal="true" aria-labelledby={id} className="platform-report-settings">
     <button type="button" className="modal-close" aria-label="Κλείσιμο ρυθμίσεων αναφορών" onClick={onClose}>×</button>
     <h2 id={id}>Ρυθμίσεις αναφορών ταμείων</h2><p>{company.name} · <strong>{store.name}</strong></p>
-    <p className="report-settings-note">Εδώ αποθηκεύονται οι βάρδιες και ελέγχεται η προεπισκόπηση. Η κατάσταση αποστολής εμφανίζεται στην ενότητα «Αυτόματες αποστολές». Η αποθήκευση αυτών των ρυθμίσεων δεν ενεργοποιεί αποστολές και δεν αλλάζει υπόλοιπα ή χρεώσεις υπαλλήλων.</p>
+    <p className="report-settings-note">Εδώ αποθηκεύονται οι βάρδιες και ελέγχεται η προεπισκόπηση. Η κατάσταση αποστολής εμφανίζεται στην ενότητα «Αυτόματες αποστολές». Ο προγραμματισμός εφαρμόζεται σε καταστήματα με ενεργή εξουσιοδότηση στις «Αυτόματες αποστολές».</p>
     <button type="button" className="secondary" disabled={Boolean(busy)} onClick={load}>Ανανέωση ρυθμίσεων</button>
     {busy==="load"&&<p role="status">Φόρτωση ρυθμίσεων…</p>}{error&&<p role="alert" className="store-pos-alert error">{error}</p>}{message&&<p role="status">{message}</p>}
     {draft&&data&&<><form onSubmit={save}><fieldset disabled={Boolean(busy)}><legend>Επιχειρησιακή ημέρα και βάρδιες · ώρα Ελλάδας</legend>
@@ -64,6 +64,10 @@ export default function AutomaticReportSettingsManager({company,store,request,on
       <p>Ώρες έναρξης, όχι κλεισίματος. Για δύο βάρδιες επίλεξε μόνο 1η και 2η στο ταμείο· η ώρα τρίτης μπορεί να μείνει κενή. Η τελευταία βάρδια μπορεί να κλείνει μετά τα μεσάνυχτα και ανήκει στην επιχειρησιακή ημέρα που άνοιξε. Οι βάρδιες αντιστοιχίζονται από την πραγματική ώρα ανοίγματος στα δηλωμένα όρια· πρώιμα ή έκτακτα ανοίγματα χρειάζονται έλεγχο.</p>
       <fieldset><legend>Προγραμματισμός αυτόματων αποστολών</legend>
         <p>Η ώρα είναι το νωρίτερο σημείο αποστολής, σε ώρα Ελλάδας. Οι έτοιμες αναφορές αποστέλλονται στα email που έχεις αποθηκεύσει στις «Αυτόματες αποστολές».</p>
+        <label><input type="checkbox" checked={draft.deliverySchedules?.priceCheckerDaily?.enabled===true}
+          onChange={event=>changeSchedule("priceCheckerDaily",{enabled:event.target.checked})}/>
+          Ημερήσιο email Price Checker (από τις 08:00) στους δηλωμένους παραλήπτες ημερήσιων αναφορών του καταστήματος
+        </label>
         {deliveryScheduleLabels.map(([key,label])=>{
           const schedule=draft.deliverySchedules?.[key]??{enabled:true,sendTime:key==="cashDaily"?draft.dailySendTime:undefined};
           return <div className="report-settings-hours" key={key}>

@@ -29,3 +29,17 @@ export function buildPriceCheckerDailyMailPayload(receipt, {companyId, storeId, 
   return {...metadata, contentType: "application/json; charset=utf-8", body, byteLength: Buffer.byteLength(body),
     payloadFingerprint: hash(body)};
 }
+
+export async function readPriceCheckerDailyMailReceipt(tx, {companyId, storeId}, now) {
+  const reportDay = greeceDateInput(now);
+  if (new Date(now) < new Date(greeceDateTimeToIso(`${reportDay}T08:00:00`))) return null;
+  const [present] = await tx.$queryRaw`SELECT to_regclass('"PriceCheckerDailyReport"') IS NOT NULL AS "available"`;
+  if (!present?.available) return null;
+  const [receipt] = await tx.$queryRaw`
+    SELECT "companyId", "storeId", "reportDay"::text, "capturedAt", "snapshot"
+    FROM "PriceCheckerDailyReport"
+    WHERE "companyId" = ${companyId} AND "storeId" = ${storeId} AND "reportDay" = ${reportDay}::date
+      AND "capturedAt" <= ${new Date(now)}
+    FOR SHARE NOWAIT`;
+  return receipt ?? null;
+}

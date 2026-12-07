@@ -1,6 +1,7 @@
+import {buildPriceCheckerDailyMailPayload,readPriceCheckerDailyMailReceipt} from "./price-checker-daily-mail.js";
 import {readMonthlySlowStockSupplement} from './slow-stock-monthly.js';
 import {readMonthlyNegativeMarginSupplement} from './negative-margin-monthly.js';
-import {AUTOMATIC_EVENT_REPORTS,INVOICE_STOCK_EXCLUSION_REPORT} from './automatic-report-kinds.js';
+import {AUTOMATIC_EVENT_REPORTS,INVOICE_STOCK_EXCLUSION_REPORT,PRICE_CHECKER_DAILY_REPORT} from './automatic-report-kinds.js';
 import {readInvoiceStockExclusionEvent,buildAutomaticInvoiceStockExclusionPayload} from './invoice-stock-exclusion-report.js';
 import {AUTOMATIC_REPORT_RECIPIENT_LIMIT} from './report-recipients.js';
 import {readMonthlyConsumptionSupplement} from './consumption-monthly-report.js';
@@ -52,13 +53,15 @@ export function includesScheduledMonthlyTurnover({frequency,storeId},env,configu
 }
 export function createAutomaticReportEligibilityReader({activationProvider,persistence,reportType='CASH',env=process.env}){
  if(typeof activationProvider!=='function'||!persistence)throw new TypeError('Trusted dispatch dependencies required');
- if(!['CASH','SUPPLIER_COMPARISON','MONTHLY_INVENTORY_SUMMARY',...AUTOMATIC_EVENT_REPORTS].includes(reportType))throw new TypeError('Unsupported report type');
+ if(!['CASH','SUPPLIER_COMPARISON','MONTHLY_INVENTORY_SUMMARY',PRICE_CHECKER_DAILY_REPORT,...AUTOMATIC_EVENT_REPORTS].includes(reportType))throw new TypeError('Unsupported report type');
  const supplier=reportType==='SUPPLIER_COMPARISON',promotion=reportType==='PROMOTION_RESULT',inventory=reportType==='INVENTORY_RESULT';
  const monthlyInventory=reportType==='MONTHLY_INVENTORY_SUMMARY';
  const invoice=reportType===INVOICE_STOCK_EXCLUSION_REPORT;
  const eventReport=AUTOMATIC_EVENT_REPORTS.includes(reportType);
- const nonCash=supplier||monthlyInventory||eventReport;
- const moduleKey=nonCash?'INVENTORY':'CASH_CONTROL';
+ const priceChecker=reportType===PRICE_CHECKER_DAILY_REPORT;
+ const nonCash=supplier||monthlyInventory||eventReport||priceChecker;
+ const authorityType=priceChecker?'CASH':reportType;
+ const moduleKey=priceChecker?'PRICE_CHECKER':nonCash?'INVENTORY':'CASH_CONTROL';
  async function context(tx,raw,now,{inspectPapers=false}={}){
   const scope=automaticReportScopeInput(raw);now=iso(now);
   const final=scope.stage==='FINAL';
@@ -66,7 +69,7 @@ export function createAutomaticReportEligibilityReader({activationProvider,persi
   const canSendMorningNotice=twoPhase&&!final&&!nonCash&&scope.frequency==='DAILY';
   if(final&&(nonCash||!twoPhase))hold();
   if(eventReport&&!automaticReportEventLifecycleReady(env)||invoice&&!invoiceStockExclusionLifecycleReady(env)||monthlyInventory&&!monthlyInventorySummaryLifecycleReady(env))hold();
-  if((supplier||monthlyInventory)&&scope.frequency!=='MONTHLY'||eventReport&&scope.frequency!=='EVENT'||!eventReport&&scope.frequency==='EVENT')hold();
+  if(priceChecker&&scope.frequency!=='DAILY'||(supplier||monthlyInventory)&&scope.frequency!=='MONTHLY'||eventReport&&scope.frequency!=='EVENT'||!eventReport&&scope.frequency==='EVENT')hold();
   const control=activationProvider();if(!control?.valid||!control.enabled)hold();
   const lifecycle=await lockAutomaticReportBoundary(tx,scope);
   const [company]=await tx.$queryRaw`SELECT "id","active","licenseStatus","subscriptionEndsAt" FROM "Company" WHERE "id"=${scope.companyId} FOR SHARE NOWAIT`;
@@ -74,7 +77,7 @@ export function createAutomaticReportEligibilityReader({activationProvider,persi
   if(!company?.active||!store?.active||['EXPIRED','SUSPENDED'].includes(company.licenseStatus)||company.subscriptionEndsAt&&iso(company.subscriptionEndsAt)<now)hold();
   // This probe locates the principal only. The locked authoritative grant must
   // still match; a probe never authorizes a send or acquires a grant lock early.
-  const [hint]=await tx.$queryRaw`SELECT "principalId" FROM "AutomaticReportAutomationGrant" WHERE "companyId"=${scope.companyId} AND "storeId"=${scope.storeId} AND "reportType"=${reportType}`;
+  const [hint]=await tx.$queryRaw`SELECT "principalId" FROM "AutomaticReportAutomationGrant" WHERE "companyId"=${scope.companyId} AND "storeId"=${scope.storeId} AND "reportType"=${authorityType}`;
   if(!hint?.principalId)hold();
   const [principal]=await tx.$queryRaw`SELECT "id","role","sessionVersion" FROM "User" WHERE "id"=${hint.principalId} FOR SHARE NOWAIT`;
   // SHARE, unlike parent SHARE versus FK KEY SHARE, excludes configuration
@@ -84,12 +87,14 @@ export function createAutomaticReportEligibilityReader({activationProvider,persi
   const overrides=await tx.$queryRaw`SELECT "active","startsAt","endsAt" FROM "StorePaidModule" WHERE "companyId"=${scope.companyId} AND "storeId"=${scope.storeId} AND "moduleKey"=${moduleKey}`;
   if(!(overrides.length?active(overrides[0],now):active(modules[0],now)))hold();
   const [settings]=await tx.$queryRaw`SELECT "configurationJson","version" FROM "AutomaticReportSettings" WHERE "companyId"=${scope.companyId} AND "storeId"=${scope.storeId} FOR SHARE NOWAIT`;
-  if(!nonCash&&(!settings||!Number.isSafeInteger(settings.version)||settings.version<1))hold();
+  if((!nonCash||priceChecker)&&(!settings||!Number.isSafeInteger(settings.version)||settings.version<1))hold();
   const configuration=settings?automaticReportConfigurationSchema.parse(settings.configurationJson):null;
   if(!nonCash&&!configuration.terminals.length&&
      !(canSendMorningNotice&&configuration.deliverySchedules?.cashDaily?.enabled===true))hold();
-  if(final?configuration.deliverySchedules?.cashDaily?.enabled===false:!reportScheduleAllows(new Date(now),reportType,scope.frequency,configuration))hold();
-  const authorization=await persistence.readLockedDispatchAuthorization(tx,{companyId:scope.companyId,storeId:scope.storeId,now,activation:control,...(nonCash?{reportType}:{})});
+  if(priceChecker){
+   if(configuration.deliverySchedules?.priceCheckerDaily?.enabled!==true)hold();
+  }else if(final?configuration.deliverySchedules?.cashDaily?.enabled===false:!reportScheduleAllows(new Date(now),reportType,scope.frequency,configuration))hold();
+  const authorization=await persistence.readLockedDispatchAuthorization(tx,{companyId:scope.companyId,storeId:scope.storeId,now,activation:control,...(nonCash&&!priceChecker?{reportType}:{})});
   const {policy,grant,recipients}=authorization||{};
   if(!policy||!grant||!Array.isArray(recipients)||!recipients.length||recipients.length>AUTOMATIC_REPORT_RECIPIENT_LIMIT||policy.dispatchEnabled!==true||policy.allowsProvisional!==true||grant.active!==true||grant.revokedAt||principal?.role!=='SUPER_ADMIN'||principal.id!==grant.principalId||String(principal.sessionVersion)!==String(grant.principalSessionVersion)||policy.lifecycleGeneration!==lifecycle.generation||grant.lifecycleGeneration!==lifecycle.generation||!policy.allowedFrequencies?.includes(scope.frequency)||!grant.allowedFrequencies?.includes(scope.frequency))hold();
   safe(policy.revision);safe(grant.revision);
@@ -103,7 +108,14 @@ export function createAutomaticReportEligibilityReader({activationProvider,persi
   }
   const eventReader=invoice?readInvoiceStockExclusionEvent:inventory?readInventoryResultEvent:promotion?readPromotionResultEvent:null;
   const event=eventReader?await eventReader(tx,{...scope,now}):null;
-  const period=eventReport?{from:new Date(event.from),to:new Date(event.to)}:monthlyInventory
+  let payload;
+  if(priceChecker){
+   const receipt=await readPriceCheckerDailyMailReceipt(tx,scope,now);
+   if(!receipt)hold();
+   payload=buildPriceCheckerDailyMailPayload(receipt,{...scope,storeName:store.name,settingsVersion:settings.version});
+  }
+  const period=priceChecker?{from:new Date(payload.period.from),to:new Date(payload.period.to)}
+   :eventReport?{from:new Date(event.from),to:new Date(event.to)}:monthlyInventory
    ? inventoryMonthPeriod(month)
    :supplier
    ? {from:monthBoundary(completedSupplierReportMonth(Date.parse(month+'-15T12:00:00Z'))),to:monthBoundary(month)}
@@ -127,7 +139,7 @@ export function createAutomaticReportEligibilityReader({activationProvider,persi
   const periodAfterAuthorization=authorizedAt=>dailyCash?authorizedAt<to:authorizedAt<=from;
   if(!activationAllows(control,{activationEpoch:grant.activationEpoch,activationFingerprint:grant.activationFingerprint,createdAt:iso(grant.createdAt),periodFrom:from,now})||
      !periodAfterAuthorization(nonCash?iso(grant.notBefore):cashGrantPeriodStart(grant,scope.frequency)))hold();
-  const settingsVersion=nonCash?safe(policy.revision):settings.version;
+  const settingsVersion=nonCash&&!priceChecker?safe(policy.revision):settings.version;
   const automaticPapers=!nonCash&&scope.frequency==='DAILY'&&configuration.automaticPaperReading===true
    ? {actorId:principal.id,generation:lifecycle.generation,from,to,now,...(final?{stage:'FINAL'}:{})}:null;
   if(final&&automaticPapers&&inspectPapers&&recipients.some(({recipient,consent})=>{
@@ -136,7 +148,6 @@ export function createAutomaticReportEligibilityReader({activationProvider,persi
     consent.allowedFrequencies.includes('DAILY')&&authority.authorizedAt>=control.issuedAt&&authority.authorizedAt<=now&&
     (authority.basis==='SUPER_ADMIN'?periodAfterAuthorization(authority.authorizedAt):from>=authority.authorizedAt&&iso(recipient.verifiedAt)<=now);
   }))return {automaticPapers};
-  let payload;
   if(monthlyInventory){
    const receipt=await readSettledMonthlySnapshotForReport(tx,{...scope,lifecycleGeneration:lifecycle.generation,issueMonth:month});
    if(!receipt)hold();
@@ -146,7 +157,7 @@ export function createAutomaticReportEligibilityReader({activationProvider,persi
   else if(inventory)payload=await buildAutomaticInventoryPayload(tx,{...scope,storeName:store.name,period:{from,to},settingsVersion,now});
   else if(promotion)payload=await buildAutomaticPromotionPayload(tx,{...scope,storeName:store.name,period:{from,to},settingsVersion,now});
   else if(supplier)payload=await buildAutomaticSupplierPayload(tx,{...scope,storeName:store.name,month,period:{from,to},settingsVersion});
-  else{
+  else if(!priceChecker){
    const preview=await readAutomaticCashPreviewInTransaction(tx,{actorId:principal.id,companyId:scope.companyId,storeId:scope.storeId,day:period.fromDay,frequency:scope.frequency,configuration,settingsVersion:settings.version,now:new Date(now),requireFinal:final,scheduled:true});
    const reviewed=preview.reviewedCash;
    const needsNotice=canSendMorningNotice&&(preview.sourceReadiness==='HOLD'||preview.complete===false||reviewed?.status==='HOLD');

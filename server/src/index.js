@@ -177,6 +177,7 @@ import {createExpectedReceiptInstallationRouter} from './routes/supplier-expecte
 import {createAutomaticReportDispatchRouter} from './routes/automatic-report-dispatch.js';
 import {createAutomaticReportInvitationRouter} from './routes/automatic-report-invitations.js';
 import {readActivation} from './services/automatic-report-activation.js';
+import {PRICE_CHECKER_DAILY_REPORT} from "./services/automatic-report-kinds.js";
 import {createAutomaticReportDispatcher} from './services/automatic-report-dispatch.js';
 import {createAutomaticReportScheduler} from './services/automatic-report-scheduler.js';
 import {createMonthlyInventoryCaptureJobs} from './services/monthly-inventory-capture-jobs.js';
@@ -483,6 +484,10 @@ await clearKatStuckRbsRequest();
 const automaticReportActivationProvider=()=>readActivation(process.env);
 const automaticReportDispatcher=createAutomaticReportDispatcher({db:prisma,activationProvider:automaticReportActivationProvider});
 const automaticReportScheduler=createAutomaticReportScheduler({db:prisma,dispatcher:automaticReportDispatcher,activationProvider:automaticReportActivationProvider,work:backgroundDrain});
+const priceCheckerDailyReportScheduler=createAutomaticReportScheduler({
+  db:prisma,activationProvider:automaticReportActivationProvider,work:backgroundDrain,reportType:PRICE_CHECKER_DAILY_REPORT,
+  dispatcher:createAutomaticReportDispatcher({db:prisma,activationProvider:automaticReportActivationProvider,reportType:PRICE_CHECKER_DAILY_REPORT})
+});
 const supplierReportDispatcher=createAutomaticReportDispatcher({db:prisma,activationProvider:automaticReportActivationProvider,reportType:'SUPPLIER_COMPARISON'});
 const supplierReportScheduler=createAutomaticReportScheduler({db:prisma,dispatcher:supplierReportDispatcher,activationProvider:automaticReportActivationProvider,work:backgroundDrain,reportType:'SUPPLIER_COMPARISON'});
 const promotionReportDispatcher=createAutomaticReportDispatcher({db:prisma,activationProvider:automaticReportActivationProvider,reportType:'PROMOTION_RESULT'});
@@ -520,6 +525,7 @@ const server=app.listen(process.env.PORT||8080,()=>{
   startMyDataReceivingWorker();
   startWorkforceAutoOutWorker();
   automaticReportScheduler.start();
+  priceCheckerDailyReportScheduler.start();
   supplierReportScheduler.start();
   promotionReportScheduler.start();
   inventoryResultScheduler.start();
