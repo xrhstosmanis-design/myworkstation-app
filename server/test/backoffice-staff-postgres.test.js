@@ -472,7 +472,7 @@ test('native personal BackOffice identities, hashed PIN, scoped HTTP count, revo
       const login=await request('/api/backoffice-staff/login',{method:'POST',body:{username,pin:input.pin}});assert.equal(login.status,200);
       const principal={...jwt.verify(login.data.token,process.env.JWT_SECRET),storeId:'a1'};
       const source=await readFile(new URL('../src/routes/store-transactions.js',import.meta.url),'utf8');
-      const schema=source.slice(source.indexOf('const transactionSchema='),source.indexOf('const supplierSettlementSchema='));
+      const schema=source.slice(source.indexOf('const SUPPLIER_PAYMENT_PHOTO_MAX_BYTES ='),source.indexOf('const supplierSettlementSchema='));
       const start=source.indexOf('router.post("/stores/:storeId",'),end=source.indexOf('\nrouter.get("/:transactionId/attachment",',start);assert.ok(start>0&&end>start);
       let handler,beforeWriter;
       const runtime={$transaction:async callback=>{if(beforeWriter){const change=beforeWriter;beforeWriter=null;await change()}return db.$transaction(callback)}};
