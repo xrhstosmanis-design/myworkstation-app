@@ -1,0 +1,164 @@
+.price-checker-owner {
+  --pc-ink: #162e3e;
+  --pc-muted: #526674;
+  --pc-border: #d7e3e7;
+  --pc-accent: #07695e;
+  margin-block: 0 18px;
+  padding: clamp(12px, 2.4vw, 28px);
+  border: 1px solid var(--pc-border);
+  border-radius: 20px;
+  background: #f1f6f7;
+  color: var(--pc-ink);
+  line-height: 1.5;
+}
+
+.price-checker-owner :where(h3, h4, p, ul) { margin: 0; }
+.price-checker-owner :where(p, label, strong) { overflow-wrap: anywhere; }
+.price-checker-owner p { color: var(--pc-muted); }
+.price-checker-owner a { color: var(--pc-accent); text-underline-offset: .15em; }
+.price-checker-owner svg { width: 20px; height: 20px; flex: none; }
+
+.price-checker-owner .price-checker-owner-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-bottom: 20px;
+  padding: clamp(14px, 2.3vw, 24px);
+  border-radius: 15px;
+  background: #173a4a;
+  color: white;
+}
+
+.price-checker-owner-title { display: flex; align-items: center; gap: 14px; min-width: 0; }
+.price-checker-owner-title > svg {
+  box-sizing: content-box;
+  padding: 11px;
+  border-radius: 12px;
+  background: #284f5c;
+  color: #b7eee2;
+  width: 25px;
+  height: 25px;
+}
+.price-checker-owner-title h3 { font-size: clamp(21px, 3vw, 27px); line-height: 1.25; }
+.price-checker-owner .price-checker-owner-title p { color: #d8e6e9; margin-top: 3px; }
+
+.price-checker-owner-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(260px, 340px);
+  align-items: start;
+  gap: 16px;
+}
+.price-checker-owner-main { display: grid; min-width: 0; gap: 12px; }
+.price-checker-owner-main > *,
+.price-checker-owner-devices {
+  min-width: 0;
+  padding: clamp(13px, 2vw, 21px);
+  border: 1px solid var(--pc-border);
+  border-radius: 15px;
+  background: white;
+}
+.price-checker-owner-main > .price-checker-fridge-toggle { margin-block: 0; }
+.price-checker-owner h4 { font-size: 17px; line-height: 1.4; }
+.price-checker-owner-quote,
+.price-checker-owner-devices,
+.price-checker-owner-pairing { display: grid; gap: 12px; }
+.price-checker-owner-devices h4 { display: flex; gap: 8px; align-items: center; }
+
+.price-checker-owner :where(button, input, select) {
+  box-sizing: border-box;
+  max-width: 100%;
+  min-width: 0;
+  min-height: 44px;
+  padding: 8px 11px;
+  border: 1px solid #b9ccd3;
+  border-radius: 8px;
+  background: white;
+  color: var(--pc-ink);
+  font: inherit;
+}
+.price-checker-owner :where(input, select) { width: 100%; }
+.price-checker-owner button { font-weight: 650; cursor: pointer; }
+.price-checker-owner button:hover:not(:disabled) { background: #edf5f5; }
+.price-checker-owner button:disabled { background: #edf2f4; color: #5b6d75; cursor: default; }
+.price-checker-owner-header button { display: inline-flex; gap: 6px; align-items: center; }
+.price-checker-owner :where(button, input, select, summary, a):focus-visible {
+  outline: 3px solid #147d78;
+  outline-offset: 3px;
+}
+.price-checker-owner label { display: grid; gap: 4px; min-width: 0; font-weight: 600; }
+.price-checker-owner form { display: flex; flex-wrap: wrap; gap: 8px; align-items: end; }
+.price-checker-owner form > label { flex: 1 1 185px; }
+.price-checker-owner-scan { padding: 12px; border-radius: 11px; background: #eaf5f2; }
+.price-checker-owner-scan button:not(:disabled),
+.price-checker-owner-devices button[type="submit"]:not(:disabled) {
+  background: var(--pc-accent);
+  border-color: var(--pc-accent);
+  color: white;
+}
+.price-checker-owner-scan button:hover:not(:disabled),
+.price-checker-owner-devices button[type="submit"]:hover:not(:disabled) { background: #05544b; }
+.price-checker-owner-result {
+  display: grid;
+  justify-items: start;
+  gap: 8px;
+  padding: 12px;
+  border: 1px solid var(--pc-border);
+  border-radius: 11px;
+}
+.price-checker-owner-result > p:first-child strong { font-size: 20px; color: var(--pc-accent); }
+
+.price-checker-owner summary {
+  padding-block: 9px;
+  font-weight: 700;
+  cursor: pointer;
+  color: #214456;
+}
+.price-checker-owner details[open] > summary { margin-bottom: 8px; }
+.price-checker-owner-quote > details { border-top: 1px solid var(--pc-border); }
+.price-checker-owner details > :where(p, div, form, section, button, label, table) { margin-bottom: 8px; }
+.price-checker-owner .price-checker-fridge > label { margin-block: 10px 6px; }
+.price-checker-owner .price-checker-fridge > p { margin-block: 8px; }
+.price-checker-owner img { display: block; max-width: 100%; height: auto; }
+.price-checker-owner [role="alert"] {
+  padding: 8px 11px;
+  border-radius: 8px;
+  background: #fff1ef;
+  color: #8c241b;
+}
+.price-checker-owner-table { max-width: 100%; overflow-x: auto; margin-block: 10px; }
+.price-checker-owner-table table { width: 100%; border-collapse: collapse; font-size: .92em; }
+.price-checker-owner-table :where(th, td) { padding: 8px; border-bottom: 1px solid var(--pc-border); text-align: left; }
+.price-checker-owner-table th { background: #edf4f6; }
+
+.price-checker-owner-devices ul { display: grid; gap: 8px; padding: 0; list-style: none; }
+.price-checker-owner-devices li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 10px;
+  border-radius: 9px;
+  background: #f1f6f7;
+}
+.price-checker-owner-devices li strong { display: block; }
+.price-checker-device-status { font-size: .9em; color: var(--pc-muted); }
+.price-checker-device-status[data-status="ONLINE"] { color: #146451; }
+.price-checker-device-status[data-status="PAIRING"] { color: #79500a; }
+.price-checker-owner-devices form { display: grid; }
+.price-checker-owner-pairing { padding-top: 12px; border-top: 1px solid var(--pc-border); }
+
+@media (max-width: 850px) {
+  .price-checker-owner-layout { grid-template-columns: minmax(0, 1fr); }
+}
+
+@media (max-width: 480px) {
+  .price-checker-owner .price-checker-owner-header { flex-wrap: nowrap; align-items: flex-start; }
+  .price-checker-owner-title { gap: 9px; }
+  .price-checker-owner-title > svg { width: 21px; height: 21px; padding: 8px; }
+  .price-checker-owner-header button { flex: none; min-width: 44px; justify-content: center; }
+  .price-checker-owner-header button span { display: none; }
+  .price-checker-owner-scan button { width: 100%; }
+}
