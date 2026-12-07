@@ -140,6 +140,7 @@ export default function CashControlPanel({api,store,readOnly=false,from,to,onFro
       <div><h3><WalletCards/>Αυτόματος Έλεγχος Ταμείων</h3><p>Αυτόματη διασταύρωση βαρδιών, POS–EFTPOS, εξόδων και παραστατικών. Η έναρξη βάρδιας γίνεται μόνο από το POS / Store Mode.</p></div>
       {!readOnly&&<button className="cash-refresh" type="button" onClick={load} disabled={loading||busy}><RefreshCw/>Ανανέωση</button>}
     </div>
+    {(!readOnly||store.profile==="MANAGER")&&<CashPosPaperReport key={`cash-photos-${store.id}`} api={api} storeId={store.id} staff={readOnly}/>}
     {readOnly?<>
       <section className="cash-shift-search" aria-label="Περίοδος αναφοράς ταμείων"><CashReportPeriodFields period={period} date={reportDate} from={from} to={to} onPeriod={value=>changeReadPeriod(value)} onDate={value=>changeReadPeriod(period,value)} onFrom={onFrom} onTo={onTo}/></section>
       <CashReconciliationPanel key={store.id} api={api} storeId={store.id} from={from} to={to} readOnly/>
@@ -163,7 +164,6 @@ export default function CashControlPanel({api,store,readOnly=false,from,to,onFro
       </section>
       {(data?.offlineSync?.rows||[]).length>0&&<div className="cash-history"><h4>Offline συναλλαγές</h4><div className="cash-history-list">{data.offlineSync.rows.slice(0,10).map(row=><div className="cash-history-row" key={row.clientTransactionId}><div><b>{row.status} · {String(row.clientTransactionId).slice(0,8)}</b><small>{when(row.lastReportedAt)} · προσπάθειες {row.attempts}{row.idempotentReplay?" · DUPLICATE/REPLAY":""}</small></div><span className={`status-pill ${row.status==="SYNCED"?"active":"revoked"}`}>{row.status}</span><div><span>Sale</span><b>{row.saleId||"—"}</b></div><div><span>Σφάλμα</span><b>{row.lastErrorCode||"—"}</b></div></div>)}</div></div>}
       {investigation?.session?.storeId===store.id&&<section className="cash-investigation" aria-label="Στοιχεία παράδοσης και χειρόγραφων"><header><h4>{investigation.session.openedByName||"Βάρδια"} · {when(investigation.session.openedAt)}</h4><button type="button" onClick={()=>{investigationSequence.current++;setInvestigation(null);setBusy(false)}}>Κλείσιμο</button></header>{investigation.status==="AWAITING_COUNT"&&<p>Εκκρεμεί η πραγματική καταμέτρηση της βάρδιας.</p>}<p>Αρχική διαφορά μετρητών: {money(investigation.initialVariance)}. Διαφορά POS–EFTPOS: {money(investigation.cardVariance)}.</p>{investigation.reviewEvidence?cashChatEvidenceLines(investigation.reviewEvidence).map((line,index)=><p key={index}>{line}</p>):<p>Δεν υπάρχουν διαθέσιμα πρόσθετα στοιχεία για τον συγκεκριμένο ρόλο.</p>}</section>}
-      <CashPosPaperReport api={api} storeId={store.id}/>
       <CashPaperReadingPanel api={api} storeId={store.id}/>
       <CashReconciliationPanel api={api} storeId={store.id} from={daily?.from||daily?.date||reportDate} to={daily?.to||daily?.date||reportDate}/>
       <div className="cloud-alert"><b>Οι βάρδιες ανοίγουν και κλείνουν αποκλειστικά από το POS / Store Mode.</b><br/>Το BackOffice εμφανίζει μόνο τον αυτόματο έλεγχο, τη συμφωνία και τις αποκλίσεις.</div>
