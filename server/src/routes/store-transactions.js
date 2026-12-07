@@ -102,6 +102,7 @@ const tableStatements=[
   ,`ALTER TABLE "StoreTransaction" ADD COLUMN IF NOT EXISTS "expenseCategoryId" TEXT`
   ,`ALTER TABLE "StoreTransaction" ADD COLUMN IF NOT EXISTS "invoiceDocumentNumber" TEXT`
   ,`ALTER TABLE "StoreTransaction" ADD COLUMN IF NOT EXISTS "invoicePaymentKey" TEXT`
+  ,`ALTER TABLE "StoreTransaction" ADD COLUMN IF NOT EXISTS "returnablePackagingOffset" DECIMAL(12,2)`
   ,`CREATE UNIQUE INDEX IF NOT EXISTS "StoreTransaction_active_invoice_payment_unique" ON "StoreTransaction" ("companyId","invoicePaymentKey") WHERE "type"='SUPPLIER_PAYMENT' AND "reversedAt" IS NULL AND "invoicePaymentKey" IS NOT NULL`
   ,`CREATE INDEX IF NOT EXISTS "StoreTransaction_supplier_idx" ON "StoreTransaction" ("companyId","supplierId","occurredAt" DESC)`
   ,`ALTER TABLE "PurchaseDocument" ADD COLUMN IF NOT EXISTS "settlementMode" TEXT`
@@ -335,6 +336,7 @@ const transactionSchema=z.object({
   supplierName:z.string().trim().max(180).optional().nullable(),
   supplierId:z.string().optional().nullable(),
   invoiceDocumentNumber:z.string().trim().min(1).max(80).optional().nullable(),
+  returnablePackagingOffset:z.number().positive().max(999999999).optional(),
   existingMyDataDate:z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
   deferredInvoice:z.object({documentDate:z.string().regex(/^\d{4}-\d{2}-\d{2}$/),sessionId:z.string().trim().min(1).max(180)}).optional(),
   evidenceMode:z.enum(["DOCUMENT","NO_DOCUMENT"]).optional().nullable(),
@@ -1285,6 +1287,17 @@ router.post("/stores/:storeId",route(async(req,res)=>{
   const supplierTaxId=String(supplier?.taxId||"").replace(/\D/g,"");
   const invoiceSupplierKey=supplierTaxId?`VAT:${supplierTaxId}`:`ID:${body.supplierId||""}`;
   const invoicePaymentKey=invoiceReference?`${req.user.companyId}:${invoiceSupplierKey}:${invoiceReference}`:null;
+  const returnablePackagingOffset=body.returnablePackagingOffset??null;
+  const amountCents=Math.round(body.amount*100);
+  const offsetCents=Math.round((returnablePackagingOffset??0)*100);
+  if(returnablePackagingOffset!==null&&(
+    !invoicePaymentKey||!supplier||!body.invoiceDocumentNumber||!body.idempotencyKey||!body.paymentSource||
+    body.deferredInvoice||(!legacyAttachment&&!body.existingMyDataDate)||
+    amountCents<=0||offsetCents<=0||amountCents+offsetCents>99999999900||
+    Math.abs(body.amount*100-amountCents)>0.00001||
+    Math.abs(returnablePackagingOffset*100-offsetCents)>0.00001
+  ))return res.status(400).json({error:"Ο συμψηφισμός τελάρων απαιτεί θετική πληρωμή, ποσό σε λεπτά του ευρώ και συνημμένο ή επιλεγμένο τιμολόγιο myDATA."});
+  const invoiceGross=returnablePackagingOffset===null?body.amount:(amountCents+offsetCents)/100;
   const invoicePaymentChecksum=invoicePaymentKey?crypto.createHash("sha256").update(`supplier-invoice:${invoicePaymentKey}`).digest("hex"):null;
   const selectedPaymentSource=body.paymentSource||(body.subtractFromShift?"CASH_SHIFT":"EXTERNAL");
   const selectedPaymentMethod=body.paymentMethod||(selectedPaymentSource==="CASH_SHIFT"?"CASH_SHIFT":"CORPORATE_CARD");
@@ -1299,29 +1312,29 @@ router.post("/stores/:storeId",route(async(req,res)=>{
   const insertTransaction=async db=>{
     if(externalPayment)return db.$queryRaw`
       INSERT INTO "StoreTransaction" (
-        "id","companyId","storeId","sessionId","type","amount","description","supplierId","supplierName","invoiceDocumentNumber","invoicePaymentKey","subtractFromShift","paymentMethod","actorId","actorName","attachmentData","attachmentMimeType","attachmentFilename","attachmentChecksum"
+        "id","companyId","storeId","sessionId","type","amount","description","supplierId","supplierName","invoiceDocumentNumber","invoicePaymentKey","returnablePackagingOffset","subtractFromShift","paymentMethod","actorId","actorName","attachmentData","attachmentMimeType","attachmentFilename","attachmentChecksum"
       ) VALUES (
         ${id},${req.user.companyId},${store.id},${null},${body.type},${body.amount},
-        ${body.description||null},${body.supplierId||null},${supplierName},${body.invoiceDocumentNumber||null},${invoicePaymentKey},false,${selectedPaymentMethod},${req.user.id},${actorName},${legacyAttachment?.dataUrl||null},${documentMime||legacyAttachment?.mimeType||null},${purchaseDocument?.id||legacyAttachment?.filename||null},${evidenceChecksum}
+        ${body.description||null},${body.supplierId||null},${supplierName},${body.invoiceDocumentNumber||null},${invoicePaymentKey},${returnablePackagingOffset},false,${selectedPaymentMethod},${req.user.id},${actorName},${legacyAttachment?.dataUrl||null},${documentMime||legacyAttachment?.mimeType||null},${purchaseDocument?.id||legacyAttachment?.filename||null},${evidenceChecksum}
       )
       RETURNING *
     `;
     if(legacyExternalPayment)return db.$queryRaw`
       INSERT INTO "StoreTransaction" (
-        "id","companyId","storeId","sessionId","type","amount","description","supplierId","supplierName","invoiceDocumentNumber","invoicePaymentKey","subtractFromShift","paymentMethod","actorId","actorName","attachmentData","attachmentMimeType","attachmentFilename","attachmentChecksum"
+        "id","companyId","storeId","sessionId","type","amount","description","supplierId","supplierName","invoiceDocumentNumber","invoicePaymentKey","returnablePackagingOffset","subtractFromShift","paymentMethod","actorId","actorName","attachmentData","attachmentMimeType","attachmentFilename","attachmentChecksum"
       ) VALUES (
         ${id},${req.user.companyId},${store.id},${null},${body.type},${body.amount},
-        ${body.description||null},${body.supplierId||null},${supplierName},${body.invoiceDocumentNumber||null},${invoicePaymentKey},false,${selectedPaymentMethod},${req.user.id},${actorName},${legacyAttachment?.dataUrl||null},${documentMime||legacyAttachment?.mimeType||null},${purchaseDocument?.id||legacyAttachment?.filename||null},${evidenceChecksum}
+        ${body.description||null},${body.supplierId||null},${supplierName},${body.invoiceDocumentNumber||null},${invoicePaymentKey},${returnablePackagingOffset},false,${selectedPaymentMethod},${req.user.id},${actorName},${legacyAttachment?.dataUrl||null},${documentMime||legacyAttachment?.mimeType||null},${purchaseDocument?.id||legacyAttachment?.filename||null},${evidenceChecksum}
       )
       RETURNING *
     `;
     return db.$queryRaw`
       INSERT INTO "StoreTransaction" (
-        "id","companyId","storeId","sessionId","type","amount","description","supplierId","supplierName","invoiceDocumentNumber","invoicePaymentKey","subtractFromShift","paymentMethod","actorId","actorName","attachmentData","attachmentMimeType","attachmentFilename","attachmentChecksum"
+        "id","companyId","storeId","sessionId","type","amount","description","supplierId","supplierName","invoiceDocumentNumber","invoicePaymentKey","returnablePackagingOffset","subtractFromShift","paymentMethod","actorId","actorName","attachmentData","attachmentMimeType","attachmentFilename","attachmentChecksum"
       )
       SELECT
         ${id},${req.user.companyId},${store.id},shift."id",${body.type},${body.amount},
-        ${body.description||null},${body.supplierId||null},${supplierName},${body.invoiceDocumentNumber||null},${invoicePaymentKey},${subtractFromShift},${selectedPaymentMethod},${req.user.id},${actorName},${legacyAttachment?.dataUrl||null},${documentMime||legacyAttachment?.mimeType||null},${purchaseDocument?.id||legacyAttachment?.filename||null},${evidenceChecksum}
+        ${body.description||null},${body.supplierId||null},${supplierName},${body.invoiceDocumentNumber||null},${invoicePaymentKey},${returnablePackagingOffset},${subtractFromShift},${selectedPaymentMethod},${req.user.id},${actorName},${legacyAttachment?.dataUrl||null},${documentMime||legacyAttachment?.mimeType||null},${purchaseDocument?.id||legacyAttachment?.filename||null},${evidenceChecksum}
       FROM "CashShiftSession" shift
       WHERE shift."storeId"=${store.id}
         AND shift."companyId"=${req.user.companyId}
@@ -1360,10 +1373,10 @@ router.post("/stores/:storeId",route(async(req,res)=>{
           AND (t."invoicePaymentKey"=${invoicePaymentKey} OR POSITION(${invoiceReference} IN UPPER(REGEXP_REPLACE(COALESCE(t."description",''),'[^A-ZΑ-Ω0-9]','','g')))>0)
         ORDER BY t."occurredAt" ASC LIMIT 1`;
       if(duplicate[0])return {duplicate:duplicate[0],rows:null};
-      const review=Number(body.amount)>0?await findExistingInvoicePaymentReview(tx,{companyId:req.user.companyId,storeId:store.id,supplierId:body.supplierId,supplierTaxId,documentNumber:body.invoiceDocumentNumber||invoiceReference,totalGross:body.amount}):null;
+      const review=Number(body.amount)>0?await findExistingInvoicePaymentReview(tx,{companyId:req.user.companyId,storeId:store.id,supplierId:body.supplierId,supplierTaxId,documentNumber:body.invoiceDocumentNumber||invoiceReference,totalGross:invoiceGross}):null;
       if(review)return {review,rows:null};
       if (body.existingMyDataDate) {
-        const match = await findMyDataPurchase(tx, {companyId:req.user.companyId,storeId:store.id,supplierId:body.supplierId,supplierTaxId,documentNumber:body.invoiceDocumentNumber,documentDate:body.existingMyDataDate,totalGross:body.amount});
+        const match = await findMyDataPurchase(tx, {companyId:req.user.companyId,storeId:store.id,supplierId:body.supplierId,supplierTaxId,documentNumber:body.invoiceDocumentNumber,documentDate:body.existingMyDataDate,totalGross:invoiceGross});
         if (match?.documentId !== purchaseDocument?.id || !match || match.paymentTransactionId || match.settlementMode === "PAID" || match.resultJson?.mydataPosReceipt?.receivedAt || match.rawPayload?.mydataPosReceipt?.receivedAt || !await hasMyDataPurchaseLines(tx,match)) {
           throw Object.assign(new Error("Το τιμολόγιο myDATA άλλαξε. Έλεγξε το παραστατικό πριν την πληρωμή."), {status:409});
         }
