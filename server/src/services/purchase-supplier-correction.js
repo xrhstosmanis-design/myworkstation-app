@@ -1,5 +1,6 @@
 import crypto from "node:crypto";
 import {z} from "zod";
+import {authorizePosInvoiceSupplierCorrection,lookupPosInvoiceSupplierCorrection,verifyPosInvoiceSupplierCorrectionDraft} from "./pos-invoice-supplier.js";
 import {lockInvoiceStore} from "../lib/invoice-common-draft.js";
 
 const roles=new Set(["SUPER_ADMIN","OWNER","ADMIN","MANAGER"]);
@@ -11,7 +12,11 @@ const number=value=>String(value||"").trim().toLocaleUpperCase("el-GR").replace(
 const scopeSchema=z.object({storeId:z.string().min(1).max(160),supplierId:z.string().min(1).max(160)}).strict();
 export const supplierCorrectionSchema=scopeSchema.extend({version:z.string().regex(/^[a-f0-9]{64}$/),reason:z.string().trim().min(5).max(500),confirmOriginal:z.literal(true),confirmPaymentSupplier:z.boolean().optional()}).strict();
 export function requireSupplierCorrectionActor(actor,storeId,verify){
- if(!actor?.id||!actor.companyId||actor.tokenType==="STORE_OPERATOR"||(actor.staffAccess===true?typeof verify!=="function":!roles.has(actor.role)))throw fail("Η διόρθωση προμηθευτή επιτρέπεται μόνο σε εξουσιοδοτημένη διαχείριση BackOffice.",403);
+ const posOperator=actor?.tokenType==="STORE_OPERATOR";
+ if(!actor?.id||!actor.companyId
+   ||(posOperator?actor.staffAccess===true||!actor.operatorSessionId||!actor.employeeId||!actor.storeId
+      :actor.staffAccess===true?typeof verify!=="function":!roles.has(actor.role)))
+  throw fail("Η διόρθωση προμηθευτή απαιτεί ενεργό δικαίωμα.",403);
  if(!storeId||actor.storeId&&String(actor.storeId)!==storeId)throw fail("Επίλεξε το επιτρεπόμενο κατάστημα της αγοράς.",403);
 }
 // Fence the older metadata form against an in-flight reviewed correction.
@@ -29,6 +34,7 @@ async function load(tx,actor,orderId,{storeId,supplierId}){
  const suppliers=await raw(tx,'SELECT "id","name","taxId","active" FROM "Supplier" WHERE "companyId"=$1 AND "id"=ANY($2::text[]) ORDER BY "id" FOR SHARE',companyId,[order.supplierId,supplierId].filter(Boolean));
  const target=suppliers.find(s=>s.id===supplierId),beforeSupplier=suppliers.find(s=>s.id===order.supplierId)||null;
  if(!target?.active||!/^\d{9}$/.test(String(target.taxId||'').trim()))throw fail("Επίλεξε ενεργό προμηθευτή της ίδιας εταιρείας με καταχωρισμένο εννιαψήφιο ΑΦΜ.",400);
+ if(actor.tokenType==="STORE_OPERATOR")await verifyPosInvoiceSupplierCorrectionDraft(tx,actor,order,target);
  const documents=await raw(tx,`SELECT * FROM "PurchaseDocument" WHERE "companyId"=$1 AND ("id"=$2 OR "id"=$3 OR "purchaseOrderId"=$2) ORDER BY "id" FOR UPDATE`,companyId,orderId,order.sourceDocumentId);
  const source=documents.find(d=>d.id===order.sourceDocumentId),projection=documents.find(d=>d.id===orderId),posted=order.status!=="NEW";
  if(!source||source.storeId!==storeId||source.purchaseOrderId!==orderId||source.sourceType!=="POS_OCR_DRAFT"||source.status!=="DRAFT")throw fail("Το αρχικό πρόχειρο δεν συμφωνεί με τη σύνδεση της αγοράς. Δεν έγινε αλλαγή.");
@@ -72,27 +78,48 @@ async function load(tx,actor,orderId,{storeId,supplierId}){
  return {snapshot,version:hash(snapshot)};
 }
 function publicPreview(data){const s=data.snapshot;return {version:data.version,orderId:s.order.id,storeId:s.order.storeId,invoiceNumber:s.order.invoiceNumber,status:s.order.status,beforeSupplier:s.beforeSupplier,targetSupplier:s.target,totalGross:Number(s.documents.find(d=>d.id===s.order.sourceDocumentId).totalGross),payment:s.payment?{id:s.payment.id,amount:Number(s.payment.amount),occurredAt:s.payment.occurredAt}:null,stockChanged:false,moneyChanged:false}}
-export async function previewPurchaseSupplierCorrection(db,actor,orderId,input,{verify}={}){
- const body=scopeSchema.parse(input);requireSupplierCorrectionActor(actor,body.storeId,verify);
- return db.$transaction(async tx=>{if(actor.staffAccess===true)await verify(tx,body.storeId);await lockInvoiceStore(tx,actor.companyId,body.storeId);const data=await load(tx,actor,orderId,body);if(data.snapshot.order.supplierId===body.supplierId)throw fail("Ο προμηθευτής είναι ήδη επιλεγμένος.",400);return publicPreview(data)},{timeout:30000});
+async function authorizeCorrection(tx,actor,orderId,storeId,{verify,documents=false}={}){
+ if(actor.tokenType==="STORE_OPERATOR"){
+  // Match the POS issuer-service lock order.
+  await lockInvoiceStore(tx,actor.companyId,storeId);
+  return authorizePosInvoiceSupplierCorrection(tx,actor,orderId,storeId,{documents});
+ }
+ if(actor.staffAccess===true)await verify(tx,storeId);
+ await lockInvoiceStore(tx,actor.companyId,storeId);
+}
+export async function previewPurchaseSupplierCorrection(db,actor,orderId,input,{verify,official=false}={}){
+ const body=scopeSchema.parse(input);
+ requireSupplierCorrectionActor(actor,body.storeId,verify);
+ const read=()=>db.$transaction(async tx=>{
+  await authorizeCorrection(tx,actor,orderId,body.storeId,{verify,documents:official});
+  const data=await load(tx,actor,orderId,body);
+  if(data.snapshot.order.supplierId===body.supplierId)throw fail("Ο προμηθευτής είναι ήδη επιλεγμένος.",400);
+  return publicPreview(data);
+ },{timeout:30000});
+ const preview=await read();
+ if(!official)return preview;
+ if(actor.tokenType!=="STORE_OPERATOR")throw fail("Η συγκεκριμένη αναζήτηση ΑΦΜ είναι διαθέσιμη μόνο στο POS.",403);
+ const result=await lookupPosInvoiceSupplierCorrection(db,actor,orderId,body.storeId,String(preview.targetSupplier.taxId).trim());
+ if((await read()).version!==preview.version)throw fail("Η αγορά ή ο προμηθευτής άλλαξε. Έλεγξε ξανά τη διόρθωση.");
+ return result;
 }
 export async function correctPurchaseSupplier(db,actor,orderId,input,{verify}={}){
  const body=supplierCorrectionSchema.parse(input);requireSupplierCorrectionActor(actor,body.storeId,verify);
  return db.$transaction(async tx=>{
-  if(actor.staffAccess===true)await verify(tx,body.storeId);await lockInvoiceStore(tx,actor.companyId,body.storeId);
+  const authorizedName=await authorizeCorrection(tx,actor,orderId,body.storeId,{verify});
   const data=await load(tx,actor,orderId,body),s=data.snapshot;
   const prior=await raw(tx,`SELECT "details" FROM "StoreOperatorAudit" WHERE "companyId"=$1 AND "storeId"=$2 AND "eventType"='PURCHASE_SUPPLIER_CORRECTED' AND "details"->>'orderId'=$3 AND "details"->>'version'=$4 LIMIT 1`,actor.companyId,body.storeId,orderId,body.version);
   if(prior[0]){const d=prior[0].details;if(d.supplierId!==body.supplierId||d.afterVersion!==data.version)throw fail("Η προηγούμενη διόρθωση ολοκληρώθηκε αλλά η αγορά άλλαξε ξανά. Ανανέωσε.");return {...d.result,idempotent:true}}
   if(data.version!==body.version||s.order.supplierId===body.supplierId)throw fail("Η αγορά, ο προμηθευτής ή η πληρωμή άλλαξε μετά την προεπισκόπηση. Άνοιξε νέα προεπισκόπηση.");
   if(s.payment&&!body.confirmPaymentSupplier)throw fail("Επιβεβαίωσε χωριστά τη σύνδεση της ίδιας αρχικής πληρωμής στον σωστό προμηθευτή, χωρίς νέα χρέωση.",400);
-  const actorName=actor.fullName||actor.name||actor.id;
+  const actorName=authorizedName||actor.fullName||actor.name||actor.id;
   await run(tx,'UPDATE "PurchaseOrder" SET "supplierId"=$1,"updatedByName"=$2,"updatedAt"=NOW() WHERE "id"=$3 AND "companyId"=$4 AND "storeId"=$5',body.supplierId,actorName,orderId,actor.companyId,body.storeId);
   await run(tx,'UPDATE "PurchaseDocument" SET "supplierId"=$1,"updatedAt"=NOW() WHERE "id"=ANY($2::text[]) AND "companyId"=$3 AND "storeId"=$4',body.supplierId,s.documents.map(d=>d.id),actor.companyId,body.storeId);
   if(s.payment)await run(tx,'UPDATE "StoreTransaction" SET "supplierId"=$1 WHERE "id"=$2 AND "companyId"=$3 AND "storeId"=$4',body.supplierId,s.payment.id,actor.companyId,body.storeId);
   if(s.postings.length){const fingerprint=crypto.createHash('sha256').update(`${actor.companyId}|${body.supplierId}|${number(s.order.invoiceNumber)}`).digest('hex');await run(tx,'UPDATE "PurchaseOrderPosting" SET "supplierId"=$1,"documentFingerprint"=$2,"updatedAt"=NOW() WHERE "orderId"=$3 AND "companyId"=$4',body.supplierId,fingerprint,orderId,actor.companyId)}
   const after=await load(tx,actor,orderId,body),result={ok:true,orderId,supplierId:body.supplierId,status:s.order.status,paymentAssociationChanged:Boolean(s.payment),moneyChanged:false,stockChanged:false,idempotent:false};
   const details={orderId,supplierId:body.supplierId,version:body.version,afterVersion:after.version,reason:body.reason,actorName,actorRole:actor.role,before:s,result};
-  await run(tx,`INSERT INTO "StoreOperatorAudit" ("id","companyId","storeId","operatorId","actorId","eventType","details") VALUES ($1,$2,$3,NULL,$4,'PURCHASE_SUPPLIER_CORRECTED',$5::jsonb)`,crypto.randomUUID(),actor.companyId,body.storeId,actor.id,JSON.stringify(details));
+  await run(tx,`INSERT INTO "StoreOperatorAudit" ("id","companyId","storeId","operatorId","actorId","eventType","details") VALUES ($1,$2,$3,$6,$4,'PURCHASE_SUPPLIER_CORRECTED',$5::jsonb)`,crypto.randomUUID(),actor.companyId,body.storeId,actor.id,JSON.stringify(details),actor.tokenType==="STORE_OPERATOR"?actor.id:null);
   return result;
  },{timeout:30000});
 }

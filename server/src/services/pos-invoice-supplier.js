@@ -31,7 +31,11 @@ function scope(actor,orderId,storeId){
 
 // Re-read and hold the actual profile/session rows through the commit. Neither
 // a JWT permission snapshot nor a role name can grant this separate action.
-export async function authorizePosInvoiceSupplier(tx,actor,s,{now=new Date(),documents=false}={}){
+export async function authorizePosInvoiceSupplier(tx,actor,s,{now=new Date(),documents=false,correction=false}={}){
+  const permission=correction?"correctInvoiceSupplier":"createInvoiceSupplier";
+  const deny=correction
+    ? ()=>fail("POS_INVOICE_SUPPLIER_CORRECTION_DENIED","Δεν έχεις ενεργό δικαίωμα διόρθωσης προμηθευτή σε αυτό το κατάστημα.",403)
+    : denied;
   const [row]=await raw(tx,`SELECT c."displayName",c."role",c."active",e."active" AS "employeeActive",
     s."active" AS "storeActive",co."active" AS "companyActive",co."licenseStatus",co."subscriptionEndsAt",
     os."expiresAt",os."revokedAt",p."posAccess",p."backofficeMenu",p."permissions",
@@ -47,15 +51,15 @@ export async function authorizePosInvoiceSupplier(tx,actor,s,{now=new Date(),doc
     JOIN "StoreOperatorProfile" p ON p."employeeId"=c."employeeId" AND p."storeId"=c."storeId" AND p."companyId"=c."companyId"
     WHERE c."id"=$2 AND c."employeeId"=$3 AND c."companyId"=$4 AND c."storeId"=$5
     FOR SHARE OF c,e,s,co,os,p`,s.sessionId,s.operatorId,s.employeeId,s.companyId,s.storeId);
-  if(!row||!row.active||!row.employeeActive||!row.storeActive||!row.companyActive||!row.expiresAt||new Date(row.expiresAt)<=now||row.revokedAt||row.role!==s.role||row.posAccess===false||row.workforceAllowed===false||row.backofficeMenu?.orders!==true||row.permissions?.createInvoiceSupplier!==true)throw denied();
-  if(["EXPIRED","SUSPENDED"].includes(row.licenseStatus)||row.subscriptionEndsAt&&new Date(row.subscriptionEndsAt)<now)throw denied();
+  if(!row||!row.active||!row.employeeActive||!row.storeActive||!row.companyActive||!row.expiresAt||new Date(row.expiresAt)<=now||row.revokedAt||row.role!==s.role||row.posAccess===false||row.workforceAllowed===false||row.backofficeMenu?.orders!==true||row.permissions?.[permission]!==true)throw deny();
+  if(["EXPIRED","SUSPENDED"].includes(row.licenseStatus)||row.subscriptionEndsAt&&new Date(row.subscriptionEndsAt)<now)throw deny();
   const modules=await raw(tx,`SELECT "moduleKey","active","startsAt","endsAt" FROM "CompanyModule" WHERE "companyId"=$1 AND "moduleKey" IN ('INVENTORY','DOCUMENTS') FOR SHARE`,s.companyId);
   const inventory=modules.find(m=>m.moduleKey==="INVENTORY"),documentModule=modules.find(m=>m.moduleKey==="DOCUMENTS");
   const [override]=await raw(tx,`SELECT "active","startsAt","endsAt" FROM "StorePaidModule" WHERE "companyId"=$1 AND "storeId"=$2 AND "moduleKey"='INVENTORY' FOR SHARE`,s.companyId,s.storeId);
-  if(!activeAt(inventory,now)||override&&!activeAt(override,now)||documents&&!activeAt(documentModule,now))throw denied();
+  if(!activeAt(inventory,now)||override&&!activeAt(override,now)||documents&&!activeAt(documentModule,now))throw deny();
   if(actor.terminalId){
     const terminals=await raw(tx,`SELECT "id" FROM "StoreInstallationTerminal" WHERE "id"=$1 AND "storeId"=$2 AND "companyId"=$3 AND "terminalPos"=$4 AND "active"=true FOR SHARE`,actor.terminalId,s.storeId,s.companyId,actor.terminalPos);
-    if(terminals.length!==1)throw denied();
+    if(terminals.length!==1)throw deny();
   }
   return row.displayName||actor.fullName||"Χειριστής POS";
 }
@@ -94,6 +98,26 @@ async function initialDraft(tx,s,order,{linkedSupplierId=null}={}){
   if(inbound&&(manual||inbound.orderId!==s.orderId||inbound.documentId!==source.id||!/^\d{9}$/.test(inbound.issuerVat||"")||invoiceSummary(inbound.xml).issuerVat!==inbound.issuerVat))throw fail("POS_INVOICE_ISSUER_UNVERIFIED","Δεν συμφωνεί η ταυτότητα του εκδότη με το πρωτότυπο myDATA.");
   if(!inbound&&/^myDATA\s*•\s*MARK\b/i.test(order.description||""))throw fail("POS_INVOICE_ISSUER_UNVERIFIED","Δεν επιβεβαιώθηκε το πρωτότυπο myDATA του προχείρου.");
   return {order,source,inbound,version:hash({order,source,inbound})};
+}
+
+// Reuse the initial-draft and source-identity checks for POS correction.
+export async function authorizePosInvoiceSupplierCorrection(tx,actor,orderId,storeId,{documents=false}={}){
+  const s=scope(actor,orderId,storeId);
+  return authorizePosInvoiceSupplier(tx,actor,s,{correction:true,documents});
+}
+
+export async function verifyPosInvoiceSupplierCorrectionDraft(tx,actor,order,target){
+  const s=scope(actor,order.id,order.storeId);
+  if(!order.supplierId||order.sourceType!=="POS_OCR_DRAFT")throw changed();
+  const current=await initialDraft(tx,s,order,{linkedSupplierId:order.supplierId});
+  if(current.inbound&&current.inbound.issuerVat!==String(target.taxId).trim())
+    throw fail("POS_INVOICE_ISSUER_MISMATCH","Ο προμηθευτής πρέπει να έχει το ΑΦΜ του εκδότη από το πρωτότυπο myDATA.",400);
+}
+
+export async function lookupPosInvoiceSupplierCorrection(db,actor,orderId,storeId,taxId){
+  const s=scope(actor,orderId,storeId);
+  const proof=await officialLookup(db,s,taxId);
+  return {taxId:proof.taxId,name:proof.name};
 }
 
 async function supplierByTaxId(tx,companyId,taxId){

@@ -11,6 +11,7 @@ import {z} from "zod";
 import {Router} from "express";
 import {prisma} from "../prisma.js";
 import {companyModuleState,requireCompanyModule} from "../middleware/module-access.js";
+import {posPurchaseOrderAccess,readPosOrdersProfile} from "../middleware/pos-purchase-order-access.js";
 import {decryptStoreIntegrationCredentials,ensureStoreIntegrationSchema} from "./platform-store-integrations.js";
 import {invoiceNodes,invoiceRecipientBranch,invoiceSummary,myDataError,nextPage,unwrapMyDataXml} from "../mydata-xml.js";
 import {myDataHttpError} from "../mydata-http-error.js";
@@ -66,7 +67,9 @@ router.post("/documents/inbox/:inboxId/original",requireCompanyModule("DOCUMENTS
   res.json({...result,pdfReadiness});
 }catch(error){next(error)}});
 
-router.post("/documents/mydata/orders/:orderId/prefill",requireCompanyModule("DOCUMENTS"),requireCompanyModule("AI_READER"),requireCompanyModule("INVENTORY"),async(req,res,next)=>{try{
+router.post("/documents/mydata/orders/:orderId/prefill",
+  (req,res,next)=>req.user?.tokenType==="STORE_OPERATOR"?posPurchaseOrderAccess(req,res,next):next(),
+  requireCompanyModule("DOCUMENTS"),requireCompanyModule("AI_READER"),requireCompanyModule("INVENTORY"),async(req,res,next)=>{try{
   if(req.user.staffAccess===true){
     const storeId=req.body?.storeId;
     if(typeof storeId!=="string"||!storeId||storeId.length>160)throw syncError("Επίλεξε κατάστημα.",400);
@@ -74,6 +77,13 @@ router.post("/documents/mydata/orders/:orderId/prefill",requireCompanyModule("DO
     const {companyId,id:actorId}=req.user,orderId=req.params.orderId;
     return res.json(await prefillStoredMyDataDraft(prisma,{companyId,storeId,orderId,actorId},
       tx=>requireStaffAction(tx,req,storeId,"invoices.mydata-prefill")));
+  }
+  if(req.user.tokenType==="STORE_OPERATOR"){
+    const {companyId,storeId}=req.posPurchaseOrderAccess;
+    const {id:actorId,operatorId}=req.user,orderId=req.params.orderId;
+    return res.json(await prefillStoredMyDataDraft(prisma,{companyId,storeId,orderId,actorId,operatorId},async tx=>{
+      if(!await readPosOrdersProfile(tx,req.user))throw syncError("Δεν έχεις δικαίωμα συμπλήρωσης τιμολογίου στο POS.",403);
+    }));
   }
   if(!canSync(req))return res.status(403).json({error:"Η συμπλήρωση επιτρέπεται μόνο σε εξουσιοδοτημένο χρήστη BackOffice."});
   const companyId=req.user.companyId,storeId=String(req.body?.storeId||""),orderId=req.params.orderId;

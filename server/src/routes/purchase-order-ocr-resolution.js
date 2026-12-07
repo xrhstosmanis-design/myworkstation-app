@@ -188,7 +188,7 @@ router.get("/:orderId/ocr-lines",async(req,res,next)=>{
 });
 
 router.get("/:orderId/catalog-matches",(req,res,next)=>{
-  if(req.user?.staffAccess!==true)return res.sendStatus(404);
+  if(req.user?.staffAccess!==true&&!req.posPurchaseOrderAccess)return res.sendStatus(404);
   return createInvoiceCatalogLookup(prisma)(req,res,next);
 });
 router.get("/:orderId/ocr-lines/:lineId/catalog-matches",createInvoiceCatalogLookup(prisma));

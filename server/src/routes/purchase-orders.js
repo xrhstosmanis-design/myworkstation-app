@@ -237,7 +237,7 @@ router.post("/",async(req,res,next)=>{try{
   res.status(201).json({id:orderId,status:"NEW"});
 }catch(error){next(error)}});
 
-const supplierCorrectionOptions=req=>({verify:(tx,storeId)=>requireStaffAction(tx,req,storeId,"invoices.correct-supplier")});
+const supplierCorrectionOptions=req=>({official:req.user.tokenType==="STORE_OPERATOR"&&req.query.official==="1",verify:(tx,storeId)=>requireStaffAction(tx,req,storeId,"invoices.correct-supplier")});
 
 router.get("/:orderId/issuer-supplier-preview",async(req,res,next)=>{try{
   res.set("Cache-Control","no-store");
@@ -256,9 +256,13 @@ router.post("/:orderId/supplier-correction",async(req,res,next)=>{try{
 }catch(error){next(error)}});
 
 router.post("/:orderId/archive",async(req,res,next)=>{try{
-  if(req.user.staffAccess===true||req.posPurchaseOrderAccess||!roles.has(req.user.role))return res.sendStatus(403);
-  const companyId=req.user.companyId,orderId=req.params.orderId;
+  const {companyId,tokenType,role,staffAccess}=req.user;
+  const orderId=req.params.orderId;
+  if(staffAccess===true)return res.sendStatus(403);
+  const posAccess=req.posPurchaseOrderAccess;
+  if(tokenType==="STORE_OPERATOR"?posAccess?.canArchivePurchaseInvoiceDraft!==true:!roles.has(role))return res.sendStatus(403);
   const {storeId}=z.object({storeId:z.string().min(1)}).parse(req.body||{});
+  if(tokenType==="STORE_OPERATOR"&&(posAccess.companyId!==companyId||posAccess.storeId!==storeId))return res.sendStatus(403);
   if(!await store(companyId,storeId))return res.sendStatus(404);
   const result=await prisma.$transaction(async tx=>{
     await lockInvoiceStore(tx,companyId,storeId);
@@ -296,6 +300,8 @@ router.post("/:orderId/archive",async(req,res,next)=>{try{
 router.patch("/:orderId",async(req,res,next)=>{try{
   const companyId=req.user.companyId,found=await order(companyId,req.params.orderId);if(!found)return res.status(404).json({error:"Δεν βρέθηκε η παραγγελία."});editable(found);
   const body=z.object({supplierId:z.string().optional().nullable(),invoiceNumber:z.string().trim().max(100).optional().nullable(),description:z.string().trim().max(300).optional().nullable(),status:z.enum(["NEW","FINAL","INVOICED"]).optional()}).parse(req.body||{});if(body.supplierId&&!await supplier(companyId,body.supplierId))return res.status(404).json({error:"Δεν βρέθηκε ο προμηθευτής."});
+  if(req.posPurchaseOrderAccess&&found.sourceType==="POS_OCR_DRAFT"&&found.supplierId&&body.supplierId&&body.supplierId!==found.supplierId)
+    return res.status(403).json({error:"Χρησιμοποίησε την ενέργεια προμηθευτή του προχείρου.",code:"POS_INVOICE_SUPPLIER_REVIEW_REQUIRED"});
   if(Number(found.reopenVersion)>0)assertReopenedIdentity(found,body);
   if(body.status==="NEW"&&found.status!=="NEW")return res.status(409).json({error:"Χρησιμοποίησε την ελεγχόμενη επαναφορά για διόρθωση."});
   if(body.status==="INVOICED"&&found.status!=="FINAL")return res.status(409).json({error:"Η παραγγελία πρέπει πρώτα να οριστικοποιηθεί."});const actor=req.user.fullName||"Χρήστης";
