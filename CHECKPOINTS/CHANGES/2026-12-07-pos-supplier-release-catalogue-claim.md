@@ -60,7 +60,7 @@ Only the following source, packaging and test paths are claimed:
 | `server/src/services/pos-cash-paper-price-checker-compatibility.js` | New read-only, strict inspector and validation-only projection. |
 | `server/src/services/store-lifecycle-executor.js` | Small `validateDatabase` integration only; retain plan/guard/authority semantics and every other validation. |
 | `ops/backup/Dockerfile` | Include the two reviewed new source artifacts in the existing package closure only. |
-| `.dockerignore` | Permit those exact package artifacts only. |
+| `ops/backup/Dockerfile.dockerignore` | Permit those exact package artifacts in the existing backup image allowlist only; the root `.dockerignore` is outside scope. |
 | `server/test/pos-cash-paper-price-checker-compatibility.test.js` | New pure exact-target, contract, rejection and preservation checks. |
 | `server/test/pos-cash-paper-price-checker-compatibility-postgres.test.js` | New isolated native coverage using the real retained Price Checker schema creators. |
 | `server/test/helpers/pos-cash-paper-compatibility-fixture.js` | New test-only shared fixture, owned by the UI reviewer, reusing the actual enrolled profile for native compatibility and retry suites: `createPosCashPaperCompatibilityFixture(t,{presentTables})` returns `{admin,db,schema,manifest,snapshot,close}`. No production scope; avoids importing a test suite. |
