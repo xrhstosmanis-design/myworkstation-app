@@ -1,3 +1,4 @@
+import {createPosCashPaperView} from './cash-papers.js';
 import {listLedgerPayrollEmployees} from "../services/ledger-payroll.js";
 import {listCompanyDelegatedReads,changeCompanyDelegatedRead} from '../services/backoffice-staff-company-delegated-reads.js';
 import {readCompanyDelegationCeiling,saveCompanyDelegationCeiling} from '../services/backoffice-staff-company-delegation-ceiling.js';
@@ -303,6 +304,15 @@ export function createBackofficeStaffRouter({db,authenticate,issueSession,reposi
     await verifyInventoryRead(db,req.user,storeId,read);
     res.json({storeId,id:stocktake.id,name:stocktake.name,status:stocktake.status,scopeType:stocktake.scopeType,finalizedAt:stocktake.finalizedAt,lines:lines.map(line=>personalInventoryLine(line,read.visibility.expected))});
   }catch(error){failure(res,error)}});
+  router.get('/cash/stores/:storeId/pos-submission',createPosCashPaperView({
+    db,
+    authorize:async(db,user,storeId)=>{
+      if(user.storeId!==storeId)throw staffError();
+      const {grant}=await requireStaffGrant(db,user,storeId,'cash.read');
+      if(grant.profile!=='MANAGER')throw staffError();
+      return {scope:{companyId:user.companyId,storeId}};
+    }
+  }));
   router.get('/cash/stores/:storeId',async(req,res)=>{try{
     const {storeId}=req.params,period=periodSchema.parse({from:req.query.from,to:req.query.to});
     if(req.user.storeId!==storeId)throw staffError();
