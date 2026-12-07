@@ -18,6 +18,7 @@
 !ops/backup/lifecycle/worker.py
 !ops/backup/lifecycle/pos_cash_paper_profile.py
 !ops/backup/lifecycle/pos-cash-paper-definition.proposed.json
+!ops/backup/lifecycle/pos-cash-paper-price-checker-compatibility.v1.json
 !ops/backup/lifecycle/verify_restore.py
 !ops/backup/lifecycle/backoffice_company_profile.py
 !ops/backup/lifecycle/company-installation-backup.py
@@ -30,6 +31,7 @@
 !server/src/services/store-lifecycle-worker-ready.js
 !server/src/services/store-lifecycle-manifest.js
 !server/src/services/pos-cash-paper-lifecycle-profile.js
+!server/src/services/pos-cash-paper-price-checker-compatibility.js
 !server/src/services/backoffice-company-profile.js
 !server/src/services/backoffice-company-installation-proof.js
 !server/src/services/backoffice-company-installation.js
