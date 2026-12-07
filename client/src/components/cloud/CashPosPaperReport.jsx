@@ -2,7 +2,7 @@ import React,{useEffect,useRef,useState} from 'react';
 
 const labels={NOT_READ:'Αναμονή ανάγνωσης',PENDING:'Ανάγνωση σε εξέλιξη',REQUIRES_REVIEW:'Χρειάζεται έλεγχο',EXTRACTED_UNVERIFIED:'Αναγνώστηκε · προς συμφωνία'};
 
-export default function CashPosPaperReport({api,storeId,staff=false}){
+export default function CashPosPaperReport({api,storeId,staff=false,standalone=false}){
   const [available,setAvailable]=useState(false),[cashDay,setCashDay]=useState('');
   const [view,setView]=useState(null),[error,setError]=useState(''),[busy,setBusy]=useState(false);
   const scope=useRef(null),sequence=useRef(0);
@@ -12,9 +12,9 @@ export default function CashPosPaperReport({api,storeId,staff=false}){
   useEffect(()=>{
     let current=true;
     sequence.current++;setView(null);setBusy(false);setError('');setAvailable(false);
-    api(path).then(result=>{if(current&&result?.storeId===storeId)setAvailable(result.available===true);}).catch(()=>{});
+    if(!standalone)api(path).then(result=>{if(current&&result?.storeId===storeId)setAvailable(result.available===true);}).catch(()=>{});
     return()=>{current=false;sequence.current++;};
-  },[api,path,storeId]);
+  },[api,path,storeId,standalone]);
   async function load(event){
     event.preventDefault();
     if(!cashDay||busy)return;
@@ -25,14 +25,13 @@ export default function CashPosPaperReport({api,storeId,staff=false}){
       const data=await api(`${path}?cashDay=${encodeURIComponent(cashDay)}`);
       if(current()&&data.storeId===storeId&&data.cashDay===cashDay)setView(data);
     }catch(err){
-      if(current())setError(err.message||'Δεν φορτώθηκαν οι φωτογραφίες.');
+      if(current())setError(err.status===404?'Η προβολή φωτογραφιών δεν είναι διαθέσιμη για αυτό το κατάστημα.':err.message||'Δεν φορτώθηκαν οι φωτογραφίες.');
     }finally{
       if(current())setBusy(false);
     }
   }
-  if(!available)return null;
-  return <details className="cash-paper-photos">
-    <summary>Φωτογραφίες χειρογράφων</summary>
+  if(!standalone&&!available)return null;
+  const content=<>
     <form onSubmit={load}>
       <label>Ημερομηνία ταμείου <input type="date" required value={cashDay} onChange={event=>{
         sequence.current++;setView(null);setBusy(false);setError('');setCashDay(event.target.value);
@@ -52,5 +51,7 @@ export default function CashPosPaperReport({api,storeId,staff=false}){
         )}</ul>}
       </details>)}
     </>}
-  </details>;
+  </>;
+  if(standalone)return <section className="panel cash-paper-photos"><h3>Φωτογραφίες χειρογράφων</h3>{content}</section>;
+  return <details className="cash-paper-photos"><summary>Φωτογραφίες χειρογράφων</summary>{content}</details>;
 }

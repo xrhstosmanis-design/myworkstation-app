@@ -2091,3 +2091,7 @@ ASSIGNED - feat/aade-draft-structured-preparation. [Ακριβές εύρος](C
 ## 07/12/2026 — Νο 7 · Φωτογραφίες χειρογράφων στο BackOffice
 
 [Προβολή ιδιοκτήτη και υπευθύνου](CHANGES/2026-12-07-no7-cash-photo-view.md) · CI / LAB εκκρεμούν.
+
+## 07/12/2026 — Νο 7 · Πρόσβαση στις φωτογραφίες από την Εμπορική λειτουργία
+
+[Καταγραφή](CHANGES/2026-12-07-no7-commerce-photo-entry.md) · CI και LAB εκκρεμούν.
