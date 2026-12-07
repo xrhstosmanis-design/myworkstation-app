@@ -2,7 +2,7 @@
 
 Date: 07/12/2026. Owner: /root. Source branch: `fix/pos-supplier-release-catalogue-20261207`.
 
-Status: **FIXTURE CORRECTED / AWAITING FRESH FULL CI — NOT LIVE / AWAITING POS ACCEPTANCE**.
+Status: **TECHNICAL RELEASE VERIFIED / UI AUTH PENDING / AWAITING LAB**. The reviewed source is installed at `90ab563bf7079deadbe3fabdcbfb735849f64193`; the final release receipt below supersedes the explicitly retained intermediate statuses.
 
 Authority: the [bounded before-source claim](2026-12-07-pos-supplier-release-catalogue-claim.md), merged in [#4578](https://github.com/xrhstosmanis-design/myworkstation-app/pull/4578) at `be4b4edb30d7cd9649533f19e65cb268122e0d3d`. Exact final claim head `69ab1852049457115de0f08ae5a922fe3c6b769a` passed docs CI 12142; exact main docs CI 12143 passed, and guarded deployment 4818 skipped deployment. Source work began only after that merge.
 
@@ -14,7 +14,7 @@ The normal [guarded release 4817](https://github.com/xrhstosmanis-design/myworks
 
 The earlier wording target `855800b7818d625b96317543d7936188af7e3599` failed the same retained lock boundary. The intermediate supplier target `588fdaebc951d0330bf759595ae6981a651c8eaa` was cancelled before deployment after its real Employee schema mismatch was discovered. These failures and cancellations remain intact in their respective checkpoints.
 
-Healthy revision `324c6514baf883adef17f0cc4801ddda91c1054d` remained installed in the last independent read-only health check. None of the failed or cancelled source targets is relabeled LIVE. No manual deployment retry, direct deployment or production database mutation has been performed.
+At this initial diagnosis, healthy revision `324c6514baf883adef17f0cc4801ddda91c1054d` remained installed. None of those failed or cancelled source targets is relabeled LIVE. No manual deployment retry, direct deployment or production database mutation had been performed at that stage. The later single diagnosed rerun and exact installed descendant are recorded separately below.
 
 ## Implemented behavior
 
@@ -54,7 +54,7 @@ Frozen source evidence at this checkpoint:
 
 These bytes were checked against the reviewed freeze. The protected original POS definition/profile, selected-manifest and Python profile-builder sources, existing supplier implementation/test, and wording components remain outside the implementation scope.
 
-## Verification so far
+## Verification recorded before the final source run
 
 | Check | Observed result and limit |
 | --- | --- |
@@ -92,11 +92,11 @@ Combined local checks after the fixture correction: 21 tests, 19 PASS, 0 FAIL, 2
 
 Runtime inspector, physical definition, startup logic and the 68-entry provenance packet remain byte-identical. Native assertions, skips, authority and guards were not edited. This first failure is retained. A fresh exact source head and complete CI are required; there is no retry of the old head, production write or release bypass.
 
-## Protected ownership and remaining gates
+## Protected ownership and historical release gates
 
 The change is the bounded release prerequisite claimed in #4578. Price Checker business behavior and issue #4546, No7 ownership and open image-format PR #4569, No5 company lifecycle authority and all other active entries remain intact. The shared No7 checkpoint is not edited. Existing supplier and wording histories remain in [the supplier checkpoint](2026-12-07-pos-draft-supplier-permission.md) and [the wording checkpoint](2026-12-07-pos-status-wording-source.md).
 
-Next required steps:
+The following gates were retained after the first failed CI and before the final source run:
 
 1. Confirm the frozen four-file amendment: shared helper, owned pure regression, this checkpoint and only this lane's ACTIVE section. Runtime/definition/packet bytes stay unchanged; exclude local dependency links and cache artifacts.
 2. Publish a new exact reviewed PR head; require fresh full CI with all five jobs and the existing AI wallet gate SUCCESS. Both new native schema/lock scenarios and actual Docker/package cases must actually PASS, never be skipped or relabeled from the first failure.
@@ -104,4 +104,46 @@ Next required steps:
 4. If the new target fails, retain the healthy revision and diagnose the exact failure before any further action. No old-target retry or bypass is authorized.
 5. After actual LIVE, coordinate only the owned technical closure sections. Ordinary POS/LAB acceptance remains separate; no grant, business write or receipt test is inferred or performed by this release task. The parent lane owns read-only UI confirmation and the plain Greek owner/operator guide.
 
-Current result: the first full CI failure is diagnosed and the shared native loader correction is reviewed with focused local evidence. **Both new native assertions, successful fresh full CI, source release and ordinary POS acceptance remain pending.**
+Result at that intermediate checkpoint: the first full CI failure was diagnosed and the shared native loader correction reviewed with focused local evidence. Both new native assertions, successful fresh full CI, source release and ordinary POS acceptance were still pending. The technical gates subsequently completed as recorded below; ordinary POS acceptance remains pending.
+
+## Final source verification and installed release — 7 December 2026
+
+Root independently matched the four-file correction at exact head `ab8bdf9a530b3c984927c654603ce330fdd4b934` against the frozen reviewed bytes. Only the shared test helper, its owned pure regression, this checkpoint and this lane's ACTIVE entry changed from the first head. The other fourteen payload files, runtime, native assertions, immutable definition and 68-entry provenance packet remained identical.
+
+| Required gate | Final observed result |
+| --- | --- |
+| [Full PR CI 12145](https://github.com/xrhstosmanis-design/myworkstation-app/actions/runs/47796103134), exact `ab8bdf9a` | All five jobs SUCCESS; 7,793 server tests, 7,788 PASS, 0 FAIL, 5 expected SKIP; eight backup delivery checks PASS. |
+| [Additional AI wallet recovery 125](https://github.com/xrhstosmanis-design/myworkstation-app/actions/runs/47796102969) | 9 PASS, 0 FAIL, 0 SKIP, including the actual recovery image and native schema/archive checks. |
+| Normal expected-head merge of [PR #4579](https://github.com/xrhstosmanis-design/myworkstation-app/pull/4579) | Merge `90ab563bf7079deadbe3fabdcbfb735849f64193`, with exactly reviewed tree `46f5d5642cb1d0e580465bab2b284e309fa97dfb`. |
+| [Exact main full CI 12146](https://github.com/xrhstosmanis-design/myworkstation-app/actions/runs/47799076607) | All five jobs SUCCESS; 7,793 server tests, 7,788 PASS, 0 FAIL, 5 expected SKIP; eight backup delivery checks PASS. |
+| New native compatibility/preservation case #4456 | Actual PASS in both final PR and main runs, not skipped. The real Price Checker creators and installed exact target passed the catalogue and preservation assertions. |
+| New native lock/rollback/retry case #4470 | Actual PASS in both final PR and main runs, not skipped. The two-connection transient-lock scenario preserved rows, target hash and generation. |
+| Actual recovery Docker/package #776 and CURRENT worker #797 | Actual PASS in both final PR and main runs. The local native/Docker limits were not treated as sufficient release evidence. |
+
+### First guarded attempt retained as FAILURE
+
+[Guard 4819 attempt 1](https://github.com/xrhstosmanis-design/myworkstation-app/actions/runs/47802949855/attempts/1), deploy job [146573562022](https://github.com/xrhstosmanis-design/myworkstation-app/actions/runs/47802949855/job/146573562022), passed exact CI, freshness, ancestor and rollback checks and requested the pinned `90ab563b` target normally. The first startup exhausted the bounded structured `55P03` lock-conflict path. Render marked that rollout `update_failed`.
+
+The same instance subsequently restarted automatically, without an agent-triggered restart. It logged successful POS cash-paper storage/catalogue readiness and then application listening. This is real startup evidence that the strict physical compatibility check succeeded, but it did not establish a successful rollout: every one of the first guard's 90 public health observations remained `ok=true` on the retained `324c6514` revision. The guard ended FAILURE because the expected revision was not served. That failed first attempt is not relabeled successful.
+
+A later bounded metadata-only check found no current lifecycle lock or stuck operation. It did not identify the historical blocking connection or prove that contention could never recur. No connection was cancelled and no lifecycle state was reset.
+
+### One diagnosed normal guarded rerun — SUCCESS
+
+After diagnosis, a fresh read confirmed unchanged main `90ab563b`, successful exact full CI and the additional applicable gate, the retained healthy ancestor, the terminal failed prior rollout and no other active deployment. Root authorized exactly one rerun of the existing failed deploy job under the already approved implementation/release task.
+
+[Guard 4819 attempt 2](https://github.com/xrhstosmanis-design/myworkstation-app/actions/runs/47802949855/attempts/2), deploy job [146594386012](https://github.com/xrhstosmanis-design/myworkstation-app/actions/runs/47802949855/job/146594386012), repeated the existing full-CI/freshness/ancestor/rollback checks and pinned hook. All checks passed. Render reported the exact target LIVE on **7 December 2026 at 13:22:32 Europe/Athens**. The guard completed SUCCESS with `Render is healthy on the expected revision`.
+
+An independent cache-busted public `/api/health` read at **13:23:26 Europe/Athens** returned HTTP 200, `ok=true` and revision `90ab563bf7079deadbe3fabdcbfb735849f64193`. Exactly one diagnosed job rerun was used. No direct Render deployment, source/timeout/guard change, database intervention or production permission grant was used to obtain this result.
+
+## Current acceptance boundary
+
+**TECHNICAL RELEASE VERIFIED / UI AUTH PENDING / AWAITING LAB.** The installed descendant includes the corrected supplier feature and retained wording source. Earlier cancelled and failed targets remain historical cancelled/failed attempts.
+
+Fresh authenticated admin UI verification is pending after the previous session expired; manual sign-in handoff remains outstanding. No current admin UI observation, ordinary POS operator acceptance, physical card test, supplier creation or permission grant is inferred from CI, startup logs or health. Ordinary POS LAB acceptance still requires its separately authorized operator session and synthetic draft. The user-confirmed existing store operation is not reopened as a pending operational failure.
+
+A final scoped read-only permission check found no persisted `createInvoiceSupplier` grant among the inspected current active ordinary operator profiles. The setting is available separately for each operator, but installation has not enabled it automatically. Existing invoice/orders access remains an independent prerequisite. No eligible ordinary operator session was available for acceptance at that snapshot; this observation does not establish a logout or closure of the operating store. No grants, session changes or business mutations were performed.
+
+A two-page Greek owner/operator guide dated 7 December 2026 was generated, visually reviewed and saved successfully. It is supplied separately; private document identifiers and paths are excluded from this public checkpoint.
+
+This documentation closure changes only the three owned checkpoints and their corresponding ACTIVE sections. All other owners, claims, source bytes, compatibility authority and business behavior remain unchanged.
