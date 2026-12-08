@@ -2,8 +2,9 @@
 # Scheduled every five minutes. Full backup retains the original eight UTC slots.
 set -eu
 here="$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)"
+# Allow a scheduled run to start late within its own five-minute slot.
 case "$(date -u +%H:%M)" in
-  00:00|03:00|06:00|09:00|12:00|15:00|18:00|21:00) "$here/run-backup.sh" ;;
+  00:0[0-4]|03:0[0-4]|06:0[0-4]|09:0[0-4]|12:0[0-4]|15:0[0-4]|18:0[0-4]|21:0[0-4]) "$here/run-backup.sh" ;;
 esac
 python3 "$here/lifecycle/worker.py"
 if [ "${ASSISTANT_HISTORY_CLEANUP_ENABLED:-}" = "true" ]; then
