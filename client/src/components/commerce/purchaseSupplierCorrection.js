@@ -7,11 +7,12 @@ export function showPurchaseSupplierCorrection({root,parent,order,suppliers,api,
  const existingIssuer=suppliers.find(s=>s.id!==order.supplierId&&String(s.taxId||'').replace(/\D/g,'')===issuerVat);
  const canFindIssuer=lookup&&!order.supplierId&&/^\d{9}$/.test(issuerVat);
  const lookupButton=canFindIssuer?`<button type="button" data-find-mydata-supplier>Εύρεση προμηθευτή με ΑΦΜ ${esc(issuerVat)}</button>`:'';
- const issuerForm=create&&canFindIssuer&&issuerName&&!existingIssuer?`
-  <details><summary>Νέος προμηθευτής από myDATA</summary>
-   <label>Επωνυμία <input value="${esc(issuerName)}" readonly></label>
+ const mayUseOfficialIssuer=officialLookup&&!staff&&!posOperator;
+ const issuerForm=create&&canFindIssuer&&!existingIssuer&&(issuerName||mayUseOfficialIssuer)?`
+  <details ${issuerName?'':'hidden'}><summary>Καταχώρηση προμηθευτή</summary>
+   <label>Επωνυμία <input data-issuer-supplier-name value="${esc(issuerName||'')}" readonly></label>
    <label>ΑΦΜ <input value="${esc(issuerVat)}" readonly></label>
-   <button type="button" data-create-mydata-supplier>Δημιουργία προμηθευτή</button>
+   <button type="button" data-create-mydata-supplier>Καταχώρηση προμηθευτή</button>
   </details>`:'';
  const m=modal(`<div class="po-modal-title blue"><h2>Διόρθωση προμηθευτή τιμολογίου</h2><button data-po-close>×</button></div><form data-supplier-correction novalidate style="padding:20px;display:grid;gap:16px;font-size:18px"><p>Παραστατικό <b>${esc(order.invoiceNumber||'')}</b> · ${esc(order.supplierName||'Χωρίς προμηθευτή')}</p><label>Αναζήτηση προμηθευτή<input type="search" name="supplierSearch" placeholder="Επωνυμία ή ΑΦΜ"></label><label>Σωστός προμηθευτής<select name="supplierId" required style="display:block;width:100%;min-height:48px;font-size:18px"><option value="">Επίλεξε βάσει πρωτοτύπου και ΑΦΜ</option>${suppliers.filter(s=>s.id!==order.supplierId&&/^\d{9}$/.test(String(s.taxId||'').trim())).map(s=>`<option value="${esc(s.id)}">${esc(s.name)} · ΑΦΜ ${esc(s.taxId)}</option>`).join('')}</select></label>${lookupButton}${officialLookup?'<button type="button" data-official-supplier>Έλεγχος ΑΦΜ στην ΑΑΔΕ</button><p data-official-supplier-result role="status"></p>':""}${issuerForm}<button type="button" data-preview>Έλεγχος διόρθωσης</button><div data-preview-result style="display:grid;gap:14px"></div><p role="alert" tabindex="-1"></p><p data-save-status role="status"></p><button type="button" data-po-close>Άκυρο</button><button type="submit" class="primary" disabled>Αποθήκευση διόρθωσης προμηθευτή</button></form>`);
  const form=m.querySelector('[data-supplier-correction]'),select=form.elements.supplierId,previewButton=form.querySelector('[data-preview]'),host=form.querySelector('[data-preview-result]'),submit=form.querySelector('[type=submit]'),error=form.querySelector('[role=alert]');
@@ -47,14 +48,23 @@ export function showPurchaseSupplierCorrection({root,parent,order,suppliers,api,
  const createButton=form.querySelector('[data-create-mydata-supplier]');
  const findButton=form.querySelector('[data-find-mydata-supplier]');
  const officialButton=form.querySelector('[data-official-supplier]'),officialResult=form.querySelector('[data-official-supplier-result]');
- let officialGeneration=0,officialPending=false;
+ let officialGeneration=0,officialPending=false,officialIssuer=null;
+ const issuerDetails=createButton?.closest('details');
+ const issuerNameInput=form.querySelector('[data-issuer-supplier-name]');
+ const showIssuerChoice=()=>{
+  if(!issuerDetails)return;
+  issuerNameInput.value=officialIssuer?.name||issuerName||'';
+  issuerDetails.hidden=!issuerNameInput.value||Boolean(select.value);
+ };
  const targetVat=()=>select.value
   ? String(suppliers.find(s=>s.id===select.value)?.taxId||select.selectedOptions[0]?.dataset.taxId||'').replace(/\D/g,'')
   : issuerVat;
  const updateOfficial=()=>{if(officialButton)officialButton.disabled=officialPending||!/^\d{9}$/.test(targetVat())};
  select.addEventListener('change',()=>{
   officialGeneration++;
+  officialIssuer=null;
   if(officialResult)officialResult.textContent='';
+  showIssuerChoice();
   updateOfficial();
  });
  updateOfficial();
@@ -63,6 +73,8 @@ export function showPurchaseSupplierCorrection({root,parent,order,suppliers,api,
   if(!alive()||officialButton.disabled||!/^\d{9}$/.test(taxId))return;
   const request=++officialGeneration;
   officialPending=true;
+  officialIssuer=null;
+  showIssuerChoice();
   updateOfficial();
   officialResult.textContent='Έλεγχος ΑΦΜ στην ΑΑΔΕ…';
   try{
@@ -71,7 +83,15 @@ export function showPurchaseSupplierCorrection({root,parent,order,suppliers,api,
     ? `/api/purchase-orders/${encodeURIComponent(order.id)}/supplier-correction-preview?storeId=${storeId}&supplierId=${encodeURIComponent(select.value)}&official=1`
     : `/api/commerce/vat-lookup?storeId=${storeId}&taxId=${encodeURIComponent(taxId)}&official=1`;
    const result=await api(endpoint);
-   if(alive()&&request===officialGeneration)officialResult.textContent=[result.name,result.address].filter(Boolean).join(' · ');
+   if(alive()&&request===officialGeneration){
+    officialResult.textContent=[result.name,result.address].filter(Boolean).join(' · ');
+    if(mayUseOfficialIssuer&&!select.value&&taxId===issuerVat&&result.valid===true&&
+       result.source==='AADE_BASIC_REGISTRY'&&result.taxId===issuerVat&&result.name?.trim()){
+     officialIssuer={name:result.name.trim().slice(0,180),address:String(result.address||'').trim().slice(0,250),city:String(result.city||'').trim().slice(0,120)};
+     showIssuerChoice();
+     if(issuerDetails)issuerDetails.open=true;
+    }
+   }
   }catch(e){if(alive()&&request===officialGeneration)officialResult.textContent=e.message}
   finally{officialPending=false;if(alive())updateOfficial()}
  });
@@ -84,16 +104,18 @@ export function showPurchaseSupplierCorrection({root,parent,order,suppliers,api,
    const lookup=existingIssuer?{existingSupplier:existingIssuer}:await api(`/api/commerce/vat-lookup?storeId=${encodeURIComponent(order.storeId)}&taxId=${issuerVat}&localOnly=1`);
    if(!alive())return;
    if(!lookup.existingSupplier&&!createIfMissing){
-    if(createButton)createButton.closest('details').open=true;
+    if(issuerDetails&&!issuerDetails.hidden)issuerDetails.open=true;
     throw new Error('Δεν βρέθηκε καταχωρισμένος προμηθευτής με αυτό το ΑΦΜ.');
    }
-   const supplier=lookup.existingSupplier||await api(staff?`/api/commerce/purchase-orders/${encodeURIComponent(order.id)}/issuer-supplier`:'/api/commerce/suppliers',{method:'POST',body:JSON.stringify(staff?{storeId:order.storeId}:{name:issuerName,taxId:issuerVat})});
+   const chosenIssuer=officialIssuer||{name:issuerName};
+   if(!lookup.existingSupplier&&!chosenIssuer.name)throw new Error('Έλεγξε πρώτα το ΑΦΜ στην ΑΑΔΕ.');
+   const supplier=lookup.existingSupplier||await api(staff?`/api/commerce/purchase-orders/${encodeURIComponent(order.id)}/issuer-supplier`:'/api/commerce/suppliers',{method:'POST',body:JSON.stringify(staff?{storeId:order.storeId}:{...chosenIssuer,taxId:issuerVat})});
    if(!alive())return;
    if(!supplier?.id)throw new Error('Δεν βρέθηκε η καρτέλα προμηθευτή.');
    supplierId=supplier.id;
    if(!Array.from(select.options).some(option=>option.value===supplierId)){
     const option=select.ownerDocument.createElement('option');
-    option.value=supplierId;option.dataset.taxId=issuerVat;option.textContent=`${supplier.name||issuerName} · ΑΦΜ ${issuerVat}`;
+    option.value=supplierId;option.dataset.taxId=issuerVat;option.textContent=`${supplier.name||chosenIssuer.name} · ΑΦΜ ${issuerVat}`;
     select.appendChild(option);
    }
    select.value=supplierId;

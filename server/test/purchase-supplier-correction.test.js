@@ -110,3 +110,21 @@ test('delegated correction requires matching store and a live grant before previ
  await assert.rejects(correction.correctPurchaseSupplier(db,staff,'pos',request({version:'a'.repeat(64)}),{verify}),revoked);
  assert.equal(opened,2);
 });
+
+test('native unpaid myDATA credit draft accepts only the linked issuer VAT and keeps credit, payment and stock intact',{skip:!isolatedInvoiceDb()},async()=>{
+ const f=await fixture({posted:false,payment:false});try{
+  await f.db.$executeRawUnsafe(`UPDATE "PurchaseDocument" SET "documentType"='CREDIT_NOTE',"supplierId"=NULL WHERE "id"='d-pos'`);
+  await f.db.$executeRawUnsafe(`UPDATE "PurchaseOrder" SET "supplierId"=NULL WHERE "id"='pos'`);
+  await f.db.$executeRawUnsafe(`INSERT INTO "MyDataInboundDocument"("id","companyId","storeId","inboxId","mark","issuerVat","invoiceType","rawPayload") VALUES('credit','c','s','inbox','40001','099999999','5.2','{"mydataDraftOrderId":"pos","mydataDraftDocumentId":"d-pos"}')`);
+  await assert.rejects(f.preview(),/ΑΦΜ/);
+  await f.db.$executeRawUnsafe(`UPDATE "MyDataInboundDocument" SET "issuerVat"='099939837' WHERE "id"='credit'`);
+  const before=await f.all(),preview=await f.preview();
+  assert.equal(preview.payment,null);
+  await correction.correctPurchaseSupplier(f.db,actor,'pos',request(preview));
+  const after=await f.all();
+  assert.equal(after.PurchaseDocument[0].row.documentType,'CREDIT_NOTE');
+  assert.equal(after.PurchaseDocument[0].row.supplierId,'target');
+  assert.equal(after.PurchaseOrder[0].row.status,'NEW');
+  for(const key of ['StoreTransaction','StoreProduct','StockMovement','PurchaseOrderLine','PurchaseOrderPosting'])assert.deepEqual(after[key],before[key],key);
+ }finally{await f.close()}
+});

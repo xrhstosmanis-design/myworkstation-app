@@ -445,17 +445,19 @@ async function attachReviewDraft(tx,row,companyId,storeId,inboxId,userId,enabled
   const common=await attachInboundToExistingDraft(tx,{companyId,storeId,inboxId},userId,{reviewOnly:Boolean(xmlProvider)});
   if(common){
     if(common.ok && job?.id && ["RECEIVED","IN_REVIEW"].includes(inbox[0].status)
-      && /^(?:1\.[1-6]|2\.[1-4])$/.test(String(row.invoiceType||"")) && (!row.currency||row.currency==="EUR") && Number(row.totalGross)>0){
+      && /^(?:1\.[1-6]|2\.[1-4]|5\.[12])$/.test(String(row.invoiceType||"")) && (!row.currency||row.currency==="EUR") && Number(row.totalGross)>0){
       const drafts=await tx.$queryRaw`SELECT o."id",o."supplierId" FROM "PurchaseOrder" o
         JOIN "PurchaseDocument" d ON d."id"=o."sourceDocumentId" AND d."companyId"=o."companyId" AND d."storeId"=o."storeId"
         WHERE o."id"=${common.purchaseOrderId} AND d."id"=${common.documentId} AND o."companyId"=${companyId} AND o."storeId"=${storeId}
-          AND o."status"='NEW' AND d."status"='DRAFT' AND d."documentType"='INVOICE'
+          AND o."status"='NEW' AND d."status"='DRAFT' AND d."documentType"=${/^5\.[12]$/.test(String(row.invoiceType))?"CREDIT_NOTE":"INVOICE"}
           AND NOT EXISTS (SELECT 1 FROM "PurchaseOrderLine" l WHERE l."orderId"=o."id")
           AND NOT EXISTS (SELECT 1 FROM "PurchaseDocumentLine" l WHERE l."purchaseDocumentId"=d."id") FOR UPDATE OF o,d`;
       const draft=drafts[0];
-      if(draft && await prefillReviewDraft(tx,row,job,companyId,storeId,draft.id,draft.supplierId)){
+      const diagnostics={};
+      if(draft && await prefillReviewDraft(tx,row,job,companyId,storeId,draft.id,draft.supplierId,diagnostics)){
         await tx.$executeRaw`UPDATE "DocumentInbox" SET "status"='IN_REVIEW',"note"=${"myDATA • MARK "+row.mark+" • Κοινό πρόχειρο POS/myDATA — Έλεγχος γραμμών"},"updatedAt"=NOW() WHERE "id"=${inboxId} AND "companyId"=${companyId} AND "storeId"=${storeId}`;
       }
+      if(diagnostics.prefillReason)return {...common,...diagnostics};
     }
     return common;
   }
@@ -463,15 +465,16 @@ async function attachReviewDraft(tx,row,companyId,storeId,inboxId,userId,enabled
     const orders=await tx.$queryRaw`SELECT o."id",o."status",o."supplierId" FROM "PurchaseOrder" o JOIN "PurchaseDocument" d ON d."id"=o."sourceDocumentId" AND d."companyId"=o."companyId" AND d."storeId"=o."storeId" WHERE d."id"=${job?.purchaseDocumentId||row.rawPayload.mydataDraftDocumentId} AND o."companyId"=${companyId} AND o."storeId"=${storeId} LIMIT 1 FOR UPDATE OF o`;
     if(!orders[0])throw error("Το συνδεδεμένο πρόχειρο έχει διαγραφεί. Δεν δημιουργείται δεύτερο.");
     if(orders[0].status!=="NEW")throw error("Το παραστατικό έχει ήδη προχωρήσει. Ελέγξτε την υπάρχουσα αγορά.");
+    const diagnostics={};
     if(row.rawPayload?.mydataDraftOrderId===orders[0].id && inbox[0].status==="IN_REVIEW"){
       const existingLines=await tx.$queryRaw`SELECT 1 FROM "PurchaseOrderLine" WHERE "orderId"=${orders[0].id} LIMIT 1`;
       if(!existingLines.length){
-        const filled=await prefillReviewDraft(tx,row,job,companyId,storeId,orders[0].id,orders[0].supplierId);
+        const filled=await prefillReviewDraft(tx,row,job,companyId,storeId,orders[0].id,orders[0].supplierId,diagnostics);
         await tx.$executeRaw`UPDATE "MyDataInboundDocument" SET "rawPayload"="rawPayload"||jsonb_build_object('automaticPrefillChecked',true,'packagingPrefillChecked',true) WHERE "companyId"=${companyId} AND "storeId"=${storeId} AND "inboxId"=${inboxId}`;
         if(!filled)await tx.$executeRaw`UPDATE "DocumentInbox" SET "note"=${"myDATA • MARK "+row.mark+" • Χρειάζεται έλεγχος γραμμών XML, συσκευασίας ή συνόλων."},"updatedAt"=NOW() WHERE "id"=${inboxId} AND "companyId"=${companyId} AND "storeId"=${storeId}`;
       }
     }
-    return {reused:true,downloaded:false,jobId:job?.id,purchaseOrderId:orders[0].id};
+    return {reused:true,downloaded:false,jobId:job?.id,purchaseOrderId:orders[0].id,...diagnostics};
   }
   if(!["RECEIVED","IN_REVIEW"].includes(inbox[0].status))throw error("Το παραστατικό έχει ήδη ελεγχθεί.");
   if(!/^(?:1\.[1-6]|2\.[1-4]|5\.[12])$/.test(String(row.invoiceType||""))||(row.currency&&row.currency!=="EUR")||!(Number(row.totalGross)>0)||!row.issueDate)throw error("Ο τύπος, η ημερομηνία ή το νόμισμα απαιτούν χειροκίνητο έλεγχο πριν δημιουργηθεί αγορά.");
@@ -506,21 +509,22 @@ export async function prefillStoredMyDataDraft(db,{companyId,storeId,orderId,act
         AND d."companyId"=o."companyId" AND d."storeId"=o."storeId"
       JOIN "DocumentAttachment" a ON a."id"=i."attachmentId" AND a."companyId"=m."companyId" AND a."storeId"=m."storeId"
       WHERE m."companyId"=${companyId} AND m."storeId"=${storeId} AND o."id"=${orderId} AND i."status"='IN_REVIEW'
-        AND o."status"='NEW' AND o."sourceType"='POS_OCR_DRAFT' AND d."status"='DRAFT' AND d."documentType"='INVOICE'
+        AND o."status"='NEW' AND o."sourceType"='POS_OCR_DRAFT' AND d."status"='DRAFT' AND d."documentType"=CASE WHEN m."invoiceType" IN ('5.1','5.2') THEN 'CREDIT_NOTE' ELSE 'INVOICE' END
         AND COALESCE(to_jsonb(o)->>'reopenVersion','0')='0'
       LIMIT 2 FOR UPDATE OF m,i,o,d`;
     const row=sources[0];
-    if(sources.length!==1||!/^(?:1\.[1-6]|2\.[1-4])$/.test(String(row.invoiceType||""))||
+    if(sources.length!==1||!/^(?:1\.[1-6]|2\.[1-4]|5\.[12])$/.test(String(row.invoiceType||""))||
       (row.currency&&row.currency!=="EUR")||!(Number(row.totalGross)>0)){
       throw error("Δεν βρέθηκε μοναδικό ανοιχτό πρόχειρο τιμολογίου myDATA με συνημμένο πρωτότυπο.",409);
     }
     const jobs=await tx.$queryRaw`SELECT "id","companyId","storeId","attachmentId","purchaseDocumentId","resultJson"
       FROM "AiReaderJob" WHERE "attachmentId"=${row.attachmentId} AND "companyId"=${companyId} AND "storeId"=${storeId}
         AND "purchaseDocumentId"=${row.sourceDocumentId} ORDER BY "createdAt","id" LIMIT 1 FOR UPDATE`;
-    const filled=await prefillReviewDraft(tx,row,jobs[0],companyId,storeId,orderId,row.supplierId);
+    const diagnostics={};
+    const filled=await prefillReviewDraft(tx,row,jobs[0],companyId,storeId,orderId,row.supplierId,diagnostics);
     const [count]=await tx.$queryRaw`SELECT COUNT(*)::int AS "lineCount" FROM "PurchaseOrderLine" WHERE "orderId"=${orderId}`;
     const lineCount=count.lineCount;
-    if(!filled)return {lineCount};
+    if(!filled)return {lineCount,...(!lineCount?diagnostics:{})};
     const details=JSON.stringify({orderId,documentId:row.sourceDocumentId,inboxId:row.inboxId,lineCount});
     await tx.$executeRaw`INSERT INTO "StoreOperatorAudit" ("id","companyId","storeId","operatorId","actorId","eventType","details")
       VALUES (${crypto.randomUUID()},${companyId},${storeId},${operatorId},${actorId},'PURCHASE_MYDATA_PREFILLED',${details}::jsonb)`;
@@ -528,7 +532,8 @@ export async function prefillStoredMyDataDraft(db,{companyId,storeId,orderId,act
   },{timeout:30000});
 }
 
-async function prefillReviewDraft(tx,row,job,companyId,storeId,orderId,supplierId){
+async function prefillReviewDraft(tx,row,job,companyId,storeId,orderId,supplierId,diagnostics={}){
+  const skip=reason=>{diagnostics.prefillReason=reason;return false};
   const locked=await tx.$queryRaw`SELECT o."id",o."supplierId",d."id" AS "documentId" FROM "PurchaseOrder" o
     JOIN "PurchaseDocument" d ON d."id"=o."sourceDocumentId" AND d."companyId"=o."companyId" AND d."storeId"=o."storeId"
     WHERE o."id"=${orderId} AND o."companyId"=${companyId} AND o."storeId"=${storeId}
@@ -542,10 +547,14 @@ async function prefillReviewDraft(tx,row,job,companyId,storeId,orderId,supplierI
   const sources=await tx.$queryRaw`SELECT m.* FROM "MyDataInboundDocument" m WHERE m."id"=${row.id} AND m."companyId"=${companyId}
     AND m."storeId"=${storeId} AND m."inboxId"=${row.inboxId} FOR UPDATE`;
   const source=sources[0];
-  if(!source||source.rawPayload?.printedEconomicsReview||typeof source.rawPayload?.xml!=='string'||source.rawPayload.xml.length>1000000)return false;
+  if(!source||typeof source.rawPayload?.xml!=='string'||source.rawPayload.xml.length>1000000)
+    return skip("Δεν βρέθηκε διαθέσιμο XML myDATA για το συγκεκριμένο πρόχειρο.");
+  if(source.rawPayload?.printedEconomicsReview)
+    return skip("Το πρόχειρο έχει ήδη προηγούμενο έλεγχο γραμμών myDATA. Έλεγξε το ιστορικό του.");
   const identity=x=>JSON.stringify(['mark','issuerVat','counterpartVat','series','documentNumber','invoiceType','currency','totalNet','totalVat','totalGross'].map(k=>x[k]==null?null:String(x[k])) .concat(x.issueDate?new Date(x.issueDate).toISOString():null));
-  if(identity(source)!==identity(row)||source.rawPayload.xml!==row.rawPayload?.xml)return false;
+  if(identity(source)!==identity(row)||source.rawPayload.xml!==row.rawPayload?.xml)return skip("Τα στοιχεία του XML δεν συμφωνούν με το συνδεδεμένο παραστατικό.");
   const xmlLines = invoiceDetailLines(source.rawPayload.xml);
+  if(!xmlLines.length)return skip("Το XML myDATA δεν περιέχει αναλυτικές γραμμές ειδών.");
   const lines = [...xmlLines, ...pdfPackagingLines(job?.resultJson?.rawText, xmlLines)];
   const vatRates = new Map([[1,24],[2,13],[3,6],[4,17],[5,9],[6,4],[7,0]]);
   const isCarton = line => line.measurementUnit === 7
@@ -561,9 +570,14 @@ async function prefillReviewDraft(tx,row,job,companyId,storeId,orderId,supplierI
     && vatRates.has(line.vatCategory)
     && (line.vatCategory !== 7 || line.vatAmount === 0));
   const cents = amount => Math.round(Number(amount) * 100);
-  const sumsMatch = ["netValue", "vatAmount"].every((key, index) =>
-    lines.reduce((sum, line) => sum + cents(line[key]), 0) === cents(index ? row.totalVat : row.totalNet));
-  if (prepared && sumsMatch && cents(row.totalNet) + cents(row.totalVat) === cents(row.totalGross)) {
+  const netCents = lines.reduce((sum, line) => sum + cents(line.netValue), 0);
+  const vatCents = lines.reduce((sum, line) => sum + cents(line.vatAmount), 0);
+  const creditTolerance = /^5\.[12]$/.test(String(source.invoiceType)) ? 5 : 0;
+  const sumsMatch = Math.abs(netCents - cents(row.totalNet)) <= creditTolerance
+    && Math.abs(vatCents - cents(row.totalVat)) <= creditTolerance
+    && Math.abs(netCents + vatCents - cents(row.totalGross)) <= creditTolerance
+    && Math.abs(cents(row.totalNet) + cents(row.totalVat) - cents(row.totalGross)) <= creditTolerance;
+  if (prepared && sumsMatch) {
     const attachments=await tx.$queryRaw`SELECT a."id",a."checksum" FROM "DocumentAttachment" a JOIN "DocumentInbox" i
       ON i."attachmentId"=a."id" AND i."companyId"=a."companyId" AND i."storeId"=a."storeId"
       WHERE i."id"=${row.inboxId} AND i."companyId"=${companyId} AND i."storeId"=${storeId}`;
@@ -643,7 +657,10 @@ async function prefillReviewDraft(tx,row,job,companyId,storeId,orderId,supplierI
     }
     return true;
   }
-  return false;
+  if(lines.some(line=>isCarton(line)&&!unitsFor(line)))
+    return skip("Το XML περιέχει κιβώτιο χωρίς επιβεβαιωμένα τεμάχια ανά συσκευασία.");
+  if(!prepared)return skip("Το XML έχει γραμμές με ελλιπή περιγραφή, μονάδα, ποσότητα, αξίες ή ΦΠΑ.");
+  return skip("Τα αθροίσματα των γραμμών XML διαφέρουν από τα σύνολα του παραστατικού.");
 }
 
 export async function readConfirmedInvoiceMappings(tx,{companyId,storeId,supplierId,supplierCodes}){
