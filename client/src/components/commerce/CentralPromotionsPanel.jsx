@@ -1,10 +1,36 @@
-import React, { useEffect, useRef, useState } from "react";
+import React, { useEffect, useId, useRef, useState } from "react";
 import { greeceDateTimeToIso } from "../../../../shared/greece-time.mjs";
+
+import "./central-promotions.css";
 
 const endpoint = "/api/central-promotions";
 const money = new Intl.NumberFormat("el-GR", { style: "currency", currency: "EUR" });
 
-export default function CentralPromotionsPanel({ api }) {
+export default function CentralPromotionsLauncher({ api }) {
+  const dialog = useRef(null);
+  const titleId = useId();
+  const [opened, setOpened] = useState(false);
+
+  function openPromotions() {
+    dialog.current.showModal();
+    setOpened(true);
+  }
+
+  return <>
+    <button className="primary" type="button" aria-haspopup="dialog" onClick={openPromotions}>
+      Κεντρικές προσφορές
+    </button>
+    <dialog ref={dialog} className="central-promotions-dialog" aria-labelledby={titleId}>
+      <header className="central-promotions-header">
+        <h2 id={titleId}>Κεντρικές προσφορές</h2>
+        <button type="button" onClick={() => dialog.current.close()}>Κλείσιμο</button>
+      </header>
+      {opened && <CentralPromotionsPanel api={api} />}
+    </dialog>
+  </>;
+}
+
+function CentralPromotionsPanel({ api }) {
   const [stores, setStores] = useState([]);
   const [source, setSource] = useState("");
   const [selectedStores, setSelectedStores] = useState([]);
@@ -79,8 +105,7 @@ export default function CentralPromotionsPanel({ api }) {
 
   const targetCount = allStores ? stores.length : selectedStores.length;
 
-  return <section className="panel">
-    <h2>Κεντρικές προσφορές</h2>
+  return <section className="central-promotions-content">
     {error && <p role="alert">{error}</p>}
     {stores.length > 0 && <>
       <form className="op-form" onSubmit={event => { event.preventDefault(); void search(); }}>
