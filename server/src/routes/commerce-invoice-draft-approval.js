@@ -247,8 +247,11 @@ router.post("/purchases/:documentId/approve",requireCompanyModule("INVENTORY"),a
       if(doc.status==="APPROVED")return {alreadyApproved:true,id:doc.id};
       if(doc.status!=="DRAFT"){const error=new Error("Το παραστατικό δεν είναι σε κατάσταση πρόχειρου ελέγχου.");error.status=409;throw error}
       if(doc.purchaseOrderId){
-        const orders=await tx.$queryRaw`SELECT "awaitingInvoice" FROM "PurchaseOrder" WHERE "id"=${doc.purchaseOrderId} AND "companyId"=${req.user.companyId} AND "storeId"=${doc.storeId}`;
-        if(orders[0]?.awaitingInvoice)throw Object.assign(new Error("Η αγορά είναι προς έλεγχο. Χρησιμοποίησε την Τιμολόγηση στην ίδια αγορά."),{status:409,code:"INVOICE_AWAITING_OWNER_POSTING"});
+        const orders=await tx.$queryRaw`SELECT o."awaitingInvoice", EXISTS (
+          SELECT 1 FROM "PurchaseOrderLine" l WHERE l."orderId"=o."id"
+            AND (to_jsonb(l)->>'printedMeasureUnit' IS NOT NULL OR to_jsonb(l)->>'stockMeasureUnit' IS NOT NULL)
+        ) AS "hasMeasuredLines" FROM "PurchaseOrder" o WHERE o."id"=${doc.purchaseOrderId} AND o."companyId"=${req.user.companyId} AND o."storeId"=${doc.storeId}`;
+        if(orders[0]?.awaitingInvoice||orders[0]?.hasMeasuredLines)throw Object.assign(new Error("Η αγορά είναι προς έλεγχο. Χρησιμοποίησε την Τιμολόγηση στην ίδια αγορά."),{status:409,code:"INVOICE_AWAITING_OWNER_POSTING"});
       }
       await assertInvoiceStockAvailable(tx,{companyId:req.user.companyId,storeId:doc.storeId,sourceDocumentId:doc.id,orderId:doc.purchaseOrderId||null});
       const creditNote=doc.documentType==="CREDIT_NOTE",stockSign=creditNote?-1:1;

@@ -7,6 +7,7 @@ import {showPurchaseSupplierCorrection} from "./purchaseSupplierCorrection.js";
 import {canAssignPosInvoiceSupplier,showPosPurchaseSupplier,applyPosSupplierToDraft} from "./posPurchaseSupplier.js";
 import {greeceDateTimeToIso,greeceDateInput} from "../../../../shared/greece-time.mjs";
 import {installInvoiceProductMatcher} from "../../invoice-product-matcher.js";
+import {invoiceMeasureLabels} from "../../../../shared/invoice-measured-units.mjs";
 const allowed=()=>{try{return ["SUPER_ADMIN","OWNER","ADMIN","MANAGER"].includes(JSON.parse(localStorage.getItem("user")||"{}").role)}catch{return false}};
 const pad=n=>String(n).padStart(2,"0");
 const dateValue=d=>greeceDateInput(d);
@@ -18,7 +19,8 @@ const compactNumber=(value,max=8)=>Number(value||0).toLocaleString("el-GR",{useG
 const pendingPack=line=>line?.invoiceUnit==="PACKAGE"&&line.stockUnitsPerInvoiceUnit===0;
 const stockQuantity=line=>Number(line?.quantity||0)*Math.max(1,Number(line?.stockUnitsPerInvoiceUnit||1));
 const stockUnitCost=line=>Number(line?.unitCost||0)/Math.max(1,Number(line?.stockUnitsPerInvoiceUnit||1));
-const stockUnit=line=>/(?:^|\D)\d+(?:[,.]\d+)?\s*(?:KGR|KG|KILO|ΚΙΛ)/i.test(String(line?.description||""))?"g":"τμχ";
+const stockUnit=line=>invoiceMeasureLabels[line?.stockMeasureUnit]||
+  (/(?:^|\D)\d+(?:[,.]\d+)?\s*(?:KGR|KG|KILO|ΚΙΛ)/i.test(String(line?.description||""))?"g":"τμχ");
 const stockQuantityLabel=line=>`${compactNumber(stockQuantity(line),3)} ${stockUnit(line)}`;
 const num=value=>Number(String(value??0).trim().replace(",","."))||0;
 const generateInternalBarcode=()=>{const data=`29${Math.floor(Math.random()*1e10).toString().padStart(10,"0")}`,sum=[...data].reduce((total,digit,index)=>total+Number(digit)*(index%2===0?1:3),0);return `${data}${(10-sum%10)%10}`};

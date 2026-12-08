@@ -98,6 +98,11 @@ async function learnSupplierMapping(tx,{companyId,supplierId,supplierCode,produc
 
 registerInvoiceProductPreparation(router,prisma,learnSupplierMapping);
 
+async function rejectLegacyMeasuredResolution(tx,orderId,lineId){
+  const [line]=await tx.$queryRaw`SELECT to_jsonb(l)->>'printedMeasureUnit' AS printed,to_jsonb(l)->>'stockMeasureUnit' AS stock
+    FROM "PurchaseOrderLine" l WHERE l."orderId"=${orderId} AND l."id"=${lineId} FOR UPDATE`;
+  if(line?.printed||line?.stock)throw Object.assign(new Error("Για γραμμή με μονάδα βάρους ή όγκου, χρησιμοποίησε τον Έλεγχο είδους του Βοηθού."),{status:409});
+}
 async function autoResolveExact(companyId,order,actor){
   const userId=actor?.id;
   if(!order||order.status!=="NEW")return 0;
@@ -105,6 +110,7 @@ async function autoResolveExact(companyId,order,actor){
     SELECT "id","supplierCode","detectedBarcode","description","unitCost","invoiceUnit","stockUnitsPerInvoiceUnit"
     FROM "PurchaseOrderLine"
     WHERE "orderId"=${order.id} AND "productId" IS NULL AND COALESCE("resolutionStatus",'MATCHED')='UNRESOLVED'
+      AND to_jsonb("PurchaseOrderLine")->>'printedMeasureUnit' IS NULL AND to_jsonb("PurchaseOrderLine")->>'stockMeasureUnit' IS NULL
     ORDER BY "createdAt","id"`;
   let resolved=0;
   for(const line of unresolved){
@@ -141,7 +147,8 @@ async function autoResolveExact(companyId,order,actor){
           "stockUnitsPerInvoiceUnit"=COALESCE(${packageSize},"stockUnitsPerInvoiceUnit"),"updatedAt"=NOW()
         WHERE "id"=${line.id} AND "orderId"=${order.id} AND "productId" IS NULL
           AND "invoiceUnit" IS NOT DISTINCT FROM ${line.invoiceUnit}
-          AND "stockUnitsPerInvoiceUnit" IS NOT DISTINCT FROM ${line.stockUnitsPerInvoiceUnit}`;
+          AND "stockUnitsPerInvoiceUnit" IS NOT DISTINCT FROM ${line.stockUnitsPerInvoiceUnit}
+          AND to_jsonb("PurchaseOrderLine")->>'printedMeasureUnit' IS NULL AND to_jsonb("PurchaseOrderLine")->>'stockMeasureUnit' IS NULL`;
       if(!updated)return false;
       if(!mappedPack)await learnSupplierMapping(tx,{companyId,supplierId:order.supplierId,supplierCode:line.supplierCode,productId,barcode,description:line.description,userId,actor,unitCost:line.unitCost});
       return true;
@@ -225,7 +232,7 @@ router.post("/:orderId/ocr-lines/:lineId/resolve-existing",async(req,res,next)=>
     const body=z.object({productId:z.string().min(1),addBarcode:z.boolean().optional().default(false),barcode:z.string().trim().max(80).optional().nullable()}).parse(req.body||{});
     const line=await ownedLine(req.user.companyId,req.params.orderId,req.params.lineId);if(!line)return res.status(404).json({error:"Δεν βρέθηκε η γραμμή."});if(line.status!=="NEW")return res.status(409).json({error:"Αλλαγές αντιστοίχισης επιτρέπονται μόνο σε Νέα παραγγελία."});
     const products=await prisma.$queryRaw`SELECT "id","name","vatRate","salePrice","costPrice" FROM "Product" WHERE "id"=${body.productId} AND "companyId"=${req.user.companyId} AND "active"=true LIMIT 1`;const product=products[0];if(!product)return res.status(404).json({error:"Δεν βρέθηκε το προϊόν."});const barcode=String(body.barcode||line.detectedBarcode||"").trim();
-    await prisma.$transaction(async tx=>{await lockEditablePurchaseOrder(tx,{id:line.orderId,companyId:req.user.companyId,storeId:line.storeId,reopenVersion:line.reopenVersion});if(body.addBarcode&&barcode){const duplicate=await tx.$queryRaw`SELECT p."id",p."name" FROM "ProductBarcode" pb JOIN "Product" p ON p."id"=pb."productId" WHERE p."companyId"=${req.user.companyId} AND pb."barcode"=${barcode} LIMIT 1`;if(duplicate[0]&&duplicate[0].id!==product.id){const error=new Error(`Το barcode ${barcode} ανήκει ήδη στο προϊόν «${duplicate[0].name}».`);error.status=409;throw error}if(!duplicate[0])await tx.$executeRaw`INSERT INTO "ProductBarcode" ("id","productId","barcode","unitMultiplier") VALUES (${id()},${product.id},${barcode},1)`}await tx.$executeRaw`UPDATE "PurchaseOrderLine" SET "productId"=${product.id},"resolutionStatus"='MATCHED',"updatedAt"=NOW() WHERE "id"=${line.id}`;await learnSupplierMapping(tx,{companyId:req.user.companyId,supplierId:line.supplierId,supplierCode:line.supplierCode,productId:product.id,barcode,description:line.description,userId:req.user.id,actor:req.user,unitCost:line.unitCost});await learnCentralInvoiceCorrection(tx,{actor:req.user,companyId:req.user.companyId,supplierId:line.supplierId,line})});
+    await prisma.$transaction(async tx=>{await lockEditablePurchaseOrder(tx,{id:line.orderId,companyId:req.user.companyId,storeId:line.storeId,reopenVersion:line.reopenVersion});await rejectLegacyMeasuredResolution(tx,line.orderId,line.id);if(body.addBarcode&&barcode){const duplicate=await tx.$queryRaw`SELECT p."id",p."name" FROM "ProductBarcode" pb JOIN "Product" p ON p."id"=pb."productId" WHERE p."companyId"=${req.user.companyId} AND pb."barcode"=${barcode} LIMIT 1`;if(duplicate[0]&&duplicate[0].id!==product.id){const error=new Error(`Το barcode ${barcode} ανήκει ήδη στο προϊόν «${duplicate[0].name}».`);error.status=409;throw error}if(!duplicate[0])await tx.$executeRaw`INSERT INTO "ProductBarcode" ("id","productId","barcode","unitMultiplier") VALUES (${id()},${product.id},${barcode},1)`}await tx.$executeRaw`UPDATE "PurchaseOrderLine" SET "productId"=${product.id},"resolutionStatus"='MATCHED',"updatedAt"=NOW() WHERE "id"=${line.id}`;await learnSupplierMapping(tx,{companyId:req.user.companyId,supplierId:line.supplierId,supplierCode:line.supplierCode,productId:product.id,barcode,description:line.description,userId:req.user.id,actor:req.user,unitCost:line.unitCost});await learnCentralInvoiceCorrection(tx,{actor:req.user,companyId:req.user.companyId,supplierId:line.supplierId,line})});
     res.json({ok:true,product:{id:product.id,name:product.name},barcodeAdded:Boolean(body.addBarcode&&barcode),mappingLearned:Boolean(line.supplierId&&String(line.supplierCode||"").trim())});
   }catch(error){next(error)}
 });
@@ -254,6 +261,7 @@ router.post("/:orderId/ocr-lines/:lineId/create-product",async(req,res,next)=>{
         await requireStaffGrant(tx,req.user,line.storeId,"products.create");
       }
       await lockEditablePurchaseOrder(tx,{id:line.orderId,companyId,storeId:line.storeId,reopenVersion:line.reopenVersion});
+      await rejectLegacyMeasuredResolution(tx,line.orderId,line.id);
       const [current]=await tx.$queryRaw`SELECT "id","productId","updatedAt" FROM "PurchaseOrderLine" WHERE "id"=${line.id} AND "orderId"=${line.orderId} FOR UPDATE`;
       if(!current)throw staffError(404,"STAFF_OBJECT_NOT_FOUND","Δεν βρέθηκε η γραμμή.");
       if(delegated&&current.productId){

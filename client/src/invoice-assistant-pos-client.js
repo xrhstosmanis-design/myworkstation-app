@@ -2,43 +2,65 @@ import {allocateInvoiceExcisePerPiece} from "../../shared/invoice-excise-allocat
 import {mountInvoiceProducts} from './invoice-assistant-products.js';
 import {invoicePrintedRounding} from "../../shared/invoice-printed-rounding.mjs";
 import {invoiceQuantityConfirmation} from "../../shared/invoice-quantity-review.mjs";
+import {invoiceMeasureLabels,invoiceMeasureUnit,invoiceMeasureFactor,isExactInvoiceMeasureQuantity} from "../../shared/invoice-measured-units.mjs";
 import {installInvoiceAssistantWindow,restoreInvoiceAssistant} from "./invoice-assistant-window.js";
 import "./invoice-assistant-window.css";
 const esc=value=>String(value??"").replace(/[&<>"']/g,ch=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#039;"}[ch]));
 const number=value=>Number(String(value??"").replace(",","."));
 const euro=value=>Number(value||0).toLocaleString("el-GR",{minimumFractionDigits:2,maximumFractionDigits:2});
-const normalizePrintedUnit=value=>{const unit=String(value??"").trim().normalize("NFD").replace(/\p{M}/gu,"").toUpperCase().replace(/\.+$/,"");if(["PIECE","ΤΜ","ΤΜΧ","ΤΕΜ","ΤΕΜΑΧΙΟ","ΤΕΜΑΧΙΑ","TM","TMX","TEM","PC","PCS"].includes(unit))return "PIECE";if(["PACKAGE","ΠΑΚ","ΚΙΒ","BOX","ΣΕΤ","SET"].includes(unit))return "PACKAGE";return unit};
+const normalizePrintedUnit=value=>{const unit=String(value??"").trim().normalize("NFD").replace(/\p{M}/gu,"").toUpperCase().replace(/\.+$/,"");if(["PIECE","ΤΜ","ΤΜΧ","ΤΕΜ","ΤΕΜΑΧΙΟ","ΤΕΜΑΧΙΑ","TM","TMX","TEM","PC","PCS"].includes(unit))return "PIECE";if(["PACKAGE","ΠΑΚ","ΚΙΒ","BOX","ΣΕΤ","SET"].includes(unit))return "PACKAGE";return invoiceMeasureUnit(unit)||unit};
+const printedUnitOptions={PIECE:"τεμ.",PACKAGE:"πακ.",...invoiceMeasureLabels};
+const validUnit=unit=>Object.hasOwn(printedUnitOptions,unit);
+const measureFactor=line=>invoiceMeasureFactor(line.invoiceUnit,line.stockMeasureUnit);
+function transferMeasuredLine(line){
+  if(!invoiceMeasureUnit(line.invoiceUnit))return {invoiceUnit:line.invoiceUnit,stockUnitsPerInvoiceUnit:number(line.stockUnitsPerInvoiceUnit)};
+  return {invoiceUnit:"PACKAGE",printedMeasureUnit:line.invoiceUnit,stockMeasureUnit:line.stockMeasureUnit,stockUnitsPerInvoiceUnit:measureFactor(line)};
+}
 const validPrinted=(line,manuallyConfirmed=false)=>{
-  if(!manuallyConfirmed&&line.confidence!=="certain"||!line.description?.trim()||!["PIECE","PACKAGE"].includes(line.invoiceUnit))return false;
-  const fields=["quantity","unitCost","vatRate","discount1","discount2","discount3","exciseTotal","netAmount","grossAmount","stockUnitsPerInvoiceUnit"];
+  if(!manuallyConfirmed&&line.confidence!=="certain"||!line.description?.trim()||!validUnit(line.invoiceUnit))return false;
+  const measured=invoiceMeasureUnit(line.invoiceUnit);
+  const factor=measured?measureFactor(line):number(line.stockUnitsPerInvoiceUnit);
+  const fields=["quantity","unitCost","vatRate","discount1","discount2","discount3","exciseTotal","netAmount","grossAmount"];
   if(fields.some(field=>String(line[field]??"").trim()===""||!Number.isFinite(number(line[field]))||(field.startsWith("discount")?number(line[field])< -100:number(line[field])<0)))return false;
-  if(number(line.quantity)<=0||number(line.vatRate)>100||number(line.stockUnitsPerInvoiceUnit)<1||!Number.isInteger(number(line.stockUnitsPerInvoiceUnit))||["discount1","discount2","discount3"].some(field=>number(line[field])>100))return false;
+  if(number(line.quantity)<=0||number(line.vatRate)>100||!Number.isInteger(factor)||factor<1
+    ||measured&&!isExactInvoiceMeasureQuantity(number(line.quantity))||["discount1","discount2","discount3"].some(field=>number(line[field])>100))return false;
   const net=(line.allowPrintedRounding===false?null:invoicePrintedRounding(line))?.net??number(line.quantity)*number(line.unitCost)*["discount1","discount2","discount3"].reduce((factor,field)=>factor*(1-number(line[field])/100),1);
   return Math.abs(net-number(line.netAmount))<=0.05&&Math.abs((net+number(line.exciseTotal))*(1+number(line.vatRate)/100)-number(line.grossAmount))<=0.05;
 };
 const printedReviewIssue=line=>{
   if(line.confidence!=="certain")return line.reviewReason||"Η ανάγνωση δεν επιβεβαίωσε όλα τα πεδία από τη φωτογραφία.";
   if(validPrinted(line,true))return "";
-  if(!line.description?.trim()||!["PIECE","PACKAGE"].includes(line.invoiceUnit))return "Λείπει περιγραφή ή μονάδα τιμολογίου.";
-  const fields=["quantity","unitCost","discount1","discount2","discount3","exciseTotal","vatRate","netAmount","grossAmount","stockUnitsPerInvoiceUnit"];
+  if(!line.description?.trim()||!validUnit(line.invoiceUnit))return "Λείπει περιγραφή ή μονάδα τιμολογίου.";
+  if(invoiceMeasureUnit(line.invoiceUnit)&&!measureFactor(line))return "Επίλεξε τη μονάδα αποθήκης για τη μετατροπή.";
+  const fields=["quantity","unitCost","discount1","discount2","discount3","exciseTotal","vatRate","netAmount","grossAmount",...(invoiceMeasureUnit(line.invoiceUnit)?[]:["stockUnitsPerInvoiceUnit"])];
   const missing=fields.filter(field=>String(line[field]??"").trim()===""||!Number.isFinite(number(line[field])));
   if(missing.length)return `Λείπουν ή δεν είναι αριθμοί: ${missing.map(field=>labels[field]||field).join(", ")}.`;
   if(number(line.quantity)<=0)return "Η ποσότητα τιμολογίου πρέπει να είναι μεγαλύτερη από 0.";
-  if(number(line.stockUnitsPerInvoiceUnit)<1||!Number.isInteger(number(line.stockUnitsPerInvoiceUnit)))return "Έλεγξε τα τεμάχια ανά συσκευασία.";
+  if(!invoiceMeasureUnit(line.invoiceUnit)&&(number(line.stockUnitsPerInvoiceUnit)<1||!Number.isInteger(number(line.stockUnitsPerInvoiceUnit))))return "Έλεγξε τα τεμάχια ανά συσκευασία.";
   const amounts=rowAmounts(line);
   if(Math.abs(amounts.net-number(line.netAmount))>0.05)return "Η ποσότητα × τιμή μετά τις εκπτώσεις δεν συμφωνεί με την καθαρή αξία γραμμής.";
   if(Math.abs(amounts.gross-number(line.grossAmount))>0.05)return "Η καθαρή αξία + ΕΦΚ + ΦΠΑ δεν συμφωνεί με το πληρωτέο γραμμής.";
   return "Έλεγξε την ποσότητα, τις εκπτώσεις, τον ΦΠΑ ή τα υπόλοιπα αριθμητικά πεδία.";
 };
-const lineHtml=(line,index)=>`<div style="border-top:1px solid #e2ebef;padding:7px 0"><b>${index+1}. ${esc(line.description)}</b> ${line.supplierCode?`· ${esc(line.supplierCode)}`:""}<br>${esc(line.quantity)} ${line.invoiceUnit==="PACKAGE"?"πακέτα":"τεμ."} × ${esc(line.unitCost)} €${line.invoiceUnit==="PACKAGE"?` · απόθεμα ${esc(number(line.quantity)*number(line.stockUnitsPerInvoiceUnit))} τεμ.`:""} · εκπτώσεις ${esc(line.discount1||0)}/${esc(line.discount2||0)}/${esc(line.discount3||0)}%<br>Καθαρό ${euro(line.netAmount)} € · ΕΦΚ ${euro(line.exciseTotal)} € · ΦΠΑ ${esc(line.vatRate)}% · Πληρωτέο ${euro(line.grossAmount)} €</div>`;
+const lineHtml=(line,index)=>`<div style="border-top:1px solid #e2ebef;padding:7px 0"><b>${index+1}. ${esc(line.description)}</b> ${line.supplierCode?`· ${esc(line.supplierCode)}`:""}<br>${esc(line.quantity)} ${invoiceMeasureLabels[line.printedMeasureUnit]||(line.invoiceUnit==="PACKAGE"?"πακέτα":"τεμ.")} × ${esc(line.unitCost)} €${line.invoiceUnit==="PACKAGE"?` · απόθεμα ${esc(number(line.quantity)*number(line.stockUnitsPerInvoiceUnit))} ${invoiceMeasureLabels[line.stockMeasureUnit]||"τεμ."}`:""} · εκπτώσεις ${esc(line.discount1||0)}/${esc(line.discount2||0)}/${esc(line.discount3||0)}%<br>Καθαρό ${euro(line.netAmount)} € · ΕΦΚ ${euro(line.exciseTotal)} € · ΦΠΑ ${esc(line.vatRate)}% · Πληρωτέο ${euro(line.grossAmount)} €</div>`;
 const editableFields=["supplierCode","description","quantity","invoiceUnit","stockUnitsPerInvoiceUnit","unitCost","discount1","discount2","discount3","exciseTotal","vatRate"];
-const draftLineSnapshotFields=[...editableFields,"productId","netAmount","grossAmount"];
+const draftLineSnapshotFields=[...editableFields,"printedMeasureUnit","stockMeasureUnit","productId","netAmount","grossAmount"];
 const rowAmounts=line=>{
   const net=invoicePrintedRounding(line)?.net??number(line.quantity)*number(line.unitCost)*["discount1","discount2","discount3"].reduce((factor,field)=>factor*(1-number(line[field])/100),1);
   const vat=(net+number(line.exciseTotal))*number(line.vatRate)/100;
   const rounded=invoicePrintedRounding(line);return {net,vat:rounded?Math.round(vat*100)/100:vat,gross:net+number(line.exciseTotal)+(rounded?Math.round(vat*100)/100:vat)};
 };
-const tableInput=(line,index,field)=>field==="invoiceUnit"?`<select data-row="${index}" data-field="${field}" aria-label="${esc(field)} γραμμής ${index+1}">${["PIECE","PACKAGE"].includes(line[field])?"":'<option value="" selected>Επίλεξε μονάδα</option>'}<option value="PIECE" ${line[field]==="PIECE"?"selected":""}>τεμ.</option><option value="PACKAGE" ${line[field]==="PACKAGE"?"selected":""}>πακ.</option></select>`:`<input data-row="${index}" data-field="${field}" aria-label="${esc(labels[field]||field)} γραμμής ${index+1}" value="${esc(line[field]??"")}" style="width:${field==="description"?"220":"72"}px;box-sizing:border-box;padding:5px;border:1px solid #b6cad5;border-radius:4px">`;
+function tableInput(line,index,field){
+  const options=(values,current)=>Object.entries(values).map(([key,label])=>`<option value="${key}" ${current===key?"selected":""}>${label}</option>`).join("");
+  if(field==="invoiceUnit")return `<select data-row="${index}" data-field="${field}" aria-label="Μονάδα τιμολογίου γραμμής ${index+1}">${validUnit(line[field])?"":'<option value="">Επίλεξε μονάδα</option>'}${options(printedUnitOptions,line[field])}</select>`;
+  if(field==="stockUnitsPerInvoiceUnit"&&invoiceMeasureUnit(line.invoiceUnit)){
+    const compatible=Object.fromEntries(Object.entries(invoiceMeasureLabels).filter(([stock])=>invoiceMeasureFactor(line.invoiceUnit,stock)));
+    const factor=measureFactor(line);
+    return `<select data-row="${index}" data-field="stockMeasureUnit" aria-label="Μονάδα αποθήκης γραμμής ${index+1}"><option value="">Επίλεξε μονάδα αποθήκης</option>${options(compatible,line.stockMeasureUnit)}</select>
+      <small>${factor?`${esc((number(line.quantity)*factor).toLocaleString("el-GR",{maximumFractionDigits:4}))} ${invoiceMeasureLabels[line.stockMeasureUnit]}`:""}</small>`;
+  }
+  return `<input data-row="${index}" data-field="${field}" aria-label="${esc(labels[field]||field)} γραμμής ${index+1}" value="${esc(line[field]??"")}" style="width:${field==="description"?"220":"72"}px;box-sizing:border-box;padding:5px;border:1px solid #b6cad5;border-radius:4px">`;
+}
 const editableTable=lines=>`<div style="overflow:auto;max-height:38vh;border:1px solid #b7cdd9;border-radius:8px;background:white"><table style="border-collapse:collapse;min-width:1550px;width:100%;font-size:12px"><thead style="position:sticky;top:0;background:#153e5a;color:white"><tr>${["Επιλογή","#","Έλεγχος","Κωδ.","Περιγραφή","Ποσ.","ΜΜ","Τεμ./πακ.","Τιμή","Εκπτ. 1","2","3","Καθαρό","ΕΦΚ","ΦΠΑ %","ΦΠΑ €","Πληρωτέο"].map(label=>`<th style="padding:7px;white-space:nowrap">${label}</th>`).join("")}</tr></thead><tbody>${lines.map((line,index)=>{const amounts=rowAmounts(line),issue=printedReviewIssue(line),uncertain=Boolean(issue);return `<tr style="border-bottom:1px solid #d8e5ec;background:${uncertain?"#fff0d5":line.matchingLineId?"#fff":"#eaf8f1"}"><td><input type="checkbox" data-edit-select="${index}" aria-label="Επιλογή γραμμής ${index+1}"></td><td>${index+1}</td><td style="padding:5px;min-width:170px">${uncertain?`<b style="color:#9b4200">ΠΡΟΣ ΕΛΕΓΧΟ</b><br><small>${esc(issue)}</small>`:"✓ Ευκρινής"}</td>${editableFields.map(field=>field==="exciseTotal"||field==="vatRate"?"":`<td style="padding:5px">${tableInput(line,index,field)}</td>`).join("")}<td data-net="${index}">${euro(amounts.net)}${invoicePrintedRounding(line)&&Math.abs(invoicePrintedRounding(line).difference)>.000001?`<br><small>στρογγ. ${euro(invoicePrintedRounding(line).difference)} €</small>`:""}</td><td>${tableInput(line,index,"exciseTotal")}</td><td>${tableInput(line,index,"vatRate")}</td><td data-vat="${index}">${euro(amounts.vat)}</td><td data-gross="${index}">${euro(amounts.gross)}</td></tr>`}).join("")}</tbody></table></div>`;
 const labels={description:"Περιγραφή",quantity:"Ποσότητα τιμολογίου",unitCost:"Τιμή μονάδας",invoiceUnit:"Μονάδα τιμολογίου",stockUnitsPerInvoiceUnit:"Τεμάχια ανά συσκευασία",discount1:"Έκπτωση 1",discount2:"Έκπτωση 2",discount3:"Έκπτωση 3",exciseTotal:"ΕΦΚ",vatRate:"ΦΠΑ %"};
 const defaultApi=async(path,options={})=>{
@@ -161,7 +183,7 @@ export async function openPosInvoiceAssistant(orderId,order,onComplete,request=n
       history.push({role:"user",text:message},{role:"assistant",text:result.assistantMessage||""});
       overlay.querySelector("[data-history]").innerHTML=history.map(entry=>`<p style="margin:4px 0"><b>${entry.role==="user"?"Εσύ":"Βοηθός"}:</b> ${esc(entry.text)}</p>`).join("");
       overlay.querySelector("[data-answer]").textContent=result.assistantMessage||"Ο έλεγχος ολοκληρώθηκε.";
-      const printed=Array.isArray(result.printedLines)?result.printedLines.map(line=>{const invoiceUnit=normalizePrintedUnit(line.invoiceUnit);const missingFactor=invoiceUnit==="PACKAGE"&&(!Number.isInteger(number(line.stockUnitsPerInvoiceUnit))||number(line.stockUnitsPerInvoiceUnit)<1);return {...line,invoiceUnit,stockUnitsPerInvoiceUnit:invoiceUnit==="PIECE"&&String(line.stockUnitsPerInvoiceUnit??"").trim()===""?"1":line.stockUnitsPerInvoiceUnit,confidence:missingFactor?"uncertain":line.confidence,reviewReason:missingFactor?[line.reviewReason,"Χρειάζεται επιβεβαιωμένος κανόνας τεμαχίων ανά σετ/συσκευασία για την αποθήκη."].filter(Boolean).join(" "):line.reviewReason}}):[];
+      const printed=Array.isArray(result.printedLines)?result.printedLines.map(line=>{const invoiceUnit=normalizePrintedUnit(line.invoiceUnit);const missingFactor=invoiceUnit==="PACKAGE"&&(!Number.isInteger(number(line.stockUnitsPerInvoiceUnit))||number(line.stockUnitsPerInvoiceUnit)<1);return {...line,invoiceUnit,stockMeasureUnit:lineById.get(line.matchingLineId)?.stockMeasureUnit||"",stockUnitsPerInvoiceUnit:invoiceUnit==="PIECE"&&String(line.stockUnitsPerInvoiceUnit??"").trim()===""?"1":line.stockUnitsPerInvoiceUnit,confidence:missingFactor?"uncertain":line.confidence,reviewReason:missingFactor?[line.reviewReason,"Χρειάζεται επιβεβαιωμένος κανόνας τεμαχίων ανά σετ/συσκευασία για την αποθήκη."].filter(Boolean).join(" "):line.reviewReason}}):[];
       const printedTotal=Number.isFinite(result.printedTotal)?result.printedTotal:null;
       const matched=new Set(printed.map(line=>line.matchingLineId).filter(Boolean));
       const calculatedGross=printed.reduce((sum,line)=>sum+rowAmounts(line).gross,0);
@@ -219,7 +241,7 @@ export async function openPosInvoiceAssistant(orderId,order,onComplete,request=n
             const before=indexes.map(index=>({...working[index]}));
             const rates=new Set(before.map(line=>number(line.vatRate)));
             if(rates.size!==1||![6,13,24].includes([...rates][0])||
-                before.some(line=>!validPrinted(line,true)||(line.invoiceUnit==="PIECE"&&number(line.stockUnitsPerInvoiceUnit)!==1))){
+                before.some(line=>invoiceMeasureUnit(line.invoiceUnit)||!validPrinted(line,true)||(line.invoiceUnit==="PIECE"&&number(line.stockUnitsPerInvoiceUnit)!==1))){
               throw new Error("Έλεγξε τις αξίες, τον κοινό συντελεστή ΦΠΑ και τα τεμάχια των επιλεγμένων γραμμών.");
             }
             const allocation=allocateInvoiceExcisePerPiece(number(amountInput.value),before.map(line=>({
@@ -260,11 +282,16 @@ export async function openPosInvoiceAssistant(orderId,order,onComplete,request=n
           }catch(error){setApplyStatus(error.message)}
         };
       }
+      const refreshMeasureCell=index=>{
+        const cell=printedArea.querySelector(`[data-row="${index}"][data-field="stockMeasureUnit"],[data-row="${index}"][data-field="stockUnitsPerInvoiceUnit"]`)?.closest("td");
+        if(cell)cell.innerHTML=tableInput(working[index],index,"stockUnitsPerInvoiceUnit");
+      };
       refreshTotal();
       printedArea.querySelector("[data-select-all]")?.addEventListener("change",event=>{printedArea.querySelectorAll("[data-edit-select]").forEach(box=>box.checked=event.target.checked);refreshQuantity()});
       printedArea.querySelector("[data-confirm-one-unit]")?.addEventListener("click",()=>{
         const selected=[...printedArea.querySelectorAll("[data-edit-select]:checked")].map(box=>Number(box.dataset.editSelect));
         if(!selected.length){setApplyStatus("Επίλεξε πρώτα τις γραμμές που έλεγξες στο πρωτότυπο.");return}
+        if(selected.some(index=>invoiceMeasureUnit(working[index].invoiceUnit))){setApplyStatus("Για βάρος ή όγκο επίλεξε τη μονάδα αποθήκης στη γραμμή.");return}
         if(!window.confirm(`Επιβεβαιώνεις ότι σε καθεμία από τις ${selected.length} επιλεγμένες γραμμές, 1 πακέτο ή σακουλάκι είναι 1 τεμάχιο αποθήκης; Δεν αφορά κιβώτια πολλών τεμαχίων. Αλλάζει μόνο ο συντελεστής στον πίνακα· η μεταφορά γίνεται με το κουμπί έγκρισης.`))return;
         for(const index of selected){working[index].stockUnitsPerInvoiceUnit="1";printedArea.querySelector(`[data-row="${index}"][data-field="stockUnitsPerInvoiceUnit"]`).value="1"}
         refreshTotal();setApplyStatus(`Επιβεβαιώθηκε συντελεστής 1 για ${selected.length} επιλεγμένες γραμμές. Έλεγξε ποσότητες και αξίες και πάτησε «Έγκριση & μεταφορά στα πρόχειρα».`);
@@ -277,13 +304,14 @@ export async function openPosInvoiceAssistant(orderId,order,onComplete,request=n
           working[index].invoiceUnit="PIECE";
           working[index].stockUnitsPerInvoiceUnit="1";
           printedArea.querySelector(`[data-row="${index}"][data-field="invoiceUnit"]`).value="PIECE";
-          printedArea.querySelector(`[data-row="${index}"][data-field="stockUnitsPerInvoiceUnit"]`).value="1";
+          working[index].stockMeasureUnit="";
+          refreshMeasureCell(index);
         }
         refreshTotal();
         setApplyStatus(`Ορίστηκαν τεμάχια σε ${selected.length} γραμμές. Οι αλλαγές θα περάσουν με την έγκριση μεταφοράς.`);
       });
       printedArea.addEventListener("change",event=>{refreshQuantity();const index=Number(event.target.dataset.editSelect);if(event.target.checked&&Number.isInteger(index)&&working[index]?.supplierCode){overlay.querySelector("[data-rule-product]").value=String(index);overlay.querySelector("[data-rule-factor]").value=number(working[index].stockUnitsPerInvoiceUnit)>1?working[index].stockUnitsPerInvoiceUnit:"24"}});
-      printedArea.addEventListener("input",event=>{const field=event.target.dataset.field,index=Number(event.target.dataset.row);if(!field||!working[index])return;working[index][field]=event.target.value;if(field==="invoiceUnit"&&working[index].invoiceUnit==="PIECE"&&String(working[index].stockUnitsPerInvoiceUnit??"").trim()===""){working[index].stockUnitsPerInvoiceUnit="1";printedArea.querySelector(`[data-row="${index}"][data-field="stockUnitsPerInvoiceUnit"]`).value="1"}quantityBox.checked=false;if(["quantity","unitCost","discount1","discount2","discount3","exciseTotal","vatRate"].includes(field))working[index].allowPrintedRounding=false;const amounts=rowAmounts(working[index]);working[index].netAmount=amounts.net.toFixed(2);working[index].grossAmount=amounts.gross.toFixed(2);for(const [name,value] of Object.entries(amounts)){const cell=printedArea.querySelector(`[data-${name}="${index}"]`);if(cell)cell.textContent=euro(value)}refreshTotal()});
+      printedArea.addEventListener("input",event=>{const field=event.target.dataset.field,index=Number(event.target.dataset.row);if(!field||!working[index])return;working[index][field]=event.target.value;if(field==="invoiceUnit"){if(!measureFactor(working[index]))working[index].stockMeasureUnit="";refreshMeasureCell(index)}if(field==="stockMeasureUnit"||field==="quantity")refreshMeasureCell(index);if(field==="invoiceUnit"&&working[index].invoiceUnit==="PIECE"&&String(working[index].stockUnitsPerInvoiceUnit??"").trim()===""){working[index].stockUnitsPerInvoiceUnit="1";printedArea.querySelector(`[data-row="${index}"][data-field="stockUnitsPerInvoiceUnit"]`).value="1"}quantityBox.checked=false;if(["quantity","unitCost","discount1","discount2","discount3","exciseTotal","vatRate"].includes(field))working[index].allowPrintedRounding=false;const amounts=rowAmounts(working[index]);working[index].netAmount=amounts.net.toFixed(2);working[index].grossAmount=amounts.gross.toFixed(2);for(const [name,value] of Object.entries(amounts)){const cell=printedArea.querySelector(`[data-${name}="${index}"]`);if(cell)cell.textContent=euro(value)}refreshTotal()});
 
       const valid=result.corrections.filter(change=>lineById.has(change.lineId)&&labels[change.field]);
       proposals.innerHTML=`${valid.length||extra.length?`<h3>Άλλες προτάσεις για το πρόχειρο</h3><p>Επίλεξε μόνο όσα επιβεβαιώνεις στη φωτογραφία.</p>`:""}${valid.map((change,index)=>{const line=lineById.get(change.lineId);return `<label style="display:block;background:#fff9dc;border-left:4px solid #c48009;margin:6px 0;padding:9px"><input type="checkbox" data-change="${index}"> <b>${esc(line.description)} · ${esc(labels[change.field])}</b><br><small>Τώρα: ${esc(line[change.field]??"—")} → Πρόταση: ${esc(change.value)}</small><br><small>${esc(change.reason)}</small></label>`}).join("")}${extra.map((line,index)=>`<label style="display:block;background:#ffe8e6;margin:6px 0;padding:9px"><input type="checkbox" data-delete="${index}"> Διαγραφή από πρόχειρο: ${esc(line.description)} · ${euro(line.grossAmount)} € <small>(δεν αντιστοιχίστηκε στο έντυπο· επιβεβαίωσε ότι δεν υπάρχει σε άλλη σελίδα)</small></label>`).join("")}`;
@@ -313,7 +341,9 @@ export async function openPosInvoiceAssistant(orderId,order,onComplete,request=n
           if(!validPrinted(row,true)){const issue=printedReviewIssue({...row,confidence:"certain"});const input=printedArea.querySelector(`[data-row="${working.indexOf(row)}"][data-field="${issue.includes("τεμάχια ανά συσκευασία")?"stockUnitsPerInvoiceUnit":issue.includes("μονάδα")?"invoiceUnit":issue.includes("περιγραφή")?"description":issue.toLocaleLowerCase("el-GR").includes("ποσότητα")?"quantity":issue.includes("εκπτώσεις")?"discount1":issue.includes("ΦΠΑ")?"vatRate":"unitCost"}"]`);input?.focus();input?.scrollIntoView?.({block:"nearest",inline:"nearest"});setApplyStatus(`Γραμμή ${row.sequence}: ${issue} Διόρθωσε το επισημασμένο πεδίο και ξαναπάτησε μεταφορά.`);return}
           if(!row.matchingLineId){const previous=additions.findIndex(line=>line.sequence===row.sequence);if(previous>=0)additions[previous]=row;else additions.push(row);continue}
           const before=lineById.get(row.matchingLineId);if(!before){setApplyStatus("Η γραμμή του πρόχειρου άλλαξε. Άνοιξε ξανά τον βοηθό.");return}
-          const patch={};for(const field of editableFields){const value=row[field];if(field==="supplierCode"||field==="description"||field==="invoiceUnit"){if(String(value??"")!==String(before[field]??""))patch[field]=value}else if(Math.abs(number(value)-number(before[field]))>0.000001)patch[field]=number(value)}
+          const storedRow={...row,...transferMeasuredLine(row)};
+          const patch={};for(const field of editableFields){const value=storedRow[field];if(field==="supplierCode"||field==="description"||field==="invoiceUnit"){if(String(value??"")!==String(before[field]??""))patch[field]=value}else if(Math.abs(number(value)-number(before[field]))>0.000001)patch[field]=number(value)}
+          for(const field of ["printedMeasureUnit","stockMeasureUnit"])if(storedRow[field]&&storedRow[field]!==before[field])patch[field]=storedRow[field];
           if(Object.keys(patch).length||Math.abs(number(before.netAmount)-number(row.netAmount))>.000001){if(invoicePrintedRounding(row))patch.printedNetAmount=number(row.netAmount);rowPatches.set(row.matchingLineId,patch);chosen=chosen.filter(change=>change.lineId!==row.matchingLineId)}
         }
         if(!chosen.length&&!additions.length&&!deletions.length&&!rowPatches.size){setApplyStatus(edited.length?"Οι επιλεγμένες γραμμές είναι ήδη ίδιες με το πρόχειρο. Δεν υπάρχουν αλλαγές προς αποθήκευση. Ελέγξτε τον προμηθευτή πριν την οριστικοποίηση.":"Επίλεξε τις γραμμές στον πίνακα ή την επιλογή όλων αφού τις συγκρίνεις με τη φωτογραφία. Έπειτα πάτησε ξανά Εφαρμογή.");return}
@@ -341,8 +371,7 @@ export async function openPosInvoiceAssistant(orderId,order,onComplete,request=n
               updates:[...grouped].map(([id,patch])=>({id,patch})),
               additions:additions.map(line=>({
                 supplierCode:line.supplierCode||null,description:line.description.trim().slice(0,250),
-                quantity:number(line.quantity),unitCost:number(line.unitCost),invoiceUnit:line.invoiceUnit,
-                stockUnitsPerInvoiceUnit:number(line.stockUnitsPerInvoiceUnit),discount1:number(line.discount1),
+                quantity:number(line.quantity),unitCost:number(line.unitCost),...transferMeasuredLine(line),discount1:number(line.discount1),
                 discount2:number(line.discount2),discount3:number(line.discount3),exciseTotal:number(line.exciseTotal),
                 vatRate:number(line.vatRate),...(invoicePrintedRounding(line)?{printedNetAmount:number(line.netAmount)}:{})
               })),

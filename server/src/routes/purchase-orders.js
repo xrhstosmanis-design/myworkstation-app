@@ -20,6 +20,7 @@ import {z} from "zod";
 import {prisma} from "../prisma.js";
 import {mappingConfirmationUserId} from "../lib/supplier-mapping-confirmation-actor.js";
 import {learnCentralInvoiceCorrection} from "../lib/invoice-correction-learning.js";
+import {measuredPurchaseLineInput} from "../lib/assistant-measured-purchase-line.js";
 
 const router=Router();
 const roles=new Set(["SUPER_ADMIN","OWNER","ADMIN","MANAGER"]);
@@ -87,6 +88,7 @@ export async function ensurePurchaseOrderSchema(){
       await prisma.$executeRawUnsafe(`ALTER TABLE "PurchaseOrderLine" ADD COLUMN IF NOT EXISTS "ocrLineIndex" INTEGER`);
       await prisma.$executeRawUnsafe(`ALTER TABLE "PurchaseOrderLine" ADD COLUMN IF NOT EXISTS "invoiceUnit" TEXT`);
       await prisma.$executeRawUnsafe(`ALTER TABLE "PurchaseOrderLine" ADD COLUMN IF NOT EXISTS "stockUnitsPerInvoiceUnit" NUMERIC(14,4)`);
+      await prisma.$executeRawUnsafe(`ALTER TABLE "PurchaseOrderLine" ADD COLUMN IF NOT EXISTS "printedMeasureUnit" TEXT, ADD COLUMN IF NOT EXISTS "stockMeasureUnit" TEXT`);
       await prisma.$executeRawUnsafe(`ALTER TABLE "PurchaseOrderLine" ADD COLUMN IF NOT EXISTS "ocrReviewReasons" TEXT`);
       await executeHotTableBootstrap(prisma,`ALTER TABLE "ProductBarcode" ADD COLUMN IF NOT EXISTS "salePrice" NUMERIC(14,4)`);
       await executeHotTableBootstrap(prisma,`ALTER TABLE "ProductBarcode" ADD COLUMN IF NOT EXISTS "name" TEXT`);
@@ -427,7 +429,8 @@ router.post("/:orderId/saved-mappings",async(req,res,next)=>{try{
     await lockPurchaseSupplierMetadata(tx,found);
     const lines=await tx.$queryRaw`SELECT "id","supplierCode","description" FROM "PurchaseOrderLine"
       WHERE "orderId"=${found.id} AND "productId" IS NULL AND NULLIF("supplierCode",'') IS NOT NULL
-      AND COALESCE("ocrLineType",'PRODUCT')='PRODUCT' ORDER BY "id" LIMIT 1001 FOR UPDATE`;
+      AND COALESCE("ocrLineType",'PRODUCT')='PRODUCT' AND "printedMeasureUnit" IS NULL AND "stockMeasureUnit" IS NULL
+      ORDER BY "id" LIMIT 1001 FOR UPDATE`;
     if(lines.length>1000)throw purchaseBatchError(409,"Το πρόχειρο υπερβαίνει τις 1.000 εκκρεμείς γραμμές.");
     const supplierCodes=[...new Set(lines.map(line=>line.supplierCode))];
     const mappings=await readConfirmedInvoiceMappings(tx,{companyId,storeId,supplierId:found.supplierId,supplierCodes});
@@ -487,12 +490,15 @@ async function withPurchaseLineEdits(req,found,action){
   });
 }
 async function addPurchaseLine(tx,req,found,body){
+  body=measuredPurchaseLineInput(body);
   const companyId=found.companyId;const p=body.productId?await product(companyId,body.productId,tx):null;if(body.productId&&!p)throw purchaseBatchError(404,"Δεν βρέθηκε το προϊόν.");const rounded=purchasePrintedRounding(found,body,{},calc({...body,vatRate:body.vatRate??p?.vatRate??24,proposedSalePrice:body.proposedSalePrice??p?.salePrice??0,calculateFrom:body.calculateFrom||"NONE"})),c=rounded.calculated;const lineId=id();
   const created={...body,...c,id:lineId,description:body.description||p?.name||"Είδος",invoiceUnit:body.invoiceUnit||"PIECE",stockUnitsPerInvoiceUnit:body.invoiceUnit==="PACKAGE"?body.stockUnitsPerInvoiceUnit||1:1};
   await tx.$executeRaw`INSERT INTO "PurchaseOrderLine" ("id","orderId","productId","supplierCode","description","quantity","unitCost","invoiceUnit","stockUnitsPerInvoiceUnit","discount1","discount2","discount3","exciseTotal","vatRate","gift","initialUnitCost","markupPercent","proposedSalePrice","netAmount","vatAmount","grossAmount") VALUES (${lineId},${found.id},${body.productId||null},${body.supplierCode||null},${created.description},${c.quantity},${c.unitCost},${created.invoiceUnit},${created.stockUnitsPerInvoiceUnit},${c.discount1},${c.discount2},${c.discount3},${c.exciseTotal},${c.vatRate},${body.gift||false},${c.unitCost},${c.markupPercent},${c.proposedSalePrice},${c.netAmount},${c.vatAmount},${c.grossAmount})`;if(rounded.rawText)await tx.$executeRaw`UPDATE "PurchaseOrderLine" SET "ocrRawText"=${rounded.rawText} WHERE "id"=${lineId}`;await writePurchaseAudit(tx,req,{storeId:found.storeId,eventType:"PURCHASE_ORDER_LINE_ADDED",details:{orderId:found.id,lineId,invoiceNumber:found.invoiceNumber,line:auditLineState(created)}})
+  if(body.printedMeasureUnit)await tx.$executeRaw`UPDATE "PurchaseOrderLine" SET "printedMeasureUnit"=${body.printedMeasureUnit},"stockMeasureUnit"=${body.stockMeasureUnit} WHERE "id"=${lineId}`;
   return {id:lineId,...c};
 }
 async function patchPurchaseLine(tx,req,found,current,body,{allowDelegatedTaxonomy=false}={}){
+  body=measuredPurchaseLineInput(body,current);
   if(body.productTaxonomy&&(req.user?.staffAccess===true&&!allowDelegatedTaxonomy||req.user?.tokenType==="STORE_OPERATOR"&&!req.posPurchaseOrderAccess?.canEditProductTaxonomy))throw purchaseBatchError(403,"Δεν έχεις δικαίωμα αλλαγής στοιχείων είδους.");
   const companyId=found.companyId;if(body.productId&&!await product(companyId,body.productId,tx))throw purchaseBatchError(404,"Δεν βρέθηκε το προϊόν.");const rounded=purchasePrintedRounding(found,body,current,calc(body,current)),c=rounded.calculated;
   if(current.invoiceUnit==="PACKAGE"&&current.stockUnitsPerInvoiceUnit!=null&&n(current.stockUnitsPerInvoiceUnit)===0&&body.stockUnitsPerInvoiceUnit==null&&body.invoiceUnit!=="PIECE"){
@@ -501,10 +507,11 @@ async function patchPurchaseLine(tx,req,found,current,body,{allowDelegatedTaxono
   const invoiceUnit=body.invoiceUnit??current.invoiceUnit??"PIECE",stockUnitsPerInvoiceUnit=invoiceUnit==="PACKAGE"?Math.max(1,n(body.stockUnitsPerInvoiceUnit??current.stockUnitsPerInvoiceUnit??1)):1;
   const corrected={...current,...body,...c,invoiceUnit,stockUnitsPerInvoiceUnit,productId:body.productId??current.productId,supplierCode:body.supplierCode??current.supplierCode,description:body.description??current.description};
   let centralLearning={learned:false,scope:"COMPANY"};
-  const storeMappingConfirmed=Boolean(req.user.staffAccess===true&&found.supplierId&&corrected.supplierCode&&corrected.productId
+  const storeMappingConfirmed=Boolean(!body.printedMeasureUnit&&req.user.staffAccess===true&&found.supplierId&&corrected.supplierCode&&corrected.productId
     &&(body.productId||body.supplierCode!==undefined||body.stockUnitsPerInvoiceUnit!==undefined));
   let taxonomyChange;if(body.productTaxonomy){await lockEditablePurchaseOrder(tx,found);taxonomyChange=await saveInvoiceStoreTaxonomy(tx,{companyId,storeId:found.storeId,productId:corrected.productId,values:body.productTaxonomy});}
-  await tx.$executeRaw`UPDATE "PurchaseOrderLine" SET "productId"=COALESCE(${body.productId??null},"productId"),"supplierCode"=COALESCE(${body.supplierCode??null},"supplierCode"),"description"=COALESCE(${body.description??null},"description"),"quantity"=${c.quantity},"unitCost"=${c.unitCost},"invoiceUnit"=${invoiceUnit},"stockUnitsPerInvoiceUnit"=${stockUnitsPerInvoiceUnit},"discount1"=${c.discount1},"discount2"=${c.discount2},"discount3"=${c.discount3},"exciseTotal"=${c.exciseTotal},"vatRate"=${c.vatRate},"gift"=COALESCE(${body.gift??null},"gift"),"markupPercent"=${c.markupPercent},"proposedSalePrice"=${c.proposedSalePrice},"netAmount"=${c.netAmount},"vatAmount"=${c.vatAmount},"grossAmount"=${c.grossAmount},"resolutionStatus"='MATCHED',"ocrReviewReasons"=NULL,"updatedAt"=NOW() WHERE "id"=${current.id}`;if((current.ocrRawText||null)!==rounded.rawText)await tx.$executeRaw`UPDATE "PurchaseOrderLine" SET "ocrRawText"=${rounded.rawText} WHERE "id"=${current.id}`;const learned=req.user.staffAccess===true?false:await learnConfirmedLineCorrection(tx,{companyId,supplierId:found.supplierId,line:corrected,actor:req.user});centralLearning=req.user.staffAccess===true?{learned:false,reason:'STAFF_STORE_ONLY'}:await learnCentralInvoiceCorrection(tx,{actor:req.user,companyId,supplierId:found.supplierId,line:corrected});await tx.$executeRaw`INSERT INTO "StoreOperatorAudit" ("id","companyId","storeId","operatorId","actorId","eventType","details") VALUES (${id()},${companyId},${found.storeId},${req.user.operatorId||null},${req.user.id},'INVOICE_LINE_CORRECTED',${JSON.stringify({orderId:found.id,lineId:current.id,invoiceNumber:found.invoiceNumber,supplierId:found.supplierId,before:auditLineState(current),after:auditLineState(corrected),taxonomyChange,storeMappingConfirmed,supplierMappingLearned:learned,centralLearning,stockChanged:false})}::jsonb)`;
+  await tx.$executeRaw`UPDATE "PurchaseOrderLine" SET "productId"=COALESCE(${body.productId??null},"productId"),"supplierCode"=COALESCE(${body.supplierCode??null},"supplierCode"),"description"=COALESCE(${body.description??null},"description"),"quantity"=${c.quantity},"unitCost"=${c.unitCost},"invoiceUnit"=${invoiceUnit},"stockUnitsPerInvoiceUnit"=${stockUnitsPerInvoiceUnit},"discount1"=${c.discount1},"discount2"=${c.discount2},"discount3"=${c.discount3},"exciseTotal"=${c.exciseTotal},"vatRate"=${c.vatRate},"gift"=COALESCE(${body.gift??null},"gift"),"markupPercent"=${c.markupPercent},"proposedSalePrice"=${c.proposedSalePrice},"netAmount"=${c.netAmount},"vatAmount"=${c.vatAmount},"grossAmount"=${c.grossAmount},"resolutionStatus"='MATCHED',"ocrReviewReasons"=NULL,"updatedAt"=NOW() WHERE "id"=${current.id}`;if((current.ocrRawText||null)!==rounded.rawText)await tx.$executeRaw`UPDATE "PurchaseOrderLine" SET "ocrRawText"=${rounded.rawText} WHERE "id"=${current.id}`;const learned=body.printedMeasureUnit||req.user.staffAccess===true?false:await learnConfirmedLineCorrection(tx,{companyId,supplierId:found.supplierId,line:corrected,actor:req.user});centralLearning=body.printedMeasureUnit?{learned:false,reason:'MEASURED_LINE'}:req.user.staffAccess===true?{learned:false,reason:'STAFF_STORE_ONLY'}:await learnCentralInvoiceCorrection(tx,{actor:req.user,companyId,supplierId:found.supplierId,line:corrected});await tx.$executeRaw`INSERT INTO "StoreOperatorAudit" ("id","companyId","storeId","operatorId","actorId","eventType","details") VALUES (${id()},${companyId},${found.storeId},${req.user.operatorId||null},${req.user.id},'INVOICE_LINE_CORRECTED',${JSON.stringify({orderId:found.id,lineId:current.id,invoiceNumber:found.invoiceNumber,supplierId:found.supplierId,before:auditLineState(current),after:auditLineState(corrected),taxonomyChange,storeMappingConfirmed,supplierMappingLearned:learned,centralLearning,stockChanged:false})}::jsonb)`;
+  if(body.printedMeasureUnit)await tx.$executeRaw`UPDATE "PurchaseOrderLine" SET "printedMeasureUnit"=${body.printedMeasureUnit},"stockMeasureUnit"=${body.stockMeasureUnit} WHERE "id"=${current.id}`;
   return {ok:true,...c,invoiceUnit,stockUnitsPerInvoiceUnit,stockQuantity:c.quantity*stockUnitsPerInvoiceUnit,mappingLearned:learned,centralLearning};
 }
 async function deletePurchaseLine(tx,req,found,current){
@@ -542,19 +549,23 @@ router.delete("/:orderId/lines/:lineId",async(req,res,next)=>{try{
   res.json({ok:true});
 }catch(error){next(error)}});
 
+const assistantTransferLineSchema=lineSchema.extend({
+  printedMeasureUnit:z.enum(["KG","GR","LITER","ML"]).optional(),
+  stockMeasureUnit:z.enum(["KG","GR","LITER","ML"]).optional()
+});
 const assistantTransferSchema=z.object({
   storeId:z.string(),
   sourceDocumentId:z.string().nullable(),
   reopenVersion:z.number().int().nonnegative(),
   snapshot:z.array(z.object({id:z.string(),updatedAt:z.string().datetime()})).max(1000),
-  updates:z.array(z.object({id:z.string(),patch:lineSchema.partial()})).max(1000),
-  additions:z.array(lineSchema).max(1000),
+  updates:z.array(z.object({id:z.string(),patch:assistantTransferLineSchema.partial()})).max(1000),
+  additions:z.array(assistantTransferLineSchema).max(1000),
   deletions:z.array(z.string()).max(1000)
 });
 router.post("/:orderId/assistant-line-transfer",async(req,res,next)=>{try{
   const body=assistantTransferSchema.parse(req.body);
   const found=await order(req.user.companyId,req.params.orderId);
-  if(!found||(req.posPurchaseOrderAccess&&req.posPurchaseOrderAccess.storeId!==found.storeId))throw purchaseBatchError(404,"Δεν βρέθηκε το πρόχειρο.");
+  if(!found||[req.posPurchaseOrderAccess?.storeId,req.user.storeId,req.user.supportContext?.storeId].some(storeId=>storeId&&storeId!==found.storeId))throw purchaseBatchError(404,"Δεν βρέθηκε το πρόχειρο.");
   editable(found);
   const changed=await prisma.$transaction(async tx=>{
     if(req.user.staffAccess===true){
