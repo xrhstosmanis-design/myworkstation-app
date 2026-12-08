@@ -25,10 +25,12 @@ export function invoiceRecipientBranch(invoiceXml){
   return Number.isSafeInteger(parsed)?parsed:null;
 }
 
-export function invoiceSummary(invoiceXml){
+export function invoiceSummary(invoiceXml,{requireExplicitTotals=false}={}){
   const header=tag(invoiceXml,"invoiceHeader")||"",summary=tag(invoiceXml,"invoiceSummary")||"",issuer=tag(invoiceXml,"issuer")||"",counterpart=tag(invoiceXml,"counterpart")||"";
-  const totalNet=number(tag(summary,"totalNetValue")),totalVat=number(tag(summary,"totalVatAmount"));
-  return {mark:clean(tag(invoiceXml,"mark")),uid:clean(tag(invoiceXml,"uid")),issuerVat:clean(tag(issuer,"vatNumber")),counterpartVat:clean(tag(counterpart,"vatNumber")),series:clean(tag(header,"series")),documentNumber:clean(tag(header,"aa")),issueDate:clean(tag(header,"issueDate")),invoiceType:clean(tag(header,"invoiceType")),currency:clean(tag(header,"currency"))||"EUR",totalNet,totalVat,totalGross:number(tag(summary,"totalGrossValue"))||(totalNet+totalVat)};
+  const rawNet=tag(summary,"totalNetValue"),rawVat=tag(summary,"totalVatAmount"),rawGross=tag(summary,"totalGrossValue");
+  if(requireExplicitTotals&&[rawNet,rawVat,rawGross].some(value=>!/^\d+(?:[.,]\d+)?$/.test(value??"")))return null;
+  const totalNet=number(rawNet),totalVat=number(rawVat),totalGross=number(rawGross);
+  return {mark:clean(tag(invoiceXml,"mark")),uid:clean(tag(invoiceXml,"uid")),issuerVat:clean(tag(issuer,"vatNumber")),counterpartVat:clean(tag(counterpart,"vatNumber")),series:clean(tag(header,"series")),documentNumber:clean(tag(header,"aa")),issueDate:clean(tag(header,"issueDate")),invoiceType:clean(tag(header,"invoiceType")),currency:clean(tag(header,"currency"))||"EUR",totalNet,totalVat,totalGross:requireExplicitTotals?totalGross:totalGross||(totalNet+totalVat)};
 }
 
 export function invoiceDetailLines(invoiceXml) {

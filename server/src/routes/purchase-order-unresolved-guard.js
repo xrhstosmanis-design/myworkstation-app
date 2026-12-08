@@ -98,8 +98,9 @@ export async function applyPackStockCorrectionInTransaction(tx,{orderId,companyI
     }
 
     const lines=await tx.$queryRaw`
-      SELECT "id","productId","description","quantity","netAmount","exciseTotal","stockUnitsPerInvoiceUnit"
-      FROM "PurchaseOrderLine"
+      SELECT "id","productId","description","quantity","netAmount","exciseTotal","stockUnitsPerInvoiceUnit",
+        to_jsonb(l)->>'printedMeasureUnit' AS "printedMeasureUnit",to_jsonb(l)->>'stockMeasureUnit' AS "stockMeasureUnit"
+      FROM "PurchaseOrderLine" l
       WHERE "orderId"=${orderId} AND "productId" IS NOT NULL
       ORDER BY "createdAt","id"`;
 
@@ -112,13 +113,15 @@ export async function applyPackStockCorrectionInTransaction(tx,{orderId,companyI
       const stockQty=financialQty*pack.size;
       const current=byProduct.get(productId)||{postedQty:0,stockQty:0,net:0,excise:0,details:[]};
       if(!excludedStockLineIds.has(row.id)){
-        current.postedQty+=financialQty;
+        current.postedQty+=row.stockMeasureUnit?stockQty:financialQty;
         current.stockQty+=stockQty;
       }
       current.costStockQty=(current.costStockQty||0)+stockQty;
       current.net+=n(row.netAmount);
       current.excise+=n(row.exciseTotal);
-      current.details.push(`${row.description}: ${financialQty} ΚΒ × ${pack.size} = ${stockQty} ΤΜΧ (${pack.rule})`);
+      current.details.push(row.printedMeasureUnit
+        ? `${row.description}: ${financialQty} ${row.printedMeasureUnit} × ${pack.size} = ${stockQty} ${row.stockMeasureUnit}`
+        : `${row.description}: ${financialQty} ΚΒ × ${pack.size} = ${stockQty} ΤΜΧ (${pack.rule})`);
       byProduct.set(productId,current);
     }
 
@@ -196,7 +199,7 @@ router.patch("/:orderId",async(req,res,next)=>{
     res.json=body=>{
       if(finished)return originalJson(body);
       const successfulFinal=res.statusCode<400&&body?.status==="FINAL"&&!body.awaitingInvoice;
-      if(!successfulFinal){finished=true;return originalJson(body)}
+      if(!successfulFinal||body.packStockCorrection){finished=true;return originalJson(body)}
       finished=true;
       applyPackStockCorrection({
         orderId:req.params.orderId,

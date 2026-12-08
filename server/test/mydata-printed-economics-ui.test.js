@@ -54,20 +54,25 @@ test('actual detail-reader body retains marker summary after description rename 
   const start=source.indexOf('async function readOrderDetail('),end=source.indexOf('\nexport async function readPurchaseOrderInspection',start);
   assert.ok(start>=0&&end>start);
   const calls=[];
+  const previewCalls=[];
   const readDetail=vm.runInNewContext(`(${source.slice(start,end).trim()})`,{
     invoiceMarginWarnings,n:Number,money2:n=>Math.round(n*100)/100,
-    readMyDataPrintedEconomicsReview:async(db,scope)=>{calls.push(scope);return dto;}
+    readMyDataPrintedEconomicsReview:async(db,scope)=>{calls.push(scope);return dto;},
+    readMyDataDraftSourceLines:async(db,scope)=>{previewCalls.push(scope);return null;}
   });
   const db={$queryRaw:async()=>[]};
+  const request={user:{tokenType:'BACKOFFICE_USER',supportContext:{storeId:context.storeId}}};
   for(const description of ['myDATA • MARK 123','user renamed','']){
     const found={id:context.orderId,storeId:context.storeId,status:'NEW',sourceType:'POS_OCR_DRAFT',supplierId:'supplier-a',description};
-    const result=await readDetail(db,found,'company-a',{user:{}});
+    const result=await readDetail(db,found,'company-a',request);
     assert.equal(result.mydataPrintedEconomics,dto);
     assert.equal(result.order.description,description);
+    assert.equal('mydataLinePreview' in result,false);
   }
   assert.equal(calls.length,3);
   assert.deepEqual(JSON.parse(JSON.stringify(calls[2])),{companyId:'company-a',...context});
-  const final=await readDetail(db,{id:context.orderId,storeId:context.storeId,status:'FINAL',sourceType:'POS_OCR_DRAFT',supplierId:'supplier-a'},'company-a',{user:{}});
+  const final=await readDetail(db,{id:context.orderId,storeId:context.storeId,status:'FINAL',sourceType:'POS_OCR_DRAFT',supplierId:'supplier-a'},'company-a',request);
   assert.equal('mydataPrintedEconomics' in final,false);
   assert.equal(calls.length,3);
+  assert.deepEqual(JSON.parse(JSON.stringify(previewCalls)),[{companyId:'company-a',...context}]);
 });

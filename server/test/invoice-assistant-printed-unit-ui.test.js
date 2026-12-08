@@ -6,9 +6,10 @@ import {readFileSync} from "node:fs";
 import vm from "node:vm";
 import {JSDOM} from "jsdom";
 import {invoicePrintedRounding} from "../../shared/invoice-printed-rounding.mjs";
+import * as invoiceMeasures from "../../shared/invoice-measured-units.mjs";
 
 const source=readFileSync(new URL("../../client/src/invoice-assistant-pos-client.js",import.meta.url),"utf8");
-const context=vm.createContext({invoicePrintedRounding});
+const context=vm.createContext({invoicePrintedRounding,...invoiceMeasures});
 vm.runInContext(source.slice(0,source.indexOf("const defaultApi=")).replace(/^import .*;$/gm,"")+"\nglobalThis.helpers={normalizePrintedUnit,validPrinted,printedReviewIssue,tableInput,rowAmounts};",context);
 const {normalizePrintedUnit,validPrinted,printedReviewIssue,tableInput,rowAmounts}=context.helpers;
 const base={description:"HARIBO FRUIT 100G",quantity:"2",unitCost:"0.95",discount1:String(100*.10/1.90),discount2:"0",discount3:"0",exciseTotal:"0",vatRate:"13",netAmount:"1.80",grossAmount:"2.03",stockUnitsPerInvoiceUnit:"1",confidence:"certain"};
@@ -25,11 +26,24 @@ test("known printed piece units are canonical before validation and agree with t
   }
 });
 test("unknown or missing units remain visibly unselected and cannot be applied",()=>{
-  for(const raw of ["KG","ΛΙΤΡΟ","","PIECES?","ΤΕΜ/ΚΙΒ"]){
+  for(const raw of ["","PIECES?","ΤΕΜ/ΚΙΒ"]){
     const line={...base,invoiceUnit:normalizePrintedUnit(raw)};
     assert.equal(selectValue(line),"",raw);
     assert.equal(validPrinted(line,true),false,raw);
     assert.match(printedReviewIssue(line),/μονάδα/);
+  }
+});
+test("the assistant lists real metric units and requires a separate compatible stock unit",()=>{
+  for(const [raw,printed,stock] of [["Κιλά","KG","GR"],["Λίτρο","LITER","ML"],["γρμ.","GR","GR"],["ml","ML","ML"]]){
+    const line={...base,invoiceUnit:normalizePrintedUnit(raw)};
+    assert.equal(selectValue(line),printed);
+    assert.equal(validPrinted(line,true),false);
+    assert.match(printedReviewIssue(line),/μονάδα αποθήκης/);
+    const paired={...line,stockMeasureUnit:stock};
+    assert.equal(validPrinted(paired,true),true);
+    assert.equal(rowAmounts(paired).net,1.8);
+    assert.match(tableInput(paired,0,"stockUnitsPerInvoiceUnit"),/Μονάδα αποθήκης/);
+    assert.equal(validPrinted({...paired,stockMeasureUnit:printed==="KG"?"ML":"KG"},true),false);
   }
 });
 test("SET and package aliases retain the explicit package factor requirement",()=>{

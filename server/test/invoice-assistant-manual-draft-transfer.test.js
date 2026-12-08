@@ -58,6 +58,15 @@ test('manual draft transfer retains page warnings and requires fresh human confi
  await scenario({pagesComplete:true,printedLines:[{...row,stockUnitsPerInvoiceUnit:''}]},async s=>{assert.equal(s.q('[data-field="stockUnitsPerInvoiceUnit"]').value,'1');s.select();s.q('[data-apply]').click();await s.tick();assert.equal(s.writes.length,1);assert.equal(JSON.parse(s.writes[0].body).additions[0].stockUnitsPerInvoiceUnit,1)});
  await scenario({pagesComplete:true,printedLines:[{...row,invoiceUnit:'PACKAGE',stockUnitsPerInvoiceUnit:''}]},async s=>{s.select();s.q('[data-apply]').click();await s.tick();assert.equal(s.writes.length,0);assert.equal(s.q('[data-field="stockUnitsPerInvoiceUnit"]').value,'');s.edit('invoiceUnit','PIECE');assert.equal(s.q('[data-field="stockUnitsPerInvoiceUnit"]').value,'1');s.q('[data-apply]').click();await s.tick();assert.equal(s.writes.length,1);assert.equal(JSON.parse(s.writes[0].body).additions[0].invoiceUnit,'PIECE')});
  await scenario({pagesComplete:true,printedLines:[{...row,invoiceUnit:'PACKAGE',stockUnitsPerInvoiceUnit:'6'}]},async s=>{s.edit('invoiceUnit','PIECE');assert.equal(s.q('[data-field="stockUnitsPerInvoiceUnit"]').value,'6');s.select();s.q('[data-apply]').click();await s.tick();assert.equal(JSON.parse(s.writes[0].body).additions[0].stockUnitsPerInvoiceUnit,6)});
+ await scenario({pagesComplete:true,printedLines:[{...row,invoiceUnit:'KG',stockUnitsPerInvoiceUnit:''}]},async s=>{
+  assert.equal(s.q('[data-field="invoiceUnit"]').value,'KG');
+  s.select();s.q('[data-apply]').click();await s.tick();assert.equal(s.writes.length,0);
+  s.edit('stockMeasureUnit','GR');
+  assert.match(s.q('[data-field="stockMeasureUnit"]').parentElement.textContent,/2\.000 g/);
+  s.q('[data-apply]').click();await s.tick();assert.equal(s.writes.length,1);
+  const [line]=JSON.parse(s.writes[0].body).additions;
+  assert.deepEqual([line.quantity,line.unitCost,line.printedMeasureUnit,line.stockMeasureUnit,line.stockUnitsPerInvoiceUnit],[2,1,'KG','GR',1000]);
+ });
  await scenario({pagesComplete:true,printedTotal:29.76,printedQuantityTotal:24,printedLines:Array.from({length:12},(_,i)=>({...row,sequence:i+1,supplierCode:'FIXTURE'+i,invoiceUnit:'PACKAGE',stockUnitsPerInvoiceUnit:''}))},async s=>{
   s.q('[data-confirm-one-unit]').click();assert.equal(s.confirms(),0);assert.equal(s.writes.length,0);
   s.select();s.q('[data-confirm-one-unit]').click();assert.equal(s.confirms(),1);assert.equal(s.q('[data-field="stockUnitsPerInvoiceUnit"]').value,'');assert.equal(s.writes.length,0);

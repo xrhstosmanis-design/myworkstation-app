@@ -7,6 +7,7 @@ import {showPurchaseSupplierCorrection} from "./purchaseSupplierCorrection.js";
 import {canAssignPosInvoiceSupplier,showPosPurchaseSupplier,applyPosSupplierToDraft} from "./posPurchaseSupplier.js";
 import {greeceDateTimeToIso,greeceDateInput} from "../../../../shared/greece-time.mjs";
 import {installInvoiceProductMatcher} from "../../invoice-product-matcher.js";
+import {invoiceMeasureLabels} from "../../../../shared/invoice-measured-units.mjs";
 const allowed=()=>{try{return ["SUPER_ADMIN","OWNER","ADMIN","MANAGER"].includes(JSON.parse(localStorage.getItem("user")||"{}").role)}catch{return false}};
 const pad=n=>String(n).padStart(2,"0");
 const dateValue=d=>greeceDateInput(d);
@@ -18,7 +19,8 @@ const compactNumber=(value,max=8)=>Number(value||0).toLocaleString("el-GR",{useG
 const pendingPack=line=>line?.invoiceUnit==="PACKAGE"&&line.stockUnitsPerInvoiceUnit===0;
 const stockQuantity=line=>Number(line?.quantity||0)*Math.max(1,Number(line?.stockUnitsPerInvoiceUnit||1));
 const stockUnitCost=line=>Number(line?.unitCost||0)/Math.max(1,Number(line?.stockUnitsPerInvoiceUnit||1));
-const stockUnit=line=>/(?:^|\D)\d+(?:[,.]\d+)?\s*(?:KGR|KG|KILO|ΚΙΛ)/i.test(String(line?.description||""))?"g":"τμχ";
+const stockUnit=line=>invoiceMeasureLabels[line?.stockMeasureUnit]||
+  (/(?:^|\D)\d+(?:[,.]\d+)?\s*(?:KGR|KG|KILO|ΚΙΛ)/i.test(String(line?.description||""))?"g":"τμχ");
 const stockQuantityLabel=line=>`${compactNumber(stockQuantity(line),3)} ${stockUnit(line)}`;
 const num=value=>Number(String(value??0).trim().replace(",","."))||0;
 const generateInternalBarcode=()=>{const data=`29${Math.floor(Math.random()*1e10).toString().padStart(10,"0")}`,sum=[...data].reduce((total,digit,index)=>total+Number(digit)*(index%2===0?1:3),0);return `${data}${(10-sum%10)%10}`};
@@ -243,6 +245,23 @@ function newValueInvoice(root){
 function newOrder(root){const r=state.report||{};const m=modal(`<div class="po-modal-title"><h2>Νέα παραγγελία</h2><button data-po-close>×</button></div><form class="po-form" data-new-order><label>Κατάστημα<select name="storeId" required><option value="">Επιλογή</option>${(r.stores||[]).map(s=>`<option value="${esc(s.id)}" ${state.storeId===s.id?"selected":""}>${esc(s.name)}</option>`).join("")}</select></label><label>Προμηθευτής<select name="supplierId"><option value="">Χωρίς προμηθευτή</option>${(r.suppliers||[]).map(s=>`<option value="${esc(s.id)}">${esc(s.name)}</option>`).join("")}</select></label><label>Αρ. τιμολογίου / παραγγελίας<input name="invoiceNumber"></label><label class="wide">Περιγραφή<input name="description"></label><button class="primary">Δημιουργία παραγγελίας</button></form>`,false);m.querySelector("[data-new-order]").addEventListener("submit",async e=>{e.preventDefault();const f=new FormData(e.currentTarget);try{const created=await api("/api/purchase-orders",{method:"POST",body:JSON.stringify({storeId:f.get("storeId"),supplierId:f.get("supplierId")||null,invoiceNumber:f.get("invoiceNumber")||null,description:f.get("description")||null})});m.remove();await loadReport(root);openOrder(root,created.id)}catch(error){alert(error.message)}})}
 function entryLinesGrid(data){const columns="42px minmax(260px,1.5fr) 62px 85px 105px 82px 82px 82px 90px 72px 105px 105px 90px 105px 92px";return `${invoiceMarginNoticeHtml(data)}<section class="po-line-grid" style="margin:0 10px 10px;border:1px solid #8eabc3;border-radius:8px;overflow:auto;max-height:44vh;background:#fff"><div style="padding:9px 11px;background:#17456a;color:#fff;font-weight:900;position:sticky;left:0">Γραμμές τιμολογίου · ${data.lines.length} είδη · Καθαρή ${money(data.totals.net)} · Σύνολο ${money(data.totals.gross)}</div><div class="row head" style="grid-template-columns:${columns};min-width:1540px"><span>#</span><span>Περιγραφή</span><span>Δώρο</span><span>Ποσότητα</span><span>Τιμή μον.</span><span>Έκπτ1%</span><span>Έκπτ2%</span><span>Έκπτ3%</span><span>ΕΦΚ</span><span>ΦΠΑ%</span><span>Καθαρή</span><span>Σύνολο</span><span>Markup%</span><span>Νέα λιανική</span><span>Ενέργειες</span></div>${data.lines.map((line,index)=>`<form class="row po-entry-row" data-entry-line="${line.id}" style="grid-template-columns:${columns};min-width:1540px"><span>${index+1}</span><input name="description" value="${esc(line.description)}" title="${esc(line.description)}"><input name="gift" type="checkbox" ${line.gift?"checked":""}><input name="quantity" type="number" step="0.001" value="${line.quantity}"><input name="unitCost" type="number" step="0.000001" value="${line.unitCost}"><input name="discount1" type="number" step="any" value="${line.discount1}"><input name="discount2" type="number" step="any" value="${line.discount2}"><input name="discount3" type="number" step="any" value="${line.discount3}"><input name="exciseTotal" type="number" step="0.000001" value="${line.exciseTotal}"><input name="vatRate" type="number" step="0.01" value="${line.vatRate}"><strong>${money(line.netAmount)}</strong><b>${money(line.grossAmount)}</b><input name="markupPercent" type="number" step="any" value="${line.markupPercent}"><input name="proposedSalePrice" type="number" step="0.01" value="${line.proposedSalePrice}"><span style="display:flex;gap:4px"><button class="primary" type="submit" title="Αποθήκευση γραμμής">✓</button><button type="button" data-entry-delete title="Διαγραφή γραμμής">🗑</button></span></form>`).join("")||'<div class="po-empty">Δεν έχουν καταχωρηθεί ακόμη είδη.</div>'}</section>`}
 async function openOrder(root,id,learningNotice="",assistantSource=null,openAssistant=false,readOnly=false,expectedStoreId=null){const selectedStore=state.storeId;try{let data=await api(`/api/purchase-orders/${encodeURIComponent(id)}/detail`);if(!root.isConnected||state.storeId!==selectedStore)return;if(expectedStoreId&&data.order.storeId!==expectedStoreId)throw new Error("Το πρόχειρο δεν ανήκει στο επιλεγμένο κατάστημα.");if(!posContext?.staffCapabilities&&!readOnly&&data.order.status==="NEW"&&!Number(data.order.reopenVersion)){await api(`/api/purchase-orders/${encodeURIComponent(id)}/reconcile-ocr-total`,{method:"POST",body:"{}"});data=await api(`/api/purchase-orders/${encodeURIComponent(id)}/detail`);}if(!root.isConnected||state.storeId!==selectedStore)return;showOrder(root,{...data,learningNotice},assistantSource,openAssistant)}catch(error){notify(root,error.message,true)}}
+
+function myDataSourceLinesHtml(preview){
+  const rows=preview.lines.map(line=>`<tr>
+    <td>${esc(line.lineNumber)}</td><td>${esc(line.itemCode||"—")}</td><td>${esc(line.description)}</td>
+    <td>${esc(compactNumber(line.quantity))} ${esc(line.unit)}</td><td>${money(line.netAmount)}</td>
+    <td>${esc(compactNumber(line.vatRate))}% · ${money(line.vatAmount)}</td><td>${money(line.grossAmount)}</td>
+  </tr>`).join("");
+  const source=preview.source==="PROVIDER_PDF"?"από το πρωτότυπο PDF":"από το XML myDATA";
+  return `<details data-mydata-source-lines open style="margin:10px">
+    <summary>Γραμμές ${source} (${preview.lines.length}) · ${money(preview.totalGross)} με ΦΠΑ</summary>
+    <p>Προεπισκόπηση από το παραστατικό. Εκκρεμεί μεταφορά στο πρόχειρο και αντιστοίχιση μονάδων αποθήκης.</p>
+    <div style="overflow:auto;max-height:30vh"><table style="width:100%">
+      <thead><tr><th>Γραμμή</th><th>Κωδικός</th><th>Περιγραφή</th><th>Ποσότητα</th><th>Καθαρή αξία</th><th>ΦΠΑ</th><th>Σύνολο</th></tr></thead>
+      <tbody>${rows}</tbody>
+    </table></div>
+  </details>`;
+}
 
 function reopenLineAuditHtml(preview){
  const audit=preview?.lineAudit;
@@ -482,6 +501,9 @@ function showOrder(root,data,assistantSource=null,openAssistant=false){if(!root.
       ? staffCan("products.read")&&staffCan("products.print")
       : orderContext ? orderContext.canPostInvoice===true&&o.status==="INVOICED" : allowed()});
   m.querySelector(".po-order-meta")?.insertAdjacentHTML("afterend",invoiceMarginNoticeHtml(data));
+  if(data.mydataLinePreview?.lines?.length){
+    m.querySelector(".po-order-footer")?.insertAdjacentHTML("beforebegin",myDataSourceLinesHtml(data.mydataLinePreview));
+  }
   installMyDataPrintedEconomicsNotice(m,data.mydataPrintedEconomics,{orderId:o.id,storeId:o.storeId});
   const photoInput=m.querySelector("[data-order-photo-files]");
   m.querySelector("[data-order-photos]")?.addEventListener("click",()=>photoInput.click());

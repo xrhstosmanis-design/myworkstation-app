@@ -3,6 +3,7 @@ import {z} from 'zod';
 import {catalogPatterns,rankCatalogMatches,plain} from '../../../shared/invoice-catalog-match.mjs';
 import {productCardVatOptions,resolveProductCardVat} from './product-card-vat.js';
 import {createInventoryCard} from './inventory-new-card.js';
+import {invoiceMeasureUnit} from '../../../shared/invoice-measured-units.mjs';
 const fail=(message,status=400)=>{throw Object.assign(new Error(message),{status})};
 const digest=value=>crypto.createHash('sha256').update(JSON.stringify(value)).digest('hex');
 export const preparationVersion=row=>digest(row);
@@ -17,9 +18,9 @@ export function invoiceProductCost(line){
  return (net+excise)/(quantity*factor);
 }
 
-const schema=z.object({requestId:z.string().uuid(),storeId:z.string().min(1),version:z.string().length(64),reviewed:z.literal(true),mode:z.enum(['EXISTING','NEW']),productId:z.string().optional(),name:z.string().trim().min(2).max(250),barcode:z.string().trim().regex(/^(?:\d{6,18})?$/).default(''),categoryId:z.string().nullable().optional(),subcategoryId:z.string().nullable().optional(),vatDepartmentId:z.string().min(1),salePrice:z.coerce.number().min(0),allowPosPriceChange:z.boolean(),unit:z.enum(['PIECE','KG','LITER','PACKAGE'])}).strict();
+const schema=z.object({requestId:z.string().uuid(),storeId:z.string().min(1),version:z.string().length(64),reviewed:z.literal(true),mode:z.enum(['EXISTING','NEW']),productId:z.string().optional(),name:z.string().trim().min(2).max(250),barcode:z.string().trim().regex(/^(?:\d{6,18})?$/).default(''),categoryId:z.string().nullable().optional(),subcategoryId:z.string().nullable().optional(),vatDepartmentId:z.string().min(1),salePrice:z.coerce.number().min(0),allowPosPriceChange:z.boolean(),unit:z.enum(['PIECE','KG','GR','LITER','ML','PACKAGE'])}).strict();
 async function lineScope(db,user,orderId,lineId,storeId,lock=false){
- if(!user?.companyId||!storeId||user.storeId&&user.storeId!==storeId)fail('Επίλεξε το σωστό κατάστημα.',403);
+ if(!user?.companyId||!storeId||user.storeId&&user.storeId!==storeId||user.supportContext?.storeId&&user.supportContext.storeId!==storeId)fail('Επίλεξε το σωστό κατάστημα.',403);
  const orders=lock?await db.$queryRaw`SELECT o.* FROM "PurchaseOrder" o JOIN "Store" s ON s."id"=o."storeId" AND s."companyId"=o."companyId" AND s."active"=true WHERE o."id"=${orderId} AND o."companyId"=${user.companyId} AND o."storeId"=${storeId} FOR UPDATE OF o`:await db.$queryRaw`SELECT o.* FROM "PurchaseOrder" o JOIN "Store" s ON s."id"=o."storeId" AND s."companyId"=o."companyId" AND s."active"=true WHERE o."id"=${orderId} AND o."companyId"=${user.companyId} AND o."storeId"=${storeId}`;
  const order=orders[0];if(!order)fail('Δεν βρέθηκε το πρόχειρο στο επιλεγμένο κατάστημα.',404);
  const lines=lock?await db.$queryRaw`SELECT * FROM "PurchaseOrderLine" WHERE "id"=${lineId} AND "orderId"=${orderId} FOR UPDATE`:await db.$queryRaw`SELECT * FROM "PurchaseOrderLine" WHERE "id"=${lineId} AND "orderId"=${orderId}`;
@@ -42,13 +43,15 @@ export async function previewInvoiceProduct(db,user,orderId,lineId,storeId,corre
  productCardVatOptions(db,companyId),exactIdentities(db,companyId,order.supplierId,line,barcode,line.description),
  db.$queryRaw`SELECT p."id",p."name",p."sku",p."unit",p."categoryId",p."subcategoryId",p."vatDepartmentId",p."vatRate",COALESCE(sp."salePrice",p."salePrice") AS "salePrice",EXISTS(SELECT 1 FROM "ProductBarcode" exact WHERE exact."productId"=p."id" AND exact."barcode"=${barcode}) AS "barcodeMatch" FROM "Product" p JOIN "StoreProduct" sp ON sp."productId"=p."id" AND sp."storeId"=${storeId} AND sp."active"=true WHERE p."companyId"=${companyId} AND p."active"=true AND (translate(upper(p."name"),'ΆΈΉΊΌΎΏΪΫ','ΑΕΗΙΟΥΩΙΥ') ILIKE ANY(${patterns}::text[]) OR EXISTS(SELECT 1 FROM "SupplierProductMapping" m WHERE m."companyId"=${companyId} AND m."supplierId"=${order.supplierId||''} AND m."supplierItemCode"=${line.supplierCode||''} AND m."productId"=p."id") OR EXISTS(SELECT 1 FROM "ProductBarcode" b WHERE b."productId"=p."id" AND b."barcode"=${barcode})) ORDER BY "barcodeMatch" DESC,p."name",p."id" LIMIT 1001`
  ]);
- const ranked=rankCatalogMatches(candidates.slice(0,1000),line.description).sort((a,b)=>Number(b.barcodeMatch)-Number(a.barcodeMatch)).slice(0,12);
+ const eligible=line.stockMeasureUnit?candidates.filter(product=>invoiceMeasureUnit(product.unit)===line.stockMeasureUnit):candidates;
+ const ranked=rankCatalogMatches(eligible.slice(0,1000),line.description).sort((a,b)=>Number(b.barcodeMatch)-Number(a.barcodeMatch)).slice(0,12);
  // A same-size, strong name suggestion is evidence for price/category only, never identity.
  const evidence=pack(line.description)?ranked.filter(x=>pack(x.name)===pack(line.description)&&x.matchScore>=25&&Number(x.salePrice)>0&&Number(x.vatRate)===Number(line.vatRate)):[];
  const reference=evidence.length&&new Set(evidence.map(x=>String(x.salePrice))).size===1?evidence[0]:null;
  const deps=vatDepartments.filter(x=>Number(x.vatRate)===Number(line.vatRate));
  const cost=invoiceProductCost(line);
- return {storeId,orderId,lineId,version,line,categories,subcategories,vatDepartments,candidates:ranked,identities,truncated:candidates.length>1000,reference:reference?{id:reference.id,name:reference.name,salePrice:Number(reference.salePrice)}:null,proposal:{name:line.description,barcode:/^\d{6,18}$/.test(barcode)?barcode:'',categoryId:reference?.categoryId||null,subcategoryId:reference?.subcategoryId||null,vatDepartmentId:deps.length===1?deps[0].id:'',salePrice:reference?Number(reference.salePrice):null,unit:'PIECE',costPrice:cost,allowPosPriceChange:true},notice:'ΠΡΟΣ ΕΛΕΓΧΟ: σύγκρινε ονομασία, γεύση, μέγεθος και μονάδα με το πρωτότυπο. Οι προτάσεις δεν αποθηκεύουν είδος ή απόθεμα.'};
+ const defaultUnit=['KG','LITER'].includes(line.stockMeasureUnit)?line.stockMeasureUnit:'PIECE';
+ return {storeId,orderId,lineId,version,line,categories,subcategories,vatDepartments,candidates:ranked,identities,truncated:candidates.length>1000,reference:reference?{id:reference.id,name:reference.name,salePrice:Number(reference.salePrice)}:null,proposal:{name:line.description,barcode:/^\d{6,18}$/.test(barcode)?barcode:'',categoryId:reference?.categoryId||null,subcategoryId:reference?.subcategoryId||null,vatDepartmentId:deps.length===1?deps[0].id:'',salePrice:reference?Number(reference.salePrice):null,unit:defaultUnit,costPrice:cost,allowPosPriceChange:true},notice:'ΠΡΟΣ ΕΛΕΓΧΟ: σύγκρινε ονομασία, γεύση, μέγεθος και μονάδα με το πρωτότυπο. Οι προτάσεις δεν αποθηκεύουν είδος ή απόθεμα.'};
 }
 export async function confirmInvoiceProduct(db,user,orderId,lineId,input,learnSupplierMapping){
  const body=schema.parse(input),companyId=user?.companyId;
@@ -66,8 +69,15 @@ export async function confirmInvoiceProduct(db,user,orderId,lineId,input,learnSu
   if(cost===null)fail('Έλεγξε πρώτα τη μονάδα, τα τεμάχια συσκευασίας και τις αξίες στο πρόχειρο.');
   await resolveProductCardVat(tx,companyId,body.vatDepartmentId,line.vatRate);
   const identities=await exactIdentities(tx,companyId,order.supplierId,line,body.barcode,body.name);
+  const measured=Boolean(line.printedMeasureUnit||line.stockMeasureUnit);
+  function confirmStockUnit(unit){
+   if(measured&&invoiceMeasureUnit(unit)!==line.stockMeasureUnit)
+    fail('Η μονάδα του είδους πρέπει να συμφωνεί με τη μονάδα αποθήκης που επιβεβαίωσες στον Βοηθό.',409);
+  }
   let productId=body.productId,sku;
   if(body.mode==='NEW'){
+   confirmStockUnit(body.unit);
+   if(body.unit==='GR'||body.unit==='ML')fail('Επίλεξε υπάρχον είδος με αυτή τη μονάδα αποθήκης.',409);
    if(body.salePrice<=0)fail('Συμπλήρωσε θετική λιανική για το νέο είδος.');
    if(identities.length)fail('Υπάρχει ήδη αντιστοίχιση barcode, κωδικού προμηθευτή ή ίδιας ονομασίας. Επίλεξε το υπάρχον είδος ή έλεγξε την καρτέλα στην αποθήκη.',409);
    if(!body.categoryId)fail('Επίλεξε κατηγορία.');
@@ -75,8 +85,9 @@ export async function confirmInvoiceProduct(db,user,orderId,lineId,input,learnSu
    productId=created.id;sku=created.sku;
   }else{
    if(!productId)fail('Επίλεξε υπάρχον είδος.');
-   const products=await tx.$queryRaw`SELECT p."id",p."sku",p."vatRate",p."vatDepartmentId" FROM "Product" p JOIN "StoreProduct" sp ON sp."productId"=p."id" AND sp."storeId"=${body.storeId} AND sp."active"=true WHERE p."id"=${productId} AND p."companyId"=${companyId} AND p."active"=true FOR SHARE OF p,sp`;
+   const products=await tx.$queryRaw`SELECT p."id",p."sku",p."vatRate",p."vatDepartmentId",p."unit" FROM "Product" p JOIN "StoreProduct" sp ON sp."productId"=p."id" AND sp."storeId"=${body.storeId} AND sp."active"=true WHERE p."id"=${productId} AND p."companyId"=${companyId} AND p."active"=true FOR SHARE OF p,sp`;
    const product=products[0];if(!product)fail('Το είδος δεν είναι ενεργό στο επιλεγμένο κατάστημα.',404);
+   confirmStockUnit(product.unit);
    if(Number(product.vatRate)!==Number(line.vatRate)||product.vatDepartmentId!==body.vatDepartmentId)fail('Ο ΦΠΑ ή το τμήμα ΦΠΑ της καρτέλας διαφέρει. Διόρθωσε πρώτα την καρτέλα είδους.');
    // Explicit candidate selection may override a name suggestion, never a real barcode or supplier identity.
    const conflicts=await exactIdentities(tx,companyId,order.supplierId,line,body.barcode,'');
@@ -85,7 +96,7 @@ export async function confirmInvoiceProduct(db,user,orderId,lineId,input,learnSu
    if(body.barcode){const found=await tx.$queryRaw`SELECT "id" FROM "ProductBarcode" WHERE "productId"=${productId} AND "barcode"=${body.barcode}`;if(!found[0])await tx.$executeRaw`INSERT INTO "ProductBarcode" ("id","productId","barcode","unitMultiplier") VALUES (${crypto.randomUUID()},${productId},${body.barcode},1)`;}
   }
   await tx.$executeRaw`UPDATE "PurchaseOrderLine" SET "productId"=${productId},"detectedBarcode"=${body.barcode || null},"resolutionStatus"='MATCHED',"updatedAt"=NOW() WHERE "id"=${lineId} AND "orderId"=${orderId}`;
-  await learnSupplierMapping(tx,{companyId,supplierId:order.supplierId,supplierCode:line.supplierCode,productId,barcode:body.barcode,description:line.description,userId:user.id,actor:user,unitCost:cost,unitsPerPackage:factor,discount1:line.discount1,discount2:line.discount2,discount3:line.discount3,excisePerInvoiceUnit:Number(line.exciseTotal||0)/quantity});
+  if(!measured)await learnSupplierMapping(tx,{companyId,supplierId:order.supplierId,supplierCode:line.supplierCode,productId,barcode:body.barcode,description:line.description,userId:user.id,actor:user,unitCost:cost,unitsPerPackage:factor,discount1:line.discount1,discount2:line.discount2,discount3:line.discount3,excisePerInvoiceUnit:Number(line.exciseTotal||0)/quantity});
   const result={productId,sku,orderId,lineId,stockUpdated:false,invoiceEconomicsChanged:false,idempotent:false};
   await tx.$executeRaw`INSERT INTO "StoreOperatorAudit" ("id","companyId","storeId","operatorId","actorId","eventType","details") VALUES (${crypto.randomUUID()},${companyId},${body.storeId},${user.operatorId||user.id},${user.id},'INVOICE_PRODUCT_PREPARED',${JSON.stringify({requestId:body.requestId,fingerprint,result,mode:body.mode,version,reviewed:true})}::jsonb)`;
   return result;
