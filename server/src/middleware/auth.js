@@ -20,6 +20,7 @@ function storeRuntimePermissions(profile){
   if(p.posAccess!==false)permissions.push("ATTENDANCE");
   if(p.permissions?.cash)permissions.push("CASH_CONTROL","POS_CASH");
   if(rights.cards)permissions.push("POS_CARDS");
+  if(rights.storeEmailRead===true)permissions.push("STORE_EMAIL_READ");
   if(rights.initialCash)permissions.push("INITIAL_CASH");
   if(p.permissions?.shiftTransactionsPos)permissions.push("STORE_LEDGER","SHIFT_TRANSACTIONS");
   if(p.permissions?.allShiftTransactionsPos)permissions.push("STORE_LEDGER","STORE_LEDGER_REVIEW");

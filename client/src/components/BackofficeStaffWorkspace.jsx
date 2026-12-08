@@ -1,3 +1,4 @@
+import StoreEmail from "./backoffice/StoreEmail.jsx";
 import {staffFinancialProfile} from '../../../shared/backoffice-partner.mjs';
 import {allowedFinancialModes} from '../../../shared/financial-consumption.mjs';
 import {Boxes, ChartNoAxesCombined, ChevronDown, ClipboardList, Headset, ReceiptText, ShoppingCart, UsersRound} from "lucide-react";
@@ -201,6 +202,7 @@ export default function BackofficeStaffWorkspace({api,user,onLogout}){
     <section hidden={page==='company'} className="panel staff-panel staff-store-panel"><div className="staff-store-heading"><label>Κατάστημα<select aria-label="Κατάστημα" value={storeId} disabled={busy||productBusy||Boolean(pending||stocktakeOperation)} onChange={e=>{sequence.current++;setData(null);setDetail(null);setView('');setPage('stores');setStoreId(e.target.value)}}><option value="">Επίλεξε κατάστημα</option>{identity?.stores.map(s=><option key={s.id} value={s.id}>{s.name}</option>)}</select></label>
       {identity&&!identity.stores.length&&<p>Δεν υπάρχει ενεργή ανάθεση καταστήματος. Επικοινώνησε με τον ιδιοκτήτη.</p>}
       {selected&&<><h2>{selected.name}</h2><p>{staffProfiles[selected.profile]?.label||'Προσωπική πρόσβαση'}</p>{!view&&<p>Επίλεξε λειτουργία από το μενού. Εμφανίζονται όσα σου έχει επιτρέψει ο ιδιοκτήτης.</p>}</>}
+      {page==='stores'&&(selected?.profile==='MANAGER'||capabilities.includes('store-email.read'))&&<StoreEmail key={storeId} api={api} storeId={storeId} disabled={busy||productBusy||Boolean(pending||stocktakeOperation)} onOpen={()=>setView('')}/>}
       {canOpenSupplierComparison&&<button type="button" className="cloud-refresh" aria-expanded={view==='supplier-comparison'}
         disabled={busy||productBusy||Boolean(pending||stocktakeOperation)}
         onClick={()=>setView(view==='supplier-comparison'?'':'supplier-comparison')}>Σύγκριση προμηθευτών</button>}
