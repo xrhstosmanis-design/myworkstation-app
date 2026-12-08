@@ -1,5 +1,6 @@
 import {greeceDateTimeToIso,greeceDateInput} from "../../../../shared/greece-time.mjs";
 import {auditExpenseReason} from "./auditExpenseReason.mjs";
+import {closeRecordedPayrollExpenseDialog,installRecordedPayrollExpenseEntry} from "./recordedPayrollExpenseDialog.js";
 
 const money=value=>Number(value||0).toLocaleString("el-GR",{style:"currency",currency:"EUR"});
 const number=value=>Number(value||0);
@@ -160,9 +161,11 @@ function bodyHtml(report){
   return overviewHtml(report);
 }
 function render(root){
+  closeRecordedPayrollExpenseDialog(root);
   const report=state.report;
   root.innerHTML=`<div class="owner-payments-title"><div><h2>Έξοδα & Πληρωμές Ιδιοκτήτη</h2><p>Κεντρικός έλεγχος πληρωμών, εξόδων, αγορών, πωλήσεων και παραστατικών.</p></div><span class="owner-payments-source">ΠΡΑΓΜΑΤΙΚΑ ΔΕΔΟΜΕΝΑ</span></div>${filterHtml(report)}${state.error?`<div class="owner-payments-error">${esc(state.error)}</div>`:""}${state.loading?'<div class="owner-payments-loading">Φόρτωση πλήρους εικόνας…</div>':`${navHtml()}<div class="owner-payments-content">${bodyHtml(report)}</div>`}`;
   bind(root);
+  installRecordedPayrollExpenseEntry(root);
 }
 async function load(root){
   state.loading=true;state.error="";render(root);
@@ -201,6 +204,7 @@ async function openPhoto(id){
   }catch(error){if(popup)popup.document.write(`<p>${esc(error.message)}</p>`)}
 }
 function bind(root){
+  root.querySelector("[data-op-store]")?.addEventListener("change",()=>installRecordedPayrollExpenseEntry(root));
   root.querySelector("[data-op-search]")?.addEventListener("click",()=>{state.from=root.querySelector("[data-op-from]")?.value||state.from;state.to=root.querySelector("[data-op-to]")?.value||state.to;state.storeId=root.querySelector("[data-op-store]")?.value||"";state.supplierId=root.querySelector("[data-op-supplier]")?.value||"";state.q=root.querySelector("[data-op-q]")?.value||"";load(root)});
   root.querySelector("[data-op-q]")?.addEventListener("keydown",e=>{if(e.key==="Enter"){e.preventDefault();root.querySelector("[data-op-search]")?.click()}});
   root.querySelectorAll("[data-op-range]").forEach(button=>button.addEventListener("click",()=>{setRange(button.dataset.opRange);load(root)}));
@@ -214,13 +218,15 @@ function activate(hub,tab,root){
   hub.classList.add("owner-payments-active");
   hub.querySelectorAll(".commerce-module-strip button").forEach(button=>button.classList.toggle("active",button===tab));
   root.style.display="block";
-  if(!state.storeId){
-    const contextStore=hub.querySelector(":scope > .panel > label select")?.value||"";
-    if(contextStore)state.storeId=contextStore;
+  const contextStore=hub.dataset.reportStoreId;
+  if(contextStore&&state.storeId!==contextStore){
+    state.storeId=contextStore;
+    load(root);return;
   }
   if(!state.report)load(root);else render(root);
 }
 function deactivate(hub,tab,root){
+  closeRecordedPayrollExpenseDialog(root);
   hub.classList.remove("owner-payments-active");tab.classList.remove("active");root.style.display="none";
 }
 function installHub(hub){
@@ -243,4 +249,5 @@ export function installOwnerPaymentsSuite(){
   const run=()=>document.querySelectorAll(".commerce-hub").forEach(installHub);
   run();
   const observer=new MutationObserver(run);observer.observe(document.documentElement,{childList:true,subtree:true});
+  return ()=>observer.disconnect();
 }

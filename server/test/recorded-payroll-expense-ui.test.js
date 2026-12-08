@@ -18,7 +18,7 @@ function salesReport(){
 
 async function mounted({role="SUPER_ADMIN"}={}){
   const dom=new JSDOM('<div class="commerce-hub" data-report-store-id="store" data-report-store-name="Synthetic LAB"><section><div class="commerce-module-strip"></div></section></div>',{url:"https://isolated.invalid/"});
-  const names=["window","document","location","localStorage","fetch","alert","URL"],saved=new Map(names.map(name=>[name,Object.getOwnPropertyDescriptor(globalThis,name)]));
+  const names=["window","document","location","localStorage","fetch","alert","URL","MutationObserver"],saved=new Map(names.map(name=>[name,Object.getOwnPropertyDescriptor(globalThis,name)]));
   for(const name of names)Object.defineProperty(globalThis,name,{configurable:true,writable:true,value:dom.window[name]});
   // Native dialog behavior itself is verified in real Chromium separately;
   // this mounted jsdom fixture supplies only its open/close event boundary.
@@ -41,6 +41,7 @@ async function mounted({role="SUPER_ADMIN"}={}){
     }
     if(url.pathname.endsWith("/sales-analysis"))return {ok:true,json:async()=>salesReport()};
     if(url.pathname.includes("/sales-analysis/"))return {ok:true,json:async()=>({product:{name:"Protected drill"},items:[]})};
+    if(url.pathname==="/api/owner-payments/report")return {ok:true,json:async()=>({stores:[{id:"store",name:"Synthetic LAB"},{id:"other",name:"Other store"}]})};
     return {ok:true,json:async()=>({items:[{documentNumber:"PROTECTED_DOCUMENT"}]})};
   };
   const tick=async()=>{for(let i=0;i<3;i++)await new Promise(resolve=>setTimeout(resolve,0));};
@@ -48,23 +49,28 @@ async function mounted({role="SUPER_ADMIN"}={}){
   const click=async selector=>{const node=query(selector);assert.ok(node,selector);node.click();await tick();};
   const edit=async(selector,value,type="input")=>{const node=query(selector);assert.ok(node,selector);node.value=value;node.dispatchEvent(new dom.window.Event(type,{bubbles:true}));await tick();};
   const payrollCalls=()=>calls.filter(c=>c.url.pathname.endsWith("/recorded-payroll-expenses"));
-  const open=async()=>{await click("[data-rpe-launch]");assert.ok(query("[data-rpe-dialog][open]"));await edit("[data-rpe-from]",first);await edit("[data-rpe-to]",last);};
+  const open=async()=>{if(query(".owner-payments-suite").style.display==="none")await click(".owner-payments-tab");await click("[data-rpe-launch]");assert.ok(query("[data-rpe-dialog][open]"));await edit("[data-rpe-from]",first);await edit("[data-rpe-to]",last);};
+  let stopOwnerPayments;
   const cleanup=async()=>{
-    try{for(const done of pending.splice(0))done();const module=await import("../../client/src/components/commerce/recordedPayrollExpenseDialog.js");module.closeRecordedPayrollExpenseDialog(query(".kiosk-reports-suite"));await tick();}
+    stopOwnerPayments?.();
+    try{for(const done of pending.splice(0))done();const module=await import("../../client/src/components/commerce/recordedPayrollExpenseDialog.js");module.closeRecordedPayrollExpenseDialog(query(".owner-payments-suite"));await tick();}
     finally{for(const[handle,{callback,args}]of timers){originalClearTimeout(handle);timers.delete(handle);callback(...args);}dom.window.close();globalThis.setTimeout=originalSetTimeout;globalThis.clearTimeout=originalClearTimeout;for(const[name,descriptor]of saved)descriptor?Object.defineProperty(globalThis,name,descriptor):delete globalThis[name];}
   };
   try{
     const {installKioskReportsSuite}=await import("../../client/src/components/commerce/installKioskReportsSuite.js");
     const {installKioskReportsSalesV4}=await import("../../client/src/components/commerce/installKioskReportsSalesV4.js");
-    installKioskReportsSalesV4();installKioskReportsSuite();await click("[data-kiosk-reports-launch]");await click('[data-kr-tab="sales-stats"]');
+    const {installOwnerPaymentsSuite}=await import("../../client/src/components/commerce/installOwnerPaymentsSuite.js");
+    installKioskReportsSalesV4();installKioskReportsSuite();stopOwnerPayments=installOwnerPaymentsSuite();await click("[data-kiosk-reports-launch]");await click('[data-kr-tab="sales-stats"]');
   }catch(error){await cleanup();throw error;}
   return {dom,calls,pending,downloads,revoked,blobs,tick,query,click,edit,open,payrollCalls,cleanup,set hold(value){hold=value;},set mutate(value){mutate=value;},set responseStatus(value){responseStatus=value;}};
 }
 
-test("mounted actual Suite+V4 entry fetches only an explicit private Athens search and preserves product report, CSV and drill",async()=>{
+test("payroll opens from Expenses & Payments and preserves the separate sales report, CSV and drill",async()=>{
   const f=await mounted();try{
     assert.equal(f.payrollCalls().length,0);assert.match(f.query(".kr-sales-v4").textContent,/Protected sales item/);
+    assert.equal(f.query(".kiosk-reports-suite [data-rpe-launch]"),null);
     await f.open();assert.equal(f.payrollCalls().length,0);assert.match(f.query("[data-rpe-dialog]").textContent,/Synthetic LAB/);assert.match(f.query("[data-rpe-dialog]").textContent,/Δεν πιστοποιεί πραγματική εξόφληση/);
+    assert.ok(f.query(".owner-payments-filter-actions [data-rpe-launch]"));
     assert.equal(f.query("[data-rpe-export]").disabled,true);
     await f.click("[data-rpe-search]");assert.equal(f.payrollCalls().length,1);
     const call=f.payrollCalls()[0];assert.equal(call.url.searchParams.toString(),"storeId=store&from=2020-01-01&to=2020-01-01&timeZone=Europe%2FAthens");
@@ -76,6 +82,7 @@ test("mounted actual Suite+V4 entry fetches only an explicit private Athens sear
     await f.click("[data-rpe-export]");assert.equal(f.downloads.length,1);assert.equal(f.downloads[0].filename,"katagegrammena-exoda-2020-01-01-2020-01-01.csv");
     const csv=await f.blobs.get(f.downloads[0].url).text();assert.match(csv,/expense-00200/);assert.match(csv,/"'\=HYPERLINK/);assert.match(csv,/;"-0.20";/);assert.doesNotMatch(csv,/"'-0.20"/);assert.match(csv,/"settlementVerified";"false"/);assert.match(csv,/"payrollAttribution";"LINKED_ONLY"/);
     await f.click("[data-rpe-close]");assert.equal(f.query("[data-rpe-dialog]"),null);assert.deepEqual(f.revoked,[f.downloads[0].url]);
+    await f.click("[data-kiosk-reports-launch]");await f.click('[data-kr-tab="sales-stats"]');
     assert.match(f.query(".kr-sales-v4").textContent,/Protected sales item/);await f.click("[data-kr-export]");assert.equal(f.downloads.at(-1).filename,"anafores-statistika-poliseon.csv");
     await f.click("[data-sales-product]");assert.match(f.query(".kr-sales-drill").textContent,/Protected drill/);assert.equal(f.calls.at(-1).url.pathname,"/api/reports/sales-analysis/product");
   }finally{await f.cleanup();}
@@ -119,9 +126,10 @@ test("token changes, store transitions and outside navigation abort and remove t
     for(const action of [
       async()=>{localStorage.setItem("token","replacement-token");await f.click("[data-rpe-close]");},
       async()=>{document.querySelector(".commerce-hub").dataset.reportStoreId="foreign";await f.tick();},
-      async()=>{await f.click('[data-kr-tab="documents"]');}
+      async()=>{await f.edit("[data-op-store]","other","change");assert.equal(f.query("[data-rpe-launch]"),null);await f.edit("[data-op-store]","store","change");},
+      async()=>{await f.click("[data-kiosk-reports-launch]");await f.click('[data-kr-tab="documents"]');}
     ]){
-      localStorage.setItem("token","isolated-token");document.querySelector(".commerce-hub").dataset.reportStoreId="store";await f.click('[data-kr-tab="sales-stats"]');await f.open();
+      localStorage.setItem("token","isolated-token");document.querySelector(".commerce-hub").dataset.reportStoreId="store";await f.open();
       f.hold=true;await f.click("[data-rpe-search]");const release=f.pending.shift(),call=f.payrollCalls().at(-1);
       await action();assert.equal(f.query("[data-rpe-dialog]"),null);assert.equal(call.options.signal.aborted,true);
       release();await f.tick();assert.equal(f.query("[data-rpe-dialog]"),null);f.hold=false;
@@ -135,11 +143,11 @@ test("programmatic hidden ancestors, detached roots, storage revocation and nati
     await f.open();document.querySelector(".commerce-hub").hidden=true;await f.tick();assert.equal(f.query("[data-rpe-dialog]"),null);document.querySelector(".commerce-hub").hidden=false;
     await f.open();localStorage.setItem("user",JSON.stringify({role:"MANAGER"}));window.dispatchEvent(new f.dom.window.StorageEvent("storage",{key:"user"}));await f.tick();assert.equal(f.query("[data-rpe-dialog]"),null);
     localStorage.setItem("user",JSON.stringify({role:"SUPER_ADMIN"}));await f.open();const dialog=f.query("[data-rpe-dialog]");dialog.dispatchEvent(new f.dom.window.Event("cancel",{cancelable:true}));await f.tick();assert.equal(f.query("[data-rpe-dialog]"),null);assert.equal(document.activeElement,f.query("[data-rpe-launch]"));
-    await f.open();f.hold=true;await f.click("[data-rpe-search]");const release=f.pending.shift(),signal=f.payrollCalls().at(-1).options.signal;f.query(".kiosk-reports-suite").remove();await f.tick();assert.equal(signal.aborted,true);release();await f.tick();assert.equal(f.query("[data-rpe-dialog]"),null);
+    await f.open();f.hold=true;await f.click("[data-rpe-search]");const release=f.pending.shift(),signal=f.payrollCalls().at(-1).options.signal;f.query(".owner-payments-suite").remove();await f.tick();assert.equal(signal.aborted,true);release();await f.tick();assert.equal(f.query("[data-rpe-dialog]"),null);
   }finally{await f.cleanup();}
 });
 
 test("presentation denies other roles and an unavailable native dialog never fetches",async()=>{
-  const denied=await mounted({role:"MANAGER"});try{assert.equal(denied.query("[data-rpe-launch]"),null);assert.equal(denied.payrollCalls().length,0);}finally{await denied.cleanup();}
-  const f=await mounted();try{f.dom.window.HTMLDialogElement.prototype.showModal=undefined;await f.click("[data-rpe-launch]");assert.equal(f.query("[data-rpe-dialog]"),null);assert.equal(f.payrollCalls().length,0);}finally{await f.cleanup();}
+  const denied=await mounted({role:"MANAGER"});try{await denied.click(".owner-payments-tab");assert.equal(denied.query("[data-rpe-launch]"),null);assert.equal(denied.payrollCalls().length,0);}finally{await denied.cleanup();}
+  const f=await mounted();try{await f.click(".owner-payments-tab");f.dom.window.HTMLDialogElement.prototype.showModal=undefined;await f.click("[data-rpe-launch]");assert.equal(f.query("[data-rpe-dialog]"),null);assert.equal(f.payrollCalls().length,0);}finally{await f.cleanup();}
 });

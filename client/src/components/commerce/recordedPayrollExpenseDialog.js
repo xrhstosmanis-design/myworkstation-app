@@ -25,9 +25,9 @@ function visible(element){
   return true;
 }
 function context(root){
-  const auth=identity(),hub=root?.closest(".commerce-hub"),storeId=root?.dataset.reportStoreId;
-  const selected=root?.querySelector("[data-kr-store]");
-  if(!auth||!hub||!storeId||hub.dataset.reportStoreId!==storeId||!selected||selected.value!==storeId||root.dataset.salesV4!=="1"||!visible(root))return null;
+  const auth=identity(),hub=root?.closest(".commerce-hub"),storeId=hub?.dataset.reportStoreId;
+  const selected=root?.querySelector("[data-op-store]");
+  if(!auth||!storeId||selected?.value!==storeId||!visible(root))return null;
   const label=hub.dataset.reportStoreName||selected.selectedOptions[0]?.textContent||storeId;
   return {auth,hub,storeId,label};
 }
@@ -47,6 +47,7 @@ function close(session,{restoreFocus=false}={}){
   session.observer?.disconnect();session.observer=null;
   window.removeEventListener("storage",session.storage);
   window.removeEventListener("pagehide",session.pagehide);
+  document.removeEventListener("click",handleRecordedPayrollExpenseClick,true);
   for(const url of [...session.urls.keys()])revoke(session,url);
   if(active===session)active=null;
   sessions.delete(session.root);
@@ -177,10 +178,11 @@ function open(root,launch){
     if(typeof dialog.showModal!=="function")throw new Error("unsupported");
     dialog.showModal();
   }catch{close(session);return;}
+  document.addEventListener("click",handleRecordedPayrollExpenseClick,true);
   // Observe only the bounded root/ancestor chain while this native dialog is
   // open. A top-layer dialog must close if React hides/removes its report.
   session.observer=new window.MutationObserver(()=>{if(!current(session))close(session);});
-  for(let node=root;element(node);node=node.parentElement)session.observer.observe(node,{childList:true,attributes:true,attributeFilter:["hidden","style","class","aria-hidden","data-report-store-id","data-sales-v4"]});
+  for(let node=root;element(node);node=node.parentElement)session.observer.observe(node,{childList:true,attributes:true,attributeFilter:["hidden","style","class","aria-hidden","data-report-store-id"]});
   dialog.querySelector("[data-rpe-from]").focus();
 }
 
@@ -188,33 +190,24 @@ export function installRecordedPayrollExpenseEntry(root){
   const launch=root?.querySelector("[data-rpe-launch]");
   if(!context(root)){if(launch)launch.remove();close(sessions.get(root));return;}
   if(launch)return;
-  const toolbar=root.querySelector(".kr-toolbar");if(!toolbar)return;
+  const toolbar=root.querySelector(".owner-payments-filter-actions");if(!toolbar)return;
   const button=document.createElement("button");button.type="button";button.dataset.rpeLaunch="1";
-  button.textContent="Μισθοδοσία από έξοδα";toolbar.append(button);
+  button.textContent="Μισθοδοσία από έξοδα";
+  button.addEventListener("click",()=>open(root,button));
+  toolbar.append(button);
 }
 
-// Called by the existing single V4 capture listener, before its sales actions.
-// It owns only data-rpe-* controls; all existing report controls keep their flow.
-export function handleRecordedPayrollExpenseNavigation(event){
+function handleRecordedPayrollExpenseClick(event){
   const target=element(event.target)?event.target:null;
-  if(!target)return false;
-  const launch=target.closest("[data-rpe-launch]");
-  if(event.type==="click"&&launch){
-    event.preventDefault();event.stopImmediatePropagation();
-    const root=launch.closest(".kiosk-reports-suite");if(root)open(root,launch);return true;
-  }
-  const session=active;if(!session)return false;
-  if(!current(session)){close(session);return false;}
-  if(!session.dialog.contains(target)){close(session);return false;}
-  if(event.type!=="click")return true;
-  const button=target.closest("button");if(!button)return true;
+  const session=active;if(!target||!session)return;
+  if(!current(session)||!session.dialog.contains(target)){close(session);return;}
+  const button=target.closest("button");if(!button)return;
   if(button.matches("[data-rpe-close],[data-rpe-search],[data-rpe-export],[data-rpe-page]")){
     event.preventDefault();event.stopImmediatePropagation();
-    if(button.disabled)return true;
+    if(button.disabled)return;
     if(button.matches("[data-rpe-close]"))close(session,{restoreFocus:true});
     else if(button.matches("[data-rpe-search]"))search(session);
     else if(button.matches("[data-rpe-export]"))exportSnapshot(session);
     else paginate(session,button);
   }
-  return true;
 }
