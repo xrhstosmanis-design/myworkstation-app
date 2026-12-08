@@ -12,6 +12,7 @@ import {requireStaffAction,requireStaffOrderAction} from '../src/services/backof
 import * as common from '../src/lib/invoice-common-draft.js';
 import {lockEditablePurchaseOrder} from "../src/services/purchase-order-reopen.js";
 import {purchasePrintedRounding} from '../src/lib/purchase-printed-rounding.js';
+import {measuredPurchaseLineInput} from '../src/lib/assistant-measured-purchase-line.js';
 
 function metadataEditSource(source){
  const start=source.indexOf('router.patch("/:orderId",'),end=source.indexOf('\nfunction invoiceDisplayMarkup(',start);
@@ -20,7 +21,7 @@ function metadataEditSource(source){
 }
 
 function assistantTransferSource(source){
- const schema=source.indexOf('const assistantTransferSchema=');
+ const schema=source.indexOf('const assistantTransferLineSchema=');
  const start=source.indexOf('router.post("/:orderId/assistant-line-transfer",',schema);
  const terminator='\n}catch(error){next(error)}});';
  const end=source.indexOf(terminator,start);
@@ -61,7 +62,7 @@ test('native delegated invoice metadata and canonical approval preserve one post
   const lineSchema=source.slice(source.indexOf('const lineSchema='),source.indexOf('router.get("/report",'));
   const auditState=source.slice(source.indexOf('const auditLineState='),source.indexOf('async function writePurchaseAudit('));
   const lineStart=source.indexOf('router.patch("/:orderId/lines/:lineId",'),lineEnd=source.indexOf('\nrouter.delete("/:orderId/lines/:lineId",',lineStart);let editLine,transferLines;
-  const lineBindings={...deps,invoiceTaxonomySchema,saveInvoiceStoreTaxonomy,router:{patch:(_path,h)=>editLine=h,post:(_path,h)=>transferLines=h},product:async()=>null,n:value=>Number(value||0),purchasePrintedRounding,lockEditablePurchaseOrder,
+  const lineBindings={...deps,invoiceTaxonomySchema,saveInvoiceStoreTaxonomy,router:{patch:(_path,h)=>editLine=h,post:(_path,h)=>transferLines=h},product:async()=>null,n:value=>Number(value||0),purchasePrintedRounding,measuredPurchaseLineInput,lockEditablePurchaseOrder,
    line:async(_company,id)=>(await db.$queryRaw`SELECT * FROM "PurchaseOrderLine" WHERE "id"=${id}`)[0],
    learnConfirmedLineCorrection:()=>assert.fail('store-only staff edit must not change company supplier learning'),learnCentralInvoiceCorrection:()=>assert.fail('store-only staff edit must not change cross-company learning')};
   new Function(...Object.keys(lineBindings),audit+calc+lineSchema+auditState+source.slice(source.indexOf('function purchaseBatchError('),source.indexOf('router.post("/:orderId/lines",'))+source.slice(lineStart,lineEnd)+assistantTransferSource(source))(...Object.values(lineBindings));

@@ -9,6 +9,7 @@ const path="/api/commerce/purchase-orders/order/ocr-lines/line/create-product";
 const source=readFileSync(new URL("../src/routes/purchase-order-ocr-resolution.js",import.meta.url),"utf8");
 const start=source.indexOf('router.post("/:orderId/ocr-lines/:lineId/create-product"');
 const end=source.indexOf("\nexport default router",start);
+const measuredGuard=source.slice(source.indexOf("async function rejectLegacyMeasuredResolution("),source.indexOf("async function autoResolveExact("));
 const body={storeId:"scope",name:"Δοκιμαστικό προϊόν",barcodeMode:"PROVIDED",barcode:"12345678"};
 const fail=(status=403,code="DENIED",message="Denied")=>Object.assign(new Error(message),{status,code});
 
@@ -23,6 +24,7 @@ function fixture({grants=["invoices.edit","products.create"],revokeOnWrite,other
   const tx={
     async $queryRaw(parts,...values){
       const sql=parts.join("?");
+      if(sql.includes("AS printed,to_jsonb(l)"))return [{printed:null,stock:null}];
       if(sql.includes('SELECT "id","productId","updatedAt"'))return [{...line,productId:linked}];
       if(sql.includes('FROM "StoreOperatorAudit"'))return audit?[{details:audit}]:[];
       if(sql.includes('FROM "ProductBarcode"'))return duplicate?[{name:"Already exists"}]:[];
@@ -51,7 +53,7 @@ function fixture({grants=["invoices.edit","products.create"],revokeOnWrite,other
     learnSupplierMapping:async()=>assert.fail("no implicit company supplier learning"),
     learnCentralInvoiceCorrection:async()=>assert.fail("no implicit central learning")
   };
-  new Function(...Object.keys(deps),source.slice(start,end))(...Object.values(deps));
+  new Function(...Object.keys(deps),measuredGuard+source.slice(start,end))(...Object.values(deps));
   return {calls,get created(){return created;},async run(input,orderId="order",lineId="line"){
     const req={params:{orderId,lineId},user:{id:"staff",companyId:"company",storeId:"scope",staffAccess:true},body:input};
     let status,result,error;
