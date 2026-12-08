@@ -84,7 +84,43 @@ export async function readOwnerProductPriceHistory(scopeCompanyId,rawQuery={},pr
 
     const company=scopeCompanyId;
     if(!await ownedProduct(company,productId))throw Object.assign(new Error("Δεν βρέθηκε το προϊόν."),{status:404});
-    const rows=await prisma.$queryRaw`SELECT h."id",h."oldPrice",h."newPrice",h."changeType",h."createdAt",s."name" AS "storeName" FROM "ProductPriceHistory" h LEFT JOIN "Store" s ON s."id"=h."storeId" WHERE h."companyId"=${company} AND (${scopedStoreId}::text IS NULL OR h."storeId"=${scopedStoreId}) AND h."productId"=${productId} ORDER BY h."createdAt" DESC LIMIT 100`;
+    // Older product-card saves omitted the store in price history. Use the
+    // store's audit of the same save to recover its change without rewriting history.
+    const rows=await prisma.$queryRaw`
+      SELECT h."id",h."oldPrice",h."newPrice",h."changeType",h."createdAt",s."name" AS "storeName"
+      FROM "ProductPriceHistory" h
+      LEFT JOIN "Store" s ON s.id=COALESCE(h."storeId",${scopedStoreId}::text) AND s."companyId"=h."companyId"
+      WHERE h."companyId"=${company} AND h."productId"=${productId}
+        AND (
+          ${scopedStoreId}::text IS NULL OR h."storeId"=${scopedStoreId}
+          OR (h."storeId" IS NULL AND h."changeType"='PRODUCT_CARD'
+            AND EXISTS (
+              SELECT 1 FROM "StoreOperatorAudit" a
+              CROSS JOIN LATERAL jsonb_array_elements(CASE
+                WHEN jsonb_typeof(a.details::jsonb->'changes')='array'
+                  THEN a.details::jsonb->'changes'
+                ELSE '[]'::jsonb
+              END) AS change(value)
+              WHERE a."companyId"=h."companyId" AND a."storeId"=${scopedStoreId}
+                AND a."eventType"='PRODUCT_CARD_UPDATED'
+                AND a.details::jsonb->>'productId'=h."productId"
+                AND a."createdAt" BETWEEN h."createdAt"-interval '5 milliseconds'
+                                      AND h."createdAt"+interval '5 milliseconds'
+                AND change.value->>'field'='storeSalePrice'
+                AND change.value->'before'=to_jsonb(h."oldPrice")
+                AND change.value->'after'=to_jsonb(h."newPrice")
+            )
+            AND NOT EXISTS (
+              SELECT 1 FROM "ProductPriceHistory" k
+              WHERE k."companyId"=h."companyId" AND k."productId"=h."productId"
+                AND k."storeId"=${scopedStoreId}
+                AND k."createdAt" BETWEEN h."createdAt"-interval '5 milliseconds'
+                                      AND h."createdAt"+interval '5 milliseconds'
+                AND k."oldPrice"=h."oldPrice" AND k."newPrice"=h."newPrice"
+            )
+          )
+        )
+      ORDER BY h."createdAt" DESC LIMIT 100`;
     return (rows);
 
 }
@@ -349,7 +385,7 @@ router.patch("/:productId/card",requireCompanyModule("INVENTORY"),async(req,res,
       return [row.storeId,storeChanges];
     }));
     await prisma.$transaction(async tx=>{
-      const [lockedProduct]=await tx.$queryRaw`SELECT "costPrice","unit" FROM "Product" WHERE "companyId"=${company} AND "id"=${product.id} FOR UPDATE`;
+      const [lockedProduct]=await tx.$queryRaw`SELECT "costPrice","unit","salePrice" FROM "Product" WHERE "companyId"=${company} AND "id"=${product.id} FOR UPDATE`;
       const currentBarcodeIds=(await tx.$queryRaw`SELECT "id" FROM "ProductBarcode" WHERE "productId"=${product.id} ORDER BY "id"`).map(row=>row.id);
       if(JSON.stringify(currentBarcodeIds)!==JSON.stringify([...body.expectedBarcodeIds].sort())){
         const error=new Error("Τα barcodes του προϊόντος άλλαξαν μετά το άνοιγμα της καρτέλας. Άνοιξέ την ξανά πριν αποθηκεύσεις.");
@@ -366,11 +402,37 @@ router.patch("/:productId/card",requireCompanyModule("INVENTORY"),async(req,res,
       if(lockedProduct?.unit===body.unit)for(const storeId of storeIds){
         await recordPurchaseCostIncrease(tx,{companyId:company,storeId,actorId:req.user.id,productId:product.id,productName:body.name,previousCost:lockedProduct.costPrice,source:"PRODUCT_CARD"});
       }
+      // Barcode prices belong to the product. A local change can update a
+      // matching unit price only when no other active store uses that product.
+      const activePriceStores=await tx.$queryRaw`
+        SELECT sp."storeId",COALESCE(sp."salePrice",${money(lockedProduct?.salePrice)}) AS price
+        FROM "StoreProduct" sp JOIN "Store" s ON s.id=sp."storeId"
+        WHERE sp."productId"=${product.id} AND s."companyId"=${company}
+          AND sp.active AND s.active
+        LIMIT 2
+      `;
+      if(body.unit==="PIECE"&&lockedProduct?.unit==="PIECE"&&activePriceStores.length===1&&body.stores.filter(row=>row.active).length===1){
+        const [current]=activePriceStores;
+        const next=body.stores.find(row=>row.storeId===current.storeId&&row.active);
+        const previousPrice=money(current.price);
+        if(next&&previousPrice!==null&&next.salePrice!==previousPrice){
+          for(const row of body.barcodes){
+            const old=oldBarcodes.find(item=>item.barcode===row.barcode);
+            if(row.unitMultiplier!==1||money(old?.unitMultiplier)!==1||
+              money(old?.salePrice)!==previousPrice||row.salePrice!==previousPrice)continue;
+            row.salePrice=next.salePrice;
+            auditChangesByStore.get(current.storeId).push({
+              field:"barcodeSalePrice",label:`Τιμή τεμαχίου barcode ${row.barcode}`,
+              before:previousPrice,after:next.salePrice,
+            });
+          }
+        }
+      }
       await tx.$executeRaw`DELETE FROM "ProductBarcode" WHERE "productId"=${product.id}`;
       for(const row of body.barcodes)await tx.$executeRaw`INSERT INTO "ProductBarcode" ("id","productId","barcode","unitMultiplier","salePrice","name","updatedAt") VALUES (${uid()},${product.id},${row.barcode},${row.unitMultiplier},${row.salePrice??null},${row.name||null},CURRENT_TIMESTAMP)`;
       await tx.$executeRaw`UPDATE "SupplierProductLink" SET "active"=false,"updatedBy"=${req.user.id},"updatedAt"=NOW() WHERE "companyId"=${company} AND "productId"=${product.id} AND NOT ("supplierId"=ANY(${supplierIds}::text[]))`;
       for(const row of body.supplierCodes)await tx.$executeRaw`INSERT INTO "SupplierProductLink" ("id","companyId","supplierId","productId","supplierCode","active","source","updatedBy","updatedByName") VALUES (${uid()},${company},${row.supplierId},${product.id},${row.supplierCode||null},true,'PRODUCT_CARD',${req.user.id},${req.user.fullName||req.user.email||'BackOffice'}) ON CONFLICT ("companyId","supplierId","productId") DO UPDATE SET "supplierCode"=COALESCE(NULLIF(EXCLUDED."supplierCode",''),"SupplierProductLink"."supplierCode"),"active"=true,"source"='PRODUCT_CARD',"updatedBy"=EXCLUDED."updatedBy","updatedByName"=EXCLUDED."updatedByName","updatedAt"=NOW()`;
-      if(scope)for(const row of body.stores){const previous=oldStores.find(item=>item.storeId===row.storeId);if(money(previous?.salePrice??product.salePrice)!==row.salePrice)await tx.$executeRaw`INSERT INTO "ProductPriceHistory" ("id","companyId","productId","storeId","oldPrice","newPrice","changeType","createdByUserId") VALUES (${uid()},${company},${product.id},${row.storeId},${money(previous?.salePrice??product.salePrice)},${row.salePrice},'PRODUCT_CARD',NULL)`;}
+      for(const row of body.stores){const previous=oldStores.find(item=>item.storeId===row.storeId);if(money(previous?.salePrice??product.salePrice)!==row.salePrice)await tx.$executeRaw`INSERT INTO "ProductPriceHistory" ("id","companyId","productId","storeId","oldPrice","newPrice","changeType","createdByUserId") VALUES (${uid()},${company},${product.id},${row.storeId},${money(previous?.salePrice??product.salePrice)},${row.salePrice},'PRODUCT_CARD',${scope?null:req.user.id})`;}
       for(const row of body.stores)await tx.$executeRaw`INSERT INTO "StoreProduct" ("id","storeId","productId","salePrice","minStock","active") VALUES (${uid()},${row.storeId},${product.id},${row.salePrice},${row.minStock},${row.active}) ON CONFLICT ("storeId","productId") DO UPDATE SET "salePrice"=EXCLUDED."salePrice","minStock"=EXCLUDED."minStock","active"=EXCLUDED."active","updatedAt"=CURRENT_TIMESTAMP`;
       for(const storeId of storeIds){const storeChanges=auditChangesByStore.get(storeId)||[];if(storeChanges.length)await tx.$executeRaw`INSERT INTO "StoreOperatorAudit" ("id","companyId","storeId","operatorId","actorId","eventType","details") VALUES (${uid()},${company},${storeId},${req.user.operatorId||req.user.id},${req.user.id},'PRODUCT_CARD_UPDATED',${JSON.stringify({productId:product.id,productName:body.name,sku:body.sku||product.sku||null,changes:storeChanges,actorName:req.user.fullName||req.user.name||req.user.email||'BackOffice',terminalPos:scope?.terminalPos||'BACKOFFICE'})}::jsonb)`}
     });
