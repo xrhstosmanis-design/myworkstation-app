@@ -1,3 +1,4 @@
+import { centralPromotionRequest } from "./central-store-promotions.js";
 import {storeWriteModules,storeWriteRequest} from '../../../shared/backoffice-staff-store-actions.mjs';
 import {slowStockCapabilities} from '../../../shared/slow-stock-report.mjs';
 import {negativeMarginCapability} from '../../../shared/negative-margin-report.mjs';
@@ -28,7 +29,7 @@ export async function liveStaff(db,user){
   if(!rows[0])throw staffError(401,'STAFF_SESSION_INVALID','Η προσωπική σύνδεση δεν είναι πλέον ενεργή.');
   return rows[0];
 }
-export async function requireStaffGrant(db,user,storeId,capability,{additionalModules=[]}={}){
+export async function requireStaffGrant(db,user,storeId,capability,{additionalModules=[],lifecycleGeneration}={}){
   const account=await liveStaff(db,user);
   if(account.mustChangePassword)throw staffError();
   if(typeof storeId!=='string'||!storeId||storeId.length>200||!staffCapabilities.includes(capability))throw staffError();
@@ -56,7 +57,7 @@ export async function requireStaffGrant(db,user,storeId,capability,{additionalMo
     const override=(await ((storeReportCapabilities.includes(capability)||finalPassiveStoreActions.some(action=>action.key===capability))?db.$queryRaw`SELECT "active","startsAt","endsAt" FROM "StorePaidModule" WHERE "storeId"=${storeId} AND "companyId"=${user.companyId} AND "moduleKey"=${moduleKey} LIMIT 1`:db.$queryRaw`SELECT "active","startsAt","endsAt" FROM "StorePaidModule" WHERE "storeId"=${storeId} AND "moduleKey"=${moduleKey} LIMIT 1`))[0];
     if(!effectiveModuleEnabled(license.activeModules.includes(moduleKey),override?{...override,configured:true}:{configured:false}))throw staffError(403,'MODULE_DISABLED','Η λειτουργία δεν είναι ενεργή στο κατάστημα.');
   }
-  if(!capability.endsWith('.read'))await assertLifecycleMutation(db,{companyId:user.companyId,storeId},lifecycleContext()[storeId]??'0');
+  if(!capability.endsWith('.read'))await assertLifecycleMutation(db,{companyId:user.companyId,storeId},lifecycleGeneration??lifecycleContext()[storeId]??'0');
   return {account,grant};
 }
 // Invoked inside the existing authentication middleware, before any legacy route.
@@ -68,6 +69,10 @@ export async function enforceBackofficeStaff(db,req,res){
   if(user?.tokenType!=='BACKOFFICE_USER'||user.staffAccess!==true)return true;
   if(req.get?.('x-backoffice-company-id')!==undefined)return enforceStaffCompanyRequest(db,req);
   await liveStaff(db,user);
+  if(centralPromotionRequest(req.method, req.originalUrl)){
+    res.setHeader('Cache-Control','private, no-store');
+    return true;
+  }
   const path=String(req.originalUrl||'').split('?')[0],capability=staffRequestCapability(req.method,path,req.body||{},req.query||{});
   if(!capability)throw staffError();
   req.user={...user,staffAccess:true};

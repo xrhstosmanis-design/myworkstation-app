@@ -47,21 +47,25 @@ function requireAccess(req, res, next) {
   next();
 }
 router.use(requireAccess);
+export async function prepareScopedPromotions() {
+  if (!offerModeReady) {
+    await prisma.$executeRawUnsafe(
+      `ALTER TABLE "PriceCatalogPromotion" ADD COLUMN IF NOT EXISTS "offerMode" TEXT NOT NULL DEFAULT 'FIXED_PRICE'`,
+    );
+    await prisma.$executeRawUnsafe(
+      `ALTER TABLE "PriceCatalogPromotion" ADD COLUMN IF NOT EXISTS "discountAmount" NUMERIC(14,4) NOT NULL DEFAULT 0`,
+    );
+    await prisma.$executeRawUnsafe(`CREATE TABLE IF NOT EXISTS "PriceCatalogPromotionGiftProduct" ("promotionId" TEXT NOT NULL,"companyId" TEXT NOT NULL,"productId" TEXT NOT NULL,"createdAt" TIMESTAMPTZ NOT NULL DEFAULT NOW(),PRIMARY KEY("promotionId","productId"))`);
+    await prisma.$executeRawUnsafe(`CREATE INDEX IF NOT EXISTS "PriceCatalogPromotionGiftProduct_company_product_idx" ON "PriceCatalogPromotionGiftProduct"("companyId","productId","promotionId")`);
+    await ensurePromotionName();
+    offerModeReady = true;
+  }
+}
+
 router.use(async (req, res, next) => {
   try {
     if(req.user?.staffAccess===true)return next();
-    if (!offerModeReady) {
-      await prisma.$executeRawUnsafe(
-        `ALTER TABLE "PriceCatalogPromotion" ADD COLUMN IF NOT EXISTS "offerMode" TEXT NOT NULL DEFAULT 'FIXED_PRICE'`,
-      );
-      await prisma.$executeRawUnsafe(
-        `ALTER TABLE "PriceCatalogPromotion" ADD COLUMN IF NOT EXISTS "discountAmount" NUMERIC(14,4) NOT NULL DEFAULT 0`,
-      );
-      await prisma.$executeRawUnsafe(`CREATE TABLE IF NOT EXISTS "PriceCatalogPromotionGiftProduct" ("promotionId" TEXT NOT NULL,"companyId" TEXT NOT NULL,"productId" TEXT NOT NULL,"createdAt" TIMESTAMPTZ NOT NULL DEFAULT NOW(),PRIMARY KEY("promotionId","productId"))`);
-      await prisma.$executeRawUnsafe(`CREATE INDEX IF NOT EXISTS "PriceCatalogPromotionGiftProduct_company_product_idx" ON "PriceCatalogPromotionGiftProduct"("companyId","productId","promotionId")`);
-      await ensurePromotionName();
-      offerModeReady = true;
-    }
+    await prepareScopedPromotions();
     next();
   } catch (error) {
     next(error);
@@ -130,14 +134,14 @@ async function ownedPromotion(companyId, promotionId) {
     await prisma.$queryRaw`SELECT * FROM "PriceCatalogPromotion" WHERE "companyId"=${companyId} AND "id"=${promotionId} LIMIT 1`;
   return rows[0] || null;
 }
-async function storesFor(companyId, values) {
+async function storesFor(companyId, values, db = prisma) {
   const ids = [
     ...new Set(
       (values || []).map((v) => String(v || "").trim()).filter(Boolean),
     ),
   ];
   if (!ids.length) return [];
-  const stores = await prisma.store.findMany({
+  const stores = await db.store.findMany({
     where: { companyId, active: true, id: { in: ids } },
     select: { id: true, name: true },
     orderBy: { name: "asc" },
@@ -175,10 +179,10 @@ async function replaceStores(tx, companyId, promotionId, stores) {
   for (const store of stores)
     await tx.$executeRaw`INSERT INTO "PriceCatalogPromotionStore" ("promotionId","companyId","storeId") VALUES (${promotionId},${companyId},${store.id}) ON CONFLICT ("promotionId","storeId") DO NOTHING`;
 }
-async function giftProductsFor(companyId, values) {
+async function giftProductsFor(companyId, values, db = prisma) {
   const ids = [...new Set((values || []).map((value) => String(value || "").trim()).filter(Boolean))];
   if (!ids.length) return [];
-  const rows = await prisma.$queryRaw`SELECT "id","name" FROM "Product" WHERE "companyId"=${companyId} AND "active"=true AND "id"=ANY(${ids}::text[]) ORDER BY "id"`;
+  const rows = await db.$queryRaw`SELECT "id","name" FROM "Product" WHERE "companyId"=${companyId} AND "active"=true AND "id"=ANY(${ids}::text[]) ORDER BY "id"`;
   if (rows.length !== ids.length) {
     const error = new Error("Ένα ή περισσότερα επιτρεπόμενα δώρα δεν ανήκουν στην εταιρεία ή δεν είναι ενεργά.");
     error.status = 400;
@@ -288,17 +292,18 @@ router.post("/promotions/scoped", async (req, res, next) => {
   }
 });
 
-export async function createScopedPromotionBatch(user, bodies) {
-  if (user?.tokenType === "STORE_OPERATOR" || !roles.has(user?.role)) throw Object.assign(new Error("Δεν επιτρέπεται η διαχείριση προσφορών."), {status:403});
+export async function createScopedPromotionBatch(user, bodies, transaction) {
+  if (user?.tokenType === "STORE_OPERATOR" || (!roles.has(user?.role) && !(transaction && user?.staffAccess === true))) throw Object.assign(new Error("Δεν επιτρέπεται η διαχείριση προσφορών."), {status:403});
   if (!bodies.length || bodies.length > 1000) throw Object.assign(new Error("Απαιτούνται 1 έως 1.000 γραμμές προσφορών."), {status:400});
-  await ensurePromotionName();
+  if (!transaction) await ensurePromotionName();
+  const db = transaction || prisma;
   const entries = [];
   for (const body of bodies) {
     const companyId = user.companyId,
       b = bulkCreateBody.parse(body || {}),
       productIds = [...new Set(b.productIds)],
-      stores = await storesFor(companyId, b.storeIds),
-      giftProducts = await giftProductsFor(companyId, b.giftProductIds);
+      stores = await storesFor(companyId, b.storeIds, db),
+      giftProducts = await giftProductsFor(companyId, b.giftProductIds, db);
     if (b.promotionType === "GIFT" && !giftProducts.length)
       throw Object.assign(new Error("Επίλεξε τουλάχιστον ένα επιτρεπόμενο προϊόν δώρου."), {status: 400});
     if (b.active && !stores.length)
@@ -312,7 +317,7 @@ export async function createScopedPromotionBatch(user, bodies) {
     )
       throw Object.assign(new Error("Η κοινή τελική τιμή επιτρέπεται μόνο για ένα προϊόν. Για πολλά προϊόντα χρησιμοποίησε ποσοστό ή έκπτωση σε ευρώ."), {status: 400});
     const products =
-      await prisma.$queryRaw`SELECT "id","name","salePrice" FROM "Product" WHERE "companyId"=${companyId} AND "active"=true AND "id"=ANY(${productIds}::text[]) ORDER BY "id"`;
+      await db.$queryRaw`SELECT "id","name","salePrice" FROM "Product" WHERE "companyId"=${companyId} AND "active"=true AND "id"=ANY(${productIds}::text[]) ORDER BY "id"`;
     if (products.length !== productIds.length)
       throw Object.assign(new Error("Ένα ή περισσότερα προϊόντα δεν ανήκουν στην εταιρεία ή δεν είναι ενεργά."), {status: 400});
     const validFrom = asDate(b.validFrom, true),
@@ -323,8 +328,8 @@ export async function createScopedPromotionBatch(user, bodies) {
   }
   if (entries.reduce((total,row)=>total+row.stores.length,0)>10000) throw Object.assign(new Error("Ξεπεράστηκε το όριο συνδυασμών προϊόντος/καταστήματος."),{status:400});
   const companyId=user.companyId, actor=user.fullName||user.email||"Χρήστης", created=[];
-  entries.sort((a,b)=>`${a.product.id}:${a.b.promotionType}`.localeCompare(`${b.product.id}:${b.b.promotionType}`));
-  await prisma.$transaction(async tx=>{
+  entries.sort((a,b)=>`${a.product.id}:${a.b.promotionType}:${a.stores.map(store=>store.id).sort().join(",")}`.localeCompare(`${b.product.id}:${b.b.promotionType}:${b.stores.map(store=>store.id).sort().join(",")}`));
+  const write = async (tx) => {
     for (const {product,b,stores} of entries) await lockScope(tx,{companyId,productId:product.id,promotionType:b.promotionType,storeIds:stores.map(store=>store.id)});
     for (const {product,b,stores,giftProducts,validFrom,validUntil} of entries) {
       const storeIds=stores.map(store=>store.id);
@@ -364,7 +369,8 @@ export async function createScopedPromotionBatch(user, bodies) {
           await replaceGiftProducts(tx, companyId, promotionId, giftProducts);
         created.push({ id: promotionId, productId: product.id });
     }
-  });
+  };
+  await (transaction ? write(transaction) : prisma.$transaction(write));
   return {created:created.length,items:created,storeIds:[...new Set(entries.flatMap(row=>row.stores.map(store=>store.id)))],giftProductIds:[...new Set(entries.flatMap(row=>row.giftProducts.map(product=>product.id)))],posActive:entries.some(row=>row.b.active&&row.stores.length>0)};
 }
 
