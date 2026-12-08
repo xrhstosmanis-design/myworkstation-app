@@ -36,6 +36,7 @@ test('myDATA source preview withholds incomplete, mismatched and repeated physic
     ['<itemDescr>Καφές</itemDescr>', ''],
     ['<vatAmount>2.60', '<vatAmount>2.59'],
     ['<netValue>20.00', '<netValue>20.001'],
+    ['<totalGrossValue>35.00</totalGrossValue>', ''],
   ]) {
     assert.equal(myDataDraftSourceLines({ ...source, xml: xml.replace(before, after) }), null);
   }

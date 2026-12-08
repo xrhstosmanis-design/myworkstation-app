@@ -18,7 +18,8 @@ const cents = value => {
 function sourceTotals(source) {
   const { xml } = source;
   if (typeof xml !== 'string' || xml.length > 1000000) return null;
-  const header = invoiceSummary(xml);
+  const header = invoiceSummary(xml, { requireExplicitTotals: true });
+  if (!header) return null;
   for (const key of ['mark', 'issuerVat', 'counterpartVat', 'documentNumber', 'series',
     'issueDate', 'currency', 'invoiceType']) {
     if (header[key] !== (source[key] ?? null)) return null;

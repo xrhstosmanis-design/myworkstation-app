@@ -359,8 +359,10 @@ async function readOrderDetail(db,found,companyId,req){
   }
   const mydataPrintedEconomics=found.status==="NEW"&&found.sourceType==="POS_OCR_DRAFT"
     ?await readMyDataPrintedEconomicsReview(db,{companyId,storeId:found.storeId,orderId:found.id}):null;
+  const mydataSourceStoreAllowed=[req.user.storeId,req.user.supportContext?.storeId]
+    .every(storeId=>!storeId||storeId===found.storeId);
   const mydataLinePreview=!rows.length&&isMyDataDraft&&found.sourceType==="POS_OCR_DRAFT"
-    &&req.user.staffAccess!==true&&req.user.tokenType!=="STORE_OPERATOR"
+    &&mydataSourceStoreAllowed&&req.user.tokenType!=="STORE_OPERATOR"
     ?await readMyDataDraftSourceLines(db,{companyId,storeId:found.storeId,orderId:found.id}):null;
   return {order:found,lines,totals,marginWarnings:invoiceMarginWarnings({order:found,lines:rows}),...(mydataPrintedEconomics?{mydataPrintedEconomics}:{}),...(mydataLinePreview?{mydataLinePreview}:{})};
 }
