@@ -226,6 +226,7 @@ export const backofficeFunctionCatalogue=Object.freeze([
       "create",
       "edit",
       "activate",
+      "publish",
       "delete"
     ]
   },
