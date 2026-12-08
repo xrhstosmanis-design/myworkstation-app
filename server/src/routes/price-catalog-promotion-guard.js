@@ -292,7 +292,7 @@ router.post("/promotions/scoped", async (req, res, next) => {
   }
 });
 
-export async function createScopedPromotionBatch(user, bodies, transaction) {
+export async function createScopedPromotionBatch(user, bodies, transaction, { allowSameProductBundles = false } = {}) {
   if (user?.tokenType === "STORE_OPERATOR" || (!roles.has(user?.role) && !(transaction && user?.staffAccess === true))) throw Object.assign(new Error("Δεν επιτρέπεται η διαχείριση προσφορών."), {status:403});
   if (!bodies.length || bodies.length > 1000) throw Object.assign(new Error("Απαιτούνται 1 έως 1.000 γραμμές προσφορών."), {status:400});
   if (!transaction) await ensurePromotionName();
@@ -304,7 +304,12 @@ export async function createScopedPromotionBatch(user, bodies, transaction) {
       productIds = [...new Set(b.productIds)],
       stores = await storesFor(companyId, b.storeIds, db),
       giftProducts = await giftProductsFor(companyId, b.giftProductIds, db);
-    if (b.promotionType === "GIFT" && !giftProducts.length)
+    // A same-item bundle discounts only a complete group already in the cart.
+    // Leaving the explicit gift list empty avoids the separate gift picker.
+    const sameProductBundle = transaction && allowSameProductBundles
+      && b.discountPercent === 100 && Number.isInteger(b.saleQuantity)
+      && Number.isInteger(b.bonusQuantity) && b.bonusQuantity > 0;
+    if (b.promotionType === "GIFT" && !giftProducts.length && !sameProductBundle)
       throw Object.assign(new Error("Επίλεξε τουλάχιστον ένα επιτρεπόμενο προϊόν δώρου."), {status: 400});
     if (b.active && !stores.length)
       throw Object.assign(new Error("Επίλεξε τουλάχιστον ένα κατάστημα POS για ενεργή προσφορά."), {status: 400});
