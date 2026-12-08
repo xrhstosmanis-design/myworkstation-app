@@ -1,6 +1,7 @@
 import React, { useEffect, useId, useRef, useState } from "react";
 import { greeceDateTimeToIso } from "../../../../shared/greece-time.mjs";
 
+import workbookTemplateUrl from "./MyWorkStation_Protypo_Kentrikon_Prosforon.xlsx?url";
 import "./central-promotions.css";
 
 const endpoint = "/api/central-promotions";
@@ -220,7 +221,8 @@ function CentralPromotionsPanel({ api }) {
       </>}
       <form className="op-form" onChange={() => { if (excel) setPreview(null); }} onSubmit={excel ? submitWorkbook : publish}>
         {excel && <>
-          <label>Αρχείο Excel
+          <a href={workbookTemplateUrl} download="MyWorkStation_Protypo_Kentrikon_Prosforon.xlsx">Λήψη προτύπου Excel</a>
+          <label>Αρχείο Excel για εισαγωγή
             <input name="workbook" type="file" accept=".xlsx,.xls" disabled={busy} required />
           </label>
           <p>Στο πρώτο φύλλο βάλε τις στήλες <b>Barcode</b> και <b>Προσφορά</b>. Παραδείγματα προσφοράς: <b>−0,50</b>, <b>−30%</b>, <b>1+1</b>, <b>2+1</b>. Βάλε το barcode ως κείμενο για να διατηρούνται τα αρχικά μηδενικά.</p>
