@@ -533,7 +533,7 @@ function showOrder(root,data,assistantSource=null,openAssistant=false){if(!root.
       const result=await api(`/api/commerce/documents/mydata/orders/${encodeURIComponent(o.id)}/prefill`,{method:"POST",body:JSON.stringify({storeId:o.storeId||selectedStore})});
       if(!m.isConnected||!root.isConnected||posContext!==orderContext||state.storeId!==selectedStore)return;
       if(result.reconciliationRequired)throw new Error("Χρειάζεται έλεγχος της σύνδεσης με το υπάρχον πρόχειρο.");
-      if(!result.lineCount)throw new Error("Το myDATA δεν έδωσε επαρκή στοιχεία για τη συμπλήρωση. Έλεγξε τις γραμμές, τη συσκευασία ή τα σύνολα.");
+      if(!result.lineCount)throw new Error(result.prefillReason||"Το myDATA δεν έδωσε επαρκή στοιχεία για τη συμπλήρωση. Έλεγξε τις γραμμές, τη συσκευασία ή τα σύνολα.");
       await refresh();
     }catch(error){if(m.isConnected&&state.storeId===selectedStore)alert(error.message)}
     finally{button.disabled=false}

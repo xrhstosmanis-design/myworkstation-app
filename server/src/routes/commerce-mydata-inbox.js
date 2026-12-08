@@ -105,7 +105,7 @@ router.post("/documents/mydata/orders/:orderId/prefill",
   });
   if(result.reconciliationRequired||result.purchaseOrderId!==orderId)return res.json({reconciliationRequired:true});
   const counts=await prisma.$queryRaw`SELECT COUNT(*)::int AS "lineCount" FROM "PurchaseOrderLine" l JOIN "PurchaseOrder" o ON o."id"=l."orderId" WHERE o."id"=${orderId} AND o."companyId"=${companyId} AND o."storeId"=${storeId}`;
-  res.json({lineCount:counts[0].lineCount});
+  res.json({lineCount:counts[0].lineCount,...(!counts[0].lineCount&&result.prefillReason?{prefillReason:result.prefillReason}:{})});
 }catch(error){next(error)}});
 
 router.get("/documents/inbox/archive",requireCompanyModule("DOCUMENTS"),async(req,res,next)=>{try{
