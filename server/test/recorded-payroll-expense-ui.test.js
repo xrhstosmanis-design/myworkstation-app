@@ -16,8 +16,10 @@ function salesReport(){
   return {items:[item],count:1,sourceCoverage:{complete:true,returnedGroupCount:1,totalGroupCount:1,limit:10000,totalsScope:"COMPLETE_SOURCE"},normalSaleCount:1,reversalCount:0,totalQuantity:1,totalGross:5,totalNet:5,totalVat:0,totalCost:2,totalProfit:3};
 }
 
-async function mounted({role="SUPER_ADMIN"}={}){
-  const dom=new JSDOM('<div class="commerce-hub" data-report-store-id="store" data-report-store-name="Synthetic LAB"><section><div class="commerce-module-strip"></div></section></div>',{url:"https://isolated.invalid/"});
+let fixtureNumber=0;
+async function mounted({role="SUPER_ADMIN",ownerPaymentsStatus=200,holdOwnerPayments=false,hubStore="store"}={}){
+  const dom=new JSDOM('<style>.reports-native-hidden{display:none!important}</style><div class="commerce-hub" data-report-store-id="store" data-report-store-name="Synthetic LAB"><section class="panel"><div class="commerce-module-strip"></div></section></div>',{url:"https://isolated.invalid/"});
+  dom.window.document.querySelector(".commerce-hub").dataset.reportStoreId=hubStore;
   const names=["window","document","location","localStorage","fetch","alert","URL","MutationObserver"],saved=new Map(names.map(name=>[name,Object.getOwnPropertyDescriptor(globalThis,name)]));
   for(const name of names)Object.defineProperty(globalThis,name,{configurable:true,writable:true,value:dom.window[name]});
   // Native dialog behavior itself is verified in real Chromium separately;
@@ -25,7 +27,7 @@ async function mounted({role="SUPER_ADMIN"}={}){
   dom.window.HTMLDialogElement.prototype.showModal=function(){this.setAttribute("open","");};
   dom.window.HTMLDialogElement.prototype.close=function(){this.removeAttribute("open");this.dispatchEvent(new dom.window.Event("close"));};
   localStorage.setItem("user",JSON.stringify({role}));localStorage.setItem("token","isolated-token");
-  const calls=[],pending=[],downloads=[],revoked=[],blobs=new Map();let hold=false,mutate=data=>data,responseStatus=200,serial=0;
+  const calls=[],pending=[],pendingOwnerPayments=[],downloads=[],revoked=[],blobs=new Map();let hold=false,mutate=data=>data,responseStatus=200,serial=0;
   globalThis.alert=()=>assert.fail("unexpected alert");
   const originalSetTimeout=globalThis.setTimeout,originalClearTimeout=globalThis.clearTimeout,timers=new Map();
   globalThis.setTimeout=(callback,ms,...args)=>{const handle=originalSetTimeout(()=>{timers.delete(handle);callback(...args);},ms);timers.set(handle,{callback,args});return handle;};
@@ -41,7 +43,10 @@ async function mounted({role="SUPER_ADMIN"}={}){
     }
     if(url.pathname.endsWith("/sales-analysis"))return {ok:true,json:async()=>salesReport()};
     if(url.pathname.includes("/sales-analysis/"))return {ok:true,json:async()=>({product:{name:"Protected drill"},items:[]})};
-    if(url.pathname==="/api/owner-payments/report")return {ok:true,json:async()=>({stores:[{id:"store",name:"Synthetic LAB"},{id:"other",name:"Other store"}]})};
+    if(url.pathname==="/api/owner-payments/report"){
+      if(holdOwnerPayments)await new Promise(resolve=>pendingOwnerPayments.push(resolve));
+      return {ok:ownerPaymentsStatus===200,status:ownerPaymentsStatus,json:async()=>({stores:[{id:"store",name:"Synthetic LAB"},{id:"other",name:"Other store"}],error:"Έξοδα μη διαθέσιμα"})};
+    }
     return {ok:true,json:async()=>({items:[{documentNumber:"PROTECTED_DOCUMENT"}]})};
   };
   const tick=async()=>{for(let i=0;i<3;i++)await new Promise(resolve=>setTimeout(resolve,0));};
@@ -53,16 +58,19 @@ async function mounted({role="SUPER_ADMIN"}={}){
   let stopOwnerPayments;
   const cleanup=async()=>{
     stopOwnerPayments?.();
-    try{for(const done of pending.splice(0))done();const module=await import("../../client/src/components/commerce/recordedPayrollExpenseDialog.js");module.closeRecordedPayrollExpenseDialog(query(".owner-payments-suite"));await tick();}
+    try{for(const done of [...pending.splice(0),...pendingOwnerPayments.splice(0)])done();const module=await import("../../client/src/components/commerce/recordedPayrollExpenseDialog.js");module.closeRecordedPayrollExpenseDialog(query(".owner-payments-suite"));await tick();}
     finally{for(const[handle,{callback,args}]of timers){originalClearTimeout(handle);timers.delete(handle);callback(...args);}dom.window.close();globalThis.setTimeout=originalSetTimeout;globalThis.clearTimeout=originalClearTimeout;for(const[name,descriptor]of saved)descriptor?Object.defineProperty(globalThis,name,descriptor):delete globalThis[name];}
   };
   try{
     const {installKioskReportsSuite}=await import("../../client/src/components/commerce/installKioskReportsSuite.js");
     const {installKioskReportsSalesV4}=await import("../../client/src/components/commerce/installKioskReportsSalesV4.js");
-    const {installOwnerPaymentsSuite}=await import("../../client/src/components/commerce/installOwnerPaymentsSuite.js");
-    installKioskReportsSalesV4();installKioskReportsSuite();stopOwnerPayments=installOwnerPaymentsSuite();await click("[data-kiosk-reports-launch]");await click('[data-kr-tab="sales-stats"]');
+    const url=new URL("../../client/src/components/commerce/installOwnerPaymentsSuite.js",import.meta.url);
+    url.searchParams.set("fixture",String(++fixtureNumber));
+    const {installOwnerPaymentsSuite}=await import(url.href);
+    stopOwnerPayments=installOwnerPaymentsSuite();installKioskReportsSalesV4();installKioskReportsSuite();await click("[data-kiosk-reports-launch]");
+    if(hubStore)await click('[data-kr-tab="sales-stats"]');
   }catch(error){await cleanup();throw error;}
-  return {dom,calls,pending,downloads,revoked,blobs,tick,query,click,edit,open,payrollCalls,cleanup,set hold(value){hold=value;},set mutate(value){mutate=value;},set responseStatus(value){responseStatus=value;}};
+  return {dom,calls,pending,pendingOwnerPayments,downloads,revoked,blobs,tick,query,click,edit,open,payrollCalls,cleanup,set hold(value){hold=value;},set mutate(value){mutate=value;},set responseStatus(value){responseStatus=value;}};
 }
 
 test("payroll opens from Expenses & Payments and preserves the separate sales report, CSV and drill",async()=>{
@@ -129,7 +137,7 @@ test("token changes, store transitions and outside navigation abort and remove t
       async()=>{await f.edit("[data-op-store]","other","change");assert.equal(f.query("[data-rpe-launch]"),null);await f.edit("[data-op-store]","store","change");},
       async()=>{await f.click("[data-kiosk-reports-launch]");await f.click('[data-kr-tab="documents"]');}
     ]){
-      localStorage.setItem("token","isolated-token");document.querySelector(".commerce-hub").dataset.reportStoreId="store";await f.open();
+      localStorage.setItem("token","isolated-token");document.querySelector(".commerce-hub").dataset.reportStoreId="store";await f.tick();await f.open();
       f.hold=true;await f.click("[data-rpe-search]");const release=f.pending.shift(),call=f.payrollCalls().at(-1);
       await action();assert.equal(f.query("[data-rpe-dialog]"),null);assert.equal(call.options.signal.aborted,true);
       release();await f.tick();assert.equal(f.query("[data-rpe-dialog]"),null);f.hold=false;
@@ -150,4 +158,75 @@ test("programmatic hidden ancestors, detached roots, storage revocation and nati
 test("presentation denies other roles and an unavailable native dialog never fetches",async()=>{
   const denied=await mounted({role:"MANAGER"});try{await denied.click(".owner-payments-tab");assert.equal(denied.query("[data-rpe-launch]"),null);assert.equal(denied.payrollCalls().length,0);}finally{await denied.cleanup();}
   const f=await mounted();try{await f.click(".owner-payments-tab");f.dom.window.HTMLDialogElement.prototype.showModal=undefined;await f.click("[data-rpe-launch]");assert.equal(f.query("[data-rpe-dialog]"),null);assert.equal(f.payrollCalls().length,0);}finally{await f.cleanup();}
+});
+
+test("the payroll launcher and open dialog survive a slow or unavailable Expenses report",async()=>{
+  const f=await mounted({ownerPaymentsStatus:403,holdOwnerPayments:true});
+  try{
+    await f.open();
+    assert.equal(f.query("[data-op-store]").value,"store");
+    const dialog=f.query("[data-rpe-dialog][open]");
+    await f.click("[data-rpe-search]");
+    assert.equal(f.payrollCalls()[0].url.searchParams.get("storeId"),"store");
+    f.pendingOwnerPayments.shift()();
+    await f.tick();
+    assert.match(f.query(".owner-payments-error").textContent,/Έξοδα μη διαθέσιμα/);
+    assert.equal(f.query("[data-rpe-dialog][open]"),dialog);
+    assert.match(f.query("[data-rpe-results]").textContent,/expense-00000/);
+    await f.click("[data-rpe-close]");
+    assert.equal(document.activeElement,f.query("[data-rpe-launch]"));
+    await f.open();
+  }finally{await f.cleanup();}
+});
+
+test("an applied Expenses store filter survives reopening while payroll requires the hub store",async()=>{
+  const f=await mounted();
+  try{
+    await f.click(".owner-payments-tab");
+    const hub=f.query(".commerce-hub");
+    hub.dataset.reportStoreId="other";
+    await f.tick();
+    assert.equal(f.query("[data-op-store]").value,"other");
+    assert.ok(f.query("[data-rpe-launch]"));
+    hub.dataset.reportStoreId="store";
+    await f.tick();
+    assert.equal(f.query("[data-op-store]").value,"store");
+    await f.click("[data-kiosk-reports-launch]");
+    await f.open();
+    await f.click("[data-rpe-close]");
+
+    for(const storeId of ["other",""]){
+      await f.edit("[data-op-store]",storeId,"change");
+      await f.click("[data-op-search]");
+      await f.click("[data-kiosk-reports-launch]");
+      await f.click(".owner-payments-tab");
+      assert.equal(f.query("[data-op-store]").value,storeId);
+      assert.equal(f.query("[data-rpe-launch]"),null);
+      const ownerRequests=f.calls.filter(call=>call.url.pathname==="/api/owner-payments/report");
+      assert.equal(ownerRequests.at(-1).url.searchParams.get("storeId"),storeId||null);
+    }
+    assert.equal(f.payrollCalls().length,0);
+  }finally{await f.cleanup();}
+});
+
+test("the existing central Expenses view without a store does not expose payroll",async()=>{
+  const f=await mounted({hubStore:""});
+  try{
+    await f.click(".owner-payments-tab");
+    const ownerRequests=()=>f.calls.filter(call=>call.url.pathname==="/api/owner-payments/report");
+    assert.equal(ownerRequests().length,1);
+    assert.equal(ownerRequests()[0].url.searchParams.has("storeId"),false);
+    assert.equal(f.query("[data-rpe-launch]"),null);
+    const hub=f.query(".commerce-hub");
+    hub.dataset.reportStoreId="store";
+    await f.tick();
+    assert.equal(ownerRequests().at(-1).url.searchParams.get("storeId"),"store");
+    assert.ok(f.query("[data-rpe-launch]"));
+    hub.dataset.reportStoreId="";
+    await f.tick();
+    assert.equal(ownerRequests().length,2);
+    assert.equal(f.query("[data-rpe-launch]"),null);
+    assert.match(f.query(".owner-payments-error").textContent,/Επίλεξε κατάστημα/);
+    assert.equal(f.payrollCalls().length,0);
+  }finally{await f.cleanup();}
 });

@@ -13,8 +13,10 @@ const fmt=value=>value?new Date(value).toLocaleString("el-GR",{...({day:"2-digit
 const esc=value=>String(value??"").replace(/[&<>"']/g,ch=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#039;"}[ch]));
 const pct=value=>value===null||value===undefined?"—":`${Number(value).toLocaleString("el-GR",{minimumFractionDigits:2,maximumFractionDigits:2})}%`;
 const displayLedgerText=value=>String(value??"").replaceAll("PREMIUM FAST POS","Γρήγορη καταχώριση POS").replaceAll("FAST POS","Γρήγορη καταχώριση POS").replaceAll("AI Reader","Ανάγνωση παραστατικού").replaceAll("BackOffice","Κεντρική Διαχείριση").replaceAll("Background","Παρασκήνιο");
-const state={from:monthStartValue(),to:todayValue(),storeId:"",supplierId:"",q:"",supplier:true,other:true,report:null,loading:false,error:"",tab:"overview"};
+const state={from:monthStartValue(),to:todayValue(),storeId:null,supplierId:"",q:"",supplier:true,other:true,report:null,reportStoreId:null,loading:false,error:"",tab:"overview"};
 const canOpenOwnerPayments=()=>{try{return ["SUPER_ADMIN","OWNER","ADMIN","MANAGER"].includes(JSON.parse(localStorage.getItem("user")||"{}").role)}catch{return false}};
+const selectedStore=(hub)=>state.storeId??(hub.dataset.reportStoreId||hub.querySelector(":scope > .panel > label select")?.value||"");
+let latestRequest=0;
 
 async function api(path){
   const token=localStorage.getItem("token");
@@ -24,9 +26,9 @@ async function api(path){
   return data;
 }
 function queryType(){if(state.supplier&&state.other)return"ALL";if(state.supplier)return"SUPPLIER_PAYMENT";return"OTHER_EXPENSE"}
-function qs(){
+function qs(storeId){
   const q=new URLSearchParams({from:greeceDateTimeToIso(`${state.from}T00:00:00`),to:greeceDateTimeToIso(`${state.to}T23:59:59.999`),type:queryType()});
-  if(state.storeId)q.set("storeId",state.storeId);
+  if(storeId)q.set("storeId",storeId);
   if(state.supplierId)q.set("supplierId",state.supplierId);
   if(state.q.trim())q.set("q",state.q.trim());
   return q;
@@ -43,15 +45,19 @@ function cards(report){
     <article class="${delta>0?"warn":"good"}"><small>Μεταβολή περιόδου</small><strong>${delta===null?"—":`${delta>=0?"+":""}${pct(delta)}`}</strong><span>Προηγ. ${money(s.previousTotal)}</span></article>
   </div>`;
 }
-function filterHtml(report){
+function filterHtml(report,hub){
+  const storeId=selectedStore(hub),contextStore=hub.dataset.reportStoreId;
   const stores=report?.stores||[];
+  const choices=contextStore&&!stores.some(row=>row.id===contextStore)
+    ?[...stores,{id:contextStore,name:hub.dataset.reportStoreName||contextStore}]
+    :stores;
   const suppliers=report?.suppliers||[];
   return `<section class="owner-payments-filter">
     <div class="owner-payments-filter-title"><b>Κριτήρια αναζήτησης</b><small>Πλήρης εικόνα εξόδων και πληρωμών ιδιοκτήτη από πραγματικές καταγραφές MyWorkStation.</small></div>
     <div class="owner-payments-filter-grid">
       <label>Από<input type="date" data-op-from value="${esc(state.from)}"></label>
       <label>Έως<input type="date" data-op-to value="${esc(state.to)}"></label>
-      <label>Κατάστημα<select data-op-store><option value="">Όλα τα καταστήματα</option>${stores.map(row=>`<option value="${esc(row.id)}" ${state.storeId===row.id?"selected":""}>${esc(row.name)}</option>`).join("")}</select></label>
+      <label>Κατάστημα<select data-op-store><option value="">Όλα τα καταστήματα</option>${choices.map(row=>`<option value="${esc(row.id)}" ${storeId===row.id?"selected":""}>${esc(row.name)}</option>`).join("")}</select></label>
       <label>Προμηθευτής<select data-op-supplier><option value="">Όλοι οι προμηθευτές</option>${suppliers.map(row=>`<option value="${esc(row.id)}" ${state.supplierId===row.id?"selected":""}>${esc(row.name)}${row.taxId?` · ${esc(row.taxId)}`:""}</option>`).join("")}</select></label>
       <label class="owner-payments-q">Περιγραφή / χειριστής<input data-op-q value="${esc(state.q)}" placeholder="Αναζήτηση σε περιγραφή, προμηθευτή, χειριστή"></label>
       <button class="owner-payments-search" data-op-search title="Αναζήτηση">⌕</button>
@@ -161,17 +167,27 @@ function bodyHtml(report){
   return overviewHtml(report);
 }
 function render(root){
-  closeRecordedPayrollExpenseDialog(root);
+  const hub=root.closest(".commerce-hub");
   const report=state.report;
-  root.innerHTML=`<div class="owner-payments-title"><div><h2>Έξοδα & Πληρωμές Ιδιοκτήτη</h2><p>Κεντρικός έλεγχος πληρωμών, εξόδων, αγορών, πωλήσεων και παραστατικών.</p></div><span class="owner-payments-source">ΠΡΑΓΜΑΤΙΚΑ ΔΕΔΟΜΕΝΑ</span></div>${filterHtml(report)}${state.error?`<div class="owner-payments-error">${esc(state.error)}</div>`:""}${state.loading?'<div class="owner-payments-loading">Φόρτωση πλήρους εικόνας…</div>':`${navHtml()}<div class="owner-payments-content">${bodyHtml(report)}</div>`}`;
+  root.querySelector("[data-op-content]").innerHTML=`<div class="owner-payments-title"><div><h2>Έξοδα & Πληρωμές Ιδιοκτήτη</h2><p>Κεντρικός έλεγχος πληρωμών, εξόδων, αγορών, πωλήσεων και παραστατικών.</p></div><span class="owner-payments-source">ΠΡΑΓΜΑΤΙΚΑ ΔΕΔΟΜΕΝΑ</span></div>${filterHtml(report,hub)}${state.error?`<div class="owner-payments-error">${esc(state.error)}</div>`:""}${state.loading?'<div class="owner-payments-loading">Φόρτωση πλήρους εικόνας…</div>':`${navHtml()}<div class="owner-payments-content">${bodyHtml(report)}</div>`}`;
   bind(root);
   installRecordedPayrollExpenseEntry(root);
 }
-async function load(root){
+async function load(root,{requireSelection=false}={}){
+  const storeId=selectedStore(root.closest(".commerce-hub"));
+  const request=++latestRequest;
+  if(!storeId&&requireSelection){
+    state.report=null;state.error="Επίλεξε κατάστημα.";state.loading=false;render(root);return;
+  }
+  if(state.reportStoreId!==storeId)state.report=null;
   state.loading=true;state.error="";render(root);
-  try{state.report=await api(`/api/owner-payments/report?${qs()}`)}
-  catch(error){state.error=error.message||"Αποτυχία φόρτωσης αναφοράς."}
-  finally{state.loading=false;render(root)}
+  try{
+    const report=await api(`/api/owner-payments/report?${qs(storeId)}`);
+    if(request===latestRequest){state.report=report;state.reportStoreId=storeId;}
+  }catch(error){if(request===latestRequest)state.error=error.message||"Αποτυχία φόρτωσης αναφοράς.";}
+  finally{
+    if(request===latestRequest){state.loading=false;if(root.isConnected)render(root);}
+  }
 }
 function setRange(id){
   if(id==="today"){state.from=todayValue();state.to=todayValue()}
@@ -218,12 +234,7 @@ function activate(hub,tab,root){
   hub.classList.add("owner-payments-active");
   hub.querySelectorAll(".commerce-module-strip button").forEach(button=>button.classList.toggle("active",button===tab));
   root.style.display="block";
-  const contextStore=hub.dataset.reportStoreId;
-  if(contextStore&&state.storeId!==contextStore){
-    state.storeId=contextStore;
-    load(root);return;
-  }
-  if(!state.report)load(root);else render(root);
+  if(!state.report||state.reportStoreId!==selectedStore(hub))load(root);else render(root);
 }
 function deactivate(hub,tab,root){
   closeRecordedPayrollExpenseDialog(root);
@@ -234,7 +245,10 @@ function installHub(hub){
   const strip=hub.querySelector(".commerce-module-strip");
   if(!strip)return;
   let root=hub.querySelector(":scope > .owner-payments-suite");
-  if(!root){root=document.createElement("section");root.className="owner-payments-suite";root.style.display="none";hub.appendChild(root)}
+  if(!root){
+    root=document.createElement("section");root.className="owner-payments-suite";root.style.display="none";
+    root.innerHTML="<div data-op-content></div>";hub.appendChild(root);
+  }
   let tab=strip.querySelector(".owner-payments-tab");
   if(!tab){
     tab=document.createElement("button");tab.type="button";tab.className="owner-payments-tab";tab.innerHTML="💶 Έξοδα & Πληρωμές";
@@ -248,6 +262,14 @@ function installHub(hub){
 export function installOwnerPaymentsSuite(){
   const run=()=>document.querySelectorAll(".commerce-hub").forEach(installHub);
   run();
-  const observer=new MutationObserver(run);observer.observe(document.documentElement,{childList:true,subtree:true});
+  const observer=new MutationObserver(records=>{
+    for(const {type,target:hub} of records){
+      if(type!=="attributes"||!hub.classList.contains("owner-payments-active"))continue;
+      const root=hub.querySelector(":scope > .owner-payments-suite");
+      if(root){if(state.storeId===null)load(root,{requireSelection:true});else render(root);}
+    }
+    if(records.some(record=>record.type==="childList"))run();
+  });
+  observer.observe(document.documentElement,{childList:true,subtree:true,attributes:true,attributeFilter:["data-report-store-id"]});
   return ()=>observer.disconnect();
 }
