@@ -26,7 +26,7 @@ test('native namespace validates live operator rows, commits scoped retail only,
    ProductBarcode:'"id" text primary key,"productId" text,"barcode" text,"unitMultiplier" numeric default 1,"salePrice" numeric,"name" text,"updatedAt" timestamp default NOW()',
    ProductPriceHistory:'"id" text primary key,"companyId" text,"productId" text,"storeId" text,"oldPrice" numeric,"newPrice" numeric CHECK("newPrice"<>99),"changeType" text,"createdByUserId" text,"createdAt" timestamp default NOW()',
    StockMovement:'"id" text primary key,"storeId" text,"productId" text,"quantity" numeric',
-   StoreOperatorAudit:'"id" text primary key,"companyId" text,"storeId" text,"operatorId" text,"actorId" text,"eventType" text,"details" jsonb',
+   StoreOperatorAudit:'"id" text primary key,"companyId" text,"storeId" text,"operatorId" text,"actorId" text,"eventType" text,"details" jsonb,"createdAt" timestamp default NOW()',
    Sale:'"id" text primary key,"storeId" text,"total" numeric',
    ManagementVatDepartment:'"id" text primary key,"companyId" text,"vatRate" numeric,"active" bool'
   };
