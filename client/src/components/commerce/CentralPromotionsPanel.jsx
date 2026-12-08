@@ -1,10 +1,10 @@
 import React, { useEffect, useId, useRef, useState } from "react";
 import { greeceDateTimeToIso } from "../../../../shared/greece-time.mjs";
 
-import workbookTemplateUrl from "./MyWorkStation_Protypo_Kentrikon_Prosforon.xlsx?url";
 import "./central-promotions.css";
 
 const endpoint = "/api/central-promotions";
+const workbookTemplate = "MyWorkStation_Protypo_Kentrikon_Prosforon.xlsx";
 const money = new Intl.NumberFormat("el-GR", { style: "currency", currency: "EUR" });
 
 export default function CentralPromotionsLauncher({ api }) {
@@ -221,7 +221,7 @@ function CentralPromotionsPanel({ api }) {
       </>}
       <form className="op-form" onChange={() => { if (excel) setPreview(null); }} onSubmit={excel ? submitWorkbook : publish}>
         {excel && <>
-          <a href={workbookTemplateUrl} download="MyWorkStation_Protypo_Kentrikon_Prosforon.xlsx">Λήψη προτύπου Excel</a>
+          <a href={`/downloads/${workbookTemplate}`} download={workbookTemplate}>Λήψη προτύπου Excel</a>
           <label>Αρχείο Excel για εισαγωγή
             <input name="workbook" type="file" accept=".xlsx,.xls" disabled={busy} required />
           </label>
