@@ -113,7 +113,7 @@ export async function applyPackStockCorrectionInTransaction(tx,{orderId,companyI
       const stockQty=financialQty*pack.size;
       const current=byProduct.get(productId)||{postedQty:0,stockQty:0,net:0,excise:0,details:[]};
       if(!excludedStockLineIds.has(row.id)){
-        current.postedQty+=financialQty;
+        current.postedQty+=row.stockMeasureUnit?stockQty:financialQty;
         current.stockQty+=stockQty;
       }
       current.costStockQty=(current.costStockQty||0)+stockQty;

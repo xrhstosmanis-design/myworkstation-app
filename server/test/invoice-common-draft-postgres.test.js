@@ -1,5 +1,6 @@
 import * as shelfLabels from '../src/services/invoice-shelf-labels.js';
 import {recordSupplierPurchaseChanges} from '../src/services/purchase-cost-increase-event.js';
+import {assertMeasuredPurchasePosting} from '../src/lib/assistant-measured-purchase-line.js';
 import test from "node:test";
 import assert from "node:assert/strict";
 import crypto from "node:crypto";
@@ -204,6 +205,40 @@ test('native actual approval/order-finalization paths serialize to one stock pos
   assert.equal((await f.db.$queryRawUnsafe('SELECT COUNT(*)::int AS count FROM "StockMovement"'))[0].count,1);assert.equal((await f.db.$queryRawUnsafe('SELECT COUNT(*)::int AS count FROM "InvoiceStockPosting"'))[0].count,1);
   const alias=await invoke(orders['PATCH /:orderId'],{orderId:'mydata'},{status:'FINAL'});assert.ok(alias.failure?.status===409||alias.status===409);assert.ok(alias.failure?.message||alias.result?.error);assert.equal((await f.db.$queryRawUnsafe('SELECT COUNT(*)::int AS count FROM "StockMovement"'))[0].count,1);
  }finally{await f.close()}}
+});
+
+test('native measured invoice posts a single movement at the cost of the stock unit',{skip:!isolatedInvoiceDb()},async()=>{
+ const f=await invoiceDbFixture();
+ try{
+  await f.seed({posLines:1});
+  const preview=await common.previewInvoiceReconciliation(f.db,scope);
+  await f.db.$transaction(tx=>common.reconcileInvoiceDrafts(tx,scope,confirmed(preview)));
+  const {applyPackStockCorrectionInTransaction}=await invoicePackPostingFixture(f.db);
+  await installPurchaseAlertFixture(f.db);
+  await f.db.$executeRawUnsafe(`ALTER TABLE "Product" ADD COLUMN IF NOT EXISTS "active" boolean DEFAULT true, ADD COLUMN IF NOT EXISTS "unit" text`);
+  await f.db.$executeRawUnsafe(`ALTER TABLE "PurchaseOrderLine" ADD COLUMN IF NOT EXISTS "printedMeasureUnit" text, ADD COLUMN IF NOT EXISTS "stockMeasureUnit" text`);
+  await f.db.$executeRaw`UPDATE "Product" SET "unit"='GR' WHERE "id"='p'`;
+  await f.db.$executeRaw`UPDATE "PurchaseOrderLine" SET "quantity"=2.5,"unitCost"=1.2,"invoiceUnit"='PACKAGE',
+    "stockUnitsPerInvoiceUnit"=1000,"printedMeasureUnit"='KG',"stockMeasureUnit"='GR' WHERE "orderId"='pos'`;
+  const orders=await actualHandlers('../src/routes/purchase-order-posting-guard.js',f.db,{applyPackStockCorrectionInTransaction,assertMeasuredPurchasePosting});
+  const docs=await actualHandlers('../src/routes/commerce-invoice-draft-approval.js',f.db);
+  const oldApproval=await invoke(docs['POST /purchases/:documentId/approve'],{documentId:'d-pos'});
+  assert.equal(oldApproval.failure?.code,'INVOICE_AWAITING_OWNER_POSTING');
+  const review=await invoke(orders['PATCH /:orderId'],{orderId:'pos'},{status:'FINAL'});
+  assert.ifError(review.failure);
+  assert.equal(review.result.awaitingInvoice,true);
+  const posted=await invoke(orders['PATCH /:orderId'],{orderId:'pos'},{status:'INVOICED'});
+  assert.ifError(posted.failure);
+  assert.equal(posted.result.packStockCorrection.correctedProducts,0);
+  const [printed]=await f.db.$queryRaw`SELECT "quantity","printedMeasureUnit","unitCost" FROM "PurchaseOrderLine" WHERE "orderId"='pos'`;
+  assert.deepEqual([Number(printed.quantity),printed.printedMeasureUnit,Number(printed.unitCost)],[2.5,'KG',1.2]);
+  const [base]=await f.db.$queryRaw`SELECT "quantity","unit","unitCost","grossAmount" FROM "PurchaseDocumentLine" WHERE "purchaseDocumentId"='pos'`;
+  assert.deepEqual([Number(base.quantity),base.unit,Number(base.unitCost),Number(base.grossAmount)],[2500,'GR',0.0012,3.39]);
+  const movements=await f.db.$queryRaw`SELECT "movementType","quantity","unitCost" FROM "StockMovement" ORDER BY "id"`;
+  assert.deepEqual(movements.map(m=>[m.movementType,Number(m.quantity),Number(m.unitCost)]),[['PURCHASE',2500,0.0012]]);
+  const stocks=await f.db.$queryRaw`SELECT "storeId","currentStock" FROM "StoreProduct" ORDER BY "storeId"`;
+  assert.deepEqual(stocks.map(s=>[s.storeId,Number(s.currentStock)]),[['control',20],['s',2510]]);
+ }finally{await f.close()}
 });
 
 test('native mismatched inbound blocks new POS headers before payment and active duplicate drafts block stock before reconciliation', {skip:!isolatedInvoiceDb()},async()=>{

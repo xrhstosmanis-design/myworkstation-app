@@ -342,7 +342,7 @@ router.patch("/:orderId",async(req,res,next)=>{
               throw Object.assign(new Error("Έλεγξε τα τεμάχια ανά συσκευασία του πιστωτικού."),{status:409});
             const stockQuantity=n(line.quantity)*stockUnits;
             const unitCost=n(line.unitCost)/stockUnits;
-            await tx.$executeRaw`INSERT INTO "PurchaseDocumentLine" ("id","purchaseDocumentId","productId","supplierItemCode","description","quantity","unit","unitCost","netAmount","vatRate","vatAmount","grossAmount") VALUES (${id()},${credit.id},${line.productId},${line.supplierCode||null},${line.description},${line.printedMeasureUnit?n(line.quantity):stockQuantity},${line.printedMeasureUnit||'PIECE'},${line.printedMeasureUnit?n(line.unitCost):unitCost},${n(line.netAmount)+n(line.exciseTotal)},${n(line.vatRate)},${n(line.vatAmount)},${n(line.grossAmount)})`;
+            await tx.$executeRaw`INSERT INTO "PurchaseDocumentLine" ("id","purchaseDocumentId","productId","supplierItemCode","description","quantity","unit","unitCost","netAmount","vatRate","vatAmount","grossAmount") VALUES (${id()},${credit.id},${line.productId},${line.supplierCode||null},${line.description},${stockQuantity},${line.stockMeasureUnit||'PIECE'},${unitCost},${n(line.netAmount)+n(line.exciseTotal)},${n(line.vatRate)},${n(line.vatAmount)},${n(line.grossAmount)})`;
             if(line.trackStock){
               await tx.$executeRaw`INSERT INTO "StoreProduct" ("id","storeId","productId","currentStock") VALUES (${id()},${found.storeId},${line.productId},${-stockQuantity}) ON CONFLICT ("storeId","productId") DO UPDATE SET "currentStock"="StoreProduct"."currentStock"+${-stockQuantity},"updatedAt"=NOW()`;
               await tx.$executeRaw`INSERT INTO "StockMovement" ("id","storeId","productId","movementType","quantity","unitCost","sourceType","sourceId","note","createdByUserId") VALUES (${id()},${found.storeId},${line.productId},'SUPPLIER_RETURN',${-stockQuantity},${unitCost},'CREDIT_NOTE_APPROVAL',${credit.id},${`Πιστωτικό προμηθευτή ${effectiveInvoiceNumber||credit.id}`},${req.user.tokenType==="STORE_OPERATOR"?null:req.user.id})`;
@@ -366,9 +366,11 @@ router.patch("/:orderId",async(req,res,next)=>{
           VALUES (${purchaseDocumentId},${companyId},${found.storeId},${effectiveSupplierId},'INVOICE',${effectiveInvoiceNumber},NOW(),${totalNet},${totalVat},${totalGross},'PURCHASE_ORDER','APPROVED',${req.user.tokenType==="STORE_OPERATOR"?null:req.user.id})`;
 
         for(const row of lines){
+          // Posted document rows feed inventory prices. Keep the printed values on the order line.
+          const measuredFactor=row.stockMeasureUnit?n(row.stockUnitsPerInvoiceUnit):1;
           await tx.$executeRaw`
             INSERT INTO "PurchaseDocumentLine" ("id","purchaseDocumentId","productId","description","quantity","unit","unitCost","netAmount","vatRate","vatAmount","grossAmount")
-            VALUES (${id()},${purchaseDocumentId},${row.productId},${row.description},${n(row.quantity)},${row.printedMeasureUnit||'PIECE'},${n(row.unitCost)},${n(row.netAmount)+n(row.exciseTotal)},${n(row.vatRate)},${n(row.vatAmount)},${n(row.grossAmount)})`;
+            VALUES (${id()},${purchaseDocumentId},${row.productId},${row.description},${n(row.quantity)*measuredFactor},${row.stockMeasureUnit||'PIECE'},${n(row.unitCost)/measuredFactor},${n(row.netAmount)+n(row.exciseTotal)},${n(row.vatRate)},${n(row.vatAmount)},${n(row.grossAmount)})`;
         }
 
         await recordSupplierPurchaseChanges(tx,{companyId,storeId:found.storeId,actorId:req.user.id||req.user.operatorId,supplierId:effectiveSupplierId,documentId:purchaseDocumentId});
@@ -388,8 +390,8 @@ router.patch("/:orderId",async(req,res,next)=>{
           const invoiceQuantity=n(row.quantity);
           current.quantity+=invoiceQuantity*stockUnits;
           if(!excludedStockLineIds.has(row.id)){
-            // The pack correction posts only the difference from invoice units.
-            current.stockQuantity+=invoiceQuantity;
+            // Measured stock is posted directly. The legacy correction handles only package deltas.
+            current.stockQuantity+=row.stockMeasureUnit?invoiceQuantity*stockUnits:invoiceQuantity;
             current.stockNet+=n(row.netAmount);
             current.stockExcise+=n(row.exciseTotal);
           }
@@ -481,7 +483,7 @@ router.patch("/:orderId",async(req,res,next)=>{
             const [supplier]=await tx.$queryRaw`SELECT "name" FROM "Supplier" WHERE "id"=${effectiveSupplierId} AND "companyId"=${companyId}`;
             const excludedLines=lines.filter(line=>excludedStockLineIds.has(line.id)).map(line=>({
               code:line.supplierCode||line.productId,description:line.description,
-              quantity:n(line.quantity),unit:line.invoiceUnit==="PACKAGE"?"ΚΙΒ":"ΤΜΧ"
+              quantity:n(line.quantity),unit:line.printedMeasureUnit||(line.invoiceUnit==="PACKAGE"?"ΚΙΒ":"ΤΜΧ")
             }));
             const payload={
               orderId:found.id,invoiceNumber:effectiveInvoiceNumber,storeName:store?.name||found.storeId,
