@@ -5,23 +5,28 @@ import { companyModuleState, effectiveModuleEnabled } from "../middleware/module
 import { liveStaff, requireStaffGrant } from "../services/backoffice-staff-access.js";
 import { assertLifecycleMutation, readLifecycleGeneration } from "../services/store-lifecycle-generation.js";
 import { centralPromotionCapability, centralPromotionError, publishCentralPromotion } from "../services/central-store-promotions.js";
+import { planCentralPromotionWorkbook, readCentralPromotionWorkbook } from "../services/central-promotion-workbook.js";
 import { createScopedPromotionBatch, prepareScopedPromotions } from "./price-catalog-promotion-guard.js";
 
 const router = Router();
 const id = z.string().min(1).max(200);
-const request = z.object({
-  sourceStoreId: id,
-  productIds: z.array(id).min(1).max(200),
+const targetFields = {
   storeIds: z.array(id).max(200),
   allStores: z.boolean(),
   generations: z.record(z.string().regex(/^(0|[1-9][0-9]{0,18})$/)),
   validFrom: z.string().datetime({ offset: true }),
   validUntil: z.string().datetime({ offset: true }),
+};
+const validDates = offer => new Date(offer.validUntil) > new Date(offer.validFrom);
+const request = z.object({
+  ...targetFields,
+  sourceStoreId: id,
+  productIds: z.array(id).min(1).max(200),
   offerMode: z.enum(["DISCOUNT_PERCENT", "DISCOUNT_AMOUNT"]),
   discountPercent: z.number().min(0.01).max(100).optional(),
   discountAmount: z.number().min(0.01).max(999999).optional(),
 }).strict().refine(offer => offer.offerMode === "DISCOUNT_PERCENT" ? offer.discountPercent != null : offer.discountAmount != null)
-  .refine(offer => new Date(offer.validUntil) > new Date(offer.validFrom));
+  .refine(validDates);
 
 router.use((req, res, next) => {
   const user = req.user;
@@ -159,5 +164,72 @@ router.post("/", async (req, res, next) => {
     next(error);
   }
 });
+
+const workbookFields = {
+  ...targetFields,
+  base64: z.string().min(1).max(1398104),
+};
+
+function workbookEndpoint(commit) {
+  const shape = commit ? { ...workbookFields, snapshot: z.string().regex(/^[a-f0-9]{64}$/) } : workbookFields;
+  const schema = z.object(shape).strict().refine(validDates);
+  return async (req, res, next) => {
+    try {
+      const offer = schema.parse(req.body);
+      const rows = readCentralPromotionWorkbook(offer.base64);
+      if (commit) {
+        const available = await listStores(prisma, req.user);
+        if (!available.length) throw centralPromotionError("Δεν υπάρχει κατάστημα με δικαίωμα δημοσίευσης.", 403);
+        await prepareScopedPromotions();
+      }
+      const result = await prisma.$transaction(async tx => {
+        const allowed = await listStores(tx, req.user);
+        const stores = (offer.allStores ? allowed : allowed.filter(store => offer.storeIds.includes(store.id)))
+          .sort((a, b) => a.id.localeCompare(b.id));
+        if (!stores.length || (!offer.allStores && stores.length !== new Set(offer.storeIds).size)) {
+          throw centralPromotionError("Επίλεξε καταστήματα στα οποία έχεις δικαίωμα δημοσίευσης.", 403);
+        }
+        if (stores.length * rows.length > 10000) {
+          throw centralPromotionError("Η εισαγωγή ξεπερνά τους 10.000 συνδυασμούς γραμμής και καταστήματος.");
+        }
+        if (commit) {
+          for (const store of stores) await requireStore(tx, req.user, store, offer.generations[store.id]);
+        }
+        const matches = await tx.$queryRaw`
+          SELECT sp."storeId", b."barcode", p."id", p."name", COALESCE(sp."salePrice",p."salePrice") AS "retail"
+          FROM "StoreProduct" sp
+          JOIN "Store" s ON s."id"=sp."storeId"
+          JOIN "Product" p ON p."id"=sp."productId" AND p."companyId"=s."companyId" AND p."active"
+          JOIN "ProductBarcode" b ON b."productId"=p."id"
+          WHERE sp."active" AND sp."storeId"=ANY(${stores.map(store => store.id)}::text[])
+            AND b."barcode"=ANY(${rows.map(row => row.barcode)}::text[])
+          ORDER BY sp."storeId", b."barcode", p."id"
+          FOR SHARE OF sp,p,b`;
+        const dates = { validFrom: offer.validFrom, validUntil: offer.validUntil };
+        const { preview, companies } = planCentralPromotionWorkbook(rows, stores, matches, dates);
+        if (!commit) return preview;
+        if (preview.snapshot !== offer.snapshot || preview.problems.length || !preview.ready) {
+          throw centralPromotionError("Η προεπισκόπηση άλλαξε ή έχει εκκρεμότητες. Έλεγξε ξανά το Excel.", 409);
+        }
+        const generations = Object.fromEntries(stores.map(store => [store.id, offer.generations[store.id]]));
+        await tx.$queryRaw`SELECT set_config('mws.lifecycle_generations',${JSON.stringify(generations)},true)`;
+        for (const companyId of [...companies.keys()].sort()) {
+          await createScopedPromotionBatch({ ...req.user, companyId }, companies.get(companyId), tx, { allowSameProductBundles: true });
+        }
+        return { published: preview.ready, storeCount: new Set(preview.items.filter(item => item.status === "READY").map(item => item.storeId)).size };
+      }, { timeout: 30000 });
+      res.status(commit ? 201 : 200).json(result);
+    } catch (error) {
+      if (error instanceof z.ZodError) return res.status(400).json({ error: "Έλεγξε το Excel, τις ημερομηνίες και τα καταστήματα." });
+      if (error.code === "PROMOTION_STORE_OVERLAP") {
+        return res.status(409).json({ error: "Υπάρχει προσφορά που επικαλύπτεται. Δεν δημοσιεύτηκαν γραμμές του Excel." });
+      }
+      next(error);
+    }
+  };
+}
+
+router.post("/workbook/preview", workbookEndpoint(false));
+router.post("/workbook/publish", workbookEndpoint(true));
 
 export default router;

@@ -3,7 +3,7 @@ import { storeAmountOfferPrice, storePercentageOfferPrice } from "../bundle-prom
 export function centralPromotionRequest(method, url) {
   const path = String(url || "").split("?")[0];
   return (method === "GET" && ["/api/central-promotions/stores", "/api/central-promotions/products"].includes(path))
-    || (method === "POST" && path === "/api/central-promotions");
+    || (method === "POST" && ["/api/central-promotions", "/api/central-promotions/workbook/preview", "/api/central-promotions/workbook/publish"].includes(path));
 }
 
 export const centralPromotionCapability = "promotions.publish";
