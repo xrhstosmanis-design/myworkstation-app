@@ -40,7 +40,18 @@ async function load(tx,actor,orderId,{storeId,supplierId}){
  if(!source||source.storeId!==storeId||source.purchaseOrderId!==orderId||source.sourceType!=="POS_OCR_DRAFT"||source.status!=="DRAFT")throw fail("Το αρχικό πρόχειρο δεν συμφωνεί με τη σύνδεση της αγοράς. Δεν έγινε αλλαγή.");
  if(documents.length!==(posted?2:1)||posted&&(!projection||projection.storeId!==storeId||projection.sourceType!=="PURCHASE_ORDER"||projection.status!=="APPROVED"))throw fail("Οι συνδεδεμένες εγγραφές δεν συμφωνούν με την κατάσταση της αγοράς. Δεν έγινε αλλαγή.");
  if(documents.some(d=>d.supplierId!==order.supplierId))throw fail("Ο προμηθευτής διαφέρει μεταξύ της αγοράς και συνδεδεμένου παραστατικού. Δεν έγινε αλλαγή.");
- if(documents.some(d=>d.documentType!=="INVOICE"||number(d.documentNumber)!==number(order.invoiceNumber)))throw fail("Ο τύπος ή ο αριθμός συνδεδεμένου παραστατικού διαφέρει από την αγορά. Δεν έγινε αλλαγή.");
+ const creditDraft=source.documentType==="CREDIT_NOTE"&&!posted&&actor.tokenType!=="STORE_OPERATOR"
+  &&documents.every(d=>!d.paymentTransactionId);
+ if(documents.some(d=>d.documentType!==(creditDraft?"CREDIT_NOTE":"INVOICE")))throw fail("Ο τύπος του συνδεδεμένου παραστατικού δεν υποστηρίζεται για αυτή τη διόρθωση. Δεν έγινε αλλαγή.");
+ if(!number(order.invoiceNumber)||documents.some(d=>number(d.documentNumber)!==number(order.invoiceNumber)))throw fail("Ο αριθμός συνδεδεμένου παραστατικού διαφέρει από την αγορά. Δεν έγινε αλλαγή.");
+ if(creditDraft){
+  const origins=await raw(tx,`SELECT "issuerVat" FROM "MyDataInboundDocument"
+   WHERE "companyId"=$1 AND "storeId"=$2 AND "invoiceType" IN ('5.1','5.2')
+   AND "rawPayload"->>'mydataDraftOrderId'=$3 AND "rawPayload"->>'mydataDraftDocumentId'=$4
+   LIMIT 2 FOR SHARE`,companyId,storeId,orderId,source.id);
+  if(origins.length!==1||String(origins[0].issuerVat||"").replace(/\D/g,"")!==String(target.taxId).trim())
+   throw fail("Το ΑΦΜ του προμηθευτή πρέπει να συμφωνεί με τον εκδότη του συνδεδεμένου πιστωτικού myDATA.");
+ }
  if(documents.some(d=>!(Number(d.totalGross)>0)))throw fail("Συνδεδεμένο παραστατικό δεν έχει θετικό συνολικό ποσό. Δεν έγινε αλλαγή.");
  const ids=documents.map(d=>d.id);
  if(await exists(tx,'SupplierPaymentAllocation')){

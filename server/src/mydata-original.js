@@ -445,11 +445,11 @@ async function attachReviewDraft(tx,row,companyId,storeId,inboxId,userId,enabled
   const common=await attachInboundToExistingDraft(tx,{companyId,storeId,inboxId},userId,{reviewOnly:Boolean(xmlProvider)});
   if(common){
     if(common.ok && job?.id && ["RECEIVED","IN_REVIEW"].includes(inbox[0].status)
-      && /^(?:1\.[1-6]|2\.[1-4])$/.test(String(row.invoiceType||"")) && (!row.currency||row.currency==="EUR") && Number(row.totalGross)>0){
+      && /^(?:1\.[1-6]|2\.[1-4]|5\.[12])$/.test(String(row.invoiceType||"")) && (!row.currency||row.currency==="EUR") && Number(row.totalGross)>0){
       const drafts=await tx.$queryRaw`SELECT o."id",o."supplierId" FROM "PurchaseOrder" o
         JOIN "PurchaseDocument" d ON d."id"=o."sourceDocumentId" AND d."companyId"=o."companyId" AND d."storeId"=o."storeId"
         WHERE o."id"=${common.purchaseOrderId} AND d."id"=${common.documentId} AND o."companyId"=${companyId} AND o."storeId"=${storeId}
-          AND o."status"='NEW' AND d."status"='DRAFT' AND d."documentType"='INVOICE'
+          AND o."status"='NEW' AND d."status"='DRAFT' AND d."documentType"=${/^5\.[12]$/.test(String(row.invoiceType))?"CREDIT_NOTE":"INVOICE"}
           AND NOT EXISTS (SELECT 1 FROM "PurchaseOrderLine" l WHERE l."orderId"=o."id")
           AND NOT EXISTS (SELECT 1 FROM "PurchaseDocumentLine" l WHERE l."purchaseDocumentId"=d."id") FOR UPDATE OF o,d`;
       const draft=drafts[0];
@@ -506,11 +506,11 @@ export async function prefillStoredMyDataDraft(db,{companyId,storeId,orderId,act
         AND d."companyId"=o."companyId" AND d."storeId"=o."storeId"
       JOIN "DocumentAttachment" a ON a."id"=i."attachmentId" AND a."companyId"=m."companyId" AND a."storeId"=m."storeId"
       WHERE m."companyId"=${companyId} AND m."storeId"=${storeId} AND o."id"=${orderId} AND i."status"='IN_REVIEW'
-        AND o."status"='NEW' AND o."sourceType"='POS_OCR_DRAFT' AND d."status"='DRAFT' AND d."documentType"='INVOICE'
+        AND o."status"='NEW' AND o."sourceType"='POS_OCR_DRAFT' AND d."status"='DRAFT' AND d."documentType"=CASE WHEN m."invoiceType" IN ('5.1','5.2') THEN 'CREDIT_NOTE' ELSE 'INVOICE' END
         AND COALESCE(to_jsonb(o)->>'reopenVersion','0')='0'
       LIMIT 2 FOR UPDATE OF m,i,o,d`;
     const row=sources[0];
-    if(sources.length!==1||!/^(?:1\.[1-6]|2\.[1-4])$/.test(String(row.invoiceType||""))||
+    if(sources.length!==1||!/^(?:1\.[1-6]|2\.[1-4]|5\.[12])$/.test(String(row.invoiceType||""))||
       (row.currency&&row.currency!=="EUR")||!(Number(row.totalGross)>0)){
       throw error("Δεν βρέθηκε μοναδικό ανοιχτό πρόχειρο τιμολογίου myDATA με συνημμένο πρωτότυπο.",409);
     }
@@ -561,9 +561,14 @@ async function prefillReviewDraft(tx,row,job,companyId,storeId,orderId,supplierI
     && vatRates.has(line.vatCategory)
     && (line.vatCategory !== 7 || line.vatAmount === 0));
   const cents = amount => Math.round(Number(amount) * 100);
-  const sumsMatch = ["netValue", "vatAmount"].every((key, index) =>
-    lines.reduce((sum, line) => sum + cents(line[key]), 0) === cents(index ? row.totalVat : row.totalNet));
-  if (prepared && sumsMatch && cents(row.totalNet) + cents(row.totalVat) === cents(row.totalGross)) {
+  const netCents = lines.reduce((sum, line) => sum + cents(line.netValue), 0);
+  const vatCents = lines.reduce((sum, line) => sum + cents(line.vatAmount), 0);
+  const creditTolerance = /^5\.[12]$/.test(String(source.invoiceType)) ? 5 : 0;
+  const sumsMatch = Math.abs(netCents - cents(row.totalNet)) <= creditTolerance
+    && Math.abs(vatCents - cents(row.totalVat)) <= creditTolerance
+    && Math.abs(netCents + vatCents - cents(row.totalGross)) <= creditTolerance
+    && Math.abs(cents(row.totalNet) + cents(row.totalVat) - cents(row.totalGross)) <= creditTolerance;
+  if (prepared && sumsMatch) {
     const attachments=await tx.$queryRaw`SELECT a."id",a."checksum" FROM "DocumentAttachment" a JOIN "DocumentInbox" i
       ON i."attachmentId"=a."id" AND i."companyId"=a."companyId" AND i."storeId"=a."storeId"
       WHERE i."id"=${row.inboxId} AND i."companyId"=${companyId} AND i."storeId"=${storeId}`;

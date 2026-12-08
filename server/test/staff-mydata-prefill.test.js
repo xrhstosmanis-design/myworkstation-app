@@ -46,7 +46,7 @@ async function fixture({sources=[row],canFill=true,allowed=true}={}){
       assert.equal(db,tx);assert.equal(company,'company');assert.equal(store,'store');trace.push('lock');
     },
     prefillReviewDraft:async(db,source,job,company,store,order,supplier)=>{
-      assert.equal(db,tx);assert.equal(source,row);assert.equal(job,undefined);
+      assert.equal(db,tx);assert.equal(source,sources[0]);assert.equal(job,undefined);
       assert.deepEqual([company,store,order,supplier],['company','store','order','supplier']);
       trace.push('prefill');return canFill;
     }
@@ -82,4 +82,13 @@ test('delegated route reaches the stored-only writer and needs a distinct capabi
   assert.equal(validStaffCapabilities(['invoices.mydata-prefill']),false);
   assert.equal(validStaffCapabilities(['invoices.read','invoices.edit','invoices.mydata-prefill']),true);
   assert.match(route,/tx=>requireStaffAction\(tx,req,storeId,"invoices.mydata-prefill"\)/);
+});
+
+test('stored myDATA uses the same scoped draft writer for 5.1 and 5.2 credits',async()=>{
+  for(const invoiceType of ['5.1','5.2']){
+    const outcome=await fixture({sources:[{...row,invoiceType}]});
+    assert.equal(outcome.result.lineCount,2);
+    assert.deepEqual(outcome.trace,['grant','lock','source','job','prefill','count','audit']);
+  }
+  assert.match(source,/THEN 'CREDIT_NOTE' ELSE 'INVOICE'/);
 });
