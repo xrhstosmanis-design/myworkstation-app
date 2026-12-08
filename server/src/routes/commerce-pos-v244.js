@@ -608,7 +608,7 @@ router.post("/ai-reader/fast-header",requireCompanyModule("AI_READER"),async(req
     const mimeType=String(req.body?.mimeType||"image/jpeg");
     const dataUrl=String(req.body?.dataUrl||"");
     if(!storeId||!dataUrl)return res.status(400).json({error:"Δεν βρέθηκε το αρχείο του τιμολογίου."});
-    const store=await prisma.store.findFirst({where:{id:storeId,companyId:req.user.companyId},select:{id:true}});
+    const store=await prisma.store.findFirst({where:{id:storeId,companyId:req.user.companyId},select:{id:true,company:{select:{taxId:true}}}});
     if(!store)return res.status(404).json({error:"Δεν βρέθηκε το κατάστημα."});
     if(req.user?.tokenType==="STORE_OPERATOR"&&String(req.user.storeId)!==storeId)return res.status(403).json({error:"Δεν έχεις πρόσβαση σε αυτό το κατάστημα."});
     return await withInvoiceWalletScope({companyId:req.user.companyId,storeId,activity:walletActivityFromRequest(req,{storeId,purpose:"PAYMENT_HEADER_READ"})},async()=>{
@@ -672,23 +672,24 @@ router.post("/ai-reader/fast-header",requireCompanyModule("AI_READER"),async(req
       // page subtotal. A positive total may use one later Azure metadata rescue.
       needsAzureMetadata=Number.isFinite(fullTotal)&&fullTotal>0&&!complete;
     }
-    let azureHeaderFallback=null,azureRawText="",azureCandidateProductLines=[],recipientVat="",azureSupplierVat="";
+    let azureHeaderFallback=null,azureRawText="",azureCandidateProductLines=[],recipientVat=store.company?.taxId||"",azureSupplierVat="";
     // Page arithmetic cannot establish a whole-document PDF amount.
     // Keep the existing known-one-page rule for every Azure amount reuse.
     let azureCanVerifyDocumentTotal=!isPdf;
     if((!pdfHeaderPriority||needsAzureMetadata)&&process.env.AZURE_DOCUMENT_INTELLIGENCE_ENDPOINT&&process.env.AZURE_DOCUMENT_INTELLIGENCE_KEY){
       try{
         const parsed=normalizeAzure(await timing.measure("azure_header",()=>callAzure({contentData:dataUrl,mimeType,timeoutMs:FAST_AZURE_HEADER_TIMEOUT_MS,timing})),{includeRecipientVat:true});
-        recipientVat=parsed.recipientVat;
+        recipientVat=recipientVat||parsed.recipientVat;
         azureSupplierVat=parsed.supplier?.taxId;
         azureCanVerifyDocumentTotal=!isPdf||(!pdfHeaderPriority&&parsed.azurePageCount===1);
         azureRawText=String(parsed.rawText||"");
         azureCandidateProductLines=Array.isArray(parsed.productLines)?parsed.productLines:[];
         const supplier=await timing.measure("azure_supplier_match",()=>azureSupplierMatch(req.user.companyId,parsed.supplier));
         const balancedPayable=recoverBalancedInvoicePayable(azureRawText);
-        const azureTotalGross=round2(recoverVatSummaryInvoiceTotal(azureRawText)||balancedPayable||parsed.totalGross||0);
+        const verifiedPageTotal=recoverVatSummaryInvoiceTotal(azureRawText)||balancedPayable;
+        const azureTotalGross=round2(verifiedPageTotal||parsed.totalGross||0);
         const azureProductLines=reconciledFastProductLines(parsed.productLines,azureTotalGross);
-        const azureHeader={confidence:Number(parsed.aiConfidence||0),supplierId:supplier?.id||"",supplierName:supplier?.name||parsed.supplier?.name||"",supplierTaxId:supplier?.taxId||parsed.supplier?.taxId||"",documentNumber:/\d/.test(String(parsed.documentNumber||""))?String(parsed.documentNumber):"",documentDate:/^\d{4}-\d{2}-\d{2}$/.test(String(parsed.documentDate||""))?String(parsed.documentDate):"",totalGross:azureTotalGross,totalGrossVerified:!isPdf&&balancedPayable>0&&round2(balancedPayable)===azureTotalGross,documentType:parsed.documentType==="CREDIT_NOTE"||/ΠΙΣΤΩΤΙΚ|CREDIT\s*NOTE/i.test(azureRawText)?"CREDIT_NOTE":"INVOICE",provider:"AZURE_DOCUMENT_INTELLIGENCE",productLines:azureProductLines};
+        const azureHeader={confidence:Number(parsed.aiConfidence||0),supplierId:supplier?.id||"",supplierName:supplier?.name||parsed.supplier?.name||"",supplierTaxId:supplier?.taxId||parsed.supplier?.taxId||"",documentNumber:/\d/.test(String(parsed.documentNumber||""))?String(parsed.documentNumber):"",documentDate:/^\d{4}-\d{2}-\d{2}$/.test(String(parsed.documentDate||""))?String(parsed.documentDate):"",totalGross:azureTotalGross,totalGrossVerified:!isPdf&&verifiedPageTotal>0&&round2(verifiedPageTotal)===azureTotalGross,documentType:parsed.documentType==="CREDIT_NOTE"||/ΠΙΣΤΩΤΙΚ|CREDIT\s*NOTE/i.test(azureRawText)?"CREDIT_NOTE":"INVOICE",provider:"AZURE_DOCUMENT_INTELLIGENCE",productLines:azureProductLines};
         const azureHasUsefulHeader=Boolean(azureHeader.supplierId||cleanTaxId(azureHeader.supplierTaxId)||norm(azureHeader.supplierName).length>=4||azureHeader.documentNumber||azureHeader.documentDate||azureHeader.totalGross>0);
         // Payment-header readiness does not require the product table, which
         // remains the existing durable background reader's responsibility.
@@ -751,7 +752,7 @@ router.post("/ai-reader/fast-header",requireCompanyModule("AI_READER"),async(req
       documentDate,
       documentType:parsed.documentType==="CREDIT_NOTE"||azureHeaderFallback?.documentType==="CREDIT_NOTE"?"CREDIT_NOTE":"INVOICE",
       totalGross:totalGross>0?totalGross:0,
-      totalGrossVerified:!isPdf&&verifiedPayableTotal>0&&round2(verifiedPayableTotal)===totalGross,
+      totalGrossVerified:!isPdf&&(verifiedVatSummaryTotal>0||verifiedPayableTotal>0)&&round2(verifiedVatSummaryTotal||verifiedPayableTotal)===totalGross,
       productLines
     },recipientVat,parsed.supplierTaxId||azureSupplierVat));
   });

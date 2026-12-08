@@ -29,3 +29,15 @@ test("name-only and incomplete VAT headers do not invent a conflict",()=>{
   assert.equal(conflict([{supplierTaxId:"9992116"},{supplierName:"Issuer"}]),false);
   assert.equal(conflict([{supplierTaxId:issuer.taxId},null]),false);
 });
+
+test("uses a known issuer from the matching invoice page while rejecting the buyer",async()=>{
+  const {hasUnresolvedFastRecipientVat}=await import("../../client/src/lib/invoice-fast-supplier-match.js");
+  const document={documentNumber:"16994",documentDate:"2026-12-07"};
+  const issuerPage={...document,supplierTaxId:issuer.taxId};
+  const buyerPage={...document,supplierVatNeedsReview:true};
+  assert.equal(hasUnresolvedFastRecipientVat([buyerPage,issuerPage],suppliers),false);
+  assert.equal(knownSupplierFromFastHeaders([buyerPage,issuerPage],suppliers),issuer);
+  assert.equal(hasUnresolvedFastRecipientVat([buyerPage],suppliers),true);
+  assert.equal(hasUnresolvedFastRecipientVat([buyerPage,{...issuerPage,documentNumber:"16995"}],suppliers),true);
+  assert.equal(hasUnresolvedFastRecipientVat([buyerPage,{...issuerPage,supplierTaxId:"123456789"}],suppliers),true);
+});

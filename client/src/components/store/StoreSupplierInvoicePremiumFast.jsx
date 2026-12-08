@@ -12,7 +12,7 @@ import useMobileDocumentPhotos from "./useMobileDocumentPhotos.js";
 import MobileDocumentPhotosQr from "./MobileDocumentPhotosQr.jsx";
 import {mergeFastInvoiceHeaders} from "../../lib/invoice-fast-header-merge.js";
 import {fastInvoiceHeaderRequest} from "../../lib/invoice-fast-header-request.js";
-import {hasConflictingFastSuppliers,knownSupplierFromFastHeaders} from "../../lib/invoice-fast-supplier-match.js";
+import {hasConflictingFastSuppliers,hasUnresolvedFastRecipientVat,knownSupplierFromFastHeaders} from "../../lib/invoice-fast-supplier-match.js";
 import {prepareDocumentFile} from "../../lib/document-image-quality.js";
 import InvoiceQrCamera from "./InvoiceQrCamera.jsx";
 import InvoiceQrScanner from "./InvoiceQrScanner.jsx";
@@ -133,7 +133,7 @@ export default function StoreSupplierInvoicePremiumFast({api,store,suppliers=[],
         ?processedPages.map(page=>page.fastHeader).filter(Boolean):undefined;
       const {supplierHeader:supplierMeta,documentHeader:documentMeta,totalHeader:totalMeta,totalNeedsReview,documentNumberNeedsReview,confidence}=mergeFastInvoiceHeaders(headerResults,{imageHeaders});
       const supplierConflict=Boolean(imageHeaders&&hasConflictingFastSuppliers(imageHeaders,supplierOptions));
-      const recipientVatConflict=processedPages.some(page=>page.fastHeader?.supplierVatNeedsReview===true);
+      const recipientVatConflict=hasUnresolvedFastRecipientVat(processedPages.map(page=>page.fastHeader),supplierOptions);
       const supplierReview=supplierConflict||recipientVatConflict;
       const knownSupplier=supplierReview?null:knownSupplierFromFastHeaders(imageHeaders||headerResults,supplierOptions);
       setSupplierNeedsReview(supplierReview);
@@ -170,7 +170,7 @@ export default function StoreSupplierInvoicePremiumFast({api,store,suppliers=[],
     if(!manualAmount.current)setAmount("");
     if(!manualSupplier.current)setSupplierId("");
     setSupplierCandidate({name:"",taxId:""});
-    setSupplierNeedsReview(next.some(page=>page.fastHeader?.supplierVatNeedsReview===true)||hasConflictingFastSuppliers(next.map(page=>page.fastHeader),supplierOptions));
+    setSupplierNeedsReview(hasUnresolvedFastRecipientVat(next.map(page=>page.fastHeader),supplierOptions)||hasConflictingFastSuppliers(next.map(page=>page.fastHeader),supplierOptions));
   }const foundCredit=next.some(page=>page.fastDocumentType==="CREDIT_NOTE");setCreditDetected(foundCredit);if(foundCredit)setDocumentType("CREDIT_NOTE");else if(creditDetected)setDocumentType("");if(!next.length){setSupplierNeedsReview(false);setSupplierId("");setAmount("");setDocumentNumber("");setDocumentDate("");setDocumentType("");setMode("");setStatus("Επίλεξε έως 5 αρχεία του ίδιου τιμολογίου (εικόνες ή PDF).")}else setStatus("Η λίστα αρχείων άλλαξε. Έλεγξε τα 4 βασικά στοιχεία με τα εναπομείναντα πρωτότυπα.")};
   const movePage=(index,direction)=>{if(busy||reading)return;const target=index+direction;if(target<0||target>=pages.length)return;const next=[...pages];[next[index],next[target]]=[next[target],next[index]];setPages(next)};
   const saveNewSupplier=async()=>{
