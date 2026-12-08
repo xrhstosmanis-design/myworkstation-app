@@ -23,12 +23,11 @@ class DumpError(RuntimeError):
 
 
 def upload(uri, options, run_id):
-    dump_env = dict(os.environ, PGDATABASE=os.environ["DATABASE_URL"])
     aws_env = dict(os.environ, AWS_RETRY_MODE="standard", AWS_MAX_ATTEMPTS="8")
     dump = subprocess.Popen(
-        ["pg_dump", "--format=custom", "--compress=6", "--no-owner", "--no-privileges"],
+        ["pg_dump", "--format=custom", "--compress=6", "--no-owner", "--no-privileges",
+         "--dbname", os.environ["DATABASE_URL"]],
         stdout=subprocess.PIPE,
-        env=dump_env,
     )
     try:
         # Keep the upload open until pg_dump reports success. A partial dump must
@@ -42,6 +41,10 @@ def upload(uri, options, run_id):
             def check_dump():
                 if dump.wait() != 0:
                     writer.terminate()
+                    try:
+                        writer.stdin.close()
+                    except BrokenPipeError:
+                        pass
                     raise DumpError("pg_dump failed")
 
             result = transfer(dump.stdout, writer.stdin, check_dump)
