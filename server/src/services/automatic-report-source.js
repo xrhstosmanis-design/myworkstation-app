@@ -48,6 +48,13 @@ export async function readAutomaticCashPreviewInTransaction(tx,{actorId,companyI
       WHERE "companyId"=${companyId} AND "storeId"=${storeId} AND "openedAt"<${period.to}
         AND ("openedAt">=${period.from} OR "closedAt">${period.from} OR "closedAt" IS NULL OR "status"<>'CLOSED')
       ORDER BY "openedAt","id" LIMIT ${sourceLimit+1}`;
+    const useShiftCoverage=scheduled&&frequency==="DAILY";
+    const historyFrom=useShiftCoverage?reportBusinessPeriod(reportDayOffset(day,-28),day,settings).from:null;
+    const shiftCoverageHistory=useShiftCoverage?await tx.$queryRaw`
+      SELECT "terminalPos","status","openedAt","closedAt"
+      FROM "CashShiftSession"
+      WHERE "companyId"=${companyId} AND "storeId"=${storeId} AND "openedAt">=${historyFrom} AND "openedAt"<${period.from}
+      ORDER BY "openedAt","id" LIMIT ${sourceLimit+1}`:[];
     const dayReadiness=[];
     const periodDays=Math.round((Date.parse(period.toDay+"T12:00:00Z")-Date.parse(period.fromDay+"T12:00:00Z"))/86400000)+1;
     for(let offset=0;offset<periodDays;offset++){
@@ -57,7 +64,7 @@ export async function readAutomaticCashPreviewInTransaction(tx,{actorId,companyI
         const opened=new Date(row.openedAt),closed=row.closedAt?new Date(row.closedAt):null;
         return !Number.isFinite(opened.getTime())||(opened<bounds.to&&(opened>=bounds.from||!closed||closed>bounds.from||row.status!=="CLOSED"));
       });
-      dayReadiness.push({day:businessDay,...dailyCashReportReadiness(dailyRows,{...settings,day:businessDay},now)});
+      dayReadiness.push({day:businessDay,...dailyCashReportReadiness(dailyRows,{...settings,day:businessDay,...(useShiftCoverage?{shiftCoverageHistory:shiftCoverageHistory.length<=sourceLimit?shiftCoverageHistory:[]}:{})},now)});
     }
     const holds=dayReadiness.flatMap(result=>result.holds.map(hold=>frequency!=="DAILY"?{...hold,day:result.day}:hold));
     if(frequency!=="DAILY"){
@@ -87,7 +94,7 @@ export async function readAutomaticCashPreviewInTransaction(tx,{actorId,companyI
     // Unknown or partial data is never a zero shortage. Only a complete ready
     // snapshot has totals; original employee amounts always remain unadjusted.
     const groups=ready?summarizeCashVariances(ownedRows.map(row=>({...row,cashChain:row.terminalPos.toUpperCase().includes(rule.deliveryTerminalPattern.toUpperCase())?"DELIVERY":"STORE"})),settings):null;
-    const sourceFingerprint=createHash("sha256").update(JSON.stringify({companyId,storeId,day,frequency,period,configuration,rule,rows})).digest("hex");
+    const sourceFingerprint=createHash("sha256").update(JSON.stringify({companyId,storeId,day,frequency,period,configuration,rule,rows,...(useShiftCoverage?{shiftCoverageHistory}:{})})).digest("hex");
     const includeDailyEvidence=frequency==="DAILY";
     const availableShifts=scheduled&&includeDailyEvidence&&rows.length<=sourceLimit
       ? ownedRows.filter(row=>row.status==="CLOSED"&&row.companyId===companyId&&row.storeId===storeId&&row.terminalPos?.trim()&&row.closedAt&&new Date(row.closedAt)>=new Date(row.openedAt)&&new Date(row.closedAt)<=now&&Number.isFinite(row.variance))

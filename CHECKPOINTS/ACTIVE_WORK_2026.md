@@ -2111,3 +2111,7 @@ ASSIGNED - feat/aade-draft-structured-preparation. [Ακριβές εύρος](C
 ## 07/12/2026 — Νο 7 · Πρόσβαση στις φωτογραφίες από την Εμπορική λειτουργία
 
 [Καταγραφή](CHANGES/2026-12-07-no7-commerce-photo-entry.md) · CI και LAB εκκρεμούν.
+
+## 08/12/2026 — Νο 7 · Πραγματικές βάρδιες στην ημερήσια αναφορά
+
+[Καταγραφή](CHANGES/2026-12-08-no7-variable-cash-shifts.md) · CI και LAB εκκρεμούν.
