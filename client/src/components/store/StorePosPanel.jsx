@@ -1,3 +1,4 @@
+import {isShelfLabelBarcode} from "../../../../shared/shelf-label-barcode.mjs";
 import StoreSupplierReturnModal from './StoreSupplierReturnModal.jsx';
 import PosNegativeMarginNotice from './PosNegativeMarginNotice.jsx';
 import PosPriceCheckerNotice from './PosPriceCheckerNotice.jsx';
@@ -55,7 +56,7 @@ import {submitPosCloseWithoutPrint} from "../../utils/pos-close-without-print.mj
 import {createPosCatalogResolver,decodeStored,storedChildren,storedCodes,storedCategoryName,productMatchesCodes,matchingStoredCodes} from "../../utils/pos-catalog-resolver.js";
 import {createPosScanCatalog,barcodeCartProduct,scannerCanFocus,usePosScannerFocus} from "../../utils/pos-scanner.js";
 import PosShelfLabelBatch from "./PosShelfLabelBatch.jsx";
-import {isValidEan13,writeEan13Label} from "../../utils/ean13-label.js";
+import {writeEan13Label} from "../../utils/ean13-label.js";
 
 const euro=value=>Number(value||0).toLocaleString("el-GR",{style:"currency",currency:"EUR"});
 const KAT_OFFLINE_SALE_QUEUE_V2=true;
@@ -410,8 +411,8 @@ const changeAmount=completedChange(paymentMethod,paidNow,transactionId,result.ta
   };
   const printLabel=async row=>{
     const options=(row.barcodeOptions||[]).map(item=>typeof item==="string"?item:item.barcode);
-    const barcode=[row.scannedBarcode,...options,...(row.barcodes||[])].find(value=>isValidEan13(String(value||"").trim()));
-    if(!barcode)return setError(`Το «${row.name}» δεν έχει έγκυρο EAN-13. Πρόσθεσέ το πρώτα στην καρτέλα Barcode.`);
+    const barcode=[row.scannedBarcode,...options,...(row.barcodes||[])].find(value=>isShelfLabelBarcode(String(value||"").trim()));
+    if(!barcode)return setError(`Το «${row.name}» δεν έχει έγκυρο barcode ετικέτας. Πρόσθεσέ το πρώτα στην καρτέλα Barcode.`);
     const popup=window.open("","_blank","width=620,height=460");
     if(!popup)return setError("Ο browser μπλόκαρε την προεπισκόπηση ετικέτας.");
     setLineMenu(null);setError("");
