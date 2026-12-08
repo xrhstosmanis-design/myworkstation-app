@@ -4,7 +4,7 @@ import {createHash} from 'node:crypto';
 import {readFileSync} from 'node:fs';
 import {spawnSync} from 'node:child_process';
 import {fileURLToPath} from 'node:url';
-import {projectPosCashPaperPriceCheckerCatalogue} from '../src/services/pos-cash-paper-price-checker-compatibility.js';
+import {projectPosCashPaperPriceCheckerCatalogue,reviewedPosCashPaperStoreTransactionColumns} from '../src/services/pos-cash-paper-price-checker-compatibility.js';
 import {selectedStoreLifecycleManifest} from '../src/services/store-lifecycle-manifest.js';
 import {posCashPaperProfile,priceCheckerNames,loadReviewedWeeklyFixture} from './helpers/pos-cash-paper-compatibility-fixture.js';
 
@@ -115,4 +115,22 @@ test('catalogue relation, ordered column, constraints, indexes and executable dr
  const missing=metadata();missing.columns.pop();await assert.rejects(projectPosCashPaperPriceCheckerCatalogue(dbFor(missing),plan(),'public'),denied);
  const incoming=metadata();incoming.constraints.push({name:'external_fk',table:'ForeignTable',schema:'foreign',kind:'f',parentSchema:'public',parentTable:'PriceCheckerFridge'});
  await assert.rejects(projectPosCashPaperPriceCheckerCatalogue(dbFor(incoming),plan(),'public'),denied);
+});
+
+test('reports-only cash paper validation permits just the reviewed nullable packaging offset',()=>{
+ const enrolled=plan();
+ const expected=enrolled.knownColumns.StoreTransaction;
+ const actual=expected.map(([name,type,notNull])=>({name,type,notNull}));
+ const offset={name:'returnablePackagingOffset',type:'numeric(12,2)',notNull:false,identity:'',generated:'',defaultExpression:null};
+ const review=(columns,profile=enrolled)=>reviewedPosCashPaperStoreTransactionColumns(profile,expected,columns);
+ assert.strictEqual(review(actual),expected);
+ assert.deepEqual(review([...actual,offset]),[...expected,[offset.name,offset.type,false]]);
+ assert.strictEqual(enrolled.knownColumns.StoreTransaction,expected);
+ for(const change of [{name:'other'},{type:'numeric(14,2)'},{notNull:true},{defaultExpression:'0'},{identity:'d'},{generated:'s'}]){
+  assert.strictEqual(review([...actual,{...offset,...change}]),expected);
+ }
+ assert.strictEqual(review([...actual,offset,{name:'anotherColumn'}]),expected);
+ assert.strictEqual(review([...actual,offset],{...enrolled,executionDisabled:false}),expected);
+ assert.strictEqual(review([...actual,offset],{...enrolled,planHash:'wrong'}),expected);
+ assert.strictEqual(review([...actual,offset],{...enrolled,id:'BASE'}),expected);
 });

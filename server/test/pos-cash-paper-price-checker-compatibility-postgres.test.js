@@ -73,12 +73,16 @@ test('native installed exact target validates real lazy tables without rewriting
   await f.db.$transaction(tx=>transitionPosCashPaperCatalogue(tx,f.manifest,()=>assert.fail('Installed target must not recreate tables')),{isolationLevel:'Serializable',timeout:60000});
   assert.deepEqual(await f.snapshot(),before,'Verification must not write rows or metadata');
  }
+ await f.db.$executeRawUnsafe('ALTER TABLE "StoreTransaction" ADD COLUMN "returnablePackagingOffset" DECIMAL(12,2)');
+ assert.equal((await ready(f.db)).guardsInstalled,true);
  await f.db.$executeRawUnsafe('UPDATE "StoreLifecycleFence" SET "generation"=17 WHERE "storeId"=\'target\'');
  const before=await f.snapshot();
  await f.db.$transaction(tx=>transitionPosCashPaperCatalogue(tx,f.manifest,()=>assert.fail('No schema writes')),{isolationLevel:'Serializable',timeout:60000});
  assert.deepEqual(await f.snapshot(),before);
  assert.ok(before.fences.some(row=>row.row.includes('"generation":17')));
  const scenarios=[
+  ['Invalid packaging offset default','ALTER TABLE "StoreTransaction" ALTER COLUMN "returnablePackagingOffset" SET DEFAULT 0',/Reviewed column catalogue changed: StoreTransaction/],
+  ['Unreviewed transaction column','ALTER TABLE "StoreTransaction" ADD COLUMN unexpected text',/Reviewed column catalogue changed: StoreTransaction/],
   ['Unknown table','CREATE TABLE "UnreviewedPriceCheckerTable"(id text)',/Unreviewed database relation/],
   ['Missing original table','DROP TABLE "PriceCheckerDevice"',/Reviewed database relation missing/],
   ['Unknown column','ALTER TABLE "PriceCheckerCatalogPrice" ADD COLUMN unexpected text',denied],

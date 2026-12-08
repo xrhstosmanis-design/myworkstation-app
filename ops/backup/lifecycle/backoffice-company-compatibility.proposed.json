@@ -45,7 +45,7 @@
     "ops/backup/lifecycle/column-review.json": "6a298105bb95bd4260fd1e38640c0c15518b6a198579a34527410c7bd7056300",
     "ops/backup/lifecycle/monthly-inventory-capture-manifest.proposed.json": "363d168d3cdaad93eb350da616a764f73ac3556b92d37d09bd47ecd453fece03",
     "ops/backup/lifecycle/monthly-inventory-capture-column-review.proposed.json": "186a879072dec4796d878477233b887fdab8f9952ea8c5a35bb44ecd46a8e931",
-    "server/src/services/store-lifecycle-executor.js": "1912e993ca09faf34aeef9e2aab7f7c69b9ef1a3fc38f2351c72f7468f53e92e",
+    "server/src/services/store-lifecycle-executor.js": "828495c1ca277ca3c65539b609e064212cb1f80465b3c5290d29b13879b2904b",
     "server/src/services/store-lifecycle-worker-ready.js": "35730d0f89545a1d5bbfcd5feec74390cc4465363e102d34bb748f6c5ace12b8",
     "server/src/services/store-lifecycle-manifest.js": "5411f41dd9fb4a6a3cab9ad71803d992c0aafceb206158a7f929ad35b7cc5c6d",
     "ops/backup/lifecycle/worker.py": "bf0613388a49faba632bcda92b80023efe1870a1b650bc2f77970d423f3e9b67",
@@ -78,7 +78,7 @@
     "server/src/services/automatic-report-event-schema.js": "3560ec998debbae9f74295536dbbc559f9aa529c171138034fb967fc054398ca",
     "ops/backup/lifecycle/automatic-report-consent-extension.proposed.json": "118d1ee7145c7e8672390da804a88fe6234eae3a701f745cd742505017ce7d23",
     "ops/backup/lifecycle/backoffice-company-current-columns.proposed.json": "918e6284cd66750215dc27b3df726b8537202e38b65db211daefbb3e9b81366f",
-    "server/src/routes/purchase-orders.js": "669b3d5bfcc94444230097015ba8fe05870b26bea43084addbac7ee809b70047",
+    "server/src/routes/purchase-orders.js": "223f1c761b768282c11d97cd4c57bd043d32c7d5595daaf9e1dc59ce7094ca01",
     "server/src/commercial-bootstrap.js": "91069d5664d0ec0f1c04c665a3340dfa1546e01dd3c4db677db51f03ca121749",
     "server/src/routes/store-table-orders.js": "a01f3bacac575dcd88935659a08e3b1a0177a6cb3da49058f804bbb81b0c4bea",
     "ops/backup/lifecycle/backoffice-company-current-defaults.proposed.json": "d05ce8f9c422f6af0fb316fef012e9b5bc8ce54e585f5b74c1f8fb81444fc36f",
@@ -107,7 +107,7 @@
     "server/src/backoffice-partner-bootstrap.js": "703a6eab6738aaf6346d7ff4f51aea94b6280dcb49b0c03001eaa9fd43d1173b",
     "server/src/extended-modules-bootstrap.js": "85b05528520a07bbd80ab0198ae9291eab42fda44f6ffc9ce824d5f8950dba3d",
     "server/src/services/dispatch-exchange.js": "2c2862be05b48436d1d300363f199a98c3793a58c82c4af7e36bf2fd3b77af43",
-    "server/src/services/pos-cash-paper-price-checker-compatibility.js": "ae32124529b24b3b777f6cc8424a774d1d5ae72ecb03af8a5fe32930578a3262",
+    "server/src/services/pos-cash-paper-price-checker-compatibility.js": "343fd3df21d3585ad3be3ca1b5aa72c2afa0ec2b86f3a6dd7f38a5da7735347d",
     "ops/backup/lifecycle/pos-cash-paper-price-checker-compatibility.v1.json": "81c635077494d78bc4f570bc18bc6c59e4529636b54eae2d700e5cfd7e543971"
   },
   "runtimeProfilesUnchanged": [

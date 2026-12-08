@@ -59,3 +59,31 @@ test("cash offsets preserve original employee differences and cannot cross day/t
   assert.throws(()=>summarizeCashVariances([rows[0],{...rows[0],terminalPos:"OTHER"}]));
   assert.throws(()=>summarizeCashVariances([{...rows[0],cashChain:null}]));
 });
+
+test("scheduled daily coverage accepts the two actual Διαδόχου shifts and excludes the next morning",()=>{
+  const base={companyId:"C",storeId:"S",terminalPos:"MAIN",status:"CLOSED",variance:0};
+  const rows=[
+    {...base,id:"previous",openedAt:"2026-12-06T21:56:36+02:00",closedAt:"2026-12-07T05:51:56+02:00"},
+    {...base,id:"morning",openedAt:"2026-12-07T05:52:22+02:00",closedAt:"2026-12-07T18:49:10+02:00"},
+    {...base,id:"night",openedAt:"2026-12-07T18:49:22+02:00",closedAt:"2026-12-08T05:54:26+02:00"}
+  ];
+  const options={...settings,day:"2026-12-07",dayStartHour:5,shiftCoverageHistory:[]};
+  const clock=new Date("2026-12-08T08:00:00+02:00");
+  const actual=dailyCashReportReadiness(rows,options,clock);
+  assert.equal(actual.ready,true);
+  assert.deepEqual(actual.sessionIds,["morning","night"]);
+  assert.equal(actual.thirdShiftNotWorked,true);
+  const gap=dailyCashReportReadiness(rows.map(row=>row.id==="morning"?{...row,closedAt:"2026-12-07T16:00:00+02:00"}:row),options,clock);
+  assert.ok(gap.holds.some(hold=>hold.code==="SHIFT_COVERAGE_UNCONFIRMED"));
+  const open=dailyCashReportReadiness(rows.map(row=>row.id==="night"?{...row,status:"OPEN",closedAt:null}:row),options,clock);
+  assert.ok(open.holds.some(hold=>hold.code==="SHIFT_NOT_CLOSED"));
+});
+
+test("scheduled coverage needs recurring evidence for a nightly closing",()=>{
+  const row={...shifts()[0],openedAt:"2026-10-15T08:00:00+03:00",closedAt:"2026-10-15T20:00:00+03:00"};
+  const history=["08","01"].map(day=>({...row,openedAt:row.openedAt.replace("10-15","10-"+day),closedAt:row.closedAt.replace("10-15","10-"+day)}));
+  history.push({...row,openedAt:row.openedAt.replace("10-15","09-24"),closedAt:row.closedAt.replace("10-15","09-24")});
+  assert.equal(dailyCashReportReadiness([row],{...settings,shiftCoverageHistory:history},now).ready,true);
+  assert.equal(dailyCashReportReadiness([row],{...settings,shiftCoverageHistory:history.slice(0,1)},now).ready,false);
+  assert.equal(dailyCashReportReadiness(shifts(),{...settings,shiftCoverageHistory:[]},now).ready,true);
+});

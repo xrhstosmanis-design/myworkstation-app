@@ -103,7 +103,8 @@ export function buildDailyCashMorningNotice({preview:p,companyId,storeId,setting
     ...(availableShifts.length?{availableShifts}:{}),
     ...(missingShiftSlots.length?{missingShiftSlots}:{}),
     ...(terminalsNotConfigured?{terminalsNotConfigured:true}:{}),
-    ...(shiftClosePending?{shiftClosePending:true}:{})};
+    ...(shiftClosePending?{shiftClosePending:true}:{}),
+    ...(holds.some(({code})=>code==="SHIFT_COVERAGE_UNCONFIRMED")?{shiftCoverageUnconfirmed:true}:{})};
   const body=canonical(content),byteLength=Buffer.byteLength(body,"utf8");
   return freeze({format:FORMAT,scope,period:bounds,frequency:"DAILY",sourceFingerprint:p.sourceFingerprint,financialFinality,
     financialLimitations,contentType:"application/json; charset=utf-8",body,byteLength,payloadFingerprint:createHash("sha256").update(body,"utf8").digest("hex")});
@@ -159,7 +160,7 @@ function build(raw){
     check(d&&daySet.has(d.day)&&!covered.has(d.day)&&d.ready===true&&Array.isArray(d.holds)&&d.holds.length===0,"Invalid day readiness.");covered.add(d.day);
     const dailyBounds=period(d.period,jsonPeriod(reportBusinessPeriod(d.day,d.day,{dayStartHour:bounds.dayStartHour})));
     check(Array.isArray(d.sessionIds)&&d.sessionIds.every(id=>typeof id==="string")&&same([...d.sessionIds].sort(order),idsByDay.get(d.day).sort(order)),"Day sessions differ from original groups.");
-    return {day:d.day,ready:true,holds:[],period:dailyBounds,sessionIds:[...d.sessionIds].sort(order)};
+    return {day:d.day,ready:true,holds:[],period:dailyBounds,sessionIds:[...d.sessionIds].sort(order),...(p.frequency==="DAILY"&&d.thirdShiftNotWorked===true?{thirdShiftNotWorked:true}:{})};
   }).sort(by(d=>d.day));
   let openingOperatorSummary;
   if(p.frequency==="MONTHLY"){
@@ -192,5 +193,5 @@ export function automaticReviewedMailText(content){
   check(validateAutomaticReviewedReceipt(content.reviewedCash,{companyId:content.scope?.companyId,storeId:content.scope?.storeId,groups:content.groups,rule:content.rule,dayStartHour:content.period?.dayStartHour,sourceFingerprint:content.sourceFingerprint,requireFinal:content.financialFinality==='FINAL'}),"Invalid reviewed cash result.");
   const {report,dailyEvidence}=content.reviewedCash;
   check(!dailyEvidence||content.frequency==="DAILY","Daily evidence on a non-daily report.");
-  return [...content.disclosures,'',content.frequency==='DAILY'?reconciliationText(report,{dailyMail:true}):report.text,...(dailyEvidence?['',...dailyCashEvidenceText(dailyEvidence,report)]:[])].join('\n');
+  return [...content.disclosures,...(content.dayReadiness?.[0]?.thirdShiftNotWorked?['3η βάρδια: Δεν πραγματοποιήθηκε.']:[]),'',content.frequency==='DAILY'?reconciliationText(report,{dailyMail:true}):report.text,...(dailyEvidence?['',...dailyCashEvidenceText(dailyEvidence,report)]:[])].join('\n');
 }
