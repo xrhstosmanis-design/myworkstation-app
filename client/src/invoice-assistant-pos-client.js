@@ -115,6 +115,7 @@ export async function openPosInvoiceAssistant(orderId,order,onComplete,request=n
       const index=Number(product);
       const selected=Number.isInteger(index)&&index>=0?activePrintedRows[index]:null;
       if(!selected?.supplierCode)throw new Error("Επίλεξε γραμμή με τυπωμένο κωδικό από το τιμολόγιο.");
+      if(invoiceMeasureUnit(selected.invoiceUnit)||lineById.get(selected.matchingLineId)?.printedMeasureUnit)throw new Error("Για βάρος ή όγκο επίλεξε τη μονάδα αποθήκης στη γραμμή.");
       if(activePrintedTotal===null||!activePagesComplete&&source.pages.length!==1)throw new Error("Δεν είναι διαθέσιμο το τυπωμένο σύνολο ή λείπει τεκμήριο από πολυσέλιδο τιμολόγιο. Ο κανόνας δεν αποθηκεύτηκε.");
       const row={...selected,invoiceUnit:"PACKAGE",stockUnitsPerInvoiceUnit:factor};
       const code=String(row.supplierCode).trim();
@@ -200,7 +201,7 @@ export async function openPosInvoiceAssistant(orderId,order,onComplete,request=n
       }));
       activePrintedRows=working;
       const ruleProduct=overlay.querySelector("[data-rule-product]");
-      ruleProduct.innerHTML=`<option value="">Επίλεξε από το τιμολόγιο</option>${working.map((line,index)=>line.supplierCode?`<option value="${index}">${index+1}. ${esc(line.supplierCode)} · ${esc(line.description)}</option>`:"").join("")}`;
+      ruleProduct.innerHTML=`<option value="">Επίλεξε από το τιμολόγιο</option>${working.map((line,index)=>line.supplierCode&&!invoiceMeasureUnit(line.invoiceUnit)?`<option value="${index}">${index+1}. ${esc(line.supplierCode)} · ${esc(line.description)}</option>`:"").join("")}`;
       ruleProduct.onchange=()=>{const selected=ruleProduct.value===""?null:working[Number(ruleProduct.value)];if(selected)overlay.querySelector("[data-rule-factor]").value=number(selected.stockUnitsPerInvoiceUnit)>1?selected.stockUnitsPerInvoiceUnit:"24"};
       const printedArea=overlay.querySelector("[data-printed]");
       proposals.after(apply);
@@ -310,7 +311,7 @@ export async function openPosInvoiceAssistant(orderId,order,onComplete,request=n
         refreshTotal();
         setApplyStatus(`Ορίστηκαν τεμάχια σε ${selected.length} γραμμές. Οι αλλαγές θα περάσουν με την έγκριση μεταφοράς.`);
       });
-      printedArea.addEventListener("change",event=>{refreshQuantity();const index=Number(event.target.dataset.editSelect);if(event.target.checked&&Number.isInteger(index)&&working[index]?.supplierCode){overlay.querySelector("[data-rule-product]").value=String(index);overlay.querySelector("[data-rule-factor]").value=number(working[index].stockUnitsPerInvoiceUnit)>1?working[index].stockUnitsPerInvoiceUnit:"24"}});
+      printedArea.addEventListener("change",event=>{refreshQuantity();const index=Number(event.target.dataset.editSelect);if(event.target.checked&&Number.isInteger(index)&&working[index]?.supplierCode&&!invoiceMeasureUnit(working[index].invoiceUnit)){overlay.querySelector("[data-rule-product]").value=String(index);overlay.querySelector("[data-rule-factor]").value=number(working[index].stockUnitsPerInvoiceUnit)>1?working[index].stockUnitsPerInvoiceUnit:"24"}});
       printedArea.addEventListener("input",event=>{const field=event.target.dataset.field,index=Number(event.target.dataset.row);if(!field||!working[index])return;working[index][field]=event.target.value;if(field==="invoiceUnit"){if(!measureFactor(working[index]))working[index].stockMeasureUnit="";refreshMeasureCell(index)}if(field==="stockMeasureUnit"||field==="quantity")refreshMeasureCell(index);if(field==="invoiceUnit"&&working[index].invoiceUnit==="PIECE"&&String(working[index].stockUnitsPerInvoiceUnit??"").trim()===""){working[index].stockUnitsPerInvoiceUnit="1";printedArea.querySelector(`[data-row="${index}"][data-field="stockUnitsPerInvoiceUnit"]`).value="1"}quantityBox.checked=false;if(["quantity","unitCost","discount1","discount2","discount3","exciseTotal","vatRate"].includes(field))working[index].allowPrintedRounding=false;const amounts=rowAmounts(working[index]);working[index].netAmount=amounts.net.toFixed(2);working[index].grossAmount=amounts.gross.toFixed(2);for(const [name,value] of Object.entries(amounts)){const cell=printedArea.querySelector(`[data-${name}="${index}"]`);if(cell)cell.textContent=euro(value)}refreshTotal()});
 
       const valid=result.corrections.filter(change=>lineById.has(change.lineId)&&labels[change.field]);

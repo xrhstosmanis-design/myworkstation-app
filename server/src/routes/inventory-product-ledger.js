@@ -57,7 +57,10 @@ router.get("/:productId/movements",requireCompanyModule("INVENTORY"),async(req,r
           AND (COALESCE(sm."movementType",'') NOT IN ('SALE','PURCHASE') OR
             (sm."movementType"='PURCHASE' AND sm."sourceType"='PURCHASE_ORDER' AND EXISTS (
               SELECT 1 FROM "PurchaseOrder" reopened WHERE reopened."id"=sm."sourceId"
-                AND reopened."companyId"=${companyId} AND reopened."storeId"=${storeId} AND reopened."reopenVersion">0)))`,
+                AND reopened."companyId"=${companyId} AND reopened."storeId"=${storeId}
+                AND (reopened."reopenVersion">0 OR EXISTS (
+                  SELECT 1 FROM "PurchaseOrderLine" measure WHERE measure."orderId"=reopened."id"
+                    AND to_jsonb(measure)->>'stockMeasureUnit' IS NOT NULL)))))`,
       prisma.$queryRaw`
         SELECT l."id",d."documentDate" AS "createdAt",'PURCHASE'::text AS "movementType",
                CASE WHEN l."unit"='PACKAGE' THEN l."quantity"*COALESCE(NULLIF(l."unitsPerPackage",0),1) ELSE l."quantity" END AS "quantity",
@@ -68,8 +71,12 @@ router.get("/:productId/movements",requireCompanyModule("INVENTORY"),async(req,r
         FROM "PurchaseDocumentLine" l JOIN "PurchaseDocument" d ON d."id"=l."purchaseDocumentId"
         LEFT JOIN "Supplier" sup ON sup."id"=d."supplierId" LEFT JOIN "User" u ON u."id"=d."createdByUserId"
         WHERE d."companyId"=${companyId} AND d."storeId"=${storeId} AND d."status"='APPROVED'
-          AND NOT EXISTS (SELECT 1 FROM "PurchaseOrder" reopened WHERE reopened."id"=d."id"
-            AND reopened."companyId"=${companyId} AND reopened."storeId"=${storeId} AND reopened."reopenVersion">0)
+          AND NOT EXISTS (SELECT 1 FROM "PurchaseOrder" reopened
+            WHERE reopened."companyId"=${companyId} AND reopened."storeId"=${storeId}
+              AND (reopened."id"=d."id" AND reopened."reopenVersion">0 OR
+                (reopened."id"=d."id" OR (d."documentType"='CREDIT_NOTE' AND reopened."sourceDocumentId"=d."id"))
+                AND EXISTS (SELECT 1 FROM "PurchaseOrderLine" measure WHERE measure."orderId"=reopened."id"
+                  AND to_jsonb(measure)->>'stockMeasureUnit' IS NOT NULL)))
           AND l."productId"=${productId} AND d."documentDate">=${from} AND d."documentDate"<=${to}`,
       prisma.$queryRaw`
         SELECT sl."id",s."occurredAt" AS "createdAt",
@@ -129,14 +136,21 @@ router.get("/:productId/movements",requireCompanyModule("INVENTORY"),async(req,r
             AND (COALESCE(sm."movementType",'') NOT IN ('SALE','PURCHASE') OR
             (sm."movementType"='PURCHASE' AND sm."sourceType"='PURCHASE_ORDER' AND EXISTS (
               SELECT 1 FROM "PurchaseOrder" reopened WHERE reopened."id"=sm."sourceId"
-                AND reopened."companyId"=${companyId} AND reopened."storeId"=${storeId} AND reopened."reopenVersion">0)))
+                AND reopened."companyId"=${companyId} AND reopened."storeId"=${storeId}
+                AND (reopened."reopenVersion">0 OR EXISTS (
+                  SELECT 1 FROM "PurchaseOrderLine" measure WHERE measure."orderId"=reopened."id"
+                    AND to_jsonb(measure)->>'stockMeasureUnit' IS NOT NULL)))))
           UNION ALL
           SELECT l."id"::text,
             CASE WHEN l."unit"='PACKAGE' THEN l."quantity"*COALESCE(NULLIF(l."unitsPerPackage",0),1) ELSE l."quantity" END
           FROM "PurchaseDocumentLine" l JOIN "PurchaseDocument" d ON d."id"=l."purchaseDocumentId"
           WHERE d."companyId"=${companyId} AND d."storeId"=${storeId} AND d."status"='APPROVED'
-          AND NOT EXISTS (SELECT 1 FROM "PurchaseOrder" reopened WHERE reopened."id"=d."id"
-            AND reopened."companyId"=${companyId} AND reopened."storeId"=${storeId} AND reopened."reopenVersion">0) AND l."productId"=${productId}
+          AND NOT EXISTS (SELECT 1 FROM "PurchaseOrder" reopened
+            WHERE reopened."companyId"=${companyId} AND reopened."storeId"=${storeId}
+              AND (reopened."id"=d."id" AND reopened."reopenVersion">0 OR
+                (reopened."id"=d."id" OR (d."documentType"='CREDIT_NOTE' AND reopened."sourceDocumentId"=d."id"))
+                AND EXISTS (SELECT 1 FROM "PurchaseOrderLine" measure WHERE measure."orderId"=reopened."id"
+                  AND to_jsonb(measure)->>'stockMeasureUnit' IS NOT NULL))) AND l."productId"=${productId}
           UNION ALL
           SELECT sl."id"::text,
             CASE WHEN s."source"='POS_REVERSAL' THEN ABS(sl."quantity") ELSE -ABS(sl."quantity") END
