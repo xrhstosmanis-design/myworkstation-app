@@ -28,3 +28,13 @@ export function hasConflictingFastSuppliers(headers,suppliers){
   }
   return ids.size>1||taxIds.size>1;
 }
+
+export function hasUnresolvedFastRecipientVat(headers,suppliers){
+  const pages=headers.filter(Boolean);
+  const recipientPages=pages.filter(page=>page.supplierVatNeedsReview===true);
+  if(!recipientPages.length)return false;
+  const issuerPages=pages.filter(page=>page.supplierVatNeedsReview!==true);
+  return recipientPages.some(page=>!page.documentNumber||!page.documentDate||
+    !issuerPages.some(issuer=>issuer.documentNumber===page.documentNumber&&issuer.documentDate===page.documentDate&&
+      knownSupplierFromFastHeaders([issuer],suppliers)));
+}
