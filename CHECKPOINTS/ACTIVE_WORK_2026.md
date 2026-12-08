@@ -2150,3 +2150,9 @@ ASSIGNED - feat/aade-draft-structured-preparation. [Ακριβές εύρος](C
 ## 08/12/2026 — POS · Αυτόματη συμπλήρωση από δύο φωτογραφίες
 
 Δείγμα 16994 Διαδόχου. Τοπική αναπαραγωγή με στοιχεία από τις φωτογραφίες. Πλήρης δοκιμή POS εκκρεμεί. [Καταγραφή](CHANGES/2026-12-08-pos-photo-header-16994.md).
+
+## 08/12/2026 — Platform backup temporary storage exhaustion
+
+Cron streaming repair and readback verification. Render export available. Production acceptance pending.
+
+Checkpoint: `CHECKPOINTS/CHANGES/2026-12-08-platform-backup-streaming.md`.

@@ -10,7 +10,7 @@ const job=fileURLToPath(new URL("../run-backup.sh",import.meta.url));
 
 // Execute the real shell flow. All network/database/storage commands are fakes;
 // openssl signs real HMACs, checked independently by the fake receiver.
-function runJob({responses={},dumpFails=false,uploadFails=false}={}) {
+function runJob({responses={},dumpFails=false,uploadFails=false,corruptRead=false}={}) {
   const dir=mkdtempSync(join(tmpdir(),"backup-retry-test-"));
   try {
     const stub=join(dir,"command.cjs");
@@ -39,18 +39,27 @@ else if(command==='curl') {
   const response=options[count]||{http:'200',code:0};
   process.stdout.write(response.http);process.exit(response.code);
 } else if(command==='aws') {
-  log({command,operation:args.slice(0,2).join(' '),retryMode:process.env.AWS_RETRY_MODE,maxAttempts:process.env.AWS_MAX_ATTEMPTS});
-  if(args[0]==='s3'&&args[1]==='cp'&&process.env.FAKE_UPLOAD_FAIL==='1') process.exit(17);
+  log({command,operation:args.slice(0,2).join(' ')+(args[0]==='s3'?(args[2]==='-'?' upload':' download'):''),retryMode:process.env.AWS_RETRY_MODE,maxAttempts:process.env.AWS_MAX_ATTEMPTS});
+  if(args[0]==='s3'&&args[1]==='cp') {
+    const object=path.join(process.env.FAKE_DIR,'object');
+    if(args[2]==='-') {
+      if(process.env.FAKE_UPLOAD_FAIL==='1') process.exit(17);
+      fs.writeFileSync(object,fs.readFileSync(0));
+    } else {
+      process.stdout.write(fs.readFileSync(object));
+      if(process.env.FAKE_CORRUPT_READ==='1') process.stdout.write('corruption');
+    }
+  }
   if(args[1]==='get-bucket-versioning') console.log('Enabled');
-  if(args[1]==='head-object') console.log(Buffer.byteLength('fake archive\\n'));
+  if(args[1]==='head-object') console.log(fs.statSync(path.join(process.env.FAKE_DIR,'object')).size);
 } else if(command==='pg_dump') {
   log({command});
-  const archive=args.find(a=>a.startsWith('--file=')).slice(7);
-  fs.writeFileSync(archive,'fake archive\\n');
   if(process.env.FAKE_DUMP_FAIL==='1') process.exit(9);
+  process.stdout.write('fake archive\\n');
 } else if(command==='pg_restore') {
-  if(args[0]!=='--list'||args.length!==2) process.exit(99);
-  log({command}); console.log('TABLE public synthetic');
+  if(!args.includes('--file=/dev/null')) process.exit(99);
+  log({command});
+  fs.readFileSync(0);
 } else process.exit(98);
 `,{mode:0o755});
     for(const name of ["curl","aws","pg_dump","pg_restore","sleep","date"]) symlinkSync(stub,join(dir,name));
@@ -61,7 +70,7 @@ else if(command==='curl') {
       BACKUP_MONITOR_URL:"https://synthetic.invalid/private-token",
       BACKUP_MONITOR_SECRET:"synthetic-test-secret-never-production",
       AWS_RETRY_MODE:"legacy",AWS_MAX_ATTEMPTS:"1",
-      FAKE_DIR:dir,FAKE_LOG:join(dir,"events.jsonl"),FAKE_RESPONSES:JSON.stringify(responses),FAKE_DUMP_FAIL:dumpFails?"1":"0",FAKE_UPLOAD_FAIL:uploadFails?"1":"0"
+      FAKE_DIR:dir,FAKE_LOG:join(dir,"events.jsonl"),FAKE_RESPONSES:JSON.stringify(responses),FAKE_DUMP_FAIL:dumpFails?"1":"0",FAKE_UPLOAD_FAIL:uploadFails?"1":"0",FAKE_CORRUPT_READ:corruptRead?"1":"0"
     }});
     assert.equal(result.error,undefined);
     const events=readFileSync(join(dir,"events.jsonl"),"utf8").trim().split("\n").map(JSON.parse);
@@ -85,7 +94,7 @@ test("interrupted dump delivers PG_DUMP_FAILED after receiver recovery; no dump 
   assert.equal(events.length,3);assert.equal(events[0].body.errorCode,"PG_DUMP_FAILED");
   assert.equal(r.events.filter(e=>e.command==="pg_dump").length,1);
   assert.equal(r.events.filter(e=>e.command==="pg_restore").length,0);
-  assert.equal(r.events.filter(e=>e.operation==="s3 cp").length,0);
+  assert.equal(r.events.filter(e=>e.operation==="s3 cp download").length,0);
   assert.deepEqual(r.events.filter(e=>e.command==="sleep").map(e=>e.seconds),[2,4]);
 });
 
@@ -96,7 +105,7 @@ test("success callback survives 503 and lost response with one archive/upload an
   assert.equal(events.length,3);assert.equal(events[0].body.dryRunStatus,"PASSED");
   assert.equal(events[0].body.sizeBytes,13);assert.match(events[0].body.checksum,/^[a-f0-9]{64}$/);
   assert.equal(r.events.filter(e=>e.command==="pg_dump").length,1);
-  assert.equal(r.events.filter(e=>e.operation==="s3 cp").length,1);
+  assert.equal(r.events.filter(e=>e.operation==="s3 cp upload").length,1);
   assert.equal(deliveries(r,"FAILED").length,0);
 });
 
@@ -130,22 +139,29 @@ test("redirect cannot silently acknowledge STARTED or begin an export",()=>{
 test("upload alone receives bounded SDK retries; inherited settings remain on bucket and verification calls",()=>{
   const r=runJob();
   assert.equal(r.status,0);
-  const uploads=r.events.filter(e=>e.operation==="s3 cp");
+  const uploads=r.events.filter(e=>e.operation==="s3 cp upload");
   assert.equal(uploads.length,1);
   assert.equal(uploads[0].retryMode,"standard");assert.equal(uploads[0].maxAttempts,"8");
-  const other=r.events.filter(e=>e.command==="aws"&&e.operation!=="s3 cp");
-  assert.ok(other.some(e=>e.operation==="s3api head-object"));
+  const other=r.events.filter(e=>e.command==="aws"&&e.operation!=="s3 cp upload");
+  assert.ok(other.some(e=>e.operation==="s3 cp download"));
   assert.ok(other.every(e=>e.retryMode==="legacy"&&e.maxAttempts==="1"));
   assert.equal(r.events.filter(e=>e.command==="pg_dump").length,1);
 });
 
 test("exhausted upload reports failure with original exit and no second dump, upload or success",()=>{
   const r=runJob({uploadFails:true});
-  assert.equal(r.status,17);
+  assert.equal(r.status,10);
   assert.equal(r.events.filter(e=>e.command==="pg_dump").length,1);
-  assert.equal(r.events.filter(e=>e.operation==="s3 cp").length,1);
-  assert.equal(r.events.filter(e=>e.operation==="s3api head-object").length,0);
+  assert.equal(r.events.filter(e=>e.operation==="s3 cp upload").length,1);
+  assert.equal(r.events.filter(e=>e.operation==="s3 cp download").length,0);
   assert.equal(deliveries(r,"SUCCEEDED").length,0);
   assert.equal(deliveries(r,"FAILED").length,1);
   assert.equal(deliveries(r,"FAILED")[0].body.errorCode,"UPLOAD_FAILED");
+});
+
+test("corrupt readback is never reported as a successful backup",()=>{
+  const r=runJob({corruptRead:true});
+  assert.equal(r.status,11);
+  assert.equal(deliveries(r,"SUCCEEDED").length,0);
+  assert.equal(deliveries(r,"FAILED")[0].body.errorCode,"ARCHIVE_DRY_RUN_FAILED");
 });

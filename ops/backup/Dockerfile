@@ -6,6 +6,7 @@ RUN apk add --no-cache aws-cli curl openssl python3
 WORKDIR /backup
 ENV MWS_COMPANY_SOURCE_ROOT=/backup/company-source
 COPY ops/backup/run-backup.sh /backup/run-backup.sh
+COPY ops/backup/backup-transfer.py /backup/backup-transfer.py
 COPY ops/backup/run-jobs.sh /backup/run-jobs.sh
 COPY ops/backup/entrypoint.sh /backup/entrypoint.sh
 COPY ops/backup/lifecycle /backup/lifecycle

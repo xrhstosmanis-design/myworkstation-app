@@ -3,6 +3,7 @@
 !ops/backup/
 !ops/backup/Dockerfile
 !ops/backup/run-backup.sh
+!ops/backup/backup-transfer.py
 !ops/backup/run-jobs.sh
 !ops/backup/entrypoint.sh
 !ops/backup/history/
