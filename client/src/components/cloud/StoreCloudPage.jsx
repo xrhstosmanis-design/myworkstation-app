@@ -1,3 +1,4 @@
+import StoreEmail from "../backoffice/StoreEmail.jsx";
 import PriceCheckerDevices from "./PriceCheckerDevices.jsx";
 import React,{useEffect,useRef,useState} from "react";
 import {flushSync} from "react-dom";
@@ -182,6 +183,7 @@ function StoreWorkspace({api,store,onBack,onWorkforce,capabilities=null,onOpenCo
     </div>
 
     {canOpenFinancialReports&&financialOpen&&<StoreFinancialReports api={api} store={store} version={version} allowedModes={financialReportModes} onOpenCostInvoice={order=>{if(navigationLocked||order.storeId!==store.id||refuseCompetingCommerce())return;window.dispatchEvent(new window.CustomEvent('mws:commerce-open',{detail:{view:'operations',storeId:store.id,invoiceOrder:order}}))}}/>}
+    {!delegated&&<StoreEmail key={store.id} api={api} storeId={store.id} disabled={navigationLocked}/>}
     {!delegated&&priceCheckersOpen&&<PriceCheckerDevices api={api} store={store} onClose={()=>setPriceCheckersOpen(false)}/>}
     <div className="cloud-hero">
       <div>

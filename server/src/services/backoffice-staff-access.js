@@ -1,3 +1,4 @@
+import {isStoreMailboxRequest} from "./store-email.js";
 import {storeWriteModules,storeWriteRequest} from '../../../shared/backoffice-staff-store-actions.mjs';
 import {slowStockCapabilities} from '../../../shared/slow-stock-report.mjs';
 import {negativeMarginCapability} from '../../../shared/negative-margin-report.mjs';
@@ -67,8 +68,11 @@ export async function enforceBackofficeStaff(db,req,res){
   // provisioned staff Users. No pre-existing User is converted into staff.
   if(user?.tokenType!=='BACKOFFICE_USER'||user.staffAccess!==true)return true;
   if(req.get?.('x-backoffice-company-id')!==undefined)return enforceStaffCompanyRequest(db,req);
+  const path=String(req.originalUrl||'').split('?')[0];
+  // The mailbox router checks the live manager grant for the requested store.
+  if(isStoreMailboxRequest(req.method,path))return true;
   await liveStaff(db,user);
-  const path=String(req.originalUrl||'').split('?')[0],capability=staffRequestCapability(req.method,path,req.body||{},req.query||{});
+  const capability=staffRequestCapability(req.method,path,req.body||{},req.query||{});
   if(!capability)throw staffError();
   req.user={...user,staffAccess:true};
   res.setHeader('Cache-Control','private, no-store');
