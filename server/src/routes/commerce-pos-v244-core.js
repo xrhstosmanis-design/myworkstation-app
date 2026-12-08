@@ -391,7 +391,7 @@ router.post("/ai-reader/jobs/:jobId/pos-intake",requireCompanyModule("AI_READER"
       if(body.settlementMode==="PAID"&&body.paymentTransactionId){
         stage="validate-existing-payment";
         const payments=await tx.$queryRaw`
-          SELECT t."id",t."companyId",t."storeId",t."supplierId",t."type",t."amount",t."subtractFromShift",t."reversedAt",t."description",t."invoiceDocumentNumber",t."invoicePaymentKey",s."taxId" AS "supplierTaxId"
+          SELECT t."id",t."companyId",t."storeId",t."supplierId",t."type",t."amount",to_jsonb(t)->>'returnablePackagingOffset' AS "returnablePackagingOffset",t."subtractFromShift",t."reversedAt",t."description",t."invoiceDocumentNumber",t."invoicePaymentKey",s."taxId" AS "supplierTaxId"
           FROM "StoreTransaction" t
           LEFT JOIN "Supplier" s ON s."id"=t."supplierId" AND s."companyId"=t."companyId"
           WHERE t."id"=${body.paymentTransactionId} AND t."companyId"=${req.user.companyId} LIMIT 1 FOR UPDATE OF t`;

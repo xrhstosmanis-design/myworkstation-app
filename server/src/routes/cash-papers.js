@@ -39,19 +39,8 @@ const errorResponse=(res,error)=>{
   const status=Number.isInteger(error?.status)&&error.status>=400&&error.status<=503?error.status:503;
   res.status(status).json({error:messages[code]||'Δεν ολοκληρώθηκε η ανάγνωση. Το αίτημα χρειάζεται έλεγχο πριν επαναληφθεί.',code});
 };
-export function createCashPaperRouter({db=prisma,provider=createCashPaperProvider(),authorize=authorizeCashPaper}={}){
-  const router=Router(),repository=createCashPaperRepository(db),reader=createCashPaperReader({repository,provider});
-  const automatic=createAutomaticPaperRunner({repository,reader,discover:async scope=>boundAutomaticPaperDiscovery(await readCashChatEvidence(db,scope))});
-  router.post('/stores/:storeId/read-next',async(req,res)=>{try{
-    const parsed=automaticPaperRequest.safeParse(req.body);if(!parsed.success)return res.status(400).json({error:'Επίλεξε έγκυρη περίοδο και κατάσταση καταστήματος.',code:'CASH_PAPER_INVALID_REQUEST'});
-    const {scope,actor}=await authorize(db,req.user,req.params.storeId);scope.generation=parsed.data.generation;
-    scope.activity=walletActivityFromRequest({...req,user:{...req.user,companyId:scope.companyId}},{storeId:scope.storeId,purpose:'CASH_PAPER_READING'});
-    const result=await automatic.readNext(scope,actor,parsed.data.period);
-    await authorize(db,req.user,req.params.storeId);
-    if(await repository.generation(scope)!==scope.generation)throw paperError('STORE_LIFECYCLE_STALE_GENERATION');
-    res.setHeader('Cache-Control','private, no-store');res.json(result);
-  }catch(error){errorResponse(res,error);}});
-  router.get('/stores/:storeId/pos-submission',async(req,res)=>{try{
+export function createPosCashPaperView({db,repository=createCashPaperRepository(db),authorize=authorizeCashPaper}){
+  return async(req,res)=>{try{
     if(!posCashPapersEnabled(req.params.storeId))throw paperError('CASH_PAPER_NOT_FOUND',404);
     const {scope}=await authorize(db,req.user,req.params.storeId,{pos:true});scope.generation=await repository.generation(scope);
     res.setHeader('Cache-Control','private, no-store');
@@ -69,7 +58,21 @@ export function createCashPaperRouter({db=prisma,provider=createCashPaperProvide
     await authorize(db,req.user,req.params.storeId,{pos:true});
     if(await repository.generation(scope)!==scope.generation)throw paperError('STORE_LIFECYCLE_STALE_GENERATION');
     res.setHeader('Cache-Control','private, no-store');res.json({storeId:scope.storeId,cashDay,generation:scope.generation,photos});
+  }catch(error){errorResponse(res,error);}};
+}
+export function createCashPaperRouter({db=prisma,provider=createCashPaperProvider(),authorize=authorizeCashPaper}={}){
+  const router=Router(),repository=createCashPaperRepository(db),reader=createCashPaperReader({repository,provider});
+  const automatic=createAutomaticPaperRunner({repository,reader,discover:async scope=>boundAutomaticPaperDiscovery(await readCashChatEvidence(db,scope))});
+  router.post('/stores/:storeId/read-next',async(req,res)=>{try{
+    const parsed=automaticPaperRequest.safeParse(req.body);if(!parsed.success)return res.status(400).json({error:'Επίλεξε έγκυρη περίοδο και κατάσταση καταστήματος.',code:'CASH_PAPER_INVALID_REQUEST'});
+    const {scope,actor}=await authorize(db,req.user,req.params.storeId);scope.generation=parsed.data.generation;
+    scope.activity=walletActivityFromRequest({...req,user:{...req.user,companyId:scope.companyId}},{storeId:scope.storeId,purpose:'CASH_PAPER_READING'});
+    const result=await automatic.readNext(scope,actor,parsed.data.period);
+    await authorize(db,req.user,req.params.storeId);
+    if(await repository.generation(scope)!==scope.generation)throw paperError('STORE_LIFECYCLE_STALE_GENERATION');
+    res.setHeader('Cache-Control','private, no-store');res.json(result);
   }catch(error){errorResponse(res,error);}});
+  router.get('/stores/:storeId/pos-submission',createPosCashPaperView({db,repository,authorize}));
   router.get('/stores/:storeId',async(req,res)=>{try{
     const {scope}=await authorize(db,req.user,req.params.storeId);scope.generation=await repository.generation(scope);
     const discovery=await readCashChatEvidence(db,scope);

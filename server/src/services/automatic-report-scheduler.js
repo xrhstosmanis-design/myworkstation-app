@@ -1,11 +1,12 @@
-import {AUTOMATIC_EVENT_REPORTS,INVOICE_STOCK_EXCLUSION_REPORT} from './automatic-report-kinds.js';
+import {AUTOMATIC_EVENT_REPORTS,INVOICE_STOCK_EXCLUSION_REPORT,PRICE_CHECKER_DAILY_REPORT} from './automatic-report-kinds.js';
 import {AUTOMATIC_REPORT_RECIPIENT_LIMIT} from './report-recipients.js';
 // Explicitly started, bounded and drained by the existing server shutdown work.
 // No timers or database work run at import or factory construction.
 export function createAutomaticReportScheduler({db,dispatcher,reportType='CASH',activationProvider,work,clock=()=>new Date().toISOString(),intervalMs=60000,batchSize=5,maxAttempts=15,timers={setInterval,clearInterval},readPromotionEvents,readInventoryEvents,twoPhaseCash=process.env.CASH_TWO_PHASE_DAILY_EMAIL==='true'}){
  if(!db||!dispatcher||typeof dispatcher.dispatch!=='function'||typeof activationProvider!=='function'||!work||typeof work.track!=='function'||typeof work.onStop!=='function'||!Number.isInteger(intervalMs)||intervalMs<60000||!Number.isInteger(batchSize)||batchSize<1||batchSize>20||!Number.isInteger(maxAttempts)||maxAttempts<1||maxAttempts>60)throw new TypeError('Bounded scheduler dependencies required');
- const frequencies={CASH:['DAILY','WEEKLY','MONTHLY'],SUPPLIER_COMPARISON:['MONTHLY'],MONTHLY_INVENTORY_SUMMARY:['MONTHLY'],PROMOTION_RESULT:['EVENT'],INVENTORY_RESULT:['EVENT'],[INVOICE_STOCK_EXCLUSION_REPORT]:['EVENT']};
+ const frequencies={CASH:['DAILY','WEEKLY','MONTHLY'],[PRICE_CHECKER_DAILY_REPORT]:['DAILY'],SUPPLIER_COMPARISON:['MONTHLY'],MONTHLY_INVENTORY_SUMMARY:['MONTHLY'],PROMOTION_RESULT:['EVENT'],INVENTORY_RESULT:['EVENT'],[INVOICE_STOCK_EXCLUSION_REPORT]:['EVENT']};
  if(!Object.hasOwn(frequencies,reportType))throw new TypeError('Unsupported scheduled report type');
+ const dispatchPolicyType=reportType===PRICE_CHECKER_DAILY_REPORT?'CASH':reportType;
  let timer=null,inflight=null,stopped=false,cursor=null;
  const eventCursors=new Map(),finalCursors=new Map();
  const stop=()=>{stopped=true;if(timer!==null){timers.clearInterval(timer);timer=null}};
@@ -15,7 +16,7 @@ export function createAutomaticReportScheduler({db,dispatcher,reportType='CASH',
   if(stopped||work.stopping||!enabled())return {status:'OFF',attempted:0};
   const control=enabled();clock();
   // Tuple keyset gives later stores a turn. Wrap only on a later sweep.
-  const rows=cursor?await db.$queryRaw`SELECT "companyId","storeId" FROM "AutomaticReportDispatchPolicy" WHERE "dispatchEnabled"=TRUE AND "reportType"=${reportType} AND ("companyId","storeId")>(${cursor.companyId},${cursor.storeId}) ORDER BY "companyId","storeId" LIMIT ${batchSize}`:await db.$queryRaw`SELECT "companyId","storeId" FROM "AutomaticReportDispatchPolicy" WHERE "dispatchEnabled"=TRUE AND "reportType"=${reportType} ORDER BY "companyId","storeId" LIMIT ${batchSize}`;
+  const rows=cursor?await db.$queryRaw`SELECT "companyId","storeId" FROM "AutomaticReportDispatchPolicy" WHERE "dispatchEnabled"=TRUE AND "reportType"=${dispatchPolicyType} AND ("companyId","storeId")>(${cursor.companyId},${cursor.storeId}) ORDER BY "companyId","storeId" LIMIT ${batchSize}`:await db.$queryRaw`SELECT "companyId","storeId" FROM "AutomaticReportDispatchPolicy" WHERE "dispatchEnabled"=TRUE AND "reportType"=${dispatchPolicyType} ORDER BY "companyId","storeId" LIMIT ${batchSize}`;
   if(!Array.isArray(rows)||rows.length>batchSize)throw new Error('Invalid bounded scheduler result');
   if(!rows.length){cursor=null;return {status:'COMPLETE',attempted:0}}
   let attempted=0;

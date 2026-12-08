@@ -1,3 +1,4 @@
+import {isShelfLabelBarcode} from "../../../shared/shelf-label-barcode.mjs";
 import {inventoryPurchaseUnitCostSql} from "../lib/inventory-purchase-unit-cost.js";
 import {Prisma} from "@prisma/client";
 import {productCardVatOptions} from '../lib/product-card-vat.js';
@@ -143,7 +144,7 @@ router.get("/duplicates", async (req, res, next) => {
 router.get("/shelf-labels",async(req,res,next)=>{
   try{
     if(scope?.kind==="POS_INVENTORY")return res.sendStatus(403);
-    const parsed=z.object({storeId:z.string().trim().min(1),barcode:z.string().regex(/^\d{13}$/).optional()}).safeParse(req.query);
+    const parsed=z.object({storeId:z.string().trim().min(1),barcode:z.string().refine(isShelfLabelBarcode).optional()}).safeParse(req.query);
     if(!parsed.success)return res.status(400).json({error:"Επίλεξε κατάστημα και σκάναρε έγκυρο barcode."});
     const {storeId,barcode}=parsed.data;
     const {companyId}=req.user;

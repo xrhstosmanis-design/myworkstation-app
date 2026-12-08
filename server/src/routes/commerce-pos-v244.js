@@ -804,7 +804,7 @@ router.post("/ai-reader/fast-duplicate-check",requireCompanyModule("AI_READER"),
       const existing=await findInvoicePayment(prisma,{companyId,supplierId,supplierTaxId,documentNumber:myDataPurchase.purchaseNumber});
       if(existing)assertReusableInvoicePayment(existing,{companyId,storeId,supplierId,supplierTaxId,documentNumber:myDataPurchase.purchaseNumber,totalGross:intakeNumber(req.body.totalGross)});
       if((myDataPurchase.paymentTransactionId&&myDataPurchase.paymentTransactionId!==existing?.id)||(myDataPurchase.settlementMode==="PAID"&&!existing))return res.status(409).json({error:"Η υπάρχουσα αγορά έχει πληρωμή που χρειάζεται έλεγχο. Δεν έγινε νέα χρέωση."});
-      return res.json({ok:true,duplicate:false,myDataMatched:true,canonicalDocumentNumber:myDataPurchase.purchaseNumber,purchaseDocumentId:myDataPurchase.documentId,hasProductLines:await hasMyDataPurchaseLines(prisma,myDataPurchase),paymentTransactionId:existing?.id||null,paymentReused:Boolean(existing)});
+      return res.json({ok:true,duplicate:false,myDataMatched:true,canonicalDocumentNumber:myDataPurchase.purchaseNumber,purchaseDocumentId:myDataPurchase.documentId,hasProductLines:await hasMyDataPurchaseLines(prisma,myDataPurchase),paymentTransactionId:existing?.id||null,paymentReused:Boolean(existing),recordedPaymentAmount:existing?Number(existing.amount):null,recordedPackagingOffset:existing?Number(existing.returnablePackagingOffset||0):null});
     }
     const payment=await findInvoicePayment(prisma,{companyId,supplierId,supplierTaxId,documentNumber:req.body.documentNumber});
     if(payment)assertReusableInvoicePayment(payment,{companyId,storeId,supplierId,supplierTaxId,documentNumber:req.body.documentNumber,totalGross:intakeNumber(req.body.totalGross)});
@@ -856,7 +856,7 @@ router.post("/ai-reader/fast-duplicate-check",requireCompanyModule("AI_READER"),
     const competingPayment=await findExistingInvoicePaymentReview(prisma,identity,{excludePaymentId:payment?.id||null});
     if(competingDraft||competingPayment)return res.status(409).json({error:"Υπάρχει πιθανό ίδιο τιμολόγιο ή πληρωμή με διαφορετική γραφή αριθμού ή σειράς. Έλεγξε τα πρωτότυπα στο BackOffice πριν συνεχίσεις. Δεν ξεκίνησε νέα πληρωμή.",code:"INVOICE_DUPLICATE_REVIEW_REQUIRED"});
     const unlinked=await findUnlinkedMyDataOriginal(prisma,identity,{paymentTransactionId:payment?.id||null});
-    res.json({ok:true,duplicate:false,...resume,...(unlinked?{myDataHeaderMatched:true,canonicalDocumentNumber:unlinked.canonicalDocumentNumber,myDataMark:unlinked.mark}:{}),paymentTransactionId:payment?.id||null,paymentReused:Boolean(payment),
+    res.json({ok:true,duplicate:false,...resume,...(unlinked?{myDataHeaderMatched:true,canonicalDocumentNumber:unlinked.canonicalDocumentNumber,myDataMark:unlinked.mark}:{}),paymentTransactionId:payment?.id||null,paymentReused:Boolean(payment),recordedPaymentAmount:payment?Number(payment.amount):null,recordedPackagingOffset:payment?Number(payment.returnablePackagingOffset||0):null,
       ...(payment?{settlementMode:"PAID",message:"Η υπάρχουσα πληρωμή διατηρείται. Θα γίνει μόνο νέα ανάγνωση του τιμολογίου."}:{})});
   }catch(error){next(error)}
 });

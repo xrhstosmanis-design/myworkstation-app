@@ -211,7 +211,17 @@ router.get("/report",async(req,res,next)=>{try{
   const to=q.to?greeceRangeDate(q.to,true):new Date(),from=q.from?greeceRangeDate(q.from):greeceMonthStart(to);if(!Number.isFinite(from.getTime())||!Number.isFinite(to.getTime())||from>to)return res.status(400).json({error:"Μη έγκυρο διάστημα ημερομηνιών."});
   const stores=await prisma.store.findMany({where:{companyId,active:true,...(req.user.staffAccess===true?{id:req.user.storeId}:req.posPurchaseOrderAccess?{id:req.posPurchaseOrderAccess.storeId}:{})},select:{id:true,name:true},orderBy:{name:"asc"}});const suppliers=await prisma.$queryRaw`SELECT "id","name","taxId" FROM "Supplier" WHERE "companyId"=${companyId} AND "active"=true ORDER BY "name"`;
   const text=q.q?`%${q.q}%`:null,storeId=q.storeId||null,supplierId=q.supplierId||null,status=q.status;
-  const rows=await prisma.$queryRaw`SELECT o."id",o."storeId",o."status",o."awaitingInvoice",o."invoiceNumber",(SELECT d."documentDate"::date::text FROM "PurchaseDocument" d WHERE d."id"=o."sourceDocumentId" AND d."companyId"=o."companyId" AND d."storeId"=o."storeId") AS "invoiceIssueDate",EXISTS (SELECT 1 FROM "PurchaseDocument" d WHERE d."id"=o."sourceDocumentId" AND d."companyId"=o."companyId" AND d."storeId"=o."storeId" AND d."documentType"='CREDIT_NOTE') AS "isCreditNote",o."description",o."createdAt",o."updatedAt",o."createdByName",o."updatedByName",s."name" AS "supplierName",st."name" AS "storeName",COUNT(l."id")::int AS "lineCount",COALESCE(SUM(ROUND(l."netAmount"+l."exciseTotal",2)),0) AS "totalNet",COALESCE(SUM(l."vatAmount"),0) AS "totalVat",COALESCE(SUM(l."grossAmount"),0) AS "totalGross",(SELECT jsonb_build_object('status',j."status",'stage',j."stage",'updatedAt',j."updatedAt",'error',LEFT(COALESCE(j."resultJson"->'posBackground'->>'error',''),700)) FROM "AiReaderJob" j WHERE j."companyId"=o."companyId" AND j."purchaseDocumentId"=o."sourceDocumentId" ORDER BY j."updatedAt" DESC LIMIT 1) AS "ocrJob" FROM "PurchaseOrder" o JOIN "Store" st ON st."id"=o."storeId" AND st."companyId"=o."companyId" LEFT JOIN "Supplier" s ON s."id"=o."supplierId" LEFT JOIN "PurchaseOrderLine" l ON l."orderId"=o."id" WHERE o."companyId"=${companyId} AND o."status"<>'MERGED' AND o."createdAt">=${from} AND o."createdAt"<=${to} AND (${storeId}::text IS NULL OR o."storeId"=${storeId}) AND (${supplierId}::text IS NULL OR o."supplierId"=${supplierId}) AND (${status}='ALL' OR o."status"=${status}) AND (${text}::text IS NULL OR COALESCE(o."invoiceNumber",'') ILIKE ${text} OR COALESCE(o."description",'') ILIKE ${text} OR COALESCE(s."name",'') ILIKE ${text}) GROUP BY o."id",o."companyId",o."sourceDocumentId",s."name",st."name" ORDER BY o."updatedAt" DESC LIMIT 800`;
+  const rows=await prisma.$queryRaw`SELECT o."id",o."storeId",o."status",o."awaitingInvoice",o."invoiceNumber",(SELECT d."documentDate"::date::text FROM "PurchaseDocument" d WHERE d."id"=o."sourceDocumentId" AND d."companyId"=o."companyId" AND d."storeId"=o."storeId") AS "invoiceIssueDate",EXISTS (SELECT 1 FROM "PurchaseDocument" d WHERE d."id"=o."sourceDocumentId" AND d."companyId"=o."companyId" AND d."storeId"=o."storeId" AND d."documentType"='CREDIT_NOTE') AS "isCreditNote",o."description",o."createdAt",o."updatedAt",o."createdByName",o."updatedByName",s."name" AS "supplierName",st."name" AS "storeName",COUNT(l."id")::int AS "lineCount",COALESCE(SUM(ROUND(l."netAmount"+l."exciseTotal",2)),0) AS "totalNet",COALESCE(SUM(l."vatAmount"),0) AS "totalVat",COALESCE(SUM(l."grossAmount"),0) AS "totalGross",
+    CASE WHEN o."status"='NEW' AND o."sourceType"='POS_OCR_DRAFT' AND COUNT(l."id")=0 THEN (
+      SELECT d."totalGross" FROM "PurchaseDocument" d
+      WHERE d."id"=o."sourceDocumentId" AND d."companyId"=o."companyId" AND d."storeId"=o."storeId"
+        AND d."status"='DRAFT' AND d."totalGross">0
+        AND EXISTS (
+          SELECT 1 FROM "MyDataInboundDocument" m
+          WHERE m."companyId"=d."companyId" AND m."storeId"=d."storeId"
+            AND m."rawPayload"->>'mydataDraftDocumentId'=d."id"
+        )
+    ) END AS "documentGrossPendingLineReview",(SELECT jsonb_build_object('status',j."status",'stage',j."stage",'updatedAt',j."updatedAt",'error',LEFT(COALESCE(j."resultJson"->'posBackground'->>'error',''),700)) FROM "AiReaderJob" j WHERE j."companyId"=o."companyId" AND j."purchaseDocumentId"=o."sourceDocumentId" ORDER BY j."updatedAt" DESC LIMIT 1) AS "ocrJob" FROM "PurchaseOrder" o JOIN "Store" st ON st."id"=o."storeId" AND st."companyId"=o."companyId" LEFT JOIN "Supplier" s ON s."id"=o."supplierId" LEFT JOIN "PurchaseOrderLine" l ON l."orderId"=o."id" WHERE o."companyId"=${companyId} AND o."status"<>'MERGED' AND o."createdAt">=${from} AND o."createdAt"<=${to} AND (${storeId}::text IS NULL OR o."storeId"=${storeId}) AND (${supplierId}::text IS NULL OR o."supplierId"=${supplierId}) AND (${status}='ALL' OR o."status"=${status}) AND (${text}::text IS NULL OR COALESCE(o."invoiceNumber",'') ILIKE ${text} OR COALESCE(o."description",'') ILIKE ${text} OR COALESCE(s."name",'') ILIKE ${text}) GROUP BY o."id",o."companyId",o."sourceDocumentId",s."name",st."name" ORDER BY o."updatedAt" DESC LIMIT 800`;
   const orders=rows.map(r=>({...r,lineCount:n(r.lineCount),totalNet:n(r.totalNet),totalVat:n(r.totalVat),totalGross:n(r.totalGross)}));const summary=orders.reduce((a,r)=>{a.count++;a.net=money2(a.net+r.totalNet);a.gross=money2(a.gross+r.totalGross);a[r.status]=(a[r.status]||0)+1;return a},{count:0,net:0,gross:0,NEW:0,FINAL:0,INVOICED:0});if(req.user.staffAccess===true)await requireStaffGrant(prisma,req.user,req.user.storeId,'invoices.read',{additionalModules:['INVENTORY']});res.json({from,to,stores,suppliers,orders,summary});
 }catch(error){next(error)}});
 
@@ -237,7 +247,7 @@ router.post("/",async(req,res,next)=>{try{
   res.status(201).json({id:orderId,status:"NEW"});
 }catch(error){next(error)}});
 
-const supplierCorrectionOptions=req=>({verify:(tx,storeId)=>requireStaffAction(tx,req,storeId,"invoices.correct-supplier")});
+const supplierCorrectionOptions=req=>({official:req.user.tokenType==="STORE_OPERATOR"&&req.query.official==="1",verify:(tx,storeId)=>requireStaffAction(tx,req,storeId,"invoices.correct-supplier")});
 
 router.get("/:orderId/issuer-supplier-preview",async(req,res,next)=>{try{
   res.set("Cache-Control","no-store");
@@ -256,9 +266,13 @@ router.post("/:orderId/supplier-correction",async(req,res,next)=>{try{
 }catch(error){next(error)}});
 
 router.post("/:orderId/archive",async(req,res,next)=>{try{
-  if(req.user.staffAccess===true||req.posPurchaseOrderAccess||!roles.has(req.user.role))return res.sendStatus(403);
-  const companyId=req.user.companyId,orderId=req.params.orderId;
+  const {companyId,tokenType,role,staffAccess}=req.user;
+  const orderId=req.params.orderId;
+  if(staffAccess===true)return res.sendStatus(403);
+  const posAccess=req.posPurchaseOrderAccess;
+  if(tokenType==="STORE_OPERATOR"?posAccess?.canArchivePurchaseInvoiceDraft!==true:!roles.has(role))return res.sendStatus(403);
   const {storeId}=z.object({storeId:z.string().min(1)}).parse(req.body||{});
+  if(tokenType==="STORE_OPERATOR"&&(posAccess.companyId!==companyId||posAccess.storeId!==storeId))return res.sendStatus(403);
   if(!await store(companyId,storeId))return res.sendStatus(404);
   const result=await prisma.$transaction(async tx=>{
     await lockInvoiceStore(tx,companyId,storeId);
@@ -296,6 +310,8 @@ router.post("/:orderId/archive",async(req,res,next)=>{try{
 router.patch("/:orderId",async(req,res,next)=>{try{
   const companyId=req.user.companyId,found=await order(companyId,req.params.orderId);if(!found)return res.status(404).json({error:"Δεν βρέθηκε η παραγγελία."});editable(found);
   const body=z.object({supplierId:z.string().optional().nullable(),invoiceNumber:z.string().trim().max(100).optional().nullable(),description:z.string().trim().max(300).optional().nullable(),status:z.enum(["NEW","FINAL","INVOICED"]).optional()}).parse(req.body||{});if(body.supplierId&&!await supplier(companyId,body.supplierId))return res.status(404).json({error:"Δεν βρέθηκε ο προμηθευτής."});
+  if(req.posPurchaseOrderAccess&&found.sourceType==="POS_OCR_DRAFT"&&found.supplierId&&body.supplierId&&body.supplierId!==found.supplierId)
+    return res.status(403).json({error:"Χρησιμοποίησε την ενέργεια προμηθευτή του προχείρου.",code:"POS_INVOICE_SUPPLIER_REVIEW_REQUIRED"});
   if(Number(found.reopenVersion)>0)assertReopenedIdentity(found,body);
   if(body.status==="NEW"&&found.status!=="NEW")return res.status(409).json({error:"Χρησιμοποίησε την ελεγχόμενη επαναφορά για διόρθωση."});
   if(body.status==="INVOICED"&&found.status!=="FINAL")return res.status(409).json({error:"Η παραγγελία πρέπει πρώτα να οριστικοποιηθεί."});const actor=req.user.fullName||"Χρήστης";

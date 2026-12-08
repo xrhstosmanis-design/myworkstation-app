@@ -37,6 +37,7 @@ export default function OwnerPaymentQuickActions({api,store,onChanged,delegatedC
   const [ledger,setLedger]=useState(null),[active,setActive]=useState(null),[busy,setBusy]=useState(false),[error,setError]=useState(""),[message,setMessage]=useState(""),[bankOpen,setBankOpen]=useState(false),[businessOpen,setBusinessOpen]=useState(false),[supplierPaymentsOpen,setSupplierPaymentsOpen]=useState(false);
   const [form,setForm]=useState({amount:"",supplierId:"",purchaseDocumentId:"",description:"",paymentSource:"EXTERNAL"});
   const [expenseCatalog,setExpenseCatalog]=useState(null);
+  const [payrollEmployees,setPayrollEmployees]=useState(null);
   const [transferOpen,setTransferOpen]=useState(false);
   const [withdrawalOpen,setWithdrawalOpen]=useState(false);
   const [expenseDocumentOpen,setExpenseDocumentOpen]=useState(false);
@@ -46,7 +47,7 @@ export default function OwnerPaymentQuickActions({api,store,onChanged,delegatedC
   const user=storedUser();
   const withdrawalAllowed=delegated?delegatedCapabilities.includes('payments.owner-withdrawal'):user?.role==='OWNER'||user?.role==='SUPER_ADMIN'||user?.isSuperAdmin===true;
   const allowed=delegated?delegatedCapabilities.includes('payments.read'):ownerRoles.has(user?.role)||withdrawalAllowed;
-  const visibleCategories=delegated?categories.filter(c=>c.id==='SUPPLIER'&&delegatedCapabilities.includes('payments.supplier')||c.id==='OTHER'&&delegatedCapabilities.includes('payments.expense')):categories;
+  const visibleCategories=delegated?categories.filter(c=>c.id==='SUPPLIER'&&delegatedCapabilities.includes('payments.supplier')||c.id==='OTHER'&&delegatedCapabilities.includes('payments.expense')||c.id==='PAYROLL'&&delegatedCapabilities.includes('payments.expense')&&delegatedCapabilities.includes('payroll.read')):categories;
   const suppliers=ledger?.suppliers||[];
   const documents=ledger?.purchaseDocuments||[];
   const expenseDocumentAllowed=active?.id==="OTHER"||active?.id==="UTILITIES";
@@ -95,13 +96,22 @@ export default function OwnerPaymentQuickActions({api,store,onChanged,delegatedC
     let cancelled=false;
     setExpenseCatalog(null);
     api(delegated? `/api/backoffice-staff/payments/stores/${store.id}/expense-categories` : "/api/management/expense-categories")
-      .then(result=>{if(!cancelled)setExpenseCatalog({items:(result.items||[]).filter(row=>row.active)})})
+      .then(result=>{if(!cancelled)setExpenseCatalog({items:(result.items||[]).filter(row=>row.active&&row.description!=="Μισθοδοσία")})})
       .catch(error=>{if(!cancelled)setExpenseCatalog({error:error.message})});
+    return()=>{cancelled=true};
+  },[active?.id,store.id,delegated]);
+  useEffect(()=>{
+    if(active?.id!=="PAYROLL")return;
+    let cancelled=false;
+    setPayrollEmployees(null);
+    const path=delegated?`/api/backoffice-staff/payments/stores/${store.id}/payroll-employees`:`/api/transactions/stores/${store.id}/workforce-payroll-employees`;
+    api(path).then(result=>{if(!cancelled)setPayrollEmployees({items:result.items||[]})})
+      .catch(error=>{if(!cancelled)setPayrollEmployees({error:error.message})});
     return()=>{cancelled=true};
   },[active?.id,store.id,delegated]);
   if(!allowed)return null;
 
-  const open=category=>{paymentKey.current=safeKey();setResponsibility(false);setError("");setMessage("");if(category.type==="TRANSFER_AMOUNT"){setTransferOpen(true);return}if(category.type==="SUPPLIER_PAYMENT"){setSupplierPaymentsOpen(true);return}setActive(category);setForm({amount:"",supplierId:"",purchaseDocumentId:"",description:category.id==="OTHER"?"":category.label,expenseCategoryId:"",paymentSource:"EXTERNAL"})};
+  const open=category=>{paymentKey.current=safeKey();setResponsibility(false);setError("");setMessage("");if(category.type==="TRANSFER_AMOUNT"){setTransferOpen(true);return}if(category.type==="SUPPLIER_PAYMENT"){setSupplierPaymentsOpen(true);return}setActive(category);setForm({amount:"",supplierId:"",purchaseDocumentId:"",description:category.id==="OTHER"?"":category.label,expenseCategoryId:"",payrollEmployeeId:"",payrollPeriod:"",paymentSource:"EXTERNAL"})};
   const close=()=>{if(!busy)setActive(null)};
   const submit=async event=>{
     event.preventDefault();
@@ -111,6 +121,8 @@ export default function OwnerPaymentQuickActions({api,store,onChanged,delegatedC
     if(active.id==="OTHER"&&expenseCatalog.items.find(row=>row.id===form.expenseCategoryId)?.description==="Άλλο έξοδο"&&!form.description.trim())
       return setError("Συμπλήρωσε περιγραφή για το άλλο έξοδο.");
     if(amount<=0)return setError("Βάλε ποσό μεγαλύτερο από 0.");
+    if(active.id==="PAYROLL"&&(!payrollEmployees?.items?.some(row=>row.id===form.payrollEmployeeId)||!form.payrollPeriod))
+      return setError("Επίλεξε εργαζόμενο και περίοδο μισθοδοσίας.");
     if(active.type==="SUPPLIER_PAYMENT"&&!form.supplierId)return setError("Επίλεξε προμηθευτή.");
     if(active.document&&!form.purchaseDocumentId)return setError("Επίλεξε παραστατικό από την υπάρχουσα λειτουργία ανάγνωσης παραστατικών.");
     if(requiresShift&&!ledger?.openSession)return setError("Δεν υπάρχει ενεργή βάρδια για αυτή την κίνηση.");
@@ -130,8 +142,9 @@ export default function OwnerPaymentQuickActions({api,store,onChanged,delegatedC
             evidenceMode:active.document||linkedDocument?"DOCUMENT":"NO_DOCUMENT",
             purchaseDocumentId:active.document||linkedDocument?form.purchaseDocumentId:null,
             paymentSource:form.paymentSource,
-            idempotencyKey:delegated?paymentKey.current:safeKey(),
-            ...(delegated?{responsibilityAcknowledged:responsibility,paymentMethod:form.paymentSource==='CASH_SHIFT'?'CASH_SHIFT':form.paymentMethod||'CORPORATE_CARD'}:{})
+            idempotencyKey:delegated||active.id==="PAYROLL"?paymentKey.current:safeKey(),
+            ...(delegated?{responsibilityAcknowledged:responsibility,paymentMethod:form.paymentSource==='CASH_SHIFT'?'CASH_SHIFT':form.paymentMethod||'CORPORATE_CARD'}:{}),
+            ...(active.id==="PAYROLL"?{payroll:{employeeId:form.payrollEmployeeId,period:form.payrollPeriod,kind:"PAYROLL"},paymentMethod:form.paymentSource==="CASH_SHIFT"?"CASH_SHIFT":form.paymentMethod||"BANK_TRANSFER"}:{})
           };
       await api(`/api/transactions/stores/${store.id}`,{method:"POST",body:JSON.stringify(body)});
       setMessage(`${active.label}: καταχωρίστηκε ${money(amount)} στο BackOffice.`);
@@ -187,6 +200,18 @@ export default function OwnerPaymentQuickActions({api,store,onChanged,delegatedC
       <header style={{padding:"18px 20px",display:"flex",alignItems:"center",justifyContent:"space-between",borderBottom:"1px solid #e4ebf3",background:expenseDocumentAllowed?"#143b5d":undefined,color:expenseDocumentAllowed?"white":undefined}}><div><small style={{color:expenseDocumentAllowed?"#d7e5f2":"#6b7b91"}}>MYWORKSTATION · {store.name}</small><h2 style={{margin:"4px 0 0"}}>{active.label}</h2></div><button type="button" onClick={close} style={{border:0,background:"transparent",color:expenseDocumentAllowed?"white":undefined,cursor:"pointer"}}><X/></button></header>
       <div style={{padding:20,display:"grid",gap:14,gridTemplateColumns:expenseDocumentAllowed?"repeat(auto-fit,minmax(min(240px,100%),1fr))":undefined}}>
         {requiresShift&&!ledger?.openSession&&<div style={{padding:11,borderRadius:11,background:"#fff7e6",color:"#8a5a00"}}>Δεν υπάρχει ενεργή βάρδια στο κατάστημα για αυτή την κίνηση. Οι εξωτερικές πληρωμές μπορούν να καταχωριστούν κανονικά χωρίς βάρδια.</div>}
+        {active.id==="PAYROLL"&&<>
+          <label style={{display:"grid",gap:6,fontWeight:700}}>Εργαζόμενος
+            <select required disabled={busy||!payrollEmployees?.items?.length} value={form.payrollEmployeeId} onChange={event=>setForm(current=>({...current,payrollEmployeeId:event.target.value}))}>
+              <option value="">{payrollEmployees?.items?.length?"Επίλεξε εργαζόμενο":payrollEmployees?.items?"Δεν υπάρχουν ενεργοί εργαζόμενοι":"Φόρτωση εργαζομένων…"}</option>
+              {payrollEmployees?.items?.map(row=><option key={row.id} value={row.id}>{row.fullName}</option>)}
+            </select>
+            {payrollEmployees?.error&&<small role="alert">{payrollEmployees.error}</small>}
+          </label>
+          <label style={{display:"grid",gap:6,fontWeight:700}}>Περίοδος μισθοδοσίας
+            <input required type="month" value={form.payrollPeriod} onChange={event=>setForm(current=>({...current,payrollPeriod:event.target.value}))}/>
+          </label>
+        </>}
         {active.type==="SUPPLIER_PAYMENT"&&<label style={{display:"grid",gap:6,fontWeight:700}}>Προμηθευτής<select value={form.supplierId} onChange={e=>setForm({...form,supplierId:e.target.value})} style={{padding:12,border:"1px solid #ccd8e6",borderRadius:10}}><option value="">Επίλεξε προμηθευτή</option>{suppliers.map(row=><option key={row.id} value={row.id}>{row.name}</option>)}</select></label>}
         {active.document&&<label style={{display:"grid",gap:6,fontWeight:700}}>Παραστατικό<select value={form.purchaseDocumentId} onChange={e=>setForm({...form,purchaseDocumentId:e.target.value})} style={{padding:12,border:"1px solid #ccd8e6",borderRadius:10}}><option value="">Επίλεξε παραστατικό</option>{documents.map(row=><option key={row.id} value={row.id}>{row.supplierName||"Προμηθευτής"} · {row.documentNumber||row.id.slice(0,8)} · {money(row.totalGross)}</option>)}</select></label>}
         {active.id==="OTHER"&&<label style={{display:"grid",gap:6,fontWeight:700}}>Κατηγορία εξόδου

@@ -4,9 +4,10 @@ import {acquireOriginal,fetchOriginalPdf,readOriginalPdf,verifyOriginalText} fro
 import {sameInvoiceNumber,sameInvoiceIdentityForReview,invoiceNumberParts,lockInvoiceStore,previewInvoiceReconciliation} from "./invoice-common-draft.js";
 
 const fail=(message,status=409)=>Object.assign(new Error(message),{status});
-export function inboxHeader(row,recipientVat){
+export function inboxHeader(row,recipientVat,{credit=false}={}){
+  const allowedTypes=credit?["5.1","5.2"]:["1.1","1.2","1.3","2.1","2.2","2.3"];
   const date=row.issueDate?new Date(row.issueDate).toISOString().slice(0,10):"";
-  if(!/^\d{9}$/.test(String(recipientVat||""))||row.counterpartVat!==recipientVat||!/^\d{9}$/.test(row.issuerVat||"")||!/^\d+$/.test(row.mark||"")||!row.documentNumber||!date||row.currency!=="EUR"||!(Number(row.totalGross)>0)||!["1.1","1.2","1.3","2.1","2.2","2.3"].includes(row.invoiceType))throw fail("Το παραστατικό χρειάζεται έλεγχο στο BackOffice. Χρησιμοποίησε φωτογραφίες.");
+  if(!/^\d{9}$/.test(String(recipientVat||""))||row.counterpartVat!==recipientVat||!/^\d{9}$/.test(row.issuerVat||"")||!/^\d+$/.test(row.mark||"")||!row.documentNumber||!date||row.currency!=="EUR"||!(Number(row.totalGross)>0)||!allowedTypes.includes(row.invoiceType))throw fail("Το παραστατικό χρειάζεται έλεγχο στο BackOffice. Χρησιμοποίησε φωτογραφίες.");
   return {supplierTaxId:row.issuerVat,supplierName:row.supplierName||"",documentNumber:[row.series,row.documentNumber].filter(Boolean).join(" "),documentDate:date,totalGross:Number(row.totalGross),documentType:row.invoiceType.startsWith("5.")?"CREDIT_NOTE":"INVOICE",mark:row.mark};
 }
 export async function verifiedInboxPdf(row,dataUrl,{reader=readOriginalPdf,download=fetchOriginalPdf}={}){

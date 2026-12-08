@@ -1,6 +1,7 @@
+import {isShelfLabelBarcode} from "../../../../shared/shelf-label-barcode.mjs";
 import React, {useEffect, useRef, useState} from "react";
 import {barcodeCartProduct} from "../../utils/pos-scanner.js";
-import {isValidEan13, writeEan13LabelBatch} from "../../utils/ean13-label.js";
+import {writeEan13LabelBatch} from "../../utils/ean13-label.js";
 
 export default function PosShelfLabelBatch({api, storeId, scanCatalog, lookupLabel, loadConfig, audit, onClose}) {
   const dialog = useRef(null);
@@ -25,7 +26,7 @@ export default function PosShelfLabelBatch({api, storeId, scanCatalog, lookupLab
     if (!barcode || busy) return;
     if (rows.length + waiting >= 50) return setError("Η λίστα έχει ήδη 50 ετικέτες.");
     if (lookupLabel) {
-      if (!isValidEan13(barcode)) return setError("Σκάναρε barcode με έγκυρο EAN-13.");
+      if (!isShelfLabelBarcode(barcode)) return setError("Σκάναρε έγκυρο EAN-13, EAN-8, UPC-A ή UPC-E.");
       input.value = "";
       setError("");
       setWaiting(count => count + 1);
@@ -46,7 +47,7 @@ export default function PosShelfLabelBatch({api, storeId, scanCatalog, lookupLab
     }
     const product = scanCatalog.exact(barcode, {complete:true});
     if (!product) return setError("Ο κωδικός δεν αντιστοιχεί σε ένα είδος του καταστήματος.");
-    if (!isValidEan13(barcode)) return setError(`Το «${product.name}» χρειάζεται έγκυρο EAN-13 για αυτή την ετικέτα.`);
+    if (!isShelfLabelBarcode(barcode)) return setError(`Το «${product.name}» χρειάζεται έγκυρο barcode για αυτή την ετικέτα.`);
     const row = barcodeCartProduct(product, barcode);
     setRows(current => [...current, {
       barcode, productId:product.id, productName:product.name, sku:product.sku,

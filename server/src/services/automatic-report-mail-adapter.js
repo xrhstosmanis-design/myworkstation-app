@@ -1,6 +1,6 @@
 import {validateSlowStockMonthly} from './slow-stock-monthly.js';
 import {validateNegativeMarginMonthly} from './negative-margin-monthly.js';
-import {AUTOMATIC_EVENT_REPORTS,INVOICE_STOCK_EXCLUSION_PAYLOAD,INVOICE_STOCK_EXCLUSION_REPORT} from './automatic-report-kinds.js';
+import {PRICE_CHECKER_DAILY_FORMAT,PRICE_CHECKER_DAILY_REPORT,AUTOMATIC_EVENT_REPORTS,INVOICE_STOCK_EXCLUSION_PAYLOAD,INVOICE_STOCK_EXCLUSION_REPORT} from './automatic-report-kinds.js';
 import {validateConsumptionMonthly} from './consumption-monthly-presentation.js';
 import {automaticCashMailPresentation} from './automatic-report-cash-mail-presentation.js';
 import {monthlyTurnoverMailSections} from './daily-turnover-report.js';
@@ -50,30 +50,32 @@ function request(raw){
   shape(p.scope,["companyId","storeId"]);
   const monthlyText=[SUPPLIER_COMPARISON_PAYLOAD_FORMAT,MONTHLY_INVENTORY_SUMMARY_FORMAT].includes(p.format);
   const promotion=["MWS_PROMOTION_RESULT_PAYLOAD_V1","MWS_INVENTORY_RESULT_PAYLOAD_V1",INVOICE_STOCK_EXCLUSION_PAYLOAD].includes(p.format);
-  if((monthlyText?p.frequency!=="MONTHLY":promotion?p.frequency!=="EVENT":p.format!=="MWS_AUTOMATIC_CASH_PAYLOAD_V1")||p.scope.companyId!==args.scope.companyId||p.scope.storeId!==args.scope.storeId||!["DAILY","WEEKLY","MONTHLY",...(promotion?["EVENT"]:[])].includes(p.frequency)||!["PROVISIONAL","FINAL"].includes(p.financialFinality)||p.contentType!=="application/json; charset=utf-8")fail();
+  const priceChecker=p.format===PRICE_CHECKER_DAILY_FORMAT;
+  const customText=monthlyText||promotion||priceChecker;
+  if((priceChecker?p.frequency!=="DAILY":monthlyText?p.frequency!=="MONTHLY":promotion?p.frequency!=="EVENT":p.format!=="MWS_AUTOMATIC_CASH_PAYLOAD_V1")||p.scope.companyId!==args.scope.companyId||p.scope.storeId!==args.scope.storeId||!["DAILY","WEEKLY","MONTHLY",...(promotion?["EVENT"]:[])].includes(p.frequency)||!["PROVISIONAL","FINAL"].includes(p.financialFinality)||p.contentType!=="application/json; charset=utf-8")fail();
   if(typeof p.body!=="string"||!Number.isSafeInteger(p.byteLength)||p.byteLength<1||p.byteLength>2*1024*1024||Buffer.byteLength(p.body,"utf8")!==p.byteLength||p.payloadFingerprint!==hash(p.body)||typeof p.sourceFingerprint!=="string"||!/^[a-f0-9]{64}$/.test(p.sourceFingerprint))fail();
   let content;try{content=JSON.parse(p.body)}catch{fail()}
   const final=p.financialFinality==="FINAL";
-  if(final&&(monthlyText||promotion||p.frequency!=="DAILY"||!content?.reviewedCash?.finalEvidence))fail();
+  if(final&&(customText||p.frequency!=="DAILY"||!content?.reviewedCash?.finalEvidence))fail();
   if(!content||content.format!==p.format||content.scope?.companyId!==p.scope.companyId||content.scope?.storeId!==p.scope.storeId||content.frequency!==p.frequency||content.sourceFingerprint!==p.sourceFingerprint||content.financialFinality!==p.financialFinality||content.financialReconciliationComplete!==final||content.employeeLiabilityAdjusted!==false||canonical(content.period)!==canonical(p.period)||canonical(content.financialLimitations)!==canonical(p.financialLimitations))fail();
-  if(monthlyText||promotion){
+  if(customText){
     if(promotion)text(content.eventId);
     text(content.subject,300);
     if(typeof content.text!=='string'||!content.text.trim())fail();
   }
-  if(content.slowStockMonthly){if(monthlyText||promotion||p.frequency!=='MONTHLY')fail();try{validateSlowStockMonthly(content.slowStockMonthly,{companyId:p.scope.companyId,storeId:p.scope.storeId,fromDay:content.period.fromDay,toDay:content.period.toDay})}catch{fail()}}
-  if(content.negativeMarginMonthly){if(monthlyText||promotion||p.frequency!=='MONTHLY')fail();try{validateNegativeMarginMonthly(content.negativeMarginMonthly,{companyId:p.scope.companyId,storeId:p.scope.storeId,fromDay:content.period.fromDay,toDay:content.period.toDay})}catch{fail()}}
+  if(content.slowStockMonthly){if(customText||p.frequency!=='MONTHLY')fail();try{validateSlowStockMonthly(content.slowStockMonthly,{companyId:p.scope.companyId,storeId:p.scope.storeId,fromDay:content.period.fromDay,toDay:content.period.toDay})}catch{fail()}}
+  if(content.negativeMarginMonthly){if(customText||p.frequency!=='MONTHLY')fail();try{validateNegativeMarginMonthly(content.negativeMarginMonthly,{companyId:p.scope.companyId,storeId:p.scope.storeId,fromDay:content.period.fromDay,toDay:content.period.toDay})}catch{fail()}}
   if(content.consumptionMonthly){
-    if(monthlyText||promotion||content.frequency!=='MONTHLY')fail();
+    if(customText||content.frequency!=='MONTHLY')fail();
     try{validateConsumptionMonthly(content.consumptionMonthly,{companyId:p.scope.companyId,storeId:p.scope.storeId,fromDay:content.period.fromDay,toDay:content.period.toDay})}catch{fail()}
   }
-  if(!monthlyText&&!promotion)try{automaticCashMailPresentation(content)}catch{fail()}
+  if(!customText)try{automaticCashMailPresentation(content)}catch{fail()}
   if(!iso(p.period?.from)||!iso(p.period?.to)||p.period.from>=p.period.to||p.period.to>args.now)fail();
   return freeze(args);
 }
 function started(raw,args){
   const value=copy(raw),r=reconcileDeliverySlot(value,value.input),p=args.payload;
-  const reportType=p.format===MONTHLY_INVENTORY_SUMMARY_FORMAT?"MONTHLY_INVENTORY_SUMMARY":p.format===SUPPLIER_COMPARISON_PAYLOAD_FORMAT?"SUPPLIER_COMPARISON":p.format==="MWS_PROMOTION_RESULT_PAYLOAD_V1"?"PROMOTION_RESULT":p.format==="MWS_INVENTORY_RESULT_PAYLOAD_V1"?"INVENTORY_RESULT":p.format===INVOICE_STOCK_EXCLUSION_PAYLOAD?INVOICE_STOCK_EXCLUSION_REPORT:"CASH";
+  const reportType=p.format===PRICE_CHECKER_DAILY_FORMAT?PRICE_CHECKER_DAILY_REPORT:p.format===MONTHLY_INVENTORY_SUMMARY_FORMAT?"MONTHLY_INVENTORY_SUMMARY":p.format===SUPPLIER_COMPARISON_PAYLOAD_FORMAT?"SUPPLIER_COMPARISON":p.format==="MWS_PROMOTION_RESULT_PAYLOAD_V1"?"PROMOTION_RESULT":p.format==="MWS_INVENTORY_RESULT_PAYLOAD_V1"?"INVENTORY_RESULT":p.format===INVOICE_STOCK_EXCLUSION_PAYLOAD?INVOICE_STOCK_EXCLUSION_REPORT:"CASH";
   if(AUTOMATIC_EVENT_REPORTS.includes(reportType)&&JSON.parse(p.body).eventId!==r.input.eventId)fail();
   if((r.input.stage==="FINAL")!==(p.financialFinality==="FINAL")||r.input.snapshot.financialFinality!==p.financialFinality)fail();
   if(r.input.reportType!==reportType||r.status!=="ATTEMPTING"||r.slotId!==args.scope.slotId||r.input.companyId!==args.scope.companyId||r.input.storeId!==args.scope.storeId||r.version!==args.expectedVersion+1||r.token!==args.token||r.attemptStartedAt!==args.now||r.updatedAt!==args.now||r.leaseUntil<=args.now||r.input.frequency!==p.frequency||r.input.periodFrom!==p.period.from||r.input.periodTo!==p.period.to||r.input.snapshot.payloadFingerprint!==p.payloadFingerprint||r.input.snapshot.sourceFingerprint!==p.sourceFingerprint||JSON.parse(p.body).settingsVersion!==r.input.snapshot.settingsVersion)fail();
@@ -131,7 +133,7 @@ export function createAutomaticReportMailAdapter({startAttempt,sendMail}){
     // The injected transport owns its timeout; any uncertainty is terminal.
     try{
       const content=JSON.parse(args.payload.body);
-      if([MONTHLY_INVENTORY_SUMMARY_FORMAT,SUPPLIER_COMPARISON_PAYLOAD_FORMAT,"MWS_PROMOTION_RESULT_PAYLOAD_V1","MWS_INVENTORY_RESULT_PAYLOAD_V1",INVOICE_STOCK_EXCLUSION_PAYLOAD].includes(content.format)){
+      if([PRICE_CHECKER_DAILY_FORMAT,MONTHLY_INVENTORY_SUMMARY_FORMAT,SUPPLIER_COMPARISON_PAYLOAD_FORMAT,"MWS_PROMOTION_RESULT_PAYLOAD_V1","MWS_INVENTORY_RESULT_PAYLOAD_V1",INVOICE_STOCK_EXCLUSION_PAYLOAD].includes(content.format)){
         const result=await sendMail(Object.freeze({to:r.input.recipient,subject:content.subject,text:content.text}));
         return evidence(result,r.input.recipient);
       }

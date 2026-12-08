@@ -11,12 +11,13 @@ import {z} from "zod";
 import {Router} from "express";
 import {prisma} from "../prisma.js";
 import {companyModuleState,requireCompanyModule} from "../middleware/module-access.js";
+import {posPurchaseOrderAccess,readPosOrdersProfile} from "../middleware/pos-purchase-order-access.js";
 import {decryptStoreIntegrationCredentials,ensureStoreIntegrationSchema} from "./platform-store-integrations.js";
 import {invoiceNodes,invoiceRecipientBranch,invoiceSummary,myDataError,nextPage,unwrapMyDataXml} from "../mydata-xml.js";
 import {myDataHttpError} from "../mydata-http-error.js";
 import {archiveQuery,archiveExportRows,archiveReportHtml} from "../invoice-archive.js";
 import {linkStoredPosInvoicePhotos} from "../lib/pos-unlinked-mydata.js";
-import {acquireOriginal,myDataXmlDraftProvider,prepareMyDataXmlReviewDraft,replayPanormouNovemberXmlDrafts,fetchStaffMyDataInboxOriginal,prefillStoredMyDataDraft,providerOriginalRecoveryLinkPattern} from "../mydata-original.js";
+import {acquireOriginal,createStoredMyDataReviewDraft,myDataXmlDraftProvider,prepareMyDataXmlReviewDraft,replayPanormouNovemberXmlDrafts,fetchStaffMyDataInboxOriginal,prefillStoredMyDataDraft,providerOriginalRecoveryLinkPattern} from "../mydata-original.js";
 import {lifecycleContext,withLifecycleContext} from '../services/store-lifecycle-context.js';
 import {assertLifecycleMutation,readLifecycleGeneration,lifecycleMyDataLockKey} from '../services/store-lifecycle-generation.js';
 
@@ -61,12 +62,18 @@ router.post("/documents/inbox/:inboxId/original",requireCompanyModule("DOCUMENTS
   const store=await prisma.store.findFirst({where:{id:String(req.body?.storeId||""),companyId:req.user.companyId},select:{id:true}});
   if(!store)return res.status(404).json({error:"Δεν βρέθηκε το κατάστημα."});
   await ensureSchema();
+  if(req.body?.storedXmlReview===true){
+    const result=await createStoredMyDataReviewDraft(prisma,{companyId:req.user.companyId,storeId:store.id,inboxId:req.params.inboxId,actorId:req.user.id});
+    return res.json(result);
+  }
   const result=await acquireOriginal(prisma,req.user.companyId,store.id,req.params.inboxId,req.user.id,true);
   const pdfReadiness=await readMyDataPdfDraftReadiness(prisma,{companyId:req.user.companyId,storeId:store.id,inboxId:req.params.inboxId,orderId:result.reconciliationRequired?null:result.purchaseOrderId});
   res.json({...result,pdfReadiness});
 }catch(error){next(error)}});
 
-router.post("/documents/mydata/orders/:orderId/prefill",requireCompanyModule("DOCUMENTS"),requireCompanyModule("AI_READER"),requireCompanyModule("INVENTORY"),async(req,res,next)=>{try{
+router.post("/documents/mydata/orders/:orderId/prefill",
+  (req,res,next)=>req.user?.tokenType==="STORE_OPERATOR"?posPurchaseOrderAccess(req,res,next):next(),
+  requireCompanyModule("DOCUMENTS"),requireCompanyModule("AI_READER"),requireCompanyModule("INVENTORY"),async(req,res,next)=>{try{
   if(req.user.staffAccess===true){
     const storeId=req.body?.storeId;
     if(typeof storeId!=="string"||!storeId||storeId.length>160)throw syncError("Επίλεξε κατάστημα.",400);
@@ -74,6 +81,13 @@ router.post("/documents/mydata/orders/:orderId/prefill",requireCompanyModule("DO
     const {companyId,id:actorId}=req.user,orderId=req.params.orderId;
     return res.json(await prefillStoredMyDataDraft(prisma,{companyId,storeId,orderId,actorId},
       tx=>requireStaffAction(tx,req,storeId,"invoices.mydata-prefill")));
+  }
+  if(req.user.tokenType==="STORE_OPERATOR"){
+    const {companyId,storeId}=req.posPurchaseOrderAccess;
+    const {id:actorId,operatorId}=req.user,orderId=req.params.orderId;
+    return res.json(await prefillStoredMyDataDraft(prisma,{companyId,storeId,orderId,actorId,operatorId},async tx=>{
+      if(!await readPosOrdersProfile(tx,req.user))throw syncError("Δεν έχεις δικαίωμα συμπλήρωσης τιμολογίου στο POS.",403);
+    }));
   }
   if(!canSync(req))return res.status(403).json({error:"Η συμπλήρωση επιτρέπεται μόνο σε εξουσιοδοτημένο χρήστη BackOffice."});
   const companyId=req.user.companyId,storeId=String(req.body?.storeId||""),orderId=req.params.orderId;

@@ -308,6 +308,8 @@ export function staffRequestCapability(method,path,body={},query={}){
   if(method==='GET'&&(/^(?:\/api\/backoffice-staff\/shifts\/stores\/[^/]+\/terminals|\/api\/cash\/stores\/[^/]+\/close-context)$/.test(path)))return 'shifts.close';
   if(method==='GET'&&/^\/api\/backoffice-staff\/sales\/stores\/[^/]+\/terminals$/.test(path))return 'sales.read';
   if(method==='GET'&&/^\/api\/backoffice-staff\/payments\/stores\/[^/]+$/.test(path))return 'payments.read';
+  if(method==='GET'&&/^\/api\/backoffice-staff\/payments\/stores\/[^/]+\/expense-categories$/.test(path))return 'payments.expense';
+  if(method==='GET'&&/^\/api\/backoffice-staff\/payments\/stores\/[^/]+\/payroll-employees$/.test(path))return 'payroll.read';
   if((method==='GET'&&/^\/api\/transactions\/stores\/[^/]+\/owner-withdrawals\/sessions$/.test(path))||(method==='POST'&&/^\/api\/transactions\/stores\/[^/]+\/owner-withdrawals\/(preview|confirm)$/.test(path)))return 'payments.owner-withdrawal';
   if(method==='GET'&&/^\/api\/transactions\/stores\/[^/]+\/supplier-open-invoices$/.test(path))return 'payments.supplier';
   if(method==='POST'&&/^\/api\/transactions\/stores\/[^/]+\/supplier-advances\/[^/]+\/allocate$/.test(path))return 'payments.advance-allocate';
@@ -372,7 +374,7 @@ export function staffRequestCapability(method,path,body={},query={}){
   if(method==='GET'&&path==='/api/backoffice-staff/me')return 'SESSION';
   if(method==='POST'&&['/api/auth/logout','/api/auth/renew','/api/auth/change-password'].includes(path))return 'SESSION';
   if(method==='GET'&&/^\/api\/lifecycle\/stores\/[^/]+$/.test(path))return 'LIFECYCLE';
-  if(method==='GET'&&/^\/api\/backoffice-staff\/cash\/stores\/[^/]+$/.test(path))return 'cash.read';
+  if(method==='GET'&&/^\/api\/backoffice-staff\/cash\/stores\/[^/]+(?:\/pos-submission)?$/.test(path))return 'cash.read';
   if(method==='GET'&&/^\/api\/backoffice-staff\/inventory\/stores\/[^/]+\/stocktakes(?:\/[^/]+)?$/.test(path))return 'inventory.read';
   if(method==='POST'&&/^\/api\/inventory-v2\/stocktakes\/valuation-report(?:\/(?:export|email|history))?$/.test(path))return 'inventory.valuation';
   if(method==='POST'&&/^\/api\/inventory-v2\/stocktakes\/[^/]+\/count$/.test(path))return 'inventory.count';

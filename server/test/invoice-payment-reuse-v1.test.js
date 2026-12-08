@@ -52,3 +52,18 @@ test("accented and decomposed Greek invoice numbers retain their letters during 
   assert.throws(()=>assertReusableInvoicePayment(original,{...invoice,documentNumber:"ΝΕΥΧ12345"}),{status:409});
  }
 });
+
+test("packaging offset settles the invoice without treating the whole amount as cash",async()=>{
+  const target={...invoice,totalGross:455.66};
+  const settled={...payment,amount:429.26,returnablePackagingOffset:"26.40"};
+  const tx={$queryRaw:async strings=>{
+    assert.match(strings.join("?"),/AS "returnablePackagingOffset"/);
+    return [settled];
+  }};
+  const recorded=await findInvoicePayment(tx,{...target,companyId:"company"});
+  assert.equal(assertReusableInvoicePayment(recorded,target),settled);
+  for(const returnablePackagingOffset of [null,0,"26.39","26.41",-26.4,"invalid"]){
+    assert.throws(()=>assertReusableInvoicePayment({...settled,returnablePackagingOffset},target),{status:409});
+  }
+  assert.throws(()=>assertReusableInvoicePayment(settled,{...target,totalGross:429.26}),{status:409});
+});

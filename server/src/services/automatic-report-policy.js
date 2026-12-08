@@ -75,11 +75,49 @@ export function completedReportPeriod(now,frequency,{dayStartHour=7}={}){
   return {frequency,...reportBusinessPeriod(fromDay,toDay,{dayStartHour})};
 }
 
+const handoverTolerance=10*60*1000;
+
+function continuousShiftCoverage(rows){
+  const intervals=rows.filter(row=>row.status==="CLOSED"&&row.closedAt)
+    .map(row=>[new Date(row.openedAt).getTime(),new Date(row.closedAt).getTime()])
+    .filter(([start,end])=>Number.isFinite(start)&&Number.isFinite(end)&&end>start)
+    .sort(([a],[b])=>a-b);
+  if(!intervals.length)return null;
+  let end=intervals[0][1];
+  for(const [start,close] of intervals.slice(1)){
+    if(start>end+handoverTolerance)return null;
+    end=Math.max(end,close);
+  }
+  return {start:intervals[0][0],end};
+}
+
+function coversReportingDay(rows,context,history,{day,dayStartHour,period}){
+  const owned=continuousShiftCoverage(rows);
+  if(!owned)return false;
+  const full=continuousShiftCoverage([...context,...rows]);
+  if(full&&full.start<=Number(period.from)+handoverTolerance&&full.end>=Number(period.to)-handoverTolerance)return true;
+  // A repeated pattern on the same weekday is evidence of a planned gap.
+  // Never interpret a single missing overnight record as a closed store.
+  const comparable=[7,14,21,28].map(offset=>{
+    const pastDay=reportDayOffset(day,-offset);
+    const bounds=reportBusinessPeriod(pastDay,pastDay,{dayStartHour});
+    const from=Number(bounds.from),to=Number(bounds.to);
+    const coverage=continuousShiftCoverage(history.filter(row=>{
+      const opened=Number(new Date(row.openedAt));
+      return opened>=from&&opened<to;
+    }));
+    if(!coverage||coverage.end>=to-handoverTolerance||from===to)return false;
+    return Math.abs((owned.start-Number(period.from))-(coverage.start-from))<=handoverTolerance&&
+      Math.abs((owned.end-Number(period.from))-(coverage.end-from))<=handoverTolerance;
+  });
+  return comparable.filter(Boolean).length>=3;
+}
+
 // No financial posting, employee liability transfer or speculative matching.
 // Caller supplies ALL source sessions for the declared business day, plus an
 // explicit per-store list of expected terminals. Missing/ambiguous data holds
 // delivery. Merely seeing three closed rows is never sufficient.
-export function dailyCashReportReadiness(sessions,{companyId,storeId,day,dayStartHour=7,secondShiftStartHour=15,thirdShiftStartHour=23,terminals=[]},now=new Date()){
+export function dailyCashReportReadiness(sessions,{companyId,storeId,day,dayStartHour=7,secondShiftStartHour=15,thirdShiftStartHour=23,terminals=[],shiftCoverageHistory},now=new Date()){
   const period=reportBusinessPeriod(day,day,{dayStartHour}),holds=[];
   now=new Date(now);if(!Number.isFinite(now.getTime()))fail("Μη έγκυρη ώρα ελέγχου.");
   if(!companyId||!storeId)fail("Απαιτείται συγκεκριμένη εταιρεία και κατάστημα.");
@@ -111,6 +149,7 @@ export function dailyCashReportReadiness(sessions,{companyId,storeId,day,dayStar
     if(row.status!=="CLOSED"||!closed||!Number.isFinite(closed.getTime())||closed<at||closed>now)holds.push({code:"SHIFT_NOT_CLOSED",sessionId:row.id});
     if(!knownAmount(row.variance))holds.push({code:"SHIFT_VARIANCE_UNKNOWN",sessionId:row.id});
   }
+  let thirdShiftNotWorked=false,moreThanTwoShifts=false;
   const isSunday=new Date(day+"T12:00:00Z").getUTCDay()===0;
   for(const {terminalPos,requiredSlots,sundayFirstShiftOnly} of policies){
     const rows=accepted.filter(row=>row.terminalPos===terminalPos);
@@ -128,6 +167,14 @@ export function dailyCashReportReadiness(sessions,{companyId,storeId,day,dayStar
       // hide an overlap with the enclosing interval farther along the chain.
       if(!furthest||interval.end>furthest.end)furthest=interval;
     }
+    if(shiftCoverageHistory){
+      if(rows.length>2)moreThanTwoShifts=true;
+      const covered=coversReportingDay(rows,context.filter(row=>row.terminalPos===terminalPos),
+        shiftCoverageHistory.filter(row=>row.terminalPos===terminalPos),{day,dayStartHour,period});
+      if(!covered)holds.push({code:"SHIFT_COVERAGE_UNCONFIRMED",terminalPos});
+      else if(rows.length===2&&required.includes(3))thirdShiftNotWorked=true;
+      continue;
+    }
     if(rows.length<new Set(required).size)holds.push({code:"MISSING_SHIFTS",terminalPos});
     // Only a terminal expecting a third opening has a third-slot boundary.
     // Otherwise the afternoon opening can occur until next business morning;
@@ -140,7 +187,7 @@ export function dailyCashReportReadiness(sessions,{companyId,storeId,day,dayStar
     if(required.includes(3)&&!third.length)holds.push({code:"THIRD_SHIFT_MISSING",terminalPos});
     if(third.some(row=>row.status!=="CLOSED"))holds.push({code:"THIRD_SHIFT_OPEN",terminalPos});
   }
-  return {ready:holds.length===0,holds,period,sessionIds:accepted.map(row=>row.id)};
+  return {ready:holds.length===0,holds,period,sessionIds:accepted.map(row=>row.id),...(thirdShiftNotWorked&&!moreThanTwoShifts&&holds.length===0?{thirdShiftNotWorked:true}:{})};
 }
 
 export function summarizeCashVariances(rows,{dayStartHour=7}={}){

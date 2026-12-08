@@ -80,6 +80,18 @@ const canonical=value=>{
 };
 const same=(a,b)=>equal(canonical(a),canonical(b));
 
+// The reports-only profile predates the nullable packaging offset introduced
+// by the POS ledger. Project this exact trailing field only for validation,
+// keeping the enrolled manifest and its execution permissions intact.
+export function reviewedPosCashPaperStoreTransactionColumns(plan, expected, actual){
+ const offset=actual.at(-1);
+ if(plan.id!==definition.profileId||plan.planHash!==definition.planHash||plan.executionDisabled!==true
+  ||actual.length!==expected.length+1||expected.some(([name])=>name==='returnablePackagingOffset')
+  ||offset.name!=='returnablePackagingOffset'||offset.type!=='numeric(12,2)'||offset.notNull!==false
+  ||offset.identity!==''||offset.generated!==''||offset.defaultExpression!==null)return expected;
+ return [...expected,['returnablePackagingOffset','numeric(12,2)',false]];
+}
+
 export async function projectPosCashPaperPriceCheckerCatalogue(tx,plan,schema){
  if(plan?.id!==definition.profileId)return plan;
  if(plan.planHash!==definition.planHash||plan.executionDisabled!==true||typeof schema!=='string'||!schema||schema.length>128

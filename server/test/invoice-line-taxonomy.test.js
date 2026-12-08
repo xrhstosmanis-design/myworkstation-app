@@ -67,3 +67,36 @@ test('native PostgreSQL preserves another store and rolls taxonomy back with the
   assert.equal(Number((await tx.$queryRaw`SELECT "salePrice" FROM "Product" WHERE "id"='p'`)[0].salePrice),2);
  })}finally{await db.$disconnect()}
 });
+
+test('unmatched barcode recheck preserves the classification of a new invoice product',async()=>{
+ const dom=new JSDOM('<form></form>');
+ const previous=globalThis.document;
+ globalThis.document=dom.window.document;
+ try{
+  const form=document.querySelector('form');
+  let reads=0;
+  const editor=installInvoiceLineTaxonomy({
+   form,order:{id:'order',storeId:'store-A'},line:{id:'line'},esc:String,
+   api:async()=>{
+    reads++;
+    return {
+     categories:[{id:'cat',name:'Category'}],
+     subcategories:[{id:'sub',categoryId:'cat',name:'Subcategory'}],
+     vatDepartments:[{id:'vat',description:'VAT department'}],
+    };
+   },
+  });
+  await editor.values();
+  const classification={categoryId:'cat',subcategoryId:'sub',vatDepartmentId:'vat'};
+  for(const [name,value] of Object.entries(classification)){
+   form.elements[name].value=value;
+   form.elements[name].dispatchEvent(new dom.window.Event('change'));
+  }
+  await editor.selectProduct('');
+  assert.deepEqual(await editor.values(),classification);
+  assert.equal(reads,1);
+ }finally{
+  globalThis.document=previous;
+  dom.window.close();
+ }
+});

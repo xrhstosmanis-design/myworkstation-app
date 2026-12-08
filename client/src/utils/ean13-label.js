@@ -1,3 +1,5 @@
+import {shelfLabelBarcodeFormat} from "../../../shared/shelf-label-barcode.mjs";
+
 const left = ["0001101", "0011001", "0010011", "0111101", "0100011", "0110001", "0101111", "0111011", "0110111", "0001011"];
 const even = ["0100111", "0110011", "0011011", "0100001", "0011101", "0111001", "0000101", "0010001", "0001001", "0010111"];
 const right = ["1110010", "1100110", "1101100", "1000010", "1011100", "1001110", "1010000", "1000100", "1001000", "1110100"];
@@ -20,6 +22,26 @@ export function encodeEan13(value) {
   bits += "01010";
   for (let index = 7; index < 13; index += 1) bits += right[Number(value[index])];
   return bits + "101";
+}
+
+export function encodeShelfLabelBarcode(value) {
+  const format = shelfLabelBarcodeFormat(value);
+  if (!format) throw new Error('Η ετικέτα απαιτεί έγκυρο EAN-13, EAN-8, UPC-A ή UPC-E.');
+  if (format === 'EAN-13' || format === 'UPC-A') {
+    return {bits:encodeEan13(format === 'UPC-A' ? '0' + value : value), guards:[[0, 3], [45, 50], [92, 95]]};
+  }
+  if (format === 'EAN-8') {
+    const first = [...value.slice(0, 4)].map(digit => left[digit]).join('');
+    const second = [...value.slice(4)].map(digit => right[digit]).join('');
+    return {bits:'101' + first + '01010' + second + '101', guards:[[0, 3], [31, 36], [64, 67]]};
+  }
+  // UPC-E complements the EAN parity pattern for number system 0.
+  const mode = parity[Number(value[7])];
+  const payload = [...value.slice(1, 7)].map((digit, index) => {
+    const useEven = value[0] === '0' ? mode[index] === 'L' : mode[index] === 'G';
+    return useEven ? even[digit] : left[digit];
+  }).join('');
+  return {bits:'101' + payload + '010101', guards:[[0, 3], [45, 51]]};
 }
 
 // This function runs inside the detached preview window. Keep it self-contained:
@@ -110,13 +132,13 @@ async function prepareRasterLabel(labels, printWhenReady) {
       const bottomY = Math.max(contentTop + nameHeight + px(1), contentTop + layoutHeight - bottomHeight);
       const barY = sideBySide ? bottomY + (bottomHeight - barcodeHeight) / 2 : bottomY;
       // Integer pixel modules and >=10-module quiet spaces within the EAN column.
-      const moduleWidth = Math.min(4, Math.floor(barcodeWidth / 115));
+      const moduleWidth = Math.min(4, Math.floor(barcodeWidth / (data.bits.length + 20)));
       if (moduleWidth < 1) throw new Error('BARCODE_TOO_NARROW');
-      const start = Math.floor(barcodeCenter - 95 * moduleWidth / 2);
+      const start = Math.floor(barcodeCenter - data.bits.length * moduleWidth / 2);
       const top = Math.round(barY);
       for (let index = 0; index < data.bits.length; index += 1) {
         if (data.bits[index] !== '1') continue;
-        const guard = index < 3 || (index >= 45 && index < 50) || index >= 92;
+        const guard = data.guards.some(([start, end]) => index >= start && index < end);
         ctx.fillRect(start + index * moduleWidth, top, moduleWidth, guard ? barHeight : Math.round(barHeight * 52 / 58));
       }
       textLine(data.barcode, 8 * fontScale, 'normal', barY + barHeight + digitsGap, barcodeCenter, barcodeWidth);
@@ -159,7 +181,6 @@ export function writeEan13Label(printWindow, {settings, ...label}) {
 
 export function writeEan13LabelBatch(printWindow, labels, settings, {printWhenReady = false} = {}) {
   if (!labels.length || labels.length > 50) throw new Error('Η λίστα πρέπει να έχει από 1 έως 50 ετικέτες.');
-  if (labels.some(({barcode}) => !isValidEan13(barcode))) throw new Error('Η ετικέτα απαιτεί έγκυρο EAN-13.');
   const dimension = (value, fallback, min, max) => {
     const number = Number(value);
     return Number.isFinite(number) && number >= min && number <= max ? number : fallback;
@@ -168,7 +189,7 @@ export function writeEan13LabelBatch(printWindow, labels, settings, {printWhenRe
   const heightMm = dimension(settings?.heightMm, 38, 25, 80);
   const escapeHtml = text => String(text ?? '').replace(/[&<>"']/g, char => ({'&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;'}[char]));
   const rows = labels.map(({barcode, productName, price, unitPrice, uniformPriceText}) => ({
-    barcode, bits:encodeEan13(barcode), productName:String(productName ?? ''),
+    barcode, ...encodeShelfLabelBarcode(barcode), productName:String(productName ?? ''),
     priceText:Number(price || 0).toLocaleString('el-GR', {style:'currency', currency:'EUR'}),
     ...(unitPrice ? {unitPriceText:`${Number(unitPrice.price).toLocaleString('el-GR', {style:'currency',currency:'EUR'})}/${unitPrice.unit}`} : {}),
     uniformPriceText: uniformPriceText === true, widthMm, heightMm,

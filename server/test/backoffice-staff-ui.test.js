@@ -1784,3 +1784,41 @@ test('delegated closing count is independent of force close and writes the selec
     assert.equal(calls.some(call=>call.path.startsWith('/api/owner-shifts/sibling')),false);
   }finally{await m.close()}
 });
+
+test('delegated payroll requires an authorized roster employee and sends the structured payment',async()=>{
+ const Panel=await component('cloud/OwnerPaymentQuickActions'),writes=[];
+ const store={id:'a1',name:'LAB'};
+ const api=async(path,options={})=>{
+  if(path==='/api/backoffice-staff/payments/stores/a1/payroll-employees')return {items:[{id:'p1',fullName:'LAB Employee'}]};
+  if(path==='/api/transactions/stores/a1'&&options.method==='POST'){writes.push(JSON.parse(options.body));return {id:'lab-record'}}
+  return {};
+ };
+ const props={api,store,delegatedCapabilities:['payments.read','payments.expense']};
+ const m=await mount(Panel,props);
+ try{
+  assert.equal(button('Μισθοδοσία'),undefined);
+  await m.render({...props,delegatedCapabilities:[...props.delegatedCapabilities,'payroll.read']});
+  await m.act(async()=>button('Μισθοδοσία').click());
+  const form=document.querySelector('form');
+  assert.match(form.textContent,/LAB Employee/);
+  const event=()=>new Event('submit',{bubbles:true,cancelable:true});
+  await m.act(async()=>form.dispatchEvent(event()));
+  assert.equal(writes.length,0);
+  await m.act(async()=>{
+    const select=form.querySelector('option[value="p1"]').parentElement;
+    select.value='p1';select.dispatchEvent(new Event('change',{bubbles:true}));
+    for(const [selector,value] of [['input[type="month"]','2026-12'],['input[inputmode="decimal"]','42,50']]){
+      const input=form.querySelector(selector);
+      Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype,'value').set.call(input,value);
+      input.dispatchEvent(new Event('input',{bubbles:true}));
+    }
+    form.querySelector('input[type="checkbox"]').click();
+  });
+  await m.act(async()=>form.dispatchEvent(event()));
+  assert.equal(writes.length,1);
+  assert.deepEqual(writes[0].payroll,{employeeId:'p1',period:'2026-12',kind:'PAYROLL'});
+  assert.equal(writes[0].amount,42.5);
+  assert.ok(writes[0].idempotencyKey);
+  await m.act(async()=>new Promise(resolve=>setTimeout(resolve,700)));
+ }finally{await m.close()}
+});

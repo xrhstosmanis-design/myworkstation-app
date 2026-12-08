@@ -1,8 +1,10 @@
 import React, {useEffect, useRef, useState} from "react";
+import {ScanBarcode, Tablet, X} from "lucide-react";
 
 import PriceCheckerFridgeCatalog from "./PriceCheckerFridgeCatalog.jsx";
 import PriceCheckerReport from "./PriceCheckerReport.jsx";
 import PriceCheckerQuote from "./PriceCheckerQuote.jsx";
+import "./price-checker-owner.css";
 
 const statusNames = {ONLINE: "Συνδεδεμένο", OFFLINE: "Εκτός σύνδεσης", PAIRING: "Περιμένει σύνδεση"};
 
@@ -103,40 +105,53 @@ export default function PriceCheckerDevices({api, store, onClose}) {
     }
   }
 
-  return <section className="card" aria-label="Tablet ελέγχου τιμής">
-    <button className="owner-tool-close" type="button" onClick={onClose}>Κλείσιμο Price Checker</button>
-    <h3>Price Checker · {store.name}</h3>
-    {error && <p role="alert">{error}</p>}
-    {loaded && <>
-      <PriceCheckerQuote key={store.id} api={api} storeId={store.id}/>
-      <details className="price-checker-fridge-toggle">
-        <summary>Τιμοκατάλογος ψυγείου</summary>
-        <PriceCheckerFridgeCatalog key={`fridge-${store.id}`} api={api} store={store}/>
-      </details>
-      <PriceCheckerReport key={`report-${store.id}`} api={api} store={store}/>
-      <h4>Συνδεδεμένες συσκευές</h4>
-      <p>{devices.length} από {maximum} tablet</p>
-      {devices.length > 0 && <ul>
-        {devices.map(device => <li key={device.id}>
-          <strong>{device.name}</strong> · {statusNames[device.status]}{" "}
-          <button type="button" disabled={busy} onClick={() => removeDevice(device)}>Αποσύνδεση</button>
-        </li>)}
-      </ul>}
-      <form onSubmit={addDevice}>
-        <label>Όνομα tablet{" "}
-          <input required maxLength={64} value={name} onChange={event => setName(event.target.value)} placeholder="π.χ. Ψυγεία"/>
-        </label>{" "}
-        <button type="submit" disabled={busy || devices.length >= maximum || !name.trim()}>Σύνδεση νέου tablet</button>
-      </form>
-    </>}
-    {link && <div>
-      <p>Σκάναρε το QR με την κάμερα του κινητού ή του tablet μέσα σε 15 λεπτά. Άνοιξε τη σελίδα που εμφανίζεται και επίτρεψε τη χρήση της κάμερας.</p>
-      {pairingQr?.link === link && (pairingQr.image
-        ? <img src={pairingQr.image} alt="QR ζεύξης Price Checker" width={256} height={256} style={{display: "block", maxWidth: "100%", height: "auto", marginBottom: 12}}/>
-        : <p role="status">Το QR δεν δημιουργήθηκε. Μπορείς να αντιγράψεις τον σύνδεσμο.</p>)}
-      <input aria-label="Σύνδεσμος μίας χρήσης" readOnly value={link}/>{" "}
-      <button type="button" onClick={copyLink}>Αντιγραφή συνδέσμου</button>
-      {note && <p role="status">{note}</p>}
+  return <section className="price-checker-owner" aria-label="Price Checker">
+    <header className="price-checker-owner-header">
+      <div className="price-checker-owner-title">
+        <ScanBarcode aria-hidden="true"/>
+        <div><h3>Price Checker</h3><p>{store.name}</p></div>
+      </div>
+      <button type="button" onClick={onClose} aria-label="Κλείσιμο Price Checker"><X aria-hidden="true"/><span>Κλείσιμο</span></button>
+    </header>
+    {!loaded && (error ? <p role="alert">{error}</p> : <p role="status">Φόρτωση Price Checker…</p>)}
+    {loaded && <div className="price-checker-owner-layout">
+      <div className="price-checker-owner-main">
+        <PriceCheckerQuote key={store.id} api={api} storeId={store.id}/>
+        <details className="price-checker-fridge-toggle">
+          <summary>Τιμοκατάλογος ψυγείου</summary>
+          <PriceCheckerFridgeCatalog key={`fridge-${store.id}`} api={api} store={store}/>
+        </details>
+        <PriceCheckerReport key={`report-${store.id}`} api={api} store={store}/>
+      </div>
+      <section className="price-checker-owner-devices" aria-label="Συνδεδεμένες συσκευές">
+        <h4><Tablet aria-hidden="true"/>Συνδεδεμένες συσκευές</h4>
+        <p>{devices.length} από {maximum} tablet</p>
+        {error && <p role="alert">{error}</p>}
+        {devices.length > 0 && <ul>
+          {devices.map(device => <li key={device.id}>
+            <div>
+              <strong>{device.name}</strong>
+              <span className="price-checker-device-status" data-status={device.status}>{statusNames[device.status]}</span>
+            </div>
+            <button type="button" disabled={busy} onClick={() => removeDevice(device)}>Αποσύνδεση</button>
+          </li>)}
+        </ul>}
+        <form onSubmit={addDevice}>
+          <label>Όνομα tablet
+            <input required maxLength={64} value={name} onChange={event => setName(event.target.value)} placeholder="π.χ. Ψυγεία"/>
+          </label>
+          <button type="submit" disabled={busy || devices.length >= maximum || !name.trim()}>Σύνδεση νέου tablet</button>
+        </form>
+        {link && <div className="price-checker-owner-pairing">
+          <p>Σκάναρε το QR μέσα σε 15 λεπτά. Άνοιξε τη σελίδα στη συσκευή και επίτρεψε τη χρήση της κάμερας.</p>
+          {pairingQr?.link === link && (pairingQr.image
+            ? <img src={pairingQr.image} alt="QR ζεύξης Price Checker" width={256} height={256}/>
+            : <p role="status">Το QR δεν δημιουργήθηκε. Μπορείς να αντιγράψεις τον σύνδεσμο.</p>)}
+          <input aria-label="Σύνδεσμος μίας χρήσης" readOnly value={link}/>
+          <button type="button" onClick={copyLink}>Αντιγραφή συνδέσμου</button>
+          {note && <p role="status">{note}</p>}
+        </div>}
+      </section>
     </div>}
   </section>;
 }

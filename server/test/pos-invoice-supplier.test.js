@@ -4,6 +4,7 @@ import crypto from "node:crypto";
 import {readFile} from "node:fs/promises";
 import {z} from "zod";
 import {previewPosInvoiceSupplier,commitPosInvoiceSupplier} from "../src/services/pos-invoice-supplier.js";
+import {previewPurchaseSupplierCorrection,correctPurchaseSupplier} from "../src/services/purchase-supplier-correction.js";
 import {requestAadeBasicRegistry,verifiedAadeIdentity} from "../src/services/aade-basic-registry.js";
 import {createPosPurchaseOrderAccess} from "../src/middleware/pos-purchase-order-access.js";
 import {createInvoiceAliasGuard} from "../src/middleware/invoice-common-draft-alias.js";
@@ -250,4 +251,43 @@ test("registered HTTP routes run the real POS allowlist, alias guard and service
  const denied=await fetch(url+'/issuer-supplier',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({storeId:'store',previewToken:p.previewToken})});assert.equal(denied.status,403);
  await f.exec(`UPDATE "StoreOperatorProfile" SET "permissions"='{"createInvoiceSupplier":true}'`);
  const saved=await fetch(url+'/issuer-supplier',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({storeId:'store',previewToken:p.previewToken})});assert.equal(saved.status,200);assert.equal((await saved.json()).linked,true);
+});
+
+test("POS supplier correction requires a live separate grant and an unpaid draft with matching issuer",sqlTest,async t=>{
+ const f=await fixture(t);
+ await f.ocr();
+ await f.exec(`CREATE TABLE "PurchaseDocumentLine" ("id" text PRIMARY KEY, "purchaseDocumentId" text)`);
+ await f.exec(`INSERT INTO "Supplier" ("id","companyId","taxId","name") VALUES
+   ('before','company','111111111','Original entry'),('target','company','123456789','Verified issuer'),
+   ('wrong','company','222222222','Wrong issuer')`);
+ await f.exec(`UPDATE "PurchaseOrder" SET "supplierId"='before' WHERE "id"='draft'`);
+ await f.exec(`UPDATE "PurchaseDocument" SET "supplierId"='before' WHERE "id"='original'`);
+ const preview=(supplierId='target',storeId='store')=>previewPurchaseSupplierCorrection(f.db,actor,'draft',{storeId,supplierId});
+ const grant=allowed=>f.exec(`UPDATE "StoreOperatorProfile" SET "permissions"=jsonb_set("permissions",'{correctInvoiceSupplier}',$1::jsonb)`,JSON.stringify(allowed));
+ const commit=p=>correctPurchaseSupplier(f.db,actor,'draft',{storeId:'store',supplierId:'target',version:p.version,
+   reason:'Checked against original invoice',confirmOriginal:true});
+ await assert.rejects(preview(),{code:"POS_INVOICE_SUPPLIER_CORRECTION_DENIED"});
+ await grant(true);
+ await assert.rejects(preview('target','other-store'),{status:403});
+ await assert.rejects(preview('wrong'),{code:"POS_INVOICE_ISSUER_MISMATCH"});
+ await f.exec(`UPDATE "PurchaseDocument" SET "paymentTransactionId"='unrelated' WHERE "id"='original'`);
+ await assert.rejects(preview(),{code:"POS_INVOICE_DRAFT_PAID"});
+ await f.exec(`UPDATE "PurchaseDocument" SET "paymentTransactionId"=NULL WHERE "id"='original'`);
+ await f.exec(`UPDATE "PurchaseOrder" SET "status"='FINAL' WHERE "id"='draft'`);
+ await assert.rejects(preview(),{code:"POS_INVOICE_DRAFT_NOT_INITIAL"});
+ await f.exec(`UPDATE "PurchaseOrder" SET "status"='NEW' WHERE "id"='draft'`);
+ const unchanged=await f.snapshot();
+ const candidate=await preview();
+ await grant(false);
+ await assert.rejects(commit(candidate),{code:"POS_INVOICE_SUPPLIER_CORRECTION_DENIED"});
+ await grant(true);
+ assert.equal((await commit(candidate)).supplierId,'target');
+ assert.equal((await commit(candidate)).idempotent,true);
+ for(const table of ['PurchaseOrder','PurchaseDocument']){
+   const rows=await f.query(`SELECT "supplierId" FROM "${table}"`);
+   assert.deepEqual(rows,[{supplierId:'target'}]);
+ }
+ assert.deepEqual(await f.query(`SELECT "operatorId","eventType" FROM "StoreOperatorAudit"`),
+   [{operatorId:actor.id,eventType:'PURCHASE_SUPPLIER_CORRECTED'}]);
+ assert.equal(await f.snapshot(),unchanged);
 });

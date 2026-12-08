@@ -28,7 +28,7 @@ test('permission-gated invoice entry keeps actual POS cart mounted and saves the
   if(path.startsWith('/api/purchase-orders/report?')){return {stores:[{id:'A',name:'Store A'}],suppliers:[{id:'sup',name:'Supplier'}],orders:[order],summary:{count:1}};}
   if(path==='/api/purchase-orders/one/detail')return {order,lines:[line],totals:{quantity:3,net:3,gross:3.72}};
   if(path==='/api/purchase-orders/one/lines/line'&&options.method==='PATCH'){Object.assign(line,JSON.parse(options.body));return {ok:true};}
-  if(path.startsWith('/api/commerce/products?'))return [product];
+  if(path.startsWith('/api/commerce/purchase-orders/one/catalog-matches?'))return {rows:[product]};
   if(path==='/api/purchase-orders'&&options.method==='POST')return {id:'one'};
   if(path.startsWith('/api/purchase-orders/'))return {ok:true};
   if(path.endsWith('/table-service')||path==='/api/netlink/status')throw Error('inactive');
@@ -88,6 +88,7 @@ test('permission-gated invoice entry keeps actual POS cart mounted and saves the
   assert.equal(line.quantity,4);assert.equal(calls.filter(c=>c.path==='/api/purchase-orders/one/lines/line'&&c.options.method==='PATCH').length,1);
   await click(document.querySelector('[data-add-line]'));
   await click(document.querySelector('[data-product-search]'));
+  assert.equal(calls.filter(c=>c.path.startsWith('/api/commerce/purchase-orders/one/catalog-matches?')).length,1);
   const addForm=document.querySelector('[data-add-form]');addForm.elements.productId.value='p';
   await act(async()=>{addForm.dispatchEvent(new dom.window.SubmitEvent('submit',{bubbles:true,cancelable:true,submitter:addForm.querySelector('button.primary[type="submit"]')}));await new Promise(r=>setTimeout(r,10))});
   assert.equal(calls.filter(c=>c.path==='/api/purchase-orders/one/lines'&&c.options.method==='POST').length,1);

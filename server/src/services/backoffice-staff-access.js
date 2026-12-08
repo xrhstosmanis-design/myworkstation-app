@@ -117,7 +117,7 @@ export async function enforceBackofficeStaff(db,req,res){
     const rows=await db.$queryRaw`SELECT "id" FROM "CashShiftSession" WHERE "id"=${close[1]??close[2]} AND "companyId"=${user.companyId} AND "storeId"=${storeId} LIMIT 1`;
     if(!rows[0])throw staffError(404,'STAFF_OBJECT_NOT_FOUND','Δεν βρέθηκε στο επιλεγμένο κατάστημα.');
   }
-  const paymentContext=path.match(/^\/api\/backoffice-staff\/payments\/stores\/([^/]+)$/);
+  const paymentContext=path.match(/^\/api\/backoffice-staff\/payments\/stores\/([^/]+)(?:\/(?:expense-categories|payroll-employees))?$/);
   if(paymentContext&&paymentContext[1]!==storeId)throw staffError();
   const terminals=path.match(/^\/api\/backoffice-staff\/(?:sales|shifts)\/stores\/([^/]+)\/terminals$/);
   if(terminals&&terminals[1]!==storeId)throw staffError();

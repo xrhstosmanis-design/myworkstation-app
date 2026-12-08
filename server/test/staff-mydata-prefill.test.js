@@ -34,8 +34,8 @@ async function fixture({sources=[row],canFill=true,allowed=true}={}){
     },
     $executeRaw:async(sql,...params)=>{
       assert.match(sql.join('?'),/PURCHASE_MYDATA_PREFILLED/);
-      assert.deepEqual(params.slice(0,4),['audit','company','store','staff']);
-      assert.deepEqual(JSON.parse(params[4]),{orderId:'order',documentId:'document',inboxId:'inbox',lineCount:2});
+      assert.deepEqual(params.slice(0,5),['audit','company','store',null,'staff']);
+      assert.deepEqual(JSON.parse(params[5]),{orderId:'order',documentId:'document',inboxId:'inbox',lineCount:2});
       trace.push('audit');
     }
   };

@@ -49,6 +49,7 @@ const WorkforceV2ScheduleTab=React.lazy(()=>import('./platform/WorkforceV2Schedu
 const WorkforceV2AttendanceTab=React.lazy(()=>import('./platform/WorkforceV2AttendanceTab.jsx'));
 const WorkforceV2PayrollTab=React.lazy(()=>import('./platform/WorkforceV2PayrollTab.jsx'));
 const InventoryV2Center=React.lazy(()=>import('./inventory/InventoryV2Center.jsx'));
+const CashPosPaperReport=React.lazy(()=>import('./cloud/CashPosPaperReport.jsx'));
 const CashControlPanel=React.lazy(()=>import('./cloud/CashControlPanel.jsx'));
 const StoreFinancialReports=React.lazy(()=>import('./cloud/StoreFinancialReports.jsx'));
 const StoreCloudPage=React.lazy(()=>import('./cloud/StoreCloudPage.jsx'));
@@ -203,6 +204,8 @@ export default function BackofficeStaffWorkspace({api,user,onLogout}){
       {canOpenSupplierComparison&&<button type="button" className="cloud-refresh" aria-expanded={view==='supplier-comparison'}
         disabled={busy||productBusy||Boolean(pending||stocktakeOperation)}
         onClick={()=>setView(view==='supplier-comparison'?'':'supplier-comparison')}>Σύγκριση προμηθευτών</button>}
+      {selected?.profile==='MANAGER'&&capabilities.includes('cash.read')&&<button type="button" className="cloud-refresh"
+        aria-expanded={view==='cash-photos'} onClick={()=>setView(view==='cash-photos'?'':'cash-photos')}>Φωτογραφίες χειρογράφων</button>}
       {canOpenFinancialReports&&<button type="button" className="cloud-refresh" aria-expanded={view==='financial-reports'}
         disabled={busy||productBusy||Boolean(pending||stocktakeOperation)}
         onClick={()=>setView(view==='financial-reports'?'':'financial-reports')}>Οικονομικές αναφορές</button>}
@@ -297,6 +300,10 @@ export default function BackofficeStaffWorkspace({api,user,onLogout}){
         onNext:()=>detail.nextCursor&&open(detail.id,[...detailPages,detail.nextCursor])
       }:null,onLookup:lookupInventoryLine,canCreate:capabilities.includes('inventory.create'),canCount:capabilities.includes('inventory.count'),canCreateProduct:capabilities.includes('products.create')&&capabilities.includes('inventory.count'),onCreateProduct:barcode=>{const trimmed=String(barcode||'').trim();if(trimmed&&detail?.id&&detail.status==='DRAFT'&&selectedStocktakeId.current===detail.id&&!busy&&!productBusy&&!moduleWriting.current&&!sending.current&&!pending&&!stocktakeOperation&&inventoryNewOrigin===null&&capabilities.includes('products.create')&&capabilities.includes('inventory.count')){setInventoryNewOrigin(Object.freeze({barcode:trimmed,stocktakeId:detail.id,storeId,scope:scope.current}))}},canFinalize:capabilities.includes('inventory.finalize'),canSeeExpected:capabilities.includes('inventory.expected.read'),canExport:capabilities.includes('inventory.export'),canValuation:capabilities.includes('inventory.valuation'),canClear:capabilities.includes('inventory.clear'),canBulkZero:capabilities.includes('inventory.bulk-zero'),canDelete:capabilities.includes('inventory.delete'),onClear:request=>mutateStocktake({...request,kind:'CLEAR'}),onBulkZero:request=>mutateStocktake({...request,kind:'BULK_ZERO'}),onDelete:stocktakeId=>mutateStocktake({kind:'DELETE',stocktakeId,body:{clientEventId:crypto.randomUUID(),confirmed:true}}),locked:busy||productBusy||inventoryNewOrigin!==null||Boolean(pending||stocktakeOperation),onLoad:load,onOpen:open,onNew:()=>{selectedStocktakeId.current=null;setInventoryNewOrigin(null);setDetail(null);setError('')},onCount:count,setError,createForm:createInventoryForm,finalizationForm:finalizeInventoryForm}}/></React.Suspense>}
       {view==='inventory'&&selected&&inventoryNewOrigin&&detail?.status==='DRAFT'&&detail.id===inventoryNewOrigin.stocktakeId&&inventoryNewOrigin.storeId===storeId&&inventoryNewOrigin.scope===scope.current&&capabilities.includes('products.create')&&capabilities.includes('inventory.count')&&<React.Suspense fallback={<p role="status">Φόρτωση καρτέλας νέου είδους…</p>}><InventoryNewProductCard key={storeId+':'+inventoryNewOrigin.stocktakeId+':'+inventoryNewOrigin.barcode} api={scoped} storeId={storeId} initialBarcode={inventoryNewOrigin.barcode} localBarcodeLookup barcodePath={`/api/owner-products/new-card/stores/${encodeURIComponent(storeId)}/barcode/`} allowOpeningStock={false} onBusyChange={setProductBusy} onClose={()=>setInventoryNewOrigin(null)} onSaved={result=>{const origin=inventoryNewOrigin;setInventoryNewOrigin(null);setCatalogVersion(v=>v+1);void attachCreatedInventoryProduct(result,origin)}}/></React.Suspense>}
+      {view==='cash-photos'&&selected?.profile==='MANAGER'&&capabilities.includes('cash.read')&&
+        <React.Suspense fallback={<p role="status">Φόρτωση φωτογραφιών…</p>}>
+          <CashPosPaperReport key={storeId} api={scoped} storeId={storeId} staff standalone/>
+        </React.Suspense>}
       {view==='cash'&&selected&&capabilities.includes('cash.read')&&<React.Suspense fallback={<p role="status">Φόρτωση ελέγχου ταμείων…</p>}><CashControlPanel key={storeId} api={scoped} store={selected} readOnly from={from} to={to} onFrom={setFrom} onTo={setTo}/></React.Suspense>}{busy&&<p role="status">Φόρτωση…</p>}{error&&<p role="alert">{error}</p>}{stocktakeMessage&&<p role="status">{stocktakeMessage}</p>}
       {['CLEAR','BULK_ZERO','DELETE'].includes(stocktakeOperation?.kind)&&<button type="button" disabled={busy} onClick={()=>mutateStocktake(stocktakeOperation)}>Επαλήθευση ίδιας ενέργειας</button>}
       {stocktakeOperation?.kind==='CREATE'&&<button type="button" disabled={busy} onClick={()=>mutateStocktake(stocktakeOperation)}>Επαλήθευση ίδιας δημιουργίας</button>}

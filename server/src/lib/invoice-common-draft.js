@@ -11,7 +11,10 @@ const schemas=new WeakMap();
 export function invoiceNumberParts(value){
  const text=String(value||"").normalize("NFD").replace(/\p{M}/gu,"").trim().toUpperCase();
  const match=text.match(/^(.*?)(\d+)\s*$/);
- return match?{series:match[1].replace(/[^A-ZΑ-Ω0-9]/g,""),number:match[2].replace(/^0+(?=\d)/,"")}:{series:"",number:""};
+ if(!match)return {series:"",number:""};
+ const series=match[1].replace(/[^A-ZΑ-Ω0-9]/g,"");
+ // OCR can render the final Latin X in this printed series as Greek Χ.
+ return {series:series==="ΑΝΕΥX"?"ΑΝΕΥΧ":series,number:match[2].replace(/^0+(?=\d)/,"")};
 }
 export function sameInvoiceNumber(value,series,number){
  const left=invoiceNumberParts(value),right=invoiceNumberParts([series,number].filter(Boolean).join(" "));
