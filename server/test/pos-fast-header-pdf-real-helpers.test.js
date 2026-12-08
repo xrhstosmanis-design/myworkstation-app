@@ -65,7 +65,7 @@ async function run({azure={...complete(),azurePageCount:2},openai=fallback(),ope
 
     recoverVatSummaryInvoiceTotal,recoverBalancedInvoicePayable,throwIfWalletError,
     prisma:new Proxy({
-      store:{findFirst:async q=>{assert.deepEqual(q,{where:{id:'store-a',companyId:'company-a'},select:{id:true}});return storeExists?{id:'store-a'}:null;}},
+      store:{findFirst:async q=>{assert.deepEqual(q,{where:{id:'store-a',companyId:'company-a'},select:{id:true,company:{select:{taxId:true}}}});return storeExists?{id:'store-a',company:{taxId:null}}:null;}},
       $queryRaw:async(strings,...values)=>{const sql=strings.join('?');assert.match(sql,/^\s*SELECT/);assert.doesNotMatch(sql,/\b(INSERT|UPDATE|DELETE)\b/);queries.push({sql,values});return durable;},
     },{get(target,key){if(!(key in target))throw new Error(`Unexpected database operation: ${String(key)}`);return target[key];}}),
     walletActivityFromRequest:(req,scope)=>{assert.equal(req.user.companyId,'company-a');assert.deepEqual(scope,{storeId:'store-a',purpose:'PAYMENT_HEADER_READ'});return scope;},
