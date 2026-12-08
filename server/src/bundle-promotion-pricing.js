@@ -2,7 +2,9 @@ const amount=value=>Number(value||0);
 const round2=value=>Number(amount(value).toFixed(2));
 
 export function roundRetailToTenCents(value){
-  return round2(Math.round((amount(value)+Number.EPSILON)*10)/10);
+  const tenths = amount(value) * 10;
+  const tolerance = 4 * Number.EPSILON * Math.max(1, Math.abs(tenths));
+  return round2(Math.round(tenths + tolerance) / 10);
 }
 
 export function storePercentageOfferPrice(storeRetailPrice,discountPercent){
@@ -14,7 +16,8 @@ export function storePercentageOfferPrice(storeRetailPrice,discountPercent){
 export function storeAmountOfferPrice(storeRetailPrice,discountAmount){
   const retail=amount(storeRetailPrice),discount=amount(discountAmount);
   if(retail<0||discount<0)throw new Error("INVALID_AMOUNT_OFFER");
-  return roundRetailToTenCents(Math.max(0,retail-discount));
+  const difference = Number((retail - discount).toFixed(4));
+  return roundRetailToTenCents(Math.max(0, difference));
 }
 
 export function calculateBundlePromotion({promotion,cartItems,selectedGiftQuantities={}}){
