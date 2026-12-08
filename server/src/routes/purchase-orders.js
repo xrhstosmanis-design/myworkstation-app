@@ -3,6 +3,7 @@ import {lockInvoiceStore} from "../lib/invoice-common-draft.js";
 import {invoiceMarginWarnings} from "../../../shared/product-margin-warnings.mjs";
 import {staffInvoiceCompanyProduct} from '../services/staff-invoice-company-product.js';
 import {readMyDataPrintedEconomicsReview} from "../lib/mydata-printed-economics-review.js";
+import {readMyDataDraftSourceLines} from "../lib/mydata-draft-source-lines.js";
 import {invoiceTaxonomySchema,saveInvoiceStoreTaxonomy} from "../lib/invoice-line-taxonomy.js";
 import {authorizeMonthlyInvoiceAuditInTransaction} from '../services/monthly-invoice-audit.js';
 import {invoiceIssuerName} from "../mydata-xml.js";
@@ -358,7 +359,10 @@ async function readOrderDetail(db,found,companyId,req){
   }
   const mydataPrintedEconomics=found.status==="NEW"&&found.sourceType==="POS_OCR_DRAFT"
     ?await readMyDataPrintedEconomicsReview(db,{companyId,storeId:found.storeId,orderId:found.id}):null;
-  return {order:found,lines,totals,marginWarnings:invoiceMarginWarnings({order:found,lines:rows}),...(mydataPrintedEconomics?{mydataPrintedEconomics}:{})};
+  const mydataLinePreview=!rows.length&&isMyDataDraft&&found.sourceType==="POS_OCR_DRAFT"
+    &&req.user.staffAccess!==true&&req.user.tokenType!=="STORE_OPERATOR"
+    ?await readMyDataDraftSourceLines(db,{companyId,storeId:found.storeId,orderId:found.id}):null;
+  return {order:found,lines,totals,marginWarnings:invoiceMarginWarnings({order:found,lines:rows}),...(mydataPrintedEconomics?{mydataPrintedEconomics}:{}),...(mydataLinePreview?{mydataLinePreview}:{})};
 }
 
 export async function readPurchaseOrderInspection(db,actor,storeId,orderId,{now=new Date()}={}){

@@ -36,6 +36,17 @@ export function printedEconomicsProfileForUrl(value) {
 export function parseMyDataPrintedLineEconomics(input) {
   try { return input?.profile===ALFA19_PROFILE?parseAlfa19PrintedLineEconomics(input):parse(input); } catch { return null; }
 }
+export function parseMyDataPrintedAggregateLines(input) {
+  try {
+    const { text, aggregate, totalNet, totalVat, totalGross, pageCount, profile } = input;
+    if (profile !== PROFILE || pageCount !== 1 || typeof text !== 'string' || text.length < 100 || text.length > 200000
+      || aggregate?.lineNumber !== 1 || aggregate.itemCode || aggregate.description
+      || !VAT.has(aggregate.vatCategory) || decimal(aggregate.netValue, 2) !== decimal(totalNet, 2)
+      || decimal(aggregate.vatAmount, 2) !== decimal(totalVat, 2)) return null;
+    const tokens = text.split(/\r?\n/).map(s => s.trim()).filter(Boolean);
+    return parseTokens(tokens, null, { totalNet, totalVat, totalGross }, VAT.get(aggregate.vatCategory))?.rows ?? null;
+  } catch { return null; }
+}
 function parse(input) {
   const { text, xmlLines, totalNet, totalVat, totalGross, pageCount, profile } = input || {};
   if (profile !== PROFILE || pageCount !== 1 || typeof text !== 'string' || text.length < 100 || text.length > 200000 ||
@@ -48,14 +59,14 @@ function parse(input) {
 const HEADERS = ['ΚΩΔΙΚΟΣ','ΠΕΡΙΓΡΑΦΗ','ΜΜ','ΠΟΣΟΤΗΤΑ','ΤΙΜΗ ΜΟΝ.','ΑΞΙΑ ΠΡΟ ΕΚΠΤ.','ΕΚΠΤ.','ΚΑΘΑΡΗ ΑΞΙΑ','ΦΠΑ%'];
 const FOOTERS = ['Αξία προ έκπτωσης','Έκπτωση','Επιβάρυνση','Καθαρή Αξία','Φ.Π.Α','ΤΕΛΙΚΗ ΑΞΙΑ'];
 const VAT = new Map([[1,24],[2,13],[3,6],[4,17],[5,9],[6,4],[7,0]]);
-function parseTokens(tokens, xmlLines, totals) {
+function parseTokens(tokens, xmlLines, totals, aggregateVatRate) {
   const starts = tokens.flatMap((v, i) => v === HEADERS[0] && HEADERS.every((h, n) => tokens[i+n] === h) ? [i] : []);
   if (starts.length !== 1 || FOOTERS.some(label => tokens.filter(token => token === label).length !== 1)) return null;
   let i = starts[0] + HEADERS.length;
   const rows = [], codes = new Set();
   let sumInitial = 0n, sumDiscount = 0n, sumNet = 0n, sumVat = 0n;
   while (tokens[i] !== FOOTERS[0]) {
-    if (rows.length >= xmlLines.length || !/^[A-Za-z0-9][A-Za-z0-9._-]{0,49}$/.test(tokens[i] || '')) return null;
+    if (rows.length >= (xmlLines?.length ?? 250) || !/^[A-Za-z0-9][A-Za-z0-9._-]{0,49}$/.test(tokens[i] || '')) return null;
     const itemCode = tokens[i++];
     if (codes.has(itemCode)) return null;
     codes.add(itemCode);
@@ -66,21 +77,23 @@ function parseTokens(tokens, xmlLines, totals) {
     const initial = decimal(tokens[i++], 2, true), discount = decimal(tokens[i++], 2, true), net = decimal(tokens[i++], 2, true);
     const rateToken = tokens[i++];
     if (!/^(?:0|4|6|9|13|17|24)%$/.test(rateToken || '') || quantity <= 0n || price <= 0n) return null;
-    const rate = Number(rateToken.slice(0,-1)), xml = xmlLines[rows.length];
-    if (xml.lineNumber !== rows.length + 1 || xml.itemCode !== itemCode || xml.measurementUnit !== 1 ||
-        decimal(xml.quantity,6) !== quantity || decimal(xml.netValue,2) !== net || VAT.get(xml.vatCategory) !== rate) return null;
+    const rate = Number(rateToken.slice(0,-1)), xml = xmlLines?.[rows.length];
+    if (xmlLines && (!xml || xml.lineNumber !== rows.length + 1 || xml.itemCode !== itemCode || xml.measurementUnit !== 1
+      || decimal(xml.quantity,6) !== quantity || decimal(xml.netValue,2) !== net || VAT.get(xml.vatCategory) !== rate)) return null;
+    if (!xmlLines && (aggregateVatRate !== rate || description.join(' ').length > 250)) return null;
     const base = quantity * price;
     if (round(base, POW(10)) !== initial || discount > initial || initial - discount !== net) return null;
     const percent = round(discount * POW(20), base);
     if (percent > POW(10) || round(base * (POW(10)-percent),POW(20)) !== net) return null;
     const vat = round(net * BigInt(rate),100n);
-    if (decimal(xml.vatAmount,2) !== vat) return null;
+    if (xml && decimal(xml.vatAmount,2) !== vat) return null;
     rows.push({lineNumber:rows.length+1,itemCode,quantity:fixed(quantity,6),unitCost:fixed(price,6),initialUnitCost:fixed(price,6),
       discount1:fixed(percent,8),discount2:'0.00000000',discount3:'0.00000000',printedInitialAmount:money(initial),
-      printedDiscountSteps:[{kind:'LINE_AMOUNT',amount:money(discount)}],netValue:money(net),vatRate:rate,vatAmount:money(vat)});
+      printedDiscountSteps:[{kind:'LINE_AMOUNT',amount:money(discount)}],netValue:money(net),vatRate:rate,vatAmount:money(vat),
+      ...(xmlLines ? {} : { description: description.join(' '), grossAmount: money(net + vat) })});
     sumInitial += initial; sumDiscount += discount; sumNet += net; sumVat += vat;
   }
-  if (rows.length !== xmlLines.length) return null;
+  if (!rows.length || (xmlLines && rows.length !== xmlLines.length)) return null;
   const footer = [];
   for (const label of FOOTERS) {
     if (tokens[i++] !== label || !/^(?:\d{1,3}(?:\.\d{3})*|\d+),\d{2}EUR$/.test(tokens[i] || '')) return null;
