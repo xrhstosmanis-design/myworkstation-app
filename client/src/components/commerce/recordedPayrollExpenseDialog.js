@@ -24,10 +24,10 @@ function visible(element){
   }
   return true;
 }
-function context(root){
-  const auth=identity(),hub=root?.closest(".commerce-hub"),storeId=root?.dataset.reportStoreId;
-  const selected=root?.querySelector("[data-kr-store]");
-  if(!auth||!hub||!storeId||hub.dataset.reportStoreId!==storeId||!selected||selected.value!==storeId||root.dataset.salesV4!=="1"||!visible(root))return null;
+function context(root,{requireVisible=true}={}){
+  const auth=identity(),hub=root?.closest(".commerce-hub"),storeId=hub?.dataset.reportStoreId;
+  const selected=root?.querySelector("[data-op-store]");
+  if(!auth||!storeId||selected?.value!==storeId||(requireVisible&&!visible(root)))return null;
   const label=hub.dataset.reportStoreName||selected.selectedOptions[0]?.textContent||storeId;
   return {auth,hub,storeId,label};
 }
@@ -41,12 +41,13 @@ function revoke(session,url){
 }
 function close(session,{restoreFocus=false}={}){
   if(!session||session.closed)return;
-  const focus=restoreFocus&&current(session)?session.launch:null;
+  const focus=restoreFocus&&current(session)?session.root.querySelector("[data-rpe-launch]"):null;
   session.closed=true;session.request++;
   session.abort?.abort();session.abort=null;session.snapshot=null;
   session.observer?.disconnect();session.observer=null;
   window.removeEventListener("storage",session.storage);
   window.removeEventListener("pagehide",session.pagehide);
+  document.removeEventListener("click",handleRecordedPayrollExpenseClick,true);
   for(const url of [...session.urls.keys()])revoke(session,url);
   if(active===session)active=null;
   sessions.delete(session.root);
@@ -147,7 +148,7 @@ function yesterday(){
   const today=greeceDateInput(),stamp=Date.parse(today+"T12:00:00Z")-86400000;
   return new Date(stamp).toISOString().slice(0,10);
 }
-function open(root,launch){
+function open(root){
   const ctx=context(root);if(!ctx)return;
   close(active);
   const dialog=document.createElement("dialog");
@@ -158,7 +159,7 @@ function open(root,launch){
   const style=document.createElement("style");
   style.textContent='dialog[data-rpe-dialog]{overflow-wrap:anywhere}dialog[data-rpe-dialog] button,dialog[data-rpe-dialog] input{min-height:44px;max-width:100%;box-sizing:border-box;font:inherit;border:1px solid #9aa9b8;border-radius:6px;padding:8px 12px}dialog[data-rpe-dialog] button{background:#eef5fc;color:#17233c;white-space:normal;cursor:pointer}dialog[data-rpe-dialog] button:disabled{opacity:.55;cursor:default}dialog[data-rpe-dialog] label{display:grid;gap:6px;min-width:0}dialog[data-rpe-dialog] input{width:170px;background:#fff;color:#17233c}dialog[data-rpe-dialog] header{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}dialog[data-rpe-dialog] header h3,dialog[data-rpe-dialog] header p{margin:4px 0}dialog[data-rpe-dialog] [data-rpe-results]{width:100%;max-width:100%;overflow-x:auto;box-sizing:border-box}dialog[data-rpe-dialog] table{width:100%;min-width:660px;border-collapse:collapse;margin:12px 0}dialog[data-rpe-dialog] th,dialog[data-rpe-dialog] td{padding:8px;border:1px solid #d3dde6;text-align:left;vertical-align:top}dialog[data-rpe-dialog] th{background:#eef5fc}dialog[data-rpe-dialog] td:nth-child(4){white-space:nowrap}';
   dialog.prepend(style);
-  const session={root,hub:ctx.hub,storeId:ctx.storeId,auth:ctx.auth,launch,dialog,closed:false,loading:false,abort:null,request:0,snapshot:null,page:0,urls:new Map(),observer:null};
+  const session={root,hub:ctx.hub,storeId:ctx.storeId,auth:ctx.auth,dialog,closed:false,loading:false,abort:null,request:0,snapshot:null,page:0,urls:new Map(),observer:null};
   sessions.set(root,session);active=session;
   session.storage=()=>{if(!current(session))close(session);};
   session.pagehide=()=>close(session);
@@ -177,44 +178,36 @@ function open(root,launch){
     if(typeof dialog.showModal!=="function")throw new Error("unsupported");
     dialog.showModal();
   }catch{close(session);return;}
+  document.addEventListener("click",handleRecordedPayrollExpenseClick,true);
   // Observe only the bounded root/ancestor chain while this native dialog is
   // open. A top-layer dialog must close if React hides/removes its report.
   session.observer=new window.MutationObserver(()=>{if(!current(session))close(session);});
-  for(let node=root;element(node);node=node.parentElement)session.observer.observe(node,{childList:true,attributes:true,attributeFilter:["hidden","style","class","aria-hidden","data-report-store-id","data-sales-v4"]});
+  for(let node=root;element(node);node=node.parentElement)session.observer.observe(node,{childList:true,attributes:true,attributeFilter:["hidden","style","class","aria-hidden","data-report-store-id"]});
   dialog.querySelector("[data-rpe-from]").focus();
 }
 
 export function installRecordedPayrollExpenseEntry(root){
   const launch=root?.querySelector("[data-rpe-launch]");
-  if(!context(root)){if(launch)launch.remove();close(sessions.get(root));return;}
+  if(!context(root,{requireVisible:false})){if(launch)launch.remove();close(sessions.get(root));return;}
   if(launch)return;
-  const toolbar=root.querySelector(".kr-toolbar");if(!toolbar)return;
+  const toolbar=root.querySelector(".owner-payments-filter-actions");if(!toolbar)return;
   const button=document.createElement("button");button.type="button";button.dataset.rpeLaunch="1";
-  button.textContent="Μισθοδοσία από έξοδα";toolbar.append(button);
+  button.textContent="Μισθοδοσία από έξοδα";
+  button.addEventListener("click",()=>open(root));
+  toolbar.append(button);
 }
 
-// Called by the existing single V4 capture listener, before its sales actions.
-// It owns only data-rpe-* controls; all existing report controls keep their flow.
-export function handleRecordedPayrollExpenseNavigation(event){
+function handleRecordedPayrollExpenseClick(event){
   const target=element(event.target)?event.target:null;
-  if(!target)return false;
-  const launch=target.closest("[data-rpe-launch]");
-  if(event.type==="click"&&launch){
-    event.preventDefault();event.stopImmediatePropagation();
-    const root=launch.closest(".kiosk-reports-suite");if(root)open(root,launch);return true;
-  }
-  const session=active;if(!session)return false;
-  if(!current(session)){close(session);return false;}
-  if(!session.dialog.contains(target)){close(session);return false;}
-  if(event.type!=="click")return true;
-  const button=target.closest("button");if(!button)return true;
+  const session=active;if(!target||!session)return;
+  if(!current(session)||!session.dialog.contains(target)){close(session);return;}
+  const button=target.closest("button");if(!button)return;
   if(button.matches("[data-rpe-close],[data-rpe-search],[data-rpe-export],[data-rpe-page]")){
     event.preventDefault();event.stopImmediatePropagation();
-    if(button.disabled)return true;
+    if(button.disabled)return;
     if(button.matches("[data-rpe-close]"))close(session,{restoreFocus:true});
     else if(button.matches("[data-rpe-search]"))search(session);
     else if(button.matches("[data-rpe-export]"))exportSnapshot(session);
     else paginate(session,button);
   }
-  return true;
 }
