@@ -6,6 +6,8 @@ const route=await readFile(new URL("../src/routes/backup-monitor.js",import.meta
 const index=await readFile(new URL("../src/index.js",import.meta.url),"utf8");
 const platform=await readFile(new URL("../src/routes/platform-admin.js",import.meta.url),"utf8");
 const job=await readFile(new URL("../../ops/backup/run-backup.sh",import.meta.url),"utf8");
+const transfer=await readFile(new URL("../../ops/backup/backup-transfer.py",import.meta.url),"utf8");
+const schedule=await readFile(new URL("../../ops/backup/run-jobs.sh",import.meta.url),"utf8");
 const render=await readFile(new URL("../../render.yaml",import.meta.url),"utf8");
 const ui=await readFile(new URL("../../client/src/components/platform/PlatformAdminApp.jsx",import.meta.url),"utf8");
 
@@ -15,18 +17,22 @@ test("task 18 schedules one off-site encrypted backup every three hours",()=>{
   assert.match(render,/dockerCommand: \/backup\/run-jobs\.sh/);
   assert.match(render,/S3_BUCKET_NAME/);
   assert.match(render,/S3_ENDPOINT_URL/);
-  assert.match(job,/pg_dump --format=custom/);
-  assert.match(job,/--sse AES256/);
-  assert.match(job,/--endpoint-url "\$S3_ENDPOINT_URL"/);
+  assert.deepEqual([...schedule.matchAll(/(\d{2}):0\[0-4\]/g)].map(match=>match[1]),
+    ["00","03","06","09","12","15","18","21"]);
+  assert.match(transfer,/"pg_dump", "--format=custom"/);
+  assert.match(transfer,/"s3", "cp", "-", uri/);
+  assert.match(transfer,/"--sse", "AES256"/);
+  assert.match(transfer,/"--endpoint-url", os\.environ\["S3_ENDPOINT_URL"\]/);
   assert.match(job,/get-bucket-versioning/);
   assert.match(job,/get-bucket-encryption/);
 });
 
 test("restore dry-run inspects the archive without connecting pg_restore to a database",()=>{
-  assert.match(job,/pg_restore --list "\$archive"/);
-  assert.doesNotMatch(job,/pg_restore[^\n]*(?:DATABASE_URL|--dbname|--host)/);
-  assert.doesNotMatch(job,/(?:DROP DATABASE|TRUNCATE|psql[^\n]*DATABASE_URL)/i);
-  assert.match(job,/rm -f "\$archive" "\$toc"/);
+  assert.match(transfer,/"pg_restore", "--exit-on-error", "--file=\/dev\/null"/);
+  assert.doesNotMatch(transfer,/pg_restore[^\n]*(?:DATABASE_URL|--dbname|--host)/);
+  assert.match(transfer,/actual != expected/);
+  assert.doesNotMatch(job+transfer,/(?:DROP DATABASE|TRUNCATE|psql[^\n]*DATABASE_URL)/i);
+  assert.doesNotMatch(job+transfer,/\/tmp\/.*\.dump/);
 });
 
 test("backup monitor is signed, replay-bounded and exposes only Super Admin status",()=>{
@@ -50,8 +56,8 @@ test("successful monitoring requires checksum size and passed archive dry-run",(
 test("backup upload verification retries transient HeadObject misses and reports exact failure stage",()=>{
   assert.match(job,/failure_stage="UPLOAD_FAILED"/);
   assert.match(job,/failure_stage="HEAD_VERIFY_FAILED"/);
-  assert.match(job,/while \[ "\$attempt" -le 5 \]/);
-  assert.match(job,/sleep \$\(\(attempt\*2\)\)/);
+  assert.match(transfer,/for attempt in range\(1, 6\)/);
+  assert.match(transfer,/time\.sleep\(attempt \* 2\)/);
   assert.match(job,/notify FAILED "" 0 "\$failure_stage"/);
   assert.match(job,/failure_stage="PG_DUMP_FAILED"/);
   assert.match(job,/failure_stage="ARCHIVE_DRY_RUN_FAILED"/);

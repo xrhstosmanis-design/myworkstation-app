@@ -51,6 +51,7 @@ else if(command==='curl') {
     }
   }
   if(args[1]==='get-bucket-versioning') console.log('Enabled');
+  if(args[1]==='head-object') console.log(fs.statSync(path.join(process.env.FAKE_DIR,'object')).size);
 } else if(command==='pg_dump') {
   log({command});
   if(process.env.FAKE_DUMP_FAIL==='1') process.exit(9);

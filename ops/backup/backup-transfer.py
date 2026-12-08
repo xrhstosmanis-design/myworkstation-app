@@ -3,6 +3,7 @@ import hashlib
 import os
 import subprocess
 import sys
+import time
 
 
 def transfer(source, destination, before_close=None):
@@ -58,6 +59,25 @@ def upload(uri, options, run_id):
         dump.stdout.close()
 
 
+def verify_object_size(key, expected_size):
+    command = [
+        "aws", "s3api", "head-object",
+        "--bucket", os.environ["S3_BUCKET_NAME"], "--key", key,
+        "--region", os.environ["AWS_REGION"],
+        "--endpoint-url", os.environ["S3_ENDPOINT_URL"],
+        "--query", "ContentLength", "--output", "text",
+    ]
+    for attempt in range(1, 6):
+        result = subprocess.run(command, capture_output=True, text=True)
+        if result.returncode == 0:
+            if result.stdout.strip() != str(expected_size):
+                raise RuntimeError("Uploaded object size mismatch")
+            return
+        if attempt < 5:
+            time.sleep(attempt * 2)
+    raise RuntimeError("Stored archive unavailable after five HeadObject attempts")
+
+
 def verify(uri, options, expected):
     with subprocess.Popen(
         ["aws", "s3", "cp", uri, "-", *options], stdout=subprocess.PIPE
@@ -89,6 +109,11 @@ def main():
     except (OSError, RuntimeError) as error:
         print(f"Backup transfer: {error}", file=sys.stderr)
         return 10
+    try:
+        verify_object_size(key, evidence[1])
+    except (OSError, RuntimeError) as error:
+        print(f"Backup object check: {error}", file=sys.stderr)
+        return 12
     try:
         verify(uri, options, evidence)
     except (OSError, RuntimeError) as error:
