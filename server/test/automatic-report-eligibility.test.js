@@ -189,7 +189,7 @@ test('store schedule gates daily delivery before source work and allows explicit
  assert.equal((await read.readContext(h.tx,scope,NOW)).inputs.length,1);
 });
 
-test('two-stage daily cash sends a fenced morning notice for a missing reviewed shift',async()=>{
+test('two-stage daily cash sends a fenced morning notice when shift coverage remains unconfirmed',async()=>{
  const h=fixture();
  h.rows.pop();
  h.configuration.reviewedReconciliation=true;
@@ -199,11 +199,12 @@ test('two-stage daily cash sends a fenced morning notice for a missing reviewed 
  await assert.rejects(read.readContext(h.tx,scope,'2026-10-22T04:59:59.000Z'),{code:'REPORT_DISPATCH_HOLD'});
  const {inputs,payload}=await read.readContext(h.tx,scope,'2026-10-22T05:00:00.000Z');
  const content=JSON.parse(payload.body);
- assert.deepEqual(content.missingShiftSlots,[3]);
+ assert.equal(content.shiftCoverageUnconfirmed,true);
+ assert.equal(Object.hasOwn(content,'missingShiftSlots'),false);
  assert.equal(content.financialReconciliationComplete,false);
  assert.equal(Object.hasOwn(content,'reviewedCash'),false);
  assert.equal(Object.hasOwn(content,'groups'),false);
- assert.match(automaticCashMailPresentation(content).text,/χωρίς καταχώριση σε τουλάχιστον ένα ταμείο: 3η/);
+ assert.match(automaticCashMailPresentation(content).text,/Δεν επιβεβαιώθηκε η κάλυψη από τις καταγεγραμμένες βάρδιες/);
  await h.persistence.putImmutablePayload(h.tx,{payload});
  assert.equal((await read({tx:h.tx,companyId:'c',storeId:'s',input:inputs[0],now:NOW})).consentActive,true);
  h.auth.recipients[0].consent.active=false;
