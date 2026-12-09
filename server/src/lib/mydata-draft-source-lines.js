@@ -89,9 +89,10 @@ export function verifiedMyDataDraftPrintedEconomics(source) {
   } catch { return null; }
   const xmlLines = invoiceDetailLines(source.xml);
   if (xmlLines.length !== 1) return null;
+  // The writer reads PostgreSQL numerics as Prisma Decimal objects.
   return parseMyDataPrintedAggregateEconomics({
-    text: rawText, aggregate: xmlLines[0], totalNet: source.totalNet, totalVat: source.totalVat,
-    totalGross: source.totalGross, pageCount: job.pageCount, profile,
+    text: rawText, aggregate: xmlLines[0], totalNet: String(source.totalNet), totalVat: String(source.totalVat),
+    totalGross: String(source.totalGross), pageCount: job.pageCount, profile,
   });
 }
 
