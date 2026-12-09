@@ -80,3 +80,27 @@ test("local AFM lookup returns minimal company-scoped fields and rejects ambiguo
   const inactive=fixture({matches:[{...supplier,active:false}]});
   await assert.rejects(inactive.create(),{code:"SUPPLIER_INACTIVE"});
 });
+
+test("delegated AADE registration rechecks both live grants and never trusts a browser name",async()=>{
+  const f=fixture({sources:[{...issuer,xml:"<issuer><vatNumber>123456789</vatNumber></issuer>"}]});
+  const calls=[];
+  const opts={
+    verify:async(_tx,_req,_store,capability)=>calls.push(capability),
+    verifyGrant:async(_tx,_user,_store,capability)=>calls.push(capability),
+    lookup:async(_db,scope,taxId)=>{
+      assert.equal(scope.storeId,"store");
+      assert.equal(taxId,issuer.issuerVat);
+      calls.push("AADE");
+      return {taxId,name:"AADE issuer"};
+    }
+  };
+  assert.equal((await createInvoiceIssuerSupplier(f.db,request,"order",{...body,official:true},opts)).created,true);
+  assert.deepEqual(calls,["invoices.supplier-create","invoices.supplier-lookup-official","AADE","invoices.supplier-create","invoices.supplier-lookup-official"]);
+  const insertion=f.calls.find(x=>x.sql.includes('INSERT INTO "Supplier"'));
+  assert.equal(insertion.parameters[2],"AADE issuer");
+  const denied=fixture();
+  await assert.rejects(createInvoiceIssuerSupplier(denied.db,request,"order",{...body,official:true},{
+    ...opts,verifyGrant:async()=>{throw new Error("official grant missing")}
+  }),/official grant missing/);
+  assert.deepEqual(denied.calls,[]);
+});

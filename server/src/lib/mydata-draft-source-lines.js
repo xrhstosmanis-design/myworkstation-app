@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import { invoiceDetailLines, invoiceSummary } from '../mydata-xml.js';
-import { originalDownloadUrl, verifyOriginalText } from '../mydata-original.js';
+import { originalDownloadUrl, readImpactCreditOriginal, verifyOriginalText } from '../mydata-original.js';
 import { parseMyDataPrintedAggregateLines, printedEconomicsProfileForUrl } from './mydata-printed-line-economics.js';
 
 const units = new Map([
@@ -115,7 +115,9 @@ export async function readMyDataDraftSourceLines(db, { companyId, storeId, order
       m."issueDate"::date::text AS "issueDate", m."currency", m."invoiceType",
       m."totalNet"::text AS "totalNet", m."totalVat"::text AS "totalVat", m."totalGross"::text AS "totalGross",
       CASE WHEN length(m."rawPayload"->>'xml') <= 1000000 THEN m."rawPayload"->>'xml' END AS xml,
-      a."checksum" AS "pdfChecksum", job.result AS "jobResult"
+      a."checksum" AS "pdfChecksum", job.result AS "jobResult",
+      CASE WHEN m."invoiceType" IN ('5.1','5.2') AND m."rawPayload"->>'xml' LIKE '%://einvoice.%'
+        AND length(a."contentData")<=4533400 THEN a."contentData" END AS "contentData"
     FROM "PurchaseOrder" o
     JOIN "PurchaseDocument" d ON d."id"=o."sourceDocumentId" AND d."companyId"=o."companyId" AND d."storeId"=o."storeId"
     JOIN "MyDataInboundDocument" m ON m."companyId"=o."companyId" AND m."storeId"=o."storeId"
@@ -129,11 +131,14 @@ export async function readMyDataDraftSourceLines(db, { companyId, storeId, order
         AND j."purchaseDocumentId"=d."id" ORDER BY j."createdAt",j."id" LIMIT 1
     ) job ON TRUE
     WHERE o."id"=${orderId} AND o."companyId"=${companyId} AND o."storeId"=${storeId}
-      AND o."status"='NEW' AND o."sourceType"='POS_OCR_DRAFT' AND d."status"='DRAFT' AND d."documentType"='INVOICE'
+      AND o."status"='NEW' AND o."sourceType"='POS_OCR_DRAFT' AND d."status"='DRAFT' AND d."documentType"=CASE WHEN m."invoiceType" IN ('5.1','5.2') THEN 'CREDIT_NOTE' ELSE 'INVOICE' END
       AND i."status"='IN_REVIEW' AND m."rawPayload"->>'source'='AADE_MYDATA_PRODUCTION'
       AND COALESCE(to_jsonb(o)->>'reopenVersion','0')='0'
       AND NOT EXISTS (SELECT 1 FROM "PurchaseOrderLine" l WHERE l."orderId"=o."id")
       AND NOT EXISTS (SELECT 1 FROM "PurchaseDocumentLine" l WHERE l."purchaseDocumentId"=d."id")
     LIMIT 2`;
-  return rows.length === 1 ? myDataDraftSourceLines(rows[0]) ?? myDataDraftPrintedLines(rows[0]) : null;
+  if(rows.length!==1)return null;
+  const source=rows[0];
+  return myDataDraftSourceLines(source)??myDataDraftPrintedLines(source)
+    ??await readImpactCreditOriginal(source,{contentData:source.contentData,checksum:source.pdfChecksum});
 }
