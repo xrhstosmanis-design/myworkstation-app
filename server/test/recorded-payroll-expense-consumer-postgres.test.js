@@ -26,9 +26,9 @@ function parseCsv(csv){
 }
 function exported(snapshot){
  const csv=buildRecordedPayrollExpenseCsv(snapshot),rows=parseCsv(csv),index=rows.findIndex(row=>row[0]==='transactionId');assert.ok(index>=0);
- assert.deepEqual(rows[index],['transactionId','occurredAtUTC','occurredAt Europe/Athens','paymentMethod','amountEUR','status','reason','employeeId','employeeName','paymentId']);
+ assert.deepEqual(rows[index],['transactionId','occurredAtUTC','occurredAt Europe/Athens','paymentMethod','amountEUR','status','reason','employeeId','employeeName','paymentId','Αιτιολογία εξόδου','Τρόπος πληρωμής','Απόδοση','Αιτία μη απόδοσης']);
  const meta=rows.slice(0,index),items=rows.slice(index+1,index+1+snapshot.sourceCoverage.returnedRowCount),tail=rows.slice(index+1+snapshot.sourceCoverage.returnedRowCount);
- assert.equal(items.length,snapshot.items.length);assert.ok(items.every(row=>row.length===10));
+ assert.equal(items.length,snapshot.items.length);assert.ok(items.every(row=>row.length===14));
  for(let i=0;i<items.length;i++)assert.equal(items[i][1],snapshot.items[i].occurredAt);
  const metadata=key=>meta.find(row=>row[0]===key)?.[1];
  for(const[key,value]of [['companyId',snapshot.companyId],['storeId',snapshot.storeId],['calendarFrom',snapshot.period.calendarFrom],['calendarTo',snapshot.period.calendarTo],['timeZone','Europe/Athens'],['from',snapshot.period.from],['toExclusive',snapshot.period.toExclusive],['asOf',snapshot.asOf],['settlementVerified','false'],['payrollAttribution','LINKED_ONLY'],['totalRowCount',String(snapshot.sourceCoverage.totalRowCount)],['returnedRowCount',String(snapshot.sourceCoverage.returnedRowCount)],['complete',String(snapshot.sourceCoverage.complete)]])assert.equal(metadata(key),value,key);
@@ -40,7 +40,7 @@ const definitions={
  Company:'"id" text primary key,"active" boolean',
  Store:'"id" text primary key,"companyId" text,"active" boolean',
  StorePaidModule:'"id" text primary key,"companyId" text,"storeId" text,"moduleKey" text,"active" boolean,"startsAt" timestamptz,"endsAt" timestamptz',
- StoreTransaction:'"id" text primary key,"companyId" text,"storeId" text,"type" text,"amount" numeric,"paymentMethod" text,"subtractFromShift" boolean,"occurredAt" timestamptz,"reversedAt" timestamptz',
+ StoreTransaction:'"id" text primary key,"companyId" text,"storeId" text,"type" text,"amount" numeric,"paymentMethod" text,"subtractFromShift" boolean,"occurredAt" timestamptz,"reversedAt" timestamptz,"description" text',
  WorkforceEmployeePayment:'"id" text primary key,"companyId" text,"storeId" text,"employeeId" text,"sourceType" text,"sourceId" text,"amount" numeric,"paymentMethod" text,"approvalStatus" text,"paymentDate" timestamp(3)',
  WorkforceEmployee:'"id" text primary key,"companyId" text,"fullName" text,"active" boolean'
 };
@@ -76,10 +76,10 @@ export async function runRecordedPayrollExpenseConsumerRegression(db,{subtest=as
   const{wire,snapshot}=await produce();assert.equal(snapshot.items.length,107);assert.equal(snapshot.totals.recordedExpenseCents,3426);assert.equal(snapshot.totals.linkedPayrollCents,2125);assert.equal(snapshot.totals.unattributedExpenseCents,1301);assert.equal(snapshot.totals.attributedTransactionCount,2);
   assert.equal(snapshot.sourceCoverage.payrollAttribution,'LINKED_ONLY');assert.equal(snapshot.settlementVerified,false);
   const csv=exported(snapshot),row=id=>csv.items.find(row=>row[0]===id);assert.equal(csv.items.length,107);assert.equal(new Set(csv.items.map(row=>row[0])).size,107);
-  assert.deepEqual(row('valid').slice(3),['CASH_SHIFT','10.25','ATTRIBUTED','','employee','Stable beneficiary','valid-payment']);
-  assert.deepEqual(row('refund').slice(4),['-2.00','UNATTRIBUTED','NON_POSITIVE_PAYROLL_AMOUNT','','','']);
-  assert.deepEqual(row('duplicate').slice(5),['UNATTRIBUTED','MULTIPLE_WORKFORCE_LINKS','','','']);
-  assert.deepEqual(row('foreign-link').slice(5),['UNATTRIBUTED','LINK_SCOPE_MISMATCH','','','']);assert.equal(row('unlinked')[3],'');
+  assert.deepEqual(row('valid').slice(3,10),['CASH_SHIFT','10.25','ATTRIBUTED','','employee','Stable beneficiary','valid-payment']);
+  assert.deepEqual(row('refund').slice(4,10),['-2.00','UNATTRIBUTED','NON_POSITIVE_PAYROLL_AMOUNT','','','']);
+  assert.deepEqual(row('duplicate').slice(5,10),['UNATTRIBUTED','MULTIPLE_WORKFORCE_LINKS','','','']);
+  assert.deepEqual(row('foreign-link').slice(5,10),['UNATTRIBUTED','LINK_SCOPE_MISMATCH','','','']);assert.equal(row('unlinked')[3],'');
   assert.equal(row('formula')[8],"'"+formulaName);assert.ok(csv.csv.includes('""x"";""y""'));assert.ok(csv.csv.includes('\nverified name'));
   for(const privateText of ['PRIVATE FOREIGN NAME','PRIVATE FOREIGN PAYMENT','foreign-employee','control-transaction','foreign-transaction'])assert.equal(csv.csv.includes(privateText),false,privateText);
   assert.deepEqual(csv.tail[0],['totals','recordedExpenseEUR','linkedPayrollEUR','unattributedExpenseEUR']);assert.deepEqual(csv.tail[1],['COMPLETE_LEDGER','34.26','21.25','13.01']);

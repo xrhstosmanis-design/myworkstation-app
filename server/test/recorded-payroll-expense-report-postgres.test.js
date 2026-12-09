@@ -16,7 +16,7 @@ const definitions={
  Company:'"id" text primary key,"active" boolean',
  Store:'"id" text primary key,"companyId" text,"active" boolean',
  StorePaidModule:'"id" text primary key,"companyId" text,"storeId" text,"moduleKey" text,"active" boolean,"startsAt" timestamptz,"endsAt" timestamptz',
- StoreTransaction:'"id" text primary key,"companyId" text,"storeId" text,"type" text,"amount" numeric,"paymentMethod" text,"subtractFromShift" boolean,"occurredAt" timestamptz,"reversedAt" timestamptz',
+ StoreTransaction:'"id" text primary key,"companyId" text,"storeId" text,"type" text,"amount" numeric,"paymentMethod" text,"subtractFromShift" boolean,"occurredAt" timestamptz,"reversedAt" timestamptz,"description" text',
  WorkforceEmployeePayment:'"id" text primary key,"companyId" text,"storeId" text,"employeeId" text,"sourceType" text,"sourceId" text,"amount" numeric,"paymentMethod" text,"approvalStatus" text,"paymentDate" timestamp(3)',
  WorkforceEmployee:'"id" text primary key,"companyId" text,"fullName" text,"active" boolean'
 };

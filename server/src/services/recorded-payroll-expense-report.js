@@ -71,7 +71,7 @@ async function scopeAndPackages(tx,{companyId,storeId,superAdmin},now){
 async function sourceRows(tx,{companyId,storeId,calendar}){
   return tx.$queryRaw`
     WITH ledger AS MATERIALIZED (
-      SELECT t."id",t."occurredAt",t."amount",t."paymentMethod"
+      SELECT t."id",t."occurredAt",t."amount",t."paymentMethod",t."description"
       FROM "StoreTransaction" t
       WHERE t."companyId"=${companyId} AND t."storeId"=${storeId} AND t."type"='OTHER_EXPENSE'
         AND t."reversedAt" IS NULL AND t."occurredAt">=${calendar.from} AND t."occurredAt"<${calendar.to}
@@ -97,7 +97,7 @@ async function sourceRows(tx,{companyId,storeId,calendar}){
       FROM limited l LEFT JOIN links p ON p."sourceId"=l."id"
       LEFT JOIN "WorkforceEmployee" e ON e."id"=p."employeeId" AND e."companyId"=${companyId}
     )
-    SELECT c."id" AS "transactionId",c."occurredAt",c."amount"::text AS "amount",c."paymentMethod",c."reviewReason",
+    SELECT c."id" AS "transactionId",c."occurredAt",c."amount"::text AS "amount",c."paymentMethod",c."description",c."reviewReason",
       CASE WHEN c."reviewReason" IS NULL THEN c."paymentId" END AS "paymentId",
       CASE WHEN c."reviewReason" IS NULL THEN c."employeeId" END AS "employeeId",
       CASE WHEN c."reviewReason" IS NULL THEN c."employeeName" END AS "employeeName",totals."totalRowCount"
@@ -119,13 +119,14 @@ function report(rows,scope,now){
     if(at<scope.calendar.from.getTime()||at>=scope.calendar.to.getTime()||previous&&at<previous.at)throw invalid();
     previous={at,id:row.transactionId};
     if(!(row.paymentMethod===null||typeof row.paymentMethod==="string"&&row.paymentMethod.length<=128&&!/[\u0000-\u001f\u007f]/.test(row.paymentMethod)))throw invalid();
+    if(row.description!=null&&typeof row.description!=="string")throw invalid();
     const amountCents=cents(row.amount),attributed=row.reviewReason===null;
     if(!attributed&&!reasons.has(row.reviewReason))throw invalid();
     if(attributed){
       if(amountCents<=0||!text(row.paymentId)||!text(row.employeeId)||typeof row.employeeName!=="string"||row.employeeName.length>1000||!row.employeeName.trim()||row.paymentMethod===null)throw invalid();
     }else if(row.paymentId!==null||row.employeeId!==null||row.employeeName!==null)throw invalid();
     const payrollAttribution={status:attributed?"ATTRIBUTED":"UNATTRIBUTED",reason:row.reviewReason,employeeId:row.employeeId,employeeName:row.employeeName,paymentId:row.paymentId};
-    items.push({transactionId:row.transactionId,occurredAt,paymentMethod:row.paymentMethod,amountCents,payrollAttribution});
+    items.push({transactionId:row.transactionId,occurredAt,paymentMethod:row.paymentMethod,amountCents,description:row.description??null,payrollAttribution});
     totalCents+=BigInt(amountCents);
     if(attributed){
       payrollCents+=BigInt(amountCents);attributedCount++;
