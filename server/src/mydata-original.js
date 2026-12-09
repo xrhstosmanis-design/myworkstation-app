@@ -8,8 +8,10 @@ import {matchesVerifiedEpsilonOriginal} from './lib/mydata-original-provider-pro
 import {readOriginalIdentityHeader} from './lib/mydata-original-identity-ocr.js';
 
 import {ALFA19_PROFILE,printedEconomicsProfileForUrl,parseMyDataPrintedLineEconomics} from './lib/mydata-printed-line-economics.js';
+import {parseImpactCreditLines} from './lib/mydata-impact-credit-lines.js';
 import {myDataPrintedEconomicsRowsFingerprint} from './lib/mydata-printed-economics-review.js';
 import {verifiedMyDataDraftPrintedEconomics} from './lib/mydata-draft-source-lines.js';
+const invoiceVatRates=new Map([[1,24],[2,13],[3,6],[4,17],[5,9],[6,4],[7,0]]);
 const textHash=value=>crypto.createHash('sha256').update(value).digest('hex');
 function providerOriginalTextProof(row,pdf){
   if(typeof pdf.text!=='string'||pdf.text.length>200000||!Buffer.isBuffer(pdf.bytes)||pdf.bytes.length<100||pdf.bytes.length>3400000
@@ -207,6 +209,32 @@ export function verifyOriginalText(text,row){
   const withoutPadding=value=>value.replace(/^0+(?=\d)/,"");
   if(!number||!tokens.some(token=>token===number||(/^[0-9]+$/.test(number)&&withoutPadding(token)===withoutPadding(number))))mismatch();
 }
+// Read the linked original locally. The provider URL and PDF identity must
+// independently match the same issuer, recipient, document number and MARK.
+export async function readImpactCreditOriginal(row,attachment){
+  if(!/^5\.[12]$/.test(String(row.invoiceType))||(row.currency&&row.currency!=='EUR'))return null;
+  try{
+    const xml=row.rawPayload?.xml??row.xml;
+    const provider=new URL(originalDownloadUrl(xml,row.issuerVat));
+    if(!['einvoice.impact.gr','einvoice.s1ecos.gr'].includes(provider.hostname))return null;
+    const [aggregate,...remaining]=invoiceDetailLines(xml);
+    const cents=value=>Math.round(Number(value)*100);
+    if(!aggregate||remaining.length||aggregate.lineNumber!==1||aggregate.description||aggregate.itemCode
+      ||aggregate.netValue==null||aggregate.vatAmount==null
+      ||cents(aggregate.netValue)!==cents(row.totalNet)||cents(aggregate.vatAmount)!==cents(row.totalVat))return null;
+    const prefix='data:application/pdf;base64,';
+    const data=attachment?.contentData;
+    if(typeof data!=='string'||data.length>4533400||!data.startsWith(prefix)||!/^[a-f0-9]{64}$/.test(attachment.checksum))return null;
+    const bytes=Buffer.from(data.slice(prefix.length),'base64');
+    if(bytes.length<100||bytes.length>3400000||bytes.subarray(0,5).toString()!=='%PDF-'||textHash(bytes)!==attachment.checksum)return null;
+    const {text,pageCount}=await readOriginalPdf(bytes);
+    verifyOriginalText(text,row);
+    const preview=parseImpactCreditLines(text,pageCount,{netAmount:row.totalNet,vatAmount:row.totalVat,grossAmount:row.totalGross});
+    if(!preview||preview.lines.some(line=>line.vatRate!==invoiceVatRates.get(aggregate.vatCategory)))return null;
+    return {...preview,canPrefill:true};
+  }catch{return null}
+}
+
 export async function fetchOriginalPdf(row,fetcher=fetch,reader=readOriginalPdf,identityReader=readOriginalIdentityHeader){
   assertCustomerDemoOutboundAllowed(row);
   const signal=AbortSignal.timeout(45000);
@@ -525,7 +553,7 @@ export async function prefillStoredMyDataDraft(db,{companyId,storeId,orderId,act
     const [count]=await tx.$queryRaw`SELECT COUNT(*)::int AS "lineCount" FROM "PurchaseOrderLine" WHERE "orderId"=${orderId}`;
     const lineCount=count.lineCount;
     if(!filled)return {lineCount,...(!lineCount?diagnostics:{})};
-    const details=JSON.stringify({orderId,documentId:row.sourceDocumentId,inboxId:row.inboxId,lineCount});
+    const details=JSON.stringify({orderId,documentId:row.sourceDocumentId,inboxId:row.inboxId,lineCount,...(diagnostics.prefillSource?{source:diagnostics.prefillSource}:{})});
     await tx.$executeRaw`INSERT INTO "StoreOperatorAudit" ("id","companyId","storeId","operatorId","actorId","eventType","details")
       VALUES (${crypto.randomUUID()},${companyId},${storeId},${operatorId},${actorId},'PURCHASE_MYDATA_PREFILLED',${details}::jsonb)`;
     return {lineCount};
@@ -569,11 +597,23 @@ async function prefillReviewDraft(tx,row,job,companyId,storeId,orderId,supplierI
       ...source, issueDate: source.issueDate ? new Date(source.issueDate).toISOString().slice(0,10) : null,
       xml: source.rawPayload.xml, pdfChecksum: attachment.checksum, jobResult: result,
     }) : null;
-  const lines = aggregatePdf ? aggregatePdf.rows.map(line => ({
+  let lines = aggregatePdf ? aggregatePdf.rows.map(line => ({
     ...line, quantity: Number(line.quantity), measurementUnit: 1, vatCategory: xmlLines[0].vatCategory,
     netValue: Number(line.netValue), vatAmount: Number(line.vatAmount),
   })) : [...xmlLines, ...pdfPackagingLines(result?.rawText, xmlLines)];
-  const vatRates = new Map([[1,24],[2,13],[3,6],[4,17],[5,9],[6,4],[7,0]]);
+  const vatRates = invoiceVatRates;
+  if(source.rawPayload.source==='AADE_MYDATA_PRODUCTION'&&/^5\.[12]$/.test(String(source.invoiceType))&&xmlLines.length===1&&!xmlLines[0].description&&!xmlLines[0].itemCode
+    &&source.rawPayload.xml.includes('://einvoice.')){
+    const [original]=await tx.$queryRaw`SELECT a."checksum",a."contentData" FROM "DocumentAttachment" a JOIN "DocumentInbox" i
+      ON i."attachmentId"=a."id" AND i."companyId"=a."companyId" AND i."storeId"=a."storeId"
+      WHERE i."id"=${row.inboxId} AND i."companyId"=${companyId} AND i."storeId"=${storeId}
+        AND a."mimeType"='application/pdf' AND length(a."contentData")<=4533400`;
+    const pdf=await readImpactCreditOriginal(source,original);
+    if(!pdf)return skip("Το XML έχει μόνο σύνολα και οι γραμμές του πρωτότυπου PDF δεν επιβεβαιώθηκαν.");
+    lines=pdf.lines.map(line=>({description:line.description,itemCode:line.itemCode,measurementUnit:1,quantity:line.quantity,
+      netValue:line.netAmount,vatAmount:line.vatAmount,vatCategory:xmlLines[0].vatCategory}));
+    diagnostics.prefillSource='PROVIDER_PDF';
+  }
   const isCarton = line => line.measurementUnit === 7
     && /^(κιβώτιο|κιβωτια|κιβώτια|κυτίο|κυτιο|κυτία|κυτια|κιβ\.?|κβ\.?|carton)$/iu.test(line.measurementUnitTitle || "");
   const supplierCodes = [...new Set(lines.map(line => line.itemCode).filter(Boolean))];

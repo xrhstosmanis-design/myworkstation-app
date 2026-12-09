@@ -7,7 +7,7 @@ export function showPurchaseSupplierCorrection({root,parent,order,suppliers,api,
  const existingIssuer=suppliers.find(s=>s.id!==order.supplierId&&String(s.taxId||'').replace(/\D/g,'')===issuerVat);
  const canFindIssuer=lookup&&!order.supplierId&&/^\d{9}$/.test(issuerVat);
  const lookupButton=canFindIssuer?`<button type="button" data-find-mydata-supplier>Εύρεση προμηθευτή με ΑΦΜ ${esc(issuerVat)}</button>`:'';
- const mayUseOfficialIssuer=officialLookup&&!staff&&!posOperator;
+ const mayUseOfficialIssuer=officialLookup&&create&&!posOperator;
  const issuerForm=create&&canFindIssuer&&!existingIssuer&&(issuerName||mayUseOfficialIssuer)?`
   <details ${issuerName?'':'hidden'}><summary>Καταχώρηση προμηθευτή</summary>
    <label>Επωνυμία <input data-issuer-supplier-name value="${esc(issuerName||'')}" readonly></label>
@@ -109,7 +109,7 @@ export function showPurchaseSupplierCorrection({root,parent,order,suppliers,api,
    }
    const chosenIssuer=officialIssuer||{name:issuerName};
    if(!lookup.existingSupplier&&!chosenIssuer.name)throw new Error('Έλεγξε πρώτα το ΑΦΜ στην ΑΑΔΕ.');
-   const supplier=lookup.existingSupplier||await api(staff?`/api/commerce/purchase-orders/${encodeURIComponent(order.id)}/issuer-supplier`:'/api/commerce/suppliers',{method:'POST',body:JSON.stringify(staff?{storeId:order.storeId}:{...chosenIssuer,taxId:issuerVat})});
+   const supplier=lookup.existingSupplier||await api(staff?`/api/commerce/purchase-orders/${encodeURIComponent(order.id)}/issuer-supplier`:'/api/commerce/suppliers',{method:'POST',body:JSON.stringify(staff?{storeId:order.storeId,...(officialIssuer?{official:true}:{})}:{...chosenIssuer,taxId:issuerVat})});
    if(!alive())return;
    if(!supplier?.id)throw new Error('Δεν βρέθηκε η καρτέλα προμηθευτή.');
    supplierId=supplier.id;

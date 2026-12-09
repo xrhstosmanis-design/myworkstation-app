@@ -149,19 +149,20 @@ test('purchase router admits the delegated correction grant only to preview and 
  assert.equal(decide('GET','/order/supplier-correction-preview','invoices.supplier-create'),403);
 });
 
-test('owner can register the exact AADE issuer when the XML has no issuer name', async () => {
+for(const staff of [false,true])test(`${staff?'delegated manager':'owner'} can register the exact AADE issuer when the XML has no issuer name`, async () => {
  const dom=new JSDOM('<main></main><section></section>'),document=dom.window.document,calls=[];
  try{
   const supplier={id:'issuer',name:'Verified issuer',taxId:'800498070'};
   const modal=html=>{const m=document.createElement('div');m.innerHTML=html;document.body.append(m);return m};
+  const createPath=staff?'/api/commerce/purchase-orders/credit/issuer-supplier':'/api/commerce/suppliers';
   const form=showPurchaseSupplierCorrection({
    root:document.querySelector('main'),parent:document.querySelector('section'),order:{id:'credit',storeId:'s',mydataIssuerVat:supplier.taxId},
-   suppliers:[],officialLookup:true,modal,esc,money:String,current:()=>true,refresh:()=>{},
+   suppliers:[],officialLookup:true,staff,modal,esc,money:String,current:()=>true,refresh:()=>{},
    api:async(path,options)=>{
     calls.push({path,options});
     if(path.endsWith('official=1'))return {valid:true,source:'AADE_BASIC_REGISTRY',taxId:supplier.taxId,name:supplier.name,address:'Verified address'};
     if(path.endsWith('localOnly=1'))return {};
-    if(path==='/api/commerce/suppliers')return supplier;
+    if(path===createPath)return supplier;
     return {targetSupplier:supplier,version:'a'.repeat(64)};
    }
   }).querySelector('form');
@@ -174,8 +175,8 @@ test('owner can register the exact AADE issuer when the XML has no issuer name',
   assert.equal(calls.some(call=>call.options?.method==='POST'),false);
   create.click();
   await tick();
-  assert.deepEqual(JSON.parse(calls.find(call=>call.path==='/api/commerce/suppliers').options.body),
-   {name:supplier.name,address:'Verified address',city:'',taxId:supplier.taxId});
+  assert.deepEqual(JSON.parse(calls.find(call=>call.path===createPath).options.body),
+   staff?{storeId:'s',official:true}:{name:supplier.name,address:'Verified address',city:'',taxId:supplier.taxId});
   assert.equal(form.elements.supplierId.value,supplier.id);
   assert.match(calls.at(-1).path,/supplier-correction-preview.*supplierId=issuer/);
  }finally{dom.window.close()}

@@ -144,7 +144,7 @@ function readProof(token,s,secret,now){
   }catch{throw changed()}
 }
 
-async function officialLookup(db,s,taxId){
+export async function lookupVerifiedStoreInvoiceIssuer(db,s,taxId){
   assertCustomerDemoOutboundAllowed(s);
   if(!await exists(db,"StoreIntegrationCredential"))throw fail("POS_INVOICE_AADE_NOT_CONFIGURED","Δεν έχει ενεργοποιηθεί η αναζήτηση ΑΦΜ της ΑΑΔΕ για το κατάστημα.");
   const [configured]=await raw(db,`SELECT "credentialsEnc","enabled","providerName","environment","updatedAt" FROM "StoreIntegrationCredential" WHERE "companyId"=$1 AND "storeId"=$2 AND "kind"='VAT_LOOKUP'`,s.companyId,s.storeId);
@@ -166,7 +166,7 @@ async function lookupStillActive(tx,s,proof){
   if(!row?.enabled||row.providerName!=="AADE"||row.environment!=="PRODUCTION"||new Date(row.updatedAt).toISOString()!==proof.lookupRevision)throw changed();
 }
 
-export async function previewPosInvoiceSupplier(db,actor,orderId,input,{secret=process.env.JWT_SECRET,now=()=>new Date(),lookup=officialLookup}={}){
+export async function previewPosInvoiceSupplier(db,actor,orderId,input,{secret=process.env.JWT_SECRET,now=()=>new Date(),lookup=lookupVerifiedStoreInvoiceIssuer}={}){
   const body=previewInput.parse(input),s=scope(actor,orderId,body.storeId);
   const checked=await db.$transaction(async tx=>{
     await lockInvoiceStore(tx,s.companyId,s.storeId);
