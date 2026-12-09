@@ -143,7 +143,7 @@ test('native delegated stored prefill fills one scoped draft and records one aud
 test('native prefill transfers verified aggregate PDF rows in physical order without creating a job or touching stock', {skip:!isolatedInvoiceDb(),timeout:180000},async()=>{
  const f=await insertionFixture();
  try{
-  await f.db.$executeRawUnsafe('ALTER TABLE "PurchaseOrderLine" ADD COLUMN "ocrSequence" int, ADD COLUMN "resolutionStatus" text DEFAULT \'MATCHED\'');
+  await f.db.$executeRawUnsafe('ALTER TABLE "PurchaseOrderLine" ADD COLUMN "resolutionStatus" text DEFAULT \'MATCHED\'');
   await f.db.$executeRawUnsafe('CREATE TABLE "StoreOperatorAudit" ("id" text PRIMARY KEY,"companyId" text,"storeId" text,"operatorId" text,"actorId" text,"eventType" text,"details" jsonb)');
   const rawText=printedText.replace('Synthetic original','400015624303633 099999999 088888888 006836')
     .replace('Αξία προ έκπτωσης','TEST002\nSYNTHETIC SECOND\nΤΕΜ\n2,00\n1,00\n2,00\n0,00\n2,00\n13%\nΑξία προ έκπτωσης')
