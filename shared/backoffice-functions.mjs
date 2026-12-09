@@ -322,6 +322,12 @@ export const backofficeFunctionCatalogue=Object.freeze([
     ]
   },
   {
+    "key": "store-suppliers",
+    "label": "Προμηθευτές από κατάστημα",
+    "scope": "STORE",
+    "actions": ["create"]
+  },
+  {
     "key": "supplier-price-comparison",
     "label": "Σύγκριση προμηθευτών",
     "scope": "STORE",

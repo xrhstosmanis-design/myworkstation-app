@@ -1,4 +1,4 @@
-import {requestAadeBasicRegistry} from "../services/aade-basic-registry.js";
+import {requestAadeBasicRegistry,verifiedAadeIdentity} from "../services/aade-basic-registry.js";
 import {Router} from "express";
 import {staffRequestCapability} from "../../../shared/backoffice-staff.mjs";
 import {prisma} from "../prisma.js";
@@ -59,6 +59,7 @@ router.get("/vat-lookup",requireCompanyModule("DOCUMENTS"),async(req,res,next)=>
     if(!aade.ok)return res.status(502).json({error:result.error||`Η υπηρεσία ΑΑΔΕ δεν απάντησε σωστά (${aade.status}). Δεν άλλαξαν στοιχεία.`,source:result.source});
     if(result.error)return res.status(422).json({error:result.error,source:result.source});
     if(!result.valid)return res.status(502).json({error:"Η υπηρεσία ΑΑΔΕ δεν επέστρεψε αναγνώσιμα στοιχεία. Δεν άλλαξαν στοιχεία. Ελέγξτε τη σύνδεση και δοκιμάστε ξανά.",source:result.source});
+    if(staff&&official)verifiedAadeIdentity(aade,taxId);
     return res.json({...result,existingSupplier:existing,readOnly:true});
   }
   if(official)return res.status(409).json({error:"Δεν έχει ενεργοποιηθεί η σύνδεση αναζήτησης ΑΦΜ της ΑΑΔΕ για αυτή την εταιρεία και το κατάστημα. Δεν άλλαξαν στοιχεία."});
