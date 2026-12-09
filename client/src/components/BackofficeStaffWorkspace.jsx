@@ -11,6 +11,7 @@ import StaffInventoryDuplicates from './backoffice/StaffInventoryDuplicates.jsx'
 import StoreSalesExtraReadView from './backoffice/StoreSalesExtraReadView.jsx';
 import StoreWorkforceReadView from './backoffice/StoreWorkforceReadView.jsx';
 import CompanyDirectoryView from './backoffice/CompanyDirectoryView.jsx';
+import StoreSupplierCreatePanel from './backoffice/StoreSupplierCreatePanel.jsx';
 import {staffCompanyCapabilities,staffCompanyPermissionSections,validStaffCompanyCapabilities} from '../../../shared/backoffice-staff-company.mjs';
 const MonthlyInventoryCapturePanel=React.lazy(()=>import('./commerce/MonthlyInventoryCapturePanel.jsx'));
 const StoreChatPanel=React.lazy(()=>import('./store/StoreChatPanel.jsx'));
@@ -239,6 +240,8 @@ export default function BackofficeStaffWorkspace({api,user,onLogout}){
         </nav>}
     </section>
     <section className="backoffice-module-workspace staff-module-presentation">
+      {page==='stores'&&view==='supplier-create'&&selected&&identitySource.current?.api===api&&identitySource.current?.user===user&&
+        <StoreSupplierCreatePanel api={scoped} companyId={identity.companyId} store={selected} authorityKey={identity.revision}/>}
       {selected&&identitySource.current?.api===api&&identitySource.current?.user===user&&finalPassiveStoreActions.some(action=>action.key===view)&&capabilities.includes(view)&&<StoreFinalPassiveReadView key={JSON.stringify([identity.userId||user.id,identity.companyId,identity.revision,storeId,view,capabilities])} api={scoped} companyId={identity.companyId} storeId={storeId} storeName={selected.name} capability={view} capabilities={capabilities} authorityKey={JSON.stringify([identity.userId||user.id,identity.companyId,identity.revision,storeId,capabilities])} onOpenSource={source=>{const target={INVOICE:['invoices.read','invoices'],PAYMENT:['approvals.read','approvals'],STOCK:['products.read','products']}[source];if(target&&capabilities.includes(target[0]))setView(target[1])}}/>}
 
       {selected&&identitySource.current?.api===api&&identitySource.current?.user===user&&storeReportKinds.some(kind=>view==='store-reports-'+kind+'.read')&&capabilities.includes(view)&&<StoreReportsReadView key={JSON.stringify([identity.userId||user.id,identity.companyId,identity.revision,storeId,view,capabilities])} api={scoped} companyId={identity.companyId} store={selected} capability={view} authorityKey={JSON.stringify([identity.userId||user.id,identity.companyId,identity.revision,storeId,capabilities])}/>}

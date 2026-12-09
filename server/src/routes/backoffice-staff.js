@@ -15,7 +15,7 @@ import {createStaffWholesalePriceListDraft} from "../services/backoffice-staff-w
 import {saveStaffCompanyCategory,reactivateStaffCompanyCategory} from "../services/backoffice-staff-company-taxonomy.js";
 import {correctStaffSupplierTaxId} from '../services/backoffice-staff-supplier-tax-id.js';
 import {updateStaffSupplierFiscal} from '../services/backoffice-staff-supplier-fiscal.js';
-import {createStaffSupplierManually} from '../services/backoffice-staff-supplier-manual.js';
+import {createStaffStoreSupplier,createStaffSupplierManually} from '../services/backoffice-staff-supplier-manual.js';
 import {applyStaffSupplierAction} from '../services/backoffice-staff-supplier-actions.js';
 import {ensureSupplierControlSchema} from './supplier-control.js';
 import {mutateStaffSupplierRelatedRecord} from '../services/backoffice-staff-supplier-related-records.js';
@@ -161,6 +161,10 @@ export function createBackofficeStaffRouter({db,authenticate,issueSession,reposi
   }
   router.post('/company/party-control/suppliers',async(req,res)=>{try{
     const result=await createStaffSupplierManually(db,req);
+    res.status(result.replay?200:201).json(result);
+  }catch(error){failure(res,error)}});
+  router.post('/stores/:storeId/suppliers',async(req,res)=>{try{
+    const result=await createStaffStoreSupplier(db,req,req.params.storeId);
     res.status(result.replay?200:201).json(result);
   }catch(error){failure(res,error)}});
   router.patch('/company/party-control/suppliers/:partyId/fiscal',async(req,res)=>{try{res.json(await updateStaffSupplierFiscal(db,req))}catch(error){failure(res,error)}});

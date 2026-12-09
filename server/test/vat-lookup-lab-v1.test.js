@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import {normalizeViesResult,staffVatLookupCapability} from "../src/routes/commerce-vat-lookup.js";
+import {requestAadeBasicRegistry,verifiedAadeIdentity} from "../src/services/aade-basic-registry.js";
 import {staffRequestCapability} from "../../shared/backoffice-staff.mjs";
 
 test("normalizes verified VIES supplier data without writing it",()=>{
@@ -90,4 +91,14 @@ test("delegated official lookup requires its own live scoped grant and explicit 
   assert.ok(route.indexOf(grant)<aade&&route.lastIndexOf(grant)>aade);
   assert.match(route,/"companyId"=\$\{req\.user\.companyId\} AND "storeId"=\$\{store\.id\} AND "kind"='VAT_LOOKUP'/);
   assert.ok(route.indexOf("if(official)return res.status(409)")<route.indexOf("const response=await fetch"));
+  assert.match(route,/if\(staff&&official\)verifiedAadeIdentity\(aade,taxId\);\s+return res\.json\(\{\.\.\.result,existingSupplier:existing,readOnly:true\}\)/);
+});
+
+test('AADE verification binds the exact AFM returned by the registry',async()=>{
+  const taxId='123456789';
+  const request=returned=>requestAadeBasicRegistry({credentials:{accountId:'test',secret:'test'},calledBy:'123456788',taxId,
+    fetchImpl:async()=>new Response('<basic_rec><afm>'+returned+'</afm><onomasia>ΔΟΚΙΜΗ</onomasia></basic_rec>')});
+  assert.deepEqual(verifiedAadeIdentity(await request(taxId),taxId),{taxId,name:'ΔΟΚΙΜΗ'});
+  const mismatch=await request('123456787');
+  assert.throws(()=>verifiedAadeIdentity(mismatch,taxId),{status:422});
 });
