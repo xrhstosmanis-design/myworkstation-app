@@ -10,7 +10,7 @@ import {photoPagesPdf,validatePhotoSelection,bundleDocumentPhotos} from "../../c
 
 const invoke=(method,body={},token="token")=>{
   let status=200,result;
-  const res={status:n=>(status=n,res),type:()=>res,json:x=>(result=x,res),send:x=>(result=x,res)};
+  const res={status:n=>(status=n,res),set:()=>res,type:()=>res,json:x=>(result=x,res),send:x=>(result=x,res)};
   mobileRouter.stack.find(layer=>layer.route?.methods[method]).route.stack[0].handle({params:{id:"session",token},body},res);
   return {status,result};
 };
@@ -30,6 +30,19 @@ test("mobile five-photo publication is ordered, atomic and safe on identical ret
   assert.equal(invoke("post",{...photo(20),batchId:"batch-fixture",index:2,total:5}).status,409);
   assert.equal(session.files[2].dataUrl,photo(2).dataUrl);
 });
+test("invoice draft QR accepts photos only and preserves the mobile page order",()=>{
+  newSession();
+  mobileUploads.get("session").invoiceDraft=true;
+  const html=invoke("get").result;
+  assert.ok(html.includes('accept="image/*"'));
+  assert.ok(!html.includes('accept="image/*,application/pdf"'));
+  assert.equal(invoke("post",{dataUrl:"data:application/pdf;base64,JVBERg=="}).status,400);
+  for(const [index,page] of [2,1].entries()){
+    assert.equal(invoke("post",{...photo(page),batchId:"invoice-draft",index,total:2}).status,200);
+  }
+  assert.deepEqual(mobileUploads.get("session").files.map(file=>file.filename),["page-2.jpg","page-1.jpg"]);
+});
+
 test("mobile rejects sixth, unsupported, oversized, mixed-PDF, stale/token and out-of-order uploads before publication",()=>{
   newSession();assert.equal(invoke("post",{...photo(0),batchId:"batch-fixture",index:0,total:6}).status,400);
   assert.equal(invoke("post",{...photo(0),batchId:"batch-fixture",index:1,total:5}).status,409);
