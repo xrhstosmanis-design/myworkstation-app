@@ -16,7 +16,7 @@ function compile(name,dependencies={}){
  return component.exports.default;
 }
 const Panel=compile('StoreSupplierCreatePanel.jsx',{'./SupplierCreateForm.jsx':compile('SupplierCreateForm.jsx')});
-const grantedStore={id:'lab',capabilities:['suppliers.create','invoices.supplier-lookup-official']};
+const grantedStore={id:'lab',capabilities:['store-suppliers.create','invoices.supplier-lookup-official']};
 const registryResult={valid:true,taxId:'123456789',source:'AADE_BASIC_REGISTRY',name:'Synthetic company',city:'Athens',address:'Sample Street 1'};
 
 async function mount(t,props={}){
@@ -41,10 +41,10 @@ async function mount(t,props={}){
 test('store menu and panel require explicit supplier creation independently of invoice rights',async t=>{
  const existing=['invoices.supplier-create','invoices.supplier-lookup-official'];
  assert.ok(!staffStoreMenu(existing).flatMap(group=>group.items).some(item=>item.view==='supplier-create'));
- assert.deepEqual(staffStoreMenu(['suppliers.create'])[0].items,[{key:'suppliers.create',group:'invoices',view:'supplier-create',label:'Νέος προμηθευτής'}]);
+ assert.deepEqual(staffStoreMenu(['store-suppliers.create'])[0].items,[{key:'store-suppliers.create',group:'invoices',view:'supplier-create',label:'Νέος προμηθευτής'}]);
  const ui=await mount(t,{store:{id:'lab',capabilities:existing}});
  assert.equal(ui.document.querySelector('form'),null);
- await ui.render({store:{id:'lab',capabilities:['suppliers.create']}});
+ await ui.render({store:{id:'lab',capabilities:['store-suppliers.create']}});
  assert.equal(ui.document.querySelector('form button[type=button]'),null);
  assert.ok(ui.document.querySelector('button[type=submit]'));
  const workspace=readFileSync(new URL('../../client/src/components/BackofficeStaffWorkspace.jsx',import.meta.url),'utf8');

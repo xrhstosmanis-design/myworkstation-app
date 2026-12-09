@@ -26,7 +26,7 @@ test('AST discovery records actual controls and literal/dynamic reads and writes
 });
 
 test('new store action review entries retain store scope and never broaden existing default grants or pending actions',()=>{
- for(const [family,action]of [['supplier-returns','manage'],['radio','control'],['baking','create'],['handover','create'],['handover','acknowledge']]){
+ for(const [family,action]of [['store-suppliers','create'],['supplier-returns','manage'],['radio','control'],['baking','create'],['handover','create'],['handover','acknowledge']]){
   const entry=backofficeFunctionCatalogue.find(value=>value.key===family);
   assert.equal(entry?.scope,'STORE');assert.ok(entry.actions.includes(action));
   const key=backofficePermissionKey(family,action);assert.ok(staffCapabilities.includes(key));

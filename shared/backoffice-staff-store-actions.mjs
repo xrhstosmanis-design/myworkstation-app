@@ -1,5 +1,5 @@
 // Explicit store actions only. Unknown methods/paths remain denied.
-export const storeSupplierCreateCapability='suppliers.create';
+export const storeSupplierCreateCapability='store-suppliers.create';
 export const storeWritePermissionSections=Object.freeze([
  {key:'supplier-create',label:'Προμηθευτές',actions:[{key:storeSupplierCreateCapability,label:'Νέος προμηθευτής',description:'Επιτρέπει νέα κοινή καρτέλα προμηθευτή στην εταιρεία από το επιλεγμένο κατάστημα. Η αναζήτηση ΑΦΜ έχει χωριστό δικαίωμα.'}]},
  {key:'supplier-return-actions',label:'Επιστροφές προμηθευτή',actions:[{key:'supplier-returns.manage',label:'Δ.Α. επιστροφής και αντικατάσταση',description:'Διαχειρίζεται επιστροφές και συνδέσεις αντικατάστασης μόνο στο επιλεγμένο κατάστημα.',requires:['invoices.read','products.read']}]},

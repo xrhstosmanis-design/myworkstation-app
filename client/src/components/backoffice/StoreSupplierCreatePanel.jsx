@@ -3,7 +3,7 @@ import SupplierCreateForm from './SupplierCreateForm.jsx';
 
 // The workspace api attaches the selected store header to every request.
 export default function StoreSupplierCreatePanel({api,companyId,store,authorityKey}){
- if(!companyId||!store?.id||!store.capabilities?.includes('suppliers.create'))return null;
+ if(!companyId||!store?.id||!store.capabilities?.includes('store-suppliers.create'))return null;
  const storeId=store.id;
  const lookupAfm=store.capabilities.includes('invoices.supplier-lookup-official')?(taxId,signal)=>{
   const query=new URLSearchParams({taxId,storeId,official:'1'});
