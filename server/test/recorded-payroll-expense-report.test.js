@@ -7,8 +7,8 @@ const request={user:{id:"payer",role:"OWNER",companyId:"company"},storeId:"store
 const scope={companyId:"company",companyActive:true,storeId:"store",storeActive:true};
 const moduleRow=moduleKey=>({companyId:"company",storeId:"store",moduleKey,active:true,startsAt:null,endsAt:null});
 const modules=()=>[moduleRow("PERSONNEL_BASIC"),moduleRow("PERSONNEL_PAYROLL")];
-const row=(overrides={})=>({transactionId:"expense",occurredAt:new Date("2026-10-20T10:00:00Z"),amount:"12.34",paymentMethod:"CASH_SHIFT",reviewReason:null,paymentId:"payment",employeeId:"beneficiary",employeeName:"Recorded employee",totalRowCount:"1",...overrides});
-const empty=()=>row({transactionId:null,occurredAt:null,amount:null,paymentMethod:null,reviewReason:null,paymentId:null,employeeId:null,employeeName:null,totalRowCount:"0"});
+const row=(overrides={})=>({transactionId:"expense",occurredAt:new Date("2026-10-20T10:00:00Z"),amount:"12.34",paymentMethod:"CASH_SHIFT",description:"Προκαταβολή",reviewReason:null,paymentId:"payment",employeeId:"beneficiary",employeeName:"Recorded employee",totalRowCount:"1",...overrides});
+const empty=()=>row({transactionId:null,occurredAt:null,amount:null,paymentMethod:null,description:null,reviewReason:null,paymentId:null,employeeId:null,employeeName:null,totalRowCount:"0"});
 const unattributed=(overrides={})=>row({reviewReason:"NO_WORKFORCE_LINK",paymentId:null,employeeId:null,employeeName:null,...overrides});
 
 function fixture({rows=[row()],owned=[scope],packages=modules(),error=null}={}){
@@ -39,6 +39,7 @@ test("recorded expense reader uses one read-only repeatable snapshot and stable 
   ]);
   assert.deepEqual(result.items[0].payrollAttribution,{status:"ATTRIBUTED",reason:null,employeeId:"beneficiary",employeeName:"Recorded employee",paymentId:"payment"});
   assert.equal(result.items[0].amountCents,1234);
+  assert.equal(result.items[0].description,"Προκαταβολή");
   assert.equal(result.totals.recordedExpenseCents,1234);
   assert.equal(result.totals.linkedPayrollCents,1234);
   assert.equal(result.totals.unattributedExpenseCents,0);
