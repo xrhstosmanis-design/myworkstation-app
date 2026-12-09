@@ -1,5 +1,5 @@
 import {POS_CASH_PAPER_PROFILE_SUFFIX,assertPosCashPaperLifecycleProfile,posCashPaperProductionCatalogue,withPosCashPaperProductionCatalogue} from './pos-cash-paper-lifecycle-profile.js';
-import {projectPosCashPaperPriceCheckerCatalogue,reviewedPosCashPaperStoreTransactionColumns} from './pos-cash-paper-price-checker-compatibility.js';
+import {projectPosCashPaperPriceCheckerCatalogue,reviewedPosCashPaperPurchaseOrderLineColumns,reviewedPosCashPaperStoreTransactionColumns} from './pos-cash-paper-price-checker-compatibility.js';
 import {inspectWeeklyExistingLabCatalogue} from './weekly-stock-alarm-existing-lab.js';
 import {inspectWeeklyAlarmCatalogue} from './weekly-stock-alarm-catalogue.js';
 import {assertWeeklyStockAlarmProfile,weeklyAlarmDefinition} from './weekly-stock-alarm-profile.js';
@@ -187,7 +187,9 @@ async function validateDatabase(tx,plan,schema,{allowUninstalled=false}={}){
  if(plan.knownTables){for(const relation of relations)if(!INTERNAL.has(relation.name)&&!plan.knownTables.includes(relation.name))fail('Unreviewed database relation: '+relation.name);for(const name of plan.knownTables)if(!relations.some(r=>r.name===name))fail('Reviewed database relation missing: '+name)}
  if(plan.knownColumns)for(const [name,expected] of Object.entries(plan.knownColumns)){
   const actual=columns.filter(column=>column.table===name);
-  const reviewed=name==='StoreTransaction'?reviewedPosCashPaperStoreTransactionColumns(plan,expected,actual):expected;
+  let reviewed=expected;
+  if(name==='StoreTransaction')reviewed=reviewedPosCashPaperStoreTransactionColumns(plan,expected,actual);
+  if(name==='PurchaseOrderLine')reviewed=reviewedPosCashPaperPurchaseOrderLineColumns(plan,expected,actual);
   if(JSON.stringify(actual.map(c=>[c.name,c.type,c.notNull]))!==JSON.stringify(reviewed))fail('Reviewed column catalogue changed: '+name);
  }
  for(const node of plan.ordered){const r=relations.find(r=>r.name===node.name);if(!r||r.kind!=='r'||r.partition||r.rls||r.forced||r.inherited||r.rewritten)fail('Complex or RLS relation requires a separate executor.');}
