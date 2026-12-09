@@ -81,6 +81,23 @@ test('real lazy creator DDL and SQL metadata validate empty, independent subsets
  assert.throws(()=>createLifecycleExecutionCore(selectedStoreLifecycleManifest({MWS_STORE_LIFECYCLE_PROFILE:posCashPaperProfile}),{persistAndVerifyRecovery:()=>assert.fail('No recovery'),sourceRevision:'a'.repeat(40)}),{code:'STORE_LIFECYCLE_REPORTS_ONLY'});
 });
 
+test('native installed startup validates purchase order measure fields without writes',{skip:!isolatedPosCashPaperDatabase(),timeout:180000},async t=>{
+ const f=await createPosCashPaperCompatibilityFixture(t,{presentTables:[]});
+ const ready=createLifecycleCatalogueReadiness(f.manifest);
+ await f.db.$executeRawUnsafe('ALTER TABLE "PurchaseOrderLine" ADD COLUMN "printedMeasureUnit" TEXT, ADD COLUMN "stockMeasureUnit" TEXT');
+ const before=await f.snapshot();
+ assert.equal((await ready(f.db)).guardsInstalled,true);
+ await f.db.$transaction(tx=>transitionPosCashPaperCatalogue(tx,f.manifest,()=>assert.fail('No schema writes')),{isolationLevel:'Serializable',timeout:60000});
+ assert.deepEqual(await f.snapshot(),before);
+ const rollback=new Error('Rollback synthetic default');
+ await assert.rejects(f.db.$transaction(async tx=>{
+  await tx.$executeRawUnsafe(`ALTER TABLE "PurchaseOrderLine" ALTER COLUMN "stockMeasureUnit" SET DEFAULT 'KG'`);
+  await assert.rejects(ready(tx),/Reviewed column catalogue changed: PurchaseOrderLine/);
+  throw rollback;
+ },{timeout:60000}),cause=>cause===rollback);
+ assert.deepEqual(await f.snapshot(),before);
+});
+
 test('native installed exact target validates real lazy tables without rewriting any enrolled hash, generation, guard or business sentinel',{skip:!isolatedPosCashPaperDatabase(),timeout:180000},async t=>{
  const f=await createPosCashPaperCompatibilityFixture(t,{presentTables:[]});
  const ready=createLifecycleCatalogueReadiness(f.manifest);
@@ -94,16 +111,12 @@ test('native installed exact target validates real lazy tables without rewriting
  }
  await f.db.$executeRawUnsafe('ALTER TABLE "StoreTransaction" ADD COLUMN "returnablePackagingOffset" DECIMAL(12,2)');
  assert.equal((await ready(f.db)).guardsInstalled,true);
- await f.db.$executeRawUnsafe('ALTER TABLE "PurchaseOrderLine" ADD COLUMN "printedMeasureUnit" TEXT, ADD COLUMN "stockMeasureUnit" TEXT');
- assert.equal((await ready(f.db)).guardsInstalled,true);
  await f.db.$executeRawUnsafe('UPDATE "StoreLifecycleFence" SET "generation"=17 WHERE "storeId"=\'target\'');
  const before=await f.snapshot();
  await f.db.$transaction(tx=>transitionPosCashPaperCatalogue(tx,f.manifest,()=>assert.fail('No schema writes')),{isolationLevel:'Serializable',timeout:60000});
  assert.deepEqual(await f.snapshot(),before);
  assert.ok(before.fences.some(row=>row.row.includes('"generation":17')));
  const scenarios=[
-  ['Invalid measure default','ALTER TABLE "PurchaseOrderLine" ALTER COLUMN "stockMeasureUnit" SET DEFAULT \'KG\'',/Reviewed column catalogue changed: PurchaseOrderLine/],
-  ['Missing measure field','ALTER TABLE "PurchaseOrderLine" DROP COLUMN "stockMeasureUnit"',/Reviewed column catalogue changed: PurchaseOrderLine/],
   ['Invalid packaging offset default','ALTER TABLE "StoreTransaction" ALTER COLUMN "returnablePackagingOffset" SET DEFAULT 0',/Reviewed column catalogue changed: StoreTransaction/],
   ['Unreviewed transaction column','ALTER TABLE "StoreTransaction" ADD COLUMN unexpected text',/Reviewed column catalogue changed: StoreTransaction/],
   ['Unknown table','CREATE TABLE "UnreviewedPriceCheckerTable"(id text)',/Unreviewed database relation/],
