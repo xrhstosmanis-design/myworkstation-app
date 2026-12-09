@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
-import {projectPosCashPaperPriceCheckerCatalogue} from '../src/services/pos-cash-paper-price-checker-compatibility.js';
+import {projectPosCashPaperPriceCheckerCatalogue,reviewedPosCashPaperPurchaseOrderLineColumns} from '../src/services/pos-cash-paper-price-checker-compatibility.js';
 import {selectedStoreLifecycleManifest} from '../src/services/store-lifecycle-manifest.js';
 import {createLifecycleCatalogueReadiness,createLifecycleExecutionCore,transitionPosCashPaperCatalogue} from '../src/services/store-lifecycle-executor.js';
 import {createPosCashPaperCompatibilityFixture,installPriceCheckerFixtureTables,isolatedPosCashPaperDatabase,posCashPaperProfile,priceCheckerNames} from './helpers/pos-cash-paper-compatibility-fixture.js';
@@ -9,6 +9,25 @@ import {createPosCashPaperCompatibilityFixture,installPriceCheckerFixtureTables,
 const wasm=process.env.POS_CASH_PAPER_COMPATIBILITY_PGLITE_MODULE;
 const denied={code:'POS_CASH_PAPER_PRICE_CHECKER_CATALOGUE_CHANGED'};
 const plan=()=>{const manifest=selectedStoreLifecycleManifest({MWS_STORE_LIFECYCLE_PROFILE:posCashPaperProfile});return{...manifest,planHash:createHash('sha256').update(JSON.stringify(manifest)).digest('hex'),nodes:new Map(manifest.tables.map(node=>[node.name,node])),ordered:manifest.tables,preservedOperationalTables:manifest.preservedOperationalTables||[]}};
+
+test('reports-only readiness accepts the exact purchase line measure fields',()=>{
+ const target=plan();
+ const expected=target.knownColumns.PurchaseOrderLine;
+ const base=expected.map(([name,type,notNull])=>({name,type,notNull}));
+ const printed={name:'printedMeasureUnit',type:'text',notNull:false,identity:'',generated:'',defaultExpression:null};
+ const stock={...printed,name:'stockMeasureUnit'};
+ const review=(columns,profile=target)=>reviewedPosCashPaperPurchaseOrderLineColumns(profile,expected,columns);
+ const actual=[...base,printed,stock];
+ assert.deepEqual(review(actual),[...expected,['printedMeasureUnit','text',false],['stockMeasureUnit','text',false]]);
+ assert.equal(review([...base,printed]),expected);
+ assert.equal(review([...base,stock,printed]),expected);
+ for(const drift of [{type:'integer'},{notNull:true},{identity:'a'},{generated:'s'},{defaultExpression:"'KG'::text"}]){
+  assert.equal(review([...base,printed,{...stock,...drift}]),expected);
+ }
+ for(const drift of [{id:'other'},{planHash:'other'},{executionDisabled:false}]){
+  assert.equal(review(actual,{...target,...drift}),expected);
+ }
+});
 
 test('real lazy creator DDL and SQL metadata validate empty, independent subsets and all7; emulator option is isolated to the test adapter',{skip:!wasm,timeout:60000},async t=>{
  const {PGlite}=await import(wasm),pg=new PGlite();t.after(()=>pg.close());
@@ -75,12 +94,16 @@ test('native installed exact target validates real lazy tables without rewriting
  }
  await f.db.$executeRawUnsafe('ALTER TABLE "StoreTransaction" ADD COLUMN "returnablePackagingOffset" DECIMAL(12,2)');
  assert.equal((await ready(f.db)).guardsInstalled,true);
+ await f.db.$executeRawUnsafe('ALTER TABLE "PurchaseOrderLine" ADD COLUMN "printedMeasureUnit" TEXT, ADD COLUMN "stockMeasureUnit" TEXT');
+ assert.equal((await ready(f.db)).guardsInstalled,true);
  await f.db.$executeRawUnsafe('UPDATE "StoreLifecycleFence" SET "generation"=17 WHERE "storeId"=\'target\'');
  const before=await f.snapshot();
  await f.db.$transaction(tx=>transitionPosCashPaperCatalogue(tx,f.manifest,()=>assert.fail('No schema writes')),{isolationLevel:'Serializable',timeout:60000});
  assert.deepEqual(await f.snapshot(),before);
  assert.ok(before.fences.some(row=>row.row.includes('"generation":17')));
  const scenarios=[
+  ['Invalid measure default','ALTER TABLE "PurchaseOrderLine" ALTER COLUMN "stockMeasureUnit" SET DEFAULT \'KG\'',/Reviewed column catalogue changed: PurchaseOrderLine/],
+  ['Missing measure field','ALTER TABLE "PurchaseOrderLine" DROP COLUMN "stockMeasureUnit"',/Reviewed column catalogue changed: PurchaseOrderLine/],
   ['Invalid packaging offset default','ALTER TABLE "StoreTransaction" ALTER COLUMN "returnablePackagingOffset" SET DEFAULT 0',/Reviewed column catalogue changed: StoreTransaction/],
   ['Unreviewed transaction column','ALTER TABLE "StoreTransaction" ADD COLUMN unexpected text',/Reviewed column catalogue changed: StoreTransaction/],
   ['Unknown table','CREATE TABLE "UnreviewedPriceCheckerTable"(id text)',/Unreviewed database relation/],
