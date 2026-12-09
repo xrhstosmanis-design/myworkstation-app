@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
-import {projectPosCashPaperPriceCheckerCatalogue} from '../src/services/pos-cash-paper-price-checker-compatibility.js';
+import {projectPosCashPaperPriceCheckerCatalogue,reviewedPosCashPaperPurchaseOrderLineColumns} from '../src/services/pos-cash-paper-price-checker-compatibility.js';
 import {selectedStoreLifecycleManifest} from '../src/services/store-lifecycle-manifest.js';
 import {createLifecycleCatalogueReadiness,createLifecycleExecutionCore,transitionPosCashPaperCatalogue} from '../src/services/store-lifecycle-executor.js';
 import {createPosCashPaperCompatibilityFixture,installPriceCheckerFixtureTables,isolatedPosCashPaperDatabase,posCashPaperProfile,priceCheckerNames} from './helpers/pos-cash-paper-compatibility-fixture.js';
@@ -9,6 +9,25 @@ import {createPosCashPaperCompatibilityFixture,installPriceCheckerFixtureTables,
 const wasm=process.env.POS_CASH_PAPER_COMPATIBILITY_PGLITE_MODULE;
 const denied={code:'POS_CASH_PAPER_PRICE_CHECKER_CATALOGUE_CHANGED'};
 const plan=()=>{const manifest=selectedStoreLifecycleManifest({MWS_STORE_LIFECYCLE_PROFILE:posCashPaperProfile});return{...manifest,planHash:createHash('sha256').update(JSON.stringify(manifest)).digest('hex'),nodes:new Map(manifest.tables.map(node=>[node.name,node])),ordered:manifest.tables,preservedOperationalTables:manifest.preservedOperationalTables||[]}};
+
+test('reports-only readiness accepts the exact purchase line measure fields',()=>{
+ const target=plan();
+ const expected=target.knownColumns.PurchaseOrderLine;
+ const base=expected.map(([name,type,notNull])=>({name,type,notNull}));
+ const printed={name:'printedMeasureUnit',type:'text',notNull:false,identity:'',generated:'',defaultExpression:null};
+ const stock={...printed,name:'stockMeasureUnit'};
+ const review=(columns,profile=target)=>reviewedPosCashPaperPurchaseOrderLineColumns(profile,expected,columns);
+ const actual=[...base,printed,stock];
+ assert.deepEqual(review(actual),[...expected,['printedMeasureUnit','text',false],['stockMeasureUnit','text',false]]);
+ assert.equal(review([...base,printed]),expected);
+ assert.equal(review([...base,stock,printed]),expected);
+ for(const drift of [{type:'integer'},{notNull:true},{identity:'a'},{generated:'s'},{defaultExpression:"'KG'::text"}]){
+  assert.equal(review([...base,printed,{...stock,...drift}]),expected);
+ }
+ for(const drift of [{id:'other'},{planHash:'other'},{executionDisabled:false}]){
+  assert.equal(review(actual,{...target,...drift}),expected);
+ }
+});
 
 test('real lazy creator DDL and SQL metadata validate empty, independent subsets and all7; emulator option is isolated to the test adapter',{skip:!wasm,timeout:60000},async t=>{
  const {PGlite}=await import(wasm),pg=new PGlite();t.after(()=>pg.close());
@@ -60,6 +79,23 @@ test('real lazy creator DDL and SQL metadata validate empty, independent subsets
  const original={id:'NON_TARGET',tables:[{name:'Store',owner:{kind:'ROOT'},reset:'KEEP'}],knownTables:['Store'],knownColumns:{Store:[['id','text',true]]}};
  await assert.rejects(createLifecycleCatalogueReadiness(original)(db),/Unreviewed database relation: PriceChecker/);
  assert.throws(()=>createLifecycleExecutionCore(selectedStoreLifecycleManifest({MWS_STORE_LIFECYCLE_PROFILE:posCashPaperProfile}),{persistAndVerifyRecovery:()=>assert.fail('No recovery'),sourceRevision:'a'.repeat(40)}),{code:'STORE_LIFECYCLE_REPORTS_ONLY'});
+});
+
+test('native installed startup validates purchase order measure fields without writes',{skip:!isolatedPosCashPaperDatabase(),timeout:180000},async t=>{
+ const f=await createPosCashPaperCompatibilityFixture(t,{presentTables:[]});
+ const ready=createLifecycleCatalogueReadiness(f.manifest);
+ await f.db.$executeRawUnsafe('ALTER TABLE "PurchaseOrderLine" ADD COLUMN "printedMeasureUnit" TEXT, ADD COLUMN "stockMeasureUnit" TEXT');
+ const before=await f.snapshot();
+ assert.equal((await ready(f.db)).guardsInstalled,true);
+ await f.db.$transaction(tx=>transitionPosCashPaperCatalogue(tx,f.manifest,()=>assert.fail('No schema writes')),{isolationLevel:'Serializable',timeout:60000});
+ assert.deepEqual(await f.snapshot(),before);
+ const rollback=new Error('Rollback synthetic default');
+ await assert.rejects(f.db.$transaction(async tx=>{
+  await tx.$executeRawUnsafe(`ALTER TABLE "PurchaseOrderLine" ALTER COLUMN "stockMeasureUnit" SET DEFAULT 'KG'`);
+  await assert.rejects(ready(tx),/Reviewed column catalogue changed: PurchaseOrderLine/);
+  throw rollback;
+ },{timeout:60000}),cause=>cause===rollback);
+ assert.deepEqual(await f.snapshot(),before);
 });
 
 test('native installed exact target validates real lazy tables without rewriting any enrolled hash, generation, guard or business sentinel',{skip:!isolatedPosCashPaperDatabase(),timeout:180000},async t=>{

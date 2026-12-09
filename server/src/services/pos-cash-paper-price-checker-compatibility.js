@@ -92,6 +92,17 @@ export function reviewedPosCashPaperStoreTransactionColumns(plan, expected, actu
  return [...expected,['returnablePackagingOffset','numeric(12,2)',false]];
 }
 
+// Purchase-order editing installs both optional measure fields in one ALTER.
+export function reviewedPosCashPaperPurchaseOrderLineColumns(plan, expected, actual){
+ const measureNames=['printedMeasureUnit','stockMeasureUnit'];
+ if(plan.id!==definition.profileId||plan.planHash!==definition.planHash||plan.executionDisabled!==true
+  ||actual.length!==expected.length+measureNames.length||expected.some(([name])=>measureNames.includes(name)))return expected;
+ const extensions=actual.slice(expected.length);
+ if(!extensions.every((column,index)=>column.name===measureNames[index]&&column.type==='text'&&column.notNull===false
+  &&column.identity===''&&column.generated===''&&column.defaultExpression===null))return expected;
+ return [...expected,...measureNames.map(name=>[name,'text',false])];
+}
+
 export async function projectPosCashPaperPriceCheckerCatalogue(tx,plan,schema){
  if(plan?.id!==definition.profileId)return plan;
  if(plan.planHash!==definition.planHash||plan.executionDisabled!==true||typeof schema!=='string'||!schema||schema.length>128
