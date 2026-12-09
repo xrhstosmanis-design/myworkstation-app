@@ -65,13 +65,18 @@ test('actual mounted timeline switches own/all by immutable IDs even with identi
  const React=await import('react'),{createRoot}=await import('react-dom/client'),{act}=React;
  const compiled=await build({entryPoints:[fileURLToPath(new URL('../../client/src/components/store/StoreShiftTransactionsModal.jsx',import.meta.url))],bundle:true,write:false,format:'cjs',platform:'node',external:['react','react-dom','react/jsx-runtime'],loader:{'.css':'empty'},plugins:[{name:'payments-panel',setup(b){b.onResolve({filter:/MyShiftEntriesPanel/},()=>({path:'panel',namespace:'stub'}));b.onLoad({filter:/.*/,namespace:'stub'},()=>({contents:'export default ()=>null'}));}}]});
  const m={exports:{}};new Function('require','module','exports',compiled.outputFiles[0].text)(createRequire(import.meta.url),m,m.exports);
- const paths=[],props={store:{id:'A',name:'A'},operator:{id:'credential',employeeId:'employee',fullName:'SAME'},onClose(){},api:async path=>{paths.push(path);return path.includes('sales/recent')?{store:{id:'A'},rows:[{id:'mine',sessionId:'main',actorName:'SAME',operatorEmployeeId:'employee',total:1,lines:[{description:'OWN SALE'}]},{id:'other',sessionId:'main',actorName:'SAME',operatorEmployeeId:'other',total:2,lines:[{description:'OTHER SALE'}]}]}:{store:{id:'A'},openSession:{id:'main'},recent:[{id:'own-ledger',sessionId:'main',actorId:'credential',actorName:'SAME',type:'TRANSFER_OUT',amount:1,description:'OWN LEDGER'},{id:'other-ledger',sessionId:'main',actorId:'other',actorName:'SAME',type:'TRANSFER_AMOUNT',amount:1,description:'OTHER LEDGER'}]}}};
+ const paths=[],props={store:{id:'A',name:'A'},operator:{id:'credential',employeeId:'employee',fullName:'SAME'},onClose(){},api:async path=>{paths.push(path);return path.includes('sales/recent')?{store:{id:'A'},eftposAttempts:[
+  {id:'declined',terminalPos:'MAIN',createdAt:'2026-12-09T10:01:00Z',operatorOutcome:'NO',actorName:'SAME',amount:3},
+  {id:'foreign',terminalPos:'OTHER',createdAt:'2026-12-09T10:01:00Z',operatorOutcome:'UNCERTAIN',amount:9},
+ ],rows:[{id:'mine',sessionId:'main',actorName:'SAME',operatorEmployeeId:'employee',total:1,lines:[{description:'OWN SALE'}]},{id:'other',sessionId:'main',actorName:'SAME',operatorEmployeeId:'other',total:2,lines:[{description:'OTHER SALE'}]}]}:{store:{id:'A'},openSession:{id:'main',terminalPos:'MAIN',openedAt:'2026-12-09T10:00:00Z'},recent:[{id:'own-ledger',sessionId:'main',actorId:'credential',actorName:'SAME',type:'TRANSFER_OUT',amount:1,description:'OWN LEDGER'},{id:'other-ledger',sessionId:'main',actorId:'other',actorName:'SAME',type:'TRANSFER_AMOUNT',amount:1,description:'OTHER LEDGER'}]}}};
  const root=createRoot(document.getElementById('root'));
  const render=async allowAll=>act(async()=>{root.render(React.createElement(m.exports.default,{...props,allowAll}));await new Promise(r=>setTimeout(r,15))});
  try{
   await render(true);assert.match(document.body.textContent,/OTHER SALE/);assert.match(document.body.textContent,/OTHER LEDGER/);
   await render(false);assert.match(document.body.textContent,/OWN SALE/);assert.match(document.body.textContent,/OWN LEDGER/);assert.doesNotMatch(document.body.textContent,/OTHER SALE|OTHER LEDGER/);
   await render(true);assert.match(document.body.textContent,/OTHER SALE/);assert.match(document.body.textContent,/OTHER LEDGER/);
-  assert.ok(paths.some(p=>p.endsWith('/sales/recent?view=SHIFT')));assert.equal(paths.length,6);
+  assert.match(document.body.textContent,/Απορρίφθηκε · ΟΧΙ/);
+  assert.doesNotMatch(document.body.textContent,/Μη επιβεβαιωμένη · ΑΒΕΒΑΙΟ/);
+  assert.ok(paths.some(p=>p.endsWith('/sales/recent?view=SHIFT&includeEftpos=1')));assert.equal(paths.length,6);
  }finally{await act(async()=>root.unmount());dom.window.close();for(const k of keys){const d=old.get(k);if(d)Object.defineProperty(globalThis,k,d);else delete globalThis[k]}}
 });

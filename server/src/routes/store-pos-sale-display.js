@@ -1,3 +1,4 @@
+import {readUnsuccessfulEftposAttempts} from "./eftpos-attempt-read.js";
 import {executeHotTableBootstrap} from "../hot-table-schema.js";
 import {requireStaffGrant} from '../services/backoffice-staff-access.js';
 import {Router} from "express";
@@ -168,7 +169,13 @@ router.get("/stores/:storeId/sales/recent",async(req,res,next)=>{
       if(exists[0]?.exists){const requests=await prisma.$queryRaw`SELECT "saleId" FROM "RbsCapDriverV1Request" WHERE "companyId"=${req.user.companyId} AND "storeId"=${store.id} AND "status"='SALE_COMMITTED' AND "saleId"=ANY(${issuedIds}::text[])`;internalIds=new Set(requests.map(row=>row.saleId));}
     }
     if(req.user.staffAccess===true)await requireStaffGrant(prisma,req.user,store.id,'sales.read');
-    res.json({store,rows:rows.map(row=>normalizeSale({...row,canInternalReturn:req.user.staffAccess!==true&&internalIds.has(row.id)}))});
+    const includeEftpos=shiftView&&req.query?.includeEftpos==="1";
+    const eftposAttempts=includeEftpos ? await readUnsuccessfulEftposAttempts(prisma,{
+      companyId:req.user.companyId,storeId:store.id,terminalPos,
+      operatorId:ownShift ? (req.user.operatorId||req.user.id) : null,
+      activeShift:true,limit:50,
+    }) : [];
+    res.json({store,rows:rows.map(row=>normalizeSale({...row,canInternalReturn:req.user.staffAccess!==true&&internalIds.has(row.id)})),...(includeEftpos?{eftposAttempts}:{})});
   }catch(error){next(error)}
 });
 
