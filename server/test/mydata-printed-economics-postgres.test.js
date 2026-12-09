@@ -140,14 +140,15 @@ test('native delegated stored prefill fills one scoped draft and records one aud
  }finally{await f.close();}
 });
 
-test('native prefill transfers verified aggregate PDF rows in physical order without creating a job or touching stock', {skip:!isolatedInvoiceDb(),timeout:180000},async()=>{
+for(const measure of [null,['ΚΙΛ','KG','GR'],['ΛΙΤ','LITER','ML']])test(`native aggregate PDF transfer keeps physical order and stock (${measure?.[1]??'pieces'})`, {skip:!isolatedInvoiceDb(),timeout:180000},async()=>{
  const f=await insertionFixture();
  try{
   await f.db.$executeRawUnsafe('ALTER TABLE "PurchaseOrderLine" ADD COLUMN "resolutionStatus" text DEFAULT \'MATCHED\'');
   await f.db.$executeRawUnsafe('CREATE TABLE "StoreOperatorAudit" ("id" text PRIMARY KEY,"companyId" text,"storeId" text,"operatorId" text,"actorId" text,"eventType" text,"details" jsonb)');
-  const rawText=printedText.replace('Synthetic original','400015624303633 099999999 088888888 006836')
+  let rawText=printedText.replace('Synthetic original','400015624303633 099999999 088888888 006836')
     .replace('Αξία προ έκπτωσης','TEST002\nSYNTHETIC SECOND\nΤΕΜ\n2,00\n1,00\n2,00\n0,00\n2,00\n13%\nΑξία προ έκπτωσης')
     .replace('37,20EUR','39,20EUR').replace('22,77EUR','24,77EUR').replace('2,96EUR','3,22EUR').replace('25,73EUR','27,99EUR');
+  if(measure)rawText=rawText.replace('SYNTHETIC SECOND\nΤΕΜ',`SYNTHETIC SECOND\n${measure[0]}`);
   const xml=`<invoice><issuer><vatNumber>099999999</vatNumber></issuer><counterpart><vatNumber>088888888</vatNumber></counterpart>
     <invoiceHeader><series>21-ΤΔΑ</series><aa>6836</aa><issueDate>2026-10-12</issueDate><currency>EUR</currency><invoiceType>1.1</invoiceType></invoiceHeader>
     <mark>400015624303633</mark><downloadingInvoiceUrl>https://e-invoicing.gr/edocuments/ViewInvoice/-1/00000000-0000-0000-0000-000000000000_ABC123</downloadingInvoiceUrl>
@@ -161,18 +162,36 @@ test('native prefill transfers verified aggregate PDF rows in physical order wit
   await f.db.$executeRaw`UPDATE "PurchaseOrder" SET "supplierId"=NULL WHERE "id"='mydata'`;
   const setResult=value=>f.db.$executeRaw`UPDATE "AiReaderJob" SET "resultJson"=${JSON.stringify(value)}::jsonb WHERE "id"='j-pdf'`;
   const prefill=()=>prefillStoredMyDataDraft(f.db,{...scope,actorId:'staff'},async()=>{});
-  const before=await f.snapshot();
+  let before=await f.snapshot();
   await setResult({...result,rawText:rawText+'\nchanged'});
   assert.equal((await prefill()).lineCount,0);
   await setResult(result);
+  if(measure){
+    const denied=await prefill();
+    assert.equal(denied.lineCount,0);
+    assert.match(denied.prefillReason,/TEST002/);
+    await f.db.$executeRawUnsafe('ALTER TABLE "Product" ADD COLUMN "unit" text');
+    await f.db.$executeRawUnsafe('ALTER TABLE "PurchaseOrderLine" ADD COLUMN "printedMeasureUnit" text, ADD COLUMN "stockMeasureUnit" text');
+    await f.db.$executeRaw`UPDATE "Product" SET "unit"=${measure[2]} WHERE "id"='p'`;
+    await f.db.$executeRaw`UPDATE "PurchaseOrder" SET "supplierId"='sup' WHERE "id"='mydata'`;
+    await f.db.$executeRaw`UPDATE "PurchaseDocument" SET "supplierId"='sup' WHERE "id"='d-mydata'`;
+    await f.db.$executeRaw`INSERT INTO "SupplierProductMapping" ("id","companyId","supplierId","supplierItemCode","productId","confirmedAt")
+      VALUES ('map','c','sup','TEST002','p',NOW())`;
+    before=await f.snapshot();
+  }
   assert.deepEqual(await prefill(),{lineCount:2});
   assert.deepEqual(await prefill(),{lineCount:2});
   const rows=await f.db.$queryRaw`SELECT "supplierCode","description","unitCost"::text,"discount1"::text,"grossAmount"::text,
     "resolutionStatus","ocrSequence" FROM "PurchaseOrderLine" ORDER BY "ocrSequence"`;
   assert.deepEqual(rows,[
     {supplierCode:'TEST001',description:'SYNTHETIC PRODUCT',unitCost:'3.100000',discount1:'38.79032258',grossAmount:'25.73',resolutionStatus:'UNRESOLVED',ocrSequence:1},
-    {supplierCode:'TEST002',description:'SYNTHETIC SECOND',unitCost:'1.000000',discount1:'0.00000000',grossAmount:'2.26',resolutionStatus:'UNRESOLVED',ocrSequence:2},
+    {supplierCode:'TEST002',description:'SYNTHETIC SECOND',unitCost:'1.000000',discount1:'0.00000000',grossAmount:'2.26',resolutionStatus:measure?'MATCHED':'UNRESOLVED',ocrSequence:2},
   ]);
+  if(measure){
+    const [line]=await f.db.$queryRaw`SELECT "printedMeasureUnit","stockMeasureUnit","invoiceUnit","quantity"::float AS quantity,
+      "stockUnitsPerInvoiceUnit"::float AS factor FROM "PurchaseOrderLine" WHERE "supplierCode"='TEST002'`;
+    assert.deepEqual(line,{printedMeasureUnit:measure[1],stockMeasureUnit:measure[2],invoiceUnit:'PACKAGE',quantity:2,factor:1000});
+  }
   assert.equal((await readMyDataPrintedEconomicsReview(f.db,scope)).state,'VERIFIED');
   assert.equal((await f.db.$queryRaw`SELECT COUNT(*)::int AS count FROM "AiReaderJob"`)[0].count,2);
   assert.equal((await f.db.$queryRaw`SELECT COUNT(*)::int AS count FROM "StoreOperatorAudit"`)[0].count,1);

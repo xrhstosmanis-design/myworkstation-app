@@ -38,13 +38,13 @@ export function parseMyDataPrintedLineEconomics(input) {
 }
 export function parseMyDataPrintedAggregateEconomics(input) {
   try {
-    const { text, aggregate, totalNet, totalVat, totalGross, pageCount, profile } = input;
+    const { text, aggregate, totalNet, totalVat, totalGross, pageCount, profile, allowMeasured = false } = input;
     if (profile !== PROFILE || pageCount !== 1 || typeof text !== 'string' || text.length < 100 || text.length > 200000
       || aggregate?.lineNumber !== 1 || aggregate.itemCode || aggregate.description
       || !VAT.has(aggregate.vatCategory) || decimal(aggregate.netValue, 2) !== decimal(totalNet, 2)
       || decimal(aggregate.vatAmount, 2) !== decimal(totalVat, 2)) return null;
     const tokens = text.split(/\r?\n/).map(s => s.trim()).filter(Boolean);
-    return parseTokens(tokens, null, { totalNet, totalVat, totalGross }, VAT.get(aggregate.vatCategory));
+    return parseTokens(tokens, null, { totalNet, totalVat, totalGross }, VAT.get(aggregate.vatCategory), allowMeasured);
   } catch { return null; }
 }
 function parse(input) {
@@ -58,21 +58,24 @@ function parse(input) {
 }
 const HEADERS = ['ΚΩΔΙΚΟΣ','ΠΕΡΙΓΡΑΦΗ','ΜΜ','ΠΟΣΟΤΗΤΑ','ΤΙΜΗ ΜΟΝ.','ΑΞΙΑ ΠΡΟ ΕΚΠΤ.','ΕΚΠΤ.','ΚΑΘΑΡΗ ΑΞΙΑ','ΦΠΑ%'];
 const FOOTERS = ['Αξία προ έκπτωσης','Έκπτωση','Επιβάρυνση','Καθαρή Αξία','Φ.Π.Α','ΤΕΛΙΚΗ ΑΞΙΑ'];
+const measuredUnits = new Map([['ΚΙΛ','KG'],['ΛΙΤ','LITER'],['ΛΤ','LITER']]);
 const VAT = new Map([[1,24],[2,13],[3,6],[4,17],[5,9],[6,4],[7,0]]);
-function parseTokens(tokens, xmlLines, totals, aggregateVatRate) {
+function parseTokens(tokens, xmlLines, totals, aggregateVatRate, allowMeasured = false) {
   const starts = tokens.flatMap((v, i) => v === HEADERS[0] && HEADERS.every((h, n) => tokens[i+n] === h) ? [i] : []);
   if (starts.length !== 1 || FOOTERS.some(label => tokens.filter(token => token === label).length !== 1)) return null;
   let i = starts[0] + HEADERS.length;
   const rows = [], codes = new Set();
   let sumInitial = 0n, sumDiscount = 0n, sumNet = 0n, sumVat = 0n;
+  const isUnit = token => token === 'ΤΕΜ' || (allowMeasured && measuredUnits.has(token));
   while (tokens[i] !== FOOTERS[0]) {
     if (rows.length >= (xmlLines?.length ?? 250) || !/^[A-Za-z0-9][A-Za-z0-9._-]{0,49}$/.test(tokens[i] || '')) return null;
     const itemCode = tokens[i++];
     if (codes.has(itemCode)) return null;
     codes.add(itemCode);
     const description = [];
-    while (tokens[i] && tokens[i] !== 'ΤΕΜ' && description.length < 12) description.push(tokens[i++]);
-    if (tokens[i++] !== 'ΤΕΜ' || !description.length || description.join(' ').length > 500) return null;
+    while (tokens[i] && !isUnit(tokens[i]) && description.length < 12) description.push(tokens[i++]);
+    const printedUnit = tokens[i++];
+    if (!isUnit(printedUnit) || !description.length || description.join(' ').length > 500) return null;
     const quantity = decimal(tokens[i++], 6, true), price = decimal(tokens[i++], 6, true);
     const initial = decimal(tokens[i++], 2, true), discount = decimal(tokens[i++], 2, true), net = decimal(tokens[i++], 2, true);
     const rateToken = tokens[i++];
@@ -90,7 +93,7 @@ function parseTokens(tokens, xmlLines, totals, aggregateVatRate) {
     rows.push({lineNumber:rows.length+1,itemCode,quantity:fixed(quantity,6),unitCost:fixed(price,6),initialUnitCost:fixed(price,6),
       discount1:fixed(percent,8),discount2:'0.00000000',discount3:'0.00000000',printedInitialAmount:money(initial),
       printedDiscountSteps:[{kind:'LINE_AMOUNT',amount:money(discount)}],netValue:money(net),vatRate:rate,vatAmount:money(vat),
-      ...(xmlLines ? {} : { description: description.join(' '), grossAmount: money(net + vat) })});
+      ...(xmlLines ? {} : { description: description.join(' '), ...(measuredUnits.has(printedUnit)?{printedMeasureUnit:measuredUnits.get(printedUnit)}:{}), grossAmount: money(net + vat) })});
     sumInitial += initial; sumDiscount += discount; sumNet += net; sumVat += vat;
   }
   if (!rows.length || (xmlLines && rows.length !== xmlLines.length)) return null;

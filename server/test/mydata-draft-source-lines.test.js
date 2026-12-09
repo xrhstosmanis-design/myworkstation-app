@@ -120,6 +120,14 @@ SECOND
   assert.equal(preview?.source, 'PROVIDER_PDF');
   assert.deepEqual(preview.lines.map(({ description, quantity, grossAmount }) =>
     [description, quantity, grossAmount]), [['Προϊόν Α', 1, 11.3], ['Προϊόν Β', 2, 22.6]]);
+  const mixedText = rawText.replace('Προϊόν Β\nΤΕΜ', 'Προϊόν Β\nΚΙΛ');
+  const mixedJob = { ...jobResult, rawText: mixedText, providerOriginalTextProof: {
+    ...jobResult.providerOriginalTextProof, rawTextSHA256: createHash('sha256').update(mixedText).digest('hex'),
+  } };
+  const mixedRow = { ...row, jobResult: mixedJob };
+  const mixed = await readMyDataDraftSourceLines(from(mixedRow), scope);
+  assert.equal(mixed.requiresMeasureConfirmation, true);
+  assert.deepEqual(mixed.lines.map(line=>line.unit), ['τεμ.', 'kg']);
   const numericSource = { ...row, totalNet: new Prisma.Decimal(row.totalNet),
     totalVat: new Prisma.Decimal(row.totalVat), totalGross: new Prisma.Decimal(row.totalGross) };
   assert.deepEqual(await readMyDataDraftSourceLines(from(numericSource), scope), preview);

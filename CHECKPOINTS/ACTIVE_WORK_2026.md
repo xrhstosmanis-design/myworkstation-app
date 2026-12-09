@@ -1,3 +1,7 @@
+## 09/12/2026 — Προεπισκόπηση PDF με γραμμή σε κιλά
+
+[Καταγραφή](CHANGES/2026-12-09-mydata-measured-pdf-preview.md).
+
 ## 2026-12-09 — Προβολή απορρίψεων EFTPOS
 
 [Καταγραφή και έλεγχοι](CHANGES/2026-12-09-eftpos-attempt-visibility.md).

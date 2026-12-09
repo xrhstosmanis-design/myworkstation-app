@@ -1,3 +1,4 @@
+import {invoiceMeasureFactor, invoiceMeasureUnit, isExactInvoiceMeasureQuantity} from '../../shared/invoice-measured-units.mjs';
 import {ensureInvoiceCommonDraftSchema,lockInvoiceStore,attachInboundToExistingDraft} from "./lib/invoice-common-draft.js";
 import {assertCustomerDemoOutboundAllowed} from "./customer-demo-runtime.js";
 import crypto from "node:crypto";
@@ -591,12 +592,14 @@ async function prefillReviewDraft(tx,row,job,companyId,storeId,orderId,supplierI
   const result = job?.resultJson;
   const scopedJob = attachment && job.companyId===companyId && job.storeId===storeId
     && job.attachmentId===attachment.id && (!job.purchaseDocumentId||job.purchaseDocumentId===target.documentId);
-  const aggregatePdf = scopedJob && attachment.storedPdf && source.rawPayload.source==='AADE_MYDATA_PRODUCTION'
+  const aggregatePdfSource = scopedJob && attachment.storedPdf && source.rawPayload.source==='AADE_MYDATA_PRODUCTION'
     && xmlLines.length===1 && !xmlLines[0].description && !xmlLines[0].itemCode
-    ? verifiedMyDataDraftPrintedEconomics({
+    ? {
       ...source, issueDate: source.issueDate ? new Date(source.issueDate).toISOString().slice(0,10) : null,
       xml: source.rawPayload.xml, pdfChecksum: attachment.checksum, jobResult: result,
-    }) : null;
+    } : null;
+  const aggregatePdf = aggregatePdfSource
+    ? verifiedMyDataDraftPrintedEconomics(aggregatePdfSource,{allowMeasured:true}) : null;
   let lines = aggregatePdf ? aggregatePdf.rows.map(line => ({
     ...line, quantity: Number(line.quantity), measurementUnit: 1, vatCategory: xmlLines[0].vatCategory,
     netValue: Number(line.netValue), vatAmount: Number(line.vatAmount),
@@ -618,9 +621,25 @@ async function prefillReviewDraft(tx,row,job,companyId,storeId,orderId,supplierI
     && /^(κιβώτιο|κιβωτια|κιβώτια|κυτίο|κυτιο|κυτία|κυτια|κιβ\.?|κβ\.?|carton)$/iu.test(line.measurementUnitTitle || "");
   const supplierCodes = [...new Set(lines.map(line => line.itemCode).filter(Boolean))];
   const byCode = await readConfirmedInvoiceMappings(tx,{companyId,storeId,supplierId,supplierCodes});
-  const unitsFor = line => line.measurementUnit === 1 ? 1
+  const measuredLines=lines.filter(line=>line.printedMeasureUnit);
+  if(measuredLines.length){
+    const productIds=[...new Set(measuredLines.map(line=>byCode.get(line.itemCode)?.productId).filter(Boolean))].sort();
+    const products=productIds.length?await tx.$queryRaw`SELECT p."id",p."unit" FROM "Product" p
+      JOIN "StoreProduct" sp ON sp."productId"=p."id" AND sp."storeId"=${storeId} AND sp."active"
+      WHERE p."companyId"=${companyId} AND p."active" AND p."id"=ANY(${productIds}::text[])
+      ORDER BY p."id" FOR SHARE OF p,sp`:[];
+    const stockUnits=new Map(products.map(product=>[product.id,invoiceMeasureUnit(product.unit)]));
+    for(const line of measuredLines){
+      line.stockMeasureUnit=stockUnits.get(byCode.get(line.itemCode)?.productId);
+      line.measureFactor=invoiceMeasureFactor(line.printedMeasureUnit,line.stockMeasureUnit);
+      if(!line.measureFactor||!isExactInvoiceMeasureQuantity(line.quantity))
+        return skip(`Ο κωδικός ${line.itemCode} έχει μονάδα ${line.printedMeasureUnit==='KG'?'κιλά':'λίτρα'} στο PDF. Χρειάζεται επιβεβαιωμένη αντιστοίχιση προμηθευτή σε ενεργό είδος με συμβατή μονάδα αποθήκης.`);
+    }
+  }
+  const invoiceUnit = line => line.printedMeasureUnit||line.measurementUnit===7?'PACKAGE':'PIECE';
+  const unitsFor = line => line.measureFactor ?? (line.measurementUnit === 1 ? 1
     : isCarton(line) ? Number(byCode.get(line.itemCode)?.unitsPerPackage || 0)
-    : line.measurementUnit === 7 ? 0 : undefined;
+    : line.measurementUnit === 7 ? 0 : undefined);
   const prepared = lines.length > 0 && lines.every(line => line.description && line.description.length <= 250
     && Number.isInteger(unitsFor(line)) && unitsFor(line) >= 0 && unitsFor(line) <= 100000 && line.quantity > 0 && line.netValue !== null
     && line.netValue >= 0 && line.vatAmount !== null && line.vatAmount >= 0
@@ -673,7 +692,10 @@ async function prefillReviewDraft(tx,row,job,companyId,storeId,orderId,supplierI
            "invoiceUnit","stockUnitsPerInvoiceUnit","vatRate","netAmount","vatAmount","grossAmount")
           VALUES (${id},${orderId},${byCode.get(line.itemCode)?.productId??null},${line.itemCode},${line.description},${line.quantity},
            ${economics.unitCost}::numeric,${economics.initialUnitCost}::numeric,${economics.discount1}::numeric,${economics.discount2}::numeric,${economics.discount3}::numeric,
-           ${line.measurementUnit===7?'PACKAGE':'PIECE'},${unitsFor(line)},${vatRates.get(line.vatCategory)},${netAmount}::numeric,${vatAmount}::numeric,${grossAmount}::numeric)`;
+           ${invoiceUnit(line)},${unitsFor(line)},${vatRates.get(line.vatCategory)},${netAmount}::numeric,${vatAmount}::numeric,${grossAmount}::numeric)`;
+        if(line.printedMeasureUnit)await tx.$executeRaw`UPDATE "PurchaseOrderLine"
+          SET "printedMeasureUnit"=${line.printedMeasureUnit},"stockMeasureUnit"=${line.stockMeasureUnit}
+          WHERE "id"=${id} AND "orderId"=${orderId}`;
         continue;
       }
       const unitCost = line.netValue / line.quantity;
@@ -698,9 +720,13 @@ async function prefillReviewDraft(tx,row,job,companyId,storeId,orderId,supplierI
         supplierCode:line.itemCode,description:line.description,quantity:line.quantity,unitCost:p.unitCost,initialUnitCost:p.initialUnitCost,
         discount1:p.discount1,discount2:p.discount2,discount3:p.discount3,exciseTotal:0,vatRate:vatRates.get(line.vatCategory),
         netAmount:line.netValue,vatAmount:line.vatAmount,grossAmount:(cents(line.netValue)+cents(line.vatAmount))/100,
-        invoiceUnit:line.measurementUnit===7?'PACKAGE':'PIECE',stockUnitsPerInvoiceUnit:unitsFor(line)}]));
+        invoiceUnit:invoiceUnit(line),stockUnitsPerInvoiceUnit:unitsFor(line),
+        printedMeasureUnit:line.printedMeasureUnit,stockMeasureUnit:line.stockMeasureUnit}]));
       const expectedFingerprint=myDataPrintedEconomicsRowsFingerprint(persisted.map(({row:r})=>({...r,...expected.get(r.id)})));
-      if(!rowsFingerprint||expected.size!==persisted.length||persisted.some(({row:r})=>!expected.has(r.id))||expectedFingerprint!==rowsFingerprint)printed=null;
+      if(!rowsFingerprint||expected.size!==persisted.length||persisted.some(({row:r})=>{
+        const values=expected.get(r.id);
+        return !values||(values.printedMeasureUnit&&(r.printedMeasureUnit!==values.printedMeasureUnit||r.stockMeasureUnit!==values.stockMeasureUnit));
+      })||expectedFingerprint!==rowsFingerprint)printed=null;
     }
     if(aggregatePdf&&!printed)throw error("Οι αποθηκευμένες γραμμές δεν συμφωνούν με το πρωτότυπο. Η συμπλήρωση ακυρώθηκε.");
     if(attachment&&job?.id&&(rowsFingerprint||lines.length>250)){
