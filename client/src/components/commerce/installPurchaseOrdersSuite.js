@@ -255,7 +255,9 @@ function myDataSourceLinesHtml(preview){
   const source=preview.source==="PROVIDER_PDF"?"από το πρωτότυπο PDF":"από το XML myDATA";
   return `<details data-mydata-source-lines open style="margin:10px">
     <summary>Γραμμές ${source} (${preview.lines.length}) · ${money(preview.totalGross)} με ΦΠΑ</summary>
-    <p>Προεπισκόπηση από το παραστατικό. Εκκρεμεί μεταφορά στο πρόχειρο και αντιστοίχιση μονάδων αποθήκης.</p>
+    <p>${preview.source==="PROVIDER_PDF"
+      ? "Χρησιμοποίησε τη «Συμπλήρωση από myDATA», αν εμφανίζεται, για να μεταφέρεις τις γραμμές στο πρόχειρο χωρίς χρέωση ανάγνωσης. Έλεγξε τις αντιστοιχίσεις ειδών."
+      : "Προεπισκόπηση από το παραστατικό. Εκκρεμεί μεταφορά στο πρόχειρο και αντιστοίχιση μονάδων αποθήκης."}</p>
     <div style="overflow:auto;max-height:30vh"><table style="width:100%">
       <thead><tr><th>Γραμμή</th><th>Κωδικός</th><th>Περιγραφή</th><th>Ποσότητα</th><th>Καθαρή αξία</th><th>ΦΠΑ</th><th>Σύνολο</th></tr></thead>
       <tbody>${rows}</tbody>

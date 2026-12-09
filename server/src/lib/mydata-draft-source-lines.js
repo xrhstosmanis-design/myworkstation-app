@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { invoiceDetailLines, invoiceSummary } from '../mydata-xml.js';
 import { originalDownloadUrl, readImpactCreditOriginal, verifyOriginalText } from '../mydata-original.js';
-import { parseMyDataPrintedAggregateLines, printedEconomicsProfileForUrl } from './mydata-printed-line-economics.js';
+import { parseMyDataPrintedAggregateEconomics, printedEconomicsProfileForUrl } from './mydata-printed-line-economics.js';
 
 const units = new Map([
   [1, 'τεμ.'], [2, 'kg'], [3, 'L'], [4, 'm'], [5, 'm²'], [6, 'm³'], [7, 'άλλη μονάδα'],
@@ -71,7 +71,7 @@ export function myDataDraftSourceLines(source) {
   return { source: 'AADE_XML', lines, totalGross: gross / 100 };
 }
 
-function myDataDraftPrintedLines(source) {
+export function verifiedMyDataDraftPrintedEconomics(source) {
   const totals = sourceTotals(source);
   const job = source.jobResult;
   const proof = job?.providerOriginalTextProof;
@@ -89,15 +89,20 @@ function myDataDraftPrintedLines(source) {
   } catch { return null; }
   const xmlLines = invoiceDetailLines(source.xml);
   if (xmlLines.length !== 1) return null;
-  const printed = parseMyDataPrintedAggregateLines({
-    text: rawText, aggregate: xmlLines[0], totalNet: source.totalNet, totalVat: source.totalVat,
-    totalGross: source.totalGross, pageCount: job.pageCount, profile,
+  // The writer reads PostgreSQL numerics as Prisma Decimal objects.
+  return parseMyDataPrintedAggregateEconomics({
+    text: rawText, aggregate: xmlLines[0], totalNet: String(source.totalNet), totalVat: String(source.totalVat),
+    totalGross: String(source.totalGross), pageCount: job.pageCount, profile,
   });
+}
+
+function myDataDraftPrintedLines(source) {
+  const printed = verifiedMyDataDraftPrintedEconomics(source);
   if (!printed) return null;
   return {
     source: 'PROVIDER_PDF',
-    totalGross: totals.gross / 100,
-    lines: printed.map(line => ({
+    totalGross: Number(printed.totals.gross),
+    lines: printed.rows.map(line => ({
       lineNumber: line.lineNumber, itemCode: line.itemCode, description: line.description,
       quantity: Number(line.quantity), unit: units.get(1), netAmount: Number(line.netValue),
       vatRate: line.vatRate, vatAmount: Number(line.vatAmount), grossAmount: Number(line.grossAmount),
