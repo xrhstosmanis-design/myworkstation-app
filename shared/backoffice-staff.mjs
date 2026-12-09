@@ -238,6 +238,8 @@ export function staffRequestCapability(method,path,body={},query={}){
   if(method==='GET'&&/^\/api\/video-admin\/stores\/[^/]+$/.test(path))return 'video.read';
   if(method==='GET'&&/^\/api\/production-printers\/stores\/[^/]+$/.test(path))return 'printers.read';
   if(method==='GET'&&/^\/api\/store-pos\/stores\/[^/]+\/internal-transfers\/(?:credit|pending-cash-receipts|external-history)$/.test(path))return 'stock-transfers.read';
+  if(method==='POST'&&path==='/api/commerce/mobile-invoice-upload-sessions'&&body?.invoiceDraft===true||
+     method==='GET'&&/^\/api\/commerce\/mobile-invoice-upload-sessions\/[^/]+$/.test(path))return 'invoice-ai.photo-preview';
   if(method==='POST'&&Array.isArray(body?.manualPhotos)&&/^\/api\/commerce\/purchase-orders\/[^/]+\/invoice-assistant\/preview$/.test(path))return 'invoice-ai.photo-preview';
   if(method==='GET'&&/^\/api\/commerce\/purchase-orders\/[^/]+\/invoice-assistant\/source$/.test(path))return 'invoice-ai.original-preview';
   if(method==='POST'&&body?.manualPhotos===undefined&&/^\/api\/commerce\/purchase-orders\/[^/]+\/invoice-assistant\/preview$/.test(path))return 'invoice-ai.original-preview';

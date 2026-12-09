@@ -38,8 +38,49 @@ async function ownedStore(companyId,storeId){
   return prisma.store.findFirst({where:{id:String(storeId),companyId},select:{id:true,name:true}});
 }
 
-router.post("/mobile-invoice-upload-sessions",requireCompanyModule("DOCUMENTS"),async(req,res,next)=>{try{const store=await ownedStore(req.user.companyId,req.body?.storeId);if(!store)return res.status(404).json({error:"Δεν βρέθηκε το κατάστημα."});if(req.user.tokenType==="STORE_OPERATOR"&&req.user.storeId!==store.id)return res.status(403).json({error:"Το QR ισχύει μόνο για το επιλεγμένο κατάστημα."});const token=crypto.randomBytes(24).toString("base64url"),sid=id();const maxFiles=req.body?.maxFiles??1;if(!Number.isInteger(maxFiles)||maxFiles<1||maxFiles>5)return res.status(400).json({error:"Επίλεξε από 1 έως 5 φωτογραφίες."});mobileUploads.set(sid,{companyId:req.user.companyId,storeId:store.id,token,expires:Date.now()+600000,maxFiles});res.status(201).json({id:sid,url:`${req.protocol}://${req.get("host")}/mobile-invoice-upload/${sid}/${token}`})}catch(e){next(e)}});
-router.get("/mobile-invoice-upload-sessions/:id",requireCompanyModule("DOCUMENTS"),(req,res)=>{const x=mobileUploads.get(req.params.id);if(!x||x.companyId!==req.user.companyId||x.expires<Date.now())return res.status(404).json({error:"Το QR έληξε."});if(req.user.tokenType==="STORE_OPERATOR"&&req.user.storeId!==x.storeId)return res.status(403).json({error:"Το QR ισχύει μόνο για το επιλεγμένο κατάστημα."});res.json(x.dataUrl?{dataUrl:x.dataUrl,filename:x.filename,mimeType:x.mimeType,...(x.files?{files:x.files}: {})}:{status:"WAITING"})});
+async function authorizeInvoiceDraftQr(req,storeId){
+  if(req.user.staffAccess!==true){
+    if(!["OWNER","SUPER_ADMIN","ADMIN","MANAGER"].includes(req.user.role)||req.user.tokenType==="STORE_OPERATOR")throw staffError();
+    return;
+  }
+  if(req.user.storeId!==storeId)throw staffError();
+  await requireStaffGrant(prisma,req.user,storeId,"invoices.create");
+  await requireStaffGrant(prisma,req.user,storeId,"invoices.edit");
+  await requireStaffGrant(prisma,req.user,storeId,"invoice-ai.photo-preview",{additionalModules:["AI_READER","DOCUMENTS","INVENTORY"]});
+}
+
+router.post("/mobile-invoice-upload-sessions",requireCompanyModule("DOCUMENTS"),async(req,res,next)=>{
+  try{
+    const store=await ownedStore(req.user.companyId,req.body?.storeId);
+    if(!store)return res.status(404).json({error:"Δεν βρέθηκε το κατάστημα."});
+    if(req.user.tokenType==="STORE_OPERATOR"&&req.user.storeId!==store.id)return res.status(403).json({error:"Το QR ισχύει μόνο για το επιλεγμένο κατάστημα."});
+    const invoiceDraft=req.body?.invoiceDraft===true;
+    if(invoiceDraft)await authorizeInvoiceDraftQr(req,store.id);
+    else if(req.user.staffAccess===true)throw staffError();
+    const maxFiles=req.body?.maxFiles??1;
+    if(!Number.isInteger(maxFiles)||maxFiles<1||maxFiles>5)return res.status(400).json({error:"Επίλεξε από 1 έως 5 φωτογραφίες."});
+    const token=crypto.randomBytes(24).toString("base64url"),sid=id();
+    const session={companyId:req.user.companyId,storeId:store.id,token,expires:Date.now()+600000,maxFiles,
+      ...(invoiceDraft?{invoiceDraft,ownerId:req.user.id,ownerSessionId:req.user.sessionId}: {})};
+    mobileUploads.set(sid,session);
+    setTimeout(()=>mobileUploads.delete(sid),600000).unref();
+    res.setHeader("Cache-Control","private, no-store");
+    res.status(201).json({id:sid,url:`${req.protocol}://${req.get("host")}/mobile-invoice-upload/${sid}/${token}`});
+  }catch(error){next(error)}
+});
+router.get("/mobile-invoice-upload-sessions/:id",requireCompanyModule("DOCUMENTS"),async(req,res,next)=>{
+  try{
+    const session=mobileUploads.get(req.params.id);
+    if(!session||session.companyId!==req.user.companyId||session.expires<Date.now())return res.status(404).json({error:"Το QR έληξε."});
+    if(req.user.tokenType==="STORE_OPERATOR"&&req.user.storeId!==session.storeId)return res.status(403).json({error:"Το QR ισχύει μόνο για το επιλεγμένο κατάστημα."});
+    if(session.invoiceDraft){
+      if(session.ownerId!==req.user.id||session.ownerSessionId!==req.user.sessionId)throw staffError();
+      await authorizeInvoiceDraftQr(req,session.storeId);
+    }else if(req.user.staffAccess===true)throw staffError();
+    res.setHeader("Cache-Control","private, no-store");
+    res.json(session.dataUrl?{dataUrl:session.dataUrl,filename:session.filename,mimeType:session.mimeType,...(session.files?{files:session.files}:{})}:{status:"WAITING"});
+  }catch(error){next(error)}
+});
 
 async function ownedProduct(companyId,productId){
   const rows=await prisma.$queryRaw`SELECT "id","name","trackStock" FROM "Product" WHERE "id"=${String(productId)} AND "companyId"=${companyId} LIMIT 1`;

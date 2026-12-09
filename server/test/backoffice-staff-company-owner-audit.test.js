@@ -76,6 +76,13 @@ test('native audit extraction retains all original SQL, financial calculations a
   ['eventLabel:greekAuditEventLabel(row.eventType,row.id)','eventLabel:greekAuditEventLabel(row.eventType)']
  ];
  for(const [addition,legacy]of shiftLabelAdapters){assert.equal(body.split(addition).length,2,'only the exact reviewed ID-aware label call is permitted');body=body.replace(addition,legacy);}
+ // The owner HTTP report opts into an independent EFTPOS source.
+ const eftposStart=body.indexOf("    const eftposRows=includeEftpos ?");
+ const eftposEnd=body.indexOf("    const eventTypeQuery=",eftposStart);
+ assert.ok(eftposStart>=0&&eftposEnd>eftposStart);
+ body=(body.slice(0,eftposStart)+body.slice(eftposEnd))
+   .replace("...operatorItems,...eftposItems,...stockItems","...operatorItems,...stockItems")
+   .replace('...(includeEftpos?{eftposSource:"RbsCapDriverV1Request"}:{}),','');
  assert.equal(createHash('sha256').update(body).digest('hex'),'41177f1b2306689c4dd74c22c4a5bc52fb9d369397e95d952c07128dcb4862e2');
  assert.match(source,/videoAccessAllowed:\(\)=>hasVideoAccess\(req\)/,'Owner video-access check remains at the original late return point');
 });
