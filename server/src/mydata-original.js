@@ -9,6 +9,7 @@ import {readOriginalIdentityHeader} from './lib/mydata-original-identity-ocr.js'
 
 import {ALFA19_PROFILE,printedEconomicsProfileForUrl,parseMyDataPrintedLineEconomics} from './lib/mydata-printed-line-economics.js';
 import {myDataPrintedEconomicsRowsFingerprint} from './lib/mydata-printed-economics-review.js';
+import {verifiedMyDataDraftPrintedEconomics} from './lib/mydata-draft-source-lines.js';
 const textHash=value=>crypto.createHash('sha256').update(value).digest('hex');
 function providerOriginalTextProof(row,pdf){
   if(typeof pdf.text!=='string'||pdf.text.length>200000||!Buffer.isBuffer(pdf.bytes)||pdf.bytes.length<100||pdf.bytes.length>3400000
@@ -432,8 +433,7 @@ export function pdfPackagingLines(rawText, xmlLines) {
   return [...candidates.values()].filter(Boolean);
 }
 
-// Reuse the existing invoice-assistant draft contract, with explicit myDATA provenance.
-// Only draft shells are created here. Printed rows are proposed and confirmed inside the assistant.
+// Reuse the existing review draft contract. Verified source rows can be filled locally.
 async function attachReviewDraft(tx,row,companyId,storeId,inboxId,userId,enabled,{xmlProvider=null}={}){
   if(!enabled)return {reused:true,downloaded:false};
   await lockInvoiceStore(tx,companyId,storeId);
@@ -555,7 +555,24 @@ async function prefillReviewDraft(tx,row,job,companyId,storeId,orderId,supplierI
   if(identity(source)!==identity(row)||source.rawPayload.xml!==row.rawPayload?.xml)return skip("Τα στοιχεία του XML δεν συμφωνούν με το συνδεδεμένο παραστατικό.");
   const xmlLines = invoiceDetailLines(source.rawPayload.xml);
   if(!xmlLines.length)return skip("Το XML myDATA δεν περιέχει αναλυτικές γραμμές ειδών.");
-  const lines = [...xmlLines, ...pdfPackagingLines(job?.resultJson?.rawText, xmlLines)];
+  const [attachment] = job ? await tx.$queryRaw`SELECT a."id",a."checksum",
+    a."mimeType"='application/pdf' AND a."contentData" IS NOT NULL AS "storedPdf"
+    FROM "DocumentAttachment" a JOIN "DocumentInbox" i
+      ON i."attachmentId"=a."id" AND i."companyId"=a."companyId" AND i."storeId"=a."storeId"
+    WHERE i."id"=${row.inboxId} AND i."companyId"=${companyId} AND i."storeId"=${storeId}` : [];
+  const result = job?.resultJson;
+  const scopedJob = attachment && job.companyId===companyId && job.storeId===storeId
+    && job.attachmentId===attachment.id && (!job.purchaseDocumentId||job.purchaseDocumentId===target.documentId);
+  const aggregatePdf = scopedJob && attachment.storedPdf && source.rawPayload.source==='AADE_MYDATA_PRODUCTION'
+    && xmlLines.length===1 && !xmlLines[0].description && !xmlLines[0].itemCode
+    ? verifiedMyDataDraftPrintedEconomics({
+      ...source, issueDate: source.issueDate ? new Date(source.issueDate).toISOString().slice(0,10) : null,
+      xml: source.rawPayload.xml, pdfChecksum: attachment.checksum, jobResult: result,
+    }) : null;
+  const lines = aggregatePdf ? aggregatePdf.rows.map(line => ({
+    ...line, quantity: Number(line.quantity), measurementUnit: 1, vatCategory: xmlLines[0].vatCategory,
+    netValue: Number(line.netValue), vatAmount: Number(line.vatAmount),
+  })) : [...xmlLines, ...pdfPackagingLines(result?.rawText, xmlLines)];
   const vatRates = new Map([[1,24],[2,13],[3,6],[4,17],[5,9],[6,4],[7,0]]);
   const isCarton = line => line.measurementUnit === 7
     && /^(κιβώτιο|κιβωτια|κιβώτια|κυτίο|κυτιο|κυτία|κυτια|κιβ\.?|κβ\.?|carton)$/iu.test(line.measurementUnitTitle || "");
@@ -578,19 +595,14 @@ async function prefillReviewDraft(tx,row,job,companyId,storeId,orderId,supplierI
     && Math.abs(netCents + vatCents - cents(row.totalGross)) <= creditTolerance
     && Math.abs(cents(row.totalNet) + cents(row.totalVat) - cents(row.totalGross)) <= creditTolerance;
   if (prepared && sumsMatch) {
-    const attachments=await tx.$queryRaw`SELECT a."id",a."checksum" FROM "DocumentAttachment" a JOIN "DocumentInbox" i
-      ON i."attachmentId"=a."id" AND i."companyId"=a."companyId" AND i."storeId"=a."storeId"
-      WHERE i."id"=${row.inboxId} AND i."companyId"=${companyId} AND i."storeId"=${storeId}`;
-    const attachment=attachments.length===1?attachments[0]:null;
-    const result=job?.resultJson,proof=result?.providerOriginalTextProof;
+    const proof=result?.providerOriginalTextProof;
     let profile;try{profile=printedEconomicsProfileForUrl(originalDownloadUrl(source.rawPayload.xml,source.issuerVat))}catch{}
-    const proven=attachment&&job?.companyId===companyId&&job?.storeId===storeId&&job?.attachmentId===attachment.id
-      &&(!job.purchaseDocumentId||job.purchaseDocumentId===target.documentId)&&result?.source==='MYDATA_PROVIDER_ORIGINAL'
+    const proven=scopedJob&&result?.source==='MYDATA_PROVIDER_ORIGINAL'
       &&String(result.myDataMark)===String(source.mark)&&proof?.version==='SERVER_PROVIDER_PDF_V1'&&profile&&proof.profile===profile
       &&proof.pdfChecksum===attachment.checksum&&typeof result.rawText==='string'&&result.rawText.length<=200000
       &&proof.rawTextSHA256===textHash(result.rawText)&&proof.pageCount===result.pageCount;
-    let printed=proven&&/^(?:1\.[1-6]|2\.[1-4])$/.test(String(source.invoiceType))&&(!source.currency||source.currency==='EUR')
-      ?parseMyDataPrintedLineEconomics({text:result.rawText,xmlLines,totalNet:String(source.totalNet),totalVat:String(source.totalVat),totalGross:String(source.totalGross),pageCount:result.pageCount,profile}):null;
+    let printed=aggregatePdf ?? (proven&&/^(?:1\.[1-6]|2\.[1-4])$/.test(String(source.invoiceType))&&(!source.currency||source.currency==='EUR')
+      ?parseMyDataPrintedLineEconomics({text:result.rawText,xmlLines,totalNet:String(source.totalNet),totalVat:String(source.totalVat),totalGross:String(source.totalGross),pageCount:result.pageCount,profile}):null);
     if(printed&&(printed.profile!==profile||printed.rows.length!==lines.length||printed.rows.some((p,i)=>p.itemCode!==lines[i].itemCode||Number(p.quantity)!==lines[i].quantity)))printed=null;
     if(printed?.profile===ALFA19_PROFILE){
       const physical=printed.rows.map(p=>p.physicalLineNumber);
@@ -603,6 +615,7 @@ async function prefillReviewDraft(tx,row,job,companyId,storeId,orderId,supplierI
       const byName=new Map(columns.map(c=>[c.column_name,c]));
       if(printed.rows.some(p=>['unitCost','initialUnitCost','discount1','discount2','discount3'].some(k=>!decimalFitsColumn(p[k],byName.get(k)))))printed=null;
     }
+    if(aggregatePdf&&!printed)return skip("Οι γραμμές του πρωτοτύπου δεν μπορούν να μεταφερθούν με την ακρίβεια του παραστατικού.");
     const inserted=[];
     for (const [index,line] of lines.entries()) {
       const id=crypto.randomUUID(),economics=printed?.rows[index];inserted.push({id,line,economics});
@@ -610,11 +623,11 @@ async function prefillReviewDraft(tx,row,job,companyId,storeId,orderId,supplierI
         // Keep the confirmed decimal amounts exact across the driver boundary.
         // A JS float parameter can otherwise become 8.130000000000001 in an
         // unconstrained numeric column and invalidate the persisted proof.
-        const exactAlfa=printed.profile===ALFA19_PROFILE;
-        const netAmount=exactAlfa?economics.netValue:line.netValue;
-        const vatAmount=exactAlfa?economics.vatAmount:line.vatAmount;
+        const exactPrinted=aggregatePdf||printed.profile===ALFA19_PROFILE;
+        const netAmount=exactPrinted?economics.netValue:line.netValue;
+        const vatAmount=exactPrinted?economics.vatAmount:line.vatAmount;
         const grossCents=cents(line.netValue)+cents(line.vatAmount);
-        const grossAmount=exactAlfa?`${Math.floor(grossCents/100)}.${String(grossCents%100).padStart(2,'0')}`:grossCents/100;
+        const grossAmount=exactPrinted?`${Math.floor(grossCents/100)}.${String(grossCents%100).padStart(2,'0')}`:grossCents/100;
         await tx.$executeRaw`INSERT INTO "PurchaseOrderLine"
           ("id","orderId","productId","supplierCode","description","quantity","unitCost","initialUnitCost","discount1","discount2","discount3",
            "invoiceUnit","stockUnitsPerInvoiceUnit","vatRate","netAmount","vatAmount","grossAmount")
@@ -631,6 +644,12 @@ async function prefillReviewDraft(tx,row,job,companyId,storeId,orderId,supplierI
           ${unitCost},${unitCost},${line.measurementUnit === 7 ? 'PACKAGE' : 'PIECE'},${unitsFor(line)},${vatRates.get(line.vatCategory)},${line.netValue},${line.vatAmount},
           ${(cents(line.netValue) + cents(line.vatAmount)) / 100})`;
     }
+    if(aggregatePdf){
+      await tx.$executeRaw`UPDATE "PurchaseOrderLine" AS l
+        SET "ocrSequence"=p."lineNumber", "resolutionStatus"=CASE WHEN l."productId" IS NULL THEN 'UNRESOLVED' ELSE 'MATCHED' END
+        FROM unnest(${inserted.map(row=>row.id)}::text[], ${lines.map(line=>line.lineNumber)}::int[]) AS p("id","lineNumber")
+        WHERE l."orderId"=${orderId} AND l."id"=p."id"`;
+    }
     const persisted=lines.length<=250?await tx.$queryRaw`SELECT (SELECT jsonb_object_agg(e.key,CASE WHEN jsonb_typeof(e.value)='number' THEN to_jsonb(e.value::text) ELSE e.value END)
       FROM jsonb_each(to_jsonb(l)) e) AS row FROM "PurchaseOrderLine" l WHERE l."orderId"=${orderId} ORDER BY l."id" LIMIT 251`:[];
     const rowsFingerprint=myDataPrintedEconomicsRowsFingerprint(persisted.map(x=>x.row));
@@ -643,6 +662,7 @@ async function prefillReviewDraft(tx,row,job,companyId,storeId,orderId,supplierI
       const expectedFingerprint=myDataPrintedEconomicsRowsFingerprint(persisted.map(({row:r})=>({...r,...expected.get(r.id)})));
       if(!rowsFingerprint||expected.size!==persisted.length||persisted.some(({row:r})=>!expected.has(r.id))||expectedFingerprint!==rowsFingerprint)printed=null;
     }
+    if(aggregatePdf&&!printed)throw error("Οι αποθηκευμένες γραμμές δεν συμφωνούν με το πρωτότυπο. Η συμπλήρωση ακυρώθηκε.");
     if(attachment&&job?.id&&(rowsFingerprint||lines.length>250)){
       const marker={version:'MYDATA_PRINTED_ECONOMICS_V1',state:printed?'VERIFIED':'UNKNOWN',companyId,storeId,inboxId:row.inboxId,mark:source.mark,
         orderId,documentId:target.documentId,jobId:job.id,attachmentId:attachment.id,supplierId:target.supplierId??null,

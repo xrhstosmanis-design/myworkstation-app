@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
+import { Prisma } from '@prisma/client';
 import { myDataDraftSourceLines, readMyDataDraftSourceLines } from '../src/lib/mydata-draft-source-lines.js';
 
 const xml = `
@@ -119,6 +120,9 @@ SECOND
   assert.equal(preview?.source, 'PROVIDER_PDF');
   assert.deepEqual(preview.lines.map(({ description, quantity, grossAmount }) =>
     [description, quantity, grossAmount]), [['Προϊόν Α', 1, 11.3], ['Προϊόν Β', 2, 22.6]]);
+  const numericSource = { ...row, totalNet: new Prisma.Decimal(row.totalNet),
+    totalVat: new Prisma.Decimal(row.totalVat), totalGross: new Prisma.Decimal(row.totalGross) };
+  assert.deepEqual(await readMyDataDraftSourceLines(from(numericSource), scope), preview);
   assert.equal(await readMyDataDraftSourceLines(from({ ...row, pdfChecksum: 'b'.repeat(64) }), scope), null);
   assert.equal(await readMyDataDraftSourceLines(from({ ...row, jobResult: { ...jobResult, rawText: rawText + '\nΆλλο' } }), scope), null);
 });

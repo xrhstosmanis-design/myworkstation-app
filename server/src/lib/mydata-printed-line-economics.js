@@ -36,7 +36,7 @@ export function printedEconomicsProfileForUrl(value) {
 export function parseMyDataPrintedLineEconomics(input) {
   try { return input?.profile===ALFA19_PROFILE?parseAlfa19PrintedLineEconomics(input):parse(input); } catch { return null; }
 }
-export function parseMyDataPrintedAggregateLines(input) {
+export function parseMyDataPrintedAggregateEconomics(input) {
   try {
     const { text, aggregate, totalNet, totalVat, totalGross, pageCount, profile } = input;
     if (profile !== PROFILE || pageCount !== 1 || typeof text !== 'string' || text.length < 100 || text.length > 200000
@@ -44,7 +44,7 @@ export function parseMyDataPrintedAggregateLines(input) {
       || !VAT.has(aggregate.vatCategory) || decimal(aggregate.netValue, 2) !== decimal(totalNet, 2)
       || decimal(aggregate.vatAmount, 2) !== decimal(totalVat, 2)) return null;
     const tokens = text.split(/\r?\n/).map(s => s.trim()).filter(Boolean);
-    return parseTokens(tokens, null, { totalNet, totalVat, totalGross }, VAT.get(aggregate.vatCategory))?.rows ?? null;
+    return parseTokens(tokens, null, { totalNet, totalVat, totalGross }, VAT.get(aggregate.vatCategory));
   } catch { return null; }
 }
 function parse(input) {
