@@ -19,7 +19,7 @@ export default function StoreShiftTransactionsModal({api,store,operator,allowAll
  const load=async()=>{const version=++loadVersion.current;setLoading(true);setOverviewLoading(true);setError("");setSalesError("");
   await Promise.all([
    (async()=>{try{const o=await read(`/api/transactions/stores/${store.id}/overview`,"της βάρδιας");if(version!==loadVersion.current)return;if(o.store?.id!==store.id)throw new Error("Η απάντηση δεν αντιστοιχεί στο κατάστημα.");setOverview(o)}catch(e){if(version===loadVersion.current){setOverview(null);setError(e.message)}}finally{if(version===loadVersion.current)setOverviewLoading(false)}})(),
-   (async()=>{try{const s=await read(`/api/store-pos/stores/${store.id}/sales/recent?view=SHIFT`,"των πωλήσεων");if(version!==loadVersion.current)return;if(s.store?.id!==store.id)throw new Error("Η απάντηση δεν αντιστοιχεί στο κατάστημα.");setSales(s.rows||[]);setEftposAttempts(s.eftposAttempts||[])}catch(e){if(version===loadVersion.current){setSales([]);setSalesError(e.message)}}})()
+   (async()=>{try{const s=await read(`/api/store-pos/stores/${store.id}/sales/recent?view=SHIFT&includeEftpos=1`,"των πωλήσεων");if(version!==loadVersion.current)return;if(s.store?.id!==store.id)throw new Error("Η απάντηση δεν αντιστοιχεί στο κατάστημα.");setSales(s.rows||[]);setEftposAttempts(s.eftposAttempts||[])}catch(e){if(version===loadVersion.current){setSales([]);setSalesError(e.message)}}})()
   ]);if(version===loadVersion.current)setLoading(false)
  };
  useEffect(()=>{setOverview(null);setSales([]);setEftposAttempts([]);load();return()=>{loadVersion.current++}},[store.id,allowAll,operator?.id]);

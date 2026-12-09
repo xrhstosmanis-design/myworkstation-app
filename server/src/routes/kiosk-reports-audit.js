@@ -212,7 +212,7 @@ router.get("/deactivations",requireManagement,async(req,res,next)=>{
   }catch(error){next(error)}
 });
 
-export async function readOwnerAuditReport(filters,{db=prisma,videoAccessAllowed=false,boundInventoryStore=null,enrichSaleItems=true}={}){
+export async function readOwnerAuditReport(filters,{db=prisma,videoAccessAllowed=false,boundInventoryStore=null,enrichSaleItems=true,includeEftpos=false}={}){
  const prisma=db;
     const {companyId,superAdmin,from,to,storeId,q,timeFrom,timeTo,operatorId,terminalPos,eventType,amountMin,amountMax}=filters,text=q?`%${q}%`:null;
     const transactionRows=await prisma.$queryRaw`
@@ -400,7 +400,7 @@ export async function readOwnerAuditReport(filters,{db=prisma,videoAccessAllowed
       return {companyId:r.companyId,id:r.id,createdAt:r.createdAt,eventType:r.eventType,amount:operatorLifecycle||diningDescription?0:eventAmount,description,supplierId:details.supplierId||null,supplierName:details.supplierName||null,shiftId:details.sessionId||null,actorId:r.actorId,actorName:details.actorName||r.actorName||r.actorId,subtractFromShift:false,reversedAt:null,reversedByName:null,reversalReason:null,storeName:r.storeName,storeId:r.storeId,terminalPos:details.terminalPos||"BACKOFFICE",financialDetails:safeLifecycleDetails||details,sourceType:"StoreOperatorAudit",paymentSource:"AUDIT_EVENT"};
     });
     const stockItems=stockRows.map(r=>{const quantity=n(r.quantity),eventType=r.movementType==="MANUAL_ADJUSTMENT"?"STOCK_MANUAL_ADJUSTMENT":`STOCK_${r.movementType}`;return {companyId:r.companyId,productId:r.productId,id:r.id,createdAt:r.createdAt,eventType,amount:null,description:`${r.note||greekAuditEventLabel(eventType)} · ${r.productName} · SKU ${r.sku||"—"} · ${quantity>=0?"IN":"OUT"} ${Math.abs(quantity)}`,supplierId:null,supplierName:null,shiftId:null,actorId:r.actorId,actorName:r.actorName||r.actorId||"—",subtractFromShift:false,reversedAt:null,reversedByName:null,reversalReason:null,storeName:r.storeName,storeId:r.storeId,terminalPos:"BACKOFFICE",financialDetails:{productName:r.productName,sku:r.sku,quantity,unitCost:n(r.unitCost),movementType:r.movementType,sourceType:r.sourceType,sourceId:r.sourceId},sourceType:"StockMovement",paymentSource:"AUDIT_EVENT"}});
-    const eftposRows=await readUnsuccessfulEftposAttempts(prisma,{companyId,storeId,from,to,text});
+    const eftposRows=includeEftpos ? await readUnsuccessfulEftposAttempts(prisma,{companyId,storeId,from,to,text}) : [];
     const eftposItems=eftposRows.map(({operatorOutcome,...row})=>{
       const declined=operatorOutcome==="NO";
       const eventType=declined?"EFTPOS_DECLINED":"EFTPOS_UNCERTAIN";
@@ -413,10 +413,10 @@ export async function readOwnerAuditReport(filters,{db=prisma,videoAccessAllowed
     const companies=superAdmin?await prisma.$queryRaw`SELECT c."id",c."name",owner."fullName" AS "ownerName" FROM "Company" c LEFT JOIN LATERAL (SELECT u."fullName" FROM "User" u WHERE u."companyId"=c."id" AND u."role"='OWNER' ORDER BY u."createdAt" ASC LIMIT 1) owner ON TRUE ORDER BY c."name"`:[];
     const stores=superAdmin?await prisma.$queryRaw`SELECT "id","companyId","name" FROM "Store" WHERE "active"=true AND (${companyId}::text IS NULL OR "companyId"=${companyId}) ORDER BY "name"`:[];
     const readableItems=(enrichSaleItems?await enrichAuditSaleItems(prisma,items,{companyId,storeId}):items).map(auditReadableRecord);
-    return ({items:readableItems,count:items.length,sourceOfTruth:"StoreTransaction + PosSaleActionAudit + StoreOperatorAudit + StockMovement + InventoryCountEvent + RbsCapDriverV1Request",videoAccessAllowed:typeof videoAccessAllowed==='function'?await videoAccessAllowed():videoAccessAllowed,superAdmin,selectedCompanyId:companyId||"",selectedStoreId:storeId||"",companies,stores});
+    return ({items:readableItems,count:items.length,sourceOfTruth:"StoreTransaction + PosSaleActionAudit + StoreOperatorAudit + StockMovement + InventoryCountEvent",...(includeEftpos?{eftposSource:"RbsCapDriverV1Request"}:{}),videoAccessAllowed:typeof videoAccessAllowed==='function'?await videoAccessAllowed():videoAccessAllowed,superAdmin,selectedCompanyId:companyId||"",selectedStoreId:storeId||"",companies,stores});
 
 }
-router.get("/audit-events",requireManagement,async(req,res,next)=>{try{res.json(await readOwnerAuditReport(auditFilters(req),{videoAccessAllowed:()=>hasVideoAccess(req),boundInventoryStore:req.user.storeId||null}))}catch(error){next(error)}});
+router.get("/audit-events",requireManagement,async(req,res,next)=>{try{res.json(await readOwnerAuditReport(auditFilters(req),{videoAccessAllowed:()=>hasVideoAccess(req),boundInventoryStore:req.user.storeId||null,includeEftpos:true}))}catch(error){next(error)}});
 
 router.get("/audit-events/:sourceType/:sourceId/video-context",requireManagement,requireVideoAccess,async(req,res,next)=>{
   try{
