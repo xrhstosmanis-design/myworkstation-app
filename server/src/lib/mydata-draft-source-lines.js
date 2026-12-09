@@ -1,3 +1,4 @@
+import {invoiceMeasureLabels} from '../../../shared/invoice-measured-units.mjs';
 import { createHash } from 'node:crypto';
 import { invoiceDetailLines, invoiceSummary } from '../mydata-xml.js';
 import { originalDownloadUrl, readImpactCreditOriginal, verifyOriginalText } from '../mydata-original.js';
@@ -71,7 +72,7 @@ export function myDataDraftSourceLines(source) {
   return { source: 'AADE_XML', lines, totalGross: gross / 100 };
 }
 
-export function verifiedMyDataDraftPrintedEconomics(source) {
+export function verifiedMyDataDraftPrintedEconomics(source, {allowMeasured=false}={}) {
   const totals = sourceTotals(source);
   const job = source.jobResult;
   const proof = job?.providerOriginalTextProof;
@@ -92,19 +93,20 @@ export function verifiedMyDataDraftPrintedEconomics(source) {
   // The writer reads PostgreSQL numerics as Prisma Decimal objects.
   return parseMyDataPrintedAggregateEconomics({
     text: rawText, aggregate: xmlLines[0], totalNet: String(source.totalNet), totalVat: String(source.totalVat),
-    totalGross: String(source.totalGross), pageCount: job.pageCount, profile,
+    totalGross: String(source.totalGross), pageCount: job.pageCount, profile, allowMeasured,
   });
 }
 
 function myDataDraftPrintedLines(source) {
-  const printed = verifiedMyDataDraftPrintedEconomics(source);
+  const printed = verifiedMyDataDraftPrintedEconomics(source,{allowMeasured:true});
   if (!printed) return null;
   return {
     source: 'PROVIDER_PDF',
     totalGross: Number(printed.totals.gross),
+    requiresMeasureConfirmation: printed.rows.some(line=>line.printedMeasureUnit),
     lines: printed.rows.map(line => ({
       lineNumber: line.lineNumber, itemCode: line.itemCode, description: line.description,
-      quantity: Number(line.quantity), unit: units.get(1), netAmount: Number(line.netValue),
+      quantity: Number(line.quantity), unit: invoiceMeasureLabels[line.printedMeasureUnit]??units.get(1), netAmount: Number(line.netValue),
       vatRate: line.vatRate, vatAmount: Number(line.vatAmount), grossAmount: Number(line.grossAmount),
     })),
   };
