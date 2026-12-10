@@ -1,3 +1,7 @@
+## 10/12/2026 — Startup compatibility for turnover credit allocations
+
+Owner /root, branch fix/turnover-credit-cash-paper-startup. Production deploy of #4641 blocked at startup by the existing #4636 allocation relation. Focused compatibility and an isolated PostgreSQL startup test passed. CI and production deployment pending. [Checkpoint](CHANGES/2026-12-10-turnover-credit-cash-paper-startup.md).
+
 ## 10/12/2026 — #4639 · Κεντρική διαχείριση IP καμερών · ASSIGNED /root
 
 `feat/4639-ip-camera-lab` · [Ανάληψη](CHANGES/2026-12-10-ip-camera-lab-4639.md).

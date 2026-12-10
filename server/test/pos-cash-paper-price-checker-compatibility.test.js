@@ -24,7 +24,7 @@ function metadata(present=priceCheckerNames){
   columns:tables.flatMap(table=>table.columns.map(([name,type,notNull,defaultExpression],i)=>({table:table.name,name,position:i+1,type,notNull,
    identity:'',generated:'',defaultExpression,acl:null,options:null,defaultCollation:true,defaultStorage:true,compression:'',defaultStatistics:true}))),
   constraints:tables.flatMap(table=>[{name:table.name+'_pkey',columns:table.primaryKey,kind:'p'},...(table.unique||[]).map(row=>({...row,kind:'u'}))]
-   .map(row=>({schema:'public',table:table.name,...row,deferrable:false,deferred:false,validated:true,parentSchema:null,parentTable:null}))),
+   .map(row=>({schema:'public',table:table.name,...row,deferrable:false,deferred:false,validated:true,parentSchema:null,parentTable:null,expression:null,foreignKey:null}))),
   indexes:tables.flatMap(table=>[{name:table.name+'_pkey',columns:table.primaryKey,primary:true,unique:true},...(table.unique||[]).map(row=>({...row,primary:false,unique:true})),...(table.indexes||[]).map(row=>({...row,primary:false,unique:false}))]
    .map(row=>({table:table.name,method:'btree',valid:true,ready:true,live:true,immediate:true,replicaIdentity:false,nullsNotDistinct:false,noIncludedColumns:true,noExpressions:true,predicate:null,
     options:row.columns.map(()=>0),sameOwner:true,acl:null,relationOptions:null,defaultTablespace:true,persistence:'p',defaultCollations:true,defaultOpclasses:true,...row}))),
@@ -34,7 +34,7 @@ function metadata(present=priceCheckerNames){
 function dbFor(meta){
  const commands=[];
  return {commands,$executeRawUnsafe(){assert.fail('Inspector must never mutate')},async $queryRawUnsafe(sql,...args){
-  commands.push(sql);assert.match(sql,/^SELECT /);assert.deepEqual(args,['public',priceCheckerNames]);
+  commands.push(sql);assert.match(sql,/^SELECT /);assert.deepEqual(args,['public',[...priceCheckerNames,'SupplierTurnoverCreditAllocation']]);
   if(sql.includes('c.reltoastrelid'))return structuredClone(meta.relations);
   if(sql.includes('a.attnum::int AS position'))return structuredClone(meta.columns);
   if(sql.includes('c.condeferrable'))return structuredClone(meta.constraints);

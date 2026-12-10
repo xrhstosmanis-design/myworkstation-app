@@ -431,6 +431,105 @@
         "storeId",
         "barcode"
       ]
+    },
+    {
+      "name": "SupplierTurnoverCreditAllocation",
+      "source": "server/src/routes/store-transactions.js",
+      "columns": [
+        [
+          "originalPages",
+          "jsonb",
+          true,
+          null
+        ],
+        [
+          "creditDocumentId",
+          "text",
+          true,
+          null
+        ],
+        [
+          "purchaseDocumentId",
+          "text",
+          true,
+          null
+        ],
+        [
+          "companyId",
+          "text",
+          true,
+          null
+        ],
+        [
+          "amount",
+          "numeric(14,2)",
+          true,
+          null
+        ],
+        [
+          "createdBy",
+          "text",
+          true,
+          null
+        ],
+        [
+          "createdAt",
+          "timestamp with time zone",
+          true,
+          "now()"
+        ]
+      ],
+      "primaryKey": [
+        "creditDocumentId"
+      ],
+      "indexes": [
+        {
+          "name": "SupplierTurnoverCreditAllocation_invoice_idx",
+          "columns": [
+            "companyId",
+            "purchaseDocumentId"
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "name": "SupplierTurnoverCreditAllocation_amount_check",
+          "columns": [
+            "amount"
+          ],
+          "expression": "(amount > (0)::numeric)"
+        },
+        {
+          "name": "SupplierTurnoverCreditAllocation_check",
+          "columns": [
+            "creditDocumentId",
+            "purchaseDocumentId"
+          ],
+          "expression": "(\"creditDocumentId\" <> \"purchaseDocumentId\")"
+        }
+      ],
+      "foreignKeys": [
+        {
+          "name": "SupplierTurnoverCreditAllocation_creditDocumentId_fkey",
+          "columns": [
+            "creditDocumentId"
+          ],
+          "parentTable": "PurchaseDocument",
+          "remoteColumns": [
+            "id"
+          ]
+        },
+        {
+          "name": "SupplierTurnoverCreditAllocation_purchaseDocumentId_fkey",
+          "columns": [
+            "purchaseDocumentId"
+          ],
+          "parentTable": "PurchaseDocument",
+          "remoteColumns": [
+            "id"
+          ]
+        }
+      ]
     }
   ]
 }
