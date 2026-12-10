@@ -159,6 +159,7 @@ export async function enforceBackofficeStaff(db,req,res){
   return true;
 }
 function modulesForCapability(capability){
+ if(capability==='central-reports.read')return [];
  if(storeWriteModules[capability])return [...storeWriteModules[capability]];
  if(capability==='promotions.advanced.read')return ['OFFERS_ADVANCED'];
  if(slowStockCapabilities.includes(capability))return ['LOW_VALUE_PRODUCTS'];
