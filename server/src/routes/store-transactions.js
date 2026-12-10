@@ -134,6 +134,18 @@ const tableStatements=[
     UNIQUE ("settlementId","purchaseDocumentId")
   )`
   ,`CREATE INDEX IF NOT EXISTS "SupplierPaymentAllocation_document_idx" ON "SupplierPaymentAllocation" ("companyId","purchaseDocumentId")`
+  ,`CREATE TABLE IF NOT EXISTS "SupplierTurnoverCreditAllocation" (
+    "originalPages" JSONB NOT NULL,
+    "creditDocumentId" TEXT PRIMARY KEY REFERENCES "PurchaseDocument"("id") ON DELETE RESTRICT,
+    "purchaseDocumentId" TEXT NOT NULL REFERENCES "PurchaseDocument"("id") ON DELETE RESTRICT,
+    "companyId" TEXT NOT NULL,
+    "amount" NUMERIC(14,2) NOT NULL CHECK ("amount">0),
+    "createdBy" TEXT NOT NULL,
+    "createdAt" TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    CHECK ("creditDocumentId"<>"purchaseDocumentId")
+  )`
+  ,`CREATE INDEX IF NOT EXISTS "SupplierTurnoverCreditAllocation_invoice_idx"
+    ON "SupplierTurnoverCreditAllocation" ("companyId","purchaseDocumentId")`
   ,`CREATE TABLE IF NOT EXISTS "OtherExpenseReview" (
     "id" TEXT PRIMARY KEY,
     "companyId" TEXT NOT NULL,
@@ -228,11 +240,12 @@ function requireLedgerAccess(req,res,next){
     permissions.includes("TRANSFER_AMOUNT")
   );
   const transferContext=req.method==="GET"&&/\/stores\/[^/]+\/cash-transfer\/context(?:\?|$)/.test(String(req.originalUrl||""))&&permissions.includes("TRANSFER_AMOUNT");
+  const openInvoiceContext=req.method==="GET"&&/\/stores\/[^/]+\/supplier-open-invoices(?:\?|$)/.test(String(req.originalUrl||""))&&permissions.includes("SUPPLIER_PAYMENT");
   const creditContext=req.method==="GET"&&/\/stores\/[^/]+\/supplier-credit-cash(?:\?|$)/.test(String(req.originalUrl||""))&&permissions.includes("SUPPLIER_PAYMENT")&&permissions.includes("SAME_SHIFT_PAYMENTS");
   const pendingInvoiceContext=req.method==="GET"&&/\/stores\/[^/]+\/pending-invoices(?:\?|$)/.test(String(req.originalUrl||""))&&permissions.includes("SUPPLIER_PAYMENT");
   const payrollEmployeesContext=req.method==="GET"&&/\/stores\/[^/]+\/workforce-payroll-employees(?:\?|$)/.test(String(req.originalUrl||""))&&permissions.includes("THIRD_PARTY_PAYMENT");
   const operator=req.user?.tokenType==="STORE_OPERATOR"&&(
-    permissions.includes("STORE_LEDGER")||permissions.includes("CASH_CONTROL")||actionPermission||transferContext||creditContext||pendingInvoiceContext||payrollEmployeesContext
+    permissions.includes("STORE_LEDGER")||permissions.includes("CASH_CONTROL")||actionPermission||transferContext||creditContext||openInvoiceContext||pendingInvoiceContext||payrollEmployeesContext
   );
   if(!backoffice&&!superAdmin&&!operator)return res.status(403).json({error:"Δεν έχεις δικαίωμα καταχώρισης συναλλαγών."});
   next();
@@ -582,25 +595,144 @@ router.get("/stores/:storeId/supplier-open-invoices",route(async(req,res)=>{
   const supplier=await prisma.$queryRaw`SELECT "id","name" FROM "Supplier" WHERE "id"=${supplierId} AND "companyId"=${req.user.companyId} AND "active"=true LIMIT 1`;
   if(!supplier[0])return res.status(404).json({error:"Δεν βρέθηκε ο προμηθευτής."});
   const rows=await prisma.$queryRaw`
-    SELECT d."id",d."documentNumber",d."documentDate",d."totalGross",d."status",st."name" AS "storeName",
-      COALESCE(SUM(a."amount") FILTER (WHERE ss."status"<>'CANCELLED' AND tx."reversedAt" IS NULL),0) AS "reservedAmount"
+    SELECT d."id",d."documentNumber",d."documentDate",d."totalGross",d."status",d."documentType",st."name" AS "storeName",
+      payment."amount" AS "reservedAmount", credit."amount" AS "creditAmount"
     FROM "PurchaseDocument" d
     JOIN "Store" st ON st."id"=d."storeId"
-    LEFT JOIN "SupplierPaymentAllocation" a ON a."purchaseDocumentId"=d."id" AND a."companyId"=d."companyId"
-    LEFT JOIN "SupplierPaymentSettlement" ss ON ss."id"=a."settlementId" AND ss."companyId"=d."companyId"
-    LEFT JOIN "StoreTransaction" tx ON tx."id"=ss."transactionId" AND tx."companyId"=d."companyId"
+    CROSS JOIN LATERAL (
+      SELECT COALESCE(SUM(a."amount"),0) AS "amount"
+      FROM "SupplierPaymentAllocation" a
+      JOIN "SupplierPaymentSettlement" ss ON ss."id"=a."settlementId" AND ss."companyId"=d."companyId"
+      JOIN "StoreTransaction" tx ON tx."id"=ss."transactionId" AND tx."companyId"=d."companyId"
+      WHERE a."purchaseDocumentId"=d."id" AND a."companyId"=d."companyId"
+        AND ss."status"<>'CANCELLED' AND tx."reversedAt" IS NULL
+    ) payment
+    CROSS JOIN LATERAL (
+      SELECT COALESCE(SUM(a."amount"),0) AS "amount"
+      FROM "SupplierTurnoverCreditAllocation" a
+      WHERE a."purchaseDocumentId"=d."id" AND a."companyId"=d."companyId"
+    ) credit
     WHERE d."companyId"=${req.user.companyId} AND d."storeId"=${req.params.storeId} AND d."supplierId"=${supplierId}
+      AND d."documentType"<>'CREDIT_NOTE'
       AND d."status" IN ('DRAFT','APPROVED') AND COALESCE(d."settlementMode",'')='CREDIT'
-    GROUP BY d."id",d."documentNumber",d."documentDate",d."totalGross",d."status",st."name"
-    HAVING d."totalGross">COALESCE(SUM(a."amount") FILTER (WHERE ss."status"<>'CANCELLED' AND tx."reversedAt" IS NULL),0)
+      AND d."totalGross">payment."amount"+credit."amount"
     ORDER BY d."documentDate" ASC,d."id" ASC
   `;
   const advanceData=await availableSupplierAdvances(req.user.companyId,req.params.storeId,supplierId);
   if(req.user.staffAccess===true)await requireStaffGrant(prisma,req.user,req.params.storeId,'payments.supplier');
   res.json({...advanceData,supplier:{id:supplier[0].id,name:supplier[0].name},items:rows.map(row=>({
     ...row,totalGross:Number(row.totalGross||0),reservedAmount:Number(row.reservedAmount||0),
-    outstandingAmount:Number((Number(row.totalGross||0)-Number(row.reservedAmount||0)).toFixed(2))
+    creditAmount:Number(row.creditAmount||0),
+    outstandingAmount:Number((Number(row.totalGross||0)-Number(row.reservedAmount||0)-Number(row.creditAmount||0)).toFixed(2))
   }))});
+}));
+
+const turnoverCreditInput=z.object({
+  supplierId:z.string().trim().min(1).max(180),
+  invoiceId:z.string().trim().min(1).max(180),
+  documentNumber:z.string().trim().min(1).max(80),
+  documentDate:z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+  grossCents:z.number().int().positive().max(999999999999),
+  netCents:z.number().int().nonnegative().max(999999999999),
+  pages:z.array(z.object({filename:z.string().max(255),dataUrl:z.string().max(7500000)})).min(1).max(5)
+});
+
+router.post("/stores/:storeId/supplier-turnover-credit",route(async(req,res)=>{
+  const {storeId}=req.params;
+  const {companyId}=req.user;
+  assertStoreAccess(req,storeId);
+  await ownedStore(storeId,companyId);
+  if(req.user.tokenType==="STORE_OPERATOR"&&!req.user.permissions?.includes("SUPPLIER_PAYMENT"))
+    return res.status(403).json({error:"Δεν έχεις δικαίωμα καταχώρισης πιστωτικού προμηθευτή."});
+  const body=turnoverCreditInput.parse(req.body);
+  const date=new Date(body.documentDate+"T00:00:00Z");
+  const reference=normalizeInvoicePaymentReference(body.documentNumber);
+  if(!reference||!Number.isFinite(date.getTime())||date.toISOString().slice(0,10)!==body.documentDate||body.netCents>body.grossCents)
+    return res.status(400).json({error:"Έλεγξε τον αριθμό, την ημερομηνία και τα ποσά του πιστωτικού."});
+  const pages=body.pages.map(page=>parseAttachment(page,{allowLargerPhoto:true}));
+  const result=await prisma.$transaction(async tx=>{
+    if(req.user.staffAccess===true)await requireStaffAction(tx,req,storeId,'payments.supplier');
+    const fail=message=>{throw Object.assign(new Error(message),{status:409})};
+    const year=date.getUTCFullYear(),lockKey=JSON.stringify(["turnover-credit",companyId,body.supplierId,year]);
+    await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended(${lockKey},0))::text AS locked`;
+    const supplier=await tx.$queryRaw`SELECT "id" FROM "Supplier" WHERE "id"=${body.supplierId} AND "companyId"=${companyId} AND "active"=true`;
+    if(!supplier.length)fail("Δεν βρέθηκε ενεργός προμηθευτής.");
+    const existing=await tx.$queryRaw`
+      SELECT d."id",d."storeId",d."documentNumber",TO_CHAR(d."documentDate",'YYYY-MM-DD') AS "documentDate",d."totalNet",d."totalGross",
+        a."purchaseDocumentId",a."amount"
+      FROM "PurchaseDocument" d
+      LEFT JOIN "SupplierTurnoverCreditAllocation" a ON a."creditDocumentId"=d."id" AND a."companyId"=d."companyId"
+      WHERE d."companyId"=${companyId} AND d."supplierId"=${body.supplierId} AND d."documentType"='CREDIT_NOTE'
+        AND d."documentDate">=make_date(${year}::int,1,1)
+        AND d."documentDate"<make_date(${year+1}::int,1,1)
+    `;
+    const matches=existing.filter(row=>normalizeInvoicePaymentReference(row.documentNumber)===reference);
+    let existingCreditId=null;
+    if(matches.length){
+      const [match]=matches;
+      if(matches.length===1&&match.storeId===storeId&&match.purchaseDocumentId===body.invoiceId&&
+         match.documentDate===body.documentDate&&Math.round(Number(match.totalGross)*100)===body.grossCents&&
+         Math.round(Number(match.totalNet)*100)===body.netCents)
+        return {duplicate:true,creditDocumentId:match.id,appliedAmount:Number(match.amount),remainingCredit:(body.grossCents-Math.round(Number(match.amount)*100))/100};
+      if(matches.length!==1||match.storeId!==storeId||match.purchaseDocumentId||
+         match.documentDate!==body.documentDate||Math.round(Number(match.totalGross)*100)!==body.grossCents||
+         Math.round(Number(match.totalNet)*100)!==body.netCents)
+        fail("Υπάρχει ήδη πιστωτικό με αυτόν τον αριθμό. Έλεγξέ το στο Backoffice.");
+      const approved=await tx.$queryRaw`
+        SELECT d."id" FROM "PurchaseDocument" d
+        WHERE d."id"=${match.id} AND d."companyId"=${companyId} AND d."storeId"=${storeId}
+          AND d."supplierId"=${body.supplierId} AND d."documentType"='CREDIT_NOTE' AND d."status"='APPROVED'
+          AND d."paymentTransactionId" IS NULL AND COALESCE(d."settlementMode",'')<>'PAID'
+          AND d."documentDate"::date=${body.documentDate}::date
+          AND ROUND(d."totalGross"*100)=${body.grossCents} AND ROUND(d."totalNet"*100)=${body.netCents}
+          AND EXISTS (
+            SELECT 1 FROM "MyDataInboundDocument" m
+            JOIN "Supplier" s ON s."id"=d."supplierId" AND s."companyId"=d."companyId"
+            WHERE m."companyId"=d."companyId" AND m."storeId"=d."storeId"
+              AND m."rawPayload"->>'mydataDraftDocumentId'=d."id" AND m."invoiceType" IN ('5.1','5.2')
+              AND m."issuerVat"=REGEXP_REPLACE(COALESCE(s."taxId",''),'[^0-9]','','g')
+              AND m."issueDate"=${body.documentDate}::date AND ROUND(m."totalGross"*100)=${body.grossCents}
+          )
+        FOR UPDATE OF d
+      `;
+      if(!approved.length)fail("Το υπάρχον πιστωτικό χρειάζεται έλεγχο στο Backoffice πριν από τον συμψηφισμό.");
+      existingCreditId=match.id;
+    }
+    const invoices=await tx.$queryRaw`
+      SELECT "id","totalGross" FROM "PurchaseDocument"
+      WHERE "id"=${body.invoiceId} AND "companyId"=${companyId} AND "storeId"=${storeId} AND "supplierId"=${body.supplierId}
+        AND "documentType"='INVOICE' AND "status"='APPROVED' AND "settlementMode"='CREDIT' FOR UPDATE
+    `;
+    if(!invoices.length)fail("Επίλεξε εγκεκριμένο τιμολόγιο με πίστωση του ίδιου καταστήματος και προμηθευτή.");
+    const [used]=await tx.$queryRaw`
+      SELECT COALESCE((
+        SELECT SUM(a."amount") FROM "SupplierPaymentAllocation" a
+        JOIN "SupplierPaymentSettlement" ss ON ss."id"=a."settlementId" AND ss."companyId"=a."companyId"
+        JOIN "StoreTransaction" t ON t."id"=ss."transactionId" AND t."companyId"=a."companyId"
+        WHERE a."purchaseDocumentId"=${body.invoiceId} AND a."companyId"=${companyId}
+          AND ss."status"<>'CANCELLED' AND t."reversedAt" IS NULL
+      ),0)+COALESCE((
+        SELECT SUM("amount") FROM "SupplierTurnoverCreditAllocation"
+        WHERE "purchaseDocumentId"=${body.invoiceId} AND "companyId"=${companyId}
+      ),0) AS "amount"
+    `;
+    const available=Math.round(Number(invoices[0].totalGross)*100)-Math.round(Number(used.amount)*100);
+    if(available<=0)fail("Το τιμολόγιο έχει εξοφληθεί. Επίλεξε άλλο τιμολόγιο.");
+    const appliedCents=Math.min(available,body.grossCents),creditDocumentId=existingCreditId||crypto.randomUUID();
+    if(!existingCreditId)await tx.$executeRaw`
+      INSERT INTO "PurchaseDocument" ("id","companyId","storeId","supplierId","documentType","documentNumber",
+        "documentDate","totalNet","totalVat","totalGross","sourceType","status","createdByUserId")
+      VALUES (${creditDocumentId},${companyId},${storeId},${body.supplierId},'CREDIT_NOTE',${body.documentNumber},${body.documentDate}::date,
+        ${body.netCents/100},${(body.grossCents-body.netCents)/100},${body.grossCents/100},'POS_TURNOVER_CREDIT','APPROVED',
+        ${req.user.tokenType==="STORE_OPERATOR"?null:req.user.id})
+    `;
+    await tx.$executeRaw`
+      INSERT INTO "SupplierTurnoverCreditAllocation" ("creditDocumentId","purchaseDocumentId","companyId","amount","createdBy","originalPages")
+      VALUES (${creditDocumentId},${body.invoiceId},${companyId},${appliedCents/100},${req.user.id},${JSON.stringify(pages)}::jsonb)
+    `;
+    return {duplicate:false,creditDocumentId,appliedAmount:appliedCents/100,remainingCredit:(body.grossCents-appliedCents)/100};
+  });
+  res.status(result.duplicate?200:201).json(result);
 }));
 
 async function availableSupplierAdvances(companyId,storeId,supplierId){
@@ -661,7 +793,8 @@ router.post("/stores/:storeId/supplier-settlements",route(async(req,res)=>{
         WHERE a."companyId"=${req.user.companyId} AND a."purchaseDocumentId"=${allocation.purchaseDocumentId}
           AND ss."status"<>'CANCELLED' AND st."reversedAt" IS NULL
       `;
-      const remaining=Number(document.totalGross||0)-Number(allocated[0]?.amount||0);
+      const credited=await tx.$queryRaw`SELECT COALESCE(SUM("amount"),0) AS amount FROM "SupplierTurnoverCreditAllocation" WHERE "companyId"=${req.user.companyId} AND "purchaseDocumentId"=${document.id}`;
+      const remaining=Number(document.totalGross||0)-Number(allocated[0]?.amount||0)-Number(credited[0].amount);
       if(Number(allocation.amount)>remaining+.005){const error=new Error(`Το τιμολόγιο ${document.documentNumber||document.id} έχει διαθέσιμο υπόλοιπο ${remaining.toFixed(2)} €.`);error.status=409;throw error}
     }
     let sessionId=null;
