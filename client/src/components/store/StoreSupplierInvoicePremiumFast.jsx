@@ -218,6 +218,8 @@ export default function StoreSupplierInvoicePremiumFast({api,store,suppliers=[],
     let stage="DUPLICATE CHECK";
     let recordedPaymentId=null;
     try{
+      setStatus("Έλεγχος duplicate τιμολογίου…");
+      let duplicateCheck=documentType==="CREDIT_NOTE"?null:await api("/api/commerce/ai-reader/fast-duplicate-check",{method:"POST",body:JSON.stringify({storeId:store.id,supplierId,documentNumber:documentNumber.trim(),documentDate,totalGross:num(amount),myDataInboxId:selectedInboxId,dataUrl:fileDataUrl})});
       if(documentType==="CREDIT_NOTE"&&creditSelection.mode==="TURNOVER"){
         stage="ΠΙΣΤΩΤΙΚΟ ΤΖΙΡΟΥ";
         const result=await api(`/api/transactions/stores/${encodeURIComponent(store.id)}/supplier-turnover-credit`,{method:"POST",body:JSON.stringify({
@@ -235,8 +237,6 @@ export default function StoreSupplierInvoicePremiumFast({api,store,suppliers=[],
         if(creditAttempt.current?.identity!==identity)creditAttempt.current={identity};
         attempt=creditAttempt.current;
       }
-      setStatus("Έλεγχος duplicate τιμολογίου…");
-      let duplicateCheck=documentType==="CREDIT_NOTE"?null:await api("/api/commerce/ai-reader/fast-duplicate-check",{method:"POST",body:JSON.stringify({storeId:store.id,supplierId,documentNumber:documentNumber.trim(),documentDate,totalGross:num(amount),myDataInboxId:selectedInboxId,dataUrl:fileDataUrl})});
       let submittedDocumentDate=documentDate;
       if(duplicateCheck?.myDataHeaderReviewRequired){
         const proposal=duplicateCheck;
