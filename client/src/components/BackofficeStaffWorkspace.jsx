@@ -29,6 +29,7 @@ const StoreBakingModal=React.lazy(()=>import('./store/StoreBakingModal.jsx'));
 const MonthlyInvoiceAuditPanel=React.lazy(()=>import('./commerce/MonthlyInvoiceAuditPanel.jsx'));
 const PendingCenterPanel=React.lazy(()=>import('./commerce/PendingCenterPanel.jsx'));
 const AdvancedPromotionAnalytics=React.lazy(()=>import('./commerce/AdvancedPromotionAnalytics.jsx'));
+const OwnerCentralReports=React.lazy(()=>import("./cloud/OwnerCentralReports.jsx"));
 const CentralPromotionsLauncher=React.lazy(()=>import("./commerce/CentralPromotionsPanel.jsx"));
 const StaffPromotionsPanel=React.lazy(()=>import('./commerce/StaffPromotionsPanel.jsx'));
 import React,{useCallback,useEffect,useRef,useState} from 'react';
@@ -198,6 +199,8 @@ export default function BackofficeStaffWorkspace({api,user,onLogout}){
   const expandedGroup=openStoreGroup ?? storeMenu.find(group=>group.items.some(item=>item.view===view))?.key;
   return <BackofficeShell className="staff-backoffice" companyName={identity?.companyName||user.company?.name||'MyWorkStation'} title={page==='dashboard'?'Αρχική':page==='company'?(companyActions.find(action=>action.key===view)?.label||'Εταιρικές προβολές'):'Καταστήματα'} subtitle={`Καλώς ήρθες, ${identity?.fullName||user.fullName}`} navigation={<nav aria-label="Πλοήγηση προσωπικού BackOffice"><button className={page==='dashboard'?'active':''} disabled={busy||productBusy||Boolean(pending||stocktakeOperation)} onClick={()=>{sequence.current++;setStoreId('');setView('');setPage('dashboard')}}><LayoutDashboard/>Αρχική</button><button className={page==='stores'?'active':''} disabled={busy||productBusy||Boolean(pending||stocktakeOperation)} onClick={()=>{sequence.current++;setStoreId('');setView('');setPage('stores')}}><Building2/>Καταστήματα</button>{companyActions.length>0&&<label className="staff-company-nav-search">Εταιρικές προβολές<input type="search" aria-label="Αναζήτηση εταιρικών προβολών" value={companyNavSearch} onChange={e=>setCompanyNavSearch(e.target.value)}/></label>}{visibleCompanyActions.map(action=><button key={action.key} className={page==='company'&&view===action.key?'active':''} disabled={busy||productBusy||Boolean(pending||stocktakeOperation)} onClick={()=>{sequence.current++;setStoreId('');setData(null);setDetail(null);setView(action.key);setPage('company')}}>Εταιρεία: {action.label}</button>)}</nav>} footer={<><ScreenRecorderWindowLauncher/><button className="logout" disabled={busy||productBusy||Boolean(pending||stocktakeOperation)} onClick={onLogout}><LogOut/>Έξοδος</button></>}>
     {identitySource.current?.api===api&&identitySource.current?.user===user&&identity&&<CompanyAuthorityReadiness authority={identity.companyAuthority}/>}
+    {page==="dashboard"&&identity?.stores.some(store=>store.profile==="MANAGER"&&store.capabilities.includes("central-reports.read"))&&
+      <React.Suspense fallback={<p role="status">Φόρτωση αναφορών…</p>}><OwnerCentralReports api={api}/></React.Suspense>}
     {page==="dashboard"&&identity?.stores.some(store=>store.capabilities.includes("promotions.publish"))&&<React.Suspense fallback={<p role="status">Φόρτωση προσφορών…</p>}>
       <CentralPromotionsLauncher api={api}/>
     </React.Suspense>}

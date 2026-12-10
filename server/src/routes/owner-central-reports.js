@@ -6,6 +6,9 @@ import {businessPictureCalendarRange} from "../business-picture-dates.js";
 import {salesProductSearch} from "../lib/sales-product-search.js";
 import {readOwnerPaymentReport} from "./owner-payments.js";
 
+import {requireStaffGrant} from "../services/backoffice-staff-access.js";
+import {centralReportsCapability} from "../../../shared/backoffice-staff.mjs";
+
 const router=Router();
 const date=z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
 const filters=z.object({from:date,to:date,kind:z.enum(["turnover","expenses","products"]),q:z.string().max(160).optional()}).strict();
@@ -13,24 +16,40 @@ const filters=z.object({from:date,to:date,kind:z.enum(["turnover","expenses","pr
 router.get("/",async(req,res,next)=>{
   try{
     const user=req.user;
-    if(user.role!=="OWNER"||user.staffAccess||user.supportContext||user.isSuperAdmin||user.tokenType!=="BACKOFFICE_USER")
+    const staff=user.staffAccess===true;
+    if((!staff&&user.role!=="OWNER")||user.supportContext||user.isSuperAdmin||(!staff&&user.tokenType!=="BACKOFFICE_USER"))
       return res.status(403).json({error:"Η αναφορά είναι διαθέσιμη στον ιδιοκτήτη."});
     const {from,to,kind,q}=filters.parse(req.query);
     const {from:start,to:end}=businessPictureCalendarRange(from,to);
     if(end-start>367*86400000)
       return res.status(400).json({error:"Επίλεξε έγκυρο διάστημα έως ένα έτος."});
     const search=salesProductSearch(q);
-    const companies=await prisma.$queryRaw`
+    const checkStore=async storeId=>{
+      try{
+        const {grant}=await requireStaffGrant(prisma,user,storeId,centralReportsCapability,{
+          additionalModules:[kind==="expenses"?"CASH_CONTROL":"INVENTORY"]
+        });
+        return grant.profile==="MANAGER";
+      }catch(error){
+        if(error.status===403||error.status===404)return false;
+        throw error;
+      }
+    };
+    const companies=staff?await prisma.company.findMany({where:{id:user.companyId,active:true},select:{id:true,name:true}}):await prisma.$queryRaw`
       SELECT c.id,c.name FROM "Company" c JOIN "User" u ON u.id=${user.id} AND u.role='OWNER'
       WHERE c.active AND (c.id=u."companyId" OR EXISTS(SELECT 1 FROM "OwnerCompanyAccess" a WHERE a."ownerId"=u.id AND a."companyId"=c.id))
       ORDER BY c.name,c.id`;
     const rows=[],excluded=[];
     for(const company of companies){
       const state=await companyModuleState(company.id);
-      if(!state?.licenseAllowed||!state.activeModules.includes(kind==="expenses"?"CASH_CONTROL":"INVENTORY")){
+      if(!staff&&(!state?.licenseAllowed||!state.activeModules.includes(kind==="expenses"?"CASH_CONTROL":"INVENTORY"))){
         excluded.push(company.name);continue;
       }
       const stores=await prisma.store.findMany({where:{companyId:company.id,active:true},select:{id:true,name:true},orderBy:{name:"asc"}});
+      const allowed=[];
+      for(const store of stores)if(!staff||await checkStore(store.id))allowed.push(store);
+      if(!allowed.length)continue;
+      const storeIds=allowed.map(store=>store.id);
       let values;
       if(kind==="expenses"){
         const report=await readOwnerPaymentReport(company.id,{from,to},{strictTenant:true});
@@ -38,13 +57,13 @@ router.get("/",async(req,res,next)=>{
         values=report.byStore.map(row=>({storeId:row.storeId,amount:row.expenses}));
       }else if(kind==="turnover"){
         values=await prisma.$queryRaw`SELECT "storeId",SUM("total") AS amount FROM "Sale"
-          WHERE "companyId"=${company.id} AND status='COMPLETED' AND "occurredAt" BETWEEN ${start} AND ${end} GROUP BY "storeId"`;
+          WHERE "companyId"=${company.id} AND "storeId"=ANY(${storeIds}::text[]) AND status='COMPLETED' AND "occurredAt" BETWEEN ${start} AND ${end} GROUP BY "storeId"`;
       }else{
         values=await prisma.$queryRaw`
           SELECT s."storeId",SUM(l.quantity) AS quantity,SUM(l."lineTotal") AS amount
           FROM "Sale" s JOIN "SaleLine" l ON l."saleId"=s.id
           LEFT JOIN "Product" p ON p.id=l."productId" AND p."companyId"=s."companyId"
-          WHERE s."companyId"=${company.id} AND s.status='COMPLETED' AND s."occurredAt" BETWEEN ${start} AND ${end}
+          WHERE s."companyId"=${company.id} AND s."storeId"=ANY(${storeIds}::text[]) AND s.status='COMPLETED' AND s."occurredAt" BETWEEN ${start} AND ${end}
             AND (${!search.text} OR TRANSLATE(LOWER(l.description),'άέήίόύώϊΐϋΰς','αεηιουωιιυυσ') LIKE ${search.like}
               OR TRANSLATE(LOWER(p.name),'άέήίόύώϊΐϋΰς','αεηιουωιιυυσ') LIKE ${search.like}
               OR LOWER(p.sku) LIKE ${search.like}
@@ -52,11 +71,13 @@ router.get("/",async(req,res,next)=>{
           GROUP BY s."storeId"`;
       }
       const byStore=new Map(values.map(value=>[value.storeId,value]));
-      for(const store of stores){
+      for(const store of allowed){
+        if(staff&&!await checkStore(store.id))continue;
         const value=byStore.get(store.id);
         rows.push({id:store.id,store:store.name,company:company.name,amount:Number(value?.amount??0),quantity:Number(value?.quantity??0)});
       }
     }
+    if(staff&&!rows.length)return res.status(403).json({error:"Δεν υπάρχει ενεργό δικαίωμα αναφορών για αυτή την κατηγορία."});
     const total={amount:rows.reduce((sum,row)=>sum+Math.round(row.amount*100),0)/100,quantity:rows.reduce((sum,row)=>sum+row.quantity,0)};
     res.set("Cache-Control","private, no-store").json({rows,total,excluded});
   }catch(error){next(error)}
