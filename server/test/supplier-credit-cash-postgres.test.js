@@ -15,6 +15,7 @@ async function fixture(){
   'CREATE TABLE "StoreOperatorAudit"("id" text PRIMARY KEY,"companyId" text,"storeId" text,"operatorId" text,"actorId" text,"eventType" text,"details" jsonb,"createdAt" timestamptz DEFAULT NOW())',
   'CREATE TABLE "SupplierPaymentSettlement"("id" text PRIMARY KEY,"companyId" text,"storeId" text,"transactionId" text,"supplierId" text,"status" text)',
   'CREATE TABLE "SupplierPaymentAllocation"("id" text PRIMARY KEY,"companyId" text,"settlementId" text,"purchaseDocumentId" text,"amount" numeric)',
+  'CREATE TABLE "SupplierTurnoverCreditAllocation" ("creditDocumentId" text PRIMARY KEY,"purchaseDocumentId" text,"companyId" text,"amount" numeric)',
   'ALTER TABLE "StoreTransaction" ADD COLUMN "sessionId" text,ADD COLUMN "subtractFromShift" boolean,ADD COLUMN "paymentMethod" text,ADD COLUMN "actorId" text,ADD COLUMN "actorName" text,ADD COLUMN "supplierName" text,ADD COLUMN "attachmentMimeType" text',
   'CREATE UNIQUE INDEX credit_invoice_key ON "StoreTransaction"("companyId","invoicePaymentKey") WHERE "reversedAt" IS NULL AND "invoicePaymentKey" IS NOT NULL'
  ])await f.db.$executeRawUnsafe(sql);

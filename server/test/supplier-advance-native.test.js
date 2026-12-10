@@ -40,6 +40,7 @@ test('native advance: once-only cash-preserving reassociation, review boundary, 
   await db.$executeRawUnsafe('CREATE TABLE "SupplierPaymentSettlement"("id" text primary key,"companyId" text,"storeId" text,"transactionId" text UNIQUE,"supplierId" text,"status" text,"paymentMethod" text,"paidAt" timestamptz,"note" text,"createdBy" text,"createdByName" text)');
   await db.$executeRawUnsafe('CREATE TABLE "SupplierPaymentAllocation"("id" text primary key,"companyId" text,"settlementId" text,"purchaseDocumentId" text,"amount" numeric(14,2),UNIQUE("settlementId","purchaseDocumentId"))');
   await db.$executeRawUnsafe('CREATE TABLE "PurchaseDocument"("id" text primary key,"companyId" text,"storeId" text,"supplierId" text,"documentNumber" text,"totalGross" numeric(14,2),"status" text,"settlementMode" text,"documentType" text)');
+  await db.$executeRawUnsafe('CREATE TABLE "SupplierTurnoverCreditAllocation" ("creditDocumentId" text PRIMARY KEY,"purchaseDocumentId" text,"companyId" text,"amount" numeric)');
   await db.$executeRawUnsafe('CREATE TABLE "StoreOperatorAudit"("id" text primary key,"companyId" text,"storeId" text,"operatorId" text,"actorId" text,"eventType" text,"details" jsonb)');
   await db.$executeRawUnsafe('CREATE TABLE "BankLedgerEntry"("id" text primary key,"companyId" text,"sourceTransactionId" text,"amount" numeric(14,2))');
   await db.$executeRawUnsafe('CREATE TABLE "WorkforceEmployeePayment"("id" text primary key,"companyId" text,"storeId" text,"sourceId" text)');
