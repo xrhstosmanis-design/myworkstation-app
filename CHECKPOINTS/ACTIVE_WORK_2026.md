@@ -6,6 +6,8 @@
 
 ## 10/12/2026 - Netlink pre-payment limits
 
+POS pre-payment check implemented locally. Four focused tests passed. CI and LAB pending. [Checkpoint](CHANGES/2026-12-10-netlink-pre-payment-limits-implementation.md).
+
 **Ανάληψη 10/12/2026, /root, feat/netlink-pre-payment-limits — NOT TESTED.** Έλεγχος του ημερήσιου και εβδομαδιαίου διαθέσιμου υπολοίπου του επιλεγμένου σταθμού Netlink πριν από νέα πληρωμή στο POS. Ποσά σε ευρώ, όπως επιβεβαίωσε ο ιδιοκτήτης. Checkpoint: `CHECKPOINTS/CHANGES/2026-12-10-netlink-pre-payment-limits-claim.md`.
 
 

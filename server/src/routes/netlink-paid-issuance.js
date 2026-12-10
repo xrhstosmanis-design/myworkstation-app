@@ -1,3 +1,4 @@
+import {assertNetlinkPrepaymentLimits} from '../integrations/netlink/prepayment-limits.js';
 import {issueVodafoneReplacement} from '../integrations/netlink/vodafone-replacement-issue.js';
 import {assertVodafoneReplacementEligible,quoteVodafoneReplacement,readVodafoneCashSettlement} from '../integrations/netlink/vodafone-replacement.js';
 import {readNetlinkNativeEvidence} from '../integrations/netlink/paid-native-evidence.js';
@@ -66,6 +67,24 @@ export function createPaidNetlinkRouter({db,provider,storeFor,prepareCheckout}){
   const checkoutContext=prepareCheckout?await prepareCheckout(db,tenant,body.checkoutId,req):undefined;
   res.status(201).json(await store.create(tenant,{...body,checkoutContext,actorId:req.user.id,actorName:req.user.fullName||null}));
  }catch(e){next(e)}});
+ router.post('/issuance-checkouts/:checkoutId/check-limits',async(req,res,next)=>{
+  try{
+   enabled();
+   res.set('Cache-Control','no-store');
+   const body=scopeSchema.extend({requestIds:z.array(requestId).min(1).max(50).refine(ids=>new Set(ids).size===ids.length)}).strict().parse(req.body);
+   const tenant=await scope(req,body),checkoutId=requestId.parse(req.params.checkoutId);
+   const cards=[];
+   for(const id of body.requestIds){
+    const row=await authorized(req,tenant,id,{nativeCheckout:true});
+    if(row.checkoutId!==checkoutId||row.status!=='READY_FOR_PAYMENT'||row.saleId||!(Date.parse(row.expiresAt)>Date.now())){
+     throw Object.assign(new Error('Η κάρτα δεν είναι διαθέσιμη για τη συγκεκριμένη πληρωμή. Επίλεξέ την ξανά.'),{status:409,code:'NETLINK_INTENT_NOT_READY'});
+    }
+    cards.push(String(row.amount));
+   }
+   await assertNetlinkPrepaymentLimits(provider(tenant),cards);
+   res.json({allowed:true});
+  }catch(error){next(error)}
+ });
  router.post('/issuance-checkouts/:checkoutId/cash-received',async(req,res,next)=>{try{
   enabled();const body=scopeSchema.extend({received:z.literal(true),amount:z.number().positive(),requestIds:z.array(requestId).min(1).max(50).refine(ids=>new Set(ids).size===ids.length)}).strict().parse(req.body);
   const tenant=await scope(req,body),checkoutId=requestId.parse(req.params.checkoutId);
