@@ -79,7 +79,7 @@ export function createPaidNetlinkRouter({db,provider,storeFor,prepareCheckout}){
     if(row.checkoutId!==checkoutId||row.status!=='READY_FOR_PAYMENT'||row.saleId||!(Date.parse(row.expiresAt)>Date.now())){
      throw Object.assign(new Error('Η κάρτα δεν είναι διαθέσιμη για τη συγκεκριμένη πληρωμή. Επίλεξέ την ξανά.'),{status:409,code:'NETLINK_INTENT_NOT_READY'});
     }
-    cards.push(row.amount);
+    cards.push(String(row.amount));
    }
    await assertNetlinkPrepaymentLimits(provider(tenant),cards);
    res.json({allowed:true});

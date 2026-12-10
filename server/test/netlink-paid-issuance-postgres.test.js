@@ -9,7 +9,7 @@ test('native paid issuance SQL/HTTP: mixed basket, encryption, receipt gate, onc
  const url=new URL(process.env.DATABASE_URL);url.searchParams.set('schema',schema);const db=new PrismaClient({datasourceUrl:url.toString()});
  const oldKey=process.env.INTEGRATION_CREDENTIALS_KEY,oldEnabled=process.env.NETLINK_ENABLE_EXECUTE;
  process.env.INTEGRATION_CREDENTIALS_KEY='synthetic-paid-issuance-test-key';process.env.NETLINK_ENABLE_EXECUTE='true';
- let server;let calls=0;let providerFailure=false;
+ let server;let calls=0;let providerFailure=false;let limits={dayLimitBalance:100,weekLimitBalance:100};
  try{
   await admin.$executeRawUnsafe(`CREATE SCHEMA "${schema}"`);
   for(const sql of [
@@ -29,7 +29,7 @@ test('native paid issuance SQL/HTTP: mixed basket, encryption, receipt gate, onc
   await db.$executeRaw`INSERT INTO "Product" VALUES('value','company','Card accounting','VALUE',0,false,0,true),('fee','company','Service accounting','FEE',24,false,.5,true)`;
   await db.$executeRaw`INSERT INTO "StoreProduct" VALUES('value','store',0,true),('fee','store',.5,true)`;
   await db.$executeRaw`INSERT INTO "NetlinkStoreConfig"("storeId","companyId","saleProductId","serviceFeeProductId") VALUES('store','company','value','fee')`;
-  const provider=()=>({menu:async()=>({groups:[{products:[{productId:'card10',title:'Synthetic card 10€',flow:'execute'}]}]}),execute:async(productId,body)=>{calls++;if(providerFailure)throw Error('SYNTHETIC TRANSPORT FAILURE');await new Promise(resolve=>setTimeout(resolve,25));return {data:{requestId:body.requestId,transactionId:'synthetic-tx-'+body.requestId,amount:10,lines:['PRIVATE-SYNTHETIC-PIN']}}}});
+  const provider=()=>({limits:async()=>({data:limits}),menu:async()=>({groups:[{products:[{productId:'card10',title:'Synthetic card 10€',flow:'execute'}]}]}),execute:async(productId,body)=>{calls++;if(providerFailure)throw Error('SYNTHETIC TRANSPORT FAILURE');await new Promise(resolve=>setTimeout(resolve,25));return {data:{requestId:body.requestId,transactionId:'synthetic-tx-'+body.requestId,amount:10,lines:['PRIVATE-SYNTHETIC-PIN']}}}});
   const express=(await import('express')).default,{createPaidNetlinkRouter}=await import('../src/routes/netlink-paid-issuance.js');
   const app=express();app.use(express.json());app.use((req,res,next)=>{req.user={id:req.headers['x-test-user']||'operator',role:req.headers['x-test-user']==='manager'?'MANAGER':'EMPLOYEE',companyId:req.headers['x-test-user']==='cashier-company'?'other-company':'company',...((req.headers['x-test-user']||'').startsWith('cashier-')?{tokenType:'STORE_OPERATOR',storeId:req.headers['x-test-user']==='cashier-foreign'?'foreign':'store'}:{})};next()});
   app.use(createPaidNetlinkRouter({db,provider,storeFor:async(req,id)=>{if(id!=='store'||req.user.companyId!=='company'||req.user.tokenType==='STORE_OPERATOR'&&req.user.storeId!==id)throw Object.assign(Error('scope'),{status:403})}}));
@@ -39,6 +39,25 @@ test('native paid issuance SQL/HTTP: mixed basket, encryption, receipt gate, onc
   const request=async(path,body,user='operator',method='POST')=>{const r=await fetch(base+path,{method,headers:{'Content-Type':'application/json','x-test-user':user},...(body?{body:JSON.stringify(body)}:{})});return {status:r.status,cache:r.headers.get('cache-control'),body:await r.json()}};
   const checkoutId=randomUUID(),ids=[randomUUID(),randomUUID()];
   const cards=[];for(const requestId of ids){const r=await request('/issuance-intents',{storeId:'store',requestId,checkoutId,productId:'card10'});assert.equal(r.status,201);assert.equal(r.body.items.length,2);cards.push(r.body)}
+  const limitPath=`/issuance-checkouts/${checkoutId}/check-limits`;
+  const limitBody={storeId:'store',requestIds:ids};
+  const financialSnapshot=async()=>(await db.$queryRaw`SELECT
+   (SELECT COUNT(*)::int FROM "Sale") AS sales,
+   (SELECT COUNT(*)::int FROM "Payment") AS payments,
+   (SELECT COUNT(*)::int FROM "RbsCapDriverV1Request") AS terminalRequests,
+   (SELECT COUNT(*)::int FROM "NetlinkTransaction" WHERE "cashReceivedAt" IS NOT NULL) AS cashConfirmations
+  `)[0];
+  for(const [dayLimitBalance,weekLimitBalance,message] of [[19.99,100,/ημερήσιο/],[100,19.99,/εβδομαδιαίο/]]){
+   limits={dayLimitBalance,weekLimitBalance};
+   const before=await financialSnapshot(),blocked=await request(limitPath,limitBody);
+   assert.equal(blocked.status,409);
+   assert.equal(blocked.body.code,'NETLINK_LIMIT_INSUFFICIENT');
+   assert.match(blocked.body.error,message);
+   assert.deepEqual(await financialSnapshot(),before);
+   assert.equal(calls,0);
+  }
+  limits={dayLimitBalance:20,weekLimitBalance:20};
+  assert.deepEqual((await request(limitPath,limitBody)).body,{allowed:true});
   const snapshot=cards.flatMap(c=>c.items.map(i=>({productId:i.id,overrideReason:i.overrideReason}))).concat([{productId:'goods',quantity:2}]);
   assert.equal((await request(`/issuance-intents/${ids[0]}/issue`,{storeId:'store'})).status,409);assert.equal(calls,0);
   assert.equal((await request(`/issuance-checkouts/${checkoutId}/cash-received`,{storeId:'store',received:true,amount:27,requestIds:ids})).status,200);
