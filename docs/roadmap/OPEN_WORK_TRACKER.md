@@ -1,3 +1,11 @@
+## 2026-12-10 20:48 Europe/Athens — #4639 · Κεντρική διαχείριση IP καμερών · ASSIGNED /root
+
+Κλάδος `feat/4639-ip-camera-lab`. Απομονωμένο LAB για ανεξάρτητες IP κάμερες. Το #4418 διατηρεί το scope καταγραφικών και την ανάθεση VIDEO-HIKVISION-01. Κοινή είσοδος Συμβάντα/Προβολή βίντεο με παράθυρο −30/+60 δευτερολέπτων.
+
+Αναθέσεις: connector και ανακάλυψη, τοπική εγγραφή και δυνατότητες μοντέλου, πρόσβαση ιδιοκτήτη, διασύνδεση Audit, ειδοποιήσεις POS. /root συντονίζει και ελέγχει CI/LAB.
+
+🟠 Ο ιδιοκτήτης επιβεβαίωσε RTSP μέσω VLC. ⚪ Εκκρεμούν δοκιμές Connector, Windows και LAB. [Checkpoint](../../CHECKPOINTS/CHANGES/2026-12-10-ip-camera-lab-4639.md).
+
 ## 2026-12-07T19:23+02:00 — BackOffice · Φόρτωση κατηγοριών ειδών · ASSIGNED /root
 
 Πεδίο: η κοινή οθόνη κατηγοριών ειδών. Κλάδος υλοποίησης `fix/backoffice-item-categories-loading`. Καταστάσεις αρχικής φόρτωσης και αποτυχίας, επιβεβαίωση αποθήκευσης και χωριστή ενημέρωση όταν δεν ανανεωθεί η λίστα. Το BACKOFFICE-SESSION-01 διατηρεί τον ιδιοκτήτη του. LAB NOT TESTED. [Checkpoint](../../CHECKPOINTS/CHANGES/2026-12-07-backoffice-item-categories-loading.md).
