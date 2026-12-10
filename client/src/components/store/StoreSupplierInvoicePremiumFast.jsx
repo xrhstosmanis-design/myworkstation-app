@@ -218,6 +218,16 @@ export default function StoreSupplierInvoicePremiumFast({api,store,suppliers=[],
     let stage="DUPLICATE CHECK";
     let recordedPaymentId=null;
     try{
+      if(documentType==="CREDIT_NOTE"&&creditSelection.mode==="TURNOVER"){
+        stage="ΠΙΣΤΩΤΙΚΟ ΤΖΙΡΟΥ";
+        const result=await api(`/api/transactions/stores/${encodeURIComponent(store.id)}/supplier-turnover-credit`,{method:"POST",body:JSON.stringify({
+          supplierId,invoiceId:creditSelection.invoiceId,documentNumber:documentNumber.trim(),documentDate,
+          grossCents,netCents:creditSelection.netCents,
+          pages:pages.map(page=>({filename:(page.originalFile||page.file).name,dataUrl:page.originalDataUrl||page.dataUrl}))
+        })});
+        setMessage?.(`Πιστωτικό ${documentNumber.trim()} · Συμψηφίστηκαν ${result.appliedAmount.toFixed(2)} €. Υπόλοιπο πίστωσης ${result.remainingCredit.toFixed(2)} €.`);
+        onChanged?.();onCompleted?.();return;
+      }
       const directCredit=documentType==="CREDIT_NOTE"&&creditSelection?.mode!=="BALANCE";
       let attempt=null;
       if(directCredit){
@@ -333,7 +343,7 @@ export default function StoreSupplierInvoicePremiumFast({api,store,suppliers=[],
       <input inputMode="decimal" value={packagingOffsetInput} disabled={busy||reading} onChange={event=>setPackagingOffsetInput(event.target.value)} />
       {offsetText&&<small>{validOffset?`Καθαρή πληρωμή: ${paymentAmount.toFixed(2).replace(".",",")} €`:"Βάλε ποσό μικρότερο από τη συνολική αξία του τιμολογίου, με έως δύο δεκαδικά."}</small>}
     </label>}
-    <button className="pos-primary-action" disabled={!ready} onClick={submit}><Wallet/> {reading?"FAST AI ανάγνωση…":savingSupplier?"Καταχώριση προμηθευτή…":busy?"Καταχώριση…":documentType==="CREDIT_NOTE"?(creditSelection?.mode==="BALANCE"?"ΠΙΣΤΩΤΙΚΟ ΧΩΡΙΣ ΚΙΝΗΣΗ ΤΑΜΕΙΟΥ":"ΚΑΤΑΧΩΡΙΣΗ ΑΡΝΗΤΙΚΗΣ ΠΛΗΡΩΜΗΣ"):mode==="PAID"?"ΠΛΗΡΩΜΗ & ΕΠΙΣΤΡΟΦΗ ΣΤΟ POS":"ΚΑΤΑΧΩΡΙΣΗ ΜΕ ΠΙΣΤΩΣΗ"}</button>
+    <button className="pos-primary-action" disabled={!ready} onClick={submit}><Wallet/> {reading?"FAST AI ανάγνωση…":savingSupplier?"Καταχώριση προμηθευτή…":busy?"Καταχώριση…":documentType==="CREDIT_NOTE"?(creditSelection?.mode==="TURNOVER"?"ΚΑΤΑΧΩΡΙΣΗ ΠΙΣΤΩΤΙΚΟΥ ΤΖΙΡΟΥ":creditSelection?.mode==="BALANCE"?"ΠΙΣΤΩΤΙΚΟ ΧΩΡΙΣ ΚΙΝΗΣΗ ΤΑΜΕΙΟΥ":"ΚΑΤΑΧΩΡΙΣΗ ΑΡΝΗΤΙΚΗΣ ΠΛΗΡΩΜΗΣ"):mode==="PAID"?"ΠΛΗΡΩΜΗ & ΕΠΙΣΤΡΟΦΗ ΣΤΟ POS":"ΚΑΤΑΧΩΡΙΣΗ ΜΕ ΠΙΣΤΩΣΗ"}</button>
     </div>
   </div>;
 }

@@ -82,6 +82,8 @@ export async function applySupplierCreditCash(db,scope,input){
    if(!saved[0]||saved[0].reversedAt||doc.paymentTransactionId!==saved[0].id||cents(saved[0].amount)!==-cents(doc.totalGross)||doc.documentNumber!==previous[0].details.creditDocumentNumber)fail(409,'Η προηγούμενη κίνηση χρειάζεται έλεγχο. Δεν επαναδημιουργείται.');
    return {...previous[0].details.result,duplicate:true};
   }
+  const turnover=await tx.$queryRaw`SELECT 1 FROM "SupplierTurnoverCreditAllocation" WHERE "companyId"=${scope.companyId} AND "creditDocumentId"=${doc.id}`;
+  if(turnover.length)fail(409,'Το πιστωτικό έχει ήδη συμψηφιστεί με τιμολόγιο.');
   if(doc.paymentTransactionId||doc.settlementMode==='PAID')fail(409,'Το πιστωτικό έχει ήδη συνδεδεμένη κίνηση.');
   if(doc.version!==body.expectedCreditVersion||cents(doc.totalGross)!==cents(body.expectedCreditAmount)||new Date(doc.updatedAt).toISOString()!==body.expectedCreditUpdatedAt)fail(409,'Το πιστωτικό άλλαξε. Κάνε ανανέωση πριν από την καταχώριση.');
   const supplier=(await tx.$queryRaw`SELECT "id","name","taxId" FROM "Supplier" WHERE "id"=${body.supplierId} AND "companyId"=${scope.companyId} AND "active"=true FOR SHARE`)[0];

@@ -85,7 +85,8 @@ export async function allocateSupplierAdvance(db,scope,input){
   if(available!==cents(body.expectedAvailable)||requested>available)fail(409,'Το διαθέσιμο έναντι άλλαξε ή δεν επαρκεί. Ανανέωσε.');
   for(const a of body.allocations){
    const reserved=await tx.$queryRaw`SELECT COALESCE(SUM(a."amount"),0) AS amount FROM "SupplierPaymentAllocation" a JOIN "SupplierPaymentSettlement" ss ON ss."id"=a."settlementId" AND ss."companyId"=a."companyId" JOIN "StoreTransaction" t ON t."id"=ss."transactionId" AND t."companyId"=ss."companyId" WHERE a."companyId"=${scope.companyId} AND a."purchaseDocumentId"=${a.purchaseDocumentId} AND ss."status"<>'CANCELLED' AND t."reversedAt" IS NULL`;
-   if(cents(a.amount)>cents(documents.find(d=>d.id===a.purchaseDocumentId).totalGross)-cents(reserved[0].amount))fail(409,'Η κατανομή υπερβαίνει το διαθέσιμο υπόλοιπο τιμολογίου.');
+   const credited=await tx.$queryRaw`SELECT COALESCE(SUM("amount"),0) AS amount FROM "SupplierTurnoverCreditAllocation" WHERE "companyId"=${scope.companyId} AND "purchaseDocumentId"=${a.purchaseDocumentId}`;
+   if(cents(a.amount)>cents(documents.find(d=>d.id===a.purchaseDocumentId).totalGross)-cents(reserved[0].amount)-cents(credited[0].amount))fail(409,'Η κατανομή υπερβαίνει το διαθέσιμο υπόλοιπο τιμολογίου.');
    await tx.$executeRaw`INSERT INTO "SupplierPaymentAllocation" ("id","companyId","settlementId","purchaseDocumentId","amount") VALUES (${crypto.randomUUID()},${scope.companyId},${settlement.id},${a.purchaseDocumentId},${a.amount}) ON CONFLICT ("settlementId","purchaseDocumentId") DO UPDATE SET "amount"="SupplierPaymentAllocation"."amount"+EXCLUDED."amount"`;
   }
   const result={ok:true,settlementId:settlement.id,allocatedAmount:requested/100,advanceAmount:(available-requested)/100,cashDelta:0};
