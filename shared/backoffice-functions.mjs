@@ -14,6 +14,7 @@ import {storeReportNames,storeReportLabels} from './backoffice-staff-reports.mjs
 // STORE rights cannot authorize COMPANY operations. Existing persisted rights
 // stay unchanged; adding a catalogue entry never grants access automatically.
 export const backofficeFunctionCatalogue=Object.freeze([
+ {key:'central-reports',label:'Κεντρικές αναφορές',scope:'STORE',actions:['read']},
  {key:'supplier-returns',label:'Επιστροφές προμηθευτή / Δ.Α. και αντικατάσταση καταστήματος',scope:'STORE',actions:['manage']},
  {key:'financial-slow-stock',label:slowStockLabel,scope:'STORE',actions:['read','email']},
  {key:negativeMarginCapability.slice(0,-5),label:negativeMarginLabel+' · Οικονομικές αναφορές καταστήματος',scope:'STORE',actions:['read']},
