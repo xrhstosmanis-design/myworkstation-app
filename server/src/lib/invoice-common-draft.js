@@ -516,7 +516,7 @@ export async function assertNoUnresolvedInbound(tx,identity){
 }
 // Covers the race where myDATA created its shell after POS's initial precheck.
 // Payment validation has already run in the POS route; this binds stored pages.
-export async function reuseInboundDraftForPosJob(tx,identity,{jobId,paymentTransactionId=null}){
+export async function reuseInboundDraftForPosJob(tx,identity,{jobId,paymentTransactionId=null,additionalPageJobIds=null}){
  if(!await inboundTableExists(tx))return null;
  await assertNoUnresolvedInbound(tx,identity);
  const numeric=invoiceNumberParts(identity.documentNumber).number;
@@ -536,16 +536,20 @@ export async function reuseInboundDraftForPosJob(tx,identity,{jobId,paymentTrans
  if(row.resultJson?.mydataPosReceipt?.receivedAt)throw error("Το τιμολόγιο έχει ήδη παραληφθεί από POS· δεν συνδέεται δεύτερη υποβολή.");
  const jobs=await tx.$queryRaw`SELECT "id","resultJson","attachmentId" FROM "AiReaderJob" WHERE "id"=${jobId} AND "companyId"=${identity.companyId} AND "storeId"=${identity.storeId} LIMIT 1`;
  if(!jobs[0])throw error("Δεν βρέθηκε η αποθηκευμένη παραλαβή POS.");
- const ids=[...new Set([jobId,...(jobs[0].resultJson?.posHandoff?.pageJobIds||[])])];
+ const ids=[...new Set([jobId,...(additionalPageJobIds??jobs[0].resultJson?.posHandoff?.pageJobIds??[])])];
  if(ids.length>5)throw error("Περισσότερες από πέντε σελίδες POS απαιτούν έλεγχο.");
  const pages=await tx.$queryRaw`SELECT j."id",j."attachmentId",j."purchaseDocumentId",a."mimeType" FROM "AiReaderJob" j
   JOIN "DocumentAttachment" a ON a."id"=j."attachmentId" AND a."companyId"=j."companyId" AND a."storeId"=j."storeId"
   WHERE j."companyId"=${identity.companyId} AND j."storeId"=${identity.storeId} AND j."id"=ANY(${ids}::text[]) ORDER BY j."id"`;
  if(pages.length!==ids.length||pages.some(p=>p.purchaseDocumentId&&p.purchaseDocumentId!==row.documentId))throw error("Οι φωτογραφίες ανήκουν σε διαφορετικό πρόχειρο.");
+ const orderedPages=additionalPageJobIds?ids.map(id=>pages.find(page=>page.id===id)):pages;
  const handoff=jobs[0].resultJson?.posHandoff;
  const paymentSourceJobId=paymentTransactionId&&handoff?.paymentTransactionId===paymentTransactionId&&String(handoff.pageIndex??0)==='0'?jobId:null;
- const receipt={attachmentIds:[...new Set(pages.map(p=>p.attachmentId))],paymentTransactionId,receivedAt:new Date().toISOString(),requiresHumanReceiptReview:true,...(paymentSourceJobId?{paymentSourceJobId}:{})};
+ const receipt={attachmentIds:[...new Set(orderedPages.map(p=>p.attachmentId))],paymentTransactionId,receivedAt:new Date().toISOString(),requiresHumanReceiptReview:true,...(paymentSourceJobId?{paymentSourceJobId}:{})};
  const commonDraft={completed:true,documentId:row.documentId,orderId:row.orderId,inboxId:row.inboxId,mark:row.mark,paymentTransactionId,requiresPaymentReview:false};
+ if(additionalPageJobIds)for(const page of orderedPages)await tx.$executeRaw`UPDATE "AiReaderJob"
+  SET "status"=${page.id===jobId?"AWAITING_APPROVAL":"MERGED_PAGE"},"updatedAt"=NOW()
+  WHERE "id"=${page.id} AND "companyId"=${identity.companyId} AND "storeId"=${identity.storeId}`;
  for(const page of pages)await tx.$executeRaw`UPDATE "AiReaderJob" SET "purchaseDocumentId"=${row.documentId},"resultJson"=COALESCE("resultJson",'{}'::jsonb)||${JSON.stringify(page.id===paymentSourceJobId?{commonDraft}:{})}::jsonb,"updatedAt"=NOW() WHERE "id"=${page.id} AND "companyId"=${identity.companyId} AND "storeId"=${identity.storeId}`;
  await tx.$executeRaw`UPDATE "AiReaderJob" SET "resultJson"=COALESCE("resultJson",'{}'::jsonb)||${JSON.stringify({mydataPosReceipt:receipt})}::jsonb,"updatedAt"=NOW() WHERE "id"=${row.originalJobId} AND "companyId"=${identity.companyId} AND "storeId"=${identity.storeId}`;
  await tx.$executeRaw`UPDATE "PurchaseDocument" SET "paymentTransactionId"=COALESCE("paymentTransactionId",${paymentTransactionId}),"settlementMode"=CASE WHEN ${Boolean(paymentTransactionId)} THEN 'PAID' ELSE "settlementMode" END,"updatedAt"=NOW() WHERE "id"=${row.documentId} AND "companyId"=${identity.companyId} AND "storeId"=${identity.storeId}`;

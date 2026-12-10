@@ -312,12 +312,18 @@ router.put("/ai-reader/jobs/:jobId/product-lines",requireCompanyModule("AI_READE
 router.post("/ai-reader/jobs/:jobId/pos-intake",requireCompanyModule("AI_READER"),requireCompanyModule("INVENTORY"),async(req,res,next)=>{
   let stage="validation";
   try{
-    const body=z.object({documentType:z.enum(["INVOICE","CREDIT_NOTE"]).default("INVOICE"),supplierId:z.string().min(1),documentNumber:z.string().trim().min(1).max(80),documentDate:z.coerce.date().optional().nullable(),totalGross:z.coerce.number().positive().max(999999999),settlementMode:z.enum(["PAID","CREDIT"]),paymentTransactionId:z.string().trim().min(1).max(180).optional().nullable(),note:z.string().trim().max(500).optional().nullable(),reconciliationRequired:z.boolean().optional().default(false),reconciliationDifference:z.coerce.number().min(0).optional().default(0),additionalPageJobIds:z.array(z.string().min(1)).max(4).optional().default([]),replaceExistingDraft:z.boolean().optional().default(false)}).parse(req.body||{});
+    const body=z.object({documentType:z.enum(["INVOICE","CREDIT_NOTE"]).default("INVOICE"),supplierId:z.string().min(1),documentNumber:z.string().trim().min(1).max(80),documentDate:z.coerce.date().optional().nullable(),totalGross:z.coerce.number().positive().max(999999999),settlementMode:z.enum(["PAID","CREDIT"]),paymentTransactionId:z.string().trim().min(1).max(180).optional().nullable(),note:z.string().trim().max(500).optional().nullable(),reconciliationRequired:z.boolean().optional().default(false),reconciliationDifference:z.coerce.number().min(0).optional().default(0),additionalPageJobIds:z.array(z.string().min(1)).max(4).optional().default([]),replaceExistingDraft:z.boolean().optional().default(false),backofficeStoreId:z.string().trim().min(1).max(200).optional()}).parse(req.body||{});
     if(body.documentType==="CREDIT_NOTE"&&(body.settlementMode!=="CREDIT"||body.paymentTransactionId))return res.status(400).json({error:"Το πιστωτικό συμψηφίζεται χωρίς πληρωμή POS."});
+    const backoffice=Boolean(body.backofficeStoreId);
+    if(backoffice&&(!["OWNER","SUPER_ADMIN","ADMIN","MANAGER"].includes(req.user.role)||req.user.tokenType==="STORE_OPERATOR"||req.user.staffAccess===true))
+      return res.status(403).json({error:"Απαιτείται εξουσιοδοτημένο BackOffice."});
+    if(backoffice&&(!body.documentDate||body.settlementMode!=="CREDIT"||body.paymentTransactionId||body.replaceExistingDraft))
+      return res.status(400).json({error:"Επιβεβαίωσε ημερομηνία τιμολογίου και δημιουργία πρόχειρου χωρίς πληρωμή."});
     stage="load-ai-job";
     const jobs=await prisma.$queryRaw`SELECT "id","storeId","attachmentId","status","purchaseDocumentId","resultJson" FROM "AiReaderJob" WHERE "id"=${req.params.jobId} AND "companyId"=${req.user.companyId} LIMIT 1`;
     const job=jobs[0];
     if(!job)return res.status(404).json({error:"Δεν βρέθηκε η ανάγνωση του τιμολογίου."});
+    if(backoffice&&job.storeId!==body.backofficeStoreId)return res.status(403).json({error:"Η ανάγνωση ανήκει σε άλλο κατάστημα."});
     if(job.resultJson?.posHandoff?.documentType&&job.resultJson.posHandoff.documentType!==body.documentType||job.resultJson?.documentType==="CREDIT_NOTE"&&body.documentType!=="CREDIT_NOTE")return res.status(409).json({error:"Το είδος παραστατικού δεν συμφωνεί με την αρχική ανάγνωση. Το πρόχειρο διατηρήθηκε χωρίς οικονομική κίνηση."});
     const replacementAuthorized=body.replaceExistingDraft===true&&job.purchaseDocumentId&&job.resultJson?.posReprocess?.mode==="RECONCILIATION_REREAD";
     if(!replacementAuthorized&&((job.purchaseDocumentId&&!["POS_DRAFT_READY","POS_PROCESSING","POS_FAILED","AI_COMPLETE"].includes(job.status))||["AWAITING_APPROVAL","CONFIRMED"].includes(job.status)))return res.status(409).json({error:"Το τιμολόγιο έχει ήδη σταλεί στις Παραγγελίες & Αγορές."});
@@ -345,6 +351,7 @@ router.post("/ai-reader/jobs/:jobId/pos-intake",requireCompanyModule("AI_READER"
     }
     if(exactLearning)lines=exactLearning.lines;
     const invoiceReference=norm(body.documentNumber),supplierTaxId=String(supplier[0].taxId||"").replace(/\D/g,"");
+    if(backoffice&&!/^\d{9}$/.test(supplierTaxId))return res.status(409).json({error:"Επιβεβαίωσε το ΑΦΜ του προμηθευτή πριν από τον έλεγχο myDATA."});
     const invoiceSupplierKey=supplierTaxId?`VAT:${supplierTaxId}`:`ID:${body.supplierId}`;
     const invoicePaymentKey=`${req.user.companyId}:${invoiceSupplierKey}:${invoiceReference}`;
     const invoicePaymentChecksum=crypto.createHash("sha256").update(`supplier-invoice:${invoicePaymentKey}`).digest("hex");
@@ -375,6 +382,14 @@ router.post("/ai-reader/jobs/:jobId/pos-intake",requireCompanyModule("AI_READER"
       // already linked to the same shell; a link to any other document remains
       // a hard conflict.
       if(additionalPageJobs.length!==pageJobIds.length||additionalPageJobs.some(pageJob=>pageJob.storeId!==job.storeId||(!lockedReplacement&&pageJob.purchaseDocumentId)||(lockedReplacement&&pageJob.purchaseDocumentId&&pageJob.purchaseDocumentId!==skeletonDocumentId)||!pageJob.attachmentId)){const error=new Error("Δεν επιβεβαιώθηκαν όλες οι πρόσθετες σελίδες του τιμολογίου. Δεν έγινε καταχώριση.");error.status=409;throw error;}
+      if(backoffice&&!skeletonDocumentId){
+        const identity={companyId:req.user.companyId,storeId:job.storeId,supplierId:body.supplierId,supplierTaxId,
+          documentNumber:body.documentNumber,documentDate:body.documentDate,totalGross:body.totalGross,documentType:body.documentType};
+        const existing=await reuseInboundDraftForPosJob(tx,identity,{jobId:job.id,additionalPageJobIds:pageJobIds});
+        if(existing)return existing;
+        const inbound=await findUnlinkedMyDataOriginal(tx,identity);
+        if(inbound)throw Object.assign(new Error("Το τιμολόγιο υπάρχει στη θυρίδα myDATA. Ετοίμασε το πρόχειρο από τη θυρίδα πριν συνδέσεις τις φωτογραφίες."),{status:409});
+      }
       const duplicate=await duplicateInvoice(tx,{companyId:req.user.companyId,supplierId:body.supplierId,documentNumber:body.documentNumber,storeId:job.storeId,supplierTaxId:supplier[0].taxId,documentDate:body.documentDate,documentType:body.documentType,totalGross:body.totalGross,excludeDocumentId:skeletonDocumentId});
       if(duplicate&&duplicate.id!==skeletonDocumentId){const error=new Error(duplicate.reviewRequired?"Υπάρχει πιθανό ίδιο τιμολόγιο με διαφορετική γραφή αριθμού ή σειράς. Έλεγξε τα πρωτότυπα πριν συνεχίσεις. Δεν δημιουργήθηκε δεύτερη εγγραφή.":`Το τιμολόγιο ${body.documentNumber} υπάρχει ήδη (${duplicate.status}). Δεν δημιουργήθηκε δεύτερη εγγραφή.`);error.status=409;error.code=duplicate.reviewRequired?"INVOICE_DUPLICATE_REVIEW_REQUIRED":"DUPLICATE_INVOICE";throw error;}
       let shift=null,existingPayment=null;
@@ -493,6 +508,7 @@ router.post("/ai-reader/jobs/:jobId/pos-intake",requireCompanyModule("AI_READER"
       }
       return {documentId,orderId,paymentTransactionId,inboxId,inboxIds,lineCount:matched.length,unresolved:matched.filter(l=>!l.product).length,pageCount:archiveJobs.length};
     });
+    if(result.myDataMatched)return res.json({ok:true,id:result.documentId,purchaseOrderId:result.orderId,status:"DRAFT",reused:true,myDataMatched:true,stockUpdated:false});
     res.status(201).json({ok:true,id:result.documentId,purchaseOrderId:result.orderId,inboxId:result.inboxId,inboxIds:result.inboxIds,pageCount:result.pageCount,archived:Boolean(result.inboxId),status:"DRAFT",settlementMode:body.settlementMode,paymentRecorded:Boolean(result.paymentTransactionId),paymentTransactionId:result.paymentTransactionId,reconciliationRequired:body.reconciliationRequired,reconciliationDifference:body.reconciliationDifference,subtractFromShift:body.settlementMode==="PAID",stockUpdated:false,awaitingApproval:true,lineCount:result.lineCount,unresolvedLines:result.unresolved,v244:true,message:`Το τιμολόγιο πέρασε με ${result.lineCount} πραγματικές γραμμές V2.4.4 από ${result.pageCount} ${result.pageCount===1?"σελίδα":"σελίδες"} και μετά αρχειοθετήθηκε στη Θυρίδα. ${result.unresolved} χρειάζονται αντιστοίχιση. Η αποθήκη δεν ενημερώθηκε.`});
   }catch(error){
     console.error("V2.4.4 invoice intake failed",{jobId:req.params.jobId,stage,message:error?.message||String(error),code:error?.code||null,metaCode:error?.meta?.code||null});

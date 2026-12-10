@@ -69,6 +69,30 @@ test('native POS-first reuses its padded-number draft; myDATA-first race binds s
  }finally{await f.close()}}
 });
 
+test("native BackOffice photo batch keeps the myDATA draft, lines and original PDF", {skip:!isolatedInvoiceDb()},async()=>{
+ const f=await invoiceDbFixture();
+ try{
+  await f.seed({pos:false,mydata:true,payment:false,mydataLines:1});
+  await f.db.$executeRaw`INSERT INTO "DocumentAttachment"("id","companyId","storeId","filename","mimeType","contentData")
+   VALUES ('photo2','c','s','second.jpg','image/jpeg','data:image/jpeg;base64,Uk9X')`;
+  await f.db.$executeRaw`INSERT INTO "AiReaderJob"("id","companyId","storeId","attachmentId","createdAt","resultJson")
+   VALUES ('a-second','c','s','photo2',NOW(),'{}')`;
+  const identity={companyId:"c",storeId:"s",supplierTaxId:"099999999",documentNumber:"21-ΤΔΑ 006836",documentDate:"2026-10-12",totalGross:3.39,documentType:"INVOICE"};
+  const reuse=()=>f.db.$transaction(async tx=>{
+   await common.lockInvoiceStore(tx,"c","s");
+   return common.reuseInboundDraftForPosJob(tx,identity,{jobId:"j-pos",additionalPageJobIds:["a-second"]});
+  });
+  assert.equal((await reuse()).orderId,"mydata");
+  const source=await loadInvoiceAssistantSource(f.db,"c","mydata");
+  assert.deepEqual(source.pages.map(page=>page.filename),["POS.jpg","second.jpg"]);
+  const original=await loadInvoiceAssistantSource(f.db,"c","mydata",{inboxId:"inbox",storeId:"s"});
+  assert.equal(original.pages[0].filename,"original.pdf");
+  assert.equal((await f.db.$queryRaw`SELECT COUNT(*)::int AS count FROM "PurchaseOrder"`)[0].count,1);
+  assert.equal((await f.db.$queryRaw`SELECT COUNT(*)::int AS count FROM "PurchaseOrderLine" WHERE "orderId"='mydata'`)[0].count,1);
+  await assert.rejects(reuse,/δεύτερη υποβολή/);
+ }finally{await f.close()}
+});
+
 test('native original acquisition returns and reopens the registered canonical order after absorbing an exact POS draft', {skip:!isolatedInvoiceDb()},async()=>{
  const f=await invoiceDbFixture();try{
   await f.seed({payment:false,mydataLines:1});
