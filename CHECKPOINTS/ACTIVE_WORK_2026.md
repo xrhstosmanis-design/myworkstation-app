@@ -1,3 +1,7 @@
+## 10/12/2026 — Ανάλυση και εκτύπωση κεντρικών πωλήσεων ειδών
+
+Συνέχεια #4631 · /root · `codex/central-sales-breakdown`. [Καταγραφή](CHANGES/2026-12-10-central-sales-breakdown.md).
+
 
 ## 10/12/2026 — Λυκόβρυση · Καφές Daily Bite
 
