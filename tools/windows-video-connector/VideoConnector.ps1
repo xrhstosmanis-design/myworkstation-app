@@ -50,11 +50,82 @@ function Upload-Artifact([object]$Command,[string]$Path,[string]$Kind,[string]$M
 }
 function Complete-Command([object]$Command,[hashtable]$Result){Invoke-Backend ("/api/cloud/v1/device/video/commands/{0}/complete" -f $Command.id) @{result=$Result}|Out-Null}
 function Fail-Command([object]$Command,[string]$Code){try{$safeCode=[string]$Code;if([string]::IsNullOrWhiteSpace($safeCode)){$safeCode="COMMAND_FAILED"};if($safeCode.Length -gt 120){$safeCode=$safeCode.Substring(0,120)};Invoke-Backend ("/api/cloud/v1/device/video/commands/{0}/fail" -f $Command.id) @{errorCode=$safeCode}|Out-Null}catch{Write-SafeLog "COMMAND failure report deferred"}}
+# Opt-in on a dedicated LAB connector. Limit ffmpeg.exe outbound traffic to
+# the approved camera: the RTSP demuxer can follow server redirects.
+function Save-LabRtspSnapshot([object]$Settings,[string]$Path) {
+  $cameraIp=[string]$Settings.cameraIp
+  $ip=$null
+  if(![Net.IPAddress]::TryParse($cameraIp,[ref]$ip) -or
+      $ip.AddressFamily -ne [Net.Sockets.AddressFamily]::InterNetwork -or
+      $ip.ToString() -cne $cameraIp) {
+    throw "LAB_RTSP_INVALID_IPV4"
+  }
+  $octets=$ip.GetAddressBytes()
+  if(!($octets[0] -eq 10 -or
+      ($octets[0] -eq 172 -and $octets[1] -ge 16 -and $octets[1] -le 31) -or
+      ($octets[0] -eq 192 -and $octets[1] -eq 168))) {
+    throw "LAB_RTSP_PRIVATE_IPV4_REQUIRED"
+  }
+  if(!$script:Config.ffmpegPath -or !(Test-Path -LiteralPath $script:Config.ffmpegPath -PathType Leaf)) {
+    throw "FFMPEG_REQUIRED_FOR_BROWSER_PREVIEW"
+  }
+
+  $endpoint="rtsp://${cameraIp}:554/"
+  $arguments=@("-y","-nostdin","-hide_banner","-loglevel","error",
+    "-protocol_whitelist","tcp","-rtsp_transport","tcp","-allowed_media_types","video",
+    "-i",$endpoint,"-map","0:v:0","-frames:v","1","-vf","scale=320:180",
+    "-threads","1","-c:v","mjpeg","-f","image2","-update","1",('"{0}"' -f $Path))
+  $ffmpeg=Start-Process -FilePath $script:Config.ffmpegPath -ArgumentList $arguments -PassThru -WindowStyle Hidden
+  try {
+    if(!$ffmpeg.WaitForExit(8000)) {
+      $ffmpeg.Kill()
+      [void]$ffmpeg.WaitForExit(2000)
+      throw "LAB_RTSP_FRAME_TIMEOUT"
+    }
+    if($ffmpeg.ExitCode -ne 0 -or !(Test-Path -LiteralPath $Path -PathType Leaf)) {
+      throw "LAB_RTSP_FRAME_UNAVAILABLE"
+    }
+    $size=(Get-Item -LiteralPath $Path).Length
+    if($size -lt 4 -or $size -gt 128KB) {
+      throw "LAB_RTSP_INVALID_JPEG"
+    }
+    $bytes=[IO.File]::ReadAllBytes($Path)
+    if($bytes[0] -ne 255 -or $bytes[1] -ne 216 -or
+        $bytes[$size-2] -ne 255 -or $bytes[$size-1] -ne 217) {
+      throw "LAB_RTSP_INVALID_JPEG"
+    }
+  } finally {
+    $ffmpeg.Dispose()
+  }
+}
 function Invoke-Command([object]$Command){
   try{
     if($Command.commandType -eq "HEALTH"){$state=Get-NvrState;Complete-Command $Command @{nvrOnline=$true;latencyMs=$state.latencyMs;deviceInfo=$state.deviceInfo};return}
     $channel=Get-Channel $Command
-    if($Command.commandType -eq "SNAPSHOT"){$path=Join-Path $TempPath ($Command.id+".jpg");[IO.File]::WriteAllBytes($path,(Get-SnapshotBytes $channel));Upload-Artifact $Command $path "SNAPSHOT" "image/jpeg";Remove-Item -LiteralPath $path -Force;return}
+    if($Command.commandType -eq "SNAPSHOT"){
+      $labSnapshot=$script:Config.labRtspSnapshot
+      if($null -ne $labSnapshot -and
+          $labSnapshot.cameraKey -and $Command.cameraKey -ceq $labSnapshot.cameraKey) {
+        $apiUri=[uri]$script:Config.apiBase
+        if($apiUri.Scheme -ne "https" -or $apiUri.Host -eq "myworkstation-app.onrender.com" -or
+            $apiUri.GetLeftPart([UriPartial]::Authority) -cne $labSnapshot.apiOrigin) {
+          throw "LAB_RTSP_BACKEND_NOT_APPROVED"
+        }
+        $path=Join-Path $TempPath (([Guid]::NewGuid().ToString("N"))+".jpg")
+        try {
+          Save-LabRtspSnapshot $labSnapshot $path
+          Upload-Artifact $Command $path "SNAPSHOT" "image/jpeg"
+        } finally {
+          Remove-Item -LiteralPath $path -Force -ErrorAction SilentlyContinue
+        }
+        return
+      }
+      $path=Join-Path $TempPath ($Command.id+".jpg")
+      [IO.File]::WriteAllBytes($path,(Get-SnapshotBytes $channel))
+      Upload-Artifact $Command $path "SNAPSHOT" "image/jpeg"
+      Remove-Item -LiteralPath $path -Force
+      return
+    }
     if($Command.commandType -eq "CLIP"){
       try{$athens=[TimeZoneInfo]::FindSystemTimeZoneById("GTB Standard Time")}catch{$athens=[TimeZoneInfo]::Local}
       $start=[TimeZoneInfo]::ConvertTime([DateTimeOffset]::Parse($Command.payload.startAt),$athens).ToString("yyyy-MM-dd HH:mm:ss")
