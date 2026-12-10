@@ -12626,6 +12626,8 @@ Claim codex/pos-catalog-perf-20261008/08Oct11:23:48Z/PR1876/maince4db388 preserv
 
 ### 08 — Netlink / TORA
 
+**Ανάληψη 10/12/2026, /root, feat/netlink-pre-payment-limits — NOT TESTED.** Έλεγχος του ημερήσιου και εβδομαδιαίου διαθέσιμου υπολοίπου του επιλεγμένου σταθμού Netlink πριν από νέα πληρωμή στο POS. Ποσά σε ευρώ, όπως επιβεβαίωσε ο ιδιοκτήτης. Checkpoint: `CHECKPOINTS/CHANGES/2026-12-10-netlink-pre-payment-limits-claim.md`.
+
 **Κατάσταση:** BLOCKED EXTERNAL
 
 **Υπόλοιπο / όρια PASS:** Παραγωγική πιστοποίηση παρόχου και τελική αποδοχή.
