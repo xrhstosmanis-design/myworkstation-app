@@ -31,10 +31,15 @@ export function useNetlinkPaidCheckout({api,storeId,operatorId,storeName,getChec
    const groups=new Set(items.filter(row=>ids.includes(row.netlinkIntentId)).map(row=>row.netlinkCheckoutId));
    if(groups.size!==1||!groups.has(clientTransactionId))throw Error('Οι κάρτες δεν συμφωνούν με την τρέχουσα συναλλαγή.');
    if(!['CASH','CARD'].includes(method))throw Error('Το καλάθι με κάρτες Netlink πληρώνεται με μετρητά ή κάρτα.');
+   const valid=current();
+   const checkoutPath=`/api/netlink/issuance-checkouts/${encodeURIComponent(clientTransactionId)}`;
+   const result=await api(`${checkoutPath}/check-limits`,{method:'POST',body:JSON.stringify({storeId,requestIds:ids})});
+   if(!valid())return false;
+   if(result?.allowed!==true)throw Error('Δεν επιβεβαιώθηκαν τα διαθέσιμα όρια Netlink.');
    if(method==='CASH'){
     if(!window.confirm(`Εισέπραξες το συνολικό ποσό ${Number(total).toLocaleString('el-GR',{style:'currency',currency:'EUR'})} για όλα τα προϊόντα, τις κάρτες και τις παροχές;`))return false;
-    await api(`/api/netlink/issuance-checkouts/${encodeURIComponent(clientTransactionId)}/cash-received`,{method:'POST',body:JSON.stringify({storeId,received:true,amount:Number(total),requestIds:ids})});
-   }return true;
+    await api(`${checkoutPath}/cash-received`,{method:'POST',body:JSON.stringify({storeId,received:true,amount:Number(total),requestIds:ids})});
+   }return valid();
   },
   complete,
   async issueVodafoneReplacement(originalId){

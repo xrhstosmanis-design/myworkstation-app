@@ -38,6 +38,7 @@ async function parseResponse(response){
 }
 
 export class NetlinkMockClient{
+  async limits(){return {data:{dayLimitBalance:1000,weekLimitBalance:5000}}}
   async menu(){return {groups:[{id:"mock-mobile",name:"TEST NETLINK",products:[{id:"MOCK-10",name:"Mock κάρτα 10€",amount:10,flow:"execute"},{id:"MOCK-20",name:"Mock κάρτα 20€",amount:20,flow:"prepare"}]}]}}
   async prepare(productId,{requestId,payload}){const amount=Number(payload?.amount??(String(productId).includes("20")?20:10));return {data:{requestId,reference:`PREP-${requestId}`,amount,prepared:true}}}
   async execute(productId,{requestId,payload}){const amount=Number(payload?.amount??(String(productId).includes("20")?20:10));return {data:{requestId,transactionId:`MOCK-TX-${requestId}`,reference:`MOCK-REF-${requestId}`,amount,pin:`TEST-${String(requestId).slice(0,8).toUpperCase()}`,lines:["TEST NETLINK","ΜΗ ΠΡΑΓΜΑΤΙΚΗ ΚΑΡΤΑ"]}}}
@@ -62,6 +63,7 @@ export class NetlinkClient{
   async token(){if(!this.accessToken)return (await this.obtainToken()).access_token;if(Date.now()>=this.expiresAt-30000)return (await this.refreshAccessToken()).access_token;return this.accessToken}
   async request(path,{method="GET",body,requestId}={}){assertCustomerDemoOutboundAllowed(this.tenant);let token=await this.token();const call=()=>fetch(`${this.apiBase}${path}`,{method,...(method==="GET"?{redirect:"error",signal:AbortSignal.timeout(15000)}:{}),headers:{Authorization:`Bearer ${token}`,Accept:"application/json",...(body!==undefined?{"Content-Type":"application/json"}:{}),...(requestId?{"X-Request-Id":requestId}:{}),...(this.stationId?{"X-Station-Id":this.stationId}:{})},body:body!==undefined?JSON.stringify(body):undefined});let response=await call();if(response.status===401&&method==="GET"){token=(await this.refreshAccessToken()).access_token;response=await call()}return parseResponse(response)}
   menu(){return this.request("/menu")}
+  limits(){return this.request("/client/limits")}
   prepare(productId,{requestId,payload}){return this.request(`/${encodeURIComponent(productId)}/prepare`,{method:"POST",requestId,body:{...(payload||{})}})}
   execute(productId,{requestId,payload}){return this.request(`/${encodeURIComponent(productId)}/execute`,{method:"POST",requestId,body:{requestId,payload:payload||{}}})}
 }
@@ -74,7 +76,7 @@ export function createScopedNetlinkClient(tenant,{connections=netlinkConnectionS
     const store=await connections(),config=await store.credentials(scope);
     return provider(config)[method](...args);
   };
-  return Object.fromEntries(["menu","prepare","execute"].map(method=>[method,(...args)=>run(method,args)]));
+  return Object.fromEntries(["menu","limits","prepare","execute"].map(method=>[method,(...args)=>run(method,args)]));
 }
 export function netlinkClient(tenant){
   assertCustomerDemoOutboundAllowed(tenant);
