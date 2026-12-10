@@ -1,3 +1,7 @@
+## 10/12/2026 — #4639 · Κεντρική διαχείριση IP καμερών · ASSIGNED /root
+
+`feat/4639-ip-camera-lab` · [Ανάληψη](CHANGES/2026-12-10-ip-camera-lab-4639.md).
+
 ## 10/12/2026 — POS · Πιστωτικό τζίρου και συμψηφισμός
 
 ## 10/12/2026 - Netlink pre-payment limits
