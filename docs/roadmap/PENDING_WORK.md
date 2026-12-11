@@ -1,3 +1,7 @@
+## 11/12/2026 — TICKETS-ACHARNON-01 · ASSIGNED /root
+
+Owner /root, branch `feat/acharnon-ticket-balance`, issue #4649. Explicit owner instruction: proceed through connected GitHub like other pages. Scope: selected-store ticket opening balance, linked prepaid top-ups, print quantities and existing completed sales, with separate machine and printed balances. No new fiscal/payment/stock engine. Existing payment is linked once; cash is handled by the existing payment flow. Claim precedes code. Current state: implementation NOT TESTED; observed Acharnon 11/12 active-shift sample 4 tickets / 4.80 EUR is read-only evidence only. Preserve all other owners. [Checkpoint](../../CHECKPOINTS/CHANGES/2026-12-11-acharnon-ticket-balance.md).
+
 ## 06/12/2026 — TABLE_SERVICE · QR καταστήματος · ASSIGNED /root
 
 Κλάδος υλοποίησης: `fix/table-service-qr`. Ρητή έγκριση Χρήστου για QR που ανοίγει το Store Mode του επιλεγμένου καταστήματος. Η είσοδος με προσωπικό PIN, τα δικαιώματα, η αποστολή γύρου και η εξόφληση στο POS χρησιμοποιούν την υπάρχουσα ροή. QR: NOT TESTED. Καμία αλλαγή σε υφιστάμενη ανάθεση ή αποδοχή του TABLE_SERVICE. [Πεδίο και έλεγχος](../../CHECKPOINTS/CHANGES/2026-12-06-table-service-store-qr-claim.md).
