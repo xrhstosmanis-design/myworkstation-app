@@ -1,6 +1,6 @@
 ## 11/12/2026 — TICKETS-ACHARNON-01 · implementation / AWAITING CI AND LAB
 
-Same retained owner /root, `feat/acharnon-ticket-balance`, #4649; published claim #4650. Selected-store ticket opening inventory, linked existing prepaid supplier payments, printing, existing POS sales and append-only correction/reversal are implemented. 47 focused checks and isolated embedded-PostgreSQL SQL contract passed; full CI, exact deploy, measured existing LAB acceptance, lifecycle table classification for fresh/reset and activation PDF remain pending. No real-store write or financial/stock/fiscal posting. [Implementation checkpoint](CHANGES/2026-12-11-acharnon-ticket-ledger-implementation.md).
+Same retained owner /root, `feat/acharnon-ticket-balance`, #4649; published claim #4650. Selected-store ticket opening inventory, linked existing prepaid supplier payments, printing, existing POS sales and append-only correction/reversal are implemented. 55 focused checks and isolated embedded-PostgreSQL SQL contract passed. Ticket entries use the existing canonical audit stream without runtime schema or lifecycle-profile changes; full CI, exact deploy, measured existing LAB acceptance and activation PDF remain pending. No real-store write or financial/stock/fiscal posting. [Implementation checkpoint](CHANGES/2026-12-11-acharnon-ticket-ledger-implementation.md).
 
 ## 11/12/2026 — TICKETS-ACHARNON-01 · ASSIGNED /root
 

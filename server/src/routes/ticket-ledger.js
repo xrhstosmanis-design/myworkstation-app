@@ -4,9 +4,14 @@ import {prisma} from '../prisma.js';
 import {requireStoreModule,companyModuleState,isCurrentlyActive} from '../middleware/module-access.js';
 import {requireStaffGrant} from '../services/backoffice-staff-access.js';
 import {readLifecycleGeneration,assertLifecycleMutation} from '../services/store-lifecycle-generation.js';
+import {lifecycleContext} from '../services/store-lifecycle-context.js';
 import {readTicketSnapshot,ticketProductOptions,ticketPaymentOptions,recordTicketOperation,ticketFail} from '../services/ticket-ledger.js';
 
 const roles=new Set(['SUPER_ADMIN','OWNER','ADMIN','MANAGER']);
+export function ticketRequestGeneration(storeId,generation){
+ if((lifecycleContext()[storeId]??'0')!==generation)throw Object.assign(new Error('Η φόρμα ανήκει σε προηγούμενη κατάσταση του καταστήματος. Κάνε ανανέωση πριν από νέα καταχώριση.'),{status:409,code:'STORE_LIFECYCLE_STALE_GENERATION'});
+ return generation;
+}
 export async function authorizeTicketLedger(tx,req,scope,write=false){
  const u=req.user,capability=write?'payments.tickets-manage':'payments.read';
  if(!u?.id||u.tokenType==='STORE_OPERATOR')ticketFail(403,'Απαιτείται πρόσβαση BackOffice.');
@@ -75,7 +80,7 @@ export function createTicketLedgerRouter({db=prisma,moduleGuard=requireStoreModu
    const scope={companyId:req.targetStore.companyId,storeId:req.params.storeId};
    const result=await db.$transaction(tx=>recordTicketOperation(tx,scope,req.user,req.body,{
     authorize:(current,write)=>authorize(current,req,scope,write),
-    lifecycle:(current,generation)=>assertLifecycleMutation(current,scope,generation)
+    lifecycle:(current,generation)=>assertLifecycleMutation(current,scope,ticketRequestGeneration(scope.storeId,generation))
    }),{timeout:20000});
    res.status(result.replayed?200:201).json({...scope,...result});
   }catch(error){next(error)}

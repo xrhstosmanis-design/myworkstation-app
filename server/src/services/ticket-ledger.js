@@ -18,36 +18,28 @@ const cents=n=>Math.round(Number(n)*100);
 const canonical=value=>Array.isArray(value)?value.map(canonical):value&&typeof value==='object'?Object.fromEntries(Object.keys(value).sort().map(key=>[key,canonical(value[key])])):value;
 export const ticketFingerprint=operation=>crypto.createHash('sha256').update(JSON.stringify(canonical(operation))).digest('hex');
 
-// Additive schema is created only by an authorized writer, in its transaction.
-// A GET never bootstraps or modifies a table.
-export async function ensureTicketLedgerSchema(tx){
- await tx.$queryRaw`SELECT (pg_advisory_xact_lock(hashtext('ticket-ledger-schema-v1')) IS NULL) AS locked`;
- await tx.$executeRawUnsafe(`CREATE TABLE IF NOT EXISTS "TicketAccount" (
-  "companyId" TEXT NOT NULL,"storeId" TEXT NOT NULL,"lifecycleGeneration" TEXT NOT NULL,"baseline" TIMESTAMPTZ NOT NULL,
-  "openingMachineCents" BIGINT NOT NULL CHECK ("openingMachineCents">=0),"products" JSONB NOT NULL,
-  "createdAt" TIMESTAMPTZ NOT NULL DEFAULT clock_timestamp(),PRIMARY KEY ("companyId","storeId","lifecycleGeneration"))`);
- await tx.$executeRawUnsafe(`CREATE TABLE IF NOT EXISTS "TicketLedgerEvent" (
-  "id" TEXT PRIMARY KEY,"companyId" TEXT NOT NULL,"storeId" TEXT NOT NULL,"lifecycleGeneration" TEXT NOT NULL,
-  "idempotencyKey" TEXT NOT NULL,"fingerprint" TEXT NOT NULL,"actorId" TEXT NOT NULL,"actorName" TEXT NOT NULL,
-  "kind" TEXT NOT NULL CHECK ("kind" IN ('OPEN','TOP_UP','PRINT','ADJUST','REVERSE')),
-  "operation" JSONB NOT NULL,"machineDeltaCents" BIGINT NOT NULL DEFAULT 0,"productId" TEXT,"quantityDelta" INTEGER NOT NULL DEFAULT 0,
-  "transactionId" TEXT,"reversesEventId" TEXT,"occurredAt" TIMESTAMPTZ NOT NULL,"createdAt" TIMESTAMPTZ NOT NULL DEFAULT clock_timestamp(),
-  UNIQUE ("companyId","storeId","lifecycleGeneration","idempotencyKey"),UNIQUE ("companyId","storeId","transactionId"),UNIQUE ("companyId","storeId","reversesEventId"),
-  FOREIGN KEY ("companyId","storeId","lifecycleGeneration") REFERENCES "TicketAccount" ("companyId","storeId","lifecycleGeneration"))`);
- await tx.$executeRawUnsafe(`CREATE TABLE IF NOT EXISTS "StoreOperatorAudit" ("id" TEXT PRIMARY KEY,"companyId" TEXT NOT NULL,"storeId" TEXT NOT NULL,"operatorId" TEXT,"actorId" TEXT NOT NULL,"eventType" TEXT NOT NULL,"details" JSONB NOT NULL DEFAULT '{}'::jsonb,"createdAt" TIMESTAMPTZ NOT NULL DEFAULT NOW())`);
-}
+// The existing append-only StoreOperatorAudit is the durable event stream. No
+// new relation, column, index, trigger or lifecycle installation is introduced.
 export async function ticketSchemaExists(tx){
- const [row]=await tx.$queryRaw`SELECT to_regclass(format('%I.%I',current_schema(),'TicketAccount'))::text AS account,to_regclass(format('%I.%I',current_schema(),'TicketLedgerEvent'))::text AS events`;
- return Boolean(row?.account&&row?.events);
+ const [row]=await tx.$queryRaw`SELECT to_regclass(format('%I.%I',current_schema(),'StoreOperatorAudit'))::text AS audit`;
+ return Boolean(row?.audit);
 }
 export async function readTicketAccount(tx,{companyId,storeId,lifecycleGeneration}){
- return (await tx.$queryRaw`SELECT "baseline","openingMachineCents"::text,"products" FROM "TicketAccount" WHERE "companyId"=${companyId} AND "storeId"=${storeId} AND "lifecycleGeneration"=${lifecycleGeneration}`)[0]||null;
+ const [row]=await tx.$queryRaw`SELECT "details"->'account' AS account FROM "StoreOperatorAudit"
+  WHERE "companyId"=${companyId} AND "storeId"=${storeId} AND "eventType"='TICKET_LEDGER_RECORDED'
+   AND "details"->>'ticketLedgerVersion'='1' AND "details"->>'lifecycleGeneration'=${lifecycleGeneration}
+   AND "details"->>'kind'='OPEN' ORDER BY "createdAt","id" LIMIT 1`;
+ return row?.account||null;
 }
 export async function readTicketEvents(tx,{companyId,storeId,lifecycleGeneration}){
- return tx.$queryRaw`SELECT e."id",e."kind",e."operation",e."machineDeltaCents"::text,e."productId",e."quantityDelta",e."transactionId",e."reversesEventId",e."occurredAt",e."createdAt",e."actorName",p."reversedAt" AS "paymentReversedAt",p."amount"::text AS "currentPaidAmount",s."status" AS "paymentStatus"
-  FROM "TicketLedgerEvent" e LEFT JOIN "StoreTransaction" p ON p."id"=e."transactionId" AND p."companyId"=e."companyId" AND p."storeId"=e."storeId"
+ return tx.$queryRaw`SELECT e."id",e."details"->>'kind' AS kind,e."details"->'operation' AS operation,
+  e."details"->>'machineDeltaCents' AS "machineDeltaCents",e."details"->>'productId' AS "productId",(e."details"->>'quantityDelta')::int AS "quantityDelta",
+  e."details"->>'transactionId' AS "transactionId",e."details"->>'reversesEventId' AS "reversesEventId",(e."details"->>'occurredAt')::timestamptz AS "occurredAt",e."createdAt",e."details"->>'actorName' AS "actorName",
+  p."reversedAt" AS "paymentReversedAt",p."amount"::text AS "currentPaidAmount",s."status" AS "paymentStatus"
+  FROM "StoreOperatorAudit" e LEFT JOIN "StoreTransaction" p ON p."id"=e."details"->>'transactionId' AND p."companyId"=e."companyId" AND p."storeId"=e."storeId"
   LEFT JOIN "SupplierPaymentSettlement" s ON s."transactionId"=p."id" AND s."companyId"=p."companyId" AND s."storeId"=p."storeId"
-  WHERE e."companyId"=${companyId} AND e."storeId"=${storeId} AND e."lifecycleGeneration"=${lifecycleGeneration} ORDER BY e."createdAt",e."id"`;
+  WHERE e."companyId"=${companyId} AND e."storeId"=${storeId} AND e."eventType"='TICKET_LEDGER_RECORDED'
+   AND e."details"->>'ticketLedgerVersion'='1' AND e."details"->>'lifecycleGeneration'=${lifecycleGeneration} ORDER BY e."createdAt",e."id"`;
 }
 export async function readTicketSales(tx,{companyId,storeId},account){
  const ids=account.products.map(p=>p.productId),baseline=new Date(account.baseline);
@@ -103,7 +95,7 @@ export async function ticketPaymentOptions(tx,{companyId,storeId}){
  return tx.$queryRawUnsafe(`SELECT p."id",p."amount"::text,p."occurredAt",p."supplierName",p."paymentMethod",p."subtractFromShift",p."sessionId"
   FROM "StoreTransaction" p JOIN "SupplierPaymentSettlement" s ON s."transactionId"=p."id" AND s."companyId"=p."companyId" AND s."storeId"=p."storeId" AND s."status"='CONFIRMED'
   WHERE p."companyId"=$1 AND p."storeId"=$2 AND p."type"='SUPPLIER_PAYMENT' AND p."amount">0 AND p."reversedAt" IS NULL
-  ${exists?'AND NOT EXISTS (SELECT 1 FROM "TicketLedgerEvent" e WHERE e."companyId"=p."companyId" AND e."storeId"=p."storeId" AND e."transactionId"=p."id")':''}
+  ${exists?`AND NOT EXISTS (SELECT 1 FROM "StoreOperatorAudit" e WHERE e."companyId"=p."companyId" AND e."storeId"=p."storeId" AND e."eventType"='TICKET_LEDGER_RECORDED' AND e."details"->>'ticketLedgerVersion'='1' AND e."details"->>'transactionId'=p."id")`:''}
   ORDER BY p."occurredAt" DESC,p."id" LIMIT 100`,companyId,storeId);
 }
 export async function recordTicketOperation(tx,scope,actor,request,{authorize,lifecycle,now=new Date()}={}){
@@ -111,9 +103,9 @@ export async function recordTicketOperation(tx,scope,actor,request,{authorize,li
  scope={...scope,lifecycleGeneration:body.lifecycleGeneration};
  await authorize(tx,true);
  await lifecycle(tx,body.lifecycleGeneration);
- await ensureTicketLedgerSchema(tx);
+ if(!await ticketSchemaExists(tx))ticketFail(503,'Η κεντρική καταγραφή του καταστήματος δεν είναι διαθέσιμη.');
  await tx.$queryRaw`SELECT (pg_advisory_xact_lock(hashtext(${`ticket:${scope.companyId}:${scope.storeId}`})) IS NULL) AS locked`;
- const old=(await tx.$queryRaw`SELECT "id","fingerprint","actorId" FROM "TicketLedgerEvent" WHERE "companyId"=${scope.companyId} AND "storeId"=${scope.storeId} AND "lifecycleGeneration"=${scope.lifecycleGeneration} AND "idempotencyKey"=${body.idempotencyKey}`)[0];
+ const old=(await tx.$queryRaw`SELECT "id","details"->>'fingerprint' AS fingerprint,"actorId" FROM "StoreOperatorAudit" WHERE "companyId"=${scope.companyId} AND "storeId"=${scope.storeId} AND "eventType"='TICKET_LEDGER_RECORDED' AND "details"->>'ticketLedgerVersion'='1' AND "details"->>'lifecycleGeneration'=${scope.lifecycleGeneration} AND "details"->>'idempotencyKey'=${body.idempotencyKey}`)[0];
  if(old){if(old.fingerprint!==hash||old.actorId!==actor.id)ticketFail(409,'Το αναγνωριστικό υποβολής χρησιμοποιήθηκε με άλλα στοιχεία.');return {id:old.id,replayed:true}}
  const date=new Date(op.kind==='OPEN'?op.baseline:op.occurredAt);
  if(date>now)ticketFail(400,'Δεν επιτρέπεται μελλοντική ημερομηνία.');
@@ -125,7 +117,7 @@ export async function recordTicketOperation(tx,scope,actor,request,{authorize,li
   const products=await tx.$queryRaw`SELECT p."id",p."name" FROM "Product" p JOIN "StoreProduct" sp ON sp."productId"=p."id" AND sp."storeId"=${scope.storeId} WHERE p."companyId"=${scope.companyId} AND p."active"=true AND sp."active"=true AND p."id"=ANY(${ids}::text[]) FOR SHARE OF p,sp`;
   if(products.length!==ids.length)ticketFail(404,'Κάποιο είδος δεν είναι ενεργό στο επιλεγμένο κατάστημα.');
   account={baseline:date,openingMachineCents:cents(op.machineBalance),products:op.products.map(p=>({productId:p.productId,name:products.find(x=>x.id===p.productId).name,faceCents:cents(p.faceValue),quantity:p.quantity}))};
-  await tx.$executeRaw`INSERT INTO "TicketAccount" ("companyId","storeId","lifecycleGeneration","baseline","openingMachineCents","products") VALUES (${scope.companyId},${scope.storeId},${scope.lifecycleGeneration},${date},${account.openingMachineCents},${JSON.stringify(account.products)}::jsonb)`;
+
  }else{
   if(!account)ticketFail(409,'Καταχώρισε πρώτα την αρχική απογραφή.');
   if(date<new Date(account.baseline))ticketFail(400,'Η κίνηση προηγείται της αρχικής απογραφής.');
@@ -135,7 +127,7 @@ export async function recordTicketOperation(tx,scope,actor,request,{authorize,li
     WHERE p."id"=${op.transactionId} AND p."companyId"=${scope.companyId} AND p."storeId"=${scope.storeId} AND p."type"='SUPPLIER_PAYMENT' AND p."amount">0 AND p."reversedAt" IS NULL FOR UPDATE OF p,s`;
    if(!payment||payment.status!=='CONFIRMED')ticketFail(409,'Επίλεξε επιβεβαιωμένη, ενεργή πληρωμή προμηθευτή του ίδιου καταστήματος.');
    if(payment.subtractFromShift&&!payment.sessionId)ticketFail(409,'Η πληρωμή μετρητών δεν έχει συνδεδεμένη βάρδια.');
-   if((await tx.$queryRaw`SELECT "id" FROM "TicketLedgerEvent" WHERE "companyId"=${scope.companyId} AND "storeId"=${scope.storeId} AND "transactionId"=${op.transactionId}`)[0])ticketFail(409,'Η πληρωμή έχει ήδη συνδεθεί με φόρτιση.');
+   if((await tx.$queryRaw`SELECT "id" FROM "StoreOperatorAudit" WHERE "companyId"=${scope.companyId} AND "storeId"=${scope.storeId} AND "eventType"='TICKET_LEDGER_RECORDED' AND "details"->>'ticketLedgerVersion'='1' AND "details"->>'transactionId'=${op.transactionId}`)[0])ticketFail(409,'Η πληρωμή έχει ήδη συνδεθεί με φόρτιση.');
    // Paid amount and source are server snapshots; the browser supplies only credit.
    op.payment={paidAmount:Number(payment.amount),paymentMethod:payment.paymentMethod,source:payment.subtractFromShift?'CASH_SHIFT':'EXTERNAL',sessionId:payment.sessionId,paidAt:payment.occurredAt};
    transactionId=payment.id;machineDeltaCents=cents(op.creditedAmount);
@@ -147,9 +139,9 @@ export async function recordTicketOperation(tx,scope,actor,request,{authorize,li
    productId=op.productId||null;quantityDelta=op.quantityDelta;machineDeltaCents=cents(op.machineDelta);
   }
   if(op.kind==='REVERSE'){
-   const [original]=await tx.$queryRaw`SELECT * FROM "TicketLedgerEvent" WHERE "companyId"=${scope.companyId} AND "storeId"=${scope.storeId} AND "lifecycleGeneration"=${scope.lifecycleGeneration} AND "id"=${op.eventId}`;
+   const [original]=await tx.$queryRaw`SELECT "id","details"->>'kind' AS kind,"details"->>'machineDeltaCents' AS "machineDeltaCents",("details"->>'quantityDelta')::int AS "quantityDelta","details"->>'productId' AS "productId" FROM "StoreOperatorAudit" WHERE "companyId"=${scope.companyId} AND "storeId"=${scope.storeId} AND "eventType"='TICKET_LEDGER_RECORDED' AND "details"->>'ticketLedgerVersion'='1' AND "details"->>'lifecycleGeneration'=${scope.lifecycleGeneration} AND "id"=${op.eventId}`;
    if(!original||['OPEN','REVERSE'].includes(original.kind))ticketFail(409,'Δεν επιτρέπεται ο αντιλογισμός αυτής της εγγραφής.');
-   if((await tx.$queryRaw`SELECT "id" FROM "TicketLedgerEvent" WHERE "companyId"=${scope.companyId} AND "storeId"=${scope.storeId} AND "reversesEventId"=${op.eventId}`)[0])ticketFail(409,'Έχει ήδη αντιλογιστεί.');
+   if((await tx.$queryRaw`SELECT "id" FROM "StoreOperatorAudit" WHERE "companyId"=${scope.companyId} AND "storeId"=${scope.storeId} AND "eventType"='TICKET_LEDGER_RECORDED' AND "details"->>'ticketLedgerVersion'='1' AND "details"->>'reversesEventId'=${op.eventId}`)[0])ticketFail(409,'Έχει ήδη αντιλογιστεί.');
    machineDeltaCents=-Number(original.machineDeltaCents);quantityDelta=-Number(original.quantityDelta);productId=original.productId;reversesEventId=original.id;
   }
   if(productId&&!account.products.some(p=>p.productId===productId))ticketFail(404,'Το είδος δεν ανήκει στην απογραφή εισιτηρίων.');
@@ -158,8 +150,12 @@ export async function recordTicketOperation(tx,scope,actor,request,{authorize,li
   if(next.machineBalance<0&&machineDeltaCents<0||next.products.some(p=>p.productId===productId&&p.printedQuantity<0)&&quantityDelta<0)ticketFail(409,'Η κίνηση υπερβαίνει το διαθέσιμο υπόλοιπο. Έλεγξε πρώτα την απογραφή.');
  }
  const eventId=crypto.randomUUID();
- await tx.$executeRaw`INSERT INTO "TicketLedgerEvent" ("id","companyId","storeId","lifecycleGeneration","idempotencyKey","fingerprint","actorId","actorName","kind","operation","machineDeltaCents","productId","quantityDelta","transactionId","reversesEventId","occurredAt")
-  VALUES (${eventId},${scope.companyId},${scope.storeId},${scope.lifecycleGeneration},${body.idempotencyKey},${hash},${actor.id},${actor.fullName||'Χρήστης'},${op.kind},${JSON.stringify(op)}::jsonb,${machineDeltaCents},${productId},${quantityDelta},${transactionId},${reversesEventId},${date})`;
- await tx.$executeRaw`INSERT INTO "StoreOperatorAudit" ("id","companyId","storeId","operatorId","actorId","eventType","details") VALUES (${crypto.randomUUID()},${scope.companyId},${scope.storeId},${actor.id},${actor.id},'TICKET_LEDGER_RECORDED',${JSON.stringify({eventId,kind:op.kind,machineDeltaCents,productId,quantityDelta,transactionId,reversesEventId,lifecycleGeneration:scope.lifecycleGeneration,note:op.note})}::jsonb)`;
+ const details={ticketLedgerVersion:1,lifecycleGeneration:scope.lifecycleGeneration,idempotencyKey:body.idempotencyKey,fingerprint:hash,
+  kind:op.kind,operation:op,machineDeltaCents,productId,quantityDelta,transactionId,reversesEventId,occurredAt:date.toISOString(),actorName:actor.fullName||'Χρήστης',
+  ...(op.kind==='OPEN'?{account}:{} )};
+ // One atomic row is both the immutable ledger entry and its canonical audit.
+ // This event type never enters the existing POS sale/stock-consumption trigger.
+ await tx.$executeRaw`INSERT INTO "StoreOperatorAudit" ("id","companyId","storeId","operatorId","actorId","eventType","details","createdAt")
+  VALUES (${eventId},${scope.companyId},${scope.storeId},${actor.id},${actor.id},'TICKET_LEDGER_RECORDED',${JSON.stringify(details)}::jsonb,clock_timestamp())`;
  return {id:eventId,replayed:false};
 }

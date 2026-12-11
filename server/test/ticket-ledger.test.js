@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
+import {readFile} from 'node:fs/promises';
 import {ticketBalances,ticketFingerprint,ticketRequest,recordTicketOperation,readTicketSnapshot,ticketProductOptions,ticketPaymentOptions} from '../src/services/ticket-ledger.js';
 import {staffRequestCapability,staffCapabilities} from '../../shared/backoffice-staff.mjs';
 
@@ -42,6 +43,15 @@ export async function ticketSqlContract(db){
    await tx.$executeRawUnsafe('CREATE TABLE "StoreProduct" ("productId" TEXT,"storeId" TEXT,"salePrice" NUMERIC,"active" BOOLEAN)');
    await tx.$executeRawUnsafe('CREATE TABLE "StoreTransaction" ("id" TEXT PRIMARY KEY,"companyId" TEXT,"storeId" TEXT,"type" TEXT,"amount" NUMERIC,"occurredAt" TIMESTAMPTZ,"supplierName" TEXT,"subtractFromShift" BOOLEAN,"paymentMethod" TEXT,"sessionId" TEXT,"reversedAt" TIMESTAMPTZ)');
    await tx.$executeRawUnsafe('CREATE TABLE "SupplierPaymentSettlement" ("id" TEXT PRIMARY KEY,"transactionId" TEXT,"companyId" TEXT,"storeId" TEXT,"status" TEXT)');
+   await tx.$executeRawUnsafe('CREATE TABLE "StoreOperatorAudit" ("id" TEXT PRIMARY KEY,"companyId" TEXT NOT NULL,"storeId" TEXT NOT NULL,"operatorId" TEXT,"actorId" TEXT NOT NULL,"eventType" TEXT NOT NULL,"details" JSONB NOT NULL DEFAULT \'{}\'::jsonb,"createdAt" TIMESTAMPTZ NOT NULL DEFAULT NOW())');
+   await tx.$executeRawUnsafe(`INSERT INTO "StoreOperatorAudit" ("id","companyId","storeId","actorId","eventType") VALUES ('unrelated','a','a1','owner-a','UNRELATED')`);
+   // Install the real production audit consumer. The stock/preparation tables
+   // deliberately do not exist: a ticket event must return before touching them.
+   const preparation=await readFile(new URL('../src/routes/store-preparation.js',import.meta.url),'utf8');
+   const start=preparation.indexOf('mws_consume_preparation_stock_from_pos_audit'),before=preparation.lastIndexOf('`',start),after=preparation.indexOf('`',start),functionSql=preparation.slice(before+1,after);
+   assert.match(functionSql,/CREATE OR REPLACE FUNCTION mws_consume_preparation_stock_from_pos_audit/);assert.ok(!functionSql.includes('${'));
+   await tx.$executeRawUnsafe(functionSql);
+   await tx.$executeRawUnsafe('CREATE TRIGGER mws_consume_preparation_stock_after_pos_sale AFTER INSERT ON "StoreOperatorAudit" FOR EACH ROW EXECUTE FUNCTION mws_consume_preparation_stock_from_pos_audit()');
    await tx.$executeRawUnsafe('CREATE TABLE "Sale" ("id" TEXT PRIMARY KEY,"companyId" TEXT,"storeId" TEXT,"status" TEXT,"occurredAt" TIMESTAMP(3))');
    await tx.$executeRawUnsafe('CREATE TABLE "SaleLine" ("id" TEXT PRIMARY KEY,"saleId" TEXT,"productId" TEXT,"quantity" NUMERIC,"lineTotal" NUMERIC)');
    await tx.$executeRawUnsafe(`INSERT INTO "Product" VALUES ('p1','a','Ticket 1','one',1.2,true),('p2','a','Ticket 2','two',0.6,true),('foreign','b','Other tenant','other',2,true)`);
@@ -51,6 +61,8 @@ export async function ticketSqlContract(db){
     await tx.$executeRaw`INSERT INTO "SupplierPaymentSettlement" VALUES (${id},${id},${company},${store},${status})`;
    }
   });
+  const catalogue=()=>run(tx=>tx.$queryRawUnsafe('SELECT table_name FROM information_schema.tables WHERE table_schema=current_schema() ORDER BY table_name'));
+  const originalCatalogue=await catalogue();
   assert.equal((await snapshot()).initialized,false);
   assert.deepEqual((await run(tx=>ticketProductOptions(tx,scope,'Ticket'))).map(p=>p.id),['p1','p2']);
   assert.deepEqual((await run(tx=>ticketPaymentOptions(tx,scope))).map(p=>p.id).sort(),['bank','cash']);
@@ -99,9 +111,10 @@ export async function ticketSqlContract(db){
   assert.equal((await snapshot({...scope,lifecycleGeneration:'1'})).initialized,false);
   await run(tx=>tx.$executeRawUnsafe(`UPDATE "StoreTransaction" SET "reversedAt"=NOW() WHERE "id"='cash'`));
   assert.ok((await snapshot()).warnings.some(w=>w.includes('αντιλογιστεί')));
-  const integrity=await run(tx=>tx.$queryRawUnsafe(`SELECT (SELECT COUNT(*)::int FROM "StoreTransaction") AS payments,(SELECT COUNT(*)::int FROM "Sale") AS sales,(SELECT COUNT(*)::int FROM "TicketLedgerEvent") AS events,(SELECT COUNT(*)::int FROM "StoreOperatorAudit") AS audits`));
-  assert.equal(integrity[0].payments,5);assert.equal(integrity[0].sales,6);assert.equal(integrity[0].events,integrity[0].audits);
+  const integrity=await run(tx=>tx.$queryRawUnsafe(`SELECT (SELECT COUNT(*)::int FROM "StoreTransaction") AS payments,(SELECT COUNT(*)::int FROM "Sale") AS sales,(SELECT COUNT(*)::int FROM "StoreOperatorAudit" WHERE "eventType"='TICKET_LEDGER_RECORDED') AS events,(SELECT COUNT(*)::int FROM "StoreOperatorAudit") AS audits`));
+  assert.equal(integrity[0].payments,5);assert.equal(integrity[0].sales,6);assert.equal(integrity[0].events,7);assert.equal(integrity[0].audits,8);
   assert.ok(authorizeCount>10&&lifecycleCount>10);
+  assert.deepEqual(await catalogue(),originalCatalogue,'ticket operations must not install unreviewed tables or change the store schema');
   return {checks:'opening, SQL scope/time boundary, cash/bank source, 300/120/20 arithmetic, mixed value, concurrent replay, changed payload, revoked grant, returns, reversal, lifecycle isolation, unchanged payments/sales and atomic audit'};
  }finally{await db.$executeRawUnsafe(`DROP SCHEMA "${schema}" CASCADE`)}
 }

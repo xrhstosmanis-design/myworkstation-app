@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {authorizeTicketLedger} from '../src/routes/ticket-ledger.js';
+import {authorizeTicketLedger,ticketRequestGeneration} from '../src/routes/ticket-ledger.js';
+import {withLifecycleContext} from '../src/services/store-lifecycle-context.js';
 
 const scope={companyId:'company-a',storeId:'store-a'};
 const owner={id:'owner',role:'OWNER',companyId:'company-a',tokenType:'BACKOFFICE_USER'};
@@ -38,4 +39,13 @@ test('staff writes need the selected store and the explicit tickets capability b
  const user={...owner,role:'EMPLOYEE',staffAccess:true,storeId:'store-a'};
  await assert.rejects(authorizeTicketLedger(db(),{user,staffGrant:{capability:'payments.read'}},scope,true),/δικαίωμα/);
  await assert.rejects(authorizeTicketLedger(db(),{user:{...user,storeId:'other'},staffGrant:{capability:'payments.tickets-manage'}},scope,true),/δικαίωμα/);
+});
+test('a ticket body cannot upgrade the immutable request epoch after a store reset',()=>{
+ assert.equal(ticketRequestGeneration('store-a','0'),'0');
+ assert.throws(()=>ticketRequestGeneration('store-a','1'),{code:'STORE_LIFECYCLE_STALE_GENERATION'});
+ withLifecycleContext({'store-a':'1'},()=>{
+  assert.equal(ticketRequestGeneration('store-a','1'),'1');
+  assert.throws(()=>ticketRequestGeneration('store-a','0'),{code:'STORE_LIFECYCLE_STALE_GENERATION'});
+  assert.throws(()=>ticketRequestGeneration('other-store','1'),{code:'STORE_LIFECYCLE_STALE_GENERATION'});
+ });
 });
