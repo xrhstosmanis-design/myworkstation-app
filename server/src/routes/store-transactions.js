@@ -589,7 +589,8 @@ router.post("/stores/:storeId/supplier-credit-cash",route(async(req,res)=>{
 
 // The original POS document owns the payable balance even after the purchase
 // order posts a separate inventory document.
-const turnoverCreditInvoiceEligible = Prisma.sql`
+function turnoverCreditInvoiceEligible(){
+  return Prisma.sql`
   d."documentType"='INVOICE' AND d."settlementMode"='CREDIT' AND (
     d."status"='APPROVED' OR (
       d."status"='DRAFT' AND d."sourceType"='POS_OCR_DRAFT' AND EXISTS (
@@ -612,6 +613,7 @@ const turnoverCreditInvoiceEligible = Prisma.sql`
     )
   )
 `;
+}
 
 // The operator sees only the still allocatable balance of credit invoices. Pending
 // settlements reserve their amount, so two terminals cannot pay the same balance.
@@ -624,7 +626,7 @@ router.get("/stores/:storeId/supplier-open-invoices",route(async(req,res)=>{
   const turnoverCredit=req.query.purpose==="turnover-credit";
   if(turnoverCredit)await ensureInvoiceCommonDraftSchema(prisma);
   const eligibility=turnoverCredit
-    ? Prisma.sql`, (${turnoverCreditInvoiceEligible}) AS "eligibleForTurnoverCredit"`
+    ? Prisma.sql`, (${turnoverCreditInvoiceEligible()}) AS "eligibleForTurnoverCredit"`
     : Prisma.empty;
   const rows=await prisma.$queryRaw`
     SELECT d."id",d."documentNumber",d."documentDate",d."totalGross",d."status",d."documentType",st."name" AS "storeName",
@@ -735,7 +737,7 @@ router.post("/stores/:storeId/supplier-turnover-credit",route(async(req,res)=>{
     const invoices=await tx.$queryRaw`
       SELECT d."id",d."totalGross" FROM "PurchaseDocument" d
       WHERE d."id"=${body.invoiceId} AND d."companyId"=${companyId} AND d."storeId"=${storeId} AND d."supplierId"=${body.supplierId}
-        AND ${turnoverCreditInvoiceEligible}
+        AND ${turnoverCreditInvoiceEligible()}
       FOR UPDATE OF d
     `;
     if(!invoices.length)fail("Επίλεξε εγκεκριμένο τιμολόγιο με πίστωση του ίδιου καταστήματος και προμηθευτή.");
