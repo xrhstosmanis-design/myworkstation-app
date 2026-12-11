@@ -56,6 +56,11 @@ async function load(tx,actor,orderId,storeId,capability){
  if(order.sourceType==="POS_OCR_DRAFT"&&(!order.sourceDocumentId||order.sourceDocumentId===order.id||!documents.some(d=>d.id===order.sourceDocumentId&&d.purchaseOrderId===order.id)))throw fail("Δεν επιβεβαιώθηκε το αρχικό παραστατικό POS.");
  }
  const documentIds=documents.map(d=>d.id);
+ if(order.sourceType==="POS_OCR_DRAFT"&&await tableExists(tx,"SupplierTurnoverCreditAllocation")){
+  const allocations=await raw(tx,`SELECT 1 FROM "SupplierTurnoverCreditAllocation"
+   WHERE "companyId"=$1 AND ("purchaseDocumentId"=ANY($2::text[]) OR "creditDocumentId"=ANY($2::text[])) LIMIT 1`,companyId,documentIds);
+  if(allocations.length)throw fail("Το παραστατικό έχει συνδεδεμένο συμψηφισμό πιστωτικού τζίρου. Χρειάζεται πρώτα έλεγχος του συμψηφισμού.");
+ }
  const lines=await raw(tx,'SELECT * FROM "PurchaseOrderLine" WHERE "orderId"=$1 ORDER BY "id" FOR UPDATE',orderId);
  const documentLines=await raw(tx,'SELECT * FROM "PurchaseDocumentLine" WHERE "purchaseDocumentId"=ANY($1::text[]) ORDER BY "id" FOR UPDATE',documentIds);
  if(lines.length>2500||documentLines.length>5000)throw fail("Το μεγάλο παραστατικό χρειάζεται χωριστό έλεγχο.");

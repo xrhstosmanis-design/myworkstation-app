@@ -1,3 +1,7 @@
+## 11/12/2026 — #4636 · Συμψηφισμός τιμολογημένου παραστατικού POS
+
+Υπεύθυνος 02, `fix/turnover-credit-posted-pos-invoice`. Πέρασε στοχευμένος έλεγχος SQL για την αρχική οφειλή, χωρίς διπλή εγγραφή. CI, εγκατάσταση και αποδοχή LAB εκκρεμούν. [Καταγραφή](CHANGES/2026-12-11-turnover-credit-posted-pos-invoice.md)
+
 ## 10/12/2026 — Startup compatibility for turnover credit allocations
 
 Owner /root, branch fix/turnover-credit-cash-paper-startup. Production deploy of #4641 blocked at startup by the existing #4636 allocation relation. Focused compatibility and an isolated PostgreSQL startup test passed. CI and production deployment pending. [Checkpoint](CHANGES/2026-12-10-turnover-credit-cash-paper-startup.md).

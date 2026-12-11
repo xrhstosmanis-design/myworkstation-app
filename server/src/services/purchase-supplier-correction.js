@@ -58,6 +58,11 @@ async function load(tx,actor,orderId,{storeId,supplierId}){
   const allocated=await raw(tx,'SELECT "id" FROM "SupplierPaymentAllocation" WHERE "companyId"=$1 AND "purchaseDocumentId"=ANY($2::text[]) LIMIT 1',companyId,ids);
   if(allocated.length)throw fail("Υπάρχει κατανομή πληρωμής σε αυτό το παραστατικό. Χρειάζεται χωριστός έλεγχος.");
  }
+ if(await exists(tx,'SupplierTurnoverCreditAllocation')){
+  const allocations=await raw(tx,`SELECT 1 FROM "SupplierTurnoverCreditAllocation"
+   WHERE "companyId"=$1 AND ("purchaseDocumentId"=ANY($2::text[]) OR "creditDocumentId"=ANY($2::text[])) LIMIT 1`,companyId,ids);
+  if(allocations.length)throw fail("Το παραστατικό έχει συνδεδεμένο συμψηφισμό πιστωτικού τζίρου. Χρειάζεται πρώτα έλεγχος του συμψηφισμού.");
+ }
  const lines=await raw(tx,'SELECT * FROM "PurchaseOrderLine" WHERE "orderId"=$1 ORDER BY "id" FOR UPDATE',orderId);
  const documentLines=await raw(tx,'SELECT * FROM "PurchaseDocumentLine" WHERE "purchaseDocumentId"=ANY($1::text[]) ORDER BY "id" FOR UPDATE',ids);
  if(lines.length>2500||documentLines.length>5000)throw fail("Το μεγάλο παραστατικό χρειάζεται χωριστό έλεγχο.");
