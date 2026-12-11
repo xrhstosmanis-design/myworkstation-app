@@ -71,7 +71,15 @@ router.get("/",async(req,res,next)=>{
     });
     if(delegated)await requireStaffGrant(prisma,req.user,context.store.id,'employees.read');
     else await prisma.$transaction(async tx=>{for(const item of items)if(item.pinHash)await syncPosCredential(tx,item,item.baseStoreId,item.pinHash,req.user?.id)});
-    res.json({...(delegated?{companyId:context.company.id,storeId:context.store.id}:{}),items:items.map(item=>delegated?serializeEmployeeRead(item,context.store):serializeEmployee(item,storeMap)),count:items.length});
+    const printable=delegated&&req.staffGrant?.capabilities?.includes('employees.cards.print')&&req.staffGrant.profile==='MANAGER'
+      ?await prisma.$queryRaw`SELECT w."id" FROM "WorkforceEmployee" w
+        JOIN "StoreOperatorCredential" c ON c."employeeId"=w."legacyEmployeeId" AND c."storeId"=w."baseStoreId" AND c."companyId"=w."companyId"
+        JOIN "Employee" e ON e."id"=c."employeeId" AND e."storeId"=c."storeId"
+        WHERE w."companyId"=${context.company.id} AND w."baseStoreId"=${context.store.id}
+          AND w.active AND c.active AND e.active AND c."cardCodeHash" IS NOT NULL`: [];
+    const printableIds=new Set(printable.map(row=>row.id));
+    res.json({...(delegated?{companyId:context.company.id,storeId:context.store.id}:{}),items:items.map(item=>delegated
+      ?{...serializeEmployeeRead(item,context.store),cardPrintable:printableIds.has(item.id)}:serializeEmployee(item,storeMap)),count:items.length});
   }catch(error){next(error)}
 });
 
@@ -84,6 +92,30 @@ router.get("/:employeeId",async(req,res,next)=>{
     }
     const stores=await prisma.store.findMany({where:{companyId:context.company.id},select:{id:true,name:true}});
     res.json({item:serializeEmployee(employee,new Map(stores.map(store=>[store.id,store])))});
+  }catch(error){next(error)}
+});
+
+router.get("/:employeeId/work-card",async(req,res,next)=>{
+  try{
+    if(req.user?.staffAccess!==true)throw staffError();
+    const context=await contextFor(req);
+    const payload=await prisma.$transaction(async tx=>{
+      await requireStaffAction(tx,req,context.store.id,'employees.cards.print');
+      const [row]=await tx.$queryRaw`SELECT w."id",w."fullName",c."employeeId",c."cardCodeHash"
+        FROM "WorkforceEmployee" w
+        JOIN "StoreOperatorCredential" c ON c."employeeId"=w."legacyEmployeeId" AND c."storeId"=w."baseStoreId" AND c."companyId"=w."companyId"
+        JOIN "Employee" e ON e."id"=c."employeeId" AND e."storeId"=c."storeId"
+        WHERE w."id"=${req.params.employeeId} AND w."companyId"=${context.company.id}
+          AND w."baseStoreId"=${context.store.id} AND w.active AND c.active AND e.active AND c."cardCodeHash" IS NOT NULL`;
+      if(!row)throw staffError(404,'STAFF_PRINTABLE_CARD_NOT_FOUND','Δεν βρέθηκε ενεργή εκδομένη κάρτα για το κατάστημα.');
+      const input={companyId:context.company.id,storeId:context.store.id,employeeId:row.employeeId,secret:process.env.WORKFORCE_CARD_SECRET||process.env.JWT_SECRET};
+      const current=createWorkCardCode(input),legacy=createLegacyWorkCardCode(input);
+      const cardCode=[current,legacy].find(code=>workCardHash(code)===row.cardCodeHash);
+      if(!cardCode)throw staffError(409,'STAFF_PRINTABLE_CARD_UNAVAILABLE','Η εκδομένη κάρτα δεν μπορεί να ανακτηθεί για εκτύπωση.');
+      await audit(tx,req,{companyId:context.company.id,storeId:context.store.id,action:"WORKFORCE_WORK_CARD_REPRINTED",entityType:"WORKFORCE_EMPLOYEE",entityId:row.id});
+      return {employee:{id:row.id,fullName:row.fullName},store:{id:context.store.id,name:context.store.name},cardCode};
+    });
+    res.set('Cache-Control','no-store').json(payload);
   }catch(error){next(error)}
 });
 
@@ -115,7 +147,36 @@ router.post("/:employeeId/work-card",async(req,res,next)=>{
 
 router.post("/",async(req,res,next)=>{
   try{
-    const context=await contextFor(req),body=employeeSchema.parse(req.body||{}),refs=await validateEmployeeReferences(req,context,body);
+    const context=await contextFor(req);
+    if(req.user?.staffAccess===true){
+      const body=z.object({fullName:z.string().trim().min(2).max(160),confirmed,reason:z.string().trim().min(3).max(500)}).strict().parse(req.body||{});
+      const item=await prisma.$transaction(async tx=>{
+        const {id:storeId}=context.store,companyId=context.company.id;
+        await requireStaffAction(tx,req,storeId,'employees.create');
+        await tx.$queryRaw`SELECT 1 AS locked FROM pg_advisory_xact_lock(hashtextextended(${JSON.stringify([companyId,storeId,body.fullName.toLowerCase()])},0))`;
+        const duplicate=await tx.workforceEmployee.findFirst({where:{companyId,baseStoreId:storeId,fullName:{equals:body.fullName,mode:"insensitive"}},select:{id:true}});
+        if(duplicate)throw staffError(409,'WORKFORCE_EMPLOYEE_DUPLICATE','Υπάρχει ήδη εργαζόμενος με αυτό το όνομα στο κατάστημα.');
+        const role=await tx.workforceRole.findFirst({where:{companyId,active:true,name:{equals:"Εργαζόμενος",mode:"insensitive"}},select:{id:true}});
+        if(!role)throw staffError(409,'WORKFORCE_EMPLOYEE_ROLE_MISSING','Δεν βρέθηκε ενεργός ρόλος Εργαζόμενος.');
+        const legacyMatch=await tx.employee.findFirst({where:{storeId,fullName:{equals:body.fullName,mode:"insensitive"}},select:{id:true}});
+        if(legacyMatch)throw staffError(409,'WORKFORCE_EMPLOYEE_DUPLICATE','Υπάρχει ήδη χειριστής με αυτό το όνομα. Απαιτείται σύνδεση του υπάρχοντος προφίλ.');
+        const legacy=await tx.employee.create({data:{storeId,fullName:body.fullName,position:"Εργαζόμενος",active:true},select:{id:true}});
+        await tx.$executeRaw`
+          INSERT INTO "StoreOperatorCredential" ("id","companyId","storeId","employeeId","displayName","role","active","createdBy")
+          VALUES (${crypto.randomUUID()},${companyId},${storeId},${legacy.id},${body.fullName},'EMPLOYEE',TRUE,${req.user.id})`;
+        await tx.$executeRaw`
+          INSERT INTO "StoreOperatorProfile" ("id","companyId","storeId","employeeId","posAccess","createdBy")
+          VALUES (${crypto.randomUUID()},${companyId},${storeId},${legacy.id},FALSE,${req.user.id})`;
+        const created=await tx.workforceEmployee.create({data:{companyId,baseStoreId:storeId,legacyEmployeeId:legacy.id,fullName:body.fullName,paymentType:"UNSET",
+          createdByUserId:req.user.id,roleAssignments:{create:{id:crypto.randomUUID(),roleId:role.id,primary:true}},
+          storeAccess:{create:{id:crypto.randomUUID(),storeId,isBaseStore:true,canSchedule:true,active:true}}
+        },select:employeeReadSelection(storeId,companyId)});
+        await audit(tx,req,{companyId,storeId,action:"WORKFORCE_EMPLOYEE_CREATED",entityType:"WORKFORCE_EMPLOYEE",entityId:created.id,after:{fullName:created.fullName},reason:body.reason});
+        return serializeEmployeeRead(created,context.store);
+      });
+      return res.status(201).json({companyId:context.company.id,storeId:context.store.id,item});
+    }
+    const body=employeeSchema.parse(req.body||{}),refs=await validateEmployeeReferences(req,context,body);
     await ensureEmployeeNameAvailable(context.company.id,body.baseStoreId,body.fullName);
     const created=await prisma.$transaction(async tx=>{
       const employee=await tx.workforceEmployee.create({data:{
