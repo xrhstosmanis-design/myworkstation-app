@@ -16,8 +16,8 @@ export default function StoreCreditPaymentOptions({api,storeId,supplierId,amount
   if(mode!=='TURNOVER'||!supplierId)return;
   let cancelled=false;
   setInvoices([]);setInvoiceId('');setInvoiceStatus('Φόρτωση τιμολογίων…');
-  api(`/api/transactions/stores/${encodeURIComponent(storeId)}/supplier-open-invoices?supplierId=${encodeURIComponent(supplierId)}`)
-   .then(result=>{if(!cancelled){const eligible=result.items.filter(item=>item.status==='APPROVED'&&item.documentType==='INVOICE');setInvoices(eligible);setInvoiceStatus(eligible.length?'':'Δεν υπάρχουν ανοιχτά εγκεκριμένα τιμολόγια.')}})
+  api(`/api/transactions/stores/${encodeURIComponent(storeId)}/supplier-open-invoices?supplierId=${encodeURIComponent(supplierId)}&purpose=turnover-credit`)
+   .then(result=>{if(!cancelled){const eligible=result.items.filter(item=>item.documentType==='INVOICE'&&(item.eligibleForTurnoverCredit??item.status==='APPROVED'));setInvoices(eligible);setInvoiceStatus(eligible.length?'':'Δεν υπάρχουν ανοιχτά εγκεκριμένα τιμολόγια.')}})
    .catch(error=>{if(!cancelled)setInvoiceStatus(error.message)});
   return()=>{cancelled=true};
  },[api,mode,storeId,supplierId]);

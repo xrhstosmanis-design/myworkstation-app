@@ -1,7 +1,8 @@
 import {listManualAllocationDocuments,manualPaymentAllocation} from "../services/manual-payment-allocation.js";
 import { findMyDataPurchase, hasMyDataPurchaseLines } from "../lib/mydata-pos-receipt.js";
 import {findExistingInvoicePaymentReview} from "../lib/pos-invoice-duplicate-review.js";
-import {lockInvoiceStore} from "../lib/invoice-common-draft.js";
+import {ensureInvoiceCommonDraftSchema,lockInvoiceStore} from "../lib/invoice-common-draft.js";
+import {Prisma} from "@prisma/client";
 import {requireStaffAction} from '../services/backoffice-staff-access.js';
 import {supplierAdvanceContext,associateExpenseAsAdvance,allocateSupplierAdvance} from "../lib/supplier-advance.js";
 import {requireStaffGrant,staffError} from '../services/backoffice-staff-access.js';
@@ -586,6 +587,32 @@ router.post("/stores/:storeId/supplier-credit-cash",route(async(req,res)=>{
   res.status(result.duplicate?200:201).json(result);
 }));
 
+// The original POS document owns the payable balance even after the purchase
+// order posts a separate inventory document.
+const turnoverCreditInvoiceEligible = Prisma.sql`
+  d."documentType"='INVOICE' AND d."settlementMode"='CREDIT' AND (
+    d."status"='APPROVED' OR (
+      d."status"='DRAFT' AND d."sourceType"='POS_OCR_DRAFT' AND EXISTS (
+        SELECT 1
+        FROM "InvoiceStockPosting" stock
+        JOIN "PurchaseOrder" o ON o."id"=stock."orderId" AND o."companyId"=stock."companyId"
+          AND o."storeId"=stock."storeId" AND o."sourceDocumentId"=stock."sourceDocumentId"
+        JOIN "PurchaseOrderPosting" posting ON posting."orderId"=o."id" AND posting."companyId"=o."companyId"
+          AND posting."purchaseDocumentId"=stock."postedDocumentId"
+        JOIN "PurchaseDocument" posted ON posted."id"=posting."purchaseDocumentId"
+          AND posted."companyId"=o."companyId" AND posted."storeId"=o."storeId"
+        WHERE stock."companyId"=d."companyId" AND stock."storeId"=d."storeId"
+          AND stock."sourceDocumentId"=d."id" AND stock."path"='PURCHASE_ORDER'
+          AND o."sourceType"='POS_OCR_DRAFT' AND o."status"='INVOICED'
+          AND o."supplierId"=d."supplierId" AND posting."supplierId"=d."supplierId"
+          AND posted."supplierId"=d."supplierId" AND posted."id"<>d."id"
+          AND posted."sourceType"='PURCHASE_ORDER' AND posted."documentType"='INVOICE'
+          AND posted."status"='APPROVED'
+      )
+    )
+  )
+`;
+
 // The operator sees only the still allocatable balance of credit invoices. Pending
 // settlements reserve their amount, so two terminals cannot pay the same balance.
 router.get("/stores/:storeId/supplier-open-invoices",route(async(req,res)=>{
@@ -594,9 +621,14 @@ router.get("/stores/:storeId/supplier-open-invoices",route(async(req,res)=>{
   const supplierId=z.string().trim().min(1).max(180).parse(req.query.supplierId);
   const supplier=await prisma.$queryRaw`SELECT "id","name" FROM "Supplier" WHERE "id"=${supplierId} AND "companyId"=${req.user.companyId} AND "active"=true LIMIT 1`;
   if(!supplier[0])return res.status(404).json({error:"Δεν βρέθηκε ο προμηθευτής."});
+  const turnoverCredit=req.query.purpose==="turnover-credit";
+  if(turnoverCredit)await ensureInvoiceCommonDraftSchema(prisma);
+  const eligibility=turnoverCredit
+    ? Prisma.sql`, (${turnoverCreditInvoiceEligible}) AS "eligibleForTurnoverCredit"`
+    : Prisma.empty;
   const rows=await prisma.$queryRaw`
     SELECT d."id",d."documentNumber",d."documentDate",d."totalGross",d."status",d."documentType",st."name" AS "storeName",
-      payment."amount" AS "reservedAmount", credit."amount" AS "creditAmount"
+      payment."amount" AS "reservedAmount", credit."amount" AS "creditAmount"${eligibility}
     FROM "PurchaseDocument" d
     JOIN "Store" st ON st."id"=d."storeId"
     CROSS JOIN LATERAL (
@@ -650,8 +682,10 @@ router.post("/stores/:storeId/supplier-turnover-credit",route(async(req,res)=>{
   if(!reference||!Number.isFinite(date.getTime())||date.toISOString().slice(0,10)!==body.documentDate||body.netCents>body.grossCents)
     return res.status(400).json({error:"Έλεγξε τον αριθμό, την ημερομηνία και τα ποσά του πιστωτικού."});
   const pages=body.pages.map(page=>parseAttachment(page,{allowLargerPhoto:true}));
+  await ensureInvoiceCommonDraftSchema(prisma);
   const result=await prisma.$transaction(async tx=>{
     if(req.user.staffAccess===true)await requireStaffAction(tx,req,storeId,'payments.supplier');
+    await lockInvoiceStore(tx,companyId,storeId);
     const fail=message=>{throw Object.assign(new Error(message),{status:409})};
     const year=date.getUTCFullYear(),lockKey=JSON.stringify(["turnover-credit",companyId,body.supplierId,year]);
     await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended(${lockKey},0))::text AS locked`;
@@ -699,9 +733,10 @@ router.post("/stores/:storeId/supplier-turnover-credit",route(async(req,res)=>{
       existingCreditId=match.id;
     }
     const invoices=await tx.$queryRaw`
-      SELECT "id","totalGross" FROM "PurchaseDocument"
-      WHERE "id"=${body.invoiceId} AND "companyId"=${companyId} AND "storeId"=${storeId} AND "supplierId"=${body.supplierId}
-        AND "documentType"='INVOICE' AND "status"='APPROVED' AND "settlementMode"='CREDIT' FOR UPDATE
+      SELECT d."id",d."totalGross" FROM "PurchaseDocument" d
+      WHERE d."id"=${body.invoiceId} AND d."companyId"=${companyId} AND d."storeId"=${storeId} AND d."supplierId"=${body.supplierId}
+        AND ${turnoverCreditInvoiceEligible}
+      FOR UPDATE OF d
     `;
     if(!invoices.length)fail("Επίλεξε εγκεκριμένο τιμολόγιο με πίστωση του ίδιου καταστήματος και προμηθευτή.");
     const [used]=await tx.$queryRaw`
