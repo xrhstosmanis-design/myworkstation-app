@@ -100,12 +100,14 @@ function Save-LabRtspSnapshot([object]$Settings,[string]$Path) {
 }
 function Invoke-Command([object]$Command){
   try{
+    if($script:JumboMode -and $Command.commandType -ne "SNAPSHOT"){throw "LAB_RTSP_SNAPSHOT_ONLY"}
     if($Command.commandType -eq "HEALTH"){$state=Get-NvrState;Complete-Command $Command @{nvrOnline=$true;latencyMs=$state.latencyMs;deviceInfo=$state.deviceInfo};return}
     $channel=Get-Channel $Command
     if($Command.commandType -eq "SNAPSHOT"){
       $labSnapshot=$script:Config.labRtspSnapshot
-      if($null -ne $labSnapshot -and
-          $labSnapshot.cameraKey -and $Command.cameraKey -ceq $labSnapshot.cameraKey) {
+      if($script:JumboMode -or $Command.payload.jumboLabStoreId) {
+        if(!$script:JumboMode -or !$labSnapshot.cameraKey -or
+            $Command.cameraKey -cne $labSnapshot.cameraKey) {throw "LAB_RTSP_CAMERA_NOT_APPROVED"}
         $apiUri=[uri]$script:Config.apiBase
         if($apiUri.GetLeftPart([UriPartial]::Authority) -cne "https://myworkstation-app.onrender.com" -or
             $apiUri.GetLeftPart([UriPartial]::Authority) -cne $labSnapshot.apiOrigin -or
@@ -164,14 +166,38 @@ function Invoke-Command([object]$Command){
   }catch{Write-SafeLog ("COMMAND {0} failed: {1}" -f $Command.commandType,$_.Exception.Message);Fail-Command $Command $_.Exception.Message}
 }
 if(!(Test-Path -LiteralPath $ConfigPath)){throw "Video Connector configuration is missing."}
-$script:Config=Get-Content -LiteralPath $ConfigPath -Raw|ConvertFrom-Json;$script:Token=Unprotect $script:Config.protectedToken;$script:NvrCredential=(Unprotect $script:Config.protectedNvrCredential)|ConvertFrom-Json;$script:NvrClient=New-NvrClient
+$script:Config=Get-Content -LiteralPath $ConfigPath -Raw|ConvertFrom-Json
+$script:JumboMode=$script:Config.protocol -ceq "JUMBO_RTSP"
+if($script:JumboMode -and ($script:Config.apiBase.TrimEnd("/") -cne "https://myworkstation-app.onrender.com" -or
+    $script:Config.storeId -cne "cmtpopbgo000trhb5ng9ytiru" -or
+    $script:Config.labRtspSnapshot.cameraIp -cne "192.168.1.46" -or
+    !$script:Config.labRtspSnapshot.cameraKey -or
+    $script:Config.labRtspSnapshot.apiOrigin -cne "https://myworkstation-app.onrender.com")) {
+  throw "LAB_RTSP_BACKEND_NOT_APPROVED"
+}
+$script:Token=Unprotect $script:Config.protectedToken
+if(!$script:JumboMode){
+  $script:NvrCredential=(Unprotect $script:Config.protectedNvrCredential)|ConvertFrom-Json
+  $script:NvrClient=New-NvrClient
+}
 New-Item -ItemType Directory -Path $TempPath -Force|Out-Null
-try{Invoke-Backend "/api/cloud/v1/device/video/register" @{version=$Version;protocol=$script:Config.protocol;deviceName=("KAT Video Connector - "+$env:COMPUTERNAME);cameraKeys=@();capabilities=@{health=$true;time=$true;snapshot=$true;clip=$true}}|Out-Null}catch{Write-SafeLog ("REGISTER deferred: "+$_.Exception.Message)}
+$deviceName=if($script:JumboMode){"Jumbo LAB Connector - "+$env:COMPUTERNAME}else{"KAT Video Connector - "+$env:COMPUTERNAME}
+$cameraKeys=@(if($script:JumboMode){$script:Config.labRtspSnapshot.cameraKey})
+try{Invoke-Backend "/api/cloud/v1/device/video/register" @{version=$Version;protocol=$script:Config.protocol;deviceName=$deviceName;cameraKeys=$cameraKeys;capabilities=@{health=$true;time=(!$script:JumboMode);snapshot=$true;clip=(!$script:JumboMode)}}|Out-Null}catch{Write-SafeLog ("REGISTER deferred: "+$_.Exception.Message)}
 do{
-  $state=$null;$errorCode=$null;try{$state=Get-NvrState}catch{$errorCode="NVR_HEALTH_FAILED";Write-SafeLog ("NVR health failed: "+$_.Exception.Message)}
+  $state=$null
+  $errorCode=$null
+  $rtspReady=$false
+  if($script:JumboMode){
+    $rtspReady=[bool]($script:Config.ffmpegPath -and (Test-Path -LiteralPath $script:Config.ffmpegPath -PathType Leaf))
+    if(!$rtspReady){$errorCode="FFMPEG_REQUIRED_FOR_BROWSER_PREVIEW"}
+  }else{
+    try{$state=Get-NvrState}catch{$errorCode="NVR_HEALTH_FAILED";Write-SafeLog ("NVR health failed: "+$_.Exception.Message)}
+  }
   $heartbeatBody=@{version=$Version;processRunning=$true;nvrOnline=($null -ne $state);protocol=$script:Config.protocol;errorCode=$errorCode}
+  if($script:JumboMode){$heartbeatBody.rtspReady=$rtspReady}
   if($null -ne $state){$heartbeatBody.latencyMs=$state.latencyMs;$heartbeatBody.nvrTime=$state.nvrTime;$heartbeatBody.systemTime=$state.systemTime;$heartbeatBody.deviceInfo=$state.deviceInfo}
   try{$heartbeat=Invoke-Backend "/api/cloud/v1/device/video/heartbeat" $heartbeatBody;foreach($command in @($heartbeat.commands)){Invoke-Command $command};Write-SafeLog ("HEARTBEAT OK nvrOnline={0} commands={1}" -f ($null -ne $state),@($heartbeat.commands).Count)}catch{Write-SafeLog ("HEARTBEAT failed: "+$_.Exception.Message)}
   if(!$Once){Start-Sleep -Seconds 30}
 }while(!$Once)
-$script:NvrClient.Dispose()
+if($script:NvrClient){$script:NvrClient.Dispose()}

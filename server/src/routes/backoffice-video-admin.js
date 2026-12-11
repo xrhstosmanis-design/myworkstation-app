@@ -5,7 +5,8 @@ import {z} from "zod";
 import {prisma} from "../prisma.js";
 import {companyModuleState} from "../middleware/module-access.js";
 import {ensureVideoEventsSchema} from "../video-events-bootstrap.js";
-import {videoConnectorStatus} from "../services/video-connector-commands.js";
+import {jumboCameraKey,JUMBO_CONNECTOR_TYPE,JUMBO_LAB_STORE_ID} from "../services/jumbo-lab-video-command.js";
+import {enqueueVideoCommand,readyVideoArtifact,videoConnectorStatus} from "../services/video-connector-commands.js";
 
 import {sendHikvisionPrecheck} from "../services/video-installation-package.js";
 
@@ -54,7 +55,43 @@ router.get("/stores/:storeId",async(req,res,next)=>{try{
  }
  const rows=await prisma.$queryRaw`SELECT "provider","protocol","endpoint","username","active","timeOffsetSeconds","retentionDays",("privacyNoticeAcknowledgedAt" IS NOT NULL) AS "privacyNoticeAcknowledged","connectionStatus","timeSyncStatus",("passwordEnc" IS NOT NULL) AS "passwordConfigured" FROM "StoreVideoConnection" WHERE "companyId"=${req.user.companyId} AND "storeId"=${req.videoStore.id} LIMIT 1`;
  const cameras=await prisma.$queryRaw`SELECT "cameraKey","displayName","zone","streamReference","active","sortOrder" FROM "StoreVideoCamera" WHERE "companyId"=${req.user.companyId} AND "storeId"=${req.videoStore.id} AND "active"=true ORDER BY "sortOrder"`;
- res.json({store:{id:req.videoStore.id,name:req.videoStore.name},connection:rows[0]||{provider:"DAHUA",protocol:"ONVIF",endpoint:"",username:"",active:false,timeOffsetSeconds:0,retentionDays:30,privacyNoticeAcknowledged:false,connectionStatus:"NOT_TESTED",timeSyncStatus:"NOT_CHECKED",passwordConfigured:false},cameras,connector:await videoConnectorStatus(req.user.companyId,req.videoStore.id)});
+ const jumboKey=jumboCameraKey(req.videoStore.id);
+ const jumbo=req.videoStore.id===JUMBO_LAB_STORE_ID ? {
+  configured:Boolean(jumboKey),
+  online:jumboKey?Boolean((await videoConnectorStatus(req.user.companyId,req.videoStore.id,prisma,JUMBO_CONNECTOR_TYPE))?.online):false
+ } : undefined;
+ res.json({jumbo,store:{id:req.videoStore.id,name:req.videoStore.name},connection:rows[0]||{provider:"DAHUA",protocol:"ONVIF",endpoint:"",username:"",active:false,timeOffsetSeconds:0,retentionDays:30,privacyNoticeAcknowledged:false,connectionStatus:"NOT_TESTED",timeSyncStatus:"NOT_CHECKED",passwordConfigured:false},cameras,connector:await videoConnectorStatus(req.user.companyId,req.videoStore.id)});
+}catch(e){next(e)}});
+
+router.post("/stores/:storeId/jumbo-snapshot",async(req,res,next)=>{try{
+ const {id:storeId,companyId}=req.videoStore;
+ if(storeId!==JUMBO_LAB_STORE_ID)return res.sendStatus(404);
+ const cameraKey=jumboCameraKey(storeId);
+ if(!cameraKey)return res.status(409).json({error:"Η δοκιμαστική κάμερα Jumbo δεν έχει ρυθμιστεί."});
+ const connector=await videoConnectorStatus(companyId,storeId,prisma,JUMBO_CONNECTOR_TYPE);
+ if(!connector?.online)return res.status(409).json({error:"Ο Connector Jumbo είναι OFFLINE."});
+ const command=await enqueueVideoCommand({companyId,storeId,commandType:"SNAPSHOT",cameraKey,ttlSeconds:60,jumboTest:true});
+ res.status(202).json({commandId:command.id});
+}catch(e){next(e)}});
+
+router.get("/stores/:storeId/jumbo-snapshot/:commandId",async(req,res,next)=>{try{
+ const {id:storeId,companyId}=req.videoStore;
+ if(storeId!==JUMBO_LAB_STORE_ID)return res.sendStatus(404);
+ const cameraKey=jumboCameraKey(storeId);
+ if(!cameraKey)return res.sendStatus(404);
+ const [command]=await prisma.$queryRaw`SELECT c."status",a."id" AS "artifactId"
+  FROM "VideoConnectorCommand" c LEFT JOIN "VideoMediaArtifact" a
+  ON a."commandId"=c."id" AND a."companyId"=${companyId} AND a."storeId"=${storeId}
+  AND a."kind"='SNAPSHOT' AND a."mimeType"='image/jpeg' AND a."status"='READY' AND a."expiresAt">NOW()
+  WHERE c."id"=${req.params.commandId} AND c."companyId"=${companyId} AND c."storeId"=${storeId}
+  AND c."cameraKey"=${cameraKey} AND c."commandType"='SNAPSHOT' AND c."payload"->>'jumboLabStoreId'=${storeId}
+  AND (c."expiresAt">NOW() OR a."id" IS NOT NULL)`;
+ if(!command)return res.sendStatus(404);
+ res.set("Cache-Control","no-store");
+ if(!command.artifactId)return res.json({status:command.status});
+ const artifact=await readyVideoArtifact({companyId,storeId,artifactId:command.artifactId});
+ if(!artifact)return res.sendStatus(404);
+ res.json({status:"READY",jpeg:artifact.bytes.toString("base64")});
 }catch(e){next(e)}});
 
 router.post("/stores/:storeId/pairing-code",async(req,res,next)=>{try{
