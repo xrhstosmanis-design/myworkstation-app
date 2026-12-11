@@ -1,3 +1,7 @@
+## 11/12/2026 — TICKETS-ACHARNON-01 · DEPLOYED / AWAITING LAB LOGIN
+
+Retained owner /root, #4649. PR #4651 merged; exact head CI 48862680799 and main CI 48866594257 passed. Guarded deployment 48870767461 and public health confirm main `2281a13e39655b4ceea3bf1559b6e423797f6f3d`. Existing ΕΡΓΑΣΤΗΡΙΟ ΔΟΚΙΜΩΝ and LAB-POS-01/02 were located, but Πλήρες Backoffice requires renewed Super Admin authentication. LAB NOT TESTED; no financial/stock/fiscal action or Acharnon initialization. Next: secure login, existing LAB acceptance, then verified Greek guide. [Current continuation](CHANGES/2026-12-11-acharnon-tickets-deployed-awaiting-lab.md). Earlier CI-pending notes below are historical.
+
 ## 11/12/2026 — TICKETS-ACHARNON-01 · implementation / AWAITING CI AND LAB
 
 Same retained owner /root, `feat/acharnon-ticket-balance`, #4649; published claim #4650. Selected-store ticket opening inventory, linked existing prepaid supplier payments, printing, existing POS sales and append-only correction/reversal are implemented. 55 focused checks and isolated embedded-PostgreSQL SQL contract passed. Ticket entries use the existing canonical audit stream without runtime schema or lifecycle-profile changes; full CI, exact deploy, measured existing LAB acceptance and activation PDF remain pending. No real-store write or financial/stock/fiscal posting. [Implementation checkpoint](CHANGES/2026-12-11-acharnon-ticket-ledger-implementation.md).
