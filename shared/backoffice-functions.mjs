@@ -98,6 +98,7 @@ export const backofficeFunctionCatalogue=Object.freeze([
       "edit",
       "disable",
       "issue-card",
+      "cards.print",
       "export",
       "print"
     ]
