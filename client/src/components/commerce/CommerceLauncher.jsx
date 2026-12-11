@@ -201,9 +201,21 @@ export default function CommerceLauncher(){
     workspace.addEventListener("mws:price-catalog-full-card",openCard);
     return ()=>workspace.removeEventListener("mws:price-catalog-full-card",openCard);
   },[visible,minimized,mode,stores]);
-  const interceptWarehouse=event=>{
-    if(mode!=="legacy"||legacyView!=="operations")return;
+  const returnToBackoffice=()=>{
+    visibleRef.current=false;
+    setParametersOpen(false);
+    setVisible(false);
+  };
+  const interceptCommerceNavigation=event=>{
+    if(mode!=="legacy"||legacyView!=="operations"||wholesaleLockRef.current)return;
     const button=event.target.closest?.(".commerce-hub .commerce-module-strip button");
+    if(button?.hasAttribute("data-operator-management-launch")){
+      const storeId=button.closest(".commerce-hub")?.dataset.reportStoreId;
+      if(storeId&&!window.dispatchEvent(new CustomEvent("mws:open-workforce",{
+        cancelable:true,detail:{storeId}
+      })))returnToBackoffice();
+      return;
+    }
     if(!button||!String(button.textContent||"").includes("Αποθήκη")||button.disabled)return;
     event.preventDefault();event.stopPropagation();
     const selector=document.querySelector(".commerce-hub > .panel label select");
@@ -213,8 +225,8 @@ export default function CommerceLauncher(){
   // Its original key/body must survive login recovery within this page.
   if(!authenticated&&!wholesaleSubmissionLocked)return null;
   return <>
-    {visible&&<div ref={workspaceElementRef} className={`commerce-overlay ${minimized?"window-minimized":""}`}><section onClickCapture={interceptWarehouse} className={`commerce-shell ${maximized?"window-maximized":""} ${minimized?"window-minimized":""}`}>
-      <div className="commerce-window-bar" onDoubleClick={toggleMax}><strong>MyWorkStation Κεντρική Διαχείριση</strong><div className="commerce-window-controls"><button title="Ελαχιστοποίηση" disabled={wholesaleSubmissionLocked} onClick={()=>{if(wholesaleLockRef.current)return;setMinimized(true);setMaximized(false);setParametersOpen(false)}}><Minimize2/></button><button title="Πλήρης οθόνη / επαναφορά" onClick={toggleMax}><Maximize2/></button><button title="Κλείσιμο" disabled={wholesaleSubmissionLocked} onClick={()=>{if(wholesaleLockRef.current)return;visibleRef.current=false;setParametersOpen(false);setVisible(false)}}><X/></button></div></div>
+    {visible&&<div ref={workspaceElementRef} className={`commerce-overlay ${minimized?"window-minimized":""}`}><section onClickCapture={interceptCommerceNavigation} className={`commerce-shell ${maximized?"window-maximized":""} ${minimized?"window-minimized":""}`}>
+      <div className="commerce-window-bar" onDoubleClick={toggleMax}><strong>MyWorkStation Κεντρική Διαχείριση</strong><div className="commerce-window-controls"><button title="Ελαχιστοποίηση" disabled={wholesaleSubmissionLocked} onClick={()=>{if(wholesaleLockRef.current)return;setMinimized(true);setMaximized(false);setParametersOpen(false)}}><Minimize2/></button><button title="Πλήρης οθόνη / επαναφορά" onClick={toggleMax}><Maximize2/></button><button title="Κλείσιμο" disabled={wholesaleSubmissionLocked} onClick={()=>{if(!wholesaleLockRef.current)returnToBackoffice()}}><X/></button></div></div>
       {!minimized&&<>
       {entryLoading?<p role="status">Φόρτωση λειτουργιών καταστήματος…</p>:entryError?<p role="alert">{entryError}</p>:<>
       <div className="commerce-mode-switch">
