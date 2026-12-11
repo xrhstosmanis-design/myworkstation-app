@@ -1,3 +1,7 @@
+## 11/12/2026 — TICKETS-ACHARNON-01 · ASSIGNED /root
+
+Owner /root, branch `feat/acharnon-ticket-balance`, issue #4649. Explicit owner instruction: proceed through connected GitHub like other pages. Scope: selected-store ticket opening balance, linked prepaid top-ups, print quantities and existing completed sales, with separate machine and printed balances. No new fiscal/payment/stock engine. Existing payment is linked once; cash is handled by the existing payment flow. Claim precedes code. Current state: implementation NOT TESTED; observed Acharnon 11/12 active-shift sample 4 tickets / 4.80 EUR is read-only evidence only. Preserve all other owners. [Checkpoint](../../CHECKPOINTS/CHANGES/2026-12-11-acharnon-ticket-balance.md).
+
 ## 2026-12-10 20:48 Europe/Athens — #4639 · Κεντρική διαχείριση IP καμερών · ASSIGNED /root
 
 Κλάδος `feat/4639-ip-camera-lab`. Απομονωμένο LAB για ανεξάρτητες IP κάμερες. Το #4418 διατηρεί το scope καταγραφικών και την ανάθεση VIDEO-HIKVISION-01. Κοινή είσοδος Συμβάντα/Προβολή βίντεο με παράθυρο −30/+60 δευτερολέπτων.

@@ -1,3 +1,7 @@
+## 11/12/2026 — TICKETS-ACHARNON-01 · ASSIGNED /root
+
+Owner /root, branch `feat/acharnon-ticket-balance`, issue #4649. Explicit owner instruction: proceed through connected GitHub like other pages. Scope: selected-store ticket opening balance, linked prepaid top-ups, print quantities and existing completed sales, with separate machine and printed balances. No new fiscal/payment/stock engine. Existing payment is linked once; cash is handled by the existing payment flow. Claim precedes code. Current state: implementation NOT TESTED; observed Acharnon 11/12 active-shift sample 4 tickets / 4.80 EUR is read-only evidence only. Preserve all other owners. [Checkpoint](CHANGES/2026-12-11-acharnon-ticket-balance.md).
+
 ## 11/12/2026 — #4636 · Συμψηφισμός τιμολογημένου παραστατικού POS
 
 Υπεύθυνος 02, `fix/turnover-credit-posted-pos-invoice`. Πέρασε στοχευμένος έλεγχος SQL για την αρχική οφειλή, χωρίς διπλή εγγραφή. CI, εγκατάσταση και αποδοχή LAB εκκρεμούν. [Καταγραφή](CHANGES/2026-12-11-turnover-credit-posted-pos-invoice.md)
