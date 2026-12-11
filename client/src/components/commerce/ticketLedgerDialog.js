@@ -1,5 +1,3 @@
-import React from 'react';
-import {createRoot} from 'react-dom/client';
 
 const sessions=new WeakMap();
 export function closeTicketLedger(root){sessions.get(root)?.close()}
@@ -14,8 +12,8 @@ export function installTicketLedgerEntry(root){
  button.addEventListener('click',async()=>{
   const storeId=selected(),token=localStorage.getItem('token'),user=localStorage.getItem('user');
   if(!storeId||!token)return;
-  let TicketLedgerPanel;
-  try{({default:TicketLedgerPanel}=await import('./TicketLedgerPanel.jsx'))}catch{const message=document.createElement('p');message.setAttribute('role','alert');message.textContent='Δεν φορτώθηκε η καρτέλα εισιτηρίων. Δοκίμασε ξανά.';root.append(message);return}
+  let TicketLedgerPanel,React,createRoot;
+  try{const [panel,react,dom]=await Promise.all([import('./TicketLedgerPanel.jsx'),import('react'),import('react-dom/client')]);TicketLedgerPanel=panel.default;React=react.default;createRoot=dom.createRoot;}catch{const message=document.createElement('p');message.setAttribute('role','alert');message.textContent='Δεν φορτώθηκε η καρτέλα εισιτηρίων. Δοκίμασε ξανά.';root.append(message);return}
   if(!root.isConnected||selected()!==storeId||localStorage.getItem('token')!==token||localStorage.getItem('user')!==user)return;
   closeTicketLedger(root);
   const dialog=document.createElement('dialog'),closeButton=document.createElement('button'),mount=document.createElement('div');

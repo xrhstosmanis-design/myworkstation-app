@@ -13,5 +13,21 @@
   "lab": "NOT TESTED",
   "productionWrites": false,
   "storage": "Existing StoreOperatorAudit only; unchanged schema catalogue",
-  "productionPreparationTrigger": "PASS for ticket events in isolated SQL contract; no stock/preparation tables accessed"
+  "productionPreparationTrigger": "PASS for ticket events in isolated SQL contract; no stock/preparation tables accessed",
+  "previousNativeCI": {
+    "head": "9dfb1bf3aac7c1f25803645c0056a317e23c265e",
+    "run": 48838147113,
+    "tests": 7897,
+    "pass": 7882,
+    "fail": 10,
+    "skip": 5,
+    "productionTicketSql": "PASS on PostgreSQL",
+    "failure": "Existing payroll imports eagerly loaded react-dom/client without a Node 20 navigator"
+  },
+  "runtimeCompatibilityRetest": {
+    "runtime": "Node 24 with --no-experimental-global-navigator",
+    "payrollPass": 10,
+    "ticketPass": 12,
+    "ticketSkip": 1
+  }
 }
