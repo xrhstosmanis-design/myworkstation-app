@@ -107,8 +107,9 @@ function Invoke-Command([object]$Command){
       if($null -ne $labSnapshot -and
           $labSnapshot.cameraKey -and $Command.cameraKey -ceq $labSnapshot.cameraKey) {
         $apiUri=[uri]$script:Config.apiBase
-        if($apiUri.Scheme -ne "https" -or $apiUri.Host -eq "myworkstation-app.onrender.com" -or
-            $apiUri.GetLeftPart([UriPartial]::Authority) -cne $labSnapshot.apiOrigin) {
+        if($apiUri.GetLeftPart([UriPartial]::Authority) -cne "https://myworkstation-app.onrender.com" -or
+            $apiUri.GetLeftPart([UriPartial]::Authority) -cne $labSnapshot.apiOrigin -or
+            $Command.payload.jumboLabStoreId -cne "cmtpopbgo000trhb5ng9ytiru") {
           throw "LAB_RTSP_BACKEND_NOT_APPROVED"
         }
         $path=Join-Path $TempPath (([Guid]::NewGuid().ToString("N"))+".jpg")
