@@ -2,6 +2,42 @@ import React,{useEffect,useRef,useState} from "react";
 import {Camera,Copy,RefreshCw} from "lucide-react";
 import VideoPackageDownload from "../video/VideoPackageDownload.jsx";
 
+function JumboLabSnapshot({api,storeId,configured,online}){
+ const [image,setImage]=useState(""),[busy,setBusy]=useState(false),[error,setError]=useState("");
+ const request=useRef(null);
+ useEffect(()=>()=>{request.current?.abort()},[]);
+ const capture=async()=>{
+  if(request.current||!online||!configured)return;
+  const controller=new AbortController();
+  request.current=controller;
+  const path=`/api/video-admin/stores/${encodeURIComponent(storeId)}/jumbo-snapshot`;
+  setBusy(true);setError("");setImage("");
+  try{
+   const {commandId}=await api(path,{method:"POST",signal:controller.signal});
+   if(!commandId)throw Error("Δεν δημιουργήθηκε αίτημα εικόνας.");
+   for(let attempt=0;attempt<36&&!controller.signal.aborted;attempt++){
+    const result=await api(`${path}/${encodeURIComponent(commandId)}`,{signal:controller.signal});
+    if(controller.signal.aborted)return;
+    if(result.status==="READY"&&result.jpeg){setImage(result.jpeg);return}
+    if(result.status==="FAILED"||result.status==="COMPLETED")throw Error("Ο Connector δεν επέστρεψε εικόνα Jumbo.");
+    await new Promise(resolve=>setTimeout(resolve,1500));
+   }
+   if(!controller.signal.aborted)throw Error("Δεν ελήφθη εικόνα Jumbo στον διαθέσιμο χρόνο.");
+  }catch(e){if(!controller.signal.aborted)setError(e.message)}
+  finally{
+   request.current=null;
+   if(!controller.signal.aborted)setBusy(false);
+  }
+ };
+ return <div className="commerce-form">
+  <p>Jumbo RTSP · {!configured?"Εκκρεμεί η ρύθμιση της κάμερας":online?"Connector ONLINE":"Connector OFFLINE"}</p>
+  <button type="button" onClick={capture} disabled={busy||!online||!configured}>Δοκιμαστική εικόνα</button>
+  {busy&&<p role="status">Αναμονή δοκιμαστικής εικόνας…</p>}
+  {error&&<p className="commerce-error" role="alert">{error}</p>}
+  {image&&<img src={`data:image/jpeg;base64,${image}`} alt="Δοκιμαστική εικόνα Jumbo" width={320} height={180}/>}
+ </div>;
+}
+
 export default function BackofficeVideoAuditPanel({api:sendRequest,storeId,companyId,readOnly=false}){
  const api=(path,options={})=>{
   if(readOnly&&String(options.method||'GET').toUpperCase()!=='GET')return Promise.reject(Error('Η πρόσβαση επιτρέπει μόνο προβολή.'));
@@ -33,6 +69,7 @@ export default function BackofficeVideoAuditPanel({api:sendRequest,storeId,compa
   <div className="commerce-notice">NVR: {data.connection.provider||"—"} · {readOnly?`${data.connection.protocol||"—"} · ${data.connection.connectionStatus||"—"}`:(data.connection.endpoint||"Δεν έχει ρυθμιστεί")} · Retention {data.connection.retentionDays||30} ημέρες. Τα στοιχεία σύνδεσης/κωδικός NVR παραμένουν προστατευμένα.</div>
   {!readOnly&&storeId&&data.store.id===storeId&&<VideoPackageDownload downloadUrl={`/api/video-admin/stores/${encodeURIComponent(storeId)}/packages/hikvision-precheck`}/>}
   <div className="commerce-form">{!readOnly&&<button type="button" onClick={pairing}>Δημιουργία κωδικού Video Connector</button>}{!readOnly&&code&&<div className="commerce-success"><b>Pairing code: {code.code}</b><br/><small>Ισχύει έως {new Date(code.expiresAt).toLocaleString("el-GR",{timeZone:"Europe/Athens",hour12:false})}</small><button type="button" onClick={()=>navigator.clipboard.writeText(code.code)}><Copy/> Αντιγραφή</button></div>}<button type="button" disabled={busy} onClick={load}><RefreshCw/> Ανανέωση κατάστασης</button></div>
+  {!readOnly&&data.store.id===storeId&&data.jumbo&&<JumboLabSnapshot key={scope} api={api} storeId={storeId} {...data.jumbo}/>}
   <h3>Κάμερες και ζώνες</h3>{data.cameras.map((c,i)=><div className="commerce-form" key={c.cameraKey||i}><input disabled={readOnly} value={c.cameraKey} onChange={e=>setCamera(i,"cameraKey",e.target.value)} placeholder="Κανάλι / ID"/><input disabled={readOnly} value={c.displayName} onChange={e=>setCamera(i,"displayName",e.target.value)} placeholder="Όνομα κάμερας"/><select disabled={readOnly} value={c.zone} onChange={e=>setCamera(i,"zone",e.target.value)}><option value="POS_1">POS 1</option><option value="POS_2">POS 2</option><option value="WAREHOUSE">Αποθήκη</option><option value="ENTRANCE">Είσοδος</option><option value="DELIVERY">Delivery</option><option value="OTHER">Άλλη ζώνη</option></select>{!readOnly&&<input value={c.streamReference||""} onChange={e=>setCamera(i,"streamReference",e.target.value)} placeholder="Stream / vendor ref"/>}</div>)}{!readOnly&&<button type="button" onClick={saveCameras}>Αποθήκευση καμερών</button>}
   <p><small>Η σύνδεση είναι event-only, χωρίς ήχο. Το Video Audit χρησιμοποιεί μόνο τα χρονικά αποσπάσματα που ζητούνται από εξουσιοδοτημένο χρήστη.</small></p>
  </section>;
