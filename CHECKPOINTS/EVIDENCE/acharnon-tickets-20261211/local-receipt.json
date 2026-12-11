@@ -1,0 +1,15 @@
+{
+  "scope": "TICKETS-ACHARNON-01",
+  "date": "2026-12-11",
+  "base": "48755a6909b78763692885ab6789e65bc456d106",
+  "targeted": {
+    "pass": 47,
+    "fail": 0,
+    "skipped": 1
+  },
+  "embeddedPostgresSqlContract": "PASS (PGlite, synthetic only)",
+  "frontendBuild": "PASS",
+  "ci": "NOT TESTED",
+  "lab": "NOT TESTED",
+  "productionWrites": false
+}

@@ -1,3 +1,7 @@
+## 11/12/2026 — TICKETS-ACHARNON-01 · implementation / AWAITING CI AND LAB
+
+Same retained owner /root, `feat/acharnon-ticket-balance`, #4649; published claim #4650. Selected-store ticket opening inventory, linked existing prepaid supplier payments, printing, existing POS sales and append-only correction/reversal are implemented. 47 focused checks and isolated embedded-PostgreSQL SQL contract passed; full CI, exact deploy, measured existing LAB acceptance, lifecycle table classification for fresh/reset and activation PDF remain pending. No real-store write or financial/stock/fiscal posting. [Implementation checkpoint](CHANGES/2026-12-11-acharnon-ticket-ledger-implementation.md).
+
 ## 11/12/2026 — TICKETS-ACHARNON-01 · ASSIGNED /root
 
 Owner /root, branch `feat/acharnon-ticket-balance`, issue #4649. Explicit owner instruction: proceed through connected GitHub like other pages. Scope: selected-store ticket opening balance, linked prepaid top-ups, print quantities and existing completed sales, with separate machine and printed balances. No new fiscal/payment/stock engine. Existing payment is linked once; cash is handled by the existing payment flow. Claim precedes code. Current state: implementation NOT TESTED; observed Acharnon 11/12 active-shift sample 4 tickets / 4.80 EUR is read-only evidence only. Preserve all other owners. [Checkpoint](CHANGES/2026-12-11-acharnon-ticket-balance.md).

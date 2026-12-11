@@ -1,3 +1,4 @@
+import {installTicketLedgerEntry,closeTicketLedger} from './ticketLedgerDialog.js';
 import {greeceDateTimeToIso,greeceDateInput} from "../../../../shared/greece-time.mjs";
 import {auditExpenseReason} from "./auditExpenseReason.mjs";
 import {closeRecordedPayrollExpenseDialog,installRecordedPayrollExpenseEntry} from "./recordedPayrollExpenseDialog.js";
@@ -167,11 +168,13 @@ function bodyHtml(report){
   return overviewHtml(report);
 }
 function render(root){
+  closeTicketLedger(root);
   const hub=root.closest(".commerce-hub");
   const report=state.report;
   root.querySelector("[data-op-content]").innerHTML=`<div class="owner-payments-title"><div><h2>Έξοδα & Πληρωμές Ιδιοκτήτη</h2><p>Κεντρικός έλεγχος πληρωμών, εξόδων, αγορών, πωλήσεων και παραστατικών.</p></div><span class="owner-payments-source">ΠΡΑΓΜΑΤΙΚΑ ΔΕΔΟΜΕΝΑ</span></div>${filterHtml(report,hub)}${state.error?`<div class="owner-payments-error">${esc(state.error)}</div>`:""}${state.loading?'<div class="owner-payments-loading">Φόρτωση πλήρους εικόνας…</div>':`${navHtml()}<div class="owner-payments-content">${bodyHtml(report)}</div>`}`;
   bind(root);
   installRecordedPayrollExpenseEntry(root);
+  installTicketLedgerEntry(root);
 }
 async function load(root,{requireSelection=false}={}){
   const storeId=selectedStore(root.closest(".commerce-hub"));
@@ -237,6 +240,7 @@ function activate(hub,tab,root){
   if(!state.report||state.reportStoreId!==selectedStore(hub))load(root);else render(root);
 }
 function deactivate(hub,tab,root){
+  closeTicketLedger(root);
   closeRecordedPayrollExpenseDialog(root);
   hub.classList.remove("owner-payments-active");tab.classList.remove("active");root.style.display="none";
 }

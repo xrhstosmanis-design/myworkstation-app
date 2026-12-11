@@ -487,6 +487,7 @@ export const backofficeFunctionCatalogue=Object.freeze([
       "advance-allocate",
       "read",
       "import-kiosk",
+      "tickets-manage",
       "supplier",
       "expense",
       "cash",
