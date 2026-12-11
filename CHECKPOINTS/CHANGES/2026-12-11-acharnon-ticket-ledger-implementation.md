@@ -27,3 +27,7 @@ GET is read-only and never bootstraps schema. The first authorized writer instal
 ## Next action
 
 Run full CI for the exact implementation commit, resolve failures, then follow ordinary guarded deployment. Record the exact active revision before the measured existing LAB acceptance. Required: Owner and Manager access, denied operator and foreign store, one identified baseline/action at a time, before/after cash/control terminal/stock, and first opening/top-up/print/sale/return/reversal deltas. Do not initialize Acharnon or repeat a real sale for evidence. Deliver a simple Greek PDF for the actually activated behavior at final activation; no new manual PASS is asserted here.
+
+## Follow-up verification
+
+The first implementation is PR #4651, head e018063f1dfb7ad04f1a46c4fd63d3aebacfec14. A focused follow-up preserves earlier selected denominations during a second product search and verifies the opening boundary with a non-UTC PostgreSQL session timezone. Final focused rerun: 48 PASS / 0 FAIL / 1 native-PostgreSQL-only SKIP. Embedded PostgreSQL SQL contract passes again, including the Athens-session boundary. Initial full CI is running; no CI/LAB/deployment PASS is inferred.

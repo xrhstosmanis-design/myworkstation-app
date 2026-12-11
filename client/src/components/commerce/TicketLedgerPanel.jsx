@@ -38,7 +38,7 @@ export default function TicketLedgerPanel({api,storeId,storeName}){
    const result=await api(`${base}/${type}${type==='products'?`?q=${encodeURIComponent(q)}`:''}`);
    if(version!==epoch.current||identity.current.storeId!==storeId||identity.current.api!==api)return;
    if(result.storeId!==storeId)throw Error('Δεν επιβεβαιώθηκε το κατάστημα.');
-   if(type==='products')setOptions(result.products);else setPayments(result.payments);
+   if(type==='products')setOptions(old=>[...new Map([...old,...result.products].map(p=>[p.id,p])).values()]);else setPayments(result.payments);
   }catch(e){if(version===epoch.current)setError(e.message)}
  }
  function preview(e){
@@ -92,7 +92,7 @@ export default function TicketLedgerPanel({api,storeId,storeName}){
     {field('when',kind==='OPEN'?'Χρόνος αρχικής απογραφής (Ελλάδα)':'Ημερομηνία και ώρα (Ελλάδα)',{type:'datetime-local',step:'1'})}
     {kind==='OPEN'&&<>
      {field('machineBalance','Πραγματικό υπόλοιπο μηχανήματος (€)',{min:0})}
-     <label>Αναζήτηση υπάρχοντος είδους<input value={q} onChange={e=>setQ(e.target.value)}/></label><button type="button" onClick={()=>lookup('products')}>Αναζήτηση ειδών</button>
+     <label>Αναζήτηση υπάρχοντος είδους<input aria-label="Αναζήτηση υπάρχοντος είδους" value={q} onChange={e=>setQ(e.target.value)}/></label><button type="button" onClick={()=>lookup('products')}>Αναζήτηση ειδών</button>
      {rows.map((row,index)=><div className="ticket-opening-row" key={index}><label>Είδος<select required value={row.productId} onChange={e=>setRows(old=>old.map((r,i)=>i===index?{...r,productId:e.target.value}:r))}><option value="">Επίλεξε είδος</option>{options.map(p=><option key={p.id} value={p.id}>{p.name} · {p.sku}</option>)}</select></label><label>Ονομαστική αξία (€)<input required type="number" min="0.01" step="0.01" value={row.faceValue} onChange={e=>setRows(old=>old.map((r,i)=>i===index?{...r,faceValue:e.target.value}:r))}/></label><label>Ήδη τυπωμένα τεμάχια<input required type="number" min="0" step="1" value={row.quantity} onChange={e=>setRows(old=>old.map((r,i)=>i===index?{...r,quantity:e.target.value}:r))}/></label>{rows.length>1&&<button type="button" onClick={()=>setRows(old=>old.filter((_,i)=>i!==index))}>Αφαίρεση γραμμής</button>}</div>)}
      <button type="button" onClick={()=>setRows(old=>[...old,{productId:'',faceValue:'',quantity:'0'}])}>Προσθήκη είδους</button>
     </>}

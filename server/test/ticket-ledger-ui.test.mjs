@@ -52,3 +52,14 @@ test('a definitive server rejection permits correction without a second successf
  const m=await mount(Panel,{api,storeId:'a'});
  try{await previewPrint(m);await m.act(async()=>button('Επιβεβαίωση και καταχώριση').click());assert.ok(button('Επιστροφή στη φόρμα'));await m.act(async()=>button('Επιστροφή στη φόρμα').click());assert.equal(document.querySelector('.ticket-confirm'),null);assert.equal(document.querySelector('fieldset').disabled,false)}finally{await m.close()}
 });
+test('opening inventory keeps an earlier denomination selected when searching for another',async()=>{
+ const Panel=await component();let search=0;
+ const api=async path=>path.includes('/products?')?{storeId:'a',products:[{id:++search===1?'p1':'p2',name:`Denomination ${search}`,sku:`${search}`}]}:{...fixture(),snapshot:{initialized:false,products:[],warnings:[]}};
+ const m=await mount(Panel,{api,storeId:'a'});
+ try{
+  await m.act(async()=>button('Αναζήτηση ειδών').click());await change(m,'.ticket-opening-row select','p1');
+  await change(m,'input[aria-label="Αναζήτηση υπάρχοντος είδους"]','another');await m.act(async()=>button('Αναζήτηση ειδών').click());
+  assert.equal(document.querySelector('.ticket-opening-row select').value,'p1');assert.equal(document.querySelector('.ticket-opening-row select').options.length,3);
+  await m.act(async()=>button('Προσθήκη είδους').click());assert.equal(document.querySelectorAll('.ticket-opening-row').length,2);
+ }finally{await m.close()}
+});

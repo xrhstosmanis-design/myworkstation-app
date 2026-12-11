@@ -81,6 +81,7 @@ export async function ticketSqlContract(db){
    await sale('draft','a','a1','DRAFT',when,99,99);
   });
   let state=await snapshot();assert.equal(state.machineBalance,180);assert.equal(state.printedFaceValue,96);assert.equal(state.soldQuantity,20);assert.equal(state.receipts,24);assert.equal(state.historical[0].soldQuantity,1000);
+  const athens=await run(async tx=>{await tx.$executeRawUnsafe("SET LOCAL TIME ZONE 'Europe/Athens'");return readTicketSnapshot(tx,scope)});assert.equal(athens.soldQuantity,20);assert.equal(athens.historical[0].soldQuantity,1000);
   await run(async tx=>{await tx.$executeRawUnsafe(`INSERT INTO "Sale" VALUES ('return','a','a1','COMPLETED','2020-01-02T10:00:00')`);await tx.$executeRawUnsafe(`INSERT INTO "SaleLine" VALUES ('return','return','p1',-2,-2.4)`)});
   state=await snapshot();assert.equal(state.products[0].printedQuantity,80);assert.equal(state.refundQuantity,2);assert.equal(state.receipts,21.6);
   await write(request(op('ADJUST',{productId:'p1',quantityDelta:2,machineDelta:0,occurredAt:when})));
