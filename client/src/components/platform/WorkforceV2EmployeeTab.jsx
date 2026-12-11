@@ -14,10 +14,11 @@ export default function WorkforceV2EmployeeTab({manager,store,readOnly=false,onS
   const canManageAccess=data.capabilities?.posSupplierComparisonManagement||data.capabilities?.backofficeStaffManagement;
   const accessEmployee=canManageAccess&&data.employees.find(employee=>employee.id===accessEmployeeId&&employee.active);
   const selectedStoreIds=new Set(readOnly?[]:form.storeIds);
-  const printCard=async employee=>{
+  const printableEmployees=data.employees.filter(employee=>employee.active&&employee.baseStoreId===store.id);
+  const printCards=async (employees,busyKey)=>{
     if(readOnly)return;
-    setCardBusy(employee.id);setCardError("");
-    try{await openWorkforceCardPrint({request:manager.request,base:`/api/platform/store-modules/companies/${data.company.id}/stores/${store.id}/workforce-v2`,employee})}
+    setCardBusy(busyKey);setCardError("");
+    try{await openWorkforceCardPrint({request:manager.request,base:`/api/platform/store-modules/companies/${data.company.id}/stores/${store.id}/workforce-v2`,employees})}
     catch(error){setCardError(error.message)}finally{setCardBusy("")}
   };
   const shareApp=async employee=>{
@@ -63,12 +64,15 @@ export default function WorkforceV2EmployeeTab({manager,store,readOnly=false,onS
     </section>}
 
     <section className="workforce-list-card">
-      <div className="workforce-card-title"><div><h4>Εργαζόμενοι Workforce v2</h4><p>Εμφανίζονται όσοι έχουν βάση ή ενεργή πρόσβαση στο «{store.name}».</p></div></div>
+      <div className="workforce-card-title"><div><h4>Εργαζόμενοι Workforce v2</h4><p>Εμφανίζονται όσοι έχουν βάση ή ενεργή πρόσβαση στο «{store.name}».</p></div>
+        {!readOnly&&<button type="button" className="secondary" disabled={Boolean(cardBusy)||!printableEmployees.length}
+          onClick={()=>printCards(printableEmployees,"all")}><Printer/> {cardBusy==="all"?"Προετοιμασία…":"Εκτύπωση όλων των καρτών"}</button>}
+      </div>
       {cardError&&<div className="workforce-inline-warning"><AlertTriangle/> {cardError}</div>}
       <div className="workforce-employee-list">{data.employees.length?data.employees.map(employee=><article className={!employee.active?"inactive":""} key={employee.id}>
         <div className="workforce-employee-main"><div><b>{employee.fullName}</b><span>{employee.primaryRole?.name||"Χωρίς κύριο ρόλο"} · {readOnly?store.name:employee.baseStoreName||"Χωρίς κατάστημα βάσης"}</span></div><em>{employee.active?"Ενεργός":"Ανενεργός"}</em></div>
         <div className="workforce-employee-meta">{!readOnly&&<span>{employee.paymentType==="UNSET"?"Αμοιβή: δεν έχει οριστεί":employee.paymentType==="HOURLY"?`Ωρομίσθιο ${formatWorkforceMoney(employee.currentHourlyRate?.hourlyRate)}`:employee.paymentType==="DAILY"?`Ημερομίσθιο ${formatWorkforceMoney(employee.dailyRate)}`:`Σταθερό ${formatWorkforceMoney(employee.fixedMonthlyAmount)}`}</span>}<span>{employee.maxDaysPerWeek} μέρες · {employee.maxHoursPerWeek} ώρες</span>{!readOnly&&<span>{employee.storeAccess.filter(access=>access.active).length} καταστήματα</span>}</div>
-        {readOnly?<div className="workforce-row-actions"><button type="button" className="secondary" onClick={()=>onSelectEmployee(employee)} disabled={Boolean(busy)}><Eye/> Προβολή καρτέλας</button></div>:<div className="workforce-row-actions">{data.capabilities?.chatInvitations&&<ChatStaffInvitation key={`${data.company.id}:${store.id}:${employee.id}`} request={manager.request} companyId={data.company.id} store={store} employee={employee}/>}<button className="secondary" onClick={()=>setPerformanceEmployee(employee)}><Activity/> Απόδοση & Ταμεία</button><button className="secondary" onClick={()=>printCard(employee)} disabled={Boolean(cardBusy)||!employee.active||employee.baseStoreId!==store.id}><Printer/> {cardBusy===employee.id?"Προετοιμασία…":"Εκτύπωση κάρτας"}</button><button className="secondary" onClick={()=>shareApp(employee)} disabled={Boolean(cardBusy)||!employee.active||employee.baseStoreId!==store.id}><Send/> Αποστολή εφαρμογής</button>{canManageAccess&&employee.active&&<button className="secondary" onClick={()=>setAccessEmployeeId(employee.id)}><ShieldCheck/> Δικαιώματα</button>}<button className="secondary" onClick={()=>editEmployee(employee)}><Pencil/> Επεξεργασία</button><button className="secondary" onClick={()=>changeEmployeeStatus(employee)} disabled={Boolean(busy)}><Power/> {employee.active?"Απενεργοποίηση":"Ενεργοποίηση"}</button></div>}
+        {readOnly?<div className="workforce-row-actions"><button type="button" className="secondary" onClick={()=>onSelectEmployee(employee)} disabled={Boolean(busy)}><Eye/> Προβολή καρτέλας</button></div>:<div className="workforce-row-actions">{data.capabilities?.chatInvitations&&<ChatStaffInvitation key={`${data.company.id}:${store.id}:${employee.id}`} request={manager.request} companyId={data.company.id} store={store} employee={employee}/>}<button className="secondary" onClick={()=>setPerformanceEmployee(employee)}><Activity/> Απόδοση & Ταμεία</button><button className="secondary" onClick={()=>printCards([employee],employee.id)} disabled={Boolean(cardBusy)||!employee.active||employee.baseStoreId!==store.id}><Printer/> {cardBusy===employee.id?"Προετοιμασία…":"Εκτύπωση κάρτας"}</button><button className="secondary" onClick={()=>shareApp(employee)} disabled={Boolean(cardBusy)||!employee.active||employee.baseStoreId!==store.id}><Send/> Αποστολή εφαρμογής</button>{canManageAccess&&employee.active&&<button className="secondary" onClick={()=>setAccessEmployeeId(employee.id)}><ShieldCheck/> Δικαιώματα</button>}<button className="secondary" onClick={()=>editEmployee(employee)}><Pencil/> Επεξεργασία</button><button className="secondary" onClick={()=>changeEmployeeStatus(employee)} disabled={Boolean(busy)}><Power/> {employee.active?"Απενεργοποίηση":"Ενεργοποίηση"}</button></div>}
         {readOnly&&selectedEmployee?.id===employee.id&&<dl className="workforce-employee-detail"><dt>Τηλέφωνο</dt><dd>{selectedEmployee.phone||"—"}</dd><dt>Email</dt><dd>{selectedEmployee.email||"—"}</dd><dt>Διαθεσιμότητα</dt><dd>{[["worksMorning","Πρωί"],["worksAfternoon","Απόγευμα"],["worksNight","Βράδυ"],["worksWeekend","Σαββατοκύριακο"]].filter(([key])=>selectedEmployee[key]).map(([,label])=>label).join(" · ")||"—"}</dd><dt>Ελάχιστα ρεπό</dt><dd>{selectedEmployee.minimumDaysOff??"—"}</dd></dl>}
       </article>):<div className="platform-empty">Δεν υπάρχουν ακόμη εργαζόμενοι στη νέα βάση.</div>}</div>
     </section>

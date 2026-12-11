@@ -2237,3 +2237,5 @@ ASSIGNED - feat/aade-draft-structured-preparation. [Ακριβές εύρος](C
 Cron streaming repair and readback verification. Render export available. Production acceptance pending.
 
 Checkpoint: `CHECKPOINTS/CHANGES/2026-12-08-platform-backup-streaming.md`.
+
+- 11/12 · Μαζική και ατομική εκτύπωση καρτών εργασίας. [Καταγραφή](CHANGES/2026-12-11-workforce-card-batch-print.md).
