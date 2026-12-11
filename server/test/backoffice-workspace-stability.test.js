@@ -18,7 +18,8 @@ test("catalog refresh keeps the BackOffice workspace mounted", () => {
 
 test("duplicate open events cannot reset an already open BackOffice", () => {
   assert.match(launcher, /if\(visibleRef\.current&&!operations&&!explicitStoreChange\)return;\s*\/\/ Set it synchronously[\s\S]*?visibleRef\.current=true;/);
-  assert.match(launcher, /onClick=\{\(\)=>\{if\(wholesaleLockRef\.current\)return;visibleRef\.current=false;setParametersOpen\(false\);setVisible\(false\)\}\}/);
+  assert.match(launcher, /onClick=\{\(\)=>\{if\(!wholesaleLockRef\.current\)returnToBackoffice\(\)\}\}/);
+  assert.match(launcher, /const returnToBackoffice=\(\)=>\{\s*visibleRef\.current=false;\s*setParametersOpen\(false\);\s*setVisible\(false\);/);
 });
 
 
@@ -148,6 +149,22 @@ test("store operations entry opens existing functions with the selected store", 
         if(expected===null){assert.ok(document.querySelector('[role="alert"]'));assert.equal(document.querySelector('[data-fixture="KioskStyleProductCenterWithStock.jsx"]'),null)}
         else{const panel=document.querySelector('[data-fixture="KioskStyleProductCenterWithStock.jsx"]');assert.equal(panel.dataset.store,expected);assert.equal(panel.dataset.stores,expected||"A,B,inactive")}
       }
+    });
+    await t.test("operator shortcut keeps its store and closes commerce only when accepted",async()=>{
+      await send({view:"operations",storeId:"B"});
+      const shortcut=document.createElement("button");
+      shortcut.dataset.operatorManagementLaunch="1";
+      document.querySelector(".commerce-module-strip").append(shortcut);
+      await click(shortcut);
+      assert.ok(document.querySelector(".commerce-shell"));
+      let selectedStore;
+      window.addEventListener("mws:open-workforce",event=>{
+        selectedStore=event.detail.storeId;
+        event.preventDefault();
+      },{once:true});
+      await click(shortcut);
+      assert.equal(selectedStore,"B");
+      assert.equal(document.querySelector(".commerce-shell"),null);
     });
     await t.test("all diagnostic transport remains read-only",async()=>assert.ok(calls.every(c=>c.method==="GET")));
   }finally{

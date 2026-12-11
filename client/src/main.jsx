@@ -103,6 +103,19 @@ function App(){
    });
    window.location.href="/platform-admin";
  };
+ useEffect(()=>{
+   if(!user||user.staffAccess||sessionProblem)return;
+   const showWorkforce=event=>{
+     if(!boundary.check())return;
+     const store=stores.find(item=>item.id===event.detail?.storeId&&item.active!==false);
+     if(!store)return;
+     event.preventDefault();
+     setWorkforceStoreId(store.id);
+     setPage("workforce");
+   };
+   window.addEventListener("mws:open-workforce",showWorkforce);
+   return ()=>window.removeEventListener("mws:open-workforce",showWorkforce);
+ },[user,sessionProblem,boundary,stores]);
  const ownerDirectory=user?.role==="OWNER"&&!supportContext;
  const selectOwnerStore=async(companyId,storeId)=>{
    if(ownerCompanySwitch.current||!ownerDirectory||!boundary.check())return;
