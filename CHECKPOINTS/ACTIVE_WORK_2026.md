@@ -2239,3 +2239,5 @@ Cron streaming repair and readback verification. Render export available. Produc
 Checkpoint: `CHECKPOINTS/CHANGES/2026-12-08-platform-backup-streaming.md`.
 
 - 11/12 · Μαζική και ατομική εκτύπωση καρτών εργασίας. [Καταγραφή](CHANGES/2026-12-11-workforce-card-batch-print.md).
+
+- 11/12 · Netlink prepayment balance validation. [Checkpoint](CHANGES/2026-12-11-netlink-limits-decimal-balances.md).

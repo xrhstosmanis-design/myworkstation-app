@@ -25,3 +25,16 @@ test('blocks payment when either provider balance is unavailable',async()=>{
   limits:async()=>{throw new Error('provider is unreachable')}
  },[16]),{code:'NETLINK_LIMITS_UNAVAILABLE'});
 });
+
+test('accepts available balances with additional decimal precision',async()=>{
+ await check('26.0000',26.125);
+});
+
+test('accepts unambiguous comma decimals and rejects ambiguous grouping',async()=>{
+ await check('26,00','30,5');
+ await assert.rejects(check('1,000',100),{code:'NETLINK_LIMITS_UNAVAILABLE'});
+});
+
+test('does not round sub-cent available credit up to the purchase amount',async()=>{
+ await assert.rejects(check('25.999',100),{code:'NETLINK_LIMIT_INSUFFICIENT'});
+});
