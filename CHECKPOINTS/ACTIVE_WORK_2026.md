@@ -1,4 +1,31 @@
+## 11/12/2026 — TICKETS-ACHARNON-01 · implementation / AWAITING CI AND LAB
+
+Same retained owner /root, `feat/acharnon-ticket-balance`, #4649; published claim #4650. Selected-store ticket opening inventory, linked existing prepaid supplier payments, printing, existing POS sales and append-only correction/reversal are implemented. 55 focused checks and isolated embedded-PostgreSQL SQL contract passed. Ticket entries use the existing canonical audit stream without runtime schema or lifecycle-profile changes; full CI, exact deploy, measured existing LAB acceptance and activation PDF remain pending. No real-store write or financial/stock/fiscal posting. [Implementation checkpoint](CHANGES/2026-12-11-acharnon-ticket-ledger-implementation.md).
+
+## 11/12/2026 — TICKETS-ACHARNON-01 · ASSIGNED /root
+
+Owner /root, branch `feat/acharnon-ticket-balance`, issue #4649. Explicit owner instruction: proceed through connected GitHub like other pages. Scope: selected-store ticket opening balance, linked prepaid top-ups, print quantities and existing completed sales, with separate machine and printed balances. No new fiscal/payment/stock engine. Existing payment is linked once; cash is handled by the existing payment flow. Claim precedes code. Current state: implementation NOT TESTED; observed Acharnon 11/12 active-shift sample 4 tickets / 4.80 EUR is read-only evidence only. Preserve all other owners. [Checkpoint](CHANGES/2026-12-11-acharnon-ticket-balance.md).
+
+## 11/12/2026 — #4636 · Συμψηφισμός τιμολογημένου παραστατικού POS
+
+Υπεύθυνος 02, `fix/turnover-credit-posted-pos-invoice`. Πέρασε στοχευμένος έλεγχος SQL για την αρχική οφειλή, χωρίς διπλή εγγραφή. CI, εγκατάσταση και αποδοχή LAB εκκρεμούν. [Καταγραφή](CHANGES/2026-12-11-turnover-credit-posted-pos-invoice.md)
+
+## 10/12/2026 — Startup compatibility for turnover credit allocations
+
+Owner /root, branch fix/turnover-credit-cash-paper-startup. Production deploy of #4641 blocked at startup by the existing #4636 allocation relation. Focused compatibility and an isolated PostgreSQL startup test passed. CI and production deployment pending. [Checkpoint](CHANGES/2026-12-10-turnover-credit-cash-paper-startup.md).
+
+## 10/12/2026 — #4639 · Κεντρική διαχείριση IP καμερών · ASSIGNED /root
+
+`feat/4639-ip-camera-lab` · [Ανάληψη](CHANGES/2026-12-10-ip-camera-lab-4639.md).
+
 ## 10/12/2026 — POS · Πιστωτικό τζίρου και συμψηφισμός
+
+## 10/12/2026 - Netlink pre-payment limits
+
+POS pre-payment check implemented locally. Four focused tests passed. CI and LAB pending. [Checkpoint](CHANGES/2026-12-10-netlink-pre-payment-limits-implementation.md).
+
+**Ανάληψη 10/12/2026, /root, feat/netlink-pre-payment-limits — NOT TESTED.** Έλεγχος του ημερήσιου και εβδομαδιαίου διαθέσιμου υπολοίπου του επιλεγμένου σταθμού Netlink πριν από νέα πληρωμή στο POS. Ποσά σε ευρώ, όπως επιβεβαίωσε ο ιδιοκτήτης. Checkpoint: `CHECKPOINTS/CHANGES/2026-12-10-netlink-pre-payment-limits-claim.md`.
+
 
 Επιλογή πιστωτικού τζίρου στο POS, οικονομική καταχώριση και συμψηφισμός με ανεξόφλητο τιμολόγιο. Πέρασε απομονωμένη δοκιμή με συνθετικά στοιχεία και επαναχρησιμοποίηση εγκεκριμένου πιστωτικού myDATA. Εκκρεμεί LAB. [Καταγραφή](CHANGES/2026-12-10-pos-turnover-credit.md).
 
@@ -2222,3 +2249,11 @@ ASSIGNED - feat/aade-draft-structured-preparation. [Ακριβές εύρος](C
 Cron streaming repair and readback verification. Render export available. Production acceptance pending.
 
 Checkpoint: `CHECKPOINTS/CHANGES/2026-12-08-platform-backup-streaming.md`.
+
+- 11/12 · Μαζική και ατομική εκτύπωση καρτών εργασίας. [Καταγραφή](CHANGES/2026-12-11-workforce-card-batch-print.md).
+
+- 11/12 · Netlink prepayment balance validation. [Checkpoint](CHANGES/2026-12-11-netlink-limits-decimal-balances.md).
+
+- 11/12 · Ενιαία είσοδος χειριστών στο Προσωπικό. [Καταγραφή](CHANGES/2026-12-11-unified-workforce-entry.md).
+
+- 11/12 · Δημιουργία χειριστή και εκτύπωση από Υπεύθυνο BackOffice. [Καταγραφή](CHANGES/2026-12-11-delegated-workforce-card-actions.md).

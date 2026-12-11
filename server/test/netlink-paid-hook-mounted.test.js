@@ -18,13 +18,38 @@ const ids=['00000000-0000-4000-8000-000000000001','00000000-0000-4000-8000-00000
 const items=()=>ids.flatMap(id=>['CARD','FEE'].map(role=>({netlinkIntentId:id,netlinkCheckoutId:'checkout',priceReason:`NETLINK_${role}:${id}`}))).concat([{id:'ordinary-goods'}]);
 
 test('mounted cash confirmation covers one whole mixed basket and all card intents',async()=>{
- const f=await fixture(),calls=[];const api=async(url,options)=>{calls.push({url,body:JSON.parse(options.body)});return {cashReceived:true}};
+ const f=await fixture(),calls=[];
+ let rejectLimits=false;
+ const api=async(url,options)=>{
+  calls.push({url,body:JSON.parse(options.body)});
+  if(url.endsWith('/cash-received'))return {cashReceived:true};
+  if(rejectLimits)throw new Error('Insufficient Netlink balance');
+  return {allowed:true};
+ };
  try{
-  await f.render({api,storeId:'store',getCheckoutId:()=> 'checkout'});let confirmation='';window.confirm=text=>{confirmation=text;return true};
-  assert.equal(await f.hook.beforePayment('CASH',items(),27,'checkout'),true);assert.match(confirmation,/27/);assert.equal(calls.length,1);assert.deepEqual(calls[0].body,{storeId:'store',received:true,amount:27,requestIds:ids});
-  assert.equal(await f.hook.beforePayment('CARD',items(),27,'checkout'),true);assert.equal(calls.length,1);
-  window.confirm=()=>false;assert.equal(await f.hook.beforePayment('CASH',items(),27,'checkout'),false);assert.equal(calls.length,1);
-  await assert.rejects(()=>f.hook.beforePayment('CASH',items(),27,'different'));
+  await f.render({api,storeId:'store',getCheckoutId:()=> 'checkout'});
+  let confirmation='';
+  window.confirm=text=>{confirmation=text;return true};
+  assert.equal(await f.hook.beforePayment('CASH',items(),27,'checkout'),true);
+  assert.match(confirmation,/27/);
+  assert.deepEqual(calls.splice(0),[
+   {url:'/api/netlink/issuance-checkouts/checkout/check-limits',body:{storeId:'store',requestIds:ids}},
+   {url:'/api/netlink/issuance-checkouts/checkout/cash-received',body:{storeId:'store',received:true,amount:27,requestIds:ids}}
+  ]);
+  assert.equal(await f.hook.beforePayment('CARD',items(),27,'checkout'),true);
+  assert.match(calls.pop().url,/check-limits$/);
+  window.confirm=()=>false;
+  assert.equal(await f.hook.beforePayment('CASH',items(),27,'checkout'),false);
+  assert.match(calls.pop().url,/check-limits$/);
+
+  rejectLimits=true;
+  window.confirm=()=>assert.fail('Cash confirmation must follow a successful limit check');
+  await assert.rejects(f.hook.beforePayment('CASH',items(),27,'checkout'),/Insufficient Netlink balance/);
+  await assert.rejects(f.hook.beforePayment('CARD',items(),27,'checkout'),/Insufficient Netlink balance/);
+  assert.equal(calls.splice(0).filter(call=>call.url.endsWith('/check-limits')).length,2);
+  assert.equal(await f.hook.beforePayment('CASH',[{id:'ordinary'}],27,'checkout'),true);
+  await assert.rejects(f.hook.beforePayment('CASH',items(),27,'different'));
+  assert.equal(calls.length,0);
  }finally{await f.close()}
 });
 

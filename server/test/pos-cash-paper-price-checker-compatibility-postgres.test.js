@@ -138,3 +138,22 @@ test('native installed exact target validates real lazy tables without rewriting
   assert.deepEqual(await f.snapshot(),before,label+' rollback preserves complete fixture');
  }
 });
+
+test('native production-profile startup preserves the exact lazy turnover allocation relation',{skip:!isolatedPosCashPaperDatabase(),timeout:180000},async t=>{
+ const f=await createPosCashPaperCompatibilityFixture(t,{presentTables:[]});
+ const source=await import('node:fs/promises').then(fs=>fs.readFile(new URL('../src/routes/store-transactions.js',import.meta.url),'utf8'));
+ const statements=[...source.matchAll(/`(CREATE (?:TABLE|INDEX) IF NOT EXISTS "SupplierTurnoverCreditAllocation[^"]*"[^`]+)`/g)];
+ assert.equal(statements.length,2);
+ for(const [,sql] of statements)await f.db.$executeRawUnsafe(sql);
+ const ready=createLifecycleCatalogueReadiness(f.manifest);
+ const before=await f.snapshot();
+ assert.equal((await ready(f.db)).guardsInstalled,true);
+ await f.db.$transaction(tx=>transitionPosCashPaperCatalogue(tx,f.manifest,()=>assert.fail('Installed startup must not write')),{isolationLevel:'Serializable',timeout:60000});
+ assert.deepEqual(await f.snapshot(),before);
+ const rollback=new Error('Rollback synthetic FK drift');
+ await assert.rejects(f.db.$transaction(async tx=>{
+  await tx.$executeRawUnsafe('ALTER TABLE "SupplierTurnoverCreditAllocation" DROP CONSTRAINT "SupplierTurnoverCreditAllocation_creditDocumentId_fkey"');
+  await assert.rejects(ready(tx),denied);
+  throw rollback;
+ }),error=>error===rollback);
+});

@@ -80,3 +80,14 @@ test("modern commerce home and operator screens use MyWorkStation navy teal base
   assert.match(css,/#123b5d/);
   assert.match(css,/#0f766e/);
 });
+
+test("commercial operator navigation opens the shared workforce list for the selected store",()=>{
+  const launcher=fs.readFileSync(new URL("../../client/src/components/commerce/CommerceLauncher.jsx",import.meta.url),"utf8");
+  const backoffice=fs.readFileSync(new URL("../../client/src/main.jsx",import.meta.url),"utf8");
+  assert.match(installer,/operatorManagementLaunch/);
+  assert.doesNotMatch(installer,/createRoot|OperatorManagementPanel/);
+  assert.match(launcher,/dataset\.reportStoreId/);
+  assert.match(launcher,/CustomEvent\("mws:open-workforce",{\s*cancelable:true,detail:{storeId}/);
+  assert.match(backoffice,/stores\.find\(item=>item\.id===event\.detail\?\.storeId&&item\.active!==false\)/);
+  assert.match(backoffice,/event\.preventDefault\(\);\s*setWorkforceStoreId\(store\.id\);\s*setPage\("workforce"\)/);
+});

@@ -2,7 +2,7 @@ import {createHash} from 'node:crypto';
 import {readFileSync} from 'node:fs';
 
 const fail=()=>{throw Object.assign(new Error('Reviewed POS cash paper PriceChecker catalogue changed.'),{status:409,code:'POS_CASH_PAPER_PRICE_CHECKER_CATALOGUE_CHANGED'})};
-const definitionSha256='81c635077494d78bc4f570bc18bc6c59e4529636b54eae2d700e5cfd7e543971';
+const definitionSha256='81a45ab41dd00fad8b1aba585fb2fb7a7073af8e7a6b3d626cc302eb53ee37d1';
 const bytes=readFileSync(new URL('../../../ops/backup/lifecycle/pos-cash-paper-price-checker-compatibility.v1.json',import.meta.url));
 if(createHash('sha256').update(bytes).digest('hex')!==definitionSha256)fail();
 const definition=JSON.parse(bytes);
@@ -36,7 +36,11 @@ async function catalogue(tx,schema){
  const constraints=await read(`SELECT ns.nspname AS schema,t.relname AS "table",c.conname AS name,c.contype::text AS kind,
    c.condeferrable AS "deferrable",c.condeferred AS deferred,c.convalidated AS validated,
    ARRAY(SELECT a.attname::text FROM unnest(c.conkey) WITH ORDINALITY k(n,p) JOIN pg_attribute a ON a.attrelid=c.conrelid AND a.attnum=k.n ORDER BY k.p) AS columns,
-   pns.nspname AS "parentSchema",p.relname AS "parentTable"
+   pns.nspname AS "parentSchema",p.relname AS "parentTable",
+   CASE WHEN c.contype='c' THEN pg_get_expr(c.conbin,c.conrelid) END AS expression,
+   CASE WHEN c.contype='f' THEN jsonb_build_object(
+    'remoteColumns',ARRAY(SELECT a.attname::text FROM unnest(c.confkey) WITH ORDINALITY k(n,p) JOIN pg_attribute a ON a.attrelid=c.confrelid AND a.attnum=k.n ORDER BY k.p),
+    'onDelete',c.confdeltype::text,'onUpdate',c.confupdtype::text,'match',c.confmatchtype::text) END AS "foreignKey"
    FROM pg_constraint c JOIN pg_class t ON t.oid=c.conrelid JOIN pg_namespace ns ON ns.oid=t.relnamespace
    LEFT JOIN pg_class p ON p.oid=c.confrelid LEFT JOIN pg_namespace pns ON pns.oid=p.relnamespace
    WHERE c.contype<>'n' AND ((ns.nspname=$1 AND t.relname=ANY($2::text[])) OR (pns.nspname=$1 AND p.relname=ANY($2::text[])))
@@ -60,8 +64,10 @@ async function catalogue(tx,schema){
 }
 
 function expectedConstraints(table,schema){
- return [{name:table.name+'_pkey',columns:table.primaryKey,kind:'p'},...(table.unique||[]).map(row=>({...row,kind:'u'}))]
-  .map(row=>({schema,table:table.name,...row,deferrable:false,deferred:false,validated:true,parentSchema:null,parentTable:null}));
+ return [{name:table.name+'_pkey',columns:table.primaryKey,kind:'p'},...(table.unique||[]).map(row=>({...row,kind:'u'})),
+  ...(table.checks||[]).map(row=>({...row,kind:'c'})),
+  ...(table.foreignKeys||[]).map(({remoteColumns,...row})=>({...row,kind:'f',parentSchema:schema,foreignKey:{remoteColumns,onDelete:'r',onUpdate:'a',match:'s'}}))]
+  .map(row=>({schema,table:table.name,deferrable:false,deferred:false,validated:true,parentSchema:null,parentTable:null,expression:null,foreignKey:null,...row}));
 }
 
 function expectedIndexes(table){
