@@ -1,5 +1,6 @@
 import React,{useEffect,useRef,useState} from "react";
 import {AlertTriangle,Banknote,Briefcase,Building2,Clock3,Eye,RefreshCw,ShieldCheck,Users} from "lucide-react";
+import {openWorkforceCardPrint} from "./workforce-card-print.js";
 import WorkforceV2ActionPreview from "./WorkforceV2ActionPreview.jsx";
 import WorkforceV2EmployeeTab from "./WorkforceV2EmployeeTab.jsx";
 import WorkforceV2MigrationTab from "./WorkforceV2MigrationTab.jsx";
@@ -14,11 +15,11 @@ import "./workforce-v2-employees.css";
 import "./workforce-v2-rules-shifts.css";
 import "./workforce-v2-payroll.css";
 
-export default function WorkforceV2EmployeesPanel({company,store,request,readOnly=false,canEditDetails=false}){
-  return readOnly?<WorkforceV2EmployeeReadView company={company} store={store} request={request} canEditDetails={canEditDetails}/>:<EditableWorkforceV2EmployeesPanel company={company} store={store} request={request}/>;
+export default function WorkforceV2EmployeesPanel({company,store,request,readOnly=false,canEditDetails=false,canCreate=false,canPrint=false}){
+  return readOnly?<WorkforceV2EmployeeReadView company={company} store={store} request={request} canEditDetails={canEditDetails} canCreate={canCreate} canPrint={canPrint}/>:<EditableWorkforceV2EmployeesPanel company={company} store={store} request={request}/>;
 }
 
-function WorkforceV2EmployeeReadView({company,store,request,canEditDetails}){
+function WorkforceV2EmployeeReadView({company,store,request,canEditDetails,canCreate,canPrint}){
   const [data,setData]=useState(null),[selectedEmployee,setSelectedEmployee]=useState(null),[busy,setBusy]=useState(false),[error,setError]=useState("");
   const sequence=useRef(0),currentScope=useRef("");
   const scope=JSON.stringify([company?.id,store?.id]);currentScope.current=scope;
@@ -66,11 +67,47 @@ function WorkforceV2EmployeeReadView({company,store,request,canEditDetails}){
     finally{if(current===sequence.current&&own===currentScope.current)setBusy(false)}
   };
   const visible=loadedScope===scope?data:null;
+  const printable=canPrint?(visible?.employees||[]).filter(employee=>employee.cardPrintable&&employee.active&&employee.baseStoreId===store.id):[];
+  const [printing,setPrinting]=useState(false);
+  async function printCards(employees){
+    if(printing||!employees.length)return;
+    setPrinting(true);setError("");
+    try{await openWorkforceCardPrint({request,base:base.slice(0,-"/employees".length),employees,reprintOnly:true});}
+    catch(error){setError(error.message)}
+    finally{setPrinting(false)}
+  }
+  async function createEmployee(event){
+    event.preventDefault();
+    if(!canCreate||busy||loadedScope!==scope)return;
+    const form=new FormData(event.currentTarget);
+    const own=scope;
+    setBusy(true);setError("");
+    try{
+      const result=await request(base,{method:"POST",body:JSON.stringify({fullName:form.get("fullName"),reason:form.get("reason"),confirmed:form.has("confirmed")})});
+      if(own!==currentScope.current)return;
+      if(result?.companyId!==company.id||result.storeId!==store.id||result.item?.baseStoreId!==store.id)throw Error("Δεν επιβεβαιώθηκε η δημιουργία εργαζομένου.");
+      await load();
+    }catch(error){if(own===currentScope.current)setError(error.message);}
+    finally{if(own===currentScope.current)setBusy(false);}
+  }
   return <section className="workforce-manager workforce-personnel-read" aria-label="Προσωπικό καταστήματος">
     <div className="workforce-manager-head"><h3>Προσωπικό · {store?.name}</h3><button type="button" className="secondary" disabled={busy} onClick={load}><RefreshCw/> Ανανέωση προσωπικού</button></div>
     {error&&<div className="platform-alert error" role="alert">{error}</div>}
     {busy&&<p role="status">Φόρτωση προσωπικού…</p>}
-    {visible&&<WorkforceV2EmployeeTab manager={{data:visible,busy}} store={store} readOnly selectedEmployee={selectedEmployee} onSelectEmployee={openEmployee}/>}
+    {visible&&canCreate&&<form onSubmit={createEmployee}>
+      <fieldset disabled={busy}>
+        <legend>Νέος εργαζόμενος</legend>
+        <label>Ονοματεπώνυμο<input name="fullName" minLength={2} maxLength={160} required/></label>
+        <label>Αιτιολογία<input name="reason" minLength={3} maxLength={500} required/></label>
+        <label><input name="confirmed" type="checkbox" required/> Επιβεβαιώνω την καταχώριση για το επιλεγμένο κατάστημα</label>
+        <button type="submit">Δημιουργία εργαζομένου</button>
+      </fieldset>
+    </form>}
+    {visible&&canPrint&&<button type="button" className="secondary" disabled={printing||!printable.length} onClick={()=>printCards(printable)}>
+      Εκτύπωση όλων των εκδομένων καρτών
+    </button>}
+    {visible&&<WorkforceV2EmployeeTab manager={{data:visible,busy}} store={store} readOnly selectedEmployee={selectedEmployee} onSelectEmployee={openEmployee}
+      onPrintEmployee={canPrint?employee=>printCards([employee]):undefined} printing={printing}/>}
     {visible&&canEditDetails&&selectedEmployee?.active&&selectedEmployee.baseStoreId===store.id&&
       <StaffEmployeeDetailsForm key={JSON.stringify([selectedEmployee.id,selectedEmployee.updatedAt])}
         employee={selectedEmployee} busy={busy} onSave={saveDetails}/>}

@@ -11,7 +11,9 @@ test('employee detail grant is opt-in and permits only its narrow PATCH',()=>{
   assert.equal(validStaffCapabilities(['employees.edit']),false);
   assert.equal(validStaffCapabilities(['employees.read','employees.edit']),true);
   assert.equal(staffRequestCapability('PATCH',base+'/employee/details'),'employees.edit');
-  for(const [method,path] of [['POST',base],['PUT',base+'/employee'],['PATCH',base+'/employee/status'],['POST',base+'/employee/work-card']]){
+  assert.equal(staffRequestCapability('POST',base),'employees.create');
+  assert.equal(staffRequestCapability('GET',base+'/employee/work-card'),'employees.cards.print');
+  for(const [method,path] of [['PUT',base+'/employee'],['PATCH',base+'/employee/status'],['POST',base+'/employee/work-card']]){
     assert.equal(staffRequestCapability(method,path),null);
   }
 });

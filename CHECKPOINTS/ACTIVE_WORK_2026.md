@@ -2255,3 +2255,5 @@ Checkpoint: `CHECKPOINTS/CHANGES/2026-12-08-platform-backup-streaming.md`.
 - 11/12 · Netlink prepayment balance validation. [Checkpoint](CHANGES/2026-12-11-netlink-limits-decimal-balances.md).
 
 - 11/12 · Ενιαία είσοδος χειριστών στο Προσωπικό. [Καταγραφή](CHANGES/2026-12-11-unified-workforce-entry.md).
+
+- 11/12 · Δημιουργία χειριστή και εκτύπωση από Υπεύθυνο BackOffice. [Καταγραφή](CHANGES/2026-12-11-delegated-workforce-card-actions.md).

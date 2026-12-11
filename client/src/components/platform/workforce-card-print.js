@@ -42,7 +42,7 @@ function printPage(cards,title){
   </style></head><body><div class="toolbar"><button onclick="window.print()">${cards.length===1?"Εκτύπωση κάρτας":"Εκτύπωση όλων των καρτών"}</button></div><main>${sheets.join("")}</main></body></html>`;
 }
 
-export async function openWorkforceCardPrint({request,base,employee,employees=employee?[employee]:[]}){
+export async function openWorkforceCardPrint({request,base,employee,employees=employee?[employee]:[],reprintOnly=false}){
   if(!employees.length)return;
   const preview=window.open("","_blank");
   if(!preview)throw new Error("Το πρόγραμμα περιήγησης μπλόκαρε την προεπισκόπηση. Επίτρεψε τα αναδυόμενα παράθυρα και δοκίμασε ξανά.");
@@ -53,7 +53,7 @@ export async function openWorkforceCardPrint({request,base,employee,employees=em
     for(const person of employees){
       if(preview.closed)return;
       try{
-        const payload=await request(`${base}/employees/${person.id}/work-card`,{method:"POST"});
+        const payload=await request(`${base}/employees/${person.id}/work-card`,{method:reprintOnly?"GET":"POST"});
         const qrSvg=await QRCode.toString(payload.cardCode,{type:"svg",errorCorrectionLevel:"M",margin:2});
         cards.push(renderCard(payload,qrSvg));
         payloads.push(payload);
