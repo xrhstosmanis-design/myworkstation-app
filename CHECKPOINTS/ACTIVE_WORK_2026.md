@@ -1,3 +1,7 @@
+## 12/12/2026 — NEGATIVE-MARGIN-WARNINGS-01 · credit notes · AWAITING CI
+
+Retained /root. LIVE FAIL reproduced on a Diadochou draft credit note. Focused local notice and cancellation checks passed. CI, release and read-only recheck pending. [Checkpoint](CHANGES/2026-12-12-credit-note-margin-warning.md).
+
 ## 11/12/2026 — TICKETS-ACHARNON-01 · DEPLOYED / AWAITING LAB LOGIN
 
 Retained owner /root, #4649. PR #4651 merged; exact head CI 48862680799 and main CI 48866594257 passed. Guarded deployment 48870767461 and public health confirm main `2281a13e39655b4ceea3bf1559b6e423797f6f3d`. Existing ΕΡΓΑΣΤΗΡΙΟ ΔΟΚΙΜΩΝ and LAB-POS-01/02 were located, but Πλήρες Backoffice requires renewed Super Admin authentication. LAB NOT TESTED; no financial/stock/fiscal action or Acharnon initialization. Next: secure login, existing LAB acceptance, then verified Greek guide. [Current continuation](CHANGES/2026-12-11-acharnon-tickets-deployed-awaiting-lab.md). Earlier CI-pending notes below are historical.
