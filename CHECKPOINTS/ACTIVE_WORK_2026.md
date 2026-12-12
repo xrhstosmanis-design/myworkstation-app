@@ -1,3 +1,7 @@
+## 12/12/2026 — Render reconciliation for credit-note margin · AWAITING CI
+
+Preserves the running Jumbo revision while incorporating the already-merged credit-note warning. Guarded release and the draft-only Super Admin retest remain pending. [Checkpoint](CHANGES/2026-12-12-render-jumbo-main-reconciliation.md).
+
 ## 12/12/2026 — NEGATIVE-MARGIN-WARNINGS-01 · credit notes · AWAITING CI
 
 Retained /root. LIVE FAIL reproduced on a Diadochou draft credit note. Focused local notice and cancellation checks passed. CI, release and read-only recheck pending. [Checkpoint](CHANGES/2026-12-12-credit-note-margin-warning.md).

@@ -50,11 +50,85 @@ function Upload-Artifact([object]$Command,[string]$Path,[string]$Kind,[string]$M
 }
 function Complete-Command([object]$Command,[hashtable]$Result){Invoke-Backend ("/api/cloud/v1/device/video/commands/{0}/complete" -f $Command.id) @{result=$Result}|Out-Null}
 function Fail-Command([object]$Command,[string]$Code){try{$safeCode=[string]$Code;if([string]::IsNullOrWhiteSpace($safeCode)){$safeCode="COMMAND_FAILED"};if($safeCode.Length -gt 120){$safeCode=$safeCode.Substring(0,120)};Invoke-Backend ("/api/cloud/v1/device/video/commands/{0}/fail" -f $Command.id) @{errorCode=$safeCode}|Out-Null}catch{Write-SafeLog "COMMAND failure report deferred"}}
+# Opt-in on a dedicated LAB connector. Limit ffmpeg.exe outbound traffic to
+# the approved camera: the RTSP demuxer can follow server redirects.
+function Save-LabRtspSnapshot([object]$Settings,[string]$Path) {
+  $cameraIp=[string]$Settings.cameraIp
+  $ip=$null
+  if(![Net.IPAddress]::TryParse($cameraIp,[ref]$ip) -or
+      $ip.AddressFamily -ne [Net.Sockets.AddressFamily]::InterNetwork -or
+      $ip.ToString() -cne $cameraIp) {
+    throw "LAB_RTSP_INVALID_IPV4"
+  }
+  $octets=$ip.GetAddressBytes()
+  if(!($octets[0] -eq 10 -or
+      ($octets[0] -eq 172 -and $octets[1] -ge 16 -and $octets[1] -le 31) -or
+      ($octets[0] -eq 192 -and $octets[1] -eq 168))) {
+    throw "LAB_RTSP_PRIVATE_IPV4_REQUIRED"
+  }
+  if(!$script:Config.ffmpegPath -or !(Test-Path -LiteralPath $script:Config.ffmpegPath -PathType Leaf)) {
+    throw "FFMPEG_REQUIRED_FOR_BROWSER_PREVIEW"
+  }
+
+  $endpoint="rtsp://${cameraIp}:554/"
+  $arguments=@("-y","-nostdin","-hide_banner","-loglevel","error",
+    "-protocol_whitelist","tcp","-rtsp_transport","tcp","-allowed_media_types","video",
+    "-i",$endpoint,"-map","0:v:0","-frames:v","1","-vf","scale=320:180",
+    "-threads","1","-c:v","mjpeg","-f","image2","-update","1",('"{0}"' -f $Path))
+  $ffmpeg=Start-Process -FilePath $script:Config.ffmpegPath -ArgumentList $arguments -PassThru -WindowStyle Hidden
+  try {
+    if(!$ffmpeg.WaitForExit(8000)) {
+      $ffmpeg.Kill()
+      [void]$ffmpeg.WaitForExit(2000)
+      throw "LAB_RTSP_FRAME_TIMEOUT"
+    }
+    if($ffmpeg.ExitCode -ne 0 -or !(Test-Path -LiteralPath $Path -PathType Leaf)) {
+      throw "LAB_RTSP_FRAME_UNAVAILABLE"
+    }
+    $size=(Get-Item -LiteralPath $Path).Length
+    if($size -lt 4 -or $size -gt 128KB) {
+      throw "LAB_RTSP_INVALID_JPEG"
+    }
+    $bytes=[IO.File]::ReadAllBytes($Path)
+    if($bytes[0] -ne 255 -or $bytes[1] -ne 216 -or
+        $bytes[$size-2] -ne 255 -or $bytes[$size-1] -ne 217) {
+      throw "LAB_RTSP_INVALID_JPEG"
+    }
+  } finally {
+    $ffmpeg.Dispose()
+  }
+}
 function Invoke-Command([object]$Command){
   try{
+    if($script:JumboMode -and $Command.commandType -ne "SNAPSHOT"){throw "LAB_RTSP_SNAPSHOT_ONLY"}
     if($Command.commandType -eq "HEALTH"){$state=Get-NvrState;Complete-Command $Command @{nvrOnline=$true;latencyMs=$state.latencyMs;deviceInfo=$state.deviceInfo};return}
     $channel=Get-Channel $Command
-    if($Command.commandType -eq "SNAPSHOT"){$path=Join-Path $TempPath ($Command.id+".jpg");[IO.File]::WriteAllBytes($path,(Get-SnapshotBytes $channel));Upload-Artifact $Command $path "SNAPSHOT" "image/jpeg";Remove-Item -LiteralPath $path -Force;return}
+    if($Command.commandType -eq "SNAPSHOT"){
+      $labSnapshot=$script:Config.labRtspSnapshot
+      if($script:JumboMode -or $Command.payload.jumboLabStoreId) {
+        if(!$script:JumboMode -or !$labSnapshot.cameraKey -or
+            $Command.cameraKey -cne $labSnapshot.cameraKey) {throw "LAB_RTSP_CAMERA_NOT_APPROVED"}
+        $apiUri=[uri]$script:Config.apiBase
+        if($apiUri.GetLeftPart([UriPartial]::Authority) -cne "https://myworkstation-app.onrender.com" -or
+            $apiUri.GetLeftPart([UriPartial]::Authority) -cne $labSnapshot.apiOrigin -or
+            $Command.payload.jumboLabStoreId -cne "cmtpopbgo000trhb5ng9ytiru") {
+          throw "LAB_RTSP_BACKEND_NOT_APPROVED"
+        }
+        $path=Join-Path $TempPath (([Guid]::NewGuid().ToString("N"))+".jpg")
+        try {
+          Save-LabRtspSnapshot $labSnapshot $path
+          Upload-Artifact $Command $path "SNAPSHOT" "image/jpeg"
+        } finally {
+          Remove-Item -LiteralPath $path -Force -ErrorAction SilentlyContinue
+        }
+        return
+      }
+      $path=Join-Path $TempPath ($Command.id+".jpg")
+      [IO.File]::WriteAllBytes($path,(Get-SnapshotBytes $channel))
+      Upload-Artifact $Command $path "SNAPSHOT" "image/jpeg"
+      Remove-Item -LiteralPath $path -Force
+      return
+    }
     if($Command.commandType -eq "CLIP"){
       try{$athens=[TimeZoneInfo]::FindSystemTimeZoneById("GTB Standard Time")}catch{$athens=[TimeZoneInfo]::Local}
       $start=[TimeZoneInfo]::ConvertTime([DateTimeOffset]::Parse($Command.payload.startAt),$athens).ToString("yyyy-MM-dd HH:mm:ss")
@@ -92,14 +166,38 @@ function Invoke-Command([object]$Command){
   }catch{Write-SafeLog ("COMMAND {0} failed: {1}" -f $Command.commandType,$_.Exception.Message);Fail-Command $Command $_.Exception.Message}
 }
 if(!(Test-Path -LiteralPath $ConfigPath)){throw "Video Connector configuration is missing."}
-$script:Config=Get-Content -LiteralPath $ConfigPath -Raw|ConvertFrom-Json;$script:Token=Unprotect $script:Config.protectedToken;$script:NvrCredential=(Unprotect $script:Config.protectedNvrCredential)|ConvertFrom-Json;$script:NvrClient=New-NvrClient
+$script:Config=Get-Content -LiteralPath $ConfigPath -Raw|ConvertFrom-Json
+$script:JumboMode=$script:Config.protocol -ceq "JUMBO_RTSP"
+if($script:JumboMode -and ($script:Config.apiBase.TrimEnd("/") -cne "https://myworkstation-app.onrender.com" -or
+    $script:Config.storeId -cne "cmtpopbgo000trhb5ng9ytiru" -or
+    $script:Config.labRtspSnapshot.cameraIp -cne "192.168.1.46" -or
+    !$script:Config.labRtspSnapshot.cameraKey -or
+    $script:Config.labRtspSnapshot.apiOrigin -cne "https://myworkstation-app.onrender.com")) {
+  throw "LAB_RTSP_BACKEND_NOT_APPROVED"
+}
+$script:Token=Unprotect $script:Config.protectedToken
+if(!$script:JumboMode){
+  $script:NvrCredential=(Unprotect $script:Config.protectedNvrCredential)|ConvertFrom-Json
+  $script:NvrClient=New-NvrClient
+}
 New-Item -ItemType Directory -Path $TempPath -Force|Out-Null
-try{Invoke-Backend "/api/cloud/v1/device/video/register" @{version=$Version;protocol=$script:Config.protocol;deviceName=("KAT Video Connector - "+$env:COMPUTERNAME);cameraKeys=@();capabilities=@{health=$true;time=$true;snapshot=$true;clip=$true}}|Out-Null}catch{Write-SafeLog ("REGISTER deferred: "+$_.Exception.Message)}
+$deviceName=if($script:JumboMode){"Jumbo LAB Connector - "+$env:COMPUTERNAME}else{"KAT Video Connector - "+$env:COMPUTERNAME}
+$cameraKeys=@(if($script:JumboMode){$script:Config.labRtspSnapshot.cameraKey})
+try{Invoke-Backend "/api/cloud/v1/device/video/register" @{version=$Version;protocol=$script:Config.protocol;deviceName=$deviceName;cameraKeys=$cameraKeys;capabilities=@{health=$true;time=(!$script:JumboMode);snapshot=$true;clip=(!$script:JumboMode)}}|Out-Null}catch{Write-SafeLog ("REGISTER deferred: "+$_.Exception.Message)}
 do{
-  $state=$null;$errorCode=$null;try{$state=Get-NvrState}catch{$errorCode="NVR_HEALTH_FAILED";Write-SafeLog ("NVR health failed: "+$_.Exception.Message)}
+  $state=$null
+  $errorCode=$null
+  $rtspReady=$false
+  if($script:JumboMode){
+    $rtspReady=[bool]($script:Config.ffmpegPath -and (Test-Path -LiteralPath $script:Config.ffmpegPath -PathType Leaf))
+    if(!$rtspReady){$errorCode="FFMPEG_REQUIRED_FOR_BROWSER_PREVIEW"}
+  }else{
+    try{$state=Get-NvrState}catch{$errorCode="NVR_HEALTH_FAILED";Write-SafeLog ("NVR health failed: "+$_.Exception.Message)}
+  }
   $heartbeatBody=@{version=$Version;processRunning=$true;nvrOnline=($null -ne $state);protocol=$script:Config.protocol;errorCode=$errorCode}
+  if($script:JumboMode){$heartbeatBody.rtspReady=$rtspReady}
   if($null -ne $state){$heartbeatBody.latencyMs=$state.latencyMs;$heartbeatBody.nvrTime=$state.nvrTime;$heartbeatBody.systemTime=$state.systemTime;$heartbeatBody.deviceInfo=$state.deviceInfo}
   try{$heartbeat=Invoke-Backend "/api/cloud/v1/device/video/heartbeat" $heartbeatBody;foreach($command in @($heartbeat.commands)){Invoke-Command $command};Write-SafeLog ("HEARTBEAT OK nvrOnline={0} commands={1}" -f ($null -ne $state),@($heartbeat.commands).Count)}catch{Write-SafeLog ("HEARTBEAT failed: "+$_.Exception.Message)}
   if(!$Once){Start-Sleep -Seconds 30}
 }while(!$Once)
-$script:NvrClient.Dispose()
+if($script:NvrClient){$script:NvrClient.Dispose()}
