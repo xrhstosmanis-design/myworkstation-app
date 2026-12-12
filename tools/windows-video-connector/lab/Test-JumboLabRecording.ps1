@@ -34,15 +34,18 @@ try{
   $process.StartInfo.Arguments=$arguments -join " "
   $process.StartInfo.UseShellExecute=$false
   $process.StartInfo.CreateNoWindow=$true
+  $process.StartInfo.RedirectStandardError=$true
   try{
     if(!$process.Start()){throw "FFmpeg could not start."}
+    $stderr=$process.StandardError.ReadToEndAsync()
     if(!$process.WaitForExit(30000)){
       $process.Kill()
       [void]$process.WaitForExit(2000)
       throw "The Jumbo recording test timed out."
     }
     if($process.ExitCode -ne 0){
-      throw "FFmpeg recording failed (exit code $($process.ExitCode), Audio=$Audio). Check the FFmpeg message above."
+      $detail=$stderr.GetAwaiter().GetResult().Trim()
+      throw "FFmpeg recording failed (exit code $($process.ExitCode), Audio=$Audio). $detail"
     }
     if(!(Test-Path -LiteralPath $partial -PathType Leaf) -or (Get-Item -LiteralPath $partial).Length -eq 0){
       throw "FFmpeg finished without producing a recording (Audio=$Audio)."
