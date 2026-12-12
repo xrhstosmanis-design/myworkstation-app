@@ -18,6 +18,15 @@ try {
   $archive=Join-Path $stage "ffmpeg.zip"
   $ffmpeg=Join-Path $stage "ffmpeg.exe"
   $installer=Join-Path $stage "Install-JumboLabConnector.ps1"
+  [IO.File]::WriteAllBytes($installer,[Convert]::FromBase64String("__JUMBO_INSTALLER__"))
+  [IO.File]::WriteAllBytes((Join-Path $stage "VideoConnector.ps1"),[Convert]::FromBase64String("__JUMBO_CONNECTOR__"))
+  foreach($scriptFile in @($installer,(Join-Path $stage "VideoConnector.ps1"))){
+    $tokens=$null
+    $parseErrors=$null
+    [void][System.Management.Automation.Language.Parser]::ParseFile($scriptFile,[ref]$tokens,[ref]$parseErrors)
+    if($parseErrors.Count){throw ("Invalid setup script: "+$parseErrors[0].Message)}
+  }
+
   # WinGet's Gyan.FFmpeg 8.0.1 manifest identifies this ZIP and SHA-256.
   $ffmpegUrl="https://github.com/GyanD/codexffmpeg/releases/download/8.0.1/ffmpeg-8.0.1-full_build.zip"
   $ffmpegHash="467CDE100A47ED4B03A897988AEB4A296890C1E2B2D2864204657D002BC5FB90"
@@ -35,8 +44,6 @@ try {
     [IO.Compression.ZipFileExtensions]::ExtractToFile($entry,$ffmpeg)
   } finally { $zip.Dispose() }
 
-  [IO.File]::WriteAllBytes($installer,[Convert]::FromBase64String("__JUMBO_INSTALLER__"))
-  [IO.File]::WriteAllBytes((Join-Path $stage "VideoConnector.ps1"),[Convert]::FromBase64String("__JUMBO_CONNECTOR__"))
   $cameraKey=[Text.Encoding]::UTF8.GetString([Convert]::FromBase64String("__JUMBO_KEY__"))
   Write-Host "Create a pairing code in MyWorkStation > LAB > Cameras and enter it below."
   & $installer -CameraKey $cameraKey -FfmpegPath $ffmpeg -CopyFfmpeg

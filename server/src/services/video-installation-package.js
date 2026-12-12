@@ -25,6 +25,11 @@ export async function sendHikvisionPrecheck(res,{read=readFile}={}){
 
 const jumboRoot=new URL("../../../tools/windows-video-connector/",import.meta.url);
 
+function encodeWindowsPowerShellScript(bytes){
+ const script=bytes.toString("utf8").replace(/^\uFEFF/,"");
+ return Buffer.from("\uFEFF"+script,"utf8").toString("base64");
+}
+
 export async function sendJumboLabInstaller(res,cameraKey,{read=readFile}={}){
  let script;
  try{
@@ -33,8 +38,8 @@ export async function sendJumboLabInstaller(res,cameraKey,{read=readFile}={}){
     .map(name=>read(new URL(name,jumboRoot)))
   );
   script=bootstrap.toString("utf8")
-   .replace("__JUMBO_INSTALLER__",installer.toString("base64"))
-   .replace("__JUMBO_CONNECTOR__",connector.toString("base64"))
+   .replace("__JUMBO_INSTALLER__",encodeWindowsPowerShellScript(installer))
+   .replace("__JUMBO_CONNECTOR__",encodeWindowsPowerShellScript(connector))
    .replace("__JUMBO_KEY__",Buffer.from(cameraKey,"utf8").toString("base64"));
  }catch{
   return res.status(503).json({error:"Ο εγκαταστάτης Jumbo δεν είναι διαθέσιμος."});
