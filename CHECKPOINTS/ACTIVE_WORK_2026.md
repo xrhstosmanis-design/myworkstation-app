@@ -1,3 +1,7 @@
+## 12/12/2026 — Παραγγελίες και backup / απομονωμένη PostgreSQL PASS / hosted LAB εκκρεμεί
+
+Νο 1, κλάδος `fix/purchase-order-backup-locks-20261212`. Η εκτέλεση `pg_dump` των 20:00 κρατούσε κλείδωμα όταν το περιττό `ALTER TABLE` για το `PurchaseOrder.sourceType` ζήτησε αποκλειστικό κλείδωμα και μπλόκαρε αναγνώσεις. Ο υπάρχων έλεγχος του καταλόγου PostgreSQL επεκτάθηκε στις ελεγμένες εντολές για παραγγελίες και γραμμές τους. Τοπικά πέρασαν 58 στοχευμένοι έλεγχοι και η αναπαραγωγή της ουράς σε απομονωμένη PostgreSQL 18.1. Εκκρεμούν GitHub CI, hosted LAB και απόφαση εγκατάστασης. [Καταγραφή και κριτήρια](CHANGES/2026-12-12-purchase-order-backup-locks.md)
+
 ## 11/12/2026 — TICKETS-ACHARNON-01 · DEPLOYED / AWAITING LAB LOGIN
 
 Retained owner /root, #4649. PR #4651 merged; exact head CI 48862680799 and main CI 48866594257 passed. Guarded deployment 48870767461 and public health confirm main `2281a13e39655b4ceea3bf1559b6e423797f6f3d`. Existing ΕΡΓΑΣΤΗΡΙΟ ΔΟΚΙΜΩΝ and LAB-POS-01/02 were located, but Πλήρες Backoffice requires renewed Super Admin authentication. LAB NOT TESTED; no financial/stock/fiscal action or Acharnon initialization. Next: secure login, existing LAB acceptance, then verified Greek guide. [Current continuation](CHANGES/2026-12-11-acharnon-tickets-deployed-awaiting-lab.md). Earlier CI-pending notes below are historical.

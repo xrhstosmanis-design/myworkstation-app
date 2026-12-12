@@ -34,7 +34,21 @@ assert.equal(ledgerStatements.length,11,"Exercise all eleven actual ledger initi
 assert.ok(ledgerStatements.includes('ALTER TABLE "StoreTransaction" ADD COLUMN IF NOT EXISTS "returnablePackagingOffset" DECIMAL(12,2)'),"Exercise the nullable packaging offset column under concurrent ledger reads");
 statements.push(...ledgerStatements);
 
-const tables=["Product","ProductBarcode","PurchaseDocument","StoreTransaction"];
+const purchaseOrderCallers = [
+  "routes/purchase-orders.js", "routes/commerce-pos-invoice-intake.js", "routes/commerce-pos-v244-core.js",
+  "routes/purchase-order-unresolved-guard.js", "routes/purchase-order-ocr-resolution.js",
+  "services/purchase-order-reopen.js", "supplier-item-learning-bootstrap.js"
+];
+const purchaseOrderStatements = [...new Set(purchaseOrderCallers.flatMap(path => {
+  const source = fs.readFileSync(new URL(`../src/${path}`, import.meta.url), "utf8");
+  assert.match(source, /executeHotTableBootstrap/);
+  assert.doesNotMatch(source, /\$executeRawUnsafe\([`']ALTER TABLE "PurchaseOrder(?:Line)?"/);
+  return Array.from(source.matchAll(/([`'])(ALTER TABLE "PurchaseOrder(?:Line)?" [^\n]+?)\1(?=\)|,|\r?\n)/g), match => match[2]);
+}))];
+assert.equal(purchaseOrderStatements.length, 17, "Exercise all audited order DDL, including combined ADD and precision changes");
+statements.push(...purchaseOrderStatements);
+
+const tables=["Product","ProductBarcode","PurchaseDocument","StoreTransaction","PurchaseOrder","PurchaseOrderLine"];
 
 const deferred=()=>{let resolve;const promise=new Promise(r=>{resolve=r});return {promise,resolve}};
 const columnDescription=client=>client.$queryRaw`
@@ -54,6 +68,8 @@ try{
       await client.$executeRawUnsafe(`CREATE TABLE "${table}" ("id" TEXT PRIMARY KEY)`);
       await client.$executeRawUnsafe(`INSERT INTO "${table}" ("id") VALUES ('retained')`);
     }
+    await client.$executeRawUnsafe('ALTER TABLE "PurchaseOrderLine" ADD "discount1" NUMERIC(8,4), ADD "discount2" NUMERIC(12,8), ADD "discount3" NUMERIC(12,8), ADD "printedMeasureUnit" TEXT');
+    await client.$executeRawUnsafe('UPDATE "PurchaseOrderLine" SET "discount1"=3.1234, "discount2"=0.12345678, "printedMeasureUnit"=\'KG\'');
   }
   assert.equal((await guarded.$queryRaw`SELECT current_schema() AS name`)[0].name,schema);
   assert.equal((await baseline.$queryRaw`SELECT current_schema() AS name`)[0].name,baselineSchema);
@@ -79,29 +95,33 @@ try{
       await tx.$executeRawUnsafe(statements[0]);
     }),error=>error?.meta?.code==="55P03","Old redundant ALTER must reproduce the reader lock conflict");
 
-    // Reproduce the incident chain, rather than only a slow ALTER:
-    // held reader -> redundant ledger ALTER -> another ordinary ledger read.
-    const ddlStarted=deferred();
-    const oldLedger=initializer.$transaction(async tx=>{
-      await tx.$executeRawUnsafe("SET LOCAL lock_timeout='2000ms'");
-      const [{pid}]=await tx.$queryRaw`SELECT pg_backend_pid() AS pid`;
-      ddlStarted.resolve(pid);
-      await tx.$executeRawUnsafe('ALTER TABLE "StoreTransaction" ADD COLUMN IF NOT EXISTS "invoiceDocumentNumber" TEXT');
-    });
-    const oldLedgerRejected=assert.rejects(oldLedger,error=>error?.meta?.code==="55P03");
-    const ddlPid=await ddlStarted.promise;
-    let queued=false;
-    for(let attempt=0;attempt<40;attempt++){
-      const [{waiting}]=await observer.$queryRaw`SELECT EXISTS(SELECT 1 FROM pg_catalog.pg_locks WHERE pid=${ddlPid} AND mode='AccessExclusiveLock' AND NOT granted) AS waiting`;
-      if(waiting){queued=true;break}
-      await new Promise(resolve=>setTimeout(resolve,20));
+    // Reproduce the lock queue with both the existing ledger regression and the backup/ordering incident.
+    for (const [table, statement] of [
+      ["StoreTransaction", 'ALTER TABLE "StoreTransaction" ADD COLUMN IF NOT EXISTS "invoiceDocumentNumber" TEXT'],
+      ["PurchaseOrder", 'ALTER TABLE "PurchaseOrder" ADD COLUMN IF NOT EXISTS "sourceType" TEXT']
+    ]) {
+      const ddlStarted=deferred();
+      const oldAlter=initializer.$transaction(async tx=>{
+        await tx.$executeRawUnsafe("SET LOCAL lock_timeout='2000ms'");
+        const [{pid}]=await tx.$queryRaw`SELECT pg_backend_pid() AS pid`;
+        ddlStarted.resolve(pid);
+        await tx.$executeRawUnsafe(statement);
+      });
+      const oldAlterRejected=assert.rejects(oldAlter,error=>error?.meta?.code==="55P03");
+      const ddlPid=await ddlStarted.promise;
+      let queued=false;
+      for(let attempt=0;attempt<40;attempt++){
+        const [{waiting}]=await observer.$queryRaw`SELECT EXISTS(SELECT 1 FROM pg_catalog.pg_locks WHERE pid=${ddlPid} AND mode='AccessExclusiveLock' AND NOT granted) AS waiting`;
+        if(waiting){queued=true;break}
+        await new Promise(resolve=>setTimeout(resolve,20));
+      }
+      assert.equal(queued,true,`Old ${table} ALTER must visibly queue behind the held reader`);
+      await assert.rejects(observer.$transaction(async tx=>{
+        await tx.$executeRawUnsafe("SET LOCAL lock_timeout='200ms'");
+        await tx.$queryRawUnsafe(`SELECT "id" FROM "${table}"`);
+      }),error=>error?.meta?.code==="55P03",`The queued exclusive lock must block a third ordinary ${table} reader`);
+      await oldAlterRejected;
     }
-    assert.equal(queued,true,"Old ledger ALTER must visibly queue behind the held reader");
-    await assert.rejects(observer.$transaction(async tx=>{
-      await tx.$executeRawUnsafe("SET LOCAL lock_timeout='200ms'");
-      await tx.$queryRawUnsafe('SELECT "id" FROM "StoreTransaction"');
-    }),error=>error?.meta?.code==="55P03","The queued exclusive lock must block a third ordinary ledger reader");
-    await oldLedgerRejected;
 
     const checked=deferred(),releaseGuard=deferred();
     const guardedDone=guarded.$transaction(async tx=>{
