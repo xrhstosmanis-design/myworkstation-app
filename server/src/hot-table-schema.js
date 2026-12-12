@@ -2,6 +2,7 @@
 // the column. Avoid that lock for the audited, already-installed hot columns.
 // Keep this deliberately narrow: unknown/multi-action SQL uses its old path.
 const hotColumnStatement=/^ALTER TABLE "(Product|ProductBarcode|PurchaseDocument|StoreTransaction)" ADD COLUMN IF NOT EXISTS "([A-Za-z_][A-Za-z0-9_]*)" (?:TEXT|BOOLEAN|INTEGER|(?:DECIMAL|NUMERIC)\(\d+,\d+\)|TIMESTAMPTZ)(?: NOT NULL)?(?: DEFAULT (?:false|true|0|NOW\(\)))?;?\s*$/;
+const purchaseOrderColumnStatement = /^ALTER TABLE "(PurchaseOrder|PurchaseOrderLine)" ADD COLUMN IF NOT EXISTS "([A-Za-z_][A-Za-z0-9_]*)" /;
 
 // Audited definitions from routes/store-transactions.js. Other ledger DDL
 // keeps its old execution path; this is not a general schema readiness cache.
@@ -13,10 +14,52 @@ const storeTransactionColumns=new Map([
   ["returnablePackagingOffset","DECIMAL(12,2)"]
 ]);
 
+const auditedColumnDefinitions = new Map([
+  ["StoreTransaction", storeTransactionColumns],
+  ["PurchaseOrder", new Map([
+    ["reopenVersion", "INTEGER NOT NULL DEFAULT 0"],
+    ["awaitingInvoice", "BOOLEAN NOT NULL DEFAULT FALSE"],
+    ["sourceType", "TEXT"],
+    ["sourceDocumentId", "TEXT"]
+  ])],
+  ["PurchaseOrderLine", new Map([
+    ["supplierCode", "TEXT"],
+    ["ocrRawText", "TEXT"],
+    ["ocrConfidence", "NUMERIC(6,3)"],
+    ["resolutionStatus", "TEXT NOT NULL DEFAULT 'MATCHED'"],
+    ["detectedBarcode", "TEXT"],
+    ["ocrSequence", "INTEGER"],
+    ["ocrLineType", "TEXT NOT NULL DEFAULT 'PRODUCT'"],
+    ["ocrLineIndex", "INTEGER"],
+    ["invoiceUnit", "TEXT"],
+    ["stockUnitsPerInvoiceUnit", "NUMERIC(14,4)"],
+    ["ocrReviewReasons", "TEXT"]
+  ])]
+]);
+
+const purchaseOrderLineAlterations = new Map([
+  ['ALTER TABLE "PurchaseOrderLine" ADD COLUMN IF NOT EXISTS "printedMeasureUnit" TEXT, ADD COLUMN IF NOT EXISTS "stockMeasureUnit" TEXT',
+    { columns: ["printedMeasureUnit", "stockMeasureUnit"], type: null }],
+  ['ALTER TABLE "PurchaseOrderLine" ALTER COLUMN "discount1" TYPE NUMERIC(12,8), ALTER COLUMN "discount2" TYPE NUMERIC(12,8), ALTER COLUMN "discount3" TYPE NUMERIC(12,8)',
+    { columns: ["discount1", "discount2", "discount3"], type: "numeric(12,8)" }]
+]);
+
 export async function executeHotTableBootstrap(client,statement){
-  const column=hotColumnStatement.exec(statement);
-  if(column && (column[1]!=="StoreTransaction" ||
-    statement===`ALTER TABLE "StoreTransaction" ADD COLUMN IF NOT EXISTS "${column[2]}" ${storeTransactionColumns.get(column[2])}`)){
+  const alteration = purchaseOrderLineAlterations.get(statement);
+  if (alteration) {
+    const { columns, type } = alteration;
+    const rows = await client.$queryRaw`
+      SELECT count(*) = ${columns.length}::integer AS present
+      FROM pg_catalog.pg_attribute
+      WHERE attrelid=pg_catalog.to_regclass('"PurchaseOrderLine"')
+        AND attname=ANY(${columns}::text[]) AND attnum>0 AND NOT attisdropped
+        AND (${type}::text IS NULL OR pg_catalog.format_type(atttypid,atttypmod)=${type}::text)`;
+    if (rows[0]?.present === true) return 0;
+  }
+  const column=hotColumnStatement.exec(statement) ?? purchaseOrderColumnStatement.exec(statement);
+  const definitions = column && auditedColumnDefinitions.get(column[1]);
+  if(column && (!definitions ||
+    statement===`ALTER TABLE "${column[1]}" ADD COLUMN IF NOT EXISTS "${column[2]}" ${definitions.get(column[2])}`)){
     const relation=`"${column[1]}"`;
     // Resolve the same relation/search path as the original unqualified ALTER.
     // Use this client's transaction, not a separate global connection/cache.
