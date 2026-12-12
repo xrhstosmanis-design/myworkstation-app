@@ -1,6 +1,7 @@
 param(
   [Parameter(Mandatory=$true)][ValidateNotNullOrEmpty()][string]$CameraKey,
-  [Parameter(Mandatory=$true)][ValidateNotNullOrEmpty()][string]$FfmpegPath
+  [Parameter(Mandatory=$true)][ValidateNotNullOrEmpty()][string]$FfmpegPath,
+  [switch]$CopyFfmpeg
 )
 
 $ErrorActionPreference="Stop"
@@ -37,12 +38,17 @@ New-Item -ItemType Directory -Path $root -Force|Out-Null
 & icacls.exe $root /inheritance:r /grant:r '*S-1-5-18:(OI)(CI)F' '*S-1-5-32-544:(OI)(CI)F' | Out-Null
 if($LASTEXITCODE -ne 0){throw "Could not restrict the Jumbo connector directory."}
 Copy-Item -LiteralPath $connector -Destination $root -Force
+$ffmpegPathForTask=$ffmpeg.FullName
+if($CopyFfmpeg){
+  $ffmpegPathForTask=Join-Path $root "ffmpeg.exe"
+  Copy-Item -LiteralPath $ffmpeg.FullName -Destination $ffmpegPathForTask -Force
+}
 $tokenBytes=[Text.Encoding]::UTF8.GetBytes([string]$pair.token)
 try{
   $protectedToken=[Convert]::ToBase64String([Security.Cryptography.ProtectedData]::Protect($tokenBytes,$null,[Security.Cryptography.DataProtectionScope]::LocalMachine))
 }finally{[Array]::Clear($tokenBytes,0,$tokenBytes.Length)}
 @{
-  apiBase=$apiBase; storeId=$storeId; protocol="JUMBO_RTSP"; ffmpegPath=$ffmpeg.FullName
+  apiBase=$apiBase; storeId=$storeId; protocol="JUMBO_RTSP"; ffmpegPath=$ffmpegPathForTask
   protectedToken=$protectedToken
   labRtspSnapshot=@{apiOrigin=$apiBase;cameraKey=$CameraKey;cameraIp="192.168.1.46"}
 }|ConvertTo-Json|Set-Content -LiteralPath (Join-Path $root "video-connector.config.json") -Encoding UTF8

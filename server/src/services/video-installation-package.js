@@ -22,3 +22,26 @@ export async function sendHikvisionPrecheck(res,{read=readFile}={}){
  res.setHeader("Content-Length",String(bytes.length));
  return res.send(bytes);
 }
+
+const jumboRoot=new URL("../../../tools/windows-video-connector/",import.meta.url);
+
+export async function sendJumboLabInstaller(res,cameraKey,{read=readFile}={}){
+ let script;
+ try{
+  const [bootstrap,installer,connector]=await Promise.all(
+   ["Start-JumboLabSetup.ps1","Install-JumboLabConnector.ps1","VideoConnector.ps1"]
+    .map(name=>read(new URL(name,jumboRoot)))
+  );
+  script=bootstrap.toString("utf8")
+   .replace("__JUMBO_INSTALLER__",installer.toString("base64"))
+   .replace("__JUMBO_CONNECTOR__",connector.toString("base64"))
+   .replace("__JUMBO_KEY__",Buffer.from(cameraKey,"utf8").toString("base64"));
+ }catch{
+  return res.status(503).json({error:"Ο εγκαταστάτης Jumbo δεν είναι διαθέσιμος."});
+ }
+ res.setHeader("Content-Type","application/octet-stream");
+ res.setHeader("Content-Disposition",'attachment; filename="MyWorkStation-Jumbo-LAB.ps1"');
+ res.setHeader("Cache-Control","private, no-store");
+ res.setHeader("X-Content-Type-Options","nosniff");
+ return res.send(Buffer.from("\uFEFF"+script,"utf8"));
+}

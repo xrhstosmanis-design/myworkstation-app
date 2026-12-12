@@ -8,7 +8,7 @@ import {ensureVideoEventsSchema} from "../video-events-bootstrap.js";
 import {jumboCameraKey,JUMBO_CONNECTOR_TYPE,JUMBO_LAB_STORE_ID} from "../services/jumbo-lab-video-command.js";
 import {enqueueVideoCommand,readyVideoArtifact,videoConnectorStatus} from "../services/video-connector-commands.js";
 
-import {sendHikvisionPrecheck} from "../services/video-installation-package.js";
+import {sendHikvisionPrecheck,sendJumboLabInstaller} from "../services/video-installation-package.js";
 
 const router=Router();
 const videoReadFields=(value,keys)=>Object.fromEntries(keys.filter(key=>value?.[key]!==undefined).map(key=>[key,value[key]]));
@@ -40,6 +40,14 @@ async function context(req,res,next){
 router.use("/stores/:storeId",context);
 
 router.get("/stores/:storeId/packages/hikvision-precheck",async(req,res,next)=>{try{await sendHikvisionPrecheck(res)}catch(e){next(e)}});
+
+router.get("/stores/:storeId/packages/jumbo-setup",async(req,res,next)=>{
+ try{
+  const key=jumboCameraKey(req.videoStore.id);
+  if(!key)return res.sendStatus(404);
+  await sendJumboLabInstaller(res,key);
+ }catch(e){next(e)}
+});
 
 router.get("/stores/:storeId",async(req,res,next)=>{try{
  if(req.user?.staffAccess===true){

@@ -6,6 +6,19 @@ function JumboLabSnapshot({api,storeId,configured,online}){
  const [image,setImage]=useState(""),[busy,setBusy]=useState(false),[error,setError]=useState("");
  const request=useRef(null);
  useEffect(()=>()=>{request.current?.abort()},[]);
+ const download=async()=>{
+  setError("");
+  try{
+   const token=localStorage.getItem("token");
+   const path=`/api/video-admin/stores/${encodeURIComponent(storeId)}/packages/jumbo-setup`;
+   const response=await fetch(path,{headers:token?{Authorization:`Bearer ${token}`}:{}});
+   if(!response.ok||!response.headers.get("content-type")?.startsWith("application/octet-stream"))
+    throw Error("Η λήψη του εγκαταστάτη Jumbo απέτυχε.");
+   const url=URL.createObjectURL(await response.blob()),link=document.createElement("a");
+   try{link.href=url;link.download="MyWorkStation-Jumbo-LAB.ps1";link.click()}
+   finally{setTimeout(()=>URL.revokeObjectURL(url),1000)}
+  }catch(e){setError(e.message)}
+ };
  const capture=async()=>{
   if(request.current||!online||!configured)return;
   const controller=new AbortController();
@@ -31,6 +44,10 @@ function JumboLabSnapshot({api,storeId,configured,online}){
  };
  return <div className="commerce-form">
   <p>Jumbo RTSP · {!configured?"Εκκρεμεί η ρύθμιση της κάμερας":online?"Connector ONLINE":"Connector OFFLINE"}</p>
+  {configured&&!online&&<>
+   <button type="button" onClick={download}>Λήψη εγκαταστάτη Jumbo για Windows</button>
+   <p>Στο PC της κάμερας, άνοιξε το αρχείο με PowerShell. Όταν σου ζητήσει κωδικό, δημιούργησέ τον από το κουμπί «Δημιουργία κωδικού Video Connector» σε αυτή την οθόνη.</p>
+  </>}
   <button type="button" onClick={capture} disabled={busy||!online||!configured}>Δοκιμαστική εικόνα</button>
   {busy&&<p role="status">Αναμονή δοκιμαστικής εικόνας…</p>}
   {error&&<p className="commerce-error" role="alert">{error}</p>}
