@@ -37,3 +37,8 @@ test("a transient auth validation failure does not erase a valid POS operator se
   assert.match(ui,/response\.status===401&&terminalAuthCodes\.has/);
   assert.doesNotMatch(ui,/if\(response\.status===401\)\{sessionStorage\.removeItem/);
 });
+
+test("Store Mode skips the exclusive session ALTER when terminalPos already exists",()=>{
+  assert.match(route,/IF NOT EXISTS \(\s*SELECT 1 FROM pg_catalog\.pg_attribute[\s\S]*?attname = 'terminalPos' AND NOT attisdropped[\s\S]*?THEN\s*ALTER TABLE "StoreOperatorSession" ADD COLUMN IF NOT EXISTS "terminalPos" TEXT;\s*END IF/);
+  assert.doesNotMatch(route,/`ALTER TABLE "StoreOperatorSession" ADD COLUMN/);
+});

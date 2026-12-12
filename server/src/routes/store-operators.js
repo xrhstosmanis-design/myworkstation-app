@@ -73,7 +73,17 @@ const tableStatements=[
     "userAgent" TEXT,
     "ipAddress" TEXT
   )`,
-  `ALTER TABLE "StoreOperatorSession" ADD COLUMN IF NOT EXISTS "terminalPos" TEXT`,
+  // Skip the ALTER entirely when ready: even IF NOT EXISTS requires an exclusive table lock.
+  `DO $$
+   BEGIN
+     IF NOT EXISTS (
+       SELECT 1 FROM pg_catalog.pg_attribute
+       WHERE attrelid = to_regclass('"StoreOperatorSession"')
+         AND attname = 'terminalPos' AND NOT attisdropped
+     ) THEN
+       ALTER TABLE "StoreOperatorSession" ADD COLUMN IF NOT EXISTS "terminalPos" TEXT;
+     END IF;
+   END $$`,
   `CREATE INDEX IF NOT EXISTS "StoreOperatorSession_operator_active_idx"
    ON "StoreOperatorSession" ("operatorId","expiresAt") WHERE "revokedAt" IS NULL`,
   `CREATE INDEX IF NOT EXISTS "StoreOperatorSession_expiry_idx"

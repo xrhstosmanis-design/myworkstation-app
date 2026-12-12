@@ -1,3 +1,7 @@
+## 12/12/2026 — POS login during backup · AWAITING CI
+
+Login recovered after the current dump was canceled. Production backup remains paused. The POS session bootstrap avoids redundant exclusive ALTER when terminalPos exists. [Incident and verification](CHANGES/2026-12-12-pos-session-backup-lock.md).
+
 ## 12/12/2026 — Render reconciliation for credit-note margin · AWAITING CI
 
 Preserves the running Jumbo revision while incorporating the already-merged credit-note warning. Guarded release and the draft-only Super Admin retest remain pending. [Checkpoint](CHANGES/2026-12-12-render-jumbo-main-reconciliation.md).
