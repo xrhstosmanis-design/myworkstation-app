@@ -29,15 +29,23 @@ $arguments=@("-n","-nostdin","-hide_banner","-loglevel","error",
   $audioArgs+@("-movflags","+faststart",('"{0}"' -f $partial))
 
 try{
-  $process=Start-Process -FilePath $ffmpeg -ArgumentList $arguments -NoNewWindow -PassThru
+  $process=New-Object Diagnostics.Process
+  $process.StartInfo.FileName=$ffmpeg
+  $process.StartInfo.Arguments=$arguments -join " "
+  $process.StartInfo.UseShellExecute=$false
+  $process.StartInfo.CreateNoWindow=$true
   try{
+    if(!$process.Start()){throw "FFmpeg could not start."}
     if(!$process.WaitForExit(30000)){
       $process.Kill()
       [void]$process.WaitForExit(2000)
       throw "The Jumbo recording test timed out."
     }
-    if($process.ExitCode -ne 0 -or !(Test-Path -LiteralPath $partial -PathType Leaf)){
-      throw "Recording failed. Audio=Yes requires an audio track in the camera stream."
+    if($process.ExitCode -ne 0){
+      throw "FFmpeg recording failed (exit code $($process.ExitCode), Audio=$Audio). Check the FFmpeg message above."
+    }
+    if(!(Test-Path -LiteralPath $partial -PathType Leaf) -or (Get-Item -LiteralPath $partial).Length -eq 0){
+      throw "FFmpeg finished without producing a recording (Audio=$Audio)."
     }
   }finally{$process.Dispose()}
   Move-Item -LiteralPath $partial -Destination $output
