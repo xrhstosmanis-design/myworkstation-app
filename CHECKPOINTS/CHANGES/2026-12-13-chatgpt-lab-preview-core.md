@@ -2,7 +2,7 @@
 
 Date: 13/12/2026 Europe/Athens. Owner: retained /root. Branch: feat/chatgpt-lab-preview-core-20261213.
 Claim: #4661 merged at 1861ec9a23b3c06827acbc2a4c5391cbe8c90b41 before source changes.
-Status: LOCAL SYNTHETIC TESTS PASS; SOURCE CI PENDING; LAB/ACCOUNT CONNECTION NOT TESTED.
+Status: SOURCE CI PASS / MERGED / UNMOUNTED; LAB/ACCOUNT CONNECTION NOT TESTED. Previous pending status is superseded by the receipt below.
 
 ## Result
 New dependency-free core under server/src/integrations/chatgpt-lab, dedicated tests and local runner.
@@ -30,3 +30,12 @@ No manual PASS or store activation/PDF is claimed. Public plugin approval and th
 Retain this narrow owner; no other page should duplicate this source scope.
 Next: complete source CI/review. Only then take a separately scoped authenticated MCP/OAuth integration phase with current ownership/evidence checks.
 Actual owner's account authorization must happen through the official UI after a real integration exists; no password or OTP in chat.
+
+## Source CI and merge receipt — 13/12/2026
+Source PR #4662 merged at df90e56846d3823680e4e9b5c510f0e90446acbd; exact source head 806047d12d2f364ec379a46da578800d85878caa.
+Full source CI https://github.com/xrhstosmanis-design/myworkstation-app/actions/runs/49099436621 completed SUCCESS for all five jobs.
+Server suite: 7922 total / 7917 PASS / 0 FAIL / 5 SKIP. Skips are optional PostgreSQL WASM/PGlite catalogue tests; they are not counted as passes. Native PostgreSQL recovery: 9 PASS / 0 FAIL / 0 SKIP. Browser, invariants, real HTTP E2E and isolated wholesale jobs passed.
+Git tree 73c8edb412d1bb81128f2ff6b2879801ce2b68ef is identical for the tested source and its merge commit. The follow-up receipt changes documentation only; main-push CI is a separate run and is not reported as complete here.
+Read-only application health during validation: ok=true, revision 8dca65218eb1d31686084a659fd6272e4d92e342. This is the prior production revision, not deployment evidence for the new core.
+No deployment, account-linking attempt or financial action was performed. No LAB PASS/manual/store activation is claimed.
+Retain owner /root for continuity. The first core is implemented and CI-validated; whole module remains OPEN. Next source action requires a separately recorded authenticated MCP/OAuth transport scope, verification of current identity/role/LAB/entitlement sources, then integration tests. The owner's official authorization UI comes after an actual connectable application exists.
