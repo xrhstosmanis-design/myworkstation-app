@@ -1,3 +1,7 @@
+## 13/12/2026 — CHATGPT-PRO-LAB-01 · ASSIGNED /root · local synthetic core
+
+Same retained owner and source branch `feat/chatgpt-lab-preview-core-20261213`; claim merged in #4661 at `1861ec9a`. Implemented only the new unmounted fixture preview core, dedicated tests and local runner. Node 20.20.2: 19 tests PASS / 0 FAIL / 0 SKIP and synthetic demo PASS. Source CI and actual LAB remain NOT TESTED/pending; no OAuth, MCP transport, account link, files, DB or financial writes. Protected existing scopes unchanged. [Source checkpoint](CHANGES/2026-12-13-chatgpt-lab-preview-core.md). Next: source CI/review, then separately claim the authenticated transport/account-linking phase.
+
 ## 13/12/2026 — CHATGPT-PRO-LAB-01 · ASSIGNED /root · source claim
 
 Owner: /root in the ChatGPT Pro LAB conversation. Source branch: `feat/chatgpt-lab-preview-core-20261213`. Narrow scope: new unmounted, dependency-free synthetic LAB preview core under `server/src/integrations/chatgpt-lab/`, its isolated tests and a local fixture runner. No changes to existing auth, payment/OCR routes, production mounts, schemas, credentials, licenses or deployments. Existing assistant/payment assignments remain protected. Local executor is available again. OAuth/account linking, actual Pro compatibility, real file import, financial writes and LAB acceptance remain NOT TESTED. Publish this documentation-only claim on main before source changes. [Plan and evidence](CHANGES/2026-12-13-chatgpt-pro-lab-preparation.md).
