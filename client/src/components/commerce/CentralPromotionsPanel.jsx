@@ -42,7 +42,7 @@ function workbookBase64(file) {
 
 function WorkbookPreview({ preview, published = false }) {
   return <section aria-label="Αποτέλεσμα ελέγχου Excel">
-    <p role="status">{published ? "Δημοσιεύτηκαν" : "Έτοιμες για δημοσίευση"} {preview.ready} προσφορές. Ήδη καταχωρισμένες {preview.items.filter(item => item.status === "EXISTING").length}. Χωρίς ενεργό είδος {preview.items.filter(item => item.status === "MISSING").length}.</p>
+    <p role="status">{published ? "Δημοσιεύτηκαν" : "Έτοιμες για δημοσίευση"} {preview.ready} προσφορές. Ήδη καταχωρισμένες {preview.items.filter(item => ["EXISTING", "KEPT"].includes(item.status)).length}. Χωρίς ενεργό είδος {preview.items.filter(item => item.status === "MISSING").length}.</p>
     {preview.problems.length > 0 && <ul role="alert">
       {preview.problems.map(problem => <li key={problem}>{problem}</li>)}
     </ul>}
@@ -57,7 +57,11 @@ function WorkbookPreview({ preview, published = false }) {
             <td>{item.status === "READY" && item.price !== null
               ? `${item.offer} · ${money.format(item.retail)} → ${money.format(item.price)}`
               : item.offer}</td>
-            <td>{{ READY: published ? "Δημοσιεύτηκε" : "Έτοιμη", EXISTING: "Υπάρχει ήδη", CONFLICT: "Διαφορετική προσφορά", MISSING: "Παράλειψη" }[item.status]}</td>
+            <td>{{ READY: published ? "Δημοσιεύτηκε" : "Έτοιμη", EXISTING: "Υπάρχει ήδη", KEPT: "Διατηρείται το αρχικό διάστημα", CONFLICT: "Διαφορετική προσφορά", MISSING: "Παράλειψη" }[item.status]}
+              {item.status === "KEPT" && <div>
+                {new Date(item.validFrom).toLocaleString("el-GR", { timeZone: "Europe/Athens" })} έως {item.validUntil ? new Date(item.validUntil).toLocaleString("el-GR", { timeZone: "Europe/Athens" }) : "χωρίς λήξη"}
+              </div>}
+            </td>
           </tr>)}
         </tbody>
       </table>
@@ -130,6 +134,7 @@ function CentralPromotionsPanel({ api }) {
         method: "POST",
         body: JSON.stringify({
           ...promotionTargets(form),
+          keepOverlaps: form.has("keepOverlaps"),
           base64: await workbookBase64(file),
           ...(commit ? { snapshot: preview?.snapshot } : {}),
         }),
@@ -254,6 +259,9 @@ function CentralPromotionsPanel({ api }) {
         <label>Έως <input name="until" type="datetime-local" required disabled={busy} /></label>
         <p>Η τιμή υπολογίζεται από τη λιανική κάθε καταστήματος και στρογγυλοποιείται στο πλησιέστερο 0,10 €.</p>
         {excel ? <>
+          <label className="check"><input type="checkbox" name="keepOverlaps" disabled={busy} />
+            Διατήρηση της ίδιας προσφοράς με διαφορετικές ώρες ή ημερομηνίες που επικαλύπτονται, χωρίς αλλαγή της διάρκειάς της
+          </label>
           <button type="submit" value="preview" disabled={busy || !targetCount}>Προεπισκόπηση Excel</button>
           {preview && <WorkbookPreview preview={preview} />}
           {preview && <button className="primary" type="submit" value="publish"

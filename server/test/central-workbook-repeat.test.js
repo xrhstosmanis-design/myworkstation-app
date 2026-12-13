@@ -35,3 +35,18 @@ test("different term, partial window or multiple overlaps still block publicatio
     assert.equal(preview.items[0].status, "CONFLICT");
   }
 });
+
+test("opt in to retain partial windows unchanged, never a different discount", () => {
+  const overlap = prior.filter((p, i) => i < 3 || p.storeId === "b")
+    .map(p => ({ ...p, exactPeriod: p.storeId === "b", validFrom: dates.validFrom, validUntil: "2027-01-10T12:03:00Z" }));
+  const keep = () => plan(rows, stores, matches, dates, overlap, true);
+  const { preview, companies } = keep();
+  assert.equal(preview.ready, 5);
+  assert.equal(preview.items.filter(i => i.status === "KEPT").length, 3);
+  assert.equal(preview.problems.length, 0);
+  assert.equal(companies.has("b"), false);
+  overlap[0].validUntil = "2027-01-10T13:03:00Z";
+  assert.notEqual(keep().preview.snapshot, preview.snapshot);
+  overlap[0].discountPercent = 10;
+  assert.equal(keep().preview.problems.length, 1);
+});

@@ -75,7 +75,7 @@ export function readCentralPromotionWorkbook(base64) {
   return rows;
 }
 
-export function planCentralPromotionWorkbook(rows, stores, matches, dates, existing = []) {
+export function planCentralPromotionWorkbook(rows, stores, matches, dates, existing = [], keepOverlaps = false) {
   const overlaps = new Map();
   for (const offer of existing) {
     const key = JSON.stringify([offer.storeId, offer.productId, offer.promotionType]);
@@ -131,6 +131,10 @@ export function planCentralPromotionWorkbook(rows, stores, matches, dates, exist
             ? Number(old.discountPercent) === row.rule.discountPercent
             : Number(old.discountAmount) === row.rule.discountAmount);
         const identical = prior.length === 1 && sameRule && old.exactPeriod;
+        if (!identical && keepOverlaps && prior.length === 1 && sameRule) {
+          items.push({ ...detail, status: "KEPT", validFrom: old.validFrom, validUntil: old.validUntil });
+          continue;
+        }
         items.push({ ...detail, status: identical ? "EXISTING" : "CONFLICT" });
         if (!identical) problems.push(`Γραμμή ${row.line}, ${store.name}: υπάρχει διαφορετική προσφορά που επικαλύπτεται. Έλεγξε το διάστημα και τους όρους.`);
         continue;
