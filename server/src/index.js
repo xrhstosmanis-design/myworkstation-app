@@ -1,3 +1,4 @@
+import {installChatgptLab} from "./chatgpt-lab-bootstrap.js";
 import slowStockFinancialRoutes from './routes/slow-stock-financial.js';
 import negativeMarginFinancialRoutes from './routes/negative-margin-financial.js';
 import {INVOICE_STOCK_EXCLUSION_REPORT} from './services/automatic-report-kinds.js';
@@ -449,6 +450,11 @@ app.use("/api/logistics",auth,requireCompanyModule("INVENTORY"),providerLogistic
 app.use("/api/connector-observer",auth,requireCompanyModule("CONNECTOR_RBS"),connectorObserverRoutes);
 app.use("/api/connector-observer",auth,requireCompanyModule("CONNECTOR_RBS"),fiscalBridgeDryRunRoutes);
 app.use("/api/netlink",auth,requireCompanyModule("NETLINK_PREPAID"),netlinkRoutes);
+await installChatgptLab(app,{db:prisma,authenticate:auth,checkEntitlement:async store=>{
+  const state=await companyModuleState(store.companyId,{db:prisma});
+  const override=await storeModuleOverride(store.id,"CASH_CONTROL");
+  return state?.licenseAllowed===true&&effectiveModuleEnabled(state.activeModules.includes("CASH_CONTROL"),override);
+}});
 app.use("/api",auth,requireOperationalModuleByPath,apiRoutes);
 app.use((error,_req,res,next)=>String(error?.code||"").startsWith("AI_WALLET_")?walletHttpError(error,res):next(error));
 app.use(storeLifecycleErrors);
