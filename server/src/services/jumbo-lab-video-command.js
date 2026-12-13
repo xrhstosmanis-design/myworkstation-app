@@ -16,3 +16,6 @@ export function videoCommandPayload({storeId, commandType, cameraKey, payload, j
   }
   return commandPayload;
 }
+
+// Match the registered LAB POS 1 terminal and its existing POS display aliases.
+export const JUMBO_LAB_POS1_PATTERN = "^(LAB[ _-]+)?POS[ _-]*0?1$";

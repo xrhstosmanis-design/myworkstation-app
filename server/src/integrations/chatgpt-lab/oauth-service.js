@@ -10,6 +10,15 @@ const text = (value, max = 2048) => typeof value === 'string' && value.length > 
 const record = value => value !== null && typeof value === 'object' &&
   [Object.prototype, null].includes(Object.getPrototypeOf(value));
 const only = (body, keys) => record(body) && Object.keys(body).every(key => keys.includes(key));
+// ChatGPT sends this optional language hint. It never grants access or changes
+// the fixed Greek consent page, identity, client, redirect, resource or scopes.
+const validUiLocales = value => {
+  if (value === undefined) return true;
+  if (!text(value, 128)) return false;
+  const tags = value.split(' ');
+  if (tags.length > 8 || tags.some(tag => !tag)) return false;
+  try { return Intl.getCanonicalLocales(tags).length > 0; } catch { return false; }
+};
 
 export function labOAuthConfig({publicOrigin, actorId, clientId, redirectUri}, {allowInsecureLoopback = false} = {}) {
   const origin = new URL(publicOrigin);
@@ -61,7 +70,8 @@ export function createLabOAuth({config, authority, now = Date.now}) {
     protectedMetadata: () => ({resource: config.resource, authorization_servers: [config.issuer], scopes_supported: [LAB_SCOPE]}),
     begin(query) {
       sweep();
-      if (!only(query, ['response_type', 'client_id', 'redirect_uri', 'scope', 'resource', 'state', 'code_challenge', 'code_challenge_method']) ||
+      if (!only(query, ['response_type', 'client_id', 'redirect_uri', 'scope', 'resource', 'state', 'code_challenge', 'code_challenge_method', 'ui_locales']) ||
+          !validUiLocales(query.ui_locales) ||
           query.response_type !== 'code' || query.client_id !== config.clientId || query.redirect_uri !== config.redirectUri ||
           query.resource !== config.resource || query.scope !== LAB_SCOPE || !text(query.state, 512) ||
           query.code_challenge_method !== 'S256' || typeof query.code_challenge !== 'string' || !/^[A-Za-z0-9_-]{43}$/.test(query.code_challenge)) fail('invalid_request');

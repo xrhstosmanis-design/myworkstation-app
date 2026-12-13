@@ -51,6 +51,7 @@ async function host(t) {
 
 test('real HTTP OAuth and official SDK initialize/list/call/read/revoke flow', async t => {
   const h = await host(t);
+  h.f.query.ui_locales = 'en-US'; // Exact optional hint observed from ChatGPT.
   const metadata = await fetch(`${h.origin}/.well-known/oauth-authorization-server/chatgpt-lab`).then(r => r.json());
   assert.equal(metadata.issuer, h.f.config.issuer);
   const resource = await fetch(h.f.config.protectedMetadata).then(r => r.json());
