@@ -416,11 +416,25 @@ export async function readOwnerAuditReport(filters,{db=prisma,videoAccessAllowed
     return ({items:readableItems,count:items.length,sourceOfTruth:"StoreTransaction + PosSaleActionAudit + StoreOperatorAudit + StockMovement + InventoryCountEvent",...(includeEftpos?{eftposSource:"RbsCapDriverV1Request"}:{}),videoAccessAllowed:typeof videoAccessAllowed==='function'?await videoAccessAllowed():videoAccessAllowed,superAdmin,selectedCompanyId:companyId||"",selectedStoreId:storeId||"",companies,stores});
 
 }
-router.get("/audit-events",requireManagement,async(req,res,next)=>{try{res.json(await readOwnerAuditReport(auditFilters(req),{videoAccessAllowed:()=>hasVideoAccess(req),boundInventoryStore:req.user.storeId||null,includeEftpos:true}))}catch(error){next(error)}});
+router.get("/audit-events",requireManagement,async(req,res,next)=>{
+  try{
+    const scope=auditFilters(req);
+    const report=await readOwnerAuditReport(scope,{videoAccessAllowed:()=>hasVideoAccess(req),boundInventoryStore:req.user.storeId||null,includeEftpos:true});
+    const videoCameras=report.videoAccessAllowed&&scope.storeId
+      ?await prisma.$queryRaw`SELECT c."cameraKey",c."displayName" FROM "StoreVideoCamera" c
+        JOIN "StoreVideoConnection" v ON v."companyId"=c."companyId" AND v."storeId"=c."storeId" AND v."active"=true
+        WHERE c."storeId"=${scope.storeId} AND (${scope.superAdmin}=true OR c."companyId"=${scope.companyId})
+        AND (${req.user.storeId||null}::text IS NULL OR c."storeId"=${req.user.storeId||null})
+        AND c."active"=true ORDER BY c."sortOrder",c."cameraKey"`
+      :[];
+    res.json({...report,videoCameras});
+  }catch(error){next(error)}
+});
 
 router.get("/audit-events/:sourceType/:sourceId/video-context",requireManagement,requireVideoAccess,async(req,res,next)=>{
   try{
     const sourceType=z.enum(["StoreTransaction","PosSaleActionAudit","StoreOperatorAudit","ONLINE_ORDERS"]).parse(req.params.sourceType),sourceId=z.string().trim().min(1).max(200).parse(req.params.sourceId);
+    const selectedCamera=z.string().trim().min(1).max(80).optional().parse(req.query.cameraKey);
     const events=await prisma.$queryRaw`
       SELECT v."id",v."companyId",v."storeId",v."terminalPos",v."operatorId",v."operatorName",v."eventType",v."eventAt",v."nvrEventAt",v."timeOffsetSeconds",v."clipStartAt",v."clipEndAt",v."clipStatus",v."expiresAt",v."sourceType",v."sourceId",
         s."name" AS "storeName",c."cameraKey",c."displayName" AS "cameraName",c."zone",c."streamReference",connection."protocol",connection."endpoint"
@@ -428,7 +442,7 @@ router.get("/audit-events/:sourceType/:sourceId/video-context",requireManagement
       JOIN "Store" s ON s."id"=v."storeId" AND s."companyId"=v."companyId"
       JOIN "StoreVideoConnection" connection ON connection."companyId"=v."companyId" AND connection."storeId"=v."storeId" AND connection."active"=true
       LEFT JOIN "StoreVideoCamera" c ON c."companyId"=v."companyId" AND c."storeId"=v."storeId" AND c."active"=true
-        AND c."zone"=CASE WHEN UPPER(v."terminalPos") LIKE '%2%' THEN 'POS_2' ELSE 'POS_1' END
+        AND (CASE WHEN ${selectedCamera||null}::text IS NOT NULL THEN c."cameraKey"=${selectedCamera||null} ELSE c."zone"=CASE WHEN UPPER(v."terminalPos") LIKE '%2%' THEN 'POS_2' ELSE 'POS_1' END END)
       WHERE (${isSuperAdmin(req)}=TRUE OR v."companyId"=${req.user.companyId}) AND v."sourceType"=${sourceType} AND v."sourceId"=${sourceId} AND v."expiresAt">NOW()
       ORDER BY c."sortOrder" LIMIT 1`;
     let event=events[0];
@@ -442,18 +456,19 @@ router.get("/audit-events/:sourceType/:sourceId/video-context",requireManagement
         :[];
       const legacy=legacyRows[0];
       if(!legacy)return res.json({available:false,reason:"Δεν βρέθηκε το συμβάν για αναζήτηση video.",realVideoOpened:false});
-      const configRows=await prisma.$queryRaw`SELECT connection."id" AS "connectionId",connection."protocol",connection."endpoint",connection."timeOffsetSeconds",connection."retentionDays",s."name" AS "storeName",c."cameraKey",c."displayName" AS "cameraName",c."zone",c."streamReference" FROM "StoreVideoConnection" connection JOIN "Store" s ON s."id"=connection."storeId" AND s."companyId"=connection."companyId" LEFT JOIN "StoreVideoCamera" c ON c."companyId"=connection."companyId" AND c."storeId"=connection."storeId" AND c."active"=true AND c."zone"=CASE WHEN UPPER(${legacy.terminalPos}) LIKE '%2%' THEN 'POS_2' ELSE 'POS_1' END WHERE connection."companyId"=${legacy.companyId} AND connection."storeId"=${legacy.storeId} AND connection."active"=true ORDER BY c."sortOrder" LIMIT 1`;
+      const configRows=await prisma.$queryRaw`SELECT connection."id" AS "connectionId",connection."protocol",connection."endpoint",connection."timeOffsetSeconds",connection."retentionDays",s."name" AS "storeName",c."cameraKey",c."displayName" AS "cameraName",c."zone",c."streamReference" FROM "StoreVideoConnection" connection JOIN "Store" s ON s."id"=connection."storeId" AND s."companyId"=connection."companyId" LEFT JOIN "StoreVideoCamera" c ON c."companyId"=connection."companyId" AND c."storeId"=connection."storeId" AND c."active"=true AND (CASE WHEN ${selectedCamera||null}::text IS NOT NULL THEN c."cameraKey"=${selectedCamera||null} ELSE c."zone"=CASE WHEN UPPER(${legacy.terminalPos}) LIKE '%2%' THEN 'POS_2' ELSE 'POS_1' END END) WHERE connection."companyId"=${legacy.companyId} AND connection."storeId"=${legacy.storeId} AND connection."active"=true ORDER BY c."sortOrder" LIMIT 1`;
       const config=configRows[0];
       if(!config)return res.json({available:false,reason:"Δεν υπάρχει ενεργή σύνδεση καταγραφικού για το κατάστημα.",realVideoOpened:false});
       const eventAt=new Date(legacy.eventAt),offsetSeconds=Number(config.timeOffsetSeconds||0),nvrEventAt=new Date(eventAt.getTime()+offsetSeconds*1000),retentionDays=Number(config.retentionDays||30),expiresAt=new Date(eventAt.getTime()+retentionDays*86400000);
       if(expiresAt<=new Date())return res.json({available:false,reason:"Η εγγραφή είναι εκτός του δηλωμένου χρόνου διατήρησης του καταγραφικού.",realVideoOpened:false});
       const eventId=crypto.randomUUID(),clipStartAt=new Date(nvrEventAt.getTime()-30000),clipEndAt=new Date(nvrEventAt.getTime()+60000);
       await prisma.$executeRaw`INSERT INTO "VideoOperationalEvent" ("id","companyId","storeId","terminalPos","operatorId","operatorName","eventType","eventAt","nvrEventAt","timeOffsetSeconds","clipStartAt","clipEndAt","clipStatus","sourceType","sourceId","details","expiresAt") VALUES (${eventId},${legacy.companyId},${legacy.storeId},${legacy.terminalPos},${legacy.operatorId||null},${legacy.operatorName||null},${legacy.eventType||"AUDIT_EVENT"},${eventAt},${nvrEventAt},${offsetSeconds},${clipStartAt},${clipEndAt},'NOT_REQUESTED',${sourceType},${sourceId},${JSON.stringify({capturedOnDemand:true})}::jsonb,${expiresAt}) ON CONFLICT DO NOTHING`;
-      const generated=await prisma.$queryRaw`SELECT v."id",v."companyId",v."storeId",v."terminalPos",v."operatorId",v."operatorName",v."eventType",v."eventAt",v."nvrEventAt",v."timeOffsetSeconds",v."clipStartAt",v."clipEndAt",v."clipStatus",v."expiresAt",v."sourceType",v."sourceId",s."name" AS "storeName",c."cameraKey",c."displayName" AS "cameraName",c."zone",c."streamReference",connection."protocol",connection."endpoint" FROM "VideoOperationalEvent" v JOIN "Store" s ON s."id"=v."storeId" JOIN "StoreVideoConnection" connection ON connection."companyId"=v."companyId" AND connection."storeId"=v."storeId" AND connection."active"=true LEFT JOIN "StoreVideoCamera" c ON c."companyId"=v."companyId" AND c."storeId"=v."storeId" AND c."active"=true AND c."zone"=CASE WHEN UPPER(v."terminalPos") LIKE '%2%' THEN 'POS_2' ELSE 'POS_1' END WHERE v."companyId"=${legacy.companyId} AND v."sourceType"=${sourceType} AND v."sourceId"=${sourceId} AND v."expiresAt">NOW() ORDER BY c."sortOrder" LIMIT 1`;
+      const generated=await prisma.$queryRaw`SELECT v."id",v."companyId",v."storeId",v."terminalPos",v."operatorId",v."operatorName",v."eventType",v."eventAt",v."nvrEventAt",v."timeOffsetSeconds",v."clipStartAt",v."clipEndAt",v."clipStatus",v."expiresAt",v."sourceType",v."sourceId",s."name" AS "storeName",c."cameraKey",c."displayName" AS "cameraName",c."zone",c."streamReference",connection."protocol",connection."endpoint" FROM "VideoOperationalEvent" v JOIN "Store" s ON s."id"=v."storeId" JOIN "StoreVideoConnection" connection ON connection."companyId"=v."companyId" AND connection."storeId"=v."storeId" AND connection."active"=true LEFT JOIN "StoreVideoCamera" c ON c."companyId"=v."companyId" AND c."storeId"=v."storeId" AND c."active"=true AND (CASE WHEN ${selectedCamera||null}::text IS NOT NULL THEN c."cameraKey"=${selectedCamera||null} ELSE c."zone"=CASE WHEN UPPER(v."terminalPos") LIKE '%2%' THEN 'POS_2' ELSE 'POS_1' END END) WHERE v."companyId"=${legacy.companyId} AND v."sourceType"=${sourceType} AND v."sourceId"=${sourceId} AND v."expiresAt">NOW() ORDER BY c."sortOrder" LIMIT 1`;
       event=generated[0];
     }
     if(!event)return res.json({available:false,reason:"Δεν ήταν δυνατή η δημιουργία on-demand Video Event.",realVideoOpened:false});
-    const {endpoint,companyId,...publicEvent}=event,vendorClientFallback=event.protocol==="VENDOR_CLIENT"&&event.cameraKey?buildVendorClientFallback({endpoint,cameraKey:event.cameraKey,streamReference:event.streamReference,nvrEventAt:event.nvrEventAt}):null,connector=await videoConnectorStatus(companyId,event.storeId),artifact=await latestEventArtifact({companyId,storeId:event.storeId,videoEventId:event.id});
+    if(selectedCamera&&!event.cameraKey)return res.json({available:false,reason:"Η επιλεγμένη κάμερα δεν είναι διαθέσιμη για αυτό το κατάστημα.",realVideoOpened:false});
+    const {endpoint,companyId,...publicEvent}=event,vendorClientFallback=event.protocol==="VENDOR_CLIENT"&&event.cameraKey?buildVendorClientFallback({endpoint,cameraKey:event.cameraKey,streamReference:event.streamReference,nvrEventAt:event.nvrEventAt}):null,connector=await videoConnectorStatus(companyId,event.storeId),artifact=await latestEventArtifact({companyId,storeId:event.storeId,videoEventId:event.id,cameraKey:event.cameraKey});
     let command=null;
     if(event.cameraKey&&connector?.online&&!artifact){command=await enqueueVideoCommand({companyId,storeId:event.storeId,commandType:"CLIP",cameraKey:event.cameraKey,videoEventId:event.id,payload:{startAt:new Date(event.clipStartAt).toISOString(),endAt:new Date(event.clipEndAt).toISOString(),streamReference:event.streamReference||null},ttlSeconds:300});await prisma.$executeRaw`UPDATE "VideoOperationalEvent" SET "clipStatus"='REQUESTED' WHERE "id"=${event.id} AND "companyId"=${companyId}`}
     const clipSupported=Boolean(connector?.online||artifact),mediaUrl=artifact?`/api/reports/video-media/${encodeURIComponent(artifact.id)}`:null;
