@@ -1,6 +1,7 @@
 import crypto,{randomUUID} from "node:crypto";
 import {readFile} from "node:fs/promises";
 import {ensureInvoiceCommonDraftSchema,lockInvoiceStore} from "../../src/lib/invoice-common-draft.js";
+import {executeHotTableBootstrap} from "../../src/hot-table-schema.js";
 export const isolatedInvoiceDb=()=>{try{const u=new URL(process.env.DATABASE_URL);return process.env.NODE_ENV==="test"&&["localhost","127.0.0.1","postgres"].includes(u.hostname)&&/test/i.test(u.pathname)}catch{return false}};
 export async function invoiceDbFixture(){
  const {PrismaClient}=await import("@prisma/client"),admin=new PrismaClient(),schema="invoice_common_"+randomUUID().replaceAll("-","");
@@ -55,8 +56,8 @@ export async function invoicePackPostingFixture(db,staffCheck){
  const source=(await readFile(new URL("../../src/routes/purchase-order-unresolved-guard.js",import.meta.url),"utf8"))
   .replace(/^import .*;\n/gm,"").replaceAll("export async function ","async function ")
   .replace("export default router;","return {ensureSchema,applyPackStockCorrection,applyPackStockCorrectionInTransaction};");
- const route=new Function("Router","prisma","crypto","purchaseOrderTotalReconciliationGuard","lockInvoiceStore","requireStaffAction",source)(
-  ()=>({use(){},patch(){}}),db,crypto,()=>{},lockInvoiceStore,staffCheck);
+ const route=new Function("Router","prisma","crypto","purchaseOrderTotalReconciliationGuard","lockInvoiceStore","requireStaffAction","executeHotTableBootstrap",source)(
+  ()=>({use(){},patch(){}}),db,crypto,()=>{},lockInvoiceStore,staffCheck,executeHotTableBootstrap);
  await route.ensureSchema();
  return route;
 }
