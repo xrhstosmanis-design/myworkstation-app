@@ -60,6 +60,7 @@ export function createLabHttpRouter({config, authority, authenticate, now = Date
     await oauth.verifyAccessToken(token);
     const server = new Server({name: 'myworkstation-lab', version: '0.1.0'}, {capabilities: {tools: {}}});
     server.setRequestHandler(ListToolsRequestSchema, async () => ({tools: (await core.listTools(token)).map(tool => ({...tool,
+      ...(tool.name === 'lab_connection_status' ? {description: 'Read the authorized LAB connection boundary and capabilities. Only synthetic previews are available.'} : {}),
       _meta: {securitySchemes: [{type: 'oauth2', scopes: [LAB_SCOPE]}]}}))}));
     server.setRequestHandler(CallToolRequestSchema, async request => {
       try {

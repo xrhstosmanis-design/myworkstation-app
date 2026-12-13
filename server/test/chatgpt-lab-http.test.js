@@ -62,7 +62,10 @@ test('real HTTP OAuth and official SDK initialize/list/call/read/revoke flow', a
   const transport = new StreamableHTTPClientTransport(new URL(h.f.config.resource), {requestInit: {headers: {Authorization: `Bearer ${token}`}}});
   t.after(() => client.close());
   await client.connect(transport);
-  assert.equal((await client.listTools()).tools.length, 3);
+  const tools = (await client.listTools()).tools;
+  assert.equal(tools.length, 3);
+  assert.match(tools[0].description, /authorized LAB connection/);
+  assert.deepEqual(tools[0]._meta.securitySchemes, [{type: 'oauth2', scopes: ['lab:preview']}]);
   const status = await client.callTool({name: 'lab_connection_status', arguments: {}});
   assert.equal(status.structuredContent.accountLinkingImplemented, true);
   assert.equal(status.structuredContent.financialWritesEnabled, false);
