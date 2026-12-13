@@ -9,6 +9,7 @@ import crypto from "node:crypto";
 import {z} from "zod";
 import {prisma} from "../prisma.js";
 import {ensureKioskReportAuditSchema,insertKioskAuditEvent} from "../kiosk-report-audit.js";
+import {jumboCameraKey,JUMBO_CONNECTOR_TYPE} from "../services/jumbo-lab-video-command.js";
 import {buildVendorClientFallback} from "../services/video-adapters.js";
 import {enqueueVideoCommand,latestEventArtifact,readyVideoArtifact,videoCommandStatus,videoConnectorStatus} from "../services/video-connector-commands.js";
 
@@ -427,6 +428,12 @@ router.get("/audit-events",requireManagement,async(req,res,next)=>{
         AND (${req.user.storeId||null}::text IS NULL OR c."storeId"=${req.user.storeId||null})
         AND c."active"=true ORDER BY c."sortOrder",c."cameraKey"`
       :[];
+    const jumboKey=jumboCameraKey(scope.storeId);
+    if(report.videoAccessAllowed&&jumboKey&&process.env.MWS_JUMBO_LAB_EVENT_CLIP==="1"&&(!req.user.storeId||req.user.storeId===scope.storeId)){
+      const stores=await prisma.$queryRaw`SELECT "id" FROM "Store" WHERE "id"=${scope.storeId} AND
+        (${scope.superAdmin}=true OR "companyId"=${scope.companyId}) LIMIT 1`;
+      if(stores.length)videoCameras.push({cameraKey:jumboKey,displayName:"Jumbo"});
+    }
     res.json({...report,videoCameras});
   }catch(error){next(error)}
 });
@@ -467,6 +474,24 @@ router.get("/audit-events/:sourceType/:sourceId/video-context",requireManagement
       event=generated[0];
     }
     if(!event)return res.json({available:false,reason:"Δεν ήταν δυνατή η δημιουργία on-demand Video Event.",realVideoOpened:false});
+    if(selectedCamera&&process.env.MWS_JUMBO_LAB_EVENT_CLIP==="1"&&selectedCamera===jumboCameraKey(event.storeId)){
+      if(!/^(?:LAB[ _-]+)?POS[ _-]*1$/i.test(String(event.terminalPos).trim())||!["StoreTransaction","PosSaleActionAudit"].includes(sourceType))
+        return res.json({available:false,reason:"Η Jumbo είναι διαθέσιμη για νέα συμβάντα του LAB POS 1.",realVideoOpened:false});
+      const {endpoint,companyId,...publicEvent}=event;
+      const artifact=await latestEventArtifact({companyId,storeId:event.storeId,videoEventId:event.id,cameraKey:selectedCamera});
+      const connector=await videoConnectorStatus(companyId,event.storeId,prisma,JUMBO_CONNECTOR_TYPE);
+      const commands=artifact?[]:await prisma.$queryRaw`SELECT "id","status" FROM "VideoConnectorCommand"
+        WHERE "companyId"=${companyId} AND "storeId"=${event.storeId} AND "videoEventId"=${event.id}
+          AND "cameraKey"=${selectedCamera} AND "status" IN ('PENDING','CLAIMED')
+          AND "payload" ? 'jumboLabStoreId' ORDER BY "createdAt" DESC LIMIT 1`;
+      const startAt=new Date(event.eventAt);
+      return res.json({available:true,event:{...publicEvent,nvrEventAt:startAt,cameraName:"Jumbo",cameraKey:selectedCamera},
+        clipWindow:{secondsBefore:0,secondsAfter:10,startAt,endAt:new Date(startAt.getTime()+10000)},
+        clipSupported:Boolean(artifact||commands.length),clipReason:"Δεν υπάρχει διαθέσιμη εγγραφή Jumbo για αυτό το συμβάν.",
+        connector:{online:Boolean(connector?.online)},commandId:commands[0]?.id||null,commandStatus:artifact?"COMPLETED":commands[0]?.status||null,
+        mediaUrl:artifact?`/api/reports/video-media/${encodeURIComponent(artifact.id)}`:null,
+        mimeType:artifact?.mimeType||null,realVideoOpened:Boolean(artifact),clipCreated:Boolean(artifact),configurationOnly:false});
+    }
     if(selectedCamera&&!event.cameraKey)return res.json({available:false,reason:"Η επιλεγμένη κάμερα δεν είναι διαθέσιμη για αυτό το κατάστημα.",realVideoOpened:false});
     const {endpoint,companyId,...publicEvent}=event,vendorClientFallback=event.protocol==="VENDOR_CLIENT"&&event.cameraKey?buildVendorClientFallback({endpoint,cameraKey:event.cameraKey,streamReference:event.streamReference,nvrEventAt:event.nvrEventAt}):null,connector=await videoConnectorStatus(companyId,event.storeId),artifact=await latestEventArtifact({companyId,storeId:event.storeId,videoEventId:event.id,cameraKey:event.cameraKey});
     let command=null;
