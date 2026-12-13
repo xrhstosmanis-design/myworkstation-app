@@ -73,3 +73,15 @@ No database schema creation, real bank-file parser, financial write, provider AI
 API, real invoice/stock/fiscal operation or paid module activation is included.
 Personal ChatGPT eligibility, external registration/review, actual owner consent,
 Android/browser usage and real LAB acceptance remain unverified until observed.
+
+## Read-only deployed endpoint check
+
+After the guarded deployment, run:
+
+```sh
+node tools/chatgpt-lab/check-installation.mjs https://myworkstation-app.onrender.com EXPECTED_REVISION
+```
+
+This requires the exact healthy revision, JSON OAuth/resource metadata, public-client
+PKCE S256 and an anonymous MCP 401 challenge. It supplies no account token and
+executes no authenticated tool. A passing endpoint check is not account/LAB acceptance.
