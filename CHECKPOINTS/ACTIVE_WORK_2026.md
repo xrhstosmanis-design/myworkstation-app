@@ -2305,3 +2305,7 @@ Checkpoint: `CHECKPOINTS/CHANGES/2026-12-08-platform-backup-streaming.md`.
 - 11/12 · Ενιαία είσοδος χειριστών στο Προσωπικό. [Καταγραφή](CHANGES/2026-12-11-unified-workforce-entry.md).
 
 - 11/12 · Δημιουργία χειριστή και εκτύπωση από Υπεύθυνο BackOffice. [Καταγραφή](CHANGES/2026-12-11-delegated-workforce-card-actions.md).
+
+### 13/12/2026 · Jumbo LAB POS 1 · εκκρεμεί δοκιμή
+
+Επιλογή κάμερας στο Audit και δοκιμαστική εγγραφή Jumbo δέκα δευτερολέπτων χωρίς ήχο. [Checkpoint](CHANGES/2026-12-13-jumbo-lab-pos1-event-clips.md).
