@@ -100,7 +100,33 @@ function Save-LabRtspSnapshot([object]$Settings,[string]$Path) {
 }
 function Invoke-Command([object]$Command){
   try{
-    if($script:JumboMode -and $Command.commandType -ne "SNAPSHOT"){throw "LAB_RTSP_SNAPSHOT_ONLY"}
+    if($script:JumboMode -and $Command.commandType -eq "CLIP"){
+      if($Command.payload.jumboLabStoreId -cne $script:Config.storeId -or
+          $Command.cameraKey -cne $script:Config.labRtspSnapshot.cameraKey -or !$Command.videoEventId){
+        throw "LAB_RTSP_CAMERA_NOT_APPROVED"
+      }
+      if(!$Command.payload.eventAt -or ([DateTimeOffset]::UtcNow - [DateTimeOffset]::Parse($Command.payload.eventAt)).TotalSeconds -ge 5){throw "LAB_RTSP_EVENT_EXPIRED"}
+      $path=Join-Path $TempPath (([Guid]::NewGuid().ToString("N"))+".mp4")
+      $arguments=@("-n","-nostdin","-hide_banner","-loglevel","error",
+        "-protocol_whitelist","tcp","-rtsp_transport","tcp","-allowed_media_types","video","-timeout","5000000",
+        "-i","rtsp://192.168.1.46:554/","-t","10","-map","0:v:0","-vf","scale=640:-2",
+        "-c:v","libx264","-preset","veryfast","-pix_fmt","yuv420p","-an","-movflags","+faststart",('"{0}"' -f $path))
+      try {
+        $process=Start-Process -FilePath $script:Config.ffmpegPath -ArgumentList $arguments -PassThru -WindowStyle Hidden
+        try {
+          if(!$process.WaitForExit(22000)){
+            $process.Kill()
+            [void]$process.WaitForExit(2000)
+            throw "LAB_RTSP_CLIP_TIMEOUT"
+          }
+          if($process.ExitCode -ne 0 -or !(Test-Path -LiteralPath $path -PathType Leaf)){throw "LAB_RTSP_CLIP_FAILED"}
+          if((Get-Item -LiteralPath $path).Length -gt 4MB){throw "LAB_RTSP_CLIP_TOO_LARGE"}
+          Upload-Artifact $Command $path "CLIP" "video/mp4"
+        } finally {$process.Dispose()}
+      } finally {Remove-Item -LiteralPath $path -Force -ErrorAction SilentlyContinue}
+      return
+    }
+    if($script:JumboMode -and $Command.commandType -ne "SNAPSHOT"){throw "LAB_RTSP_COMMAND_NOT_SUPPORTED"}
     if($Command.commandType -eq "HEALTH"){$state=Get-NvrState;Complete-Command $Command @{nvrOnline=$true;latencyMs=$state.latencyMs;deviceInfo=$state.deviceInfo};return}
     $channel=Get-Channel $Command
     if($Command.commandType -eq "SNAPSHOT"){
@@ -183,7 +209,7 @@ if(!$script:JumboMode){
 New-Item -ItemType Directory -Path $TempPath -Force|Out-Null
 $deviceName=if($script:JumboMode){"Jumbo LAB Connector - "+$env:COMPUTERNAME}else{"KAT Video Connector - "+$env:COMPUTERNAME}
 $cameraKeys=@(if($script:JumboMode){$script:Config.labRtspSnapshot.cameraKey})
-try{Invoke-Backend "/api/cloud/v1/device/video/register" @{version=$Version;protocol=$script:Config.protocol;deviceName=$deviceName;cameraKeys=$cameraKeys;capabilities=@{health=$true;time=(!$script:JumboMode);snapshot=$true;clip=(!$script:JumboMode)}}|Out-Null}catch{Write-SafeLog ("REGISTER deferred: "+$_.Exception.Message)}
+try{Invoke-Backend "/api/cloud/v1/device/video/register" @{version=$Version;protocol=$script:Config.protocol;deviceName=$deviceName;cameraKeys=$cameraKeys;capabilities=@{health=$true;time=(!$script:JumboMode);snapshot=$true;clip=$true}}|Out-Null}catch{Write-SafeLog ("REGISTER deferred: "+$_.Exception.Message)}
 do{
   $state=$null
   $errorCode=$null
@@ -195,9 +221,9 @@ do{
     try{$state=Get-NvrState}catch{$errorCode="NVR_HEALTH_FAILED";Write-SafeLog ("NVR health failed: "+$_.Exception.Message)}
   }
   $heartbeatBody=@{version=$Version;processRunning=$true;nvrOnline=($null -ne $state);protocol=$script:Config.protocol;errorCode=$errorCode}
-  if($script:JumboMode){$heartbeatBody.rtspReady=$rtspReady}
+  if($script:JumboMode){$heartbeatBody.rtspReady=$rtspReady;$heartbeatBody.eventClipReady=$rtspReady}
   if($null -ne $state){$heartbeatBody.latencyMs=$state.latencyMs;$heartbeatBody.nvrTime=$state.nvrTime;$heartbeatBody.systemTime=$state.systemTime;$heartbeatBody.deviceInfo=$state.deviceInfo}
   try{$heartbeat=Invoke-Backend "/api/cloud/v1/device/video/heartbeat" $heartbeatBody;foreach($command in @($heartbeat.commands)){Invoke-Command $command};Write-SafeLog ("HEARTBEAT OK nvrOnline={0} commands={1}" -f ($null -ne $state),@($heartbeat.commands).Count)}catch{Write-SafeLog ("HEARTBEAT failed: "+$_.Exception.Message)}
-  if(!$Once){Start-Sleep -Seconds 30}
+  if(!$Once){Start-Sleep -Seconds $(if($script:JumboMode){1}else{30})}
 }while(!$Once)
 if($script:NvrClient){$script:NvrClient.Dispose()}
