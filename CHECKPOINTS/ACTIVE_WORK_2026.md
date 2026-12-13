@@ -2309,3 +2309,7 @@ Checkpoint: `CHECKPOINTS/CHANGES/2026-12-08-platform-backup-streaming.md`.
 ### 13/12/2026 · Jumbo LAB POS 1 · εκκρεμεί δοκιμή
 
 Επιλογή κάμερας στο Audit και δοκιμαστική εγγραφή Jumbo δέκα δευτερολέπτων χωρίς ήχο. [Checkpoint](CHANGES/2026-12-13-jumbo-lab-pos1-event-clips.md).
+
+### 13/12/2026 · Jumbo LAB terminal ID
+
+Recognize the registered LAB-POS-01 in capture and playback. Actual event playback remains pending. [Checkpoint](CHANGES/2026-12-13-jumbo-lab-terminal-id.md).

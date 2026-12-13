@@ -9,7 +9,7 @@ import crypto from "node:crypto";
 import {z} from "zod";
 import {prisma} from "../prisma.js";
 import {ensureKioskReportAuditSchema,insertKioskAuditEvent} from "../kiosk-report-audit.js";
-import {jumboCameraKey,JUMBO_CONNECTOR_TYPE} from "../services/jumbo-lab-video-command.js";
+import {jumboCameraKey,JUMBO_CONNECTOR_TYPE,JUMBO_LAB_POS1_PATTERN} from "../services/jumbo-lab-video-command.js";
 import {buildVendorClientFallback} from "../services/video-adapters.js";
 import {enqueueVideoCommand,latestEventArtifact,readyVideoArtifact,videoCommandStatus,videoConnectorStatus} from "../services/video-connector-commands.js";
 
@@ -475,7 +475,7 @@ router.get("/audit-events/:sourceType/:sourceId/video-context",requireManagement
     }
     if(!event)return res.json({available:false,reason:"Δεν ήταν δυνατή η δημιουργία on-demand Video Event.",realVideoOpened:false});
     if(selectedCamera&&process.env.MWS_JUMBO_LAB_EVENT_CLIP==="1"&&selectedCamera===jumboCameraKey(event.storeId)){
-      if(!/^(?:LAB[ _-]+)?POS[ _-]*1$/i.test(String(event.terminalPos).trim())||!["StoreTransaction","PosSaleActionAudit"].includes(sourceType))
+      if(!new RegExp(JUMBO_LAB_POS1_PATTERN,"i").test(String(event.terminalPos).trim())||!["StoreTransaction","PosSaleActionAudit"].includes(sourceType))
         return res.json({available:false,reason:"Η Jumbo είναι διαθέσιμη για νέα συμβάντα του LAB POS 1.",realVideoOpened:false});
       const {endpoint,companyId,...publicEvent}=event;
       const artifact=await latestEventArtifact({companyId,storeId:event.storeId,videoEventId:event.id,cameraKey:selectedCamera});

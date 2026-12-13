@@ -7,7 +7,7 @@ import {prisma} from "../prisma.js";
 import {companyModuleState} from "../middleware/module-access.js";
 import {ensureVideoEventsSchema} from "../video-events-bootstrap.js";
 
-import {jumboCameraKey,JUMBO_CONNECTOR_TYPE,JUMBO_PROTOCOL,JUMBO_SNAPSHOT_MAX_BYTES} from "../services/jumbo-lab-video-command.js";
+import {jumboCameraKey,JUMBO_CONNECTOR_TYPE,JUMBO_PROTOCOL,JUMBO_SNAPSHOT_MAX_BYTES,JUMBO_LAB_POS1_PATTERN} from "../services/jumbo-lab-video-command.js";
 
 const router=Router();
 const CONNECTOR_TYPE="VIDEO_DAHUA_READONLY";
@@ -79,7 +79,7 @@ router.post("/heartbeat",async(req,res,next)=>{
         FROM "VideoOperationalEvent" e
         WHERE e."companyId"=${req.device.companyId} AND e."storeId"=${req.device.storeId}
           AND e."sourceType" IN ('StoreTransaction','PosSaleActionAudit')
-          AND BTRIM(e."terminalPos") ~* '^(LAB[ _-]+)?POS[ _-]*1$'
+          AND BTRIM(e."terminalPos") ~* ${JUMBO_LAB_POS1_PATTERN}
           AND e."eventAt" BETWEEN NOW()-INTERVAL '5 seconds' AND NOW()
           AND NOT EXISTS (SELECT 1 FROM "VideoConnectorCommand" c
             WHERE c."videoEventId"=e."id" AND c."commandType"='CLIP' AND c."payload" ? 'jumboLabStoreId')
