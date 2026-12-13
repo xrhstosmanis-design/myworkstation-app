@@ -1,3 +1,15 @@
+## 12/12/2026 — POS login during backup · AWAITING CI
+
+Login recovered after the current dump was canceled. Production backup remains paused. The POS session bootstrap avoids redundant exclusive ALTER when terminalPos exists. [Incident and verification](CHANGES/2026-12-12-pos-session-backup-lock.md).
+
+## 12/12/2026 — Render reconciliation for credit-note margin · AWAITING CI
+
+Preserves the running Jumbo revision while incorporating the already-merged credit-note warning. Guarded release and the draft-only Super Admin retest remain pending. [Checkpoint](CHANGES/2026-12-12-render-jumbo-main-reconciliation.md).
+
+## 12/12/2026 — NEGATIVE-MARGIN-WARNINGS-01 · credit notes · AWAITING CI
+
+Retained /root. LIVE FAIL reproduced on a Diadochou draft credit note. Focused local notice and cancellation checks passed. CI, release and read-only recheck pending. [Checkpoint](CHANGES/2026-12-12-credit-note-margin-warning.md).
+
 ## 12/12/2026 — Παραγγελίες και backup / απομονωμένη PostgreSQL PASS / hosted LAB εκκρεμεί
 
 Νο 1, κλάδος `fix/purchase-order-backup-locks-20261212`. Η εκτέλεση `pg_dump` των 20:00 κρατούσε κλείδωμα όταν το περιττό `ALTER TABLE` για το `PurchaseOrder.sourceType` ζήτησε αποκλειστικό κλείδωμα και μπλόκαρε αναγνώσεις. Ο υπάρχων έλεγχος του καταλόγου PostgreSQL επεκτάθηκε στις ελεγμένες εντολές για παραγγελίες και γραμμές τους. Τοπικά πέρασαν 58 στοχευμένοι έλεγχοι και η αναπαραγωγή της ουράς σε απομονωμένη PostgreSQL 18.1. Εκκρεμούν GitHub CI, hosted LAB και απόφαση εγκατάστασης. [Καταγραφή και κριτήρια](CHANGES/2026-12-12-purchase-order-backup-locks.md)

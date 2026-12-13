@@ -11,7 +11,15 @@ test('net margin respects VAT and actual packaged discounted/excise cost without
  const l={productId:'p',quantity:4,invoiceUnit:'PACKAGE',stockUnitsPerInvoiceUnit:6,netAmount:24,exciseTotal:2.4,currentSalePrice:1.24,marginVatRate:24};
  assert.ok(Math.abs(invoiceLineMargin(l).netCost-1.1)<1e-10);assert.ok(Math.abs(invoiceLineMargin({...l,quantity:1,stockUnitsPerInvoiceUnit:24}).netCost-1.1)<1e-10);
  for(const x of [{...l,stockUnitsPerInvoiceUnit:0},{...l,marginVatRate:null,productVatRate:24},{...l,gift:true},{...l,netAmount:null},{...l,currentSalePrice:0}])assert.equal(invoiceLineMargin(x),null);
- assert.equal(invoiceMarginWarnings({order:{documentType:'CREDIT_NOTE'},lines:[l]}).length,0);
+
+});
+test('credit note warning uses the same matched line economics as an invoice',()=>{
+ const line={productId:'xixo',description:'XIXO',quantity:0.79,invoiceUnit:'PACKAGE',stockUnitsPerInvoiceUnit:1,netAmount:6.83,currentSalePrice:1,marginVatRate:13,marginDocumentType:'CREDIT_NOTE'};
+ const detail={order:{documentType:'CREDIT_NOTE'},lines:[line,{...line,gift:true},{...line,productId:null}]};
+ const [warning]=invoiceMarginWarnings(detail);
+ assert.equal(invoiceMarginWarnings(detail).length,1);
+ assert.equal(warning.negative,true);
+ assert.match(invoiceMarginNoticeHtml(detail),/αρνητικό margin/);
 });
 test('invoice notice escapes names; fresh scope and explicit confirmation precede writer authorization',async()=>{
  const order={id:'o',storeId:'s'},row={name:'<img src=x>',margin:-10,productId:'p'},detail={order,marginWarnings:[row]};let active=true,checks=0;
