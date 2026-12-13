@@ -40,6 +40,26 @@ test('client, redirect, resource, scope, plain challenge and unknown fields are 
   }
 });
 
+test('ChatGPT ui_locales is an optional bounded hint, never an authorization input', async () => {
+  for (const locale of ['en-US', 'el-GR en-US', 'zh-Hant-TW']) {
+    const f = fixture();
+    const pending = f.oauth.begin({...f.query, ui_locales: locale});
+    const url = new URL((await f.oauth.consent(pending, f.user, 'allow')).redirect);
+    assert.equal(url.searchParams.get('state'), f.query.state);
+    assert.equal(url.searchParams.has('ui_locales'), false);
+    const token = (await f.oauth.exchange(f.bodyFor(url.searchParams.get('code')))).access_token;
+    assert.equal((await f.oauth.verifyAccessToken(token)).storeId, LAB_BINDING.storeId);
+  }
+  const f = fixture();
+  for (const locale of ['', null, ['en-US'], {locale: 'en-US'}, 'en_US', 'en-US\n', 'x'.repeat(129), Array(9).fill('en').join(' ')]) {
+    assert.throws(() => f.oauth.begin({...f.query, ui_locales: locale}), {code: 'invalid_request'});
+  }
+  for (const patch of [{client_id: 'other'}, {redirect_uri: 'https://evil.invalid'}, {resource: 'other'},
+    {scope: 'payments:write'}, {code_challenge_method: 'plain'}, {unknown: 'unexpected'}]) {
+    assert.throws(() => f.oauth.begin({...f.query, ui_locales: 'en-US', ...patch}), {code: 'invalid_request'});
+  }
+});
+
 test('wrong verifier consumes code; concurrent correct exchanges have one winner', async () => {
   const f = fixture(); const code = await f.code();
   await rejected(() => f.oauth.exchange({...f.bodyFor(code), code_verifier: 'y'.repeat(43)}), 'invalid_grant');
