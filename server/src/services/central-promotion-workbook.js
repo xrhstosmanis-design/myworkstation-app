@@ -75,7 +75,14 @@ export function readCentralPromotionWorkbook(base64) {
   return rows;
 }
 
-export function planCentralPromotionWorkbook(rows, stores, matches, dates) {
+export function planCentralPromotionWorkbook(rows, stores, matches, dates, existing = []) {
+  const overlaps = new Map();
+  for (const offer of existing) {
+    const key = JSON.stringify([offer.storeId, offer.productId, offer.promotionType]);
+    const list = overlaps.get(key) || [];
+    list.push(offer);
+    overlaps.set(key, list);
+  }
   const indexed = new Map();
   for (const match of matches) {
     const key = `${match.storeId}:${match.barcode}`;
@@ -113,7 +120,22 @@ export function planCentralPromotionWorkbook(rows, stores, matches, dates) {
         problems.push(`Γραμμή ${row.line}, ${store.name}: έλεγξε τη λιανική και την έκπτωση.`);
         continue;
       }
-      items.push({ ...item, status: "READY", productId: product.id, productName: product.name, retail, price });
+      const detail = { ...item, productId: product.id, productName: product.name, retail, price };
+      const prior = overlaps.get(JSON.stringify([store.id, product.id, row.rule.promotionType]));
+      if (prior) {
+        const [old] = prior;
+        const sameRule = bundle
+          ? !old.hasGiftProducts && Number(old.discountPercent) === 100
+            && Number(old.saleQuantity) === row.rule.saleQuantity && Number(old.bonusQuantity) === row.rule.bonusQuantity
+          : old.offerMode === row.rule.offerMode && (row.rule.offerMode === "DISCOUNT_PERCENT"
+            ? Number(old.discountPercent) === row.rule.discountPercent
+            : Number(old.discountAmount) === row.rule.discountAmount);
+        const identical = prior.length === 1 && sameRule && old.exactPeriod;
+        items.push({ ...detail, status: identical ? "EXISTING" : "CONFLICT" });
+        if (!identical) problems.push(`Γραμμή ${row.line}, ${store.name}: υπάρχει διαφορετική προσφορά που επικαλύπτεται. Έλεγξε το διάστημα και τους όρους.`);
+        continue;
+      }
+      items.push({ ...detail, status: "READY" });
       const batches = companies.get(store.companyId) || [];
       batches.push({
         ...dates, ...row.rule, productIds: [product.id], storeIds: [store.id],

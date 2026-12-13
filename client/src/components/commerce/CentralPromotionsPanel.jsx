@@ -40,15 +40,15 @@ function workbookBase64(file) {
   });
 }
 
-function WorkbookPreview({ preview }) {
+function WorkbookPreview({ preview, published = false }) {
   return <section aria-label="Αποτέλεσμα ελέγχου Excel">
-    <p role="status">{preview.ready} αντιστοιχίσεις έτοιμες. {preview.items.length - preview.ready} αντιστοιχίσεις χωρίς ενεργό είδος στο κατάστημα.</p>
+    <p role="status">{published ? "Δημοσιεύτηκαν" : "Έτοιμες για δημοσίευση"} {preview.ready} προσφορές. Ήδη καταχωρισμένες {preview.items.filter(item => item.status === "EXISTING").length}. Χωρίς ενεργό είδος {preview.items.filter(item => item.status === "MISSING").length}.</p>
     {preview.problems.length > 0 && <ul role="alert">
       {preview.problems.map(problem => <li key={problem}>{problem}</li>)}
     </ul>}
     <div className="central-promotions-preview">
       <table>
-        <thead><tr><th>Γραμμή / Barcode</th><th>Κατάστημα</th><th>Είδος</th><th>Προσφορά</th></tr></thead>
+        <thead><tr><th>Γραμμή / Barcode</th><th>Κατάστημα</th><th>Είδος</th><th>Προσφορά</th><th>Κατάσταση</th></tr></thead>
         <tbody>
           {preview.items.map(item => <tr key={`${item.line}:${item.storeId}`}>
             <td>{item.line} · {item.barcode}</td>
@@ -57,6 +57,7 @@ function WorkbookPreview({ preview }) {
             <td>{item.status === "READY" && item.price !== null
               ? `${item.offer} · ${money.format(item.retail)} → ${money.format(item.price)}`
               : item.offer}</td>
+            <td>{{ READY: published ? "Δημοσιεύτηκε" : "Έτοιμη", EXISTING: "Υπάρχει ήδη", CONFLICT: "Διαφορετική προσφορά", MISSING: "Παράλειψη" }[item.status]}</td>
           </tr>)}
         </tbody>
       </table>
@@ -134,7 +135,7 @@ function CentralPromotionsPanel({ api }) {
         }),
       });
       if (commit) {
-        setExcelReceipt(result);
+        setExcelReceipt({ ...result, preview });
         setPreview(null);
       } else {
         setPreview(result);
@@ -262,7 +263,7 @@ function CentralPromotionsPanel({ api }) {
         </button>}
       </form>
     </>}
-    {excel && excelReceipt && <p role="status">Δημοσιεύτηκαν {excelReceipt.published} προσφορές σε {excelReceipt.storeCount} καταστήματα.</p>}
+    {excel && excelReceipt && <><p role="status">Δημοσιεύτηκαν {excelReceipt.published} προσφορές σε {excelReceipt.storeCount} καταστήματα.</p><WorkbookPreview preview={excelReceipt.preview} published /></>}
     {!excel && result && <div role="status">
       <p>Δημοσιεύτηκαν {result.productCount} προϊόντα σε {result.storeIds.length} καταστήματα.</p>
       {result.productCount === 1 && <ul>
