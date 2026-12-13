@@ -103,3 +103,12 @@ No additional owner approval is required for that preparation. User authorizatio
 - https://developers.openai.com/plugins/reference
 - https://developers.openai.com/plugins/deploy/submission
 - https://developers.openai.com/plugins/plugin-guidelines
+
+## 13/12/2026 — Executor recovered; narrow source claim
+The environment now executes commands. Prior workspace was absent; the existing repository was re-cloned.
+CI run 49097775644 for preparation head 2f40442facf6af87043f9ed8c850dd7a7760fd0d completed SUCCESS. It was documentation-only: build-and-test and wholesale-isolated-lab were SKIPPED, not source-test PASS.
+Owner /root claims only the new unmounted synthetic preview core, new dedicated tests and local fixture runner on feat/chatgpt-lab-preview-core-20261213. No existing shared payment/auth routes are claimed or changed.
+Current records and instructions were read locally. Baseline remains 8dca65218eb1d31686084a659fd6272e4d92e342. No deployed or LAB revision has been verified; all live acceptance remains NOT TESTED.
+Protected behavior: existing POS session/backup fix, tenant permissions, payment deduplication, fiscal/stock state, internal assistant and Kiosk import remain untouched.
+Implementation boundary: no HTTP endpoint, OAuth authorization server, real bank file processing, financial writer or mounted production route in this first causal change. Verified caller context is a future host responsibility; unit fixtures must not be presented as real authentication.
+The authoritative tracker and pending roadmap identify the narrow owner; claim takes effect only after this documentation PR merges on main. Source work starts after that merge, not before.
