@@ -1,3 +1,4 @@
+import {executeHotTableBootstrap} from "../hot-table-schema.js";
 import crypto from "node:crypto";
 import {z} from "zod";
 import {lockInvoiceStore} from "../lib/invoice-common-draft.js";
@@ -26,7 +27,7 @@ export function requireReopenActor(actor,storeId){
 }
 export async function ensurePurchaseOrderReopenSchema(db){
  if(!schemas.has(db))schemas.set(db,(async()=>{
-  await run(db,'ALTER TABLE "PurchaseOrder" ADD COLUMN IF NOT EXISTS "reopenVersion" INTEGER NOT NULL DEFAULT 0');
+  await executeHotTableBootstrap(db,'ALTER TABLE "PurchaseOrder" ADD COLUMN IF NOT EXISTS "reopenVersion" INTEGER NOT NULL DEFAULT 0');
   await run(db,`CREATE TABLE IF NOT EXISTS "PurchaseOrderReopenAudit" (
    "id" TEXT PRIMARY KEY,"companyId" TEXT NOT NULL,"storeId" TEXT NOT NULL,"orderId" TEXT NOT NULL,
    "previewVersion" TEXT NOT NULL,"orderVersion" INTEGER NOT NULL,"reason" TEXT NOT NULL,"actorId" TEXT NOT NULL,"actorName" TEXT NOT NULL,"actorRole" TEXT NOT NULL,
