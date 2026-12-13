@@ -2,7 +2,7 @@
 
 13/12/2026 Europe/Athens. Retained owner /root. Source branch feat/chatgpt-lab-oauth-mcp-20261213.
 Claim #4664 merged before source at 42eeff59e072589c2062b60429689f58ff55a57a.
-Status: LOCAL TESTS PASS / SOURCE CI PENDING / ACTUAL PERSONAL-ACCOUNT AND LAB ACCEPTANCE NOT TESTED.
+Status: SOURCE CI PASS / MERGED / DEFAULT DISABLED / ACTUAL PERSONAL-ACCOUNT AND LAB ACCEPTANCE NOT TESTED. The receipt below supersedes the earlier pending CI status.
 
 ## Implemented
 Default-disabled bootstrap, pinned official MCP SDK 1.32.2, stateless HTTP, issuer/resource metadata, predefined public OAuth client, PKCE S256, explicit first-party consent, single-use codes, short-lived opaque tokens, revocation and disconnect.
@@ -36,3 +36,14 @@ Live Render deploy dep-dcfa7bivcj2c73ci9vi0 runs c9c89a18b84a4f7501f91a68c5af8d9
 To preserve the installed baseline and satisfy the deployment ancestry guard, the OAuth source branch incorporates that existing live merge as an additional ancestor. The two Jumbo scripts are copied unchanged from the live commit; no new Jumbo implementation or ownership is claimed. All OAuth/runtime files remain the already locally tested versions.
 The combined tree must pass a fresh full CI. Previous in-flight runs are superseded and are not release evidence for this combined tree. No direct Render trigger/environment update or deployment-guard bypass was performed.
 The integration's environment key names were absent from the service's key-only audit. Actual user ID and the exact OpenAI-managed client/callback remain to be verified through authorized UI before enablement. Values of existing secrets were not requested.
+
+## CI, reconciliation and read-only installation receipt
+Source #4665 merged at 8f122c3b5b663eb49b936974bc2058f798507542; exact combined source 4827ad9fd2bae264d0806954c8c7425fae034301.
+Full CI https://github.com/xrhstosmanis-design/myworkstation-app/actions/runs/49119633895 SUCCESS, all five jobs. Server: 7955 total / 7950 PASS / 0 FAIL / 5 SKIP. Optional PostgreSQL WASM/PGlite catalogue skips are not counted as passes. Native PostgreSQL recovery: 9 PASS / 0 FAIL / 0 SKIP. Browser/invariants/real HTTP E2E and isolated wholesale passed.
+Source/merge tree equality was verified. The exact already-live Jumbo scripts/ancestry were preserved; no guard bypass or direct deploy was performed. Earlier in-flight source runs were superseded, not final release evidence.
+The 52 local tests passed under Node20.20.2. An additional Node20 smoke using the official SDK discoverOAuthServerInfo/startAuthorization/exchangeAuthorization confirmed path-based discovery and SDK-generated PKCE/public-client exchange against loopback with isolated session/DB fixtures. No actual external account was connected.
+A local real-browser consent smoke could not run: system Chromium wrapper lacks its binary, and the official Playwright headless browser download returned HTTP403. No native browser PASS is claimed for the new consent page. Its generated script compiled, and HTTP consent/SDK flows passed.
+Read-only Render DB verification in the user-confirmed workspace found the exact pinned LAB company/store active, license ACTIVE with no expiry, and CASH_CONTROL company module active without a store override. No user/secret/password rows or financial records were read/changed for that check. Environment key-only audit found no CHATGPT_LAB keys; no values of existing secrets were requested.
+The canonical existing Super Admin login page was prepared in the cloud browser and remains logged out. Its visible Email/Password/Device form and secure browserAuth flow were inspected; no credentials have been entered or collected by the assistant. Actual actor ID is deliberately unconfigured until authenticated identity is verified.
+No deployment/environment mutation, real OAuth grant, file import or financial action occurred. Main-push CI/deployment is a separate workflow and is not reported as completed by this receipt. No manual or store activation PDF/PASS is claimed.
+Next: official secure MyWorkStation login/2FA to verify the owner's application identity, exact OpenAI-managed predefined client/callback setup, safe save-only configuration then existing guarded deployment; only after exact installation verification perform the authorized personal-account LAB connection. Retain owner /root; whole module remains OPEN and 300 EUR monetization/publication/plan eligibility remain unresolved.
