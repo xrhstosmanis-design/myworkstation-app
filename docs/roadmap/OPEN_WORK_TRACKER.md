@@ -1,3 +1,7 @@
+## 14/12/2026 14:26 Athens · No. 1 · ASSIGNED /root · fix/ci-chromium-role-startup-20261214
+
+Independent test harness only. Investigate Chromium cold startup during the isolated wholesale role diagnostic (#4699 and #4700). No changes to wholesale features, assertions, access, CI workflow or deployment. Hosted LAB NOT TESTED. See CHECKPOINTS/CHANGES/2026-12-14-ci-chromium-role-startup.md.
+
 ## 14/12/2026 — CHATGPT-MWS-REAL-01 · source #4681 MERGED / guarded release and real consent PENDING · ASSIGNED /root
 
 Current personal real-data OAuth connection CONFIRMED: secure native Email/Password/DeviceName and2FA completed; Platform Admin dashboard and fresh consent context both identify Χρήστος Μάνης / SUPER_ADMIN_CENTRAL. User explicitly approved real read-only data in this ChatGPT conversation before Allow. Private MyWorkStation app plugin_asdk_app_6b1fbf94f77081918b4e8808915b4b91 returned to ChatGPT with MyWorkStation is connected; Plugin Management independently confirms Primary connection granted mws:read. Default app permission remains unchanged. This running turn still exposes only old synthetic LAB tools; no real financial report was called and no fake LAB data substitutes for it. Next activate this separate private MyWorkStation app in the conversation/new message, then real MCP status/stores/requested sales/ΑΛΦΑ330/native comparison/XLSX/PDF. Grant is the bounded15min RAM-only prototype, not durable commercial acceptance. Full module OPEN, /root retained. Checkpoint CHECKPOINTS/CHANGES/2026-12-14-chatgpt-real-oauth-connected.md.

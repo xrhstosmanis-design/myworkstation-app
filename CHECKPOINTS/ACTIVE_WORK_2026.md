@@ -1,3 +1,7 @@
+## 14/12/2026 14:26 Athens · No. 1 · ASSIGNED /root · fix/ci-chromium-role-startup-20261214
+
+Independent test harness only. Investigate Chromium cold startup during the isolated wholesale role diagnostic (#4699 and #4700). No changes to wholesale features, assertions, access, CI workflow or deployment. Hosted LAB NOT TESTED. See CHECKPOINTS/CHANGES/2026-12-14-ci-chromium-role-startup.md.
+
 ## 14/12/2026 · /root · #4649 · feat/ticket-pos-balance-4649
 
 [POS ticket balance](CHANGES/2026-12-14-ticket-pos-balance.md) · OPEN / AWAITING LAB. Use actual completed line amounts including price overrides. No manual print counts and no change to payment or fiscal execution.
