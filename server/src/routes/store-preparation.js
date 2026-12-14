@@ -231,8 +231,28 @@ export async function ensurePreparationBatchTable(){
  END;
  $$ LANGUAGE plpgsql;
  `);
- await prisma.$executeRawUnsafe(`DROP TRIGGER IF EXISTS "mws_consume_preparation_stock_after_pos_sale" ON "StoreOperatorAudit"`);
- await prisma.$executeRawUnsafe(`CREATE TRIGGER "mws_consume_preparation_stock_after_pos_sale" AFTER INSERT ON "StoreOperatorAudit" FOR EACH ROW EXECUTE FUNCTION mws_consume_preparation_stock_from_pos_audit()`);
+ // Replacing the function above retains its OID. Do not queue an exclusive
+ // audit-table lock behind a reader on every cold start. Repair drift atomically.
+ await prisma.$executeRawUnsafe(`
+   DO $audit_trigger$
+   BEGIN
+     IF NOT EXISTS (
+       SELECT 1 FROM pg_catalog.pg_trigger
+       WHERE tgrelid = '"StoreOperatorAudit"'::regclass
+         AND tgname = 'mws_consume_preparation_stock_after_pos_sale'
+         AND tgfoid = 'mws_consume_preparation_stock_from_pos_audit()'::regprocedure
+         AND tgtype = 5 -- AFTER INSERT FOR EACH ROW
+         AND tgenabled = 'O' AND NOT tgisinternal AND tgconstraint = 0
+         AND tgnargs = 0 AND tgqual IS NULL
+         AND tgoldtable IS NULL AND tgnewtable IS NULL
+     ) THEN
+       DROP TRIGGER IF EXISTS "mws_consume_preparation_stock_after_pos_sale" ON "StoreOperatorAudit";
+       CREATE TRIGGER "mws_consume_preparation_stock_after_pos_sale" AFTER INSERT ON "StoreOperatorAudit"
+         FOR EACH ROW EXECUTE FUNCTION mws_consume_preparation_stock_from_pos_audit();
+     END IF;
+   END
+   $audit_trigger$
+ `);
  preparationBatchReady=true;
 }
 
