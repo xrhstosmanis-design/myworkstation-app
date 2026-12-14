@@ -23,6 +23,22 @@ export function createDelegationRepository(db, {now = Date.now} = {}) {
       VALUES (${token.hash},${grantId},${token.kind},${new Date(token.expiresAt)})`;
   };
   return {
+    async cleanup(binding, limit = 1) {
+      if (typeof binding !== 'string' || binding.length > 4096 || !Number.isInteger(limit) || limit < 1 || limit > 10) deny('invalid_request', 400);
+      return db.$transaction(async tx => {
+        await bounded(tx);
+        // Never remove active refresh lineage or actor epochs. Cleanup cannot
+        // resurrect a grant and never touches native tables or other bindings.
+        const grants = await tx.$queryRaw`DELETE FROM "ChatgptOAuthGrant" WHERE "id" IN (
+          SELECT "id" FROM "ChatgptOAuthGrant" WHERE "binding"=${binding}
+            AND ("revokedAt" IS NOT NULL OR "expiresAt"<=${new Date(now())})
+          ORDER BY "expiresAt" LIMIT ${limit} FOR UPDATE SKIP LOCKED) RETURNING "id"`;
+        const requests = await tx.$queryRaw`DELETE FROM "ChatgptOAuthRequest" WHERE "id" IN (
+          SELECT "id" FROM "ChatgptOAuthRequest" WHERE "binding"=${binding} AND "expiresAt"<=${new Date(now())}
+          ORDER BY "expiresAt" LIMIT ${limit} FOR UPDATE SKIP LOCKED) RETURNING "id"`;
+        return {grants: grants.length, requests: requests.length};
+      }, {timeout: 10000, maxWait: 2000});
+    },
     async saveRequest(request) {
       await db.$transaction(async tx => {
         await bounded(tx);

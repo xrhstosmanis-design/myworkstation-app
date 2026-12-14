@@ -1,10 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {randomUUID, randomBytes, createCipheriv, createDecipheriv, createHash} from 'node:crypto';
+import {randomUUID, randomBytes, createHash} from 'node:crypto';
 import {createDelegationRepository} from '../src/integrations/chatgpt-workstation/delegation-repository.js';
 import {createDurableWorkstationOAuth} from '../src/integrations/chatgpt-workstation/durable-oauth-service.js';
 import {workstationFixture} from '../test-support/chatgpt-workstation-fixture.mjs';
+import {createDelegationCrypto} from '../src/integrations/chatgpt-workstation/delegation-crypto.js';
 import {consentPage} from '../src/integrations/chatgpt-workstation/consent-page.js';
 import express from 'express';
 import {exchangeAuthorization, refreshAuthorization} from '@modelcontextprotocol/sdk/client/auth.js';
@@ -15,15 +16,22 @@ const isolated = () => {try {const u = new URL(process.env.DATABASE_URL); return
 const digest = token => createHash('sha256').update(token).digest('hex');
 const RENEWABLE_SCOPE = 'mws:read offline_access';
 function cryptoFixture() {
-  const key = randomBytes(32);
-  return {
-    seal(value) {const iv = randomBytes(12), cipher = createCipheriv('aes-256-gcm', key, iv);
-      const ciphertext = Buffer.concat([cipher.update(JSON.stringify(value)), cipher.final()]);
-      return Buffer.concat([iv, cipher.getAuthTag(), ciphertext]).toString('base64');},
-    open(value) {const bytes = Buffer.from(value, 'base64'), decipher = createDecipheriv('aes-256-gcm', key, bytes.subarray(0, 12));
-      decipher.setAuthTag(bytes.subarray(12, 28)); return JSON.parse(Buffer.concat([decipher.update(bytes.subarray(28)), decipher.final()]).toString());},
-  };
+  return createDelegationCrypto({key: randomBytes(32).toString('base64url'), restoreEpoch: randomBytes(24).toString('base64url')});
 }
+test('dedicated encryption authenticates payload and external restore epoch; no default or shared key fallback', () => {
+  const key = randomBytes(32).toString('base64url'), restoreEpoch = randomBytes(24).toString('base64url');
+  const crypt = createDelegationCrypto({key, restoreEpoch}), value = {identity: {authorization: 'Bearer fixture-private'}};
+  const sealed = crypt.seal(value);
+  assert.deepEqual(crypt.open(sealed), value); assert.ok(!sealed.includes('fixture-private'));
+  assert.notEqual(crypt.seal(value), sealed);
+  assert.throws(() => createDelegationCrypto({key: '', restoreEpoch}));
+  assert.throws(() => createDelegationCrypto({key, restoreEpoch: ''}));
+  assert.throws(() => createDelegationCrypto({key: key.slice(0, -1) + '/', restoreEpoch}));
+  assert.throws(() => createDelegationCrypto({key, restoreEpoch: randomBytes(24).toString('base64url')}).open(sealed), {status: 401});
+  assert.throws(() => createDelegationCrypto({key: randomBytes(32).toString('base64url'), restoreEpoch}).open(sealed), {status: 401});
+  assert.throws(() => crypt.open(sealed.slice(0, -3) + 'abc'), {status: 401});
+  assert.throws(() => crypt.seal({oversized: 'x'.repeat(32769)}), {status: 400});
+});
 test('durable candidate stays disconnected from runtime and proposed SQL never alters native data', () => {
   const runtime = readFileSync(new URL('../src/integrations/chatgpt-workstation/runtime.js', import.meta.url), 'utf8');
   assert.doesNotMatch(runtime, /durable-oauth|delegation-repository|chatgpt-delegation/);
@@ -181,6 +189,23 @@ test('native PostgreSQL durable OAuth: restart, rotation/replay, native revocati
           body: new URLSearchParams({client_id: http.config.clientId, token: renewed.refresh_token})});
         assert.equal(revoked.status, 200); await assert.rejects(actual.verifyAccessToken(renewed.access_token), {status: 401});
       } finally {server.closeAllConnections(); await new Promise(resolve => server.close(resolve));}
+    });
+    await t.test('bounded cleanup retains active replay evidence, actor epochs and other bindings', async () => {
+      const repo = createDelegationRepository(db, {now: f.now}); service = backend();
+      const tokens = await connect();
+      const [row] = await db.$queryRaw`SELECT "binding" FROM "ChatgptOAuthGrant" WHERE "id" IN
+        (SELECT "grantId" FROM "ChatgptOAuthToken" WHERE "hash"=${digest(tokens.access_token)})`;
+      const epoch = await repo.actorEpoch(f.user.id), renewed = await refresh(tokens.refresh_token);
+      for (let i = 0; i < 20; i++) {
+        const result = await repo.cleanup(row.binding); assert.ok(result.grants <= 1); assert.ok(result.requests <= 1);
+      }
+      assert.equal(await repo.actorEpoch(f.user.id), epoch);
+      assert.equal((await service.verifyAccessToken(renewed.access_token)).user.id, f.user.id);
+      assert.ok(await repo.lookup(digest('other-access'), 'other-binding'));
+      await assert.rejects(refresh(tokens.refresh_token), {status: 400});
+      await assert.rejects(service.verifyAccessToken(renewed.access_token), {status: 401});
+      await repo.cleanup(row.binding);
+      await assert.rejects(repo.cleanup(row.binding, 100000), {status: 400});
     });
     await t.test('disconnect during the final native check withholds the newly issued token response', async () => {
       const repo = createDelegationRepository(db, {now: f.now}); let revoke = false, opens = 0;
