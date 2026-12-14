@@ -1,3 +1,11 @@
+## 14/12/2026 — CHATGPT-MWS-REAL-01 · source #4713 CI5/5 + MERGED / installation APPROVAL PENDING · ASSIGNED /root
+
+Source cd4b397a merged main7147ef496c808f42c18a8e3a65da4f0465310099, preserving peers #4710/#4712/#4716. Exact source CI49353675581 attempt2 SUCCESS5/5: server8011PASS/0FAIL/5optionalSKIP, HTTP E2E13PASS/0FAIL/0SKIP/client build PASS. Prior2Chrome timeouts passed unchanged rerun; no waiver/source/UI change. Main CI49362691517 pending; normal guarded release/exact health and hosted acceptance still required. Four auth relations verified absent by read-only catalog query; key/flag absent by names-only audit; no schema/key/config/permission/charge or backup/business changes. A single explicit production auth-schema/key approval question is pending; do not treat silence as approval. Native12h bound and ALL-role read-only retained; original Owner/native file PASS #4707 reused. Full module OPEN. /root retained; next exact-main CI + specific installation authorization. Checkpoint CHECKPOINTS/CHANGES/2026-12-14-chatgpt-durable-source-green-install-pending.md.
+
+## 14/12/2026 — CHATGPT-MWS-REAL-01 · restart-safe candidate + existing restore-control binding / AWAITING CI+installation · ASSIGNED /root
+
+Branch feat/chatgpt-readonly-module-finish-20261214 / source #4713 DRAFT; claim #4711/main1358555b. Reuse actual Owner/native file PASS #4707. Read-only ALL connector roles; previous write expansion CANCELLED. Persist consent/codes/grants across restart; preserve Owner form/company/token-version/actor isolation and original5min/60s/native-JWT bounds. Persisted state also binds the exact OAuth redirect URI. Explicit default-OFF durable runtime requires dedicated key plus validated existing external restore control; no schema provisioning/fallback. Opportunistic bounded cleanup once/minute on begin only. Node20 broader92PASS/0FAIL/1nativeSKIP; native PG16 delegation17PASS/0FAIL/0SKIP; actual fresh PG17 dump/revoke/restore proves rotated external epoch rejects old access+refresh and fresh consent works. Existing controlledRestore synthetic boundary tested; no backup source changes or production restore. AWAITING exact updated-head full CI and normal source/main/release gates. Four-table SQL UNINSTALLED; no key/env/charge/permission/native-business changes. Full commercial module OPEN; customer plan unknown does not block source work. Checkpoint CHECKPOINTS/CHANGES/2026-12-14-chatgpt-readonly-module-finish-implementation.md. /root retained; next exact-head CI then reviewed installation.
+
 ## 14/12/2026 — CHATGPT-MWS-REAL-01 · commercial READ-ONLY module completion / scope amendment · ASSIGNED /root
 
 User explicitly clarified that the prior connection was a trial in this personal ChatGPT, while the actual customer will use their OWN ChatGPT and native MyWorkStation account. Final connector scope is READ-ONLY FOR EVERY ROLE, including Super Admin: reports/checks/native Excel/PDF, no business linking/merge/approval/delete/payment/stock/fiscal or native upload writes. The earlier proposed Super Admin write expansion is CANCELLED by the user's latest direction; normal administrative work in other authorized Work pages is separate. Commercial target remains300EUR one-off without a module monthly fee; do not activate charges or promise plan availability before actual customer acceptance. Customer ChatGPT subscription currently unknown; the final separate-account test remains blocked on that information/access, not an excuse to stop independent source work.
@@ -8,9 +16,15 @@ Inactive durable draft #4697/cdb5283c6dbf00015bb6e6716082cdc7453f17af fullCI4928
 
 Remaining full-module work: reviewed durable native-session policy/storage/restore/key/cleanup; customer-specific setup and authorization; native permitted reader roles without impersonation; module entitlement/one-off commercial terms without provider calls; canonical invoice grouping and other agreed report coverage; one final separate customer ChatGPT acceptance and updated operator guide. Managers/partners are NOT silently admitted by an OWNER role shortcut. All old unrelated owners/PASS/tenant/fiscal/backup controls retained. Full module OPEN. Checkpoint CHECKPOINTS/CHANGES/2026-12-14-chatgpt-readonly-module-finish-claim.md.
 
+**14/12/2026 latest candidate/CI receipt — /root retained:** source #4713/cd4b397a6c5b1d151fa1ecfaeadf5b7e660bdba6 now implements persisted consent/codes/refresh, strict client+redirect+resource binding, default-OFF runtime, existing restore-control epoch and bounded cleanup. Original native12h bound/read-only ALL roles retained. Broader92PASS/0FAIL/1nativeSKIP; native17PASS and combined native+runtime19PASS; actual isolated PG17 dump/revoke/restore/epoch proof PASS, not hosted/production. Full CI49353675581 attempt1 FAIL:8009PASS/2Chrome CDP timeouts/5optionalSKIP; new connector cases passed, downstream client/E2E skipped. Failed job rerun only; attempt2 build151894820284 IN PROGRESS, exact source unchanged. Candidate DRAFT/unmerged, no schema/key/flag/permission/charge or backup changes. Full module OPEN. Next exact-head rerun result before any merge/install. Authoritative details CHECKPOINTS/CHANGES/2026-12-14-chatgpt-durable-ci-install-handoff.md.
+
 ## 14/12/2026 20:03 Athens · No 1 · ASSIGNED /root · fix/product-category-lock-20261214
 
 Skip redundant ProductCategory legacyCode ALTER behind concurrent readers. Local regression PASS. CI pending. Hosted LAB and production NOT TESTED. CHECKPOINTS/CHANGES/2026-12-14-product-category-lock.md
+
+## 14/12/2026 · Νο 7 · /root · fix/platform-cash-paper-confirmed-zero-20261214
+
+Επίλυση μεμονωμένης δέσμευσης χειρογράφου POS με σφάλμα 404 από Platform Super Admin μόνο μετά από επιβεβαίωση μηδενικού κόστους παρόχου. Άμεση σύνδεση με την αρχική φωτογραφία. Καμία αλλαγή σε τιμές, πιστώσεις ή αυτόματες αναγνώσεις. LAB NOT TESTED.
 
 ## 14/12/2026 — CHATGPT-MWS-REAL-01 · SCOPED LIVE PASS: actual Owner read + native Excel/PDF · full module OPEN /root
 
@@ -2473,3 +2487,7 @@ Accept event-linked MP4 uploads for Jumbo in LAB. CI and playback verification p
 ### 14/12/2026 · Jumbo LAB MP4 download
 
 Download the available Jumbo recording from its Audit row. [Checkpoint](CHANGES/2026-12-14-jumbo-audit-mp4-download.md).
+
+### Jumbo LAB pre-event recording
+
+Draft recording window of 10 seconds before and 20 seconds after a POS event. [Checkpoint](CHANGES/2026-12-14-jumbo-lab-pre-event-buffer.md).

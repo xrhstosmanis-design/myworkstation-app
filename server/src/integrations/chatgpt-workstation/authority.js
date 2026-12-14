@@ -23,7 +23,9 @@ export function createWorkstationAuthority({authenticate, db, allowedActorIds, n
     const session = await db.userSession.findUnique({where: {id: user.sessionId}, include: {user: {select: {
       id: true, role: true, companyId: true, sessionVersion: true, mustChangePassword: true, totpEnabled: true, fullName: true,
     }}}});
-    const actor = session?.user, expiresAt = Number(new Date(session?.expiresAt ?? 0));
+    const actor = session?.user, sessionExpiresAt = Number(new Date(session?.expiresAt ?? 0));
+    // Delegation never extends the original signed native JWT.
+    const expiresAt = Math.min(sessionExpiresAt, Number.isFinite(user.exp) ? user.exp * 1000 : sessionExpiresAt);
     const platform = actor?.role === 'SUPER_ADMIN' && user.isSuperAdmin === true && user.platformRole === 'SUPER_ADMIN' && actor.totpEnabled === true;
     const owner = actor?.role === 'OWNER' && user.role === 'OWNER' && !user.isSuperAdmin && user.platformRole !== 'SUPER_ADMIN';
     if (!session || session.userId !== user.id || actor?.id !== user.id || session.revokedAt || !Number.isFinite(expiresAt) ||
