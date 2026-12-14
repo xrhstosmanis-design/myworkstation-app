@@ -1,0 +1,19 @@
+# CHATGPT-MWS-REAL-01 — durable authorization candidate reconciled with current Owner entry
+
+14/12/2026 · ASSIGNED /root · feat/chatgpt-readonly-module-finish-20261214 · base main1358555ba052b49c3bcbba8105372f50859afb8a. Claim #4711 merged after documentation CI49348748175 SUCCESS. Existing actual personal ChatGPT Owner reports/native Excel/PDF PASS #4707 retained, no repeated real-data test or financial action.
+
+## Bounded source change — local checks only / AWAITING CI, lifecycle review and hosted acceptance
+
+Reconcile inactive #4697 with current Owner login/company selection, bounded actor allowlist and actor-specific disconnect. Keep production runtime on the existing prototype: the durable factory/repository are not imported, proposed schema is not installed and no env/key/permission/license/provider/production data changes are made. All connector roles remain read-only; the previous write proposal is CANCELLED. No source from peer-owned camera, cash-paper, backup or POS scopes is modified.
+
+Durable backend now persists pending consent requests (encrypted state/PKCE, hashed CSRF/cookie), one-use authorization codes, encrypted original native identity, hashed access/refresh tokens and per-actor disconnect epochs. Pending consent and code exchange survive factory restart; five-minute request and one-minute code deadlines are retained. PKCE mismatch consumes the code. Request capacity40/client binding; admission locks only the new dedicated request table with NOWAIT. Transaction lock timeout2s, statement timeout5s, transaction timeout10s. No native business/session table writes or HTTP/startup schema provisioning. Refresh rotates atomically and replay revokes the family. Fresh native rights and actor epochs are checked before/after issuing tokens; disconnect affects its actor only and blocks in-flight stale consent.
+
+Preserve original native session/JWT expiry: refresh cannot outlive either. No independent30-day access is promised. Renewable consent states the native-session limit and shows the exact expiry in Greek/Athens time. Existing Owner form, selected company and token/version race checks remain. HTTP authorize awaits either synchronous prototype or asynchronous durable begin; revoke is awaited. Production default and original offline_access refusal remain unchanged.
+
+## Verification
+
+Node20 selected connector regression:36 PASS /0 FAIL /1 intentionally skipped isolated-native container (37 total). Separate fresh isolated PostgreSQL16.16 native run:14 PASS /0 FAIL /0 SKIP, including pending/code restart, CSRF/cookie substitution, single consent, wrong-verifier consumption, request/code expiry, stale consent/disconnect, token restart/expiry/rotation/replay, native revocation, per-actor isolation, original delegation deadline, official MCP SDK HTTP exchange/refresh, and final recheck revocation. These are isolated synthetic checks, not new hosted LAB PASS. Full source CI pending. No production query, credential retrieval, backup/restore or charge.
+
+## Remaining / next action
+
+Run full CI on this exact candidate, retain normal main/source/deploy gates. Before durable activation: dedicated encryption-key provisioning/rotation, reviewed four-table installation, bounded expired grant/token retention, and supported backup/restore integration that prevents revoked-grant resurrection. Coordinate with existing backup owner rather than editing that scope. Original native12h JWT policy remains; this candidate does not provide unlimited login. Runtime activation requires concrete lifecycle/schema/key evidence and separate guarded configuration change. Other native reader roles/module entitlement and one-off commercial setup/customer account installation remain OPEN. User's unknown customer subscription does not block this source work. Full300EUR module is not declared complete.
