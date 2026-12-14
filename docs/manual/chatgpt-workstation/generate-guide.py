@@ -9,8 +9,8 @@ from reportlab.lib.pagesizes import A4
 
 ROOT = Path(__file__).resolve().parent
 OUTPUT = ROOT / 'MyWorkStation_ChatGPT_Odigies_2026-12-14.pdf'
-FILES_VERIFIED = False
-OWNER_VERIFIED = False
+FILES_VERIFIED = True
+OWNER_VERIFIED = True
 pdfmetrics.registerFont(TTFont('Greek', '/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf'))
 pdfmetrics.registerFont(TTFont('GreekBold', '/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf'))
 pdfmetrics.registerFontFamily('Greek', normal='Greek', bold='GreekBold')
