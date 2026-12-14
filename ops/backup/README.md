@@ -1,12 +1,30 @@
 # MyWorkStation database backup cron
 
-This job creates a PostgreSQL custom-format archive every three hours, validates
-the archive locally with `pg_restore --list`, uploads it to a private encrypted
-Backblaze B2 bucket through its S3-compatible API, and reports a signed status
-event to MyWorkStation.
+The scheduled job streams a custom-format dump to encrypted, versioned object
+storage every three hours when enabled. It checks size, SHA-256 and full archive
+decoding with pg_restore to /dev/null before reporting signed success. An
+actual restore requires an independent isolated destination.
 
-It never runs `pg_restore` against a database. A real restore remains a separate,
-manual maintenance-window procedure and is intentionally not implemented here.
+## Handling store lock conflicts
+
+The dump uses a unique application name and a 1.5 second lock acquisition
+timeout. One additional read-only psql session checks for waits involving
+this dump every 250 ms. This is a sampling interval, not a latency guarantee.
+Use a direct database connection with application names and pg_blocking_pids
+available. No database backend is signalled by the observer.
+
+* DUMP_YIELDED_TO_LOCK means the job stopped its own export and upload to
+  release a blocking lock. Check the conflicting operation and store health.
+* LOCK_GUARD_UNAVAILABLE means a check could not start or lost visibility.
+  Verify the image's psql and database visibility before the next export.
+* Neither case advances the last good backup or issues a second dump. Check
+  backup age, signed status and incomplete multipart uploads. Abrupt termination
+  can leave uncommitted parts for the storage provider's retention policy.
+
+Run the fake transfer tests below and, on a non-root workstation with matching
+PostgreSQL binaries on PATH, run
+`python3 ops/backup/test/isolated-lock-guard.py`. This opens a disposable
+loopback cluster with synthetic data and no object storage connection.
 
 Signed monitoring events retry transient HTTP 408/429/5xx and connection errors
 up to five attempts (20 seconds per request, with 2/4/6/8 second backoff).
