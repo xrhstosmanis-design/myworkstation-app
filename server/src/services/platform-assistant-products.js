@@ -34,11 +34,12 @@ export async function createPlatformAssistantSession(req,selection,{authorize=au
   const scope=await authorize(req,selection);
   if(!scope&&!allStores)fail(422,"Επίλεξε κατάστημα ή την κεντρική αναφορά όλων των καταστημάτων.","PLATFORM_ASSISTANT_SCOPE_REQUIRED");
   let salesAccess=null;
-  const verify=async()=>{
-    signal?.throwIfAborted();
+  const verify=async({signal:verificationSignal=signal}={})=>{
+    verificationSignal?.throwIfAborted();
     const current=await authorize(req,selection);
     if((scope===null)!==(current===null)||scope&&(current.companyId!==scope.companyId||current.storeId!==scope.storeId))fail(403,"Η επιλογή εταιρείας ή καταστήματος άλλαξε. Η απάντηση απορρίφθηκε.","PLATFORM_ASSISTANT_CONTEXT_CHANGED");
     if(salesAccess){const fresh=await authorizeSalesStores(req,selection,allStores,{authorize});if(salesAccessKey(fresh)!==salesAccessKey(salesAccess))fail(403,"Το εύρος καταστημάτων άλλαξε. Ζήτησε νέα αναφορά.","PLATFORM_ASSISTANT_CONTEXT_CHANGED")}
+    verificationSignal?.throwIfAborted();
     return current;
   };
   const evidence=report=>({...report,scope:"PLATFORM_SELECTED_STORE"});

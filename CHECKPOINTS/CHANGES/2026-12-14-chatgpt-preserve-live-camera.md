@@ -1,3 +1,9 @@
+# Current hosted transport verified — real consent pending
+
+Current hosted transport verified2026-12-14T10:01:29Z: source #4688 merged20a1303671f7b5b5b9923178bba7b5cdebe7e373, exact sourceCI49251592422 and mainCI49254721111 ALL FIVE SUCCESS (each7978 server PASS/0FAIL/5SKIP;13 HTTP E2E PASS/0FAIL/0SKIP). Normal guarded release49259174875 SUCCESS; Render dep-dcfrpudg1s2s73bl6lq0 LIVE exact20a1303, public health200/oktrue. Real issuer/resource/S256 metadata, anonymous MCP401 with correct challenge, GET405, normal localized PKCE consent page200/CSP and unchanged oldLAB metadata/401 all verified. This is hosted transport evidence ONLY: private app form prepared, no real-data grant/report/native comparison/XLSX/PDF accepted yet. Actual source/report acceptance and full actions/uploads/bank/Owner/partner/durable/commercial scope remain OPEN, /root retained. No production SQL/schema/backup/financial/camera action. Next concrete private-app OAuth and user approval of real-financial-data read scope. Checkpoint CHECKPOINTS/CHANGES/2026-12-14-chatgpt-real-read-hosted.md.
+
+## Earlier exact history (retained)
+
 # Current source merged — exact-main CI pending
 
 Current release integration #4688 MERGED20a1303671f7b5b5b9923178bba7b5cdebe7e373 after exact c908d651 fullCI49251592422 ALL FIVE JOBS SUCCESS. Security suite7983 total/7978 PASS/0 FAIL/5 SKIP; real isolated HTTP E2E13 PASS/0 FAIL/0 SKIP; native PostgreSQL compatibility fixtures now pass in mandatory CI. Merge tree0220785d5f53b2413cdcfb54760b5c213fde5d0b equals tested source. Healthy81a remains an ancestor and all six shared runtime/package files are unchanged. Exact-main fullCI49254721111 IN PROGRESS; normal guarded deployment and real-data consent still pending, NOT deployed/real-report PASS. No production SQL/schema/backup/financial/camera action. /root retained; full module OPEN. Checkpoint CHECKPOINTS/CHANGES/2026-12-14-chatgpt-real-read-main-ci.md.

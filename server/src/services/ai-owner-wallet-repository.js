@@ -1,3 +1,4 @@
+import {paperZeroReview} from './cash-paper-zero-review.js';
 import {extraWalletEmailSchema, extraWalletRecipientMarker, readExtraWalletEmails} from './ai-wallet-extra-email.js';
 import {createCommercialWaiver,publicCommercialWaiver} from './ai-wallet-commercial-waiver.js';
 import {postpaidRecipientMarker} from './ai-wallet-postpaid-recipients.js';
@@ -203,6 +204,11 @@ export function createAiOwnerWalletRepository(db){
       }
       await bindFreshLifecycleRead(tx,{companyId,storeId:entry.storeId});
       if(entry.status==='REVIEW'&&!actorId)throw walletError('AI_WALLET_USAGE_REVIEW',503);
+      if(resolutionReference?.startsWith('POS404:')){
+        if(!actorId||amount!==0n||entry.status!=='REVIEW'||usage?.reviewReference!==resolutionReference||
+          (await paperZeroReview(tx,companyId,id))?.resolutionReference!==resolutionReference)
+          throw walletError('AI_WALLET_REVIEW_REQUIRED',409);
+      }
       if(amount>BigInt(entry.reservedMicros))throw walletError('AI_WALLET_USAGE_REVIEW',503);
       const abandoned=entry.status==='RESERVED'&&Date.now()-new Date(entry.createdAt).getTime()>=15*60*1000;
       if(actorId&&(!resolutionReference||entry.status!=='REVIEW'&&!abandoned))throw walletError('AI_WALLET_REVIEW_REQUIRED',400);

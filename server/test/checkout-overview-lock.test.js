@@ -58,6 +58,12 @@ test('installed checkout columns do not queue behind a reader, missing columns s
       }
     });
     await bootstrap();
+    // Isolate the observed Sale ALTER from the shift and ledger probes.
+    await run(async reader => {
+      await reader.$queryRawUnsafe('SELECT "operationChannel" FROM "Sale"');
+      await bootstrap();
+      await run(read);
+    });
     await run(async reader => {
       await read(reader);
       await bootstrap();
