@@ -14,7 +14,9 @@ const notebookLayoutInstructions=[
 
 export function createCashPaperProvider({env=process.env,meter=meterOwnerProvider,transport=(...args)=>globalThis.fetch(...args)}={}){
   function configuration(){
-    const model=env.OPENAI_COMMAND_CENTER_MODEL||'gpt-5-mini';
+    // A configured override must pass the same wallet tariff gate before dispatch.
+    // Never retry with another model after a failed or ambiguous response.
+    const model=env.OPENAI_CASH_PAPER_MODEL??(env.OPENAI_COMMAND_CENTER_MODEL||'gpt-5-mini');
     if(!env.OPENAI_API_KEY||! /^[A-Za-z0-9._:-]{1,160}$/.test(model))throw paperError('CASH_PAPER_PROVIDER_UNAVAILABLE',503);
     let max=4096;
     if(env.AI_OWNER_WALLET_ENABLED==='true'){

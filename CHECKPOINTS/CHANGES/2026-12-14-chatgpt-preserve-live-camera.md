@@ -1,3 +1,34 @@
+# Current combined release candidate — main4915d36 / peer81a044a4 ancestry
+
+Upstream #4690 revision95a04076 now has fullCI49238387741 ALL FIVE JOBS SUCCESS and AI wallet recovery contract SUCCESS; merged main4915d36. Reviewed recursive JSON diff from baseline: the compatibility proposal changes ONLY sourceHashes/server/src/services/store-lifecycle-executor.js from83307477…4200 to a9d2701cf016c1564b3f9f0ebb3a424db222cdc3edc5d4f63782bdef54705006, exactly matching current executor bytes. It retains the static reviewed two-version/body-specific, public/installed/reports-only validation and original general field checks; no plan/policy/reset/restore/right or schema change. No source binding was weakened or rewritten by this integration page.
+
+Preserve the exact already-reviewed peer release candidate81a044a4db713875e2fdd7546f57e7c26946cb7b as an ancestor as well as current main4915d36 and original healthy be7. The six shared runtime/package paths (cash photo component, video bootstrap, wallet review evidence, cash-paper provider, lifecycle executor and compatibility proposal) have identical Git blobs to81a. The peer rollout dep-dcfq7kg473hc73dg20e0 was update_in_progress at the last observation: not claimed healthy or accepted. Earlier6452 update failure and prior worker-package failure remain historical, not waived.
+
+Current Node20 focused actual local combination:92 tests,91 PASS/0 FAIL/1 SKIP; includes oldLAB53, real MCP/native file builders, new video verification/profile tests and paired company compatibility/profile checks. The skipped case requires an isolated native PostgreSQL database unavailable locally; no PG/restore PASS is inferred. Actual full combined PR/main CI remains mandatory before normal guarded release. Previous full source bcd275bc/all-five success is only evidence for its earlier tree.
+
+Registry source conflicts retain all main/peer records; latest own state stays inside its existing section rather than adding a competing global prepend. No diagnostic production SQL/schema/backup/financial operation, camera command or return was invoked. Current real OAuth app is still only a prepared form, no new app ID or real grant. Full module, actual sales/ΑΛΦΑ330/native comparison/files and remaining actions/uploads/partner/commercial acceptance OPEN; /root retained.
+
+## Earlier exact history (retained)
+
+# Latest integration revision — retained upstream95a04076 and main2adace2
+
+The photo page revised #4690 after its first deterministic source-package failure: standalone helper removed, reviewed compatibility kept in its executor source, and its paired source-compatibility JSON updated. Preserve all those source/test/package blobs exactly95a04076; no rewrite of retained lifecycle semantics or source hashes by this page. Its fresh fullCI49238387741 is pending; prior eb97 failure remains evidence. Main blocker receipt #4691 is merged2adace2. This local combination is not pushed or full-CI/deployment accepted. Retain active be7 camera and all peer work. No retry of6452 or production schema/backup/financial operation. Full module and real consent remain OPEN.
+
+## Earlier exact history (retained)
+
+# CHATGPT-MWS-REAL-01 — current release integration and startup compatibility
+
+## Latest observed state and exact dependency
+Real-read source #4681 already merged; preserved-camera source bcd275bc fullCI49233707739 completed SUCCESS, all five jobs. The current live service remains be7db5ce. Peer deploy6452dd23 / dep-dcfpjkq9lscs739ofun0 failed update at2026-12-14T07:31:32Z: Changed reviewed database guard CashShiftSession.CashShiftSession_video_event in ensure-pos-cash-paper-schema startup VERIFY. Do not retry that failed release or bypass its guard.
+
+Read-only metadata, no row/business data: CashShiftSession_video_event, PosSaleActionAudit_video_event and StoreTransaction_video_event all use public.captureVideoOperationalEvent with bodySHA256 e0d34157fffcbd112e06420f515c1c9981ad00a1db66cb77da6257cf8ae04cf3. Static evaluation of the trusted source SQL template ONLY (no bootstrap execution) reproduces that exact digest for be7; prior586 source and both base/capture manifests specify2d7f0f4f7b0632d54eed07a3f03331ee895d07e2235dbc5c8be0c3966a6402fb. This establishes the mismatch without changing a trigger or production schema.
+
+The responsible photo page already owns #4690, head eb97a29ec3f08269536b84971470c395f364ec42. Integrate its exact new cash-paper-video-verification.js, one-call executor hook and tests unchanged, with current main07664f1 and already-live be7 native video source. Its projection is limited to already-installed public reports-only executionDisabled/posCatalogue verification, requires the exact reviewed SQL digest and prior manifest metadata, preserves planHash and the normal field-by-field database validation, and leaves installation/reset/restore unchanged. Unknown SQL/schema/manifest remain rejected. No ownership transfer or duplicate lifecycle fix is claimed. Shared work records retain every peer entry; own current status is maintained within its existing section to avoid competing registry prepends.
+
+This combined dependency source requires fresh exact full CI; earlier bcd full success is not acceptance of the newly combined tree. No manual deployment, SQL/schema/backup/financial operation, camera command or diagnostic return was executed by this page. No retry of6452. Actual real-data grant/report/file acceptance remains NOT TESTED; app form is prepared only. Full module remains OPEN and /root retained. Next exact combined PR/main CI, normal guarded healthy release, explicit real-data consent, requested Nov1–Dec14/ΑΛΦΑ330 native comparison and actual exports; then remaining native actions/uploads/partner/other modules.
+
+## Earlier integration history (retained)
+
 # CHATGPT-MWS-REAL-01 — preserve current live ancestry before guarded release
 
 Owner /root retains ChatGPT integration/release scope. Camera implementation and LAB validation remain with the camera page; no ownership transfer or duplicated camera test.
