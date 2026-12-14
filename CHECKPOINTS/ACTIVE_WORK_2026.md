@@ -2455,3 +2455,7 @@ Capture the LAB POS 1 return at transaction creation for playback from the same 
 ### 14/12/2026 · Jumbo LAB clip upload · #4702
 
 Accept event-linked MP4 uploads for Jumbo in LAB. CI and playback verification pending. [Checkpoint](CHANGES/2026-12-14-jumbo-lab-clip-upload.md).
+
+### 14/12/2026 · Jumbo LAB MP4 download
+
+Download the available Jumbo recording from its Audit row. [Checkpoint](CHANGES/2026-12-14-jumbo-audit-mp4-download.md).
