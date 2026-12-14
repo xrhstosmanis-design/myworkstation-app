@@ -1,3 +1,7 @@
+## 14/12/2026 15:01 Athens · No. 1 · ASSIGNED /root · fix/cash-paper-verify-readers-20261214
+
+Isolate concurrent StoreLifecycleFence readers during cash-paper VERIFY only. Preserve exclusion of writers, full installation lock, lifecycle checks and transaction retries. No production changes. See CHECKPOINTS/CHANGES/2026-12-14-cash-paper-verify-readers.md. Hosted LAB NOT TESTED.
+
 ## 14/12/2026 — CHATGPT-MWS-REAL-01 · real Super Admin reads recorded / Owner source merged / full module OPEN · ASSIGNED /root
 
 Supersedes historical pending-source/consent notes for this scope only. Actual personal MyWorkStation app real Super Admin read-only observations are recorded in docs/manual/chatgpt-workstation/PASS.md: selected authorized stores, cash review, applied-offer sales, total monthly sales and cash transfers on hosted20a1303671f7b5b5b9923178bba7b5cdebe7e373. Original handwritten attachment inspection used native BackOffice separately, not an MCP image reader. No financial values/credentials/file capabilities are recorded in Git. Native PDF/XLSX creation was observed but actual hosted downloads failed; no file-delivery PASS.
