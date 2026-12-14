@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {cashPaperVerificationPlan,reviewedVideoBody} from '../src/services/cash-paper-video-verification.js';
+import {cashPaperVerificationPlan,reviewedVideoBody} from '../src/services/store-lifecycle-executor.js';
 
 const source=readFileSync(new URL('../src/video-events-bootstrap.js',import.meta.url),'utf8');
 const manifest=JSON.parse(readFileSync(new URL('../../ops/backup/lifecycle/manifest.json',import.meta.url),'utf8'));
