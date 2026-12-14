@@ -129,5 +129,12 @@ test('native PostgreSQL durable OAuth: restart, rotation/replay, native revocati
         assert.equal(revoked.status, 200); await assert.rejects(actual.verifyAccessToken(renewed.access_token), {status: 401});
       } finally {server.closeAllConnections(); await new Promise(resolve => server.close(resolve));}
     });
+    await t.test('disconnect during the final native check withholds the newly issued token response', async () => {
+      const repo = createDelegationRepository(db, {now: f.now}); let revoke = false;
+      service = createDurableWorkstationOAuth({config: f.config, authority: f.authority, repository: repo, ...crypt, now: f.now,
+        open: async value => {const identity = crypt.open(value); if (revoke) await repo.disconnect(f.user.id); return identity;}});
+      const code = await authorization(); revoke = true;
+      await assert.rejects(service.exchange(code), {status: 401});
+    });
   } finally {await db.$disconnect(); await admin.$executeRawUnsafe(`DROP SCHEMA IF EXISTS "${schema}" CASCADE`); await admin.$disconnect();}
 });

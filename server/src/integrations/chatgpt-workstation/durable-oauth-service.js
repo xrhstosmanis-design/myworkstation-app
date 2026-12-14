@@ -76,7 +76,7 @@ export function createDurableWorkstationOAuth({config, authority, repository, se
       const expiresAt = Math.min(now() + MONTH, checked.expiresAt), grantId = random(), minted = mint(expiresAt);
       const identityEnc = await seal({grantId, binding, identity: checked.identity});
       await repository.create({grantId, actorId: checked.user.id, epoch: code.epoch, binding, identityEnc, expiresAt}, minted.tokens);
-      try {await check(await repository.lookup(hash(minted.access), binding));}
+      try {const row = await repository.lookup(hash(minted.access), binding); await check(row); await rechecked(hash(minted.access), row);}
       catch (error) {await repository.revoke(hash(minted.access), binding); throw error;}
       return minted.response;
     },
