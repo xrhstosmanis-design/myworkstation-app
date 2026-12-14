@@ -1,0 +1,31 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {workstationFixture} from '../test-support/chatgpt-workstation-fixture.mjs';
+
+test('real-data OAuth is separate from LAB, uses original native session and never returns its credential', async () => {
+  const f = workstationFixture(), pending = f.oauth.begin(f.query);
+  const context = await f.oauth.context(pending, f.request()); assert.equal(context.synthetic, false); assert.equal(context.scope, 'mws:read');
+  assert.equal(context.access, 'SUPER_ADMIN_CENTRAL'); assert.ok(!JSON.stringify(context).includes('fixture-native'));
+  const callback = new URL((await f.oauth.consent(pending, f.request(), 'allow')).redirect);
+  assert.equal(callback.searchParams.get('state'), f.query.state); assert.equal(callback.searchParams.get('iss'), f.config.issuer);
+  const body = f.bodyFor(callback.searchParams.get('code')), token = await f.oauth.exchange(body);
+  assert.equal(token.scope, 'mws:read'); assert.ok(!JSON.stringify(token).includes('fixture-native'));
+  const grant = await f.oauth.verifyAccessToken(token.access_token); assert.equal(grant.user.id, f.user.id);
+  await assert.rejects(f.oauth.exchange(body));
+  f.state.session.revokedAt = new Date(); await assert.rejects(f.oauth.verifyAccessToken(token.access_token));
+});
+test('real OAuth rejects old LAB audience/scope, missing PKCE, changed callback and foreign CSRF before granting access', async () => {
+  for (const patch of [{scope: 'lab:preview'}, {scope: 'mws:read mws:write'}, {resource: 'https://mws.example.invalid/chatgpt-lab/mcp'},
+    {code_challenge_method: 'plain'}, {redirect_uri: 'https://evil.invalid/'}, {ui_locales: '../bad'}, {actorId: 'admin'}]) {
+    const f = workstationFixture(); assert.throws(() => f.oauth.begin({...f.query, ...patch}));
+  }
+  const f = workstationFixture(), p = f.oauth.begin(f.query);
+  await assert.rejects(f.oauth.context({...p, csrf: 'foreign'}, f.request()));
+  await assert.rejects(f.oauth.consent({...p, cookie: 'foreign'}, f.request(), 'allow'));
+});
+test('real grants expire, wrong verifier consumes code, and explicit disconnect revokes the grant', async t => {
+  async function linked() {const f = workstationFixture(), p = f.oauth.begin(f.query), c = new URL((await f.oauth.consent(p, f.request(), 'allow')).redirect).searchParams.get('code'); return {f, body: f.bodyFor(c)};}
+  await t.test('verifier', async () => {const {f, body} = await linked(); await assert.rejects(f.oauth.exchange({...body, code_verifier: 'y'.repeat(43)})); await assert.rejects(f.oauth.exchange(body));});
+  await t.test('expiry', async () => {const {f, body} = await linked(), token = await f.oauth.exchange(body); f.advance(900001); await assert.rejects(f.oauth.verifyAccessToken(token.access_token));});
+  await t.test('disconnect', async () => {const {f, body} = await linked(), token = await f.oauth.exchange(body); await f.oauth.disconnect(f.request()); await assert.rejects(f.oauth.verifyAccessToken(token.access_token));});
+});

@@ -1,3 +1,4 @@
+import {installChatgptWorkstation} from './chatgpt-workstation-bootstrap.js';
 import {installChatgptLab} from "./chatgpt-lab-bootstrap.js";
 import slowStockFinancialRoutes from './routes/slow-stock-financial.js';
 import negativeMarginFinancialRoutes from './routes/negative-margin-financial.js';
@@ -455,6 +456,7 @@ await installChatgptLab(app,{db:prisma,authenticate:auth,checkEntitlement:async 
   const override=await storeModuleOverride(store.id,"CASH_CONTROL");
   return state?.licenseAllowed===true&&effectiveModuleEnabled(state.activeModules.includes("CASH_CONTROL"),override);
 }});
+await installChatgptWorkstation(app,{db:prisma,authenticate:auth});
 app.use("/api",auth,requireOperationalModuleByPath,apiRoutes);
 app.use((error,_req,res,next)=>String(error?.code||"").startsWith("AI_WALLET_")?walletHttpError(error,res):next(error));
 app.use(storeLifecycleErrors);
