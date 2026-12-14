@@ -18,7 +18,7 @@ export function createDurableWorkstationOAuth({config, authority, repository, se
   if (typeof seal !== 'function' || typeof open !== 'function' || !repository) throw Error('Encrypted delegation storage required');
   const pending = createWorkstationOAuth({config, authority, now, offlineAccess: true});
   let nextCleanup = 0;
-  const binding = JSON.stringify([config.issuer, config.clientId, config.resource, SCOPE]);
+  const binding = JSON.stringify([config.issuer, config.clientId, config.redirectUri, config.resource, SCOPE]);
   const request = async (input, consume = false) => {
     if (!input || ['requestId', 'csrf', 'cookie'].some(key => typeof input[key] !== 'string' || !/^[A-Za-z0-9_-]{43}$/.test(input[key]))) deny('invalid_request', 400);
     const row = await repository.pendingRequest(input.requestId, binding, hash(input.csrf), hash(input.cookie), consume);

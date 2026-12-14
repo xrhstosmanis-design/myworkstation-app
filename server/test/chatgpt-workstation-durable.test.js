@@ -99,6 +99,20 @@ test('native PostgreSQL durable OAuth: restart, rotation/replay, native revocati
       await assert.rejects(service.exchange({...wrongVerifier, code_verifier: 'y'.repeat(43)}), {status: 400});
       await assert.rejects(service.exchange(wrongVerifier), {status: 400});
     });
+    await t.test('persisted consent and tokens remain bound to original client, redirect and resource across restart', async () => {
+      const tokens = await connect(), pendingRequest = await service.begin({...f.query, scope: RENEWABLE_SCOPE});
+      for (const change of [{clientId: 'other-fixture-client'}, {redirectUri: 'https://chatgpt.com/connector/oauth/other-fixture'}, {resource: 'https://other.invalid/mcp'}]) {
+        const changed = createDurableWorkstationOAuth({config: {...f.config, ...change}, authority: f.authority,
+          repository: createDelegationRepository(db, {now: f.now}), ...crypt, now: f.now});
+        await assert.rejects(changed.context(pendingRequest, f.request()), {status: 400});
+        await assert.rejects(changed.verifyAccessToken(tokens.access_token), {status: 401});
+        await assert.rejects(changed.exchange({grant_type: 'refresh_token', client_id: change.clientId || f.config.clientId,
+          resource: change.resource || f.config.resource, refresh_token: tokens.refresh_token}), {status: 400});
+      }
+      assert.equal((await service.verifyAccessToken(tokens.access_token)).user.id, f.user.id);
+      await service.revoke({client_id: f.config.clientId, token: tokens.refresh_token});
+      await service.consent(pendingRequest, f.request(), 'deny');
+    });
     await t.test('pending and code expiry persist across restart and do not silently extend', async () => {
       const request = await service.begin({...f.query, scope: RENEWABLE_SCOPE});
       f.advance(300001); service = backend();
