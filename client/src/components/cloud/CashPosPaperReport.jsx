@@ -88,6 +88,21 @@ export default function CashPosPaperReport({api,storeId,staff=false,standalone=f
       if(current())setBusy(false);
     }
   }
+  async function retryPhoto(photo){
+    if(staff||busy||photo.retry?.status!=='READY'||!window.confirm('Νέα ανάγνωση της φωτογραφίας με πιθανή χρέωση AI. Επιτρέπεται μία προσπάθεια. Συνέχεια;'))return;
+    const id=++sequence.current;
+    const current=()=>id===sequence.current&&scope.current.api===api&&scope.current.storeId===storeId&&scope.current.cashDay===cashDay;
+    setBusy(true);setError('');
+    try{
+      await api(`/api/cash-papers/stores/${encodeURIComponent(storeId)}/retry`,{method:'POST',
+        body:JSON.stringify({messageId:photo.messageId,checksum:photo.checksum,generation:view.generation,confirmCharge:true})});
+      if(!current())return;
+      const data=await api(`${path}?cashDay=${encodeURIComponent(cashDay)}`);
+      if(current())setView(data.storeId===storeId&&data.cashDay===cashDay?data:null);
+    }catch{
+      if(current()){setView(null);setError('Δεν επιβεβαιώθηκε το αποτέλεσμα. Πάτησε «Προβολή» για έλεγχο της κατάστασης.');}
+    }finally{if(current())setBusy(false);}
+  }
   if(!standalone&&!available)return null;
   const content=<>
     <form onSubmit={load}>
@@ -102,6 +117,11 @@ export default function CashPosPaperReport({api,storeId,staff=false,standalone=f
       {view.photos.map(photo=><details key={photo.messageId}>
         <summary>{photo.filename} · {labels[photo.reading?.status]||'Χρειάζεται έλεγχο'}</summary>
         <CashPaperPhoto photo={photo}/>
+        {!staff&&photo.retry?.status==='REVIEW_PENDING'&&<p>Εκκρεμεί έλεγχος της προηγούμενης χρέωσης AI.
+          {photo.retry.reference&&<code style={{display:'block',overflowWrap:'anywhere'}}>{photo.retry.reference}</code>}</p>}
+        {!staff&&photo.retry?.status==='MODEL_REQUIRED'&&<p>Απαιτείται ρύθμιση νέου μοντέλου ανάγνωσης AI.</p>}
+        {!staff&&photo.retry?.status==='READY'&&<button type="button" disabled={busy} onClick={()=>retryPhoto(photo)}>Νέα ανάγνωση AI · πιθανή χρέωση</button>}
+        {photo.reading?.retryUsed&&<p>Έχει ήδη ζητηθεί νέα ανάγνωση.</p>}
         {photo.reading?.extraction?.operatorText&&<p>{photo.reading?.extraction.operatorText}</p>}
         {photo.reading?.extraction?.lines?.length>0&&<ul>{photo.reading?.extraction.lines.map((line,index)=>
           <li key={index}>{[line.label,line.timeText,line.amountText,line.requiresReview?'Προς έλεγχο':null].filter(Boolean).join(' · ')}</li>
