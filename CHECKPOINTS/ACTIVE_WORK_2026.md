@@ -1,3 +1,7 @@
+## 14/12/2026 · /root · #4649 · feat/ticket-pos-balance-4649
+
+[POS ticket balance](CHANGES/2026-12-14-ticket-pos-balance.md) · OPEN / AWAITING LAB. Use actual completed line amounts including price overrides. No manual print counts and no change to payment or fiscal execution.
+
 ## 14/12/2026 09:33 · /root · fix/cash-paper-jumbo-startup-20261214
 
 Εκκίνηση φωτογραφιών ταμείου με την εγκατεστημένη έκδοση Jumbo. Η 6452dd2 απέτυχε στο VERIFY και παρέμεινε ενεργή η be7db5ce. Τα τρία video_event χρησιμοποιούν την ίδια ακριβώς συνάρτηση στην παραγωγή (SHA-256 e0d34157…04cf3). Επαληθεύτηκε με σύγκριση του SQL πριν και μετά τη στοχευμένη αλλαγή POS_RETURN του LAB. Η εργασία περιορίζεται στην επαλήθευση ήδη εγκατεστημένου καταλόγου αναφορών. Καμία αλλαγή στη βάση, τα δικαιώματα, την εγγραφή συμβάντος ή τη διαδικασία επαναφοράς. LAB NOT TESTED.

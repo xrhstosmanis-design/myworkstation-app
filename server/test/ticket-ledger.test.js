@@ -83,7 +83,7 @@ export async function ticketSqlContract(db){
   await assert.rejects(write(request({...print.operation,occurredAt:'2019-12-31T12:00:00Z'})),/προηγείται/);
   await run(async tx=>{
    const sale=async(id,company,store,status,date,qty,receipts)=>{
-    await tx.$executeRaw`INSERT INTO "Sale" VALUES (${id},${company},${store},${status},${new Date(date)})`;
+    await tx.$executeRaw`INSERT INTO "Sale" VALUES (${id},${company},${store},${status},(${new Date(date)}::timestamptz AT TIME ZONE 'UTC'))`;
     await tx.$executeRaw`INSERT INTO "SaleLine" VALUES (${id},${id},'p1',${qty},${receipts})`;
    };
    await sale('before','a','a1','COMPLETED','2020-01-01T09:59:59.999Z',1000,1200);
@@ -92,10 +92,18 @@ export async function ticketSqlContract(db){
    await sale('foreign','b','a1','COMPLETED',when,99,99);
    await sale('draft','a','a1','DRAFT',when,99,99);
   });
-  let state=await snapshot();assert.equal(state.machineBalance,180);assert.equal(state.printedFaceValue,96);assert.equal(state.soldQuantity,20);assert.equal(state.receipts,24);assert.equal(state.historical[0].soldQuantity,1000);
+  let state=await snapshot();assert.equal(state.salesBalance,276);assert.equal(state.machineBalance,180);assert.equal(state.printedFaceValue,96);assert.equal(state.soldQuantity,20);assert.equal(state.receipts,24);assert.equal(state.historical[0].soldQuantity,1000);
+  // One product, different final checkout prices. Restore the fixture before testing returns.
+  for(const [qty,amount] of [[1,0.60],[1,6],[1,9],[3,18],[1,2.37]]){
+   await run(tx=>tx.$executeRaw`UPDATE "SaleLine" SET "quantity"=${qty},"lineTotal"=${amount} WHERE "saleId"='boundary'`);
+   const changed=await snapshot();
+   assert.equal(changed.salesBalance,(30000-Math.round(amount*100))/100);
+   assert.equal(changed.soldQuantity,qty);
+  }
+  await run(tx=>tx.$executeRaw`UPDATE "SaleLine" SET "quantity"=20,"lineTotal"=24 WHERE "saleId"='boundary'`);
   const athens=await run(async tx=>{await tx.$executeRawUnsafe("SET LOCAL TIME ZONE 'Europe/Athens'");return readTicketSnapshot(tx,scope)});assert.equal(athens.soldQuantity,20);assert.equal(athens.historical[0].soldQuantity,1000);
   await run(async tx=>{await tx.$executeRawUnsafe(`INSERT INTO "Sale" VALUES ('return','a','a1','COMPLETED','2020-01-02T10:00:00')`);await tx.$executeRawUnsafe(`INSERT INTO "SaleLine" VALUES ('return','return','p1',-2,-2.4)`)});
-  state=await snapshot();assert.equal(state.products[0].printedQuantity,80);assert.equal(state.refundQuantity,2);assert.equal(state.receipts,21.6);
+  state=await snapshot();assert.equal(state.products[0].printedQuantity,80);assert.equal(state.refundQuantity,2);assert.equal(state.receipts,21.6);assert.equal(state.salesBalance,278.4);
   await write(request(op('ADJUST',{productId:'p1',quantityDelta:2,machineDelta:0,occurredAt:when})));
   assert.equal((await snapshot()).products[0].printedQuantity,82);
   // A lower actual credit and different machine charge never use face/paid value.
@@ -123,4 +131,20 @@ test('production ticket SQL contract in isolated PostgreSQL',{skip:!process.env.
  assert.ok(['localhost','127.0.0.1','[::1]'].includes(url.hostname));assert.match(url.pathname,/_test$/);assert.equal(process.env.NODE_ENV,'test');
  const {PrismaClient}=await import('@prisma/client');const db=new PrismaClient();
  try{await ticketSqlContract(db)}finally{await db.$disconnect()}
+});
+
+test('POS balance includes opening paper once, ignores prints, respects reversals and net actual amounts',()=>{
+ const account={openingMachineCents:63920,products:[{productId:'p1',faceCents:120,quantity:1}]};
+ const print={id:'print',kind:'PRINT',machineDeltaCents:-240,productId:'p1',quantityDelta:2};
+ const sale={productId:'p1',soldQuantity:3,receipts:'3.60'};
+ const credit={id:'fund',kind:'ADJUST',machineDeltaCents:500};
+ const reverse={kind:'REVERSE',reversesEventId:'fund',machineDeltaCents:-500};
+ for(const events of [[],[print],[print,credit,reverse]]){
+  const result=ticketBalances(account,events,[sale]);
+  assert.equal(result.openingValue,640.4);assert.equal(result.salesBalance,636.8);
+  assert.deepEqual(result.salesWarnings,[]);
+ }
+ assert.equal(ticketBalances(account,[credit],[sale]).salesBalance,641.8);
+ assert.equal(ticketBalances(account,[],[{...sale,receipts:'6.60'}]).salesBalance,633.8);
+ assert.equal(ticketBalances(account,[print],[{...sale,receipts:'9.60'}]).salesBalance,630.8);
 });
