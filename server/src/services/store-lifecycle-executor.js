@@ -401,7 +401,7 @@ export function cashPaperVerificationPlan(plan,schema,source){
 
 // Extend the exact existing catalogue in one transaction. Existing guards and
 // store generations are preserved. The caller must commit before enabling uploads.
-export async function transitionPosCashPaperCatalogue(tx, target, createTables,{expectedSchema='public'}={}){
+export async function transitionPosCashPaperCatalogue(tx, target, createTables,{expectedSchema='public',verifyOnly=false}={}){
  const source=assertPosCashPaperLifecycleProfile(target);
  const oldPlan=planFor(source),newPlan=planFor(target);
  const catalogue=posCashPaperProductionCatalogue(source);
@@ -418,12 +418,21 @@ export async function transitionPosCashPaperCatalogue(tx, target, createTables,{
  const schema=await schemaFor(tx);
  if(schema!==expectedSchema)fail('POS cash paper transition requires the reviewed public schema.');
  await tx.$queryRawUnsafe("SELECT 1 AS locked FROM pg_advisory_xact_lock(hashtextextended('mws:monthly-snapshot-install-v1',0))");
- await tx.$executeRawUnsafe(`LOCK TABLE ${q(schema)}."StoreLifecycleFence", ${q(schema)}."StoreLifecycleExecution" IN EXCLUSIVE MODE NOWAIT`);
+ // Read-only startup needs stable enrollment, not exclusion of the ordinary
+ // FOR SHARE generation gate. Block writers and competing installers, and
+ // keep the execution table exclusive. Installation retains its original lock.
+ if(verifyOnly===true){
+  await tx.$executeRawUnsafe(`LOCK TABLE ${q(schema)}."StoreLifecycleFence" IN SHARE ROW EXCLUSIVE MODE NOWAIT`);
+  await tx.$executeRawUnsafe(`LOCK TABLE ${q(schema)}."StoreLifecycleExecution" IN EXCLUSIVE MODE NOWAIT`);
+ }else{
+  await tx.$executeRawUnsafe(`LOCK TABLE ${q(schema)}."StoreLifecycleFence", ${q(schema)}."StoreLifecycleExecution" IN EXCLUSIVE MODE NOWAIT`);
+ }
  const fences=await tx.$queryRawUnsafe(`SELECT "planHash","maintenance","retired","operationId" FROM ${q(schema)}."StoreLifecycleFence" LIMIT 1001`);
  const work=await tx.$queryRawUnsafe(`SELECT 1 FROM ${q(schema)}."StoreLifecycleExecution" WHERE "state" NOT IN ('COMPLETED','REOPENED','ABORTED') LIMIT 1`);
  if(work.length||fences.length>1000||fences.some(f=>f.maintenance||f.retired||f.operationId!==null))fail('POS cash paper transition requires idle store lifecycle controls.');
  const [tables]=await tx.$queryRawUnsafe(`SELECT to_regclass(format('%I.%I',$1,'CashPaperPosSubmission')) IS NOT NULL AS submission,to_regclass(format('%I.%I',$1,'CashPaperPosPhoto')) IS NOT NULL AS photo`,schema);
  if(tables.submission!==tables.photo)fail('POS cash paper catalogue is partially installed.');
+ if(verifyOnly===true&&!tables.submission)fail('POS cash paper schema must be installed before enabling photo uploads.');
  const expectedHash=tables.submission?newPlan.planHash:oldPlan.planHash;
  if(fences.some(f=>f.planHash!==expectedHash))fail('POS cash paper source enrollment differs.');
  if(tables.submission){
