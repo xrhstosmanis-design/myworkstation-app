@@ -87,7 +87,8 @@ export function createWorkstationOAuth({config, authority, now = Date.now, offli
       const checked = await authority.fromRequest(user);
       pending(input);
       return {displayName: checked.displayName, access: checked.platform ? 'SUPER_ADMIN_CENTRAL' : 'OWNER_NATIVE_RIGHTS', scope,
-        readOnly: true, synthetic: false, expiresInSeconds: 900};
+        readOnly: true, synthetic: false, expiresInSeconds: Math.max(0, Math.floor((Math.min(now() + 900000, checked.expiresAt) - now()) / 1000)),
+        expiresAt: Math.min(now() + 900000, checked.expiresAt)};
     },
     async consent(input, user, decision) {
       if (!['allow', 'deny'].includes(decision)) fail('invalid_request');

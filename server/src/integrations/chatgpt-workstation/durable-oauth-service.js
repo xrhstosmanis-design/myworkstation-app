@@ -44,7 +44,11 @@ export function createDurableWorkstationOAuth({config, authority, repository, se
     ...pending,
     requiredScopes: SCOPES,
     metadata: () => ({...pending.metadata(), grant_types_supported: ['authorization_code', 'refresh_token']}),
-    async context(input, user) {return {...await pending.context(input, user), expiresInSeconds: MONTH / 1000, renewable: true, boundedByNativeSession: true};},
+    async context(input, user) {
+      const context = await pending.context(input, user), checked = await authority.fromRequest(user);
+      const expiresAt = Math.min(now() + MONTH, checked.expiresAt);
+      return {...context, expiresAt, expiresInSeconds: Math.max(0, Math.floor((expiresAt - now()) / 1000)), renewable: true, boundedByNativeSession: true};
+    },
     async consent(input, user, decision) {
       sweep();
       const checked = await authority.fromRequest(user), epoch = await repository.actorEpoch(checked.user.id);

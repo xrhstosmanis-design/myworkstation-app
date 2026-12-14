@@ -43,6 +43,11 @@ test('renewable discovery and authorization explicitly require offline_access; t
   assert.throws(() => service.begin({...f.query, scope: RENEWABLE_SCOPE + ' mws:write'}), {code: 'invalid_request'});
   assert.throws(() => f.oauth.begin({...f.query, scope: RENEWABLE_SCOPE}), {code: 'invalid_request'});
 });
+test('delegated native JWT expiry still bounds access when its persisted session was extended', async () => {
+  const f = workstationFixture(); f.user.exp = Math.floor(f.now() / 1000) + 120;
+  const checked = await f.authority.fromRequest(f.request()); assert.equal(checked.expiresAt, f.user.exp * 1000);
+  f.advance(120001); await assert.rejects(f.authority.fromRequest(f.request()), {status: 401});
+});
 
 test('native PostgreSQL durable OAuth: restart, rotation/replay, native revocation, epoch disconnect and encrypted-only identity', {skip: !isolated()}, async t => {
   const {PrismaClient} = await import('@prisma/client'), admin = new PrismaClient();
@@ -60,6 +65,8 @@ test('native PostgreSQL durable OAuth: restart, rotation/replay, native revocati
     const authorization = async () => {
       const request = service.begin({...f.query, scope: RENEWABLE_SCOPE}), input = {requestId: request.requestId, csrf: request.csrf, cookie: request.cookie};
       const context = await service.context(input, f.request()); assert.equal(context.renewable, true);
+      assert.equal(context.expiresAt, Number(new Date(f.state.session.expiresAt)));
+      assert.equal(context.expiresInSeconds, Math.floor((Number(new Date(f.state.session.expiresAt)) - f.now()) / 1000));
       const {redirect} = await service.consent(input, f.request(), 'allow');
       return f.bodyFor(new URL(redirect).searchParams.get('code'));
     };
