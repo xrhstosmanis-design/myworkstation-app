@@ -1,5 +1,6 @@
 import {prisma} from "./prisma.js";
 import crypto from "node:crypto";
+import {JUMBO_LAB_STORE_ID,JUMBO_LAB_POS1_PATTERN} from "./services/jumbo-lab-video-command.js";
 
 export async function ensureVideoEventsSchema(){
   await prisma.$executeRawUnsafe(`CREATE TABLE IF NOT EXISTS "StoreVideoConnection" (
@@ -69,6 +70,11 @@ export async function ensureVideoEventsSchema(){
     IF TG_TABLE_NAME='StoreTransaction' THEN
       IF TG_OP='UPDATE' AND OLD."reversedAt" IS NULL AND NEW."reversedAt" IS NOT NULL THEN mapped_type:='REVERSAL';
       ELSIF TG_OP='INSERT' AND NEW."type"='SUPPLIER_PAYMENT' THEN mapped_type:='SUPPLIER_PAYMENT';
+      ELSIF TG_OP='INSERT' AND NEW."type"='POS_RETURN' AND NEW."storeId"='${JUMBO_LAB_STORE_ID}' AND EXISTS (
+        SELECT 1 FROM "CashShiftSession" shift
+        WHERE shift."id"=NEW."sessionId" AND shift."companyId"=NEW."companyId" AND shift."storeId"=NEW."storeId"
+          AND BTRIM(shift."terminalPos") ~* '${JUMBO_LAB_POS1_PATTERN}'
+      ) THEN mapped_type:='POS_RETURN';
       ELSIF TG_OP='INSERT' AND NEW."type"='PERCENTAGES' THEN mapped_type:='SUSPICIOUS_ACTION'; ELSE RETURN NEW; END IF;
       source_id:=NEW."id";event_time:=COALESCE(NEW."reversedAt",NEW."occurredAt",NOW());actor_id:=COALESCE(NEW."reversedBy",NEW."actorId");actor_name:=COALESCE(NEW."reversedByName",NEW."actorName");event_amount:=NEW."amount";
       SELECT COALESCE(s."terminalPos",'MAIN') INTO terminal_pos FROM "CashShiftSession" s WHERE s."id"=NEW."sessionId";terminal_pos:=COALESCE(terminal_pos,'BACKOFFICE');

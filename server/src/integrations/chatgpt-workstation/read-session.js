@@ -53,17 +53,21 @@ export async function createNativeReadSession(grant, {selection, allStores}, {db
   const scope = grant.platform ? platformSession.scope : await ownerAuthorize(req, {requiredModules: []});
   const required = new Set(); let access = null, personnel = false;
   const resolveAccess = () => grant.platform ? platformAccess(req, selected, allStores) : ownerAccess(req, allStores);
-  const verify = async () => {
-    signal.throwIfAborted();
-    if (grant.platform) await platformSession.verify();
+  const verify = async ({signal: verificationSignal = signal} = {}) => {
+    verificationSignal.throwIfAborted();
+    if (grant.platform) await platformSession.verify({signal: verificationSignal});
     else {
       const current = await ownerAuthorize(req, {requiredModules: [...required]});
       if (!same(current, scope)) deny('MWS_STORE_CONTEXT_CHANGED');
       if (personnel) {const result = await requirePersonnelPackage(req, scope.storeId, PERSONNEL_BASIC); if (result.store.companyId !== scope.companyId) deny();}
     }
     if (access && salesAccessKey(await resolveAccess()) !== salesAccessKey(access)) deny('MWS_STORE_CONTEXT_CHANGED');
+    verificationSignal.throwIfAborted();
   };
-  return {verify, async replay(reads) {
+  // The original timeout bounds the read, not the five-minute lifetime of its
+  // report. Every later export/download gets a new bounded rights check while
+  // retaining the original scope, module requirements and store-access snapshot.
+  return {verify: () => verify({signal: AbortSignal.timeout(60000)}), async replay(reads) {
     if (!Array.isArray(reads) || reads.length !== 1) deny('MWS_INVALID_READ', 422);
     const raw = reads[0];
     if (raw?.name === 'sales_totals') {
