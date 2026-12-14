@@ -50,7 +50,7 @@ export function createWorkstationReportCore({authorize, createSession, listStore
         if (name === 'mws_connection_status') return {synthetic: false, displayName: grant.displayName,
           actorRole: grant.platform ? 'SUPER_ADMIN' : 'OWNER', readOnly: true, financialWritesEnabled: false,
           registeredReads: definitions.map(d => d.name), permissionsRecheckedOnEveryCall: true,
-          remaining: ['native_mutations', 'uploads', 'partner_authorization'], expiresAt: grant.expiresAt};
+          remaining: ['native_mutations', 'uploads', 'partner_authorization', 'readonly_daily_cash_bridge', 'other_native_modules'], expiresAt: grant.expiresAt};
         const stores = await listStores(grant); await recheck(token, grant); return {synthetic: false, stores};
       }
       if (name === 'mws_export_report') {

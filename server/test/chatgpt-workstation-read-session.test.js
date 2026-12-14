@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {createNativeReadSession} from '../src/integrations/chatgpt-workstation/read-session.js';
+import {createNativeReadSession, realReadDefinitions} from '../src/integrations/chatgpt-workstation/read-session.js';
 
 function fixture() {
   let revoked = false, corrupt = null; const inputs = [];
@@ -45,4 +45,9 @@ test('Owner summaries preserve native company identity, module checks and explic
   enabled = false; const previous = reads;
   await assert.rejects(session.replay([{name: 'sales_totals', args: {from: '2026-11-01', to: '2026-12-14'}}]), {status: 403}); assert.equal(reads, previous);
   await assert.rejects(createNativeReadSession(f.grant, {selection: {companyId: 'foreign', storeId: 's1'}, allStores: false}, dependencies), {status: 403});
+});
+test('legacy cash GET with schema initializer is not advertised or reached by the read-only adapter', async () => {
+  assert.ok(!realReadDefinitions.some(t => t.name === 'cash_details'));
+  const f = fixture(), session = await createNativeReadSession(f.grant, {selection: null, allStores: true}, f.dependencies);
+  await assert.rejects(session.replay([{name: 'cash_details', args: {date: null}}]), {code: 'MWS_READONLY_CASH_SOURCE_REQUIRED'});
 });

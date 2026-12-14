@@ -3,10 +3,8 @@ import {authorizePlatformAssistant, createPlatformAssistantSession} from '../../
 import {authorizeOwnerAssistant} from '../../services/owner-assistant-access.js';
 import {authorizePlatformSalesStores, authorizeOwnerSalesStores, salesAccessKey} from '../../services/assistant-sales-access.js';
 import {salesStoresTool, readAssistantSalesStores} from '../../services/assistant-sales-stores.js';
-import {cashTool} from '../../services/assistant-cash-tools.js';
 import {assistantProductTools, readCanonicalOwnerSales} from '../../services/owner-sales-tools.js';
 import {readCanonicalOwnerStock} from '../../services/owner-stock-tools.js';
-import {readCanonicalOwnerCash} from './native-owner-cash.js';
 import {reviewedCashTool, readAssistantReviewedCash} from '../../services/assistant-reviewed-cash.js';
 import {consumptionTool, readAssistantConsumption} from '../../services/assistant-consumption.js';
 import {businessTool, businessModule, readAssistantBusiness} from '../../services/assistant-business-reports.js';
@@ -19,7 +17,7 @@ import {deny} from './errors.js';
 
 const totalsTool = {name: 'sales_totals', description: 'Πραγματικά σύνολα πωλήσεων ανά εξουσιοδοτημένο κατάστημα για συμπεριλαμβανόμενες ημερομηνίες Ελλάδας. Χρησιμοποίησέ το για γενικό αίτημα πωλήσεων χωρίς είδος. Διαβάζει την κανονική Ανάλυση Πωλήσεων με επιστροφές/ακυρώσεις και δηλώνει τη σημερινή περίοδο ως ανολοκλήρωτη.',
   parameters: {type: 'object', additionalProperties: false, properties: {from: {type: 'string'}, to: {type: 'string'}}, required: ['from', 'to']}};
-export const realReadDefinitions = [totalsTool, {...cashTool, description: 'Διαβάζει τον κανονικό έλεγχο κλεισμένων βαρδιών στο ρητό εξουσιοδοτημένο εύρος. Κεντρική αναφορά όλων επιτρέπεται μόνο σε Super Admin, ο Ιδιοκτήτης επιλέγει συγκεκριμένο κατάστημα. Δεν περιλαμβάνει ανοικτές βάρδιες και δεν αλλάζει στοιχεία.'}, reviewedCashTool, ...assistantProductTools,
+export const realReadDefinitions = [totalsTool, reviewedCashTool, ...assistantProductTools,
   {...salesStoresTool, parameters: {...salesStoresTool.parameters, properties: {...salesStoresTool.parameters.properties,
     mode: {type: 'string', enum: ['names', 'family', 'category', 'offers', 'all']}}}}, consumptionTool, businessTool];
 const same = (a, b) => a.companyId === b.companyId && a.storeId === b.storeId;
@@ -96,6 +94,9 @@ export async function createNativeReadSession(grant, {selection, allStores}, {db
         complete: unavailable.length === 0, truncated: false, reversalAware: true, nonFiscal: true, result: rows.length ? 'matched' : 'no_sales'}];
     }
     const read = parseAssistantSourceRead(raw);
+    // The legacy daily-cash GET route executes lazy schema initializers. This
+    // read-only connector must not invoke it, even through an injected catalog.
+    if (read.name === 'cash_details') deny('MWS_READONLY_CASH_SOURCE_REQUIRED', 403);
     if (platformSession) return platformSession.replay([read]);
     if (allStores && read.name !== 'sales_by_store') deny('MWS_SELECTED_STORE_REQUIRED', 422);
     const evidence = [];
@@ -104,7 +105,6 @@ export async function createNativeReadSession(grant, {selection, allStores}, {db
       evidence.push(await readAssistantSalesStores(read.args, access, {readReport: readSales, verify, signal}));
     } else {
       let result;
-      if (read.name === 'cash_details') {required.add('CASH_CONTROL'); await verify(); result = await readCanonicalOwnerCash(req, read.args.date, scope, {signal});}
       if (read.name === 'sales_by_product') {required.add('INVENTORY'); await verify(); result = await readCanonicalOwnerSales(req, read.args, scope, {signal});}
       if (read.name === 'stock_by_product') {required.add('INVENTORY'); await verify(); result = await readCanonicalOwnerStock(req, read.args, scope, {signal});}
       if (read.name === 'consumption_details') {required.add('INVENTORY'); await verify(); result = await readAssistantConsumption(read.args, scope, {signal});}
