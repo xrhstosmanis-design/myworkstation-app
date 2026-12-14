@@ -1,3 +1,4 @@
+import {z} from 'zod';
 import {posCashPapersEnabled} from '../services/cash-paper-pos-submission.js';
 import {walletActivityFromRequest} from '../services/ai-wallet-activity.js';
 import {Router} from 'express';
@@ -33,16 +34,16 @@ export async function authorizeCashPaper(db,user,storeId,{pos=false}={}){
   return {scope:{companyId:store.companyId,storeId:store.id},actor};
 }
 const errorResponse=(res,error)=>{
-  const allowed=new Set(['CASH_PAPER_ACCESS_DENIED','CASH_PAPER_NOT_FOUND','CASH_PAPER_UNSUPPORTED','CASH_PAPER_SOURCE_CHANGED','CASH_PAPER_PROVIDER_UNAVAILABLE','CASH_PAPER_BUSY','CASH_PAPER_REREAD_UNAVAILABLE','STORE_LIFECYCLE_STALE_GENERATION','STORE_LIFECYCLE_MAINTENANCE']);
+  const allowed=new Set(['CASH_PAPER_RETRY_UNAVAILABLE','CASH_PAPER_ACCESS_DENIED','CASH_PAPER_NOT_FOUND','CASH_PAPER_UNSUPPORTED','CASH_PAPER_SOURCE_CHANGED','CASH_PAPER_PROVIDER_UNAVAILABLE','CASH_PAPER_BUSY','CASH_PAPER_REREAD_UNAVAILABLE','STORE_LIFECYCLE_STALE_GENERATION','STORE_LIFECYCLE_MAINTENANCE']);
   const code=allowed.has(error?.code)?error.code:'CASH_PAPER_UNAVAILABLE';
-  const messages={CASH_PAPER_ACCESS_DENIED:'Δεν υπάρχει πρόσβαση στην ανάγνωση χειρόγραφων.',CASH_PAPER_NOT_FOUND:'Δεν βρέθηκε το κατάστημα ή το συνημμένο.',CASH_PAPER_UNSUPPORTED:'Το συνημμένο δεν μπορεί να διαβαστεί με ασφάλεια.',CASH_PAPER_SOURCE_CHANGED:'Το συνημμένο άλλαξε. Ανανέωσε τα στοιχεία.',CASH_PAPER_PROVIDER_UNAVAILABLE:'Η ανάγνωση δεν είναι διαθέσιμη αυτή τη στιγμή.',CASH_PAPER_BUSY:'Εκτελούνται ήδη αναγνώσεις. Δοκίμασε ξανά αργότερα.',CASH_PAPER_REREAD_UNAVAILABLE:'Η νέα ανάγνωση διατίθεται για συνημμένα με ολοκληρωμένη πρώτη ανάγνωση.',STORE_LIFECYCLE_STALE_GENERATION:'Η κατάσταση καταστήματος άλλαξε. Ανανέωσε τα στοιχεία.',STORE_LIFECYCLE_MAINTENANCE:'Το κατάστημα βρίσκεται σε συντήρηση.'};
+  const messages={CASH_PAPER_RETRY_UNAVAILABLE:'Η επανάληψη δεν είναι διαθέσιμη. Ανανέωσε την προβολή.',CASH_PAPER_ACCESS_DENIED:'Δεν υπάρχει πρόσβαση στην ανάγνωση χειρόγραφων.',CASH_PAPER_NOT_FOUND:'Δεν βρέθηκε το κατάστημα ή το συνημμένο.',CASH_PAPER_UNSUPPORTED:'Το συνημμένο δεν μπορεί να διαβαστεί με ασφάλεια.',CASH_PAPER_SOURCE_CHANGED:'Το συνημμένο άλλαξε. Ανανέωσε τα στοιχεία.',CASH_PAPER_PROVIDER_UNAVAILABLE:'Η ανάγνωση δεν είναι διαθέσιμη αυτή τη στιγμή.',CASH_PAPER_BUSY:'Εκτελούνται ήδη αναγνώσεις. Δοκίμασε ξανά αργότερα.',CASH_PAPER_REREAD_UNAVAILABLE:'Η νέα ανάγνωση διατίθεται για συνημμένα με ολοκληρωμένη πρώτη ανάγνωση.',STORE_LIFECYCLE_STALE_GENERATION:'Η κατάσταση καταστήματος άλλαξε. Ανανέωσε τα στοιχεία.',STORE_LIFECYCLE_MAINTENANCE:'Το κατάστημα βρίσκεται σε συντήρηση.'};
   const status=Number.isInteger(error?.status)&&error.status>=400&&error.status<=503?error.status:503;
   res.status(status).json({error:messages[code]||'Δεν ολοκληρώθηκε η ανάγνωση. Το αίτημα χρειάζεται έλεγχο πριν επαναληφθεί.',code});
 };
-export function createPosCashPaperView({db,repository=createCashPaperRepository(db),authorize=authorizeCashPaper}){
+export function createPosCashPaperView({db,provider,repository=createCashPaperRepository(db),authorize=authorizeCashPaper}){
   return async(req,res)=>{try{
     if(!posCashPapersEnabled(req.params.storeId))throw paperError('CASH_PAPER_NOT_FOUND',404);
-    const {scope}=await authorize(db,req.user,req.params.storeId,{pos:true});scope.generation=await repository.generation(scope);
+    const {scope,actor}=await authorize(db,req.user,req.params.storeId,{pos:true});scope.generation=await repository.generation(scope);
     res.setHeader('Cache-Control','private, no-store');
     const cashDay=req.query.cashDay;
     if(cashDay===undefined)return res.json({available:true,storeId:scope.storeId});
@@ -53,7 +54,12 @@ export function createPosCashPaperView({db,repository=createCashPaperRepository(
     const submission=await readPosCashPaperSubmission(db,scope,cashDay);
     const photos=await Promise.all((submission?.photos??[]).map(async photo=>{
       const source=await repository.source(scope,photo.messageId,photo.checksum);
-      return {...photo,data:source.bytes.toString('base64'),reading:await repository.get(scope,photo.checksum)};
+      const reading=await repository.get(scope,photo.checksum);
+      let retry=null;
+      if(provider&&reading.reason==='READING_UNCERTAIN'&&!reading.retryUsed){
+        retry=await repository.retryInfo(scope,actor,photo.messageId,photo.checksum,provider.retryModel?.()).catch(()=>null);
+      }
+      return {...photo,data:source.bytes.toString('base64'),reading,...(retry?{retry}:{})};
     }));
     await authorize(db,req.user,req.params.storeId,{pos:true});
     if(await repository.generation(scope)!==scope.generation)throw paperError('STORE_LIFECYCLE_STALE_GENERATION');
@@ -72,7 +78,7 @@ export function createCashPaperRouter({db=prisma,provider=createCashPaperProvide
     if(await repository.generation(scope)!==scope.generation)throw paperError('STORE_LIFECYCLE_STALE_GENERATION');
     res.setHeader('Cache-Control','private, no-store');res.json(result);
   }catch(error){errorResponse(res,error);}});
-  router.get('/stores/:storeId/pos-submission',createPosCashPaperView({db,repository,authorize}));
+  router.get('/stores/:storeId/pos-submission',createPosCashPaperView({db,provider,repository,authorize}));
   router.get('/stores/:storeId',async(req,res)=>{try{
     const {scope}=await authorize(db,req.user,req.params.storeId);scope.generation=await repository.generation(scope);
     const discovery=await readCashChatEvidence(db,scope);
@@ -82,17 +88,19 @@ export function createCashPaperRouter({db=prisma,provider=createCashPaperProvide
     if(await repository.generation(scope)!==scope.generation)throw paperError('STORE_LIFECYCLE_STALE_GENERATION');
     res.setHeader('Cache-Control','private, no-store');res.json({...discovery,sources,storeId:scope.storeId,generation:scope.generation});
   }catch(error){errorResponse(res,error);}});
+  const retryRequest=paperRequest.extend({confirmCharge:z.literal(true),messageId:z.string().startsWith('pos-cash-paper:').max(180)});
   const readAttachment=reread=>async(req,res)=>{try{
-    const parsed=paperRequest.safeParse(req.body);if(!parsed.success)return res.status(400).json({error:'Μη έγκυρα στοιχεία συνημμένου.',code:'CASH_PAPER_INVALID_REQUEST'});
+    const parsed=(reread==='retry'?retryRequest:paperRequest).safeParse(req.body);if(!parsed.success)return res.status(400).json({error:'Μη έγκυρα στοιχεία συνημμένου.',code:'CASH_PAPER_INVALID_REQUEST'});
     const options={pos:parsed.data.messageId.startsWith('pos-cash-paper:')};
     const {scope,actor}=await authorize(db,req.user,req.params.storeId,options);scope.generation=parsed.data.generation;scope.activity=walletActivityFromRequest({...req,user:{...req.user,companyId:scope.companyId}},{storeId:scope.storeId,purpose:'CASH_PAPER_READING'});
-    const result=await (reread?reader.reread(scope,actor,parsed.data):reader.read(scope,actor,parsed.data));
+    const result=await (reread==='retry'?reader.retry(scope,actor,parsed.data):reread?reader.reread(scope,actor,parsed.data):reader.read(scope,actor,parsed.data));
     await authorize(db,req.user,req.params.storeId,options);
     if(await repository.generation(scope)!==scope.generation)throw paperError('STORE_LIFECYCLE_STALE_GENERATION');
     res.setHeader('Cache-Control','private, no-store');res.json({...result,storeId:scope.storeId,checksum:parsed.data.checksum,generation:scope.generation});
   }catch(error){errorResponse(res,error);}};
   router.post('/stores/:storeId/read',readAttachment(false));
   router.post('/stores/:storeId/reread',readAttachment(true));
+  router.post('/stores/:storeId/retry',readAttachment('retry'));
   return router;
 }
 export default createCashPaperRouter();
