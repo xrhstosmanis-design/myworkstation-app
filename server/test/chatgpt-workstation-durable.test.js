@@ -32,9 +32,10 @@ test('dedicated encryption authenticates payload and external restore epoch; no 
   assert.throws(() => crypt.open(sealed.slice(0, -3) + 'abc'), {status: 401});
   assert.throws(() => crypt.seal({oversized: 'x'.repeat(32769)}), {status: 400});
 });
-test('durable candidate stays disconnected from runtime and proposed SQL never alters native data', () => {
+test('durable runtime remains explicitly opt-in and proposed SQL never alters native data', () => {
   const runtime = readFileSync(new URL('../src/integrations/chatgpt-workstation/runtime.js', import.meta.url), 'utf8');
-  assert.doesNotMatch(runtime, /durable-oauth|delegation-repository|chatgpt-delegation/);
+  assert.match(runtime, /CHATGPT_WORKSTATION_DURABLE_ENABLED === 'true'/);
+  assert.doesNotMatch(runtime, /executeRaw|CREATE TABLE|chatgpt-delegation.proposed/);
   const sql = readFileSync(new URL('../prisma/chatgpt-delegation.proposed.sql', import.meta.url), 'utf8');
   assert.doesNotMatch(sql, /\b(?:ALTER|DROP|UPDATE|DELETE|TRUNCATE)\s+(?:TABLE|FROM|"User|"Store)/i);
   const input = {requestId: 'fixture-request', csrf: 'fixture-csrf', nonce: 'fixture-nonce'};
@@ -43,7 +44,7 @@ test('durable candidate stays disconnected from runtime and proposed SQL never a
 });
 test('renewable discovery and authorization explicitly require offline_access; the prototype refuses a silent scope expansion', async () => {
   const f = workstationFixture(), crypt = cryptoFixture();
-  const service = createDurableWorkstationOAuth({config: f.config, authority: f.authority, repository: {saveRequest: async () => {}}, ...crypt, now: f.now});
+  const service = createDurableWorkstationOAuth({config: f.config, authority: f.authority, repository: {saveRequest: async () => {}, cleanup: async () => {}}, ...crypt, now: f.now});
   assert.deepEqual(service.metadata().scopes_supported, ['mws:read', 'offline_access']);
   assert.deepEqual(service.protectedMetadata().scopes_supported, ['mws:read', 'offline_access']);
   await assert.rejects(service.begin(f.query), {code: 'invalid_request'});

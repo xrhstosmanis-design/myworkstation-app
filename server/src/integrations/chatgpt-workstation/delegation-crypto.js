@@ -1,4 +1,5 @@
 import {createCipheriv, createDecipheriv, randomBytes} from 'node:crypto';
+import {readActivation} from '../../services/automatic-report-activation.js';
 import {deny} from './errors.js';
 
 // A dedicated key and restore epoch must come from outside database backups.
@@ -30,4 +31,13 @@ export function createDelegationCrypto({key, restoreEpoch}) {
       } catch {deny('invalid_token', 401);}
     },
   };
+}
+
+// Reuse the supported restore command's existing external control. It rotates
+// before any restore process, again afterward, and requires zero live instances.
+// This does not enable automatic reports or alter their activation settings.
+export function delegationCryptoFromEnvironment(env) {
+  const control = readActivation(env);
+  if (!control.valid) throw Error('Verified external restore control required');
+  return createDelegationCrypto({key: env.CHATGPT_WORKSTATION_DELEGATION_KEY, restoreEpoch: control.epoch});
 }

@@ -12,11 +12,12 @@ const MONTH = 30 * 86400000;
 const SCOPES = [WORKSTATION_SCOPE, 'offline_access'];
 const SCOPE = SCOPES.join(' ');
 
-// Candidate backend only: intentionally NOT wired into runtime until schema,
-// lifecycle/backup review and real reconnect acceptance have been completed.
+// Explicit default-OFF runtime selection requires dedicated crypto and the
+// supported external restore control. No schema provisioning occurs here.
 export function createDurableWorkstationOAuth({config, authority, repository, seal, open, now = Date.now}) {
   if (typeof seal !== 'function' || typeof open !== 'function' || !repository) throw Error('Encrypted delegation storage required');
   const pending = createWorkstationOAuth({config, authority, now, offlineAccess: true});
+  let nextCleanup = 0;
   const binding = JSON.stringify([config.issuer, config.clientId, config.resource, SCOPE]);
   const request = async (input, consume = false) => {
     if (!input || ['requestId', 'csrf', 'cookie'].some(key => typeof input[key] !== 'string' || !/^[A-Za-z0-9_-]{43}$/.test(input[key]))) deny('invalid_request', 400);
@@ -58,6 +59,10 @@ export function createDurableWorkstationOAuth({config, authority, repository, se
     metadata: () => ({...pending.metadata(), grant_types_supported: ['authorization_code', 'refresh_token']}),
     async begin(query) {
       validateWorkstationAuthorization(query, config, SCOPES);
+      if (now() >= nextCleanup) {
+        nextCleanup = now() + 60000;
+        await repository.cleanup(binding);
+      }
       const requestId = random(), csrf = random(), cookie = random();
       const payloadEnc = await seal({requestId, binding, state: query.state, challenge: query.code_challenge});
       await repository.saveRequest({id: requestId, binding, csrfHash: hash(csrf), cookieHash: hash(cookie), payloadEnc, expiresAt: now() + 300000});
