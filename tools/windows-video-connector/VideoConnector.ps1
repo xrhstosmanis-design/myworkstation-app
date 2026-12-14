@@ -128,7 +128,7 @@ function Get-JumboBufferSegments {
           $Command.cameraKey -cne $script:Config.labRtspSnapshot.cameraKey -or !$Command.videoEventId){
         throw "LAB_RTSP_CAMERA_NOT_APPROVED"
       }
-      if(!$Command.payload.eventAt -or ([DateTimeOffset]::UtcNow - [DateTimeOffset]::Parse($Command.payload.eventAt)).TotalSeconds -ge 5){throw "LAB_RTSP_EVENT_EXPIRED"}
+      if(!$Command.payload.eventAt -or ($Command.payload.bufferedClip -ne $true -and ([DateTimeOffset]::UtcNow - [DateTimeOffset]::Parse($Command.payload.eventAt)).TotalSeconds -ge 5)){throw "LAB_RTSP_EVENT_EXPIRED"}
       $path=Join-Path $TempPath (([Guid]::NewGuid().ToString("N"))+".mp4")
       if($Command.payload.bufferedClip -eq $true){
         try{
@@ -240,6 +240,7 @@ New-Item -ItemType Directory -Path $TempPath -Force|Out-Null
 $deviceName=if($script:JumboMode){"Jumbo LAB Connector - "+$env:COMPUTERNAME}else{"KAT Video Connector - "+$env:COMPUTERNAME}
 $cameraKeys=@(if($script:JumboMode){$script:Config.labRtspSnapshot.cameraKey})
 try{Invoke-Backend "/api/cloud/v1/device/video/register" @{version=$Version;protocol=$script:Config.protocol;deviceName=$deviceName;cameraKeys=$cameraKeys;capabilities=@{health=$true;time=(!$script:JumboMode);snapshot=$true;clip=$true}}|Out-Null}catch{Write-SafeLog ("REGISTER deferred: "+$_.Exception.Message)}
+$bufferedCommands=New-Object "System.Collections.Generic.Queue[object]"
 try{
 do{
   $state=$null
@@ -266,7 +267,14 @@ do{
     }
   }
   if($null -ne $state){$heartbeatBody.latencyMs=$state.latencyMs;$heartbeatBody.nvrTime=$state.nvrTime;$heartbeatBody.systemTime=$state.systemTime;$heartbeatBody.deviceInfo=$state.deviceInfo}
-  try{$heartbeat=Invoke-Backend "/api/cloud/v1/device/video/heartbeat" $heartbeatBody;foreach($command in @($heartbeat.commands)){Invoke-Command $command};Write-SafeLog ("HEARTBEAT OK nvrOnline={0} commands={1}" -f ($null -ne $state),@($heartbeat.commands).Count)}catch{Write-SafeLog ("HEARTBEAT failed: "+$_.Exception.Message)}
+  try{$heartbeat=Invoke-Backend "/api/cloud/v1/device/video/heartbeat" $heartbeatBody;foreach($command in @($heartbeat.commands)){if($script:JumboMode -and $command.payload.bufferedClip -eq $true){$bufferedCommands.Enqueue($command)}else{Invoke-Command $command}};Write-SafeLog ("HEARTBEAT OK nvrOnline={0} commands={1}" -f ($null -ne $state),@($heartbeat.commands).Count)}catch{Write-SafeLog ("HEARTBEAT failed: "+$_.Exception.Message)}
+  if($bufferedCommands.Count){
+    $nextCommand=$bufferedCommands.Peek()
+    $eventAt=[DateTimeOffset]::Parse($nextCommand.payload.eventAt)
+    if([DateTimeOffset]::UtcNow -ge $eventAt.AddSeconds(22)){
+      Invoke-Command ($bufferedCommands.Dequeue())
+    }
+  }
   if(!$Once){Start-Sleep -Seconds $(if($script:JumboMode){1}else{30})}
 }while(!$Once)
 }finally{
