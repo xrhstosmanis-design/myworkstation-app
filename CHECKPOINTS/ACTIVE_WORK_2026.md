@@ -1,3 +1,9 @@
+## 14/12/2026 09:33 · /root · fix/cash-paper-jumbo-startup-20261214
+
+Εκκίνηση φωτογραφιών ταμείου με την εγκατεστημένη έκδοση Jumbo. Η 6452dd2 απέτυχε στο VERIFY και παρέμεινε ενεργή η be7db5ce. Τα τρία video_event χρησιμοποιούν την ίδια ακριβώς συνάρτηση στην παραγωγή (SHA-256 e0d34157…04cf3). Επαληθεύτηκε με σύγκριση του SQL πριν και μετά τη στοχευμένη αλλαγή POS_RETURN του LAB. Η εργασία περιορίζεται στην επαλήθευση ήδη εγκατεστημένου καταλόγου αναφορών. Καμία αλλαγή στη βάση, τα δικαιώματα, την εγγραφή συμβάντος ή τη διαδικασία επαναφοράς. LAB NOT TESTED.
+
+[Έλεγχος εκκίνησης](CHANGES/2026-12-14-cash-paper-jumbo-startup.md)
+
 ## 14/12/2026 — CHATGPT-MWS-REAL-01 · source #4681 MERGED / guarded release and real consent PENDING · ASSIGNED /root
 
 Current release status — BLOCKED upstream startup compatibility: #4688 remote bcd275bc fullCI49233707739 ALL FIVE SUCCESS, but source-only and deliberately DRAFT/UNMERGED. Healthy be7db5ce remains active after peer6452dd2 failed startup VERIFY on changed reviewed video guard. Read-only DB/static source proof matches three video triggers to exact be7 bodye0d34157…04cf3 versus reviewed prior2d7f0f4f…6402fb. The responsible photo page owns #4690; its fullCI49236419489 FAILED eleven company/backup source-package checks for changed executor hash. No unchanged retry/hash weakening/backup/schema/financial action or takeover of retained lifecycle work. Local36c187a combines main07664f1/be7/unchanged eb97 and83/0/0 focused tests, but LOCAL ONLY, NOT PUSHED/fullCI/deployed. Await corrected fully-green dependency, then retained owner /root updates #4688, exact fullCI/main/normal guarded release and explicit real-data consent. Actual sales/ΑΛΦΑ330/files/full module still OPEN. Checkpoint CHECKPOINTS/CHANGES/2026-12-14-chatgpt-startup-blocker.md.
