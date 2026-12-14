@@ -1,3 +1,9 @@
+## 14/12/2026 17:38 · Νο 7 · /root · fix/cash-pos-retry-reviewed-404-20261214
+
+Χειροκίνητη επανάληψη για αποτυχία 404 φωτογραφίας ταμείου POS. Κατάσταση παραγωγής: δύο εκκρεμείς δεσμεύσεις REVIEW. Η προηγούμενη καταχώριση και η προστασία από αυτόματη επανάληψη παραμένουν. Χωρίς αλλαγή οικονομικών δεδομένων ή ρυθμίσεων παραγωγής. LAB NOT TESTED.
+
+[Έλεγχος επανάληψης](CHANGES/2026-12-14-cash-pos-reviewed-retry.md)
+
 ## 14/12/2026 — CHATGPT-MWS-REAL-01 · Owner entry INSTALLED / actual Owner authentication PENDING · ASSIGNED /root
 
 Exact source #4700 head5c109a9c4b1e81f018123af92c143d0dd0c537e1/fullCI49286007663 and main5445d9332afedda5a5b0800c7e6f1ad627757c2f/fullCI49289185720 all-five SUCCESS, each7990server PASS/0FAIL/5optionalSKIP and13HTTP E2E PASS/0FAIL/0SKIP. Normal guarded release49292191130 SUCCESS, Renderdep-dcfuhhg473hc73dueku0 LIVE finished2026-12-14T13:08:07Z. Independent public health returned200/oktrue/exact5445d933. Explicit additional actor setting saved without manual deployment before this release; primary retained. No native role/grant/module/license change or other Owner browser logout. Documentation #4703 merged75f582dd with shared records/guide/central PDFs; documentation-only follow-on release did not trigger a second service deployment.
