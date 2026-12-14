@@ -108,12 +108,20 @@ router.post("/commands/:commandId/chunks",async(req,res,next)=>{
     const commands=await prisma.$queryRaw`SELECT c."id",c."videoEventId",c."commandType",c."cameraKey",c."payload",d."cloudDeviceId" FROM "VideoConnectorCommand" c LEFT JOIN "ConnectorDevice" d ON d."id"=c."connectorDeviceId" WHERE c."id"=${req.params.commandId} AND c."companyId"=${req.device.companyId} AND c."storeId"=${req.device.storeId} AND c."status"='CLAIMED' LIMIT 1`,command=commands[0];
     if(!command)return res.status(404).json({error:"Δεν βρέθηκε ενεργή εντολή."});
     const jumbo=command.payload?.jumboLabStoreId!==undefined;
-    if(jumbo&&(command.payload.jumboLabStoreId!==req.device.storeId||
-      command.cloudDeviceId!==req.device.id||!command.cameraKey||command.cameraKey!==jumboCameraKey(req.device.storeId)||
-      body.cameraKey!==command.cameraKey||body.kind!=="SNAPSHOT"||body.mimeType!=="image/jpeg"||
-      body.chunkIndex!==0||!body.final||bytes.length>JUMBO_SNAPSHOT_MAX_BYTES||
-      bytes[0]!==0xff||bytes[1]!==0xd8||bytes.at(-2)!==0xff||bytes.at(-1)!==0xd9))
-      return res.status(400).json({error:"Μη έγκυρο δοκιμαστικό στιγμιότυπο Jumbo."});
+    if(jumbo){
+      const sameDeviceAndCamera=command.payload.jumboLabStoreId===req.device.storeId&&
+        command.cloudDeviceId===req.device.id&&command.cameraKey===jumboCameraKey(req.device.storeId)&&
+        Boolean(command.cameraKey)&&body.cameraKey===command.cameraKey;
+      const validSnapshot=command.commandType==="SNAPSHOT"&&body.kind==="SNAPSHOT"&&body.mimeType==="image/jpeg"&&
+        body.chunkIndex===0&&body.final&&bytes.length<=JUMBO_SNAPSHOT_MAX_BYTES&&
+        bytes[0]===0xff&&bytes[1]===0xd8&&bytes.at(-2)===0xff&&bytes.at(-1)===0xd9;
+      const validEventClip=command.commandType==="CLIP"&&Boolean(command.videoEventId)&&
+        process.env.MWS_JUMBO_LAB_EVENT_CLIP==="1"&&body.kind==="CLIP"&&body.mimeType==="video/mp4"&&
+        (body.chunkIndex!==0||bytes.subarray(4,8).toString("ascii")==="ftyp")&&
+        (!body.final||Boolean(body.totalBytes&&body.sha256));
+      if(!sameDeviceAndCamera||!(validSnapshot||validEventClip))
+        return res.status(400).json({error:"Μη έγκυρο αρχείο Jumbo για την εντολή."});
+    }
     const expected=command.commandType==="SNAPSHOT"?"SNAPSHOT":"CLIP";if(body.kind!==expected)return res.status(400).json({error:"Ο τύπος αρχείου δεν ταιριάζει με την εντολή."});
     const artifacts=await prisma.$queryRaw`INSERT INTO "VideoMediaArtifact" ("id","companyId","storeId","commandId","videoEventId","cameraKey","kind","mimeType","filename","expiresAt") VALUES (${crypto.randomUUID()},${req.device.companyId},${req.device.storeId},${command.id},${command.videoEventId||null},${body.cameraKey||null},${body.kind},${body.mimeType},${body.filename},NOW()+(CASE WHEN ${jumbo} THEN INTERVAL '5 minutes' ELSE INTERVAL '24 hours' END)) ON CONFLICT ("commandId") DO UPDATE SET "mimeType"=EXCLUDED."mimeType","filename"=EXCLUDED."filename" RETURNING "id"`,artifactId=artifacts[0].id;
     await prisma.$executeRaw`INSERT INTO "VideoMediaArtifactChunk" ("artifactId","chunkIndex","bytes") VALUES (${artifactId},${body.chunkIndex},${bytes}) ON CONFLICT ("artifactId","chunkIndex") DO UPDATE SET "bytes"=EXCLUDED."bytes"`;

@@ -2435,3 +2435,7 @@ Capture the LAB POS 1 return at transaction creation for playback from the same 
 Δοκιμή Chromium για το #4684, μόνο με συνθετικά στοιχεία. CI #4684 PASS. LAB NOT TESTED. Προστατεύονται η αρχική εικόνα, η επιλογή ημέρας και τα δικαιώματα. Καμία αλλαγή σε παραγωγή, ανάγνωση ή χρεώσεις.
 
 [Έλεγχος προβολής](CHANGES/2026-12-14-no7-browser-4684.md)
+
+### 14/12/2026 · Jumbo LAB clip upload · #4702
+
+Accept event-linked MP4 uploads for Jumbo in LAB. CI and playback verification pending. [Checkpoint](CHANGES/2026-12-14-jumbo-lab-clip-upload.md).
