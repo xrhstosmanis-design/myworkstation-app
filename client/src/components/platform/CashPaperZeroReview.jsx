@@ -23,7 +23,7 @@ export default function CashPaperZeroReview({companyId,entries,busy,api,path,onR
     <p>Το σφάλμα 404 από μόνο του δεν αποδεικνύει μηδενικό κόστος. Έλεγξε τη χρήση και τη χρέωση στον πάροχο.</p>
     {pending.map(entry=><p key={entry.id}>
       <button type="button" disabled={busy||loading} onClick={()=>inspect(entry)}>Έλεγχος κίνησης</button>{' '}
-      {entry.storeName} · {new Date(entry.createdAt).toLocaleString('el-GR',{timeZone:'Europe/Athens'})} · {walletMoney(entry.reservedMicros)}
+      {entry.storeName} · {new Date(entry.createdAt).toLocaleString('el-GR',{timeZone:'Europe/Athens',hourCycle:'h23'})} · {walletMoney(entry.reservedMicros)}
     </p>)}
     {error&&<p role="alert">{error}</p>}
     {preview&&<fieldset disabled={busy||loading}>
