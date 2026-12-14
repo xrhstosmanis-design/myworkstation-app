@@ -4,7 +4,7 @@ import {createHash} from 'node:crypto';
 import {projectPosCashPaperPriceCheckerCatalogue,reviewedPosCashPaperPurchaseOrderLineColumns} from '../src/services/pos-cash-paper-price-checker-compatibility.js';
 import {selectedStoreLifecycleManifest} from '../src/services/store-lifecycle-manifest.js';
 import {createLifecycleCatalogueReadiness,createLifecycleExecutionCore,transitionPosCashPaperCatalogue} from '../src/services/store-lifecycle-executor.js';
-import {createPosCashPaperCompatibilityFixture,installPriceCheckerFixtureTables,isolatedPosCashPaperDatabase,posCashPaperProfile,priceCheckerNames} from './helpers/pos-cash-paper-compatibility-fixture.js';
+import {createPosCashPaperCompatibilityFixture,installPriceCheckerFixtureTables,isolatedPosCashPaperDatabase,posCashPaperProfile,priceCheckerNames,verifyCurrentCashPaperStartup} from './helpers/pos-cash-paper-compatibility-fixture.js';
 
 const wasm=process.env.POS_CASH_PAPER_COMPATIBILITY_PGLITE_MODULE;
 const denied={code:'POS_CASH_PAPER_PRICE_CHECKER_CATALOGUE_CHANGED'};
@@ -87,7 +87,7 @@ test('native installed startup validates purchase order measure fields without w
  await f.db.$executeRawUnsafe('ALTER TABLE "PurchaseOrderLine" ADD COLUMN "printedMeasureUnit" TEXT, ADD COLUMN "stockMeasureUnit" TEXT');
  const before=await f.snapshot();
  assert.equal((await ready(f.db)).guardsInstalled,true);
- await f.db.$transaction(tx=>transitionPosCashPaperCatalogue(tx,f.manifest,()=>assert.fail('No schema writes')),{isolationLevel:'Serializable',timeout:60000});
+ await verifyCurrentCashPaperStartup(f);
  assert.deepEqual(await f.snapshot(),before);
  const rollback=new Error('Rollback synthetic default');
  await assert.rejects(f.db.$transaction(async tx=>{
@@ -106,14 +106,14 @@ test('native installed exact target validates real lazy tables without rewriting
   await installPriceCheckerFixtureTables(f.db,present);
   const before=await f.snapshot();
   assert.equal((await ready(f.db)).guardsInstalled,true);
-  await f.db.$transaction(tx=>transitionPosCashPaperCatalogue(tx,f.manifest,()=>assert.fail('Installed target must not recreate tables')),{isolationLevel:'Serializable',timeout:60000});
+  await verifyCurrentCashPaperStartup(f);
   assert.deepEqual(await f.snapshot(),before,'Verification must not write rows or metadata');
  }
  await f.db.$executeRawUnsafe('ALTER TABLE "StoreTransaction" ADD COLUMN "returnablePackagingOffset" DECIMAL(12,2)');
  assert.equal((await ready(f.db)).guardsInstalled,true);
  await f.db.$executeRawUnsafe('UPDATE "StoreLifecycleFence" SET "generation"=17 WHERE "storeId"=\'target\'');
  const before=await f.snapshot();
- await f.db.$transaction(tx=>transitionPosCashPaperCatalogue(tx,f.manifest,()=>assert.fail('No schema writes')),{isolationLevel:'Serializable',timeout:60000});
+ await verifyCurrentCashPaperStartup(f);
  assert.deepEqual(await f.snapshot(),before);
  assert.ok(before.fences.some(row=>row.row.includes('"generation":17')));
  const scenarios=[
@@ -148,7 +148,7 @@ test('native production-profile startup preserves the exact lazy turnover alloca
  const ready=createLifecycleCatalogueReadiness(f.manifest);
  const before=await f.snapshot();
  assert.equal((await ready(f.db)).guardsInstalled,true);
- await f.db.$transaction(tx=>transitionPosCashPaperCatalogue(tx,f.manifest,()=>assert.fail('Installed startup must not write')),{isolationLevel:'Serializable',timeout:60000});
+ await verifyCurrentCashPaperStartup(f);
  assert.deepEqual(await f.snapshot(),before);
  const rollback=new Error('Rollback synthetic FK drift');
  await assert.rejects(f.db.$transaction(async tx=>{
