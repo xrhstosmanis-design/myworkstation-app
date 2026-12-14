@@ -51,3 +51,21 @@ test('legacy cash GET with schema initializer is not advertised or reached by th
   const f = fixture(), session = await createNativeReadSession(f.grant, {selection: null, allStores: true}, f.dependencies);
   await assert.rejects(session.replay([{name: 'cash_details', args: {date: null}}]), {code: 'MWS_READONLY_CASH_SOURCE_REQUIRED'});
 });
+test('Owner export verification outlives the read timeout but retains native module and access checks', async () => {
+  const f = fixture(), controller = new AbortController(); let enabled = true, accessChanged = false;
+  f.grant.platform = false; f.grant.user = {id: 'owner', companyId: 'c1'}; f.grant.req.user = f.grant.user;
+  const session = await createNativeReadSession(f.grant, {selection: {companyId: 'c1', storeId: 's1'}, allStores: false}, {
+    ...f.dependencies, signal: controller.signal,
+    ownerAuthorize: async (_req, {requiredModules}) => {
+      if (!enabled && requiredModules.includes('INVENTORY')) throw Object.assign(Error('module revoked'), {status: 403});
+      return {companyId: 'c1', storeId: 's1'};
+    },
+    ownerAccess: async () => ({scope: 'OWNER_SELECTED_STORE', stores: accessChanged ? [] : [{companyId: 'c1', storeId: 's1'}], excluded: [], truncated: false}),
+  });
+  const reads = [{name: 'sales_totals', args: {from: '2026-11-01', to: '2026-11-30'}}];
+  await session.replay(reads); controller.abort();
+  await session.verify();
+  await assert.rejects(session.replay(reads), {name: 'AbortError'});
+  enabled = false; await assert.rejects(session.verify(), {status: 403});
+  enabled = true; accessChanged = true; await assert.rejects(session.verify(), {code: 'MWS_STORE_CONTEXT_CHANGED'});
+});
