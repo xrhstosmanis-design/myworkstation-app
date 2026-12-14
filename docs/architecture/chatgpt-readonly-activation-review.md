@@ -1,6 +1,8 @@
 # Read-only ChatGPT module — activation review, 14 December 2026
 
-Status: INSTALLATION APPROVED / ACTIVATION FAILED / corrective schema isolation AWAITING CI+HOSTED ACCEPTANCE. Owner /root, CHATGPT-MWS-REAL-01, source PR #4713. Existing actual Owner/Super Admin report and native Excel/PDF evidence remains valid. No repeated financial action is required.
+Status: READ-ONLY RUNTIME ACTIVE / fresh hosted client renewal acceptance OPEN. Owner /root, CHATGPT-MWS-REAL-01. Corrective #4720 merged8d9aeb629ae128c894fb668b0f9d5dada4d4ad67; source/main full CI green and guarded deployment LIVE20:50:17Z. Existing actual Owner/Super Admin report and native Excel/PDF evidence remains valid. No repeated financial action is required.
+
+Observed activation: health200/exact8d9; authorization discovery now includes refresh_token/offline_access, protected metadata matches and anonymous MCP initialize401 challenges both read/renewal scopes. Dedicated key and four auth-only tables installed, durable flag active. These deployment checks are not authenticated client renewal acceptance. See CHECKPOINTS/CHANGES/2026-12-14-chatgpt-readonly-runtime-activated.md for exact release IDs, prior failure/mitigation and remaining boundaries.
 
 ## Concrete installation boundary
 
