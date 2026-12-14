@@ -18,3 +18,24 @@ and matching the production DB time zone (UTC). Initial Athens DB configuration
 failed the adjacent ticket boundary assertion, outside this change.
 Pending CI, hosted LAB concurrent POS/BackOffice and full export, production verification.
 No deployment, cron operation or restore. No change to stock arithmetic.
+
+## 14 Dec 2026 11:10 Athens · #4678 · OPEN
+
+The previous 8c2c6fce passed all five CI jobs. Broadening the local reader to
+the other preparation tables reproduced two additional 55P03 failures in
+the same cold POS modifiers route. An ALTER on StorePreparationBatch.saleId
+waited even though the column existed. After guarding the four columns,
+the redundant DROP TRIGGER on PreparationStockConsumption waited instead.
+Both waits were reproduced only in isolation. No production attribution.
+
+Check live attributes before adding missing columns and preserve an exact
+enabled movement trigger. The native regression checks both trigger OIDs,
+disabled trigger repair and partial column repair. It passes independently.
+Combined with #4689 and #4677 on 4915d36f, 52 tests passed on PostgreSQL 18.7
+and the 84-statement regression passed. With four concurrent table reads,
+the cold POS modifiers and expense categories GETs both returned HTTP 200 on
+17.12 and 18.7. With AccessShareLock held on all 179 synthetic public tables
+on 18.7, both GETs returned 200 within 50 ms total, zero waits in 15 samples.
+Only the requests ran under the held locks, after startup. No dump, external
+store write, restore or production action. Full export overlap and checkout
+at the hosted LAB and actual store confirmation remain untested.

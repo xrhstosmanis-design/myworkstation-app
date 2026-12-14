@@ -52,7 +52,7 @@ Owner requested a LAB prototype using his own ChatGPT account. Documentation-onl
 
 ## 14/12/2026 - No. 1 preparation audit trigger lock - ASSIGNED /root - fix/preparation-audit-lock-20261214
 
-Local PostgreSQL regression PASS, CI and store acceptance pending. Only preparation audit trigger bootstrap. Independent of backup worker guard. See CHECKPOINTS/CHANGES/2026-12-14-preparation-audit-lock.md.
+11:10 Athens. #4678 covers audit and stock triggers and four preparation columns in the same initializer. Synthetic PostgreSQL 18.7 concurrent reads across 179 tables PASS. New CI, hosted LAB and store acceptance pending. Independent of backup worker guard. See CHECKPOINTS/CHANGES/2026-12-14-preparation-audit-lock.md.
 
 ## 12/12/2026 — POS login during backup · AWAITING CI
 

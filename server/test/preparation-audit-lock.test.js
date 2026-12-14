@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
 import {readFile} from 'node:fs/promises';
 
-test('preparation bootstrap keeps the installed audit trigger usable during a concurrent read', {
+test('preparation bootstrap keeps installed triggers and columns usable during concurrent reads', {
   skip: !process.env.DATABASE_URL, timeout: 30000
 }, async () => {
   const url = new URL(process.env.DATABASE_URL);
@@ -29,6 +29,10 @@ test('preparation bootstrap keeps the installed audit trigger usable during a co
     SELECT oid::text AS id, tgenabled::text AS enabled, tgtype::int AS kind
     FROM pg_trigger WHERE tgrelid='"StoreOperatorAudit"'::regclass
       AND tgname='mws_consume_preparation_stock_after_pos_sale'`));
+  const stockTrigger = () => run(tx => tx.$queryRawUnsafe(`
+    SELECT oid::text AS id, tgenabled::text AS enabled, tgtype::int AS kind
+    FROM pg_trigger WHERE tgrelid='"PreparationStockConsumption"'::regclass
+      AND tgname='mws_record_preparation_stock_movement_after_insert'`));
   try {
     await db.$executeRawUnsafe('CREATE SCHEMA "' + schema + '"');
     await run(async tx => {
@@ -37,10 +41,15 @@ test('preparation bootstrap keeps the installed audit trigger usable during a co
     });
     await bootstrap();
     const [original] = await trigger();
+    const [stock] = await stockTrigger();
+    assert.equal(stock.kind, 5);
+    assert.equal(stock.enabled, 'O');
     assert.equal(original.kind, 5);
     assert.equal(original.enabled, 'O');
     await run(async reader => {
       await reader.$queryRawUnsafe('SELECT id FROM "StoreOperatorAudit"');
+      await reader.$queryRawUnsafe('SELECT "saleId","tableOrderId","consumedAt","readyAt" FROM "StorePreparationBatch" LIMIT 1');
+      await reader.$queryRawUnsafe('SELECT id FROM "PreparationStockConsumption" LIMIT 1');
       await bootstrap();
       await run(async tx => {
         await tx.$executeRawUnsafe(`INSERT INTO "StoreOperatorAudit" VALUES ('test','OTHER','{}')`);
@@ -48,6 +57,14 @@ test('preparation bootstrap keeps the installed audit trigger usable during a co
       });
     });
     assert.deepEqual(await trigger(), [original]);
+    assert.deepEqual(await stockTrigger(), [stock]);
+    await run(async tx => {
+      await tx.$executeRawUnsafe('ALTER TABLE "PreparationStockConsumption" DISABLE TRIGGER mws_record_preparation_stock_movement_after_insert');
+      await tx.$executeRawUnsafe('ALTER TABLE "StorePreparationBatch" DROP COLUMN "consumedAt", DROP COLUMN "tableOrderId"');
+    });
+    await bootstrap();
+    assert.equal((await stockTrigger())[0].enabled, 'O');
+    await run(tx => tx.$queryRawUnsafe('SELECT "saleId","tableOrderId","consumedAt","readyAt" FROM "StorePreparationBatch" LIMIT 1'));
     await run(tx => tx.$executeRawUnsafe('ALTER TABLE "StoreOperatorAudit" DISABLE TRIGGER mws_consume_preparation_stock_after_pos_sale'));
     await bootstrap();
     assert.equal((await trigger())[0].enabled, 'O');

@@ -13,10 +13,22 @@ async function storeFor(req,id){const store=await prisma.store.findFirst({where:
 export async function ensurePreparationBatchTable(){
  if(preparationBatchReady)return;
  await prisma.$executeRawUnsafe(`CREATE TABLE IF NOT EXISTS "StorePreparationBatch" ("id" TEXT PRIMARY KEY,"companyId" TEXT NOT NULL,"storeId" TEXT NOT NULL,"operatorId" TEXT,"operatorName" TEXT,"productionStation" TEXT NOT NULL DEFAULT 'ΠΑΡΑΓΩΓΗ',"priority" TEXT NOT NULL DEFAULT 'NORMAL',"note" TEXT,"itemsJson" JSONB NOT NULL DEFAULT '[]'::jsonb,"status" TEXT NOT NULL DEFAULT 'SENT',"saleId" TEXT,"consumedAt" TIMESTAMPTZ,"createdAt" TIMESTAMPTZ NOT NULL DEFAULT NOW())`);
- await prisma.$executeRawUnsafe(`ALTER TABLE "StorePreparationBatch" ADD COLUMN IF NOT EXISTS "saleId" TEXT`);
- await prisma.$executeRawUnsafe(`ALTER TABLE "StorePreparationBatch" ADD COLUMN IF NOT EXISTS "consumedAt" TIMESTAMPTZ`);
- await prisma.$executeRawUnsafe(`ALTER TABLE "StorePreparationBatch" ADD COLUMN IF NOT EXISTS "tableOrderId" TEXT`);
- await prisma.$executeRawUnsafe(`ALTER TABLE "StorePreparationBatch" ADD COLUMN IF NOT EXISTS "readyAt" TIMESTAMPTZ`);
+ // ADD COLUMN IF NOT EXISTS still requests an exclusive lock before checking.
+ await prisma.$executeRawUnsafe(`
+   DO $batch_columns$
+   BEGIN
+     IF (SELECT count(*) FROM pg_catalog.pg_attribute
+         WHERE attrelid = '"StorePreparationBatch"'::regclass
+           AND attnum > 0 AND NOT attisdropped
+           AND attname IN ('saleId','consumedAt','tableOrderId','readyAt')) <> 4 THEN
+       ALTER TABLE "StorePreparationBatch" ADD COLUMN IF NOT EXISTS "saleId" TEXT;
+       ALTER TABLE "StorePreparationBatch" ADD COLUMN IF NOT EXISTS "consumedAt" TIMESTAMPTZ;
+       ALTER TABLE "StorePreparationBatch" ADD COLUMN IF NOT EXISTS "tableOrderId" TEXT;
+       ALTER TABLE "StorePreparationBatch" ADD COLUMN IF NOT EXISTS "readyAt" TIMESTAMPTZ;
+     END IF;
+   END
+   $batch_columns$
+ `);
  await prisma.$executeRawUnsafe(`CREATE INDEX IF NOT EXISTS "StorePreparationBatch_store_created_idx" ON "StorePreparationBatch"("storeId","createdAt" DESC)`);
  await prisma.$executeRawUnsafe(`CREATE TABLE IF NOT EXISTS "PreparationStockConsumption" ("id" TEXT PRIMARY KEY,"companyId" TEXT NOT NULL,"storeId" TEXT NOT NULL,"saleId" TEXT NOT NULL,"batchId" TEXT NOT NULL,"sourceProductId" TEXT NOT NULL,"ingredientProductId" TEXT NOT NULL,"modifierId" TEXT,"quantity" NUMERIC(14,4) NOT NULL,"unit" TEXT NOT NULL DEFAULT 'PCS',"kind" TEXT NOT NULL,"createdAt" TIMESTAMPTZ NOT NULL DEFAULT NOW())`);
  await prisma.$executeRawUnsafe(`CREATE INDEX IF NOT EXISTS "PreparationStockConsumption_sale_idx" ON "PreparationStockConsumption"("companyId","storeId","saleId")`);
@@ -40,8 +52,26 @@ export async function ensurePreparationBatchTable(){
    $$ LANGUAGE sql STABLE
  `);
  await prisma.$executeRawUnsafe(`CREATE OR REPLACE FUNCTION mws_record_preparation_stock_movement() RETURNS trigger AS $$ BEGIN INSERT INTO "StockMovement" ("id","storeId","productId","movementType","quantity","sourceType","sourceId","note","createdByUserId") VALUES (gen_random_uuid()::text,NEW."storeId",NEW."ingredientProductId",'RECIPE_CONSUMPTION',-NEW."quantity",'POS_PREPARATION',NEW."saleId",'Κατανάλωση συνταγής / modifier από ολοκληρωμένη πώληση POS',NULL); RETURN NEW; END; $$ LANGUAGE plpgsql`);
- await prisma.$executeRawUnsafe(`DROP TRIGGER IF EXISTS "mws_record_preparation_stock_movement_after_insert" ON "PreparationStockConsumption"`);
- await prisma.$executeRawUnsafe(`CREATE TRIGGER "mws_record_preparation_stock_movement_after_insert" AFTER INSERT ON "PreparationStockConsumption" FOR EACH ROW EXECUTE FUNCTION mws_record_preparation_stock_movement()`);
+ await prisma.$executeRawUnsafe(`
+   DO $stock_trigger$
+   BEGIN
+     IF NOT EXISTS (
+       SELECT 1 FROM pg_catalog.pg_trigger
+       WHERE tgrelid = '"PreparationStockConsumption"'::regclass
+         AND tgname = 'mws_record_preparation_stock_movement_after_insert'
+         AND tgfoid = 'mws_record_preparation_stock_movement()'::regprocedure
+         AND tgtype = 5 -- AFTER INSERT FOR EACH ROW
+         AND tgenabled = 'O' AND NOT tgisinternal AND tgconstraint = 0
+         AND tgnargs = 0 AND tgqual IS NULL
+         AND tgoldtable IS NULL AND tgnewtable IS NULL
+     ) THEN
+       DROP TRIGGER IF EXISTS "mws_record_preparation_stock_movement_after_insert" ON "PreparationStockConsumption";
+       CREATE TRIGGER "mws_record_preparation_stock_movement_after_insert" AFTER INSERT ON "PreparationStockConsumption"
+         FOR EACH ROW EXECUTE FUNCTION mws_record_preparation_stock_movement();
+     END IF;
+   END
+   $stock_trigger$
+ `);
  await prisma.$executeRawUnsafe(`
  CREATE OR REPLACE FUNCTION mws_consume_preparation_stock_from_pos_audit() RETURNS trigger AS $$
  DECLARE
