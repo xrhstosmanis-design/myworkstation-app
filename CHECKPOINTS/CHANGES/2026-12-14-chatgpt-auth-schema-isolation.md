@@ -1,0 +1,17 @@
+# CHATGPT-MWS-REAL-01 — auth-only schema, native startup guard preserved
+
+14/12/2026 · ASSIGNED /root retained on feat/chatgpt-auth-schema-isolation-20261214; main claim #4719/9a3f244878abf460c11041be0b52005f39247b8f. User approval remains valid for the installed four auth tables/key and read-only activation after successful checks. Production activation remains OFF following the failed config deploy; see preceding startup-failure checkpoint. No repeated financial report/transaction or real native login is required for this source correction.
+
+## Bounded correction
+
+Every dedicated OAuth repository statement now qualifies mws_chatgpt_auth explicitly. The proposed manual installer creates only that auth schema and its four relations; it is still never run by HTTP/startup/feature flag. The production four empty tables were already moved atomically, retaining data/OIDs/indexes/FKs; do not rerun CREATE. No native business relation, lifecycle definition/enrollment/guard, Prisma model, protected start command, role, permissions, backup, camera or cash-paper source changed. No auth-to-native FK or search_path override. Owner form and all-role read-only authorization/expiry/replay controls unchanged.
+
+## Exact validation / limits
+
+Node20 + fresh isolated PostgreSQL16: OAuth/native runtime plus actual unchanged startup-catalog regression20PASS/0FAIL/0SKIP. The new synthetic test creates a fresh database through the reviewed cash-paper lifecycle fixture; demonstrates public ChatgptOAuthActor is still rejected, rolls back, installs the private auth schema, and verifies the real startup transition without recreating native tables. It checks every business/lifecycle row and public catalogue before/after, auth epoch preservation and zero cross-schema FKs. The selected fixture deliberately has no optional PriceChecker lazy tables. A first local run using all optional PriceChecker tables failed the existing PriceChecker metadata guard before the auth addition; no guard or fixture was weakened. This is a bounded startup coexistence result, not exact full production-catalogue acceptance.
+
+Broad connector suite92PASS/0FAIL/2nativeSKIP (94total). Fresh PG17 actual pg_dump17/pg_restore17 using revised SQL: old epoch demonstrates restored-token resurrection, external epoch rotation rejects old access+refresh, fresh explicit synthetic consent succeeds. Production changes0 during tests. Existing whole-database backup commands have no public-only schema filter, so auth schema is included without modifying backup flows. No production restore was executed.
+
+Public service check after mitigation: health200 ok/revision7147ef496c808f42c18a8e3a65da4f0465310099; discovery still prototype authorization_code/mws:read. This proves old service availability and no successful durable activation, not full business-flow availability. Exact source CI, combined-main CI and new healthy deploy are required before enabling true with the already provisioned key. Then metadata must advertise refresh_token/offline_access and unauthenticated MCP must reject; reuse earlier accepted Owner/native files. Actual new hosted consent/refresh and customer-owned ChatGPT acceptance remain NOT TESTED; commercial setup remains OPEN.
+
+Single next action: full CI on this corrective source, merge and exact-main release; only after those checks enable read-only and verify the actual new live instance. Keep /root ownership. Do not retry failed7147 configuration or relax lifecycle guards.
