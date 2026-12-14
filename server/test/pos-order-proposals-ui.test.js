@@ -35,6 +35,58 @@ test('POS proposal production React controls: grants and stale stores',async t=>
   await t.test('proposal is read-only and grant revocation on focus removes its data',async()=>{let allowed=true;const calls=[],api=async path=>{calls.push(path);if(path.endsWith('/permission')){if(!allowed)throw Error('403');return {storeId:'a',allowed:true}}if(path.endsWith('/suppliers'))return supplierList('a');return {storeId:'a',expectedReceipts:{available:false},rows:[{productId:'p',name:'Water',sku:'P',currentStock:4,minStock:20,suggestedQuantity:16,unitLabel:'τεμ.',reason:'Κάλυψη',warnings:[]}]}};await render(Pos,{...base,api});await tick();await selectSupplier();await submitProposal();assert.match(text(),/Water/);assert.match(text(),/16/);assert.match(text(),/δεν είναι διαθέσιμες στον υπολογισμό/);assert.equal(calls.filter(p=>new URL(p,'https://isolated.invalid').pathname.endsWith('/proposal')).length,1);allowed=false;await act(async()=>window.dispatchEvent(new dom.window.Event('focus')));assert.doesNotMatch(text(),/Water/);assert.equal(document.querySelector('[role=dialog]'),null);assert.ok(closes>0);await clear()});
   await t.test('late response from previous store cannot populate the new POS context',async()=>{let resolveA;const pending=new Promise(r=>resolveA=r),api=async path=>path.endsWith('/permission')?{storeId:path.includes('/a/')?'a':'b',allowed:true}:path.endsWith('/suppliers')?supplierList(path.includes('/a/')?'a':'b'):path.includes('/a/')?pending:{storeId:'b',rows:[]};await render(Pos,{...base,api});await tick();await selectSupplier();await submitProposal();await render(Pos,{...base,api,store:{id:'b',name:'B'}});await act(async()=>resolveA({storeId:'a',rows:[{productId:'p',name:'OLD STORE',suggestedQuantity:3,warnings:[]}]}));assert.doesNotMatch(text(),/OLD STORE/);await clear()});
 
+  await t.test('only a denied POS may skip hidden ticks and it rechecks immediately on return',async()=>{
+   let visibility='visible',status=403,calls=0;
+   const timers=new Set(),originalSet=globalThis.setInterval,originalClear=globalThis.clearInterval;
+   Object.defineProperty(document,'visibilityState',{configurable:true,get:()=>visibility});
+   globalThis.setInterval=(callback,ms)=>{assert.equal(ms,15000);timers.add(callback);return callback};
+   globalThis.clearInterval=callback=>timers.delete(callback);
+   const advance=async count=>{
+    const before=calls;
+    for(let i=0;i<count;i++)await act(async()=>{for(const callback of timers)callback()});
+    return calls-before;
+   };
+   const show=async value=>act(async()=>{visibility=value;document.dispatchEvent(new window.Event('visibilitychange'))});
+   const api=async path=>{
+    assert.equal(path,'/api/pos-order-suggestions/stores/a/permission');calls++;
+    if(status!==200)throw Object.assign(Error('test response'),{status});
+    return {allowed:true,storeId:'a'};
+   };
+   try{
+    await render(Pos,{...base,open:false,api});
+    assert.equal(calls,1);
+    assert.equal(await advance(40),40);
+    await show('hidden');
+    assert.equal(await advance(40),0);
+    status=200;
+    const before=calls;
+    await show('visible');
+    assert.equal(calls,before+1);
+    assert.ok(document.querySelector('button'));
+    await show('hidden');
+    assert.equal(await advance(2),2);
+    status=403;
+    assert.equal(await advance(1),1);
+    assert.equal(document.querySelector('button'),null);
+    assert.equal(await advance(2),0);
+    status=503;
+    await show('visible');
+    await show('hidden');
+    assert.equal(await advance(2),2);
+    await clear();
+    assert.equal(timers.size,0);
+    const after=calls;
+    await show('visible');
+    assert.equal(calls,after);
+    status=403;
+    await render(Pos,{...base,backoffice:true,api});
+    await show('hidden');
+    assert.equal(await advance(2),2);
+   }finally{
+    await clear();globalThis.setInterval=originalSet;globalThis.clearInterval=originalClear;
+    delete document.visibilityState;
+   }
+  });
   await t.test('actual POS form applies supplier/dates/coverage and sends/prints exactly the displayed snapshot',async()=>{
    const calls=[],printed=[];let completeMail;let seq=0;
    const api=async(path,options={})=>{calls.push({path,...options});const url=new URL(path,'https://isolated.invalid');

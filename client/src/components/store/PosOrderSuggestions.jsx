@@ -42,9 +42,29 @@ export default function PosOrderSuggestions({api,store,operator,open,onOpen,onCl
  const dirty=Boolean(request)&&JSON.stringify(filters)!==JSON.stringify(request);
  useEffect(()=>{if(!open&&!backoffice){setFilters(defaults());setRequest(null)}},[open,backoffice]);
  useEffect(()=>{const id=++generation.current;let live=true;const initial=defaults();restored.current=null;setRestoredAt('');setHistory(null);setAllowed(false);setData(null);setError('');setQ('');setFilters(initial);setRequest(backoffice?initial:null);setSuppliers([]);setRecipients('');setEmailOpen(false);setMessage('');setAttempted('');setSending(false);sendingRef.current=false;
-  const check=()=>api(`/api/pos-order-suggestions/stores/${encodeURIComponent(store.id)}/permission`).then(r=>{if(!live||generation.current!==id)return;if(r.storeId!==store.id||r.allowed!==true)throw Error('Δεν επιβεβαιώθηκε το δικαίωμα.');setAllowed(true)}).catch(()=>{if(live&&generation.current===id){setAllowed(false);setData(null);if(!backoffice)closeRef.current()}});
-  check();const timer=setInterval(check,15000);window.addEventListener('focus',check);
-  return()=>{live=false;generation.current++;clearInterval(timer);window.removeEventListener('focus',check)};
+  let denied=false;
+  const check=()=>api(`/api/pos-order-suggestions/stores/${encodeURIComponent(store.id)}/permission`).then(r=>{
+   if(!live||generation.current!==id)return;
+   if(r.storeId!==store.id||r.allowed!==true)throw Error('Δεν επιβεβαιώθηκε το δικαίωμα.');
+   denied=false;
+   setAllowed(true);
+  }).catch(error=>{
+   if(!live||generation.current!==id)return;
+   denied=!backoffice&&error?.status===403;
+   setAllowed(false);setData(null);if(!backoffice)closeRef.current();
+  });
+  // Keep checking granted access for revocation, even in a hidden tab.
+  const poll=()=>{if(!denied||document.visibilityState!=='hidden')check()};
+  const resume=()=>{if(denied&&document.visibilityState==='visible')check()};
+  check();
+  const timer=setInterval(poll,15000);
+  window.addEventListener('focus',check);
+  document.addEventListener('visibilitychange',resume);
+  return()=>{
+   live=false;generation.current++;clearInterval(timer);
+   window.removeEventListener('focus',check);
+   document.removeEventListener('visibilitychange',resume);
+  };
  },[api,store.id,operator,backoffice]);
  useEffect(()=>{if(!open||!allowed)return;let live=true;const id=generation.current;
   api(`/api/pos-order-suggestions/stores/${encodeURIComponent(store.id)}/suppliers`).then(r=>{if(!live||id!==generation.current)return;if(r.storeId!==store.id)throw Error('Δεν επιβεβαιώθηκε το κατάστημα.');setSuppliers(r.suppliers||[])}).catch(e=>{if(live&&id===generation.current)setError(e.message)});

@@ -1,3 +1,5 @@
+14 Dec 2026 04:03 Athens - POS hidden permission polling, local 28/28 PASS, hosted LAB NOT TESTED. See CHECKPOINTS/CHANGES/2026-12-14-pos-hidden-permission.md.
+
 ## 14/12/2026 · Νο 1 · POS background permission requests · OPEN
 
 04:00 Athens · /root server monitoring · fix/pos-inactive-permission-poll-20261214 · retain #4193 owner and all existing business acceptance gates. Scope limited to avoiding repeated checks after POS permission denial while the browser document is hidden. Existing 15-second visible refresh, focus, revocation of granted access, tenant boundaries, and all server authorization must stay intact. Production 58640758 showed 80 denials in each of two ten-minute samples. Tab visibility was not recorded. Isolated React simulation reproduced background polling. Hosted LAB NOT TESTED. No production changes or backup actions.
