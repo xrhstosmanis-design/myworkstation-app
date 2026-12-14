@@ -78,6 +78,8 @@ case "$transfer_exit" in
   0) ;;
   9) failure_stage="PG_DUMP_FAILED"; exit "$transfer_exit" ;;
   11) failure_stage="ARCHIVE_DRY_RUN_FAILED"; exit "$transfer_exit" ;;
+  13) failure_stage="DUMP_YIELDED_TO_LOCK"; exit "$transfer_exit" ;;
+  14) failure_stage="LOCK_GUARD_UNAVAILABLE"; exit "$transfer_exit" ;;
   12) failure_stage="HEAD_VERIFY_FAILED"; exit "$transfer_exit" ;;
   *) exit "$transfer_exit" ;;
 esac
