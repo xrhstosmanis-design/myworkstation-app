@@ -111,7 +111,9 @@ test('cash paper model override is scoped, priced and never falls back on 404',a
     }});
   assert.deepEqual(provider.configuration(),{model:'paper-test',max:2048});
   await assert.rejects(provider.read(scope,[]),e=>e.code==='CASH_PAPER_READING_UNCERTAIN');
+  assert.equal(provider.retryModel(),'paper-test');
   env.OPENAI_CASH_PAPER_MODEL='unpriced';
+  assert.equal(provider.retryModel(),null);
   await assert.rejects(provider.read(scope,[]),e=>e.code==='CASH_PAPER_PROVIDER_UNAVAILABLE');
   assert.deepEqual(sent,['paper-test']);
   delete env.OPENAI_CASH_PAPER_MODEL;
@@ -131,4 +133,43 @@ test('404 diagnostics preserve only known codes and never the provider message',
   assert.equal(evidence('PRIVATE_CODE').providerCode,undefined);
   assert.equal(evidence(undefined).providerCode,undefined);
   assert.equal(evidence('model_not_found',500).providerCode,undefined);
+});
+
+import {reviewedRetry} from '../src/services/cash-paper-retry.js';
+import {paperKey,intentId,completionId} from '../src/services/cash-paper-contract.js';
+
+test('POS retry requires a unique rejected attempt, confirmed zero settlement bound to the photo and a changed model',async()=>{
+ const key=paperKey(scope,request.checksum),reference='POS404:'+key,messageId='pos-cash-paper:test';
+ const rows=[{id:intentId(key),afterJson:{messageId}},{id:completionId(key),afterJson:{messageId,status:'REQUIRES_REVIEW',reason:'READING_UNCERTAIN'}}];
+ const entry={model:'old',status:'SETTLED',resolved:true,rejected:true,chargedMicros:0n,resolutionReference:reference,confirmation:reference};
+ const check=(patch={},role='OWNER',model='new',entries=[{...entry,...patch}])=>reviewedRetry({$queryRaw:async()=>entries},scope,{role},messageId,request.checksum,rows,model);
+ assert.deepEqual(await check(),{status:'READY'});
+ for(const patch of [{chargedMicros:1n},{resolved:false},{rejected:false},{confirmation:'other'},{resolutionReference:'other'},{status:'RESERVED'}])
+   assert.equal(await check(patch),null);
+ assert.equal(await check({},'OWNER','new',[entry,entry]),null);
+ assert.equal(await check({},'OWNER','new',[]),null);
+ assert.equal(await check({},'STAFF'),null);
+ for(const model of [null,'old'])assert.equal((await check({},'OWNER',model)).status,'MODEL_REQUIRED');
+ const pending={status:'REVIEW',resolutionReference:null,resolved:false};
+ assert.deepEqual(await check(pending),{status:'REVIEW_PENDING'});
+ assert.deepEqual(await check(pending,'SUPER_ADMIN'),{status:'REVIEW_PENDING',reference});
+ rows[0].afterJson.messageId='other';
+ assert.equal(await check(),null);
+});
+
+test('manual POS retry needs consent, ignores automatic reads and consumes only one slot even on failure',async()=>{
+ const f=fixture(),owner={...actor,role:'OWNER'},photo={...request,messageId:'pos-cash-paper:test',confirmCharge:true};
+ const failed={status:'REQUIRES_REVIEW',reason:'READING_UNCERTAIN'};
+ f.provider.retryModel=()=>'new';
+ f.repository.get=async()=>f.state.status==='NOT_READ'?failed:{...f.state,retryUsed:true};
+ const reader=createCashPaperReader(f);
+ assert.equal((await reader.read(scope,owner,photo)).reused,true);
+ await assert.rejects(reader.retry(scope,actor,photo),/RETRY_UNAVAILABLE/);
+ await assert.rejects(reader.retry(scope,owner,{...photo,confirmCharge:false}),/RETRY_UNAVAILABLE/);
+ await assert.rejects(reader.retry(scope,owner,{...photo,messageId:'chat'}),/RETRY_UNAVAILABLE/);
+ assert.equal(f.calls,0);
+ f.pending=Promise.resolve({});
+ await Promise.all([reader.retry(scope,owner,photo),reader.retry(scope,owner,photo)]);
+ assert.equal((await reader.retry(scope,owner,photo)).status,'REQUIRES_REVIEW');
+ assert.equal(f.calls,1);
 });

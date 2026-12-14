@@ -2,26 +2,31 @@ import {paperError,rawPaperSchema,normalizePaper} from './cash-paper-contract.js
 
 export function createCashPaperReader({repository,provider,maxActive=2}){
   let active=0;
-  async function read(scope,actor,{messageId,checksum},reread=false){
+  async function read(scope,actor,{messageId,checksum,confirmCharge},reread=false){
     if(await repository.generation(scope)!==scope.generation)throw paperError('STORE_LIFECYCLE_STALE_GENERATION');
     const source=await repository.source(scope,messageId,checksum);
-    const existing=await (reread?repository.getReread(scope,checksum):repository.get(scope,checksum));
-    if(existing.status!=='NOT_READ')return {...existing,reused:true};
+    const retry=reread==='retry',model=retry?provider.retryModel?.():undefined;
+    if(retry&&(!model||confirmCharge!==true||!messageId.startsWith('pos-cash-paper:')||
+      !['SUPER_ADMIN','OWNER'].includes(actor?.role)))throw paperError('CASH_PAPER_RETRY_UNAVAILABLE');
+    const existing=await (reread&&!retry?repository.getReread(scope,checksum):repository.get(scope,checksum));
+    if(retry&&!existing.retryUsed){
+      if(existing.reason!=='READING_UNCERTAIN')throw paperError('CASH_PAPER_RETRY_UNAVAILABLE');
+    }else if(existing.status!=='NOT_READ')return {...existing,reused:true};
     provider.configuration();
     if(active>=maxActive)throw paperError('CASH_PAPER_BUSY',429);
     active++;
     try{
       // Preparation can fail safely before intent/provider dispatch.
       const content=await provider.prepare(source);
-      const claimed=await repository.claim(scope,actor,messageId,checksum,reread);
+      const claimed=await repository.claim(scope,actor,messageId,checksum,reread,model);
       if(!claimed.claimed)return {...claimed.state,reused:true};
       let result;
-      try{const raw=rawPaperSchema.parse(await provider.read(scope,content));normalizePaper(raw);result={status:'EXTRACTED_UNVERIFIED',raw};}
+      try{const raw=rawPaperSchema.parse(await provider.read(scope,content,model));normalizePaper(raw);result={status:'EXTRACTED_UNVERIFIED',raw};}
       catch{result={status:'REQUIRES_REVIEW'};}
       // Commit separately with the ORIGINAL generation. A lost completion is
       // still a durable intent, never permission for another paid dispatch.
       return await repository.complete(scope,actor,messageId,checksum,result,reread);
     }finally{active--;}
   }
-  return {read,reread:(scope,actor,request)=>read(scope,actor,request,true)};
+  return {read,retry:(scope,actor,request)=>read(scope,actor,request,'retry'),reread:(scope,actor,request)=>read(scope,actor,request,true)};
 }
