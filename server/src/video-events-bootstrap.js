@@ -16,17 +16,35 @@ export async function ensureVideoEventsSchema(){
     CONSTRAINT "StoreVideoConnection_company_fkey" FOREIGN KEY ("companyId") REFERENCES "Company"("id") ON DELETE CASCADE,
     CONSTRAINT "StoreVideoConnection_store_fkey" FOREIGN KEY ("storeId") REFERENCES "Store"("id") ON DELETE CASCADE
   )`);
-  await prisma.$executeRawUnsafe(`ALTER TABLE "StoreVideoConnection" ADD COLUMN IF NOT EXISTS "timeSyncStatus" TEXT NOT NULL DEFAULT 'NOT_CHECKED'`);
-  await prisma.$executeRawUnsafe(`ALTER TABLE "StoreVideoConnection" ADD COLUMN IF NOT EXISTS "timeCheckSource" TEXT`);
-  await prisma.$executeRawUnsafe(`ALTER TABLE "StoreVideoConnection" ADD COLUMN IF NOT EXISTS "lastSystemTime" TIMESTAMPTZ`);
-  await prisma.$executeRawUnsafe(`ALTER TABLE "StoreVideoConnection" ADD COLUMN IF NOT EXISTS "lastNvrTime" TIMESTAMPTZ`);
-  await prisma.$executeRawUnsafe(`ALTER TABLE "StoreVideoConnection" ADD COLUMN IF NOT EXISTS "measuredOffsetSeconds" INTEGER`);
-  await prisma.$executeRawUnsafe(`ALTER TABLE "StoreVideoConnection" ADD COLUMN IF NOT EXISTS "timeDeviationSeconds" INTEGER`);
-  await prisma.$executeRawUnsafe(`ALTER TABLE "StoreVideoConnection" ADD COLUMN IF NOT EXISTS "lastTimeCheckedAt" TIMESTAMPTZ`);
-  await prisma.$executeRawUnsafe(`ALTER TABLE "StoreVideoConnection" ADD COLUMN IF NOT EXISTS "retentionDays" INTEGER NOT NULL DEFAULT 30`);
-  await prisma.$executeRawUnsafe(`ALTER TABLE "StoreVideoConnection" ADD COLUMN IF NOT EXISTS "privacyMode" TEXT NOT NULL DEFAULT 'EVENT_ONLY'`);
-  await prisma.$executeRawUnsafe(`ALTER TABLE "StoreVideoConnection" ADD COLUMN IF NOT EXISTS "audioEnabled" BOOLEAN NOT NULL DEFAULT FALSE`);
-  await prisma.$executeRawUnsafe(`ALTER TABLE "StoreVideoConnection" ADD COLUMN IF NOT EXISTS "privacyNoticeAcknowledgedAt" TIMESTAMPTZ`);
+  // ADD COLUMN IF NOT EXISTS still requests ACCESS EXCLUSIVE before it
+  // checks for the column. Only enter DDL on an incomplete installation.
+  await prisma.$executeRawUnsafe(`DO $columns$
+  BEGIN
+    IF EXISTS (
+      SELECT 1 FROM unnest(ARRAY[
+        'timeSyncStatus', 'timeCheckSource', 'lastSystemTime', 'lastNvrTime',
+        'measuredOffsetSeconds', 'timeDeviationSeconds', 'lastTimeCheckedAt', 'retentionDays',
+        'privacyMode', 'audioEnabled', 'privacyNoticeAcknowledgedAt'
+      ]) AS required(name)
+      WHERE NOT EXISTS (
+        SELECT 1 FROM pg_catalog.pg_attribute a
+        WHERE a.attrelid='"StoreVideoConnection"'::regclass
+          AND a.attname=required.name AND a.attnum>0 AND NOT a.attisdropped
+      )
+    ) THEN
+      ALTER TABLE "StoreVideoConnection" ADD COLUMN IF NOT EXISTS "timeSyncStatus" TEXT NOT NULL DEFAULT 'NOT_CHECKED',
+        ADD COLUMN IF NOT EXISTS "timeCheckSource" TEXT,
+        ADD COLUMN IF NOT EXISTS "lastSystemTime" TIMESTAMPTZ,
+        ADD COLUMN IF NOT EXISTS "lastNvrTime" TIMESTAMPTZ,
+        ADD COLUMN IF NOT EXISTS "measuredOffsetSeconds" INTEGER,
+        ADD COLUMN IF NOT EXISTS "timeDeviationSeconds" INTEGER,
+        ADD COLUMN IF NOT EXISTS "lastTimeCheckedAt" TIMESTAMPTZ,
+        ADD COLUMN IF NOT EXISTS "retentionDays" INTEGER NOT NULL DEFAULT 30,
+        ADD COLUMN IF NOT EXISTS "privacyMode" TEXT NOT NULL DEFAULT 'EVENT_ONLY',
+        ADD COLUMN IF NOT EXISTS "audioEnabled" BOOLEAN NOT NULL DEFAULT FALSE,
+        ADD COLUMN IF NOT EXISTS "privacyNoticeAcknowledgedAt" TIMESTAMPTZ;
+    END IF;
+  END $columns$`);
   await prisma.$executeRawUnsafe(`DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname='StoreVideoConnection_retention_days_check') THEN ALTER TABLE "StoreVideoConnection" ADD CONSTRAINT "StoreVideoConnection_retention_days_check" CHECK ("retentionDays" BETWEEN 1 AND 365); END IF; END $$`);
   await prisma.$executeRawUnsafe(`DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname='StoreVideoConnection_privacy_check') THEN ALTER TABLE "StoreVideoConnection" ADD CONSTRAINT "StoreVideoConnection_privacy_check" CHECK ("privacyMode"='EVENT_ONLY' AND "audioEnabled"=FALSE); END IF; END $$`);
   await prisma.$executeRawUnsafe(`CREATE INDEX IF NOT EXISTS "StoreVideoConnection_company_idx" ON "StoreVideoConnection"("companyId")`);
@@ -52,14 +70,37 @@ export async function ensureVideoEventsSchema(){
     CONSTRAINT "VideoOperationalEvent_company_fkey" FOREIGN KEY ("companyId") REFERENCES "Company"("id") ON DELETE CASCADE,
     CONSTRAINT "VideoOperationalEvent_store_fkey" FOREIGN KEY ("storeId") REFERENCES "Store"("id") ON DELETE CASCADE
   )`);
-  await prisma.$executeRawUnsafe(`ALTER TABLE "VideoOperationalEvent" ADD COLUMN IF NOT EXISTS "clipStartAt" TIMESTAMPTZ`);
-  await prisma.$executeRawUnsafe(`ALTER TABLE "VideoOperationalEvent" ADD COLUMN IF NOT EXISTS "clipEndAt" TIMESTAMPTZ`);
-  await prisma.$executeRawUnsafe(`ALTER TABLE "VideoOperationalEvent" ADD COLUMN IF NOT EXISTS "clipStatus" TEXT NOT NULL DEFAULT 'NOT_REQUESTED'`);
-  await prisma.$executeRawUnsafe(`ALTER TABLE "VideoOperationalEvent" ADD COLUMN IF NOT EXISTS "expiresAt" TIMESTAMPTZ`);
+  await prisma.$executeRawUnsafe(`DO $columns$
+  BEGIN
+    IF EXISTS (
+      SELECT 1 FROM unnest(ARRAY[
+        'clipStartAt', 'clipEndAt', 'clipStatus', 'expiresAt'
+      ]) AS required(name)
+      WHERE NOT EXISTS (
+        SELECT 1 FROM pg_catalog.pg_attribute a
+        WHERE a.attrelid='"VideoOperationalEvent"'::regclass
+          AND a.attname=required.name AND a.attnum>0 AND NOT a.attisdropped
+      )
+    ) THEN
+      ALTER TABLE "VideoOperationalEvent" ADD COLUMN IF NOT EXISTS "clipStartAt" TIMESTAMPTZ,
+        ADD COLUMN IF NOT EXISTS "clipEndAt" TIMESTAMPTZ,
+        ADD COLUMN IF NOT EXISTS "clipStatus" TEXT NOT NULL DEFAULT 'NOT_REQUESTED',
+        ADD COLUMN IF NOT EXISTS "expiresAt" TIMESTAMPTZ;
+    END IF;
+  END $columns$`);
   await prisma.$executeRawUnsafe(`UPDATE "VideoOperationalEvent" SET "clipStartAt"="nvrEventAt"-INTERVAL '30 seconds',"clipEndAt"="nvrEventAt"+INTERVAL '60 seconds' WHERE "clipStartAt" IS NULL OR "clipEndAt" IS NULL`);
   await prisma.$executeRawUnsafe(`UPDATE "VideoOperationalEvent" v SET "expiresAt"=v."eventAt"+(COALESCE(c."retentionDays",30)||' days')::interval FROM "StoreVideoConnection" c WHERE c."companyId"=v."companyId" AND c."storeId"=v."storeId" AND v."expiresAt" IS NULL`);
   await prisma.$executeRawUnsafe(`UPDATE "VideoOperationalEvent" SET "expiresAt"="eventAt"+INTERVAL '30 days' WHERE "expiresAt" IS NULL`);
-  await prisma.$executeRawUnsafe(`ALTER TABLE "VideoOperationalEvent" ALTER COLUMN "expiresAt" SET NOT NULL`);
+  await prisma.$executeRawUnsafe(`DO $expiry$
+  BEGIN
+    IF NOT EXISTS (
+      SELECT 1 FROM pg_catalog.pg_attribute
+      WHERE attrelid='"VideoOperationalEvent"'::regclass AND attname='expiresAt'
+        AND attnum>0 AND NOT attisdropped AND attnotnull
+    ) THEN
+      ALTER TABLE "VideoOperationalEvent" ALTER COLUMN "expiresAt" SET NOT NULL;
+    END IF;
+  END $expiry$`);
   await prisma.$executeRawUnsafe(`CREATE INDEX IF NOT EXISTS "VideoOperationalEvent_expiry_idx" ON "VideoOperationalEvent"("expiresAt")`);
   await prisma.$executeRawUnsafe(`CREATE INDEX IF NOT EXISTS "VideoOperationalEvent_store_time_idx" ON "VideoOperationalEvent"("storeId","eventAt" DESC)`);
   await prisma.$executeRawUnsafe(`CREATE INDEX IF NOT EXISTS "VideoOperationalEvent_pos_operator_type_idx" ON "VideoOperationalEvent"("storeId","terminalPos","operatorId","eventType")`);
