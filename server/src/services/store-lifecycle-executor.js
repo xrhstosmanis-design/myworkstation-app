@@ -1,3 +1,4 @@
+import {cashPaperVerificationPlan} from './cash-paper-video-verification.js';
 import {POS_CASH_PAPER_PROFILE_SUFFIX,assertPosCashPaperLifecycleProfile,posCashPaperProductionCatalogue,withPosCashPaperProductionCatalogue} from './pos-cash-paper-lifecycle-profile.js';
 import {projectPosCashPaperPriceCheckerCatalogue,reviewedPosCashPaperPurchaseOrderLineColumns,reviewedPosCashPaperStoreTransactionColumns} from './pos-cash-paper-price-checker-compatibility.js';
 import {inspectWeeklyExistingLabCatalogue} from './weekly-stock-alarm-existing-lab.js';
@@ -387,7 +388,7 @@ export async function transitionPosCashPaperCatalogue(tx, target, createTables,{
  const expectedHash=tables.submission?newPlan.planHash:oldPlan.planHash;
  if(fences.some(f=>f.planHash!==expectedHash))fail('POS cash paper source enrollment differs.');
  if(tables.submission){
-  if(!(await validateDatabase(tx,newPlan,schema)).guardsInstalled)fail('POS cash paper guards are missing.');
+  if(!(await validateDatabase(tx,cashPaperVerificationPlan(newPlan,schema),schema)).guardsInstalled)fail('POS cash paper guards are missing.');
   return;
  }
  if(!(await validateDatabase(tx,oldPlan,schema)).guardsInstalled)fail('POS cash paper source guards are missing.');
