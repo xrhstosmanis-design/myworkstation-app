@@ -19,15 +19,17 @@ const validUiLocales = value => {
   try { return Intl.getCanonicalLocales(tags).length > 0; } catch { return false; }
 };
 
-export function workstationOAuthConfig({publicOrigin, actorId, clientId, redirectUri}, {allowInsecureLoopback = false} = {}) {
+export function workstationOAuthConfig({publicOrigin, actorId, additionalActorIds = [], clientId, redirectUri}, {allowInsecureLoopback = false} = {}) {
   const origin = new URL(publicOrigin);
   const local = allowInsecureLoopback && origin.protocol === 'http:' && ['127.0.0.1', '[::1]'].includes(origin.hostname);
   const redirect = new URL(redirectUri);
   if (origin.origin !== publicOrigin || origin.username || origin.password || (origin.protocol !== 'https:' && !local) ||
-      !/^[a-zA-Z0-9_-]{1,128}$/.test(actorId || '') || !text(clientId, 200) ||
+      !/^[a-zA-Z0-9_-]{1,128}$/.test(actorId || '') || !Array.isArray(additionalActorIds) || additionalActorIds.length > 19 ||
+      additionalActorIds.some(id => typeof id !== 'string' || !/^[a-zA-Z0-9_-]{1,128}$/.test(id)) ||
+      new Set([actorId, ...additionalActorIds]).size !== additionalActorIds.length + 1 || !text(clientId, 200) ||
       redirect.origin !== 'https://chatgpt.com' || redirect.href !== redirectUri || redirect.username || redirect.password || redirect.search || redirect.hash ||
       !/^\/(?:connector_platform_oauth_redirect|connector\/oauth\/[a-zA-Z0-9_-]+)$/.test(redirect.pathname)) fail('INVALID_CONFIGURATION');
-  return Object.freeze({publicOrigin, actorId, clientId, redirectUri, host: origin.host, secure: !local,
+  return Object.freeze({publicOrigin, actorId, actorIds: Object.freeze([actorId, ...additionalActorIds]), clientId, redirectUri, host: origin.host, secure: !local,
     issuer: `${publicOrigin}/chatgpt-workstation`, resource: `${publicOrigin}/chatgpt-workstation/mcp`,
     protectedMetadata: `${publicOrigin}/.well-known/oauth-protected-resource/chatgpt-workstation/mcp`});
 }

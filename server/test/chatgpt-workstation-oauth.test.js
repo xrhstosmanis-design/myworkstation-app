@@ -1,6 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {workstationFixture} from '../test-support/chatgpt-workstation-fixture.mjs';
+import {workstationOAuthConfig} from '../src/integrations/chatgpt-workstation/oauth-service.js';
+import {createWorkstationAuthority} from '../src/integrations/chatgpt-workstation/authority.js';
 
 test('real-data OAuth is separate from LAB, uses original native session and never returns its credential', async () => {
   const f = workstationFixture(), pending = f.oauth.begin(f.query);
@@ -28,4 +30,24 @@ test('real grants expire, wrong verifier consumes code, and explicit disconnect 
   await t.test('verifier', async () => {const {f, body} = await linked(); await assert.rejects(f.oauth.exchange({...body, code_verifier: 'y'.repeat(43)})); await assert.rejects(f.oauth.exchange(body));});
   await t.test('expiry', async () => {const {f, body} = await linked(), token = await f.oauth.exchange(body); f.advance(900001); await assert.rejects(f.oauth.verifyAccessToken(token.access_token));});
   await t.test('disconnect', async () => {const {f, body} = await linked(), token = await f.oauth.exchange(body); await f.oauth.disconnect(f.request()); await assert.rejects(f.oauth.verifyAccessToken(token.access_token));});
+});
+test('explicit server-side actor allowlist retains the primary actor and rejects wildcard, duplicate, malformed and unbounded additions', () => {
+  const f = workstationFixture(), config = workstationOAuthConfig({...f.config, additionalActorIds: ['fixture-owner']});
+  assert.deepEqual(config.actorIds, ['fixture-actor', 'fixture-owner']); assert.ok(Object.isFrozen(config.actorIds));
+  for (const additionalActorIds of [['*'], ['../owner'], ['fixture-actor'], ['owner', 'owner'], [''], 'owner', Array.from({length: 20}, (_, i) => 'actor' + i)]) {
+    assert.throws(() => workstationOAuthConfig({...f.config, additionalActorIds}), {code: 'INVALID_CONFIGURATION'});
+  }
+});
+test('an explicitly allowed actual Owner still needs the original native role and live session; no other actor or staff identity gains access', async () => {
+  const f = workstationFixture(), config = workstationOAuthConfig({...f.config, additionalActorIds: ['fixture-owner']});
+  const authority = createWorkstationAuthority({authenticate: f.authenticate,
+    db: {userSession: {findUnique: async () => structuredClone(f.state.session)}}, allowedActorIds: config.actorIds, now: f.now});
+  assert.equal((await authority.fromRequest(f.request())).platform, true);
+  f.user.id = 'fixture-owner'; f.state.session.userId = f.user.id; f.state.session.user.id = f.user.id;
+  f.user.role = 'OWNER'; f.user.isSuperAdmin = false; f.user.platformRole = 'OWNER';
+  f.state.session.user.role = 'OWNER'; f.state.session.user.totpEnabled = false;
+  const owner = await authority.fromRequest(f.request()); assert.equal(owner.platform, false); assert.equal(owner.identity.userId, 'fixture-owner');
+  f.state.session.revokedAt = new Date(); await assert.rejects(authority.verify(owner.identity)); f.state.session.revokedAt = null;
+  f.user.role = 'EMPLOYEE'; f.state.session.user.role = 'EMPLOYEE'; await assert.rejects(authority.fromRequest(f.request()));
+  f.user.role = 'OWNER'; f.state.session.user.role = 'OWNER'; f.user.id = 'not-allowed'; await assert.rejects(authority.fromRequest(f.request()));
 });
