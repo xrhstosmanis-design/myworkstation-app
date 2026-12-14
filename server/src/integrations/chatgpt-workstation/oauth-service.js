@@ -38,7 +38,8 @@ export function workstationOAuthConfig({publicOrigin, actorId, additionalActorId
 // hashed where secret and short-lived. Restart invalidates all links. No refresh.
 export function createWorkstationOAuth({config, authority, now = Date.now}) {
   const requests = new Map(), codes = new Map(), tokens = new Map();
-  let generation = 0;
+  const generations = new Map();
+  const generationOf = actorId => generations.get(actorId) || 0;
   function sweep() {
     const time = now();
     for (const map of [requests, codes, tokens]) for (const [key, value] of map) if (value.expiresAt <= time) map.delete(key);
@@ -91,11 +92,11 @@ export function createWorkstationOAuth({config, authority, now = Date.now}) {
     async consent(input, user, decision) {
       if (!['allow', 'deny'].includes(decision)) fail('invalid_request');
       const request = pending(input);
-      const observedGeneration = generation;
+      const observedGenerations = new Map(generations);
       // Remove synchronously before awaiting authority: no concurrent double consent.
       requests.delete(input.requestId);
       const checked = await authority.fromRequest(user);
-      if (request.expiresAt <= now() || generation !== observedGeneration) fail('invalid_request');
+      if (request.expiresAt <= now() || generationOf(checked.identity.userId) !== (observedGenerations.get(checked.identity.userId) || 0)) fail('invalid_request');
       if (decision === 'deny') return {redirect: callback(request, {error: 'access_denied'})};
       sweep();
       if (codes.size >= 40) fail('temporarily_unavailable', 503);
@@ -111,11 +112,11 @@ export function createWorkstationOAuth({config, authority, now = Date.now}) {
           body.redirect_uri !== config.redirectUri || body.resource !== config.resource || !text(body.code, 64) ||
           typeof body.code_verifier !== 'string' || !/^[A-Za-z0-9._~-]{43,128}$/.test(body.code_verifier)) fail('invalid_grant');
       const key = digest(body.code), code = codes.get(key);
-      const observedGeneration = generation;
+      const observedGeneration = code ? generationOf(code.identity.userId) : null;
       codes.delete(key); // Also consume a valid code on a wrong verifier; fail closed.
       if (!code || code.challenge !== digest(body.code_verifier)) fail('invalid_grant');
       const checked = await recheck(code.identity);
-      if (code.expiresAt <= now() || generation !== observedGeneration) fail('invalid_grant');
+      if (code.expiresAt <= now() || generationOf(code.identity.userId) !== observedGeneration) fail('invalid_grant');
       sweep();
       if (tokens.size >= 8) fail('temporarily_unavailable', 503);
       const token = `mws_real_${random()}`, grantId = random();
@@ -138,9 +139,11 @@ export function createWorkstationOAuth({config, authority, now = Date.now}) {
       tokens.delete(digest(body.token));
     },
     async disconnect(user) {
-      await authority.fromRequest(user);
-      generation++;
-      tokens.clear(); codes.clear(); requests.clear();
+      const checked = await authority.fromRequest(user), actorId = checked.identity.userId;
+      generations.set(actorId, generationOf(actorId) + 1);
+      for (const map of [tokens, codes]) for (const [key, grant] of map) if (grant.identity.userId === actorId) map.delete(key);
+      // Unauthenticated pending requests have no actor yet. Their later explicit
+      // consent captures this actor's epoch; disconnect never cancels others.
       return {disconnected: true};
     },
   };

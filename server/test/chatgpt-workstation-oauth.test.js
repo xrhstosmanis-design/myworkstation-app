@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {workstationFixture} from '../test-support/chatgpt-workstation-fixture.mjs';
-import {workstationOAuthConfig} from '../src/integrations/chatgpt-workstation/oauth-service.js';
+import {workstationOAuthConfig, createWorkstationOAuth} from '../src/integrations/chatgpt-workstation/oauth-service.js';
 import {createWorkstationAuthority} from '../src/integrations/chatgpt-workstation/authority.js';
 
 test('real-data OAuth is separate from LAB, uses original native session and never returns its credential', async () => {
@@ -50,4 +50,29 @@ test('an explicitly allowed actual Owner still needs the original native role an
   f.state.session.revokedAt = new Date(); await assert.rejects(authority.verify(owner.identity)); f.state.session.revokedAt = null;
   f.user.role = 'EMPLOYEE'; f.state.session.user.role = 'EMPLOYEE'; await assert.rejects(authority.fromRequest(f.request()));
   f.user.role = 'OWNER'; f.state.session.user.role = 'OWNER'; f.user.id = 'not-allowed'; await assert.rejects(authority.fromRequest(f.request()));
+});
+test('Owner disconnect revokes only its own grants/codes and cannot cancel another actor exchange in flight', async () => {
+  const a = workstationFixture(), b = workstationFixture();
+  b.user.id = 'fixture-owner'; b.user.sessionId = 'owner-session'; b.user.role = 'OWNER'; b.user.isSuperAdmin = false; b.user.platformRole = 'OWNER';
+  b.state.session.userId = b.user.id; b.state.session.user.id = b.user.id; b.state.session.user.role = 'OWNER'; b.state.session.user.totpEnabled = false;
+  const config = workstationOAuthConfig({...a.config, additionalActorIds: [b.user.id]});
+  const native = createWorkstationAuthority({allowedActorIds: config.actorIds, now: a.now,
+    db: {userSession: {findUnique: async ({where}) => structuredClone(where.id === a.user.sessionId ? a.state.session : b.state.session)}},
+    authenticate: (req, res, next) => {
+      const user = req.headers.authorization === 'Bearer native-primary' ? a.user : req.headers.authorization === 'Bearer native-owner' ? b.user : null;
+      if (!user) return res.status(401).json({error: 'login_required'}); req.user = {...user}; next();
+    }});
+  let blocked, release, gate = false;
+  const entered = new Promise(resolve => {blocked = resolve;}), released = new Promise(resolve => {release = resolve;});
+  const oauth = createWorkstationOAuth({config, now: a.now, authority: {...native, verify: async identity => {
+    const checked = await native.verify(identity); if (gate && identity.userId === a.user.id) {blocked(); await released;} return checked;
+  }}});
+  const reqA = {headers: {authorization: 'Bearer native-primary'}}, reqB = {headers: {authorization: 'Bearer native-owner'}};
+  const code = async req => {const p = oauth.begin(a.query); return new URL((await oauth.consent(p, req, 'allow')).redirect).searchParams.get('code');};
+  const tokenA = await oauth.exchange(a.bodyFor(await code(reqA))), tokenB = await oauth.exchange(a.bodyFor(await code(reqB)));
+  const codeB = await code(reqB), codeA = await code(reqA);
+  gate = true; const inFlight = oauth.exchange(a.bodyFor(codeA)); await entered;
+  await oauth.disconnect(reqB); release(); await inFlight;
+  assert.equal((await oauth.verifyAccessToken(tokenA.access_token)).user.id, a.user.id);
+  await assert.rejects(oauth.verifyAccessToken(tokenB.access_token)); await assert.rejects(oauth.exchange(a.bodyFor(codeB)));
 });
