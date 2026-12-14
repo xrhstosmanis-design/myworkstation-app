@@ -1,3 +1,4 @@
+import {walletReviewEvidence,sanitizeWalletReviewEvidence} from '../src/services/ai-owner-wallet-review-evidence.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createCashPaperReader} from '../src/services/cash-paper-reader.js';
@@ -94,4 +95,40 @@ test('one mixed photograph requests notebook sections before separate printed sl
  assert.deepEqual(result,expected);
  assert.equal(reservations,1);
  assert.equal(calls,1);
+});
+
+test('cash paper model override is scoped, priced and never falls back on 404',async()=>{
+  const tariff={model:'paper-test',inputMicrosPerMillion:10,cachedInputMicrosPerMillion:2,
+    outputMicrosPerMillion:20,contextTokens:10000,maxOutputTokens:2048};
+  const env={OPENAI_API_KEY:'synthetic',OPENAI_COMMAND_CENTER_MODEL:'other-test',
+    AI_OWNER_WALLET_ENABLED:'true',AI_OWNER_WALLET_TARIFFS:JSON.stringify([tariff]),
+    OPENAI_CASH_PAPER_MODEL:'paper-test'};
+  const sent=[];
+  const provider=createCashPaperProvider({env,meter:async(_,settings,invoke)=>invoke(settings),
+    transport:async(_,options)=>{
+      sent.push(JSON.parse(options.body).model);
+      return {ok:false,status:404,json:async()=>({error:{code:'model_not_found'}})};
+    }});
+  assert.deepEqual(provider.configuration(),{model:'paper-test',max:2048});
+  await assert.rejects(provider.read(scope,[]),e=>e.code==='CASH_PAPER_READING_UNCERTAIN');
+  env.OPENAI_CASH_PAPER_MODEL='unpriced';
+  await assert.rejects(provider.read(scope,[]),e=>e.code==='CASH_PAPER_PROVIDER_UNAVAILABLE');
+  assert.deepEqual(sent,['paper-test']);
+  delete env.OPENAI_CASH_PAPER_MODEL;
+  env.AI_OWNER_WALLET_ENABLED='false';
+  assert.equal(provider.configuration().model,'other-test');
+  delete env.OPENAI_COMMAND_CENTER_MODEL;
+  assert.equal(provider.configuration().model,'gpt-5-mini');
+});
+
+test('404 diagnostics preserve only known codes and never the provider message',()=>{
+  const evidence=(code,status=404)=>walletReviewEvidence({
+    response:{ok:false,status},raw:{error:{code,message:'PRIVATE_MESSAGE'}}
+  },{stage:'RESPONSE',reason:'PROVIDER_RESPONSE_INVALID',tariff:{model:'paper-test',contextTokens:4000},maxOutputTokens:1024});
+  const result=sanitizeWalletReviewEvidence(evidence('model_not_found'));
+  assert.equal(result.providerCode,'model_not_found');
+  assert.doesNotMatch(JSON.stringify(result),/PRIVATE_MESSAGE/);
+  assert.equal(evidence('PRIVATE_CODE').providerCode,undefined);
+  assert.equal(evidence(undefined).providerCode,undefined);
+  assert.equal(evidence('model_not_found',500).providerCode,undefined);
 });
