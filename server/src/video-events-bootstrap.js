@@ -91,12 +91,60 @@ export async function ensureVideoEventsSchema(){
     INSERT INTO "VideoOperationalEvent" ("id","companyId","storeId","terminalPos","operatorId","operatorName","eventType","eventAt","nvrEventAt","timeOffsetSeconds","clipStartAt","clipEndAt","sourceType","sourceId","amount","details","expiresAt")
     VALUES (md5(random()::text||clock_timestamp()::text),NEW."companyId",NEW."storeId",terminal_pos,actor_id,actor_name,mapped_type,event_time,event_time+(offset_seconds||' seconds')::interval,offset_seconds,event_time+(offset_seconds||' seconds')::interval-INTERVAL '30 seconds',event_time+(offset_seconds||' seconds')::interval+INTERVAL '60 seconds',TG_TABLE_NAME,source_id,event_amount,jsonb_build_object('capturedAutomatically',true),event_time+(retention_days||' days')::interval) ON CONFLICT DO NOTHING;RETURN NEW;
   END;$$ LANGUAGE plpgsql`);
-  await prisma.$executeRawUnsafe(`DROP TRIGGER IF EXISTS "StoreTransaction_video_event" ON "StoreTransaction"`);
-  await prisma.$executeRawUnsafe(`CREATE TRIGGER "StoreTransaction_video_event" AFTER INSERT OR UPDATE OF "reversedAt" ON "StoreTransaction" FOR EACH ROW EXECUTE FUNCTION "captureVideoOperationalEvent"()`);
-  await prisma.$executeRawUnsafe(`DROP TRIGGER IF EXISTS "PosSaleActionAudit_video_event" ON "PosSaleActionAudit"`);
-  await prisma.$executeRawUnsafe(`CREATE TRIGGER "PosSaleActionAudit_video_event" AFTER INSERT ON "PosSaleActionAudit" FOR EACH ROW EXECUTE FUNCTION "captureVideoOperationalEvent"()`);
-  await prisma.$executeRawUnsafe(`DROP TRIGGER IF EXISTS "CashShiftSession_video_event" ON "CashShiftSession"`);
-  await prisma.$executeRawUnsafe(`CREATE TRIGGER "CashShiftSession_video_event" AFTER INSERT OR UPDATE OF "status" ON "CashShiftSession" FOR EACH ROW EXECUTE FUNCTION "captureVideoOperationalEvent"()`);
+  // Startup and the video routes can each initialize this schema. DROP TRIGGER
+  // queues even ordinary reads behind its exclusive lock. Check the installed
+  // definition first and keep any necessary repair atomic per table.
+  await prisma.$executeRawUnsafe(`DO $video$
+  BEGIN
+    IF NOT EXISTS (
+      SELECT 1 FROM pg_catalog.pg_trigger t
+      WHERE t.tgrelid='"StoreTransaction"'::regclass AND t.tgname='StoreTransaction_video_event'
+        AND t.tgfoid='"captureVideoOperationalEvent"()'::regprocedure
+        AND t.tgtype=21 AND t.tgenabled='O' AND NOT t.tgisinternal
+        AND t.tgnargs=0 AND t.tgqual IS NULL AND t.tgconstraint=0
+        AND t.tgoldtable IS NULL AND t.tgnewtable IS NULL
+        AND t.tgattr::text = (
+          SELECT a.attnum::text FROM pg_catalog.pg_attribute a
+          WHERE a.attrelid=t.tgrelid AND a.attname='reversedAt' AND a.attnum>0 AND NOT a.attisdropped
+        )
+    ) THEN
+      DROP TRIGGER IF EXISTS "StoreTransaction_video_event" ON "StoreTransaction";
+      CREATE TRIGGER "StoreTransaction_video_event" AFTER INSERT OR UPDATE OF "reversedAt" ON "StoreTransaction" FOR EACH ROW EXECUTE FUNCTION "captureVideoOperationalEvent"();
+    END IF;
+  END $video$`);
+  await prisma.$executeRawUnsafe(`DO $video$
+  BEGIN
+    IF NOT EXISTS (
+      SELECT 1 FROM pg_catalog.pg_trigger t
+      WHERE t.tgrelid='"PosSaleActionAudit"'::regclass AND t.tgname='PosSaleActionAudit_video_event'
+        AND t.tgfoid='"captureVideoOperationalEvent"()'::regprocedure
+        AND t.tgtype=5 AND t.tgenabled='O' AND NOT t.tgisinternal
+        AND t.tgnargs=0 AND t.tgqual IS NULL AND t.tgconstraint=0
+        AND t.tgoldtable IS NULL AND t.tgnewtable IS NULL
+        AND t.tgattr::text = ''
+    ) THEN
+      DROP TRIGGER IF EXISTS "PosSaleActionAudit_video_event" ON "PosSaleActionAudit";
+      CREATE TRIGGER "PosSaleActionAudit_video_event" AFTER INSERT ON "PosSaleActionAudit" FOR EACH ROW EXECUTE FUNCTION "captureVideoOperationalEvent"();
+    END IF;
+  END $video$`);
+  await prisma.$executeRawUnsafe(`DO $video$
+  BEGIN
+    IF NOT EXISTS (
+      SELECT 1 FROM pg_catalog.pg_trigger t
+      WHERE t.tgrelid='"CashShiftSession"'::regclass AND t.tgname='CashShiftSession_video_event'
+        AND t.tgfoid='"captureVideoOperationalEvent"()'::regprocedure
+        AND t.tgtype=21 AND t.tgenabled='O' AND NOT t.tgisinternal
+        AND t.tgnargs=0 AND t.tgqual IS NULL AND t.tgconstraint=0
+        AND t.tgoldtable IS NULL AND t.tgnewtable IS NULL
+        AND t.tgattr::text = (
+          SELECT a.attnum::text FROM pg_catalog.pg_attribute a
+          WHERE a.attrelid=t.tgrelid AND a.attname='status' AND a.attnum>0 AND NOT a.attisdropped
+        )
+    ) THEN
+      DROP TRIGGER IF EXISTS "CashShiftSession_video_event" ON "CashShiftSession";
+      CREATE TRIGGER "CashShiftSession_video_event" AFTER INSERT OR UPDATE OF "status" ON "CashShiftSession" FOR EACH ROW EXECUTE FUNCTION "captureVideoOperationalEvent"();
+    END IF;
+  END $video$`);
   await prisma.$executeRawUnsafe(`CREATE TABLE IF NOT EXISTS "VideoAccessAudit" (
     "id" TEXT PRIMARY KEY,"companyId" TEXT NOT NULL,"storeId" TEXT NOT NULL,"actorId" TEXT,
     "action" TEXT NOT NULL,"details" JSONB,"createdAt" TIMESTAMPTZ NOT NULL DEFAULT NOW()
