@@ -2,6 +2,7 @@ import crypto from "crypto";
 import {Router} from "express";
 import {z} from "zod";
 import {prisma} from "../prisma.js";
+import {executeHotTableBootstrap} from "../hot-table-schema.js";
 
 const router=Router();
 const roles=new Set(["SUPER_ADMIN","OWNER","ADMIN","MANAGER"]);
@@ -27,7 +28,7 @@ async function ensureSchema(){
     )`);
     await prisma.$executeRawUnsafe(`CREATE UNIQUE INDEX IF NOT EXISTS "ManagementExpenseCategory_company_description_key" ON "ManagementExpenseCategory"("companyId",LOWER("description"))`);
     await prisma.$executeRawUnsafe(`CREATE INDEX IF NOT EXISTS "ManagementExpenseCategory_company_idx" ON "ManagementExpenseCategory"("companyId","active")`);
-    await prisma.$executeRawUnsafe(`ALTER TABLE "StoreTransaction" ADD COLUMN IF NOT EXISTS "expenseCategoryId" TEXT`);
+    await executeHotTableBootstrap(prisma,`ALTER TABLE "StoreTransaction" ADD COLUMN IF NOT EXISTS "expenseCategoryId" TEXT`);
     await prisma.$executeRawUnsafe(`CREATE INDEX IF NOT EXISTS "StoreTransaction_expense_category_idx" ON "StoreTransaction"("companyId","expenseCategoryId","occurredAt" DESC)`);
   })();
   return schemaReady;

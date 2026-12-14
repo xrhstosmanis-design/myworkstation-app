@@ -33,6 +33,9 @@ const ledgerStatements=Array.from(ledgerSource.slice(ledgerStart,ledgerEnd).matc
 assert.equal(ledgerStatements.length,11,"Exercise all eleven actual ledger initialization definitions");
 assert.ok(ledgerStatements.includes('ALTER TABLE "StoreTransaction" ADD COLUMN IF NOT EXISTS "returnablePackagingOffset" DECIMAL(12,2)'),"Exercise the nullable packaging offset column under concurrent ledger reads");
 statements.push(...ledgerStatements);
+const expenseSource=fs.readFileSync(new URL("../src/routes/management-expense-categories.js",import.meta.url),"utf8");
+const expenseDDL='ALTER TABLE "StoreTransaction" ADD COLUMN IF NOT EXISTS "expenseCategoryId" TEXT';
+assert.ok(ledgerStatements.includes(expenseDDL),"Exercise the same missing-column definition as the ledger");
 
 const purchaseOrderCallers = [
   "routes/purchase-orders.js", "routes/commerce-pos-invoice-intake.js", "routes/commerce-pos-v244-core.js",
@@ -98,6 +101,7 @@ try{
     // Reproduce the lock queue with both the existing ledger regression and the backup/ordering incident.
     for (const [table, statement] of [
       ["StoreTransaction", 'ALTER TABLE "StoreTransaction" ADD COLUMN IF NOT EXISTS "invoiceDocumentNumber" TEXT'],
+      ["StoreTransaction", expenseDDL],
       ["PurchaseOrder", 'ALTER TABLE "PurchaseOrder" ADD COLUMN IF NOT EXISTS "sourceType" TEXT']
     ]) {
       const ddlStarted=deferred();
@@ -123,6 +127,9 @@ try{
       await oldAlterRejected;
     }
 
+    assert.ok(expenseSource.includes('await executeHotTableBootstrap(prisma,`'+expenseDDL+'`)'),
+      "The expense category route must use the guarded ledger definition too");
+    assert.doesNotMatch(expenseSource,/\$executeRawUnsafe\(`ALTER TABLE "StoreTransaction"/);
     const checked=deferred(),releaseGuard=deferred();
     const guardedDone=guarded.$transaction(async tx=>{
       await tx.$executeRawUnsafe("SET LOCAL lock_timeout='400ms'");
