@@ -13,6 +13,7 @@ const MONTH = 30 * 86400000;
 // Candidate backend only: intentionally NOT wired into runtime until schema,
 // lifecycle/backup review and real reconnect acceptance have been completed.
 export function createDurableWorkstationOAuth({config, authority, repository, seal, open, now = Date.now}) {
+  if (typeof seal !== 'function' || typeof open !== 'function' || !repository) throw Error('Encrypted delegation storage required');
   const pending = createWorkstationOAuth({config, authority, now}), codes = new Map();
   const binding = JSON.stringify([config.issuer, config.clientId, config.resource, WORKSTATION_SCOPE]);
   const sweep = () => {for (const [key, value] of codes) if (value.expiresAt <= now()) codes.delete(key);};

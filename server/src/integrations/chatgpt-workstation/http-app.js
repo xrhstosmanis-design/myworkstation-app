@@ -12,10 +12,11 @@ const cookieName = 'mws_real_consent';
 const metadataPaths = ['/.well-known/oauth-authorization-server/chatgpt-workstation', '/.well-known/oauth-protected-resource/chatgpt-workstation/mcp'];
 const paths = new Set([...metadataPaths, ...['authorize', 'context', 'consent', 'token', 'revoke', 'disconnect'].map(p => `${BASE}/oauth/${p}`), `${BASE}/mcp`]);
 
-export function createWorkstationHttpRouter({config, authority, authenticate, createSession, listStores, buildFile, definitions, now = Date.now}) {
+export function createWorkstationHttpRouter({config, authority, authenticate, createSession, listStores, buildFile, definitions, now = Date.now,
+  oauthFactory = createWorkstationOAuth}) {
   if (typeof authenticate !== 'function') throw new Error('Existing session authentication is required');
   const router = express.Router();
-  const oauth = createWorkstationOAuth({config, authority, now});
+  const oauth = oauthFactory({config, authority, now});
   const core = createWorkstationReportCore({authorize: oauth.verifyAccessToken, createSession, listStores, buildFile, definitions, publicOrigin: config.publicOrigin, now});
   const challenge = `Bearer resource_metadata="${config.protectedMetadata}", scope="${WORKSTATION_SCOPE}"`;
   const wrapped = fn => (req, res, next) => Promise.resolve().then(() => fn(req, res)).catch(next);
@@ -37,7 +38,7 @@ export function createWorkstationHttpRouter({config, authority, authenticate, cr
     const request = oauth.begin(req.query), nonce = randomBytes(24).toString('base64url');
     res.set('Content-Security-Policy', `default-src 'none'; script-src 'nonce-${nonce}'; style-src 'nonce-${nonce}'; connect-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'`);
     res.cookie(cookieName, request.cookie, {httpOnly: true, secure: config.secure, sameSite: 'lax', path: `${BASE}/oauth`, maxAge: 300_000});
-    res.type('html').send(consentPage({...request, nonce}));
+    res.type('html').send(consentPage({...request, nonce, renewable: oauth.metadata().grant_types_supported.includes('refresh_token')}));
   }));
   router.post(`${BASE}/oauth/context`, sameOrigin, authenticate, wrapped(async (req, res) => {
     if (Object.keys(req.body || {}).some(k => !['requestId', 'csrf'].includes(k))) return res.status(400).json({error: 'invalid_request'});
@@ -48,7 +49,7 @@ export function createWorkstationHttpRouter({config, authority, authenticate, cr
     res.json(await oauth.consent(pendingInput(req), req, req.body?.decision));
   }));
   router.post(`${BASE}/oauth/token`, wrapped(async (req, res) => res.json(await oauth.exchange(req.body))));
-  router.post(`${BASE}/oauth/revoke`, wrapped(async (req, res) => {oauth.revoke(req.body); res.status(200).end();}));
+  router.post(`${BASE}/oauth/revoke`, wrapped(async (req, res) => {await oauth.revoke(req.body); res.status(200).end();}));
   router.post(`${BASE}/oauth/disconnect`, sameOrigin, authenticate, wrapped(async (req, res) => {
     if (Object.keys(req.body || {}).length) return res.status(400).json({error: 'invalid_request'});
     res.json(await oauth.disconnect(req));

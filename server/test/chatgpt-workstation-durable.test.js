@@ -5,6 +5,10 @@ import {randomUUID, randomBytes, createCipheriv, createDecipheriv, createHash} f
 import {createDelegationRepository} from '../src/integrations/chatgpt-workstation/delegation-repository.js';
 import {createDurableWorkstationOAuth} from '../src/integrations/chatgpt-workstation/durable-oauth-service.js';
 import {workstationFixture} from '../test-support/chatgpt-workstation-fixture.mjs';
+import {consentPage} from '../src/integrations/chatgpt-workstation/consent-page.js';
+import express from 'express';
+import {exchangeAuthorization, refreshAuthorization} from '@modelcontextprotocol/sdk/client/auth.js';
+import {createWorkstationHttpRouter} from '../src/integrations/chatgpt-workstation/http-app.js';
 
 const isolated = () => {try {const u = new URL(process.env.DATABASE_URL); return process.env.NODE_ENV === 'test' &&
   ['localhost', '127.0.0.1', 'postgres'].includes(u.hostname) && /test/i.test(u.pathname);} catch {return false;}};
@@ -24,6 +28,9 @@ test('durable candidate stays disconnected from runtime and proposed SQL never a
   assert.doesNotMatch(runtime, /durable-oauth|delegation-repository|chatgpt-delegation/);
   const sql = readFileSync(new URL('../prisma/chatgpt-delegation.proposed.sql', import.meta.url), 'utf8');
   assert.doesNotMatch(sql, /\b(?:ALTER|DROP|UPDATE|DELETE|TRUNCATE)\s+(?:TABLE|FROM|"User|"Store)/i);
+  const input = {requestId: 'fixture-request', csrf: 'fixture-csrf', nonce: 'fixture-nonce'};
+  assert.match(consentPage(input), /15 λεπτά/); assert.doesNotMatch(consentPage(input), /30 ημέρες/);
+  assert.match(consentPage({...input, renewable: true}), /30 ημέρες/);
 });
 
 test('native PostgreSQL durable OAuth: restart, rotation/replay, native revocation, epoch disconnect and encrypted-only identity', {skip: !isolated()}, async t => {
@@ -91,6 +98,36 @@ test('native PostgreSQL durable OAuth: restart, rotation/replay, native revocati
       assert.equal((await repo.lookup(digest('other-access'), binding)).actorId, 'other-actor');
       const epoch = await repo.actorEpoch(f.user.id); await repo.disconnect(f.user.id);
       await assert.rejects(repo.create({grantId: 'stale-grant', actorId: f.user.id, epoch, binding, identityEnc: 'sealed-stale', expiresAt: f.now() + 100000}, []), {status: 400});
+    });
+    await t.test('official SDK exchanges and rotates through actual HTTP; renewable consent and awaited revocation agree', async () => {
+      const app = express(), server = app.listen(0, '127.0.0.1'); await new Promise(resolve => server.once('listening', resolve));
+      const origin = 'http://127.0.0.1:' + server.address().port, http = workstationFixture(origin);
+      let actual;
+      app.use(createWorkstationHttpRouter({config: http.config, authority: http.authority, authenticate: http.authenticate, now: http.now,
+        definitions: [], createSession: async () => {throw Error('unused');}, listStores: async () => [], buildFile: async () => {throw Error('unused');},
+        oauthFactory: options => (actual = createDurableWorkstationOAuth({...options,
+          repository: createDelegationRepository(db, {now: http.now}), ...crypt})),
+      }));
+      try {
+        const authorize = await fetch(origin + '/chatgpt-workstation/oauth/authorize?' + new URLSearchParams(http.query));
+        const html = await authorize.text(); assert.match(html, /30 ημέρες/); assert.doesNotMatch(html, /15 λεπτά/);
+        const input = JSON.parse(html.match(/const binding=(\{[^}]+\});/)[1]);
+        const headers = {'Content-Type': 'application/json', Origin: origin, Authorization: 'Bearer fixture-native', Cookie: authorize.headers.get('set-cookie').split(';')[0]};
+        const response = await fetch(origin + '/chatgpt-workstation/oauth/consent', {method: 'POST', headers, body: JSON.stringify({...input, decision: 'allow'})});
+        assert.equal(response.status, 200); const code = new URL((await response.json()).redirect).searchParams.get('code');
+        const metadata = await (await fetch(origin + '/.well-known/oauth-authorization-server/chatgpt-workstation')).json();
+        assert.ok(metadata.grant_types_supported.includes('refresh_token'));
+        const clientInformation = {client_id: http.config.clientId, token_endpoint_auth_method: 'none'};
+        const token = await exchangeAuthorization(new URL(http.config.issuer), {metadata, clientInformation,
+          authorizationCode: code, codeVerifier: http.bodyFor(code).code_verifier, redirectUri: http.config.redirectUri, resource: new URL(http.config.resource)});
+        http.advance(900001);
+        const renewed = await refreshAuthorization(new URL(http.config.issuer), {metadata, clientInformation, refreshToken: token.refresh_token, resource: new URL(http.config.resource)});
+        assert.notEqual(renewed.refresh_token, token.refresh_token);
+        assert.equal((await actual.verifyAccessToken(renewed.access_token)).user.id, http.user.id);
+        const revoked = await fetch(origin + '/chatgpt-workstation/oauth/revoke', {method: 'POST', headers: {'Content-Type': 'application/x-www-form-urlencoded'},
+          body: new URLSearchParams({client_id: http.config.clientId, token: renewed.refresh_token})});
+        assert.equal(revoked.status, 200); await assert.rejects(actual.verifyAccessToken(renewed.access_token), {status: 401});
+      } finally {server.closeAllConnections(); await new Promise(resolve => server.close(resolve));}
     });
   } finally {await db.$disconnect(); await admin.$executeRawUnsafe(`DROP SCHEMA IF EXISTS "${schema}" CASCADE`); await admin.$disconnect();}
 });

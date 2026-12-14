@@ -1,10 +1,11 @@
-export function consentPage({requestId, csrf, nonce}) {
+export function consentPage({requestId, csrf, nonce, renewable = false}) {
   return '<!doctype html><html lang="el"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">' +
     '<title>Σύνδεση ChatGPT με MyWorkStation</title><style nonce="' + nonce + '">body{font:17px system-ui;max-width:680px;margin:32px auto;padding:24px;line-height:1.55;background:#f4f8fa;color:#18323c}main{background:white;padding:28px;border-radius:16px}button{font:inherit;padding:12px;margin:8px 8px 0 0}#message{white-space:pre-wrap}</style>' +
     '<main><h1>Πρόσβαση στα πραγματικά στοιχεία</h1><p>Συνδέεις τον δικό σου λογαριασμό MyWorkStation με το ChatGPT.</p>' +
     '<p><strong>Αυτή η πρόσβαση διαβάζει πραγματικά δεδομένα, όχι εικονικό δείγμα LAB.</strong> Επιτρέπει αναφορές πωλήσεων, αποθήκης, ταμείων, προμηθευτών, παραστατικών και άλλων ήδη συνδεδεμένων πηγών, μαζί με Excel/PDF.</p>' +
     '<p>Ο Super Admin μπορεί να ζητήσει ρητά κεντρικές αναφορές των εξουσιοδοτημένων καταστημάτων. Ο Ιδιοκτήτης περιορίζεται στα δικά του δικαιώματα, εταιρείες, καταστήματα και ενεργά modules.</p>' +
-    '<p>Η αρχική έκδοση αφορά μόνο ανάγνωση για έως 15 λεπτά. Δεν πραγματοποιεί πληρωμές, καταχωρίσεις ή αλλαγές. Ανέβασμα αρχείων, ενέργειες και δικαιώματα συνεταίρου δεν έχουν ενεργοποιηθεί ακόμη.</p>' +
+    (renewable ? '<p>Επιτρέπεις μόνο ανάγνωση με αυτόματη ανανέωση για έως 30 ημέρες, όσο παραμένει ενεργή η σύνδεσή σου στο MyWorkStation. Η εξουσιοδότηση αποθηκεύεται κρυπτογραφημένα και μπορείς να την ανακαλέσεις. Δεν πραγματοποιεί πληρωμές, καταχωρίσεις ή αλλαγές. Ανέβασμα αρχείων, ενέργειες και δικαιώματα συνεταίρου δεν έχουν ενεργοποιηθεί ακόμη.</p>' :
+      '<p>Η αρχική έκδοση αφορά μόνο ανάγνωση για έως 15 λεπτά. Δεν πραγματοποιεί πληρωμές, καταχωρίσεις ή αλλαγές. Ανέβασμα αρχείων, ενέργειες και δικαιώματα συνεταίρου δεν έχουν ενεργοποιηθεί ακόμη.</p>') +
     '<a href="/platform-admin" target="_blank" rel="noopener">Ασφαλής είσοδος Super Admin</a> · <a href="/" target="_blank" rel="noopener">Υπάρχουσα είσοδος Ιδιοκτήτη</a><p>Μετά τη σύνδεση επέστρεψε και έλεγξε τον λογαριασμό σου.</p>' +
     '<button id="check">Έλεγχος λογαριασμού</button><p role="status" id="message">Δεν έχει επιβεβαιωθεί ο λογαριασμός.</p>' +
     '<button id="allow" disabled>Επιτρέπω ανάγνωση πραγματικών στοιχείων</button><button id="deny" disabled>Δεν επιτρέπω</button></main>' +
