@@ -8,6 +8,10 @@ Inactive durable draft #4697/cdb5283c6dbf00015bb6e6716082cdc7453f17af fullCI4928
 
 Remaining full-module work: reviewed durable native-session policy/storage/restore/key/cleanup; customer-specific setup and authorization; native permitted reader roles without impersonation; module entitlement/one-off commercial terms without provider calls; canonical invoice grouping and other agreed report coverage; one final separate customer ChatGPT acceptance and updated operator guide. Managers/partners are NOT silently admitted by an OWNER role shortcut. All old unrelated owners/PASS/tenant/fiscal/backup controls retained. Full module OPEN. Checkpoint CHECKPOINTS/CHANGES/2026-12-14-chatgpt-readonly-module-finish-claim.md.
 
+## 14/12/2026 20:03 Athens · No 1 · ASSIGNED /root · fix/product-category-lock-20261214
+
+Skip redundant ProductCategory legacyCode ALTER behind concurrent readers. Local regression PASS. CI pending. Hosted LAB and production NOT TESTED. CHECKPOINTS/CHANGES/2026-12-14-product-category-lock.md
+
 ## 14/12/2026 — CHATGPT-MWS-REAL-01 · SCOPED LIVE PASS: actual Owner read + native Excel/PDF · full module OPEN /root
 
 Supersedes earlier pending Owner/file acceptance notes ONLY for this bounded flow. On exact hosted5445d9332afedda5a5b0800c7e6f1ad627757c2f, the user's selected actual native Owner authenticated through the new isolated first-party email/password form via secure browserAuth. Original native company selection chose the existing active target company; OAuth context positively showed OWNER with existing rights. User explicitly approved this different account's real-data read/Excel/PDF for15min at action time before Allow. ChatGPT returned MyWorkStation is connected; real MCP status independently returned synthetic:false/actorRole:OWNER/readOnly:true. The original account link was retained; the new link was explicitly selected for every MCP call. No shared native browser storage/logout, manufactured identity or role/grant/module/license change.

@@ -22,7 +22,7 @@ const callers=[
 const statements=callers.flatMap(path=>{
   const source=fs.readFileSync(new URL(`../src/${path}`,import.meta.url),"utf8");
   assert.match(source,/executeHotTableBootstrap/);
-  return Array.from(source.matchAll(/`(ALTER TABLE "(?:Product|ProductBarcode|PurchaseDocument)" ADD COLUMN IF NOT EXISTS [^`]+)`/g),match=>match[1]);
+  return Array.from(source.matchAll(/`(ALTER TABLE "(?:Product|ProductCategory|ProductBarcode|PurchaseDocument)" ADD COLUMN IF NOT EXISTS [^`]+)`/g),match=>match[1]);
 });
 assert.ok(statements.length>40,"Replay all audited initialization definitions, not one synthetic column");
 const ledgerSource=fs.readFileSync(new URL("../src/routes/store-transactions.js",import.meta.url),"utf8");
@@ -48,7 +48,8 @@ const purchaseOrderStatements = [...new Set(purchaseOrderCallers.flatMap(path =>
 assert.equal(purchaseOrderStatements.length, 17, "Exercise all audited order DDL, including combined ADD and precision changes");
 statements.push(...purchaseOrderStatements);
 
-const tables=["Product","ProductBarcode","PurchaseDocument","StoreTransaction","PurchaseOrder","PurchaseOrderLine"];
+assert.ok(statements.includes('ALTER TABLE "ProductCategory" ADD COLUMN IF NOT EXISTS "legacyCode" TEXT'));
+const tables=["Product","ProductCategory","ProductBarcode","PurchaseDocument","StoreTransaction","PurchaseOrder","PurchaseOrderLine"];
 
 const deferred=()=>{let resolve;const promise=new Promise(r=>{resolve=r});return {promise,resolve}};
 const columnDescription=client=>client.$queryRaw`
@@ -97,6 +98,7 @@ try{
 
     // Reproduce the lock queue with both the existing ledger regression and the backup/ordering incident.
     for (const [table, statement] of [
+      ["ProductCategory", 'ALTER TABLE "ProductCategory" ADD COLUMN IF NOT EXISTS "legacyCode" TEXT'],
       ["StoreTransaction", 'ALTER TABLE "StoreTransaction" ADD COLUMN IF NOT EXISTS "invoiceDocumentNumber" TEXT'],
       ["PurchaseOrder", 'ALTER TABLE "PurchaseOrder" ADD COLUMN IF NOT EXISTS "sourceType" TEXT']
     ]) {

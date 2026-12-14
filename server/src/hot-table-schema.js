@@ -1,7 +1,7 @@
 // ADD COLUMN IF NOT EXISTS still takes AccessExclusiveLock before checking
 // the column. Avoid that lock for the audited, already-installed hot columns.
 // Keep this deliberately narrow: unknown/multi-action SQL uses its old path.
-const hotColumnStatement=/^ALTER TABLE "(Product|ProductBarcode|PurchaseDocument|StoreTransaction)" ADD COLUMN IF NOT EXISTS "([A-Za-z_][A-Za-z0-9_]*)" (?:TEXT|BOOLEAN|INTEGER|(?:DECIMAL|NUMERIC)\(\d+,\d+\)|TIMESTAMPTZ)(?: NOT NULL)?(?: DEFAULT (?:false|true|0|NOW\(\)))?;?\s*$/;
+const hotColumnStatement=/^ALTER TABLE "(Product|ProductCategory|ProductBarcode|PurchaseDocument|StoreTransaction)" ADD COLUMN IF NOT EXISTS "([A-Za-z_][A-Za-z0-9_]*)" (?:TEXT|BOOLEAN|INTEGER|(?:DECIMAL|NUMERIC)\(\d+,\d+\)|TIMESTAMPTZ)(?: NOT NULL)?(?: DEFAULT (?:false|true|0|NOW\(\)))?;?\s*$/;
 const purchaseOrderColumnStatement = /^ALTER TABLE "(PurchaseOrder|PurchaseOrderLine)" ADD COLUMN IF NOT EXISTS "([A-Za-z_][A-Za-z0-9_]*)" /;
 
 // Audited definitions from routes/store-transactions.js. Other ledger DDL
@@ -22,6 +22,7 @@ const auditedColumnDefinitions = new Map([
     ["sourceType", "TEXT"],
     ["sourceDocumentId", "TEXT"]
   ])],
+  ["ProductCategory", new Map([["legacyCode", "TEXT"]])],
   ["PurchaseOrderLine", new Map([
     ["supplierCode", "TEXT"],
     ["ocrRawText", "TEXT"],

@@ -60,3 +60,23 @@ test("unknown ledger columns, changed definitions and multi-action DDL remain un
     assert.equal(await executeHotTableBootstrap(client,statement),9);
   }
 });
+
+test("only the exact category legacyCode bootstrap skips installed DDL",async()=>{
+  const sql='ALTER TABLE "ProductCategory" ADD COLUMN IF NOT EXISTS "legacyCode" TEXT';
+  const executed=[];
+  const client={
+    $queryRaw:async(strings,...args)=>{
+      assert.deepEqual(args,['"ProductCategory"','legacyCode']);
+      return [{present:true}];
+    },
+    $executeRawUnsafe:async statement=>executed.push(statement)
+  };
+  assert.equal(await executeHotTableBootstrap(client,sql),0);
+  assert.deepEqual(executed,[]);
+  client.$queryRaw=async()=>[{present:false}];
+  await executeHotTableBootstrap(client,sql);
+  client.$queryRaw=()=>assert.fail("Unaudited category SQL must pass through");
+  const other=[sql.replace("TEXT","INTEGER"),sql.replace("legacyCode","other"),sql+", ADD COLUMN other TEXT"];
+  for(const statement of other)await executeHotTableBootstrap(client,statement);
+  assert.deepEqual(executed,[sql,...other]);
+});
