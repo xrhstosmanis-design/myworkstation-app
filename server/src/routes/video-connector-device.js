@@ -55,7 +55,7 @@ router.post("/register",async(req,res,next)=>{
 
 router.post("/heartbeat",async(req,res,next)=>{
   try{
-    const body=z.object({version:z.string().trim().min(1).max(40),processRunning:z.boolean(),nvrOnline:z.boolean(),rtspReady:z.boolean().default(false),eventClipReady:z.boolean().default(false),protocol:z.enum(["DAHUA_CGI","ONVIF",JUMBO_PROTOCOL]),latencyMs:z.coerce.number().int().min(0).max(120000).optional().nullable(),nvrTime:z.string().datetime({offset:true}).optional().nullable(),systemTime:z.string().datetime({offset:true}).optional().nullable(),deviceInfo:z.record(z.unknown()).optional(),errorCode:z.string().trim().max(160).optional().nullable()}).parse(req.body||{});
+    const body=z.object({version:z.string().trim().min(1).max(40),processRunning:z.boolean(),nvrOnline:z.boolean(),rtspReady:z.boolean().default(false),eventClipReady:z.boolean().default(false),bufferedClipReady:z.boolean().default(false),protocol:z.enum(["DAHUA_CGI","ONVIF",JUMBO_PROTOCOL]),latencyMs:z.coerce.number().int().min(0).max(120000).optional().nullable(),nvrTime:z.string().datetime({offset:true}).optional().nullable(),systemTime:z.string().datetime({offset:true}).optional().nullable(),deviceInfo:z.record(z.unknown()).optional(),errorCode:z.string().trim().max(160).optional().nullable()}).parse(req.body||{});
     const jumbo=body.protocol===JUMBO_PROTOCOL;
     const approvedKey=jumboCameraKey(req.device.storeId);
     if(jumbo&&!approvedKey)return res.status(403).json({error:"Η Jumbo είναι απενεργοποιημένη σε αυτό το κατάστημα."});
@@ -75,7 +75,7 @@ router.post("/heartbeat",async(req,res,next)=>{
       await prisma.$executeRaw`INSERT INTO "VideoConnectorCommand"
         ("id","companyId","storeId","commandType","cameraKey","videoEventId","payload","expiresAt")
         SELECT ${crypto.randomUUID()},e."companyId",e."storeId",'CLIP',${approvedKey},e."id",
-          jsonb_build_object('jumboLabStoreId',e."storeId",'eventAt',e."eventAt"),e."eventAt"+INTERVAL '45 seconds'
+          jsonb_build_object('jumboLabStoreId',e."storeId",'eventAt',e."eventAt",'bufferedClip',${body.bufferedClipReady}),e."eventAt"+INTERVAL '60 seconds'
         FROM "VideoOperationalEvent" e
         WHERE e."companyId"=${req.device.companyId} AND e."storeId"=${req.device.storeId}
           AND e."sourceType" IN ('StoreTransaction','PosSaleActionAudit')
@@ -86,7 +86,7 @@ router.post("/heartbeat",async(req,res,next)=>{
         ORDER BY e."eventAt" LIMIT 1 ON CONFLICT DO NOTHING`;
     }
     const commands=jumbo&&!ready?[]:await prisma.$queryRaw`UPDATE "VideoConnectorCommand" SET "status"='CLAIMED',"claimedAt"=NOW(),"connectorDeviceId"=${connectorRows[0].id} WHERE "id" IN (SELECT "id" FROM "VideoConnectorCommand" WHERE "companyId"=${req.device.companyId} AND "storeId"=${req.device.storeId} AND "status"='PENDING' AND "expiresAt">NOW() AND
-      (CASE WHEN ${jumbo} THEN ("commandType"='SNAPSHOT' OR (${eventClipReady} AND "commandType"='CLIP' AND "videoEventId" IS NOT NULL AND NOW()-"createdAt"<INTERVAL '5 seconds')) AND "cameraKey"=${approvedKey} AND "payload"->>'jumboLabStoreId'=${req.device.storeId}
+      (CASE WHEN ${jumbo} THEN ("commandType"='SNAPSHOT' OR (${eventClipReady} AND "commandType"='CLIP' AND "videoEventId" IS NOT NULL AND (NOT COALESCE(("payload"->>'bufferedClip')::boolean,false) OR ${body.bufferedClipReady}) AND NOW()-"createdAt"<INTERVAL '5 seconds')) AND "cameraKey"=${approvedKey} AND "payload"->>'jumboLabStoreId'=${req.device.storeId}
        ELSE NOT COALESCE("payload" ? 'jumboLabStoreId',false) END) ORDER BY "createdAt" LIMIT (CASE WHEN ${jumbo} THEN 1 ELSE 3 END) FOR UPDATE SKIP LOCKED) RETURNING "id","commandType","cameraKey","videoEventId","payload","expiresAt"`;
     res.json({ok:true,serverTime:new Date().toISOString(),timeResult,commands});
   }catch(error){next(error)}
