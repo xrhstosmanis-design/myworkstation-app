@@ -18,6 +18,10 @@ SCOPED LIVE PASS only for actual Owner isolated login/company selection/explicit
 
 Source #4700/fullCI49286007663 and main5445d933/fullCI49289185720 all-five SUCCESS, each7990server PASS/0FAIL/5optionalSKIP and13HTTP E2E PASS/0FAIL/0SKIP; normal guarded release49292191130 SUCCESS/Renderdep-dcfuhhg473hc73dueku0 LIVE. Independent health still200/ok/exact5445d933 during this real trial. Owner /root retained on docs/chatgpt-owner-read-file-pass-20261214; full module/commercial availability NOT closed. Manual docs/manual/chatgpt-workstation/PASS.md and operator guide MyWorkStation_ChatGPT_Odigies_2026-12-14.pdf updated to actual observed Owner/file flow. Next remaining action: independent durable native delegation/session policy and remaining full-module requirements; do not repeat already-accepted financial reads or business transactions solely for paperwork. Checkpoint CHECKPOINTS/CHANGES/2026-12-14-chatgpt-owner-read-file-pass.md.
 
+## 14/12/2026 20:03 Athens · No 1 · ASSIGNED /root · fix/rbs-item-cyrillic-20261214
+
+Serialize Russian item descriptions for RBS Windows-1253 checkout. Local regression PASS. CI pending. Hosted LAB and production NOT TESTED. CHECKPOINTS/CHANGES/2026-12-14-rbs-item-cyrillic.md
+
 ## 14/12/2026 — CHATGPT-MWS-REAL-01 · real Super Admin reads recorded / Owner source merged / full module OPEN · ASSIGNED /root
 
 Supersedes historical pending-source/consent notes for this scope only. Actual personal MyWorkStation app real Super Admin read-only observations are recorded in docs/manual/chatgpt-workstation/PASS.md: selected authorized stores, cash review, applied-offer sales, total monthly sales and cash transfers on hosted20a1303671f7b5b5b9923178bba7b5cdebe7e373. Original handwritten attachment inspection used native BackOffice separately, not an MCP image reader. No financial values/credentials/file capabilities are recorded in Git. Native PDF/XLSX creation was observed but actual hosted downloads failed; no file-delivery PASS.

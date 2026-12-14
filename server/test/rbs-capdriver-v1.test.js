@@ -162,3 +162,18 @@ test("KAT delivery uses confirmed payment code3 while counter CARD2 and CASH6 st
   const guard=posRoute.indexOf("RBS_CAPDRIVER_V1_MIXED_UNSUPPORTED"),transaction=posRoute.indexOf("const txResult=await prisma.$transaction");
   assert.ok(guard>0&&guard<transaction);
  });
+
+test("Cyrillic item text is romanized only in the outgoing SL description",()=>{
+  const line=Object.freeze({...item,description:"Милка пористый/ΝΕΡΟ",barcode:"0000123",quantity:2});
+  const build=(overrides={})=>buildRbsCapDriverV1Command({items:[line,item],paymentMethod:"CASH",paymentCode:"6",total:1.5,...overrides});
+  const expected=build({items:[{...line,description:"Milka poristyy ΝΕΡΟ"},item]});
+  const command=build();
+  assert.deepEqual(command,expected);
+  assert.equal(new TextDecoder("windows-1253").decode(command.bytes),command.text+"\r\n");
+  assert.equal(line.description,"Милка пористый/ΝΕΡΟ");
+  for(const description of ["Щ".repeat(21),"Милка🙂","Милка\r\nCR/1","Милка\nCR/1"]){
+    assert.throws(()=>build({items:[{...line,description}]}));
+  }
+  assert.throws(()=>build({items:[{...line,barcode:"М123"}]}),/Windows-1253/);
+  assert.throws(()=>build({paymentLabel:"М"}),/Windows-1253/);
+});
