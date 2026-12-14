@@ -12,18 +12,36 @@ const katPilotModules=[
   "PILOT_REPORT"
 ];
 
+// Even a no-op ADD COLUMN IF NOT EXISTS queues an exclusive table lock.
+// Resolve the same relation as the unqualified ALTER, including the search path.
+export async function ensurePlatformCompanyColumns(client) {
+  const columns = await client.$queryRaw`
+    SELECT attname::text AS name
+    FROM pg_catalog.pg_attribute
+    WHERE attrelid = pg_catalog.to_regclass('"Company"')
+      AND attnum > 0 AND NOT attisdropped
+  `;
+  const installed = new Set(columns.map(column => column.name));
+  const definitions = [
+    ["active", `ALTER TABLE "Company" ADD COLUMN IF NOT EXISTS "active" BOOLEAN NOT NULL DEFAULT true`],
+    ["plan", `ALTER TABLE "Company" ADD COLUMN IF NOT EXISTS "plan" TEXT NOT NULL DEFAULT 'TRIAL'`],
+    ["trialEndsAt", `ALTER TABLE "Company" ADD COLUMN IF NOT EXISTS "trialEndsAt" TIMESTAMP(3)`],
+    ["licenseStatus", `ALTER TABLE "Company" ADD COLUMN IF NOT EXISTS "licenseStatus" TEXT NOT NULL DEFAULT 'TRIAL'`],
+    ["subscriptionStartsAt", `ALTER TABLE "Company" ADD COLUMN IF NOT EXISTS "subscriptionStartsAt" TIMESTAMP(3)`],
+    ["subscriptionEndsAt", `ALTER TABLE "Company" ADD COLUMN IF NOT EXISTS "subscriptionEndsAt" TIMESTAMP(3)`],
+    ["autoRenew", `ALTER TABLE "Company" ADD COLUMN IF NOT EXISTS "autoRenew" BOOLEAN NOT NULL DEFAULT false`],
+    ["commercialNotes", `ALTER TABLE "Company" ADD COLUMN IF NOT EXISTS "commercialNotes" TEXT`],
+  ];
+  for (const [name, sql] of definitions) {
+    if (!installed.has(name)) await client.$executeRawUnsafe(sql);
+  }
+}
+
 export async function ensurePlatformSchema(){
   // Existing Render databases predate Platform Admin. These idempotent changes
   // add only missing fields/tables and preserve all operational data.
   await prisma.$executeRawUnsafe(`ALTER TYPE "UserRole" ADD VALUE IF NOT EXISTS 'SUPER_ADMIN'`);
-  await prisma.$executeRawUnsafe(`ALTER TABLE "Company" ADD COLUMN IF NOT EXISTS "active" BOOLEAN NOT NULL DEFAULT true`);
-  await prisma.$executeRawUnsafe(`ALTER TABLE "Company" ADD COLUMN IF NOT EXISTS "plan" TEXT NOT NULL DEFAULT 'TRIAL'`);
-  await prisma.$executeRawUnsafe(`ALTER TABLE "Company" ADD COLUMN IF NOT EXISTS "trialEndsAt" TIMESTAMP(3)`);
-  await prisma.$executeRawUnsafe(`ALTER TABLE "Company" ADD COLUMN IF NOT EXISTS "licenseStatus" TEXT NOT NULL DEFAULT 'TRIAL'`);
-  await prisma.$executeRawUnsafe(`ALTER TABLE "Company" ADD COLUMN IF NOT EXISTS "subscriptionStartsAt" TIMESTAMP(3)`);
-  await prisma.$executeRawUnsafe(`ALTER TABLE "Company" ADD COLUMN IF NOT EXISTS "subscriptionEndsAt" TIMESTAMP(3)`);
-  await prisma.$executeRawUnsafe(`ALTER TABLE "Company" ADD COLUMN IF NOT EXISTS "autoRenew" BOOLEAN NOT NULL DEFAULT false`);
-  await prisma.$executeRawUnsafe(`ALTER TABLE "Company" ADD COLUMN IF NOT EXISTS "commercialNotes" TEXT`);
+  await ensurePlatformCompanyColumns(prisma);
   await prisma.$executeRawUnsafe(`ALTER TABLE "Store" ADD COLUMN IF NOT EXISTS "responsibleEmail" TEXT`);
   await prisma.$executeRawUnsafe(`CREATE TABLE IF NOT EXISTS "OwnerCompanyAccess" ("ownerId" TEXT NOT NULL REFERENCES "User"("id") ON DELETE CASCADE, "companyId" TEXT NOT NULL REFERENCES "Company"("id") ON DELETE CASCADE, "createdAt" TIMESTAMPTZ NOT NULL DEFAULT NOW(), PRIMARY KEY ("ownerId","companyId"))`);
   await prisma.$executeRawUnsafe(`CREATE INDEX IF NOT EXISTS "OwnerCompanyAccess_company_idx" ON "OwnerCompanyAccess" ("companyId")`);

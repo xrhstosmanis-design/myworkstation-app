@@ -118,6 +118,10 @@ Same retained owner and source branch `feat/chatgpt-lab-preview-core-20261213`; 
 
 Owner: /root in the ChatGPT Pro LAB conversation. Source branch: `feat/chatgpt-lab-preview-core-20261213`. Narrow scope: new unmounted, dependency-free synthetic LAB preview core under `server/src/integrations/chatgpt-lab/`, its isolated tests and a local fixture runner. No changes to existing auth, payment/OCR routes, production mounts, schemas, credentials, licenses or deployments. Existing assistant/payment assignments remain protected. Local executor is available again. OAuth/account linking, actual Pro compatibility, real file import, financial writes and LAB acceptance remain NOT TESTED. Publish this documentation-only claim on main before source changes. [Plan and evidence](../../CHECKPOINTS/CHANGES/2026-12-13-chatgpt-pro-lab-preparation.md).
 
+## 14/12/2026 23:06 Europe/Athens · No 1 · ASSIGNED - /root · fix/platform-company-startup-lock-20261214
+
+Company startup lock only. Local PG17/18 concurrent startup and 22/22 tests each passed. CI, hosted LAB and live verification pending. See CHECKPOINTS/CHANGES/2026-12-14-platform-company-lock.md.
+
 ## 11/12/2026 — TICKETS-ACHARNON-01 · ASSIGNED /root
 
 Owner /root, branch `feat/acharnon-ticket-balance`, issue #4649. Explicit owner instruction: proceed through connected GitHub like other pages. Scope: selected-store ticket opening balance, linked prepaid top-ups, print quantities and existing completed sales, with separate machine and printed balances. No new fiscal/payment/stock engine. Existing payment is linked once; cash is handled by the existing payment flow. Claim precedes code. Current state: implementation NOT TESTED; observed Acharnon 11/12 active-shift sample 4 tickets / 4.80 EUR is read-only evidence only. Preserve all other owners. [Checkpoint](../../CHECKPOINTS/CHANGES/2026-12-11-acharnon-ticket-balance.md).
