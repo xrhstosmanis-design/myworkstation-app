@@ -61,10 +61,21 @@ export async function ticketSqlContract(db){
     await tx.$executeRaw`INSERT INTO "SupplierPaymentSettlement" VALUES (${id},${id},${company},${store},${status})`;
    }
   });
+  await run(async tx=>{
+   await tx.$executeRawUnsafe('ALTER TABLE "Product" ADD COLUMN "subcategoryId" TEXT');
+   await tx.$executeRawUnsafe(`UPDATE "Product" SET "name"='ΕΙΣΙΤΗΡΙΟ 1 ΔΙΑΔΡΟΜΗΣ',"subcategoryId"='fares' WHERE "id"='p1'`);
+   await tx.$executeRawUnsafe(`INSERT INTO "Product" VALUES
+    ('p3','a','ΕΙΣΙΤΗΡΙΟ 2 ΔΙΑΔΡΟΜΩΝ','three',2.30,true,'fares'),
+    ('p4','a','ΕΙΣΙΤΗΡΙΟ 1 ΗΜΕΡΑΣ','four',4.10,true,'other'),
+    ('p5','a','ΕΙΣΙΤΗΡΙΟ 5 ΗΜΕΡΩΝ','five',8.20,true,'fares'),
+    ('p6','a','OTHER','six',5,true,'fares'),
+    ('p8','a','ΕΙΣΙΤΗΡΙΟ 30 ΗΜΕΡΕΣ','eight',27,true,'fares'),('p7','b','ΕΙΣΙΤΗΡΙΟ 30 ΗΜΕΡΕΣ','seven',27,true,'fares')`);
+   await tx.$executeRawUnsafe(`INSERT INTO "StoreProduct" VALUES ('p3','a1',2.3,true),('p4','a1',4.1,true),('p5','a2',8.2,true),('p6','a1',5,true),('p8','a1',27,true),('p7','a1',27,true)`);
+  });
   const catalogue=()=>run(tx=>tx.$queryRawUnsafe('SELECT table_name FROM information_schema.tables WHERE table_schema=current_schema() ORDER BY table_name'));
   const originalCatalogue=await catalogue();
   assert.equal((await snapshot()).initialized,false);
-  assert.deepEqual((await run(tx=>ticketProductOptions(tx,scope,'Ticket'))).map(p=>p.id),['p1','p2']);
+  assert.deepEqual((await run(tx=>ticketProductOptions(tx,scope,''))).map(p=>p.id).sort(),['p1','p2','p3','p4','p6','p8']);
   assert.deepEqual((await run(tx=>ticketPaymentOptions(tx,scope))).map(p=>p.id).sort(),['bank','cash']);
   const opening=request(op('OPEN',{baseline:when,machineBalance:0,products:[{productId:'p1',faceValue:1.2,quantity:0},{productId:'p2',faceValue:.6,quantity:0}]}));
   await assert.rejects(write(request(op('OPEN',{baseline:when,machineBalance:0,products:[{productId:'foreign',faceValue:2,quantity:0}]}))),/ενεργό/);
@@ -101,6 +112,11 @@ export async function ticketSqlContract(db){
    assert.equal(changed.soldQuantity,qty);
   }
   await run(tx=>tx.$executeRaw`UPDATE "SaleLine" SET "quantity"=20,"lineTotal"=24 WHERE "saleId"='boundary'`);
+  await run(tx=>tx.$executeRawUnsafe(`INSERT INTO "SaleLine" VALUES ('extra','boundary','p3',1,6),('nonfare','boundary','p6',1,5)`));
+  const grouped=await snapshot();
+  assert.deepEqual(grouped.products.map(p=>p.productId),['p1','p2','p3','p8']);
+  assert.equal(grouped.salesBalance,270);assert.equal(grouped.receipts,30);
+  await run(tx=>tx.$executeRawUnsafe(`DELETE FROM "SaleLine" WHERE "id" IN ('extra','nonfare')`));
   const athens=await run(async tx=>{await tx.$executeRawUnsafe("SET LOCAL TIME ZONE 'Europe/Athens'");return readTicketSnapshot(tx,scope)});assert.equal(athens.soldQuantity,20);assert.equal(athens.historical[0].soldQuantity,1000);
   await run(async tx=>{await tx.$executeRawUnsafe(`INSERT INTO "Sale" VALUES ('return','a','a1','COMPLETED','2020-01-02T10:00:00')`);await tx.$executeRawUnsafe(`INSERT INTO "SaleLine" VALUES ('return','return','p1',-2,-2.4)`)});
   state=await snapshot();assert.equal(state.products[0].printedQuantity,80);assert.equal(state.refundQuantity,2);assert.equal(state.receipts,21.6);assert.equal(state.salesBalance,278.4);

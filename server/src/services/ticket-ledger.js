@@ -82,10 +82,32 @@ export function ticketBalances(account,events,sales){
   openingValue:openingCents/100,funding:fundingCents/100,receipts:netCents/100,salesBalance:availableCents/100,salesWarnings,
   printedFaceValue:products.reduce((s,p)=>s+p.printedQuantity*p.faceCents,0)/100};
 }
+// A store may have opened with only one of its transport fares. Expand the
+// read projection only, keeping the original inventory and audit immutable.
+async function includeTransportFares(tx,{companyId,storeId},account){
+ const farePattern='^ΕΙΣΙΤΗΡΙΟ +[0-9]+ +(ΔΙΑΔΡΟΜΗΣ|ΔΙΑΔΡΟΜΩΝ|ΗΜΕΡΑΣ|ΗΜΕΡΩΝ|ΗΜΕΡΕΣ)$';
+ const anchors=account.products.filter(p=>new RegExp(farePattern).test(p.name)).map(p=>p.productId);
+ if(!anchors.length)return account;
+ const ids=new Set(account.products.map(p=>p.productId));
+ const fares=await tx.$queryRaw`SELECT p."id",p."name",COALESCE(sp."salePrice",p."salePrice",0)::text AS price
+  FROM "Product" p JOIN "StoreProduct" sp ON sp."productId"=p."id" AND sp."storeId"=${storeId}
+  WHERE p."companyId"=${companyId} AND p."name" ~ ${farePattern}
+   AND p."subcategoryId" IN (SELECT anchor."subcategoryId" FROM "Product" anchor
+    WHERE anchor."companyId"=${companyId} AND anchor."id"=ANY(${anchors}::text[]))
+  ORDER BY p."name",p."id"`;
+ const products=[...account.products];
+ for(const row of fares){
+  if(ids.has(row.id))continue;
+  ids.add(row.id);
+  products.push({productId:row.id,name:row.name,faceCents:cents(row.price),quantity:0,relatedFare:true});
+ }
+ return {...account,products};
+}
 export async function readTicketSnapshot(tx,scope){
  if(!await ticketSchemaExists(tx))return ticketBalances(null,[],[]);
- const account=await readTicketAccount(tx,scope);
- if(!account)return ticketBalances(null,[],[]);
+ const opening=await readTicketAccount(tx,scope);
+ if(!opening)return ticketBalances(null,[],[]);
+ const account=await includeTransportFares(tx,scope,opening);
  const events=await readTicketEvents(tx,scope),sales=await readTicketSales(tx,scope,account);
  const ids=account.products.map(p=>p.productId),baseline=new Date(account.baseline);
  const historical=await tx.$queryRaw`SELECT l."productId",SUM(CASE WHEN l."quantity">0 THEN l."quantity" ELSE 0 END)::text AS "soldQuantity",SUM(CASE WHEN l."quantity"<0 THEN -l."quantity" ELSE 0 END)::text AS "refundQuantity",SUM(l."lineTotal")::text AS receipts
