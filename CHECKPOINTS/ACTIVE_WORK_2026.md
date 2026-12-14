@@ -8,6 +8,10 @@ Inactive durable draft #4697/cdb5283c6dbf00015bb6e6716082cdc7453f17af fullCI4928
 
 Remaining full-module work: reviewed durable native-session policy/storage/restore/key/cleanup; customer-specific setup and authorization; native permitted reader roles without impersonation; module entitlement/one-off commercial terms without provider calls; canonical invoice grouping and other agreed report coverage; one final separate customer ChatGPT acceptance and updated operator guide. Managers/partners are NOT silently admitted by an OWNER role shortcut. All old unrelated owners/PASS/tenant/fiscal/backup controls retained. Full module OPEN. Checkpoint CHECKPOINTS/CHANGES/2026-12-14-chatgpt-readonly-module-finish-claim.md.
 
+## 14/12/2026 · Νο 7 · /root · fix/platform-cash-paper-confirmed-zero-20261214
+
+Επίλυση μεμονωμένης δέσμευσης χειρογράφου POS με σφάλμα 404 από Platform Super Admin μόνο μετά από επιβεβαίωση μηδενικού κόστους παρόχου. Άμεση σύνδεση με την αρχική φωτογραφία. Καμία αλλαγή σε τιμές, πιστώσεις ή αυτόματες αναγνώσεις. LAB NOT TESTED.
+
 ## 14/12/2026 — CHATGPT-MWS-REAL-01 · SCOPED LIVE PASS: actual Owner read + native Excel/PDF · full module OPEN /root
 
 Supersedes earlier pending Owner/file acceptance notes ONLY for this bounded flow. On exact hosted5445d9332afedda5a5b0800c7e6f1ad627757c2f, the user's selected actual native Owner authenticated through the new isolated first-party email/password form via secure browserAuth. Original native company selection chose the existing active target company; OAuth context positively showed OWNER with existing rights. User explicitly approved this different account's real-data read/Excel/PDF for15min at action time before Allow. ChatGPT returned MyWorkStation is connected; real MCP status independently returned synthetic:false/actorRole:OWNER/readOnly:true. The original account link was retained; the new link was explicitly selected for every MCP call. No shared native browser storage/logout, manufactured identity or role/grant/module/license change.
