@@ -32,5 +32,5 @@ export async function readyVideoArtifact({companyId,storeId,artifactId},db=prism
 }
 
 export async function latestEventArtifact({companyId,storeId,videoEventId,cameraKey=null,kind="CLIP"},db=prisma){
-  const rows=await db.$queryRaw`SELECT "id","mimeType","filename","byteLength","status" FROM "VideoMediaArtifact" WHERE "companyId"=${companyId} AND "storeId"=${storeId} AND "videoEventId"=${videoEventId} AND "kind"=${kind} AND (${cameraKey}::text IS NULL OR "cameraKey"=${cameraKey}) AND "status"='READY' AND "expiresAt">NOW() ORDER BY "completedAt" DESC LIMIT 1`;const row=rows[0];return row?{...row,byteLength:Number(row.byteLength||0)}:null
+  const rows=await db.$queryRaw`SELECT "id","mimeType","filename","byteLength","status",COALESCE((SELECT c."payload"->>'bufferedClip' FROM "VideoConnectorCommand" c WHERE c."id"="VideoMediaArtifact"."commandId"),'false')='true' AS "bufferedClip" FROM "VideoMediaArtifact" WHERE "companyId"=${companyId} AND "storeId"=${storeId} AND "videoEventId"=${videoEventId} AND "kind"=${kind} AND (${cameraKey}::text IS NULL OR "cameraKey"=${cameraKey}) AND "status"='READY' AND "expiresAt">NOW() ORDER BY "completedAt" DESC LIMIT 1`;const row=rows[0];return row?{...row,byteLength:Number(row.byteLength||0)}:null
 }
