@@ -2459,3 +2459,7 @@ Accept event-linked MP4 uploads for Jumbo in LAB. CI and playback verification p
 ### 14/12/2026 · Jumbo LAB MP4 download
 
 Download the available Jumbo recording from its Audit row. [Checkpoint](CHANGES/2026-12-14-jumbo-audit-mp4-download.md).
+
+### Jumbo LAB pre-event recording
+
+Draft recording window of 10 seconds before and 20 seconds after a POS event. [Checkpoint](CHANGES/2026-12-14-jumbo-lab-pre-event-buffer.md).
