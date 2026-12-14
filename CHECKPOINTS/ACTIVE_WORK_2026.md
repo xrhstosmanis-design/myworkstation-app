@@ -50,6 +50,10 @@ Owner: /root in the ChatGPT Pro LAB conversation. Source branch: `feat/chatgpt-l
 
 Owner requested a LAB prototype using his own ChatGPT account. Documentation-only preparation on `docs/chatgpt-pro-lab-preparation-20261213`; no runtime/config/schema/account/financial changes and no authoritative source-code claim. Selected executor startup is blocked by HTTP 502; GitHub read/write preparation remains available. Personal-account eligibility, OAuth, deployment, file processing and settlement acceptance are NOT TESTED. Existing assistant/payment assignments remain protected. [Preparation and next action](CHANGES/2026-12-13-chatgpt-pro-lab-preparation.md).
 
+## 14/12/2026 - No. 1 preparation audit trigger lock - ASSIGNED /root - fix/preparation-audit-lock-20261214
+
+Local PostgreSQL regression PASS, CI and store acceptance pending. Only preparation audit trigger bootstrap. Independent of backup worker guard. See CHECKPOINTS/CHANGES/2026-12-14-preparation-audit-lock.md.
+
 ## 12/12/2026 — POS login during backup · AWAITING CI
 
 Login recovered after the current dump was canceled. Production backup remains paused. The POS session bootstrap avoids redundant exclusive ALTER when terminalPos exists. [Incident and verification](CHANGES/2026-12-12-pos-session-backup-lock.md).
@@ -2337,8 +2341,3 @@ Checkpoint: `CHECKPOINTS/CHANGES/2026-12-08-platform-backup-streaming.md`.
 ### 13/12/2026 · Jumbo LAB terminal ID
 
 Recognize the registered LAB-POS-01 in capture and playback. Actual event playback remains pending. [Checkpoint](CHANGES/2026-12-13-jumbo-lab-terminal-id.md).
-
-
-## 14/12/2026 - No. 1 preparation audit trigger lock - ASSIGNED /root - fix/preparation-audit-lock-20261214
-
-Local PostgreSQL regression PASS, CI and store acceptance pending. Only preparation audit trigger bootstrap. Independent of backup worker guard. See CHECKPOINTS/CHANGES/2026-12-14-preparation-audit-lock.md.
