@@ -186,8 +186,9 @@ const isolated = (() => {
 })();
 
 test('native startup retries a transient fence lock after rollback and preserves installed rows, hash, and generation', {skip:!isolated}, async t => {
-  const {createPosCashPaperCompatibilityFixture} = await import('./helpers/pos-cash-paper-compatibility-fixture.js');
+  const {createPosCashPaperCompatibilityFixture,installReviewedVideoFixture} = await import('./helpers/pos-cash-paper-compatibility-fixture.js');
   const f = await createPosCashPaperCompatibilityFixture(t, {presentTables:'all'});
+  await installReviewedVideoFixture(f.db); // Setup precedes the measured retry baseline.
   const before = await f.snapshot(), waits = [], attempts = [];
   let unlock, signalLocked;
   const unlocked = new Promise(resolve => { unlock = resolve; });
