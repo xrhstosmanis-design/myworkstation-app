@@ -2363,3 +2363,9 @@ Recognize the registered LAB-POS-01 in capture and playback. Actual event playba
 /root · feat/cash-paper-viewer-20261214 · CashPosPaperReport.jsx · Μεγέθυνση και περιστροφή μόνο στην οθόνη. Διατήρηση αρχείου, ανάγνωσης, δικαιωμάτων και επιλογής καταστήματος/ημέρας. LAB NOT TESTED.
 
 [Καταγραφή](CHANGES/2026-12-14-no7-photo-zoom.md)
+
+## 14/12/2026 08:44 · Νο 7 · /root · test/cash-viewer-browser-4684
+
+Δοκιμή Chromium για το #4684, μόνο με συνθετικά στοιχεία. CI #4684 PASS. LAB NOT TESTED. Προστατεύονται η αρχική εικόνα, η επιλογή ημέρας και τα δικαιώματα. Καμία αλλαγή σε παραγωγή, ανάγνωση ή χρεώσεις.
+
+[Έλεγχος προβολής](CHANGES/2026-12-14-no7-browser-4684.md)
