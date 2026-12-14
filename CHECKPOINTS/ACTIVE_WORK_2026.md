@@ -1,3 +1,9 @@
+## 14/12/2026 09:33 · /root · fix/cash-paper-jumbo-startup-20261214
+
+Εκκίνηση φωτογραφιών ταμείου με την εγκατεστημένη έκδοση Jumbo. Η 6452dd2 απέτυχε στο VERIFY και παρέμεινε ενεργή η be7db5ce. Τα τρία video_event χρησιμοποιούν την ίδια ακριβώς συνάρτηση στην παραγωγή (SHA-256 e0d34157…04cf3). Επαληθεύτηκε με σύγκριση του SQL πριν και μετά τη στοχευμένη αλλαγή POS_RETURN του LAB. Η εργασία περιορίζεται στην επαλήθευση ήδη εγκατεστημένου καταλόγου αναφορών. Καμία αλλαγή στη βάση, τα δικαιώματα, την εγγραφή συμβάντος ή τη διαδικασία επαναφοράς. LAB NOT TESTED.
+
+[Έλεγχος εκκίνησης](CHANGES/2026-12-14-cash-paper-jumbo-startup.md)
+
 ## 14/12/2026 — CHATGPT-MWS-REAL-01 · source #4681 MERGED / guarded release and real consent PENDING · ASSIGNED /root
 
 Full source CI49225024810 SUCCESS (five jobs); source116cb9fb and main2632f2a share tree0ca58a06. Local76/0/0 including existingLAB53; actual consent frontend isolated smoke PASS. Exact main CI49227364847 pending; no new adapter deployment or real-data grant yet. Dedicated Render config saved with replace:false,deploy:false, enabled only for the NEXT guarded release after source merge; current observed healthy5864075 unchanged, oldLAB settings/app untouched. New personal Pro app form prepared only, not submitted. Seven native real-read sources/ten typed tools, native Excel/PDF, no /ask/provider or financial/schema/backup operation. Read audit also found existing bank-preview ALTER Supplier and absolute-amount parsing: NOT exposed/invoked; pure safe import remains OPEN. Full mutations/payments/uploads/partner/daily-cash-safe-bridge/other modules/durable sessions/commercial scope remain OPEN, retained /root. Next guarded release, explicit real-data consent, actual Nov1–Dec14/ΑΛΦΑ330 native comparison and exports. Checkpoint CHECKPOINTS/CHANGES/2026-12-14-chatgpt-real-read-release-status.md. This supersedes historical draft counts/status; no hosted business PASS or full delivery.
