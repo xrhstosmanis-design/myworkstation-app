@@ -432,7 +432,7 @@ router.get("/audit-events",requireManagement,async(req,res,next)=>{
     if(report.videoAccessAllowed&&jumboKey&&process.env.MWS_JUMBO_LAB_EVENT_CLIP==="1"&&(!req.user.storeId||req.user.storeId===scope.storeId)){
       const stores=await prisma.$queryRaw`SELECT "id" FROM "Store" WHERE "id"=${scope.storeId} AND
         (${scope.superAdmin}=true OR "companyId"=${scope.companyId}) LIMIT 1`;
-      if(stores.length)videoCameras.push({cameraKey:jumboKey,displayName:"Jumbo"});
+      if(stores.length)videoCameras.push({cameraKey:jumboKey,displayName:"Jumbo",jumboLab:true});
     }
     res.json({...report,videoCameras});
   }catch(error){next(error)}
