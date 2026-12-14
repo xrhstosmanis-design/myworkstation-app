@@ -1,3 +1,4 @@
+import CashPaperZeroReview from './CashPaperZeroReview.jsx';
 import AiWalletCommercialWaiver from './AiWalletCommercialWaiver.jsx';
 import AiWalletPostpaid from './AiWalletPostpaid.jsx';
 import SharedCostPreview from './SharedCostPreview.jsx';
@@ -81,6 +82,10 @@ export default function AiOwnerWalletAdmin({api,companies=[],onClose}){
         <label><input type="checkbox" checked={confirmed} disabled={busy} onChange={e=>setConfirmed(e.target.checked)}/> Επιβεβαίωσα την είσπραξη. Το ποσό αφορά διαθέσιμο υπόλοιπο AI.</label>
         <button disabled={busy||!confirmed}>Καταχώριση πίστωσης</button>
       </form>
+      <CashPaperZeroReview key={companyId+':paper:'+data.version} companyId={companyId} entries={data.waiverCandidates||[]}
+        busy={busy} api={api} path={path} onResolve={(id,reference)=>execute(()=>api(path+'/reviews/'+encodeURIComponent(id),
+          {method:'POST',body:JSON.stringify({amountMicros:'0',resolutionReference:reference,providerCostConfirmed:true})}),
+          'Η δέσμευση χειρογράφου έκλεισε με χρέωση 0,00 €. Δεν ξεκίνησε νέα ανάγνωση.')}/>
       <AiWalletCommercialWaiver key={companyId+':waiver:'+data.version} companyId={companyId} entries={data.waiverCandidates||[]} more={Boolean(data.waiverCandidatesMore)} busy={busy} api={api} onWaive={body=>execute(()=>api(path+'/commercial-waivers',{method:'POST',body:JSON.stringify(body)}),'Η απαλλαγή καταγράφηκε και οι επιλεγμένες δεσμεύσεις απελευθερώθηκαν χωρίς νέα πίστωση.')}/>
       <h2>Κατανάλωση ανά κατάστημα</h2><ul>{(data.usage||[]).map(u=><li key={u.storeId}>{companies.find(c=>c.id===companyId)?.stores?.find(s=>s.id===u.storeId)?.name||u.storeId}: {walletMoney(u.chargedMicros)} · {u.requests} κλήσεις</li>)}</ul>
       <AiWalletHistoryBrowser key={companyId+":activity"} entries={data.entries||[]} stores={companies.find(c=>c.id===companyId)?.stores||[]} companyId={companyId} readKey={data.version} disabled={busy} loadPage={(cursor,{signal})=>api(path+'/history'+(cursor?'?cursor='+encodeURIComponent(cursor):''),{signal,cache:'no-store'})}/>

@@ -10,7 +10,7 @@ const job=fileURLToPath(new URL("../run-backup.sh",import.meta.url));
 
 // Execute the real shell flow. All network/database/storage commands are fakes;
 // openssl signs real HMACs, checked independently by the fake receiver.
-function runJob({responses={},dumpFails=false,uploadFails=false,corruptRead=false}={}) {
+function runJob({responses={},dumpFails=false,uploadFails=false,corruptRead=false,guard="normal"}={}) {
   const dir=mkdtempSync(join(tmpdir(),"backup-retry-test-"));
   try {
     const stub=join(dir,"command.cjs");
@@ -52,7 +52,19 @@ else if(command==='curl') {
   }
   if(args[1]==='get-bucket-versioning') console.log('Enabled');
   if(args[1]==='head-object') console.log(fs.statSync(path.join(process.env.FAKE_DIR,'object')).size);
+} else if(command==='psql') {
+  fs.readFileSync(0);
+  if(process.env.TEST_GUARD==='offline') process.exit(1);
+  console.log('ABSENT');
+  setInterval(()=>{
+    if(!fs.existsSync(path.join(process.env.FAKE_DIR,'dump-active'))) return;
+    if(process.env.TEST_GUARD==='lost') process.exit(1);
+    if(process.env.TEST_GUARD==='stall') return;
+    console.log(process.env.TEST_GUARD==='block'?'BLOCKING':'RUNNING');
+  },100);
 } else if(command==='pg_dump') {
+  fs.writeFileSync(path.join(process.env.FAKE_DIR,'dump-active'),'1');
+  if(process.env.TEST_GUARD!=='normal') setTimeout(()=>process.exit(0),4500);
   log({command});
   if(process.env.FAKE_DUMP_FAIL==='1') process.exit(9);
   process.stdout.write('fake archive\\n');
@@ -62,7 +74,7 @@ else if(command==='curl') {
   fs.readFileSync(0);
 } else process.exit(98);
 `,{mode:0o755});
-    for(const name of ["curl","aws","pg_dump","pg_restore","sleep","date"]) symlinkSync(stub,join(dir,name));
+    for(const name of ["curl","aws","psql","pg_dump","pg_restore","sleep","date"]) symlinkSync(stub,join(dir,name));
     const result=spawnSync("/bin/sh",[job],{encoding:"utf8",timeout:10000,env:{
       ...process.env,PATH:dir+":"+process.env.PATH,
       DATABASE_URL:"postgres://synthetic.invalid/not-a-database",
@@ -70,7 +82,7 @@ else if(command==='curl') {
       BACKUP_MONITOR_URL:"https://synthetic.invalid/private-token",
       BACKUP_MONITOR_SECRET:"synthetic-test-secret-never-production",
       AWS_RETRY_MODE:"legacy",AWS_MAX_ATTEMPTS:"1",
-      FAKE_DIR:dir,FAKE_LOG:join(dir,"events.jsonl"),FAKE_RESPONSES:JSON.stringify(responses),FAKE_DUMP_FAIL:dumpFails?"1":"0",FAKE_UPLOAD_FAIL:uploadFails?"1":"0",FAKE_CORRUPT_READ:corruptRead?"1":"0"
+      TEST_GUARD:guard,FAKE_DIR:dir,FAKE_LOG:join(dir,"events.jsonl"),FAKE_RESPONSES:JSON.stringify(responses),FAKE_DUMP_FAIL:dumpFails?"1":"0",FAKE_UPLOAD_FAIL:uploadFails?"1":"0",FAKE_CORRUPT_READ:corruptRead?"1":"0"
     }});
     assert.equal(result.error,undefined);
     const events=readFileSync(join(dir,"events.jsonl"),"utf8").trim().split("\n").map(JSON.parse);
@@ -164,4 +176,30 @@ test("corrupt readback is never reported as a successful backup",()=>{
   assert.equal(r.status,11);
   assert.equal(deliveries(r,"SUCCEEDED").length,0);
   assert.equal(deliveries(r,"FAILED")[0].body.errorCode,"ARCHIVE_DRY_RUN_FAILED");
+});
+
+test("no dump if the observer cannot connect",()=>{
+  const r=runJob({guard:"offline"});
+  assert.equal(r.status,14);
+  assert.equal(r.events.filter(e=>e.command==="pg_dump").length,0);
+  assert.equal(deliveries(r,"FAILED")[0].body.errorCode,"LOCK_GUARD_UNAVAILABLE");
+});
+test("a blocking dump is abandoned without a retry, verification or success",()=>{
+  const r=runJob({guard:"block"});
+  assert.equal(r.status,13);
+  assert.match(r.stderr,/dump blocking another session/);
+  assert.equal(deliveries(r,"FAILED")[0].body.errorCode,"DUMP_YIELDED_TO_LOCK");
+  assert.equal(r.events.filter(e=>e.command==="pg_dump").length,1);
+  assert.equal(r.events.filter(e=>e.operation==="s3 cp download").length,0);
+  assert.equal(deliveries(r,"FAILED").length,1);
+  assert.equal(deliveries(r,"SUCCEEDED").length,0);
+});
+
+for (const guard of ["lost","stall"]) test("observer "+guard+" interrupts the stream safely",()=>{
+  const r=runJob({guard});
+  assert.equal(r.status,14);
+  assert.equal(deliveries(r,"FAILED")[0].body.errorCode,"LOCK_GUARD_UNAVAILABLE");
+  assert.equal(deliveries(r,"SUCCEEDED").length,0);
+  assert.equal(r.events.filter(e=>e.command==="pg_dump").length,1);
+  assert.equal(r.events.filter(e=>e.operation==="s3 cp download").length,0);
 });

@@ -1,0 +1,21 @@
+# CHATGPT-MWS-REAL-01 — candidate, failed CI and same-head rerun handoff
+
+14/12/2026 · ASSIGNED /root retained · source branch feat/chatgpt-readonly-module-finish-20261214 · DRAFT #4713 head cd4b397a6c5b1d151fa1ecfaeadf5b7e660bdba6. Original scoped actual Owner/Super Admin reads and native file acceptance #4707 are retained; do not repeat real financial reads or transactions for paperwork. Customer ChatGPT subscription remains unknown; this did not block independent implementation.
+
+## Completed candidate, NOT installed
+
+Restart-safe encrypted pending consent, one-use codes, grants/token lineage, refresh rotation/replay and actor-specific disconnect; exact client/redirect/resource/scope binding; preserve current Owner isolated login/company and token/version safeguards and native signed-JWT/session deadline. Runtime explicitly default OFF; dedicated key and validated existing external restore-control epoch required. Existing controlledRestore already rotates before/after restore under suspension; its source and all backup settings remain untouched. Opportunistic bounded cleanup on authorization begin only. No HTTP/startup DDL. All connector roles read-only; prior proposed writes CANCELLED. No full commercial-module or hosted durable PASS.
+
+Exact source has Node20 broader connector92PASS/0FAIL/1nativeSKIP. Fresh isolated PG16 native17PASS; combined native+runtime19PASS/0FAIL/0SKIP with CI-like NODE_ENV=test and isolated DATABASE_URL. Actual fresh isolated PG17 dump/revoke/restore of exactly four auth tables demonstrates old-epoch resurrection, then rejects restored access+refresh after external epoch rotation and accepts fresh explicit consent. This is not a production restore. Reproducible candidate fixture and activation review are in #4713.
+
+## CI FAIL / rerun IN PROGRESS, not source acceptance
+
+Run49353675581 attempt1: four other jobs SUCCESS, build-and-test failed with8009PASS/2FAIL/5optionalSKIP (8016 total). Failures only daily-desktop-scale-browser.test.js:16 (1920 layout, Chrome CDP startup/render25000ms timeout/SIGKILL) and device-setup-browser.test.js:3 (Target.createTarget timeout). The logs explicitly show the new runtime/crypto/native delegation regressions passed. Layout assertions did not produce the shown failures; resource contention is an inference, not proven. Do not waive/disable/change those tests or edit their separately owned UI scope. Client build and HTTP E2E did not run after the server-suite failure, so are NOT TESTED for this candidate.
+
+Reconciled exact unchanged PR head, reran only failed job151881934357 via supported CI action. Same run attempt2 build job151894820284 started18:13:04UTC and was IN PROGRESS at this receipt. Passed jobs retained. Source #4713 stays DRAFT and unmerged while full green is missing. Single next action: obtain exact same-head rerun result; investigate any repeated failure before merge. Then normal exact-main CI, guarded release/exact health and grouped hosted acceptance. This receipt is documentation-only; it does not change candidate source or restart its CI.
+
+## Production boundary and open work
+
+Last independent public baseline: /api/health HTTP200/ok true on519575052c81c72fa166108b4a8830118a3c2ca0; OAuth metadata HTTP200 still authorization_code/mws:read prototype. Names-only Render audit confirmed existing external restore-control key is present; new dedicated delegation key/durable flag absent. No secret values were read. Four-table SQL remains proposal/uninstalled; no key/config/license/permission/charge activation, production DDL/migration, business-data write or backup/restore. Main has since independently merged peer #4712; preserve it and verify final combined main before any release.
+
+Before production schema install obtain explicit authorization for the four dedicated auth tables through the normal approved process; schema policy permits isolated test provisioning by default, not production migrations from this sandbox. Customer-owned installation, additional native permitted reader roles, module entitlement/one-off300EUR commercial setup and actual hosted durable acceptance remain OPEN. Native12h baseline is unchanged; do not promise unlimited/independent30-day login. /root remains responsible until a named handoff is recorded.

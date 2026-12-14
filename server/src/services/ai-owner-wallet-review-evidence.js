@@ -14,6 +14,11 @@ export function sanitizeWalletReviewEvidence(value={}){
   if(model(value.model))out.model=model(value.model);
   if(typeof value.responseOk==='boolean')out.responseOk=value.responseOk;
   if(Number.isInteger(value.httpStatus)&&value.httpStatus>=100&&value.httpStatus<=599)out.httpStatus=value.httpStatus;
+  // Keep only an explicit, recognized 404 code. Never infer it from status or error text.
+  if(out.stage==='RESPONSE'&&out.httpStatus===404&&out.responseOk===false&&
+     ['model_not_found','resource_not_found','not_found'].includes(value.providerCode)){
+    out.providerCode=value.providerCode;
+  }
   for(const key of fields){
     if(numeric(value.reported?.[key]))out.reported[key]=value.reported[key];
     if(['MISSING','NULL','VALID','INVALID'].includes(value.presence?.[key]))out.presence[key]=value.presence[key];
@@ -32,6 +37,6 @@ export function sanitizeWalletReviewEvidence(value={}){
 export function walletReviewEvidence(result,{stage,reason,limits,tariff,maxOutputTokens}){
   const raw=result?.raw,u=raw?.usage,d=u?.input_tokens_details,w=d?.cache_write_tokens_details;
   const values={inputTokens:u?.input_tokens,outputTokens:u?.output_tokens,cachedInputTokens:d?.cached_tokens,cacheWriteTokens:d?.cache_write_tokens,cacheWrite30mTokens:w?.ttl_30m_tokens,cacheWrite12hTokens:w?.ttl_12h_tokens};
-  return sanitizeWalletReviewEvidence({stage,reason,responseId:raw?.id,model:raw?.model,responseOk:result?.response?.ok,httpStatus:result?.response?.status,reported:values,presence:Object.fromEntries(fields.map(key=>[key,state(values[key])])),limits:{inputTokens:limits?.inputTokens??tariff.contextTokens,outputTokens:maxOutputTokens},acceptedModels:tariff.responseModels||[tariff.model],tariffVersion:tariff.version,requestCacheWritePolicy:tariff.requestCacheWritePolicy});
+  return sanitizeWalletReviewEvidence({stage,reason,providerCode:raw?.error?.code,responseId:raw?.id,model:raw?.model,responseOk:result?.response?.ok,httpStatus:result?.response?.status,reported:values,presence:Object.fromEntries(fields.map(key=>[key,state(values[key])])),limits:{inputTokens:limits?.inputTokens??tariff.contextTokens,outputTokens:maxOutputTokens},acceptedModels:tariff.responseModels||[tariff.model],tariffVersion:tariff.version,requestCacheWritePolicy:tariff.requestCacheWritePolicy});
 }
 

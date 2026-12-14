@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {createHash} from 'node:crypto';
 import {selectedStoreLifecycleManifest} from '../../src/services/store-lifecycle-manifest.js';
-import {transitionPosCashPaperCatalogue} from '../../src/services/store-lifecycle-executor.js';
+import {transitionPosCashPaperCatalogue,reviewedVideoBody} from '../../src/services/store-lifecycle-executor.js';
 import {createWeeklyStockAlarmInstallation} from '../../src/services/weekly-stock-alarm-installation.js';
 import {createAutomaticReportEventInstallation} from '../../src/services/automatic-report-event-installation.js';
 import {ensureNetlinkPaidIssuanceSchema} from '../../src/integrations/netlink/paid-issuance-schema.js';
@@ -111,4 +111,42 @@ export async function createPosCashPaperCompatibilityFixture(t,{presentTables='a
   const snapshot=async()=>({rows:await f.rows(),fences:await f.db.$queryRawUnsafe('SELECT row_to_json(f)::text AS row FROM "StoreLifecycleFence" f ORDER BY "storeId"'),catalogue:await f.catalogue()});
   return {admin:f.other,db:f.db,schema:'public',manifest,snapshot,close};
  }catch(error){await close();throw error}
+}
+
+// The historic enrollment fixture intentionally retains its original reviewed
+// video function. Simulate the real later bootstrap only inside the isolated
+// database, before measuring installed-startup verification. Never run bootstrap.
+export async function installReviewedVideoFixture(db){
+ assert.ok(isolatedPosCashPaperDatabase());
+ const source=readFileSync(new URL('../../src/video-events-bootstrap.js',import.meta.url),'utf8');
+ const digest=reviewedVideoBody(source);
+ assert.ok(digest,'Current source must have a fixed reviewed video digest');
+ const raw=source.split('FUNCTION "captureVideoOperationalEvent"() RETURNS TRIGGER AS $$')[1].split('$$ LANGUAGE plpgsql')[0];
+ const body=raw.replace('${JUMBO_LAB_STORE_ID}',()=>'cmtpopbgo000trhb5ng9ytiru')
+  .replace('${JUMBO_LAB_POS1_PATTERN}',()=>'^(LAB[ _-]+)?POS[ _-]*0?1$');
+ assert.equal(createHash('sha256').update(body).digest('hex'),digest);
+ await db.$executeRawUnsafe(`CREATE OR REPLACE FUNCTION public."captureVideoOperationalEvent"() RETURNS trigger AS $fixture$${body}$fixture$ LANGUAGE plpgsql`);
+}
+
+export async function verifyCurrentCashPaperStartup(f){
+ const rollback=new Error('Rollback isolated current-video setup');
+ await assert.rejects(f.db.$transaction(async tx=>{
+  const source=readFileSync(new URL('../../src/video-events-bootstrap.js',import.meta.url),'utf8');
+  if(reviewedVideoBody(source)==='e0d34157fffcbd112e06420f515c1c9981ad00a1db66cb77da6257cf8ae04cf3'){
+   await assert.rejects(transitionPosCashPaperCatalogue(tx,f.manifest,()=>assert.fail('No installation')),
+    /Changed reviewed database guard: CashShiftSession.CashShiftSession_video_event/);
+  }
+  await installReviewedVideoFixture(tx);
+  const tables=await tx.$queryRawUnsafe("SELECT tablename FROM pg_tables WHERE schemaname='public' ORDER BY tablename");
+  const rowsSql=tables.map(({tablename})=>`SELECT '${tablename.replaceAll("'","''")}' AS table_name,to_jsonb(r)::text AS row FROM public."${tablename.replaceAll('"','""')}" r`).join(' UNION ALL ')+' ORDER BY 1,2';
+  const snapshot=async()=>({
+   rows:await tx.$queryRawUnsafe(rowsSql),
+   functions:await tx.$queryRawUnsafe("SELECT oid,prosrc FROM pg_proc WHERE pronamespace='public'::regnamespace ORDER BY oid"),
+   triggers:await tx.$queryRawUnsafe("SELECT oid,pg_get_triggerdef(oid) AS definition FROM pg_trigger WHERE NOT tgisinternal ORDER BY oid")
+  });
+  const before=await snapshot();
+  await transitionPosCashPaperCatalogue(tx,f.manifest,()=>assert.fail('Installed startup must not recreate schema'));
+  assert.deepEqual(await snapshot(),before,'Verification preserves every business/lifecycle row, function and trigger');
+  throw rollback;
+ },{isolationLevel:'Serializable',timeout:60000}),error=>error===rollback);
 }

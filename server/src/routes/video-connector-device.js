@@ -55,7 +55,7 @@ router.post("/register",async(req,res,next)=>{
 
 router.post("/heartbeat",async(req,res,next)=>{
   try{
-    const body=z.object({version:z.string().trim().min(1).max(40),processRunning:z.boolean(),nvrOnline:z.boolean(),rtspReady:z.boolean().default(false),eventClipReady:z.boolean().default(false),protocol:z.enum(["DAHUA_CGI","ONVIF",JUMBO_PROTOCOL]),latencyMs:z.coerce.number().int().min(0).max(120000).optional().nullable(),nvrTime:z.string().datetime({offset:true}).optional().nullable(),systemTime:z.string().datetime({offset:true}).optional().nullable(),deviceInfo:z.record(z.unknown()).optional(),errorCode:z.string().trim().max(160).optional().nullable()}).parse(req.body||{});
+    const body=z.object({version:z.string().trim().min(1).max(40),processRunning:z.boolean(),nvrOnline:z.boolean(),rtspReady:z.boolean().default(false),eventClipReady:z.boolean().default(false),bufferedClipReady:z.boolean().default(false),protocol:z.enum(["DAHUA_CGI","ONVIF",JUMBO_PROTOCOL]),latencyMs:z.coerce.number().int().min(0).max(120000).optional().nullable(),nvrTime:z.string().datetime({offset:true}).optional().nullable(),systemTime:z.string().datetime({offset:true}).optional().nullable(),deviceInfo:z.record(z.unknown()).optional(),errorCode:z.string().trim().max(160).optional().nullable()}).parse(req.body||{});
     const jumbo=body.protocol===JUMBO_PROTOCOL;
     const approvedKey=jumboCameraKey(req.device.storeId);
     if(jumbo&&!approvedKey)return res.status(403).json({error:"Η Jumbo είναι απενεργοποιημένη σε αυτό το κατάστημα."});
@@ -75,7 +75,7 @@ router.post("/heartbeat",async(req,res,next)=>{
       await prisma.$executeRaw`INSERT INTO "VideoConnectorCommand"
         ("id","companyId","storeId","commandType","cameraKey","videoEventId","payload","expiresAt")
         SELECT ${crypto.randomUUID()},e."companyId",e."storeId",'CLIP',${approvedKey},e."id",
-          jsonb_build_object('jumboLabStoreId',e."storeId",'eventAt',e."eventAt"),e."eventAt"+INTERVAL '45 seconds'
+          jsonb_build_object('jumboLabStoreId',e."storeId",'eventAt',e."eventAt",'bufferedClip',${body.bufferedClipReady}),e."eventAt"+INTERVAL '60 seconds'
         FROM "VideoOperationalEvent" e
         WHERE e."companyId"=${req.device.companyId} AND e."storeId"=${req.device.storeId}
           AND e."sourceType" IN ('StoreTransaction','PosSaleActionAudit')
@@ -86,7 +86,7 @@ router.post("/heartbeat",async(req,res,next)=>{
         ORDER BY e."eventAt" LIMIT 1 ON CONFLICT DO NOTHING`;
     }
     const commands=jumbo&&!ready?[]:await prisma.$queryRaw`UPDATE "VideoConnectorCommand" SET "status"='CLAIMED',"claimedAt"=NOW(),"connectorDeviceId"=${connectorRows[0].id} WHERE "id" IN (SELECT "id" FROM "VideoConnectorCommand" WHERE "companyId"=${req.device.companyId} AND "storeId"=${req.device.storeId} AND "status"='PENDING' AND "expiresAt">NOW() AND
-      (CASE WHEN ${jumbo} THEN ("commandType"='SNAPSHOT' OR (${eventClipReady} AND "commandType"='CLIP' AND "videoEventId" IS NOT NULL AND NOW()-"createdAt"<INTERVAL '5 seconds')) AND "cameraKey"=${approvedKey} AND "payload"->>'jumboLabStoreId'=${req.device.storeId}
+      (CASE WHEN ${jumbo} THEN ("commandType"='SNAPSHOT' OR (${eventClipReady} AND "commandType"='CLIP' AND "videoEventId" IS NOT NULL AND (NOT COALESCE(("payload"->>'bufferedClip')::boolean,false) OR ${body.bufferedClipReady}) AND NOW()-"createdAt"<INTERVAL '5 seconds')) AND "cameraKey"=${approvedKey} AND "payload"->>'jumboLabStoreId'=${req.device.storeId}
        ELSE NOT COALESCE("payload" ? 'jumboLabStoreId',false) END) ORDER BY "createdAt" LIMIT (CASE WHEN ${jumbo} THEN 1 ELSE 3 END) FOR UPDATE SKIP LOCKED) RETURNING "id","commandType","cameraKey","videoEventId","payload","expiresAt"`;
     res.json({ok:true,serverTime:new Date().toISOString(),timeResult,commands});
   }catch(error){next(error)}
@@ -108,14 +108,22 @@ router.post("/commands/:commandId/chunks",async(req,res,next)=>{
     const commands=await prisma.$queryRaw`SELECT c."id",c."videoEventId",c."commandType",c."cameraKey",c."payload",d."cloudDeviceId" FROM "VideoConnectorCommand" c LEFT JOIN "ConnectorDevice" d ON d."id"=c."connectorDeviceId" WHERE c."id"=${req.params.commandId} AND c."companyId"=${req.device.companyId} AND c."storeId"=${req.device.storeId} AND c."status"='CLAIMED' LIMIT 1`,command=commands[0];
     if(!command)return res.status(404).json({error:"Δεν βρέθηκε ενεργή εντολή."});
     const jumbo=command.payload?.jumboLabStoreId!==undefined;
-    if(jumbo&&(command.payload.jumboLabStoreId!==req.device.storeId||
-      command.cloudDeviceId!==req.device.id||!command.cameraKey||command.cameraKey!==jumboCameraKey(req.device.storeId)||
-      body.cameraKey!==command.cameraKey||body.kind!=="SNAPSHOT"||body.mimeType!=="image/jpeg"||
-      body.chunkIndex!==0||!body.final||bytes.length>JUMBO_SNAPSHOT_MAX_BYTES||
-      bytes[0]!==0xff||bytes[1]!==0xd8||bytes.at(-2)!==0xff||bytes.at(-1)!==0xd9))
-      return res.status(400).json({error:"Μη έγκυρο δοκιμαστικό στιγμιότυπο Jumbo."});
+    if(jumbo){
+      const sameDeviceAndCamera=command.payload.jumboLabStoreId===req.device.storeId&&
+        command.cloudDeviceId===req.device.id&&command.cameraKey===jumboCameraKey(req.device.storeId)&&
+        Boolean(command.cameraKey)&&body.cameraKey===command.cameraKey;
+      const validSnapshot=command.commandType==="SNAPSHOT"&&body.kind==="SNAPSHOT"&&body.mimeType==="image/jpeg"&&
+        body.chunkIndex===0&&body.final&&bytes.length<=JUMBO_SNAPSHOT_MAX_BYTES&&
+        bytes[0]===0xff&&bytes[1]===0xd8&&bytes.at(-2)===0xff&&bytes.at(-1)===0xd9;
+      const validEventClip=command.commandType==="CLIP"&&Boolean(command.videoEventId)&&
+        process.env.MWS_JUMBO_LAB_EVENT_CLIP==="1"&&body.kind==="CLIP"&&body.mimeType==="video/mp4"&&
+        (body.chunkIndex!==0||bytes.subarray(4,8).toString("ascii")==="ftyp")&&
+        (!body.final||Boolean(body.totalBytes&&body.sha256));
+      if(!sameDeviceAndCamera||!(validSnapshot||validEventClip))
+        return res.status(400).json({error:"Μη έγκυρο αρχείο Jumbo για την εντολή."});
+    }
     const expected=command.commandType==="SNAPSHOT"?"SNAPSHOT":"CLIP";if(body.kind!==expected)return res.status(400).json({error:"Ο τύπος αρχείου δεν ταιριάζει με την εντολή."});
-    const artifacts=await prisma.$queryRaw`INSERT INTO "VideoMediaArtifact" ("id","companyId","storeId","commandId","videoEventId","cameraKey","kind","mimeType","filename","expiresAt") VALUES (${crypto.randomUUID()},${req.device.companyId},${req.device.storeId},${command.id},${command.videoEventId||null},${body.cameraKey||null},${body.kind},${body.mimeType},${body.filename},NOW()+(CASE WHEN ${jumbo} THEN INTERVAL '5 minutes' ELSE INTERVAL '24 hours' END)) ON CONFLICT ("commandId") DO UPDATE SET "mimeType"=EXCLUDED."mimeType","filename"=EXCLUDED."filename" RETURNING "id"`,artifactId=artifacts[0].id;
+    const artifacts=await prisma.$queryRaw`INSERT INTO "VideoMediaArtifact" ("id","companyId","storeId","commandId","videoEventId","cameraKey","kind","mimeType","filename","expiresAt") VALUES (${crypto.randomUUID()},${req.device.companyId},${req.device.storeId},${command.id},${command.videoEventId||null},${body.cameraKey||null},${body.kind},${body.mimeType},${body.filename},NOW()+(CASE WHEN ${body.kind} = 'CLIP' THEN COALESCE((SELECT "retentionDays" FROM "StoreVideoConnection" WHERE "companyId"=${req.device.companyId} AND "storeId"=${req.device.storeId} LIMIT 1),30)*INTERVAL '1 day' WHEN ${jumbo} THEN INTERVAL '5 minutes' ELSE INTERVAL '24 hours' END)) ON CONFLICT ("commandId") DO UPDATE SET "mimeType"=EXCLUDED."mimeType","filename"=EXCLUDED."filename" RETURNING "id"`,artifactId=artifacts[0].id;
     await prisma.$executeRaw`INSERT INTO "VideoMediaArtifactChunk" ("artifactId","chunkIndex","bytes") VALUES (${artifactId},${body.chunkIndex},${bytes}) ON CONFLICT ("artifactId","chunkIndex") DO UPDATE SET "bytes"=EXCLUDED."bytes"`;
     if(body.final){
       const chunks=await prisma.$queryRaw`SELECT "chunkIndex","bytes" FROM "VideoMediaArtifactChunk" WHERE "artifactId"=${artifactId} ORDER BY "chunkIndex"`,combined=Buffer.concat(chunks.map(row=>Buffer.from(row.bytes)));

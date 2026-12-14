@@ -39,3 +39,9 @@ on 18.7, both GETs returned 200 within 50 ms total, zero waits in 15 samples.
 Only the requests ran under the held locks, after startup. No dump, external
 store write, restore or production action. Full export overlap and checkout
 at the hosted LAB and actual store confirmation remain untested.
+
+## 14/12/2026 22:06 Athens · No 1 · /root · #4678
+
+At 21:22:18 Athens, StoreOperatorAudit DROP TRIGGER acquired its lock after 4222 ms. Both observed statements waited on the same backend. One checkout took 5375 ms during that minute and succeeded. Temporal overlap alone does not establish cause. No link to a backup established.
+
+Synced main 9a3f2448 into this branch and preserved the runtime patch and concurrent tracker edits. Added a targeted reader on StoreOperatorAudit alone before the wider test. The actual old statement reproduced 55P03 on isolated PostgreSQL 18. The two updated suites passed together (3/3 on each of PostgreSQL 17 and 18). A separate combined local fixture with #4678, #4689, #4694, #4699, #4714 and #4715 under reads on 185 tables returned checkout 201, POS and BackOffice 200, one synthetic 3 EUR sale, matching ledger and zero queued exclusive locks across 37 samples on each version. No provider, production change or backup run. Await new CI, hosted LAB and approved rollout before store verification.

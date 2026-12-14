@@ -46,6 +46,12 @@ test('preparation bootstrap keeps installed triggers and columns usable during c
     assert.equal(stock.enabled, 'O');
     assert.equal(original.kind, 5);
     assert.equal(original.enabled, 'O');
+    // Isolate the observed audit DROP TRIGGER from earlier stock DDL.
+    await run(async reader => {
+      await reader.$queryRawUnsafe('SELECT id FROM "StoreOperatorAudit"');
+      await bootstrap();
+      assert.deepEqual(await trigger(), [original]);
+    });
     await run(async reader => {
       await reader.$queryRawUnsafe('SELECT id FROM "StoreOperatorAudit"');
       await reader.$queryRawUnsafe('SELECT "saleId","tableOrderId","consumedAt","readyAt" FROM "StorePreparationBatch" LIMIT 1');
