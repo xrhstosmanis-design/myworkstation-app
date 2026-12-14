@@ -9,13 +9,15 @@ const exact = (body, keys) => body && typeof body === 'object' && !Array.isArray
 const accessPattern = /^mws_real_[A-Za-z0-9_-]{43}$/;
 const refreshPattern = /^mws_refresh_[A-Za-z0-9_-]{43}$/;
 const MONTH = 30 * 86400000;
+const SCOPES = [WORKSTATION_SCOPE, 'offline_access'];
+const SCOPE = SCOPES.join(' ');
 
 // Candidate backend only: intentionally NOT wired into runtime until schema,
 // lifecycle/backup review and real reconnect acceptance have been completed.
 export function createDurableWorkstationOAuth({config, authority, repository, seal, open, now = Date.now}) {
   if (typeof seal !== 'function' || typeof open !== 'function' || !repository) throw Error('Encrypted delegation storage required');
-  const pending = createWorkstationOAuth({config, authority, now}), codes = new Map();
-  const binding = JSON.stringify([config.issuer, config.clientId, config.resource, WORKSTATION_SCOPE]);
+  const pending = createWorkstationOAuth({config, authority, now, offlineAccess: true}), codes = new Map();
+  const binding = JSON.stringify([config.issuer, config.clientId, config.resource, SCOPE]);
   const sweep = () => {for (const [key, value] of codes) if (value.expiresAt <= now()) codes.delete(key);};
   const mint = expiresAt => {
     const access = `mws_real_${random()}`, refresh = `mws_refresh_${random()}`;
@@ -23,7 +25,7 @@ export function createDurableWorkstationOAuth({config, authority, repository, se
     return {access, refresh, tokens: [{hash: hash(access), kind: 'ACCESS', expiresAt: accessExpiresAt},
       {hash: hash(refresh), kind: 'REFRESH', expiresAt}],
     response: {access_token: access, refresh_token: refresh, token_type: 'Bearer',
-      expires_in: Math.max(0, Math.floor((accessExpiresAt - now()) / 1000)), scope: WORKSTATION_SCOPE}};
+      expires_in: Math.max(0, Math.floor((accessExpiresAt - now()) / 1000)), scope: SCOPE}};
   };
   const check = async row => {
     if (!row || row.binding !== binding) deny('invalid_token', 401);
@@ -40,6 +42,7 @@ export function createDurableWorkstationOAuth({config, authority, repository, se
   };
   return {
     ...pending,
+    requiredScopes: SCOPES,
     metadata: () => ({...pending.metadata(), grant_types_supported: ['authorization_code', 'refresh_token']}),
     async context(input, user) {return {...await pending.context(input, user), expiresInSeconds: MONTH / 1000, renewable: true, boundedByNativeSession: true};},
     async consent(input, user, decision) {
@@ -85,7 +88,7 @@ export function createDurableWorkstationOAuth({config, authority, repository, se
       const tokenHash = hash(token), row = await repository.lookup(tokenHash, binding);
       if (!row || row.kind !== 'ACCESS' || row.usedAt) deny('invalid_token', 401);
       const checked = await check(row); await rechecked(tokenHash, row);
-      return {...checked, grantId: row.grantId, audience: config.resource, scopes: [WORKSTATION_SCOPE],
+      return {...checked, grantId: row.grantId, audience: config.resource, scopes: SCOPES,
         expiresAt: Math.min(Number(new Date(row.expiresAt)), checked.expiresAt)};
     },
     async revoke(body) {

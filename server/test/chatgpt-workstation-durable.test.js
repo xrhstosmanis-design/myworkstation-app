@@ -13,6 +13,7 @@ import {createWorkstationHttpRouter} from '../src/integrations/chatgpt-workstati
 const isolated = () => {try {const u = new URL(process.env.DATABASE_URL); return process.env.NODE_ENV === 'test' &&
   ['localhost', '127.0.0.1', 'postgres'].includes(u.hostname) && /test/i.test(u.pathname);} catch {return false;}};
 const digest = token => createHash('sha256').update(token).digest('hex');
+const RENEWABLE_SCOPE = 'mws:read offline_access';
 function cryptoFixture() {
   const key = randomBytes(32);
   return {
@@ -32,6 +33,16 @@ test('durable candidate stays disconnected from runtime and proposed SQL never a
   assert.match(consentPage(input), /15 λεπτά/); assert.doesNotMatch(consentPage(input), /30 ημέρες/);
   assert.match(consentPage({...input, renewable: true}), /30 ημέρες/);
 });
+test('renewable discovery and authorization explicitly require offline_access; the prototype refuses a silent scope expansion', () => {
+  const f = workstationFixture(), crypt = cryptoFixture();
+  const service = createDurableWorkstationOAuth({config: f.config, authority: f.authority, repository: {}, ...crypt, now: f.now});
+  assert.deepEqual(service.metadata().scopes_supported, ['mws:read', 'offline_access']);
+  assert.deepEqual(service.protectedMetadata().scopes_supported, ['mws:read', 'offline_access']);
+  assert.throws(() => service.begin(f.query), {code: 'invalid_request'});
+  assert.ok(service.begin({...f.query, scope: RENEWABLE_SCOPE}).requestId);
+  assert.throws(() => service.begin({...f.query, scope: RENEWABLE_SCOPE + ' mws:write'}), {code: 'invalid_request'});
+  assert.throws(() => f.oauth.begin({...f.query, scope: RENEWABLE_SCOPE}), {code: 'invalid_request'});
+});
 
 test('native PostgreSQL durable OAuth: restart, rotation/replay, native revocation, epoch disconnect and encrypted-only identity', {skip: !isolated()}, async t => {
   const {PrismaClient} = await import('@prisma/client'), admin = new PrismaClient();
@@ -47,7 +58,7 @@ test('native PostgreSQL durable OAuth: restart, rotation/replay, native revocati
       repository: createDelegationRepository(db, {now: f.now}), ...crypt, now: f.now});
     let service = backend();
     const authorization = async () => {
-      const request = service.begin(f.query), input = {requestId: request.requestId, csrf: request.csrf, cookie: request.cookie};
+      const request = service.begin({...f.query, scope: RENEWABLE_SCOPE}), input = {requestId: request.requestId, csrf: request.csrf, cookie: request.cookie};
       const context = await service.context(input, f.request()); assert.equal(context.renewable, true);
       const {redirect} = await service.consent(input, f.request(), 'allow');
       return f.bodyFor(new URL(redirect).searchParams.get('code'));
@@ -109,7 +120,7 @@ test('native PostgreSQL durable OAuth: restart, rotation/replay, native revocati
           repository: createDelegationRepository(db, {now: http.now}), ...crypt})),
       }));
       try {
-        const authorize = await fetch(origin + '/chatgpt-workstation/oauth/authorize?' + new URLSearchParams(http.query));
+        const authorize = await fetch(origin + '/chatgpt-workstation/oauth/authorize?' + new URLSearchParams({...http.query, scope: RENEWABLE_SCOPE}));
         const html = await authorize.text(); assert.match(html, /30 ημέρες/); assert.doesNotMatch(html, /15 λεπτά/);
         const input = JSON.parse(html.match(/const binding=(\{[^}]+\});/)[1]);
         const headers = {'Content-Type': 'application/json', Origin: origin, Authorization: 'Bearer fixture-native', Cookie: authorize.headers.get('set-cookie').split(';')[0]};
@@ -117,6 +128,7 @@ test('native PostgreSQL durable OAuth: restart, rotation/replay, native revocati
         assert.equal(response.status, 200); const code = new URL((await response.json()).redirect).searchParams.get('code');
         const metadata = await (await fetch(origin + '/.well-known/oauth-authorization-server/chatgpt-workstation')).json();
         assert.ok(metadata.grant_types_supported.includes('refresh_token'));
+        assert.ok(metadata.scopes_supported.includes('offline_access'));
         const clientInformation = {client_id: http.config.clientId, token_endpoint_auth_method: 'none'};
         const token = await exchangeAuthorization(new URL(http.config.issuer), {metadata, clientInformation,
           authorizationCode: code, codeVerifier: http.bodyFor(code).code_verifier, redirectUri: http.config.redirectUri, resource: new URL(http.config.resource)});

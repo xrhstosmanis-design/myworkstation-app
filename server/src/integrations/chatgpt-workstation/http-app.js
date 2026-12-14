@@ -18,7 +18,7 @@ export function createWorkstationHttpRouter({config, authority, authenticate, cr
   const router = express.Router();
   const oauth = oauthFactory({config, authority, now});
   const core = createWorkstationReportCore({authorize: oauth.verifyAccessToken, createSession, listStores, buildFile, definitions, publicOrigin: config.publicOrigin, now});
-  const challenge = `Bearer resource_metadata="${config.protectedMetadata}", scope="${WORKSTATION_SCOPE}"`;
+  const challenge = `Bearer resource_metadata="${config.protectedMetadata}", scope="${(oauth.requiredScopes || [WORKSTATION_SCOPE]).join(' ')}"`;
   const wrapped = fn => (req, res, next) => Promise.resolve().then(() => fn(req, res)).catch(next);
   const sameOrigin = (req, res, next) => req.get('origin') === config.publicOrigin ? next() : res.status(403).json({error: 'origin_rejected'});
   const pendingInput = req => ({requestId: req.body?.requestId, csrf: req.body?.csrf,

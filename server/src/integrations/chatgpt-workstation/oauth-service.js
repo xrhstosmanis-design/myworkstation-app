@@ -34,7 +34,10 @@ export function workstationOAuthConfig({publicOrigin, actorId, clientId, redirec
 
 // Single-instance initial real-data adapter: all pending requests/codes/tokens are bounded,
 // hashed where secret and short-lived. Restart invalidates all links. No refresh.
-export function createWorkstationOAuth({config, authority, now = Date.now}) {
+export function createWorkstationOAuth({config, authority, now = Date.now, offlineAccess = false}) {
+  const scopes = offlineAccess ? [WORKSTATION_SCOPE, 'offline_access'] : [WORKSTATION_SCOPE];
+  const scope = scopes.join(' ');
+  const matchesScope = value => typeof value === 'string' && value.split(' ').sort().join(' ') === [...scopes].sort().join(' ');
   const requests = new Map(), codes = new Map(), tokens = new Map();
   let generation = 0;
   function sweep() {
@@ -65,14 +68,14 @@ export function createWorkstationOAuth({config, authority, now = Date.now}) {
       token_endpoint: `${config.issuer}/oauth/token`, revocation_endpoint: `${config.issuer}/oauth/revoke`,
       response_types_supported: ['code'], grant_types_supported: ['authorization_code'],
       code_challenge_methods_supported: ['S256'], token_endpoint_auth_methods_supported: ['none'],
-      scopes_supported: [WORKSTATION_SCOPE], authorization_response_iss_parameter_supported: true}),
-    protectedMetadata: () => ({resource: config.resource, authorization_servers: [config.issuer], scopes_supported: [WORKSTATION_SCOPE]}),
+      scopes_supported: scopes, authorization_response_iss_parameter_supported: true}),
+    protectedMetadata: () => ({resource: config.resource, authorization_servers: [config.issuer], scopes_supported: scopes}),
     begin(query) {
       sweep();
       if (!only(query, ['response_type', 'client_id', 'redirect_uri', 'scope', 'resource', 'state', 'code_challenge', 'code_challenge_method', 'ui_locales']) ||
           !validUiLocales(query.ui_locales) ||
           query.response_type !== 'code' || query.client_id !== config.clientId || query.redirect_uri !== config.redirectUri ||
-          query.resource !== config.resource || query.scope !== WORKSTATION_SCOPE || !text(query.state, 512) ||
+          query.resource !== config.resource || !matchesScope(query.scope) || !text(query.state, 512) ||
           query.code_challenge_method !== 'S256' || typeof query.code_challenge !== 'string' || !/^[A-Za-z0-9_-]{43}$/.test(query.code_challenge)) fail('invalid_request');
       if (requests.size >= 40) fail('temporarily_unavailable', 503);
       const requestId = random(), csrf = random(), cookie = random();
@@ -83,7 +86,7 @@ export function createWorkstationOAuth({config, authority, now = Date.now}) {
       pending(input);
       const checked = await authority.fromRequest(user);
       pending(input);
-      return {displayName: checked.displayName, access: checked.platform ? 'SUPER_ADMIN_CENTRAL' : 'OWNER_NATIVE_RIGHTS', scope: WORKSTATION_SCOPE,
+      return {displayName: checked.displayName, access: checked.platform ? 'SUPER_ADMIN_CENTRAL' : 'OWNER_NATIVE_RIGHTS', scope,
         readOnly: true, synthetic: false, expiresInSeconds: 900};
     },
     async consent(input, user, decision) {
@@ -119,7 +122,7 @@ export function createWorkstationOAuth({config, authority, now = Date.now}) {
       const token = `mws_real_${random()}`, grantId = random();
       const expiresAt = Math.min(now() + 900_000, checked.expiresAt);
       tokens.set(digest(token), {identity: code.identity, grantId, expiresAt});
-      return {access_token: token, token_type: 'Bearer', expires_in: Math.max(0, Math.floor((expiresAt - now()) / 1000)), scope: WORKSTATION_SCOPE};
+      return {access_token: token, token_type: 'Bearer', expires_in: Math.max(0, Math.floor((expiresAt - now()) / 1000)), scope};
     },
     async verifyAccessToken(token) {
       sweep();
@@ -129,7 +132,7 @@ export function createWorkstationOAuth({config, authority, now = Date.now}) {
       // Revocation or disconnect may happen during the async DB check.
       if (tokens.get(digest(token)) !== grant || grant.expiresAt <= now()) fail('invalid_token', 401);
       return {...checked, grantId: grant.grantId, audience: config.resource,
-        scopes: [WORKSTATION_SCOPE], expiresAt: Math.min(grant.expiresAt, checked.expiresAt)};
+        scopes, expiresAt: Math.min(grant.expiresAt, checked.expiresAt)};
     },
     revoke(body) {
       if (!only(body, ['token', 'token_type_hint', 'client_id']) || body.client_id !== config.clientId || !text(body.token, 256)) fail('invalid_request');
