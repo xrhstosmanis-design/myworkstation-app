@@ -2329,3 +2329,7 @@ Checkpoint: `CHECKPOINTS/CHANGES/2026-12-08-platform-backup-streaming.md`.
 ### 13/12/2026 · Jumbo LAB terminal ID
 
 Recognize the registered LAB-POS-01 in capture and playback. Actual event playback remains pending. [Checkpoint](CHANGES/2026-12-13-jumbo-lab-terminal-id.md).
+
+### 14/12/2026 · Jumbo LAB POS 1 returns
+
+Capture the LAB POS 1 return at transaction creation for playback from the same Audit row. [Checkpoint](CHANGES/2026-12-14-jumbo-lab-pos-return.md).
