@@ -37,6 +37,15 @@ test('native paid issuance SQL/HTTP: mixed basket, encryption, receipt gate, onc
   server=app.listen(0,'127.0.0.1');await new Promise(resolve=>server.once('listening',resolve));
   const base=`http://127.0.0.1:${server.address().port}`;
   const request=async(path,body,user='operator',method='POST')=>{const r=await fetch(base+path,{method,headers:{'Content-Type':'application/json','x-test-user':user},...(body?{body:JSON.stringify(body)}:{})});return {status:r.status,cache:r.headers.get('cache-control'),body:await r.json()}};
+  // A balance read exposes only the selected store's validated values, without executing a product.
+  const balance=await request('/issuance-limits?storeId=store',null,'cashier-store','GET');
+  assert.equal(balance.status,200);assert.equal(balance.cache,'no-store');
+  assert.equal(balance.body.dayLimitBalanceCents,10000);assert.equal(balance.body.weekLimitBalanceCents,10000);
+  assert.match(balance.body.asOf,/^\d{4}-\d{2}-\d{2}T/);assert.equal(calls,0);
+  assert.equal((await request('/issuance-limits?storeId=store',null,'cashier-foreign','GET')).status,403);
+  assert.equal((await request('/issuance-limits?storeId=store',null,'cashier-company','GET')).status,403);
+  limits={dayLimitBalance:null,weekLimitBalance:100};assert.equal((await request('/issuance-limits?storeId=store',null,'cashier-store','GET')).status,502);
+  limits={dayLimitBalance:100,weekLimitBalance:100};
   const checkoutId=randomUUID(),ids=[randomUUID(),randomUUID()];
   const cards=[];for(const requestId of ids){const r=await request('/issuance-intents',{storeId:'store',requestId,checkoutId,productId:'card10'});assert.equal(r.status,201);assert.equal(r.body.items.length,2);cards.push(r.body)}
   const limitPath=`/issuance-checkouts/${checkoutId}/check-limits`;
