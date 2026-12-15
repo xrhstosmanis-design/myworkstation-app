@@ -14,7 +14,7 @@ import {createWorkstationHttpRouter} from '../src/integrations/chatgpt-workstati
 const isolated = () => {try {const u = new URL(process.env.DATABASE_URL); return process.env.NODE_ENV === 'test' &&
   ['localhost', '127.0.0.1', 'postgres'].includes(u.hostname) && /test/i.test(u.pathname);} catch {return false;}};
 const digest = token => createHash('sha256').update(token).digest('hex');
-const RENEWABLE_SCOPE = 'mws:read offline_access';
+const RENEWABLE_SCOPE = 'mws:read';
 function cryptoFixture() {
   return createDelegationCrypto({key: randomBytes(32).toString('base64url'), restoreEpoch: randomBytes(24).toString('base64url')});
 }
@@ -42,15 +42,18 @@ test('durable runtime remains explicitly opt-in and proposed SQL never alters na
   assert.match(consentPage(input), /15 λεπτά/); assert.doesNotMatch(consentPage(input), /30 ημέρες/);
   assert.match(consentPage({...input, renewable: true}), /λήξη της αρχικής συνεδρίας/);
 });
-test('renewable discovery and authorization explicitly require offline_access; the prototype refuses a silent scope expansion', async () => {
+test('renewal uses the read-only resource scope; additional data or offline scopes are not silently granted', async () => {
   const f = workstationFixture(), crypt = cryptoFixture();
   const service = createDurableWorkstationOAuth({config: f.config, authority: f.authority, repository: {saveRequest: async () => {}, cleanup: async () => {}}, ...crypt, now: f.now});
-  assert.deepEqual(service.metadata().scopes_supported, ['mws:read', 'offline_access']);
-  assert.deepEqual(service.protectedMetadata().scopes_supported, ['mws:read', 'offline_access']);
-  await assert.rejects(service.begin(f.query), {code: 'invalid_request'});
+  assert.deepEqual(service.metadata().scopes_supported, ['mws:read']);
+  assert.deepEqual(service.metadata().grant_types_supported, ['authorization_code', 'refresh_token']);
+  assert.deepEqual(service.protectedMetadata().scopes_supported, ['mws:read']);
+  assert.deepEqual(service.requiredScopes, ['mws:read']);
+  assert.ok((await service.begin(f.query)).requestId);
   assert.ok((await service.begin({...f.query, scope: RENEWABLE_SCOPE})).requestId);
   await assert.rejects(service.begin({...f.query, scope: RENEWABLE_SCOPE + ' mws:write'}), {code: 'invalid_request'});
-  assert.throws(() => f.oauth.begin({...f.query, scope: RENEWABLE_SCOPE}), {code: 'invalid_request'});
+  await assert.rejects(service.begin({...f.query, scope: RENEWABLE_SCOPE + ' offline_access'}), {code: 'invalid_request'});
+  assert.throws(() => f.oauth.begin({...f.query, scope: RENEWABLE_SCOPE + ' offline_access'}), {code: 'invalid_request'});
 });
 test('delegated native JWT expiry still bounds access when its persisted session was extended', async () => {
   const f = workstationFixture(); f.user.exp = Math.floor(f.now() / 1000) + 120;
@@ -83,6 +86,13 @@ test('native PostgreSQL durable OAuth: restart, rotation/replay, native revocati
     };
     const connect = async () => service.exchange(await authorization());
     const refresh = token => service.exchange({grant_type: 'refresh_token', client_id: f.config.clientId, resource: f.config.resource, refresh_token: token});
+    await t.test('an existing prototype read token is not upgraded into a renewable grant', async () => {
+      const oldRequest = f.oauth.begin(f.query);
+      const {redirect} = await f.oauth.consent(oldRequest, f.request(), 'allow');
+      const old = await f.oauth.exchange(f.bodyFor(new URL(redirect).searchParams.get('code')));
+      assert.equal(old.scope, 'mws:read'); assert.equal(old.refresh_token, undefined);
+      await assert.rejects(service.verifyAccessToken(old.access_token), {status: 401});
+    });
     await t.test('pending consent and one-use codes survive restart without losing CSRF or PKCE bindings', async () => {
       const request = await service.begin({...f.query, scope: RENEWABLE_SCOPE});
       const input = {requestId: request.requestId, csrf: request.csrf, cookie: request.cookie};
@@ -187,19 +197,30 @@ test('native PostgreSQL durable OAuth: restart, rotation/replay, native revocati
       }));
       try {
         const authorize = await fetch(origin + '/chatgpt-workstation/oauth/authorize?' + new URLSearchParams({...http.query, scope: RENEWABLE_SCOPE}));
+        assert.equal(authorize.status, 200);
         const html = await authorize.text(); assert.match(html, /λήξη της αρχικής συνεδρίας/); assert.doesNotMatch(html, /15 λεπτά/);
+        const unauthenticated = await fetch(origin + '/chatgpt-workstation/mcp', {method: 'POST',
+          headers: {'Content-Type': 'application/json', Accept: 'application/json, text/event-stream'},
+          body: JSON.stringify({jsonrpc: '2.0', id: 1, method: 'initialize', params: {protocolVersion: '2025-03-26', capabilities: {}, clientInfo: {name: 'read-scope-fixture', version: '1'}}})});
+        assert.equal(unauthenticated.status, 401);
+        assert.match(unauthenticated.headers.get('www-authenticate'), /scope="mws:read"/);
+        assert.doesNotMatch(unauthenticated.headers.get('www-authenticate'), /offline_access/);
+        const resource = await (await fetch(origin + '/.well-known/oauth-protected-resource/chatgpt-workstation/mcp')).json();
+        assert.deepEqual(resource.scopes_supported, ['mws:read']);
         const input = JSON.parse(html.match(/const binding=(\{[^}]+\});/)[1]);
         const headers = {'Content-Type': 'application/json', Origin: origin, Authorization: 'Bearer fixture-native', Cookie: authorize.headers.get('set-cookie').split(';')[0]};
         const response = await fetch(origin + '/chatgpt-workstation/oauth/consent', {method: 'POST', headers, body: JSON.stringify({...input, decision: 'allow'})});
         assert.equal(response.status, 200); const code = new URL((await response.json()).redirect).searchParams.get('code');
         const metadata = await (await fetch(origin + '/.well-known/oauth-authorization-server/chatgpt-workstation')).json();
         assert.ok(metadata.grant_types_supported.includes('refresh_token'));
-        assert.ok(metadata.scopes_supported.includes('offline_access'));
+        assert.deepEqual(metadata.scopes_supported, ['mws:read']);
         const clientInformation = {client_id: http.config.clientId, token_endpoint_auth_method: 'none'};
         const token = await exchangeAuthorization(new URL(http.config.issuer), {metadata, clientInformation,
           authorizationCode: code, codeVerifier: http.bodyFor(code).code_verifier, redirectUri: http.config.redirectUri, resource: new URL(http.config.resource)});
+        assert.equal(token.scope, 'mws:read'); assert.ok(token.refresh_token);
         http.advance(900001);
         const renewed = await refreshAuthorization(new URL(http.config.issuer), {metadata, clientInformation, refreshToken: token.refresh_token, resource: new URL(http.config.resource)});
+        assert.equal(renewed.scope, 'mws:read');
         assert.notEqual(renewed.refresh_token, token.refresh_token);
         assert.equal((await actual.verifyAccessToken(renewed.access_token)).user.id, http.user.id);
         const revoked = await fetch(origin + '/chatgpt-workstation/oauth/revoke', {method: 'POST', headers: {'Content-Type': 'application/x-www-form-urlencoded'},
