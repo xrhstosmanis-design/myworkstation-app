@@ -120,7 +120,7 @@ Owner: /root in the ChatGPT Pro LAB conversation. Source branch: `feat/chatgpt-l
 
 ## 14/12/2026 23:06 Europe/Athens · No 1 · ASSIGNED - /root · fix/platform-company-startup-lock-20261214
 
-Company startup lock only. Local PG17/18 concurrent startup and 22/22 tests each passed. CI, hosted LAB and live verification pending. See CHECKPOINTS/CHANGES/2026-12-14-platform-company-lock.md.
+15/12 04:02 · #4722 extended to Store, User and PilotStoreProfile after 55P03 reproduced under separate readers in PG17/18. Local 31/31 per version. New CI, hosted LAB and live verification pending. See CHECKPOINTS/CHANGES/2026-12-14-platform-company-lock.md.
 
 ## 11/12/2026 — TICKETS-ACHARNON-01 · ASSIGNED /root
 

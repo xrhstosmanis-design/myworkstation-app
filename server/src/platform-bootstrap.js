@@ -14,14 +14,18 @@ const katPilotModules=[
 
 // Even a no-op ADD COLUMN IF NOT EXISTS queues an exclusive table lock.
 // Resolve the same relation as the unqualified ALTER, including the search path.
-export async function ensurePlatformCompanyColumns(client) {
+async function installedPlatformColumns(client, relation) {
   const columns = await client.$queryRaw`
     SELECT attname::text AS name
     FROM pg_catalog.pg_attribute
-    WHERE attrelid = pg_catalog.to_regclass('"Company"')
+    WHERE attrelid = pg_catalog.to_regclass(${relation})
       AND attnum > 0 AND NOT attisdropped
   `;
-  const installed = new Set(columns.map(column => column.name));
+  return new Set(columns.map(column => column.name));
+}
+
+export async function ensurePlatformCompanyColumns(client) {
+  const installed = await installedPlatformColumns(client, '"Company"');
   const definitions = [
     ["active", `ALTER TABLE "Company" ADD COLUMN IF NOT EXISTS "active" BOOLEAN NOT NULL DEFAULT true`],
     ["plan", `ALTER TABLE "Company" ADD COLUMN IF NOT EXISTS "plan" TEXT NOT NULL DEFAULT 'TRIAL'`],
@@ -37,20 +41,56 @@ export async function ensurePlatformCompanyColumns(client) {
   }
 }
 
+export async function ensurePlatformAccessColumns(client) {
+  const storeColumns = await installedPlatformColumns(client, '"Store"');
+  if (!storeColumns.has("responsibleEmail")) {
+    await client.$executeRawUnsafe(`ALTER TABLE "Store" ADD COLUMN IF NOT EXISTS "responsibleEmail" TEXT`);
+  }
+  await client.$executeRawUnsafe(`CREATE TABLE IF NOT EXISTS "OwnerCompanyAccess" ("ownerId" TEXT NOT NULL REFERENCES "User"("id") ON DELETE CASCADE, "companyId" TEXT NOT NULL REFERENCES "Company"("id") ON DELETE CASCADE, "createdAt" TIMESTAMPTZ NOT NULL DEFAULT NOW(), PRIMARY KEY ("ownerId","companyId"))`);
+  await client.$executeRawUnsafe(`CREATE INDEX IF NOT EXISTS "OwnerCompanyAccess_company_idx" ON "OwnerCompanyAccess" ("companyId")`);
+  if (!storeColumns.has("cashCloseEmailEnabled")) {
+    await client.$executeRawUnsafe(`ALTER TABLE "Store" ADD COLUMN IF NOT EXISTS "cashCloseEmailEnabled" BOOLEAN NOT NULL DEFAULT true`);
+  }
+  const userColumns = await installedPlatformColumns(client, '"User"');
+  if (!userColumns.has("mustChangePassword")) {
+    await client.$executeRawUnsafe(`ALTER TABLE "User" ADD COLUMN IF NOT EXISTS "mustChangePassword" BOOLEAN NOT NULL DEFAULT false`);
+  }
+  if (!userColumns.has("totpSecret")) {
+    await client.$executeRawUnsafe(`ALTER TABLE "User" ADD COLUMN IF NOT EXISTS "totpSecret" TEXT`);
+  }
+  if (!userColumns.has("totpEnabled")) {
+    await client.$executeRawUnsafe(`ALTER TABLE "User" ADD COLUMN IF NOT EXISTS "totpEnabled" BOOLEAN NOT NULL DEFAULT false`);
+  }
+  if (!userColumns.has("totpRecoveryCodes")) {
+    await client.$executeRawUnsafe(`ALTER TABLE "User" ADD COLUMN IF NOT EXISTS "totpRecoveryCodes" TEXT`);
+  }
+  if (!userColumns.has("sessionVersion")) {
+    await client.$executeRawUnsafe(`ALTER TABLE "User" ADD COLUMN IF NOT EXISTS "sessionVersion" INTEGER NOT NULL DEFAULT 0`);
+  }
+}
+
+export async function ensurePlatformPilotColumns(client) {
+  const pilotStoreProfileColumns = await installedPlatformColumns(client, '"PilotStoreProfile"');
+  if (!pilotStoreProfileColumns.has("loginTestedAt")) {
+    await client.$executeRawUnsafe(`ALTER TABLE "PilotStoreProfile" ADD COLUMN IF NOT EXISTS "loginTestedAt" TIMESTAMPTZ`);
+  }
+  if (!pilotStoreProfileColumns.has("shiftOpenTestedAt")) {
+    await client.$executeRawUnsafe(`ALTER TABLE "PilotStoreProfile" ADD COLUMN IF NOT EXISTS "shiftOpenTestedAt" TIMESTAMPTZ`);
+  }
+  if (!pilotStoreProfileColumns.has("shiftCloseTestedAt")) {
+    await client.$executeRawUnsafe(`ALTER TABLE "PilotStoreProfile" ADD COLUMN IF NOT EXISTS "shiftCloseTestedAt" TIMESTAMPTZ`);
+  }
+  if (!pilotStoreProfileColumns.has("kioskUnaffectedAt")) {
+    await client.$executeRawUnsafe(`ALTER TABLE "PilotStoreProfile" ADD COLUMN IF NOT EXISTS "kioskUnaffectedAt" TIMESTAMPTZ`);
+  }
+}
+
 export async function ensurePlatformSchema(){
   // Existing Render databases predate Platform Admin. These idempotent changes
   // add only missing fields/tables and preserve all operational data.
   await prisma.$executeRawUnsafe(`ALTER TYPE "UserRole" ADD VALUE IF NOT EXISTS 'SUPER_ADMIN'`);
   await ensurePlatformCompanyColumns(prisma);
-  await prisma.$executeRawUnsafe(`ALTER TABLE "Store" ADD COLUMN IF NOT EXISTS "responsibleEmail" TEXT`);
-  await prisma.$executeRawUnsafe(`CREATE TABLE IF NOT EXISTS "OwnerCompanyAccess" ("ownerId" TEXT NOT NULL REFERENCES "User"("id") ON DELETE CASCADE, "companyId" TEXT NOT NULL REFERENCES "Company"("id") ON DELETE CASCADE, "createdAt" TIMESTAMPTZ NOT NULL DEFAULT NOW(), PRIMARY KEY ("ownerId","companyId"))`);
-  await prisma.$executeRawUnsafe(`CREATE INDEX IF NOT EXISTS "OwnerCompanyAccess_company_idx" ON "OwnerCompanyAccess" ("companyId")`);
-  await prisma.$executeRawUnsafe(`ALTER TABLE "Store" ADD COLUMN IF NOT EXISTS "cashCloseEmailEnabled" BOOLEAN NOT NULL DEFAULT true`);
-  await prisma.$executeRawUnsafe(`ALTER TABLE "User" ADD COLUMN IF NOT EXISTS "mustChangePassword" BOOLEAN NOT NULL DEFAULT false`);
-  await prisma.$executeRawUnsafe(`ALTER TABLE "User" ADD COLUMN IF NOT EXISTS "totpSecret" TEXT`);
-  await prisma.$executeRawUnsafe(`ALTER TABLE "User" ADD COLUMN IF NOT EXISTS "totpEnabled" BOOLEAN NOT NULL DEFAULT false`);
-  await prisma.$executeRawUnsafe(`ALTER TABLE "User" ADD COLUMN IF NOT EXISTS "totpRecoveryCodes" TEXT`);
-  await prisma.$executeRawUnsafe(`ALTER TABLE "User" ADD COLUMN IF NOT EXISTS "sessionVersion" INTEGER NOT NULL DEFAULT 0`);
+  await ensurePlatformAccessColumns(prisma);
   await prisma.$executeRawUnsafe(`
     CREATE TABLE IF NOT EXISTS "CompanyModule" (
       "id" TEXT NOT NULL,
@@ -95,10 +135,7 @@ export async function ensurePlatformSchema(){
     "updatedAt" TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
   )`);
   await prisma.$executeRawUnsafe(`CREATE INDEX IF NOT EXISTS "PilotStoreProfile_company_idx" ON "PilotStoreProfile"("companyId")`);
-  await prisma.$executeRawUnsafe(`ALTER TABLE "PilotStoreProfile" ADD COLUMN IF NOT EXISTS "loginTestedAt" TIMESTAMPTZ`);
-  await prisma.$executeRawUnsafe(`ALTER TABLE "PilotStoreProfile" ADD COLUMN IF NOT EXISTS "shiftOpenTestedAt" TIMESTAMPTZ`);
-  await prisma.$executeRawUnsafe(`ALTER TABLE "PilotStoreProfile" ADD COLUMN IF NOT EXISTS "shiftCloseTestedAt" TIMESTAMPTZ`);
-  await prisma.$executeRawUnsafe(`ALTER TABLE "PilotStoreProfile" ADD COLUMN IF NOT EXISTS "kioskUnaffectedAt" TIMESTAMPTZ`);
+  await ensurePlatformPilotColumns(prisma);
   await prisma.$executeRawUnsafe(`
     CREATE TABLE IF NOT EXISTS "UserSession" (
       "id" TEXT NOT NULL,
