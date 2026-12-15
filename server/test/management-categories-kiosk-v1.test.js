@@ -26,6 +26,7 @@ test("management categories backend and installer parse",()=>{
 });
 
 test("management schema is additive and company scoped",()=>{
+  assert.ok(route.includes('await executeHotTableBootstrap(prisma,`ALTER TABLE "ProductCategory" ADD COLUMN IF NOT EXISTS "legacyCode" TEXT`)'));
   assert.match(route,/CREATE TABLE IF NOT EXISTS "ProductSubcategory"/);
   assert.match(route,/ALTER TABLE "Product" ADD COLUMN IF NOT EXISTS "subcategoryId"/);
   assert.match(route,/"companyId" TEXT NOT NULL/);

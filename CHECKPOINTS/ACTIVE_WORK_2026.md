@@ -42,6 +42,10 @@ Remaining full-module work: reviewed durable native-session policy/storage/resto
 
 **14/12/2026 latest candidate/CI receipt — /root retained:** source #4713/cd4b397a6c5b1d151fa1ecfaeadf5b7e660bdba6 now implements persisted consent/codes/refresh, strict client+redirect+resource binding, default-OFF runtime, existing restore-control epoch and bounded cleanup. Original native12h bound/read-only ALL roles retained. Broader92PASS/0FAIL/1nativeSKIP; native17PASS and combined native+runtime19PASS; actual isolated PG17 dump/revoke/restore/epoch proof PASS, not hosted/production. Full CI49353675581 attempt1 FAIL:8009PASS/2Chrome CDP timeouts/5optionalSKIP; new connector cases passed, downstream client/E2E skipped. Failed job rerun only; attempt2 build151894820284 IN PROGRESS, exact source unchanged. Candidate DRAFT/unmerged, no schema/key/flag/permission/charge or backup changes. Full module OPEN. Next exact-head rerun result before any merge/install. Authoritative details CHECKPOINTS/CHANGES/2026-12-14-chatgpt-durable-ci-install-handoff.md.
 
+## 14/12/2026 20:03 Athens · No 1 · ASSIGNED /root · fix/product-category-lock-20261214
+
+Skip redundant ProductCategory legacyCode ALTER behind concurrent readers. Local regression PASS. CI pending. Hosted LAB and production NOT TESTED. CHECKPOINTS/CHANGES/2026-12-14-product-category-lock.md
+
 ## 14/12/2026 · Νο 7 · /root · fix/platform-cash-paper-confirmed-zero-20261214
 
 Επίλυση μεμονωμένης δέσμευσης χειρογράφου POS με σφάλμα 404 από Platform Super Admin μόνο μετά από επιβεβαίωση μηδενικού κόστους παρόχου. Άμεση σύνδεση με την αρχική φωτογραφία. Καμία αλλαγή σε τιμές, πιστώσεις ή αυτόματες αναγνώσεις. LAB NOT TESTED.
