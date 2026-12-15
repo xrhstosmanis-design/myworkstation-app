@@ -1,0 +1,9 @@
+## 15/12/2026 09:00 EET — PO-PACK-OPERATOR-FK · ASSIGNED /root · local tests passed, hosted LAB NOT TESTED
+
+Branch `codex/stock-pack-operator-fk-20261215` from 23092641. Scope limited to the User FK on PURCHASE_PACK_CORRECTION for store operators. Four production failures with SQLSTATE 23503. No operator or store attribution in logs. Reproduced before patch on PG17. After patch 19/19 invoice tests on PG17 and 19/19 on PG18, including actor history, exact stock on replay, access and store boundaries. CI, hosted LAB and approved release with store verification pending. See CHECKPOINTS/CHANGES/2026-12-15-pack-operator-fk.md.
+
+At 08:10:33, 08:11:26, 08:25:44 and 08:25:56 EET the invoice posting transaction failed at StockMovement_createdByUserId_fkey. The production 8d9aeb62 and main 23092641 posting and correction source files match. Other stock writes already omit operator IDs from the nullable User FK. No change to User constraints, authorization, monetary values, actor markers or stock arithmetic.
+
+Synthetic regression exercises the posting handler with the same FK and three packs of six. Before the fix a STORE_OPERATOR hit 23503 in applyPackStockCorrectionInTransaction. Afterward the operator remains on the pack marker, the two movement rows use null User references, and OWNER and MANAGER keep their own User IDs. A second post is idempotent. Quantities are 3 + 15, with stock 10 → 28 and control store at 20. Both cross-store and unauthorized POS attempts are denied. Local suites invoice-common-draft-postgres and backoffice-staff-invoice-actions-postgres ran without skips on 17.12 and 18.7.
+
+Next verify deferred invoice posting via the POS interface in isolated LAB. No live retry, production write, deployment, backup or change to infrastructure. Revert this branch's source change if required.

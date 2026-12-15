@@ -126,6 +126,8 @@ export async function applyPackStockCorrectionInTransaction(tx,{orderId,companyI
       byProduct.set(productId,current);
     }
 
+    // StockMovement references User. The correction marker above and below keeps the original actor.
+    const movementUserId=req?.user?.tokenType==="STORE_OPERATOR"?null:(userId||null);
     const audit=[];
     for(const [productId,agg] of byProduct){
       const delta=agg.stockQty-agg.postedQty;
@@ -137,7 +139,7 @@ export async function applyPackStockCorrectionInTransaction(tx,{orderId,companyI
           WHERE "storeId"=${order.storeId} AND "productId"=${productId}`;
         await tx.$executeRaw`
           INSERT INTO "StockMovement" ("id","storeId","productId","movementType","quantity","unitCost","sourceType","sourceId","note","createdByUserId")
-          VALUES (${crypto.randomUUID()},${order.storeId},${productId},'PURCHASE_PACK_CORRECTION',${delta},${pieceCost},'PURCHASE_ORDER',${orderId},${`Διόρθωση ΚΒ→ΤΜΧ αγοράς ${order.invoiceNumber||orderId}: ${agg.details.join(" | ")}`},${userId||null})`;
+          VALUES (${crypto.randomUUID()},${order.storeId},${productId},'PURCHASE_PACK_CORRECTION',${delta},${pieceCost},'PURCHASE_ORDER',${orderId},${`Διόρθωση ΚΒ→ΤΜΧ αγοράς ${order.invoiceNumber||orderId}: ${agg.details.join(" | ")}`},${movementUserId})`;
       }
       await tx.$executeRaw`
         UPDATE "Product" SET "costPrice"=${pieceCost},"updatedAt"=NOW()
