@@ -177,75 +177,112 @@ nativeCI('BACKUP-01: uninterrupted PG16 export overlaps 100 synthetic SQL reads 
     const checksumSql = `SELECT count(*),sum(id),md5(string_agg(md5(payload),'' ORDER BY id))
       FROM ci09_history`;
     const expected = await sql(source,checksumSql);
+    // Measure PostgreSQL round trips, not per-query client model validation.
+    // The full application schema bootstrap still uses its own Prisma client.
+    // Keep a single loopback PG16 session and await every answer, no batching.
+    const { spawn } = await import('node:child_process');
+    const { createInterface } = await import('node:readline');
+    assert.match(source,/^ci09_src_[a-f0-9]{32}$/);
+    const proc=spawn('/usr/lib/postgresql/16/bin/psql',[
+      '-X','-q','-w','-A','-t','-v','ON_ERROR_STOP=1','-h','127.0.0.1',
+      '-p','5432','-U','postgres','-d',source],{
+      env:{PGPASSWORD:'postgres',PGCONNECT_TIMEOUT:'4',LC_ALL:'C',
+        PGOPTIONS:'-c default_transaction_read_only=on -c statement_timeout=4000'},
+      timeout:60000
+    });
+    let trouble='';
+    proc.stderr.on('data',chunk=>{trouble=(trouble+chunk).slice(-600)});
+    proc.stdin.on('error',err=>{trouble=err.message});
+    const closed=new Promise(resolve=>{
+      proc.once('error',err=>{trouble=err.message});
+      proc.once('close',code=>resolve(code));
+    });
+    const output=createInterface({input:proc.stdout,crlfDelay:Infinity});
+    const lines=output[Symbol.asyncIterator]();
+    // Exactly one result row even for an empty or duplicated cross join.
+    const query=`SELECT count(*),min(c.plan),min(u."sessionVersion"),min(s.id),min(p."companyId")
+      FROM "Company" c CROSS JOIN "Store" s CROSS JOIN "User" u CROSS JOIN "PilotStoreProfile" p;\n`;
     const read = async () => {
       const started=performance.now();
-      const rows = await gate.$queryRaw`
-        SELECT c.plan, u."sessionVersion" AS version, s.id AS store, p."companyId" AS company
-        FROM "Company" c CROSS JOIN "Store" s CROSS JOIN "User" u CROSS JOIN "PilotStoreProfile" p`;
+      proc.stdin.write(query);
+      const {value,done}=await lines.next();
       const ms=performance.now()-started;
-      assert.deepEqual(rows,[{plan:'BEFORE',version:7,store:'synthetic',company:'synthetic'}]);
+      assert.equal(done,false,'PG16 reader stopped '+trouble);
+      assert.equal(value,'1|BEFORE|7|synthetic|synthetic');
       return ms;
     };
+    assert.match(app,/^ci09_dump_[a-f0-9]{32}$/);
     const observe = async () => {
-      const [row] = await startup.$queryRaw`
+      proc.stdin.write(`
         WITH relevant AS (
           SELECT a.pid,a.application_name,l.relation,l.granted,l.mode
           FROM pg_stat_activity a JOIN pg_locks l ON a.pid=l.pid
           WHERE a.datname=current_database() AND l.relation IN (
             '"Company"'::regclass,'"Store"'::regclass,'"User"'::regclass,'"PilotStoreProfile"'::regclass
           )
-        ) SELECT count(*) FILTER(WHERE NOT granted)::int AS queue,
-            count(DISTINCT relation) FILTER(WHERE application_name=${app}
-              AND mode='AccessShareLock' AND granted)::int AS tables,
-            max(pid) FILTER(WHERE application_name=${app} AND granted)::int AS pid
-          FROM relevant`;
-      return row;
+        ) SELECT json_build_object(
+            'queue',count(*) FILTER(WHERE NOT granted)::int,
+            'tables',count(DISTINCT relation) FILTER(WHERE application_name='${app}'
+              AND mode='AccessShareLock' AND granted)::int,
+            'pid',max(pid) FILTER(WHERE application_name='${app}' AND granted)::int)
+          FROM relevant;\n`);
+      const {value,done}=await lines.next();
+      assert.equal(done,false,'PG16 observer stopped '+trouble);
+      return JSON.parse(value);
     };
-    await read();
-    const phase = async (label,pid) => {
-      const samples=[];
-      let observations=0;
-      const check = async () => {
-        const row=await observe();
-        assert.equal(row.queue,0,label+' unexpected waiter');
-        assert.equal(row.tables,pid===null?0:4,label+' incomplete overlap');
-        assert.equal(row.pid,pid,label+' different dump PID');
-        observations++;
+    let dumpMs;
+    try {
+      await read();
+      const phase = async (label,pid) => {
+        const samples=[];
+        let observations=0;
+        const check = async () => {
+          const row=await observe();
+          assert.equal(row.queue,0,label+' unexpected waiter');
+          assert.equal(row.tables,pid===null?0:4,label+' incomplete overlap');
+          assert.equal(row.pid,pid,label+' different dump PID');
+          observations++;
+        };
+        await check();
+        const begin=performance.now();
+        let startupMs;
+        for(let i=0;i<100;i++){
+          if(i===50){
+            const at=performance.now();
+            const [ms]=await Promise.all([read(),bootstrap()]);
+            startupMs=performance.now()-at;
+            samples.push(ms);
+          }else samples.push(await read());
+          if(i%10===9)await check();
+        }
+        samples.sort((a,b)=>a-b);
+        const duration=round(performance.now()-begin);
+        const stats={client:'psql16-loopback',label,n:samples.length,observations,queueMaxObserved:0,pid,
+          p50Ms:round(samples[49]),p95Ms:round(samples[94]),maxMs:round(samples[99]),
+          startupAndReadMs:round(startupMs),windowMs:duration};
+        t.diagnostic('CI09 SQL '+JSON.stringify(stats));
       };
-      await check();
-      const begin=performance.now();
-      let startupMs;
-      for(let i=0;i<100;i++){
-        if(i===50){
-          const at=performance.now();
-          const [ms]=await Promise.all([read(),bootstrap()]);
-          startupMs=performance.now()-at;
-          samples.push(ms);
-        }else samples.push(await read());
-        if(i%10===9)await check();
-      }
-      samples.sort((a,b)=>a-b);
-      const duration=round(performance.now()-begin);
-      const stats={label,n:samples.length,observations,queueMaxObserved:0,pid,
-        p50Ms:round(samples[49]),p95Ms:round(samples[94]),maxMs:round(samples[99]),
-        startupAndReadMs:round(startupMs),windowMs:duration};
-      t.diagnostic('CI09 SQL '+JSON.stringify(stats));
-    };
-    await phase('before',null);
-    const began=performance.now(),pending=startDump();
-    let seen;
-    do{
-      seen=await observe();
-      assert.equal(seen.queue,0);
-      if(seen.tables===4)break;
-      await pause(5);
-    }while(performance.now()-began<6000);
-    assert.ok(seen.pid>0 && seen.tables===4,'no complete pg_dump lock set');
-    await phase('during',seen.pid);
-    const r=await pending;
-    if(!r.ok)throw r.error;
-    const dumpMs=round(performance.now()-began);
-    await phase('after',null);
+      await phase('before',null);
+      const began=performance.now(),pending=startDump();
+      let seen;
+      do{
+        seen=await observe();
+        assert.equal(seen.queue,0);
+        if(seen.tables===4)break;
+        await pause(5);
+      }while(performance.now()-began<6000);
+      assert.ok(seen.pid>0 && seen.tables===4,'no complete pg_dump lock set');
+      await phase('during',seen.pid);
+      const r=await pending;
+      if(!r.ok)throw r.error;
+      dumpMs=round(performance.now()-began);
+      await phase('after',null);
+    } finally {
+      proc.stdin.end();
+      const exit=await closed;
+      output.close();
+      assert.equal(exit,0,'PG16 reader exit '+trouble);
+    }
     const archiveInfo=await hashFile();
     assert.ok(archiveInfo.bytes>0);
     const restoreStart=performance.now();
