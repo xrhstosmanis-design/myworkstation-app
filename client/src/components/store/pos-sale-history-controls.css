@@ -8,4 +8,13 @@
 .pos-return-list-panel{display:flex;flex-direction:column;gap:8px;min-width:0;min-height:0}
 .pos-return-list-panel .pos-return-sales{max-height:min(50vh,520px);min-height:120px;overflow-y:auto;overscroll-behavior:contain;touch-action:pan-y;scrollbar-gutter:stable}
 .pos-shift-transactions-readable>.pos-sale-history-controls{margin:8px 20px}
-@media(max-width:760px){.pos-standard-modal .pos-return-flow{grid-template-rows:auto auto!important;min-height:0}.pos-return-list-panel .pos-return-sales{max-height:230px;min-height:120px}.pos-shift-transactions-readable>.pos-sale-history-controls{margin:8px 10px}}
+/* On compact screens the outer modal main is the scroll container. Keep the
+   selection panel and refund details in normal vertical flow, not shrinkable
+   grid tracks: otherwise the details can overlap the search. */
+@media(max-width:760px){
+ .pos-standard-modal .pos-return-flow{display:flex;flex-direction:column;min-height:max-content;align-items:stretch}
+ .pos-return-list-panel,.pos-return-details{flex:0 0 auto;min-height:max-content}
+ .pos-return-list-panel>.pos-sale-history-controls{flex:0 0 auto}
+ .pos-return-list-panel .pos-return-sales{flex:0 0 auto;max-height:230px;min-height:120px}
+ .pos-shift-transactions-readable>.pos-sale-history-controls{margin:8px 10px}
+}
