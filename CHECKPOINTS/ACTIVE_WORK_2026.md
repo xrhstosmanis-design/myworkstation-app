@@ -1,3 +1,7 @@
+## 15/12/2026 — Netlink independent ftext preparation LAB · partial PASS
+
+Actual ftext service on synthetic isolated native PostgreSQL: missing/denied proof 0 requests/0 dispatch; accepted proof exactly 1 prepared, 0 dispatched; existing replay same ID despite later denial, changed hash blocked. Combined native suite 2 PASS/0 FAIL/0 SKIP; log SHA256 727fc617803345e5eda8a66687c1d687e4b0d21f620392bfcfd454edce674a4d. Hosted full POS/RBS/ftext terminal acceptance NOT TESTED; no production action. [Checkpoint](CHANGES/2026-12-15-netlink-prepayment-proof-source.md).
+
 ## 15/12/2026 — Netlink independent technical LAB · /root retained · partial PASS / hosted terminal NOT TESTED
 
 Owner confirmed provider reported no available balance and approved central only after LAB. Independent local synthetic PostgreSQL 16.16 + loopback Express actual HTTP on e7505c97 (same source as 6bdb787b plus history merge), explicit zero day, zero week, both zero: each before/after 0 sales / 0 payments / 0 native requests / 0 cash acknowledgements and 0 mock provider executions; direct cash ack rejected. Entire native mixed/recovery/fiscal/once-only test PASS 1/0/0. Log SHA256 7c8122256a4083e60e64633fabe71bc790da6d2f395e22c8398c35563ee5cff8. 10/12 provider email identifies day/week as balances available for transactions; separate funding possibility unverified. Hosted POS/terminal RBS/ftext measured acceptance and strict rollout remain NOT TESTED; no live payment or production install. [Checkpoint](CHANGES/2026-12-15-netlink-prepayment-proof-source.md).
