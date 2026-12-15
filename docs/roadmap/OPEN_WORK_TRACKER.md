@@ -12766,6 +12766,8 @@ Claim codex/pos-catalog-perf-20261008/08Oct11:23:48Z/PR1876/maince4db388 preserv
 
 ### 08 — Netlink / TORA
 
+**Συνέχεια 15/12/2026 — /root retained, fix/netlink-prepayment-diagnostics-20261215 — NOT TESTED.** Ο ιδιοκτήτης ενέκρινε κεντρική βελτίωση του ελέγχου ημερήσιου/εβδομαδιαίου ορίου, server-side προστασίας πριν από νέα πληρωμή και ασφαλούς καταγραφής αιτίας Netlink. #4640/#4641/#4646/#4480 παραμένουν ιστορικό· το ακριβές διαθέσιμο υπόλοιπο και η αιτία της σημερινής απόρριψης δεν επιβεβαιώθηκαν. Καμία νέα πραγματική αγορά, επιστροφή, πληρωμή ή αλλαγή παραγωγής. [Checkpoint](../../CHECKPOINTS/CHANGES/2026-12-15-netlink-prepayment-diagnostics-claim.md). Πριν από source: green/merge του claim, μετά CI και απομονωμένο LAB. Το γενικό BLOCKED EXTERNAL παραμένει για πραγματική αποδοχή παρόχου.
+
 **Ανάληψη 10/12/2026, /root, feat/netlink-pre-payment-limits — NOT TESTED.** Έλεγχος του ημερήσιου και εβδομαδιαίου διαθέσιμου υπολοίπου του επιλεγμένου σταθμού Netlink πριν από νέα πληρωμή στο POS. Ποσά σε ευρώ, όπως επιβεβαίωσε ο ιδιοκτήτης. Checkpoint: `CHECKPOINTS/CHANGES/2026-12-10-netlink-pre-payment-limits-claim.md`.
 
 **Κατάσταση:** BLOCKED EXTERNAL
