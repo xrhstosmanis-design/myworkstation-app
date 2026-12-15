@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {randomUUID, randomBytes, createHash} from 'node:crypto';
+import {randomBytes, createHash} from 'node:crypto';
 import {createDelegationRepository} from '../src/integrations/chatgpt-workstation/delegation-repository.js';
 import {createDurableWorkstationOAuth} from '../src/integrations/chatgpt-workstation/durable-oauth-service.js';
 import {workstationFixture} from '../test-support/chatgpt-workstation-fixture.mjs';
@@ -60,13 +60,15 @@ test('delegated native JWT expiry still bounds access when its persisted session
 
 test('native PostgreSQL durable OAuth: restart, rotation/replay, native revocation, epoch disconnect and encrypted-only identity', {skip: !isolated()}, async t => {
   const {PrismaClient} = await import('@prisma/client'), admin = new PrismaClient();
-  const schema = 'chatgpt_delegation_test_' + randomUUID().replaceAll('-', '');
-  const url = new URL(process.env.DATABASE_URL); url.searchParams.set('schema', schema);
+  const schema = 'mws_chatgpt_auth';
+  let created = false;
+  const url = new URL(process.env.DATABASE_URL); url.searchParams.set('schema', 'public');
   const db = new PrismaClient({datasourceUrl: url.toString()});
   try {
-    await admin.$executeRawUnsafe(`CREATE SCHEMA "${schema}"`);
+    const [existing] = await admin.$queryRawUnsafe("SELECT EXISTS(SELECT 1 FROM pg_namespace WHERE nspname='mws_chatgpt_auth') AS present");
+    assert.equal(existing.present, false, 'Isolated auth schema must be initially absent');
     const sql = readFileSync(new URL('../prisma/chatgpt-delegation.proposed.sql', import.meta.url), 'utf8').replace(/^--.*$/gm, '');
-    for (const statement of sql.split(';').map(x => x.trim()).filter(Boolean)) await db.$executeRawUnsafe(statement);
+    for (const statement of sql.split(';').map(x => x.trim()).filter(Boolean)) {await admin.$executeRawUnsafe(statement); created = true;}
     const f = workstationFixture(), crypt = cryptoFixture();
     const backend = () => createDurableWorkstationOAuth({config: f.config, authority: f.authority,
       repository: createDelegationRepository(db, {now: f.now}), ...crypt, now: f.now});
@@ -132,9 +134,9 @@ test('native PostgreSQL durable OAuth: restart, rotation/replay, native revocati
     await t.test('restart and expiry/refresh preserve original authority; storage contains only token hashes and sealed identity', async () => {
       const tokens = await connect(); service = backend();
       const grant = await service.verifyAccessToken(tokens.access_token); assert.equal(grant.user.id, f.user.id);
-      const rows = await db.$queryRaw`SELECT "identityEnc" FROM "ChatgptOAuthGrant"`;
+      const rows = await db.$queryRaw`SELECT "identityEnc" FROM "mws_chatgpt_auth"."ChatgptOAuthGrant"`;
       assert.ok(rows.every(r => !r.identityEnc.includes('fixture-native')));
-      const hashes = await db.$queryRaw`SELECT "hash" FROM "ChatgptOAuthToken"`;
+      const hashes = await db.$queryRaw`SELECT "hash" FROM "mws_chatgpt_auth"."ChatgptOAuthToken"`;
       assert.ok(hashes.every(r => /^[a-f0-9]{64}$/.test(r.hash)));
       f.advance(900001); await assert.rejects(service.verifyAccessToken(tokens.access_token), {status: 401});
       const renewed = await refresh(tokens.refresh_token); assert.equal((await service.verifyAccessToken(renewed.access_token)).user.id, f.user.id);
@@ -208,8 +210,8 @@ test('native PostgreSQL durable OAuth: restart, rotation/replay, native revocati
     await t.test('bounded cleanup retains active replay evidence, actor epochs and other bindings', async () => {
       const repo = createDelegationRepository(db, {now: f.now}); service = backend();
       const tokens = await connect();
-      const [row] = await db.$queryRaw`SELECT "binding" FROM "ChatgptOAuthGrant" WHERE "id" IN
-        (SELECT "grantId" FROM "ChatgptOAuthToken" WHERE "hash"=${digest(tokens.access_token)})`;
+      const [row] = await db.$queryRaw`SELECT "binding" FROM "mws_chatgpt_auth"."ChatgptOAuthGrant" WHERE "id" IN
+        (SELECT "grantId" FROM "mws_chatgpt_auth"."ChatgptOAuthToken" WHERE "hash"=${digest(tokens.access_token)})`;
       const epoch = await repo.actorEpoch(f.user.id), renewed = await refresh(tokens.refresh_token);
       for (let i = 0; i < 20; i++) {
         const result = await repo.cleanup(row.binding); assert.ok(result.grants <= 1); assert.ok(result.requests <= 1);
@@ -229,5 +231,5 @@ test('native PostgreSQL durable OAuth: restart, rotation/replay, native revocati
       const code = await authorization(); revoke = true; opens = 0;
       await assert.rejects(service.exchange(code), {status: 401});
     });
-  } finally {await db.$disconnect(); await admin.$executeRawUnsafe(`DROP SCHEMA IF EXISTS "${schema}" CASCADE`); await admin.$disconnect();}
+  } finally {await db.$disconnect(); if (created) await admin.$executeRawUnsafe(`DROP SCHEMA "${schema}" CASCADE`); await admin.$disconnect();}
 });

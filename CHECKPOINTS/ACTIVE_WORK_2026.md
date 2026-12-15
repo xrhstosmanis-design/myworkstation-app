@@ -1,3 +1,19 @@
+## 15/12/2026 — CHATGPT-MWS-REAL-01 · resource-scope interoperability / ASSIGNED /root
+
+Technical source-review follow-up on feat/chatgpt-resource-scope-20261215. Keep mws:read as the sole protected-resource permission; retain refresh_token grant support, explicit renewable consent, native session expiry and all existing security boundaries. Add synthetic regression coverage for the read-only predefined client. No schema/key/native permission or business-data change. Full client acceptance remains OPEN; no new PASS claimed. Checkpoint: CHECKPOINTS/CHANGES/2026-12-15-chatgpt-resource-scope-review.md. Private acceptance records remain outside this public repository.
+
+## 14/12/2026 — CHATGPT-MWS-REAL-01 · READ-ONLY runtime ACTIVATED / fresh client renewal acceptance OPEN · ASSIGNED /root
+
+Approved four auth tables and dedicated key installed; auth relations isolated in mws_chatgpt_auth, native public catalogue unchanged. Corrective #4720 source739db04d merged8d9aeb629ae128c894fb668b0f9d5dada4d4ad67. SourceCI49380644339 and exact-mainCI49385173602 SUCCESS5/5, each8014serverPASS/0FAIL/5optionalSKIP +13HTTP E2E PASS. Guarded release49389019620 SUCCESS; Renderdep-dcg5c3avcj2c73d10m70 LIVE20:50:17Z. Public health200/exact8d9, discovery refresh_token + offline_access, protected scopes exactly mws:read/offline_access; anonymous MCP401 with renewable challenge. Key reused, no new infrastructure or financial writes. Earlier failed activation is superseded; no further7147 retry. Native Owner/report/files PASS reused, no new real report read. Current fresh hosted consent/refresh/restart and customer-owned ChatGPT acceptance remain NOT TESTED; full commercial module OPEN /root. Guide updated with bounded renewal and pending first reconnection. Checkpoint: CHECKPOINTS/CHANGES/2026-12-14-chatgpt-readonly-runtime-activated.md. Single next action: normal Reconnect and fresh native read-only consent, then grouped authenticated acceptance; no repeated financial transaction.
+
+## 14/12/2026 — CHATGPT-MWS-REAL-01 · auth schema isolation implemented / AWAITING full CI+hosted activation · ASSIGNED /root
+
+Corrective branch feat/chatgpt-auth-schema-isolation-20261214 after main claim #4719. Explicit mws_chatgpt_auth SQL preserves native public catalogue and runtime start command. Native PG16 OAuth+runtime+actual startup regression20PASS/0FAIL/0SKIP (synthetic optional PriceChecker-absent profile); broad92PASS/0FAIL/2nativeSKIP; fresh PG17 actual dump/revoke/restore PASS against new schema. Dedicated production tables/key exist, flag saved OFF, previous live7147 healthy200. Full module OPEN; hosted durable NOT TESTED. Checkpoint: CHECKPOINTS/CHANGES/2026-12-14-chatgpt-auth-schema-isolation.md.
+
+## 14/12/2026 — CHATGPT-MWS-REAL-01 · installation APPROVED / activation FAILED / corrective isolation · ASSIGNED /root
+
+User explicitly approved four auth tables and dedicated key in production, read-only activation only after checks. Source7147 CI49362691517 SUCCESS; guarded deploy dep-dcg3s2utlv9c73cnvn10 LIVE. Four empty auth tables installed, dedicated key saved privately. Config redeploy dep-dcg4g40n74is73b6u9l0 FAILED: native startup rejected public.ChatgptOAuthActor as unreviewed. Old instance retained. Corrective mitigation: durable flag saved false without deploy; four empty auth tables moved transactionally to mws_chatgpt_auth, zero cross-schema FKs, native tables unchanged. ASSIGNED /root remains; corrective source branch feat/chatgpt-auth-schema-isolation-20261214 will qualify only connector SQL and test actual native startup catalogue compatibility; do not relax native guards. Full module OPEN / hosted durable NOT TESTED. Checkpoint: CHECKPOINTS/CHANGES/2026-12-14-chatgpt-activation-startup-failure.md.
+
 ## 14/12/2026 — CHATGPT-MWS-REAL-01 · source #4713 CI5/5 + MERGED / installation APPROVAL PENDING · ASSIGNED /root
 
 Source cd4b397a merged main7147ef496c808f42c18a8e3a65da4f0465310099, preserving peers #4710/#4712/#4716. Exact source CI49353675581 attempt2 SUCCESS5/5: server8011PASS/0FAIL/5optionalSKIP, HTTP E2E13PASS/0FAIL/0SKIP/client build PASS. Prior2Chrome timeouts passed unchanged rerun; no waiver/source/UI change. Main CI49362691517 pending; normal guarded release/exact health and hosted acceptance still required. Four auth relations verified absent by read-only catalog query; key/flag absent by names-only audit; no schema/key/config/permission/charge or backup/business changes. A single explicit production auth-schema/key approval question is pending; do not treat silence as approval. Native12h bound and ALL-role read-only retained; original Owner/native file PASS #4707 reused. Full module OPEN. /root retained; next exact-main CI + specific installation authorization. Checkpoint CHECKPOINTS/CHANGES/2026-12-14-chatgpt-durable-source-green-install-pending.md.
@@ -2491,3 +2507,7 @@ Download the available Jumbo recording from its Audit row. [Checkpoint](CHANGES/
 ### Jumbo LAB pre-event recording
 
 Draft recording window of 10 seconds before and 20 seconds after a POS event. [Checkpoint](CHANGES/2026-12-14-jumbo-lab-pre-event-buffer.md).
+
+### Jumbo LAB Connector startup repair
+
+Remove duplicate script sections introduced into the playlist parser. [Checkpoint](CHANGES/2026-12-15-jumbo-connector-parse-repair.md).
