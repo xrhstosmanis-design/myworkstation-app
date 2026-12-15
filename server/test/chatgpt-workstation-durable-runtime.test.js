@@ -49,10 +49,10 @@ test('default keeps prototype; durable opt-in fails closed locally on missing cr
     assert.deepEqual(original.grant_types_supported, ['authorization_code']);
     const durable = await (await get('/durable' + metadataPath)).json();
     assert.deepEqual(durable.grant_types_supported, ['authorization_code', 'refresh_token']);
-    assert.ok(durable.scopes_supported.includes('offline_access')); assert.equal(databaseCalls, 0);
+    assert.deepEqual(durable.scopes_supported, ['mws:read']); assert.equal(databaseCalls, 0);
     const query = new URLSearchParams({response_type: 'code', client_id: env.CHATGPT_WORKSTATION_CLIENT_ID,
       redirect_uri: env.CHATGPT_WORKSTATION_REDIRECT_URI, resource: env.CHATGPT_WORKSTATION_PUBLIC_ORIGIN + '/chatgpt-workstation/mcp',
-      scope: 'mws:read offline_access', state: 'fixture-state', code_challenge_method: 'S256', code_challenge: 'x'.repeat(43)});
+      scope: 'mws:read', state: 'fixture-state', code_challenge_method: 'S256', code_challenge: 'x'.repeat(43)});
     assert.equal((await get('/durable/chatgpt-workstation/oauth/authorize?' + query)).status, 503);
     assert.equal(databaseCalls, 1);
     assert.equal((await get('/health')).status, 200);

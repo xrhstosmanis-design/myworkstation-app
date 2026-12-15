@@ -1,3 +1,7 @@
+## 15/12/2026 — CHATGPT-MWS-REAL-01 · resource-scope correction implemented / AWAITING full CI+hosted acceptance · ASSIGNED /root
+
+Candidate feat/chatgpt-resource-scope-20261215 uses only mws:read for authorization, token scopes, protected metadata and challenges; refresh_token remains supported after explicit renewable consent and original native expiry. Synthetic Node20/PG16 suite21PASS/0FAIL/0SKIP, including real HTTP form + official SDK exchange/refresh/revoke and rejection of prototype-token upgrade. Broad connector92PASS/0FAIL/2nativeSKIP. No schema/key/role/business-data/start/backup change. Claim #4729 merged before source edits. Full module OPEN; hosted acceptance pending. Checkpoint: CHECKPOINTS/CHANGES/2026-12-15-chatgpt-resource-scope-correction.md. Private acceptance records remain outside Git.
+
 ## 15/12/2026 — CHATGPT-MWS-REAL-01 · resource-scope interoperability / ASSIGNED /root
 
 Technical source-review follow-up on feat/chatgpt-resource-scope-20261215. Keep mws:read as the sole protected-resource permission; retain refresh_token grant support, explicit renewable consent, native session expiry and all existing security boundaries. Add synthetic regression coverage for the read-only predefined client. No schema/key/native permission or business-data change. Full client acceptance remains OPEN; no new PASS claimed. Checkpoint: CHECKPOINTS/CHANGES/2026-12-15-chatgpt-resource-scope-review.md. Private acceptance records remain outside this public repository.
