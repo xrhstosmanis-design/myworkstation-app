@@ -1,3 +1,4 @@
+import {recordNetlinkPrepaymentProof} from '../integrations/netlink/prepayment-proof.js';
 import {assertNetlinkPrepaymentLimits,readNetlinkLimits} from '../integrations/netlink/prepayment-limits.js';
 import {issueVodafoneReplacement} from '../integrations/netlink/vodafone-replacement-issue.js';
 import {assertVodafoneReplacementEligible,quoteVodafoneReplacement,readVodafoneCashSettlement} from '../integrations/netlink/vodafone-replacement.js';
@@ -87,7 +88,11 @@ export function createPaidNetlinkRouter({db,provider,storeFor,prepareCheckout}){
     }
     cards.push(String(row.amount));
    }
-   await assertNetlinkPrepaymentLimits(provider(tenant),cards);
+   try{await assertNetlinkPrepaymentLimits(provider(tenant),cards)}catch(error){
+    await recordNetlinkPrepaymentProof(db,tenant,{checkoutId,requestIds:body.requestIds,actorId:req.user.id,operatorId:req.user.operatorId},Date.now(),false);
+    throw error;
+   }
+   await recordNetlinkPrepaymentProof(db,tenant,{checkoutId,requestIds:body.requestIds,actorId:req.user.id,operatorId:req.user.operatorId});
    res.json({allowed:true});
   }catch(error){next(error)}
  });
