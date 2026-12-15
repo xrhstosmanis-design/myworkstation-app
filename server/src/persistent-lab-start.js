@@ -1,7 +1,7 @@
 // Standalone persistent LAB launcher/preflight. Intentionally never imports index.js,
 // loads dotenv, invokes npm start, runs fixtures, or starts provider/background jobs.
 import {validateLabConfig, inspectLab, applyPlatformSchemaOnly, LabSafetyError} from "./persistent-lab-guard.js";
-import {ensurePlatformSchemaOnly} from "./platform-schema-only.js";
+import {ensurePersistentLabPlatformSchema} from "./persistent-lab-platform-schema.js";
 
 let db;
 try {
@@ -11,7 +11,7 @@ try {
   const {PrismaClient} = await import("@prisma/client");
   db = new PrismaClient({datasources: {db: {url: config.databaseUrl}}});
   const result = config.action === "platform-schema-only"
-    ? await applyPlatformSchemaOnly(db, config, ensurePlatformSchemaOnly)
+    ? await applyPlatformSchemaOnly(db, config, ensurePersistentLabPlatformSchema)
     : await inspectLab(db, config);
   // Fixed output contains scope digests/counts only, never URL, credentials or identity rows.
   console.log(JSON.stringify(result));

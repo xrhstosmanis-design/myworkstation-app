@@ -109,9 +109,9 @@ export async function applyPlatformSchemaOnly(db, config, schemaAction) {
     await assertDatabaseIdentity(tx, false);
     const before = await fingerprint(tx);
     requireSafe(before.scopeSha256 === config.expectedScope, "LAB_SCOPE_CHANGED");
-    await schemaAction(tx);
+    const schemaResult = await schemaAction(tx);
     const after = await fingerprint(tx);
     requireSafe(after.scopeSha256 === before.scopeSha256, "LAB_SCOPE_CHANGED_AFTER_SCHEMA");
-    return {action: config.action, revision: config.revision, before, after, scopePreserved: true};
+    return {action: config.action, revision: config.revision, before, after, scopePreserved: true, ...(typeof schemaResult?.ddlSkipped === "boolean" ? {ddlSkipped: schemaResult.ddlSkipped} : {})};
   }, transactionOptions);
 }

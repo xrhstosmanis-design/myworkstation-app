@@ -2519,3 +2519,8 @@ Draft recording window of 10 seconds before and 20 seconds after a POS event. [C
 ### Jumbo LAB Connector startup repair
 
 Remove duplicate script sections introduced into the playlist parser. [Checkpoint](CHANGES/2026-12-15-jumbo-connector-parse-repair.md).
+
+
+## 15/12/2026 — Persistent LAB stage 3 / No 1 · ASSIGNED /root
+
+Preserve stage-2 #4722 catalog guards in the PR #4735 branch. LAB-only platform schema action now probes the actual schema catalog (covered columns, enum label and valid matching named indexes). If all are installed, execute no DDL. Otherwise run the existing bounded gated schema action and require the catalog to be ready before commit; an incompatible existing index fails closed. Added isolated synthetic PostgreSQL regression (missing/repaired columns/index, wrong index, active readers with zero DDL) and catalog mock. Static syntax PASS; fresh CI required. No hosted execution, no provider/workers, no production/backup changes. Full app launch still not accepted.
