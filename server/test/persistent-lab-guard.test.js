@@ -1,0 +1,123 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {TARGET, validateLabConfig, inspectLab, applyPlatformSchemaOnly} from "../src/persistent-lab-guard.js";
+import {ensurePlatformSchemaOnly} from "../src/platform-schema-only.js";
+
+const revision = "a".repeat(40);
+const env = () => ({
+  RENDER_SERVICE_ID: TARGET.serviceId, RENDER_SERVICE_NAME: TARGET.serviceName,
+  RENDER_GIT_COMMIT: revision, MWS_LAB_APPROVED_REVISION: revision,
+  DATABASE_URL: "postgresql://" + TARGET.databaseUser + ":synthetic-unit-test-only@" + TARGET.databaseHost + "/" + TARGET.databaseName,
+  JWT_SECRET: "synthetic-secret-never-used-outside-tests-123"
+});
+test("guard pins one service, internal DB host, DB user/name and exact approved Git revision", () => {
+  const validated = validateLabConfig(env(), "inspect");
+  assert.equal(validated.revision, revision);
+  const checks = [
+    {RENDER_SERVICE_ID: "srv-production"},
+    {RENDER_SERVICE_NAME: "myworkstation-app"},
+    {MWS_LAB_APPROVED_REVISION: "b".repeat(40)},
+    {RENDER_GIT_COMMIT: "main", MWS_LAB_APPROVED_REVISION: "main"},
+    {DATABASE_URL: "postgresql://myworkstation:fake@dpg-d9isee7avr4c73bdglog-a/myworkstation"},
+    {DATABASE_URL: env().DATABASE_URL.replace(TARGET.databaseHost, TARGET.databaseHost + ".example.org")},
+    {DATABASE_URL: env().DATABASE_URL.replace(TARGET.databaseName, "myworkstation")},
+    {DATABASE_URL: env().DATABASE_URL.replace(TARGET.databaseUser, "postgres")},
+    {DATABASE_URL: env().DATABASE_URL.replace(TARGET.databaseHost, TARGET.databaseHost + ":5433")},
+    {DATABASE_URL: env().DATABASE_URL + "?host=localhost"},
+    {DATABASE_URL: env().DATABASE_URL + "?schema=other"},
+    {DATABASE_URL: env().DATABASE_URL + "?schema=public&schema=public"},
+    {DATABASE_URL: env().DATABASE_URL + "?sslmode=disable"},
+    {DATABASE_URL: env().DATABASE_URL + "?options=-c%20search_path=other"},
+    {DATABASE_URL: env().DATABASE_URL + "#anything"},
+    {DATABASE_URL: "not-a-url-secret"}
+  ];
+  for (const patch of checks) {
+    assert.throws(() => validateLabConfig({...env(), ...patch}, "inspect"),
+      error => error.name === "LabSafetyError" && !error.message.includes("synthetic-unit-test-only") &&
+        !error.message.includes("not-a-url-secret"), JSON.stringify(Object.keys(patch)));
+  }
+  assert.doesNotThrow(() => validateLabConfig({...env(), DATABASE_URL: env().DATABASE_URL + "?schema=public&sslmode=require"}, "inspect"));
+  for (const action of ["serve", "reset", "seed", "restore", undefined])
+    assert.throws(() => validateLabConfig(env(), action), /LAB_ACTION_NOT_SUPPORTED/);
+});
+function mockDb({database=TARGET.databaseName, role=TARGET.databaseUser, withOwner=true, changeAfterSchema=false}={}) {
+  const trace=[], transactional = [];
+  let schemaApplied=false;
+  const db = {
+    trace, transactional,
+    async $transaction(fn, options) {
+      let readOnly=false;
+      const tx={
+        async $executeRawUnsafe(sql) {
+          trace.push(sql);
+          if(sql === "SET TRANSACTION READ ONLY") readOnly=true;
+        },
+        async $queryRawUnsafe(sql) {
+          trace.push(sql);
+          if(sql.startsWith("SELECT current_database")) return [{database,role,schema:"public",readonly:readOnly?"on":"off"}];
+          if(sql.includes('FROM "Company"')) return [{id:"synthetic-company"}];
+          if(sql.includes('FROM "Store"')) return [{id:"synthetic-store",companyId:"synthetic-company"}];
+          if(sql.includes('FROM "User"')) return [
+            {id:"synthetic-admin",role:"SUPER_ADMIN",companyId:"synthetic-company",mustChangePassword:false,sessionVersion:0},
+            ...(withOwner?[{id:"synthetic-owner",role:schemaApplied&&changeAfterSchema?"MANAGER":"OWNER",companyId:"synthetic-company",mustChangePassword:false,sessionVersion:0}]:[])
+          ];
+          if(sql.includes('FROM "Product"')) return [{id:"synthetic-product",companyId:"synthetic-company"}];
+          if(sql.includes('FROM "Sale"') || sql.includes('FROM "PurchaseOrder"')) return [];
+          assert.fail("unexpected SQL");
+        },
+        markSchemaApplied(){schemaApplied=true;}
+      };
+      try {const result=await fn(tx); transactional.push("commit"); return result;}
+      catch(error){transactional.push("rollback"); throw error;}
+    }
+  };
+  return db;
+}
+test("inspect uses only fixed projections inside a read-only bounded transaction and returns a digest not identity rows", async () => {
+  const db=mockDb();
+  const result=await inspectLab(db,validateLabConfig(env(),"inspect"));
+  assert.equal(result.readOnly,true);
+  assert.match(result.scopeSha256,/^[a-f0-9]{64}$/);
+  assert.deepEqual(result.counts,{companies:1,stores:1,users:2,products:1,sales:0,purchaseOrders:0});
+  assert.equal(db.trace[0],"SET TRANSACTION READ ONLY");
+  assert.equal(db.trace.length,10);
+  assert.doesNotMatch(JSON.stringify(result),/synthetic-owner|synthetic-company|secret|postgresql:/);
+  assert.equal((await inspectLab(mockDb(),validateLabConfig(env(),"inspect"))).scopeSha256,result.scopeSha256);
+});
+test("wrong reported database identity stops before any data projections; missing existing roles blocks", async () => {
+  const db=mockDb({database:"myworkstation"});
+  await assert.rejects(inspectLab(db,validateLabConfig(env(),"inspect")),/LAB_DATABASE_IDENTITY_MISMATCH/);
+  assert(!db.trace.some(sql=>sql.includes('FROM "Company"')));
+  await assert.rejects(inspectLab(mockDb({withOwner:false}),validateLabConfig(env(),"inspect")),/LAB_EXISTING_ROLES_MISSING/);
+});
+test("verify requires independently approved fingerprint and stable secret; changed scope fails", async () => {
+  assert.throws(()=>validateLabConfig(env(),"verify"),/LAB_SCOPE_NOT_APPROVED/);
+  const baseline=await inspectLab(mockDb(),validateLabConfig(env(),"inspect"));
+  const approved={...env(),MWS_LAB_APPROVED_SCOPE_SHA256:baseline.scopeSha256};
+  assert.throws(()=>validateLabConfig({...approved,JWT_SECRET:"short"},"verify"),/LAB_STABLE_AUTH_SECRET_MISSING/);
+  assert.equal((await inspectLab(mockDb(),validateLabConfig(approved,"verify"))).scopeSha256,baseline.scopeSha256);
+  await assert.rejects(inspectLab(mockDb(),validateLabConfig({...approved,MWS_LAB_APPROVED_SCOPE_SHA256:"f".repeat(64)},"verify")),/LAB_SCOPE_CHANGED/);
+  assert.throws(()=>validateLabConfig(approved,"platform-schema-only"),/LAB_SCHEMA_ACTION_NOT_APPROVED/);
+});
+test("platform schema-only does not seed or write DML, and normal data phase stays outside the extracted function", async () => {
+  const statements=[];
+  await ensurePlatformSchemaOnly({$executeRawUnsafe:async sql=>statements.push(sql)});
+  assert.equal(statements.length,37);
+  for(const sql of statements) assert.match(sql.trim(),/^(ALTER TYPE|ALTER TABLE|CREATE TABLE|CREATE (?:UNIQUE )?INDEX) /);
+  assert(!statements.some(sql=>/^\s*(INSERT|UPDATE|DELETE|TRUNCATE|DROP)\s/i.test(sql)));
+});
+test("approved schema action verifies scope before and after; mutation or missing action refuses commit",async()=>{
+  const baseline=await inspectLab(mockDb(),validateLabConfig(env(),"inspect"));
+  const approved={...env(),MWS_LAB_APPROVED_SCOPE_SHA256:baseline.scopeSha256,MWS_LAB_APPROVED_ACTION:"platform-schema-only:"+revision};
+  const config=validateLabConfig(approved,"platform-schema-only");
+  const db=mockDb();
+  let called=0;
+  const result=await applyPlatformSchemaOnly(db,config,async tx=>{called++; await tx.$executeRawUnsafe("CREATE TABLE IF NOT EXISTS synthetic_ci_only (id TEXT)");});
+  assert.equal(called,1);
+  assert.equal(result.scopePreserved,true);
+  assert.deepEqual(db.transactional,["commit","commit"]);
+  const changed=mockDb({changeAfterSchema:true});
+  await assert.rejects(applyPlatformSchemaOnly(changed,config,async tx=>tx.markSchemaApplied()),/LAB_EXISTING_ROLES_MISSING|LAB_SCOPE_CHANGED_AFTER_SCHEMA/);
+  assert.deepEqual(changed.transactional,["commit","rollback"]);
+  await assert.rejects(applyPlatformSchemaOnly(mockDb(),validateLabConfig(approved,"verify"),async()=>assert.fail("no schema action")),/LAB_SCHEMA_ACTION_NOT_APPROVED/);
+});

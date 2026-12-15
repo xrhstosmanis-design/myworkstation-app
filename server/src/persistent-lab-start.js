@@ -1,0 +1,26 @@
+// Standalone persistent LAB launcher/preflight. Intentionally never imports index.js,
+// loads dotenv, invokes npm start, runs fixtures, or starts provider/background jobs.
+import {validateLabConfig, inspectLab, applyPlatformSchemaOnly, LabSafetyError} from "./persistent-lab-guard.js";
+import {ensurePlatformSchemaOnly} from "./platform-schema-only.js";
+
+let db;
+try {
+  const args = process.argv.slice(2);
+  if (args.length !== 1) throw new LabSafetyError("LAB_EXACT_ACTION_REQUIRED");
+  const config = validateLabConfig(process.env, args[0]);
+  const {PrismaClient} = await import("@prisma/client");
+  db = new PrismaClient({datasources: {db: {url: config.databaseUrl}}});
+  const result = config.action === "platform-schema-only"
+    ? await applyPlatformSchemaOnly(db, config, ensurePlatformSchemaOnly)
+    : await inspectLab(db, config);
+  // Fixed output contains scope digests/counts only, never URL, credentials or identity rows.
+  console.log(JSON.stringify(result));
+} catch (error) {
+  // Prisma errors can embed DSNs or query inputs; do not print their messages/stacks.
+  console.error(error instanceof LabSafetyError ? error.code : "LAB_ACTION_FAILED");
+  process.exitCode = 1;
+} finally {
+  if (db) {
+    try { await db.$disconnect(); } catch { console.error("LAB_DISCONNECT_FAILED"); process.exitCode = 1; }
+  }
+}
