@@ -127,7 +127,8 @@ test('a structured transaction completion failure also restarts the complete cal
 test('startup disconnects once after retry success and logs readiness only after commit', async () => {
   const f = transactionFixture();
   await ensurePosCashPaperSchema({env, createDb:() => f.db, wait:f.wait,
-    transition:async (tx, target) => {
+    transition:async (tx, target, _install, options) => {
+      assert.deepEqual(options, {verifyOnly:true});
       assert.equal(target.id.endsWith('__POS_CASH_PAPERS_V1'), true);
       if (tx.attempt === 1) throw lockError(true);
     },
@@ -161,7 +162,10 @@ test('startup retains the explicit INSTALL migration and the VERIFY prohibition 
   const f = transactionFixture(), statements = [];
   await ensurePosCashPaperSchema({env:{...env, POS_CASH_PAPERS_ENABLED:'false', POS_CASH_PAPERS_SCHEMA_INSTALL:'true'},
     createDb:() => f.db, log:() => {}, wait:() => assert.fail('unexpected wait'),
-    transition:async (_tx, _target, install) => install({$executeRawUnsafe:async sql => { statements.push(sql); }})
+    transition:async (_tx, _target, install, options) => {
+      assert.equal(options, undefined);
+      return install({$executeRawUnsafe:async sql => { statements.push(sql); }});
+    }
   });
   assert.equal(statements.length, 1);
   assert.match(statements[0], /^DO \$cash_papers\$ BEGIN /);
@@ -231,6 +235,38 @@ test('native startup retries a transient fence lock after rollback and preserves
   } finally {
     unlock();
     await holder;
+    await f.close();
+  }
+});
+
+test('installed VERIFY permits store generation reads but still excludes writers and lifecycle transitions', {skip:!isolated, timeout:90000}, async t => {
+  const {createPosCashPaperCompatibilityFixture,installReviewedVideoFixture} = await import('./helpers/pos-cash-paper-compatibility-fixture.js');
+  const f = await createPosCashPaperCompatibilityFixture(t, {presentTables:[]});
+  try {
+    await installReviewedVideoFixture(f.db);
+    const before = await f.snapshot();
+    await f.db.$transaction(async tx => {
+      await transitionPosCashPaperCatalogue(tx, f.manifest, () => assert.fail('VERIFY cannot install'), {
+        expectedSchema:f.schema, verifyOnly:true
+      });
+      // Keep the verifier open while a separate connection uses the store gate.
+      await f.admin.$transaction(async reader => {
+        await reader.$executeRawUnsafe("SET LOCAL lock_timeout='400ms'");
+        const rows = await reader.$queryRawUnsafe(`SELECT "companyId","generation"::text AS generation,"maintenance","retired"
+          FROM "StoreLifecycleFence" WHERE "storeId"='target' FOR SHARE NOWAIT`);
+        assert.equal(rows.length, 1);
+      });
+      for (const statement of [
+        'LOCK TABLE "StoreLifecycleFence" IN ROW EXCLUSIVE MODE NOWAIT',
+        'LOCK TABLE "StoreLifecycleFence" IN SHARE ROW EXCLUSIVE MODE NOWAIT',
+        'LOCK TABLE "StoreLifecycleExecution" IN ROW SHARE MODE NOWAIT'
+      ]) {
+        await assert.rejects(f.admin.$transaction(other => other.$executeRawUnsafe(statement)),
+          e => e.code==='55P03' || (e.code==='P2010' && e.meta?.code==='55P03'));
+      }
+    }, {isolationLevel:'Serializable', timeout:60000});
+    assert.deepEqual(await f.snapshot(), before);
+  } finally {
     await f.close();
   }
 });

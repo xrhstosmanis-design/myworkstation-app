@@ -48,7 +48,7 @@ export async function ensurePosCashPaperSchema({
     await runPosCashPaperSchemaTransition(db, target, async transaction => {
       if (!schema) throw new Error('POS cash paper schema must be installed before enabling photo uploads.');
       await transaction.$executeRawUnsafe(`DO $cash_papers$ BEGIN ${schema} END $cash_papers$;`);
-    }, {wait, transition});
+    }, {wait, transition, transitionOptions:mode==='VERIFY'?{verifyOnly:true}:undefined});
     log('[startup] POS cash paper storage and lifecycle catalogue ready');
   } finally {
     await db.$disconnect();
