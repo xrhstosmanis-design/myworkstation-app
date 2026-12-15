@@ -1,3 +1,7 @@
+## 15/12/2026 12:22 EET — AADE-VAT-TRANSPORT-01 · ASSIGNED - /root · hosted LAB NOT TESTED
+
+Branch `codex/aade-vat-lookup-timeout-20261215` from e8347851. Official VAT lookup leaked an upstream connect timeout into the generic HTTP 500 handler. Classify network failures without retrying SOAP or bypassing identity checks. Synthetic local HTTP and PG17/18 verified. CI, hosted acceptance and approved release pending. See CHECKPOINTS/CHANGES/2026-12-15-aade-vat-transport.md.
+
 ## 14/12/2026 — CHATGPT-MWS-REAL-01 · commercial READ-ONLY module completion / scope amendment · ASSIGNED /root
 
 User explicitly clarified that the prior connection was a trial in this personal ChatGPT, while the actual customer will use their OWN ChatGPT and native MyWorkStation account. Final connector scope is READ-ONLY FOR EVERY ROLE, including Super Admin: reports/checks/native Excel/PDF, no business linking/merge/approval/delete/payment/stock/fiscal or native upload writes. The earlier proposed Super Admin write expansion is CANCELLED by the user's latest direction; normal administrative work in other authorized Work pages is separate. Commercial target remains300EUR one-off without a module monthly fee; do not activate charges or promise plan availability before actual customer acceptance. Customer ChatGPT subscription currently unknown; the final separate-account test remains blocked on that information/access, not an excuse to stop independent source work.

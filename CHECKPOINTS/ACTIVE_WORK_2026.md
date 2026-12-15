@@ -1,3 +1,7 @@
+## 15/12/2026 12:22 EET — AADE-VAT-TRANSPORT-01 · ASSIGNED - /root · hosted LAB NOT TESTED
+
+Branch `codex/aade-vat-lookup-timeout-20261215` from e8347851. Official VAT lookup leaked an upstream connect timeout into the generic HTTP 500 handler. Classify network failures without retrying SOAP or bypassing identity checks. Synthetic local HTTP and PG17/18 verified. CI, hosted acceptance and approved release pending. See CHECKPOINTS/CHANGES/2026-12-15-aade-vat-transport.md.
+
 ## 15/12/2026 — CHATGPT-MWS-REAL-01 · resource-scope interoperability / ASSIGNED /root
 
 Technical source-review follow-up on feat/chatgpt-resource-scope-20261215. Keep mws:read as the sole protected-resource permission; retain refresh_token grant support, explicit renewable consent, native session expiry and all existing security boundaries. Add synthetic regression coverage for the read-only predefined client. No schema/key/native permission or business-data change. Full client acceptance remains OPEN; no new PASS claimed. Checkpoint: CHECKPOINTS/CHANGES/2026-12-15-chatgpt-resource-scope-review.md. Private acceptance records remain outside this public repository.
