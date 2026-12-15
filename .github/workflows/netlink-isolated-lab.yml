@@ -1,0 +1,75 @@
+name: Netlink isolated synthetic LAB
+on:
+  push:
+    branches: [lab/netlink-prepayment-20261215]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: netlink-synthetic-lab
+  cancel-in-progress: true
+jobs:
+  netlink-lab:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    services:
+      postgres:
+        image: postgres:16@sha256:f9a7b9ebf6f56201f949db745e47bc423c0f0f8294bafe991cc10bf74b029657
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: myworkstation_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d myworkstation_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+    env:
+      NODE_ENV: test
+      JWT_SECRET: test-only-netlink-lab-secret-no-production
+      INTEGRATION_CREDENTIALS_KEY: synthetic-only-netlink-lab-key
+      DATABASE_URL: postgresql://postgres:postgres@localhost:5432/myworkstation_test
+      INITIAL_ADMIN_EMAIL: ci-admin@myworkstation.test
+      INITIAL_ADMIN_PASSWORD: ci-only-password-not-for-production
+      KAT_OWNER_EMAIL: ci-kat-owner@myworkstation.test
+      KAT_OWNER_NAME: CI KAT Owner
+      MWS_CUSTOMER_DEMO_PREPARATION_ENABLED: "true"
+      MWS_E2E_TERMINAL_OVERRIDE: "1"
+      NETLINK_TEST_MODE: "true"
+      NETLINK_MOCK_PROVIDER: "true"
+      NETLINK_ENABLE_EXECUTE: "true"
+      NETLINK_REQUIRE_PREPAYMENT_PROOF: "true"
+      PORT: "8080"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - run: npm install
+      - run: npm run build:server
+      - name: Native synthetic zero and ftext boundary tests
+        run: node --test server/test/netlink-paid-issuance-postgres.test.js server/test/netlink-prepayment-ftext-postgres.test.js
+      - name: Create only the isolated fixture database
+        run: |
+          npm run prisma:push -w server
+          ./node_modules/.bin/prisma db execute --file server/prisma/migrations/20260825130500_netlink_prepaid_storage/migration.sql --schema server/prisma/schema.prisma
+          ./node_modules/.bin/prisma db execute --file server/prisma/migrations/20260826210000_netlink_fiscal_receipt_gate/migration.sql --schema server/prisma/schema.prisma
+          npm run seed -w server
+      - name: Actual POS HTTP and mock RBS preparation
+        run: |
+          npm run start -w server > /tmp/netlink-lab-server.log 2>&1 &
+          SERVER_PID=$!
+          trap 'kill "$SERVER_PID" 2>/dev/null || true' EXIT
+          node --input-type=module <<'NODE'
+          for(let i=0;i<80;i++){
+            try{const r=await fetch('http://127.0.0.1:8080/api/health');if(r.ok&&(await r.json()).ok===true)process.exit(0)}catch{}
+            await new Promise(resolve=>setTimeout(resolve,500))
+          }
+          process.exit(1)
+          NODE
+          node server/e2e/netlink-prepayment-rbs-flow.mjs
+      - name: Synthetic server logs on failure
+        if: failure()
+        run: tail -100 /tmp/netlink-lab-server.log || true
