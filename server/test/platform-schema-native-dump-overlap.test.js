@@ -177,6 +177,26 @@ nativeCI('BACKUP-01: uninterrupted PG16 export overlaps 100 synthetic SQL reads 
     const checksumSql = `SELECT count(*),sum(id),md5(string_agg(md5(payload),'' ORDER BY id))
       FROM ci09_history`;
     const expected = await sql(source,checksumSql);
+    // Exactly one result row even for an empty or duplicated cross join.
+    const query=`SELECT count(*),min(c.plan),min(u."sessionVersion"),min(s.id),min(p."companyId")
+      FROM "Company" c CROSS JOIN "Store" s CROSS JOIN "User" u CROSS JOIN "PilotStoreProfile" p;\n`;
+    // The aggregate emits one row regardless of the join estimate. Inspect
+    // its child, before and after collecting the four tiny fixture statistics.
+    const plan = async stage => {
+      const [info]=JSON.parse(await sql(source,'EXPLAIN (ANALYZE, FORMAT JSON) '+query));
+      const join=info.Plan.Plans[0];
+      const sample={stage,estimatedRows:join['Plan Rows'],actualRows:join['Actual Rows'],
+        cost:info.Plan['Total Cost'],jit:Boolean(info.JIT),jitMs:info.JIT?.Timing?.Total??0,
+        executionMs:info['Execution Time']};
+      t.diagnostic('CI09 plan '+JSON.stringify(sample));
+      assert.equal(sample.actualRows,1);
+      return sample;
+    };
+    await plan('fresh');
+    const statsSql='ANALYZE "Company", "Store", "User", "PilotStoreProfile"';
+    await sql(source,statsSql);
+    const prepared=await plan('analyzed');
+    assert.equal(prepared.estimatedRows,1,'unexpected analyzed join estimate');
     // Measure PostgreSQL round trips, not per-query client model validation.
     // The full application schema bootstrap still uses its own Prisma client.
     // Keep a single loopback PG16 session and await every answer, no batching.
@@ -199,9 +219,6 @@ nativeCI('BACKUP-01: uninterrupted PG16 export overlaps 100 synthetic SQL reads 
     });
     const output=createInterface({input:proc.stdout,crlfDelay:Infinity});
     const lines=output[Symbol.asyncIterator]();
-    // Exactly one result row even for an empty or duplicated cross join.
-    const query=`SELECT count(*),min(c.plan),min(u."sessionVersion"),min(s.id),min(p."companyId")
-      FROM "Company" c CROSS JOIN "Store" s CROSS JOIN "User" u CROSS JOIN "PilotStoreProfile" p;\n`;
     const read = async () => {
       const started=performance.now();
       proc.stdin.write(query);
@@ -291,6 +308,7 @@ nativeCI('BACKUP-01: uninterrupted PG16 export overlaps 100 synthetic SQL reads 
     const restoreMs=round(performance.now()-restoreStart);
     assert.deepEqual(await hashFile(),archiveInfo);
     assert.equal(await sql(target,checksumSql),expected);
+    await sql(target,statsSql);
     assert.equal(await sql(target,`SELECT c.plan,u."sessionVersion",s.id,p."companyId"
       FROM "Company" c CROSS JOIN "Store" s CROSS JOIN "User" u CROSS JOIN "PilotStoreProfile" p`),
       'BEFORE|7|synthetic|synthetic');
