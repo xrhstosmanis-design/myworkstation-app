@@ -31,13 +31,26 @@ const browserStopped=new Promise(resolve=>browser.once('exit',resolve));
 let serial=0,buffer='',errors='';const pending=new Map();
 browser.stderr.on('data',bytes=>errors=(errors+bytes).slice(-4000));
 browser.stdio[4].on('data',bytes=>{buffer+=bytes;let end;while((end=buffer.indexOf('\0'))>=0){const raw=buffer.slice(0,end);buffer=buffer.slice(end+1);if(!raw)continue;const result=JSON.parse(raw),request=pending.get(result.id);if(request){pending.delete(result.id);clearTimeout(request.timer);result.error?request.reject(Error(JSON.stringify(result.error))):request.resolve(result.result);}}});
-const cdp=(method,params={},sessionId)=>new Promise((resolve,reject)=>{const id=++serial,timer=setTimeout(()=>{pending.delete(id);reject(Error(method+' timeout '+errors));},15000);pending.set(id,{resolve,reject,timer});browser.stdio[3].write(JSON.stringify({id,method,params,...(sessionId?{sessionId}:{})})+'\0');});
+const cdp=(method,params={},sessionId,timeoutMs=15000)=>new Promise((resolve,reject)=>{
+  const id=++serial;
+  const timer=setTimeout(()=>{
+    pending.delete(id);
+    reject(Error(method+' timeout after '+timeoutMs+'ms '+errors));
+  },timeoutMs);
+  pending.set(id,{resolve,reject,timer});
+  browser.stdio[3].write(JSON.stringify({id,method,params,...(sessionId?{sessionId}:{})})+'\0');
+});
 const evaluate=async(sessionId,expression)=>{const result=await cdp('Runtime.evaluate',{expression,returnByValue:true,awaitPromise:true},sessionId);assert.equal(result.exceptionDetails,undefined,JSON.stringify(result.exceptionDetails));return result.result?.value;};
 const wait=async(sessionId,expression)=>{const end=Date.now()+5000;while(Date.now()<end){if(await evaluate(sessionId,`Boolean(${expression})`))return;await new Promise(resolve=>setTimeout(resolve,20));}throw Error('Diagnostic condition absent: '+expression);};
 const observe=sessionId=>evaluate(sessionId,`(()=>({readyState:document.readyState,ownerPresent:!!document.querySelector('[data-role=owner]'),buttonEnabled:!document.querySelector('[data-role=owner]').disabled,consoleHidden:document.querySelector('#console').hidden,identity:document.querySelector('#identity').textContent,runtimeStatus:document.querySelector('#runtime-status').textContent,revision:document.querySelector('#revision').textContent}))()`);
 const createPage=async()=>{const{targetId}=await cdp('Target.createTarget',{url:'about:blank'}),{sessionId}=await cdp('Target.attachToTarget',{targetId,flatten:true});await cdp('Page.enable',{},sessionId);await cdp('Runtime.enable',{},sessionId);await cdp('Emulation.setDeviceMetricsOverride',{width:1440,height:1000,deviceScaleFactor:1,mobile:false},sessionId);await cdp('Page.navigate',{url:origin+'/lab'},sessionId);return{targetId,sessionId};};
 const checks=[];
 try{
+  // Cold startup must not consume the first target's 15-second command budget.
+  // Never retry a timed-out createTarget or any action that can submit a request.
+  const started=Date.now();
+  await cdp('Browser.getVersion',{},undefined,60000);
+  console.log('Chromium protocol ready in '+(Date.now()-started)+'ms');
   for(let attempt=0;attempt<2;attempt++){
     hold=true;mode='valid';const page=await createPage();
     await wait(page.sessionId,`document.readyState==='complete'&&document.querySelector('[data-role=owner]')`);
