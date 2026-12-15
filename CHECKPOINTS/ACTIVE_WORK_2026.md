@@ -136,6 +136,8 @@ Personal Pro diagnostic connection returned all three synthetic tools inside thi
 
 ## 14/12/2026 23:06 Europe/Athens · No 1 · ASSIGNED - /root · fix/platform-company-startup-lock-20261214
 
+15/12 16:36 Europe/Athens · 09/DBA /root · #4722 BACKUP-01 · Native pg_dump reader overlap, snapshot and atomic rollback regression in synthetic CI. Same schema-only blob 079039ba as #4735 d1cfc468. Shared 05 LAB acceptance, real restore and release BLOCKED.
+
 15/12 13:10 Europe/Athens · No 1 · ASSIGNED /root · #4722 · fix/platform-company-startup-lock-20261214 · Verify the same schema-only entry point as #4735 dc4ac84f under open readers in isolated PostgreSQL CI. Hosted acceptance pending. See CHECKPOINTS/CHANGES/2026-12-15-platform-schema-reader-ci.md.
 
 15/12 04:02 · #4722 extended to Store, User and PilotStoreProfile after 55P03 reproduced under separate readers in PG17/18. Local 31/31 per version. New CI, hosted LAB and live verification pending. See CHECKPOINTS/CHANGES/2026-12-14-platform-company-lock.md.
