@@ -1,3 +1,7 @@
+## 15/12/2026 — FTEXT-INTERNAL-RETURN · ASSIGNED /root
+
+Source branch `feat/ftext-internal-return`. Central POS change for all eligible Ftext stores. Reuse the internal return for confirmed Ftext sales, link the original receipt and open shift, retain RETURN_ITEMS permissions and duplicate protection. No connector or fiscal command changes. Rizareio 16.50 EUR is the incident reference. CI and two-store synthetic LAB acceptance pending.
+
 ## 15/12/2026 — STORE-CHAT-PHOTO-QR · ASSIGNED /root
 
 Owner /root, source branch `feat/store-chat-photo-qr`. Scope: add «Φωτογραφία με QR» in the web Store Chat attachment menu, send from the phone to the originating store and category, and verify in LAB only. Keep the existing file picker. Source PR and LAB results pending.
