@@ -99,12 +99,60 @@ test("verify requires independently approved fingerprint and stable secret; chan
   await assert.rejects(inspectLab(mockDb(),validateLabConfig({...approved,MWS_LAB_APPROVED_SCOPE_SHA256:"f".repeat(64)},"verify")),/LAB_SCOPE_CHANGED/);
   assert.throws(()=>validateLabConfig(approved,"platform-schema-only"),/LAB_SCHEMA_ACTION_NOT_APPROVED/);
 });
+// Only synthetic catalog rows. No real DB/client is constructed.
+function mockSchemaCatalog(installedByRelation={}) {
+  const statements=[], relations=[];
+  return {
+    statements, relations,
+    async $queryRaw(parts, ...values) {
+      assert.equal(values.length,1);
+      const query=parts.join("?");
+      assert.match(query,/pg_catalog\.pg_attribute/);
+      assert.match(query,/pg_catalog\.to_regclass\(\?\)/);
+      assert.match(query,/attnum > 0 AND NOT attisdropped/);
+      relations.push(values[0]);
+      return (installedByRelation[values[0]] || []).map(name=>({name}));
+    },
+    async $executeRawUnsafe(sql) {statements.push(sql);}
+  };
+}
+const allPlatformColumns={
+  '"Company"':["active","plan","trialEndsAt","licenseStatus","subscriptionStartsAt","subscriptionEndsAt","autoRenew","commercialNotes"],
+  '"Store"':["responsibleEmail","cashCloseEmailEnabled"],
+  '"User"':["mustChangePassword","totpSecret","totpEnabled","totpRecoveryCodes","sessionVersion"],
+  '"PilotStoreProfile"':["loginTestedAt","shiftOpenTestedAt","shiftCloseTestedAt","kioskUnaffectedAt"]
+};
 test("platform schema-only does not seed or write DML, and normal data phase stays outside the extracted function", async () => {
-  const statements=[];
-  await ensurePlatformSchemaOnly({$executeRawUnsafe:async sql=>statements.push(sql)});
+  const db=mockSchemaCatalog(), {statements, relations}=db;
+  await ensurePlatformSchemaOnly(db);
+  assert.deepEqual(relations,Object.keys(allPlatformColumns));
   assert.equal(statements.length,37);
   for(const sql of statements) assert.match(sql.trim(),/^(ALTER TYPE|ALTER TABLE|CREATE TABLE|CREATE (?:UNIQUE )?INDEX) /);
   assert(!statements.some(sql=>/^\s*(INSERT|UPDATE|DELETE|TRUNCATE|DROP)\s/i.test(sql)));
+});
+test("schema-only avoids all no-op ADD COLUMN locks when columns already exist", async () => {
+  const db=mockSchemaCatalog(allPlatformColumns);
+  const missingDb=mockSchemaCatalog();
+  await ensurePlatformSchemaOnly(db);
+  await ensurePlatformSchemaOnly(missingDb);
+  assert.deepEqual(db.relations,Object.keys(allPlatformColumns));
+  assert.equal(db.statements.length,18);
+  assert.deepEqual(db.statements,missingDb.statements.filter(sql=>!sql.includes("ADD COLUMN IF NOT EXISTS")));
+});
+test("schema-only adds only absent columns, preserves DDL order and exact definitions", async () => {
+  const absent=["plan","cashCloseEmailEnabled","totpRecoveryCodes","shiftCloseTestedAt"];
+  const installed=Object.fromEntries(Object.entries(allPlatformColumns).map(([relation,columns])=>[relation,columns.filter(name=>!absent.includes(name))]));
+  const db=mockSchemaCatalog(installed);
+  const missingDb=mockSchemaCatalog();
+  await ensurePlatformSchemaOnly(db);
+  await ensurePlatformSchemaOnly(missingDb);
+  assert.deepEqual(db.statements.filter(sql=>sql.includes("ADD COLUMN IF NOT EXISTS")),[
+    'ALTER TABLE "Company" ADD COLUMN IF NOT EXISTS "plan" TEXT NOT NULL DEFAULT \'TRIAL\'',
+    'ALTER TABLE "Store" ADD COLUMN IF NOT EXISTS "cashCloseEmailEnabled" BOOLEAN NOT NULL DEFAULT true',
+    'ALTER TABLE "User" ADD COLUMN IF NOT EXISTS "totpRecoveryCodes" TEXT',
+    'ALTER TABLE "PilotStoreProfile" ADD COLUMN IF NOT EXISTS "shiftCloseTestedAt" TIMESTAMPTZ'
+  ]);
+  assert.deepEqual(db.statements,missingDb.statements.filter(sql=>!sql.includes("ADD COLUMN IF NOT EXISTS") || absent.some(name=>sql.includes('ADD COLUMN IF NOT EXISTS "'+name+'"'))));
 });
 test("approved schema action verifies scope before and after; mutation or missing action refuses commit",async()=>{
   const baseline=await inspectLab(mockDb(),validateLabConfig(env(),"inspect"));
