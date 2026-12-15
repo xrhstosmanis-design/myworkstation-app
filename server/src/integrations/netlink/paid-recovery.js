@@ -1,7 +1,7 @@
 import crypto from 'node:crypto';
 import {decodePaidIntent} from './paid-intent-codec.js';
 import {readNetlinkNativeEvidence} from './paid-native-evidence.js';
-import {assertNetlinkPaidSale,dispatchPaidNetlink,netlinkPaidError} from './paid-issuance-contract.js';
+import {assertNetlinkPaidSale,dispatchPaidNetlink,netlinkPaidError,safeNetlinkDiagnostic} from './paid-issuance-contract.js';
 import {assertNetlinkProviderRequestId,nextNetlinkProviderRequestId} from './provider-request-id.js';
 import {encryptStoreIntegrationValue} from '../store-integration-crypto.js';
 const EVENT='NETLINK_NONEXECUTION_REVIEW';
@@ -51,7 +51,7 @@ export function createNetlinkPaidRecovery({db,provider,evidence=readNetlinkNativ
    const n=await tx.$executeRaw`UPDATE "NetlinkTransaction" SET "status"='EXECUTING',"updatedAt"=NOW() WHERE "id"=${row.id} AND "status"='RECOVERY_READY'`;
    if(Number(n)!==1)return false;await audit(tx,scope,actorId,'NETLINK_PAID_RECOVERY_DISPATCH',{requestId:id,resolutionId:a.resolutionId,providerRequestId:a.providerRequestId});return true;
   },{maxWait:5000,timeout:20000})},
-  async uncertain(scope,id,code){await db.$executeRaw`UPDATE "NetlinkTransaction" SET "status"='UNKNOWN',"errorCode"=${code},"errorMessage"='Αβέβαιο αποτέλεσμα ολοκλήρωσης. Απαιτείται νέος έλεγχος παρόχου· καμία επανάληψη.',"updatedAt"=NOW() WHERE "companyId"=${scope.companyId} AND "storeId"=${scope.storeId} AND "requestId"=${id} AND "status"='EXECUTING'`},
+  async uncertain(scope,id,code,diagnostic){const message=safeNetlinkDiagnostic(diagnostic)||'Αβέβαιο αποτέλεσμα ολοκλήρωσης. Απαιτείται νέος έλεγχος παρόχου· καμία επανάληψη.';await db.$executeRaw`UPDATE "NetlinkTransaction" SET "status"='UNKNOWN',"errorCode"=${code},"errorMessage"=${message},"updatedAt"=NOW() WHERE "companyId"=${scope.companyId} AND "storeId"=${scope.storeId} AND "requestId"=${id} AND "status"='EXECUTING'`},
   async review(scope,id,encrypted){await db.$executeRaw`UPDATE "NetlinkTransaction" SET "status"='AMOUNT_REVIEW',"issuanceResultEnc"=${encrypted},"errorCode"='NETLINK_PROVIDER_RESULT_REVIEW',"updatedAt"=NOW() WHERE "companyId"=${scope.companyId} AND "storeId"=${scope.storeId} AND "requestId"=${id} AND "status"='EXECUTING'`},
   async complete(scope,id,v){await db.$transaction(async tx=>{const row=await rowFor(tx,scope,id,true);const records=await reviews(tx,scope,id),a=records[0]?.details;if(row?.status!=='EXECUTING'||records.length!==1)fail('NETLINK_RECOVERY_STATE','Η ολοκλήρωση χρειάζεται διασταύρωση.');
    const n=await tx.$executeRaw`UPDATE "NetlinkTransaction" SET "status"='COMPLETED',"issuanceResultEnc"=${v.encrypted},"providerTransactionId"=${v.providerTransactionId},"providerReference"=${v.reference},"commissionAmount"=${v.cardCents/100*.01},"completedAt"=NOW(),"updatedAt"=NOW(),"errorCode"=NULL,"errorMessage"=NULL WHERE "id"=${row.id} AND "status"='EXECUTING'`;

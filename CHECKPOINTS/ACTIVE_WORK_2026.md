@@ -1,3 +1,11 @@
+## 15/12/2026 — Netlink independent ftext preparation LAB · partial PASS
+
+Actual ftext service on synthetic isolated native PostgreSQL: missing/denied proof 0 requests/0 dispatch; accepted proof exactly 1 prepared, 0 dispatched; existing replay same ID despite later denial, changed hash blocked. Combined native suite 2 PASS/0 FAIL/0 SKIP; log SHA256 727fc617803345e5eda8a66687c1d687e4b0d21f620392bfcfd454edce674a4d. Hosted full POS/RBS/ftext terminal acceptance NOT TESTED; no production action. [Checkpoint](CHANGES/2026-12-15-netlink-prepayment-proof-source.md).
+
+## 15/12/2026 — Netlink independent technical LAB · /root retained · partial PASS / hosted terminal NOT TESTED
+
+Owner confirmed provider reported no available balance and approved central only after LAB. Independent local synthetic PostgreSQL 16.16 + loopback Express actual HTTP on e7505c97 (same source as 6bdb787b plus history merge), explicit zero day, zero week, both zero: each before/after 0 sales / 0 payments / 0 native requests / 0 cash acknowledgements and 0 mock provider executions; direct cash ack rejected. Entire native mixed/recovery/fiscal/once-only test PASS 1/0/0. Log SHA256 7c8122256a4083e60e64633fabe71bc790da6d2f395e22c8398c35563ee5cff8. 10/12 provider email identifies day/week as balances available for transactions; separate funding possibility unverified. Hosted POS/terminal RBS/ftext measured acceptance and strict rollout remain NOT TESTED; no live payment or production install. [Checkpoint](CHANGES/2026-12-15-netlink-prepayment-proof-source.md).
+
 ## 15/12/2026 — CHATGPT-MWS-REAL-01 · Owner/Partner payment recording amendment / ASSIGNED /root
 
 Retained owner feat/chatgpt-payment-recording-20261215, based d0768cef. Scope: record already made supplier payments and link native invoices after exact preview/confirmation; no external bank execution. Existing read grants remain read-only. Native Partner profile plus actual per-store payments.supplier/native operation permissions required; no Owner impersonation or bypass of review gates. Persistent idempotency/reconciliation, original authority/store/lifecycle/module guards and isolated LAB before/after required. No runtime/config/schema/key/business write or commercial activation in this claim. Full module OPEN. See CHECKPOINTS/CHANGES/2026-12-15-chatgpt-payment-recording-claim.md. Earlier accepted reads/files and all peer owners retained.
@@ -5,6 +13,14 @@ Retained owner feat/chatgpt-payment-recording-20261215, based d0768cef. Scope: r
 ## 15/12/2026 — POS-SHIFT-HISTORY-SEARCH-01 · ASSIGNED /root · NOT TESTED
 
 Owner /root, source `fix/pos-shift-history-search-20261215`. Independent bounded continuation of the shared POS read-list experience: owner reports the older 16.50 EUR sale cannot be reached after the 50.50 EUR cancellation. Source diagnosis: `/sales/recent` hard LIMIT 50, no older-page/search controls in either shift timeline or return flow. Add bounded server-side retrieval by page/search and chronological ordering, scrollable responsive controls within current selected store and original OPEN shift. Preserve previous POS-SHIFT-LOAD-01, No33/35, existing fiscal/internal return, permissions/terminal and duplicate gates, ledger totals and EFTPOS history; do not change connectors, payment/refund/fiscal actions or shifts. Real incident availability NOT TESTED. Before source, this documentation claim must merge. Required isolated synthetic coverage >50 rows, amount/time/receipt search, chronological order, same company/store/terminal/shift, role and stale requests, mobile/desktop scrolling; no real financial mutation. Checkpoint `CHECKPOINTS/CHANGES/2026-12-15-pos-shift-history-search.md`.
+
+## 15/12/2026 — Netlink scoped prepayment proof slice 2 · /root retained · AWAITING CI/LAB
+
+Draft #4746; server records sealed exact checkout/tenant/actor/card-set checks and supersedes prior success with denials; staged new payment guard (flag off until verified), preserves acknowledged cash and existing RBS/ftext continuation. 39 local synthetic focused PASS/0FAIL/0SKIP; native and hosted LAB NOT TESTED. No production action, no Netlink execution. [Source checkpoint](CHANGES/2026-12-15-netlink-prepayment-proof-source.md). Open: exact full CI, measured mock-provider LAB, coordinated activation, real incident reconciliation.
+
+## 15/12/2026 — Netlink projection and controlled diagnostics slice 1 · /root retained · AWAITING CI/LAB
+
+Claim #4745 green/merged before source. Source branch `feat/netlink-limits-visible-20261215`; selected-store read-only balance projection, guarded POS refresh and fixed safe persistent rejection messages; existing HTTP code, UNKNOWN, paid reconciliation/no-repeat/fiscal gates unchanged. 38 local focused PASS/0FAIL/0SKIP (Node24), native test additions and full CI/client/hosted LAB pending. Server checkout-bound prepayment proof/enforcement slice remains OPEN. [Source checkpoint](CHANGES/2026-12-15-netlink-limits-projection-diagnostics-source.md). No production transaction or installation.
 
 ## 15/12/2026 — Netlink prepayment limits and safe rejection diagnostics · /root retained · NOT TESTED
 

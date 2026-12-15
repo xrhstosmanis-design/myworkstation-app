@@ -1,3 +1,4 @@
+import {assertNetlinkPrepaymentProof} from '../integrations/netlink/prepayment-proof.js';
 import {assertVodafoneAdjustmentCheckout} from '../integrations/netlink/vodafone-adjustment-checkout.js';
 import {VODAFONE_CASH_ADJUSTMENT_MODE} from '../integrations/netlink/vodafone-replacement.js';
 import {rbsNetlinkAuditDetails} from "../integrations/netlink/paid-rbs-manifest.js";
@@ -392,6 +393,7 @@ const clientTransactionId=body.clientTransactionId||crypto.randomUUID(),fingerpr
         if(tableOrder?.status==="PAID"&&tableOrder.saleId){const previous=await findSaleByClientTransaction(tx,{companyId:req.user.companyId,storeId:store.id,clientTransactionId});if(previous?.id===tableOrder.saleId)return {kind:"REPLAY",sale:previous,tableCashBalance:tableCash?tableCash.balanceCents/100:undefined};}if(!tableOrder||!["OPEN","SENT","READY"].includes(tableOrder.status)){const error=new Error("Η παραγγελία τραπεζιού δεν βρέθηκε ή έχει ήδη κλείσει.");error.status=409;throw error}const currentLines=await loadTablePriceLines(tx,req.user.companyId,store.id,tableOrder.id);if(tablePriceSnapshot(tablePriceLines)!==tablePriceSnapshot(currentLines)){const error=new Error("Οι γραμμές του τραπεζιού έχουν αλλάξει. Φόρτωσε ξανά την παραγγελία.");error.status=409;throw error}if(tableCash&&body.tableCashAmountCents===undefined&&body.tableCashBalanceCents!==tableCash.balanceCents)throw Object.assign(new Error("Το υπόλοιπο άλλαξε. Φόρτωσε ξανά το τραπέζι."),{status:409});const preparationBatches=await tx.$queryRaw`SELECT "id","itemsJson" FROM "StorePreparationBatch" WHERE "tableOrderId"=${tableOrder.id} AND "companyId"=${req.user.companyId} AND "storeId"=${store.id} AND "status" IN ('SENT','READY') FOR UPDATE`;for(const batch of preparationBatches)for(const prepared of (Array.isArray(batch.itemsJson)?batch.itemsJson:[])){const item=prepared.tableLineId?items.find(candidate=>candidate.tableLineId===prepared.tableLineId):items.find(candidate=>candidate.productId===prepared.productId&&!candidate.overrideReason);if(item)item.overrideReason=`PREPARATION:${batch.id}`}tableOrder.preparationBatchCount=preparationBatches.length}
       await tx.$queryRaw`SELECT (pg_advisory_xact_lock(hashtext(${fingerprint})) IS NULL) AS locked`;
       const replay=await findSaleByClientTransaction(tx,{companyId:req.user.companyId,storeId:store.id,clientTransactionId});if(replay)return {kind:"REPLAY",sale:replay};
+      const assertNewNetlinkCardPayment=async()=>{if(body.paymentMethod==="CARD")await assertNetlinkPrepaymentProof(tx,{companyId:req.user.companyId,storeId:store.id},{checkoutId:clientTransactionId,requestIds:netlinkAuditDetails(body.items).netlinkIntents||[],actorId});};
       const recent=await findRecentSimilarSale(tx,{companyId:req.user.companyId,storeId:store.id,saleFingerprint:fingerprint,seconds:45});
       if(recent&&!body.confirmDuplicate&&body.tableCashAmountCents===undefined){await insertPosSaleSafetyAudit(tx,{companyId:req.user.companyId,storeId:store.id,relatedSaleId:recent.id,eventType:"DUPLICATE_BLOCKED",clientTransactionId,saleFingerprint:fingerprint,actorId,actorName,details:{total:summary.total,paymentMethod:body.paymentMethod}});return {kind:"BLOCKED",sale:recent}}
 const ftextIsConfigured=await ftextConfigured(tx,req.user.companyId,store.id,terminalPos);
@@ -423,7 +425,7 @@ const open=await tx.$queryRaw`SELECT "id" FROM "CashShiftSession" WHERE "company
       if(ftextContext){
         if(body.paymentMethod==='CARD')assertFtextCardRoute(paymentRoute,ftextContext.scope);
         if(capDriverV1State?.configured||offlineOrigin||body.fiscalRequestId)throw Object.assign(new Error('Η σύνδεση ftext απαιτεί νέα online απλή συναλλαγή και δική της επιβεβαιωμένη απόδειξη.'),{status:409,code:'FTEXT_CASH_UNSUPPORTED'});
-        const pending=await prepareFtextCashRequest(tx,{...ftextContext,sessionId:open[0].id,clientTransactionId,requestHash:fingerprint,checkout:{...body,actorId,actorName,operatorId:req.user.operatorId||req.user.id,operatorEmployeeId:employeeId,duplicateConfirmed:Boolean(recent&&body.confirmDuplicate),relatedSaleId:recent?.id||null},items,summary});
+        const pending=await prepareFtextCashRequest(tx,{...ftextContext,sessionId:open[0].id,clientTransactionId,requestHash:fingerprint,checkout:{...body,actorId,actorName,operatorId:req.user.operatorId||req.user.id,operatorEmployeeId:employeeId,duplicateConfirmed:Boolean(recent&&body.confirmDuplicate),relatedSaleId:recent?.id||null},items,summary,beforeCreate:assertNewNetlinkCardPayment});
         return {kind:'FISCAL_PENDING',request:pending,ftext:true};
       }
       let approvedFiscalRequest=null;
@@ -441,6 +443,7 @@ const open=await tx.$queryRaw`SELECT "id" FROM "CashShiftSession" WHERE "company
           }catch(error){const blocked=new Error(error.message);blocked.status=409;blocked.code="RBS_CAPDRIVER_V1_MAPPING_REQUIRED";throw blocked}
           const commandHash=crypto.createHash("sha256").update(command.bytes).digest("hex"),existing=(await tx.$queryRaw`SELECT * FROM "RbsCapDriverV1Request" WHERE "storeId"=${store.id} AND "clientTransactionId"=${clientTransactionId} LIMIT 1`)[0];
           if(existing){if(existing.requestHash!==fingerprint||existing.commandHash!==commandHash){const error=new Error("Το ίδιο checkout key έχει ήδη χρησιμοποιηθεί με διαφορετική εντολή.");error.status=409;throw error}return {kind:"FISCAL_PENDING",request:existing}}
+          await assertNewNetlinkCardPayment();
           const pendingId=crypto.randomUUID();
            const checkoutSnapshot={vodafoneReplacementRequestId:body.vodafoneReplacementRequestId,lifecycleGeneration:body.lifecycleGeneration??"0",paymentMethod:body.paymentMethod,payments:body.paymentMethod==='MIXED'?body.payments:null,customerId:body.customerId||null,redeemPoints:body.redeemPoints||0,operationChannel:body.operationChannel,audience:body.audience,audienceLabel:resolvedAudienceLabel,actorId,actorName,operatorEmployeeId:employeeId,items:body.items,resolvedItems:items,baseSummary:{subtotal:summary.subtotal,discount:summary.discount,total:summary.total}};
            const checkoutJson=JSON.stringify(checkoutSnapshot);
@@ -448,6 +451,7 @@ const open=await tx.$queryRaw`SELECT "id" FROM "CashShiftSession" WHERE "company
           return {kind:"FISCAL_PENDING",request:pending};
         }
       }
+if(!approvedFiscalRequest)await assertNewNetlinkCardPayment();
 await tx.$executeRaw`INSERT INTO "Sale" ("id","companyId","storeId","customerId","operatorEmployeeId","fiscalStatus","subtotal","discount","total","status","source","clientTransactionId","saleFingerprint","duplicateConfirmed","transactionMode","operationChannel","audience") VALUES (${saleId},${req.user.companyId},${store.id},${customer?.id||null},${employeeId},${rbsCapDriverSaleFiscalStatus(approvedFiscalRequest)},${summary.subtotal},${summary.discount},${summary.total},'COMPLETED',${body.onlineOrderId?'ONLINE_POS':'POS'},${clientTransactionId},${fingerprint},${Boolean(recent&&body.confirmDuplicate)},${creditAmount>0?"CREDIT":"NORMAL"},${body.operationChannel},${body.audience})`;
       if(originalVodafoneSaleId)await tx.$executeRaw`UPDATE "Sale" SET "originalSaleId"=${originalVodafoneSaleId},
         "transactionMode"=${VODAFONE_CASH_ADJUSTMENT_MODE} WHERE "id"=${saleId}`;

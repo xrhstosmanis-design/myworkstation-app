@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {assertNetlinkPaidSale,dispatchPaidNetlink,fixedCardFromMenu,moneyCents} from '../src/integrations/netlink/paid-issuance-contract.js';
+import {assertNetlinkPaidSale,dispatchPaidNetlink,fixedCardFromMenu,moneyCents,classifyNetlinkRejection,safeNetlinkDiagnostic,persistedNetlinkDiagnostic} from '../src/integrations/netlink/paid-issuance-contract.js';
 const scope={companyId:'company',storeId:'store'};
 function fixture(method='CASH'){
  const intent={...scope,requestId:'card-intent-id',checkoutId:'checkout-id',providerRequestId:'1234567890',productId:'provider-card',amount:10,serviceFeeAmount:.5,customerTotal:10.5,saleProductId:'value',serviceFeeProductId:'fee',status:'READY_FOR_PAYMENT'};
@@ -61,4 +61,31 @@ test('limit notice is safe and does not authorize a retry or refund',async()=>{
   assert.equal((await dispatchPaidNetlink(opts)).idempotentReplay,true);
   assert.equal(dispatches,1);
  }
+});
+
+
+test('specific verified limit categories are durable and never persist raw provider content',async()=>{
+ for(const [status,reason,category] of [
+  [400,'Daily limit exceeded: PRIVATE','NETLINK_DAY_LIMIT_REPORTED'],
+  [400,'Weekly limit has been reached: PRIVATE','NETLINK_WEEK_LIMIT_REPORTED'],
+  [400,'Customer limit exceeded: PRIVATE','NETLINK_LIMIT_REPORTED'],
+  [400,'Service unavailable: PRIVATE',null],
+  [502,'Daily limit exceeded: PRIVATE',null],
+  [400,'Daily limit not exceeded',null]
+ ]){
+  assert.equal(classifyNetlinkRejection(status,reason),category);
+  const evidence=fixture(),repository=memoryRepository(evidence);
+  const uncertain=repository.uncertain;let saved;let attempts=0;
+  repository.uncertain=async(s,id,code,diagnostic)=>{saved={code,diagnostic,message:safeNetlinkDiagnostic(diagnostic)};await uncertain(s,id,code)};
+  const options={repository,scope,requestId:'card-intent-id',loadEvidence:async()=>evidence,
+   provider:{execute:async()=>{attempts++;throw Object.assign(Error('PRIVATE'),{providerStatus:status,providerBody:{errorResponse:{reason}}})}}};
+  const result=await dispatchPaidNetlink(options);
+  assert.equal(result.status,'UNKNOWN');assert.equal(result.requiresReview,true);
+  assert.equal(saved.diagnostic,category);assert.equal(saved.code,`NETLINK_PROVIDER_HTTP_${status}`);
+  assert.equal(persistedNetlinkDiagnostic(saved.message),saved.message);
+  assert.doesNotMatch(JSON.stringify({saved,result}),/PRIVATE/);
+  assert.equal(result.diagnosticMessage??null,saved.message);
+  await dispatchPaidNetlink(options);assert.equal(attempts,1);
+ }
+ assert.equal(persistedNetlinkDiagnostic('untrusted raw provider message'),null);
 });
