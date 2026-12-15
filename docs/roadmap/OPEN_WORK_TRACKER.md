@@ -1,3 +1,7 @@
+## 15/12/2026 14:10 Athens · Νο 1 · CLOUD-AUDIT-OVERVIEW-09 · ASSIGNED - 09 /root · perf/cloud-audit-company-overview-20261215
+
+Limit the overview audit read to the verified store's company and store, preserving the newest 20 records, existing role checks and response. Use the existing company/time index without DDL. CI with synthetic data only. Hosted LAB NOT TESTED. 01 confirms build, isolation, scope and existing fixture, 05 owns the shared session. No rollout or backup. [Checkpoint](https://github.com/xrhstosmanis-design/myworkstation-app/blob/perf/cloud-audit-company-overview-20261215/CHECKPOINTS/CHANGES/2026-12-15-cloud-audit-company-overview.md).
+
 ## 15/12/2026 — STORE-CHAT-PHOTO-QR · ASSIGNED /root
 
 Owner /root, source branch `feat/store-chat-photo-qr`. Scope: add «Φωτογραφία με QR» in the web Store Chat attachment menu, send from the phone to the originating store and category, and verify in LAB only. Keep the existing file picker. Source PR and LAB results pending.

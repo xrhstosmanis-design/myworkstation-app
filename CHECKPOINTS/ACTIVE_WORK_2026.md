@@ -1,3 +1,7 @@
+## 15/12/2026 14:10 Athens · Νο 1 · CLOUD-AUDIT-OVERVIEW-09 · ASSIGNED - 09 /root · perf/cloud-audit-company-overview-20261215
+
+Limit the overview audit read to the verified store's company and store, preserving the newest 20 records, existing role checks and response. Use the existing company/time index without DDL. CI with synthetic data only. Hosted LAB NOT TESTED. 01 confirms build, isolation, scope and existing fixture, 05 owns the shared session. No rollout or backup. [Checkpoint](https://github.com/xrhstosmanis-design/myworkstation-app/blob/perf/cloud-audit-company-overview-20261215/CHECKPOINTS/CHANGES/2026-12-15-cloud-audit-company-overview.md).
+
 ## 15/12/2026 — CHATGPT-MWS-REAL-01 · resource-scope correction implemented / AWAITING full CI+hosted acceptance · ASSIGNED /root
 
 Candidate feat/chatgpt-resource-scope-20261215 uses only mws:read for authorization, token scopes, protected metadata and challenges; refresh_token remains supported after explicit renewable consent and original native expiry. Synthetic Node20/PG16 suite21PASS/0FAIL/0SKIP, including real HTTP form + official SDK exchange/refresh/revoke and rejection of prototype-token upgrade. Broad connector92PASS/0FAIL/2nativeSKIP. No schema/key/role/business-data/start/backup change. Claim #4729 merged before source edits. Full module OPEN; hosted acceptance pending. Checkpoint: CHECKPOINTS/CHANGES/2026-12-15-chatgpt-resource-scope-correction.md. Private acceptance records remain outside Git.

@@ -1,0 +1,7 @@
+# CloudAudit overview · Νο 1 · 09
+
+## 15/12/2026 14:10 Athens · Νο 1 · CLOUD-AUDIT-OVERVIEW-09 · ASSIGNED - 09 /root · perf/cloud-audit-company-overview-20261215
+
+Limit the overview audit read to the verified store's company and store, preserving the newest 20 records, existing role checks and response. Use the existing company/time index without DDL. CI with synthetic data only. Hosted LAB NOT TESTED. 01 confirms build, isolation, scope and existing fixture, 05 owns the shared session. No rollout or backup. [Checkpoint](https://github.com/xrhstosmanis-design/myworkstation-app/blob/perf/cloud-audit-company-overview-20261215/CHECKPOINTS/CHANGES/2026-12-15-cloud-audit-company-overview.md).
+
+Prior evidence in #3827 and shared report No 1 shows a store-only sequential scan. The existing LAB has one approved event. Do not generate any new hosted device or audit records. Preserve ownership lookup, parallel reads, JSON and order. The current service is pinned to f1460868, which does not include this change. Separate explicit authorization is required for installation.
