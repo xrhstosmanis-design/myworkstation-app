@@ -56,6 +56,14 @@ jobs:
           npm run prisma:push -w server
           ./node_modules/.bin/prisma db execute --file server/prisma/migrations/20260825130500_netlink_prepaid_storage/migration.sql --schema server/prisma/schema.prisma
           ./node_modules/.bin/prisma db execute --file server/prisma/migrations/20260826210000_netlink_fiscal_receipt_gate/migration.sql --schema server/prisma/schema.prisma
+          ./node_modules/.bin/prisma db execute --file server/prisma/migrations/20261125130000_netlink_paid_issuance/migration.sql --schema server/prisma/schema.prisma
+          ./node_modules/.bin/prisma db execute --file server/prisma/migrations/20261125154500_netlink_numeric_request_id/migration.sql --schema server/prisma/schema.prisma
+          node --input-type=module <<'NODE'
+          import {PrismaClient} from '@prisma/client';
+          import {ensureNetlinkPaidIssuanceSchema} from './server/src/integrations/netlink/paid-issuance-schema.js';
+          const p=new PrismaClient();
+          try{await ensureNetlinkPaidIssuanceSchema(p)}finally{await p.$disconnect()}
+          NODE
           npm run seed -w server
       - name: Actual POS HTTP and mock RBS preparation
         run: |
