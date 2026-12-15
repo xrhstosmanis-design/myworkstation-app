@@ -61,13 +61,18 @@ test('native paid issuance SQL/HTTP: mixed basket, encryption, receipt gate, onc
   const pristine=await financialSnapshot();
   assert.equal((await request(cashPath,cashBody)).body.code,'NETLINK_PREPAYMENT_PROOF_REQUIRED');
   assert.deepEqual(await financialSnapshot(),pristine);
-  for(const [dayLimitBalance,weekLimitBalance,message] of [[19.99,100,/ημερήσιο/],[100,19.99,/εβδομαδιαίο/]]){
+  for(const [dayLimitBalance,weekLimitBalance,message] of [[0,0,/ημερήσιο.*εβδομαδιαίο/],[0,100,/ημερήσιο/],[100,0,/εβδομαδιαίο/],[19.99,100,/ημερήσιο/],[100,19.99,/εβδομαδιαίο/]]){
    limits={dayLimitBalance,weekLimitBalance};
    const before=await financialSnapshot(),blocked=await request(limitPath,limitBody);
    assert.equal(blocked.status,409);
    assert.equal(blocked.body.code,'NETLINK_LIMIT_INSUFFICIENT');
    assert.match(blocked.body.error,message);
-   assert.deepEqual(await financialSnapshot(),before);
+   const after=await financialSnapshot();assert.deepEqual(after,before);
+   if(dayLimitBalance===0||weekLimitBalance===0){
+    assert.equal((await request(cashPath,cashBody)).body.code,'NETLINK_PREPAYMENT_PROOF_REQUIRED');
+    assert.deepEqual(await financialSnapshot(),before);
+    console.log('SYNTHETIC NETLINK ZERO BALANCE: blocked before cash or issuance',JSON.stringify({dayLimitBalance,weekLimitBalance,before,after,providerExecutions:calls}));
+   }
    assert.equal(calls,0);
   }
   limits={dayLimitBalance:20,weekLimitBalance:20};
