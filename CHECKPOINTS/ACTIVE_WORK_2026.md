@@ -1,3 +1,7 @@
+## 15/12/2026 — Netlink scoped prepayment proof slice 2 · /root retained · AWAITING CI/LAB
+
+Draft #4746; server records sealed exact checkout/tenant/actor/card-set checks and supersedes prior success with denials; staged new payment guard (flag off until verified), preserves acknowledged cash and existing RBS/ftext continuation. 39 local synthetic focused PASS/0FAIL/0SKIP; native and hosted LAB NOT TESTED. No production action, no Netlink execution. [Source checkpoint](CHANGES/2026-12-15-netlink-prepayment-proof-source.md). Open: exact full CI, measured mock-provider LAB, coordinated activation, real incident reconciliation.
+
 ## 15/12/2026 — Netlink projection and controlled diagnostics slice 1 · /root retained · AWAITING CI/LAB
 
 Claim #4745 green/merged before source. Source branch `feat/netlink-limits-visible-20261215`; selected-store read-only balance projection, guarded POS refresh and fixed safe persistent rejection messages; existing HTTP code, UNKNOWN, paid reconciliation/no-repeat/fiscal gates unchanged. 38 local focused PASS/0FAIL/0SKIP (Node24), native test additions and full CI/client/hosted LAB pending. Server checkout-bound prepayment proof/enforcement slice remains OPEN. [Source checkpoint](CHANGES/2026-12-15-netlink-limits-projection-diagnostics-source.md). No production transaction or installation.
