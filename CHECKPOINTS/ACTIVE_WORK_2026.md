@@ -88,6 +88,12 @@ Full module remains OPEN with /root: Owner/partner acceptance, post60s native fi
 
 [Έλεγχος εκκίνησης](CHANGES/2026-12-14-cash-paper-jumbo-startup.md)
 
+## 14/12/2026 - No. 1 preparation audit trigger lock - ASSIGNED /root - fix/preparation-audit-lock-20261214
+
+15/12 13:33 Athens · #4678 · ASSIGNED /root · cold table-order requests hit 42710. Single-flight initialization and isolated CI regressions for the old interleaving, paired readers and failure recovery. LAB acceptance pending. See CHECKPOINTS/CHANGES/2026-12-15-preparation-cold-start.md.
+
+11:10 Athens. #4678 covers audit and stock triggers and four preparation columns in the same initializer. Synthetic PostgreSQL 18.7 concurrent reads across 179 tables PASS. New CI, hosted LAB and store acceptance pending. Independent of backup worker guard. See CHECKPOINTS/CHANGES/2026-12-14-preparation-audit-lock.md.
+
 ## 14/12/2026 — CHATGPT-MWS-REAL-01 · source #4681 MERGED / guarded release and real consent PENDING · ASSIGNED /root
 
 Owner trial continuation: user supplied the actual second Owner account; read-only native account/store metadata confirmed OWNER and an existing active target-store grant. No role, company/store grant or licence was changed; no financial SQL/credentials were read. Bounded source adds an explicit server-configured additional actor allowlist while retaining the primary Super Admin and ORIGINAL native authentication/role/session/module/store checks. Default unchanged, no wildcard/self-service role bypass. Additional IDs are private server configuration, not MCP arguments or public Git data. Local Node20 real+LAB+Platform regressions110 PASS/0 FAIL/0 SKIP. AWAITING exact full source/main CI, guarded release, opt-in config, actual Owner authentication and native report/file acceptance. Existing prototype remains15min/RAM; independent durable/partner/payments/full module remain OPEN. /root retained on feat/chatgpt-explicit-owner-allowlist-20261214. Parent export fix #4696 mergedf779112ed4ada60e7daa0f19bea9e8e47bdd501a; all-five sourceCI49276056234 and exact-mainCI49278935861 SUCCESS; normal guarded deploy49282444410 started Renderdep-dcfto2mgekts73ec5ka0 (last seen building, not live). Checkpoint CHECKPOINTS/CHANGES/2026-12-14-chatgpt-explicit-owner-allowlist.md.
