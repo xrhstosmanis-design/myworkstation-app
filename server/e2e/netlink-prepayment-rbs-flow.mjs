@@ -32,6 +32,7 @@ try{
  assert.equal(status.provider,'MOCK');assert.equal(status.testMode,true);assert.equal(status.executeEnabled,true);
  const product=async(name,price)=>expect(await req('/api/commerce/products',{token:owner,method:'POST',body:{name,sku:crypto.randomUUID(),unit:'PIECE',vatRate:24,salePrice:price,costPrice:0,trackStock:false,barcodes:[],storeId:store.id,openingStock:0}}),201).id;
  const valueId=await product('Synthetic Netlink value',10),feeId=await product('Synthetic Netlink fee',.5);
+ expect(await req('/api/management/vat-departments',{token:owner}),200);
  const vatId=crypto.randomUUID();
  await db.$executeRaw`INSERT INTO "ManagementVatDepartment" ("id","companyId","legacyVatCode","cashRegisterDepartment","description","vatRate","commerce","active") VALUES (${vatId},${company.id},'15',6,'Synthetic confirmed VAT 24',24,true,true)`;
  await db.$executeRaw`UPDATE "Product" SET "vatDepartmentId"=${vatId} WHERE "companyId"=${company.id} AND "id" IN (${valueId},${feeId})`;
