@@ -87,6 +87,32 @@ test('POS proposal production React controls: grants and stale stores',async t=>
     delete document.visibilityState;
    }
   });
+  await t.test('overlapping permission checks cannot overwrite a newer grant or denial',async()=>{
+   const pending=[];
+   const api=path=>{
+    assert.equal(path,'/api/pos-order-suggestions/stores/a/permission');
+    return new Promise((resolve,reject)=>pending.push({resolve,reject}));
+   };
+   const focus=()=>act(async()=>window.dispatchEvent(new window.Event('focus')));
+   const grant={allowed:true,storeId:'a'};
+   const denial=()=>Object.assign(Error('forbidden'),{status:403});
+   await render(Pos,{...base,open:false,api});
+   assert.equal(pending.length,1);
+   await focus();assert.equal(pending.length,2);
+   await act(async()=>pending[1].reject(denial()));
+   assert.equal(document.querySelector('button'),null);
+   await act(async()=>pending[0].resolve(grant));
+   assert.equal(document.querySelector('button'),null,'late 200 cannot reopen access after newer 403');
+   await focus();await focus();assert.equal(pending.length,4);
+   await act(async()=>pending[3].resolve(grant));
+   assert.ok(document.querySelector('button'));
+   const before=closes;
+   await act(async()=>pending[2].reject(denial()));
+   assert.ok(document.querySelector('button'),'late 403 cannot overwrite newer 200');
+   assert.equal(closes,before);
+   await clear();
+  });
+
   await t.test('actual POS form applies supplier/dates/coverage and sends/prints exactly the displayed snapshot',async()=>{
    const calls=[],printed=[];let completeMail;let seq=0;
    const api=async(path,options={})=>{calls.push({path,...options});const url=new URL(path,'https://isolated.invalid');

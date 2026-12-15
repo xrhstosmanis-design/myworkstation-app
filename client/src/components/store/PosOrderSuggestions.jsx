@@ -42,17 +42,24 @@ export default function PosOrderSuggestions({api,store,operator,open,onOpen,onCl
  const dirty=Boolean(request)&&JSON.stringify(filters)!==JSON.stringify(request);
  useEffect(()=>{if(!open&&!backoffice){setFilters(defaults());setRequest(null)}},[open,backoffice]);
  useEffect(()=>{const id=++generation.current;let live=true;const initial=defaults();restored.current=null;setRestoredAt('');setHistory(null);setAllowed(false);setData(null);setError('');setQ('');setFilters(initial);setRequest(backoffice?initial:null);setSuppliers([]);setRecipients('');setEmailOpen(false);setMessage('');setAttempted('');setSending(false);sendingRef.current=false;
-  let denied=false;
-  const check=()=>api(`/api/pos-order-suggestions/stores/${encodeURIComponent(store.id)}/permission`).then(r=>{
-   if(!live||generation.current!==id)return;
-   if(r.storeId!==store.id||r.allowed!==true)throw Error('Δεν επιβεβαιώθηκε το δικαίωμα.');
-   denied=false;
-   setAllowed(true);
-  }).catch(error=>{
-   if(!live||generation.current!==id)return;
-   denied=!backoffice&&error?.status===403;
-   setAllowed(false);setData(null);if(!backoffice)closeRef.current();
-  });
+  let denied=false,requested=0,applied=0;
+  // Focus, visibility and interval checks may overlap; never let an older
+  // response overwrite a newer completed permission check.
+  const check=()=>{
+   const requestId=++requested;
+   return api(`/api/pos-order-suggestions/stores/${encodeURIComponent(store.id)}/permission`).then(r=>{
+    if(!live||generation.current!==id||requestId<applied)return;
+    if(r.storeId!==store.id||r.allowed!==true)throw Error('Δεν επιβεβαιώθηκε το δικαίωμα.');
+    applied=requestId;
+    denied=false;
+    setAllowed(true);
+   }).catch(error=>{
+    if(!live||generation.current!==id||requestId<applied)return;
+    applied=requestId;
+    denied=!backoffice&&error?.status===403;
+    setAllowed(false);setData(null);if(!backoffice)closeRef.current();
+   });
+  };
   // Keep checking granted access for revocation, even in a hidden tab.
   const poll=()=>{if(!denied||document.visibilityState!=='hidden')check()};
   const resume=()=>{if(denied&&document.visibilityState==='visible')check()};
