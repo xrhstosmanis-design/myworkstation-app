@@ -1,3 +1,7 @@
+## 15/12/2026 — FTEXT-INTERNAL-RETURN · source / AWAITING CI AND LAB
+
+Claim #4741. Central internal return for eligible Ftext POS receipts, matching the original terminal and open shift. Source branch `feat/ftext-internal-return`. See `CHECKPOINTS/CHANGES/2026-12-15-ftext-internal-return.md`.
+
 ## 15/12/2026 — CHATGPT-MWS-REAL-01 · resource-scope correction implemented / AWAITING full CI+hosted acceptance · ASSIGNED /root
 
 Candidate feat/chatgpt-resource-scope-20261215 uses only mws:read for authorization, token scopes, protected metadata and challenges; refresh_token remains supported after explicit renewable consent and original native expiry. Synthetic Node20/PG16 suite21PASS/0FAIL/0SKIP, including real HTTP form + official SDK exchange/refresh/revoke and rejection of prototype-token upgrade. Broad connector92PASS/0FAIL/2nativeSKIP. No schema/key/role/business-data/start/backup change. Claim #4729 merged before source edits. Full module OPEN; hosted acceptance pending. Checkpoint: CHECKPOINTS/CHANGES/2026-12-15-chatgpt-resource-scope-correction.md. Private acceptance records remain outside Git.

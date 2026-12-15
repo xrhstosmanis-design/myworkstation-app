@@ -62,7 +62,7 @@ function normalizeSale(row){
   const productSummary=lines.length?lines.map(line=>`${Math.abs(Number(line.quantity||0))}× ${line.description}`).join(" · "):"Χωρίς προϊόντα";
   const movementType=row.source==="POS_REVERSAL"?(row.reversalKind==="CANCEL"?"CANCEL":"RETURN"):row.source==="EXCHANGE"?"EXCHANGE":row.source==="WASTE"?"WASTE":"SALE";
   const audience=row.audience||"NORMAL", audienceText=audienceLabel(audience), paymentSummaryWithAudience=`${audienceText} · ${paymentSummary}`;
-  return {...row,total:money(row.total),subtotal:money(row.subtotal),discount:money(row.discount),payments,lines,paymentSummary:row.transactionMode==="INTERNAL_RETURN_PENDING_RBS"?`${paymentSummaryWithAudience} · Εκκρεμεί φορολογική επιστροφή RBS`:paymentSummaryWithAudience,paymentMethod:`${productSummary} · ${paymentSummaryWithAudience}`,productSummary,audience,audienceLabel:audienceText,movementType};
+  return {...row,total:money(row.total),subtotal:money(row.subtotal),discount:money(row.discount),payments,lines,paymentSummary:row.transactionMode==="INTERNAL_RETURN_PENDING_RBS"?`${paymentSummaryWithAudience} · Εκκρεμεί φορολογική επιστροφή RBS`:row.transactionMode==="INTERNAL_RETURN_FTEXT"?`${paymentSummaryWithAudience} · Εσωτερική επιστροφή Ftext`:paymentSummaryWithAudience,paymentMethod:`${productSummary} · ${paymentSummaryWithAudience}`,productSummary,audience,audienceLabel:audienceText,movementType};
 }
 
 router.get("/stores/:storeId/online-product-options",async(req,res,next)=>{
@@ -138,7 +138,7 @@ router.get("/stores/:storeId/sales/recent",async(req,res,next)=>{
       SELECT s."id",s."operatorEmployeeId",s."receiptNumber",s."total",s."subtotal",s."discount",s."audience",s."occurredAt",s."createdAt",
              s."transactionMode",s."delayedReason",s."reversalState",s."reversalKind",s."originalSaleId",s."fiscalStatus",s."source",to_jsonb(s)->>'operationChannel' AS "operationChannel",c."name" AS "customerName",
 
-             EXISTS(SELECT 1 FROM "Sale" rs WHERE rs."originalSaleId"=s."id" AND rs."companyId"=s."companyId" AND rs."storeId"=s."storeId" AND rs."transactionMode"='INTERNAL_RETURN_PENDING_RBS') AS "internalReturnPending",
+             EXISTS(SELECT 1 FROM "Sale" rs WHERE rs."originalSaleId"=s."id" AND rs."companyId"=s."companyId" AND rs."storeId"=s."storeId" AND rs."transactionMode" IN ('INTERNAL_RETURN_PENDING_RBS','INTERNAL_RETURN_FTEXT')) AS "internalReturnPending",
              COALESCE((SELECT st."sessionId" FROM "StoreTransaction" st WHERE st."companyId"=s."companyId" AND st."storeId"=s."storeId" AND COALESCE(st."description",'') LIKE ('%'||s."id"||'%') ORDER BY st."occurredAt" ASC LIMIT 1),(SELECT a."details"->>'sessionId' FROM "StoreOperatorAudit" a JOIN "CashShiftSession" sh ON sh."id"=a."details"->>'sessionId' AND sh."companyId"=s."companyId" AND sh."storeId"=s."storeId" WHERE s."source"='ONLINE_POS' AND a."companyId"=s."companyId" AND a."storeId"=s."storeId" AND a."eventType"='POS_SALE_COMPLETED' AND a."details"->>'saleId'=s."id" ORDER BY a."createdAt",a."id" LIMIT 1)) AS "sessionId",
              COALESCE((SELECT st."actorName" FROM "StoreTransaction" st WHERE st."companyId"=s."companyId" AND st."storeId"=s."storeId" AND COALESCE(st."description",'') LIKE ('%'||s."id"||'%') ORDER BY st."occurredAt" ASC LIMIT 1),'Πωλητής') AS "actorName",
              COALESCE((SELECT json_agg(st."id" ORDER BY st."id") FROM "StoreTransaction" st WHERE st."companyId"=s."companyId" AND st."storeId"=s."storeId" AND st."type" IN ('SALE_CASH','SALE_CARD','SALE_IRIS') AND EXISTS (
@@ -168,6 +168,14 @@ router.get("/stores/:storeId/sales/recent",async(req,res,next)=>{
       const exists=await prisma.$queryRaw`SELECT to_regclass('"RbsCapDriverV1Request"') IS NOT NULL AS "exists"`;
       if(exists[0]?.exists){const requests=await prisma.$queryRaw`SELECT "saleId" FROM "RbsCapDriverV1Request" WHERE "companyId"=${req.user.companyId} AND "storeId"=${store.id} AND "status"='SALE_COMMITTED' AND "saleId"=ANY(${issuedIds}::text[])`;internalIds=new Set(requests.map(row=>row.saleId));}
     }
+    const ftextInternalIds=new Set();
+    if(issuedIds.length&&req.user.staffAccess!==true){
+      const [table]=await prisma.$queryRaw`SELECT to_regclass('"FtextCashRequest"') IS NOT NULL AS "exists"`;
+      if(table?.exists){
+        const requests=await prisma.$queryRaw`SELECT "saleId" FROM "FtextCashRequest" WHERE "companyId"=${req.user.companyId} AND "storeId"=${store.id} AND "status"='SALE_COMMITTED' AND "saleId"=ANY(${issuedIds}::text[])`;
+        for(const request of requests)if(!internalIds.has(request.saleId))ftextInternalIds.add(request.saleId);
+      }
+    }
     if(req.user.staffAccess===true)await requireStaffGrant(prisma,req.user,store.id,'sales.read');
     const includeEftpos=shiftView&&req.query?.includeEftpos==="1";
     const eftposAttempts=includeEftpos ? await readUnsuccessfulEftposAttempts(prisma,{
@@ -175,7 +183,7 @@ router.get("/stores/:storeId/sales/recent",async(req,res,next)=>{
       operatorId:ownShift ? (req.user.operatorId||req.user.id) : null,
       activeShift:true,limit:50,
     }) : [];
-    res.json({store,rows:rows.map(row=>normalizeSale({...row,canInternalReturn:req.user.staffAccess!==true&&internalIds.has(row.id)})),...(includeEftpos?{eftposAttempts}:{})});
+    res.json({store,rows:rows.map(row=>normalizeSale({...row,canInternalReturn:req.user.staffAccess!==true&&(internalIds.has(row.id)||ftextInternalIds.has(row.id)),internalReturnProvider:ftextInternalIds.has(row.id)?'FTEXT':undefined})),...(includeEftpos?{eftposAttempts}:{})});
   }catch(error){next(error)}
 });
 

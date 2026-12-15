@@ -48,6 +48,27 @@ test('native isolated PostgreSQL internal return is atomic, original fiscal rece
   const snapshot=async()=>({sales:await db.$queryRaw`SELECT * FROM "Sale" ORDER BY "id"`,lines:await db.$queryRaw`SELECT * FROM "SaleLine" ORDER BY "id"`,payments:await db.$queryRaw`SELECT * FROM "Payment" ORDER BY "id"`,ledger:await db.$queryRaw`SELECT * FROM "StoreTransaction" ORDER BY "id"`,stock:await db.$queryRaw`SELECT * FROM "StoreProduct" ORDER BY "storeId"`,rbs:await db.$queryRaw`SELECT * FROM "RbsCapDriverV1Request"`,audit:await db.$queryRaw`SELECT * FROM "PosSaleActionAudit"`,operator:await db.$queryRaw`SELECT * FROM "StoreOperatorAudit"`});
   await reset();const before=await snapshot(),result=await recordInternalReturn(db,scope,body()),after=await snapshot();assert.equal(result.total,-1);assert.equal(result.transactionMode,'INTERNAL_RETURN_PENDING_RBS');assert.deepEqual(after.sales.find(s=>s.id==='sale'),before.sales[0]);assert.deepEqual(after.rbs,before.rbs);assert.equal(after.sales.length,2);assert.equal(after.payments.length,2);assert.equal(Number(after.stock.find(s=>s.storeId==='store').currentStock),11);assert.equal(Number(after.stock.find(s=>s.storeId==='control-store').currentStock),55);assert.deepEqual(after.ledger.find(s=>s.id==='control-ledger'),before.ledger.find(s=>s.id==='control-ledger'));assert.equal(after.audit.length,1);assert.equal(after.operator.length,1);assert.equal(after.audit[0].reason,'Λάθος χειριστή');assert.equal(after.audit[0].details.originalReceiptNumber,'REAL-ORIGINAL');assert.match(after.ledger.find(s=>s.amount.toString()==='-1').description,/Εκκρεμεί φορολογική επιστροφή RBS/);
   await assert.rejects(recordInternalReturn(db,scope,body()),e=>e.status===409);assert.deepEqual(await snapshot(),after);
+  await reset();
+  await db.$executeRawUnsafe('DELETE FROM "RbsCapDriverV1Request"');
+  await db.$executeRawUnsafe('CREATE TABLE "FtextCashRequest"("id" text,"companyId" text,"storeId" text,"saleId" text,"status" text,"terminalPos" text,"sessionId" text)');
+  await db.$executeRaw`INSERT INTO "FtextCashRequest" VALUES('ftext','company','store','sale','SALE_COMMITTED','MAIN','control')`;
+  await assert.rejects(recordInternalReturn(db,scope,body()),e=>e.status===409);
+  await db.$executeRaw`UPDATE "FtextCashRequest" SET "sessionId"='shift'`;
+  await db.$executeRaw`UPDATE "Sale" SET "total"=16.50,"subtotal"=16.50`;
+  await db.$executeRaw`UPDATE "Payment" SET "amount"=16.50`;
+  await db.$executeRaw`UPDATE "SaleLine" SET "productId"=NULL,"quantity"=1,"unitPrice"=16,"lineTotal"=16`;
+  await db.$executeRaw`INSERT INTO "SaleLine"("id","saleId","description","quantity","unitPrice","discount","vatRate","lineTotal") VALUES('fee','sale','Service',1,0.50,0,24,0.50)`;
+  await db.$executeRaw`UPDATE "StoreTransaction" SET "amount"=16.50 WHERE "id"='original-ledger'`;
+  const ftextBody=body({items:[{lineId:'line',quantity:1},{lineId:'fee',quantity:1}]});
+  const ftextReturn=await recordInternalReturn(db,scope,ftextBody);
+  assert.equal(ftextReturn.total,-16.50);
+  assert.equal(ftextReturn.transactionMode,'INTERNAL_RETURN_FTEXT');
+  const ftextSnapshot=await snapshot();
+  assert.equal(ftextSnapshot.audit[0].details.ftextRequestId,'ftext');
+  assert.equal(ftextSnapshot.ledger.filter(row=>row.sessionId==='shift').reduce((total,row)=>total+Number(row.amount),0),0);
+  assert.equal((await db.$queryRaw`SELECT "status" FROM "FtextCashRequest"`)[0].status,'SALE_COMMITTED');
+  await assert.rejects(recordInternalReturn(db,scope,ftextBody),e=>e.status===409);
+  await db.$executeRawUnsafe('DROP TABLE "FtextCashRequest"');
   await reset();const race=await Promise.allSettled([recordInternalReturn(db,scope,body()),recordInternalReturn(db,scope,body())]);assert.equal(race.filter(r=>r.status==='fulfilled').length,1);assert.equal((await snapshot()).audit.length,1);
   await reset();const rollback=await snapshot();await db.$executeRawUnsafe(`ALTER TABLE "StoreOperatorAudit" ADD CONSTRAINT "reject_internal" CHECK("eventType"<>'POS_INTERNAL_RETURN_PENDING_RBS')`);await assert.rejects(recordInternalReturn(db,scope,body()));assert.deepEqual(await snapshot(),rollback);await db.$executeRawUnsafe('ALTER TABLE "StoreOperatorAudit" DROP CONSTRAINT "reject_internal"');
   for(const badScope of [{...scope,companyId:'foreign'},{...scope,storeId:'foreign'},{...scope,terminalPos:'CONTROL'},{...scope,user:{...user,permissions:[]}}]){await reset();const before=await snapshot();await assert.rejects(recordInternalReturn(db,badScope,body()));assert.deepEqual(await snapshot(),before);}
