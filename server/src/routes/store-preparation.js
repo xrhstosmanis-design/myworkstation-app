@@ -8,10 +8,21 @@ import {resolveModifierInventoryPrices,validatePreparationInventoryPrices} from 
 const router=Router();
 const money=v=>Number(v||0);
 let preparationBatchReady=false;
+let preparationBatchPending=null;
 function assertStore(req,storeId){if(req.user?.tokenType==="STORE_OPERATOR"&&req.user.storeId!==storeId){const e=new Error("Η πρόσβαση ισχύει μόνο για το δικό σου κατάστημα.");e.status=403;throw e}}
 async function storeFor(req,id){const store=await prisma.store.findFirst({where:{id,companyId:req.user.companyId,active:true},select:{id:true,companyId:true}});if(!store){const e=new Error("Δεν βρέθηκε ενεργό κατάστημα.");e.status=404;throw e}return store}
 export async function ensurePreparationBatchTable(){
  if(preparationBatchReady)return;
+ // Concurrent requests from the preparation and table-order routes must share
+ // one cold start. A failed initialization must never poison the next request.
+ if(!preparationBatchPending){
+   preparationBatchPending=initializePreparationBatchTable().finally(()=>{
+     preparationBatchPending=null;
+   });
+ }
+ return preparationBatchPending;
+}
+async function initializePreparationBatchTable(){
  await prisma.$executeRawUnsafe(`CREATE TABLE IF NOT EXISTS "StorePreparationBatch" ("id" TEXT PRIMARY KEY,"companyId" TEXT NOT NULL,"storeId" TEXT NOT NULL,"operatorId" TEXT,"operatorName" TEXT,"productionStation" TEXT NOT NULL DEFAULT 'ΠΑΡΑΓΩΓΗ',"priority" TEXT NOT NULL DEFAULT 'NORMAL',"note" TEXT,"itemsJson" JSONB NOT NULL DEFAULT '[]'::jsonb,"status" TEXT NOT NULL DEFAULT 'SENT',"saleId" TEXT,"consumedAt" TIMESTAMPTZ,"createdAt" TIMESTAMPTZ NOT NULL DEFAULT NOW())`);
  // ADD COLUMN IF NOT EXISTS still requests an exclusive lock before checking.
  await prisma.$executeRawUnsafe(`

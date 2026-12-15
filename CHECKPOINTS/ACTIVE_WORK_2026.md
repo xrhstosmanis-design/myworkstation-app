@@ -70,6 +70,8 @@ Full module remains OPEN with /root: Owner/partner acceptance, post60s native fi
 
 ## 14/12/2026 - No. 1 preparation audit trigger lock - ASSIGNED /root - fix/preparation-audit-lock-20261214
 
+15/12 13:33 Athens · #4678 · ASSIGNED /root · cold table-order requests hit 42710. Single-flight initialization and isolated CI regressions for the old interleaving, paired readers and failure recovery. LAB acceptance pending. See CHECKPOINTS/CHANGES/2026-12-15-preparation-cold-start.md.
+
 11:10 Athens. #4678 covers audit and stock triggers and four preparation columns in the same initializer. Synthetic PostgreSQL 18.7 concurrent reads across 179 tables PASS. New CI, hosted LAB and store acceptance pending. Independent of backup worker guard. See CHECKPOINTS/CHANGES/2026-12-14-preparation-audit-lock.md.
 
 ## 14/12/2026 — CHATGPT-MWS-REAL-01 · source #4681 MERGED / guarded release and real consent PENDING · ASSIGNED /root

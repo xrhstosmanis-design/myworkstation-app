@@ -40,7 +40,24 @@ test('preparation bootstrap keeps installed triggers and columns usable during c
       await tx.$executeRawUnsafe('CREATE TABLE "StoreOperatorAudit" (id text, "eventType" text, details jsonb)');
     });
     await bootstrap();
+    // Reproduce the original two-request interleaving as separately committed
+    // statements, with no timing assumptions. The second CREATE must fail.
+    const drop = 'DROP TRIGGER IF EXISTS "mws_consume_preparation_stock_after_pos_sale" ON "StoreOperatorAudit"';
+    const create = 'CREATE TRIGGER "mws_consume_preparation_stock_after_pos_sale" AFTER INSERT ON "StoreOperatorAudit" FOR EACH ROW EXECUTE FUNCTION mws_consume_preparation_stock_from_pos_audit()';
+    const statement = sql => run(tx => tx.$executeRawUnsafe(sql));
+    await statement(drop);
+    await statement(drop);
+    await statement(create);
+    await assert.rejects(statement(create), e => e.meta?.code === '42710');
+
     const [original] = await trigger();
+    const guard = commands.find(sql => sql.includes('DO $audit_trigger$'));
+    assert.ok(guard);
+    await run(async reader => {
+      await reader.$queryRawUnsafe('SELECT id FROM "StoreOperatorAudit"');
+      await Promise.all([statement(guard), statement(guard)]);
+      assert.deepEqual(await trigger(), [original]);
+    });
     const [stock] = await stockTrigger();
     assert.equal(stock.kind, 5);
     assert.equal(stock.enabled, 'O');
@@ -77,5 +94,32 @@ test('preparation bootstrap keeps installed triggers and columns usable during c
   } finally {
     try { await db.$executeRawUnsafe('DROP SCHEMA IF EXISTS "' + schema + '" CASCADE'); }
     finally { await db.$disconnect(); }
+  }
+});
+
+test('table orders and preparation share a cold start, propagate failure and retry once', async () => {
+  const {prisma} = await import('../src/prisma.js');
+  const {ensurePreparationBatchTable} = await import('../src/routes/store-preparation.js');
+  const original = prisma.$executeRawUnsafe;
+  const calls = [];
+  const failure = new Error('synthetic initialization failure');
+  try {
+    prisma.$executeRawUnsafe = async sql => {
+      calls.push(sql);
+      if (calls.length === 1) throw failure;
+      return 0;
+    };
+    const pair = () => [ensurePreparationBatchTable(), ensurePreparationBatchTable()];
+    const failed = await Promise.allSettled(pair());
+    assert.deepEqual(failed, [{status:'rejected',reason:failure},{status:'rejected',reason:failure}]);
+    assert.equal(calls.length, 1);
+    await Promise.all(pair());
+    assert.equal(calls.filter(sql => sql.includes('DO $audit_trigger$')).length, 1);
+    assert.equal(calls.filter(sql => sql.includes('DO $stock_trigger$')).length, 1);
+    const count = calls.length;
+    await ensurePreparationBatchTable();
+    assert.equal(calls.length, count);
+  } finally {
+    prisma.$executeRawUnsafe = original;
   }
 });
