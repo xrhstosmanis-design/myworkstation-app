@@ -173,3 +173,61 @@ test('manual POS retry needs consent, ignores automatic reads and consumes only 
  assert.equal((await reader.retry(scope,owner,photo)).status,'REQUIRES_REVIEW');
  assert.equal(f.calls,1);
 });
+
+function scopedFixture({count=1200,disabled=false,decline=false}={}){
+  const events=[],model='gpt-5.6-sol';
+  const env={OPENAI_API_KEY:'synthetic',AI_OWNER_WALLET_ENABLED:'true',CASH_PAPER_SOL_STORE_IDS:'*, s ',
+    AI_OWNER_WALLET_INVOICE_TARIFFS:JSON.stringify([{model,inputMicrosPerMillion:5000000,
+      cachedInputMicrosPerMillion:1000000,outputMicrosPerMillion:25000000,contextTokens:200000,maxOutputTokens:8192}])};
+  const wallet={enabledFor:async()=>!disabled,reserve:async args=>{
+    events.push('reserve');assert.equal(args.amountMicros,108400n);assert.equal(args.maxReservationMicros,477085n);
+    assert.equal(args.feature,'CASH_PAPER_READING');return decline?null:{id:'hold'};
+  },settle:async(_company,id,data)=>{assert.equal(id,'hold');assert.equal(data.amountMicros,8500n);events.push('settle');},
+  review:async()=>events.push('review')};
+  let counted;
+  const provider=createCashPaperProvider({env,repository:wallet,transport:async(url,options)=>{
+    const body=JSON.parse(options.body);assert.equal(body.model,model);
+    if(url.endsWith('/input_tokens')){
+      events.push('count');counted=body;
+      return {ok:true,json:async()=>({object:'response.input_tokens',input_tokens:count})};
+    }
+    events.push('generate');
+    for(const key of Object.keys(counted))assert.deepEqual(body[key],counted[key]);
+    return {ok:true,json:async()=>({id:'r',model,output_text:JSON.stringify(raw),usage:{input_tokens:1200,output_tokens:100}})};
+  }});
+  provider.prepare=async()=>[{type:'input_image',image_url:'data:image/jpeg;base64,QQ==',detail:'high'}];
+  const {repository}=fixture(),claim=repository.claim;
+  repository.claim=async(...args)=>{events.push('claim');return claim(...args);};
+  const req={...request,messageId:'pos-cash-paper:test'};
+  return {provider,env,events,req,repository,reader:createCashPaperReader({provider,repository})};
+}
+test('exact POS scope, immutable preflight, one metered generation and no replay',async()=>{
+  const {provider,reader,events,req,env}=scopedFixture();
+  assert.equal(provider.retryModel(scope,req.messageId),'gpt-5.6-sol');
+  assert.equal(provider.retryModel({...scope,storeId:'ss'},req.messageId),null);
+  assert.equal(provider.retryModel(scope,'mail'),null);
+  assert.equal((await reader.read(scope,actor,req)).status,'EXTRACTED_UNVERIFIED');
+  assert.equal((await reader.read(scope,actor,req)).reused,true);
+  assert.deepEqual(events,['count','claim','reserve','generate','settle']);
+  delete env.AI_OWNER_WALLET_INVOICE_TARIFFS;
+  assert.equal(provider.retryModel(scope,req.messageId),null);
+});
+test('failed count, excessive hold or inactive wallet stop before intent',async()=>{
+  for(const options of [{count:null},{count:0},{count:90000},{disabled:true}]){
+    const {reader,events,req}=scopedFixture(options);
+    await assert.rejects(reader.read(scope,actor,req));
+    assert.deepEqual(events,options.disabled?[]:['count']);
+  }
+});
+test('wallet disabled under lock cannot generate an unmetered reading',async()=>{
+  const {reader,events,req}=scopedFixture({decline:true});
+  assert.equal((await reader.read(scope,actor,req)).status,'REQUIRES_REVIEW');
+  assert.deepEqual(events,['count','claim','reserve']);
+});
+test('ineligible retry never submits an image to the count endpoint',async()=>{
+  const {reader,events,req,repository}=scopedFixture();
+  repository.get=async()=>({reason:'READING_UNCERTAIN'});
+  repository.retryInfo=async()=>({status:'REVIEW_PENDING'});
+  await assert.rejects(reader.retry(scope,{...actor,role:'OWNER'},{...req,confirmCharge:true}),/RETRY_UNAVAILABLE/);
+  assert.deepEqual(events,[]);
+});
