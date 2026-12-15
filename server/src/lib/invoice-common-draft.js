@@ -146,7 +146,11 @@ export function canReviewAdditionalCreditSeries(row,original,extra){
 }
 export async function ensureInvoiceCommonDraftSchema(db){
  if(!schemas.has(db))schemas.set(db,(async()=>{
-  await db.$executeRawUnsafe(`ALTER TABLE IF EXISTS "PurchaseOrder" ADD COLUMN IF NOT EXISTS "reopenVersion" INTEGER NOT NULL DEFAULT 0`);
+  const [installed]=await db.$queryRaw`
+    SELECT EXISTS (SELECT 1 FROM pg_catalog.pg_attribute
+      WHERE attrelid=pg_catalog.to_regclass('"PurchaseOrder"')
+        AND attname='reopenVersion' AND attnum>0 AND NOT attisdropped) AS present`;
+  if(installed?.present!==true)await db.$executeRawUnsafe(`ALTER TABLE IF EXISTS "PurchaseOrder" ADD COLUMN IF NOT EXISTS "reopenVersion" INTEGER NOT NULL DEFAULT 0`);
   await db.$executeRawUnsafe(`CREATE TABLE IF NOT EXISTS "InvoiceDraftAlias" (
    "aliasOrderId" TEXT PRIMARY KEY,"aliasDocumentId" TEXT NOT NULL UNIQUE,
    "companyId" TEXT NOT NULL,"storeId" TEXT NOT NULL,"canonicalOrderId" TEXT NOT NULL,"canonicalDocumentId" TEXT NOT NULL,

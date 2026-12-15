@@ -96,9 +96,13 @@ export function createInvoiceStockExclusionEmailScheduler({db,work,send}){
     inflight=true;
     try{
       if(!schemaReady){
-        const [schema]=await db.$queryRaw`SELECT to_regclass('"InvoiceStockExclusionEmail"') IS NOT NULL AS "ready"`;
+        const [schema]=await db.$queryRaw`SELECT
+          pg_catalog.to_regclass('"InvoiceStockExclusionEmail"') IS NOT NULL AS "ready",
+          (SELECT count(*)=2 FROM pg_catalog.pg_attribute
+           WHERE attrelid=pg_catalog.to_regclass('"InvoiceStockExclusionEmail"')
+             AND attnum>0 AND NOT attisdropped AND attname IN ('messageId','lastFailure')) AS installed`;
         if(!schema?.ready)return;
-        await db.$executeRaw`ALTER TABLE "InvoiceStockExclusionEmail"
+        if(schema.installed!==true)await db.$executeRaw`ALTER TABLE "InvoiceStockExclusionEmail"
           ADD COLUMN IF NOT EXISTS "messageId" TEXT,
           ADD COLUMN IF NOT EXISTS "lastFailure" TEXT`;
         schemaReady=true;

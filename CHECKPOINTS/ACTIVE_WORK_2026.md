@@ -1,6 +1,6 @@
 ## 15/12/2026 12:06 EET — Backup No 1 · ASSIGNED - /root · codex/backup-invoice-schema-readers-20261215
 
-Independent invoice schema lock follow-up from the 11:33 LAB handoff. Scope limited to skipping installed PurchaseOrder.reopenVersion and InvoiceStockExclusionEmail.messageId/lastFailure ALTERs. No change to dispatch, checkout, posting or backup jobs. Separate from #4694, #4714 and #4722. Checkpoint CHECKPOINTS/CHANGES/2026-12-15-invoice-schema-readers.md. Pending review and verification.
+Independent invoice schema lock follow-up from the 11:33 LAB handoff. Scope limited to skipping installed PurchaseOrder.reopenVersion and InvoiceStockExclusionEmail.messageId/lastFailure ALTERs. No change to dispatch, checkout, posting or backup jobs. Separate from #4694, #4714 and #4722. Checkpoint CHECKPOINTS/CHANGES/2026-12-15-invoice-schema-readers.md. Local PG17.12 and PG18.7 PASS for the two invoice guards with concurrent readers, empty queue and partial schemas. Production, combined hosted LAB and private restore NOT TESTED. Await CI and review. Use invoice-only.patch once alongside #4694 and #4714, never apply the older overlapping patch as well.
 
 ## 14/12/2026 — CHATGPT-MWS-REAL-01 · READ-ONLY runtime ACTIVATED / fresh client renewal acceptance OPEN · ASSIGNED /root
 
