@@ -1,3 +1,4 @@
+import {assertNetlinkPrepaymentProof,CASH_PROOF_MAX_AGE_MS} from './prepayment-proof.js';
 import {assertNetlinkProductAvailable} from '../../../../shared/netlink-fixed-card.mjs';
 import {assertNetlinkProviderRequestId,nextNetlinkProviderRequestId} from './provider-request-id.js';
 import {decodePaidIntent as openIntent} from './paid-intent-codec.js';
@@ -53,7 +54,9 @@ export function createNetlinkPaidStore({db,provider,clock=()=>new Date(),evidenc
   },
   async cashReceived(scope,checkoutId,{requestIds,actorId,amount}){
    if(!actorId||!requestIds?.length||moneyCents(amount)<=0)fail('NETLINK_CASH_NOT_RECEIVED','Επιβεβαίωσε το συνολικό ποσό που εισπράχθηκε.');
-   return db.$transaction(async tx=>{for(const id of requestIds){const row=await load(scope,id,tx);if(!row||row.checkoutId!==checkoutId||row.status!=='READY_FOR_PAYMENT')fail('NETLINK_INTENT_NOT_READY','Η κάρτα δεν συμφωνεί με το καλάθι.');}
+   return db.$transaction(async tx=>{const rows=[];for(const id of requestIds){const row=await load(scope,id,tx);if(!row||row.checkoutId!==checkoutId||row.status!=='READY_FOR_PAYMENT')fail('NETLINK_INTENT_NOT_READY','Η κάρτα δεν συμφωνεί με το καλάθι.');rows.push(row);}
+    if(rows.every(row=>row.cashReceivedAt&&row.cashReceivedBy===actorId&&moneyCents(row.cashReceivedTotal)===moneyCents(amount)))return {cashReceived:true};
+    await assertNetlinkPrepaymentProof(tx,scope,{checkoutId,requestIds,actorId},{maxAgeMs:CASH_PROOF_MAX_AGE_MS});
     const n=await tx.$executeRaw`UPDATE "NetlinkTransaction" SET "cashReceivedAt"=NOW(),"cashReceivedBy"=${actorId},"cashReceivedTotal"=${amount},"updatedAt"=NOW() WHERE "companyId"=${scope.companyId} AND "storeId"=${scope.storeId} AND "checkoutId"=${checkoutId} AND "requestId"=ANY(${requestIds}::text[]) AND "status"='READY_FOR_PAYMENT'`;
     if(Number(n)!==requestIds.length)fail('NETLINK_INTENT_NOT_READY','Το καλάθι άλλαξε πριν από την επιβεβαίωση.');return {cashReceived:true};
    });
