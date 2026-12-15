@@ -2,6 +2,10 @@
 
 Branch `codex/purchase-line-markup-limit-20261215` from 23092641. Scope is native range validation for markup on new, edit and inline purchase lines. Three PATCH validation errors exceeded 10,000% at 07:39 Athens. The input source and store are unknown. No related open PR identified. Server caps and pricing stay unchanged. Local 8/8 and synthetic form checks with temporary PostgreSQL 17/18 tables passed. CI, hosted LAB and store verification pending. No production changes.
 
+## 15/12/2026 — STORE-CHAT-PHOTO-QR · ASSIGNED /root
+
+Owner /root, source branch `feat/store-chat-photo-qr`. Scope: add «Φωτογραφία με QR» in the web Store Chat attachment menu, send from the phone to the originating store and category, and verify in LAB only. Keep the existing file picker. Source PR and LAB results pending.
+ 
 ## 14/12/2026 — CHATGPT-MWS-REAL-01 · commercial READ-ONLY module completion / scope amendment · ASSIGNED /root
 
 User explicitly clarified that the prior connection was a trial in this personal ChatGPT, while the actual customer will use their OWN ChatGPT and native MyWorkStation account. Final connector scope is READ-ONLY FOR EVERY ROLE, including Super Admin: reports/checks/native Excel/PDF, no business linking/merge/approval/delete/payment/stock/fiscal or native upload writes. The earlier proposed Super Admin write expansion is CANCELLED by the user's latest direction; normal administrative work in other authorized Work pages is separate. Commercial target remains300EUR one-off without a module monthly fee; do not activate charges or promise plan availability before actual customer acceptance. Customer ChatGPT subscription currently unknown; the final separate-account test remains blocked on that information/access, not an excuse to stop independent source work.

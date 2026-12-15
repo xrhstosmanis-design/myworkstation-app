@@ -9,14 +9,17 @@ const exact = (body, keys) => body && typeof body === 'object' && !Array.isArray
 const accessPattern = /^mws_real_[A-Za-z0-9_-]{43}$/;
 const refreshPattern = /^mws_refresh_[A-Za-z0-9_-]{43}$/;
 const MONTH = 30 * 86400000;
-const SCOPES = [WORKSTATION_SCOPE, 'offline_access'];
+// Renewal is an OAuth grant, not an additional protected-resource permission.
+// The predefined read-only client uses this scope and explicitly approves the
+// renewable/native-session-bound lifetime on the existing consent page.
+const SCOPES = [WORKSTATION_SCOPE];
 const SCOPE = SCOPES.join(' ');
 
 // Explicit default-OFF runtime selection requires dedicated crypto and the
 // supported external restore control. No schema provisioning occurs here.
 export function createDurableWorkstationOAuth({config, authority, repository, seal, open, now = Date.now}) {
   if (typeof seal !== 'function' || typeof open !== 'function' || !repository) throw Error('Encrypted delegation storage required');
-  const pending = createWorkstationOAuth({config, authority, now, offlineAccess: true});
+  const pending = createWorkstationOAuth({config, authority, now});
   let nextCleanup = 0;
   const binding = JSON.stringify([config.issuer, config.clientId, config.redirectUri, config.resource, SCOPE]);
   const request = async (input, consume = false) => {
@@ -93,7 +96,9 @@ export function createDurableWorkstationOAuth({config, authority, repository, se
     },
     async exchange(body) {
       if (body?.grant_type === 'refresh_token') {
-        if (!exact(body, ['grant_type', 'client_id', 'resource', 'refresh_token']) || body.client_id !== config.clientId ||
+        const keys = ['grant_type', 'client_id', 'resource', 'refresh_token'];
+        if (Object.hasOwn(body, 'scope')) keys.push('scope');
+        if (!exact(body, keys) || (Object.hasOwn(body, 'scope') && body.scope !== SCOPE) || body.client_id !== config.clientId ||
             body.resource !== config.resource || !refreshPattern.test(body.refresh_token)) deny('invalid_grant', 400);
         const tokenHash = hash(body.refresh_token), row = await repository.lookup(tokenHash, binding);
         if (!row || row.kind !== 'REFRESH') deny('invalid_grant', 400);
