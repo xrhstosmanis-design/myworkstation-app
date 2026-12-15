@@ -4,6 +4,8 @@
 const hotColumnStatement=/^ALTER TABLE "(Product|ProductBarcode|PurchaseDocument|StoreTransaction)" ADD COLUMN IF NOT EXISTS "([A-Za-z_][A-Za-z0-9_]*)" (?:TEXT|BOOLEAN|INTEGER|(?:DECIMAL|NUMERIC)\(\d+,\d+\)|TIMESTAMPTZ)(?: NOT NULL)?(?: DEFAULT (?:false|true|0|NOW\(\)))?;?\s*$/;
 const purchaseOrderColumnStatement = /^ALTER TABLE "(PurchaseOrder|PurchaseOrderLine)" ADD COLUMN IF NOT EXISTS "([A-Za-z_][A-Za-z0-9_]*)" /;
 
+const checkoutColumnStatement = /^ALTER TABLE "(CashShiftSession|BankLedgerEntry|Sale)" ADD COLUMN IF NOT EXISTS "([A-Za-z_][A-Za-z0-9_]*)" /;
+
 // Audited definitions from routes/store-transactions.js. Other ledger DDL
 // keeps its old execution path; this is not a general schema readiness cache.
 const storeTransactionColumns=new Map([
@@ -16,6 +18,16 @@ const storeTransactionColumns=new Map([
 
 const auditedColumnDefinitions = new Map([
   ["StoreTransaction", storeTransactionColumns],
+  ["CashShiftSession", new Map([
+    ["openedByName", "TEXT"],
+    ["closedByName", "TEXT"],
+    ["terminalPos", "TEXT NOT NULL DEFAULT 'MAIN'"]
+  ])],
+  ["BankLedgerEntry", new Map([["proofAmount", "NUMERIC(14,2)"]])],
+  ["Sale", new Map([
+    ["operationChannel", "TEXT NOT NULL DEFAULT 'COUNTER'"],
+    ["audience", "TEXT NOT NULL DEFAULT 'NORMAL'"]
+  ])],
   ["PurchaseOrder", new Map([
     ["reopenVersion", "INTEGER NOT NULL DEFAULT 0"],
     ["awaitingInvoice", "BOOLEAN NOT NULL DEFAULT FALSE"],
@@ -56,10 +68,11 @@ export async function executeHotTableBootstrap(client,statement){
         AND (${type}::text IS NULL OR pg_catalog.format_type(atttypid,atttypmod)=${type}::text)`;
     if (rows[0]?.present === true) return 0;
   }
-  const column=hotColumnStatement.exec(statement) ?? purchaseOrderColumnStatement.exec(statement);
+  const column=hotColumnStatement.exec(statement) ?? purchaseOrderColumnStatement.exec(statement)
+    ?? checkoutColumnStatement.exec(statement);
   const definitions = column && auditedColumnDefinitions.get(column[1]);
-  if(column && (!definitions ||
-    statement===`ALTER TABLE "${column[1]}" ADD COLUMN IF NOT EXISTS "${column[2]}" ${definitions.get(column[2])}`)){
+  if(column && (!definitions || (definitions.has(column[2]) &&
+    statement===`ALTER TABLE "${column[1]}" ADD COLUMN IF NOT EXISTS "${column[2]}" ${definitions.get(column[2])}`))){
     const relation=`"${column[1]}"`;
     // Resolve the same relation/search path as the original unqualified ALTER.
     // Use this client's transaction, not a separate global connection/cache.
