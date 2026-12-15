@@ -2515,3 +2515,7 @@ Draft recording window of 10 seconds before and 20 seconds after a POS event. [C
 ### Jumbo LAB Connector startup repair
 
 Remove duplicate script sections introduced into the playlist parser. [Checkpoint](CHANGES/2026-12-15-jumbo-connector-parse-repair.md).
+
+### Jumbo Audit row actions
+
+Show Jumbo actions on eligible LAB POS 1 rows. [Checkpoint](CHANGES/2026-12-15-jumbo-audit-row-actions.md).
