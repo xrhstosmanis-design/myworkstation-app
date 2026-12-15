@@ -10,11 +10,11 @@ function isolated() {
   } catch { return false; }
 }
 
-test("Platform bootstrap repairs missing columns and leaves readers unblocked on repeat startup", {
+test("Platform schema-only repairs missing columns and repeats all DDL under four concurrent table reads", {
   skip: !isolated(),
 }, async () => {
   const { PrismaClient } = await import("@prisma/client");
-  const { ensurePlatformCompanyColumns, ensurePlatformAccessColumns, ensurePlatformPilotColumns } = await import("../src/platform-bootstrap.js");
+  const { ensurePlatformCompanyColumns, ensurePlatformAccessColumns, ensurePlatformPilotColumns, ensurePlatformSchemaOnly } = await import("../src/platform-schema-only.js");
   const schema = "platform_lock_" + randomUUID().replaceAll("-", "");
   const reader = new PrismaClient();
   const startup = new PrismaClient();
@@ -58,6 +58,10 @@ test("Platform bootstrap repairs missing columns and leaves readers unblocked on
         await tx.$executeRawUnsafe(`UPDATE "Company" SET "plan" = 'CUSTOM', "active" = false`);
         await tx.$executeRawUnsafe('ALTER TABLE "Company" DROP COLUMN "commercialNotes"');
         await ensurePlatformCompanyColumns(tx);
+        // Complete the minimal synthetic fixture for the actual schema-only entry point.
+        await tx.$executeRawUnsafe(`CREATE TYPE "UserRole" AS ENUM ('OWNER', 'SUPER_ADMIN')`);
+        await tx.$executeRawUnsafe('ALTER TABLE "PilotStoreProfile" ADD COLUMN "companyId" TEXT');
+        await ensurePlatformSchemaOnly(tx);
       });
       await run(reader, async tx => {
         const sql = 'SELECT "active", "plan", "commercialNotes" FROM "Company"';
@@ -72,9 +76,17 @@ test("Platform bootstrap repairs missing columns and leaves readers unblocked on
         const values = [{ cashCloseEmailEnabled: false, sessionVersion: 7, totpEnabled: true, tested: true }];
         assert.deepEqual(await tx.$queryRawUnsafe(read), values);
         await run(startup, async other => {
-          await ensurePlatformCompanyColumns(other);
-          await ensurePlatformAccessColumns(other);
-          await ensurePlatformPilotColumns(other);
+          // Run the same schema function used by the persistent LAB candidate.
+          // An unguarded ADD COLUMN on any of the four relations times out here.
+          await ensurePlatformSchemaOnly(other);
+          const exclusive = await other.$queryRaw`
+            SELECT relation::regclass::text AS name
+            FROM pg_catalog.pg_locks
+            WHERE pid = pg_backend_pid() AND mode = 'AccessExclusiveLock'
+              AND relation IN ('"Company"'::regclass, '"Store"'::regclass,
+                               '"User"'::regclass, '"PilotStoreProfile"'::regclass)
+          `;
+          assert.deepEqual(exclusive, []);
         });
         assert.deepEqual(await tx.$queryRawUnsafe(read), values);
         assert.deepEqual(await tx.$queryRawUnsafe(sql), expected);
