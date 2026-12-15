@@ -121,7 +121,60 @@ function Get-JumboBufferSegments {
   foreach($line in (Get-Content -LiteralPath $playlist -ErrorAction SilentlyContinue)){
     if($line -match '^#EXTINF:([0-9.]+),'){
       $duration=[double]::Parse($Matches[1],[Globalization.CultureInfo]::InvariantCulture)
-    }elseif($line -match '^#EXT-X-PROGRAM-DATE-TIME:(.+)
+    }elseif($line -match '^#EXT-X-PROGRAM-DATE-TIME:(.+)$'){
+      $start=[DateTimeOffset]::Parse($Matches[1],[Globalization.CultureInfo]::InvariantCulture)
+    }elseif($line -match '^index[0-9]+\.ts$' -and $start -and $duration -gt 0){
+      [PSCustomObject]@{Start=$start; End=$start.AddSeconds($duration); Name=$line; Duration=$duration}
+      $start=$null
+      $duration=0
+    }
+  }
+}
+function Save-JumboBufferedClip([DateTimeOffset]$EventAt,[string]$Path) {
+  $start=$EventAt.AddSeconds(-10)
+  $end=$EventAt.AddSeconds(20)
+  $deadline=$end.AddSeconds(8)
+  do{
+    $segments=@(Get-JumboBufferSegments | Where-Object {$_.End -gt $start -and $_.Start -lt $end})
+    if($segments.Count -and $segments[0].Start -le $start -and $segments[-1].End -ge $end){break}
+    Start-Sleep -Milliseconds 250
+  }while([DateTimeOffset]::UtcNow -lt $deadline)
+  if(!$segments.Count -or $segments[0].Start -gt $start -or $segments[-1].End -lt $end){
+    throw "LAB_RTSP_BUFFER_WINDOW_UNAVAILABLE"
+  }
+  for($index=1;$index -lt $segments.Count;$index++){
+    if([Math]::Abs(($segments[$index].Start-$segments[$index-1].End).TotalSeconds) -gt 0.1){
+      throw "LAB_RTSP_BUFFER_GAP"
+    }
+  }
+  $playlist=Join-Path $script:JumboBufferPath (([Guid]::NewGuid().ToString("N"))+".m3u8")
+  $culture=[Globalization.CultureInfo]::InvariantCulture
+  $lines=@("#EXTM3U","#EXT-X-VERSION:3","#EXT-X-TARGETDURATION:3","#EXT-X-MEDIA-SEQUENCE:0")
+  foreach($segment in $segments){
+    $lines+=("#EXTINF:"+$segment.Duration.ToString($culture)+",")
+    $lines+=$segment.Name
+  }
+  $lines+="#EXT-X-ENDLIST"
+  try{
+    [IO.File]::WriteAllLines($playlist,[string[]]$lines,[Text.Encoding]::ASCII)
+    $offset=($start-$segments[0].Start).TotalSeconds.ToString("0.000",$culture)
+    $arguments=@("-n","-nostdin","-hide_banner","-loglevel","error","-protocol_whitelist","file",
+      "-i",('"{0}"' -f $playlist),"-ss",$offset,"-t","30","-map","0:v:0","-c:v","libx264",
+      "-preset","veryfast","-pix_fmt","yuv420p","-an","-movflags","+faststart",('"{0}"' -f $Path))
+    $process=Start-Process -FilePath $script:Config.ffmpegPath -ArgumentList $arguments -WindowStyle Hidden -PassThru
+    try{
+      if(!$process.WaitForExit(20000)){
+        $process.Kill()
+        [void]$process.WaitForExit(2000)
+        throw "LAB_RTSP_BUFFER_EXPORT_TIMEOUT"
+      }
+      if($process.ExitCode -ne 0 -or !(Test-Path -LiteralPath $Path -PathType Leaf)){
+        throw "LAB_RTSP_BUFFER_EXPORT_FAILED"
+      }
+    }finally{$process.Dispose()}
+  }finally{Remove-Item -LiteralPath $playlist -Force -ErrorAction SilentlyContinue}
+}
+function Invoke-Command([object]$Command){
   try{
     if($script:JumboMode -and $Command.commandType -eq "CLIP"){
       if($Command.payload.jumboLabStoreId -cne $script:Config.storeId -or
@@ -285,314 +338,3 @@ do{
   if($script:JumboBufferPath){Remove-Item -LiteralPath $script:JumboBufferPath -Recurse -Force -ErrorAction SilentlyContinue}
   if($script:NvrClient){$script:NvrClient.Dispose()}
 }
-){
-      $start=[DateTimeOffset]::Parse($Matches[1],[Globalization.CultureInfo]::InvariantCulture)
-    }elseif($line -match '^index[0-9]+\.ts
-  try{
-    if($script:JumboMode -and $Command.commandType -eq "CLIP"){
-      if($Command.payload.jumboLabStoreId -cne $script:Config.storeId -or
-          $Command.cameraKey -cne $script:Config.labRtspSnapshot.cameraKey -or !$Command.videoEventId){
-        throw "LAB_RTSP_CAMERA_NOT_APPROVED"
-      }
-      if(!$Command.payload.eventAt -or ([DateTimeOffset]::UtcNow - [DateTimeOffset]::Parse($Command.payload.eventAt)).TotalSeconds -ge 5){throw "LAB_RTSP_EVENT_EXPIRED"}
-      $path=Join-Path $TempPath (([Guid]::NewGuid().ToString("N"))+".mp4")
-      $arguments=@("-n","-nostdin","-hide_banner","-loglevel","error",
-        "-protocol_whitelist","tcp","-rtsp_transport","tcp","-allowed_media_types","video","-timeout","5000000",
-        "-i","rtsp://192.168.1.46:554/","-t","10","-map","0:v:0","-vf","scale=640:-2",
-        "-c:v","libx264","-preset","veryfast","-pix_fmt","yuv420p","-an","-movflags","+faststart",('"{0}"' -f $path))
-      try {
-        $process=Start-Process -FilePath $script:Config.ffmpegPath -ArgumentList $arguments -PassThru -WindowStyle Hidden
-        try {
-          if(!$process.WaitForExit(22000)){
-            $process.Kill()
-            [void]$process.WaitForExit(2000)
-            throw "LAB_RTSP_CLIP_TIMEOUT"
-          }
-          if($process.ExitCode -ne 0 -or !(Test-Path -LiteralPath $path -PathType Leaf)){throw "LAB_RTSP_CLIP_FAILED"}
-          if((Get-Item -LiteralPath $path).Length -gt 4MB){throw "LAB_RTSP_CLIP_TOO_LARGE"}
-          Upload-Artifact $Command $path "CLIP" "video/mp4"
-        } finally {$process.Dispose()}
-      } finally {Remove-Item -LiteralPath $path -Force -ErrorAction SilentlyContinue}
-      return
-    }
-    if($script:JumboMode -and $Command.commandType -ne "SNAPSHOT"){throw "LAB_RTSP_COMMAND_NOT_SUPPORTED"}
-    if($Command.commandType -eq "HEALTH"){$state=Get-NvrState;Complete-Command $Command @{nvrOnline=$true;latencyMs=$state.latencyMs;deviceInfo=$state.deviceInfo};return}
-    $channel=Get-Channel $Command
-    if($Command.commandType -eq "SNAPSHOT"){
-      $labSnapshot=$script:Config.labRtspSnapshot
-      if($script:JumboMode -or $Command.payload.jumboLabStoreId) {
-        if(!$script:JumboMode -or !$labSnapshot.cameraKey -or
-            $Command.cameraKey -cne $labSnapshot.cameraKey) {throw "LAB_RTSP_CAMERA_NOT_APPROVED"}
-        $apiUri=[uri]$script:Config.apiBase
-        if($apiUri.GetLeftPart([UriPartial]::Authority) -cne "https://myworkstation-app.onrender.com" -or
-            $apiUri.GetLeftPart([UriPartial]::Authority) -cne $labSnapshot.apiOrigin -or
-            $Command.payload.jumboLabStoreId -cne "cmtpopbgo000trhb5ng9ytiru") {
-          throw "LAB_RTSP_BACKEND_NOT_APPROVED"
-        }
-        $path=Join-Path $TempPath (([Guid]::NewGuid().ToString("N"))+".jpg")
-        try {
-          Save-LabRtspSnapshot $labSnapshot $path
-          Upload-Artifact $Command $path "SNAPSHOT" "image/jpeg"
-        } finally {
-          Remove-Item -LiteralPath $path -Force -ErrorAction SilentlyContinue
-        }
-        return
-      }
-      $path=Join-Path $TempPath ($Command.id+".jpg")
-      [IO.File]::WriteAllBytes($path,(Get-SnapshotBytes $channel))
-      Upload-Artifact $Command $path "SNAPSHOT" "image/jpeg"
-      Remove-Item -LiteralPath $path -Force
-      return
-    }
-    if($Command.commandType -eq "CLIP"){
-      try{$athens=[TimeZoneInfo]::FindSystemTimeZoneById("GTB Standard Time")}catch{$athens=[TimeZoneInfo]::Local}
-      $start=[TimeZoneInfo]::ConvertTime([DateTimeOffset]::Parse($Command.payload.startAt),$athens).ToString("yyyy-MM-dd HH:mm:ss")
-      $end=[TimeZoneInfo]::ConvertTime([DateTimeOffset]::Parse($Command.payload.endAt),$athens).ToString("yyyy-MM-dd HH:mm:ss")
-      $searchObject=(Parse-Dahua (Invoke-NvrText "/cgi-bin/mediaFileFind.cgi?action=factory.create")).result
-      if(!$searchObject){throw "DAHUA_MEDIA_SEARCH_CREATE_FAILED"}
-      try{
-        $findPath="/cgi-bin/mediaFileFind.cgi?action=findFile&object={0}&condition.Channel={1}&condition.StartTime={2}&condition.EndTime={3}&condition.Types[0]=dav" -f $searchObject,$channel,$start.Replace(" ","%20"),$end.Replace(" ","%20")
-        $findResponse=Invoke-NvrText $findPath
-        if(([string]$findResponse).Trim() -ne "OK"){throw "DAHUA_MEDIA_SEARCH_FAILED"}
-        $nextResponse=Invoke-NvrText ("/cgi-bin/mediaFileFind.cgi?action=findNextFile&object={0}&count=10" -f $searchObject)
-        $found=0
-        foreach($line in ([string]$nextResponse -split [Environment]::NewLine)){if($line.StartsWith("found=")){[int]::TryParse($line.Substring(6).Trim(),[ref]$found)|Out-Null;break}}
-        if($found -lt 1){throw "DAHUA_RECORDING_NOT_FOUND"}
-      }finally{
-        if($searchObject){
-          try{Invoke-NvrText ("/cgi-bin/mediaFileFind.cgi?action=close&object={0}" -f $searchObject)|Out-Null}catch{}
-          try{Invoke-NvrText ("/cgi-bin/mediaFileFind.cgi?action=destroy&object={0}" -f $searchObject)|Out-Null}catch{}
-        }
-      }
-      $dav=Join-Path $TempPath ($Command.id+".dav")
-      [IO.File]::WriteAllBytes($dav,(Invoke-NvrBytes ("/cgi-bin/loadfile.cgi?action=startLoad&channel={0}&startTime={1}&endTime={2}&subtype=0" -f $channel,[Uri]::EscapeDataString($start),[Uri]::EscapeDataString($end))))
-      if(!$script:Config.ffmpegPath -or !(Test-Path -LiteralPath $script:Config.ffmpegPath)){throw "FFMPEG_REQUIRED_FOR_BROWSER_PREVIEW"}
-      $mp4=Join-Path $TempPath ($Command.id+".mp4")
-      $ffmpegArgs=@("-y","-nostdin","-i",$dav,"-c:v","libx264","-preset","veryfast","-an","-movflags","+faststart",$mp4)
-      $ffmpeg=Start-Process -FilePath $script:Config.ffmpegPath -ArgumentList $ffmpegArgs -PassThru -WindowStyle Hidden
-      if(!$ffmpeg.WaitForExit(60000)){try{$ffmpeg.Kill()}catch{};try{$ffmpeg.WaitForExit(5000)}catch{};throw "FFMPEG_TIMEOUT"}
-      if($ffmpeg.ExitCode -ne 0 -or !(Test-Path -LiteralPath $mp4)){throw "FFMPEG_TRANSCODE_FAILED"}
-      Upload-Artifact $Command $mp4 "CLIP" "video/mp4"
-      Remove-Item -LiteralPath $dav -Force -ErrorAction SilentlyContinue
-      Remove-Item -LiteralPath $mp4 -Force -ErrorAction SilentlyContinue
-      return
-    }
-    throw "UNKNOWN_COMMAND"
-  }catch{Write-SafeLog ("COMMAND {0} failed: {1}" -f $Command.commandType,$_.Exception.Message);Fail-Command $Command $_.Exception.Message}
-}
-if(!(Test-Path -LiteralPath $ConfigPath)){throw "Video Connector configuration is missing."}
-$script:Config=Get-Content -LiteralPath $ConfigPath -Raw|ConvertFrom-Json
-$script:JumboMode=$script:Config.protocol -ceq "JUMBO_RTSP"
-if($script:JumboMode -and ($script:Config.apiBase.TrimEnd("/") -cne "https://myworkstation-app.onrender.com" -or
-    $script:Config.storeId -cne "cmtpopbgo000trhb5ng9ytiru" -or
-    $script:Config.labRtspSnapshot.cameraIp -cne "192.168.1.46" -or
-    !$script:Config.labRtspSnapshot.cameraKey -or
-    $script:Config.labRtspSnapshot.apiOrigin -cne "https://myworkstation-app.onrender.com")) {
-  throw "LAB_RTSP_BACKEND_NOT_APPROVED"
-}
-$script:Token=Unprotect $script:Config.protectedToken
-if(!$script:JumboMode){
-  $script:NvrCredential=(Unprotect $script:Config.protectedNvrCredential)|ConvertFrom-Json
-  $script:NvrClient=New-NvrClient
-}
-New-Item -ItemType Directory -Path $TempPath -Force|Out-Null
-$deviceName=if($script:JumboMode){"Jumbo LAB Connector - "+$env:COMPUTERNAME}else{"KAT Video Connector - "+$env:COMPUTERNAME}
-$cameraKeys=@(if($script:JumboMode){$script:Config.labRtspSnapshot.cameraKey})
-try{Invoke-Backend "/api/cloud/v1/device/video/register" @{version=$Version;protocol=$script:Config.protocol;deviceName=$deviceName;cameraKeys=$cameraKeys;capabilities=@{health=$true;time=(!$script:JumboMode);snapshot=$true;clip=$true}}|Out-Null}catch{Write-SafeLog ("REGISTER deferred: "+$_.Exception.Message)}
-do{
-  $state=$null
-  $errorCode=$null
-  $rtspReady=$false
-  if($script:JumboMode){
-    $rtspReady=[bool]($script:Config.ffmpegPath -and (Test-Path -LiteralPath $script:Config.ffmpegPath -PathType Leaf))
-    if(!$rtspReady){$errorCode="FFMPEG_REQUIRED_FOR_BROWSER_PREVIEW"}
-  }else{
-    try{$state=Get-NvrState}catch{$errorCode="NVR_HEALTH_FAILED";Write-SafeLog ("NVR health failed: "+$_.Exception.Message)}
-  }
-  $heartbeatBody=@{version=$Version;processRunning=$true;nvrOnline=($null -ne $state);protocol=$script:Config.protocol;errorCode=$errorCode}
-  if($script:JumboMode){$heartbeatBody.rtspReady=$rtspReady;$heartbeatBody.eventClipReady=$rtspReady}
-  if($null -ne $state){$heartbeatBody.latencyMs=$state.latencyMs;$heartbeatBody.nvrTime=$state.nvrTime;$heartbeatBody.systemTime=$state.systemTime;$heartbeatBody.deviceInfo=$state.deviceInfo}
-  try{$heartbeat=Invoke-Backend "/api/cloud/v1/device/video/heartbeat" $heartbeatBody;foreach($command in @($heartbeat.commands)){Invoke-Command $command};Write-SafeLog ("HEARTBEAT OK nvrOnline={0} commands={1}" -f ($null -ne $state),@($heartbeat.commands).Count)}catch{Write-SafeLog ("HEARTBEAT failed: "+$_.Exception.Message)}
-  if(!$Once){Start-Sleep -Seconds $(if($script:JumboMode){1}else{30})}
-}while(!$Once)
-if($script:NvrClient){$script:NvrClient.Dispose()}
- -and $start -and $duration -gt 0){
-      [PSCustomObject]@{Start=$start; End=$start.AddSeconds($duration); Name=$line; Duration=$duration}
-      $start=$null
-      $duration=0
-    }
-  }
-}
-function Save-JumboBufferedClip([DateTimeOffset]$EventAt,[string]$Path) {
-  $start=$EventAt.AddSeconds(-10)
-  $end=$EventAt.AddSeconds(20)
-  $deadline=$end.AddSeconds(8)
-  do{
-    $segments=@(Get-JumboBufferSegments | Where-Object {$_.End -gt $start -and $_.Start -lt $end})
-    if($segments.Count -and $segments[0].Start -le $start -and $segments[-1].End -ge $end){break}
-    Start-Sleep -Milliseconds 250
-  }while([DateTimeOffset]::UtcNow -lt $deadline)
-  if(!$segments.Count -or $segments[0].Start -gt $start -or $segments[-1].End -lt $end){
-    throw "LAB_RTSP_BUFFER_WINDOW_UNAVAILABLE"
-  }
-  for($index=1;$index -lt $segments.Count;$index++){
-    if([Math]::Abs(($segments[$index].Start-$segments[$index-1].End).TotalSeconds) -gt 0.1){
-      throw "LAB_RTSP_BUFFER_GAP"
-    }
-  }
-  $playlist=Join-Path $script:JumboBufferPath (([Guid]::NewGuid().ToString("N"))+".m3u8")
-  $culture=[Globalization.CultureInfo]::InvariantCulture
-  $lines=@("#EXTM3U","#EXT-X-VERSION:3","#EXT-X-TARGETDURATION:3","#EXT-X-MEDIA-SEQUENCE:0")
-  foreach($segment in $segments){
-    $lines+=("#EXTINF:"+$segment.Duration.ToString($culture)+",")
-    $lines+=$segment.Name
-  }
-  $lines+="#EXT-X-ENDLIST"
-  try{
-    [IO.File]::WriteAllLines($playlist,[string[]]$lines,[Text.Encoding]::ASCII)
-    $offset=($start-$segments[0].Start).TotalSeconds.ToString("0.000",$culture)
-    $arguments=@("-n","-nostdin","-hide_banner","-loglevel","error","-protocol_whitelist","file",
-      "-i",('"{0}"' -f $playlist),"-ss",$offset,"-t","30","-map","0:v:0","-c:v","libx264",
-      "-preset","veryfast","-pix_fmt","yuv420p","-an","-movflags","+faststart",('"{0}"' -f $Path))
-    $process=Start-Process -FilePath $script:Config.ffmpegPath -ArgumentList $arguments -WindowStyle Hidden -PassThru
-    try{
-      if(!$process.WaitForExit(20000)){
-        $process.Kill()
-        [void]$process.WaitForExit(2000)
-        throw "LAB_RTSP_BUFFER_EXPORT_TIMEOUT"
-      }
-      if($process.ExitCode -ne 0 -or !(Test-Path -LiteralPath $Path -PathType Leaf)){
-        throw "LAB_RTSP_BUFFER_EXPORT_FAILED"
-      }
-    }finally{$process.Dispose()}
-  }finally{Remove-Item -LiteralPath $playlist -Force -ErrorAction SilentlyContinue}
-}
-function Invoke-Command([object]$Command){
-  try{
-    if($script:JumboMode -and $Command.commandType -eq "CLIP"){
-      if($Command.payload.jumboLabStoreId -cne $script:Config.storeId -or
-          $Command.cameraKey -cne $script:Config.labRtspSnapshot.cameraKey -or !$Command.videoEventId){
-        throw "LAB_RTSP_CAMERA_NOT_APPROVED"
-      }
-      if(!$Command.payload.eventAt -or ([DateTimeOffset]::UtcNow - [DateTimeOffset]::Parse($Command.payload.eventAt)).TotalSeconds -ge 5){throw "LAB_RTSP_EVENT_EXPIRED"}
-      $path=Join-Path $TempPath (([Guid]::NewGuid().ToString("N"))+".mp4")
-      $arguments=@("-n","-nostdin","-hide_banner","-loglevel","error",
-        "-protocol_whitelist","tcp","-rtsp_transport","tcp","-allowed_media_types","video","-timeout","5000000",
-        "-i","rtsp://192.168.1.46:554/","-t","10","-map","0:v:0","-vf","scale=640:-2",
-        "-c:v","libx264","-preset","veryfast","-pix_fmt","yuv420p","-an","-movflags","+faststart",('"{0}"' -f $path))
-      try {
-        $process=Start-Process -FilePath $script:Config.ffmpegPath -ArgumentList $arguments -PassThru -WindowStyle Hidden
-        try {
-          if(!$process.WaitForExit(22000)){
-            $process.Kill()
-            [void]$process.WaitForExit(2000)
-            throw "LAB_RTSP_CLIP_TIMEOUT"
-          }
-          if($process.ExitCode -ne 0 -or !(Test-Path -LiteralPath $path -PathType Leaf)){throw "LAB_RTSP_CLIP_FAILED"}
-          if((Get-Item -LiteralPath $path).Length -gt 4MB){throw "LAB_RTSP_CLIP_TOO_LARGE"}
-          Upload-Artifact $Command $path "CLIP" "video/mp4"
-        } finally {$process.Dispose()}
-      } finally {Remove-Item -LiteralPath $path -Force -ErrorAction SilentlyContinue}
-      return
-    }
-    if($script:JumboMode -and $Command.commandType -ne "SNAPSHOT"){throw "LAB_RTSP_COMMAND_NOT_SUPPORTED"}
-    if($Command.commandType -eq "HEALTH"){$state=Get-NvrState;Complete-Command $Command @{nvrOnline=$true;latencyMs=$state.latencyMs;deviceInfo=$state.deviceInfo};return}
-    $channel=Get-Channel $Command
-    if($Command.commandType -eq "SNAPSHOT"){
-      $labSnapshot=$script:Config.labRtspSnapshot
-      if($script:JumboMode -or $Command.payload.jumboLabStoreId) {
-        if(!$script:JumboMode -or !$labSnapshot.cameraKey -or
-            $Command.cameraKey -cne $labSnapshot.cameraKey) {throw "LAB_RTSP_CAMERA_NOT_APPROVED"}
-        $apiUri=[uri]$script:Config.apiBase
-        if($apiUri.GetLeftPart([UriPartial]::Authority) -cne "https://myworkstation-app.onrender.com" -or
-            $apiUri.GetLeftPart([UriPartial]::Authority) -cne $labSnapshot.apiOrigin -or
-            $Command.payload.jumboLabStoreId -cne "cmtpopbgo000trhb5ng9ytiru") {
-          throw "LAB_RTSP_BACKEND_NOT_APPROVED"
-        }
-        $path=Join-Path $TempPath (([Guid]::NewGuid().ToString("N"))+".jpg")
-        try {
-          Save-LabRtspSnapshot $labSnapshot $path
-          Upload-Artifact $Command $path "SNAPSHOT" "image/jpeg"
-        } finally {
-          Remove-Item -LiteralPath $path -Force -ErrorAction SilentlyContinue
-        }
-        return
-      }
-      $path=Join-Path $TempPath ($Command.id+".jpg")
-      [IO.File]::WriteAllBytes($path,(Get-SnapshotBytes $channel))
-      Upload-Artifact $Command $path "SNAPSHOT" "image/jpeg"
-      Remove-Item -LiteralPath $path -Force
-      return
-    }
-    if($Command.commandType -eq "CLIP"){
-      try{$athens=[TimeZoneInfo]::FindSystemTimeZoneById("GTB Standard Time")}catch{$athens=[TimeZoneInfo]::Local}
-      $start=[TimeZoneInfo]::ConvertTime([DateTimeOffset]::Parse($Command.payload.startAt),$athens).ToString("yyyy-MM-dd HH:mm:ss")
-      $end=[TimeZoneInfo]::ConvertTime([DateTimeOffset]::Parse($Command.payload.endAt),$athens).ToString("yyyy-MM-dd HH:mm:ss")
-      $searchObject=(Parse-Dahua (Invoke-NvrText "/cgi-bin/mediaFileFind.cgi?action=factory.create")).result
-      if(!$searchObject){throw "DAHUA_MEDIA_SEARCH_CREATE_FAILED"}
-      try{
-        $findPath="/cgi-bin/mediaFileFind.cgi?action=findFile&object={0}&condition.Channel={1}&condition.StartTime={2}&condition.EndTime={3}&condition.Types[0]=dav" -f $searchObject,$channel,$start.Replace(" ","%20"),$end.Replace(" ","%20")
-        $findResponse=Invoke-NvrText $findPath
-        if(([string]$findResponse).Trim() -ne "OK"){throw "DAHUA_MEDIA_SEARCH_FAILED"}
-        $nextResponse=Invoke-NvrText ("/cgi-bin/mediaFileFind.cgi?action=findNextFile&object={0}&count=10" -f $searchObject)
-        $found=0
-        foreach($line in ([string]$nextResponse -split [Environment]::NewLine)){if($line.StartsWith("found=")){[int]::TryParse($line.Substring(6).Trim(),[ref]$found)|Out-Null;break}}
-        if($found -lt 1){throw "DAHUA_RECORDING_NOT_FOUND"}
-      }finally{
-        if($searchObject){
-          try{Invoke-NvrText ("/cgi-bin/mediaFileFind.cgi?action=close&object={0}" -f $searchObject)|Out-Null}catch{}
-          try{Invoke-NvrText ("/cgi-bin/mediaFileFind.cgi?action=destroy&object={0}" -f $searchObject)|Out-Null}catch{}
-        }
-      }
-      $dav=Join-Path $TempPath ($Command.id+".dav")
-      [IO.File]::WriteAllBytes($dav,(Invoke-NvrBytes ("/cgi-bin/loadfile.cgi?action=startLoad&channel={0}&startTime={1}&endTime={2}&subtype=0" -f $channel,[Uri]::EscapeDataString($start),[Uri]::EscapeDataString($end))))
-      if(!$script:Config.ffmpegPath -or !(Test-Path -LiteralPath $script:Config.ffmpegPath)){throw "FFMPEG_REQUIRED_FOR_BROWSER_PREVIEW"}
-      $mp4=Join-Path $TempPath ($Command.id+".mp4")
-      $ffmpegArgs=@("-y","-nostdin","-i",$dav,"-c:v","libx264","-preset","veryfast","-an","-movflags","+faststart",$mp4)
-      $ffmpeg=Start-Process -FilePath $script:Config.ffmpegPath -ArgumentList $ffmpegArgs -PassThru -WindowStyle Hidden
-      if(!$ffmpeg.WaitForExit(60000)){try{$ffmpeg.Kill()}catch{};try{$ffmpeg.WaitForExit(5000)}catch{};throw "FFMPEG_TIMEOUT"}
-      if($ffmpeg.ExitCode -ne 0 -or !(Test-Path -LiteralPath $mp4)){throw "FFMPEG_TRANSCODE_FAILED"}
-      Upload-Artifact $Command $mp4 "CLIP" "video/mp4"
-      Remove-Item -LiteralPath $dav -Force -ErrorAction SilentlyContinue
-      Remove-Item -LiteralPath $mp4 -Force -ErrorAction SilentlyContinue
-      return
-    }
-    throw "UNKNOWN_COMMAND"
-  }catch{Write-SafeLog ("COMMAND {0} failed: {1}" -f $Command.commandType,$_.Exception.Message);Fail-Command $Command $_.Exception.Message}
-}
-if(!(Test-Path -LiteralPath $ConfigPath)){throw "Video Connector configuration is missing."}
-$script:Config=Get-Content -LiteralPath $ConfigPath -Raw|ConvertFrom-Json
-$script:JumboMode=$script:Config.protocol -ceq "JUMBO_RTSP"
-if($script:JumboMode -and ($script:Config.apiBase.TrimEnd("/") -cne "https://myworkstation-app.onrender.com" -or
-    $script:Config.storeId -cne "cmtpopbgo000trhb5ng9ytiru" -or
-    $script:Config.labRtspSnapshot.cameraIp -cne "192.168.1.46" -or
-    !$script:Config.labRtspSnapshot.cameraKey -or
-    $script:Config.labRtspSnapshot.apiOrigin -cne "https://myworkstation-app.onrender.com")) {
-  throw "LAB_RTSP_BACKEND_NOT_APPROVED"
-}
-$script:Token=Unprotect $script:Config.protectedToken
-if(!$script:JumboMode){
-  $script:NvrCredential=(Unprotect $script:Config.protectedNvrCredential)|ConvertFrom-Json
-  $script:NvrClient=New-NvrClient
-}
-New-Item -ItemType Directory -Path $TempPath -Force|Out-Null
-$deviceName=if($script:JumboMode){"Jumbo LAB Connector - "+$env:COMPUTERNAME}else{"KAT Video Connector - "+$env:COMPUTERNAME}
-$cameraKeys=@(if($script:JumboMode){$script:Config.labRtspSnapshot.cameraKey})
-try{Invoke-Backend "/api/cloud/v1/device/video/register" @{version=$Version;protocol=$script:Config.protocol;deviceName=$deviceName;cameraKeys=$cameraKeys;capabilities=@{health=$true;time=(!$script:JumboMode);snapshot=$true;clip=$true}}|Out-Null}catch{Write-SafeLog ("REGISTER deferred: "+$_.Exception.Message)}
-do{
-  $state=$null
-  $errorCode=$null
-  $rtspReady=$false
-  if($script:JumboMode){
-    $rtspReady=[bool]($script:Config.ffmpegPath -and (Test-Path -LiteralPath $script:Config.ffmpegPath -PathType Leaf))
-    if(!$rtspReady){$errorCode="FFMPEG_REQUIRED_FOR_BROWSER_PREVIEW"}
-  }else{
-    try{$state=Get-NvrState}catch{$errorCode="NVR_HEALTH_FAILED";Write-SafeLog ("NVR health failed: "+$_.Exception.Message)}
-  }
-  $heartbeatBody=@{version=$Version;processRunning=$true;nvrOnline=($null -ne $state);protocol=$script:Config.protocol;errorCode=$errorCode}
-  if($script:JumboMode){$heartbeatBody.rtspReady=$rtspReady;$heartbeatBody.eventClipReady=$rtspReady}
-  if($null -ne $state){$heartbeatBody.latencyMs=$state.latencyMs;$heartbeatBody.nvrTime=$state.nvrTime;$heartbeatBody.systemTime=$state.systemTime;$heartbeatBody.deviceInfo=$state.deviceInfo}
-  try{$heartbeat=Invoke-Backend "/api/cloud/v1/device/video/heartbeat" $heartbeatBody;foreach($command in @($heartbeat.commands)){Invoke-Command $command};Write-SafeLog ("HEARTBEAT OK nvrOnline={0} commands={1}" -f ($null -ne $state),@($heartbeat.commands).Count)}catch{Write-SafeLog ("HEARTBEAT failed: "+$_.Exception.Message)}
-  if(!$Once){Start-Sleep -Seconds $(if($script:JumboMode){1}else{30})}
-}while(!$Once)
-if($script:NvrClient){$script:NvrClient.Dispose()}
