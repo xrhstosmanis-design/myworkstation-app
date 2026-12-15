@@ -1,4 +1,4 @@
-param(
+﻿param(
   [Parameter(Mandatory=$true,ParameterSetName="Install")][ValidateNotNullOrEmpty()][string]$CameraKey,
   [Parameter(Mandatory=$true,ParameterSetName="Install")][ValidateNotNullOrEmpty()][string]$FfmpegPath,
   [Parameter(ParameterSetName="Install")][switch]$CopyFfmpeg,

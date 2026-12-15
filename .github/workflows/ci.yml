@@ -104,6 +104,22 @@ jobs:
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@v4
+      - name: Parse Jumbo Connector and installers on Windows PowerShell 5.1
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          foreach ($script in @('VideoConnector.ps1', 'Start-JumboLabSetup.ps1', 'Install-JumboLabConnector.ps1')) {
+            $path = (Resolve-Path "tools/windows-video-connector/$script").Path
+            $tokens = $null
+            $errors = $null
+            [System.Management.Automation.Language.Parser]::ParseFile($path, [ref]$tokens, [ref]$errors) | Out-Null
+            if ($errors.Count -gt 0) {
+              foreach ($parseError in $errors) {
+                Write-Host ("{0}:{1}:{2}: {3}" -f $path, $parseError.Extent.StartLineNumber, $parseError.Extent.StartColumnNumber, $parseError.Message)
+              }
+              throw "Windows PowerShell rejected $script"
+            }
+          }
       - name: Parse and test read-only Hikvision preflight on Windows PowerShell 5.1
         shell: powershell
         run: |
