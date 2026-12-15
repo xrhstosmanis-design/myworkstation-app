@@ -1,3 +1,7 @@
+## Resource-scope compatibility review — acceptance remains open
+
+The public durable implementation is being aligned with the MCP resource-scope contract: read permission is mws:read; renewable consent, refresh grant and native expiry remain distinct requirements. This technical follow-up does not establish a new authenticated client PASS. See CHECKPOINTS/CHANGES/2026-12-15-chatgpt-resource-scope-review.md. Account-specific acceptance records remain private; earlier scoped feature evidence below is retained.
+
 # MyWorkStation in personal ChatGPT — scoped real-read observations
 
 ## Verified scope — 14 December 2026
