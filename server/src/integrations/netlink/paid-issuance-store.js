@@ -1,10 +1,11 @@
+import {assertNetlinkPrepaymentProof,CASH_PROOF_MAX_AGE_MS} from './prepayment-proof.js';
 import {assertNetlinkProductAvailable} from '../../../../shared/netlink-fixed-card.mjs';
 import {assertNetlinkProviderRequestId,nextNetlinkProviderRequestId} from './provider-request-id.js';
 import {decodePaidIntent as openIntent} from './paid-intent-codec.js';
 import {netlinkIntentIdsFromItems,netlinkItemMarker} from '../../../../shared/netlink-checkout-items.mjs';
 import crypto from 'node:crypto';
 import {encryptStoreIntegrationValue,decryptStoreIntegrationValue} from '../store-integration-crypto.js';
-import {fixedCardFromMenu,moneyCents,assertNetlinkAmounts,assertNetlinkPaidSale,dispatchPaidNetlink,netlinkPaidError} from './paid-issuance-contract.js';
+import {fixedCardFromMenu,moneyCents,assertNetlinkAmounts,assertNetlinkPaidSale,dispatchPaidNetlink,netlinkPaidError,safeNetlinkDiagnostic,persistedNetlinkDiagnostic} from './paid-issuance-contract.js';
 import {readNetlinkNativeEvidence} from './paid-native-evidence.js';
 const fail=(code,message)=>{throw netlinkPaidError(code,message)};
 const binding=(scope,id)=>({companyId:scope.companyId,storeId:scope.storeId,requestId:id});
@@ -18,7 +19,7 @@ export async function readNetlinkPaidConfig(db,scope){
 }
 export function createNetlinkPaidStore({db,provider,clock=()=>new Date(),evidence=readNetlinkNativeEvidence}){
  async function load(scope,id,t=db){return openIntent((await t.$queryRaw`SELECT * FROM "NetlinkTransaction" WHERE "companyId"=${scope.companyId} AND "storeId"=${scope.storeId} AND "requestId"=${id} AND "issuanceIntentEnc" IS NOT NULL LIMIT 1`)[0],scope)}
- function view(row){return {requestId:row.requestId,providerRequestId:row.providerRequestId,errorCode:row.errorCode||null,checkoutId:row.checkoutId,productId:row.productId,title:row.title,status:row.status,amount:Number(row.amount),serviceFeeAmount:.5,customerTotal:Number(row.customerTotal),saleId:row.saleId||null,createdAt:row.createdAt,updatedAt:row.updatedAt,providerDispatchedAt:row.providerDispatchedAt||null,cashReceived:Boolean(row.cashReceivedAt)}}
+ function view(row){return {requestId:row.requestId,providerRequestId:row.providerRequestId,errorCode:row.errorCode||null,diagnosticMessage:persistedNetlinkDiagnostic(row.errorMessage),checkoutId:row.checkoutId,productId:row.productId,title:row.title,status:row.status,amount:Number(row.amount),serviceFeeAmount:.5,customerTotal:Number(row.customerTotal),saleId:row.saleId||null,createdAt:row.createdAt,updatedAt:row.updatedAt,providerDispatchedAt:row.providerDispatchedAt||null,cashReceived:Boolean(row.cashReceivedAt)}}
  function checkoutView(row,config){
   if(config.saleProduct.id!==row.saleProductId||config.serviceFeeProduct.id!==row.serviceFeeProductId)fail('NETLINK_POS_CONFIG_REQUIRED','Η αντιστοίχιση ειδών άλλαξε. Επίλεξε ξανά την κάρτα πριν πληρώσεις.');
   return {...view(row),items:[{...config.saleProduct,quantity:1,unitPriceOverride:Number(row.amount),overrideReason:`NETLINK_CARD:${row.requestId}`,netlinkIntentId:row.requestId,netlinkCheckoutId:row.checkoutId,netlinkRole:'CARD',displayName:row.title},{...config.serviceFeeProduct,quantity:1,unitPriceOverride:.5,overrideReason:`NETLINK_FEE:${row.requestId}`,netlinkIntentId:row.requestId,netlinkCheckoutId:row.checkoutId,netlinkRole:'FEE',displayName:'Παροχή υπηρεσίας Netlink'}]};
@@ -33,7 +34,7 @@ export function createNetlinkPaidStore({db,provider,clock=()=>new Date(),evidenc
    const n=await tx.$executeRaw`UPDATE "NetlinkTransaction" SET "status"='EXECUTING',"saleId"=${proof.sale.id},"paymentMethod"=${paid.paymentMethod},"providerDispatchedAt"=NOW(),"fiscalNumber"=${completion.fiscalNumber||null},"fiscalIssuedAt"=${completion.issuedAt},"fiscalEvidence"=${JSON.stringify({type:completion.evidenceType,id:completion.evidenceId,number:completion.fiscalNumber||null,cardEvidence:proof.cardProof?.evidenceId||null})}::jsonb,"updatedAt"=NOW() WHERE "id"=${raw.id} AND "status"='READY_FOR_PAYMENT'`;
    return Number(n)===1;
   },{maxWait:5000,timeout:20000})},
-  async uncertain(scope,id,code){await db.$executeRaw`UPDATE "NetlinkTransaction" SET "status"='UNKNOWN',"errorCode"=${code},"errorMessage"='Το αποτέλεσμα χρειάζεται διασταύρωση με τη Netlink. Μην επαναλάβετε την αγορά.',"updatedAt"=NOW() WHERE "companyId"=${scope.companyId} AND "storeId"=${scope.storeId} AND "requestId"=${id} AND "status"='EXECUTING'`},
+  async uncertain(scope,id,code,diagnostic){const message=safeNetlinkDiagnostic(diagnostic)||'Το αποτέλεσμα χρειάζεται διασταύρωση με τη Netlink. Μην επαναλάβετε την αγορά.';await db.$executeRaw`UPDATE "NetlinkTransaction" SET "status"='UNKNOWN',"errorCode"=${code},"errorMessage"=${message},"updatedAt"=NOW() WHERE "companyId"=${scope.companyId} AND "storeId"=${scope.storeId} AND "requestId"=${id} AND "status"='EXECUTING'`},
   async review(scope,id,encrypted){await db.$executeRaw`UPDATE "NetlinkTransaction" SET "status"='AMOUNT_REVIEW',"issuanceResultEnc"=${encrypted},"errorCode"='NETLINK_PROVIDER_RESULT_REVIEW',"updatedAt"=NOW() WHERE "companyId"=${scope.companyId} AND "storeId"=${scope.storeId} AND "requestId"=${id} AND "status"='EXECUTING'`},
   async complete(scope,id,v){const n=await db.$executeRaw`UPDATE "NetlinkTransaction" SET "status"='COMPLETED',"issuanceResultEnc"=${v.encrypted},"providerTransactionId"=${v.providerTransactionId},"providerReference"=${v.reference},"commissionAmount"=${v.cardCents/100*.01},"completedAt"=NOW(),"updatedAt"=NOW(),"errorCode"=NULL,"errorMessage"=NULL WHERE "companyId"=${scope.companyId} AND "storeId"=${scope.storeId} AND "requestId"=${id} AND "status"='EXECUTING'`;if(Number(n)!==1)throw Error('Netlink result not persisted');}
  };
@@ -53,7 +54,9 @@ export function createNetlinkPaidStore({db,provider,clock=()=>new Date(),evidenc
   },
   async cashReceived(scope,checkoutId,{requestIds,actorId,amount}){
    if(!actorId||!requestIds?.length||moneyCents(amount)<=0)fail('NETLINK_CASH_NOT_RECEIVED','Επιβεβαίωσε το συνολικό ποσό που εισπράχθηκε.');
-   return db.$transaction(async tx=>{for(const id of requestIds){const row=await load(scope,id,tx);if(!row||row.checkoutId!==checkoutId||row.status!=='READY_FOR_PAYMENT')fail('NETLINK_INTENT_NOT_READY','Η κάρτα δεν συμφωνεί με το καλάθι.');}
+   return db.$transaction(async tx=>{const rows=[];for(const id of requestIds){const row=await load(scope,id,tx);if(!row||row.checkoutId!==checkoutId||row.status!=='READY_FOR_PAYMENT')fail('NETLINK_INTENT_NOT_READY','Η κάρτα δεν συμφωνεί με το καλάθι.');rows.push(row);}
+    if(rows.every(row=>row.cashReceivedAt&&row.cashReceivedBy===actorId&&moneyCents(row.cashReceivedTotal)===moneyCents(amount)))return {cashReceived:true};
+    await assertNetlinkPrepaymentProof(tx,scope,{checkoutId,requestIds,actorId},{maxAgeMs:CASH_PROOF_MAX_AGE_MS});
     const n=await tx.$executeRaw`UPDATE "NetlinkTransaction" SET "cashReceivedAt"=NOW(),"cashReceivedBy"=${actorId},"cashReceivedTotal"=${amount},"updatedAt"=NOW() WHERE "companyId"=${scope.companyId} AND "storeId"=${scope.storeId} AND "checkoutId"=${checkoutId} AND "requestId"=ANY(${requestIds}::text[]) AND "status"='READY_FOR_PAYMENT'`;
     if(Number(n)!==requestIds.length)fail('NETLINK_INTENT_NOT_READY','Το καλάθι άλλαξε πριν από την επιβεβαίωση.');return {cashReceived:true};
    });

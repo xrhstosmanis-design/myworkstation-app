@@ -1,10 +1,38 @@
-## 15/12/2026 — PERSISTENT-LAB-PR4636 · stage 5 test assertions corrected / exact-head CI pending / hosted BLOCKED · ASSIGNED /root (09 DBA)
+## 15/12/2026 — Netlink independent ftext preparation LAB · partial PASS
 
-BACKUP-01-20261215-1500: draft #4735 prior head 08fac3f4 CI two failures caused by intentional new fail-closed startup barrier. Corrected both exact-order assertions without runtime changes; isolated focused before 10PASS/2FAIL, after 12PASS/0FAIL. Full candidate CI and hosted LAB route/worker/provider acceptance remain separate; no install, production, backup or account changes. [Checkpoint](CHANGES/2026-12-15-persistent-pr4636-lab-startup-stage5.md).
+Actual ftext service on synthetic isolated native PostgreSQL: missing/denied proof 0 requests/0 dispatch; accepted proof exactly 1 prepared, 0 dispatched; existing replay same ID despite later denial, changed hash blocked. Combined native suite 2 PASS/0 FAIL/0 SKIP; log SHA256 727fc617803345e5eda8a66687c1d687e4b0d21f620392bfcfd454edce674a4d. Hosted full POS/RBS/ftext terminal acceptance NOT TESTED; no production action. [Checkpoint](CHANGES/2026-12-15-netlink-prepayment-proof-source.md).
 
-## 15/12/2026 — PERSISTENT-LAB-PR4636 · prep / CI pending / hosted NOT TESTED · ASSIGNED /root
+## 15/12/2026 — Netlink independent technical LAB · /root retained · partial PASS / hosted terminal NOT TESTED
 
-User approved isolated branch and CI only, without Render changes/installation or dependency on real backup. Existing pr4636 LAB has dedicated DB but hardcoded revision, fixture replay and random auth. Candidate extracts exact platform DDL into an explicit no-seed function, adds fail-closed persistent LAB preflight/schema-only runner (service, DB identity, revision and approved baseline), no normal app startup or workers. New mock regressions; CI pending. Full application startup, provider isolation validation and hosted acceptance remain BLOCKED; separate approval before any LAB changes. Production backup stays suspended. [Checkpoint](CHANGES/2026-12-15-persistent-pr4636-lab-startup.md).
+Owner confirmed provider reported no available balance and approved central only after LAB. Independent local synthetic PostgreSQL 16.16 + loopback Express actual HTTP on e7505c97 (same source as 6bdb787b plus history merge), explicit zero day, zero week, both zero: each before/after 0 sales / 0 payments / 0 native requests / 0 cash acknowledgements and 0 mock provider executions; direct cash ack rejected. Entire native mixed/recovery/fiscal/once-only test PASS 1/0/0. Log SHA256 7c8122256a4083e60e64633fabe71bc790da6d2f395e22c8398c35563ee5cff8. 10/12 provider email identifies day/week as balances available for transactions; separate funding possibility unverified. Hosted POS/terminal RBS/ftext measured acceptance and strict rollout remain NOT TESTED; no live payment or production install. [Checkpoint](CHANGES/2026-12-15-netlink-prepayment-proof-source.md).
+
+## 15/12/2026 — CHATGPT-MWS-REAL-01 · Owner/Partner payment recording amendment / ASSIGNED /root
+
+Retained owner feat/chatgpt-payment-recording-20261215, based d0768cef. Scope: record already made supplier payments and link native invoices after exact preview/confirmation; no external bank execution. Existing read grants remain read-only. Native Partner profile plus actual per-store payments.supplier/native operation permissions required; no Owner impersonation or bypass of review gates. Persistent idempotency/reconciliation, original authority/store/lifecycle/module guards and isolated LAB before/after required. No runtime/config/schema/key/business write or commercial activation in this claim. Full module OPEN. See CHECKPOINTS/CHANGES/2026-12-15-chatgpt-payment-recording-claim.md. Earlier accepted reads/files and all peer owners retained.
+
+## 15/12/2026 — POS-SHIFT-HISTORY-SEARCH-01 · ASSIGNED /root · NOT TESTED
+
+Owner /root, source `fix/pos-shift-history-search-20261215`. Independent bounded continuation of the shared POS read-list experience: owner reports the older 16.50 EUR sale cannot be reached after the 50.50 EUR cancellation. Source diagnosis: `/sales/recent` hard LIMIT 50, no older-page/search controls in either shift timeline or return flow. Add bounded server-side retrieval by page/search and chronological ordering, scrollable responsive controls within current selected store and original OPEN shift. Preserve previous POS-SHIFT-LOAD-01, No33/35, existing fiscal/internal return, permissions/terminal and duplicate gates, ledger totals and EFTPOS history; do not change connectors, payment/refund/fiscal actions or shifts. Real incident availability NOT TESTED. Before source, this documentation claim must merge. Required isolated synthetic coverage >50 rows, amount/time/receipt search, chronological order, same company/store/terminal/shift, role and stale requests, mobile/desktop scrolling; no real financial mutation. Checkpoint `CHECKPOINTS/CHANGES/2026-12-15-pos-shift-history-search.md`.
+
+## 15/12/2026 — Netlink scoped prepayment proof slice 2 · /root retained · AWAITING CI/LAB
+
+Draft #4746; server records sealed exact checkout/tenant/actor/card-set checks and supersedes prior success with denials; staged new payment guard (flag off until verified), preserves acknowledged cash and existing RBS/ftext continuation. 39 local synthetic focused PASS/0FAIL/0SKIP; native and hosted LAB NOT TESTED. No production action, no Netlink execution. [Source checkpoint](CHANGES/2026-12-15-netlink-prepayment-proof-source.md). Open: exact full CI, measured mock-provider LAB, coordinated activation, real incident reconciliation.
+
+## 15/12/2026 — Netlink projection and controlled diagnostics slice 1 · /root retained · AWAITING CI/LAB
+
+Claim #4745 green/merged before source. Source branch `feat/netlink-limits-visible-20261215`; selected-store read-only balance projection, guarded POS refresh and fixed safe persistent rejection messages; existing HTTP code, UNKNOWN, paid reconciliation/no-repeat/fiscal gates unchanged. 38 local focused PASS/0FAIL/0SKIP (Node24), native test additions and full CI/client/hosted LAB pending. Server checkout-bound prepayment proof/enforcement slice remains OPEN. [Source checkpoint](CHANGES/2026-12-15-netlink-limits-projection-diagnostics-source.md). No production transaction or installation.
+
+## 15/12/2026 — Netlink prepayment limits and safe rejection diagnostics · /root retained · NOT TESTED
+
+Continuation of #4640/#4641/#4646/#4480 on `fix/netlink-prepayment-diagnostics-20261215`; owner requested central correction. Read-only evidence: paid provider HTTP 400 UNKNOWN and reviewed nonexecution, exact cause/available balance not verified. Claim: [Netlink prepayment diagnostics](CHANGES/2026-12-15-netlink-prepayment-diagnostics-claim.md). Selected-station read-only balances, scoped server-side prepayment enforcement, safe diagnostic categories; preserve reviewed recovery/once-only dispatch and all fiscal/payment gates. No production mutation. Next before-source claim green/main, then isolated source/CI/LAB.
+
+## 15/12/2026 — CHATGPT-MWS-REAL-01 · resource-scope correction RELEASED / full module OPEN · ASSIGNED /root
+
+#4731 merged536ff63b; source/main full CI SUCCESS5/5, combined8019serverPASS/0FAIL/5optionalSKIP plus13HTTP E2E PASS. Guarded release49529538805 / Renderdep-dcgi8tavcj2c73dic5gg LIVE11:30:41UTC. Exact-health/anonymous synthetic authorization-entry200, read-only metadata and anonymous MCP401 verified. No credential/grant/financial action in these protocol checks; no new authenticated refresh/customer/commercial PASS is inferred. Private acceptance records remain outside public Git. Prior scoped Owner/report/native export evidence retained. Operator guide MyWorkStation_ChatGPT_Odigies_2026-12-15.pdf updated. Read-only applies only to this connector; independent native administration is unaffected. Full residual remains OPEN, including client refresh/customer-owned ChatGPT/native reader roles/entitlement. Checkpoint: CHECKPOINTS/CHANGES/2026-12-15-chatgpt-read-scope-release.md.
+
+## 15/12/2026 — FTEXT-INTERNAL-RETURN · source / AWAITING CI AND LAB
+
+Claim #4741. Central internal return for eligible Ftext POS receipts, matching the original terminal and open shift. Source branch `feat/ftext-internal-return`. See `CHECKPOINTS/CHANGES/2026-12-15-ftext-internal-return.md`.
 
 ## 15/12/2026 — CHATGPT-MWS-REAL-01 · resource-scope correction implemented / AWAITING full CI+hosted acceptance · ASSIGNED /root
 
@@ -2524,11 +2552,31 @@ Draft recording window of 10 seconds before and 20 seconds after a POS event. [C
 
 Remove duplicate script sections introduced into the playlist parser. [Checkpoint](CHANGES/2026-12-15-jumbo-connector-parse-repair.md).
 
+### Jumbo Audit row actions
+
+Show Jumbo actions on eligible LAB POS 1 rows. [Checkpoint](CHANGES/2026-12-15-jumbo-audit-row-actions.md).
+
+
+## 15/12/2026 — PERSISTENT-LAB-PR4636 · stage 5 test assertions corrected / exact-head CI pending / hosted BLOCKED · ASSIGNED /root (09 DBA)
+
+BACKUP-01-20261215-1500: draft #4735 prior head 08fac3f4 CI two failures caused by intentional new fail-closed startup barrier. Corrected both exact-order assertions without runtime changes; isolated focused before 10PASS/2FAIL, after 12PASS/0FAIL. Full candidate CI and hosted LAB route/worker/provider acceptance remain separate; no install, production, backup or account changes. [Checkpoint](CHANGES/2026-12-15-persistent-pr4636-lab-startup-stage5.md).
+
+## 15/12/2026 — PERSISTENT-LAB-PR4636 · prep / CI pending / hosted NOT TESTED · ASSIGNED /root
+
+User approved isolated branch and CI only, without Render changes/installation or dependency on real backup. Existing pr4636 LAB has dedicated DB but hardcoded revision, fixture replay and random auth. Candidate extracts exact platform DDL into an explicit no-seed function, adds fail-closed persistent LAB preflight/schema-only runner (service, DB identity, revision and approved baseline), no normal app startup or workers. New mock regressions; CI pending. Full application startup, provider isolation validation and hosted acceptance remain BLOCKED; separate approval before any LAB changes. Production backup stays suspended. [Checkpoint](CHANGES/2026-12-15-persistent-pr4636-lab-startup.md).
 
 ## 15/12/2026 — Persistent LAB stage 3 / No 1 · ASSIGNED /root
 
 Preserve stage-2 #4722 catalog guards in the PR #4735 branch. LAB-only platform schema action now probes the actual schema catalog (covered columns, enum label and valid matching named indexes). If all are installed, execute no DDL. Otherwise run the existing bounded gated schema action and require the catalog to be ready before commit; an incompatible existing index fails closed. Added isolated synthetic PostgreSQL regression (missing/repaired columns/index, wrong index, active readers with zero DDL) and catalog mock. Static syntax PASS; fresh CI required. No hosted execution, no provider/workers, no production/backup changes. Full app launch still not accepted.
 
-### Jumbo Audit row actions
+## 15/12/2026 — PERSISTENT-LAB-PR4636 · normal-start identity alias barrier
 
-Show Jumbo actions on eligible LAB POS 1 rows. [Checkpoint](CHANGES/2026-12-15-jumbo-audit-row-actions.md).
+BACKUP-01-20261215-2300: #4735 candidate normal startup rejects case/escaped DNS aliases and independent database username if path escapes malformed, before provider/worker/seed imports. Synthetic barrier 3/7 baseline to 7/7; combined tests 19/19. Strict LAB admission unchanged; hosted CI and LAB not run.
+
+## 16/12/2026 — PERSISTENT-LAB-PR4636 · business scope hash v2 / synthetic PASS / hosted BLOCKED
+
+BACKUP-01-20261216-0000: persistent LAB scope now hashes Sale and PurchaseOrder IDs together with the bound company/store and refuses restored orphan or mismatched owners. Native fresh synthetic PG16 baseline 2/15, candidate 15/15; 19 adjacent guard tests retained. Old scope hash approval must be re-inspected; no hosted CI, LAB execution, download, restore or production action. Existing LAB route/worker/provider binding and private restore target approval remain blocked.
+
+## 16/12/2026 — PERSISTENT-LAB-PR4636 · employee membership scope v3 / synthetic PASS / hosted BLOCKED
+
+BACKUP-01-20261216-0100: employee ID, storeId, nullable userId and active pinned to scope including same-company user/store validation and duplicate user rejection. Native PG16 14/23 baseline, 23/23 candidate (8 additional independent negative cases); 19 adjacent tests retained. Old v2 approval cannot authorize v3. No real backup, remote CI, LAB or production change.

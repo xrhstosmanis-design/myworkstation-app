@@ -80,14 +80,29 @@ test("guard pins one service, internal DB host, DB user/name and exact approved 
   for (const action of ["serve", "reset", "seed", "restore", undefined])
     assert.throws(() => validateLabConfig(env(), action), /LAB_ACTION_NOT_SUPPORTED/);
 });
-function mockDb({database=TARGET.databaseName, role=TARGET.databaseUser, withOwner=true, changeAfterSchema=false}={}) {
+// Captured from isolated synthetic PostgreSQL after the exact schema-only DDL.
+// This catalog-only fixture contains no identities or tenant data.
+const readyCatalog = JSON.parse(readFileSync(new URL("./fixtures/persistent-lab-ready-catalog.synthetic.json",import.meta.url),"utf8"));
+function mockDb({database=TARGET.databaseName, role=TARGET.databaseUser, withOwner=true, changeAfterSchema=false, catalogMode="ready"}={}) {
   const trace=[], transactional = [];
   let schemaApplied=false;
   const db = {
     trace, transactional,
     async $transaction(fn, options) {
       let readOnly=false;
+      let catalogQuery=0;
       const tx={
+        async $queryRaw(parts) {
+          const sql=parts.join("?");
+          assert.equal(readOnly,true);
+          assert.match(sql,/pg_catalog\./);
+          trace.push("catalog:"+catalogQuery);
+          const rows=structuredClone(readyCatalog[catalogQuery++]);
+          assert.ok(rows);
+          if(catalogMode==="missing-index" && catalogQuery===2) return rows.filter(r=>r.name!=="UserSession_expiresAt_idx");
+          if(catalogMode==="nullable-version" && catalogQuery===1) return rows.map(r=>r.relation==="User"&&r.column_name==="sessionVersion"?{...r,not_null:false}:r);
+          return rows;
+        },
         async $executeRawUnsafe(sql) {
           trace.push(sql);
           if(sql === "SET TRANSACTION READ ONLY") readOnly=true;
@@ -95,14 +110,15 @@ function mockDb({database=TARGET.databaseName, role=TARGET.databaseUser, withOwn
         async $queryRawUnsafe(sql) {
           trace.push(sql);
           if(sql.startsWith("SELECT current_database")) return [{database,role,schema:"public",readonly:readOnly?"on":"off"}];
-          if(sql.includes('FROM "Company"')) return [{id:"synthetic-company"}];
-          if(sql.includes('FROM "Store"')) return [{id:"synthetic-store",companyId:"synthetic-company"}];
-          if(sql.includes('FROM "User"')) return [
+          if(sql.includes('FROM "public"."Company"')) return [{id:"synthetic-company"}];
+          if(sql.includes('FROM "public"."Store"')) return [{id:"synthetic-store",companyId:"synthetic-company"}];
+          if(sql.includes('FROM "public"."User"')) return [
             {id:"synthetic-admin",role:"SUPER_ADMIN",companyId:"synthetic-company",mustChangePassword:false,sessionVersion:0},
             ...(withOwner?[{id:"synthetic-owner",role:schemaApplied&&changeAfterSchema?"MANAGER":"OWNER",companyId:"synthetic-company",mustChangePassword:false,sessionVersion:0}]:[])
           ];
-          if(sql.includes('FROM "Product"')) return [{id:"synthetic-product",companyId:"synthetic-company"}];
-          if(sql.includes('FROM "Sale"') || sql.includes('FROM "PurchaseOrder"')) return [];
+          if(sql.includes('FROM "public"."Employee"')) return [];
+          if(sql.includes('FROM "public"."Product"')) return [{id:"synthetic-product",companyId:"synthetic-company"}];
+          if(sql.includes('FROM "public"."Sale"') || sql.includes('FROM "public"."PurchaseOrder"')) return [];
           assert.fail("unexpected SQL");
         },
         markSchemaApplied(){schemaApplied=true;}
@@ -118,16 +134,16 @@ test("inspect uses only fixed projections inside a read-only bounded transaction
   const result=await inspectLab(db,validateLabConfig(env(),"inspect"));
   assert.equal(result.readOnly,true);
   assert.match(result.scopeSha256,/^[a-f0-9]{64}$/);
-  assert.deepEqual(result.counts,{companies:1,stores:1,users:2,products:1,sales:0,purchaseOrders:0});
+  assert.deepEqual(result.counts,{companies:1,stores:1,users:2,employees:0,products:1,sales:0,purchaseOrders:0});
   assert.equal(db.trace[0],"SET TRANSACTION READ ONLY");
-  assert.equal(db.trace.length,10);
+  assert.equal(db.trace.length,11);
   assert.doesNotMatch(JSON.stringify(result),/synthetic-owner|synthetic-company|secret|postgresql:/);
   assert.equal((await inspectLab(mockDb(),validateLabConfig(env(),"inspect"))).scopeSha256,result.scopeSha256);
 });
 test("wrong reported database identity stops before any data projections; missing existing roles blocks", async () => {
   const db=mockDb({database:"myworkstation"});
   await assert.rejects(inspectLab(db,validateLabConfig(env(),"inspect")),/LAB_DATABASE_IDENTITY_MISMATCH/);
-  assert(!db.trace.some(sql=>sql.includes('FROM "Company"')));
+  assert(!db.trace.some(sql=>sql.includes('FROM "public"."Company"')));
   await assert.rejects(inspectLab(mockDb({withOwner:false}),validateLabConfig(env(),"inspect")),/LAB_EXISTING_ROLES_MISSING/);
 });
 test("verify requires independently approved fingerprint and stable secret; changed scope fails", async () => {
@@ -138,6 +154,17 @@ test("verify requires independently approved fingerprint and stable secret; chan
   assert.equal((await inspectLab(mockDb(),validateLabConfig(approved,"verify"))).scopeSha256,baseline.scopeSha256);
   await assert.rejects(inspectLab(mockDb(),validateLabConfig({...approved,MWS_LAB_APPROVED_SCOPE_SHA256:"f".repeat(64)},"verify")),/LAB_SCOPE_CHANGED/);
   assert.throws(()=>validateLabConfig(approved,"platform-schema-only"),/LAB_SCHEMA_ACTION_NOT_APPROVED/);
+});
+test("verify refuses missing or incompatible catalog before business fingerprint",async()=>{
+  const base=await inspectLab(mockDb(),validateLabConfig(env(),"inspect"));
+  const approved={...env(),MWS_LAB_APPROVED_SCOPE_SHA256:base.scopeSha256};
+  for(const [catalogMode,code] of [["missing-index","LAB_PLATFORM_SCHEMA_INCOMPLETE"],["nullable-version","LAB_PLATFORM_SCHEMA_INCOMPATIBLE"]]){
+    const db=mockDb({catalogMode});
+    await assert.rejects(inspectLab(db,validateLabConfig(approved,"verify")),new RegExp(code));
+    assert.deepEqual(db.transactional,["rollback"]);
+    assert.equal(db.trace.filter(sql=>sql.startsWith("catalog:")).length,4);
+    assert.ok(!db.trace.some(sql=>sql.includes('FROM "public"."Company"')));
+  }
 });
 // Only synthetic catalog rows. No real DB/client is constructed.
 function mockSchemaCatalog(installedByRelation={}) {

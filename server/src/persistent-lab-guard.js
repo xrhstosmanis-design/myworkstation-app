@@ -1,4 +1,5 @@
 import {createHash} from "node:crypto";
+import {inspectPlatformSchemaReadiness} from "./persistent-lab-platform-schema.js";
 
 // Exact existing Render LAB. No "contains lab" or configurable destination fallback.
 // The expected internal hostname must be confirmed against the Render binding before use.
@@ -26,8 +27,16 @@ export function assertNormalStartupAllowed(env) {
   let dedicatedDatabase = false;
   try {
     const url = new URL(env.DATABASE_URL);
-    dedicatedDatabase = url.hostname === TARGET.databaseHost || url.hostname.startsWith(TARGET.databaseHost + ".") ||
-      decodeURIComponent(url.pathname) === "/" + TARGET.databaseName || decodeURIComponent(url.username) === TARGET.databaseUser;
+    // WHATWG treats postgres URLs as non-special: DNS names retain case and
+    // percent escapes. Match the destination conservatively, without changing
+    // the strict standalone LAB admission rule. Decode each independent signal
+    // separately so malformed escapes in one cannot mask another.
+    const decoded = value => {
+      try { return decodeURIComponent(value); } catch { return value; }
+    };
+    const host = decoded(url.hostname).toLowerCase().replace(/\.+$/, "");
+    dedicatedDatabase = host === TARGET.databaseHost || host.startsWith(TARGET.databaseHost + ".") ||
+      decoded(url.pathname) === "/" + TARGET.databaseName || decoded(url.username) === TARGET.databaseUser;
   } catch {
     // The existing application rejects malformed DB URLs itself. Never echo a URL or secret.
     // The explicit environment/identity checks still block this LAB even if parsing fails.
@@ -66,13 +75,19 @@ export function validateLabConfig(env, action) {
   return Object.freeze({action, revision: env.RENDER_GIT_COMMIT, databaseUrl: env.DATABASE_URL,
     expectedScope: action === "inspect" ? null : env.MWS_LAB_APPROVED_SCOPE_SHA256});
 }
+// Pin persistent LAB projections to the approved schema. Implicit pg_temp
+// precedence must not let same-session temporary tables change the scope hash.
 const QUERIES = Object.freeze({
-  companies: 'SELECT "id" FROM "Company" ORDER BY "id" LIMIT 10001',
-  stores: 'SELECT "id","companyId" FROM "Store" ORDER BY "id" LIMIT 10001',
-  users: 'SELECT "id","companyId","role"::text AS "role","mustChangePassword","sessionVersion" FROM "User" ORDER BY "id" LIMIT 10001',
-  products: 'SELECT "id","companyId" FROM "Product" ORDER BY "id" LIMIT 10001',
-  sales: 'SELECT "id" FROM "Sale" ORDER BY "id" LIMIT 10001',
-  purchaseOrders: 'SELECT "id" FROM "PurchaseOrder" ORDER BY "id" LIMIT 10001'
+  companies: 'SELECT "id" FROM "public"."Company" ORDER BY "id" LIMIT 10001',
+  stores: 'SELECT "id","companyId" FROM "public"."Store" ORDER BY "id" LIMIT 10001',
+  users: 'SELECT "id","companyId","role"::text AS "role","mustChangePassword","sessionVersion" FROM "public"."User" ORDER BY "id" LIMIT 10001',
+  // Store membership is durable authorization state, not just a user row.
+  employees: 'SELECT "id","storeId","userId","active" FROM "public"."Employee" ORDER BY "id" LIMIT 10001',
+  products: 'SELECT "id","companyId" FROM "public"."Product" ORDER BY "id" LIMIT 10001',
+  // The business rows must be pinned to their durable tenant + store, not
+  // merely their IDs. A restore can move a row without changing its ID.
+  sales: 'SELECT "id","companyId","storeId" FROM "public"."Sale" ORDER BY "id" LIMIT 10001',
+  purchaseOrders: 'SELECT "id","companyId","storeId" FROM "public"."PurchaseOrder" ORDER BY "id" LIMIT 10001'
 });
 async function assertDatabaseIdentity(tx, readOnly) {
   const rows = await tx.$queryRawUnsafe(
@@ -95,9 +110,23 @@ async function fingerprint(tx) {
   const companyIds = new Set(tables.companies.map(row => row.id));
   requireSafe([...tables.stores, ...tables.users, ...tables.products].every(row => companyIds.has(row.companyId)),
     "LAB_ORPHAN_SCOPE");
+  const storeCompanies = new Map(tables.stores.map(row => [row.id, row.companyId]));
+  const userCompanies = new Map(tables.users.map(row => [row.id, row.companyId]));
+  requireSafe(tables.employees.every(row =>
+    storeCompanies.has(row.storeId) && (row.userId === null ||
+    (userCompanies.has(row.userId) && userCompanies.get(row.userId) === storeCompanies.get(row.storeId)))),
+    "LAB_ORPHAN_EMPLOYEE_SCOPE");
+  const linkedUsers = tables.employees.filter(row => row.userId !== null).map(row => row.userId);
+  requireSafe(new Set(linkedUsers).size === linkedUsers.length, "LAB_DUPLICATE_EMPLOYEE_USER");
+  requireSafe([...tables.sales, ...tables.purchaseOrders].every(row =>
+    companyIds.has(row.companyId) && storeCompanies.has(row.storeId) &&
+    storeCompanies.get(row.storeId) === row.companyId), "LAB_ORPHAN_BUSINESS_SCOPE");
   requireSafe(tables.users.some(row => row.role === "OWNER") &&
     tables.users.some(row => row.role === "SUPER_ADMIN"), "LAB_EXISTING_ROLES_MISSING");
-  return {counts, scopeSha256: createHash("sha256").update(JSON.stringify(tables)).digest("hex")};
+  // Versioned contract: new membership projection invalidates older approval.
+  // Obtain a fresh approved inspect even if no employees exist.
+  const scopeVersion = 3;
+  return {counts, scopeVersion, scopeSha256: createHash("sha256").update(JSON.stringify({scopeVersion, tables})).digest("hex")};
 }
 const transactionOptions = Object.freeze({isolationLevel: "RepeatableRead", maxWait: 3000, timeout: 20000});
 async function limits(tx) {
@@ -110,6 +139,13 @@ export async function inspectLab(db, config) {
     await tx.$executeRawUnsafe("SET TRANSACTION READ ONLY");
     await limits(tx);
     await assertDatabaseIdentity(tx, true);
+    // Inspect is discovery (and schema-only may have additive repair pending).
+    // Only verify is an admission receipt; never certify a malformed catalog.
+    if (config.action === "verify") {
+      const readiness = await inspectPlatformSchemaReadiness(tx);
+      requireSafe(!readiness.incompatible?.length, "LAB_PLATFORM_SCHEMA_INCOMPATIBLE");
+      requireSafe(readiness.ready, "LAB_PLATFORM_SCHEMA_INCOMPLETE");
+    }
     const result = await fingerprint(tx);
     if (config.expectedScope !== null) requireSafe(result.scopeSha256 === config.expectedScope, "LAB_SCOPE_CHANGED");
     return {action: config.action, revision: config.revision, ...result,
