@@ -10,11 +10,35 @@ import NativeChatDownload from "./NativeChatDownload.jsx";
 import {chatToken} from "./chat-mobile-session.mjs";
 import {registerChatWorker,mobileChatUrl} from "./chat-mobile-install.mjs";
 import React,{useEffect,useRef,useState} from "react";
-import {BadgeCheck,Bot,CheckCircle2,ClipboardList,Download,Eye,FileText,Image,MessageCircle,Paperclip,Pin,RefreshCw,RotateCcw,Send,Settings,X,Star} from "lucide-react";
+import QRCode from "qrcode";
+import {BadgeCheck,Bot,CheckCircle2,ClipboardList,Download,Eye,FileText,Image,MessageCircle,Paperclip,Pin,QrCode,RefreshCw,RotateCcw,Send,Settings,X,Star} from "lucide-react";
 import "./store-chat.css";
 import {pushSubscriptionFailure} from "./store-chat-push-diagnostic.mjs";
 
 const labels={CLEANING_TASKS:"Καθαριότητες – Εκκρεμότητες",GENERAL:"Γενικό",SHIFT:"Βάρδια",CASH:"Ταμείο",INVOICE:"Τιμολόγιο",PAYMENT:"Πληρωμή",STOCK_SHORTAGE:"Έλλειψη προϊόντος",EQUIPMENT:"Βλάβη",ORDER:"Παραγγελία",ANNOUNCEMENT:"Ανακοίνωση",INCIDENT:"Συμβάν"};
+const photoMimeTypes="image/jpeg,image/png,image/webp";
+
+function initialPhotoCategory(storeId){
+  if(location.pathname.replace(/\/$/,"")!==mobileChatUrl(storeId).replace(/\/$/,""))return null;
+  const category=new URLSearchParams(location.search).get("photo");
+  return Object.hasOwn(labels,category)&&category!=="ANNOUNCEMENT"?category:null;
+}
+
+function ChatPhotoQr({storeId,category}){
+  const [qr,setQr]=useState(""),[failed,setFailed]=useState(false);
+  async function showQr(){
+    const url=new URL(mobileChatUrl(storeId),location.origin);
+    url.searchParams.set("photo",category);
+    try{setQr(await QRCode.toDataURL(url.href,{width:200,margin:4}));setFailed(false)}
+    catch{setFailed(true)}
+  }
+  return <div>
+    <button type="button" className="store-chat-file" onClick={qr?()=>setQr(""):showQr} aria-expanded={!!qr}><QrCode/>Φωτογραφία με QR</button>
+    {qr&&<div role="status"><img src={qr} width={200} height={200} alt="QR αποστολής φωτογραφίας στο Chat"/><p>Σκάναρε με το κινητό, συνδέσου αν σου ζητηθεί και πάτησε «Λήψη φωτογραφίας» και «Αποστολή».</p></div>}
+    {failed&&<p role="alert">Δεν δημιουργήθηκε το QR. Δοκίμασε ξανά.</p>}
+  </div>;
+}
+
 const readerNames=readers=>{if(Array.isArray(readers))return readers;if(typeof readers==="string"){try{const parsed=JSON.parse(readers);return Array.isArray(parsed)?parsed:[]}catch{return[]}}return[]};
 const readFile=file=>new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(reader.result);reader.onerror=()=>reject(new Error("Δεν διαβάστηκε το αρχείο."));reader.readAsDataURL(file)});
 const authToken=()=>/^\/chat(?:\/|$)/.test(location.pathname)?chatToken():localStorage.getItem("token")||sessionStorage.getItem("storeOperatorToken")||"";
@@ -23,15 +47,16 @@ const subscribeToPush=async(publicKey,storeId)=>{let registration=await register
 const pdfPreview=async blob=>{const pdfjs=await import("pdfjs-dist/legacy/build/pdf.mjs");pdfjs.GlobalWorkerOptions.workerSrc=new URL("pdfjs-dist/legacy/build/pdf.worker.min.mjs",import.meta.url).toString();const pdf=await pdfjs.getDocument({data:new Uint8Array(await blob.arrayBuffer())}).promise,page=await pdf.getPage(1),viewport=page.getViewport({scale:1.5}),canvas=document.createElement("canvas");canvas.width=Math.ceil(viewport.width);canvas.height=Math.ceil(viewport.height);await page.render({canvasContext:canvas.getContext("2d"),viewport}).promise;const rendered=await new Promise(resolve=>canvas.toBlob(resolve,"image/jpeg",.9));return {url:URL.createObjectURL(rendered),pageCount:pdf.numPages}};
 
 function StoreChatContents({api,store,onClose,installation=null,mobileOwner=false,onDraftChange,onEnableNotifications,notificationState,notificationError,replyTarget}){
-  const[rows,setRows]=useState([]),[permissions,setPermissions]=useState({canPin:false,canDownload:false,canComplete:false,canCreateTask:false,canManageTask:false,canManageSettings:false}),[settings,setSettings]=useState({invoiceAiReaderEnabled:false,announcementAcknowledgementRequired:false,photosEnabled:true,pdfEnabled:true,downloadsEnabled:true,employeeDownloadsEnabled:false,employeeTaskCreationEnabled:true}),[body,setBody]=useState(""),[category,setCategory]=useState("GENERAL"),[query,setQuery]=useState(""),[dateFilter,setDateFilter]=useState(""),[senderFilter,setSenderFilter]=useState(""),[taskFilter,setTaskFilter]=useState(false),[busy,setBusy]=useState(true),[error,setError]=useState(""),[notifications,setNotifications]=useState("unknown"),[openingId,setOpeningId]=useState(null),[attachment,setAttachment]=useState(null),[previews,setPreviews]=useState({});
+  const [photoCategory]=useState(()=>initialPhotoCategory(store.id));
+  const[rows,setRows]=useState([]),[permissions,setPermissions]=useState({canPin:false,canDownload:false,canComplete:false,canCreateTask:false,canManageTask:false,canManageSettings:false}),[settings,setSettings]=useState({invoiceAiReaderEnabled:false,announcementAcknowledgementRequired:false,photosEnabled:true,pdfEnabled:true,downloadsEnabled:true,employeeDownloadsEnabled:false,employeeTaskCreationEnabled:true}),[body,setBody]=useState(""),[category,setCategory]=useState(photoCategory||"GENERAL"),[query,setQuery]=useState(""),[dateFilter,setDateFilter]=useState(""),[senderFilter,setSenderFilter]=useState(""),[taskFilter,setTaskFilter]=useState(false),[busy,setBusy]=useState(true),[error,setError]=useState(""),[notifications,setNotifications]=useState("unknown"),[openingId,setOpeningId]=useState(null),[attachment,setAttachment]=useState(null),[previews,setPreviews]=useState({});
   useEffect(()=>{onDraftChange?.(!!(body.trim()||attachment));return()=>onDraftChange?.(false)},[body,attachment]);
   const [groupsOpen,setGroupsOpen]=useState(false);
   const [historyOpen,setHistoryOpen]=useState(false),[forwardRow,setForwardRow]=useState(null),[searchForwardReady,setSearchForwardReady]=useState(false),[forwardNotice,setForwardNotice]=useState(""),[forwardWarning,setForwardWarning]=useState(false),[chatStore,setChatStore]=useState(null);
   const [replyTo,setReplyTo]=useState(null),[uncertain,setUncertain]=useState(false),[interactionsReady,setInteractionsReady]=useState(false);
   const [topicsReady,setTopicsReady]=useState(false);
-  const [topic,setTopic]=useState("GENERAL"),[pinnedAnnouncements,setPinnedAnnouncements]=useState([]),[announcementsOpen,setAnnouncementsOpen]=useState(false);
-  const topicRef=useRef("GENERAL"),loadSequence=useRef(0);
-  const [menuRow,setMenuRow]=useState(null),[toolsOpen,setToolsOpen]=useState(false),[attachOpen,setAttachOpen]=useState(false),[photo,setPhoto]=useState(null);
+  const [topic,setTopic]=useState(chatTopic(photoCategory)),[pinnedAnnouncements,setPinnedAnnouncements]=useState([]),[announcementsOpen,setAnnouncementsOpen]=useState(false);
+  const topicRef=useRef(topic),loadSequence=useRef(0);
+  const [menuRow,setMenuRow]=useState(null),[toolsOpen,setToolsOpen]=useState(false),[attachOpen,setAttachOpen]=useState(!!photoCategory),[photo,setPhoto]=useState(null);
   const previewEpoch=useRef(0),press=useRef(null),suppressPreview=useRef(null);
   const mounted=useRef(true),interactionBusy=useRef(false),unknownSend=useRef(false),session=useRef(authToken());
   const composer=useRef(null),handledReply=useRef(null);
@@ -104,6 +129,17 @@ function StoreChatContents({api,store,onClose,installation=null,mobileOwner=fals
   };
   const openMenu=row=>{if(active()&&row.body!=="Το μήνυμα διαγράφηκε."){clearTimeout(press.current);setMenuRow(row.id)}};
   const openMessage=async row=>{if(row.readByMe||openingId)return;setOpeningId(row.id);try{await api(`/api/store-chat/stores/${encodeURIComponent(store.id)}/messages/${encodeURIComponent(row.id)}/read`,{method:"POST"});await load(true)}catch(e){setError(e.message)}finally{setOpeningId(null)}};
+  const pickAttachment=(event,close=false)=>{
+    const file=event.target.files?.[0]||null;
+    if(file&&file.size>7*1024*1024){
+      setError("Το αρχείο πρέπει να είναι έως 7 MB.");
+      event.target.value="";
+      setAttachment(null);
+      return;
+    }
+    setAttachment(file);
+    if(file&&close)setAttachOpen(false);
+  };
   const cashAttachment=attachment&&topic==="CASH";
   const athensDate=new Intl.DateTimeFormat("sv-SE",{timeZone:"Europe/Athens",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date());
   const suggestedCashDay=new Date(Date.parse(athensDate+"T12:00:00Z")-86400000).toISOString().slice(0,10);
@@ -247,7 +283,8 @@ function StoreChatContents({api,store,onClose,installation=null,mobileOwner=fals
         setBody(current=>current.replace(/@[^\s@]*$/u,()=>`@${member.name} `).slice(0,5000));
       }}>{member.name}</button>)}
     </div>}
-    <form className="store-chat-compose" onSubmit={send}><button type="button" className="chat-add" aria-label="Προσθήκη συνημμένου και κατηγορία" aria-expanded={attachOpen} onClick={()=>setAttachOpen(v=>!v)}>+</button><input ref={composer} value={body} onChange={e=>setBody(e.target.value)} aria-label={`Μήνυμα · ${topicLabel(topic)}`} placeholder={topic==="GENERAL"?"Γράψε μήνυμα για το κατάστημα…":`Μήνυμα · ${topicLabel(topic)}…`} maxLength={5000}/>{attachOpen&&<ChatActionSheet label="Προσθήκη" onClose={()=>setAttachOpen(false)}><select value={category} onChange={e=>setCategory(e.target.value)}>{Object.entries(labels).filter(([key])=>chatTopic(key)===topic).map(([key,label])=><option key={key} value={key}>{label}</option>)}</select>{(settings.photosEnabled||settings.pdfEnabled)?<label className="store-chat-file"><Paperclip/>{settings.photosEnabled&&settings.pdfEnabled?"Φωτογραφία / PDF":settings.photosEnabled?"Φωτογραφία":"PDF"}<input type="file" accept={[settings.photosEnabled&&"image/jpeg,image/png,image/webp",settings.pdfEnabled&&"application/pdf"].filter(Boolean).join(",")} onChange={e=>{const file=e.target.files?.[0]||null;if(file&&file.size>7*1024*1024){setError("Το αρχείο πρέπει να είναι έως 7 MB.");e.target.value="";setAttachment(null)}else setAttachment(file)}}/></label>:<span className="store-chat-files-disabled"><Paperclip/>Αρχεία ανενεργά</span>}{settings.photosEnabled&&["INVOICE","PAYMENT","CASH"].includes(category)&&<DocumentScanButton scopeKey={`${store.id}:${category}`} onFiles={files=>setAttachment(files[0])} disabled={busy} maxPages={1}/>}</ChatActionSheet>}{attachment&&<small className="store-chat-selected-file">{attachment.name}</small>}{cashAttachment&&<label>Ημερομηνία ταμείου<input type="date" name="cashDay" defaultValue={suggestedCashDay} max={athensDate} required disabled={busy}/></label>}<button disabled={busy||uncertain||(!!replyTo&&!interactionsReady)||(!body.trim()&&!attachment)}><Send/>Αποστολή</button></form>
+    <form className="store-chat-compose" onSubmit={send}><button type="button" className="chat-add" aria-label="Προσθήκη συνημμένου και κατηγορία" aria-expanded={attachOpen} onClick={()=>setAttachOpen(v=>!v)}>+</button><input ref={composer} value={body} onChange={e=>setBody(e.target.value)} aria-label={`Μήνυμα · ${topicLabel(topic)}`} placeholder={topic==="GENERAL"?"Γράψε μήνυμα για το κατάστημα…":`Μήνυμα · ${topicLabel(topic)}…`} maxLength={5000}/>{attachOpen&&<ChatActionSheet label="Προσθήκη" onClose={()=>setAttachOpen(false)}><select value={category} onChange={e=>setCategory(e.target.value)}>{Object.entries(labels).filter(([key])=>chatTopic(key)===topic).map(([key,label])=><option key={key} value={key}>{label}</option>)}</select>{(settings.photosEnabled||settings.pdfEnabled)?<label className="store-chat-file"><Paperclip/>{settings.photosEnabled&&settings.pdfEnabled?"Φωτογραφία / PDF":settings.photosEnabled?"Φωτογραφία":"PDF"}<input type="file" accept={[settings.photosEnabled&&photoMimeTypes,settings.pdfEnabled&&"application/pdf"].filter(Boolean).join(",")} onChange={e=>pickAttachment(e)}/></label>:<span className="store-chat-files-disabled"><Paperclip/>Αρχεία ανενεργά</span>}{settings.photosEnabled&&photoCategory&&<label className="store-chat-file"><Image/>Λήψη φωτογραφίας<input type="file" accept={photoMimeTypes} capture="environment" onChange={e=>pickAttachment(e,true)}/></label>}{settings.photosEnabled&&!photoCategory&&category!=="ANNOUNCEMENT"&&<ChatPhotoQr key={category} storeId={store.id} category={category}/>}
+    {settings.photosEnabled&&["INVOICE","PAYMENT","CASH"].includes(category)&&<DocumentScanButton scopeKey={`${store.id}:${category}`} onFiles={files=>setAttachment(files[0])} disabled={busy} maxPages={1}/>}</ChatActionSheet>}{attachment&&<small className="store-chat-selected-file">{attachment.name}</small>}{cashAttachment&&<label>Ημερομηνία ταμείου<input type="date" name="cashDay" defaultValue={suggestedCashDay} max={athensDate} required disabled={busy}/></label>}<button disabled={busy||uncertain||(!!replyTo&&!interactionsReady)||(!body.trim()&&!attachment)}><Send/>Αποστολή</button></form>
     {announcementsOpen&&<ChatActionSheet label="Ανακοινώσεις καταστήματος" onClose={()=>setAnnouncementsOpen(false)}><div className="store-chat-announcements">{!pinnedAnnouncements.length?<p>Δεν υπάρχουν καρφιτσωμένες ανακοινώσεις.</p>:pinnedAnnouncements.map(row=><article key={row.id}><b>{row.senderName||"Χρήστης"}</b><p>{row.body||row.attachmentName||"Ανακοίνωση"}</p><small>{new Date(row.createdAt).toLocaleString("el-GR",{timeZone:"Europe/Athens",hour12:false})}</small><div>{row.hasAttachment&&(row.attachmentMimeType==="video/mp4"?<ChatVideoAttachment key={`${store.id}:${row.id}:announcement`} storeId={store.id} messageId={row.id} sessionKey={authToken()} getToken={authToken}/>:<button type="button" onClick={()=>viewAttachment(row)}>{previews[row.id]?"Κλείσιμο συνημμένου":"Προβολή συνημμένου"}</button>)}{!row.readByMe&&<button type="button" disabled={!!openingId} onClick={()=>openMessage(row)}>Σημείωση ως διαβασμένο</button>}{settings.announcementAcknowledgementRequired&&!row.acknowledgedByMe&&<button type="button" onClick={()=>acknowledgeAnnouncement(row)}>Επιβεβαίωση ανάγνωσης</button>}</div>{previews[row.id]&&(row.attachmentMimeType==="audio/wav"?<ChatVoicePreview url={previews[row.id].url} onClose={()=>{URL.revokeObjectURL(previews[row.id].url);setPreviews(values=>{const next={...values};delete next[row.id];return next})}}/>:<img className="store-chat-announcement-preview" src={previews[row.id].url} alt={row.attachmentName||"Συνημμένο ανακοίνωσης"}/>)}</article>)}</div></ChatActionSheet>}
     {photo&&<ChatPhotoViewer url={photo.url} name={photo.name} onClose={()=>setPhoto(null)}/>}
   </section></div>

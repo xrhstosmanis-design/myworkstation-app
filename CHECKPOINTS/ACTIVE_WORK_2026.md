@@ -1,3 +1,7 @@
+## 15/12/2026 — STORE-CHAT-PHOTO-QR · source / AWAITING CI AND LAB
+
+Store Chat attachment sheet opens a QR link to the authenticated mobile composer for the selected store and category. Source branch `feat/store-chat-photo-qr`, claim #4733. See `CHECKPOINTS/CHANGES/2026-12-15-store-chat-photo-qr.md`.
+
 ## 15/12/2026 — CHATGPT-MWS-REAL-01 · resource-scope interoperability / ASSIGNED /root
 
 Technical source-review follow-up on feat/chatgpt-resource-scope-20261215. Keep mws:read as the sole protected-resource permission; retain refresh_token grant support, explicit renewable consent, native session expiry and all existing security boundaries. Add synthetic regression coverage for the read-only predefined client. No schema/key/native permission or business-data change. Full client acceptance remains OPEN; no new PASS claimed. Checkpoint: CHECKPOINTS/CHANGES/2026-12-15-chatgpt-resource-scope-review.md. Private acceptance records remain outside this public repository.
