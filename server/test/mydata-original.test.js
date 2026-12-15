@@ -195,7 +195,13 @@ test("one original, job and editable draft are reused; deletion and tenant misma
     if(sql.startsWith('UPDATE "AiReaderJob"'))job.purchaseDocumentId=values[0];
     if(sql.startsWith('UPDATE "DocumentInbox"')&&values[0]!=="myDATA • MARK "+row.mark+" • Πρόχειρο στις Παραγγελίες & Αγορές — Ανάγνωση από βοηθό")attached=values[0];
   }};
-  const prisma={async $executeRawUnsafe(sql){assert.match(sql,/^(CREATE |ALTER TABLE IF EXISTS "PurchaseOrder" ADD COLUMN IF NOT EXISTS "reopenVersion" INTEGER NOT NULL DEFAULT 0$)/)},async $queryRaw(strings,...values){assert.deepEqual(values,["company","store","inbox"]);return exists?[{...row,attachmentId:attached}]:[]},async $transaction(fn){return fn(tx)}};
+  const prisma={async $executeRawUnsafe(sql){assert.match(sql,/^(CREATE |ALTER TABLE IF EXISTS "PurchaseOrder" ADD COLUMN IF NOT EXISTS "reopenVersion" INTEGER NOT NULL DEFAULT 0$)/)},async $queryRaw(strings,...values){
+    if (strings.join("?").trim().startsWith("SELECT EXISTS (SELECT 1 FROM pg_catalog.pg_attribute")) {
+      assert.deepEqual(values, []);
+      assert.match(strings.join("?"), /attrelid=pg_catalog\.to_regclass\('"PurchaseOrder"'\)\s+AND attname='reopenVersion' AND attnum>0 AND NOT attisdropped\) AS present\s*$/);
+      return [{present:true}];
+    }
+    assert.deepEqual(values,["company","store","inbox"]);return exists?[{...row,attachmentId:attached}]:[]},async $transaction(fn){return fn(tx)}};
   const download=async()=>{downloads++;return {bytes:Buffer.from("%PDF-fixture"),checksum:"checksum",filename:"fixture.pdf",text:"source",pageCount:1}};
   const run=()=>acquireOriginal(prisma,"company","store","inbox","owner",true,download);
   // First lock is for attachment acquisition, then the draft helper reads the updated attachment.
