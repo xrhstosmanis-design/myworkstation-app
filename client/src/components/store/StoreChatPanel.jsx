@@ -10,7 +10,6 @@ import NativeChatDownload from "./NativeChatDownload.jsx";
 import {chatToken} from "./chat-mobile-session.mjs";
 import {registerChatWorker,mobileChatUrl} from "./chat-mobile-install.mjs";
 import React,{useEffect,useRef,useState} from "react";
-import QRCode from "qrcode";
 import {BadgeCheck,Bot,CheckCircle2,ClipboardList,Download,Eye,FileText,Image,MessageCircle,Paperclip,Pin,QrCode,RefreshCw,RotateCcw,Send,Settings,X,Star} from "lucide-react";
 import "./store-chat.css";
 import {pushSubscriptionFailure} from "./store-chat-push-diagnostic.mjs";
@@ -29,7 +28,11 @@ function ChatPhotoQr({storeId,category}){
   async function showQr(){
     const url=new URL(mobileChatUrl(storeId),location.origin);
     url.searchParams.set("photo",category);
-    try{setQr(await QRCode.toDataURL(url.href,{width:200,margin:4}));setFailed(false)}
+    try{
+      const {default:QRCode}=await import("qrcode");
+      setQr(await QRCode.toDataURL(url.href,{width:200,margin:4}));
+      setFailed(false);
+    }
     catch{setFailed(true)}
   }
   return <div>
