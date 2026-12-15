@@ -152,7 +152,7 @@ export function createAiOwnerWalletRepository(db){
       return {id,replayed:false};
     }).catch(e=>{if(e.code==='P2002'||e.meta?.code==='23505')throw walletError('AI_WALLET_TRIAL_CONFLICT');throw e});
   }
-  async function reserve({companyId,storeId,feature,tariff,amountMicros,reference,invoicePolicyFallback=true,invoiceDocumentId=null,activity}){
+  async function reserve({companyId,storeId,feature,tariff,amountMicros,reference,maxReservationMicros,invoicePolicyFallback=true,invoiceDocumentId=null,activity}){
     const activitySnapshot=reservationWalletActivity(activity,{companyId,storeId});
     const baseAmount=positiveMicros(String(amountMicros));await ensure();
     return db.$transaction(async tx=>{
@@ -178,6 +178,7 @@ export function createAiOwnerWalletRepository(db){
       }
       const snapshot=pricingSnapshot(policy,{version:policyVersion,invoiceDocumentId,invoiceFeeClaimed});
       const amount=BigInt(customerCharge(baseAmount,policy,invoiceFeeClaimed).totalMicros);
+      if(maxReservationMicros!==undefined&&amount>maxReservationMicros)throw walletError('AI_WALLET_RESERVATION_LIMIT');
       if(policyVersion>0)tariff={...tariff,customerPricing:snapshot};
       if(activitySnapshot)tariff={...tariff,activity:activitySnapshot};
       if(BigInt(row.balanceMicros)-BigInt(row.reservedMicros)<amount)throw walletError('AI_WALLET_INSUFFICIENT',402);

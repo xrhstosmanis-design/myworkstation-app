@@ -2,6 +2,10 @@
 
 Store Chat attachment sheet opens a QR link to the authenticated mobile composer for the selected store and category. Source branch `feat/store-chat-photo-qr`, claim #4733. See `CHECKPOINTS/CHANGES/2026-12-15-store-chat-photo-qr.md`.
 
+## 15/12/2026 — CHATGPT-MWS-REAL-01 · resource-scope correction implemented / AWAITING full CI+hosted acceptance · ASSIGNED /root
+
+Candidate feat/chatgpt-resource-scope-20261215 uses only mws:read for authorization, token scopes, protected metadata and challenges; refresh_token remains supported after explicit renewable consent and original native expiry. Synthetic Node20/PG16 suite21PASS/0FAIL/0SKIP, including real HTTP form + official SDK exchange/refresh/revoke and rejection of prototype-token upgrade. Broad connector92PASS/0FAIL/2nativeSKIP. No schema/key/role/business-data/start/backup change. Claim #4729 merged before source edits. Full module OPEN; hosted acceptance pending. Checkpoint: CHECKPOINTS/CHANGES/2026-12-15-chatgpt-resource-scope-correction.md. Private acceptance records remain outside Git.
+
 ## 15/12/2026 — CHATGPT-MWS-REAL-01 · resource-scope interoperability / ASSIGNED /root
 
 Technical source-review follow-up on feat/chatgpt-resource-scope-20261215. Keep mws:read as the sole protected-resource permission; retain refresh_token grant support, explicit renewable consent, native session expiry and all existing security boundaries. Add synthetic regression coverage for the read-only predefined client. No schema/key/native permission or business-data change. Full client acceptance remains OPEN; no new PASS claimed. Checkpoint: CHECKPOINTS/CHANGES/2026-12-15-chatgpt-resource-scope-review.md. Private acceptance records remain outside this public repository.
@@ -9,6 +13,10 @@ Technical source-review follow-up on feat/chatgpt-resource-scope-20261215. Keep 
 ## 14/12/2026 — CHATGPT-MWS-REAL-01 · READ-ONLY runtime ACTIVATED / fresh client renewal acceptance OPEN · ASSIGNED /root
 
 Approved four auth tables and dedicated key installed; auth relations isolated in mws_chatgpt_auth, native public catalogue unchanged. Corrective #4720 source739db04d merged8d9aeb629ae128c894fb668b0f9d5dada4d4ad67. SourceCI49380644339 and exact-mainCI49385173602 SUCCESS5/5, each8014serverPASS/0FAIL/5optionalSKIP +13HTTP E2E PASS. Guarded release49389019620 SUCCESS; Renderdep-dcg5c3avcj2c73d10m70 LIVE20:50:17Z. Public health200/exact8d9, discovery refresh_token + offline_access, protected scopes exactly mws:read/offline_access; anonymous MCP401 with renewable challenge. Key reused, no new infrastructure or financial writes. Earlier failed activation is superseded; no further7147 retry. Native Owner/report/files PASS reused, no new real report read. Current fresh hosted consent/refresh/restart and customer-owned ChatGPT acceptance remain NOT TESTED; full commercial module OPEN /root. Guide updated with bounded renewal and pending first reconnection. Checkpoint: CHECKPOINTS/CHANGES/2026-12-14-chatgpt-readonly-runtime-activated.md. Single next action: normal Reconnect and fresh native read-only consent, then grouped authenticated acceptance; no repeated financial transaction.
+
+## 15/12/2026 · Νο 7 · /root · fix/cash-pos-scoped-model-20261215
+
+Προαιρετική επιλογή μοντέλου μόνο για φωτογραφίες χειρογράφων POS συγκεκριμένων καταστημάτων. Προέλεγχος εισόδου και κόστους πριν από την καταχώριση πρόθεσης. Καμία αλλαγή σε τιμές, διαθέσιμα ή παλιές δεσμεύσεις. Η ενεργοποίηση είναι χωριστή από την εγκατάσταση. LAB NOT TESTED.
 
 ## 14/12/2026 — CHATGPT-MWS-REAL-01 · auth schema isolation implemented / AWAITING full CI+hosted activation · ASSIGNED /root
 
