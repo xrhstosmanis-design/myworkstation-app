@@ -96,7 +96,9 @@ export function createDurableWorkstationOAuth({config, authority, repository, se
     },
     async exchange(body) {
       if (body?.grant_type === 'refresh_token') {
-        if (!exact(body, ['grant_type', 'client_id', 'resource', 'refresh_token']) || body.client_id !== config.clientId ||
+        const keys = ['grant_type', 'client_id', 'resource', 'refresh_token'];
+        if (Object.hasOwn(body, 'scope')) keys.push('scope');
+        if (!exact(body, keys) || (Object.hasOwn(body, 'scope') && body.scope !== SCOPE) || body.client_id !== config.clientId ||
             body.resource !== config.resource || !refreshPattern.test(body.refresh_token)) deny('invalid_grant', 400);
         const tokenHash = hash(body.refresh_token), row = await repository.lookup(tokenHash, binding);
         if (!row || row.kind !== 'REFRESH') deny('invalid_grant', 400);

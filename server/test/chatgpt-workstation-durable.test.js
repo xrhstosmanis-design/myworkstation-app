@@ -223,8 +223,17 @@ test('native PostgreSQL durable OAuth: restart, rotation/replay, native revocati
         assert.equal(renewed.scope, 'mws:read');
         assert.notEqual(renewed.refresh_token, token.refresh_token);
         assert.equal((await actual.verifyAccessToken(renewed.access_token)).user.id, http.user.id);
+        const scopedRequest = scope => fetch(origin + '/chatgpt-workstation/oauth/token', {method: 'POST',
+          headers: {'Content-Type': 'application/x-www-form-urlencoded'}, body: new URLSearchParams({
+            grant_type: 'refresh_token', client_id: http.config.clientId, resource: http.config.resource,
+            refresh_token: renewed.refresh_token, scope})});
+        assert.equal((await scopedRequest('mws:write')).status, 400);
+        const scopedResponse = await scopedRequest('mws:read'); assert.equal(scopedResponse.status, 200);
+        const scoped = await scopedResponse.json(); assert.equal(scoped.scope, 'mws:read');
+        assert.notEqual(scoped.refresh_token, renewed.refresh_token);
+        assert.equal((await actual.verifyAccessToken(scoped.access_token)).user.id, http.user.id);
         const revoked = await fetch(origin + '/chatgpt-workstation/oauth/revoke', {method: 'POST', headers: {'Content-Type': 'application/x-www-form-urlencoded'},
-          body: new URLSearchParams({client_id: http.config.clientId, token: renewed.refresh_token})});
+          body: new URLSearchParams({client_id: http.config.clientId, token: scoped.refresh_token})});
         assert.equal(revoked.status, 200); await assert.rejects(actual.verifyAccessToken(renewed.access_token), {status: 401});
       } finally {server.closeAllConnections(); await new Promise(resolve => server.close(resolve));}
     });
