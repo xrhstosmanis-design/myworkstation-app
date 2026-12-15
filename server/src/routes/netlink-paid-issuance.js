@@ -1,4 +1,4 @@
-import {assertNetlinkPrepaymentLimits} from '../integrations/netlink/prepayment-limits.js';
+import {assertNetlinkPrepaymentLimits,readNetlinkLimits} from '../integrations/netlink/prepayment-limits.js';
 import {issueVodafoneReplacement} from '../integrations/netlink/vodafone-replacement-issue.js';
 import {assertVodafoneReplacementEligible,quoteVodafoneReplacement,readVodafoneCashSettlement} from '../integrations/netlink/vodafone-replacement.js';
 import {readNetlinkNativeEvidence} from '../integrations/netlink/paid-native-evidence.js';
@@ -27,6 +27,12 @@ export function createPaidNetlinkRouter({db,provider,storeFor,prepareCheckout}){
  }
  const enabled=()=>{if(process.env.NETLINK_ENABLE_EXECUTE!=='true')throw Object.assign(new Error('Η έκδοση καρτών δεν έχει ενεργοποιηθεί κεντρικά.'),{status:409,code:'NETLINK_EXECUTE_LOCKED'})};
  async function scope(req,input){const {storeId}=scopeSchema.parse(input);await storeFor(req,storeId);return {companyId:req.user.companyId,storeId}}
+ // Read-only selected station projection. No intent creation, payment or provider dispatch.
+ router.get('/issuance-limits',async(req,res,next)=>{try{
+  res.set('Cache-Control','no-store');const tenant=await scope(req,req.query);
+  const balances=await readNetlinkLimits(provider(tenant));
+  res.json({...balances,asOf:new Date().toISOString()});
+ }catch(e){next(e)}});
  router.get('/issuance-intents',async(req,res,next)=>{try{
   res.set('Cache-Control','no-store');const tenant=await scope(req,req.query),isPos=storeOperator(req.user,tenant);
   const shared=isPos&&!privileged(req.user)?await readReviewedRecoveryAccess(db,tenant,req.user.id):[];
