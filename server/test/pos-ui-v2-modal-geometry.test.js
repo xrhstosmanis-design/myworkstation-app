@@ -10,7 +10,7 @@ import {build} from 'esbuild';
 import {JSDOM} from 'jsdom';
 
 const directory=new URL('../../client/src/components/store/',import.meta.url);
-const css=(await Promise.all(['store-pos.css','store-pos-standard-modals.css','store-pos-payments-menu.css','store-pos-open-invoices.css','store-pos-new-invoice.css','store-pos-payroll.css','pos-dialog-frame.css'].map(f=>readFile(new URL(f,directory),'utf8')))).join('\n').replace(/@import\s+[^;]+;/g,'');
+const css=(await Promise.all(['store-pos.css','store-pos-standard-modals.css','store-pos-payments-menu.css','store-pos-open-invoices.css','store-pos-new-invoice.css','store-pos-payroll.css','pos-dialog-frame.css','pos-sale-history-controls.css'].map(f=>readFile(new URL(f,directory),'utf8')))).join('\n').replace(/@import\s+[^;]+;/g,'');
 const compiled=await build({entryPoints:[fileURLToPath(new URL('StorePosStandardModals.jsx',directory))],bundle:true,write:false,format:'cjs',platform:'node',external:['react','react-dom','react-dom/client','react/jsx-runtime','pdfjs-dist/build/pdf.worker.min.mjs?url','pdfjs-dist/build/pdf.mjs'],loader:{'.css':'empty'},logOverride:{'empty-import-meta':'silent'}});
 const module={exports:{}};new Function('require','module','exports',compiled.outputFiles[0].text)(createRequire(import.meta.url),module,module.exports);
 async function mountedMarkup(mode){
@@ -20,7 +20,7 @@ async function mountedMarkup(mode){
  const api=async(url,opts={})=>{if(opts.method&&opts.method!=='GET'){writes.push(url);throw Error('Writes forbidden')}
   if(url.endsWith('/overview'))return {openSession:{id:'session',openedAt:new Date().toISOString()},suppliers:[{id:'supplier',name:'ΔΟΚΙΜΑΣΤΙΚΟΣ ΠΡΟΜΗΘΕΥΤΗΣ'}]};
   if(url.endsWith('/access'))return {access:{supplierPayment:true,thirdPartyPayment:true,sameShiftPayments:true}};
-  if(url.endsWith('/sales/recent'))return {rows:[{id:'sale',source:'POS',sessionId:'session',total:33,fiscalStatus:'NON_FISCAL',lines:Array.from({length:15},(_,i)=>({id:'line'+i,description:'ΕΛΛΗΝΙΚΟ ΠΡΟΪΟΝ ΜΕ ΜΕΓΑΛΗ ΠΕΡΙΓΡΑΦΗ '+i,quantity:1,unitPrice:2.2,lineTotal:2.2}))}]};
+  if(url.includes('/sales/recent?view=RETURN&history=1'))return {rows:[{id:'sale',source:'POS',sessionId:'session',total:33,fiscalStatus:'NON_FISCAL',lines:Array.from({length:15},(_,i)=>({id:'line'+i,description:'ΕΛΛΗΝΙΚΟ ΠΡΟΪΟΝ ΜΕ ΜΕΓΑΛΗ ΠΕΡΙΓΡΑΦΗ '+i,quantity:1,unitPrice:2.2,lineTotal:2.2}))}]};
   if(url.endsWith('/holds'))return {rows:Array.from({length:15},(_,i)=>({id:'hold'+i,total:33}))};
   if(url.includes('supplier-open-invoices'))return {items:[],advances:[]};
   if(url.includes('/capability'))throw Error('AI unavailable in isolated test');

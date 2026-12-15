@@ -44,7 +44,7 @@ test('native shift sale predicate rejects another actor, closed shift, foreign t
   for(const [id,company,store,employee,session] of fixtures){await db.$executeRaw`INSERT INTO "Sale" VALUES (${id},${company},${store},${employee},'POS','COMPLETED')`;await db.$executeRaw`INSERT INTO "StoreTransaction" VALUES (${company},${store},${session},${`Sale ${id}`})`;}
   // Execute the exact actual-handler WHERE template, retaining every bound scope parameter.
   const q=queries[0],allSql=q.strings.reduce((s,part,i)=>s+part+(i<q.values.length?`$${i+1}`:''),'');
-  const predicate=allSql.slice(allSql.indexOf('WHERE s."companyId"',allSql.indexOf('FROM "Sale" s')),allSql.indexOf('ORDER BY s."createdAt"'));
+  const predicate=allSql.slice(allSql.indexOf('WHERE s."companyId"',allSql.indexOf('FROM "Sale" s')),allSql.indexOf('ORDER BY CASE WHEN'));
   const cte=allSql.slice(0,allSql.indexOf('SELECT s."id"'));
   const scopedSql=cte+'SELECT s."id" FROM "Sale" s '+predicate;
   const used=[...new Set([...scopedSql.matchAll(/\$(\d+)/g)].map(m=>Number(m[1])))];
@@ -77,6 +77,6 @@ test('actual mounted timeline switches own/all by immutable IDs even with identi
   await render(true);assert.match(document.body.textContent,/OTHER SALE/);assert.match(document.body.textContent,/OTHER LEDGER/);
   assert.match(document.body.textContent,/Απορρίφθηκε · ΟΧΙ/);
   assert.doesNotMatch(document.body.textContent,/Μη επιβεβαιωμένη · ΑΒΕΒΑΙΟ/);
-  assert.ok(paths.some(p=>p.endsWith('/sales/recent?view=SHIFT&includeEftpos=1')));assert.equal(paths.length,6);
+  assert.ok(paths.some(p=>p.includes('/sales/recent?view=SHIFT&includeEftpos=1&history=1')));assert.equal(paths.length,6);
  }finally{await act(async()=>root.unmount());dom.window.close();for(const k of keys){const d=old.get(k);if(d)Object.defineProperty(globalThis,k,d);else delete globalThis[k]}}
 });
