@@ -78,6 +78,7 @@ jobs:
           process.exit(1)
           NODE
           node server/e2e/netlink-prepayment-rbs-flow.mjs
+          node server/e2e/netlink-prepayment-ftext-flow.mjs
       - name: Synthetic server logs on failure
         if: failure()
         run: tail -100 /tmp/netlink-lab-server.log || true
