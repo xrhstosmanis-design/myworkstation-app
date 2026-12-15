@@ -2499,3 +2499,7 @@ Download the available Jumbo recording from its Audit row. [Checkpoint](CHANGES/
 ### Jumbo LAB pre-event recording
 
 Draft recording window of 10 seconds before and 20 seconds after a POS event. [Checkpoint](CHANGES/2026-12-14-jumbo-lab-pre-event-buffer.md).
+
+### Jumbo LAB Connector startup repair
+
+Remove duplicate script sections introduced into the playlist parser. [Checkpoint](CHANGES/2026-12-15-jumbo-connector-parse-repair.md).
