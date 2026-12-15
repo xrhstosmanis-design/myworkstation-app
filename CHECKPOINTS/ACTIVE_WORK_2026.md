@@ -1,3 +1,7 @@
+## 15/12/2026 — CHATGPT-MWS-REAL-01 · resource-scope correction RELEASED / full module OPEN · ASSIGNED /root
+
+#4731 merged536ff63b; source/main full CI SUCCESS5/5, combined8019serverPASS/0FAIL/5optionalSKIP plus13HTTP E2E PASS. Guarded release49529538805 / Renderdep-dcgi8tavcj2c73dic5gg LIVE11:30:41UTC. Exact-health/anonymous synthetic authorization-entry200, read-only metadata and anonymous MCP401 verified. No credential/grant/financial action in these protocol checks; no new authenticated refresh/customer/commercial PASS is inferred. Private acceptance records remain outside public Git. Prior scoped Owner/report/native export evidence retained. Operator guide MyWorkStation_ChatGPT_Odigies_2026-12-15.pdf updated. Read-only applies only to this connector; independent native administration is unaffected. Full residual remains OPEN, including client refresh/customer-owned ChatGPT/native reader roles/entitlement. Checkpoint: CHECKPOINTS/CHANGES/2026-12-15-chatgpt-read-scope-release.md.
+
 ## 15/12/2026 — FTEXT-INTERNAL-RETURN · source / AWAITING CI AND LAB
 
 Claim #4741. Central internal return for eligible Ftext POS receipts, matching the original terminal and open shift. Source branch `feat/ftext-internal-return`. See `CHECKPOINTS/CHANGES/2026-12-15-ftext-internal-return.md`.
