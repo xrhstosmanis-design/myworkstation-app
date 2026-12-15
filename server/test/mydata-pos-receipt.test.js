@@ -8,6 +8,11 @@ const payment={id:"payment",companyId:"company",storeId:"store",supplierId:"supp
 function fixture(overrides={}){
   const row={...base,...overrides},writes=[],attachments=new Map();let resultJson=structuredClone(row.resultJson);
   const db={async $executeRawUnsafe(sql){assert.match(sql,/^(CREATE |ALTER TABLE IF EXISTS "PurchaseOrder" ADD COLUMN IF NOT EXISTS "reopenVersion" INTEGER NOT NULL DEFAULT 0$)/)},async $queryRaw(strings,...values){const sql=strings.join("?");
+    if (sql.trim().startsWith("SELECT EXISTS (SELECT 1 FROM pg_catalog.pg_attribute")) {
+      assert.deepEqual(values, []);
+      assert.match(sql, /attrelid=pg_catalog\.to_regclass\('"PurchaseOrder"'\)\s+AND attname='reopenVersion' AND attnum>0 AND NOT attisdropped\) AS present\s*$/);
+      return [{present:true}];
+    }
     if(sql.includes("pg_advisory_xact_lock"))return [];
     if(sql.includes('FROM "MyDataInboundDocument"')){assert.equal(values[0],"company");assert.equal(values[1],"store");assert.equal(values[2],"099999999");return [row]}
     if(sql.includes('FROM "SupplierPaymentAllocation"'))return [];

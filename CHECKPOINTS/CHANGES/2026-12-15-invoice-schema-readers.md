@@ -15,3 +15,7 @@ Run node --test server/test/invoice-schema-readers.test.js with NODE_ENV=test an
 ## Next steps
 
 Review CI and check the unified candidate in an isolated hosted environment before requesting production approval. Check installed columns and concurrent POS/BackOffice reads. Verify private storage and isolated restore separately. Keep the production cron suspended. Rollback through an approved revert of the two guard changes. No migration.
+
+## 15/12/2026 12:25 EET · CI follow-up
+
+Run 49515371085 on 06ab2cce failed five myDATA tests. Their mock query handlers treated the new PurchaseOrder.reopenVersion catalogue probe as a document query or an unexpected statement. Reproduced 15/20 before. Both fixtures now assert the inspected table, column, live attribute and empty parameters, then model an installed column. Existing business assertions retained. 20/20 myDATA plus 2/2 database schema checks per isolated PostgreSQL 17 and 18, no skips. No runtime change in this follow-up. Await full CI on the new head and hosted acceptance.
