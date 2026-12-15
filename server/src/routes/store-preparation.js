@@ -75,6 +75,7 @@ export async function ensurePreparationBatchTable(){
    coffee_base_qty NUMERIC;
    coffee_base_ingredient_id TEXT;
    extra_modifier_id TEXT;
+   pending_consumption JSONB;
  BEGIN
    IF NEW."eventType" <> 'POS_SALE_COMPLETED' THEN RETURN NEW; END IF;
    sale_id := COALESCE(NEW."details"->>'saleId','');
@@ -104,6 +105,9 @@ export async function ensurePreparationBatchTable(){
        ) INTO mismatch;
        IF mismatch THEN RAISE EXCEPTION 'Η παραγγελία παρασκευής δεν συμφωνεί με τα προϊόντα/ποσότητες της πώλησης.' USING ERRCODE='P0001'; END IF;
 
+       -- One batch can contain several lines for the same product (different notes/modifiers).
+       -- Stage ledger rows so the final unique key records the total of every stock decrement.
+       pending_consumption := '[]'::jsonb;
        FOR prep_item IN SELECT value FROM jsonb_array_elements(COALESCE(batch_row."itemsJson",'[]'::jsonb)) LOOP
          product_qty := GREATEST(0,COALESCE((prep_item->>'quantity')::numeric,0));
          IF product_qty <= 0 THEN CONTINUE; END IF;
@@ -179,20 +183,20 @@ export async function ensurePreparationBatchTable(){
              FROM mws_preparation_stock_quantity(recipe_row."ingredientProductId", NEW."companyId", product_qty * recipe_row."quantity", recipe_row."unit") c;
            UPDATE "StoreProduct" sp SET "currentStock"=COALESCE(sp."currentStock",0)-consume_qty FROM "Product" p
            WHERE sp."storeId"=NEW."storeId" AND sp."productId"=recipe_row."ingredientProductId" AND sp."active"=TRUE AND p."id"=sp."productId" AND p."companyId"=NEW."companyId" AND p."trackStock"=TRUE;
-           INSERT INTO "PreparationStockConsumption" ("id","companyId","storeId","saleId","batchId","sourceProductId","ingredientProductId","modifierId","quantity","unit","kind") VALUES (gen_random_uuid()::text,NEW."companyId",NEW."storeId",sale_id,batch_id,prep_item->>'productId',recipe_row."ingredientProductId",NULL,consume_qty,consume_unit,'RECIPE') ON CONFLICT DO NOTHING;
+           pending_consumption := pending_consumption || jsonb_build_array(jsonb_build_object('sourceProductId',prep_item->>'productId','ingredientProductId',recipe_row."ingredientProductId",'modifierId',NULL,'quantity',consume_qty,'unit',consume_unit,'kind','RECIPE'));
          END LOOP;
 
          IF coffee_base_qty>0 AND coffee_base_ingredient_id IS NOT NULL THEN
            SELECT c.quantity, c.unit INTO consume_qty, consume_unit
              FROM mws_preparation_stock_quantity(coffee_base_ingredient_id, NEW."companyId", product_qty*coffee_base_qty, 'GR') c;
            UPDATE "StoreProduct" sp SET "currentStock"=COALESCE(sp."currentStock",0)-consume_qty FROM "Product" p WHERE sp."storeId"=NEW."storeId" AND sp."productId"=coffee_base_ingredient_id AND sp."active"=TRUE AND p."id"=sp."productId" AND p."companyId"=NEW."companyId" AND p."trackStock"=TRUE;
-           INSERT INTO "PreparationStockConsumption" ("id","companyId","storeId","saleId","batchId","sourceProductId","ingredientProductId","modifierId","quantity","unit","kind") VALUES (gen_random_uuid()::text,NEW."companyId",NEW."storeId",sale_id,batch_id,prep_item->>'productId',coffee_base_ingredient_id,decaf_modifier_id,consume_qty,consume_unit,CASE WHEN decaf_modifier_id IS NULL THEN 'RECIPE' ELSE 'MODIFIER_SUBSTITUTION' END) ON CONFLICT DO NOTHING;
+           pending_consumption := pending_consumption || jsonb_build_array(jsonb_build_object('sourceProductId',prep_item->>'productId','ingredientProductId',coffee_base_ingredient_id,'modifierId',decaf_modifier_id,'quantity',consume_qty,'unit',consume_unit,'kind',CASE WHEN decaf_modifier_id IS NULL THEN 'RECIPE' ELSE 'MODIFIER_SUBSTITUTION' END));
          END IF;
          IF extra_modifier_id IS NOT NULL AND coffee_base_ingredient_id IS NOT NULL THEN
            SELECT c.quantity, c.unit INTO consume_qty, consume_unit
              FROM mws_preparation_stock_quantity(coffee_base_ingredient_id, NEW."companyId", product_qty*9, 'GR') c;
            UPDATE "StoreProduct" sp SET "currentStock"=COALESCE(sp."currentStock",0)-consume_qty FROM "Product" p WHERE sp."storeId"=NEW."storeId" AND sp."productId"=coffee_base_ingredient_id AND sp."active"=TRUE AND p."id"=sp."productId" AND p."companyId"=NEW."companyId" AND p."trackStock"=TRUE;
-           INSERT INTO "PreparationStockConsumption" ("id","companyId","storeId","saleId","batchId","sourceProductId","ingredientProductId","modifierId","quantity","unit","kind") VALUES (gen_random_uuid()::text,NEW."companyId",NEW."storeId",sale_id,batch_id,prep_item->>'productId',coffee_base_ingredient_id,extra_modifier_id,consume_qty,consume_unit,'MODIFIER') ON CONFLICT DO NOTHING;
+           pending_consumption := pending_consumption || jsonb_build_array(jsonb_build_object('sourceProductId',prep_item->>'productId','ingredientProductId',coffee_base_ingredient_id,'modifierId',extra_modifier_id,'quantity',consume_qty,'unit',consume_unit,'kind','MODIFIER'));
          END IF;
          -- MODIFIER-ONLY MILK: one selected milk, product-specific ML, one stock write.
          IF milk_qty>0 AND milk_target_sku IS NOT NULL THEN
@@ -201,13 +205,13 @@ export async function ensurePreparationBatchTable(){
            SELECT c.quantity, c.unit INTO consume_qty, consume_unit
              FROM mws_preparation_stock_quantity(milk_target_ingredient_id, NEW."companyId", product_qty*milk_qty, 'ML') c;
            UPDATE "StoreProduct" sp SET "currentStock"=COALESCE(sp."currentStock",0)-consume_qty FROM "Product" p WHERE sp."storeId"=NEW."storeId" AND sp."productId"=milk_target_ingredient_id AND sp."active"=TRUE AND p."id"=sp."productId" AND p."companyId"=NEW."companyId" AND p."trackStock"=TRUE;
-           INSERT INTO "PreparationStockConsumption" ("id","companyId","storeId","saleId","batchId","sourceProductId","ingredientProductId","modifierId","quantity","unit","kind") VALUES (gen_random_uuid()::text,NEW."companyId",NEW."storeId",sale_id,batch_id,prep_item->>'productId',milk_target_ingredient_id,milk_modifier_id,consume_qty,consume_unit,'MODIFIER_MILK') ON CONFLICT DO NOTHING;
+           pending_consumption := pending_consumption || jsonb_build_array(jsonb_build_object('sourceProductId',prep_item->>'productId','ingredientProductId',milk_target_ingredient_id,'modifierId',milk_modifier_id,'quantity',consume_qty,'unit',consume_unit,'kind','MODIFIER_MILK'));
          END IF;
          IF ice_target_qty IS NOT NULL AND ice_target_ingredient_id IS NOT NULL AND ice_target_qty>0 THEN
            SELECT c.quantity, c.unit INTO consume_qty, consume_unit
              FROM mws_preparation_stock_quantity(ice_target_ingredient_id, NEW."companyId", product_qty*ice_target_qty, 'GR') c;
            UPDATE "StoreProduct" sp SET "currentStock"=COALESCE(sp."currentStock",0)-consume_qty FROM "Product" p WHERE sp."storeId"=NEW."storeId" AND sp."productId"=ice_target_ingredient_id AND sp."active"=TRUE AND p."id"=sp."productId" AND p."companyId"=NEW."companyId" AND p."trackStock"=TRUE;
-           INSERT INTO "PreparationStockConsumption" ("id","companyId","storeId","saleId","batchId","sourceProductId","ingredientProductId","modifierId","quantity","unit","kind") VALUES (gen_random_uuid()::text,NEW."companyId",NEW."storeId",sale_id,batch_id,prep_item->>'productId',ice_target_ingredient_id,ice_modifier_id,consume_qty,consume_unit,'MODIFIER_SUBSTITUTION') ON CONFLICT DO NOTHING;
+           pending_consumption := pending_consumption || jsonb_build_array(jsonb_build_object('sourceProductId',prep_item->>'productId','ingredientProductId',ice_target_ingredient_id,'modifierId',ice_modifier_id,'quantity',consume_qty,'unit',consume_unit,'kind','MODIFIER_SUBSTITUTION'));
          END IF;
 
          FOR modifier_json IN SELECT value FROM jsonb_array_elements(COALESCE(prep_item->'modifiers','[]'::jsonb)) LOOP
@@ -219,10 +223,22 @@ export async function ensurePreparationBatchTable(){
              SELECT c.quantity, c.unit INTO consume_qty, consume_unit
              FROM mws_preparation_stock_quantity(modifier_row."ingredientProductId", NEW."companyId", product_qty * modifier_row."quantity", modifier_row."unit") c;
              UPDATE "StoreProduct" sp SET "currentStock"=COALESCE(sp."currentStock",0)-consume_qty FROM "Product" p WHERE sp."storeId"=NEW."storeId" AND sp."productId"=modifier_row."ingredientProductId" AND sp."active"=TRUE AND p."id"=sp."productId" AND p."companyId"=NEW."companyId" AND p."trackStock"=TRUE;
-             INSERT INTO "PreparationStockConsumption" ("id","companyId","storeId","saleId","batchId","sourceProductId","ingredientProductId","modifierId","quantity","unit","kind") VALUES (gen_random_uuid()::text,NEW."companyId",NEW."storeId",sale_id,batch_id,prep_item->>'productId',modifier_row."ingredientProductId",modifier_row."modifierId",consume_qty,consume_unit,'MODIFIER') ON CONFLICT DO NOTHING;
+             pending_consumption := pending_consumption || jsonb_build_array(jsonb_build_object('sourceProductId',prep_item->>'productId','ingredientProductId',modifier_row."ingredientProductId",'modifierId',modifier_row."modifierId",'quantity',consume_qty,'unit',consume_unit,'kind','MODIFIER'));
            END LOOP;
          END LOOP;
        END LOOP;
+
+       -- A mismatched unit under the same ledger key cannot be silently merged.
+       IF EXISTS (
+         SELECT 1 FROM jsonb_to_recordset(pending_consumption) AS r("sourceProductId" TEXT,"ingredientProductId" TEXT,"modifierId" TEXT,quantity NUMERIC,unit TEXT,kind TEXT)
+         GROUP BY r."sourceProductId",r."ingredientProductId",r."modifierId",r.kind HAVING COUNT(DISTINCT r.unit)>1
+       ) THEN RAISE EXCEPTION 'Ασυμφωνία μονάδων κατανάλωσης παρασκευής.' USING ERRCODE='P0001'; END IF;
+       -- Batch status/row lock ensure idempotent replay. A stale/conflicting ledger
+       -- now rolls back instead of allowing an unrecorded stock decrement.
+       INSERT INTO "PreparationStockConsumption" ("id","companyId","storeId","saleId","batchId","sourceProductId","ingredientProductId","modifierId","quantity","unit","kind")
+       SELECT gen_random_uuid()::text,NEW."companyId",NEW."storeId",sale_id,batch_id,r."sourceProductId",r."ingredientProductId",r."modifierId",SUM(r.quantity),r.unit,r.kind
+       FROM jsonb_to_recordset(pending_consumption) AS r("sourceProductId" TEXT,"ingredientProductId" TEXT,"modifierId" TEXT,quantity NUMERIC,unit TEXT,kind TEXT)
+       GROUP BY r."sourceProductId",r."ingredientProductId",r."modifierId",r.unit,r.kind;
 
        UPDATE "StorePreparationBatch" SET "status"='CONSUMED',"saleId"=sale_id,"consumedAt"=NOW() WHERE "id"=batch_id AND ("status"='SENT' OR "status"='READY');
      END IF;
