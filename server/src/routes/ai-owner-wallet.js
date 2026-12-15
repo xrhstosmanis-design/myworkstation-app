@@ -1,3 +1,4 @@
+import {paperZeroReview} from '../services/cash-paper-zero-review.js';
 import {extraWalletEmailSchema,readExtraWalletEmails} from '../services/ai-wallet-extra-email.js';
 import {createSharedCostReviewRoutes} from './shared-cost-reviews.js';
 import {postpaidGrantSchema,postpaidPaymentSchema} from '../services/ai-wallet-postpaid.js';
@@ -110,6 +111,11 @@ export function createAiOwnerWalletRoutes({db=prisma,repository=aiOwnerWalletRep
   }));
   router.post(prefix+'/commercial-waivers',run('platform',async(req,res,scope)=>{
     await access.platform(req);res.json(await repository.waiveCommercialReviews(scope.companyId,req.body,scope.actorId,postpaidSession(req)));
+  }));
+  router.get(prefix+'/paper-404/:entryId',run('platform',async(req,res,scope)=>{
+    const preview=await paperZeroReview(db,scope.companyId,z.string().uuid().parse(req.params.entryId));
+    await access.platform(req);
+    res.json({companyId:scope.companyId,preview});
   }));
   router.post(prefix+'/reviews/:entryId',run('platform',async(req,res,scope)=>{
     const input=z.object({amountMicros:z.string().regex(/^\d{1,13}$/),resolutionReference:reference,providerCostConfirmed:z.literal(true)}).strict().parse(req.body);

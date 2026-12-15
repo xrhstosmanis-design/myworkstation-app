@@ -1,3 +1,4 @@
+import {reviewedRetry} from './cash-paper-retry.js';
 import {posCashPapersEnabled} from './cash-paper-pos-submission.js';
 import {readLifecycleGeneration,assertLifecycleMutation} from './store-lifecycle-generation.js';
 import {CASH_PAPER_ENTITY,paperKey,paperRereadKey,intentId,completionId,paperError,validatePaperSource,normalizePaper} from './cash-paper-contract.js';
@@ -32,6 +33,10 @@ export function createCashPaperRepository(db){
   }
   async function get(scope,checksum){
     const original=await readState(db,scope,checksum);
+    if(original.reason==='READING_UNCERTAIN'){
+      const retry=await readState(db,scope,checksum,true);
+      return retry.status==='NOT_READ'?original:{...retry,retryUsed:true};
+    }
     if(!canReread(original))return original;
     const revised=await readState(db,scope,checksum,true);
     if(revised.status==='NOT_READ')return {...original,canReread:true};
@@ -67,14 +72,23 @@ export function createCashPaperRepository(db){
     if(!stores.length)throw paperError('CASH_PAPER_NOT_FOUND',404);
     await assertLifecycleMutation(tx,scope,scope.generation);
   }
-  async function claim(scope,actor,messageId,checksum,reread=false){
+  async function eligibility(tx,scope,actor,messageId,checksum,model){
+    const key=paperKey(scope,checksum),rows=await readRows(tx,scope,key);
+    if(paperState(rows,key,scope,checksum).reason!=='READING_UNCERTAIN')return null;
+    return reviewedRetry(tx,scope,actor,messageId,checksum,rows,model);
+  }
+  async function claim(scope,actor,messageId,checksum,reread=false,model=null){
     const key=keyFor(scope,checksum,reread);
     return db.$transaction(async tx=>{
       await lock(tx,scope);await source(tx,scope,messageId,checksum);
-      if(reread&&!canReread(await readState(tx,scope,checksum)))throw paperError('CASH_PAPER_REREAD_UNAVAILABLE');
+      if(reread==='retry'){
+        if((await eligibility(tx,scope,actor,messageId,checksum,model))?.status!=='READY')
+          throw paperError('CASH_PAPER_RETRY_UNAVAILABLE');
+      }else if(reread&&!canReread(await readState(tx,scope,checksum)))throw paperError('CASH_PAPER_REREAD_UNAVAILABLE');
       const prior=await readRows(tx,scope,key);
       if(prior.length)return {claimed:false,state:paperState(prior,key,scope,checksum)};
-      const detail={version:1,generation:scope.generation,checksum,messageId,actorName:actor.fullName||'',status:'PENDING'};
+      const detail={version:1,generation:scope.generation,checksum,messageId,actorName:actor.fullName||'',status:'PENDING',
+        ...(reread==='retry'?{retryOf:paperKey(scope,checksum),model}:{})};
       const inserted=await tx.$queryRaw`INSERT INTO "WorkforceAuditLog" ("id","companyId","storeId","actorUserId","action","entityType","entityId","afterJson","createdAt") VALUES (${intentId(key)},${scope.companyId},${scope.storeId},${actor.id},'CASH_PAPER_REQUESTED',${CASH_PAPER_ENTITY},${key},${JSON.stringify(detail)}::jsonb,NOW()) ON CONFLICT ("id") DO NOTHING RETURNING "id"`;
       return {claimed:inserted.length===1,state:paperState(await readRows(tx,scope,key),key,scope,checksum)};
     },{maxWait:5000,timeout:15000});
@@ -93,5 +107,5 @@ export function createCashPaperRepository(db){
       return paperState(await readRows(tx,scope,key),key,scope,checksum);
     },{maxWait:5000,timeout:15000});
   }
-  return {generation,get,getHistorical,getReread,source:(scope,id,checksum)=>source(db,scope,id,checksum),claim,complete};
+  return {retryInfo:(...args)=>eligibility(db,...args),generation,get,getHistorical,getReread,source:(scope,id,checksum)=>source(db,scope,id,checksum),claim,complete};
 }

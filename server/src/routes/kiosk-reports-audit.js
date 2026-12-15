@@ -432,7 +432,7 @@ router.get("/audit-events",requireManagement,async(req,res,next)=>{
     if(report.videoAccessAllowed&&jumboKey&&process.env.MWS_JUMBO_LAB_EVENT_CLIP==="1"&&(!req.user.storeId||req.user.storeId===scope.storeId)){
       const stores=await prisma.$queryRaw`SELECT "id" FROM "Store" WHERE "id"=${scope.storeId} AND
         (${scope.superAdmin}=true OR "companyId"=${scope.companyId}) LIMIT 1`;
-      if(stores.length)videoCameras.push({cameraKey:jumboKey,displayName:"Jumbo"});
+      if(stores.length)videoCameras.push({cameraKey:jumboKey,displayName:"Jumbo",jumboLab:true});
     }
     res.json({...report,videoCameras});
   }catch(error){next(error)}
@@ -480,13 +480,14 @@ router.get("/audit-events/:sourceType/:sourceId/video-context",requireManagement
       const {endpoint,companyId,...publicEvent}=event;
       const artifact=await latestEventArtifact({companyId,storeId:event.storeId,videoEventId:event.id,cameraKey:selectedCamera});
       const connector=await videoConnectorStatus(companyId,event.storeId,prisma,JUMBO_CONNECTOR_TYPE);
-      const commands=artifact?[]:await prisma.$queryRaw`SELECT "id","status" FROM "VideoConnectorCommand"
+      const commands=artifact?[]:await prisma.$queryRaw`SELECT "id","status",("payload"->>'bufferedClip')='true' AS "bufferedClip" FROM "VideoConnectorCommand"
         WHERE "companyId"=${companyId} AND "storeId"=${event.storeId} AND "videoEventId"=${event.id}
           AND "cameraKey"=${selectedCamera} AND "status" IN ('PENDING','CLAIMED')
           AND "payload" ? 'jumboLabStoreId' ORDER BY "createdAt" DESC LIMIT 1`;
-      const startAt=new Date(event.eventAt);
-      return res.json({available:true,event:{...publicEvent,nvrEventAt:startAt,cameraName:"Jumbo",cameraKey:selectedCamera},
-        clipWindow:{secondsBefore:0,secondsAfter:10,startAt,endAt:new Date(startAt.getTime()+10000)},
+      const eventAt=new Date(event.eventAt),buffered=Boolean(artifact?.bufferedClip??commands[0]?.bufferedClip);
+      const secondsBefore=buffered?10:0,secondsAfter=buffered?20:10;
+      return res.json({available:true,event:{...publicEvent,nvrEventAt:eventAt,cameraName:"Jumbo",cameraKey:selectedCamera},
+        clipWindow:{secondsBefore,secondsAfter,startAt:new Date(eventAt.getTime()-secondsBefore*1000),endAt:new Date(eventAt.getTime()+secondsAfter*1000)},
         clipSupported:Boolean(artifact||commands.length),clipReason:"Δεν υπάρχει διαθέσιμη εγγραφή Jumbo για αυτό το συμβάν.",
         connector:{online:Boolean(connector?.online)},commandId:commands[0]?.id||null,commandStatus:artifact?"COMPLETED":commands[0]?.status||null,
         mediaUrl:artifact?`/api/reports/video-media/${encodeURIComponent(artifact.id)}`:null,
