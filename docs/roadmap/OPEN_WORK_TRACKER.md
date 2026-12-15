@@ -1,3 +1,7 @@
+## 15/12/2026 — NEGATIVE-MARGIN-WARNINGS-01 · POS statement timeout · ASSIGNED - /root · hosted LAB NOT TESTED
+
+Branch `codex/pos-margin-cost-once-20261215` from 23092641. On 15 Dec at 10:50:47 EET the POS margin warnings read reached PostgreSQL 57014. Materialize the filtered prices once and retain the existing cost rules, response and timeout. Local synthetic PG17/18 checks passed. Await CI, hosted LAB and separately authorized deployment with read-only confirmation in the affected environment. No live changes. See CHECKPOINTS/CHANGES/2026-12-15-pos-margin-cost.md.
+
 ## 15/12/2026 — STORE-CHAT-PHOTO-QR · ASSIGNED /root
 
 Owner /root, source branch `feat/store-chat-photo-qr`. Scope: add «Φωτογραφία με QR» in the web Store Chat attachment menu, send from the phone to the originating store and category, and verify in LAB only. Keep the existing file picker. Source PR and LAB results pending.
