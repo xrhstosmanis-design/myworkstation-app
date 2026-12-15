@@ -16,7 +16,7 @@ let db=new PrismaClient();
 const env={RENDER_SERVICE_ID:'srv-d9isenfavr4c73bdh52g',CHATGPT_WORKSTATION_DELEGATION_KEY:randomBytes(32).toString('base64url'),AUTOMATIC_REPORT_ACTIVATION_CONTROL:JSON.stringify({v:1,serviceId:'srv-d9isenfavr4c73bdh52g',epoch:randomUUID(),issuedAt:'2026-10-22T10:00:00.000Z',notBefore:'2026-10-22T21:00:00.000Z',enabled:false})};
 const f=workstationFixture();let service;
 const backend=()=>createDurableWorkstationOAuth({config:f.config,authority:f.authority,repository:createDelegationRepository(db,{now:f.now}),...delegationCryptoFromEnvironment(env),now:f.now});
-async function connect(){const request=await service.begin({...f.query,scope:'mws:read offline_access'});const {redirect}=await service.consent(request,f.request(),'allow');return service.exchange(f.bodyFor(new URL(redirect).searchParams.get('code')));}
+async function connect(){const request=await service.begin({...f.query,scope:'mws:read'});const {redirect}=await service.consent(request,f.request(),'allow');return service.exchange(f.bodyFor(new URL(redirect).searchParams.get('code')));}
 const run=(name,args)=>{const r=spawnSync(bin+name,args,{env:{...process.env,PGCONNECT_TIMEOUT:'5'},encoding:'utf8'});assert.equal(r.status,0,name+' failed');};
 try{
  const [initial] = await db.$queryRaw`SELECT COUNT(*)::int AS count FROM pg_tables WHERE schemaname NOT IN ('pg_catalog', 'information_schema')`;

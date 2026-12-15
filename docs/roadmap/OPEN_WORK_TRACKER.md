@@ -2,6 +2,10 @@
 
 Branch `codex/stock-pack-operator-fk-20261215` from 23092641. Scope limited to the User FK on PURCHASE_PACK_CORRECTION for store operators. Four production failures with SQLSTATE 23503. No operator or store attribution in logs. Reproduced before patch on PG17. After patch 19/19 invoice tests on PG17 and 19/19 on PG18, including actor history, exact stock on replay, access and store boundaries. CI, hosted LAB and approved release with store verification pending. See CHECKPOINTS/CHANGES/2026-12-15-pack-operator-fk.md.
 
+## 15/12/2026 — STORE-CHAT-PHOTO-QR · ASSIGNED /root
+
+Owner /root, source branch `feat/store-chat-photo-qr`. Scope: add «Φωτογραφία με QR» in the web Store Chat attachment menu, send from the phone to the originating store and category, and verify in LAB only. Keep the existing file picker. Source PR and LAB results pending.
+ 
 ## 14/12/2026 — CHATGPT-MWS-REAL-01 · commercial READ-ONLY module completion / scope amendment · ASSIGNED /root
 
 User explicitly clarified that the prior connection was a trial in this personal ChatGPT, while the actual customer will use their OWN ChatGPT and native MyWorkStation account. Final connector scope is READ-ONLY FOR EVERY ROLE, including Super Admin: reports/checks/native Excel/PDF, no business linking/merge/approval/delete/payment/stock/fiscal or native upload writes. The earlier proposed Super Admin write expansion is CANCELLED by the user's latest direction; normal administrative work in other authorized Work pages is separate. Commercial target remains300EUR one-off without a module monthly fee; do not activate charges or promise plan availability before actual customer acceptance. Customer ChatGPT subscription currently unknown; the final separate-account test remains blocked on that information/access, not an excuse to stop independent source work.
