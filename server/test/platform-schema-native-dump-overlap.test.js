@@ -12,8 +12,8 @@ const ci = process.env.GITHUB_ACTIONS === 'true' && process.env.CI === 'true' &&
   process.env.NODE_ENV === 'test' &&
   process.env.DATABASE_URL === 'postgresql://postgres:postgres@localhost:5432/myworkstation_test';
 
-test('BACKUP-01: PG16 dump holds all four readers through startup and restores the pre-write cut atomically',
-  { skip: !ci, timeout: 90000 }, async t => {
+function nativeCI(title, exercise) {
+ test(title, { skip: !ci, timeout: 90000 }, async t => {
   const { PrismaClient } = await import('@prisma/client');
   const id = randomUUID().replaceAll('-', '');
   const source = 'ci09_src_' + id, target = 'ci09_dst_' + id;
@@ -37,7 +37,7 @@ test('BACKUP-01: PG16 dump holds all four readers through startup and restores t
     'postgresql://postgres:postgres@127.0.0.1:5432/' + db + '?connection_limit=1'});
   const gate = client(source), startup = client(source);
   const created = [];
-  const { mkdtemp, readFile, rm } = await import('node:fs/promises');
+  const { mkdtemp, rm } = await import('node:fs/promises');
   const dir = await mkdtemp('/tmp/ci09-');
   const archive = dir + '/fixture.dump';
   let pending;
@@ -65,6 +65,26 @@ test('BACKUP-01: PG16 dump holds all four readers through startup and restores t
       UPDATE "Company" SET plan='BEFORE';
       CREATE TABLE zz_ci09_barrier (id integer PRIMARY KEY);
       INSERT INTO zz_ci09_barrier VALUES (1);`);
+    function startDump() {
+      assert.equal(pending, undefined, 'one archive per disposable fixture');
+      pending = cli('pg_dump', source, ['-Fc','--no-owner','--no-acl','--file',archive],
+        {PGAPPNAME:app}).then(()=>({ok:true}), error=>({ok:false,error}));
+      return pending;
+    }
+    await exercise({t, source, target, gate, startup, bootstrap, cli, sql, app, archive, startDump});
+  } finally {
+    await pending;
+    await Promise.all([startup.$disconnect(),gate.$disconnect()]);
+    await rm(dir,{recursive:true,force:true});
+    for(const name of created.reverse())await sql('myworkstation_test','DROP DATABASE "'+name+'"');
+  }
+});
+}
+
+nativeCI('BACKUP-01: PG16 dump holds all four readers through startup and restores the pre-write cut atomically',
+  async ({t, source, target, gate, startup, bootstrap, cli, sql, app, archive, startDump}) => {
+    const { readFile } = await import('node:fs/promises');
+    let pending;
     const digest = b => createHash('sha256').update(b).digest('hex');
     const snapshot = `SELECT c.plan,u."sessionVersion",s.id,p."storeId"
       FROM "Company" c CROSS JOIN "Store" s CROSS JOIN "User" u CROSS JOIN "PilotStoreProfile" p`;
@@ -75,8 +95,7 @@ test('BACKUP-01: PG16 dump holds all four readers through startup and restores t
     await gate.$transaction(async tx => {
       await tx.$executeRawUnsafe('LOCK TABLE zz_ci09_barrier IN ACCESS EXCLUSIVE MODE');
       const [{pid:holder}] = await tx.$queryRaw`SELECT pg_backend_pid() AS pid`;
-      pending = cli('pg_dump', source, ['-Fc','--no-owner','--no-acl','--file',archive],
-        {PGAPPNAME:app}).then(()=>({ok:true}), error=>({ok:false,error}));
+      pending = startDump();
       const observed = async () => startup.$queryRaw`
         SELECT a.pid, count(DISTINCT r.relname) FILTER (WHERE l.granted AND
           r.relname IN ('Company','Store','User','PilotStoreProfile'))::int AS readers,
@@ -129,10 +148,118 @@ test('BACKUP-01: PG16 dump holds all four readers through startup and restores t
     assert.equal(digest(await readFile(archive)),sha);
     t.diagnostic('synthetic PG16 bytes='+bytes.length+' sha256='+sha+' dumpMs='+elapsed+
       ' forced failure rolled back, restore=BEFORE, source=AFTER');
-  } finally {
-    await pending;
-    await Promise.all([startup.$disconnect(),gate.$disconnect()]);
-    await rm(dir,{recursive:true,force:true});
-    for(const name of created.reverse())await sql('myworkstation_test','DROP DATABASE "'+name+'"');
-  }
+});
+
+nativeCI('BACKUP-01: uninterrupted PG16 export overlaps 100 synthetic SQL reads and repeat startup without a queued reader',
+  async ({t, source, target, gate, startup, bootstrap, cli, sql, app, archive, startDump}) => {
+    // Independent of the deliberately blocked case. No sleeps, sentinel lock,
+    // rate limit, HTTP calls or production data in the measurement windows.
+    const { createReadStream } = await import('node:fs');
+    const { performance } = await import('node:perf_hooks');
+    const round = x => Math.round(x*1000)/1000;
+    const hashFile = async () => {
+      const hash = createHash('sha256');
+      let bytes=0;
+      for await (const chunk of createReadStream(archive)) {
+        hash.update(chunk);
+        bytes += chunk.length;
+      }
+      return {bytes,sha256:hash.digest('hex')};
+    };
+    // Incompressible history keeps a normal pg_dump busy while the small
+    // operational tables remain readable. Only this test's new CI database.
+    await sql(source,`
+      CREATE TABLE ci09_history(id integer PRIMARY KEY, payload text NOT NULL);
+      INSERT INTO ci09_history
+        SELECT i,md5(i::text)||md5('a'||i)||md5('b'||i)||md5('c'||i)
+        FROM generate_series(1,320000) i;
+      ANALYZE ci09_history`);
+    const checksumSql = `SELECT count(*),sum(id),md5(string_agg(md5(payload),'' ORDER BY id))
+      FROM ci09_history`;
+    const expected = await sql(source,checksumSql);
+    const read = async () => {
+      const started=performance.now();
+      const rows = await gate.$queryRaw`
+        SELECT c.plan, u."sessionVersion" AS version, s.id AS store, p."companyId" AS company
+        FROM "Company" c CROSS JOIN "Store" s CROSS JOIN "User" u CROSS JOIN "PilotStoreProfile" p`;
+      const ms=performance.now()-started;
+      assert.deepEqual(rows,[{plan:'BEFORE',version:7,store:'synthetic',company:'synthetic'}]);
+      return ms;
+    };
+    const observe = async () => {
+      const [row] = await startup.$queryRaw`
+        WITH relevant AS (
+          SELECT a.pid,a.application_name,l.relation,l.granted,l.mode
+          FROM pg_stat_activity a JOIN pg_locks l ON a.pid=l.pid
+          WHERE a.datname=current_database() AND l.relation IN (
+            '"Company"'::regclass,'"Store"'::regclass,'"User"'::regclass,'"PilotStoreProfile"'::regclass
+          )
+        ) SELECT count(*) FILTER(WHERE NOT granted)::int AS queue,
+            count(DISTINCT relation) FILTER(WHERE application_name=${app}
+              AND mode='AccessShareLock' AND granted)::int AS tables,
+            max(pid) FILTER(WHERE application_name=${app} AND granted)::int AS pid
+          FROM relevant`;
+      return row;
+    };
+    await read();
+    const phase = async (label,pid) => {
+      const samples=[];
+      let observations=0;
+      const check = async () => {
+        const row=await observe();
+        assert.equal(row.queue,0,label+' unexpected waiter');
+        assert.equal(row.tables,pid===null?0:4,label+' incomplete overlap');
+        assert.equal(row.pid,pid,label+' different dump PID');
+        observations++;
+      };
+      await check();
+      const begin=performance.now();
+      let startupMs;
+      for(let i=0;i<100;i++){
+        if(i===50){
+          const at=performance.now();
+          const [ms]=await Promise.all([read(),bootstrap()]);
+          startupMs=performance.now()-at;
+          samples.push(ms);
+        }else samples.push(await read());
+        if(i%10===9)await check();
+      }
+      samples.sort((a,b)=>a-b);
+      const duration=round(performance.now()-begin);
+      const stats={label,n:samples.length,observations,queueMaxObserved:0,pid,
+        p50Ms:round(samples[49]),p95Ms:round(samples[94]),maxMs:round(samples[99]),
+        startupAndReadMs:round(startupMs),windowMs:duration};
+      t.diagnostic('CI09 SQL '+JSON.stringify(stats));
+    };
+    await phase('before',null);
+    const began=performance.now(),pending=startDump();
+    let seen;
+    do{
+      seen=await observe();
+      assert.equal(seen.queue,0);
+      if(seen.tables===4)break;
+      await pause(5);
+    }while(performance.now()-began<6000);
+    assert.ok(seen.pid>0 && seen.tables===4,'no complete pg_dump lock set');
+    await phase('during',seen.pid);
+    const r=await pending;
+    if(!r.ok)throw r.error;
+    const dumpMs=round(performance.now()-began);
+    await phase('after',null);
+    const archiveInfo=await hashFile();
+    assert.ok(archiveInfo.bytes>0);
+    const restoreStart=performance.now();
+    await cli('pg_restore',target,['--single-transaction','--exit-on-error',
+      '--no-owner','--no-privileges',archive]);
+    const restoreMs=round(performance.now()-restoreStart);
+    assert.deepEqual(await hashFile(),archiveInfo);
+    assert.equal(await sql(target,checksumSql),expected);
+    assert.equal(await sql(target,`SELECT c.plan,u."sessionVersion",s.id,p."companyId"
+      FROM "Company" c CROSS JOIN "Store" s CROSS JOIN "User" u CROSS JOIN "PilotStoreProfile" p`),
+      'BEFORE|7|synthetic|synthetic');
+    const sizes=JSON.parse(await sql(target,`SELECT json_build_object(
+      'targetBytes',pg_database_size(current_database()),
+      'historyHeapToast',pg_table_size('ci09_history'),
+      'historyIndexes',pg_indexes_size('ci09_history'))`));
+    t.diagnostic('CI09 roundtrip '+JSON.stringify({...archiveInfo,dumpMs,restoreMs,...sizes,rows:320000}));
 });
