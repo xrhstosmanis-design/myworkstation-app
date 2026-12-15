@@ -57,7 +57,7 @@ try{
  `)[0];
  const before=await snapshot();console.log('LAB RBS baseline',JSON.stringify({store:store.id,terminal,shift:shift.id,before}));
  const denied=await req(`/api/store-pos/stores/${store.id}/checkout`,{token:op,terminal,method:'POST',body:checkout});
- assert.equal(denied.status,409,JSON.stringify(denied.body));assert.equal(denied.body.code,'NETLINK_PREPAYMENT_PROOF_REQUIRED');assert.deepEqual(await snapshot(),before);
+ assert.equal(denied.status,409,JSON.stringify(denied.body));assert.match(denied.body.error,/Δεν υπάρχει έγκυρος έλεγχος ορίων Netlink/);assert.deepEqual(await snapshot(),before);
  expect(await req(`/api/netlink/issuance-checkouts/${checkoutId}/check-limits`,{token:op,terminal,method:'POST',body:{storeId:store.id,requestIds:[requestId]}}),200);
  const prepared=expect(await req(`/api/store-pos/stores/${store.id}/checkout`,{token:op,terminal,method:'POST',body:checkout}),202);
  assert.equal(prepared.fiscalPending,true);const pendingId=prepared.request.id;
