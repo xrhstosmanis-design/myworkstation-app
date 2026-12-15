@@ -202,6 +202,12 @@ Preserves the running Jumbo revision while incorporating the already-merged cred
 
 Retained /root. LIVE FAIL reproduced on a Diadochou draft credit note. Focused local notice and cancellation checks passed. CI, release and read-only recheck pending. [Checkpoint](CHANGES/2026-12-12-credit-note-margin-warning.md).
 
+14 Dec 2026 04:03 Athens - POS hidden permission polling, local 28/28 PASS, hosted LAB NOT TESTED. See CHECKPOINTS/CHANGES/2026-12-14-pos-hidden-permission.md.
+
+## 14/12/2026 · Νο 1 · POS background permission requests · OPEN
+
+04:00 Athens · /root server monitoring · fix/pos-inactive-permission-poll-20261214 · retain #4193 owner and all existing business acceptance gates. Scope limited to avoiding repeated checks after POS permission denial while the browser document is hidden. Existing 15-second visible refresh, focus, revocation of granted access, tenant boundaries, and all server authorization must stay intact. Production 58640758 showed 80 denials in each of two ten-minute samples. Tab visibility was not recorded. Isolated React simulation reproduced background polling. Hosted LAB NOT TESTED. No production changes or backup actions.
+
 ## 12/12/2026 — Παραγγελίες και backup / απομονωμένη PostgreSQL PASS / hosted LAB εκκρεμεί
 
 Νο 1, κλάδος `fix/purchase-order-backup-locks-20261212`. Η εκτέλεση `pg_dump` των 20:00 κρατούσε κλείδωμα όταν το περιττό `ALTER TABLE` για το `PurchaseOrder.sourceType` ζήτησε αποκλειστικό κλείδωμα και μπλόκαρε αναγνώσεις. Ο υπάρχων έλεγχος του καταλόγου PostgreSQL επεκτάθηκε στις ελεγμένες εντολές για παραγγελίες και γραμμές τους. Τοπικά πέρασαν 58 στοχευμένοι έλεγχοι και η αναπαραγωγή της ουράς σε απομονωμένη PostgreSQL 18.1. Εκκρεμούν GitHub CI, hosted LAB και απόφαση εγκατάστασης. [Καταγραφή και κριτήρια](CHANGES/2026-12-12-purchase-order-backup-locks.md)
