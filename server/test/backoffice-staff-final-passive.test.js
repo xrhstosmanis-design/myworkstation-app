@@ -56,8 +56,22 @@ test('native SQL remains byte-equivalent after passive helper extraction and par
 'management-vat-departments.js':[10,'4969e3437a067aadf1d0c839f48880d682e59669e9c66d8cd956ec848cdf9d9f'],
 'owner-product-actions.js':[17,'46b8fb5f6a311798d008b0cee5604a423b28a881a161091d562f0f7aa29b20a8'],
 'operator-management-v2.js':[7,'4a099ab99a23921907a84be103d82f678a6b1a9fce1aba28346c958b728fbd4c'],
-'cloud-v1.js':[28,'1e7fd1e8492ffb14e0086b508246e785da5bbca2eb2bb8479adfa19970fd0d79']};
-for(const[name,[count,digest]]of Object.entries(frozen)){const source=await readFile(new URL('../src/routes/'+name,import.meta.url),'utf8');const sql=[...source.matchAll(/\.\$queryRaw`((?:\\.|[^`])*)`/g)].map(m=>m[1].replaceAll('req.user.companyId','scopeCompanyId').replaceAll('req.params.id','selectedId').replaceAll('req.params.productId','selectedId')).sort();assert.equal(sql.length,count,name);assert.equal(crypto.createHash('sha256').update(JSON.stringify(sql)).digest('hex'),digest,name)}});
+'cloud-v1.js':[28,'101783bfc5340dfff6abd3ea1a423b596f8d62d42580c979747284b7c6015596']};
+for(const [name,[count,digest]] of Object.entries(frozen)){
+  const source=await readFile(new URL('../src/routes/'+name,import.meta.url),'utf8');
+  const statements=[...source.matchAll(/\.\$queryRaw`((?:\\.|[^`])*)`/g)];
+  if(name==='cloud-v1.js'){
+    // The scoped CloudAudit statement moved to a Prisma.sql helper. Cover all 28 statements.
+    assert.equal(source.split('prisma.$queryRaw(cloudOverviewAuditQuery(store))').length,2);
+    const audit=await readFile(new URL('../src/services/cloud-overview-audit.js',import.meta.url),'utf8');
+    const scoped=[...audit.matchAll(/Prisma\.sql`((?:\\.|[^`])*)`/g)];
+    assert.equal(scoped.length,1);
+    statements.push(...scoped);
+  }
+  const sql=statements.map(m=>m[1].replaceAll('req.user.companyId','scopeCompanyId').replaceAll('req.params.id','selectedId').replaceAll('req.params.productId','selectedId')).sort();
+  assert.equal(sql.length,count,name);
+  assert.equal(crypto.createHash('sha256').update(JSON.stringify(sql)).digest('hex'),digest,name);
+}});
 
 test('pending source post-read modules recheck rejects a paid override reassigned outside the company',async()=>{const f=await fixture();try{f.state.storeCaps.push('products.read','invoices.read','approvals.read');f.state.inventory=false;f.state.inventoryOverride=true;f.state.withdrawInventoryOverride=true;const r=await f.get('/pending-sources');assert.equal(r.status,200);assert.equal(r.body.sources.find(s=>s.source==='STOCK').status,'MODULE_DISABLED');assert.equal(r.body.rows.some(row=>row.source==='STOCK'),false);assert.equal(r.body.rows.some(row=>row.source==='INVOICE'),true)}finally{await f.close()}});
 

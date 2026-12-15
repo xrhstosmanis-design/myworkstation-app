@@ -13,3 +13,7 @@ The query uses companyId from the active store verified against the authenticate
 The PostgreSQL 16 CI check compares full rows and order with the previous SQL on synthetic timestamps, captures both plans, and covers an empty result, another store, an unbound event and an event with a mismatched company. Only a temporary table inside the isolated CI database is used. Report CI separately. No production tests.
 
 After 01 and DBA confirm isolation, stable roles, private database, correct build, scope and approval, use the same device, store and existing events as 05. Compare permitted overview results, ordering, out-of-scope denial, SQL plan and HTTP latency separately. If the existing single event is still the only sample, record that limitation and do not infer a production speedup. No seed, new events or rollout. Hosted functional acceptance BLOCKED.
+
+## 15/12 14:28 Athens · CI 49537039400
+
+The new synthetic PostgreSQL case 1991 passed. Both queries returned the same 20 records in order before the intentionally mismatched company event. Local buffer hits 257 to 3, execution 1.194 to 0.024 ms in one CI sample. No hosted performance inference. The sole failure (1235) was the frozen passive SQL inventory counting 27 inline statements after moving one into the helper. Include the helper, pin its single use with the verified store and fingerprint all 28 statements including the new company predicate. Keep every other SQL digest unchanged. CI recheck pending.
