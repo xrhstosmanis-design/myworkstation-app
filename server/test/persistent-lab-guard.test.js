@@ -1,6 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {TARGET, validateLabConfig, inspectLab, applyPlatformSchemaOnly} from "../src/persistent-lab-guard.js";
+import {spawnSync} from "node:child_process";
+import {readFileSync} from "node:fs";
+import {TARGET, validateLabConfig, inspectLab, applyPlatformSchemaOnly, assertNormalStartupAllowed} from "../src/persistent-lab-guard.js";
 import {ensurePlatformSchemaOnly} from "../src/platform-schema-only.js";
 
 const revision = "a".repeat(40);
@@ -9,6 +11,44 @@ const env = () => ({
   RENDER_GIT_COMMIT: revision, MWS_LAB_APPROVED_REVISION: revision,
   DATABASE_URL: "postgresql://" + TARGET.databaseUser + ":synthetic-unit-test-only@" + TARGET.databaseHost + "/" + TARGET.databaseName,
   JWT_SECRET: "synthetic-secret-never-used-outside-tests-123"
+});
+test("normal entrypoint refuses the dedicated LAB before startup hooks; unrelated runtime remains unchanged", () => {
+  const markers=[
+    {RENDER_SERVICE_ID:TARGET.serviceId},
+    {RENDER_SERVICE_NAME:TARGET.serviceName},
+    {MWS_LAB_APPROVED_REVISION:""},
+    {MWS_LAB_APPROVED_SCOPE_SHA256:"f".repeat(64)},
+    {MWS_LAB_APPROVED_ACTION:"platform-schema-only:"+revision},
+    {DATABASE_URL:"postgresql://other:synthetic-secret@"+TARGET.databaseHost+"/unknown"},
+    {DATABASE_URL:"postgresql://other:synthetic-secret@"+TARGET.databaseHost+".example.invalid/unknown"},
+    {DATABASE_URL:"postgresql://other:synthetic-secret@unrelated.invalid/"+TARGET.databaseName},
+    {DATABASE_URL:"postgresql://"+TARGET.databaseUser+":synthetic-secret@unrelated.invalid/unknown"}
+  ];
+  for (const marker of markers) {
+    assert.throws(()=>assertNormalStartupAllowed(marker),
+      error=>error.code==="LAB_NORMAL_STARTUP_FORBIDDEN" && !error.message.includes("synthetic-secret"));
+  }
+  assert.doesNotThrow(()=>assertNormalStartupAllowed({RENDER_SERVICE_ID:"srv-other",RENDER_SERVICE_NAME:"other",DATABASE_URL:"postgresql://other:synthetic@other.invalid/other"}));
+  assert.doesNotThrow(()=>validateLabConfig(env(),"inspect")); // Standalone guard still accepts its original approved operation.
+});
+test("actual first application import stops synthetic ESM provider/worker/seed module callbacks", () => {
+  const index=readFileSync(new URL("../src/index.js",import.meta.url),"utf8");
+  const imports=index.split("\n").filter(line=>line.startsWith("import "));
+  assert.equal(imports[0], 'import "dotenv/config";');
+  assert.equal(imports[1], 'import "./persistent-lab-normal-start-barrier.js";');
+  const barrier=new URL("../src/persistent-lab-normal-start-barrier.js",import.meta.url).href;
+  // Each downstream synthetic module has a top-level side-effect; no application or DB is loaded.
+  const source= 'import '+JSON.stringify(barrier)+';\n'+["provider","worker","seed"].map(name=>
+    'import '+JSON.stringify("data:text/javascript,"+encodeURIComponent('console.log("'+name+'-called")'))+';').join("\n");
+  const childEnv={PATH:process.env.PATH||""};
+  const run=patch=>spawnSync(process.execPath,["--input-type=module","-e",source],{env:{...childEnv,...patch},encoding:"utf8"});
+  const blocked=run({RENDER_SERVICE_ID:TARGET.serviceId});
+  assert.notEqual(blocked.status,0);
+  assert.match(blocked.stderr,/LAB_NORMAL_STARTUP_FORBIDDEN/);
+  assert.doesNotMatch(blocked.stdout,/provider-called|worker-called|seed-called/);
+  const control=run({RENDER_SERVICE_ID:"srv-synthetic-unrelated"});
+  assert.equal(control.status,0,control.stderr);
+  assert.equal(control.stdout.trim(),"provider-called\nworker-called\nseed-called");
 });
 test("guard pins one service, internal DB host, DB user/name and exact approved Git revision", () => {
   const validated = validateLabConfig(env(), "inspect");
@@ -168,4 +208,18 @@ test("approved schema action verifies scope before and after; mutation or missin
   await assert.rejects(applyPlatformSchemaOnly(changed,config,async tx=>tx.markSchemaApplied()),/LAB_EXISTING_ROLES_MISSING|LAB_SCOPE_CHANGED_AFTER_SCHEMA/);
   assert.deepEqual(changed.transactional,["commit","rollback"]);
   await assert.rejects(applyPlatformSchemaOnly(mockDb(),validateLabConfig(approved,"verify"),async()=>assert.fail("no schema action")),/LAB_SCHEMA_ACTION_NOT_APPROVED/);
+});
+
+test("the normal bootstrap delegates DDL before mutation and normal package launch gates every repair command", () => {
+  const bootstrap=readFileSync(new URL("../src/platform-bootstrap.js",import.meta.url),"utf8");
+  assert.match(bootstrap,/import \{ ensurePlatformSchemaOnly \} from "\.\/platform-schema-only\.js";/);
+  assert.match(bootstrap,/export async function ensurePlatformSchema\(\)\{\s*await ensurePlatformSchemaOnly\(prisma\);/);
+  const pkg=JSON.parse(readFileSync(new URL("../package.json",import.meta.url),"utf8"));
+  const first="node --import dotenv/config src/persistent-lab-normal-start-barrier.js";
+  for (const script of [pkg.scripts.start,pkg.scripts.dev]) assert.equal(script.split(" && ")[0],first);
+  const barrier=new URL("../src/persistent-lab-normal-start-barrier.js",import.meta.url).href;
+  const check=patch=>spawnSync(process.execPath,["--input-type=module","-e",'import '+JSON.stringify(barrier)+';'],{env:{PATH:process.env.PATH||"",...patch},encoding:"utf8"});
+  // The actual package prefix aborts before the && chain. Test the barrier directly using an environment containing only synthetic markers.
+  assert.notEqual(check({RENDER_SERVICE_ID:TARGET.serviceId}).status,0);
+  assert.equal(check({RENDER_SERVICE_ID:"srv-synthetic-unrelated"}).status,0);
 });

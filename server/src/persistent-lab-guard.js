@@ -16,6 +16,24 @@ export class LabSafetyError extends Error {
   constructor(code) { super(code); this.name = "LabSafetyError"; this.code = code; }
 }
 const requireSafe = (condition, code) => { if (!condition) throw new LabSafetyError(code); };
+// Defense in depth: the conventional server must never initialize this persistent LAB.
+// The approved standalone runner remains the only entrypoint; no route is enabled here.
+// Independent signals intentionally fail closed even if another identifier is absent/mismatched.
+export function assertNormalStartupAllowed(env) {
+  const dedicatedIdentity =
+    env.RENDER_SERVICE_ID === TARGET.serviceId || env.RENDER_SERVICE_NAME === TARGET.serviceName ||
+    ["MWS_LAB_APPROVED_REVISION", "MWS_LAB_APPROVED_SCOPE_SHA256", "MWS_LAB_APPROVED_ACTION"].some(key => Object.hasOwn(env, key));
+  let dedicatedDatabase = false;
+  try {
+    const url = new URL(env.DATABASE_URL);
+    dedicatedDatabase = url.hostname === TARGET.databaseHost || url.hostname.startsWith(TARGET.databaseHost + ".") ||
+      decodeURIComponent(url.pathname) === "/" + TARGET.databaseName || decodeURIComponent(url.username) === TARGET.databaseUser;
+  } catch {
+    // The existing application rejects malformed DB URLs itself. Never echo a URL or secret.
+    // The explicit environment/identity checks still block this LAB even if parsing fails.
+  }
+  requireSafe(!dedicatedIdentity && !dedicatedDatabase, "LAB_NORMAL_STARTUP_FORBIDDEN");
+}
 export function validateLabConfig(env, action) {
   requireSafe(["inspect", "verify", "platform-schema-only"].includes(action), "LAB_ACTION_NOT_SUPPORTED");
   requireSafe(env.RENDER_SERVICE_ID === TARGET.serviceId, "LAB_SERVICE_MISMATCH");
