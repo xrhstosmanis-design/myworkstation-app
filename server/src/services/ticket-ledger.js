@@ -6,7 +6,7 @@ const money=z.number().finite().min(0).max(10000000).refine(n=>Math.abs(n*100-Ma
 const quantity=z.number().int().min(0).max(1000000);
 const dated={occurredAt:z.string().datetime({offset:true}),note:z.string().trim().min(3).max(500)};
 export const ticketOperation=z.discriminatedUnion('kind',[
- z.object({kind:z.literal('OPEN'),baseline:z.string().datetime({offset:true}),machineBalance:money,products:z.array(z.object({productId:id,faceValue:money.refine(n=>n>0),quantity}).strict()).min(1).max(100),note:dated.note}).strict(),
+ z.object({kind:z.literal('OPEN'),baseline:z.string().datetime({offset:true}),machineBalance:money,products:z.array(z.object({productId:id,faceValue:money.refine(n=>n>0),quantity:quantity.default(0)}).strict()).min(1).max(100),note:dated.note}).strict(),
  z.object({kind:z.literal('TOP_UP'),transactionId:id,creditedAmount:money.refine(n=>n>0),reference:z.string().trim().min(1).max(200),...dated}).strict(),
  z.object({kind:z.literal('PRINT'),productId:id,quantity:quantity.refine(n=>n>0),machineCharge:money,...dated}).strict(),
  z.object({kind:z.literal('ADJUST'),productId:id.optional(),quantityDelta:z.number().int().min(-1000000).max(1000000),machineDelta:z.number().finite().min(-10000000).max(10000000).refine(n=>Math.abs(n*100-Math.round(n*100))<1e-6),...dated}).strict(),
@@ -61,20 +61,53 @@ export function ticketBalances(account,events,sales){
   return {...p,soldQuantity:Number(sold.soldQuantity||0),refundQuantity:Number(sold.refundQuantity||0),receipts:Number(sold.receipts||0),printedQuantity:p.quantity+delta-Number(sold.soldQuantity||0)};
  });
  for(const event of events)machineCents+=Number(event.machineDeltaCents);
+ // A print transfers value from the machine to paper. Only a POS sale
+ // consumes it. Include paper already counted at opening exactly once.
+ const openingCents=account.products.reduce((n,p)=>n+p.quantity*p.faceCents,Number(account.openingMachineCents));
+ const cancelled=new Set(events.filter(e=>e.kind==='REVERSE').map(e=>e.reversesEventId));
+ const fundingCents=events.reduce((sum,e)=>!cancelled.has(e.id)&&['TOP_UP','ADJUST'].includes(e.kind)
+  ?sum+Number(e.machineDeltaCents):sum,0);
+ const netCents=products.reduce((sum,p)=>sum+cents(p.receipts),0);
+ const availableCents=openingCents+fundingCents-netCents;
  const warnings=[];
  if(machineCents<0||products.some(p=>p.printedQuantity<0))warnings.push('Αρνητικό υπόλοιπο: χρειάζεται απογραφή και τεκμηριωμένη διόρθωση.');
  if(products.some(p=>p.refundQuantity>0))warnings.push('Υπάρχουν χρηματικές επιστροφές/ακυρώσεις. Τα τεμάχια δεν προστίθενται στα διαθέσιμα χωρίς φυσικό έλεγχο και διόρθωση.');
- const reversed=new Set(events.filter(e=>e.kind==='REVERSE').map(e=>e.reversesEventId));
- if(events.some(e=>e.transactionId&&!reversed.has(e.id)&&(e.paymentReversedAt||e.paymentStatus!=='CONFIRMED'||Number(e.currentPaidAmount)!==e.operation?.payment?.paidAmount)))warnings.push('Έχει αντιλογιστεί ή αλλάξει συνδεδεμένη πληρωμή. Ελέγξτε την πραγματική πίστωση του μηχανήματος.');
+ const salesWarnings=availableCents<0?['Αρνητικό υπόλοιπο εισιτηρίων. Έλεγξε τις φορτίσεις και τις πωλήσεις POS.']:[];
+ if(events.some(e=>e.transactionId&&!cancelled.has(e.id)&&(e.paymentReversedAt||e.paymentStatus!=='CONFIRMED'||Number(e.currentPaidAmount)!==e.operation?.payment?.paidAmount))){
+  const warning='Έχει αντιλογιστεί ή αλλάξει συνδεδεμένη πληρωμή. Ελέγξτε την πραγματική πίστωση του μηχανήματος.';
+  warnings.push(warning);salesWarnings.push(warning);
+ }
  return {initialized:true,baseline:account.baseline,machineBalance:machineCents/100,products,warnings,
   soldQuantity:products.reduce((s,p)=>s+p.soldQuantity,0),refundQuantity:products.reduce((s,p)=>s+p.refundQuantity,0),
-  receipts:Math.round(products.reduce((s,p)=>s+p.receipts,0)*100)/100,
+  openingValue:openingCents/100,funding:fundingCents/100,receipts:netCents/100,salesBalance:availableCents/100,salesWarnings,
   printedFaceValue:products.reduce((s,p)=>s+p.printedQuantity*p.faceCents,0)/100};
+}
+// A store may have opened with only one of its transport fares. Expand the
+// read projection only, keeping the original inventory and audit immutable.
+async function includeTransportFares(tx,{companyId,storeId},account){
+ const farePattern='^ΕΙΣΙΤΗΡΙΟ +[0-9]+ +(ΔΙΑΔΡΟΜΗΣ|ΔΙΑΔΡΟΜΩΝ|ΗΜΕΡΑΣ|ΗΜΕΡΩΝ|ΗΜΕΡΕΣ)$';
+ const anchors=account.products.filter(p=>new RegExp(farePattern).test(p.name)).map(p=>p.productId);
+ if(!anchors.length)return account;
+ const ids=new Set(account.products.map(p=>p.productId));
+ const fares=await tx.$queryRaw`SELECT p."id",p."name",COALESCE(sp."salePrice",p."salePrice",0)::text AS price
+  FROM "Product" p JOIN "StoreProduct" sp ON sp."productId"=p."id" AND sp."storeId"=${storeId}
+  WHERE p."companyId"=${companyId} AND p."name" ~ ${farePattern}
+   AND p."subcategoryId" IN (SELECT anchor."subcategoryId" FROM "Product" anchor
+    WHERE anchor."companyId"=${companyId} AND anchor."id"=ANY(${anchors}::text[]))
+  ORDER BY p."name",p."id"`;
+ const products=[...account.products];
+ for(const row of fares){
+  if(ids.has(row.id))continue;
+  ids.add(row.id);
+  products.push({productId:row.id,name:row.name,faceCents:cents(row.price),quantity:0,relatedFare:true});
+ }
+ return {...account,products};
 }
 export async function readTicketSnapshot(tx,scope){
  if(!await ticketSchemaExists(tx))return ticketBalances(null,[],[]);
- const account=await readTicketAccount(tx,scope);
- if(!account)return ticketBalances(null,[],[]);
+ const opening=await readTicketAccount(tx,scope);
+ if(!opening)return ticketBalances(null,[],[]);
+ const account=await includeTransportFares(tx,scope,opening);
  const events=await readTicketEvents(tx,scope),sales=await readTicketSales(tx,scope,account);
  const ids=account.products.map(p=>p.productId),baseline=new Date(account.baseline);
  const historical=await tx.$queryRaw`SELECT l."productId",SUM(CASE WHEN l."quantity">0 THEN l."quantity" ELSE 0 END)::text AS "soldQuantity",SUM(CASE WHEN l."quantity"<0 THEN -l."quantity" ELSE 0 END)::text AS "refundQuantity",SUM(l."lineTotal")::text AS receipts

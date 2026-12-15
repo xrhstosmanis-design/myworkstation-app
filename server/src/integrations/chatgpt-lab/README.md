@@ -85,3 +85,8 @@ node tools/chatgpt-lab/check-installation.mjs https://myworkstation-app.onrender
 This requires the exact healthy revision, JSON OAuth/resource metadata, public-client
 PKCE S256 and an anonymous MCP 401 challenge. It supplies no account token and
 executes no authenticated tool. A passing endpoint check is not account/LAB acceptance.
+
+The optional `ui_locales` authorization hint sent by ChatGPT is accepted as a
+bounded language-tag list and ignored. It does not change the fixed Greek
+consent UI, access policy, tenant, client, callback, PKCE, resource or scopes.
+All other unrecognized authorization parameters still fail closed.

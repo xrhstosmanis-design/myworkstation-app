@@ -59,7 +59,9 @@ function WorkbookPreview({ preview, published = false }) {
               : item.offer}</td>
             <td>{{ READY: published ? "Δημοσιεύτηκε" : "Έτοιμη", EXISTING: "Υπάρχει ήδη", KEPT: "Διατηρείται το αρχικό διάστημα", CONFLICT: "Διαφορετική προσφορά", MISSING: "Παράλειψη" }[item.status]}
               {item.status === "KEPT" && <div>
-                {new Date(item.validFrom).toLocaleString("el-GR", { timeZone: "Europe/Athens" })} έως {item.validUntil ? new Date(item.validUntil).toLocaleString("el-GR", { timeZone: "Europe/Athens" }) : "χωρίς λήξη"}
+                {new Date(item.validFrom).toLocaleString("el-GR", { timeZone: "Europe/Athens", hourCycle: "h23" })} έως {item.validUntil
+                  ? new Date(item.validUntil).toLocaleString("el-GR", { timeZone: "Europe/Athens", hourCycle: "h23" })
+                  : "χωρίς λήξη"}
               </div>}
             </td>
           </tr>)}

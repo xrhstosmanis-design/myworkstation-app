@@ -34,4 +34,5 @@ try{
   proof.push({kind,width,height,...point,...result});await cdp("Target.closeTarget",{targetId});
  }
  await fs.writeFile(path.join(out,"geometry.json"),JSON.stringify(proof,null,2));console.log(JSON.stringify(proof,null,2));console.log("Report dialog real Chromium pointer PASS: reproduced original obstruction; desktop/tablet/mobile preview receives one request and background receives zero. Synthetic fixture only, not LAB PASS.");
+ await (await import("./cash-paper-viewer-browser.mjs")).verifyCashPaperViewer({cdp,evaluate,out});
 }finally{await cdp("Browser.close").catch(()=>{});browser.kill()}

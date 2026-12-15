@@ -1,4 +1,4 @@
-param(
+﻿param(
   [Parameter(Mandatory=$true,ParameterSetName="Install")][ValidateNotNullOrEmpty()][string]$CameraKey,
   [Parameter(Mandatory=$true,ParameterSetName="Install")][ValidateNotNullOrEmpty()][string]$FfmpegPath,
   [Parameter(ParameterSetName="Install")][switch]$CopyFfmpeg,
@@ -28,6 +28,9 @@ if($RepairStartup){
   if($config.storeId -cne "cmtpopbgo000trhb5ng9ytiru" -or $config.protocol -cne "JUMBO_RTSP" -or !$config.protectedToken -or !(Test-Path -LiteralPath (Join-Path $root "VideoConnector.ps1") -PathType Leaf)){
     throw "A paired Jumbo LAB Connector installation is required."
   }
+  $task=Get-ScheduledTask -TaskPath "\" -TaskName "MyWorkStation Jumbo LAB Connector" -ErrorAction SilentlyContinue
+  if($task.State -eq "Running"){Stop-ScheduledTask -InputObject $task}
+  Copy-Item -LiteralPath (Join-Path $PSScriptRoot "VideoConnector.ps1") -Destination $root -Force
   Start-JumboStartupTask
   return
 }

@@ -11,7 +11,7 @@ export async function videoConnectorStatus(companyId,storeId,db=prisma,connector
 export async function enqueueVideoCommand({companyId,storeId,commandType,cameraKey=null,videoEventId=null,payload={},ttlSeconds=300,jumboTest=false},db=prisma){
   assertCustomerDemoOutboundAllowed({companyId,storeId});
   if(videoEventId){
-    const existing=await db.$queryRaw`SELECT "id","status","createdAt","claimedAt","expiresAt" FROM "VideoConnectorCommand" WHERE "companyId"=${companyId} AND "storeId"=${storeId} AND "videoEventId"=${videoEventId} AND "commandType"=${commandType} AND "status" IN ('PENDING','CLAIMED') AND "expiresAt">NOW() ORDER BY "createdAt" DESC LIMIT 1`;
+    const existing=await db.$queryRaw`SELECT "id","status","createdAt","claimedAt","expiresAt" FROM "VideoConnectorCommand" WHERE "companyId"=${companyId} AND "storeId"=${storeId} AND "videoEventId"=${videoEventId} AND "commandType"=${commandType} AND "cameraKey" IS NOT DISTINCT FROM ${cameraKey}::text AND "status" IN ('PENDING','CLAIMED') AND "expiresAt">NOW() ORDER BY "createdAt" DESC LIMIT 1`;
     const row=existing[0];
     if(row?.status==="PENDING")return row;
     if(row?.status==="CLAIMED"){
@@ -31,6 +31,6 @@ export async function readyVideoArtifact({companyId,storeId,artifactId},db=prism
   const chunks=await db.$queryRaw`SELECT "bytes" FROM "VideoMediaArtifactChunk" WHERE "artifactId"=${artifactId} ORDER BY "chunkIndex"`;return {...artifact,byteLength:Number(artifact.byteLength||0),bytes:Buffer.concat(chunks.map(row=>Buffer.from(row.bytes)))}
 }
 
-export async function latestEventArtifact({companyId,storeId,videoEventId,kind="CLIP"},db=prisma){
-  const rows=await db.$queryRaw`SELECT "id","mimeType","filename","byteLength","status" FROM "VideoMediaArtifact" WHERE "companyId"=${companyId} AND "storeId"=${storeId} AND "videoEventId"=${videoEventId} AND "kind"=${kind} AND "status"='READY' AND "expiresAt">NOW() ORDER BY "completedAt" DESC LIMIT 1`;const row=rows[0];return row?{...row,byteLength:Number(row.byteLength||0)}:null
+export async function latestEventArtifact({companyId,storeId,videoEventId,cameraKey=null,kind="CLIP"},db=prisma){
+  const rows=await db.$queryRaw`SELECT "id","mimeType","filename","byteLength","status",COALESCE((SELECT c."payload"->>'bufferedClip' FROM "VideoConnectorCommand" c WHERE c."id"="VideoMediaArtifact"."commandId"),'false')='true' AS "bufferedClip" FROM "VideoMediaArtifact" WHERE "companyId"=${companyId} AND "storeId"=${storeId} AND "videoEventId"=${videoEventId} AND "kind"=${kind} AND (${cameraKey}::text IS NULL OR "cameraKey"=${cameraKey}) AND "status"='READY' AND "expiresAt">NOW() ORDER BY "completedAt" DESC LIMIT 1`;const row=rows[0];return row?{...row,byteLength:Number(row.byteLength||0)}:null
 }

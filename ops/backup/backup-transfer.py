@@ -1,6 +1,9 @@
 """Transfer a custom PostgreSQL archive without buffering it on disk."""
 import hashlib
 import os
+import secrets
+import select
+import threading
 import subprocess
 import sys
 import time
@@ -23,11 +26,143 @@ class DumpError(RuntimeError):
     pass
 
 
+class GuardUnavailable(DumpError):
+    pass
+
+
+class StoreLockConflict(DumpError):
+    pass
+
+
+def start_observer(database, tag):
+    # The tag is generated here, never supplied by the caller. Only look up
+    # blockers for sessions actually waiting on a lock in this database.
+    sql = f"""
+SET default_transaction_read_only = on;
+SET statement_timeout = '1s';
+SELECT CASE
+  WHEN EXISTS (
+    SELECT 1 FROM pg_catalog.pg_stat_activity AS src
+    JOIN pg_catalog.pg_locks AS waiter ON NOT waiter.granted
+    WHERE src.datname = current_database() AND src.usename = current_user
+      AND src.application_name = '{tag}' AND waiter.pid IS NOT NULL
+      AND src.pid = ANY(pg_catalog.pg_blocking_pids(waiter.pid))
+  ) THEN 'BLOCKING'
+  WHEN EXISTS (SELECT 1 FROM pg_catalog.pg_stat_activity
+    WHERE datname = current_database() AND usename = current_user
+      AND application_name = '{tag}') THEN 'RUNNING'
+  ELSE 'ABSENT' END
+\\watch 0.25
+"""
+    observer = subprocess.Popen(
+        ["psql", "-X", "-qAtw", "-v", "ON_ERROR_STOP=1", "-d", database, "-f", "-"],
+        stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+        env=dict(os.environ, PGCONNECT_TIMEOUT="5", PGAPPNAME="mws-backup-observer"),
+    )
+    try:
+        observer.stdin.write(sql.encode())
+        observer.stdin.close()
+        if heartbeat(observer, 6) != b"ABSENT":
+            raise GuardUnavailable("lock observer not ready")
+        return observer
+    except BaseException:
+        stop_observer(observer)
+        raise
+
+
+def stop_observer(observer):
+    if observer.poll() is None:
+        observer.kill()
+    observer.wait()
+    observer.stdout.close()
+
+
+def heartbeat(observer, timeout):
+    if not select.select([observer.stdout], [], [], timeout)[0]:
+        return b""
+    # A missing newline (partial response) must not hang the watchdog.
+    line = os.read(observer.stdout.fileno(), 4096)
+    return line.strip() if line.endswith(b"\n") else b""
+
+
+def watch_dump(observer, dump, writer, failure, done):
+    # The stream may stall on S3 backpressure, so this must not share the
+    # thread that copies stdout. Never signal a remote backend or store.
+    missing_since = time.monotonic()
+    try:
+        while not done.is_set() and dump.poll() is None:
+            state = heartbeat(observer, 1.5)
+            if done.is_set() or dump.poll() is not None:
+                return
+            if state == b"RUNNING":
+                missing_since = None
+                continue
+            if state == b"ABSENT" and missing_since is not None and time.monotonic() - missing_since < 2:
+                continue
+            if state == b"BLOCKING":
+                reason = StoreLockConflict("dump blocking another session")
+            else:
+                reason = GuardUnavailable("lock observer lost dump visibility")
+            break
+        else:
+            return
+    except Exception:
+        reason = GuardUnavailable("lock observer failed")
+    failure.append(reason)
+    dump.kill()
+    writer.kill()
+
+
+def guarded_transfer(observer, dump, writer):
+    failure = []
+    done = threading.Event()
+    watcher = threading.Thread(target=watch_dump, args=(observer, dump, writer, failure, done))
+    watcher.start()
+    try:
+        def check_dump():
+            if dump.wait() != 0 or failure:
+                writer.kill()
+                raise DumpError("pg_dump failed")
+
+        try:
+            return transfer(dump.stdout, writer.stdin, check_dump)
+        except BaseException:
+            # Close the consumer *before* stdin, so a failed producer cannot
+            # turn a partial stream into normal end-of-file for the uploader.
+            writer.kill()
+            try:
+                writer.stdin.close()
+            except BrokenPipeError:
+                pass
+            raise
+    finally:
+        done.set()
+        watcher.join()
+        if failure:
+            raise failure[0]
+
+
 def upload(uri, options, run_id):
+    database = os.environ["DATABASE_URL"]
+    if not database.startswith(("postgresql://", "postgres://")):
+        raise DumpError("expected PostgreSQL connection URI")
+    tag = "mws-dump-" + secrets.token_hex(16)
+    tagged = database + ("&" if "?" in database else "?") + "application_name=" + tag
+    try:
+        observer = start_observer(database, tag)
+    except OSError as error:
+        raise GuardUnavailable("cannot start lock observer") from error
+    try:
+        return stream_upload(uri, options, run_id, tagged, observer)
+    finally:
+        stop_observer(observer)
+
+
+def stream_upload(uri, options, run_id, tagged, observer):
     aws_env = dict(os.environ, AWS_RETRY_MODE="standard", AWS_MAX_ATTEMPTS="8")
     dump = subprocess.Popen(
         ["pg_dump", "--format=custom", "--compress=6", "--no-owner", "--no-privileges",
-         "--dbname", os.environ["DATABASE_URL"]],
+         "--lock-wait-timeout=1500ms", "--dbname", tagged],
         stdout=subprocess.PIPE,
     )
     try:
@@ -39,16 +174,7 @@ def upload(uri, options, run_id):
             stdin=subprocess.PIPE,
             env=aws_env,
         ) as writer:
-            def check_dump():
-                if dump.wait() != 0:
-                    writer.terminate()
-                    try:
-                        writer.stdin.close()
-                    except BrokenPipeError:
-                        pass
-                    raise DumpError("pg_dump failed")
-
-            result = transfer(dump.stdout, writer.stdin, check_dump)
+            result = guarded_transfer(observer, dump, writer)
             if writer.wait() != 0 or result[1] == 0:
                 raise RuntimeError("Backup upload failed or archive was empty")
             return result
@@ -103,6 +229,12 @@ def main():
     ]
     try:
         evidence = upload(uri, options, run_id)
+    except StoreLockConflict as error:
+        print(f"Backup transfer: {error}", file=sys.stderr)
+        return 13
+    except GuardUnavailable as error:
+        print(f"Backup transfer: {error}", file=sys.stderr)
+        return 14
     except DumpError as error:
         print(f"Backup transfer: {error}", file=sys.stderr)
         return 9
