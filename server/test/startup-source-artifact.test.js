@@ -77,5 +77,5 @@ test('build preparation keeps frontend-only build and all retained runtime opera
     'src/repair-kat009-duplicate-sale.js', 'src/index.js',
   ];
   assert.deepEqual(serverPackage.scripts.start.split(' && '),
-    ['node scripts/verify-startup-source.js', ...retained.map(file => `node ${file}`)]);
+    ['node --import dotenv/config src/persistent-lab-normal-start-barrier.js', 'node scripts/verify-startup-source.js', ...retained.map(file => `node ${file}`)]);
 });

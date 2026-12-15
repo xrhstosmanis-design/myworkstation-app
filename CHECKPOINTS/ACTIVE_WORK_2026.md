@@ -1,3 +1,7 @@
+## 15/12/2026 — PERSISTENT-LAB-PR4636 · stage 5 test assertions corrected / exact-head CI pending / hosted BLOCKED · ASSIGNED /root (09 DBA)
+
+BACKUP-01-20261215-1500: draft #4735 prior head 08fac3f4 CI two failures caused by intentional new fail-closed startup barrier. Corrected both exact-order assertions without runtime changes; isolated focused before 10PASS/2FAIL, after 12PASS/0FAIL. Full candidate CI and hosted LAB route/worker/provider acceptance remain separate; no install, production, backup or account changes. [Checkpoint](CHANGES/2026-12-15-persistent-pr4636-lab-startup-stage5.md).
+
 ## 15/12/2026 — PERSISTENT-LAB-PR4636 · prep / CI pending / hosted NOT TESTED · ASSIGNED /root
 
 User approved isolated branch and CI only, without Render changes/installation or dependency on real backup. Existing pr4636 LAB has dedicated DB but hardcoded revision, fixture replay and random auth. Candidate extracts exact platform DDL into an explicit no-seed function, adds fail-closed persistent LAB preflight/schema-only runner (service, DB identity, revision and approved baseline), no normal app startup or workers. New mock regressions; CI pending. Full application startup, provider isolation validation and hosted acceptance remain BLOCKED; separate approval before any LAB changes. Production backup stays suspended. [Checkpoint](CHANGES/2026-12-15-persistent-pr4636-lab-startup.md).
