@@ -1,0 +1,7 @@
+## 15/12/2026 — PO-MARKUP-RANGE · ASSIGNED /root · local verification only
+
+Branch `codex/purchase-line-markup-limit-20261215` from 23092641. Scope is native range validation for markup on new, edit and inline purchase lines. Three PATCH validation errors exceeded 10,000% at 07:39 Athens. The input source and store are unknown. No related open PR identified. Server caps and pricing stay unchanged. Local 8/8 and synthetic form checks with temporary PostgreSQL 17/18 tables passed. CI, hosted LAB and store verification pending. No production changes.
+
+At zero VAT with a single unit costing €0.01 and retail €2 the existing RETAIL calculation produces 19,900%. The old controls allowed submission and the route schema rejected it. The new browser constraints keep the value visible for correction. The boundary values −100 and 10,000 are inclusive.
+
+The regression failed before the patch and passed with the navigation and pricing suites after it. In an isolated jsdom harness, all three original input templates allowed the invalid submit. With the patch, zero invalid submit events fired and correcting unit cost to €0.02 yielded 9,900% and preserved €2. The extracted route schema and calculation accepted all three corrected payloads on each database. This was an isolated harness, with no full HTTP or live checkout test. Next verify actual dialogs and inline edit in LAB. Revert this branch's changes if needed. No fiscal, database schema, deployment or backup changes.

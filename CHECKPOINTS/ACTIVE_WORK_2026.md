@@ -1,3 +1,7 @@
+## 15/12/2026 — PO-MARKUP-RANGE · ASSIGNED /root · local verification only
+
+Branch `codex/purchase-line-markup-limit-20261215` from 23092641. Scope is native range validation for markup on new, edit and inline purchase lines. Three PATCH validation errors exceeded 10,000% at 07:39 Athens. The input source and store are unknown. No related open PR identified. Server caps and pricing stay unchanged. Local 8/8 and synthetic form checks with temporary PostgreSQL 17/18 tables passed. CI, hosted LAB and store verification pending. No production changes.
+
 ## 15/12/2026 — CHATGPT-MWS-REAL-01 · resource-scope correction implemented / AWAITING full CI+hosted acceptance · ASSIGNED /root
 
 Candidate feat/chatgpt-resource-scope-20261215 uses only mws:read for authorization, token scopes, protected metadata and challenges; refresh_token remains supported after explicit renewable consent and original native expiry. Synthetic Node20/PG16 suite21PASS/0FAIL/0SKIP, including real HTTP form + official SDK exchange/refresh/revoke and rejection of prototype-token upgrade. Broad connector92PASS/0FAIL/2nativeSKIP. No schema/key/role/business-data/start/backup change. Claim #4729 merged before source edits. Full module OPEN; hosted acceptance pending. Checkpoint: CHECKPOINTS/CHANGES/2026-12-15-chatgpt-resource-scope-correction.md. Private acceptance records remain outside Git.
