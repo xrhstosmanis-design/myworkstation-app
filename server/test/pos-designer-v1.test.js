@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 
-const bootstrap=fs.readFileSync(new URL("../src/platform-bootstrap.js",import.meta.url),"utf8");
+const bootstrap=fs.readFileSync(new URL("../src/platform-schema-only.js",import.meta.url),"utf8");
 const platform=fs.readFileSync(new URL("../src/routes/platform-admin.js",import.meta.url),"utf8");
 const commerce=fs.readFileSync(new URL("../src/routes/commerce-v1.js",import.meta.url),"utf8");
 const designer=fs.readFileSync(new URL("../../client/src/components/platform/PosDesignerPanel.jsx",import.meta.url),"utf8");

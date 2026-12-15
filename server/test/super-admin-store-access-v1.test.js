@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 
 const platform=fs.readFileSync(new URL("../src/routes/platform-admin.js",import.meta.url),"utf8");
-const bootstrap=fs.readFileSync(new URL("../src/platform-bootstrap.js",import.meta.url),"utf8");
+const bootstrap=fs.readFileSync(new URL("../src/platform-schema-only.js",import.meta.url),"utf8");
 const cash=fs.readFileSync(new URL("../src/routes/cash-control.js",import.meta.url),"utf8");
 const admin=fs.readFileSync(new URL("../../client/src/components/platform/PlatformAdminApp.jsx",import.meta.url),"utf8");
 const backoffice=fs.readFileSync(new URL("../../client/src/main.jsx",import.meta.url),"utf8");
