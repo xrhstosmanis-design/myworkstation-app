@@ -1,3 +1,7 @@
+## 15/12/2026 — Netlink projection and controlled diagnostics slice 1 · /root retained · AWAITING CI/LAB
+
+Claim #4745 green/merged before source. Source branch `feat/netlink-limits-visible-20261215`; selected-store read-only balance projection, guarded POS refresh and fixed safe persistent rejection messages; existing HTTP code, UNKNOWN, paid reconciliation/no-repeat/fiscal gates unchanged. 38 local focused PASS/0FAIL/0SKIP (Node24), native test additions and full CI/client/hosted LAB pending. Server checkout-bound prepayment proof/enforcement slice remains OPEN. [Source checkpoint](CHANGES/2026-12-15-netlink-limits-projection-diagnostics-source.md). No production transaction or installation.
+
 ## 15/12/2026 — Netlink prepayment limits and safe rejection diagnostics · /root retained · NOT TESTED
 
 Continuation of #4640/#4641/#4646/#4480 on `fix/netlink-prepayment-diagnostics-20261215`; owner requested central correction. Read-only evidence: paid provider HTTP 400 UNKNOWN and reviewed nonexecution, exact cause/available balance not verified. Claim: [Netlink prepayment diagnostics](CHANGES/2026-12-15-netlink-prepayment-diagnostics-claim.md). Selected-station read-only balances, scoped server-side prepayment enforcement, safe diagnostic categories; preserve reviewed recovery/once-only dispatch and all fiscal/payment gates. No production mutation. Next before-source claim green/main, then isolated source/CI/LAB.
