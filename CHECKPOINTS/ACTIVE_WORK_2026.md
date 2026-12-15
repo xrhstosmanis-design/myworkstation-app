@@ -2519,3 +2519,7 @@ Remove duplicate script sections introduced into the playlist parser. [Checkpoin
 ### Jumbo Audit row actions
 
 Show Jumbo actions on eligible LAB POS 1 rows. [Checkpoint](CHANGES/2026-12-15-jumbo-audit-row-actions.md).
+
+### Video Audit on mobile
+
+Put eligible video actions beside the timestamp on narrow screens. [Checkpoint](CHANGES/2026-12-15-mobile-audit-video-actions.md).
