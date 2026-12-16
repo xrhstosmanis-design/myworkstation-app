@@ -2555,3 +2555,28 @@ Remove duplicate script sections introduced into the playlist parser. [Checkpoin
 ### Jumbo Audit row actions
 
 Show Jumbo actions on eligible LAB POS 1 rows. [Checkpoint](CHANGES/2026-12-15-jumbo-audit-row-actions.md).
+
+
+## 15/12/2026 — PERSISTENT-LAB-PR4636 · stage 5 test assertions corrected / exact-head CI pending / hosted BLOCKED · ASSIGNED /root (09 DBA)
+
+BACKUP-01-20261215-1500: draft #4735 prior head 08fac3f4 CI two failures caused by intentional new fail-closed startup barrier. Corrected both exact-order assertions without runtime changes; isolated focused before 10PASS/2FAIL, after 12PASS/0FAIL. Full candidate CI and hosted LAB route/worker/provider acceptance remain separate; no install, production, backup or account changes. [Checkpoint](CHANGES/2026-12-15-persistent-pr4636-lab-startup-stage5.md).
+
+## 15/12/2026 — PERSISTENT-LAB-PR4636 · prep / CI pending / hosted NOT TESTED · ASSIGNED /root
+
+User approved isolated branch and CI only, without Render changes/installation or dependency on real backup. Existing pr4636 LAB has dedicated DB but hardcoded revision, fixture replay and random auth. Candidate extracts exact platform DDL into an explicit no-seed function, adds fail-closed persistent LAB preflight/schema-only runner (service, DB identity, revision and approved baseline), no normal app startup or workers. New mock regressions; CI pending. Full application startup, provider isolation validation and hosted acceptance remain BLOCKED; separate approval before any LAB changes. Production backup stays suspended. [Checkpoint](CHANGES/2026-12-15-persistent-pr4636-lab-startup.md).
+
+## 15/12/2026 — Persistent LAB stage 3 / No 1 · ASSIGNED /root
+
+Preserve stage-2 #4722 catalog guards in the PR #4735 branch. LAB-only platform schema action now probes the actual schema catalog (covered columns, enum label and valid matching named indexes). If all are installed, execute no DDL. Otherwise run the existing bounded gated schema action and require the catalog to be ready before commit; an incompatible existing index fails closed. Added isolated synthetic PostgreSQL regression (missing/repaired columns/index, wrong index, active readers with zero DDL) and catalog mock. Static syntax PASS; fresh CI required. No hosted execution, no provider/workers, no production/backup changes. Full app launch still not accepted.
+
+## 15/12/2026 — PERSISTENT-LAB-PR4636 · normal-start identity alias barrier
+
+BACKUP-01-20261215-2300: #4735 candidate normal startup rejects case/escaped DNS aliases and independent database username if path escapes malformed, before provider/worker/seed imports. Synthetic barrier 3/7 baseline to 7/7; combined tests 19/19. Strict LAB admission unchanged; hosted CI and LAB not run.
+
+## 16/12/2026 — PERSISTENT-LAB-PR4636 · business scope hash v2 / synthetic PASS / hosted BLOCKED
+
+BACKUP-01-20261216-0000: persistent LAB scope now hashes Sale and PurchaseOrder IDs together with the bound company/store and refuses restored orphan or mismatched owners. Native fresh synthetic PG16 baseline 2/15, candidate 15/15; 19 adjacent guard tests retained. Old scope hash approval must be re-inspected; no hosted CI, LAB execution, download, restore or production action. Existing LAB route/worker/provider binding and private restore target approval remain blocked.
+
+## 16/12/2026 — PERSISTENT-LAB-PR4636 · employee membership scope v3 / synthetic PASS / hosted BLOCKED
+
+BACKUP-01-20261216-0100: employee ID, storeId, nullable userId and active pinned to scope including same-company user/store validation and duplicate user rejection. Native PG16 14/23 baseline, 23/23 candidate (8 additional independent negative cases); 19 adjacent tests retained. Old v2 approval cannot authorize v3. No real backup, remote CI, LAB or production change.

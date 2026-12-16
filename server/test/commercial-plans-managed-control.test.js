@@ -8,7 +8,7 @@ test("commercial plans and managed control remain separate",async()=>{
   const [ui,route,bootstrap]=await Promise.all([
     readFile(new URL("client/src/components/platform/CommercialLicensePanel.jsx",root),"utf8"),
     readFile(new URL("server/src/routes/platform-admin.js",root),"utf8"),
-    readFile(new URL("server/src/platform-bootstrap.js",root),"utf8")
+    readFile(new URL("server/src/platform-schema-only.js",root),"utf8")
   ]);
   assert.match(ui,/label:"START",price:100/);
   assert.match(ui,/label:"BUSINESS",price:220/);

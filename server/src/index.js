@@ -1,3 +1,6 @@
+import "dotenv/config";
+// Refuse this persistent LAB before application, provider and worker modules evaluate.
+import "./persistent-lab-normal-start-barrier.js";
 import {installChatgptWorkstation} from './chatgpt-workstation-bootstrap.js';
 import {installChatgptLab} from "./chatgpt-lab-bootstrap.js";
 import slowStockFinancialRoutes from './routes/slow-stock-financial.js';
@@ -34,7 +37,6 @@ import {blockCustomerDemoRequest} from "./middleware/customer-demo-runtime.js";
 import {createN40ReadTrace} from "./n40-read-trace.js";
 import {createRequestLatencyMonitor} from "./request-latency-monitor.js";
 import {createProductionStoreReadDiagnostic} from "./production-store-read-diagnostic.js";
-import "dotenv/config";
 import express from "express";
 import {onlineStoreDocumentHandler} from "./online-store-document.js";
 import {createServerShutdown} from "./server-shutdown.js";
