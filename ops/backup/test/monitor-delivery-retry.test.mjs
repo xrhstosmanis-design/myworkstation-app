@@ -10,7 +10,7 @@ const job=fileURLToPath(new URL("../run-backup.sh",import.meta.url));
 
 // Execute the real shell flow. All network/database/storage commands are fakes;
 // openssl signs real HMACs, checked independently by the fake receiver.
-function runJob({responses={},dumpFails=false,emptyDump=false,uploadFails=false,corruptRead=false,guard="normal",lock="days",head="ok",clock="normal",readVersion="ok"}={}) {
+function runJob({responses={},dumpFails=false,emptyDump=false,uploadFails=false,corruptRead=false,guard="normal",lock="days",head="ok",clock="normal",readVersion="ok",interrupt=""}={}) {
   const dir=mkdtempSync(join(tmpdir(),"backup-retry-test-"));
   try {
     const stub=join(dir,"command.cjs");
@@ -40,6 +40,9 @@ else if(command==='curl') {
   process.stdout.write(response.http);process.exit(response.code);
 } else if(command==='aws') {
   log({command,operation:args.slice(0,2).join(' ')+(args[0]==='s3'?(args[2]==='-'?' upload':' download'):''),retryMode:process.env.AWS_RETRY_MODE,maxAttempts:process.env.AWS_MAX_ATTEMPTS});
+  if(args[0]==='s3api'&&args[1]==='head-bucket'&&process.env.FAKE_INTERRUPT) {
+    process.kill(process.ppid,process.env.FAKE_INTERRUPT);process.exit(0);
+  }
   if(args[0]==='s3'&&args[1]==='cp') {
     const object=path.join(process.env.FAKE_DIR,'object');
     if(args[2]==='-') {
@@ -173,7 +176,7 @@ else if(command==='curl') {
       AWS_REGION:"synthetic",S3_BUCKET_NAME:"synthetic",S3_ENDPOINT_URL:"https://synthetic.invalid",
       BACKUP_MONITOR_URL:"https://synthetic.invalid/private-token",
       BACKUP_MONITOR_SECRET:"synthetic-test-secret-never-production",
-      AWS_RETRY_MODE:"legacy",AWS_MAX_ATTEMPTS:"1",FAKE_LOCK:lock,FAKE_HEAD:head,FAKE_CLOCK:clock,FAKE_READ_VERSION:readVersion,RANDOM:"7",
+      AWS_RETRY_MODE:"legacy",AWS_MAX_ATTEMPTS:"1",FAKE_LOCK:lock,FAKE_HEAD:head,FAKE_CLOCK:clock,FAKE_READ_VERSION:readVersion,FAKE_INTERRUPT:interrupt,RANDOM:"7",
       TEST_GUARD:guard,FAKE_DIR:dir,FAKE_LOG:join(dir,"events.jsonl"),FAKE_RESPONSES:JSON.stringify(responses),FAKE_EMPTY_DUMP:emptyDump?"1":"0",FAKE_DUMP_FAIL:dumpFails?"1":"0",FAKE_UPLOAD_FAIL:uploadFails?"1":"0",FAKE_CORRUPT_READ:corruptRead?"1":"0"
     }});
     assert.equal(result.error,undefined);
@@ -464,3 +467,22 @@ test('empty dump with exit zero cannot finalize an object or start verification'
   assert.equal(deliveries(r,'SUCCEEDED').length,0);
   assert.deepEqual(deliveries(r,'FAILED').map(e=>e.body.errorCode),['PG_DUMP_FAILED']);
 });
+
+// Real POSIX shell signal handling: a successful foreground preflight command
+// can leave $? equal to zero when a pending signal trap runs.
+for(const [interrupt,status] of [["SIGINT",130],["SIGTERM",143]]) {
+  test("interruption: "+interrupt+" during successful preflight fails closed",()=>{
+    const r=runJob({interrupt});
+    assert.equal(r.status,status);
+    assert.equal(deliveries(r,'STARTED').length,1);
+    const failed=deliveries(r,'FAILED');
+    assert.equal(failed.length,1);
+    assert.equal(failed[0].body.errorCode,'BUCKET_ACCESS_FAILED');
+    assert.equal(failed[0].body.runId,deliveries(r,'STARTED')[0].body.runId);
+    assert.equal(failed[0].body.dryRunStatus,'NOT_RUN');
+    assert.equal(deliveries(r,'SUCCEEDED').length,0);
+    assert.ok(!r.events.some(e=>['psql','pg_dump','pg_restore'].includes(e.command)
+      || e.operation?.startsWith('s3 cp')));
+    assert.doesNotMatch(r.stdout,/Backup completed/);
+  });
+}

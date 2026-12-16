@@ -72,10 +72,17 @@ notify() {
 on_exit() {
   code=$?
   trap - EXIT
+  # The exit callback may itself be delivering a signed failure. Do not
+  # reenter it on a second interrupt while that bounded delivery is running.
+  trap '' INT TERM
   if [ "$code" -ne 0 ] && [ "$notified_success" -eq 0 ]; then notify FAILED "" 0 "$failure_stage" || true; fi
   exit "$code"
 }
-trap on_exit EXIT INT TERM
+trap on_exit EXIT
+# A signal trap can execute after a foreground command returned zero.
+# Preserve cancellation as failure independently of that command's status.
+trap 'exit 130' INT
+trap 'exit 143' TERM
 
 failure_stage="MONITOR_START_NOTIFY_FAILED"
 notify STARTED
