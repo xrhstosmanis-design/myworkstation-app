@@ -119,3 +119,44 @@ test("a delayed start or exit trap cannot erase a terminal backup receipt",{
     });
   }finally{await client.$disconnect();}
 });
+
+test("monitor retains the last success outside the 20 most recent attempts",{
+  skip:!isolatedReceiptCI(),
+},async()=>{
+  const {PrismaClient}=await import("@prisma/client");
+  const {readBackupMonitorSummary}=await import("../src/routes/backup-monitor.js");
+  const client=new PrismaClient();
+  const ddl=route.match(/CREATE TABLE IF NOT EXISTS "PlatformBackupRun" [^\x60]+/)[0];
+  try{
+    await client.$transaction(async tx=>{
+      await tx.$executeRawUnsafe(ddl.replace("CREATE TABLE IF NOT EXISTS","CREATE TEMP TABLE")+" ON COMMIT DROP");
+      const empty=await readBackupMonitorSummary(tx);
+      assert.equal(empty.lastSuccess,null);
+      assert.equal(empty.overdue,true);
+      await tx.$executeRaw`
+        INSERT INTO "PlatformBackupRun" ("runId","status","startedAt")
+        SELECT 'attempt-'||lpad(i::text,2,'0'),'FAILED',now()-interval '5 minutes'
+        FROM generate_series(1,20) AS series(i)`;
+      const noSuccess=await readBackupMonitorSummary(tx);
+      assert.equal(noSuccess.lastSuccess,null);
+      assert.equal(noSuccess.runs.length,20);
+      await tx.$executeRaw`
+        INSERT INTO "PlatformBackupRun" ("runId","status","startedAt","completedAt","checksum","sizeBytes","dryRunStatus")
+        VALUES ('older-ok','SUCCEEDED',now()-interval '2 hours',now()-interval '110 minutes',repeat('c',64),3147483648,'PASSED'),
+               ('last-ok','SUCCEEDED',now()-interval '1 hour',now()-interval '50 minutes',repeat('b',64),3147483649,'PASSED')`;
+      const result=await readBackupMonitorSummary(tx);
+      assert.deepEqual(result.runs,noSuccess.runs);
+      assert.equal(result.latest.runId,"attempt-20");
+      assert.equal(result.status,"FAILED");
+      assert.equal(result.overdue,false);
+      assert.equal(result.lastSuccess.runId,"last-ok");
+      assert.equal(result.lastSuccess.checksum,"b".repeat(64));
+      assert.equal(result.lastSuccess.sizeBytes,3147483649);
+      await tx.$executeRaw`DELETE FROM pg_temp."PlatformBackupRun" WHERE "runId"='attempt-01'`;
+      const boundary=await readBackupMonitorSummary(tx);
+      assert.equal(boundary.runs.length,20);
+      assert.deepEqual(boundary.runs[19],result.lastSuccess);
+      assert.deepEqual(boundary.lastSuccess,result.lastSuccess);
+    });
+  }finally{await client.$disconnect();}
+});
