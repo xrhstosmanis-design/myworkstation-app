@@ -1,3 +1,7 @@
+## 16/12/2026 — RBS-WRITER-OFFLINE-POS-FALLBACK · 05/07 /root · draft #4751 · PARTIAL
+
+Fail-closed offline POS fallback: explicit verified no-RBS/no-ftext capability required; authoritative HTTP refusal preserves basket and never queues a local sale. Native mounted synthetic tests RED 2 PASS/6 FAIL → GREEN 8/8; relevant suite 38/38 on Node24. Exact first draft b05890554, hosted run 49690074179 failed only the mandatory documentation gate (four other jobs succeeded; full runtime test/build skipped). This docs-only follow-up restores the gate without changing the prior source/tests. Hosted exact-head Node20 CI, existing isolated LAB admission and functional acceptance remain OPEN. Authorized 07/owner confirms original store/terminal binding; 05 executes the shared isolated POS test once when admitted. No incident causality, actual writer recovery, production deployment, payment/fiscal command, real backup or activation claimed. [Checkpoint](CHANGES/2026-12-16-rbs-writer-offline-pos-fallback.md).
+
 ## 15/12/2026 — Netlink independent ftext preparation LAB · partial PASS
 
 Actual ftext service on synthetic isolated native PostgreSQL: missing/denied proof 0 requests/0 dispatch; accepted proof exactly 1 prepared, 0 dispatched; existing replay same ID despite later denial, changed hash blocked. Combined native suite 2 PASS/0 FAIL/0 SKIP; log SHA256 727fc617803345e5eda8a66687c1d687e4b0d21f620392bfcfd454edce674a4d. Hosted full POS/RBS/ftext terminal acceptance NOT TESTED; no production action. [Checkpoint](CHANGES/2026-12-15-netlink-prepayment-proof-source.md).
