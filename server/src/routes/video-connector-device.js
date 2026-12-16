@@ -78,7 +78,9 @@ router.post("/heartbeat",async(req,res,next)=>{
           jsonb_build_object('jumboLabStoreId',e."storeId",'eventAt',e."eventAt",'bufferedClip',${body.bufferedClipReady}),e."eventAt"+INTERVAL '60 seconds'
         FROM "VideoOperationalEvent" e
         WHERE e."companyId"=${req.device.companyId} AND e."storeId"=${req.device.storeId}
-          AND e."sourceType" IN ('StoreTransaction','PosSaleActionAudit')
+          AND (e."sourceType" IN ('StoreTransaction','PosSaleActionAudit') OR
+            (e."sourceType"='CameraZoneEvent' AND ${body.bufferedClipReady} AND
+             ${process.env.MWS_LAB_CAMERA_ZONE_EVENTS === "1"} AND e."details"->>'cameraKey'=${approvedKey}))
           AND BTRIM(e."terminalPos") ~* ${JUMBO_LAB_POS1_PATTERN}
           AND e."eventAt" BETWEEN NOW()-INTERVAL '5 seconds' AND NOW()
           AND NOT EXISTS (SELECT 1 FROM "VideoConnectorCommand" c
