@@ -58,6 +58,10 @@ Approved four auth tables and dedicated key installed; auth relations isolated i
 
 Corrective branch feat/chatgpt-auth-schema-isolation-20261214 after main claim #4719. Explicit mws_chatgpt_auth SQL preserves native public catalogue and runtime start command. Native PG16 OAuth+runtime+actual startup regression20PASS/0FAIL/0SKIP (synthetic optional PriceChecker-absent profile); broad92PASS/0FAIL/2nativeSKIP; fresh PG17 actual dump/revoke/restore PASS against new schema. Dedicated production tables/key exist, flag saved OFF, previous live7147 healthy200. Full module OPEN; hosted durable NOT TESTED. Checkpoint: CHECKPOINTS/CHANGES/2026-12-14-chatgpt-auth-schema-isolation.md.
 
+## 16/12/2026 · Νο 7 · /root · ASSIGNED · feat/cash-daily-owner-brief-20261216
+
+Ημερήσιο email με σύνολα, πίνακα βαρδιών και συγκεκριμένες παρατηρήσεις σύμφωνα με το υπόδειγμα του ιδιοκτήτη. Μόνο παρουσίαση, χωρίς μεταβολή ποσών, οριστικοποίηση, μεταφορά διαφοράς ή αλλαγή παραληπτών. LAB NOT TESTED.
+
 ## 14/12/2026 — CHATGPT-MWS-REAL-01 · installation APPROVED / activation FAILED / corrective isolation · ASSIGNED /root
 
 User explicitly approved four auth tables and dedicated key in production, read-only activation only after checks. Source7147 CI49362691517 SUCCESS; guarded deploy dep-dcg3s2utlv9c73cnvn10 LIVE. Four empty auth tables installed, dedicated key saved privately. Config redeploy dep-dcg4g40n74is73b6u9l0 FAILED: native startup rejected public.ChatgptOAuthActor as unreviewed. Old instance retained. Corrective mitigation: durable flag saved false without deploy; four empty auth tables moved transactionally to mws_chatgpt_auth, zero cross-schema FKs, native tables unchanged. ASSIGNED /root remains; corrective source branch feat/chatgpt-auth-schema-isolation-20261214 will qualify only connector SQL and test actual native startup catalogue compatibility; do not relax native guards. Full module OPEN / hosted durable NOT TESTED. Checkpoint: CHECKPOINTS/CHANGES/2026-12-14-chatgpt-activation-startup-failure.md.
