@@ -92,6 +92,10 @@ SCOPED LIVE PASS only for actual Owner isolated login/company selection/explicit
 
 Source #4700/fullCI49286007663 and main5445d933/fullCI49289185720 all-five SUCCESS, each7990server PASS/0FAIL/5optionalSKIP and13HTTP E2E PASS/0FAIL/0SKIP; normal guarded release49292191130 SUCCESS/Renderdep-dcfuhhg473hc73dueku0 LIVE. Independent health still200/ok/exact5445d933 during this real trial. Owner /root retained on docs/chatgpt-owner-read-file-pass-20261214; full module/commercial availability NOT closed. Manual docs/manual/chatgpt-workstation/PASS.md and operator guide MyWorkStation_ChatGPT_Odigies_2026-12-14.pdf updated to actual observed Owner/file flow. Next remaining action: independent durable native delegation/session policy and remaining full-module requirements; do not repeat already-accepted financial reads or business transactions solely for paperwork. Checkpoint CHECKPOINTS/CHANGES/2026-12-14-chatgpt-owner-read-file-pass.md.
 
+## 14/12/2026 19:01 Athens · No. 1 · ASSIGNED /root · fix/http-conflict-observation-20261214
+
+Group otherwise invisible HTTP 409 and 5xx responses by fixed service labels. Synthetic tests only, hosted LAB NOT TESTED. See CHECKPOINTS/CHANGES/2026-12-14-http-conflict-observation.md. No production changes.
+
 ## 14/12/2026 17:38 · Νο 7 · /root · fix/cash-pos-retry-reviewed-404-20261214
 
 Χειροκίνητη επανάληψη για αποτυχία 404 φωτογραφίας ταμείου POS. Κατάσταση παραγωγής: δύο εκκρεμείς δεσμεύσεις REVIEW. Η προηγούμενη καταχώριση και η προστασία από αυτόματη επανάληψη παραμένουν. Χωρίς αλλαγή οικονομικών δεδομένων ή ρυθμίσεων παραγωγής. LAB NOT TESTED.

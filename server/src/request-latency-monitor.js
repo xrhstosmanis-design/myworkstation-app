@@ -28,11 +28,41 @@ function upperPercentile(histogram,total,quantile){
   return null;
 }
 
+// Fixed groups only. Never derive a label from a request parameter or from the query.
+const errorGroups=[
+  [/^\/api\/cloud\/v1\/device\/video\/commands\/[^/]+\/chunks\/?$/, "video_chunks"],
+  [/^\/api\/cloud\/v1\/device\/video\/heartbeat\/?$/, "video_heartbeat"],
+  [/^\/api\/cloud\/v1\/device\/video\//, "video_device"],
+  [/^\/api\/cloud\/v1\/device\/observer\//, "cloud_observer"],
+  [/^\/api\/cloud\/v1\/device\//, "cloud_device"],
+  [/^\/api\/store-pos\/stores\/[^/]+\/ftext-cash\/[^/]+\/outcome\/?$/, "pos_ftext_outcome"],
+  [/^\/api\/store-pos\/stores\/[^/]+\/ftext-cash\//, "pos_ftext"],
+  [/^\/api\/store-pos\/stores\/[^/]+\/quote\/?$/, "pos_quote"],
+  [/^\/api\/store-pos\//, "store_pos"],
+  [/^\/api\/ftext\/v1\/device\//, "ftext_device"],
+  [/^\/api\/remote-agent\//, "remote_agent"],
+  [/^\/api\/remote-support\//, "remote_support"],
+  [/^\/api\/video-admin\//, "video_admin"],
+  [/^\/api\/cash-papers\//, "cash_papers"],
+  [/^\/api\/cash\//, "cash"],
+  [/^\/api\/auth\//, "auth"],
+  [/^\/api\/transactions\//, "transactions"],
+  [/^\/api\/commerce\//, "commerce"],
+  [/^\/api\/management\//, "management"],
+  [/^\/api\/platform\//, "platform"]
+];
+function errorGroup(url){
+  if(url.length>2048)return "other_api";
+  const path=url.split("?",1)[0];
+  return errorGroups.find(([pattern])=>pattern.test(path))?.[1]??"other_api";
+}
+
 // Aggregated response timings, one record per route per active window.
 // Failure of observability must never change a POS/payment/online response.
-export function createRequestLatencyMonitor({now=()=>performance.now(),wallNow=Date.now,emit=record=>console.info("MWS_HTTP_LATENCY",JSON.stringify(record)),windowMs=60_000}={}){
+export function createRequestLatencyMonitor({now=()=>performance.now(),wallNow=Date.now,emit=record=>console.info("MWS_HTTP_LATENCY",JSON.stringify(record)),emitErrors=record=>console.info("MWS_HTTP_ERRORS",JSON.stringify(record)),windowMs=60_000}={}){
   let windowStarted=wallNow();
   const collected=new Map();
+  const errors=new Map();
   const flush=time=>{
     if(time-windowStarted<windowMs)return;
     for(const [route,value] of collected){
@@ -45,18 +75,34 @@ export function createRequestLatencyMonitor({now=()=>performance.now(),wallNow=D
           windowStart:new Date(windowStarted).toISOString(),windowEnd:new Date(time).toISOString()});
       }catch{/* telemetry is best-effort */}
     }
+    for(const [route,value] of errors){
+      try{
+        emitErrors({route,...value,windowStart:new Date(windowStarted).toISOString(),windowEnd:new Date(time).toISOString()});
+      }catch{/* telemetry is best-effort */}
+    }
+    errors.clear();
     collected.clear();
     windowStarted=time;
   };
   return (req,res,next)=>{
-    const route=monitoredLatencyRoute(req.method,req.originalUrl||req.url);
-    if(!route||typeof res?.once!=="function")return next();
+    const url=req.originalUrl||req.url;
+    const route=monitoredLatencyRoute(req.method,url);
+    if(typeof res?.once!=="function"||(!route&&(typeof url!=="string"||!url.startsWith("/api/"))))return next();
     let started;
-    try{started=now()}catch{return next()}
+    try{if(route)started=now()}catch{return next()}
     res.once("finish",()=>{
       try{
         const time=wallNow();
         flush(time);
+        const status=res.statusCode;
+        if(status===409||(status>=500&&status<600)){
+          const label=route??errorGroup(url);
+          const counts=errors.get(label)??{status409:0,status5xx:0};
+          if(status===409)counts.status409++;
+          else counts.status5xx++;
+          errors.set(label,counts);
+        }
+        if(!route)return;
         const ms=Math.max(0,now()-started);
         if(!Number.isFinite(ms))return;
         let value=collected.get(route);
