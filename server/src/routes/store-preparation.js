@@ -17,6 +17,9 @@ export async function ensurePreparationBatchTable(){
  await prisma.$executeRawUnsafe(`ALTER TABLE "StorePreparationBatch" ADD COLUMN IF NOT EXISTS "consumedAt" TIMESTAMPTZ`);
  await prisma.$executeRawUnsafe(`ALTER TABLE "StorePreparationBatch" ADD COLUMN IF NOT EXISTS "tableOrderId" TEXT`);
  await prisma.$executeRawUnsafe(`ALTER TABLE "StorePreparationBatch" ADD COLUMN IF NOT EXISTS "readyAt" TIMESTAMPTZ`);
+ await prisma.$executeRawUnsafe(`ALTER TABLE "StorePreparationBatch" ADD COLUMN IF NOT EXISTS "consumptionEvidence" JSONB`);
+ await prisma.$executeRawUnsafe(`CREATE TABLE IF NOT EXISTS "PreparationSaleConsumption" ("companyId" TEXT NOT NULL,"storeId" TEXT NOT NULL,"saleId" TEXT NOT NULL,"batchIds" TEXT[] NOT NULL,PRIMARY KEY ("companyId","storeId","saleId"))`);
+ await prisma.$executeRawUnsafe(`CREATE INDEX IF NOT EXISTS "StorePreparationBatch_scope_sale_idx" ON "StorePreparationBatch"("companyId","storeId","saleId") WHERE "saleId" IS NOT NULL`);
  await prisma.$executeRawUnsafe(`CREATE INDEX IF NOT EXISTS "StorePreparationBatch_store_created_idx" ON "StorePreparationBatch"("storeId","createdAt" DESC)`);
  await prisma.$executeRawUnsafe(`CREATE TABLE IF NOT EXISTS "PreparationStockConsumption" ("id" TEXT PRIMARY KEY,"companyId" TEXT NOT NULL,"storeId" TEXT NOT NULL,"saleId" TEXT NOT NULL,"batchId" TEXT NOT NULL,"sourceProductId" TEXT NOT NULL,"ingredientProductId" TEXT NOT NULL,"modifierId" TEXT,"quantity" NUMERIC(14,4) NOT NULL,"unit" TEXT NOT NULL DEFAULT 'PCS',"kind" TEXT NOT NULL,"createdAt" TIMESTAMPTZ NOT NULL DEFAULT NOW())`);
  await prisma.$executeRawUnsafe(`CREATE INDEX IF NOT EXISTS "PreparationStockConsumption_sale_idx" ON "PreparationStockConsumption"("companyId","storeId","saleId")`);
@@ -25,19 +28,25 @@ export async function ensurePreparationBatchTable(){
    CREATE OR REPLACE FUNCTION mws_preparation_stock_quantity(
      ingredient_id TEXT, company_id TEXT, recipe_quantity NUMERIC, recipe_unit TEXT
    ) RETURNS TABLE (quantity NUMERIC, unit TEXT) AS $$
-     SELECT CASE
-              WHEN recipe_unit = 'GR' AND p."unit" = 'KG' THEN ROUND(recipe_quantity / 1000, 4)
-              WHEN recipe_unit = 'ML' AND p."unit" = 'LITER' THEN ROUND(recipe_quantity / 1000, 4)
-              ELSE recipe_quantity
-            END,
-            CASE
-              WHEN recipe_unit = 'GR' AND p."unit" = 'KG' THEN 'KG'
-              WHEN recipe_unit = 'ML' AND p."unit" = 'LITER' THEN 'LITER'
-              ELSE recipe_unit
-            END
-       FROM (SELECT 1) seed
-       LEFT JOIN "Product" p ON p."id" = ingredient_id AND p."companyId" = company_id;
-   $$ LANGUAGE sql STABLE
+   DECLARE stock_unit TEXT;
+   BEGIN
+     SELECT p."unit" INTO stock_unit FROM "Product" p
+       WHERE p."id"=ingredient_id AND p."companyId"=company_id;
+     IF recipe_quantity IS NULL OR recipe_quantity < 0 OR recipe_quantity = 'NaN'::numeric OR
+        recipe_quantity = 'Infinity'::numeric THEN
+       RAISE EXCEPTION 'Μη έγκυρη ποσότητα υλικού παρασκευής (%).',ingredient_id USING ERRCODE='P0001';
+     END IF;
+     IF stock_unit IS NULL OR recipe_unit IS NULL OR
+        (recipe_unit <> stock_unit AND NOT ((recipe_unit='GR' AND stock_unit='KG') OR (recipe_unit='ML' AND stock_unit='LITER'))) THEN
+       RAISE EXCEPTION 'Ασυμφωνία μονάδας αποθέματος και συνταγής (%).',ingredient_id USING ERRCODE='P0001';
+     END IF;
+     RETURN QUERY SELECT CASE
+       WHEN recipe_unit='GR' AND stock_unit='KG' THEN ROUND(recipe_quantity/1000,4)
+       WHEN recipe_unit='ML' AND stock_unit='LITER' THEN ROUND(recipe_quantity/1000,4)
+       ELSE ROUND(recipe_quantity,4)
+     END, stock_unit;
+   END;
+   $$ LANGUAGE plpgsql STABLE
  `);
  await prisma.$executeRawUnsafe(`CREATE OR REPLACE FUNCTION mws_record_preparation_stock_movement() RETURNS trigger AS $$ BEGIN INSERT INTO "StockMovement" ("id","storeId","productId","movementType","quantity","sourceType","sourceId","note","createdByUserId") VALUES (gen_random_uuid()::text,NEW."storeId",NEW."ingredientProductId",'RECIPE_CONSUMPTION',-NEW."quantity",'POS_PREPARATION',NEW."saleId",'Κατανάλωση συνταγής / modifier από ολοκληρωμένη πώληση POS',NULL); RETURN NEW; END; $$ LANGUAGE plpgsql`);
  await prisma.$executeRawUnsafe(`DROP TRIGGER IF EXISTS "mws_record_preparation_stock_movement_after_insert" ON "PreparationStockConsumption"`);
@@ -46,7 +55,9 @@ export async function ensurePreparationBatchTable(){
  CREATE OR REPLACE FUNCTION mws_consume_preparation_stock_from_pos_audit() RETURNS trigger AS $$
  DECLARE
    sale_id TEXT;
-   sale_item JSONB;
+   requested_batch_ids TEXT[];
+   existing_batch_ids TEXT[];
+   witnessed_batch_ids TEXT[];
    batch_id TEXT;
    batch_row RECORD;
    prep_item JSONB;
@@ -76,20 +87,79 @@ export async function ensurePreparationBatchTable(){
    coffee_base_ingredient_id TEXT;
    extra_modifier_id TEXT;
    pending_consumption JSONB;
+   ledger_evidence JSONB;
  BEGIN
    IF NEW."eventType" <> 'POS_SALE_COMPLETED' THEN RETURN NEW; END IF;
    sale_id := COALESCE(NEW."details"->>'saleId','');
-   IF sale_id = '' THEN RETURN NEW; END IF;
+   IF BTRIM(sale_id) = '' THEN
+     IF EXISTS (SELECT 1 FROM jsonb_array_elements(COALESCE(NEW."details"->'items','[]'::jsonb)) x
+                WHERE COALESCE(x->>'overrideReason','') LIKE 'PREPARATION:%') THEN
+       RAISE EXCEPTION 'Λείπει το αναγνωριστικό πώλησης για παρασκευή.' USING ERRCODE='P0001';
+     END IF;
+     RETURN NEW;
+   END IF;
 
-   FOR sale_item IN SELECT value FROM jsonb_array_elements(COALESCE(NEW."details"->'items','[]'::jsonb)) LOOP
-     IF COALESCE(sale_item->>'overrideReason','') LIKE 'PREPARATION:%' THEN
-       batch_id := split_part(sale_item->>'overrideReason',':',2);
-       IF batch_id = '' THEN CONTINUE; END IF;
-
+   -- Serialize the scoped sale independently of batch order. Record the complete
+   -- set once; no replay can omit or append a batch, including recipe-free batches.
+   PERFORM pg_advisory_xact_lock(hashtextextended(jsonb_build_array(NEW."companyId",NEW."storeId",sale_id)::text,0));
+   IF EXISTS (
+     SELECT 1 FROM jsonb_array_elements(COALESCE(NEW."details"->'items','[]'::jsonb)) x
+     WHERE COALESCE(x->>'overrideReason','') LIKE 'PREPARATION:%' AND
+       (split_part(x->>'overrideReason',':',2)='' OR x->>'overrideReason' IS DISTINCT FROM 'PREPARATION:'||split_part(x->>'overrideReason',':',2))
+   ) THEN RAISE EXCEPTION 'Λείπει η παραγγελία παρασκευής.' USING ERRCODE='P0001'; END IF;
+   SELECT COALESCE(array_agg(DISTINCT split_part(x->>'overrideReason',':',2) ORDER BY split_part(x->>'overrideReason',':',2)),ARRAY[]::text[])
+   INTO requested_batch_ids
+   FROM jsonb_array_elements(COALESCE(NEW."details"->'items','[]'::jsonb)) x
+   WHERE COALESCE(x->>'overrideReason','') LIKE 'PREPARATION:%';
+   SELECT "batchIds" INTO witnessed_batch_ids FROM "PreparationSaleConsumption"
+     WHERE "companyId"=NEW."companyId" AND "storeId"=NEW."storeId" AND "saleId"=sale_id FOR UPDATE;
+   SELECT COALESCE(array_agg("id" ORDER BY "id"),ARRAY[]::text[]) INTO existing_batch_ids
+     FROM "StorePreparationBatch" WHERE "companyId"=NEW."companyId" AND "storeId"=NEW."storeId" AND "saleId"=sale_id;
+   IF witnessed_batch_ids IS NOT NULL THEN
+     IF witnessed_batch_ids IS DISTINCT FROM requested_batch_ids OR witnessed_batch_ids IS DISTINCT FROM existing_batch_ids
+        OR EXISTS (SELECT 1 FROM "StorePreparationBatch" WHERE "id"=ANY(witnessed_batch_ids) AND "status" IS DISTINCT FROM 'CONSUMED')
+        OR EXISTS (SELECT 1 FROM "PreparationStockConsumption" l WHERE l."companyId"=NEW."companyId" AND l."storeId"=NEW."storeId" AND l."saleId"=sale_id AND NOT (l."batchId"=ANY(witnessed_batch_ids))) THEN
+       RAISE EXCEPTION 'Η πλήρης λίστα παρασκευών της πώλησης δεν συμφωνεί με το ιστορικό.' USING ERRCODE='P0001';
+     END IF;
+   ELSIF cardinality(existing_batch_ids)>0 OR
+      EXISTS (SELECT 1 FROM "PreparationStockConsumption" WHERE "companyId"=NEW."companyId" AND "storeId"=NEW."storeId" AND "saleId"=sale_id)
+      OR EXISTS (SELECT 1 FROM "StockMovement" WHERE "storeId"=NEW."storeId" AND "sourceId"=sale_id AND "movementType"='RECIPE_CONSUMPTION' AND "sourceType"='POS_PREPARATION') THEN
+     RAISE EXCEPTION 'Λείπει το πλήρες τεκμήριο παρασκευών της πώλησης.' USING ERRCODE='P0001';
+   END IF;
+   IF cardinality(requested_batch_ids)=0 THEN RETURN NEW; END IF;
+   -- Acquire all batch locks in canonical order and validate each distinct batch once.
+   FOREACH batch_id IN ARRAY requested_batch_ids LOOP
        SELECT * INTO batch_row FROM "StorePreparationBatch"
-       WHERE "id"=batch_id AND "companyId"=NEW."companyId" AND "storeId"=NEW."storeId" AND ("status"='SENT' OR "status"='READY')
+       WHERE "id"=batch_id AND "companyId"=NEW."companyId" AND "storeId"=NEW."storeId"
        FOR UPDATE;
-       IF NOT FOUND THEN CONTINUE; END IF;
+       IF NOT FOUND THEN
+         RAISE EXCEPTION 'Δεν βρέθηκε παραγγελία παρασκευής στο κατάστημα.' USING ERRCODE='P0001';
+       END IF;
+       -- A consumed batch may replay only the same sale, and only with the same
+       -- prepared product quantities. Validate the incoming audit before skipping stock.
+       IF (batch_row."status" NOT IN ('SENT','READY') AND
+           (batch_row."status" IS DISTINCT FROM 'CONSUMED' OR batch_row."saleId" IS DISTINCT FROM sale_id)) OR batch_row."status" IS NULL THEN
+         RAISE EXCEPTION 'Η παραγγελία παρασκευής δεν είναι διαθέσιμη για αυτή την πώληση.' USING ERRCODE='P0001';
+       END IF;
+
+       IF batch_row."status" IN ('SENT','READY') AND
+          (batch_row."saleId" IS NOT NULL OR batch_row."consumedAt" IS NOT NULL OR batch_row."consumptionEvidence" IS NOT NULL) THEN
+         RAISE EXCEPTION 'Η μη καταναλωμένη παρασκευή φέρει παλιό τεκμήριο πώλησης.' USING ERRCODE='P0001';
+       END IF;
+
+       -- Restored and replayed lines must be individually positive and finite, not
+       -- merely net-equal after silently discarding malformed lines.
+       IF EXISTS (
+         SELECT 1 FROM jsonb_array_elements(COALESCE(batch_row."itemsJson",'[]'::jsonb)) x
+         WHERE COALESCE((x->>'quantity')::numeric,0)<=0 OR (x->>'quantity')::numeric IN ('NaN'::numeric,'Infinity'::numeric)
+       ) OR EXISTS (
+         SELECT 1 FROM jsonb_array_elements(COALESCE(NEW."details"->'items','[]'::jsonb)) x
+         WHERE CASE WHEN COALESCE(x->>'overrideReason','')='PREPARATION:'||batch_id THEN
+           COALESCE((x->>'quantity')::numeric,0)<=0 OR (x->>'quantity')::numeric IN ('NaN'::numeric,'Infinity'::numeric)
+         ELSE FALSE END
+       ) THEN
+         RAISE EXCEPTION 'Η ποσότητα γραμμής παρασκευής πρέπει να είναι θετική και πεπερασμένη.' USING ERRCODE='P0001';
+       END IF;
 
        SELECT EXISTS(
          SELECT 1 FROM (
@@ -104,6 +174,44 @@ export async function ensurePreparationBatchTable(){
          WHERE b.product_id IS NULL OR s.product_id IS NULL OR b.qty IS DISTINCT FROM s.qty
        ) INTO mismatch;
        IF mismatch THEN RAISE EXCEPTION 'Η παραγγελία παρασκευής δεν συμφωνεί με τα προϊόντα/ποσότητες της πώλησης.' USING ERRCODE='P0001'; END IF;
+       -- A restored pre-consumption batch carrying any ledger entry has an
+       -- ambiguous stock history, even if its key differs from the current recipe.
+       -- For a consumed replay check the stored ledger identity and quantity without
+       -- recalculating a historical sale from today's potentially changed recipes.
+       IF EXISTS (
+         SELECT 1 FROM "PreparationStockConsumption" l WHERE l."batchId"=batch_id AND
+           (batch_row."status" IS DISTINCT FROM 'CONSUMED' OR
+            l."companyId" IS DISTINCT FROM NEW."companyId" OR
+            l."storeId" IS DISTINCT FROM NEW."storeId" OR
+            l."saleId" IS DISTINCT FROM sale_id OR
+            l."quantity" IS NULL OR l."quantity"<=0 OR l."quantity" IN ('NaN'::numeric,'Infinity'::numeric) OR
+            NOT EXISTS (SELECT 1 FROM jsonb_array_elements(batch_row."itemsJson") x WHERE x->>'productId'=l."sourceProductId"))
+       ) THEN
+         RAISE EXCEPTION 'Ασυνεπές ιστορικό κατανάλωσης παρασκευής.' USING ERRCODE='P0001';
+       END IF;
+       IF batch_row."status"='CONSUMED' THEN
+         -- A transaction-time witness distinguishes empty recipes from missing history.
+         -- Legacy NULL evidence is unresolved, never backfilled from a potentially partial restore.
+         SELECT COALESCE(jsonb_agg(jsonb_build_object('id',l."id",'sourceProductId',l."sourceProductId",
+           'ingredientProductId',l."ingredientProductId",'modifierId',l."modifierId",'quantity',l."quantity",
+           'unit',l."unit",'kind',l."kind") ORDER BY l."id"),'[]'::jsonb) INTO ledger_evidence
+         FROM "PreparationStockConsumption" l WHERE l."batchId"=batch_id;
+         IF batch_row."consumptionEvidence" IS DISTINCT FROM ledger_evidence OR EXISTS (
+           SELECT 1 FROM (
+             SELECT "ingredientProductId" AS product_id,"quantity",COUNT(*) AS n
+             FROM "PreparationStockConsumption" WHERE "companyId"=NEW."companyId" AND "storeId"=NEW."storeId" AND "saleId"=sale_id
+             GROUP BY "ingredientProductId","quantity"
+           ) l FULL OUTER JOIN (
+             SELECT "productId" AS product_id,-"quantity" AS "quantity",COUNT(*) AS n
+             FROM "StockMovement" WHERE "storeId"=NEW."storeId" AND "sourceId"=sale_id AND
+               "movementType"='RECIPE_CONSUMPTION' AND "sourceType"='POS_PREPARATION'
+             GROUP BY "productId","quantity"
+           ) m USING(product_id,"quantity") WHERE l.n IS DISTINCT FROM m.n
+         ) THEN
+           RAISE EXCEPTION 'Λείπει τεκμήριο ή υπάρχει ασυμφωνία ιστορικού κατανάλωσης παρασκευής.' USING ERRCODE='P0001';
+         END IF;
+         CONTINUE;
+       END IF;
 
        -- One batch can contain several lines for the same product (different notes/modifiers).
        -- Stage ledger rows so the final unique key records the total of every stock decrement.
@@ -113,7 +221,18 @@ export async function ensurePreparationBatchTable(){
          IF product_qty <= 0 THEN CONTINUE; END IF;
 
          source_product_sku:=NULL;milk_qty:=0;
-         SELECT p."sku" INTO source_product_sku FROM "Product" p WHERE p."id"=prep_item->>'productId' AND p."companyId"=NEW."companyId" LIMIT 1;
+         SELECT p."sku" INTO source_product_sku FROM "Product" p WHERE p."id"=prep_item->>'productId' AND p."companyId"=NEW."companyId" AND p."active"=TRUE LIMIT 1;
+         IF NOT FOUND THEN RAISE EXCEPTION 'Δεν βρέθηκε ενεργό εταιρικό προϊόν παρασκευής.' USING ERRCODE='P0001'; END IF;
+         -- Restored modifiers must still belong to active scoped catalogue groups.
+         IF EXISTS (
+           SELECT 1 FROM jsonb_array_elements(COALESCE(prep_item->'modifiers','[]'::jsonb)) j
+           WHERE COALESCE(j->>'id','') NOT LIKE 'synthetic-%'
+             AND NOT EXISTS (
+               SELECT 1 FROM "ManagementModifier" m JOIN "ManagementModifierGroup" g
+                 ON g."id"=m."groupId" AND g."companyId"=m."companyId"
+               WHERE m."id"=j->>'id' AND m."companyId"=NEW."companyId" AND m."active"=TRUE AND g."active"=TRUE
+             )
+         ) THEN RAISE EXCEPTION 'Δεν βρέθηκε ενεργό εταιρικό modifier παρασκευής.' USING ERRCODE='P0001'; END IF;
          milk_qty:=CASE
            WHEN source_product_sku='MWS-KAT-BEV-FREDDO-CAP-LATTE' THEN 140
            WHEN source_product_sku IN ('MWS-KAT-BEV-FREDDO-CAP','MWS-KAT-BEV-DECAF-FREDDO-CAP') THEN 70
@@ -168,10 +287,20 @@ export async function ensurePreparationBatchTable(){
          SELECT p."id" INTO decaf_ingredient_id FROM "Product" p WHERE p."companyId"=NEW."companyId" AND p."sku"='MWS-PREP-DECAF' AND p."active"=TRUE LIMIT 1;
 
          FOR recipe_row IN
-           SELECT r."ingredientProductId",r."quantity",r."unit",p."sku" AS ingredient_sku
-           FROM "PreparationRecipeLine" r JOIN "Product" p ON p."id"=r."ingredientProductId" AND p."companyId"=r."companyId"
+           SELECT r."ingredientProductId",r."quantity",r."unit",p."sku" AS ingredient_sku,p."id" AS ingredient_id,p."active" AS ingredient_active
+           FROM "PreparationRecipeLine" r LEFT JOIN "Product" p ON p."id"=r."ingredientProductId" AND p."companyId"=r."companyId"
            WHERE r."companyId"=NEW."companyId" AND r."productId"=prep_item->>'productId' AND r."automatic"=TRUE AND NOT EXISTS(SELECT 1 FROM "StoreBakingPolicy" bp WHERE bp."companyId"=NEW."companyId" AND bp."storeId"=NEW."storeId" AND bp."productId"=r."productId" AND bp."mode"='BAKED') AND NOT EXISTS(SELECT 1 FROM "StoreBakedBalance" bs WHERE bs."companyId"=NEW."companyId" AND bs."storeId"=NEW."storeId" AND bs."productId"=r."productId" AND bs."enabled"=TRUE)
          LOOP
+           IF recipe_row.ingredient_id IS NULL OR recipe_row.ingredient_active IS DISTINCT FROM TRUE THEN RAISE EXCEPTION 'Δεν βρέθηκε ενεργό εταιρικό υλικό συνταγής (%).',recipe_row."ingredientProductId" USING ERRCODE='P0001'; END IF;
+           IF recipe_row."quantity" IS NULL OR recipe_row."quantity" < 0 OR recipe_row."quantity" = 'NaN'::numeric THEN
+             RAISE EXCEPTION 'Μη έγκυρη ποσότητα υλικού συνταγής (%).',recipe_row."ingredientProductId" USING ERRCODE='P0001';
+           END IF;
+           IF milk_modifier_id IS NOT NULL AND recipe_row.ingredient_sku LIKE 'MWS-PREP-MILK%' AND recipe_row."unit" IS DISTINCT FROM 'ML' THEN
+             RAISE EXCEPTION 'Ασυμφωνία μονάδας γάλακτος παρασκευής.' USING ERRCODE='P0001';
+           END IF;
+           IF (ice_target_qty IS NOT NULL AND recipe_row.ingredient_sku='MWS-PREP-ICE' OR recipe_row.ingredient_sku IN ('MWS-PREP-COFFEE-BEANS','MWS-PREP-DECAF')) AND recipe_row."unit" IS DISTINCT FROM 'GR' THEN
+             RAISE EXCEPTION 'Ασυμφωνία μονάδας καφέ/πάγου παρασκευής.' USING ERRCODE='P0001';
+           END IF;
            IF milk_modifier_id IS NOT NULL AND recipe_row.ingredient_sku LIKE 'MWS-PREP-MILK%' THEN milk_base_qty:=milk_base_qty+recipe_row."quantity";CONTINUE; END IF;
            IF ice_target_qty IS NOT NULL AND recipe_row.ingredient_sku='MWS-PREP-ICE' THEN ice_base_qty:=ice_base_qty+recipe_row."quantity";ice_target_ingredient_id:=recipe_row."ingredientProductId";CONTINUE; END IF;
            IF recipe_row.ingredient_sku IN ('MWS-PREP-COFFEE-BEANS','MWS-PREP-DECAF') THEN
@@ -183,19 +312,23 @@ export async function ensurePreparationBatchTable(){
              FROM mws_preparation_stock_quantity(recipe_row."ingredientProductId", NEW."companyId", product_qty * recipe_row."quantity", recipe_row."unit") c;
            UPDATE "StoreProduct" sp SET "currentStock"=COALESCE(sp."currentStock",0)-consume_qty FROM "Product" p
            WHERE sp."storeId"=NEW."storeId" AND sp."productId"=recipe_row."ingredientProductId" AND sp."active"=TRUE AND p."id"=sp."productId" AND p."companyId"=NEW."companyId" AND p."trackStock"=TRUE;
+           IF NOT FOUND AND EXISTS (SELECT 1 FROM "Product" p WHERE p."id"=recipe_row."ingredientProductId" AND p."companyId"=NEW."companyId" AND p."trackStock"=TRUE) THEN RAISE EXCEPTION 'Δεν βρέθηκε ενεργό απόθεμα καταστήματος για υλικό παρασκευής (%).',recipe_row."ingredientProductId" USING ERRCODE='P0001'; END IF;
            pending_consumption := pending_consumption || jsonb_build_array(jsonb_build_object('sourceProductId',prep_item->>'productId','ingredientProductId',recipe_row."ingredientProductId",'modifierId',NULL,'quantity',consume_qty,'unit',consume_unit,'kind','RECIPE'));
          END LOOP;
 
+         IF coffee_base_qty>0 AND coffee_base_ingredient_id IS NULL THEN RAISE EXCEPTION 'Δεν βρέθηκε ενεργό υλικό για τον επιλεγμένο καφέ.' USING ERRCODE='P0001'; END IF;
          IF coffee_base_qty>0 AND coffee_base_ingredient_id IS NOT NULL THEN
            SELECT c.quantity, c.unit INTO consume_qty, consume_unit
              FROM mws_preparation_stock_quantity(coffee_base_ingredient_id, NEW."companyId", product_qty*coffee_base_qty, 'GR') c;
            UPDATE "StoreProduct" sp SET "currentStock"=COALESCE(sp."currentStock",0)-consume_qty FROM "Product" p WHERE sp."storeId"=NEW."storeId" AND sp."productId"=coffee_base_ingredient_id AND sp."active"=TRUE AND p."id"=sp."productId" AND p."companyId"=NEW."companyId" AND p."trackStock"=TRUE;
+           IF NOT FOUND AND EXISTS (SELECT 1 FROM "Product" p WHERE p."id"=coffee_base_ingredient_id AND p."companyId"=NEW."companyId" AND p."trackStock"=TRUE) THEN RAISE EXCEPTION 'Δεν βρέθηκε ενεργό απόθεμα καταστήματος για υλικό παρασκευής (%).',coffee_base_ingredient_id USING ERRCODE='P0001'; END IF;
            pending_consumption := pending_consumption || jsonb_build_array(jsonb_build_object('sourceProductId',prep_item->>'productId','ingredientProductId',coffee_base_ingredient_id,'modifierId',decaf_modifier_id,'quantity',consume_qty,'unit',consume_unit,'kind',CASE WHEN decaf_modifier_id IS NULL THEN 'RECIPE' ELSE 'MODIFIER_SUBSTITUTION' END));
          END IF;
          IF extra_modifier_id IS NOT NULL AND coffee_base_ingredient_id IS NOT NULL THEN
            SELECT c.quantity, c.unit INTO consume_qty, consume_unit
              FROM mws_preparation_stock_quantity(coffee_base_ingredient_id, NEW."companyId", product_qty*9, 'GR') c;
            UPDATE "StoreProduct" sp SET "currentStock"=COALESCE(sp."currentStock",0)-consume_qty FROM "Product" p WHERE sp."storeId"=NEW."storeId" AND sp."productId"=coffee_base_ingredient_id AND sp."active"=TRUE AND p."id"=sp."productId" AND p."companyId"=NEW."companyId" AND p."trackStock"=TRUE;
+           IF NOT FOUND AND EXISTS (SELECT 1 FROM "Product" p WHERE p."id"=coffee_base_ingredient_id AND p."companyId"=NEW."companyId" AND p."trackStock"=TRUE) THEN RAISE EXCEPTION 'Δεν βρέθηκε ενεργό απόθεμα καταστήματος για υλικό παρασκευής (%).',coffee_base_ingredient_id USING ERRCODE='P0001'; END IF;
            pending_consumption := pending_consumption || jsonb_build_array(jsonb_build_object('sourceProductId',prep_item->>'productId','ingredientProductId',coffee_base_ingredient_id,'modifierId',extra_modifier_id,'quantity',consume_qty,'unit',consume_unit,'kind','MODIFIER'));
          END IF;
          -- MODIFIER-ONLY MILK: one selected milk, product-specific ML, one stock write.
@@ -205,24 +338,28 @@ export async function ensurePreparationBatchTable(){
            SELECT c.quantity, c.unit INTO consume_qty, consume_unit
              FROM mws_preparation_stock_quantity(milk_target_ingredient_id, NEW."companyId", product_qty*milk_qty, 'ML') c;
            UPDATE "StoreProduct" sp SET "currentStock"=COALESCE(sp."currentStock",0)-consume_qty FROM "Product" p WHERE sp."storeId"=NEW."storeId" AND sp."productId"=milk_target_ingredient_id AND sp."active"=TRUE AND p."id"=sp."productId" AND p."companyId"=NEW."companyId" AND p."trackStock"=TRUE;
+           IF NOT FOUND AND EXISTS (SELECT 1 FROM "Product" p WHERE p."id"=milk_target_ingredient_id AND p."companyId"=NEW."companyId" AND p."trackStock"=TRUE) THEN RAISE EXCEPTION 'Δεν βρέθηκε ενεργό απόθεμα καταστήματος για υλικό παρασκευής (%).',milk_target_ingredient_id USING ERRCODE='P0001'; END IF;
            pending_consumption := pending_consumption || jsonb_build_array(jsonb_build_object('sourceProductId',prep_item->>'productId','ingredientProductId',milk_target_ingredient_id,'modifierId',milk_modifier_id,'quantity',consume_qty,'unit',consume_unit,'kind','MODIFIER_MILK'));
          END IF;
          IF ice_target_qty IS NOT NULL AND ice_target_ingredient_id IS NOT NULL AND ice_target_qty>0 THEN
            SELECT c.quantity, c.unit INTO consume_qty, consume_unit
              FROM mws_preparation_stock_quantity(ice_target_ingredient_id, NEW."companyId", product_qty*ice_target_qty, 'GR') c;
            UPDATE "StoreProduct" sp SET "currentStock"=COALESCE(sp."currentStock",0)-consume_qty FROM "Product" p WHERE sp."storeId"=NEW."storeId" AND sp."productId"=ice_target_ingredient_id AND sp."active"=TRUE AND p."id"=sp."productId" AND p."companyId"=NEW."companyId" AND p."trackStock"=TRUE;
+           IF NOT FOUND AND EXISTS (SELECT 1 FROM "Product" p WHERE p."id"=ice_target_ingredient_id AND p."companyId"=NEW."companyId" AND p."trackStock"=TRUE) THEN RAISE EXCEPTION 'Δεν βρέθηκε ενεργό απόθεμα καταστήματος για υλικό παρασκευής (%).',ice_target_ingredient_id USING ERRCODE='P0001'; END IF;
            pending_consumption := pending_consumption || jsonb_build_array(jsonb_build_object('sourceProductId',prep_item->>'productId','ingredientProductId',ice_target_ingredient_id,'modifierId',ice_modifier_id,'quantity',consume_qty,'unit',consume_unit,'kind','MODIFIER_SUBSTITUTION'));
          END IF;
 
          FOR modifier_json IN SELECT value FROM jsonb_array_elements(COALESCE(prep_item->'modifiers','[]'::jsonb)) LOOP
            IF COALESCE(modifier_json->>'id','') = '' OR COALESCE(modifier_json->>'id','') LIKE 'synthetic-%' THEN CONTINUE; END IF;
-           FOR modifier_row IN SELECT c."modifierId",c."ingredientProductId",c."quantity",c."unit",c."multiplierMode",g."description" AS group_name,m."description" AS modifier_name,p."sku" AS ingredient_sku FROM "PreparationModifierConsumption" c JOIN "ManagementModifier" m ON m."id"=c."modifierId" AND m."companyId"=c."companyId" JOIN "ManagementModifierGroup" g ON g."id"=m."groupId" AND g."companyId"=m."companyId" JOIN "Product" p ON p."id"=c."ingredientProductId" AND p."companyId"=c."companyId" WHERE c."companyId"=NEW."companyId" AND c."modifierId"=modifier_json->>'id' LOOP
+           FOR modifier_row IN SELECT c."modifierId",c."ingredientProductId",c."quantity",c."unit",c."multiplierMode",g."description" AS group_name,m."description" AS modifier_name,p."sku" AS ingredient_sku,p."id" AS ingredient_id,p."active" AS ingredient_active FROM "PreparationModifierConsumption" c JOIN "ManagementModifier" m ON m."id"=c."modifierId" AND m."companyId"=c."companyId" JOIN "ManagementModifierGroup" g ON g."id"=m."groupId" AND g."companyId"=m."companyId" LEFT JOIN "Product" p ON p."id"=c."ingredientProductId" AND p."companyId"=c."companyId" WHERE c."companyId"=NEW."companyId" AND c."modifierId"=modifier_json->>'id' LOOP
              IF UPPER(modifier_row.group_name)='ΓΑΛΑ' THEN CONTINUE; END IF;
              IF UPPER(modifier_row.group_name)='ΠΑΓΟΣ' OR modifier_row.ingredient_sku LIKE 'MWS-PREP-MILK-%' THEN CONTINUE; END IF;
              IF UPPER(modifier_row.modifier_name) IN ('DECAF','EXTRA ΔΟΣΗ') THEN CONTINUE; END IF;
+             IF modifier_row.ingredient_id IS NULL OR modifier_row.ingredient_active IS DISTINCT FROM TRUE THEN RAISE EXCEPTION 'Δεν βρέθηκε ενεργό εταιρικό υλικό modifier (%).',modifier_row."ingredientProductId" USING ERRCODE='P0001'; END IF;
              SELECT c.quantity, c.unit INTO consume_qty, consume_unit
              FROM mws_preparation_stock_quantity(modifier_row."ingredientProductId", NEW."companyId", product_qty * modifier_row."quantity", modifier_row."unit") c;
              UPDATE "StoreProduct" sp SET "currentStock"=COALESCE(sp."currentStock",0)-consume_qty FROM "Product" p WHERE sp."storeId"=NEW."storeId" AND sp."productId"=modifier_row."ingredientProductId" AND sp."active"=TRUE AND p."id"=sp."productId" AND p."companyId"=NEW."companyId" AND p."trackStock"=TRUE;
+           IF NOT FOUND AND EXISTS (SELECT 1 FROM "Product" p WHERE p."id"=modifier_row."ingredientProductId" AND p."companyId"=NEW."companyId" AND p."trackStock"=TRUE) THEN RAISE EXCEPTION 'Δεν βρέθηκε ενεργό απόθεμα καταστήματος για υλικό παρασκευής (%).',modifier_row."ingredientProductId" USING ERRCODE='P0001'; END IF;
              pending_consumption := pending_consumption || jsonb_build_array(jsonb_build_object('sourceProductId',prep_item->>'productId','ingredientProductId',modifier_row."ingredientProductId",'modifierId',modifier_row."modifierId",'quantity',consume_qty,'unit',consume_unit,'kind','MODIFIER'));
            END LOOP;
          END LOOP;
@@ -240,9 +377,14 @@ export async function ensurePreparationBatchTable(){
        FROM jsonb_to_recordset(pending_consumption) AS r("sourceProductId" TEXT,"ingredientProductId" TEXT,"modifierId" TEXT,quantity NUMERIC,unit TEXT,kind TEXT)
        GROUP BY r."sourceProductId",r."ingredientProductId",r."modifierId",r.unit,r.kind;
 
-       UPDATE "StorePreparationBatch" SET "status"='CONSUMED',"saleId"=sale_id,"consumedAt"=NOW() WHERE "id"=batch_id AND ("status"='SENT' OR "status"='READY');
-     END IF;
+       SELECT COALESCE(jsonb_agg(jsonb_build_object('id',l."id",'sourceProductId',l."sourceProductId",
+           'ingredientProductId',l."ingredientProductId",'modifierId',l."modifierId",'quantity',l."quantity",
+           'unit',l."unit",'kind',l."kind") ORDER BY l."id"),'[]'::jsonb) INTO ledger_evidence
+         FROM "PreparationStockConsumption" l WHERE l."batchId"=batch_id;
+       UPDATE "StorePreparationBatch" SET "status"='CONSUMED',"saleId"=sale_id,"consumedAt"=NOW(),"consumptionEvidence"=ledger_evidence WHERE "id"=batch_id AND ("status"='SENT' OR "status"='READY');
    END LOOP;
+   INSERT INTO "PreparationSaleConsumption" ("companyId","storeId","saleId","batchIds")
+     VALUES (NEW."companyId",NEW."storeId",sale_id,requested_batch_ids) ON CONFLICT DO NOTHING;
    RETURN NEW;
  END;
  $$ LANGUAGE plpgsql;

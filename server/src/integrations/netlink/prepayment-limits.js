@@ -23,14 +23,20 @@ function unavailable(){
  });
 }
 
+// Return only validated station balances, never the provider response or credentials.
+export async function readNetlinkLimits(provider){
+ let response;
+ try{response=await provider.limits()}catch{throw unavailable()}
+ const dayLimitBalanceCents=availableCents(response?.data?.dayLimitBalance);
+ const weekLimitBalanceCents=availableCents(response?.data?.weekLimitBalance);
+ if(!Number.isSafeInteger(dayLimitBalanceCents)||!Number.isSafeInteger(weekLimitBalanceCents))throw unavailable();
+ return {dayLimitBalanceCents,weekLimitBalanceCents};
+}
+
 export async function assertNetlinkPrepaymentLimits(provider,cardAmounts){
  const required=cardAmounts.reduce((total,amount)=>total+toCents(amount),0);
  if(!Number.isSafeInteger(required)||required<=0)throw unavailable();
- let response;
- try{response=await provider.limits()}catch{throw unavailable()}
- const day=availableCents(response?.data?.dayLimitBalance);
- const week=availableCents(response?.data?.weekLimitBalance);
- if(!Number.isSafeInteger(day)||!Number.isSafeInteger(week))throw unavailable();
+ const {dayLimitBalanceCents:day,weekLimitBalanceCents:week}=await readNetlinkLimits(provider);
  const shortages=[];
  if(required>day)shortages.push('ημερήσιο');
  if(required>week)shortages.push('εβδομαδιαίο');
