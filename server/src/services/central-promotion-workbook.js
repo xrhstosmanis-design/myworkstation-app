@@ -56,19 +56,52 @@ export function readCentralPromotionWorkbook(base64) {
   }
   const [barcodeColumn] = barcodeColumns;
   const [offerColumn] = offerColumns;
+  const requiredColumns = [barcodeColumn, offerColumn];
+  const headerFormula = requiredColumns.some(c => {
+    const cell = sheet[XLSX.utils.encode_cell({ r: range.s.r, c })];
+    return cell?.f != null || cell?.F != null;
+  });
+  // XLSX retains stale literal values under merged cells, invisible to the
+  // person reviewing the worksheet. Required inputs must be independent cells.
+  const mergedRequired = (sheet["!merges"] ?? []).some(m =>
+    m.s.r <= range.e.r && m.e.r >= range.s.r
+      && requiredColumns.some(c => m.s.c <= c && c <= m.e.c));
+  if (headerFormula || mergedRequired) {
+    throw centralPromotionError("Οι στήλες Barcode και Προσφορά πρέπει να έχουν ρητές επικεφαλίδες και ανεξάρτητα κελιά, χωρίς τύπους ή συγχωνεύσεις.");
+  }
   const rows = [];
   const seen = new Set();
   for (let r = range.s.r + 1; r <= range.e.r; r++) {
     const barcode = text(r, barcodeColumn);
     const offer = text(r, offerColumn);
-    if (!barcode && !offer) continue;
     const line = r + 1;
-    const formula = [barcodeColumn, offerColumn].some(c => sheet[XLSX.utils.encode_cell({ r, c })]?.f);
+    // Array-formula followers carry F without f, and formula cells can
+    // have an empty cached result. Neither may masquerade as literal input.
+    const formula = [barcodeColumn, offerColumn].some(c => {
+      const cell = sheet[XLSX.utils.encode_cell({ r, c })];
+      return cell?.f != null || cell?.F != null;
+    });
+    if (formula) throw centralPromotionError(`Γραμμή ${line}: το barcode και η προσφορά πρέπει να είναι ρητές τιμές, χωρίς τύπο Excel.`);
+    if (!barcode && !offer) continue;
     const barcodeCell = sheet[XLSX.utils.encode_cell({ r, c: barcodeColumn })];
-    if (formula || !/^\d{4,20}$/.test(barcode) || seen.has(barcode) || (barcode.length > 15 && barcodeCell?.t !== "s")) {
+    // A numeric cell may display digits after rounding/scaling or sign suppression.
+    // Accept zero padding only when the displayed barcode still represents the exact integer.
+    const lossyNumericBarcode = barcodeCell?.t === "n"
+      && (!Number.isSafeInteger(barcodeCell.v) || barcodeCell.v < 0 || Number(barcode) !== barcodeCell.v);
+    if (lossyNumericBarcode || !/^\d{4,20}$/.test(barcode) || seen.has(barcode) || (barcode.length > 15 && barcodeCell?.t !== "s")) {
       throw centralPromotionError(`Γραμμή ${line}: χρειάζεται μοναδικό barcode με ψηφία, χωρίς τύπο ή επιστημονική σημειογραφία.`);
     }
-    rows.push({ line, barcode, offer, rule: offerFor(offer, line) });
+    const rule = offerFor(offer, line);
+    const offerCell = sheet[XLSX.utils.encode_cell({ r, c: offerColumn })];
+    if (offerCell?.t === "n") {
+      // Numeric Excel cells may be displayed as another amount, percent, or
+      // even a literal bundle by formatting. A displayed discount must be exact.
+      const expected = rule.offerMode === "DISCOUNT_PERCENT" ? rule.discountPercent / 100 : rule.discountAmount;
+      if (rule.promotionType === "GIFT" || !Number.isFinite(offerCell.v) || Math.abs(offerCell.v) !== expected) {
+        throw centralPromotionError(`Γραμμή ${line}: η μορφοποίηση Excel αλλοιώνει την αριθμητική τιμή προσφοράς. Διόρθωσε την τιμή ή γράψε ρητά την προσφορά ως κείμενο.`);
+      }
+    }
+    rows.push({ line, barcode, offer, rule });
     seen.add(barcode);
   }
   if (!rows.length) throw centralPromotionError("Το Excel δεν έχει γραμμές προσφορών.");
@@ -87,7 +120,14 @@ export function planCentralPromotionWorkbook(rows, stores, matches, dates, exist
   for (const match of matches) {
     const key = `${match.storeId}:${match.barcode}`;
     const list = indexed.get(key) || [];
-    if (!list.some(product => product.id === match.id)) list.push(match);
+    // Duplicate join rows are equivalent only when every value used by the
+    // planner agrees. A restored/inconsistent store mapping with the same
+    // product id but a different price or name is ambiguous, not first-wins.
+    const equivalent = product => product.id === match.id && product.name === match.name
+      && (product.retail == null || match.retail == null
+        ? product.retail === match.retail
+        : Object.is(Number(product.retail), Number(match.retail)));
+    if (!list.some(equivalent)) list.push(match);
     indexed.set(key, list);
   }
   const companies = new Map();
@@ -150,7 +190,9 @@ export function planCentralPromotionWorkbook(rows, stores, matches, dates, exist
 
   const ready = items.filter(item => item.status === "READY").length;
   if (ready > 1000) throw centralPromotionError("Η εισαγωγή ξεπερνά τις 1.000 προσφορές ανά κατάστημα και προϊόν συνολικά. Χώρισέ την σε μικρότερες αποστολές.");
+  // A fresh request generation cannot authorize an older preview after a
+  // same-company restore. Bind every selected store lifecycle generation.
   const snapshot = crypto.createHash("sha256")
-    .update(JSON.stringify([dates, stores.map(store => store.id), rows, items, problems])).digest("hex");
+    .update(JSON.stringify([dates, stores.map(store => [store.id, store.companyId, store.generation ?? null]), rows, items, problems])).digest("hex");
   return { preview: { items, problems, ready, snapshot }, companies };
 }

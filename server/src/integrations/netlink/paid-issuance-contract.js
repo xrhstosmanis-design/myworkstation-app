@@ -50,17 +50,30 @@ export async function dispatchPaidNetlink({repository,scope,requestId,loadEviden
  return executeClaimedNetlink({repository,scope,requestId,intent,paid,provider,encryptResult});
 }
 
+const diagnosticMessages=Object.freeze({
+ NETLINK_LIMIT_REPORTED:'Η Netlink ανέφερε υπέρβαση ορίου. Απαιτείται έλεγχος· μην επαναλάβετε την αγορά.',
+ NETLINK_DAY_LIMIT_REPORTED:'Η Netlink ανέφερε υπέρβαση ημερήσιου ορίου. Απαιτείται έλεγχος· μην επαναλάβετε την αγορά.',
+ NETLINK_WEEK_LIMIT_REPORTED:'Η Netlink ανέφερε υπέρβαση εβδομαδιαίου ορίου. Απαιτείται έλεγχος· μην επαναλάβετε την αγορά.',
+ NETLINK_DAY_WEEK_LIMIT_REPORTED:'Η Netlink ανέφερε υπέρβαση ημερήσιου και εβδομαδιαίου ορίου. Απαιτείται έλεγχος· μην επαναλάβετε την αγορά.'
+});
+export function safeNetlinkDiagnostic(category){return Object.prototype.hasOwnProperty.call(diagnosticMessages,category)?diagnosticMessages[category]:null}
+export function persistedNetlinkDiagnostic(message){return Object.values(diagnosticMessages).includes(message)?message:null}
+export function classifyNetlinkRejection(status,reason){
+ if(!Number.isInteger(status)||status<400||status>=500||typeof reason!=='string'||reason.length>2048)return null;
+ if(!/\b(?:limit\s+(?:has been\s+)?(?:exceeded|reached)|(?:exceeded|reached)\s+(?:the\s+)?(?:(?:daily|weekly|day|week|transaction|customer|station)\s+)?limit)\b|(?:υπέρβαση\s+(?:(?:ημερήσιου|εβδομαδιαίου)\s+)?ορίου|έχει φτάσει το όρι)/iu.test(reason))return null;
+ const day=/\b(?:(?:daily|day)\s+limit\s+(?:has been\s+)?(?:exceeded|reached)|(?:exceeded|reached)\s+(?:the\s+)?(?:daily|day)\s+limit)\b|υπέρβαση\s+ημερήσιου\s+ορίου/iu.test(reason),week=/\b(?:(?:weekly|week)\s+limit\s+(?:has been\s+)?(?:exceeded|reached)|(?:exceeded|reached)\s+(?:the\s+)?(?:weekly|week)\s+limit)\b|υπέρβαση\s+εβδομαδιαίου\s+ορίου/iu.test(reason);
+ return day&&week?'NETLINK_DAY_WEEK_LIMIT_REPORTED':day?'NETLINK_DAY_LIMIT_REPORTED':week?'NETLINK_WEEK_LIMIT_REPORTED':'NETLINK_LIMIT_REPORTED';
+}
+
 export async function executeClaimedNetlink({repository,scope,requestId,intent,paid,provider,encryptResult}){
  let result;
  try{result=await provider.execute(intent.productId,{requestId:intent.providerRequestId,payload:{}})}
  catch(error){
   const status=Number(error?.providerStatus);
   const providerHttpStatus=Number.isInteger(status)&&status>=400&&status<=599?status:null;
-  const reason=error?.providerBody?.errorResponse?.reason;
-  const limitReported=providerHttpStatus>=400&&providerHttpStatus<500&&typeof reason==='string'&&
-   /\b(?:limit\s+(?:has been\s+)?(?:exceeded|reached)|(?:exceeded|reached)\s+(?:the\s+)?limit)\b|(?:υπέρβαση ορίου|έχει φτάσει το όρι)/iu.test(reason);
-  await repository.uncertain(scope,requestId,providerHttpStatus?`NETLINK_PROVIDER_HTTP_${providerHttpStatus}`:'NETLINK_PROVIDER_RESULT_UNCERTAIN').catch(()=>{});
-  return {status:'UNKNOWN',requestId,requiresReview:true,...(providerHttpStatus?{providerHttpStatus}:{}),...(limitReported?{operatorNotice:'NETLINK_LIMIT_REPORTED'}:{})};
+  const diagnostic=classifyNetlinkRejection(providerHttpStatus,error?.providerBody?.errorResponse?.reason);
+  await repository.uncertain(scope,requestId,providerHttpStatus?`NETLINK_PROVIDER_HTTP_${providerHttpStatus}`:'NETLINK_PROVIDER_RESULT_UNCERTAIN',diagnostic).catch(()=>{});
+  return {status:'UNKNOWN',requestId,requiresReview:true,...(providerHttpStatus?{providerHttpStatus}:{}),...(diagnostic?{operatorNotice:'NETLINK_LIMIT_REPORTED',diagnostic,diagnosticMessage:safeNetlinkDiagnostic(diagnostic)}: {})};
  }
  try{
   const data=result?.data??result;

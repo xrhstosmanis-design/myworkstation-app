@@ -57,7 +57,7 @@ export function createPosCashPaperView({db,provider,repository=createCashPaperRe
       const reading=await repository.get(scope,photo.checksum);
       let retry=null;
       if(provider&&reading.reason==='READING_UNCERTAIN'&&!reading.retryUsed){
-        retry=await repository.retryInfo(scope,actor,photo.messageId,photo.checksum,provider.retryModel?.()).catch(()=>null);
+        retry=await repository.retryInfo(scope,actor,photo.messageId,photo.checksum,provider.retryModel?.(scope,photo.messageId)).catch(()=>null);
       }
       return {...photo,data:source.bytes.toString('base64'),reading,...(retry?{retry}:{})};
     }));

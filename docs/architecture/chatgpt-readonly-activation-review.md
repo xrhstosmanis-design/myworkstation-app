@@ -1,3 +1,11 @@
+## 15 December 2026 — resource-scope deployment follow-up
+
+The read-resource compatibility correction #4731 is released on536ff63b after source/main full CI and the normal guarded release. Exact-revision anonymous synthetic protocol checks passed; these do not establish authenticated client renewal or commercial acceptance. Current protected-resource scope is mws:read only, with refresh_token advertised separately and explicit consent bounded by original native expiry. Older offline_access metadata observations below are historical. Private account-specific acceptance remains outside this public repository. Existing scoped Owner/report/export evidence is preserved. Full residual remains OPEN. See CHECKPOINTS/CHANGES/2026-12-15-chatgpt-read-scope-release.md and MyWorkStation_ChatGPT_Odigies_2026-12-15.pdf.
+
+## Resource-scope correction candidate
+
+The standards compatibility candidate uses mws:read as the sole protected-resource permission, including authorization/token scopes and the challenge. Refresh remains an advertised grant type with the same explicit renewable consent and original native expiry; it is not represented as an additional resource permission. Earlier deployed metadata observations below are historical. Candidate validation is synthetic; full CI/release and fresh hosted client acceptance are still required. See CHECKPOINTS/CHANGES/2026-12-15-chatgpt-resource-scope-correction.md. No account-specific acceptance records are included here.
+
 # Read-only ChatGPT module — activation review, 14 December 2026
 
 Status: READ-ONLY RUNTIME ACTIVE / fresh hosted client renewal acceptance OPEN. Owner /root, CHATGPT-MWS-REAL-01. Corrective #4720 merged8d9aeb629ae128c894fb668b0f9d5dada4d4ad67; source/main full CI green and guarded deployment LIVE20:50:17Z. Existing actual Owner/Super Admin report and native Excel/PDF evidence remains valid. No repeated financial action is required.
