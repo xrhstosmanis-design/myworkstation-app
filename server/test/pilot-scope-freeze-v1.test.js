@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import {readFile} from "node:fs/promises";
 
 const route=await readFile(new URL("../src/routes/platform-admin.js",import.meta.url),"utf8");
-const bootstrap=await readFile(new URL("../src/platform-bootstrap.js",import.meta.url),"utf8");
+const bootstrap=await readFile(new URL("../src/platform-schema-only.js",import.meta.url),"utf8");
 const ui=await readFile(new URL("../../client/src/components/platform/PlatformAdminApp.jsx",import.meta.url),"utf8");
 const css=await readFile(new URL("../../client/src/components/platform/platform-super-access.css",import.meta.url),"utf8");
 

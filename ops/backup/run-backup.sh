@@ -11,9 +11,27 @@ for name in $required; do
 done
 
 umask 077
-run_id="$(date -u +%Y%m%dT%H%M%SZ)-${RANDOM:-0}"
+# The POSIX shell may not implement RANDOM (or may inherit a constant).
+# Generate a distinct nonce even for separate starts in the same UTC second.
+# One validated instant determines the monitor start, ID and object partition.
 started_at="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
-object_key="myworkstation/$(date -u +%Y/%m/%d)/backup-${run_id}.dump"
+identity="$(python3 - "$started_at" <<'PY_IDENTITY'
+from datetime import datetime
+import secrets
+import sys
+try:
+    stamp = datetime.strptime(sys.argv[1], "%Y-%m-%dT%H:%M:%SZ")
+    if stamp.strftime("%Y-%m-%dT%H:%M:%SZ") != sys.argv[1]:
+        raise ValueError()
+except ValueError:
+    raise SystemExit("Invalid backup start timestamp") from None
+print(stamp.strftime("%Y%m%dT%H%M%SZ") + "-" + secrets.token_hex(16),
+      stamp.strftime("%Y/%m/%d"))
+PY_IDENTITY
+)"
+run_id="${identity%% *}"
+object_partition="${identity#* }"
+object_key="myworkstation/$object_partition/backup-${run_id}.dump"
 notified_success=0
 failure_stage="BACKUP_JOB_FAILED"
 
@@ -54,10 +72,17 @@ notify() {
 on_exit() {
   code=$?
   trap - EXIT
+  # The exit callback may itself be delivering a signed failure. Do not
+  # reenter it on a second interrupt while that bounded delivery is running.
+  trap '' INT TERM
   if [ "$code" -ne 0 ] && [ "$notified_success" -eq 0 ]; then notify FAILED "" 0 "$failure_stage" || true; fi
   exit "$code"
 }
-trap on_exit EXIT INT TERM
+trap on_exit EXIT
+# A signal trap can execute after a foreground command returned zero.
+# Preserve cancellation as failure independently of that command's status.
+trap 'exit 130' INT
+trap 'exit 143' TERM
 
 failure_stage="MONITOR_START_NOTIFY_FAILED"
 notify STARTED
@@ -80,6 +105,7 @@ case "$transfer_exit" in
   11) failure_stage="ARCHIVE_DRY_RUN_FAILED"; exit "$transfer_exit" ;;
   13) failure_stage="DUMP_YIELDED_TO_LOCK"; exit "$transfer_exit" ;;
   14) failure_stage="LOCK_GUARD_UNAVAILABLE"; exit "$transfer_exit" ;;
+  15) failure_stage="BUCKET_ACCESS_FAILED"; exit "$transfer_exit" ;;
   12) failure_stage="HEAD_VERIFY_FAILED"; exit "$transfer_exit" ;;
   *) exit "$transfer_exit" ;;
 esac

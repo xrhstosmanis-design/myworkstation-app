@@ -186,6 +186,26 @@ Source #4672 merged at586407587cb4fead6e9a8c5bd9a10a1d4f4c88d2, exact tree177be6
 
 Personal Pro diagnostic connection returned all three synthetic tools inside this ChatGPT conversation and generated fictional Excel/PDF. Only the optional ui_locales hint was removed for that diagnostic; normal unmodified authorization is NOT PASSED. The user's later screenshot confirms invalid_request on the still-unpatched hosted authorization endpoint. Prior exact combined CI49136090829 passed all five jobs, but healthy Render subsequently advanced to3451e065a16125c13b599de01e6980f139511128 (Jumbo LAB terminal recognition). This release preserves that entire installed revision and main purchase-order lock fix as ancestors, unchanged. Fresh combined CI/mainCI/guarded deployment required before a new ordinary authorization. User requested continuation after the Too many requests pause; no evidence attributes that separate ChatGPT error to this adapter. Module OPEN: no real sales/offers/uploads, partner access or payments are implemented. No backup/schema/financial action. Retained owner /root, fix/chatgpt-lab-ui-locales-20261213. Receipt: CHECKPOINTS/CHANGES/2026-12-13-chatgpt-normal-reconnect.md. Next: exact combined fullCI, merge/mainCI/normal guard, then one unmodified first-party consent and synthetic-only native-tool verification.
 
+## 14/12/2026 23:06 Europe/Athens · No 1 · ASSIGNED - /root · fix/platform-company-startup-lock-20261214
+
+16/12 06:01 Europe/Athens · 09/DBA /root · #4722 BACKUP-01 · Retain the latest successful receipt beyond the 20-row history. Synthetic PostgreSQL 17/18 11/11 per engine. AWAITING LAB. See CHECKPOINTS/CHANGES/2026-12-16-backup-summary-window.md.
+
+16/12 04:08 Europe/Athens · 09/DBA /root · #4722 BACKUP-01 · Preserve the first terminal backup receipt on delayed callbacks. PG17/18 synthetic regression 8/18 → 18/18 each. AWAITING LAB. See CHECKPOINTS/CHANGES/2026-12-16-backup-terminal-state.md.
+
+16/12 03:05 Europe/Athens · 09/DBA /root · #4722 BACKUP-01 · Reject zero-byte pg_dump before uploader EOF. Synthetic CI 64/64. AWAITING LAB. See CHECKPOINTS/CHANGES/2026-12-16-backup-empty-stream.md.
+
+15/12 17:48 Europe/Athens · 09/DBA /root · #4722 BACKUP-01 · Record plans before and after statistics on the four disposable PG16 tables. No production query plan or data change. See CHECKPOINTS/CHANGES/2026-12-15-platform-schema-reader-ci.md.
+
+15/12 17:23 Europe/Athens · 09/DBA /root · #4722 BACKUP-01 · Diagnose short overlap in synthetic test 4485. Use one read-only PG16 client for 300 timed round trips. Retain four lock assertions, full Prisma startup, restore and rollback checks. See CHECKPOINTS/CHANGES/2026-12-15-platform-schema-reader-ci.md.
+
+15/12 17:01 Europe/Athens · 09/DBA /root · #4722 BACKUP-01 · Add uninterrupted synthetic PG16 archive, matched SQL latency windows and observed lock sampling. No runtime change or hosted 05 execution. See CHECKPOINTS/CHANGES/2026-12-15-platform-schema-reader-ci.md.
+
+15/12 16:36 Europe/Athens · 09/DBA /root · #4722 BACKUP-01 · Native pg_dump reader overlap, snapshot and atomic rollback regression in synthetic CI. Same schema-only blob 079039ba as #4735 d1cfc468. Shared 05 LAB acceptance, real restore and release BLOCKED.
+
+15/12 13:10 Europe/Athens · No 1 · ASSIGNED /root · #4722 · fix/platform-company-startup-lock-20261214 · Verify the same schema-only entry point as #4735 dc4ac84f under open readers in isolated PostgreSQL CI. Hosted acceptance pending. See CHECKPOINTS/CHANGES/2026-12-15-platform-schema-reader-ci.md.
+
+15/12 04:02 · #4722 extended to Store, User and PilotStoreProfile after 55P03 reproduced under separate readers in PG17/18. Local 31/31 per version. New CI, hosted LAB and live verification pending. See CHECKPOINTS/CHANGES/2026-12-14-platform-company-lock.md.
+
 ## 13/12/2026 — CHATGPT-PRO-LAB-02 · first hosted authorization FAIL / ui_locales fix · ASSIGNED /root
 
 Actual personal Pro created MyWorkStation LAB and discovered the enabled endpoint; full account connection NOT PASSED. First official authorization sends optional ui_locales=en-US; current allowlist rejects it with invalid_request before consent/code/token. Stable callback was observed and saved; configuration-only pinned redeploy dep-dcfc56bl550s738lk8e0 is live at fully checked0badb64. Both enabled HTTPS installation smokes passed (health/metadata/anonymous401), not business/account acceptance. Source/mainCI49126649631/49128793223 and guard49130527888 SUCCESS;7950/0/5 optional skips plus9/0/0 recovery. Retained /root branch `fix/chatgpt-lab-ui-locales-20261213`: bounded optional language hint accepted/ignored, original client/redirect/resource/scope/PKCE/identity/tenant rules preserved. Local Node20 suites53 PASS/0 FAIL/0 SKIP, including real loopback SDK flow with the observed hint and negative locale/binding cases. Full new CI/guarded release pending. No real account grant, files, payments, schema or backup. Module OPEN; real-data owner/partner use FROM ChatGPT remains residual. Checkpoints `CHECKPOINTS/CHANGES/2026-12-13-chatgpt-lab-connection-receipt.md` and `CHECKPOINTS/CHANGES/2026-12-13-chatgpt-ui-locales.md`. Next: full CI/release, fresh normal OAuth and synthetic tool acceptance.
