@@ -2,6 +2,14 @@
 
 Branch `codex/stock-pack-operator-fk-20261215` from 23092641. Scope limited to the User FK on PURCHASE_PACK_CORRECTION for store operators. Four production failures with SQLSTATE 23503. No operator or store attribution in logs. Reproduced before patch on PG17. After patch 19/19 invoice tests on PG17 and 19/19 on PG18, including actor history, exact stock on replay, access and store boundaries. CI, hosted LAB and approved release with store verification pending. See CHECKPOINTS/CHANGES/2026-12-15-pack-operator-fk.md.
 
+## 15/12/2026 — POS-SHIFT-HISTORY-SEARCH-01 · ASSIGNED /root · NOT TESTED
+
+Owner /root, source `fix/pos-shift-history-search-20261215`. Independent bounded continuation of the shared POS read-list experience: owner reports the older 16.50 EUR sale cannot be reached after the 50.50 EUR cancellation. Source diagnosis: `/sales/recent` hard LIMIT 50, no older-page/search controls in either shift timeline or return flow. Add bounded server-side retrieval by page/search and chronological ordering, scrollable responsive controls within current selected store and original OPEN shift. Preserve previous POS-SHIFT-LOAD-01, No33/35, existing fiscal/internal return, permissions/terminal and duplicate gates, ledger totals and EFTPOS history; do not change connectors, payment/refund/fiscal actions or shifts. Real incident availability NOT TESTED. Before source, this documentation claim must merge. Required isolated synthetic coverage >50 rows, amount/time/receipt search, chronological order, same company/store/terminal/shift, role and stale requests, mobile/desktop scrolling; no real financial mutation. Checkpoint `CHECKPOINTS/CHANGES/2026-12-15-pos-shift-history-search.md`.
+
+## 15/12/2026 — FTEXT-INTERNAL-RETURN · ASSIGNED /root
+
+Source branch `feat/ftext-internal-return`. Central POS change for all eligible Ftext stores. Reuse the internal return for confirmed Ftext sales, link the original receipt and open shift, retain RETURN_ITEMS permissions and duplicate protection. No connector or fiscal command changes. Rizareio 16.50 EUR is the incident reference. CI and two-store synthetic LAB acceptance pending.
+
 ## 15/12/2026 — STORE-CHAT-PHOTO-QR · ASSIGNED /root
 
 Owner /root, source branch `feat/store-chat-photo-qr`. Scope: add «Φωτογραφία με QR» in the web Store Chat attachment menu, send from the phone to the originating store and category, and verify in LAB only. Keep the existing file picker. Source PR and LAB results pending.
@@ -12765,6 +12773,8 @@ Claim codex/pos-catalog-perf-20261008/08Oct11:23:48Z/PR1876/maince4db388 preserv
 **Ολοκλήρωση (χρόνος / scope / τεκμήριο / PR / CI / revision):** Βλέπε υπάρχοντα τεκμήρια PASS· κάθε νέο αποτέλεσμα καταγράφεται εδώ.
 
 ### 08 — Netlink / TORA
+
+**Συνέχεια 15/12/2026 — /root retained, fix/netlink-prepayment-diagnostics-20261215 — NOT TESTED.** Ο ιδιοκτήτης ενέκρινε κεντρική βελτίωση του ελέγχου ημερήσιου/εβδομαδιαίου ορίου, server-side προστασίας πριν από νέα πληρωμή και ασφαλούς καταγραφής αιτίας Netlink. #4640/#4641/#4646/#4480 παραμένουν ιστορικό· το ακριβές διαθέσιμο υπόλοιπο και η αιτία της σημερινής απόρριψης δεν επιβεβαιώθηκαν. Καμία νέα πραγματική αγορά, επιστροφή, πληρωμή ή αλλαγή παραγωγής. [Checkpoint](../../CHECKPOINTS/CHANGES/2026-12-15-netlink-prepayment-diagnostics-claim.md). Πριν από source: green/merge του claim, μετά CI και απομονωμένο LAB. Το γενικό BLOCKED EXTERNAL παραμένει για πραγματική αποδοχή παρόχου.
 
 **Ανάληψη 10/12/2026, /root, feat/netlink-pre-payment-limits — NOT TESTED.** Έλεγχος του ημερήσιου και εβδομαδιαίου διαθέσιμου υπολοίπου του επιλεγμένου σταθμού Netlink πριν από νέα πληρωμή στο POS. Ποσά σε ευρώ, όπως επιβεβαίωσε ο ιδιοκτήτης. Checkpoint: `CHECKPOINTS/CHANGES/2026-12-10-netlink-pre-payment-limits-claim.md`.
 

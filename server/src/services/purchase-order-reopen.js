@@ -198,10 +198,11 @@ async function assertReopenReplayLedger(tx,actor,storeId,orderId,prior,current,t
  const expectedById=new Map(expected.map(m=>[m?.id,m]));
  if(expectedById.size!==expected.length||expected.some(m=>!m?.id||m.storeId!==storeId))reject();
  const links=await raw(tx,`SELECT r."movementId",r."companyId",r."orderId",
-   m."id" AS "originalId",m."storeId",m."productId",m."movementType",m."quantity",m."sourceType",m."sourceId",
+   m."id" AS "originalId",m."storeId",m."productId",m."movementType",m."quantity",m."unitCost",m."sourceType",m."sourceId",
    (x."storeId" IS NOT DISTINCT FROM m."storeId" AND x."productId" IS NOT DISTINCT FROM m."productId"
    AND x."movementType" IS NOT DISTINCT FROM 'PURCHASE_REOPEN' AND x."sourceType" IS NOT DISTINCT FROM 'PURCHASE_ORDER_REOPEN'
-   AND x."sourceId" IS NOT DISTINCT FROM r."reopenId" AND m."quantity" IS NOT NULL AND x."quantity" IS NOT DISTINCT FROM -m."quantity") AS "inverseMatches"
+   AND x."sourceId" IS NOT DISTINCT FROM r."reopenId" AND m."quantity" IS NOT NULL AND x."quantity" IS NOT DISTINCT FROM -m."quantity"
+   AND x."unitCost" IS NOT DISTINCT FROM COALESCE(m."unitCost",0)) AS "inverseMatches"
   FROM "PurchaseOrderReopenMovement" r
   LEFT JOIN "StockMovement" m ON m."id"=r."movementId"
   LEFT JOIN "StockMovement" x ON x."id"=r."reversalMovementId"
@@ -212,8 +213,17 @@ async function assertReopenReplayLedger(tx,actor,storeId,orderId,prior,current,t
   if(!m||link.companyId!==actor.companyId||link.orderId!==orderId||link.originalId!==m.id
     ||link.storeId!==storeId||link.productId!==m.productId||link.movementType!==m.movementType
     ||link.sourceType!==m.sourceType||link.sourceId!==m.sourceId||m.quantity==null
-    ||String(link.quantity)!==String(m.quantity)||!link.inverseMatches)reject();
+    ||String(link.quantity)!==String(m.quantity)
+    ||(link.unitCost==null||m.unitCost==null?link.unitCost!==m.unitCost:String(link.unitCost)!==String(m.unitCost))
+    ||!link.inverseMatches)reject();
  }
+ // The linked set must also cover every inverse movement written for this
+ // audit. A restored orphan can inflate the ledger despite intact links.
+ const orphan=await raw(tx,`SELECT 1 FROM "StockMovement" x
+  WHERE x."sourceType"='PURCHASE_ORDER_REOPEN' AND x."sourceId"=$1
+    AND NOT EXISTS (SELECT 1 FROM "PurchaseOrderReopenMovement" r
+      WHERE r."reopenId"=$1 AND r."reversalMovementId"=x."id") LIMIT 1`,prior.id);
+ if(orphan.length)reject();
 }
 
 export const cancelSchema=reopenSchema;
