@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {normalizePaper} from '../src/services/cash-paper-contract.js';
-import {handwrittenShiftCandidates} from '../src/services/cash-paper-shift-candidates.js';
+import {observeHandwrittenSections,handwrittenShiftCandidates} from '../src/services/cash-paper-shift-candidates.js';
 import {projectAutomaticPaperEvidence} from '../src/services/cash-paper-automatic.js';
 import {dailyCashEvidenceSchema,dailyCashEvidenceText,projectDailyCashEvidence} from '../src/services/cash-daily-delivery-evidence.js';
 const scope={companyId:'company',storeId:'store',generation:'0'};
@@ -165,4 +165,14 @@ test('a fully corroborated timed section appears under its shift without a false
  const duplicate=dailyNotebookFixture({...extraction,lines:[...rows,rows[2]]},ledger).build();
  assert.equal(duplicate.coverage.complete,false);
  assert.deepEqual(duplicate.notebookSections.map(s=>[s.sessionId,s.matched]),[[null,false]]);
+});
+
+test('legacy Netlink misclassification stays separate from a real EFTPOS total',()=>{
+ const raw={dateText:'15/12/2026',documentDate:'2026-12-15',operatorText:null,shiftText:null,notes:[],
+   lines:[line('OPENING_CASH','Βρήκα','100'),line('EFTPOS','Netlink','60'),line('EFTPOS','EFTPOS','194,10')]};
+ const extraction=normalizePaper(raw);
+ assert.equal(raw.lines[1].kind,'EFTPOS');
+ assert.equal(extraction.lines[1].kind,'PREPAID');
+ const [section]=observeHandwrittenSections({extraction,storedDate:raw.documentDate,cashDay:raw.documentDate});
+ assert.deepEqual(section.values.map(v=>[v.field,v.amountCents]),[['openingOperational',10000],['netlink',6000],['eftposTotal',19410]]);
 });

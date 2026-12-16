@@ -48,6 +48,8 @@ const handler=action=>async(req,res)=>{
     const messages={
       CASH_PAPER_ACCESS_DENIED:'Δεν υπάρχει πρόσβαση στα χειρόγραφα.',
       CASH_PAPER_DAY_CHANGED:'Η ημερομηνία άλλαξε. Άνοιξε ξανά την υποβολή.',
+      CASH_PAPER_REFRESH:'Άλλαξε η υποβολή. Ανανέωσε το POS για να δεις τις φωτογραφίες.',
+      CASH_PAPER_LIMIT:'Χωρούν έως πέντε φωτογραφίες ανά ημέρα.',
       CASH_PAPER_ALREADY_SUBMITTED:'Υπάρχει ήδη οριστική υποβολή για την ημέρα.',
       CASH_PAPER_DUPLICATE_PHOTO:'Η ίδια φωτογραφία προστέθηκε δύο φορές.',
       CASH_PAPER_UNSUPPORTED:'Επίλεξε έως πέντε φωτογραφίες JPG, PNG ή WebP, συνολικά έως 3 MB.'
@@ -71,7 +73,7 @@ router.post('/stores/:storeId/cash-papers',handler(async(req,{scope,cashDay,acto
   const input=parsePosCashPapers(scope,req.body,cashDay);
   if(input.generation!==scope.generation)throw paperError('STORE_LIFECYCLE_STALE_GENERATION');
   const submission=await savePosCashPaperSubmission(prisma,scope,actor.id,input);
-  for(const photo of submission.photos){
+  for(const photo of submission.photos.slice(input.appendAfter??0)){
     try{
       scope.activity=walletActivityFromRequest(req,{storeId:scope.storeId,purpose:'CASH_PAPER_READING',documentId:photo.messageId});
       await reader.read(scope,actor,photo);

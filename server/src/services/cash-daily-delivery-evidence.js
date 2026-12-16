@@ -135,7 +135,7 @@ export function dailyCashEvidenceText(evidence,report){
   const rows=new Map(report.rows.map(row=>[row.sessionId,row]));
   for(const shift of evidence.shifts){
     const row=rows.get(shift.sessionId);
-    lines.push(row.day+' · '+row.shiftLabel+' · '+row.terminalPos);
+    lines.push(row.day+' · '+row.shiftLabel+' · '+row.terminalPos+(row.operatorName?' · '+row.operatorName:''));
     if(shift.handwrittenCandidates){
       lines.push('Χειριστής POS: '+row.operatorName+' · Προτεινόμενες αντιστοιχίσεις χειρογράφου: '+shift.handwrittenCandidates+' · προς έλεγχο.');
     }
