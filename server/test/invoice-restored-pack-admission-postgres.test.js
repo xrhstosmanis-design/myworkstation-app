@@ -144,8 +144,9 @@ for(const stage of ['FOREIGN_FINAL','FOREIGN_DIRECT','FOREIGN_POSTING','FOREIGN_
     assert.equal(fixed.StoreProduct.find(x=>x.row.id==='stock-p2').row.currentStock,17);
   }
   assert.deepEqual(fixed.StockMovement.map(x=>[x.row.storeId,x.row.productId,x.row.movementType,x.row.quantity]).sort((a,b)=>a[3]-b[3]),expectedMoves.sort((a,b)=>a[3]-b[3]));
-  assert.equal(fixed.StoreProduct.find(x=>x.row.storeId==='s').row.currentStock,28);
-  assert.equal(fixed.StoreProduct.find(x=>x.row.storeId==='control').row.currentStock,20);
+  // A store may contain multiple products; row order is not a stock identity.
+  assert.deepEqual(fixed.StoreProduct.filter(x=>x.row.storeId==='s'&&x.row.productId==='p').map(x=>x.row.currentStock),[28]);
+  assert.deepEqual(fixed.StoreProduct.filter(x=>x.row.storeId==='control'&&x.row.productId==='p').map(x=>x.row.currentStock),[20]);
   assert.equal(fixed.StoreProduct.find(x=>x.row.storeId==='foreign-store'&&x.row.productId==='foreign-product').row.currentStock,100);
   if(stage==='FOREIGN_DIRECT')assert.equal(fixed.StoreProduct.find(x=>x.row.id==='foreign-p').row.currentStock,9);
   assert.equal(fixed.PurchaseOrderPackCorrection.length,1);
