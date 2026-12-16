@@ -434,14 +434,36 @@ router.get("/audit-events",requireManagement,async(req,res,next)=>{
         (${scope.superAdmin}=true OR "companyId"=${scope.companyId}) LIMIT 1`;
       if(stores.length)videoCameras.push({cameraKey:jumboKey,displayName:"Jumbo",jumboLab:true});
     }
-    res.json({...report,videoCameras});
+    const includeZones = report.videoAccessAllowed && jumboKey &&
+      process.env.MWS_LAB_CAMERA_ZONE_EVENTS === "1" &&
+      (!req.user.storeId || req.user.storeId === scope.storeId) &&
+      !scope.operatorId && scope.amountMin == null && scope.amountMax == null;
+    const zoneItems = includeZones ? await prisma.$queryRaw`
+      SELECT v."sourceId" AS "id", v."eventAt" AS "createdAt", v."eventType", v."sourceType",
+             v."terminalPos", v."storeId", s."name" AS "storeName",
+             v."details"->>'label' AS "description"
+      FROM "VideoOperationalEvent" v JOIN "Store" s ON s."id"=v."storeId"
+      WHERE v."sourceType"='CameraZoneEvent' AND v."storeId"=${scope.storeId}
+        AND (${scope.superAdmin}::boolean OR v."companyId"=${scope.companyId})
+        AND (${scope.companyId}::text IS NULL OR v."companyId"=${scope.companyId})
+        AND v."expiresAt">NOW() AND v."eventAt">=${scope.from} AND v."eventAt"<${scope.to}
+        AND (${scope.timeFrom}::text IS NULL OR TO_CHAR(v."eventAt" AT TIME ZONE 'Europe/Athens','HH24:MI')>=${scope.timeFrom})
+        AND (${scope.timeTo}::text IS NULL OR TO_CHAR(v."eventAt" AT TIME ZONE 'Europe/Athens','HH24:MI')<=${scope.timeTo})
+        AND (${scope.terminalPos}::text IS NULL OR STRPOS(LOWER(v."terminalPos"),LOWER(${scope.terminalPos}::text))>0)
+        AND (${scope.eventType}::text IS NULL OR STRPOS(LOWER(v."eventType" || ' ' || (v."details"->>'label')),LOWER(${scope.eventType}::text))>0)
+        AND (${scope.q}::text IS NULL OR STRPOS(LOWER(v."details"->>'label'),LOWER(${scope.q}::text))>0)
+      ORDER BY v."eventAt" DESC LIMIT 10000` : [];
+    const items = zoneItems.length
+      ? [...report.items,...zoneItems].sort((a,b)=>new Date(b.createdAt)-new Date(a.createdAt)).slice(0,10000)
+      : report.items;
+    res.json({...report,items,videoCameras});
   }catch(error){next(error)}
 });
 
 router.get("/audit-events/:sourceType/:sourceId/video-context",requireManagement,requireVideoAccess,async(req,res,next)=>{
   try{
-    const sourceType=z.enum(["StoreTransaction","PosSaleActionAudit","StoreOperatorAudit","ONLINE_ORDERS"]).parse(req.params.sourceType),sourceId=z.string().trim().min(1).max(200).parse(req.params.sourceId);
-    const selectedCamera=z.string().trim().min(1).max(80).optional().parse(req.query.cameraKey);
+    const sourceType=z.enum(["StoreTransaction","PosSaleActionAudit","StoreOperatorAudit","ONLINE_ORDERS","CameraZoneEvent"]).parse(req.params.sourceType),sourceId=z.string().trim().min(1).max(200).parse(req.params.sourceId);
+    let selectedCamera=z.string().trim().min(1).max(80).optional().parse(req.query.cameraKey);
     const events=await prisma.$queryRaw`
       SELECT v."id",v."companyId",v."storeId",v."terminalPos",v."operatorId",v."operatorName",v."eventType",v."eventAt",v."nvrEventAt",v."timeOffsetSeconds",v."clipStartAt",v."clipEndAt",v."clipStatus",v."expiresAt",v."sourceType",v."sourceId",
         s."name" AS "storeName",c."cameraKey",c."displayName" AS "cameraName",c."zone",c."streamReference",connection."protocol",connection."endpoint"
@@ -474,8 +496,13 @@ router.get("/audit-events/:sourceType/:sourceId/video-context",requireManagement
       event=generated[0];
     }
     if(!event)return res.json({available:false,reason:"Δεν ήταν δυνατή η δημιουργία on-demand Video Event.",realVideoOpened:false});
+    if(sourceType==="CameraZoneEvent"){
+      selectedCamera=jumboCameraKey(event.storeId);
+      if(!selectedCamera||(req.user.storeId&&req.user.storeId!==event.storeId)||process.env.MWS_LAB_CAMERA_ZONE_EVENTS!=="1"||process.env.MWS_JUMBO_LAB_EVENT_CLIP!=="1")
+        return res.json({available:false,reason:"Η κάμερα του συμβάντος δεν είναι διαθέσιμη.",realVideoOpened:false});
+    }
     if(selectedCamera&&process.env.MWS_JUMBO_LAB_EVENT_CLIP==="1"&&selectedCamera===jumboCameraKey(event.storeId)){
-      if(!new RegExp(JUMBO_LAB_POS1_PATTERN,"i").test(String(event.terminalPos).trim())||!["StoreTransaction","PosSaleActionAudit"].includes(sourceType))
+      if(!new RegExp(JUMBO_LAB_POS1_PATTERN,"i").test(String(event.terminalPos).trim())||!["StoreTransaction","PosSaleActionAudit","CameraZoneEvent"].includes(sourceType))
         return res.json({available:false,reason:"Η Jumbo είναι διαθέσιμη για νέα συμβάντα του LAB POS 1.",realVideoOpened:false});
       const {endpoint,companyId,...publicEvent}=event;
       const artifact=await latestEventArtifact({companyId,storeId:event.storeId,videoEventId:event.id,cameraKey:selectedCamera});
@@ -512,7 +539,7 @@ router.get("/video-media/:artifactId",requireManagement,requireVideoAccess,async
 
 router.post("/audit-events/:sourceType/:sourceId/video-access",requireManagement,requireVideoAccess,async(req,res,next)=>{
   try{
-    const sourceType=z.enum(["StoreTransaction","PosSaleActionAudit","StoreOperatorAudit","ONLINE_ORDERS"]).parse(req.params.sourceType),sourceId=z.string().trim().min(1).max(200).parse(req.params.sourceId),body=z.object({action:z.enum(["VIEW","EXPORT"]),outcome:z.enum(["CONTEXT_ONLY","OPENED","EXPORTED","UNAVAILABLE"])}).parse(req.body||{});
+    const sourceType=z.enum(["StoreTransaction","PosSaleActionAudit","StoreOperatorAudit","ONLINE_ORDERS","CameraZoneEvent"]).parse(req.params.sourceType),sourceId=z.string().trim().min(1).max(200).parse(req.params.sourceId),body=z.object({action:z.enum(["VIEW","EXPORT"]),outcome:z.enum(["CONTEXT_ONLY","OPENED","EXPORTED","UNAVAILABLE"])}).parse(req.body||{});
     const events=await prisma.$queryRaw`SELECT "id","companyId","storeId","eventType" FROM "VideoOperationalEvent" WHERE (${isSuperAdmin(req)}=TRUE OR "companyId"=${req.user.companyId}) AND "sourceType"=${sourceType} AND "sourceId"=${sourceId} LIMIT 1`,event=events[0];
     if(!event)return res.status(404).json({error:"Δεν βρέθηκε συνδεδεμένο Video Event."});
     await prisma.$executeRaw`INSERT INTO "VideoAccessAudit" ("id","companyId","storeId","actorId","action","details") VALUES (${crypto.randomUUID()},${event.companyId},${event.storeId},${req.user.id||null},${body.action==="VIEW"?'VIDEO_VIEW':'VIDEO_EXPORT'},${JSON.stringify({videoEventId:event.id,eventType:event.eventType,sourceType,sourceId,outcome:body.outcome,actualVideoAccess:body.outcome==="OPENED"||body.outcome==="EXPORTED"})}::jsonb)`;

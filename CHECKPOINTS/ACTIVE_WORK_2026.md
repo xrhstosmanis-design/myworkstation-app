@@ -2567,3 +2567,7 @@ Show Jumbo actions on eligible LAB POS 1 rows. [Checkpoint](CHANGES/2026-12-15-j
 ### Video Audit στο κινητό
 
 Τα κουμπιά βίντεο εμφανίζονται κάτω από την ώρα στη γραμμή του συμβάντος. [Checkpoint](CHANGES/2026-12-15-mobile-audit-video-actions.md).
+
+### LAB camera zone events
+
+Connector intake and buffered clip queue for fridge, shelf and counter drawer events. [Checkpoint](CHANGES/2026-12-16-lab-camera-zone-ingestion.md).
