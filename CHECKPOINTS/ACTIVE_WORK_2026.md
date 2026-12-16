@@ -1,3 +1,7 @@
+## 15/12/2026 09:00 EET — PO-PACK-OPERATOR-FK · ASSIGNED /root · local tests passed, hosted LAB NOT TESTED
+
+Branch `codex/stock-pack-operator-fk-20261215` from 23092641. Scope limited to the User FK on PURCHASE_PACK_CORRECTION for store operators. Four production failures with SQLSTATE 23503. No operator or store attribution in logs. Reproduced before patch on PG17. After patch 19/19 invoice tests on PG17 and 19/19 on PG18, including actor history, exact stock on replay, access and store boundaries. CI, hosted LAB and approved release with store verification pending. See CHECKPOINTS/CHANGES/2026-12-15-pack-operator-fk.md.
+
 ## 15/12/2026 — Netlink independent ftext preparation LAB · partial PASS
 
 Actual ftext service on synthetic isolated native PostgreSQL: missing/denied proof 0 requests/0 dispatch; accepted proof exactly 1 prepared, 0 dispatched; existing replay same ID despite later denial, changed hash blocked. Combined native suite 2 PASS/0 FAIL/0 SKIP; log SHA256 727fc617803345e5eda8a66687c1d687e4b0d21f620392bfcfd454edce674a4d. Hosted full POS/RBS/ftext terminal acceptance NOT TESTED; no production action. [Checkpoint](CHANGES/2026-12-15-netlink-prepayment-proof-source.md).

@@ -65,45 +65,101 @@ export async function applyPackStockCorrectionInTransaction(tx,{orderId,companyI
     if(!scope[0])throw Object.assign(new Error("Δεν βρέθηκε η αγορά."),{status:404});
     if(req?.user?.staffAccess===true)await requireStaffAction(tx,req,scope[0].storeId,'invoices.approve');
     await lockInvoiceStore(tx,companyId,scope[0].storeId);
-    await tx.$queryRaw`SELECT "id" FROM "PurchaseOrder" WHERE "id"=${orderId} AND "companyId"=${companyId} FOR UPDATE`;
+    const [lockedOrder]=await tx.$queryRaw`SELECT "id","storeId","invoiceNumber","status","reopenVersion" FROM "PurchaseOrder" WHERE "id"=${orderId} AND "companyId"=${companyId} FOR UPDATE`;
+    const [scopedStore]=lockedOrder?await tx.$queryRaw`SELECT "id" FROM "Store" WHERE "id"=${lockedOrder.storeId} AND "companyId"=${companyId}`:[];
+    if(!lockedOrder||lockedOrder.storeId!==scope[0].storeId||!scopedStore)
+      throw Object.assign(new Error("Το κατάστημα της αγοράς δεν αντιστοιχεί στην εταιρεία. Επανέλεγξε την αγορά."),{status:409});
+    // Validate the locked generation and order status before any early-return
+    // path. In particular a stale request must not succeed on marker replay.
+    if(n(lockedOrder.reopenVersion)!==n(expectedReopenVersion))
+      throw Object.assign(new Error("Η αγορά έχει επαναφερθεί ξανά. Η παλιά διόρθωση συσκευασίας δεν εφαρμόστηκε."),{status:409});
+    if(!["FINAL","INVOICED"].includes(lockedOrder.status))
+      throw Object.assign(new Error("Η διόρθωση ΚΒ→ΤΜΧ επιτρέπεται μόνο σε Οριστική αγορά."),{status:409});
     // Supplier credit notes already post signed return quantities. The
     // purchase pack correction is positive stock and must never run on them.
     const credit=await tx.$queryRaw`SELECT d."id" FROM "PurchaseOrder" o JOIN "PurchaseDocument" d ON d."id"=o."sourceDocumentId" AND d."companyId"=o."companyId" WHERE o."id"=${orderId} AND o."companyId"=${companyId} AND d."documentType"='CREDIT_NOTE' LIMIT 1`;
     if(credit[0])return {ok:true,skipped:"CREDIT_NOTE",correctedProducts:0};
+    // Validate the backing document before a correction, including marker replay.
+    const [posting]=await tx.$queryRaw`SELECT p."orderId" FROM "PurchaseOrderPosting" p
+      JOIN "PurchaseDocument" d ON d."id"=p."purchaseDocumentId" AND d."companyId"=p."companyId"
+      WHERE p."orderId"=${orderId} AND p."companyId"=${companyId} AND d."storeId"=${lockedOrder.storeId}
+        AND (d."purchaseOrderId"=${orderId} OR (d."purchaseOrderId" IS NULL AND d."id"=${orderId})) FOR UPDATE OF p,d`;
+    if(!posting)throw Object.assign(new Error("Δεν επιβεβαιώθηκε το παραστατικό της καταχωρισμένης αγοράς."),{status:409});
+    // A restore can resurrect a stale marker, omit a marker, or retain an old
+    // correction. A historical movement is excluded only by a scoped, exact
+    // reversal with a matching audit generation, not merely by its link.
+    const ledgerConflict=()=>Object.assign(new Error("Η προηγούμενη διόρθωση δεν συμφωνεί με τις κινήσεις αποθέματος. Επανέλεγξε πριν συνεχίσεις."),{status:409});
+    const [reopenTables]=await tx.$queryRaw`SELECT to_regclass('"PurchaseOrderReopenMovement"') IS NOT NULL AS "links",to_regclass('"PurchaseOrderReopenAudit"') IS NOT NULL AS "audit"`;
+    if(reopenTables.links!==reopenTables.audit||(!reopenTables.links&&n(lockedOrder.reopenVersion)>0))throw ledgerConflict();
+    let activeMovements;
+    if(reopenTables.links){
+      const movements=await tx.$queryRaw`SELECT m."id",m."storeId",m."productId",m."quantity",r."movementId" AS "mapped",
+        (r."companyId"=${companyId} AND r."orderId"=${orderId} AND a."companyId"=${companyId} AND a."orderId"=${orderId}
+          AND a."storeId"=${lockedOrder.storeId} AND a."orderVersion">0 AND a."orderVersion"<=${n(lockedOrder.reopenVersion)}
+          AND m."storeId"=a."storeId" AND v."storeId"=a."storeId" AND v."productId"=m."productId"
+          AND v."movementType"='PURCHASE_REOPEN' AND v."sourceType"='PURCHASE_ORDER_REOPEN' AND v."sourceId"=a."id"
+          AND v."quantity"=-m."quantity" AND v."unitCost" IS NOT DISTINCT FROM m."unitCost") AS "validReversal"
+        FROM "StockMovement" m
+        LEFT JOIN "PurchaseOrderReopenMovement" r ON r."movementId"=m."id"
+        LEFT JOIN "PurchaseOrderReopenAudit" a ON a."id"=r."reopenId"
+        LEFT JOIN "StockMovement" v ON v."id"=r."reversalMovementId"
+        WHERE m."sourceId"=${orderId} AND m."sourceType"='PURCHASE_ORDER' AND m."movementType"='PURCHASE_PACK_CORRECTION'`;
+      if(movements.some(m=>m.mapped&&m.validReversal!==true))throw ledgerConflict();
+      activeMovements=movements.filter(m=>!m.mapped);
+    }else{
+      activeMovements=await tx.$queryRaw`SELECT "id","storeId","productId","quantity" FROM "StockMovement"
+        WHERE "sourceId"=${orderId} AND "sourceType"='PURCHASE_ORDER' AND "movementType"='PURCHASE_PACK_CORRECTION'`;
+    }
     // Το INSERT λειτουργεί σαν idempotency lock. Αν υπάρχει ήδη, δεν αγγίζουμε stock.
     const marker=await tx.$queryRaw`
       INSERT INTO "PurchaseOrderPackCorrection" ("orderId","companyId","correctedByUserId","correctedByName","details")
       VALUES (${orderId},${companyId},${userId||null},${userName||null},'PENDING')
       ON CONFLICT ("orderId") DO NOTHING
       RETURNING "orderId"`;
-    if(!marker[0])return {ok:true,idempotent:true,correctedProducts:0};
+    if(!marker[0]){
+      const [prior]=await tx.$queryRaw`SELECT "companyId","details" FROM "PurchaseOrderPackCorrection" WHERE "orderId"=${orderId} FOR UPDATE`;
+      if(!prior||prior.companyId!==companyId)
+        throw Object.assign(new Error("Η προηγούμενη διόρθωση δεν αντιστοιχεί στην εταιρεία της αγοράς."),{status:409});
+      // Completion is written as an audit array in the same transaction as
+      // movement/balance changes. A restored PENDING, truncated, null or
+      // malformed marker cannot be treated as evidence of completion.
+      let priorAudit;
+      try{priorAudit=JSON.parse(prior.details)}catch{}
+      const products=new Set();
+      const completed=Array.isArray(priorAudit)&&priorAudit.every(entry=>{
+        if(!entry||typeof entry.productId!=="string"||!entry.productId||products.has(entry.productId))return false;
+        products.add(entry.productId);
+        return [entry.postedQty,entry.stockQty,entry.delta,entry.pieceCost].every(Number.isFinite)
+          && Math.abs(entry.stockQty-entry.postedQty-entry.delta)<=0.000001;
+      });
+      if(!completed)throw Object.assign(new Error("Η προηγούμενη διόρθωση αποθέματος δεν έχει έγκυρο τεκμήριο ολοκλήρωσης. Επανέλεγξε πριν συνεχίσεις."),{status:409});
+      const expected=new Map(priorAudit.filter(entry=>Math.abs(entry.delta)>0.000001).map(entry=>[entry.productId,entry.delta]));
+      if(activeMovements.length!==expected.size)throw ledgerConflict();
+      for(const movement of activeMovements){
+        const quantity=Number(movement.quantity),delta=expected.get(movement.productId);
+        if(movement.storeId!==lockedOrder.storeId||movement.quantity===null||!Number.isFinite(quantity)||delta===undefined||Math.abs(quantity-delta)>0.000001)throw ledgerConflict();
+        expected.delete(movement.productId);
+      }
+      return {ok:true,idempotent:true,correctedProducts:0};
+    }
 
-    const orders=await tx.$queryRaw`
-      SELECT o."id",o."storeId",o."invoiceNumber",o."status",o."reopenVersion"
-      FROM "PurchaseOrder" o
-      WHERE o."id"=${orderId} AND o."companyId"=${companyId}
-      LIMIT 1`;
-    const order=orders[0];
-    if(order&&n(order.reopenVersion)!==n(expectedReopenVersion))throw Object.assign(new Error("Η αγορά έχει επαναφερθεί ξανά. Η παλιά διόρθωση συσκευασίας δεν εφαρμόστηκε."),{status:409});
-    if(!order||order.status!=="FINAL"){
+    if(activeMovements.length)throw ledgerConflict();
+    const order=lockedOrder;
+    if(order.status!=="FINAL"){
       const error=new Error("Η διόρθωση ΚΒ→ΤΜΧ επιτρέπεται μόνο σε Οριστική αγορά.");
       error.status=409;
       throw error;
     }
 
-    const posting=await tx.$queryRaw`SELECT "orderId" FROM "PurchaseOrderPosting" WHERE "orderId"=${orderId} LIMIT 1`;
-    if(!posting[0]){
-      const error=new Error("Δεν βρέθηκε κίνηση αποθήκης για την Οριστική αγορά.");
-      error.status=409;
-      throw error;
-    }
 
     const lines=await tx.$queryRaw`
-      SELECT "id","productId","description","quantity","netAmount","exciseTotal","stockUnitsPerInvoiceUnit",
+      SELECT l."id",l."productId",l."description",l."quantity",l."netAmount",l."exciseTotal",l."stockUnitsPerInvoiceUnit",p."id" AS "scopedProductId",
         to_jsonb(l)->>'printedMeasureUnit' AS "printedMeasureUnit",to_jsonb(l)->>'stockMeasureUnit' AS "stockMeasureUnit"
-      FROM "PurchaseOrderLine" l
-      WHERE "orderId"=${orderId} AND "productId" IS NOT NULL
-      ORDER BY "createdAt","id"`;
+      FROM "PurchaseOrderLine" l LEFT JOIN "Product" p ON p."id"=l."productId" AND p."companyId"=${companyId}
+      WHERE l."orderId"=${orderId} AND l."productId" IS NOT NULL
+      ORDER BY l."createdAt",l."id"`;
+    if(lines.some(line=>!line.scopedProductId))
+      throw Object.assign(new Error("Η αντιστοίχιση προϊόντος δεν ανήκει στην εταιρεία της αγοράς. Επανέλεγξε τις γραμμές."),{status:409});
 
     const byProduct=new Map();
     for(const row of lines){
@@ -126,18 +182,23 @@ export async function applyPackStockCorrectionInTransaction(tx,{orderId,companyI
       byProduct.set(productId,current);
     }
 
+    // StockMovement references User. The correction marker above and below keeps the original actor.
+    const movementUserId=req?.user?.tokenType==="STORE_OPERATOR"?null:(userId||null);
     const audit=[];
     for(const [productId,agg] of byProduct){
       const delta=agg.stockQty-agg.postedQty;
       const pieceCost=agg.costStockQty>0?(agg.net+agg.excise)/agg.costStockQty:0;
       if(Math.abs(delta)>0.000001){
-        await tx.$executeRaw`
+        const applied=await tx.$executeRaw`
           UPDATE "StoreProduct"
           SET "currentStock"="currentStock"+${delta},"updatedAt"=NOW()
-          WHERE "storeId"=${order.storeId} AND "productId"=${productId}`;
+          WHERE "storeId"=${order.storeId} AND "productId"=${productId} AND "currentStock" IS NOT NULL`;
+        // Never create a movement or completion marker when the balance row was not updated.
+        if(applied!==1)
+          throw Object.assign(new Error("Δεν επιβεβαιώθηκε το απόθεμα του προϊόντος. Δεν έγινε διόρθωση."),{status:409});
         await tx.$executeRaw`
           INSERT INTO "StockMovement" ("id","storeId","productId","movementType","quantity","unitCost","sourceType","sourceId","note","createdByUserId")
-          VALUES (${crypto.randomUUID()},${order.storeId},${productId},'PURCHASE_PACK_CORRECTION',${delta},${pieceCost},'PURCHASE_ORDER',${orderId},${`Διόρθωση ΚΒ→ΤΜΧ αγοράς ${order.invoiceNumber||orderId}: ${agg.details.join(" | ")}`},${userId||null})`;
+          VALUES (${crypto.randomUUID()},${order.storeId},${productId},'PURCHASE_PACK_CORRECTION',${delta},${pieceCost},'PURCHASE_ORDER',${orderId},${`Διόρθωση ΚΒ→ΤΜΧ αγοράς ${order.invoiceNumber||orderId}: ${agg.details.join(" | ")}`},${movementUserId})`;
       }
       await tx.$executeRaw`
         UPDATE "Product" SET "costPrice"=${pieceCost},"updatedAt"=NOW()
