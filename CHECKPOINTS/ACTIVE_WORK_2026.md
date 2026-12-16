@@ -2555,3 +2555,6 @@ Remove duplicate script sections introduced into the playlist parser. [Checkpoin
 ### Jumbo Audit row actions
 
 Show Jumbo actions on eligible LAB POS 1 rows. [Checkpoint](CHANGES/2026-12-15-jumbo-audit-row-actions.md).
+
+## 15/12/2026 16:04 EET — POS-FTEXT-POLL-09 · ASSIGNED /root 09 DBA
+Branch `fix/ftext-error-poll-pending-index-20261215`. Independent checkout P2028 after the authenticated error-evidence reader held the device row. Limit scope to its existing pending index and synthetic PostgreSQL regression. Keep connector, fiscal, return and authentication behavior unchanged. [Checkpoint](CHANGES/2026-12-15-ftext-pending-error-poll.md). LAB BLOCKED, no production action.
