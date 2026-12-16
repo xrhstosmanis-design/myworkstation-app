@@ -136,6 +136,8 @@ Personal Pro diagnostic connection returned all three synthetic tools inside thi
 
 ## 14/12/2026 23:06 Europe/Athens · No 1 · ASSIGNED - /root · fix/platform-company-startup-lock-20261214
 
+16/12 04:08 Europe/Athens · 09/DBA /root · #4722 BACKUP-01 · Preserve the first terminal backup receipt on delayed callbacks. PG17/18 synthetic regression 8/18 → 18/18 each. AWAITING LAB. See CHECKPOINTS/CHANGES/2026-12-16-backup-terminal-state.md.
+
 16/12 03:05 Europe/Athens · 09/DBA /root · #4722 BACKUP-01 · Reject zero-byte pg_dump before uploader EOF. Synthetic CI 64/64. AWAITING LAB. See CHECKPOINTS/CHANGES/2026-12-16-backup-empty-stream.md.
 
 15/12 17:48 Europe/Athens · 09/DBA /root · #4722 BACKUP-01 · Record plans before and after statistics on the four disposable PG16 tables. No production query plan or data change. See CHECKPOINTS/CHANGES/2026-12-15-platform-schema-reader-ci.md.

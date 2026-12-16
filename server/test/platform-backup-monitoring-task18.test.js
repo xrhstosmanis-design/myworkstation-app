@@ -69,3 +69,53 @@ test("backup upload verification retries transient HeadObject misses and reports
   assert.match(job,/failure_stage="PG_DUMP_FAILED"/);
   assert.match(job,/failure_stage="ARCHIVE_DRY_RUN_FAILED"/);
 });
+
+function isolatedReceiptCI(){
+  try{
+    const url=new URL(process.env.DATABASE_URL);
+    return process.env.CI==="true" && process.env.NODE_ENV==="test" &&
+      ["localhost","127.0.0.1","postgres"].includes(url.hostname) &&
+      url.pathname==="/myworkstation_test";
+  }catch{return false;}
+}
+
+test("a delayed start or exit trap cannot erase a terminal backup receipt",{
+  skip:!isolatedReceiptCI(),
+},async()=>{
+  const {PrismaClient}=await import("@prisma/client");
+  const {recordBackupReceipt}=await import("../src/routes/backup-monitor.js");
+  const client=new PrismaClient();
+  const ddl=route.match(/CREATE TABLE IF NOT EXISTS "PlatformBackupRun" [^\x60]+/)[0];
+  try{
+    await client.$transaction(async tx=>{
+      await tx.$executeRawUnsafe(ddl.replace("CREATE TABLE IF NOT EXISTS","CREATE TEMP TABLE")+" ON COMMIT DROP");
+      const start={runId:"ci-run-1",status:"STARTED",startedAt:new Date("2020-01-01T10:00:00Z"),
+        completedAt:null,checksum:null,sizeBytes:0,objectKey:"test/fixture",appRevision:"ci",dryRunStatus:"NOT_RUN",errorCode:null};
+      const completedAt=new Date("2020-01-01T10:01:00Z");
+      const success={...start,status:"SUCCEEDED",completedAt,checksum:"a".repeat(64),sizeBytes:3147483648,dryRunStatus:"PASSED"};
+      const failure={...start,status:"FAILED",completedAt,errorCode:"MONITOR_SUCCESS_NOTIFY_FAILED"};
+      const put=async(event,count)=>assert.equal(await recordBackupReceipt(tx,event),count);
+      await put(start,1);
+      await put(start,1);
+      await put({...success,startedAt:completedAt},0);
+      await put(success,1);
+      await put(success,1);
+      await put(start,0);
+      await put(failure,0);
+      await put({...success,checksum:"b".repeat(64)},0);
+      await put({...success,objectKey:"test/other"},0);
+      const second=event=>({...event,runId:"ci-run-2",objectKey:"test/second"});
+      await put(second(start),1);
+      await put(second(failure),1);
+      await put(second(failure),1);
+      await put(second(start),0);
+      await put(second(success),0);
+      await put(second({...failure,errorCode:"OTHER"}),0);
+      assert.deepEqual(await tx.$queryRaw`SELECT status,checksum,"sizeBytes","errorCode" FROM pg_temp."PlatformBackupRun" ORDER BY "runId"`,[
+        {status:"SUCCEEDED",checksum:success.checksum,sizeBytes:3147483648n,errorCode:null},
+        {status:"FAILED",checksum:null,sizeBytes:0n,errorCode:failure.errorCode}
+      ]);
+      await put({...failure,runId:"ci-run-3"},1);
+    });
+  }finally{await client.$disconnect();}
+});
