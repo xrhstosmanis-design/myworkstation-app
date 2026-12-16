@@ -10,7 +10,7 @@ const job=fileURLToPath(new URL("../run-backup.sh",import.meta.url));
 
 // Execute the real shell flow. All network/database/storage commands are fakes;
 // openssl signs real HMACs, checked independently by the fake receiver.
-function runJob({responses={},dumpFails=false,uploadFails=false,corruptRead=false,guard="normal",lock="days",head="ok",clock="normal",readVersion="ok"}={}) {
+function runJob({responses={},dumpFails=false,emptyDump=false,uploadFails=false,corruptRead=false,guard="normal",lock="days",head="ok",clock="normal",readVersion="ok"}={}) {
   const dir=mkdtempSync(join(tmpdir(),"backup-retry-test-"));
   try {
     const stub=join(dir,"command.cjs");
@@ -45,6 +45,7 @@ else if(command==='curl') {
     if(args[2]==='-') {
       if(process.env.FAKE_UPLOAD_FAIL==='1') process.exit(17);
       fs.writeFileSync(object,fs.readFileSync(0));
+      log({command:"synthetic-object-committed",bytes:fs.statSync(object).size});
       state.run=args[args.indexOf('--metadata')+1].split('=')[1];
       state.encryption=args[args.indexOf('--sse')+1];
       state.uri=args[3];save();
@@ -157,7 +158,7 @@ else if(command==='curl') {
   else setTimeout(()=>process.exit(0),4500);
   log({command});
   if(process.env.FAKE_DUMP_FAIL==='1') process.exit(9);
-  process.stdout.write('fake archive\\n');
+  if(process.env.FAKE_EMPTY_DUMP!=='1') process.stdout.write('fake archive\\n');
 } else if(command==='pg_restore') {
   if(!args.includes('--file=/dev/null')) process.exit(99);
   log({command});
@@ -173,7 +174,7 @@ else if(command==='curl') {
       BACKUP_MONITOR_URL:"https://synthetic.invalid/private-token",
       BACKUP_MONITOR_SECRET:"synthetic-test-secret-never-production",
       AWS_RETRY_MODE:"legacy",AWS_MAX_ATTEMPTS:"1",FAKE_LOCK:lock,FAKE_HEAD:head,FAKE_CLOCK:clock,FAKE_READ_VERSION:readVersion,RANDOM:"7",
-      TEST_GUARD:guard,FAKE_DIR:dir,FAKE_LOG:join(dir,"events.jsonl"),FAKE_RESPONSES:JSON.stringify(responses),FAKE_DUMP_FAIL:dumpFails?"1":"0",FAKE_UPLOAD_FAIL:uploadFails?"1":"0",FAKE_CORRUPT_READ:corruptRead?"1":"0"
+      TEST_GUARD:guard,FAKE_DIR:dir,FAKE_LOG:join(dir,"events.jsonl"),FAKE_RESPONSES:JSON.stringify(responses),FAKE_EMPTY_DUMP:emptyDump?"1":"0",FAKE_DUMP_FAIL:dumpFails?"1":"0",FAKE_UPLOAD_FAIL:uploadFails?"1":"0",FAKE_CORRUPT_READ:corruptRead?"1":"0"
     }});
     assert.equal(result.error,undefined);
     const events=readFileSync(join(dir,"events.jsonl"),"utf8").trim().split("\n").filter(Boolean).map(JSON.parse);
@@ -201,6 +202,7 @@ for(const head of ['foreign','absent','plaintext','deleted','short','nullVersion
 test('HEAD checks surround a single synthetic readback before SUCCEEDED',()=>{
   const r=runJob();
   assert.equal(r.status,0);
+  assert.deepEqual(r.events.filter(e=>e.command==='synthetic-object-committed').map(e=>e.bytes),[13]);
   const ops=r.events.map(e=>e.operation||e.body?.status)
     .filter(x=>['s3api head-object','s3api get-object','SUCCEEDED'].includes(x));
   assert.deepEqual(ops,['s3api head-object','s3api get-object','s3api head-object','SUCCEEDED']);
@@ -451,4 +453,14 @@ for(const scenario of ['oversizePolicy','oversizeHead','oversizeLate']) test('bo
   assert.equal(r.events.filter(e=>e.command==='pg_dump').length,pre?0:1);
   assert.equal(r.events.filter(e=>e.operation==='s3api head-object').length,pre?0:late?2:1);
   assert.equal(r.events.filter(e=>e.operation==='s3api get-object').length,late?1:0);
+});
+
+test('empty dump with exit zero cannot finalize an object or start verification',()=>{
+  const r=runJob({emptyDump:true});
+  assert.deepEqual(r.events.filter(e=>e.command==='synthetic-object-committed'),[]);
+  assert.equal(r.status,9);
+  assert.equal(r.events.filter(e=>e.command==='pg_dump').length,1);
+  assert.equal(r.events.filter(e=>e.operation==='s3api head-object'||e.operation==='s3api get-object').length,0);
+  assert.equal(deliveries(r,'SUCCEEDED').length,0);
+  assert.deepEqual(deliveries(r,'FAILED').map(e=>e.body.errorCode),['PG_DUMP_FAILED']);
 });

@@ -136,6 +136,8 @@ Personal Pro diagnostic connection returned all three synthetic tools inside thi
 
 ## 14/12/2026 23:06 Europe/Athens · No 1 · ASSIGNED - /root · fix/platform-company-startup-lock-20261214
 
+16/12 03:05 Europe/Athens · 09/DBA /root · #4722 BACKUP-01 · Reject zero-byte pg_dump before uploader EOF. Synthetic CI 64/64. AWAITING LAB. See CHECKPOINTS/CHANGES/2026-12-16-backup-empty-stream.md.
+
 15/12 17:48 Europe/Athens · 09/DBA /root · #4722 BACKUP-01 · Record plans before and after statistics on the four disposable PG16 tables. No production query plan or data change. See CHECKPOINTS/CHANGES/2026-12-15-platform-schema-reader-ci.md.
 
 15/12 17:23 Europe/Athens · 09/DBA /root · #4722 BACKUP-01 · Diagnose short overlap in synthetic test 4485. Use one read-only PG16 client for 300 timed round trips. Retain four lock assertions, full Prisma startup, restore and rollback checks. See CHECKPOINTS/CHANGES/2026-12-15-platform-schema-reader-ci.md.

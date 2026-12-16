@@ -58,7 +58,7 @@ def transfer(source, destination, before_close=None):
             chunk = chunk[written:]
             deadline = time.monotonic() + PIPE_IDLE_SECONDS
     if before_close is not None:
-        before_close()
+        before_close(size)
     destination.close()
     return checksum.hexdigest(), size
 
@@ -191,7 +191,7 @@ def guarded_transfer(observer, dump, writer):
     watcher = threading.Thread(target=watch_dump, args=(observer, dump, writer, failure, done, observed))
     watcher.start()
     try:
-        def check_dump():
+        def check_dump(size):
             if bounded_exit(dump) != 0:
                 raise DumpError("pg_dump failed")
             # Synchronize before transfer() lets the uploader see normal EOF.
@@ -202,6 +202,10 @@ def guarded_transfer(observer, dump, writer):
                 raise failure[0]
             if not observed.is_set():
                 raise GuardUnavailable("dump completed without a confirmed RUNNING sample")
+            # Closing the uploader pipe commits the object, even for an
+            # empty producer with exit status zero. Abort before normal EOF.
+            if size == 0:
+                raise DumpError("pg_dump produced an empty archive")
 
         try:
             return transfer(dump.stdout, writer.stdin, check_dump)
