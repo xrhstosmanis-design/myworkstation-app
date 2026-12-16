@@ -7,8 +7,8 @@ const isolated=()=>{try{const u=new URL(process.env.DATABASE_URL);return process
 test('native paid issuance SQL/HTTP: mixed basket, encryption, receipt gate, once-only dispatch and scoped recovery',{skip:!isolated()},async()=>{
  const {PrismaClient}=await import('@prisma/client'),admin=new PrismaClient(),schema='netlink_paid_'+randomUUID().replaceAll('-','');
  const url=new URL(process.env.DATABASE_URL);url.searchParams.set('schema',schema);const db=new PrismaClient({datasourceUrl:url.toString()});
- const oldKey=process.env.INTEGRATION_CREDENTIALS_KEY,oldEnabled=process.env.NETLINK_ENABLE_EXECUTE;
- process.env.INTEGRATION_CREDENTIALS_KEY='synthetic-paid-issuance-test-key';process.env.NETLINK_ENABLE_EXECUTE='true';
+ const oldKey=process.env.INTEGRATION_CREDENTIALS_KEY,oldEnabled=process.env.NETLINK_ENABLE_EXECUTE,oldProof=process.env.NETLINK_REQUIRE_PREPAYMENT_PROOF;
+ process.env.INTEGRATION_CREDENTIALS_KEY='synthetic-paid-issuance-test-key';process.env.NETLINK_ENABLE_EXECUTE='true';process.env.NETLINK_REQUIRE_PREPAYMENT_PROOF='true';
  let server;let calls=0;let providerFailure=false;let limits={dayLimitBalance:100,weekLimitBalance:100};
  try{
   await admin.$executeRawUnsafe(`CREATE SCHEMA "${schema}"`);
@@ -37,6 +37,15 @@ test('native paid issuance SQL/HTTP: mixed basket, encryption, receipt gate, onc
   server=app.listen(0,'127.0.0.1');await new Promise(resolve=>server.once('listening',resolve));
   const base=`http://127.0.0.1:${server.address().port}`;
   const request=async(path,body,user='operator',method='POST')=>{const r=await fetch(base+path,{method,headers:{'Content-Type':'application/json','x-test-user':user},...(body?{body:JSON.stringify(body)}:{})});return {status:r.status,cache:r.headers.get('cache-control'),body:await r.json()}};
+  // A balance read exposes only the selected store's validated values, without executing a product.
+  const balance=await request('/issuance-limits?storeId=store',null,'cashier-store','GET');
+  assert.equal(balance.status,200);assert.equal(balance.cache,'no-store');
+  assert.equal(balance.body.dayLimitBalanceCents,10000);assert.equal(balance.body.weekLimitBalanceCents,10000);
+  assert.match(balance.body.asOf,/^\d{4}-\d{2}-\d{2}T/);assert.equal(calls,0);
+  assert.equal((await request('/issuance-limits?storeId=store',null,'cashier-foreign','GET')).status,403);
+  assert.equal((await request('/issuance-limits?storeId=store',null,'cashier-company','GET')).status,403);
+  limits={dayLimitBalance:null,weekLimitBalance:100};assert.equal((await request('/issuance-limits?storeId=store',null,'cashier-store','GET')).status,502);
+  limits={dayLimitBalance:100,weekLimitBalance:100};
   const checkoutId=randomUUID(),ids=[randomUUID(),randomUUID()];
   const cards=[];for(const requestId of ids){const r=await request('/issuance-intents',{storeId:'store',requestId,checkoutId,productId:'card10'});assert.equal(r.status,201);assert.equal(r.body.items.length,2);cards.push(r.body)}
   const limitPath=`/issuance-checkouts/${checkoutId}/check-limits`;
@@ -47,20 +56,44 @@ test('native paid issuance SQL/HTTP: mixed basket, encryption, receipt gate, onc
    (SELECT COUNT(*)::int FROM "RbsCapDriverV1Request") AS terminalRequests,
    (SELECT COUNT(*)::int FROM "NetlinkTransaction" WHERE "cashReceivedAt" IS NOT NULL) AS cashConfirmations
   `)[0];
-  for(const [dayLimitBalance,weekLimitBalance,message] of [[19.99,100,/ημερήσιο/],[100,19.99,/εβδομαδιαίο/]]){
+  const cashPath=`/issuance-checkouts/${checkoutId}/cash-received`;
+  const cashBody={storeId:'store',received:true,amount:27,requestIds:ids};
+  const pristine=await financialSnapshot();
+  assert.equal((await request(cashPath,cashBody)).body.code,'NETLINK_PREPAYMENT_PROOF_REQUIRED');
+  assert.deepEqual(await financialSnapshot(),pristine);
+  for(const [dayLimitBalance,weekLimitBalance,message] of [[0,0,/ημερήσιο.*εβδομαδιαίο/],[0,100,/ημερήσιο/],[100,0,/εβδομαδιαίο/],[19.99,100,/ημερήσιο/],[100,19.99,/εβδομαδιαίο/]]){
    limits={dayLimitBalance,weekLimitBalance};
    const before=await financialSnapshot(),blocked=await request(limitPath,limitBody);
    assert.equal(blocked.status,409);
    assert.equal(blocked.body.code,'NETLINK_LIMIT_INSUFFICIENT');
    assert.match(blocked.body.error,message);
-   assert.deepEqual(await financialSnapshot(),before);
+   const after=await financialSnapshot();assert.deepEqual(after,before);
+   if(dayLimitBalance===0||weekLimitBalance===0){
+    assert.equal((await request(cashPath,cashBody)).body.code,'NETLINK_PREPAYMENT_PROOF_REQUIRED');
+    assert.deepEqual(await financialSnapshot(),before);
+    console.log('SYNTHETIC NETLINK ZERO BALANCE: blocked before cash or issuance',JSON.stringify({dayLimitBalance,weekLimitBalance,before,after,providerExecutions:calls}));
+   }
    assert.equal(calls,0);
   }
   limits={dayLimitBalance:20,weekLimitBalance:20};
   assert.deepEqual((await request(limitPath,limitBody)).body,{allowed:true});
+  const {assertNetlinkPrepaymentProof}=await import('../src/integrations/netlink/prepayment-proof.js');
+  const proofScope={companyId:'company',storeId:'store'};
+  const proofContext={checkoutId,requestIds:ids,actorId:'operator'};
+  await assertNetlinkPrepaymentProof(db,proofScope,proofContext);
+  await assert.rejects(assertNetlinkPrepaymentProof(db,proofScope,{...proofContext,requestIds:[ids[0]]}),{code:'NETLINK_PREPAYMENT_PROOF_REQUIRED'});
+  limits={dayLimitBalance:19,weekLimitBalance:100};
+  assert.equal((await request(limitPath,limitBody)).body.code,'NETLINK_LIMIT_INSUFFICIENT');
+  await assert.rejects(assertNetlinkPrepaymentProof(db,proofScope,proofContext),{code:'NETLINK_PREPAYMENT_PROOF_REQUIRED'});
+  assert.equal((await request(cashPath,cashBody)).body.code,'NETLINK_PREPAYMENT_PROOF_REQUIRED');
+  assert.deepEqual(await financialSnapshot(),pristine);
+  limits={dayLimitBalance:20,weekLimitBalance:20};
+  assert.equal((await request(limitPath,limitBody)).body.allowed,true);
   const snapshot=cards.flatMap(c=>c.items.map(i=>({productId:i.id,overrideReason:i.overrideReason}))).concat([{productId:'goods',quantity:2}]);
   assert.equal((await request(`/issuance-intents/${ids[0]}/issue`,{storeId:'store'})).status,409);assert.equal(calls,0);
   assert.equal((await request(`/issuance-checkouts/${checkoutId}/cash-received`,{storeId:'store',received:true,amount:27,requestIds:ids})).status,200);
+  await db.$executeRaw`DELETE FROM "StoreOperatorAudit" WHERE "eventType"='NETLINK_PREPAYMENT_LIMIT_CHECK'`;
+  assert.equal((await request(cashPath,cashBody)).status,200); // already recorded cash is never collected or checked again
   await db.$executeRaw`INSERT INTO "Sale"("id","companyId","storeId","clientTransactionId","status","fiscalStatus","total") VALUES('paid-sale','company','store',${checkoutId},'COMPLETED','ISSUED',27)`;
   await db.$executeRaw`INSERT INTO "SaleLine" VALUES('v','paid-sale','value',2,10,0,20),('f','paid-sale','fee',2,.5,0,1),('g','paid-sale','goods',2,3,0,6)`;
   await db.$executeRaw`INSERT INTO "Payment" VALUES('paid-sale','CASH',27)`;
@@ -93,7 +126,8 @@ test('native paid issuance SQL/HTTP: mixed basket, encryption, receipt gate, onc
   // Existing paid UNKNOWN: provider-confirmed recovery uses the same sale and receipt.
   const recoveredId=randomUUID(),recoveredCheckout=randomUUID();
   const selected=await request('/issuance-intents',{storeId:'store',requestId:recoveredId,checkoutId:recoveredCheckout,productId:'card10'});assert.equal(selected.status,201);
-  await request(`/issuance-checkouts/${recoveredCheckout}/cash-received`,{storeId:'store',received:true,amount:10.5,requestIds:[recoveredId]});
+  assert.equal((await request(`/issuance-checkouts/${recoveredCheckout}/check-limits`,{storeId:'store',requestIds:[recoveredId]})).body.allowed,true);
+   await request(`/issuance-checkouts/${recoveredCheckout}/cash-received`,{storeId:'store',received:true,amount:10.5,requestIds:[recoveredId]});
   await db.$executeRaw`INSERT INTO "Sale"("id","companyId","storeId","clientTransactionId","status","fiscalStatus","total") VALUES('recover-sale','company','store',${recoveredCheckout},'COMPLETED','ISSUED',10.5)`;
   await db.$executeRaw`INSERT INTO "SaleLine" VALUES('rv','recover-sale','value',1,10,0,10),('rf','recover-sale','fee',1,.5,0,.5)`;
   await db.$executeRaw`INSERT INTO "Payment" VALUES('recover-sale','CASH',10.5)`;
@@ -152,6 +186,7 @@ test('native paid issuance SQL/HTTP: mixed basket, encryption, receipt gate, onc
    process.env.NETLINK_ENABLE_EXECUTE='true';
    const uncertainId=randomUUID(),uncertainCheckout=randomUUID();
    const picked=await request('/issuance-intents',{storeId:'store',requestId:uncertainId,checkoutId:uncertainCheckout,productId:'card10'});
+   assert.equal((await request(`/issuance-checkouts/${uncertainCheckout}/check-limits`,{storeId:'store',requestIds:[uncertainId]})).body.allowed,true);
    await request(`/issuance-checkouts/${uncertainCheckout}/cash-received`,{storeId:'store',received:true,amount:10.5,requestIds:[uncertainId]});
    await db.$executeRaw`INSERT INTO "Sale"("id","companyId","storeId","clientTransactionId","status","fiscalStatus","total") VALUES('uncertain-sale','company','store',${uncertainCheckout},'COMPLETED','ISSUED',10.5)`;
    await db.$executeRaw`INSERT INTO "SaleLine" VALUES('uv','uncertain-sale','value',1,10,0,10),('uf','uncertain-sale','fee',1,.5,0,.5)`;
@@ -183,6 +218,7 @@ test('native paid issuance SQL/HTTP: mixed basket, encryption, receipt gate, onc
    process.env.NETLINK_ENABLE_EXECUTE='true';
    const archiveId=randomUUID(),archiveCheckout=randomUUID();
    const archiveIntent=await request('/issuance-intents',{storeId:'store',requestId:archiveId,checkoutId:archiveCheckout,productId:'card10'});
+   assert.equal((await request(`/issuance-checkouts/${archiveCheckout}/check-limits`,{storeId:'store',requestIds:[archiveId]})).body.allowed,true);
    await request(`/issuance-checkouts/${archiveCheckout}/cash-received`,{storeId:'store',received:true,amount:10.5,requestIds:[archiveId]});
    await db.$executeRaw`INSERT INTO "Sale"("id","companyId","storeId","clientTransactionId","status","fiscalStatus","total") VALUES('archive-sale','company','store',${archiveCheckout},'COMPLETED','ISSUED',10.5)`;
    await db.$executeRaw`INSERT INTO "SaleLine" VALUES('av','archive-sale','value',1,10,0,10),('af','archive-sale','fee',1,.5,0,.5)`;
@@ -211,6 +247,6 @@ test('native paid issuance SQL/HTTP: mixed basket, encryption, receipt gate, onc
   }finally{oldRecovery===undefined?delete process.env.NETLINK_ENABLE_PAID_RECOVERY:process.env.NETLINK_ENABLE_PAID_RECOVERY=oldRecovery}
  }finally{
   if(server)await new Promise(resolve=>server.close(resolve));await db.$disconnect();await admin.$executeRawUnsafe(`DROP SCHEMA IF EXISTS "${schema}" CASCADE`);await admin.$disconnect();
-  oldKey===undefined?delete process.env.INTEGRATION_CREDENTIALS_KEY:process.env.INTEGRATION_CREDENTIALS_KEY=oldKey;oldEnabled===undefined?delete process.env.NETLINK_ENABLE_EXECUTE:process.env.NETLINK_ENABLE_EXECUTE=oldEnabled;
+  oldKey===undefined?delete process.env.INTEGRATION_CREDENTIALS_KEY:process.env.INTEGRATION_CREDENTIALS_KEY=oldKey;oldEnabled===undefined?delete process.env.NETLINK_ENABLE_EXECUTE:process.env.NETLINK_ENABLE_EXECUTE=oldEnabled;oldProof===undefined?delete process.env.NETLINK_REQUIRE_PREPAYMENT_PROOF:process.env.NETLINK_REQUIRE_PREPAYMENT_PROOF=oldProof;
  }
 });

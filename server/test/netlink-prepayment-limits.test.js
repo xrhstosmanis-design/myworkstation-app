@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {assertNetlinkPrepaymentLimits} from '../src/integrations/netlink/prepayment-limits.js';
+import {assertNetlinkPrepaymentLimits,readNetlinkLimits} from '../src/integrations/netlink/prepayment-limits.js';
 
 const provider=(dayLimitBalance,weekLimitBalance)=>({
  limits:async()=>({data:{dayLimitBalance,weekLimitBalance}})
@@ -37,4 +37,14 @@ test('accepts unambiguous comma decimals and rejects ambiguous grouping',async()
 
 test('does not round sub-cent available credit up to the purchase amount',async()=>{
  await assert.rejects(check('25.999',100),{code:'NETLINK_LIMIT_INSUFFICIENT'});
+});
+
+
+test('safe balance projection preserves conservative cents and excludes provider fields',async()=>{
+ let calls=0;
+ const result=await readNetlinkLimits({limits:async()=>{calls++;return {data:{dayLimitBalance:'26.129',weekLimitBalance:'-1,50',other:'PRIVATE'},token:'SECRET'}},execute:async()=>assert.fail('read must never issue')});
+ assert.equal(calls,1);
+ assert.deepEqual(result,{dayLimitBalanceCents:2612,weekLimitBalanceCents:-150});
+ assert.doesNotMatch(JSON.stringify(result),/PRIVATE|SECRET/);
+ await assert.rejects(readNetlinkLimits(provider('1,000',100)),{code:'NETLINK_LIMITS_UNAVAILABLE'});
 });
