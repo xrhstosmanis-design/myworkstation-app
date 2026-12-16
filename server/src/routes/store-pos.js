@@ -150,6 +150,30 @@ async function applyAudienceDiscounts(req,store,items,audience){if(!["DOCTOR","N
 async function resolveCustomer(req,customerId){if(!customerId)return null;const rows=await prisma.$queryRaw`SELECT "id","name","taxId","phone","email","discountPercent","creditLimit","balance","points","memberCard",COALESCE(to_jsonb("Customer")->>'discountAudience','CUSTOMER') AS "discountAudience" FROM "Customer" WHERE "id"=${customerId} AND "companyId"=${req.user.companyId} AND "active"=true LIMIT 1`;const customer=rows[0];if(!customer){const error=new Error("Ο πελάτης δεν βρέθηκε ή δεν είναι ενεργός στην εταιρεία.");error.status=400;throw error}return {...customer,discountPercent:money(customer.discountPercent),creditLimit:money(customer.creditLimit),balance:money(customer.balance),points:money(customer.points),hasMemberCard:Boolean(String(customer.memberCard||"").trim())}}
 async function promotionSettings(companyId){try{const rows=await prisma.$queryRaw`SELECT "settings" FROM "ManagementParameters" WHERE "companyId"=${companyId} LIMIT 1`;return {leafletOnlyWithCustomerCard:Boolean(rows[0]?.settings?.backoffice?.leafletOnlyWithCustomerCard)}}catch{return {leafletOnlyWithCustomerCard:false}}}
 
+router.get("/stores/:storeId/lab-camera-alerts", async (req, res, next) => {
+  try {
+    const {storeId} = req.params;
+    if (storeId !== "cmtpopbgo000trhb5ng9ytiru" || process.env.MWS_LAB_CAMERA_ZONE_EVENTS !== "1") {
+      return res.json({enabled:false,alerts:[]});
+    }
+    if (req.user?.tokenType !== "STORE_OPERATOR") return res.status(403).json({error:"Απαιτείται σύνδεση στο POS."});
+    assertStore(req,storeId);
+    const store = await storeFor(req,storeId);
+    const terminalPos = await requestTerminal(req);
+    if (!/^(LAB[ _-]+)?POS[ _-]*0?1$/i.test(terminalPos)) return res.json({enabled:false,alerts:[]});
+    const alerts = await prisma.$queryRaw`
+      SELECT "sourceId" AS "id","eventAt","details"->>'label' AS "label"
+      FROM "VideoOperationalEvent"
+      WHERE "companyId"=${store.companyId} AND "storeId"=${storeId}
+        AND "terminalPos"='LAB-POS-01' AND "sourceType"='CameraZoneEvent'
+        AND "eventAt" BETWEEN NOW()-INTERVAL '12 seconds' AND NOW()
+      ORDER BY "eventAt" DESC LIMIT 10`;
+    res.set("Cache-Control","no-store").json({enabled:true,alerts});
+  } catch (error) {
+    next(error);
+  }
+});
+
 router.get("/stores/:storeId",async(req,res,next)=>{try{assertStore(req,req.params.storeId);const store=await storeFor(req,req.params.storeId);const [layoutRows,tableServiceEnabled,onlineConfigs,capDriverV1State]=await Promise.all([prisma.$queryRawUnsafe(`SELECT "layoutJson","version","publishedAt" FROM "StorePosLayout" WHERE "storeId"=$1 LIMIT 1`,store.id).catch(()=>[]),hasTableService(req.user.companyId,store.id),prisma.$queryRaw`SELECT "enabled","deliveryEnabled" FROM "OnlineOrderingConfig" WHERE "storeId"=${store.id} LIMIT 1`.catch(()=>[]),capDriverV1WriterState(req.user.companyId,store.id,await requestTerminal(req))]);const products=await prisma.$queryRaw`SELECT p."id",p."sku",p."name",CASE WHEN sp."vatDepartmentIdOverride" IS NULL THEN p."vatRate" ELSE vd."vatRate" END AS "vatRate",COALESCE(sp."salePrice",p."salePrice") AS "salePrice",COALESCE((SELECT bs."bakedQuantity" FROM "StoreBakedBalance" bs WHERE bs."companyId"=p."companyId" AND bs."storeId"=sp."storeId" AND bs."productId"=p."id" AND bs."enabled"=TRUE),sp."currentStock",0) AS "currentStock",c."name" AS "categoryName",COALESCE((SELECT json_agg(json_build_object('barcode',pb."barcode",'salePrice',pb."salePrice") ORDER BY pb."barcode") FROM "ProductBarcode" pb WHERE pb."productId"=p."id"),'[]') AS "barcodeOptions" FROM "StoreProduct" sp JOIN "Product" p ON p."id"=sp."productId" AND p."companyId"=${req.user.companyId} LEFT JOIN "ProductCategory" c ON c."id"=COALESCE(sp."categoryIdOverride",p."categoryId") LEFT JOIN "ManagementVatDepartment" vd ON vd."id"=sp."vatDepartmentIdOverride" AND vd."companyId"=p."companyId" WHERE sp."storeId"=${store.id} AND sp."active"=true AND p."active"=true ORDER BY c."name" NULLS LAST,p."name"`;res.json({store,lifecycle:await readLifecycleGeneration(prisma,{companyId:req.user.companyId,storeId:store.id}),tableServiceEnabled,deliveryEnabled:Boolean(onlineConfigs[0]?.enabled&&onlineConfigs[0]?.deliveryEnabled),rbsCapDriverV1Active:capDriverV1State.online,rbsCapDriverV1Configured:capDriverV1State.configured,rbsCapDriverV1LastSeenAt:capDriverV1State.lastSeenAt,layout:layoutRows[0]?.layoutJson||null,layoutVersion:Number(layoutRows[0]?.version||0),publishedAt:layoutRows[0]?.publishedAt||null,products:(await packageCatalog(prisma,{companyId:req.user.companyId,storeId:store.id},products)).map(row=>({...row,barcodes:(row.barcodeOptions||[]).map(code=>code.barcode),barcodeOptions:(row.barcodeOptions||[]).map(code=>({...code,salePrice:code.salePrice==null?null:money(code.salePrice)})),salePrice:money(row.salePrice),currentStock:money(row.currentStock),vatRate:money(row.vatRate)}))})}catch(error){next(error)}});
 router.get("/stores/:storeId/payment-terminals",async(req,res,next)=>{try{
   assertStore(req,req.params.storeId);const store=await storeFor(req,req.params.storeId),terminalPos=await requestTerminal(req);
