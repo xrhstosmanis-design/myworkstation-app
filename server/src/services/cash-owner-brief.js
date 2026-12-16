@@ -51,7 +51,7 @@ function notebookChecks(sections,rows){
       if(!(key in values)&&key==='eftposTotal')continue;
       const paper=values[key],pos=row.f[key];
       if(!integer(paper)||!integer(pos))unknown.push(label);
-      else if(paper!==pos)parts.push(label+' '+money(paper)+' στο χαρτί, '+money(pos)+' στο σύστημα ('+signed(paper-pos)+')');
+      else if(paper!==pos)parts.push(label+' · η αυτόματη ανάγνωση έδειξε '+money(paper)+', το σύστημα '+money(pos)+' ('+signed(paper-pos)+'). Έλεγξε τη φωτογραφία');
     }
     if(!parts.length&&!unknown.length)parts.push('Άνοιγμα, κλείσιμο, έξοδα και POS συμφωνούν');
     if(unknown.length)parts.push('Έλεγχος πεδίων · '+unknown.join(', '));
@@ -98,13 +98,13 @@ export function ownerBrief(report,evidence,content){
     else if(d<0)lines.push(name+' · Έλλειμμα '+signed(d));
     if(integer(f.nextOpening)&&integer(f.actualOperational)&&f.nextOpening!==f.actualOperational)
       checks.push(name+' · Διαφορά παράδοσης '+signed(f.nextOpening-f.actualOperational));
-    if(r.cardCents!==0||r.automaticAudit?.irisCents)cards.push(name+' · '+(r.automaticAudit?.irisCents?'Χρειάζεται διαχωρισμός IRIS':!integer(r.cardCents)?'Ελλιπή στοιχεία EFTPOS':'Διαφορά POS–EFTPOS '+signed(r.cardCents)));
-    if(!shift.comparisons.some(c=>c.kind==='EFTPOS'&&c.status==='MATCHED'))missingCards.push(name);
+    if(r.cardCents!==0||r.automaticAudit?.irisCents||!integer(f.eftposTotal))cards.push(name+' · '+(r.automaticAudit?.irisCents?'Χρειάζεται διαχωρισμός IRIS':!integer(r.cardCents)||!integer(f.eftposTotal)?'Ελλιπή στοιχεία EFTPOS':'Διαφορά POS–EFTPOS '+signed(r.cardCents)));
+    if((f.cardSales||f.eftposTotal)&&!shift.comparisons.some(c=>c.kind==='EFTPOS'&&c.status==='MATCHED'))missingCards.push(name);
     for(const p of r.expenseAllocations??[])if(p.documents?.some(doc=>doc.documentType==='CREDIT_NOTE'))checks.push(name+' · '+p.documents.map(doc=>(doc.documentType==='CREDIT_NOTE'?'Πιστωτικό ':'Παραστατικό ')+clean(doc.documentNumber)+' '+money(doc.amountCents)).join(', ')+' · Πληρωμή '+money(p.amountCents));
     if(f.paySafe.length)provider.push(name+' · PaySafe Cash '+f.paySafe.map(p=>money(p.amount)).join(' + ')+' · Διασταύρωση με την αναλυτική ημέρας Netlink.');
     if(shift.netlink?.completedCount)provider.push(name+' · Καταγεγραμμένες κινήσεις Netlink '+shift.netlink.completedCount+' · '+money(shift.netlink.amountCents));
     if(shift.netlink?.reviewCount)provider.push(name+' · Netlink προς έλεγχο '+shift.netlink.reviewCount);
-    for(const c of shift.comparisons)if(c.status!=='MATCHED')checks.push(name+' · '+(c.kind==='PREPAID'?'Netlink':'EFTPOS')+' στο χαρτί '+money(c.amountCents)+' · σύστημα '+money(c.recordedAmountCents));
+    for(const c of shift.comparisons)if(c.status!=='MATCHED')checks.push(name+' · '+(c.kind==='PREPAID'?'Netlink':'EFTPOS')+' στην ανάγνωση '+money(c.amountCents)+' · σύστημα '+money(c.recordedAmountCents));
     if(integer(f.openingSafe)&&integer(f.closingSafe)&&f.openingSafe!==f.closingSafe)checks.push(name+' · Χρηματοκιβώτιο από '+money(f.openingSafe)+' σε '+money(f.closingSafe));
     for(const item of r.expenseFindings??[]){
       if(f.paySafe.some(p=>p.id===item.transactionId))continue;
@@ -124,8 +124,8 @@ export function ownerBrief(report,evidence,content){
   lines.push('','Χειρόγραφο και σύστημα',...notebookChecks(evidence.notebookSections,rows));
   if(evidence.notebookSectionsOmitted)lines.push('Επιπλέον ενότητες στο BackOffice · '+evidence.notebookSectionsOmitted);
   lines.push('','Κάρτες και EFTPOS','Κινήσεις πώλησης με κάρτα · '+totals('cardCount'));
-  if(rows.every(x=>x.r.cardCents===0&&!x.r.automaticAudit?.irisCents))lines.push('POS και δηλωμένα EFTPOS συμφωνούν · '+money(totals('cardSales')));
-  if(missingCards.length)cards.push('Έλεγχος χωριστών αποδεικτικών EFTPOS · '+missingCards.join(', '));
+  if(rows.every(x=>x.r.cardCents===0&&integer(x.f.eftposTotal)&&x.f.cardSales===x.f.eftposTotal&&!x.r.automaticAudit?.irisCents))lines.push('POS και δηλωμένα EFTPOS συμφωνούν · '+money(totals('cardSales')));
+  if(missingCards.length)cards.push('Έλεγχος χωριστών αποδεικτικών EFTPOS · '+(missingCards.length===rows.length?'για κάθε χειριστή':missingCards.join(', ')));
   lines.push(...cards);
   if(provider.length)lines.push('','Netlink και PaySafe Cash',...provider);
   if(checks.length||events.length)lines.push('','Άλλες κινήσεις και έλεγχοι',...[...checks,...events].slice(0,12));
@@ -153,7 +153,7 @@ export function briefHtml(text){
   if(typeof text!=='string'||!text.startsWith(title+'\n')||text.length>50000)return null;
   const lines=text.split('\n');
   if(!lines[2]||!lines.includes(headings.join('\t')))return null;
-  let html='<html lang="el"><head><meta name="viewport" content="width=device-width, initial-scale=1"><style>@media(max-width:600px){.shifts,.stats{table-layout:fixed}.shifts td,.shifts th,.stats td,.stats th{font-size:11px!important;padding:6px 1px!important;overflow-wrap:anywhere}.shifts td:first-child,.shifts th:first-child{width:21%}.brief{padding:5px!important}}</style></head><body style="margin:0"><div class="brief" style="max-width:780px;padding:18px;margin:auto;font:15px/1.45 Arial,sans-serif;color:#142e44"><div style="background:#142e44;color:white;padding:13px;font-size:13px;font-weight:bold">'+title+'</div><h1 style="font-size:23px;margin:12px 0 0">'+escapeHtml(lines[1])+'</h1><div style="margin-bottom:16px">'+escapeHtml(lines[2])+'</div>';
+  let html='<!doctype html><html lang="el"><head><meta name="viewport" content="width=device-width, initial-scale=1"><style>@media(max-width:600px){.shifts,.stats{table-layout:fixed}.shifts td,.shifts th,.stats td,.stats th{font-size:11px!important;padding:6px 1px!important;overflow-wrap:anywhere}.shifts td:first-child,.shifts th:first-child{width:21%}.brief{padding:5px!important}}</style></head><body style="margin:0"><div class="brief" style="max-width:780px;padding:18px;margin:auto;font:15px/1.45 Arial,sans-serif;color:#142e44"><div style="background:#142e44;color:white;padding:13px;font-size:13px;font-weight:bold">'+title+'</div><h1 style="font-size:23px;margin:12px 0 0">'+escapeHtml(lines[1])+'</h1><div style="margin-bottom:16px">'+escapeHtml(lines[2])+'</div>';
   for(let i=3;i<lines.length;i++){
     if(!lines[i])continue;
     if(lines[i].includes('\t')){

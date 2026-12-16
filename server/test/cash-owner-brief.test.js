@@ -15,7 +15,7 @@ function example(diff=140){
 }
 test('daily owner email shows ledger, handoff, notebook and PaySafe once',()=>{
   const text=example();
-  for(const s of ['22:00–05:49','72,00 €','Καθαρά πλεονάσματα','+1,40 €','Διαφορά 0,00 €','−0,30 €','50,00 € + 10,00 €','αναλυτική ημέρας Netlink','Disclosure'])assert.ok(text.includes(s),s);
+  for(const s of ['22:00–05:49','72,00 €','Καθαρά πλεονάσματα','+1,40 €','Διαφορά 0,00 €','η αυτόματη ανάγνωση έδειξε 99,70 €','−0,30 €','50,00 € + 10,00 €','αναλυτική ημέρας Netlink','Disclosure'])assert.ok(text.includes(s),s);
   assert.doesNotMatch(text,/επόμενη βάρδια|Χωρίς παραστατικό|ΑΝΑΛΥΤΙΚΟΣ ΕΛΕΓΧΟΣ/);
 });
 test('absolute threshold is strict and unknown never becomes surplus',()=>{

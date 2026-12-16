@@ -5,3 +5,4 @@
 
 Implementation · Central daily reviewed cash email. Render scoped, fingerprinted shift figures from existing snapshots with plain text and escaped inline HTML. No new queries, changes to recipients, accounting, review gates, delivery or policy. Frozen earlier payloads and non-daily reports retain their original presentation. PaySafe is a check against Netlink, not an automatic match. No external send. Rollback by reverting code only.
 Isolated synthetic node --test server/test/cash-owner-brief.test.js 3/3 PASS, node --check PASS. CI pending. LAB UI NOT TESTED.
+Preview reviewed in isolation. Label machine readings explicitly and require actual card totals before reporting agreement. No live inbox test.
