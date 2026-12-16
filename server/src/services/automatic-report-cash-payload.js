@@ -1,3 +1,4 @@
+import {ownerBrief} from './cash-owner-brief.js';
 import {dailyMailSummary,dailyMailDetail} from './cash-daily-mail-summary.js';
 import {validateSlowStockMonthly} from './slow-stock-monthly.js';
 import {validateNegativeMarginMonthly} from './negative-margin-monthly.js';
@@ -195,6 +196,8 @@ export function automaticReviewedMailText(content){
   const {report,dailyEvidence}=content.reviewedCash;
   check(!dailyEvidence||content.frequency==="DAILY","Daily evidence on a non-daily report.");
   const daily=content.frequency==='DAILY';
+  if(daily&&dailyEvidence?.shifts?.length&&dailyEvidence.shifts.every(s=>s.figures))
+    return ownerBrief(report,dailyEvidence,content);
   const detail=daily?dailyMailDetail(reconciliationText(report,{dailyMail:true})):report.text;
   return [...content.disclosures,...(daily?['',...dailyMailSummary(report)]:[]),...(content.dayReadiness?.[0]?.thirdShiftNotWorked?['3η βάρδια: Δεν πραγματοποιήθηκε.']:[]),'',detail,...(dailyEvidence?['',...dailyCashEvidenceText(dailyEvidence,report)]:[])].join('\n');
 }

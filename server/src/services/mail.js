@@ -1,3 +1,4 @@
+import {briefHtml} from './cash-owner-brief.js';
 import {supplierComparisonEmailLines} from "./supplier-comparison-email.js";
 import {monthlyTurnoverMailSections} from "./daily-turnover-report.js";
 import {summarizeDailyTurnover} from "./daily-turnover-summary.js";
@@ -82,7 +83,8 @@ export function createAutomaticReportSmtpTransport(options){
     if(!email(message.to)||!text(message.subject,1000)||typeof message.text!=="string"||!message.text.length||Buffer.byteLength(message.text,"utf8")>2*1024*1024)invalid();
     const transport=factory({host:config.host,port:config.port,secure:config.secure,auth:{user:config.user,pass:config.password},connectionTimeout:15000,greetingTimeout:15000,socketTimeout:20000});
     if(!transport||typeof transport.sendMail!=="function")invalid();
-    const result=await transport.sendMail({from:`MyWorkStation <${config.from}>`,to:message.to,envelope:{from:config.from,to:[message.to]},subject:message.subject,text:message.text});
+    const html=briefHtml(message.text);
+    const result=await transport.sendMail({...(html?{html}:{}),from:`MyWorkStation <${config.from}>`,to:message.to,envelope:{from:config.from,to:[message.to]},subject:message.subject,text:message.text});
     return receipt(result);
   }});
 }

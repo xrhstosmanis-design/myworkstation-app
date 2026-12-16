@@ -1,3 +1,4 @@
+import {shiftFigures} from './cash-owner-brief.js';
 import {z} from 'zod';
 import {notebookFieldLabels,notebookSectionLimit} from './cash-paper-shift-candidates.js';
 
@@ -53,6 +54,12 @@ export const dailyCashEvidenceSchema=z.object({
     comparisons,
     handwrittenCandidates:count.positive().optional(),
     omittedComparisons:count,
+    figures:z.object({
+      openingOperational:cents.nullable(),actualOperational:cents.nullable(),expenses:cents.nullable(),
+      cashSales:cents.nullable(),cardSales:cents.nullable(),eftposTotal:cents.nullable(),
+      saleTotal:cents.nullable(),cardCount:count,openingSafe:cents.nullable(),closingSafe:cents.nullable(),
+      nextOpening:cents.nullable(),paySafe:z.array(z.object({id:z.string().min(1).max(200),amount:cents}).strict()).max(30)
+    }).strict().optional(),
     netlink:z.object({completedCount:count,reviewCount:count,amountCents:cents.nullable()}).strict().nullable()
   }).strict()).min(1).max(200),
   notebookSections:z.array(notebookSectionSchema).min(1).max(notebookSectionLimit).optional(),
@@ -72,10 +79,10 @@ function addIssue(group,reason){
 }
 const counts=group=>Object.keys(issues).filter(key=>group.has(key)).map(reason=>({reason,count:group.get(reason)}));
 
-export function projectDailyCashEvidence(paper,netlink,sessionIds){
+export function projectDailyCashEvidence(paper,netlink,sessionIds,sessions,exactCents){
   const unassigned=new Map();
   const shifts=new Map(sessionIds.map(sessionId=>[sessionId,{
-    sessionId,unresolved:new Map(),comparisons:[],omittedComparisons:0,netlink:netlink.get(sessionId)??null
+    sessionId,...(sessions?.get(sessionId)?.automaticSnapshot?{figures:shiftFigures(sessions.get(sessionId),sessions,exactCents)}:{}),unresolved:new Map(),comparisons:[],omittedComparisons:0,netlink:netlink.get(sessionId)??null
   }]));
   for(const candidate of paper.shiftCandidates??[]){
     const shift=shifts.get(candidate.sessionId);
