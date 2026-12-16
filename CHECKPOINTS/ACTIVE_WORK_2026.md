@@ -1,3 +1,8 @@
+## 16/12/2026 15:43 Αθήνα · Νο 19 · efood/Pelican · OPEN
+
+Συνέχεια #4156 από την ίδια σελίδα efood, owner codex/efood-bearer-20261012, κλάδος lab/efood-pelican-baskets-20261216. Βάση 0998b0de9819c37bca9063e59de042ff94ac21ae. [Καταγραφή](/CHECKPOINTS/CHANGES/2026-12-16-efood-lab-baskets.md).
+Pelican 2/2 έτοιμες. Στο MyWorkStation δεν βρέθηκαν οι δύο παραγγελίες. Εγκατεστημένο LAB πολλαπλών ειδών NOT TESTED. Διατηρούμε το παλιό σενάριο ενός είδους, την απομόνωση LAB, τη μηδενική χρέωση και την εφάπαξ ακύρωση. Νέο πεδίο δοκιμής μόνο σε συνθετικά καλάθια. Καμία αλλαγή σε webhook ή παραγωγή.
+
 ## 15/12/2026 — Netlink independent ftext preparation LAB · partial PASS
 
 Actual ftext service on synthetic isolated native PostgreSQL: missing/denied proof 0 requests/0 dispatch; accepted proof exactly 1 prepared, 0 dispatched; existing replay same ID despite later denial, changed hash blocked. Combined native suite 2 PASS/0 FAIL/0 SKIP; log SHA256 727fc617803345e5eda8a66687c1d687e4b0d21f620392bfcfd454edce674a4d. Hosted full POS/RBS/ftext terminal acceptance NOT TESTED; no production action. [Checkpoint](CHANGES/2026-12-15-netlink-prepayment-proof-source.md).
