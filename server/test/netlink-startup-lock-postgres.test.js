@@ -874,3 +874,80 @@ for(const c of rewriteRlsCases)test('Netlink restored rewrite / row security: '+
   }
  }finally{await db.$disconnect();try{await admin.$executeRawUnsafe(`DROP SCHEMA IF EXISTS "${schema}" CASCADE`)}finally{await admin.$disconnect()}}
 });
+
+// Restored collation must preserve byte-exact ledger ownership.
+const collationCases=[
+ {name:'paid company equality crosses byte-distinct tenant',table:'paid',field:'companyId',bad:true},
+ {name:'paid store equality crosses byte-distinct tenant',table:'paid',field:'storeId',bad:true},
+ {name:'paid request equality collapses distinct reservation key',table:'paid',field:'requestId',bad:true},
+ {name:'paid status predicate accepts noncanonical token',table:'paid',field:'status',bad:true},
+ {name:'cancellation transaction equality conflates distinct owners',table:'cancel',field:'transactionId',bad:true},
+ {name:'cancellation company equality crosses byte-distinct tenant',table:'cancel',field:'companyId',bad:true},
+ {name:'deterministic ICU equality remains byte-exact',table:'paid',field:'companyId',deterministic:true},
+ {name:'unrelated nondeterministic collation does not block owner startup',table:'unrelated',field:'value'},
+ {name:'canonical owner collation control',table:'paid'},
+];
+for(const c of collationCases)test('Netlink owner collation: '+c.name,{skip:!isolated()},async()=>{
+ const {PrismaClient}=await import('@prisma/client');const admin=new PrismaClient();
+ const schema='owner_collation_'+randomUUID().replaceAll('-','');
+ const url=new URL(process.env.DATABASE_URL);url.searchParams.set('schema',schema);url.searchParams.set('connection_limit','1');
+ const db=new PrismaClient({datasourceUrl:url.href});
+ const script=fileURLToPath(new URL('../scripts/ensure-netlink-reports-compat.js',import.meta.url));
+ function startup(){const r=spawnSync(process.execPath,[script],{env:{...process.env,DATABASE_URL:url.href},encoding:'utf8',timeout:10000});assert.equal(r.error,undefined);return r}
+ async function snapshot(){
+  const relations=await db.$queryRawUnsafe(`SELECT c.relname,c.relkind::text kind, ARRAY(SELECT a.attname||':'||pg_catalog.format_type(a.atttypid,a.atttypmod)||':'||COALESCE(co.collname,'')||':'||COALESCE(co.collisdeterministic::text,'') FROM pg_catalog.pg_attribute a LEFT JOIN pg_catalog.pg_collation co ON co.oid=a.attcollation WHERE a.attrelid=c.oid AND a.attnum>0 AND NOT a.attisdropped ORDER BY a.attnum) columns FROM pg_catalog.pg_class c JOIN pg_catalog.pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname='${schema}' ORDER BY c.relname`);
+  const paid=await db.$queryRawUnsafe('SELECT row_to_json(t) row FROM "NetlinkTransaction" t ORDER BY t.id');
+  const cancel=await db.$queryRawUnsafe('SELECT row_to_json(t) row FROM "NetlinkCancellationRequest" t ORDER BY t.id');
+  return {relations,paid,cancel};
+ }
+ const targetName=c.table==='paid'?'NetlinkTransaction':c.table==='cancel'?'NetlinkCancellationRequest':'unrelated';
+ try{
+  await admin.$executeRawUnsafe(`CREATE SCHEMA "${schema}"`);
+  // PostgreSQL native equality. Use ICU secondary strength (case-insensitive
+  // language level) and choose deterministic byte tie-break explicitly.
+  await db.$executeRawUnsafe(`CREATE COLLATION owner_case (provider=icu,locale='und-u-ks-level2',deterministic=${!!c.deterministic})`);
+  const paidBase='"id" text PRIMARY KEY,"companyId" text NOT NULL,"storeId" text NOT NULL,"requestId" text NOT NULL,"status" text NOT NULL';
+  const cancelBase='"id" text PRIMARY KEY,"companyId" text NOT NULL,"storeId" text NOT NULL,"transactionId" text NOT NULL,"status" text NOT NULL DEFAULT \'PENDING_NETLINK\',"reason" text NOT NULL,"requestedById" text,"requestedByName" text,"netlinkReference" text,"netlinkResponse" text,"resolvedAt" timestamptz,"createdAt" timestamptz NOT NULL DEFAULT NOW(),"updatedAt" timestamptz NOT NULL DEFAULT NOW()';
+  await db.$executeRawUnsafe(`CREATE TABLE "NetlinkTransaction" (${paidBase})`);
+  await db.$executeRawUnsafe(`CREATE TABLE "NetlinkCancellationRequest" (${cancelBase})`);
+  await db.$executeRawUnsafe('CREATE TABLE unrelated(value text)');
+  if(c.field)await db.$executeRawUnsafe(`ALTER TABLE "${targetName}" ALTER COLUMN "${c.field}" TYPE text COLLATE owner_case`);
+  await db.$executeRawUnsafe('CREATE UNIQUE INDEX "NetlinkTransaction_store_request_uq" ON "NetlinkTransaction"("storeId","requestId")');
+  await db.$executeRawUnsafe('CREATE UNIQUE INDEX "NetlinkCancellationRequest_transaction_uq" ON "NetlinkCancellationRequest"("transactionId")');
+  await db.$executeRawUnsafe('CREATE INDEX "NetlinkCancellationRequest_company_created_idx" ON "NetlinkCancellationRequest"("companyId","createdAt" DESC)');
+  await db.$executeRawUnsafe("INSERT INTO \"NetlinkTransaction\" VALUES ('seed','Company','Store','Request','READY_FOR_PAYMENT')");
+  await db.$executeRawUnsafe("INSERT INTO \"NetlinkCancellationRequest\" (id,\"companyId\",\"storeId\",\"transactionId\",reason) VALUES ('cancel','Company','Store','Transaction','synthetic')");
+  await db.$executeRawUnsafe("INSERT INTO unrelated VALUES('Value')");
+  let observed;
+  if(c.table==='unrelated'){
+   const rows=await db.$queryRawUnsafe('SELECT value FROM unrelated WHERE value=\'value\'');assert.deepEqual(rows,[{value:'Value'}]);
+   observed=0; // For the owner, equality remains exact, verified below.
+   const ownerRows=await db.$queryRawUnsafe('SELECT id FROM "NetlinkTransaction" WHERE "companyId"=\'company\'');assert.deepEqual(ownerRows,[]);
+  }else if(c.table==='paid'&&c.field==='requestId'){
+   // Exact repository conflict target. A second case-distinct request with
+   // a different primary ID silently fails to reserve (affected=0).
+   const rollback=new Error('rollback synthetic');
+   await assert.rejects(db.$transaction(async tx=>{
+    const n=await tx.$executeRawUnsafe("INSERT INTO \"NetlinkTransaction\" VALUES ('second','Company','Store','request','READY_FOR_PAYMENT') ON CONFLICT (\"storeId\",\"requestId\") DO NOTHING");
+    observed=Number(n)===0?1:0;throw rollback;
+   }),e=>e===rollback);
+  }else if(c.table==='paid'&&c.field==='status'){
+   // Claim SELECT/UPDATE uses equality to the exact status token; prove the
+   // database can accept a case-distinct status predicate regardless of JS.
+   observed=(await db.$queryRawUnsafe('SELECT id FROM "NetlinkTransaction" WHERE status=\'ready_for_payment\'')).length;
+  }else{
+   const field=c.field||'companyId';const alternative=({storeId:'store',transactionId:'transaction',companyId:'company'})[field];
+   observed=(await db.$queryRawUnsafe(`SELECT id FROM "${targetName}" WHERE "${field}"='${alternative}'`)).length;
+  }
+  assert.equal(observed,c.bad?1:0,'native equality defect occurs only with nondeterministic owner collation');
+  const before=await snapshot(),result=startup(),after=await snapshot();
+  console.log(JSON.stringify({scenario:c.name,nativeHazard:observed===1,status:result.status,storageReady:/storage ready/.test(result.stdout),changed:JSON.stringify(before)!==JSON.stringify(after),providerSeq:after.relations.some(x=>x.relname==='NetlinkPaidProviderRequestSeq')}));
+  if(c.bad){
+   assert.notEqual(result.status,0);assert.doesNotMatch(result.stdout,/storage ready/);assert.match(result.stderr,/Netlink owner relation has a nondeterministic collation/);
+   assert.deepEqual(before,after,'must HOLD before DDL and leave catalog/owner data unchanged');
+  }else{
+   assert.equal(result.status,0,result.stderr);assert.deepEqual(after.paid.map(x=>({id:x.row.id,status:x.row.status,requestId:x.row.requestId})),before.paid.map(x=>({id:x.row.id,status:x.row.status,requestId:x.row.requestId})));assert.deepEqual(after.cancel,before.cancel);
+   assert.equal(startup().status,0);assert.deepEqual(await snapshot(),after);
+  }
+ }finally{await db.$disconnect();try{await admin.$executeRawUnsafe(`DROP SCHEMA IF EXISTS "${schema}" CASCADE`)}finally{await admin.$disconnect()}}
+});

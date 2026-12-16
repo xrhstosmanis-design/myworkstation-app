@@ -192,7 +192,13 @@ async function assertNoOwnerDmlHooks(db){
       SELECT 1 FROM pg_catalog.pg_class target
       WHERE target.oid IN (SELECT oid FROM owner)
         AND target.relrowsecurity
-    ) AS "conflictingRowSecurity"`;
+    ) AS "conflictingRowSecurity", EXISTS (
+      SELECT 1 FROM pg_catalog.pg_attribute a
+      JOIN pg_catalog.pg_collation co ON co.oid=a.attcollation
+      WHERE a.attrelid IN (SELECT oid FROM owner)
+        AND a.attnum>0 AND NOT a.attisdropped
+        AND NOT co.collisdeterministic
+    ) AS "conflictingOwnerCollation"`;
   // Ordinary-table inheritance is not partitioning: parent indexes do not
   // constrain child rows and recursive UPDATE can run an uninspected child
   // hook, including in another schema. These exact owner tables must be
@@ -206,6 +212,11 @@ async function assertNoOwnerDmlHooks(db){
   // connection sees them. Fail closed without disabling or changing policy.
   if(state?.conflictingRewrite!==false)throw new Error("[startup] Netlink owner relation has an enabled DML rewrite rule; DBA review required before startup");
   if(state?.conflictingRowSecurity!==false)throw new Error("[startup] Netlink owner relation enables row security; DBA review required before startup");
+  // The canonical owner migration has deterministic text equality. A restored
+  // nondeterministic collation can collapse byte-distinct company/store/request
+  // identifiers or status tokens, while the named indexes still look valid.
+  // Reject that equality contract before any owner DDL and after initialization.
+  if(state?.conflictingOwnerCollation!==false)throw new Error("[startup] Netlink owner relation has a nondeterministic collation; DBA review required before startup");
 }
 
 // Cancellation uniqueness is provider safety: IF NOT EXISTS accepts even a
