@@ -92,6 +92,63 @@ router.post("/heartbeat",async(req,res,next)=>{
   }catch(error){next(error)}
 });
 
+const labCameraZoneLabels = {
+  CAMERA_FRIDGE_PRESENCE: "Παρουσία στα ψυγεία",
+  CAMERA_SHELF_PICK: "Πιθανή αφαίρεση προϊόντος από ράφι",
+  CAMERA_COUNTER_DRAWER_OPEN: "Άνοιγμα συρταριού πάγκου",
+};
+
+router.post("/lab-zone-events", async (req, res, next) => {
+  try {
+    const {id: deviceId, companyId, storeId} = req.device;
+    const cameraKey = jumboCameraKey(storeId);
+    if (!cameraKey || process.env.MWS_LAB_CAMERA_ZONE_EVENTS !== "1") {
+      return res.status(404).json({error: "Η καταγραφή ζωνών κάμερας είναι διαθέσιμη μόνο στο LAB."});
+    }
+
+    const body = z.object({
+      detectionId: z.string().uuid(),
+      eventType: z.enum(["CAMERA_FRIDGE_PRESENCE", "CAMERA_SHELF_PICK", "CAMERA_COUNTER_DRAWER_OPEN"]),
+      detectedAt: z.string().datetime({offset: true}),
+    }).strict().parse(req.body || {});
+    const eventAt = new Date(body.detectedAt);
+    const ageMs = Date.now() - eventAt.getTime();
+    if (ageMs < -2000 || ageMs > 5000) {
+      return res.status(400).json({error: "Η ώρα του συμβάντος δεν είναι εντός του παραθύρου λήψης."});
+    }
+
+    const id = crypto.createHash("sha256").update(JSON.stringify([companyId, storeId, deviceId, body.detectionId])).digest("hex");
+    const details = JSON.stringify({cameraKey, label: labCameraZoneLabels[body.eventType]});
+    const inserted = await prisma.$queryRaw`
+      INSERT INTO "VideoOperationalEvent"
+        ("id","companyId","storeId","terminalPos","eventType","eventAt","nvrEventAt",
+         "clipStartAt","clipEndAt","sourceType","sourceId","details","expiresAt")
+      SELECT ${id},${companyId},${storeId},'LAB-POS-01',${body.eventType},${eventAt},${eventAt},
+             ${new Date(eventAt.getTime() - 10000)},${new Date(eventAt.getTime() + 20000)},
+             'CameraZoneEvent',${id},${details}::jsonb,
+             ${eventAt}::timestamptz + COALESCE((
+               SELECT "retentionDays" FROM "StoreVideoConnection"
+               WHERE "companyId"=${companyId} AND "storeId"=${storeId}
+             ),30) * INTERVAL '1 day'
+      WHERE EXISTS (
+        SELECT 1 FROM "ConnectorDevice"
+        WHERE "companyId"=${companyId} AND "storeId"=${storeId} AND "cloudDeviceId"=${deviceId}
+          AND "connectorType"=${JUMBO_CONNECTOR_TYPE}
+      )
+      ON CONFLICT ("id") DO NOTHING RETURNING "id"`;
+    if (inserted.length) return res.status(201).json({id});
+
+    const [existing] = await prisma.$queryRaw`
+      SELECT "id","eventType","eventAt" FROM "VideoOperationalEvent" WHERE "id"=${id}`;
+    if (existing?.eventType === body.eventType && new Date(existing.eventAt).getTime() === eventAt.getTime()) {
+      return res.json({id});
+    }
+    return res.status(409).json({error: "Το συμβάν δεν ταιριάζει με την καταχώριση του Connector."});
+  } catch (error) {
+    next(error);
+  }
+});
+
 router.post("/commands/:commandId/complete",async(req,res,next)=>{
   try{
     const body=z.object({result:z.record(z.unknown()).default({})}).parse(req.body||{});
