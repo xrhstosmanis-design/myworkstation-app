@@ -221,6 +221,10 @@ router.patch("/:orderId",async(req,res,next)=>{
         FOR UPDATE`;
       const found=rows[0];
       if(!found){const error=new Error("Δεν βρέθηκε η παραγγελία.");error.status=404;throw error}
+      // A restored order's valid Store FK is not sufficient to prove the same tenant.
+      const [scopedStore]=await tx.$queryRaw`SELECT "id" FROM "Store" WHERE "id"=${found.storeId} AND "companyId"=${companyId}`;
+      if(found.storeId!==scopes[0].storeId||!scopedStore)
+        throw Object.assign(new Error("Το κατάστημα της αγοράς δεν αντιστοιχεί στην εταιρεία. Επανέλεγξε την αγορά."),{status:409});
       if(found.status==="ARCHIVED")throw Object.assign(new Error("Το αρχειοθετημένο τιμολόγιο δεν μπορεί να οριστικοποιηθεί."),{status:409});
       if(found.status==="CANCELLED")throw Object.assign(new Error("Η ακυρωμένη αγορά παραμένει κλειδωμένη και δεν μπορεί να οριστικοποιηθεί ξανά."),{status:409});
       if(n(found.reopenVersion)>0){if(req.body?.expectedReopenVersion!==n(found.reopenVersion))throw Object.assign(new Error("Η αγορά έχει επαναφερθεί για διόρθωση. Ανανέωσε πριν την οριστικοποίηση."),{status:409});assertReopenedIdentity(found,req.body||{});}
@@ -229,6 +233,17 @@ router.patch("/:orderId",async(req,res,next)=>{
         if(found.status!=="FINAL"||!found.awaitingInvoice)throw Object.assign(new Error("Χρησιμοποίησε την ελεγχόμενη επαναφορά καταχωρισμένης αγοράς."),{status:409});
         await tx.$executeRaw`UPDATE "PurchaseOrder" SET "status"='NEW',"awaitingInvoice"=FALSE,"finalizedAt"=NULL,"updatedByName"=${actor},"updatedAt"=NOW() WHERE "id"=${found.id} AND "companyId"=${companyId}`;
         return {ok:true,status:"NEW"};
+      }
+      const postingRows=await tx.$queryRaw`SELECT * FROM "PurchaseOrderPosting" WHERE "orderId"=${found.id} FOR UPDATE`;
+      const existingPosting=postingRows[0]||null;
+      // A restored posting must still point to the backing document of this
+      // order and store before any status replay or document mutation.
+      if(existingPosting){
+        const [backing]=await tx.$queryRaw`SELECT "id" FROM "PurchaseDocument"
+          WHERE "id"=${existingPosting.purchaseDocumentId||null} AND "companyId"=${companyId} AND "storeId"=${found.storeId}
+            AND ("purchaseOrderId"=${found.id} OR ("purchaseOrderId" IS NULL AND "id"=${found.id})) FOR UPDATE`;
+        if(existingPosting.companyId!==companyId||!backing)
+          throw Object.assign(new Error("Η προηγούμενη καταχώριση δεν αντιστοιχεί στο παραστατικό της αγοράς. Επανέλεγξε τη σύνδεση."),{status:409});
       }
       if(found.status==="INVOICED")return {ok:true,idempotent:true,status:"INVOICED"};
       if(requestedStatus==="INVOICED"&&found.status!=="FINAL"){
@@ -239,8 +254,7 @@ router.patch("/:orderId",async(req,res,next)=>{
       // The approved document is necessarily visible to duplicateDetails.
       // A repeat FINAL for its own posting is idempotent, not a second invoice.
       if(requestedStatus==="FINAL"&&found.status==="FINAL"){
-        const ownPosting=await tx.$queryRaw`SELECT "purchaseDocumentId" FROM "PurchaseOrderPosting" WHERE "orderId"=${found.id} AND "companyId"=${companyId} LIMIT 1`;
-        if(ownPosting[0])return {ok:true,idempotent:true,status:"FINAL",purchaseDocumentId:ownPosting[0].purchaseDocumentId};
+        if(existingPosting)return {ok:true,idempotent:true,status:"FINAL",purchaseDocumentId:existingPosting.purchaseDocumentId};
       }
 
       if(found.status==="FINAL"&&req.body?.supplierId!=null&&req.body.supplierId!==found.supplierId){
@@ -270,8 +284,6 @@ router.patch("/:orderId",async(req,res,next)=>{
       }
 
       const fp=fingerprint(companyId,effectiveSupplierId,effectiveInvoiceNumber);
-      const postingRows=await tx.$queryRaw`SELECT * FROM "PurchaseOrderPosting" WHERE "orderId"=${found.id} LIMIT 1`;
-      const existingPosting=postingRows[0]||null;
 
       if(requestedStatus==="FINAL"&&found.status==="FINAL"&&existingPosting){
         return {ok:true,idempotent:true,status:"FINAL",purchaseDocumentId:existingPosting.purchaseDocumentId};
@@ -293,11 +305,14 @@ router.patch("/:orderId",async(req,res,next)=>{
         const commonSource=found.sourceDocumentId||found.id;
         await assertInvoiceStockAvailable(tx,{companyId,storeId:found.storeId,sourceDocumentId:commonSource,orderId:found.id,allowReopenedOrder:true});
         const lines=await tx.$queryRaw`
-          SELECT l.*,p."trackStock" FROM "PurchaseOrderLine" l LEFT JOIN "Product" p ON p."id"=l."productId" AND p."companyId"=${companyId}
+          SELECT l.*,p."trackStock",p."id" AS "scopedProductId" FROM "PurchaseOrderLine" l LEFT JOIN "Product" p ON p."id"=l."productId" AND p."companyId"=${companyId}
           WHERE l."orderId"=${found.id}
           ORDER BY l."createdAt",l."id"`;
         if(!lines.length){const error=new Error("Δεν μπορεί να οριστικοποιηθεί αγορά χωρίς είδη.");error.status=409;throw error}
 
+        // A restored/stale line must not associate this company's store or posting with another company's product.
+        if(lines.some(line=>line.productId&&!line.scopedProductId))
+          throw Object.assign(new Error("Η αντιστοίχιση προϊόντος δεν ανήκει στην εταιρεία της αγοράς. Επανέλεγξε τις γραμμές."),{status:409});
         const measuredLines=lines.filter(line=>line.printedMeasureUnit||line.stockMeasureUnit);
         if(measuredLines.length){
           const productIds=[...new Set(lines.map(line=>line.productId).filter(Boolean))];

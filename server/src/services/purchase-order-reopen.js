@@ -66,6 +66,21 @@ async function load(tx,actor,orderId,storeId,capability){
  const documentLines=await raw(tx,'SELECT * FROM "PurchaseDocumentLine" WHERE "purchaseDocumentId"=ANY($1::text[]) ORDER BY "id" FOR UPDATE',documentIds);
  if(lines.length>2500||documentLines.length>5000)throw fail("Το μεγάλο παραστατικό χρειάζεται χωριστό έλεγχο.");
  const movementSource=creditCancellation?"CREDIT_NOTE_APPROVAL":"PURCHASE_ORDER";
+ // Restored history may retain a reopen link even when its inverse movement or audit was damaged.
+ // Only verified, generation-scoped reversals may exclude originals from the next transition.
+ const brokenHistory=await raw(tx,`SELECT 1 FROM "StockMovement" m
+   JOIN "PurchaseOrderReopenMovement" r ON r."movementId"=m."id"
+   LEFT JOIN "PurchaseOrderReopenAudit" a ON a."id"=r."reopenId"
+   LEFT JOIN "StockMovement" x ON x."id"=r."reversalMovementId"
+   WHERE m."storeId"=$2 AND m."sourceId"=$3 AND m."sourceType"=$4
+    AND (r."companyId" IS DISTINCT FROM $1 OR r."orderId" IS DISTINCT FROM $5
+     OR a."companyId" IS DISTINCT FROM $1 OR a."storeId" IS DISTINCT FROM $2 OR a."orderId" IS DISTINCT FROM $5
+     OR a."orderVersion" IS NULL OR a."orderVersion"<1 OR a."orderVersion">$6
+     OR x."storeId" IS DISTINCT FROM m."storeId" OR x."productId" IS DISTINCT FROM m."productId"
+     OR x."movementType" IS DISTINCT FROM 'PURCHASE_REOPEN' OR x."sourceType" IS DISTINCT FROM 'PURCHASE_ORDER_REOPEN'
+     OR x."sourceId" IS DISTINCT FROM a."id" OR m."quantity" IS NULL OR x."quantity" IS DISTINCT FROM -m."quantity")
+   LIMIT 1`,companyId,storeId,postedDocumentId,movementSource,orderId,n(order.reopenVersion));
+ if(brokenHistory.length)throw fail("Το ιστορικό προηγούμενης επαναφοράς δεν συμφωνεί με τις αντίστροφες κινήσεις. Δεν έγινε επαναφορά.");
  const movements=await raw(tx,`SELECT m.* FROM "StockMovement" m WHERE $1::text IS NOT NULL AND m."storeId"=$2 AND m."sourceType"=$4 AND m."sourceId"=$3 AND NOT EXISTS (SELECT 1 FROM "PurchaseOrderReopenMovement" r WHERE r."movementId"=m."id") ORDER BY m."id" FOR UPDATE OF m`,companyId,storeId,postedDocumentId,movementSource);
  if(movements.length>10000||movements.some(m=>!Number.isFinite(n(m.quantity))||(creditCancellation?m.movementType!=="SUPPLIER_RETURN"||n(m.quantity)>=0:!["PURCHASE","PURCHASE_PACK_CORRECTION"].includes(m.movementType)||n(m.quantity)<0)))throw fail("Δεν επιβεβαιώθηκαν οι αρχικές κινήσεις και οι μετατροπές συσκευασίας. Δεν έγινε επαναφορά.");
  const expectedBase=new Map(),postedBase=new Map();
@@ -171,6 +186,36 @@ export async function correctCountedPurchaseCosts(db,actor,orderId,input){
  },{timeout:20000});
 }
 
+// Idempotency is valid only while the recorded inverse ledger is complete.
+ // A partially restored audit result must not report a successful replay.
+async function assertReopenReplayLedger(tx,actor,storeId,orderId,prior,current,target){
+ const reject=()=>{throw fail("Το ιστορικό επαναφοράς δεν συμφωνεί με τις αντίστροφες κινήσεις. Χρειάζεται έλεγχος πριν την επανάληψη.")};
+ const result=prior.result,expected=prior.snapshot?.movements;
+ if(!result||result.auditId!==prior.id||result.storeId!==storeId||result.orderId!==orderId
+   ||result.status!==target||!Number.isInteger(prior.orderVersion)||prior.orderVersion<1
+   ||prior.orderVersion!==n(current.reopenVersion)||prior.orderVersion!==result.reopenVersion
+   ||!Array.isArray(expected)||expected.length>10000)reject();
+ const expectedById=new Map(expected.map(m=>[m?.id,m]));
+ if(expectedById.size!==expected.length||expected.some(m=>!m?.id||m.storeId!==storeId))reject();
+ const links=await raw(tx,`SELECT r."movementId",r."companyId",r."orderId",
+   m."id" AS "originalId",m."storeId",m."productId",m."movementType",m."quantity",m."sourceType",m."sourceId",
+   (x."storeId" IS NOT DISTINCT FROM m."storeId" AND x."productId" IS NOT DISTINCT FROM m."productId"
+   AND x."movementType" IS NOT DISTINCT FROM 'PURCHASE_REOPEN' AND x."sourceType" IS NOT DISTINCT FROM 'PURCHASE_ORDER_REOPEN'
+   AND x."sourceId" IS NOT DISTINCT FROM r."reopenId" AND m."quantity" IS NOT NULL AND x."quantity" IS NOT DISTINCT FROM -m."quantity") AS "inverseMatches"
+  FROM "PurchaseOrderReopenMovement" r
+  LEFT JOIN "StockMovement" m ON m."id"=r."movementId"
+  LEFT JOIN "StockMovement" x ON x."id"=r."reversalMovementId"
+  WHERE r."reopenId"=$1 ORDER BY r."movementId" LIMIT 10001`,prior.id);
+ if(links.length!==expectedById.size)reject();
+ for(const link of links){
+  const m=expectedById.get(link.movementId);
+  if(!m||link.companyId!==actor.companyId||link.orderId!==orderId||link.originalId!==m.id
+    ||link.storeId!==storeId||link.productId!==m.productId||link.movementType!==m.movementType
+    ||link.sourceType!==m.sourceType||link.sourceId!==m.sourceId||m.quantity==null
+    ||String(link.quantity)!==String(m.quantity)||!link.inverseMatches)reject();
+ }
+}
+
 export const cancelSchema=reopenSchema;
 export const reopenPurchaseOrder=(db,actor,orderId,input)=>transitionPurchaseOrder(db,actor,orderId,input,"NEW");
 // Owner/authorized-manager void of a posted purchase: same audited inverse-stock transaction as reopen, but the order ends CANCELLED (terminal, not editable).
@@ -182,8 +227,8 @@ async function transitionPurchaseOrder(db,actor,orderId,input,target){
  return db.$transaction(async tx=>{
   await authorizeTransition(tx,actor,body.storeId,capability);
   await lockInvoiceStore(tx,actor.companyId,body.storeId);
-  const [prior]=await raw(tx,'SELECT "result" FROM "PurchaseOrderReopenAudit" WHERE "companyId"=$1 AND "storeId"=$2 AND "orderId"=$3 AND "previewVersion"=$4',actor.companyId,body.storeId,orderId,body.version);
-  if(prior){const [current]=await raw(tx,'SELECT "status","reopenVersion" FROM "PurchaseOrder" WHERE "id"=$1 AND "companyId"=$2 AND "storeId"=$3',orderId,actor.companyId,body.storeId);if(current?.status!==target||prior.result?.status!==target||n(current.reopenVersion)!==n(prior.result.reopenVersion))throw fail("Αυτή η επαναφορά έχει ήδη ολοκληρωθεί και η παραγγελία άλλαξε ξανά. Ανανέωσε την προβολή.");return {...prior.result,idempotent:true}}
+  const [prior]=await raw(tx,'SELECT "id","orderVersion","snapshot","result" FROM "PurchaseOrderReopenAudit" WHERE "companyId"=$1 AND "storeId"=$2 AND "orderId"=$3 AND "previewVersion"=$4',actor.companyId,body.storeId,orderId,body.version);
+  if(prior){const [current]=await raw(tx,'SELECT "status","reopenVersion" FROM "PurchaseOrder" WHERE "id"=$1 AND "companyId"=$2 AND "storeId"=$3',orderId,actor.companyId,body.storeId);if(current?.status!==target||prior.result?.status!==target||n(current.reopenVersion)!==n(prior.result.reopenVersion))throw fail("Αυτή η επαναφορά έχει ήδη ολοκληρωθεί και η παραγγελία άλλαξε ξανά. Ανανέωσε την προβολή.");await assertReopenReplayLedger(tx,actor,body.storeId,orderId,prior,current,target);return {...prior.result,idempotent:true}}
   const data=await load(tx,actor,orderId,body.storeId,capability);
   if(data.version!==body.version)throw fail("Η παραγγελία ή το απόθεμα άλλαξε μετά την προεπισκόπηση. Άνοιξε νέα προεπισκόπηση.");
   if(data.countedProducts.length)throw fail("Η αγορά περιέχει είδη που καλύπτονται από μεταγενέστερη απογραφή. Η επαναφορά θα άλλαζε καταμετρημένες ποσότητες.");
