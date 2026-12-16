@@ -96,7 +96,35 @@ async function assertDatabaseIdentity(tx, readOnly) {
   requireSafe(rows.length === 1 && row?.database === TARGET.databaseName && row.role === TARGET.databaseUser &&
     row.schema === TARGET.schema && row.readonly === (readOnly ? "on" : "off"), "LAB_DATABASE_IDENTITY_MISMATCH");
 }
+// A restored view, foreign relation, partition/inheritance or RLS-enabled
+// scope table is not the canonical durable identity table even if its projected
+// rows appear identical. Check the catalog before issuing any business SELECT.
+const SCOPE_RELATIONS = Object.freeze(["Company","Store","User","Employee","Product","Sale","PurchaseOrder"]);
+async function assertScopeRelations(tx) {
+  const rows = await tx.$queryRawUnsafe(`
+    SELECT c.relname::text AS name,
+      (c.relkind = 'r' AND c.relpersistence = 'p'
+       AND NOT c.relrowsecurity AND NOT c.relforcerowsecurity
+       AND NOT EXISTS (SELECT 1 FROM pg_catalog.pg_inherits i
+                       WHERE i.inhrelid=c.oid OR i.inhparent=c.oid)
+       AND EXISTS (
+         SELECT 1 FROM pg_catalog.pg_index i
+         JOIN pg_catalog.pg_attribute a ON a.attrelid=c.oid AND a.attname='id'
+         WHERE i.indrelid=c.oid AND i.indisprimary AND i.indisvalid
+           AND i.indisready AND i.indnkeyatts=1 AND i.indnatts=1
+           AND i.indkey[0]=a.attnum AND a.attnum>0 AND NOT a.attisdropped
+           AND i.indpred IS NULL AND i.indexprs IS NULL
+       )) AS compatible
+    FROM pg_catalog.pg_class c
+    JOIN pg_catalog.pg_namespace n ON n.oid=c.relnamespace
+    WHERE n.nspname='public' AND c.relname IN ('Company','Store','User','Employee','Product','Sale','PurchaseOrder')
+  `);
+  requireSafe(Array.isArray(rows) && rows.length === SCOPE_RELATIONS.length &&
+    SCOPE_RELATIONS.every(name => rows.some(row => row.name === name && row.compatible === true)),
+    "LAB_SCOPE_RELATION_INCOMPATIBLE");
+}
 async function fingerprint(tx) {
+  await assertScopeRelations(tx);
   const tables = {};
   const counts = {};
   for (const [table, sql] of Object.entries(QUERIES)) {
@@ -123,9 +151,9 @@ async function fingerprint(tx) {
     storeCompanies.get(row.storeId) === row.companyId), "LAB_ORPHAN_BUSINESS_SCOPE");
   requireSafe(tables.users.some(row => row.role === "OWNER") &&
     tables.users.some(row => row.role === "SUPER_ADMIN"), "LAB_EXISTING_ROLES_MISSING");
-  // Versioned contract: new membership projection invalidates older approval.
-  // Obtain a fresh approved inspect even if no employees exist.
-  const scopeVersion = 3;
+  // Versioned scope contract now includes canonical relation admission.
+  // Obtain a fresh approved inspect before any schema-only action.
+  const scopeVersion = 4;
   return {counts, scopeVersion, scopeSha256: createHash("sha256").update(JSON.stringify({scopeVersion, tables})).digest("hex")};
 }
 const transactionOptions = Object.freeze({isolationLevel: "RepeatableRead", maxWait: 3000, timeout: 20000});

@@ -110,6 +110,7 @@ function mockDb({database=TARGET.databaseName, role=TARGET.databaseUser, withOwn
         async $queryRawUnsafe(sql) {
           trace.push(sql);
           if(sql.startsWith("SELECT current_database")) return [{database,role,schema:"public",readonly:readOnly?"on":"off"}];
+          if(sql.includes("FROM pg_catalog.pg_class c")) return ["Company","Store","User","Employee","Product","Sale","PurchaseOrder"].map(name=>({name,compatible:true}));
           if(sql.includes('FROM "public"."Company"')) return [{id:"synthetic-company"}];
           if(sql.includes('FROM "public"."Store"')) return [{id:"synthetic-store",companyId:"synthetic-company"}];
           if(sql.includes('FROM "public"."User"')) return [
@@ -136,7 +137,7 @@ test("inspect uses only fixed projections inside a read-only bounded transaction
   assert.match(result.scopeSha256,/^[a-f0-9]{64}$/);
   assert.deepEqual(result.counts,{companies:1,stores:1,users:2,employees:0,products:1,sales:0,purchaseOrders:0});
   assert.equal(db.trace[0],"SET TRANSACTION READ ONLY");
-  assert.equal(db.trace.length,11);
+  assert.equal(db.trace.length,12);
   assert.doesNotMatch(JSON.stringify(result),/synthetic-owner|synthetic-company|secret|postgresql:/);
   assert.equal((await inspectLab(mockDb(),validateLabConfig(env(),"inspect"))).scopeSha256,result.scopeSha256);
 });

@@ -98,6 +98,34 @@ test("persistent business scope binds existing sale/order IDs to same-company st
       assert.equal(row.storeId,"store-a1");
     });
     await q(`UPDATE public."Employee" SET "storeId"='store-a1' WHERE id='employee-a'`);
+    // Every malformed shape has the identical row projection as the approved
+    // ordinary table; the previous fingerprint accepted these states.
+    for(const [label,setup,cleanup] of [
+      ["view",['ALTER TABLE public."Sale" RENAME TO "Sale_original"','CREATE VIEW public."Sale" AS SELECT * FROM public."Sale_original"'],['DROP VIEW public."Sale"','ALTER TABLE public."Sale_original" RENAME TO "Sale"']],
+      ["materialized view",['ALTER TABLE public."Sale" RENAME TO "Sale_original"','CREATE MATERIALIZED VIEW public."Sale" AS SELECT * FROM public."Sale_original"'],['DROP MATERIALIZED VIEW public."Sale"','ALTER TABLE public."Sale_original" RENAME TO "Sale"']],
+      ["unlogged",['ALTER TABLE public."Sale" SET UNLOGGED'],['ALTER TABLE public."Sale" SET LOGGED']],
+      ["inherited child",['CREATE TABLE public."Sale_shadow" () INHERITS (public."Sale")'],['DROP TABLE public."Sale_shadow"']],
+      ["partitioned root",['ALTER TABLE public."Sale" RENAME TO "Sale_original"','CREATE TABLE public."Sale" ("id" text primary key,"companyId" text not null,"storeId" text not null) PARTITION BY HASH ("id")','CREATE TABLE public."Sale_child" PARTITION OF public."Sale" FOR VALUES WITH (MODULUS 1, REMAINDER 0)','INSERT INTO public."Sale" SELECT * FROM public."Sale_original"'],['DROP TABLE public."Sale" CASCADE','ALTER TABLE public."Sale_original" RENAME TO "Sale"']],
+      ["RLS enabled",['ALTER TABLE public."Sale" ENABLE ROW LEVEL SECURITY'],['ALTER TABLE public."Sale" DISABLE ROW LEVEL SECURITY']],
+      ["missing primary key",['ALTER TABLE public."Sale" DROP CONSTRAINT "Sale_pkey"'],['ALTER TABLE public."Sale" ADD PRIMARY KEY ("id")']]
+    ]){
+      await t.test("restored "+label+" is refused before approved-scope admission",async()=>{
+        for(const sql of setup)await q(sql);
+        try{
+          await assert.rejects(scope(),/LAB_SCOPE_RELATION_INCOMPATIBLE/);
+          await assert.rejects(applyPlatformSchemaOnly(db,config(baseline.scopeSha256),async()=>assert.fail("shape admitted DDL")),/LAB_SCOPE_RELATION_INCOMPATIBLE/);
+        }finally{for(const sql of cleanup)await q(sql);}
+      });
+    }
+    await t.test("same-transaction unsafe RLS change rolls back",async()=>{
+      await assert.rejects(applyPlatformSchemaOnly(db,config(baseline.scopeSha256),async tx=>{
+        await tx.$executeRawUnsafe('ALTER TABLE public."Store" ENABLE ROW LEVEL SECURITY');
+        return {ddlSkipped:false};
+      }),/LAB_SCOPE_RELATION_INCOMPATIBLE/);
+      const [row]=await db.$queryRawUnsafe("SELECT relrowsecurity FROM pg_catalog.pg_class WHERE oid='public.\"Store\"'::regclass");
+      assert.equal(row.relrowsecurity,false);
+    });
+    await q('ALTER TABLE public."Store" DISABLE ROW LEVEL SECURITY');
     await t.test("unchanged scope after rollback; receipt contains no row identities",async()=>{
       const after=await scope();assert.equal(after.scopeSha256,baseline.scopeSha256);
       assert.doesNotMatch(JSON.stringify(after),/co-a|store-a1|sale-a|po-a|employee-a|owner-a/);
