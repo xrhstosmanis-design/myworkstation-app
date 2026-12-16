@@ -52,6 +52,7 @@ export const notebookFieldLabels={
  actualOperational:'Κλείσιμο ταμείου',
  cardSales:'POS',
  eftposTotal:'EFTPOS',
+ netlink:'Netlink',
  expenses:'Σύνολο εξόδων'
 };
 export const notebookSectionLimit=30;
@@ -70,7 +71,7 @@ export function observeHandwrittenSections({extraction,storedDate,cashDay,declar
   const lastLine=to<extraction.lines.length&&to-1>from&&isOperatorHeading(extraction.lines[to-1])?to-1:to;
   const values=new Map();
   for(const line of extraction.lines.slice(from,lastLine)){
-   const key=field(line);
+   const key=line.kind==='PREPAID'&&/^NET\s*LINK\s*:?$/.test(normalized(line.label))?'netlink':field(line);
    if(!key)continue;
    const amount=!line.uncertain&&!line.requiresReview&&line.quantityText===null&&Number.isSafeInteger(line.amountCents)?line.amountCents:null;
    values.set(key,values.has(key)?null:amount);

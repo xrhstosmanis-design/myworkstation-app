@@ -38,7 +38,9 @@ export function normalizePaper(raw){
   // Keep the raw extraction intact; conflicting model dates remain unverified.
   const explicitDate=typeof data.dateText==='string'&&/^(?:20\d{2}-\d{2}-\d{2}|\d{1,2}(?<separator>[/.\-])\d{1,2}\k<separator>20\d{2})$/.test(data.dateText.trim());
   const documentDate=date&&(date===data.documentDate||data.documentDate===null&&explicitDate)?date:null;
-  return {...data,documentDate,lines:data.lines.map(line=>({...line,amountCents:paperCents(line.amountText),requiresReview:line.uncertain||(line.kind!=='OTHER'||line.amountText!==null)&&paperCents(line.amountText)===null})),
+  return {...data,documentDate,lines:data.lines.map(line=>({...line,
+    // Preserve the model response in the audit. A dedicated Netlink row is never a terminal total.
+    kind:/^net\s*link\s*:?$/i.test(line.label.trim())?'PREPAID':line.kind,amountCents:paperCents(line.amountText),requiresReview:line.uncertain||(line.kind!=='OTHER'||line.amountText!==null)&&paperCents(line.amountText)===null})),
     associationVerified:false,employeeLiabilityAdjusted:false,readingOnly:true};
 }
 export function paperKey({companyId,storeId,generation},checksum){

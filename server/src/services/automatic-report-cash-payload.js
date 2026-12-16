@@ -1,3 +1,4 @@
+import {dailyMailSummary,dailyMailDetail} from './cash-daily-mail-summary.js';
 import {validateSlowStockMonthly} from './slow-stock-monthly.js';
 import {validateNegativeMarginMonthly} from './negative-margin-monthly.js';
 import {validateConsumptionMonthly} from './consumption-monthly-presentation.js';
@@ -193,5 +194,7 @@ export function automaticReviewedMailText(content){
   check(validateAutomaticReviewedReceipt(content.reviewedCash,{companyId:content.scope?.companyId,storeId:content.scope?.storeId,groups:content.groups,rule:content.rule,dayStartHour:content.period?.dayStartHour,sourceFingerprint:content.sourceFingerprint,requireFinal:content.financialFinality==='FINAL'}),"Invalid reviewed cash result.");
   const {report,dailyEvidence}=content.reviewedCash;
   check(!dailyEvidence||content.frequency==="DAILY","Daily evidence on a non-daily report.");
-  return [...content.disclosures,...(content.dayReadiness?.[0]?.thirdShiftNotWorked?['3η βάρδια: Δεν πραγματοποιήθηκε.']:[]),'',content.frequency==='DAILY'?reconciliationText(report,{dailyMail:true}):report.text,...(dailyEvidence?['',...dailyCashEvidenceText(dailyEvidence,report)]:[])].join('\n');
+  const daily=content.frequency==='DAILY';
+  const detail=daily?dailyMailDetail(reconciliationText(report,{dailyMail:true})):report.text;
+  return [...content.disclosures,...(daily?['',...dailyMailSummary(report)]:[]),...(content.dayReadiness?.[0]?.thirdShiftNotWorked?['3η βάρδια: Δεν πραγματοποιήθηκε.']:[]),'',detail,...(dailyEvidence?['',...dailyCashEvidenceText(dailyEvidence,report)]:[])].join('\n');
 }

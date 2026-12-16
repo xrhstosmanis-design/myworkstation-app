@@ -13,6 +13,7 @@ const maxBytes=3*1024*1024;
 const requestSchema=z.object({
   cashDay:z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
   generation:z.string().regex(/^(0|[1-9][0-9]{0,18})$/),
+  appendAfter:z.number().int().min(1).max(maxPosCashPaperPhotos-1).optional(),
   photos:z.array(z.object({
     filename:z.string().trim().min(1).max(180),
     mimeType:z.enum(['image/jpeg','image/png','image/webp']),
@@ -39,22 +40,23 @@ export function parsePosCashPapers(scope,input,expectedCashDay){
       attachmentData:data,attachmentSize:bytes.length,attachmentChecksum:checksum
     },scope,checksum);
   });
-  return {cashDay,generation,attachments};
+  return {cashDay,generation,attachments,appendAfter:result.data.appendAfter};
 }
 
 export async function readPosCashPaperSubmission(db,scope,cashDay){
   const rows=await db.$queryRaw`
-    SELECT s."id",s."createdAt",p."id" AS "messageId",p."filename",p."mimeType",p."checksum",octet_length(p."data") AS "sizeBytes"
+    SELECT s."id",s."createdAt",COALESCE(a."createdAt" AT TIME ZONE 'UTC',s."createdAt") AS "uploadedAt",p."id" AS "messageId",p."filename",p."mimeType",p."checksum",octet_length(p."data") AS "sizeBytes"
     FROM "CashPaperPosSubmission" s JOIN "CashPaperPosPhoto" p ON p."submissionId"=s."id"
+    LEFT JOIN "WorkforceAuditLog" a ON a."id"=p."id" AND a."companyId"=s."companyId" AND a."storeId"=s."storeId" AND a."action"='CASH_PAPER_APPENDED'
     WHERE s."companyId"=${scope.companyId} AND s."storeId"=${scope.storeId}
       AND s."generation"=${scope.generation} AND s."cashDay"=${cashDay}::date
     ORDER BY p."position"`;
   if(!rows.length)return null;
   return {id:rows[0].id,createdAt:rows[0].createdAt,cashDay,
-    photos:rows.map(({messageId,filename,mimeType,checksum,sizeBytes})=>({messageId,filename,mimeType,checksum,sizeBytes}))};
+    photos:rows.map(({messageId,filename,mimeType,checksum,sizeBytes,uploadedAt})=>({messageId,filename,mimeType,checksum,sizeBytes,uploadedAt}))};
 }
 
-export function savePosCashPaperSubmission(db,scope,actorId,{cashDay,attachments}){
+export function savePosCashPaperSubmission(db,scope,actorId,{cashDay,attachments,appendAfter}){
   return db.$transaction(async tx=>{
     const stores=await tx.$queryRaw`
       SELECT s."id" FROM "Store" s JOIN "Company" c ON c."id"=s."companyId"
@@ -62,6 +64,30 @@ export function savePosCashPaperSubmission(db,scope,actorId,{cashDay,attachments
       FOR SHARE OF s,c`;
     if(!stores.length)throw paperError('CASH_PAPER_NOT_FOUND',404);
     await assertLifecycleMutation(tx,scope,scope.generation);
+    if(appendAfter!==undefined){
+      // Serialize additions to this day's envelope, never replace an existing photo.
+      const [row]=await tx.$queryRaw`SELECT "id" FROM "CashPaperPosSubmission"
+        WHERE "companyId"=${scope.companyId} AND "storeId"=${scope.storeId}
+        AND "generation"=${scope.generation} AND "cashDay"=${cashDay}::date FOR UPDATE`;
+      if(!row)throw paperError('CASH_PAPER_REFRESH');
+      const current=await readPosCashPaperSubmission(tx,scope,cashDay);
+      const prior=current?.photos??[];
+      if(prior.length!==appendAfter){
+        if(prior.length===appendAfter+attachments.length&&attachments.every((p,i)=>prior[appendAfter+i]?.checksum===p.checksum))return current;
+        throw paperError('CASH_PAPER_REFRESH');
+      }
+      if(prior.length+attachments.length>maxPosCashPaperPhotos)throw paperError('CASH_PAPER_LIMIT',400);
+      if(attachments.some(p=>prior.some(old=>old.checksum===p.checksum)))throw paperError('CASH_PAPER_DUPLICATE_PHOTO',400);
+      for(const [offset,photo] of attachments.entries()){
+        const position=prior.length+offset+1;
+        await tx.$executeRaw`INSERT INTO "CashPaperPosPhoto" ("id","submissionId","position","filename","mimeType","checksum","data")
+          VALUES (${photo.messageId},${row.id},${position},${photo.filename},${photo.mimeType},${photo.checksum},${photo.bytes})`;
+        await tx.$executeRaw`INSERT INTO "WorkforceAuditLog" ("id","companyId","storeId","actorUserId","action","entityType","entityId","afterJson","createdAt")
+          VALUES (${photo.messageId},${scope.companyId},${scope.storeId},${actorId},'CASH_PAPER_APPENDED','CASH_PAPER_SUBMISSION',${row.id},
+          ${JSON.stringify({cashDay,position,generation:scope.generation,checksum:photo.checksum})}::jsonb,clock_timestamp() AT TIME ZONE 'UTC')`;
+      }
+      return readPosCashPaperSubmission(tx,scope,cashDay);
+    }
     const id=randomUUID();
     const inserted=await tx.$queryRaw`
       INSERT INTO "CashPaperPosSubmission" ("id","companyId","storeId","generation","cashDay","submittedBy")
@@ -88,9 +114,9 @@ export async function discoverPosCashPapers(db,scope,cashDay,{env=process.env,be
   const submission=await readPosCashPaperSubmission(db,scope,cashDay);
   if(!submission||before&&new Date(submission.createdAt)>=before)return null;
   return {status:'AWAITING_READING',discoveryScope:'POS_DAILY_SUBMISSION',documentAssociation:'UNVERIFIED',readOnly:true,
-    sources:submission.photos.map(photo=>({
+    sources:submission.photos.filter(photo=>!before||new Date(photo.uploadedAt??submission.createdAt)<before).map(photo=>({
       sourceId:photo.messageId,checksum:photo.checksum,sizeBytes:photo.sizeBytes,mimeType:photo.mimeType,
       references:[{messageId:photo.messageId,filename:photo.filename,mimeType:photo.mimeType,
-        uploadedAt:submission.createdAt,declaredCashDay:cashDay}]
+        uploadedAt:photo.uploadedAt??submission.createdAt,declaredCashDay:cashDay}]
     }))};
 }

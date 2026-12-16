@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {parsePosCashPapers,discoverPosCashPapers,posCashPapersEnabled} from '../src/services/cash-paper-pos-submission.js';
+import {savePosCashPaperSubmission,parsePosCashPapers,discoverPosCashPapers,posCashPapersEnabled} from '../src/services/cash-paper-pos-submission.js';
 
 const scope={companyId:'company',storeId:'store',generation:'3'};
 const cashDay='2026-12-02';
@@ -53,4 +53,48 @@ test('all-store rollout requires explicit wildcard and master switch',()=>{
   assert.equal(posCashPapersEnabled('store',env),true);
   assert.equal(posCashPapersEnabled('another-store',env),true);
   assert.equal(posCashPapersEnabled('store',{...env,POS_CASH_PAPERS_ENABLED:'false'}),false);
+});
+
+test('supplement is explicit, scoped, serialized and does not replace prior photos',async()=>{
+  const current={...scope,generation:'0'},rows=[{id:'one',messageId:'old',checksum:'a'.repeat(64),sizeBytes:4,createdAt:new Date(0)}];
+  let locks=0,audits=0;
+  const tx={
+    async $queryRawUnsafe(){return [{schema:'public',fence:null}]},
+    async $queryRaw(strings,...args){
+      const sql=strings.join('?');
+      if(sql.includes('FOR SHARE OF'))return [{id:'store'}];
+      if(sql.includes('FOR UPDATE')){locks++;assert.deepEqual(args,['company','store','0',cashDay]);return [{id:'one'}];}
+      assert.match(sql,/ORDER BY/);return rows;
+    },
+    async $executeRaw(strings,...args){
+      if(strings.join('').includes('WorkforceAuditLog')){audits++;return 1;}
+      const [messageId,id,position,filename,mimeType,checksum,bytes]=args;
+      assert.equal(position,rows.length+1);
+      rows.push({messageId,id,filename,mimeType,checksum,sizeBytes:bytes.length,uploadedAt:new Date(2000),createdAt:new Date(0)});
+      return 1;
+    }
+  };
+  const db={$transaction:cb=>cb(tx),$queryRaw:tx.$queryRaw};
+  const batch=(appendAfter,indices)=>parsePosCashPapers(current,{cashDay,generation:'0',appendAfter,
+    photos:indices.map(i=>({...jpeg,data:Buffer.from([255,216,255,i,255,217]).toString('base64')}))},cashDay);
+  const save=data=>savePosCashPaperSubmission(db,current,'actor',data);
+  const result=await save(batch(1,[1,2,3]));
+  assert.equal(result.photos.length,4);assert.equal(result.photos[0].messageId,'old');
+  assert.equal((await save(batch(1,[1,2,3]))).photos.length,4);
+  await assert.rejects(save(batch(1,[4])),{code:'CASH_PAPER_REFRESH'});
+  await assert.rejects(save(batch(4,[1])),{code:'CASH_PAPER_DUPLICATE_PHOTO'});
+  await assert.rejects(save(batch(4,[4,5])),{code:'CASH_PAPER_LIMIT'});
+  assert.equal((await discoverPosCashPapers(db,current,cashDay,{...enable,before:new Date(1000)})).sources.length,1);
+  assert.equal(locks,5);assert.equal(audits,3);
+  assert.throws(()=>batch(0,[4]),{code:'CASH_PAPER_INVALID_REQUEST'});
+});
+
+import {dailyMailSummary,dailyMailDetail} from '../src/services/cash-daily-mail-summary.js';
+test('daily arithmetic includes pending shifts once, never an outside pair or missing value',()=>{
+  const rows=[-32351,38,140].map((initialCents,i)=>({initialCents,operatorName:'test'+i,cardCents:0,reviewed:i<2}));
+  const lines=dailyMailSummary({storeName:'LAB',rows});
+  assert.match(lines[1],/321,73/);assert.match(lines.join(' '),/1,40.*εκκρεμεί/);
+  rows[0].initialCents=null;
+  assert.match(dailyMailSummary({storeName:'LAB',rows})[1],/Εκκρεμούν/);
+  assert.equal(dailyMailDetail('50 € · κίνηση pay_'+'a'.repeat(64)+': Ανοιχτή.'),'50 €: Ανοιχτή.');
 });
