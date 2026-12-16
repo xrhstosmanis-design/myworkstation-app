@@ -3,7 +3,7 @@ import {pendingCashContinuationRows} from './cash-automatic-result.js';
 import {cashIssueQuestion} from './cash-issue-replies.js';
 import {readLifecycleGeneration,assertLifecycleMutation} from './store-lifecycle-generation.js';
 import {createCashPaperRepository} from './cash-paper-repository.js';
-import {reconciliationEntity,reconciliationLimit,scopeKey,hash,actionId,requestHash,chainState,activeRecords,reconcileError,transactionMatchesPaper,periodSchema} from './cash-reconciliation-contract.js';
+import {exactCents,reconciliationEntity,reconciliationLimit,scopeKey,hash,actionId,requestHash,chainState,activeRecords,reconcileError,transactionMatchesPaper,periodSchema} from './cash-reconciliation-contract.js';
 import {readCashNetlinkShiftEvidence} from './cash-netlink-shift-evidence.js';
 import {projectDailyCashEvidence} from './cash-daily-delivery-evidence.js';
 import {readReconciliationSources,readReconciliationSession,readStoredCashPaperEvidence} from './cash-reconciliation-source.js';
@@ -86,7 +86,7 @@ export function createCashReconciliationRepository(db){
       sessions.set(id,{...sessions.get(id),netlinkEvidence:netlink.get(id)??null});
     }
     const paper=await readStoredCashPaperEvidence(tx,scope,{...source,sessions},{checkChatSchema:true,window:paperWindow});
-    return {report,head:chain.head,generation:scope.generation,dailyEvidence:projectDailyCashEvidence(paper,netlink,ids)};
+    return {report,head:chain.head,generation:scope.generation,dailyEvidence:projectDailyCashEvidence(paper,netlink,ids,sessions,exactCents)};
   }
   async function apply(scope,actor,request){
     return db.$transaction(async tx=>{
