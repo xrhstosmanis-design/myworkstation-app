@@ -2552,6 +2552,11 @@ Draft recording window of 10 seconds before and 20 seconds after a POS event. [C
 
 Remove duplicate script sections introduced into the playlist parser. [Checkpoint](CHANGES/2026-12-15-jumbo-connector-parse-repair.md).
 
+
+### 15/12/2026 · Ομάδες 06/04 · Preparation ledger aggregation — ΑΝΟΙΧΤΟ
+
+Υπεύθυνος: κεντρικός συντονισμός / coffee14, `fix/preparation-ledger-aggregate-20261215`. Διόρθωση απόκλισης καταγραφής όταν πολλαπλές γραμμές μοιράζονται το ίδιο ledger key. Τοπικό απομονωμένο native PostgreSQL: 6 σενάρια με replay (12 φάσεις) PASS, παλαιός κώδικας FAIL. Remote CI σε εκκρεμότητα, LAB NOT TESTED, παραγωγή αμετάβλητη. [Checkpoint](CHANGES/2026-12-15-recipe-ledger-aggregate.md).
+
 ### Jumbo Audit row actions
 
 Show Jumbo actions on eligible LAB POS 1 rows. [Checkpoint](CHANGES/2026-12-15-jumbo-audit-row-actions.md).

@@ -1,0 +1,6 @@
+# 15/12/2026 · Ομάδες 06/04 — Preparation recipe ledger
+
+- Defect: repeated preparation batch lines with the same ledger key were decrementing stock more than once while `ON CONFLICT DO NOTHING` recorded only the first movement.
+- Fix: aggregate converted quantities by the existing ledger identity before insertion; retain one row per key and idempotent `CONSUMED` batch replay. A stale/conflicting ledger or inconsistent units fails rather than committing unrecorded stock changes.
+- Local native PostgreSQL (temporary single-user backend, entirely synthetic, no socket/network): original trigger FAIL at split identical base; candidate PASS for six scenarios, each first execution plus replay. Plain quantity 2, repeated quantity 1+1, distinct or repeated modifiers, coffee + decaf + extra dose + milk + ice, and mixed normal/decaf. Stock delta = ledger quantity = stock movement for each ingredient; rows and batch status checked. Syntax check PASS.
+- Remote CI pending. LAB NOT TESTED: only after existing certified isolated LAB can accept this exact revision, using existing synthetic accounts, store and device. One executor with shared evidence (stock before/after, ledger, movement, replay). No preview, LAB provisioning, merge, production changes, deployment or fiscal action.
