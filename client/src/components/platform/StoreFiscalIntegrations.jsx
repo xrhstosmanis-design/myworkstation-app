@@ -13,6 +13,7 @@ const LAB_COMPANY="MYWORKSTATION LAB";
 const LAB_STORE="ΕΡΓΑΣΤΗΡΙΟ ΔΟΚΙΜΩΝ";
 
 function EfoodLabOrderRun({ url, request }) {
+  const [scenario, setScenario] = useState("single");
   const [running, setRunning] = useState(false);
   const [result, setResult] = useState(null);
   const [runId, setRunId] = useState(null);
@@ -24,20 +25,27 @@ function EfoodLabOrderRun({ url, request }) {
     setResult(null);
     try {
       const send = step => request(`${url}/lab-order-runs`, {
-        method: "POST", body: JSON.stringify({ runId: id, step }),
+        method: "POST", body: JSON.stringify({ runId: id, step, scenario }),
       });
       const accepted = await send("accept");
       const replay = await send("accept");
       const cancelled = await send("cancel");
       const cancellationReplay = await send("cancel");
+      const expected = {
+        single: [5, 1, 250], full: [15, 6, 920], partial: [15, 3, 788],
+      }[scenario];
+      const [initial, units, cents] = expected;
       const passed = [accepted, replay, cancelled, cancellationReplay].every(row =>
-        row.synthetic === true && row.chargeCents === 0) &&
+        row.synthetic === true && row.labOnly === true && row.chargeCents === 0 &&
+          row.order?.grossCents === cents && row.order?.quantity === units) &&
         accepted.order?.paymentState === "PREPAID" && replay.action === "NONE" &&
         cancelled.order?.status === "CANCELLED" && cancellationReplay.action === "NONE" &&
-        cancelled.stock === 5 && cancellationReplay.stock === 5 &&
-        (accepted.stock === 4 && replay.stock === 4 ||
-          accepted.action === "NONE" && accepted.order?.status === "CANCELLED" && replay.stock === 5);
-      setResult(passed ? "PASS · Συνθετική παραγγελία LAB" : "FAIL · Συνθετική παραγγελία LAB");
+        cancelled.stock === initial && cancellationReplay.stock === initial &&
+        (scenario === "single" || cancelled.order.lines?.length === 3 &&
+          cancelled.order.lines.every(line => line.stock === 5)) &&
+        (accepted.stock === initial - units && replay.stock === initial - units ||
+          accepted.action === "NONE" && accepted.order?.status === "CANCELLED" && replay.stock === initial);
+      setResult(passed ? `PASS · ${units} τεμ. · ${(cents / 100).toFixed(2).replace(".", ",")} € · Επαναφορά αποθέματος LAB` : "FAIL · Συνθετική παραγγελία LAB");
       if (passed) setRunId(null);
     } catch (error) {
       setResult(error.message);
@@ -47,6 +55,17 @@ function EfoodLabOrderRun({ url, request }) {
   }
 
   return <div className="platform-form-actions">
+    <label>Σενάριο LAB{" "}
+      <select value={scenario} disabled={running} onChange={event => {
+        setScenario(event.target.value);
+        setRunId(null);
+        setResult(null);
+      }}>
+        <option value="single">Ένα είδος</option>
+        <option value="full">Πλήρης συλλογή · 9,20 €</option>
+        <option value="partial">Αφαίρεση και μερική συλλογή · 7,88 €</option>
+      </select>
+    </label>
     <button type="button" className="secondary" disabled={running} onClick={run}>
       {running ? "Εκτέλεση…" : runId ? "Επανάληψη συνθετικής παραγγελίας LAB" : "Δοκιμή συνθετικής παραγγελίας LAB"}
     </button>

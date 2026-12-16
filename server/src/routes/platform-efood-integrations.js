@@ -1,3 +1,4 @@
+import { efoodLabPayload } from "../integrations/efood/lab-basket.js";
 import crypto from "crypto";
 import {assertCustomerDemoOutboundAllowed} from "../customer-demo-runtime.js";
 import {Router} from "express";
@@ -11,7 +12,8 @@ import {assertEfoodLabContext,buildEfoodCatalogPreview,buildEfoodOrderRecoveryPr
 import {buildEfoodEventList,buildEfoodEventPreview} from "../integrations/efood/event-preview.js";
 import {recordEfoodWebhookEvent,requireWebhookIdentity} from "./efood-pelican-webhook.js";
 
-import { applyEfoodLabOrder, ensureEfoodLabOrderSchema } from "../integrations/efood/lab-order-postgres.js";
+import { applyEfoodLabBasket } from "../integrations/efood/lab-basket-postgres.js";
+import { ensureEfoodLabOrderSchema } from "../integrations/efood/lab-order-postgres.js";
 
 const router=Router();
 const uid=()=>crypto.randomUUID();
@@ -139,29 +141,25 @@ async function efoodPreviewContext(req){
 const labOrderRunSchema = z.object({
   runId: z.string().uuid(),
   step: z.enum(["accept", "cancel"]),
+  scenario: z.enum(["single", "full", "partial"]).default("single"),
 }).strict();
 
 router.post("/companies/:companyId/stores/:storeId/efood/lab-order-runs", async (req, res, next) => {
   try {
-    const { runId, step } = labOrderRunSchema.parse(req.body);
+    const { runId, step, scenario } = labOrderRunSchema.parse(req.body);
     const { store, integration } = await efoodPreviewContext(req);
     const vendorId = safeMetadata(integration.metadataJson).vendorId;
     if (vendorId !== "9344842") {
       return res.status(409).json({ error: "Απαιτείται το δοκιμαστικό κατάστημα efood 9344842." });
     }
     await ensureEfoodLabOrderSchema(prisma);
-    const result = await applyEfoodLabOrder(prisma, {
+    const result = await applyEfoodLabBasket(prisma, {
       context: { companyName: store.companyName, storeName: store.name, environment: integration.environment },
       integrationId: integration.id,
       vendorId,
       runId,
-      payload: {
-        store_id: vendorId,
-        order_id: runId,
-        event_id: step,
-        status: step === "accept" ? "READY_FOR_PICKUP" : "CANCELLED",
-        items: step === "accept" ? [{ sku: "SLL45E", quantity: 1 }] : [],
-      },
+      scenario,
+      payload: efoodLabPayload(vendorId, runId, step, scenario),
     });
     res.json({ ...result, synthetic: true, labOnly: true });
   } catch (error) {
