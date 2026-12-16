@@ -26,6 +26,10 @@ Claim #4745 green/merged before source. Source branch `feat/netlink-limits-visib
 
 Continuation of #4640/#4641/#4646/#4480 on `fix/netlink-prepayment-diagnostics-20261215`; owner requested central correction. Read-only evidence: paid provider HTTP 400 UNKNOWN and reviewed nonexecution, exact cause/available balance not verified. Claim: [Netlink prepayment diagnostics](CHANGES/2026-12-15-netlink-prepayment-diagnostics-claim.md). Selected-station read-only balances, scoped server-side prepayment enforcement, safe diagnostic categories; preserve reviewed recovery/once-only dispatch and all fiscal/payment gates. No production mutation. Next before-source claim green/main, then isolated source/CI/LAB.
 
+## 16/12/2026 · Νο 7 · /root · ASSIGNED · fix/pos-append-cash-photos-20261216
+
+Συμπληρωματικές φωτογραφίες χειρογράφων, αναλυτικής Netlink και EFTPOS στην ίδια ημέρα POS. Διατήρηση πρωτοτύπων και αποφυγή διπλής ανάγνωσης. Χωριστή παρουσίαση Netlink στην αναφορά. LAB NOT TESTED.
+
 ## 15/12/2026 — CHATGPT-MWS-REAL-01 · resource-scope correction RELEASED / full module OPEN · ASSIGNED /root
 
 #4731 merged536ff63b; source/main full CI SUCCESS5/5, combined8019serverPASS/0FAIL/5optionalSKIP plus13HTTP E2E PASS. Guarded release49529538805 / Renderdep-dcgi8tavcj2c73dic5gg LIVE11:30:41UTC. Exact-health/anonymous synthetic authorization-entry200, read-only metadata and anonymous MCP401 verified. No credential/grant/financial action in these protocol checks; no new authenticated refresh/customer/commercial PASS is inferred. Private acceptance records remain outside public Git. Prior scoped Owner/report/native export evidence retained. Operator guide MyWorkStation_ChatGPT_Odigies_2026-12-15.pdf updated. Read-only applies only to this connector; independent native administration is unaffected. Full residual remains OPEN, including client refresh/customer-owned ChatGPT/native reader roles/entitlement. Checkpoint: CHECKPOINTS/CHANGES/2026-12-15-chatgpt-read-scope-release.md.
