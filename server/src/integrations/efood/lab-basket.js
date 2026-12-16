@@ -21,7 +21,7 @@ export function efoodLabPayload(vendorId, runId, step, scenario) {
   const items = basket ? basket.products.map(p => ({ sku: p.externalProductId, quantity: p.picked }))
     : [{ sku: 'SLL45E', quantity: 1 }];
   return {
-    store_id: vendorId, order_id: runId, event_id: step,
+    store_id: vendorId, order_id: basket ? scenario + "-" + runId : runId, event_id: step,
     status: step === 'accept' ? 'READY_FOR_PICKUP' : 'CANCELLED',
     items: step === 'accept' ? items : [],
   };

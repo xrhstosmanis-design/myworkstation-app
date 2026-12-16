@@ -12,7 +12,8 @@ import {assertEfoodLabContext,buildEfoodCatalogPreview,buildEfoodOrderRecoveryPr
 import {buildEfoodEventList,buildEfoodEventPreview} from "../integrations/efood/event-preview.js";
 import {recordEfoodWebhookEvent,requireWebhookIdentity} from "./efood-pelican-webhook.js";
 
-import { applyEfoodLabOrder, ensureEfoodLabOrderSchema } from "../integrations/efood/lab-order-postgres.js";
+import { applyEfoodLabBasket } from "../integrations/efood/lab-basket-postgres.js";
+import { ensureEfoodLabOrderSchema } from "../integrations/efood/lab-order-postgres.js";
 
 const router=Router();
 const uid=()=>crypto.randomUUID();
@@ -152,7 +153,7 @@ router.post("/companies/:companyId/stores/:storeId/efood/lab-order-runs", async 
       return res.status(409).json({ error: "Απαιτείται το δοκιμαστικό κατάστημα efood 9344842." });
     }
     await ensureEfoodLabOrderSchema(prisma);
-    const result = await applyEfoodLabOrder(prisma, {
+    const result = await applyEfoodLabBasket(prisma, {
       context: { companyName: store.companyName, storeName: store.name, environment: integration.environment },
       integrationId: integration.id,
       vendorId,
