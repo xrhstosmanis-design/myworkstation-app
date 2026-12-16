@@ -1,3 +1,4 @@
+import { efoodLabPayload } from "../integrations/efood/lab-basket.js";
 import crypto from "crypto";
 import {assertCustomerDemoOutboundAllowed} from "../customer-demo-runtime.js";
 import {Router} from "express";
@@ -139,11 +140,12 @@ async function efoodPreviewContext(req){
 const labOrderRunSchema = z.object({
   runId: z.string().uuid(),
   step: z.enum(["accept", "cancel"]),
+  scenario: z.enum(["single", "full", "partial"]).default("single"),
 }).strict();
 
 router.post("/companies/:companyId/stores/:storeId/efood/lab-order-runs", async (req, res, next) => {
   try {
-    const { runId, step } = labOrderRunSchema.parse(req.body);
+    const { runId, step, scenario } = labOrderRunSchema.parse(req.body);
     const { store, integration } = await efoodPreviewContext(req);
     const vendorId = safeMetadata(integration.metadataJson).vendorId;
     if (vendorId !== "9344842") {
@@ -155,13 +157,8 @@ router.post("/companies/:companyId/stores/:storeId/efood/lab-order-runs", async 
       integrationId: integration.id,
       vendorId,
       runId,
-      payload: {
-        store_id: vendorId,
-        order_id: runId,
-        event_id: step,
-        status: step === "accept" ? "READY_FOR_PICKUP" : "CANCELLED",
-        items: step === "accept" ? [{ sku: "SLL45E", quantity: 1 }] : [],
-      },
+      scenario,
+      payload: efoodLabPayload(vendorId, runId, step, scenario),
     });
     res.json({ ...result, synthetic: true, labOnly: true });
   } catch (error) {

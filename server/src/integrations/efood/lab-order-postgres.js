@@ -1,3 +1,4 @@
+import { efoodLabBasket } from './lab-basket.js';
 import { assertEfoodLabContext, normalizeEfoodWebhook } from './foundation.js';
 import { planEfoodLabOrder } from './lab-order.js';
 
@@ -29,16 +30,18 @@ export async function ensureEfoodLabOrderSchema(db) {
   });
 }
 
-export async function applyEfoodLabOrder(db, { context, integrationId, vendorId, runId, payload }) {
+export async function applyEfoodLabOrder(db, { context, integrationId, vendorId, runId, payload, scenario = 'single' }) {
   assertEfoodLabContext(context);
   const event = normalizeEfoodWebhook(payload);
   if (context.environment !== 'SANDBOX' || vendorId !== '9344842' || event.providerStoreId !== vendorId) {
     throw Object.assign(new Error('Expected test vendor 9344842'), { status: 409 });
   }
+  const basket = efoodLabBasket(scenario);
+  const initialStock = basket ? basket.products.reduce((n, p) => n + p.availableStock, 0) : 5;
   return db.$transaction(async (tx) => {
     await tx.$executeRaw`
       INSERT INTO "EfoodLabOrderRun" ("integrationId", "runId", "stock")
-      VALUES (${integrationId}, ${runId}::uuid, 5)
+      VALUES (${integrationId}, ${runId}::uuid, ${initialStock}::integer)
       ON CONFLICT ("integrationId", "runId") DO NOTHING
     `;
     const [run] = await tx.$queryRaw`
@@ -46,6 +49,9 @@ export async function applyEfoodLabOrder(db, { context, integrationId, vendorId,
       WHERE "integrationId" = ${integrationId} AND "runId" = ${runId}::uuid
       FOR UPDATE
     `;
+    if (run.orderRecord && (run.orderRecord.scenario ?? 'single') !== scenario) {
+      throw Object.assign(new Error('LAB scenario mismatch'), { status: 409 });
+    }
     const [appliedEvent] = await tx.$queryRaw`
       SELECT "eventKey" AS "idempotencyKey", "payloadHash" FROM "EfoodLabOrderRunEvent"
       WHERE "integrationId" = ${integrationId} AND "runId" = ${runId}::uuid
@@ -54,8 +60,10 @@ export async function applyEfoodLabOrder(db, { context, integrationId, vendorId,
     const plan = planEfoodLabOrder({
       context, vendorId, payload, order: run.orderRecord, appliedEvent,
       product: { id: 'LAB-SLL45E', externalProductId: 'SLL45E', availableStock: run.stock, unitGrossCents: 250 },
-      syntheticPayment: { state: 'PREPAID', grossCents: 250 },
+      products: basket?.products,
+      syntheticPayment: { state: 'PREPAID', grossCents: basket?.grossCents ?? 250 },
     });
+    if (basket && plan.order) plan.order.scenario = scenario;
     if (plan.action !== 'NONE') {
       await tx.$executeRaw`
         UPDATE "EfoodLabOrderRun"
