@@ -31,7 +31,13 @@ test("restore dry-run inspects the archive without connecting pg_restore to a da
   assert.match(transfer,/"pg_restore", "--exit-on-error", "--file=\/dev\/null"/);
   assert.doesNotMatch(transfer,/pg_restore[^\n]*(?:DATABASE_URL|--dbname|--host)/);
   assert.match(transfer,/actual != expected/);
-  assert.doesNotMatch(job+transfer,/(?:DROP DATABASE|TRUNCATE|psql[^\n]*DATABASE_URL)/i);
+  // Match SQL keywords, not ordinary prose such as "truncated response".
+  const forbiddenMutation=/(?:\bDROP\s+DATABASE\b|\bTRUNCATE\b|psql[^\n]*DATABASE_URL)/i;
+  assert.doesNotMatch("truncated response",forbiddenMutation);
+  assert.match("TRUNCATE TABLE synthetic_only",forbiddenMutation);
+  assert.match("DROP DATABASE synthetic_only",forbiddenMutation);
+  assert.match("psql -d DATABASE_URL",forbiddenMutation);
+  assert.doesNotMatch(job+transfer,forbiddenMutation);
   assert.doesNotMatch(job+transfer,/\/tmp\/.*\.dump/);
 });
 
@@ -57,7 +63,8 @@ test("backup upload verification retries transient HeadObject misses and reports
   assert.match(job,/failure_stage="UPLOAD_FAILED"/);
   assert.match(job,/failure_stage="HEAD_VERIFY_FAILED"/);
   assert.match(transfer,/for attempt in range\(1, 6\)/);
-  assert.match(transfer,/time\.sleep\(attempt \* 2\)/);
+  // The linear retry delay must fit inside the shared HeadObject time budget.
+  assert.match(transfer,/backoff = attempt \* 2\n\s+if deadline - time\.monotonic\(\) <= backoff:\n\s+raise RuntimeError\("[^"\n]+"\)\n\s+time\.sleep\(backoff\)/);
   assert.match(job,/notify FAILED "" 0 "\$failure_stage"/);
   assert.match(job,/failure_stage="PG_DUMP_FAILED"/);
   assert.match(job,/failure_stage="ARCHIVE_DRY_RUN_FAILED"/);
