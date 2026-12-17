@@ -332,7 +332,14 @@ export async function acquireOriginal(prisma,companyId,storeId,inboxId,userId,cr
   if(createAiJob===true&&row.invoiceType==='9.3')return acquireStandaloneOriginal(prisma,row,{companyId,storeId,inboxId},download);
   if(row.attachmentId)return prisma.$transaction(tx=>attachReviewDraft(tx,row,companyId,storeId,inboxId,userId,createAiJob));
   if(row.status!=="RECEIVED"&&!isStoredXmlDraft(row))throw error("Το παραστατικό έχει ήδη μεταφερθεί για έλεγχο.");
-  const pdf=await download(row);
+  let pdf;
+  try{
+    pdf=await download(row);
+  }catch(cause){
+    if(download===fetchOriginalPdf&&cause?.originalStage==="identity"){
+      pdf=await fetchOriginalPdf(row,fetch,undefined,undefined,true);
+    }else throw cause;
+  }
   return prisma.$transaction(async tx=>{
     await lockInvoiceStore(tx,companyId,storeId);
     const current=await tx.$queryRaw`SELECT "id","attachmentId","status" FROM "DocumentInbox" WHERE "id"=${inboxId} AND "companyId"=${companyId} AND "storeId"=${storeId} LIMIT 1 FOR UPDATE`;
