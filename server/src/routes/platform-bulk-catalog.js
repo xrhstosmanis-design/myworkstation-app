@@ -107,6 +107,22 @@ router.post("/store-catalog-transfer/preview",async(req,res,next)=>{
   }catch(error){if(error?.name==="ZodError")return res.status(400).json({error:"Ελέγξτε τα καταστήματα και τα προϊόντα."});next(error)}
 });
 
+router.get("/store-catalog-transfer/products",async(req,res,next)=>{
+  try{
+    const storeId=String(req.query.storeId||"").trim(),q=String(req.query.q||"").trim();
+    if(!storeId)return res.status(400).json({error:"Λείπει το κατάστημα προέλευσης."});
+    const [store]=await prisma.store.findMany({where:{id:storeId,active:true},select:{id:true,companyId:true,name:true}});
+    if(!store)return res.status(404).json({error:"Δεν βρέθηκε ενεργό κατάστημα."});
+    const like=`%${q}%`;
+    const rows=await prisma.$queryRaw`SELECT p."id",p."name",p."sku",p."salePrice",p."vatRate",COALESCE(sp."salePrice",p."salePrice") AS "sourceSalePrice",
+      COALESCE((SELECT json_agg(pb."barcode" ORDER BY pb."barcode") FROM "ProductBarcode" pb WHERE pb."productId"=p."id"),'[]') AS barcodes
+      FROM "Product" p JOIN "StoreProduct" sp ON sp."productId"=p."id" AND sp."storeId"=${storeId} AND sp."active"=true
+      WHERE p."companyId"=${store.companyId} AND p."active"=true AND (${q===""} OR p."name" ILIKE ${like} OR p."sku" ILIKE ${like} OR EXISTS(SELECT 1 FROM "ProductBarcode" pb WHERE pb."productId"=p."id" AND pb."barcode" ILIKE ${like}))
+      ORDER BY p."name" LIMIT 1000`;
+    res.json({store,items:rows.map(row=>({...row,sourceSalePrice:Number(row.sourceSalePrice||0),vatRate:Number(row.vatRate||0),barcodes:Array.isArray(row.barcodes)?row.barcodes:[]}))});
+  }catch(error){next(error)}
+});
+
 router.post("/store-catalog-transfer/commit",async(req,res,next)=>{
   try{
     const body=storeCatalogTransferSchema.extend({confirm:z.literal(true)}).parse(req.body||{});
