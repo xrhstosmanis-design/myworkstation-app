@@ -236,15 +236,15 @@ export async function readImpactCreditOriginal(row,attachment){
   }catch{return null}
 }
 
-export async function fetchOriginalPdf(row,fetcher=fetch,reader=readOriginalPdf,identityReader=readOriginalIdentityHeader){
+export async function fetchOriginalPdf(row,fetcher=fetch,reader=readOriginalPdf,identityReader=readOriginalIdentityHeader,allowIdentityMismatch=false){
   assertCustomerDemoOutboundAllowed(row);
   const signal=AbortSignal.timeout(45000);
-  try{return await downloadOriginalPdf(row,fetcher,reader,signal,identityReader)}catch(cause){
+  try{return await downloadOriginalPdf(row,fetcher,reader,signal,identityReader,allowIdentityMismatch)}catch(cause){
     if(cause?.name==="TimeoutError"||(signal.aborted&&signal.reason?.name==="TimeoutError"))throw error("Η λήψη του πρωτοτύπου δεν ολοκληρώθηκε εντός 45 δευτερολέπτων. Ο πάροχος δεν απάντησε εγκαίρως. Το παραστατικό παραμένει σε αναμονή· δοκιμάστε αργότερα.",504);
     throw cause;
   }
 }
-async function downloadOriginalPdf(row,fetcher,reader,signal,identityReader){
+async function downloadOriginalPdf(row,fetcher,reader,signal,identityReader,allowIdentityMismatch=false){
   const url=originalDownloadUrl(row.rawPayload?.xml,row.issuerVat,row.storeId);
   const sourceUrl = new URL(url);
   const primer = sourceUrl.hostname === "mydata.primer.gr";
@@ -286,6 +286,7 @@ async function downloadOriginalPdf(row,fetcher,reader,signal,identityReader){
   signal.throwIfAborted();
   const checksum=crypto.createHash("sha256").update(bytes).digest("hex");
   try{verifyOriginalText(text,row)}catch(cause){
+    if(allowIdentityMismatch)return {bytes,text,pageCount,checksum,filename:`mydata-${row.documentNumber}-${row.mark}.pdf`,identityVerified:false,identityWarning:cause.message};
     if(!canReadIdentityHeader(url,text,pageCount,row))throw Object.assign(cause,{originalStage:"identity"});
     // Expected identity fields never enter OCR generation. Only the same PDF
     // bytes and cancellation signal cross the isolated local reader boundary.
@@ -297,7 +298,7 @@ async function downloadOriginalPdf(row,fetcher,reader,signal,identityReader){
     text=String(text)+"\n"+header.text;
     verifyOriginalText(text,row);
   }
-  return {bytes,text,pageCount,checksum,filename:`mydata-${row.documentNumber}-${row.mark}.pdf`};
+  return {bytes,text,pageCount,checksum,filename:`mydata-${row.documentNumber}-${row.mark}.pdf`,identityVerified:true};
 }
 
 function canReadIdentityHeader(downloadUrl,text,pageCount,row){
@@ -345,7 +346,7 @@ export async function acquireOriginal(prisma,companyId,storeId,inboxId,userId,cr
     await tx.$executeRaw`INSERT INTO "DocumentAttachment" ("id","companyId","storeId","documentType","filename","mimeType","storageKey","checksum","contentData") VALUES (${attachmentId},${companyId},${storeId},'AI_READER_SOURCE',${pdf.filename},'application/pdf',${"DATABASE:"+pdf.checksum},${pdf.checksum},${"data:application/pdf;base64,"+pdf.bytes.toString("base64")})`;
     if(jobId)await tx.$executeRaw`INSERT INTO "AiReaderJob" ("id","companyId","storeId","attachmentId","stage","status","localConfidence","resultJson","requestedByUserId") VALUES (${jobId},${companyId},${storeId},${attachmentId},'LOCAL','LOCAL_COMPLETE',0,${JSON.stringify({rawText:pdf.text,lines:[],pageCount:pdf.pageCount,source:"MYDATA_PROVIDER_ORIGINAL",myDataMark:row.mark,requiresHumanReview:true,providerOriginalTextProof:providerOriginalTextProof(row,pdf)})}::jsonb,${userId})`;
     await tx.$executeRaw`UPDATE "DocumentInbox" SET "attachmentId"=${attachmentId},"note"=${"Πρωτότυπο παρόχου • MARK "+row.mark+" • "+Number(row.totalGross).toFixed(2)+" € • Έλεγχος από βοηθό πριν από την καταχώρηση"},"updatedAt"=CURRENT_TIMESTAMP WHERE "id"=${inboxId} AND "companyId"=${companyId} AND "storeId"=${storeId}`;
-    await tx.$executeRaw`UPDATE "MyDataInboundDocument" SET "rawPayload"=("rawPayload"-'originalPending'-'originalError')||${JSON.stringify({originalDownloaded:true,originalJobId:jobId})}::jsonb WHERE "inboxId"=${inboxId} AND "companyId"=${companyId} AND "storeId"=${storeId}`;
+    await tx.$executeRaw`UPDATE "MyDataInboundDocument" SET "rawPayload"=("rawPayload"-'originalPending'-'originalError')||${JSON.stringify({originalDownloaded:true,originalJobId:jobId,originalIdentityVerified:pdf.identityVerified!==false,originalIdentityWarning:pdf.identityWarning||null})}::jsonb WHERE "inboxId"=${inboxId} AND "companyId"=${companyId} AND "storeId"=${storeId}`;
     const draft=reconcileExisting && !createAiJob
       ? await attachInboundToExistingDraft(tx,{companyId,storeId,inboxId},userId)
       : await attachReviewDraft(tx,{...row,attachmentId},companyId,storeId,inboxId,userId,createAiJob);
