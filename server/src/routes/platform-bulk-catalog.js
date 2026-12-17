@@ -75,7 +75,7 @@ const dispatchSchema=z.object({masterProductIds:z.array(z.string().min(1)).min(1
 
 const storeCatalogTransferSchema=z.object({
   sourceStoreId:z.string().min(1),destinationStoreId:z.string().min(1),
-  productIds:z.array(z.string().min(1)).min(1).max(5000),confirm:z.boolean().default(false)
+  productIds:z.array(z.string().min(1)).min(1).max(10000),confirm:z.boolean().default(false)
 }).refine(value=>value.sourceStoreId!==value.destinationStoreId,{message:"Τα καταστήματα πρέπει να είναι διαφορετικά."});
 
 const excludedCatalogProduct=row=>/(εισιτ|ticket|scratch|σκρατς)/i.test(`${row.name||""} ${row.categoryName||""} ${row.subcategoryName||""}`);
