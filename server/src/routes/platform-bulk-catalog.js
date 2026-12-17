@@ -98,7 +98,7 @@ async function storeCatalogTransferRows(sourceStoreId,destinationStoreId,sourceC
 
 router.post("/store-catalog-transfer/preview",async(req,res,next)=>{
   try{
-    const body=storeCatalogTransferSchema.omit({confirm:true}).parse(req.body||{});
+    const body=storeCatalogTransferSchema.parse(req.body||{});
     const stores=await prisma.store.findMany({where:{id:{in:[body.sourceStoreId,body.destinationStoreId]},active:true},select:{id:true,name:true,companyId:true}});
     if(stores.length!==2)return res.status(400).json({error:"Τα καταστήματα πρέπει να είναι ενεργά."});
     const source=stores.find(x=>x.id===body.sourceStoreId),destination=stores.find(x=>x.id===body.destinationStoreId);
