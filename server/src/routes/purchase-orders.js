@@ -419,7 +419,7 @@ router.get("/:orderId/detail",async(req,res,next)=>{try{
 }catch(error){next(error)}});
 
 router.post("/:orderId/saved-mappings",async(req,res,next)=>{try{
-  const {storeId, confirmed}=z.object({storeId:z.string().min(1),confirmed:z.array(z.object({id:z.string(),productId:z.string()})).min(1).max(1000).optional()}).strict().parse(req.body);
+  const {storeId, confirmed}=z.object({storeId:z.string().min(1),confirmed:z.array(z.object({id:z.string(),productId:z.string(),invoiceUnit:z.enum(["PACKAGE","PIECE"]),stockUnitsPerInvoiceUnit:z.number().int().min(1).max(10000)})).min(1).max(1000).optional()}).strict().parse(req.body);
   const companyId=req.user.companyId,found=await order(companyId,req.params.orderId);
   if(!found||found.storeId!==storeId||req.user.storeId&&req.user.storeId!==storeId)return res.sendStatus(404);
   if(req.posPurchaseOrderAccess||req.user.tokenType==="STORE_OPERATOR")return res.sendStatus(403);
@@ -427,8 +427,8 @@ router.post("/:orderId/saved-mappings",async(req,res,next)=>{try{
     if(req.user.staffAccess===true)await requireStaffOrderAction(tx,req,found.id,'invoices.edit');
     if(found.status!=="NEW"||found.awaitingInvoice||!found.supplierId||Number(found.reopenVersion))throw purchaseBatchError(409,"Η αγορά δεν είναι επεξεργάσιμο πρόχειρο με προμηθευτή.");
     await lockPurchaseSupplierMetadata(tx,found);
-    const lines=await tx.$queryRaw`SELECT "id","supplierCode","description" FROM "PurchaseOrderLine"
-      WHERE "orderId"=${found.id} AND "productId" IS NULL AND NULLIF("supplierCode",'') IS NOT NULL
+    const lines=await tx.$queryRaw`SELECT "id","supplierCode","description","productId","invoiceUnit","stockUnitsPerInvoiceUnit","quantity" FROM "PurchaseOrderLine"
+      WHERE "orderId"=${found.id} AND NULLIF("supplierCode",'') IS NOT NULL
       AND COALESCE("ocrLineType",'PRODUCT')='PRODUCT' AND "printedMeasureUnit" IS NULL AND "stockMeasureUnit" IS NULL
       ORDER BY "id" LIMIT 1001 FOR UPDATE`;
     if(lines.length>1000)throw purchaseBatchError(409,"Το πρόχειρο υπερβαίνει τις 1.000 εκκρεμείς γραμμές.");
@@ -436,7 +436,13 @@ router.post("/:orderId/saved-mappings",async(req,res,next)=>{try{
     const mappings=await readConfirmedInvoiceMappings(tx,{companyId,storeId,supplierId:found.supplierId,supplierCodes});
     const matches=lines.flatMap(line=>{
       const mapping=mappings.get(line.supplierCode);
-      return mapping?.productId?[{...line,productId:mapping.productId}]:[];
+      const pack=Number(mapping?.unitsPerPackage);
+      const unit=line.invoiceUnit==="PACKAGE"?"PACKAGE":"PIECE";
+      const units=unit==="PACKAGE"&&Number.isInteger(pack)&&pack>0&&pack<=10000?pack:1;
+      const needsProduct=!line.productId;
+      const needsUnits=unit==="PACKAGE"&&units>1&&Number(line.stockUnitsPerInvoiceUnit)!==units;
+      return mapping?.productId&&(!line.productId||line.productId===mapping.productId)&&(needsProduct||needsUnits)
+        ?[{...line,productId:mapping.productId,invoiceUnit:unit,stockUnitsPerInvoiceUnit:units,stockQuantity:Number(line.quantity)*units}]:[];
     });
     if(!confirmed){
       if(!matches.length)return {matches};
@@ -445,12 +451,14 @@ router.post("/:orderId/saved-mappings",async(req,res,next)=>{try{
       const names=new Map(products.map(product=>[product.id,product.name]));
       return {matches:matches.map(line=>({...line,productName:names.get(line.productId)}))};
     }
-    const byId=new Map(matches.map(line=>[line.id,line.productId]));
-    if(new Set(confirmed.map(line=>line.id)).size!==confirmed.length||confirmed.some(line=>byId.get(line.id)!==line.productId))
+    const byId=new Map(matches.map(line=>[line.id,line]));
+    if(new Set(confirmed.map(line=>line.id)).size!==confirmed.length||confirmed.some(line=>{const current=byId.get(line.id);return !current||current.productId!==line.productId||current.invoiceUnit!==line.invoiceUnit||current.stockUnitsPerInvoiceUnit!==line.stockUnitsPerInvoiceUnit;}))
       throw purchaseBatchError(409,"Οι αντιστοιχίσεις άλλαξαν. Άνοιξε ξανά την προεπισκόπηση.");
     for(const line of confirmed)await tx.$executeRaw`UPDATE "PurchaseOrderLine" SET "productId"=${line.productId},
+      "stockUnitsPerInvoiceUnit"=${line.stockUnitsPerInvoiceUnit},
       "resolutionStatus"=CASE WHEN NULLIF("ocrReviewReasons",'') IS NULL THEN 'MATCHED' ELSE "resolutionStatus" END,
-      "updatedAt"=NOW() WHERE "id"=${line.id} AND "orderId"=${found.id} AND "productId" IS NULL`;
+      "updatedAt"=NOW() WHERE "id"=${line.id} AND "orderId"=${found.id}
+      AND ("productId" IS NULL OR "productId"=${line.productId}) AND COALESCE("invoiceUnit",'PIECE')=${line.invoiceUnit}`;
     await tx.$executeRaw`UPDATE "PurchaseOrder" SET "updatedAt"=NOW() WHERE "id"=${found.id}`;
     await writePurchaseAudit(tx,req,{storeId,eventType:"PURCHASE_SAVED_MAPPINGS_APPLIED",details:{orderId:found.id,supplierId:found.supplierId,lines:confirmed}});
     return {applied:confirmed.length};
