@@ -66,7 +66,7 @@ router.post("/documents/inbox/:inboxId/original",requireCompanyModule("DOCUMENTS
     const result=await createStoredMyDataReviewDraft(prisma,{companyId:req.user.companyId,storeId:store.id,inboxId:req.params.inboxId,actorId:req.user.id});
     return res.json(result);
   }
-  const result=await acquireOriginal(prisma,req.user.companyId,store.id,req.params.inboxId,req.user.id,true,row=>fetchOriginalPdf(row,fetch,undefined,undefined,true));
+  const result=await acquireOriginal(prisma,req.user.companyId,store.id,req.params.inboxId,req.user.id,true);
   const pdfReadiness=await readMyDataPdfDraftReadiness(prisma,{companyId:req.user.companyId,storeId:store.id,inboxId:req.params.inboxId,orderId:result.reconciliationRequired?null:result.purchaseOrderId});
   res.json({...result,pdfReadiness});
 }catch(error){next(error)}});
