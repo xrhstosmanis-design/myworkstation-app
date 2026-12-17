@@ -1,3 +1,7 @@
+## 17/12/2026 — Δικαίωμα ιδιοκτήτη στις αποθηκευμένες αντιστοιχίσεις
+
+PR #4769, branch `fix/owner-saved-mapping-access-main-20261217`. Κανονικοποίηση ρόλων OWNER, PLATFORM_OWNER και STORE_OWNER για εμφάνιση του κουμπιού «Εφαρμογή αποθηκευμένων αντιστοιχίσεων». Νέο branch από το τρέχον main μετά από προηγούμενο source-hash drift. Hosted LAB NOT TESTED. Παραγωγική εγκατάσταση εκκρεμεί.
+
 ## 17/12/2026 — Αποθηκευμένες αντιστοιχίσεις ΚΒ → ΤΜΧ
 
 Owner κεντρική σελίδα MyWorkStation. PR #4757, branch `fix/saved-invoice-mapping-package-units-20261217`. Εφαρμογή επιβεβαιωμένων τεμαχίων συσκευασίας σε πρόχειρα PACKAGE, ακόμη και σε ήδη συνδεδεμένο προϊόν. Προεπισκόπηση μετατροπής, χωρίς μεταβολή ποσού παραστατικού. Checkpoint `CHANGES/2026-12-17-saved-invoice-mapping-units.md`. CI επανάληψη εκκρεμεί, υπάρχον LAB NOT TESTED.
