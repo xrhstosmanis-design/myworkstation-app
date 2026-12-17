@@ -8,7 +8,7 @@ import {canAssignPosInvoiceSupplier,showPosPurchaseSupplier,applyPosSupplierToDr
 import {greeceDateTimeToIso,greeceDateInput} from "../../../../shared/greece-time.mjs";
 import {installInvoiceProductMatcher} from "../../invoice-product-matcher.js";
 import {invoiceMeasureLabels} from "../../../../shared/invoice-measured-units.mjs";
-const allowed=()=>{try{return ["SUPER_ADMIN","OWNER","ADMIN","MANAGER"].includes(JSON.parse(localStorage.getItem("user")||"{}").role)}catch{return false}};
+const allowed=()=>{try{const role=String(JSON.parse(localStorage.getItem("user")||"{}").role||"").toUpperCase();return ["SUPER_ADMIN","OWNER","ADMIN","MANAGER","PLATFORM_OWNER","STORE_OWNER"].includes(role)}catch{return false}};
 const pad=n=>String(n).padStart(2,"0");
 const dateValue=d=>greeceDateInput(d);
 const today=()=>dateValue(new Date());
