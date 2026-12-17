@@ -119,7 +119,7 @@ router.get("/store-catalog-transfer/products",async(req,res,next)=>{
       COALESCE((SELECT json_agg(pb."barcode" ORDER BY pb."barcode") FROM "ProductBarcode" pb WHERE pb."productId"=p."id"),'[]') AS barcodes
       FROM "Product" p JOIN "StoreProduct" sp ON sp."productId"=p."id" AND sp."storeId"=${storeId} AND sp."active"=true
       WHERE p."companyId"=${store.companyId} AND p."active"=true AND (${q===""} OR p."name" ILIKE ${like} OR p."sku" ILIKE ${like} OR EXISTS(SELECT 1 FROM "ProductBarcode" pb WHERE pb."productId"=p."id" AND pb."barcode" ILIKE ${like}))
-      ORDER BY p."name" LIMIT 1000`;
+      ORDER BY p."name" LIMIT 5000`;
     res.json({store,items:rows.map(row=>({...row,sourceSalePrice:Number(row.sourceSalePrice||0),vatRate:Number(row.vatRate||0),barcodes:Array.isArray(row.barcodes)?row.barcodes:[]}))});
   }catch(error){next(error)}
 });
