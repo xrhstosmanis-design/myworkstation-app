@@ -537,7 +537,7 @@ function showOrder(root,data,assistantSource=null,openAssistant=false,photoPages
         if(!current())return;
         if(!matches.length){alert("Δεν βρέθηκαν αποθηκευμένες αντιστοιχίσεις για τις εκκρεμείς γραμμές.");return;}
         const preview=modal(`<div class="po-modal-title blue"><h2>Προεπισκόπηση αντιστοιχίσεων</h2></div>
-          <div style="max-height:55vh;overflow:auto"><ul>${matches.map(line=>`<li>${esc(line.supplierCode)} · ${esc(line.description)} → ${esc(line.productName)}</li>`).join("")}</ul></div>
+          <div style="max-height:55vh;overflow:auto"><ul>${matches.map(line=>`<li>${esc(line.supplierCode)} · ${esc(line.description)} → ${esc(line.productName)} · ${line.invoiceUnit==="PACKAGE"?`ΚΒ × ${line.stockUnitsPerInvoiceUnit} = ${line.stockQuantity} ΤΜΧ αποθήκης`:"ΤΜΧ"}</li>`).join("")}</ul></div>
           <button type="button" data-mapping-cancel>Άκυρο</button>
           <button type="button" data-mapping-apply>Εφαρμογή (${matches.length})</button>`);
         preview.querySelector("[data-mapping-cancel]").onclick=()=>preview.remove();
@@ -545,7 +545,7 @@ function showOrder(root,data,assistantSource=null,openAssistant=false,photoPages
           if(!current()){preview.remove();return;}
           event.currentTarget.disabled=true;
           try{
-            await request({confirmed:matches.map(({id,productId})=>({id,productId}))});
+            await request({confirmed:matches.map(({id,productId,invoiceUnit,stockUnitsPerInvoiceUnit})=>({id,productId,invoiceUnit,stockUnitsPerInvoiceUnit}))});
             if(current()){
               m.remove();
               await openOrder(root,o.id,"",assistantSource,false,true,selectedStore);
