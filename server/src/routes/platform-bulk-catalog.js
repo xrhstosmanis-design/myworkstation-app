@@ -80,18 +80,18 @@ const storeCatalogTransferSchema=z.object({
 
 const excludedCatalogProduct=row=>/(εισιτ|ticket|scratch|σκρατς)/i.test(`${row.name||""} ${row.categoryName||""} ${row.subcategoryName||""}`);
 
-async function storeCatalogTransferRows(sourceStoreId,destinationStoreId,companyId,productIds=null){
+async function storeCatalogTransferRows(sourceStoreId,destinationStoreId,sourceCompanyId,destinationCompanyId,productIds=null){
   return prisma.$queryRaw`
     SELECT p."id",p."name",p."sku",p."salePrice",p."vatRate",p."categoryId",p."subcategoryId",
       COALESCE(src."salePrice",p."salePrice") AS "sourceSalePrice",
       COALESCE((SELECT json_agg(pb."barcode" ORDER BY pb."barcode") FROM "ProductBarcode" pb WHERE pb."productId"=p."id"),'[]') AS barcodes,
       COALESCE((SELECT json_agg(json_build_object('id',v."id",'description',v."description",'vatRate',v."vatRate") ORDER BY v."description")
-        FROM "ManagementVatDepartment" v WHERE v."companyId"=${companyId} AND v."active"=true),'[]') AS "destinationVatDepartments",
+        FROM "ManagementVatDepartment" v WHERE v."companyId"=${destinationCompanyId} AND v."active"=true),'[]') AS "destinationVatDepartments",
       dst."id" AS "destinationMappingId",dst."vatDepartmentIdOverride" AS "destinationVatDepartmentId"
     FROM "Product" p
     JOIN "StoreProduct" src ON src."productId"=p."id" AND src."storeId"=${sourceStoreId} AND src."active"=true
     LEFT JOIN "StoreProduct" dst ON dst."productId"=p."id" AND dst."storeId"=${destinationStoreId}
-    WHERE p."companyId"=${companyId} AND p."active"=true
+    WHERE p."companyId"=${sourceCompanyId} AND p."active"=true
       AND (${productIds===null} OR p."id"=ANY(${productIds||[]}::text[]))
     ORDER BY p."name"`;
 }
@@ -100,8 +100,9 @@ router.post("/store-catalog-transfer/preview",async(req,res,next)=>{
   try{
     const body=storeCatalogTransferSchema.omit({confirm:true}).parse(req.body||{});
     const stores=await prisma.store.findMany({where:{id:{in:[body.sourceStoreId,body.destinationStoreId]},active:true},select:{id:true,name:true,companyId:true}});
-    if(stores.length!==2||new Set(stores.map(x=>x.companyId)).size!==1)return res.status(400).json({error:"Τα καταστήματα πρέπει να είναι ενεργά και στην ίδια εταιρεία."});
-    const rows=await storeCatalogTransferRows(body.sourceStoreId,body.destinationStoreId,stores[0].companyId,body.productIds);
+    if(stores.length!==2)return res.status(400).json({error:"Τα καταστήματα πρέπει να είναι ενεργά."});
+    const source=stores.find(x=>x.id===body.sourceStoreId),destination=stores.find(x=>x.id===body.destinationStoreId);
+    const rows=await storeCatalogTransferRows(body.sourceStoreId,body.destinationStoreId,source.companyId,destination.companyId,body.productIds);
     const excluded=rows.filter(excludedCatalogProduct),eligible=rows.filter(row=>!excludedCatalogProduct(row));
     res.json({sourceStore:stores.find(x=>x.id===body.sourceStoreId),destinationStore:stores.find(x=>x.id===body.destinationStoreId),items:eligible.map(row=>({...row,sourceSalePrice:Number(row.sourceSalePrice||0),vatRate:Number(row.vatRate||0),barcodes:Array.isArray(row.barcodes)?row.barcodes:[]})),excluded:excluded.map(row=>({id:row.id,name:row.name,sku:row.sku})),count:eligible.length,excludedCount:excluded.length,note:"Η αντιστοίχιση τμήματος ΦΠΑ γίνεται μόνο με ενεργό τμήμα του καταστήματος προορισμού."});
   }catch(error){if(error?.name==="ZodError")return res.status(400).json({error:"Ελέγξτε τα καταστήματα και τα προϊόντα."});next(error)}
@@ -127,8 +128,9 @@ router.post("/store-catalog-transfer/commit",async(req,res,next)=>{
   try{
     const body=storeCatalogTransferSchema.extend({confirm:z.literal(true)}).parse(req.body||{});
     const stores=await prisma.store.findMany({where:{id:{in:[body.sourceStoreId,body.destinationStoreId]},active:true},select:{id:true,name:true,companyId:true}});
-    if(stores.length!==2||new Set(stores.map(x=>x.companyId)).size!==1)return res.status(400).json({error:"Τα καταστήματα πρέπει να είναι ενεργά και στην ίδια εταιρεία."});
-    const companyId=stores[0].companyId,rows=await storeCatalogTransferRows(body.sourceStoreId,body.destinationStoreId,companyId,body.productIds),eligible=rows.filter(row=>!excludedCatalogProduct(row));
+    if(stores.length!==2)return res.status(400).json({error:"Τα καταστήματα πρέπει να είναι ενεργά."});
+    const source=stores.find(x=>x.id===body.sourceStoreId),destination=stores.find(x=>x.id===body.destinationStoreId),companyId=destination.companyId;
+    const rows=await storeCatalogTransferRows(body.sourceStoreId,body.destinationStoreId,source.companyId,destination.companyId,body.productIds),eligible=rows.filter(row=>!excludedCatalogProduct(row));
     let createdCount=0,updatedCount=0;
     await prisma.$transaction(async tx=>{
       const vats=await tx.$queryRaw`SELECT "id","vatRate" FROM "ManagementVatDepartment" WHERE "companyId"=${companyId} AND "active"=true`;
@@ -136,8 +138,20 @@ router.post("/store-catalog-transfer/commit",async(req,res,next)=>{
       for(const row of eligible){
         const vatDepartmentId=vatByRate.get(Number(row.vatRate));
         if(!vatDepartmentId)continue;
-        const before=await tx.$queryRaw`SELECT "id" FROM "StoreProduct" WHERE "storeId"=${body.destinationStoreId} AND "productId"=${row.id} LIMIT 1`;
-        await tx.$executeRaw`INSERT INTO "StoreProduct" ("id","storeId","productId","salePrice","currentStock","active","vatDepartmentIdOverride") VALUES (${uid()},${body.destinationStoreId},${row.id},${Number(row.sourceSalePrice||0)},0,true,${vatDepartmentId}) ON CONFLICT ("storeId","productId") DO UPDATE SET "salePrice"=EXCLUDED."salePrice","currentStock"=0,"active"=true,"vatDepartmentIdOverride"=EXCLUDED."vatDepartmentIdOverride","updatedAt"=CURRENT_TIMESTAMP`;
+        let destinationProduct=(await tx.$queryRaw`SELECT "id" FROM "Product" WHERE "companyId"=${companyId} AND "sku"=${row.sku} LIMIT 1`)[0];
+        if(!destinationProduct){
+          const productId=uid();
+          await tx.$executeRaw`INSERT INTO "Product" ("id","companyId","sku","name","unit","vatRate","salePrice","costPrice","trackStock","active") VALUES (${productId},${companyId},${row.sku},${row.name},'PIECE',${Number(row.vatRate||0)},${Number(row.sourceSalePrice||0)},0,true,true)`;
+          destinationProduct={id:productId};
+          for(const barcode of (Array.isArray(row.barcodes)?row.barcodes:[])){
+            const exists=await tx.$queryRaw`SELECT pb."id" FROM "ProductBarcode" pb JOIN "Product" p ON p."id"=pb."productId" WHERE p."companyId"=${companyId} AND pb."barcode"=${barcode} LIMIT 1`;
+            if(!exists[0])await tx.$executeRaw`INSERT INTO "ProductBarcode" ("id","productId","barcode","unitMultiplier") VALUES (${uid()},${productId},${barcode},1)`;
+          }
+        }else{
+          await tx.$executeRaw`UPDATE "Product" SET "name"=${row.name},"vatRate"=${Number(row.vatRate||0)},"salePrice"=${Number(row.sourceSalePrice||0)},"active"=true WHERE "id"=${destinationProduct.id} AND "companyId"=${companyId}`;
+        }
+        const before=await tx.$queryRaw`SELECT "id" FROM "StoreProduct" WHERE "storeId"=${body.destinationStoreId} AND "productId"=${destinationProduct.id} LIMIT 1`;
+        await tx.$executeRaw`INSERT INTO "StoreProduct" ("id","storeId","productId","salePrice","currentStock","active","vatDepartmentIdOverride") VALUES (${uid()},${body.destinationStoreId},${destinationProduct.id},${Number(row.sourceSalePrice||0)},0,true,${vatDepartmentId}) ON CONFLICT ("storeId","productId") DO UPDATE SET "salePrice"=EXCLUDED."salePrice","currentStock"=0,"active"=true,"vatDepartmentIdOverride"=EXCLUDED."vatDepartmentIdOverride","updatedAt"=CURRENT_TIMESTAMP`;
         if(before[0])updatedCount++;else createdCount++;
       }
       await tx.$executeRaw`INSERT INTO "PlatformStoreCatalogTransferAudit" ("id","actorId","companyId","sourceStoreId","destinationStoreId","productIdsJson","createdCount","updatedCount","excludedCount") VALUES (${uid()},${req.user.id},${companyId},${body.sourceStoreId},${body.destinationStoreId},${JSON.stringify(eligible.map(x=>x.id))}::jsonb,${createdCount},${updatedCount},${rows.length-eligible.length})`;
