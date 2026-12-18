@@ -22,6 +22,10 @@ const epsilonFormats=new Map([
  ['epsilondigital-3rdparte.epsilonnet.gr','169'],
  ['epsilondigital-cosmote.epsilonnet.gr','22'],
  ['epsilondigital-telekom.epsilonnet.gr','22'],
+ // Observed 18/12/2026 only as a same-host DocViewer redirect (no PDF). It is
+ // accepted so the download records the viewer stage; any PDF it may return
+ // later still has to pass the unchanged identity guard.
+ ['epsilondigital-3rd.epsilonnet.gr','97'],
 ]);
 
 export function matchesVerifiedEpsilonOriginal(url,issuerVat){

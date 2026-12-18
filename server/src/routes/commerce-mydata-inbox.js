@@ -399,11 +399,11 @@ async function performSync(req,branch=null){
             AND COALESCE((m."rawPayload"->>'originalAttempts')::int,0) IN (4,5)))
         AND m."invoiceType" ~ '^(1[.][1-6]|2[.][1-4]|5[.][12])$'
         AND m."rawPayload"->>'xml' ~* ${megasoftOriginalRecoveryPattern})
-      -- One bounded recheck of Epsilon links recorded as transport failures
+      -- One bounded recheck of Epsilon links recorded as transport/other failures
       -- before viewer redirects were classified; the attempt then becomes 4.
       OR (${productionOriginals} AND m."rawPayload"->>'source'=${source}
         AND COALESCE((m."rawPayload"->>'originalAttempts')::int,0)=3
-        AND m."rawPayload"->>'originalFailureStage'='transport'
+        AND m."rawPayload"->>'originalFailureStage' IN ('transport','other')
         AND m."invoiceType" ~ '^(1[.][1-6]|2[.][1-4]|5[.][12])$'
         AND m."rawPayload"->>'xml' ~* '<(?:[[:alnum:]_]+:)?downloadingInvoiceUrl[^>]*>[[:space:]]*https://[a-z0-9-]+[.]epsilonnet[.]gr/fd/')
     )

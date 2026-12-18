@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import {fetchOriginalPdf,isEpsilonViewerRedirect,myDataViewerOnlyMessage,createViewerOnlyXmlDrafts} from "../src/mydata-original.js";
+import {fetchOriginalPdf,isEpsilonViewerRedirect,myDataViewerOnlyMessage,createViewerOnlyXmlDrafts,originalDownloadUrl} from "../src/mydata-original.js";
 
 const issuerVat = "099999999";
 const original = "https://epsilondigital19.epsilonnet.gr/fd/" + "a".repeat(32) + ":177";
@@ -69,4 +69,15 @@ test("viewer-only XML drafts use the stored-XML draft for each eligible row only
   const none = await createViewerOnlyXmlDrafts({$queryRaw: async () => { throw new Error("no query"); }},
     {companyId:"c",storeId:"s",source:"AADE_MYDATA_SANDBOX",actorId:"u"});
   assert.deepEqual(none, {created:0, failed:0});
+});
+
+test("epsilondigital-3rd format 97 is accepted only for its exact host and format", () => {
+  const link = "https://epsilondigital-3rd.epsilonnet.gr/fd/" + "b".repeat(32) + ":97";
+  const xml = url => `<downloadingInvoiceUrl>${url}</downloadingInvoiceUrl>`;
+  assert.equal(originalDownloadUrl(xml(link), issuerVat), link + "/pdf");
+  for (const bad of [link.replace(":97", ":98"), link.replace("-3rd.", "-3rdx."), link.replace("-3rd.", "-3rdpartd."),
+    link + "?x=1", link.replace("/fd/", "/other/"), link.replace("https:", "http:")]) {
+    assert.throws(() => originalDownloadUrl(xml(bad), issuerVat));
+  }
+  assert.throws(() => originalDownloadUrl(xml(link), "12345"));
 });
