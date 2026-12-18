@@ -72,7 +72,12 @@ function matchDepartment(source,destination){
     `Δεν υπάρχει τμήμα προορισμού με κωδικό ${sourceCode??"(κενό)"} και ΦΠΑ ${Number(source.vatRate)}%`};
 }
 
-export async function buildCatalogReplacePlan(db,{sourceStoreId,destinationStoreId}){
+// options.createMissingDepartments: a source department whose Kiosk code does
+//   not exist at all in the destination (and whose register number is free)
+//   is created in the destination with the same code/register/rate.
+// options.overrides: {sourceProductId: destinationDepartmentId|"SKIP"} chosen
+//   explicitly by the Super Admin for items that cannot be mapped automatically.
+export async function buildCatalogReplacePlan(db,{sourceStoreId,destinationStoreId,createMissingDepartments=false,overrides={}}){
   if(!sourceStoreId||!destinationStoreId||sourceStoreId===destinationStoreId)
     throw new CatalogReplaceError("Επιλέξτε δύο διαφορετικά καταστήματα.",400);
   const stores=await q(db,`SELECT s."id",s."name",s."active",s."companyId",c."name" AS "companyName"
@@ -87,12 +92,28 @@ export async function buildCatalogReplacePlan(db,{sourceStoreId,destinationStore
     ORDER BY s."name"`,destination.companyId,destinationStoreId);
   if(otherStores.length)blockers.push(`Η εταιρεία προορισμού έχει και άλλα καταστήματα (${otherStores.map(s=>s.name).join(", ")}). Τα είδη είναι κοινά ανά εταιρεία, οπότε η διαγραφή θα τα επηρέαζε.`);
 
+  const deptCols=await columns(db,"ManagementVatDepartment");
+  const exemption=deptCols.has("exemptionCode")?`,"exemptionCode","exemptionDescription"`:"";
   const departments=await q(db,`SELECT "id","description","legacyVatCode" AS code,"vatRate"::float8 AS "vatRate",
-      "cashRegisterDepartment" AS register,"companyId"
+      "cashRegisterDepartment" AS register,"companyId"${exemption}
     FROM "ManagementVatDepartment" WHERE "companyId"=ANY($1::text[]) AND "active"=true ORDER BY "description"`,
     [source.companyId,destination.companyId]);
   const destinationDepartments=departments.filter(d=>d.companyId===destination.companyId);
   const sourceDepartments=new Map(departments.filter(d=>d.companyId===source.companyId).map(d=>[d.id,d]));
+  const existingDestination=[...destinationDepartments];
+  const newDepartments=[];
+  if(createMissingDepartments){
+    for(const sd of [...sourceDepartments.values()].sort((a,b)=>(num(a.register)??99)-(num(b.register)??99))){
+      const sourceCode=code(sd.code);
+      if(!sourceCode||matchDepartment(sd,destinationDepartments).department)continue;
+      if(destinationDepartments.some(d=>code(d.code)===sourceCode))continue;
+      if(num(sd.register)!==null&&destinationDepartments.some(d=>num(d.register)===num(sd.register)))continue;
+      const planned={id:`new:${sd.id}`,isNew:true,description:sd.description,code:sourceCode,vatRate:Number(sd.vatRate),register:num(sd.register),
+        exemptionCode:sd.exemptionCode??null,exemptionDescription:sd.exemptionDescription??null,companyId:destination.companyId};
+      newDepartments.push(planned);destinationDepartments.push(planned);
+    }
+  }
+  const destinationById=new Map(destinationDepartments.map(d=>[d.id,d]));
 
   const sourceRows=await q(db,`SELECT p."id",p."sku",p."name",p."vatRate"::float8 AS "vatRate",
       COALESCE(sp."salePrice",p."salePrice")::float8 AS price,
@@ -123,8 +144,21 @@ export async function buildCatalogReplacePlan(db,{sourceStoreId,destinationStore
 
   const mappingByDepartment=new Map(),unmapped=[],items=[];
   let keptDestinationPrice=0,priceConflicts=0;
+  const skipped=[];
   for(const row of sourceRows){
     const sourceDepartment=sourceDepartments.get(row.departmentId);
+    const override=overrides?.[row.id];
+    if(override==="SKIP"){skipped.push({id:row.id,sku:row.sku,name:row.name});continue;}
+    if(override){
+      const chosen=destinationById.get(override);
+      if(!chosen){unmapped.push({id:row.id,sku:row.sku,name:row.name,reason:"Το επιλεγμένο τμήμα δεν ανήκει στον προορισμό"});continue;}
+      const matchedPrices=new Set();for(const barcode of row.barcodes||[])for(const price of oldPrices.get(barcode)||[])matchedPrices.add(price);
+      let price=money(row.price)??0,priceSource="SOURCE";
+      if(matchedPrices.size===1){price=[...matchedPrices][0];priceSource="DESTINATION";keptDestinationPrice++;}else if(matchedPrices.size>1)priceConflicts++;
+      items.push({sourceProductId:row.id,sku:row.sku,name:row.name,categoryName:row.categoryName||null,subcategoryName:row.subcategoryName||null,
+        departmentId:chosen.id,vatRate:Number(chosen.vatRate),price,priceSource,override:true});
+      continue;
+    }
     if(!mappingByDepartment.has(row.departmentId||""))mappingByDepartment.set(row.departmentId||"",{source:sourceDepartment||null,...matchDepartment(sourceDepartment,destinationDepartments),count:0});
     const mapping=mappingByDepartment.get(row.departmentId||"");mapping.count++;
     if(!mapping.department){unmapped.push({id:row.id,sku:row.sku,name:row.name,reason:mapping.reason});continue;}
@@ -143,7 +177,7 @@ export async function buildCatalogReplacePlan(db,{sourceStoreId,destinationStore
   const blocked=await blockingProductIds(db,destinationIds);
   const departmentMap=[...mappingByDepartment.values()].map(m=>({
     sourceDepartment:m.source?{id:m.source.id,description:m.source.description,code:code(m.source.code),vatRate:Number(m.source.vatRate),register:num(m.source.register)}:null,
-    destinationDepartment:m.department?{id:m.department.id,description:m.department.description,code:code(m.department.code),vatRate:Number(m.department.vatRate),register:num(m.department.register)}:null,
+    destinationDepartment:m.department?{isNew:m.department.isNew===true,id:m.department.id,description:m.department.description,code:code(m.department.code),vatRate:Number(m.department.vatRate),register:num(m.department.register)}:null,
     reason:m.reason||null,count:m.count}));
   const counts=await q(db,`SELECT
       (SELECT COUNT(*)::int FROM "ProductBarcode" b WHERE b."productId"=ANY($1::text[])) AS barcodes,
@@ -151,7 +185,8 @@ export async function buildCatalogReplacePlan(db,{sourceStoreId,destinationStore
       (SELECT COALESCE(SUM(sp."currentStock"),0)::float8 FROM "StoreProduct" sp WHERE sp."productId"=ANY($1::text[]) AND sp."storeId"=$2) AS "stockUnits"`,
     destinationIds,destinationStoreId);
   const fingerprint={source:sourceStoreId,destination:destinationStoreId,
-    sourceItems:items.map(i=>[i.sourceProductId,i.departmentId,i.price]),unmapped:unmapped.map(u=>u.id),
+    sourceItems:items.map(i=>[i.sourceProductId,i.departmentId,i.price]),unmapped:unmapped.map(u=>u.id),skipped:skipped.map(u=>u.id),
+    newDepartments:newDepartments.map(d=>[d.id,d.code,d.register,d.vatRate]),
     destinationProducts:destinationRows.map(r=>[r.id,r.sku,money(r.storePrice??r.productPrice)]),blocked:[...blocked.keys()].sort()};
   const token=crypto.createHash("sha256").update(JSON.stringify(fingerprint)).digest("hex");
   return {
@@ -163,9 +198,12 @@ export async function buildCatalogReplacePlan(db,{sourceStoreId,destinationStore
       barcodes:counts[0].barcodes,storeLinks:counts[0].storeLinks,stockUnits:Number(counts[0].stockUnits||0),
       toDelete:destinationRows.length-blocked.size,toArchive:blocked.size,
       archived:destinationRows.filter(r=>blocked.has(r.id)).slice(0,200).map(r=>({id:r.id,sku:r.sku,name:r.name,references:blocked.get(r.id)}))},
-    source:{products:sourceRows.length,toCopy:items.length,keptDestinationPrice,priceConflicts,unmapped:unmapped.slice(0,500)},
+    source:{products:sourceRows.length,toCopy:items.length,keptDestinationPrice,priceConflicts,unmapped:unmapped.slice(0,500),skipped,
+      overridden:items.filter(i=>i.override).map(i=>({id:i.sourceProductId,sku:i.sku,name:i.name,departmentId:i.departmentId}))},
     departmentMap,
-    internal:{items,destinationRows,blocked}
+    newDepartments:newDepartments.map(({id,description,code,vatRate,register,exemptionCode})=>({id,description,code,vatRate,register,exemptionCode})),
+    destinationDepartments:existingDestination.map(d=>({id:d.id,description:d.description,code:code(d.code),vatRate:Number(d.vatRate),register:num(d.register)})),
+    internal:{items,destinationRows,blocked,newDepartments}
   };
 }
 
@@ -190,12 +228,12 @@ async function ensureCategories(db,companyId,items){
 }
 
 // Runs inside the caller's transaction.
-export async function commitCatalogReplace(db,{sourceStoreId,destinationStoreId,token,actorId}){
+export async function commitCatalogReplace(db,{sourceStoreId,destinationStoreId,token,actorId,createMissingDepartments=false,overrides={}}){
   await q(db,`SELECT (pg_advisory_xact_lock(hashtext($1)) IS NULL) AS locked`,`store-catalog-replace:${destinationStoreId}`);
-  const plan=await buildCatalogReplacePlan(db,{sourceStoreId,destinationStoreId});
+  const plan=await buildCatalogReplacePlan(db,{sourceStoreId,destinationStoreId,createMissingDepartments,overrides});
   if(!plan.ready)throw new CatalogReplaceError(plan.blockers.join(" "),409,publicPlan(plan));
   if(!token||token!==plan.token)throw new CatalogReplaceError("Τα δεδομένα άλλαξαν μετά την προεπισκόπηση. Κάντε ξανά προεπισκόπηση.",409);
-  const {items,destinationRows,blocked}=plan.internal,companyId=plan.destinationStore.companyId;
+  const {items,destinationRows,blocked,newDepartments}=plan.internal,companyId=plan.destinationStore.companyId;
   const destinationIds=destinationRows.map(r=>r.id),archiveIds=destinationIds.filter(id=>blocked.has(id)),deleteIds=destinationIds.filter(id=>!blocked.has(id));
   const barcodeCols=await columns(db,"ProductBarcode");
   const oldBarcodePrices=barcodeCols.has("salePrice")?await q(db,`SELECT b."barcode",b."salePrice"::float8 AS price
@@ -206,10 +244,24 @@ export async function commitCatalogReplace(db,{sourceStoreId,destinationStoreId,
   const auditId=crypto.randomUUID();
   await x(db,`INSERT INTO "PlatformStoreCatalogReplaceAudit" ("id","actorId","sourceStoreId","destinationStoreId","destinationCompanyId","planToken","summary","deletedProducts")
     VALUES ($1,$2,$3,$4,$5,$6,$7::jsonb,$8::jsonb)`,auditId,actorId||null,sourceStoreId,destinationStoreId,companyId,plan.token,
-    JSON.stringify({destination:{...plan.destination,archived:undefined},source:{...plan.source,unmapped:undefined},departmentMap:plan.departmentMap}),
+    JSON.stringify({destination:{...plan.destination,archived:undefined},source:{...plan.source,unmapped:undefined},departmentMap:plan.departmentMap,newDepartments:plan.newDepartments,skipped:plan.source.skipped,overridden:plan.source.overridden,options:{createMissingDepartments,overrides}}),
     JSON.stringify(destinationRows.map(r=>({id:r.id,sku:r.sku,name:r.name,active:r.active,productPrice:r.productPrice,storePrice:r.storePrice,
       stock:r.stock,departmentId:r.departmentId,barcodes:r.barcodes,archivedBy:blocked.get(r.id)||null}))));
 
+  // 0. Departments created from the source definition (same code/register/rate).
+  const createdDepartmentIds=new Map();
+  if(newDepartments.length){
+    const deptCols=await columns(db,"ManagementVatDepartment"),withExemption=deptCols.has("exemptionCode");
+    for(const d of newDepartments){
+      const id=crypto.randomUUID();
+      if(withExemption)await x(db,`INSERT INTO "ManagementVatDepartment" ("id","companyId","legacyVatCode","cashRegisterDepartment","description","vatRate","active","exemptionCode","exemptionDescription")
+        VALUES ($1,$2,$3,$4,$5,$6::numeric,true,$7,$8)`,id,companyId,d.code,d.register,d.description,String(d.vatRate),d.exemptionCode,d.exemptionDescription);
+      else await x(db,`INSERT INTO "ManagementVatDepartment" ("id","companyId","legacyVatCode","cashRegisterDepartment","description","vatRate","active")
+        VALUES ($1,$2,$3,$4,$5,$6::numeric,true)`,id,companyId,d.code,d.register,d.description,String(d.vatRate));
+      createdDepartmentIds.set(d.id,id);
+    }
+    for(const item of items)if(createdDepartmentIds.has(item.departmentId))item.departmentId=createdDepartmentIds.get(item.departmentId);
+  }
   // 1. Products the database will not delete: archive them out of the catalogue.
   if(archiveIds.length){
     await x(db,`DELETE FROM "ProductBarcode" WHERE "productId"=ANY($1::text[])`,archiveIds);
@@ -260,7 +312,7 @@ export async function commitCatalogReplace(db,{sourceStoreId,destinationStoreId,
       WHERE b."barcode"=m.barcode AND b."productId"=ANY($3::text[])`,
       oldBarcodePrices.map(r=>r.barcode),oldBarcodePrices.map(r=>String(r.price)),ids);
   }
-  return {ok:true,auditId,deletedProducts:deleteIds.length,archivedProducts:archiveIds.length,createdProducts:items.length,
+  return {ok:true,auditId,createdDepartments:newDepartments.length,skippedProducts:plan.source.skipped.length,deletedProducts:deleteIds.length,archivedProducts:archiveIds.length,createdProducts:items.length,
     keptDestinationPrice:plan.source.keptDestinationPrice,priceConflicts:plan.source.priceConflicts,stock:0,
     sourceStore:plan.sourceStore,destinationStore:plan.destinationStore};
 }
