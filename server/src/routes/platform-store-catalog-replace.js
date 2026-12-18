@@ -18,7 +18,8 @@ router.use(async(req,res,next)=>{
   }catch(error){next(error)}
 });
 
-const storesSchema=z.object({sourceStoreId:z.string().min(1),destinationStoreId:z.string().min(1)});
+const storesSchema=z.object({sourceStoreId:z.string().min(1),destinationStoreId:z.string().min(1),
+  createMissingDepartments:z.boolean().default(false),overrides:z.record(z.string().min(1),z.string().min(1)).default({})});
 const commitSchema=storesSchema.extend({token:z.string().length(64),confirm:z.literal(true),destinationStoreName:z.string().min(1)});
 const fail=(res,next,error)=>{
   if(error?.name==="ZodError")return res.status(400).json({error:"Η αίτηση δεν είναι έγκυρη."});
