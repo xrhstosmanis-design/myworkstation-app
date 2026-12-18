@@ -44,7 +44,7 @@ jobs:
           prompt: |
             Work ONLY on INVOICE-OWNER-FINALIZATION-01 (#28) in MyWorkStation.
             Follow AGENTS.md and authoritative docs/roadmap/OPEN_WORK_TRACKER.md.
-            Read CHECKPOINTS/ACTIVE_WORK_2026.md and relevant checkpoints.
+            Read CHECKPOINTS/ACTIVE_WORK_2026-12.md and relevant checkpoints.
             NEXT SPECIFIC SCOPE: owner/authorized-manager cancellation or void
             of a previously posted purchase invoice, including safe inverse
             inventory handling, tenant/store permissions, idempotency and audit.
@@ -59,7 +59,7 @@ jobs:
             cancellation implementation is not yet possible. Do not invent PASS.
             Use an isolated branch. Do not change main, deploy, migrate databases,
             send emails, process payments or modify live financial records.
-            Update CHECKPOINTS/ACTIVE_WORK_2026.md and add a small checkpoint
+            Update CHECKPOINTS/ACTIVE_WORK_2026-12.md and add a small checkpoint
             in CHECKPOINTS/CHANGES/ for any implementation change.
             Run relevant focused tests and report precisely what passed or failed.
             Never expose secrets, private data, or dump large files.
@@ -78,9 +78,9 @@ jobs:
             exit 0
           fi
           git status --short
-          test -f CHECKPOINTS/ACTIVE_WORK_2026.md
+          test -f CHECKPOINTS/ACTIVE_WORK_2026-12.md
           test -n "$(git status --porcelain -- CHECKPOINTS/CHANGES/)"
-          test -n "$(git status --porcelain -- CHECKPOINTS/ACTIVE_WORK_2026.md)"
+          test -n "$(git status --porcelain -- CHECKPOINTS/ACTIVE_WORK_2026-12.md)"
           echo "has_changes=true" >> "$GITHUB_OUTPUT"
       - name: Commit and open draft PR (never merge)
         if: ${{ steps.changes.outputs.has_changes == 'true' }}
