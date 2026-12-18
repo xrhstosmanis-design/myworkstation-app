@@ -1,3 +1,7 @@
+## 18/12/2026 — CLAUDE-MWS-01 · Βήμα 1 σύνδεσης Claude · PR CI PASS / AWAITING MAIN DEPLOY / LAB NOT TESTED
+
+Νέο module `claude-workstation` (default OFF): OAuth με δυναμική εγγραφή για το Claude, σύνδεση Ιδιοκτήτη, Προσωπικού (συνέταιρος, υπεύθυνος) ή Super Admin με 2FA (μέσω της καταγεγραμμένης πρόσβασης υποστήριξης) και 3 εργαλεία ανάγνωσης μέσω των native διαδρομών με το token του χρήστη, άρα με τα ίδια δικαιώματα όπως στην οθόνη. Ο ChatGPT connector δεν αλλάζει. [Checkpoint](CHANGES/2026-12-18-claude-workstation-connector-step1.md)
+
 ## 18/12/2026 — Deploy blocked: PlatformStoreCatalogReplaceAudit · FIX / CI PASS
 
 Το deploy του `f6d6ab6` απέτυχε στον έλεγχο σχέσεων lifecycle, επειδή υπήρχε ο νέος πίνακας audit της αντικατάστασης καταλόγου. Το live παρέμεινε στο `354c169`. Ο `store-lifecycle-executor.js` είναι hash-bound και δεν αλλάζει. Ο κενός πίνακας γίνεται drop στην εκκίνηση, και το audit της αντικατάστασης γράφεται πλέον στο εσωτερικό `PlatformStoreCatalogTransferAudit`. [Καταγραφή](CHANGES/2026-12-18-catalog-replace-audit-relation.md)
