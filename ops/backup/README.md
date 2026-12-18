@@ -66,8 +66,9 @@ claiming LIVE PASS.
 The existing PG18 image also contains `/backup/lifecycle/worker.py` and the same
 strict COPY auditor used for the verified existing-archive recovery. The default/manual
 container invocation remains the original full backup. The configured scheduled
-command polls recovery every five minutes, but full backups still run only at the
-eight original UTC slots 00/03/06/09/12/15/18/21. No recovery job is
+command polls recovery every five minutes, but the full backup runs only once per
+day in the 01:00 UTC slot (03:00 Athens winter / 04:00 summer), outside store
+traffic, since 18/12/2026. No recovery job is
 queued, no maintenance is started and no application data is deleted by deploying
 this image. A trusted operator may run `python3 /backup/lifecycle/worker.py` on the
 existing backup service only after an application-prepared RESET job exists.

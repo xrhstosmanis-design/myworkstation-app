@@ -11,14 +11,14 @@ const schedule=await readFile(new URL("../../ops/backup/run-jobs.sh",import.meta
 const render=await readFile(new URL("../../render.yaml",import.meta.url),"utf8");
 const ui=await readFile(new URL("../../client/src/components/platform/PlatformAdminApp.jsx",import.meta.url),"utf8");
 
-test("task 18 schedules one off-site encrypted backup every three hours",()=>{
+test("task 18 schedules one nightly off-site encrypted backup outside store hours",()=>{
   assert.match(render,/name: myworkstation-db-backup/);
   assert.match(render,/schedule: "\*\/5 \* \* \* \*"/);
   assert.match(render,/dockerCommand: \/backup\/run-jobs\.sh/);
   assert.match(render,/S3_BUCKET_NAME/);
   assert.match(render,/S3_ENDPOINT_URL/);
   assert.deepEqual([...schedule.matchAll(/(\d{2}):0\[0-4\]/g)].map(match=>match[1]),
-    ["00","03","06","09","12","15","18","21"]);
+    ["01"]);
   assert.match(transfer,/"pg_dump", "--format=custom"/);
   assert.match(transfer,/"s3", "cp", "-", uri/);
   assert.match(transfer,/"--sse", "AES256"/);
