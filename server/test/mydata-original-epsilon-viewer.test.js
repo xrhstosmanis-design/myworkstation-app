@@ -1,0 +1,72 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import {fetchOriginalPdf,isEpsilonViewerRedirect,myDataViewerOnlyMessage,createViewerOnlyXmlDrafts} from "../src/mydata-original.js";
+
+const issuerVat = "099999999";
+const original = "https://epsilondigital19.epsilonnet.gr/fd/" + "a".repeat(32) + ":177";
+const row = {mark:"400000000000001",issuerVat,counterpartVat:"088888888",documentNumber:"42",
+  rawPayload:{xml:`<downloadingInvoiceUrl>${original}</downloadingInvoiceUrl>`}};
+const viewer = "/DocViewer/283fc237-1b59-4e49-7419-08df5a30191a";
+const redirect = location => async (url, options) => {
+  assert.equal(url, original + "/pdf");
+  assert.equal(options.redirect, "manual");
+  return new Response(null, {status: 302, headers: location ? {location} : {}});
+};
+
+test("same-host Epsilon DocViewer redirect is a viewer-only original, never followed", async () => {
+  for (const location of [viewer, "https://epsilondigital19.epsilonnet.gr" + viewer]) {
+    let calls = 0;
+    const fetcher = async (url, options) => { calls++; return redirect(location)(url, options); };
+    await assert.rejects(fetchOriginalPdf(row, fetcher), error => {
+      assert.equal(error.originalStage, "viewer");
+      assert.equal(error.originalHttpStatus, 302);
+      assert.equal(error.message, myDataViewerOnlyMessage);
+      return true;
+    });
+    assert.equal(calls, 1);
+  }
+});
+
+test("other Epsilon redirects stay a redirect failure", async () => {
+  for (const location of [null, "https://evil.example" + viewer, "http://epsilondigital19.epsilonnet.gr" + viewer,
+    "https://epsilondigital.epsilonnet.gr" + viewer, viewer + "?x=1", "/DocViewer/not-a-guid", "/fd/other"]) {
+    await assert.rejects(fetchOriginalPdf(row, redirect(location)), error => {
+      assert.equal(error.originalStage, "redirect");
+      return true;
+    });
+  }
+});
+
+test("Epsilon PDF responses keep the existing identity-verified download", async () => {
+  const bytes = Buffer.from("%PDF-" + "x".repeat(110));
+  const result = await fetchOriginalPdf(row, async (url, options) => {
+    assert.equal(options.redirect, "manual");
+    return new Response(bytes, {headers: {"content-type": "application/pdf"}});
+  }, async () => ({text: "099999999 088888888 400000000000001 42", pageCount: 1}));
+  assert.deepEqual(result.bytes, bytes);
+  assert.equal(result.identityVerified, true);
+});
+
+test("viewer predicate rejects malformed input", () => {
+  const source = new URL(original);
+  assert.equal(isEpsilonViewerRedirect(source, viewer), true);
+  for (const bad of [undefined, "", "x".repeat(301), "https://epsilondigital19.epsilonnet.gr:8443" + viewer,
+    "https://u:p@epsilondigital19.epsilonnet.gr" + viewer, viewer + "#x"]) assert.equal(isEpsilonViewerRedirect(source, bad), false);
+  assert.equal(isEpsilonViewerRedirect("not a url", viewer), false);
+});
+
+test("viewer-only XML drafts use the stored-XML draft for each eligible row only in production", async () => {
+  const queries = [], calls = [];
+  const db = {$queryRaw: async (strings, ...values) => { queries.push(strings.join("?")); return [{inboxId:"a"},{inboxId:"b"}]; }};
+  const result = await createViewerOnlyXmlDrafts(db, {companyId:"c",storeId:"s",source:"AADE_MYDATA_PRODUCTION",actorId:"u",
+    create: async (_db, args) => { calls.push(args); if (args.inboxId === "b") throw new Error("supplier"); }});
+  assert.deepEqual(result, {created:1, failed:1});
+  assert.deepEqual(calls.map(c => c.inboxId), ["a","b"]);
+  assert.deepEqual(calls[0], {companyId:"c",storeId:"s",inboxId:"a",actorId:"u"});
+  const sql = queries[0];
+  for (const part of [`'originalFailureStage'='viewer'`, `"attachmentId" IS NULL`, `i."status"='RECEIVED'`,
+    `'mydataDraftOrderId' IS NULL`, `"Supplier"`, `s."active"=true`]) assert.ok(sql.includes(part), part);
+  const none = await createViewerOnlyXmlDrafts({$queryRaw: async () => { throw new Error("no query"); }},
+    {companyId:"c",storeId:"s",source:"AADE_MYDATA_SANDBOX",actorId:"u"});
+  assert.deepEqual(none, {created:0, failed:0});
+});

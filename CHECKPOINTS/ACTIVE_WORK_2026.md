@@ -1,3 +1,7 @@
+## 18/12/2026 — Epsilon σελίδα προβολής · αυτόματο πρόχειρο από XML myDATA · CODE / LOCAL PASS / AWAITING CI
+
+Branch `claude/nifty-bardeen-35nyzq`. Τα links Epsilon που ανακατευθύνουν σε σελίδα προβολής (`/DocViewer`) καταγράφονται με σαφές μήνυμα αντί για «αποτυχία σύνδεσης» και, με ενεργό προμηθευτή ίδιου ΑΦΜ, δημιουργούν αυτόματα το υπάρχον πρόχειρο από XML. Χωρίς αποθήκη/οριστικοποίηση. Hosted LAB NOT TESTED. [Checkpoint](CHANGES/2026-12-18-mydata-epsilon-viewer-xml-draft.md).
+
 ## 18/12/2026 — Δράκου ← Διαδόχου · αντικατάσταση καταλόγου · CODE / LOCAL PG PASS / AWAITING CI
 
 Owner σελίδα Claude, branch `feat/store-catalog-replace-drakou-20261218`, tracker `STORE-CATALOG-REPLACE-01`. Νέα λειτουργία Super Admin «Αντικατάσταση καταλόγου»: οριστική διαγραφή ειδών εταιρείας προορισμού (αρχειοθέτηση όσων κρατά FK), αντιγραφή ενεργών ειδών πηγής, τμήματα ΦΠΑ προορισμού με κωδικό Kiosk (όχι μόνο ποσοστό), τιμές Δράκου ανά barcode, απόθεμα 0, audit snapshot. Τοπική PostgreSQL 16 PASS. CI εκκρεμεί. Πραγματική εκτέλεση NOT TESTED. [Καταγραφή](CHANGES/2026-12-18-store-catalog-replace-drakou.md)
