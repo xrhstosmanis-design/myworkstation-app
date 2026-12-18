@@ -118,7 +118,7 @@ test("Epsilon Digital original uses a restricted provider URL and verifies PDF i
   const bytes = Buffer.from("%PDF-" + "x".repeat(110));
   const fetchPdf = async (url, options) => {
     assert.equal(url, original + "/pdf");
-    assert.equal(options.redirect, "error");
+    assert.equal(options.redirect, "manual");
     return new Response(bytes, {headers: {"content-type": "application/pdf"}});
   };
   const text = "099999999 088888888 400000000000001 42";

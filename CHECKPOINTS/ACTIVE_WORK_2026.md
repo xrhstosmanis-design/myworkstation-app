@@ -1,3 +1,7 @@
+## 18/12/2026 — Epsilon σελίδα προβολής · αυτόματο πρόχειρο από XML myDATA · CODE / LOCAL PASS / AWAITING CI
+
+Branch `claude/nifty-bardeen-35nyzq`. Τα links Epsilon που ανακατευθύνουν σε σελίδα προβολής (`/DocViewer`) καταγράφονται με σαφές μήνυμα αντί για «αποτυχία σύνδεσης» και, με ενεργό προμηθευτή ίδιου ΑΦΜ, δημιουργούν αυτόματα το υπάρχον πρόχειρο από XML. Χωρίς αποθήκη/οριστικοποίηση. Hosted LAB NOT TESTED. [Checkpoint](CHANGES/2026-12-18-mydata-epsilon-viewer-xml-draft.md).
+
 ## 18/12/2026 — CLAUDE-MWS-01 · Βήμα 1 σύνδεσης Claude · PR CI PASS / AWAITING MAIN DEPLOY / LAB NOT TESTED
 
 Νέο module `claude-workstation` (default OFF): OAuth με δυναμική εγγραφή για το Claude, σύνδεση Ιδιοκτήτη, Προσωπικού (συνέταιρος, υπεύθυνος) ή Super Admin με 2FA (μέσω της καταγεγραμμένης πρόσβασης υποστήριξης) και 3 εργαλεία ανάγνωσης μέσω των native διαδρομών με το token του χρήστη, άρα με τα ίδια δικαιώματα όπως στην οθόνη. Ο ChatGPT connector δεν αλλάζει. [Checkpoint](CHANGES/2026-12-18-claude-workstation-connector-step1.md)

@@ -11,7 +11,7 @@ test("real sync handler uses raw Supplier lookup and writes one draft, including
   const source=await readFile(new URL("../src/routes/commerce-mydata-inbox.js",import.meta.url),"utf8");
   const routes=new Map(),queries=[],writes=[];
   let matchingSupplier=true,alreadyExists=false,pendingOriginals=[],emptyDrafts=[];
-  const acquired=[],prepared=[],replays=[];
+  const acquired=[],prepared=[],replays=[],viewerDraftCalls=[];
   let storeCount=2;
   let companyId="company-one",storeId="store-one",environment="PRODUCTION";
   const tx={
@@ -42,9 +42,9 @@ test("real sync handler uses raw Supplier lookup and writes one draft, including
   };
   const key="__mydataPersistenceTest";
   globalThis[key]={assertLifecycleMutation,readLifecycleGeneration,lifecycleMyDataLockKey,lifecycleContext,withLifecycleContext,assertCustomerDemoOutboundAllowed,isCustomerDemoTenant,prisma,replayPanormouNovemberXmlDrafts:async(db,scope)=>{assert.equal(db,tx);replays.push(scope);return 5},myDataXmlDraftProvider,providerOriginalRecoveryLinkPattern,ensureInvoiceCommonDraftSchema:async()=>{},
-    prepareMyDataXmlReviewDraft:async(db,row,actor,provider)=>{assert.equal(db,tx);prepared.push({row,actor,provider});return {purchaseOrderId:"draft"}},linkStoredPosInvoicePhotos:async()=>0,acquireOriginal:async(...args)=>{acquired.push(args);return {downloaded:true}},Router:()=>({post(path,...handlers){routes.set(path,handlers.at(-1))},get(){}}),...xmlHelpers};
+    prepareMyDataXmlReviewDraft:async(db,row,actor,provider)=>{assert.equal(db,tx);prepared.push({row,actor,provider});return {purchaseOrderId:"draft"}},linkStoredPosInvoicePhotos:async()=>0,acquireOriginal:async(...args)=>{acquired.push(args);return {downloaded:true}},createViewerOnlyXmlDrafts:async(db,args)=>{viewerDraftCalls.push(args);return {created:0,failed:0}},myDataViewerOnlyMessage:"viewer-only",Router:()=>({post(path,...handlers){routes.set(path,handlers.at(-1))},get(){}}),...xmlHelpers};
   const injected=`import crypto from "node:crypto";
-    const {assertLifecycleMutation,readLifecycleGeneration,lifecycleMyDataLockKey,lifecycleContext,withLifecycleContext,assertCustomerDemoOutboundAllowed,isCustomerDemoTenant,prisma,acquireOriginal,replayPanormouNovemberXmlDrafts,myDataXmlDraftProvider,providerOriginalRecoveryLinkPattern,ensureInvoiceCommonDraftSchema,prepareMyDataXmlReviewDraft,linkStoredPosInvoicePhotos,Router,invoiceNodes,invoiceSummary,myDataError,nextPage,unwrapMyDataXml}=globalThis.${key};
+    const {assertLifecycleMutation,readLifecycleGeneration,lifecycleMyDataLockKey,lifecycleContext,withLifecycleContext,assertCustomerDemoOutboundAllowed,isCustomerDemoTenant,prisma,acquireOriginal,createViewerOnlyXmlDrafts,myDataViewerOnlyMessage,replayPanormouNovemberXmlDrafts,myDataXmlDraftProvider,providerOriginalRecoveryLinkPattern,ensureInvoiceCommonDraftSchema,prepareMyDataXmlReviewDraft,linkStoredPosInvoicePhotos,Router,invoiceNodes,invoiceSummary,myDataError,nextPage,unwrapMyDataXml}=globalThis.${key};
     const requireCompanyModule=()=>()=>{};
     const ensureStoreIntegrationSchema=async()=>{};
     const ensureMyDataBranchSchema=async()=>{},hasMyDataBranchMappings=async()=>false,readMyDataBranchForStore=async()=>null;
@@ -71,6 +71,8 @@ test("real sync handler uses raw Supplier lookup and writes one draft, including
     result=await run();assert.equal(result.created,0);assert.equal(result.duplicates,1);assert.equal(writes.length,0);
     assert.equal(queries.some(q=>q.sql.includes('FROM "Supplier"')),false);
     assert.equal(result.stockUpdated,false);assert.equal(result.fiscalTransmission,false);
+    assert.deepEqual(viewerDraftCalls.at(-1),{companyId:"company-one",storeId:"store-one",source:viewerDraftCalls.at(-1).source,actorId:"owner-one"});
+    assert.match(viewerDraftCalls.at(-1).source,/^AADE_MYDATA_/);assert.equal(result.viewerXmlDrafts,0);
     pendingOriginals=[{inboxId:"pending-one"}];
     result=await run();assert.equal(result.originalsDownloaded,1);
     assert.deepEqual(acquired[0].slice(1),["company-one","store-one","pending-one","owner-one",true]);

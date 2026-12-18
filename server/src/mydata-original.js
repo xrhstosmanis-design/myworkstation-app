@@ -103,7 +103,7 @@ export async function prepareMyDataXmlReviewDraft(tx,row,userId,provider){
 const storedXmlReviewSource="AADE_STORED_XML";
 const isStoredXmlDraft=row=>row?.status==="IN_REVIEW"&&row.rawPayload?.mydataViewerProvider===storedXmlReviewSource&&Boolean(row.rawPayload.mydataDraftOrderId);
 
-export async function createStoredMyDataReviewDraft(db,{companyId,storeId,inboxId,actorId}){
+export async function createStoredMyDataReviewDraft(db,{companyId,storeId,inboxId,actorId,allowMissingSupplier=false}){
   await ensureInvoiceCommonDraftSchema(db);
   return db.$transaction(async tx=>{
     await lockInvoiceStore(tx,companyId,storeId);
@@ -123,10 +123,54 @@ export async function createStoredMyDataReviewDraft(db,{companyId,storeId,inboxI
     }
     const suppliers=await tx.$queryRaw`SELECT "id" FROM "Supplier" WHERE "companyId"=${companyId}
       AND "active"=true AND regexp_replace(COALESCE("taxId",''),'[^0-9]','','g')=${row.issuerVat} LIMIT 2`;
-    if(suppliers.length!==1)throw error("Απαιτείται μοναδικός ενεργός προμηθευτής με το ΑΦΜ του myDATA.",409);
+    // A viewer-only original may draft without a supplier, exactly like the PDF
+    // path; the operator chooses it in the draft. Ambiguous VATs never draft.
+    if(suppliers.length>1||(suppliers.length===0&&!allowMissingSupplier))throw error("Απαιτείται μοναδικός ενεργός προμηθευτής με το ΑΦΜ του myDATA.",409);
     const result=await prepareMyDataXmlReviewDraft(tx,row,actorId,storedXmlReviewSource);
     return {...result,xmlReviewDraft:true};
   },{timeout:30000});
+}
+
+// Originals the provider shows only in an interactive viewer never become a
+// PDF. Their stored myDATA XML becomes the same reviewable draft the manual
+// "Σύνοψη στοιχείων" action creates, with the supplier left for the operator
+// when none is registered. No stock, fiscal or approval write. A row that
+// needs human review is marked once so it cannot starve later rows.
+export async function createViewerOnlyXmlDrafts(db,{companyId,storeId,source,actorId,limit=5,create=createStoredMyDataReviewDraft}){
+  if(source!=="AADE_MYDATA_PRODUCTION")return {created:0,failed:0};
+  const rows=await db.$queryRaw`
+    SELECT m."inboxId" FROM "MyDataInboundDocument" m
+    JOIN "DocumentInbox" i ON i."id"=m."inboxId" AND i."companyId"=m."companyId" AND i."storeId"=m."storeId"
+    WHERE m."companyId"=${companyId} AND m."storeId"=${storeId}
+      AND m."rawPayload"->>'source'=${source}
+      AND m."rawPayload"->>'originalFailureStage'='viewer'
+      AND m."rawPayload"->>'mydataDraftOrderId' IS NULL
+      AND m."rawPayload"->>'viewerXmlDraftReview' IS NULL
+      AND i."status"='RECEIVED' AND i."attachmentId" IS NULL
+      AND m."invoiceType" ~ '^(1[.][1-6]|2[.][1-4])$'
+      AND (SELECT count(*) FROM "Supplier" s WHERE s."companyId"=m."companyId" AND s."active"=true
+        AND regexp_replace(COALESCE(s."taxId",''),'[^0-9]','','g')=m."issuerVat")<=1
+    ORDER BY m."fetchedAt",m."id" LIMIT ${limit}`;
+  let created=0,failed=0;
+  for(const {inboxId} of rows){
+    let review=null;
+    try{
+      const result=await create(db,{companyId,storeId,inboxId,actorId,allowMissingSupplier:true});
+      if(result?.reconciliationRequired){
+        review="Υπάρχει πιθανή αντίστοιχη αγορά — απαιτείται έλεγχος";
+        await db.$executeRaw`UPDATE "DocumentInbox" SET "note"=split_part("note",' • ',1)||' • '||${review}
+          WHERE "id"=${inboxId} AND "companyId"=${companyId} AND "storeId"=${storeId} AND "status"='RECEIVED'`;
+      }else created++;
+    }catch(cause){
+      failed++;
+      review=String(cause?.message||"Απαιτείται έλεγχος πριν από πρόχειρο myDATA.").slice(0,300);
+    }
+    if(review)await db.$executeRaw`
+      UPDATE "MyDataInboundDocument" SET "rawPayload"="rawPayload"||jsonb_build_object('viewerXmlDraftReview',${review}::text)
+      WHERE "companyId"=${companyId} AND "storeId"=${storeId} AND "inboxId"=${inboxId}
+        AND "rawPayload"->>'mydataDraftOrderId' IS NULL`;
+  }
+  return {created,failed};
 }
 
 export async function replayPanormouNovemberXmlDrafts(tx,{companyId,storeId,companyVat,branch,userId}){
@@ -244,15 +288,27 @@ export async function fetchOriginalPdf(row,fetcher=fetch,reader=readOriginalPdf,
     throw cause;
   }
 }
+export const myDataViewerOnlyMessage = "Ο πάροχος δείχνει το παραστατικό μόνο σε σελίδα προβολής, χωρίς αρχείο PDF. Το πρόχειρο δημιουργείται από τα στοιχεία myDATA· για τα είδη ανεβάστε φωτογραφία ή PDF.";
+// Epsilon now answers some /fd/ links with a same-host redirect to its
+// interactive DocViewer. Only that exact shape is classified as viewer-only.
+export function isEpsilonViewerRedirect(sourceUrl, location) {
+  if (!(sourceUrl instanceof URL) || typeof location !== "string" || !location || location.length > 300) return false;
+  let target;
+  try { target = new URL(location, sourceUrl); } catch { return false; }
+  return target.protocol === "https:" && target.hostname === sourceUrl.hostname && !target.port
+    && !target.username && !target.password && !target.search && !target.hash
+    && /^\/DocViewer\/[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}\/?$/i.test(target.pathname);
+}
 async function downloadOriginalPdf(row,fetcher,reader,signal,identityReader,allowIdentityMismatch=false){
   const url=originalDownloadUrl(row.rawPayload?.xml,row.issuerVat,row.storeId);
   const sourceUrl = new URL(url);
   const primer = sourceUrl.hostname === "mydata.primer.gr";
   const megasoft = sourceUrl.hostname === "invoicelink.megasoft.gr";
+  const epsilon = sourceUrl.hostname.endsWith(".epsilonnet.gr");
   const options = {redirect:"error",signal,headers:{Accept:"application/pdf"}};
   let response;
   try {
-    response = await fetcher(url, (primer || megasoft) ? {...options,redirect:"manual"} : options);
+    response = await fetcher(url, (primer || megasoft || epsilon) ? {...options,redirect:"manual"} : options);
   } catch (cause) {
     if (signal.aborted || cause?.name === "TimeoutError" || Number.isInteger(cause?.status)) throw cause;
     throw Object.assign(error("Απέτυχε η επικοινωνία με τον πάροχο."), {originalStage:"transport"});
@@ -261,6 +317,16 @@ async function downloadOriginalPdf(row,fetcher,reader,signal,identityReader,allo
     await response.body?.cancel().catch(()=>{});
     throw Object.assign(error("Η Megasoft επέστρεψε ανακατεύθυνση."), {
       originalStage:"redirect", originalHttpStatus:response.status,
+    });
+  }
+  if (epsilon && [301,302,303,307,308].includes(response.status)) {
+    await response.body?.cancel().catch(()=>{});
+    // The redirect is never followed: a same-host DocViewer page is an
+    // interactive viewer without a downloadable PDF, not an original.
+    const viewer = isEpsilonViewerRedirect(sourceUrl, response.headers.get("location"));
+    throw Object.assign(error(viewer ? myDataViewerOnlyMessage : "Ο πάροχος επέστρεψε μη αναμενόμενη ανακατεύθυνση για το PDF."), {
+      originalStage:viewer ? "viewer" : "redirect",
+      originalHttpStatus:response.status,
     });
   }
   if (primer && response.status === 301) {

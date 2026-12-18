@@ -17,7 +17,7 @@ import {invoiceNodes,invoiceRecipientBranch,invoiceSummary,myDataError,nextPage,
 import {myDataHttpError} from "../mydata-http-error.js";
 import {archiveQuery,archiveExportRows,archiveReportHtml} from "../invoice-archive.js";
 import {linkStoredPosInvoicePhotos} from "../lib/pos-unlinked-mydata.js";
-import {acquireOriginal,createStoredMyDataReviewDraft,myDataXmlDraftProvider,prepareMyDataXmlReviewDraft,replayPanormouNovemberXmlDrafts,fetchStaffMyDataInboxOriginal,prefillStoredMyDataDraft,providerOriginalRecoveryLinkPattern} from "../mydata-original.js";
+import {acquireOriginal,createStoredMyDataReviewDraft,createViewerOnlyXmlDrafts,myDataViewerOnlyMessage,myDataXmlDraftProvider,prepareMyDataXmlReviewDraft,replayPanormouNovemberXmlDrafts,fetchStaffMyDataInboxOriginal,prefillStoredMyDataDraft,providerOriginalRecoveryLinkPattern} from "../mydata-original.js";
 import {lifecycleContext,withLifecycleContext} from '../services/store-lifecycle-context.js';
 import {assertLifecycleMutation,readLifecycleGeneration,lifecycleMyDataLockKey} from '../services/store-lifecycle-generation.js';
 
@@ -399,6 +399,13 @@ async function performSync(req,branch=null){
             AND COALESCE((m."rawPayload"->>'originalAttempts')::int,0) IN (4,5)))
         AND m."invoiceType" ~ '^(1[.][1-6]|2[.][1-4]|5[.][12])$'
         AND m."rawPayload"->>'xml' ~* ${megasoftOriginalRecoveryPattern})
+      -- One bounded recheck of Epsilon links recorded as transport/other failures
+      -- before viewer redirects were classified; the attempt then becomes 4.
+      OR (${productionOriginals} AND m."rawPayload"->>'source'=${source}
+        AND COALESCE((m."rawPayload"->>'originalAttempts')::int,0)=3
+        AND m."rawPayload"->>'originalFailureStage' IN ('transport','other')
+        AND m."invoiceType" ~ '^(1[.][1-6]|2[.][1-4]|5[.][12])$'
+        AND m."rawPayload"->>'xml' ~* '<(?:[[:alnum:]_]+:)?downloadingInvoiceUrl[^>]*>[[:space:]]*https://[a-z0-9-]+[.]epsilonnet[.]gr/fd/')
     )
     AND (${receiveFromDate}::date IS NULL OR (m."issueDate">=${receiveFromDate}::date AND m."rawPayload"->>'source'=${source}))
     AND (NOT ${panormouProduction} OR (
@@ -421,11 +428,11 @@ async function performSync(req,branch=null){
     if(result.downloaded)originalsDownloaded++;
   }catch(cause){
     originalsFailed++;
-    const originalStage=["transport","http","content_type","identity","redirect"].includes(cause?.originalStage)
+    const originalStage=["transport","http","content_type","identity","redirect","viewer"].includes(cause?.originalStage)
       ? cause.originalStage : cause?.status===504 ? "timeout" : "other";
     const originalHttpStatus=Number.isInteger(cause?.originalHttpStatus)
       && cause.originalHttpStatus>=100 && cause.originalHttpStatus<=599 ? cause.originalHttpStatus : null;
-    await prisma.$executeRaw`UPDATE "MyDataInboundDocument" SET "rawPayload"="rawPayload"||jsonb_build_object('originalAttempts',COALESCE(("rawPayload"->>'originalAttempts')::int,0)+1,'originalError','Το πρωτότυπο δεν κατέβηκε. Ελέγξτε τη διαθεσιμότητα και τον πάροχο.','originalFailureStage',${originalStage}::text,'originalFailureHttpStatus',${originalHttpStatus}::int) WHERE "companyId"=${req.user.companyId} AND "storeId"=${store.id} AND "inboxId"=${item.inboxId}`;
+    await prisma.$executeRaw`UPDATE "MyDataInboundDocument" SET "rawPayload"="rawPayload"||jsonb_build_object('originalAttempts',COALESCE(("rawPayload"->>'originalAttempts')::int,0)+1,'originalError',${originalStage==="viewer"?myDataViewerOnlyMessage:"Το πρωτότυπο δεν κατέβηκε. Ελέγξτε τη διαθεσιμότητα και τον πάροχο."}::text,'originalFailureStage',${originalStage}::text,'originalFailureHttpStatus',${originalHttpStatus}::int) WHERE "companyId"=${req.user.companyId} AND "storeId"=${store.id} AND "inboxId"=${item.inboxId}`;
   }}
   const canPrepareDraft=Boolean(req.license?.superAdminBypass||(req.license?.activeModules?.includes("AI_READER")&&req.license?.activeModules?.includes("INVENTORY")));
   const recovery = await recoverHistoricalOriginals({
@@ -435,6 +442,7 @@ async function performSync(req,branch=null){
   });
   originalsDownloaded += recovery.downloaded;
   originalsFailed += recovery.failed;
+  const viewerDrafts=canPrepareDraft?await createViewerOnlyXmlDrafts(prisma,{companyId:req.user.companyId,storeId:store.id,source,actorId:req.user.id}):{created:0,failed:0};
   const existingPhotosLinked=canPrepareDraft?await prisma.$transaction(tx=>linkStoredPosInvoicePhotos(tx,{companyId:req.user.companyId,storeId:store.id})):0;
   if(canPrepareDraft){
     const emptyDrafts=await prisma.$queryRaw`
@@ -456,7 +464,7 @@ async function performSync(req,branch=null){
     }
   }
   const message=created.length?`${created.length} νέα παραστατικά μπήκαν στα Πρόχειρα.`:fetched===0?"Η ΑΑΔΕ δεν επέστρεψε εισερχόμενα παραστατικά για αυτή τη σύνδεση και αυτό το διάστημα ΜΑΡΚ.":`Η ΑΑΔΕ επέστρεψε ${fetched} παραστατικά: ${duplicates} υπήρχαν ήδη, ${ignoredVat} δεν ταίριαξαν με το ΑΦΜ εταιρείας, ${missingMark} δεν είχαν ΜΑΡΚ. Δεν δημιουργήθηκε πρόχειρο.`;
-  return {ok:true,environment:integration.environment,fetched,created:created.length,duplicates,ignored,ignoredVat,ignoredBranch,missingMark,documents:created,originalsDownloaded,originalsFailed,xmlDraftsReplayed,existingPhotosLinked,stockUpdated:false,fiscalTransmission:false,message:message+` Πρωτότυπα PDF: ${originalsDownloaded} λήψεις, ${originalsFailed} σε αναμονή/έλεγχο.`};
+  return {ok:true,environment:integration.environment,fetched,created:created.length,duplicates,ignored,ignoredVat,ignoredBranch,missingMark,documents:created,originalsDownloaded,originalsFailed,xmlDraftsReplayed,viewerXmlDrafts:viewerDrafts.created,existingPhotosLinked,stockUpdated:false,fiscalTransmission:false,message:message+` Πρωτότυπα PDF: ${originalsDownloaded} λήψεις, ${originalsFailed} σε αναμονή/έλεγχο.`};
 }
 
 router.post("/documents/mydata/sync",requireCompanyModule("DOCUMENTS"),async(req,res,next)=>{try{

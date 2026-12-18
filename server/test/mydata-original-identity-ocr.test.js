@@ -18,7 +18,7 @@ test('all three exact image-header profiles use only same-PDF bytes and the shar
  for(const [host,format]of profiles){
   const row=rowFor(host,format),frozen=structuredClone(row);let calls=0,fetchSignal;
   const result=await fetchOriginalPdf(row,async(url,options)=>{
-   assert.equal(url,urlFor(host,format)+'/pdf');assert.equal(options.redirect,'error');fetchSignal=options.signal;return pdfResponse();
+   assert.equal(url,urlFor(host,format)+'/pdf');assert.equal(options.redirect,'manual');fetchSignal=options.signal;return pdfResponse();
   },read,async(...args)=>{
    calls++;assert.equal(args.length,2);assert.deepEqual(args[0],bytes);
    assert.deepEqual(Object.keys(args[1]),['signal']);assert.equal(args[1].signal,fetchSignal);assert.ok(fetchSignal instanceof AbortSignal);
