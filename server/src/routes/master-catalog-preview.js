@@ -5,6 +5,7 @@ import {z} from "zod";
 import {prisma} from "../prisma.js";
 import {auth} from "../middleware/auth.js";
 import platformBulkCatalogRoutes from "./platform-bulk-catalog.js";
+import platformStoreCatalogReplaceRoutes from "./platform-store-catalog-replace.js";
 
 const router=Router();
 router.use(auth);
@@ -122,5 +123,6 @@ router.post("/preview",async(req,res,next)=>{
 });
 
 router.use("/bulk",platformBulkCatalogRoutes);
+router.use("/catalog-replace",platformStoreCatalogReplaceRoutes);
 
 export default router;
