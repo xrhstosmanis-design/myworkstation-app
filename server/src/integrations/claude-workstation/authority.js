@@ -8,7 +8,9 @@ function unverifiedStaffClaim(authorization) {
 }
 
 // Delegates the ORIGINAL native bearer to the ORIGINAL auth middleware.
-// Owner = normal OWNER session of the selected company. Staff = native
+// Owner = normal OWNER session of the selected company. Super Admin = 2FA
+// platform session; customer data only through the native audited support
+// access, company by company. Staff = native
 // BackofficeStaff session (partner/manager/auditor/stocktaker); their actual
 // rights are decided later, per call, by the native staff enforcement.
 // Never manufactures a JWT and never accepts identity fields from MCP input.
@@ -42,19 +44,23 @@ export function createClaudeAuthority({authenticate, db, now = Date.now}) {
       fail(client ? 'MWS_SESSION_REVOKED' : 'MWS_AUTH_UNAVAILABLE', client ? 401 : 503);
     }
     const staff = user?.staffAccess === true;
-    const owner = !staff && user?.role === 'OWNER' && user.platformRole !== 'SUPER_ADMIN' && !user.isSuperAdmin;
+    const platformClaim = !staff && user?.isSuperAdmin === true && user.platformRole === 'SUPER_ADMIN';
+    const owner = !staff && !platformClaim && user?.role === 'OWNER' && user.platformRole !== 'SUPER_ADMIN' && !user.isSuperAdmin;
     if (!user || user.tokenType !== 'BACKOFFICE_USER' || user.supportContext || !user.sessionId || user.mustChangePassword ||
-        (!staff && !owner) || (staff && user.role !== 'EMPLOYEE')) fail('MWS_ROLE_NOT_SUPPORTED', 403);
+        (!staff && !owner && !platformClaim) || (staff && user.role !== 'EMPLOYEE')) fail('MWS_ROLE_NOT_SUPPORTED', 403);
     const session = await db.userSession.findUnique({where: {id: user.sessionId}, include: {user: {select: {
-      id: true, role: true, companyId: true, sessionVersion: true, mustChangePassword: true, fullName: true}}}});
+      id: true, role: true, companyId: true, sessionVersion: true, mustChangePassword: true, fullName: true, totpEnabled: true}}}});
     const actor = session?.user;
     const sessionExpiresAt = Number(new Date(session?.expiresAt ?? 0));
     const expiresAt = Math.min(sessionExpiresAt, Number.isFinite(user.exp) ? user.exp * 1000 : sessionExpiresAt);
     if (!session || session.userId !== user.id || actor?.id !== user.id || session.revokedAt || !Number.isFinite(expiresAt) ||
         expiresAt <= now() || actor.sessionVersion !== user.sessionVersion || actor.mustChangePassword) fail('MWS_SESSION_REVOKED', 401);
-    return {user, expiresAt, kind: staff ? 'STAFF' : 'OWNER', displayName: actor.fullName || 'Χρήστης MyWorkStation',
+    // Super Admin only with a 2FA-protected platform session; owners/staff keep their DB role.
+    if (platformClaim ? actor.role !== 'SUPER_ADMIN' || actor.totpEnabled !== true : actor.role === 'SUPER_ADMIN') fail('MWS_ROLE_NOT_SUPPORTED', 403);
+    const kind = staff ? 'STAFF' : platformClaim ? 'SUPER_ADMIN' : 'OWNER';
+    return {user, expiresAt, kind, displayName: actor.fullName || 'Χρήστης MyWorkStation',
       identity: {userId: user.id, companyId: user.companyId, sessionId: user.sessionId, sessionVersion: user.sessionVersion,
-        kind: staff ? 'STAFF' : 'OWNER', authorization}};
+        kind, authorization}};
   }
   return {
     fromAuthorization: fresh,

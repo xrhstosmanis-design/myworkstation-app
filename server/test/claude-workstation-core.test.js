@@ -8,6 +8,7 @@ import {createNativeClient} from '../src/integrations/claude-workstation/native-
 import {callClaudeTool, listClaudeTools} from '../src/integrations/claude-workstation/tools.js';
 import {consentPage} from '../src/integrations/claude-workstation/consent-page.js';
 import {installClaudeWorkstation} from '../src/claude-workstation-bootstrap.js';
+import {createPlatformAccess} from '../src/integrations/claude-workstation/platform.js';
 
 const origin = 'https://mws.example.test';
 const config = claudeWorkstationConfig({publicOrigin: origin, nativeOrigin: 'http://127.0.0.1:8080'});
@@ -129,9 +130,19 @@ test('authority admits owner and staff, rejects super admin and others', async (
   await staff.verify(s.identity);
 
   const adminToken = jwtLike({});
-  const admin = createClaudeAuthority({db: db(session('SUPER_ADMIN')), authenticate: nativeAuth({token: adminToken,
-    user: {id: 'u1', role: 'OWNER', platformRole: 'SUPER_ADMIN', isSuperAdmin: true, tokenType: 'BACKOFFICE_USER', sessionId: 's1', sessionVersion: 3}})});
-  await assert.rejects(admin.fromAuthorization('Bearer ' + adminToken), {code: 'MWS_ROLE_NOT_SUPPORTED'});
+  const adminUser = {id: 'u1', role: 'OWNER', platformRole: 'SUPER_ADMIN', isSuperAdmin: true, tokenType: 'BACKOFFICE_USER', sessionId: 's1', sessionVersion: 3};
+  const admin = createClaudeAuthority({db: db(session('SUPER_ADMIN', {user: {...session('SUPER_ADMIN').user, totpEnabled: true}})),
+    authenticate: nativeAuth({token: adminToken, user: adminUser})});
+  assert.equal((await admin.fromAuthorization('Bearer ' + adminToken)).kind, 'SUPER_ADMIN');
+  const noMfa = createClaudeAuthority({db: db(session('SUPER_ADMIN')), authenticate: nativeAuth({token: adminToken, user: adminUser})});
+  await assert.rejects(noMfa.fromAuthorization('Bearer ' + adminToken), {code: 'MWS_ROLE_NOT_SUPPORTED'});
+  const support = createClaudeAuthority({db: db(session('SUPER_ADMIN', {user: {...session('SUPER_ADMIN').user, totpEnabled: true}})),
+    authenticate: nativeAuth({token: adminToken, user: {...adminUser, supportContext: {companyId: 'c9'}}})});
+  await assert.rejects(support.fromAuthorization('Bearer ' + adminToken), {code: 'MWS_ROLE_NOT_SUPPORTED'});
+  // An OWNER claim on a SUPER_ADMIN database user is not an owner.
+  const disguised = createClaudeAuthority({db: db(session('SUPER_ADMIN')), authenticate: nativeAuth({token: adminToken,
+    user: {id: 'u1', role: 'OWNER', tokenType: 'BACKOFFICE_USER', sessionId: 's1', sessionVersion: 3}})});
+  await assert.rejects(disguised.fromAuthorization('Bearer ' + adminToken), {code: 'MWS_ROLE_NOT_SUPPORTED'});
 
   const employee = createClaudeAuthority({db: db(session('EMPLOYEE')), authenticate: nativeAuth({token: adminToken,
     user: {id: 'u1', role: 'EMPLOYEE', tokenType: 'BACKOFFICE_USER', sessionId: 's1', sessionVersion: 3}})});
@@ -152,10 +163,10 @@ test('native client: loopback only, staff store header, error mapping, size cap'
   const native = createNativeClient({nativeOrigin: 'http://127.0.0.1:8080', fetchImpl});
   const owner = {kind: 'OWNER', displayName: 'Ο', identity: {authorization: 'Bearer n', companyId: 'c1'}};
   const staff = {kind: 'STAFF', displayName: 'Σ', identity: {authorization: 'Bearer n', companyId: 'c1'}};
-  const who = await callClaudeTool(owner, 'mws_who_am_i', {}, native);
+  const who = await callClaudeTool(owner, 'mws_who_am_i', {}, {native});
   assert.deepEqual(who.stores, [{storeId: 'st1', name: 'Κατάστημα', active: true}]);
   assert.equal(calls[0].url, 'http://127.0.0.1:8080/api/stores');
-  const denied = await callClaudeTool(staff, 'mws_sales_analysis', {storeId: 'st1', from: '2026-11-01', to: '2026-11-30'}, native);
+  const denied = await callClaudeTool(staff, 'mws_sales_analysis', {storeId: 'st1', from: '2026-11-01', to: '2026-11-30'}, {native});
   assert.equal(denied.ok, false); assert.equal(denied.status, 403);
   const last = calls.at(-1);
   assert.equal(last.init.headers['x-backoffice-store-id'], 'st1');
@@ -167,7 +178,7 @@ test('native client: loopback only, staff store header, error mapping, size cap'
 });
 
 test('tools: strict arguments, no unknown tools, read-only annotations', async () => {
-  const native = async () => ({ok: true, status: 200, data: {}});
+  const native = {native: async () => ({ok: true, status: 200, data: {}})};
   const owner = {kind: 'OWNER', identity: {authorization: 'Bearer n'}};
   await assert.rejects(callClaudeTool(owner, 'mws_sales_analysis', {storeId: 'st1', from: '2026-12-01', to: '2026-11-01'}, native), {code: 'MWS_INVALID_ARGUMENTS'});
   await assert.rejects(callClaudeTool(owner, 'mws_sales_analysis', {storeId: 'st1', from: '01/11/2026', to: '2026-11-30'}, native));
@@ -189,4 +200,31 @@ test('bootstrap is OFF by default and needs a public origin', async () => {
   assert.deepEqual(await installClaudeWorkstation(app, {env: {}}), {enabled: false});
   assert.equal((await installClaudeWorkstation(app, {env: {CLAUDE_WORKSTATION_ENABLED: 'true'}})).reason, 'configuration_required');
   assert.equal(used.length, 0);
+});
+
+test('super admin reads customer stores only through native audited support access', async () => {
+  const calls = [];
+  const db = {$queryRaw: async (strings, ...values) => {
+    const sql = strings.join('?');
+    if (sql.includes('LIMIT 501')) return [{storeId: 'st1', storeName: 'LAB', companyId: 'c7', companyName: 'Πελάτης'}];
+    return values[0] === 'st1' ? [{companyId: 'c7'}] : [];
+  }};
+  const native = async (grant, request) => {calls.push(request);
+    if (request.path.endsWith('/support-access')) return {ok: true, status: 200, data: {token: 'support-' + calls.length}};
+    return {ok: true, status: 200, data: {summary: {count: 1}}};
+  };
+  const platform = createPlatformAccess({db, native});
+  const admin = {kind: 'SUPER_ADMIN', displayName: 'Admin', identity: {authorization: 'Bearer platform', sessionId: 's1', sessionVersion: 2}};
+  const who = await callClaudeTool(admin, 'mws_who_am_i', {}, {native, platform});
+  assert.deepEqual(who.stores, [{storeId: 'st1', name: 'LAB', companyId: 'c7', company: 'Πελάτης'}]);
+  await callClaudeTool(admin, 'mws_purchase_invoices', {storeId: 'st1', from: '2026-12-01', to: '2026-12-18'}, {native, platform});
+  await callClaudeTool(admin, 'mws_sales_analysis', {storeId: 'st1', from: '2026-12-01', to: '2026-12-18'}, {native, platform});
+  assert.equal(calls[0].path, '/api/platform/companies/c7/support-access');
+  assert.deepEqual(calls[0].body, {storeId: 'st1', destination: 'ALL'});
+  assert.equal(calls[1].authorization, 'Bearer support-1');
+  assert.equal(calls.filter(c => c.path.endsWith('/support-access')).length, 1); // reused, not re-issued per call
+  assert.equal(calls[2].authorization, 'Bearer support-1');
+  await assert.rejects(callClaudeTool(admin, 'mws_sales_analysis', {storeId: 'zz', from: '2026-12-01', to: '2026-12-18'}, {native, platform}), {code: 'MWS_STORE_NOT_FOUND'});
+  const owner = {kind: 'OWNER', identity: {authorization: 'Bearer o', sessionId: 's2', sessionVersion: 1}};
+  await assert.rejects(platform.scoped(owner, 'st1'), {code: 'MWS_ROLE_NOT_SUPPORTED'});
 });

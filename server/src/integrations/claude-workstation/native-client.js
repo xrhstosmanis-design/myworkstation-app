@@ -7,12 +7,13 @@ const MAX_BYTES = 512 * 1024;
 // checks, BackofficeStaff grant/store enforcement, modules, licensing)
 // therefore decides exactly as in the normal screens. No generic URL access.
 export function createNativeClient({nativeOrigin, fetchImpl = fetch, timeoutMs = 30_000}) {
-  return async function call(grant, {method, path, query, body, storeId}) {
+  return async function call(grant, {method, path, query, body, storeId, authorization}) {
     if (!['GET', 'POST', 'PATCH'].includes(method) || typeof path !== 'string' || !path.startsWith('/api/')) fail('MWS_TOOL_INVALID', 500);
     const url = new URL(path, nativeOrigin);
     if (url.origin !== nativeOrigin) fail('MWS_TOOL_INVALID', 500);
     for (const [k, v] of Object.entries(query || {})) if (v !== undefined && v !== null && v !== '') url.searchParams.set(k, String(v));
-    const headers = {Authorization: grant.identity.authorization, Accept: 'application/json'};
+    // `authorization` is only ever a native support token issued for this grant.
+    const headers = {Authorization: authorization || grant.identity.authorization, Accept: 'application/json'};
     // Staff requests are scoped by the native store header, as in the BackOffice.
     if (grant.kind === 'STAFF' && storeId !== undefined) {
       if (typeof storeId !== 'string' || !storeId) fail('MWS_STORE_REQUIRED', 422);

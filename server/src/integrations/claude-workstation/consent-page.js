@@ -5,7 +5,7 @@ const esc = value => String(value).replace(/[&<>"']/g, c => ({'&': '&amp;', '<':
 function consentScript(binding) {
   const byId = id => document.getElementById(id);
   const message = byId('message'), allow = byId('allow'), deny = byId('deny');
-  let mode = 'owner', token = null, busy = false;
+  let mode = 'owner', token = null, busy = false, challenge = null;
   const lock = value => {busy = value; for (const el of document.querySelectorAll('button,input,select')) el.disabled = value;};
   const reset = () => {token = null; allow.hidden = true; byId('company-panel').hidden = true;};
   const native = async (path, body, bearer) => {
@@ -19,18 +19,29 @@ function consentScript(binding) {
   const show = async candidate => {
     const ctx = await native('/claude-workstation/oauth/context', binding, candidate);
     token = candidate;
-    message.textContent = 'Συνδέθηκε: ' + ctx.displayName + ' (' + (ctx.kind === 'STAFF' ? 'Προσωπικό, με τα δικαιώματα που έχεις ήδη' : 'Ιδιοκτήτης') + '). Πάτησε «Επιτρέπω» για να συνδεθεί το Claude.';
+    const role = ctx.kind === 'STAFF' ? 'Προσωπικό, με τα δικαιώματα που έχεις ήδη' : ctx.kind === 'SUPER_ADMIN' ? 'Super Admin, με καταγεγραμμένη πρόσβαση υποστήριξης ανά κατάστημα' : 'Ιδιοκτήτης';
+    message.textContent = 'Συνδέθηκε: ' + ctx.displayName + ' (' + role + '). Πάτησε «Επιτρέπω» για να συνδεθεί το Claude.';
     allow.hidden = false;
   };
   for (const button of document.querySelectorAll('[data-mode]')) button.onclick = () => {
     if (busy) return; mode = button.dataset.mode; reset();
-    byId('owner-fields').hidden = mode !== 'owner'; byId('staff-fields').hidden = mode !== 'staff';
+    byId('owner-fields').hidden = mode === 'staff'; byId('staff-fields').hidden = mode !== 'staff'; byId('mfa-fields').hidden = true; challenge = null;
     for (const b of document.querySelectorAll('[data-mode]')) b.setAttribute('aria-pressed', String(b === button));
   };
   byId('login').onsubmit = async event => {
     event.preventDefault(); if (busy) return; reset(); lock(true); message.textContent = 'Σύνδεση...';
     try {
-      if (mode === 'staff') {
+      if (mode === 'admin') {
+        if (!challenge) {
+          const first = await native('/api/auth/login', {email: byId('email').value.trim(), password: byId('password').value, deviceName: 'Claude MyWorkStation'});
+          if (!first?.mfaRequired || !first.challengeToken) throw Error('Χρειάζεται λογαριασμός Super Admin με ενεργό 2FA.');
+          challenge = first.challengeToken; byId('mfa-fields').hidden = false;
+          message.textContent = 'Γράψε τον κωδικό 2FA και πάτησε ξανά Σύνδεση.'; return;
+        }
+        const verified = await native('/api/auth/2fa/verify', {challengeToken: challenge, code: byId('mfa').value.trim(), deviceName: 'Claude MyWorkStation'});
+        challenge = null; byId('mfa-fields').hidden = true;
+        await show(verified.token);
+      } else if (mode === 'staff') {
         const session = await native('/api/backoffice-staff/login', {username: byId('username').value.trim().toLowerCase(), password: byId('staff-password').value});
         await show(session.token);
       } else {
@@ -51,7 +62,7 @@ function consentScript(binding) {
         await show(session.token);
       }
     } catch (error) {reset(); message.textContent = error.message;}
-    finally {for (const id of ['password', 'staff-password']) byId(id).value = ''; lock(false);}
+    finally {for (const id of ['password', 'staff-password', 'mfa']) byId(id).value = ''; lock(false);}
   };
   for (const [button, decision] of [[allow, 'allow'], [deny, 'deny']]) button.onclick = async () => {
     if (busy) return; lock(true);
@@ -70,9 +81,10 @@ export function consentPage({requestId, csrf, nonce, clientName}) {
     '<main><h1>Σύνδεση του Claude με το MyWorkStation</h1>' +
     '<p>Το <strong>' + esc(clientName || 'Claude') + '</strong> ζητά πρόσβαση στον λογαριασμό σου. Θα μπορεί να κάνει μόνο ό,τι επιτρέπει ήδη ο λογαριασμός σου στο MyWorkStation, στα καταστήματα που έχεις πρόσβαση.</p>' +
     '<p>Κάθε καταχώρηση γίνεται πρώτα ως πρόχειρο και μόνο αφού την επιβεβαιώσεις στη συνομιλία. Η σύνδεση ανακαλείται όποτε θέλεις.</p>' +
-    '<div><button type="button" data-mode="owner" aria-pressed="true">Ιδιοκτήτης</button><button type="button" data-mode="staff" aria-pressed="false">Προσωπικό (συνέταιρος, υπεύθυνος)</button></div>' +
+    '<div><button type="button" data-mode="owner" aria-pressed="true">Ιδιοκτήτης</button><button type="button" data-mode="staff" aria-pressed="false">Προσωπικό (συνέταιρος, υπεύθυνος)</button><button type="button" data-mode="admin" aria-pressed="false">Super Admin</button></div>' +
     '<form id="login"><div id="owner-fields"><label>Email<input id="email" type="email" autocomplete="username"></label><label>Κωδικός<input id="password" type="password" autocomplete="current-password"></label></div>' +
     '<div id="staff-fields" hidden><label>Username<input id="username" autocomplete="username"></label><label>Κωδικός<input id="staff-password" type="password" autocomplete="current-password"></label></div>' +
+    '<div id="mfa-fields" hidden><label>Κωδικός 2FA<input id="mfa" inputmode="numeric" autocomplete="one-time-code"></label></div>' +
     '<button id="submit" type="submit">Σύνδεση</button></form>' +
     '<div id="company-panel" hidden><label>Εταιρεία<select id="company"></select></label></div>' +
     '<p role="status" id="message"></p><button id="allow" type="button" hidden>Επιτρέπω</button><button id="deny" type="button">Δεν επιτρέπω</button></main>' +

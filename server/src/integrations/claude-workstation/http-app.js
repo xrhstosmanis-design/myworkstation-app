@@ -20,11 +20,13 @@ const toolError = error => {
     : code === 'MWS_STORE_REQUIRED' ? 'Χρειάζεται κατάστημα (storeId από το mws_who_am_i).'
     : code === 'MWS_RESULT_TOO_LARGE' ? 'Το αποτέλεσμα είναι πολύ μεγάλο. Ζήτησε μικρότερο διάστημα ή πιο στενό φίλτρο.'
     : code === 'MWS_UNKNOWN_TOOL' ? 'Άγνωστο εργαλείο.'
+    : code === 'MWS_STORE_NOT_FOUND' ? 'Δεν βρέθηκε ενεργό κατάστημα με αυτό το storeId.'
     : 'Η ενέργεια δεν ολοκληρώθηκε. Έλεγξε το κατάστημα, την πρόσβαση ή τη σύνδεση. Δεν εμφανίζεται εκτίμηση ή μηδενικό αποτέλεσμα.';
   return {isError: true, content: [{type: 'text', text}]};
 };
 
-export function createClaudeWorkstationRouter({config, authority, native, now = Date.now, oauthFactory = createClaudeOAuth}) {
+export function createClaudeWorkstationRouter({config, authority, native, platform, now = Date.now, oauthFactory = createClaudeOAuth}) {
+  const tools = {native, platform};
   const router = express.Router();
   const oauth = oauthFactory({config, authority, now});
   const challenge = `Bearer resource_metadata="${config.protectedMetadata}", scope="${CLAUDE_SCOPE}"`;
@@ -73,7 +75,7 @@ export function createClaudeWorkstationRouter({config, authority, native, now = 
     server.setRequestHandler(ListToolsRequestSchema, async () => ({tools: listClaudeTools()}));
     server.setRequestHandler(CallToolRequestSchema, async request => {
       try {
-        const result = await callClaudeTool(grant, request.params.name, request.params.arguments, native);
+        const result = await callClaudeTool(grant, request.params.name, request.params.arguments, tools);
         return {content: [{type: 'text', text: JSON.stringify(result)}], structuredContent: result, ...(result.ok === false ? {isError: true} : {})};
       } catch (error) {return toolError(error);}
     });

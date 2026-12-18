@@ -29,21 +29,34 @@ const nativeFailure = result => {
   return {ok: false, status: result.status, reason, ...(result.message ? {nativeMessage: result.message} : {})};
 };
 
+// Store-scoped native call. Owner/staff: their own token (staff with the
+// native store header). Super Admin: the native audited support token.
+async function storeCall(grant, ctx, storeId, request) {
+  if (grant.kind === 'SUPER_ADMIN') return ctx.native(grant, {...request, authorization: await ctx.platform.scoped(grant, storeId)});
+  return ctx.native(grant, {...request, storeId});
+}
+
 // Allowlisted tools. Each one maps to an existing native route; the native
 // route performs the same permission checks as the BackOffice screen.
 export const claudeTools = [
   {name: 'mws_who_am_i', title: 'Ποιος είμαι και ποια καταστήματα βλέπω',
-    description: 'Επιστρέφει τον συνδεδεμένο χρήστη MyWorkStation (Ιδιοκτήτης ή Προσωπικό: συνέταιρος, υπεύθυνος κ.λπ.) και τα καταστήματα που επιτρέπονται, με τα δικαιώματα ανά κατάστημα για το προσωπικό. Κάλεσέ το πρώτα.',
+    description: 'Επιστρέφει τον συνδεδεμένο χρήστη MyWorkStation (Ιδιοκτήτης, Προσωπικό όπως συνέταιρος/υπεύθυνος, ή Super Admin) και τα καταστήματα που επιτρέπονται, με τα δικαιώματα ανά κατάστημα για το προσωπικό. Κάλεσέ το πρώτα.',
     inputSchema: {type: 'object', properties: {}, additionalProperties: false}, readOnly: true,
-    async run(grant, args, native) {
+    async run(grant, args, ctx) {
       readArgs(args, {});
+      if (grant.kind === 'SUPER_ADMIN') {
+        const stores = await ctx.platform.listStores();
+        return {ok: true, user: {name: grant.displayName, kind: 'SUPER_ADMIN'},
+          note: 'Κάθε ανάγνωση καταστήματος γίνεται με την υπάρχουσα πρόσβαση υποστήριξης και καταγράφεται.',
+          stores: stores.map(s => ({storeId: s.storeId, name: s.storeName, companyId: s.companyId, company: s.companyName}))};
+      }
       if (grant.kind === 'STAFF') {
-        const me = await native(grant, {method: 'GET', path: '/api/backoffice-staff/me'});
+        const me = await ctx.native(grant, {method: 'GET', path: '/api/backoffice-staff/me'});
         if (!me.ok) return nativeFailure(me);
         return {ok: true, user: {name: grant.displayName, kind: 'STAFF', username: me.data?.username},
           stores: (me.data?.stores || []).map(s => ({storeId: s.id, name: s.name, profile: s.profile, capabilities: s.capabilities}))};
       }
-      const stores = await native(grant, {method: 'GET', path: '/api/stores'});
+      const stores = await ctx.native(grant, {method: 'GET', path: '/api/stores'});
       if (!stores.ok) return nativeFailure(stores);
       return {ok: true, user: {name: grant.displayName, kind: 'OWNER', companyId: grant.identity.companyId},
         stores: (Array.isArray(stores.data) ? stores.data : []).map(s => ({storeId: s.id, name: s.name, active: s.active !== false}))};
@@ -52,9 +65,9 @@ export const claudeTools = [
     description: 'Πωλήσεις, κέρδος, προϊόντα και χειριστές ανά βάρδια για ένα κατάστημα και διάστημα (ημερομηνίες Ελλάδας). Ίδια πηγή με την οθόνη «Ανάλυση πωλήσεων».',
     inputSchema: {type: 'object', additionalProperties: false, required: ['storeId', 'from', 'to'],
       properties: {storeId: storeIdSchema, from: dateSchema('Από (YYYY-MM-DD)'), to: dateSchema('Έως (YYYY-MM-DD)')}}, readOnly: true,
-    async run(grant, args, native) {
+    async run(grant, args, ctx) {
       const a = readArgs(args, {storeId: {required: true, pattern: ID}, from: {required: true, pattern: DATE}, to: {required: true, pattern: DATE}});
-      const result = await native(grant, {method: 'GET', path: '/api/commerce/sales/advanced-report', query: a, storeId: a.storeId});
+      const result = await storeCall(grant, ctx, a.storeId, {method: 'GET', path: '/api/commerce/sales/advanced-report', query: a});
       return result.ok ? {ok: true, source: 'Ανάλυση πωλήσεων MyWorkStation', storeId: a.storeId, from: a.from, to: a.to, report: result.data} : nativeFailure(result);
     }},
   {name: 'mws_purchase_invoices', title: 'Τιμολόγια αγορών',
@@ -63,10 +76,10 @@ export const claudeTools = [
       properties: {storeId: storeIdSchema, from: dateSchema('Από (YYYY-MM-DD)'), to: dateSchema('Έως (YYYY-MM-DD)'),
         status: {type: 'string', enum: ['ALL', 'NEW', 'FINAL', 'INVOICED', 'ARCHIVED']},
         supplierId: {type: 'string'}, q: {type: 'string', maxLength: 160, description: 'Αναζήτηση αριθμού ή περιγραφής'}}}, readOnly: true,
-    async run(grant, args, native) {
+    async run(grant, args, ctx) {
       const a = readArgs(args, {storeId: {required: true, pattern: ID}, from: {required: true, pattern: DATE}, to: {required: true, pattern: DATE},
         status: {enum: ['ALL', 'NEW', 'FINAL', 'INVOICED', 'ARCHIVED']}, supplierId: {pattern: ID}, q: {max: 160}});
-      const result = await native(grant, {method: 'GET', path: '/api/purchase-orders/report', query: a, storeId: a.storeId});
+      const result = await storeCall(grant, ctx, a.storeId, {method: 'GET', path: '/api/purchase-orders/report', query: a});
       return result.ok ? {ok: true, source: 'Τιμολόγια αγορών MyWorkStation', ...result.data} : nativeFailure(result);
     }},
 ];
@@ -76,8 +89,8 @@ export function listClaudeTools() {
     annotations: {title: t.title, readOnlyHint: t.readOnly, destructiveHint: false, openWorldHint: false}}));
 }
 
-export async function callClaudeTool(grant, name, args, native) {
+export async function callClaudeTool(grant, name, args, ctx) {
   const tool = claudeTools.find(t => t.name === name);
   if (!tool) fail('MWS_UNKNOWN_TOOL', 404);
-  return tool.run(grant, args ?? {}, native);
+  return tool.run(grant, args ?? {}, ctx);
 }
