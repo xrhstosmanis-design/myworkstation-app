@@ -47,7 +47,7 @@ jobs:
           prompt: |
             MyWorkStation task: ${{ inputs.task }}.
             This is the first owner-authorized Claude execution pilot.
-            Follow AGENTS.md and CHECKPOINTS/ACTIVE_WORK_2026.md.
+            Follow AGENTS.md and CHECKPOINTS/ACTIVE_WORK_2026-12.md.
             Read relevant tracker/checkpoints and inspect the scoped implementation.
             Produce one precise next coding change proposal with test plan and blockers.
             This pilot is READ-ONLY: do not edit files, commit, push, merge, deploy,
