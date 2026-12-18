@@ -55,17 +55,31 @@ test("viewer predicate rejects malformed input", () => {
   assert.equal(isEpsilonViewerRedirect("not a url", viewer), false);
 });
 
-test("viewer-only XML drafts use the stored-XML draft for each eligible row only in production", async () => {
-  const queries = [], calls = [];
-  const db = {$queryRaw: async (strings, ...values) => { queries.push(strings.join("?")); return [{inboxId:"a"},{inboxId:"b"}]; }};
+test("viewer-only XML drafts allow a missing supplier, mark review rows once and stay production-only", async () => {
+  const queries = [], writes = [], calls = [];
+  const db = {
+    $queryRaw: async (strings) => { queries.push(strings.join("?")); return [{inboxId:"a"},{inboxId:"b"},{inboxId:"c"}]; },
+    $executeRaw: async (strings, ...values) => { writes.push({sql: strings.join("?"), values}); return 1; },
+  };
   const result = await createViewerOnlyXmlDrafts(db, {companyId:"c",storeId:"s",source:"AADE_MYDATA_PRODUCTION",actorId:"u",
-    create: async (_db, args) => { calls.push(args); if (args.inboxId === "b") throw new Error("supplier"); }});
+    create: async (_db, args) => {
+      calls.push(args);
+      if (args.inboxId === "b") return {reconciliationRequired: true};
+      if (args.inboxId === "c") throw new Error("Τα αποθηκευμένα στοιχεία myDATA χρειάζονται έλεγχο");
+      return {purchaseOrderId: "po"};
+    }});
   assert.deepEqual(result, {created:1, failed:1});
-  assert.deepEqual(calls.map(c => c.inboxId), ["a","b"]);
-  assert.deepEqual(calls[0], {companyId:"c",storeId:"s",inboxId:"a",actorId:"u"});
+  assert.deepEqual(calls.map(c => c.inboxId), ["a","b","c"]);
+  assert.deepEqual(calls[0], {companyId:"c",storeId:"s",inboxId:"a",actorId:"u",allowMissingSupplier:true});
   const sql = queries[0];
   for (const part of [`'originalFailureStage'='viewer'`, `"attachmentId" IS NULL`, `i."status"='RECEIVED'`,
-    `'mydataDraftOrderId' IS NULL`, `"Supplier"`, `s."active"=true`]) assert.ok(sql.includes(part), part);
+    `'mydataDraftOrderId' IS NULL`, `'viewerXmlDraftReview' IS NULL`, `"Supplier"`, `)<=1`]) assert.ok(sql.includes(part), part);
+  assert.ok(!sql.includes("EXISTS"), "a missing supplier no longer blocks the draft");
+  const marks = writes.filter(w => w.sql.includes("viewerXmlDraftReview"));
+  assert.deepEqual(marks.map(w => w.values.at(-1)), ["b","c"]);
+  assert.match(marks[0].values[0], /αντίστοιχη αγορά/);
+  assert.ok(writes.some(w => w.sql.includes('"DocumentInbox"') && w.values.includes("b")));
+  assert.ok(writes.every(w => !/PurchaseOrderLine|StockMovement|"status"='APPROVED'/.test(w.sql)));
   const none = await createViewerOnlyXmlDrafts({$queryRaw: async () => { throw new Error("no query"); }},
     {companyId:"c",storeId:"s",source:"AADE_MYDATA_SANDBOX",actorId:"u"});
   assert.deepEqual(none, {created:0, failed:0});
