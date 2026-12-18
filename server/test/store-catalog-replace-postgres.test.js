@@ -168,3 +168,55 @@ test('catalogue replace blocks unmatched VAT departments, same company and share
     await db?.$disconnect();if(admin!==db)await admin.$disconnect();
   }
 });
+
+test('catalogue replace creates missing Kiosk departments and applies explicit per-item choices',{skip:!native()&&!process.env.MWS_CATALOG_REPLACE_PSQL},async()=>{
+  const schema='catalog_replace_'+randomUUID().replaceAll('-','');
+  let admin,db;
+  if(process.env.MWS_CATALOG_REPLACE_PSQL){
+    admin=await psqlAdapter(process.env.MWS_CATALOG_REPLACE_PSQL,'public');await admin.$executeRawUnsafe(`CREATE SCHEMA "${schema}"`);
+    db=await psqlAdapter(process.env.MWS_CATALOG_REPLACE_PSQL,schema);
+  }else{
+    const {PrismaClient}=await import('@prisma/client');
+    admin=new PrismaClient();await admin.$executeRawUnsafe(`CREATE SCHEMA "${schema}"`);
+    const url=new URL(process.env.DATABASE_URL);url.searchParams.set('schema',schema);db=new PrismaClient({datasourceUrl:url.toString()});
+  }
+  const exec=async sql=>{for(const s of sql.split(';').map(v=>v.trim()).filter(Boolean))await db.$executeRawUnsafe(s)};
+  try{
+    await exec(DDL);await db.$executeRawUnsafe(catalogReplaceAuditDDL);
+    await exec(`
+      ALTER TABLE "ManagementVatDepartment" ADD COLUMN "exemptionCode" text,ADD COLUMN "exemptionDescription" text,ADD COLUMN "commerce" boolean NOT NULL DEFAULT true;
+      INSERT INTO "Company" VALUES ('cS','S'),('cD','D');
+      INSERT INTO "Store" VALUES ('sS','cS','Διαδόχου',true),('sD','cD','Δράκου',true);
+      INSERT INTO "ManagementVatDepartment"("id","companyId","legacyVatCode","cashRegisterDepartment","description","vatRate","exemptionCode") VALUES
+        ('s15','cS','15',6,'ΕΙΔΗ 24',24,NULL),('s62','cS','62',8,'8.ΕΙΣΙΤΗΡΙΑ',0,'7'),('s63','cS','63',9,'ΣΚΡΑΤΣ ΞΥΣΤΟ',0,'7'),('s99','cS','99',6,'Συγκρουόμενο',0,NULL),
+        ('d15','cD','15',6,'ΕΙΔΗ 24',24,NULL),('d42','cD','42',5,'5.ΕΙΔΗ 13',13,NULL);
+      INSERT INTO "Product"("id","companyId","vatDepartmentId","sku","name","vatRate","salePrice") VALUES
+        ('p1','cS','s15','A1','Cola',24,1),('p2','cS','s62','T1','Εισιτήριο',0,1.4),('p3','cS','s63','X1','Σκρατς 2',0,2),
+        ('p4','cS','s63','MB','MYBLU PODS',0,6),('p5','cS','s62','BOX','Χαρτόκουτα',0,0),('p6','cS','s99','C9','Κωδ. 99',0,1);
+      INSERT INTO "StoreProduct"("id","storeId","productId") VALUES ('a1','sS','p1'),('a2','sS','p2'),('a3','sS','p3'),('a4','sS','p4'),('a5','sS','p5'),('a6','sS','p6')`);
+
+    const without=await buildCatalogReplacePlan(db,{sourceStoreId:'sS',destinationStoreId:'sD'});
+    assert.equal(without.ready,false);assert.equal(without.source.unmapped.length,5);assert.deepEqual(without.newDepartments,[]);
+
+    const opts={createMissingDepartments:true,overrides:{p4:'d15',p5:'SKIP'}};
+    const plan=await buildCatalogReplacePlan(db,{sourceStoreId:'sS',destinationStoreId:'sD',...opts});
+    // 99 shares register 6 with an existing destination department: not created, still blocks.
+    assert.deepEqual(plan.newDepartments.map(d=>[d.code,d.register,d.vatRate]),[['62',8,0],['63',9,0]]);
+    assert.deepEqual(plan.source.unmapped.map(u=>u.id),['p6']);
+    assert.equal(plan.ready,false);
+    const ready=await buildCatalogReplacePlan(db,{sourceStoreId:'sS',destinationStoreId:'sD',createMissingDepartments:true,overrides:{...opts.overrides,p6:'SKIP'}});
+    assert.equal(ready.ready,true,ready.blockers.join(' '));
+    assert.deepEqual(ready.source.skipped.map(u=>u.id).sort(),['p5','p6']);
+    await assert.rejects(db.$transaction(tx=>commitCatalogReplace(tx,{sourceStoreId:'sS',destinationStoreId:'sD',token:ready.token,...opts})),/προεπισκόπηση|δεν αντιστοιχίζονται/);
+
+    const result=await db.$transaction(tx=>commitCatalogReplace(tx,{sourceStoreId:'sS',destinationStoreId:'sD',token:ready.token,createMissingDepartments:true,overrides:{...opts.overrides,p6:'SKIP'}}));
+    assert.deepEqual({dep:result.createdDepartments,skip:result.skippedProducts,created:result.createdProducts},{dep:2,skip:2,created:4});
+    const depts=await db.$queryRawUnsafe(`SELECT "legacyVatCode" AS code,"cashRegisterDepartment" AS reg,"vatRate"::float8 AS rate,"description","exemptionCode" FROM "ManagementVatDepartment" WHERE "companyId"='cD' ORDER BY reg`);
+    assert.deepEqual(depts.map(d=>[d.code,d.reg,d.rate,d.exemptionCode]),[['42',5,13,null],['15',6,24,null],['62',8,0,'7'],['63',9,0,'7']]);
+    const rows=await db.$queryRawUnsafe(`SELECT p."sku",d."legacyVatCode" AS code,p."vatRate"::float8 AS rate FROM "Product" p JOIN "ManagementVatDepartment" d ON d."id"=p."vatDepartmentId" WHERE p."companyId"='cD' ORDER BY 1`);
+    assert.deepEqual(rows.map(r=>[r.sku,r.code,r.rate]),[['A1','15',24],['MB','15',24],['T1','62',0],['X1','63',0]]);
+  }finally{
+    await admin.$executeRawUnsafe(`DROP SCHEMA IF EXISTS "${schema}" CASCADE`).catch(()=>{});
+    await db?.$disconnect();if(admin!==db)await admin.$disconnect();
+  }
+});
