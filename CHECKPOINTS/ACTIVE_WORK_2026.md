@@ -2,6 +2,10 @@
 
 Branch `claude/nifty-bardeen-35nyzq`. Τα links Epsilon που ανακατευθύνουν σε σελίδα προβολής (`/DocViewer`) καταγράφονται με σαφές μήνυμα αντί για «αποτυχία σύνδεσης» και, με ενεργό προμηθευτή ίδιου ΑΦΜ, δημιουργούν αυτόματα το υπάρχον πρόχειρο από XML. Χωρίς αποθήκη/οριστικοποίηση. Hosted LAB NOT TESTED. [Checkpoint](CHANGES/2026-12-18-mydata-epsilon-viewer-xml-draft.md).
 
+## 18/12/2026 — Deploy blocked: PlatformStoreCatalogReplaceAudit · FIX / CI PASS
+
+Το deploy του `f6d6ab6` απέτυχε στον έλεγχο σχέσεων lifecycle, επειδή υπήρχε ο νέος πίνακας audit της αντικατάστασης καταλόγου. Το live παρέμεινε στο `354c169`. Ο `store-lifecycle-executor.js` είναι hash-bound και δεν αλλάζει. Ο κενός πίνακας γίνεται drop στην εκκίνηση, και το audit της αντικατάστασης γράφεται πλέον στο εσωτερικό `PlatformStoreCatalogTransferAudit`. [Καταγραφή](CHANGES/2026-12-18-catalog-replace-audit-relation.md)
+
 ## 18/12/2026 — CLAUDE-MWS-01 · Σύνδεση MyWorkStation με το Claude του πελάτη · ΑΝΑΛΗΨΗ / NOT TESTED
 
 Owner σελίδα Claude. Νέο ξεχωριστό module (MCP): ο ιδιοκτήτης, ο συνεργάτης και ο υπεύθυνος, ο καθένας με τα δικά του native δικαιώματα, ζητούν από το Claude αναλύσεις, ελέγχους, μηνιαία αποτελέσματα και email, καθώς και πρόχειρα (τιμολόγιο από φωτογραφία, πληρωμή μέσα στο πρόγραμμα) με επιβεβαίωση. Ο ChatGPT connector δεν αλλάζει. [Checkpoint](CHANGES/2026-12-18-claude-workstation-claim.md)
