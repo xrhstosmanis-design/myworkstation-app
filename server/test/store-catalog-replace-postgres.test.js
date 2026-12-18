@@ -122,8 +122,9 @@ test('catalogue replace: Kiosk-code VAT mapping, permanent delete, archive of re
     assert.equal((await db.$queryRawUnsafe(`SELECT "currentStock"::float8 AS s FROM "StoreProduct" WHERE "id"='spS1'`))[0].s,40);
     assert.deepEqual(await db.$queryRawUnsafe(`SELECT "id","productId" FROM "SaleLine"`),[{id:'slD1',productId:null}]);
     assert.deepEqual(await db.$queryRawUnsafe(`SELECT "id" FROM "StockMovement" ORDER BY 1`),[{id:'mS1'}]);
-    const [audit]=await db.$queryRawUnsafe(`SELECT "actorId",jsonb_array_length("deletedProducts")::int AS n FROM "PlatformStoreCatalogReplaceAudit"`);
-    assert.deepEqual(audit,{actorId:'admin',n:3});
+    const [audit]=await db.$queryRawUnsafe(`SELECT "actorId","productIdsJson"->>'kind' AS kind,jsonb_array_length("productIdsJson"->'deletedProducts')::int AS n,"createdCount" FROM "PlatformStoreCatalogTransferAudit"`);
+    assert.deepEqual(audit,{actorId:'admin',kind:'CATALOG_REPLACE',n:3,createdCount:5});
+    assert.equal((await db.$queryRawUnsafe(`SELECT to_regclass('"PlatformStoreCatalogReplaceAudit"')::text AS rel`))[0].rel,null);
 
     // A second run against a new preview replaces the copied catalogue again without duplicates.
     const again=await buildCatalogReplacePlan(db,{sourceStoreId:'sS',destinationStoreId:'sD'});
