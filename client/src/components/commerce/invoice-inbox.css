@@ -15,3 +15,5 @@
 .invoice-actions em.DRAFT{background:#fef3c7;color:#854d0e}
 .invoice-actions em.LINK_REVIEW{background:#fee2e2;color:#991b1b;font-weight:800}
 .invoice-actions em.NO_DRAFT{background:#e2e8f0;color:#334155}
+.invoice-processing-switch{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 8px}.invoice-processing-switch button{flex:0 1 auto;min-height:42px;font-size:14px;padding:9px 12px}.invoice-status-help{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:-4px 0 12px;color:#51667a;font-size:12px;font-weight:800}.invoice-status-help span{border-radius:999px;padding:5px 9px}.invoice-status-help .DRAFT{background:#fef3c7;color:#854d0e}.invoice-status-help .NO_DRAFT{background:#e2e8f0;color:#334155}.invoice-status-help .LINK_REVIEW{background:#fee2e2;color:#991b1b}.invoice-status-help .REGISTERED{background:#dcfce7;color:#166534}
+
