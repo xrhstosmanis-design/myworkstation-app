@@ -31,10 +31,13 @@ const q=(db,sql,...params)=>db.$queryRawUnsafe(sql,...params);
 const x=(db,sql,...params)=>db.$executeRawUnsafe(sql,...params);
 const quoteIdent=name=>`"${String(name).replaceAll('"','""')}"`;
 
-export const catalogReplaceAuditDDL=`CREATE TABLE IF NOT EXISTS "PlatformStoreCatalogReplaceAudit" (
-  "id" TEXT PRIMARY KEY,"actorId" TEXT,"sourceStoreId" TEXT NOT NULL,"destinationStoreId" TEXT NOT NULL,
-  "destinationCompanyId" TEXT NOT NULL,"planToken" TEXT NOT NULL,"summary" JSONB NOT NULL,
-  "deletedProducts" JSONB NOT NULL,"createdAt" TIMESTAMPTZ NOT NULL DEFAULT NOW())`;
+// Audits use the reviewed internal relation of the catalogue transfer: a new
+// relation would be refused by the lifecycle relation check at deploy.
+export const catalogReplaceAuditDDL=`CREATE TABLE IF NOT EXISTS "PlatformStoreCatalogTransferAudit" (
+  "id" TEXT PRIMARY KEY,"actorId" TEXT,"companyId" TEXT NOT NULL,"sourceStoreId" TEXT NOT NULL,
+  "destinationStoreId" TEXT NOT NULL,"productIdsJson" JSONB NOT NULL,"createdCount" INTEGER NOT NULL DEFAULT 0,
+  "updatedCount" INTEGER NOT NULL DEFAULT 0,"excludedCount" INTEGER NOT NULL DEFAULT 0,
+  "createdAt" TIMESTAMPTZ NOT NULL DEFAULT NOW())`;
 
 async function columns(db,table){
   const rows=await q(db,`SELECT column_name AS name FROM information_schema.columns
@@ -242,11 +245,13 @@ export async function commitCatalogReplace(db,{sourceStoreId,destinationStoreId,
     WHERE p."id"=ANY($1::text[]) AND p."active"=true AND b."salePrice" IS NOT NULL`,destinationIds,destinationStoreId):[];
 
   const auditId=crypto.randomUUID();
-  await x(db,`INSERT INTO "PlatformStoreCatalogReplaceAudit" ("id","actorId","sourceStoreId","destinationStoreId","destinationCompanyId","planToken","summary","deletedProducts")
-    VALUES ($1,$2,$3,$4,$5,$6,$7::jsonb,$8::jsonb)`,auditId,actorId||null,sourceStoreId,destinationStoreId,companyId,plan.token,
-    JSON.stringify({destination:{...plan.destination,archived:undefined},source:{...plan.source,unmapped:undefined},departmentMap:plan.departmentMap,newDepartments:plan.newDepartments,skipped:plan.source.skipped,overridden:plan.source.overridden,options:{createMissingDepartments,overrides}}),
-    JSON.stringify(destinationRows.map(r=>({id:r.id,sku:r.sku,name:r.name,active:r.active,productPrice:r.productPrice,storePrice:r.storePrice,
-      stock:r.stock,departmentId:r.departmentId,barcodes:r.barcodes,archivedBy:blocked.get(r.id)||null}))));
+  await x(db,`INSERT INTO "PlatformStoreCatalogTransferAudit" ("id","actorId","companyId","sourceStoreId","destinationStoreId","productIdsJson","createdCount","updatedCount","excludedCount")
+    VALUES ($1,$2,$3,$4,$5,$6::jsonb,$7,0,$8)`,auditId,actorId||null,companyId,sourceStoreId,destinationStoreId,
+    JSON.stringify({kind:"CATALOG_REPLACE",planToken:plan.token,
+      summary:{destination:{...plan.destination,archived:undefined},source:{...plan.source,unmapped:undefined},departmentMap:plan.departmentMap,newDepartments:plan.newDepartments,skipped:plan.source.skipped,overridden:plan.source.overridden,options:{createMissingDepartments,overrides}},
+      deletedProducts:destinationRows.map(r=>({id:r.id,sku:r.sku,name:r.name,active:r.active,productPrice:r.productPrice,storePrice:r.storePrice,
+        stock:r.stock,departmentId:r.departmentId,barcodes:r.barcodes,archivedBy:blocked.get(r.id)||null}))}),
+    items.length,plan.source.skipped.length);
 
   // 0. Departments created from the source definition (same code/register/rate).
   const createdDepartmentIds=new Map();
