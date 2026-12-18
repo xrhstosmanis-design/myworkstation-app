@@ -1,3 +1,7 @@
+## 2026-12-18 — Inventory catalog bulk clear · IMPLEMENTED / AWAITING LAB
+
+New branch `feat/inventory-catalog-bulk-clear-20261218`. Added a guarded store-scoped catalog clear to Inventory Archive: preview first, explicit confirmation, expected-count concurrency guard, shared-product preservation, and orphan barcode release/deactivation. No production deletion or deployment. LAB behavior test and CI remain pending. [Checkpoint](CHANGES/2026-12-18-inventory-catalog-bulk-clear.md).
+
 ## 17/12/2026 — Λήψη πρωτοτύπων myDATA με προειδοποίηση ταυτοποίησης
 
 PR για κεντρική αλλαγή: το χειροκίνητο «Λήψη πρωτοτύπου» κρατά το PDF ακόμη και όταν το MARK/ΑΦΜ/αριθμός δεν επιβεβαιώνεται. Το παραστατικό παραμένει πρόχειρο και απαιτεί ανθρώπινο έλεγχο· δεν ενημερώνεται αυτόματα η αποθήκη. Λυκόβρυση/Μούχαλης. Hosted LAB NOT TESTED. Παραγωγική εγκατάσταση εκκρεμεί.
