@@ -1,0 +1,95 @@
+import express from 'express';
+import {randomBytes} from 'node:crypto';
+import {Server} from '@modelcontextprotocol/sdk/server/index.js';
+import {StreamableHTTPServerTransport} from '@modelcontextprotocol/sdk/server/streamableHttp.js';
+import {CallToolRequestSchema, ListToolsRequestSchema} from '@modelcontextprotocol/sdk/types.js';
+import {BASE} from './config.js';
+import {createClaudeOAuth, CLAUDE_SCOPE} from './oauth.js';
+import {consentPage} from './consent-page.js';
+import {listClaudeTools, callClaudeTool} from './tools.js';
+
+const cookieName = 'mws_claude_consent';
+const asMeta = ['/.well-known/oauth-authorization-server' + BASE, BASE + '/.well-known/oauth-authorization-server'];
+const prMeta = ['/.well-known/oauth-protected-resource' + BASE + '/mcp', BASE + '/.well-known/oauth-protected-resource'];
+const oauthPaths = ['authorize', 'register', 'context', 'consent', 'token', 'revoke', 'disconnect'].map(p => `${BASE}/oauth/${p}`);
+const paths = new Set([...asMeta, ...prMeta, ...oauthPaths, `${BASE}/mcp`]);
+
+const toolError = error => {
+  const code = error?.code;
+  const text = code === 'MWS_INVALID_ARGUMENTS' ? 'Μη έγκυρα στοιχεία αιτήματος (κατάστημα, ημερομηνίες YYYY-MM-DD ή φίλτρα).'
+    : code === 'MWS_STORE_REQUIRED' ? 'Χρειάζεται κατάστημα (storeId από το mws_who_am_i).'
+    : code === 'MWS_RESULT_TOO_LARGE' ? 'Το αποτέλεσμα είναι πολύ μεγάλο. Ζήτησε μικρότερο διάστημα ή πιο στενό φίλτρο.'
+    : code === 'MWS_UNKNOWN_TOOL' ? 'Άγνωστο εργαλείο.'
+    : 'Η ενέργεια δεν ολοκληρώθηκε. Έλεγξε το κατάστημα, την πρόσβαση ή τη σύνδεση. Δεν εμφανίζεται εκτίμηση ή μηδενικό αποτέλεσμα.';
+  return {isError: true, content: [{type: 'text', text}]};
+};
+
+export function createClaudeWorkstationRouter({config, authority, native, now = Date.now, oauthFactory = createClaudeOAuth}) {
+  const router = express.Router();
+  const oauth = oauthFactory({config, authority, now});
+  const challenge = `Bearer resource_metadata="${config.protectedMetadata}", scope="${CLAUDE_SCOPE}"`;
+  const wrapped = fn => (req, res, next) => Promise.resolve().then(() => fn(req, res)).catch(next);
+  const sameOrigin = (req, res, next) => req.get('origin') === config.publicOrigin ? next() : res.status(403).json({error: 'origin_rejected'});
+  const bearer = req => req.get('authorization') || '';
+  const pendingInput = req => ({requestId: req.body?.requestId, csrf: req.body?.csrf,
+    cookie: String(req.headers.cookie || '').split(';').map(s => s.trim()).find(s => s.startsWith(`${cookieName}=`))?.slice(cookieName.length + 1)});
+
+  router.use((req, res, next) => {
+    if (!paths.has(req.path)) return next('router');
+    res.set({'Cache-Control': 'no-store', 'Pragma': 'no-cache', 'Referrer-Policy': 'no-referrer', 'X-Content-Type-Options': 'nosniff', 'X-Frame-Options': 'DENY'});
+    if (req.get('host') !== config.host) return res.status(403).json({error: 'host_rejected'});
+    if (Number(req.get('content-length') || 0) > 65_536) return res.status(413).json({error: 'request_too_large'});
+    next();
+  });
+  router.use(express.json({limit: '64kb'}), express.urlencoded({extended: false, limit: '16kb', parameterLimit: 20}));
+  for (const p of asMeta) router.get(p, (_req, res) => res.set('Access-Control-Allow-Origin', '*').json(oauth.metadata()));
+  for (const p of prMeta) router.get(p, (_req, res) => res.set('Access-Control-Allow-Origin', '*').json(oauth.protectedMetadata()));
+  router.post(`${BASE}/oauth/register`, wrapped(async (req, res) => res.status(201).json(oauth.register(req.body))));
+  router.get(`${BASE}/oauth/authorize`, wrapped(async (req, res) => {
+    const request = oauth.begin(req.query), nonce = randomBytes(24).toString('base64url');
+    res.set('Content-Security-Policy', `default-src 'none'; script-src 'nonce-${nonce}'; style-src 'nonce-${nonce}'; connect-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'`);
+    res.cookie(cookieName, request.cookie, {httpOnly: true, secure: config.secure, sameSite: 'lax', path: `${BASE}/oauth`, maxAge: 600_000});
+    res.type('html').send(consentPage({...request, nonce, clientName: 'Claude'}));
+  }));
+  router.post(`${BASE}/oauth/context`, sameOrigin, wrapped(async (req, res) => {
+    if (Object.keys(req.body || {}).some(k => !['requestId', 'csrf'].includes(k))) return res.status(400).json({error: 'invalid_request'});
+    res.json(await oauth.context(pendingInput(req), bearer(req)));
+  }));
+  router.post(`${BASE}/oauth/consent`, sameOrigin, wrapped(async (req, res) => {
+    if (Object.keys(req.body || {}).some(k => !['requestId', 'csrf', 'decision'].includes(k))) return res.status(400).json({error: 'invalid_request'});
+    res.json(await oauth.consent(pendingInput(req), bearer(req), req.body?.decision));
+  }));
+  router.post(`${BASE}/oauth/token`, wrapped(async (req, res) => res.json(await oauth.token(req.body))));
+  router.post(`${BASE}/oauth/revoke`, wrapped(async (req, res) => {oauth.revoke(req.body); res.status(200).end();}));
+  router.post(`${BASE}/oauth/disconnect`, sameOrigin, wrapped(async (req, res) => {
+    if (Object.keys(req.body || {}).length) return res.status(400).json({error: 'invalid_request'});
+    res.json(await oauth.disconnect(bearer(req)));
+  }));
+  router.post(`${BASE}/mcp`, wrapped(async (req, res) => {
+    const authorization = bearer(req);
+    const grant = await oauth.verifyAccessToken(authorization.startsWith('Bearer ') ? authorization.slice(7) : '');
+    const server = new Server({name: 'myworkstation', title: 'MyWorkStation', version: '0.1.0'}, {capabilities: {tools: {}},
+      instructions: 'MyWorkStation: πρώτα mws_who_am_i για χρήστη και καταστήματα. Ημερομηνίες YYYY-MM-DD σε ώρα Ελλάδας. Μην εκτιμάς ποσά που δεν επέστρεψε εργαλείο.'});
+    server.setRequestHandler(ListToolsRequestSchema, async () => ({tools: listClaudeTools()}));
+    server.setRequestHandler(CallToolRequestSchema, async request => {
+      try {
+        const result = await callClaudeTool(grant, request.params.name, request.params.arguments, native);
+        return {content: [{type: 'text', text: JSON.stringify(result)}], structuredContent: result, ...(result.ok === false ? {isError: true} : {})};
+      } catch (error) {return toolError(error);}
+    });
+    const transport = new StreamableHTTPServerTransport({sessionIdGenerator: undefined, enableJsonResponse: true});
+    res.once('close', () => {void transport.close().catch(() => {}); void server.close().catch(() => {});});
+    try {await server.connect(transport); await transport.handleRequest(req, res, req.body);}
+    catch (error) {await transport.close(); await server.close(); throw error;}
+  }));
+  router.all(`${BASE}/mcp`, (_req, res) => res.status(405).set('Allow', 'POST').json({error: 'method_not_allowed'}));
+  router.use((_req, res) => res.status(405).json({error: 'method_not_allowed'}));
+  router.use((error, _req, res, _next) => {
+    if (res.headersSent) return res.end();
+    if (error.status === 401) res.set('WWW-Authenticate', challenge);
+    const known = typeof error.code === 'string' && /^[a-zA-Z_]{1,60}$/.test(error.code);
+    const status = error.type === 'entity.too.large' ? 413 : error.type === 'entity.parse.failed' ? 400 : error.status || 503;
+    res.status(status).json({error: known ? error.code : status >= 500 ? 'temporarily_unavailable' : 'invalid_request'});
+  });
+  return router;
+}

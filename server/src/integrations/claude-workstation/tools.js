@@ -1,0 +1,83 @@
+import {fail} from './errors.js';
+
+const DATE = /^\d{4}-\d{2}-\d{2}$/;
+const ID = /^[A-Za-z0-9_-]{1,180}$/;
+const storeIdSchema = {type: 'string', description: 'Το storeId από το mws_who_am_i.'};
+const dateSchema = description => ({type: 'string', pattern: '^\\d{4}-\\d{2}-\\d{2}$', description});
+
+function readArgs(args, spec) {
+  if (args === null || typeof args !== 'object' || Array.isArray(args)) fail('MWS_INVALID_ARGUMENTS', 422);
+  const out = {};
+  for (const key of Object.keys(args)) if (!(key in spec)) fail('MWS_INVALID_ARGUMENTS', 422);
+  for (const [key, rule] of Object.entries(spec)) {
+    const value = args[key];
+    if (value === undefined || value === null || value === '') {if (rule.required) fail('MWS_INVALID_ARGUMENTS', 422); continue;}
+    if (typeof value !== 'string' || value.length > (rule.max || 180) ||
+        (rule.pattern && !rule.pattern.test(value)) || (rule.enum && !rule.enum.includes(value))) fail('MWS_INVALID_ARGUMENTS', 422);
+    out[key] = value;
+  }
+  if (out.from && out.to && out.from > out.to) fail('MWS_INVALID_ARGUMENTS', 422);
+  return out;
+}
+
+const nativeFailure = result => {
+  const reason = result.status === 403 ? 'Δεν έχεις δικαίωμα για αυτή την ενέργεια σε αυτό το κατάστημα ή το module δεν είναι ενεργό.'
+    : result.status === 404 ? 'Δεν βρέθηκε το κατάστημα ή το στοιχείο.'
+    : result.status === 401 ? 'Η σύνδεση MyWorkStation έληξε. Σύνδεσε ξανά τον connector.'
+    : result.status >= 500 ? 'Το MyWorkStation δεν απάντησε προσωρινά. Δοκίμασε ξανά.'
+    : 'Το MyWorkStation απέρριψε το αίτημα.';
+  return {ok: false, status: result.status, reason, ...(result.message ? {nativeMessage: result.message} : {})};
+};
+
+// Allowlisted tools. Each one maps to an existing native route; the native
+// route performs the same permission checks as the BackOffice screen.
+export const claudeTools = [
+  {name: 'mws_who_am_i', title: 'Ποιος είμαι και ποια καταστήματα βλέπω',
+    description: 'Επιστρέφει τον συνδεδεμένο χρήστη MyWorkStation (Ιδιοκτήτης ή Προσωπικό: συνέταιρος, υπεύθυνος κ.λπ.) και τα καταστήματα που επιτρέπονται, με τα δικαιώματα ανά κατάστημα για το προσωπικό. Κάλεσέ το πρώτα.',
+    inputSchema: {type: 'object', properties: {}, additionalProperties: false}, readOnly: true,
+    async run(grant, args, native) {
+      readArgs(args, {});
+      if (grant.kind === 'STAFF') {
+        const me = await native(grant, {method: 'GET', path: '/api/backoffice-staff/me'});
+        if (!me.ok) return nativeFailure(me);
+        return {ok: true, user: {name: grant.displayName, kind: 'STAFF', username: me.data?.username},
+          stores: (me.data?.stores || []).map(s => ({storeId: s.id, name: s.name, profile: s.profile, capabilities: s.capabilities}))};
+      }
+      const stores = await native(grant, {method: 'GET', path: '/api/stores'});
+      if (!stores.ok) return nativeFailure(stores);
+      return {ok: true, user: {name: grant.displayName, kind: 'OWNER', companyId: grant.identity.companyId},
+        stores: (Array.isArray(stores.data) ? stores.data : []).map(s => ({storeId: s.id, name: s.name, active: s.active !== false}))};
+    }},
+  {name: 'mws_sales_analysis', title: 'Ανάλυση πωλήσεων καταστήματος',
+    description: 'Πωλήσεις, κέρδος, προϊόντα και χειριστές ανά βάρδια για ένα κατάστημα και διάστημα (ημερομηνίες Ελλάδας). Ίδια πηγή με την οθόνη «Ανάλυση πωλήσεων».',
+    inputSchema: {type: 'object', additionalProperties: false, required: ['storeId', 'from', 'to'],
+      properties: {storeId: storeIdSchema, from: dateSchema('Από (YYYY-MM-DD)'), to: dateSchema('Έως (YYYY-MM-DD)')}}, readOnly: true,
+    async run(grant, args, native) {
+      const a = readArgs(args, {storeId: {required: true, pattern: ID}, from: {required: true, pattern: DATE}, to: {required: true, pattern: DATE}});
+      const result = await native(grant, {method: 'GET', path: '/api/commerce/sales/advanced-report', query: a, storeId: a.storeId});
+      return result.ok ? {ok: true, source: 'Ανάλυση πωλήσεων MyWorkStation', storeId: a.storeId, from: a.from, to: a.to, report: result.data} : nativeFailure(result);
+    }},
+  {name: 'mws_purchase_invoices', title: 'Τιμολόγια αγορών',
+    description: 'Λίστα τιμολογίων αγορών (πρόχειρα, οριστικά, τιμολογημένα) με σύνολα ανά κατάσταση, για διάστημα, κατάστημα και προαιρετικά προμηθευτή ή αναζήτηση.',
+    inputSchema: {type: 'object', additionalProperties: false, required: ['storeId', 'from', 'to'],
+      properties: {storeId: storeIdSchema, from: dateSchema('Από (YYYY-MM-DD)'), to: dateSchema('Έως (YYYY-MM-DD)'),
+        status: {type: 'string', enum: ['ALL', 'NEW', 'FINAL', 'INVOICED', 'ARCHIVED']},
+        supplierId: {type: 'string'}, q: {type: 'string', maxLength: 160, description: 'Αναζήτηση αριθμού ή περιγραφής'}}}, readOnly: true,
+    async run(grant, args, native) {
+      const a = readArgs(args, {storeId: {required: true, pattern: ID}, from: {required: true, pattern: DATE}, to: {required: true, pattern: DATE},
+        status: {enum: ['ALL', 'NEW', 'FINAL', 'INVOICED', 'ARCHIVED']}, supplierId: {pattern: ID}, q: {max: 160}});
+      const result = await native(grant, {method: 'GET', path: '/api/purchase-orders/report', query: a, storeId: a.storeId});
+      return result.ok ? {ok: true, source: 'Τιμολόγια αγορών MyWorkStation', ...result.data} : nativeFailure(result);
+    }},
+];
+
+export function listClaudeTools() {
+  return claudeTools.map(t => ({name: t.name, title: t.title, description: t.description, inputSchema: t.inputSchema,
+    annotations: {title: t.title, readOnlyHint: t.readOnly, destructiveHint: false, openWorldHint: false}}));
+}
+
+export async function callClaudeTool(grant, name, args, native) {
+  const tool = claudeTools.find(t => t.name === name);
+  if (!tool) fail('MWS_UNKNOWN_TOOL', 404);
+  return tool.run(grant, args ?? {}, native);
+}
