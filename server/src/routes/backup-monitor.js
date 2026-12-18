@@ -58,9 +58,9 @@ export async function backupMonitorSummary(){
   const runs=await prisma.$queryRaw`SELECT "runId","status","startedAt","completedAt","checksum","sizeBytes","objectKey","appRevision","dryRunStatus","errorCode" FROM "PlatformBackupRun" ORDER BY "startedAt" DESC LIMIT 20`;
   const normalized=runs.map(row=>({...row,sizeBytes:Number(row.sizeBytes||0)}));
   const latest=normalized[0]||null,lastSuccess=normalized.find(row=>row.status==="SUCCEEDED")||null;
-  const overdue=!lastSuccess||Date.now()-new Date(lastSuccess.completedAt||lastSuccess.startedAt).getTime()>4*60*60*1000;
+  const overdue=!lastSuccess||Date.now()-new Date(lastSuccess.completedAt||lastSuccess.startedAt).getTime()>26*60*60*1000;
   const failed=latest?.status==="FAILED"||(latest?.status==="STARTED"&&Date.now()-new Date(latest.startedAt).getTime()>60*60*1000);
-  return{configured:String(process.env.BACKUP_MONITOR_SECRET||"").length>=24,scheduleHours:3,overdue,failed,status:failed?"FAILED":overdue?"OVERDUE":"OK",latest,lastSuccess,runs:normalized};
+  return{configured:String(process.env.BACKUP_MONITOR_SECRET||"").length>=24,scheduleHours:24,overdue,failed,status:failed?"FAILED":overdue?"OVERDUE":"OK",latest,lastSuccess,runs:normalized};
 }
 
 export default router;
