@@ -23,7 +23,7 @@ const q=x=>'"'+String(x).replaceAll('"','""')+'"';
 const literal=x=>"'"+String(x).replaceAll("'","''")+"'";
 const hash=x=>createHash('sha256').update(JSON.stringify(x)).digest('hex');
 const fail=(message,status=409)=>{throw Object.assign(new Error(message),{status})};
-const INTERNAL=new Set(['StoreLifecycleFence','StoreLifecycleExecution','StoreLifecycleTombstone','StoreLifecycleRuntime','PlatformStoreCatalogTransferAudit']);
+const INTERNAL=new Set(['StoreLifecycleFence','StoreLifecycleExecution','StoreLifecycleTombstone','StoreLifecycleRuntime','PlatformStoreCatalogTransferAudit','PlatformStoreCatalogReplaceAudit']);
 const childOwner=node=>['CHILD','LINK'].includes(node.owner.kind);
 const validColumns=cols=>Array.isArray(cols)&&cols.length>0&&cols.length<=8&&cols.every(p=>Array.isArray(p)&&p.length===2&&p.every(v=>typeof v==='string'&&v.length>0))&&new Set(cols.map(p=>p[0])).size===cols.length&&new Set(cols.map(p=>p[1])).size===cols.length;
 const validMatch=match=>match===undefined||Boolean(match&&typeof match==='object'&&!Array.isArray(match)&&Object.keys(match).length>0&&Object.keys(match).length<=4&&Object.entries(match).every(([k,v])=>k.length>0&&k.length<=128&&typeof v==='string'&&v.length>0&&v.length<=128));
