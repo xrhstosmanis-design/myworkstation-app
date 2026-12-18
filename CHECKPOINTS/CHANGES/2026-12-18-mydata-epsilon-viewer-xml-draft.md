@@ -16,7 +16,7 @@ Branch `claude/nifty-bardeen-35nyzq`. Κεντρική αλλαγή στη λή�
 
 ## Έλεγχοι
 
-Τοπικά, Node 22: 57 tests στα αρχεία mydata-original*, pos-vat-inbox, invoice-qr-download, customer-demo-runtime — 53 pass, 0 fail, 4 skipped (PostgreSQL). Νέο `server/test/mydata-original-epsilon-viewer.test.js`. Δύο υπάρχοντα tests ενημερώθηκαν από `redirect:"error"` σε `"manual"` για Epsilon.
+Τοπικά, Node 22: 57 tests στα αρχεία mydata-original*, pos-vat-inbox, invoice-qr-download, customer-demo-runtime — 53 pass, 0 fail, 4 skipped (PostgreSQL). Πλήρης `npm test -w server`: 7544 tests, 1 αποτυχία στο `mydata-inbox-persistence` (έλειπε η νέα εξάρτηση από το injected περιβάλλον)· διορθώθηκε και επαληθεύεται ότι ο συγχρονισμός καλεί τη δημιουργία προχείρων με την ίδια εταιρεία/κατάστημα. Νέο `server/test/mydata-original-epsilon-viewer.test.js`. Δύο υπάρχοντα tests ενημερώθηκαν από `redirect:"error"` σε `"manual"` για Epsilon.
 
 ## Κατάσταση
 
