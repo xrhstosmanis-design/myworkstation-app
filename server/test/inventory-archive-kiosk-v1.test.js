@@ -97,6 +97,23 @@ test("Excel import is preview first and stock overwrite is explicit",()=>{
   assert.match(panel,/preview\.summary\.invalid/);
 });
 
+test("catalog bulk clear is store-scoped, preview-first and concurrency-safe",()=>{
+  assert.match(archive,/router\.post\("\/catalog-clear"/);
+  assert.match(archive,/confirm:z\.boolean\(\)\.default\(false\)/);
+  assert.match(archive,/expectedCount:z\.coerce\.number\(\)\.int\(\)\.min\(0\)\.optional\(\)/);
+  assert.match(archive,/if\(!body\.confirm\)return res\.json\(\{ok:true,preview:true/);
+  assert.match(archive,/body\.expectedCount!==undefined&&body\.expectedCount!==count/);
+  assert.match(archive,/DELETE FROM "StoreProduct" WHERE "storeId"=\$\{store\.id\}/);
+  assert.match(archive,/NOT EXISTS \(SELECT 1 FROM "StoreProduct" sp WHERE sp\."productId"=p\."id"\)/);
+  assert.match(archive,/DELETE FROM "ProductBarcode" WHERE "productId"=ANY\(\$\{orphanIds\}::text\[\]\)/);
+  assert.match(archive,/UPDATE "Product" SET "active"=false/);
+  assert.match(archive,/\$transaction\(async tx=>/);
+  assert.match(panel,/Καθαρισμός καταλόγου/);
+  assert.match(panel,/Προσοχή:<\/b> Θα αφαιρεθούν/);
+  assert.match(panel,/Επιβεβαιώνω τον καθαρισμό/);
+  assert.match(panel,/expectedCount:catalogClear\.count/);
+});
+
 test("archive displays imported supplier and brand before the first purchase",()=>{
   assert.match(archive,/COALESCE\(lp\."supplierName",linkedSupplier\."name"\) AS "supplierName"/);
   assert.match(archive,/"SupplierProductLink" spl/);

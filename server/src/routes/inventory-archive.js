@@ -98,6 +98,37 @@ router.post("/export-xlsx",async(req,res,next)=>{
   }catch(error){next(error)}
 });
 
+
+// Clear only the selected store's catalog. Shared company products remain
+// available to other stores; orphaned products are kept inactive for audit,
+// while their barcodes are released so a clean store import can recreate them.
+router.post("/catalog-clear",async(req,res,next)=>{
+  try{
+    const body=z.object({storeId:z.string().trim().min(1),confirm:z.boolean().default(false),expectedCount:z.coerce.number().int().min(0).optional()}).parse(req.body||{});
+    if(req.user?.staffAccess===true||!roles.has(req.user?.role))return res.status(403).json({error:"Ο καθαρισμός καταλόγου επιτρέπεται μόνο σε Super Admin, Ιδιοκτήτη, Admin ή Manager."});
+    const companyId=req.user.companyId;
+    const store=await prisma.store.findFirst({where:{id:body.storeId,companyId,active:true},select:{id:true,name:true}});
+    if(!store)return res.status(404).json({error:"Δεν βρέθηκε ενεργό κατάστημα."});
+    const [countRow]=await prisma.$queryRaw`SELECT COUNT(*)::int AS "count" FROM "StoreProduct" WHERE "storeId"=${store.id}`;
+    const count=Number(countRow?.count||0);
+    if(!body.confirm)return res.json({ok:true,preview:true,storeId:store.id,storeName:store.name,count});
+    if(body.expectedCount!==undefined&&body.expectedCount!==count)return res.status(409).json({error:"Ο κατάλογος άλλαξε. Κάνε νέα προεπισκόπηση πριν τη διαγραφή.",count});
+    const result=await prisma.$transaction(async tx=>{
+      const locked=await tx.$queryRaw`SELECT "productId" FROM "StoreProduct" WHERE "storeId"=${store.id} FOR UPDATE`;
+      const productIds=[...new Set(locked.map(row=>row.productId).filter(Boolean))];
+      await tx.$executeRaw`DELETE FROM "StoreProduct" WHERE "storeId"=${store.id}`;
+      const orphanRows=productIds.length?await tx.$queryRaw`SELECT p."id" FROM "Product" p WHERE p."companyId"=${companyId} AND p."id"=ANY(${productIds}::text[]) AND NOT EXISTS (SELECT 1 FROM "StoreProduct" sp WHERE sp."productId"=p."id")`:[];
+      const orphanIds=orphanRows.map(row=>row.id);
+      if(orphanIds.length){
+        await tx.$executeRaw`DELETE FROM "ProductBarcode" WHERE "productId"=ANY(${orphanIds}::text[])`;
+        await tx.$executeRaw`UPDATE "Product" SET "active"=false,"updatedAt"=CURRENT_TIMESTAMP WHERE "companyId"=${companyId} AND "id"=ANY(${orphanIds}::text[])`;
+      }
+      return {removedStoreProducts:productIds.length,orphanedProducts:orphanIds.length,releasedBarcodes:orphanIds.length};
+    },{maxWait:10000,timeout:300000});
+    res.json({ok:true,preview:false,storeId:store.id,storeName:store.name,...result});
+  }catch(error){next(error)}
+});
+
 router.get("/duplicates", async (req, res, next) => {
   try {
     const companyId = req.user.companyId;
