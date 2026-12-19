@@ -1,0 +1,105 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {callClaudeTool, listClaudeTools} from '../src/integrations/claude-workstation/tools.js';
+import {createConfirmations} from '../src/integrations/claude-workstation/confirmations.js';
+
+const grant = (kind = 'OWNER', userId = 'u1') => ({kind, displayName: 'Δ', identity: {userId, companyId: 'c1', sessionId: 's1', sessionVersion: 1, kind, authorization: 'Bearer n'}});
+
+function nativeStub() {
+  const calls = [];
+  let order = 0;
+  const native = async (g, request) => {
+    calls.push(request);
+    if (request.method === 'POST' && request.path === '/api/purchase-orders') return {ok: true, status: 201, data: {id: 'po' + (++order), status: 'NEW'}};
+    if (request.method === 'POST' && request.path.endsWith('/lines')) {
+      return request.body.description === 'ΑΠΟΡΡΙΠΤΕΤΑΙ' ? {ok: false, status: 400, message: 'Μη έγκυρη γραμμή.'} : {ok: true, status: 201, data: {}};
+    }
+    if (request.path.endsWith('/supplier-settlements')) return {ok: true, status: 201, data: {id: 'set1'}};
+    if (request.path === '/api/commerce/vat-lookup') return {ok: true, status: 200, data: {existingSupplier: {id: 'sup1', name: 'ΑΛΦΑ ΑΕ', taxId: '099999999'}}};
+    if (request.path === '/api/inventory-archive') return {ok: true, status: 200, data: {total: 1, items: [{productId: 'p1', name: 'Νερό 500ml', sku: '100', vatRate: 13, extra: 'x'}]}};
+    return {ok: false, status: 404};
+  };
+  return {calls, native};
+}
+
+const invoice = {storeId: 'st1', supplierId: 'sup1', invoiceNumber: 'Α-123', invoiceDate: '2026-12-18', printedTotal: 11.3,
+  lines: [{productId: 'p1', description: 'Νερό 500ml', quantity: 20, unitCost: 0.5, vatRate: 13}]};
+
+test('purchase draft: prepare writes nothing, confirm creates exactly one draft, replay does not duplicate', async () => {
+  const {calls, native} = nativeStub();
+  const ctx = {native, confirmations: createConfirmations()};
+  const prepared = await callClaudeTool(grant(), 'mws_prepare_purchase_invoice_draft', invoice, ctx);
+  assert.equal(calls.length, 0);
+  assert.deepEqual(prepared.totals, {net: 10, vat: 1.3, gross: 11.3});
+  assert.equal(prepared.difference, 0);
+  assert.match(prepared.confirmationId, /^mwsc_cf_/);
+  const done = await callClaudeTool(grant(), 'mws_confirm', {confirmationId: prepared.confirmationId}, ctx);
+  assert.equal(done.orderId, 'po1'); assert.equal(done.linesAdded, 1); assert.equal(done.status, 'NEW');
+  assert.deepEqual(calls[0].body, {storeId: 'st1', supplierId: 'sup1', invoiceNumber: 'Α-123', description: 'Από Claude · ημ/νία 2026-12-18'});
+  const replay = await callClaudeTool(grant(), 'mws_confirm', {confirmationId: prepared.confirmationId}, ctx);
+  assert.equal(replay.replay, true); assert.equal(replay.orderId, 'po1');
+  assert.equal(calls.filter(c => c.path === '/api/purchase-orders').length, 1);
+});
+
+test('purchase draft: printed total mismatch is shown, failed lines are reported', async () => {
+  const {native} = nativeStub();
+  const ctx = {native, confirmations: createConfirmations()};
+  const prepared = await callClaudeTool(grant(), 'mws_prepare_purchase_invoice_draft', {...invoice, printedTotal: 15,
+    lines: [...invoice.lines, {description: 'ΑΠΟΡΡΙΠΤΕΤΑΙ', quantity: 1, unitCost: 1}]}, ctx);
+  assert.match(prepared.warning, /δεν συμφωνούν/); assert.equal(prepared.unmatchedLines, 1);
+  const done = await callClaudeTool(grant(), 'mws_confirm', {confirmationId: prepared.confirmationId}, ctx);
+  assert.equal(done.linesAdded, 1); assert.equal(done.failedLines.length, 1);
+});
+
+test('staff draft requires matched products; confirmation is bound to the same user', async () => {
+  const {native} = nativeStub();
+  const ctx = {native, confirmations: createConfirmations()};
+  const refused = await callClaudeTool(grant('STAFF'), 'mws_prepare_purchase_invoice_draft', {...invoice, lines: [{description: 'Χ', quantity: 1, unitCost: 1}]}, ctx);
+  assert.equal(refused.ok, false);
+  const prepared = await callClaudeTool(grant('OWNER', 'u1'), 'mws_prepare_purchase_invoice_draft', invoice, ctx);
+  await assert.rejects(callClaudeTool(grant('OWNER', 'u2'), 'mws_confirm', {confirmationId: prepared.confirmationId}, ctx), {code: 'MWS_CONFIRMATION_NOT_FOUND'});
+  await assert.rejects(callClaudeTool(grant(), 'mws_confirm', {confirmationId: 'mwsc_cf_' + 'x'.repeat(24)}, ctx), {code: 'MWS_CONFIRMATION_NOT_FOUND'});
+});
+
+test('confirmation expires', async () => {
+  let time = 1_000_000;
+  const {native, calls} = nativeStub();
+  const ctx = {native, confirmations: createConfirmations({now: () => time})};
+  const prepared = await callClaudeTool(grant(), 'mws_prepare_purchase_invoice_draft', invoice, ctx);
+  time += 16 * 60_000;
+  await assert.rejects(callClaudeTool(grant(), 'mws_confirm', {confirmationId: prepared.confirmationId}, ctx), {code: 'MWS_CONFIRMATION_NOT_FOUND'});
+  assert.equal(calls.length, 0);
+});
+
+test('supplier payment: needs explicit no-document acknowledgement, uses native idempotency key once', async () => {
+  const {calls, native} = nativeStub();
+  const ctx = {native, confirmations: createConfirmations()};
+  const base = {storeId: 'st1', supplierId: 'sup1', paymentMethod: 'CASH_SHIFT', paidAt: '2026-12-19', allocations: [{purchaseDocumentId: 'd1', amount: 120.5}]};
+  const refused = await callClaudeTool(grant(), 'mws_prepare_supplier_payment', {...base, noDocumentAcknowledged: false}, ctx);
+  assert.equal(refused.ok, false);
+  await assert.rejects(callClaudeTool(grant(), 'mws_prepare_supplier_payment', {...base, noDocumentAcknowledged: true, allocations: [{purchaseDocumentId: 'd1', amount: 1.005}]}, ctx));
+  await assert.rejects(callClaudeTool(grant(), 'mws_prepare_supplier_payment', {...base, noDocumentAcknowledged: true, allocations: [{purchaseDocumentId: 'd1', amount: 1}, {purchaseDocumentId: 'd1', amount: 2}]}, ctx));
+  const prepared = await callClaudeTool(grant(), 'mws_prepare_supplier_payment', {...base, noDocumentAcknowledged: true}, ctx);
+  assert.equal(prepared.total, 120.5); assert.equal(calls.length, 0);
+  await callClaudeTool(grant(), 'mws_confirm', {confirmationId: prepared.confirmationId}, ctx);
+  await callClaudeTool(grant(), 'mws_confirm', {confirmationId: prepared.confirmationId}, ctx);
+  const posts = calls.filter(c => c.path.endsWith('/supplier-settlements'));
+  assert.equal(posts.length, 1);
+  assert.equal(posts[0].path, '/api/transactions/stores/st1/supplier-settlements');
+  assert.equal(posts[0].body.evidenceMode, 'NO_DOCUMENT'); assert.equal(posts[0].body.noDocumentAcknowledged, true);
+  assert.match(posts[0].body.idempotencyKey, /^claude-[0-9a-f]{40}$/);
+  assert.equal(posts[0].storeId, 'st1');
+});
+
+test('lookups map native results; only mws_confirm is a non read-only tool', async () => {
+  const {native} = nativeStub();
+  const ctx = {native, confirmations: createConfirmations()};
+  const s = await callClaudeTool(grant(), 'mws_find_supplier', {storeId: 'st1', taxId: '099999999'}, ctx);
+  assert.deepEqual(s.supplier, {supplierId: 'sup1', name: 'ΑΛΦΑ ΑΕ', taxId: '099999999'});
+  await assert.rejects(callClaudeTool(grant(), 'mws_find_supplier', {storeId: 'st1', taxId: '12'}, ctx));
+  const p = await callClaudeTool(grant(), 'mws_find_products', {storeId: 'st1', q: 'νερό'}, ctx);
+  assert.equal(p.items[0].productId, 'p1'); assert.equal(p.items[0].extra, undefined);
+  const writers = listClaudeTools().filter(t => !t.annotations.readOnlyHint).map(t => t.name);
+  assert.deepEqual(writers, ['mws_confirm']);
+  assert.equal(listClaudeTools().find(t => t.name === 'mws_confirm').annotations.destructiveHint, true);
+});

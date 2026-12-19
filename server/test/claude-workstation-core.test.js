@@ -184,7 +184,7 @@ test('tools: strict arguments, no unknown tools, read-only annotations', async (
   await assert.rejects(callClaudeTool(owner, 'mws_sales_analysis', {storeId: 'st1', from: '01/11/2026', to: '2026-11-30'}, native));
   await assert.rejects(callClaudeTool(owner, 'mws_sales_analysis', {storeId: 'st1', from: '2026-11-01', to: '2026-11-30', sql: 'x'}, native));
   await assert.rejects(callClaudeTool(owner, 'mws_run_sql', {}, native), {code: 'MWS_UNKNOWN_TOOL'});
-  for (const tool of listClaudeTools()) assert.equal(tool.annotations.readOnlyHint, true);
+  for (const tool of listClaudeTools()) assert.equal(tool.annotations.readOnlyHint, tool.name !== 'mws_confirm');
 });
 
 test('consent page escapes binding and keeps the native token out of storage', () => {
