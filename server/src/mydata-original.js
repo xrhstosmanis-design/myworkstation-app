@@ -103,7 +103,7 @@ export async function prepareMyDataXmlReviewDraft(tx,row,userId,provider){
 const storedXmlReviewSource="AADE_STORED_XML";
 const isStoredXmlDraft=row=>row?.status==="IN_REVIEW"&&row.rawPayload?.mydataViewerProvider===storedXmlReviewSource&&Boolean(row.rawPayload.mydataDraftOrderId);
 
-export async function createStoredMyDataReviewDraft(db,{companyId,storeId,inboxId,actorId,allowMissingSupplier=false}){
+export async function createStoredMyDataReviewDraft(db,{companyId,storeId,inboxId,actorId,allowMissingSupplier=false,includeCredits=false}){
   await ensureInvoiceCommonDraftSchema(db);
   return db.$transaction(async tx=>{
     await lockInvoiceStore(tx,companyId,storeId);
@@ -113,7 +113,7 @@ export async function createStoredMyDataReviewDraft(db,{companyId,storeId,inboxI
     const {source,xml}=row.rawPayload||{};
     const totals=[row.totalNet,row.totalVat,row.totalGross].map(value=>Math.round(Number(value)*100));
     if(source!=="AADE_MYDATA_PRODUCTION"||!/^[0-9]+$/.test(row.mark)||!/^[0-9]{9}$/.test(row.issuerVat)
-      ||!/^(?:1\.[1-6]|2\.[1-4])$/.test(row.invoiceType)||!row.documentNumber||!row.issueDate
+      ||!(includeCredits?/^(?:1\.[1-6]|2\.[1-4]|5\.[12])$/:/^(?:1\.[1-6]|2\.[1-4])$/).test(row.invoiceType)||!row.documentNumber||!row.issueDate
       ||(row.currency&&row.currency!=="EUR")||typeof xml!=="string"||!xml.trim()||xml.length>1000000
       ||totals.some(value=>!Number.isSafeInteger(value)||value<0)||totals[2]<=0||totals[0]+totals[1]!==totals[2]){
       throw error("Τα αποθηκευμένα στοιχεία myDATA χρειάζονται έλεγχο πριν δημιουργηθεί πρόχειρο.",409);
@@ -131,23 +131,44 @@ export async function createStoredMyDataReviewDraft(db,{companyId,storeId,inboxI
   },{timeout:30000});
 }
 
-// Originals the provider shows only in an interactive viewer never become a
-// PDF. Their stored myDATA XML becomes the same reviewable draft the manual
-// "Σύνοψη στοιχείων" action creates, with the supplier left for the operator
-// when none is registered. No stock, fiscal or approval write. A row that
-// needs human review is marked once so it cannot starve later rows.
-export async function createViewerOnlyXmlDrafts(db,{companyId,storeId,source,actorId,limit=5,create=createStoredMyDataReviewDraft}){
+// When the original cannot become a verified PDF, the stored myDATA XML
+// becomes the same reviewable draft the manual "Σύνοψη στοιχείων" action
+// creates (invoices 1.x/2.x and credit notes 5.1/5.2), with the supplier left
+// for the operator when none is registered. Covered: viewer-only providers,
+// final failed attempts of any stage except identity (a downloaded PDF that
+// does not match stays for review), and documents without a provider link
+// two days after issue, so the POS photo flow can link first. Bounded rechecks
+// still pending (Epsilon /fd/, Megasoft) are left to finish. Only documents
+// issued from 01/12/2026, never a historic mass ingestion. No stock, fiscal or
+// approval write. A row needing human review is marked once so it cannot
+// starve later rows.
+const fallbackDraftFromDate="2026-12-01";
+export async function createViewerOnlyXmlDrafts(db,{companyId,storeId,source,actorId,limit=10,create=createStoredMyDataReviewDraft}){
   if(source!=="AADE_MYDATA_PRODUCTION")return {created:0,failed:0};
+  const megasoftPattern=providerOriginalRecoveryLinkPattern({megasoftOnly:true});
   const rows=await db.$queryRaw`
     SELECT m."inboxId" FROM "MyDataInboundDocument" m
     JOIN "DocumentInbox" i ON i."id"=m."inboxId" AND i."companyId"=m."companyId" AND i."storeId"=m."storeId"
     WHERE m."companyId"=${companyId} AND m."storeId"=${storeId}
       AND m."rawPayload"->>'source'=${source}
-      AND m."rawPayload"->>'originalFailureStage'='viewer'
+      AND m."rawPayload"->>'originalPending'='true'
       AND m."rawPayload"->>'mydataDraftOrderId' IS NULL
       AND m."rawPayload"->>'viewerXmlDraftReview' IS NULL
       AND i."status"='RECEIVED' AND i."attachmentId" IS NULL
-      AND m."invoiceType" ~ '^(1[.][1-6]|2[.][1-4])$'
+      AND m."invoiceType" ~ '^(1[.][1-6]|2[.][1-4]|5[.][12])$'
+      AND m."issueDate">=${fallbackDraftFromDate}::date
+      AND (
+        m."rawPayload"->>'originalFailureStage'='viewer'
+        OR (COALESCE(m."rawPayload"->>'xml','') !~* '<(?:[[:alnum:]_]+:)?downloadingInvoiceUrl[^>]*>[[:space:]]*https://'
+          AND m."issueDate"<CURRENT_DATE-2)
+        OR (COALESCE((m."rawPayload"->>'originalAttempts')::int,0)>=3
+          AND COALESCE(m."rawPayload"->>'originalFailureStage','')<>'identity'
+          AND NOT (COALESCE((m."rawPayload"->>'originalAttempts')::int,0)=3
+            AND COALESCE(m."rawPayload"->>'originalFailureStage','') IN ('transport','other')
+            AND COALESCE(m."rawPayload"->>'xml','') ~* '<(?:[[:alnum:]_]+:)?downloadingInvoiceUrl[^>]*>[[:space:]]*https://[a-z0-9-]+[.]epsilonnet[.]gr/fd/')
+          AND NOT (COALESCE((m."rawPayload"->>'originalAttempts')::int,0)=3
+            AND COALESCE(m."rawPayload"->>'xml','') ~* ${megasoftPattern}))
+      )
       AND (SELECT count(*) FROM "Supplier" s WHERE s."companyId"=m."companyId" AND s."active"=true
         AND regexp_replace(COALESCE(s."taxId",''),'[^0-9]','','g')=m."issuerVat")<=1
     ORDER BY m."fetchedAt",m."id" LIMIT ${limit}`;
@@ -155,7 +176,7 @@ export async function createViewerOnlyXmlDrafts(db,{companyId,storeId,source,act
   for(const {inboxId} of rows){
     let review=null;
     try{
-      const result=await create(db,{companyId,storeId,inboxId,actorId,allowMissingSupplier:true});
+      const result=await create(db,{companyId,storeId,inboxId,actorId,allowMissingSupplier:true,includeCredits:true});
       if(result?.reconciliationRequired){
         review="Υπάρχει πιθανή αντίστοιχη αγορά — απαιτείται έλεγχος";
         await db.$executeRaw`UPDATE "DocumentInbox" SET "note"=split_part("note",' • ',1)||' • '||${review}
