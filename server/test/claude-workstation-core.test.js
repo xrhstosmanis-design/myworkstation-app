@@ -72,12 +72,48 @@ test('authorization code + PKCE + refresh rotation, bounded by native session', 
   assert.equal(grant.identity.userId, 'u1');
   assert.ok(!JSON.stringify(tokens).includes('native-token'));
   const rotated = await oauth.token({grant_type: 'refresh_token', refresh_token: tokens.refresh_token, client_id: second.client.client_id});
-  await assert.rejects(oauth.verifyAccessToken(tokens.access_token), {status: 401});
-  await assert.rejects(oauth.token({grant_type: 'refresh_token', refresh_token: tokens.refresh_token, client_id: second.client.client_id}));
   await oauth.verifyAccessToken(rotated.access_token);
-  authority.state.revoked = true;
+  // Reusing a rotated refresh token revokes the whole family (old and new tokens).
+  await assert.rejects(oauth.token({grant_type: 'refresh_token', refresh_token: tokens.refresh_token, client_id: second.client.client_id}));
   await assert.rejects(oauth.verifyAccessToken(rotated.access_token), {status: 401});
+  await assert.rejects(oauth.verifyAccessToken(tokens.access_token), {status: 401});
+  authority.state.revoked = true;
   await assert.rejects(oauth.token({grant_type: 'refresh_token', refresh_token: rotated.refresh_token, client_id: second.client.client_id}));
+});
+
+test('durable: tokens and client ids survive a restart with the same key, not with another key', async () => {
+  const secret = Buffer.alloc(32, 7);
+  const first = createClaudeOAuth({config, authority: fakeAuthority(), secret});
+  const {client, code} = await connect(first);
+  const tokens = await first.token({grant_type: 'authorization_code', code, client_id: client.client_id, redirect_uri: redirectUri, code_verifier: verifier});
+  const restarted = createClaudeOAuth({config, authority: fakeAuthority(), secret});
+  assert.equal((await restarted.verifyAccessToken(tokens.access_token)).identity.userId, 'u1');
+  const again = await restarted.token({grant_type: 'refresh_token', refresh_token: tokens.refresh_token, client_id: client.client_id});
+  assert.match(again.access_token, /^mwsc_at_/);
+  assert.ok(restarted.begin({response_type: 'code', client_id: client.client_id, redirect_uri: redirectUri, code_challenge: challenge, code_challenge_method: 'S256'}).requestId);
+  const other = createClaudeOAuth({config, authority: fakeAuthority(), secret: Buffer.alloc(32, 8)});
+  await assert.rejects(other.verifyAccessToken(tokens.access_token), {status: 401});
+  assert.throws(() => other.begin({response_type: 'code', client_id: client.client_id, redirect_uri: redirectUri, code_challenge: challenge, code_challenge_method: 'S256'}));
+  // Tampering is detected.
+  const t = tokens.access_token, flipped = t.slice(0, -2) + (t.at(-2) === 'A' ? 'B' : 'A') + t.at(-1);
+  await assert.rejects(first.verifyAccessToken(flipped), {status: 401});
+});
+
+test('refresh renews a near-expiry native session for owners only', async () => {
+  const soon = Date.now() + 60 * 60_000;
+  const base = fakeAuthority({expiresAt: soon});
+  let renewed = 0;
+  const authority = {...base, fromAuthorization: async a => a === 'Bearer renewed-token'
+    ? {...(await base.verify({authorization: 'Bearer native-token'})), expiresAt: Date.now() + 12 * 3600_000, identity: {...(await base.verify({authorization: 'Bearer native-token'})).identity, authorization: a}}
+    : base.fromAuthorization(a),
+  verify: async id => id.authorization === 'Bearer renewed-token' ? authority.fromAuthorization(id.authorization) : base.verify(id)};
+  const oauth = createClaudeOAuth({config, authority, renewNative: async () => {renewed += 1; return 'Bearer renewed-token';}});
+  const {client, code} = await connect(oauth);
+  const tokens = await oauth.token({grant_type: 'authorization_code', code, client_id: client.client_id, redirect_uri: redirectUri, code_verifier: verifier});
+  const next = await oauth.token({grant_type: 'refresh_token', refresh_token: tokens.refresh_token, client_id: client.client_id});
+  assert.equal(renewed, 1);
+  assert.equal((await oauth.verifyAccessToken(next.access_token)).identity.authorization, 'Bearer renewed-token');
+  assert.ok(next.expires_in > 3000);
 });
 
 test('deny, replay and wrong client are rejected', async () => {

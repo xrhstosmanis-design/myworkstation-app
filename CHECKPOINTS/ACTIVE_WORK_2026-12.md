@@ -7,6 +7,10 @@
 - Το CI (`tools/verify-checkpoint-policy.mjs`) δέχεται για αλλαγές κώδικα ενημέρωση αυτού του αρχείου μαζί με νέο `CHECKPOINTS/CHANGES/*.md`. Για τη μετάβαση δέχεται προσωρινά και το παλιό αρχείο με προειδοποίηση, ώστε να μη σπάσουν ήδη ανοιχτά PR άλλων σελίδων.
 - Όταν και αυτό το αρχείο μεγαλώσει (ενδεικτικά πάνω από 256 KiB), συνεχίζουμε σε νέο αρχείο με τον ίδιο τρόπο.
 
+## 19/12/2026 — CLAUDE-MWS-01 · Μόνιμη σύνδεση Claude · AWAITING CI
+
+Τα tokens του connector σφραγίζονται κρυπτογραφημένα (AES-GCM, κλειδί από το server secret) αντί να κρατιούνται στη μνήμη, οπότε τα deploys δεν αποσυνδέουν. Για Ιδιοκτήτη/Super Admin η native συνεδρία ανανεώνεται στο refresh. Κάθε κλήση επανελέγχει τη native συνεδρία. [Checkpoint](CHANGES/2026-12-19-claude-workstation-durable-tokens.md)
+
 ## 19/12/2026 — myDATA πρωτότυπα μόνο από την έναρξη καταστήματος · πρόχειρο XML μετά από 2 ημέρες — AWAITING CI/LAB
 
 Branch `claude/mydata-originals-from-store-start-20261219`. Η ουρά περίμενε πίσω από ~37.000 παλιά (ΚΑΤ/ΠΑΝΟΡΜΟΥ/Ριζαρείου). Checkpoint: `CHECKPOINTS/CHANGES/2026-12-19-mydata-originals-store-start.md`.
