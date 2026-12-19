@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
-import {buildCatalogReplacePlan,commitCatalogReplace,publicPlan,catalogReplaceAuditDDL} from '../src/services/store-catalog-replace.js';
+import {buildCatalogReplacePlan,commitCatalogReplace,publicPlan,catalogReplaceAuditDDL,transferVatDepartment} from '../src/services/store-catalog-replace.js';
 
 const native=()=>{try{const u=new URL(process.env.DATABASE_URL);return process.env.NODE_ENV==='test'&&['localhost','127.0.0.1','postgres'].includes(u.hostname)&&/test/i.test(u.pathname)}catch{return false}};
 
@@ -220,4 +220,17 @@ test('catalogue replace creates missing Kiosk departments and applies explicit p
     await admin.$executeRawUnsafe(`DROP SCHEMA IF EXISTS "${schema}" CASCADE`).catch(()=>{});
     await db?.$disconnect();if(admin!==db)await admin.$disconnect();
   }
+});
+
+test('catalogue transfer maps VAT by Kiosk code, not by rate alone',()=>{
+  const dest=[{id:'d12',code:'12',vatRate:0,register:1},{id:'d45',code:'45',vatRate:0,register:3},{id:'d62',code:'62',vatRate:0,register:8},
+    {id:'d15',code:'15',vatRate:24,register:6},{id:'d7',code:'',vatRate:24,register:7}];
+  const row=(code,rate,reg,vat=rate)=>({vatRate:vat,sourceVatDepartmentId:'s',sourceVatCode:code,sourceVatRate:rate,sourceVatRegister:reg});
+  assert.equal(transferVatDepartment(row('45',0,3),dest).department.id,'d45');
+  assert.equal(transferVatDepartment(row('62',0,8),dest).department.id,'d62');
+  assert.equal(transferVatDepartment(row(null,24,7),dest).department.id,'d7');
+  assert.equal(transferVatDepartment(row('15',24,6),dest).department.id,'d15');
+  assert.match(transferVatDepartment(row('63',0,9),dest).reason,/63/);
+  assert.match(transferVatDepartment(row('15',24,6,0),dest).reason,/διαφέρει/);
+  assert.match(transferVatDepartment({vatRate:0},dest).reason,/Χωρίς τμήμα/);
 });

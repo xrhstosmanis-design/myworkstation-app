@@ -5,6 +5,7 @@ import {Router} from "express";
 import {z} from "zod";
 import {prisma} from "../prisma.js";
 import {auth} from "../middleware/auth.js";
+import {transferVatDepartment} from "../services/store-catalog-replace.js";
 
 const router=Router();
 const uid=()=>crypto.randomUUID();
@@ -87,13 +88,23 @@ async function storeCatalogTransferRows(sourceStoreId,destinationStoreId,sourceC
       COALESCE((SELECT json_agg(pb."barcode" ORDER BY pb."barcode") FROM "ProductBarcode" pb WHERE pb."productId"=p."id"),'[]') AS barcodes,
       COALESCE((SELECT json_agg(json_build_object('id',v."id",'description',v."description",'vatRate',v."vatRate") ORDER BY v."description")
         FROM "ManagementVatDepartment" v WHERE v."companyId"=${destinationCompanyId} AND v."active"=true),'[]') AS "destinationVatDepartments",
-      dst."id" AS "destinationMappingId",dst."vatDepartmentIdOverride" AS "destinationVatDepartmentId"
+      dst."id" AS "destinationMappingId",dst."vatDepartmentIdOverride" AS "destinationVatDepartmentId",
+      sv."id" AS "sourceVatDepartmentId",sv."description" AS "sourceVatDescription",sv."legacyVatCode" AS "sourceVatCode",
+      sv."vatRate"::float8 AS "sourceVatRate",sv."cashRegisterDepartment" AS "sourceVatRegister"
     FROM "Product" p
     JOIN "StoreProduct" src ON src."productId"=p."id" AND src."storeId"=${sourceStoreId} AND src."active"=true
+    LEFT JOIN "ManagementVatDepartment" sv ON sv."id"=COALESCE(src."vatDepartmentIdOverride",p."vatDepartmentId") AND sv."companyId"=p."companyId"
     LEFT JOIN "StoreProduct" dst ON dst."productId"=p."id" AND dst."storeId"=${destinationStoreId}
     WHERE p."companyId"=${sourceCompanyId} AND p."active"=true
       AND (${productIds===null} OR p."id"=ANY(${productIds||[]}::text[]))
     ORDER BY p."name"`;
+}
+
+// 19/12/2026: VAT department by Kiosk code (+rate, register for code-less),
+// never by rate alone: several destination departments can share 0% or 24%.
+async function destinationVatDepartments(db,companyId){
+  return db.$queryRaw`SELECT "id","description","legacyVatCode" AS code,"vatRate"::float8 AS "vatRate","cashRegisterDepartment" AS register
+    FROM "ManagementVatDepartment" WHERE "companyId"=${companyId} AND "active"=true`;
 }
 
 router.post("/store-catalog-transfer/preview",async(req,res,next)=>{
@@ -104,7 +115,9 @@ router.post("/store-catalog-transfer/preview",async(req,res,next)=>{
     const source=stores.find(x=>x.id===body.sourceStoreId),destination=stores.find(x=>x.id===body.destinationStoreId);
     const rows=await storeCatalogTransferRows(body.sourceStoreId,body.destinationStoreId,source.companyId,destination.companyId,body.productIds);
     const excluded=rows.filter(excludedCatalogProduct),eligible=rows.filter(row=>!excludedCatalogProduct(row));
-    res.json({sourceStore:stores.find(x=>x.id===body.sourceStoreId),destinationStore:stores.find(x=>x.id===body.destinationStoreId),items:eligible.map(row=>({...row,sourceSalePrice:Number(row.sourceSalePrice||0),vatRate:Number(row.vatRate||0),barcodes:Array.isArray(row.barcodes)?row.barcodes:[]})),excluded:excluded.map(row=>({id:row.id,name:row.name,sku:row.sku})),count:eligible.length,excludedCount:excluded.length,note:"Η αντιστοίχιση τμήματος ΦΠΑ γίνεται μόνο με ενεργό τμήμα του καταστήματος προορισμού."});
+    const departments=await destinationVatDepartments(prisma,destination.companyId);
+    const unmapped=eligible.map(row=>({row,match:transferVatDepartment(row,departments)})).filter(x=>!x.match.department).map(x=>({id:x.row.id,name:x.row.name,sku:x.row.sku,reason:x.match.reason}));
+    res.json({unmapped,unmappedCount:unmapped.length,sourceStore:stores.find(x=>x.id===body.sourceStoreId),destinationStore:stores.find(x=>x.id===body.destinationStoreId),items:eligible.map(row=>({...row,sourceSalePrice:Number(row.sourceSalePrice||0),vatRate:Number(row.vatRate||0),barcodes:Array.isArray(row.barcodes)?row.barcodes:[]})),excluded:excluded.map(row=>({id:row.id,name:row.name,sku:row.sku})),count:eligible.length,excludedCount:excluded.length,note:"Η αντιστοίχιση τμήματος ΦΠΑ γίνεται μόνο με ενεργό τμήμα του καταστήματος προορισμού."});
   }catch(error){if(error?.name==="ZodError")return res.status(400).json({error:"Ελέγξτε τα καταστήματα και τα προϊόντα."});next(error)}
 });
 
@@ -132,32 +145,34 @@ router.post("/store-catalog-transfer/commit",async(req,res,next)=>{
     if(stores.length!==2)return res.status(400).json({error:"Τα καταστήματα πρέπει να είναι ενεργά."});
     const source=stores.find(x=>x.id===body.sourceStoreId),destination=stores.find(x=>x.id===body.destinationStoreId),companyId=destination.companyId;
     const rows=await storeCatalogTransferRows(body.sourceStoreId,body.destinationStoreId,source.companyId,destination.companyId,body.productIds),eligible=rows.filter(row=>!excludedCatalogProduct(row));
-    let createdCount=0,updatedCount=0;
+    let createdCount=0,updatedCount=0;const unmapped=[];
     await prisma.$transaction(async tx=>{
-      const vats=await tx.$queryRaw`SELECT "id","vatRate" FROM "ManagementVatDepartment" WHERE "companyId"=${companyId} AND "active"=true`;
-      const vatByRate=new Map(vats.map(v=>[Number(v.vatRate),v.id]));
+      const departments=await destinationVatDepartments(tx,companyId);
       for(const row of eligible){
-        const vatDepartmentId=vatByRate.get(Number(row.vatRate));
-        if(!vatDepartmentId)continue;
+        const match=transferVatDepartment(row,departments);
+        if(!match.department){unmapped.push({id:row.id,name:row.name,sku:row.sku,reason:match.reason});continue;}
+        const vatDepartmentId=match.department.id,vatRate=Number(match.department.vatRate);
         let destinationProduct=(await tx.$queryRaw`SELECT "id" FROM "Product" WHERE "companyId"=${companyId} AND "sku"=${row.sku} LIMIT 1`)[0];
         if(!destinationProduct){
           const productId=uid();
-          await tx.$executeRaw`INSERT INTO "Product" ("id","companyId","sku","name","unit","vatRate","salePrice","costPrice","trackStock","active") VALUES (${productId},${companyId},${row.sku},${row.name},'PIECE',${Number(row.vatRate||0)},${Number(row.sourceSalePrice||0)},0,true,true)`;
+          await tx.$executeRaw`INSERT INTO "Product" ("id","companyId","sku","name","unit","vatRate","vatDepartmentId","salePrice","costPrice","trackStock","active") VALUES (${productId},${companyId},${row.sku},${row.name},'PIECE',${vatRate},${vatDepartmentId},${Number(row.sourceSalePrice||0)},0,true,true)`;
           destinationProduct={id:productId};
           for(const barcode of (Array.isArray(row.barcodes)?row.barcodes:[])){
             const exists=await tx.$queryRaw`SELECT pb."id" FROM "ProductBarcode" pb JOIN "Product" p ON p."id"=pb."productId" WHERE p."companyId"=${companyId} AND pb."barcode"=${barcode} LIMIT 1`;
             if(!exists[0])await tx.$executeRaw`INSERT INTO "ProductBarcode" ("id","productId","barcode","unitMultiplier") VALUES (${uid()},${productId},${barcode},1)`;
           }
         }else{
-          await tx.$executeRaw`UPDATE "Product" SET "name"=${row.name},"vatRate"=${Number(row.vatRate||0)},"salePrice"=${Number(row.sourceSalePrice||0)},"active"=true WHERE "id"=${destinationProduct.id} AND "companyId"=${companyId}`;
+          await tx.$executeRaw`UPDATE "Product" SET "name"=${row.name},"vatRate"=${vatRate},"vatDepartmentId"=${vatDepartmentId},"salePrice"=${Number(row.sourceSalePrice||0)},"active"=true WHERE "id"=${destinationProduct.id} AND "companyId"=${companyId}`;
         }
         const before=await tx.$queryRaw`SELECT "id" FROM "StoreProduct" WHERE "storeId"=${body.destinationStoreId} AND "productId"=${destinationProduct.id} LIMIT 1`;
-        await tx.$executeRaw`INSERT INTO "StoreProduct" ("id","storeId","productId","salePrice","currentStock","active","vatDepartmentIdOverride") VALUES (${uid()},${body.destinationStoreId},${destinationProduct.id},${Number(row.sourceSalePrice||0)},0,true,${vatDepartmentId}) ON CONFLICT ("storeId","productId") DO UPDATE SET "salePrice"=EXCLUDED."salePrice","currentStock"=0,"active"=true,"vatDepartmentIdOverride"=EXCLUDED."vatDepartmentIdOverride","updatedAt"=CURRENT_TIMESTAMP`;
+        // No store-level VAT override: the POS prefers it over the product department,
+        // which would hide later BackOffice department fixes.
+        await tx.$executeRaw`INSERT INTO "StoreProduct" ("id","storeId","productId","salePrice","currentStock","active","vatDepartmentIdOverride") VALUES (${uid()},${body.destinationStoreId},${destinationProduct.id},${Number(row.sourceSalePrice||0)},0,true,NULL) ON CONFLICT ("storeId","productId") DO UPDATE SET "salePrice"=EXCLUDED."salePrice","currentStock"=0,"active"=true,"vatDepartmentIdOverride"=NULL,"updatedAt"=CURRENT_TIMESTAMP`;
         if(before[0])updatedCount++;else createdCount++;
       }
       await tx.$executeRaw`INSERT INTO "PlatformStoreCatalogTransferAudit" ("id","actorId","companyId","sourceStoreId","destinationStoreId","productIdsJson","createdCount","updatedCount","excludedCount") VALUES (${uid()},${req.user.id},${companyId},${body.sourceStoreId},${body.destinationStoreId},${JSON.stringify(eligible.map(x=>x.id))}::jsonb,${createdCount},${updatedCount},${rows.length-eligible.length})`;
     });
-    res.json({ok:true,sourceStoreId:body.sourceStoreId,destinationStoreId:body.destinationStoreId,createdCount,updatedCount,excludedCount:rows.length-eligible.length,stockChanged:false,vatSource:"DESTINATION_STORE"});
+    res.json({ok:true,sourceStoreId:body.sourceStoreId,destinationStoreId:body.destinationStoreId,createdCount,updatedCount,excludedCount:rows.length-eligible.length,unmappedCount:unmapped.length,unmapped,stockChanged:false,vatSource:"DESTINATION_KIOSK_CODE"});
   }catch(error){if(error?.name==="ZodError")return res.status(400).json({error:"Η τελική επιβεβαίωση δεν είναι έγκυρη."});next(error)}
 });
 

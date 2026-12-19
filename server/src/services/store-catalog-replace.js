@@ -64,7 +64,7 @@ async function blockingProductIds(db,productIds){
   return blocked;
 }
 
-function matchDepartment(source,destination){
+export function matchDepartment(source,destination){
   if(!source?.id)return {reason:"Χωρίς τμήμα ΦΠΑ στο κατάστημα προέλευσης"};
   const sourceCode=code(source.code);
   let candidates=destination.filter(d=>code(d.code)===sourceCode&&sameRate(d.vatRate,source.vatRate));
@@ -73,6 +73,14 @@ function matchDepartment(source,destination){
   if(candidates.length===1)return {department:candidates[0]};
   return {reason:candidates.length?"Περισσότερα από ένα τμήματα προορισμού ταιριάζουν":
     `Δεν υπάρχει τμήμα προορισμού με κωδικό ${sourceCode??"(κενό)"} και ΦΠΑ ${Number(source.vatRate)}%`};
+}
+
+// Catalogue transfer (platform-bulk-catalog): same Kiosk-code rule per row.
+export function transferVatDepartment(row,departments){
+  const source=row.sourceVatDepartmentId?{id:row.sourceVatDepartmentId,code:row.sourceVatCode,vatRate:row.sourceVatRate,register:row.sourceVatRegister}:null;
+  const match=matchDepartment(source,departments);
+  if(match.department&&!sameRate(row.vatRate,source.vatRate))return {reason:`ΦΠΑ είδους ${Number(row.vatRate)}% διαφέρει από το τμήμα ${Number(source.vatRate)}%`};
+  return match;
 }
 
 // options.createMissingDepartments: a source department whose Kiosk code does
