@@ -19,6 +19,10 @@
 
 Αναζήτηση προμηθευτή, ειδών και ανοιχτών τιμολογίων. Πρόχειρο τιμολογίου αγοράς από φωτογραφία και καταχώρηση πληρωμής προμηθευτή, πάντα σε δύο φάσεις (προεπισκόπηση → `mws_confirm` με έγκριση χρήστη), μία εκτέλεση χωρίς διπλή εγγραφή, χωρίς απόθεμα και χωρίς οριστικοποίηση. Ίδια native δικαιώματα. [Checkpoint](CHANGES/2026-12-19-claude-workstation-drafts-step2.md)
 
+## 19/12/2026 — OPERATOR-ANOMALIES-01 · USER PASS Διαδόχου Παύλου (πραγματικό κατάστημα)
+
+Module ενεργό στο ΠΕΡΙΠΤΕΡΟ ΔΙΑΔΟΧΟΥ ΠΑΥΛΟΥ ΕΕ (0 €, απόφαση ιδιοκτήτη). Χωρίς module → μήνυμα· με module → αριθμοί 5 χειριστών ίδιοι με βάση. NOT TESTED: άρνηση χειριστή, πραγματική ένδειξη, daily email. [Manual](../docs/manual/operator-anomalies/PASS.md).
+
 ## 19/12/2026 — Πληρωμή POS σε πρόχειρο XML: χειριστής POS — USER FAIL → AWAITING CI/LAB
 
 Branch `claude/xml-draft-pos-receipt-operator-20261219`. Μετά το #4792 οι πληρωμές Α 73727/73777 (Διαδόχου) καταγράφηκαν, αλλά η σύνδεση με το πρόχειρο απέτυχε (FK requestedByUserId για STORE_OPERATOR). Διόρθωση null για χειριστή. Checkpoint: `CHECKPOINTS/CHANGES/2026-12-19-mydata-xml-draft-pos-payment.md`.
