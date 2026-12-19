@@ -7,6 +7,10 @@
 - Το CI (`tools/verify-checkpoint-policy.mjs`) δέχεται για αλλαγές κώδικα ενημέρωση αυτού του αρχείου μαζί με νέο `CHECKPOINTS/CHANGES/*.md`. Για τη μετάβαση δέχεται προσωρινά και το παλιό αρχείο με προειδοποίηση, ώστε να μη σπάσουν ήδη ανοιχτά PR άλλων σελίδων.
 - Όταν και αυτό το αρχείο μεγαλώσει (ενδεικτικά πάνω από 256 KiB), συνεχίζουμε σε νέο αρχείο με τον ίδιο τρόπο.
 
+## 19/12/2026 — Πληρωμή POS σε πρόχειρο XML myDATA — USER PASS (Διαδόχου)
+
+ΠΛΑΤΩΝ Α 73777/73727 συνδέθηκαν στο ίδιο πρόχειρο με την αρχική πληρωμή και φωτογραφία, χωρίς νέα χρέωση ή αγορά (παραγωγή `65c8923`). Κλείνει τα AWAITING των #4792/#4796. Manual + απλό PDF στο `docs/manual/invoices/`. Checkpoint: `CHECKPOINTS/CHANGES/2026-12-19-mydata-xml-draft-pos-payment.md`.
+
 ## 19/12/2026 — CLAUDE-MWS-01 · Μόνιμη σύνδεση Claude · AWAITING CI
 
 Τα tokens του connector σφραγίζονται κρυπτογραφημένα (AES-GCM, κλειδί από το server secret) αντί να κρατιούνται στη μνήμη, οπότε τα deploys δεν αποσυνδέουν. Για Ιδιοκτήτη/Super Admin η native συνεδρία ανανεώνεται στο refresh. Κάθε κλήση επανελέγχει τη native συνεδρία. [Checkpoint](CHANGES/2026-12-19-claude-workstation-durable-tokens.md)
