@@ -1,4 +1,6 @@
 import {fail} from './errors.js';
+import {writeTools} from './write-tools.js';
+import {cashTools} from './cash-tools.js';
 
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 const ID = /^[A-Za-z0-9_-]{1,180}$/;
@@ -84,13 +86,15 @@ export const claudeTools = [
     }},
 ];
 
+const allTools = [...claudeTools, ...cashTools, ...writeTools];
+
 export function listClaudeTools() {
-  return claudeTools.map(t => ({name: t.name, title: t.title, description: t.description, inputSchema: t.inputSchema,
-    annotations: {title: t.title, readOnlyHint: t.readOnly, destructiveHint: false, openWorldHint: false}}));
+  return allTools.map(t => ({name: t.name, title: t.title, description: t.description, inputSchema: t.inputSchema,
+    annotations: {title: t.title, readOnlyHint: t.readOnly, destructiveHint: t.destructive === true, idempotentHint: true, openWorldHint: false}}));
 }
 
 export async function callClaudeTool(grant, name, args, ctx) {
-  const tool = claudeTools.find(t => t.name === name);
+  const tool = allTools.find(t => t.name === name);
   if (!tool) fail('MWS_UNKNOWN_TOOL', 404);
   return tool.run(grant, args ?? {}, ctx);
 }
