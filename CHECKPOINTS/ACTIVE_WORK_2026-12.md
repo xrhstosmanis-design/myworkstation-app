@@ -7,6 +7,10 @@
 - Το CI (`tools/verify-checkpoint-policy.mjs`) δέχεται για αλλαγές κώδικα ενημέρωση αυτού του αρχείου μαζί με νέο `CHECKPOINTS/CHANGES/*.md`. Για τη μετάβαση δέχεται προσωρινά και το παλιό αρχείο με προειδοποίηση, ώστε να μη σπάσουν ήδη ανοιχτά PR άλλων σελίδων.
 - Όταν και αυτό το αρχείο μεγαλώσει (ενδεικτικά πάνω από 256 KiB), συνεχίζουμε σε νέο αρχείο με τον ίδιο τρόπο.
 
+## 19/12/2026 — Δράκου ← Διαδόχου · αντικατάσταση καταλόγου ΕΚΤΕΛΕΣΤΗΚΕ · DB VERIFIED / ταμειακή NOT TESTED
+
+Owner σελίδα Claude, `STORE-CATALOG-REPLACE-01`. Η εκτέλεση έγινε στις 07:14: τα είδη έγιναν από 8.085 σε 6.835, δημιουργήθηκαν τα τμήματα 62/8 και 63/9, το απόθεμα είναι 0 και δεν υπάρχει καμία ασυμφωνία ΦΠΑ. Το audit snapshot κρατά τα 8.085 παλιά είδη. Με το #4788 (live `3cf642b`, 08:37) καθαρίστηκαν μία φορά τα 6.835 πλεονάζοντα overrides ΦΠΑ καταστήματος, ώστε οι διορθώσεις τμήματος στο BackOffice να φτάνουν στο POS. Το MYBLU GOLDEN είναι πλέον 15/24% στο POS, ενώ η Διαδόχου έμεινε ανέγγιχτη. Οι εγγραφές των #4777/#4788 μπήκαν κατά λάθος στο παλιό `ACTIVE_WORK_2026.md`. Εκκρεμούν επί τόπου: POS refresh, δοκιμή ταμειακής (MYBLU 24%, 62, 63), απογραφή. [Εκτέλεση](CHANGES/2026-12-19-catalog-replace-drakou-executed.md) · [Overrides](CHANGES/2026-12-19-catalog-replace-store-vat-override.md)
+
 ## 19/12/2026 — myDATA ταυτοποίηση impact / e-invoicing — AWAITING CI/LAB
 
 Branch `claude/mydata-identity-impact-einvoicing-20261219`. Αριθμός impact με πρόθεμα σειράς, OCR κεφαλίδας για e-invoicing, ένας επανέλεγχος (33 υποψήφια). Checkpoint: `CHECKPOINTS/CHANGES/2026-12-19-mydata-identity-impact-einvoicing.md`.
