@@ -18,10 +18,11 @@ const paths = new Set([...asMeta, ...prMeta, ...oauthPaths, ...mcpPaths]);
 
 const toolError = error => {
   const code = error?.code;
-  const text = code === 'MWS_INVALID_ARGUMENTS' ? 'Μη έγκυρα στοιχεία αιτήματος (κατάστημα, ημερομηνίες YYYY-MM-DD ή φίλτρα).'
+  const text = code === 'MWS_INVALID_ARGUMENTS' ? 'Μη έγκυρα στοιχεία αιτήματος (ένα από storeId/storeIds/all, ημερομηνίες YYYY-MM-DD, έως 62 ημέρες ή 31 για συμφωνία).'
     : code === 'MWS_STORE_REQUIRED' ? 'Χρειάζεται κατάστημα (storeId από το mws_who_am_i).'
     : code === 'MWS_RESULT_TOO_LARGE' ? 'Το αποτέλεσμα είναι πολύ μεγάλο. Ζήτησε μικρότερο διάστημα ή πιο στενό φίλτρο.'
     : code === 'MWS_UNKNOWN_TOOL' ? 'Άγνωστο εργαλείο.'
+    : code === 'MWS_TOO_MANY_STORES' ? 'Πάνω από 20 καταστήματα. Επίλεξε συγκεκριμένα καταστήματα (storeIds).'
     : code === 'MWS_STORE_NOT_FOUND' ? 'Δεν βρέθηκε ενεργό κατάστημα με αυτό το storeId.'
     : code === 'MWS_CONFIRMATION_NOT_FOUND' ? 'Η προετοιμασία έληξε ή δεν ανήκει σε αυτή τη σύνδεση. Ετοίμασε ξανά την ενέργεια.'
     : code === 'MWS_CONFIRMATION_RUNNING' ? 'Η ενέργεια εκτελείται ήδη. Περίμενε το αποτέλεσμα πριν δοκιμάσεις ξανά.'
@@ -79,8 +80,8 @@ export function createClaudeWorkstationRouter({config, authority, native, platfo
     server.setRequestHandler(ListToolsRequestSchema, async () => ({tools: listClaudeTools()}));
     server.setRequestHandler(CallToolRequestSchema, async request => {
       try {
-        const result = await callClaudeTool(grant, request.params.name, request.params.arguments, tools);
-        return {content: [{type: 'text', text: JSON.stringify(result)}], structuredContent: result, ...(result.ok === false ? {isError: true} : {})};
+        const {_content: extra, ...result} = await callClaudeTool(grant, request.params.name, request.params.arguments, tools);
+        return {content: [{type: 'text', text: JSON.stringify(result)}, ...(Array.isArray(extra) ? extra : [])], structuredContent: result, ...(result.ok === false ? {isError: true} : {})};
       } catch (error) {return toolError(error);}
     });
     const transport = new StreamableHTTPServerTransport({sessionIdGenerator: undefined, enableJsonResponse: true});
