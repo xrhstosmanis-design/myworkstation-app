@@ -7,7 +7,7 @@ const MAX_BYTES = 512 * 1024;
 // checks, BackofficeStaff grant/store enforcement, modules, licensing)
 // therefore decides exactly as in the normal screens. No generic URL access.
 export function createNativeClient({nativeOrigin, fetchImpl = fetch, timeoutMs = 30_000}) {
-  return async function call(grant, {method, path, query, body, storeId, authorization, maxBytes = MAX_BYTES}) {
+  return async function call(grant, {method, path, query, body, storeId, authorization, terminalPos, maxBytes = MAX_BYTES}) {
     if (!['GET', 'POST', 'PATCH'].includes(method) || typeof path !== 'string' || !path.startsWith('/api/')) fail('MWS_TOOL_INVALID', 500);
     const url = new URL(path, nativeOrigin);
     if (url.origin !== nativeOrigin) fail('MWS_TOOL_INVALID', 500);
@@ -18,6 +18,11 @@ export function createNativeClient({nativeOrigin, fetchImpl = fetch, timeoutMs =
     if (grant.kind === 'STAFF' && storeId !== undefined) {
       if (typeof storeId !== 'string' || !storeId) fail('MWS_STORE_REQUIRED', 422);
       headers['x-backoffice-store-id'] = storeId;
+    }
+    // Only the native terminal selector header may be added (cash overview).
+    if (terminalPos !== undefined) {
+      if (typeof terminalPos !== 'string' || !/^[A-Za-z0-9 _.-]{1,120}$/.test(terminalPos)) fail('MWS_INVALID_ARGUMENTS', 422);
+      headers['x-mws-terminal-pos'] = terminalPos;
     }
     if (body !== undefined) headers['Content-Type'] = 'application/json';
     let response;
