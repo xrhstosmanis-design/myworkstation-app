@@ -11,6 +11,18 @@
 
 Branch `claude/mydata-originals-from-store-start-20261219`. Η ουρά περίμενε πίσω από ~37.000 παλιά (ΚΑΤ/ΠΑΝΟΡΜΟΥ/Ριζαρείου). Checkpoint: `CHECKPOINTS/CHANGES/2026-12-19-mydata-originals-store-start.md`.
 
+## 19/12/2026 — CLAUDE-MWS-01 · Φάση 1 ταμείων (βάρδιες, χειρόγραφα, συμφωνία) · AWAITING CI
+
+Νέα εργαλεία Claude `mws_cash_shifts`, `mws_cash_paper_sheets` (με εικόνες) και `mws_cash_reconciliation` για ένα, πολλά ή όλα τα καταστήματα. Κανόνες: λάθος μέτρησης ≤10%, συνέχεια έναρξης, λάθος πρόσθεσης χειρογράφου, πωλήσεις με λογαριασμό άλλου χειριστή, χειρόγραφα που λείπουν. Tests με δεδομένα 18/12 Αχαρνών/Διαδόχου. [Checkpoint](CHANGES/2026-12-19-claude-workstation-cash-phase1.md)
+
+## 19/12/2026 — Ανάλυση πωλήσεων: ημέρες/ώρες σε ώρα Ελλάδας · AWAITING CI
+
+Το `Sale.occurredAt` είναι naive UTC. Η ομαδοποίηση ημέρας/ώρας στην Ανάλυση πωλήσεων μετέφερε τις πωλήσεις 00:00–02:00 στην προηγούμενη μέρα (79/1.270 στις 18/12) και έδειχνε ώρες UTC. Διορθώθηκε σε UTC→Europe/Athens. [Checkpoint](CHANGES/2026-12-19-sales-report-athens-day-grouping.md)
+
+## 19/12/2026 — CLAUDE-MWS-01 · Βήμα 2: πρόχειρο τιμολογίου και πληρωμή προμηθευτή μέσω Claude · AWAITING CI / LAB NOT TESTED
+
+Αναζήτηση προμηθευτή, ειδών και ανοιχτών τιμολογίων. Πρόχειρο τιμολογίου αγοράς από φωτογραφία και καταχώρηση πληρωμής προμηθευτή, πάντα σε δύο φάσεις (προεπισκόπηση → `mws_confirm` με έγκριση χρήστη), μία εκτέλεση χωρίς διπλή εγγραφή, χωρίς απόθεμα και χωρίς οριστικοποίηση. Ίδια native δικαιώματα. [Checkpoint](CHANGES/2026-12-19-claude-workstation-drafts-step2.md)
+
 ## 19/12/2026 — OPERATOR-ANOMALIES-01 · USER PASS Διαδόχου Παύλου (πραγματικό κατάστημα)
 
 Module ενεργό στο ΠΕΡΙΠΤΕΡΟ ΔΙΑΔΟΧΟΥ ΠΑΥΛΟΥ ΕΕ (0 €, απόφαση ιδιοκτήτη). Χωρίς module → μήνυμα· με module → αριθμοί 5 χειριστών ίδιοι με βάση. NOT TESTED: άρνηση χειριστή, πραγματική ένδειξη, daily email. [Manual](../docs/manual/operator-anomalies/PASS.md).
