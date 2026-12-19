@@ -13,6 +13,16 @@
 
 ## 19/12/2026 — CLAUDE-MWS-01 · Φάση 2: ασυνήθιστες κινήσεις και υγεία καταστημάτων · AWAITING CI
 
+## 19/12/2026 — Ασυνήθιστες κινήσεις χειριστών στο ημερήσιο email · ASSIGNED Claude · AWAITING CI
+
+Προαιρετική ενότητα στην ημερήσια αναφορά μόνο για καταστήματα με ενεργό module. [Checkpoint](CHANGES/2026-12-19-operator-anomalies-daily-email.md).## 19/12/2026 — Πληρωμή POS σε πρόχειρο XML myDATA — USER PASS (Διαδόχου)
+
+ΠΛΑΤΩΝ Α 73777/73727 συνδέθηκαν στο ίδιο πρόχειρο με την αρχική πληρωμή και φωτογραφία, χωρίς νέα χρέωση ή αγορά (παραγωγή `65c8923`). Κλείνει τα AWAITING των #4792/#4796. Manual + απλό PDF στο `docs/manual/invoices/`. Checkpoint: `CHECKPOINTS/CHANGES/2026-12-19-mydata-xml-draft-pos-payment.md`.## 19/12/2026 — Super Admin: οθόνη χρεώσιμων modules ανά κατάστημα · ASSIGNED Claude · AWAITING CI
+
+Client-only οθόνη πάνω στο υπάρχον StorePaidModule API (ενεργοποίηση/τιμή/ημερομηνίες ανά κατάστημα). [Checkpoint](CHANGES/2026-12-19-store-paid-modules-ui.md).## 19/12/2026 — Πληρωμή POS σε πρόχειρο XML myDATA — USER PASS (Διαδόχου)
+
+ΠΛΑΤΩΝ Α 73777/73727 συνδέθηκαν στο ίδιο πρόχειρο με την αρχική πληρωμή και φωτογραφία, χωρίς νέα χρέωση ή αγορά (παραγωγή `65c8923`). Κλείνει τα AWAITING των #4792/#4796. Manual + απλό PDF στο `docs/manual/invoices/`. Checkpoint: `CHECKPOINTS/CHANGES/2026-12-19-mydata-xml-draft-pos-payment.md`.## 19/12/2026 — CLAUDE-MWS-01 · Φάση 2: ασυνήθιστες κινήσεις και υγεία καταστημάτων · AWAITING CI
+
 Νέα εργαλεία Claude: `mws_operator_anomalies` (διαβάζει το module της OPERATOR-ANOMALIES-01, χωρίς δεύτερη υλοποίηση) και `mws_store_health` (0 πωλήσεις/σιωπή, ανοιχτές βάρδιες >14 ώρες, εκκρεμείς πωλήσεις offline, τερματικά offline για Super Admin). [Checkpoint](CHANGES/2026-12-19-claude-workstation-phase2.md)
 
 ## 19/12/2026 — Πληρωμή POS σε πρόχειρο XML myDATA — USER PASS (Διαδόχου)
