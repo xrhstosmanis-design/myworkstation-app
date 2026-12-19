@@ -7,6 +7,10 @@
 - Το CI (`tools/verify-checkpoint-policy.mjs`) δέχεται για αλλαγές κώδικα ενημέρωση αυτού του αρχείου μαζί με νέο `CHECKPOINTS/CHANGES/*.md`. Για τη μετάβαση δέχεται προσωρινά και το παλιό αρχείο με προειδοποίηση, ώστε να μη σπάσουν ήδη ανοιχτά PR άλλων σελίδων.
 - Όταν και αυτό το αρχείο μεγαλώσει (ενδεικτικά πάνω από 256 KiB), συνεχίζουμε σε νέο αρχείο με τον ίδιο τρόπο.
 
+## 19/12/2026 — myDATA ταυτοποίηση impact / e-invoicing — AWAITING CI/LAB
+
+Branch `claude/mydata-identity-impact-einvoicing-20261219`. Αριθμός impact με πρόθεμα σειράς, OCR κεφαλίδας για e-invoicing, ένας επανέλεγχος (33 υποψήφια). Checkpoint: `CHECKPOINTS/CHANGES/2026-12-19-mydata-identity-impact-einvoicing.md`.
+
 ## 19/12/2026 — OPERATOR-ANOMALIES-01 · Ασυνήθιστες κινήσεις χειριστών (χρεώσιμο module) · ASSIGNED Claude · AWAITING CI
 
 Branch `feat/operator-anomalies-module-20261219`. Νέο module `OPERATOR_ANOMALIES` ανά κατάστημα, καρτέλα BackOffice, read-only endpoint πάνω στο `PosSaleActionAudit`. Daily email σε επόμενο PR. LAB NOT TESTED. [Checkpoint](CHANGES/2026-12-19-operator-anomalies-module.md).
