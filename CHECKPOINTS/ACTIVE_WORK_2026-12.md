@@ -7,6 +7,10 @@
 - Το CI (`tools/verify-checkpoint-policy.mjs`) δέχεται για αλλαγές κώδικα ενημέρωση αυτού του αρχείου μαζί με νέο `CHECKPOINTS/CHANGES/*.md`. Για τη μετάβαση δέχεται προσωρινά και το παλιό αρχείο με προειδοποίηση, ώστε να μη σπάσουν ήδη ανοιχτά PR άλλων σελίδων.
 - Όταν και αυτό το αρχείο μεγαλώσει (ενδεικτικά πάνω από 256 KiB), συνεχίζουμε σε νέο αρχείο με τον ίδιο τρόπο.
 
+## 19/12/2026 — OPERATOR-ANOMALIES-01 · USER PASS Διαδόχου Παύλου (πραγματικό κατάστημα)
+
+Module ενεργό στο ΠΕΡΙΠΤΕΡΟ ΔΙΑΔΟΧΟΥ ΠΑΥΛΟΥ ΕΕ (0 €, απόφαση ιδιοκτήτη). Χωρίς module → μήνυμα· με module → αριθμοί 5 χειριστών ίδιοι με βάση. NOT TESTED: άρνηση χειριστή, πραγματική ένδειξη, daily email. [Manual](../docs/manual/operator-anomalies/PASS.md).
+
 ## 19/12/2026 — Πληρωμή POS σε πρόχειρο XML: χειριστής POS — USER FAIL → AWAITING CI/LAB
 
 Branch `claude/xml-draft-pos-receipt-operator-20261219`. Μετά το #4792 οι πληρωμές Α 73727/73777 (Διαδόχου) καταγράφηκαν, αλλά η σύνδεση με το πρόχειρο απέτυχε (FK requestedByUserId για STORE_OPERATOR). Διόρθωση null για χειριστή. Checkpoint: `CHECKPOINTS/CHANGES/2026-12-19-mydata-xml-draft-pos-payment.md`.
