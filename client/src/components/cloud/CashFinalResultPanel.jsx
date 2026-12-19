@@ -1,4 +1,4 @@
-import {useEffect,useRef,useState} from "react";
+import React,{useEffect,useRef,useState} from "react";
 
 // Read-only final cash result for one day: the same calculation as the daily
 // owner email. It never changes amounts, reviews or approvals.
