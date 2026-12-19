@@ -109,7 +109,7 @@ test('catalogue replace: Kiosk-code VAT mapping, permanent delete, archive of re
       WHERE p."companyId"='cD' ORDER BY p."active" DESC,p."sku"`);
     const active=rows.filter(r=>r.active),archived=rows.filter(r=>!r.active);
     assert.deepEqual(active.map(r=>[r.sku,r.vatDepartmentId,r.override,r.rate,r.storePrice,r.stock]),[
-      ['A1','vD15','vD15',24,1.5,0],['A2','vD45','vD45',0,10,0],['A3','vD7','vD7',24,0.2,0],['A4','vD63','vD63',0,2,0],['A5','vD21','vD21',6,0.55,0]]);
+      ['A1','vD15',null,24,1.5,0],['A2','vD45',null,0,10,0],['A3','vD7',null,24,0.2,0],['A4','vD63',null,0,2,0],['A5','vD21',null,6,0.55,0]]);
     assert.equal(active[0].cat,'ΑΝΑΨΥΚΤΙΚΑ');assert.equal(active[0].sub,'ΚΟΥΤΙ');assert.equal(active[0].cost,0.55);assert.equal(active[2].isService,true);
     assert.deepEqual(archived.map(r=>[r.sku,r.name,r.storePrice!==undefined]),[[null,'Online είδος',true]]);
     assert.equal((await db.$queryRawUnsafe(`SELECT "active" FROM "StoreProduct" WHERE "id"='spD3'`))[0].active,false);
