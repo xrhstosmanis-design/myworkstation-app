@@ -301,10 +301,12 @@ export async function commitCatalogReplace(db,{sourceStoreId,destinationStoreId,
       SELECT gen_random_uuid()::text,m.nid,b."barcode",b."unitMultiplier"${extraSelect}
       FROM unnest($1::text[],$2::text[]) AS m(src,nid) JOIN "ProductBarcode" b ON b."productId"=m.src`,
       part.map(p=>p.sourceProductId),partIds);
-    await x(db,`INSERT INTO "StoreProduct" ("id","storeId","productId","salePrice","currentStock","active","vatDepartmentIdOverride")
-      SELECT gen_random_uuid()::text,$1,m.nid,m.price::numeric,0,true,m.dept
-      FROM unnest($2::text[],$3::text[],$4::text[]) AS m(nid,price,dept)`,
-      destinationStoreId,partIds,part.map(p=>String(p.price)),part.map(p=>p.departmentId));
+    // No store-level VAT override: the POS prefers the override over the
+    // product department, so a later BackOffice department fix would not apply.
+    await x(db,`INSERT INTO "StoreProduct" ("id","storeId","productId","salePrice","currentStock","active")
+      SELECT gen_random_uuid()::text,$1,m.nid,m.price::numeric,0,true
+      FROM unnest($2::text[],$3::text[]) AS m(nid,price)`,
+      destinationStoreId,partIds,part.map(p=>String(p.price)));
   }
   // 4. Keep the destination's own barcode-level prices for the same barcodes.
   // Where the product price came from the destination, a single-unit source

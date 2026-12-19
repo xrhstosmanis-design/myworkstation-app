@@ -1,3 +1,7 @@
+## 19/12/2026 — Δράκου: override ΦΠΑ καταστήματος υπερισχύει της διόρθωσης στο BackOffice · FIX / AWAITING CI
+
+Το MYBLU διορθώθηκε στο είδος (24%), αλλά το POS θα κρατούσε το override ΞΥΣΤΟ 0%. Η αντικατάσταση δεν γράφει πλέον override. Ένα one-shot startup script καθαρίζει τα 6.835 πλεονάζοντα overrides της Δράκου. [Καταγραφή](CHANGES/2026-12-19-catalog-replace-store-vat-override.md)
+
 ## 18/12/2026 — Epsilon σελίδα προβολής · αυτόματο πρόχειρο από XML myDATA · CODE / LOCAL PASS / AWAITING CI
 
 Branch `claude/nifty-bardeen-35nyzq`. Τα links Epsilon που ανακατευθύνουν σε σελίδα προβολής (`/DocViewer`) καταγράφονται με σαφές μήνυμα αντί για «αποτυχία σύνδεσης» και, με ενεργό προμηθευτή ίδιου ΑΦΜ, δημιουργούν αυτόματα το υπάρχον πρόχειρο από XML. Χωρίς αποθήκη/οριστικοποίηση. Hosted LAB NOT TESTED. [Checkpoint](CHANGES/2026-12-18-mydata-epsilon-viewer-xml-draft.md).
