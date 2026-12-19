@@ -11,6 +11,9 @@
 
 Τα tokens του connector σφραγίζονται κρυπτογραφημένα (AES-GCM, κλειδί από το server secret) αντί να κρατιούνται στη μνήμη, οπότε τα deploys δεν αποσυνδέουν. Για Ιδιοκτήτη/Super Admin η native συνεδρία ανανεώνεται στο refresh. Κάθε κλήση επανελέγχει τη native συνεδρία. [Checkpoint](CHANGES/2026-12-19-claude-workstation-durable-tokens.md)
 
+## 19/12/2026 — Ειδοποιήσεις διακοπής AI · ΑΝΑΜΟΝΗ CI
+
+Το email προς τον Super Admin φεύγει όταν ο λογαριασμός OpenAI της πλατφόρμας μείνει χωρίς υπόλοιπο ή απορριφθεί το κλειδί. Στα logs καταγράφεται η αιτία της αποτυχημένης ανάγνωσης χειρογράφων. Οι ειδοποιήσεις LOW/EMPTY προς ιδιοκτήτες απαριθμούν τις λειτουργίες που διακόπτονται. Η επανάληψη χωρίς χρέωση μένει για χωριστή αλλαγή. [Checkpoint](CHANGES/2026-12-19-ai-unavailable-notices.md).
 ## 19/12/2026 — myDATA πρωτότυπα μόνο από την έναρξη καταστήματος · πρόχειρο XML μετά από 2 ημέρες — AWAITING CI/LAB
 
 Branch `claude/mydata-originals-from-store-start-20261219`. Η ουρά περίμενε πίσω από ~37.000 παλιά (ΚΑΤ/ΠΑΝΟΡΜΟΥ/Ριζαρείου). Checkpoint: `CHECKPOINTS/CHANGES/2026-12-19-mydata-originals-store-start.md`.
