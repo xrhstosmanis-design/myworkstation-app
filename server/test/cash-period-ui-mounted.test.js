@@ -41,7 +41,7 @@ test("actual backoffice period controls request the whole week/month and reject 
     delayed=true;await select("DAY");assert.equal(typeof finish,"function");
     await render("B");await act(async()=>finish());
     assert.match(document.body.textContent,/FROM STORE B/);assert.doesNotMatch(document.body.textContent,/FROM STORE A/);
-    assert(calls.every(path=>/^\/api\/cash-papers\/stores\/(A|B)\/pos-submission$/.test(path)||path.startsWith("/api/cash/stores/")||/^\/api\/transactions\/stores\/(A|B)\/pending-invoices$/.test(path)));
+    assert(calls.every(path=>/^\/api\/cash-papers\/stores\/(A|B)\/pos-submission$/.test(path)||path.startsWith("/api/cash/stores/")||/^\/api\/transactions\/stores\/(A|B)\/pending-invoices$/.test(path)||/^\/api\/cash-reconciliation\/stores\/(A|B)\/final-result\?date=\d{4}-\d{2}-\d{2}$/.test(path)));
     assert(requests.every(request=>request.method==="GET"&&request.body===undefined)); // Read-only, no payment or shift mutation.
     assert.deepEqual([...new Set(calls.filter(path=>/^\/api\/transactions\/stores\/(A|B)\/pending-invoices$/.test(path)))].sort(),["/api/transactions/stores/A/pending-invoices","/api/transactions/stores/B/pending-invoices"]);
     const staffPath="/api/backoffice-staff/cash/stores/B/pos-submission";
