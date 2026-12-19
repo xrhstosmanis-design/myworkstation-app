@@ -81,7 +81,8 @@ test('multi-page or existing non-OCR provider identity failures do not enter OCR
   await assert.rejects(fetchOriginalPdf(rowFor(),async()=>pdfResponse(),async()=>({text:embedded,pageCount}),async()=>{calls++;return proof();}),/δεν επιβεβαιώνει/);
   assert.equal(calls,0);
  }
- for(const [host,format]of [['epsilondigital.epsilonnet.gr','8'],['epsilondigital14.epsilonnet.gr','160']]){let calls=0;
+ // Epsilon Digital format 8 is now central (see its own test); other formats stay out.
+ for(const [host,format]of [['epsilondigital14.epsilonnet.gr','160']]){let calls=0;
   await assert.rejects(fetchOriginalPdf(rowFor(host,format),async()=>pdfResponse(),read,async()=>{calls++;return proof();}),/δεν επιβεβαιώνει/);
   assert.equal(calls,0);
  }
@@ -125,7 +126,7 @@ test('OCR errors remain failures and timeout cancellation cannot return verified
  }
 });
 
-test("Panormou November Epsilon uses first-page OCR with an exact multipage proof",async()=>{
+test("Epsilon Digital format 8 uses first-page OCR with an exact multipage proof in every store and month",async()=>{
  const base={storeId:"cmwqvuxrx001is8g4uqlyzwg2",issueDate:new Date("2026-11-29T00:00:00Z")};
  const pdf=async()=>({text:embedded,pageCount:2});
  const row=rowFor("epsilondigital.epsilonnet.gr","8",base);
@@ -136,8 +137,11 @@ test("Panormou November Epsilon uses first-page OCR with an exact multipage proo
  });
  assert.equal(result.pageCount,2);
  await assert.rejects(fetchOriginalPdf(row,async()=>pdfResponse(),pdf,async()=>proof()),/δεν επιβεβαιώνει/);
- for(const change of [{storeId:"other"},{issueDate:"2026-12-01"}]){
-  const outside=rowFor("epsilondigital.epsilonnet.gr","8",{...base,...change});
-  await assert.rejects(fetchOriginalPdf(outside,async()=>pdfResponse(),pdf,async()=>assert.fail("Unexpected OCR")),/δεν επιβεβαιώνει/);
+ for(const change of [{storeId:"other"},{issueDate:new Date("2026-12-17T00:00:00Z")}]){
+  const central=rowFor("epsilondigital.epsilonnet.gr","8",{...base,...change});
+  const read=await fetchOriginalPdf(central,async()=>pdfResponse(),pdf,async(_buffer,options)=>{
+   assert.equal(options.expectedPageCount,2);return proof({pageCount:2});
+  });
+  assert.equal(read.identityVerified,true);
  }
 });

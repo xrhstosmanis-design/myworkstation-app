@@ -397,11 +397,11 @@ function canReadIdentityHeader(downloadUrl,text,pageCount,row){
     ["epsilondigital-telekom.epsilonnet.gr","22"],
   ]);
   const format=url.pathname.match(/^\/fd\/[a-f0-9]{32}:(\d{1,3})\/pdf$/i)?.[1];
-  const issueDate=row.issueDate instanceof Date?row.issueDate.toJSON()?.slice(0,10):row.issueDate;
-  const panormouNovember=row.storeId===panormouOriginalStoreId
-    && /^2026-11-(?:0[1-9]|[12][0-9]|30)$/.test(issueDate??"")
-    && url.hostname==="epsilondigital.epsilonnet.gr" && format==="8";
-  if(!panormouNovember&&(pageCount!==1||!format||profiles.get(url.hostname)!==format))return false;
+  // Epsilon Digital format 8 prints the issuer VAT only as an image. The
+  // first-page header read, proven on 31 Panormou November originals, now
+  // applies to every store and date (owner request 19/12/2026, central).
+  const epsilonDigital8=url.hostname==="epsilondigital.epsilonnet.gr" && format==="8";
+  if(!epsilonDigital8&&(pageCount!==1||!format||profiles.get(url.hostname)!==format))return false;
   const tokens=String(text||"").match(/[0-9]+/g)||[];
   if(tokens.includes(String(row.issuerVat)))return false;
   for(const value of [row.mark,row.counterpartVat])if(!value||!tokens.includes(String(value)))return false;

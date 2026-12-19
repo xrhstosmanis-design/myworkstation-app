@@ -406,6 +406,14 @@ async function performSync(req,branch=null){
         AND m."rawPayload"->>'originalFailureStage' IN ('transport','other')
         AND m."invoiceType" ~ '^(1[.][1-6]|2[.][1-4]|5[.][12])$'
         AND m."rawPayload"->>'xml' ~* '<(?:[[:alnum:]_]+:)?downloadingInvoiceUrl[^>]*>[[:space:]]*https://[a-z0-9-]+[.]epsilonnet[.]gr/fd/')
+      -- One bounded recheck of Epsilon Digital format 8 identity failures, now
+      -- that its first-page header read is central; the attempt becomes 4.
+      OR (${productionOriginals} AND m."rawPayload"->>'source'=${source}
+        AND COALESCE((m."rawPayload"->>'originalAttempts')::int,0)=3
+        AND m."rawPayload"->>'originalFailureStage'='identity'
+        AND m."issueDate">=DATE '2026-11-01'
+        AND m."invoiceType" ~ '^(1[.][1-6]|2[.][1-4]|5[.][12])$'
+        AND m."rawPayload"->>'xml' ~* '<(?:[[:alnum:]_]+:)?downloadingInvoiceUrl[^>]*>[[:space:]]*https://epsilondigital[.]epsilonnet[.]gr/fd/[a-f0-9]{32}:8[[:space:]]*<')
     )
     AND (${receiveFromDate}::date IS NULL OR (m."issueDate">=${receiveFromDate}::date AND m."rawPayload"->>'source'=${source}))
     AND (NOT ${panormouProduction} OR (
