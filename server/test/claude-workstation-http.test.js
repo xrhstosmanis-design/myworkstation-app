@@ -71,6 +71,12 @@ test('discovery metadata and 401 challenge point Claude to OAuth', async t => {
     body: JSON.stringify({jsonrpc: '2.0', id: 1, method: 'tools/list'})});
   assert.equal(denied.status, 401);
   assert.match(denied.headers.get('www-authenticate'), /resource_metadata="[^"]+\/\.well-known\/oauth-protected-resource\/claude-workstation\/mcp"/);
+  for (const [method, path] of [['GET', '/claude-workstation/mcp'], ['HEAD', '/claude-workstation/mcp'], ['POST', '/claude-workstation/mcp/']]) {
+    const probe = await fetch(h.origin + path, {method, headers: {'Content-Type': 'application/json', Accept: 'application/json, text/event-stream'},
+      ...(method === 'POST' ? {body: JSON.stringify({jsonrpc: '2.0', id: 1, method: 'initialize', params: {protocolVersion: '2025-06-18', capabilities: {}, clientInfo: {name: 'probe', version: '1'}}})} : {})});
+    assert.equal(probe.status, 401, method + ' ' + path);
+    assert.match(probe.headers.get('www-authenticate'), /resource_metadata=/);
+  }
   assert.deepEqual(await (await fetch(h.origin + '/unrelated')).json(), {unchanged: true});
 });
 
@@ -81,6 +87,8 @@ test('owner and staff connect; tools run through native routes with their own to
     const client = new Client({name: 'claude-test', version: '1.0.0'}, {capabilities: {}}); t.after(() => client.close());
     await client.connect(new StreamableHTTPClientTransport(new URL(h.origin + '/claude-workstation/mcp'), {requestInit: {headers: {Authorization: 'Bearer ' + token}}}));
     const {tools} = await client.listTools();
+    const get = await fetch(h.origin + '/claude-workstation/mcp', {headers: {Authorization: 'Bearer ' + token}});
+    assert.equal(get.status, 405);
     assert.ok(tools.some(tool => tool.name === 'mws_who_am_i'));
     const who = await client.callTool({name: 'mws_who_am_i', arguments: {}});
     assert.equal(who.structuredContent.user.kind, kind);
