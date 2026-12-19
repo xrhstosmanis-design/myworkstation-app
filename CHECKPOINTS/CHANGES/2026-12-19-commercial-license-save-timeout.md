@@ -16,4 +16,4 @@ Owner: Claude · Branch `fix/subscription-save-tx-timeout-20261219` · Σχετ�
 
 ## Κατάσταση
 
-AWAITING CI → deploy → επανάληψη της ίδιας αποθήκευσης LAB (μία φορά) και read-only επαλήθευση `CompanyModule`.
+LIVE PASS 19/12/2026: deploy `6a67489` · η ίδια αποθήκευση LAB πέρασε με μία προσπάθεια, `CompanyModule` OPERATOR_ANOMALIES active=true 14:23:35 UTC, LAB 24→25 modules.

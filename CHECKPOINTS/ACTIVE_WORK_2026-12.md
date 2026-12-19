@@ -7,6 +7,10 @@
 - Το CI (`tools/verify-checkpoint-policy.mjs`) δέχεται για αλλαγές κώδικα ενημέρωση αυτού του αρχείου μαζί με νέο `CHECKPOINTS/CHANGES/*.md`. Για τη μετάβαση δέχεται προσωρινά και το παλιό αρχείο με προειδοποίηση, ώστε να μη σπάσουν ήδη ανοιχτά PR άλλων σελίδων.
 - Όταν και αυτό το αρχείο μεγαλώσει (ενδεικτικά πάνω από 256 KiB), συνεχίζουμε σε νέο αρχείο με τον ίδιο τρόπο.
 
+## 19/12/2026 — OPERATOR-ANOMALIES-01 · LAB PASS (περιορισμένο) · αποθήκευση συνδρομής LIVE PASS
+
+Καρτέλα στο ΕΡΓΑΣΤΗΡΙΟ ΔΟΚΙΜΩΝ: αριθμοί ίδιοι με τη βάση. NOT TESTED: άρνηση χειριστή, κατάστημα χωρίς module, ένδειξη με ≥2 χειριστές, daily email. Η αποθήκευση συνδρομής Super Admin (#4794) δουλεύει. [Manual](../docs/manual/operator-anomalies/PASS.md).
+
 ## 19/12/2026 — CLAUDE-MWS-01 · Διόρθωση ανακάλυψης connector Claude · PR CI PASS / AWAITING DEPLOY
 
 Το Claude απέρριψε τη διεύθυνση με «Couldn't find an MCP server» (USER 15:49). Τα μη πιστοποιημένα probes στο `/claude-workstation/mcp` (GET/HEAD/POST, και με κάθετο στο τέλος) δίνουν πλέον 401 με OAuth challenge αντί για 405. [Checkpoint](CHANGES/2026-12-19-claude-workstation-discovery-fix.md)

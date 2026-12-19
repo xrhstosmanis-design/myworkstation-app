@@ -37,3 +37,7 @@ Super Admin ενεργοποιεί το module στο MYWORKSTATION LAB → ιδ
 ## Απλό PDF
 
 Προσχέδιο `docs/manual/operator-anomalies/MyWorkStation_Odigies_Asynithistes_Kiniseis_Xeiriston_2026-12-19.pdf` (διαθέσιμο μόνο όπου ενεργοποιηθεί το module).
+
+## LAB PASS (περιορισμένο) — 19/12/2026
+
+Ενεργοποίηση LAB μετά τη διόρθωση #4794 (revision `6a67489`). Ιδιοκτήτης LAB → ΕΡΓΑΣΤΗΡΙΟ ΔΟΚΙΜΩΝ → καρτέλα: 17 είδη, 11 επιστροφές 24,70 € = ακριβώς ίδια με read-only βάση. NOT TESTED: άρνηση χειριστή, κατάστημα χωρίς module, ένδειξη με ≥2 χειριστές στη σελίδα, daily email. Manual: `docs/manual/operator-anomalies/PASS.md`. Πραγματικό κατάστημα: δεν ενεργοποιήθηκε.
