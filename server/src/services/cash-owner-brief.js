@@ -1,4 +1,5 @@
 // Read-only mail view over one scoped, fingerprinted daily snapshot.
+import {cashFinalVerdict,cashFinalVerdictText} from './cash-final-verdict.js';
 const integer=Number.isSafeInteger;
 const sum=values=>values.length&&values.every(integer)&&integer(values.reduce((a,b)=>a+b,0))?values.reduce((a,b)=>a+b,0):null;
 const clean=v=>String(v??'').replace(/[\u0000-\u001f\u007f\u2028\u2029]/g,' ').trim().slice(0,120);
@@ -20,6 +21,9 @@ export function shiftFigures(source,sessions,cents){
     next.previousSession?.id===s.id&&new Date(next.openedAt)>=new Date(s.closedAt)?cents(next.openingOperational):null;
   const tx=(source.automaticTransactions??[]).filter(t=>!t.reversedAt&&t.companyId===s.companyId&&t.storeId===s.storeId&&t.sessionId===s.id);
   const sales=tx.filter(t=>['SALE_CASH','SALE_CARD','SALE_IRIS','SALE_CREDIT'].includes(t.type));
+  figures.nextSessionId=figures.nextOpening===null?null:next.id;
+  const okto=tx.filter(t=>t.type==='OTHER_EXPENSE'&&/\b(?:okto|octo)\b|(?:^|[^\p{L}])[οΟόΌ][κΚ][τΤ][οΟόΌ](?![\p{L}])/iu.test(t.description??'')).map(t=>cents(t.amount));
+  figures.oktoCents=okto.length?sum(okto):null;
   figures.saleTotal=sales.length?sum(sales.map(t=>cents(t.amount))):figures.cashSales===0&&figures.cardSales===0?0:null;
   figures.cardCount=sales.filter(t=>t.type==='SALE_CARD').length;
   figures.paySafe=tx.filter(t=>t.type==='OTHER_EXPENSE'&&t.subtractFromShift===true&&
@@ -28,7 +32,8 @@ export function shiftFigures(source,sessions,cents){
   return figures;
 }
 
-function notebookChecks(sections,rows){
+function notebookChecks(sections,rows,structured=new Map()){
+  for(const row of rows)structured.set(row,{status:sections?.length?'UNASSIGNED':'MISSING',mismatches:[]});
   if(!sections?.length)return ['Δεν βρέθηκε αναγνώσιμο χειρόγραφο για την ημέρα.'];
   const output=[],matches=new Map(),unassigned=[];
   for(const section of sections){
@@ -36,7 +41,7 @@ function notebookChecks(sections,rows){
     // Exact agreement of a closing and another independent field can suggest
     // a comparison, never assign ownership or approve a reading.
     const candidates=rows.filter(({r,f})=>section.sessionId?r.sessionId===section.sessionId:
-      section.hasFullPrintedDate&&values.actualOperational>0&&values.actualOperational===f.actualOperational&&
+      (section.hasFullPrintedDate||section.dateReview)&&values.actualOperational>0&&values.actualOperational===f.actualOperational&&
       ['openingOperational','expenses','cardSales'].some(k=>values[k]>0&&values[k]===f[k]));
     if(candidates.length!==1){unassigned.push(section);continue;}
     const target=candidates[0];
@@ -47,31 +52,65 @@ function notebookChecks(sections,rows){
     const found=matches.get(row);
     if(found?.length!==1){output.push(row.name+' · Έλεγξε ποιο χειρόγραφο αντιστοιχεί στη βάρδια.');continue;}
     const {values,section}=found[0],parts=[],unknown=[];
+    const result={status:'MATCHED',mismatches:[],dateReview:Boolean(section.dateReview),oktoCents:integer(values.okto)?values.okto:null};structured.set(row,result);
     for(const [key,label] of Object.entries(fields)){
       if(!(key in values)&&key==='eftposTotal')continue;
       const paper=values[key],pos=row.f[key];
       if(!integer(paper)||!integer(pos))unknown.push(label);
-      else if(paper!==pos)parts.push(label+' · η αυτόματη ανάγνωση έδειξε '+money(paper)+', το σύστημα '+money(pos)+' ('+signed(paper-pos)+'). Έλεγξε τη φωτογραφία');
+      else if(paper!==pos)result.mismatches.push({label,paperCents:paper,systemCents:pos});
+      if(integer(paper)&&integer(pos)&&paper!==pos)parts.push(label+' · η αυτόματη ανάγνωση έδειξε '+money(paper)+', το σύστημα '+money(pos)+' ('+signed(paper-pos)+'). Έλεγξε τη φωτογραφία');
     }
     if(!parts.length&&!unknown.length)parts.push('Άνοιγμα, κλείσιμο, έξοδα και POS συμφωνούν');
     if(unknown.length)parts.push('Έλεγχος πεδίων · '+unknown.join(', '));
     if(integer(values.netlink))parts.push('Netlink στο χαρτί '+money(values.netlink));
+    if(integer(values.okto))parts.push('OKTO στην αναλυτική '+money(values.okto)+(integer(row.f.oktoCents)?' · σύστημα '+money(row.f.oktoCents):''));
+    if(section.dateReview)parts.push('Η ημερομηνία στο χαρτί διαβάστηκε διαφορετικά. Έλεγξε τη φωτογραφία');
     output.push(row.name+(section.matched?'':' (ενδεικτική σύγκριση)')+' · '+parts.join('. '));
   }
   if(unassigned.length)output.push('Χωρίς βέβαιη αντιστοίχιση · '+unassigned.length+' ενότητες.');
   return output;
 }
 
-export function ownerBrief(report,evidence,content){
+function briefRows(report,evidence){
   const shifts=new Map(evidence.shifts.map(s=>[s.sessionId,s]));
-  const rows=report.rows.map(r=>({r,name:clean(r.operatorName),shift:shifts.get(r.sessionId),f:shifts.get(r.sessionId).figures}))
+  return report.rows.map(r=>({r,name:clean(r.operatorName),shift:shifts.get(r.sessionId),f:shifts.get(r.sessionId).figures}))
     .sort((a,b)=>new Date(a.r.openedAt)-new Date(b.r.openedAt));
+}
+function finalResultFor(rows,evidence){
+  const paperResults=new Map(),paperLines=notebookChecks(evidence.notebookSections,rows,paperResults);
+  const verdictRows=rows.map(({r,f,name,shift})=>{
+    const numericInvalid=r.status==='NOT_APPLICABLE'||r.recheck||r.identityRequiresReview||r.closeReconciliationStatus==='AWAITING_COUNT'||
+      r.automaticAudit?.checks.some(c=>['MISMATCH','UNAVAILABLE'].includes(c.status)&&!c.code.startsWith('CARD')&&!c.code.endsWith('_HANDOFF'));
+    const paper=paperResults.get(rows.find(x=>x.r===r));
+    const multiTerminal=new Set(rows.map(x=>x.r.terminalPos)).size>1;
+    return {id:r.sessionId,name:name+(multiTerminal?' · '+clean(r.terminalPos):''),differenceCents:r.initialCents,numericValid:!numericInvalid&&integer(r.initialCents),
+      nextId:f.nextSessionId,handoffCents:integer(f.nextOpening)&&integer(f.actualOperational)?f.nextOpening-f.actualOperational:null,
+      paper,cardDifferenceCents:r.cardCents,eftposKnown:integer(f.eftposTotal)||!(f.cardSales>0),
+      okto:{paperCents:paper?.oktoCents??null,systemCents:f.oktoCents},
+      issues:[...(r.expenseFindings??[]).filter(item=>!f.paySafe.some(p=>p.id===item.transactionId)).map(item=>(item.code==='EXPENSE_WITHOUT_DOCUMENT'?'Έξοδο χωρίς παραστατικό ':'Έλεγχος παραστατικού ')+money(item.amountCents)),
+        ...(r.eventSales?.findings??[]).map(x=>'Συμβάν · '+clean(x.productName)+' · '+(x.code==='ZERO_VALUE_SALE'?'μηδενική αξία':money(x.originalPriceCents)+' → '+money(x.finalPriceCents))),
+        ...shift.comparisons.filter(c=>c.status!=='MATCHED'&&c.amountCents!==c.recordedAmountCents).map(c=>(c.kind==='PREPAID'?'Netlink':'Απόδειξη EFTPOS')+': ανάγνωση '+money(c.amountCents)+', σύστημα '+money(c.recordedAmountCents)),
+        ...((f.cardSales||f.eftposTotal)&&!shift.comparisons.some(c=>c.kind==='EFTPOS')?['Δεν βρέθηκε απόδειξη EFTPOS του μηχανήματος στις φωτογραφίες']:[])]
+    };
+  });
+  return {paperLines,verdict:cashFinalVerdict(verdictRows)};
+}
+// Same calculation as the daily email, for the BackOffice view.
+export function ownerFinalResult(report,evidence){
+  const {verdict}=finalResultFor(briefRows(report,evidence),evidence);
+  return {verdict,lines:cashFinalVerdictText(verdict)};
+}
+
+export function ownerBrief(report,evidence,content){
+  const rows=briefRows(report,evidence);
   const totals=field=>sum(rows.map(x=>x.f[field]));
   const delta=sum(rows.map(x=>x.r.initialCents));
   const day=content.period.fromDay??content.groups?.[0]?.day??report.period.from;
   const lines=[title,clean(report.storeName),day.split('-').reverse().join('/')+'  ·  '+(content.financialFinality==='FINAL'?'Τελική αναφορά':'Προσωρινή αναφορά'),
     '',['Πωλήσεις','Μετρητά',rows.some(x=>x.r.automaticAudit?.irisCents)?'Κάρτες / IRIS':'Κάρτες','Έξοδα'].join('\t'),
     ['saleTotal','cashSales','cardSales','expenses'].map(k=>money(totals(k))).join('\t'),'','Βάρδιες ημέρας',headings.join('\t')];
+  const {paperLines,verdict}=finalResultFor(rows,evidence);
+  lines.splice(3,0,'',...cashFinalVerdictText(verdict));
   const multi=new Set(rows.map(x=>x.r.terminalPos)).size>1;
   for(const {r,f,name} of rows)lines.push([name+(multi?' · '+clean(r.terminalPos):''),time(r.openedAt)+'–'+time(r.closedAt),
     money(f.cashSales),money(f.cardSales),money(f.expenses),signed(r.initialCents)].join('\t'));
@@ -121,7 +160,7 @@ export function ownerBrief(report,evidence,content){
     lines.push('Τελευταία παράδοση '+money(last.actualOperational)+' · Παραλαβή '+money(last.nextOpening)+' · Διαφορά 0,00 €');
   for(const pair of report.countingErrorCandidates??[])if(Math.abs(pair.previousDifferenceCents)>500&&Math.abs(pair.nextDifferenceCents)>500)
     lines.push('Έλεγχος συν–πλην · '+clean(pair.previousOperatorName)+' '+signed(pair.previousDifferenceCents)+' / '+clean(pair.nextOperatorName)+' '+signed(pair.nextDifferenceCents));
-  lines.push('','Χειρόγραφο και σύστημα',...notebookChecks(evidence.notebookSections,rows));
+  lines.push('','Χειρόγραφο και σύστημα',...paperLines);
   if(evidence.notebookSectionsOmitted)lines.push('Επιπλέον ενότητες στο BackOffice · '+evidence.notebookSectionsOmitted);
   lines.push('','Κάρτες και EFTPOS','Κινήσεις πώλησης με κάρτα · '+totals('cardCount'));
   if(rows.every(x=>x.r.cardCents===0&&integer(x.f.eftposTotal)&&x.f.cardSales===x.f.eftposTotal&&!x.r.automaticAudit?.irisCents))lines.push('POS και δηλωμένα EFTPOS συμφωνούν · '+money(totals('cardSales')));
@@ -162,7 +201,7 @@ export function briefHtml(text){
       i--;
       html+=table(grid);
     }else if(!lines[i-1]){
-      const footer=lines[i].startsWith('Τα ποσά'),highlight=lines[i]==='Διαφορές ανά βάρδια';
+      const footer=lines[i].startsWith('Τα ποσά'),highlight=lines[i]==='Διαφορές ανά βάρδια'||lines[i]==='Τελικό αποτέλεσμα';
       html+='<div style="margin-top:15px;'+(highlight?'padding:12px;background:#e7f4f1;':footer?'border-top:1px solid #ccd7df;font-size:12px;color:#516575;padding-top:10px;':'')+'">';
       if(!footer)html+='<h2 style="margin:0 0 6px;font-size:17px;color:#00685e">'+escapeHtml(lines[i++])+'</h2>';
       while(lines[i]&&!lines[i].includes('\t'))html+='<div style="margin-bottom:5px">'+escapeHtml(lines[i++])+'</div>';

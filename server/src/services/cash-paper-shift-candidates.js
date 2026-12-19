@@ -53,6 +53,7 @@ export const notebookFieldLabels={
  cardSales:'POS',
  eftposTotal:'EFTPOS',
  netlink:'Netlink',
+ okto:'OKTO',
  expenses:'Σύνολο εξόδων'
 };
 export const notebookSectionLimit=30;
@@ -64,20 +65,25 @@ export function observeHandwrittenSections({extraction,storedDate,cashDay,declar
  const partial=partialDate(extraction.dateText);
  const dateFits=storedDate ? storedDate===cashDay :
   partial ? partial===cashDay.slice(5) : !extraction.dateText?.trim()&&declaredForDay;
- if(!dateFits)return [];
+ // A photo submitted from the POS for this cash day whose printed day of month
+ // matches, but whose month or year was misread, stays visible for review.
+ const dateReview=!dateFits&&declaredForDay&&Number(normalized(extraction.dateText).match(/^(\d{1,2})(?:[/.-]|\s|$)/)?.[1])===Number(cashDay.slice(8));
+ if(!dateFits&&!dateReview)return [];
  return sectionRanges(extraction.lines).map(({from,to})=>{
   const heading=extraction.lines[from-1];
   const firstLine=isOperatorHeading(heading)?from:from+1;
   const lastLine=to<extraction.lines.length&&to-1>from&&isOperatorHeading(extraction.lines[to-1])?to-1:to;
   const values=new Map();
   for(const line of extraction.lines.slice(from,lastLine)){
-   const key=line.kind==='PREPAID'&&/^NET\s*LINK\s*:?$/.test(normalized(line.label))?'netlink':field(line);
+   const label=normalized(line.label);
+   const key=line.kind==='PREPAID'&&/^NET\s*LINK\s*:?$/.test(label)?'netlink':
+    line.kind==='PREPAID'&&/(?:^|[^\p{L}])(?:OKTO|OCTO|ΟΚΤΟ)(?![\p{L}])/u.test(label)&&(/ΣΥΝΟΛΟ|TOTAL/.test(label)||/^(?:OKTO|OCTO|ΟΚΤΟ)\s*:?$/u.test(label))?'okto':field(line);
    if(!key)continue;
    const amount=!line.uncertain&&!line.requiresReview&&line.quantityText===null&&Number.isSafeInteger(line.amountCents)?line.amountCents:null;
    values.set(key,values.has(key)?null:amount);
   }
   return {
-   openingLine:from,firstLine,lastLine,printedOperator:printedSectionName(heading),hasFullPrintedDate:Boolean(storedDate),
+   openingLine:from,firstLine,lastLine,printedOperator:printedSectionName(heading),hasFullPrintedDate:Boolean(storedDate)&&!dateReview,...(dateReview?{dateReview:true}:{}),
    values:[...values].map(([field,amountCents])=>({field,amountCents}))
   };
  });

@@ -2,6 +2,7 @@ import {readCashReviewedArchive} from '../services/cash-reviewed-archive.js';
 import {Router} from 'express';
 import {prisma} from '../prisma.js';
 import {authorizeCashPaper} from './cash-papers.js';
+import {readOwnerFinalCashResult} from '../services/automatic-report-settings.js';
 import {createCashReconciliationRepository} from '../services/cash-reconciliation-repository.js';
 import {summarizeAutomaticCashCheck} from '../services/cash-automatic-check-summary.js';
 import {periodSchema,reviewRequestId,reconciliationRequest,reconcileError} from '../services/cash-reconciliation-contract.js';
@@ -100,6 +101,14 @@ export function createCashReconciliationRouter({db=prisma,authorize=authorizeCas
     res.setHeader('Cache-Control','private, no-store');
     res.json({...report,automaticCheck});
   }catch(error){fail(res,error,'AUTOMATIC_CHECK');}});
+  // Final result of one cash day, the same calculation as the daily owner email.
+  router.get('/stores/:storeId/final-result',async(req,res)=>{try{
+    const result=await readOwnerFinalCashResult(db,req.user,req.params.storeId,req.query.date,{authorize});
+    res.setHeader('Cache-Control','private, no-store');res.json(result);
+  }catch(error){
+    if(error?.code==='CASH_FINAL_RESULT_INVALID_DATE')return res.status(400).json({code:error.code,error:error.message});
+    fail(res,error,'FINAL_RESULT');
+  }});
   router.get('/stores/:storeId/archive',async(req,res)=>{try{
     const result=await readCashReviewedArchive({db,authorize,repository,req});res.setHeader('Cache-Control','private, no-store');res.json(result);
   }catch(error){fail(res,error,'ARCHIVE');}});

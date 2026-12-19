@@ -30,10 +30,12 @@ export async function readAutomaticCashPreview(db,input){
 }
 // Internal caller owns the transaction, isolation and read-only mode. This is
 // still a Super Admin preview reader, never a service-principal authorization.
-export async function readAutomaticCashPreviewInTransaction(tx,{actorId,companyId,storeId,day,frequency="DAILY",configuration,settingsVersion,now=new Date(),requireFinal=false,scheduled=false}){
+export async function readAutomaticCashPreviewInTransaction(tx,{actorId,companyId,storeId,day,frequency="DAILY",configuration,settingsVersion,now=new Date(),requireFinal=false,scheduled=false,cashOwnerAuthorized=false}){
   const {settings,period}=previewContext({actorId,companyId,storeId,day,frequency,configuration,now});
     const actor=await tx.user.findUnique({where:{id:actorId},select:{id:true,role:true}});
-    if(actor?.role!=="SUPER_ADMIN")throw error(403,"Η προεπισκόπηση αυτόματων αναφορών απαιτεί Super Admin.");
+    // cashOwnerAuthorized is set only by readOwnerFinalCashResult after the
+    // store-scoped cash authorization; it is never taken from a request body.
+    if(actor?.role!=="SUPER_ADMIN"&&!(cashOwnerAuthorized===true&&actor?.id===actorId))throw error(403,"Η προεπισκόπηση αυτόματων αναφορών απαιτεί Super Admin.");
     const store=await tx.store.findFirst({where:{id:storeId,companyId,active:true},select:{id:true,companyId:true,name:true}});
     if(!store)throw error(404,"Δεν βρέθηκε ενεργό κατάστημα στην επιλεγμένη εταιρεία.");
     const rules=await tx.$queryRaw`
