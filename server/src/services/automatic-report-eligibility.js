@@ -1,6 +1,7 @@
 import {buildPriceCheckerDailyMailPayload,readPriceCheckerDailyMailReceipt} from "./price-checker-daily-mail.js";
 import {readMonthlySlowStockSupplement} from './slow-stock-monthly.js';
 import {readMonthlyNegativeMarginSupplement} from './negative-margin-monthly.js';
+import {readDailyOperatorAnomaliesSupplement} from './operator-anomalies-daily.js';
 import {AUTOMATIC_EVENT_REPORTS,INVOICE_STOCK_EXCLUSION_REPORT,PRICE_CHECKER_DAILY_REPORT} from './automatic-report-kinds.js';
 import {readInvoiceStockExclusionEvent,buildAutomaticInvoiceStockExclusionPayload} from './invoice-stock-exclusion-report.js';
 import {AUTOMATIC_REPORT_RECIPIENT_LIMIT} from './report-recipients.js';
@@ -181,6 +182,8 @@ export function createAutomaticReportEligibilityReader({activationProvider,persi
    if(scope.frequency==='MONTHLY')preview.consumptionMonthly=await readMonthlyConsumptionSupplement(tx,{companyId:scope.companyId,storeId:scope.storeId,fromDay:preview.period.fromDay,toDay:preview.period.toDay,now:new Date(now)});
    if(scope.frequency==='MONTHLY')preview.negativeMarginMonthly=await readMonthlyNegativeMarginSupplement(tx,{companyId:scope.companyId,storeId:scope.storeId,fromDay:preview.period.fromDay,toDay:preview.period.toDay,now:new Date(now)});
    if(scope.frequency==='MONTHLY')preview.slowStockMonthly=await readMonthlySlowStockSupplement(tx,{companyId:scope.companyId,storeId:scope.storeId,fromDay:preview.period.fromDay,toDay:preview.period.toDay,now:new Date(now)});
+   // Προαιρετική ενότητα μόνο για καταστήματα με ενεργό το χρεώσιμο module· η απουσία της δεν αλλάζει την αναφορά.
+   if(scope.frequency==='DAILY'&&!needsNotice){const supplement=await readDailyOperatorAnomaliesSupplement(tx,{companyId:scope.companyId,storeId:scope.storeId,fromDay:preview.period.fromDay,toDay:preview.period.toDay,from:preview.period.from,to:preview.period.to,now:new Date(now)});if(supplement)preview.operatorAnomaliesDaily=supplement;}
    const args={preview,companyId:scope.companyId,storeId:scope.storeId,settingsVersion:settings.version};
    payload=needsNotice?buildDailyCashMorningNotice(args):buildAutomaticCashPayload(args);
   }
