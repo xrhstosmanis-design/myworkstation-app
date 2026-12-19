@@ -7,6 +7,7 @@ import {BASE} from './config.js';
 import {createClaudeOAuth, CLAUDE_SCOPE} from './oauth.js';
 import {consentPage} from './consent-page.js';
 import {listClaudeTools, callClaudeTool} from './tools.js';
+import {createConfirmations} from './confirmations.js';
 
 const cookieName = 'mws_claude_consent';
 const asMeta = ['/.well-known/oauth-authorization-server' + BASE, BASE + '/.well-known/oauth-authorization-server'];
@@ -22,12 +23,14 @@ const toolError = error => {
     : code === 'MWS_RESULT_TOO_LARGE' ? 'Το αποτέλεσμα είναι πολύ μεγάλο. Ζήτησε μικρότερο διάστημα ή πιο στενό φίλτρο.'
     : code === 'MWS_UNKNOWN_TOOL' ? 'Άγνωστο εργαλείο.'
     : code === 'MWS_STORE_NOT_FOUND' ? 'Δεν βρέθηκε ενεργό κατάστημα με αυτό το storeId.'
+    : code === 'MWS_CONFIRMATION_NOT_FOUND' ? 'Η προετοιμασία έληξε ή δεν ανήκει σε αυτή τη σύνδεση. Ετοίμασε ξανά την ενέργεια.'
+    : code === 'MWS_CONFIRMATION_RUNNING' ? 'Η ενέργεια εκτελείται ήδη. Περίμενε το αποτέλεσμα πριν δοκιμάσεις ξανά.'
     : 'Η ενέργεια δεν ολοκληρώθηκε. Έλεγξε το κατάστημα, την πρόσβαση ή τη σύνδεση. Δεν εμφανίζεται εκτίμηση ή μηδενικό αποτέλεσμα.';
   return {isError: true, content: [{type: 'text', text}]};
 };
 
 export function createClaudeWorkstationRouter({config, authority, native, platform, now = Date.now, oauthFactory = createClaudeOAuth}) {
-  const tools = {native, platform};
+  const tools = {native, platform, confirmations: createConfirmations({now})};
   const router = express.Router();
   const oauth = oauthFactory({config, authority, now});
   const challenge = `Bearer resource_metadata="${config.protectedMetadata}", scope="${CLAUDE_SCOPE}"`;
@@ -72,7 +75,7 @@ export function createClaudeWorkstationRouter({config, authority, native, platfo
     const authorization = bearer(req);
     const grant = await oauth.verifyAccessToken(authorization.startsWith('Bearer ') ? authorization.slice(7) : '');
     const server = new Server({name: 'myworkstation', title: 'MyWorkStation', version: '0.1.0'}, {capabilities: {tools: {}},
-      instructions: 'MyWorkStation: πρώτα mws_who_am_i για χρήστη και καταστήματα. Ημερομηνίες YYYY-MM-DD σε ώρα Ελλάδας. Μην εκτιμάς ποσά που δεν επέστρεψε εργαλείο.'});
+      instructions: 'MyWorkStation: πρώτα mws_who_am_i για χρήστη και καταστήματα. Ημερομηνίες YYYY-MM-DD σε ώρα Ελλάδας. Μην εκτιμάς ποσά που δεν επέστρεψε εργαλείο. Καταχωρήσεις: πρώτα mws_prepare_*, δείξε την προεπισκόπηση, και mws_confirm μόνο μετά από ρητό ναι του χρήστη. Για τιμολόγιο από φωτογραφία διάβασε όλες τις τυπωμένες γραμμές, βρες προμηθευτή (ΑΦΜ) και είδη, και σημείωσε ό,τι είναι αβέβαιο.'});
     server.setRequestHandler(ListToolsRequestSchema, async () => ({tools: listClaudeTools()}));
     server.setRequestHandler(CallToolRequestSchema, async request => {
       try {
