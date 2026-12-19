@@ -1,0 +1,23 @@
+.operator-anomalies{display:grid;gap:14px;padding:16px;background:#fff;border-radius:14px}
+.operator-anomalies header h2{margin:0 0 4px;font-size:1.25rem}
+.operator-anomalies header p{margin:0;color:#475569}
+.operator-anomalies-filter{display:flex;flex-wrap:wrap;gap:10px;align-items:flex-end}
+.operator-anomalies-filter label{display:grid;gap:4px;font-size:.85rem;color:#334155}
+.operator-anomalies-filter input{padding:8px 10px;border:1px solid #cbd5e1;border-radius:8px;font-size:1rem}
+.operator-anomalies-filter button{padding:9px 18px;border:0;border-radius:8px;background:#1d4ed8;color:#fff;font-weight:600;cursor:pointer}
+.operator-anomalies-filter button:disabled{opacity:.6;cursor:default}
+.operator-anomalies-locked{display:grid;gap:4px;padding:14px;border-radius:10px;background:#f1f5f9;border:1px dashed #94a3b8}
+.operator-anomalies-summary{display:grid;gap:2px;padding:12px 14px;border-radius:10px;background:#ecfdf5;border:1px solid #a7f3d0}
+.operator-anomalies-summary.has-flags{background:#fff7ed;border-color:#fdba74}
+.operator-anomalies-summary span{color:#475569;font-size:.9rem}
+.operator-anomalies-flag{padding:12px 14px;border-left:4px solid #f97316;background:#fffbf5;border-radius:8px}
+.operator-anomalies-flag h3{margin:0 0 6px;font-size:1rem}
+.operator-anomalies-flag ul{margin:0;padding-left:18px;display:grid;gap:4px}
+.operator-anomalies-table-wrap{overflow-x:auto}
+.operator-anomalies-table{width:100%;border-collapse:collapse;font-size:.92rem}
+.operator-anomalies-table th,.operator-anomalies-table td{padding:8px 10px;border-bottom:1px solid #e2e8f0;text-align:left;vertical-align:top}
+.operator-anomalies-table th{background:#f8fafc;font-weight:600;white-space:nowrap}
+.operator-anomalies-table td small{display:block;color:#64748b;font-size:.78rem;margin-top:2px}
+.operator-anomalies-table tr.flagged td:first-child{font-weight:700}
+.operator-anomalies-table td.flag{background:#fff7ed;color:#9a3412;font-weight:600}
+.operator-anomalies-notice{margin:0;font-size:.85rem;color:#64748b}

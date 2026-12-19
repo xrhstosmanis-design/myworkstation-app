@@ -7,6 +7,10 @@
 - Το CI (`tools/verify-checkpoint-policy.mjs`) δέχεται για αλλαγές κώδικα ενημέρωση αυτού του αρχείου μαζί με νέο `CHECKPOINTS/CHANGES/*.md`. Για τη μετάβαση δέχεται προσωρινά και το παλιό αρχείο με προειδοποίηση, ώστε να μη σπάσουν ήδη ανοιχτά PR άλλων σελίδων.
 - Όταν και αυτό το αρχείο μεγαλώσει (ενδεικτικά πάνω από 256 KiB), συνεχίζουμε σε νέο αρχείο με τον ίδιο τρόπο.
 
+## 19/12/2026 — OPERATOR-ANOMALIES-01 · Ασυνήθιστες κινήσεις χειριστών (χρεώσιμο module) · ASSIGNED Claude · AWAITING CI
+
+Branch `feat/operator-anomalies-module-20261219`. Νέο module `OPERATOR_ANOMALIES` ανά κατάστημα, καρτέλα BackOffice, read-only endpoint πάνω στο `PosSaleActionAudit`. Daily email σε επόμενο PR. LAB NOT TESTED. [Checkpoint](CHANGES/2026-12-19-operator-anomalies-module.md).
+
 ## 19/12/2026 — Epsilon Digital μορφή 8: κεντρική ταυτοποίηση κεφαλίδας · AWAITING CI
 
 Branch `claude/epsilon-digital8-identity-central-20261219`. Η ανάγνωση κεφαλίδας πρώτης σελίδας (πριν μόνο Πανόρμου/Νοέμβριος, 31 PDF επιτυχώς) γίνεται κεντρική για τον εκδότη 999211633 / μορφή 8, με μία επανεξέταση των 61 αποτυχιών ταυτοποίησης. [Checkpoint](CHANGES/2026-12-19-epsilon-digital8-identity-central.md).
