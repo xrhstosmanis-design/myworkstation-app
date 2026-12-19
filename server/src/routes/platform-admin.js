@@ -1104,7 +1104,9 @@ router.put("/companies/:companyId/license",async(req,res,next)=>{
       const control=body.managedControl||{controlPlan:"NONE",monthlyPrice:0,notes:""};
       await tx.$executeRaw`INSERT INTO "CompanyManagedControlTerms" ("companyId","controlPlan","monthlyPrice","notes","updatedAt") VALUES (${company.id},${control.controlPlan},${control.monthlyPrice},${control.notes||null},CURRENT_TIMESTAMP) ON CONFLICT ("companyId") DO UPDATE SET "controlPlan"=EXCLUDED."controlPlan","monthlyPrice"=EXCLUDED."monthlyPrice","notes"=EXCLUDED."notes","updatedAt"=CURRENT_TIMESTAMP`;
       return result;
-    });
+    // Ένα upsert + ένας όρος ανά module του καταλόγου (~47): ο προεπιλεγμένος χρόνος 5s του Prisma
+    // ξεπεράστηκε στην παραγωγή (19/12/2026, 5.124 ms). Η συναλλαγή παραμένει ατομική.
+    },{maxWait:10000,timeout:30000});
     await prisma.authAudit.create({data:{userId:req.user.id,email:req.user.email||"super-admin",event:"COMMERCIAL_LICENSE_UPDATED",success:true,deviceName:`${updated.name} · ${body.modules.filter(module=>module.active).length} ενεργά modules`,userAgent:req.headers["user-agent"]||null,ipAddress:req.ip||null}});
     res.json({ok:true,company:{id:updated.id,name:updated.name,active:updated.active,plan:updated.plan,licenseStatus:updated.licenseStatus}});
   }catch(error){next(error)}
