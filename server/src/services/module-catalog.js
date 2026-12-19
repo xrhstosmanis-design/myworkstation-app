@@ -37,6 +37,7 @@ export const moduleCatalog=[
   {key:"ORDER_SUGGESTIONS",name:"Προτάσεις Παραγγελίας",description:"Πρόταση ποσοτήτων βάσει αποθέματος, πωλήσεων και χρόνου παράδοσης. Προβολή στο POS με ρητό δικαίωμα χειριστή, χωρίς αποστολή παραγγελίας.",category:"AI",commercialReady:true,ownerOnly:true},
   {key:"LOW_VALUE_PRODUCTS",name:"Προϊόντα Χαμηλής Απόδοσης",description:"Προϊόντα με χαμηλή κίνηση ή κερδοφορία και τεκμηριωμένες προτάσεις.",category:"REPORTS",commercialReady:false,ownerOnly:true},
   {key:"OWNER_MONTHLY_REPORT",name:"Μηνιαία Αναφορά Ιδιοκτήτη",description:"PDF/email μόνο μετά από έγκριση Ιδιοκτήτη ή Super Admin.",category:"REPORTS",commercialReady:false,ownerOnly:true},
+  {key:"OPERATOR_ANOMALIES",name:"Ασυνήθιστες Κινήσεις Χειριστών",description:"Αφαιρέσεις και ακυρώσεις καλαθιού, μειώσεις τιμής και επιστροφές ανά χειριστή, σε σύγκριση με τους υπόλοιπους χειριστές του ίδιου καταστήματος. Ενδείξεις για έλεγχο, μόνο ανάγνωση. Χρεώνεται ξεχωριστά ανά κατάστημα.",category:"CONTROL",commercialReady:true,ownerOnly:true},
   {key:"SMART_AUDIT",name:"Έξυπνο Audit",description:"Συμπεράσματα και μοτίβα πάνω στα υφιστάμενα συμβάντα Audit.",category:"CONTROL",commercialReady:false,ownerOnly:true}
 ];
 

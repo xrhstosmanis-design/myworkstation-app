@@ -8,6 +8,7 @@ import AiReaderPanel from "./AiReaderPanel.jsx";
 import SupplierManagementPanel from "./SupplierManagementPanel.jsx";
 import SupplierPriceComparisonPanel from "./SupplierPriceComparisonPanel.jsx";
 import OrderSuggestionsPanel from "./OrderSuggestionsPanel.jsx";
+import OperatorAnomaliesPanel from "./OperatorAnomaliesPanel.jsx";
 import LowValueProductsPanel from "./LowValueProductsPanel.jsx";
 import RecipeManagementPanel from "./RecipeManagementPanel.jsx";
 import AdvancedSalesAnalytics from "./AdvancedSalesAnalytics.jsx";
@@ -239,6 +240,7 @@ export default function CommerceHub({api,stores=[],activeStoreId="",initialTab="
         <button disabled={!active.has("INVENTORY")} className={tab==="invoiceMonthAudit"?"active":""} onClick={()=>setTab("invoiceMonthAudit")}>Έλεγχος τιμολογίων μήνα</button>
         <button disabled={!active.has("INVENTORY")} className={tab==="monthlyInventoryCapture"?"active":""} onClick={()=>setTab("monthlyInventoryCapture")}>Εξουσιοδότηση μηνιαίας απογραφής</button>
         <button disabled={!active.has("ORDER_SUGGESTIONS")} className={tab==="orderSuggestions"?"active":""} onClick={()=>setTab("orderSuggestions")}>Προτάσεις Παραγγελίας</button>
+        <button type="button" className={tab==="operatorAnomalies"?"active":""} onClick={()=>setTab("operatorAnomalies")}>Ασυνήθιστες κινήσεις χειριστών</button>
         <button disabled={!canReadLowValue} className={tab==="lowValue"?"active":""} onClick={()=>setTab("lowValue")}>Προϊόντα Χαμηλής Απόδοσης</button>
         
         <button disabled={!active.has("SALES_ANALYTICS")} className={`${tab==="analytics"?"active":""} ${!active.has("SALES_ANALYTICS")?"locked":""}`} onClick={()=>setTab("analytics")}><BarChart3/> Αναλυτική</button>
@@ -270,6 +272,7 @@ export default function CommerceHub({api,stores=[],activeStoreId="",initialTab="
     {tab==="video"&&active.has("VIDEO_EVENTS")&&<BackofficeVideoAuditPanel api={api} storeId={storeId}/>}
     {tab==="supplierComparison"&&active.has("INVENTORY")&&<SupplierPriceComparisonPanel key={storeId} api={api} storeId={storeId} canViewInvoices/>}
     {tab==="orderSuggestions"&&active.has("ORDER_SUGGESTIONS")&&<OrderSuggestionsPanel key={storeId} api={api} storeId={storeId}/> }
+    {tab==="operatorAnomalies"&&<OperatorAnomaliesPanel key={storeId} api={api} storeId={storeId}/>}
     {tab==="lowValue"&&canReadLowValue&&<LowValueProductsPanel key={storeId} api={api} storeId={storeId}/> }
 
     {tab==="inventory"&&<>
