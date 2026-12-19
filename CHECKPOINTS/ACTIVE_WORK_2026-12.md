@@ -11,6 +11,14 @@
 
 Branch `claude/mydata-originals-from-store-start-20261219`. Η ουρά περίμενε πίσω από ~37.000 παλιά (ΚΑΤ/ΠΑΝΟΡΜΟΥ/Ριζαρείου). Checkpoint: `CHECKPOINTS/CHANGES/2026-12-19-mydata-originals-store-start.md`.
 
+## 19/12/2026 — OPERATOR-ANOMALIES-01 · USER PASS Διαδόχου Παύλου (πραγματικό κατάστημα)
+
+Module ενεργό στο ΠΕΡΙΠΤΕΡΟ ΔΙΑΔΟΧΟΥ ΠΑΥΛΟΥ ΕΕ (0 €, απόφαση ιδιοκτήτη). Χωρίς module → μήνυμα· με module → αριθμοί 5 χειριστών ίδιοι με βάση. NOT TESTED: άρνηση χειριστή, πραγματική ένδειξη, daily email. [Manual](../docs/manual/operator-anomalies/PASS.md).
+
+## 19/12/2026 — Πληρωμή POS σε πρόχειρο XML: χειριστής POS — USER FAIL → AWAITING CI/LAB
+
+Branch `claude/xml-draft-pos-receipt-operator-20261219`. Μετά το #4792 οι πληρωμές Α 73727/73777 (Διαδόχου) καταγράφηκαν, αλλά η σύνδεση με το πρόχειρο απέτυχε (FK requestedByUserId για STORE_OPERATOR). Διόρθωση null για χειριστή. Checkpoint: `CHECKPOINTS/CHANGES/2026-12-19-mydata-xml-draft-pos-payment.md`.
+
 ## 19/12/2026 — OPERATOR-ANOMALIES-01 · LAB PASS (περιορισμένο) · αποθήκευση συνδρομής LIVE PASS
 
 Καρτέλα στο ΕΡΓΑΣΤΗΡΙΟ ΔΟΚΙΜΩΝ: αριθμοί ίδιοι με τη βάση. NOT TESTED: άρνηση χειριστή, κατάστημα χωρίς module, ένδειξη με ≥2 χειριστές, daily email. Η αποθήκευση συνδρομής Super Admin (#4794) δουλεύει. [Manual](../docs/manual/operator-anomalies/PASS.md).
