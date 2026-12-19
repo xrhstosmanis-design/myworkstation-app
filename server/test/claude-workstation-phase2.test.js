@@ -22,10 +22,13 @@ test('health: zero sales on a normally busy weekday is an alert (Δράκου ca
 test('health: silence, long open shift, offline sync and offline device', () => {
   const h = evaluateHealth({today: '2026-12-18', nowHour: 18, todaySummary: {sales: 50, revenue: '400.5'}, todayHours: [{hour: 9, sales: 20}, {hour: 13, sales: 30}], history: fridays,
     terminals: [{terminalPos: 'POS-01', openSession: {operator: 'Χ', hoursOpen: HEALTH.openShiftHours + 1}, offlineSync: {pending: 2, failed: 0}}, {terminalPos: 'POS-02', openSession: null, offlineSync: {pending: 0, failed: 1}}],
-    devices: [{terminalPos: 'POS-02', active: true, health: 'OFFLINE'}, {terminalPos: 'POS-03', active: false, health: 'DISABLED'}]});
+    devices: [{terminalPos: 'POS-02', active: true, health: 'OFFLINE', lastSeenMs: Date.now() - 3 * 3600_000}, {terminalPos: 'POS-03', active: false, health: 'DISABLED'},
+      {terminalPos: 'POS-04', active: true, health: 'OFFLINE', lastSeenMs: Date.now() - 8 * 60_000}, {terminalPos: 'POS-05', active: true, health: 'OFFLINE', lastSeenMs: null}]});
   const rules = h.findings.map(f => f.rule).sort();
   assert.deepEqual(rules, ['DEVICE_OFFLINE', 'NO_RECENT_SALES', 'OFFLINE_SYNC_FAILED', 'OFFLINE_SYNC_PENDING', 'OPEN_SHIFT_LONG']);
   assert.equal(h.lastSalesHour, 13); assert.equal(h.revenueToday, 400.5); assert.equal(h.status, 'ALERT');
+  assert.equal(h.findings.filter(f => f.rule === 'DEVICE_OFFLINE').length, 1); // 8' gap and never-activated are not alerts
+  assert.equal(h.findings.find(f => f.rule === 'DEVICE_OFFLINE').severity, 'HIGH'); // no sales in the last 3 hours
 });
 
 test('operator anomalies reads the native module per store and reports module denial', async () => {

@@ -6,7 +6,7 @@ const shiftDays = (day, delta) => new Date(Date.parse(day + 'T12:00:00Z') + delt
 const weekday = day => new Date(day + 'T12:00:00Z').getUTCDay();
 
 // Health thresholds (documented in the checkpoint).
-export const HEALTH = {openShiftHours: 14, zeroSalesMinAverage: 5, zeroSalesAfterHour: 10, silentHours: 3};
+export const HEALTH = {openShiftHours: 14, zeroSalesMinAverage: 5, zeroSalesAfterHour: 10, silentHours: 3, deviceSilentMinutes: 60};
 
 // Pure evaluation so it can be tested with fixed data.
 export function evaluateHealth({today, nowHour, todaySummary, todayHours, history, terminals, devices}) {
@@ -30,8 +30,15 @@ export function evaluateHealth({today, nowHour, todaySummary, todayHours, histor
     if (t.offlineSync?.failed > 0) findings.push({rule: 'OFFLINE_SYNC_FAILED', severity: 'HIGH', terminalPos: t.terminalPos, failed: t.offlineSync.failed, message: 'Πωλήσεις εκτός σύνδεσης που απέτυχαν να συγχρονιστούν.'});
     else if (t.offlineSync?.pending > 0) findings.push({rule: 'OFFLINE_SYNC_PENDING', severity: 'MEDIUM', terminalPos: t.terminalPos, pending: t.offlineSync.pending, message: 'Πωλήσεις εκτός σύνδεσης σε αναμονή συγχρονισμού.'});
   }
-  for (const d of devices || []) if (d.active && d.health === 'OFFLINE')
-    findings.push({rule: 'DEVICE_OFFLINE', severity: 'HIGH', terminalPos: d.terminalPos, lastSeenAt: d.lastSeenAt, message: 'Τερματικό χωρίς επικοινωνία.'});
+  // Never-activated terminals are listed but not alerted; short gaps (<60') are normal reporting intervals.
+  const salesRecently = lastHour >= 0 && nowHour - lastHour <= HEALTH.silentHours;
+  for (const d of devices || []) {
+    if (!d.active || !d.lastSeenMs) continue;
+    const minutes = Math.round((Date.now() - d.lastSeenMs) / 60_000);
+    if (minutes >= HEALTH.deviceSilentMinutes)
+      findings.push({rule: 'DEVICE_OFFLINE', severity: salesRecently ? 'MEDIUM' : 'HIGH', terminalPos: d.terminalPos, lastSeenAt: d.lastSeenAt, minutesSilent: minutes,
+        message: salesRecently ? 'Το τερματικό δεν αναφέρει κατάσταση, αλλά υπάρχουν πρόσφατες πωλήσεις.' : 'Τερματικό χωρίς επικοινωνία και χωρίς πρόσφατες πωλήσεις.'});
+  }
   return {salesToday, revenueToday: n2(todaySummary?.revenue), expectedSales: average === null ? null : n2(average),
     sameWeekdayAverage: weekdayAverage === null ? null : n2(weekdayAverage), last7DaysAverage: n2(recentAverage), lastSaleDay: salesToday > 0 ? today : lastSaleDay,
     lastSalesHour: lastHour >= 0 ? lastHour : null, findings, status: findings.some(f => f.severity === 'HIGH') ? 'ALERT' : findings.length ? 'WARNING' : 'OK'};
@@ -80,7 +87,7 @@ export const phase2Tools = [
         const ps = platformStores.find(s => s.storeId === store.storeId);
         if (grant.kind === 'SUPER_ADMIN' && ps) {
           const d = await ctx.native(grant, {method: 'GET', path: `/api/platform/device-operations/companies/${encodeURIComponent(ps.companyId)}/stores/${encodeURIComponent(store.storeId)}/device-health`});
-          if (d.ok) devices = (d.data?.devices || []).map(x => ({terminalPos: x.terminalPos, displayName: x.displayName, active: x.active, health: x.health, online: x.online, lastSeenAt: athensTime(x.lastSeenAt), appRevision: x.appRevision ?? null}));
+          if (d.ok) devices = (d.data?.devices || []).map(x => ({terminalPos: x.terminalPos, displayName: x.displayName, active: x.active, health: x.health, online: x.online, lastSeenAt: athensTime(x.lastSeenAt), lastSeenMs: x.lastSeenAt ? Date.parse(x.lastSeenAt) : null, neverActivated: !x.lastSeenAt, appRevision: x.appRevision ?? null}));
         }
         if (!sales.ok) return {store: {...store, name: store.name || ps?.storeName || null}, ok: false, status: sales.status, reason: 'Δεν διαβάστηκαν οι πωλήσεις (δικαίωμα ή module).'};
         const health = evaluateHealth({today, nowHour, todaySummary: sales.data?.summary, todayHours: sales.data?.hours,
