@@ -5,6 +5,7 @@ import {countInvoiceInput} from './ai-invoice-input-count.js';
 import {tariffFor,reserveRequestAmount} from './ai-owner-wallet-contract.js';
 import {invoiceAssistantPageCount} from '../lib/invoice-assistant-page-count.js';
 import {paperJsonSchema,paperError,rawPaperSchema,normalizePaper} from './cash-paper-contract.js';
+import {providerAccountAlert,classifyProviderFailure} from './ai-provider-account-alert.js';
 
 const notebookLayoutInstructions=[
   'Στο έντυπο κάθε βάρδιας διάβασε προσεκτικά τα ψηφία και τις ώρες Από και Έως. Κράτησε χωριστά POS, EFTPOS και Netlink. Η γραμμή Netlink έχει kind PREPAID και label Netlink, ποτέ EFTPOS. Παύλα σημαίνει άγνωστο ποσό, όχι μηδέν. Μην αποδώσεις την ώρα βάρδιας σε επιμέρους κινήσεις.',
@@ -85,7 +86,12 @@ export function createCashPaperProvider({env=process.env,meter=meterOwnerProvide
       const response=await transport('https://api.openai.com/v1/responses',{method:'POST',headers:{Authorization:`Bearer ${env.OPENAI_API_KEY}`,'Content-Type':'application/json'},signal:AbortSignal.timeout(60000),body:JSON.stringify(billed)});
       const raw=await response.json().catch(()=>({}));return {response,raw};
     },measure);
-    if(!response?.ok||raw?.status==='incomplete'||raw?.error)throw paperError('CASH_PAPER_READING_UNCERTAIN',502);
+    if(!response?.ok||raw?.status==='incomplete'||raw?.error){
+      // Unmetered tenants never pass through the wallet provider, so alert here too.
+      if(!response?.ok)await providerAccountAlert()({httpStatus:response?.status,raw,feature:'CASH_PAPER_READING'}).catch(()=>null);
+      const failure=!response?.ok?classifyProviderFailure(response?.status,raw):null;
+      throw Object.assign(paperError(failure?'CASH_PAPER_PROVIDER_ACCOUNT':'CASH_PAPER_READING_UNCERTAIN',502),{providerStatus:response?.status??null});
+    }
     const text=typeof raw.output_text==='string'?raw.output_text:(raw.output||[]).flatMap(item=>item.content||[]).filter(part=>part.type==='output_text').map(part=>part.text).join('');
     if(!text||text.length>25000)throw paperError('CASH_PAPER_INVALID_RESULT',502);
     let parsed;try{parsed=rawPaperSchema.parse(JSON.parse(text));normalizePaper(parsed);}catch{throw paperError('CASH_PAPER_INVALID_RESULT',502);}

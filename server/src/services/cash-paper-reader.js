@@ -23,7 +23,11 @@ export function createCashPaperReader({repository,provider,maxActive=2}){
       if(!claimed.claimed)return {...claimed.state,reused:true};
       let result;
       try{const raw=rawPaperSchema.parse(await dispatch());normalizePaper(raw);result={status:'EXTRACTED_UNVERIFIED',raw};}
-      catch{result={status:'REQUIRES_REVIEW'};}
+      catch(error){
+        // Never log photo content, keys or raw provider text: only the stable code.
+        console.warn('CASH_PAPER_READ_FAILED',JSON.stringify({code:error?.code||'UNKNOWN',status:error?.status??null,providerStatus:error?.providerStatus??null,storeId:scope.storeId}));
+        result={status:'REQUIRES_REVIEW'};
+      }
       // Commit separately with the ORIGINAL generation. A lost completion is
       // still a durable intent, never permission for another paid dispatch.
       return await repository.complete(scope,actor,messageId,checksum,result,reread);

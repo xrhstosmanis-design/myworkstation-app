@@ -1,4 +1,5 @@
 import {walletReviewEvidence} from './ai-owner-wallet-review-evidence.js';
+import {providerAccountAlert} from './ai-provider-account-alert.js';
 import {randomUUID} from 'node:crypto';
 import {requestCacheWritePolicy} from './ai-owner-wallet-cache-policy.js';
 import {meteredUsage,reserveAmount,reserveRequestAmount,tariffFor,walletError} from './ai-owner-wallet-contract.js';
@@ -30,7 +31,12 @@ export function createWalletProvider({repository,enabled=()=>process.env.AI_OWNE
     try{
       result=await invoke({...settings,max_output_tokens:max});
       stage='RESPONSE';
-      if(!result?.response?.ok)throw walletError('AI_WALLET_USAGE_REVIEW',503);
+      if(!result?.response?.ok){
+        // Platform-wide provider account problems (no credit, rejected key) alert
+        // the Super Admin; the alert never changes this request's outcome.
+        await providerAccountAlert()({httpStatus:result?.response?.status,raw:result?.raw,feature:scope.feature}).catch(()=>null);
+        throw walletError('AI_WALLET_USAGE_REVIEW',503);
+      }
       stage='USAGE';
       const measured=meteredUsage(result.raw,tariff);
       stage='BOUNDS';

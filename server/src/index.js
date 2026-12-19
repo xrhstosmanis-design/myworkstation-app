@@ -83,6 +83,7 @@ import ownerShiftsRoutes from "./routes/owner-shifts.js";
 import ownerAssistantRoutes from "./routes/owner-assistant.js";
 import aiOwnerWalletRoutes,{walletHttpError} from './routes/ai-owner-wallet.js';
 import {startAiOwnerWalletNotices} from './workers/ai-owner-wallet-notices.js';
+import {configureProviderAccountAlert} from './services/ai-provider-account-alert.js';
 import {posPurchaseOrderAccess} from "./middleware/pos-purchase-order-access.js";
 import purchaseOrderActionRoutes from "./routes/purchase-order-actions.js";
 import purchaseOrderUnresolvedGuardRoutes from "./routes/purchase-order-unresolved-guard.js";
@@ -325,6 +326,7 @@ app.use("/api/owner-shifts",auth,requireCompanyModule("CASH_CONTROL"),ownerShift
 app.use("/api/owner-assistant",ownerAssistantRoutes);
 app.use('/api/ai-wallet',aiOwnerWalletRoutes);
 startAiOwnerWalletNotices();
+configureProviderAccountAlert({db:prisma});
 app.get("/api/purchase-orders/:orderId/detail",(req,res,next)=>req.query.shelfLabels==="true"?next():next("route"),auth,posPurchaseOrderAccess,requireCompanyModule("INVENTORY"),invoiceShelfLabelsDetail);
 app.get("/api/purchase-orders/:orderId/detail",auth,purchaseOrderInspectionAdmission,requireStoreModule("INVENTORY"),createPurchaseOrderInspectionHandler(prisma));
 app.use("/api/purchase-orders",auth,posPurchaseOrderAccess,requireCompanyModule("INVENTORY"),invoiceAliasGuard);
