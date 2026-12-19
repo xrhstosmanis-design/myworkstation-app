@@ -23,7 +23,8 @@ export function parseImpactCreditLines(text,pageCount,totals){
     const before=lines.length;
     while(offset<stop){
       const code=tokens[offset++];
-      if(!/^\d{1,15}$/.test(code)||lines.length>=250)return null;
+      // Supplier item codes may carry a letter prefix (e.g. AR20101486).
+      if(!/^(?=[A-Z]{0,4}\d)[A-Z]{0,4}\d{1,15}$/.test(code)||lines.length>=250)return null;
       const description=[];
       while(offset<stop&&!(moneyPattern.test(tokens[offset])&&tokens[offset+1]==='Τεμάχια')){
         description.push(tokens[offset++]);
