@@ -7,6 +7,10 @@
 - Το CI (`tools/verify-checkpoint-policy.mjs`) δέχεται για αλλαγές κώδικα ενημέρωση αυτού του αρχείου μαζί με νέο `CHECKPOINTS/CHANGES/*.md`. Για τη μετάβαση δέχεται προσωρινά και το παλιό αρχείο με προειδοποίηση, ώστε να μη σπάσουν ήδη ανοιχτά PR άλλων σελίδων.
 - Όταν και αυτό το αρχείο μεγαλώσει (ενδεικτικά πάνω από 256 KiB), συνεχίζουμε σε νέο αρχείο με τον ίδιο τρόπο.
 
+## 19/12/2026 — Πληρωμή POS σε πρόχειρο XML myDATA — AWAITING CI/LAB
+
+Branch `claude/mydata-xml-draft-pos-payment-20261219`. USER FAIL Διαδόχου ΠΛΑΤΩΝ Α 73727 (409 «δεν συμφωνούν»): τα πρόχειρα XML δεν έχουν job. Checkpoint: `CHECKPOINTS/CHANGES/2026-12-19-mydata-xml-draft-pos-payment.md`.
+
 ## 19/12/2026 — myDATA ταυτοποίηση impact / e-invoicing — AWAITING CI/LAB
 
 Branch `claude/mydata-identity-impact-einvoicing-20261219`. Αριθμός impact με πρόθεμα σειράς, OCR κεφαλίδας για e-invoicing, ένας επανέλεγχος (33 υποψήφια). Checkpoint: `CHECKPOINTS/CHANGES/2026-12-19-mydata-identity-impact-einvoicing.md`.

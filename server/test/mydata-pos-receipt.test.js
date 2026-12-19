@@ -65,3 +65,42 @@ test("real POS precheck accepts only first myDATA arrival and blocks second befo
   await handler(req,res,error=>{failure=error});assert.ifError(failure);assert.equal(status,200);assert.equal(result.canonicalDocumentNumber,"A 42");assert.equal(result.hasProductLines,true);assert.equal(paymentLookups,1);
   arrivals=true;await handler(req,res,error=>{failure=error});assert.ifError(failure);assert.equal(status,409);assert.equal(result.code,"DUPLICATE_INVOICE");assert.equal(paymentLookups,1);
 });
+
+test("stored-XML draft without a job accepts one POS receipt, creates one review job and blocks a second",async()=>{
+  const xmlRaw={mydataViewerProvider:"AADE_STORED_XML",mydataDraftDocumentId:"document",mydataDraftOrderId:"order"};
+  const row={...base,jobId:null,resultJson:null,attachmentId:null,rawPayload:structuredClone(xmlRaw)};
+  const writes=[],attachments=new Map();let job=null;
+  const db={async $executeRawUnsafe(){},async $queryRaw(strings,...values){const sql=strings.join("?");
+    if(sql.includes("pg_advisory_xact_lock"))return [];
+    if(sql.startsWith('SELECT "rawPayload" FROM "MyDataInboundDocument"'))return [{rawPayload:row.rawPayload}];
+    if(sql.includes('FROM "MyDataInboundDocument"')){assert.match(sql,/aj."purchaseDocumentId"=m."rawPayload"->>'mydataDraftDocumentId'/);return [{...row,jobId:job?.id||null,resultJson:job?.resultJson||null}]}
+    if(sql.includes('FROM "SupplierPaymentAllocation"'))return [];
+    if(sql.includes('FROM "PurchaseOrder"'))return [{status:row.orderStatus}];
+    if(sql.includes('FROM "PurchaseDocument"'))return [{status:row.status,totalGross:row.totalGross,paymentTransactionId:row.paymentTransactionId,settlementMode:row.settlementMode}];
+    if(sql.includes('FROM "StoreTransaction"'))return [payment];
+    if(sql.includes('FROM "AiReaderJob"'))return job?[{resultJson:job.resultJson}]:[];
+    if(sql.includes('FROM "DocumentAttachment"'))return attachments.has(values[2])?[{id:attachments.get(values[2])}]:[];
+    throw new Error(sql);
+  },async $executeRaw(strings,...values){const sql=strings.join("?");writes.push(sql);
+    if(sql.startsWith('INSERT INTO "DocumentAttachment"'))attachments.set(values[6],values[0]);
+    if(sql.startsWith('INSERT INTO "AiReaderJob"')){assert.equal(job,null);assert.equal(values.at(-1),"document");job={id:values[0],attachmentId:values[3],resultJson:JSON.parse(values[4])}}
+    if(sql.startsWith('UPDATE "AiReaderJob"'))job.resultJson={...job.resultJson,...JSON.parse(values[0])};
+    if(sql.startsWith('UPDATE "PurchaseDocument"')){row.settlementMode=values[0];row.paymentTransactionId=values[1]}
+    if(sql.startsWith('UPDATE "MyDataInboundDocument"'))row.rawPayload={...row.rawPayload,...JSON.parse(values[0])};
+  },async $transaction(fn){return fn(db)}};
+  assert.ok(await findMyDataPurchase(db,identity));
+  const first=await attachMyDataPosReceipt(db,identity,[page],payment,{id:"operator"});
+  assert.equal(first.jobId,job.id);assert.equal(job.attachmentId,attachments.get("photo-checksum"));
+  assert.equal(row.settlementMode,"PAID");assert.equal(row.paymentTransactionId,"payment");
+  assert.equal(writes.filter(w=>w.startsWith('INSERT INTO "AiReaderJob"')).length,1);
+  assert.equal(writes.some(w=>/PurchaseOrderLine|StockMovement|StoreTransaction|INSERT INTO "PurchaseDocument"/.test(w)),false);
+  const count=writes.length;
+  assert.equal((await attachMyDataPosReceipt(db,identity,[page],payment,{id:"operator"})).reused,true);assert.equal(writes.length,count);
+  await assert.rejects(attachMyDataPosReceipt(db,identity,[{...page,checksum:"second"}],payment,{id:"operator"}),/δεύτερη υποβολή/);
+  // Without the stored-XML marker a job-less purchase is still refused.
+  for(const raw of [{},{...xmlRaw,mydataViewerProvider:"OTHER"},{...xmlRaw,mydataDraftDocumentId:"other"}]){
+    const other={...base,jobId:null,attachmentId:null,rawPayload:raw};
+    const odb={async $queryRaw(s){const q=s.join("?");if(q.includes('FROM "MyDataInboundDocument"'))return [other];return []}};
+    await assert.rejects(findMyDataPurchase(odb,identity),/δεν συμφωνούν/);
+  }
+});
