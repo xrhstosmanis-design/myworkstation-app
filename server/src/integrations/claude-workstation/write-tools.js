@@ -1,0 +1,173 @@
+import {fail} from './errors.js';
+
+const ID = /^[A-Za-z0-9_-]{1,180}$/;
+const DATE = /^\d{4}-\d{2}-\d{2}$/;
+const money = v => Math.round(v * 100) / 100;
+const num = (v, {min = 0, max = 1_000_000, positive = false} = {}) => {
+  if (typeof v !== 'number' || !Number.isFinite(v) || v < min || v > max || (positive && v <= 0)) fail('MWS_INVALID_ARGUMENTS', 422);
+  return v;
+};
+const str = (v, {max = 180, pattern, required = false} = {}) => {
+  if (v === undefined || v === null || v === '') {if (required) fail('MWS_INVALID_ARGUMENTS', 422); return undefined;}
+  if (typeof v !== 'string' || v.length > max || (pattern && !pattern.test(v))) fail('MWS_INVALID_ARGUMENTS', 422);
+  return v.trim();
+};
+const only = (obj, keys) => {
+  if (!obj || typeof obj !== 'object' || Array.isArray(obj) || Object.keys(obj).some(k => !keys.includes(k))) fail('MWS_INVALID_ARGUMENTS', 422);
+  return obj;
+};
+const failure = r => ({ok: false, status: r.status, reason: r.status === 403
+  ? 'Δεν έχεις δικαίωμα για αυτή την ενέργεια σε αυτό το κατάστημα.' : 'Το MyWorkStation απέρριψε το αίτημα.',
+  ...(r.message ? {nativeMessage: r.message} : {})});
+
+async function storeCall(grant, ctx, storeId, request) {
+  if (grant.kind === 'SUPER_ADMIN') return ctx.native(grant, {...request, authorization: await ctx.platform.scoped(grant, storeId)});
+  return ctx.native(grant, {...request, storeId});
+}
+
+const lineSchema = {type: 'object', additionalProperties: false, required: ['description', 'quantity', 'unitCost'], properties: {
+  productId: {type: 'string', description: 'Από το mws_find_products. Υποχρεωτικό για Προσωπικό.'},
+  description: {type: 'string', maxLength: 250}, supplierCode: {type: 'string', maxLength: 100},
+  quantity: {type: 'number', exclusiveMinimum: 0}, unitCost: {type: 'number', minimum: 0, description: 'Τιμή μονάδας χωρίς ΦΠΑ, πριν από εκπτώσεις'},
+  discount1: {type: 'number', minimum: -100, maximum: 100, description: 'Έκπτωση %'}, vatRate: {type: 'number', minimum: 0, maximum: 100},
+  invoiceUnit: {type: 'string', enum: ['PIECE', 'PACKAGE']}, stockUnitsPerInvoiceUnit: {type: 'number', minimum: 1}}};
+
+function readLine(line) {
+  only(line, ['productId', 'description', 'supplierCode', 'quantity', 'unitCost', 'discount1', 'vatRate', 'invoiceUnit', 'stockUnitsPerInvoiceUnit']);
+  const out = {description: str(line.description, {max: 250, required: true}), quantity: num(line.quantity, {positive: true}),
+    unitCost: num(line.unitCost)};
+  const productId = str(line.productId, {pattern: ID}); if (productId) out.productId = productId;
+  const code = str(line.supplierCode, {max: 100}); if (code) out.supplierCode = code;
+  if (line.discount1 !== undefined) out.discount1 = num(line.discount1, {min: -100, max: 100});
+  if (line.vatRate !== undefined) out.vatRate = num(line.vatRate, {max: 100});
+  if (line.invoiceUnit !== undefined) {if (!['PIECE', 'PACKAGE'].includes(line.invoiceUnit)) fail('MWS_INVALID_ARGUMENTS', 422); out.invoiceUnit = line.invoiceUnit;}
+  if (line.stockUnitsPerInvoiceUnit !== undefined) out.stockUnitsPerInvoiceUnit = num(line.stockUnitsPerInvoiceUnit, {min: 1, max: 100000});
+  return out;
+}
+
+const METHODS = {CASH_SHIFT: 'Μετρητά βάρδιας', CORPORATE_CARD: 'Εταιρική κάρτα', BANK_TRANSFER: 'Τραπεζική μεταφορά (καταγραφή)', EMPLOYEE_REIMBURSEMENT: 'Απόδοση σε εργαζόμενο'};
+
+export const writeTools = [
+  {name: 'mws_find_supplier', title: 'Εύρεση προμηθευτή με ΑΦΜ', readOnly: true,
+    description: 'Βρίσκει υπάρχοντα προμηθευτή της εταιρείας με το 9ψήφιο ΑΦΜ (μόνο τοπικά στο MyWorkStation).',
+    inputSchema: {type: 'object', additionalProperties: false, required: ['storeId', 'taxId'],
+      properties: {storeId: {type: 'string'}, taxId: {type: 'string', pattern: '^\\d{9}$'}}},
+    async run(grant, args, ctx) {
+      only(args, ['storeId', 'taxId']);
+      const storeId = str(args.storeId, {pattern: ID, required: true}), taxId = str(args.taxId, {pattern: /^\d{9}$/, required: true});
+      const r = await storeCall(grant, ctx, storeId, {method: 'GET', path: '/api/commerce/vat-lookup', query: {storeId, taxId, localOnly: '1'}});
+      if (!r.ok) return failure(r);
+      const s = r.data?.existingSupplier;
+      return {ok: true, found: Boolean(s), supplier: s ? {supplierId: s.id, name: s.name, taxId: s.taxId || taxId} : null};
+    }},
+  {name: 'mws_find_products', title: 'Αναζήτηση ειδών', readOnly: true,
+    description: 'Αναζητά ενεργά είδη του καταστήματος με όνομα, κωδικό ή barcode, για αντιστοίχιση γραμμών τιμολογίου.',
+    inputSchema: {type: 'object', additionalProperties: false, required: ['storeId', 'q'],
+      properties: {storeId: {type: 'string'}, q: {type: 'string', minLength: 2, maxLength: 120}}},
+    async run(grant, args, ctx) {
+      only(args, ['storeId', 'q']);
+      const storeId = str(args.storeId, {pattern: ID, required: true}), q = str(args.q, {max: 120, required: true});
+      if (q.length < 2) fail('MWS_INVALID_ARGUMENTS', 422);
+      const r = await storeCall(grant, ctx, storeId, {method: 'GET', path: '/api/inventory-archive', query: {storeId, q, status: 'ACTIVE', pageSize: '25'}});
+      if (!r.ok) return failure(r);
+      const items = (r.data?.items || []).slice(0, 25).map(p => ({productId: p.productId || p.id, name: p.name, sku: p.sku ?? null,
+        barcode: p.barcode ?? null, vatRate: p.vatRate ?? null, lastPurchasePrice: p.lastPurchasePrice ?? null, salePrice: p.salePrice ?? null}));
+      return {ok: true, total: r.data?.total ?? items.length, items};
+    }},
+  {name: 'mws_supplier_open_invoices', title: 'Ανοιχτά τιμολόγια προμηθευτή', readOnly: true,
+    description: 'Τα απλήρωτα ή μερικώς πληρωμένα τιμολόγια ενός προμηθευτή στο κατάστημα, για πληρωμή.',
+    inputSchema: {type: 'object', additionalProperties: false, required: ['storeId', 'supplierId'],
+      properties: {storeId: {type: 'string'}, supplierId: {type: 'string'}}},
+    async run(grant, args, ctx) {
+      only(args, ['storeId', 'supplierId']);
+      const storeId = str(args.storeId, {pattern: ID, required: true}), supplierId = str(args.supplierId, {pattern: ID, required: true});
+      const r = await storeCall(grant, ctx, storeId, {method: 'GET', path: `/api/transactions/stores/${encodeURIComponent(storeId)}/supplier-open-invoices`, query: {supplierId}});
+      return r.ok ? {ok: true, ...r.data} : failure(r);
+    }},
+  {name: 'mws_prepare_purchase_invoice_draft', title: 'Προετοιμασία πρόχειρου τιμολογίου αγοράς', readOnly: true,
+    description: 'Ετοιμάζει (ΔΕΝ καταχωρεί) πρόχειρο τιμολόγιο αγοράς, π.χ. από φωτογραφία που διάβασες. Επιστρέφει προεπισκόπηση και confirmationId. Δείξε την προεπισκόπηση στον χρήστη και κάλεσε mws_confirm μόνο αφού πει ρητά ναι. Το πρόχειρο δεν αγγίζει απόθεμα· οριστικοποιείται μόνο στο MyWorkStation.',
+    inputSchema: {type: 'object', additionalProperties: false, required: ['storeId', 'lines'], properties: {
+      storeId: {type: 'string'}, supplierId: {type: 'string', description: 'Από το mws_find_supplier'},
+      invoiceNumber: {type: 'string', maxLength: 100}, invoiceDate: {type: 'string', pattern: '^\\d{4}-\\d{2}-\\d{2}$'},
+      printedTotal: {type: 'number', minimum: 0, description: 'Πληρωτέο όπως είναι τυπωμένο'},
+      lines: {type: 'array', minItems: 1, maxItems: 80, items: lineSchema}}},
+    async run(grant, args, ctx) {
+      only(args, ['storeId', 'supplierId', 'invoiceNumber', 'invoiceDate', 'printedTotal', 'lines']);
+      const storeId = str(args.storeId, {pattern: ID, required: true});
+      if (!Array.isArray(args.lines) || !args.lines.length || args.lines.length > 80) fail('MWS_INVALID_ARGUMENTS', 422);
+      const lines = args.lines.map(readLine);
+      if (grant.kind === 'STAFF' && lines.some(l => !l.productId)) return {ok: false, reason: 'Για Προσωπικό κάθε γραμμή χρειάζεται υπάρχον είδος (mws_find_products).'};
+      const supplierId = str(args.supplierId, {pattern: ID}), invoiceNumber = str(args.invoiceNumber, {max: 100});
+      const invoiceDate = str(args.invoiceDate, {pattern: DATE});
+      const printedTotal = args.printedTotal === undefined ? undefined : num(args.printedTotal, {max: 1e9});
+      let net = 0, vat = 0;
+      const preview = lines.map((l, i) => {
+        const value = money(l.quantity * l.unitCost * (1 - (l.discount1 || 0) / 100));
+        net += value; vat += value * (l.vatRate || 0) / 100;
+        return {line: i + 1, description: l.description, productId: l.productId || null, quantity: l.quantity, unitCost: l.unitCost,
+          discount1: l.discount1 || 0, vatRate: l.vatRate ?? null, netValue: value};
+      });
+      const totals = {net: money(net), vat: money(vat), gross: money(net + vat)};
+      const description = ['Από Claude', invoiceDate ? `ημ/νία ${invoiceDate}` : null].filter(Boolean).join(' · ');
+      const payload = {header: {storeId, ...(supplierId ? {supplierId} : {}), ...(invoiceNumber ? {invoiceNumber} : {}), description}, lines};
+      const c = ctx.confirmations.create(grant, {action: 'PURCHASE_DRAFT', storeId, payload});
+      return {ok: true, action: 'Δημιουργία ΠΡΟΧΕΙΡΟΥ τιμολογίου αγοράς (χωρίς απόθεμα, χωρίς οριστικοποίηση)',
+        storeId, supplierId: supplierId || null, invoiceNumber: invoiceNumber || null, lines: preview, totals,
+        ...(printedTotal !== undefined ? {printedTotal, difference: money(printedTotal - totals.gross),
+          warning: Math.abs(printedTotal - totals.gross) > 0.05 ? 'Τα σύνολα δεν συμφωνούν με το τυπωμένο. Έλεγξε τις γραμμές πριν την επιβεβαίωση.' : undefined} : {}),
+        unmatchedLines: preview.filter(l => !l.productId).length, ...c};
+    }},
+  {name: 'mws_prepare_supplier_payment', title: 'Προετοιμασία πληρωμής προμηθευτή', readOnly: true,
+    description: 'Ετοιμάζει (ΔΕΝ καταχωρεί) καταχώρηση πληρωμής προμηθευτή μέσα στο MyWorkStation, με κατανομή σε ανοιχτά τιμολόγια. Δεν κινεί χρήματα σε τράπεζα. Χωρίς αποδεικτικό απαιτείται ρητή αποδοχή της δήλωσης ευθύνης από τον χρήστη (noDocumentAcknowledged). Δείξε την προεπισκόπηση και κάλεσε mws_confirm μόνο μετά από ρητό ναι.',
+    inputSchema: {type: 'object', additionalProperties: false, required: ['storeId', 'supplierId', 'paymentMethod', 'paidAt', 'allocations', 'noDocumentAcknowledged'], properties: {
+      storeId: {type: 'string'}, supplierId: {type: 'string'}, paymentMethod: {type: 'string', enum: Object.keys(METHODS)},
+      paidAt: {type: 'string', pattern: '^\\d{4}-\\d{2}-\\d{2}$'}, note: {type: 'string', maxLength: 300},
+      noDocumentAcknowledged: {type: 'boolean', description: 'true μόνο αν ο χρήστης αποδέχτηκε ρητά τη δήλωση ευθύνης χωρίς αποδεικτικό'},
+      allocations: {type: 'array', minItems: 1, maxItems: 80, items: {type: 'object', additionalProperties: false, required: ['purchaseDocumentId', 'amount'],
+        properties: {purchaseDocumentId: {type: 'string'}, amount: {type: 'number', exclusiveMinimum: 0}}}}}},
+    async run(grant, args, ctx) {
+      only(args, ['storeId', 'supplierId', 'paymentMethod', 'paidAt', 'note', 'noDocumentAcknowledged', 'allocations']);
+      const storeId = str(args.storeId, {pattern: ID, required: true}), supplierId = str(args.supplierId, {pattern: ID, required: true});
+      if (!METHODS[args.paymentMethod]) fail('MWS_INVALID_ARGUMENTS', 422);
+      const paidAt = str(args.paidAt, {pattern: DATE, required: true}), note = str(args.note, {max: 300});
+      if (args.noDocumentAcknowledged !== true) return {ok: false, reason: 'Χωρίς αποδεικτικό η πληρωμή χρειάζεται ρητή αποδοχή της δήλωσης ευθύνης από τον χρήστη. Για αποδεικτικό χρησιμοποίησε την οθόνη πληρωμών.'};
+      if (!Array.isArray(args.allocations) || !args.allocations.length || args.allocations.length > 80) fail('MWS_INVALID_ARGUMENTS', 422);
+      const allocations = args.allocations.map(a => {only(a, ['purchaseDocumentId', 'amount']);
+        const amount = num(a.amount, {positive: true, max: 999999999});
+        if (Math.abs(amount * 100 - Math.round(amount * 100)) > 1e-6) fail('MWS_INVALID_ARGUMENTS', 422);
+        return {purchaseDocumentId: str(a.purchaseDocumentId, {pattern: ID, required: true}), amount};});
+      if (new Set(allocations.map(a => a.purchaseDocumentId)).size !== allocations.length) fail('MWS_INVALID_ARGUMENTS', 422);
+      const total = money(allocations.reduce((s, a) => s + a.amount, 0));
+      const body = {supplierId, paymentMethod: args.paymentMethod, paidAt: `${paidAt}T12:00:00+02:00`, evidenceMode: 'NO_DOCUMENT',
+        noDocumentAcknowledged: true, allocations, ...(note ? {note: `${note} · Από Claude`} : {note: 'Από Claude'})};
+      const c = ctx.confirmations.create(grant, {action: 'SUPPLIER_PAYMENT', storeId, payload: body});
+      return {ok: true, action: 'Καταχώρηση πληρωμής προμηθευτή στο MyWorkStation (όχι τραπεζική κίνηση)', storeId, supplierId,
+        method: METHODS[args.paymentMethod], paidAt, total, allocations, evidence: 'Χωρίς αποδεικτικό, με δήλωση ευθύνης του χρήστη',
+        note: grant.kind === 'STAFF' ? 'Η πληρωμή από Προσωπικό μένει προς έλεγχο ιδιοκτήτη, όπως στην οθόνη.' : undefined, ...c};
+    }},
+  {name: 'mws_confirm', title: 'Επιβεβαίωση καταχώρησης', readOnly: false, destructive: true,
+    description: 'Εκτελεί ΜΙΑ ενέργεια που ετοιμάστηκε με mws_prepare_*, μόνο αφού ο χρήστης είδε την προεπισκόπηση και είπε ρητά ναι. Επανάληψη με το ίδιο confirmationId δεν δημιουργεί δεύτερη εγγραφή.',
+    inputSchema: {type: 'object', additionalProperties: false, required: ['confirmationId'], properties: {confirmationId: {type: 'string'}}},
+    async run(grant, args, ctx) {
+      only(args, ['confirmationId']);
+      return ctx.confirmations.run(grant, args.confirmationId, async item => {
+        if (item.action === 'PURCHASE_DRAFT') {
+          const head = await storeCall(grant, ctx, item.storeId, {method: 'POST', path: '/api/purchase-orders', body: item.payload.header});
+          if (!head.ok || typeof head.data?.id !== 'string') return failure(head);
+          const orderId = head.data.id, failed = [];
+          for (const [i, line] of item.payload.lines.entries()) {
+            const r = await storeCall(grant, ctx, item.storeId, {method: 'POST', path: `/api/purchase-orders/${encodeURIComponent(orderId)}/lines`, body: line});
+            if (!r.ok) failed.push({line: i + 1, description: line.description, reason: r.message || failure(r).reason});
+          }
+          return {ok: true, created: 'PURCHASE_DRAFT', orderId, status: 'NEW', linesAdded: item.payload.lines.length - failed.length, failedLines: failed,
+            next: 'Άνοιξε το πρόχειρο στο MyWorkStation (Τιμολόγια αγορών), έλεγξε γραμμές και σύνολα και οριστικοποίησε από εκεί.'};
+        }
+        if (item.action === 'SUPPLIER_PAYMENT') {
+          const r = await storeCall(grant, ctx, item.storeId, {method: 'POST',
+            path: `/api/transactions/stores/${encodeURIComponent(item.storeId)}/supplier-settlements`, body: {...item.payload, idempotencyKey: item.idempotencyKey}});
+          return r.ok ? {ok: true, created: 'SUPPLIER_PAYMENT', result: r.data} : failure(r);
+        }
+        fail('MWS_UNKNOWN_TOOL', 404);
+      });
+    }},
+];

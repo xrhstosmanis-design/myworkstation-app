@@ -7,7 +7,7 @@ const MAX_BYTES = 512 * 1024;
 // checks, BackofficeStaff grant/store enforcement, modules, licensing)
 // therefore decides exactly as in the normal screens. No generic URL access.
 export function createNativeClient({nativeOrigin, fetchImpl = fetch, timeoutMs = 30_000}) {
-  return async function call(grant, {method, path, query, body, storeId, authorization}) {
+  return async function call(grant, {method, path, query, body, storeId, authorization, maxBytes = MAX_BYTES}) {
     if (!['GET', 'POST', 'PATCH'].includes(method) || typeof path !== 'string' || !path.startsWith('/api/')) fail('MWS_TOOL_INVALID', 500);
     const url = new URL(path, nativeOrigin);
     if (url.origin !== nativeOrigin) fail('MWS_TOOL_INVALID', 500);
@@ -26,7 +26,7 @@ export function createNativeClient({nativeOrigin, fetchImpl = fetch, timeoutMs =
         redirect: 'manual', signal: AbortSignal.timeout(timeoutMs)});
     } catch {fail('MWS_NATIVE_UNAVAILABLE', 503);}
     const raw = await response.text();
-    if (Buffer.byteLength(raw) > MAX_BYTES) fail('MWS_RESULT_TOO_LARGE', 422);
+    if (Buffer.byteLength(raw) > Math.min(maxBytes, 32 * 1024 * 1024)) fail('MWS_RESULT_TOO_LARGE', 422);
     let data = null;
     try {data = raw ? JSON.parse(raw) : null;} catch {data = null;}
     if (!response.ok) {
