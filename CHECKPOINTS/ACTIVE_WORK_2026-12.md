@@ -7,6 +7,10 @@
 - Το CI (`tools/verify-checkpoint-policy.mjs`) δέχεται για αλλαγές κώδικα ενημέρωση αυτού του αρχείου μαζί με νέο `CHECKPOINTS/CHANGES/*.md`. Για τη μετάβαση δέχεται προσωρινά και το παλιό αρχείο με προειδοποίηση, ώστε να μη σπάσουν ήδη ανοιχτά PR άλλων σελίδων.
 - Όταν και αυτό το αρχείο μεγαλώσει (ενδεικτικά πάνω από 256 KiB), συνεχίζουμε σε νέο αρχείο με τον ίδιο τρόπο.
 
+## 19/12/2026 — myDATA πρωτότυπα μόνο από την έναρξη καταστήματος · πρόχειρο XML μετά από 2 ημέρες — AWAITING CI/LAB
+
+Branch `claude/mydata-originals-from-store-start-20261219`. Η ουρά περίμενε πίσω από ~37.000 παλιά (ΚΑΤ/ΠΑΝΟΡΜΟΥ/Ριζαρείου). Checkpoint: `CHECKPOINTS/CHANGES/2026-12-19-mydata-originals-store-start.md`.
+
 ## 19/12/2026 — OPERATOR-ANOMALIES-01 · LAB PASS (περιορισμένο) · αποθήκευση συνδρομής LIVE PASS
 
 Καρτέλα στο ΕΡΓΑΣΤΗΡΙΟ ΔΟΚΙΜΩΝ: αριθμοί ίδιοι με τη βάση. NOT TESTED: άρνηση χειριστή, κατάστημα χωρίς module, ένδειξη με ≥2 χειριστές, daily email. Η αποθήκευση συνδρομής Super Admin (#4794) δουλεύει. [Manual](../docs/manual/operator-anomalies/PASS.md).

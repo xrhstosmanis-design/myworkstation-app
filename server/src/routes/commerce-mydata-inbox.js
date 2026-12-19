@@ -185,7 +185,7 @@ const originalRecoveryVersion = "verified-provider-formats-202611-v1";
 const panormouStoreId = "cmwqvuxrx001is8g4uqlyzwg2";
 
 export async function recoverHistoricalOriginals({
-  db, companyId, storeId, userId, source, excludeInboxIds = [],
+  db, companyId, storeId, userId, source, excludeInboxIds = [], originalsFromDate = null,
   storeIds = process.env.MYDATA_ORIGINAL_RECOVERY_STORE_IDS ?? "",
   reconcileExisting = false,
   acquire = acquireOriginal,
@@ -213,6 +213,7 @@ export async function recoverHistoricalOriginals({
         THEN ${providerOriginalRecoveryLinkPattern({includeExistingImpact:true,includePanormouNovemberEpsilon:isPanormou,storeId})}
         ELSE ${providerOriginalRecoveryLinkPattern({includePanormouNovemberEpsilon:isPanormou,storeId})}
       END
+      AND (${originalsFromDate}::date IS NULL OR m."issueDate">=${originalsFromDate}::date)
     ORDER BY m."fetchedAt",m."id" LIMIT 2`;
   let downloaded = 0, failed = 0;
   for (const {inboxId} of candidates) {
@@ -242,7 +243,7 @@ async function performSync(req,branch=null){
   assertCustomerDemoOutboundAllowed({companyId:req.user.companyId,storeId:req.body.storeId});
   const delegated=req.user.staffAccess===true;
   await Promise.all([ensureSchema(),ensureStoreIntegrationSchema()]);const storeId=String(req.body?.storeId||"");
-  const store=await prisma.store.findFirst({where:{id:storeId,companyId:req.user.companyId},select:{id:true,name:true,company:{select:{taxId:true,_count:{select:{stores:true}}}}}});
+  const store=await prisma.store.findFirst({where:{id:storeId,companyId:req.user.companyId},select:{id:true,name:true,createdAt:true,company:{select:{taxId:true,_count:{select:{stores:true}}}}}});
   if(!store)throw syncError("Δεν βρέθηκε το κατάστημα.",404);
   const companyVat=String(store.company?.taxId||"").replace(/\s/g,"");
   if(!/^\d{9}$/.test(companyVat))throw syncError("Πρέπει πρώτα να οριστεί το εννεαψήφιο ΑΦΜ της εταιρείας για ασφαλή λήψη myDATA.",409);
@@ -383,6 +384,10 @@ async function performSync(req,branch=null){
     return replayPanormouNovemberXmlDrafts(tx,{companyId:req.user.companyId,storeId:store.id,companyVat,branch,userId:req.user.id});
   }):0;
   const productionOriginals=source==="AADE_MYDATA_PRODUCTION";
+  // Owner rule 19/12/2026: originals are downloaded only from the day the
+  // program started for this store — the configured receive-from date, else
+  // the store's creation day. Older history is never queued.
+  const originalsFromDate=productionOriginals?(receiveFromDate||(store.createdAt?new Date(store.createdAt).toLocaleDateString("en-CA",{timeZone:"Europe/Athens"}):null)):null;
   const megasoftOriginalRecoveryPattern=productionOriginals ?providerOriginalRecoveryLinkPattern({megasoftOnly:true}):null;
   const centralProviderPattern=productionOriginals
     ?providerOriginalRecoveryLinkPattern({includeExistingImpact:true,includeOneSign:true,includeCentralFormats:true,storeId:store.id})
@@ -417,6 +422,7 @@ async function performSync(req,branch=null){
         AND m."rawPayload"->>'xml' ~* '<(?:[[:alnum:]_]+:)?downloadingInvoiceUrl[^>]*>[[:space:]]*https://(?:epsilondigital[.]epsilonnet[.]gr/fd/[a-f0-9]{32}:8|einvoice[.]impact[.]gr/p/|e-invoicing[.]gr/edocuments/ViewInvoice/)')
     )
     AND (${receiveFromDate}::date IS NULL OR (m."issueDate">=${receiveFromDate}::date AND m."rawPayload"->>'source'=${source}))
+    AND (${originalsFromDate}::date IS NULL OR m."issueDate">=${originalsFromDate}::date)
     AND (NOT ${panormouProduction} OR (
       m."issueDate">=DATE '2026-11-01'
       AND m."rawPayload"->>'source'=${source}
@@ -427,6 +433,8 @@ async function performSync(req,branch=null){
       AND m."rawPayload"->>'xml' ~* '<(?:[[:alnum:]_]+:)?downloadingInvoiceUrl[^>]*>[[:space:]]*https://'
     ))
     ORDER BY
+      -- Recent documents first, so new invoices never wait behind older ones.
+      CASE WHEN ${productionOriginals} AND m."issueDate">=CURRENT_DATE-60 THEN 0 ELSE 1 END,
       CASE WHEN ${productionOriginals} AND m."rawPayload"->>'xml' ~* ${centralProviderPattern} THEN 0
            WHEN ${productionOriginals} THEN 1 ELSE 0 END,
       CASE WHEN ${productionOriginals} THEN COALESCE((m."rawPayload"->>'originalAttempts')::int,0) ELSE 0 END,
@@ -445,7 +453,7 @@ async function performSync(req,branch=null){
   }}
   const canPrepareDraft=Boolean(req.license?.superAdminBypass||(req.license?.activeModules?.includes("AI_READER")&&req.license?.activeModules?.includes("INVENTORY")));
   const recovery = await recoverHistoricalOriginals({
-    db: prisma, companyId: req.user.companyId, storeId: store.id, userId: req.user.id, source,
+    db: prisma, companyId: req.user.companyId, storeId: store.id, userId: req.user.id, source, originalsFromDate,
     reconcileExisting: canPrepareDraft,
     excludeInboxIds: [...pending.map(item => item.inboxId), ...created.map(item => item.id)],
   });

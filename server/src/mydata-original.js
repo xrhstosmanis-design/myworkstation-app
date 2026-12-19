@@ -159,8 +159,10 @@ export async function createViewerOnlyXmlDrafts(db,{companyId,storeId,source,act
       AND m."issueDate">=${fallbackDraftFromDate}::date
       AND (
         m."rawPayload"->>'originalFailureStage'='viewer'
-        OR (COALESCE(m."rawPayload"->>'xml','') !~* '<(?:[[:alnum:]_]+:)?downloadingInvoiceUrl[^>]*>[[:space:]]*https://'
-          AND m."issueDate"<CURRENT_DATE-2)
+        -- Owner rule 19/12/2026: any document still without an original two
+        -- days after issue becomes an XML draft, whatever its provider; a later
+        -- original attaches to the same draft.
+        OR m."issueDate"<CURRENT_DATE-2
         OR (COALESCE((m."rawPayload"->>'originalAttempts')::int,0)>=3
           AND COALESCE(m."rawPayload"->>'originalFailureStage','')<>'identity'
           AND NOT (COALESCE((m."rawPayload"->>'originalAttempts')::int,0)=3
