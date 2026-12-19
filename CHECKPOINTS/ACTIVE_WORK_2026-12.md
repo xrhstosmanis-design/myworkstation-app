@@ -15,9 +15,9 @@ Owner σελίδα Claude, `STORE-CATALOG-REPLACE-01`. Η εκτέλεση έγ�
 
 Branch `claude/mydata-identity-impact-einvoicing-20261219`. Αριθμός impact με πρόθεμα σειράς, OCR κεφαλίδας για e-invoicing, ένας επανέλεγχος (33 υποψήφια). Checkpoint: `CHECKPOINTS/CHANGES/2026-12-19-mydata-identity-impact-einvoicing.md`.
 
-## 19/12/2026 — OPERATOR-ANOMALIES-01 · Ασυνήθιστες κινήσεις χειριστών (χρεώσιμο module) · ASSIGNED Claude · AWAITING CI
+## 19/12/2026 — OPERATOR-ANOMALIES-01 · Ασυνήθιστες κινήσεις χειριστών (χρεώσιμο module) · ASSIGNED Claude · CI PASS · DEPLOYED `963f72d` · AWAITING LAB
 
-Branch `feat/operator-anomalies-module-20261219`. Νέο module `OPERATOR_ANOMALIES` ανά κατάστημα, καρτέλα BackOffice, read-only endpoint πάνω στο `PosSaleActionAudit`. Daily email σε επόμενο PR. LAB NOT TESTED. [Checkpoint](CHANGES/2026-12-19-operator-anomalies-module.md).
+Branch `feat/operator-anomalies-module-20261219` (PR #4789, `654e3a7`). Νέο module `OPERATOR_ANOMALIES` ανά κατάστημα, καρτέλα BackOffice, read-only endpoint πάνω στο `PosSaleActionAudit`. Daily email σε επόμενο PR. LAB NOT TESTED. [Checkpoint](CHANGES/2026-12-19-operator-anomalies-module.md).
 
 ## 19/12/2026 — Epsilon Digital μορφή 8: κεντρική ταυτοποίηση κεφαλίδας · AWAITING CI
 

@@ -20,7 +20,11 @@ Owner: Claude · Branch `feat/operator-anomalies-module-20261219` · Tracker `OP
 
 ## Κατάσταση
 
-CODE / AWAITING CI · LAB NOT TESTED · daily email NOT STARTED (βήμα 2, ξεχωριστό PR).
+CI PASS (PR #4789, squash `654e3a7`) · DEPLOYED: live Render deploy `dep-dcj6tvjncjis73fkdmvg` στο revision `963f72d`, που περιέχει το `654e3a7` · **AWAITING LAB** · daily email NOT STARTED (βήμα 2, ξεχωριστό PR).
+
+Σημείωση CI main: η πρώτη εκτέλεση στο `654e3a7` απέτυχε σε άσχετο timing test (`automatic-report-dispatch-postgres.test.js` «Concurrent dispatch fixture barrier timed out»)· η επανεκτέλεση πέρασε.
+
+Ενεργοποίηση για LAB: το module εμφανίζεται αυτόματα στο Super Admin → «Συνδρομή και modules» της εταιρείας MYWORKSTATION LAB (μόνο δοκιμαστικά καταστήματα). Η ενεργοποίηση ανά κατάστημα με δική του τιμή γίνεται σήμερα μόνο μέσω API `PUT /api/platform/store-modules/companies/:companyId/stores/:storeId`· δεν υπάρχει ακόμη οθόνη Super Admin για αυτό (επόμενη υποεργασία).
 
 ## Όρια ασφαλείας
 
