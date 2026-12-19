@@ -1,7 +1,7 @@
 import {invoiceMeasureLabels} from '../../../shared/invoice-measured-units.mjs';
 import { createHash } from 'node:crypto';
 import { invoiceDetailLines, invoiceSummary } from '../mydata-xml.js';
-import { originalDownloadUrl, readImpactCreditOriginal, verifyOriginalText } from '../mydata-original.js';
+import { originalDownloadUrl, readEpsilonAirtimeOriginal, readImpactCreditOriginal, verifyOriginalText } from '../mydata-original.js';
 import { parseMyDataPrintedAggregateEconomics, printedEconomicsProfileForUrl } from './mydata-printed-line-economics.js';
 
 const units = new Map([
@@ -123,7 +123,8 @@ export async function readMyDataDraftSourceLines(db, { companyId, storeId, order
       m."totalNet"::text AS "totalNet", m."totalVat"::text AS "totalVat", m."totalGross"::text AS "totalGross",
       CASE WHEN length(m."rawPayload"->>'xml') <= 1000000 THEN m."rawPayload"->>'xml' END AS xml,
       a."checksum" AS "pdfChecksum", job.result AS "jobResult",
-      CASE WHEN m."invoiceType" IN ('5.1','5.2') AND m."rawPayload"->>'xml' LIKE '%://einvoice.%'
+      CASE WHEN ((m."invoiceType" IN ('5.1','5.2') AND m."rawPayload"->>'xml' LIKE '%://einvoice.%')
+          OR (m."invoiceType"='2.1' AND m."rawPayload"->>'xml' LIKE '%://epsilondigital.epsilonnet.gr/%'))
         AND length(a."contentData")<=4533400 THEN a."contentData" END AS "contentData"
     FROM "PurchaseOrder" o
     JOIN "PurchaseDocument" d ON d."id"=o."sourceDocumentId" AND d."companyId"=o."companyId" AND d."storeId"=o."storeId"
@@ -147,5 +148,6 @@ export async function readMyDataDraftSourceLines(db, { companyId, storeId, order
   if(rows.length!==1)return null;
   const source=rows[0];
   return myDataDraftSourceLines(source)??myDataDraftPrintedLines(source)
-    ??await readImpactCreditOriginal(source,{contentData:source.contentData,checksum:source.pdfChecksum});
+    ??await readImpactCreditOriginal(source,{contentData:source.contentData,checksum:source.pdfChecksum})
+    ??await readEpsilonAirtimeOriginal(source,{contentData:source.contentData,checksum:source.pdfChecksum});
 }
