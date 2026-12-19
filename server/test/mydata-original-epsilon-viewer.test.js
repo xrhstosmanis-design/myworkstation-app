@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import {fetchOriginalPdf,isEpsilonViewerRedirect,myDataViewerOnlyMessage,createViewerOnlyXmlDrafts,originalDownloadUrl} from "../src/mydata-original.js";
+import {fetchOriginalPdf,isEpsilonViewerRedirect,myDataViewerOnlyMessage,createViewerOnlyXmlDrafts,createStoredMyDataReviewDraft,originalDownloadUrl} from "../src/mydata-original.js";
 
 const issuerVat = "099999999";
 const original = "https://epsilondigital19.epsilonnet.gr/fd/" + "a".repeat(32) + ":177";
@@ -70,11 +70,19 @@ test("viewer-only XML drafts allow a missing supplier, mark review rows once and
     }});
   assert.deepEqual(result, {created:1, failed:1});
   assert.deepEqual(calls.map(c => c.inboxId), ["a","b","c"]);
-  assert.deepEqual(calls[0], {companyId:"c",storeId:"s",inboxId:"a",actorId:"u",allowMissingSupplier:true});
+  assert.deepEqual(calls[0], {companyId:"c",storeId:"s",inboxId:"a",actorId:"u",allowMissingSupplier:true,includeCredits:true});
   const sql = queries[0];
   for (const part of [`'originalFailureStage'='viewer'`, `"attachmentId" IS NULL`, `i."status"='RECEIVED'`,
     `'mydataDraftOrderId' IS NULL`, `'viewerXmlDraftReview' IS NULL`, `"Supplier"`, `)<=1`]) assert.ok(sql.includes(part), part);
   assert.ok(!sql.includes("EXISTS"), "a missing supplier no longer blocks the draft");
+  // Central fallback: invoices and credit notes, any final failure except
+  // identity, link-less documents after two days, pending rechecks left alone,
+  // December 2026 onwards only, and NULL-safe for rows without a stage.
+  for (const part of [`'^(1[.][1-6]|2[.][1-4]|5[.][12])$'`, `'originalPending'='true'`, `"issueDate">=?::date`,
+    `CURRENT_DATE-2`, `<>'identity'`, `COALESCE(m."rawPayload"->>'originalFailureStage','') IN ('transport','other')`,
+    `epsilonnet[.]gr/fd/`, `>=3`]) assert.ok(sql.includes(part), part);
+  assert.ok(!/->>'originalFailureStage' IN/.test(sql.replace(/COALESCE\(m\."rawPayload"->>'originalFailureStage',''\) IN/g, "")),
+    "a NULL stage must never silently exclude a row");
   const marks = writes.filter(w => w.sql.includes("viewerXmlDraftReview"));
   assert.deepEqual(marks.map(w => w.values.at(-1)), ["b","c"]);
   assert.match(marks[0].values[0], /αντίστοιχη αγορά/);
@@ -94,4 +102,26 @@ test("epsilondigital-3rd format 97 is accepted only for its exact host and forma
     assert.throws(() => originalDownloadUrl(xml(bad), issuerVat));
   }
   assert.throws(() => originalDownloadUrl(xml(link), "12345"));
+});
+
+test("stored myDATA draft accepts credit notes only for the automatic fallback", async () => {
+  const row = {companyId:"c",storeId:"s",inboxId:"i",mark:"400000000000001",issuerVat:"123456789",invoiceType:"5.2",
+    documentNumber:"239",issueDate:new Date("2026-12-10"),currency:"EUR",totalNet:"13.90",totalVat:"3.34",totalGross:"17.24",
+    attachmentId:null,status:"RECEIVED",rawPayload:{source:"AADE_MYDATA_PRODUCTION",xml:"<InvoicesDoc/>"}};
+  const tx = {
+    $executeRaw: async () => 1, $executeRawUnsafe: async () => 1,
+    $queryRaw: async (strings) => strings.join("?").includes('"Supplier"') ? [] : [row],
+  };
+  const db = {...tx, $transaction: async (fn) => fn(tx)};
+  await assert.rejects(createStoredMyDataReviewDraft(db, {companyId:"c",storeId:"s",inboxId:"i",actorId:"u",allowMissingSupplier:true}),
+    /χρειάζονται έλεγχο/);
+  // With credits allowed the credit passes the data gate and reaches the
+  // supplier rule, which still applies when a missing supplier is not allowed.
+  await assert.rejects(createStoredMyDataReviewDraft(db, {companyId:"c",storeId:"s",inboxId:"i",actorId:"u",includeCredits:true}),
+    /μοναδικός ενεργός προμηθευτής/);
+  for (const invoiceType of ["5.3", "9.3", "8.1"]) {
+    row.invoiceType = invoiceType;
+    await assert.rejects(createStoredMyDataReviewDraft(db, {companyId:"c",storeId:"s",inboxId:"i",actorId:"u",includeCredits:true}),
+      /χρειάζονται έλεγχο/, invoiceType);
+  }
 });
