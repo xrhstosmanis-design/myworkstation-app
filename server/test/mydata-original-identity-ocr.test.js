@@ -145,3 +145,17 @@ test("Epsilon Digital format 8 uses first-page OCR with an exact multipage proof
   assert.equal(read.identityVerified,true);
  }
 });
+
+test("e-invoicing.gr ViewInvoice originals use first-page header OCR for the image-only issuer VAT",async()=>{
+ const viewer=`https://e-invoicing.gr/edocuments/ViewInvoice/-1/${'a'.repeat(8)}-${'b'.repeat(4)}-${'c'.repeat(4)}-${'d'.repeat(4)}-${'e'.repeat(12)}_Ab12Cd`;
+ const row={...identity,rawPayload:{xml:`<downloadingInvoiceUrl>${viewer}</downloadingInvoiceUrl>`}};
+ let calls=0;
+ const result=await fetchOriginalPdf(row,async url=>{assert.equal(url,viewer+'/pdf');return pdfResponse();},read,async()=>{calls++;return proof();});
+ assert.equal(calls,1);assert.equal(result.identityVerified,true);
+ // OCR never repairs a missing MARK, recipient VAT or number.
+ for(const text of [embedded.replace(identity.mark,'1'),embedded.replace(identity.counterpartVat,'1'),embedded.replace('DOCUMENT 42','DOCUMENT 43')]){
+  await assert.rejects(fetchOriginalPdf(row,async()=>pdfResponse(),async()=>({text,pageCount:1}),async()=>proof()),/δεν επιβεβαιώνει/);
+ }
+ // A low-confidence header read is refused.
+ await assert.rejects(fetchOriginalPdf(row,async()=>pdfResponse(),read,async()=>proof({confidence:20})),/δεν επιβεβαιώνει/);
+});

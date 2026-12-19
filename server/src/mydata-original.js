@@ -266,14 +266,25 @@ export async function readOriginalPdf(bytes){
     return {text:pages.join("\n\n"),pageCount:doc.numPages};
   }finally{await task.destroy()}
 }
+// The printed number may be zero-padded, and some providers (impact) print it
+// glued to the series' trailing digits: ΤΔΑ1 57387 → 1057387, 410 2777 →
+// 4100002777. Only those exact series digits may precede the padded number.
+export function printedDocumentNumberMatches(tokens,row){
+  const number=String(row.documentNumber??"");
+  if(!number)return false;
+  const unpad=value=>value.replace(/^0+(?=\d)/,"");
+  const numeric=/^[0-9]+$/.test(number);
+  const seriesDigits=String(row.series??"").match(/([0-9]+)$/)?.[1]||"";
+  return tokens.some(token=>token===number||(numeric&&unpad(token)===unpad(number))
+    ||(numeric&&seriesDigits&&token.length>seriesDigits.length&&token.startsWith(seriesDigits)
+      &&unpad(token.slice(seriesDigits.length))===unpad(number)));
+}
 export function verifyOriginalText(text,row){
   const tokens=String(text||"").match(/[0-9]+/g)||[];
   const mismatch=()=>{throw error("Το πρωτότυπο δεν επιβεβαιώνει MARK, ΑΦΜ και αριθμό παραστατικού. Απαιτείται έλεγχος.")};
-  // MARK and VAT identifiers remain exact. Only the invoice number may be zero-padded.
+  // MARK and VAT identifiers remain exact.
   for(const value of [row.mark,row.issuerVat,row.counterpartVat])if(!value||!tokens.includes(String(value)))mismatch();
-  const number=String(row.documentNumber??"");
-  const withoutPadding=value=>value.replace(/^0+(?=\d)/,"");
-  if(!number||!tokens.some(token=>token===number||(/^[0-9]+$/.test(number)&&withoutPadding(token)===withoutPadding(number))))mismatch();
+  if(!printedDocumentNumberMatches(tokens,row))mismatch();
 }
 // Read the linked original locally. The provider URL and PDF identity must
 // independently match the same issuer, recipient, document number and MARK.
@@ -401,13 +412,15 @@ function canReadIdentityHeader(downloadUrl,text,pageCount,row){
   // first-page header read, proven on 31 Panormou November originals, now
   // applies to every store and date (owner request 19/12/2026, central).
   const epsilonDigital8=url.hostname==="epsilondigital.epsilonnet.gr" && format==="8";
-  if(!epsilonDigital8&&(pageCount!==1||!format||profiles.get(url.hostname)!==format))return false;
+  // e-invoicing.gr also prints the issuer VAT only as an image (observed
+  // 19/12/2026, issuer 094340713; first-page header read confidence 65).
+  const einvoicing=url.hostname==="e-invoicing.gr"
+    && /^\/edocuments\/ViewInvoice\/-1\/[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}_[A-Za-z0-9]{6,8}\/pdf$/i.test(url.pathname);
+  if(!epsilonDigital8&&!einvoicing&&(pageCount!==1||!format||profiles.get(url.hostname)!==format))return false;
   const tokens=String(text||"").match(/[0-9]+/g)||[];
   if(tokens.includes(String(row.issuerVat)))return false;
   for(const value of [row.mark,row.counterpartVat])if(!value||!tokens.includes(String(value)))return false;
-  const number=String(row.documentNumber??"");
-  const unpad=value=>value.replace(/^0+(?=\d)/,"");
-  return !!number&&tokens.some(token=>token===number||(/^[0-9]+$/.test(number)&&unpad(token)===unpad(number)));
+  return printedDocumentNumberMatches(tokens,row);
 }
 
 // Network work precedes the row lock; competing downloads can only attach once.

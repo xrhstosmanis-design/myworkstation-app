@@ -97,7 +97,7 @@ test("verified original provider profiles use exact bounded paths and preserve P
     const providerRow={...row,rawPayload:{xml:xml(original)}};
     const result=await fetchOriginalPdf(providerRow,transport,async()=>({text:`${row.mark} ${row.issuerVat} ${row.counterpartVat} ${row.documentNumber}`,pageCount:1}));
     assert.deepEqual(calls,[expected]);assert.deepEqual(result.bytes,bytes);assert.equal(result.pageCount,1);
-    await assert.rejects(fetchOriginalPdf(providerRow,transport,async()=>({text:`${row.mark} ${row.counterpartVat} ${row.documentNumber}`,pageCount:1})),/δεν επιβεβαιώνει/);
+    await assert.rejects(fetchOriginalPdf(providerRow,transport,async()=>({text:`${row.mark} ${row.counterpartVat} ${row.documentNumber}`,pageCount:1}),async()=>null),/δεν επιβεβαιώνει/);
     for(const bad of [original.replace("https:","http:"),original.replace("https://","https://user:pass@"),original.replace(new URL(original).hostname,new URL(original).hostname+".evil.test"),original.replace(new URL(original).hostname,new URL(original).hostname+":8443"),original+"?x=1",original+"#fragment",original.replace("https://","https://\n"),original+"/pdf"]){
       assert.throws(()=>originalDownloadUrl(xml(bad),row.issuerVat));
     }
@@ -293,4 +293,21 @@ test("November Panormou recovery admits the exact two already supported Epsilon 
     assert.doesNotMatch(xml,pattern({...options,storeId:"other"}));
     assert.equal(originalDownloadUrl(xml,"099999999"),link+"/pdf");
   }
+});
+
+test("impact prints series digits before the padded number; MARK and VAT stay exact",async()=>{
+  const {printedDocumentNumberMatches}=await import("../src/mydata-original.js");
+  const identity="099999999 088888888 400000000000001";
+  // Observed: series 410 / number 2777 printed as 4100002777; series ΤΔΑ1 / 57387 as 1057387.
+  assert.doesNotThrow(()=>verifyOriginalText(identity+" 4100002777",{...row,series:"410",documentNumber:"2777"}));
+  assert.doesNotThrow(()=>verifyOriginalText(identity+" 2010001923",{...row,series:"201",documentNumber:"1923"}));
+  assert.doesNotThrow(()=>verifyOriginalText(identity+" 1057387",{...row,series:"ΤΔΑ1",documentNumber:"57387"}));
+  // Different number, different series digits, or no series do not match.
+  for(const [token,series,number] of [["4100002778","410","2777"],["4110002777","410","2777"],["4100002777","","2777"],["410","410","0"]]){
+    assert.equal(printedDocumentNumberMatches(token.match(/[0-9]+/g),{series,documentNumber:number}),false,token);
+  }
+  assert.throws(()=>verifyOriginalText(identity.replace("400000000000001","400000000000002")+" 4100002777",{...row,series:"410",documentNumber:"2777"}),/δεν επιβεβαιώνει/);
+  // Existing exact and zero-padded behaviour is preserved.
+  assert.equal(printedDocumentNumberMatches(["0000042"],{series:"Α",documentNumber:"42"}),true);
+  assert.equal(printedDocumentNumberMatches(["142"],{series:"Α",documentNumber:"42"}),false);
 });
