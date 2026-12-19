@@ -7,7 +7,11 @@
 - Το CI (`tools/verify-checkpoint-policy.mjs`) δέχεται για αλλαγές κώδικα ενημέρωση αυτού του αρχείου μαζί με νέο `CHECKPOINTS/CHANGES/*.md`. Για τη μετάβαση δέχεται προσωρινά και το παλιό αρχείο με προειδοποίηση, ώστε να μη σπάσουν ήδη ανοιχτά PR άλλων σελίδων.
 - Όταν και αυτό το αρχείο μεγαλώσει (ενδεικτικά πάνω από 256 KiB), συνεχίζουμε σε νέο αρχείο με τον ίδιο τρόπο.
 
-## 19/12/2026 — Super Admin: οθόνη χρεώσιμων modules ανά κατάστημα · ASSIGNED Claude · AWAITING CI
+## 19/12/2026 — Ασυνήθιστες κινήσεις χειριστών στο ημερήσιο email · ASSIGNED Claude · AWAITING CI
+
+Προαιρετική ενότητα στην ημερήσια αναφορά μόνο για καταστήματα με ενεργό module. [Checkpoint](CHANGES/2026-12-19-operator-anomalies-daily-email.md).## 19/12/2026 — Πληρωμή POS σε πρόχειρο XML myDATA — USER PASS (Διαδόχου)
+
+ΠΛΑΤΩΝ Α 73777/73727 συνδέθηκαν στο ίδιο πρόχειρο με την αρχική πληρωμή και φωτογραφία, χωρίς νέα χρέωση ή αγορά (παραγωγή `65c8923`). Κλείνει τα AWAITING των #4792/#4796. Manual + απλό PDF στο `docs/manual/invoices/`. Checkpoint: `CHECKPOINTS/CHANGES/2026-12-19-mydata-xml-draft-pos-payment.md`.## 19/12/2026 — Super Admin: οθόνη χρεώσιμων modules ανά κατάστημα · ASSIGNED Claude · AWAITING CI
 
 Client-only οθόνη πάνω στο υπάρχον StorePaidModule API (ενεργοποίηση/τιμή/ημερομηνίες ανά κατάστημα). [Checkpoint](CHANGES/2026-12-19-store-paid-modules-ui.md).## 19/12/2026 — Πληρωμή POS σε πρόχειρο XML myDATA — USER PASS (Διαδόχου)
 
