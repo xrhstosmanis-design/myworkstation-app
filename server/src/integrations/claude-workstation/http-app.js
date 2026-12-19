@@ -12,7 +12,8 @@ const cookieName = 'mws_claude_consent';
 const asMeta = ['/.well-known/oauth-authorization-server' + BASE, BASE + '/.well-known/oauth-authorization-server'];
 const prMeta = ['/.well-known/oauth-protected-resource' + BASE + '/mcp', BASE + '/.well-known/oauth-protected-resource'];
 const oauthPaths = ['authorize', 'register', 'context', 'consent', 'token', 'revoke', 'disconnect'].map(p => `${BASE}/oauth/${p}`);
-const paths = new Set([...asMeta, ...prMeta, ...oauthPaths, `${BASE}/mcp`]);
+const mcpPaths = [`${BASE}/mcp`, `${BASE}/mcp/`];
+const paths = new Set([...asMeta, ...prMeta, ...oauthPaths, ...mcpPaths]);
 
 const toolError = error => {
   const code = error?.code;
@@ -39,7 +40,7 @@ export function createClaudeWorkstationRouter({config, authority, native, platfo
   router.use((req, res, next) => {
     if (!paths.has(req.path)) return next('router');
     res.set({'Cache-Control': 'no-store', 'Pragma': 'no-cache', 'Referrer-Policy': 'no-referrer', 'X-Content-Type-Options': 'nosniff', 'X-Frame-Options': 'DENY'});
-    if (req.get('host') !== config.host) return res.status(403).json({error: 'host_rejected'});
+    if (String(req.get('host') || '').toLowerCase().replace(/:443$/, '') !== config.host) return res.status(403).json({error: 'host_rejected'});
     if (Number(req.get('content-length') || 0) > 65_536) return res.status(413).json({error: 'request_too_large'});
     next();
   });
@@ -67,7 +68,7 @@ export function createClaudeWorkstationRouter({config, authority, native, platfo
     if (Object.keys(req.body || {}).length) return res.status(400).json({error: 'invalid_request'});
     res.json(await oauth.disconnect(bearer(req)));
   }));
-  router.post(`${BASE}/mcp`, wrapped(async (req, res) => {
+  router.post(mcpPaths, wrapped(async (req, res) => {
     const authorization = bearer(req);
     const grant = await oauth.verifyAccessToken(authorization.startsWith('Bearer ') ? authorization.slice(7) : '');
     const server = new Server({name: 'myworkstation', title: 'MyWorkStation', version: '0.1.0'}, {capabilities: {tools: {}},
@@ -84,7 +85,13 @@ export function createClaudeWorkstationRouter({config, authority, native, platfo
     try {await server.connect(transport); await transport.handleRequest(req, res, req.body);}
     catch (error) {await transport.close(); await server.close(); throw error;}
   }));
-  router.all(`${BASE}/mcp`, (_req, res) => res.status(405).set('Allow', 'POST').json({error: 'method_not_allowed'}));
+  // Unauthenticated probes of any method get the OAuth challenge, so clients
+  // that probe with GET/HEAD discover the authorization server too.
+  router.all(mcpPaths, wrapped(async (req, res) => {
+    const authorization = bearer(req);
+    await oauth.verifyAccessToken(authorization.startsWith('Bearer ') ? authorization.slice(7) : '');
+    res.status(405).set('Allow', 'POST').json({error: 'method_not_allowed'});
+  }));
   router.use((_req, res) => res.status(405).json({error: 'method_not_allowed'}));
   router.use((error, _req, res, _next) => {
     if (res.headersSent) return res.end();
