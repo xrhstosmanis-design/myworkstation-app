@@ -11,6 +11,18 @@
 
 Branch `claude/xml-draft-pos-receipt-operator-20261219`. Μετά το #4792 οι πληρωμές Α 73727/73777 (Διαδόχου) καταγράφηκαν, αλλά η σύνδεση με το πρόχειρο απέτυχε (FK requestedByUserId για STORE_OPERATOR). Διόρθωση null για χειριστή. Checkpoint: `CHECKPOINTS/CHANGES/2026-12-19-mydata-xml-draft-pos-payment.md`.
 
+## 19/12/2026 — OPERATOR-ANOMALIES-01 · LAB PASS (περιορισμένο) · αποθήκευση συνδρομής LIVE PASS
+
+Καρτέλα στο ΕΡΓΑΣΤΗΡΙΟ ΔΟΚΙΜΩΝ: αριθμοί ίδιοι με τη βάση. NOT TESTED: άρνηση χειριστή, κατάστημα χωρίς module, ένδειξη με ≥2 χειριστές, daily email. Η αποθήκευση συνδρομής Super Admin (#4794) δουλεύει. [Manual](../docs/manual/operator-anomalies/PASS.md).
+
+## 19/12/2026 — CLAUDE-MWS-01 · Διόρθωση ανακάλυψης connector Claude · PR CI PASS / AWAITING DEPLOY
+
+Το Claude απέρριψε τη διεύθυνση με «Couldn't find an MCP server» (USER 15:49). Τα μη πιστοποιημένα probes στο `/claude-workstation/mcp` (GET/HEAD/POST, και με κάθετο στο τέλος) δίνουν πλέον 401 με OAuth challenge αντί για 405. [Checkpoint](CHANGES/2026-12-19-claude-workstation-discovery-fix.md)
+
+## 19/12/2026 — Αποθήκευση συνδρομής Super Admin: όριο χρόνου συναλλαγής · LIVE FAIL → fix AWAITING CI
+
+Η αποθήκευση συνδρομής απέτυχε (Prisma 5.124 ms > 5.000 ms) μετά την προσθήκη του module `OPERATOR_ANOMALIES` στον κατάλογο. Fix: timeout 30 s στη συγκεκριμένη συναλλαγή. [Checkpoint](CHANGES/2026-12-19-commercial-license-save-timeout.md).
+
 ## 19/12/2026 — Μεταφορά καταλόγου: ΦΠΑ με κωδικό Kiosk, χωρίς override καταστήματος · CI PASS
 
 Η παλιά μεταφορά διάλεγε τμήμα μόνο από το ποσοστό και έγραφε override καταστήματος. Τώρα χρησιμοποιεί την ίδια αντιστοίχιση με την αντικατάσταση, δείχνει όσα είδη δεν αντιστοιχίζονται και δεν τα μεταφέρει, και δεν γράφει override. [Καταγραφή](CHANGES/2026-12-19-catalog-transfer-kiosk-vat.md)
