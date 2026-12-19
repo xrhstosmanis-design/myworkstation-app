@@ -1,6 +1,6 @@
 # Πληρωμή POS σε πρόχειρο XML myDATA (19/12/2026)
 
-Branch: `claude/mydata-xml-draft-pos-payment-20261219` · Κατάσταση: **AWAITING CI / AWAITING LAB**.
+Branch: `claude/mydata-xml-draft-pos-payment-20261219` · Κατάσταση: **USER PASS** (19/12/2026, Διαδόχου Παύλου, παραγωγή `65c8923`).
 
 ## Παρατήρηση (USER FAIL, read-only διάγνωση)
 Διαδόχου Παύλου, ΠΛΑΤΩΝ (ΑΦΜ 099856491) Α 73727, 19/12/2026, 112,80 €, MARK 400016442528817.
@@ -40,3 +40,14 @@ Branch: `claude/mydata-xml-draft-pos-payment-20261219` · Κατάσταση: **
   (αποτυγχάνει με τον παλιό κώδικα, περνά με τον νέο). `npm test -w server` 0 fail.
 - Ανάκτηση μετά το deploy: νέα υποβολή του ίδιου τιμολογίου στο POS βρίσκει την υπάρχουσα πληρωμή και τη συνδέει
   (επιβεβαίωση «έχει ήδη πληρωθεί»)· δεν δημιουργείται νέα χρέωση.
+
+## USER PASS — 19/12/2026 (παραγωγή `65c8923`, περιέχει #4792/#4796)
+Το #4796 πρώτο deploy (`e768b1c`, 17:17 UTC) απέτυχε στην εκκίνηση (55P03 lock `StoreLifecycleFence`, έμεινε live το #4795)·
+έγινε live με το επόμενο deploy του main (`36ea341` 17:41, `65c8923` 18:07 UTC).
+Ο ιδιοκτήτης ξαναπέρασε στο POS της Διαδόχου με τις ίδιες φωτογραφίες:
+- Α 73777 — 19:17:18 UTC: πρόχειρο DRAFT/NEW, 9 γραμμές, `settlementMode=PAID`, `paymentTransactionId=pay_411cc19c…` (177,82 €, η αρχική),
+  μία εργασία `MYDATA_STORED_XML_POS_RECEIPT` `AWAITING_APPROVAL` με φωτογραφία.
+- Α 73727 — 19:19:02 UTC: ίδια εικόνα, 7 γραμμές, `pay_ef2bb19e…` (112,80 €, η αρχική).
+- Πριν/μετά: πληρωμές ΠΛΑΤΩΝ 19/12 = 2 πριν και 2 μετά (καμία νέα)· αγορές ΠΛΑΤΩΝ 19/12 = 2 (καμία νέα)· καμία κίνηση αποθήκης.
+Manual: `docs/manual/invoices/PASS.md`. Απλό PDF: `docs/manual/invoices/MyWorkStation_Odigies_Pliromi_POS_Proxeiro_myDATA_2026-12-19.pdf`.
+NOT TESTED: έγκριση/αποθήκη μετά τη σύνδεση, πίστωση χωρίς πληρωμή, πληρωμή χωρίς φωτογραφία σε πρόχειρο XML.
