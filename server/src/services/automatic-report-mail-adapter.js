@@ -1,3 +1,4 @@
+import {validateOperatorAnomaliesDaily} from './operator-anomalies-daily.js';
 import {validateSlowStockMonthly} from './slow-stock-monthly.js';
 import {validateNegativeMarginMonthly} from './negative-margin-monthly.js';
 import {PRICE_CHECKER_DAILY_FORMAT,PRICE_CHECKER_DAILY_REPORT,AUTOMATIC_EVENT_REPORTS,INVOICE_STOCK_EXCLUSION_PAYLOAD,INVOICE_STOCK_EXCLUSION_REPORT} from './automatic-report-kinds.js';
@@ -65,6 +66,7 @@ function request(raw){
   }
   if(content.slowStockMonthly){if(customText||p.frequency!=='MONTHLY')fail();try{validateSlowStockMonthly(content.slowStockMonthly,{companyId:p.scope.companyId,storeId:p.scope.storeId,fromDay:content.period.fromDay,toDay:content.period.toDay})}catch{fail()}}
   if(content.negativeMarginMonthly){if(customText||p.frequency!=='MONTHLY')fail();try{validateNegativeMarginMonthly(content.negativeMarginMonthly,{companyId:p.scope.companyId,storeId:p.scope.storeId,fromDay:content.period.fromDay,toDay:content.period.toDay})}catch{fail()}}
+  if(content.operatorAnomaliesDaily){if(customText||p.frequency!=='DAILY')fail();try{validateOperatorAnomaliesDaily(content.operatorAnomaliesDaily,{companyId:p.scope.companyId,storeId:p.scope.storeId,fromDay:content.period.fromDay,toDay:content.period.toDay})}catch{fail()}}
   if(content.consumptionMonthly){
     if(customText||content.frequency!=='MONTHLY')fail();
     try{validateConsumptionMonthly(content.consumptionMonthly,{companyId:p.scope.companyId,storeId:p.scope.storeId,fromDay:content.period.fromDay,toDay:content.period.toDay})}catch{fail()}
@@ -143,7 +145,7 @@ export function createAutomaticReportMailAdapter({startAttempt,sendMail}){
       const baseText = turnover
         ? [...monthlyTurnoverMailSections(turnover, content.shiftTurnover, content.storeName), cashText].join("\n\n")
         : cashText;
-      const text=[baseText,...(content.consumptionMonthly?[content.consumptionMonthly.text]:[]),...(content.negativeMarginMonthly?[content.negativeMarginMonthly.text]:[]),...(content.slowStockMonthly?[content.slowStockMonthly.text]:[])].join('\n\n');
+      const text=[baseText,...(content.consumptionMonthly?[content.consumptionMonthly.text]:[]),...(content.negativeMarginMonthly?[content.negativeMarginMonthly.text]:[]),...(content.slowStockMonthly?[content.slowStockMonthly.text]:[]),...(content.operatorAnomaliesDaily?[content.operatorAnomaliesDaily.text]:[])].join('\n\n');
       const subject=presentation.subject;
       const result=await sendMail(Object.freeze({to:r.input.recipient,subject,text}));
       return evidence(result,r.input.recipient);

@@ -1,0 +1,19 @@
+.store-paid-modules-dialog{width:min(980px,100%)}
+.store-paid-modules-note{padding:12px 14px;border-radius:12px;background:#f1f6fc;border:1px solid #d6e3f2;color:#33506f;font-size:14px;line-height:1.5;margin-bottom:14px}
+.store-paid-modules-list{display:grid;gap:10px}
+.store-paid-modules-list article{display:grid;gap:6px;padding:14px;border:1px solid #dbe4ef;border-radius:14px;background:#fff}
+.store-paid-modules-list article.on{border-color:#7cc4a6;background:#f5fcf8}
+.store-paid-modules-list header{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}
+.store-paid-toggle{display:flex;align-items:center;gap:9px;cursor:pointer}
+.platform-modal .store-paid-toggle input{width:18px;height:18px;padding:0}
+.store-paid-modules-list small{color:#66748c;line-height:1.45}
+.store-paid-source{font-size:11px;font-weight:800;padding:4px 9px;border-radius:999px}
+.store-paid-source.store{background:#dbeafe;color:#1e40af}
+.store-paid-source.company{background:#e0f2e9;color:#166c4b}
+.store-paid-source.off{background:#eef1f5;color:#5b6b80}
+.store-paid-fields{display:grid;grid-template-columns:120px 150px 150px 1fr auto;gap:8px;align-items:end}
+.store-paid-fields label{display:grid;gap:4px;font-size:12px;color:#4b5d75}
+.platform-modal .store-paid-fields input{padding:8px 9px;border:1px solid #cbd6e3;border-radius:9px;font-size:14px}
+.store-paid-fields button{display:flex;gap:6px;align-items:center;padding:9px 14px}
+.store-paid-fields button svg{width:16px}
+@media(max-width:820px){.store-paid-fields{grid-template-columns:1fr 1fr}.store-paid-fields .wide,.store-paid-fields button{grid-column:1/-1}}

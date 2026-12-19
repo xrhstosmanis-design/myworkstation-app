@@ -3,29 +3,29 @@ import {fail} from './errors.js';
 const ID = /^[A-Za-z0-9_-]{1,180}$/;
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 const MAX_STORES = 20, MAX_DAYS = 62, MAX_PHOTOS = 8;
-const n2 = v => v === null || v === undefined || v === '' || !Number.isFinite(Number(v)) ? null : Math.round(Number(v) * 100) / 100;
-const athensDay = value => value ? new Intl.DateTimeFormat('en-CA', {timeZone: 'Europe/Athens', year: 'numeric', month: '2-digit', day: '2-digit'}).format(new Date(value)) : null;
-const athensTime = value => value ? new Intl.DateTimeFormat('el-GR', {timeZone: 'Europe/Athens', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false}).format(new Date(value)) : null;
+export const n2 = v => v === null || v === undefined || v === '' || !Number.isFinite(Number(v)) ? null : Math.round(Number(v) * 100) / 100;
+export const athensDay = value => value ? new Intl.DateTimeFormat('en-CA', {timeZone: 'Europe/Athens', year: 'numeric', month: '2-digit', day: '2-digit'}).format(new Date(value)) : null;
+export const athensTime = value => value ? new Intl.DateTimeFormat('el-GR', {timeZone: 'Europe/Athens', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false}).format(new Date(value)) : null;
 const norm = text => String(text || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase().replace(/\s+/g, ' ').trim();
 
-function only(obj, keys) {
+export function only(obj, keys) {
   if (!obj || typeof obj !== 'object' || Array.isArray(obj) || Object.keys(obj).some(k => !keys.includes(k))) fail('MWS_INVALID_ARGUMENTS', 422);
   return obj;
 }
-function period(args) {
+export function period(args) {
   if (typeof args.from !== 'string' || typeof args.to !== 'string' || !DATE.test(args.from) || !DATE.test(args.to) || args.from > args.to) fail('MWS_INVALID_ARGUMENTS', 422);
   const days = (Date.parse(args.to + 'T00:00:00Z') - Date.parse(args.from + 'T00:00:00Z')) / 86_400_000 + 1;
   if (!Number.isFinite(days) || days > MAX_DAYS) fail('MWS_INVALID_ARGUMENTS', 422);
   return {from: args.from, to: args.to};
 }
-const storeSelector = {
+export const storeSelector = {
   storeId: {type: 'string', description: 'Ένα κατάστημα'},
   storeIds: {type: 'array', items: {type: 'string'}, maxItems: MAX_STORES, description: 'Πολλά καταστήματα'},
   all: {type: 'boolean', description: 'true = όλα τα επιτρεπτά καταστήματα'},
 };
-const periodSchema = {from: {type: 'string', pattern: '^\\d{4}-\\d{2}-\\d{2}$', description: 'Από (ώρα Ελλάδας)'}, to: {type: 'string', pattern: '^\\d{4}-\\d{2}-\\d{2}$', description: 'Έως (ώρα Ελλάδας)'}};
+export const periodSchema = {from: {type: 'string', pattern: '^\\d{4}-\\d{2}-\\d{2}$', description: 'Από (ώρα Ελλάδας)'}, to: {type: 'string', pattern: '^\\d{4}-\\d{2}-\\d{2}$', description: 'Έως (ώρα Ελλάδας)'}};
 
-async function call(grant, ctx, storeId, request) {
+export async function call(grant, ctx, storeId, request) {
   if (grant.kind === 'SUPER_ADMIN') return ctx.native(grant, {...request, authorization: await ctx.platform.scoped(grant, storeId)});
   return ctx.native(grant, {...request, storeId});
 }
@@ -56,7 +56,7 @@ export async function resolveStores(grant, ctx, args) {
   return ids.map(storeId => ({storeId, name: null}));
 }
 
-async function mapLimit(items, limit, fn) {
+export async function mapLimit(items, limit, fn) {
   const out = new Array(items.length);
   let next = 0;
   await Promise.all(Array.from({length: Math.min(limit, items.length)}, async () => {
@@ -87,7 +87,7 @@ function shiftRow(s) {
     notes: [s.openingNote, s.closingNote].filter(Boolean)};
 }
 
-async function readShifts(grant, ctx, store, p) {
+export async function readShifts(grant, ctx, store, p) {
   const r = grant.kind === 'STAFF'
     ? await call(grant, ctx, store.storeId, {method: 'GET', path: `/api/backoffice-staff/passive/stores/${encodeURIComponent(store.storeId)}/cash-daily-summary`, query: p, maxBytes: 4 << 20})
     : await call(grant, ctx, store.storeId, {method: 'GET', path: `/api/cash/stores/${encodeURIComponent(store.storeId)}/daily-summary`,
