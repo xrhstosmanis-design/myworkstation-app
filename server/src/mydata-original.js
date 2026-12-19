@@ -10,6 +10,7 @@ import {readOriginalIdentityHeader} from './lib/mydata-original-identity-ocr.js'
 
 import {ALFA19_PROFILE,printedEconomicsProfileForUrl,parseMyDataPrintedLineEconomics} from './lib/mydata-printed-line-economics.js';
 import {parseImpactCreditLines} from './lib/mydata-impact-credit-lines.js';
+import {parseEpsilonAirtimeLines} from './lib/mydata-epsilon-airtime-lines.js';
 import {myDataPrintedEconomicsRowsFingerprint} from './lib/mydata-printed-economics-review.js';
 import {verifiedMyDataDraftPrintedEconomics} from './lib/mydata-draft-source-lines.js';
 const invoiceVatRates=new Map([[1,24],[2,13],[3,6],[4,17],[5,9],[6,4],[7,0]]);
@@ -314,6 +315,30 @@ export async function readImpactCreditOriginal(row,attachment){
   }catch{return null}
 }
 
+// Epsilon Digital airtime-card delivery notes (2.1, VAT exempt) carry one
+// aggregate XML line. Rows come only from the stored, checksummed original.
+export async function readEpsilonAirtimeOriginal(row,attachment){
+  try{
+    const xml=row.rawPayload?.xml??row.xml;
+    if(String(row.invoiceType)!=='2.1'||Math.round(Number(row.totalVat)*100)!==0)return null;
+    const provider=new URL(originalDownloadUrl(xml,row.issuerVat));
+    if(provider.hostname!=='epsilondigital.epsilonnet.gr')return null;
+    const [aggregate,...remaining]=invoiceDetailLines(xml);
+    const cents=value=>Math.round(Number(value)*100);
+    if(!aggregate||remaining.length||aggregate.lineNumber!==1||aggregate.description||aggregate.itemCode
+      ||aggregate.vatCategory!==7||aggregate.netValue==null||cents(aggregate.netValue)!==cents(row.totalNet)||cents(aggregate.vatAmount)!==0)return null;
+    const prefix='data:application/pdf;base64,';
+    const data=attachment?.contentData;
+    if(typeof data!=='string'||data.length>4533400||!data.startsWith(prefix)||!/^[a-f0-9]{64}$/.test(attachment.checksum))return null;
+    const bytes=Buffer.from(data.slice(prefix.length),'base64');
+    if(bytes.length<100||bytes.length>3400000||bytes.subarray(0,5).toString()!=='%PDF-'||textHash(bytes)!==attachment.checksum)return null;
+    const {text,pageCount}=await readOriginalPdf(bytes);
+    verifyOriginalText(text,row);
+    const preview=parseEpsilonAirtimeLines(text,pageCount,{netAmount:row.totalNet,vatAmount:row.totalVat,grossAmount:row.totalGross});
+    return preview?{...preview,canPrefill:true}:null;
+  }catch{return null}
+}
+
 export async function fetchOriginalPdf(row,fetcher=fetch,reader=readOriginalPdf,identityReader=readOriginalIdentityHeader,allowIdentityMismatch=false){
   assertCustomerDemoOutboundAllowed(row);
   const signal=AbortSignal.timeout(45000);
@@ -609,7 +634,7 @@ async function attachReviewDraft(tx,row,companyId,storeId,inboxId,userId,enabled
       const existingLines=await tx.$queryRaw`SELECT 1 FROM "PurchaseOrderLine" WHERE "orderId"=${orders[0].id} LIMIT 1`;
       if(!existingLines.length){
         const filled=await prefillReviewDraft(tx,row,job,companyId,storeId,orders[0].id,orders[0].supplierId,diagnostics);
-        await tx.$executeRaw`UPDATE "MyDataInboundDocument" SET "rawPayload"="rawPayload"||jsonb_build_object('automaticPrefillChecked',true,'packagingPrefillChecked',true) WHERE "companyId"=${companyId} AND "storeId"=${storeId} AND "inboxId"=${inboxId}`;
+        await tx.$executeRaw`UPDATE "MyDataInboundDocument" SET "rawPayload"="rawPayload"||jsonb_build_object('automaticPrefillChecked',true,'packagingPrefillChecked',true,'providerLinesPrefillV2',true) WHERE "companyId"=${companyId} AND "storeId"=${storeId} AND "inboxId"=${inboxId}`;
         if(!filled)await tx.$executeRaw`UPDATE "DocumentInbox" SET "note"=${"myDATA • MARK "+row.mark+" • Χρειάζεται έλεγχος γραμμών XML, συσκευασίας ή συνόλων."},"updatedAt"=NOW() WHERE "id"=${inboxId} AND "companyId"=${companyId} AND "storeId"=${storeId}`;
       }
     }
@@ -726,6 +751,19 @@ async function prefillReviewDraft(tx,row,job,companyId,storeId,orderId,supplierI
     lines=pdf.lines.map(line=>({description:line.description,itemCode:line.itemCode,measurementUnit:1,quantity:line.quantity,
       netValue:line.netAmount,vatAmount:line.vatAmount,vatCategory:xmlLines[0].vatCategory}));
     diagnostics.prefillSource='PROVIDER_PDF';
+  }
+  if(source.rawPayload.source==='AADE_MYDATA_PRODUCTION'&&String(source.invoiceType)==='2.1'&&xmlLines.length===1&&!xmlLines[0].description&&!xmlLines[0].itemCode
+    &&xmlLines[0].vatCategory===7&&source.rawPayload.xml.includes('://epsilondigital.epsilonnet.gr/')){
+    const [original]=await tx.$queryRaw`SELECT a."checksum",a."contentData" FROM "DocumentAttachment" a JOIN "DocumentInbox" i
+      ON i."attachmentId"=a."id" AND i."companyId"=a."companyId" AND i."storeId"=a."storeId"
+      WHERE i."id"=${row.inboxId} AND i."companyId"=${companyId} AND i."storeId"=${storeId}
+        AND a."mimeType"='application/pdf' AND length(a."contentData")<=4533400`;
+    const pdf=await readEpsilonAirtimeOriginal(source,original);
+    if(pdf){
+      lines=pdf.lines.map(line=>({description:line.description,itemCode:line.itemCode,measurementUnit:1,quantity:line.quantity,
+        netValue:line.netAmount,vatAmount:0,vatCategory:7}));
+      diagnostics.prefillSource='PROVIDER_PDF';
+    }
   }
   const isCarton = line => line.measurementUnit === 7
     && /^(κιβώτιο|κιβωτια|κιβώτια|κυτίο|κυτιο|κυτία|κυτια|κιβ\.?|κβ\.?|carton)$/iu.test(line.measurementUnitTitle || "");
