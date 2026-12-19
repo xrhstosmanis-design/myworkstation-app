@@ -83,13 +83,14 @@ test("stored-XML draft without a job accepts one POS receipt, creates one review
     throw new Error(sql);
   },async $executeRaw(strings,...values){const sql=strings.join("?");writes.push(sql);
     if(sql.startsWith('INSERT INTO "DocumentAttachment"'))attachments.set(values[6],values[0]);
-    if(sql.startsWith('INSERT INTO "AiReaderJob"')){assert.equal(job,null);assert.equal(values.at(-1),"document");job={id:values[0],attachmentId:values[3],resultJson:JSON.parse(values[4])}}
+    if(sql.startsWith('INSERT INTO "AiReaderJob"')){assert.equal(job,null);assert.equal(values.at(-1),"document");assert.equal(values[5],null);job={id:values[0],attachmentId:values[3],resultJson:JSON.parse(values[4])}}
     if(sql.startsWith('UPDATE "AiReaderJob"'))job.resultJson={...job.resultJson,...JSON.parse(values[0])};
     if(sql.startsWith('UPDATE "PurchaseDocument"')){row.settlementMode=values[0];row.paymentTransactionId=values[1]}
     if(sql.startsWith('UPDATE "MyDataInboundDocument"'))row.rawPayload={...row.rawPayload,...JSON.parse(values[0])};
   },async $transaction(fn){return fn(db)}};
   assert.ok(await findMyDataPurchase(db,identity));
-  const first=await attachMyDataPosReceipt(db,identity,[page],payment,{id:"operator"});
+  // A POS operator is not a BackOffice user, so the new job keeps no user reference (FK).
+  const first=await attachMyDataPosReceipt(db,identity,[page],payment,{id:"operator",tokenType:"STORE_OPERATOR"});
   assert.equal(first.jobId,job.id);assert.equal(job.attachmentId,attachments.get("photo-checksum"));
   assert.equal(row.settlementMode,"PAID");assert.equal(row.paymentTransactionId,"payment");
   assert.equal(writes.filter(w=>w.startsWith('INSERT INTO "AiReaderJob"')).length,1);
