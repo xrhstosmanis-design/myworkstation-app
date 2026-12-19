@@ -6,13 +6,26 @@ import {getMailConfig} from './mail.js';
 import {assertCustomerDemoOutboundAllowed} from '../customer-demo-runtime.js';
 
 const euros=micros=>(Number(micros)/1000000).toLocaleString('el-GR',{style:'currency',currency:'EUR',minimumFractionDigits:2,maximumFractionDigits:6});
+// Owner-facing list of what the AI balance pays for. Keep in sync with the
+// wallet features (INVOICE_OPENAI/INVOICE_AI, INVOICE_AZURE, CASH_PAPER_READING,
+// OWNER_ASSISTANT, STAFF_SCHEDULE). Platform-only features are not listed.
+export const walletStoppedFeatures=[
+  'Ανάγνωση τιμολογίων και παραστατικών με AI (BackOffice και POS)',
+  'Ανάγνωση επικεφαλίδας παραστατικού στις πληρωμές του POS',
+  'Ανάγνωση χειρογράφων ταμείων στον Έλεγχο Ταμείων',
+  'Βοηθός AI ιδιοκτήτη',
+  'Πρόγραμμα προσωπικού με AI'
+];
+const featureBlock=kind=>kind==='LOW'||kind==='EMPTY'
+  ?`${kind==='EMPTY'?'Μέχρι την ανανέωση έχουν διακοπεί':'Όταν μηδενιστεί το υπόλοιπο θα διακοπούν'}:\n${walletStoppedFeatures.map(item=>`• ${item}`).join('\n')}\nΣυνεχίζουν κανονικά οι πωλήσεις, τα ταμεία και οι βάρδιες, η χειροκίνητη καταχώριση τιμολογίων και το υπόλοιπο πρόγραμμα.\n`
+  :'Οι πωλήσεις και το υπόλοιπο πρόγραμμα συνεχίζουν κανονικά.\n';
 export function walletNoticeText(notice,instructions='Η ανανέωση πληρώνεται στο MyWorkStation. Επικοινώνησε μαζί μας για τα στοιχεία πληρωμής.'){
   if(notice.postpaid){
     const paid=BigInt(notice.postpaid.amountDueMicros)===0n;
     return {subject:paid?'MyWorkStation · Εξοφλημένη πίστωση AI':'MyWorkStation · Πίστωση AI επί πιστώσει — εκκρεμεί εξόφληση',text:`Πιστώθηκαν ${euros(notice.amountMicros)} για χρήση AI επί πιστώσει.\nΑναφορά πίστωσης: ${notice.postpaid.reference}.\n${paid?'Η συγκεκριμένη πίστωση έχει εξοφληθεί.':`Εκκρεμεί η εξόφληση ${euros(notice.postpaid.amountDueMicros)} για αυτή την πίστωση.`}\nΣυνολική ανεξόφλητη οφειλή AI εταιρείας κατά την ενημέρωση: ${euros(notice.postpaid.totalDueMicros)}.\nΔιαθέσιμο υπόλοιπο AI κατά την ενημέρωση: ${euros(notice.postpaid.availableMicros)}.\n${instructions}\nΗ κατανάλωση AI μειώνει το διαθέσιμο υπόλοιπο, όχι την οφειλή. Η εξόφληση καταχωρίζεται χωριστά.`};
   }
   const intro=notice.kind==='CREDIT'?`Πιστώθηκαν ${euros(notice.amountMicros)} στο υπόλοιπο AI.`:notice.kind==='LOW'?'Το υπόλοιπο AI είναι χαμηλό (20% ή λιγότερο της τελευταίας ανανέωσης).':'Το υπόλοιπο AI εξαντλήθηκε. Χρειάζεται ανανέωση για να συνεχιστεί η χρήση AI.';
-  return {subject:notice.kind==='CREDIT'?'MyWorkStation · Επιβεβαίωση πίστωσης AI':notice.kind==='LOW'?'MyWorkStation · Χαμηλό υπόλοιπο AI':'MyWorkStation · Ανανέωση υπολοίπου AI',text:`${intro}\nΥπόλοιπο κατά την ειδοποίηση: ${euros(notice.balanceMicros)}.\nΤο υπόλοιπο αφορά συνολικά την εταιρεία σου.\n${instructions}\nΟι πωλήσεις και το υπόλοιπο πρόγραμμα συνεχίζουν κανονικά.\nΆνοιξε το MyWorkStation για το τρέχον υπόλοιπο.`};
+  return {subject:notice.kind==='CREDIT'?'MyWorkStation · Επιβεβαίωση πίστωσης AI':notice.kind==='LOW'?'MyWorkStation · Χαμηλό υπόλοιπο AI':'MyWorkStation · Ανανέωση υπολοίπου AI',text:`${intro}\nΥπόλοιπο κατά την ειδοποίηση: ${euros(notice.balanceMicros)}.\nΤο υπόλοιπο αφορά συνολικά την εταιρεία σου.\n${instructions}\n${featureBlock(notice.kind)}Άνοιξε το MyWorkStation για το τρέχον υπόλοιπο.`};
 }
 export async function sendWalletNotice({to,subject,text,companyId},env=process.env){
   assertCustomerDemoOutboundAllowed({companyId});
