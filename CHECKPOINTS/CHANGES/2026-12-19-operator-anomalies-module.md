@@ -9,7 +9,7 @@ Owner: Claude · Branch `feat/operator-anomalies-module-20261219` · Tracker `OP
 ## Τι αλλάζει (βήμα 1 από 2: BackOffice)
 
 - Νέο module καταλόγου `OPERATOR_ANOMALIES` (CONTROL, ownerOnly, commercialReady). Ενεργοποιείται ανά κατάστημα από το υπάρχον Super Admin `StorePaidModule` με μηνιαία τιμή/έναρξη/λήξη· ο κώδικας δεν ορίζει τιμή.
-- `GET /api/commerce/operator-anomalies?storeId&from&to` (`requireStoreModule`, tenant/store isolation, απορρίπτει staff/STORE_OPERATOR tokens, έως 92 ημέρες, προεπιλογή 7 ημέρες Αθήνας). **Μόνο ανάγνωση** από `PosSaleActionAudit`.
+- `GET /api/commerce/operator-anomalies?storeId&from&to`, ξεχωριστό mount στο `server/src/index.js` πριν από το commerce-v1 (τα tests κάνουν eval το commerce-v1) (`requireStoreModule`, tenant/store isolation, απορρίπτει staff/STORE_OPERATOR tokens, έως 92 ημέρες, προεπιλογή 7 ημέρες Αθήνας). **Μόνο ανάγνωση** από `PosSaleActionAudit`.
 - Υπολογισμός `server/src/lib/operator-anomalies.js`: ανά χειριστή, ανά 100 είδη (`CART_ITEM_ADD`): αφαιρέσεις+ακυρώσεις καλαθιού (μαζί, γιατί η ακύρωση όλου του καλαθιού αντί για αφαίρεση είδους είναι συνήθεια), μειώσεις τιμής POS, επιστροφές (`RETURN_ITEMS`/`RETURN`/`SCANNED_CASH_RETURN`). Ένδειξη όταν ≥5 κινήσεις, ≥30 είδη και ποσοστό ≥2× από τους υπόλοιπους χειριστές του ίδιου καταστήματος. Κείμενο: ένδειξη για έλεγχο, όχι απόδειξη.
 - Νέα καρτέλα BackOffice «Ασυνήθιστες κινήσεις χειριστών» στο Commerce Hub. Χωρίς ενεργό module εμφανίζει μήνυμα ενεργοποίησης.
 

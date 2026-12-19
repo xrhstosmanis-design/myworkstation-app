@@ -17,12 +17,10 @@ import {createInvoiceIssuerSupplier} from "../services/invoice-supplier-director
 import {uploadInvoiceInboxOriginal} from "../services/invoice-inbox-upload.js";
 import {mobileUploads} from "./mobile-invoice-upload.js";
 import orderSuggestionsRouter from "./order-suggestions.js";
-import operatorAnomaliesRouter from "./operator-anomalies.js";
 import lowValueProductsRouter from "./low-value-products.js";
 
 const router=Router();
 router.use(orderSuggestionsRouter);
-router.use(operatorAnomaliesRouter);
 router.use(lowValueProductsRouter);
 const id=()=>crypto.randomUUID();
 const num=value=>Number(value||0);

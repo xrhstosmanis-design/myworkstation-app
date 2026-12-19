@@ -63,8 +63,8 @@ test("module is sellable per store, owner-only, and the route is read-only and s
   assert.match(route,/a\."storeId"=\$\{storeId\} AND a\."companyId"=\$\{companyId\}/);
   assert.match(route,/staffAccess===true\|\|req\.user\?\.tokenType==="STORE_OPERATOR"/);
   assert.doesNotMatch(route,/\$executeRaw|INSERT|UPDATE|DELETE/);
-  const commerce=fs.readFileSync(new URL("../src/routes/commerce-v1.js",import.meta.url),"utf8");
-  assert.match(commerce,/router\.use\(operatorAnomaliesRouter\)/);
+  const index=fs.readFileSync(new URL("../src/index.js",import.meta.url),"utf8");
+  assert.match(index,/app\.use\("\/api\/commerce",auth,commerceTenantGuard,operatorAnomaliesRoutes\)/);
   const hub=fs.readFileSync(new URL("../../client/src/components/commerce/CommerceHub.jsx",import.meta.url),"utf8");
   assert.match(hub,/<OperatorAnomaliesPanel key=\{storeId\} api=\{api\} storeId=\{storeId\}\/>/);
 });
