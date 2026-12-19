@@ -106,3 +106,33 @@ export async function previewSavedAutomaticCashReport(db,scope,{day,expectedVers
     return readAutomaticCashPreviewInTransaction(tx,{...scope,day,frequency,configuration:settings.configuration,settingsVersion:settings.version,now});
   },{isolationLevel:"RepeatableRead",maxWait:5000,timeout:15000});
 }
+
+// BackOffice final cash result: the same read-only snapshot and calculation as
+// the daily owner email, admitted by the store-scoped cash authorization.
+// Never calls the AI reader, never writes, never changes reviews or amounts.
+export async function readOwnerFinalCashResult(db,user,storeId,day,{authorize,now=new Date()}={}){
+  if(!/^\d{4}-\d{2}-\d{2}$/.test(String(day||'')))fail(400,"Επίλεξε έγκυρη ημέρα.","CASH_FINAL_RESULT_INVALID_DATE");
+  const admission=authorize||(await import('../routes/cash-papers.js')).authorizeCashPaper;
+  const {scope}=await admission(db,user,storeId);
+  const {ownerFinalResult}=await import('./cash-owner-brief.js');
+  return db.$transaction(async tx=>{
+    await tx.$executeRawUnsafe("SET TRANSACTION READ ONLY");
+    const settings=await savedSettings(tx,scope.companyId,scope.storeId);
+    if(!settings)return {day,status:'NOT_CONFIGURED',lines:[]};
+    let preview;
+    try{
+      preview=await readAutomaticCashPreviewInTransaction(tx,{actorId:user.id,companyId:scope.companyId,storeId:scope.storeId,day,frequency:'DAILY',
+        configuration:settings.configuration,settingsVersion:settings.version,now,scheduled:true,cashOwnerAuthorized:true});
+    }catch(error){
+      if(error instanceof TypeError&&/completed cash paper period/.test(error.message))return {day,status:'DAY_NOT_COMPLETE',lines:[]};
+      throw error;
+    }
+    const cash=preview.reviewedCash;
+    if(!cash)return {day,status:'NOT_ENABLED',lines:[]};
+    if(!cash.report)return {day,status:'UNAVAILABLE',reason:cash.reason||null,holds:(preview.holds||[]).map(h=>h.code),lines:[]};
+    const evidence=cash.dailyEvidence;
+    if(!evidence?.shifts?.length||!evidence.shifts.every(s=>s.figures))return {day,status:'UNAVAILABLE',reason:'DAILY_EVIDENCE_UNAVAILABLE',lines:[]};
+    const {verdict,lines}=ownerFinalResult(cash.report,evidence);
+    return {day,status:verdict.status,provisional:cash.status!=='READY',dayCents:verdict.dayCents,checkCount:verdict.checkCount,lines};
+  },{isolationLevel:"RepeatableRead",maxWait:5000,timeout:15000});
+}

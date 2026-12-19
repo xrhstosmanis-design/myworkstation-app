@@ -1,0 +1,80 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {cashFinalVerdict,cashFinalVerdictText} from '../src/services/cash-final-verdict.js';
+
+const ok={status:'MATCHED',mismatches:[]};
+const shift=(id,name,d,extra={})=>({id,name,differenceCents:d,numericValid:true,nextId:null,handoffCents:0,paper:ok,cardDifferenceCents:0,eftposKnown:true,okto:{paperCents:null,systemCents:null},issues:[],...extra});
+
+test('Διαδόχου 18/12: three shifts, handoffs agree, day +3,86 €, no counting pair',()=>{
+  const v=cashFinalVerdict([shift('a','Λεωνίδας',0,{nextId:'b'}),shift('b','Ελένη',-226,{nextId:'c'}),shift('c','Ντίνος',612)]);
+  assert.equal(v.dayCents,386);
+  assert.equal(v.counting.length,0);
+  assert.equal(v.status,'DIFFERENCE');
+  const text=cashFinalVerdictText(v).join('\n');
+  assert.match(text,/Ημέρα · Πλεόνασμα \+3,86 €/);
+  assert.match(text,/Λεωνίδας · 0,00 € · όλα συμφωνούν/);
+});
+
+test('+10,00 and −9,90 on any two shifts of the day are one counting mistake',()=>{
+  const v=cashFinalVerdict([shift('a','Α',1000),shift('b','Β',50),shift('c','Γ',-990)]);
+  assert.equal(v.counting.length,1);
+  assert.deepEqual([v.counting[0].firstName,v.counting[0].secondName,v.counting[0].netCents],['Α','Γ',10]);
+  assert.equal(v.dayCents,60);
+  assert.match(cashFinalVerdictText(v).join('\n'),/Λάθος μέτρημα · Α \+10,00 € \/ Γ −9,90 € · καθαρή διαφορά \+0,10 €/);
+});
+
+test('outside 10% is not a counting mistake',()=>{
+  assert.equal(cashFinalVerdict([shift('a','Α',1000),shift('b','Β',-880)]).counting.length,0);
+  assert.equal(cashFinalVerdict([shift('a','Α',1000),shift('b','Β',-900)]).counting.length,1);
+  assert.equal(cashFinalVerdict([shift('a','Α',1000),shift('b','Β',900)]).counting.length,0);
+});
+
+test('closing miscount: the next shift wrote the correct opening, difference goes to the closing shift',()=>{
+  // Α counted 20 € less at closing (shortage −20), Β opened with the true amount.
+  const v=cashFinalVerdict([shift('a','Α',-2000,{nextId:'b',handoffCents:2000}),shift('b','Β',0)]);
+  assert.equal(v.handoffs[0].attributedTo,'Α');
+  assert.equal(v.shifts[0].resultCents,0);
+  assert.equal(v.shifts[1].resultCents,0);
+  assert.equal(v.dayCents,0);
+});
+
+test('opening miscount: the next shift wrote a wrong opening, difference goes to the next shift',()=>{
+  // Β wrote 15 € more as opening, so its own result looks −15.
+  const v=cashFinalVerdict([shift('a','Α',0,{nextId:'b',handoffCents:1500}),shift('b','Β',-1500)]);
+  assert.equal(v.handoffs[0].attributedTo,'Β');
+  assert.equal(v.shifts[1].resultCents,0);
+  assert.equal(v.dayCents,0);
+});
+
+test('unclear handoff stays for review but the day total still includes it',()=>{
+  const v=cashFinalVerdict([shift('a','Α',0,{nextId:'b',handoffCents:500}),shift('b','Β',0)]);
+  assert.equal(v.handoffs[0].attributedTo,null);
+  assert.equal(v.dayCents,500);
+  assert.match(cashFinalVerdictText(v).join('\n'),/Παράδοση Α → Β · διαφορά \+5,00 € · προς έλεγχο/);
+});
+
+test('handoff to the next day counts only when this shift clearly miscounted',()=>{
+  assert.equal(cashFinalVerdict([shift('a','Α',-700,{nextId:'x',handoffCents:700})]).dayCents,0);
+  assert.equal(cashFinalVerdict([shift('a','Α',0,{nextId:'x',handoffCents:700})]).dayCents,0);
+});
+
+test('paper, EFTPOS and OKTO mismatches become checks; invalid count blocks the day amount',()=>{
+  const v=cashFinalVerdict([
+    shift('a','Α',0,{paper:{status:'MATCHED',mismatches:[{label:'Έξοδα',paperCents:10869,systemCents:10069}]},cardDifferenceCents:-500,okto:{paperCents:4000,systemCents:3000}}),
+    shift('b','Β',null,{numericValid:false,paper:{status:'MISSING',mismatches:[]},eftposKnown:false})
+  ]);
+  assert.equal(v.dayCents,null);
+  assert.equal(v.status,'REVIEW');
+  const text=cashFinalVerdictText(v).join('\n');
+  assert.match(text,/Α · Έξοδα: χειρόγραφο 108,69 €, σύστημα 100,69 € \(\+8,00 €\)/);
+  assert.match(text,/Α · POS–EFTPOS −5,00 €/);
+  assert.match(text,/Α · OKTO: αναλυτική 40,00 €, σύστημα 30,00 €/);
+  assert.match(text,/Β · Δεν βρέθηκε αναγνώσιμο χειρόγραφο/);
+  assert.match(text,/Ημέρα · Δεν βγαίνει ποσό/);
+});
+
+test('a fully agreeing day says so',()=>{
+  const v=cashFinalVerdict([shift('a','Α',0,{nextId:'b'}),shift('b','Β',0)]);
+  assert.equal(v.status,'AGREES');
+  assert.match(cashFinalVerdictText(v)[1],/Το ταμείο συμφωνεί/);
+});

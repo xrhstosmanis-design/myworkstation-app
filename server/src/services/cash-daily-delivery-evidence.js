@@ -35,6 +35,7 @@ const notebookSectionSchema=z.object({
   lastLine:count.min(1).max(60),
   printedOperator:z.string().min(1).max(100).regex(/^[\p{L}\p{M} ]+$/u).nullable(),
   hasFullPrintedDate:z.boolean(),
+  dateReview:z.boolean().optional(),
   values:z.array(z.object({
     field:z.enum(Object.keys(notebookFieldLabels)),
     amountCents:cents.nullable()
@@ -58,7 +59,7 @@ export const dailyCashEvidenceSchema=z.object({
       openingOperational:cents.nullable(),actualOperational:cents.nullable(),expenses:cents.nullable(),
       cashSales:cents.nullable(),cardSales:cents.nullable(),eftposTotal:cents.nullable(),
       saleTotal:cents.nullable(),cardCount:count,openingSafe:cents.nullable(),closingSafe:cents.nullable(),
-      nextOpening:cents.nullable(),paySafe:z.array(z.object({id:z.string().min(1).max(200),amount:cents}).strict()).max(30)
+      nextOpening:cents.nullable(),nextSessionId:z.string().min(1).max(200).nullable().optional(),oktoCents:cents.nullable().optional(),paySafe:z.array(z.object({id:z.string().min(1).max(200),amount:cents}).strict()).max(30)
     }).strict().optional(),
     netlink:z.object({completedCount:count,reviewCount:count,amountCents:cents.nullable()}).strict().nullable()
   }).strict()).min(1).max(200),
