@@ -17,8 +17,9 @@ const sessions = {
     S('d3', 'ΤΣΙΤΣΙΚΑ ΕΛΕΝΗ', '2026-12-18T12:09:00Z', '2026-12-18T20:01:00Z', 406.9, 285.1, 285.1, 0, -2.26)],
 };
 const employees = {
-  [ACH]: [{employee: 'ΒΙΟΛΕΤΑ ΣΑΜΙΩΤΗ', sales: 250, revenue: '1252.90'}, {employee: 'ΘΕΟΔΩΡΗΣ ΖΩΗΣ', sales: 126, revenue: '658.30'}, {employee: 'Θεόφιλος', sales: 219, revenue: '957.40'}],
-  [DIA]: [{employee: 'ΑΝΤΡΕΑΣ ΑΧΤΥΠΗΣ', sales: 129, revenue: '692.00'}, {employee: 'ΛΕΩΝΙΔΑΣ ΑΝΑΣΤΑΣΙΟΥ', sales: 74, revenue: '414.50'}, {employee: 'ΝΤΙΝΟΣ ΠΑΝΑΓΙΩΤ', sales: 146, revenue: '632.00'}],
+  // Business-day window 18/12 (morning → evening shift; the night shifts opened on 17/12 belong to 17/12).
+  [ACH]: [{employee: 'ΒΙΟΛΕΤΑ ΣΑΜΙΩΤΗ', sales: 250, revenue: '1252.90'}, {employee: 'Θεόφιλος', sales: 219, revenue: '957.40'}],
+  [DIA]: [{employee: 'ΑΝΤΡΕΑΣ ΑΧΤΥΠΗΣ', sales: 129, revenue: '692.00'}, {employee: 'ΛΕΩΝΙΔΑΣ ΑΝΑΣΤΑΣΙΟΥ', sales: 74, revenue: '414.50'}],
 };
 const eleniPaper = {status: 'EXTRACTED_UNVERIFIED', actorName: 'Χρήστος', readAt: '2026-12-19T08:00:00Z', extraction: {dateText: '18/12', documentDate: '2026-12-18', operatorText: 'ΕΛΕΝΗ', shiftText: 'ΑΠΟΓΕΥΜΑ',
   lines: [{kind: 'CLOSING_CASH', label: 'ΦΥΛΑΞΗ', amountText: '200,00', uncertain: false}, {kind: 'CLOSING_CASH', label: 'ΚΕΡΜΑΤΑ', amountText: '35,50', uncertain: false},
@@ -42,7 +43,7 @@ function ctxFor(kind = 'OWNER') {
   return {calls, ctx: {native}, grant: {kind, displayName: 'Δ', identity: {userId: 'u', companyId: 'c', sessionId: 's', sessionVersion: 1, authorization: 'Bearer n'}}};
 }
 
-test('cash shifts for 18/12: variances, card difference sign, Athens cash day, totals', async () => {
+test('cash shifts for business day 18/12: variances, card difference sign, night shift of 17/12 excluded, totals', async () => {
   const {ctx, grant, calls} = ctxFor();
   const r = await callClaudeTool(grant, 'mws_cash_shifts', {storeIds: [ACH, DIA], from: '2026-12-18', to: '2026-12-18'}, ctx);
   const ach = r.stores.find(s => s.store.storeId === ACH), dia = r.stores.find(s => s.store.storeId === DIA);
@@ -52,16 +53,18 @@ test('cash shifts for 18/12: variances, card difference sign, Athens cash day, t
   assert.equal(by(ach, 'ΒΙΟΛΕΤΑ ΣΑΜΙΩΤΗ').cardDifference, -0.5);
   assert.equal(by(dia, 'ΛΕΩΝΙΔΑΣ ΑΝΑΣΤΑΣΙΟΥ').cashVariance, 0);
   assert.equal(by(dia, 'ΤΣΙΤΣΙΚΑ ΕΛΕΝΗ').cashVariance, -2.26);
-  assert.equal(by(ach, 'ΘΕΟΔΩΡΗΣ ΖΩΗΣ').cashDay, '2026-12-18'); // closed 07:15 Athens
-  assert.equal(by(ach, 'ΘΕΟΔΩΡΗΣ ΖΩΗΣ').openDay, '2026-12-17');
-  assert.equal(ach.totals.shortage, -5.36); assert.equal(ach.totals.surplus, 18.1); assert.equal(typeof ach.totals.cashSales, 'number');
+  // Opened 17/12 23:06 Athens → business day 17/12 (owner rule), so not part of 18/12.
+  assert.equal(by(ach, 'ΘΕΟΔΩΡΗΣ ΖΩΗΣ'), undefined);
+  assert.equal(by(ach, 'Θεόφιλος').cashDay, '2026-12-18');
+  assert.equal(ach.totals.shortage, -5.36); assert.equal(ach.totals.surplus, 3.9); assert.equal(ach.totals.turnover, 2210.3);
   const q = calls.find(c => c.path.endsWith('/daily-summary')).query;
-  assert.deepEqual(q, {period: 'CUSTOM', date: '2026-12-18', from: '2026-12-18', to: '2026-12-18'});
+  assert.deepEqual(q, {period: 'CUSTOM', date: '2026-12-19', from: '2026-12-18', to: '2026-12-19'});
 });
 
 test('reconciliation 18/12: sales as Αχτύπης in Ελένη shift, paper addition error 6€, missing paper, no false pairs', async () => {
-  const {ctx, grant} = ctxFor();
+  const {ctx, grant, calls} = ctxFor();
   const r = await callClaudeTool(grant, 'mws_cash_reconciliation', {storeIds: [ACH, DIA], from: '2026-12-18', to: '2026-12-18'}, ctx);
+  assert.ok(calls.some(c => c.path === '/api/commerce/sales/advanced-report' && c.query.storeId === DIA && c.query.from === '2026-12-18T03:52:00.000Z' && c.query.to === '2026-12-18T20:01:00.000Z'));
   const ach = r.stores.find(s => s.store.storeId === ACH), dia = r.stores.find(s => s.store.storeId === DIA);
   const other = dia.findings.filter(f => f.rule === 'SALES_UNDER_OTHER_OPERATOR');
   assert.equal(other.length, 1); assert.equal(other[0].posAccount, 'ΑΝΤΡΕΑΣ ΑΧΤΥΠΗΣ'); assert.equal(other[0].sales, 129);
@@ -73,6 +76,7 @@ test('reconciliation 18/12: sales as Αχτύπης in Ελένη shift, paper a
   assert.ok(ach.findings.some(f => f.rule === 'CARD_DIFFERENCE' && f.amount === -0.5));
   assert.equal(dia.byOperator.find(o => o.operator === 'ΤΣΙΤΣΙΚΑ ΕΛΕΝΗ').cashVariance, -2.26);
   assert.equal(JSON.stringify(r).includes('"sales":[{'), false); // native per-sale list not copied
+  assert.deepEqual(dia.businessDay.window, {from: '2026-12-18T03:52:00.000Z', to: '2026-12-18T20:01:00.000Z'});
 });
 
 test('staff: no paper reading, staff cash route with store header', async () => {
