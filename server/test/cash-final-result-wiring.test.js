@@ -47,3 +47,9 @@ test('BackOffice final result is store-authorized, read-only and shares the emai
   assert.match(panel,/\/final-result\?/);
   assert.doesNotMatch(panel,/method:"POST"/);
 });
+
+test('abbreviated operator name on paper is kept for the name check',()=>{
+  const extraction={dateText:'19/12/2026',lines:[{kind:'OTHER',label:'Χειριστής: ΑΝΤΩΝΗΣ Κ.',amountText:null,amountCents:null,quantityText:null,timeText:null,uncertain:false,requiresReview:false},...sheet('19/12/2026').lines]};
+  const [section]=observeHandwrittenSections({extraction,storedDate:'2026-12-19',cashDay:'2026-12-19',declaredForDay:true});
+  assert.equal(section.printedOperator,'ΑΝΤΩΝΗΣ Κ');
+});

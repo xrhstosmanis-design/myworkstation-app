@@ -42,8 +42,9 @@ function sectionHeadingLabel(heading){
 
 function printedSectionName(heading){
  const label=sectionHeadingLabel(heading);
- if(!label||!/^ΧΕΙΡΙΣΤΗΣ:\s*[\p{L} ]+$/u.test(normalized(label)))return null;
- const name=label.slice(label.indexOf(':')+1).trim().replace(/ +/g,' ');
+ if(!label||!/^ΧΕΙΡΙΣΤΗΣ:\s*[\p{L} .]+$/u.test(normalized(label)))return null;
+ // Abbreviated surnames are common on paper («ΑΝΤΩΝΗΣ Κ.»).
+ const name=label.slice(label.indexOf(':')+1).replace(/\./g,' ').trim().replace(/ +/g,' ');
  return name.length<=100&&/^[\p{L}\p{M} ]+$/u.test(name)?name:null;
 }
 
