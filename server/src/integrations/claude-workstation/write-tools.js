@@ -1,5 +1,6 @@
 import {fail} from './errors.js';
 import {purchaseFixConfirm} from './purchase-fix-tools.js';
+import {readShifts, athensDay} from './cash-tools.js';
 
 const ID = /^[A-Za-z0-9_-]{1,180}$/;
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
@@ -128,10 +129,11 @@ export const writeTools = [
       storeId: {type: 'string'}, supplierId: {type: 'string'}, paymentMethod: {type: 'string', enum: Object.keys(METHODS)},
       paidAt: {type: 'string', pattern: '^\\d{4}-\\d{2}-\\d{2}$'}, note: {type: 'string', maxLength: 300},
       noDocumentAcknowledged: {type: 'boolean', description: 'true μόνο αν ο χρήστης αποδέχτηκε ρητά τη δήλωση ευθύνης χωρίς αποδεικτικό'},
+      terminalPos: {type: 'string', maxLength: 120, description: 'Μόνο για CASH_SHIFT όταν υπάρχουν πολλές ανοιχτές βάρδιες: το POS της βάρδιας'},
       allocations: {type: 'array', minItems: 1, maxItems: 80, items: {type: 'object', additionalProperties: false, required: ['purchaseDocumentId', 'amount'],
         properties: {purchaseDocumentId: {type: 'string'}, amount: {type: 'number', exclusiveMinimum: 0}}}}}},
     async run(grant, args, ctx) {
-      only(args, ['storeId', 'supplierId', 'paymentMethod', 'paidAt', 'note', 'noDocumentAcknowledged', 'allocations']);
+      only(args, ['storeId', 'supplierId', 'paymentMethod', 'paidAt', 'note', 'noDocumentAcknowledged', 'allocations', 'terminalPos']);
       const storeId = str(args.storeId, {pattern: ID, required: true}), supplierId = str(args.supplierId, {pattern: ID, required: true});
       if (!METHODS[args.paymentMethod]) fail('MWS_INVALID_ARGUMENTS', 422);
       const paidAt = str(args.paidAt, {pattern: DATE, required: true}), note = str(args.note, {max: 300});
@@ -145,9 +147,26 @@ export const writeTools = [
       const total = money(allocations.reduce((s, a) => s + a.amount, 0));
       const body = {supplierId, paymentMethod: args.paymentMethod, paidAt: `${paidAt}T12:00:00+02:00`, evidenceMode: 'NO_DOCUMENT',
         noDocumentAcknowledged: true, allocations, ...(note ? {note: `${note} · Από Claude`} : {note: 'Από Claude'})};
-      const c = ctx.confirmations.create(grant, {action: 'SUPPLIER_PAYMENT', storeId, payload: body});
+      // CASH_SHIFT: the native route takes the payment from the OPEN shift of the request's POS
+      // (x-mws-terminal-pos, default MAIN). Resolve that shift here and show it in the preview.
+      let shift = null;
+      if (args.paymentMethod === 'CASH_SHIFT') {
+        const wanted = args.terminalPos === undefined ? null : str(args.terminalPos, {max: 120, pattern: /^[A-Za-z0-9 _.-]{1,120}$/, required: true}).toUpperCase();
+        const today = athensDay(new Date()), from = athensDay(Date.now() - 3 * 86_400_000);
+        const r = await readShifts(grant, ctx, {storeId, name: null}, {from, to: today});
+        if (!r.ok) return {ok: false, reason: 'Δεν ήταν δυνατή η ανάγνωση των ανοιχτών βαρδιών.'};
+        const open = (r.data?.sessions || []).filter(x => x.status === 'OPEN' && x.terminalPos)
+          .map(x => ({terminalPos: String(x.terminalPos).toUpperCase(), operator: x.openedByName ?? null, openedAt: x.openedAt ?? null, sessionId: x.id}));
+        const pick = wanted ? open.filter(x => x.terminalPos === wanted) : open;
+        if (!open.length) return {ok: false, reason: 'Δεν υπάρχει ανοιχτή βάρδια στο κατάστημα· η πληρωμή από ταμείο βάρδιας δεν είναι δυνατή.'};
+        if (pick.length !== 1) return {ok: false, reason: wanted ? 'Δεν υπάρχει ανοιχτή βάρδια σε αυτό το POS.' : 'Υπάρχουν πολλές ανοιχτές βάρδιες· όρισε terminalPos.',
+          openShifts: open.map(({sessionId, ...x}) => x)};
+        shift = pick[0];
+      }
+      const c = ctx.confirmations.create(grant, {action: 'SUPPLIER_PAYMENT', storeId, payload: body, ...(shift ? {terminalPos: shift.terminalPos} : {})});
       return {ok: true, action: 'Καταχώρηση πληρωμής προμηθευτή στο MyWorkStation (όχι τραπεζική κίνηση)', storeId, supplierId,
-        method: METHODS[args.paymentMethod], paidAt, total, allocations, evidence: 'Χωρίς αποδεικτικό, με δήλωση ευθύνης του χρήστη',
+        method: METHODS[args.paymentMethod], ...(shift ? {shift: {terminalPos: shift.terminalPos, operator: shift.operator, openedAt: shift.openedAt,
+          effect: 'Αφαιρείται από τα μετρητά αυτής της ανοιχτής βάρδιας.'}} : {}), paidAt, total, allocations, evidence: 'Χωρίς αποδεικτικό, με δήλωση ευθύνης του χρήστη',
         note: grant.kind === 'STAFF' ? 'Η πληρωμή από Προσωπικό μένει προς έλεγχο ιδιοκτήτη, όπως στην οθόνη.' : undefined, ...c};
     }},
   {name: 'mws_prepare_cash_review', title: 'Προετοιμασία απόφασης ελέγχου βάρδιας', readOnly: true,
@@ -219,7 +238,8 @@ export const writeTools = [
         }
         if (item.action === 'SUPPLIER_PAYMENT') {
           const r = await storeCall(grant, ctx, item.storeId, {method: 'POST',
-            path: `/api/transactions/stores/${encodeURIComponent(item.storeId)}/supplier-settlements`, body: {...item.payload, idempotencyKey: item.idempotencyKey}});
+            path: `/api/transactions/stores/${encodeURIComponent(item.storeId)}/supplier-settlements`, body: {...item.payload, idempotencyKey: item.idempotencyKey},
+            ...(item.terminalPos ? {terminalPos: item.terminalPos} : {})});
           return r.ok ? {ok: true, created: 'SUPPLIER_PAYMENT', result: r.data} : failure(r);
         }
         if (item.action === 'CASH_REVIEW') {

@@ -13,11 +13,11 @@ export function createConfirmations({now = Date.now} = {}) {
   const owner = grant => `${grant.identity.userId}:${grant.identity.sessionId}:${grant.identity.companyId}:${grant.kind}`;
   const sweep = () => {for (const [k, v] of pending) if (v.expiresAt <= now()) pending.delete(k);};
   return {
-    create(grant, {action, storeId, payload, preview}) {
+    create(grant, {action, storeId, payload, preview, terminalPos}) {
       sweep();
       if (pending.size >= 2000) fail('temporarily_unavailable', 503);
       const id = 'mwsc_cf_' + randomBytes(18).toString('base64url');
-      pending.set(id, {owner: owner(grant), action, storeId, payload, preview, state: 'PENDING', expiresAt: now() + TTL,
+      pending.set(id, {owner: owner(grant), action, storeId, payload, preview, terminalPos: terminalPos || null, state: 'PENDING', expiresAt: now() + TTL,
         idempotencyKey: 'claude-' + createHash('sha256').update(id).digest('hex').slice(0, 40)});
       return {confirmationId: id, expiresInMinutes: TTL / 60_000};
     },

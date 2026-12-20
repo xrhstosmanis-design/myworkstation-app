@@ -74,7 +74,7 @@ test('confirmation expires', async () => {
 test('supplier payment: needs explicit no-document acknowledgement, uses native idempotency key once', async () => {
   const {calls, native} = nativeStub();
   const ctx = {native, confirmations: createConfirmations()};
-  const base = {storeId: 'st1', supplierId: 'sup1', paymentMethod: 'CASH_SHIFT', paidAt: '2026-12-19', allocations: [{purchaseDocumentId: 'd1', amount: 120.5}]};
+  const base = {storeId: 'st1', supplierId: 'sup1', paymentMethod: 'BANK_TRANSFER', paidAt: '2026-12-19', allocations: [{purchaseDocumentId: 'd1', amount: 120.5}]};
   const refused = await callClaudeTool(grant(), 'mws_prepare_supplier_payment', {...base, noDocumentAcknowledged: false}, ctx);
   assert.equal(refused.ok, false);
   await assert.rejects(callClaudeTool(grant(), 'mws_prepare_supplier_payment', {...base, noDocumentAcknowledged: true, allocations: [{purchaseDocumentId: 'd1', amount: 1.005}]}, ctx));
@@ -143,4 +143,30 @@ test('report email: registered recipients only, preview sends nothing, one email
   assert.equal(sent.length, 2); assert.equal(done.sent, 2);
   assert.deepEqual(sent.map(m => m.to), ['logistis@example.com', 'synergatis@example.com']);
   assert.ok(sent.every(m => m.subject === 'Ταμεία 18/12' && m.filename.endsWith('.pdf') && m.companyId === 'c1'));
+});
+
+// LAB 20/12/2026: CASH_SHIFT failed with «Η ενεργή βάρδια έχει κλείσει» because the native route
+// looks up the OPEN shift by the request's POS (x-mws-terminal-pos, default MAIN).
+test('supplier payment from shift cash: resolves the open shift POS, shows it, sends its terminal header', async () => {
+  const calls = [];
+  const sessions = [{id: 'o1', status: 'OPEN', terminalPos: 'LAB-POS-01', openedByName: 'Χειριστής 1', openedAt: new Date(Date.now() - 3600e3).toISOString()},
+    {id: 'c1', status: 'CLOSED', terminalPos: 'LAB-POS-02', openedByName: 'Χ2', openedAt: '2026-12-19T06:00:00Z', closedAt: '2026-12-19T14:00:00Z'}];
+  const native = async (g, r) => {calls.push(r);
+    if (r.path.endsWith('/daily-summary')) return {ok: true, status: 200, data: {store: {name: 'LAB'}, sessions}};
+    if (r.path.endsWith('/supplier-settlements')) return {ok: true, status: 200, data: {status: 'CONFIRMED'}};
+    return {ok: false, status: 404};};
+  const ctx = {native, confirmations: createConfirmations()};
+  const base = {storeId: 'st1', supplierId: 'sp1', paymentMethod: 'CASH_SHIFT', paidAt: '2026-12-20', noDocumentAcknowledged: true, allocations: [{purchaseDocumentId: 'd1', amount: 1.13}]};
+  const p = await callClaudeTool(grant(), 'mws_prepare_supplier_payment', base, ctx);
+  assert.equal(p.ok, true); assert.equal(p.shift.terminalPos, 'LAB-POS-01'); assert.equal(p.shift.operator, 'Χειριστής 1');
+  await callClaudeTool(grant(), 'mws_confirm', {confirmationId: p.confirmationId}, ctx);
+  const post = calls.find(c => c.path.endsWith('/supplier-settlements'));
+  assert.equal(post.terminalPos, 'LAB-POS-01');
+  const wrong = await callClaudeTool(grant(), 'mws_prepare_supplier_payment', {...base, terminalPos: 'LAB-POS-02'}, ctx);
+  assert.equal(wrong.ok, false); assert.deepEqual(wrong.openShifts.map(x => x.terminalPos), ['LAB-POS-01']);
+  sessions[0].status = 'CLOSED';
+  const none = await callClaudeTool(grant(), 'mws_prepare_supplier_payment', base, ctx);
+  assert.equal(none.ok, false);
+  const bank = await callClaudeTool(grant(), 'mws_prepare_supplier_payment', {...base, paymentMethod: 'BANK_TRANSFER'}, ctx);
+  assert.equal(bank.ok, true); assert.equal(bank.shift, undefined);
 });
