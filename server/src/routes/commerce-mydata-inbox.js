@@ -476,7 +476,10 @@ async function performSync(req,branch=null){
           -- accepted by both the reader and its caller; V6: truncated 9-character
           -- unit price such as 100,00000).
           OR (m."rawPayload"->>'providerLinesPrefillV3' IS DISTINCT FROM 'true' AND m."invoiceType" IN ('5.1','5.2'))
-          OR (m."rawPayload"->>'providerLinesPrefillV6' IS DISTINCT FROM 'true' AND m."invoiceType"='2.1'))
+          OR (m."rawPayload"->>'providerLinesPrefillV6' IS DISTINCT FROM 'true' AND m."invoiceType"='2.1')
+          -- 20/12/2026: Entersoft originals through e-invoicing.gr (ΚΑΠΝΟΠΟΛΙΣ).
+          OR (m."rawPayload"->>'entersoftLinesPrefillV1' IS DISTINCT FROM 'true' AND m."invoiceType"='1.1'
+            AND m."rawPayload"->>'xml' LIKE '%://e-invoicing.gr/%'))
         AND NOT EXISTS (SELECT 1 FROM "PurchaseOrderLine" l WHERE l."orderId"=o."id")
       ORDER BY m."fetchedAt",m."id" LIMIT 10`;
     for(const item of emptyDrafts){

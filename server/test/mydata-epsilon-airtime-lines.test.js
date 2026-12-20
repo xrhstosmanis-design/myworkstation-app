@@ -58,7 +58,7 @@ test('the airtime reader is wired into central prefill, preview and the one-shot
   assert.match(branch,/isAirtimeAggregateXml\(xmlLines,source\.totalNet\)/);
   assert.doesNotMatch(branch,/xmlLines\.length===1/);
   assert.match(original,/provider\.hostname!=='epsilondigital\.epsilonnet\.gr'/);
-  assert.match(original,/'providerLinesPrefillV3',true,'providerLinesPrefillV6',true\)/);
+  assert.match(original,/'providerLinesPrefillV3',true,'providerLinesPrefillV6',true[,)]/);
   assert.match(preview,/\?\?await readEpsilonAirtimeOriginal\(source,/);
   assert.match(sync,/providerLinesPrefillV3' IS DISTINCT FROM 'true' AND m\."invoiceType" IN \('5\.1','5\.2'\)/);
   assert.match(sync,/providerLinesPrefillV6' IS DISTINCT FROM 'true' AND m\."invoiceType"='2\.1'/);
