@@ -3,9 +3,16 @@
 // original lists each card. Every row must reconcile qty × price − discount =
 // net, VAT stays zero and the row sum must equal the myDATA net total.
 const moneyPattern = /^(?:\d{1,3}(?:\.\d{3})+|\d{1,9}),\d{2}$/;
-const pricePattern = /^\d{1,7},\d{6}$/;
+// The unit price is printed in a fixed 9-character column: 15,000000 but
+// 100,00000 (decimals truncated). Accept six decimals, or fewer only when the
+// token fills exactly that column; qty × price must still equal the initial value.
+const pricePattern = /^(?:\d{1,7},\d{6}|(?=.{9}$)\d{4,7},\d{1,5}|(?=.{9}$)\d{1,3},\d{5})$/;
 const cents = value => moneyPattern.test(value || '') ? Number(value.replaceAll('.', '').replace(',', '')) : NaN;
-const micros = value => pricePattern.test(value || '') ? Number(value.replace(',', '')) : NaN;
+const micros = value => {
+  if (!pricePattern.test(value || '')) return NaN;
+  const [units, decimals] = value.split(',');
+  return Number(units) * 1000000 + Number(decimals.padEnd(6, '0'));
+};
 const money = value => (value / 100).toFixed(2).replace('.', ',');
 
 export function parseEpsilonAirtimeLines(text, pageCount, totals) {
