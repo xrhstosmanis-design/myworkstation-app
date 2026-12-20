@@ -123,6 +123,7 @@ export async function readMyDataDraftSourceLines(db, { companyId, storeId, order
       m."totalNet"::text AS "totalNet", m."totalVat"::text AS "totalVat", m."totalGross"::text AS "totalGross",
       CASE WHEN length(m."rawPayload"->>'xml') <= 1000000 THEN m."rawPayload"->>'xml' END AS xml,
       a."checksum" AS "pdfChecksum", job.result AS "jobResult",
+      (m."rawPayload"->>'originalIdentityVerified'='true' AND m."rawPayload"->>'originalIdentityWarning' IS NULL) AS "identityVerified",
       CASE WHEN ((m."invoiceType" IN ('5.1','5.2') AND m."rawPayload"->>'xml' LIKE '%://einvoice.%')
           OR (m."invoiceType"='2.1' AND m."rawPayload"->>'xml' LIKE '%://epsilondigital.epsilonnet.gr/%'))
         AND length(a."contentData")<=4533400 THEN a."contentData" END AS "contentData"
