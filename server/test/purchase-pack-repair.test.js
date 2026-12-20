@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import {previewPackRepair,applyPackRepair} from "../src/services/purchase-pack-repair.js";
+import {previewPackRepair,applyPackRepair,registerPurchasePackRepair} from "../src/services/purchase-pack-repair.js";
 
 const baseRow={lineId:"L1",orderId:"O1",productId:"P1",supplierCode:"014",description:"TEREA AMBER",quantity:2,netAmount:74,exciseTotal:0,
   stockUnitsPerInvoiceUnit:1,companyId:"C1",storeId:"S1",supplierId:"SUP1",status:"INVOICED",invoiceNumber:"03ΤΔΑ 1",postedAt:"2026-11-24T00:00:00Z",
@@ -66,4 +66,13 @@ test("Apply needs the preview's hash and writes stock, line, mapping and an idem
   assert.match(sql,/UPDATE "Product" SET "costPrice"/);
   const movement=db.calls.find(c=>c[1].includes('INSERT INTO "StockMovement"'));
   assert.equal(movement[2].at(-1),"pack-repair:L1");
+});
+
+test("Platform Super Admin (owner role) may use the repair; a support-access token may not",async()=>{
+  const routes={};const router={post:(path,...h)=>{routes[path]=h}};
+  registerPurchasePackRepair(router,fakeDb([baseRow]));
+  const [guard]=routes["/purchase-pack-repair/preview"];
+  const run=user=>{let status=200,next=false;guard({user},{status(s){status=s;return this},json(){return this}},()=>{next=true});return {status,next}};
+  assert.deepEqual(run({role:"OWNER",isSuperAdmin:true}),{status:200,next:true});
+  assert.deepEqual(run({role:"OWNER",isSuperAdmin:true,supportContext:{companyId:"C1"}}),{status:403,next:false});
 });
