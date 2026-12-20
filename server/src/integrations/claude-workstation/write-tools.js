@@ -227,7 +227,7 @@ export const writeTools = [
         }
         if (item.action === 'REPORT_EMAIL') {
           const {scope, subject, title, message, sections, recipients} = item.payload;
-          const generatedAt = new Intl.DateTimeFormat('el-GR', {timeZone: 'Europe/Athens', dateStyle: 'short', timeStyle: 'short'}).format(new Date());
+          const generatedAt = new Intl.DateTimeFormat('el-GR', {timeZone: 'Europe/Athens', dateStyle: 'short', timeStyle: 'short', hourCycle: 'h23'}).format(new Date());
           const pdf = await ctx.reportMail.pdf({title, storeName: scope.storeName, generatedAt, sections});
           const text = `${message ? message + '\n\n' : ''}${title}\nΗ αναφορά επισυνάπτεται σε PDF.\n\n— MyWorkStation`;
           const results = [];
