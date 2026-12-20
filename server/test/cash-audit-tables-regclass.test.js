@@ -11,8 +11,8 @@ test("existingAuditTables returns the audit table names as text, not regclass",(
   assert.ok(start>=0);
   const body=source.slice(start,source.indexOf("\n}",start));
   for(const [table,alias] of [["StoreOperatorAudit","operator"],["PosSaleActionAudit","actions"],["PosSaleSafetyAudit","safety"]])
-    assert.match(body,new RegExp(`CAST\\(to_regclass\\('"${table}"'\\) AS TEXT\\) AS "${alias}"`));
-  assert.doesNotMatch(body.replace(/CAST\(to_regclass\('[^']+'\) AS TEXT\)/g,""),/to_regclass\(/);
+    assert.match(body,new RegExp(`to_regclass\\('"${table}"'\\)::text AS "${alias}"`));
+  assert.doesNotMatch(body.replace(/to_regclass\('[^']+'\)::text/g,""),/to_regclass\(/);
 });
 
 test("no raw SELECT in the server returns a bare to_regclass column",()=>{
