@@ -8,13 +8,14 @@ import {fail} from './errors.js';
 const EMAIL = /^[^\s@,;<>"]{1,64}@[^\s@,;<>"]{1,190}\.[A-Za-z]{2,24}$/;
 const FONT = fileURLToPath(new URL('../../../assets/fonts/DejaVuSans.ttf', import.meta.url));
 
-// Recipients = every address the owner registered for automatic reports of the
-// company (company-wide or this store), except those that were revoked.
+// Recipients = every address the owner registered for automatic reports of THIS
+// store only (owner decision 20/12/2026: each recipient gets only the stores they
+// are registered for), except those that were revoked.
 // Owner decision 20/12/2026: registration by the owner is the agreement;
 // recipient-side email verification is not required for Claude sends.
 export async function listReportRecipients(db, {companyId, storeId}) {
   const rows = await db.$queryRaw`SELECT DISTINCT ON (lower("email")) lower("email") AS "email", ("verifiedAt" IS NOT NULL) AS "verified", "storeId"
-    FROM "AutomaticReportRecipient" WHERE "companyId"=${companyId} AND ("storeId"=${storeId} OR "storeId" IS NULL) AND "revokedAt" IS NULL
+    FROM "AutomaticReportRecipient" WHERE "companyId"=${companyId} AND "storeId"=${storeId} AND "revokedAt" IS NULL
     ORDER BY lower("email"), "verifiedAt" DESC NULLS LAST LIMIT 101`;
   if (rows.length > 100) fail('MWS_TOO_MANY_RECIPIENTS', 422);
   return rows.filter(r => EMAIL.test(r.email) && !/\.invalid$/i.test(r.email)).map(r => ({email: r.email, verified: r.verified === true}));

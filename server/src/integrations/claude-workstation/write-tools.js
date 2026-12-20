@@ -169,7 +169,7 @@ export const writeTools = [
         decision: d.label, amount: money(amount), note, ...c};
     }},
   {name: 'mws_prepare_report_email', title: 'Προετοιμασία αποστολής αναφοράς με email', readOnly: true,
-    description: 'Ετοιμάζει (ΔΕΝ στέλνει) αναφορά PDF με email προς τους παραλήπτες αναφορών που έχει καταχωρήσει ο Ιδιοκτήτης για την εταιρεία/το κατάστημα (εκτός όσων έχουν ανακαλέσει). Γράψε εσύ τίτλο και ενότητες από τα αποτελέσματα των εργαλείων. Επιστρέφει λίστα παραληπτών και confirmationId· δείξε τη λίστα και κάλεσε mws_confirm όταν ο χρήστης πει «στείλε». Κάθε παραλήπτης λαμβάνει ξεχωριστό email.',
+    description: 'Ετοιμάζει (ΔΕΝ στέλνει) αναφορά PDF με email προς τους παραλήπτες αναφορών που έχει καταχωρήσει ο Ιδιοκτήτης για ΑΥΤΟ το κατάστημα (εκτός όσων έχουν ανακαλέσει· κάθε παραλήπτης λαμβάνει μόνο τα καταστήματά του). Για πολλά καταστήματα, ξεχωριστή αναφορά ανά κατάστημα. Γράψε εσύ τίτλο και ενότητες από τα αποτελέσματα των εργαλείων. Επιστρέφει λίστα παραληπτών και confirmationId· δείξε τη λίστα και κάλεσε mws_confirm όταν ο χρήστης πει «στείλε». Κάθε παραλήπτης λαμβάνει ξεχωριστό email.',
     inputSchema: {type: 'object', additionalProperties: false, required: ['storeId', 'subject', 'title', 'sections'], properties: {
       storeId: {type: 'string'}, subject: {type: 'string', maxLength: 200}, title: {type: 'string', maxLength: 200},
       message: {type: 'string', maxLength: 2000, description: 'Σύντομο κείμενο του email'},
@@ -194,7 +194,7 @@ export const writeTools = [
         if (unknown.length) return {ok: false, reason: 'Μόνο καταχωρημένοι παραλήπτες αναφορών επιτρέπονται.', notRegistered: unknown};
         recipients = recipients.filter(r => wanted.has(r.email));
       }
-      if (!recipients.length) return {ok: false, reason: 'Δεν υπάρχουν καταχωρημένοι παραλήπτες αναφορών για αυτό το κατάστημα/εταιρεία.'};
+      if (!recipients.length) return {ok: false, reason: 'Δεν υπάρχουν καταχωρημένοι παραλήπτες αναφορών για αυτό το κατάστημα.'};
       const c = ctx.confirmations.create(grant, {action: 'REPORT_EMAIL', storeId, payload: {scope, subject, title, message, sections, recipients: recipients.map(r => r.email)}});
       return {ok: true, action: 'Αποστολή αναφοράς PDF με email', subject, title, sections: sections.length, store: scope.storeName,
         recipients: recipients.map(r => ({email: r.email, verified: r.verified})), ...c};

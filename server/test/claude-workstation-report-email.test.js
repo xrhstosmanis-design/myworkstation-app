@@ -2,13 +2,13 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {listReportRecipients, buildReportPdf, createReportMailer} from '../src/integrations/claude-workstation/report-email.js';
 
-test('recipients: not revoked, company or store scoped, invalid/test domains dropped', async () => {
+test('recipients: not revoked, only this store, invalid/test domains dropped', async () => {
   let sql = '';
   const db = {$queryRaw: async (strings, ...values) => {sql = strings.join('?'); assert.deepEqual(values, ['c1', 'st1']);
     return [{email: 'a@example.com', verified: false}, {email: 'lab-report-a-20261101@example.invalid', verified: false}, {email: 'b@example.com', verified: true}];}};
   const r = await listReportRecipients(db, {companyId: 'c1', storeId: 'st1'});
   assert.deepEqual(r, [{email: 'a@example.com', verified: false}, {email: 'b@example.com', verified: true}]);
-  assert.match(sql, /"revokedAt" IS NULL/); assert.match(sql, /"storeId" IS NULL/);
+  assert.match(sql, /"revokedAt" IS NULL/); assert.match(sql, /"storeId"=\?/); assert.doesNotMatch(sql, /IS NULL\)/);
 });
 
 test('pdf: Greek text renders to a PDF buffer', async () => {
