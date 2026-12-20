@@ -1,3 +1,4 @@
+import {runSchemaBootstrap} from "../hot-table-schema.js";
 import { Router } from "express";
 import { z } from "zod";
 import { prisma } from "../prisma.js";
@@ -39,7 +40,7 @@ const tableStatements=[
 
 async function ensureTables(){
   if(!tablesPromise){
-    tablesPromise=(async()=>{for(const sql of tableStatements)await prisma.$executeRawUnsafe(sql)})()
+    tablesPromise=(async()=>{await runSchemaBootstrap(prisma,tableStatements,{lockTimeout:"3s"})})()
       .catch(error=>{tablesPromise=undefined;throw error});
   }
   return tablesPromise;

@@ -1,3 +1,4 @@
+import {runSchemaBootstrap} from "../hot-table-schema.js";
 import {readCashExpenseEvidence,cashExpenseFindings} from "../services/cash-expense-evidence.js";
 import {requireStaffGrant} from '../services/backoffice-staff-access.js';
 import {readCashReviewEvidence} from "../services/cash-review-evidence.js";
@@ -106,7 +107,7 @@ const tableStatements = [
 ];
 
 async function ensureTables(){
-  if(!tablesPromise){tablesPromise=(async()=>{for(const sql of tableStatements)await prisma.$executeRawUnsafe(sql)})().catch(error=>{tablesPromise=undefined;throw error})}
+  if(!tablesPromise){tablesPromise=(async()=>{await runSchemaBootstrap(prisma,tableStatements,{lockTimeout:"3s"})})().catch(error=>{tablesPromise=undefined;throw error})}
   return tablesPromise;
 }
 

@@ -1,4 +1,4 @@
-import {executeHotTableBootstrap} from "./hot-table-schema.js";
+import {runSchemaBootstrap} from "./hot-table-schema.js";
 import {prisma} from "./prisma.js";
 
 const statements=[
@@ -241,7 +241,7 @@ $$ LANGUAGE plpgsql`,
 ];
 
 export async function ensureSupplierItemLearningSchema(){
-  for(const statement of statements) await executeHotTableBootstrap(prisma,statement);
+  await runSchemaBootstrap(prisma,statements);
   console.log("Supplier item learning + POS OCR approval bridge + AI line preservation + anchor guard bootstrap completed.");
 }
 
