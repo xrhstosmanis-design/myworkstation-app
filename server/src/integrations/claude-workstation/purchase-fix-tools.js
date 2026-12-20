@@ -115,7 +115,7 @@ async function pageContent(page) {
       return {type: 'image', data: buf.toString('base64'), mimeType: 'image/jpeg'};
     }
     const buf = await sharp(Buffer.from(data, 'base64'), {failOn: 'none'}).rotate()
-      .resize({width: 1800, height: 2400, fit: 'inside', withoutEnlargement: true}).jpeg({quality: 80}).toBuffer();
+      .resize({width: 1600, height: 2200, fit: 'inside', withoutEnlargement: true}).jpeg({quality: 72}).toBuffer();
     return {type: 'image', data: buf.toString('base64'), mimeType: 'image/jpeg'};
   } catch {
     if (page.mimeType === 'application/pdf') return {type: 'resource', resource: {uri: `mws://invoice/${encodeURIComponent(page.filename || 'original.pdf')}`, mimeType: 'application/pdf', blob: data}};
@@ -253,7 +253,7 @@ export const purchaseFixTools = [
     async run(grant, args, ctx) {
       only(args, ['storeId', 'orderId']);
       const storeId = id(args.storeId), orderId = id(args.orderId);
-      const r = await call(grant, ctx, storeId, {method: 'GET', path: `/api/commerce/purchase-orders/${encodeURIComponent(orderId)}/invoice-assistant/source`});
+      const r = await call(grant, ctx, storeId, {method: 'GET', path: `/api/commerce/purchase-orders/${encodeURIComponent(orderId)}/invoice-assistant/source`, maxBytes: 30 << 20});
       if (!r.ok) return {...native(r), hint: r.status === 404 ? 'Τα πρωτότυπα είναι διαθέσιμα μόνο σε πρόχειρο από POS. Άνοιξε το τιμολόγιο για διόρθωση (openForReview).' : undefined};
       const pages = (r.data?.pages || []).slice(0, 8);
       const content = [];
@@ -286,7 +286,8 @@ export const purchaseFixConfirm = {
 
   async INVOICE_ASSISTANT_RUN(grant, ctx, item) {
     const r = await call(grant, ctx, item.storeId, {method: 'POST',
-      path: `/api/commerce/purchase-orders/${encodeURIComponent(item.payload.orderId)}/invoice-assistant/preview`, body: {message: item.payload.message, history: []}});
+      path: `/api/commerce/purchase-orders/${encodeURIComponent(item.payload.orderId)}/invoice-assistant/preview`, body: {message: item.payload.message, history: []},
+      timeout: 170_000, maxBytes: 4 << 20});
     if (!r.ok) return native(r);
     const d = r.data || {};
     return {ok: true, done: 'INVOICE_ASSISTANT_RUN', orderId: item.payload.orderId, assistantMessage: d.assistantMessage || '',

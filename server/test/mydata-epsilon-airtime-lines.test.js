@@ -53,11 +53,15 @@ test('the airtime reader is wired into central prefill, preview and the one-shot
   const preview=readFileSync(new URL('../src/lib/mydata-draft-source-lines.js',import.meta.url),'utf8');
   const sync=readFileSync(new URL('../src/routes/commerce-mydata-inbox.js',import.meta.url),'utf8');
   assert.match(original,/const pdf=await readEpsilonAirtimeOriginal\(source,original\);/);
+  // The caller must not keep a stricter single-line XML gate than the reader.
+  const branch=original.slice(original.lastIndexOf("String(source.invoiceType)==='2.1'",original.indexOf('const pdf=await readEpsilonAirtimeOriginal(source,original);')),original.indexOf('const pdf=await readEpsilonAirtimeOriginal(source,original);'));
+  assert.match(branch,/isAirtimeAggregateXml\(xmlLines,source\.totalNet\)/);
+  assert.doesNotMatch(branch,/xmlLines\.length===1/);
   assert.match(original,/provider\.hostname!=='epsilondigital\.epsilonnet\.gr'/);
-  assert.match(original,/'providerLinesPrefillV3',true,'providerLinesPrefillV4',true\)/);
+  assert.match(original,/'providerLinesPrefillV3',true,'providerLinesPrefillV5',true\)/);
   assert.match(preview,/\?\?await readEpsilonAirtimeOriginal\(source,/);
   assert.match(sync,/providerLinesPrefillV3' IS DISTINCT FROM 'true' AND m\."invoiceType" IN \('5\.1','5\.2'\)/);
-  assert.match(sync,/providerLinesPrefillV4' IS DISTINCT FROM 'true' AND m\."invoiceType"='2\.1'/);
+  assert.match(sync,/providerLinesPrefillV5' IS DISTINCT FROM 'true' AND m\."invoiceType"='2\.1'/);
 });
 
 import {verifyAirtimeOriginalIdentity,isAirtimeAggregateXml} from '../src/mydata-original.js';

@@ -169,6 +169,37 @@ export const writeTools = [
       return {ok: true, action: 'Καταχώρηση απόφασης ελέγχου βάρδιας', storeId, sessionId, operator: str(args.operator, {max: 120}) || null,
         decision: d.label, amount: money(amount), note, ...c};
     }},
+  {name: 'mws_prepare_report_email', title: 'Προετοιμασία αποστολής αναφοράς με email', readOnly: true,
+    description: 'Ετοιμάζει (ΔΕΝ στέλνει) αναφορά PDF με email προς τους παραλήπτες αναφορών που έχει καταχωρήσει ο Ιδιοκτήτης για ΑΥΤΟ το κατάστημα (εκτός όσων έχουν ανακαλέσει· κάθε παραλήπτης λαμβάνει μόνο τα καταστήματά του). Για πολλά καταστήματα, ξεχωριστή αναφορά ανά κατάστημα. Γράψε εσύ τίτλο και ενότητες από τα αποτελέσματα των εργαλείων. Επιστρέφει λίστα παραληπτών και confirmationId· δείξε τη λίστα και κάλεσε mws_confirm όταν ο χρήστης πει «στείλε». Κάθε παραλήπτης λαμβάνει ξεχωριστό email.',
+    inputSchema: {type: 'object', additionalProperties: false, required: ['storeId', 'subject', 'title', 'sections'], properties: {
+      storeId: {type: 'string'}, subject: {type: 'string', maxLength: 200}, title: {type: 'string', maxLength: 200},
+      message: {type: 'string', maxLength: 2000, description: 'Σύντομο κείμενο του email'},
+      sections: {type: 'array', minItems: 1, maxItems: 40, items: {type: 'object', additionalProperties: false, required: ['text'],
+        properties: {heading: {type: 'string', maxLength: 200}, text: {type: 'string', maxLength: 8000}}}},
+      only: {type: 'array', maxItems: 100, items: {type: 'string'}, description: 'Προαιρετικά: μόνο αυτοί από τους καταχωρημένους'}}},
+    async run(grant, args, ctx) {
+      only(args, ['storeId', 'subject', 'title', 'message', 'sections', 'only']);
+      if (grant.kind === 'STAFF') return {ok: false, reason: 'Αναφορές με email στέλνει μόνο ο Ιδιοκτήτης ή ο Super Admin.'};
+      if (!ctx.reportMail) fail('MWS_SMTP_NOT_CONFIGURED', 503);
+      const storeId = str(args.storeId, {pattern: ID, required: true}), subject = str(args.subject, {max: 200, required: true}), title = str(args.title, {max: 200, required: true});
+      const message = str(args.message, {max: 2000});
+      if (!Array.isArray(args.sections) || !args.sections.length || args.sections.length > 40) fail('MWS_INVALID_ARGUMENTS', 422);
+      const sections = args.sections.map(x => {only(x, ['heading', 'text']); return {heading: str(x.heading, {max: 200}) || null, text: str(x.text, {max: 8000, required: true})};});
+      if (sections.reduce((n, x) => n + x.text.length, 0) > 60000) fail('MWS_INVALID_ARGUMENTS', 422);
+      const scope = await ctx.reportMail.scope(grant, storeId);
+      let recipients = await ctx.reportMail.recipients(scope);
+      if (args.only !== undefined) {
+        if (!Array.isArray(args.only)) fail('MWS_INVALID_ARGUMENTS', 422);
+        const wanted = new Set(args.only.map(e => String(e).trim().toLowerCase()));
+        const unknown = [...wanted].filter(e => !recipients.some(r => r.email === e));
+        if (unknown.length) return {ok: false, reason: 'Μόνο καταχωρημένοι παραλήπτες αναφορών επιτρέπονται.', notRegistered: unknown};
+        recipients = recipients.filter(r => wanted.has(r.email));
+      }
+      if (!recipients.length) return {ok: false, reason: 'Δεν υπάρχουν καταχωρημένοι παραλήπτες αναφορών για αυτό το κατάστημα.'};
+      const c = ctx.confirmations.create(grant, {action: 'REPORT_EMAIL', storeId, payload: {scope, subject, title, message, sections, recipients: recipients.map(r => r.email)}});
+      return {ok: true, action: 'Αποστολή αναφοράς PDF με email', subject, title, sections: sections.length, store: scope.storeName,
+        recipients: recipients.map(r => ({email: r.email, verified: r.verified})), ...c};
+    }},
   {name: 'mws_confirm', title: 'Επιβεβαίωση καταχώρησης', readOnly: false, destructive: true,
     description: 'Εκτελεί ΜΙΑ ενέργεια που ετοιμάστηκε με mws_prepare_*, μόνο αφού ο χρήστης είδε την προεπισκόπηση και είπε ρητά ναι. Επανάληψη με το ίδιο confirmationId δεν δημιουργεί δεύτερη εγγραφή.',
     inputSchema: {type: 'object', additionalProperties: false, required: ['confirmationId'], properties: {confirmationId: {type: 'string'}}},
@@ -194,6 +225,21 @@ export const writeTools = [
         if (item.action === 'CASH_REVIEW') {
           const r = await storeCall(grant, ctx, item.storeId, {method: 'POST', path: `/api/cash/sessions/${encodeURIComponent(item.payload.sessionId)}/reviews`, body: item.payload.body});
           return r.ok ? {ok: true, created: 'CASH_REVIEW', reviewId: r.data?.id ?? null, decision: r.data?.decision ?? item.payload.body.decision, amount: r.data?.amount ?? null} : failure(r);
+        }
+        if (item.action === 'REPORT_EMAIL') {
+          const {scope, subject, title, message, sections, recipients} = item.payload;
+          const generatedAt = new Intl.DateTimeFormat('el-GR', {timeZone: 'Europe/Athens', dateStyle: 'short', timeStyle: 'short', hourCycle: 'h23'}).format(new Date());
+          const pdf = await ctx.reportMail.pdf({title, storeName: scope.storeName, generatedAt, sections});
+          const text = `${message ? message + '\n\n' : ''}${title}\nΗ αναφορά επισυνάπτεται σε PDF.\n\n— MyWorkStation`;
+          const results = [];
+          for (const to of recipients) {
+            try {const r = await ctx.reportMail.send({companyId: scope.companyId, storeId: scope.storeId, to, subject, text, pdf, filename: 'MyWorkStation-anafora.pdf'});
+              results.push({to, sent: r.accepted.includes(to), rejected: r.rejected.includes(to)});}
+            catch {results.push({to, sent: false, error: 'Η αποστολή απέτυχε.'});}
+          }
+          console.info(JSON.stringify({event: 'CLAUDE_REPORT_EMAIL', userId: grant.identity.userId, kind: grant.kind, companyId: scope.companyId, storeId: scope.storeId,
+            recipients: recipients.length, sent: results.filter(r => r.sent).length, at: new Date().toISOString()}));
+          return {ok: results.some(r => r.sent), created: 'REPORT_EMAIL', sent: results.filter(r => r.sent).length, failed: results.filter(r => !r.sent).length, results};
         }
         if (Object.hasOwn(purchaseFixConfirm, item.action)) return purchaseFixConfirm[item.action](grant, ctx, item);
         fail('MWS_UNKNOWN_TOOL', 404);

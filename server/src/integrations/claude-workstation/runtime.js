@@ -4,6 +4,7 @@ import {createClaudeAuthority} from './authority.js';
 import {createNativeClient} from './native-client.js';
 import {createClaudeWorkstationRouter} from './http-app.js';
 import {createPlatformAccess} from './platform.js';
+import {listReportRecipients, buildReportPdf, createReportMailer} from './report-email.js';
 
 // Durable OAuth key: derived from the existing server secret, separate purpose.
 export function deriveOAuthKey(serverSecret) {
@@ -21,7 +22,15 @@ export function createRuntimeRouter({env, db, authenticate}) {
     return r.ok && typeof r.data?.token === 'string' ? 'Bearer ' + r.data.token : null;
   };
   const logoutNative = async authorization => {await native(asGrant(authorization), {method: 'POST', path: '/api/auth/logout', body: {}});};
+  const platform = createPlatformAccess({db, native}), send = createReportMailer({env});
+  // Company/store of a send are resolved server-side from the grant, never from tool input.
+  const scope = async (grant, storeId) => {
+    const [row] = await db.$queryRaw`SELECT s."id",s."name",s."companyId" FROM "Store" s WHERE s."id"=${storeId} AND s."active"=TRUE LIMIT 1`;
+    if (!row || (grant.kind !== 'SUPER_ADMIN' && row.companyId !== grant.identity.companyId)) throw Object.assign(Error('MWS_STORE_NOT_FOUND'), {code: 'MWS_STORE_NOT_FOUND', status: 404});
+    return {companyId: row.companyId, storeId: row.id, storeName: row.name};
+  };
+  const reportMail = {scope, recipients: s => listReportRecipients(db, s), pdf: buildReportPdf, send};
   return createClaudeWorkstationRouter({config, authority: createClaudeAuthority({authenticate, db}), native,
-    platform: createPlatformAccess({db, native}),
+    platform, reportMail,
     oauthOptions: {secret: deriveOAuthKey(env.CLAUDE_WORKSTATION_SECRET || env.JWT_SECRET), renewNative, logoutNative}});
 }

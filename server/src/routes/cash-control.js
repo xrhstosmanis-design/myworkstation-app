@@ -202,7 +202,8 @@ async function authoritativeShiftTotals(db,companyId,storeId,sessionId){
   return {cashSales:money(rows[0]?.cashSales),cardSales:money(rows[0]?.cardSales),transferIn:money(rows[0]?.transferIn),transferOut:money(rows[0]?.transferOut),expenses:money(rows[0]?.expenses)};
 }
 async function existingAuditTables(db){
-  const rows=await db.$queryRaw`SELECT to_regclass('"StoreOperatorAudit"') AS "operator",to_regclass('"PosSaleActionAudit"') AS "actions",to_regclass('"PosSaleSafetyAudit"') AS "safety"`;
+  // Prisma cannot deserialize the regclass type; read the names as text.
+  const rows=await db.$queryRaw`SELECT to_regclass('"StoreOperatorAudit"')::text AS "operator",to_regclass('"PosSaleActionAudit"')::text AS "actions",to_regclass('"PosSaleSafetyAudit"')::text AS "safety"`;
   return rows[0]||{};
 }
 async function cashControlRule(store,companyId,db=prisma){

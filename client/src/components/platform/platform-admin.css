@@ -190,3 +190,5 @@
 .cash-report-stores label{display:flex;align-items:center;gap:6px}
 .cash-report-stores input[type="checkbox"]{width:auto;min-height:0}
 @media print{.cash-report-search{display:none!important}}
+/* Στενή οθόνη: τα «Video Events» ανεβαίνουν πάνω από τις «Διασυνδέσεις» αντί να καλύπτονται (LIVE εύρημα 20/12/2026). */
+@media (max-width:720px){.platform-video-events-launcher{left:12px!important;right:12px;bottom:calc(32px + var(--launcher-rows,1) * 50px)!important}.platform-store-integrations-launcher{left:12px;right:12px}}

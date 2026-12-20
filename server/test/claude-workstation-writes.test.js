@@ -122,3 +122,25 @@ test('cash review: prepare writes nothing, confirm posts the native review once,
   assert.deepEqual(calls[0].body, {decision: 'CONFIRMED_SHORTAGE', amount: 5.36, note: 'έλλειμμα Θεόφιλου 18/12 · Από Claude'});
   assert.equal(calls[0].storeId, 'st1');
 });
+
+test('report email: registered recipients only, preview sends nothing, one email per recipient, single execution', async () => {
+  const sent = [];
+  const reportMail = {
+    scope: async (g, storeId) => ({companyId: 'c1', storeId, storeName: 'Αχαρνών 309'}),
+    recipients: async () => [{email: 'logistis@example.com', verified: false}, {email: 'synergatis@example.com', verified: true}],
+    pdf: async ({title, sections}) => Buffer.from(`%PDF ${title} ${sections.length}`),
+    send: async m => {sent.push(m); return {accepted: [m.to], rejected: [], messageId: 'x'};},
+  };
+  const ctx = {native: async () => ({ok: true}), reportMail, confirmations: createConfirmations()};
+  const staff = await callClaudeTool(grant('STAFF'), 'mws_prepare_report_email', {storeId: 'st1', subject: 'Ταμεία 18/12', title: 'Έλεγχος ταμείων', sections: [{text: 'x'}]}, ctx);
+  assert.equal(staff.ok, false);
+  const stranger = await callClaudeTool(grant(), 'mws_prepare_report_email', {storeId: 'st1', subject: 'Ταμεία', title: 'Τ', sections: [{text: 'x'}], only: ['ksenos@example.com']}, ctx);
+  assert.equal(stranger.ok, false); assert.deepEqual(stranger.notRegistered, ['ksenos@example.com']);
+  const p = await callClaudeTool(grant(), 'mws_prepare_report_email', {storeId: 'st1', subject: 'Ταμεία 18/12', title: 'Έλεγχος ταμείων 18/12', message: 'Καλημέρα', sections: [{heading: 'Αχαρνών', text: 'Θεόφιλος −5,36'}]}, ctx);
+  assert.equal(sent.length, 0); assert.equal(p.recipients.length, 2); assert.equal(p.recipients[0].verified, false);
+  const done = await callClaudeTool(grant(), 'mws_confirm', {confirmationId: p.confirmationId}, ctx);
+  await callClaudeTool(grant(), 'mws_confirm', {confirmationId: p.confirmationId}, ctx);
+  assert.equal(sent.length, 2); assert.equal(done.sent, 2);
+  assert.deepEqual(sent.map(m => m.to), ['logistis@example.com', 'synergatis@example.com']);
+  assert.ok(sent.every(m => m.subject === 'Ταμεία 18/12' && m.filename.endsWith('.pdf') && m.companyId === 'c1'));
+});
