@@ -6,6 +6,14 @@ const number=new Intl.NumberFormat('el-GR',{minimumFractionDigits:2,maximumFract
 const money=n=>number.format(Math.abs(n)/100)+' €';
 const signed=n=>(n>0?'+':n<0?'−':'')+money(n);
 export const COUNTING_TOLERANCE_PERCENT=10;
+const nameTokens=value=>String(value||'').normalize('NFD').replace(/\p{M}/gu,'').toUpperCase().split(/[^\p{L}]+/u).filter(t=>t.length>=3);
+// Same person when any meaningful token of one name starts the other's
+// (handwriting often shortens: «ΝΤΙΝΟΣ» = «ΝΤΙΝΟΣ ΠΑΝΑΓΙΩΤ»).
+export function sameOperator(printed,system){
+  const a=nameTokens(printed),b=nameTokens(system);
+  if(!a.length||!b.length)return null;
+  return a.some(x=>b.some(y=>x.startsWith(y)||y.startsWith(x)));
+}
 
 // rows: ordered shifts of one day.
 // {id,name,differenceCents,numericValid,nextId,handoffCents,paper:{status,mismatches:[{label,paperCents,systemCents}],dateReview},
@@ -79,6 +87,8 @@ export function cashFinalVerdict(rows){
         continue;
       }
       s.checks.push(`${m.label}: χειρόγραφο ${money(m.paperCents)}, σύστημα ${money(m.systemCents)} (${signed(m.paperCents-m.systemCents)})`);}
+    if(paper.printedOperator&&row.systemOperator&&sameOperator(paper.printedOperator,row.systemOperator)===false)
+      s.checks.push(`Όνομα στο χαρτί «${paper.printedOperator}», στη βάρδια του συστήματος ${row.systemOperator}: πιθανή χρήση κωδικού άλλου υπαλλήλου`);
     if(paper.dateReview)s.checks.push('Η ημερομηνία στο χειρόγραφο διαβάστηκε διαφορετικά');
     if(!row.eftposKnown)s.checks.push('Λείπει το σύνολο EFTPOS');
     else if(integer(row.cardDifferenceCents)&&row.cardDifferenceCents!==0)s.checks.push(`POS–EFTPOS ${signed(row.cardDifferenceCents)}`);
