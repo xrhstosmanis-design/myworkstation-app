@@ -1,5 +1,6 @@
 import {shiftFigures} from './cash-owner-brief.js';
 import {z} from 'zod';
+import {matchPrepaidRows} from './cash-prepaid-analytic.js';
 import {notebookFieldLabels,notebookSectionLimit} from './cash-paper-shift-candidates.js';
 
 const sources={
@@ -49,6 +50,7 @@ const notebookSectionSchema=z.object({
 export const dailyCashEvidenceSchema=z.object({
   complete:z.boolean(),
   unassigned:issueCounts,
+  prepaidUnassigned:count.optional(),
   shifts:z.array(z.object({
     sessionId:z.string().min(1).max(200),
     unresolved:issueCounts,
@@ -61,7 +63,8 @@ export const dailyCashEvidenceSchema=z.object({
       saleTotal:cents.nullable(),cardCount:count,openingSafe:cents.nullable(),closingSafe:cents.nullable(),
       nextOpening:cents.nullable(),nextSessionId:z.string().min(1).max(200).nullable().optional(),oktoCents:cents.nullable().optional(),expenseItems:z.array(cents).max(60).optional(),paySafe:z.array(z.object({id:z.string().min(1).max(200),amount:cents}).strict()).max(30)
     }).strict().optional(),
-    netlink:z.object({completedCount:count,reviewCount:count,amountCents:cents.nullable()}).strict().nullable()
+    netlink:z.object({completedCount:count,reviewCount:count,amountCents:cents.nullable()}).strict().nullable(),
+    prepaid:z.object({paperCents:cents,matchedCents:cents,unmatched:z.array(z.object({minute:z.string().regex(/^\d{2}:\d{2}$/),amountCents:cents,label:z.string().max(80)}).strict()).max(20)}).strict().optional()
   }).strict()).min(1).max(200),
   notebookSections:z.array(notebookSectionSchema).min(1).max(notebookSectionLimit).optional(),
   notebookSectionsOmitted:count.optional()
@@ -80,7 +83,7 @@ function addIssue(group,reason){
 }
 const counts=group=>Object.keys(issues).filter(key=>group.has(key)).map(reason=>({reason,count:group.get(reason)}));
 
-export function projectDailyCashEvidence(paper,netlink,sessionIds,sessions,exactCents){
+export function projectDailyCashEvidence(paper,netlink,sessionIds,sessions,exactCents,prepaidSales=new Map()){
   const unassigned=new Map();
   const shifts=new Map(sessionIds.map(sessionId=>[sessionId,{
     sessionId,...(sessions?.get(sessionId)?.automaticSnapshot?{figures:shiftFigures(sessions.get(sessionId),sessions,exactCents)}:{}),unresolved:new Map(),comparisons:[],omittedComparisons:0,netlink:netlink.get(sessionId)??null
@@ -102,11 +105,22 @@ export function projectDailyCashEvidence(paper,netlink,sessionIds,sessions,exact
     if(shift.comparisons.length===30){shift.omittedComparisons++;continue;}
     shift.comparisons.push({kind:item.kind,status,amountCents:item.amountCents,recordedAmountCents});
   }
+  // Printed TORA/OKTO rows of this day, each matched to a POS sale of the same
+  // shift by card name and amount.
+  let prepaidUnassigned=0;
+  for(const [sessionId,shift] of shifts){
+    const rows=(paper.prepaidRows??[]).filter(row=>row.sessionId===sessionId);
+    if(!rows.length)continue;
+    const matched=matchPrepaidRows(rows,prepaidSales.get(sessionId));
+    shift.prepaid={paperCents:matched.reduce((t,r)=>t+r.amountCents,0),matchedCents:matched.filter(r=>r.matched).reduce((t,r)=>t+r.amountCents,0),
+      unmatched:matched.filter(r=>!r.matched).slice(0,20).map(({minute,amountCents,label})=>({minute,amountCents,label}))};
+  }
+  prepaidUnassigned=(paper.prepaidRows??[]).filter(row=>!row.sessionId||!shifts.has(row.sessionId)).length;
   const notebookSections=(paper.notebookSections??[]).map(section=>{
     const inReport=shifts.has(section.sessionId);
     return {...section,sessionId:inReport?section.sessionId:null,matched:inReport&&section.matched};
   });
-  return dailyCashEvidenceSchema.parse({complete:paper.coverage.complete,unassigned:counts(unassigned),
+  return dailyCashEvidenceSchema.parse({complete:paper.coverage.complete,unassigned:counts(unassigned),...(prepaidUnassigned?{prepaidUnassigned}:{}),
     shifts:[...shifts.values()].map(shift=>({...shift,unresolved:counts(shift.unresolved)})),
     ...(notebookSections.length?{notebookSections,notebookSectionsOmitted:paper.notebookSectionsOmitted}:{})});
 }

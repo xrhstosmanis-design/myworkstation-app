@@ -2,6 +2,7 @@ import {handwrittenShiftCandidates,notebookSectionLimit,observeHandwrittenSectio
 import {z} from 'zod';
 import {periodSchema,hash,transactionMatchesPaper,exactCents} from './cash-reconciliation-contract.js';
 import {paperError,normalizePaper} from './cash-paper-contract.js';
+import {prepaidAnalyticRows,assignPrepaidRows,isPrepaidAnalytic} from './cash-prepaid-analytic.js';
 
 export const automaticPaperRequest=z.object({generation:z.string().regex(/^(0|[1-9][0-9]{0,18})$/),period:periodSchema}).strict();
 const discoveryStatuses=new Set(['AWAITING_READING','NO_ATTACHMENTS_IN_DISCOVERY','LIMITED','UNAVAILABLE']);
@@ -71,7 +72,7 @@ export function projectAutomaticPaperEvidence({scope,sessions,papers,discovery,s
  const selectedSessions=all.filter(s=>selected.has(s.session.id));
  const spans=selectedSessions.map(s=>({from:clock(s.session.openedAt)?.day,to:clock(s.session.closedAt)?.day})).filter(s=>s.from&&s.to);
  const outside=date=>spans.length?spans.every(s=>date<s.from||date>s.to):period?date<period.from||date>period.to:false;
- let readCount=0,notebookSectionsOmitted=0;
+ let readCount=0,notebookSectionsOmitted=0;const prepaidRows=[];
  for(const source of sources){
   const uploaded=source?.references?.[0]?.uploadedAt,uploadedDate=uploaded?new Date(uploaded):null;
   const base={filename:String(source?.references?.[0]?.filename||'Συνημμένο').replace(/[\u0000-\u001f\u007f]/g,' ').slice(0,180),uploadedAt:uploadedDate&&Number.isFinite(+uploadedDate)?uploadedDate.toISOString():null,sourceId:source?.sourceId||null,checksum:source?.checksum||null,sourceKey:source?.reading?.sourceKey||null,readingHash:source?.reading?.extraction?hash(source.reading.extraction):null};
@@ -80,6 +81,8 @@ export function projectAutomaticPaperEvidence({scope,sessions,papers,discovery,s
   }
   let extraction;try{const value=source.reading.extraction;extraction=normalizePaper({dateText:value.dateText,documentDate:value.documentDate,operatorText:value.operatorText,shiftText:value.shiftText,notes:value.notes,lines:value.lines.map(({kind,label,amountText,quantityText,timeText,uncertain})=>({kind,label,amountText,quantityText,timeText,uncertain}))});}catch{items.push({...base,line:null,status:'UNRESOLVED',reason:'INVALID_READING'});continue;}
   readCount++;
+  const analytic=isPrepaidAnalytic(extraction);
+  if(analytic)prepaidRows.push(...prepaidAnalyticRows(extraction,(notebookCashDay||period?.from||'').slice(0,4)));
   const storedDate=source.reading.extraction.documentDate;
   const candidates=handwrittenShiftCandidates({scope,extraction,modelDocumentDate:storedDate,originals:all,selectedIds});
   shiftCandidates.push(...candidates.map(candidate=>({...base,...candidate})));
@@ -110,6 +113,8 @@ export function projectAutomaticPaperEvidence({scope,sessions,papers,discovery,s
   const documentStart=items.length;
   extraction.lines.forEach((line,index)=>{
    const detail={...base,label:line.label,timeText:line.timeText,line:index,kind:line.kind,amountCents:line.amountCents,date:extraction.documentDate,sessionId:null,transactionId:null,sourceHash:null};
+   // Printed TORA/OKTO rows are matched by card name and time, not as ledger movements.
+   if(analytic&&line.kind==='PREPAID'){items.push({...detail,status:'INFORMATIONAL',reason:'PREPAID_ANALYTIC_ROW'});return;}
    if(line.requiresReview){items.push({...detail,status:'UNRESOLVED',reason:'UNCERTAIN_LINE'});return;}
    // Exact scoped metadata remains visible, but never claims a ledger match.
    if(line.kind==='OTHER'&&line.amountText===null&&line.quantityText===null&&line.timeText===null&&headerLabels.has(normalized(line.label).replace(/\s*:\s*/g,':'))){items.push({...detail,status:'INFORMATIONAL',reason:'VERIFIED_DOCUMENT_HEADER'});return;}
@@ -176,6 +181,8 @@ export function projectAutomaticPaperEvidence({scope,sessions,papers,discovery,s
     item=>item.status==='INFORMATIONAL'||item.status==='MATCHED'&&item.sessionId===matchedSession));
   return {...section,matched,sessionId:matched?matchedSession:section.sessionId};
  });
- const result={version:1,storeId:scope.storeId,generation:scope.generation,shiftCandidates,...(sections.length?{notebookSections:sections,notebookSectionsOmitted}:{}),status:coverage.discoveryComplete&&items.every(i=>i.status!=='UNRESOLVED')?'COMPLETE':'INCOMPLETE',items,coverage:{...coverage,readCount,discoveryReason:typeof discovery?.reason==='string'?discovery.reason:null,complete:coverage.discoveryComplete&&items.every(i=>i.status!=='UNRESOLVED')},financialAdjustmentCents:0,humanApproval:false};
+ const prepaidSpans=selectedSessions.map(s=>({sessionId:s.session.id,from:clock(s.session.openedAt),to:clock(s.session.closedAt)})).filter(s=>s.from&&s.to);
+ const prepaid=assignPrepaidRows(prepaidRows,prepaidSpans).slice(0,120);
+ const result={version:1,storeId:scope.storeId,generation:scope.generation,shiftCandidates,...(prepaid.length?{prepaidRows:prepaid}:{}),...(sections.length?{notebookSections:sections,notebookSectionsOmitted}:{}),status:coverage.discoveryComplete&&items.every(i=>i.status!=='UNRESOLVED')?'COMPLETE':'INCOMPLETE',items,coverage:{...coverage,readCount,discoveryReason:typeof discovery?.reason==='string'?discovery.reason:null,complete:coverage.discoveryComplete&&items.every(i=>i.status!=='UNRESOLVED')},financialAdjustmentCents:0,humanApproval:false};
  return {...result,hash:hash(result)};
 }

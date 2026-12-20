@@ -92,6 +92,7 @@ function finalResultFor(rows,evidence){
       okto:{paperCents:paper?.oktoCents??null,systemCents:f.oktoCents},
       issues:[...(r.expenseFindings??[]).filter(item=>!f.paySafe.some(p=>p.id===item.transactionId)).map(item=>(item.code==='EXPENSE_WITHOUT_DOCUMENT'?'Έξοδο χωρίς παραστατικό ':'Έλεγχος παραστατικού ')+money(item.amountCents)),
         ...(r.eventSales?.findings??[]).map(x=>'Συμβάν · '+clean(x.productName)+' · '+(x.code==='ZERO_VALUE_SALE'?'μηδενική αξία':money(x.originalPriceCents)+' → '+money(x.finalPriceCents))),
+        ...(shift.prepaid?.unmatched??[]).map(row=>`TORA/OKTO ${clean(row.label)} ${money(row.amountCents)} (${row.minute}) χωρίς αντίστοιχη πώληση στο POS`),
         ...shift.comparisons.filter(c=>c.status!=='MATCHED'&&c.amountCents!==c.recordedAmountCents).map(c=>(c.kind==='PREPAID'?'Netlink':'Απόδειξη EFTPOS')+': ανάγνωση '+money(c.amountCents)+', σύστημα '+money(c.recordedAmountCents)),
         ...((f.cardSales||f.eftposTotal)&&!shift.comparisons.some(c=>c.kind==='EFTPOS')?['Δεν βρέθηκε απόδειξη EFTPOS του μηχανήματος στις φωτογραφίες']:[])]
     };
@@ -99,9 +100,16 @@ function finalResultFor(rows,evidence){
   return {paperLines,verdict:cashFinalVerdict(verdictRows)};
 }
 // Same calculation as the daily email, for the BackOffice view.
+function verdictWithPrepaid(lines,rows,evidence){
+  const out=[...lines],review=out.indexOf('Προς έλεγχο'),at=review>=0?review:out.length-1;
+  const extra=rows.filter(x=>x.shift.prepaid).map(x=>`TORA/OKTO · ${x.name} · αναλυτική ${money(x.shift.prepaid.paperCents)}, βρέθηκαν στο POS ${money(x.shift.prepaid.matchedCents)}`);
+  if(evidence.prepaidUnassigned)extra.push(`TORA/OKTO · ${evidence.prepaidUnassigned} συναλλαγές της αναλυτικής ανήκουν σε βάρδια άλλης ημέρας ταμείου και δεν ελέγχθηκαν`);
+  out.splice(at,0,...extra);
+  return out;
+}
 export function ownerFinalResult(report,evidence){
-  const {verdict}=finalResultFor(briefRows(report,evidence),evidence);
-  return {verdict,lines:cashFinalVerdictText(verdict)};
+  const rows=briefRows(report,evidence),{verdict}=finalResultFor(rows,evidence);
+  return {verdict,lines:verdictWithPrepaid(cashFinalVerdictText(verdict),rows,evidence)};
 }
 
 export function ownerBrief(report,evidence,content){
@@ -113,7 +121,7 @@ export function ownerBrief(report,evidence,content){
     '',['Πωλήσεις','Μετρητά',rows.some(x=>x.r.automaticAudit?.irisCents)?'Κάρτες / IRIS':'Κάρτες','Έξοδα'].join('\t'),
     ['saleTotal','cashSales','cardSales','expenses'].map(k=>money(totals(k))).join('\t'),'','Βάρδιες ημέρας',headings.join('\t')];
   const {paperLines,verdict}=finalResultFor(rows,evidence);
-  lines.splice(3,0,'',...cashFinalVerdictText(verdict));
+  lines.splice(3,0,'',...verdictWithPrepaid(cashFinalVerdictText(verdict),rows,evidence));
   const multi=new Set(rows.map(x=>x.r.terminalPos)).size>1;
   for(const {r,f,name} of rows)lines.push([name+(multi?' · '+clean(r.terminalPos):''),time(r.openedAt)+'–'+time(r.closedAt),
     money(f.cashSales),money(f.cardSales),money(f.expenses),signed(r.initialCents)].join('\t'));

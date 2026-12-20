@@ -53,3 +53,23 @@ test('abbreviated operator name on paper is kept for the name check',()=>{
   const [section]=observeHandwrittenSections({extraction,storedDate:'2026-12-19',cashDay:'2026-12-19',declaredForDay:true});
   assert.equal(section.printedOperator,'ΑΝΤΩΝΗΣ Κ');
 });
+
+test('TORA/OKTO detailed report rows are read with their time, split by shift and matched by card name',async()=>{
+  const {prepaidAnalyticRows,assignPrepaidRows,matchPrepaidRows,cardNameMatches}=await import('../src/services/cash-prepaid-analytic.js');
+  const L=(kind,label,amountText,timeText)=>({kind,label,amountText,timeText,uncertain:false});
+  const ex={documentDate:'2026-12-20',operatorText:null,notes:[],lines:[L('OTHER','TORA ΑΝΑΦΟΡΑ ΑΝΑΛΥΤΙΚΕΣ ΣΥΝΑΛΛΑΓΕΣ',null,null),
+    L('PREPAID','F2G','15,00','19/12 01:13'),L('PREPAID','Cosmokarta','15,00','19/12 06:44'),L('PREPAID','F2G','15,00','19/12 12:50'),
+    L('PREPAID','F2G','15,00','19/12 20:07'),L('PREPAID','ΣΥΝΟΛΑ','60,00',null),L('PREPAID','ΜΕΤΡΗΤΑ','60,00',null)]};
+  const rows=prepaidAnalyticRows(ex,'2026');
+  assert.equal(rows.length,4);
+  const spans=[{sessionId:'night',from:{day:'2026-12-18',minute:'22:01'},to:{day:'2026-12-19',minute:'05:50'}},
+    {sessionId:'morning',from:{day:'2026-12-19',minute:'05:51'},to:{day:'2026-12-19',minute:'13:57'}},
+    {sessionId:'evening',from:{day:'2026-12-19',minute:'13:57'},to:{day:'2026-12-19',minute:'21:57'}}];
+  const assigned=assignPrepaidRows([...rows,...rows],spans);
+  assert.deepEqual(assigned.map(r=>r.sessionId),['night','morning','morning','evening']);
+  const morning=matchPrepaidRows(assigned.filter(r=>r.sessionId==='morning'),[{name:'COSMOTE 15€ TORA',unitCents:1500,quantity:1},{name:'KΑΡΤΑ F2G ΗΛΕΚΤΡΟΝΙΚΗ 8 ΕΥΡΩ',unitCents:800,quantity:3}]);
+  assert.deepEqual(morning.map(r=>r.matched),[true,false]);
+  assert.equal(cardNameMatches('paysafe 50','PAYSAFECARD 50€'),true);
+  assert.equal(cardNameMatches('F2G','COSMOTE 15€ TORA'),false);
+  assert.deepEqual(prepaidAnalyticRows({...ex,lines:ex.lines.slice(1)},'2026'),[]); // no TORA/OKTO header: not an analytic
+});
