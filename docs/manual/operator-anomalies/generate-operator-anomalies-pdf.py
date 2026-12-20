@@ -12,7 +12,7 @@ FONT_DIR = Path("/usr/share/fonts/truetype/dejavu")
 pdfmetrics.registerFont(TTFont("DV", str(FONT_DIR / "DejaVuSans.ttf")))
 pdfmetrics.registerFont(TTFont("DVB", str(FONT_DIR / "DejaVuSans-Bold.ttf")))
 
-OUT = Path(__file__).with_name("MyWorkStation_Odigies_Asynithistes_Kiniseis_Xeiriston_2026-12-19.pdf")
+OUT = Path(__file__).with_name("MyWorkStation_Odigies_Asynithistes_Kiniseis_Xeiriston_2026-12-20.pdf")
 BLUE = colors.HexColor("#1d4ed8")
 GREY = colors.HexColor("#475569")
 
@@ -29,7 +29,7 @@ def bullets(items, numbered=False):
 
 story = [
     Paragraph("Ασυνήθιστες κινήσεις χειριστών", title),
-    Paragraph("MyWorkStation · Οδηγίες χρήσης · 19/12/2026 · Διαθέσιμο μόνο στα καταστήματα όπου έχει ενεργοποιηθεί το module", sub),
+    Paragraph("MyWorkStation · Οδηγίες χρήσης · 20/12/2026 · Διαθέσιμο μόνο στα καταστήματα όπου έχει ενεργοποιηθεί το module", sub),
 
     Paragraph("Τι κάνει", h),
     Paragraph("Δείχνει για κάθε χειριστή πόσες <b>αφαιρέσεις ειδών και ακυρώσεις καλαθιού</b>, "
@@ -54,6 +54,12 @@ story = [
         "Πάνω βλέπεις όσους χρειάζονται έλεγχο, με εξήγηση σε απλά λόγια. Κάτω υπάρχει πίνακας με όλους τους χειριστές.",
     ], numbered=True),
     Paragraph("Η σελίδα μόνο εμφανίζει στοιχεία. Δεν αλλάζει πωλήσεις, ταμείο ή απόθεμα.", body),
+
+    Paragraph("Στο ημερήσιο email", h),
+    Paragraph("Όπου είναι ενεργό το module, η αυτόματη <b>ημερήσια αναφορά ταμείων</b> έχει στο τέλος την ενότητα "
+              "<b>«Ασυνήθιστες κινήσεις χειριστών»</b> για την ημέρα της αναφοράς. Γράφει μόνο τους χειριστές που αξίζει να "
+              "ελεγχθούν, ή «Δεν βρέθηκαν ασυνήθιστες κινήσεις». Δεν χρειάζεται καμία ρύθμιση. Η ενότητα μετρά την ημέρα από την "
+              "ώρα έναρξης του καταστήματος, ενώ η σελίδα μετρά 00:00–24:00, οπότε μικρές διαφορές για κινήσεις νωρίς το πρωί είναι φυσιολογικές.", body),
 
     Paragraph("Παράδειγμα", h),
     Table([[Paragraph("Ο χειριστής Α έκανε 6 μειώσεις τιμής σε 500 είδη, ενώ οι υπόλοιποι χειριστές καμία. Η σελίδα δείχνει: "
