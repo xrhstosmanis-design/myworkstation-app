@@ -1,7 +1,7 @@
 import {invoiceMeasureLabels} from '../../../shared/invoice-measured-units.mjs';
 import { createHash } from 'node:crypto';
 import { invoiceDetailLines, invoiceSummary } from '../mydata-xml.js';
-import { originalDownloadUrl, readEpsilonAirtimeOriginal, readImpactCreditOriginal, verifyOriginalText } from '../mydata-original.js';
+import { originalDownloadUrl, readEpsilonAirtimeOriginal,readEntersoftOriginal, readImpactCreditOriginal, verifyOriginalText } from '../mydata-original.js';
 import { parseMyDataPrintedAggregateEconomics, printedEconomicsProfileForUrl } from './mydata-printed-line-economics.js';
 
 const units = new Map([
@@ -125,7 +125,8 @@ export async function readMyDataDraftSourceLines(db, { companyId, storeId, order
       a."checksum" AS "pdfChecksum", job.result AS "jobResult",
       (m."rawPayload"->>'originalIdentityVerified'='true' AND m."rawPayload"->>'originalIdentityWarning' IS NULL) AS "identityVerified",
       CASE WHEN ((m."invoiceType" IN ('5.1','5.2') AND m."rawPayload"->>'xml' LIKE '%://einvoice.%')
-          OR (m."invoiceType"='2.1' AND m."rawPayload"->>'xml' LIKE '%://epsilondigital.epsilonnet.gr/%'))
+          OR (m."invoiceType"='2.1' AND m."rawPayload"->>'xml' LIKE '%://epsilondigital.epsilonnet.gr/%')
+          OR (m."invoiceType"='1.1' AND m."rawPayload"->>'xml' LIKE '%://e-invoicing.gr/%'))
         AND length(a."contentData")<=4533400 THEN a."contentData" END AS "contentData"
     FROM "PurchaseOrder" o
     JOIN "PurchaseDocument" d ON d."id"=o."sourceDocumentId" AND d."companyId"=o."companyId" AND d."storeId"=o."storeId"
@@ -150,5 +151,6 @@ export async function readMyDataDraftSourceLines(db, { companyId, storeId, order
   const source=rows[0];
   return myDataDraftSourceLines(source)??myDataDraftPrintedLines(source)
     ??await readImpactCreditOriginal(source,{contentData:source.contentData,checksum:source.pdfChecksum})
-    ??await readEpsilonAirtimeOriginal(source,{contentData:source.contentData,checksum:source.pdfChecksum});
+    ??await readEpsilonAirtimeOriginal(source,{contentData:source.contentData,checksum:source.pdfChecksum})
+    ??await readEntersoftOriginal(source,{contentData:source.contentData,checksum:source.pdfChecksum});
 }

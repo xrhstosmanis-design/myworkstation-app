@@ -11,6 +11,7 @@ import {readOriginalIdentityHeader} from './lib/mydata-original-identity-ocr.js'
 import {ALFA19_PROFILE,printedEconomicsProfileForUrl,parseMyDataPrintedLineEconomics} from './lib/mydata-printed-line-economics.js';
 import {parseImpactCreditLines} from './lib/mydata-impact-credit-lines.js';
 import {parseEpsilonAirtimeLines} from './lib/mydata-epsilon-airtime-lines.js';
+import {parseEntersoftLines} from './lib/mydata-entersoft-lines.js';
 import {myDataPrintedEconomicsRowsFingerprint} from './lib/mydata-printed-economics-review.js';
 import {verifiedMyDataDraftPrintedEconomics} from './lib/mydata-draft-source-lines.js';
 const invoiceVatRates=new Map([[1,24],[2,13],[3,6],[4,17],[5,9],[6,4],[7,0]]);
@@ -312,6 +313,43 @@ export async function readImpactCreditOriginal(row,attachment){
     const preview=parseImpactCreditLines(text,pageCount,{netAmount:row.totalNet,vatAmount:row.totalVat,grossAmount:row.totalGross});
     if(!preview||preview.lines.some(line=>line.vatRate!==invoiceVatRates.get(aggregate.vatCategory)))return null;
     return {...preview,canPrefill:true};
+  }catch{return null}
+}
+
+// Entersoft originals through e-invoicing.gr (e.g. ΚΑΠΝΟΠΟΛΙΣ): myDATA has one bare
+// aggregate per VAT category. Returns the groups {rate,net,vat,category} only when
+// they are numbered 1..n, distinct, and add up to the document totals.
+export function entersoftAggregateGroups(lines,row){
+  const cents=value=>Math.round(Number(value)*100);
+  if(!Array.isArray(lines)||!lines.length||lines.length>4)return null;
+  const groups=[];
+  for(const [index,line] of lines.entries()){
+    const rate=invoiceVatRates.get(line.vatCategory);
+    if(line.lineNumber!==index+1||line.description||line.itemCode||rate===undefined||groups.some(group=>group.rate===rate)
+      ||line.netValue==null||line.vatAmount==null||cents(line.netValue)<=0||cents(line.vatAmount)<0)return null;
+    groups.push({rate,net:Number(line.netValue),vat:Number(line.vatAmount),category:line.vatCategory});
+  }
+  const sum=key=>groups.reduce((total,group)=>total+cents(group[key]),0);
+  return sum('net')===cents(row.totalNet)&&sum('vat')===cents(row.totalVat)?groups:null;
+}
+
+export async function readEntersoftOriginal(row,attachment){
+  try{
+    if(String(row.invoiceType)!=='1.1'||(row.currency&&row.currency!=='EUR'))return null;
+    const xml=row.rawPayload?.xml??row.xml;
+    const provider=new URL(originalDownloadUrl(xml,row.issuerVat));
+    if(provider.hostname!=='e-invoicing.gr')return null;
+    const groups=entersoftAggregateGroups(invoiceDetailLines(xml),row);
+    if(!groups)return null;
+    const prefix='data:application/pdf;base64,';
+    const data=attachment?.contentData;
+    if(typeof data!=='string'||data.length>4533400||!data.startsWith(prefix)||!/^[a-f0-9]{64}$/.test(attachment.checksum))return null;
+    const bytes=Buffer.from(data.slice(prefix.length),'base64');
+    if(bytes.length<100||bytes.length>3400000||bytes.subarray(0,5).toString()!=='%PDF-'||textHash(bytes)!==attachment.checksum)return null;
+    const {text,pageCount}=await readOriginalPdf(bytes);
+    verifyAirtimeOriginalIdentity(text,row);
+    const preview=parseEntersoftLines(text,pageCount,{netAmount:row.totalNet,vatAmount:row.totalVat,grossAmount:row.totalGross},groups);
+    return preview?{...preview,groups,canPrefill:true}:null;
   }catch{return null}
 }
 
@@ -656,7 +694,7 @@ async function attachReviewDraft(tx,row,companyId,storeId,inboxId,userId,enabled
       const existingLines=await tx.$queryRaw`SELECT 1 FROM "PurchaseOrderLine" WHERE "orderId"=${orders[0].id} LIMIT 1`;
       if(!existingLines.length){
         const filled=await prefillReviewDraft(tx,row,job,companyId,storeId,orders[0].id,orders[0].supplierId,diagnostics);
-        await tx.$executeRaw`UPDATE "MyDataInboundDocument" SET "rawPayload"="rawPayload"||jsonb_build_object('automaticPrefillChecked',true,'packagingPrefillChecked',true,'providerLinesPrefillV2',true,'providerLinesPrefillV3',true,'providerLinesPrefillV6',true) WHERE "companyId"=${companyId} AND "storeId"=${storeId} AND "inboxId"=${inboxId}`;
+        await tx.$executeRaw`UPDATE "MyDataInboundDocument" SET "rawPayload"="rawPayload"||jsonb_build_object('automaticPrefillChecked',true,'packagingPrefillChecked',true,'providerLinesPrefillV2',true,'providerLinesPrefillV3',true,'providerLinesPrefillV6',true,'entersoftLinesPrefillV1',true) WHERE "companyId"=${companyId} AND "storeId"=${storeId} AND "inboxId"=${inboxId}`;
         if(!filled)await tx.$executeRaw`UPDATE "DocumentInbox" SET "note"=${"myDATA • MARK "+row.mark+" • Χρειάζεται έλεγχος γραμμών XML, συσκευασίας ή συνόλων."},"updatedAt"=NOW() WHERE "id"=${inboxId} AND "companyId"=${companyId} AND "storeId"=${storeId}`;
       }
     }
@@ -785,6 +823,22 @@ async function prefillReviewDraft(tx,row,job,companyId,storeId,orderId,supplierI
     if(pdf){
       lines=pdf.lines.map(line=>({description:line.description,itemCode:line.itemCode,measurementUnit:1,quantity:line.quantity,
         netValue:line.netAmount,vatAmount:0,vatCategory:7}));
+      diagnostics.prefillSource='PROVIDER_PDF';
+    }
+  }
+  // Entersoft (e-invoicing.gr) 1.1 with one aggregate per VAT category: the
+  // reconciled printed rows replace the aggregates.
+  if(source.rawPayload.source==='AADE_MYDATA_PRODUCTION'&&String(source.invoiceType)==='1.1'&&!aggregatePdf
+    &&diagnostics.prefillSource!=='PROVIDER_PDF'&&source.rawPayload.xml.includes('://e-invoicing.gr/')&&entersoftAggregateGroups(xmlLines,source)){
+    const [original]=await tx.$queryRaw`SELECT a."checksum",a."contentData" FROM "DocumentAttachment" a JOIN "DocumentInbox" i
+      ON i."attachmentId"=a."id" AND i."companyId"=a."companyId" AND i."storeId"=a."storeId"
+      WHERE i."id"=${row.inboxId} AND i."companyId"=${companyId} AND i."storeId"=${storeId}
+        AND a."mimeType"='application/pdf' AND length(a."contentData")<=4533400`;
+    const pdf=await readEntersoftOriginal(source,original);
+    if(pdf){
+      const category=new Map(pdf.groups.map(group=>[group.rate,group.category]));
+      lines=pdf.lines.map(line=>({description:line.description,itemCode:line.itemCode,measurementUnit:1,quantity:line.quantity,
+        netValue:line.netAmount,vatAmount:line.vatAmount,vatCategory:category.get(line.vatRate)}));
       diagnostics.prefillSource='PROVIDER_PDF';
     }
   }
