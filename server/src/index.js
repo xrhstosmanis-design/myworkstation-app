@@ -156,6 +156,7 @@ import supplierItemLearningRoutes from "./routes/supplier-item-learning.js";
 import expectedReceiptRoutes from "./routes/supplier-expected-receipts.js";
 import commerceV1Routes from "./routes/commerce-v1.js";
 import operatorAnomaliesRoutes from "./routes/operator-anomalies.js";
+import cardBankReconciliationRoutes from "./routes/card-bank-reconciliation.js";
 import expenseDocumentRoutes from "./routes/expense-documents.js";
 import mobileInvoiceUploadRoutes from "./routes/mobile-invoice-upload.js";
 import attendanceRoutes from "./routes/attendance.js";
@@ -449,6 +450,7 @@ app.use("/api/commerce/sales/financial-reports",auth,commerceTenantGuard,storeCo
 app.use("/api/commerce/sales/financial-reports",auth,commerceTenantGuard,negativeMarginFinancialRoutes);
 app.use("/api/commerce",auth,commerceTenantGuard,slowStockFinancialRoutes);
 app.use("/api/commerce",auth,commerceTenantGuard,operatorAnomaliesRoutes);
+app.use("/api/commerce",auth,commerceTenantGuard,cardBankReconciliationRoutes);
 app.use("/api/commerce",auth,commerceTenantGuard,commerceV1Routes);
 app.use("/api/commerce/internet-product-search",auth,commerceTenantGuard,commerceAdvancedOnlineSearchRoutes);
 app.use("/api/attendance",auth,requireCompanyModule("ATTENDANCE"),attendanceRoutes);
