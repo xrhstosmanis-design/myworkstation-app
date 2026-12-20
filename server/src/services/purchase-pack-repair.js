@@ -136,7 +136,7 @@ export async function applyPackRepair(db,actor,input){
 
 export function registerPurchasePackRepair(router,db){
   // Platform session only: a support-access token acts inside one customer.
-  const platformOnly=(req,res,next)=>req.user?.supportContext||req.user?.role==="OWNER"?res.status(403).json({error:"Απαιτείται η είσοδος Platform Super Admin, όχι πρόσβαση υποστήριξης."}):next();
+  const platformOnly=(req,res,next)=>req.user?.supportContext?res.status(403).json({error:"Απαιτείται η είσοδος Platform Super Admin, όχι πρόσβαση υποστήριξης."}):next();
   router.post("/purchase-pack-repair/preview",platformOnly,async(req,res,next)=>{try{res.json(await previewPackRepair(db,req.body))}catch(e){if(e instanceof z.ZodError)return res.status(400).json({error:"Μη έγκυρη λίστα γραμμών."});next(e)}});
   router.post("/purchase-pack-repair/apply",platformOnly,async(req,res,next)=>{try{res.json(await applyPackRepair(db,req.user,req.body))}catch(e){if(e instanceof z.ZodError)return res.status(400).json({error:"Μη έγκυρη λίστα γραμμών ή λείπει η επιβεβαίωση."});if(e.status)return res.status(e.status).json({error:e.message});next(e)}});
 }
