@@ -181,9 +181,10 @@ export const purchaseFixTools = [
       addLines: {type: 'array', maxItems: 80, items: {type: 'object', additionalProperties: false, required: ['description', 'quantity', 'unitCost'], properties: lineFieldSchema}},
       refinalize: {type: 'boolean', description: 'Προεπιλογή true: οριστικοποίηση ξανά μετά τη διόρθωση'},
       openForReview: {type: 'boolean', description: 'true: μόνο άνοιγμα ως πρόχειρο (χωρίς αλλαγές), ώστε να φανούν τα πρωτότυπα και να τρέξει ο βοηθός τιμολογίων'},
+      finalizeOnly: {type: 'boolean', description: 'true: πρόχειρο που ελέγχθηκε και είναι σωστό οριστικοποιείται χωρίς καμία αλλαγή γραμμής (τα σύνολα μένουν ως έχουν)'},
       acceptNegativeStock: {type: 'boolean'}}},
     async run(grant, args, ctx) {
-      only(args, ['storeId', 'orderId', 'reason', 'supplierId', 'updateLines', 'deleteLineIds', 'addLines', 'refinalize', 'openForReview', 'acceptNegativeStock']);
+      only(args, ['storeId', 'orderId', 'reason', 'supplierId', 'updateLines', 'deleteLineIds', 'addLines', 'refinalize', 'openForReview', 'finalizeOnly', 'acceptNegativeStock']);
       const storeId = id(args.storeId), orderId = id(args.orderId), reason = text(args.reason, {min: 5, max: 500});
       const supplierId = args.supplierId === undefined ? undefined : id(args.supplierId);
       const arr = (v, max = 80) => {if (v === undefined) return []; if (!Array.isArray(v) || v.length > max) fail('MWS_INVALID_ARGUMENTS', 422); return v;};
@@ -191,19 +192,22 @@ export const purchaseFixTools = [
         const fields = readLineFields(rest); if (!Object.keys(fields).length) fail('MWS_INVALID_ARGUMENTS', 422); return {lineId: id(lineId), fields};});
       const deletes = arr(args.deleteLineIds).map(id);
       const adds = arr(args.addLines).map(l => {only(l, LINE_FIELDS); return readLineFields(l, {requireCore: true});});
-      for (const k of ['refinalize', 'openForReview', 'acceptNegativeStock']) if (args[k] !== undefined && typeof args[k] !== 'boolean') fail('MWS_INVALID_ARGUMENTS', 422);
-      const openForReview = args.openForReview === true;
+      for (const k of ['refinalize', 'openForReview', 'finalizeOnly', 'acceptNegativeStock']) if (args[k] !== undefined && typeof args[k] !== 'boolean') fail('MWS_INVALID_ARGUMENTS', 422);
+      const openForReview = args.openForReview === true, finalizeOnly = args.finalizeOnly === true;
+      if (openForReview && finalizeOnly) fail('MWS_INVALID_ARGUMENTS', 422);
       const refinalize = !openForReview && args.refinalize !== false;
       const touched = [...updates.map(u => u.lineId), ...deletes];
       if (new Set(touched).size !== touched.length) fail('MWS_INVALID_ARGUMENTS', 422);
       const linesChange = Boolean(updates.length || deletes.length || adds.length);
+      if (finalizeOnly && (linesChange || supplierId || args.refinalize === false)) return {ok: false, reason: 'Το finalizeOnly οριστικοποιεί χωρίς αλλαγές· οι αλλαγές γίνονται με κανονική διόρθωση.'};
       if (openForReview && (linesChange || supplierId)) return {ok: false, reason: 'Το openForReview ανοίγει μόνο το τιμολόγιο· οι αλλαγές γίνονται σε επόμενη διόρθωση.'};
 
       const r = await readDetail(grant, ctx, storeId, orderId);
       if (!r.ok) return native(r);
       const before = summarizeOrder(r.data);
       const supplierChange = Boolean(supplierId && supplierId !== before.supplierId);
-      if (!linesChange && !supplierChange && !openForReview) return {ok: false, reason: 'Δεν δόθηκε καμία αλλαγή.'};
+      if (finalizeOnly && before.status !== 'NEW') return {ok: false, reason: 'Οριστικοποιείται μόνο πρόχειρο.'};
+      if (!linesChange && !supplierChange && !openForReview && !finalizeOnly) return {ok: false, reason: 'Δεν δόθηκε καμία αλλαγή.'};
       if (openForReview && before.status === 'NEW') return {ok: false, reason: 'Το τιμολόγιο είναι ήδη πρόχειρο.'};
       const known = new Set(before.lines.map(l => l.lineId));
       const missing = touched.filter(l => !known.has(l));
@@ -246,6 +250,7 @@ export const purchaseFixTools = [
           deleteLines: deletes.map(d => ({lineId: d, line: byId.get(d)?.description, gross: byId.get(d)?.gross})), addLines: adds},
         ...(preview.stockReversal ? {stockReversal: preview.stockReversal} : {}),
         totalsBefore: before.totals, refinalize: plan.refinalize,
+        ...(finalizeOnly ? {note: 'Οριστικοποίηση χωρίς καμία αλλαγή γραμμής· τα σύνολα μένουν όπως είναι.'} : {}),
         ...(openForReview ? {note: path === 'REOPEN'
           ? 'Ανοίγει ως πρόχειρο: το απόθεμα του τιμολογίου αφαιρείται μέχρι τη νέα οριστικοποίηση. Μην το αφήσεις ανοιχτό.'
           : 'Ανοίγει ως πρόχειρο (χωρίς απόθεμα) μέχρι τη νέα οριστικοποίηση.'} : {}), ...c};

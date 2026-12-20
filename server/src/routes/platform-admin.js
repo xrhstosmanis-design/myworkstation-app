@@ -9,6 +9,7 @@ import {assistantHistoryTurnMetadata} from '../services/assistant-history-turns.
 import {createNativeAssistantHistory,createAssistantHistoryHttp} from '../services/assistant-history-http.js';
 import {registerFreshStoreLifecycle} from '../services/store-lifecycle-controller.js';
 import {registerStoreLifecyclePreview} from "../services/store-lifecycle-preview.js";
+import {registerPurchasePackRepair} from "../services/purchase-pack-repair.js";
 import {registerPlatformMaintenanceRoutes} from "../services/platform-company-terminal-maintenance.js";
 import {readCashExpenseEvidence,cashExpenseFindings} from "../services/cash-expense-evidence.js";
 import {readCashReviewState} from "../services/cash-review-balance.js";
@@ -66,6 +67,7 @@ router.use((req,res,next)=>{
 
 registerPlatformMaintenanceRoutes(router,prisma,ensureInstallationTables);
 registerStoreLifecyclePreview(router,prisma);
+registerPurchasePackRepair(router,prisma);
 registerFreshStoreLifecycle(router,prisma);
 router.use("/ai-credits",aiCreditRoutes);
 router.use("/companies/:companyId/stores/:storeId/report-settings",createAutomaticReportSettingsRouter(prisma));

@@ -35,7 +35,7 @@ notes = ["Το πρόγραμμα γράφει γραμμές μόνο όταν 
          "Τίποτα δεν περνά στην αποθήκη ή στα λογιστικά χωρίς δική σας έγκριση."]
 
 story = [Paragraph("ΤΠΥ καρτών χρόνου ομιλίας: γραμμές αυτόματα", title),
-         Paragraph("20/12/2026 · Ενεργό σε όλα τα καταστήματα. Επιβεβαιώθηκε σε ΔΡΑΚΟΥ, Διαδόχου Παύλου και Κυλικείο ΚΑΤ.", sub)]
+         Paragraph("20/12/2026 · Ενεργό σε όλα τα καταστήματα. Επιβεβαιώθηκε σε ΔΡΑΚΟΥ, Διαδόχου Παύλου και Κυλικείο ΚΑΤ (8 ΤΠΥ, 1 πιστωτικό impact).", sub)]
 for head, paras in S:
     story.append(Paragraph(head, h)); story += [Paragraph(x, p) for x in paras]
 story.append(Paragraph("Πώς λειτουργεί", h))
@@ -43,6 +43,9 @@ story += [Paragraph(x, li, bulletText=f"{i}.") for i, x in enumerate(steps, 1)]
 story.append(Paragraph("Παράδειγμα", h))
 story.append(Paragraph("ΜΟΥΧΑΛΗΣ ΤΠΥ 00 59835 (ΔΡΑΚΟΥ), 267,19 €: πριν, το πρόχειρο είχε 0 είδη. Μετά το άνοιγμα της Θυρίδας "
                        "έχει 9 γραμμές (COSMOTE, PAYSAFE 100 €, VODAFONE κ.ά.) με σύνολο 267,19 €, όσο και το myDATA.", p))
+story.append(Paragraph("Και στα πιστωτικά impact", h))
+story.append(Paragraph("Το ίδιο ισχύει για πιστωτικά παρόχου impact (π.χ. ΠΡΟΤΥΠΟ ΚΕΝΤΡΟ ΔΙΑΝΟΜΩΝ) με κωδικούς που έχουν γράμματα, όπως AR20101486. "
+                       "Πατήστε «Συμπλήρωση από myDATA» στο πρόχειρο. Παράδειγμα: ΠΤΠ1 8592 (Διαδόχου Παύλου), 5 γραμμές, 22,22 €.", p))
 story.append(Paragraph("Τι να προσέξετε", h))
 story += [Paragraph(x, li, bulletText="•") for x in notes]
 SimpleDocTemplate(str(OUT), pagesize=A4, leftMargin=18*mm, rightMargin=18*mm, topMargin=16*mm, bottomMargin=16*mm,
