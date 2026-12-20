@@ -120,6 +120,7 @@ export default function CashPosPaperReport({api,storeId,staff=false,standalone=f
         {!staff&&photo.retry?.status==='REVIEW_PENDING'&&<p>Εκκρεμεί έλεγχος της προηγούμενης χρέωσης AI.
           {photo.retry.reference&&<code style={{display:'block',overflowWrap:'anywhere'}}>{photo.retry.reference}</code>}</p>}
         {!staff&&photo.retry?.status==='MODEL_REQUIRED'&&<p>Απαιτείται ρύθμιση νέου μοντέλου ανάγνωσης AI.</p>}
+        {!staff&&photo.retry?.providerAccount&&<p>Η ανάγνωση δεν έγινε γιατί ο λογαριασμός AI της πλατφόρμας δεν είχε υπόλοιπο. Η αποτυχημένη προσπάθεια δεν χρεώθηκε.</p>}
         {!staff&&photo.retry?.status==='READY'&&<button type="button" disabled={busy} onClick={()=>retryPhoto(photo)}>Νέα ανάγνωση AI · πιθανή χρέωση</button>}
         {photo.reading?.retryUsed&&<p>Έχει ήδη ζητηθεί νέα ανάγνωση.</p>}
         {photo.reading?.extraction?.operatorText&&<p>{photo.reading?.extraction.operatorText}</p>}
