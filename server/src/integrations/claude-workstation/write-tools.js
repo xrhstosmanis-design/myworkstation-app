@@ -45,6 +45,10 @@ function readLine(line) {
   return out;
 }
 
+const REVIEW_DECISIONS = {ACCEPTED: {native: 'REVIEWED_NO_CHANGE', label: 'Ελέγχθηκε — αποδεκτό χωρίς αλλαγή'},
+  COUNTING_ERROR: {native: 'EXPLANATION', label: 'Λάθος μέτρησης / εξήγηση διαφοράς'},
+  CHARGE_OPERATOR: {native: 'CONFIRMED_SHORTAGE', label: 'Επιβεβαιωμένο έλλειμμα — χρέωση χειριστή'}};
+
 const METHODS = {CASH_SHIFT: 'Μετρητά βάρδιας', CORPORATE_CARD: 'Εταιρική κάρτα', BANK_TRANSFER: 'Τραπεζική μεταφορά (καταγραφή)', EMPLOYEE_REIMBURSEMENT: 'Απόδοση σε εργαζόμενο'};
 
 export const writeTools = [
@@ -145,6 +149,25 @@ export const writeTools = [
         method: METHODS[args.paymentMethod], paidAt, total, allocations, evidence: 'Χωρίς αποδεικτικό, με δήλωση ευθύνης του χρήστη',
         note: grant.kind === 'STAFF' ? 'Η πληρωμή από Προσωπικό μένει προς έλεγχο ιδιοκτήτη, όπως στην οθόνη.' : undefined, ...c};
     }},
+  {name: 'mws_prepare_cash_review', title: 'Προετοιμασία απόφασης ελέγχου βάρδιας', readOnly: true,
+    description: 'Ετοιμάζει (ΔΕΝ καταχωρεί) την απόφαση ελέγχου ταμείου για μία κλειστή βάρδια: ACCEPTED (ελέγχθηκε, χωρίς αλλαγή), COUNTING_ERROR (λάθος μέτρησης/εξήγηση με ποσό), CHARGE_OPERATOR (επιβεβαιωμένο έλλειμμα, χρέωση χειριστή, μόνο σε βάρδια με έλλειμμα). sessionId από mws_cash_shifts/mws_cash_reconciliation. Σημείωση τουλάχιστον 5 χαρακτήρων. Δείξε την προεπισκόπηση και κάλεσε mws_confirm μόνο μετά από ρητό ναι.',
+    inputSchema: {type: 'object', additionalProperties: false, required: ['storeId', 'sessionId', 'decision', 'note'], properties: {
+      storeId: {type: 'string'}, sessionId: {type: 'string'}, decision: {type: 'string', enum: Object.keys(REVIEW_DECISIONS)},
+      amount: {type: 'number', minimum: 0, description: 'Υποχρεωτικό >0 για COUNTING_ERROR· για CHARGE_OPERATOR το ποσό χρέωσης'},
+      note: {type: 'string', minLength: 5, maxLength: 1000}, operator: {type: 'string', maxLength: 120, description: 'Χειριστής βάρδιας, μόνο για την προεπισκόπηση'}}},
+    async run(grant, args, ctx) {
+      only(args, ['storeId', 'sessionId', 'decision', 'amount', 'note', 'operator']);
+      const storeId = str(args.storeId, {pattern: ID, required: true}), sessionId = str(args.sessionId, {pattern: ID, required: true});
+      const d = REVIEW_DECISIONS[args.decision]; if (!d) fail('MWS_INVALID_ARGUMENTS', 422);
+      const note = str(args.note, {max: 1000, required: true}); if (note.length < 5) fail('MWS_INVALID_ARGUMENTS', 422);
+      const amount = args.amount === undefined ? 0 : num(args.amount, {max: 999999999});
+      if (Math.abs(amount * 100 - Math.round(amount * 100)) > 1e-6) fail('MWS_INVALID_ARGUMENTS', 422);
+      if (args.decision === 'COUNTING_ERROR' && amount <= 0) return {ok: false, reason: 'Για λάθος μέτρησης χρειάζεται θετικό ποσό εξήγησης.'};
+      if (grant.kind === 'STAFF') return {ok: false, reason: 'Η απόφαση ελέγχου βάρδιας καταχωρείται μόνο από Ιδιοκτήτη ή Διαχειριστή.'};
+      const c = ctx.confirmations.create(grant, {action: 'CASH_REVIEW', storeId, payload: {sessionId, body: {decision: d.native, amount, note: `${note} · Από Claude`}}});
+      return {ok: true, action: 'Καταχώρηση απόφασης ελέγχου βάρδιας', storeId, sessionId, operator: str(args.operator, {max: 120}) || null,
+        decision: d.label, amount: money(amount), note, ...c};
+    }},
   {name: 'mws_confirm', title: 'Επιβεβαίωση καταχώρησης', readOnly: false, destructive: true,
     description: 'Εκτελεί ΜΙΑ ενέργεια που ετοιμάστηκε με mws_prepare_*, μόνο αφού ο χρήστης είδε την προεπισκόπηση και είπε ρητά ναι. Επανάληψη με το ίδιο confirmationId δεν δημιουργεί δεύτερη εγγραφή.',
     inputSchema: {type: 'object', additionalProperties: false, required: ['confirmationId'], properties: {confirmationId: {type: 'string'}}},
@@ -166,6 +189,10 @@ export const writeTools = [
           const r = await storeCall(grant, ctx, item.storeId, {method: 'POST',
             path: `/api/transactions/stores/${encodeURIComponent(item.storeId)}/supplier-settlements`, body: {...item.payload, idempotencyKey: item.idempotencyKey}});
           return r.ok ? {ok: true, created: 'SUPPLIER_PAYMENT', result: r.data} : failure(r);
+        }
+        if (item.action === 'CASH_REVIEW') {
+          const r = await storeCall(grant, ctx, item.storeId, {method: 'POST', path: `/api/cash/sessions/${encodeURIComponent(item.payload.sessionId)}/reviews`, body: item.payload.body});
+          return r.ok ? {ok: true, created: 'CASH_REVIEW', reviewId: r.data?.id ?? null, decision: r.data?.decision ?? item.payload.body.decision, amount: r.data?.amount ?? null} : failure(r);
         }
         fail('MWS_UNKNOWN_TOOL', 404);
       });

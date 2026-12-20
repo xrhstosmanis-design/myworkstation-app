@@ -103,3 +103,22 @@ test('lookups map native results; only mws_confirm is a non read-only tool', asy
   assert.deepEqual(writers, ['mws_confirm']);
   assert.equal(listClaudeTools().find(t => t.name === 'mws_confirm').annotations.destructiveHint, true);
 });
+
+test('cash review: prepare writes nothing, confirm posts the native review once, rules enforced', async () => {
+  const calls = [];
+  const native = async (g, r) => {calls.push(r); return {ok: true, status: 201, data: {id: 'rev1', decision: r.body.decision, amount: r.body.amount}};};
+  const ctx = {native, confirmations: createConfirmations()};
+  const bad = await callClaudeTool(grant(), 'mws_prepare_cash_review', {storeId: 'st1', sessionId: 'sess1', decision: 'COUNTING_ERROR', note: 'λάθος μέτρησης'}, ctx);
+  assert.equal(bad.ok, false);
+  const staff = await callClaudeTool(grant('STAFF'), 'mws_prepare_cash_review', {storeId: 'st1', sessionId: 'sess1', decision: 'ACCEPTED', note: 'εντάξει'}, ctx);
+  assert.equal(staff.ok, false);
+  await assert.rejects(callClaudeTool(grant(), 'mws_prepare_cash_review', {storeId: 'st1', sessionId: 'sess1', decision: 'ACCEPTED', note: 'ok'}, ctx));
+  const p = await callClaudeTool(grant(), 'mws_prepare_cash_review', {storeId: 'st1', sessionId: 'sess1', decision: 'CHARGE_OPERATOR', amount: 5.36, note: 'έλλειμμα Θεόφιλου 18/12', operator: 'Θεόφιλος'}, ctx);
+  assert.equal(calls.length, 0); assert.equal(p.decision, 'Επιβεβαιωμένο έλλειμμα — χρέωση χειριστή');
+  const done = await callClaudeTool(grant(), 'mws_confirm', {confirmationId: p.confirmationId}, ctx);
+  await callClaudeTool(grant(), 'mws_confirm', {confirmationId: p.confirmationId}, ctx);
+  assert.equal(calls.length, 1); assert.equal(done.reviewId, 'rev1');
+  assert.equal(calls[0].path, '/api/cash/sessions/sess1/reviews');
+  assert.deepEqual(calls[0].body, {decision: 'CONFIRMED_SHORTAGE', amount: 5.36, note: 'έλλειμμα Θεόφιλου 18/12 · Από Claude'});
+  assert.equal(calls[0].storeId, 'st1');
+});

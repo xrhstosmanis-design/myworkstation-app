@@ -470,8 +470,9 @@ async function performSync(req,branch=null){
         AND i."attachmentId" IS NOT NULL AND i."status"='IN_REVIEW' AND o."status"='NEW'
         AND (m."rawPayload"->>'automaticPrefillChecked' IS DISTINCT FROM 'true' OR m."rawPayload"->>'packagingPrefillChecked' IS DISTINCT FROM 'true'
           -- 19/12/2026: one more central pass for empty drafts whose provider
-          -- original layout became readable (Impact credits, Epsilon airtime).
-          OR (m."rawPayload"->>'providerLinesPrefillV2' IS DISTINCT FROM 'true' AND m."invoiceType" IN ('2.1','5.1','5.2')))
+          -- original layout became readable (Impact credits, Epsilon airtime;
+          -- V3 20/12/2026: issuer VAT proven by the download's header OCR).
+          OR (m."rawPayload"->>'providerLinesPrefillV3' IS DISTINCT FROM 'true' AND m."invoiceType" IN ('2.1','5.1','5.2')))
         AND NOT EXISTS (SELECT 1 FROM "PurchaseOrderLine" l WHERE l."orderId"=o."id")
       ORDER BY m."fetchedAt",m."id" LIMIT 10`;
     for(const item of emptyDrafts){

@@ -315,6 +315,16 @@ export async function readImpactCreditOriginal(row,attachment){
   }catch{return null}
 }
 
+// Epsilon format 8 prints the issuer VAT only inside the logo image. The
+// download already proved it by header OCR of the same checksummed bytes; MARK,
+// recipient VAT and document number must still be in the PDF text layer.
+export function verifyAirtimeOriginalIdentity(text,row){
+  try{verifyOriginalText(text,row)}catch(cause){
+    const proven=row.identityVerified===true||(row.rawPayload?.originalIdentityVerified===true&&!row.rawPayload?.originalIdentityWarning);
+    if(!proven)throw cause;
+    verifyOriginalText(text,{...row,issuerVat:row.counterpartVat});
+  }
+}
 // Epsilon Digital airtime-card delivery notes (2.1, VAT exempt) carry one
 // aggregate XML line. Rows come only from the stored, checksummed original.
 export async function readEpsilonAirtimeOriginal(row,attachment){
@@ -333,7 +343,7 @@ export async function readEpsilonAirtimeOriginal(row,attachment){
     const bytes=Buffer.from(data.slice(prefix.length),'base64');
     if(bytes.length<100||bytes.length>3400000||bytes.subarray(0,5).toString()!=='%PDF-'||textHash(bytes)!==attachment.checksum)return null;
     const {text,pageCount}=await readOriginalPdf(bytes);
-    verifyOriginalText(text,row);
+    verifyAirtimeOriginalIdentity(text,row);
     const preview=parseEpsilonAirtimeLines(text,pageCount,{netAmount:row.totalNet,vatAmount:row.totalVat,grossAmount:row.totalGross});
     return preview?{...preview,canPrefill:true}:null;
   }catch{return null}
@@ -634,7 +644,7 @@ async function attachReviewDraft(tx,row,companyId,storeId,inboxId,userId,enabled
       const existingLines=await tx.$queryRaw`SELECT 1 FROM "PurchaseOrderLine" WHERE "orderId"=${orders[0].id} LIMIT 1`;
       if(!existingLines.length){
         const filled=await prefillReviewDraft(tx,row,job,companyId,storeId,orders[0].id,orders[0].supplierId,diagnostics);
-        await tx.$executeRaw`UPDATE "MyDataInboundDocument" SET "rawPayload"="rawPayload"||jsonb_build_object('automaticPrefillChecked',true,'packagingPrefillChecked',true,'providerLinesPrefillV2',true) WHERE "companyId"=${companyId} AND "storeId"=${storeId} AND "inboxId"=${inboxId}`;
+        await tx.$executeRaw`UPDATE "MyDataInboundDocument" SET "rawPayload"="rawPayload"||jsonb_build_object('automaticPrefillChecked',true,'packagingPrefillChecked',true,'providerLinesPrefillV2',true,'providerLinesPrefillV3',true) WHERE "companyId"=${companyId} AND "storeId"=${storeId} AND "inboxId"=${inboxId}`;
         if(!filled)await tx.$executeRaw`UPDATE "DocumentInbox" SET "note"=${"myDATA • MARK "+row.mark+" • Χρειάζεται έλεγχος γραμμών XML, συσκευασίας ή συνόλων."},"updatedAt"=NOW() WHERE "id"=${inboxId} AND "companyId"=${companyId} AND "storeId"=${storeId}`;
       }
     }

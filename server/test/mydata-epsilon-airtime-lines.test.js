@@ -54,7 +54,20 @@ test('the airtime reader is wired into central prefill, preview and the one-shot
   const sync=readFileSync(new URL('../src/routes/commerce-mydata-inbox.js',import.meta.url),'utf8');
   assert.match(original,/const pdf=await readEpsilonAirtimeOriginal\(source,original\);/);
   assert.match(original,/provider\.hostname!=='epsilondigital\.epsilonnet\.gr'/);
-  assert.match(original,/'providerLinesPrefillV2',true\)/);
+  assert.match(original,/'providerLinesPrefillV3',true\)/);
   assert.match(preview,/\?\?await readEpsilonAirtimeOriginal\(source,/);
-  assert.match(sync,/providerLinesPrefillV2' IS DISTINCT FROM 'true' AND m\."invoiceType" IN \('2\.1','5\.1','5\.2'\)/);
+  assert.match(sync,/providerLinesPrefillV3' IS DISTINCT FROM 'true' AND m\."invoiceType" IN \('2\.1','5\.1','5\.2'\)/);
+});
+
+import {verifyAirtimeOriginalIdentity} from '../src/mydata-original.js';
+test('issuer VAT printed only as image is accepted only when the download proved it by header OCR',()=>{
+  const row={mark:'400016414421066',issuerVat:'999211633',counterpartVat:'802387132',series:'00',documentNumber:'62218'};
+  const layer='Δελτίο Αποστολής 062218 802387132 400016414421066';
+  assert.throws(()=>verifyAirtimeOriginalIdentity(layer,row));
+  assert.throws(()=>verifyAirtimeOriginalIdentity(layer,{...row,rawPayload:{originalIdentityVerified:true,originalIdentityWarning:'x'}}));
+  assert.doesNotThrow(()=>verifyAirtimeOriginalIdentity(layer,{...row,rawPayload:{originalIdentityVerified:true}}));
+  assert.doesNotThrow(()=>verifyAirtimeOriginalIdentity(layer,{...row,identityVerified:true}));
+  assert.throws(()=>verifyAirtimeOriginalIdentity(layer.replace('400016414421066','400016414421067'),{...row,identityVerified:true}));
+  assert.throws(()=>verifyAirtimeOriginalIdentity(layer.replace('802387132','802387133'),{...row,identityVerified:true}));
+  assert.doesNotThrow(()=>verifyAirtimeOriginalIdentity(layer+' 999211633',row));
 });

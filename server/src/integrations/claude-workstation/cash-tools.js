@@ -241,7 +241,7 @@ export const cashTools = [
           for (const e of employees) {
             if (!e.employee || norm(e.employee) === norm('Χωρίς εργαζόμενο')) continue;
             if (!shiftOps.some(op => sameOperator(op, e.employee)))
-              findings.push({rule: 'SALES_UNDER_OTHER_OPERATOR', cashDay: day, posAccount: e.employee, sales: e.sales, revenue: e.revenue, shiftOperators: [...new Set(dayShifts.map(s => s.operator))], message: 'Πωλήσεις με λογαριασμό POS χειριστή που δεν είχε βάρδια εκείνη τη μέρα.'});
+              findings.push({rule: 'SALES_UNDER_OTHER_OPERATOR', cashDay: day, posAccount: e.employee, sales: e.sales, revenue: e.revenue, shiftOperators: [...new Set(dayShifts.map(s => s.operator))], message: 'Πωλήσεις με λογαριασμό POS χειριστή που δεν είχε βάρδια εκείνη τη μέρα. Έλεγξε αν χτυπήθηκαν με άλλο λογαριασμό ή αν η καρτέλα εργαζομένου μετονομάστηκε χωρίς να ενημερωθεί το όνομα χειριστή (βλ. #4812).'});
           }
         }
         // Paper sheets (owner/super admin only; native decides).
