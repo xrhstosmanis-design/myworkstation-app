@@ -40,7 +40,8 @@ export async function ensurePackRepairSchema(db){
 async function loadLines(db,lineIds){
   return db.$queryRaw`
     SELECT l."id" AS "lineId",l."orderId",l."productId",l."supplierCode",l."description",l."quantity",l."netAmount",l."exciseTotal",
-      l."stockUnitsPerInvoiceUnit",o."companyId",o."storeId",o."supplierId",o."status",o."invoiceNumber",
+      l."stockUnitsPerInvoiceUnit",o."companyId",o."storeId",o."supplierId",o."status",o."invoiceNumber",o."awaitingInvoice",
+      EXISTS (SELECT 1 FROM "PurchaseOrderPosting" pp WHERE pp."orderId"=o."id") AS "hasPosting",
       COALESCE(o."invoicedAt",o."finalizedAt",o."updatedAt") AS "postedAt",
       p."name" AS "productName",p."costPrice",p."salePrice" AS "productSalePrice",
       sp."salePrice" AS "storeSalePrice",sp."costPriceOverride",
@@ -62,28 +63,31 @@ function plan(rows,items){
     const base={lineId,factor,orderId:r.orderId,companyId:r.companyId,storeId:r.storeId,productId:r.productId,productName:r.productName,invoiceNumber:r.invoiceNumber,quantity:n(r.quantity)};
     if(r.repaired)return {...base,ok:false,reason:"ALREADY_REPAIRED"};
     if(!["INVOICED","FINAL"].includes(r.status))return {...base,ok:false,reason:"NOT_APPROVED"};
-    if(!r.posted)return {...base,ok:false,reason:"NO_STOCK_POSTING"};
+    // An approved invoice still awaiting its original has no stock yet: the
+    // pack size is set on the line so the later posting adds the right units.
+    const lineOnly=r.status==="FINAL"&&r.awaitingInvoice===true&&!r.hasPosting&&!r.posted;
+    if(!r.posted&&!lineOnly)return {...base,ok:false,reason:"NO_STOCK_POSTING"};
     if(oldFactor!==1)return {...base,ok:false,reason:"PACK_ALREADY_SET"};
     if(n(r.quantity)<=0)return {...base,ok:false,reason:"NO_QUANTITY"};
     const pieceCost=(n(r.netAmount)+n(r.exciseTotal))/(n(r.quantity)*factor);
-    return {...base,ok:true,oldFactor,stockDelta:round(n(r.quantity)*(factor-1)),pieceCost:round(pieceCost,6),supplierId:r.supplierId,supplierCode:r.supplierCode,description:r.description,postedAt:r.postedAt,
+    return {...base,ok:true,lineOnly,oldFactor,stockDelta:lineOnly?0:round(n(r.quantity)*(factor-1)),pieceCost:round(pieceCost,6),supplierId:r.supplierId,supplierCode:r.supplierCode,description:r.description,postedAt:r.postedAt,
       costPrice:n(r.costPrice),costPriceOverride:r.costPriceOverride==null?null:n(r.costPriceOverride),productSalePrice:n(r.productSalePrice),storeSalePrice:r.storeSalePrice==null?null:n(r.storeSalePrice)};
   });
   // The newest corrected line of each product decides its cost, and only a
   // cost that is above the retail price is replaced.
   const newest=new Map();
-  for(const l of lines.filter(x=>x.ok)){
+  for(const l of lines.filter(x=>x.ok&&!x.lineOnly)){
     const key=`${l.companyId}:${l.productId}`,cur=newest.get(key);
     if(!cur||new Date(l.postedAt)>new Date(cur.postedAt))newest.set(key,l);
   }
   for(const l of lines.filter(x=>x.ok)){
-    const lead=newest.get(`${l.companyId}:${l.productId}`)===l;
+    const lead=!l.lineOnly&&newest.get(`${l.companyId}:${l.productId}`)===l;
     l.updatesProductCost=lead&&l.productSalePrice>0&&l.costPrice>l.productSalePrice;
     l.updatesStoreCost=lead&&l.costPriceOverride!=null&&l.costPriceOverride>(l.storeSalePrice??l.productSalePrice);
   }
   const accepted=lines.filter(x=>x.ok);
   const hash=crypto.createHash("sha256").update(JSON.stringify(accepted.map(l=>[l.lineId,l.factor,l.stockDelta,l.pieceCost,l.updatesProductCost,l.updatesStoreCost]))).digest("hex");
-  return {hash,lines,summary:{requested:items.length,accepted:accepted.length,rejected:lines.length-accepted.length,stockUnitsAdded:round(accepted.reduce((s,l)=>s+l.stockDelta,0),2),productCostsUpdated:accepted.filter(l=>l.updatesProductCost).length}};
+  return {hash,lines,summary:{requested:items.length,accepted:accepted.length,rejected:lines.length-accepted.length,stockUnitsAdded:round(accepted.reduce((s,l)=>s+l.stockDelta,0),2),productCostsUpdated:accepted.filter(l=>l.updatesProductCost).length,awaitingInvoiceLines:accepted.filter(l=>l.lineOnly).length}};
 }
 
 export async function previewPackRepair(db,input){
@@ -114,10 +118,12 @@ export async function applyPackRepair(db,actor,input){
         const current=await tx.$queryRaw`SELECT "stockUnitsPerInvoiceUnit" FROM "PurchaseOrderLine" WHERE "id"=${l.lineId} FOR UPDATE`;
         if(Math.max(1,n(current[0]?.stockUnitsPerInvoiceUnit)||1)!==1)throw Object.assign(new Error(`Η γραμμή ${l.productName} άλλαξε στο μεταξύ.`),{status:409});
         await tx.$executeRaw`UPDATE "PurchaseOrderLine" SET "stockUnitsPerInvoiceUnit"=${l.factor},"invoiceUnit"='PACKAGE',"updatedAt"=NOW() WHERE "id"=${l.lineId}`;
+        if(!l.lineOnly){
         await tx.$executeRaw`UPDATE "StoreProduct" SET "currentStock"="currentStock"+${l.stockDelta},"updatedAt"=NOW() WHERE "storeId"=${storeId} AND "productId"=${l.productId}`;
         await tx.$executeRaw`INSERT INTO "StockMovement" ("id","storeId","productId","movementType","quantity","unitCost","sourceType","sourceId","note","createdByUserId","idempotencyKey")
           VALUES (${crypto.randomUUID()},${storeId},${l.productId},'PURCHASE_PACK_CORRECTION',${l.stockDelta},${l.pieceCost},'PURCHASE_ORDER',${l.orderId},
           ${`Διόρθωση συσκευασίας αγοράς ${l.invoiceNumber||l.orderId}: ${l.description||l.productName} · ${l.quantity} × ${l.factor} τμχ`},${actorId},${`pack-repair:${l.lineId}`})`;
+        }
         let costUpdated=false;
         if(l.updatesProductCost){await tx.$executeRaw`UPDATE "Product" SET "costPrice"=${l.pieceCost},"updatedAt"=NOW() WHERE "id"=${l.productId} AND "companyId"=${companyId}`;costUpdated=true}
         if(l.updatesStoreCost){await tx.$executeRaw`UPDATE "StoreProduct" SET "costPriceOverride"=${l.pieceCost},"updatedAt"=NOW() WHERE "storeId"=${storeId} AND "productId"=${l.productId}`;costUpdated=true}
@@ -127,7 +133,7 @@ export async function applyPackRepair(db,actor,input){
           central=await learnCentralInvoiceCorrection(tx,{actor,companyId,supplierId:l.supplierId,line:{supplierCode:l.supplierCode,description:l.description,invoiceUnit:"PACKAGE",stockUnitsPerInvoiceUnit:l.factor}});
         }
         await tx.$executeRaw`UPDATE "PurchasePackRepair" SET "costUpdated"=${costUpdated},"companyMappingUpdated"=${n(mapped)>0},"centralLearned"=${Boolean(central?.learned)} WHERE "lineId"=${l.lineId}`;
-        results.push({lineId:l.lineId,stockDelta:l.stockDelta,pieceCost:l.pieceCost,costUpdated,companyMappingUpdated:n(mapped)>0,centralLearned:Boolean(central?.learned)});
+        results.push({lineId:l.lineId,lineOnly:Boolean(l.lineOnly),stockDelta:l.stockDelta,pieceCost:l.pieceCost,costUpdated,companyMappingUpdated:n(mapped)>0,centralLearned:Boolean(central?.learned)});
       }
     },{timeout:60000});
   }
