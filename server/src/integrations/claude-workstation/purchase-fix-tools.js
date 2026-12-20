@@ -1,0 +1,377 @@
+import {fail} from './errors.js';
+import {call, mapLimit, n2} from './cash-tools.js';
+
+// Τιμολόγηση οριστικών τιμολογίων αγορών και διόρθωση προβληματικών, μέσω
+// των ίδιων native routes με το BackOffice (ίδιοι έλεγχοι δικαιωμάτων,
+// διπλοεγγραφών, συνόλων, αποθέματος και επαναφοράς). Τίποτα δεν γράφεται
+// στο prepare· το mws_confirm εκτελεί μία φορά τα βήματα που είδε ο χρήστης.
+
+const ID = /^[A-Za-z0-9_-]{1,180}$/;
+const MAX_ORDERS = 50;
+
+const only = (obj, keys) => {
+  if (!obj || typeof obj !== 'object' || Array.isArray(obj) || Object.keys(obj).some(k => !keys.includes(k))) fail('MWS_INVALID_ARGUMENTS', 422);
+  return obj;
+};
+const id = v => {if (typeof v !== 'string' || !ID.test(v)) fail('MWS_INVALID_ARGUMENTS', 422); return v;};
+const text = (v, {min = 0, max = 500} = {}) => {
+  if (typeof v !== 'string' || v.trim().length < min || v.length > max) fail('MWS_INVALID_ARGUMENTS', 422);
+  return v.trim();
+};
+const number = (v, {min = 0, max = 1_000_000, positive = false} = {}) => {
+  if (typeof v !== 'number' || !Number.isFinite(v) || v < min || v > max || (positive && v <= 0)) fail('MWS_INVALID_ARGUMENTS', 422);
+  return v;
+};
+const native = r => ({ok: false, status: r.status, reason: r.status === 403 ? 'Δεν επιτρέπεται για αυτόν τον χρήστη ή το κατάστημα.'
+  : r.status === 404 ? 'Δεν βρέθηκε.' : r.status === 409 ? 'Το MyWorkStation δεν επέτρεψε την αλλαγή.' : 'Το MyWorkStation απέρριψε το αίτημα.',
+  ...(r.message ? {nativeMessage: r.message} : {})});
+const base = orderId => `/api/purchase-orders/${encodeURIComponent(orderId)}`;
+
+// Read-only path of the native detail (no display repair writes).
+async function readDetail(grant, ctx, storeId, orderId) {
+  return call(grant, ctx, storeId, {method: 'GET', path: `${base(orderId)}/detail`, query: {marginCheck: 'true', storeId}});
+}
+
+export function summarizeOrder(data) {
+  const o = data?.order || {}, lines = Array.isArray(data?.lines) ? data.lines : [];
+  const unmatched = lines.filter(l => !l.productId && Number(l.quantity) > 0 && (Number(l.unitCost) > 0 || Number(l.grossAmount) > 0));
+  const packZero = lines.filter(l => l.invoiceUnit === 'PACKAGE' && Number(l.stockUnitsPerInvoiceUnit) <= 0);
+  const warnings = [];
+  if (!lines.length) warnings.push('Χωρίς γραμμές.');
+  if (!o.supplierId) warnings.push('Χωρίς προμηθευτή.');
+  if (unmatched.length) warnings.push(`${unmatched.length} γραμμές χωρίς αντιστοίχιση είδους.`);
+  if (packZero.length) warnings.push(`${packZero.length} γραμμές κιβωτίου χωρίς τεμάχια ανά κιβώτιο.`);
+  return {
+    orderId: o.id, status: o.status, awaitingInvoice: Boolean(o.awaitingInvoice), reopenVersion: Number(o.reopenVersion) || 0,
+    invoiceNumber: o.invoiceNumber || null, supplierId: o.supplierId || null, supplierName: o.supplierName || o.mydataIssuerName || null,
+    invoiceIssueDate: o.invoiceIssueDate || null, description: o.description || null,
+    totals: {net: n2(data?.totals?.net), vat: n2(data?.totals?.vat), gross: n2(data?.totals?.gross)},
+    lineCount: lines.length, warnings,
+    lines: lines.map(l => ({lineId: l.id, description: l.description, productId: l.productId || null, product: l.productName || null, sku: l.sku ?? null,
+      supplierCode: l.supplierCode || null, quantity: Number(l.quantity), invoiceUnit: l.invoiceUnit || 'PIECE',
+      stockUnitsPerInvoiceUnit: l.stockUnitsPerInvoiceUnit ?? null, unitCost: Number(l.unitCost), discount1: Number(l.discount1) || 0,
+      discount2: Number(l.discount2) || 0, discount3: Number(l.discount3) || 0, vatRate: Number(l.vatRate), gift: Boolean(l.gift),
+      net: n2(l.netAmount), gross: n2(l.grossAmount)})),
+  };
+}
+
+const LINE_FIELDS = ['productId', 'description', 'supplierCode', 'quantity', 'unitCost', 'discount1', 'discount2', 'discount3', 'vatRate',
+  'invoiceUnit', 'stockUnitsPerInvoiceUnit', 'gift'];
+const lineFieldSchema = {
+  productId: {type: 'string', description: 'Από το mws_find_products'}, description: {type: 'string', maxLength: 250},
+  supplierCode: {type: 'string', maxLength: 100}, quantity: {type: 'number', exclusiveMinimum: 0},
+  unitCost: {type: 'number', minimum: 0, description: 'Τιμή μονάδας χωρίς ΦΠΑ, πριν από εκπτώσεις'},
+  discount1: {type: 'number', minimum: -100, maximum: 100}, discount2: {type: 'number', minimum: -100, maximum: 100},
+  discount3: {type: 'number', minimum: -100, maximum: 100}, vatRate: {type: 'number', minimum: 0, maximum: 100},
+  invoiceUnit: {type: 'string', enum: ['PIECE', 'PACKAGE']}, stockUnitsPerInvoiceUnit: {type: 'number', minimum: 1}, gift: {type: 'boolean'}};
+
+function readLineFields(line, {requireCore = false} = {}) {
+  const out = {};
+  for (const [k, v] of Object.entries(line)) {
+    if (v === undefined) continue;
+    if (k === 'productId') out[k] = id(v);
+    else if (k === 'description') out[k] = text(v, {min: 1, max: 250});
+    else if (k === 'supplierCode') out[k] = text(v, {max: 100});
+    else if (k === 'quantity') out[k] = number(v, {positive: true});
+    else if (k === 'unitCost') out[k] = number(v);
+    else if (/^discount[123]$/.test(k)) out[k] = number(v, {min: -100, max: 100});
+    else if (k === 'vatRate') out[k] = number(v, {max: 100});
+    else if (k === 'invoiceUnit') {if (!['PIECE', 'PACKAGE'].includes(v)) fail('MWS_INVALID_ARGUMENTS', 422); out[k] = v;}
+    else if (k === 'stockUnitsPerInvoiceUnit') out[k] = number(v, {min: 1, max: 100000});
+    else if (k === 'gift') {if (typeof v !== 'boolean') fail('MWS_INVALID_ARGUMENTS', 422); out[k] = v;}
+  }
+  if (requireCore && (!out.description || out.quantity === undefined || out.unitCost === undefined)) fail('MWS_INVALID_ARGUMENTS', 422);
+  return out;
+}
+
+// Ποια διαδρομή χρειάζεται η διόρθωση, ανάλογα με την κατάσταση της αγοράς.
+export function correctionPath(order, {lines, supplier}) {
+  if (order.status === 'NEW') return 'DRAFT';
+  if (order.status === 'FINAL' && order.awaitingInvoice) return lines || supplier ? 'RETURN_TO_DRAFT' : 'NONE';
+  if (order.status === 'FINAL') return lines ? 'REOPEN' : supplier ? 'SUPPLIER_ONLY' : 'NONE';
+  return 'LOCKED';
+}
+
+const PATH_LABEL = {
+  DRAFT: 'Πρόχειρο: οι αλλαγές γίνονται απευθείας.',
+  RETURN_TO_DRAFT: 'Οριστικό σε αναμονή τιμολόγησης (χωρίς καταχώριση αποθέματος): επιστρέφει σε πρόχειρο, διορθώνεται και οριστικοποιείται ξανά.',
+  REOPEN: 'Οριστικό με καταχωρισμένο απόθεμα: ελεγχόμενη επαναφορά (αντιλογισμός αποθέματος), διόρθωση γραμμών και νέα οριστικοποίηση με το σωστό απόθεμα.',
+  SUPPLIER_ONLY: 'Οριστικό: διόρθωση μόνο προμηθευτή, χωρίς αλλαγή αποθέματος ή χρημάτων.',
+};
+
+
+const ASSISTANT_DEFAULT = 'Διάβασε όλες τις φυσικές γραμμές και σελίδες του πρωτότυπου και πρότεινε διορθώσεις στο πρόχειρο (ποσότητες, τιμές, εκπτώσεις, ΦΠΑ, συσκευασίες) ώστε να συμφωνούν με τα τυπωμένα σύνολα.';
+
+// Εικόνες → image content (σμίκρυνση). PDF → σελίδες ως εικόνες όπου το
+// επιτρέπει το sharp, αλλιώς ως ενσωματωμένο PDF.
+async function pageContent(page) {
+  const url = String(page?.dataUrl || '');
+  const data = url.split(',').pop();
+  if (!data) return null;
+  try {
+    const {default: sharp} = await import('sharp');
+    if (page.mimeType === 'application/pdf') {
+      const buf = await sharp(Buffer.from(data, 'base64'), {density: 150, failOn: 'none'}).resize({width: 1800, height: 2400, fit: 'inside'}).jpeg({quality: 80}).toBuffer();
+      return {type: 'image', data: buf.toString('base64'), mimeType: 'image/jpeg'};
+    }
+    const buf = await sharp(Buffer.from(data, 'base64'), {failOn: 'none'}).rotate()
+      .resize({width: 1800, height: 2400, fit: 'inside', withoutEnlargement: true}).jpeg({quality: 80}).toBuffer();
+    return {type: 'image', data: buf.toString('base64'), mimeType: 'image/jpeg'};
+  } catch {
+    if (page.mimeType === 'application/pdf') return {type: 'resource', resource: {uri: `mws://invoice/${encodeURIComponent(page.filename || 'original.pdf')}`, mimeType: 'application/pdf', blob: data}};
+    return null;
+  }
+}
+
+const pickLine = l => Object.fromEntries(Object.entries(l || {}).filter(([k, v]) => v !== null && v !== undefined && v !== '' && typeof v !== 'object').slice(0, 24));
+
+export const purchaseFixTools = [
+  {name: 'mws_purchase_invoice_detail', title: 'Λεπτομέρειες τιμολογίου αγοράς', readOnly: true,
+    description: 'Επικεφαλίδα, γραμμές (με lineId), σύνολα και προειδοποιήσεις ενός τιμολογίου αγοράς. orderId από το mws_purchase_invoices. Χρησιμοποίησέ το πριν από διόρθωση.',
+    inputSchema: {type: 'object', additionalProperties: false, required: ['storeId', 'orderId'], properties: {storeId: {type: 'string'}, orderId: {type: 'string'}}},
+    async run(grant, args, ctx) {
+      only(args, ['storeId', 'orderId']);
+      const storeId = id(args.storeId), orderId = id(args.orderId);
+      const r = await readDetail(grant, ctx, storeId, orderId);
+      return r.ok ? {ok: true, ...summarizeOrder(r.data)} : native(r);
+    }},
+
+  {name: 'mws_prepare_invoice_purchase_orders', title: 'Προετοιμασία τιμολόγησης οριστικών τιμολογίων', readOnly: true,
+    description: 'Ετοιμάζει (ΔΕΝ εκτελεί) την Τιμολόγηση οριστικών τιμολογίων αγοράς (Οριστικό → Τιμολογημένο), έως 50 μαζί. Όσα είναι «σε αναμονή τιμολόγησης» καταχωρούν απόθεμα κατά την τιμολόγηση. Όσα έχουν προειδοποιήσεις εξαιρούνται, εκτός αν includeWithWarnings=true. Δείξε την προεπισκόπηση και κάλεσε mws_confirm μόνο μετά από ρητό ναι.',
+    inputSchema: {type: 'object', additionalProperties: false, required: ['storeId', 'orderIds'], properties: {
+      storeId: {type: 'string'}, orderIds: {type: 'array', minItems: 1, maxItems: MAX_ORDERS, items: {type: 'string'}},
+      includeWithWarnings: {type: 'boolean'}}},
+    async run(grant, args, ctx) {
+      only(args, ['storeId', 'orderIds', 'includeWithWarnings']);
+      const storeId = id(args.storeId);
+      if (!Array.isArray(args.orderIds) || !args.orderIds.length || args.orderIds.length > MAX_ORDERS) fail('MWS_INVALID_ARGUMENTS', 422);
+      const ids = args.orderIds.map(id);
+      if (new Set(ids).size !== ids.length) fail('MWS_INVALID_ARGUMENTS', 422);
+      if (args.includeWithWarnings !== undefined && typeof args.includeWithWarnings !== 'boolean') fail('MWS_INVALID_ARGUMENTS', 422);
+      const rows = await mapLimit(ids, 4, async orderId => {
+        const r = await readDetail(grant, ctx, storeId, orderId);
+        return r.ok ? summarizeOrder(r.data) : {orderId, error: native(r).reason};
+      });
+      const ready = [], skipped = [];
+      for (const s of rows) {
+        const brief = {orderId: s.orderId, invoiceNumber: s.invoiceNumber ?? null, supplier: s.supplierName ?? null, gross: s.totals?.gross ?? null};
+        if (s.error) skipped.push({...brief, reason: s.error});
+        else if (s.status !== 'FINAL') skipped.push({...brief, reason: `Κατάσταση ${s.status}: τιμολογούνται μόνο οριστικά.`});
+        else if (s.warnings.length && args.includeWithWarnings !== true) skipped.push({...brief, reason: s.warnings.join(' ')});
+        else ready.push({...brief, reopenVersion: s.reopenVersion, postsStock: s.awaitingInvoice, warnings: s.warnings});
+      }
+      if (!ready.length) return {ok: false, reason: 'Κανένα τιμολόγιο δεν είναι έτοιμο για τιμολόγηση.', skipped};
+      const c = ctx.confirmations.create(grant, {action: 'PURCHASE_INVOICE_BULK', storeId,
+        payload: {orders: ready.map(r => ({orderId: r.orderId, reopenVersion: r.reopenVersion}))}});
+      return {ok: true, action: 'Τιμολόγηση οριστικών τιμολογίων αγοράς', storeId, count: ready.length,
+        gross: n2(ready.reduce((s, r) => s + (r.gross || 0), 0)), postsStockCount: ready.filter(r => r.postsStock).length,
+        ready, skipped, note: 'Ο server ελέγχει ξανά κάθε τιμολόγιο (σύνολα, αντιστοιχίσεις, διπλοεγγραφές). Όποιο απορριφθεί αναφέρεται χωριστά· τα υπόλοιπα προχωρούν.', ...c};
+    }},
+
+  {name: 'mws_prepare_purchase_invoice_correction', title: 'Προετοιμασία διόρθωσης τιμολογίου αγοράς', readOnly: true,
+    description: 'Ετοιμάζει (ΔΕΝ εκτελεί) διόρθωση ενός τιμολογίου αγοράς: προμηθευτής, αλλαγή/διαγραφή/προσθήκη γραμμών. Διάβασε πρώτα mws_purchase_invoice_detail για lineId. Για οριστικό με καταχωρισμένο απόθεμα γίνεται ελεγχόμενη επαναφορά και νέα οριστικοποίηση· αν θα μείνει αρνητικό απόθεμα χρειάζεται acceptNegativeStock=true με ρητή αποδοχή του χρήστη. Αν refinalize=false, μένει πρόχειρο. Δείξε την προεπισκόπηση και κάλεσε mws_confirm μόνο μετά από ρητό ναι.',
+    inputSchema: {type: 'object', additionalProperties: false, required: ['storeId', 'orderId', 'reason'], properties: {
+      storeId: {type: 'string'}, orderId: {type: 'string'}, reason: {type: 'string', minLength: 5, maxLength: 500},
+      supplierId: {type: 'string', description: 'Σωστός προμηθευτής (mws_find_supplier)'},
+      updateLines: {type: 'array', maxItems: 80, items: {type: 'object', additionalProperties: false, required: ['lineId'],
+        properties: {lineId: {type: 'string'}, ...lineFieldSchema}}},
+      deleteLineIds: {type: 'array', maxItems: 80, items: {type: 'string'}},
+      addLines: {type: 'array', maxItems: 80, items: {type: 'object', additionalProperties: false, required: ['description', 'quantity', 'unitCost'], properties: lineFieldSchema}},
+      refinalize: {type: 'boolean', description: 'Προεπιλογή true: οριστικοποίηση ξανά μετά τη διόρθωση'},
+      openForReview: {type: 'boolean', description: 'true: μόνο άνοιγμα ως πρόχειρο (χωρίς αλλαγές), ώστε να φανούν τα πρωτότυπα και να τρέξει ο βοηθός τιμολογίων'},
+      acceptNegativeStock: {type: 'boolean'}}},
+    async run(grant, args, ctx) {
+      only(args, ['storeId', 'orderId', 'reason', 'supplierId', 'updateLines', 'deleteLineIds', 'addLines', 'refinalize', 'openForReview', 'acceptNegativeStock']);
+      const storeId = id(args.storeId), orderId = id(args.orderId), reason = text(args.reason, {min: 5, max: 500});
+      const supplierId = args.supplierId === undefined ? undefined : id(args.supplierId);
+      const arr = (v, max = 80) => {if (v === undefined) return []; if (!Array.isArray(v) || v.length > max) fail('MWS_INVALID_ARGUMENTS', 422); return v;};
+      const updates = arr(args.updateLines).map(u => {only(u, ['lineId', ...LINE_FIELDS]); const {lineId, ...rest} = u;
+        const fields = readLineFields(rest); if (!Object.keys(fields).length) fail('MWS_INVALID_ARGUMENTS', 422); return {lineId: id(lineId), fields};});
+      const deletes = arr(args.deleteLineIds).map(id);
+      const adds = arr(args.addLines).map(l => {only(l, LINE_FIELDS); return readLineFields(l, {requireCore: true});});
+      for (const k of ['refinalize', 'openForReview', 'acceptNegativeStock']) if (args[k] !== undefined && typeof args[k] !== 'boolean') fail('MWS_INVALID_ARGUMENTS', 422);
+      const openForReview = args.openForReview === true;
+      const refinalize = !openForReview && args.refinalize !== false;
+      const touched = [...updates.map(u => u.lineId), ...deletes];
+      if (new Set(touched).size !== touched.length) fail('MWS_INVALID_ARGUMENTS', 422);
+      const linesChange = Boolean(updates.length || deletes.length || adds.length);
+      if (openForReview && (linesChange || supplierId)) return {ok: false, reason: 'Το openForReview ανοίγει μόνο το τιμολόγιο· οι αλλαγές γίνονται σε επόμενη διόρθωση.'};
+
+      const r = await readDetail(grant, ctx, storeId, orderId);
+      if (!r.ok) return native(r);
+      const before = summarizeOrder(r.data);
+      const supplierChange = Boolean(supplierId && supplierId !== before.supplierId);
+      if (!linesChange && !supplierChange && !openForReview) return {ok: false, reason: 'Δεν δόθηκε καμία αλλαγή.'};
+      if (openForReview && before.status === 'NEW') return {ok: false, reason: 'Το τιμολόγιο είναι ήδη πρόχειρο.'};
+      const known = new Set(before.lines.map(l => l.lineId));
+      const missing = touched.filter(l => !known.has(l));
+      if (missing.length) return {ok: false, reason: 'Κάποιες γραμμές δεν ανήκουν σε αυτό το τιμολόγιο. Διάβασε ξανά τις λεπτομέρειες.', missing};
+      const path = correctionPath(before, {lines: linesChange || openForReview, supplier: supplierChange});
+      if (path === 'LOCKED') return {ok: false, reason: `Το τιμολόγιο είναι ${before.status} και δεν διορθώνεται από εδώ.`};
+      if (path === 'DRAFT' && supplierChange && before.reopenVersion > 0) return {ok: false,
+        reason: 'Σε τιμολόγιο που έχει επαναφερθεί, ο προμηθευτής κλειδώνει. Οριστικοποίησε πρώτα και διόρθωσε μετά τον προμηθευτή, ή διόρθωσέ τον στο BackOffice.'};
+
+      const plan = {path, orderId, reopenVersion: before.reopenVersion, supplierId: supplierChange ? supplierId : null, updates, deletes, adds,
+        refinalize: path === 'SUPPLIER_ONLY' ? false : refinalize, reason};
+      const preview = {};
+      if (supplierChange && path !== 'DRAFT' && path !== 'RETURN_TO_DRAFT') {
+        const p = await call(grant, ctx, storeId, {method: 'GET', path: `${base(orderId)}/supplier-correction-preview`, query: {storeId, supplierId}});
+        if (!p.ok) return native(p);
+        plan.supplierVersion = p.data?.version; plan.confirmPaymentSupplier = Boolean(p.data?.payment);
+        preview.supplier = {from: p.data?.beforeSupplier?.name ?? before.supplierName, to: p.data?.targetSupplier?.name ?? null,
+          linkedPayment: p.data?.payment ? n2(p.data.payment.amount) : null};
+      }
+      if (path === 'REOPEN') {
+        const p = await call(grant, ctx, storeId, {method: 'GET', path: `${base(orderId)}/reopen-preview`, query: {storeId}});
+        if (!p.ok) return native(p);
+        if (p.data?.stocktakeProtectedProducts?.length) return {ok: false, reason: 'Το τιμολόγιο έχει είδη που μετρήθηκαν σε μεταγενέστερη απογραφή· επιτρέπεται μόνο διόρθωση κόστους από το BackOffice.',
+          protectedProducts: p.data.stocktakeProtectedProducts.length};
+        const stock = (p.data?.stockChanges || []).map(s => ({product: s.name || s.sku || s.productId, delta: n2(s.delta), after: n2(s.after)}));
+        const negative = stock.filter(s => s.after < 0);
+        if (negative.length && args.acceptNegativeStock !== true) return {ok: false, needsAcceptance: 'acceptNegativeStock',
+          reason: 'Η επαναφορά θα αφήσει προσωρινά αρνητικό απόθεμα σε κάποια είδη (ξαναμπαίνει με τη νέα οριστικοποίηση). Χρειάζεται ρητή αποδοχή του χρήστη.', negative};
+        plan.reopenPreviewVersion = p.data?.version; plan.confirmNegativeStock = negative.length > 0;
+        preview.stockReversal = stock;
+      }
+      const c = ctx.confirmations.create(grant, {action: 'PURCHASE_CORRECTION', storeId, payload: plan});
+      const byId = new Map(before.lines.map(l => [l.lineId, l]));
+      return {ok: true, action: 'Διόρθωση τιμολογίου αγοράς', storeId, orderId, invoiceNumber: before.invoiceNumber, status: before.status,
+        how: PATH_LABEL[path], reason,
+        changes: {supplier: supplierChange ? preview.supplier || {from: before.supplierName, toSupplierId: supplierId} : null,
+          updateLines: updates.map(u => ({lineId: u.lineId, line: byId.get(u.lineId)?.description, before: Object.fromEntries(Object.keys(u.fields).map(k => [k, byId.get(u.lineId)?.[k] ?? null])), after: u.fields})),
+          deleteLines: deletes.map(d => ({lineId: d, line: byId.get(d)?.description, gross: byId.get(d)?.gross})), addLines: adds},
+        ...(preview.stockReversal ? {stockReversal: preview.stockReversal} : {}),
+        totalsBefore: before.totals, refinalize: plan.refinalize,
+        ...(openForReview ? {note: path === 'REOPEN'
+          ? 'Ανοίγει ως πρόχειρο: το απόθεμα του τιμολογίου αφαιρείται μέχρι τη νέα οριστικοποίηση. Μην το αφήσεις ανοιχτό.'
+          : 'Ανοίγει ως πρόχειρο (χωρίς απόθεμα) μέχρι τη νέα οριστικοποίηση.'} : {}), ...c};
+    }},
+
+  {name: 'mws_invoice_originals', title: 'Πρωτότυπα τιμολογίου (φωτογραφίες/PDF)', readOnly: true,
+    description: 'Επιστρέφει τις φωτογραφίες ή το PDF του πρωτότυπου τιμολογίου ενός ΠΡΟΧΕΙΡΟΥ αγοράς από POS, για να διαβάσεις τις τυπωμένες γραμμές. Για οριστικό, άνοιξέ το πρώτα με mws_prepare_purchase_invoice_correction και openForReview=true.',
+    inputSchema: {type: 'object', additionalProperties: false, required: ['storeId', 'orderId'], properties: {storeId: {type: 'string'}, orderId: {type: 'string'}}},
+    async run(grant, args, ctx) {
+      only(args, ['storeId', 'orderId']);
+      const storeId = id(args.storeId), orderId = id(args.orderId);
+      const r = await call(grant, ctx, storeId, {method: 'GET', path: `/api/commerce/purchase-orders/${encodeURIComponent(orderId)}/invoice-assistant/source`});
+      if (!r.ok) return {...native(r), hint: r.status === 404 ? 'Τα πρωτότυπα είναι διαθέσιμα μόνο σε πρόχειρο από POS. Άνοιξε το τιμολόγιο για διόρθωση (openForReview).' : undefined};
+      const pages = (r.data?.pages || []).slice(0, 8);
+      const content = [];
+      for (const page of pages) {const c = await pageContent(page); if (c) content.push(c);}
+      return {ok: true, orderId, documentNumber: r.data?.document?.documentNumber ?? null, printedTotal: n2(r.data?.document?.totalGross),
+        pages: pages.map(p => ({index: p.index, filename: p.filename, mimeType: p.mimeType})), shown: content.length, ...(content.length ? {_content: content} : {})};
+    }},
+
+  {name: 'mws_prepare_invoice_assistant', title: 'Προετοιμασία βοηθού τιμολογίων', readOnly: true,
+    description: 'Ετοιμάζει (ΔΕΝ εκτελεί) ανάγνωση του πρωτότυπου από τον βοηθό τιμολογίων του MyWorkStation σε ΠΡΟΧΕΙΡΟ από POS. Χρεώνει το πορτοφόλι AI του καταστήματος όπως η οθόνη. Μετά το mws_confirm επιστρέφει τις τυπωμένες γραμμές και προτάσεις διόρθωσης· τίποτα δεν εφαρμόζεται αυτόματα. Οι διορθώσεις περνούν με mws_prepare_purchase_invoice_correction.',
+    inputSchema: {type: 'object', additionalProperties: false, required: ['storeId', 'orderId'], properties: {
+      storeId: {type: 'string'}, orderId: {type: 'string'}, message: {type: 'string', maxLength: 1500, description: 'Οδηγία προς τον βοηθό (προαιρετική)'}}},
+    async run(grant, args, ctx) {
+      only(args, ['storeId', 'orderId', 'message']);
+      const storeId = id(args.storeId), orderId = id(args.orderId);
+      const message = args.message === undefined ? ASSISTANT_DEFAULT : text(args.message, {min: 1, max: 1500});
+      const r = await readDetail(grant, ctx, storeId, orderId);
+      if (!r.ok) return native(r);
+      const s = summarizeOrder(r.data);
+      if (s.status !== 'NEW') return {ok: false, reason: 'Ο βοηθός δουλεύει μόνο σε πρόχειρο. Άνοιξε πρώτα το τιμολόγιο με openForReview=true.'};
+      const c = ctx.confirmations.create(grant, {action: 'INVOICE_ASSISTANT_RUN', storeId, payload: {orderId, message}});
+      return {ok: true, action: 'Ανάγνωση πρωτότυπου από τον βοηθό τιμολογίων (χρέωση πορτοφολιού AI)', storeId, orderId,
+        invoiceNumber: s.invoiceNumber, supplier: s.supplierName, currentLines: s.lineCount, currentGross: s.totals.gross, message, ...c};
+    }},
+];
+
+// Εκτέλεση από το mws_confirm. Κάθε βήμα ελέγχεται από το native route·
+// στην πρώτη αποτυχία σταματά και λέει ακριβώς σε ποια κατάσταση έμεινε.
+export const purchaseFixConfirm = {
+
+  async INVOICE_ASSISTANT_RUN(grant, ctx, item) {
+    const r = await call(grant, ctx, item.storeId, {method: 'POST',
+      path: `/api/commerce/purchase-orders/${encodeURIComponent(item.payload.orderId)}/invoice-assistant/preview`, body: {message: item.payload.message, history: []}});
+    if (!r.ok) return native(r);
+    const d = r.data || {};
+    return {ok: true, done: 'INVOICE_ASSISTANT_RUN', orderId: item.payload.orderId, assistantMessage: d.assistantMessage || '',
+      pagesComplete: Boolean(d.pagesComplete), pageWarning: d.pageWarning || null,
+      printedTotal: d.printedTotal ?? null, printedNetTotal: d.printedNetTotal ?? null, printedQuantityTotal: d.printedQuantityTotal ?? null,
+      quantityReviewRequired: Boolean(d.quantityReviewRequired),
+      corrections: (d.corrections || []).slice(0, 100).map(c => ({lineId: c.lineId, field: c.field, value: c.value, reason: c.reason})),
+      printedLines: (d.printedLines || []).slice(0, 150).map(pickLine),
+      next: 'Σύγκρινε με το πρόχειρο, δείξε τις αλλαγές στον χρήστη και πέρασέ τες με mws_prepare_purchase_invoice_correction.'};
+  },
+  async PURCHASE_INVOICE_BULK(grant, ctx, item) {
+    const results = [];
+    for (const o of item.payload.orders) {
+      const body = {status: 'INVOICED', ...(o.reopenVersion > 0 ? {expectedReopenVersion: o.reopenVersion} : {})};
+      const r = await call(grant, ctx, item.storeId, {method: 'PATCH', path: base(o.orderId), body});
+      results.push(r.ok ? {orderId: o.orderId, ok: true, status: r.data?.status || 'INVOICED', ...(r.data?.idempotent ? {already: true} : {})}
+        : {orderId: o.orderId, ok: false, reason: native(r).reason, ...(r.message ? {nativeMessage: r.message} : {})});
+    }
+    return {ok: results.some(r => r.ok), done: 'PURCHASE_INVOICE_BULK', invoiced: results.filter(r => r.ok).length,
+      failed: results.filter(r => !r.ok).length, results};
+  },
+
+  async PURCHASE_CORRECTION(grant, ctx, item) {
+    const p = item.payload, storeId = item.storeId, steps = [];
+    let reopenVersion = p.reopenVersion, stage = 'START';
+    const step = async (name, request) => {
+      const r = await call(grant, ctx, storeId, request);
+      steps.push({step: name, ok: r.ok, ...(r.ok ? {} : {reason: native(r).reason, ...(r.message ? {nativeMessage: r.message} : {})})});
+      return r;
+    };
+    const stop = state => ({ok: false, done: 'PURCHASE_CORRECTION', orderId: p.orderId, stoppedAt: steps.at(-1)?.step, state, steps,
+      next: 'Άνοιξε το τιμολόγιο στο MyWorkStation και έλεγξέ το πριν από νέα προσπάθεια.'});
+
+    // 1. Προμηθευτής (πριν από επαναφορά: μετά την επαναφορά η ταυτότητα κλειδώνει).
+    if (p.supplierId && (p.path === 'REOPEN' || p.path === 'SUPPLIER_ONLY')) {
+      const r = await step('Διόρθωση προμηθευτή', {method: 'POST', path: `${base(p.orderId)}/supplier-correction`,
+        body: {storeId, supplierId: p.supplierId, version: p.supplierVersion, reason: `${p.reason} · Από Claude`, confirmOriginal: true,
+          ...(p.confirmPaymentSupplier ? {confirmPaymentSupplier: true} : {})}});
+      if (!r.ok) return stop('Καμία αλλαγή.');
+      stage = 'SUPPLIER';
+      if (p.path === 'SUPPLIER_ONLY') return {ok: true, done: 'PURCHASE_CORRECTION', orderId: p.orderId, steps, state: 'Οριστικό με σωστό προμηθευτή.'};
+    }
+    // 2. Άνοιγμα για διόρθωση.
+    if (p.path === 'RETURN_TO_DRAFT') {
+      const r = await step('Επιστροφή σε πρόχειρο', {method: 'PATCH', path: base(p.orderId),
+        body: {status: 'NEW', returnForCorrection: true, ...(reopenVersion > 0 ? {expectedReopenVersion: reopenVersion} : {})}});
+      if (!r.ok) return stop('Καμία αλλαγή.');
+      stage = 'OPEN';
+    }
+    if (p.path === 'REOPEN') {
+      const r = await step('Ελεγχόμενη επαναφορά', {method: 'POST', path: `${base(p.orderId)}/reopen`,
+        body: {storeId, version: p.reopenPreviewVersion, reason: `${p.reason} · Από Claude`, confirm: true, ...(p.confirmNegativeStock ? {confirmNegativeStock: true} : {})}});
+      if (!r.ok) return stop(stage === 'SUPPLIER' ? 'Ο προμηθευτής διορθώθηκε· οι γραμμές όχι.' : 'Καμία αλλαγή.');
+      reopenVersion = Number(r.data?.reopenVersion) || reopenVersion + 1;
+      stage = 'OPEN';
+    }
+    const openState = p.path === 'DRAFT' ? 'Πρόχειρο, με μερικές αλλαγές.' : 'Το τιμολόγιο είναι ανοιχτό ως πρόχειρο (χωρίς απόθεμα), με μερικές αλλαγές. Ολοκλήρωσέ το στο MyWorkStation.';
+    // 3. Προμηθευτής σε πρόχειρο.
+    if (p.supplierId && (p.path === 'DRAFT' || p.path === 'RETURN_TO_DRAFT')) {
+      const r = await step('Προμηθευτής', {method: 'PATCH', path: base(p.orderId), body: {supplierId: p.supplierId}});
+      if (!r.ok) return stop(stage === 'OPEN' ? openState : 'Καμία αλλαγή.');
+    }
+    // 4. Γραμμές.
+    for (const lineId of p.deletes) {
+      const r = await step(`Διαγραφή γραμμής ${lineId}`, {method: 'DELETE', path: `${base(p.orderId)}/lines/${encodeURIComponent(lineId)}`});
+      if (!r.ok) return stop(openState);
+    }
+    for (const u of p.updates) {
+      const r = await step(`Διόρθωση γραμμής ${u.lineId}`, {method: 'PATCH', path: `${base(p.orderId)}/lines/${encodeURIComponent(u.lineId)}`, body: u.fields});
+      if (!r.ok) return stop(openState);
+    }
+    for (const [i, line] of p.adds.entries()) {
+      const r = await step(`Νέα γραμμή ${i + 1}`, {method: 'POST', path: `${base(p.orderId)}/lines`, body: line});
+      if (!r.ok) return stop(openState);
+    }
+    // 5. Νέα οριστικοποίηση.
+    if (!p.refinalize) return {ok: true, done: 'PURCHASE_CORRECTION', orderId: p.orderId, steps, reopenVersion,
+      state: p.updates.length || p.deletes.length || p.adds.length || p.supplierId ? 'Διορθώθηκε και έμεινε πρόχειρο.' : 'Άνοιξε ως πρόχειρο για έλεγχο (πρωτότυπα και βοηθός διαθέσιμα).'};
+    const fin = await step('Οριστικοποίηση', {method: 'PATCH', path: base(p.orderId),
+      body: {status: 'FINAL', ...(reopenVersion > 0 ? {expectedReopenVersion: reopenVersion} : {})}});
+    if (!fin.ok) return stop('Όλες οι αλλαγές έγιναν, αλλά η οριστικοποίηση απορρίφθηκε· το τιμολόγιο είναι πρόχειρο.');
+    const after = await readDetail(grant, ctx, storeId, p.orderId);
+    const s = after.ok ? summarizeOrder(after.data) : null;
+    return {ok: true, done: 'PURCHASE_CORRECTION', orderId: p.orderId, steps,
+      state: s ? `${s.status}${s.awaitingInvoice ? ' (σε αναμονή τιμολόγησης)' : ''}` : 'FINAL',
+      ...(s ? {totalsAfter: s.totals, warnings: s.warnings} : {})};
+  },
+};

@@ -1,4 +1,5 @@
 import {fail} from './errors.js';
+import {purchaseFixConfirm} from './purchase-fix-tools.js';
 
 const ID = /^[A-Za-z0-9_-]{1,180}$/;
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
@@ -240,6 +241,7 @@ export const writeTools = [
             recipients: recipients.length, sent: results.filter(r => r.sent).length, at: new Date().toISOString()}));
           return {ok: results.some(r => r.sent), created: 'REPORT_EMAIL', sent: results.filter(r => r.sent).length, failed: results.filter(r => !r.sent).length, results};
         }
+        if (Object.hasOwn(purchaseFixConfirm, item.action)) return purchaseFixConfirm[item.action](grant, ctx, item);
         fail('MWS_UNKNOWN_TOOL', 404);
       });
     }},
