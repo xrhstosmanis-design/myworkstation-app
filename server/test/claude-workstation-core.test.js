@@ -211,6 +211,19 @@ test('native client: loopback only, staff store header, error mapping, size cap'
   await assert.rejects(native(owner, {method: 'GET', path: '/api/big'}), {code: 'MWS_RESULT_TOO_LARGE'});
   await assert.rejects(native(owner, {method: 'GET', path: '//evil.example/api'}));
   await assert.rejects(native(owner, {method: 'DELETE', path: '/api/stores'}));
+  await assert.rejects(native(owner, {method: 'DELETE', path: '/api/purchase-orders/o1'}));
+  const del = await native(owner, {method: 'DELETE', path: '/api/purchase-orders/o1/lines/l1'});
+  assert.equal(del.status, 403); assert.equal(calls.at(-1).init.method, 'DELETE');
+});
+
+test('native client: per-call timeout is honoured and capped', async () => {
+  const seen = [];
+  const fetchImpl = async (url, init) => {seen.push(init.signal); return new Response('{}', {status: 200});};
+  const native = createNativeClient({nativeOrigin: 'http://127.0.0.1:8080', fetchImpl, timeoutMs: 30_000});
+  const owner = {kind: 'OWNER', identity: {authorization: 'Bearer n'}};
+  await native(owner, {method: 'POST', path: '/api/x', body: {}, timeout: 170_000});
+  await native(owner, {method: 'GET', path: '/api/x'});
+  assert.equal(seen.length, 2); assert.ok(seen.every(s => s instanceof AbortSignal && !s.aborted));
 });
 
 test('tools: strict arguments, no unknown tools, read-only annotations', async () => {

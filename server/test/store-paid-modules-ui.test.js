@@ -24,10 +24,18 @@ test("Super Admin per-store paid modules dialog uses the existing store-module A
 test("store list keeps space above the floating launchers for any number of stores",()=>{
   const app=read("../../client/src/components/platform/PlatformAdminApp.jsx");
   assert.match(app,/className="platform-security-dialog" style=\{\{paddingBottom:storeListLauncherPadding\(storeCompany\)\}\}/);
-  const fn=app.match(/export function storeListLauncherPadding\(company\)\{[\s\S]*?\n\}/)[0].replace("export ","");
+  const fn=app.match(/export function storeListLauncherPadding\([\s\S]*?\n\}/)[0].replace("export ","");
   const pad=new Function(`${fn};return storeListLauncherPadding;`)();
-  assert.equal(pad({stores:[]}),undefined);
-  assert.equal(pad({stores:[1,2,3]}),"228px");
-  assert.equal(pad({stores:[1]}),"170px");
-  assert.equal(pad({stores:new Array(8).fill(0)}),"508px");
+  assert.equal(pad({stores:[1,2,3]},true),"396px");
+  assert.equal(pad({stores:[]},false),undefined);
+  assert.equal(pad({stores:[1,2,3]},false),"228px");
+  assert.equal(pad({stores:[1]},false),"170px");
+  assert.equal(pad({stores:new Array(8).fill(0)},false),"508px");
+});
+
+test("narrow screens stack Video Events above Διασυνδέσεις instead of overlapping",()=>{
+  const app=read("../../client/src/components/platform/PlatformAdminApp.jsx");
+  assert.match(app,/className="platform-video-events-launcher" style=\{\{[^}]*"--launcher-rows":storeCompany\.stores\.length\}\}/);
+  const css=read("../../client/src/components/platform/platform-admin.css");
+  assert.match(css,/@media \(max-width:720px\)\{\.platform-video-events-launcher\{[^}]*bottom:calc\(32px \+ var\(--launcher-rows,1\) \* 50px\)!important/);
 });

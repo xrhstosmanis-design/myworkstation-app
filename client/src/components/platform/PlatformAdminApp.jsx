@@ -156,9 +156,10 @@ async function rawPlatformRequest(path,options={}){
 // Τα πλωτά κουμπιά «Video Events»/«Διασυνδέσεις» (ένα ανά κατάστημα) στέκονται πάνω από τη λίστα καταστημάτων.
 // Ο χώρος στο τέλος της λίστας μεγαλώνει με τον αριθμό καταστημάτων ώστε το τελευταίο κατάστημα και η φόρμα
 // «Νέο κατάστημα» να μπορούν πάντα να κυλήσουν πάνω από αυτά (LIVE εύρημα 20/12/2026).
-export function storeListLauncherPadding(company){
+export function storeListLauncherPadding(company,narrow=typeof window!=="undefined"&&typeof window.matchMedia==="function"&&window.matchMedia("(max-width: 720px)").matches){
   const stores=Array.isArray(company?.stores)?company.stores.length:0;
-  return stores?`${Math.max(170,60+stores*56)}px`:undefined;
+  // Σε στενή οθόνη οι δύο στήλες κουμπιών μπαίνουν η μία πάνω από την άλλη, άρα χρειάζεται διπλός χώρος.
+  return stores?`${Math.max(170,60+stores*56*(narrow?2:1))}px`:undefined;
 }
 
 export default function PlatformAdminApp(){
@@ -853,7 +854,7 @@ export default function PlatformAdminApp(){
       onOpenWorkforce={(companyId,storeId)=>{const company=(data?.companies||[]).find(item=>item.id===companyId),store=company?.stores?.find(item=>item.id===storeId);if(company&&store){setShowAiCommandCenter(false);setWorkforceTarget({company,store})}}}
       onOpenVideo={(companyId,storeId)=>{const company=(data?.companies||[]).find(item=>item.id===companyId),store=company?.stores?.find(item=>item.id===storeId);if(company&&store){setShowAiCommandCenter(false);openVideoConnection(company,store)}}}
     />}
-    {storeCompany&&!storeLifecycle&&!paidModulesTarget&&!videoConnectionManager&&storeCompany.modules?.some(module=>module.key==="VIDEO_EVENTS"&&module.active)&&<div style={{position:"fixed",left:32,bottom:32,zIndex:1002,display:"grid",gap:8}}>{storeCompany.stores.map(store=><button key={store.id} onClick={()=>openVideoConnection(storeCompany,store)} disabled={busy===`video:${store.id}`}><Camera/>{busy===`video:${store.id}`?"Φόρτωση…":`Video Events · ${store.name}`}</button>)}</div>}
+    {storeCompany&&!storeLifecycle&&!paidModulesTarget&&!videoConnectionManager&&storeCompany.modules?.some(module=>module.key==="VIDEO_EVENTS"&&module.active)&&<div className="platform-video-events-launcher" style={{position:"fixed",left:32,bottom:32,zIndex:1002,display:"grid",gap:8,"--launcher-rows":storeCompany.stores.length}}>{storeCompany.stores.map(store=><button key={store.id} onClick={()=>openVideoConnection(storeCompany,store)} disabled={busy===`video:${store.id}`}><Camera/>{busy===`video:${store.id}`?"Φόρτωση…":`Video Events · ${store.name}`}</button>)}</div>}
     {storeCompany&&!storeLifecycle&&!paidModulesTarget&&!fiscalIntegrations&&!storeEdit&&!terminalManager&&<div className="platform-store-integrations-launcher">{storeCompany.stores.map(store=><button key={store.id} type="button" onClick={()=>openFiscalIntegrations(storeCompany,store)} disabled={busy===`integrations:${store.id}`}><KeyRound/>{busy===`integrations:${store.id}`?"Φόρτωση…":`Διασυνδέσεις · ${store.name}`}</button>)}</div>}
     {videoConnectionManager&&<VideoConnectionManager manager={videoConnectionManager} request={requestFor("video")} onClose={()=>{setVideoConnectionManager(null);returnFromTwin("video")}} setError={setError} setMessage={setMessage}/>}
     {fiscalIntegrations&&<StoreFiscalIntegrations manager={fiscalIntegrations} request={request} onClose={()=>setFiscalIntegrations(null)} onChanged={refreshFiscalIntegrations}/>}
