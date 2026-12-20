@@ -1,4 +1,5 @@
 import {fail} from './errors.js';
+import {purchaseFixConfirm} from './purchase-fix-tools.js';
 
 const ID = /^[A-Za-z0-9_-]{1,180}$/;
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
@@ -194,6 +195,7 @@ export const writeTools = [
           const r = await storeCall(grant, ctx, item.storeId, {method: 'POST', path: `/api/cash/sessions/${encodeURIComponent(item.payload.sessionId)}/reviews`, body: item.payload.body});
           return r.ok ? {ok: true, created: 'CASH_REVIEW', reviewId: r.data?.id ?? null, decision: r.data?.decision ?? item.payload.body.decision, amount: r.data?.amount ?? null} : failure(r);
         }
+        if (Object.hasOwn(purchaseFixConfirm, item.action)) return purchaseFixConfirm[item.action](grant, ctx, item);
         fail('MWS_UNKNOWN_TOOL', 404);
       });
     }},
