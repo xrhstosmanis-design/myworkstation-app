@@ -1,4 +1,5 @@
 import React,{useEffect,useMemo,useState} from "react";
+import {createPortal} from "react-dom";
 import {RefreshCcw,XCircle} from "lucide-react";
 
 const api=async(path,options={})=>{const token=localStorage.getItem("token");const r=await fetch(path,{...options,headers:{"Content-Type":"application/json",...(token?{Authorization:`Bearer ${token}`}:{}),...(options.headers||{})}});const d=await r.json().catch(()=>({}));if(!r.ok)throw Error(d.error||`Σφάλμα ${r.status}`);return d};
@@ -17,12 +18,20 @@ export default function PlatformStoreCatalogReplace(){
  const toggleCreate=checked=>{setCreateMissing(checked);if(plan)preview({createMissing:checked})};
  const canCommit=plan?.ready&&typed.trim()===plan.destinationStore.name.trim()&&!busy;
  const commit=async()=>{if(!canCommit||!window.confirm(`ΟΡΙΣΤΙΚΗ ΔΙΑΓΡΑΦΗ ${plan.destination.products} ειδών του «${plan.destinationStore.name}» και αντιγραφή ${plan.source.toCopy} ειδών από «${plan.sourceStore.name}». Δεν αναιρείται. Συνέχεια;`))return;
-  setBusy(true);setError("");try{setDone(await api(`${base}/commit`,{method:"POST",body:JSON.stringify({sourceStoreId:source,destinationStoreId:destination,token:plan.token,confirm:true,destinationStoreName:typed,createMissingDepartments:createMissing,overrides})}));setPlan(null);setTyped("")}catch(e){setError(e.message)}finally{setBusy(false)}};
- const launcher=toolbar?<button onClick={()=>{setOpen(true);reset()}}><RefreshCcw/>Αντικατάσταση καταλόγου</button>:null;
+  // The commit can run for minutes; a phone may drop the response. Poll the
+  // audit status in parallel so the result is shown either way.
+  const since=new Date(Date.now()-60000).toISOString(),storeId=destination;let finished=false;
+  const finish=result=>{if(finished)return;finished=true;setDone(result);setPlan(null);setTyped("");setBusy(false);setError("")};
+  const poll=async()=>{while(!finished){await new Promise(r=>setTimeout(r,10000));if(finished)return;try{const st=await api(`${base}/status?destinationStoreId=${encodeURIComponent(storeId)}&since=${encodeURIComponent(since)}`);if(st.done)finish(st.result)}catch{}}};
+  setBusy(true);setError("");setDone(null);poll();
+  try{finish(await api(`${base}/commit`,{method:"POST",body:JSON.stringify({sourceStoreId:source,destinationStoreId:destination,token:plan.token,confirm:true,destinationStoreName:typed,createMissingDepartments:createMissing,overrides})}))}
+  catch(e){if(!finished){setError(`${e.message} — ελέγχεται αν ολοκληρώθηκε…`);setTimeout(()=>{if(!finished){finished=true;setBusy(false);setError(`${e.message}. Δεν βρέθηκε ολοκληρωμένη αντικατάσταση· κάντε ξανά προεπισκόπηση πριν από νέα προσπάθεια.`)}},60000)}}};
+ const launcher=toolbar?createPortal(<button onClick={()=>{setOpen(true);reset()}}><RefreshCcw/>Αντικατάσταση καταλόγου</button>,toolbar):null;
  const sourceStore=stores.find(s=>s.id===source);
  return <>{launcher}{open&&<div className="platform-promo-overlay"><section className="platform-promo-modal" style={{maxWidth:1100}}>
   <header><div><small>SUPER ADMIN</small><h2>Αντικατάσταση καταλόγου καταστήματος</h2><p>Διαγράφει οριστικά όλα τα είδη της εταιρείας προορισμού και αντιγράφει τα ενεργά είδη της προέλευσης. Τμήματα ΦΠΑ προορισμού με κωδικό Kiosk, τιμές προορισμού όπου υπάρχει ίδιο barcode, απόθεμα 0.</p></div><button onClick={()=>setOpen(false)}><XCircle/></button></header>
   {error&&<div className="pp-alert error">{error}</div>}
+  {busy&&plan&&!done&&<div className="pp-alert">Εκτελείται η αντικατάσταση· μπορεί να διαρκέσει μερικά λεπτά. Μην κλείσετε τη σελίδα.</div>}
   {done&&<div className="pp-alert success">Ολοκληρώθηκε: διαγράφηκαν {done.deletedProducts} είδη, αρχειοθετήθηκαν {done.archivedProducts}, δημιουργήθηκαν {done.createdProducts} ({done.keptDestinationPrice} με την προηγούμενη τιμή του καταστήματος). {done.createdDepartments?` Νέα τμήματα ΦΠΑ: ${done.createdDepartments}.`:""}{done.skippedProducts?` Παραλείφθηκαν: ${done.skippedProducts}.`:""} Απόθεμα 0 — ακολουθεί απογραφή. Καταγραφή {done.auditId}.</div>}
   <div className="pp-controls">
    <label>Από κατάστημα (πηγή)<select value={source} onChange={e=>{setSource(e.target.value);setDestination("");setOverrides({});reset()}}><option value="">Επιλογή</option>{stores.map(s=><option key={s.id} value={s.id}>{s.companyName} · {s.name}</option>)}</select></label>

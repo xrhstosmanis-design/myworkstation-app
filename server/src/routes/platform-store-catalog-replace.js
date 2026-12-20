@@ -32,6 +32,20 @@ router.post("/preview",async(req,res,next)=>{
   catch(error){fail(res,next,error)}
 });
 
+router.get("/status",async(req,res,next)=>{
+  try{
+    const destinationStoreId=String(req.query.destinationStoreId||""),since=new Date(String(req.query.since||""));
+    if(!destinationStoreId||Number.isNaN(since.getTime()))return res.status(400).json({error:"Η αίτηση δεν είναι έγκυρη."});
+    const [row]=await prisma.$queryRawUnsafe(`SELECT "id","productIdsJson" AS data,"createdCount","excludedCount" FROM "PlatformStoreCatalogTransferAudit"
+      WHERE "destinationStoreId"=$1 AND "createdAt">=$2::timestamptz AND "productIdsJson"->>'kind'='CATALOG_REPLACE' ORDER BY "createdAt" DESC LIMIT 1`,destinationStoreId,since.toISOString());
+    if(!row)return res.json({done:false});
+    const destination=row.data?.summary?.destination||{},source=row.data?.summary?.source||{};
+    res.json({done:true,result:{ok:true,auditId:row.id,createdProducts:Number(row.createdCount||0),skippedProducts:Number(row.excludedCount||0),
+      deletedProducts:Number(destination.toDelete||0),archivedProducts:Number(destination.toArchive||0),keptDestinationPrice:Number(source.keptDestinationPrice||0),
+      createdDepartments:(row.data?.summary?.newDepartments||[]).length}});
+  }catch(error){next(error)}
+});
+
 router.post("/commit",async(req,res,next)=>{
   try{
     const body=commitSchema.parse(req.body||{});
