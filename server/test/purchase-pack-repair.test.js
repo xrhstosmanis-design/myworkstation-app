@@ -1,0 +1,69 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import {previewPackRepair,applyPackRepair} from "../src/services/purchase-pack-repair.js";
+
+const baseRow={lineId:"L1",orderId:"O1",productId:"P1",supplierCode:"014",description:"TEREA AMBER",quantity:2,netAmount:74,exciseTotal:0,
+  stockUnitsPerInvoiceUnit:1,companyId:"C1",storeId:"S1",supplierId:"SUP1",status:"INVOICED",invoiceNumber:"03ΤΔΑ 1",postedAt:"2026-11-24T00:00:00Z",
+  productName:"TEREA AMBER",costPrice:37,productSalePrice:4,storeSalePrice:null,costPriceOverride:null,posted:true,repaired:false};
+
+function fakeDb(rows){
+  const calls=[];
+  const tx={
+    calls,
+    $queryRaw:async(strings,...values)=>{const sql=strings.join("?");calls.push(["q",sql,values]);
+      if(sql.includes('INSERT INTO "PurchasePackRepair"'))return [{lineId:values[0]}];
+      if(sql.includes('SELECT "stockUnitsPerInvoiceUnit"'))return [{stockUnitsPerInvoiceUnit:1}];
+      if(sql.includes("pg_advisory_xact_lock"))return [{locked:false}];
+      if(sql.includes('FROM "Supplier"'))return [];
+      return [];},
+    $executeRaw:async(strings,...values)=>{calls.push(["x",strings.join("?"),values]);return 1}
+  };
+  return {calls,
+    $executeRawUnsafe:async()=>0,
+    $queryRaw:async(strings)=>strings.join("?").includes('FROM "PurchaseOrderLine" l')?rows:[],
+    $transaction:async fn=>fn(tx)};
+}
+
+test("Preview adds the missing units and the per-piece cost, and replaces a cost above retail",async()=>{
+  const p=await previewPackRepair(fakeDb([baseRow]),{items:[{lineId:"L1",factor:10}]});
+  const l=p.lines[0];
+  assert.equal(l.ok,true);
+  assert.equal(l.stockDelta,18);
+  assert.equal(l.pieceCost,3.7);
+  assert.equal(l.updatesProductCost,true);
+  assert.equal(p.summary.stockUnitsAdded,18);
+  assert.match(p.hash,/^[a-f0-9]{64}$/);
+});
+
+test("Preview refuses lines already repaired, unposted, not approved or already with a pack size",async()=>{
+  const rows=[{...baseRow,lineId:"A",repaired:true},{...baseRow,lineId:"B",posted:false},{...baseRow,lineId:"C",status:"NEW"},{...baseRow,lineId:"D",stockUnitsPerInvoiceUnit:10}];
+  const p=await previewPackRepair(fakeDb(rows),{items:["A","B","C","D","E"].map(lineId=>({lineId,factor:10}))});
+  assert.deepEqual(p.lines.map(l=>l.reason),["ALREADY_REPAIRED","NO_STOCK_POSTING","NOT_APPROVED","PACK_ALREADY_SET","NOT_FOUND"]);
+  assert.equal(p.summary.accepted,0);
+});
+
+test("Only the newest corrected line of a product sets its cost, and a correct cost is kept",async()=>{
+  const rows=[{...baseRow,lineId:"OLD",postedAt:"2026-11-20T00:00:00Z"},{...baseRow,lineId:"NEW",postedAt:"2026-11-28T00:00:00Z"},
+    {...baseRow,lineId:"OK",productId:"P2",costPrice:3.7}];
+  const p=await previewPackRepair(fakeDb(rows),{items:["OLD","NEW","OK"].map(lineId=>({lineId,factor:10}))});
+  const by=Object.fromEntries(p.lines.map(l=>[l.lineId,l]));
+  assert.equal(by.OLD.updatesProductCost,false);
+  assert.equal(by.NEW.updatesProductCost,true);
+  assert.equal(by.OK.updatesProductCost,false);
+});
+
+test("Apply needs the preview's hash and writes stock, line, mapping and an idempotent movement",async()=>{
+  const db=fakeDb([baseRow]);
+  await assert.rejects(()=>applyPackRepair(db,{id:"admin",isSuperAdmin:true},{items:[{lineId:"L1",factor:10}],confirm:true,previewHash:"0".repeat(64)}),/άλλαξαν/);
+  const p=await previewPackRepair(db,{items:[{lineId:"L1",factor:10}]});
+  const r=await applyPackRepair(db,{id:"admin",isSuperAdmin:true},{items:[{lineId:"L1",factor:10}],confirm:true,previewHash:p.hash});
+  assert.equal(r.results[0].stockDelta,18);
+  const sql=db.calls.map(c=>c[1]).join("\n");
+  assert.match(sql,/UPDATE "PurchaseOrderLine" SET "stockUnitsPerInvoiceUnit"/);
+  assert.match(sql,/UPDATE "StoreProduct" SET "currentStock"="currentStock"\+/);
+  assert.match(sql,/'PURCHASE_PACK_CORRECTION'/);
+  assert.match(sql,/UPDATE "SupplierProductMapping" SET "unitsPerPackage"/);
+  assert.match(sql,/UPDATE "Product" SET "costPrice"/);
+  const movement=db.calls.find(c=>c[1].includes('INSERT INTO "StockMovement"'));
+  assert.equal(movement[2].at(-1),"pack-repair:L1");
+});
