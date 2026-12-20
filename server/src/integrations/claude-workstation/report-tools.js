@@ -1,5 +1,5 @@
 import {fail} from './errors.js';
-import {only, period, storeSelector, periodSchema, call, mapLimit, resolveStores} from './cash-tools.js';
+import {only, period, storeSelector, periodSchema, call, mapLimit, resolveStores, athensDay} from './cash-tools.js';
 
 const MAX_ROWS = 200;
 const shift = (day, days) => new Date(Date.parse(day + 'T12:00:00Z') + days * 86_400_000).toISOString().slice(0, 10);
@@ -50,11 +50,15 @@ export const reportTools = [
       compareTo: {type: 'string', enum: ['previous_period', 'same_weekday_last_week', 'last_year']}}},
     async run(grant, args, ctx) {
       only(args, ['storeId', 'storeIds', 'all', 'from', 'to', 'q', 'compareTo']);
-      const p = period(args), cmp = comparePeriod(p, args.compareTo), stores = await resolveStores(grant, ctx, args);
+      const p = period(args), cmp = comparePeriod(p, args.compareTo);
+      // Native comparison accepts only completed Greek calendar days.
+      if (cmp && p.to >= athensDay(new Date())) fail('MWS_COMPARE_INCOMPLETE_DAY', 422);
+      const stores = await resolveStores(grant, ctx, args);
       if (args.q !== undefined && (typeof args.q !== 'string' || args.q.length > 120)) fail('MWS_INVALID_ARGUMENTS', 422);
       const out = await mapLimit(stores, 3, async store => {
         const r = await call(grant, ctx, store.storeId, {method: 'GET', path: '/api/reports/sales-analysis', maxBytes: 6 << 20,
-          query: {storeId: store.storeId, ...p, ...(args.q ? {q: args.q} : {}), ...(cmp || {})}});
+          // timeZone=Europe/Athens: Greek calendar days (without it the native report uses UTC days) and required for comparison/hourly.
+          query: {storeId: store.storeId, ...p, timeZone: 'Europe/Athens', includeHourly: '1', ...(args.q ? {q: args.q} : {}), ...(cmp || {})}});
         return r.ok ? {store, report: trimLists(r.data)} : {store, ...denied(r)};
       });
       return {ok: true, ...p, ...(cmp ? {compare: {mode: args.compareTo, from: cmp.compareFrom, to: cmp.compareTo}} : {}), stores: out};

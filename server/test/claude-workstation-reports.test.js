@@ -24,8 +24,9 @@ test('sales report sends compare dates to the native report; inventory report ma
   const calls = [];
   const native = async (g, r) => {calls.push(r); return r.path === '/api/stores' ? {ok: true, status: 200, data: [{id: 's1', name: 'A'}]} : {ok: true, status: 200, data: {summary: {revenue: 10}}};};
   const s = await callClaudeTool(grant, 'mws_sales_report', {storeId: 's1', from: '2026-12-18', to: '2026-12-18', compareTo: 'last_year'}, {native});
-  assert.deepEqual(calls[0].query, {storeId: 's1', from: '2026-12-18', to: '2026-12-18', compareFrom: '2025-12-18', compareTo: '2025-12-18'});
+  assert.deepEqual(calls[0].query, {storeId: 's1', from: '2026-12-18', to: '2026-12-18', timeZone: 'Europe/Athens', includeHourly: '1', compareFrom: '2025-12-18', compareTo: '2025-12-18'});
   assert.equal(s.compare.from, '2025-12-18');
+  await assert.rejects(callClaudeTool(grant, 'mws_sales_report', {storeId: 's1', from: '2099-01-01', to: '2099-01-01', compareTo: 'previous_period'}, {native}), {code: 'MWS_COMPARE_INCOMPLETE_DAY'});
   await callClaudeTool(grant, 'mws_inventory_report', {all: true, report: 'stocktakes', from: '2026-12-01', to: '2026-12-18'}, {native});
   assert.equal(calls.at(-1).path, '/api/reports/stocktakes');
   await assert.rejects(callClaudeTool(grant, 'mws_inventory_report', {storeId: 's1', report: 'sql', from: '2026-12-01', to: '2026-12-18'}, {native}));
