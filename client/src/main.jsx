@@ -29,7 +29,7 @@ const api=async(path,options={})=>{
 };
 
 function Login({onLogin}){
- const [email,setEmail]=useState("admin@myworkstationapp.gr"),[password,setPassword]=useState("ChangeMe123!"),[error,setError]=useState("");
+ const [email,setEmail]=useState(""),[password,setPassword]=useState(""),[error,setError]=useState("");
  const [platformRequired,setPlatformRequired]=useState(false);
  const [loginMode,setLoginMode]=useState("email"),[username,setUsername]=useState("");
  const submit=async e=>{
@@ -176,6 +176,9 @@ function App(){
    }
    const target=strs.find(row=>row.id===supportStore);
    if(target&&supportPage==="stores")setSelectedStore(target);
+   // A support link for a store outside the current support access must not
+   // silently show another store; say so and point back to Super Admin.
+   if(supportStore&&!target)setLoadError(supportContext?"Το κατάστημα του συνδέσμου δεν ανήκει στην τρέχουσα πρόσβαση υποστήριξης. Επίστρεψε στο Super Admin και άνοιξέ το από τον πελάτη.":"Το κατάστημα του συνδέσμου δεν είναι διαθέσιμο σε αυτόν τον λογαριασμό.");
    const scheduleStore=target||strs[0];
    if(scheduleStore){const sc=await scopedApi(`/api/schedules/latest?storeId=${scheduleStore.id}`);setSchedule(sc)}
  };
