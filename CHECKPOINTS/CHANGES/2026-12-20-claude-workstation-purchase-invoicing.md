@@ -14,6 +14,12 @@ Owner: σελίδα Claude. Branch `feat/claude-workstation-purchase-invoicing-2
   - FINAL μόνο προμηθευτής: `supplier-correction` χωρίς αλλαγή αποθέματος/χρημάτων.
   - INVOICED/ARCHIVED/CANCELLED: άρνηση.
 
+### Προσθήκη (ίδιο PR, αίτημα ιδιοκτήτη 12:25: «να μπορείς να τα κάνεις όλα ακόμα και με τον βοηθό τιμολογίων»)
+
+- `mws_invoice_originals` (ανάγνωση): φωτογραφίες/PDF του πρωτότυπου πρόχειρου POS από το υπάρχον `GET /api/commerce/purchase-orders/:id/invoice-assistant/source`, ως εικόνες για το Claude (sharp· PDF ως ενσωματωμένο αρχείο αν δεν γίνεται εικόνα).
+- `mws_prepare_invoice_assistant` → `mws_confirm`: εκτελεί τον υπάρχοντα βοηθό τιμολογίων (`POST .../invoice-assistant/preview`, ίδια χρέωση πορτοφολιού AI και ίδιοι έλεγχοι σελίδων/συνόλων). Επιστρέφει τυπωμένες γραμμές και προτάσεις· **δεν εφαρμόζει τίποτα**. Οι αλλαγές περνούν από τη διόρθωση, με προεπισκόπηση και επιβεβαίωση.
+- Διόρθωση: `openForReview=true` ανοίγει ένα οριστικό ως πρόχειρο χωρίς αλλαγές (επιστροφή σε πρόχειρο ή επαναφορά), ώστε να φανούν τα πρωτότυπα και να τρέξει ο βοηθός. Σε επαναφερμένο τιμολόγιο η αλλαγή προμηθευτή απορρίπτεται στην προετοιμασία (κλειδώνει η native ταυτότητα).
+
 ### Ασφάλεια
 
 - Καμία εγγραφή στο prepare. Ένα confirm = μία εκτέλεση (replay χωρίς δεύτερη κλήση), δεμένο στον ίδιο χρήστη/συνεδρία.
@@ -22,7 +28,7 @@ Owner: σελίδα Claude. Branch `feat/claude-workstation-purchase-invoicing-2
 
 ### Tests
 
-`server/test/claude-workstation-purchase-fix.test.js` (9): καμία εγγραφή στο prepare, εξαιρέσεις, σειρά βημάτων ανά διαδρομή, versions προεπισκόπησης, αρνητικό απόθεμα, στάση σε αποτυχία, replay. Τοπικά 49/50 claude-workstation (το `http.test` αποτυγχάνει τοπικά μόνο λόγω έλλειψης `express` στο sandbox, ίδιο και πριν από την αλλαγή).
+`server/test/claude-workstation-purchase-fix.test.js` (12, μαζί με πρωτότυπα/βοηθό/openForReview): καμία εγγραφή στο prepare, εξαιρέσεις, σειρά βημάτων ανά διαδρομή, versions προεπισκόπησης, αρνητικό απόθεμα, στάση σε αποτυχία, replay. Τοπικά 49/50 claude-workstation (το `http.test` αποτυγχάνει τοπικά μόνο λόγω έλλειψης `express` στο sandbox, ίδιο και πριν από την αλλαγή).
 
 ### Εκκρεμεί / Αποδοχή LAB (NOT TESTED)
 

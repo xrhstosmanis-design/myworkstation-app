@@ -131,3 +131,45 @@ test('unknown line ids and invoiced orders are refused before any write', async 
   assert.equal(locked.ok, false);
   assert.equal(writes(calls).length, 0);
 });
+
+test('open for review: awaiting-invoice returns to draft only, no line writes, no refinalize', async () => {
+  const {calls, ctx} = stub();
+  const p = await callClaudeTool(grant(), 'mws_prepare_purchase_invoice_correction', {storeId: 'st1', orderId: 'b', reason: 'Έλεγχος γραμμών', openForReview: true}, ctx);
+  assert.equal(p.refinalize, false); assert.match(p.note, /χωρίς απόθεμα/);
+  const done = await callClaudeTool(grant(), 'mws_confirm', {confirmationId: p.confirmationId}, ctx);
+  assert.match(done.state, /για έλεγχο/);
+  assert.deepEqual(writes(calls).map(c => c.body?.status), ['NEW']);
+  const mixed = await callClaudeTool(grant(), 'mws_prepare_purchase_invoice_correction', {storeId: 'st1', orderId: 'b', reason: 'Έλεγχος', openForReview: true, deleteLineIds: ['2']}, ctx);
+  assert.equal(mixed.ok, false);
+});
+
+test('originals: images come back as image content; assistant runs only after confirm and applies nothing', async () => {
+  const calls = [];
+  const draft = {order: {id: 'n', status: 'NEW', reopenVersion: 0, supplierId: 's1', invoiceNumber: '00ΤΔΓ 17341'}, lines: [line('9')], totals: {gross: 2.26}};
+  const png = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
+  const native = async (g, r) => {
+    calls.push(r);
+    if (r.path.endsWith('/detail')) return {ok: true, status: 200, data: draft};
+    if (r.path.endsWith('/invoice-assistant/source')) return {ok: true, status: 200, data: {document: {documentNumber: '00ΤΔΓ 17341', totalGross: 326.38},
+      pages: [{index: 1, filename: 'p1.png', mimeType: 'image/png', dataUrl: 'data:image/png;base64,' + png}]}};
+    if (r.path.endsWith('/invoice-assistant/preview')) return {ok: true, status: 200, data: {assistantMessage: 'ok', pagesComplete: true, printedTotal: '326.38',
+      corrections: [{lineId: '9', field: 'quantity', value: '12', reason: 'Τυπωμένο 12'}], printedLines: [{description: 'Νερό', quantity: 12, nested: {x: 1}}]}};
+    return {ok: false, status: 404};
+  };
+  const ctx = {native, confirmations: createConfirmations()};
+  const o = await callClaudeTool(grant(), 'mws_invoice_originals', {storeId: 'st1', orderId: 'n'}, ctx);
+  assert.equal(o.printedTotal, 326.38); assert.equal(o.pages.length, 1);
+  const p = await callClaudeTool(grant(), 'mws_prepare_invoice_assistant', {storeId: 'st1', orderId: 'n'}, ctx);
+  assert.equal(calls.filter(c => c.path.endsWith('/preview')).length, 0);
+  const done = await callClaudeTool(grant(), 'mws_confirm', {confirmationId: p.confirmationId}, ctx);
+  assert.equal(done.corrections[0].value, '12'); assert.equal(done.printedLines[0].nested, undefined);
+  assert.equal(calls.filter(c => c.method !== 'GET' && !c.path.endsWith('/preview')).length, 0);
+  await callClaudeTool(grant(), 'mws_confirm', {confirmationId: p.confirmationId}, ctx);
+  assert.equal(calls.filter(c => c.path.endsWith('/preview')).length, 1);
+});
+
+test('assistant refuses a final invoice before any AI call', async () => {
+  const {calls, ctx} = stub();
+  const r = await callClaudeTool(grant(), 'mws_prepare_invoice_assistant', {storeId: 'st1', orderId: 'a'}, ctx);
+  assert.equal(r.ok, false); assert.equal(calls.filter(c => c.path.includes('assistant')).length, 0);
+});
