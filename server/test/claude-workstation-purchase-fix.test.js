@@ -173,3 +173,20 @@ test('assistant refuses a final invoice before any AI call', async () => {
   const r = await callClaudeTool(grant(), 'mws_prepare_invoice_assistant', {storeId: 'st1', orderId: 'a'}, ctx);
   assert.equal(r.ok, false); assert.equal(calls.filter(c => c.path.includes('assistant')).length, 0);
 });
+
+test('finalizeOnly: a checked draft is finalized with no line writes; refused for non-drafts or with changes', async () => {
+  const calls = [];
+  const draft = {order: {id: 'n', status: 'NEW', reopenVersion: 0, supplierId: 's1', invoiceNumber: 'Δ 1'}, lines: [line('9')], totals: {net: 2, vat: 0.26, gross: 2.26}};
+  const native = async (g, r) => {calls.push(r);
+    if (r.path.endsWith('/detail')) return {ok: true, status: 200, data: r.path.includes('/n/') ? draft : orders.a};
+    return {ok: true, status: 200, data: {}};};
+  const ctx = {native, confirmations: createConfirmations()};
+  const p = await callClaudeTool(grant(), 'mws_prepare_purchase_invoice_correction', {storeId: 'st1', orderId: 'n', reason: 'Ελέγχθηκε', finalizeOnly: true}, ctx);
+  assert.equal(p.ok, true); assert.equal(p.refinalize, true);
+  await callClaudeTool(grant(), 'mws_confirm', {confirmationId: p.confirmationId}, ctx);
+  assert.deepEqual(calls.filter(c => c.method !== 'GET').map(c => [c.method, c.body]), [['PATCH', {status: 'FINAL'}]]);
+  const notDraft = await callClaudeTool(grant(), 'mws_prepare_purchase_invoice_correction', {storeId: 'st1', orderId: 'a', reason: 'Ελέγχθηκε', finalizeOnly: true}, ctx);
+  assert.equal(notDraft.ok, false);
+  const mixed = await callClaudeTool(grant(), 'mws_prepare_purchase_invoice_correction', {storeId: 'st1', orderId: 'n', reason: 'Ελέγχθηκε', finalizeOnly: true, deleteLineIds: ['9']}, ctx);
+  assert.equal(mixed.ok, false);
+});
