@@ -8,6 +8,10 @@
 - Όταν και αυτό το αρχείο μεγαλώσει (ενδεικτικά πάνω από 256 KiB), συνεχίζουμε σε νέο αρχείο με τον ίδιο τρόπο.
 
 
+## 20/12/2026 — ΤΠΥ ΜΟΥΧΑΛΗ 59782 και πιστωτικό impact ΠΤΠ1 8592 · USER PASS
+
+Συμπληρώνει το USER PASS των ΤΠΥ: το 59782 του ΚΑΤ γέμισε με «Συμπλήρωση από myDATA» (3 γρ., 82,55 € = myDATA), οπότε και τα 8 ΤΠΥ του ΜΟΥΧΑΛΗ από 01/12 είναι PASS. Επίσης USER PASS για το #4808: το ΠΤΠ1 8592 της Διαδόχου έχει 5 γρ., 22,22 € = myDATA. Οι εγγραφές AWAITING LAB για το #4808 κλείνουν. Manual: `docs/manual/invoices/PASS.md`. Checkpoints: `CHECKPOINTS/CHANGES/2026-12-20-epsilon-airtime-price-width.md`, `CHECKPOINTS/CHANGES/2026-12-19-impact-credit-alphanumeric-codes.md`.
+
 ## 20/12/2026 — Τελικό αποτέλεσμα: live έλεγχος και εμφάνιση κινητού
 
 LIVE PASS για την προβολή χωρίς χειρόγραφα: Διαδόχου 19/12, +6,81 €. Ίδιο με τη χειροκίνητη συμφωνία. Διόρθωση διάταξης στο κινητό. [Checkpoint](CHANGES/2026-12-20-cash-final-result-layout.md).
