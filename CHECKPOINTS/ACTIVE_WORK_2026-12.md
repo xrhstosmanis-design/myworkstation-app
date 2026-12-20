@@ -16,6 +16,10 @@
 
 Η αναζήτηση ανοιχτής βάρδιας κοίταζε μόνο 3 ημέρες πίσω. Πλέον κοιτάζει 31 και προειδοποιεί όταν μια βάρδια είναι ανοιχτή πάνω από 24 ώρες. [Checkpoint](CHANGES/2026-12-20-claude-workstation-cash-shift-lookback.md)
 
+## 20/12/2026 — REMOTE-TOUCHPAD-01 · Απομακρυσμένη υποστήριξη: ποντίκι με το δάχτυλο όπως στο AnyDesk · AWAITING CI
+
+Λειτουργία touchpad στο κινητό: το δάχτυλο κινεί ορατό δείκτη, πάτημα = κλικ, 2 δάχτυλα = δεξί κλικ ή κύλιση, διπλό πάτημα και κράτημα = σύρσιμο. Agent 2.0.4. Η διακοπή του LAB στις 23:22 οφειλόταν στο deploy του #4848 (οι συνεδρίες κρατιούνται στη μνήμη), όχι στο #4845. Checkpoint: [`CHANGES/2026-12-20-remote-touchpad-mode.md`](CHANGES/2026-12-20-remote-touchpad-mode.md).
+
 ## 20/12/2026 — PACK-REPAIR-01 · Διόρθωση φραγής εισόδου Platform Super Admin · AWAITING CI
 
 Η προεπισκόπηση απορρίφθηκε για τον πραγματικό Super Admin (role OWNER). Checkpoint: [`CHANGES/2026-12-20-pack-repair-guard.md`](CHANGES/2026-12-20-pack-repair-guard.md).

@@ -43,7 +43,7 @@
 
 Φυσική δοκιμή στο ταμείο και στο κινητό: **NOT TESTED**.
 
-Απλό PDF για χειριστές και ιδιοκτήτες: `docs/manual/remote-support/MyWorkStation_Apomakrysmeni_Ypostirixi_2.0.3.pdf`. Θα σταλεί μετά την εγκατάσταση.
+Απλό PDF για χειριστές και ιδιοκτήτες: `docs/manual/remote-support/MyWorkStation_Apomakrysmeni_Ypostirixi_2.0.3.pdf` (αντικαταστάθηκε από το 2.0.4 στο REMOTE-TOUCHPAD-01).
 
 ## Επόμενο βήμα
 
