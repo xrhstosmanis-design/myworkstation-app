@@ -1,14 +1,17 @@
 import {fail} from './errors.js';
 
 const MAX_BYTES = 512 * 1024;
+const DELETE_ALLOWED = /^\/api\/purchase-orders\/[A-Za-z0-9_-]{1,180}\/lines\/[A-Za-z0-9_-]{1,180}$/;
 
 // Calls ONLY allowlisted native MyWorkStation routes on the same process,
 // with the user's own native bearer. The native middleware (owner company
 // checks, BackofficeStaff grant/store enforcement, modules, licensing)
 // therefore decides exactly as in the normal screens. No generic URL access.
 export function createNativeClient({nativeOrigin, fetchImpl = fetch, timeoutMs = 30_000}) {
-  return async function call(grant, {method, path, query, body, storeId, authorization, terminalPos, maxBytes = MAX_BYTES}) {
-    if (!['GET', 'POST', 'PATCH'].includes(method) || typeof path !== 'string' || !path.startsWith('/api/')) fail('MWS_TOOL_INVALID', 500);
+  return async function call(grant, {method, path, query, body, storeId, authorization, terminalPos, maxBytes = MAX_BYTES, timeout}) {
+    if (!['GET', 'POST', 'PATCH', 'DELETE'].includes(method) || typeof path !== 'string' || !path.startsWith('/api/')) fail('MWS_TOOL_INVALID', 500);
+    // DELETE only for a single purchase-draft line (native route enforces draft state/permissions).
+    if (method === 'DELETE' && !DELETE_ALLOWED.test(path)) fail('MWS_TOOL_INVALID', 500);
     const url = new URL(path, nativeOrigin);
     if (url.origin !== nativeOrigin) fail('MWS_TOOL_INVALID', 500);
     for (const [k, v] of Object.entries(query || {})) if (v !== undefined && v !== null && v !== '') url.searchParams.set(k, String(v));
@@ -28,7 +31,7 @@ export function createNativeClient({nativeOrigin, fetchImpl = fetch, timeoutMs =
     let response;
     try {
       response = await fetchImpl(url, {method, headers, body: body === undefined ? undefined : JSON.stringify(body),
-        redirect: 'manual', signal: AbortSignal.timeout(timeoutMs)});
+        redirect: 'manual', signal: AbortSignal.timeout(Number.isFinite(timeout) ? Math.min(Math.max(timeout, 1_000), 180_000) : timeoutMs)});
     } catch {fail('MWS_NATIVE_UNAVAILABLE', 503);}
     const raw = await response.text();
     if (Buffer.byteLength(raw) > Math.min(maxBytes, 32 * 1024 * 1024)) fail('MWS_RESULT_TOO_LARGE', 422);
