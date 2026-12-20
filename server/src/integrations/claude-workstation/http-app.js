@@ -22,6 +22,8 @@ const toolError = error => {
     : code === 'MWS_STORE_REQUIRED' ? 'Χρειάζεται κατάστημα (storeId από το mws_who_am_i).'
     : code === 'MWS_RESULT_TOO_LARGE' ? 'Το αποτέλεσμα είναι πολύ μεγάλο. Ζήτησε μικρότερο διάστημα ή πιο στενό φίλτρο.'
     : code === 'MWS_UNKNOWN_TOOL' ? 'Άγνωστο εργαλείο.'
+    : code === 'MWS_SMTP_NOT_CONFIGURED' ? 'Η αποστολή email δεν είναι ρυθμισμένη στον server.'
+    : code === 'MWS_TOO_MANY_RECIPIENTS' ? 'Πάνω από 100 παραλήπτες. Επίλεξε συγκεκριμένους (only).'
     : code === 'MWS_COMPARE_INCOMPLETE_DAY' ? 'Η σύγκριση γίνεται μόνο για ολοκληρωμένες ημέρες (έως χθες, ώρα Ελλάδας). Χωρίς σύγκριση μπορείς να δεις και τη σημερινή μέρα.'
     : code === 'MWS_TOO_MANY_STORES' ? 'Πάνω από 20 καταστήματα. Επίλεξε συγκεκριμένα καταστήματα (storeIds).'
     : code === 'MWS_STORE_NOT_FOUND' ? 'Δεν βρέθηκε ενεργό κατάστημα με αυτό το storeId.'
@@ -31,8 +33,8 @@ const toolError = error => {
   return {isError: true, content: [{type: 'text', text}]};
 };
 
-export function createClaudeWorkstationRouter({config, authority, native, platform, now = Date.now, oauthFactory = createClaudeOAuth, oauthOptions = {}}) {
-  const tools = {native, platform, confirmations: createConfirmations({now})};
+export function createClaudeWorkstationRouter({config, authority, native, platform, reportMail, now = Date.now, oauthFactory = createClaudeOAuth, oauthOptions = {}}) {
+  const tools = {native, platform, reportMail, confirmations: createConfirmations({now})};
   const router = express.Router();
   const oauth = oauthFactory({config, authority, now, ...oauthOptions});
   const challenge = `Bearer resource_metadata="${config.protectedMetadata}", scope="${CLAUDE_SCOPE}"`;
