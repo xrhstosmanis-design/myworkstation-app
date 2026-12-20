@@ -327,16 +327,28 @@ export function verifyAirtimeOriginalIdentity(text,row){
 }
 // Epsilon Digital airtime-card delivery notes (2.1, VAT exempt) carry one
 // aggregate XML line. Rows come only from the stored, checksummed original.
+// Epsilon airtime ΤΠΥ report only VAT-exempt aggregates to myDATA: one line, or one
+// per exemption category (e.g. 6 and 21). Every line must be a bare category-7
+// aggregate, numbered 1..n, with zero VAT, and together equal the myDATA net.
+export function isAirtimeAggregateXml(lines,totalNet){
+  const cents=value=>Math.round(Number(value)*100);
+  if(!Array.isArray(lines)||!lines.length||lines.length>10)return false;
+  let sum=0;
+  for(const [index,line] of lines.entries()){
+    if(line.lineNumber!==index+1||line.description||line.itemCode||line.vatCategory!==7
+      ||line.netValue==null||!Number.isFinite(Number(line.netValue))||cents(line.netValue)<=0||cents(line.vatAmount)!==0)return false;
+    sum+=cents(line.netValue);
+  }
+  return sum===cents(totalNet);
+}
+
 export async function readEpsilonAirtimeOriginal(row,attachment){
   try{
     const xml=row.rawPayload?.xml??row.xml;
     if(String(row.invoiceType)!=='2.1'||Math.round(Number(row.totalVat)*100)!==0)return null;
     const provider=new URL(originalDownloadUrl(xml,row.issuerVat));
     if(provider.hostname!=='epsilondigital.epsilonnet.gr')return null;
-    const [aggregate,...remaining]=invoiceDetailLines(xml);
-    const cents=value=>Math.round(Number(value)*100);
-    if(!aggregate||remaining.length||aggregate.lineNumber!==1||aggregate.description||aggregate.itemCode
-      ||aggregate.vatCategory!==7||aggregate.netValue==null||cents(aggregate.netValue)!==cents(row.totalNet)||cents(aggregate.vatAmount)!==0)return null;
+    if(!isAirtimeAggregateXml(invoiceDetailLines(xml),row.totalNet))return null;
     const prefix='data:application/pdf;base64,';
     const data=attachment?.contentData;
     if(typeof data!=='string'||data.length>4533400||!data.startsWith(prefix)||!/^[a-f0-9]{64}$/.test(attachment.checksum))return null;
@@ -644,7 +656,7 @@ async function attachReviewDraft(tx,row,companyId,storeId,inboxId,userId,enabled
       const existingLines=await tx.$queryRaw`SELECT 1 FROM "PurchaseOrderLine" WHERE "orderId"=${orders[0].id} LIMIT 1`;
       if(!existingLines.length){
         const filled=await prefillReviewDraft(tx,row,job,companyId,storeId,orders[0].id,orders[0].supplierId,diagnostics);
-        await tx.$executeRaw`UPDATE "MyDataInboundDocument" SET "rawPayload"="rawPayload"||jsonb_build_object('automaticPrefillChecked',true,'packagingPrefillChecked',true,'providerLinesPrefillV2',true,'providerLinesPrefillV3',true) WHERE "companyId"=${companyId} AND "storeId"=${storeId} AND "inboxId"=${inboxId}`;
+        await tx.$executeRaw`UPDATE "MyDataInboundDocument" SET "rawPayload"="rawPayload"||jsonb_build_object('automaticPrefillChecked',true,'packagingPrefillChecked',true,'providerLinesPrefillV2',true,'providerLinesPrefillV3',true,'providerLinesPrefillV4',true) WHERE "companyId"=${companyId} AND "storeId"=${storeId} AND "inboxId"=${inboxId}`;
         if(!filled)await tx.$executeRaw`UPDATE "DocumentInbox" SET "note"=${"myDATA • MARK "+row.mark+" • Χρειάζεται έλεγχος γραμμών XML, συσκευασίας ή συνόλων."},"updatedAt"=NOW() WHERE "id"=${inboxId} AND "companyId"=${companyId} AND "storeId"=${storeId}`;
       }
     }

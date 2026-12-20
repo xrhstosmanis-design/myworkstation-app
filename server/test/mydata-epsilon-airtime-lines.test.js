@@ -54,12 +54,13 @@ test('the airtime reader is wired into central prefill, preview and the one-shot
   const sync=readFileSync(new URL('../src/routes/commerce-mydata-inbox.js',import.meta.url),'utf8');
   assert.match(original,/const pdf=await readEpsilonAirtimeOriginal\(source,original\);/);
   assert.match(original,/provider\.hostname!=='epsilondigital\.epsilonnet\.gr'/);
-  assert.match(original,/'providerLinesPrefillV3',true\)/);
+  assert.match(original,/'providerLinesPrefillV3',true,'providerLinesPrefillV4',true\)/);
   assert.match(preview,/\?\?await readEpsilonAirtimeOriginal\(source,/);
-  assert.match(sync,/providerLinesPrefillV3' IS DISTINCT FROM 'true' AND m\."invoiceType" IN \('2\.1','5\.1','5\.2'\)/);
+  assert.match(sync,/providerLinesPrefillV3' IS DISTINCT FROM 'true' AND m\."invoiceType" IN \('5\.1','5\.2'\)/);
+  assert.match(sync,/providerLinesPrefillV4' IS DISTINCT FROM 'true' AND m\."invoiceType"='2\.1'/);
 });
 
-import {verifyAirtimeOriginalIdentity} from '../src/mydata-original.js';
+import {verifyAirtimeOriginalIdentity,isAirtimeAggregateXml} from '../src/mydata-original.js';
 test('issuer VAT printed only as image is accepted only when the download proved it by header OCR',()=>{
   const row={mark:'400016414421066',issuerVat:'999211633',counterpartVat:'802387132',series:'00',documentNumber:'62218'};
   const layer='Δελτίο Αποστολής 062218 802387132 400016414421066';
@@ -70,4 +71,20 @@ test('issuer VAT printed only as image is accepted only when the download proved
   assert.throws(()=>verifyAirtimeOriginalIdentity(layer.replace('400016414421066','400016414421067'),{...row,identityVerified:true}));
   assert.throws(()=>verifyAirtimeOriginalIdentity(layer.replace('802387132','802387133'),{...row,identityVerified:true}));
   assert.doesNotThrow(()=>verifyAirtimeOriginalIdentity(layer+' 999211633',row));
+});
+
+test('airtime XML: one or several bare category-7 aggregates must add up to the myDATA net',()=>{
+  const line=(n,net,extra={})=>({lineNumber:n,itemCode:'',description:'',netValue:net,vatCategory:7,vatAmount:0,...extra});
+  // 62178 (ΔΡΑΚΟΥ): exemption 6 + exemption 21.
+  assert.equal(isAirtimeAggregateXml([line(1,216.23),line(2,15.91)],232.14),true);
+  assert.equal(isAirtimeAggregateXml([line(1,93.78)],93.78),true);
+  assert.equal(isAirtimeAggregateXml([line(1,216.23),line(2,15.91)],232.15),false);
+  assert.equal(isAirtimeAggregateXml([line(1,216.23),line(3,15.91)],232.14),false);
+  assert.equal(isAirtimeAggregateXml([line(1,216.23),line(2,15.91,{vatCategory:1})],232.14),false);
+  assert.equal(isAirtimeAggregateXml([line(1,216.23),line(2,15.91,{vatAmount:0.5})],232.14),false);
+  assert.equal(isAirtimeAggregateXml([line(1,216.23),line(2,15.91,{description:'ΚΑΡΤΑ'})],232.14),false);
+  assert.equal(isAirtimeAggregateXml([line(1,216.23),line(2,15.91,{itemCode:'123'})],232.14),false);
+  assert.equal(isAirtimeAggregateXml([line(1,232.14),line(2,0)],232.14),false);
+  assert.equal(isAirtimeAggregateXml([line(1,null)],0),false);
+  assert.equal(isAirtimeAggregateXml([],0),false);
 });

@@ -34,8 +34,8 @@ export function createWalletProvider({repository,enabled=()=>process.env.AI_OWNE
       if(!result?.response?.ok){
         // Platform-wide provider account problems (no credit, rejected key) alert
         // the Super Admin; the alert never changes this request's outcome.
-        await providerAccountAlert()({httpStatus:result?.response?.status,raw:result?.raw,feature:scope.feature}).catch(()=>null);
-        throw walletError('AI_WALLET_USAGE_REVIEW',503);
+        const account=await providerAccountAlert()({httpStatus:result?.response?.status,raw:result?.raw,feature:scope.feature}).catch(()=>null);
+        throw Object.assign(walletError('AI_WALLET_USAGE_REVIEW',503),account?{providerAccount:true}:{});
       }
       stage='USAGE';
       const measured=meteredUsage(result.raw,tariff);

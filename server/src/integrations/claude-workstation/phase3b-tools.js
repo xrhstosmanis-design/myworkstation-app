@@ -1,5 +1,5 @@
 import {fail} from './errors.js';
-import {n2, athensDay, athensTime, only, period, storeSelector, periodSchema, call, mapLimit, resolveStores} from './cash-tools.js';
+import {n2, athensDay, athensTime, businessDay, only, period, storeSelector, periodSchema, call, mapLimit, resolveStores} from './cash-tools.js';
 import {trimLists} from './report-tools.js';
 
 const ID = /^[A-Za-z0-9_-]{1,180}$/;
@@ -13,7 +13,7 @@ const denied = r => ({ok: false, status: r.status, reason: r.status === 403
 export function summarizeExpenses(data, p) {
   const sessions = new Map((data?.recent || []).map(s => [s.id, s]));
   const rows = (data?.recentTransactions || []).filter(t => EXPENSE_TYPES.has(t.type) && !t.reversedAt)
-    .map(t => ({transactionId: t.id, day: athensDay(t.occurredAt), time: athensTime(t.occurredAt), type: t.type, amount: n2(t.amount),
+    .map(t => ({transactionId: t.id, day: businessDay(sessions.get(t.sessionId)?.openedAt || t.occurredAt), time: athensTime(t.occurredAt), type: t.type, amount: n2(t.amount),
       supplier: t.supplierName || null, description: t.description || null, actor: t.actorName || null,
       shiftOperator: sessions.get(t.sessionId)?.openedByName ?? null, sessionId: t.sessionId}))
     .filter(t => t.day >= p.from && t.day <= p.to);
@@ -22,8 +22,8 @@ export function summarizeExpenses(data, p) {
   // covered window starts at the oldest transaction returned, not the oldest shift.
   const all = data?.recentTransactions || [];
   const capped = all.length >= 500;
-  const oldestShift = (data?.recent || []).map(s => athensDay(s.openedAt)).filter(Boolean).sort()[0] || null;
-  const oldestTx = all.map(t => athensDay(t.occurredAt)).filter(Boolean).sort()[0] || null;
+  const oldestShift = (data?.recent || []).map(s => businessDay(s.openedAt)).filter(Boolean).sort()[0] || null;
+  const oldestTx = all.map(t => businessDay(t.occurredAt)).filter(Boolean).sort()[0] || null;
   const coveredFrom = capped ? oldestTx : oldestShift;
   return {total: n2(rows.reduce((s, r) => s + r.amount, 0)), count: rows.length, bySupplier: group(r => r.supplier), byType: group(r => r.type),
     byOperator: group(r => r.shiftOperator), byDay: group(r => r.day).sort((a, b) => a.key.localeCompare(b.key)), rows,

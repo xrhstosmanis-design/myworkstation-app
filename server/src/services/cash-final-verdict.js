@@ -6,13 +6,21 @@ const number=new Intl.NumberFormat('el-GR',{minimumFractionDigits:2,maximumFract
 const money=n=>number.format(Math.abs(n)/100)+' €';
 const signed=n=>(n>0?'+':n<0?'−':'')+money(n);
 export const COUNTING_TOLERANCE_PERCENT=10;
+const nameTokens=value=>String(value||'').normalize('NFD').replace(/\p{M}/gu,'').toUpperCase().split(/[^\p{L}]+/u).filter(t=>t.length>=3);
+// Same person when any meaningful token of one name starts the other's
+// (handwriting often shortens: «ΝΤΙΝΟΣ» = «ΝΤΙΝΟΣ ΠΑΝΑΓΙΩΤ»).
+export function sameOperator(printed,system){
+  const a=nameTokens(printed),b=nameTokens(system);
+  if(!a.length||!b.length)return null;
+  return a.some(x=>b.some(y=>x.startsWith(y)||y.startsWith(x)));
+}
 
 // rows: ordered shifts of one day.
 // {id,name,differenceCents,numericValid,nextId,handoffCents,paper:{status,mismatches:[{label,paperCents,systemCents}],dateReview},
 //  cardDifferenceCents,eftposKnown,okto:{paperCents,systemCents},issues:[string]}
 export function cashFinalVerdict(rows){
   const byId=new Map(rows.map(row=>[row.id,row]));
-  const state=new Map(rows.map(row=>[row.id,{row,adjusted:row.numericValid&&integer(row.differenceCents)?row.differenceCents:null,notes:[],checks:[...(row.issues||[])]}]));
+  const state=new Map(rows.map(row=>[row.id,{row,adjusted:row.numericValid&&integer(row.differenceCents)?row.differenceCents:null,notes:[],paperErrors:[],checks:[...(row.issues||[])]}]));
   const handoffs=[];
   let dayCorrection=0,dayKnown=rows.length>0;
 
@@ -67,7 +75,20 @@ export function cashFinalVerdict(rows){
     if(!row.numericValid)s.checks.push('Χρειάζεται έλεγχος καταμέτρησης');
     if(paper.status==='MISSING')s.checks.push('Δεν βρέθηκε αναγνώσιμο χειρόγραφο');
     else if(paper.status==='UNASSIGNED')s.checks.push('Δεν βρέθηκε με βεβαιότητα ποιο χειρόγραφο αντιστοιχεί');
-    for(const m of paper.mismatches||[])s.checks.push(`${m.label}: χειρόγραφο ${money(m.paperCents)}, σύστημα ${money(m.systemCents)} (${signed(m.paperCents-m.systemCents)})`);
+    for(const m of paper.mismatches||[]){
+      // Expenses written on paper but not in the system (or the reverse) are a
+      // writing mistake when the counted cash shows no matching shortage or
+      // surplus: the money is where the system says.
+      const gap=m.paperCents-m.systemCents;
+      if(m.field==='expenses'&&s.adjusted!==null&&Math.abs(s.adjusted)*2<Math.abs(gap)){
+        const owner=gap>0?rows.find(other=>other!==row&&(other.expenseItems||[]).includes(gap)):null;
+        s.paperErrors.push(`${m.label}: χειρόγραφο ${money(m.paperCents)}, σύστημα ${money(m.systemCents)} (${signed(gap)}) · λάθος γραφής στο χαρτί, τα μετρητά της βάρδιας συμφωνούν`+
+          (owner?` · τα ${money(gap)} είναι καταχωρισμένα στη βάρδια ${owner.name}`:''));
+        continue;
+      }
+      s.checks.push(`${m.label}: χειρόγραφο ${money(m.paperCents)}, σύστημα ${money(m.systemCents)} (${signed(m.paperCents-m.systemCents)})`);}
+    if(paper.printedOperator&&row.systemOperator&&sameOperator(paper.printedOperator,row.systemOperator)===false)
+      s.checks.push(`Όνομα στο χαρτί «${paper.printedOperator}», στη βάρδια του συστήματος ${row.systemOperator}: πιθανή χρήση κωδικού άλλου υπαλλήλου`);
     if(paper.dateReview)s.checks.push('Η ημερομηνία στο χειρόγραφο διαβάστηκε διαφορετικά');
     if(!row.eftposKnown)s.checks.push('Λείπει το σύνολο EFTPOS');
     else if(integer(row.cardDifferenceCents)&&row.cardDifferenceCents!==0)s.checks.push(`POS–EFTPOS ${signed(row.cardDifferenceCents)}`);
@@ -83,6 +104,7 @@ export function cashFinalVerdict(rows){
     countingPair:counting.find(p=>p.firstName===s.row.name||p.secondName===s.row.name)||null,
     notes:s.notes,
     checks:s.checks,
+    paperErrors:s.paperErrors,
     paperStatus:s.row.paper?.status||'MISSING'
   }));
   if(shifts.some(s=>s.resultCents===null))dayKnown=false;
@@ -106,7 +128,7 @@ export function cashFinalVerdictText(verdict){
       const p=s.countingPair,other=p.firstName===s.name?p.secondName:p.firstName;
       extras.push(`λάθος μέτρημα με ${other}, καθαρό ${p.netCents===0?'0,00 €':signed(p.netCents)}`);
     }
-    const ok=s.checks.length?`${s.checks.length} ${s.checks.length===1?'έλεγχος':'έλεγχοι'}`:'όλα συμφωνούν';
+    const ok=s.checks.length?`${s.checks.length} ${s.checks.length===1?'έλεγχος':'έλεγχοι'}`:s.paperErrors?.length?'μετρητά σωστά, λάθος γραφής στο χαρτί':'όλα συμφωνούν';
     lines.push(`${s.name} · ${result}${extras.length?' ('+extras.join(', ')+')':''} · ${ok}`);
   }
   for(const h of verdict.handoffs){
@@ -121,6 +143,11 @@ export function cashFinalVerdictText(verdict){
     lines.push('Προς έλεγχο');
     lines.push(...checks.slice(0,15));
     if(checks.length>15)lines.push(`Ακόμη ${checks.length-15} στο BackOffice`);
+  }
+  const paperErrors=verdict.shifts.flatMap(s=>(s.paperErrors||[]).map(c=>`${s.name} · ${c}`));
+  if(paperErrors.length){
+    lines.push('Λάθη γραφής στο χαρτί');
+    lines.push(...paperErrors.slice(0,10));
   }
   lines.push(`Λάθος μέτρημα θεωρείται πλεόνασμα και έλλειμμα βαρδιών της ίδιας μέρας με διαφορά έως ${COUNTING_TOLERANCE_PERCENT}%. Οι προτάσεις δεν αλλάζουν τα ποσά των βαρδιών.`);
   return lines;

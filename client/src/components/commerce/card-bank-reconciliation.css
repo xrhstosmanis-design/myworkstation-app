@@ -1,0 +1,24 @@
+.card-bank{display:grid;gap:14px;padding:16px;background:#fff;border-radius:14px}
+.card-bank header h2{margin:0 0 4px;font-size:1.25rem}
+.card-bank header p{margin:0;color:#475569}
+.card-bank-filter{display:flex;flex-wrap:wrap;gap:10px;align-items:flex-end}
+.card-bank-filter label{display:grid;gap:4px;font-size:.85rem;color:#334155}
+.card-bank-filter input[type=number]{width:110px;padding:8px 10px;border:1px solid #cbd5e1;border-radius:8px;font-size:1rem}
+.card-bank-filter .card-bank-check{display:flex;align-items:center;gap:6px}
+.card-bank-filter button{padding:9px 18px;border:0;border-radius:8px;background:#1d4ed8;color:#fff;font-weight:600;cursor:pointer}
+.card-bank-filter button:disabled{opacity:.6;cursor:default}
+.card-bank-locked{display:grid;gap:4px;padding:14px;border-radius:10px;background:#f1f5f9;border:1px dashed #94a3b8}
+.card-bank-error{padding:12px;border-radius:10px;background:#fee2e2;color:#991b1b}
+.card-bank-summary{display:grid;gap:2px;padding:12px 14px;border-radius:10px;background:#ecfdf5;border:1px solid #a7f3d0}
+.card-bank-summary.has-missing{background:#fff7ed;border-color:#fdba74}
+.card-bank-summary span{color:#475569;font-size:.9rem}
+.card-bank-block h3{margin:0 0 8px;font-size:1rem}
+.card-bank-block ul{margin:0;padding-left:18px;display:grid;gap:4px}
+.card-bank-missing{padding:10px 12px;border-left:4px solid #f97316;background:#fffbf5;border-radius:8px;margin-bottom:8px}
+.card-bank-missing ul{margin-top:6px}
+.card-bank-table-wrap{overflow-x:auto}
+.card-bank-table{width:100%;border-collapse:collapse;font-size:.92rem}
+.card-bank-table th,.card-bank-table td{padding:7px 8px;border-bottom:1px solid #e2e8f0;text-align:left;vertical-align:top}
+.card-bank-table th{background:#f8fafc;color:#334155;font-weight:600}
+.card-bank-table td.high{color:#b45309;font-weight:600}
+.card-bank-notice{margin:0;color:#64748b;font-size:.88rem}
