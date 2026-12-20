@@ -101,3 +101,14 @@ test('an expense of another shift written twice is named; an unrecorded cash exp
   assert.equal(missing.checkCount,1);
   assert.equal(missing.shifts[0].paperErrors.length,0);
 });
+
+test('operator on paper different from the system shift is a check; short forms of the same name are not',async()=>{
+  const {sameOperator}=await import('../src/services/cash-final-verdict.js');
+  assert.equal(sameOperator('ΑΝΤΩΝΗΣ Κ','ΛΕΩΝΙΔΑΣ ΑΝΑΣΤΑΣΙΟΥ'),false);
+  assert.equal(sameOperator('ΝΤΙΝΟΣ','ΝΤΙΝΟΣ ΠΑΝΑΓΙΩΤ'),true);
+  assert.equal(sameOperator('Νίκος Αναστασιάδης','ΝΙΚΟΣ ΑΝΑΣΤΑΣΙΑΔΗΣ'),true);
+  assert.equal(sameOperator('Κ','ΛΕΩΝΙΔΑΣ'),null);
+  const v=cashFinalVerdict([shift('a','ΛΕΩΝΙΔΑΣ ΑΝΑΣΤΑΣΙΟΥ',173,{systemOperator:'ΛΕΩΝΙΔΑΣ ΑΝΑΣΤΑΣΙΟΥ',paper:{status:'MATCHED',mismatches:[],printedOperator:'ΑΝΤΩΝΗΣ Κ'}})]);
+  assert.equal(v.checkCount,1);
+  assert.match(cashFinalVerdictText(v).join('\n'),/Όνομα στο χαρτί «ΑΝΤΩΝΗΣ Κ», στη βάρδια του συστήματος ΛΕΩΝΙΔΑΣ ΑΝΑΣΤΑΣΙΟΥ/);
+});

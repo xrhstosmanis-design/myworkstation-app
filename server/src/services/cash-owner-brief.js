@@ -55,7 +55,7 @@ function notebookChecks(sections,rows,structured=new Map()){
     const found=matches.get(row);
     if(found?.length!==1){output.push(row.name+' · Έλεγξε ποιο χειρόγραφο αντιστοιχεί στη βάρδια.');continue;}
     const {values,section}=found[0],parts=[],unknown=[];
-    const result={status:'MATCHED',mismatches:[],dateReview:Boolean(section.dateReview),oktoCents:integer(values.okto)?values.okto:null};structured.set(row,result);
+    const result={status:'MATCHED',mismatches:[],dateReview:Boolean(section.dateReview),printedOperator:section.printedOperator??null,oktoCents:integer(values.okto)?values.okto:null};structured.set(row,result);
     for(const [key,label] of Object.entries(fields)){
       if(!(key in values)&&key==='eftposTotal')continue;
       const paper=values[key],pos=row.f[key];
@@ -86,7 +86,7 @@ function finalResultFor(rows,evidence){
       r.automaticAudit?.checks.some(c=>['MISMATCH','UNAVAILABLE'].includes(c.status)&&!c.code.startsWith('CARD')&&!c.code.endsWith('_HANDOFF'));
     const paper=paperResults.get(rows.find(x=>x.r===r));
     const multiTerminal=new Set(rows.map(x=>x.r.terminalPos)).size>1;
-    return {expenseItems:f.expenseItems??[],id:r.sessionId,name:name+(multiTerminal?' · '+clean(r.terminalPos):''),differenceCents:r.initialCents,numericValid:!numericInvalid&&integer(r.initialCents),
+    return {systemOperator:clean(r.operatorName),expenseItems:f.expenseItems??[],id:r.sessionId,name:name+(multiTerminal?' · '+clean(r.terminalPos):''),differenceCents:r.initialCents,numericValid:!numericInvalid&&integer(r.initialCents),
       nextId:f.nextSessionId,handoffCents:integer(f.nextOpening)&&integer(f.actualOperational)?f.nextOpening-f.actualOperational:null,
       paper,cardDifferenceCents:r.cardCents,eftposKnown:integer(f.eftposTotal)||!(f.cardSales>0),
       okto:{paperCents:paper?.oktoCents??null,systemCents:f.oktoCents},
