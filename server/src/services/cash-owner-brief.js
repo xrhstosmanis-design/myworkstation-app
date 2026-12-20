@@ -26,6 +26,9 @@ export function shiftFigures(source,sessions,cents){
   figures.oktoCents=okto.length?sum(okto):null;
   figures.saleTotal=sales.length?sum(sales.map(t=>cents(t.amount))):figures.cashSales===0&&figures.cardSales===0?0:null;
   figures.cardCount=sales.filter(t=>t.type==='SALE_CARD').length;
+  // System expense amounts of the shift, used to recognise a paper line that
+  // belongs to another shift of the same day.
+  figures.expenseItems=tx.filter(t=>t.subtractFromShift===true&&!String(t.type).startsWith('SALE_')&&cents(t.amount)>0).slice(0,60).map(t=>cents(t.amount));
   figures.paySafe=tx.filter(t=>t.type==='OTHER_EXPENSE'&&t.subtractFromShift===true&&
     /\bpay\s*safe\b.{0,30}\bcash\b/i.test(t.description??'')&&cents(t.amount)>0&&typeof t.id==='string'&&t.id.length<=200)
     .slice(0,30).map(t=>({id:t.id,amount:cents(t.amount)}));
@@ -57,7 +60,7 @@ function notebookChecks(sections,rows,structured=new Map()){
       if(!(key in values)&&key==='eftposTotal')continue;
       const paper=values[key],pos=row.f[key];
       if(!integer(paper)||!integer(pos))unknown.push(label);
-      else if(paper!==pos)result.mismatches.push({label,paperCents:paper,systemCents:pos});
+      else if(paper!==pos)result.mismatches.push({field:key,label,paperCents:paper,systemCents:pos});
       if(integer(paper)&&integer(pos)&&paper!==pos)parts.push(label+' · η αυτόματη ανάγνωση έδειξε '+money(paper)+', το σύστημα '+money(pos)+' ('+signed(paper-pos)+'). Έλεγξε τη φωτογραφία');
     }
     if(!parts.length&&!unknown.length)parts.push('Άνοιγμα, κλείσιμο, έξοδα και POS συμφωνούν');
@@ -83,7 +86,7 @@ function finalResultFor(rows,evidence){
       r.automaticAudit?.checks.some(c=>['MISMATCH','UNAVAILABLE'].includes(c.status)&&!c.code.startsWith('CARD')&&!c.code.endsWith('_HANDOFF'));
     const paper=paperResults.get(rows.find(x=>x.r===r));
     const multiTerminal=new Set(rows.map(x=>x.r.terminalPos)).size>1;
-    return {id:r.sessionId,name:name+(multiTerminal?' · '+clean(r.terminalPos):''),differenceCents:r.initialCents,numericValid:!numericInvalid&&integer(r.initialCents),
+    return {expenseItems:f.expenseItems??[],id:r.sessionId,name:name+(multiTerminal?' · '+clean(r.terminalPos):''),differenceCents:r.initialCents,numericValid:!numericInvalid&&integer(r.initialCents),
       nextId:f.nextSessionId,handoffCents:integer(f.nextOpening)&&integer(f.actualOperational)?f.nextOpening-f.actualOperational:null,
       paper,cardDifferenceCents:r.cardCents,eftposKnown:integer(f.eftposTotal)||!(f.cardSales>0),
       okto:{paperCents:paper?.oktoCents??null,systemCents:f.oktoCents},
