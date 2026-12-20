@@ -1,4 +1,5 @@
 import {prisma} from "./prisma.js";
+import {runSchemaBootstrap} from "./hot-table-schema.js";
 let promise;
 export async function ensureSupplierControlCompatibility(){
   if(!promise)promise=(async()=>{
@@ -18,7 +19,7 @@ export async function ensureSupplierControlCompatibility(){
       `ALTER TABLE "StoreTransaction" ADD COLUMN IF NOT EXISTS "attachmentFilename" TEXT`,
       `ALTER TABLE "StoreTransaction" ADD COLUMN IF NOT EXISTS "attachmentChecksum" TEXT`
     ];
-    for(const sql of alters)await prisma.$executeRawUnsafe(sql);
+    await runSchemaBootstrap(prisma,alters,{lockTimeout:"3s"});
     await prisma.$executeRawUnsafe(`CREATE INDEX IF NOT EXISTS "StoreTransaction_supplier_idx" ON "StoreTransaction" ("companyId","supplierId","occurredAt" DESC)`);
   })().catch(error=>{promise=undefined;throw error});
   return promise;

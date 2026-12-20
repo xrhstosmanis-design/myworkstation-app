@@ -10,7 +10,7 @@ const storeTransactionColumns=new Map([
   ["attachmentData","TEXT"],["attachmentMimeType","TEXT"],
   ["attachmentFilename","TEXT"],["attachmentChecksum","TEXT"],
   ["paymentMethod","TEXT"],["subtractFromShift","BOOLEAN NOT NULL DEFAULT false"],
-  ["supplierId","TEXT"],["expenseCategoryId","TEXT"],["invoiceDocumentNumber","TEXT"],["invoicePaymentKey","TEXT"],
+  ["supplierId","TEXT"],["supplierName","TEXT"],["sourceType","TEXT"],["expenseCategoryId","TEXT"],["invoiceDocumentNumber","TEXT"],["invoicePaymentKey","TEXT"],
   ["returnablePackagingOffset","DECIMAL(12,2)"]
 ]);
 
@@ -74,4 +74,61 @@ export async function executeHotTableBootstrap(client,statement){
   // Missing columns keep the exact original definition and concurrency guard.
   // Errors are propagated; all non-target statements remain unchanged.
   return client.$executeRawUnsafe(statement);
+}
+
+// 20/12/2026 incident: a startup `DROP TRIGGER … ON "AiReaderJob"` waited
+// behind a 70-minute read-only query. Every request that touched the table
+// then queued behind the DDL lock, the Prisma pool filled and POS stopped.
+//
+// runSchemaBootstrap keeps every statement's exact SQL, but:
+//  1. skips a `DROP TRIGGER IF EXISTS x ON "T"` + `CREATE TRIGGER x … ON "T"`
+//     pair when the live trigger already has exactly that definition, so a
+//     normal restart takes no lock on the hot table at all;
+//  2. runs each statement in its own short transaction with
+//     SET LOCAL lock_timeout, so a blocked DDL fails fast (startup exits and
+//     Render keeps the previous instance live) instead of queueing the app.
+const dropTriggerStatement=/^DROP TRIGGER IF EXISTS ([A-Za-z_][A-Za-z0-9_]*) ON "([A-Za-z_][A-Za-z0-9_]*)"\s*;?\s*$/;
+const createTriggerStatement=/^CREATE TRIGGER ([A-Za-z_][A-Za-z0-9_]*) [\s\S]* ON "([A-Za-z_][A-Za-z0-9_]*)" [\s\S]*$/;
+const normalizeTriggerDefinition=sql=>String(sql).replace(/\bpublic\.(?=")/g,"").replace(/\s+/g," ").replace(/\s*;\s*$/,"").trim();
+
+export function pairedTriggerReplacement(statements,index){
+  const drop=dropTriggerStatement.exec(statements[index]??"");
+  const create=createTriggerStatement.exec(statements[index+1]??"");
+  if(!drop||!create||drop[1]!==create[1]||drop[2]!==create[2])return null;
+  return {name:drop[1],relation:`"${drop[2]}"`,definition:statements[index+1]};
+}
+
+export async function triggerAlreadyInstalled(client,{name,relation,definition}){
+  const rows=await client.$queryRaw`
+    SELECT pg_catalog.pg_get_triggerdef(t.oid) AS def
+    FROM pg_catalog.pg_trigger t
+    WHERE t.tgrelid=pg_catalog.to_regclass(${relation}) AND t.tgname=${name} AND NOT t.tgisinternal`;
+  return rows.length===1&&normalizeTriggerDefinition(rows[0].def)===normalizeTriggerDefinition(definition);
+}
+
+function guarded(client,lockTimeout,work){
+  if(typeof client.$transaction!=="function")return work(client);
+  return client.$transaction(async tx=>{
+    await tx.$executeRawUnsafe(`SET LOCAL lock_timeout='${lockTimeout}'`);
+    return work(tx);
+  },{maxWait:10000,timeout:120000});
+}
+
+export async function runSchemaBootstrap(client,statements,{lockTimeout="5s"}={}){
+  if(!/^\d+(ms|s)$/.test(lockTimeout))throw new Error("Invalid lock_timeout");
+  for(let index=0;index<statements.length;index++){
+    const pair=pairedTriggerReplacement(statements,index);
+    if(pair){
+      const installed=await guarded(client,lockTimeout,tx=>triggerAlreadyInstalled(tx,pair));
+      if(installed){index++;continue}
+      // Replace in one transaction so the table is never left without it.
+      await guarded(client,lockTimeout,async tx=>{
+        await tx.$executeRawUnsafe(statements[index]);
+        await tx.$executeRawUnsafe(statements[index+1]);
+      });
+      index++;continue;
+    }
+    const statement=statements[index];
+    await guarded(client,lockTimeout,tx=>executeHotTableBootstrap(tx,statement));
+  }
 }
