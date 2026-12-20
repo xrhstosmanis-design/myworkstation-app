@@ -8,6 +8,10 @@
 - Όταν και αυτό το αρχείο μεγαλώσει (ενδεικτικά πάνω από 256 KiB), συνεχίζουμε σε νέο αρχείο με τον ίδιο τρόπο.
 
 
+## 20/12/2026 — CLAUDE-MWS-01 · Πληρωμή από ταμείο βάρδιας: βάρδια ανοιχτή για μέρες · AWAITING CI
+
+Η αναζήτηση ανοιχτής βάρδιας κοίταζε μόνο 3 ημέρες πίσω. Πλέον κοιτάζει 31 και προειδοποιεί όταν μια βάρδια είναι ανοιχτή πάνω από 24 ώρες. [Checkpoint](CHANGES/2026-12-20-claude-workstation-cash-shift-lookback.md)
+
 ## 20/12/2026 — PACK-REPAIR-01 · Διόρθωση φραγής εισόδου Platform Super Admin · AWAITING CI
 
 Η προεπισκόπηση απορρίφθηκε για τον πραγματικό Super Admin (role OWNER). Checkpoint: [`CHANGES/2026-12-20-pack-repair-guard.md`](CHANGES/2026-12-20-pack-repair-guard.md).

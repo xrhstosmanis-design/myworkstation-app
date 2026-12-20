@@ -152,7 +152,8 @@ export const writeTools = [
       let shift = null;
       if (args.paymentMethod === 'CASH_SHIFT') {
         const wanted = args.terminalPos === undefined ? null : str(args.terminalPos, {max: 120, pattern: /^[A-Za-z0-9 _.-]{1,120}$/, required: true}).toUpperCase();
-        const today = athensDay(new Date()), from = athensDay(Date.now() - 3 * 86_400_000);
+        // Μια βάρδια μπορεί να μείνει ανοιχτή μέρες (LAB 20/12: ανοιχτή από 14/12)· ψάχνουμε 31 ημέρες πίσω.
+        const today = athensDay(new Date()), from = athensDay(Date.now() - 31 * 86_400_000);
         const r = await readShifts(grant, ctx, {storeId, name: null}, {from, to: today});
         if (!r.ok) return {ok: false, reason: 'Δεν ήταν δυνατή η ανάγνωση των ανοιχτών βαρδιών.'};
         const open = (r.data?.sessions || []).filter(x => x.status === 'OPEN' && x.terminalPos)
@@ -162,11 +163,13 @@ export const writeTools = [
         if (pick.length !== 1) return {ok: false, reason: wanted ? 'Δεν υπάρχει ανοιχτή βάρδια σε αυτό το POS.' : 'Υπάρχουν πολλές ανοιχτές βάρδιες· όρισε terminalPos.',
           openShifts: open.map(({sessionId, ...x}) => x)};
         shift = pick[0];
+        const hours = shift.openedAt ? (Date.now() - Date.parse(shift.openedAt)) / 3_600_000 : 0;
+        if (hours > 24) shift.warning = `Η βάρδια είναι ανοιχτή ${Math.floor(hours / 24)} ημέρες· έλεγξε ότι είναι η σωστή πριν πεις ναι.`;
       }
       const c = ctx.confirmations.create(grant, {action: 'SUPPLIER_PAYMENT', storeId, payload: body, ...(shift ? {terminalPos: shift.terminalPos} : {})});
       return {ok: true, action: 'Καταχώρηση πληρωμής προμηθευτή στο MyWorkStation (όχι τραπεζική κίνηση)', storeId, supplierId,
         method: METHODS[args.paymentMethod], ...(shift ? {shift: {terminalPos: shift.terminalPos, operator: shift.operator, openedAt: shift.openedAt,
-          effect: 'Αφαιρείται από τα μετρητά αυτής της ανοιχτής βάρδιας.'}} : {}), paidAt, total, allocations, evidence: 'Χωρίς αποδεικτικό, με δήλωση ευθύνης του χρήστη',
+          effect: 'Αφαιρείται από τα μετρητά αυτής της ανοιχτής βάρδιας.', ...(shift.warning ? {warning: shift.warning} : {})}} : {}), paidAt, total, allocations, evidence: 'Χωρίς αποδεικτικό, με δήλωση ευθύνης του χρήστη',
         note: grant.kind === 'STAFF' ? 'Η πληρωμή από Προσωπικό μένει προς έλεγχο ιδιοκτήτη, όπως στην οθόνη.' : undefined, ...c};
     }},
   {name: 'mws_prepare_cash_review', title: 'Προετοιμασία απόφασης ελέγχου βάρδιας', readOnly: true,
