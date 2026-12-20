@@ -106,10 +106,12 @@ internal sealed partial class AgentForm:Form {
     }
     if(invitedMode&&result.TryGetProperty("files",out var files))UpdateIncoming(files,ct);
     // Show the result of an input promptly without increasing idle capture traffic.
+    NativeInput.ReleaseHeld(false);
     if(commandChannel!=null)await commandChannel.WaitForCapture(ct);else await Task.Delay(appliedInput?75:900,ct);
    }
   }catch(OperationCanceledException){}catch(Exception){status.Text="Η σύνδεση σταμάτησε. Ελέγξτε τον κωδικό/διαθεσιμότητα με τον διαχειριστή.";}
   finally{
+   NativeInput.ReleaseHeld(true);
    ownerSession.Cancel();if(commandChannel!=null)await commandChannel.DisposeAsync();
    if(token!=null&&sessionJob!=null)try{using var request=new HttpRequestMessage(HttpMethod.Post,$"{activeBase}/{(invitedMode?"stop":"device-stop")}"){Content=invitedMode?JsonContent.Create(new{reason=nativeStopReason}):null};request.Headers.Authorization=new AuthenticationHeaderValue("Bearer",token);using var response=await http.SendAsync(request);}catch{}
    session?.Cancel();sendFile.Enabled=false;incoming.Controls.Clear();handledFiles.Clear();activeBase=null;token=null;sessionJob=null;session?.Dispose();session=null;stop.Enabled=false;connect.Enabled=true;code.Enabled=true;consent.Checked=false;http.DefaultRequestHeaders.Authorization=null;
@@ -127,9 +129,15 @@ internal static class NativeInput {
  static void Send(params INPUT[] inputs){if(SendInput((uint)inputs.Length,inputs,Marshal.SizeOf<INPUT>())!=inputs.Length)throw new InvalidOperationException("Τα Windows δεν επέτρεψαν την εντολή.");}
  static INPUT Mouse(uint flags,uint data=0)=>new(){type=0,u=new UNION{mouse=new MOUSEINPUT{flags=flags,data=data}}};
  static INPUT Key(ushort vk,uint flags=0,ushort scan=0)=>new(){type=1,u=new UNION{key=new KEYBDINPUT{vk=vk,flags=flags,scan=scan}}};
+ static bool leftHeld;static long leftHeldSince;
+ static void Place(Rectangle bounds,double x,double y)=>SetCursorPos(bounds.Left+Math.Min(bounds.Width-1,(int)(x*bounds.Width)),bounds.Top+Math.Min(bounds.Height-1,(int)(y*bounds.Height)));
+ // A drag never stays pressed after a lost "up": released on session end or after 15s.
+ public static void ReleaseHeld(bool force){if(leftHeld&&(force||Environment.TickCount64-leftHeldSince>15000)){try{Send(Mouse(0x0004u));}catch{}leftHeld=false;}}
  public static void Apply(JsonElement command,Rectangle bounds){
   switch(command.GetProperty("type").GetString()){
    case "click":var x=command.GetProperty("x").GetDouble();var y=command.GetProperty("y").GetDouble();if(x<0||x>1||y<0||y>1)return;SetCursorPos(bounds.Left+Math.Min(bounds.Width-1,(int)(x*bounds.Width)),bounds.Top+Math.Min(bounds.Height-1,(int)(y*bounds.Height)));bool right=command.GetProperty("button").GetString()=="right";Send(Mouse(right?0x0008u:0x0002u),Mouse(right?0x0010u:0x0004u));break;
+   case "move":{var mx=command.GetProperty("x").GetDouble();var my=command.GetProperty("y").GetDouble();if(mx<0||mx>1||my<0||my>1)return;Place(bounds,mx,my);break;}
+   case "button":{var bx=command.GetProperty("x").GetDouble();var by=command.GetProperty("y").GetDouble();if(bx<0||bx>1||by<0||by>1||command.GetProperty("button").GetString()!="left")return;Place(bounds,bx,by);var down=command.GetProperty("action").GetString()=="down";if(down==leftHeld)return;Send(Mouse(down?0x0002u:0x0004u));leftHeld=down;leftHeldSince=Environment.TickCount64;break;}
    case "wheel":Send(Mouse(0x0800,unchecked((uint)(command.GetProperty("direction").GetInt32()*120))));break;
    case "key":var keys=new Dictionary<string,ushort>{{"Enter",13},{"Tab",9},{"Backspace",8},{"Delete",46},{"Escape",27},{"ArrowLeft",37},{"ArrowUp",38},{"ArrowRight",39},{"ArrowDown",40},{"Home",36},{"End",35},{"PageUp",33},{"PageDown",34}};if(keys.TryGetValue(command.GetProperty("key").GetString()??"",out var key))Send(Key(key),Key(key,2));break;
    case "text":var text=command.GetProperty("text").GetString()??"";if(text.Length>200||text.Any(char.IsControl))return;foreach(char c in text)Send(Key(0,4,c),Key(0,6,c));break;

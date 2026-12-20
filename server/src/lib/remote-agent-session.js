@@ -22,6 +22,10 @@ export function validateRemoteInput(body){
  const failInput=()=>{throw fail(400,'Μη έγκυρη εντολή.');};
  if(body?.type==='click'&&['left','right'].includes(body.button)&&Number.isFinite(body.x)&&Number.isFinite(body.y)&&body.x>=0&&body.x<=1&&body.y>=0&&body.y<=1)return {type:'click',button:body.button,x:body.x,y:body.y};
  if(body?.type==='wheel'&&[-1,1].includes(body.direction))return {type:'wheel',direction:body.direction};
+ const unit=v=>Number.isFinite(v)&&v>=0&&v<=1;
+ // Touchpad mode (like AnyDesk): pointer move and left-button press/release for dragging.
+ if(body?.type==='move'&&unit(body.x)&&unit(body.y))return {type:'move',x:body.x,y:body.y};
+ if(body?.type==='button'&&['down','up'].includes(body.action)&&body.button==='left'&&unit(body.x)&&unit(body.y))return {type:'button',action:body.action,button:'left',x:body.x,y:body.y};
  const allowed=new Set(['Enter','Tab','Backspace','Delete','Escape','ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Home','End','PageUp','PageDown']);
  if(body?.type==='key'&&allowed.has(body.key))return {type:'key',key:body.key};
  if(body?.type==='text'&&typeof body.text==='string'&&body.text.length>0&&body.text.length<=200&&!/[\u0000-\u001f\u007f]/.test(body.text))return {type:'text',text:body.text};
