@@ -78,3 +78,26 @@ test('a fully agreeing day says so',()=>{
   assert.equal(v.status,'AGREES');
   assert.match(cashFinalVerdictText(v)[1],/Το ταμείο συμφωνεί/);
 });
+
+test('Διαδόχου 19/12 πρωινή: paper expenses larger but cash agrees is a writing mistake, not a check',()=>{
+  const v=cashFinalVerdict([
+    shift('a','Πρωινή',173,{nextId:'b',expenseItems:[14759,4894,6000],paper:{status:'MATCHED',mismatches:[{field:'expenses',label:'Έξοδα',paperCents:200933,systemCents:25653}]}}),
+    shift('b','Απογευματινή',50,{expenseItems:[11280,17782]})
+  ]);
+  assert.equal(v.checkCount,0);
+  assert.equal(v.shifts[0].paperErrors.length,1);
+  const text=cashFinalVerdictText(v).join('\n');
+  assert.match(text,/Λάθη γραφής στο χαρτί\nΠρωινή · Έξοδα: χειρόγραφο 2\.009,33 €, σύστημα 256,53 € \(\+1\.752,80 €\) · λάθος γραφής στο χαρτί, τα μετρητά της βάρδιας συμφωνούν/);
+  assert.match(text,/Πρωινή · \+1,73 € · μετρητά σωστά, λάθος γραφής στο χαρτί/);
+});
+
+test('an expense of another shift written twice is named; an unrecorded cash expense stays a check',()=>{
+  const twice=cashFinalVerdict([
+    shift('a','Πρωινή',173,{paper:{status:'MATCHED',mismatches:[{field:'expenses',label:'Έξοδα',paperCents:36733,systemCents:25453}]}}),
+    shift('b','Απογευματινή',50,{expenseItems:[11280,17782]})
+  ]);
+  assert.match(cashFinalVerdictText(twice).join('\n'),/τα 112,80 € είναι καταχωρισμένα στη βάρδια Απογευματινή/);
+  const missing=cashFinalVerdict([shift('a','Πρωινή',-11280,{paper:{status:'MATCHED',mismatches:[{field:'expenses',label:'Έξοδα',paperCents:36733,systemCents:25453}]}})]);
+  assert.equal(missing.checkCount,1);
+  assert.equal(missing.shifts[0].paperErrors.length,0);
+});
