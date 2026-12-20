@@ -15,6 +15,7 @@ import {chatEnabled} from "../chat-mobile.mjs";
 import {companyModuleState,effectiveModuleEnabled} from "../middleware/module-access.js";
 import {assertRemunerationCanBeDeferred} from "../workforce-pending-pay.js";
 import {existingAdditionalPosLink,revokeUnassignedPosSessions} from "../services/workforce-pos-account.js";
+import {syncLegacyEmployeeName} from "../services/workforce-legacy-name-sync.js";
 
 const router=Router({mergeParams:true});
 router.get("/:employeeId/chat-invitation",createChatStaffInvitation({db:prisma,contextFor,loadEmployee,chatEnabled,companyModuleState,effectiveModuleEnabled}));
@@ -230,6 +231,7 @@ router.put("/:employeeId",async(req,res,next)=>{
         }
       }else if(currentRate)await tx.workforceHourlyRate.update({where:{id:currentRate.id},data:{validTo:new Date(body.effectiveFrom.getTime()-1)}});
       const result=await tx.workforceEmployee.findUnique({where:{id:existing.id},include:employeeInclude});
+      await syncLegacyEmployeeName(tx,result);
       if(body.pin)await syncPosCredential(tx,result,body.baseStoreId,result.pinHash,req.user?.id);
       await audit(tx,req,{companyId:context.company.id,storeId:context.store.id,action:"WORKFORCE_EMPLOYEE_UPDATED",entityType:"WORKFORCE_EMPLOYEE",entityId:existing.id,before:existing,after:result,reason:body.reason});
       return result;
