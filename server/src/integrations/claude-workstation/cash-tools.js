@@ -5,6 +5,14 @@ const DATE = /^\d{4}-\d{2}-\d{2}$/;
 const MAX_STORES = 20, MAX_DAYS = 62, MAX_PHOTOS = 8;
 export const n2 = v => v === null || v === undefined || v === '' || !Number.isFinite(Number(v)) ? null : Math.round(Number(v) * 100) / 100;
 export const athensDay = value => value ? new Intl.DateTimeFormat('en-CA', {timeZone: 'Europe/Athens', year: 'numeric', month: '2-digit', day: '2-digit'}).format(new Date(value)) : null;
+// Business day (owner rule 20/12/2026): a day starts with the first morning
+// shift and ends with the night shift that closes the next morning, whether the
+// store has 2 or 3 shifts, is 24h or closes. A shift belongs to the business day
+// on which it OPENED; shifts opened before DAY_START_HOUR (after midnight) belong
+// to the previous day.
+export const DAY_START_HOUR = 4;
+export const businessDay = value => value ? athensDay(Date.parse(new Date(value).toISOString()) - DAY_START_HOUR * 3_600_000) : null;
+export const nextDay = day => new Date(Date.parse(day + 'T00:00:00Z') + 86_400_000).toISOString().slice(0, 10);
 export const athensTime = value => value ? new Intl.DateTimeFormat('el-GR', {timeZone: 'Europe/Athens', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false}).format(new Date(value)) : null;
 const norm = text => String(text || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase().replace(/\s+/g, ' ').trim();
 
@@ -74,7 +82,8 @@ function shiftRow(s) {
   const cardSales = n2(s.cardSales), eftpos = awaiting ? null : n2(s.eftposTotal);
   return {sessionId: s.id, terminalPos: s.terminalPos ?? null, shiftLabel: s.shiftLabel ?? null, status: s.status ?? 'CLOSED',
     operator: s.openedByName ?? null, closedBy: s.closedByName ?? null,
-    openedAt: athensTime(s.openedAt), closedAt: athensTime(s.closedAt), cashDay: athensDay(s.closedAt), openDay: athensDay(s.openedAt),
+    openedAt: athensTime(s.openedAt), closedAt: athensTime(s.closedAt), cashDay: businessDay(s.openedAt), closeDay: athensDay(s.closedAt), openDay: athensDay(s.openedAt),
+    openedAtIso: s.openedAt ? new Date(s.openedAt).toISOString() : null, closedAtIso: s.closedAt ? new Date(s.closedAt).toISOString() : null,
     opening: {drawer: n2(s.openingDrawer), custody: n2(s.openingCustody), coins: n2(s.openingCoins), safe: n2(s.openingSafe),
       operational: n2(s.openingOperational), expectedFromPrevious: n2(s.expectedOpeningOperational), openingVariance: n2(s.openingVariance)},
     closing: {drawer: n2(s.closingDrawer), custody: n2(s.closingCustody), coins: n2(s.closingCoins), safe: n2(s.closingSafe),
@@ -87,15 +96,31 @@ function shiftRow(s) {
     notes: [s.openingNote, s.closingNote].filter(Boolean)};
 }
 
+// Reads one extra calendar day so the night shift that closes the next morning
+// is included, then keeps only shifts whose BUSINESS day is inside the period.
 export async function readShifts(grant, ctx, store, p) {
+  const today = athensDay(new Date()), readTo = p.to < today ? nextDay(p.to) : p.to, q = {from: p.from, to: readTo};
   const r = grant.kind === 'STAFF'
-    ? await call(grant, ctx, store.storeId, {method: 'GET', path: `/api/backoffice-staff/passive/stores/${encodeURIComponent(store.storeId)}/cash-daily-summary`, query: p, maxBytes: 4 << 20})
+    ? await call(grant, ctx, store.storeId, {method: 'GET', path: `/api/backoffice-staff/passive/stores/${encodeURIComponent(store.storeId)}/cash-daily-summary`, query: q, maxBytes: 4 << 20})
     : await call(grant, ctx, store.storeId, {method: 'GET', path: `/api/cash/stores/${encodeURIComponent(store.storeId)}/daily-summary`,
-      query: {period: 'CUSTOM', date: p.to, from: p.from, to: p.to}, maxBytes: 8 << 20});
+      query: {period: 'CUSTOM', date: readTo, from: p.from, to: readTo}, maxBytes: 8 << 20});
   if (!r.ok) return {store, ok: false, failure: failure(r)};
   const d = r.data || {};
-  return {store: {storeId: store.storeId, name: d.store?.name || store.name}, ok: true, data: d,
-    shifts: (d.sessions || []).map(shiftRow), partial: grant.kind === 'STAFF'};
+  const shifts = (d.sessions || []).map(shiftRow).filter(s => s.cashDay && s.cashDay >= p.from && s.cashDay <= p.to)
+    .sort((a, b) => String(a.openedAtIso).localeCompare(String(b.openedAtIso)));
+  return {store: {storeId: store.storeId, name: d.store?.name || store.name}, ok: true, data: d, shifts, partial: grant.kind === 'STAFF'};
+}
+
+// Exact time window covered by the given shifts (first opening to last closing).
+export function shiftWindow(shifts) {
+  const opened = shifts.map(s => s.openedAtIso).filter(Boolean).sort(), closed = shifts.map(s => s.closedAtIso).filter(Boolean).sort();
+  return opened.length && closed.length ? {from: opened[0], to: closed[closed.length - 1]} : null;
+}
+
+function issueCounts(issues) {
+  const out = {};
+  for (const i of Array.isArray(issues) ? issues : []) out[i?.code || 'OTHER'] = (out[i?.code || 'OTHER'] || 0) + 1;
+  return out;
 }
 
 function summarize(shifts) {
@@ -106,7 +131,8 @@ function summarize(shifts) {
     if (s.cashVariance > 0) t.surplus += s.cashVariance; else if (s.cashVariance < 0) t.shortage += s.cashVariance;
     t.cardDifference += s.cardDifference || 0;
   }
-  for (const k of ['cashSales', 'cardSales', 'expenses', 'surplus', 'shortage', 'cardDifference']) t[k] = n2(t[k]);
+  t.turnover = t.cashSales + t.cardSales;
+  for (const k of ['turnover', 'cashSales', 'cardSales', 'expenses', 'surplus', 'shortage', 'cardDifference']) t[k] = n2(t[k]);
   t.net = n2(t.surplus + t.shortage);
   return t;
 }
@@ -185,7 +211,7 @@ export function countingErrorPairs(shifts) {
 
 export const cashTools = [
   {name: 'mws_cash_shifts', title: 'Βάρδιες ταμείου', readOnly: true,
-    description: 'Κλειστές βάρδιες ταμείου (ημέρα κλεισίματος σε ώρα Ελλάδας) για ένα, πολλά ή όλα τα καταστήματα: άνοιγμα/κλείσιμο, χειριστής, φύλαξη/κέρματα/συρτάρι/χρηματοκιβώτιο, μετρητά, κάρτα, έξοδα, αναμενόμενο/πραγματικό, διαφορά μετρητών, EFTPOS και διαφορά κάρτας (αρνητική = έλλειμμα), διαφορά έναρξης, σημειώσεις, ειδοποιήσεις. Το Προσωπικό βλέπει τα πεδία που επιτρέπει το δικαίωμά του. Έως 62 ημέρες.',
+    description: 'Κλειστές βάρδιες ταμείου ανά εργάσιμη μέρα (από την πρώτη πρωινή βάρδια έως το κλείσιμο της νυχτερινής το επόμενο πρωί) για ένα, πολλά ή όλα τα καταστήματα: άνοιγμα/κλείσιμο, χειριστής, φύλαξη/κέρματα/συρτάρι/χρηματοκιβώτιο, μετρητά, κάρτα, έξοδα, αναμενόμενο/πραγματικό, διαφορά μετρητών, EFTPOS και διαφορά κάρτας (αρνητική = έλλειμμα), διαφορά έναρξης, σημειώσεις, ειδοποιήσεις. Το Προσωπικό βλέπει τα πεδία που επιτρέπει το δικαίωμά του. Έως 62 ημέρες.',
     inputSchema: {type: 'object', additionalProperties: false, required: ['from', 'to'], properties: {...storeSelector, ...periodSchema}},
     async run(grant, args, ctx) {
       only(args, ['storeId', 'storeIds', 'all', 'from', 'to']);
@@ -211,7 +237,7 @@ export const cashTools = [
         photos: shown.map(({data, mimeType, ...rest}) => rest), ...(content.length ? {_content: content} : {})};
     }},
   {name: 'mws_cash_reconciliation', title: 'Συμφωνία ταμείων', readOnly: true,
-    description: 'Έτοιμη συμφωνία ανά βάρδια, χειριστή, ημέρα και περίοδο: σύστημα (μετρητά/κάρτα/έξοδα) vs EFTPOS vs χειρόγραφο. Κανόνες: πλεόνασμα και έλλειμμα της ίδιας μέρας με διαφορά έως 10% = λάθος μέτρησης· η έναρξη πρέπει να ισούται με το κλείσιμο της προηγούμενης· λάθη πρόσθεσης στο χειρόγραφο· πωλήσεις με λογαριασμό χειριστή που δεν είχε βάρδια· χειρόγραφα που λείπουν· καταστήματα χωρίς βάρδιες. Έως 31 ημέρες.',
+    description: 'Έτοιμη συμφωνία ανά βάρδια, χειριστή, εργάσιμη μέρα (από την πρώτη πρωινή βάρδια έως το κλείσιμο της νυχτερινής το επόμενο πρωί) και περίοδο: σύστημα (μετρητά/κάρτα/έξοδα) vs EFTPOS vs χειρόγραφο. Κανόνες: πλεόνασμα και έλλειμμα της ίδιας μέρας με διαφορά έως 10% = λάθος μέτρησης· η έναρξη πρέπει να ισούται με το κλείσιμο της προηγούμενης· λάθη πρόσθεσης στο χειρόγραφο· πωλήσεις με λογαριασμό χειριστή που δεν είχε βάρδια· χειρόγραφα που λείπουν· καταστήματα χωρίς βάρδιες. Έως 31 ημέρες.',
     inputSchema: {type: 'object', additionalProperties: false, required: ['from', 'to'], properties: {...storeSelector, ...periodSchema}},
     async run(grant, args, ctx) {
       only(args, ['storeId', 'storeIds', 'all', 'from', 'to']);
@@ -232,9 +258,10 @@ export const cashTools = [
         // Sales under an operator account that had no shift that day.
         const operatorsByDay = {};
         for (const day of days) {
-          const a = await call(grant, ctx, store.storeId, {method: 'GET', path: '/api/commerce/sales/advanced-report', query: {storeId: store.storeId, from: day, to: day}});
+          const dayShifts = shifts.filter(s => s.cashDay === day), w = shiftWindow(dayShifts);
+          if (!w) {operatorsByDay[day] = null; continue;}
+          const a = await call(grant, ctx, store.storeId, {method: 'GET', path: '/api/commerce/sales/advanced-report', query: {storeId: store.storeId, from: w.from, to: w.to}});
           if (!a.ok) {operatorsByDay[day] = null; continue;}
-          const dayShifts = shifts.filter(s => s.cashDay === day || s.openDay === day);
           const shiftOps = dayShifts.flatMap(s => [s.operator, s.closedBy]).filter(Boolean);
           const employees = (a.data?.employees || []).map(e => ({employee: e.employee, sales: e.sales, revenue: n2(e.revenue)}));
           operatorsByDay[day] = employees;
@@ -261,7 +288,8 @@ export const cashTools = [
         return {store: r.store, totals: summarize(shifts), byDay, byOperator: Object.values(byOperator),
           shifts: shifts.map(s => ({sessionId: s.sessionId, cashDay: s.cashDay, terminalPos: s.terminalPos, operator: s.operator, openedAt: s.openedAt, closedAt: s.closedAt,
             cashSales: s.cashSales, cardSales: s.cardSales, eftposTotal: s.eftposTotal, expenses: s.expenses, cashVariance: s.cashVariance, cardDifference: s.cardDifference, openingVariance: s.opening.openingVariance})),
-          findings, papers, posAccounts: operatorsByDay, nativeStatus: r.data.status ?? null, nativeIssues: (r.data.reconciliation?.issues || []).slice(0, 100)};
+          findings, papers, posAccounts: operatorsByDay, businessDay: {rule: 'Η μέρα ξεκινάει με την πρώτη πρωινή βάρδια και κλείνει με τη νυχτερινή που κλείνει το επόμενο πρωί.', window: shiftWindow(shifts)},
+          nativeStatus: r.data.status ?? null, nativeIssues: issueCounts(r.data.reconciliation?.issues), nativeIssuesNote: 'Μετρήσεις της native σύνοψης για το διάστημα ανάγνωσης (έως το πρωί της επόμενης μέρας).'};
       });
       return {ok: true, from: p.from, to: p.to, timeZone: 'Europe/Athens', stores: out,
         note: 'Τα πεδία χειρογράφου προέρχονται από την αποθηκευμένη ανάγνωση. Για αμφίβολα σημεία δες τις φωτογραφίες με mws_cash_paper_sheets.'};

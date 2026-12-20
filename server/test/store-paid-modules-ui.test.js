@@ -20,3 +20,14 @@ test("Super Admin per-store paid modules dialog uses the existing store-module A
   const route=read("../src/routes/platform-store-modules.js");
   assert.match(route,/isSuperAdmin\(req\.user\)\?next\(\):res\.status\(403\)/,"API remains Super Admin only");
 });
+
+test("store list keeps space above the floating launchers for any number of stores",()=>{
+  const app=read("../../client/src/components/platform/PlatformAdminApp.jsx");
+  assert.match(app,/className="platform-security-dialog" style=\{\{paddingBottom:storeListLauncherPadding\(storeCompany\)\}\}/);
+  const fn=app.match(/export function storeListLauncherPadding\(company\)\{[\s\S]*?\n\}/)[0].replace("export ","");
+  const pad=new Function(`${fn};return storeListLauncherPadding;`)();
+  assert.equal(pad({stores:[]}),undefined);
+  assert.equal(pad({stores:[1,2,3]}),"228px");
+  assert.equal(pad({stores:[1]}),"170px");
+  assert.equal(pad({stores:new Array(8).fill(0)}),"508px");
+});
