@@ -1,5 +1,6 @@
 import {fail} from './errors.js';
 import {purchaseFixConfirm} from './purchase-fix-tools.js';
+import {productConfirm} from './product-tools.js';
 import {readShifts, athensDay} from './cash-tools.js';
 
 const ID = /^[A-Za-z0-9_-]{1,180}$/;
@@ -91,7 +92,7 @@ export const writeTools = [
       return r.ok ? {ok: true, ...r.data} : failure(r);
     }},
   {name: 'mws_prepare_purchase_invoice_draft', title: 'Προετοιμασία πρόχειρου τιμολογίου αγοράς', readOnly: true,
-    description: 'Ετοιμάζει (ΔΕΝ καταχωρεί) πρόχειρο τιμολόγιο αγοράς, π.χ. από φωτογραφία που διάβασες. Επιστρέφει προεπισκόπηση και confirmationId. Δείξε την προεπισκόπηση στον χρήστη και κάλεσε mws_confirm μόνο αφού πει ρητά ναι. Το πρόχειρο δεν αγγίζει απόθεμα· οριστικοποιείται μόνο στο MyWorkStation.',
+    description: 'Ετοιμάζει (ΔΕΝ καταχωρεί) πρόχειρο τιμολόγιο αγοράς, π.χ. από φωτογραφία που διάβασες. Επιστρέφει προεπισκόπηση και confirmationId. Δείξε την προεπισκόπηση στον χρήστη και κάλεσε mws_confirm μόνο αφού πει ρητά ναι. Το πρόχειρο δεν αγγίζει απόθεμα· οριστικοποιείται μόνο στο MyWorkStation. Για γραμμή που δεν υπάρχει ως είδος στο κατάστημα (mws_find_products χωρίς αποτέλεσμα), πρότεινε νέα καρτέλα με mws_prepare_new_product και μετά βάλε το productId.',
     inputSchema: {type: 'object', additionalProperties: false, required: ['storeId', 'lines'], properties: {
       storeId: {type: 'string'}, supplierId: {type: 'string', description: 'Από το mws_find_supplier'},
       invoiceNumber: {type: 'string', maxLength: 100}, invoiceDate: {type: 'string', pattern: '^\\d{4}-\\d{2}-\\d{2}$'},
@@ -265,6 +266,7 @@ export const writeTools = [
           return {ok: results.some(r => r.sent), created: 'REPORT_EMAIL', sent: results.filter(r => r.sent).length, failed: results.filter(r => !r.sent).length, results};
         }
         if (Object.hasOwn(purchaseFixConfirm, item.action)) return purchaseFixConfirm[item.action](grant, ctx, item);
+        if (Object.hasOwn(productConfirm, item.action)) return productConfirm[item.action](grant, ctx, item);
         fail('MWS_UNKNOWN_TOOL', 404);
       });
     }},
