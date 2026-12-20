@@ -28,8 +28,8 @@ export default function CashFinalResultPanel({api,storeId,date}){
   },[storeId,day]);
   const lines=result?.lines||[];
   const tone=result?.status==="AGREES"?"agreement":result?.status?"needs-review":"";
-  return <section className={`cash-daily-summary ${tone}`} aria-label="Τελικό αποτέλεσμα ταμείων">
-    <header style={{display:"flex",justifyContent:"space-between",alignItems:"center",gap:8,flexWrap:"wrap"}}>
+  return <section className={`cash-daily-summary ${tone}`} style={{display:"block"}} aria-label="Τελικό αποτέλεσμα ταμείων">
+    <header style={{display:"flex",justifyContent:"space-between",alignItems:"center",gap:8,flexWrap:"wrap",marginBottom:8}}>
       <h4 style={{margin:0}}>Τελικό αποτέλεσμα · {day?label(day):"—"}{result?.provisional?" · προσωρινό":""}</h4>
       <span style={{display:"flex",gap:6}}>
         <button type="button" onClick={()=>setDay(previousDay(day))} disabled={loading}>Προηγούμενη ημέρα</button>
