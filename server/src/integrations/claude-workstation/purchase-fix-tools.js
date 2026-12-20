@@ -256,6 +256,36 @@ export const purchaseFixTools = [
           : 'Ανοίγει ως πρόχειρο (χωρίς απόθεμα) μέχρι τη νέα οριστικοποίηση.'} : {}), ...c};
     }},
 
+  {name: 'mws_prepare_finalize_purchase_drafts', title: 'Προετοιμασία μαζικής οριστικοποίησης προχείρων', readOnly: true,
+    description: 'Ετοιμάζει (ΔΕΝ εκτελεί) οριστικοποίηση έως 50 ΠΡΟΧΕΙΡΩΝ τιμολογίων αγοράς χωρίς καμία αλλαγή γραμμής. Εξαιρούνται όσα δεν είναι πρόχειρα, δεν έχουν προμηθευτή ή γραμμές, ή έχουν γραμμή χωρίς είδος. Η οριστικοποίηση καταχωρεί απόθεμα όπως στο BackOffice (ή αφήνει το τιμολόγιο σε αναμονή τιμολόγησης). Δείξε την προεπισκόπηση και κάλεσε mws_confirm μόνο μετά από ρητό ναι.',
+    inputSchema: {type: 'object', additionalProperties: false, required: ['storeId', 'orderIds'], properties: {
+      storeId: {type: 'string'}, orderIds: {type: 'array', minItems: 1, maxItems: MAX_ORDERS, items: {type: 'string'}}}},
+    async run(grant, args, ctx) {
+      only(args, ['storeId', 'orderIds']);
+      const storeId = id(args.storeId);
+      if (!Array.isArray(args.orderIds) || !args.orderIds.length || args.orderIds.length > MAX_ORDERS) fail('MWS_INVALID_ARGUMENTS', 422);
+      const ids = args.orderIds.map(id);
+      if (new Set(ids).size !== ids.length) fail('MWS_INVALID_ARGUMENTS', 422);
+      const rows = await mapLimit(ids, 4, async orderId => {
+        const r = await readDetail(grant, ctx, storeId, orderId);
+        return r.ok ? summarizeOrder(r.data) : {orderId, error: native(r).reason};
+      });
+      const ready = [], skipped = [];
+      for (const s of rows) {
+        const brief = {orderId: s.orderId, invoiceNumber: s.invoiceNumber ?? null, supplier: s.supplierName ?? null, gross: s.totals?.gross ?? null};
+        if (s.error) skipped.push({...brief, reason: s.error});
+        else if (s.status !== 'NEW') skipped.push({...brief, reason: `Κατάσταση ${s.status}: οριστικοποιούνται μόνο πρόχειρα.`});
+        else if (s.warnings.length) skipped.push({...brief, reason: s.warnings.join(' ')});
+        else ready.push({...brief, lines: s.lineCount, reopenVersion: s.reopenVersion});
+      }
+      if (!ready.length) return {ok: false, reason: 'Κανένα πρόχειρο δεν είναι έτοιμο για οριστικοποίηση.', skipped};
+      const c = ctx.confirmations.create(grant, {action: 'PURCHASE_FINALIZE_BULK', storeId,
+        payload: {orders: ready.map(r => ({orderId: r.orderId, reopenVersion: r.reopenVersion}))}});
+      return {ok: true, action: 'Οριστικοποίηση προχείρων τιμολογίων αγοράς (χωρίς αλλαγή γραμμών)', storeId, count: ready.length,
+        gross: n2(ready.reduce((sum, r) => sum + (r.gross || 0), 0)), ready, skipped,
+        note: 'Ο server ελέγχει ξανά κάθε τιμολόγιο (διπλοεγγραφή, σύνολα, αντιστοιχίσεις). Όποιο απορριφθεί αναφέρεται χωριστά· τα υπόλοιπα προχωρούν.', ...c};
+    }},
+
   {name: 'mws_invoice_originals', title: 'Πρωτότυπα τιμολογίου (φωτογραφίες/PDF)', readOnly: true,
     description: 'Επιστρέφει τις φωτογραφίες ή το PDF του πρωτότυπου τιμολογίου ενός ΠΡΟΧΕΙΡΟΥ αγοράς από POS, για να διαβάσεις τις τυπωμένες γραμμές. Για οριστικό, άνοιξέ το πρώτα με mws_prepare_purchase_invoice_correction και openForReview=true.',
     inputSchema: {type: 'object', additionalProperties: false, required: ['storeId', 'orderId'], properties: {storeId: {type: 'string'}, orderId: {type: 'string'}}},
@@ -292,6 +322,18 @@ export const purchaseFixTools = [
 // Εκτέλεση από το mws_confirm. Κάθε βήμα ελέγχεται από το native route·
 // στην πρώτη αποτυχία σταματά και λέει ακριβώς σε ποια κατάσταση έμεινε.
 export const purchaseFixConfirm = {
+  async PURCHASE_FINALIZE_BULK(grant, ctx, item) {
+    const results = [];
+    for (const o of item.payload.orders) {
+      const body = {status: 'FINAL', ...(o.reopenVersion > 0 ? {expectedReopenVersion: o.reopenVersion} : {})};
+      const r = await call(grant, ctx, item.storeId, {method: 'PATCH', path: base(o.orderId), body});
+      results.push(r.ok ? {orderId: o.orderId, ok: true, status: r.data?.status || 'FINAL', ...(r.data?.awaitingInvoice !== undefined ? {awaitingInvoice: Boolean(r.data.awaitingInvoice)} : {})}
+        : {orderId: o.orderId, ok: false, reason: native(r).reason, ...(r.message ? {nativeMessage: r.message} : {})});
+    }
+    return {ok: results.some(r => r.ok), done: 'PURCHASE_FINALIZE_BULK', finalized: results.filter(r => r.ok).length,
+      failed: results.filter(r => !r.ok).length, results};
+  },
+
 
   async INVOICE_ASSISTANT_RUN(grant, ctx, item) {
     const r = await call(grant, ctx, item.storeId, {method: 'POST',

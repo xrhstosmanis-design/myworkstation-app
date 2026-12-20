@@ -204,3 +204,23 @@ test('finalizeOnly: a checked draft is finalized with no line writes; refused fo
   const mixed = await callClaudeTool(grant(), 'mws_prepare_purchase_invoice_correction', {storeId: 'st1', orderId: 'n', reason: 'Ελέγχθηκε', finalizeOnly: true, deleteLineIds: ['9']}, ctx);
   assert.equal(mixed.ok, false);
 });
+
+test('bulk finalize: prepare writes nothing, skips non-drafts and warnings; confirm finalizes once each, refusals per invoice', async () => {
+  const calls = [];
+  const d = (id, extra = {}) => ({order: {id, status: 'NEW', reopenVersion: 0, supplierId: 's1', invoiceNumber: 'Τ ' + id, ...extra.order}, lines: extra.lines || [line(id)], totals: {gross: 2.26}});
+  const data = {n1: d('n1'), n2: d('n2', {order: {reopenVersion: 2}}), n3: d('n3', {order: {supplierId: null}}), n4: d('n4', {lines: [line('x', {productId: null})]}), f: orders.a};
+  const native = async (g, r) => {calls.push(r);
+    const oid = r.path.split('/')[3];
+    if (r.method === 'GET') return data[oid] ? {ok: true, status: 200, data: data[oid]} : {ok: false, status: 404};
+    return oid === 'n2' ? {ok: false, status: 409, message: 'Διπλό τιμολόγιο.'} : {ok: true, status: 200, data: {status: 'FINAL', awaitingInvoice: true}};};
+  const ctx = {native, confirmations: createConfirmations()};
+  const p = await callClaudeTool(grant(), 'mws_prepare_finalize_purchase_drafts', {storeId: 'st1', orderIds: ['n1', 'n2', 'n3', 'n4', 'f']}, ctx);
+  assert.equal(calls.filter(c => c.method !== 'GET').length, 0);
+  assert.deepEqual(p.ready.map(r => r.orderId), ['n1', 'n2']);
+  assert.deepEqual(p.skipped.map(r => r.orderId).sort(), ['a', 'n3', 'n4']);
+  const done = await callClaudeTool(grant(), 'mws_confirm', {confirmationId: p.confirmationId}, ctx);
+  assert.equal(done.finalized, 1); assert.equal(done.failed, 1); assert.equal(done.results[1].nativeMessage, 'Διπλό τιμολόγιο.');
+  assert.deepEqual(calls.filter(c => c.method !== 'GET').map(c => c.body), [{status: 'FINAL'}, {status: 'FINAL', expectedReopenVersion: 2}]);
+  await callClaudeTool(grant(), 'mws_confirm', {confirmationId: p.confirmationId}, ctx);
+  assert.equal(calls.filter(c => c.method !== 'GET').length, 2);
+});
