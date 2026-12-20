@@ -88,7 +88,9 @@ function readLineFields(line, {requireCore = false} = {}) {
 export function correctionPath(order, {lines, supplier}) {
   if (order.status === 'NEW') return 'DRAFT';
   if (order.status === 'FINAL' && order.awaitingInvoice) return lines || supplier ? 'RETURN_TO_DRAFT' : 'NONE';
-  if (order.status === 'FINAL') return lines ? 'REOPEN' : supplier ? 'SUPPLIER_ONLY' : 'NONE';
+  // INVOICED: ο native έλεγχος επαναφοράς/προμηθευτή δέχεται και τιμολογημένα· μετά τη νέα
+  // οριστικοποίηση η κατάσταση «Τιμολογημένο» επανέρχεται (restoreInvoiced).
+  if (order.status === 'FINAL' || order.status === 'INVOICED') return lines ? 'REOPEN' : supplier ? 'SUPPLIER_ONLY' : 'NONE';
   return 'LOCKED';
 }
 
@@ -169,7 +171,7 @@ export const purchaseFixTools = [
     }},
 
   {name: 'mws_prepare_purchase_invoice_correction', title: 'Προετοιμασία διόρθωσης τιμολογίου αγοράς', readOnly: true,
-    description: 'Ετοιμάζει (ΔΕΝ εκτελεί) διόρθωση ενός τιμολογίου αγοράς: προμηθευτής, αλλαγή/διαγραφή/προσθήκη γραμμών. Διάβασε πρώτα mws_purchase_invoice_detail για lineId. Για οριστικό με καταχωρισμένο απόθεμα γίνεται ελεγχόμενη επαναφορά και νέα οριστικοποίηση· αν θα μείνει αρνητικό απόθεμα χρειάζεται acceptNegativeStock=true με ρητή αποδοχή του χρήστη. Αν refinalize=false, μένει πρόχειρο. Δείξε την προεπισκόπηση και κάλεσε mws_confirm μόνο μετά από ρητό ναι.',
+    description: 'Ετοιμάζει (ΔΕΝ εκτελεί) διόρθωση ενός τιμολογίου αγοράς: προμηθευτής, αλλαγή/διαγραφή/προσθήκη γραμμών. Διάβασε πρώτα mws_purchase_invoice_detail για lineId. Για οριστικό ή τιμολογημένο με καταχωρισμένο απόθεμα γίνεται ελεγχόμενη επαναφορά και νέα οριστικοποίηση (το τιμολογημένο ξανασημειώνεται «Τιμολογημένο»)· αν θα μείνει αρνητικό απόθεμα χρειάζεται acceptNegativeStock=true με ρητή αποδοχή του χρήστη. Αν refinalize=false, μένει πρόχειρο. Δείξε την προεπισκόπηση και κάλεσε mws_confirm μόνο μετά από ρητό ναι.',
     inputSchema: {type: 'object', additionalProperties: false, required: ['storeId', 'orderId', 'reason'], properties: {
       storeId: {type: 'string'}, orderId: {type: 'string'}, reason: {type: 'string', minLength: 5, maxLength: 500},
       supplierId: {type: 'string', description: 'Σωστός προμηθευτής (mws_find_supplier)'},
@@ -211,8 +213,10 @@ export const purchaseFixTools = [
       if (path === 'DRAFT' && supplierChange && before.reopenVersion > 0) return {ok: false,
         reason: 'Σε τιμολόγιο που έχει επαναφερθεί, ο προμηθευτής κλειδώνει. Οριστικοποίησε πρώτα και διόρθωσε μετά τον προμηθευτή, ή διόρθωσέ τον στο BackOffice.'};
 
+      if (before.status === 'INVOICED' && path === 'REOPEN' && !refinalize) return {ok: false,
+        reason: 'Τιμολογημένο τιμολόγιο διορθώνεται μόνο με νέα οριστικοποίηση (refinalize=true), ώστε να επανέλθει τιμολογημένο.'};
       const plan = {path, orderId, reopenVersion: before.reopenVersion, supplierId: supplierChange ? supplierId : null, updates, deletes, adds,
-        refinalize: path === 'SUPPLIER_ONLY' ? false : refinalize, reason};
+        refinalize: path === 'SUPPLIER_ONLY' ? false : refinalize, reason, restoreInvoiced: before.status === 'INVOICED' && path === 'REOPEN'};
       const preview = {};
       if (supplierChange && path !== 'DRAFT' && path !== 'RETURN_TO_DRAFT') {
         const p = await call(grant, ctx, storeId, {method: 'GET', path: `${base(orderId)}/supplier-correction-preview`, query: {storeId, supplierId}});
@@ -236,7 +240,7 @@ export const purchaseFixTools = [
       const c = ctx.confirmations.create(grant, {action: 'PURCHASE_CORRECTION', storeId, payload: plan});
       const byId = new Map(before.lines.map(l => [l.lineId, l]));
       return {ok: true, action: 'Διόρθωση τιμολογίου αγοράς', storeId, orderId, invoiceNumber: before.invoiceNumber, status: before.status,
-        how: PATH_LABEL[path], reason,
+        how: PATH_LABEL[path] + (plan.restoreInvoiced ? ' Στο τέλος επανέρχεται «Τιμολογημένο».' : ''), reason,
         changes: {supplier: supplierChange ? preview.supplier || {from: before.supplierName, toSupplierId: supplierId} : null,
           updateLines: updates.map(u => ({lineId: u.lineId, line: byId.get(u.lineId)?.description, before: Object.fromEntries(Object.keys(u.fields).map(k => [k, byId.get(u.lineId)?.[k] ?? null])), after: u.fields})),
           deleteLines: deletes.map(d => ({lineId: d, line: byId.get(d)?.description, gross: byId.get(d)?.gross})), addLines: adds},
@@ -369,6 +373,12 @@ export const purchaseFixConfirm = {
     const fin = await step('Οριστικοποίηση', {method: 'PATCH', path: base(p.orderId),
       body: {status: 'FINAL', ...(reopenVersion > 0 ? {expectedReopenVersion: reopenVersion} : {})}});
     if (!fin.ok) return stop('Όλες οι αλλαγές έγιναν, αλλά η οριστικοποίηση απορρίφθηκε· το τιμολόγιο είναι πρόχειρο.');
+    if (p.restoreInvoiced) {
+      const fv = Number(fin.data?.reopenVersion) || reopenVersion;
+      const inv = await step('Επαναφορά σε «Τιμολογημένο»', {method: 'PATCH', path: base(p.orderId),
+        body: {status: 'INVOICED', ...(fv > 0 ? {expectedReopenVersion: fv} : {})}});
+      if (!inv.ok) return stop('Διορθώθηκε και οριστικοποιήθηκε, αλλά δεν σημειώθηκε ξανά «Τιμολογημένο».');
+    }
     const after = await readDetail(grant, ctx, storeId, p.orderId);
     const s = after.ok ? summarizeOrder(after.data) : null;
     return {ok: true, done: 'PURCHASE_CORRECTION', orderId: p.orderId, steps,

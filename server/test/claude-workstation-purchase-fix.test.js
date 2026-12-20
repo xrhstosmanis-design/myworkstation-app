@@ -75,7 +75,9 @@ test('correction path depends on status', () => {
   assert.equal(correctionPath({status: 'FINAL', awaitingInvoice: true}, {lines: true}), 'RETURN_TO_DRAFT');
   assert.equal(correctionPath({status: 'FINAL'}, {lines: true, supplier: true}), 'REOPEN');
   assert.equal(correctionPath({status: 'FINAL'}, {supplier: true}), 'SUPPLIER_ONLY');
-  assert.equal(correctionPath({status: 'INVOICED'}, {lines: true}), 'LOCKED');
+  assert.equal(correctionPath({status: 'INVOICED'}, {lines: true}), 'REOPEN');
+  assert.equal(correctionPath({status: 'INVOICED'}, {supplier: true}), 'SUPPLIER_ONLY');
+  assert.equal(correctionPath({status: 'ARCHIVED'}, {lines: true}), 'LOCKED');
 });
 
 test('posted invoice: supplier correction, controlled reopen, line fixes and refinalize in order', async () => {
@@ -123,13 +125,25 @@ test('supplier-only correction on posted invoice touches no lines or stock', asy
   assert.deepEqual(writes(calls).map(c => c.path), ['/api/purchase-orders/c/supplier-correction']);
 });
 
-test('unknown line ids and invoiced orders are refused before any write', async () => {
+test('unknown line ids, and invoiced orders without refinalize, are refused before any write', async () => {
   const {calls, ctx} = stub();
   const bad = await callClaudeTool(grant(), 'mws_prepare_purchase_invoice_correction', {storeId: 'st1', orderId: 'a', reason: 'δοκιμή', deleteLineIds: ['999']}, ctx);
   assert.equal(bad.ok, false);
-  const locked = await callClaudeTool(grant(), 'mws_prepare_purchase_invoice_correction', {storeId: 'st1', orderId: 'd', reason: 'δοκιμή', deleteLineIds: ['4']}, ctx);
-  assert.equal(locked.ok, false);
+  const noRefinalize = await callClaudeTool(grant(), 'mws_prepare_purchase_invoice_correction', {storeId: 'st1', orderId: 'd', reason: 'δοκιμή', updateLines: [{lineId: '4', quantity: 12}], refinalize: false}, ctx);
+  assert.equal(noRefinalize.ok, false);
   assert.equal(writes(calls).length, 0);
+});
+
+// Owner request 20/12/2026: invoiced (τιμολογημένα) purchases must be correctable through Claude too.
+test('invoiced invoice: controlled reopen, line fix, refinalize, then back to INVOICED', async () => {
+  const {calls, ctx} = stub();
+  const p = await callClaudeTool(grant(), 'mws_prepare_purchase_invoice_correction', {storeId: 'st1', orderId: 'd', reason: 'Λάθος ποσότητα', updateLines: [{lineId: '4', quantity: 12}]}, ctx);
+  assert.equal(p.ok, true); assert.match(p.how, /Τιμολογημένο/); assert.equal(writes(calls).length, 0);
+  const done = await callClaudeTool(grant(), 'mws_confirm', {confirmationId: p.confirmationId}, ctx);
+  assert.equal(done.ok, true);
+  assert.deepEqual(writes(calls).map(c => `${c.method} ${c.path} ${c.body?.status || ''}`.trim()), [
+    'POST /api/purchase-orders/d/reopen', 'PATCH /api/purchase-orders/d/lines/4', 'PATCH /api/purchase-orders/d FINAL', 'PATCH /api/purchase-orders/d INVOICED']);
+  assert.equal(writes(calls)[3].body.expectedReopenVersion, 1);
 });
 
 test('open for review: awaiting-invoice returns to draft only, no line writes, no refinalize', async () => {
