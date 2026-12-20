@@ -14,6 +14,9 @@ test("Super Admin per-store paid modules dialog uses the existing store-module A
   const app=read("../../client/src/components/platform/PlatformAdminApp.jsx");
   assert.match(app,/setPaidModulesTarget\(\{company:storeCompany,store\}\)/);
   assert.match(app,/<StorePaidModulesManager key=/);
+  // Τα πλωτά κουμπιά Video Events/Διασυνδέσεις δεν πρέπει να καλύπτουν το παράθυρο (LIVE εύρημα 20/12).
+  assert.match(app,/!paidModulesTarget&&!videoConnectionManager&&/);
+  assert.match(app,/!paidModulesTarget&&!fiscalIntegrations&&/);
   const route=read("../src/routes/platform-store-modules.js");
   assert.match(route,/isSuperAdmin\(req\.user\)\?next\(\):res\.status\(403\)/,"API remains Super Admin only");
 });
