@@ -9,6 +9,10 @@
 
 
 
+
+## 20/12/2026 — PACK-REPAIR-01 · Πάνελ διόρθωσης συσκευασίας στα Εργαλεία Platform Admin · AWAITING CI
+
+Κουμπί/πάνελ για τα routes του #4840: προεπισκόπηση και εφαρμογή με hash. Checkpoint: [`CHANGES/2026-12-20-purchase-pack-repair-panel.md`](CHANGES/2026-12-20-purchase-pack-repair-panel.md).
 ## 20/12/2026 — PACK-REPAIR-01 · Κεντρική διόρθωση συσκευασίας εγκεκριμένων αγορών · ASSIGNED Claude · AWAITING CI
 
 Κούτες γραμμένες ως 1 τεμάχιο σε 190 εγκεκριμένες γραμμές (5 καταστήματα): λάθος απόθεμα και κόστος. Νέα διόρθωση Super Admin με προεπισκόπηση, μία φορά ανά γραμμή, που γράφει και την κεντρική γνώση προμηθευτή. Checkpoint: [`CHANGES/2026-12-20-purchase-pack-repair.md`](CHANGES/2026-12-20-purchase-pack-repair.md).
