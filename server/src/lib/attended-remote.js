@@ -6,11 +6,15 @@ export function attendedRemoteGate(env){
  const terminals=new Set(String(env.REMOTE_SUPPORT_TERMINALS||'').split(',').map(x=>x.trim()).filter(x=>/^[A-Za-z0-9_-]{1,100}$/.test(x)));
  return id=>env.REMOTE_SUPPORT_ENABLED==='true'&&typeof id==='string'&&/^[A-Za-z0-9_-]{1,100}$/.test(id)&&(env.REMOTE_SUPPORT_ALL_ENROLLED==='true'||terminals.has(id));
 }
+export const ATTENDED_DEVICE_IDLE_MS=45_000,ATTENDED_CONTROLLER_IDLE_MS=60_000;
 export function createAttendedRemote({now=Date.now,onStop=()=>{}}={}){
  const invitations=new Map(),grants=new Map(),listeners=new Map(),commandListeners=new Map(),files=createRemoteTransfers({now});
- const stopReasons=new Set(['STOP','AUDIT_FAILED','DEVICE_STOP','OPERATOR_STOP','CONTROLLER_STOP','AUTHORITY_REVOKED','STREAM_CLOSED','STREAM_ERROR','STREAM_BACKPRESSURE','DEVICE_IDLE','CONTROLLER_IDLE','SESSION_EXPIRED','COMMAND_POLL_TIMEOUT','COMMAND_TRANSPORT_ERROR','COMMAND_RESPONSE_ERROR','COMMAND_CHANNEL_ERROR']);
+ const stopReasons=new Set(['STOP','AUDIT_FAILED','DEVICE_STOP','OPERATOR_STOP','CONTROLLER_STOP','AUTHORITY_REVOKED','STREAM_CLOSED','STREAM_ERROR','STREAM_BACKPRESSURE','DEVICE_IDLE','CONTROLLER_IDLE','SESSION_EXPIRED','COMMAND_POLL_TIMEOUT','COMMAND_TRANSPORT_ERROR','COMMAND_RESPONSE_ERROR','COMMAND_CHANNEL_ERROR','DEVICE_NETWORK_LOST']);
  const close=(id,reason='STOP')=>{const j=invitations.get(id);invitations.delete(id);for(const[g,v]of grants)if(v.id===id)grants.delete(g);files.stop(id);listeners.delete(id);const wake=commandListeners.get(id);commandListeners.delete(id);wake?.();if(j)onStop(j,stopReasons.has(reason)?reason:'STOP');};
- const sessions=createRemoteSessionStore({now,ttl:null,maxSessions:30,onExpire:(s,reason)=>close(s.id,reason)});
+ // Attended sessions tolerate short network gaps: the Agent retries for up to ~40s and a
+ // controller (e.g. a phone switching apps) may reattach its stream within 60s. Input is
+ // still only accepted from the exact creator with a fresh frame, and STOP stays immediate.
+ const sessions=createRemoteSessionStore({now,ttl:null,idle:ATTENDED_DEVICE_IDLE_MS,controllerIdle:ATTENDED_CONTROLLER_IDLE_MS,maxSessions:30,onExpire:(s,reason)=>close(s.id,reason)});
  const publicJob=j=>({id:j.id,companyId:j.companyId,storeId:j.storeId,terminalId:j.terminalId,storeName:j.storeName,terminalName:j.terminalName,requester:j.requester,state:j.state});
  const same=(j,s)=>j&&j.companyId===s.companyId&&j.storeId===s.storeId&&j.terminalId===s.terminalId;
  const pending=(scope)=>[...invitations.values()].find(j=>same(j,scope)&&j.state==='PENDING');
