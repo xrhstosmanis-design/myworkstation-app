@@ -150,7 +150,7 @@ async function rawPlatformRequest(path,options={}){
   const text=await response.text();
   let data={};
   if(text){try{data=JSON.parse(text)}catch{data={error:"Ο server επέστρεψε μη αναμενόμενη απάντηση."}}}
-  if(!response.ok)throw new Error(data.error||`Σφάλμα ${response.status}`);
+  if(!response.ok)throw Object.assign(new Error(data.error||`Σφάλμα ${response.status}`),{status:response.status});
   return data;
 }
 

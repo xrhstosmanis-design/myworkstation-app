@@ -59,18 +59,18 @@ Console.WriteLine("Remote Agent actual loopback HTTP tests PASS; desktop/Windows
 }
 {
  using var cancel=new CancellationTokenSource();int failures=0,inputs=0;string? reason=null;
- await using var channel=new RemoteCommandChannel(_=>Task.FromException<System.Text.Json.JsonElement>(new HttpRequestException("uncertain transport")),_=>inputs++,()=>true,()=>{failures++;cancel.Cancel();},cancel.Token,cause=>reason=cause);
- await channel.Completion;Check(failures==1&&inputs==0&&cancel.IsCancellationRequested,"uncertain command transport stops session without retry");
+ await using var channel=new RemoteCommandChannel(_=>Task.FromException<System.Text.Json.JsonElement>(new HttpRequestException("uncertain transport")),_=>inputs++,()=>true,()=>{failures++;cancel.Cancel();},cancel.Token,cause=>reason=cause,TimeSpan.Zero);
+ await channel.Completion;Check(failures==1&&inputs==0&&cancel.IsCancellationRequested,"uncertain command transport stops session once the reconnect window is exhausted");
  Check(reason=="COMMAND_TRANSPORT_ERROR","native transport failure emits safe categorical stop reason");
 }
 {
  using var cancel=new CancellationTokenSource();int failures=0;string? reason=null;
- await using var channel=new RemoteCommandChannel(_=>Task.FromException<System.Text.Json.JsonElement>(new TaskCanceledException("poll timed out")),_=>{},()=>true,()=>{failures++;cancel.Cancel();},cancel.Token,cause=>reason=cause);
+ await using var channel=new RemoteCommandChannel(_=>Task.FromException<System.Text.Json.JsonElement>(new TaskCanceledException("poll timed out")),_=>{},()=>true,()=>{failures++;cancel.Cancel();},cancel.Token,cause=>reason=cause,TimeSpan.Zero);
  await channel.Completion;Check(failures==1&&reason=="COMMAND_POLL_TIMEOUT","native poll timeout is distinguished from operator STOP");
 }
 {
  using var cancel=new CancellationTokenSource();int failures=0;string? reason=null;
- await using var channel=new RemoteCommandChannel(_=>Task.FromException<System.Text.Json.JsonElement>(new System.Text.Json.JsonException("bad reply")),_=>{},()=>true,()=>{failures++;cancel.Cancel();},cancel.Token,cause=>reason=cause);
+ await using var channel=new RemoteCommandChannel(_=>Task.FromException<System.Text.Json.JsonElement>(new System.Text.Json.JsonException("bad reply")),_=>{},()=>true,()=>{failures++;cancel.Cancel();},cancel.Token,cause=>reason=cause,TimeSpan.Zero);
  await channel.Completion;Check(failures==1&&reason=="COMMAND_RESPONSE_ERROR","native bad response is distinguished from operator STOP");
 }
 {
@@ -90,5 +90,26 @@ Console.WriteLine("Remote Agent actual loopback HTTP tests PASS; desktop/Windows
  await delivered.Task.WaitAsync(TimeSpan.FromSeconds(2));
  Check(applied==1,"only fresh server-age input applied despite clock skew, missing or expired age fails closed");
  cancel.Cancel();await channel.Completion.WaitAsync(TimeSpan.FromSeconds(2));
+}
+{
+ // A transient network gap re-issues only the empty long poll; no input is replayed.
+ using var cancel=new CancellationTokenSource();int failures=0,polls=0,applied=0;var states=new List<bool>();
+ var delivered=new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);var block=new TaskCompletionSource<System.Text.Json.JsonElement>(TaskCreationOptions.RunContinuationsAsynchronously);
+ await using var channel=new RemoteCommandChannel(ct=>++polls switch{
+   1=>Task.FromException<System.Text.Json.JsonElement>(new HttpRequestException("wifi blip")),
+   2=>Task.FromException<System.Text.Json.JsonElement>(new TaskCanceledException("slow")),
+   3=>Task.FromResult(System.Text.Json.JsonSerializer.SerializeToElement(new{commands=new[]{new{type="key",key="Enter",at=1L,ageMs=0}}})),
+   _=>block.Task.WaitAsync(ct)},
+  _=>{applied++;delivered.TrySetResult(true);},()=>true,()=>failures++,cancel.Token,null,TimeSpan.FromSeconds(30),lost=>states.Add(lost));
+ await delivered.Task.WaitAsync(TimeSpan.FromSeconds(10));
+ Check(failures==0&&applied==1&&polls>=3,"transient poll failures reconnect without stopping the session");
+ Check(states.Count==2&&states[0]&&!states[1],"reconnecting state is reported once and cleared on success");
+ cancel.Cancel();await channel.Completion.WaitAsync(TimeSpan.FromSeconds(2));
+}
+{
+ // A server-ended session (410/403/404/401) is never retried, even inside the window.
+ using var cancel=new CancellationTokenSource();int failures=0,polls=0;
+ await using var channel=new RemoteCommandChannel(_=>{polls++;return Task.FromException<System.Text.Json.JsonElement>(new HttpRequestException("gone",null,System.Net.HttpStatusCode.Gone));},_=>{},()=>true,()=>{failures++;cancel.Cancel();},cancel.Token,null,TimeSpan.FromSeconds(30));
+ await channel.Completion.WaitAsync(TimeSpan.FromSeconds(2));Check(failures==1&&polls==1,"terminal server status stops immediately without retry");
 }
 Console.WriteLine("Remote command wake, stale input, cancellation and uncertain transport tests PASS; physical speed remains NOT TESTED.");
