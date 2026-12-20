@@ -656,7 +656,7 @@ async function attachReviewDraft(tx,row,companyId,storeId,inboxId,userId,enabled
       const existingLines=await tx.$queryRaw`SELECT 1 FROM "PurchaseOrderLine" WHERE "orderId"=${orders[0].id} LIMIT 1`;
       if(!existingLines.length){
         const filled=await prefillReviewDraft(tx,row,job,companyId,storeId,orders[0].id,orders[0].supplierId,diagnostics);
-        await tx.$executeRaw`UPDATE "MyDataInboundDocument" SET "rawPayload"="rawPayload"||jsonb_build_object('automaticPrefillChecked',true,'packagingPrefillChecked',true,'providerLinesPrefillV2',true,'providerLinesPrefillV3',true,'providerLinesPrefillV4',true) WHERE "companyId"=${companyId} AND "storeId"=${storeId} AND "inboxId"=${inboxId}`;
+        await tx.$executeRaw`UPDATE "MyDataInboundDocument" SET "rawPayload"="rawPayload"||jsonb_build_object('automaticPrefillChecked',true,'packagingPrefillChecked',true,'providerLinesPrefillV2',true,'providerLinesPrefillV3',true,'providerLinesPrefillV5',true) WHERE "companyId"=${companyId} AND "storeId"=${storeId} AND "inboxId"=${inboxId}`;
         if(!filled)await tx.$executeRaw`UPDATE "DocumentInbox" SET "note"=${"myDATA • MARK "+row.mark+" • Χρειάζεται έλεγχος γραμμών XML, συσκευασίας ή συνόλων."},"updatedAt"=NOW() WHERE "id"=${inboxId} AND "companyId"=${companyId} AND "storeId"=${storeId}`;
       }
     }
@@ -774,8 +774,9 @@ async function prefillReviewDraft(tx,row,job,companyId,storeId,orderId,supplierI
       netValue:line.netAmount,vatAmount:line.vatAmount,vatCategory:xmlLines[0].vatCategory}));
     diagnostics.prefillSource='PROVIDER_PDF';
   }
-  if(source.rawPayload.source==='AADE_MYDATA_PRODUCTION'&&String(source.invoiceType)==='2.1'&&xmlLines.length===1&&!xmlLines[0].description&&!xmlLines[0].itemCode
-    &&xmlLines[0].vatCategory===7&&source.rawPayload.xml.includes('://epsilondigital.epsilonnet.gr/')){
+  // The caller uses the same XML rule as the reader (one aggregate per VAT exemption).
+  if(source.rawPayload.source==='AADE_MYDATA_PRODUCTION'&&String(source.invoiceType)==='2.1'&&isAirtimeAggregateXml(xmlLines,source.totalNet)
+    &&source.rawPayload.xml.includes('://epsilondigital.epsilonnet.gr/')){
     const [original]=await tx.$queryRaw`SELECT a."checksum",a."contentData" FROM "DocumentAttachment" a JOIN "DocumentInbox" i
       ON i."attachmentId"=a."id" AND i."companyId"=a."companyId" AND i."storeId"=a."storeId"
       WHERE i."id"=${row.inboxId} AND i."companyId"=${companyId} AND i."storeId"=${storeId}
