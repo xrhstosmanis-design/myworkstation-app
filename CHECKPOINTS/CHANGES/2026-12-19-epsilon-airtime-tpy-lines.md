@@ -40,3 +40,6 @@ Read-only έλεγχος σε 12 ΤΠΥ από 01/11/2026: σε όλα το άθ
   και ο αριθμός πρέπει να υπάρχουν στο κείμενο του PDF. Νέο σημάδι `providerLinesPrefillV3`
   για μία ακόμα κεντρική επανάληψη.
 - `npm test -w server`: 0 fail.
+
+## 20/12/2026 — USER PASS
+Η ροή επιβεβαιώθηκε από τον χρήστη μετά το #4833. Τεκμήρια: `CHECKPOINTS/CHANGES/2026-12-20-epsilon-airtime-price-width.md`, ενότητα USER PASS.
