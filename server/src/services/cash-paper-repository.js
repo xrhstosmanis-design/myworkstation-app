@@ -75,6 +75,12 @@ export function createCashPaperRepository(db){
   async function eligibility(tx,scope,actor,messageId,checksum,model){
     const key=paperKey(scope,checksum),rows=await readRows(tx,scope,key);
     if(paperState(rows,key,scope,checksum).reason!=='READING_UNCERTAIN')return null;
+    // One retry, with the normal model, when the recorded cause was the
+    // platform AI account (no credit or rejected key): nothing was read or
+    // charged, so the photo has never really been read.
+    const completion=rows.find(r=>r.id===completionId(key));
+    if(completion?.afterJson?.failure==='PROVIDER_ACCOUNT'&&completion.afterJson.messageId===messageId&&
+      messageId.startsWith('pos-cash-paper:')&&['OWNER','SUPER_ADMIN'].includes(actor?.role))return {status:'READY',providerAccount:true};
     return reviewedRetry(tx,scope,actor,messageId,checksum,rows,model);
   }
   async function claim(scope,actor,messageId,checksum,reread=false,model=null){
@@ -101,7 +107,7 @@ export function createCashPaperRepository(db){
       if(!rows.some(r=>r.id===intentId(key))||prior.status==='REQUIRES_REVIEW')throw paperError('CASH_PAPER_REVIEW_REQUIRED');
       if(prior.status==='EXTRACTED_UNVERIFIED')return prior;
       const detail={version:1,generation:scope.generation,checksum,messageId,actorName:actor.fullName||'',status:result.status,
-        ...(result.status==='EXTRACTED_UNVERIFIED'?{raw:result.raw,readerRevision}:{reason:'READING_UNCERTAIN'})};
+        ...(result.status==='EXTRACTED_UNVERIFIED'?{raw:result.raw,readerRevision}:{reason:'READING_UNCERTAIN',...(result.failure==='PROVIDER_ACCOUNT'?{failure:'PROVIDER_ACCOUNT'}:{})})};
       if(JSON.stringify(detail).length>26000)throw paperError('CASH_PAPER_INVALID_RESULT',502);
       await tx.$queryRaw`INSERT INTO "WorkforceAuditLog" ("id","companyId","storeId","actorUserId","action","entityType","entityId","afterJson","createdAt") VALUES (${completionId(key)},${scope.companyId},${scope.storeId},${actor.id},'CASH_PAPER_COMPLETED',${CASH_PAPER_ENTITY},${key},${JSON.stringify(detail)}::jsonb,NOW()) ON CONFLICT ("id") DO NOTHING RETURNING "id"`;
       return paperState(await readRows(tx,scope,key),key,scope,checksum);
