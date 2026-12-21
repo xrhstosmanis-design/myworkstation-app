@@ -91,6 +91,8 @@ import purchaseOrderUnresolvedGuardRoutes from "./routes/purchase-order-unresolv
 import purchaseOrderPostingGuardRoutes from "./routes/purchase-order-posting-guard.js";
 import {invoiceShelfLabelsDetail} from "./routes/invoice-shelf-labels-detail.js";
 import {createInvoiceNotDuplicateHandlers} from "./routes/invoice-not-duplicate.js";
+import {createPurchaseArchiveHandlers} from "./routes/purchase-archive.js";
+import {createPurchaseValueCreditHandler} from "./routes/purchase-value-credit.js";
 import purchaseOrderRoutes,{ensurePurchaseOrderSchema,purchaseOrderInspectionAdmission,createPurchaseOrderInspectionHandler} from "./routes/purchase-orders.js";
 import purchaseOrderOcrResolutionRoutes from "./routes/purchase-order-ocr-resolution.js";
 import purchaseOrderTotalReconciliationGuardRoutes from "./routes/purchase-order-total-reconciliation-guard.js";
@@ -336,6 +338,10 @@ app.get("/api/purchase-orders/:orderId/detail",auth,purchaseOrderInspectionAdmis
 const invoiceNotDuplicate=createInvoiceNotDuplicateHandlers();
 app.get("/api/purchase-orders/:orderId/duplicate-check",auth,posPurchaseOrderAccess,requireCompanyModule("INVENTORY"),invoiceNotDuplicate.duplicateCheck);
 app.post("/api/purchase-orders/:orderId/not-duplicate",auth,posPurchaseOrderAccess,requireCompanyModule("INVENTORY"),invoiceNotDuplicate.notDuplicate);
+const purchaseArchive=createPurchaseArchiveHandlers();
+app.post("/api/purchase-orders/archive-batch",auth,posPurchaseOrderAccess,requireCompanyModule("INVENTORY"),purchaseArchive.archiveBatch);
+app.post("/api/purchase-orders/unarchive-batch",auth,posPurchaseOrderAccess,requireCompanyModule("INVENTORY"),purchaseArchive.unarchiveBatch);
+app.post("/api/purchase-orders/value-only-credit",auth,posPurchaseOrderAccess,requireCompanyModule("INVENTORY"),createPurchaseValueCreditHandler());
 app.use("/api/purchase-orders",auth,posPurchaseOrderAccess,requireCompanyModule("INVENTORY"),invoiceAliasGuard);
 
 app.use("/api/commerce/purchase-orders",auth,posPurchaseOrderAccess,requireCompanyModule("INVENTORY"),invoiceAliasGuard);

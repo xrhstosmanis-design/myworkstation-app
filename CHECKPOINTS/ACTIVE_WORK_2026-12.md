@@ -20,6 +20,12 @@
 ## 21/12/2026 — Email υπολοίπου AI πλατφόρμας · ΑΝΑΜΟΝΗ CI
 
 Email στον Super Admin όταν το εκτιμώμενο υπόλοιπο OpenAI πέσει κάτω από τα όρια ή μηδενιστεί. Η ένδειξη γίνεται «εξαντλημένο» όταν η OpenAI απαντά ότι δεν υπάρχει υπόλοιπο. Καταγράφεται και το 404 `model_not_found` για `gpt-5-mini`/`gpt-5`. [Checkpoint](CHANGES/2026-12-21-ai-credit-warnings.md).
+## 2026-12-21 — Claude: πιστωτικά «μόνο αξίας» (§3 Α)
+- Branch `feat/value-only-credit-20261221` (στοιβάζεται πάνω στο #4862). Checkpoint: `CHECKPOINTS/CHANGES/2026-12-21-claude-value-only-credit.md`. LAB: εκκρεμεί.
+
+## 21/12/2026 — Λίστα ιδιοκτήτη §1: μαζική αρχειοθέτηση με αιτιολογία και επαναφορά · AWAITING CI
+
+Νέα archive-batch και unarchive-batch (έως 50, με αιτιολογία στο audit, όχι μόνο myDATA) και εργαλείο Claude. [Checkpoint](CHANGES/2026-12-21-purchase-archive-batch.md)
 ## 21/12/2026 — REMOTE-RESILIENCE-01 / REMOTE-TOUCHPAD-01 · USER PASS (σύνδεση/σταθερότητα/διακοπή)
 
 ΕΡΓΑΣΤΗΡΙΟ ΔΟΚΙΜΩΝ · Ταμείο 1, 06:09–06:13, από κινητό, Agent 2.0.4, LIVE 2998ffa. Οι κινήσεις touchpad αναφέρθηκαν «οκ» χωρίς επιβεβαίωση ανά κίνηση. Το κενό δικτύου και η εναλλαγή εφαρμογής: NOT TESTED. Manual: [`docs/manual/remote-support/PASS.md`](../docs/manual/remote-support/PASS.md).
