@@ -40,3 +40,11 @@ test("without a SoftOne link the original failure is reported as before",async()
     : new Response("<html>no link</html>",{headers:{"content-type":"text/html"}});
   await assert.rejects(fetchOriginalPdf(row,transport,reader),error=>error.originalStage==="http");
 });
+
+test("the pending-originals query gives XML drafts one bounded Impact recheck",async()=>{
+  const {readFile}=await import("node:fs/promises");
+  const source=await readFile(new URL("../src/routes/commerce-mydata-inbox.js",import.meta.url),"utf8");
+  const head=source.slice(source.indexOf("const pending=await prisma.$queryRaw"),source.indexOf("ORDER BY",source.indexOf("const pending=await prisma.$queryRaw")));
+  for(const part of [`i."status"='RECEIVED' OR (`,`i."status"='IN_REVIEW'`,`'mydataDraftOrderId' IS NOT NULL`,
+    `COALESCE((m."rawPayload"->>'originalAttempts')::int,0)=3`,`einvoice[.](?:impact|s1ecos)[.]gr/p/`])assert.ok(head.includes(part),part);
+});
