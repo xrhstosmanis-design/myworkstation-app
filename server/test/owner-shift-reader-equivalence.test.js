@@ -58,7 +58,9 @@ test('owner shift extraction preserves independent original SQL, approved select
  const boundary='\nexport async function readOwnerShiftReport',prefix=route.slice(0,route.indexOf(boundary));
  // Freeze the authorized route prefix, including the narrow delegated gateways.
  // Compare the canonical reader SQL separately from the delegated HTTP detail.
- assert.equal(sha(prefix),'dcecbe54d8a9ba213ee1f1abd678684bbaaca6674d9d9e14f5699945f097cf52','approved owner auth, schema and normalization prefix');
+ // 21/12/2026: reviewed change — the StoreTransaction schema statements run through
+ // runSchemaBootstrap (column probe + lock_timeout) after the 20/12 POS outage; SQL unchanged.
+ assert.equal(sha(prefix),'96a7885f29a0f6295bb80a7f172224a7cc2a6f675b52a79b128eecc1ebf9e467','approved owner auth, schema and normalization prefix');
  const writerBoundary='\nrouter.post("/:sessionId/force-close",';
  const sqls=source=>Array.from(source.matchAll(/prisma\.\$(?:queryRaw|executeRaw)`[\s\S]*?`/g),m=>m[0]);
  const candidateDetailBoundary='\nrouter.get("/:sessionId/detail",';

@@ -7,7 +7,7 @@ import {readFile} from 'node:fs/promises';
 import express from 'express';
 import jwt from 'jsonwebtoken';
 import {z} from 'zod';
-import {PrismaClient} from '@prisma/client';
+import {PrismaClient,Prisma} from '@prisma/client';
 import {ensureBackofficeStaffSchema} from '../src/backoffice-staff-bootstrap.js';
 import {enforceBackofficeStaff,requireStaffGrant,requireStaffAction,requireStaffOrderAction} from '../src/services/backoffice-staff-access.js';
 import {createStaffAccount,updateStaffAccount,verifyStaffLogin} from '../src/services/backoffice-staff-accounts.js';
@@ -511,7 +511,8 @@ test('native personal BackOffice identities, hashed PIN, scoped HTTP count, revo
       const schema=source.slice(source.indexOf('const supplierSettlementSchema='),source.indexOf('function parseAttachment('));
       const bindings={router:{post:(_path,h)=>handler=h},route:h=>h,z,crypto,prisma:db,requireStaffAction,
         assertStoreAccess:(req,id)=>assert.equal(req.user.storeId,id),ownedStore:async id=>({id}),requestTerminal:async()=> 'POS2',parseAttachment:()=>null,supplierProofMismatch:()=>null,
-        paymentId:(company,store,key)=>'pay_'+crypto.createHash('sha256').update(`${company}:${store}:${key}`).digest('hex'),normalize:row=>({...row,amount:Number(row.amount)})};
+        paymentId:(company,store,key)=>'pay_'+crypto.createHash('sha256').update(`${company}:${store}:${key}`).digest('hex'),normalize:row=>({...row,amount:Number(row.amount)}),
+        unsettledMyDataInvoice:new Function('Prisma',source.slice(source.indexOf('const openInvoiceEligible='),source.indexOf('// The operator sees only the still allocatable balance'))+';return unsettledMyDataInvoice;')(Prisma)};
       new Function(...Object.keys(bindings),schema+source.slice(start,end))(...Object.values(bindings));
       const body={supplierId:'supplier-a',paymentMethod:'EMPLOYEE_REIMBURSEMENT',totalAmount:2,advanceAcknowledged:true,paidAt:'2026-10-31T08:00:00Z',idempotencyKey:'native-fixed-supplier',evidenceMode:'NO_DOCUMENT',noDocumentAcknowledged:true,allocations:[]};
       const invoke=async changes=>{const req={user:principal,staffGrant:{capability:'payments.supplier'},params:{storeId:'a1'},body:{...body,...changes},get:()=> 'POS2'},out={status:200},res={status(value){out.status=value;return this},json(value){out.body=value;return this}};try{await handler(req,res)}catch(error){out.status=error.status||500;out.body={error:error.message}}return out};

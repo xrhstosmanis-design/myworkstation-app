@@ -2,6 +2,7 @@ import {lifecycleDemoSeedDisabled,lifecycleDemoSeedExclusions} from "./services/
 import {applyDailyRegulatedOnlinePrice} from "../../shared/daily-regulated-pricing.mjs";
 import {prisma} from "./prisma.js";
 import {ensureOnlineMemberSchema} from "./online-members.js";
+import {replaceTriggerIfChanged} from "./hot-table-schema.js";
 
 const statements=[
 `CREATE TABLE IF NOT EXISTS "ModuleCommercialTerms" (
@@ -165,8 +166,7 @@ async function ensureOnlineActorProtection(){
       END;
       $$ LANGUAGE plpgsql
     `);
-    await prisma.$executeRawUnsafe(`DROP TRIGGER IF EXISTS mws_preserve_online_transaction_actor_trg ON "StoreTransaction"`);
-    await prisma.$executeRawUnsafe(`CREATE TRIGGER mws_preserve_online_transaction_actor_trg BEFORE UPDATE ON "StoreTransaction" FOR EACH ROW EXECUTE FUNCTION mws_preserve_online_transaction_actor()`);
+    await replaceTriggerIfChanged(prisma,`DROP TRIGGER IF EXISTS mws_preserve_online_transaction_actor_trg ON "StoreTransaction"`,`CREATE TRIGGER mws_preserve_online_transaction_actor_trg BEFORE UPDATE ON "StoreTransaction" FOR EACH ROW EXECUTE FUNCTION mws_preserve_online_transaction_actor()`);
   }catch(error){console.warn("Online ordering actor protection skipped:",error?.message||error)}
 }
 

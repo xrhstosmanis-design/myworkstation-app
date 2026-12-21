@@ -1,4 +1,5 @@
 import {prisma} from "./prisma.js";
+import {replaceTriggerIfChanged} from "./hot-table-schema.js";
 
 async function repairOnlineTransactionActors(){
   const tables=await prisma.$queryRawUnsafe(`
@@ -55,8 +56,7 @@ async function repairOnlineTransactionActors(){
     END;
     $$ LANGUAGE plpgsql
   `);
-  await prisma.$executeRawUnsafe(`DROP TRIGGER IF EXISTS mws_preserve_online_transaction_actor_trg ON "StoreTransaction"`);
-  await prisma.$executeRawUnsafe(`
+  await replaceTriggerIfChanged(prisma,`DROP TRIGGER IF EXISTS mws_preserve_online_transaction_actor_trg ON "StoreTransaction"`,`
     CREATE TRIGGER mws_preserve_online_transaction_actor_trg
     BEFORE UPDATE ON "StoreTransaction"
     FOR EACH ROW EXECUTE FUNCTION mws_preserve_online_transaction_actor()
