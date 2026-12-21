@@ -105,7 +105,7 @@ export default function BackofficeStaffAdmin({api,workforceEmployeeId,legacyMain
     <nav className="staff-actions" aria-label="Τύπος πρόσβασης χειριστή"><button type="button" aria-pressed={area==='BACKOFFICE'} onClick={()=>setArea('BACKOFFICE')}>Πρόσβαση BackOffice</button><button type="button" aria-pressed={area==='POS'} onClick={()=>setArea('POS')}>Χειριστές POS</button></nav></>}
     {area==='POS'&&<section aria-label="Δικαιώματα χειριστών POS"><label>Κατάστημα POS<select value={posStoreId} onChange={e=>setPosStoreId(e.target.value)}><option value="">Επίλεξε κατάστημα</option>{data?.stores.map(s=><option key={s.id} value={s.id}>{s.name}</option>)}</select></label>{posStoreId&&data?.stores.some(s=>s.id===posStoreId)&&<React.Suspense fallback={<p role="status">Φόρτωση χειριστών…</p>}><OperatorManagementPanel key={posStoreId} api={api} legacyMaintenance={legacyMaintenance} store={data.stores.find(s=>s.id===posStoreId)} onClose={()=>setPosStoreId('')}/></React.Suspense>}</section>}
     <div hidden={area!=='BACKOFFICE'}>
-    {!legacyMaintenance&&<ClaudeConnectInfo/>}
+    {!legacyMaintenance&&!workforcePath&&<ClaudeConnectInfo api={api} data={data} reload={load}/>}
     <p>Ο ρόλος περιγράφει τη θέση του χειριστή. Τα επιλεγμένα δικαιώματα ορίζουν την πρόσβασή του. Η αλλαγή ρόλου δεν αλλάζει αυτόματα τα δικαιώματα.</p>
     {error&&<p role="alert">{error}</p>}{message&&<p role="status">{message}</p>}
     {!workforcePath&&<div className="staff-actions"><button type="button" disabled={busy} onClick={()=>{setEdit(null);setCeilingAccount(null);load()}}>Ανανέωση λίστας</button>{!legacyMaintenance&&<button type="button" disabled={busy||!data} onClick={()=>open(null)}>Νέος χειριστής</button>}</div>}

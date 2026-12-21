@@ -15,3 +15,11 @@
 
 ## Έλεγχος
 `claude-workstation-module-gate.test.js` (τοπικά PASS). LAB: εκκρεμεί. CI PASS ≠ LAB PASS.
+
+## Συμπλήρωμα: «όλοι οι συνεργάτες αυτού του καταστήματος»
+- Native `PUT /api/backoffice-staff/admin/stores/:storeId/claude-access {enabled, userIds?}` (`backoffice-staff-claude-access.js`):
+  μόνο Ιδιοκτήτης/Super Admin (`authorizeStaffAdmin`)· αλλάζει ΜΟΝΟ το `claude.use` στις ενεργές εκχωρήσεις του καταστήματος,
+  κρατά τα όρια POS/ανάγνωσης, νέα αναθεώρηση λογαριασμού και `BackofficeStaffAudit` `CLAUDE_ACCESS_GRANTED/REVOKED` ανά συνεργάτη.
+  Δεν ανακαλεί συνδέσεις (τα δικαιώματα διαβάζονται ζωντανά σε κάθε κλήση).
+- UI: στο πλαίσιο οδηγιών, επιλογή καταστήματος + «Δώσε σε όλους» / «Αφαίρεσε από όλους» με επιβεβαίωση.
+- Test: `test/backoffice-staff-claude-access.test.js` (τρέχει μόνο στο CI: χρειάζεται express).
