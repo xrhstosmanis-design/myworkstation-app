@@ -22,7 +22,7 @@ import { ownerSupplierProofError, readBankDepositProofPdf, readSupplierProofPdf,
 import {recordCashTransfer} from "../lib/store-cash-transfer.js";
 import {recordShiftCashTransfer,isShiftCashTransfer,readShiftCashTransfers} from "../lib/shift-cash-transfer.js";
 import {canCorrectPayment,correctPaymentAmount,paymentCorrectionContext} from "../lib/payment-amount-correction.js";
-import {paymentMethodCorrectionContext,correctPaymentMethod} from "../lib/payment-method-correction.js";
+import {paymentMethodCorrectionContext,correctPaymentMethod,paymentMethodCorrectionCandidates} from "../lib/payment-method-correction.js";
 
 const router=Router();
 let tablesPromise;
@@ -542,6 +542,9 @@ router.get("/stores/:storeId/payments/:transactionId/correction-context",route(a
 }));
 router.post("/stores/:storeId/payments/:transactionId/correct-amount",route(async(req,res)=>{
   res.json(await correctPaymentAmount(prisma,await correctionScope(req),req.body||{}));
+}));
+router.get("/stores/:storeId/payments/method-correction-candidates",route(async(req,res)=>{
+  res.json(await paymentMethodCorrectionCandidates(prisma,await correctionScope(req),{days:req.query?.days}));
 }));
 router.get("/stores/:storeId/payments/:transactionId/method-correction-context",route(async(req,res)=>{
   res.json(await paymentMethodCorrectionContext(prisma,await correctionScope(req)));
