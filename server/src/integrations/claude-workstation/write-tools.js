@@ -1,7 +1,6 @@
 import {fail} from './errors.js';
 import {purchaseFixConfirm} from './purchase-fix-tools.js';
 import {productConfirm} from './product-tools.js';
-import {readShifts, athensDay} from './cash-tools.js';
 
 const ID = /^[A-Za-z0-9_-]{1,180}$/;
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
@@ -182,11 +181,11 @@ export const writeTools = [
       let shift = null;
       if (args.paymentMethod === 'CASH_SHIFT') {
         const wanted = args.terminalPos === undefined ? null : str(args.terminalPos, {max: 120, pattern: /^[A-Za-z0-9 _.-]{1,120}$/, required: true}).toUpperCase();
-        // Μια βάρδια μπορεί να μείνει ανοιχτή μέρες (LAB 20/12: ανοιχτή από 14/12)· ψάχνουμε 31 ημέρες πίσω.
-        const today = athensDay(new Date()), from = athensDay(Date.now() - 31 * 86_400_000);
-        const r = await readShifts(grant, ctx, {storeId, name: null}, {from, to: today});
+        // Οι ανοιχτές βάρδιες όλων των POS: native «reporting-overview» (openSessions από τις 20 πιο πρόσφατες).
+        // LAB 21/12: το daily-summary επιστρέφει μόνο ΚΛΕΙΣΤΕΣ βάρδιες, οπότε η ανοιχτή δεν βρισκόταν ποτέ.
+        const r = await storeCall(grant, ctx, storeId, {method: 'GET', path: `/api/cash/stores/${encodeURIComponent(storeId)}/reporting-overview`, maxBytes: 4 << 20});
         if (!r.ok) return {ok: false, reason: 'Δεν ήταν δυνατή η ανάγνωση των ανοιχτών βαρδιών.'};
-        const open = (r.data?.sessions || []).filter(x => x.status === 'OPEN' && x.terminalPos)
+        const open = (r.data?.openSessions || []).filter(x => x.status === 'OPEN' && x.terminalPos)
           .map(x => ({terminalPos: String(x.terminalPos).toUpperCase(), operator: x.openedByName ?? null, openedAt: x.openedAt ?? null, sessionId: x.id}));
         const pick = wanted ? open.filter(x => x.terminalPos === wanted) : open;
         if (!open.length) return {ok: false, reason: 'Δεν υπάρχει ανοιχτή βάρδια στο κατάστημα· η πληρωμή από ταμείο βάρδιας δεν είναι δυνατή.'};

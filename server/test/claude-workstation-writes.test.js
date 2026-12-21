@@ -152,7 +152,7 @@ test('supplier payment from shift cash: resolves the open shift POS, shows it, s
   const sessions = [{id: 'o1', status: 'OPEN', terminalPos: 'LAB-POS-01', openedByName: 'Χειριστής 1', openedAt: new Date(Date.now() - 3600e3).toISOString()},
     {id: 'c1', status: 'CLOSED', terminalPos: 'LAB-POS-02', openedByName: 'Χ2', openedAt: '2026-12-19T06:00:00Z', closedAt: '2026-12-19T14:00:00Z'}];
   const native = async (g, r) => {calls.push(r);
-    if (r.path.endsWith('/daily-summary')) return {ok: true, status: 200, data: {store: {name: 'LAB'}, sessions}};
+    if (r.path.endsWith('/reporting-overview')) return {ok: true, status: 200, data: {openSessions: sessions.filter(x => x.status === 'OPEN')}};
     if (r.path.endsWith('/supplier-settlements')) return {ok: true, status: 200, data: {status: 'CONFIRMED'}};
     return {ok: false, status: 404};};
   const ctx = {native, confirmations: createConfirmations()};
@@ -174,14 +174,13 @@ test('supplier payment from shift cash: resolves the open shift POS, shows it, s
 test('supplier payment from shift cash: finds a shift left open for days and warns', async () => {
   const calls = [];
   const native = async (g, r) => {calls.push(r);
-    if (r.path.endsWith('/daily-summary')) return {ok: true, status: 200, data: {sessions: [{id: 'o', status: 'OPEN', terminalPos: 'LAB-POS-01', openedByName: 'Χ1', openedAt: new Date(Date.now() - 6 * 86400e3).toISOString()}]}};
+    if (r.path.endsWith('/reporting-overview')) return {ok: true, status: 200, data: {openSessions: [{id: 'o', status: 'OPEN', terminalPos: 'LAB-POS-01', openedByName: 'Χ1', openedAt: new Date(Date.now() - 6 * 86400e3).toISOString()}]}};
     return {ok: false, status: 404};};
   const ctx = {native, confirmations: createConfirmations()};
   const p = await callClaudeTool(grant(), 'mws_prepare_supplier_payment', {storeId: 'st1', supplierId: 'sp1', paymentMethod: 'CASH_SHIFT', paidAt: '2026-12-20',
     noDocumentAcknowledged: true, allocations: [{purchaseDocumentId: 'd1', amount: 1.13}]}, ctx);
   assert.equal(p.ok, true); assert.match(p.shift.warning, /6 ημέρες/);
-  const q = calls.find(c => c.path.endsWith('/daily-summary')).query;
-  assert.ok((Date.parse(q.to) - Date.parse(q.from)) / 86400e3 >= 30);
+  assert.ok(calls.some(c => c.path.endsWith('/reporting-overview')));
 });
 
 // Owner list 21/12/2026 (bulk + mappings).

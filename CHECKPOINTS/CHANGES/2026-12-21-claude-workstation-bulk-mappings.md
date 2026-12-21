@@ -16,6 +16,10 @@ Owner: σελίδα Claude. Branch `feat/claude-workstation-bulk-and-mappings-20
   - Με `supplierId` + `supplierCode` (ή barcode) βρίσκει το είδος από τη μόνιμη αντιστοίχιση (native `supplier-item-mappings/resolve`), με τεμάχια ανά συσκευασία.
 - **6 · `mws_supplier_mappings`**: ανάγνωση των μόνιμων αντιστοιχίσεων κωδικός προμηθευτή → είδος (native `GET /api/commerce/supplier-item-mappings`).
 
+### Διόρθωση: πληρωμή από ταμείο βάρδιας (LAB 21/12 03:40, μετά το deploy του #4851)
+
+Το Claude απαντούσε ξανά «Δεν υπάρχει ανοιχτή βάρδια», ενώ η LAB-POS-01 είναι OPEN από 14/12. Αιτία: το native `daily-summary` επιστρέφει **μόνο κλειστές** βάρδιες (`status='CLOSED'`), άρα η ανοιχτή βάρδια δεν βρισκόταν ποτέ. Πλέον οι ανοιχτές βάρδιες όλων των POS διαβάζονται από το native `reporting-overview` (`openSessions`). Η προειδοποίηση για βάρδια ανοιχτή πάνω από 24 ώρες παραμένει.
+
 ### Tests
 
 `claude-workstation-writes.test.js`:
