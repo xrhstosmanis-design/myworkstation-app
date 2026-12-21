@@ -16,7 +16,7 @@ export async function findUnlinkedMyDataOriginal(db,identity,{paymentTransaction
   WHERE m."companyId"=${identity.companyId} AND m."storeId"=${identity.storeId} AND m."issuerVat"=${identity.supplierTaxId}
    AND (m."issueDate" AT TIME ZONE 'UTC')::date=${date.toISOString().slice(0,10)}::date
    AND COALESCE(NULLIF(LTRIM(m."documentNumber",'0'),''),'0')=${parts.number}
-   AND (${parts.series}='' OR REGEXP_REPLACE(UPPER(COALESCE(m."series",'')),'[^A-ZΑ-Ω0-9]','','g')=${parts.series}) LIMIT 2`;
+   AND (${parts.series}='' OR REGEXP_REPLACE(TRANSLATE(UPPER(COALESCE(m."series",'')),'ABEHIKMNOPTXYZ','ΑΒΕΗΙΚΜΝΟΡΤΧΥΖ'),'[^A-ZΑ-Ω0-9]','','g')=${parts.series}) LIMIT 2`;
  if(!rows.length)return null;
  if(rows.length!==1)throw fail('Πολλαπλά πρωτότυπα myDATA απαιτούν έλεγχο. Δεν έγινε νέα πληρωμή.');
  const row=rows[0],raw=row.rawPayload||{};
@@ -35,7 +35,7 @@ export async function findUnlinkedMyDataOriginal(db,identity,{paymentTransaction
   WHERE t."companyId"=${identity.companyId} AND REGEXP_REPLACE(COALESCE(s."taxId",''),'[^0-9]','','g')=${identity.supplierTaxId}
    AND t."type"='SUPPLIER_PAYMENT' AND t."reversedAt" IS NULL
    AND COALESCE(NULLIF(LTRIM(SUBSTRING(t."invoiceDocumentNumber" FROM '([0-9]+)[^0-9]*$'),'0'),''),'0')=${parts.number}
-   AND REGEXP_REPLACE(UPPER(REGEXP_REPLACE(COALESCE(t."invoiceDocumentNumber",''),'[0-9]+[^0-9]*$','')),'[^A-ZΑ-Ω0-9]','','g')=${invoiceNumberParts(header.documentNumber).series} LIMIT 2`;
+   AND REGEXP_REPLACE(TRANSLATE(UPPER(REGEXP_REPLACE(COALESCE(t."invoiceDocumentNumber",''),'[0-9]+[^0-9]*$','')),'ABEHIKMNOPTXYZ','ΑΒΕΗΙΚΜΝΟΡΤΧΥΖ'),'[^A-ZΑ-Ω0-9]','','g')=${invoiceNumberParts(header.documentNumber).series} LIMIT 2`;
  if(paid.length>1||paid.some(p=>p.id!==paymentTransactionId))throw fail('Υπάρχει ήδη πληρωμή με την ίδια σειρά και αριθμό. Απαιτείται έλεγχος χωρίς νέα χρέωση.');
  return {...row,canonicalDocumentNumber:header.documentNumber};
 }

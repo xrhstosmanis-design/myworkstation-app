@@ -17,7 +17,7 @@ export async function unpaidMyDataHeaderReview(db,identity){
    AND "issueDate" IS NOT NULL AND "totalGross">0
    AND (("issueDate" AT TIME ZONE 'UTC')::date=${submittedDay}::date
     OR (${parts.number}<>'' AND COALESCE(NULLIF(LTRIM("documentNumber",'0'),''),'0')=${parts.number}
-     AND (${parts.series}='' OR REGEXP_REPLACE(UPPER(COALESCE("series",'')),'[^A-ZΑ-Ω0-9]','','g')=${parts.series})))
+     AND (${parts.series}='' OR REGEXP_REPLACE(TRANSLATE(UPPER(COALESCE("series",'')),'ABEHIKMNOPTXYZ','ΑΒΕΗΙΚΜΝΟΡΤΧΥΖ'),'[^A-ZΑ-Ω0-9]','','g')=${parts.series})))
    AND ABS("totalGross"-${Number(identity.totalGross)})<=0.050001 LIMIT 2`;
  if(rows.length!==1)return null;
  const row=rows[0];
