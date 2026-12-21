@@ -1,9 +1,14 @@
+import {acknowledgedDuplicates} from "./invoice-not-duplicate.js";
 const tax=v=>String(v||"").replace(/\D/g,"");
 const cents=v=>Math.round(Number(v)*100);
 const normalized=v=>String(v||"").normalize("NFD").replace(/\p{M}/gu,"").toUpperCase().replace(/[^A-ZΑ-Ω0-9]/g,"");
 const rowKey=l=>[normalized(l.description),Number(l.quantity),cents(l.netAmount),cents(l.grossAmount)].join(":");
 const total=rows=>rows.reduce((sum,l)=>sum+Number(l.grossAmount||0),0);
-const failure=message=>Object.assign(new Error(message),{status:409,code:"INVOICE_LINE_IDENTITY_REVIEW"});
+const failure=(message,duplicate)=>Object.assign(new Error(message),{status:409,code:"INVOICE_LINE_IDENTITY_REVIEW",...(duplicate?{duplicate}:{})});
+// 21/12/2026 (αίτημα ιδιοκτήτη): το μήνυμα λέει ΠΟΙΟ παραστατικό myDATA θεωρείται διπλό.
+export const duplicateLabel=row=>{const number=[row.series,row.documentNumber].filter(v=>v!=null&&String(v).trim()).join(" ").trim()||"χωρίς αριθμό",
+ date=row.issueDate?new Date(row.issueDate).toISOString().slice(0,10).split("-").reverse().join("/"):null;
+ return `${number}${date?` της ${date}`:""}${row.totalGross==null?"":` (${Number(row.totalGross).toFixed(2).replace(".",",")} €)`}${row.mark?`, ΜΑΡΚ ${row.mark}`:""}`;};
 export function compareInvoiceRowsForReview(left,right){
  if(!Array.isArray(left)||!Array.isArray(right)||left.length<3||left.length!==right.length)return null;
  if(left.some(l=>!normalized(l.description)||!(Number(l.quantity)>0)||!Number.isFinite(Number(l.netAmount))||!Number.isFinite(Number(l.grossAmount)))||right.some(l=>!normalized(l.description)||!(Number(l.quantity)>0)||!Number.isFinite(Number(l.netAmount))||!Number.isFinite(Number(l.grossAmount))))return null;
@@ -56,5 +61,6 @@ export async function assertNoLineEvidenceDuplicate(db,{companyId,storeId,source
   AND ABS(EXTRACT(EPOCH FROM (m."fetchedAt"-${new Date(current.createdAt)}::timestamptz)))<=604800
  ORDER BY m."id" LIMIT 21`;
  if(incoming.length>20)throw failure("Πολλά πιθανά πρωτότυπα. Έλεγξε τη θυρίδα πριν από καταχώρηση.");
- for(const row of incoming){const candidates=await lineEvidenceCandidates(db,row);if(candidates.some(c=>c.orderId===current.id)||row.rawPayload?.mydataDraftOrderId===current.id&&candidates.length)throw failure("Πιθανό διπλό POS/myDATA: ίδιο ΑΦΜ και πολλές ίδιες γραμμές, αλλά διαφορετικά βασικά στοιχεία. Έλεγξε τα πρωτότυπα και κράτησε έναν πίνακα πριν από καταχώρηση. Δεν έγινε κίνηση αποθήκης.");}
+ const acknowledged=await acknowledgedDuplicates(db,{companyId,storeId,sourceDocumentId});
+ for(const row of incoming){if(acknowledged.has('MYDATA:'+row.id))continue;const candidates=await lineEvidenceCandidates(db,row);if(candidates.some(c=>c.orderId===current.id)||row.rawPayload?.mydataDraftOrderId===current.id&&candidates.length)throw failure(`Πιθανό διπλό POS/myDATA: ίδιο ΑΦΜ και πολλές ίδιες γραμμές, αλλά διαφορετικά βασικά στοιχεία. Θεωρείται διπλό με το myDATA ${duplicateLabel(row)}. Έλεγξε τα πρωτότυπα και κράτησε έναν πίνακα πριν από καταχώρηση. Δεν έγινε κίνηση αποθήκης.`,{mydataDocumentId:row.id,mark:row.mark??null,series:row.series??null,documentNumber:row.documentNumber??null,issueDate:row.issueDate??null,totalGross:row.totalGross==null?null:Number(row.totalGross),linkedOrderId:row.rawPayload?.mydataDraftOrderId??null,currentOrderId:current.id});}
 }

@@ -2,6 +2,7 @@ import {fail} from './errors.js';
 import {purchaseFixConfirm} from './purchase-fix-tools.js';
 import {productConfirm} from './product-tools.js';
 import {athensDay} from './cash-tools.js';
+import {duplicateConfirm} from './duplicate-tools.js';
 
 const ID = /^[A-Za-z0-9_-]{1,180}$/;
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
@@ -314,6 +315,7 @@ export const writeTools = [
         }
         if (Object.hasOwn(purchaseFixConfirm, item.action)) return purchaseFixConfirm[item.action](grant, ctx, item);
         if (Object.hasOwn(productConfirm, item.action)) return productConfirm[item.action](grant, ctx, item);
+        if (Object.hasOwn(duplicateConfirm, item.action)) return duplicateConfirm[item.action](grant, ctx, item);
         fail('MWS_UNKNOWN_TOOL', 404);
       });
     }},

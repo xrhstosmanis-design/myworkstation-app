@@ -10,6 +10,13 @@
 ## 21/12/2026 — CLAUDE-MWS-01 · Πληρωμή μέσω Claude με πραγματική ώρα · AWAITING CI
 
 Μια σημερινή πληρωμή παίρνει την ώρα εκτέλεσης, όχι πάντα 12:00. Η LAB πληρωμή από ταμείο βάρδιας (21/12 06:18) πέρασε. [Checkpoint](CHANGES/2026-12-21-claude-payment-actual-time.md)
+## 21/12/2026 — Λίστα ιδιοκτήτη §7β: «δεν είναι διπλό» με αιτιολογία (Ιδιοκτήτης/Super Admin) · AWAITING CI
+
+Ρητή επιβεβαίωση για ένα συγκεκριμένο ζεύγος παραστατικών. Καταγράφεται στο StoreOperatorAudit και οι έλεγχοι διπλοεγγραφής παραλείπουν μόνο αυτό το ζεύγος. Νέα GET duplicate-check και POST not-duplicate, και εργαλεία Claude. [Checkpoint](CHANGES/2026-12-21-invoice-confirm-not-duplicate.md)
+
+## 21/12/2026 — Λίστα ιδιοκτήτη §7α: το «πιθανό διπλό POS/myDATA» λέει ποιο παραστατικό · AWAITING CI
+
+Το μήνυμα αναφέρει σειρά/αριθμό, ημερομηνία, ποσό και ΜΑΡΚ του παραστατικού myDATA που θεωρείται διπλό. Ο έλεγχος δεν αλλάζει. [Checkpoint](CHANGES/2026-12-21-invoice-duplicate-message-details.md)
 ## 21/12/2026 — Email υπολοίπου AI πλατφόρμας · ΑΝΑΜΟΝΗ CI
 
 Email στον Super Admin όταν το εκτιμώμενο υπόλοιπο OpenAI πέσει κάτω από τα όρια ή μηδενιστεί. Η ένδειξη γίνεται «εξαντλημένο» όταν η OpenAI απαντά ότι δεν υπάρχει υπόλοιπο. Καταγράφεται και το 404 `model_not_found` για `gpt-5-mini`/`gpt-5`. [Checkpoint](CHANGES/2026-12-21-ai-credit-warnings.md).

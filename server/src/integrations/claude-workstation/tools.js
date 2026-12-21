@@ -7,6 +7,7 @@ import {phase3bTools} from './phase3b-tools.js';
 import {workforceTools} from './workforce-tools.js';
 import {purchaseFixTools} from './purchase-fix-tools.js';
 import {productTools} from './product-tools.js';
+import {duplicateTools} from './duplicate-tools.js';
 
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 const ID = /^[A-Za-z0-9_-]{1,180}$/;
@@ -92,7 +93,7 @@ export const claudeTools = [
     }},
 ];
 
-const allTools = [...claudeTools, ...cashTools, ...phase2Tools, ...reportTools, ...phase3bTools, ...workforceTools, ...purchaseFixTools, ...productTools, ...writeTools];
+const allTools = [...claudeTools, ...cashTools, ...phase2Tools, ...reportTools, ...phase3bTools, ...workforceTools, ...purchaseFixTools, ...productTools, ...duplicateTools, ...writeTools];
 
 export function listClaudeTools() {
   return allTools.map(t => ({name: t.name, title: t.title, description: t.description, inputSchema: t.inputSchema,
