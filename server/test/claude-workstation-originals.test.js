@@ -77,3 +77,13 @@ test('21/12: myDATA sync without AI — rounds stop when nothing is pending, per
   assert.ok(calls.every(c => c.method === 'POST' && c.body.rounds === 1 && c.body.storeId === 'st1'));
   await assert.rejects(callClaudeTool(grant(), 'mws_prepare_mydata_sync', {storeId: 'st1', rounds: 6}, ctx));
 });
+
+test('21/12: myDATA sync without AI — a round that downloads nothing ends the run (no burning of attempts)', async () => {
+  let calls = 0;
+  const native = async () => {calls++; return {ok: true, status: 200, data: {originalsDownloaded: 0, originalsFailed: 1, created: 0,
+    documents: [{inboxId: 'i9', number: '00ΤΔΓ 17701', downloaded: false, originalFailureStage: 'other'}]}};};
+  const ctx = {native, confirmations: createConfirmations()};
+  const p = await callClaudeTool(grant(), 'mws_prepare_mydata_sync', {storeId: 'st1', rounds: 3}, ctx);
+  const done = await callClaudeTool(grant(), 'mws_confirm', {confirmationId: p.confirmationId}, ctx);
+  assert.equal(calls, 1); assert.equal(done.rounds, 1); assert.equal(done.originalsFailed, 1);
+});

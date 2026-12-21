@@ -87,7 +87,9 @@ export const mydataPrefillConfirm = {
       if (!r.ok) {stop = r.message || 'Η λήψη δεν ολοκληρώθηκε.'; break;}
       roundsRun++; downloaded += r.data?.originalsDownloaded || 0; failed += r.data?.originalsFailed || 0; created += r.data?.created || 0;
       for (const d of r.data?.documents || []) documents.set(d.inboxId, d);
-      if (!(r.data?.documents || []).length) break;
+      // Νέος γύρος μόνο αν ο προηγούμενος κατέβασε κάτι: αλλιώς θα ξαναδοκίμαζε το ίδιο αποτυχημένο παραστατικό
+      // και θα ξόδευε τις προσπάθειές του (21/12 ΔΡΑΚΟΥ: 00ΤΔΓ 17701 έφτασε 3 σε ένα λεπτό).
+      if (!(r.data?.documents || []).length || !(r.data?.originalsDownloaded > 0)) break;
     }
     return {ok: roundsRun > 0, done: 'MYDATA_SYNC_NO_AI', rounds: roundsRun, created, originalsDownloaded: downloaded, originalsFailed: failed, aiJobsCreated: 0,
       documents: [...documents.values()], ...(stop ? {stoppedBecause: stop} : {}),
