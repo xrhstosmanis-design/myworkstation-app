@@ -10,6 +10,10 @@
 - Το CI (`tools/verify-checkpoint-policy.mjs`) δέχεται για αλλαγές κώδικα ενημέρωση αυτού του αρχείου μαζί με νέο `CHECKPOINTS/CHANGES/*.md`. Για τη μετάβαση δέχεται προσωρινά και το παλιό αρχείο με προειδοποίηση, ώστε να μη σπάσουν ήδη ανοιχτά PR άλλων σελίδων.
 - Όταν και αυτό το αρχείο μεγαλώσει (ενδεικτικά πάνω από 256 KiB), συνεχίζουμε σε νέο αρχείο με τον ίδιο τρόπο.
 
+## 2026-12-21 — Claude: τιμολόγηση χωρίς κίνηση αποθήκης (AWAITING LAB)
+
+- postStock:false + stockReason στην οριστικοποίηση/τιμολόγηση. Checkpoint: `CHECKPOINTS/CHANGES/2026-12-21-claude-invoice-no-stock.md`.
+
 ## 2026-12-21 — Επανάληψη impact/SoftOne και για πρόχειρα XML (inbox IN_REVIEW) · AWAITING LAB
 - Branch `fix/mydata-impact-recheck-xml-drafts-20261221`. Checkpoint: `CHECKPOINTS/CHANGES/2026-12-21-mydata-impact-recheck-xml-drafts.md`. Τα πιστωτικά του #4880 πήραν γραμμές στο ΔΡΑΚΟΥ (4/1/4/1/1).
 
