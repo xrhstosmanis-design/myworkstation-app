@@ -16,6 +16,10 @@
 
 Το Β 9605 της THE LOVE COMPANY (Ριζαρείου) διαβαζόταν «B9605» με λατινικό B και δεν ταυτιζόταν με τη σειρά «Β» του myDATA. Το POS σταματούσε με «πιθανό διπλό». Διόρθωση: σύγκριση σειράς με ενιαίο αλφάβητο, πρόταση επιβεβαίωσης αντί για αδιέξοδο όταν το «διπλό» είναι το ίδιο πρόχειρο myDATA, και log. [Checkpoint](CHANGES/2026-12-21-pos-mydata-latin-series.md)
 
+## 2026-12-21 — Claude: τιμολόγηση χωρίς κίνηση αποθήκης (AWAITING LAB)
+
+- postStock:false + stockReason στην οριστικοποίηση/τιμολόγηση. Checkpoint: `CHECKPOINTS/CHANGES/2026-12-21-claude-invoice-no-stock.md`.
+
 ## 2026-12-21 — Επανάληψη impact/SoftOne και για πρόχειρα XML (inbox IN_REVIEW) · AWAITING LAB
 - Branch `fix/mydata-impact-recheck-xml-drafts-20261221`. Checkpoint: `CHECKPOINTS/CHANGES/2026-12-21-mydata-impact-recheck-xml-drafts.md`. Τα πιστωτικά του #4880 πήραν γραμμές στο ΔΡΑΚΟΥ (4/1/4/1/1).
 

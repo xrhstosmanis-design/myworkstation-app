@@ -287,6 +287,10 @@ router.patch("/:orderId",async(req,res,next)=>{
           (!linkedDraft||linkedDraft.status!=="DRAFT"))
         throw Object.assign(new Error("Δεν επιβεβαιώθηκε το ενεργό πρωτότυπο τιμολογίου."),{status:409});
       const awaitingInvoice=requestedStatus==="FINAL"&&found.status==="NEW"&&!existingPosting&&linkedDraft?.documentType==="INVOICE"&&linkedDraft.status==="DRAFT";
+      // 21/12/2026: τιμολόγηση χωρίς κίνηση αποθήκης (Claude): η οριστικοποίηση πρέπει να μείνει σε αναμονή τιμολόγησης,
+      // αλλιώς θα καταχωρούσε απόθεμα. Καμία αλλαγή όταν το πεδίο δεν στέλνεται.
+      if(requestedStatus==="FINAL"&&req.body?.requireAwaitingInvoice===true&&!awaitingInvoice)
+        throw Object.assign(new Error("Η οριστικοποίηση αυτού του τιμολογίου θα καταχωρούσε απόθεμα. Δεν έγινε αλλαγή."),{status:409});
       if(deferredPosting&&(existingPosting||linkedDraft?.documentType!=="INVOICE"||linkedDraft.status!=="DRAFT"))
         throw Object.assign(new Error("Η πηγή ή η καταχώριση του τιμολογίου άλλαξε. Ανανέωσε τον έλεγχο."),{status:409});
       if(awaitingInvoice||(requestedStatus==="FINAL"&&!existingPosting)||deferredPosting){
@@ -379,6 +383,9 @@ router.patch("/:orderId",async(req,res,next)=>{
         if(excludedStockLines!==undefined&&(!deferredPosting||!Array.isArray(excludedStockLines)||excludedStockLines.some(lineId=>typeof lineId!=="string"||!lines.some(line=>line.id===lineId&&line.productId)))){
           throw Object.assign(new Error("Η επιλογή αποθήκης περιέχει μη έγκυρες γραμμές τιμολογίου."),{status:400});
         }
+        const stockExclusionReason=req.body?.stockExclusionReason;
+        if(stockExclusionReason!==undefined&&(typeof stockExclusionReason!=="string"||stockExclusionReason.trim().length<5||stockExclusionReason.length>300||excludedStockLines===undefined))
+          throw Object.assign(new Error("Η αιτιολογία εξαίρεσης αποθήκης δεν είναι έγκυρη."),{status:400});
         const excludedStockLineIds=new Set(excludedStockLines);
         const stockByProduct=new Map();
         for(const row of lines){
@@ -488,13 +495,14 @@ router.patch("/:orderId",async(req,res,next)=>{
             const payload={
               orderId:found.id,invoiceNumber:effectiveInvoiceNumber,storeName:store?.name||found.storeId,
               supplierName:supplier?.name,actorName:actor,postedAt:new Date().toISOString(),
-              stockLineCount:lines.filter(line=>line.productId&&!excludedStockLineIds.has(line.id)).length,excludedLines
+              stockLineCount:lines.filter(line=>line.productId&&!excludedStockLineIds.has(line.id)).length,excludedLines,
+              ...(stockExclusionReason?{reason:stockExclusionReason.trim()}:{})
             };
             await tx.$executeRaw`INSERT INTO "InvoiceStockExclusionEmail" ("companyId","storeId","orderId","reopenVersion","payload")
               VALUES (${companyId},${found.storeId},${found.id},${n(found.reopenVersion)},${JSON.stringify(payload)}::jsonb)
               ON CONFLICT ("companyId","storeId","orderId","reopenVersion") DO NOTHING`;
             await tx.$executeRaw`INSERT INTO "StoreOperatorAudit" ("id","companyId","storeId","operatorId","actorId","eventType","details")
-              VALUES (${id()},${companyId},${found.storeId},${req.user.operatorId||null},${req.user.id},'INVOICE_STOCK_LINES_EXCLUDED',${JSON.stringify({orderId:found.id,purchaseDocumentId,reopenVersion:n(found.reopenVersion),excludedStockLineIds:[...excludedStockLineIds]})}::jsonb)`;
+              VALUES (${id()},${companyId},${found.storeId},${req.user.operatorId||null},${req.user.id},'INVOICE_STOCK_LINES_EXCLUDED',${JSON.stringify({orderId:found.id,purchaseDocumentId,reopenVersion:n(found.reopenVersion),excludedStockLineIds:[...excludedStockLineIds],...(stockExclusionReason?{reason:stockExclusionReason.trim()}:{})})}::jsonb)`;
           }
           const packStockCorrection=await applyPackStockCorrectionInTransaction(tx,{
             orderId:found.id,companyId,userId:req.user.id,userName:actor,expectedReopenVersion:n(found.reopenVersion),req,excludedStockLineIds

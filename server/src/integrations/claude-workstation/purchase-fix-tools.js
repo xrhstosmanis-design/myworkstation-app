@@ -166,6 +166,27 @@ async function notDuplicatePlans(grant, ctx, storeId, list, readyIds) {
   return {ok: true, acks, preview};
 }
 
+// 21/12/2026: τιμολόγηση χωρίς κίνηση αποθήκης (όπως η επιλογή γραμμών αποθήκης στο POS):
+// το τιμολόγιο μπαίνει στην καρτέλα του προμηθευτή, καμία γραμμή δεν κινεί απόθεμα, με υποχρεωτική αιτιολογία.
+const NO_STOCK_PROPS = {
+  postStock: {type: 'boolean', description: 'false = τιμολόγηση ΧΩΡΙΣ κίνηση αποθήκης (καρτέλα προμηθευτή και πληρωμές κανονικά). Χρειάζεται stockReason.'},
+  stockReason: {type: 'string', minLength: 5, maxLength: 300, description: 'Υποχρεωτική αιτιολογία όταν postStock=false'},
+};
+function noStockArgs(args) {
+  if (args.postStock !== undefined && typeof args.postStock !== 'boolean') fail('MWS_INVALID_ARGUMENTS', 422);
+  if (args.postStock !== false) {
+    if (args.stockReason !== undefined) fail('MWS_INVALID_ARGUMENTS', 422);
+    return null;
+  }
+  if (typeof args.stockReason !== 'string' || args.stockReason.trim().length < 5 || args.stockReason.length > 300) return {missing: true};
+  return {reason: args.stockReason.trim()};
+}
+const stockLineIds = s => (s.lines || []).filter(l => l.productId).map(l => l.lineId);
+async function headerOf(grant, ctx, storeId, orderId) {
+  const r = await call(grant, ctx, storeId, {method: 'GET', path: `${base(orderId)}/printed-total`, query: {storeId}});
+  return r.ok ? r.data : null;
+}
+
 export const purchaseFixTools = [
   {name: 'mws_purchase_invoice_detail', title: 'Λεπτομέρειες τιμολογίου αγοράς', readOnly: true,
     description: 'Επικεφαλίδα, γραμμές (με lineId), σύνολα και προειδοποιήσεις ενός τιμολογίου αγοράς. orderId από το mws_purchase_invoices. Χρησιμοποίησέ το πριν από διόρθωση.',
@@ -181,11 +202,14 @@ export const purchaseFixTools = [
     description: 'Ετοιμάζει (ΔΕΝ εκτελεί) την Τιμολόγηση οριστικών τιμολογίων αγοράς (Οριστικό → Τιμολογημένο), έως 50 μαζί. Όσα είναι «σε αναμονή τιμολόγησης» καταχωρούν απόθεμα κατά την τιμολόγηση. Όσα έχουν προειδοποιήσεις εξαιρούνται, εκτός αν includeWithWarnings=true. Δείξε την προεπισκόπηση και κάλεσε mws_confirm μόνο μετά από ρητό ναι.',
     inputSchema: {type: 'object', additionalProperties: false, required: ['storeId', 'orderIds'], properties: {
       storeId: {type: 'string'}, orderIds: {type: 'array', minItems: 1, maxItems: MAX_ORDERS, items: {type: 'string'}},
-      includeWithWarnings: {type: 'boolean'}, confirmNotDuplicate: {type: 'array', maxItems: MAX_ORDERS, description: 'Παράκαμψη ελέγχου διπλού για συγκεκριμένα τιμολόγια: μόνο όταν τα δύο έχουν διαφορετικό αριθμό και διαφορετικό MARK. Αιτιολογία και MARK του πρωτοτύπου υποχρεωτικά.',
+      includeWithWarnings: {type: 'boolean'}, ...NO_STOCK_PROPS, confirmNotDuplicate: {type: 'array', maxItems: MAX_ORDERS, description: 'Παράκαμψη ελέγχου διπλού για συγκεκριμένα τιμολόγια: μόνο όταν τα δύο έχουν διαφορετικό αριθμό και διαφορετικό MARK. Αιτιολογία και MARK του πρωτοτύπου υποχρεωτικά.',
         items: {type: 'object', additionalProperties: false, required: ['orderId', 'originalMark', 'reason'], properties: {orderId: {type: 'string'}, originalMark: {type: 'string'}, reason: {type: 'string', minLength: 10, maxLength: 500}}}}}},
     async run(grant, args, ctx) {
-      only(args, ['storeId', 'orderIds', 'includeWithWarnings', 'confirmNotDuplicate']);
+      only(args, ['storeId', 'orderIds', 'includeWithWarnings', 'confirmNotDuplicate', 'postStock', 'stockReason']);
       const storeId = id(args.storeId);
+      const noStock = noStockArgs(args);
+      if (noStock?.missing) return {ok: false, reason: 'Για τιμολόγηση χωρίς κίνηση αποθήκης χρειάζεται αιτιολογία (stockReason).'};
+      if (noStock && grant.kind === 'STAFF') return {ok: false, reason: 'Η τιμολόγηση χωρίς κίνηση αποθήκης γίνεται από Ιδιοκτήτη ή Super Admin.'};
       if (!Array.isArray(args.orderIds) || !args.orderIds.length || args.orderIds.length > MAX_ORDERS) fail('MWS_INVALID_ARGUMENTS', 422);
       const ids = args.orderIds.map(id);
       if (new Set(ids).size !== ids.length) fail('MWS_INVALID_ARGUMENTS', 422);
@@ -199,17 +223,21 @@ export const purchaseFixTools = [
         const brief = {orderId: s.orderId, invoiceNumber: s.invoiceNumber ?? null, supplier: s.supplierName ?? null, gross: s.totals?.gross ?? null};
         if (s.error) skipped.push({...brief, reason: s.error});
         else if (s.status !== 'FINAL') skipped.push({...brief, reason: `Κατάσταση ${s.status}: τιμολογούνται μόνο οριστικά.`});
+        else if (noStock && !s.awaitingInvoice) skipped.push({...brief, reason: 'Το απόθεμα έχει ήδη καταχωριστεί με την οριστικοποίηση· δεν γίνεται τιμολόγηση χωρίς κίνηση αποθήκης.'});
         else if (s.warnings.length && args.includeWithWarnings !== true) skipped.push({...brief, reason: s.warnings.join(' ')});
-        else ready.push({...brief, reopenVersion: s.reopenVersion, postsStock: s.awaitingInvoice, warnings: s.warnings});
+        else ready.push({...brief, reopenVersion: s.reopenVersion, postsStock: noStock ? false : s.awaitingInvoice, warnings: s.warnings,
+          ...(noStock ? {excludeStockLineIds: stockLineIds(s)} : {})});
       }
       if (!ready.length) return {ok: false, reason: 'Κανένα τιμολόγιο δεν είναι έτοιμο για τιμολόγηση.', skipped};
       const nd = await notDuplicatePlans(grant, ctx, storeId, args.confirmNotDuplicate, ready.map(r => r.orderId));
       if (!nd.ok) return nd;
       const c = ctx.confirmations.create(grant, {action: 'PURCHASE_INVOICE_BULK', storeId,
-        payload: {orders: ready.map(r => ({orderId: r.orderId, reopenVersion: r.reopenVersion, ...(nd.acks[r.orderId] ? {notDuplicate: nd.acks[r.orderId]} : {})}))}});
-      return {ok: true, action: 'Τιμολόγηση οριστικών τιμολογίων αγοράς', storeId, count: ready.length,
+        payload: {orders: ready.map(r => ({orderId: r.orderId, reopenVersion: r.reopenVersion, ...(nd.acks[r.orderId] ? {notDuplicate: nd.acks[r.orderId]} : {}),
+          ...(noStock ? {excludeStockLineIds: r.excludeStockLineIds, stockExclusionReason: noStock.reason} : {})}))}});
+      return {ok: true, action: noStock ? 'Τιμολόγηση οριστικών τιμολογίων αγοράς ΧΩΡΙΣ κίνηση αποθήκης' : 'Τιμολόγηση οριστικών τιμολογίων αγοράς', storeId, count: ready.length,
         gross: n2(ready.reduce((s, r) => s + (r.gross || 0), 0)), postsStockCount: ready.filter(r => r.postsStock).length,
-        ready, skipped, ...(nd.preview.length ? {notDuplicate: nd.preview} : {}), note: 'Ο server ελέγχει ξανά κάθε τιμολόγιο (σύνολα, αντιστοιχίσεις, διπλοεγγραφές). Όποιο απορριφθεί αναφέρεται χωριστά· τα υπόλοιπα προχωρούν.', ...c};
+        ...(noStock ? {stockReason: noStock.reason, effect: 'Καταχωρούνται στην καρτέλα του προμηθευτή και συνδέονται με τις πληρωμές του· καμία γραμμή δεν κινεί απόθεμα. Καταγράφεται με την αιτιολογία και ενημερώνεται το κατάστημα όπως στο POS.'} : {}),
+        ready: ready.map(({excludeStockLineIds, ...r}) => ({...r, ...(excludeStockLineIds ? {linesWithoutStock: excludeStockLineIds.length} : {})})), skipped, ...(nd.preview.length ? {notDuplicate: nd.preview} : {}), note: 'Ο server ελέγχει ξανά κάθε τιμολόγιο (σύνολα, αντιστοιχίσεις, διπλοεγγραφές). Όποιο απορριφθεί αναφέρεται χωριστά· τα υπόλοιπα προχωρούν.', ...c};
     }},
 
   {name: 'mws_prepare_purchase_invoice_correction', title: 'Προετοιμασία διόρθωσης τιμολογίου αγοράς', readOnly: true,
@@ -305,11 +333,14 @@ export const purchaseFixTools = [
   {name: 'mws_prepare_finalize_purchase_drafts', title: 'Προετοιμασία μαζικής οριστικοποίησης προχείρων', readOnly: true,
     description: 'Ετοιμάζει (ΔΕΝ εκτελεί) οριστικοποίηση έως 50 ΠΡΟΧΕΙΡΩΝ τιμολογίων αγοράς χωρίς καμία αλλαγή γραμμής. Εξαιρούνται όσα δεν είναι πρόχειρα, δεν έχουν προμηθευτή ή γραμμές, ή έχουν γραμμή χωρίς είδος. Η οριστικοποίηση καταχωρεί απόθεμα όπως στο BackOffice (ή αφήνει το τιμολόγιο σε αναμονή τιμολόγησης). Δείξε την προεπισκόπηση και κάλεσε mws_confirm μόνο μετά από ρητό ναι.',
     inputSchema: {type: 'object', additionalProperties: false, required: ['storeId', 'orderIds'], properties: {
-      storeId: {type: 'string'}, orderIds: {type: 'array', minItems: 1, maxItems: MAX_ORDERS, items: {type: 'string'}}, confirmNotDuplicate: {type: 'array', maxItems: MAX_ORDERS, description: 'Παράκαμψη ελέγχου διπλού για συγκεκριμένα τιμολόγια: μόνο όταν τα δύο έχουν διαφορετικό αριθμό και διαφορετικό MARK. Αιτιολογία και MARK του πρωτοτύπου υποχρεωτικά.',
+      storeId: {type: 'string'}, orderIds: {type: 'array', minItems: 1, maxItems: MAX_ORDERS, items: {type: 'string'}}, ...NO_STOCK_PROPS, confirmNotDuplicate: {type: 'array', maxItems: MAX_ORDERS, description: 'Παράκαμψη ελέγχου διπλού για συγκεκριμένα τιμολόγια: μόνο όταν τα δύο έχουν διαφορετικό αριθμό και διαφορετικό MARK. Αιτιολογία και MARK του πρωτοτύπου υποχρεωτικά.',
         items: {type: 'object', additionalProperties: false, required: ['orderId', 'originalMark', 'reason'], properties: {orderId: {type: 'string'}, originalMark: {type: 'string'}, reason: {type: 'string', minLength: 10, maxLength: 500}}}}}},
     async run(grant, args, ctx) {
-      only(args, ['storeId', 'orderIds', 'confirmNotDuplicate']);
+      only(args, ['storeId', 'orderIds', 'confirmNotDuplicate', 'postStock', 'stockReason']);
       const storeId = id(args.storeId);
+      const noStock = noStockArgs(args);
+      if (noStock?.missing) return {ok: false, reason: 'Για τιμολόγηση χωρίς κίνηση αποθήκης χρειάζεται αιτιολογία (stockReason).'};
+      if (noStock && grant.kind === 'STAFF') return {ok: false, reason: 'Η τιμολόγηση χωρίς κίνηση αποθήκης γίνεται από Ιδιοκτήτη ή Super Admin.'};
       if (!Array.isArray(args.orderIds) || !args.orderIds.length || args.orderIds.length > MAX_ORDERS) fail('MWS_INVALID_ARGUMENTS', 422);
       const ids = args.orderIds.map(id);
       if (new Set(ids).size !== ids.length) fail('MWS_INVALID_ARGUMENTS', 422);
@@ -323,9 +354,29 @@ export const purchaseFixTools = [
         if (s.error) skipped.push({...brief, reason: s.error});
         else if (s.status !== 'NEW') skipped.push({...brief, reason: `Κατάσταση ${s.status}: οριστικοποιούνται μόνο πρόχειρα.`});
         else if (s.warnings.length) skipped.push({...brief, reason: s.warnings.join(' ')});
+        else if (noStock) {
+          // Χωρίς απόθεμα: τιμολόγιο → οριστικό σε αναμονή + τιμολόγηση με όλες τις γραμμές εκτός αποθήκης·
+          // πιστωτικό → εγκεκριμένο πιστωτικό στην καρτέλα του προμηθευτή χωρίς είδη (όπως «μόνο αξίας»).
+          const h = await headerOf(grant, ctx, storeId, s.orderId);
+          if (h?.documentType === 'CREDIT_NOTE' && h?.documentStatus === 'DRAFT') ready.push({...brief, lines: s.lineCount, reopenVersion: s.reopenVersion, kind: 'CREDIT_NOTE'});
+          else if (h?.documentType === 'INVOICE' && h?.documentStatus === 'DRAFT') ready.push({...brief, lines: s.lineCount, reopenVersion: s.reopenVersion, kind: 'INVOICE', excludeStockLineIds: stockLineIds(s)});
+          else skipped.push({...brief, reason: 'Δεν έχει πρόχειρο παραστατικό· η οριστικοποίηση θα κινούσε απόθεμα. Δεν γίνεται χωρίς κίνηση αποθήκης.'});
+        }
         else ready.push({...brief, lines: s.lineCount, reopenVersion: s.reopenVersion});
       }
       if (!ready.length) return {ok: false, reason: 'Κανένα πρόχειρο δεν είναι έτοιμο για οριστικοποίηση.', skipped};
+      if (noStock) {
+        const nd = await notDuplicatePlans(grant, ctx, storeId, args.confirmNotDuplicate, ready.map(r => r.orderId));
+        if (!nd.ok) return nd;
+        const c = ctx.confirmations.create(grant, {action: 'PURCHASE_FINALIZE_NO_STOCK', storeId, payload: {reason: noStock.reason,
+          orders: ready.map(r => ({orderId: r.orderId, kind: r.kind, reopenVersion: r.reopenVersion, ...(r.excludeStockLineIds ? {excludeStockLineIds: r.excludeStockLineIds} : {}),
+            ...(nd.acks[r.orderId] ? {notDuplicate: nd.acks[r.orderId]} : {})}))}});
+        return {ok: true, action: 'Οριστικοποίηση και τιμολόγηση ΧΩΡΙΣ κίνηση αποθήκης', storeId, count: ready.length, stockReason: noStock.reason,
+          gross: n2(ready.reduce((sum, r) => sum + (r.gross || 0), 0)),
+          ready: ready.map(({excludeStockLineIds, ...r}) => ({...r, kind: r.kind === 'CREDIT_NOTE' ? 'Πιστωτικό' : 'Τιμολόγιο'})), skipped,
+          ...(nd.preview.length ? {notDuplicate: nd.preview} : {}),
+          effect: 'Τιμολόγια: οριστικοποίηση σε αναμονή και αμέσως τιμολόγηση με όλες τις γραμμές εκτός αποθήκης. Πιστωτικά: εγκεκριμένο πιστωτικό χωρίς είδη (το πρόχειρο αρχειοθετείται). Όλα μπαίνουν στην καρτέλα του προμηθευτή και συνδέονται με τις πληρωμές· καμία κίνηση αποθήκης. Καταγράφεται με την αιτιολογία.', ...c};
+      }
       const nd = await notDuplicatePlans(grant, ctx, storeId, args.confirmNotDuplicate, ready.map(r => r.orderId));
       if (!nd.ok) return nd;
       const c = ctx.confirmations.create(grant, {action: 'PURCHASE_FINALIZE_BULK', storeId,
@@ -395,6 +446,37 @@ export const purchaseFixConfirm = {
   },
 
 
+  async PURCHASE_FINALIZE_NO_STOCK(grant, ctx, item) {
+    const results = [], reason = item.payload.reason, credits = [];
+    for (const o of item.payload.orders) {
+      if (o.notDuplicate) {
+        const a = await applyNotDuplicate(grant, ctx, item.storeId, o.notDuplicate);
+        if (!a.ok) {results.push({orderId: o.orderId, ok: false, reason: 'Η επιβεβαίωση «δεν είναι διπλό» απορρίφθηκε.', ...(a.message ? {nativeMessage: a.message} : {})}); continue;}
+      }
+      if (o.kind === 'CREDIT_NOTE') {credits.push(o.orderId); continue;}
+      const fin = await call(grant, ctx, item.storeId, {method: 'PATCH', path: base(o.orderId),
+        body: {status: 'FINAL', requireAwaitingInvoice: true, ...(o.reopenVersion > 0 ? {expectedReopenVersion: o.reopenVersion} : {})}});
+      if (!fin.ok) {results.push({orderId: o.orderId, ok: false, step: 'Οριστικοποίηση', reason: native(fin).reason, ...(fin.message ? {nativeMessage: fin.message} : {})}); continue;}
+      if (fin.data?.awaitingInvoice !== true) {results.push({orderId: o.orderId, ok: false, step: 'Οριστικοποίηση', reason: 'Δεν έμεινε σε αναμονή τιμολόγησης· σταμάτησε πριν από την τιμολόγηση.'}); continue;}
+      const inv = await call(grant, ctx, item.storeId, {method: 'PATCH', path: base(o.orderId),
+        body: {status: 'INVOICED', ...(o.reopenVersion > 0 ? {expectedReopenVersion: o.reopenVersion} : {}), excludeStockLineIds: o.excludeStockLineIds || [], stockExclusionReason: reason}});
+      results.push(inv.ok ? {orderId: o.orderId, ok: true, status: inv.data?.status || 'INVOICED', stock: 'Χωρίς κίνηση αποθήκης'}
+        : {orderId: o.orderId, ok: false, step: 'Τιμολόγηση', status: 'FINAL (σε αναμονή τιμολόγησης, χωρίς απόθεμα)', reason: native(inv).reason, ...(inv.message ? {nativeMessage: inv.message} : {})});
+    }
+    if (credits.length) {
+      const r = await call(grant, ctx, item.storeId, {method: 'POST', path: '/api/purchase-orders/value-only-credit',
+        body: {storeId: item.storeId, orderIds: credits, reason: `Χωρίς κίνηση αποθήκης: ${reason}`.slice(0, 250), category: 'OTHER'}});
+      const byId = new Map((r.ok ? r.data?.results || [] : []).map(x => [x.orderId, x]));
+      for (const orderId of credits) {
+        const x = byId.get(orderId);
+        results.push(x?.ok ? {orderId, ok: true, status: 'Εγκεκριμένο πιστωτικό', stock: 'Χωρίς κίνηση αποθήκης', ...(x.creditDocumentId ? {creditDocumentId: x.creditDocumentId} : {})}
+          : {orderId, ok: false, step: 'Πιστωτικό', reason: x?.reason || r.message || 'Απορρίφθηκε.'});
+      }
+    }
+    return {ok: results.some(r => r.ok), done: 'PURCHASE_FINALIZE_NO_STOCK', invoiced: results.filter(r => r.ok).length,
+      failed: results.filter(r => !r.ok).length, results};
+  },
+
   async INVOICE_ASSISTANT_RUN(grant, ctx, item) {
     const r = await call(grant, ctx, item.storeId, {method: 'POST',
       path: `/api/commerce/purchase-orders/${encodeURIComponent(item.payload.orderId)}/invoice-assistant/preview`, body: {message: item.payload.message, history: []},
@@ -416,9 +498,10 @@ export const purchaseFixConfirm = {
         const a = await applyNotDuplicate(grant, ctx, item.storeId, o.notDuplicate);
         if (!a.ok) {results.push({orderId: o.orderId, ok: false, reason: 'Η επιβεβαίωση «δεν είναι διπλό» απορρίφθηκε.', ...(a.message ? {nativeMessage: a.message} : {})}); continue;}
       }
-      const body = {status: 'INVOICED', ...(o.reopenVersion > 0 ? {expectedReopenVersion: o.reopenVersion} : {})};
+      const body = {status: 'INVOICED', ...(o.reopenVersion > 0 ? {expectedReopenVersion: o.reopenVersion} : {}),
+        ...(o.stockExclusionReason ? {excludeStockLineIds: o.excludeStockLineIds, stockExclusionReason: o.stockExclusionReason} : {})};
       const r = await call(grant, ctx, item.storeId, {method: 'PATCH', path: base(o.orderId), body});
-      results.push(r.ok ? {orderId: o.orderId, ok: true, status: r.data?.status || 'INVOICED', ...(r.data?.idempotent ? {already: true} : {})}
+      results.push(r.ok ? {orderId: o.orderId, ok: true, status: r.data?.status || 'INVOICED', ...(r.data?.idempotent ? {already: true} : {}), ...(o.stockExclusionReason ? {stock: 'Χωρίς κίνηση αποθήκης'} : {})}
         : {orderId: o.orderId, ok: false, reason: native(r).reason, ...(r.message ? {nativeMessage: r.message} : {})});
     }
     return {ok: results.some(r => r.ok), done: 'PURCHASE_INVOICE_BULK', invoiced: results.filter(r => r.ok).length,
