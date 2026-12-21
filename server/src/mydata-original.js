@@ -765,8 +765,17 @@ async function prefillReviewDraft(tx,row,job,companyId,storeId,orderId,supplierI
       AND COALESCE(to_jsonb(o)->>'reopenVersion','0')='0' FOR UPDATE OF o,d`;
   const target=locked[0];
   if(!target||target.supplierId!==supplierId)return false;
-  const counts=await tx.$queryRaw`SELECT (SELECT COUNT(*) FROM "PurchaseOrderLine" WHERE "orderId"=${orderId})::int AS orders,
+  let counts=await tx.$queryRaw`SELECT (SELECT COUNT(*) FROM "PurchaseOrderLine" WHERE "orderId"=${orderId})::int AS orders,
     (SELECT COUNT(*) FROM "PurchaseDocumentLine" WHERE "purchaseDocumentId"=${target.documentId})::int AS documents`;
+  if(!counts[0]?.orders&&counts[0]?.documents){
+    // Older line deletions removed only the order line and left its synced copy
+    // on the paired draft document. Such orphan copies are not user work: drop
+    // them so an empty, unapproved draft can be refilled exactly once.
+    await tx.$executeRaw`DELETE FROM "PurchaseDocumentLine" dl WHERE dl."purchaseDocumentId"=${target.documentId}
+      AND dl."purchaseOrderLineId" IS NOT NULL
+      AND NOT EXISTS (SELECT 1 FROM "PurchaseOrderLine" ol WHERE ol."id"=dl."purchaseOrderLineId")`;
+    counts=await tx.$queryRaw`SELECT 0::int AS orders,(SELECT COUNT(*) FROM "PurchaseDocumentLine" WHERE "purchaseDocumentId"=${target.documentId})::int AS documents`;
+  }
   if(counts[0]?.orders||counts[0]?.documents)return false;
   const sources=await tx.$queryRaw`SELECT m.* FROM "MyDataInboundDocument" m WHERE m."id"=${row.id} AND m."companyId"=${companyId}
     AND m."storeId"=${storeId} AND m."inboxId"=${row.inboxId} FOR UPDATE`;
