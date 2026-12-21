@@ -18,9 +18,22 @@ Owner: σελίδα Claude. Branch `feat/purchase-archive-batch-20261221`.
   - Audit `PURCHASE_INVOICE_DRAFT_ARCHIVED` / `…_UNARCHIVED` με `reason`.
 - **Claude:** `mws_prepare_archive_purchase_invoices` (`restore` για επαναφορά), με προεπισκόπηση αριθμού, προμηθευτή, ποσού και όσων δεν επιτρέπονται. Εκτέλεση με `mws_confirm`. Για «πριν από ημερομηνία Χ» η λίστα έρχεται από το `mws_purchase_invoices` (status NEW).
 
+### §2 «Έξοδο, όχι εμπόρευμα» (ίδιο PR, μόνο Claude)
+
+`mws_prepare_drafts_as_expense` (έως 50 πρόχειρα, αιτιολογία). Χρησιμοποιεί τις υπάρχουσες native διαδρομές:
+1. Για κάθε πρόχειρο δημιουργεί παραστατικό εξόδου `POST /api/transactions/stores/:id/expense-documents` (`MANUAL_EXPENSE`, μία γραμμή SERVICE, χωρίς είδος/απόθεμα): ίδιος αριθμός και ημερομηνία, εκδότης = προμηθευτής, καθαρή αξία/ΦΠΑ/σύνολο, `idempotencyKey = claude-expense-<orderId>`.
+2. Εγκρίνει το παραστατικό (`/approve`).
+3. Αρχειοθετεί με `archive-batch` **μόνο** όσα έγιναν έξοδο, με αιτιολογία «Έξοδο, όχι εμπόρευμα: …».
+
+Τα πιστωτικά και τα μη θετικά ή ασύμφωνα ποσά απορρίπτονται στην προεπισκόπηση. Όριο: το έξοδο δεν συνδέεται με καρτέλα προμηθευτή, γιατί το native παραστατικό εξόδου δεν έχει supplierId.
+
+### §3 πιστωτικά μόνο αξίας: ΔΕΝ υλοποιήθηκε
+
+Το native δεν έχει έννοια «γραμμή ή παραστατικό χωρίς απόθεμα» μέσα στη ροή αγορών. Το `supplier-turnover-credit` απαιτεί σελίδες πρωτοτύπου και τιμολόγιο συμψηφισμού. Το `value-only-invoice` (Ιδιοκτήτης) φτιάχνει μόνο INVOICE. Χρειάζεται απόφαση σχεδιασμού στη ροή καταχώρισης (Gate 3/τιμολόγια).
+
 ### Tests
 
-- `claude-workstation-archive.test.js` (2, τοπικά 2/2).
+- `claude-workstation-archive.test.js` (3, τοπικά 3/3, μαζί με το §2).
 - `purchase-archive.test.js` (2, μόνο CI): κριτήρια, ρόλοι, audit, επαναφορά θυρίδας.
 
 ### Αποδοχή (NOT TESTED)

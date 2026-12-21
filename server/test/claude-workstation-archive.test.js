@@ -39,3 +39,26 @@ test('restore=true offers only archived invoices and calls unarchive-batch', asy
   await callClaudeTool(grant(), 'mws_confirm', {confirmationId: p.confirmationId}, ctx);
   assert.equal(calls.find(c => c.method === 'POST').path, '/api/purchase-orders/unarchive-batch');
 });
+
+test('draft as expense: expense document + approval, then archive with reason; credit notes refused', async () => {
+  const calls = [];
+  const det = {e1: {order: {id: 'e1', status: 'NEW', invoiceNumber: 'ΠΡΟΜ-7', supplierName: 'ΤΡΑΠΕΖΑ ΠΕΙΡΑΙΩΣ', invoiceIssueDate: '2026-12-01'}, totals: {net: 2, vat: 0.48, gross: 2.48}},
+    c1: {order: {id: 'c1', status: 'NEW', isCreditNote: true, invoiceIssueDate: '2026-12-01'}, totals: {net: 1, vat: 0.24, gross: 1.24}}};
+  const native = async (g, r) => {calls.push(r);
+    const m = r.path.match(/^\/api\/purchase-orders\/([^/]+)\/detail$/);
+    if (m) return {ok: true, status: 200, data: {...det[m[1]], lines: []}};
+    if (r.path.endsWith('/expense-documents')) return {ok: true, status: 201, data: {id: 'expense_x'}};
+    if (r.path.endsWith('/approve')) return {ok: true, status: 200, data: {status: 'APPROVED'}};
+    if (r.path.endsWith('/archive-batch')) return {ok: true, status: 200, data: {results: r.body.orderIds.map(orderId => ({orderId, ok: true}))}};
+    return {ok: false, status: 404};};
+  const ctx = {native, confirmations: createConfirmations()};
+  const p = await callClaudeTool(grant(), 'mws_prepare_drafts_as_expense', {storeId: 'st1', orderIds: ['e1', 'c1'], reason: 'προμήθεια τράπεζας'}, ctx);
+  assert.equal(p.count, 1); assert.match(p.notAllowed[0].why, /Πιστωτικό/);
+  assert.equal(calls.filter(c => c.method === 'POST').length, 0);
+  const done = await callClaudeTool(grant(), 'mws_confirm', {confirmationId: p.confirmationId}, ctx);
+  assert.equal(done.expenses, 1); assert.equal(done.archived, 1);
+  const posts = calls.filter(c => c.method === 'POST').map(c => c.path);
+  assert.deepEqual(posts, ['/api/transactions/stores/st1/expense-documents', '/api/transactions/stores/st1/expense-documents/expense_x/approve', '/api/purchase-orders/archive-batch']);
+  const body = calls.find(c => c.path.endsWith('/expense-documents')).body;
+  assert.deepEqual(body, {documentNumber: 'ΠΡΟΜ-7', documentDate: '2026-12-01', issuer: 'ΤΡΑΠΕΖΑ ΠΕΙΡΑΙΩΣ', description: 'προμήθεια τράπεζας', totalNet: 2, totalVat: 0.48, totalGross: 2.48, idempotencyKey: 'claude-expense-e1'});
+});

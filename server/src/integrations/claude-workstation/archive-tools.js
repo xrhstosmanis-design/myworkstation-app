@@ -55,11 +55,62 @@ export const archiveTools = [
         totalGross: Math.round(ok.reduce((t, r) => t + (r.gross || 0), 0) * 100) / 100, invoices: ok, notAllowed: rows.filter(r => !r.eligible),
         effect: restore ? 'Επιστρέφουν ως πρόχειρα (και η θυρίδα myDATA στην προηγούμενη κατάσταση).' : 'Φεύγουν από τα πρόχειρα· δεν αγγίζεται απόθεμα, πληρωμές ή myDATA. Επαναφέρονται με restore=true.', ...c};
     }},
+  {name: 'mws_prepare_drafts_as_expense', title: 'Προετοιμασία «έξοδο, όχι εμπόρευμα»', readOnly: true,
+    description: 'Ετοιμάζει (ΔΕΝ εκτελεί) χαρακτηρισμό έως 50 πρόχειρων τιμολογίων αγοράς ως ΕΞΟΔΟ, όχι εμπόρευμα (προμήθειες τράπεζας, εξοπλισμός όπως κινητά/tablet/scanner, σιδηρικά, παλέτες, έξοδα νομιμοποίησης). Για καθένα δημιουργείται εγκεκριμένο παραστατικό εξόδου (ίδιος αριθμός, ημερομηνία, εκδότης, καθαρή αξία/ΦΠΑ/σύνολο) χωρίς είδη και χωρίς κίνηση αποθήκης, και το πρόχειρο αγοράς αρχειοθετείται με την αιτιολογία. Μόνο τιμολόγια (όχι πιστωτικά) με θετικά ποσά. Δείξε την προεπισκόπηση και κάλεσε mws_confirm μόνο μετά από ρητό ναι.',
+    inputSchema: {type: 'object', additionalProperties: false, required: ['storeId', 'orderIds', 'reason'], properties: {storeId: {type: 'string'},
+      orderIds: {type: 'array', minItems: 1, maxItems: 50, items: {type: 'string'}}, reason: {type: 'string', minLength: 3, maxLength: 140, description: 'π.χ. «προμήθεια τράπεζας», «εξοπλισμός: scanner»'}}},
+    async run(grant, args, ctx) {
+      only(args, ['storeId', 'orderIds', 'reason']);
+      if (grant.kind === 'STAFF') return {ok: false, reason: 'Γίνεται από Ιδιοκτήτη ή Super Admin.'};
+      const storeId = str(args.storeId, {pattern: ID, required: true}), reason = str(args.reason, {min: 3, max: 140, required: true});
+      if (!Array.isArray(args.orderIds) || !args.orderIds.length || args.orderIds.length > 50) fail('MWS_INVALID_ARGUMENTS', 422);
+      const orderIds = args.orderIds.map(x => str(x, {pattern: ID, required: true}));
+      if (new Set(orderIds).size !== orderIds.length) fail('MWS_INVALID_ARGUMENTS', 422);
+      const rows = await mapLimit(orderIds, 5, async orderId => {
+        const r = await storeCall(grant, ctx, storeId, {method: 'GET', path: `/api/purchase-orders/${encodeURIComponent(orderId)}/detail`, query: {storeId}});
+        if (!r.ok) return {orderId, eligible: false, why: 'Δεν βρέθηκε στο κατάστημα.'};
+        const o = summarizeOrder(r.data), credit = Boolean(r.data?.order?.isCreditNote || r.data?.order?.documentType === 'CREDIT_NOTE');
+        const t = o.totals, cents = v => Math.round(Number(v || 0) * 100);
+        const why = o.status !== 'NEW' ? `Κατάσταση ${o.status}.` : o.awaitingInvoice ? REFUSAL.AWAITING_INVOICE : o.reopenVersion ? REFUSAL.REOPENED
+          : credit ? 'Πιστωτικό: δεν γίνεται έξοδο.' : !(cents(t.net) > 0 && cents(t.gross) > 0) ? 'Χωρίς θετικά ποσά.' : cents(t.net) + cents(t.vat) !== cents(t.gross) ? 'Καθαρή + ΦΠΑ ≠ σύνολο.' : null;
+        const date = String(o.invoiceIssueDate || r.data?.order?.createdAt || '').slice(0, 10);
+        return {orderId, invoiceNumber: o.invoiceNumber, supplier: o.supplierName, date, net: t.net, vat: t.vat, gross: t.gross,
+          eligible: !why && /^\d{4}-\d{2}-\d{2}$/.test(date), ...(why ? {why} : /^\d{4}-\d{2}-\d{2}$/.test(date) ? {} : {why: 'Χωρίς ημερομηνία.'})};
+      });
+      const ok = rows.filter(r => r.eligible);
+      if (!ok.length) return {ok: false, reason: 'Κανένα πρόχειρο δεν μπορεί να γίνει έξοδο.', rows};
+      const docs = ok.map(r => ({orderId: r.orderId, documentNumber: String(r.invoiceNumber || `ΧΩΡΙΣ-ΑΡ-${r.orderId.slice(0, 8)}`).slice(0, 80), documentDate: r.date,
+        issuer: String(r.supplier || 'Άγνωστος εκδότης').slice(0, 100), description: reason.slice(0, 140), totalNet: r.net, totalVat: r.vat, totalGross: r.gross,
+        idempotencyKey: `claude-expense-${r.orderId}`}));
+      const c = ctx.confirmations.create(grant, {action: 'DRAFTS_AS_EXPENSE', storeId, payload: {storeId, reason, docs}});
+      return {ok: true, action: 'Χαρακτηρισμός ως «έξοδο, όχι εμπόρευμα»', storeId, reason, count: ok.length, totalGross: Math.round(ok.reduce((t, r) => t + r.gross, 0) * 100) / 100,
+        invoices: ok, notAllowed: rows.filter(r => !r.eligible),
+        effect: 'Για καθένα: εγκεκριμένο παραστατικό εξόδου χωρίς είδη/απόθεμα· το πρόχειρο αγοράς αρχειοθετείται με την αιτιολογία. Το έξοδο δεν συνδέεται με καρτέλα προμηθευτή.', ...c};
+    }},
 ];
 
 export const archiveConfirm = {
   async ARCHIVE_PURCHASES(grant, ctx, item) {return batch(grant, ctx, item, 'archive-batch');},
   async UNARCHIVE_PURCHASES(grant, ctx, item) {return batch(grant, ctx, item, 'unarchive-batch');},
+  // Πρώτα το παραστατικό εξόδου (idempotent) και η έγκρισή του, μετά αρχειοθέτηση μόνο όσων έγιναν έξοδο.
+  async DRAFTS_AS_EXPENSE(grant, ctx, item) {
+    const {storeId, reason, docs} = item.payload, base = `/api/transactions/stores/${encodeURIComponent(storeId)}/expense-documents`, results = [];
+    for (const {orderId, ...doc} of docs) {
+      const c = await storeCall(grant, ctx, storeId, {method: 'POST', path: base, body: doc});
+      if (!c.ok) {results.push({orderId, ok: false, why: c.message || 'Το παραστατικό εξόδου απορρίφθηκε.'}); continue;}
+      const a = await storeCall(grant, ctx, storeId, {method: 'POST', path: `${base}/${encodeURIComponent(c.data.id)}/approve`, body: {}});
+      results.push(a.ok ? {orderId, ok: true, expenseDocumentId: c.data.id} : {orderId, ok: false, expenseDocumentId: c.data.id, why: a.message || 'Η έγκριση εξόδου απορρίφθηκε.'});
+    }
+    const done = results.filter(r => r.ok).map(r => r.orderId);
+    let archived = null;
+    if (done.length) {
+      const r = await storeCall(grant, ctx, storeId, {method: 'POST', path: '/api/purchase-orders/archive-batch',
+        body: {storeId, orderIds: done, reason: `Έξοδο, όχι εμπόρευμα: ${reason}`.slice(0, 300)}});
+      archived = r.ok ? (r.data?.results || []) : null;
+    }
+    return {ok: results.every(r => r.ok) && archived !== null, expenses: results.filter(r => r.ok).length, failed: results.filter(r => !r.ok).length, results,
+      archived: archived === null ? 'Τα έξοδα καταχωρήθηκαν· η αρχειοθέτηση των πρόχειρων απέτυχε — ξανατρέξε την αρχειοθέτηση.' : archived.filter(x => x.ok).length};
+  },
 };
 async function batch(grant, ctx, item, path) {
   const r = await storeCall(grant, ctx, item.storeId, {method: 'POST', path: `/api/purchase-orders/${path}`, body: item.payload});
