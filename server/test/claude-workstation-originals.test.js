@@ -29,18 +29,51 @@ test('loadPurchaseOriginals: any status, photos first then myDATA PDF, scoped to
   assert.deepEqual(r.pages.map(p => p.kind), ['PHOTO', 'MYDATA_PDF']); assert.equal(r.printedTotal, 10.5); assert.equal(r.status, 'FINAL');
 });
 
-test('§8: myDATA prefill only for drafts without lines, one native call per draft after approval', async () => {
+test('§8 / 21/12: local myDATA prefill (no AI) — preview per draft, one local call per eligible draft, totals reported', async () => {
   const calls = [];
-  const det = {e1: {order: {id: 'e1', status: 'NEW', invoiceNumber: 'Σ-1'}, lines: []}, f1: {order: {id: 'f1', status: 'NEW'}, lines: [{id: 'l1'}]}};
+  const pre = {e1: {invoiceNumber: 'ΠΤ 4182', supplierName: 'ΜΑΝΤΖΙΛΑΣ', mark: '400000000000001', totalGross: '24.8', lineCount: 0, hasOriginalPdf: true, eligible: true},
+    f1: {invoiceNumber: 'Χ-2', lineCount: 3, hasOriginalPdf: true, eligible: false, why: 'Έχει ήδη 3 γραμμές.'}};
   const native = async (g, r) => {calls.push(r);
-    const m = r.path.match(/^\/api\/purchase-orders\/([^/]+)\/detail$/);
-    if (m) return {ok: true, status: 200, data: {...det[m[1]], totals: {}}};
-    if (r.path.endsWith('/prefill')) return {ok: true, status: 200, data: {lineCount: 7}};
+    let m = r.path.match(/^\/api\/commerce\/documents\/mydata\/orders\/([^/]+)\/local-prefill$/);
+    if (m && r.method === 'GET') return {ok: true, status: 200, data: pre[m[1]]};
+    if (m && r.method === 'POST') return {ok: true, status: 200, data: {lineCount: 4, prefillSource: 'PROVIDER_PDF'}};
+    m = r.path.match(/^\/api\/purchase-orders\/([^/]+)\/detail$/);
+    if (m) return {ok: true, status: 200, data: {order: {id: m[1], status: 'NEW', invoiceNumber: 'ΠΤ 4182', totalGross: 24.8}, lines: [{}, {}, {}, {}], totals: {gross: 24.8}}};
     return {ok: false, status: 404};};
   const ctx = {native, confirmations: createConfirmations()};
   const p = await callClaudeTool(grant(), 'mws_prepare_mydata_prefill', {storeId: 'st1', orderIds: ['e1', 'f1']}, ctx);
-  assert.equal(p.drafts.length, 1); assert.match(p.notAllowed[0].why, /γραμμές/);
+  assert.equal(p.drafts.length, 1); assert.equal(p.drafts[0].hasOriginalPdf, true); assert.equal(p.drafts[0].myDataGross, 24.8);
+  assert.match(p.notAllowed[0].why, /γραμμές/); assert.match(p.charge, /Καμία χρέωση/);
   assert.equal(calls.filter(c => c.method === 'POST').length, 0);
   const done = await callClaudeTool(grant(), 'mws_confirm', {confirmationId: p.confirmationId}, ctx);
-  assert.equal(done.filled, 1); assert.deepEqual(calls.find(c => c.method === 'POST').body, {storeId: 'st1'});
+  assert.equal(done.filled, 1); assert.equal(done.results[0].prefillSource, 'PROVIDER_PDF'); assert.equal(done.results[0].lineCount, 4);
+  const posts = calls.filter(c => c.method === 'POST');
+  assert.equal(posts.length, 1); assert.equal(posts[0].path, '/api/commerce/documents/mydata/orders/e1/local-prefill');
+  assert.deepEqual(posts[0].body, {storeId: 'st1'});
+  assert.ok(!calls.some(c => /\/prefill$/.test(c.path)), 'no AI-reader prefill route');
+});
+
+test('21/12: myDATA prefill limits — up to 50 drafts, staff refused', async () => {
+  const ctx = {native: async () => ({ok: true, status: 200, data: {eligible: false, why: 'x'}}), confirmations: createConfirmations()};
+  await assert.rejects(callClaudeTool(grant(), 'mws_prepare_mydata_prefill', {storeId: 'st1', orderIds: Array.from({length: 51}, (_, i) => 'o' + i)}, ctx));
+  const staff = await callClaudeTool(grant('STAFF'), 'mws_prepare_mydata_prefill', {storeId: 'st1', orderIds: ['o1']}, ctx).catch(e => ({ok: false, reason: e.message}));
+  assert.equal(staff.ok, false);
+});
+
+test('21/12: myDATA sync without AI — rounds stop when nothing is pending, per-document failure stage kept', async () => {
+  const calls = []; let round = 0;
+  const native = async (g, r) => {calls.push(r); round++;
+    if (r.path !== '/api/commerce/documents/mydata/sync-originals') return {ok: false, status: 404};
+    if (round === 1) return {ok: true, status: 200, data: {originalsDownloaded: 2, originalsFailed: 1, created: 0, documents: [
+      {inboxId: 'i1', number: '00ΠΔΓ 5090', downloaded: true}, {inboxId: 'i2', number: '00ΠΔΓ 5223', downloaded: true},
+      {inboxId: 'i3', number: '00ΠΕΓ 1331', downloaded: false, originalFailureStage: 'identity'}]}};
+    return {ok: true, status: 200, data: {originalsDownloaded: 0, originalsFailed: 0, created: 0, documents: []}};};
+  const ctx = {native, confirmations: createConfirmations()};
+  const p = await callClaudeTool(grant(), 'mws_prepare_mydata_sync', {storeId: 'st1', rounds: 4}, ctx);
+  assert.equal(p.ok, true); assert.equal(p.maxOriginals, 12); assert.equal(calls.length, 0);
+  const done = await callClaudeTool(grant(), 'mws_confirm', {confirmationId: p.confirmationId}, ctx);
+  assert.equal(done.rounds, 2); assert.equal(done.originalsDownloaded, 2); assert.equal(done.aiJobsCreated, 0);
+  assert.equal(done.documents.find(d => d.inboxId === 'i3').originalFailureStage, 'identity');
+  assert.ok(calls.every(c => c.method === 'POST' && c.body.rounds === 1 && c.body.storeId === 'st1'));
+  await assert.rejects(callClaudeTool(grant(), 'mws_prepare_mydata_sync', {storeId: 'st1', rounds: 6}, ctx));
 });

@@ -440,9 +440,13 @@ async function performSync(req,branch=null){
       CASE WHEN ${productionOriginals} THEN COALESCE((m."rawPayload"->>'originalAttempts')::int,0) ELSE 0 END,
       m."fetchedAt" ASC, m."id" ASC LIMIT 3`;
   let originalsDownloaded=0,originalsFailed=0;
+  // 21/12/2026: ο Claude connector τρέχει τη λήψη χωρίς AI jobs (όπως χωρίς AI_READER).
+  const noAiJobs=req.mydataNoAiJobs===true;
+  const originalResults=[];
   for(const item of pending){try{
-    const result=await acquireOriginal(prisma,req.user.companyId,store.id,item.inboxId,req.user.id,Boolean(req.license?.superAdminBypass||(req.license?.activeModules?.includes("AI_READER")&&req.license?.activeModules?.includes("INVENTORY"))));
+    const result=await acquireOriginal(prisma,req.user.companyId,store.id,item.inboxId,req.user.id,!noAiJobs&&Boolean(req.license?.superAdminBypass||(req.license?.activeModules?.includes("AI_READER")&&req.license?.activeModules?.includes("INVENTORY"))));
     if(result.downloaded)originalsDownloaded++;
+    originalResults.push({inboxId:item.inboxId,downloaded:Boolean(result.downloaded)});
   }catch(cause){
     originalsFailed++;
     const originalStage=["transport","http","content_type","identity","redirect","viewer"].includes(cause?.originalStage)
@@ -450,8 +454,9 @@ async function performSync(req,branch=null){
     const originalHttpStatus=Number.isInteger(cause?.originalHttpStatus)
       && cause.originalHttpStatus>=100 && cause.originalHttpStatus<=599 ? cause.originalHttpStatus : null;
     await prisma.$executeRaw`UPDATE "MyDataInboundDocument" SET "rawPayload"="rawPayload"||jsonb_build_object('originalAttempts',COALESCE(("rawPayload"->>'originalAttempts')::int,0)+1,'originalError',${originalStage==="viewer"?myDataViewerOnlyMessage:"Το πρωτότυπο δεν κατέβηκε. Ελέγξτε τη διαθεσιμότητα και τον πάροχο."}::text,'originalFailureStage',${originalStage}::text,'originalFailureHttpStatus',${originalHttpStatus}::int) WHERE "companyId"=${req.user.companyId} AND "storeId"=${store.id} AND "inboxId"=${item.inboxId}`;
+    originalResults.push({inboxId:item.inboxId,downloaded:false,originalFailureStage:originalStage,originalFailureHttpStatus:originalHttpStatus});
   }}
-  const canPrepareDraft=Boolean(req.license?.superAdminBypass||(req.license?.activeModules?.includes("AI_READER")&&req.license?.activeModules?.includes("INVENTORY")));
+  const canPrepareDraft=!noAiJobs&&Boolean(req.license?.superAdminBypass||(req.license?.activeModules?.includes("AI_READER")&&req.license?.activeModules?.includes("INVENTORY")));
   const recovery = await recoverHistoricalOriginals({
     db: prisma, companyId: req.user.companyId, storeId: store.id, userId: req.user.id, source, originalsFromDate,
     reconcileExisting: canPrepareDraft,
@@ -492,8 +497,73 @@ async function performSync(req,branch=null){
     }
   }
   const message=created.length?`${created.length} νέα παραστατικά μπήκαν στα Πρόχειρα.`:fetched===0?"Η ΑΑΔΕ δεν επέστρεψε εισερχόμενα παραστατικά για αυτή τη σύνδεση και αυτό το διάστημα ΜΑΡΚ.":`Η ΑΑΔΕ επέστρεψε ${fetched} παραστατικά: ${duplicates} υπήρχαν ήδη, ${ignoredVat} δεν ταίριαξαν με το ΑΦΜ εταιρείας, ${missingMark} δεν είχαν ΜΑΡΚ. Δεν δημιουργήθηκε πρόχειρο.`;
-  return {ok:true,environment:integration.environment,fetched,created:created.length,duplicates,ignored,ignoredVat,ignoredBranch,missingMark,documents:created,originalsDownloaded,originalsFailed,xmlDraftsReplayed,viewerXmlDrafts:viewerDrafts.created,existingPhotosLinked,stockUpdated:false,fiscalTransmission:false,message:message+` Πρωτότυπα PDF: ${originalsDownloaded} λήψεις, ${originalsFailed} σε αναμονή/έλεγχο.`};
+  return {ok:true,environment:integration.environment,fetched,created:created.length,duplicates,ignored,ignoredVat,ignoredBranch,missingMark,documents:created,originalsDownloaded,originalsFailed,...(noAiJobs?{originalResults}:{}),xmlDraftsReplayed,viewerXmlDrafts:viewerDrafts.created,existingPhotosLinked,stockUpdated:false,fiscalTransmission:false,message:message+` Πρωτότυπα PDF: ${originalsDownloaded} λήψεις, ${originalsFailed} σε αναμονή/έλεγχο.`};
 }
+
+// 21/12/2026: Claude connector (Ιδιοκτήτης/Super Admin) — myDATA χωρίς χρέωση βοηθού.
+// Ούτε AiReaderJob ούτε AI/wallet: τοπικοί αναγνώστες γραμμών και λήψη πρωτοτύπων όπως χωρίς AI_READER.
+function connectorOwnerOnly(req){
+  if(req.user?.staffAccess===true||req.user?.tokenType==="STORE_OPERATOR"||!canSync(req))
+    throw syncError("Επιτρέπεται μόνο στον Ιδιοκτήτη ή στον Super Admin.",403);
+}
+async function connectorStore(req,storeId){
+  if(typeof storeId!=="string"||!storeId||storeId.length>160)throw syncError("Επίλεξε κατάστημα.",400);
+  const store=await prisma.store.findFirst({where:{id:storeId,companyId:req.user.companyId},select:{id:true}});
+  if(!store)throw syncError("Δεν βρέθηκε το κατάστημα.",404);
+  return store.id;
+}
+router.get("/documents/mydata/orders/:orderId/local-prefill",requireCompanyModule("DOCUMENTS"),async(req,res,next)=>{try{
+  connectorOwnerOnly(req);
+  const storeId=await connectorStore(req,String(req.query.storeId||"")),orderId=String(req.params.orderId||"").slice(0,180);
+  await ensureSchema();
+  const rows=await prisma.$queryRaw`
+    SELECT o."id",o."status",o."sourceType",COALESCE(to_jsonb(o)->>'reopenVersion','0') AS "reopenVersion",o."invoiceNumber",
+      s."name" AS "supplierName",m."mark",m."invoiceType",m."totalGross",i."status" AS "inboxStatus",(i."attachmentId" IS NOT NULL) AS "hasOriginalPdf",
+      (SELECT COUNT(*)::int FROM "PurchaseOrderLine" l WHERE l."orderId"=o."id") AS "lineCount"
+    FROM "PurchaseOrder" o
+    LEFT JOIN "Supplier" s ON s."id"=o."supplierId"
+    LEFT JOIN "MyDataInboundDocument" m ON m."companyId"=o."companyId" AND m."storeId"=o."storeId" AND m."rawPayload"->>'mydataDraftOrderId'=o."id"
+    LEFT JOIN "DocumentInbox" i ON i."id"=m."inboxId" AND i."companyId"=m."companyId" AND i."storeId"=m."storeId"
+    WHERE o."id"=${orderId} AND o."companyId"=${req.user.companyId} AND o."storeId"=${storeId} LIMIT 2`;
+  if(!rows.length)return res.status(404).json({error:"Δεν βρέθηκε το πρόχειρο στο κατάστημα."});
+  const r=rows[0],why=rows.length>1?"Περισσότερα από ένα παραστατικά myDATA.":!r.mark?"Δεν προέρχεται από myDATA.":r.status!=="NEW"?`Κατάσταση ${r.status}.`
+    :r.sourceType!=="POS_OCR_DRAFT"?"Δεν είναι πρόχειρο myDATA.":r.reopenVersion!=="0"?"Έχει ξανανοιχτεί.":r.lineCount?`Έχει ήδη ${r.lineCount} γραμμές.`
+    :!r.hasOriginalPdf?"Δεν υπάρχει αποθηκευμένο πρωτότυπο PDF (πρώτα λήψη πρωτοτύπων).":r.inboxStatus!=="IN_REVIEW"?"Το παραστατικό δεν είναι σε έλεγχο.":null;
+  res.json({orderId:r.id,invoiceNumber:r.invoiceNumber,supplierName:r.supplierName||null,mark:r.mark||null,invoiceType:r.invoiceType||null,
+    totalGross:r.totalGross==null?null:Number(r.totalGross),lineCount:r.lineCount,hasOriginalPdf:Boolean(r.hasOriginalPdf),eligible:!why,...(why?{why}:{})});
+}catch(error){next(error)}});
+router.post("/documents/mydata/orders/:orderId/local-prefill",requireCompanyModule("DOCUMENTS"),requireCompanyModule("INVENTORY"),async(req,res,next)=>{try{
+  connectorOwnerOnly(req);
+  const storeId=await connectorStore(req,req.body?.storeId),orderId=String(req.params.orderId||"").slice(0,180);
+  await ensureSchema();
+  const result=await prefillStoredMyDataDraft(prisma,{companyId:req.user.companyId,storeId,orderId,actorId:req.user.id},async()=>{});
+  res.json({lineCount:result.lineCount,...(result.prefillSource?{prefillSource:result.prefillSource}:{}),...(!result.lineCount&&result.prefillReason?{prefillReason:result.prefillReason}:{})});
+}catch(error){next(error)}});
+router.post("/documents/mydata/sync-originals",requireCompanyModule("DOCUMENTS"),async(req,res,next)=>{try{
+  connectorOwnerOnly(req);
+  const {storeId,rounds=1}=z.object({storeId:z.string().min(1).max(160),rounds:z.number().int().min(1).max(5).optional()}).strict().parse(req.body||{});
+  await connectorStore(req,storeId);
+  const results=new Map();let originalsDownloaded=0,originalsFailed=0,created=0,roundsRun=0;
+  for(let round=0;round<rounds;round++){
+    req.body={storeId};req.mydataNoAiJobs=true;
+    const r=await syncMyDataStore(req);
+    roundsRun++;originalsDownloaded+=r.originalsDownloaded||0;originalsFailed+=r.originalsFailed||0;created+=r.created||0;
+    for(const item of r.originalResults||[])results.set(item.inboxId,item);
+    if(!(r.originalResults||[]).length)break;
+  }
+  const ids=[...results.keys()];
+  const docs=ids.length?await prisma.$queryRaw`SELECT m."inboxId",m."mark",m."series",m."documentNumber",m."issuerVat",m."issueDate",m."totalGross",
+      m."rawPayload"->>'originalAttempts' AS "attempts",m."rawPayload"->>'mydataDraftOrderId' AS "orderId"
+    FROM "MyDataInboundDocument" m WHERE m."companyId"=${req.user.companyId} AND m."storeId"=${storeId} AND m."inboxId"=ANY(${ids})`:[];
+  const byId=new Map(docs.map(d=>[d.inboxId,d]));
+  await prisma.$executeRaw`INSERT INTO "StoreOperatorAudit" ("id","companyId","storeId","operatorId","actorId","eventType","details")
+    VALUES (${crypto.randomUUID()},${req.user.companyId},${storeId},${null},${req.user.id},'MYDATA_ORIGINALS_SYNC_NO_AI',${JSON.stringify({rounds:roundsRun,originalsDownloaded,originalsFailed})}::jsonb)`.catch(()=>{});
+  res.json({ok:true,rounds:roundsRun,created,originalsDownloaded,originalsFailed,aiJobsCreated:0,
+    documents:ids.map(id=>{const d=byId.get(id)||{},x=results.get(id);return {inboxId:id,orderId:d.orderId||null,mark:d.mark||null,
+      number:[d.series,d.documentNumber].filter(Boolean).join(" ")||null,issuerVat:d.issuerVat||null,issueDate:d.issueDate||null,
+      totalGross:d.totalGross==null?null:Number(d.totalGross),attempts:d.attempts==null?null:Number(d.attempts),downloaded:x.downloaded,
+      ...(x.originalFailureStage?{originalFailureStage:x.originalFailureStage,originalFailureHttpStatus:x.originalFailureHttpStatus}:{})};})});
+}catch(error){next(error)}});
 
 router.post("/documents/mydata/sync",requireCompanyModule("DOCUMENTS"),async(req,res,next)=>{try{
   if(req.user.staffAccess===true){

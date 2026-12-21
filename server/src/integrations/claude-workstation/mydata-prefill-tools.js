@@ -1,38 +1,60 @@
 import {fail} from './errors.js';
 import {summarizeOrder} from './purchase-fix-tools.js';
 
-// Λίστα ιδιοκτήτη §8 (21/12/2026): γραμμές από το πρωτότυπο myDATA για πρόχειρα χωρίς γραμμές.
-// Native POST /api/commerce/documents/mydata/orders/:orderId/prefill {storeId} (ίδιο με το κουμπί «Συμπλήρωση γραμμών
-// από myDATA»: μόνο ανοιχτό πρόχειρο myDATA με συνημμένο πρωτότυπο· η ανάγνωση γίνεται από τον AI Reader).
+// 21/12/2026: myDATA χωρίς χρέωση βοηθού (Ιδιοκτήτης/Super Admin).
+// 1) mws_prepare_mydata_prefill: γραμμές από το αποθηκευμένο πρωτότυπο PDF με τους τοπικούς αναγνώστες
+//    (prefillStoredMyDataDraft, native POST /api/commerce/documents/mydata/orders/:orderId/local-prefill)·
+//    κανένα AiReaderJob, καμία κλήση AI/wallet. Φρουροί: NEW / POS_OCR_DRAFT / reopenVersion 0 / κενό πρόχειρο.
+// 2) mws_prepare_mydata_sync: λήψη εκκρεμών πρωτοτύπων (ίδια λογική με POST /documents/mydata/sync,
+//    χωρίς AI jobs) σε έως 5 γύρους των 3 πρωτοτύπων (native POST /api/commerce/documents/mydata/sync-originals).
 const ID = /^[A-Za-z0-9_-]{1,180}$/;
+const MAX_ORDERS = 50;
 async function call(grant, ctx, storeId, request) {
   if (grant.kind === 'SUPER_ADMIN') return ctx.native(grant, {...request, authorization: await ctx.platform.scoped(grant, storeId)});
   return ctx.native(grant, {...request, storeId});
 }
+const ownerOnly = grant => grant.kind === 'STAFF' ? {ok: false, reason: 'Μόνο ο Ιδιοκτήτης ή ο Super Admin.'} : null;
+const money = n => n == null || !Number.isFinite(Number(n)) ? null : Math.round(Number(n) * 100) / 100;
 
 export const mydataPrefillTools = [
-  {name: 'mws_prepare_mydata_prefill', title: 'Προετοιμασία: γραμμές από myDATA σε πρόχειρα χωρίς γραμμές', readOnly: true,
-    description: 'Ετοιμάζει (ΔΕΝ εκτελεί) συμπλήρωση γραμμών από το πρωτότυπο PDF του myDATA για έως 20 πρόχειρα αγοράς ΧΩΡΙΣ γραμμές (ίδιο με το κουμπί «Συμπλήρωση γραμμών από myDATA»· η ανάγνωση γίνεται από τον AI Reader και μπορεί να χρεώνει AI). Οι γραμμές μπαίνουν στο πρόχειρο για έλεγχο· τίποτα δεν οριστικοποιείται. Εκτέλεση μόνο με mws_confirm μετά από ρητό ναι.',
+  {name: 'mws_prepare_mydata_prefill', title: 'Προετοιμασία: γραμμές από το πρωτότυπο myDATA (χωρίς χρέωση βοηθού)', readOnly: true,
+    description: 'Ετοιμάζει (ΔΕΝ εκτελεί) συμπλήρωση γραμμών για έως 50 κενά πρόχειρα myDATA από το ΑΠΟΘΗΚΕΥΜΕΝΟ πρωτότυπο PDF, με τους τοπικούς αναγνώστες (Entersoft, vs.gr, Epsilon, impact κ.ά.). Χωρίς AI και χωρίς χρέωση wallet. Μόνο πρόχειρα NEW από myDATA, χωρίς γραμμές, που δεν ξανανοίχτηκαν. Αν λείπει το πρωτότυπο, πρώτα mws_prepare_mydata_sync. Τίποτα δεν οριστικοποιείται. Εκτέλεση μόνο με mws_confirm μετά από ρητό ναι.',
     inputSchema: {type: 'object', additionalProperties: false, required: ['storeId', 'orderIds'], properties: {storeId: {type: 'string'},
-      orderIds: {type: 'array', minItems: 1, maxItems: 20, items: {type: 'string'}}}},
+      orderIds: {type: 'array', minItems: 1, maxItems: MAX_ORDERS, items: {type: 'string'}}}},
     async run(grant, args, ctx) {
       if (!args || typeof args !== 'object' || Object.keys(args).some(k => !['storeId', 'orderIds'].includes(k))) fail('MWS_INVALID_ARGUMENTS', 422);
       if (typeof args.storeId !== 'string' || !ID.test(args.storeId)) fail('MWS_INVALID_ARGUMENTS', 422);
-      const storeId = args.storeId;
-      if (!Array.isArray(args.orderIds) || !args.orderIds.length || args.orderIds.length > 20 || args.orderIds.some(x => typeof x !== 'string' || !ID.test(x)) || new Set(args.orderIds).size !== args.orderIds.length) fail('MWS_INVALID_ARGUMENTS', 422);
-      const rows = [];
+      if (!Array.isArray(args.orderIds) || !args.orderIds.length || args.orderIds.length > MAX_ORDERS || args.orderIds.some(x => typeof x !== 'string' || !ID.test(x)) || new Set(args.orderIds).size !== args.orderIds.length) fail('MWS_INVALID_ARGUMENTS', 422);
+      const denied = ownerOnly(grant); if (denied) return denied;
+      const storeId = args.storeId, rows = [];
       for (const orderId of args.orderIds) {
-        const r = await call(grant, ctx, storeId, {method: 'GET', path: `/api/purchase-orders/${encodeURIComponent(orderId)}/detail`, query: {storeId}});
-        if (!r.ok) {rows.push({orderId, eligible: false, why: 'Δεν βρέθηκε στο κατάστημα.'}); continue;}
-        const o = summarizeOrder(r.data);
-        const why = o.status !== 'NEW' ? `Κατάσταση ${o.status}.` : o.lineCount ? `Έχει ήδη ${o.lineCount} γραμμές.` : null;
-        rows.push({orderId, invoiceNumber: o.invoiceNumber, supplier: o.supplierName, eligible: !why, ...(why ? {why} : {})});
+        const r = await call(grant, ctx, storeId, {method: 'GET', path: `/api/commerce/documents/mydata/orders/${encodeURIComponent(orderId)}/local-prefill`, query: {storeId}});
+        if (!r.ok) {rows.push({orderId, eligible: false, why: r.message || 'Δεν βρέθηκε στο κατάστημα.'}); continue;}
+        const d = r.data || {};
+        rows.push({orderId, invoiceNumber: d.invoiceNumber ?? null, supplier: d.supplierName ?? null, mark: d.mark ?? null, myDataGross: money(d.totalGross),
+          lineCount: d.lineCount ?? null, hasOriginalPdf: Boolean(d.hasOriginalPdf), eligible: d.eligible === true, ...(d.why ? {why: d.why} : {})});
       }
       const ok = rows.filter(r => r.eligible);
-      if (!ok.length) return {ok: false, reason: 'Κανένα πρόχειρο χωρίς γραμμές.', rows};
-      const c = ctx.confirmations.create(grant, {action: 'MYDATA_PREFILL', storeId, payload: {orderIds: ok.map(r => r.orderId)}});
-      return {ok: true, action: 'Συμπλήρωση γραμμών από myDATA', storeId, drafts: ok, notAllowed: rows.filter(r => !r.eligible),
-        effect: 'Ο AI Reader διαβάζει το PDF myDATA και γράφει γραμμές στο πρόχειρο για έλεγχο (μετά: mws_purchase_invoice_detail / διόρθωση). Δεν οριστικοποιείται τίποτα.', ...c};
+      if (!ok.length) return {ok: false, reason: 'Κανένα κενό πρόχειρο myDATA με αποθηκευμένο πρωτότυπο.', rows};
+      const c = ctx.confirmations.create(grant, {action: 'MYDATA_PREFILL', storeId, payload: {orderIds: ok.map(r => r.orderId), local: true}});
+      return {ok: true, action: 'Συμπλήρωση γραμμών από το πρωτότυπο myDATA (τοπικά, χωρίς βοηθό)', storeId, drafts: ok, notAllowed: rows.filter(r => !r.eligible),
+        charge: 'Καμία χρέωση βοηθού/wallet.',
+        effect: 'Οι τοπικοί αναγνώστες διαβάζουν το αποθηκευμένο PDF και γράφουν γραμμές στο πρόχειρο για έλεγχο. Δεν οριστικοποιείται τίποτα. Καταγράφεται στο ιστορικό.', ...c};
+    }},
+  {name: 'mws_prepare_mydata_sync', title: 'Προετοιμασία: λήψη εκκρεμών πρωτοτύπων myDATA (χωρίς χρέωση βοηθού)', readOnly: true,
+    description: 'Ετοιμάζει (ΔΕΝ εκτελεί) λήψη myDATA για ένα κατάστημα, όπως το κουμπί «Λήψη από myDATA», αλλά χωρίς AI jobs/χρέωση: νέα παραστατικά και εκκρεμή πρωτότυπα PDF (μαζί με την οριοθετημένη επανάληψη impact/Epsilon attempt 3→4). Κάθε γύρος κατεβάζει έως 3 πρωτότυπα· rounds 1–5. Επιστρέφει ανά παραστατικό αν κατέβηκε ή το στάδιο αποτυχίας. Μετά: mws_prepare_mydata_prefill για τις γραμμές. Εκτέλεση μόνο με mws_confirm μετά από ρητό ναι.',
+    inputSchema: {type: 'object', additionalProperties: false, required: ['storeId'], properties: {storeId: {type: 'string'},
+      rounds: {type: 'integer', minimum: 1, maximum: 5}}},
+    async run(grant, args, ctx) {
+      if (!args || typeof args !== 'object' || Object.keys(args).some(k => !['storeId', 'rounds'].includes(k))) fail('MWS_INVALID_ARGUMENTS', 422);
+      if (typeof args.storeId !== 'string' || !ID.test(args.storeId)) fail('MWS_INVALID_ARGUMENTS', 422);
+      const rounds = args.rounds ?? 1;
+      if (!Number.isInteger(rounds) || rounds < 1 || rounds > 5) fail('MWS_INVALID_ARGUMENTS', 422);
+      const denied = ownerOnly(grant); if (denied) return denied;
+      const c = ctx.confirmations.create(grant, {action: 'MYDATA_SYNC_NO_AI', storeId: args.storeId, payload: {rounds}});
+      return {ok: true, action: 'Λήψη myDATA και εκκρεμών πρωτοτύπων (χωρίς βοηθό)', storeId: args.storeId, rounds, maxOriginals: rounds * 3,
+        charge: 'Καμία χρέωση βοηθού/wallet· δεν δημιουργούνται AI jobs.',
+        effect: 'Νέα παραστατικά της ΑΑΔΕ μπαίνουν στα Πρόχειρα και κατεβαίνουν εκκρεμή πρωτότυπα PDF. Δεν καταχωρείται απόθεμα, δεν γίνεται διαβίβαση. Καταγράφεται στο ιστορικό.', ...c};
     }},
 ];
 
@@ -40,14 +62,35 @@ export const mydataPrefillConfirm = {
   async MYDATA_PREFILL(grant, ctx, item) {
     const results = [];
     for (const orderId of item.payload.orderIds) {
-      const r = await call(grant, ctx, item.storeId, {method: 'POST', path: `/api/commerce/documents/mydata/orders/${encodeURIComponent(orderId)}/prefill`,
-        body: {storeId: item.storeId}, timeout: 170_000});
-      results.push(r.ok ? {orderId, ok: !r.data?.reconciliationRequired, lines: r.data?.lineCount ?? null,
-          ...(r.data?.reconciliationRequired ? {why: 'Χρειάζεται συμφωνία με πρόχειρο POS (ίδιο τιμολόγιο) στη θυρίδα myDATA.'} : {}),
-          ...(r.data?.prefillReason ? {why: r.data.prefillReason} : {})}
-        : {orderId, ok: false, why: r.message || 'Απορρίφθηκε.'});
+      const local = item.payload.local === true;
+      const r = await call(grant, ctx, item.storeId, local
+        ? {method: 'POST', path: `/api/commerce/documents/mydata/orders/${encodeURIComponent(orderId)}/local-prefill`, body: {storeId: item.storeId}, timeout: 120_000}
+        : {method: 'POST', path: `/api/commerce/documents/mydata/orders/${encodeURIComponent(orderId)}/prefill`, body: {storeId: item.storeId}, timeout: 170_000});
+      if (!r.ok) {results.push({orderId, ok: false, why: r.message || 'Απορρίφθηκε.'}); continue;}
+      const d = r.data || {}, row = {orderId, ok: Boolean(d.lineCount) && !d.reconciliationRequired, lineCount: d.lineCount ?? null,
+        ...(d.prefillSource ? {prefillSource: d.prefillSource} : {}), ...(d.prefillReason ? {prefillReason: d.prefillReason} : {}),
+        ...(d.reconciliationRequired ? {why: 'Χρειάζεται συμφωνία με πρόχειρο POS (ίδιο τιμολόγιο) στη θυρίδα myDATA.'} : {})};
+      if (row.lineCount) {
+        const detail = await call(grant, ctx, item.storeId, {method: 'GET', path: `/api/purchase-orders/${encodeURIComponent(orderId)}/detail`, query: {storeId: item.storeId}});
+        if (detail.ok) {const o = summarizeOrder(detail.data); Object.assign(row, {invoiceNumber: o.invoiceNumber, gross: o.totalGross ?? null});}
+      }
+      results.push(row);
     }
-    return {ok: results.some(r => r.ok), done: 'MYDATA_PREFILL', filled: results.filter(r => r.ok && r.lines).length, results,
-      next: 'Έλεγξε τις γραμμές (mws_purchase_invoice_detail) πριν από οριστικοποίηση.'};
+    return {ok: results.some(r => r.ok), done: 'MYDATA_PREFILL', filled: results.filter(r => r.ok).length, results,
+      ...(item.payload.local ? {charge: 'Καμία χρέωση βοηθού.'} : {}),
+      next: 'Έλεγξε τις γραμμές και ότι το σύνολο ισούται με το myDATA (mws_purchase_invoice_detail) πριν από οριστικοποίηση.'};
+  },
+  async MYDATA_SYNC_NO_AI(grant, ctx, item) {
+    const documents = new Map(); let downloaded = 0, failed = 0, created = 0, roundsRun = 0, stop = null;
+    for (let round = 0; round < item.payload.rounds; round++) {
+      const r = await call(grant, ctx, item.storeId, {method: 'POST', path: '/api/commerce/documents/mydata/sync-originals', body: {storeId: item.storeId, rounds: 1}, timeout: 180_000});
+      if (!r.ok) {stop = r.message || 'Η λήψη δεν ολοκληρώθηκε.'; break;}
+      roundsRun++; downloaded += r.data?.originalsDownloaded || 0; failed += r.data?.originalsFailed || 0; created += r.data?.created || 0;
+      for (const d of r.data?.documents || []) documents.set(d.inboxId, d);
+      if (!(r.data?.documents || []).length) break;
+    }
+    return {ok: roundsRun > 0, done: 'MYDATA_SYNC_NO_AI', rounds: roundsRun, created, originalsDownloaded: downloaded, originalsFailed: failed, aiJobsCreated: 0,
+      documents: [...documents.values()], ...(stop ? {stoppedBecause: stop} : {}),
+      next: 'Για τα πρόχειρα με πρωτότυπο που κατέβηκε: mws_prepare_mydata_prefill (orderId).'};
   },
 };
