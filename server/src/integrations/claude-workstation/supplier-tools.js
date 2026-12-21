@@ -87,6 +87,33 @@ export const supplierTools = [
         ...(assign.orders.length ? {assignTo: assign.orders} : {}), ...(assign.skipped.length ? {notAssignable: assign.skipped} : {}), verified: Boolean(found?.valid), source: found?.valid ? source : 'Χωρίς επιβεβαίωση — επωνυμία από τον χρήστη',
         ...(found?.profession ? {profession: found.profession} : {}), effect: 'Δημιουργείται ενεργός προμηθευτής για όλη την εταιρεία.', ...c};
     }},
+  {name: 'mws_prepare_merge_suppliers', title: 'Προετοιμασία: συγχώνευση διπλού προμηθευτή', readOnly: true,
+    description: 'Ετοιμάζει (ΔΕΝ εκτελεί) συγχώνευση ενός διπλού προμηθευτή (sourceSupplierId, θα γίνει ανενεργός) σε αυτόν που μένει (targetSupplierId), ίδια εταιρεία: όλα τα τιμολόγια, παραστατικά, πληρωμές, προκαταβολές, διορθώσεις υπολοίπου, δελτία, θυρίδα και αντιστοιχίσεις κωδικών περνούν στον target σε μία συναλλαγή. Απορρίπτεται αν έχουν διαφορετικό ΑΦΜ, ίδιο αριθμό παραστατικού και στους δύο ή ίδιο κωδικό σε διαφορετικό είδος. Δεν αναιρείται αυτόματα. Υποχρεωτική αιτιολογία. Μόνο Ιδιοκτήτης/Super Admin. Εκτέλεση μόνο με mws_confirm μετά από ρητό ναι.',
+    inputSchema: {type: 'object', additionalProperties: false, required: ['storeId', 'targetSupplierId', 'sourceSupplierId', 'reason'], properties: {
+      storeId: {type: 'string'}, targetSupplierId: {type: 'string', description: 'Ο προμηθευτής που ΜΕΝΕΙ'}, sourceSupplierId: {type: 'string', description: 'Ο διπλός που συγχωνεύεται και γίνεται ανενεργός'},
+      reason: {type: 'string', minLength: 5, maxLength: 300}}},
+    async run(grant, args, ctx) {
+      only(args, ['storeId', 'targetSupplierId', 'sourceSupplierId', 'reason']);
+      for (const k of ['storeId', 'targetSupplierId', 'sourceSupplierId']) if (typeof args[k] !== 'string' || !ID.test(args[k])) fail('MWS_INVALID_ARGUMENTS', 422);
+      const reason = text(args.reason, 300);
+      if (!reason || reason.length < 5) return {ok: false, reason: 'Χρειάζεται αιτιολογία (τουλάχιστον 5 χαρακτήρες).'};
+      if (grant.kind === 'STAFF') return {ok: false, reason: 'Η συγχώνευση προμηθευτών γίνεται από Ιδιοκτήτη ή Super Admin.'};
+      const {storeId, targetSupplierId: targetId, sourceSupplierId: sourceId} = args;
+      const r = await storeCall(grant, ctx, storeId, {method: 'POST', path: '/api/commerce/suppliers/merge/preview', body: {storeId, targetId, sourceId}});
+      if (!r.ok) return {ok: false, status: r.status, reason: r.message || 'Το MyWorkStation απέρριψε την προεπισκόπηση.'};
+      const p = r.data || {};
+      const why = {SAME_SUPPLIER: 'Είναι ο ίδιος προμηθευτής.', SUPPLIER_NOT_FOUND: 'Δεν βρέθηκε ένας από τους δύο προμηθευτές στην εταιρεία.', TARGET_INACTIVE: 'Ο προμηθευτής που μένει είναι ανενεργός.',
+        DIFFERENT_TAX_ID: 'Έχουν διαφορετικό ΑΦΜ: δεν είναι ο ίδιος προμηθευτής.', DUPLICATE_DOCUMENTS: 'Υπάρχει ίδιος αριθμός παραστατικού και στους δύο· θα γινόταν διπλό. Λύσε πρώτα τα διπλά.',
+        MAPPING_CONFLICTS: 'Ο ίδιος κωδικός προμηθευτή δείχνει σε διαφορετικό είδος σε κάθε προμηθευτή. Διόρθωσε πρώτα τις αντιστοιχίσεις.'};
+      const brief = x => x ? {id: x.id, name: x.name, taxId: x.taxId || null, active: x.active} : null;
+      if (!p.ok) return {ok: false, reason: why[p.reason] || p.reason, target: brief(p.target), source: brief(p.source),
+        ...(p.duplicateDocuments?.length ? {duplicateDocuments: p.duplicateDocuments} : {}), ...(p.mappingConflicts?.length ? {mappingConflicts: p.mappingConflicts} : {})};
+      const c = ctx.confirmations.create(grant, {action: 'MERGE_SUPPLIERS', storeId, payload: {storeId, targetId, sourceId, reason}});
+      return {ok: true, action: 'Συγχώνευση διπλού προμηθευτή', storeId, keeps: brief(p.target), mergesAndDeactivates: brief(p.source), reason,
+        moves: Object.fromEntries(Object.entries(p.counts || {}).filter(([, n]) => n > 0)), affectedStores: p.stores || [],
+        approvedDocumentsGross: p.approvedDocumentsGross, identicalMappingsRemoved: p.sameMappings || 0,
+        effect: 'Όλες οι εγγραφές του διπλού περνούν στον προμηθευτή που μένει, σε μία συναλλαγή· ο διπλός γίνεται ανενεργός (δεν διαγράφεται). Απόθεμα και ποσά δεν αλλάζουν. ΔΕΝ αναιρείται αυτόματα. Καταγράφεται με την αιτιολογία.', ...c};
+    }},
 ];
 
 export const supplierConfirm = {
@@ -102,6 +129,13 @@ export const supplierConfirm = {
     }
     if (item.payload.orderIds?.length && supplierId) {const a = await assignOrders(grant, ctx, storeId, supplierId, item.payload.orderIds); out.assigned = a; out.ok = out.ok && a.every(x => x.ok);}
     return out;
+  },
+  async MERGE_SUPPLIERS(grant, ctx, item) {
+    const {storeId, targetId, sourceId, reason} = item.payload;
+    const r = await storeCall(grant, ctx, storeId, {method: 'POST', path: '/api/commerce/suppliers/merge', body: {storeId, targetId, sourceId, reason}, timeout: 150_000});
+    if (!r.ok) return {ok: false, status: r.status, reason: r.data?.reason || r.message || 'Η συγχώνευση απορρίφθηκε· δεν άλλαξε τίποτα.'};
+    return {ok: true, done: 'MERGE_SUPPLIERS', keeps: r.data?.target?.name, deactivated: r.data?.source?.name,
+      moved: Object.fromEntries(Object.entries(r.data?.moved || {}).filter(([, n]) => Number(n) > 0))};
   },
   async ASSIGN_SUPPLIER(grant, ctx, item) {
     const a = await assignOrders(grant, ctx, item.storeId, item.payload.supplierId, item.payload.orderIds);

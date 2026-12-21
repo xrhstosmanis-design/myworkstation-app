@@ -11,6 +11,10 @@
 - Όταν και αυτό το αρχείο μεγαλώσει (ενδεικτικά πάνω από 256 KiB), συνεχίζουμε σε νέο αρχείο με τον ίδιο τρόπο.
 
 
+## 2026-12-21 — §4β Συγχώνευση διπλού προμηθευτή (AWAITING LAB)
+
+- Checkpoint: `CHECKPOINTS/CHANGES/2026-12-21-supplier-merge.md`.
+
 ## 2026-12-21 — Claude myDATA λήψη: γύροι μόνο με πρόοδο (LAB FAIL → διόρθωση)
 
 - Checkpoint: `CHECKPOINTS/CHANGES/2026-12-21-claude-mydata-sync-rounds.md`.
