@@ -132,7 +132,9 @@ test("finalized invoice previews selected labels using a fresh price and blocks 
   let html="", requests=0, price=2;
   const opened=[];
   window.open=()=>{const popup={closed:false,close(){this.closed=true;},document:{open(){},write(body){html=body;},close(){}}};opened.push(popup);return popup;};
-  const api=async path=>{
+  const printed=[];
+  const api=async (path,options)=>{
+    if (/\/api\/shelf-labels\/stores\/[^/]+\/printed$/.test(path)) { printed.push(JSON.parse(options.body)); return {ok:true}; }
     requests++;
     assert.match(path,/\/invoice\/detail\?storeId=store&shelfLabels=true$/);
     return {storeId:"store",status:"READY",settings:{widthMm:70,heightMm:38},suggestions:[
@@ -161,6 +163,9 @@ test("finalized invoice previews selected labels using a fresh price and blocks 
     assert.match(html,/label-image-1/);
     assert.match(html,/4,40.*\/L/);
     assert.equal(opened[1].closed,false);
+    // Η εκτύπωση σημειώνεται στην παρακολούθηση ετικετών ραφιού με την τρέχουσα τιμή.
+    await tick();
+    assert.deepEqual(printed,[{items:[{barcode,cents:220}],source:"INVOICE_LABELS"}]);
   }finally{window.close();}
 });
 
