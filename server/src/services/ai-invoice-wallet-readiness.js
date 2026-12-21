@@ -12,7 +12,7 @@ export function invoicePageTariff(env,model,apiVersion){
 export function invoiceWalletReadiness(env=process.env){
   const globalEnabled=env.AI_OWNER_WALLET_ENABLED==='true'&&env.AI_OWNER_WALLET_INVOICES_ENABLED==='true';
   const providerConfigured=Boolean(env.OPENAI_API_KEY&&env.AZURE_DOCUMENT_INTELLIGENCE_ENDPOINT&&env.AZURE_DOCUMENT_INTELLIGENCE_KEY);
-  const models=[...new Set([env.OPENAI_INVOICE_MODEL||'gpt-5',env.OPENAI_INVOICE_FAST_MODEL||env.OPENAI_INVOICE_MODEL||'gpt-5-mini',env.OPENAI_INVOICE_FULL_MODEL||env.OPENAI_INVOICE_FAST_MODEL||'gpt-5-mini',env.OPENAI_INVOICE_ASSISTANT_MODEL||'gpt-5.6-sol'])];
+  const models=[...new Set([env.OPENAI_INVOICE_MODEL||'gpt-5.6-sol',env.OPENAI_INVOICE_FAST_MODEL||env.OPENAI_INVOICE_MODEL||'gpt-5.6-sol',env.OPENAI_INVOICE_FULL_MODEL||env.OPENAI_INVOICE_FAST_MODEL||'gpt-5.6-sol',env.OPENAI_INVOICE_ASSISTANT_MODEL||'gpt-5.6-sol'])];
   let tariffConfigured=false;
   try{
     const schedule=env.AI_OWNER_WALLET_INVOICE_TARIFFS??env.AI_OWNER_WALLET_TARIFFS;

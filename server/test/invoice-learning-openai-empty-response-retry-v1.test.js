@@ -12,9 +12,9 @@ test("Invoice Learning retries empty or invalid OpenAI structured responses once
 
 
 test("Invoice Learning bounds the OpenAI fallback before the Render gateway timeout",()=>{
-  assert.match(route,/OPENAI_INVOICE_FAST_MODEL\|\|process\.env\.OPENAI_INVOICE_MODEL\|\|"gpt-5-mini"/);
+  assert.match(route,/OPENAI_INVOICE_FAST_MODEL\|\|process\.env\.OPENAI_INVOICE_MODEL\|\|"gpt-5\.6-sol"/);
   assert.match(route,/signal:AbortSignal\.timeout\(OPENAI_FALLBACK_TIMEOUT_MS\)/);
-  assert.match(route,/reasoning:\{effort:"minimal"\}/);
+  assert.match(route,/reasoning:minimalReasoning\(openAiFallbackModel\(\)\)/);
   assert.match(route,/supervisedTimeoutResponse\("AI_PROVIDER_TIMEOUT"/);
   assert.match(route,/supervisedTimeoutResponse\("AI_RETRY_TIMEOUT"/);
 });

@@ -1,5 +1,6 @@
 // Cost classification: PLATFORM_INTERNAL. This central catalogue/learning route
 // has no authorized customer/store beneficiary; never assign a guessed payer.
+import {minimalReasoning} from "../lib/openai-model-defaults.js";
 import crypto from "crypto";
 import {Router} from "express";
 import {knowledgeForSupplier} from "../lib/invoice-learning-product-knowledge.js";
@@ -12,7 +13,7 @@ const router=Router();
 const AZURE_API_VERSION="2024-11-30";
 const AZURE_MODEL_ID="prebuilt-invoice";
 const OPENAI_FALLBACK_TIMEOUT_MS=Math.max(5000,Math.min(45000,Number(process.env.OPENAI_INVOICE_FALLBACK_TIMEOUT_MS||30000)));
-const openAiFallbackModel=()=>process.env.OPENAI_INVOICE_FAST_MODEL||process.env.OPENAI_INVOICE_MODEL||"gpt-5-mini";
+const openAiFallbackModel=()=>process.env.OPENAI_INVOICE_FAST_MODEL||process.env.OPENAI_INVOICE_MODEL||"gpt-5.6-sol";
 // The Learning Lab must not accept whichever stochastic provider response
 // happens to arrive first. Keep up to three candidates for the same uploaded
 // bytes, choose the strongest mathematically reconciled candidate, and reuse
@@ -696,7 +697,7 @@ router.get("/invoice-learning/mobile-upload-sessions/:id",(req,res)=>{
   res.json(upload.dataUrl?{status:"READY",dataUrl:upload.dataUrl,filename:upload.filename,mimeType:upload.mimeType}:{status:"WAITING"});
 });
 
-router.get("/invoice-learning/ai-status",(req,res)=>res.json({connected:azureConfigured()||Boolean(process.env.OPENAI_API_KEY),azureConfigured:azureConfigured(),azureState:azureConfigured()?"READY":"NOT_CONFIGURED",openaiConnected:Boolean(process.env.OPENAI_API_KEY),providerOrder:["AZURE_DOCUMENT_INTELLIGENCE","OPENAI"],model:azureConfigured()?AZURE_MODEL_ID:(process.env.OPENAI_INVOICE_MODEL||"gpt-5")}));
+router.get("/invoice-learning/ai-status",(req,res)=>res.json({connected:azureConfigured()||Boolean(process.env.OPENAI_API_KEY),azureConfigured:azureConfigured(),azureState:azureConfigured()?"READY":"NOT_CONFIGURED",openaiConnected:Boolean(process.env.OPENAI_API_KEY),providerOrder:["AZURE_DOCUMENT_INTELLIGENCE","OPENAI"],model:azureConfigured()?AZURE_MODEL_ID:(process.env.OPENAI_INVOICE_MODEL||"gpt-5.6-sol")}));
 
 router.post("/invoice-learning/ai-recheck",async(req,res,next)=>{try{
   const {filename="invoice",mimeType="image/jpeg",fileData=""}=req.body||{};
@@ -736,7 +737,7 @@ router.post("/invoice-learning/ai-recheck",async(req,res,next)=>{try{
   if(!process.env.OPENAI_API_KEY)return res.status(503).json({error:azureState==="REQUEST_FAILED"?`Η σύνδεση με το Azure Document Intelligence απέτυχε (${azureFailureCode}) και δεν έχει συνδεθεί OPENAI_API_KEY για fallback.`:"Το Azure δεν έδωσε ασφαλές αποτέλεσμα και δεν έχει συνδεθεί OPENAI_API_KEY για fallback.",code:"AI_PROVIDER_NOT_CONFIGURED",azureState,azureFailureCode:azureFailureCode||undefined});
   const fileParts=pages.map(page=>{const base64=String(page.fileData).includes(",")?String(page.fileData).split(",").pop():String(page.fileData);return page.mimeType==="application/pdf"?{type:"input_file",filename:page.filename||"invoice.pdf",file_data:base64}:{type:"input_image",image_url:String(page.fileData).startsWith("data:")?page.fileData:`data:${page.mimeType};base64,${base64}`,detail:"high"}});
   const prompt="Διάβασε αποκλειστικά το πρωτότυπο ελληνικό τιμολόγιο. Μην χρησιμοποιείς OCR ή προηγούμενα πρόχειρα δεδομένα. Επίστρεψε documentType CREDIT_NOTE μόνο αν ο τίτλος του παραστατικού γράφει ρητά Πιστωτικό Τιμολόγιο, Πιστ. Τιμ., Δελτίο Επιστροφής ή Credit Note· αλλιώς INVOICE. Το Τιμολόγιο Πώλησης ή Τιμολόγιο Πώλησης - Δελτίο Αποστολής είναι πάντοτε INVOICE. Μην συμπεραίνεις πιστωτικό από αρνητικό ποσό, προηγούμενο υπόλοιπο ή μεμονωμένη λέξη επιστροφή. Διάβασε τον πίνακα ειδών γραμμή-γραμμή: κάθε ορατή γραμμή προϊόντος πρέπει να γίνει ένα ξεχωριστό productLines στοιχείο, ακόμη και αν έχει ίδιο κωδικό/περιγραφή με άλλη γραμμή. Για κάθε productLines στοιχείο, το rawText πρέπει να είναι πιστή μεταγραφή ολόκληρης της φυσικής τυπωμένης γραμμής, από τον πρώτο κωδικό έως την τελευταία στήλη, με όλους τους αριθμούς και τη μονάδα ακριβώς στην τυπωμένη σειρά· μην αναδιατάξεις και μην υπολογίσεις το rawText. Μην επιστρέψεις κενό productLines όταν βλέπεις πίνακα ειδών. Επίστρεψε μόνο πραγματικές γραμμές προϊόντων, supplier code, περιγραφή, ποσότητα, μονάδα, συσκευασία, τιμή, πραγματικές εκπτώσεις, καθαρή αξία, ΦΠΑ, μικτή αξία και barcode μόνο αν φαίνεται. Διασταύρωσε μαθηματικά τιμή, εκπτώσεις, ποσότητα και καθαρή αξία. documentDate σε YYYY-MM-DD.";
-  const callOpenAiFallback=retry=>fetch("https://api.openai.com/v1/responses",{method:"POST",headers:{Authorization:`Bearer ${process.env.OPENAI_API_KEY}`,"Content-Type":"application/json"},signal:AbortSignal.timeout(OPENAI_FALLBACK_TIMEOUT_MS),body:JSON.stringify({model:openAiFallbackModel(),reasoning:{effort:"minimal"},input:[{role:"user",content:[{type:"input_text",text:`${retry?`${prompt} ΑΠΑΙΤΕΙΤΑΙ έγκυρο JSON που ακολουθεί ακριβώς το schema.`:prompt} Το παραστατικό έχει ${pages.length} ${pages.length===1?"σελίδα":"σελίδες"}. Διάβασέ τες όλες με τη σειρά και επέστρεψε κάθε φυσική γραμμή ακριβώς μία φορά.`},...fileParts]}],text:{format:{type:"json_schema",name:"invoice_learning_extract",strict:true,schema}}})});
+  const callOpenAiFallback=retry=>fetch("https://api.openai.com/v1/responses",{method:"POST",headers:{Authorization:`Bearer ${process.env.OPENAI_API_KEY}`,"Content-Type":"application/json"},signal:AbortSignal.timeout(OPENAI_FALLBACK_TIMEOUT_MS),body:JSON.stringify({model:openAiFallbackModel(),reasoning:minimalReasoning(openAiFallbackModel()),input:[{role:"user",content:[{type:"input_text",text:`${retry?`${prompt} ΑΠΑΙΤΕΙΤΑΙ έγκυρο JSON που ακολουθεί ακριβώς το schema.`:prompt} Το παραστατικό έχει ${pages.length} ${pages.length===1?"σελίδα":"σελίδες"}. Διάβασέ τες όλες με τη σειρά και επέστρεψε κάθε φυσική γραμμή ακριβώς μία φορά.`},...fileParts]}],text:{format:{type:"json_schema",name:"invoice_learning_extract",strict:true,schema}}})});
   const safeOpenAiCall=async retry=>{try{return await callOpenAiFallback(retry)}catch(error){if(/TimeoutError|AbortError|aborted due to timeout/i.test(`${error?.name||""} ${error?.message||error}`))return null;throw error}};
   const supervisedTimeoutResponse=(code,error)=>{
     const cachedCandidates=Array.isArray(cachedRead?.candidates)?cachedRead.candidates:[],draft=azureDraft?.productLines?.length?azureDraft:cachedRead?.winner;

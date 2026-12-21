@@ -120,7 +120,7 @@ test('cash paper model override is scoped, priced and never falls back on 404',a
   env.AI_OWNER_WALLET_ENABLED='false';
   assert.equal(provider.configuration().model,'other-test');
   delete env.OPENAI_COMMAND_CENTER_MODEL;
-  assert.equal(provider.configuration().model,'gpt-5-mini');
+  assert.equal(provider.configuration().model,'gpt-5.6-sol');
 });
 
 test('404 diagnostics preserve only known codes and never the provider message',()=>{

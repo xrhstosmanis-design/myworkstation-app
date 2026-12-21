@@ -537,7 +537,7 @@ async function callFastOpenAiHeader({prompt,filePart,timing}){
     try{
       const remainingMs=deadline-Date.now();if(remainingMs<1000)break;
       finishAttempt=timing?.start("openai_attempt",attempt);
-      const model=process.env.OPENAI_INVOICE_FAST_MODEL||process.env.OPENAI_INVOICE_MODEL||"gpt-5-mini";
+      const model=process.env.OPENAI_INVOICE_FAST_MODEL||process.env.OPENAI_INVOICE_MODEL||"gpt-5.6-sol";
       const response=await fetch("https://api.openai.com/v1/responses",{method:"POST",headers:{Authorization:`Bearer ${process.env.OPENAI_API_KEY}`,"Content-Type":"application/json"},signal:AbortSignal.timeout(remainingMs),body:JSON.stringify({
         model,
         ...(model==="gpt-5"||model==="gpt-5-2025-08-07"?{reasoning:{effort:"minimal"}}:{}),

@@ -204,7 +204,7 @@ test('actual FAST model resolution changes reasoning only for exact GPT-5 target
     {fastModel:'gpt-5',generalModel:'gpt-5-mini',expected:'gpt-5',minimal:true},
     {fastModel:'',generalModel:'gpt-5-2025-08-07',expected:'gpt-5-2025-08-07',minimal:true},
     {fastModel:'gpt-5-mini',generalModel:'gpt-5',expected:'gpt-5-mini',minimal:false},
-    {fastModel:'',generalModel:'',expected:'gpt-5-mini',minimal:false},
+    {fastModel:'',generalModel:'',expected:'gpt-5.6-sol',minimal:false},
     {fastModel:'gpt-5-2025-08-07-preview',generalModel:'gpt-5',expected:'gpt-5-2025-08-07-preview',minimal:false},
     {fastModel:'gpt-5.1',generalModel:'gpt-5',expected:'gpt-5.1',minimal:false},
     {fastModel:'GPT-5',generalModel:'gpt-5',expected:'GPT-5',minimal:false},
@@ -393,7 +393,7 @@ test('actual PDF fallback correlates both providers and matching without changin
  assert.deepEqual(stageOutcomes(r.timings),[['exact_file_lookup','ok'],['azure_header','ok'],['azure_supplier_match','ok'],['openai_attempt','ok',1],['openai_header','ok'],['openai_supplier_match','ok'],['request_total','finished']]);
  assert.deepEqual(r.calls,['azure','openai']);assert.equal(r.result.totalGross,24.8);assert.equal(r.result.documentNumber,'FB-43');assert.equal(r.requests.length,1);
  assert.deepEqual(Object.keys(r.requests[0].body).sort(),['input','model','text']);
- assert.equal(r.requests[0].body.model,'gpt-5-mini');
+ assert.equal(r.requests[0].body.model,'gpt-5.6-sol');
  assert.equal(r.requests[0].body.input[0].content[1].file_data,'data:application/pdf;base64,c3ludGhldGlj');
  assert.equal(r.requests[0].body.text.format.strict,true);
 });
