@@ -87,9 +87,12 @@ export async function executeHotTableBootstrap(client,statement){
 //  2. runs each statement in its own short transaction with
 //     SET LOCAL lock_timeout, so a blocked DDL fails fast (startup exits and
 //     Render keeps the previous instance live) instead of queueing the app.
-const dropTriggerStatement=/^DROP TRIGGER IF EXISTS ([A-Za-z_][A-Za-z0-9_]*) ON "([A-Za-z_][A-Za-z0-9_]*)"\s*;?\s*$/;
-const createTriggerStatement=/^CREATE TRIGGER ([A-Za-z_][A-Za-z0-9_]*) [\s\S]* ON "([A-Za-z_][A-Za-z0-9_]*)" [\s\S]*$/;
-const normalizeTriggerDefinition=sql=>String(sql).replace(/\bpublic\.(?=")/g,"").replace(/\s+/g," ").replace(/\s*;\s*$/,"").trim();
+const dropTriggerStatement=/^\s*DROP TRIGGER IF EXISTS "?([A-Za-z_][A-Za-z0-9_]*)"? ON "([A-Za-z_][A-Za-z0-9_]*)"\s*;?\s*$/;
+const createTriggerStatement=/^\s*CREATE TRIGGER "?([A-Za-z_][A-Za-z0-9_]*)"?\s[\s\S]*\sON "([A-Za-z_][A-Za-z0-9_]*)"\s[\s\S]*$/;
+// pg_get_triggerdef prints public."T", leaves lowercase identifiers unquoted and
+// says EXECUTE FUNCTION; normalise the source statement the same way.
+const normalizeTriggerDefinition=sql=>String(sql).replace(/\bpublic\.(?=")/g,"").replace(/"([a-z_][a-z0-9_]*)"/g,"$1")
+ .replace(/\bEXECUTE PROCEDURE\b/gi,"EXECUTE FUNCTION").replace(/\s+/g," ").replace(/\s*;\s*$/,"").trim();
 
 export function pairedTriggerReplacement(statements,index){
   const drop=dropTriggerStatement.exec(statements[index]??"");
@@ -131,4 +134,10 @@ export async function runSchemaBootstrap(client,statements,{lockTimeout="5s"}={}
     const statement=statements[index];
     await guarded(client,lockTimeout,tx=>executeHotTableBootstrap(tx,statement));
   }
+}
+
+// For code that issues a DROP TRIGGER + CREATE TRIGGER pair directly.
+export async function replaceTriggerIfChanged(client,dropStatement,createStatement,{lockTimeout="5s"}={}){
+  if(!pairedTriggerReplacement([dropStatement,createStatement],0))throw new Error("replaceTriggerIfChanged needs a matching DROP/CREATE TRIGGER pair");
+  await runSchemaBootstrap(client,[dropStatement,createStatement],{lockTimeout});
 }

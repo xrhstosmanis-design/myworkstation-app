@@ -1,6 +1,6 @@
 import {packageStatements} from './lib/pos-stock-packages.js';
-import {executeHotTableBootstrap} from "./hot-table-schema.js";
 import {prisma} from "./prisma.js";
+import {runSchemaBootstrap} from "./hot-table-schema.js";
 
 const statements=[
 ...packageStatements,
@@ -197,6 +197,6 @@ $$ LANGUAGE plpgsql`,
 ];
 
 export async function ensureOwnerProductSchema(){
-  for(const statement of statements)await executeHotTableBootstrap(prisma,statement);
+  await runSchemaBootstrap(prisma,statements);
   console.log("Owner product management schema bootstrap completed.");
 }

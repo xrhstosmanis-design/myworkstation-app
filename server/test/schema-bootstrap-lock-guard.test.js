@@ -87,3 +87,27 @@ test("startup and route bootstraps use the guarded runner for the hot tables",as
     assert.ok(source.includes(needle),file);
   }
 });
+
+test("live trigger definitions printed by Postgres match the source statements",async()=>{
+  const {triggerAlreadyInstalled}=await import("../src/hot-table-schema.js");
+  const cases=[
+    ['DROP TRIGGER IF EXISTS mws_preserve_online_transaction_actor_trg ON "StoreTransaction"','\n    CREATE TRIGGER mws_preserve_online_transaction_actor_trg\n    BEFORE UPDATE ON "StoreTransaction"\n    FOR EACH ROW EXECUTE FUNCTION mws_preserve_online_transaction_actor()\n  ','CREATE TRIGGER mws_preserve_online_transaction_actor_trg BEFORE UPDATE ON public."StoreTransaction" FOR EACH ROW EXECUTE FUNCTION mws_preserve_online_transaction_actor()'],
+    ['DROP TRIGGER IF EXISTS "mws_live_stocktake_expected_after_movement" ON "StockMovement"','CREATE TRIGGER "mws_live_stocktake_expected_after_movement" AFTER INSERT ON "StockMovement" FOR EACH ROW EXECUTE FUNCTION "mws_adjust_live_stocktake_expected"()','CREATE TRIGGER mws_live_stocktake_expected_after_movement AFTER INSERT ON public."StockMovement" FOR EACH ROW EXECUTE FUNCTION mws_adjust_live_stocktake_expected()'],
+    ['DROP TRIGGER IF EXISTS "CashShiftSession_video_event" ON "CashShiftSession"','CREATE TRIGGER "CashShiftSession_video_event" AFTER INSERT OR UPDATE OF "status" ON "CashShiftSession" FOR EACH ROW EXECUTE FUNCTION "captureVideoOperationalEvent"()','CREATE TRIGGER "CashShiftSession_video_event" AFTER INSERT OR UPDATE OF status ON public."CashShiftSession" FOR EACH ROW EXECUTE FUNCTION "captureVideoOperationalEvent"()']
+  ];
+  for(const [drop,create,live] of cases){
+    const pair=pairedTriggerReplacement([drop,create],0);assert.ok(pair,drop);
+    assert.equal(await triggerAlreadyInstalled({$queryRaw:async()=>[{def:live}]},pair),true,drop);
+    assert.equal(await triggerAlreadyInstalled({$queryRaw:async()=>[{def:live.replace("AFTER INSERT","BEFORE INSERT").replace("BEFORE UPDATE","AFTER UPDATE")}]},pair),false,drop);
+  }
+});
+
+test("other startup trigger bootstraps no longer drop hot-table triggers unconditionally",async()=>{
+  for(const file of ["../src/online-transaction-actor-fix.js","../src/kat-online-ordering-bootstrap.js","../src/routes/store-preparation.js","../src/video-events-bootstrap.js"]){
+    const source=await readFile(new URL(file,import.meta.url),"utf8");
+    assert.ok(source.includes("replaceTriggerIfChanged("),file);
+    assert.equal(/\$executeRawUnsafe\(`DROP TRIGGER/.test(source),false,file);
+  }
+  const owner=await readFile(new URL("../src/owner-product-bootstrap.js",import.meta.url),"utf8");
+  assert.ok(owner.includes("runSchemaBootstrap(prisma,statements)"));
+});
