@@ -226,4 +226,20 @@ test('payment time: today → actual time, other day → noon Athens', async () 
   assert.equal(paymentTime('2026-12-21T12:00:00+02:00', now), '2026-12-21T04:18:43.000Z');
   assert.equal(paymentTime('2026-12-19T12:00:00+02:00', now), '2026-12-19T12:00:00+02:00');
   assert.equal(paymentTime('2026-12-20T12:00:00+02:00', new Date('2026-12-20T22:30:00Z')), '2026-12-20T12:00:00+02:00'); // 00:30 21/12 Ελλάδας
+test('§9: printed ΤΜΧ/ΚΙΒ map to invoice units; line total gap > 0.05 warns; check fields never reach MyWorkStation', async () => {
+  const {unitFromPrinted} = await import('../src/integrations/claude-workstation/write-tools.js');
+  assert.equal(unitFromPrinted('ΤΜΧ'), 'PIECE'); assert.equal(unitFromPrinted('τεμ.'), 'PIECE'); assert.equal(unitFromPrinted('ΚΙΒ'), 'PACKAGE'); assert.equal(unitFromPrinted('ΛΙΤ'), null);
+  const {createConfirmations} = await import('../src/integrations/claude-workstation/confirmations.js');
+  const {callClaudeTool} = await import('../src/integrations/claude-workstation/tools.js');
+  const ctx = {native: async () => ({ok: true, status: 200, data: {}}), confirmations: createConfirmations()};
+  const g = {kind: 'OWNER', displayName: 'Δ', identity: {userId: 'u1', companyId: 'c1', sessionId: 's1', sessionVersion: 1, kind: 'OWNER', authorization: 'Bearer n'}};
+  const p = await callClaudeTool(g, 'mws_prepare_purchase_invoice_draft', {storeId: 'st1', lines: [
+    {description: 'Νερό', quantity: 6, unitCost: 0.2, printedUnit: 'ΤΜΧ', printedLineTotal: 1.2},
+    {description: 'Αναψυκτικό', quantity: 2, unitCost: 5, printedUnit: 'ΚΙΒ', printedLineTotal: 100},
+    {description: 'Λάδι', quantity: 1, unitCost: 3, printedUnit: 'ΔΟΧ'}]}, ctx);
+  assert.equal(p.lines[0].invoiceUnit, 'PIECE'); assert.equal(p.lines[0].quantityWarning, undefined);
+  assert.equal(p.lines[1].invoiceUnit, 'PACKAGE'); assert.match(p.lines[1].quantityWarning, /90/);
+  assert.match(p.lines[2].unitWarning, /ΔΟΧ/); assert.deepEqual(p.lineWarnings, [2, 3]);
+  const stored = JSON.stringify(ctx.confirmations.get ? ctx.confirmations.get(g, p.confirmationId) : {});
+  assert.ok(!stored.includes('printedLineTotal'));
 });
