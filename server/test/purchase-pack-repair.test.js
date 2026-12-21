@@ -11,7 +11,7 @@ function fakeDb(rows){
   const tx={
     calls,
     $queryRaw:async(strings,...values)=>{const sql=strings.join("?");calls.push(["q",sql,values]);
-      if(sql.includes('INSERT INTO "PurchasePackRepair"'))return [{lineId:values[0]}];
+      if(sql.includes('FROM "StoreOperatorAudit"'))return tx.repairedLines?.has(values.at(-1))?[{"?column?":1}]:[];
       if(sql.includes('SELECT "stockUnitsPerInvoiceUnit"'))return [{stockUnitsPerInvoiceUnit:1}];
       if(sql.includes("pg_advisory_xact_lock"))return [{locked:false}];
       if(sql.includes('FROM "Supplier"'))return [];
@@ -93,4 +93,23 @@ test("An approved invoice awaiting its original gets the pack size on the line o
 test("A FINAL order that is not awaiting its invoice and has no stock posting stays refused",async()=>{
   const p=await previewPackRepair(fakeDb([{...baseRow,status:"FINAL",awaitingInvoice:false,hasPosting:false,posted:false}]),{items:[{lineId:"L1",factor:10}]});
   assert.equal(p.lines[0].reason,"NO_STOCK_POSTING");
+});
+
+// 21/12/2026: no runtime relation (the lifecycle check refuses deploys for an unreviewed table).
+test("Markers go to the reviewed StoreOperatorAudit; an already repaired line is skipped without writes",async()=>{
+  const db=fakeDb([baseRow]);
+  const p=await previewPackRepair(db,{items:[{lineId:"L1",factor:10}]});
+  await applyPackRepair(db,{id:"admin",isSuperAdmin:true},{items:[{lineId:"L1",factor:10}],confirm:true,previewHash:p.hash});
+  const sql=db.calls.map(c=>c[1]).join("\n");
+  assert.doesNotMatch(sql,/PurchasePackRepair/);
+  const marker=db.calls.find(c=>c[1].includes('INSERT INTO "StoreOperatorAudit"'));
+  assert.ok(marker); assert.ok(marker[2].includes("PURCHASE_PACK_REPAIR"));
+  assert.equal(JSON.parse(marker[2].find(v=>typeof v==="string"&&v.startsWith("{"))).lineId,"L1");
+  assert.match(sql,/UPDATE "StoreOperatorAudit" SET "details"="details"\|\|/);
+  const again=fakeDb([baseRow]);
+  const p2=await previewPackRepair(again,{items:[{lineId:"L1",factor:10}]});
+  const tx=await new Promise(r=>again.$transaction(async t=>{r(t)}));tx.repairedLines=new Set(["L1"]);
+  const r=await applyPackRepair(again,{id:"admin",isSuperAdmin:true},{items:[{lineId:"L1",factor:10}],confirm:true,previewHash:p2.hash});
+  assert.equal(r.results[0].skipped,"ALREADY_REPAIRED");
+  assert.doesNotMatch(again.calls.map(c=>c[1]).join("\n"),/INSERT INTO "StockMovement"|INSERT INTO "StoreOperatorAudit"/);
 });
