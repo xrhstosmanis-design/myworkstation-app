@@ -625,6 +625,35 @@ function turnoverCreditInvoiceEligible(){
 `;
 }
 
+// 21/12/2026: an invoice that arrived only through myDATA (never through the POS)
+// keeps settlementMode NULL, so it never appeared as an open invoice and could not
+// be paid. It is open when it is the APPROVED posted document of an INVOICED order
+// whose myDATA source draft has no payment, there is no other approved document
+// with the same number, and no active payment carries its number.
+const openInvoiceEligible=()=>Prisma.sql`(
+  COALESCE(d."settlementMode",'')='CREDIT' OR (
+    d."settlementMode" IS NULL AND d."status"='APPROVED' AND d."documentType"='INVOICE' AND d."paymentTransactionId" IS NULL
+    AND EXISTS(
+      SELECT 1 FROM "PurchaseOrderPosting" p
+      JOIN "PurchaseOrder" o ON o."id"=p."orderId" AND o."companyId"=p."companyId"
+      JOIN "PurchaseDocument" src ON src."id"=o."sourceDocumentId" AND src."companyId"=o."companyId" AND src."storeId"=o."storeId"
+      JOIN "MyDataInboundDocument" m ON m."companyId"=src."companyId" AND m."storeId"=src."storeId" AND m."rawPayload"->>'mydataDraftDocumentId'=src."id"
+      WHERE p."purchaseDocumentId"=d."id" AND p."companyId"=d."companyId" AND o."storeId"=d."storeId" AND o."status"='INVOICED'
+        AND src."paymentTransactionId" IS NULL AND src."settlementMode" IS NULL
+        AND NOT EXISTS(SELECT 1 FROM "SupplierPaymentAllocation" a WHERE a."purchaseDocumentId"=src."id")
+    )
+    AND NOT EXISTS(
+      SELECT 1 FROM "PurchaseDocument" other WHERE other."companyId"=d."companyId" AND other."id"<>d."id" AND other."status"='APPROVED' AND other."supplierId"=d."supplierId"
+        AND regexp_replace(upper(coalesce(other."documentNumber",'')),'[^A-ZΑ-Ω0-9]','','g')=regexp_replace(upper(coalesce(d."documentNumber",'')),'[^A-ZΑ-Ω0-9]','','g')
+    )
+    AND NOT EXISTS(
+      SELECT 1 FROM "StoreTransaction" paid WHERE paid."companyId"=d."companyId" AND paid."storeId"=d."storeId" AND paid."supplierId"=d."supplierId"
+        AND paid."type"='SUPPLIER_PAYMENT' AND paid."reversedAt" IS NULL AND COALESCE(paid."invoiceDocumentNumber",'')<>''
+        AND regexp_replace(upper(paid."invoiceDocumentNumber"),'[^A-ZΑ-Ω0-9]','','g')=regexp_replace(upper(coalesce(d."documentNumber",'')),'[^A-ZΑ-Ω0-9]','','g')
+    )
+  )
+)`;
+
 // The operator sees only the still allocatable balance of credit invoices. Pending
 // settlements reserve their amount, so two terminals cannot pay the same balance.
 router.get("/stores/:storeId/supplier-open-invoices",route(async(req,res)=>{
@@ -639,7 +668,7 @@ router.get("/stores/:storeId/supplier-open-invoices",route(async(req,res)=>{
     ? Prisma.sql`, (${turnoverCreditInvoiceEligible()}) AS "eligibleForTurnoverCredit"`
     : Prisma.empty;
   const rows=await prisma.$queryRaw`
-    SELECT d."id",d."documentNumber",d."documentDate",d."totalGross",d."status",d."documentType",st."name" AS "storeName",
+    SELECT d."id",d."documentNumber",d."documentDate",round(d."totalGross",2) AS "totalGross",d."status",d."documentType",st."name" AS "storeName",
       payment."amount" AS "reservedAmount", credit."amount" AS "creditAmount"${eligibility}
     FROM "PurchaseDocument" d
     JOIN "Store" st ON st."id"=d."storeId"
@@ -658,8 +687,8 @@ router.get("/stores/:storeId/supplier-open-invoices",route(async(req,res)=>{
     ) credit
     WHERE d."companyId"=${req.user.companyId} AND d."storeId"=${req.params.storeId} AND d."supplierId"=${supplierId}
       AND d."documentType"<>'CREDIT_NOTE'
-      AND d."status" IN ('DRAFT','APPROVED') AND COALESCE(d."settlementMode",'')='CREDIT'
-      AND d."totalGross">payment."amount"+credit."amount"
+      AND d."status" IN ('DRAFT','APPROVED') AND ${openInvoiceEligible()}
+      AND round(d."totalGross",2)>payment."amount"+credit."amount"
     ORDER BY d."documentDate" ASC,d."id" ASC
   `;
   const advanceData=await availableSupplierAdvances(req.user.companyId,req.params.storeId,supplierId);
@@ -821,11 +850,11 @@ router.post("/stores/:storeId/supplier-settlements",route(async(req,res)=>{
       :null;
     const documentIds=body.allocations.map(row=>row.purchaseDocumentId);
     const documents=await tx.$queryRaw`
-      SELECT "id","documentNumber","totalGross" FROM "PurchaseDocument"
-      WHERE "companyId"=${req.user.companyId} AND "storeId"=${store.id} AND "supplierId"=${body.supplierId}
-        AND "id"=ANY(${documentIds}::text[]) AND "status" IN ('DRAFT','APPROVED')
-        AND COALESCE("settlementMode",'')='CREDIT'
-      FOR UPDATE
+      SELECT d."id",d."documentNumber",round(d."totalGross",2) AS "totalGross" FROM "PurchaseDocument" d
+      WHERE d."companyId"=${req.user.companyId} AND d."storeId"=${store.id} AND d."supplierId"=${body.supplierId}
+        AND d."id"=ANY(${documentIds}::text[]) AND d."status" IN ('DRAFT','APPROVED')
+        AND ${openInvoiceEligible()}
+      FOR UPDATE OF d
     `;
     if(documents.length!==documentIds.length){const error=new Error("Επιλέχθηκε τιμολόγιο που δεν είναι πλέον ανοιχτή οφειλή του προμηθευτή.");error.status=409;throw error}
     const invoiceProofError=supplierProofMismatch(proof,{amount:total,method:body.paymentMethod,documentNumbers:documents.map(document=>document.documentNumber).filter(Boolean)});
