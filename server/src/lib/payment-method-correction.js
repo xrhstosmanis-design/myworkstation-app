@@ -142,7 +142,7 @@ export async function paymentMethodCorrectionCandidates(db,scope,{days=14}={}){
   FROM "StoreTransaction" t WHERE t."companyId"=${scope.companyId} AND t."storeId"=${scope.storeId}
    AND t."type" IN ('SUPPLIER_PAYMENT','OTHER_EXPENSE') AND t."reversedAt" IS NULL AND t."amount">0
    AND t."paymentMethod" IN ('BANK_TRANSFER','CORPORATE_CARD') AND t."sessionId" IS NULL AND COALESCE(t."subtractFromShift",false)=false
-   AND t."occurredAt">=NOW()-make_interval(days=>${span})
+   AND t."occurredAt">=NOW()-make_interval(days=>${span}::int)
   ORDER BY t."occurredAt" DESC LIMIT 100`;
  return {storeId:scope.storeId,days:span,items:rows.map(r=>({transactionId:r.id,type:r.type,amount:Number(r.amount),paymentMethod:r.paymentMethod,supplierName:r.supplierName||null,
   invoiceDocumentNumber:r.invoiceDocumentNumber||null,occurredAt:r.occurredAt,actorName:r.actorName||null,description:r.description||null}))};
