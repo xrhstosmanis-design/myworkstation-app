@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import {previewPackRepair,applyPackRepair,registerPurchasePackRepair} from "../src/services/purchase-pack-repair.js";
+import {previewPackRepair,applyPackRepair,registerPurchasePackRepair,previewCountReversal,applyCountReversal} from "../src/services/purchase-pack-repair.js";
 
 const baseRow={lineId:"L1",orderId:"O1",productId:"P1",supplierCode:"014",description:"TEREA AMBER",quantity:2,netAmount:74,exciseTotal:0,
   stockUnitsPerInvoiceUnit:1,companyId:"C1",storeId:"S1",supplierId:"SUP1",status:"INVOICED",invoiceNumber:"03ΤΔΑ 1",postedAt:"2026-11-24T00:00:00Z",
@@ -112,4 +112,62 @@ test("Markers go to the reviewed StoreOperatorAudit; an already repaired line is
   const r=await applyPackRepair(again,{id:"admin",isSuperAdmin:true},{items:[{lineId:"L1",factor:10}],confirm:true,previewHash:p2.hash});
   assert.equal(r.results[0].skipped,"ALREADY_REPAIRED");
   assert.doesNotMatch(again.calls.map(c=>c[1]).join("\n"),/INSERT INTO "StockMovement"|INSERT INTO "StoreOperatorAudit"/);
+});
+
+test("A product counted in a later stocktake keeps its counted stock: only line, cost and learning change",async()=>{
+  const db=fakeDb([{...baseRow,countedAfterPosting:true}]);
+  const p=await previewPackRepair(db,{items:[{lineId:"L1",factor:10}]});
+  const l=p.lines[0];
+  assert.equal(l.ok,true);assert.equal(l.counted,true);assert.equal(l.lineOnly,true);assert.equal(l.stockDelta,0);
+  assert.equal(l.updatesProductCost,true);
+  assert.equal(p.summary.stockUnitsAdded,0);assert.equal(p.summary.countedLines,1);assert.equal(p.summary.awaitingInvoiceLines,0);
+  const r=await applyPackRepair(db,{id:"admin"},{items:[{lineId:"L1",factor:10}],confirm:true,previewHash:p.hash});
+  assert.equal(r.results[0].counted,true);
+  const writes=db.calls.filter(c=>c[0]==="x").map(c=>c[1]);
+  assert.ok(!writes.some(sql=>sql.includes('"currentStock"="currentStock"+')));
+  assert.ok(!writes.some(sql=>sql.includes('INSERT INTO "StockMovement"')));
+  assert.ok(writes.some(sql=>sql.includes('UPDATE "PurchaseOrderLine" SET "stockUnitsPerInvoiceUnit"')));
+  assert.ok(writes.some(sql=>sql.includes('UPDATE "Product" SET "costPrice"')));
+  const differentHash=(await previewPackRepair(fakeDb([baseRow]),{items:[{lineId:"L1",factor:10}]})).hash;
+  assert.notEqual(differentHash,p.hash);
+});
+
+function reversalDb(rows){
+  const calls=[],reversed=new Set();
+  const tx={$queryRaw:async(strings,...values)=>{const sql=strings.join("?");calls.push(["q",sql,values]);
+      if(sql.includes("pg_advisory_xact_lock"))return [{locked:false}];
+      if(sql.includes('"eventType"=?')&&sql.includes("LIMIT 1"))return reversed.has(values.at(-1))?[{"?column?":1}]:[];
+      return [];},
+    $executeRaw:async(strings,...values)=>{const sql=strings.join("?");calls.push(["x",sql,values]);if(sql.includes('INSERT INTO "StoreOperatorAudit"'))reversed.add(JSON.parse(values.at(-1)).lineId);return 1}};
+  return {calls,reversed,$executeRawUnsafe:async()=>0,
+    $queryRaw:async(strings)=>strings.join("?").includes('FROM "StoreOperatorAudit" a')?rows.filter(r=>!reversed.has(r.lineId)):[],
+    $transaction:async fn=>fn(tx)};
+}
+const counted={markerId:"M1",companyId:"C1",storeId:"S1",storeName:"Διαδόχου",lineId:"L1",orderId:"O1",productId:"P1",productName:"COCA",invoiceNumber:"14239",addedQuantity:"23.0000",unitCost:"0.9"};
+
+test("Count reversal removes exactly the pieces added on top of a later stocktake, once, after the preview hash",async()=>{
+  const db=reversalDb([counted,{...counted,markerId:"M2",lineId:"L2",storeId:"S2",storeName:"ΚΑΤ",addedQuantity:"48"}]);
+  const p=await previewCountReversal(db);
+  assert.equal(p.summary.lines,2);assert.equal(p.summary.units,71);
+  assert.deepEqual(p.summary.byStore,{"Διαδόχου":{lines:1,units:23},"ΚΑΤ":{lines:1,units:48}});
+  await assert.rejects(()=>applyCountReversal(db,{id:"admin"},{confirm:true,previewHash:"0".repeat(64)}),/άλλαξαν/);
+  await assert.rejects(()=>applyCountReversal(db,{id:"admin"},{previewHash:p.hash}));
+  const r=await applyCountReversal(db,{id:"admin"},{confirm:true,previewHash:p.hash});
+  assert.deepEqual(r.results.map(x=>x.stockDelta),[-23,-48]);
+  const writes=db.calls.filter(c=>c[0]==="x");
+  const stock=writes.filter(c=>c[1].includes('"currentStock"="currentStock"-'));
+  assert.deepEqual(stock.map(c=>c[2][0]),[23,48]);
+  const moves=writes.filter(c=>c[1].includes('INSERT INTO "StockMovement"'));
+  assert.deepEqual(moves.map(c=>c[2].at(-1)),["pack-repair-count-reversal:L1","pack-repair-count-reversal:L2"]);
+  assert.ok(moves.every(c=>c[2][3]<0));
+  const again=await previewCountReversal(db);assert.equal(again.summary.lines,0);
+});
+
+test("Count reversal routes are platform-only",async()=>{
+  const routes={};const router={post:(path,...h)=>{routes[path]=h}};
+  registerPurchasePackRepair(router,reversalDb([]));
+  for(const path of ["/purchase-pack-repair/count-reversal/preview","/purchase-pack-repair/count-reversal/apply"]){
+    const [guard]=routes[path];let status=0;
+    guard({user:{supportContext:{storeId:"s"}}},{status:c=>{status=c;return {json:()=>{}}}},()=>{});assert.equal(status,403);
+  }
 });
