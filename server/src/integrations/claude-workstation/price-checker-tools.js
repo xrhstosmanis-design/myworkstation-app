@@ -172,7 +172,7 @@ export const shelfLabelTools = [
       const brief = x => ({barcode: x.barcode, product: x.productName, price: x.price, previousPrice: x.previousPrice, reason: x.reason === 'NEW_PRODUCT' ? 'Νέο είδος' : 'Αλλαγή τιμής'});
       return {ok: true, tracking: true, since: d.since, pendingTotal: d.total, newProducts: d.pending.filter(x => x.reason === 'NEW_PRODUCT').length,
         priceChanges: d.pending.filter(x => x.reason === 'PRICE_CHANGED').length, pending: d.pending.slice(0, 300).map(brief), truncated: d.truncated || d.pending.length > 300,
-        withoutBarcode: (d.withoutBarcode || []).map(brief), withoutPrice: (d.withoutPrice || []).map(brief),
+        withoutBarcode: (d.withoutBarcode || []).map(brief), invalidBarcode: (d.invalidBarcode || []).map(brief), withoutPrice: (d.withoutPrice || []).map(brief),
         howToPrint: 'Στο POS: κουμπί «🏷 … ετικέτες για εκτύπωση» → «Πρόσθεσε τις εκκρεμείς» → «Εκτύπωση όλων» → «Ναι, σημείωσέ τες ως τυπωμένες».'};
     }},
   {name: 'mws_prepare_shelf_labels', title: 'Προετοιμασία: παρακολούθηση/σήμανση ετικετών ραφιού', readOnly: true,

@@ -52,7 +52,7 @@ async function pendingShelfLabels(db, scope) {
     if (!state.tracking) return null;
     return {total: state.total, items: state.pending.map(({barcode, productName, price, previousPrice, reason}) => ({barcode, name: productName,
       cents: Math.round(price * 100), previousCents: previousPrice == null ? null : Math.round(previousPrice * 100), reason})),
-      withoutBarcode: state.withoutBarcode.length};
+      withoutBarcode: state.withoutBarcode.length + (state.invalidBarcode?.length || 0)};
   } catch {return null;}
 }
 

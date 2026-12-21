@@ -17,19 +17,29 @@ function fakeDb(state){
 const scope={companyId:"c1",storeId:"st1"},actor={id:"u1"};
 
 test("baseline, then new product and price change become pending; printing at current price clears them",async()=>{
-  const state={audit:[],products:[{productId:"p1",name:"Νερό",price:"0.50",barcode:"5201111111111"},{productId:"p2",name:"Χυμός",price:"1.20",barcode:"5202222222222"},{productId:"p3",name:"Χύμα",price:"2.00",barcode:null}]};
+  const state={audit:[],products:[{productId:"p1",name:"Νερό",price:"0.50",barcode:"5201111111110"},{productId:"p2",name:"Χυμός",price:"1.20",barcode:"5202222222221"},{productId:"p3",name:"Χύμα",price:"2.00",barcode:null}]};
   const db=fakeDb(state);
   assert.equal((await readShelfLabelState(db,scope)).tracking,false);
   assert.equal((await startShelfLabelTracking(db,scope,actor)).started,true);
   assert.equal((await readShelfLabelState(db,scope)).total,0);
   state.products[0].price="0.60";
-  state.products.push({productId:"p4",name:"Νέο",price:"3.00",barcode:"5204444444444"},{productId:"p5",name:"Χωρίς barcode",price:"1.00",barcode:null},{productId:"p6",name:"Χωρίς τιμή",price:"0",barcode:"5206666666666"});
+  state.products.push({productId:"p4",name:"Νέο",price:"3.00",barcode:"5204444444443"},{productId:"p5",name:"Χωρίς barcode",price:"1.00",barcode:null},{productId:"p6",name:"Χωρίς τιμή",price:"0",barcode:"5206666666665"});
   const s=await readShelfLabelState(db,scope);
-  assert.deepEqual(s.pending.map(x=>[x.barcode,x.reason,x.previousPrice]),[["5201111111111","PRICE_CHANGED",0.5],["5204444444444","NEW_PRODUCT",null]]);
+  assert.deepEqual(s.pending.map(x=>[x.barcode,x.reason,x.previousPrice]),[["5201111111110","PRICE_CHANGED",0.5],["5204444444443","NEW_PRODUCT",null]]);
   assert.equal(s.withoutBarcode[0].productId,"p5");assert.equal(s.withoutPrice[0].productId,"p6");
-  const m=await markShelfLabelsPrinted(db,scope,actor,{items:[{barcode:"5201111111111",cents:60},{barcode:"5204444444444",cents:250}],source:"POS"});
-  assert.equal(m.marked,1);assert.deepEqual(m.stale,["5204444444444"]);
-  assert.deepEqual((await readShelfLabelState(db,scope)).pending.map(x=>x.barcode),["5204444444444"]);
+  const m=await markShelfLabelsPrinted(db,scope,actor,{items:[{barcode:"5201111111110",cents:60},{barcode:"5204444444443",cents:250}],source:"POS"});
+  assert.equal(m.marked,1);assert.deepEqual(m.stale,["5204444444443"]);
+  assert.deepEqual((await readShelfLabelState(db,scope)).pending.map(x=>x.barcode),["5204444444443"]);
   state.products[0].price="0.50";
-  assert.deepEqual((await readShelfLabelState(db,scope)).pending.map(x=>[x.barcode,x.previousPrice]),[["5201111111111",0.6],["5204444444444",null]]);
+  assert.deepEqual((await readShelfLabelState(db,scope)).pending.map(x=>[x.barcode,x.previousPrice]),[["5201111111110",0.6],["5204444444443",null]]);
+});
+
+test("21/12 LAB: a barcode that is not EAN/UPC is not pending for printing but listed as invalidBarcode",async()=>{
+  const state={audit:[],products:[{productId:"p1",name:"Νερό",price:"0.40",barcode:"LAB-CLAUDE-20261221-01"}]};
+  const db=fakeDb(state);
+  await startShelfLabelTracking(db,scope,actor);
+  state.products[0].price="0.50";
+  const s=await readShelfLabelState(db,scope);
+  assert.equal(s.total,0);assert.deepEqual(s.pending,[]);
+  assert.deepEqual(s.invalidBarcode.map(x=>[x.barcode,x.reason,x.previousPrice]),[["LAB-CLAUDE-20261221-01","PRICE_CHANGED",0.4]]);
 });
