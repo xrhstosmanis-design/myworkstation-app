@@ -17,7 +17,7 @@ import {invoiceNodes,invoiceRecipientBranch,invoiceSummary,myDataError,nextPage,
 import {myDataHttpError} from "../mydata-http-error.js";
 import {archiveQuery,archiveExportRows,archiveReportHtml} from "../invoice-archive.js";
 import {linkStoredPosInvoicePhotos} from "../lib/pos-unlinked-mydata.js";
-import {acquireOriginal,createStoredMyDataReviewDraft,createViewerOnlyXmlDrafts,myDataViewerOnlyMessage,myDataXmlDraftProvider,prepareMyDataXmlReviewDraft,replayPanormouNovemberXmlDrafts,fetchStaffMyDataInboxOriginal,prefillStoredMyDataDraft,providerOriginalRecoveryLinkPattern} from "../mydata-original.js";
+import {prefillMyDataDraftFromProviderViewer,acquireOriginal,createStoredMyDataReviewDraft,createViewerOnlyXmlDrafts,myDataViewerOnlyMessage,myDataXmlDraftProvider,prepareMyDataXmlReviewDraft,replayPanormouNovemberXmlDrafts,fetchStaffMyDataInboxOriginal,prefillStoredMyDataDraft,providerOriginalRecoveryLinkPattern} from "../mydata-original.js";
 import {lifecycleContext,withLifecycleContext} from '../services/store-lifecycle-context.js';
 import {assertLifecycleMutation,readLifecycleGeneration,lifecycleMyDataLockKey} from '../services/store-lifecycle-generation.js';
 
@@ -536,6 +536,8 @@ router.get("/documents/mydata/orders/:orderId/local-prefill",requireCompanyModul
   const rows=await prisma.$queryRaw`
     SELECT o."id",o."status",o."sourceType",COALESCE(to_jsonb(o)->>'reopenVersion','0') AS "reopenVersion",o."invoiceNumber",
       s."name" AS "supplierName",m."mark",m."invoiceType",m."totalGross",i."status" AS "inboxStatus",(i."attachmentId" IS NOT NULL) AS "hasOriginalPdf",
+      (i."attachmentId" IS NULL AND COALESCE((m."rawPayload"->>'originalAttempts')::int,0)>=3
+        AND m."rawPayload"->>'xml' ~* '<(?:[[:alnum:]_]+:)?downloadingInvoiceUrl[^>]*>[[:space:]]*https://einvoice[.](?:impact|s1ecos)[.]gr/p/') AS "viewerFallback",
       (SELECT COUNT(*)::int FROM "PurchaseOrderLine" l WHERE l."orderId"=o."id") AS "lineCount"
     FROM "PurchaseOrder" o
     LEFT JOIN "Supplier" s ON s."id"=o."supplierId"
@@ -545,15 +547,22 @@ router.get("/documents/mydata/orders/:orderId/local-prefill",requireCompanyModul
   if(!rows.length)return res.status(404).json({error:"Δεν βρέθηκε το πρόχειρο στο κατάστημα."});
   const r=rows[0],why=rows.length>1?"Περισσότερα από ένα παραστατικά myDATA.":!r.mark?"Δεν προέρχεται από myDATA.":r.status!=="NEW"?`Κατάσταση ${r.status}.`
     :r.sourceType!=="POS_OCR_DRAFT"?"Δεν είναι πρόχειρο myDATA.":r.reopenVersion!=="0"?"Έχει ξανανοιχτεί.":r.lineCount?`Έχει ήδη ${r.lineCount} γραμμές.`
-    :!r.hasOriginalPdf?"Δεν υπάρχει αποθηκευμένο πρωτότυπο PDF (πρώτα λήψη πρωτοτύπων).":r.inboxStatus!=="IN_REVIEW"?"Το παραστατικό δεν είναι σε έλεγχο.":null;
+    :!r.hasOriginalPdf&&!r.viewerFallback?"Δεν υπάρχει αποθηκευμένο πρωτότυπο PDF (πρώτα λήψη πρωτοτύπων).":r.inboxStatus!=="IN_REVIEW"?"Το παραστατικό δεν είναι σε έλεγχο.":null;
   res.json({orderId:r.id,invoiceNumber:r.invoiceNumber,supplierName:r.supplierName||null,mark:r.mark||null,invoiceType:r.invoiceType||null,
-    totalGross:r.totalGross==null?null:Number(r.totalGross),lineCount:r.lineCount,hasOriginalPdf:Boolean(r.hasOriginalPdf),eligible:!why,...(why?{why}:{})});
+    totalGross:r.totalGross==null?null:Number(r.totalGross),lineCount:r.lineCount,hasOriginalPdf:Boolean(r.hasOriginalPdf),...(r.viewerFallback?{source:"PROVIDER_VIEWER"}:{}),eligible:!why,...(why?{why}:{})});
 }catch(error){next(error)}});
 router.post("/documents/mydata/orders/:orderId/local-prefill",requireCompanyModule("DOCUMENTS"),requireCompanyModule("INVENTORY"),async(req,res,next)=>{try{
   connectorOwnerOnly(req);
   const storeId=await connectorStore(req,req.body?.storeId),orderId=String(req.params.orderId||"").slice(0,180);
   await ensureSchema();
-  const result=await prefillStoredMyDataDraft(prisma,{companyId:req.user.companyId,storeId,orderId,actorId:req.user.id},async()=>{});
+  const [state]=await prisma.$queryRaw`SELECT (i."attachmentId" IS NOT NULL) AS "hasOriginalPdf" FROM "MyDataInboundDocument" m
+    JOIN "DocumentInbox" i ON i."id"=m."inboxId" AND i."companyId"=m."companyId" AND i."storeId"=m."storeId"
+    WHERE m."companyId"=${req.user.companyId} AND m."storeId"=${storeId} AND m."rawPayload"->>'mydataDraftOrderId'=${orderId} LIMIT 1`;
+  const params={companyId:req.user.companyId,storeId,orderId,actorId:req.user.id};
+  // Without a stored PDF (provider original unavailable), read the impact viewer page.
+  const result=state&&!state.hasOriginalPdf
+    ?await prefillMyDataDraftFromProviderViewer(prisma,params,async()=>{})
+    :await prefillStoredMyDataDraft(prisma,params,async()=>{});
   res.json({lineCount:result.lineCount,...(result.prefillSource?{prefillSource:result.prefillSource}:{}),...(!result.lineCount&&result.prefillReason?{prefillReason:result.prefillReason}:{})});
 }catch(error){next(error)}});
 router.post("/documents/mydata/sync-originals",requireCompanyModule("DOCUMENTS"),async(req,res,next)=>{try{
