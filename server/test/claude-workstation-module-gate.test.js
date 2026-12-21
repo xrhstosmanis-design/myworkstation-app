@@ -55,7 +55,7 @@ test('platform store modules: Claude module is per store, priced 1500 setup + 10
   const {moduleCatalog} = await import('../src/services/module-catalog.js');
   const m = moduleCatalog.find(x => x.key === CLAUDE_MODULE_KEY);
   assert.equal(m.perStore, true); assert.equal(m.setupFeeEur, 1500); assert.equal(m.monthlyPriceEur, 100); assert.equal(m.commercialReady, true);
-  const src = await readFile(new URL('../src/routes/platform-store-modules.js', import.meta.url), 'utf8');
+  const src = await readFile(new URL('../src/routes/platform-store-modules.js', import.meta.url), 'utf8') + await readFile(new URL('../src/services/store-module-setup-fee.js', import.meta.url), 'utf8');
   assert.match(src, /recordSetupFeeOnce\(tx,\{store,moduleKey:body\.moduleKey/);
   assert.match(src, /const inherits=!module\.perStore&&companyActive\.has/);
 });

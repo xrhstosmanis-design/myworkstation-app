@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {recordSetupFeeOnce,storeSetupFees,SETUP_FEE_EVENT} from "../src/routes/platform-store-modules.js";
+import {recordSetupFeeOnce,storeSetupFees,SETUP_FEE_EVENT} from "../src/services/store-module-setup-fee.js";
 
 function fakeTx(prior=[]){
   const writes=[];
