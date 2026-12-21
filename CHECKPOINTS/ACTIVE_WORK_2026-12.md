@@ -14,6 +14,9 @@
 ## 21/12/2026 — Λίστα ιδιοκτήτη §7α: το «πιθανό διπλό POS/myDATA» λέει ποιο παραστατικό · AWAITING CI
 
 Το μήνυμα αναφέρει σειρά/αριθμό, ημερομηνία, ποσό και ΜΑΡΚ του παραστατικού myDATA που θεωρείται διπλό. Ο έλεγχος δεν αλλάζει. [Checkpoint](CHANGES/2026-12-21-invoice-duplicate-message-details.md)
+## 21/12/2026 — REMOTE-RESILIENCE-01 / REMOTE-TOUCHPAD-01 · USER PASS (σύνδεση/σταθερότητα/διακοπή)
+
+ΕΡΓΑΣΤΗΡΙΟ ΔΟΚΙΜΩΝ · Ταμείο 1, 06:09–06:13, από κινητό, Agent 2.0.4, LIVE 2998ffa. Οι κινήσεις touchpad αναφέρθηκαν «οκ» χωρίς επιβεβαίωση ανά κίνηση. Το κενό δικτύου και η εναλλαγή εφαρμογής: NOT TESTED. Manual: [`docs/manual/remote-support/PASS.md`](../docs/manual/remote-support/PASS.md).
 
 ## 21/12/2026 — CLAUDE-MWS-01 · Λίστα ιδιοκτήτη μέρος 1 (μαζικό confirm, 30′, 200 γραμμές, αντιστοιχίσεις) · AWAITING CI
 
