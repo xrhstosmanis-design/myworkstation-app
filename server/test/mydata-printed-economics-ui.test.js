@@ -1,4 +1,4 @@
-import {invoiceMarginWarnings} from '../../shared/product-margin-warnings.mjs';
+import {invoiceMarginWarnings,invoiceCostJumpWarnings,invoicePackHintWarnings} from '../../shared/product-margin-warnings.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
@@ -56,7 +56,7 @@ test('actual detail-reader body retains marker summary after description rename 
   const calls=[];
   const previewCalls=[];
   const readDetail=vm.runInNewContext(`(${source.slice(start,end).trim()})`,{
-    invoiceMarginWarnings,n:Number,money2:n=>Math.round(n*100)/100,
+    invoiceMarginWarnings,invoiceCostJumpWarnings,invoicePackHintWarnings,withPreviousPieceCost:async(db,found,rows)=>rows,n:Number,money2:n=>Math.round(n*100)/100,
     readMyDataPrintedEconomicsReview:async(db,scope)=>{calls.push(scope);return dto;},
     readMyDataDraftSourceLines:async(db,scope)=>{previewCalls.push(scope);return null;}
   });

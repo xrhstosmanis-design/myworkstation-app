@@ -1,6 +1,6 @@
 import {readConfirmedInvoiceMappings} from "../mydata-original.js";
 import {lockInvoiceStore} from "../lib/invoice-common-draft.js";
-import {invoiceMarginWarnings} from "../../../shared/product-margin-warnings.mjs";
+import {invoiceMarginWarnings,invoiceCostJumpWarnings,invoicePackHintWarnings} from "../../../shared/product-margin-warnings.mjs";
 import {staffInvoiceCompanyProduct} from '../services/staff-invoice-company-product.js';
 import {readMyDataPrintedEconomicsReview} from "../lib/mydata-printed-economics-review.js";
 import {readMyDataDraftSourceLines} from "../lib/mydata-draft-source-lines.js";
@@ -343,6 +343,23 @@ function invoiceDisplayMarkup(line,isMyDataDraft){
   return grossUnit>0 ? (retail/grossUnit-1)*100 : savedMarkup;
 }
 
+// Products without retail get no margin check. For them, read the piece cost of
+// the last approved purchase of the same product in the same store, so a
+// carton posted as one piece is still flagged (PACK-REPAIR-01, 21/12/2026).
+async function withPreviousPieceCost(db,found,rows,companyId){
+  const ids=[...new Set(rows.filter(r=>r.productId&&!r.gift&&!(n(r.currentSalePrice)>0)&&!(n(r.proposedSalePrice)>0)).map(r=>r.productId))];
+  if(!ids.length)return rows;
+  const previous=await db.$queryRaw`SELECT DISTINCT ON (l."productId") l."productId",
+      (l."netAmount"+COALESCE(l."exciseTotal",0))/NULLIF(l."quantity"*CASE WHEN l."invoiceUnit"='PACKAGE' THEN GREATEST(COALESCE(l."stockUnitsPerInvoiceUnit",1),1) ELSE 1 END,0) AS "pieceCost"
+    FROM "PurchaseOrderLine" l JOIN "PurchaseOrder" o ON o."id"=l."orderId"
+    WHERE o."companyId"=${companyId} AND o."storeId"=${found.storeId} AND o."id"<>${found.id}
+      AND o."status" IN ('FINAL','INVOICED','ARCHIVED') AND l."productId"=ANY(${ids}::text[])
+      AND COALESCE(l."gift",false)=false AND l."quantity">0 AND l."netAmount">0
+    ORDER BY l."productId",COALESCE(o."invoicedAt",o."finalizedAt",o."updatedAt") DESC`;
+  const cost=new Map(previous.map(r=>[r.productId,n(r.pieceCost)]));
+  return rows.map(r=>cost.get(r.productId)>0?{...r,previousPieceCost:cost.get(r.productId)}:r);
+}
+
 async function readOrderDetail(db,found,companyId,req){
   if(found.sourceDocumentId){
     const [document]=await db.$queryRaw`SELECT "documentDate"::date::text AS "invoiceIssueDate"
@@ -366,7 +383,9 @@ async function readOrderDetail(db,found,companyId,req){
   const mydataLinePreview=!rows.length&&isMyDataDraft&&found.sourceType==="POS_OCR_DRAFT"
     &&mydataSourceStoreAllowed&&req.user.tokenType!=="STORE_OPERATOR"
     ?await readMyDataDraftSourceLines(db,{companyId,storeId:found.storeId,orderId:found.id}):null;
-  return {order:found,lines,totals,marginWarnings:invoiceMarginWarnings({order:found,lines:rows}),...(mydataPrintedEconomics?{mydataPrintedEconomics}:{}),...(mydataLinePreview?{mydataLinePreview}:{})};
+  const comparedRows=await withPreviousPieceCost(db,found,rows,companyId);
+  const costJumpWarnings=invoiceCostJumpWarnings({order:found,lines:comparedRows}),packHintWarnings=invoicePackHintWarnings({order:found,lines:comparedRows});
+  return {order:found,lines,totals,marginWarnings:invoiceMarginWarnings({order:found,lines:rows}),costJumpWarnings,packHintWarnings,...(mydataPrintedEconomics?{mydataPrintedEconomics}:{}),...(mydataLinePreview?{mydataLinePreview}:{})};
 }
 
 export async function readPurchaseOrderInspection(db,actor,storeId,orderId,{now=new Date()}={}){

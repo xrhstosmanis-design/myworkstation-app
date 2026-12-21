@@ -639,14 +639,14 @@ function showOrder(root,data,assistantSource=null,openAssistant=false,photoPages
       })});
     }else for(const l of data.lines)await api(`/api/purchase-orders/${o.id}/lines/${l.id}`,{method:"DELETE"});
     await refresh()
-  }catch(e){alert(e.message)}});m.querySelector("[data-finalize]")?.addEventListener("click",async()=>{if(!data.lines.length)return alert("Η παραγγελία δεν έχει είδη.");try{if(!await confirmOrderMargin({api,order:o,current:()=>m.isConnected&&root.isConnected&&posContext===orderContext&&state.storeId===selectedStore,confirm,action:"οριστικοποίησης"}))return;if(posContext?.staffCapabilities&&!confirm("Επιβεβαιώνεις την οριστικοποίηση των ελεγμένων γραμμών;"))return;const retailPriceSelections=o.sourceType==="POS_OCR_DRAFT"&&o.sourceDocumentId
+  }catch(e){alert(e.message)}});m.querySelector("[data-finalize]")?.addEventListener("click",async()=>{if(!data.lines.length)return alert("Η παραγγελία δεν έχει είδη.");try{if(!await confirmOrderMargin({api,order:o,current:()=>m.isConnected&&root.isConnected&&posContext===orderContext&&state.storeId===selectedStore,confirm,refresh,action:"οριστικοποίησης"}))return;if(posContext?.staffCapabilities&&!confirm("Επιβεβαιώνεις την οριστικοποίηση των ελεγμένων γραμμών;"))return;const retailPriceSelections=o.sourceType==="POS_OCR_DRAFT"&&o.sourceDocumentId
   ?[]:await chooseInvoiceRetailPrices(data.lines);
  if(retailPriceSelections===null||!m.isConnected||posContext!==orderContext||state.storeId!==selectedStore)return;
  await api(`/api/purchase-orders/${o.id}`,{method:"PATCH",body:JSON.stringify({status:"FINAL",expectedReopenVersion:Number(o.reopenVersion||0),...(retailPriceSelections.length?{retailPriceSelections}:{})})});await refresh()}catch(e){alert(e.message)}});m.querySelector("[data-invoice]")?.addEventListener("click",async event=>{
   const button=event.currentTarget;
   button.disabled=true;
   try{
-    if(!await confirmOrderMargin({api,order:o,current:()=>m.isConnected&&root.isConnected&&posContext===orderContext&&state.storeId===selectedStore,confirm,action:"τιμολόγησης"}))return;
+    if(!await confirmOrderMargin({api,order:o,current:()=>m.isConnected&&root.isConnected&&posContext===orderContext&&state.storeId===selectedStore,confirm,refresh,action:"τιμολόγησης"}))return;
     const payload={status:"INVOICED",expectedReopenVersion:Number(o.reopenVersion||0)};
     if(o.awaitingInvoice===true){
       const excludedStockLineIds=await chooseInvoiceStockLines(data.lines.filter(line=>line.productId));
