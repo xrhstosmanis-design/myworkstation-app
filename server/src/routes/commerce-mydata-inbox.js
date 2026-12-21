@@ -411,6 +411,14 @@ async function performSync(req,branch=null){
         AND m."rawPayload"->>'originalFailureStage' IN ('transport','other')
         AND m."invoiceType" ~ '^(1[.][1-6]|2[.][1-4]|5[.][12])$'
         AND m."rawPayload"->>'xml' ~* '<(?:[[:alnum:]_]+:)?downloadingInvoiceUrl[^>]*>[[:space:]]*https://[a-z0-9-]+[.]epsilonnet[.]gr/fd/')
+      -- One bounded recheck of Impact links that failed before the SoftOne
+      -- viewer fallback (TradeDoc.pdf on *.oncloud.gr) was central; attempt 4.
+      OR (${productionOriginals} AND m."rawPayload"->>'source'=${source}
+        AND COALESCE((m."rawPayload"->>'originalAttempts')::int,0)=3
+        AND m."rawPayload"->>'originalFailureStage' IN ('transport','other','http','content_type')
+        AND m."issueDate">=DATE '2026-11-01'
+        AND m."invoiceType" ~ '^(1[.][1-6]|2[.][1-4]|5[.][12])$'
+        AND m."rawPayload"->>'xml' ~* '<(?:[[:alnum:]_]+:)?downloadingInvoiceUrl[^>]*>[[:space:]]*https://einvoice[.](?:impact|s1ecos)[.]gr/p/')
       -- One bounded recheck of identity failures since 01/11/2026, now that
       -- the Epsilon Digital 8 / e-invoicing header read and the impact
       -- series-prefixed number are central; the attempt becomes 4.
