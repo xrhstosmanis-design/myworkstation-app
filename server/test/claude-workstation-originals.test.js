@@ -28,3 +28,19 @@ test('loadPurchaseOriginals: any status, photos first then myDATA PDF, scoped to
   const r = await loadPurchaseOriginals(db, 'c1', 'o1', 'st1');
   assert.deepEqual(r.pages.map(p => p.kind), ['PHOTO', 'MYDATA_PDF']); assert.equal(r.printedTotal, 10.5); assert.equal(r.status, 'FINAL');
 });
+
+test('§8: myDATA prefill only for drafts without lines, one native call per draft after approval', async () => {
+  const calls = [];
+  const det = {e1: {order: {id: 'e1', status: 'NEW', invoiceNumber: 'Σ-1'}, lines: []}, f1: {order: {id: 'f1', status: 'NEW'}, lines: [{id: 'l1'}]}};
+  const native = async (g, r) => {calls.push(r);
+    const m = r.path.match(/^\/api\/purchase-orders\/([^/]+)\/detail$/);
+    if (m) return {ok: true, status: 200, data: {...det[m[1]], totals: {}}};
+    if (r.path.endsWith('/prefill')) return {ok: true, status: 200, data: {lineCount: 7}};
+    return {ok: false, status: 404};};
+  const ctx = {native, confirmations: createConfirmations()};
+  const p = await callClaudeTool(grant(), 'mws_prepare_mydata_prefill', {storeId: 'st1', orderIds: ['e1', 'f1']}, ctx);
+  assert.equal(p.drafts.length, 1); assert.match(p.notAllowed[0].why, /γραμμές/);
+  assert.equal(calls.filter(c => c.method === 'POST').length, 0);
+  const done = await callClaudeTool(grant(), 'mws_confirm', {confirmationId: p.confirmationId}, ctx);
+  assert.equal(done.filled, 1); assert.deepEqual(calls.find(c => c.method === 'POST').body, {storeId: 'st1'});
+});

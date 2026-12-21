@@ -11,6 +11,7 @@ import {supplierTools} from './supplier-tools.js';
 import {productUpdateTools} from './product-update-tools.js';
 import {mappingTools} from './mapping-tools.js';
 import {priceCheckerTools, shelfLabelTools} from './price-checker-tools.js';
+import {mydataPrefillTools} from './mydata-prefill-tools.js';
 import {productTools} from './product-tools.js';
 import {duplicateTools} from './duplicate-tools.js';
 import {archiveTools} from './archive-tools.js';
@@ -99,7 +100,7 @@ export const claudeTools = [
     }},
 ];
 
-const allTools = [...claudeTools, ...cashTools, ...phase2Tools, ...reportTools, ...phase3bTools, ...workforceTools, ...purchaseFixTools, ...productTools, ...duplicateTools, ...archiveTools, ...supplierTools, ...productUpdateTools, ...mappingTools, ...priceCheckerTools, ...shelfLabelTools, ...writeTools];
+const allTools = [...claudeTools, ...cashTools, ...phase2Tools, ...reportTools, ...phase3bTools, ...workforceTools, ...purchaseFixTools, ...productTools, ...duplicateTools, ...archiveTools, ...supplierTools, ...productUpdateTools, ...mappingTools, ...priceCheckerTools, ...shelfLabelTools, ...mydataPrefillTools, ...writeTools];
 
 export function listClaudeTools() {
   return allTools.map(t => ({name: t.name, title: t.title, description: t.description, inputSchema: t.inputSchema,

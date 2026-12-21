@@ -8,3 +8,7 @@
 - Δεν αλλάζει το υπάρχον `invoice-assistant/source`.
 
 Έλεγχος: `test/claude-workstation-originals.test.js` (τοπικά PASS). LAB: εκκρεμεί. CI PASS ≠ LAB PASS.
+
+## §8: γραμμές από myDATA
+- Claude `mws_prepare_mydata_prefill` (έως 20 πρόχειρα χωρίς γραμμές) → confirm `MYDATA_PREFILL` → native
+  `POST /api/commerce/documents/mydata/orders/:orderId/prefill` (ίδιο με το κουμπί «Συμπλήρωση γραμμών από myDATA»). Χωρίς αλλαγή native.
