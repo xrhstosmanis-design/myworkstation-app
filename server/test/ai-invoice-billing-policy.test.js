@@ -10,12 +10,12 @@ const env={AI_OWNER_WALLET_ENABLED:'true',AI_OWNER_WALLET_INVOICES_ENABLED:'true
 
 test('invoice activation readiness validates each existing model and both providers without exposing credentials',()=>{
   assert.equal(invoiceWalletReadiness(env).ready,true);
-  assert.deepEqual(new Set(invoiceWalletReadiness(env).models),new Set(['gpt-5','gpt-5-mini','gpt-5.6-sol']));
+  assert.deepEqual(new Set(invoiceWalletReadiness(env).models),new Set(['gpt-5.6-sol']));
   assert.doesNotMatch(JSON.stringify(invoiceWalletReadiness(env)),/synthetic-private/);
   const custom={...env,OPENAI_INVOICE_MODEL:'custom',OPENAI_INVOICE_FAST_MODEL:'custom',OPENAI_INVOICE_FULL_MODEL:'custom',OPENAI_INVOICE_ASSISTANT_MODEL:'custom',AI_OWNER_WALLET_INVOICE_TARIFFS:JSON.stringify([price('custom')])};
   assert.equal(invoiceWalletReadiness(custom).ready,true);
   assert.equal(invoiceWalletReadiness({...custom,AI_OWNER_WALLET_INVOICE_TARIFFS:JSON.stringify([{...price('custom'),maxOutputTokens:29999}])}).ready,false);
-  for(const bad of [{AI_OWNER_WALLET_INVOICES_ENABLED:'false'},{AI_OWNER_WALLET_ENABLED:'false'},{OPENAI_API_KEY:''},{AZURE_DOCUMENT_INTELLIGENCE_KEY:''},{AI_OWNER_WALLET_INVOICE_TARIFFS:'invalid'},{AI_OWNER_WALLET_INVOICE_TARIFFS:JSON.stringify([price('gpt-5')])},{AI_OWNER_WALLET_INVOICE_TARIFFS:JSON.stringify([...JSON.parse(env.AI_OWNER_WALLET_INVOICE_TARIFFS),price('gpt-5')])},{AI_OWNER_WALLET_INVOICE_AZURE_TARIFFS:JSON.stringify([page,page])},{AI_OWNER_WALLET_INVOICE_AZURE_TARIFFS:JSON.stringify([{...page,unitMicros:0}])}]){
+  for(const bad of [{AI_OWNER_WALLET_INVOICES_ENABLED:'false'},{AI_OWNER_WALLET_ENABLED:'false'},{OPENAI_API_KEY:''},{AZURE_DOCUMENT_INTELLIGENCE_KEY:''},{AI_OWNER_WALLET_INVOICE_TARIFFS:'invalid'},{AI_OWNER_WALLET_INVOICE_TARIFFS:JSON.stringify([price('gpt-5')])},{AI_OWNER_WALLET_INVOICE_TARIFFS:JSON.stringify([...JSON.parse(env.AI_OWNER_WALLET_INVOICE_TARIFFS),price('gpt-5.6-sol')])},{AI_OWNER_WALLET_INVOICE_AZURE_TARIFFS:JSON.stringify([page,page])},{AI_OWNER_WALLET_INVOICE_AZURE_TARIFFS:JSON.stringify([{...page,unitMicros:0}])}]){
     const value={...env,...bad};assert.equal(invoiceWalletReadiness(value).ready,false);assert.throws(()=>requireInvoiceWalletReady(value),e=>e.code.startsWith('AI_WALLET_INVOICE_'));
   }
   assert.equal(invoiceWalletReadiness({...env,OPENAI_INVOICE_MODEL:'private secret with spaces'}).models.includes('private secret with spaces'),false);

@@ -257,7 +257,7 @@ router.post("/schedules/interpret",async(req,res,next)=>{try{
   const context={period:{dateFrom,dateTo},employees:store.employees.map(row=>({id:row.id,name:row.fullName,position:row.position||"",approvedLeaves:row.leaveRequests.map(leave=>({from:dateKey(leave.startDate),to:dateKey(leave.endDate),type:leave.type})),allowedShiftCodes:row.rules.filter(rule=>rule.allowed).map(rule=>store.shifts.find(shift=>shift.id===rule.shiftTypeId)?.code).filter(Boolean)})),shifts:store.shifts.map(row=>({code:row.code,name:row.name,startTime:row.startTime,endTime:row.endTime})),instructions:body.instructions};
   const prompt=`Ανάλυσε τις ελληνικές οδηγίες προγράμματος εργαζομένων χωρίς να εφεύρεις στοιχεία. Τα employees και οι εγκεκριμένες άδειές τους προέρχονται από τις επίσημες σελίδες Προσωπικό και Άδειες προσωπικού και υπερισχύουν των ελεύθερων οδηγιών. Αν μία πρόταση συνδέει δύο εργαζομένους, μετέτρεψέ την σε ξεχωριστό κανόνα για κάθε εργαζόμενο. Αν αναφέρεται συγκεκριμένη ημερομηνία/ώρα, βάλε fixedAssignment. Οι ημέρες είναι 0=Δευτέρα έως 6=Κυριακή. Χρησιμοποίησε μόνο employeeId και shiftCode από το context. Αν κάτι δεν είναι σαφές ή συγκρούεται με εγκεκριμένη άδεια, βάλε το αυτούσιο στο unresolved. Οι ημερομηνίες να είναι YYYY-MM-DD και οι ώρες HH:MM. Context: ${JSON.stringify(context)}`;
   const scope={companyId:store.companyId,storeId:store.id,feature:'STAFF_SCHEDULE',activity:walletActivityFromRequest({...req,user:{...req.user,companyId:store.companyId}},{storeId:store.id,purpose:'STAFF_SCHEDULE'})};
-  const {response,raw}=await customerCostMeter.responses(scope,{model:process.env.OPENAI_SCHEDULE_MODEL||"gpt-5",input:prompt,text:{format:{type:"json_schema",name:"staff_schedule_rules",strict:true,schema:interpretationJsonSchema}}},async settings=>{
+  const {response,raw}=await customerCostMeter.responses(scope,{model:process.env.OPENAI_SCHEDULE_MODEL||"gpt-5.6-sol",input:prompt,text:{format:{type:"json_schema",name:"staff_schedule_rules",strict:true,schema:interpretationJsonSchema}}},async settings=>{
     const response=await fetch("https://api.openai.com/v1/responses",{method:"POST",headers:{Authorization:`Bearer ${process.env.OPENAI_API_KEY}`,"Content-Type":"application/json"},signal:AbortSignal.timeout(60000),body:JSON.stringify(settings)});
     return {response,raw:await response.json().catch(()=>({}))};
   },()=>revalidateCostRequest(req,current=>requireAiStaffScheduler(current,store.id)));
@@ -270,7 +270,7 @@ router.post("/schedules/interpret",async(req,res,next)=>{try{
   const understoodNorm=new Set(parsed.understood.map(plain));parsed.unresolved=parsed.unresolved.filter(item=>!understoodNorm.has(plain(item)));
   // Generic safety instructions are already enforced by official Workforce data (approved leave, availability and employee rules). They are constraints, not missing information.
   parsed.unresolved=parsed.unresolved.filter(item=>{const normalized=plain(item),genericSafety=(normalized.includes("ΜΗΝ")||normalized.includes("ΔΕΝ"))&&(normalized.includes("ΑΔΕΙ")||normalized.includes("ΡΕΠΟ")||normalized.includes("ΜΟΝΙΜ")||normalized.includes("ΚΑΝΟΝ"));if(genericSafety&&!/\b[0-9]{4}-[0-9]{2}-[0-9]{2}\b/.test(normalized))return false;return true});
-  res.json({interpretation:parsed,model:process.env.OPENAI_SCHEDULE_MODEL||"gpt-5"});
+  res.json({interpretation:parsed,model:process.env.OPENAI_SCHEDULE_MODEL||"gpt-5.6-sol"});
 }catch(e){next(e)}});
 function hoursForShift(shift){
   const [sh,sm]=shift.startTime.split(":").map(Number);

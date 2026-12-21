@@ -1,4 +1,4 @@
-import {marginWarningText} from "../../lib/invoice-margin-warnings.js";
+import {marginWarningText,confirmPackOverride} from "../../lib/invoice-margin-warnings.js";
 import { recognizeLocalInvoice } from "../../lib/local-invoice-ocr.mjs";
 import DocumentScanButton from "../store/DocumentScanButton.jsx";
 import {prepareDocumentFile} from "../../lib/document-image-quality.js";
@@ -108,6 +108,7 @@ export default function AiReaderPanel({api:sendRequest,storeId,status={},onStatu
       if(currentScope.current!==own)return;
       if(preview.documentId!==job.purchaseDocumentId||preview.storeId!==storeId||!Array.isArray(preview.marginWarnings))throw Error('Δεν επιβεβαιώθηκε ο έλεγχος margin.');
       if(preview.marginWarnings.length&&!window.confirm(marginWarningText(preview.marginWarnings)+'\n\nΣυνέχεια έγκρισης παρά την προειδοποίηση;'))return;
+      if(!confirmPackOverride(preview.marginWarnings,window.prompt))return;
       if(currentScope.current!==own)return;
       await api(`/api/commerce/purchases/${encodeURIComponent(job.purchaseDocumentId)}/approve`,{method:"POST",body:JSON.stringify({expectedStoreId:storeId})});
       setSelected(null);
