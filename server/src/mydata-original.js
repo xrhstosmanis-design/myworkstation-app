@@ -772,8 +772,8 @@ async function prefillReviewDraft(tx,row,job,companyId,storeId,orderId,supplierI
     // on the paired draft document. Such orphan copies are not user work: drop
     // them so an empty, unapproved draft can be refilled exactly once.
     await tx.$executeRaw`DELETE FROM "PurchaseDocumentLine" dl WHERE dl."purchaseDocumentId"=${target.documentId}
-      AND dl."purchaseOrderLineId" IS NOT NULL
-      AND NOT EXISTS (SELECT 1 FROM "PurchaseOrderLine" ol WHERE ol."id"=dl."purchaseOrderLineId")`;
+      AND to_jsonb(dl)->>'purchaseOrderLineId' IS NOT NULL
+      AND NOT EXISTS (SELECT 1 FROM "PurchaseOrderLine" ol WHERE ol."id"=to_jsonb(dl)->>'purchaseOrderLineId')`;
     counts=await tx.$queryRaw`SELECT 0::int AS orders,(SELECT COUNT(*) FROM "PurchaseDocumentLine" WHERE "purchaseDocumentId"=${target.documentId})::int AS documents`;
   }
   if(counts[0]?.orders||counts[0]?.documents)return false;
