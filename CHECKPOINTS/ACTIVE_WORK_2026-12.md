@@ -7,6 +7,9 @@
 - Το CI (`tools/verify-checkpoint-policy.mjs`) δέχεται για αλλαγές κώδικα ενημέρωση αυτού του αρχείου μαζί με νέο `CHECKPOINTS/CHANGES/*.md`. Για τη μετάβαση δέχεται προσωρινά και το παλιό αρχείο με προειδοποίηση, ώστε να μη σπάσουν ήδη ανοιχτά PR άλλων σελίδων.
 - Όταν και αυτό το αρχείο μεγαλώσει (ενδεικτικά πάνω από 256 KiB), συνεχίζουμε σε νέο αρχείο με τον ίδιο τρόπο.
 
+## 2026-12-21 — Claude: ΤΜΧ→τεμάχιο, προειδοποίηση ποσότητας (§9)
+- Branch `feat/claude-units-qty-warning-20261221`. Checkpoint: `CHECKPOINTS/CHANGES/2026-12-21-claude-units-qty-warning.md`. LAB: εκκρεμεί.
+
 ## 21/12/2026 — REMOTE-RESILIENCE-01 / REMOTE-TOUCHPAD-01 · USER PASS (σύνδεση/σταθερότητα/διακοπή)
 
 ΕΡΓΑΣΤΗΡΙΟ ΔΟΚΙΜΩΝ · Ταμείο 1, 06:09–06:13, από κινητό, Agent 2.0.4, LIVE 2998ffa. Οι κινήσεις touchpad αναφέρθηκαν «οκ» χωρίς επιβεβαίωση ανά κίνηση. Το κενό δικτύου και η εναλλαγή εφαρμογής: NOT TESTED. Manual: [`docs/manual/remote-support/PASS.md`](../docs/manual/remote-support/PASS.md).

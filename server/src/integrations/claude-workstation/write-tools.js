@@ -32,10 +32,22 @@ const lineSchema = {type: 'object', additionalProperties: false, required: ['des
   description: {type: 'string', maxLength: 250}, supplierCode: {type: 'string', maxLength: 100},
   quantity: {type: 'number', exclusiveMinimum: 0}, unitCost: {type: 'number', minimum: 0, description: 'Τιμή μονάδας χωρίς ΦΠΑ, πριν από εκπτώσεις'},
   discount1: {type: 'number', minimum: -100, maximum: 100, description: 'Έκπτωση %'}, vatRate: {type: 'number', minimum: 0, maximum: 100},
-  invoiceUnit: {type: 'string', enum: ['PIECE', 'PACKAGE']}, stockUnitsPerInvoiceUnit: {type: 'number', minimum: 1}}};
+  invoiceUnit: {type: 'string', enum: ['PIECE', 'PACKAGE']}, stockUnitsPerInvoiceUnit: {type: 'number', minimum: 1},
+  printedUnit: {type: 'string', maxLength: 20, description: 'Η μονάδα όπως είναι τυπωμένη (π.χ. ΤΜΧ, ΤΕΜ, ΚΙΒ, ΣΥΣΚ)· μετατρέπεται σε invoiceUnit'},
+  printedLineTotal: {type: 'number', minimum: 0, description: 'Αξία γραμμής όπως είναι τυπωμένη· για έλεγχο ποσότητας/τιμής'}}};
+
+// Λίστα ιδιοκτήτη §9: τυπωμένες μονάδες → μονάδα τιμολογίου.
+const PIECE_UNITS = new Set(['ΤΜΧ', 'ΤΕΜ', 'ΤΕΜΑΧΙΟ', 'ΤΕΜΑΧΙΑ', 'TMX', 'TEM', 'PCS', 'PC', 'Τ', 'ΤΜ', 'ΜΟΝ', 'ΤΕΜ.']);
+const PACKAGE_UNITS = new Set(['ΚΙΒ', 'ΚΙΒΩΤΙΟ', 'ΣΥΣΚ', 'ΣΥΣΚΕΥΑΣΙΑ', 'ΚΙΒΩΤ', 'ΚΒ', 'ΚΟΥΤΙ', 'ΚΤ', 'ΠΑΚ', 'ΠΑΚΕΤΟ', 'ΔΕΜΑ', 'BOX', 'PKG', 'CTN']);
+export function unitFromPrinted(label) {
+  const u = String(label || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase().replace(/[\s.]/g, '');
+  if (PIECE_UNITS.has(u)) return 'PIECE';
+  if (PACKAGE_UNITS.has(u)) return 'PACKAGE';
+  return null;
+}
 
 function readLine(line) {
-  only(line, ['productId', 'description', 'supplierCode', 'quantity', 'unitCost', 'discount1', 'vatRate', 'invoiceUnit', 'stockUnitsPerInvoiceUnit']);
+  only(line, ['productId', 'description', 'supplierCode', 'quantity', 'unitCost', 'discount1', 'vatRate', 'invoiceUnit', 'stockUnitsPerInvoiceUnit', 'printedUnit', 'printedLineTotal']);
   const out = {description: str(line.description, {max: 250, required: true}), quantity: num(line.quantity, {positive: true}),
     unitCost: num(line.unitCost)};
   const productId = str(line.productId, {pattern: ID}); if (productId) out.productId = productId;
@@ -44,6 +56,11 @@ function readLine(line) {
   if (line.vatRate !== undefined) out.vatRate = num(line.vatRate, {max: 100});
   if (line.invoiceUnit !== undefined) {if (!['PIECE', 'PACKAGE'].includes(line.invoiceUnit)) fail('MWS_INVALID_ARGUMENTS', 422); out.invoiceUnit = line.invoiceUnit;}
   if (line.stockUnitsPerInvoiceUnit !== undefined) out.stockUnitsPerInvoiceUnit = num(line.stockUnitsPerInvoiceUnit, {min: 1, max: 100000});
+  const printedUnit = str(line.printedUnit, {max: 20});
+  if (printedUnit && !out.invoiceUnit) {const u = unitFromPrinted(printedUnit); if (u) out.invoiceUnit = u;}
+  // Βοηθητικά πεδία ελέγχου: δεν στέλνονται στο MyWorkStation.
+  Object.defineProperty(out, 'check', {enumerable: false, value: {printedUnit: printedUnit || null,
+    printedLineTotal: line.printedLineTotal === undefined ? undefined : num(line.printedLineTotal, {max: 1e9})}});
   return out;
 }
 
@@ -139,8 +156,13 @@ export const writeTools = [
       const preview = lines.map((l, i) => {
         const value = money(l.quantity * l.unitCost * (1 - (l.discount1 || 0) / 100));
         net += value; vat += value * (l.vatRate || 0) / 100;
+        const printed = l.check?.printedLineTotal, gap = printed === undefined ? 0 : money(printed - value);
         return {line: i + 1, description: l.description, productId: l.productId || null, quantity: l.quantity, unitCost: l.unitCost,
-          discount1: l.discount1 || 0, vatRate: l.vatRate ?? null, netValue: value};
+          discount1: l.discount1 || 0, vatRate: l.vatRate ?? null, netValue: value,
+          ...(l.invoiceUnit ? {invoiceUnit: l.invoiceUnit} : {}), ...(l.check?.printedUnit ? {printedUnit: l.check.printedUnit} : {}),
+          ...(l.check?.printedUnit && !unitFromPrinted(l.check.printedUnit) && !l.invoiceUnit ? {unitWarning: `Άγνωστη μονάδα «${l.check.printedUnit}»· όρισε τεμάχιο ή συσκευασία.`} : {}),
+          ...(printed !== undefined ? {printedLineTotal: printed} : {}),
+          ...(Math.abs(gap) > 0.05 ? {quantityWarning: `Η τυπωμένη αξία (${printed}) διαφέρει από ποσότητα × τιμή (${value}) κατά ${gap}. Έλεγξε την ποσότητα ή τη μονάδα.`} : {})};
       });
       const totals = {net: money(net), vat: money(vat), gross: money(net + vat)};
       const description = ['Από Claude', invoiceDate ? `ημ/νία ${invoiceDate}` : null].filter(Boolean).join(' · ');
@@ -150,7 +172,8 @@ export const writeTools = [
         storeId, supplierId: supplierId || null, invoiceNumber: invoiceNumber || null, lines: preview, totals,
         ...(printedTotal !== undefined ? {printedTotal, difference: money(printedTotal - totals.gross),
           warning: Math.abs(printedTotal - totals.gross) > 0.05 ? 'Τα σύνολα δεν συμφωνούν με το τυπωμένο. Έλεγξε τις γραμμές πριν την επιβεβαίωση.' : undefined} : {}),
-        unmatchedLines: preview.filter(l => !l.productId).length, ...c};
+        unmatchedLines: preview.filter(l => !l.productId).length,
+        ...(preview.some(l => l.quantityWarning || l.unitWarning) ? {lineWarnings: preview.filter(l => l.quantityWarning || l.unitWarning).map(l => l.line)} : {}), ...c};
     }},
   {name: 'mws_prepare_supplier_payment', title: 'Προετοιμασία πληρωμής προμηθευτή', readOnly: true,
     description: 'Ετοιμάζει (ΔΕΝ καταχωρεί) καταχώρηση πληρωμής προμηθευτή μέσα στο MyWorkStation, με κατανομή σε ανοιχτά τιμολόγια. Δεν κινεί χρήματα σε τράπεζα. Χωρίς αποδεικτικό απαιτείται ρητή αποδοχή της δήλωσης ευθύνης από τον χρήστη (noDocumentAcknowledged). Δείξε την προεπισκόπηση και κάλεσε mws_confirm μόνο μετά από ρητό ναι.',
