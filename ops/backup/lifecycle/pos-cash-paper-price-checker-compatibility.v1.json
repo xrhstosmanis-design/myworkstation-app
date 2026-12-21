@@ -530,6 +530,99 @@
           ]
         }
       ]
+    },
+    {
+      "name": "PurchasePackRepair",
+      "source": "server/src/services/purchase-pack-repair.js",
+      "columns": [
+        [
+          "lineId",
+          "text",
+          true,
+          null
+        ],
+        [
+          "orderId",
+          "text",
+          true,
+          null
+        ],
+        [
+          "companyId",
+          "text",
+          true,
+          null
+        ],
+        [
+          "storeId",
+          "text",
+          true,
+          null
+        ],
+        [
+          "productId",
+          "text",
+          true,
+          null
+        ],
+        [
+          "oldFactor",
+          "numeric(14,4)",
+          true,
+          null
+        ],
+        [
+          "newFactor",
+          "numeric(14,4)",
+          true,
+          null
+        ],
+        [
+          "stockDelta",
+          "numeric(14,4)",
+          true,
+          null
+        ],
+        [
+          "pieceCost",
+          "numeric(14,6)",
+          true,
+          null
+        ],
+        [
+          "costUpdated",
+          "boolean",
+          true,
+          "false"
+        ],
+        [
+          "companyMappingUpdated",
+          "boolean",
+          true,
+          "false"
+        ],
+        [
+          "centralLearned",
+          "boolean",
+          true,
+          "false"
+        ],
+        [
+          "actorId",
+          "text",
+          false,
+          null
+        ],
+        [
+          "createdAt",
+          "timestamp with time zone",
+          true,
+          "now()"
+        ]
+      ],
+      "primaryKey": [
+        "lineId"
+      ]
     }
   ]
 }

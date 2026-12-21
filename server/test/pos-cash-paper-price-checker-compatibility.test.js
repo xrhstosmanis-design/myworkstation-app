@@ -34,7 +34,7 @@ function metadata(present=priceCheckerNames){
 function dbFor(meta){
  const commands=[];
  return {commands,$executeRawUnsafe(){assert.fail('Inspector must never mutate')},async $queryRawUnsafe(sql,...args){
-  commands.push(sql);assert.match(sql,/^SELECT /);assert.deepEqual(args,['public',[...priceCheckerNames,'SupplierTurnoverCreditAllocation']]);
+  commands.push(sql);assert.match(sql,/^SELECT /);assert.deepEqual(args,['public',[...priceCheckerNames,'SupplierTurnoverCreditAllocation','PurchasePackRepair']]);
   if(sql.includes('c.reltoastrelid'))return structuredClone(meta.relations);
   if(sql.includes('a.attnum::int AS position'))return structuredClone(meta.columns);
   if(sql.includes('c.condeferrable'))return structuredClone(meta.constraints);

@@ -24,6 +24,14 @@ Owner: σελίδα Claude, με ρητή ανάθεση του ιδιοκτήτ
 
    Αν η επαλήθευση αποτύχει, γίνεται rollback και ο πίνακας μένει. Η επανεκτέλεση είναι no-op.
 
+### Ενημέρωση 21/12 02:55 — το #4855 δεν αρκεί
+
+Το #4855 (σελίδα PACK-REPAIR) καταχώρησε τον πίνακα στο `pos-cash-paper-price-checker-compatibility.v1.json`, αλλά και το δικό του deploy (`dep-dck6rjlbedkc739mhjr0`, 00:09 UTC) έληξε `update_failed` με `Reviewed POS cash paper PriceChecker catalogue changed`.
+
+Αιτία (read-only έλεγχος παραγωγής): και οι 14 στήλες του `PurchasePackRepair` έχουν `attoptions = {pg_attver=662179976152}`, ενώ ο validator απαιτεί `options: null`. Το `SupplierTurnoverCreditAllocation`, το `Store` και το `StoreOperatorAudit` έχουν `attoptions` null. Τα ονόματα, οι τύποι, οι defaults, το PK και τα NOT NULL συμφωνούν.
+
+Η μεταφορά και το DROP αυτού του PR είναι συμβατά με το #4855: ο validator ελέγχει μόνο όσους πίνακες του καταλόγου **υπάρχουν** (`present`). Αφού φύγει ο πίνακας, η καταχώρηση μένει αδρανής και η εκκίνηση περνά.
+
 ### Tests
 
 - `purchase-pack-repair-migration.test.js` (3): χωρίς σχέση· αντιγραφή με αρχική ώρα και DROP μετά την επαλήθευση· αποτυχία επαλήθευσης χωρίς DROP. Τοπικά 3/3.

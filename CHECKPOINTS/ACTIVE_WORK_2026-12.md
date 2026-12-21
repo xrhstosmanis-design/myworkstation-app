@@ -11,6 +11,10 @@
 
 Από τις 22:22 UTC 20/12 κάθε deploy αποτυγχάνει: η runtime σχέση `PurchasePackRepair` δεν περιέχεται στον reviewed κατάλογο. Οι δείκτες επισκευής πάνε πλέον στο `StoreOperatorAudit`, και ένα βήμα εκκίνησης μεταφέρει τις 129 γραμμές με επαλήθευση πριν διαγράψει τον πίνακα. [Checkpoint](CHANGES/2026-12-21-pack-repair-unreviewed-relation.md)
 
+
+## 21/12/2026 — PACK-REPAIR-01 · Deploy blocker: PurchasePackRepair στον ελεγμένο κατάλογο εκκίνησης · AWAITING CI
+
+Τα deploy μετά τις 23:44 αποτυγχάνουν στην εκκίνηση επειδή ο νέος πίνακας δεν ήταν ελεγμένος· η παραγωγή μένει στο 53ead7e. Checkpoint: [`CHANGES/2026-12-21-pack-repair-startup-catalogue.md`](CHANGES/2026-12-21-pack-repair-startup-catalogue.md).
 ## 21/12/2026 — CLAUDE-MWS-01 · Νέα είδη και συγχωνεύσεις ειδών μέσω Claude · AWAITING CI
 
 Ο Claude ανοίγει νέες καρτέλες ειδών (π.χ. για γραμμές τιμολογίου που δεν υπάρχουν στο κατάστημα) και συγχωνεύει 2–4 είδη. Χρησιμοποιεί τις native διαδρομές της Αποθήκης, με προεπισκόπηση και ρητό ναι. [Checkpoint](CHANGES/2026-12-21-claude-workstation-products.md)
