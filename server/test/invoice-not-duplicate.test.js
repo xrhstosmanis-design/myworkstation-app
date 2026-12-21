@@ -36,7 +36,8 @@ test("not-duplicate: owner only, reason required, scoped other document, audit w
 });
 
 test("acknowledged pairs work in both directions for two drafts",async()=>{
-  const db={$queryRaw:async()=>[{details:{sourceDocumentId:"d1",otherKey:"DOC:d2"}},{details:{sourceDocumentId:"d3",otherKey:"DOC:d1"}},{details:{sourceDocumentId:"d1",otherKey:"MYDATA:m5"}}]};
+  const db={$queryRaw:async strings=>strings.join("").includes("to_regclass")?[{name:"StoreOperatorAudit"}]:[{details:{sourceDocumentId:"d1",otherKey:"DOC:d2"}},{details:{sourceDocumentId:"d3",otherKey:"DOC:d1"}},{details:{sourceDocumentId:"d1",otherKey:"MYDATA:m5"}}]};
+  assert.equal((await acknowledgedDuplicates({$queryRaw:async()=>[{name:null}]},{companyId:"c1",storeId:"st1",sourceDocumentId:"d1"})).size,0);
   const keys=await acknowledgedDuplicates(db,{companyId:"c1",storeId:"st1",sourceDocumentId:"d1"});
   assert.deepEqual([...keys].sort(),["DOC:d2","DOC:d3","MYDATA:m5"]);
 });

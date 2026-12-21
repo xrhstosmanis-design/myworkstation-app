@@ -7,6 +7,9 @@ export const NOT_DUPLICATE_EVENT='INVOICE_NOT_DUPLICATE_CONFIRMED';
 // ισχύει και αντίστροφα για δύο πρόχειρα (το δεύτερο δεν μπλοκάρεται από το πρώτο).
 export async function acknowledgedDuplicates(db,{companyId,storeId,sourceDocumentId}){
   if(!sourceDocumentId)return new Set();
+  // Ο πίνακας δημιουργείται «νωχελικά»· χωρίς αυτόν δεν υπάρχει καμία επιβεβαίωση.
+  const [table]=await db.$queryRaw`SELECT to_regclass('public."StoreOperatorAudit"')::text AS "name"`;
+  if(!table?.name)return new Set();
   const rows=await db.$queryRaw`SELECT "details" FROM "StoreOperatorAudit"
     WHERE "companyId"=${companyId} AND "storeId"=${storeId} AND "eventType"=${NOT_DUPLICATE_EVENT}
       AND ("details"->>'sourceDocumentId'=${sourceDocumentId} OR "details"->>'otherKey'=${'DOC:'+sourceDocumentId})
