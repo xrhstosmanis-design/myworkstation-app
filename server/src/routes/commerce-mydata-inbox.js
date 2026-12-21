@@ -575,7 +575,7 @@ router.post("/documents/mydata/sync-originals",requireCompanyModule("DOCUMENTS")
     const r=await syncMyDataStore(req);
     roundsRun++;originalsDownloaded+=r.originalsDownloaded||0;originalsFailed+=r.originalsFailed||0;created+=r.created||0;
     for(const item of r.originalResults||[])results.set(item.inboxId,item);
-    if(!(r.originalResults||[]).length)break;
+    if(!(r.originalResults||[]).length||!(r.originalsDownloaded>0))break;
   }
   const ids=[...results.keys()];
   const docs=ids.length?await prisma.$queryRaw`SELECT m."inboxId",m."mark",m."series",m."documentNumber",m."issuerVat",m."issueDate",m."totalGross",
