@@ -117,6 +117,17 @@ test('catalogue relation, ordered column, constraints, indexes and executable dr
  await assert.rejects(projectPosCashPaperPriceCheckerCatalogue(dbFor(incoming),plan(),'public'),denied);
 });
 
+test('only the managed pg_attver column marker is read as default column options',async()=>{
+ const stamped=metadata([...priceCheckerNames,'PurchasePackRepair']);
+ for(const column of stamped.columns)if(column.table==='PurchasePackRepair')column.options=['pg_attver=662179976152'];
+ const projected=await projectPosCashPaperPriceCheckerCatalogue(dbFor(stamped),plan(),'public');
+ assert.ok(projected.knownTables.includes('PurchasePackRepair'));
+ for(const options of [['pg_attver=1','n_distinct=1'],['pg_attver=abc'],['n_distinct=1'],['pg_attver=']]){
+  const changed=metadata([...priceCheckerNames,'PurchasePackRepair']);changed.columns.find(row=>row.table==='PurchasePackRepair').options=options;
+  await assert.rejects(projectPosCashPaperPriceCheckerCatalogue(dbFor(changed),plan(),'public'),denied,JSON.stringify(options));
+ }
+});
+
 test('reports-only cash paper validation permits just the reviewed nullable packaging offset',()=>{
  const enrolled=plan();
  const expected=enrolled.knownColumns.StoreTransaction;

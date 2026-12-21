@@ -85,6 +85,11 @@ const canonical=value=>{
  return value;
 };
 const same=(a,b)=>equal(canonical(a),canonical(b));
+// Render's managed Postgres stamps columns touched by recent DDL with a single
+// internal attribute-version option (pg_attver=<digits>). It is not a storage
+// or statistics setting chosen by the app, so only that exact marker is read as
+// default options; any other column option still fails closed.
+const platformColumnOptions=row=>Array.isArray(row?.options)&&row.options.length===1&&/^pg_attver=\d+$/.test(row.options[0])?{...row,options:null}:row;
 
 // The reports-only profile predates the nullable packaging offset introduced
 // by the POS ledger. Project this exact trailing field only for validation,
@@ -125,7 +130,7 @@ export async function projectPosCashPaperPriceCheckerCatalogue(tx,plan,schema){
   if(!same(actual.relations.find(row=>row.name===table.name),relation))fail();
   const expected=table.columns.map(([name,type,notNull,defaultExpression],index)=>({table:table.name,name,position:index+1,type,notNull,
    identity:'',generated:'',defaultExpression,acl:null,options:null,defaultCollation:true,defaultStorage:true,compression:'',defaultStatistics:true}));
-  if(!same(actual.columns.filter(row=>row.table===table.name),expected))fail();
+  if(!same(actual.columns.filter(row=>row.table===table.name).map(platformColumnOptions),expected))fail();
  }
  if(actual.columns.some(row=>!present.some(table=>row.table===table.name)))fail();
  const constraints=present.flatMap(table=>expectedConstraints(table,schema));
