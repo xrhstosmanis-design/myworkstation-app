@@ -146,6 +146,7 @@ import commerceInvoiceDraftApprovalRoutes from "./routes/commerce-invoice-draft-
 import commerceMyDataBranchRoutes from "./routes/commerce-mydata-branch.js";
 import commerceMyDataInboxRoutes,{startMyDataReceivingWorker} from "./routes/commerce-mydata-inbox.js";
 import commerceVatLookupRoutes from "./routes/commerce-vat-lookup.js";
+import {createSupplierItemMappingSetHandler} from "./routes/supplier-item-mapping-set.js";
 import commercePosV244Routes,{ensurePosInvoiceBackgroundWorkerSchema,startPosInvoiceBackgroundWorker,allowPosInvoiceDrainRequest} from "./routes/commerce-pos-v244.js";
 import commerceInvoiceQrRoutes from "./routes/commerce-invoice-qr.js";
 import commerceAzureInvoiceReaderRoutes from "./routes/commerce-azure-invoice-reader.js";
@@ -440,6 +441,7 @@ app.use("/api/commerce",auth,commerceTenantGuard,commercePosInvoiceIntakeRoutes)
 app.use("/api/commerce",auth,commerceTenantGuard,invoiceAssistantPosRoutes);
 app.use("/api/commerce",auth,commerceTenantGuard,commerceInvoiceDraftApprovalRoutes);
 app.use("/api/commerce",auth,commerceTenantGuard,commerceMyDataBranchRoutes,commerceMyDataInboxRoutes);
+app.post("/api/commerce/supplier-item-mappings/set",auth,commerceTenantGuard,requireCompanyModule("INVENTORY"),createSupplierItemMappingSetHandler());
 app.use("/api/commerce",auth,commerceTenantGuard,commerceVatLookupRoutes);
 app.use("/api/commerce",auth,commerceTenantGuard,supplierItemLearningRoutes);
 app.use("/api/commerce",auth,commerceTenantGuard,expectedReceiptRoutes);
