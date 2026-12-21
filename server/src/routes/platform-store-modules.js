@@ -35,23 +35,50 @@ async function ownedStore(companyId,storeId){
   return store;
 }
 
+
+// Εφάπαξ ενεργοποίησης module ανά κατάστημα: καταγράφεται ΜΙΑ φορά, στην πρώτη ενεργοποίηση,
+// στο ελεγμένο "StoreOperatorAudit" (καμία νέα σχέση). Δεν γίνεται αυτόματη χρέωση.
+export const SETUP_FEE_EVENT="STORE_MODULE_SETUP_FEE";
+async function auditTable(db){const [row]=await db.$queryRaw`SELECT to_regclass('"StoreOperatorAudit"')::text AS "name"`;return Boolean(row?.name)}
+export async function storeSetupFees(db,storeId){
+  if(!await auditTable(db))return new Map();
+  const rows=await db.$queryRaw`SELECT "details","createdAt" FROM "StoreOperatorAudit" WHERE "storeId"=${storeId} AND "eventType"=${SETUP_FEE_EVENT} ORDER BY "createdAt"`;
+  const out=new Map();
+  for(const row of rows){const key=row.details?.moduleKey;if(key&&!out.has(key))out.set(key,{amount:Number(row.details.amount||0),at:row.createdAt})}
+  return out;
+}
+export async function recordSetupFeeOnce(tx,{store,moduleKey,amount,actorId}){
+  if(!await auditTable(tx))throw Object.assign(new Error("Δεν είναι διαθέσιμο το ημερολόγιο ελέγχου για την καταγραφή του εφάπαξ. Δοκίμασε ξανά."),{status:503});
+  const [prior]=await tx.$queryRaw`SELECT 1 FROM "StoreOperatorAudit" WHERE "storeId"=${store.id} AND "eventType"=${SETUP_FEE_EVENT} AND "details"->>'moduleKey'=${moduleKey} LIMIT 1`;
+  if(prior)return false;
+  await tx.$executeRaw`INSERT INTO "StoreOperatorAudit" ("id","companyId","storeId","operatorId","actorId","eventType","details")
+    VALUES (${crypto.randomUUID()},${store.companyId},${store.id},${null},${actorId},${SETUP_FEE_EVENT},${JSON.stringify({moduleKey,amount,currency:"EUR"})}::jsonb)`;
+  return true;
+}
+
 async function moduleResponse(store){
   const resolved=await storePaidModuleStates(store.id);
   const [storeModules,companyModules]=await Promise.all([
     storePaidModuleCatalogStates(store.id),
     prisma.companyModule.findMany({where:{companyId:store.companyId},select:{moduleKey:true,active:true,startsAt:true,endsAt:true}})
   ]);
+  const setupFees=await storeSetupFees(prisma,store.id);
   const now=new Date();
   const companyActive=new Set(companyModules.filter(row=>row.active&&(!row.startsAt||row.startsAt<=now)&&(!row.endsAt||row.endsAt>=now)).map(row=>row.moduleKey));
   return {
     store,
     catalog:moduleCatalog,
-    modules:storeModules.map(module=>({
-      ...module,
-      companyActive:companyActive.has(module.key),
-      effectiveActive:module.configured?module.active:companyActive.has(module.key),
-      inheritedFromCompany:!module.configured&&companyActive.has(module.key)
-    })),
+    modules:storeModules.map(module=>{
+      // Module ανά κατάστημα (π.χ. «Σύνδεση με Claude»): χωρίς κληρονομιά από την εταιρεία.
+      const inherits=!module.perStore&&companyActive.has(module.key),fee=setupFees.get(module.key);
+      return {
+        ...module,
+        companyActive:companyActive.has(module.key),
+        effectiveActive:module.configured?module.active:inherits,
+        inheritedFromCompany:!module.configured&&inherits,
+        ...(module.setupFeeEur!==undefined?{setupFeeCharged:fee||null}:{})
+      };
+    }),
     packages:PERSONNEL_PACKAGE_DEFINITIONS,
     states:resolved.states,
     legacyState:resolved.legacy,
@@ -99,7 +126,8 @@ router.put("/companies/:companyId/stores/:storeId",async(req,res,next)=>{
       monthlyPrice:z.coerce.number().min(0).max(100000),
       startsAt:z.string().datetime().nullable().optional(),
       endsAt:z.string().datetime().nullable().optional(),
-      notes:z.string().trim().max(500).optional().default("")
+      notes:z.string().trim().max(500).optional().default(""),
+      setupFee:z.coerce.number().min(0).max(100000).optional()
     }).superRefine((value,ctx)=>{
       if(value.startsAt&&value.endsAt&&new Date(value.endsAt)<new Date(value.startsAt))ctx.addIssue({code:z.ZodIssueCode.custom,path:["endsAt"],message:"Η λήξη δεν μπορεί να είναι πριν από την έναρξη."});
     }).parse(req.body||{});
@@ -114,6 +142,8 @@ router.put("/companies/:companyId/stores/:storeId",async(req,res,next)=>{
 
       await tx.$executeRaw`INSERT INTO "StorePaidModule" ("id","companyId","storeId","moduleKey","active","monthlyPrice","startsAt","endsAt","notes","updatedBy") VALUES (${crypto.randomUUID()},${store.companyId},${store.id},${body.moduleKey},${body.active},${body.monthlyPrice},${body.startsAt?new Date(body.startsAt):null},${body.endsAt?new Date(body.endsAt):null},${body.notes||null},${req.user.id}) ON CONFLICT ("storeId","moduleKey") DO UPDATE SET "active"=EXCLUDED."active","monthlyPrice"=EXCLUDED."monthlyPrice","startsAt"=EXCLUDED."startsAt","endsAt"=EXCLUDED."endsAt","notes"=EXCLUDED."notes","updatedBy"=EXCLUDED."updatedBy","updatedAt"=NOW()`;
 
+      if(body.active&&catalogModule?.setupFeeEur!==undefined)
+        await recordSetupFeeOnce(tx,{store,moduleKey:body.moduleKey,amount:body.setupFee??catalogModule.setupFeeEur,actorId:req.user.id});
       return store;
     });
     await prisma.authAudit.create({data:{

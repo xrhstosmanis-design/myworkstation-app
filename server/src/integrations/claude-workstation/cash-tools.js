@@ -39,6 +39,12 @@ export async function call(grant, ctx, storeId, request) {
 }
 
 async function allowedStores(grant, ctx) {
+  const list = await allowedStoresAll(grant, ctx);
+  if (!ctx?.moduleGate || grant.kind === 'SUPER_ADMIN') return list;
+  const on = await ctx.moduleGate.enabled(list.map(s => s.storeId));
+  return list.filter(s => on.has(s.storeId));
+}
+async function allowedStoresAll(grant, ctx) {
   if (grant.kind === 'SUPER_ADMIN') return (await ctx.platform.listStores()).map(s => ({storeId: s.storeId, name: s.storeName, company: s.companyName}));
   if (grant.kind === 'STAFF') {
     const me = await ctx.native(grant, {method: 'GET', path: '/api/backoffice-staff/me'});

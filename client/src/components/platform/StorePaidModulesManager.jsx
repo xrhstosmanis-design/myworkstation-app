@@ -23,7 +23,8 @@ export default function StorePaidModulesManager({company,store,request,onClose})
       monthlyPrice:String(module.monthlyPrice??0),
       startsAt:dateInput(module.startsAt),
       endsAt:dateInput(module.endsAt),
-      notes:module.notes||""
+      notes:module.notes||"",
+      setupFee:module.setupFeeEur!==undefined?String(module.setupFeeEur):""
     }])));
   };
   useEffect(()=>{
@@ -36,10 +37,12 @@ export default function StorePaidModulesManager({company,store,request,onClose})
     const draft=drafts[module.key];
     const price=Number(String(draft.monthlyPrice).replace(",","."));
     if(!Number.isFinite(price)||price<0){setError("Η μηνιαία τιμή πρέπει να είναι αριθμός ≥ 0.");return}
+    const setupFee=module.setupFeeEur!==undefined&&!module.setupFeeCharged&&draft.active?Number(String(draft.setupFee).replace(",",".")):undefined;
+    if(setupFee!==undefined&&(!Number.isFinite(setupFee)||setupFee<0)){setError("Το εφάπαξ πρέπει να είναι αριθμός ≥ 0.");return}
     if(draft.startsAt&&draft.endsAt&&draft.endsAt<draft.startsAt){setError("Η λήξη δεν μπορεί να είναι πριν από την έναρξη.");return}
     setBusy(module.key);setError("");setMessage("");
     try{
-      const result=await request(base,{method:"PUT",body:JSON.stringify({moduleKey:module.key,active:draft.active,monthlyPrice:price,startsAt:toIso(draft.startsAt),endsAt:toIso(draft.endsAt,true),notes:draft.notes})});
+      const result=await request(base,{method:"PUT",body:JSON.stringify({moduleKey:module.key,active:draft.active,monthlyPrice:price,startsAt:toIso(draft.startsAt),endsAt:toIso(draft.endsAt,true),notes:draft.notes,...(setupFee!==undefined?{setupFee}:{})})});
       if(!live.current)return;
       apply(result);
       setMessage(`Αποθηκεύτηκε: ${module.name} — ${draft.active?"ενεργό":"ανενεργό"} για ${store.name}, ${eur(price)}/μήνα.`);
@@ -63,6 +66,9 @@ export default function StorePaidModulesManager({company,store,request,onClose})
         </header>
         <small>{module.description}</small>
         <div className="store-paid-fields">
+          {module.setupFeeEur!==undefined&&(module.setupFeeCharged
+            ?<label>Εφάπαξ ενεργοποίηση<span className="store-paid-charged">{eur(module.setupFeeCharged.amount)} · {new Date(module.setupFeeCharged.at).toLocaleDateString("el-GR")}</span></label>
+            :<label>Εφάπαξ ενεργοποίηση €<input inputMode="decimal" value={draft.setupFee??""} onChange={e=>update(module.key,{setupFee:e.target.value})}/></label>)}
           <label>Μηνιαία τιμή €<input inputMode="decimal" value={draft.monthlyPrice??""} onChange={e=>update(module.key,{monthlyPrice:e.target.value})}/></label>
           <label>Έναρξη<input type="date" value={draft.startsAt||""} onChange={e=>update(module.key,{startsAt:e.target.value})}/></label>
           <label>Λήξη<input type="date" value={draft.endsAt||""} min={draft.startsAt||undefined} onChange={e=>update(module.key,{endsAt:e.target.value})}/></label>

@@ -38,6 +38,7 @@ export const moduleCatalog=[
   {key:"LOW_VALUE_PRODUCTS",name:"Προϊόντα Χαμηλής Απόδοσης",description:"Προϊόντα με χαμηλή κίνηση ή κερδοφορία και τεκμηριωμένες προτάσεις.",category:"REPORTS",commercialReady:false,ownerOnly:true},
   {key:"OWNER_MONTHLY_REPORT",name:"Μηνιαία Αναφορά Ιδιοκτήτη",description:"PDF/email μόνο μετά από έγκριση Ιδιοκτήτη ή Super Admin.",category:"REPORTS",commercialReady:false,ownerOnly:true},
   {key:"OPERATOR_ANOMALIES",name:"Ασυνήθιστες Κινήσεις Χειριστών",description:"Αφαιρέσεις και ακυρώσεις καλαθιού, μειώσεις τιμής και επιστροφές ανά χειριστή, σε σύγκριση με τους υπόλοιπους χειριστές του ίδιου καταστήματος. Ενδείξεις για έλεγχο, μόνο ανάγνωση. Χρεώνεται ξεχωριστά ανά κατάστημα.",category:"CONTROL",commercialReady:true,ownerOnly:true},
+  {key:"CLAUDE_CONNECTOR",name:"Σύνδεση με Claude",description:"Ο Claude (claude.ai) διαβάζει αναφορές και ετοιμάζει ενέργειες στο κατάστημα με τα δικαιώματα του χρήστη· κάθε αλλαγή μόνο μετά από ρητή έγκριση. Ενεργοποίηση ανά κατάστημα: εφάπαξ ενεργοποίηση και μηνιαία συνδρομή.",category:"CONNECTORS",commercialReady:true,perStore:true,monthlyPriceEur:100,setupFeeEur:1500},
   {key:"SMART_AUDIT",name:"Έξυπνο Audit",description:"Συμπεράσματα και μοτίβα πάνω στα υφιστάμενα συμβάντα Audit.",category:"CONTROL",commercialReady:false,ownerOnly:true}
 ];
 

@@ -1,4 +1,5 @@
 import {fail} from './errors.js';
+import {requestedStoreIds, MODULE_INACTIVE_REASON} from './module-gate.js';
 import {writeTools} from './write-tools.js';
 import {cashTools} from './cash-tools.js';
 import {phase2Tools} from './phase2-tools.js';
@@ -107,5 +108,22 @@ export function listClaudeTools() {
 export async function callClaudeTool(grant, name, args, ctx) {
   const tool = allTools.find(t => t.name === name);
   if (!tool) fail('MWS_UNKNOWN_TOOL', 404);
-  return tool.run(grant, args ?? {}, ctx);
+  // Module ανά κατάστημα: χωρίς ενεργό «Σύνδεση με Claude» δεν διαβάζεται ούτε αλλάζει τίποτα.
+  // Ο Super Admin βλέπει όλα τα καταστήματα (απόφαση ιδιοκτήτη 21/12/2026).
+  const gate = grant.kind === 'SUPER_ADMIN' ? null : ctx?.moduleGate;
+  if (gate) {
+    const ids = requestedStoreIds(args ?? {});
+    if (ids.length) {
+      const on = await gate.enabled(ids), off = [...new Set(ids)].filter(id => !on.has(id));
+      if (off.length) return {ok: false, code: 'MWS_MODULE_NOT_ACTIVE', reason: MODULE_INACTIVE_REASON, stores: off};
+    }
+  }
+  const result = await tool.run(grant, args ?? {}, ctx);
+  if (name === 'mws_who_am_i' && gate && Array.isArray(result?.stores)) {
+    const on = await gate.enabled(result.stores.map(s => s.storeId));
+    const hidden = result.stores.filter(s => !on.has(s.storeId));
+    return {...result, stores: result.stores.filter(s => on.has(s.storeId)),
+      ...(hidden.length ? {storesWithoutClaude: hidden.map(s => ({storeId: s.storeId, name: s.name})), note2: MODULE_INACTIVE_REASON} : {})};
+  }
+  return result;
 }

@@ -4,6 +4,7 @@ import {createClaudeAuthority} from './authority.js';
 import {createNativeClient} from './native-client.js';
 import {createClaudeWorkstationRouter} from './http-app.js';
 import {createPlatformAccess} from './platform.js';
+import {createModuleGate} from './module-gate.js';
 import {listReportRecipients, buildReportPdf, createReportMailer} from './report-email.js';
 
 // Durable OAuth key: derived from the existing server secret, separate purpose.
@@ -31,6 +32,6 @@ export function createRuntimeRouter({env, db, authenticate}) {
   };
   const reportMail = {scope, recipients: s => listReportRecipients(db, s), pdf: buildReportPdf, send};
   return createClaudeWorkstationRouter({config, authority: createClaudeAuthority({authenticate, db}), native,
-    platform, reportMail,
+    platform, reportMail, moduleGate: createModuleGate({db}),
     oauthOptions: {secret: deriveOAuthKey(env.CLAUDE_WORKSTATION_SECRET || env.JWT_SECRET), renewNative, logoutNative}});
 }
