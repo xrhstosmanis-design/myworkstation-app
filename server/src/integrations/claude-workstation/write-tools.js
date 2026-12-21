@@ -240,6 +240,32 @@ export const writeTools = [
           effect: 'Αφαιρείται από τα μετρητά αυτής της ανοιχτής βάρδιας.', ...(shift.warning ? {warning: shift.warning} : {})}} : {}), paidAt, total, allocations, evidence: 'Χωρίς αποδεικτικό, με δήλωση ευθύνης του χρήστη',
         note: grant.kind === 'STAFF' ? 'Η πληρωμή από Προσωπικό μένει προς έλεγχο ιδιοκτήτη, όπως στην οθόνη.' : undefined, ...c};
     }},
+  {name: 'mws_prepare_payment_method_correction', title: 'Προετοιμασία διόρθωσης τρόπου πληρωμής', readOnly: true,
+    description: 'Ετοιμάζει (ΔΕΝ εκτελεί) διόρθωση μιας ΥΠΑΡΧΟΥΣΑΣ πληρωμής που καταχωρίστηκε κατά λάθος ως τραπεζική μεταφορά ή εταιρική κάρτα ενώ δόθηκαν μετρητά: η ΙΔΙΑ κίνηση γίνεται «μετρητά από ενεργή βάρδια» (αφαιρείται από τα μετρητά της βάρδιας). Ποσό, τιμολόγιο και τελάρα μένουν ίδια· δεν δημιουργείται δεύτερη πληρωμή. Μόνο ιδιοκτήτης/διαχειριστής/υπεύθυνος. Δείξε την προεπισκόπηση και κάλεσε mws_confirm μόνο μετά από ρητό ναι.',
+    inputSchema: {type: 'object', additionalProperties: false, required: ['storeId', 'transactionId', 'reason'], properties: {
+      storeId: {type: 'string'}, transactionId: {type: 'string'},
+      sessionId: {type: 'string', description: 'Η ανοιχτή βάρδια, όταν υπάρχουν περισσότερες από μία'},
+      reason: {type: 'string', minLength: 5, maxLength: 500}}},
+    async run(grant, args, ctx) {
+      only(args, ['storeId', 'transactionId', 'sessionId', 'reason']);
+      const storeId = str(args.storeId, {pattern: ID, required: true}), transactionId = str(args.transactionId, {pattern: ID, required: true});
+      const reason = str(args.reason, {max: 500, required: true}); if (reason.length < 5) fail('MWS_INVALID_ARGUMENTS', 422);
+      const wanted = args.sessionId === undefined ? null : str(args.sessionId, {pattern: ID, required: true});
+      if (grant.kind === 'STAFF') return {ok: false, reason: 'Τη διόρθωση τρόπου πληρωμής κάνει μόνο ιδιοκτήτης, διαχειριστής ή υπεύθυνος.'};
+      const r = await storeCall(grant, ctx, storeId, {method: 'GET', path: `/api/transactions/stores/${encodeURIComponent(storeId)}/payments/${encodeURIComponent(transactionId)}/method-correction-context`});
+      if (!r.ok) return failure(r);
+      const c0 = r.data || {};
+      if (!c0.correctable) return {ok: false, reason: c0.reason || 'Η πληρωμή δεν μπορεί να διορθωθεί.'};
+      const shifts = c0.openShifts || [], pick = wanted ? shifts.filter(x => x.sessionId === wanted) : shifts;
+      if (pick.length !== 1) return {ok: false, reason: wanted ? 'Η βάρδια δεν είναι ανοιχτή ή άνοιξε μετά την πληρωμή.' : 'Υπάρχουν πολλές ανοιχτές βάρδιες· όρισε sessionId.', openShifts: shifts};
+      const shift = pick[0];
+      const c = ctx.confirmations.create(grant, {action: 'PAYMENT_METHOD_CORRECTION', storeId, payload: {transactionId,
+        body: {paymentMethod: 'CASH_SHIFT', sessionId: shift.sessionId, expectedPaymentMethod: c0.paymentMethod, reason: `${reason} · Από Claude`}}});
+      return {ok: true, action: 'Διόρθωση τρόπου πληρωμής (ίδια κίνηση, όχι νέα πληρωμή)', storeId, transactionId,
+        payment: {supplier: c0.supplierName, invoice: c0.invoiceDocumentNumber, amount: money(c0.amount), packagingOffset: c0.returnablePackagingOffset ? money(c0.returnablePackagingOffset) : undefined, recordedBy: c0.actorName, at: c0.occurredAt},
+        from: METHODS[c0.paymentMethod] || c0.paymentMethod, to: METHODS.CASH_SHIFT,
+        shift: {terminalPos: shift.terminalPos, operator: shift.openedByName, openedAt: shift.openedAt, effect: `Αφαιρούνται ${money(c0.amount)} € από τα μετρητά αυτής της ανοιχτής βάρδιας.`}, reason, ...c};
+    }},
   {name: 'mws_prepare_cash_review', title: 'Προετοιμασία απόφασης ελέγχου βάρδιας', readOnly: true,
     description: 'Ετοιμάζει (ΔΕΝ καταχωρεί) την απόφαση ελέγχου ταμείου για μία κλειστή βάρδια: ACCEPTED (ελέγχθηκε, χωρίς αλλαγή), COUNTING_ERROR (λάθος μέτρησης/εξήγηση με ποσό), CHARGE_OPERATOR (επιβεβαιωμένο έλλειμμα, χρέωση χειριστή, μόνο σε βάρδια με έλλειμμα). sessionId από mws_cash_shifts/mws_cash_reconciliation. Σημείωση τουλάχιστον 5 χαρακτήρων. Δείξε την προεπισκόπηση και κάλεσε mws_confirm μόνο μετά από ρητό ναι.',
     inputSchema: {type: 'object', additionalProperties: false, required: ['storeId', 'sessionId', 'decision', 'note'], properties: {
@@ -326,6 +352,11 @@ export const writeTools = [
             path: `/api/transactions/stores/${encodeURIComponent(item.storeId)}/supplier-settlements`, body: {...item.payload, paidAt: paymentTime(item.payload.paidAt), idempotencyKey: item.idempotencyKey},
             ...(item.terminalPos ? {terminalPos: item.terminalPos} : {})});
           return r.ok ? {ok: true, created: 'SUPPLIER_PAYMENT', result: r.data} : failure(r);
+        }
+        if (item.action === 'PAYMENT_METHOD_CORRECTION') {
+          const r = await storeCall(grant, ctx, item.storeId, {method: 'POST', path: `/api/transactions/stores/${encodeURIComponent(item.storeId)}/payments/${encodeURIComponent(item.payload.transactionId)}/correct-method`,
+            body: {...item.payload.body, idempotencyKey: item.idempotencyKey}});
+          return r.ok ? {ok: true, done: 'PAYMENT_METHOD_CORRECTION', result: r.data} : failure(r);
         }
         if (item.action === 'CASH_REVIEW') {
           const r = await storeCall(grant, ctx, item.storeId, {method: 'POST', path: `/api/cash/sessions/${encodeURIComponent(item.payload.sessionId)}/reviews`, body: item.payload.body});
