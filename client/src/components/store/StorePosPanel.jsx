@@ -421,6 +421,8 @@ const changeAmount=completedChange(paymentMethod,paidNow,transactionId,result.ta
       const config=await api(`/api/store-pos/stores/${store.id}/label-settings`);
       writeEan13Label(popup,{barcode:String(barcode).trim(),productName:row.name,price:row.salePrice,storeName:config.storeName,settings:config.settings});
       await audit("LABEL_PREVIEW_OPENED",{productId:row.productId||row.id,productName:row.name,sku:row.sku||null,barcode:String(barcode).trim(),source:"CART"});
+      // Παρακολούθηση ετικετών ραφιού: σημειώνεται μόνο αν η τιμή είναι η τρέχουσα (όχι χειροκίνητη τιμή καλαθιού).
+      if(!row.manualPrice&&Number(row.salePrice)>0)api(`/api/shelf-labels/stores/${encodeURIComponent(store.id)}/printed`,{method:"POST",body:JSON.stringify({items:[{barcode:String(barcode).trim(),cents:Math.round(Number(row.salePrice)*100)}],source:"POS"})}).catch(()=>{});
       setMessage(`Άνοιξε η προεπισκόπηση ετικέτας για «${row.name}».`);
     }catch(err){popup.close();setError(`Δεν ανοίχτηκε ετικέτα: ${err.message}`)}
   };

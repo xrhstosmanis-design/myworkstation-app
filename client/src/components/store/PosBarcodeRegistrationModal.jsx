@@ -48,6 +48,8 @@ export default function PosBarcodeRegistrationModal({api,store,onClose,onChanged
     if(!printWindow)return setError("Ο browser εμπόδισε το παράθυρο εκτύπωσης. Επίτρεψε τα αναδυόμενα για το MyWorkStation.");
     try{writeEan13Label(printWindow,{barcode:value,productName:selected.name,price:code.salePrice==null?selected.salePrice:code.salePrice,storeName:labelConfig.storeName,settings:labelConfig.settings})}
     catch(err){printWindow.close();return setError(`Δεν ανοίχτηκε ετικέτα: ${err.message}`)}
+    const labelPrice=Number(code.salePrice==null?selected.salePrice:code.salePrice);
+    if(labelPrice>0)api(`/api/shelf-labels/stores/${encodeURIComponent(store.id)}/printed`,{method:"POST",body:JSON.stringify({items:[{barcode:value,cents:Math.round(labelPrice*100)}],source:"POS"})}).catch(()=>{});
     try{await api(`/api/store-pos/stores/${store.id}/audit`,{method:"POST",body:JSON.stringify({actionType:"LABEL_PREVIEW_OPENED",details:{productId:selected.id,productName:selected.name,sku:selected.sku||null,barcode:value,source:"BARCODE_CARD"}})})}
     catch(err){setError(`Η προεπισκόπηση άνοιξε, αλλά δεν καταγράφηκε στο Audit: ${err.message}`)}
   };
