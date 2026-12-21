@@ -12,6 +12,10 @@
 
 
 
+## 2026-12-21 — Σύνδεση με Claude: PASS.md + απλό PDF (LAB PASS της ημέρας)
+
+- Checkpoint: `CHECKPOINTS/CHANGES/2026-12-21-claude-connector-manual.md`.
+
 ## 21/12/2026 — POS: «πιθανό διπλό» για τιμολόγιο ήδη στο myDATA (λατινικό B στη σειρά) · AWAITING CI
 
 Το Β 9605 της THE LOVE COMPANY (Ριζαρείου) διαβαζόταν «B9605» με λατινικό B και δεν ταυτιζόταν με τη σειρά «Β» του myDATA. Το POS σταματούσε με «πιθανό διπλό». Διόρθωση: σύγκριση σειράς με ενιαίο αλφάβητο, πρόταση επιβεβαίωσης αντί για αδιέξοδο όταν το «διπλό» είναι το ίδιο πρόχειρο myDATA, και log. [Checkpoint](CHANGES/2026-12-21-pos-mydata-latin-series.md)
