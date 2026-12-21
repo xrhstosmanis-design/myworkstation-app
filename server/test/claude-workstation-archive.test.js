@@ -62,3 +62,24 @@ test('draft as expense: expense document + approval, then archive with reason; c
   const body = calls.find(c => c.path.endsWith('/expense-documents')).body;
   assert.deepEqual(body, {documentNumber: 'ΠΡΟΜ-7', documentDate: '2026-12-01', issuer: 'ΤΡΑΠΕΖΑ ΠΕΙΡΑΙΩΣ', description: 'προμήθεια τράπεζας', totalNet: 2, totalVat: 0.48, totalGross: 2.48, idempotencyKey: 'claude-expense-e1'});
 });
+
+test('value-only credit notes: only draft credit notes, one native call after approval, staff refused', async () => {
+  const calls = [];
+  const det = {k1: {order: {id: 'k1', status: 'NEW', isCreditNote: true, invoiceNumber: 'ΠΙΣΤ-9', supplierName: 'ΜΑΡΚΟΣ', invoiceIssueDate: '2026-12-10'}, totals: {net: -10, vat: -2.4, gross: -12.4}},
+    i1: {order: {id: 'i1', status: 'NEW', invoiceNumber: 'Τ-1', supplierName: 'ΜΑΡΚΟΣ'}, totals: {net: 1, vat: 0.24, gross: 1.24}}};
+  const native = async (g, r) => {calls.push(r);
+    const m = r.path.match(/^\/api\/purchase-orders\/([^/]+)\/detail$/);
+    if (m) return {ok: true, status: 200, data: {...det[m[1]], lines: []}};
+    if (r.path === '/api/purchase-orders/value-only-credit') return {ok: true, status: 200, data: {ok: true, done: 1, refused: 0, results: [{orderId: 'k1', ok: true, creditDocumentId: 'cd1'}]}};
+    return {ok: false, status: 404};};
+  const ctx = {native, confirmations: createConfirmations()};
+  const staff = await callClaudeTool(grant('STAFF'), 'mws_prepare_value_credit_notes', {storeId: 'st1', orderIds: ['k1'], reason: 'έκπτωση τζίρου'}, ctx);
+  assert.equal(staff.ok, false);
+  const p = await callClaudeTool(grant(), 'mws_prepare_value_credit_notes', {storeId: 'st1', orderIds: ['k1', 'i1'], reason: 'έκπτωση τζίρου'}, ctx);
+  assert.equal(p.count, 1); assert.equal(p.totalGross, 12.4); assert.match(p.notAllowed[0].why, /Δεν είναι πιστωτικό/);
+  assert.equal(calls.filter(c => c.method === 'POST').length, 0);
+  const done = await callClaudeTool(grant(), 'mws_confirm', {confirmationId: p.confirmationId}, ctx);
+  assert.equal(done.done, 1); assert.equal(done.results[0].creditDocumentId, 'cd1');
+  const post = calls.find(c => c.method === 'POST');
+  assert.deepEqual(post.body, {storeId: 'st1', orderIds: ['k1'], reason: 'έκπτωση τζίρου'});
+});

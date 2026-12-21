@@ -13,7 +13,7 @@ const allowed=req=>req.user?.staffAccess!==true&&req.user?.tokenType!=="STORE_OP
 const audit=(tx,req,storeId,eventType,details)=>tx.$executeRaw`INSERT INTO "StoreOperatorAudit" ("id","companyId","storeId","operatorId","actorId","eventType","details")
   VALUES (${crypto.randomUUID()},${req.user.companyId},${storeId},${req.user.operatorId||null},${req.user.id},${eventType},${JSON.stringify({...details,stockChanged:false})}::jsonb)`;
 
-async function archiveOne(tx,req,{storeId,orderId,reason}){
+export async function archiveOne(tx,req,{storeId,orderId,reason}){
   const companyId=req.user.companyId;
   const [order]=await tx.$queryRaw`SELECT "status","sourceDocumentId","awaitingInvoice","reopenVersion","invoiceNumber" FROM "PurchaseOrder"
     WHERE "id"=${orderId} AND "companyId"=${companyId} AND "storeId"=${storeId} FOR UPDATE`;

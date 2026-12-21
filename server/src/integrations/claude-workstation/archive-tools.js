@@ -24,7 +24,7 @@ async function mapLimit(items, limit, fn) {
   return out;
 }
 const REFUSAL = {NOT_FOUND: 'Δεν βρέθηκε.', NOT_DRAFT: 'Δεν είναι πρόχειρο.', AWAITING_INVOICE: 'Σε αναμονή τιμολογίου.', REOPENED: 'Έχει επαναφερθεί.',
-  POSTED: 'Έχει καταχωριστεί/κινήσει απόθεμα.', DOCUMENT_NOT_DRAFT: 'Το παραστατικό δεν είναι πρόχειρο.', PAID: 'Έχει πληρωμή.', NOT_ARCHIVED: 'Δεν είναι αρχειοθετημένο.'};
+  POSTED: 'Έχει καταχωριστεί/κινήσει απόθεμα.', NOT_CREDIT_NOTE: 'Δεν είναι πιστωτικό.', NO_SUPPLIER: 'Χωρίς προμηθευτή.', NO_NUMBER: 'Χωρίς αριθμό.', NO_DOCUMENT: 'Χωρίς παραστατικό.', BAD_AMOUNTS: 'Ποσά που δεν συμφωνούν.', ALREADY_POSTED: 'Υπάρχει ήδη εγκεκριμένο πιστωτικό με τον ίδιο αριθμό.', DOCUMENT_NOT_DRAFT: 'Το παραστατικό δεν είναι πρόχειρο.', PAID: 'Έχει πληρωμή.', NOT_ARCHIVED: 'Δεν είναι αρχειοθετημένο.'};
 
 export const archiveTools = [
   {name: 'mws_prepare_archive_purchase_invoices', title: 'Προετοιμασία αρχειοθέτησης/επαναφοράς τιμολογίων αγοράς', readOnly: true,
@@ -87,9 +87,45 @@ export const archiveTools = [
         invoices: ok, notAllowed: rows.filter(r => !r.eligible),
         effect: 'Για καθένα: εγκεκριμένο παραστατικό εξόδου χωρίς είδη/απόθεμα· το πρόχειρο αγοράς αρχειοθετείται με την αιτιολογία. Το έξοδο δεν συνδέεται με καρτέλα προμηθευτή.', ...c};
     }},
+  {name: 'mws_prepare_value_credit_notes', title: 'Προετοιμασία πιστωτικών «μόνο αξίας»', readOnly: true,
+    description: 'Ετοιμάζει (ΔΕΝ εκτελεί) καταχώριση έως 50 πρόχειρων ΠΙΣΤΩΤΙΚΩΝ αγοράς ως «μόνο αξίας» (έκπτωση, διαφορά τιμής, bonus): εγκεκριμένο πιστωτικό στην καρτέλα του προμηθευτή, χωρίς είδη και χωρίς κίνηση αποθήκης· το πρόχειρο με τις ποσότητες αρχειοθετείται. Μόνο Ιδιοκτήτης/Super Admin. Εκτέλεση μόνο με mws_confirm μετά από ρητό ναι.',
+    inputSchema: {type: 'object', additionalProperties: false, required: ['storeId', 'orderIds', 'reason'], properties: {storeId: {type: 'string'},
+      orderIds: {type: 'array', minItems: 1, maxItems: 50, items: {type: 'string'}}, reason: {type: 'string', minLength: 3, maxLength: 250, description: 'π.χ. «έκπτωση τζίρου Νοεμβρίου», «διαφορά τιμής»'}}},
+    async run(grant, args, ctx) {
+      only(args, ['storeId', 'orderIds', 'reason']);
+      if (grant.kind === 'STAFF') return {ok: false, reason: 'Γίνεται από Ιδιοκτήτη ή Super Admin.'};
+      const storeId = str(args.storeId, {pattern: ID, required: true}), reason = str(args.reason, {min: 3, max: 250, required: true});
+      if (!Array.isArray(args.orderIds) || !args.orderIds.length || args.orderIds.length > 50) fail('MWS_INVALID_ARGUMENTS', 422);
+      const orderIds = args.orderIds.map(x => str(x, {pattern: ID, required: true}));
+      if (new Set(orderIds).size !== orderIds.length) fail('MWS_INVALID_ARGUMENTS', 422);
+      const rows = await mapLimit(orderIds, 5, async orderId => {
+        const r = await storeCall(grant, ctx, storeId, {method: 'GET', path: `/api/purchase-orders/${encodeURIComponent(orderId)}/detail`, query: {storeId}});
+        if (!r.ok) return {orderId, eligible: false, why: 'Δεν βρέθηκε στο κατάστημα.'};
+        const o = summarizeOrder(r.data), credit = Boolean(r.data?.order?.isCreditNote || r.data?.order?.documentType === 'CREDIT_NOTE');
+        const t = o.totals, cents = v => Math.round(Math.abs(Number(v || 0)) * 100);
+        const why = o.status !== 'NEW' ? `Κατάσταση ${o.status}.` : o.awaitingInvoice ? REFUSAL.AWAITING_INVOICE : o.reopenVersion ? REFUSAL.REOPENED
+          : !credit ? 'Δεν είναι πιστωτικό.' : !o.supplierName ? 'Χωρίς προμηθευτή.' : !o.invoiceNumber ? 'Χωρίς αριθμό.' : !(cents(t.gross) > 0) ? 'Χωρίς ποσό.'
+          : Math.abs(cents(t.net) + cents(t.vat) - cents(t.gross)) > 1 ? 'Καθαρή + ΦΠΑ ≠ σύνολο.' : null;
+        return {orderId, invoiceNumber: o.invoiceNumber, supplier: o.supplierName, date: o.invoiceIssueDate, net: t.net, vat: t.vat, gross: t.gross, lines: o.lines?.length ?? null,
+          eligible: !why, ...(why ? {why} : {})};
+      });
+      const ok = rows.filter(r => r.eligible);
+      if (!ok.length) return {ok: false, reason: 'Κανένα πρόχειρο πιστωτικό δεν μπορεί να καταχωριστεί «μόνο αξίας».', rows};
+      const c = ctx.confirmations.create(grant, {action: 'VALUE_CREDIT_NOTES', storeId, payload: {storeId, orderIds: ok.map(r => r.orderId), reason}});
+      return {ok: true, action: 'Πιστωτικά «μόνο αξίας»', storeId, reason, count: ok.length, totalGross: Math.round(ok.reduce((t, r) => t + Math.abs(r.gross || 0), 0) * 100) / 100,
+        creditNotes: ok, notAllowed: rows.filter(r => !r.eligible),
+        effect: 'Για καθένα: εγκεκριμένο πιστωτικό (ίδιος αριθμός, ημερομηνία, ποσά) στην καρτέλα του προμηθευτή, χωρίς είδη και χωρίς κίνηση αποθήκης· το πρόχειρο αρχειοθετείται με την αιτιολογία. Μειώνει το υπόλοιπο του προμηθευτή.', ...c};
+    }},
 ];
 
 export const archiveConfirm = {
+  async VALUE_CREDIT_NOTES(grant, ctx, item) {
+    const r = await storeCall(grant, ctx, item.storeId, {method: 'POST', path: '/api/purchase-orders/value-only-credit', body: item.payload});
+    if (!r.ok) return failure(r);
+    return {ok: r.data?.ok !== false, done: r.data?.done ?? 0, refused: r.data?.refused ?? 0,
+      results: (r.data?.results || []).map(x => ({orderId: x.orderId, ok: x.ok, ...(x.creditDocumentId ? {creditDocumentId: x.creditDocumentId} : {}),
+        ...(x.idempotent ? {already: true} : {}), ...(x.ok ? {} : {why: REFUSAL[x.reason] || x.reason})}))};
+  },
   async ARCHIVE_PURCHASES(grant, ctx, item) {return batch(grant, ctx, item, 'archive-batch');},
   async UNARCHIVE_PURCHASES(grant, ctx, item) {return batch(grant, ctx, item, 'unarchive-batch');},
   // Πρώτα το παραστατικό εξόδου (idempotent) και η έγκρισή του, μετά αρχειοθέτηση μόνο όσων έγιναν έξοδο.

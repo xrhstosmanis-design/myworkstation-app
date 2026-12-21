@@ -7,6 +7,9 @@
 - Το CI (`tools/verify-checkpoint-policy.mjs`) δέχεται για αλλαγές κώδικα ενημέρωση αυτού του αρχείου μαζί με νέο `CHECKPOINTS/CHANGES/*.md`. Για τη μετάβαση δέχεται προσωρινά και το παλιό αρχείο με προειδοποίηση, ώστε να μη σπάσουν ήδη ανοιχτά PR άλλων σελίδων.
 - Όταν και αυτό το αρχείο μεγαλώσει (ενδεικτικά πάνω από 256 KiB), συνεχίζουμε σε νέο αρχείο με τον ίδιο τρόπο.
 
+## 2026-12-21 — Claude: πιστωτικά «μόνο αξίας» (§3 Α)
+- Branch `feat/value-only-credit-20261221` (στοιβάζεται πάνω στο #4862). Checkpoint: `CHECKPOINTS/CHANGES/2026-12-21-claude-value-only-credit.md`. LAB: εκκρεμεί.
+
 ## 21/12/2026 — Λίστα ιδιοκτήτη §1: μαζική αρχειοθέτηση με αιτιολογία και επαναφορά · AWAITING CI
 
 Νέα archive-batch και unarchive-batch (έως 50, με αιτιολογία στο audit, όχι μόνο myDATA) και εργαλείο Claude. [Checkpoint](CHANGES/2026-12-21-purchase-archive-batch.md)
