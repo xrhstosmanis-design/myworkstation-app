@@ -33,7 +33,30 @@
 ## 21/12/2026 — Λίστα ιδιοκτήτη §7α: το «πιθανό διπλό POS/myDATA» λέει ποιο παραστατικό · AWAITING CI
 
 Το μήνυμα αναφέρει σειρά/αριθμό, ημερομηνία, ποσό και ΜΑΡΚ του παραστατικού myDATA που θεωρείται διπλό. Ο έλεγχος δεν αλλάζει. [Checkpoint](CHANGES/2026-12-21-invoice-duplicate-message-details.md)
+## 2026-12-21 — Claude ανά χρήστη (δικαίωμα «claude.use» από τον ιδιοκτήτη) + οδηγίες σύνδεσης
+- Branch `feat/claude-owner-list2-20261221` (#4876). Checkpoint: `CHECKPOINTS/CHANGES/2026-12-21-claude-per-user-access.md`. LAB: εκκρεμεί.
 
+## 2026-12-21 — Claude: λίστα ιδιοκτήτη 2 (σύνολο επικεφαλίδας, παράκαμψη διπλού με MARK, αρχειοθέτηση οριστικών, έξοδα/πιστωτικά με κατηγορία, ανάθεση προμηθευτή)
+- Branch `feat/claude-owner-list2-20261221` (πάνω στο #4875). Checkpoint: `CHECKPOINTS/CHANGES/2026-12-21-claude-owner-list2.md`. LAB: εκκρεμεί.
+
+## 2026-12-21 — «Σύνδεση με Claude» module ανά κατάστημα (1.500 € + 100 €/μήνα)
+- Branch `feat/claude-module-per-store-20261221` (πάνω στο #4872). Checkpoint: `CHECKPOINTS/CHANGES/2026-12-21-claude-module-per-store.md`. LAB: εκκρεμεί.
+
+## 21/12/2026 — CLAUDE-MWS-01 · Πληρωμή μέσω Claude με πραγματική ώρα · AWAITING CI
+
+Μια σημερινή πληρωμή παίρνει την ώρα εκτέλεσης, όχι πάντα 12:00. Η LAB πληρωμή από ταμείο βάρδιας (21/12 06:18) πέρασε. [Checkpoint](CHANGES/2026-12-21-claude-payment-actual-time.md)
+## 21/12/2026 — Λίστα ιδιοκτήτη §7β: «δεν είναι διπλό» με αιτιολογία (Ιδιοκτήτης/Super Admin) · AWAITING CI
+
+Ρητή επιβεβαίωση για ένα συγκεκριμένο ζεύγος παραστατικών. Καταγράφεται στο StoreOperatorAudit και οι έλεγχοι διπλοεγγραφής παραλείπουν μόνο αυτό το ζεύγος. Νέα GET duplicate-check και POST not-duplicate, και εργαλεία Claude. [Checkpoint](CHANGES/2026-12-21-invoice-confirm-not-duplicate.md)
+
+## 21/12/2026 — Λίστα ιδιοκτήτη §7α: το «πιθανό διπλό POS/myDATA» λέει ποιο παραστατικό · AWAITING CI
+
+Το μήνυμα αναφέρει σειρά/αριθμό, ημερομηνία, ποσό και ΜΑΡΚ του παραστατικού myDATA που θεωρείται διπλό. Ο έλεγχος δεν αλλάζει. [Checkpoint](CHANGES/2026-12-21-invoice-duplicate-message-details.md)
+
+
+## 21/12/2026 — PACK-REPAIR-01 · Διορθώσεις συσκευασίας και απογραφές · AWAITING CI
+
+Πρόληψη (χωρίς αλλαγή αποθέματος όταν υπάρχει μεταγενέστερη απογραφή) και αντιστροφή 48 γραμμών / 716 τεμαχίων (Διαδόχου, ΚΑΤ) με προεπισκόπηση. Checkpoint: [`CHANGES/2026-12-21-pack-repair-stocktake.md`](CHANGES/2026-12-21-pack-repair-stocktake.md).
 ## 21/12/2026 — PACK-REPAIR-01 · Πρόληψη: συσκευασία από περιγραφή + ισχυρότερος έλεγχος margin · AWAITING CI
 
 Ένδειξη «ΠΡΟΣ ΕΛΕΓΧΟ» συσκευασίας, σύγκριση με προηγούμενη αγορά για είδη χωρίς λιανική, διόρθωση με ένα OK σε NEW και υποχρεωτικό «ΣΩΣΤΟ» για παράκαμψη. Checkpoint: [`CHANGES/2026-12-21-invoice-pack-margin-guard.md`](CHANGES/2026-12-21-invoice-pack-margin-guard.md).
