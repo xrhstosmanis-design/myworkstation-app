@@ -825,6 +825,14 @@ export async function prefillStoredMyDataDraft(db,{companyId,storeId,orderId,act
     const [count]=await tx.$queryRaw`SELECT COUNT(*)::int AS "lineCount" FROM "PurchaseOrderLine" WHERE "orderId"=${orderId}`;
     const lineCount=count.lineCount;
     if(!filled)return {lineCount,...(!lineCount?diagnostics:{})};
+    // XML drafts start with net/VAT 0 on the header; once lines exist, take the
+    // myDATA net/VAT (same source as the gross already stored), never overwriting
+    // a header someone already set.
+    if(Math.round((Number(row.totalNet)+Number(row.totalVat))*100)===Math.round(Number(row.totalGross)*100)){
+      await tx.$executeRaw`UPDATE "PurchaseDocument" SET "totalNet"=${Number(row.totalNet)},"totalVat"=${Number(row.totalVat)},"updatedAt"=CURRENT_TIMESTAMP
+        WHERE "id"=${row.sourceDocumentId} AND "companyId"=${companyId} AND "storeId"=${storeId} AND "status"='DRAFT'
+          AND "totalNet"=0 AND "totalVat"=0 AND "totalGross"=${Number(row.totalGross)}`;
+    }
     const details=JSON.stringify({orderId,documentId:row.sourceDocumentId,inboxId:row.inboxId,lineCount,...(diagnostics.prefillSource?{source:diagnostics.prefillSource}:{})});
     await tx.$executeRaw`INSERT INTO "StoreOperatorAudit" ("id","companyId","storeId","operatorId","actorId","eventType","details")
       VALUES (${crypto.randomUUID()},${companyId},${storeId},${operatorId},${actorId},'PURCHASE_MYDATA_PREFILLED',${details}::jsonb)`;

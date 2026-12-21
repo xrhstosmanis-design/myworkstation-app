@@ -15,6 +15,13 @@
 
 Πληρωμή 230 € που δόθηκε μετρητά καταχωρίστηκε ως τραπεζική μεταφορά: δεν φαινόταν στη βάρδια και δεν μπορούσε ούτε να ακυρωθεί ούτε να ξαναπεραστεί. Νέα διόρθωση της ίδιας κίνησης σε «μετρητά από ενεργή βάρδια», μόνο για ιδιοκτήτη, διαχειριστή ή υπεύθυνο, με καταγραφή. Διατίθεται μέσω API και Claude. [Checkpoint](CHANGES/2026-12-21-payment-method-correction.md)
 
+
+## 21/12/2026 — POS: «πιθανό διπλό» για τιμολόγιο ήδη στο myDATA (λατινικό B στη σειρά) · AWAITING CI
+
+Το Β 9605 της THE LOVE COMPANY (Ριζαρείου) διαβαζόταν «B9605» με λατινικό B και δεν ταυτιζόταν με τη σειρά «Β» του myDATA. Το POS σταματούσε με «πιθανό διπλό». Διόρθωση: σύγκριση σειράς με ενιαίο αλφάβητο, πρόταση επιβεβαίωσης αντί για αδιέξοδο όταν το «διπλό» είναι το ίδιο πρόχειρο myDATA, και log. [Checkpoint](CHANGES/2026-12-21-pos-mydata-latin-series.md)
+
+## 2026-12-21 — Συμπλήρωση myDATA: καθαρή/ΦΠΑ επικεφαλίδας από myDATA · AWAITING LAB
+- Branch `fix/mydata-prefill-header-totals-20261221`. Checkpoint: `CHECKPOINTS/CHANGES/2026-12-21-mydata-prefill-header-totals.md`.
 ## 2026-12-21 — Claude: τιμολόγηση χωρίς κίνηση αποθήκης (AWAITING LAB)
 
 - postStock:false + stockReason στην οριστικοποίηση/τιμολόγηση. Checkpoint: `CHECKPOINTS/CHANGES/2026-12-21-claude-invoice-no-stock.md`.
