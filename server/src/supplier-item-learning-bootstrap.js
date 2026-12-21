@@ -1,4 +1,6 @@
 import {runSchemaBootstrap} from "./hot-table-schema.js";
+// runSchemaBootstrap runs each statement through executeHotTableBootstrap (column probe) under lock_timeout,
+// and skips an identical DROP/CREATE TRIGGER pair (20/12/2026 POS outage).
 import {prisma} from "./prisma.js";
 
 const statements=[

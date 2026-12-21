@@ -1,6 +1,8 @@
 import {packageStatements} from './lib/pos-stock-packages.js';
 import {prisma} from "./prisma.js";
 import {runSchemaBootstrap} from "./hot-table-schema.js";
+// runSchemaBootstrap runs each statement through executeHotTableBootstrap (column probe) under lock_timeout,
+// and skips an identical DROP/CREATE TRIGGER pair (20/12/2026 POS outage).
 
 const statements=[
 ...packageStatements,
