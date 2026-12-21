@@ -12,6 +12,37 @@ export default function PosShelfLabelBatch({api, storeId, scanCatalog, lookupLab
   const [rows, setRows] = useState([]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  // Εκκρεμείς ετικέτες (νέα είδη / αλλαγές τιμών) και επιβεβαίωση εκτύπωσης (21/12/2026).
+  const [pendingLabels, setPendingLabels] = useState(null);
+  const [printedAsk, setPrintedAsk] = useState(false);
+  const [note, setNote] = useState("");
+  const pendingUrl = `/api/shelf-labels/stores/${encodeURIComponent(storeId)}`;
+  async function loadPending() {
+    try {
+      const state = await api(`${pendingUrl}/pending`);
+      setPendingLabels(state?.tracking ? state : null);
+    } catch {setPendingLabels(null);}
+  }
+  useEffect(() => {void loadPending();}, [storeId]);
+  function addPending() {
+    const room = 50 - rows.length;
+    const have = new Set(rows.map(row => row.barcode));
+    const extra = (pendingLabels?.pending || []).filter(row => !have.has(row.barcode)).slice(0, Math.max(0, room))
+      .map(row => ({barcode: row.barcode, productId: row.productId, productName: row.productName, sku: row.sku, price: row.price, reason: row.reason}));
+    if (!extra.length) return setError(room <= 0 ? "Η λίστα έχει ήδη 50 ετικέτες." : "Δεν υπάρχουν άλλες εκκρεμείς ετικέτες.");
+    setError("");
+    setRows(current => [...current, ...extra]);
+  }
+  async function markPrinted() {
+    setBusy(true); setError("");
+    try {
+      const items = rows.map(row => ({barcode: row.barcode, cents: Math.round(Number(row.price) * 100)})).filter(row => row.cents > 0);
+      const result = await api(`${pendingUrl}/printed`, {method: "POST", body: JSON.stringify({items, source: "POS"})});
+      setNote(`Σημειώθηκαν ${result.marked} ετικέτες ως τυπωμένες.${result.stale?.length ? ` ${result.stale.length} άλλαξαν τιμή στο μεταξύ και μένουν σε εκκρεμότητα.` : ""}`);
+      setPrintedAsk(false); setRows([]);
+      await loadPending();
+    } catch (err) {setError(err.message);} finally {setBusy(false);}
+  }
 
   useEffect(() => {
     dialog.current.showModal();
@@ -68,6 +99,7 @@ export default function PosShelfLabelBatch({api, storeId, scanCatalog, lookupLab
       const config = loadConfig ? await loadConfig() : await api(`/api/store-pos/stores/${encodeURIComponent(storeId)}/label-settings`);
       if (pending.current !== popup || popup.closed) return;
       writeEan13LabelBatch(popup, rows, config.settings, {printWhenReady:true});
+      if (pendingLabels) setPrintedAsk(true);
       for (const {barcode, productId, productName, sku} of rows) {
         void audit?.("LABEL_PREVIEW_OPENED", {barcode, productId, productName, sku:sku || null, source:"BATCH"});
       }
@@ -88,11 +120,20 @@ export default function PosShelfLabelBatch({api, storeId, scanCatalog, lookupLab
       <label>Σάρωση barcode <input autoFocus name="barcode" inputMode="numeric" autoComplete="off" disabled={busy}/></label>
       <button type="submit" disabled={busy}>Προσθήκη</button>
     </form>
+    {pendingLabels && <p>
+      <b>Εκκρεμείς ετικέτες: {pendingLabels.total}</b> (νέα είδη / αλλαγές τιμών){" "}
+      <button type="button" disabled={busy || !pendingLabels.total} onClick={addPending}>Πρόσθεσε τις εκκρεμείς</button>
+      {pendingLabels.withoutBarcode?.length > 0 && <small> · {pendingLabels.withoutBarcode.length} χωρίς barcode (χρειάζονται barcode)</small>}
+    </p>}
+    {printedAsk && <p role="status">Τυπώθηκαν σωστά οι ετικέτες;{" "}
+      <button type="button" disabled={busy} onClick={markPrinted}>Ναι, σημείωσέ τες ως τυπωμένες</button>{" "}
+      <button type="button" disabled={busy} onClick={() => setPrintedAsk(false)}>Όχι</button></p>}
+    {note && <p role="status">{note}</p>}
     {error && <p role="alert">{error}</p>}
     <p role="status">{rows.length} / 50 ετικέτες{waiting > 0 && ` · αναζήτηση ${waiting} κωδικών`}</p>
     <ol style={{maxHeight:"35vh", overflowY:"auto"}}>
       {rows.map((row, index) => <li key={index}>
-        {row.productName} · {Number(row.price).toLocaleString("el-GR", {style:"currency", currency:"EUR"})}{" "}
+        {row.productName} · {Number(row.price).toLocaleString("el-GR", {style:"currency", currency:"EUR"})}{row.reason ? (row.reason === "NEW_PRODUCT" ? " · νέο" : " · νέα τιμή") : ""}{" "}
         <button type="button" disabled={busy} onClick={() => setRows(current => current.filter((_, position) => position !== index))} aria-label={`Αφαίρεση ετικέτας ${index + 1}`}>Αφαίρεση</button>
       </li>)}
     </ol>

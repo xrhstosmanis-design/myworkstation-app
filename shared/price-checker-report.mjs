@@ -4,7 +4,7 @@ const euro = new Intl.NumberFormat("el-GR", {style: "currency", currency: "EUR"}
 export const priceCheckerReportColumns = ["Κατηγορία", "Είδος / ψυγείο", "Barcode", "Τιμή αναφοράς", "Ενεργή τιμή POS", "Εκκρεμότητα"];
 const money = cents => Number.isInteger(cents) ? euro.format(cents / 100) : "";
 
-export function buildPriceCheckerReport({checks, catalog, fridges}) {
+export function buildPriceCheckerReport({checks, catalog, fridges, labels = null}) {
   const shelf = checks.filter(row => row.status !== "MATCH").map(row => ({
     type: "Καρτελάκι", key: `shelf-${row.barcode}`, subject: row.name ?? row.barcode, barcode: row.barcode,
     previous: money(row.observedCents), active: money(row.activeCents),
@@ -18,7 +18,13 @@ export function buildPriceCheckerReport({checks, catalog, fridges}) {
     type: "Ψυγείο", key: `fridge-${row.id}`, subject: row.title, barcode: "", previous: "", active: "",
     status: row.needsReprint ? "Αλλαγή τιμής στον κατάλογο" : "Εκκρεμεί σύγκριση τιμών"
   }));
-  return {rows: [...shelf, ...catalogRows, ...fridgeRows], hasMore: catalog.hasMore, completedAt: catalog.completedAt};
+  // Εκκρεμείς ετικέτες ραφιού (νέα είδη / αλλαγές τιμών) — εκτύπωση από το POS.
+  const labelRows = (labels?.items || []).map(row => ({
+    type: row.reason === "NEW_PRODUCT" ? "Ετικέτα · νέο είδος" : "Ετικέτα · νέα τιμή", key: `label-${row.barcode}`, subject: row.name ?? row.barcode,
+    barcode: row.barcode, previous: money(row.previousCents), active: money(row.cents), status: "Εκτύπωση από το POS (🏷)"
+  }));
+  return {rows: [...shelf, ...catalogRows, ...fridgeRows, ...labelRows], hasMore: catalog.hasMore, completedAt: catalog.completedAt,
+    ...(labels ? {labelsTotal: labels.total, labelsWithoutBarcode: labels.withoutBarcode} : {})};
 }
 
 export function priceCheckerReportCells(row) {
@@ -48,7 +54,9 @@ export function buildPriceCheckerDailyEmail(report, storeName, capturedAt) {
   const subject = `Price Checker · Ημερήσια αναφορά · ${name}`;
   const coverage = [
     ...(report.completedAt === null ? ["Εκκρεμεί ο πρώτος πλήρης έλεγχος του καταλόγου."] : []),
-    ...(report.hasMore ? ["Περιλαμβάνονται οι 50 πιο πρόσφατες αλλαγές καταλόγου."] : [])
+    ...(report.hasMore ? ["Περιλαμβάνονται οι 50 πιο πρόσφατες αλλαγές καταλόγου."] : []),
+    ...(report.labelsTotal ? [`Ετικέτες ραφιού για εκτύπωση: ${report.labelsTotal}${report.labelsTotal > 50 ? " (εμφανίζονται οι 50)" : ""}. Στο POS: «🏷 … ετικέτες για εκτύπωση».`] : []),
+    ...(report.labelsWithoutBarcode ? [`Είδη χωρίς barcode (χρειάζονται barcode για ετικέτα): ${report.labelsWithoutBarcode}.`] : [])
   ];
   const entries = report.rows.map(row => {
     const barcode = row.barcode ? ` (${clean(row.barcode)})` : "";

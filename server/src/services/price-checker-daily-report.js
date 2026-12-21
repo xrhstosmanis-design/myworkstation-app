@@ -1,3 +1,4 @@
+import {readShelfLabelState} from "./shelf-label-tracker.js";
 import {greeceDateInput} from "../../../shared/greece-time.mjs";
 import {reportWallTime} from "./automatic-report-policy.js";
 import {ensurePriceCheckerBackground} from "./price-checker-background-schema.js";
@@ -39,8 +40,20 @@ async function snapshot(db, scope, now) {
       activeCents: row.activeCents, printId: row.printId,
       status: row.activeCents === null ? "REVIEW" : row.activeCents === row.observedCents ? "MATCH" : "PRINT_REQUIRED"})),
     catalog,
-    fridges: fridges.map(({id, title, needsReprint}) => ({id, title, needsReprint}))
+    fridges: fridges.map(({id, title, needsReprint}) => ({id, title, needsReprint})),
+    // 21/12/2026: εκκρεμείς ετικέτες ραφιού (νέα είδη / αλλαγές τιμών), αν η παρακολούθηση είναι ενεργή.
+    labels: await pendingShelfLabels(db, scope)
   };
+}
+
+async function pendingShelfLabels(db, scope) {
+  try {
+    const state = await readShelfLabelState(db, scope, {limit: 50});
+    if (!state.tracking) return null;
+    return {total: state.total, items: state.pending.map(({barcode, productName, price, previousPrice, reason}) => ({barcode, name: productName,
+      cents: Math.round(price * 100), previousCents: previousPrice == null ? null : Math.round(previousPrice * 100), reason})),
+      withoutBarcode: state.withoutBarcode.length};
+  } catch {return null;}
 }
 
 export async function capturePriceCheckerDailyReports({db, enabled, now = new Date(), stopping = () => false, onError = console.warn}) {

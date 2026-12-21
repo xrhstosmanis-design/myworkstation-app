@@ -150,7 +150,9 @@ export const productConfirm = {
   async NEW_PRODUCT(grant, ctx, item) {
     const r = await storeCall(grant, ctx, item.storeId, {method: 'POST', path: '/api/owner-products/new-card', body: {...item.payload, requestId: requestUuid(item.idempotencyKey)}});
     if (!r.ok) return failure(r);
+    const noBarcode = !(item.payload.barcodes || []).length;
     return {ok: true, created: 'NEW_PRODUCT', productId: r.data?.id ?? null, sku: r.data?.sku ?? null, ...(r.data?.idempotent ? {replay: true} : {}),
+      ...(noBarcode ? {missingBarcode: true, notice: 'Το είδος δημιουργήθηκε ΧΩΡΙΣ barcode. Ετοίμασε ειδοποίηση προς τον ιδιοκτήτη του καταστήματος (mws_prepare_report_email) με τα είδη χωρίς barcode, ώστε να τα συμπληρώσει (ή πρόσθεσέ το με mws_prepare_product_card όταν είναι γνωστό).'} : {}),
       next: 'Χρησιμοποίησε το productId στη γραμμή του τιμολογίου (πρόχειρο ή διόρθωση).'};
   },
   async MERGE_PRODUCTS(grant, ctx, item) {
@@ -160,4 +162,48 @@ export const productConfirm = {
     return {ok: true, done: 'MERGE_PRODUCTS', targetId: r.data?.targetId ?? item.payload.targetId, merged: r.data?.merged ?? null,
       combinedStock: r.data?.combinedStock == null ? null : n2(r.data.combinedStock), ...(r.data?.idempotent ? {replay: true} : {})};
   },
+};
+
+// Λίστα ιδιοκτήτη §5 (21/12/2026): μαζική δημιουργία έως 50 ειδών με τους ίδιους ελέγχους του mws_prepare_new_product
+// (Τμήμα ΦΠΑ, κατηγορία, barcode που υπάρχει ήδη) και την ίδια native δημιουργία, ένα-ένα με σταθερό requestId.
+const newProductTool = productTools.find(t => t.name === 'mws_prepare_new_product');
+const singleFields = ['name', 'sku', 'vatDepartmentId', 'unit', 'salePrice', 'costPrice', 'categoryId', 'subcategoryId', 'productCompanyId', 'barcodes', 'supplierId', 'supplierCode'];
+productTools.push({name: 'mws_prepare_new_products', title: 'Προετοιμασία μαζικής δημιουργίας ειδών', readOnly: true,
+  description: 'Ετοιμάζει (ΔΕΝ δημιουργεί) έως 50 νέες καρτέλες ειδών μαζί (π.χ. όλες οι νέες γραμμές ενός τιμολογίου). Κάθε είδος με τα ίδια πεδία και ελέγχους του mws_prepare_new_product. Όσα απορρίπτονται (π.χ. barcode που υπάρχει) αναφέρονται χωριστά. Τα είδη χωρίς barcode επισημαίνονται για ειδοποίηση του καταστήματος. Εκτέλεση μόνο με mws_confirm μετά από ρητό ναι.',
+  inputSchema: {type: 'object', additionalProperties: false, required: ['storeId', 'products'], properties: {storeId: {type: 'string'},
+    products: {type: 'array', minItems: 1, maxItems: 50, items: {type: 'object', additionalProperties: false, required: ['name', 'vatDepartmentId', 'salePrice'],
+      properties: Object.fromEntries(Object.entries(newProductTool.inputSchema.properties).filter(([k]) => k !== 'storeId'))}}}},
+  async run(grant, args, ctx) {
+    only(args, ['storeId', 'products']);
+    const storeId = str(args.storeId, {pattern: ID, required: true});
+    if (!Array.isArray(args.products) || !args.products.length || args.products.length > 50) fail('MWS_INVALID_ARGUMENTS', 422);
+    const allCodes = args.products.flatMap(p => Array.isArray(p?.barcodes) ? p.barcodes.map(b => b?.barcode) : []);
+    if (new Set(allCodes).size !== allCodes.length) return {ok: false, reason: 'Το ίδιο barcode δόθηκε σε δύο είδη της λίστας.'};
+    const ready = [], refused = [];
+    for (const [index, product] of args.products.entries()) {
+      only(product, singleFields);
+      let captured = null;
+      const probe = {...ctx, confirmations: {create: (g, item) => {captured = item; return {};}}};
+      const r = await newProductTool.run(grant, {storeId, ...product}, probe);
+      if (!r.ok || !captured) refused.push({index, name: product.name, reason: r.reason || 'Απορρίφθηκε.', ...(r.existing ? {existing: r.existing} : {})});
+      else ready.push({index, card: captured.payload, preview: {name: r.name, salePrice: r.salePrice, costPrice: r.costPrice, vat: r.vat, category: r.category,
+        barcodes: r.barcodes, active: r.active, ...(r.barcodes.length ? {} : {missingBarcode: true})}});
+    }
+    if (!ready.length) return {ok: false, reason: 'Κανένα είδος δεν μπορεί να δημιουργηθεί.', refused};
+    const c = ctx.confirmations.create(grant, {action: 'NEW_PRODUCTS', storeId, payload: {cards: ready.map(r => r.card)}});
+    const missing = ready.filter(r => r.preview.missingBarcode).map(r => r.preview.name);
+    return {ok: true, action: `Δημιουργία ${ready.length} νέων ειδών`, storeId, products: ready.map(r => r.preview), refused,
+      ...(missing.length ? {withoutBarcode: missing, notice: 'Μετά τη δημιουργία, στείλε ειδοποίηση στον ιδιοκτήτη του καταστήματος με τα είδη χωρίς barcode (mws_prepare_report_email).'} : {}),
+      effect: 'Νέες καρτέλες με απόθεμα 0· όσα έχουν λιανική > 0 είναι ενεργά για πώληση.', ...c};
+  }});
+productConfirm.NEW_PRODUCTS = async function (grant, ctx, item) {
+  const results = [];
+  for (const [index, card] of item.payload.cards.entries()) {
+    const r = await storeCall(grant, ctx, item.storeId, {method: 'POST', path: '/api/owner-products/new-card', body: {...card, requestId: requestUuid(`${item.idempotencyKey}:${index}`)}});
+    results.push(r.ok ? {name: card.name, ok: true, productId: r.data?.id ?? null, sku: r.data?.sku ?? null, ...(card.barcodes.length ? {} : {missingBarcode: true})}
+      : {name: card.name, ok: false, why: r.message || 'Απορρίφθηκε.'});
+  }
+  const missing = results.filter(r => r.ok && r.missingBarcode).map(r => r.name);
+  return {ok: results.every(r => r.ok), done: 'NEW_PRODUCTS', created: results.filter(r => r.ok).length, failed: results.filter(r => !r.ok).length, results,
+    ...(missing.length ? {withoutBarcode: missing, notice: 'Ετοίμασε ειδοποίηση στον ιδιοκτήτη του καταστήματος με αυτά τα είδη χωρίς barcode (mws_prepare_report_email).'} : {})};
 };

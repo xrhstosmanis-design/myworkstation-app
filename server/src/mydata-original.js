@@ -828,7 +828,7 @@ export async function prefillStoredMyDataDraft(db,{companyId,storeId,orderId,act
     const details=JSON.stringify({orderId,documentId:row.sourceDocumentId,inboxId:row.inboxId,lineCount,...(diagnostics.prefillSource?{source:diagnostics.prefillSource}:{})});
     await tx.$executeRaw`INSERT INTO "StoreOperatorAudit" ("id","companyId","storeId","operatorId","actorId","eventType","details")
       VALUES (${crypto.randomUUID()},${companyId},${storeId},${operatorId},${actorId},'PURCHASE_MYDATA_PREFILLED',${details}::jsonb)`;
-    return {lineCount};
+    return {lineCount,...(diagnostics.prefillSource?{prefillSource:diagnostics.prefillSource}:{})};
   },{timeout:30000});
 }
 

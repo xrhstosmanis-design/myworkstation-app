@@ -9,6 +9,41 @@
 - Το CI (`tools/verify-checkpoint-policy.mjs`) δέχεται για αλλαγές κώδικα ενημέρωση αυτού του αρχείου μαζί με νέο `CHECKPOINTS/CHANGES/*.md`. Για τη μετάβαση δέχεται προσωρινά και το παλιό αρχείο με προειδοποίηση, ώστε να μη σπάσουν ήδη ανοιχτά PR άλλων σελίδων.
 - Όταν και αυτό το αρχείο μεγαλώσει (ενδεικτικά πάνω από 256 KiB), συνεχίζουμε σε νέο αρχείο με τον ίδιο τρόπο.
 
+## 2026-12-21 — Claude: myDATA χωρίς χρέωση βοηθού (AWAITING LAB)
+
+- `mws_prepare_mydata_prefill` (τοπικοί αναγνώστες, ≤50) και `mws_prepare_mydata_sync` (rounds 1–5, χωρίς AI jobs). Checkpoint: `CHECKPOINTS/CHANGES/2026-12-21-claude-mydata-no-ai.md`.
+
+## 2026-12-21 — Claude: ονομασία / κατηγορία / barcode ειδών (§5)
+- Branch `feat/shelf-label-tracker-20261221` (#4878). Checkpoint: `CHECKPOINTS/CHANGES/2026-12-21-claude-product-card-basic.md`. LAB: εκκρεμεί.
+
+## 2026-12-21 — Πρωτότυπα τιμολογίου σε κάθε κατάσταση (§8 PDF / §10)
+- Branch `feat/shelf-label-tracker-20261221` (#4878). Checkpoint: `CHECKPOINTS/CHANGES/2026-12-21-purchase-originals-any-status.md`. LAB: εκκρεμεί.
+
+## 2026-12-21 — Εκκρεμείς ετικέτες ραφιού (νέα είδη / αλλαγές τιμών) + κουμπί POS + Claude
+- Branch `feat/shelf-label-tracker-20261221` (πάνω στο #4877). Checkpoint: `CHECKPOINTS/CHANGES/2026-12-21-shelf-label-tracker.md`. LAB: εκκρεμεί.
+
+## 2026-12-21 — Claude: διαχείριση Price Checker
+- Branch `feat/claude-price-checker-20261221` (πάνω στο #4876). Checkpoint: `CHECKPOINTS/CHANGES/2026-12-21-claude-price-checker.md`. LAB: εκκρεμεί.
+
+## 2026-12-21 — Claude ανά χρήστη (δικαίωμα «claude.use» από τον ιδιοκτήτη) + οδηγίες σύνδεσης
+- Branch `feat/claude-owner-list2-20261221` (#4876). Checkpoint: `CHECKPOINTS/CHANGES/2026-12-21-claude-per-user-access.md`. LAB: εκκρεμεί.
+
+## 2026-12-21 — Claude: λίστα ιδιοκτήτη 2 (σύνολο επικεφαλίδας, παράκαμψη διπλού με MARK, αρχειοθέτηση οριστικών, έξοδα/πιστωτικά με κατηγορία, ανάθεση προμηθευτή)
+- Branch `feat/claude-owner-list2-20261221` (πάνω στο #4875). Checkpoint: `CHECKPOINTS/CHANGES/2026-12-21-claude-owner-list2.md`. LAB: εκκρεμεί.
+
+## 2026-12-21 — «Σύνδεση με Claude» module ανά κατάστημα (1.500 € + 100 €/μήνα)
+- Branch `feat/claude-module-per-store-20261221` (πάνω στο #4872). Checkpoint: `CHECKPOINTS/CHANGES/2026-12-21-claude-module-per-store.md`. LAB: εκκρεμεί.
+
+## 21/12/2026 — CLAUDE-MWS-01 · Πληρωμή μέσω Claude με πραγματική ώρα · AWAITING CI
+
+Μια σημερινή πληρωμή παίρνει την ώρα εκτέλεσης, όχι πάντα 12:00. Η LAB πληρωμή από ταμείο βάρδιας (21/12 06:18) πέρασε. [Checkpoint](CHANGES/2026-12-21-claude-payment-actual-time.md)
+## 21/12/2026 — Λίστα ιδιοκτήτη §7β: «δεν είναι διπλό» με αιτιολογία (Ιδιοκτήτης/Super Admin) · AWAITING CI
+
+Ρητή επιβεβαίωση για ένα συγκεκριμένο ζεύγος παραστατικών. Καταγράφεται στο StoreOperatorAudit και οι έλεγχοι διπλοεγγραφής παραλείπουν μόνο αυτό το ζεύγος. Νέα GET duplicate-check και POST not-duplicate, και εργαλεία Claude. [Checkpoint](CHANGES/2026-12-21-invoice-confirm-not-duplicate.md)
+
+## 21/12/2026 — Λίστα ιδιοκτήτη §7α: το «πιθανό διπλό POS/myDATA» λέει ποιο παραστατικό · AWAITING CI
+
+Το μήνυμα αναφέρει σειρά/αριθμό, ημερομηνία, ποσό και ΜΑΡΚ του παραστατικού myDATA που θεωρείται διπλό. Ο έλεγχος δεν αλλάζει. [Checkpoint](CHANGES/2026-12-21-invoice-duplicate-message-details.md)
 ## 2026-12-21 — Πιστωτικά με γραμμές από το πρωτότυπο (Entersoft, vs.gr, Epsilon :8, impact χωρίς στήλη μονάδας) + πρωτότυπα impact/SoftOne · AWAITING LAB
 - Branch `fix/mydata-credit-original-lines-20261221`. Checkpoint: `CHECKPOINTS/CHANGES/2026-12-21-mydata-credit-original-lines.md`. Χωρίς AI. LAB: εκκρεμεί (ΔΡΑΚΟΥ 1070/2936/4182/4002/4087, ΜΑΝΤΖΙΛΑΣ).
 

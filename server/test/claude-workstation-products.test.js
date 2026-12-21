@@ -76,3 +76,26 @@ test('merge: native blockers stop it; clean preview → confirm with previewHash
   assert.deepEqual({...w[0].body, requestId: 'x'}, {storeId: 'st1', productIds: ['a', 'b'], targetId: 'a', previewHash: 'h'.repeat(64), reason: 'Διπλή καρτέλα', requestId: 'x', confirm: true});
   assert.equal(requestUuid('k'), requestUuid('k')); assert.notEqual(requestUuid('k'), requestUuid('l'));
 });
+
+test('§5 bulk new products: same checks per item, existing barcode refused, missing barcode flagged, one approval', async () => {
+  const {createConfirmations} = await import('../src/integrations/claude-workstation/confirmations.js');
+  const {callClaudeTool} = await import('../src/integrations/claude-workstation/tools.js');
+  const calls = [];
+  const native = async (g, r) => {calls.push(r);
+    if (r.path === '/api/owner-products/new-card/options') return {ok: true, status: 200, data: {vatDepartments: [{id: 'v13', description: 'Τρόφιμα', vatRate: 13, active: true}], categories: [], subcategories: [], productCompanies: [], suppliers: []}};
+    if (r.path === '/api/inventory-archive') return {ok: true, status: 200, data: {items: r.query.q === '5200000000001' ? [{barcode: '5200000000001', productId: 'x', name: 'Υπάρχει'}] : []}};
+    if (r.path === '/api/owner-products/new-card') return {ok: true, status: 201, data: {id: 'new-' + calls.length, sku: '100'}};
+    return {ok: false, status: 404};};
+  const ctx = {native, confirmations: createConfirmations()};
+  const g = {kind: 'OWNER', displayName: 'Δ', identity: {userId: 'u1', companyId: 'c1', sessionId: 's1', sessionVersion: 1, kind: 'OWNER', authorization: 'Bearer n'}};
+  const p = await callClaudeTool(g, 'mws_prepare_new_products', {storeId: 'st1', products: [
+    {name: 'Νέο Α', vatDepartmentId: 'v13', salePrice: 1, barcodes: [{barcode: '5201234567890'}]},
+    {name: 'Νέο Β', vatDepartmentId: 'v13', salePrice: 2},
+    {name: 'Υπάρχον', vatDepartmentId: 'v13', salePrice: 3, barcodes: [{barcode: '5200000000001'}]}]}, ctx);
+  assert.equal(p.ok, true, JSON.stringify(p)); assert.equal(p.products.length, 2); assert.equal(p.refused.length, 1); assert.deepEqual(p.withoutBarcode, ['Νέο Β']);
+  assert.equal(calls.filter(c => c.method === 'POST').length, 0);
+  const done = await callClaudeTool(g, 'mws_confirm', {confirmationId: p.confirmationId}, ctx);
+  assert.equal(done.created, 2); assert.deepEqual(done.withoutBarcode, ['Νέο Β']);
+  const ids = calls.filter(c => c.method === 'POST').map(c => c.body.requestId);
+  assert.equal(new Set(ids).size, 2);
+});

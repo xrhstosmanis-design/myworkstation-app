@@ -43,3 +43,33 @@ test('product update ALL_STORES with VAT; stale card refused; staff refused', as
   assert.deepEqual(calls.find(c => c.method === 'PATCH').body, {basePrice: 0.8, vatRate: 24, vatVerified: true, stores: [{storeId: 'st1', active: true, salePrice: 0.8}, {storeId: 'st2', active: true, salePrice: 0.8}]});
   assert.equal((await callClaudeTool(grant('STAFF'), 'mws_prepare_product_update', {storeId: 'st1', items: [{productId: 'p1', active: false}]}, ctx)).ok, false);
 });
+
+test('retail by percent with cost/margin preview; below-cost warning; only existing stores touched', async () => {
+  const {calls, db, ctx} = stub();
+  db.p1.costPrice = '0.40';
+  const p = await callClaudeTool(grant(), 'mws_prepare_product_update', {storeId: 'st1', scope: 'ALL_STORES', items: [{productId: 'p1', changePercent: 10}]}, ctx);
+  assert.equal(p.changes[0].after.salePrice, 0.55); assert.equal(p.changes[0].costPrice, 0.4);
+  assert.ok(p.changes[0].after.margin.marginPercent > p.changes[0].before.margin.marginPercent);
+  await callClaudeTool(grant(), 'mws_confirm', {confirmationId: p.confirmationId}, ctx);
+  assert.deepEqual(calls.find(c => c.method === 'PATCH').body, {basePrice: 0.55, stores: [{storeId: 'st1', active: true, salePrice: 0.55}, {storeId: 'st2', active: true, salePrice: 0.66}]});
+  const low = await callClaudeTool(grant(), 'mws_prepare_product_update', {storeId: 'st1', items: [{productId: 'p1', salePrice: 0.3}]}, ctx);
+  assert.match(low.changes[0].warning, /κόστος/); assert.equal(low.belowCost, 1);
+  await assert.rejects(callClaudeTool(grant(), 'mws_prepare_product_update', {storeId: 'st1', items: [{productId: 'p1', salePrice: 1, changePercent: 5}]}, ctx), {code: 'MWS_INVALID_ARGUMENTS'});
+});
+
+test('§5 product card: name/category/barcode via narrow routes, nothing else sent', async () => {
+  const calls = [];
+  const native = async (g, r) => {calls.push(r);
+    if (r.path === '/api/owner-products/catalog') return {ok: true, status: 200, data: [{id: 'p1', name: 'ΝΕΡΟ 0.5', categoryName: 'Ποτά', barcodes: [{barcode: '5201111111111'}]}]};
+    if (r.method === 'PATCH' || r.method === 'POST') return {ok: true, status: 200, data: {ok: true}};
+    return {ok: false, status: 404};};
+  const ctx = {native, confirmations: createConfirmations()};
+  const p = await callClaudeTool(grant(), 'mws_prepare_product_card', {storeId: 'st1', items: [{productId: 'p1', name: 'Νερό 500ml', categoryId: 'cat2', addBarcodes: [{barcode: '5201111111111'}, {barcode: '5209999999999', unitMultiplier: 24}]}]}, ctx);
+  assert.deepEqual(p.changes[0].change.addBarcodes, [{barcode: '5209999999999', unitMultiplier: 24}]);
+  assert.equal(calls.filter(c => c.method !== 'GET').length, 0);
+  await callClaudeTool(grant(), 'mws_confirm', {confirmationId: p.confirmationId}, ctx);
+  const w = calls.filter(c => c.method !== 'GET');
+  assert.deepEqual(w[0], {method: 'PATCH', path: '/api/owner-products/p1/basic', body: {expectedName: 'ΝΕΡΟ 0.5', name: 'Νερό 500ml', categoryId: 'cat2'}, storeId: 'st1'});
+  assert.deepEqual(w[1].body, {barcode: '5209999999999', unitMultiplier: 24});
+  assert.equal((await callClaudeTool(grant('STAFF'), 'mws_prepare_product_card', {storeId: 'st1', items: [{productId: 'p1', name: 'Χ1'}]}, ctx)).ok, false);
+});

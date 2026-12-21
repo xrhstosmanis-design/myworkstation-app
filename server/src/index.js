@@ -95,6 +95,7 @@ import {createInvoiceNotDuplicateHandlers} from "./routes/invoice-not-duplicate.
 import {createPurchaseArchiveHandlers} from "./routes/purchase-archive.js";
 import {createPurchaseValueCreditHandler} from "./routes/purchase-value-credit.js";
 import {createPurchaseDraftPrintedTotalHandler} from "./routes/purchase-draft-printed-total.js";
+import {createPurchaseOriginalsHandler} from "./routes/purchase-order-originals.js";
 import purchaseOrderRoutes,{ensurePurchaseOrderSchema,purchaseOrderInspectionAdmission,createPurchaseOrderInspectionHandler} from "./routes/purchase-orders.js";
 import purchaseOrderOcrResolutionRoutes from "./routes/purchase-order-ocr-resolution.js";
 import purchaseOrderTotalReconciliationGuardRoutes from "./routes/purchase-order-total-reconciliation-guard.js";
@@ -137,6 +138,7 @@ import posSaleActionsRoutes,{ensurePosSaleActionSchema} from "./routes/pos-sale-
 import storePosCatalogRoutes from "./routes/store-pos-catalog.js";
 import storePosRoutes,{readStorePriceCheckerQuote} from "./routes/store-pos.js";
 import priceCheckerRoutes from "./routes/price-checker.js";
+import {createShelfLabelTrackerHandlers} from "./routes/shelf-label-tracker.js";
 import {createPriceCheckerBackground} from "./services/price-checker-background.js";
 import paymentDeviceAttemptRoutes from "./routes/payment-device-attempts.js";
 import storeTableOrdersRoutes from "./routes/store-table-orders.js";
@@ -173,6 +175,7 @@ import fiscalBridgeDryRunRoutes from "./routes/fiscal-bridge-dry-run.js";
 import netlinkRoutes from "./routes/netlink.js";
 import ownerPriceBulkPreviewRoutes from "./routes/owner-price-bulk-preview.js";
 import ownerProductRoutes from "./routes/owner-products.js";
+import ownerProductBasicRoutes from "./routes/owner-product-basic.js";
 import ownerProductsActiveCatalogRoutes from "./routes/owner-products-active-catalog.js";
 import ownerProductActionRoutes from "./routes/owner-product-actions.js";
 import ownerProductSmartEntryRoutes from "./routes/owner-product-smart-entry.js";
@@ -265,6 +268,10 @@ app.use("/api/backoffice-staff",createBackofficeStaffRouter({db:prisma,authentic
 app.use("/api/lifecycle",storeLifecycleStateRoutes);
 app.use("/api/public/inventory-v2",inventoryV2PublicRoutes);
 app.use("/api/price-checker",priceCheckerRoutes);
+const shelfLabelTracker=createShelfLabelTrackerHandlers();
+app.get("/api/shelf-labels/stores/:storeId/pending",auth,requireCompanyModule("INVENTORY"),shelfLabelTracker.pending);
+app.post("/api/shelf-labels/stores/:storeId/start",auth,requireCompanyModule("INVENTORY"),shelfLabelTracker.start);
+app.post("/api/shelf-labels/stores/:storeId/printed",auth,requireCompanyModule("INVENTORY"),shelfLabelTracker.printed);
 app.use("/api/system/backup-monitor",backupMonitorRoutes);
 // Exact delegated sales reports do not execute legacy journal bootstrap.
 app.get(['/api/commerce/sales/unsold-products','/api/store-pos/sales/journal'],auth,async(req,res,next)=>{
@@ -345,6 +352,7 @@ app.post("/api/purchase-orders/:orderId/not-duplicate",auth,posPurchaseOrderAcce
 const purchaseArchive=createPurchaseArchiveHandlers();
 app.post("/api/purchase-orders/archive-batch",auth,posPurchaseOrderAccess,requireCompanyModule("INVENTORY"),purchaseArchive.archiveBatch);
 app.post("/api/purchase-orders/unarchive-batch",auth,posPurchaseOrderAccess,requireCompanyModule("INVENTORY"),purchaseArchive.unarchiveBatch);
+app.get("/api/purchase-orders/:orderId/originals",auth,posPurchaseOrderAccess,requireCompanyModule("INVENTORY"),createPurchaseOriginalsHandler());
 app.get("/api/purchase-orders/:orderId/printed-total",auth,posPurchaseOrderAccess,requireCompanyModule("INVENTORY"),createPurchaseDraftPrintedTotalHandler({preview:true}));
 app.post("/api/purchase-orders/:orderId/printed-total",auth,posPurchaseOrderAccess,requireCompanyModule("INVENTORY"),createPurchaseDraftPrintedTotalHandler());
 app.post("/api/purchase-orders/value-only-credit",auth,posPurchaseOrderAccess,requireCompanyModule("INVENTORY"),createPurchaseValueCreditHandler());
@@ -439,6 +447,7 @@ app.use("/api/cash-papers",auth,cashPaperRoutes);
 app.use("/api/cash-reconciliation",auth,cashReconciliationRoutes);
 app.use("/api/owner-products",auth,requireOwnerProductAccess,ownerPriceBulkPreviewRoutes);
 app.use("/api/owner-products",auth,requireOwnerProductAccess,productAuditCapture);
+app.use("/api/owner-products",auth,requireOwnerProductAccess,requireCompanyModule("INVENTORY"),ownerProductBasicRoutes);
 app.use("/api/owner-products",auth,requireOwnerProductAccess,ownerProductSmartEntryRoutes);
 app.use("/api/store-chat",nativeChatPushRoutes);
 app.use("/api/store-chat/mobile",auth,chatMobileRoutes);

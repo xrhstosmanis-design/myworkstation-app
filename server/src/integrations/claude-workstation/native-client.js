@@ -1,7 +1,14 @@
 import {fail} from './errors.js';
 
 const MAX_BYTES = 512 * 1024;
-const DELETE_ALLOWED = /^\/api\/purchase-orders\/[A-Za-z0-9_-]{1,180}\/lines\/[A-Za-z0-9_-]{1,180}$/;
+const DELETE_ALLOWED = [
+  /^\/api\/purchase-orders\/[A-Za-z0-9_-]{1,180}\/lines\/[A-Za-z0-9_-]{1,180}$/,
+  // Price Checker (21/12/2026): αποσύνδεση συσκευής, διακοπή παρακολούθησης καρτελακιού.
+  /^\/api\/price-checker\/stores\/[A-Za-z0-9_-]{1,180}\/devices\/[A-Za-z0-9_-]{1,180}$/,
+  /^\/api\/price-checker\/stores\/[A-Za-z0-9_-]{1,180}\/shelf-checks\/\d{6,18}$/,
+];
+// PUT μόνο για την καταγραφή τιμής καρτελακιού ραφιού.
+const PUT_ALLOWED = [/^\/api\/price-checker\/stores\/[A-Za-z0-9_-]{1,180}\/shelf-checks$/];
 
 // Calls ONLY allowlisted native MyWorkStation routes on the same process,
 // with the user's own native bearer. The native middleware (owner company
@@ -9,9 +16,10 @@ const DELETE_ALLOWED = /^\/api\/purchase-orders\/[A-Za-z0-9_-]{1,180}\/lines\/[A
 // therefore decides exactly as in the normal screens. No generic URL access.
 export function createNativeClient({nativeOrigin, fetchImpl = fetch, timeoutMs = 30_000}) {
   return async function call(grant, {method, path, query, body, storeId, authorization, terminalPos, maxBytes = MAX_BYTES, timeout}) {
-    if (!['GET', 'POST', 'PATCH', 'DELETE'].includes(method) || typeof path !== 'string' || !path.startsWith('/api/')) fail('MWS_TOOL_INVALID', 500);
-    // DELETE only for a single purchase-draft line (native route enforces draft state/permissions).
-    if (method === 'DELETE' && !DELETE_ALLOWED.test(path)) fail('MWS_TOOL_INVALID', 500);
+    if (!['GET', 'POST', 'PATCH', 'PUT', 'DELETE'].includes(method) || typeof path !== 'string' || !path.startsWith('/api/')) fail('MWS_TOOL_INVALID', 500);
+    // DELETE/PUT μόνο σε ρητά επιτρεπόμενες διαδρομές (ο native έλεγχος αποφασίζει δικαιώματα/κατάσταση).
+    if (method === 'DELETE' && !DELETE_ALLOWED.some(r => r.test(path))) fail('MWS_TOOL_INVALID', 500);
+    if (method === 'PUT' && !PUT_ALLOWED.some(r => r.test(path))) fail('MWS_TOOL_INVALID', 500);
     const url = new URL(path, nativeOrigin);
     if (url.origin !== nativeOrigin) fail('MWS_TOOL_INVALID', 500);
     for (const [k, v] of Object.entries(query || {})) if (v !== undefined && v !== null && v !== '') url.searchParams.set(k, String(v));

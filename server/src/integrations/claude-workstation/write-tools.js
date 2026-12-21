@@ -2,11 +2,13 @@ import {fail} from './errors.js';
 import {MODULE_INACTIVE_REASON, claudeEnabledFor} from './module-gate.js';
 import {purchaseFixConfirm} from './purchase-fix-tools.js';
 import {productConfirm} from './product-tools.js';
+import {mydataPrefillConfirm} from './mydata-prefill-tools.js';
+import {priceCheckerConfirm, shelfLabelConfirm} from './price-checker-tools.js';
 import {athensDay} from './cash-tools.js';
 import {duplicateConfirm} from './duplicate-tools.js';
 import {archiveConfirm} from './archive-tools.js';
 import {supplierConfirm} from './supplier-tools.js';
-import {productUpdateConfirm} from './product-update-tools.js';
+import {productUpdateConfirm, productCardConfirm} from './product-update-tools.js';
 import {mappingConfirm} from './mapping-tools.js';
 
 const ID = /^[A-Za-z0-9_-]{1,180}$/;
@@ -346,10 +348,14 @@ export const writeTools = [
         }
         if (Object.hasOwn(purchaseFixConfirm, item.action)) return purchaseFixConfirm[item.action](grant, ctx, item);
         if (Object.hasOwn(productConfirm, item.action)) return productConfirm[item.action](grant, ctx, item);
+        if (Object.hasOwn(mydataPrefillConfirm, item.action)) return mydataPrefillConfirm[item.action](grant, ctx, item);
+        if (Object.hasOwn(priceCheckerConfirm, item.action)) return priceCheckerConfirm[item.action](grant, ctx, item);
+        if (Object.hasOwn(shelfLabelConfirm, item.action)) return shelfLabelConfirm[item.action](grant, ctx, item);
         if (Object.hasOwn(duplicateConfirm, item.action)) return duplicateConfirm[item.action](grant, ctx, item);
         if (Object.hasOwn(archiveConfirm, item.action)) return archiveConfirm[item.action](grant, ctx, item);
         if (Object.hasOwn(supplierConfirm, item.action)) return supplierConfirm[item.action](grant, ctx, item);
         if (Object.hasOwn(productUpdateConfirm, item.action)) return productUpdateConfirm[item.action](grant, ctx, item);
+        if (Object.hasOwn(productCardConfirm, item.action)) return productCardConfirm[item.action](grant, ctx, item);
         if (Object.hasOwn(mappingConfirm, item.action)) return mappingConfirm[item.action](grant, ctx, item);
         fail('MWS_UNKNOWN_TOOL', 404);
       });
