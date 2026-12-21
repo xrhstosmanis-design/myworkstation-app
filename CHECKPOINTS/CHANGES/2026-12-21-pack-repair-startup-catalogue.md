@@ -9,3 +9,6 @@ LIVE FAIL 20/12/2026 22:22 UTC: το deploy `5f568cf` (#4852) απέτυχε σ�
 Μη ιδιοκτητικός, διατηρούμενος πίνακας (PRESERVED_NON_OWNING)· καμία αλλαγή σε reset/restore.
 Δοκιμή: `pos-cash-paper-price-checker-compatibility.test.js` 5/6 τοπικά (το 6ο θέλει prisma generate, όπως στο main).
 Μάθημα: νέος πίνακας με CREATE TABLE IF NOT EXISTS στο runtime πρέπει να μπαίνει στον κατάλογο στο ίδιο PR.
+
+## Δεύτερο βήμα · 21/12 02:10
+Το deploy `08ae6a8` (#4855) πέρασε τον έλεγχο «unreviewed relation» αλλά απέτυχε στη σύγκριση στηλών: το Render Postgres σημαδεύει τις στήλες που δημιουργήθηκαν πρόσφατα με `attoptions = {pg_attver=<digits>}` (το ίδιο υπάρχει σε `PurchaseOrderLine`, `PlatformStoreCatalogTransferAudit`). Ο έλεγχος δέχεται πλέον μόνο αυτό ακριβώς το ένα σημάδι ως «χωρίς επιλογές»· οποιαδήποτε άλλη επιλογή στήλης απορρίπτεται όπως πριν (νέο test). Ανανεώθηκε το source hash στο company compatibility packet.

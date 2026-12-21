@@ -7,11 +7,19 @@
 - Το CI (`tools/verify-checkpoint-policy.mjs`) δέχεται για αλλαγές κώδικα ενημέρωση αυτού του αρχείου μαζί με νέο `CHECKPOINTS/CHANGES/*.md`. Για τη μετάβαση δέχεται προσωρινά και το παλιό αρχείο με προειδοποίηση, ώστε να μη σπάσουν ήδη ανοιχτά PR άλλων σελίδων.
 - Όταν και αυτό το αρχείο μεγαλώσει (ενδεικτικά πάνω από 256 KiB), συνεχίζουμε σε νέο αρχείο με τον ίδιο τρόπο.
 
+## 21/12/2026 — Deploy blocker `PurchasePackRepair` (σελίδα Claude, ανάθεση ιδιοκτήτη) · AWAITING CI
 
 ## 21/12/2026 — Ορφανές γραμμές εγγράφου σε πρόχειρα αγοράς (1578259, 087887) · AWAITING LAB
 
 Η διαγραφή γραμμής προχείρου έσβηνε μόνο τη γραμμή παραγγελίας και άφηνε ορφανό το συγχρονισμένο αντίγραφο στο έγγραφο. Η συμπλήρωση myDATA σταματούσε σιωπηλά. Τώρα η διαγραφή σβήνει και το αντίγραφο, και η συμπλήρωση καθαρίζει μόνο τα ορφανά αντίγραφα κενού προχείρου. Checkpoint: [`CHANGES/2026-12-21-purchase-draft-orphan-document-lines.md`](CHANGES/2026-12-21-purchase-draft-orphan-document-lines.md).
 
+Από τις 22:22 UTC 20/12 κάθε deploy αποτυγχάνει: η runtime σχέση `PurchasePackRepair` δεν περιέχεται στον reviewed κατάλογο. Οι δείκτες επισκευής πάνε πλέον στο `StoreOperatorAudit`, και ένα βήμα εκκίνησης μεταφέρει τις 129 γραμμές με επαλήθευση πριν διαγράψει τον πίνακα. [Checkpoint](CHANGES/2026-12-21-pack-repair-unreviewed-relation.md)
+
+
+
+## 21/12/2026 — PACK-REPAIR-01 · Deploy blocker (β): σημάδι pg_attver του Render · AWAITING CI
+
+Το #4855 πέρασε τον έλεγχο σχέσης αλλά η σύγκριση στηλών απέρριψε το `pg_attver` που βάζει το Render. Δεκτό μόνο αυτό το ακριβές σημάδι. Checkpoint: [`CHANGES/2026-12-21-pack-repair-startup-catalogue.md`](CHANGES/2026-12-21-pack-repair-startup-catalogue.md).
 ## 21/12/2026 — PACK-REPAIR-01 · Deploy blocker: PurchasePackRepair στον ελεγμένο κατάλογο εκκίνησης · AWAITING CI
 
 Τα deploy μετά τις 23:44 αποτυγχάνουν στην εκκίνηση επειδή ο νέος πίνακας δεν ήταν ελεγμένος· η παραγωγή μένει στο 53ead7e. Checkpoint: [`CHANGES/2026-12-21-pack-repair-startup-catalogue.md`](CHANGES/2026-12-21-pack-repair-startup-catalogue.md).

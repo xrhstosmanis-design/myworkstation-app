@@ -18,24 +18,9 @@ export const packRepairApplySchema=packRepairSchema.extend({confirm:z.literal(tr
 const n=v=>Number(v||0);
 const round=(v,d=4)=>Math.round(n(v)*10**d)/10**d;
 
-export async function ensurePackRepairSchema(db){
-  await db.$executeRawUnsafe(`CREATE TABLE IF NOT EXISTS "PurchasePackRepair" (
-    "lineId" TEXT PRIMARY KEY,
-    "orderId" TEXT NOT NULL,
-    "companyId" TEXT NOT NULL,
-    "storeId" TEXT NOT NULL,
-    "productId" TEXT NOT NULL,
-    "oldFactor" NUMERIC(14,4) NOT NULL,
-    "newFactor" NUMERIC(14,4) NOT NULL,
-    "stockDelta" NUMERIC(14,4) NOT NULL,
-    "pieceCost" NUMERIC(14,6) NOT NULL,
-    "costUpdated" BOOLEAN NOT NULL DEFAULT FALSE,
-    "companyMappingUpdated" BOOLEAN NOT NULL DEFAULT FALSE,
-    "centralLearned" BOOLEAN NOT NULL DEFAULT FALSE,
-    "actorId" TEXT,
-    "createdAt" TIMESTAMPTZ NOT NULL DEFAULT NOW()
-  )`);
-}
+// Markers live in the reviewed "StoreOperatorAudit" (no new relation: the
+// lifecycle relation check refuses deploys for unreviewed tables, 21/12/2026).
+const PACK_REPAIR_EVENT='PURCHASE_PACK_REPAIR';
 
 async function loadLines(db,lineIds){
   return db.$queryRaw`
@@ -46,7 +31,7 @@ async function loadLines(db,lineIds){
       p."name" AS "productName",p."costPrice",p."salePrice" AS "productSalePrice",
       sp."salePrice" AS "storeSalePrice",sp."costPriceOverride",
       EXISTS (SELECT 1 FROM "StockMovement" m WHERE m."sourceId"=o."id" AND m."productId"=l."productId" AND m."movementType"='PURCHASE') AS "posted",
-      EXISTS (SELECT 1 FROM "PurchasePackRepair" r WHERE r."lineId"=l."id") AS "repaired"
+      EXISTS (SELECT 1 FROM "StoreOperatorAudit" a WHERE a."companyId"=o."companyId" AND a."storeId"=o."storeId" AND a."eventType"=${PACK_REPAIR_EVENT} AND a."details"->>'lineId'=l."id") AS "repaired"
     FROM "PurchaseOrderLine" l
     JOIN "PurchaseOrder" o ON o."id"=l."orderId"
     JOIN "Product" p ON p."id"=l."productId"
@@ -91,14 +76,12 @@ function plan(rows,items){
 }
 
 export async function previewPackRepair(db,input){
-  await ensurePackRepairSchema(db);
   const {items}=packRepairSchema.parse(input);
   const unique=[...new Map(items.map(i=>[i.lineId,i])).values()];
   return plan(await loadLines(db,unique.map(i=>i.lineId)),unique);
 }
 
 export async function applyPackRepair(db,actor,input){
-  await ensurePackRepairSchema(db);
   const body=packRepairApplySchema.parse(input);
   const unique=[...new Map(body.items.map(i=>[i.lineId,i])).values()];
   const preview=plan(await loadLines(db,unique.map(i=>i.lineId)),unique);
@@ -111,10 +94,12 @@ export async function applyPackRepair(db,actor,input){
     await db.$transaction(async tx=>{
       await lockInvoiceStore(tx,companyId,storeId);
       for(const l of lines){
-        const marker=await tx.$queryRaw`INSERT INTO "PurchasePackRepair" ("lineId","orderId","companyId","storeId","productId","oldFactor","newFactor","stockDelta","pieceCost","actorId")
-          VALUES (${l.lineId},${l.orderId},${companyId},${storeId},${l.productId},${l.oldFactor},${l.factor},${l.stockDelta},${l.pieceCost},${actorId})
-          ON CONFLICT ("lineId") DO NOTHING RETURNING "lineId"`;
-        if(!marker[0]){results.push({lineId:l.lineId,skipped:"ALREADY_REPAIRED"});continue}
+        // lockInvoiceStore serialises this store, so check-then-insert is safe.
+        const done=await tx.$queryRaw`SELECT 1 FROM "StoreOperatorAudit" WHERE "companyId"=${companyId} AND "storeId"=${storeId} AND "eventType"=${PACK_REPAIR_EVENT} AND "details"->>'lineId'=${l.lineId} LIMIT 1`;
+        if(done[0]){results.push({lineId:l.lineId,skipped:"ALREADY_REPAIRED"});continue}
+        const markerId=crypto.randomUUID();
+        await tx.$executeRaw`INSERT INTO "StoreOperatorAudit" ("id","companyId","storeId","operatorId","actorId","eventType","details")
+          VALUES (${markerId},${companyId},${storeId},NULL,${actorId||'platform'},${PACK_REPAIR_EVENT},${JSON.stringify({lineId:l.lineId,orderId:l.orderId,productId:l.productId,oldFactor:l.oldFactor,newFactor:l.factor,stockDelta:l.stockDelta,pieceCost:l.pieceCost})}::jsonb)`;
         const current=await tx.$queryRaw`SELECT "stockUnitsPerInvoiceUnit" FROM "PurchaseOrderLine" WHERE "id"=${l.lineId} FOR UPDATE`;
         if(Math.max(1,n(current[0]?.stockUnitsPerInvoiceUnit)||1)!==1)throw Object.assign(new Error(`Η γραμμή ${l.productName} άλλαξε στο μεταξύ.`),{status:409});
         await tx.$executeRaw`UPDATE "PurchaseOrderLine" SET "stockUnitsPerInvoiceUnit"=${l.factor},"invoiceUnit"='PACKAGE',"updatedAt"=NOW() WHERE "id"=${l.lineId}`;
@@ -132,7 +117,7 @@ export async function applyPackRepair(db,actor,input){
           mapped=await tx.$executeRaw`UPDATE "SupplierProductMapping" SET "unitsPerPackage"=${l.factor},"updatedAt"=NOW() WHERE "companyId"=${companyId} AND "supplierId"=${l.supplierId} AND "supplierItemCode"=${l.supplierCode}`;
           central=await learnCentralInvoiceCorrection(tx,{actor,companyId,supplierId:l.supplierId,line:{supplierCode:l.supplierCode,description:l.description,invoiceUnit:"PACKAGE",stockUnitsPerInvoiceUnit:l.factor}});
         }
-        await tx.$executeRaw`UPDATE "PurchasePackRepair" SET "costUpdated"=${costUpdated},"companyMappingUpdated"=${n(mapped)>0},"centralLearned"=${Boolean(central?.learned)} WHERE "lineId"=${l.lineId}`;
+        await tx.$executeRaw`UPDATE "StoreOperatorAudit" SET "details"="details"||${JSON.stringify({costUpdated,companyMappingUpdated:n(mapped)>0,centralLearned:Boolean(central?.learned)})}::jsonb WHERE "id"=${markerId}`;
         results.push({lineId:l.lineId,lineOnly:Boolean(l.lineOnly),stockDelta:l.stockDelta,pieceCost:l.pieceCost,costUpdated,companyMappingUpdated:n(mapped)>0,centralLearned:Boolean(central?.learned)});
       }
     },{timeout:60000});
