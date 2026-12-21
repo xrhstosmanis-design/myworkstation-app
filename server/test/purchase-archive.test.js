@@ -7,7 +7,7 @@ function fakeDb(state){
   const writes=[];
   const tx={
     $queryRaw:async(strings,...v)=>{const sql=strings.join("?");
-      if(sql.includes('FROM "PurchaseOrder" WHERE "id"'))return state.orders[v[0]]?[state.orders[v[0]]]:[];
+      if(/FROM "PurchaseOrder"\s+WHERE "id"/.test(sql))return state.orders[v[0]]?[state.orders[v[0]]]:[];
       if(sql.includes('FROM "PurchaseOrderPosting"'))return state.posted?.includes(v[0])?[{}]:[];
       if(sql.includes('FROM "PurchaseDocument"'))return state.docs[v[0]]?[state.docs[v[0]]]:[];
       if(sql.includes('FROM "InvoiceStockPosting"'))return [];
