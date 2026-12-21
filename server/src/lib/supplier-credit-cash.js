@@ -97,7 +97,7 @@ export async function applySupplierCreditCash(db,scope,input){
   const priorCredit=await tx.$queryRaw`SELECT t."id" FROM "StoreTransaction" t JOIN "Supplier" s ON s."id"=t."supplierId" AND s."companyId"=t."companyId" WHERE t."companyId"=${scope.companyId} AND t."type"='SUPPLIER_PAYMENT' AND t."amount"<0 AND t."reversedAt" IS NULL
    AND (t."supplierId"=${supplier.id} OR (${Boolean(tax)} AND REGEXP_REPLACE(COALESCE(s."taxId",''),'[^0-9]','','g')=${tax}))
    AND COALESCE(NULLIF(LTRIM(SUBSTRING(COALESCE(t."invoiceDocumentNumber",'') FROM '([0-9]+)[^0-9]*$'),'0'),''),'0')=${parts.number}
-   AND REGEXP_REPLACE(UPPER(REGEXP_REPLACE(COALESCE(t."invoiceDocumentNumber",''),'[0-9]+[^0-9]*$','')),'[^A-ZΑ-Ω0-9]','','g')=${parts.series} LIMIT 1`;
+   AND REGEXP_REPLACE(TRANSLATE(UPPER(REGEXP_REPLACE(COALESCE(t."invoiceDocumentNumber",''),'[0-9]+[^0-9]*$','')),'ABEHIKMNOPTXYZ','ΑΒΕΗΙΚΜΝΟΡΤΧΥΖ'),'[^A-ZΑ-Ω0-9]','','g')=${parts.series} LIMIT 1`;
   if(priorCredit.length)fail(409,'Το ίδιο πρωτότυπο πιστωτικό έχει ήδη αρνητική κίνηση. Δεν χρησιμοποιείται δεύτερο πρόχειρο.');
 
   // Shared shift lock serializes correction, reversal and competing offsets.

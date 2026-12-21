@@ -10,7 +10,7 @@ import {Prisma} from '@prisma/client';
 import {lifecycleContext,withLifecycleContext} from '../services/store-lifecycle-context.js';
 import {assertLifecycleMutation} from '../services/store-lifecycle-generation.js';
 import {lifecycleJobOrigin,lifecycleJobSelection,withLifecycleJobBatches} from '../services/store-lifecycle-jobs.js';
-import {unpaidMyDataHeaderReview} from "../lib/pos-unpaid-mydata-review.js";
+import {unpaidMyDataHeaderReview,linkedMyDataDraftReview} from "../lib/pos-unpaid-mydata-review.js";
 import {ensureInvoiceCommonDraftSchema,assertNoUnresolvedInbound,lockInvoiceStore} from "../lib/invoice-common-draft.js";
 import {assertCustomerDemoOutboundAllowed,isCustomerDemoTenant} from "../customer-demo-runtime.js";
 import {backgroundDrain,allowActiveInvoiceDrainRequest} from "../server-shutdown.js";
@@ -855,6 +855,11 @@ router.post("/ai-reader/fast-duplicate-check",requireCompanyModule("AI_READER"),
     // A conservative review must stop before the client can write money.
     const competingDraft=await findCompetingPosDraftReview(prisma,identity);
     const competingPayment=await findExistingInvoicePaymentReview(prisma,identity,{excludePaymentId:payment?.id||null});
+    if(competingDraft&&!competingPayment){
+      const proposal=await linkedMyDataDraftReview(prisma,identity,competingDraft);
+      if(proposal){console.info("[fast-duplicate-check] myDATA-linked draft review",JSON.stringify({storeId,supplierId,documentNumber:String(req.body.documentNumber||""),documentDate:identity.documentDate,totalGross:identity.totalGross,draftId:competingDraft.id}));return res.json({ok:true,duplicate:false,...proposal})}
+    }
+    if(competingDraft||competingPayment)console.warn("[fast-duplicate-check] 409 review",JSON.stringify({storeId,supplierId,documentNumber:String(req.body.documentNumber||""),documentDate:identity.documentDate,totalGross:identity.totalGross,draftId:competingDraft?.id||null,paymentId:competingPayment?.id||null}));
     if(competingDraft||competingPayment)return res.status(409).json({error:"Υπάρχει πιθανό ίδιο τιμολόγιο ή πληρωμή με διαφορετική γραφή αριθμού ή σειράς. Έλεγξε τα πρωτότυπα στο BackOffice πριν συνεχίσεις. Δεν ξεκίνησε νέα πληρωμή.",code:"INVOICE_DUPLICATE_REVIEW_REQUIRED"});
     const unlinked=await findUnlinkedMyDataOriginal(prisma,identity,{paymentTransactionId:payment?.id||null});
     res.json({ok:true,duplicate:false,...resume,...(unlinked?{myDataHeaderMatched:true,canonicalDocumentNumber:unlinked.canonicalDocumentNumber,myDataMark:unlinked.mark}:{}),paymentTransactionId:payment?.id||null,paymentReused:Boolean(payment),recordedPaymentAmount:payment?Number(payment.amount):null,recordedPackagingOffset:payment?Number(payment.returnablePackagingOffset||0):null,

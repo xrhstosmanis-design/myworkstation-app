@@ -8,6 +8,7 @@ import {invoiceDbFixture,isolatedInvoiceDb} from './helpers/invoice-common-draft
 import {lockInvoiceStore} from '../src/lib/invoice-common-draft.js';
 import {findInvoicePayment,assertReusableInvoicePayment,invoiceToken} from '../src/lib/invoice-payment-reuse.js';
 import {findCompetingPosDraftReview,findExistingInvoicePaymentReview} from '../src/lib/pos-invoice-duplicate-review.js';
+import {linkedMyDataDraftReview} from '../src/lib/pos-unpaid-mydata-review.js';
 
 // Synthetic-only fixtures. The handler and protected transaction closure come
 // from production source; their shared candidate queries execute on native PG.
@@ -45,7 +46,7 @@ function actualPrecheck(f,{myDataPurchase=null,observeGuards=()=>{}}={}){
   findMyDataPurchase:async()=>myDataPurchase,hasMyDataPurchaseLines,findInvoicePayment,assertReusableInvoicePayment,
   findCompetingPosDraftReview:async(...args)=>{observeGuards('draft');return findCompetingPosDraftReview(...args)},
   findExistingInvoicePaymentReview:async(...args)=>{observeGuards('payment');return findExistingInvoicePaymentReview(...args)},
-  findUnlinkedMyDataOriginal:async()=>null};
+  linkedMyDataDraftReview,findUnlinkedMyDataOriginal:async()=>null};
  const route=new Function(...Object.keys(deps),'return '+handler)(...Object.values(deps));
  return async body=>{let status=200,result,failure;const res={status:n=>(status=n,res),json:v=>(result=v,res)};
   await route({user:{companyId:'c',id:'synthetic-owner'},body},res,e=>{failure=e});if(failure)throw failure;return {status,body:result};
