@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {paymentMethodCorrectionContext,correctPaymentMethod} from '../../src/lib/payment-method-correction.js';
+import {paymentMethodCorrectionContext,correctPaymentMethod,paymentMethodCorrectionCandidates} from '../../src/lib/payment-method-correction.js';
 
 // Shape of the 21/12/2026 Ριζαρείου case: 230 € + 2,41 € τελάρα paid in cash
 // but recorded as BANK_TRANSFER, no shift, linked to the purchase document.
@@ -74,6 +74,9 @@ export async function runPaymentMethodCorrectionScenario(db){
  assert.equal(closedAgain.duplicate,true);
  const [nikosAgain]=await db.$queryRaw`SELECT "variance" FROM "CashShiftSession" WHERE "id"='nikos'`;
  assert.equal(Number(nikosAgain.variance),0.46,'a retried request does not apply twice');
+ const listed=await paymentMethodCorrectionCandidates(db,scope(undefined),{days:62});
+ for(const id of ['pay','pay-closed','cash'])assert.equal(listed.items.some(i=>i.transactionId===id),false,`${id} is in a shift and leaves the list`);
+ await assert.rejects(paymentMethodCorrectionCandidates(db,scope(undefined,{...owner,role:'EMPLOYEE',tokenType:'STORE_OPERATOR'})),e=>e.status===403);
  const [count]=await db.$queryRaw`SELECT COUNT(*)::int AS n FROM "StoreTransaction"`;
  assert.equal(count.n,4,'no new payment is created');
 }

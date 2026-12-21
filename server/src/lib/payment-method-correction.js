@@ -133,3 +133,17 @@ export async function correctPaymentMethod(db,scope,input){
   throw Object.assign(new Error('Δεν επιβεβαιώθηκε η διόρθωση. Κάνε ανανέωση πριν δοκιμάσεις ξανά.',{cause:error}),{status:503});
  });
 }
+
+// Recent external payments of the store that may be moved to a shift (BackOffice list).
+export async function paymentMethodCorrectionCandidates(db,scope,{days=14}={}){
+ if(!canCorrectPaymentMethod(scope.user))fail(403,'Τη διόρθωση τρόπου πληρωμής κάνει μόνο ιδιοκτήτης, διαχειριστής ή υπεύθυνος.');
+ const span=Math.min(Math.max(Math.trunc(Number(days))||14,1),62);
+ const rows=await db.$queryRaw`SELECT t."id",t."type",t."amount",t."paymentMethod",t."supplierName",t."invoiceDocumentNumber",t."occurredAt",t."actorName",t."description"
+  FROM "StoreTransaction" t WHERE t."companyId"=${scope.companyId} AND t."storeId"=${scope.storeId}
+   AND t."type" IN ('SUPPLIER_PAYMENT','OTHER_EXPENSE') AND t."reversedAt" IS NULL AND t."amount">0
+   AND t."paymentMethod" IN ('BANK_TRANSFER','CORPORATE_CARD') AND t."sessionId" IS NULL AND COALESCE(t."subtractFromShift",false)=false
+   AND t."occurredAt">=NOW()-make_interval(days=>${span})
+  ORDER BY t."occurredAt" DESC LIMIT 100`;
+ return {storeId:scope.storeId,days:span,items:rows.map(r=>({transactionId:r.id,type:r.type,amount:Number(r.amount),paymentMethod:r.paymentMethod,supplierName:r.supplierName||null,
+  invoiceDocumentNumber:r.invoiceDocumentNumber||null,occurredAt:r.occurredAt,actorName:r.actorName||null,description:r.description||null}))};
+}
