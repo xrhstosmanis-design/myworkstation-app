@@ -52,3 +52,9 @@ test('the same page uploaded twice is compared by its latest reading',()=>{
   assert.match(text,/διαβάστηκε 2 φορές/);
   assert.doesNotMatch(text,/Έλεγξε ποιο χειρόγραφο|η αυτόματη ανάγνωση έδειξε 42,00/);
 });
+test('a misread «Άφησα» is matched and explained by the counted parts',()=>{
+  const text=withSections([section({openingOperational:9000,actualOperational:9999,countedOperational:10140,cardSales:1200})]);
+  assert.match(text,/Νίκος \(ενδεικτική σύγκριση\)/);
+  assert.match(text,/φύλαξη \+ κέρματα \+ συρτάρι = 101,40 €, όσο και το σύστημα· το «Άφησα» διαβάστηκε 99,99 €/);
+  assert.doesNotMatch(text,/Κλείσιμο · η αυτόματη ανάγνωση/);
+});

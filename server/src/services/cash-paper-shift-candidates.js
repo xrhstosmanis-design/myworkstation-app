@@ -55,8 +55,24 @@ export const notebookFieldLabels={
  eftposTotal:'EFTPOS',
  netlink:'Netlink',
  okto:'OKTO',
- expenses:'Σύνολο εξόδων'
+ expenses:'Σύνολο εξόδων',
+ countedOperational:'Φύλαξη + Κέρματα + Συρτάρι'
 };
+// The operational cash is drawer + custody + coins (the safe is not counted).
+const countedParts=[['custody',/ΦΥΛΑΞ/],['coins',/ΚΕΡΜΑΤ/],['drawer',/ΣΥΡΤΑΡ/]];
+function countedSum(lines){
+ const found=new Map();
+ for(const line of lines){
+  if(line.kind!=='CASHBOX')continue;
+  const label=normalized(line.label),part=countedParts.find(([,re])=>re.test(label));
+  if(!part)continue;
+  const ok=!line.uncertain&&!line.requiresReview&&line.quantityText===null&&Number.isSafeInteger(line.amountCents)&&line.amountCents>=0;
+  found.set(part[0],found.has(part[0])||!ok?null:line.amountCents);
+ }
+ if(found.size!==3||[...found.values()].some(v=>v===null))return null;
+ const total=[...found.values()].reduce((a,b)=>a+b,0);
+ return total>0&&Number.isSafeInteger(total)?total:null;
+}
 export const notebookSectionLimit=30;
 
 // The current report may show what was read under a confirmed scope while
@@ -83,6 +99,8 @@ export function observeHandwrittenSections({extraction,storedDate,cashDay,declar
    const amount=!line.uncertain&&!line.requiresReview&&line.quantityText===null&&Number.isSafeInteger(line.amountCents)?line.amountCents:null;
    values.set(key,values.has(key)?null:amount);
   }
+  const counted=countedSum(extraction.lines.slice(from,lastLine));
+  if(counted!==null)values.set('countedOperational',counted);
   return {
    openingLine:from,firstLine,lastLine,printedOperator:printedSectionName(heading),hasFullPrintedDate:Boolean(storedDate)&&!dateReview,...(dateReview?{dateReview:true}:{}),
    values:[...values].map(([field,amountCents])=>({field,amountCents}))

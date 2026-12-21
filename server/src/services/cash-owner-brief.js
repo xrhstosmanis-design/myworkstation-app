@@ -49,7 +49,9 @@ function notebookChecks(sections,rows,structured=new Map()){
       if(section.sessionId)return r.sessionId===section.sessionId;
       if(!section.hasFullPrintedDate&&!section.dateReview)return false;
       const exact=k=>values[k]>0&&values[k]===f[k];
-      return exact('actualOperational')&&['openingOperational','expenses','cardSales'].some(exact)||
+      // «Άφησα» misread or miswritten: the counted parts still prove the closing.
+      const closing=exact('actualOperational')||values.countedOperational>0&&values.countedOperational===f.actualOperational;
+      return closing&&['openingOperational','expenses','cardSales'].some(exact)||
         exact('openingOperational')&&['expenses','cardSales'].some(exact);
     });
     if(candidates.length!==1){unassigned.push(section);continue;}
@@ -67,6 +69,11 @@ function notebookChecks(sections,rows,structured=new Map()){
     for(const [key,label] of Object.entries(fields)){
       if(!(key in values)&&key==='eftposTotal')continue;
       const paper=values[key],pos=row.f[key];
+      const counted=key==='actualOperational'&&integer(values.countedOperational)&&values.countedOperational===pos;
+      if(counted&&paper!==pos){
+        parts.push(`Κλείσιμο · φύλαξη + κέρματα + συρτάρι = ${money(pos)}, όσο και το σύστημα· το «Άφησα» διαβάστηκε ${integer(paper)?money(paper):'αβέβαιο'} (λάθος ανάγνωσης ή γραφής)`);
+        continue;
+      }
       if(!integer(paper)||!integer(pos))unknown.push(label);
       else if(paper!==pos)result.mismatches.push({field:key,label,paperCents:paper,systemCents:pos});
       if(integer(paper)&&integer(pos)&&paper!==pos)parts.push(label+' · η αυτόματη ανάγνωση έδειξε '+money(paper)+', το σύστημα '+money(pos)+' ('+signed(paper-pos)+'). Έλεγξε τη φωτογραφία');
