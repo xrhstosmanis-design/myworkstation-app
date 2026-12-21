@@ -14,6 +14,25 @@
 
 - Checkpoint: `CHECKPOINTS/CHANGES/2026-12-21-shelf-labels-invalid-barcode.md`.
 
+## 2026-12-21 — Claude myDATA λήψη: γύροι μόνο με πρόοδο (LAB FAIL → διόρθωση)
+
+- Checkpoint: `CHECKPOINTS/CHANGES/2026-12-21-claude-mydata-sync-rounds.md`.
+
+## 21/12/2026 — ΚΑΠΝΟΠΟΛΙΣ γραμμές (#4847) και ορφανές γραμμές προχείρου (#4858) · USER PASS (ΤΔΑ0 1578259)
+
+ΤΔΑ0 1578259 (Λυκόβρυση): 62 γραμμές, 2.820,82 € όσο και το myDATA, 0 ορφανές, με επιβεβαίωση του χρήστη. Για τη #4858 αντικαθιστά την AWAITING LAB εγγραφή της ίδιας ημέρας. Για τη #4847, τα υπόλοιπα πρόχειρα της ΚΑΠΝΟΠΟΛΙΣ μένουν χωρίς επιβεβαίωση. Γ 087887 καθάρισε αλλά μένει κενό για χειροκίνητο έλεγχο. Manual και απλό PDF: `docs/manual/invoices/`. Checkpoint: [`CHANGES/2026-12-21-purchase-draft-orphan-document-lines.md`](CHANGES/2026-12-21-purchase-draft-orphan-document-lines.md).
+
+## 2026-12-21 — Γραμμές από τη σελίδα impact όταν λείπει το PDF (ΜΑΝΤΖΙΛΑΣ/SoftOne) · AWAITING LAB
+- Branch `feat/mydata-impact-viewer-lines-20261221`. Checkpoint: `CHECKPOINTS/CHANGES/2026-12-21-mydata-impact-viewer-lines.md`.
+
+## 21/12/2026 — Διόρθωση τρόπου πληρωμής: τραπεζική/κάρτα → μετρητά βάρδιας (Ριζαρείου, COSMOS 113766) · AWAITING CI
+
+Πληρωμή 230 € που δόθηκε μετρητά καταχωρίστηκε ως τραπεζική μεταφορά: δεν φαινόταν στη βάρδια και δεν μπορούσε ούτε να ακυρωθεί ούτε να ξαναπεραστεί. Νέα διόρθωση της ίδιας κίνησης σε «μετρητά από ενεργή βάρδια», μόνο για ιδιοκτήτη, διαχειριστή ή υπεύθυνο, με καταγραφή. Διατίθεται μέσω API και Claude. [Checkpoint](CHANGES/2026-12-21-payment-method-correction.md)
+
+
+## 2026-12-21 — Σύνδεση με Claude: PASS.md + απλό PDF (LAB PASS της ημέρας)
+
+- Checkpoint: `CHECKPOINTS/CHANGES/2026-12-21-claude-connector-manual.md`.
 
 ## 21/12/2026 — POS: «πιθανό διπλό» για τιμολόγιο ήδη στο myDATA (λατινικό B στη σειρά) · AWAITING CI
 
