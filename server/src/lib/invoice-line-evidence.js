@@ -4,7 +4,7 @@ const cents=v=>Math.round(Number(v)*100);
 const normalized=v=>String(v||"").normalize("NFD").replace(/\p{M}/gu,"").toUpperCase().replace(/[^A-ZΑ-Ω0-9]/g,"");
 const rowKey=l=>[normalized(l.description),Number(l.quantity),cents(l.netAmount),cents(l.grossAmount)].join(":");
 const total=rows=>rows.reduce((sum,l)=>sum+Number(l.grossAmount||0),0);
-const failure=(message,duplicate)=>Object.assign(new Error(message),{status:409,code:"INVOICE_LINE_IDENTITY_REVIEW",...(duplicate?{duplicate}:{})});
+const failure=(message,duplicate)=>Object.assign(new Error(message),{status:409,code:"INVOICE_LINE_IDENTITY_REVIEW",...(duplicate?{duplicateOf:duplicate}:{})});
 // 21/12/2026 (αίτημα ιδιοκτήτη): το μήνυμα λέει ΠΟΙΟ παραστατικό myDATA θεωρείται διπλό.
 export const duplicateLabel=row=>{const number=[row.series,row.documentNumber].filter(v=>v!=null&&String(v).trim()).join(" ").trim()||"χωρίς αριθμό",
  date=row.issueDate?new Date(row.issueDate).toISOString().slice(0,10).split("-").reverse().join("/"):null;

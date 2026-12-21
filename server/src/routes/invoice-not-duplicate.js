@@ -29,7 +29,7 @@ export function createInvoiceNotDuplicateHandlers({db=prisma}={}){
     try{
       await db.$transaction(async tx=>{
         try{await assertInvoiceStockAvailable(tx,{companyId:req.user.companyId,storeId,sourceDocumentId:order.sourceDocumentId,orderId:order.id,allowReopenedOrder:true});}
-        catch(error){if(error?.duplicate)found={code:error.code,message:error.message,...error.duplicate};else if(error?.status===409)blocked={code:error.code||null,message:error.message};else throw error;}
+        catch(error){if(error?.duplicateOf)found={code:error.code,message:error.message,...error.duplicateOf};else if(error?.status===409)blocked={code:error.code||null,message:error.message};else throw error;}
         throw ROLLBACK;// μόνο ανάγνωση
       },{timeout:15000});
     }catch(error){if(error!==ROLLBACK)throw error;}
