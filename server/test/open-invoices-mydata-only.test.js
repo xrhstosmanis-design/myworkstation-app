@@ -10,6 +10,7 @@ test("open invoices list and payment check share the myDATA-only eligibility",as
   const fragment=source.slice(source.indexOf("const openInvoiceEligible="),source.indexOf("// The operator sees only the still allocatable balance"));
   for(const guard of ['COALESCE(d."settlementMode",\'\')=\'CREDIT\'','d."settlementMode" IS NULL AND d."status"=\'APPROVED\'','o."status"=\'INVOICED\'','"MyDataInboundDocument" m','src."paymentTransactionId" IS NULL',
     'other."status"=\'APPROVED\'','paid."reversedAt" IS NULL'])assert.ok(fragment.includes(guard),guard);
-  assert.equal((source.match(/\$\{openInvoiceEligible\(\)\}/g)||[]).length,2,"list and payment validation");
+  assert.equal((source.match(/\$\{openInvoiceEligible\(\)\}/g)||[]).length,1,"open invoices list");
+  assert.ok(source.includes('AND d."id"=ANY(${unmatchedIds}::text[]) AND ${unsettledMyDataInvoice()}'),"payment check accepts the same myDATA-only invoices");
   assert.ok(source.includes('round(d."totalGross",2)>payment."amount"+credit."amount"'),"cent balance, no 0,0032 € leftovers");
 });

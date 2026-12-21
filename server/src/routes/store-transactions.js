@@ -630,8 +630,9 @@ function turnoverCreditInvoiceEligible(){
 // be paid. It is open when it is the APPROVED posted document of an INVOICED order
 // whose myDATA source draft has no payment, there is no other approved document
 // with the same number, and no active payment carries its number.
-const openInvoiceEligible=()=>Prisma.sql`(
-  COALESCE(d."settlementMode",'')='CREDIT' OR (
+const openInvoiceEligible=()=>Prisma.sql`(COALESCE(d."settlementMode",'')='CREDIT' OR ${unsettledMyDataInvoice()})`;
+const unsettledMyDataInvoice=()=>Prisma.sql`(
+  (
     d."settlementMode" IS NULL AND d."status"='APPROVED' AND d."documentType"='INVOICE' AND d."paymentTransactionId" IS NULL
     AND EXISTS(
       SELECT 1 FROM "PurchaseOrderPosting" p
@@ -850,12 +851,20 @@ router.post("/stores/:storeId/supplier-settlements",route(async(req,res)=>{
       :null;
     const documentIds=body.allocations.map(row=>row.purchaseDocumentId);
     const documents=await tx.$queryRaw`
+      SELECT "id","documentNumber",round("totalGross",2) AS "totalGross" FROM "PurchaseDocument"
+      WHERE "companyId"=${req.user.companyId} AND "storeId"=${store.id} AND "supplierId"=${body.supplierId}
+        AND "id"=ANY(${documentIds}::text[]) AND "status" IN ('DRAFT','APPROVED')
+        AND COALESCE("settlementMode",'')='CREDIT'
+      FOR UPDATE
+    `;
+    const unmatchedIds=documentIds.filter(id=>!documents.some(row=>row.id===id));
+    // Unpaid invoices that arrived only through myDATA (see unsettledMyDataInvoice).
+    if(unmatchedIds.length)documents.push(...await tx.$queryRaw`
       SELECT d."id",d."documentNumber",round(d."totalGross",2) AS "totalGross" FROM "PurchaseDocument" d
       WHERE d."companyId"=${req.user.companyId} AND d."storeId"=${store.id} AND d."supplierId"=${body.supplierId}
-        AND d."id"=ANY(${documentIds}::text[]) AND d."status" IN ('DRAFT','APPROVED')
-        AND ${openInvoiceEligible()}
+        AND d."id"=ANY(${unmatchedIds}::text[]) AND ${unsettledMyDataInvoice()}
       FOR UPDATE OF d
-    `;
+    `);
     if(documents.length!==documentIds.length){const error=new Error("Επιλέχθηκε τιμολόγιο που δεν είναι πλέον ανοιχτή οφειλή του προμηθευτή.");error.status=409;throw error}
     const invoiceProofError=supplierProofMismatch(proof,{amount:total,method:body.paymentMethod,documentNumbers:documents.map(document=>document.documentNumber).filter(Boolean)});
     if(invoiceProofError){const error=new Error(invoiceProofError);error.status=400;throw error}
