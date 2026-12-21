@@ -95,6 +95,7 @@ import {createInvoiceNotDuplicateHandlers} from "./routes/invoice-not-duplicate.
 import {createPurchaseArchiveHandlers} from "./routes/purchase-archive.js";
 import {createPurchaseValueCreditHandler} from "./routes/purchase-value-credit.js";
 import {createPurchaseDraftPrintedTotalHandler} from "./routes/purchase-draft-printed-total.js";
+import {createPurchaseOriginalsHandler} from "./routes/purchase-order-originals.js";
 import purchaseOrderRoutes,{ensurePurchaseOrderSchema,purchaseOrderInspectionAdmission,createPurchaseOrderInspectionHandler} from "./routes/purchase-orders.js";
 import purchaseOrderOcrResolutionRoutes from "./routes/purchase-order-ocr-resolution.js";
 import purchaseOrderTotalReconciliationGuardRoutes from "./routes/purchase-order-total-reconciliation-guard.js";
@@ -350,6 +351,7 @@ app.post("/api/purchase-orders/:orderId/not-duplicate",auth,posPurchaseOrderAcce
 const purchaseArchive=createPurchaseArchiveHandlers();
 app.post("/api/purchase-orders/archive-batch",auth,posPurchaseOrderAccess,requireCompanyModule("INVENTORY"),purchaseArchive.archiveBatch);
 app.post("/api/purchase-orders/unarchive-batch",auth,posPurchaseOrderAccess,requireCompanyModule("INVENTORY"),purchaseArchive.unarchiveBatch);
+app.get("/api/purchase-orders/:orderId/originals",auth,posPurchaseOrderAccess,requireCompanyModule("INVENTORY"),createPurchaseOriginalsHandler());
 app.get("/api/purchase-orders/:orderId/printed-total",auth,posPurchaseOrderAccess,requireCompanyModule("INVENTORY"),createPurchaseDraftPrintedTotalHandler({preview:true}));
 app.post("/api/purchase-orders/:orderId/printed-total",auth,posPurchaseOrderAccess,requireCompanyModule("INVENTORY"),createPurchaseDraftPrintedTotalHandler());
 app.post("/api/purchase-orders/value-only-credit",auth,posPurchaseOrderAccess,requireCompanyModule("INVENTORY"),createPurchaseValueCreditHandler());

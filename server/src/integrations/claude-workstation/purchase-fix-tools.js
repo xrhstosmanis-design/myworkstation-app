@@ -336,18 +336,25 @@ export const purchaseFixTools = [
     }},
 
   {name: 'mws_invoice_originals', title: 'Πρωτότυπα τιμολογίου (φωτογραφίες/PDF)', readOnly: true,
-    description: 'Επιστρέφει τις φωτογραφίες ή το PDF του πρωτότυπου τιμολογίου ενός ΠΡΟΧΕΙΡΟΥ αγοράς από POS, για να διαβάσεις τις τυπωμένες γραμμές. Για οριστικό, άνοιξέ το πρώτα με mws_prepare_purchase_invoice_correction και openForReview=true.',
+    description: 'Επιστρέφει τις φωτογραφίες ή/και το PDF myDATA του πρωτότυπου τιμολογίου αγοράς σε οποιαδήποτε κατάσταση (πρόχειρο, οριστικό, τιμολογημένο), για να διαβάσεις τις τυπωμένες γραμμές. Για οριστικό, άνοιξέ το πρώτα με mws_prepare_purchase_invoice_correction και openForReview=true.',
     inputSchema: {type: 'object', additionalProperties: false, required: ['storeId', 'orderId'], properties: {storeId: {type: 'string'}, orderId: {type: 'string'}}},
     async run(grant, args, ctx) {
       only(args, ['storeId', 'orderId']);
       const storeId = id(args.storeId), orderId = id(args.orderId);
-      const r = await call(grant, ctx, storeId, {method: 'GET', path: `/api/commerce/purchase-orders/${encodeURIComponent(orderId)}/invoice-assistant/source`, maxBytes: 30 << 20});
+      let r = await call(grant, ctx, storeId, {method: 'GET', path: `/api/commerce/purchase-orders/${encodeURIComponent(orderId)}/invoice-assistant/source`, maxBytes: 30 << 20});
+      // §8/§10: εκτός πρόχειρου POS (οριστικό/τιμολογημένο) ή χωρίς φωτογραφίες → φωτογραφίες AI Reader + PDF myDATA σε κάθε κατάσταση.
+      if (!r.ok && [404, 409].includes(r.status) && grant.kind !== 'STAFF') {
+        const o = await call(grant, ctx, storeId, {method: 'GET', path: `/api/purchase-orders/${encodeURIComponent(orderId)}/originals`, query: {storeId}, maxBytes: 30 << 20});
+        if (o.ok && (o.data?.pages || []).length) r = {ok: true, status: 200, data: {document: {documentNumber: o.data.invoiceNumber, totalGross: o.data.printedTotal}, pages: o.data.pages, status: o.data.status}};
+        else if (o.ok) return {ok: false, orderId, status: o.data?.status, reason: 'Δεν βρέθηκαν φωτογραφίες ή PDF myDATA για αυτό το τιμολόγιο.'};
+      }
       if (!r.ok) return {...native(r), hint: r.status === 404 ? 'Τα πρωτότυπα είναι διαθέσιμα μόνο σε πρόχειρο από POS. Άνοιξε το τιμολόγιο για διόρθωση (openForReview).' : undefined};
       const pages = (r.data?.pages || []).slice(0, 8);
       const content = [];
       for (const page of pages) {const c = await pageContent(page); if (c) content.push(c);}
       return {ok: true, orderId, documentNumber: r.data?.document?.documentNumber ?? null, printedTotal: n2(r.data?.document?.totalGross),
-        pages: pages.map(p => ({index: p.index, filename: p.filename, mimeType: p.mimeType})), shown: content.length, ...(content.length ? {_content: content} : {})};
+        ...(r.data?.status ? {orderStatus: r.data.status} : {}),
+        pages: pages.map(p => ({index: p.index, filename: p.filename, mimeType: p.mimeType, ...(p.kind ? {kind: p.kind === 'MYDATA_PDF' ? 'PDF myDATA' : 'Φωτογραφία'} : {})})), shown: content.length, ...(content.length ? {_content: content} : {})};
     }},
 
   {name: 'mws_prepare_invoice_assistant', title: 'Προετοιμασία βοηθού τιμολογίων', readOnly: true,
