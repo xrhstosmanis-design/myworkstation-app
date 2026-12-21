@@ -396,7 +396,16 @@ async function performSync(req,branch=null){
   const lykovrysiProduction=source==="AADE_MYDATA_PRODUCTION"
     && req.user.companyId==="cmx7kprho0010szft3ug10fg1"
     && store.id==="cmx7kprhr0012szftv1dgiblv";
-  const pending=await prisma.$queryRaw`SELECT m."inboxId" FROM "MyDataInboundDocument" m JOIN "DocumentInbox" i ON i."id"=m."inboxId" AND i."companyId"=m."companyId" AND i."storeId"=m."storeId" WHERE m."companyId"=${req.user.companyId} AND m."storeId"=${store.id} AND m."rawPayload"->>'originalPending'='true' AND i."attachmentId" IS NULL AND i."status"='RECEIVED' AND (
+  const pending=await prisma.$queryRaw`SELECT m."inboxId" FROM "MyDataInboundDocument" m JOIN "DocumentInbox" i ON i."id"=m."inboxId" AND i."companyId"=m."companyId" AND i."storeId"=m."storeId" WHERE m."companyId"=${req.user.companyId} AND m."storeId"=${store.id} AND m."rawPayload"->>'originalPending'='true' AND i."attachmentId" IS NULL
+    -- 21/12/2026: XML drafts (inbox IN_REVIEW) also get the one bounded Impact/SoftOne
+    -- recheck below; acquireOriginal already attaches to the same stored XML draft.
+    AND (i."status"='RECEIVED' OR (${productionOriginals} AND i."status"='IN_REVIEW'
+      AND m."rawPayload"->>'mydataDraftOrderId' IS NOT NULL
+      AND COALESCE((m."rawPayload"->>'originalAttempts')::int,0)=3
+      AND m."rawPayload"->>'originalFailureStage' IN ('transport','other','http','content_type')
+      AND m."issueDate">=DATE '2026-11-01'
+      AND m."rawPayload"->>'xml' ~* '<(?:[[:alnum:]_]+:)?downloadingInvoiceUrl[^>]*>[[:space:]]*https://einvoice[.](?:impact|s1ecos)[.]gr/p/'))
+    AND (
       COALESCE((m."rawPayload"->>'originalAttempts')::int,0)<3
       OR (${productionOriginals} AND m."rawPayload"->>'source'=${source}
         AND (COALESCE((m."rawPayload"->>'originalAttempts')::int,0)=3
