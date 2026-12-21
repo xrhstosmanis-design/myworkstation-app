@@ -9,3 +9,4 @@
 - `AiReaderPanel.jsx`: ίδια υποχρεωτική λέξη για γραμμές με ένδειξη συσκευασίας.
 
 Δοκιμές: `invoice-pack-margin-guard.test.js` (νέο), `negative-margin-invoice-ui`, `negative-margin-ai-ui`, `mydata-printed-economics-ui` (ενημέρωση context του VM).
+- Ανανέωση source hash του `purchase-orders.js` στο company compatibility packet.
