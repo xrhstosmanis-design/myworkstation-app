@@ -38,6 +38,10 @@ function rowAt(tokens, index) {
   return { end: cursor, quantity, price, value, percents, discount, final, rate };
 }
 
+const HANDWRITTEN_STAMP = [/^ΧΕΙΡΟΓΡΑΦΟ$/, /^Ημ\/νία:$/, /^\d{2}\/\d{2}\/\d{4}$/, /^\d{2}:\d{2}$/,
+  /^Ημ\/νία$/, /^έκδοσης:$/, /^\d{2}\/\d{2}\/\d{4}$/, /^\d{2}:\d{2}:\d{2}$/];
+const isHandwrittenStamp = slice => slice.length === HANDWRITTEN_STAMP.length && HANDWRITTEN_STAMP.every((pattern, index) => pattern.test(slice[index]));
+
 function pageAreas(tokens, pageCount) {
   const areas = [];
   for (let page = 1; page <= pageCount; page++) {
@@ -46,8 +50,11 @@ function pageAreas(tokens, pageCount) {
     const start = markers[0] + 1;
     if (areas.length && start <= areas.at(-1).stop) return null;
     const stopToken = page === pageCount ? ITEMS_END : PAGE_START;
-    const stop = tokens.indexOf(stopToken, start);
+    let stop = tokens.indexOf(stopToken, start);
     if (stop < 0) return null;
+    // Handwritten invoices (series ΤΔΑ-ΕΧ) print a fixed stamp just before the
+    // end of the items: ΧΕΙΡΟΓΡΑΦΟ, its date/time and the issue date/time.
+    if (page === pageCount && stop - 8 >= start && isHandwrittenStamp(tokens.slice(stop - 8, stop))) stop -= 8;
     areas.push({ start, stop });
   }
   return areas;
