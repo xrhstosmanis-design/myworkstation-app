@@ -16,30 +16,43 @@ export function classifyProviderFailure(httpStatus,raw){
   return null;
 }
 
+
+export async function sendPlatformAlertMail({to,subject,text},env=process.env){
+  const [{default:nodemailer},{getMailConfig}]=await Promise.all([import('nodemailer'),import('./mail.js')]);
+  const config=getMailConfig(env);
+  if(!config.host||!config.user||!config.password||!config.from)throw new Error('SMTP_NOT_CONFIGURED');
+  const transport=nodemailer.createTransport({host:config.host,port:config.port,secure:config.secure,auth:{user:config.user,pass:config.password},connectionTimeout:10000,greetingTimeout:10000,socketTimeout:15000});
+  try{return await transport.sendMail({from:`MyWorkStation <${config.from}>`,to,subject,text})}finally{transport.close()}
+}
+
+export async function platformAlertRecipients(db,env=process.env){
+  const configured=String(env.PLATFORM_AI_ALERT_EMAILS||'').split(',').map(v=>v.trim()).filter(v=>/^[^\s@]+@[^\s@]+$/.test(v));
+  if(configured.length)return configured;
+  if(!db)return [];
+  const rows=await db.$queryRaw`SELECT DISTINCT "email" FROM "User" WHERE "role"='SUPER_ADMIN' AND "email" IS NOT NULL`;
+  return rows.map(row=>row.email).filter(Boolean);
+}
+
+// Durable once-only marker shared by the credit warnings and provider alerts.
+export async function recordPlatformAiEvent(db,id,detail={}){
+  await db.$executeRawUnsafe(`CREATE TABLE IF NOT EXISTS "PlatformAiCreditEvent" ("id" TEXT PRIMARY KEY,"detail" JSONB NOT NULL DEFAULT '{}'::jsonb,"createdAt" TIMESTAMPTZ NOT NULL DEFAULT NOW())`);
+  const rows=await db.$queryRaw`INSERT INTO "PlatformAiCreditEvent" ("id","detail") VALUES (${id},${JSON.stringify(detail)}::jsonb) ON CONFLICT ("id") DO NOTHING RETURNING "id"`;
+  return rows.length===1;
+}
+
 export function createProviderAccountAlert({
   db=null,
   env=process.env,
   now=()=>Date.now(),
   log=(...args)=>console.error(...args),
-  send=async({to,subject,text})=>{
-    const [{default:nodemailer},{getMailConfig}]=await Promise.all([import('nodemailer'),import('./mail.js')]);
-    const config=getMailConfig(env);
-    if(!config.host||!config.user||!config.password||!config.from)throw new Error('SMTP_NOT_CONFIGURED');
-    const transport=nodemailer.createTransport({host:config.host,port:config.port,secure:config.secure,auth:{user:config.user,pass:config.password},connectionTimeout:10000,greetingTimeout:10000,socketTimeout:15000});
-    try{return await transport.sendMail({from:`MyWorkStation <${config.from}>`,to,subject,text})}finally{transport.close()}
-  }
+  send=({to,subject,text})=>sendPlatformAlertMail({to,subject,text},env)
 }={}){
   const last=new Map();
-  async function recipients(){
-    const configured=String(env.PLATFORM_AI_ALERT_EMAILS||'').split(',').map(v=>v.trim()).filter(v=>/^[^\s@]+@[^\s@]+$/.test(v));
-    if(configured.length)return configured;
-    if(!db)return [];
-    const rows=await db.$queryRaw`SELECT DISTINCT "email" FROM "User" WHERE "role"='SUPER_ADMIN' AND "email" IS NOT NULL`;
-    return rows.map(row=>row.email).filter(Boolean);
-  }
+  const recipients=()=>platformAlertRecipients(db,env);
   return async function noteProviderFailure({httpStatus,raw,feature}){
     const failure=classifyProviderFailure(httpStatus,raw);
     if(!failure)return null;
+    if(failure.kind==='QUOTA'&&db)await recordPlatformAiEvent(db,`QUOTA:${new Date(now()).toISOString().slice(0,13)}`,{code:failure.code}).catch(()=>false);
     log('AI_PROVIDER_ACCOUNT_UNAVAILABLE',JSON.stringify({kind:failure.kind,httpStatus:httpStatus??null,code:failure.code,feature:feature||null}));
     const at=now();
     if(last.has(failure.kind)&&at-last.get(failure.kind)<THROTTLE_MS)return {...failure,mailed:false};

@@ -2,6 +2,18 @@ import {Router} from "express";
 import {z} from "zod";
 import {createCreditMonitor} from "../services/ai-credit-monitor.js";
 import {aiCreditRepository} from "../services/ai-credit-repository.js";
+import {prisma} from "../prisma.js";
+
+// The estimate trails OpenAI's cost reports. When the provider itself refused a
+// request for lack of credit after the current baseline, show that instead.
+async function withProviderReport(status,db=prisma){
+  if(!status?.baselineAt)return status;
+  try{
+    const rows=await db.$queryRaw`SELECT "createdAt" FROM "PlatformAiCreditEvent" WHERE "id" LIKE 'QUOTA:%' AND "createdAt">${new Date(status.baselineAt)} ORDER BY "createdAt" DESC LIMIT 1`;
+    if(!rows.length)return status;
+    return {...status,state:"EXHAUSTED",code:"PROVIDER_REPORTED_NO_CREDIT",providerReportedAt:rows[0].createdAt};
+  }catch{return status}
+}
 
 const schema=z.object({warningUsd:z.number().finite().positive().max(100000),criticalUsd:z.number().finite().nonnegative(),version:z.number().int().nonnegative(),balanceUsd:z.number().finite().min(-100000).max(1000000).optional(),accountConfirmed:z.boolean().optional()}).strict();
 const messages={
@@ -20,7 +32,7 @@ export function createAiCreditRoutes(monitor=createCreditMonitor({repository:aiC
     res.set("Cache-Control","no-store");next();
   });
   router.get("/",async(_req,res)=>{
-    try{res.json(await monitor.status())}catch{res.status(503).json({error:"Δεν είναι διαθέσιμη η παρακολούθηση υπολοίπου AI.",code:"CREDIT_MONITOR_UNAVAILABLE"})}
+    try{res.json(await withProviderReport(await monitor.status()))}catch{res.status(503).json({error:"Δεν είναι διαθέσιμη η παρακολούθηση υπολοίπου AI.",code:"CREDIT_MONITOR_UNAVAILABLE"})}
   });
   router.put("/",async(req,res)=>{
     try{res.json(await monitor.save(schema.parse(req.body||{}),{id:req.user.id,email:req.user.email}))}
