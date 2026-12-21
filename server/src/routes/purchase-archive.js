@@ -19,8 +19,11 @@ export async function archiveOne(tx,req,{storeId,orderId,reason}){
     WHERE "id"=${orderId} AND "companyId"=${companyId} AND "storeId"=${storeId} FOR UPDATE`;
   if(!order)return {orderId,ok:false,reason:"NOT_FOUND"};
   if(order.status==="ARCHIVED")return {orderId,ok:true,idempotent:true};
-  if(order.status!=="NEW")return {orderId,ok:false,reason:"NOT_DRAFT",status:order.status};
-  if(order.awaitingInvoice||Number(order.reopenVersion)>0)return {orderId,ok:false,reason:order.awaitingInvoice?"AWAITING_INVOICE":"REOPENED"};
+  // Λίστα ιδιοκτήτη 2 §3: και ΟΡΙΣΤΙΚΟ που περιμένει τιμολόγηση (δεν έχει περάσει απόθεμα).
+  const finalNoStock=order.status==="FINAL"&&order.awaitingInvoice===true;
+  if(order.status!=="NEW"&&!finalNoStock)return {orderId,ok:false,reason:order.status==="FINAL"?"FINAL_WITH_STOCK":"NOT_DRAFT",status:order.status};
+  if(order.status==="NEW"&&order.awaitingInvoice)return {orderId,ok:false,reason:"AWAITING_INVOICE"};
+  if(Number(order.reopenVersion)>0)return {orderId,ok:false,reason:"REOPENED"};
   const posted=await tx.$queryRaw`SELECT 1 FROM "PurchaseOrderPosting" WHERE "orderId"=${orderId} LIMIT 1`;
   if(posted.length)return {orderId,ok:false,reason:"POSTED"};
   let document=null,inbox=null;
@@ -41,7 +44,7 @@ export async function archiveOne(tx,req,{storeId,orderId,reason}){
   await tx.$executeRaw`UPDATE "PurchaseOrder" SET "status"='ARCHIVED',"updatedAt"=NOW(),"updatedByName"=${req.user.fullName||"Χρήστης"} WHERE "id"=${orderId}`;
   if(document)await tx.$executeRaw`UPDATE "PurchaseDocument" SET "status"='ARCHIVED',"updatedAt"=NOW() WHERE "id"=${document.id}`;
   if(inbox)await tx.$executeRaw`UPDATE "DocumentInbox" SET "status"='ARCHIVED',"updatedAt"=NOW() WHERE "id"=${inbox.id}`;
-  await audit(tx,req,storeId,"PURCHASE_INVOICE_DRAFT_ARCHIVED",{orderId,documentId:document?.id||null,invoiceNumber:order.invoiceNumber||null,reason,
+  await audit(tx,req,storeId,"PURCHASE_INVOICE_DRAFT_ARCHIVED",{orderId,documentId:document?.id||null,invoiceNumber:order.invoiceNumber||null,reason,previousStatus:order.status,
     previousInbox:inbox?{id:inbox.id,status:inbox.status}:null,batch:true});
   return {orderId,ok:true};
 }
@@ -50,13 +53,15 @@ async function unarchiveOne(tx,req,{storeId,orderId,reason}){
   const companyId=req.user.companyId;
   const [order]=await tx.$queryRaw`SELECT "status","sourceDocumentId","invoiceNumber" FROM "PurchaseOrder" WHERE "id"=${orderId} AND "companyId"=${companyId} AND "storeId"=${storeId} FOR UPDATE`;
   if(!order)return {orderId,ok:false,reason:"NOT_FOUND"};
-  if(order.status==="NEW")return {orderId,ok:true,idempotent:true};
+  if(order.status==="NEW"||order.status==="FINAL")return {orderId,ok:true,idempotent:true};
   if(order.status!=="ARCHIVED")return {orderId,ok:false,reason:"NOT_ARCHIVED",status:order.status};
   const posted=await tx.$queryRaw`SELECT 1 FROM "PurchaseOrderPosting" WHERE "orderId"=${orderId} LIMIT 1`;
   if(posted.length)return {orderId,ok:false,reason:"POSTED"};
   const [last]=await tx.$queryRaw`SELECT "details" FROM "StoreOperatorAudit" WHERE "companyId"=${companyId} AND "storeId"=${storeId}
     AND "eventType"='PURCHASE_INVOICE_DRAFT_ARCHIVED' AND "details"->>'orderId'=${orderId} ORDER BY "createdAt" DESC LIMIT 1`;
-  await tx.$executeRaw`UPDATE "PurchaseOrder" SET "status"='NEW',"updatedAt"=NOW(),"updatedByName"=${req.user.fullName||"Χρήστης"} WHERE "id"=${orderId}`;
+  // Επιστρέφει στην κατάσταση πριν από την αρχειοθέτηση (πρόχειρο ή οριστικό που περιμένει τιμολόγηση).
+  const restoreTo=last?.details?.previousStatus==="FINAL"?"FINAL":"NEW";
+  await tx.$executeRaw`UPDATE "PurchaseOrder" SET "status"=${restoreTo},"updatedAt"=NOW(),"updatedByName"=${req.user.fullName||"Χρήστης"} WHERE "id"=${orderId}`;
   if(order.sourceDocumentId)await tx.$executeRaw`UPDATE "PurchaseDocument" SET "status"='DRAFT',"updatedAt"=NOW()
     WHERE "id"=${order.sourceDocumentId} AND "companyId"=${companyId} AND "storeId"=${storeId} AND "status"='ARCHIVED'`;
   const previous=last?.details?.previousInbox;
@@ -65,8 +70,8 @@ async function unarchiveOne(tx,req,{storeId,orderId,reason}){
   if(!inboxId&&order.sourceDocumentId){const [m]=await tx.$queryRaw`SELECT "inboxId" FROM "MyDataInboundDocument" WHERE "companyId"=${companyId} AND "storeId"=${storeId} AND "rawPayload"->>'mydataDraftDocumentId'=${order.sourceDocumentId} LIMIT 1`;inboxId=m?.inboxId||null;}
   if(inboxId)await tx.$executeRaw`UPDATE "DocumentInbox" SET "status"=${previous?.status&&previous.status!=="ARCHIVED"?previous.status:"IN_REVIEW"},"updatedAt"=NOW()
     WHERE "id"=${inboxId} AND "companyId"=${companyId} AND "storeId"=${storeId} AND "status"='ARCHIVED'`;
-  await audit(tx,req,storeId,"PURCHASE_INVOICE_DRAFT_UNARCHIVED",{orderId,documentId:order.sourceDocumentId||null,invoiceNumber:order.invoiceNumber||null,reason});
-  return {orderId,ok:true};
+  await audit(tx,req,storeId,"PURCHASE_INVOICE_DRAFT_UNARCHIVED",{orderId,documentId:order.sourceDocumentId||null,invoiceNumber:order.invoiceNumber||null,reason,restoredStatus:restoreTo});
+  return {orderId,ok:true,status:restoreTo};
 }
 
 const body=z.object({storeId:z.string().min(1).max(180),orderIds:z.array(z.string().min(1).max(180)).min(1).max(50),reason:z.string().trim().min(3).max(300)}).strict();

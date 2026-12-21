@@ -40,3 +40,27 @@ test('new supplier: existing VAT returns the existing one; VIES fallback; staff 
   assert.equal((await callClaudeTool(grant('STAFF'), 'mws_prepare_new_supplier', {storeId: 'st1', taxId: '094019245'}, b.ctx)).ok, false);
   assert.match((await callClaudeTool(grant(), 'mws_prepare_new_supplier', {storeId: 'st1', taxId: '12345'}, b.ctx)).reason, /9 ψηφία/);
 });
+
+test('λίστα 2 §6: new supplier is assigned to drafts without supplier; existing supplier is offered for assignment', async () => {
+  const calls = [], orders = {d1: {id: 'd1', status: 'NEW', supplierId: null, invoiceNumber: 'Σ-1'}, d2: {id: 'd2', status: 'NEW', supplierId: 'x', invoiceNumber: 'Σ-2'}};
+  let existing = null;
+  const native = async (g, r) => {calls.push(r);
+    if (r.path === '/api/commerce/vat-lookup') return r.query.localOnly === '1' ? {ok: true, status: 200, data: {existingSupplier: existing}}
+      : {ok: true, status: 200, data: {valid: true, name: 'ΣΙΓΜΑ ΑΤΤΙΚΗΣ', existingSupplier: null}};
+    const m = r.path.match(/^\/api\/purchase-orders\/([^/]+)\/detail$/);
+    if (m) return {ok: true, status: 200, data: {order: orders[m[1]], lines: []}};
+    if (r.method === 'POST' && r.path === '/api/commerce/suppliers') {existing = {id: 'sNew', name: r.body.name}; return {ok: true, status: 201, data: {id: 'sNew', name: r.body.name}};}
+    if (r.method === 'PATCH') return {ok: true, status: 200, data: {}};
+    return {ok: false, status: 404};};
+  const ctx = {native, confirmations: createConfirmations()};
+  const p = await callClaudeTool(grant(), 'mws_prepare_new_supplier', {storeId: 'st1', taxId: '094019245', assignToOrderIds: ['d1', 'd2']}, ctx);
+  assert.equal(p.assignTo.length, 1); assert.equal(p.notAssignable[0].orderId, 'd2');
+  const done = await callClaudeTool(grant(), 'mws_confirm', {confirmationId: p.confirmationId}, ctx);
+  assert.equal(done.supplierId, 'sNew'); assert.deepEqual(done.assigned, [{orderId: 'd1', ok: true}]);
+  assert.deepEqual(calls.find(c => c.method === 'PATCH'), {method: 'PATCH', path: '/api/purchase-orders/d1', body: {supplierId: 'sNew'}, storeId: 'st1'});
+  orders.d3 = {id: 'd3', status: 'NEW', supplierId: null};
+  const q = await callClaudeTool(grant(), 'mws_prepare_new_supplier', {storeId: 'st1', taxId: '094019245', assignToOrderIds: ['d3']}, ctx);
+  assert.equal(q.exists, true); assert.ok(q.confirmationId);
+  const d = await callClaudeTool(grant(), 'mws_confirm', {confirmationId: q.confirmationId}, ctx);
+  assert.equal(d.done, 'ASSIGN_SUPPLIER');
+});

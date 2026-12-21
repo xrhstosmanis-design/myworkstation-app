@@ -18,7 +18,7 @@ function stub() {
 
 test('archive: only drafts are offered, reason required, one batch call after approval, replay-safe', async () => {
   const {calls, ctx} = stub();
-  const p = await callClaudeTool(grant(), 'mws_prepare_archive_purchase_invoices', {storeId: 'st1', orderIds: ['o1', 'o2', 'o9'], reason: 'προμήθεια τράπεζας'}, ctx);
+  const p = await callClaudeTool(grant(), 'mws_prepare_archive_purchase_invoices', {storeId: 'st1', orderIds: ['o1', 'o2', 'o9'], reason: 'προμήθεια τράπεζας', reasonCategory: 'NOT_MERCHANDISE'}, ctx);
   assert.equal(p.ok, true); assert.equal(p.count, 1); assert.equal(p.notAllowed.length, 2); assert.equal(p.totalGross, 2.48);
   assert.equal(calls.filter(c => c.method === 'POST').length, 0);
   const done = await callClaudeTool(grant(), 'mws_confirm', {confirmationId: p.confirmationId}, ctx);
@@ -26,8 +26,8 @@ test('archive: only drafts are offered, reason required, one batch call after ap
   await callClaudeTool(grant(), 'mws_confirm', {confirmationId: p.confirmationId}, ctx);
   const posts = calls.filter(c => c.method === 'POST');
   assert.equal(posts.length, 1); assert.equal(posts[0].path, '/api/purchase-orders/archive-batch');
-  assert.deepEqual(posts[0].body, {storeId: 'st1', orderIds: ['o1'], reason: 'προμήθεια τράπεζας'});
-  await assert.rejects(callClaudeTool(grant(), 'mws_prepare_archive_purchase_invoices', {storeId: 'st1', orderIds: ['o1'], reason: 'x'}, ctx), {code: 'MWS_INVALID_ARGUMENTS'});
+  assert.deepEqual(posts[0].body, {storeId: 'st1', orderIds: ['o1'], reason: 'Δεν είναι εμπόρευμα: προμήθεια τράπεζας'});
+  await assert.rejects(callClaudeTool(grant(), 'mws_prepare_archive_purchase_invoices', {storeId: 'st1', orderIds: ['o1'], reason: 'x', reasonCategory: 'OLD'}, ctx), {code: 'MWS_INVALID_ARGUMENTS'});
   const staff = await callClaudeTool(grant('STAFF'), 'mws_prepare_archive_purchase_invoices', {storeId: 'st1', orderIds: ['o1'], reason: 'δοκιμή'}, ctx);
   assert.equal(staff.ok, false);
 });
@@ -73,13 +73,13 @@ test('value-only credit notes: only draft credit notes, one native call after ap
     if (r.path === '/api/purchase-orders/value-only-credit') return {ok: true, status: 200, data: {ok: true, done: 1, refused: 0, results: [{orderId: 'k1', ok: true, creditDocumentId: 'cd1'}]}};
     return {ok: false, status: 404};};
   const ctx = {native, confirmations: createConfirmations()};
-  const staff = await callClaudeTool(grant('STAFF'), 'mws_prepare_value_credit_notes', {storeId: 'st1', orderIds: ['k1'], reason: 'έκπτωση τζίρου'}, ctx);
+  const staff = await callClaudeTool(grant('STAFF'), 'mws_prepare_value_credit_notes', {storeId: 'st1', orderIds: ['k1'], reason: 'έκπτωση τζίρου', category: 'TURNOVER_DISCOUNT'}, ctx);
   assert.equal(staff.ok, false);
-  const p = await callClaudeTool(grant(), 'mws_prepare_value_credit_notes', {storeId: 'st1', orderIds: ['k1', 'i1'], reason: 'έκπτωση τζίρου'}, ctx);
+  const p = await callClaudeTool(grant(), 'mws_prepare_value_credit_notes', {storeId: 'st1', orderIds: ['k1', 'i1'], reason: 'έκπτωση τζίρου', category: 'TURNOVER_DISCOUNT'}, ctx);
   assert.equal(p.count, 1); assert.equal(p.totalGross, 12.4); assert.match(p.notAllowed[0].why, /Δεν είναι πιστωτικό/);
   assert.equal(calls.filter(c => c.method === 'POST').length, 0);
   const done = await callClaudeTool(grant(), 'mws_confirm', {confirmationId: p.confirmationId}, ctx);
   assert.equal(done.done, 1); assert.equal(done.results[0].creditDocumentId, 'cd1');
   const post = calls.find(c => c.method === 'POST');
-  assert.deepEqual(post.body, {storeId: 'st1', orderIds: ['k1'], reason: 'έκπτωση τζίρου'});
+  assert.deepEqual(post.body, {storeId: 'st1', orderIds: ['k1'], reason: 'έκπτωση τζίρου', category: 'TURNOVER_DISCOUNT'});
 });

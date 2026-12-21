@@ -23,7 +23,7 @@ test("value-only credit: lineless approved credit note, draft archived, no stock
   const db=fakeDb({orders:{k1:{status:"NEW",sourceDocumentId:"d1",awaitingInvoice:false,reopenVersion:0},i1:{status:"NEW",sourceDocumentId:"d2",awaitingInvoice:false,reopenVersion:0}},
     docs:{d1:credit,d2:{...credit,id:"d2",documentType:"INVOICE"}}});
   const r=res();
-  await createPurchaseValueCreditHandler({db})({user:owner,body:{storeId:"st1",orderIds:["k1","i1"],reason:"έκπτωση τζίρου"}},r,e=>{throw e});
+  await createPurchaseValueCreditHandler({db})({user:owner,body:{storeId:"st1",orderIds:["k1","i1"],reason:"έκπτωση τζίρου",category:"TURNOVER_DISCOUNT"}},r,e=>{throw e});
   assert.equal(r.body.done,1);assert.deepEqual(r.body.results.map(x=>x.reason||"ok"),["ok","NOT_CREDIT_NOTE"]);
   assert.equal(r.body.results[0].creditDocumentId,valueCreditId("c1","d1"));
   const insert=db.writes.find(w=>w.sql.includes('INSERT INTO "PurchaseDocument"'));
@@ -36,10 +36,10 @@ test("value-only credit: lineless approved credit note, draft archived, no stock
 test("value-only credit: idempotent replay, duplicate number refused, staff refused",async()=>{
   const orders={k1:{status:"NEW",sourceDocumentId:"d1",awaitingInvoice:false,reopenVersion:0}};
   const again=fakeDb({orders,docs:{d1:credit},done:[valueCreditId("c1","d1")]}),r1=res();
-  await createPurchaseValueCreditHandler({db:again})({user:owner,body:{storeId:"st1",orderIds:["k1"],reason:"έκπτωση"}},r1,e=>{throw e});
+  await createPurchaseValueCreditHandler({db:again})({user:owner,body:{storeId:"st1",orderIds:["k1"],reason:"έκπτωση",category:"TURNOVER_DISCOUNT"}},r1,e=>{throw e});
   assert.equal(r1.body.results[0].idempotent,true);assert.equal(again.writes.length,0);
   const twin=fakeDb({orders,docs:{d1:credit},twin:true}),r2=res();
-  await createPurchaseValueCreditHandler({db:twin})({user:owner,body:{storeId:"st1",orderIds:["k1"],reason:"έκπτωση"}},r2,e=>{throw e});
+  await createPurchaseValueCreditHandler({db:twin})({user:owner,body:{storeId:"st1",orderIds:["k1"],reason:"έκπτωση",category:"TURNOVER_DISCOUNT"}},r2,e=>{throw e});
   assert.equal(r2.body.results[0].reason,"ALREADY_POSTED");assert.equal(twin.writes.length,0);
   const s=res();await createPurchaseValueCreditHandler({db:twin})({user:{...owner,staffAccess:true},body:{}},s,e=>{throw e});assert.equal(s.statusCode,403);
 });

@@ -18,7 +18,7 @@ export const valueCreditId=(companyId,documentId)=>{
   return `${h.slice(0,8)}-${h.slice(8,12)}-4${h.slice(13,16)}-a${h.slice(17,20)}-${h.slice(20,32)}`;
 };
 
-export async function valueCreditOne(tx,req,{storeId,orderId,reason}){
+export async function valueCreditOne(tx,req,{storeId,orderId,reason,category=null}){
   const companyId=req.user.companyId;
   const [order]=await tx.$queryRaw`SELECT "status","sourceDocumentId","supplierId" FROM "PurchaseOrder"
     WHERE "id"=${orderId} AND "companyId"=${companyId} AND "storeId"=${storeId} FOR UPDATE`;
@@ -48,11 +48,13 @@ export async function valueCreditOne(tx,req,{storeId,orderId,reason}){
       ${net/100},${vat/100},${gross/100},'VALUE_CREDIT','APPROVED',${req.user.tokenType==="STORE_OPERATOR"?null:req.user.id},NOW())`;
   await tx.$executeRaw`INSERT INTO "StoreOperatorAudit" ("id","companyId","storeId","operatorId","actorId","eventType","details")
     VALUES (${crypto.randomUUID()},${companyId},${storeId},${req.user.operatorId||null},${req.user.id},'PURCHASE_VALUE_CREDIT_POSTED',
-      ${JSON.stringify({orderId,draftDocumentId:doc.id,creditDocumentId:creditId,documentNumber:doc.documentNumber,totalGross:gross/100,reason,stockChanged:false})}::jsonb)`;
+      ${JSON.stringify({orderId,draftDocumentId:doc.id,creditDocumentId:creditId,documentNumber:doc.documentNumber,totalGross:gross/100,category,reason,stockChanged:false})}::jsonb)`;
   return {orderId,ok:true,creditDocumentId:creditId,totalGross:gross/100};
 }
 
-const body=z.object({storeId:z.string().min(1).max(180),orderIds:z.array(z.string().min(1).max(180)).min(1).max(50),reason:z.string().trim().min(3).max(300)}).strict();
+export const CREDIT_CATEGORY_KEYS=["TURNOVER_DISCOUNT","RETURN_PROGRAM","PRICE_DIFFERENCE","PROMOTION","OTHER"];
+const body=z.object({storeId:z.string().min(1).max(180),orderIds:z.array(z.string().min(1).max(180)).min(1).max(50),reason:z.string().trim().min(3).max(300),
+  category:z.enum(CREDIT_CATEGORY_KEYS)}).strict();
 
 export function createPurchaseValueCreditHandler({db=prisma}={}){
   return async(req,res,next)=>{try{
@@ -64,7 +66,7 @@ export function createPurchaseValueCreditHandler({db=prisma}={}){
     const results=await db.$transaction(async tx=>{
       await lockInvoiceStore(tx,req.user.companyId,input.storeId);
       const out=[];
-      for(const orderId of input.orderIds)out.push(await valueCreditOne(tx,req,{storeId:input.storeId,orderId,reason:input.reason}));
+      for(const orderId of input.orderIds)out.push(await valueCreditOne(tx,req,{storeId:input.storeId,orderId,reason:input.reason,category:input.category}));
       return out;
     },{timeout:60000});
     res.json({ok:results.every(r=>r.ok),done:results.filter(r=>r.ok).length,refused:results.filter(r=>!r.ok).length,results});
