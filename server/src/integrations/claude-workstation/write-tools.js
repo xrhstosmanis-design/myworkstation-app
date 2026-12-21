@@ -1,6 +1,7 @@
 import {fail} from './errors.js';
 import {purchaseFixConfirm} from './purchase-fix-tools.js';
 import {productConfirm} from './product-tools.js';
+import {athensDay} from './cash-tools.js';
 
 const ID = /^[A-Za-z0-9_-]{1,180}$/;
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
@@ -52,6 +53,13 @@ const REVIEW_DECISIONS = {ACCEPTED: {native: 'REVIEWED_NO_CHANGE', label: 'Ελ�
   CHARGE_OPERATOR: {native: 'CONFIRMED_SHORTAGE', label: 'Επιβεβαιωμένο έλλειμμα — χρέωση χειριστή'}};
 
 const METHODS = {CASH_SHIFT: 'Μετρητά βάρδιας', CORPORATE_CARD: 'Εταιρική κάρτα', BANK_TRANSFER: 'Τραπεζική μεταφορά (καταγραφή)', EMPLOYEE_REIMBURSEMENT: 'Απόδοση σε εργαζόμενο'};
+
+// Πληρωμή με σημερινή ημερομηνία (ώρα Ελλάδας) → η πραγματική ώρα εκτέλεσης· παλαιότερη/μελλοντική
+// ημερομηνία → μεσημέρι εκείνης της μέρας. (21/12/2026: πληρωμή 06:18 φαινόταν 12:00.)
+export function paymentTime(paidAt, now = new Date()) {
+  const day = String(paidAt).slice(0, 10);
+  return day === athensDay(now) ? now.toISOString() : `${day}T12:00:00+02:00`;
+}
 
 export const writeTools = [
   {name: 'mws_find_supplier', title: 'Εύρεση προμηθευτή με ΑΦΜ', readOnly: true,
@@ -281,7 +289,7 @@ export const writeTools = [
         }
         if (item.action === 'SUPPLIER_PAYMENT') {
           const r = await storeCall(grant, ctx, item.storeId, {method: 'POST',
-            path: `/api/transactions/stores/${encodeURIComponent(item.storeId)}/supplier-settlements`, body: {...item.payload, idempotencyKey: item.idempotencyKey},
+            path: `/api/transactions/stores/${encodeURIComponent(item.storeId)}/supplier-settlements`, body: {...item.payload, paidAt: paymentTime(item.payload.paidAt), idempotencyKey: item.idempotencyKey},
             ...(item.terminalPos ? {terminalPos: item.terminalPos} : {})});
           return r.ok ? {ok: true, created: 'SUPPLIER_PAYMENT', result: r.data} : failure(r);
         }

@@ -218,3 +218,12 @@ test('find products: pagination, and supplier code lookup through the saved mapp
   const list = await callClaudeTool(grant(), 'mws_supplier_mappings', {storeId: 'st1', supplierId: 'sp1', q: 'veev'}, ctx);
   assert.equal(list.total, 1); assert.equal(list.items[0].supplierCode, '014');
 });
+
+// 21/12/2026: πληρωμή της ίδιας μέρας παίρνει την πραγματική ώρα (όχι 12:00).
+test('payment time: today → actual time, other day → noon Athens', async () => {
+  const {paymentTime} = await import('../src/integrations/claude-workstation/write-tools.js');
+  const now = new Date('2026-12-21T04:18:43.000Z');
+  assert.equal(paymentTime('2026-12-21T12:00:00+02:00', now), '2026-12-21T04:18:43.000Z');
+  assert.equal(paymentTime('2026-12-19T12:00:00+02:00', now), '2026-12-19T12:00:00+02:00');
+  assert.equal(paymentTime('2026-12-20T12:00:00+02:00', new Date('2026-12-20T22:30:00Z')), '2026-12-20T12:00:00+02:00'); // 00:30 21/12 Ελλάδας
+});
