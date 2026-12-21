@@ -93,7 +93,7 @@ export function projectAutomaticPaperEvidence({scope,sessions,papers,discovery,s
    const candidate=candidates.find(match=>match.selected&&match.fromLine===openingLine);
    const hasReadableTime=extraction.lines.slice(observation.firstLine-1,observation.lastLine)
      .some(line=>!line.uncertain&&printedTime(line.timeText));
-   notebookSections.push({...observation,sourceId:source.sourceId,filename:base.filename,sessionId:candidate?.sessionId??null,hasReadableTime});
+   notebookSections.push({...observation,sourceId:source.sourceId,filename:base.filename,sessionId:candidate?.sessionId??null,hasReadableTime,uploadedAt:base.uploadedAt});
   }
   // The extraction schema caps physical lines at60. Reaching that boundary
   // cannot prove no additional original lines were omitted by the provider.
@@ -174,7 +174,9 @@ export function projectAutomaticPaperEvidence({scope,sessions,papers,discovery,s
   }
   for(const group of used.values())if(group.length>1)for(const item of group){item.status='UNRESOLVED';item.reason='REPEATED_LINE_MATCH';}
  }
- const sections=notebookSections.map(({sourceId,...section})=>{
+ // Upload order, so a page uploaded again is compared by its latest reading.
+ notebookSections.sort((x,y)=>String(x.uploadedAt||'').localeCompare(String(y.uploadedAt||'')));
+ const sections=notebookSections.map(({sourceId,uploadedAt,...section})=>{
   const sectionItems=items.filter(item=>item.sourceId===sourceId&&Number.isInteger(item.line)&&item.line>=section.firstLine-1&&item.line<section.lastLine);
   const matchedSession=sectionItems.find(item=>item.status==='MATCHED')?.sessionId;
   const matched=Boolean(section.hasFullPrintedDate&&section.hasReadableTime&&matchedSession&&selected.has(matchedSession)&&sectionItems.every(

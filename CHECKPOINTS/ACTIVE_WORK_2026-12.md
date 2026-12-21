@@ -2,6 +2,7 @@
 
 Συνέχεια του [`ACTIVE_WORK_2026.md`](ACTIVE_WORK_2026.md), που έφτασε τα ~460 KB και παραμένει **ανέπαφο ιστορικό** (358 εγγραφές έως 18/12/2026). Εφαρμογή του κοινού κανόνα συνέχειας στο [`COMMON_WORK_RULE.md`](../docs/roadmap/COMMON_WORK_RULE.md): όταν το Markdown μεγαλώσει, συνεχίζουμε σε νέο αρχείο με σύνδεσμο προς το προηγούμενο.
 
+- 2026-12-21 · Χειρόγραφα: αντιστοίχιση με Βρήκα+έξοδα/POS, ίδιο χαρτί δύο φορές, LIVE PASS 20/12 · `CHECKPOINTS/CHANGES/2026-12-21-cash-paper-matching.md`
 - 2026-12-21 · Μοντέλα OpenAI gpt-5/gpt-5-mini (404 model_not_found) → gpt-5.6-sol · `CHECKPOINTS/CHANGES/2026-12-21-openai-retired-models.md`
 - Νέες εγγραφές μπαίνουν **στην κορυφή αυτού του αρχείου**, με την ίδια μορφή: `## ΗΗ/ΜΜ/ΕΕΕΕ — τίτλος · ΚΑΤΑΣΤΑΣΗ`, σύντομη περιγραφή και σύνδεσμο προς το checkpoint στο `CHANGES/`.
 - Για αναθέσεις, υπόλοιπα και τεκμήρια πριν από 18/12/2026 διάβασε το [προηγούμενο αρχείο](ACTIVE_WORK_2026.md). Το `docs/roadmap/OPEN_WORK_TRACKER.md` παραμένει authoritative για ownership και PASS.
@@ -43,6 +44,9 @@
 ## 21/12/2026 — Λίστα ιδιοκτήτη §7α: το «πιθανό διπλό POS/myDATA» λέει ποιο παραστατικό · AWAITING CI
 
 Το μήνυμα αναφέρει σειρά/αριθμό, ημερομηνία, ποσό και ΜΑΡΚ του παραστατικού myDATA που θεωρείται διπλό. Ο έλεγχος δεν αλλάζει. [Checkpoint](CHANGES/2026-12-21-invoice-duplicate-message-details.md)
+## 2026-12-21 — Πιστωτικά με γραμμές από το πρωτότυπο (Entersoft, vs.gr, Epsilon :8, impact χωρίς στήλη μονάδας) + πρωτότυπα impact/SoftOne · AWAITING LAB
+- Branch `fix/mydata-credit-original-lines-20261221`. Checkpoint: `CHECKPOINTS/CHANGES/2026-12-21-mydata-credit-original-lines.md`. Χωρίς AI. LAB: εκκρεμεί (ΔΡΑΚΟΥ 1070/2936/4182/4002/4087, ΜΑΝΤΖΙΛΑΣ).
+
 ## 2026-12-21 — Claude ανά χρήστη (δικαίωμα «claude.use» από τον ιδιοκτήτη) + οδηγίες σύνδεσης
 - Branch `feat/claude-owner-list2-20261221` (#4876). Checkpoint: `CHECKPOINTS/CHANGES/2026-12-21-claude-per-user-access.md`. LAB: εκκρεμεί.
 

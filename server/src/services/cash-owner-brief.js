@@ -43,9 +43,15 @@ function notebookChecks(sections,rows,structured=new Map()){
     const values=Object.fromEntries(section.values.map(v=>[v.field,v.amountCents]));
     // Exact agreement of a closing and another independent field can suggest
     // a comparison, never assign ownership or approve a reading.
-    const candidates=rows.filter(({r,f})=>section.sessionId?r.sessionId===section.sessionId:
-      (section.hasFullPrintedDate||section.dateReview)&&values.actualOperational>0&&values.actualOperational===f.actualOperational&&
-      ['openingOperational','expenses','cardSales'].some(k=>values[k]>0&&values[k]===f[k]));
+    // A misread or uncertain closing still leaves the opening (the previous
+    // handoff) plus expenses or POS as two independent exact fields.
+    const candidates=rows.filter(({r,f})=>{
+      if(section.sessionId)return r.sessionId===section.sessionId;
+      if(!section.hasFullPrintedDate&&!section.dateReview)return false;
+      const exact=k=>values[k]>0&&values[k]===f[k];
+      return exact('actualOperational')&&['openingOperational','expenses','cardSales'].some(exact)||
+        exact('openingOperational')&&['expenses','cardSales'].some(exact);
+    });
     if(candidates.length!==1){unassigned.push(section);continue;}
     const target=candidates[0];
     if(!matches.has(target))matches.set(target,[]);
@@ -53,8 +59,10 @@ function notebookChecks(sections,rows,structured=new Map()){
   }
   for(const row of rows){
     const found=matches.get(row);
-    if(found?.length!==1){output.push(row.name+' · Έλεγξε ποιο χειρόγραφο αντιστοιχεί στη βάρδια.');continue;}
-    const {values,section}=found[0],parts=[],unknown=[];
+    if(!found?.length){output.push(row.name+' · Έλεγξε ποιο χειρόγραφο αντιστοιχεί στη βάρδια.');continue;}
+    // The same page uploaded again: the latest reading (sections arrive in
+    // upload order) is compared; the earlier ones stay in the photo history.
+    const {values,section}=found[found.length-1],parts=[],unknown=[];
     const result={status:'MATCHED',mismatches:[],dateReview:Boolean(section.dateReview),printedOperator:section.printedOperator??null,oktoCents:integer(values.okto)?values.okto:null};structured.set(row,result);
     for(const [key,label] of Object.entries(fields)){
       if(!(key in values)&&key==='eftposTotal')continue;
@@ -68,6 +76,7 @@ function notebookChecks(sections,rows,structured=new Map()){
     if(integer(values.netlink))parts.push('Netlink στο χαρτί '+money(values.netlink));
     if(integer(values.okto))parts.push('OKTO στην αναλυτική '+money(values.okto)+(integer(row.f.oktoCents)?' · σύστημα '+money(row.f.oktoCents):''));
     if(section.dateReview)parts.push('Η ημερομηνία στο χαρτί διαβάστηκε διαφορετικά. Έλεγξε τη φωτογραφία');
+    if(found.length>1)parts.push(`Το ίδιο χαρτί διαβάστηκε ${found.length} φορές· συγκρίθηκε η τελευταία ανάγνωση`);
     output.push(row.name+(section.matched?'':' (ενδεικτική σύγκριση)')+' · '+parts.join('. '));
   }
   if(unassigned.length)output.push('Χωρίς βέβαιη αντιστοίχιση · '+unassigned.length+' ενότητες.');

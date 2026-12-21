@@ -29,7 +29,7 @@ export default function AiWalletCommercialWaiver({companyId,entries=[],more=fals
    {more&&<p>Υπάρχουν και νεότερες εκκρεμείς κινήσεις πέρα από αυτό το όριο. Δεν επιλέγονται ούτε απαλλάσσονται αυτόματα.</p>}
    <ul>{eligible.map(e=><li key={e.id}><label><input type="checkbox" checked={selected.includes(e.id)} disabled={disabled} onChange={()=>choose(e.id)}/>{new Date(e.createdAt).toLocaleString('el-GR',{timeZone:'Europe/Athens',hour12:false})} · {e.storeName||e.storeId} · {walletMoney(e.reservedMicros)} · {e.id}</label></li>)}</ul>
    {stores.size>1&&<p role="alert">Επίλεξε κινήσεις μόνο ενός καταστήματος.</p>}
-   <label>Αιτιολογία απαλλαγής <input value={reason} minLength={5} maxLength={300} disabled={disabled} onChange={e=>{invalidate();setReason(e.target.value)}}/></label>
+   <label>Αιτιολογία απαλλαγής <input type="text" name="waiverReason" autoComplete="off" spellCheck={true} value={reason} minLength={5} maxLength={300} disabled={disabled} onChange={e=>{invalidate();setReason(e.target.value)}}/></label>
    <button type="button" disabled={disabled||!selected.length||stores.size!==1||reason.trim().length<5} onClick={showPreview}>Προεπισκόπηση απαλλαγής</button>
   </>}
   {error&&<p role="alert">{error}</p>}

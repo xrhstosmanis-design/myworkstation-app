@@ -31,3 +31,24 @@ test('HTML is escaped and only generated for the daily owner template',()=>{
   assert.doesNotMatch(html,/<img>/);
   assert.equal(briefHtml('weekly'),null);
 });
+
+function withSections(sections){
+  const session={companyId:'c',storeId:'s',id:'a',terminalPos:'1',closedAt:'2026-01-03T03:49Z'};
+  const source={session,automaticSnapshot:{openingOperational:10000,actualOperational:10140,cashSales:6000,cardSales:1200,expenses:6000,eftposTotal:1200},automaticTransactions:[]};
+  const figures=shiftFigures(source,new Map(),v=>v??null);
+  const report={storeName:'A',rows:[{sessionId:'a',operatorName:'Νίκος',initialCents:140,cardCents:0,openedAt:'2026-01-02T20:00Z',closedAt:session.closedAt,status:'AWAITING_NEXT_SHIFT'}]};
+  return ownerBrief(report,{shifts:[{sessionId:'a',figures,comparisons:[]}],notebookSections:sections},{period:{fromDay:'2026-01-02'},disclosures:[]});
+}
+const section=values=>({sessionId:null,matched:false,hasFullPrintedDate:true,printedOperator:null,values:Object.entries(values).map(([field,amountCents])=>({field,amountCents}))});
+test('uncertain closing still compares by opening plus expenses',()=>{
+  const text=withSections([section({openingOperational:10000,actualOperational:null,expenses:6000,cardSales:1100})]);
+  assert.match(text,/Νίκος \(ενδεικτική σύγκριση\)/);
+  assert.doesNotMatch(text,/Έλεγξε ποιο χειρόγραφο|Χωρίς βέβαιη αντιστοίχιση/);
+  const opening=withSections([section({openingOperational:10000,actualOperational:null,expenses:null,cardSales:null})]);
+  assert.match(opening,/Έλεγξε ποιο χειρόγραφο/);
+});
+test('the same page uploaded twice is compared by its latest reading',()=>{
+  const text=withSections([section({openingOperational:10000,actualOperational:10140,cardSales:4200}),section({openingOperational:10000,actualOperational:10140,cardSales:1200})]);
+  assert.match(text,/διαβάστηκε 2 φορές/);
+  assert.doesNotMatch(text,/Έλεγξε ποιο χειρόγραφο|η αυτόματη ανάγνωση έδειξε 42,00/);
+});

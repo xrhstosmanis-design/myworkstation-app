@@ -12,6 +12,7 @@ import {ALFA19_PROFILE,printedEconomicsProfileForUrl,parseMyDataPrintedLineEcono
 import {parseImpactCreditLines} from './lib/mydata-impact-credit-lines.js';
 import {parseEpsilonAirtimeLines} from './lib/mydata-epsilon-airtime-lines.js';
 import {parseEntersoftLines} from './lib/mydata-entersoft-lines.js';
+import {parseEntersoftReturnLines,parseIlydaLines,parseEpsilonCreditLines} from './lib/mydata-aggregate-original-lines.js';
 import {myDataPrintedEconomicsRowsFingerprint} from './lib/mydata-printed-economics-review.js';
 import {verifiedMyDataDraftPrintedEconomics} from './lib/mydata-draft-source-lines.js';
 const invoiceVatRates=new Map([[1,24],[2,13],[3,6],[4,17],[5,9],[6,4],[7,0]]);
@@ -353,6 +354,44 @@ export async function readEntersoftOriginal(row,attachment){
   }catch{return null}
 }
 
+// Stored originals of aggregate-only XML (1.1 invoices, 5.1/5.2 credits) from
+// providers whose printed rows are read locally, without the AI assistant:
+// Entersoft returns layout (e-invoicing.gr), ILYDA (vs.gr) and Epsilon Digital
+// format 8 single-row credits. Same identity, checksum and totals guards as the
+// other provider readers; any doubt returns null and the draft stays manual.
+export async function readAggregateOriginal(row,attachment){
+  try{
+    const type=String(row.invoiceType);
+    if(!['1.1','5.1','5.2'].includes(type)||(row.currency&&row.currency!=='EUR'))return null;
+    const xml=row.rawPayload?.xml??row.xml;
+    const provider=new URL(originalDownloadUrl(xml,row.issuerVat));
+    const groups=entersoftAggregateGroups(invoiceDetailLines(xml),row);
+    if(!groups)return null;
+    const epsilon8=provider.hostname==='epsilondigital.epsilonnet.gr'&&/:8\/pdf$/.test(provider.pathname);
+    const parser=provider.hostname==='e-invoicing.gr'?parseEntersoftReturnLines
+      :provider.hostname==='vs.gr'?parseIlydaLines
+      :epsilon8&&type!=='1.1'?parseEpsilonCreditLines:null;
+    if(!parser)return null;
+    const prefix='data:application/pdf;base64,';
+    const data=attachment?.contentData;
+    if(typeof data!=='string'||data.length>4533400||!data.startsWith(prefix)||!/^[a-f0-9]{64}$/.test(attachment.checksum))return null;
+    const bytes=Buffer.from(data.slice(prefix.length),'base64');
+    if(bytes.length<100||bytes.length>3400000||bytes.subarray(0,5).toString()!=='%PDF-'||textHash(bytes)!==attachment.checksum)return null;
+    const {text,pageCount}=await readOriginalPdf(bytes);
+    if(epsilon8)verifyAirtimeOriginalIdentity(text,row);else verifyOriginalText(text,row);
+    const preview=parser(text,pageCount,{netAmount:row.totalNet,vatAmount:row.totalVat,grossAmount:row.totalGross});
+    if(!preview)return null;
+    // Every printed VAT group must equal its myDATA aggregate.
+    const cents=value=>Math.round(Number(value)*100);
+    for(const group of groups){
+      const lines=preview.lines.filter(line=>line.vatRate===group.rate);
+      if(lines.reduce((t,l)=>t+cents(l.netAmount),0)!==cents(group.net)||lines.reduce((t,l)=>t+cents(l.vatAmount),0)!==cents(group.vat))return null;
+    }
+    if(preview.lines.some(line=>!groups.some(group=>group.rate===line.vatRate)))return null;
+    return {...preview,groups,canPrefill:true};
+  }catch{return null}
+}
+
 // Epsilon format 8 prints the issuer VAT only inside the logo image. The
 // download already proved it by header OCR of the same checksummed bytes; MARK,
 // recipient VAT and document number must still be in the PDF text layer.
@@ -418,6 +457,33 @@ export function isEpsilonViewerRedirect(sourceUrl, location) {
     && !target.username && !target.password && !target.search && !target.hash
     && /^\/DocViewer\/[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}\/?$/i.test(target.pathname);
 }
+// The Impact viewer page of SoftOne issuers links exactly one TradeDoc.pdf on
+// the issuer's SoftOne cloud host. Only that exact link shape is accepted; the
+// downloaded bytes still pass the same MARK/ΑΦΜ/number identity check.
+const impactSoftOneLink=/https:\/\/[0-9]{6,15}\.oncloud\.gr\/s1services\/ecos\?cid=[a-f0-9]{32}(?:&amp;|&)sales=1(?:&amp;|&)tradeid=[A-Za-z0-9%=+\/_-]{4,200}(?:&amp;|&)filename=TradeDoc\.pdf/g;
+export function impactViewerOriginalUrl(html){
+  if(typeof html!=="string"||html.length>1500000)return null;
+  const links=[...new Set((html.match(impactSoftOneLink)||[]).map(link=>link.replace(/&amp;/g,"&")))];
+  if(links.length!==1)return null;
+  const url=new URL(links[0]);
+  return url.protocol==="https:"&&!url.port&&!url.username&&!url.password&&!url.hash?url.href:null;
+}
+async function impactViewerOriginalResponse(sourceUrl,fetcher,options){
+  const viewer=new URL(sourceUrl.href);
+  viewer.pathname=viewer.pathname.replace(/\/pdf$/,"");
+  const page=await fetcher(viewer.href,{...options,headers:{Accept:"text/html"}});
+  if(!page.ok||!/^text\/html\b/i.test(page.headers.get("content-type")||"")){await page.body?.cancel?.().catch(()=>{});return null}
+  const chunks=[];let size=0;
+  for await(const chunk of page.body){size+=chunk.length;if(size>1500000){await page.body.cancel?.().catch(()=>{});return null}chunks.push(Buffer.from(chunk))}
+  const link=impactViewerOriginalUrl(Buffer.concat(chunks).toString("utf8"));
+  if(!link)return null;
+  const response=await fetcher(link,options);
+  if(response.ok&&/^application\/octet-stream\b/i.test(response.headers.get("content-type")||"")){
+    // SoftOne may label the PDF generically; the %PDF- magic is checked below.
+    return {ok:true,status:response.status,body:response.body,headers:{get:name=>name.toLowerCase()==="content-type"?"application/pdf":response.headers.get(name)}};
+  }
+  return response;
+}
 async function downloadOriginalPdf(row,fetcher,reader,signal,identityReader,allowIdentityMismatch=false){
   const url=originalDownloadUrl(row.rawPayload?.xml,row.issuerVat,row.storeId);
   const sourceUrl = new URL(url);
@@ -425,12 +491,15 @@ async function downloadOriginalPdf(row,fetcher,reader,signal,identityReader,allo
   const megasoft = sourceUrl.hostname === "invoicelink.megasoft.gr";
   const epsilon = sourceUrl.hostname.endsWith(".epsilonnet.gr");
   const options = {redirect:"error",signal,headers:{Accept:"application/pdf"}};
+  const impactViewer = ["einvoice.impact.gr","einvoice.s1ecos.gr"].includes(sourceUrl.hostname);
   let response;
   try {
     response = await fetcher(url, (primer || megasoft || epsilon) ? {...options,redirect:"manual"} : options);
   } catch (cause) {
     if (signal.aborted || cause?.name === "TimeoutError" || Number.isInteger(cause?.status)) throw cause;
-    throw Object.assign(error("Απέτυχε η επικοινωνία με τον πάροχο."), {originalStage:"transport"});
+    const alternate = impactViewer ? await impactViewerOriginalResponse(sourceUrl,fetcher,options).catch(()=>null) : null;
+    if (!alternate) throw Object.assign(error("Απέτυχε η επικοινωνία με τον πάροχο."), {originalStage:"transport"});
+    response = alternate;
   }
   if (megasoft && [301,302,303,307,308].includes(response.status)) {
     await response.body?.cancel().catch(()=>{});
@@ -455,6 +524,13 @@ async function downloadOriginalPdf(row,fetcher,reader,signal,identityReader,allo
       throw error("Η Primer επέστρεψε μη αναμενόμενη ανακατεύθυνση για το PDF.");
     }
     response = await fetcher(expected, options);
+  }
+  if(impactViewer&&(!response.ok||!/^application\/pdf\b/i.test(response.headers.get("content-type")||""))){
+    // Some Impact issuers (SoftOne ERP, e.g. ΜΑΝΤΖΙΛΑΣ) keep the PDF on their
+    // own SoftOne cloud: the viewer page links one TradeDoc.pdf on *.oncloud.gr.
+    await response.body?.cancel?.().catch(()=>{});
+    const alternate=await impactViewerOriginalResponse(sourceUrl,fetcher,options);
+    if(alternate)response=alternate;
   }
   if(!response.ok||!/^application\/pdf\b/i.test(response.headers.get("content-type")||"")){
     throw Object.assign(error("Ο πάροχος δεν επέστρεψε πρωτότυπο PDF."), {
@@ -844,6 +920,22 @@ async function prefillReviewDraft(tx,row,job,companyId,storeId,orderId,supplierI
       WHERE i."id"=${row.inboxId} AND i."companyId"=${companyId} AND i."storeId"=${storeId}
         AND a."mimeType"='application/pdf' AND length(a."contentData")<=4533400`;
     const pdf=await readEntersoftOriginal(source,original);
+    if(pdf){
+      const category=new Map(pdf.groups.map(group=>[group.rate,group.category]));
+      lines=pdf.lines.map(line=>({description:line.description,itemCode:line.itemCode,measurementUnit:1,quantity:line.quantity,
+        netValue:line.netAmount,vatAmount:line.vatAmount,vatCategory:category.get(line.vatRate)}));
+      diagnostics.prefillSource='PROVIDER_PDF';
+    }
+  }
+  // Other providers with aggregate-only XML whose printed rows are read locally.
+  if(source.rawPayload.source==='AADE_MYDATA_PRODUCTION'&&/^(?:1\.1|5\.[12])$/.test(String(source.invoiceType))&&!aggregatePdf
+    &&diagnostics.prefillSource!=='PROVIDER_PDF'&&entersoftAggregateGroups(xmlLines,source)
+    &&/:\/\/(?:e-invoicing\.gr|vs\.gr|epsilondigital\.epsilonnet\.gr)\//.test(source.rawPayload.xml)){
+    const [original]=await tx.$queryRaw`SELECT a."checksum",a."contentData" FROM "DocumentAttachment" a JOIN "DocumentInbox" i
+      ON i."attachmentId"=a."id" AND i."companyId"=a."companyId" AND i."storeId"=a."storeId"
+      WHERE i."id"=${row.inboxId} AND i."companyId"=${companyId} AND i."storeId"=${storeId}
+        AND a."mimeType"='application/pdf' AND length(a."contentData")<=4533400`;
+    const pdf=await readAggregateOriginal(source,original);
     if(pdf){
       const category=new Map(pdf.groups.map(group=>[group.rate,group.category]));
       lines=pdf.lines.map(line=>({description:line.description,itemCode:line.itemCode,measurementUnit:1,quantity:line.quantity,
