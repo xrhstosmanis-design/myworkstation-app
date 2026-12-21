@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {setStoreClaudeAccess} from "../src/services/backoffice-staff-claude-access.js";
-import {decodeStoredStaffCapabilities,encodeStoredStaffCapabilities} from "../src/services/staff-pos-permission-ceiling.js";
+import {decodeStoredStaffCapabilities,encodeStoredStaffCapabilities,posPermissionKeys} from "../src/services/staff-pos-permission-ceiling.js";
 
 const owner={id:"o1",companyId:"c1",tokenType:"BACKOFFICE_USER",sessionId:"s1",role:"OWNER"};
 function fakeDb(grants){
@@ -20,7 +20,7 @@ function fakeDb(grants){
 }
 
 test("bulk Claude access changes only claude.use, keeps ceilings, audits each staff member, skips those already set",async()=>{
-  const pos=["sales.read"];
+  const pos=[posPermissionKeys[0]];
   const grants=[
     {userId:"u1",revision:3,capabilities:encodeStoredStaffCapabilities(["invoices.read"],pos,[])},
     {userId:"u2",revision:1,capabilities:["invoices.read","claude.use"]}];
