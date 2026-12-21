@@ -39,7 +39,7 @@ export default function AiCreditAlert({request,settings=false,onOpenSettings}){
   return <section className={`ai-credit-alert ${tone}`} aria-label="Ειδοποιήσεις υπολοίπου AI">
     <div className="ai-credit-summary" role={tone!=="ok"?"status":undefined}>
       {tone==="ok"?<WalletCards aria-hidden="true"/>:<AlertTriangle aria-hidden="true"/>}
-      <div><b>{labels[state]||labels.UNKNOWN}</b><span>{data?.balanceUsd!=null?`Εκτιμώμενο υπόλοιπο ${usd(data.balanceUsd)}`:data?reasons[data.code]||"Η πηγή κόστους δεν είναι διαθέσιμη. Έλεγξε τον λογαριασμό χρέωσης.":"Φόρτωση υπολοίπου…"}</span></div>
+      <div><b>{labels[state]||labels.UNKNOWN}</b><span>{data?.code==="PROVIDER_REPORTED_NO_CREDIT"?"Η OpenAI απάντησε ότι ο λογαριασμός δεν έχει υπόλοιπο. Πρόσθεσε υπόλοιπο και καταχώρισε το νέο ποσό.":data?.balanceUsd!=null?`Εκτιμώμενο υπόλοιπο ${usd(data.balanceUsd)}`:data?reasons[data.code]||"Η πηγή κόστους δεν είναι διαθέσιμη. Έλεγξε τον λογαριασμό χρέωσης.":"Φόρτωση υπολοίπου…"}</span></div>
       {settings?<button type="button" disabled={!data||busy} onClick={()=>{if(!editing){editVersion.current=data.version;dirty.current=false;setWarning(String(data.warningUsd));setCritical(String(data.criticalUsd))}setEditing(value=>!value)}}>Ρυθμίσεις ειδοποιήσεων</button>:<button type="button" onClick={onOpenSettings}>Έλεγχος AI</button>}
     </div>
     {error&&<p role="alert">{error}</p>}
