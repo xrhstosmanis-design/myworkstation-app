@@ -116,7 +116,8 @@ export const writeTools = [
         return {ok: true, matched: Boolean(m), via: m?.matchType ?? null, item: m ? {productId: m.productId, name: m.productName, sku: m.sku ?? null,
           unitsPerPackage: m.unitsPerPackage == null ? null : Number(m.unitsPerPackage), lastUnitCost: m.lastUnitCost == null ? null : Number(m.lastUnitCost)} : null};
       }
-      const q = str(args.q, {max: 120, required: true});
+      // 21/12 LAB: σκέτο barcode (χωρίς προμηθευτή) = αναζήτηση με αυτό, όχι σφάλμα.
+      const q = str(args.q ?? args.barcode, {max: 120, required: true});
       if (q.length < 2) fail('MWS_INVALID_ARGUMENTS', 422);
       const page = args.page === undefined ? 1 : args.page, pageSize = args.pageSize === undefined ? 25 : args.pageSize;
       if (!Number.isInteger(page) || page < 1 || page > 200 || !Number.isInteger(pageSize) || pageSize < 1 || pageSize > 100) fail('MWS_INVALID_ARGUMENTS', 422);
