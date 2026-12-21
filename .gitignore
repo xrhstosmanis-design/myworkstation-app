@@ -6,7 +6,6 @@ server/prisma/dev.db
 
 server/.startup-source-artifact.json
 
-# Local tool artifacts (21/12/2026: committed by mistake in #4895)
-package-lock.json
+# Python bytecode (21/12/2026: committed by mistake in #4895)
 __pycache__/
 *.pyc
