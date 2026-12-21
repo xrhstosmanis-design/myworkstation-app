@@ -26,6 +26,9 @@ Email στον Super Admin όταν το εκτιμώμενο υπόλοιπο O
 ## 21/12/2026 — Λίστα ιδιοκτήτη §1: μαζική αρχειοθέτηση με αιτιολογία και επαναφορά · AWAITING CI
 
 Νέα archive-batch και unarchive-batch (έως 50, με αιτιολογία στο audit, όχι μόνο myDATA) και εργαλείο Claude. [Checkpoint](CHANGES/2026-12-21-purchase-archive-batch.md)
+## 2026-12-21 — Claude: νέος προμηθευτής από ΑΦΜ (§4α)
+- Branch `feat/claude-new-supplier-20261221`. Checkpoint: `CHECKPOINTS/CHANGES/2026-12-21-claude-new-supplier.md`. LAB: εκκρεμεί.
+
 ## 21/12/2026 — REMOTE-RESILIENCE-01 / REMOTE-TOUCHPAD-01 · USER PASS (σύνδεση/σταθερότητα/διακοπή)
 
 ΕΡΓΑΣΤΗΡΙΟ ΔΟΚΙΜΩΝ · Ταμείο 1, 06:09–06:13, από κινητό, Agent 2.0.4, LIVE 2998ffa. Οι κινήσεις touchpad αναφέρθηκαν «οκ» χωρίς επιβεβαίωση ανά κίνηση. Το κενό δικτύου και η εναλλαγή εφαρμογής: NOT TESTED. Manual: [`docs/manual/remote-support/PASS.md`](../docs/manual/remote-support/PASS.md).

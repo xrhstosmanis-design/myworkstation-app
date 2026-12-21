@@ -1,0 +1,42 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {callClaudeTool} from '../src/integrations/claude-workstation/tools.js';
+import {createConfirmations} from '../src/integrations/claude-workstation/confirmations.js';
+
+const grant = (kind = 'OWNER') => ({kind, displayName: 'Δ', identity: {userId: 'u1', companyId: 'c1', sessionId: 's1', sessionVersion: 1, kind, authorization: 'Bearer n'}});
+function stub({existing = null, aade = 'ok'} = {}) {
+  const calls = [], state = {existing};
+  const native = async (g, r) => {calls.push(r);
+    if (r.path === '/api/commerce/vat-lookup') {
+      if (r.query.localOnly === '1') return {ok: true, status: 200, data: {valid: Boolean(state.existing), existingSupplier: state.existing}};
+      if (r.query.official === '1') return aade === 'ok' ? {ok: true, status: 200, data: {valid: true, taxId: r.query.taxId, name: 'ΜΑΡΚΟΣ  Α.Ε.', address: 'ΟΔΟΣ 1 10431 ΑΘΗΝΑ', city: 'ΑΘΗΝΑ', existingSupplier: null}}
+        : {ok: false, status: 409, message: 'Δεν έχει ενεργοποιηθεί'};
+      return {ok: true, status: 200, data: {valid: true, name: 'MARKOS SA', address: 'ATHINA', existingSupplier: null}};
+    }
+    if (r.method === 'POST' && r.path === '/api/commerce/suppliers') {state.existing = {id: 'sup9', name: r.body.name}; return {ok: true, status: 201, data: {id: 'sup9', name: r.body.name}};}
+    return {ok: false, status: 404};};
+  return {calls, ctx: {native, confirmations: createConfirmations()}};
+}
+
+test('new supplier: AADE data, created only after approval, replay does not duplicate', async () => {
+  const {calls, ctx} = stub();
+  const p = await callClaudeTool(grant(), 'mws_prepare_new_supplier', {storeId: 'st1', taxId: '094 019 245', name: 'αγνοείται'}, ctx);
+  assert.equal(p.ok, true); assert.equal(p.supplier.name, 'ΜΑΡΚΟΣ Α.Ε.'); assert.equal(p.supplier.taxId, '094019245'); assert.equal(p.source, 'ΑΑΔΕ');
+  assert.equal(calls.filter(c => c.method === 'POST').length, 0);
+  const done = await callClaudeTool(grant(), 'mws_confirm', {confirmationId: p.confirmationId}, ctx);
+  assert.equal(done.supplierId, 'sup9');
+  assert.deepEqual(calls.find(c => c.method === 'POST').body, {name: 'ΜΑΡΚΟΣ Α.Ε.', taxId: '094019245', address: 'ΟΔΟΣ 1 10431 ΑΘΗΝΑ', city: 'ΑΘΗΝΑ'});
+  await callClaudeTool(grant(), 'mws_confirm', {confirmationId: p.confirmationId}, ctx);
+  assert.equal(calls.filter(c => c.method === 'POST').length, 1);
+});
+
+test('new supplier: existing VAT returns the existing one; VIES fallback; staff and bad VAT refused', async () => {
+  const a = stub({existing: {id: 'sup1', name: 'ΥΠΑΡΧΩΝ', taxId: '094019245'}});
+  const e = await callClaudeTool(grant(), 'mws_prepare_new_supplier', {storeId: 'st1', taxId: '094019245'}, a.ctx);
+  assert.equal(e.exists, true); assert.equal(e.supplier.id, 'sup1'); assert.equal(e.confirmationId, undefined);
+  const b = stub({aade: 'off'});
+  const v = await callClaudeTool(grant(), 'mws_prepare_new_supplier', {storeId: 'st1', taxId: '094019245'}, b.ctx);
+  assert.equal(v.source, 'VIES'); assert.equal(v.supplier.name, 'MARKOS SA');
+  assert.equal((await callClaudeTool(grant('STAFF'), 'mws_prepare_new_supplier', {storeId: 'st1', taxId: '094019245'}, b.ctx)).ok, false);
+  assert.match((await callClaudeTool(grant(), 'mws_prepare_new_supplier', {storeId: 'st1', taxId: '12345'}, b.ctx)).reason, /9 ψηφία/);
+});

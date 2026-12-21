@@ -4,6 +4,7 @@ import {productConfirm} from './product-tools.js';
 import {athensDay} from './cash-tools.js';
 import {duplicateConfirm} from './duplicate-tools.js';
 import {archiveConfirm} from './archive-tools.js';
+import {supplierConfirm} from './supplier-tools.js';
 
 const ID = /^[A-Za-z0-9_-]{1,180}$/;
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
@@ -318,6 +319,7 @@ export const writeTools = [
         if (Object.hasOwn(productConfirm, item.action)) return productConfirm[item.action](grant, ctx, item);
         if (Object.hasOwn(duplicateConfirm, item.action)) return duplicateConfirm[item.action](grant, ctx, item);
         if (Object.hasOwn(archiveConfirm, item.action)) return archiveConfirm[item.action](grant, ctx, item);
+        if (Object.hasOwn(supplierConfirm, item.action)) return supplierConfirm[item.action](grant, ctx, item);
         fail('MWS_UNKNOWN_TOOL', 404);
       });
     }},
