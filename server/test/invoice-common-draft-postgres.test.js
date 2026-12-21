@@ -17,7 +17,8 @@ test('invoice identity normalizes numeric padding and punctuation without mergin
  assert.equal(common.sameInvoiceNumber('21 - ΤΔΑ 006836','21-ΤΔΑ','6836'),true);
  assert.equal(common.sameInvoiceNumber('006836','21-ΤΔΑ','6836'),true);
  for(const s of ['21-1AA006836','21-ΠΤ6836','21-ΤΔΑ68360','22-ΤΔΑ6836'])assert.equal(common.sameInvoiceNumber(s,'21-ΤΔΑ','6836'),false,s);
- assert.deepEqual(common.invoiceNumberParts('A 000000000000012345678901234567890'),{series:'A',number:'12345678901234567890'});
+ // Series letters compare in one script (Latin A → Greek Α), see 2026-12-21-pos-mydata-latin-series.
+ assert.deepEqual(common.invoiceNumberParts('A 000000000000012345678901234567890'),{series:'Α',number:'12345678901234567890'});
 });
 
 test('native existing mismatched pair becomes one draft; immutable payment, both originals and source origins survive replay/concurrency', {skip:!isolatedInvoiceDb()},async()=>{

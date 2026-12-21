@@ -9,11 +9,15 @@ const day=value=>value?new Date(value).toISOString().slice(0,10):"";
 const amount=value=>Number(value||0);
 const round=value=>Math.round((value+Number.EPSILON)*100)/100;
 const schemas=new WeakMap();
+const LATIN_TO_GREEK={A:"Α",B:"Β",E:"Ε",H:"Η",I:"Ι",K:"Κ",M:"Μ",N:"Ν",O:"Ο",P:"Ρ",T:"Τ",X:"Χ",Y:"Υ",Z:"Ζ"};
 export function invoiceNumberParts(value){
  const text=String(value||"").normalize("NFD").replace(/\p{M}/gu,"").trim().toUpperCase();
  const match=text.match(/^(.*?)(\d+)\s*$/);
  if(!match)return {series:"",number:""};
- const series=match[1].replace(/[^A-ZΑ-Ω0-9]/g,"");
+ // Printed series often use Latin look-alikes (B 9605 on the paper, Β 9605
+ // in myDATA). Compare the series in one script so the same printed series
+ // is one identity everywhere (stricter duplicate checks, exact myDATA match).
+ const series=match[1].replace(/[ABEHIKMNOPTXYZ]/g,c=>LATIN_TO_GREEK[c]).replace(/[^A-ZΑ-Ω0-9]/g,"");
  // OCR can render the final Latin X in this printed series as Greek Χ.
  return {series:series==="ΑΝΕΥX"?"ΑΝΕΥΧ":series,number:match[2].replace(/^0+(?=\d)/,"")};
 }
@@ -217,7 +221,7 @@ async function candidateOrders(db,row){
      AND (REGEXP_REPLACE(COALESCE(s."taxId",''),'[^0-9]','','g')=${row.issuerVat}
       OR (d."documentType"=${inboundType(row)} AND (d."documentDate" AT TIME ZONE 'UTC')::date=${day(row.issueDate)}::date
        AND ABS(d."totalGross"-${amount(row.totalGross)})<=0.050001
-       AND REGEXP_REPLACE(UPPER(REGEXP_REPLACE(COALESCE(d."documentNumber",o."invoiceNumber",''),'[0-9]+[^0-9]*$','')),'[^A-ZΑ-Ω0-9]','','g')=${invoiceNumberParts([row.series,row.documentNumber].filter(Boolean).join(" ")).series}))))
+       AND REGEXP_REPLACE(TRANSLATE(UPPER(REGEXP_REPLACE(COALESCE(d."documentNumber",o."invoiceNumber",''),'[0-9]+[^0-9]*$','')),'ABEHIKMNOPTXYZ','ΑΒΕΗΙΚΜΝΟΡΤΧΥΖ'),'[^A-ZΑ-Ω0-9]','','g')=${invoiceNumberParts([row.series,row.documentNumber].filter(Boolean).join(" ")).series}))))
   ORDER BY o."createdAt",o."id" LIMIT 21`;
  if(rows.length>20)throw error("Πολλές πιθανές αντιστοιχίσεις· περιόρισε τον έλεγχο των παραστατικών.");
  const mapped=rows.map(o=>({...o,lineCount:Number(o.lineCount),totalGross:amount(o.totalGross),paymentAmount:o.paymentAmount==null?null:amount(o.paymentAmount),
@@ -496,7 +500,7 @@ export async function assertNoUnresolvedInbound(tx,identity){
     AND ${Boolean(longNumericReviewKey(identity.documentNumber))})
    OR (COALESCE(NULLIF(LTRIM("documentNumber",'0'),''),'0')=${parts.number}
    AND ("issuerVat"=${tax(identity.supplierTaxId)} OR (
-    REGEXP_REPLACE(UPPER(COALESCE("series",'')),'[^A-ZΑ-Ω0-9]','','g')=${parts.series}
+    REGEXP_REPLACE(TRANSLATE(UPPER(COALESCE("series",'')),'ABEHIKMNOPTXYZ','ΑΒΕΗΙΚΜΝΟΡΤΧΥΖ'),'[^A-ZΑ-Ω0-9]','','g')=${parts.series}
     AND ("issueDate" AT TIME ZONE 'UTC')::date=${day(identity.documentDate)||null}::date
     AND ABS("totalGross"-${amount(identity.totalGross)})<=0.050001
     AND (CASE WHEN "invoiceType" LIKE '5.%' THEN 'CREDIT_NOTE' ELSE 'INVOICE' END)=${identity.documentType||"INVOICE"})))) LIMIT 21`;
@@ -528,7 +532,7 @@ export async function reuseInboundDraftForPosJob(tx,identity,{jobId,paymentTrans
   JOIN "PurchaseOrder" o ON o."sourceDocumentId"=d."id" AND o."companyId"=m."companyId" AND o."storeId"=m."storeId"
   WHERE m."companyId"=${identity.companyId} AND m."storeId"=${identity.storeId} AND m."issuerVat"=${tax(identity.supplierTaxId)}
    AND COALESCE(NULLIF(LTRIM(m."documentNumber",'0'),''),'0')=${numeric}
-   AND (${invoiceNumberParts(identity.documentNumber).series}='' OR REGEXP_REPLACE(UPPER(COALESCE(m."series",'')),'[^A-ZΑ-Ω0-9]','','g')=${invoiceNumberParts(identity.documentNumber).series}) AND d."status"='DRAFT' AND o."status"='NEW' LIMIT 2`;
+   AND (${invoiceNumberParts(identity.documentNumber).series}='' OR REGEXP_REPLACE(TRANSLATE(UPPER(COALESCE(m."series",'')),'ABEHIKMNOPTXYZ','ΑΒΕΗΙΚΜΝΟΡΤΧΥΖ'),'[^A-ZΑ-Ω0-9]','','g')=${invoiceNumberParts(identity.documentNumber).series}) AND d."status"='DRAFT' AND o."status"='NEW' LIMIT 2`;
  if(!rows.length)return null;
  if(rows.length!==1)throw error("Πολλαπλά πρόχειρα myDATA απαιτούν έλεγχο πριν από τη σύνδεση POS.");
  const row=rows[0];
@@ -588,7 +592,7 @@ export async function assertInvoiceStockAvailable(tx,{companyId,storeId,sourceDo
      AND ABS(d."totalGross"-${amount(doc.totalGross)})<=0.050001
      AND ((REGEXP_REPLACE(COALESCE(s."taxId",''),'[^0-9]','','g')=${tax(doc.supplierTaxId)} AND ${Boolean(tax(doc.supplierTaxId))})
      OR (COALESCE(NULLIF(LTRIM(SUBSTRING(d."documentNumber" FROM '([0-9]+)[^0-9]*$'),'0'),''),'0')=${parts.number}
-     AND REGEXP_REPLACE(UPPER(REGEXP_REPLACE(COALESCE(d."documentNumber",''),'[0-9]+[^0-9]*$','')),'[^A-ZΑ-Ω0-9]','','g')=${parts.series})) LIMIT 21`;
+     AND REGEXP_REPLACE(TRANSLATE(UPPER(REGEXP_REPLACE(COALESCE(d."documentNumber",''),'[0-9]+[^0-9]*$','')),'ABEHIKMNOPTXYZ','ΑΒΕΗΙΚΜΝΟΡΤΧΥΖ'),'[^A-ZΑ-Ω0-9]','','g')=${parts.series})) LIMIT 21`;
    const acknowledged=duplicates.length?await acknowledgedDuplicates(tx,{companyId,storeId,sourceDocumentId}):new Set();
    const flagged=duplicates.filter(other=>!acknowledged.has('DOC:'+other.id)&&(sameInvoiceIdentityForReview(doc,other)||sameSupplierReceiptForReview(doc,other)||sameGroupedNumberReceiptForReview(doc,other)));
    const other=flagged[0],when=other?.documentDate?new Date(other.documentDate).toISOString().slice(0,10).split("-").reverse().join("/"):null;
