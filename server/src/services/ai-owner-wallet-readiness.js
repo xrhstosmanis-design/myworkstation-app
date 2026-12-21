@@ -6,7 +6,7 @@ import {invoiceWalletCompanyAllowed} from './ai-invoice-company-scope.js';
 
 // Platform-admin metadata only. Never return the environment or credentials.
 export function ownerWalletReadiness(env=process.env,availableMicros='0'){
-  const model=env.OPENAI_COMMAND_CENTER_MODEL||'gpt-5-mini';
+  const model=env.OPENAI_COMMAND_CENTER_MODEL||'gpt-5.6-sol';
   const providerConfigured=Boolean(env.OPENAI_API_KEY);
   let tariff=null,maxReservationMicros=null;
   try{
@@ -35,8 +35,8 @@ export function walletServiceConfiguration(env=process.env,companyId,invoiceEnab
   const modelKeys=['OPENAI_INVOICE_MODEL','OPENAI_INVOICE_FAST_MODEL','OPENAI_INVOICE_FULL_MODEL','OPENAI_INVOICE_ASSISTANT_MODEL'];
   return {
     customerServices:{
-      cashPapers:{metered:true,model:env.OPENAI_COMMAND_CENTER_MODEL||'gpt-5-mini'},
-      staffSchedule:(()=>{const model=env.OPENAI_SCHEDULE_MODEL||'gpt-5';try{const tariff=tariffFor(model,env.AI_OWNER_WALLET_TARIFFS);return {model,ready:Boolean(env.OPENAI_API_KEY),maxReservationMicros:String(reserveAmount(tariff))};}catch{return {model,ready:false,code:'AI_WALLET_TARIFF_REQUIRED'};}})(),
+      cashPapers:{metered:true,model:env.OPENAI_COMMAND_CENTER_MODEL||'gpt-5.6-sol'},
+      staffSchedule:(()=>{const model=env.OPENAI_SCHEDULE_MODEL||'gpt-5.6-sol';try{const tariff=tariffFor(model,env.AI_OWNER_WALLET_TARIFFS);return {model,ready:Boolean(env.OPENAI_API_KEY),maxReservationMicros:String(reserveAmount(tariff))};}catch{return {model,ready:false,code:'AI_WALLET_TARIFF_REQUIRED'};}})(),
       selectedCustomerAssistant:{metered:true},externalSearch:externalServiceReadiness(env),
       centralAdministration:'PLATFORM_INTERNAL',automaticCashChecks:'NO_PAID_PROVIDER',automaticReports:'NO_AI_PROVIDER',video:'NO_AI_PROVIDER_IDENTIFIED'
     },

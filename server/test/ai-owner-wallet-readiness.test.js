@@ -10,7 +10,7 @@ test('activation readiness uses the actual runtime model, conservative tariff an
   assert.doesNotMatch(JSON.stringify(ready),/synthetic-secret|OPENAI_API_KEY/);assert.match(ready.tariff.version,/^[a-f0-9]{64}$/);
 });
 test('activation rejects absent provider, missing/ambiguous/invalid prices and output limits below existing recovery requirements',()=>{
-  assert.equal(ownerWalletReadiness({}).model,'gpt-5-mini');
+  assert.equal(ownerWalletReadiness({}).model,'gpt-5.6-sol');
   for(const value of [{...env,OPENAI_API_KEY:''},{...env,AI_OWNER_WALLET_TARIFFS:''},{...env,AI_OWNER_WALLET_TARIFFS:'invalid'},{...env,OPENAI_COMMAND_CENTER_MODEL:'unpriced-model'},{...env,AI_OWNER_WALLET_TARIFFS:JSON.stringify([tariff,tariff])},{...env,AI_OWNER_WALLET_TARIFFS:JSON.stringify([{...tariff,maxOutputTokens:5000}])}]){
     assert.equal(ownerWalletReadiness(value).ready,false);assert.throws(()=>requireOwnerWalletReady(value),e=>['AI_WALLET_PROVIDER_REQUIRED','AI_WALLET_TARIFF_REQUIRED'].includes(e.code)&&e.status===503);
   }

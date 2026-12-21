@@ -180,7 +180,7 @@ router.post("/ai-reader/azure-direct",requireCompanyModule("AI_READER"),async(re
     return await withInvoiceWalletScope({companyId:req.user.companyId,storeId,activity:walletActivityFromRequest(req,{storeId,purpose:"INVOICE_READ"})},async()=>{
     let parsed=normalizeAzure(await callAzure({contentData:dataUrl,mimeType}));
     if(!parsed.productLines.length)return res.status(422).json({error:"Το Azure διάβασε το παραστατικό αλλά δεν επέστρεψε γραμμές προϊόντων."});
-    await verifyInvoiceDiscounts({contentData:dataUrl,mimeType,filename,productLines:parsed.productLines.filter(line=>!line.sourceColumnsVerified),apiKey:process.env.OPENAI_API_KEY,model:process.env.OPENAI_INVOICE_MODEL||"gpt-5"});
+    await verifyInvoiceDiscounts({contentData:dataUrl,mimeType,filename,productLines:parsed.productLines.filter(line=>!line.sourceColumnsVerified),apiKey:process.env.OPENAI_API_KEY,model:process.env.OPENAI_INVOICE_MODEL||"gpt-5.6-sol"});
     parsed=await applyCentralSupplierProfile(parsed);
     parsed=reconcileAzureInvoice(parsed);
     const match=await supplierMatch(req.user.companyId,parsed.supplier);
@@ -227,7 +227,7 @@ router.post("/ai-reader/jobs/:jobId/ai-recheck",requireCompanyModule("AI_READER"
       console.warn("Azure returned an incomplete invoice table; falling back to the full AI table reader.",{jobId:job.id,lineGrossSum:parsed.reconciliation.lineGrossSum,invoiceTotal:parsed.reconciliation.invoiceTotal});
       return next();
     }
-    await verifyInvoiceDiscounts({contentData:job.contentData,mimeType:job.mimeType,filename:job.filename,productLines:parsed.productLines.filter(line=>!line.sourceColumnsVerified),apiKey:process.env.OPENAI_API_KEY,model:process.env.OPENAI_INVOICE_MODEL||"gpt-5"});
+    await verifyInvoiceDiscounts({contentData:job.contentData,mimeType:job.mimeType,filename:job.filename,productLines:parsed.productLines.filter(line=>!line.sourceColumnsVerified),apiKey:process.env.OPENAI_API_KEY,model:process.env.OPENAI_INVOICE_MODEL||"gpt-5.6-sol"});
     parsed=await applyCentralSupplierProfile(parsed);
     parsed=reconcileAzureInvoice(parsed);
     const match=await supplierMatch(req.user.companyId,parsed.supplier);
