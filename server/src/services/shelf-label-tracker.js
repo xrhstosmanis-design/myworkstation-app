@@ -1,3 +1,4 @@
+import {shelfLabelBarcodeFormat} from "../../../shared/shelf-label-barcode.mjs";
 // 21/12/2026 (αίτημα ιδιοκτήτη): ποιες ετικέτες ραφιού έχουν τυπωθεί, για νέα είδη και αλλαγές τιμών.
 // Χωρίς νέους πίνακες: όλα στο ελεγμένο "StoreOperatorAudit".
 //  - SHELF_LABEL_BASELINE: στιγμιότυπο τιμών του καταστήματος όταν ξεκινά η παρακολούθηση (σημείο αναφοράς).
@@ -43,9 +44,9 @@ async function printedOf(db, {companyId, storeId}) {
 
 export async function readShelfLabelState(db, scope, {limit = 500} = {}) {
   const baseline = await baselineOf(db, scope);
-  if (!baseline) return {tracking: false, pending: [], withoutBarcode: [], withoutPrice: []};
+  if (!baseline) return {tracking: false, pending: [], withoutBarcode: [], invalidBarcode: [], withoutPrice: []};
   const [labels, printed] = await Promise.all([currentLabels(db, scope), printedOf(db, scope)]);
-  const pending = [], withoutBarcode = [], withoutPrice = [];
+  const pending = [], withoutBarcode = [], invalidBarcode = [], withoutPrice = [];
   for (const l of labels) {
     const last = printed.get(l.key), ref = last ? last.cents : baseline.prices[l.key];
     if (ref !== undefined && ref === l.cents) continue;
@@ -54,10 +55,13 @@ export async function readShelfLabelState(db, scope, {limit = 500} = {}) {
       ...(last ? {lastPrintedAt: last.at} : {})};
     if (l.cents <= 0) withoutPrice.push(item);
     else if (!l.barcode) withoutBarcode.push(item);
+    // 21/12/2026 (LAB): barcode που δεν είναι EAN-13/EAN-8/UPC-A/UPC-E δεν τυπώνεται σε ετικέτα και μπλόκαρε όλη την
+    // παρτίδα του POS· εμφανίζεται χωριστά ως «χρειάζεται έγκυρο barcode», όχι στις εκκρεμείς προς εκτύπωση.
+    else if (!shelfLabelBarcodeFormat(l.barcode)) invalidBarcode.push(item);
     else pending.push(item);
   }
   return {tracking: true, since: baseline.at, total: pending.length, pending: pending.slice(0, limit), truncated: pending.length > limit,
-    withoutBarcode: withoutBarcode.slice(0, 200), withoutPrice: withoutPrice.slice(0, 200)};
+    withoutBarcode: withoutBarcode.slice(0, 200), invalidBarcode: invalidBarcode.slice(0, 200), withoutPrice: withoutPrice.slice(0, 200)};
 }
 
 export async function startShelfLabelTracking(db, scope, actor) {

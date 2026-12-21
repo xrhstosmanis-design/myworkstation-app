@@ -116,7 +116,8 @@ export const writeTools = [
         return {ok: true, matched: Boolean(m), via: m?.matchType ?? null, item: m ? {productId: m.productId, name: m.productName, sku: m.sku ?? null,
           unitsPerPackage: m.unitsPerPackage == null ? null : Number(m.unitsPerPackage), lastUnitCost: m.lastUnitCost == null ? null : Number(m.lastUnitCost)} : null};
       }
-      const q = str(args.q, {max: 120, required: true});
+      // 21/12 LAB: σκέτο barcode (χωρίς προμηθευτή) = αναζήτηση με αυτό, όχι σφάλμα.
+      const q = str(args.q ?? args.barcode, {max: 120, required: true});
       if (q.length < 2) fail('MWS_INVALID_ARGUMENTS', 422);
       const page = args.page === undefined ? 1 : args.page, pageSize = args.pageSize === undefined ? 25 : args.pageSize;
       if (!Number.isInteger(page) || page < 1 || page > 200 || !Number.isInteger(pageSize) || pageSize < 1 || pageSize > 100) fail('MWS_INVALID_ARGUMENTS', 422);
@@ -241,10 +242,10 @@ export const writeTools = [
         note: grant.kind === 'STAFF' ? 'Η πληρωμή από Προσωπικό μένει προς έλεγχο ιδιοκτήτη, όπως στην οθόνη.' : undefined, ...c};
     }},
   {name: 'mws_prepare_payment_method_correction', title: 'Προετοιμασία διόρθωσης τρόπου πληρωμής', readOnly: true,
-    description: 'Ετοιμάζει (ΔΕΝ εκτελεί) διόρθωση μιας ΥΠΑΡΧΟΥΣΑΣ πληρωμής που καταχωρίστηκε κατά λάθος ως τραπεζική μεταφορά ή εταιρική κάρτα ενώ δόθηκαν μετρητά: η ΙΔΙΑ κίνηση γίνεται «μετρητά από ενεργή βάρδια» (αφαιρείται από τα μετρητά της βάρδιας). Ποσό, τιμολόγιο και τελάρα μένουν ίδια· δεν δημιουργείται δεύτερη πληρωμή. Μόνο ιδιοκτήτης/διαχειριστής/υπεύθυνος. Δείξε την προεπισκόπηση και κάλεσε mws_confirm μόνο μετά από ρητό ναι.',
+    description: 'Ετοιμάζει (ΔΕΝ εκτελεί) διόρθωση μιας ΥΠΑΡΧΟΥΣΑΣ πληρωμής που καταχωρίστηκε κατά λάθος ως τραπεζική μεταφορά ή εταιρική κάρτα ενώ δόθηκαν μετρητά: η ΙΔΙΑ κίνηση γίνεται «μετρητά από ενεργή βάρδια» (αφαιρείται από τα μετρητά της βάρδιας). Ποσό, τιμολόγιο και τελάρα μένουν ίδια· δεν δημιουργείται δεύτερη πληρωμή. Η βάρδια πρέπει να ήταν ανοιχτή τη στιγμή της πληρωμής· αν έχει κλείσει (μόνο ιδιοκτήτης), ξαναϋπολογίζονται τα αναμενόμενα μετρητά και η διαφορά της. Μόνο ιδιοκτήτης/διαχειριστής/υπεύθυνος. Δείξε την προεπισκόπηση και κάλεσε mws_confirm μόνο μετά από ρητό ναι.',
     inputSchema: {type: 'object', additionalProperties: false, required: ['storeId', 'transactionId', 'reason'], properties: {
       storeId: {type: 'string'}, transactionId: {type: 'string'},
-      sessionId: {type: 'string', description: 'Η ανοιχτή βάρδια, όταν υπάρχουν περισσότερες από μία'},
+      sessionId: {type: 'string', description: 'Η βάρδια από την οποία βγήκαν τα μετρητά, όταν υπάρχουν περισσότερες από μία'},
       reason: {type: 'string', minLength: 5, maxLength: 500}}},
     async run(grant, args, ctx) {
       only(args, ['storeId', 'transactionId', 'sessionId', 'reason']);
@@ -256,15 +257,16 @@ export const writeTools = [
       if (!r.ok) return failure(r);
       const c0 = r.data || {};
       if (!c0.correctable) return {ok: false, reason: c0.reason || 'Η πληρωμή δεν μπορεί να διορθωθεί.'};
-      const shifts = c0.openShifts || [], pick = wanted ? shifts.filter(x => x.sessionId === wanted) : shifts;
-      if (pick.length !== 1) return {ok: false, reason: wanted ? 'Η βάρδια δεν είναι ανοιχτή ή άνοιξε μετά την πληρωμή.' : 'Υπάρχουν πολλές ανοιχτές βάρδιες· όρισε sessionId.', openShifts: shifts};
+      const shifts = c0.shifts || c0.openShifts || [], pick = wanted ? shifts.filter(x => x.sessionId === wanted) : shifts;
+      if (pick.length !== 1) return {ok: false, reason: wanted ? 'Η βάρδια δεν ήταν ανοιχτή τη στιγμή της πληρωμής.' : 'Υπάρχουν περισσότερες βάρδιες· όρισε sessionId.', shifts};
       const shift = pick[0];
       const c = ctx.confirmations.create(grant, {action: 'PAYMENT_METHOD_CORRECTION', storeId, payload: {transactionId,
         body: {paymentMethod: 'CASH_SHIFT', sessionId: shift.sessionId, expectedPaymentMethod: c0.paymentMethod, reason: `${reason} · Από Claude`}}});
       return {ok: true, action: 'Διόρθωση τρόπου πληρωμής (ίδια κίνηση, όχι νέα πληρωμή)', storeId, transactionId,
         payment: {supplier: c0.supplierName, invoice: c0.invoiceDocumentNumber, amount: money(c0.amount), packagingOffset: c0.returnablePackagingOffset ? money(c0.returnablePackagingOffset) : undefined, recordedBy: c0.actorName, at: c0.occurredAt},
         from: METHODS[c0.paymentMethod] || c0.paymentMethod, to: METHODS.CASH_SHIFT,
-        shift: {terminalPos: shift.terminalPos, operator: shift.openedByName, openedAt: shift.openedAt, effect: `Αφαιρούνται ${money(c0.amount)} € από τα μετρητά αυτής της ανοιχτής βάρδιας.`}, reason, ...c};
+        shift: {terminalPos: shift.terminalPos, operator: shift.openedByName, status: shift.status, openedAt: shift.openedAt, closedAt: shift.closedAt,
+          effect: shift.status === 'CLOSED' ? `Κλειστή βάρδια: τα αναμενόμενα μετρητά μειώνονται κατά ${money(c0.amount)} € και η διαφορά κλεισίματος ξαναϋπολογίζεται· τα μετρημένα μετρητά δεν αλλάζουν.` : `Αφαιρούνται ${money(c0.amount)} € από τα μετρητά αυτής της ανοιχτής βάρδιας.`}, reason, ...c};
     }},
   {name: 'mws_prepare_cash_review', title: 'Προετοιμασία απόφασης ελέγχου βάρδιας', readOnly: true,
     description: 'Ετοιμάζει (ΔΕΝ καταχωρεί) την απόφαση ελέγχου ταμείου για μία κλειστή βάρδια: ACCEPTED (ελέγχθηκε, χωρίς αλλαγή), COUNTING_ERROR (λάθος μέτρησης/εξήγηση με ποσό), CHARGE_OPERATOR (επιβεβαιωμένο έλλειμμα, χρέωση χειριστή, μόνο σε βάρδια με έλλειμμα). sessionId από mws_cash_shifts/mws_cash_reconciliation. Σημείωση τουλάχιστον 5 χαρακτήρων. Δείξε την προεπισκόπηση και κάλεσε mws_confirm μόνο μετά από ρητό ναι.',

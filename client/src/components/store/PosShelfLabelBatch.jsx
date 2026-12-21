@@ -27,7 +27,7 @@ export default function PosShelfLabelBatch({api, storeId, scanCatalog, lookupLab
   function addPending() {
     const room = 50 - rows.length;
     const have = new Set(rows.map(row => row.barcode));
-    const extra = (pendingLabels?.pending || []).filter(row => !have.has(row.barcode)).slice(0, Math.max(0, room))
+    const extra = (pendingLabels?.pending || []).filter(row => !have.has(row.barcode) && isShelfLabelBarcode(row.barcode)).slice(0, Math.max(0, room))
       .map(row => ({barcode: row.barcode, productId: row.productId, productName: row.productName, sku: row.sku, price: row.price, reason: row.reason}));
     if (!extra.length) return setError(room <= 0 ? "Η λίστα έχει ήδη 50 ετικέτες." : "Δεν υπάρχουν άλλες εκκρεμείς ετικέτες.");
     setError("");
@@ -124,6 +124,7 @@ export default function PosShelfLabelBatch({api, storeId, scanCatalog, lookupLab
       <b>Εκκρεμείς ετικέτες: {pendingLabels.total}</b> (νέα είδη / αλλαγές τιμών){" "}
       <button type="button" disabled={busy || !pendingLabels.total} onClick={addPending}>Πρόσθεσε τις εκκρεμείς</button>
       {pendingLabels.withoutBarcode?.length > 0 && <small> · {pendingLabels.withoutBarcode.length} χωρίς barcode (χρειάζονται barcode)</small>}
+      {pendingLabels.invalidBarcode?.length > 0 && <small> · {pendingLabels.invalidBarcode.length} με μη έγκυρο barcode (χρειάζονται EAN/UPC)</small>}
     </p>}
     {printedAsk && <p role="status">Τυπώθηκαν σωστά οι ετικέτες;{" "}
       <button type="button" disabled={busy} onClick={markPrinted}>Ναι, σημείωσέ τες ως τυπωμένες</button>{" "}
