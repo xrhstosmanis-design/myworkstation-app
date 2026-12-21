@@ -523,6 +523,10 @@ async function patchPurchaseLine(tx,req,found,current,body,{allowDelegatedTaxono
   return {ok:true,...c,invoiceUnit,stockUnitsPerInvoiceUnit,stockQuantity:c.quantity*stockUnitsPerInvoiceUnit,mappingLearned:learned,centralLearning};
 }
 async function deletePurchaseLine(tx,req,found,current){
+  // The draft document keeps a trigger-synced copy of each order line; remove it
+  // too, or the draft document keeps orphan rows that block later refills.
+  // purchaseOrderLineId is added by the startup bootstrap, so read it via jsonb.
+  await tx.$executeRaw`DELETE FROM "PurchaseDocumentLine" dl USING "PurchaseOrder" o,"PurchaseDocument" d WHERE o."id"=${found.id} AND d."id"=to_jsonb(o)->>'sourceDocumentId' AND d."status"='DRAFT' AND dl."purchaseDocumentId"=d."id" AND to_jsonb(dl)->>'purchaseOrderLineId'=${current.id}`;
   await tx.$executeRaw`DELETE FROM "PurchaseOrderLine" WHERE "id"=${current.id}`;await writePurchaseAudit(tx,req,{storeId:found.storeId,eventType:"PURCHASE_ORDER_LINE_DELETED",details:{orderId:found.id,lineId:current.id,invoiceNumber:found.invoiceNumber,line:auditLineState(current)}})
 }
 

@@ -9,6 +9,10 @@
 
 ## 21/12/2026 — Deploy blocker `PurchasePackRepair` (σελίδα Claude, ανάθεση ιδιοκτήτη) · AWAITING CI
 
+## 21/12/2026 — Ορφανές γραμμές εγγράφου σε πρόχειρα αγοράς (1578259, 087887) · AWAITING LAB
+
+Η διαγραφή γραμμής προχείρου έσβηνε μόνο τη γραμμή παραγγελίας και άφηνε ορφανό το συγχρονισμένο αντίγραφο στο έγγραφο. Η συμπλήρωση myDATA σταματούσε σιωπηλά. Τώρα η διαγραφή σβήνει και το αντίγραφο, και η συμπλήρωση καθαρίζει μόνο τα ορφανά αντίγραφα κενού προχείρου. Checkpoint: [`CHANGES/2026-12-21-purchase-draft-orphan-document-lines.md`](CHANGES/2026-12-21-purchase-draft-orphan-document-lines.md).
+
 Από τις 22:22 UTC 20/12 κάθε deploy αποτυγχάνει: η runtime σχέση `PurchasePackRepair` δεν περιέχεται στον reviewed κατάλογο. Οι δείκτες επισκευής πάνε πλέον στο `StoreOperatorAudit`, και ένα βήμα εκκίνησης μεταφέρει τις 129 γραμμές με επαλήθευση πριν διαγράψει τον πίνακα. [Checkpoint](CHANGES/2026-12-21-pack-repair-unreviewed-relation.md)
 
 
