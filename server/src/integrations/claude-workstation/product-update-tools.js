@@ -19,17 +19,25 @@ async function readCard(grant, ctx, storeId, productId) {
   const row = r.ok && Array.isArray(r.data) ? r.data.find(p => p.id === productId) : null;
   if (!row) return null;
   const stores = (Array.isArray(row.stores) ? row.stores : []).map(s => ({storeId: s.storeId, storeName: s.storeName, salePrice: s.salePrice == null ? null : money(s.salePrice), active: s.active !== false}));
-  return {id: row.id, name: row.name, sku: row.sku ?? null, basePrice: money(row.salePrice || 0), vatRate: Number(row.vatRate ?? 0), vatVerified: Boolean(row.vatVerified), stores};
+  return {id: row.id, name: row.name, sku: row.sku ?? null, basePrice: money(row.salePrice || 0), vatRate: Number(row.vatRate ?? 0), vatVerified: Boolean(row.vatVerified), stores,
+    costPrice: row.costPrice == null ? null : Number(row.costPrice)};
 }
+// Περιθώριο: λιανική χωρίς ΦΠΑ έναντι κόστους (χωρίς ΦΠΑ) της καρτέλας.
+const margin = (price, vat, cost) => {
+  if (!(price > 0) || cost == null || !(cost > 0)) return null;
+  const net = price / (1 + vat / 100);
+  return {netPrice: money(net), marginPercent: Math.round((net - cost) / net * 1000) / 10};
+};
 const fingerprint = card => JSON.stringify([card.basePrice, card.vatRate, card.stores.map(s => [s.storeId, s.salePrice, s.active]).sort()]);
 
 export const productUpdateTools = [
   {name: 'mws_prepare_product_update', title: 'Προετοιμασία αλλαγής τιμής/ΦΠΑ/κατάστασης ειδών', readOnly: true,
-    description: 'Ετοιμάζει (ΔΕΝ εκτελεί) αλλαγές σε έως 50 υπάρχοντα είδη: λιανική τιμή, ΦΠΑ %, ενεργό/ανενεργό. scope=STORE αλλάζει μόνο το κατάστημα storeId· scope=ALL_STORES αλλάζει τη βασική τιμή και την τιμή/κατάσταση σε όλα τα καταστήματα όπου υπάρχει το είδος. Το ΦΠΑ είναι πάντα για όλη την εταιρεία. Μόνο Ιδιοκτήτης/Super Admin. Εκτέλεση μόνο με mws_confirm μετά από ρητό ναι.',
+    description: 'Ετοιμάζει (ΔΕΝ εκτελεί) αλλαγές σε έως 200 υπάρχοντα είδη: λιανική τιμή (ποσό ή ποσοστό, με κόστος και περιθώριο στην προεπισκόπηση), ΦΠΑ %, ενεργό/ανενεργό. scope=STORE αλλάζει μόνο το κατάστημα storeId· scope=ALL_STORES αλλάζει τη βασική τιμή και την τιμή/κατάσταση σε όλα τα καταστήματα όπου υπάρχει το είδος. Το ΦΠΑ είναι πάντα για όλη την εταιρεία. Μόνο Ιδιοκτήτης/Super Admin. Εκτέλεση μόνο με mws_confirm μετά από ρητό ναι.',
     inputSchema: {type: 'object', additionalProperties: false, required: ['storeId', 'items'], properties: {storeId: {type: 'string'},
       scope: {type: 'string', enum: ['STORE', 'ALL_STORES'], default: 'STORE'},
-      items: {type: 'array', minItems: 1, maxItems: 50, items: {type: 'object', additionalProperties: false, required: ['productId'], properties: {
-        productId: {type: 'string', description: 'Από το mws_find_products'}, salePrice: {type: 'number', minimum: 0, description: 'Λιανική με ΦΠΑ'},
+      items: {type: 'array', minItems: 1, maxItems: 200, items: {type: 'object', additionalProperties: false, required: ['productId'], properties: {
+        productId: {type: 'string', description: 'Από το mws_find_products'}, salePrice: {type: 'number', minimum: 0, description: 'Νέα λιανική με ΦΠΑ'},
+        changePercent: {type: 'number', minimum: -90, maximum: 500, description: 'Αντί για salePrice: αλλαγή λιανικής κατά ποσοστό (π.χ. 5 = +5%, -10 = -10%), στρογγυλοποίηση σε λεπτά'},
         vatRate: {type: 'number', enum: [0, 4, 6, 9, 13, 17, 24]}, active: {type: 'boolean'}}}}}},
     async run(grant, args, ctx) {
       only(args, ['storeId', 'scope', 'items']);
@@ -37,13 +45,15 @@ export const productUpdateTools = [
       if (typeof args.storeId !== 'string' || !ID.test(args.storeId)) fail('MWS_INVALID_ARGUMENTS', 422);
       const storeId = args.storeId, scope = args.scope ?? 'STORE';
       if (!['STORE', 'ALL_STORES'].includes(scope)) fail('MWS_INVALID_ARGUMENTS', 422);
-      if (!Array.isArray(args.items) || !args.items.length || args.items.length > 50) fail('MWS_INVALID_ARGUMENTS', 422);
-      const items = args.items.map(i => {only(i, ['productId', 'salePrice', 'vatRate', 'active']);
+      if (!Array.isArray(args.items) || !args.items.length || args.items.length > 200) fail('MWS_INVALID_ARGUMENTS', 422);
+      const items = args.items.map(i => {only(i, ['productId', 'salePrice', 'changePercent', 'vatRate', 'active']);
+        if (i.salePrice !== undefined && i.changePercent !== undefined) fail('MWS_INVALID_ARGUMENTS', 422);
+        if (i.changePercent !== undefined && !(typeof i.changePercent === 'number' && Number.isFinite(i.changePercent) && i.changePercent >= -90 && i.changePercent <= 500)) fail('MWS_INVALID_ARGUMENTS', 422);
         if (typeof i.productId !== 'string' || !ID.test(i.productId)) fail('MWS_INVALID_ARGUMENTS', 422);
         if (i.salePrice !== undefined && !(typeof i.salePrice === 'number' && Number.isFinite(i.salePrice) && i.salePrice >= 0 && i.salePrice <= 100000)) fail('MWS_INVALID_ARGUMENTS', 422);
         if (i.vatRate !== undefined && ![0, 4, 6, 9, 13, 17, 24].includes(i.vatRate)) fail('MWS_INVALID_ARGUMENTS', 422);
         if (i.active !== undefined && typeof i.active !== 'boolean') fail('MWS_INVALID_ARGUMENTS', 422);
-        if (i.salePrice === undefined && i.vatRate === undefined && i.active === undefined) fail('MWS_INVALID_ARGUMENTS', 422);
+        if (i.salePrice === undefined && i.changePercent === undefined && i.vatRate === undefined && i.active === undefined) fail('MWS_INVALID_ARGUMENTS', 422);
         return i;});
       if (new Set(items.map(i => i.productId)).size !== items.length) fail('MWS_INVALID_ARGUMENTS', 422);
       const rows = [], plans = [];
@@ -52,14 +62,22 @@ export const productUpdateTools = [
         if (!card) {rows.push({productId: item.productId, ok: false, why: 'Δεν βρέθηκε.'}); continue;}
         const here = card.stores.find(s => s.storeId === storeId);
         if (scope === 'STORE' && !here) {rows.push({productId: item.productId, name: card.name, ok: false, why: 'Το είδος δεν υπάρχει σε αυτό το κατάστημα.'}); continue;}
-        const price = item.salePrice === undefined ? undefined : money(item.salePrice);
         const targets = scope === 'STORE' ? [here] : card.stores;
-        const stores = targets.map(s => ({storeId: s.storeId, active: item.active ?? s.active, salePrice: price ?? s.salePrice}));
-        const basePrice = scope === 'ALL_STORES' && price !== undefined ? price : card.basePrice;
+        const pct = item.changePercent;
+        const bump = v => money(Number(v) * (1 + pct / 100));
+        const price = item.salePrice !== undefined ? money(item.salePrice) : undefined;
+        // Ποσοστό: εφαρμόζεται στην τρέχουσα τιμή κάθε καταστήματος (και στη βασική για ALL_STORES).
+        const stores = targets.map(s => ({storeId: s.storeId, active: item.active ?? s.active,
+          salePrice: pct !== undefined ? bump(s.salePrice ?? card.basePrice) : price ?? s.salePrice}));
+        const basePrice = scope === 'ALL_STORES' ? (pct !== undefined ? bump(card.basePrice) : price ?? card.basePrice) : card.basePrice;
         const body = {basePrice, ...(item.vatRate !== undefined ? {vatRate: item.vatRate, vatVerified: true} : {}), stores};
-        rows.push({productId: card.id, name: card.name, sku: card.sku, ok: true,
-          before: {salePrice: scope === 'STORE' ? here.salePrice ?? card.basePrice : card.basePrice, vatRate: card.vatRate, active: scope === 'STORE' ? here.active : undefined},
-          after: {salePrice: price ?? (scope === 'STORE' ? here.salePrice ?? card.basePrice : card.basePrice), vatRate: item.vatRate ?? card.vatRate, ...(item.active !== undefined ? {active: item.active} : {})},
+        const beforePrice = scope === 'STORE' ? here.salePrice ?? card.basePrice : card.basePrice;
+        const afterPrice = scope === 'STORE' ? stores[0].salePrice ?? card.basePrice : basePrice;
+        const vatAfter = item.vatRate ?? card.vatRate, mAfter = margin(afterPrice, vatAfter, card.costPrice);
+        rows.push({productId: card.id, name: card.name, sku: card.sku, ok: true, ...(card.costPrice != null ? {costPrice: card.costPrice} : {}),
+          before: {salePrice: beforePrice, vatRate: card.vatRate, active: scope === 'STORE' ? here.active : undefined, margin: margin(beforePrice, card.vatRate, card.costPrice)},
+          after: {salePrice: afterPrice, vatRate: vatAfter, ...(item.active !== undefined ? {active: item.active} : {}), margin: mAfter},
+          ...(mAfter && mAfter.marginPercent < 0 ? {warning: 'Η νέα λιανική είναι κάτω από το κόστος.'} : {}),
           stores: stores.length, ...(item.vatRate !== undefined && item.vatRate !== card.vatRate ? {note: 'Το ΦΠΑ αλλάζει σε όλα τα καταστήματα.'} : {})});
         plans.push({productId: card.id, fingerprint: fingerprint(card), body});
       }
@@ -67,7 +85,8 @@ export const productUpdateTools = [
       const c = ctx.confirmations.create(grant, {action: 'PRODUCT_UPDATE', storeId, payload: {storeId, scope, plans}});
       return {ok: true, action: scope === 'STORE' ? 'Αλλαγή ειδών σε αυτό το κατάστημα' : 'Αλλαγή ειδών σε όλα τα καταστήματα', storeId, scope,
         count: plans.length, changes: rows.filter(r => r.ok), notAllowed: rows.filter(r => !r.ok),
-        effect: 'Γράφεται ιστορικό τιμών όπως στην οθόνη. Απόθεμα, barcode και κωδικοί δεν αλλάζουν.', ...c};
+        belowCost: rows.filter(r => r.warning).length,
+        effect: 'Γράφεται ιστορικό τιμών όπως στην οθόνη. Απόθεμα, barcode και κωδικοί δεν αλλάζουν. Όπου η λιανική αλλάζει, η ετικέτα ραφιού μπαίνει στις εκκρεμείς ετικέτες (αν η παρακολούθηση είναι ενεργή).', ...c};
     }},
 ];
 
@@ -88,6 +107,7 @@ export const productUpdateConfirm = {
       const r = await storeCall(grant, ctx, storeId, {method: 'PATCH', path: `/api/owner-products/${encodeURIComponent(plan.productId)}/prices`, body: plan.body});
       results.push(r.ok ? {productId: plan.productId, ok: true} : {productId: plan.productId, ok: false, why: r.status === 403 ? 'Χωρίς δικαίωμα.' : (r.message || 'Απορρίφθηκε.')});
     }
-    return {ok: results.every(r => r.ok), done: results.filter(r => r.ok).length, failed: results.filter(r => !r.ok).length, results};
+    return {ok: results.every(r => r.ok), done: results.filter(r => r.ok).length, failed: results.filter(r => !r.ok).length, results,
+      next: 'Οι νέες τιμές θέλουν ετικέτα ραφιού: δες mws_shelf_labels_pending ή το κουμπί «🏷 … ετικέτες για εκτύπωση» στο POS.'};
   },
 };
