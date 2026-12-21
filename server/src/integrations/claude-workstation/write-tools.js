@@ -68,18 +68,47 @@ export const writeTools = [
       return {ok: true, found: Boolean(s), supplier: s ? {supplierId: s.id, name: s.name, taxId: s.taxId || taxId} : null};
     }},
   {name: 'mws_find_products', title: 'Αναζήτηση ειδών', readOnly: true,
-    description: 'Αναζητά ενεργά είδη του καταστήματος με όνομα, κωδικό ή barcode, για αντιστοίχιση γραμμών τιμολογίου.',
-    inputSchema: {type: 'object', additionalProperties: false, required: ['storeId', 'q'],
-      properties: {storeId: {type: 'string'}, q: {type: 'string', minLength: 2, maxLength: 120}}},
+    description: 'Αναζητά ενεργά είδη του καταστήματος με όνομα, κωδικό ή barcode, με σελίδες (page). Με supplierId + supplierCode βρίσκει το είδος από τη μόνιμη αντιστοίχιση κωδικού προμηθευτή (ή barcode).',
+    inputSchema: {type: 'object', additionalProperties: false, required: ['storeId'],
+      properties: {storeId: {type: 'string'}, q: {type: 'string', minLength: 2, maxLength: 120}, page: {type: 'integer', minimum: 1, maximum: 200},
+        pageSize: {type: 'integer', minimum: 1, maximum: 100}, supplierId: {type: 'string'}, supplierCode: {type: 'string', maxLength: 120}, barcode: {type: 'string', maxLength: 120}}},
     async run(grant, args, ctx) {
-      only(args, ['storeId', 'q']);
-      const storeId = str(args.storeId, {pattern: ID, required: true}), q = str(args.q, {max: 120, required: true});
+      only(args, ['storeId', 'q', 'page', 'pageSize', 'supplierId', 'supplierCode', 'barcode']);
+      const storeId = str(args.storeId, {pattern: ID, required: true});
+      if (args.supplierCode !== undefined || (args.supplierId !== undefined && args.barcode !== undefined)) {
+        const supplierId = str(args.supplierId, {pattern: ID, required: true});
+        const r = await storeCall(grant, ctx, storeId, {method: 'POST', path: '/api/commerce/supplier-item-mappings/resolve',
+          body: {supplierId, items: [{supplierItemCode: str(args.supplierCode, {max: 120}) || null, barcode: str(args.barcode, {max: 120}) || null}]}});
+        if (!r.ok) return failure(r);
+        const m = r.data?.results?.[0]?.match;
+        return {ok: true, matched: Boolean(m), via: m?.matchType ?? null, item: m ? {productId: m.productId, name: m.productName, sku: m.sku ?? null,
+          unitsPerPackage: m.unitsPerPackage == null ? null : Number(m.unitsPerPackage), lastUnitCost: m.lastUnitCost == null ? null : Number(m.lastUnitCost)} : null};
+      }
+      const q = str(args.q, {max: 120, required: true});
       if (q.length < 2) fail('MWS_INVALID_ARGUMENTS', 422);
-      const r = await storeCall(grant, ctx, storeId, {method: 'GET', path: '/api/inventory-archive', query: {storeId, q, status: 'ACTIVE', pageSize: '25'}});
+      const page = args.page === undefined ? 1 : args.page, pageSize = args.pageSize === undefined ? 25 : args.pageSize;
+      if (!Number.isInteger(page) || page < 1 || page > 200 || !Number.isInteger(pageSize) || pageSize < 1 || pageSize > 100) fail('MWS_INVALID_ARGUMENTS', 422);
+      const r = await storeCall(grant, ctx, storeId, {method: 'GET', path: '/api/inventory-archive', query: {storeId, q, status: 'ACTIVE', page: String(page), pageSize: String(pageSize)}});
       if (!r.ok) return failure(r);
-      const items = (r.data?.items || []).slice(0, 25).map(p => ({productId: p.productId || p.id, name: p.name, sku: p.sku ?? null,
+      const items = (r.data?.items || []).slice(0, pageSize).map(p => ({productId: p.productId || p.id, name: p.name, sku: p.sku ?? null,
         barcode: p.barcode ?? null, vatRate: p.vatRate ?? null, lastPurchasePrice: p.lastPurchasePrice ?? null, salePrice: p.salePrice ?? null}));
-      return {ok: true, total: r.data?.total ?? items.length, items};
+      const total = Number(r.data?.total ?? items.length);
+      return {ok: true, total, page, pageSize, hasMore: page * pageSize < total, items};
+    }},
+  {name: 'mws_supplier_mappings', title: 'Αντιστοιχίσεις κωδικών προμηθευτή', readOnly: true,
+    description: 'Οι μόνιμες αντιστοιχίσεις κωδικός προμηθευτή → είδος (με τεμάχια ανά μονάδα τιμολογίου) ενός προμηθευτή, ώστε τα επόμενα τιμολόγια να έρχονται έτοιμα.',
+    inputSchema: {type: 'object', additionalProperties: false, required: ['storeId', 'supplierId'], properties: {storeId: {type: 'string'}, supplierId: {type: 'string'},
+      q: {type: 'string', maxLength: 120, description: 'Φίλτρο κωδικού/περιγραφής/είδους'}}},
+    async run(grant, args, ctx) {
+      only(args, ['storeId', 'supplierId', 'q']);
+      const storeId = str(args.storeId, {pattern: ID, required: true}), supplierId = str(args.supplierId, {pattern: ID, required: true});
+      const q = (str(args.q, {max: 120}) || '').toLowerCase();
+      const r = await storeCall(grant, ctx, storeId, {method: 'GET', path: '/api/commerce/supplier-item-mappings', query: {supplierId}, maxBytes: 4 << 20});
+      if (!r.ok) return failure(r);
+      const rows = (Array.isArray(r.data) ? r.data : []).filter(m => !q || [m.supplierItemCode, m.lastDescription, m.productName].some(v => String(v || '').toLowerCase().includes(q)));
+      return {ok: true, supplierId, total: rows.length, truncated: rows.length > 300, items: rows.slice(0, 300).map(m => ({supplierCode: m.supplierItemCode, barcode: m.supplierBarcode ?? null,
+        productId: m.productId, product: m.productName, sku: m.sku ?? null, unitsPerPackage: m.unitsPerPackage == null ? null : Number(m.unitsPerPackage),
+        lastDescription: m.lastDescription ?? null, lastUnitCost: m.lastUnitCost == null ? null : Number(m.lastUnitCost), usageCount: Number(m.usageCount || 0), confirmed: Boolean(m.confirmedAt)}))};
     }},
   {name: 'mws_supplier_open_invoices', title: 'Ανοιχτά τιμολόγια προμηθευτή', readOnly: true,
     description: 'Τα απλήρωτα ή μερικώς πληρωμένα τιμολόγια ενός προμηθευτή στο κατάστημα, για πληρωμή.',
@@ -97,11 +126,11 @@ export const writeTools = [
       storeId: {type: 'string'}, supplierId: {type: 'string', description: 'Από το mws_find_supplier'},
       invoiceNumber: {type: 'string', maxLength: 100}, invoiceDate: {type: 'string', pattern: '^\\d{4}-\\d{2}-\\d{2}$'},
       printedTotal: {type: 'number', minimum: 0, description: 'Πληρωτέο όπως είναι τυπωμένο'},
-      lines: {type: 'array', minItems: 1, maxItems: 80, items: lineSchema}}},
+      lines: {type: 'array', minItems: 1, maxItems: 200, items: lineSchema}}},
     async run(grant, args, ctx) {
       only(args, ['storeId', 'supplierId', 'invoiceNumber', 'invoiceDate', 'printedTotal', 'lines']);
       const storeId = str(args.storeId, {pattern: ID, required: true});
-      if (!Array.isArray(args.lines) || !args.lines.length || args.lines.length > 80) fail('MWS_INVALID_ARGUMENTS', 422);
+      if (!Array.isArray(args.lines) || !args.lines.length || args.lines.length > 200) fail('MWS_INVALID_ARGUMENTS', 422);
       const lines = args.lines.map(readLine);
       if (grant.kind === 'STAFF' && lines.some(l => !l.productId)) return {ok: false, reason: 'Για Προσωπικό κάθε γραμμή χρειάζεται υπάρχον είδος (mws_find_products).'};
       const supplierId = str(args.supplierId, {pattern: ID}), invoiceNumber = str(args.invoiceNumber, {max: 100});
@@ -225,9 +254,20 @@ export const writeTools = [
     }},
   {name: 'mws_confirm', title: 'Επιβεβαίωση καταχώρησης', readOnly: false, destructive: true,
     description: 'Εκτελεί ΜΙΑ ενέργεια που ετοιμάστηκε με mws_prepare_*, μόνο αφού ο χρήστης είδε την προεπισκόπηση και είπε ρητά ναι. Επανάληψη με το ίδιο confirmationId δεν δημιουργεί δεύτερη εγγραφή.',
-    inputSchema: {type: 'object', additionalProperties: false, required: ['confirmationId'], properties: {confirmationId: {type: 'string'}}},
+    inputSchema: {type: 'object', additionalProperties: false, properties: {confirmationId: {type: 'string'},
+      confirmationIds: {type: 'array', minItems: 1, maxItems: 50, items: {type: 'string'}, description: 'Πολλές προετοιμασίες με μία έγκριση· εκτελούνται με τη σειρά, μία φορά η καθεμία'}}},
     async run(grant, args, ctx) {
-      only(args, ['confirmationId']);
+      only(args, ['confirmationId', 'confirmationIds']);
+      if ((args.confirmationId === undefined) === (args.confirmationIds === undefined)) fail('MWS_INVALID_ARGUMENTS', 422);
+      if (args.confirmationIds !== undefined) {
+        if (!Array.isArray(args.confirmationIds) || !args.confirmationIds.length || args.confirmationIds.length > 50 || new Set(args.confirmationIds).size !== args.confirmationIds.length) fail('MWS_INVALID_ARGUMENTS', 422);
+        const results = [];
+        for (const id of args.confirmationIds) {
+          try {results.push({confirmationId: id, ...(await this.run(grant, {confirmationId: id}, ctx))});}
+          catch (e) {results.push({confirmationId: id, ok: false, error: e?.code || 'MWS_FAILED'});}
+        }
+        return {ok: results.every(r => r.ok !== false), done: results.filter(r => r.ok !== false).length, failed: results.filter(r => r.ok === false).length, results};
+      }
       return ctx.confirmations.run(grant, args.confirmationId, async item => {
         if (item.action === 'PURCHASE_DRAFT') {
           const head = await storeCall(grant, ctx, item.storeId, {method: 'POST', path: '/api/purchase-orders', body: item.payload.header});
