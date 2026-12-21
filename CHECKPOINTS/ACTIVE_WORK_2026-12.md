@@ -8,6 +8,25 @@
 - Το CI (`tools/verify-checkpoint-policy.mjs`) δέχεται για αλλαγές κώδικα ενημέρωση αυτού του αρχείου μαζί με νέο `CHECKPOINTS/CHANGES/*.md`. Για τη μετάβαση δέχεται προσωρινά και το παλιό αρχείο με προειδοποίηση, ώστε να μη σπάσουν ήδη ανοιχτά PR άλλων σελίδων.
 - Όταν και αυτό το αρχείο μεγαλώσει (ενδεικτικά πάνω από 256 KiB), συνεχίζουμε σε νέο αρχείο με τον ίδιο τρόπο.
 
+## 2026-12-21 — Claude ανά χρήστη (δικαίωμα «claude.use» από τον ιδιοκτήτη) + οδηγίες σύνδεσης
+- Branch `feat/claude-owner-list2-20261221` (#4876). Checkpoint: `CHECKPOINTS/CHANGES/2026-12-21-claude-per-user-access.md`. LAB: εκκρεμεί.
+
+## 2026-12-21 — Claude: λίστα ιδιοκτήτη 2 (σύνολο επικεφαλίδας, παράκαμψη διπλού με MARK, αρχειοθέτηση οριστικών, έξοδα/πιστωτικά με κατηγορία, ανάθεση προμηθευτή)
+- Branch `feat/claude-owner-list2-20261221` (πάνω στο #4875). Checkpoint: `CHECKPOINTS/CHANGES/2026-12-21-claude-owner-list2.md`. LAB: εκκρεμεί.
+
+## 2026-12-21 — «Σύνδεση με Claude» module ανά κατάστημα (1.500 € + 100 €/μήνα)
+- Branch `feat/claude-module-per-store-20261221` (πάνω στο #4872). Checkpoint: `CHECKPOINTS/CHANGES/2026-12-21-claude-module-per-store.md`. LAB: εκκρεμεί.
+
+## 21/12/2026 — CLAUDE-MWS-01 · Πληρωμή μέσω Claude με πραγματική ώρα · AWAITING CI
+
+Μια σημερινή πληρωμή παίρνει την ώρα εκτέλεσης, όχι πάντα 12:00. Η LAB πληρωμή από ταμείο βάρδιας (21/12 06:18) πέρασε. [Checkpoint](CHANGES/2026-12-21-claude-payment-actual-time.md)
+## 21/12/2026 — Λίστα ιδιοκτήτη §7β: «δεν είναι διπλό» με αιτιολογία (Ιδιοκτήτης/Super Admin) · AWAITING CI
+
+Ρητή επιβεβαίωση για ένα συγκεκριμένο ζεύγος παραστατικών. Καταγράφεται στο StoreOperatorAudit και οι έλεγχοι διπλοεγγραφής παραλείπουν μόνο αυτό το ζεύγος. Νέα GET duplicate-check και POST not-duplicate, και εργαλεία Claude. [Checkpoint](CHANGES/2026-12-21-invoice-confirm-not-duplicate.md)
+
+## 21/12/2026 — Λίστα ιδιοκτήτη §7α: το «πιθανό διπλό POS/myDATA» λέει ποιο παραστατικό · AWAITING CI
+
+Το μήνυμα αναφέρει σειρά/αριθμό, ημερομηνία, ποσό και ΜΑΡΚ του παραστατικού myDATA που θεωρείται διπλό. Ο έλεγχος δεν αλλάζει. [Checkpoint](CHANGES/2026-12-21-invoice-duplicate-message-details.md)
 
 
 ## 21/12/2026 — PACK-REPAIR-01 · Διορθώσεις συσκευασίας και απογραφές · AWAITING CI
@@ -19,6 +38,21 @@
 ## 21/12/2026 — Email υπολοίπου AI πλατφόρμας · ΑΝΑΜΟΝΗ CI
 
 Email στον Super Admin όταν το εκτιμώμενο υπόλοιπο OpenAI πέσει κάτω από τα όρια ή μηδενιστεί. Η ένδειξη γίνεται «εξαντλημένο» όταν η OpenAI απαντά ότι δεν υπάρχει υπόλοιπο. Καταγράφεται και το 404 `model_not_found` για `gpt-5-mini`/`gpt-5`. [Checkpoint](CHANGES/2026-12-21-ai-credit-warnings.md).
+## 2026-12-21 — Claude: πιστωτικά «μόνο αξίας» (§3 Α)
+- Branch `feat/value-only-credit-20261221` (στοιβάζεται πάνω στο #4862). Checkpoint: `CHECKPOINTS/CHANGES/2026-12-21-claude-value-only-credit.md`. LAB: εκκρεμεί.
+
+## 21/12/2026 — Λίστα ιδιοκτήτη §1: μαζική αρχειοθέτηση με αιτιολογία και επαναφορά · AWAITING CI
+
+Νέα archive-batch και unarchive-batch (έως 50, με αιτιολογία στο audit, όχι μόνο myDATA) και εργαλείο Claude. [Checkpoint](CHANGES/2026-12-21-purchase-archive-batch.md)
+## 2026-12-21 — Claude: νέος προμηθευτής από ΑΦΜ (§4α)
+- Branch `feat/claude-new-supplier-20261221`. Checkpoint: `CHECKPOINTS/CHANGES/2026-12-21-claude-new-supplier.md`. LAB: εκκρεμεί.
+## 2026-12-21 — Claude: ΤΜΧ→τεμάχιο, προειδοποίηση ποσότητας (§9)
+- Branch `feat/claude-units-qty-warning-20261221`. Checkpoint: `CHECKPOINTS/CHANGES/2026-12-21-claude-units-qty-warning.md`. LAB: εκκρεμεί.
+## 2026-12-21 — Claude: αλλαγή τιμής/ΦΠΑ/κατάστασης ειδών (§5)
+- Branch `feat/claude-product-price-update-20261221`. Checkpoint: `CHECKPOINTS/CHANGES/2026-12-21-claude-product-update.md`. LAB: εκκρεμεί.
+## 2026-12-21 — Αντιστοιχίσεις κωδικών προμηθευτή μέσω Claude (§6)
+- Branch `feat/claude-set-supplier-mappings-20261221`. Checkpoint: `CHECKPOINTS/CHANGES/2026-12-21-claude-set-supplier-mappings.md`. LAB: εκκρεμεί.
+
 ## 21/12/2026 — REMOTE-RESILIENCE-01 / REMOTE-TOUCHPAD-01 · USER PASS (σύνδεση/σταθερότητα/διακοπή)
 
 ΕΡΓΑΣΤΗΡΙΟ ΔΟΚΙΜΩΝ · Ταμείο 1, 06:09–06:13, από κινητό, Agent 2.0.4, LIVE 2998ffa. Οι κινήσεις touchpad αναφέρθηκαν «οκ» χωρίς επιβεβαίωση ανά κίνηση. Το κενό δικτύου και η εναλλαγή εφαρμογής: NOT TESTED. Manual: [`docs/manual/remote-support/PASS.md`](../docs/manual/remote-support/PASS.md).

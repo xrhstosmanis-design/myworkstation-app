@@ -1,4 +1,5 @@
 import {fail} from './errors.js';
+import {planNotDuplicate, applyNotDuplicate} from './duplicate-tools.js';
 import {call, mapLimit, n2} from './cash-tools.js';
 
 // Τιμολόγηση οριστικών τιμολογίων αγορών και διόρθωση προβληματικών, μέσω
@@ -127,6 +128,44 @@ async function pageContent(page) {
 
 const pickLine = l => Object.fromEntries(Object.entries(l || {}).filter(([k, v]) => v !== null && v !== undefined && v !== '' && typeof v !== 'object').slice(0, 24));
 
+
+// Λίστα ιδιοκτήτη 2 §1: διόρθωση του τυπωμένου συνόλου επικεφαλίδας (native GET/POST /:orderId/printed-total).
+async function preparePrintedTotal(grant, ctx, {storeId, orderId, reason, args}) {
+  const others = ['supplierId', 'updateLines', 'deleteLineIds', 'addLines', 'openForReview', 'finalizeOnly', 'refinalize', 'acceptNegativeStock'].filter(k => args[k] !== undefined);
+  if (others.length) return {ok: false, reason: 'Το printedTotal διορθώνεται μόνο του· οι άλλες αλλαγές γίνονται σε ξεχωριστή διόρθωση.', others};
+  const okNum = v => typeof v === 'number' && Number.isFinite(v) && v >= 0 && v <= 9999999;
+  if (!okNum(args.printedTotal) || (args.printedNet === undefined) !== (args.printedVat === undefined)
+    || (args.printedNet !== undefined && !(okNum(args.printedNet) && okNum(args.printedVat)))) fail('MWS_INVALID_ARGUMENTS', 422);
+  const query = {storeId, totalGross: String(args.printedTotal), ...(args.printedNet !== undefined ? {totalNet: String(args.printedNet), totalVat: String(args.printedVat)} : {})};
+  const p = await call(grant, ctx, storeId, {method: 'GET', path: `${base(orderId)}/printed-total`, query});
+  if (!p.ok) return native(p);
+  if (p.data?.unchanged) return {ok: false, reason: 'Το σύνολο της επικεφαλίδας είναι ήδη αυτό.', ...p.data};
+  const body = {storeId, totalGross: args.printedTotal, ...(args.printedNet !== undefined ? {totalNet: args.printedNet, totalVat: args.printedVat} : {}), reason: `${reason} · Από Claude`.slice(0, 300)};
+  const c = ctx.confirmations.create(grant, {action: 'PURCHASE_PRINTED_TOTAL', storeId, payload: {orderId, body}});
+  const gap = Math.round((Number(p.data.linesGross) - args.printedTotal) * 100) / 100;
+  return {ok: true, action: 'Διόρθωση τυπωμένου συνόλου επικεφαλίδας', storeId, orderId, reason, before: p.data.before, after: p.data.after, linesGross: p.data.linesGross,
+    ...(Math.abs(gap) > 0.05 ? {warning: `Οι γραμμές αθροίζουν ${p.data.linesGross} € — διαφορά ${gap} € από το νέο σύνολο. Έλεγξε ότι οι γραμμές είναι σωστές.`} : {}),
+    effect: 'Αλλάζει μόνο το σύνολο του πρόχειρου παραστατικού· γραμμές, απόθεμα και πληρωμές δεν αλλάζουν. Καταγράφεται με την αιτιολογία.', ...c};
+}
+
+async function notDuplicatePlans(grant, ctx, storeId, list, readyIds) {
+  if (list === undefined) return {ok: true, acks: {}, preview: []};
+  if (!Array.isArray(list) || list.length > MAX_ORDERS) fail('MWS_INVALID_ARGUMENTS', 422);
+  if (grant.kind === 'STAFF') return {ok: false, reason: 'Την παράκαμψη ελέγχου διπλού την κάνει μόνο ο Ιδιοκτήτης ή ο Super Admin.'};
+  const acks = {}, preview = [];
+  for (const e of list) {
+    only(e, ['orderId', 'originalMark', 'reason']);
+    const orderId = id(e.orderId);
+    if (!readyIds.includes(orderId)) return {ok: false, reason: `Το ${orderId} δεν είναι στη λίστα που εκτελείται.`};
+    if (acks[orderId]) fail('MWS_INVALID_ARGUMENTS', 422);
+    const p = await planNotDuplicate(grant, ctx, storeId, orderId, {originalMark: e.originalMark, reason: e.reason});
+    if (!p.ok) return {ok: false, orderId, reason: p.reason, ...(p.other ? {other: p.other} : {})};
+    acks[orderId] = p.ack;
+    preview.push({orderId, notDuplicateOf: p.other, originalMark: e.originalMark, reason: e.reason.trim()});
+  }
+  return {ok: true, acks, preview};
+}
+
 export const purchaseFixTools = [
   {name: 'mws_purchase_invoice_detail', title: 'Λεπτομέρειες τιμολογίου αγοράς', readOnly: true,
     description: 'Επικεφαλίδα, γραμμές (με lineId), σύνολα και προειδοποιήσεις ενός τιμολογίου αγοράς. orderId από το mws_purchase_invoices. Χρησιμοποίησέ το πριν από διόρθωση.',
@@ -142,9 +181,10 @@ export const purchaseFixTools = [
     description: 'Ετοιμάζει (ΔΕΝ εκτελεί) την Τιμολόγηση οριστικών τιμολογίων αγοράς (Οριστικό → Τιμολογημένο), έως 50 μαζί. Όσα είναι «σε αναμονή τιμολόγησης» καταχωρούν απόθεμα κατά την τιμολόγηση. Όσα έχουν προειδοποιήσεις εξαιρούνται, εκτός αν includeWithWarnings=true. Δείξε την προεπισκόπηση και κάλεσε mws_confirm μόνο μετά από ρητό ναι.',
     inputSchema: {type: 'object', additionalProperties: false, required: ['storeId', 'orderIds'], properties: {
       storeId: {type: 'string'}, orderIds: {type: 'array', minItems: 1, maxItems: MAX_ORDERS, items: {type: 'string'}},
-      includeWithWarnings: {type: 'boolean'}}},
+      includeWithWarnings: {type: 'boolean'}, confirmNotDuplicate: {type: 'array', maxItems: MAX_ORDERS, description: 'Παράκαμψη ελέγχου διπλού για συγκεκριμένα τιμολόγια: μόνο όταν τα δύο έχουν διαφορετικό αριθμό και διαφορετικό MARK. Αιτιολογία και MARK του πρωτοτύπου υποχρεωτικά.',
+        items: {type: 'object', additionalProperties: false, required: ['orderId', 'originalMark', 'reason'], properties: {orderId: {type: 'string'}, originalMark: {type: 'string'}, reason: {type: 'string', minLength: 10, maxLength: 500}}}}}},
     async run(grant, args, ctx) {
-      only(args, ['storeId', 'orderIds', 'includeWithWarnings']);
+      only(args, ['storeId', 'orderIds', 'includeWithWarnings', 'confirmNotDuplicate']);
       const storeId = id(args.storeId);
       if (!Array.isArray(args.orderIds) || !args.orderIds.length || args.orderIds.length > MAX_ORDERS) fail('MWS_INVALID_ARGUMENTS', 422);
       const ids = args.orderIds.map(id);
@@ -163,11 +203,13 @@ export const purchaseFixTools = [
         else ready.push({...brief, reopenVersion: s.reopenVersion, postsStock: s.awaitingInvoice, warnings: s.warnings});
       }
       if (!ready.length) return {ok: false, reason: 'Κανένα τιμολόγιο δεν είναι έτοιμο για τιμολόγηση.', skipped};
+      const nd = await notDuplicatePlans(grant, ctx, storeId, args.confirmNotDuplicate, ready.map(r => r.orderId));
+      if (!nd.ok) return nd;
       const c = ctx.confirmations.create(grant, {action: 'PURCHASE_INVOICE_BULK', storeId,
-        payload: {orders: ready.map(r => ({orderId: r.orderId, reopenVersion: r.reopenVersion}))}});
+        payload: {orders: ready.map(r => ({orderId: r.orderId, reopenVersion: r.reopenVersion, ...(nd.acks[r.orderId] ? {notDuplicate: nd.acks[r.orderId]} : {})}))}});
       return {ok: true, action: 'Τιμολόγηση οριστικών τιμολογίων αγοράς', storeId, count: ready.length,
         gross: n2(ready.reduce((s, r) => s + (r.gross || 0), 0)), postsStockCount: ready.filter(r => r.postsStock).length,
-        ready, skipped, note: 'Ο server ελέγχει ξανά κάθε τιμολόγιο (σύνολα, αντιστοιχίσεις, διπλοεγγραφές). Όποιο απορριφθεί αναφέρεται χωριστά· τα υπόλοιπα προχωρούν.', ...c};
+        ready, skipped, ...(nd.preview.length ? {notDuplicate: nd.preview} : {}), note: 'Ο server ελέγχει ξανά κάθε τιμολόγιο (σύνολα, αντιστοιχίσεις, διπλοεγγραφές). Όποιο απορριφθεί αναφέρεται χωριστά· τα υπόλοιπα προχωρούν.', ...c};
     }},
 
   {name: 'mws_prepare_purchase_invoice_correction', title: 'Προετοιμασία διόρθωσης τιμολογίου αγοράς', readOnly: true,
@@ -182,10 +224,14 @@ export const purchaseFixTools = [
       refinalize: {type: 'boolean', description: 'Προεπιλογή true: οριστικοποίηση ξανά μετά τη διόρθωση'},
       openForReview: {type: 'boolean', description: 'true: μόνο άνοιγμα ως πρόχειρο (χωρίς αλλαγές), ώστε να φανούν τα πρωτότυπα και να τρέξει ο βοηθός τιμολογίων'},
       finalizeOnly: {type: 'boolean', description: 'true: πρόχειρο που ελέγχθηκε και είναι σωστό οριστικοποιείται χωρίς καμία αλλαγή γραμμής (τα σύνολα μένουν ως έχουν)'},
-      acceptNegativeStock: {type: 'boolean'}}},
+      acceptNegativeStock: {type: 'boolean'},
+      printedTotal: {type: 'number', minimum: 0, description: 'Το «Πληρωτέο / Τελική αξία» όπως είναι τυπωμένο, όταν το σύνολο της επικεφαλίδας γράφτηκε λάθος και οι γραμμές είναι σωστές. Μόνο του (χωρίς άλλες αλλαγές), σε πρόχειρο ή οριστικό που δεν τιμολογήθηκε.'},
+      printedNet: {type: 'number', minimum: 0, description: 'Προαιρετικά: τυπωμένη καθαρή αξία (μαζί με printedVat)'},
+      printedVat: {type: 'number', minimum: 0}}},
     async run(grant, args, ctx) {
-      only(args, ['storeId', 'orderId', 'reason', 'supplierId', 'updateLines', 'deleteLineIds', 'addLines', 'refinalize', 'openForReview', 'finalizeOnly', 'acceptNegativeStock']);
+      only(args, ['storeId', 'orderId', 'reason', 'supplierId', 'updateLines', 'deleteLineIds', 'addLines', 'refinalize', 'openForReview', 'finalizeOnly', 'acceptNegativeStock', 'printedTotal', 'printedNet', 'printedVat']);
       const storeId = id(args.storeId), orderId = id(args.orderId), reason = text(args.reason, {min: 5, max: 500});
+      if (args.printedTotal !== undefined || args.printedNet !== undefined || args.printedVat !== undefined) return preparePrintedTotal(grant, ctx, {storeId, orderId, reason, args});
       const supplierId = args.supplierId === undefined ? undefined : id(args.supplierId);
       const arr = (v, max = 200) => {if (v === undefined) return []; if (!Array.isArray(v) || v.length > max) fail('MWS_INVALID_ARGUMENTS', 422); return v;};
       const updates = arr(args.updateLines).map(u => {only(u, ['lineId', ...LINE_FIELDS]); const {lineId, ...rest} = u;
@@ -259,9 +305,10 @@ export const purchaseFixTools = [
   {name: 'mws_prepare_finalize_purchase_drafts', title: 'Προετοιμασία μαζικής οριστικοποίησης προχείρων', readOnly: true,
     description: 'Ετοιμάζει (ΔΕΝ εκτελεί) οριστικοποίηση έως 50 ΠΡΟΧΕΙΡΩΝ τιμολογίων αγοράς χωρίς καμία αλλαγή γραμμής. Εξαιρούνται όσα δεν είναι πρόχειρα, δεν έχουν προμηθευτή ή γραμμές, ή έχουν γραμμή χωρίς είδος. Η οριστικοποίηση καταχωρεί απόθεμα όπως στο BackOffice (ή αφήνει το τιμολόγιο σε αναμονή τιμολόγησης). Δείξε την προεπισκόπηση και κάλεσε mws_confirm μόνο μετά από ρητό ναι.',
     inputSchema: {type: 'object', additionalProperties: false, required: ['storeId', 'orderIds'], properties: {
-      storeId: {type: 'string'}, orderIds: {type: 'array', minItems: 1, maxItems: MAX_ORDERS, items: {type: 'string'}}}},
+      storeId: {type: 'string'}, orderIds: {type: 'array', minItems: 1, maxItems: MAX_ORDERS, items: {type: 'string'}}, confirmNotDuplicate: {type: 'array', maxItems: MAX_ORDERS, description: 'Παράκαμψη ελέγχου διπλού για συγκεκριμένα τιμολόγια: μόνο όταν τα δύο έχουν διαφορετικό αριθμό και διαφορετικό MARK. Αιτιολογία και MARK του πρωτοτύπου υποχρεωτικά.',
+        items: {type: 'object', additionalProperties: false, required: ['orderId', 'originalMark', 'reason'], properties: {orderId: {type: 'string'}, originalMark: {type: 'string'}, reason: {type: 'string', minLength: 10, maxLength: 500}}}}}},
     async run(grant, args, ctx) {
-      only(args, ['storeId', 'orderIds']);
+      only(args, ['storeId', 'orderIds', 'confirmNotDuplicate']);
       const storeId = id(args.storeId);
       if (!Array.isArray(args.orderIds) || !args.orderIds.length || args.orderIds.length > MAX_ORDERS) fail('MWS_INVALID_ARGUMENTS', 422);
       const ids = args.orderIds.map(id);
@@ -279,10 +326,12 @@ export const purchaseFixTools = [
         else ready.push({...brief, lines: s.lineCount, reopenVersion: s.reopenVersion});
       }
       if (!ready.length) return {ok: false, reason: 'Κανένα πρόχειρο δεν είναι έτοιμο για οριστικοποίηση.', skipped};
+      const nd = await notDuplicatePlans(grant, ctx, storeId, args.confirmNotDuplicate, ready.map(r => r.orderId));
+      if (!nd.ok) return nd;
       const c = ctx.confirmations.create(grant, {action: 'PURCHASE_FINALIZE_BULK', storeId,
-        payload: {orders: ready.map(r => ({orderId: r.orderId, reopenVersion: r.reopenVersion}))}});
+        payload: {orders: ready.map(r => ({orderId: r.orderId, reopenVersion: r.reopenVersion, ...(nd.acks[r.orderId] ? {notDuplicate: nd.acks[r.orderId]} : {})}))}});
       return {ok: true, action: 'Οριστικοποίηση προχείρων τιμολογίων αγοράς (χωρίς αλλαγή γραμμών)', storeId, count: ready.length,
-        gross: n2(ready.reduce((sum, r) => sum + (r.gross || 0), 0)), ready, skipped,
+        gross: n2(ready.reduce((sum, r) => sum + (r.gross || 0), 0)), ready, skipped, ...(nd.preview.length ? {notDuplicate: nd.preview} : {}),
         note: 'Ο server ελέγχει ξανά κάθε τιμολόγιο (διπλοεγγραφή, σύνολα, αντιστοιχίσεις). Όποιο απορριφθεί αναφέρεται χωριστά· τα υπόλοιπα προχωρούν.', ...c};
     }},
 
@@ -325,6 +374,10 @@ export const purchaseFixConfirm = {
   async PURCHASE_FINALIZE_BULK(grant, ctx, item) {
     const results = [];
     for (const o of item.payload.orders) {
+      if (o.notDuplicate) {
+        const a = await applyNotDuplicate(grant, ctx, item.storeId, o.notDuplicate);
+        if (!a.ok) {results.push({orderId: o.orderId, ok: false, reason: 'Η επιβεβαίωση «δεν είναι διπλό» απορρίφθηκε.', ...(a.message ? {nativeMessage: a.message} : {})}); continue;}
+      }
       const body = {status: 'FINAL', ...(o.reopenVersion > 0 ? {expectedReopenVersion: o.reopenVersion} : {})};
       const r = await call(grant, ctx, item.storeId, {method: 'PATCH', path: base(o.orderId), body});
       results.push(r.ok ? {orderId: o.orderId, ok: true, status: r.data?.status || 'FINAL', ...(r.data?.awaitingInvoice !== undefined ? {awaitingInvoice: Boolean(r.data.awaitingInvoice)} : {})}
@@ -352,6 +405,10 @@ export const purchaseFixConfirm = {
   async PURCHASE_INVOICE_BULK(grant, ctx, item) {
     const results = [];
     for (const o of item.payload.orders) {
+      if (o.notDuplicate) {
+        const a = await applyNotDuplicate(grant, ctx, item.storeId, o.notDuplicate);
+        if (!a.ok) {results.push({orderId: o.orderId, ok: false, reason: 'Η επιβεβαίωση «δεν είναι διπλό» απορρίφθηκε.', ...(a.message ? {nativeMessage: a.message} : {})}); continue;}
+      }
       const body = {status: 'INVOICED', ...(o.reopenVersion > 0 ? {expectedReopenVersion: o.reopenVersion} : {})};
       const r = await call(grant, ctx, item.storeId, {method: 'PATCH', path: base(o.orderId), body});
       results.push(r.ok ? {orderId: o.orderId, ok: true, status: r.data?.status || 'INVOICED', ...(r.data?.idempotent ? {already: true} : {})}
@@ -361,6 +418,10 @@ export const purchaseFixConfirm = {
       failed: results.filter(r => !r.ok).length, results};
   },
 
+  async PURCHASE_PRINTED_TOTAL(grant, ctx, item) {
+    const r = await call(grant, ctx, item.storeId, {method: 'POST', path: `${base(item.payload.orderId)}/printed-total`, body: item.payload.body});
+    return r.ok ? {ok: true, done: 'PURCHASE_PRINTED_TOTAL', orderId: item.payload.orderId, before: r.data?.before, after: r.data?.after} : native(r);
+  },
   async PURCHASE_CORRECTION(grant, ctx, item) {
     const p = item.payload, storeId = item.storeId, steps = [];
     let reopenVersion = p.reopenVersion, stage = 'START';
