@@ -42,9 +42,12 @@ export default function PosOrderSuggestions({api,store,operator,open,onOpen,onCl
  const dirty=Boolean(request)&&JSON.stringify(filters)!==JSON.stringify(request);
  useEffect(()=>{if(!open&&!backoffice){setFilters(defaults());setRequest(null)}},[open,backoffice]);
  useEffect(()=>{const id=++generation.current;let live=true;const initial=defaults();restored.current=null;setRestoredAt('');setHistory(null);setAllowed(false);setData(null);setError('');setQ('');setFilters(initial);setRequest(backoffice?initial:null);setSuppliers([]);setRecipients('');setEmailOpen(false);setMessage('');setAttempted('');setSending(false);sendingRef.current=false;
-  const check=()=>api(`/api/pos-order-suggestions/stores/${encodeURIComponent(store.id)}/permission`).then(r=>{if(!live||generation.current!==id)return;if(r.storeId!==store.id||r.allowed!==true)throw Error('Δεν επιβεβαιώθηκε το δικαίωμα.');setAllowed(true)}).catch(()=>{if(live&&generation.current===id){setAllowed(false);setData(null);if(!backoffice)closeRef.current()}});
-  check();const timer=setInterval(check,15000);window.addEventListener('focus',check);
-  return()=>{live=false;generation.current++;clearInterval(timer);window.removeEventListener('focus',check)};
+  // Re-check every 15″ while allowed; an operator without the right is asked
+  // again only every 5′ (or on focus), so the POS does not flood the server.
+  let timer=null;const schedule=ms=>{clearTimeout(timer);if(live)timer=setTimeout(check,ms)};
+  const check=()=>api(`/api/pos-order-suggestions/stores/${encodeURIComponent(store.id)}/permission`).then(r=>{if(!live||generation.current!==id)return;if(r.storeId!==store.id||r.allowed!==true)throw Error('Δεν επιβεβαιώθηκε το δικαίωμα.');setAllowed(true);schedule(15000)}).catch(()=>{if(live&&generation.current===id){setAllowed(false);setData(null);if(!backoffice)closeRef.current();schedule(300000)}});
+  check();window.addEventListener('focus',check);
+  return()=>{live=false;generation.current++;clearTimeout(timer);window.removeEventListener('focus',check)};
  },[api,store.id,operator,backoffice]);
  useEffect(()=>{if(!open||!allowed)return;let live=true;const id=generation.current;
   api(`/api/pos-order-suggestions/stores/${encodeURIComponent(store.id)}/suppliers`).then(r=>{if(!live||id!==generation.current)return;if(r.storeId!==store.id)throw Error('Δεν επιβεβαιώθηκε το κατάστημα.');setSuppliers(r.suppliers||[])}).catch(e=>{if(live&&id===generation.current)setError(e.message)});
