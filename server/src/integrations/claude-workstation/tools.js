@@ -8,7 +8,7 @@ import {phase3bTools} from './phase3b-tools.js';
 import {workforceTools} from './workforce-tools.js';
 import {purchaseFixTools} from './purchase-fix-tools.js';
 import {supplierTools} from './supplier-tools.js';
-import {productUpdateTools} from './product-update-tools.js';
+import {productUpdateTools, productCardTools} from './product-update-tools.js';
 import {mappingTools} from './mapping-tools.js';
 import {priceCheckerTools, shelfLabelTools} from './price-checker-tools.js';
 import {mydataPrefillTools} from './mydata-prefill-tools.js';
@@ -100,7 +100,7 @@ export const claudeTools = [
     }},
 ];
 
-const allTools = [...claudeTools, ...cashTools, ...phase2Tools, ...reportTools, ...phase3bTools, ...workforceTools, ...purchaseFixTools, ...productTools, ...duplicateTools, ...archiveTools, ...supplierTools, ...productUpdateTools, ...mappingTools, ...priceCheckerTools, ...shelfLabelTools, ...mydataPrefillTools, ...writeTools];
+const allTools = [...claudeTools, ...cashTools, ...phase2Tools, ...reportTools, ...phase3bTools, ...workforceTools, ...purchaseFixTools, ...productTools, ...duplicateTools, ...archiveTools, ...supplierTools, ...productUpdateTools, ...productCardTools, ...mappingTools, ...priceCheckerTools, ...shelfLabelTools, ...mydataPrefillTools, ...writeTools];
 
 export function listClaudeTools() {
   return allTools.map(t => ({name: t.name, title: t.title, description: t.description, inputSchema: t.inputSchema,

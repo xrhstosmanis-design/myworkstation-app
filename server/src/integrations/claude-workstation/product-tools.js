@@ -150,7 +150,9 @@ export const productConfirm = {
   async NEW_PRODUCT(grant, ctx, item) {
     const r = await storeCall(grant, ctx, item.storeId, {method: 'POST', path: '/api/owner-products/new-card', body: {...item.payload, requestId: requestUuid(item.idempotencyKey)}});
     if (!r.ok) return failure(r);
+    const noBarcode = !(item.payload.barcodes || []).length;
     return {ok: true, created: 'NEW_PRODUCT', productId: r.data?.id ?? null, sku: r.data?.sku ?? null, ...(r.data?.idempotent ? {replay: true} : {}),
+      ...(noBarcode ? {missingBarcode: true, notice: 'Το είδος δημιουργήθηκε ΧΩΡΙΣ barcode. Ετοίμασε ειδοποίηση προς τον ιδιοκτήτη του καταστήματος (mws_prepare_report_email) με τα είδη χωρίς barcode, ώστε να τα συμπληρώσει (ή πρόσθεσέ το με mws_prepare_product_card όταν είναι γνωστό).'} : {}),
       next: 'Χρησιμοποίησε το productId στη γραμμή του τιμολογίου (πρόχειρο ή διόρθωση).'};
   },
   async MERGE_PRODUCTS(grant, ctx, item) {

@@ -111,3 +111,73 @@ export const productUpdateConfirm = {
       next: 'Οι νέες τιμές θέλουν ετικέτα ραφιού: δες mws_shelf_labels_pending ή το κουμπί «🏷 … ετικέτες για εκτύπωση» στο POS.'};
   },
 };
+
+// Λίστα ιδιοκτήτη §5 (21/12/2026): ονομασία / κατηγορία / προσθήκη barcode, με τις στενές native διαδρομές
+// PATCH /api/owner-products/:id/basic και POST /api/owner-products/:id/barcodes (όχι πλήρης αντικατάσταση καρτέλας).
+export const productCardTools = [
+  {name: 'mws_prepare_product_card', title: 'Προετοιμασία αλλαγής ονομασίας/κατηγορίας/barcode ειδών', readOnly: true,
+    description: 'Ετοιμάζει (ΔΕΝ εκτελεί) για έως 50 είδη: νέα ονομασία, κατηγορία/υποκατηγορία (ids από mws_product_card_options) και προσθήκη barcode (απορρίπτεται αν ανήκει σε άλλο είδος). Δεν αγγίζει τιμές, απόθεμα, ΦΠΑ ή άλλα πεδία. Μόνο Ιδιοκτήτης/Super Admin. Εκτέλεση μόνο με mws_confirm μετά από ρητό ναι.',
+    inputSchema: {type: 'object', additionalProperties: false, required: ['storeId', 'items'], properties: {storeId: {type: 'string'},
+      items: {type: 'array', minItems: 1, maxItems: 50, items: {type: 'object', additionalProperties: false, required: ['productId'], properties: {
+        productId: {type: 'string'}, name: {type: 'string', minLength: 2, maxLength: 250}, categoryId: {type: ['string', 'null']}, subcategoryId: {type: ['string', 'null']},
+        addBarcodes: {type: 'array', maxItems: 5, items: {type: 'object', additionalProperties: false, required: ['barcode'], properties: {
+          barcode: {type: 'string', pattern: '^\\d{6,18}$'}, unitMultiplier: {type: 'number', exclusiveMinimum: 0, description: 'Τεμάχια ανά σάρωση (π.χ. κιβώτιο 24)'}}}}}}}}},
+    async run(grant, args, ctx) {
+      only(args, ['storeId', 'items']);
+      if (grant.kind === 'STAFF') return {ok: false, reason: 'Γίνεται από Ιδιοκτήτη ή Super Admin.'};
+      if (typeof args.storeId !== 'string' || !ID.test(args.storeId)) fail('MWS_INVALID_ARGUMENTS', 422);
+      const storeId = args.storeId;
+      if (!Array.isArray(args.items) || !args.items.length || args.items.length > 50) fail('MWS_INVALID_ARGUMENTS', 422);
+      const items = args.items.map(i => {only(i, ['productId', 'name', 'categoryId', 'subcategoryId', 'addBarcodes']);
+        if (typeof i.productId !== 'string' || !ID.test(i.productId)) fail('MWS_INVALID_ARGUMENTS', 422);
+        if (i.name !== undefined && (typeof i.name !== 'string' || i.name.trim().length < 2 || i.name.length > 250)) fail('MWS_INVALID_ARGUMENTS', 422);
+        for (const k of ['categoryId', 'subcategoryId']) if (i[k] !== undefined && i[k] !== null && (typeof i[k] !== 'string' || !ID.test(i[k]))) fail('MWS_INVALID_ARGUMENTS', 422);
+        const codes = i.addBarcodes === undefined ? [] : i.addBarcodes;
+        if (!Array.isArray(codes) || codes.length > 5) fail('MWS_INVALID_ARGUMENTS', 422);
+        const addBarcodes = codes.map(c => {only(c, ['barcode', 'unitMultiplier']);
+          if (typeof c.barcode !== 'string' || !/^\d{6,18}$/.test(c.barcode)) fail('MWS_INVALID_ARGUMENTS', 422);
+          if (c.unitMultiplier !== undefined && !(typeof c.unitMultiplier === 'number' && c.unitMultiplier > 0 && c.unitMultiplier <= 100000)) fail('MWS_INVALID_ARGUMENTS', 422);
+          return {barcode: c.barcode, unitMultiplier: c.unitMultiplier ?? 1};});
+        if (i.name === undefined && i.categoryId === undefined && i.subcategoryId === undefined && !addBarcodes.length) fail('MWS_INVALID_ARGUMENTS', 422);
+        return {productId: i.productId, ...(i.name !== undefined ? {name: i.name.trim().replace(/\s+/g, ' ')} : {}),
+          ...(i.categoryId !== undefined ? {categoryId: i.categoryId} : {}), ...(i.subcategoryId !== undefined ? {subcategoryId: i.subcategoryId} : {}), addBarcodes};});
+      if (new Set(items.map(i => i.productId)).size !== items.length) fail('MWS_INVALID_ARGUMENTS', 422);
+      const rows = [], plans = [];
+      for (const item of items) {
+        const r = await storeCall(grant, ctx, storeId, {method: 'GET', path: '/api/owner-products/catalog', query: {productId: item.productId}});
+        const row = r.ok && Array.isArray(r.data) ? r.data.find(p => p.id === item.productId) : null;
+        if (!row) {rows.push({productId: item.productId, ok: false, why: 'Δεν βρέθηκε.'}); continue;}
+        const existing = new Set((row.barcodes || []).map(b => b.barcode));
+        const addBarcodes = item.addBarcodes.filter(c => !existing.has(c.barcode));
+        rows.push({productId: row.id, ok: true, current: {name: row.name, category: row.categoryName ?? null, barcodes: [...existing]},
+          change: {...(item.name ? {name: item.name} : {}), ...(item.categoryId !== undefined ? {categoryId: item.categoryId} : {}),
+            ...(item.subcategoryId !== undefined ? {subcategoryId: item.subcategoryId} : {}), ...(addBarcodes.length ? {addBarcodes} : {})},
+          ...(addBarcodes.length < item.addBarcodes.length ? {note: 'Κάποια barcode υπάρχουν ήδη στο είδος.'} : {})});
+        plans.push({productId: row.id, expectedName: row.name, name: item.name, categoryId: item.categoryId, subcategoryId: item.subcategoryId, addBarcodes});
+      }
+      if (!plans.length) return {ok: false, reason: 'Κανένα είδος δεν βρέθηκε.', rows};
+      const c = ctx.confirmations.create(grant, {action: 'PRODUCT_CARD', storeId, payload: {plans}});
+      return {ok: true, action: 'Αλλαγές καρτέλας ειδών (ονομασία / κατηγορία / barcode)', storeId, changes: rows.filter(r => r.ok), notFound: rows.filter(r => !r.ok),
+        effect: 'Αλλάζουν ΜΟΝΟ αυτά τα πεδία· τιμές, απόθεμα, ΦΠΑ και οι υπόλοιπες ρυθμίσεις μένουν ίδιες. Barcode που ανήκει σε άλλο είδος απορρίπτεται.', ...c};
+    }},
+];
+export const productCardConfirm = {
+  async PRODUCT_CARD(grant, ctx, item) {
+    const results = [];
+    for (const p of item.payload.plans) {
+      const steps = [];
+      if (p.name !== undefined || p.categoryId !== undefined || p.subcategoryId !== undefined) {
+        const r = await storeCall(grant, ctx, item.storeId, {method: 'PATCH', path: `/api/owner-products/${encodeURIComponent(p.productId)}/basic`,
+          body: {expectedName: p.expectedName, ...(p.name !== undefined ? {name: p.name} : {}), ...(p.categoryId !== undefined ? {categoryId: p.categoryId} : {}),
+            ...(p.subcategoryId !== undefined ? {subcategoryId: p.subcategoryId} : {})}});
+        steps.push(r.ok ? {step: 'Στοιχεία', ok: true} : {step: 'Στοιχεία', ok: false, why: r.message || 'Απορρίφθηκε.'});
+      }
+      for (const c of p.addBarcodes || []) {
+        const r = await storeCall(grant, ctx, item.storeId, {method: 'POST', path: `/api/owner-products/${encodeURIComponent(p.productId)}/barcodes`, body: c});
+        steps.push(r.ok ? {step: `Barcode ${c.barcode}`, ok: true} : {step: `Barcode ${c.barcode}`, ok: false, why: r.message || 'Απορρίφθηκε.'});
+      }
+      results.push({productId: p.productId, ok: steps.every(s => s.ok), steps});
+    }
+    return {ok: results.every(r => r.ok), done: 'PRODUCT_CARD', updated: results.filter(r => r.ok).length, failed: results.filter(r => !r.ok).length, results};
+  },
+};
