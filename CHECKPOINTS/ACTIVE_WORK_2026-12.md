@@ -10,6 +10,8 @@
 - Το CI (`tools/verify-checkpoint-policy.mjs`) δέχεται για αλλαγές κώδικα ενημέρωση αυτού του αρχείου μαζί με νέο `CHECKPOINTS/CHANGES/*.md`. Για τη μετάβαση δέχεται προσωρινά και το παλιό αρχείο με προειδοποίηση, ώστε να μη σπάσουν ήδη ανοιχτά PR άλλων σελίδων.
 - Όταν και αυτό το αρχείο μεγαλώσει (ενδεικτικά πάνω από 256 KiB), συνεχίζουμε σε νέο αρχείο με τον ίδιο τρόπο.
 
+## 2026-12-21 — Γραμμές από τη σελίδα impact όταν λείπει το PDF (ΜΑΝΤΖΙΛΑΣ/SoftOne) · AWAITING LAB
+- Branch `feat/mydata-impact-viewer-lines-20261221`. Checkpoint: `CHECKPOINTS/CHANGES/2026-12-21-mydata-impact-viewer-lines.md`.
 
 
 ## 21/12/2026 — POS: «πιθανό διπλό» για τιμολόγιο ήδη στο myDATA (λατινικό B στη σειρά) · AWAITING CI

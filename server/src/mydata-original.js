@@ -12,6 +12,7 @@ import {ALFA19_PROFILE,printedEconomicsProfileForUrl,parseMyDataPrintedLineEcono
 import {parseImpactCreditLines} from './lib/mydata-impact-credit-lines.js';
 import {parseEpsilonAirtimeLines} from './lib/mydata-epsilon-airtime-lines.js';
 import {parseEntersoftLines} from './lib/mydata-entersoft-lines.js';
+import {parseImpactViewerLines} from './lib/mydata-impact-viewer-lines.js';
 import {parseEntersoftReturnLines,parseIlydaLines,parseEpsilonCreditLines} from './lib/mydata-aggregate-original-lines.js';
 import {myDataPrintedEconomicsRowsFingerprint} from './lib/mydata-printed-economics-review.js';
 import {verifiedMyDataDraftPrintedEconomics} from './lib/mydata-draft-source-lines.js';
@@ -797,6 +798,64 @@ async function attachReviewDraft(tx,row,companyId,storeId,inboxId,userId,enabled
 
 // For delegated prefill, the source is already attached to the specific
 // draft. Never invoke the download, draft creation or reconciliation paths.
+// Aggregate-only XML drafts whose provider PDF cannot be downloaded: read the
+// lines from the impact viewer page instead (no AI, no wallet). The page is
+// fetched outside the transaction; the draft is then locked and re-checked.
+export async function prefillMyDataDraftFromProviderViewer(db,{companyId,storeId,orderId,actorId,operatorId=null},verify,fetcher=fetch){
+  const select=async(q)=>q`SELECT m.*,i."attachmentId",o."supplierId",o."sourceDocumentId"
+      FROM "MyDataInboundDocument" m
+      JOIN "DocumentInbox" i ON i."id"=m."inboxId" AND i."companyId"=m."companyId" AND i."storeId"=m."storeId"
+      JOIN "PurchaseOrder" o ON o."id"=m."rawPayload"->>'mydataDraftOrderId' AND o."companyId"=m."companyId" AND o."storeId"=m."storeId"
+      JOIN "PurchaseDocument" d ON d."id"=o."sourceDocumentId" AND d."id"=m."rawPayload"->>'mydataDraftDocumentId'
+        AND d."companyId"=o."companyId" AND d."storeId"=o."storeId"
+      WHERE m."companyId"=${companyId} AND m."storeId"=${storeId} AND o."id"=${orderId} AND i."status"='IN_REVIEW' AND i."attachmentId" IS NULL
+        AND COALESCE((m."rawPayload"->>'originalAttempts')::int,0)>=3
+        AND o."status"='NEW' AND o."sourceType"='POS_OCR_DRAFT' AND d."status"='DRAFT' AND d."documentType"=CASE WHEN m."invoiceType" IN ('5.1','5.2') THEN 'CREDIT_NOTE' ELSE 'INVOICE' END
+        AND COALESCE(to_jsonb(o)->>'reopenVersion','0')='0'
+      LIMIT 2`;
+  const first=await select((...a)=>db.$queryRaw(...a));
+  const row=first[0];
+  if(first.length!==1||!/^(?:1\.[1-6]|2\.[1-4]|5\.[12])$/.test(String(row.invoiceType||""))||(row.currency&&row.currency!=="EUR")||!(Number(row.totalGross)>0))
+    throw error("Δεν βρέθηκε μοναδικό ανοιχτό πρόχειρο myDATA χωρίς πρωτότυπο, μετά από αποτυχημένη λήψη.",409);
+  const xml=row.rawPayload?.xml;
+  const groups=entersoftAggregateGroups(invoiceDetailLines(xml),row);
+  if(!groups)return {lineCount:0,prefillReason:"Το XML δεν έχει μόνο σύνολα ανά ΦΠΑ· δεν χρειάζεται η σελίδα του παρόχου."};
+  let viewer;
+  try{viewer=new URL(originalDownloadUrl(xml,row.issuerVat))}catch{return {lineCount:0,prefillReason:"Μη υποστηριζόμενος σύνδεσμος παρόχου."}}
+  if(!["einvoice.impact.gr","einvoice.s1ecos.gr"].includes(viewer.hostname))return {lineCount:0,prefillReason:"Η σελίδα γραμμών υποστηρίζεται μόνο για impact."};
+  viewer.pathname=viewer.pathname.replace(/\/pdf$/,"");
+  let html;
+  try{
+    const response=await fetcher(viewer.href,{redirect:"error",signal:AbortSignal.timeout(20000),headers:{Accept:"text/html"}});
+    if(!response.ok||!/^text\/html\b/i.test(response.headers.get("content-type")||""))return {lineCount:0,prefillReason:"Η σελίδα του παρόχου δεν απάντησε."};
+    const chunks=[];let size=0;
+    for await(const chunk of response.body){size+=chunk.length;if(size>1500000)return {lineCount:0,prefillReason:"Η σελίδα του παρόχου είναι πολύ μεγάλη."};chunks.push(Buffer.from(chunk))}
+    html=Buffer.concat(chunks).toString("utf8");
+  }catch{return {lineCount:0,prefillReason:"Η σελίδα του παρόχου δεν απάντησε."}}
+  const viewerLines=parseImpactViewerLines(html,{mark:row.mark,issuerVat:row.issuerVat,series:row.series,documentNumber:row.documentNumber,groups,vatRates:invoiceVatRates});
+  if(!viewerLines)return {lineCount:0,prefillReason:"Οι γραμμές της σελίδας του παρόχου δεν συμφωνούν με το myDATA."};
+  return db.$transaction(async tx=>{
+    await verify(tx);
+    await lockInvoiceStore(tx,companyId,storeId);
+    const locked=await select((...a)=>tx.$queryRaw(...a));
+    const again=locked[0];
+    if(locked.length!==1||again.id!==row.id||again.rawPayload?.xml!==xml)throw error("Το πρόχειρο άλλαξε στο μεταξύ.",409);
+    const diagnostics={};
+    const filled=await prefillReviewDraft(tx,again,undefined,companyId,storeId,orderId,again.supplierId,diagnostics,viewerLines);
+    const [count]=await tx.$queryRaw`SELECT COUNT(*)::int AS "lineCount" FROM "PurchaseOrderLine" WHERE "orderId"=${orderId}`;
+    if(!filled)return {lineCount:count.lineCount,...(!count.lineCount?diagnostics:{})};
+    if(Math.round((Number(again.totalNet)+Number(again.totalVat))*100)===Math.round(Number(again.totalGross)*100)){
+      await tx.$executeRaw`UPDATE "PurchaseDocument" SET "totalNet"=${Number(again.totalNet)},"totalVat"=${Number(again.totalVat)},"updatedAt"=CURRENT_TIMESTAMP
+        WHERE "id"=${again.sourceDocumentId} AND "companyId"=${companyId} AND "storeId"=${storeId} AND "status"='DRAFT'
+          AND "totalNet"=0 AND "totalVat"=0 AND "totalGross"=${Number(again.totalGross)}`;
+    }
+    const details=JSON.stringify({orderId,documentId:again.sourceDocumentId,inboxId:again.inboxId,lineCount:count.lineCount,source:'PROVIDER_VIEWER'});
+    await tx.$executeRaw`INSERT INTO "StoreOperatorAudit" ("id","companyId","storeId","operatorId","actorId","eventType","details")
+      VALUES (${crypto.randomUUID()},${companyId},${storeId},${operatorId},${actorId},'PURCHASE_MYDATA_PREFILLED',${details}::jsonb)`;
+    return {lineCount:count.lineCount,prefillSource:'PROVIDER_VIEWER'};
+  },{timeout:30000});
+}
+
 export async function prefillStoredMyDataDraft(db,{companyId,storeId,orderId,actorId,operatorId=null},verify){
   return db.$transaction(async tx=>{
     await verify(tx);
@@ -840,7 +899,7 @@ export async function prefillStoredMyDataDraft(db,{companyId,storeId,orderId,act
   },{timeout:30000});
 }
 
-async function prefillReviewDraft(tx,row,job,companyId,storeId,orderId,supplierId,diagnostics={}){
+async function prefillReviewDraft(tx,row,job,companyId,storeId,orderId,supplierId,diagnostics={},viewerLines=null){
   const skip=reason=>{diagnostics.prefillReason=reason;return false};
   const locked=await tx.$queryRaw`SELECT o."id",o."supplierId",d."id" AS "documentId" FROM "PurchaseOrder" o
     JOIN "PurchaseDocument" d ON d."id"=o."sourceDocumentId" AND d."companyId"=o."companyId" AND d."storeId"=o."storeId"
@@ -892,8 +951,13 @@ async function prefillReviewDraft(tx,row,job,companyId,storeId,orderId,supplierI
     ...line, quantity: Number(line.quantity), measurementUnit: 1, vatCategory: xmlLines[0].vatCategory,
     netValue: Number(line.netValue), vatAmount: Number(line.vatAmount),
   })) : [...xmlLines, ...pdfPackagingLines(result?.rawText, xmlLines)];
+  if(viewerLines){
+    // Lines already verified against the impact viewer page (MARK, ΑΦΜ, number, VAT groups).
+    lines=viewerLines.map(line=>({...line}));
+    diagnostics.prefillSource='PROVIDER_VIEWER';
+  }
   const vatRates = invoiceVatRates;
-  if(source.rawPayload.source==='AADE_MYDATA_PRODUCTION'&&/^5\.[12]$/.test(String(source.invoiceType))&&xmlLines.length===1&&!xmlLines[0].description&&!xmlLines[0].itemCode
+  if(!viewerLines&&source.rawPayload.source==='AADE_MYDATA_PRODUCTION'&&/^5\.[12]$/.test(String(source.invoiceType))&&xmlLines.length===1&&!xmlLines[0].description&&!xmlLines[0].itemCode
     &&source.rawPayload.xml.includes('://einvoice.')){
     const [original]=await tx.$queryRaw`SELECT a."checksum",a."contentData" FROM "DocumentAttachment" a JOIN "DocumentInbox" i
       ON i."attachmentId"=a."id" AND i."companyId"=a."companyId" AND i."storeId"=a."storeId"
@@ -906,7 +970,7 @@ async function prefillReviewDraft(tx,row,job,companyId,storeId,orderId,supplierI
     diagnostics.prefillSource='PROVIDER_PDF';
   }
   // The caller uses the same XML rule as the reader (one aggregate per VAT exemption).
-  if(source.rawPayload.source==='AADE_MYDATA_PRODUCTION'&&String(source.invoiceType)==='2.1'&&isAirtimeAggregateXml(xmlLines,source.totalNet)
+  if(!viewerLines&&source.rawPayload.source==='AADE_MYDATA_PRODUCTION'&&String(source.invoiceType)==='2.1'&&isAirtimeAggregateXml(xmlLines,source.totalNet)
     &&source.rawPayload.xml.includes('://epsilondigital.epsilonnet.gr/')){
     const [original]=await tx.$queryRaw`SELECT a."checksum",a."contentData" FROM "DocumentAttachment" a JOIN "DocumentInbox" i
       ON i."attachmentId"=a."id" AND i."companyId"=a."companyId" AND i."storeId"=a."storeId"
@@ -921,7 +985,7 @@ async function prefillReviewDraft(tx,row,job,companyId,storeId,orderId,supplierI
   }
   // Entersoft (e-invoicing.gr) 1.1 with one aggregate per VAT category: the
   // reconciled printed rows replace the aggregates.
-  if(source.rawPayload.source==='AADE_MYDATA_PRODUCTION'&&String(source.invoiceType)==='1.1'&&!aggregatePdf
+  if(!viewerLines&&source.rawPayload.source==='AADE_MYDATA_PRODUCTION'&&String(source.invoiceType)==='1.1'&&!aggregatePdf
     &&diagnostics.prefillSource!=='PROVIDER_PDF'&&source.rawPayload.xml.includes('://e-invoicing.gr/')&&entersoftAggregateGroups(xmlLines,source)){
     const [original]=await tx.$queryRaw`SELECT a."checksum",a."contentData" FROM "DocumentAttachment" a JOIN "DocumentInbox" i
       ON i."attachmentId"=a."id" AND i."companyId"=a."companyId" AND i."storeId"=a."storeId"
@@ -936,7 +1000,7 @@ async function prefillReviewDraft(tx,row,job,companyId,storeId,orderId,supplierI
     }
   }
   // Other providers with aggregate-only XML whose printed rows are read locally.
-  if(source.rawPayload.source==='AADE_MYDATA_PRODUCTION'&&/^(?:1\.1|5\.[12])$/.test(String(source.invoiceType))&&!aggregatePdf
+  if(!viewerLines&&source.rawPayload.source==='AADE_MYDATA_PRODUCTION'&&/^(?:1\.1|5\.[12])$/.test(String(source.invoiceType))&&!aggregatePdf
     &&diagnostics.prefillSource!=='PROVIDER_PDF'&&entersoftAggregateGroups(xmlLines,source)
     &&/:\/\/(?:e-invoicing\.gr|vs\.gr|epsilondigital\.epsilonnet\.gr)\//.test(source.rawPayload.xml)){
     const [original]=await tx.$queryRaw`SELECT a."checksum",a."contentData" FROM "DocumentAttachment" a JOIN "DocumentInbox" i

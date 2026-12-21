@@ -32,7 +32,7 @@ export const mydataPrefillTools = [
         if (!r.ok) {rows.push({orderId, eligible: false, why: r.message || 'Δεν βρέθηκε στο κατάστημα.'}); continue;}
         const d = r.data || {};
         rows.push({orderId, invoiceNumber: d.invoiceNumber ?? null, supplier: d.supplierName ?? null, mark: d.mark ?? null, myDataGross: money(d.totalGross),
-          lineCount: d.lineCount ?? null, hasOriginalPdf: Boolean(d.hasOriginalPdf), eligible: d.eligible === true, ...(d.why ? {why: d.why} : {})});
+          lineCount: d.lineCount ?? null, hasOriginalPdf: Boolean(d.hasOriginalPdf), ...(d.source ? {source: d.source} : {}), eligible: d.eligible === true, ...(d.why ? {why: d.why} : {})});
       }
       const ok = rows.filter(r => r.eligible);
       if (!ok.length) return {ok: false, reason: 'Κανένα κενό πρόχειρο myDATA με αποθηκευμένο πρωτότυπο.', rows};
