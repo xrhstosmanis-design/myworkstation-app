@@ -5,6 +5,7 @@ import {readShelfLabelState,startShelfLabelTracking,markShelfLabelsPrinted,BASEL
 function fakeDb(state){
   const audit=state.audit;
   const q=async(strings,...v)=>{const sql=strings.join("?");
+    if(sql.includes("to_regclass"))return [{name:"StoreOperatorAudit"}];
     if(sql.includes('FROM "Product" p'))return state.products;
     if(sql.includes("jsonb_array_elements")){const map=new Map();for(const a of audit.filter(a=>a.eventType===PRINTED_EVENT))for(const i of a.details.items)map.set(i.key,{key:i.key,cents:i.cents,at:a.createdAt});return [...map.values()];}
     if(sql.includes('"eventType"=?')&&sql.includes("ORDER BY \"createdAt\" DESC LIMIT 1")){const b=audit.filter(a=>a.eventType===BASELINE_EVENT).at(-1);return b?[{details:b.details,createdAt:b.createdAt}]:[];}

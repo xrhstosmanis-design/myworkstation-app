@@ -17,3 +17,10 @@
 
 ## Έλεγχος
 `test/shelf-label-tracker.test.js` (τοπικά PASS). LAB: εκκρεμεί. CI PASS ≠ LAB PASS.
+
+## Συμπλήρωμα: αυτόματη σήμανση και ημερήσια αναφορά
+- Ημερήσιο email Price Checker: το στιγμιότυπο (`price-checker-daily-report.js` → `snapshot`) περιέχει `labels` (έως 50 εκκρεμείς + πλήθος χωρίς barcode)·
+  `shared/price-checker-report.mjs` προσθέτει γραμμές «Ετικέτα · νέο είδος / νέα τιμή» και σύνοψη. Ο ορισμός του πίνακα `PriceCheckerDailyReport` δεν αλλάζει.
+- Αυτόματη σήμανση «τυπώθηκε»: επιβεβαίωση τοποθέτησης καρτελακιού Price Checker (`price-checker-shelf.js` /placed, πηγή PRICE_CHECKER)
+  και εκτύπωση ετικετών τιμολογίου στο BackOffice (`invoiceShelfLabels.js`, πηγή INVOICE_LABELS). Σφάλματα της σήμανσης δεν μπλοκάρουν την εκτύπωση.
+- Χωρίς `StoreOperatorAudit` (βάσεις δοκιμών) η παρακολούθηση θεωρείται ανενεργή.

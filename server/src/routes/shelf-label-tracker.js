@@ -18,7 +18,7 @@ async function scope(req) {
   return store ? {companyId: store.companyId, storeId: store.id} : null;
 }
 const printed = z.object({items: z.array(z.object({barcode: z.string().regex(/^\d{6,18}$/), cents: z.number().int().min(1).max(99999999)}).strict()).min(1).max(500),
-  source: z.enum(["POS", "BACKOFFICE", "CLAUDE"]).default("BACKOFFICE")}).strict();
+  source: z.enum(["POS", "BACKOFFICE", "CLAUDE", "INVOICE_LABELS"]).default("BACKOFFICE")}).strict();
 
 export function createShelfLabelTrackerHandlers({db = prisma} = {}) {
   const guard = (fn, opts) => async (req, res, next) => {try {

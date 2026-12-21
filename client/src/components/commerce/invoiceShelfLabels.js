@@ -147,6 +147,9 @@ export function installInvoiceShelfLabels({modal,order,api,isCurrent,mayPrint}) 
         }
         const labels = selected.flatMap(({candidate,count})=>Array(count).fill(current.get(`${candidate.productId}:${candidate.barcode}`)));
         writeEan13LabelBatch(popup,labels,fresh.settings);
+        // 21/12/2026: σημείωση στην παρακολούθηση ετικετών ραφιού (μόνο με την τρέχουσα τιμή· αν δεν είναι ενεργή, αγνοείται).
+        const printedItems=[...new Map(labels.filter(row=>row?.barcode&&Number(row.price)>0).map(row=>[row.barcode,{barcode:row.barcode,cents:Math.round(Number(row.price)*100)}])).values()];
+        if (printedItems.length && order?.storeId) api(`/api/shelf-labels/stores/${encodeURIComponent(order.storeId)}/printed`,{method:"POST",body:JSON.stringify({items:printedItems,source:"INVOICE_LABELS"})}).catch(()=>{});
       } catch (error) {
         popup.close();
         status.textContent = error.message;

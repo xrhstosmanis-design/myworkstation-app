@@ -1,3 +1,4 @@
+import {markShelfLabelsPrinted} from "./shelf-label-tracker.js";
 import {randomUUID} from "node:crypto";
 import {z} from "zod";
 import {calculateUnitPrice} from "../price-compliance-rules.js";
@@ -189,6 +190,9 @@ export function registerPriceCheckerShelf(router, db, readQuote, readLabelSettin
           AND "printId" = ${input.data.printId}::uuid AND "printCents" = ${cents} AND "printName" = ${quote.name}
         RETURNING "barcode", "observedCents", "observedAt", "placedAt"`;
       if (!row) return res.status(409).json({error: "Η ενεργή τιμή ή η έκδοση ετικέτας άλλαξε. Έλεγξε τη λίστα και εκτύπωσε ξανά."});
+      // 21/12/2026: η τοποθετημένη ετικέτα μετρά και ως τυπωμένη στην παρακολούθηση ετικετών ραφιού.
+      try {await markShelfLabelsPrinted(db, {companyId, storeId}, req.user || {}, {items: [{barcode: code, cents}], source: "PRICE_CHECKER"});}
+      catch (error) {console.warn("shelf label tracker (placed)", error?.message);}
       return res.json(withQuote(row, quote));
     } catch (error) { next(error); }
   });

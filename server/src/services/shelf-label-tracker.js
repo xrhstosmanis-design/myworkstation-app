@@ -26,6 +26,8 @@ async function currentLabels(db, {companyId, storeId}) {
 }
 
 async function baselineOf(db, {companyId, storeId}) {
+  const [table] = await db.$queryRaw`SELECT to_regclass('"StoreOperatorAudit"')::text AS "name"`;
+  if (!table?.name) return null;
   const [row] = await db.$queryRaw`SELECT "details","createdAt" FROM "StoreOperatorAudit"
     WHERE "companyId"=${companyId} AND "storeId"=${storeId} AND "eventType"=${BASELINE_EVENT} ORDER BY "createdAt" DESC LIMIT 1`;
   return row ? {at: row.createdAt, prices: row.details?.prices || {}} : null;
