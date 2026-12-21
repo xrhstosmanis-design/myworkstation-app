@@ -24,6 +24,10 @@
 
 Το κουμπί βρίσκεται στο BackOffice → Πληρωμές, για ιδιοκτήτη, διαχειριστή ή υπεύθυνο, μαζί με απλό PDF. USER PASS της λειτουργίας μέσω Claude (COSMOS 230 €, Ριζαρείου, διαφορά −229,54 → +0,46). [Checkpoint](CHANGES/2026-12-21-payment-method-correction-ui.md)
 
+## 2026-12-21 — Σύνδεση με Claude: λίστα «Μόνο με το module Claude» (χωρίς χειροκίνητα κουμπιά)
+
+- Checkpoint: `CHECKPOINTS/CHANGES/2026-12-21-claude-connector-manual.md`.
+
 ## 2026-12-21 — Ετικέτες ραφιού: LAB PASS ροής POS/Claude + διόρθωση μη έγκυρων barcode
 
 - Checkpoint: `CHECKPOINTS/CHANGES/2026-12-21-shelf-labels-invalid-barcode.md`.
@@ -31,6 +35,10 @@
 ## 21/12/2026 — Διόρθωση τρόπου πληρωμής και σε κλειστή βάρδια (ιδιοκτήτης) · AWAITING CI
 
 Η πληρωμή μετρητών 230 € (COSMOS, Ριζαρείου) καταχωρίστηκε ως τραπεζική και η βάρδια έκλεισε με −229,54 €. Ο ιδιοκτήτης μπορεί πλέον να μεταφέρει την ίδια κίνηση στην κλειστή βάρδια που ήταν ανοιχτή τη στιγμή της πληρωμής. Αναμενόμενα μετρητά και διαφορά ξαναϋπολογίζονται, τα μετρημένα μένουν ίδια. [Checkpoint](CHANGES/2026-12-21-payment-method-correction-closed-shift.md)
+
+## 2026-12-21 — §4β Συγχώνευση διπλού προμηθευτή (AWAITING LAB)
+
+- Checkpoint: `CHECKPOINTS/CHANGES/2026-12-21-supplier-merge.md`.
 
 ## 2026-12-21 — Claude myDATA λήψη: γύροι μόνο με πρόοδο (LAB FAIL → διόρθωση)
 

@@ -6,3 +6,7 @@
 - Τεκμήριο τιμολόγησης χωρίς αποθήκη (16:28): LAB-REOPEN-2P-20261110 FINAL/awaiting → INVOICED, απόθεμα LAB RIZ SYNTHETIC 005 0→0,
   PurchaseDocument APPROVED στον LAB METER TEST, INVOICE_STOCK_LINES_EXCLUDED 2 γραμμές με αιτιολογία, 1 InvoiceStockExclusionEmail.
 - Μόνο τεκμηρίωση, καμία αλλαγή κώδικα.
+
+## Συμπλήρωμα 19:35 — «Μόνο με το module Claude»
+Απόφαση ιδιοκτήτη: οι λειτουργίες που γίνονται μόνο μέσω Claude ΔΕΝ αποκτούν χειροκίνητα κουμπιά (διαφοροποίηση του χρεώσιμου module).
+Η λίστα μπήκε στο PASS.md και στο PDF οδηγιών. Μόνο τεκμηρίωση.
