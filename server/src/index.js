@@ -89,6 +89,7 @@ import purchaseOrderActionRoutes from "./routes/purchase-order-actions.js";
 import purchaseOrderUnresolvedGuardRoutes from "./routes/purchase-order-unresolved-guard.js";
 import purchaseOrderPostingGuardRoutes from "./routes/purchase-order-posting-guard.js";
 import {invoiceShelfLabelsDetail} from "./routes/invoice-shelf-labels-detail.js";
+import {createInvoiceNotDuplicateHandlers} from "./routes/invoice-not-duplicate.js";
 import purchaseOrderRoutes,{ensurePurchaseOrderSchema,purchaseOrderInspectionAdmission,createPurchaseOrderInspectionHandler} from "./routes/purchase-orders.js";
 import purchaseOrderOcrResolutionRoutes from "./routes/purchase-order-ocr-resolution.js";
 import purchaseOrderTotalReconciliationGuardRoutes from "./routes/purchase-order-total-reconciliation-guard.js";
@@ -330,6 +331,9 @@ startAiOwnerWalletNotices();
 configureProviderAccountAlert({db:prisma});
 app.get("/api/purchase-orders/:orderId/detail",(req,res,next)=>req.query.shelfLabels==="true"?next():next("route"),auth,posPurchaseOrderAccess,requireCompanyModule("INVENTORY"),invoiceShelfLabelsDetail);
 app.get("/api/purchase-orders/:orderId/detail",auth,purchaseOrderInspectionAdmission,requireStoreModule("INVENTORY"),createPurchaseOrderInspectionHandler(prisma));
+const invoiceNotDuplicate=createInvoiceNotDuplicateHandlers();
+app.get("/api/purchase-orders/:orderId/duplicate-check",auth,posPurchaseOrderAccess,requireCompanyModule("INVENTORY"),invoiceNotDuplicate.duplicateCheck);
+app.post("/api/purchase-orders/:orderId/not-duplicate",auth,posPurchaseOrderAccess,requireCompanyModule("INVENTORY"),invoiceNotDuplicate.notDuplicate);
 app.use("/api/purchase-orders",auth,posPurchaseOrderAccess,requireCompanyModule("INVENTORY"),invoiceAliasGuard);
 
 app.use("/api/commerce/purchase-orders",auth,posPurchaseOrderAccess,requireCompanyModule("INVENTORY"),invoiceAliasGuard);

@@ -1,3 +1,4 @@
+import {acknowledgedDuplicates} from "./invoice-not-duplicate.js";
 const tax=v=>String(v||"").replace(/\D/g,"");
 const cents=v=>Math.round(Number(v)*100);
 const normalized=v=>String(v||"").normalize("NFD").replace(/\p{M}/gu,"").toUpperCase().replace(/[^A-ZΑ-Ω0-9]/g,"");
@@ -56,5 +57,6 @@ export async function assertNoLineEvidenceDuplicate(db,{companyId,storeId,source
   AND ABS(EXTRACT(EPOCH FROM (m."fetchedAt"-${new Date(current.createdAt)}::timestamptz)))<=604800
  ORDER BY m."id" LIMIT 21`;
  if(incoming.length>20)throw failure("Πολλά πιθανά πρωτότυπα. Έλεγξε τη θυρίδα πριν από καταχώρηση.");
- for(const row of incoming){const candidates=await lineEvidenceCandidates(db,row);if(candidates.some(c=>c.orderId===current.id)||row.rawPayload?.mydataDraftOrderId===current.id&&candidates.length)throw failure("Πιθανό διπλό POS/myDATA: ίδιο ΑΦΜ και πολλές ίδιες γραμμές, αλλά διαφορετικά βασικά στοιχεία. Έλεγξε τα πρωτότυπα και κράτησε έναν πίνακα πριν από καταχώρηση. Δεν έγινε κίνηση αποθήκης.");}
+ const acknowledged=await acknowledgedDuplicates(db,{companyId,storeId,sourceDocumentId});
+ for(const row of incoming){if(acknowledged.has('MYDATA:'+row.id))continue;const candidates=await lineEvidenceCandidates(db,row);if(candidates.some(c=>c.orderId===current.id)||row.rawPayload?.mydataDraftOrderId===current.id&&candidates.length)throw failure("Πιθανό διπλό POS/myDATA: ίδιο ΑΦΜ και πολλές ίδιες γραμμές, αλλά διαφορετικά βασικά στοιχεία. Έλεγξε τα πρωτότυπα και κράτησε έναν πίνακα πριν από καταχώρηση. Δεν έγινε κίνηση αποθήκης.");}
 }

@@ -1,4 +1,5 @@
 import {lineEvidenceCandidates,assertNoLineEvidenceDuplicate} from "./invoice-line-evidence.js";
+import {acknowledgedDuplicates} from "./invoice-not-duplicate.js";
 import crypto from "node:crypto";
 import {assertReusableInvoicePayment} from "./invoice-payment-reuse.js";
 
@@ -588,7 +589,10 @@ export async function assertInvoiceStockAvailable(tx,{companyId,storeId,sourceDo
      AND ((REGEXP_REPLACE(COALESCE(s."taxId",''),'[^0-9]','','g')=${tax(doc.supplierTaxId)} AND ${Boolean(tax(doc.supplierTaxId))})
      OR (COALESCE(NULLIF(LTRIM(SUBSTRING(d."documentNumber" FROM '([0-9]+)[^0-9]*$'),'0'),''),'0')=${parts.number}
      AND REGEXP_REPLACE(UPPER(REGEXP_REPLACE(COALESCE(d."documentNumber",''),'[0-9]+[^0-9]*$','')),'[^A-ZΑ-Ω0-9]','','g')=${parts.series})) LIMIT 21`;
-   if(duplicates.length>20||duplicates.some(other=>sameInvoiceIdentityForReview(doc,other)||sameSupplierReceiptForReview(doc,other)||sameGroupedNumberReceiptForReview(doc,other)))throw error(`Πιθανό διπλό τιμολόγιο ${doc.documentNumber}: υπάρχουν δύο ενεργά πρόχειρα με κοινά στοιχεία προμηθευτή ή αριθμού, ημερομηνία, τύπο και κοντινό ποσό. Έλεγξε τα πρωτότυπα και τον προμηθευτή πριν από την καταχώρηση. Δεν έγινε κίνηση αποθήκης.`,"INVOICE_DUPLICATE_REVIEW_REQUIRED");
+   const acknowledged=duplicates.length?await acknowledgedDuplicates(tx,{companyId,storeId,sourceDocumentId}):new Set();
+   const flagged=duplicates.filter(other=>!acknowledged.has('DOC:'+other.id)&&(sameInvoiceIdentityForReview(doc,other)||sameSupplierReceiptForReview(doc,other)||sameGroupedNumberReceiptForReview(doc,other)));
+   const other=flagged[0],when=other?.documentDate?new Date(other.documentDate).toISOString().slice(0,10).split("-").reverse().join("/"):null;
+   if(duplicates.length>20||flagged.length)throw Object.assign(error(`Πιθανό διπλό τιμολόγιο ${doc.documentNumber}: υπάρχουν δύο ενεργά πρόχειρα με κοινά στοιχεία προμηθευτή ή αριθμού, ημερομηνία, τύπο και κοντινό ποσό.${other?` Θεωρείται διπλό με το ${other.documentNumber||"χωρίς αριθμό"}${when?` της ${when}`:""} (${Number(other.totalGross).toFixed(2).replace(".",",")} €).`:""} Έλεγξε τα πρωτότυπα και τον προμηθευτή πριν από την καταχώρηση. Δεν έγινε κίνηση αποθήκης.`,"INVOICE_DUPLICATE_REVIEW_REQUIRED"),other?{duplicate:{documentId:other.id,orderId:other.orderId,documentNumber:other.documentNumber,documentDate:other.documentDate,totalGross:Number(other.totalGross)}}:{});
   }
  }
  if(orderId&&await inboundTableExists(tx)){
