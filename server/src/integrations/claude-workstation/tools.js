@@ -1,5 +1,5 @@
 import {fail} from './errors.js';
-import {requestedStoreIds, MODULE_INACTIVE_REASON} from './module-gate.js';
+import {requestedStoreIds, MODULE_INACTIVE_REASON, STAFF_NOT_ALLOWED_REASON, claudeEnabledFor} from './module-gate.js';
 import {writeTools} from './write-tools.js';
 import {cashTools} from './cash-tools.js';
 import {phase2Tools} from './phase2-tools.js';
@@ -109,21 +109,23 @@ export async function callClaudeTool(grant, name, args, ctx) {
   const tool = allTools.find(t => t.name === name);
   if (!tool) fail('MWS_UNKNOWN_TOOL', 404);
   // Module ανά κατάστημα: χωρίς ενεργό «Σύνδεση με Claude» δεν διαβάζεται ούτε αλλάζει τίποτα.
-  // Ο Super Admin βλέπει όλα τα καταστήματα (απόφαση ιδιοκτήτη 21/12/2026).
-  const gate = grant.kind === 'SUPER_ADMIN' ? null : ctx?.moduleGate;
-  if (gate) {
-    const ids = requestedStoreIds(args ?? {});
-    if (ids.length) {
-      const on = await gate.enabled(ids), off = [...new Set(ids)].filter(id => !on.has(id));
-      if (off.length) return {ok: false, code: 'MWS_MODULE_NOT_ACTIVE', reason: MODULE_INACTIVE_REASON, stores: off};
+  // Ο Super Admin βλέπει όλα τα καταστήματα (απόφαση ιδιοκτήτη 21/12/2026). Προσωπικό: και δικαίωμα "claude.use".
+  const ids = requestedStoreIds(args ?? {});
+  if (ids.length) {
+    const on = await claudeEnabledFor(grant, ctx, ids);
+    const off = on ? [...new Set(ids)].filter(id => !on.has(id)) : [];
+    if (off.length) {
+      const moduleOn = grant.kind === 'STAFF' ? await ctx.moduleGate.enabled(off) : new Set();
+      return {ok: false, code: 'MWS_MODULE_NOT_ACTIVE', reason: off.every(id => moduleOn.has(id)) ? STAFF_NOT_ALLOWED_REASON : MODULE_INACTIVE_REASON, stores: off};
     }
   }
   const result = await tool.run(grant, args ?? {}, ctx);
-  if (name === 'mws_who_am_i' && gate && Array.isArray(result?.stores)) {
-    const on = await gate.enabled(result.stores.map(s => s.storeId));
+  if (name === 'mws_who_am_i' && Array.isArray(result?.stores)) {
+    const on = await claudeEnabledFor(grant, ctx, result.stores.map(s => s.storeId));
+    if (!on) return result;
     const hidden = result.stores.filter(s => !on.has(s.storeId));
     return {...result, stores: result.stores.filter(s => on.has(s.storeId)),
-      ...(hidden.length ? {storesWithoutClaude: hidden.map(s => ({storeId: s.storeId, name: s.name})), note2: MODULE_INACTIVE_REASON} : {})};
+      ...(hidden.length ? {storesWithoutClaude: hidden.map(s => ({storeId: s.storeId, name: s.name})), note2: grant.kind === 'STAFF' ? `${MODULE_INACTIVE_REASON} ${STAFF_NOT_ALLOWED_REASON}` : MODULE_INACTIVE_REASON} : {})};
   }
   return result;
 }

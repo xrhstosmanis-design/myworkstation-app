@@ -170,6 +170,7 @@ function modulesForCapability(capability){
  if(capability==='unsold-products.read')return ['SALES_ANALYTICS'];
  if(['employees.create','employees.cards.print','operator-profiles.manage-permissions','operator-profiles.manage-pos-access','operator-profiles.create-employee','operator-profiles.reset-pin','operator-profiles.copy-permissions'].includes(capability))return ['STORE_MODE'];
  if(capability==='staff-grants.manage-reads')return [];
+ if(capability==='claude.use')return ['CLAUDE_CONNECTOR'];
  if(capability==='payments.import-kiosk')return ['CASH_CONTROL'];
  if(['invoices.upload-original','invoices.fetch-original','invoices.sync-mydata'].includes(capability))return ['DOCUMENTS'];
  if(['invoice-ai.photo-preview','invoices.mydata-prefill'].includes(capability))return ['AI_READER','DOCUMENTS','INVENTORY'];

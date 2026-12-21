@@ -59,3 +59,27 @@ test('platform store modules: Claude module is per store, priced 1500 setup + 10
   assert.match(src, /recordSetupFeeOnce\(tx,\{store,moduleKey:body\.moduleKey/);
   assert.match(src, /const inherits=!module\.perStore&&companyActive\.has/);
 });
+
+test('staff: needs both the store module and the owner-granted "claude.use" right, per store', async () => {
+  const calls = [];
+  const native = async (g, r) => {calls.push(r);
+    if (r.path === '/api/backoffice-staff/me') return {ok: true, status: 200, data: {username: 'nikos', stores: [
+      {id: 'on1', name: 'Α', capabilities: ['claude.use', 'invoices.read']}, {id: 'on2', name: 'Β', capabilities: ['invoices.read']}, {id: 'off1', name: 'Γ', capabilities: ['claude.use']}]}};
+    return {ok: true, status: 200, data: {}};};
+  const rows = [{storeId: 'on1', active: true}, {storeId: 'on2', active: true}];
+  const ctx = {native, confirmations: createConfirmations(), moduleGate: createModuleGate({db: gateDb(rows), ttlMs: 0})};
+  const me = await callClaudeTool(grant('STAFF'), 'mws_who_am_i', {}, ctx);
+  assert.deepEqual(me.stores.map(s => s.storeId), ['on1']);
+  assert.deepEqual(me.storesWithoutClaude.map(s => s.storeId).sort(), ['off1', 'on2']);
+  const denied = await callClaudeTool(grant('STAFF'), 'mws_store_health', {storeId: 'on2'}, ctx);
+  assert.equal(denied.code, 'MWS_MODULE_NOT_ACTIVE'); assert.match(denied.reason, /ιδιοκτήτης/);
+  const noModule = await callClaudeTool(grant('STAFF'), 'mws_store_health', {storeId: 'off1'}, ctx);
+  assert.match(noModule.reason, /module|Ενεργοποιείται/);
+});
+
+test('owner staff screen lists the "claude.use" right', async () => {
+  const {staffCapabilities, staffPermissionSections, validStaffCapabilities} = await import('../../shared/backoffice-staff.mjs');
+  assert.ok(staffCapabilities.includes('claude.use'));
+  assert.ok(staffPermissionSections.some(s => s.actions.some(a => a.key === 'claude.use')));
+  assert.equal(validStaffCapabilities(['claude.use']), true);
+});

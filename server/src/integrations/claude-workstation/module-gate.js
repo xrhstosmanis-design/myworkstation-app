@@ -39,3 +39,21 @@ export function requestedStoreIds(args) {
   if (args && Array.isArray(args.storeIds)) for (const id of args.storeIds) if (typeof id === 'string') ids.push(id);
   return ids;
 }
+
+// Προσωπικό (συνέταιρος/υπεύθυνος κ.λπ.): επιπλέον του module, ο ιδιοκτήτης δίνει ανά χρήστη και κατάστημα
+// το δικαίωμα "claude.use" (Ρυθμίσεις Προσωπικού). Χωρίς αυτό το Claude δεν βλέπει το κατάστημα.
+export const CLAUDE_USE_CAPABILITY = 'claude.use';
+export async function staffClaudeStores(grant, ctx) {
+  const me = await ctx.native(grant, {method: 'GET', path: '/api/backoffice-staff/me'});
+  if (!me.ok) return new Set();
+  return new Set((me.data?.stores || []).filter(s => Array.isArray(s.capabilities) && s.capabilities.includes(CLAUDE_USE_CAPABILITY)).map(s => s.id));
+}
+// Τα καταστήματα όπου ο χρήστης μπορεί να χρησιμοποιήσει το Claude (για Super Admin: null = όλα).
+export async function claudeEnabledFor(grant, ctx, storeIds) {
+  if (grant.kind === 'SUPER_ADMIN' || !ctx?.moduleGate) return null;
+  const on = await ctx.moduleGate.enabled(storeIds);
+  if (grant.kind !== 'STAFF') return on;
+  const allowed = await staffClaudeStores(grant, ctx);
+  return new Set([...on].filter(id => allowed.has(id)));
+}
+export const STAFF_NOT_ALLOWED_REASON = 'Ο ιδιοκτήτης δεν σου έχει δώσει πρόσβαση στο Claude σε αυτό το κατάστημα (Ρυθμίσεις Προσωπικού → «Σύνδεση με Claude»).';

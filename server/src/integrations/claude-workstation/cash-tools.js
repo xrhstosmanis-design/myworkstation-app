@@ -1,4 +1,5 @@
 import {fail} from './errors.js';
+import {claudeEnabledFor} from './module-gate.js';
 
 const ID = /^[A-Za-z0-9_-]{1,180}$/;
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
@@ -40,9 +41,8 @@ export async function call(grant, ctx, storeId, request) {
 
 async function allowedStores(grant, ctx) {
   const list = await allowedStoresAll(grant, ctx);
-  if (!ctx?.moduleGate || grant.kind === 'SUPER_ADMIN') return list;
-  const on = await ctx.moduleGate.enabled(list.map(s => s.storeId));
-  return list.filter(s => on.has(s.storeId));
+  const on = await claudeEnabledFor(grant, ctx, list.map(s => s.storeId));
+  return on ? list.filter(s => on.has(s.storeId)) : list;
 }
 async function allowedStoresAll(grant, ctx) {
   if (grant.kind === 'SUPER_ADMIN') return (await ctx.platform.listStores()).map(s => ({storeId: s.storeId, name: s.storeName, company: s.companyName}));

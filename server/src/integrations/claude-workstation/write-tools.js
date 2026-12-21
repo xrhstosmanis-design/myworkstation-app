@@ -1,5 +1,5 @@
 import {fail} from './errors.js';
-import {MODULE_INACTIVE_REASON} from './module-gate.js';
+import {MODULE_INACTIVE_REASON, claudeEnabledFor} from './module-gate.js';
 import {purchaseFixConfirm} from './purchase-fix-tools.js';
 import {productConfirm} from './product-tools.js';
 import {athensDay} from './cash-tools.js';
@@ -306,8 +306,8 @@ export const writeTools = [
       }
       return ctx.confirmations.run(grant, args.confirmationId, async item => {
         // Το module μπορεί να απενεργοποιήθηκε μετά την προετοιμασία.
-        if (ctx.moduleGate && grant.kind !== 'SUPER_ADMIN' && item.storeId && !(await ctx.moduleGate.enabled([item.storeId])).has(item.storeId))
-          return {ok: false, code: 'MWS_MODULE_NOT_ACTIVE', reason: MODULE_INACTIVE_REASON};
+        if (item.storeId) {const on = await claudeEnabledFor(grant, ctx, [item.storeId]);
+          if (on && !on.has(item.storeId)) return {ok: false, code: 'MWS_MODULE_NOT_ACTIVE', reason: MODULE_INACTIVE_REASON};}
         if (item.action === 'PURCHASE_DRAFT') {
           const head = await storeCall(grant, ctx, item.storeId, {method: 'POST', path: '/api/purchase-orders', body: item.payload.header});
           if (!head.ok || typeof head.data?.id !== 'string') return failure(head);
