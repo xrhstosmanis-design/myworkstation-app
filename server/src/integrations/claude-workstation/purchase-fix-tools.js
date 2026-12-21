@@ -175,10 +175,10 @@ export const purchaseFixTools = [
     inputSchema: {type: 'object', additionalProperties: false, required: ['storeId', 'orderId', 'reason'], properties: {
       storeId: {type: 'string'}, orderId: {type: 'string'}, reason: {type: 'string', minLength: 5, maxLength: 500},
       supplierId: {type: 'string', description: 'Σωστός προμηθευτής (mws_find_supplier)'},
-      updateLines: {type: 'array', maxItems: 80, items: {type: 'object', additionalProperties: false, required: ['lineId'],
+      updateLines: {type: 'array', maxItems: 200, items: {type: 'object', additionalProperties: false, required: ['lineId'],
         properties: {lineId: {type: 'string'}, ...lineFieldSchema}}},
-      deleteLineIds: {type: 'array', maxItems: 80, items: {type: 'string'}},
-      addLines: {type: 'array', maxItems: 80, items: {type: 'object', additionalProperties: false, required: ['description', 'quantity', 'unitCost'], properties: lineFieldSchema}},
+      deleteLineIds: {type: 'array', maxItems: 200, items: {type: 'string'}},
+      addLines: {type: 'array', maxItems: 200, items: {type: 'object', additionalProperties: false, required: ['description', 'quantity', 'unitCost'], properties: lineFieldSchema}},
       refinalize: {type: 'boolean', description: 'Προεπιλογή true: οριστικοποίηση ξανά μετά τη διόρθωση'},
       openForReview: {type: 'boolean', description: 'true: μόνο άνοιγμα ως πρόχειρο (χωρίς αλλαγές), ώστε να φανούν τα πρωτότυπα και να τρέξει ο βοηθός τιμολογίων'},
       finalizeOnly: {type: 'boolean', description: 'true: πρόχειρο που ελέγχθηκε και είναι σωστό οριστικοποιείται χωρίς καμία αλλαγή γραμμής (τα σύνολα μένουν ως έχουν)'},
@@ -187,7 +187,7 @@ export const purchaseFixTools = [
       only(args, ['storeId', 'orderId', 'reason', 'supplierId', 'updateLines', 'deleteLineIds', 'addLines', 'refinalize', 'openForReview', 'finalizeOnly', 'acceptNegativeStock']);
       const storeId = id(args.storeId), orderId = id(args.orderId), reason = text(args.reason, {min: 5, max: 500});
       const supplierId = args.supplierId === undefined ? undefined : id(args.supplierId);
-      const arr = (v, max = 80) => {if (v === undefined) return []; if (!Array.isArray(v) || v.length > max) fail('MWS_INVALID_ARGUMENTS', 422); return v;};
+      const arr = (v, max = 200) => {if (v === undefined) return []; if (!Array.isArray(v) || v.length > max) fail('MWS_INVALID_ARGUMENTS', 422); return v;};
       const updates = arr(args.updateLines).map(u => {only(u, ['lineId', ...LINE_FIELDS]); const {lineId, ...rest} = u;
         const fields = readLineFields(rest); if (!Object.keys(fields).length) fail('MWS_INVALID_ARGUMENTS', 422); return {lineId: id(lineId), fields};});
       const deletes = arr(args.deleteLineIds).map(id);

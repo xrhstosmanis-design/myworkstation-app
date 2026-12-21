@@ -66,7 +66,7 @@ test('confirmation expires', async () => {
   const {native, calls} = nativeStub();
   const ctx = {native, confirmations: createConfirmations({now: () => time})};
   const prepared = await callClaudeTool(grant(), 'mws_prepare_purchase_invoice_draft', invoice, ctx);
-  time += 16 * 60_000;
+  time += 31 * 60_000; // 30-minute window (owner list 21/12)
   await assert.rejects(callClaudeTool(grant(), 'mws_confirm', {confirmationId: prepared.confirmationId}, ctx), {code: 'MWS_CONFIRMATION_NOT_FOUND'});
   assert.equal(calls.length, 0);
 });
@@ -152,7 +152,7 @@ test('supplier payment from shift cash: resolves the open shift POS, shows it, s
   const sessions = [{id: 'o1', status: 'OPEN', terminalPos: 'LAB-POS-01', openedByName: 'Χειριστής 1', openedAt: new Date(Date.now() - 3600e3).toISOString()},
     {id: 'c1', status: 'CLOSED', terminalPos: 'LAB-POS-02', openedByName: 'Χ2', openedAt: '2026-12-19T06:00:00Z', closedAt: '2026-12-19T14:00:00Z'}];
   const native = async (g, r) => {calls.push(r);
-    if (r.path.endsWith('/daily-summary')) return {ok: true, status: 200, data: {store: {name: 'LAB'}, sessions}};
+    if (r.path.endsWith('/reporting-overview')) return {ok: true, status: 200, data: {openSessions: sessions.filter(x => x.status === 'OPEN')}};
     if (r.path.endsWith('/supplier-settlements')) return {ok: true, status: 200, data: {status: 'CONFIRMED'}};
     return {ok: false, status: 404};};
   const ctx = {native, confirmations: createConfirmations()};
@@ -174,12 +174,47 @@ test('supplier payment from shift cash: resolves the open shift POS, shows it, s
 test('supplier payment from shift cash: finds a shift left open for days and warns', async () => {
   const calls = [];
   const native = async (g, r) => {calls.push(r);
-    if (r.path.endsWith('/daily-summary')) return {ok: true, status: 200, data: {sessions: [{id: 'o', status: 'OPEN', terminalPos: 'LAB-POS-01', openedByName: 'Χ1', openedAt: new Date(Date.now() - 6 * 86400e3).toISOString()}]}};
+    if (r.path.endsWith('/reporting-overview')) return {ok: true, status: 200, data: {openSessions: [{id: 'o', status: 'OPEN', terminalPos: 'LAB-POS-01', openedByName: 'Χ1', openedAt: new Date(Date.now() - 6 * 86400e3).toISOString()}]}};
     return {ok: false, status: 404};};
   const ctx = {native, confirmations: createConfirmations()};
   const p = await callClaudeTool(grant(), 'mws_prepare_supplier_payment', {storeId: 'st1', supplierId: 'sp1', paymentMethod: 'CASH_SHIFT', paidAt: '2026-12-20',
     noDocumentAcknowledged: true, allocations: [{purchaseDocumentId: 'd1', amount: 1.13}]}, ctx);
   assert.equal(p.ok, true); assert.match(p.shift.warning, /6 ημέρες/);
-  const q = calls.find(c => c.path.endsWith('/daily-summary')).query;
-  assert.ok((Date.parse(q.to) - Date.parse(q.from)) / 86400e3 >= 30);
+  assert.ok(calls.some(c => c.path.endsWith('/reporting-overview')));
+});
+
+// Owner list 21/12/2026 (bulk + mappings).
+test('mws_confirm with several confirmationIds: one approval, each executed once, replay-safe', async () => {
+  const calls = [];
+  const native = async (g, r) => {calls.push(r); return {ok: true, status: 201, data: {id: 'rv' + calls.length, decision: r.body?.decision}};};
+  const ctx = {native, confirmations: createConfirmations()};
+  const ids = [];
+  for (const s of ['s1', 's2']) {
+    const p = await callClaudeTool(grant(), 'mws_prepare_cash_review', {storeId: 'st1', sessionId: s, decision: 'ACCEPTED', note: 'έλεγχος ok'}, ctx);
+    ids.push(p.confirmationId);
+  }
+  const r = await callClaudeTool(grant(), 'mws_confirm', {confirmationIds: ids}, ctx);
+  assert.equal(r.done, 2); assert.equal(r.failed, 0);
+  const again = await callClaudeTool(grant(), 'mws_confirm', {confirmationIds: ids}, ctx);
+  assert.ok(again.results.every(x => x.replay === true));
+  assert.equal(calls.filter(c => c.method === 'POST').length, 2);
+  const bad = await callClaudeTool(grant(), 'mws_confirm', {confirmationIds: ['mwsc_cf_' + 'x'.repeat(24)]}, ctx);
+  assert.equal(bad.failed, 1);
+  await assert.rejects(callClaudeTool(grant(), 'mws_confirm', {}, ctx), {code: 'MWS_INVALID_ARGUMENTS'});
+});
+
+test('find products: pagination, and supplier code lookup through the saved mapping', async () => {
+  const calls = [];
+  const native = async (g, r) => {calls.push(r);
+    if (r.path === '/api/inventory-archive') return {ok: true, status: 200, data: {total: 60, items: [{productId: 'p1', name: 'A'}]}};
+    if (r.path === '/api/commerce/supplier-item-mappings/resolve') return {ok: true, status: 200, data: {results: [{match: {productId: 'p7', productName: 'VEEV', sku: '7', unitsPerPackage: '10', matchType: 'SUPPLIER_CODE'}}]}};
+    if (r.path === '/api/commerce/supplier-item-mappings') return {ok: true, status: 200, data: [{supplierItemCode: '014', productId: 'p7', productName: 'VEEV', unitsPerPackage: '10', usageCount: 3}]};
+    return {ok: false, status: 404};};
+  const ctx = {native, confirmations: createConfirmations()};
+  const p = await callClaudeTool(grant(), 'mws_find_products', {storeId: 'st1', q: 'νερ', page: 2, pageSize: 25}, ctx);
+  assert.equal(p.hasMore, true); assert.equal(calls[0].query.page, '2');
+  const m = await callClaudeTool(grant(), 'mws_find_products', {storeId: 'st1', supplierId: 'sp1', supplierCode: '014'}, ctx);
+  assert.equal(m.matched, true); assert.equal(m.item.unitsPerPackage, 10); assert.equal(m.via, 'SUPPLIER_CODE');
+  const list = await callClaudeTool(grant(), 'mws_supplier_mappings', {storeId: 'st1', supplierId: 'sp1', q: 'veev'}, ctx);
+  assert.equal(list.total, 1); assert.equal(list.items[0].supplierCode, '014');
 });

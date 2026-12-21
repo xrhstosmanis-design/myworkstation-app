@@ -1,7 +1,7 @@
 import {randomBytes, createHash} from 'node:crypto';
 import {fail} from './errors.js';
 
-const TTL = 15 * 60_000, RESULT_TTL = 24 * 60 * 60_000;
+const TTL = 30 * 60_000, RESULT_TTL = 24 * 60 * 60_000;
 
 // Two-phase writes. prepare_* stores the exact validated payload and returns
 // a preview; only mws_confirm with that id executes it, once. The id is bound
