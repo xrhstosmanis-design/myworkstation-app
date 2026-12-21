@@ -9,11 +9,15 @@ const day=value=>value?new Date(value).toISOString().slice(0,10):"";
 const amount=value=>Number(value||0);
 const round=value=>Math.round((value+Number.EPSILON)*100)/100;
 const schemas=new WeakMap();
+const LATIN_TO_GREEK={A:"Α",B:"Β",E:"Ε",H:"Η",I:"Ι",K:"Κ",M:"Μ",N:"Ν",O:"Ο",P:"Ρ",T:"Τ",X:"Χ",Y:"Υ",Z:"Ζ"};
 export function invoiceNumberParts(value){
  const text=String(value||"").normalize("NFD").replace(/\p{M}/gu,"").trim().toUpperCase();
  const match=text.match(/^(.*?)(\d+)\s*$/);
  if(!match)return {series:"",number:""};
- const series=match[1].replace(/[^A-ZΑ-Ω0-9]/g,"");
+ // Printed series often use Latin look-alikes (B 9605 on the paper, Β 9605
+ // in myDATA). Compare the series in one script so the same printed series
+ // is one identity everywhere (stricter duplicate checks, exact myDATA match).
+ const series=match[1].replace(/[ABEHIKMNOPTXYZ]/g,c=>LATIN_TO_GREEK[c]).replace(/[^A-ZΑ-Ω0-9]/g,"");
  // OCR can render the final Latin X in this printed series as Greek Χ.
  return {series:series==="ΑΝΕΥX"?"ΑΝΕΥΧ":series,number:match[2].replace(/^0+(?=\d)/,"")};
 }

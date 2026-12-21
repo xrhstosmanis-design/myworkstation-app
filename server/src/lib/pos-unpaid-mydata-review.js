@@ -44,3 +44,33 @@ export async function unpaidMyDataHeaderReview(db,identity){
  return {myDataHeaderReviewRequired:true,canonicalDocumentNumber:match.purchaseNumber,canonicalDocumentDate,
   myDataTotalGross:Number(row.totalGross),myDataMark:row.mark,message:'Το myDATA είναι απλήρωτο. Επιβεβαίωσε τον σωστό αριθμό από το πρωτότυπο στο POS πριν από την πρώτη πληρωμή. Θα χρησιμοποιηθεί το ίδιο πρόχειρο.'};
 }
+
+// 21/12/2026 (Ριζαρείου, LOVE COMPANY Β 9605): the generic competing-draft
+// review matched the draft that myDATA itself created for this invoice
+// (stored-XML drafts carry sourceType POS_OCR_DRAFT), so the POS stopped with
+// "πιθανό ίδιο τιμολόγιο" and no way forward. When the only competitor is that
+// myDATA-linked, unpaid draft for the same supplier VAT and amount, return the
+// existing header-review proposal instead. The POS still asks the operator to
+// compare the original and then repeats the normal exact precheck with the
+// canonical myDATA number/date; nothing is paid or linked here.
+export async function linkedMyDataDraftReview(db,identity,competingDraft){
+ if(identity.documentType!=='INVOICE'||!identity.supplierTaxId||!competingDraft?.id)return null;
+ const gross=Number(identity.totalGross);if(!Number.isFinite(gross)||!(gross>0))return null;
+ const rows=await db.$queryRaw`SELECT "series","documentNumber","issueDate","totalGross","mark"
+  FROM "MyDataInboundDocument" WHERE "companyId"=${identity.companyId} AND "storeId"=${identity.storeId}
+   AND "issuerVat"=${identity.supplierTaxId} AND "invoiceType" NOT LIKE '5.%'
+   AND "rawPayload"->>'mydataDraftDocumentId'=${competingDraft.id}
+   AND "issueDate" IS NOT NULL AND "totalGross">0 AND ABS("totalGross"-${gross})<=0.050001 LIMIT 2`;
+ if(rows.length!==1)return null;
+ const row=rows[0];
+ const canonicalDocumentDate=new Date(row.issueDate).toISOString().slice(0,10);
+ const canonical={...identity,documentNumber:[row.series,row.documentNumber].filter(Boolean).join(' '),documentDate:canonicalDocumentDate};
+ const match=await findMyDataPurchase(db,canonical);
+ if(!match||match.documentId!==competingDraft.id||match.status!=='DRAFT')return null;
+ if(match.resultJson?.mydataPosReceipt?.receivedAt||match.rawPayload?.mydataPosReceipt?.receivedAt)return null;
+ const payments=await Promise.all([identity.documentNumber,match.purchaseNumber].map(documentNumber=>findInvoicePayment(db,{...identity,documentNumber})));
+ if(match.paymentTransactionId||match.settlementMode==='PAID'||payments.some(Boolean))return null;
+ return {myDataHeaderReviewRequired:true,canonicalDocumentNumber:match.purchaseNumber,canonicalDocumentDate,
+  myDataTotalGross:Number(row.totalGross),myDataMark:row.mark,
+  message:'Το τιμολόγιο υπάρχει ήδη από το myDATA και είναι απλήρωτο. Επιβεβαίωσε από το πρωτότυπο ότι είναι το ίδιο. Θα χρησιμοποιηθεί το ίδιο πρόχειρο.'};
+}
