@@ -32,6 +32,8 @@ Email στον Super Admin όταν το εκτιμώμενο υπόλοιπο O
 - Branch `feat/claude-units-qty-warning-20261221`. Checkpoint: `CHECKPOINTS/CHANGES/2026-12-21-claude-units-qty-warning.md`. LAB: εκκρεμεί.
 ## 2026-12-21 — Claude: αλλαγή τιμής/ΦΠΑ/κατάστασης ειδών (§5)
 - Branch `feat/claude-product-price-update-20261221`. Checkpoint: `CHECKPOINTS/CHANGES/2026-12-21-claude-product-update.md`. LAB: εκκρεμεί.
+## 2026-12-21 — Αντιστοιχίσεις κωδικών προμηθευτή μέσω Claude (§6)
+- Branch `feat/claude-set-supplier-mappings-20261221`. Checkpoint: `CHECKPOINTS/CHANGES/2026-12-21-claude-set-supplier-mappings.md`. LAB: εκκρεμεί.
 
 ## 21/12/2026 — REMOTE-RESILIENCE-01 / REMOTE-TOUCHPAD-01 · USER PASS (σύνδεση/σταθερότητα/διακοπή)
 

@@ -6,6 +6,7 @@ import {duplicateConfirm} from './duplicate-tools.js';
 import {archiveConfirm} from './archive-tools.js';
 import {supplierConfirm} from './supplier-tools.js';
 import {productUpdateConfirm} from './product-update-tools.js';
+import {mappingConfirm} from './mapping-tools.js';
 
 const ID = /^[A-Za-z0-9_-]{1,180}$/;
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
@@ -345,6 +346,7 @@ export const writeTools = [
         if (Object.hasOwn(archiveConfirm, item.action)) return archiveConfirm[item.action](grant, ctx, item);
         if (Object.hasOwn(supplierConfirm, item.action)) return supplierConfirm[item.action](grant, ctx, item);
         if (Object.hasOwn(productUpdateConfirm, item.action)) return productUpdateConfirm[item.action](grant, ctx, item);
+        if (Object.hasOwn(mappingConfirm, item.action)) return mappingConfirm[item.action](grant, ctx, item);
         fail('MWS_UNKNOWN_TOOL', 404);
       });
     }},
