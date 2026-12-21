@@ -859,7 +859,9 @@ router.post("/stores/:storeId/supplier-settlements",route(async(req,res)=>{
     `;
     const unmatchedIds=documentIds.filter(id=>!documents.some(row=>row.id===id));
     // Unpaid invoices that arrived only through myDATA (see unsettledMyDataInvoice).
-    if(unmatchedIds.length)documents.push(...await tx.$queryRaw`
+    const myDataOpenReady=unmatchedIds.length>0&&(await tx.$queryRaw`SELECT (to_regclass('"PurchaseOrderPosting"') IS NOT NULL AND to_regclass('"MyDataInboundDocument"') IS NOT NULL AND to_regclass('"SupplierPaymentAllocation"') IS NOT NULL
+      AND EXISTS(SELECT 1 FROM information_schema.columns WHERE table_schema=current_schema() AND table_name='PurchaseDocument' AND column_name='documentType')) AS "ready"`)[0]?.ready===true;
+    if(myDataOpenReady)documents.push(...await tx.$queryRaw`
       SELECT d."id",d."documentNumber",round(d."totalGross",2) AS "totalGross" FROM "PurchaseDocument" d
       WHERE d."companyId"=${req.user.companyId} AND d."storeId"=${store.id} AND d."supplierId"=${body.supplierId}
         AND d."id"=ANY(${unmatchedIds}::text[]) AND ${unsettledMyDataInvoice()}
