@@ -73,3 +73,13 @@ test('TORA/OKTO detailed report rows are read with their time, split by shift an
   assert.equal(cardNameMatches('F2G','COSMOTE 15€ TORA'),false);
   assert.deepEqual(prepaidAnalyticRows({...ex,lines:ex.lines.slice(1)},'2026'),[]); // no TORA/OKTO header: not an analytic
 });
+
+test('custody + coins + drawer give the counted closing; the safe is not counted',()=>{
+  const L=(kind,label,text,cents,uncertain=false)=>({...line(kind,label,text,cents),uncertain});
+  const extraction={dateText:'20/12/2026',lines:[L('OPENING_CASH','Βρήκα','4961,50',496150),L('CASHBOX','Απογευματινή βάρδια — Φύλαξη','4500',450000),
+    L('CASHBOX','Κέρματα','603',60300),L('CASHBOX','Συρτάρι','756',75600),L('CASHBOX','Χρηματοκιβώτιο','96',9600),L('CLOSING_CASH','Άφησα','5574',557400)]};
+  const [section]=observeHandwrittenSections({extraction,storedDate:'2026-12-20',cashDay:'2026-12-20',declaredForDay:true});
+  assert.deepEqual(section.values.find(v=>v.field==='countedOperational'),{field:'countedOperational',amountCents:585900});
+  const uncertain={...extraction,lines:extraction.lines.map((l,i)=>i===3?{...l,uncertain:true}:l)};
+  assert.equal(observeHandwrittenSections({extraction:uncertain,storedDate:'2026-12-20',cashDay:'2026-12-20',declaredForDay:true})[0].values.some(v=>v.field==='countedOperational'),false);
+});
