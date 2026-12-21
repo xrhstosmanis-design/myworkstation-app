@@ -97,11 +97,7 @@ export const claudeTools = [
     }},
 ];
 
-const allTools = [...claudeTools, ...cashTools, ...phase2Tools, ...reportTools, ...phase3bTools, ...workforceTools, ...purchaseFixTools, ...productTools, ...duplicateTools, ...writeTools];
-const allTools = [...claudeTools, ...cashTools, ...phase2Tools, ...reportTools, ...phase3bTools, ...workforceTools, ...purchaseFixTools, ...productTools, ...archiveTools, ...writeTools];
-const allTools = [...claudeTools, ...cashTools, ...phase2Tools, ...reportTools, ...phase3bTools, ...workforceTools, ...purchaseFixTools, ...productTools, ...supplierTools, ...writeTools];
-const allTools = [...claudeTools, ...cashTools, ...phase2Tools, ...reportTools, ...phase3bTools, ...workforceTools, ...purchaseFixTools, ...productTools, ...productUpdateTools, ...writeTools];
-const allTools = [...claudeTools, ...cashTools, ...phase2Tools, ...reportTools, ...phase3bTools, ...workforceTools, ...purchaseFixTools, ...productTools, ...mappingTools, ...writeTools];
+const allTools = [...claudeTools, ...cashTools, ...phase2Tools, ...reportTools, ...phase3bTools, ...workforceTools, ...purchaseFixTools, ...productTools, ...duplicateTools, ...archiveTools, ...supplierTools, ...productUpdateTools, ...mappingTools, ...writeTools];
 
 export function listClaudeTools() {
   return allTools.map(t => ({name: t.name, title: t.title, description: t.description, inputSchema: t.inputSchema,

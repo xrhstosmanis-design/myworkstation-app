@@ -226,6 +226,8 @@ test('payment time: today → actual time, other day → noon Athens', async () 
   assert.equal(paymentTime('2026-12-21T12:00:00+02:00', now), '2026-12-21T04:18:43.000Z');
   assert.equal(paymentTime('2026-12-19T12:00:00+02:00', now), '2026-12-19T12:00:00+02:00');
   assert.equal(paymentTime('2026-12-20T12:00:00+02:00', new Date('2026-12-20T22:30:00Z')), '2026-12-20T12:00:00+02:00'); // 00:30 21/12 Ελλάδας
+});
+
 test('§9: printed ΤΜΧ/ΚΙΒ map to invoice units; line total gap > 0.05 warns; check fields never reach MyWorkStation', async () => {
   const {unitFromPrinted} = await import('../src/integrations/claude-workstation/write-tools.js');
   assert.equal(unitFromPrinted('ΤΜΧ'), 'PIECE'); assert.equal(unitFromPrinted('τεμ.'), 'PIECE'); assert.equal(unitFromPrinted('ΚΙΒ'), 'PACKAGE'); assert.equal(unitFromPrinted('ΛΙΤ'), null);
