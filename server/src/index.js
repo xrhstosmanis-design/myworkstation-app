@@ -137,6 +137,7 @@ import posSaleActionsRoutes,{ensurePosSaleActionSchema} from "./routes/pos-sale-
 import storePosCatalogRoutes from "./routes/store-pos-catalog.js";
 import storePosRoutes,{readStorePriceCheckerQuote} from "./routes/store-pos.js";
 import priceCheckerRoutes from "./routes/price-checker.js";
+import {createShelfLabelTrackerHandlers} from "./routes/shelf-label-tracker.js";
 import {createPriceCheckerBackground} from "./services/price-checker-background.js";
 import paymentDeviceAttemptRoutes from "./routes/payment-device-attempts.js";
 import storeTableOrdersRoutes from "./routes/store-table-orders.js";
@@ -265,6 +266,10 @@ app.use("/api/backoffice-staff",createBackofficeStaffRouter({db:prisma,authentic
 app.use("/api/lifecycle",storeLifecycleStateRoutes);
 app.use("/api/public/inventory-v2",inventoryV2PublicRoutes);
 app.use("/api/price-checker",priceCheckerRoutes);
+const shelfLabelTracker=createShelfLabelTrackerHandlers();
+app.get("/api/shelf-labels/stores/:storeId/pending",auth,requireCompanyModule("INVENTORY"),shelfLabelTracker.pending);
+app.post("/api/shelf-labels/stores/:storeId/start",auth,requireCompanyModule("INVENTORY"),shelfLabelTracker.start);
+app.post("/api/shelf-labels/stores/:storeId/printed",auth,requireCompanyModule("INVENTORY"),shelfLabelTracker.printed);
 app.use("/api/system/backup-monitor",backupMonitorRoutes);
 // Exact delegated sales reports do not execute legacy journal bootstrap.
 app.get(['/api/commerce/sales/unsold-products','/api/store-pos/sales/journal'],auth,async(req,res,next)=>{
