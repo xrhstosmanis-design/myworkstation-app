@@ -10,6 +10,9 @@
 ## 21/12/2026 — CLAUDE-MWS-01 · Πληρωμή μέσω Claude με πραγματική ώρα · AWAITING CI
 
 Μια σημερινή πληρωμή παίρνει την ώρα εκτέλεσης, όχι πάντα 12:00. Η LAB πληρωμή από ταμείο βάρδιας (21/12 06:18) πέρασε. [Checkpoint](CHANGES/2026-12-21-claude-payment-actual-time.md)
+## 21/12/2026 — Email υπολοίπου AI πλατφόρμας · ΑΝΑΜΟΝΗ CI
+
+Email στον Super Admin όταν το εκτιμώμενο υπόλοιπο OpenAI πέσει κάτω από τα όρια ή μηδενιστεί. Η ένδειξη γίνεται «εξαντλημένο» όταν η OpenAI απαντά ότι δεν υπάρχει υπόλοιπο. Καταγράφεται και το 404 `model_not_found` για `gpt-5-mini`/`gpt-5`. [Checkpoint](CHANGES/2026-12-21-ai-credit-warnings.md).
 ## 21/12/2026 — REMOTE-RESILIENCE-01 / REMOTE-TOUCHPAD-01 · USER PASS (σύνδεση/σταθερότητα/διακοπή)
 
 ΕΡΓΑΣΤΗΡΙΟ ΔΟΚΙΜΩΝ · Ταμείο 1, 06:09–06:13, από κινητό, Agent 2.0.4, LIVE 2998ffa. Οι κινήσεις touchpad αναφέρθηκαν «οκ» χωρίς επιβεβαίωση ανά κίνηση. Το κενό δικτύου και η εναλλαγή εφαρμογής: NOT TESTED. Manual: [`docs/manual/remote-support/PASS.md`](../docs/manual/remote-support/PASS.md).
