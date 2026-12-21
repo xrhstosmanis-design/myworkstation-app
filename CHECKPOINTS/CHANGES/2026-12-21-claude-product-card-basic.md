@@ -12,3 +12,8 @@
   ιδιοκτήτη του καταστήματος (προτίμηση ιδιοκτήτη).
 
 Έλεγχος: `claude-workstation-product-update.test.js` (τοπικά PASS). LAB: εκκρεμεί. CI PASS ≠ LAB PASS.
+
+## Μαζική δημιουργία ειδών (§5)
+- Claude `mws_prepare_new_products` (έως 50): κάθε είδος περνά από τους ίδιους ελέγχους του `mws_prepare_new_product`·
+  διπλό barcode μέσα στη λίστα ή barcode που υπάρχει → απόρριψη. Confirm `NEW_PRODUCTS` → native `POST /api/owner-products/new-card`
+  ένα-ένα με σταθερό `requestId` ανά είδος (επανάληψη χωρίς διπλά). Είδη χωρίς barcode επισημαίνονται για ειδοποίηση του καταστήματος.
