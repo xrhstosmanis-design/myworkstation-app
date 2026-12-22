@@ -1,5 +1,6 @@
 import test from 'node:test';
 import {createHash} from 'node:crypto';
+import {isUnverifiedAutoOut} from '../src/workforce-v2-payroll.js';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import express from 'express';
@@ -68,7 +69,7 @@ for(const [path,capability,packageKey,query] of [['schedules','schedule.read','P
   const accessSource=await readFile(new URL('../src/routes/workforce-v2-access.js',import.meta.url),'utf8');
   const access=new Function('prisma','requireStaffGrant','staffError','staffRequestCapability','PERSONNEL_BASIC','isSuperAdmin','requirePersonnelPackage','storePaidModuleState','storePaidModuleStates','serializeWorkforceRule',accessSource.replace(/^import .*;\s*$/gm,'').replace(/^export \{.*\};?$/gm,'').replace(/^export /gm,'')+'\nreturn {managementGuard,contextFor};')(db,requireStaffGrant,staffError,staffRequestCapability,'PERSONNEL_BASIC',()=>false,forbidden,forbidden,forbidden,forbidden);
   const source=await readFile(new URL(`../src/routes/platform-workforce-v2-${path}.js`,import.meta.url),'utf8');
-  const router=new Function('createHash','Router','z','prisma','contextFor','requireStaffGrant','audit','loadEmployee','employeeInclude','confirmed',source.replace(/^import .*;\s*$/gm,'').replace('export default router;','return router;').replace(/^export /gm,''))(createHash,express.Router,z,db,access.contextFor,requireStaffGrant,async()=>{leaveAudits++;},forbidden,{},z.literal(true));
+  const router=new Function('createHash','Router','z','prisma','contextFor','requireStaffGrant','audit','loadEmployee','employeeInclude','confirmed','isUnverifiedAutoOut','posShiftEndTimes',source.replace(/^import .*;\s*$/gm,'').replace('export default router;','return router;').replace(/^export /gm,''))(createHash,express.Router,z,db,access.contextFor,requireStaffGrant,async()=>{leaveAudits++;},forbidden,{},z.literal(true),isUnverifiedAutoOut,forbidden);
   const app=express();app.use(express.json());app.use(async(req,res,next)=>{req.user={id:'staff',companyId:'company',role:'EMPLOYEE',tokenType:'BACKOFFICE_USER',staffAccess:true,sessionId:'session',sessionVersion:0};try{await enforceBackofficeStaff(db,req,res);next();}catch(error){next(error);}});
   app.use(`${base}/:companyId/stores/:storeId/workforce-v2/${path}`,access.managementGuard,router);
   app.use((error,_req,res,_next)=>res.status(error.status||500).json({code:error.code,error:error.message}));

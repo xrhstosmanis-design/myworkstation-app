@@ -11,14 +11,18 @@ export function athensMidnight(day) {
 }
 const nextDay = day => new Date(Date.parse(day + 'T12:00:00Z') + 86_400_000).toISOString().slice(0, 10);
 
+const clock = seconds => [Math.floor(seconds / 3600), Math.floor(seconds / 60) % 60, seconds % 60].map(v => String(v).padStart(2, '0')).join(':');
+
 export function summarizeWorkforce(preview, revenue) {
   const entries = (preview?.entries || []).map(e => ({employee: e.employeeName, paymentType: e.paymentType, workDays: e.workDays ?? 0,
-    hours: n2((e.actualMinutes || 0) / 60), overtimeHours: n2((e.overtimeMinutes || 0) / 60), hourlyRate: e.hourlyRate ?? null, grossAmount: n2(e.grossAmount)}))
+    hours: n2((e.actualSeconds ?? (e.actualMinutes || 0) * 60) / 3600), ...(e.actualSeconds === undefined ? {} : {exactTime: clock(e.actualSeconds)}),
+    overtimeHours: n2((e.overtimeMinutes || 0) / 60), hourlyRate: e.hourlyRate ?? null, grossAmount: n2(e.grossAmount),
+    ...(e.deductions ? {alreadyPaid: e.deductions, balance: e.balanceAmount} : {}), ...(e.missingEndCount ? {shiftsWithoutRealEnd: e.missingEndCount} : {})}))
     .sort((a, b) => (b.hours || 0) - (a.hours || 0));
   const totalHours = n2(entries.reduce((s, e) => s + (e.hours || 0), 0));
   const cost = preview?.totalAmount ?? null;
   return {employees: entries, totalHours, payrollCost: cost === null ? null : n2(cost),
-    pendingRemunerationCount: preview?.pendingRemunerationCount ?? 0, revenue: revenue === null ? null : n2(revenue),
+    pendingRemunerationCount: preview?.pendingRemunerationCount ?? 0, ...(preview?.totalDeductions === undefined ? {} : {alreadyPaid: preview.totalDeductions, balance: preview.totalBalance, pendingApprovalCount: preview.pendingApprovalCount}), revenue: revenue === null ? null : n2(revenue),
     laborCostPercent: cost !== null && revenue ? n2(cost / revenue * 100) : null,
     revenuePerHour: revenue && totalHours ? n2(revenue / totalHours) : null,
     ...(preview?.note ? {note: preview.note} : {})};
@@ -26,7 +30,7 @@ export function summarizeWorkforce(preview, revenue) {
 
 export const workforceTools = [
   {name: 'mws_workforce', title: 'Προσωπικό: ώρες, κόστος, % τζίρου', readOnly: true,
-    description: 'Ανά κατάστημα και περίοδο (ώρα Ελλάδας, έως 62 ημέρες): ώρες εργασίας, υπερωρίες και ημέρες ανά εργαζόμενο από το Workforce (προεπισκόπηση μισθοδοσίας, χωρίς δημιουργία περιόδου), κόστος μισθοδοσίας, τζίρος, κόστος προσωπικού ως % τζίρου και τζίρος ανά ώρα εργασίας. Αν λείπουν αμοιβές εργαζομένων, το κόστος δεν υπολογίζεται.',
+    description: 'Ανά κατάστημα και περίοδο (ώρα Ελλάδας, έως 62 ημέρες): ακριβής χρόνος βαρδιών (με δευτερόλεπτα), μικτά, όσα έχει ήδη πάρει (προκαταβολές, ρεπό, υπερωρίες) και υπόλοιπο, υπερωρίες και ημέρες ανά εργαζόμενο από το Workforce (προεπισκόπηση μισθοδοσίας, χωρίς δημιουργία περιόδου), κόστος μισθοδοσίας, τζίρος, κόστος προσωπικού ως % τζίρου και τζίρος ανά ώρα εργασίας. Αν λείπουν αμοιβές εργαζομένων, το κόστος δεν υπολογίζεται.',
     inputSchema: {type: 'object', additionalProperties: false, required: ['from', 'to'], properties: {...storeSelector, ...periodSchema}},
     async run(grant, args, ctx) {
       only(args, ['storeId', 'storeIds', 'all', 'from', 'to']);

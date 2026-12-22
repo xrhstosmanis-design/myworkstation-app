@@ -51,7 +51,7 @@ test("payroll refuses a pending worker even among configured workers",()=>{
 test("unknown pay never calculates to zero, even with supplied rates",()=>{
   assert.equal(payrollGross({paymentType:"UNSET",actualMinutes:480,hourlyRate:10,dailyRate:80,fixedAmount:1000}),null);
   assert.equal(payrollGross({paymentType:"HOURLY",actualMinutes:480,hourlyRate:10}),80);
-  assert.equal(payrollGross({paymentType:"DAILY",workDays:4,dailyRate:80}),320);
+  assert.equal(payrollGross({paymentType:"DAILY",actualSeconds:4*28800,dailyRate:80}),320);
   assert.equal(payrollGross({paymentType:"FIXED_MONTHLY",fixedAmount:1000}),1000);
 });
 
