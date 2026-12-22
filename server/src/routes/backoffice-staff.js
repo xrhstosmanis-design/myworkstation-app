@@ -1,3 +1,4 @@
+import {readOperatorActivity} from '../services/operator-activity.js';
 import {createPosCashPaperView} from './cash-papers.js';
 import {listLedgerPayrollEmployees} from "../services/ledger-payroll.js";
 import {listCompanyDelegatedReads,changeCompanyDelegatedRead} from '../services/backoffice-staff-company-delegated-reads.js';
@@ -201,6 +202,7 @@ export function createBackofficeStaffRouter({db,authenticate,issueSession,reposi
   router.patch('/stores/:storeId/delegated-reads/:userId',async(req,res)=>{try{
     res.json(await changeDelegatedStaffRead(db,req,req.params.storeId,req.params.userId));
   }catch(error){failure(res,error)}});
+  router.get('/admin/activity',async(req,res)=>{try{res.setHeader('Cache-Control','private, no-store');res.json(await readOperatorActivity(db,req.user,req.query||{}))}catch(error){failure(res,error)}});
   router.get('/admin',async(req,res)=>{try{
     const actor=await authorizeStaffAdmin(db,req.user);
     const employee=req.query.workforceEmployeeId===undefined?null:await workforceStaffAccount(db,req.user,req.query.workforceEmployeeId);
