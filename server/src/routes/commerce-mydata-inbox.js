@@ -404,7 +404,8 @@ async function performSync(req,branch=null){
       AND COALESCE((m."rawPayload"->>'originalAttempts')::int,0)=3
       AND m."rawPayload"->>'originalFailureStage' IN ('transport','other','http','content_type')
       AND m."issueDate">=DATE '2026-11-01'
-      AND m."rawPayload"->>'xml' ~* '<(?:[[:alnum:]_]+:)?downloadingInvoiceUrl[^>]*>[[:space:]]*https://einvoice[.](?:impact|s1ecos)[.]gr/p/'))
+      AND (m."rawPayload"->>'xml' ~* '<(?:[[:alnum:]_]+:)?downloadingInvoiceUrl[^>]*>[[:space:]]*https://einvoice[.](?:impact|s1ecos)[.]gr/p/'
+        OR (m."rawPayload"->>'originalFailureStage'='other' AND m."rawPayload"->>'xml' ~* '<(?:[[:alnum:]_]+:)?downloadingInvoiceUrl[^>]*>[[:space:]]*https://(?:invoiceportal[.]gr/invoices/|www[.]iview[.]gr/el[0-9]{9}-|invoices[.]rapidsign[.]gr/invoices/preview/qr/)'))))
     AND (
       COALESCE((m."rawPayload"->>'originalAttempts')::int,0)<3
       OR (${productionOriginals} AND m."rawPayload"->>'source'=${source}
@@ -428,6 +429,14 @@ async function performSync(req,branch=null){
         AND m."issueDate">=DATE '2026-11-01'
         AND m."invoiceType" ~ '^(1[.][1-6]|2[.][1-4]|5[.][12])$'
         AND m."rawPayload"->>'xml' ~* '<(?:[[:alnum:]_]+:)?downloadingInvoiceUrl[^>]*>[[:space:]]*https://einvoice[.](?:impact|s1ecos)[.]gr/p/')
+      -- 22/12/2026: invoiceportal / iview / rapidsign became central direct-PDF
+      -- providers; links that failed as unsupported get one attempt (4).
+      OR (${productionOriginals} AND m."rawPayload"->>'source'=${source}
+        AND COALESCE((m."rawPayload"->>'originalAttempts')::int,0)=3
+        AND m."rawPayload"->>'originalFailureStage'='other'
+        AND m."issueDate">=DATE '2026-11-01'
+        AND m."invoiceType" ~ '^(1[.][1-6]|2[.][1-4]|5[.][12])$'
+        AND m."rawPayload"->>'xml' ~* '<(?:[[:alnum:]_]+:)?downloadingInvoiceUrl[^>]*>[[:space:]]*https://(?:invoiceportal[.]gr/invoices/|www[.]iview[.]gr/el[0-9]{9}-|invoices[.]rapidsign[.]gr/invoices/preview/qr/)')
       -- One bounded recheck of identity failures since 01/11/2026, now that
       -- the Epsilon Digital 8 / e-invoicing header read and the impact
       -- series-prefixed number are central; the attempt becomes 4.
