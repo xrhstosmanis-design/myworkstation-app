@@ -11,6 +11,9 @@
 ## Διατηρείται
 Ίδιοι έλεγχοι guards/plan hash/maintenance, ίδια advisory lock και επαναλήψεις 5 s/15 s, fail closed. Καμία αλλαγή σχήματος, δεδομένων, fiscal ή δικαιωμάτων.
 
+## Δέσμευση πηγής
+Το `store-lifecycle-executor.js` είναι δεσμευμένο στο `backoffice-company-compatibility.proposed.json`. Ενημερώθηκε μόνο το δικό του SHA-256.
+
 ## Έλεγχοι
 `workforce-schema-startup-locks.test.js`, `store-lifecycle-executor.test.js` (native: έλεγχος δίπλα σε ενεργό `FOR SHARE`, άρνηση δίπλα σε αλλαγή fence). Αποδοχή: επόμενο deploy σε ώρα πωλήσεων χωρίς 55P03, με «0 applied».
 
