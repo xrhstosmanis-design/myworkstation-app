@@ -12,6 +12,11 @@
 
 
 
+
+## 22/12/2026 — jszip στα dependencies του server · AWAITING CI
+
+Το deploy μετά το #4901 σταματά στο ERR_MODULE_NOT_FOUND jszip, γιατί ήταν devDependency και με NODE_ENV=production δεν εγκαθίσταται. [Checkpoint](CHANGES/2026-12-22-jszip-runtime-dependency.md)
+
 ## 2026-12-22 — Αποκατάσταση εκκίνησης production (mws_preserve_online_transaction_actor)
 - Κατάσταση: PR ανοιχτό. Τα deploys μετά το ba0a8f9 αποτύγχαναν στον έλεγχο reviewed database guard.
 - Αρχείο: CHECKPOINTS/CHANGES/2026-12-22-online-actor-function-reviewed-body.md
