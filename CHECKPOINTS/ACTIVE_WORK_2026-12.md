@@ -12,6 +12,10 @@
 
 
 
+## 2026-12-22 — Αποκατάσταση εκκίνησης production (mws_preserve_online_transaction_actor)
+- Κατάσταση: PR ανοιχτό. Τα deploys μετά το ba0a8f9 αποτύγχαναν στον έλεγχο reviewed database guard.
+- Αρχείο: CHECKPOINTS/CHANGES/2026-12-22-online-actor-function-reviewed-body.md
+
 ## 2026-12-22 — myDATA: κάλυψη γραμμών (Claude) + γραμμές από XML χωρίς PDF (AWAITING LAB)
 
 - Checkpoint: `CHECKPOINTS/CHANGES/2026-12-22-mydata-coverage-xml-lines.md`.
