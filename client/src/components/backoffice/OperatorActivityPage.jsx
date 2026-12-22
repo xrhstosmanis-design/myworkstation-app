@@ -39,7 +39,7 @@ export default function OperatorActivityPage({api}){
     {days.map(group=><React.Fragment key={group.label}><h3>{group.label}</h3><ul>{group.items.map(item=><li key={item.id}>
       <time dateTime={item.at}>{time(item.at)}</time>
       <div><b>{item.operator}</b><small>{item.store||'Όλη η εταιρεία'}</small></div>
-      <div>{item.label}{item.status==='REQUESTED'&&<em>Ζητήθηκε</em>}{item.status==='REVERSED'&&<em>Ακυρώθηκε</em>}
+      <div>{item.label}{item.count>1&&<b> × {item.count}</b>}{item.status==='REQUESTED'&&<em>Ζητήθηκε</em>}{item.status==='REVERSED'&&<em>Ακυρώθηκε</em>}
         <small>{[item.action,item.subject,item.document&&`Αρ. ${item.document}`,item.note].filter(Boolean).join(' · ')}</small></div>
       <strong>{item.amount===null?'':money(item.amount)}</strong>
     </li>)}</ul></React.Fragment>)}
