@@ -267,6 +267,7 @@ test('super admin reads customer stores only through native audited support acce
   const admin = {kind: 'SUPER_ADMIN', displayName: 'Admin', identity: {authorization: 'Bearer platform', sessionId: 's1', sessionVersion: 2}};
   const who = await callClaudeTool(admin, 'mws_who_am_i', {}, {native, platform});
   assert.deepEqual(who.stores, [{storeId: 'st1', name: 'LAB', companyId: 'c7', company: 'Πελάτης'}]);
+  assert.equal(who.usagePolicy, undefined); // ο Super Admin εξαιρείται
   await callClaudeTool(admin, 'mws_purchase_invoices', {storeId: 'st1', from: '2026-12-01', to: '2026-12-18'}, {native, platform});
   await callClaudeTool(admin, 'mws_sales_analysis', {storeId: 'st1', from: '2026-12-01', to: '2026-12-18'}, {native, platform});
   assert.equal(calls[0].path, '/api/platform/companies/c7/support-access');

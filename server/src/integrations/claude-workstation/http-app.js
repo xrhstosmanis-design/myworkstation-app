@@ -79,7 +79,7 @@ export function createClaudeWorkstationRouter({config, authority, native, platfo
     const authorization = bearer(req);
     const grant = await oauth.verifyAccessToken(authorization.startsWith('Bearer ') ? authorization.slice(7) : '');
     const server = new Server({name: 'myworkstation', title: 'MyWorkStation', version: '0.1.0'}, {capabilities: {tools: {}},
-      instructions: 'MyWorkStation: πρώτα mws_who_am_i για χρήστη και καταστήματα. Ημερομηνίες YYYY-MM-DD σε ώρα Ελλάδας. Μην εκτιμάς ποσά που δεν επέστρεψε εργαλείο. Καταχωρήσεις: πρώτα mws_prepare_*, δείξε την προεπισκόπηση, και mws_confirm μόνο μετά από ρητό ναι του χρήστη. Για τιμολόγιο από φωτογραφία διάβασε όλες τις τυπωμένες γραμμές, βρες προμηθευτή (ΑΦΜ) και είδη, και σημείωσε ό,τι είναι αβέβαιο. ' + MWS_USAGE_POLICY});
+      instructions: 'MyWorkStation: πρώτα mws_who_am_i για χρήστη και καταστήματα. Ημερομηνίες YYYY-MM-DD σε ώρα Ελλάδας. Μην εκτιμάς ποσά που δεν επέστρεψε εργαλείο. Καταχωρήσεις: πρώτα mws_prepare_*, δείξε την προεπισκόπηση, και mws_confirm μόνο μετά από ρητό ναι του χρήστη. Για τιμολόγιο από φωτογραφία διάβασε όλες τις τυπωμένες γραμμές, βρες προμηθευτή (ΑΦΜ) και είδη, και σημείωσε ό,τι είναι αβέβαιο.' + (grant.kind === 'SUPER_ADMIN' ? '' : ' ' + MWS_USAGE_POLICY)});
     server.setRequestHandler(ListToolsRequestSchema, async () => ({tools: listClaudeTools()}));
     server.setRequestHandler(CallToolRequestSchema, async request => {
       try {

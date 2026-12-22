@@ -12,5 +12,6 @@
 - `MWS_USAGE_POLICY` (claude-workstation/tools.js): απαγορεύει κώδικα/scripts/αυτοματισμούς/εφαρμογές/σελίδες/
   artifacts/widgets/plugins που καλούν το MyWorkStation ή τα δεδομένα του, αλλαγή/επέκταση/αντιγραφή του
   προγράμματος, περιγραφή εσωτερικής δομής/API/βάσης, και μαζική εξαγωγή για άλλο σύστημα.
-- Μπαίνει στις οδηγίες του MCP server (κάθε σύνδεση) και στο αποτέλεσμα του `mws_who_am_i` (`usagePolicy`).
+- Μπαίνει στις οδηγίες του MCP server και στο αποτέλεσμα του `mws_who_am_i` (`usagePolicy`) για Ιδιοκτήτες και Προσωπικό.
+- Εξαίρεση: ο Super Admin (δημιουργός του MyWorkStation) δεν έχει περιορισμό («Μόνο εγώ σαν Super Admin μπορώ να κάνω τα πάντα»).
 - Tests: claude-workstation-core / claude-workstation-http.
