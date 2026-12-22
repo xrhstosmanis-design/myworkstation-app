@@ -181,6 +181,7 @@ export const backofficeFunctionCatalogue=Object.freeze([
       "bulk-edit",
       "delivery",
       "merge",
+      "wholesale-price",
       "stock-package",
       "destroy",
       "supplier-return",

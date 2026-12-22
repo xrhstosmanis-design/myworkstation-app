@@ -4,7 +4,8 @@
 const id='[^/]+';
 const route=(methods,path)=>({methods,pattern:new RegExp(`^${path}$`)});
 const crud=base=>[route(['GET','POST'],base),route(['PATCH','DELETE'],`${base}/${id}`)];
-const m='/api/management',c='/api/customer-control';
+const m='/api/management',c='/api/customer-control',p='/api/owner-products',o='/api/price-catalog/promotions',w='/api/wholesale';
+const wholesaleReads=[route(['GET'],`${w}/(?:customers|price-lists)`)];
 const areas=[
   {key:'owner-area.customers',module:'CORE',label:'Πλήρης διαχείριση πελατών',description:'Νέος πελάτης, στοιχεία, διευθύνσεις, εισπράξεις, διόρθωση υπολοίπου, κάρτα χειριστή και απενεργοποίηση, όπως ο ιδιοκτήτης.',routes:[
     route(['GET'],`${c}/(?:report|receipts|turnover|fiscal-status)`),route(['POST'],c),route(['PATCH','DELETE'],`${c}/${id}`),route(['PATCH'],`${c}/receipts/${id}`),
@@ -25,6 +26,17 @@ const areas=[
   {key:'owner-area.modifiers',module:'INVENTORY',label:'Πλήρης διαχείριση επιλογών ειδών (Modifiers)',description:'Ομάδες και επιλογές ειδών, τιμές και απενεργοποίηση.',routes:[
     route(['GET','POST'],`${m}/modifiers/groups`),route(['PATCH','DELETE'],`${m}/modifiers/groups/${id}`),route(['GET','POST'],`${m}/modifiers/groups/${id}/modifiers`),
     route(['PATCH','DELETE'],`${m}/modifiers/modifiers/${id}`),route(['PUT'],`${m}/modifiers/modifiers/${id}/inventory-price`),route(['GET'],`${m}/modifiers/inventory-products`)]},
+  {key:'owner-area.promotions',module:'INVENTORY',label:'Πλήρης διαχείριση προσφορών',description:'Νέες προσφορές, ενεργοποίηση και διακοπή, εισαγωγή Excel ή barcode και αρχείο efood, σε όλα τα καταστήματα.',routes:[
+    route(['GET'],`${o}/scoped`),route(['POST'],`${o}/scoped/(?:bulk|barcode)`),route(['PATCH'],`${o}/${id}/scoped`),route(['GET'],`${p}/(?:catalog|promotions/efood-xlsx)`),route(['POST'],`${p}/promotions/import-excel`)]},
+  {key:'owner-area.product-catalog',module:'INVENTORY',label:'Κεντρικός κατάλογος, τιμές και εκπτώσεις κοινού',description:'Ενεργοποιεί είδη από τον κεντρικό κατάλογο, αλλάζει καρτέλα και τιμές ανά κατάστημα και ορίζει εκπτώσεις ανά κοινό, σε όλη την εταιρεία.',routes:[
+    route(['GET'],`${p}/(?:master|catalog|audience-discount-audit)`),route(['POST'],`${p}/activate`),route(['PUT'],`${p}/bulk-audience-discount`),
+    route(['GET'],`${p}/${id}/barcode-owner`),route(['POST'],`${p}/${id}/barcode-transfer`),route(['PATCH'],`${p}/${id}/(?:card|prices)`)]},
+  {key:'owner-area.wholesale-customers',module:'WHOLESALE_B2B',label:'Πλήρης διαχείριση πελατών χονδρικής',description:'Νέος πελάτης χονδρικής με πιστωτικό όριο και ανάθεση τιμοκαταλόγου.',routes:[...wholesaleReads,route(['POST'],`${w}/customers`),route(['PUT'],`${w}/customers/${id}/price-list`)]},
+  {key:'owner-area.wholesale-prices',module:'WHOLESALE_B2B',label:'Πλήρης διαχείριση τιμοκαταλόγων χονδρικής',description:'Νέοι τιμοκατάλογοι, τιμές, κλίμακες ποσότητας και βάση ΦΠΑ.',routes:[...wholesaleReads,route(['POST'],`${w}/price-lists`),
+    route(['GET','PUT'],`${w}/price-lists/${id}/products`),route(['PUT'],`${w}/price-lists/${id}/products/${id}/price-basis`),route(['GET'],'/api/price-catalog/products')]},
+  {key:'owner-area.wholesale-orders',module:'WHOLESALE_B2B',label:'Παραγγελίες χονδρικής',description:'Υπολογίζει και καταχωρίζει παραγγελίες χονδρικής και βλέπει όσες υπάρχουν, σε όλα τα καταστήματα.',routes:[...wholesaleReads,route(['GET'],`${w}/products`),route(['POST'],`${w}/quotes`),route(['GET','POST'],`${w}/orders`),route(['GET'],`${w}/orders/${id}`)]},
+  {key:'owner-area.wholesale-portal',module:'WHOLESALE_B2B',label:'Πλήρης διαχείριση site πελατών χονδρικής',description:'Ρυθμίσεις site, λογαριασμοί πελατών με τον κωδικό τους και δημοσίευση ειδών.',routes:[...wholesaleReads,
+    route(['GET','PUT'],`${w}/portal/site`),route(['GET','POST'],`${w}/portal/accounts`),route(['PATCH'],`${w}/portal/accounts/${id}`),route(['GET'],`${w}/portal/products`),route(['PUT'],`${w}/portal/products/${id}`)]},
 ];
 const catalogue=new Map(areas.map(area=>[area.key,area]));
 export const ownerAreaHeader='x-backoffice-owner-area';

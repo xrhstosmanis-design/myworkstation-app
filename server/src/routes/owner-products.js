@@ -547,7 +547,7 @@ router.get("/promotions/efood-xlsx", requireCompanyModule("INVENTORY"), async (r
   try {
     const user = req.user;
     const storeId = typeof req.query.storeId === "string" ? req.query.storeId : "";
-    if (!user?.companyId || user.staffAccess || scope || user.tokenType === "STORE_OPERATOR" ||
+    if (!user?.companyId || (user.staffAccess && !req.staffOwnerArea) || scope || user.tokenType === "STORE_OPERATOR" ||
         !(user.isSuperAdmin || ["SUPER_ADMIN","OWNER","ADMIN","MANAGER"].includes(user.role)) ||
         (user.storeId && user.storeId !== storeId)) {
       return res.status(403).json({error:"Δεν έχεις πρόσβαση στις προσφορές του καταστήματος."});
