@@ -1,7 +1,8 @@
 import PriceCheckerDevices from "./PriceCheckerDevices.jsx";
 import React,{useEffect,useRef,useState} from "react";
 import {flushSync} from "react-dom";
-import {ArrowLeft,BriefcaseBusiness,Barcode,Copy,KeyRound,RefreshCw,ShieldCheck,Users,WalletCards} from "lucide-react";
+import {StoreFrontTitlebar,StoreFrontHero,StoreFrontPrimaryNav} from "../backoffice/StoreFront.jsx";
+import {BriefcaseBusiness,Barcode,Copy,KeyRound,RefreshCw,ShieldCheck,Users,WalletCards} from "lucide-react";
 import StoreFinancialReports from "./StoreFinancialReports.jsx";
 import StoreInvoiceEntry from "./StoreInvoiceEntry.jsx";
 import ScreenRecorderWindowLauncher from "../commerce/ScreenRecorderWindowLauncher.jsx";
@@ -36,7 +37,7 @@ export default function StoreCloudPage(props){
   return <StoreWorkspace key={props.store.id} {...props}/>;
 }
 
-function StoreWorkspace({api,store,onBack,onWorkforce,capabilities=null,onOpenCommerce,navigationLocked=false,canConfigureMyDataBranch=false,canOpenFinancialReports=false,financialReportModes,primaryView,onPrimaryChange}){
+function StoreWorkspace({api,store,onBack,onWorkforce,capabilities=null,onOpenCommerce,navigationLocked=false,canConfigureMyDataBranch=false,canOpenFinancialReports=false,financialReportModes,primaryView,onPrimaryChange,embedded=false}){
   const delegated=Array.isArray(capabilities);
   const can=key=>!delegated||capabilities.includes(key);
   const salesAllowed=can('sales.read');
@@ -166,9 +167,7 @@ function StoreWorkspace({api,store,onBack,onWorkforce,capabilities=null,onOpenCo
   },[api,store.id,delegated]);
 
   return <section className="cloud-page store-operations-front">
-    <div className="cloud-titlebar">
-      <button className="cloud-back" disabled={navigationLocked} onClick={onBack}><ArrowLeft/>Πίσω στα καταστήματα</button>
-      <div className="cloud-titlebar-actions">
+    {!embedded&&<StoreFrontTitlebar onBack={onBack} locked={navigationLocked}>
         <button className="cloud-refresh" onClick={refresh}><RefreshCw/>Ανανέωση</button>
         {canOpenFinancialReports&&<button className="cloud-refresh" type="button" aria-expanded={financialOpen} disabled={navigationLocked} onClick={()=>setFinancialOpen(open=>!open)}>Οικονομικές αναφορές</button>}
         {!delegated&&<button className="cloud-refresh" type="button" disabled={navigationLocked} onClick={()=>{
@@ -178,18 +177,11 @@ function StoreWorkspace({api,store,onBack,onWorkforce,capabilities=null,onOpenCo
         {!delegated&&<button className="cloud-refresh" type="button" aria-expanded={invoiceOpen} disabled={navigationLocked} onClick={openInvoices}>Θυρίδα τιμολογίων καταστήματος</button>}
         {!delegated&&<button className="cloud-refresh" type="button" aria-expanded={priceCheckersOpen} disabled={navigationLocked} onClick={()=>setPriceCheckersOpen(open=>!open)}>Price Checker</button>}
         {!delegated&&<ScreenRecorderWindowLauncher/>}
-      </div>
-    </div>
+    </StoreFrontTitlebar>}
 
     {canOpenFinancialReports&&financialOpen&&<StoreFinancialReports api={api} store={store} version={version} allowedModes={financialReportModes} onOpenCostInvoice={order=>{if(navigationLocked||order.storeId!==store.id||refuseCompetingCommerce())return;window.dispatchEvent(new window.CustomEvent('mws:commerce-open',{detail:{view:'operations',storeId:store.id,invoiceOrder:order}}))}}/>}
     {!delegated&&priceCheckersOpen&&<PriceCheckerDevices api={api} store={store} onClose={()=>setPriceCheckersOpen(false)}/>}
-    <div className="cloud-hero">
-      <div>
-        <span className="cloud-kicker">MYWORKSTATION · BACKOFFICE</span>
-        <h2>{store.name}</h2>
-        <p>Ενεργή βάρδια, συναλλαγές, έλεγχος ταμείου και πληρωμές Ιδιοκτήτη / Διαχειριστή. Όλα χρησιμοποιούν την υπάρχουσα Εμπορική λειτουργία και την ενιαία βάση.</p>
-      </div>
-    </div>
+    {!embedded&&<StoreFrontHero name={store.name}/>}
 
     {!delegated&&invoiceEntryMessage&&<p role="alert">{invoiceEntryMessage}</p>}
     {!delegated&&invoiceOpen&&<section ref={invoiceRegionRef} aria-label="Θυρίδα επιλεγμένου καταστήματος">
@@ -197,10 +189,10 @@ function StoreWorkspace({api,store,onBack,onWorkforce,capabilities=null,onOpenCo
       <StoreInvoiceEntry canConfigureMyDataBranch={!delegated&&canConfigureMyDataBranch} api={api} storeId={store.id} onOpenOrder={openInvoiceOrder}/>
     </section>}
 
-    <nav className="owner-primary-nav" aria-label="Βάρδιες και πληρωμές">
-      {can("sales.read")&&<button type="button" aria-pressed={currentPrimary==="shifts"} disabled={navigationLocked} onClick={()=>choosePrimary("shifts")}><WalletCards/>Βάρδιες & ταμεία</button>}
-      {can("payments.read")&&<button type="button" aria-pressed={currentPrimary==="payments"} disabled={navigationLocked} onClick={()=>choosePrimary("payments")}><BriefcaseBusiness/>Πληρωμές Ιδιοκτήτη / Διαχειριστή</button>}
-    </nav>
+    {!embedded&&<StoreFrontPrimaryNav current={currentPrimary} locked={navigationLocked} onChoose={choosePrimary} items={[
+      can("sales.read")&&{key:"shifts",label:"Βάρδιες & ταμεία",Icon:WalletCards},
+      can("payments.read")&&{key:"payments",label:"Πληρωμές Ιδιοκτήτη / Διαχειριστή",Icon:BriefcaseBusiness},
+    ].filter(Boolean)}/>}
     {currentPrimary==="shifts"&&can("sales.read")&&<section aria-label="Βάρδιες και έλεγχος ταμείων">
       <div id="backoffice-transactions" className="backoffice-anchor"><StoreTransactionsPanel key={`transactions-${version}`} api={api} store={store} readOnly={delegated}/></div>
       {!delegated&&<details className="owner-cash-details">
@@ -245,6 +237,5 @@ function StoreWorkspace({api,store,onBack,onWorkforce,capabilities=null,onOpenCo
     </section>}
 
     </details>}
-    <style>{`.owner-store-tools{background:#fff;border:1px solid #dce5ef;border-radius:18px;padding:18px;margin:0 0 18px}.owner-store-tools>summary,.owner-cash-details>summary{font-size:18px;font-weight:800;cursor:pointer;padding:12px 0;min-height:44px;box-sizing:border-box}.owner-store-tools[open]>summary{margin-bottom:14px}.owner-cash-details{margin:14px 0 18px;background:#fff;border:1px solid #dce5ef;border-radius:16px;padding:0 18px}.owner-tool-close{min-height:44px;padding:10px 14px;margin:14px 0;border:1px solid #cddae6;border-radius:10px;background:#fff;font-weight:700;cursor:pointer}.store-operations-front .owner-primary-nav{display:flex;flex-wrap:wrap;gap:12px;margin:0 0 18px}.store-operations-front .owner-primary-nav button{flex:1 1 240px;min-width:0;min-height:64px;display:flex;align-items:center;justify-content:center;gap:10px;padding:14px;border:1px solid #cddae6;border-radius:14px;background:#fff;color:#123b5d;font-size:18px;font-weight:800;cursor:pointer}.store-operations-front .owner-primary-nav button[aria-pressed="true"]{background:#123b5d;color:#fff;border-color:#123b5d}.store-operations-front .owner-primary-nav svg{flex-shrink:0;width:24px;height:24px}.store-operations-front .owner-primary-nav button:focus-visible,.owner-store-tools summary:focus-visible,.owner-cash-details summary:focus-visible{outline:3px solid #087eb8;outline-offset:3px}.owner-store-tool-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}.owner-store-tool-grid button{min-height:112px;border:1px solid #cddae6;border-radius:16px;background:#f8fbff;padding:16px;display:grid;grid-template-columns:30px 1fr;grid-template-rows:auto auto;text-align:left;align-items:center;gap:5px 10px;cursor:pointer}.owner-store-tool-grid button.active{border:2px solid #087eb8;background:#eef8ff}.owner-store-tool-grid svg{grid-row:1/3;width:26px;height:26px}.owner-store-tool-grid b{font-size:18px}.owner-store-tool-grid span{font-size:15px;color:#526276}.store-operations-front .cloud-hero h2{font-size:32px}.store-operations-front .cloud-hero p{font-size:17px;line-height:1.5}.owner-store-secondary-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}@media(max-width:850px){.owner-store-tool-grid{grid-template-columns:1fr}.owner-store-tool-grid button{min-height:90px}.owner-store-secondary-actions{grid-template-columns:1fr}}`}</style>
   </section>;
 }

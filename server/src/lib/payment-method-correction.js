@@ -18,11 +18,14 @@ export const paymentMethodCorrectionSchema=z.object({
 }).strict();
 
 export function canCorrectPaymentMethod(user){
- if(!user||user.tokenType==='STORE_OPERATOR'||user.staffAccess===true)return false;
+ if(!user||user.tokenType==='STORE_OPERATOR')return false;
+ // Delegated BackOffice staff: only through the explicit store grant of this request.
+ if(user.staffAccess===true)return user.paymentCorrectionCapability==='payments.correct-method';
  return ['SUPER_ADMIN','OWNER','ADMIN','MANAGER'].includes(user.role);
 }
 // A CLOSED shift's stored close figures change, so only the owner level may do it.
-export const canCorrectIntoClosedShift=user=>canCorrectPaymentMethod(user)&&['SUPER_ADMIN','OWNER','ADMIN'].includes(user.role);
+// Delegated staff need the separate closed-shift grant, rechecked in the transaction.
+export const canCorrectIntoClosedShift=user=>canCorrectPaymentMethod(user)&&(user.staffAccess===true?user.closedShiftCorrection===true:['SUPER_ADMIN','OWNER','ADMIN'].includes(user.role));
 // The cash must have left the drawer while that shift was open.
 export const shiftCoversPayment=(shift,row)=>(!shift.openedAt||new Date(shift.openedAt)<=new Date(row.occurredAt))&&(!shift.closedAt||new Date(shift.closedAt)>=new Date(row.occurredAt));
 
@@ -83,6 +86,7 @@ export async function correctPaymentMethod(db,scope,input){
  const body=paymentMethodCorrectionSchema.parse(input);
  const requestHash=crypto.createHash('sha256').update(JSON.stringify(body)).digest('hex');
  return db.$transaction(async tx=>{
+  if(scope.user.staffAccess===true){if(!scope.authorize)fail(403,'Δεν επιβεβαιώθηκε το δικαίωμα διόρθωσης.');await scope.authorize(tx);}
   // Same lock order as other ledger writers: shift first, then the transaction.
   const shift=(await tx.$queryRaw`SELECT "id","terminalPos","openedAt","closedAt","status","expenses","expectedOperational","actualOperational","variance" FROM "CashShiftSession" WHERE "id"=${body.sessionId} AND "companyId"=${scope.companyId} AND "storeId"=${scope.storeId} FOR UPDATE`)[0];
   const previous=await tx.$queryRaw`SELECT "id","actorId","details" FROM "StoreOperatorAudit" WHERE "companyId"=${scope.companyId} AND "storeId"=${scope.storeId} AND "eventType"='PAYMENT_METHOD_CORRECTED' AND "details"->>'transactionId'=${scope.transactionId} AND "details"->>'idempotencyKey'=${body.idempotencyKey} LIMIT 1`;
@@ -92,6 +96,7 @@ export async function correctPaymentMethod(db,scope,input){
   }
   if(!shift||!['OPEN','CLOSED'].includes(shift.status))fail(409,'Δεν βρέθηκε η βάρδια.');
   if(shift.status==='CLOSED'&&!canCorrectIntoClosedShift(scope.user))fail(403,'Σε κλειστή βάρδια τη διόρθωση κάνει μόνο ο ιδιοκτήτης.');
+  if(shift.status==='CLOSED'&&scope.user.staffAccess===true)await scope.authorizeClosed(tx);
   if(shift.status==='CLOSED'&&(shift.expectedOperational==null||shift.actualOperational==null||shift.variance==null))fail(409,'Η κλειστή βάρδια δεν έχει πλήρη στοιχεία κλεισίματος.');
   const row=await payment(tx,scope,true);
   const block=methodCorrectionBlock(row);if(block)fail(409,block);

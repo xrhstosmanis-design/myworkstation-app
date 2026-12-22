@@ -329,3 +329,16 @@
   .staff-backoffice .staff-report-filters > label:not(:has(input[type="checkbox"])),
   .staff-backoffice .staff-report-filters > button[type="submit"] { flex: 1 1 100%; }
 }
+
+/* Same frame as the owner BackOffice. */
+.staff-backoffice .staff-store-front{margin:0 0 18px}
+.staff-backoffice .staff-store-switch:not([hidden]){margin:0 0 14px}
+.staff-backoffice .staff-store-switch label{display:inline-flex;align-items:center;gap:10px;font-weight:700;color:#17324b}
+.staff-backoffice .staff-store-switch select{min-height:44px;min-width:220px;max-width:100%;padding:8px 12px;border:1px solid #cddae6;border-radius:10px;background:#fff;font:inherit}
+.staff-backoffice .owner-store-tools[hidden]{display:none}
+.staff-backoffice .owner-store-tools .staff-store-menu{margin:0;padding:0;border:0}
+.staff-visually-hidden{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+.staff-company-nav>summary{cursor:pointer;padding:12px;color:#c3d0e0;font-size:16px;min-height:24px}
+.staff-company-nav>button{width:100%;text-align:left}
+.staff-company-nav .staff-company-nav-search{color:#c3d0e0;padding:0 12px}
+.staff-till{display:inline-flex;align-items:center;gap:10px;margin:0 0 14px;font-weight:700}

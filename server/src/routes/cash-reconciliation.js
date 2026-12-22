@@ -2,6 +2,7 @@ import {readCashReviewedArchive} from '../services/cash-reviewed-archive.js';
 import {Router} from 'express';
 import {prisma} from '../prisma.js';
 import {authorizeCashPaper} from './cash-papers.js';
+import {requireStaffAction} from '../services/backoffice-staff-access.js';
 import {readOwnerFinalCashResult} from '../services/automatic-report-settings.js';
 import {createCashReconciliationRepository} from '../services/cash-reconciliation-repository.js';
 import {summarizeAutomaticCashCheck} from '../services/cash-automatic-check-summary.js';
@@ -56,11 +57,21 @@ const failed=(res,error,{onError,operation,elapsedMs}={})=>{
   }
   res.status(status).json({code,error:messages[code]||'Δεν ολοκληρώθηκε ο έλεγχος. Ανανέωσε για να δεις αν καταχωρίστηκε η ενέργεια.'});
 };
+// Delegated BackOffice staff read the same report and record the same decisions
+// through the explicit cash.review grant of the selected store. Every other
+// route here stays with the owner rule.
+const delegatedReview=req=>req.user?.staffAccess===true;
+async function authorizeDelegatedReview(db,req){
+  try{await requireStaffAction(db,req,req.params.storeId,'cash.review');}
+  catch{throw reconcileError('CASH_PAPER_ACCESS_DENIED',403);}
+  return {scope:{companyId:req.user.companyId,storeId:req.params.storeId},actor:{id:req.user.id,fullName:req.user.fullName,email:req.user.email}};
+}
 export function createCashReconciliationRouter({db=prisma,authorize=authorizeCashPaper,repository=createCashReconciliationRepository(db),imports=createKioskCashImports(db),onError=details=>console.error('[cash-reconciliation]',details)}={}){
   const router=Router(),startedAt=Symbol('cash-reconciliation-start');
   router.use((req,res,next)=>{res.locals[startedAt]=Date.now();next();});
   const fail=(res,error,operation)=>failed(res,error,{onError,operation,elapsedMs:Date.now()-res.locals[startedAt]});
-  const current=async(req,scope)=>{await authorize(db,req.user,req.params.storeId);if(await repository.generation(scope)!==scope.generation)throw reconcileError('STORE_LIFECYCLE_STALE_GENERATION');};
+  const authorizeReview=req=>delegatedReview(req)?authorizeDelegatedReview(db,req):authorize(db,req.user,req.params.storeId);
+  const current=async(req,scope)=>{await authorizeReview(req);if(await repository.generation(scope)!==scope.generation)throw reconcileError('STORE_LIFECYCLE_STALE_GENERATION');};
   const freshAuthorization=(req,scope)=>async tx=>{const fresh=await authorize(tx,req.user,req.params.storeId);if(fresh.scope.companyId!==scope.companyId||fresh.scope.storeId!==scope.storeId)throw reconcileError('CASH_PAPER_NOT_FOUND',404);};
   router.get('/stores/:storeId/kiosk-sources',async(req,res)=>{try{
     const parsed=periodSchema.safeParse({from:req.query.from,to:req.query.to});if(!parsed.success)return res.status(400).json({error:'Επίλεξε έγκυρη περίοδο έως 31 ημέρες.'});
@@ -82,7 +93,7 @@ export function createCashReconciliationRouter({db=prisma,authorize=authorizeCas
     if(req.query.fullAudit!==undefined&&req.query.fullAudit!=='1')return res.status(400).json({error:'Μη έγκυρη επιλογή πλήρους ελέγχου.',code:'CASH_RECONCILIATION_INVALID_REQUEST'});
     const historyPage=req.query.historyPage===undefined?0:Number(req.query.historyPage),requestId=req.query.requestId??null;
     if(!Number.isInteger(historyPage)||historyPage<0||historyPage>199||(requestId!==null&&!reviewRequestId.safeParse(requestId).success))return res.status(400).json({error:'Μη έγκυρη επιλογή ιστορικού.',code:'CASH_RECONCILIATION_INVALID_REQUEST'});
-    const {scope}=await authorize(db,req.user,req.params.storeId);scope.generation=await repository.generation(scope);
+    const {scope}=await authorizeReview(req);scope.generation=await repository.generation(scope);
     if(req.query.fullAudit==='1')scope.fullAudit=true;
     const result=await repository.read(scope,period.data,{historyPage,requestId});await current(req,scope);res.setHeader('Cache-Control','private, no-store');res.json(result);
   }catch(error){fail(res,error,'READ');}});
@@ -92,7 +103,7 @@ export function createCashReconciliationRouter({db=prisma,authorize=authorizeCas
   router.get('/stores/:storeId/automatic-check',async(req,res)=>{try{
     const parsed=periodSchema.safeParse({from:req.query.from,to:req.query.to});
     if(!parsed.success)return res.status(400).json({code:'CASH_RECONCILIATION_INVALID_REQUEST',error:'Επίλεξε έγκυρη περίοδο έως 31 ημέρες.'});
-    const {scope}=await authorize(db,req.user,req.params.storeId);
+    const {scope}=await authorizeReview(req);
     scope.generation=await repository.generation(scope);
     scope.fullAudit=true;
     const report=await repository.read(scope,parsed.data);
@@ -115,8 +126,8 @@ export function createCashReconciliationRouter({db=prisma,authorize=authorizeCas
   router.post('/stores/:storeId/reviews',async(req,res)=>{try{
     if(req.query.fullAudit!==undefined&&req.query.fullAudit!=='1')return res.status(400).json({error:'Μη έγκυρη επιλογή πλήρους ελέγχου.',code:'CASH_RECONCILIATION_INVALID_REQUEST'});
     const request=reconciliationRequest.safeParse(req.body);if(!request.success)return res.status(400).json({error:'Τα στοιχεία ελέγχου δεν είναι έγκυρα.',code:'CASH_RECONCILIATION_INVALID_REQUEST'});
-    const {scope,actor}=await authorize(db,req.user,req.params.storeId);scope.generation=request.data.generation;if(req.query.fullAudit==='1')scope.fullAudit=true;
-    const result=await repository.apply(scope,actor,request.data);await current(req,scope);res.setHeader('Cache-Control','private, no-store');res.json(result);
+    const {scope,actor}=await authorizeReview(req);scope.generation=request.data.generation;if(req.query.fullAudit==='1')scope.fullAudit=true;
+    const result=await (delegatedReview(req)?repository.apply(scope,actor,request.data,tx=>authorizeDelegatedReview(tx,req)):repository.apply(scope,actor,request.data));await current(req,scope);res.setHeader('Cache-Control','private, no-store');res.json(result);
   }catch(error){fail(res,error,'REVIEW');}});
   return router;
 }

@@ -63,7 +63,8 @@ import {greeceDateInput} from '../../../shared/greece-time.mjs';
 import {targetStocktakeForSavedProduct,shouldRefreshStocktakeAfterAttach} from '../../../shared/inventory-stocktake-product-origin.mjs';
 import BackofficeStores from './backoffice/BackofficeStores.jsx';
 import BackofficeShell from './backoffice/BackofficeShell.jsx';
-import {Building2,LayoutDashboard,LogOut} from 'lucide-react';
+import {StoreFrontTitlebar,StoreFrontHero,StoreFrontPrimaryNav} from './backoffice/StoreFront.jsx';
+import {BriefcaseBusiness,Building2,LayoutDashboard,LogOut,MessageCircle,Users,WalletCards} from 'lucide-react';
 import {staffStoreMenu} from "./backoffice/staff-store-menu.mjs";
 import {staffProfiles} from '../../../shared/backoffice-staff.mjs';
 import './backoffice-staff.css';
@@ -104,7 +105,7 @@ export default function BackofficeStaffWorkspace({api,user,onLogout}){
     const writing=String(options.method||'GET').toUpperCase()!=='GET';
     if(writing&&moduleWriting.current)throw Error('Περίμενε να ολοκληρωθεί η καταχώριση.');
     if(writing){moduleWriting.current=true;setProductBusy(true);}
-    try{const result=await api(path,{...options,headers:{...options.headers,'x-backoffice-store-id':storeId,...(terminalPos?{'x-mws-terminal-pos':terminalPos}:{})}});
+    try{const result=await api(path,{...options,headers:{...(terminalPos?{'x-mws-terminal-pos':terminalPos}:{}),...options.headers,'x-backoffice-store-id':storeId}});
     if(own!==scope.current)throw Error('Άλλαξε η προβολή. Άνοιξε ξανά τη λειτουργία στο επιλεγμένο κατάστημα.');
     return result;}finally{if(writing){moduleWriting.current=false;setProductBusy(false);}}
   },[api,storeId,terminalPos]);
@@ -197,29 +198,71 @@ export default function BackofficeStaffWorkspace({api,user,onLogout}){
   const [openStoreGroup,setOpenStoreGroup]=useState(null);
   useEffect(()=>setOpenStoreGroup(null),[storeId,user,api]);
   const storeMenu=staffStoreMenu(capabilities);
-  const expandedGroup=openStoreGroup ?? storeMenu.find(group=>group.items.some(item=>item.view===view))?.key;
-  return <BackofficeShell className="staff-backoffice" companyName={identity?.companyName||user.company?.name||'MyWorkStation'} title={page==='dashboard'?'Αρχική':page==='company'?(companyActions.find(action=>action.key===view)?.label||'Εταιρικές προβολές'):'Καταστήματα'} subtitle={`Καλώς ήρθες, ${identity?.fullName||user.fullName}`} navigation={<nav aria-label="Πλοήγηση προσωπικού BackOffice"><button className={page==='dashboard'?'active':''} disabled={busy||productBusy||Boolean(pending||stocktakeOperation)} onClick={()=>{sequence.current++;setStoreId('');setView('');setPage('dashboard')}}><LayoutDashboard/>Αρχική</button><button className={page==='stores'?'active':''} disabled={busy||productBusy||Boolean(pending||stocktakeOperation)} onClick={()=>{sequence.current++;setStoreId('');setView('');setPage('stores')}}><Building2/>Καταστήματα</button>{companyActions.length>0&&<label className="staff-company-nav-search">Εταιρικές προβολές<input type="search" aria-label="Αναζήτηση εταιρικών προβολών" value={companyNavSearch} onChange={e=>setCompanyNavSearch(e.target.value)}/></label>}{visibleCompanyActions.map(action=><button key={action.key} className={page==='company'&&view===action.key?'active':''} disabled={busy||productBusy||Boolean(pending||stocktakeOperation)} onClick={()=>{sequence.current++;setStoreId('');setData(null);setDetail(null);setView(action.key);setPage('company')}}>Εταιρεία: {action.label}</button>)}</nav>} footer={<><ScreenRecorderWindowLauncher/><button className="logout" disabled={busy||productBusy||Boolean(pending||stocktakeOperation)} onClick={onLogout}><LogOut/>Έξοδος</button></>}>
+  const expandedGroup=openStoreGroup ?? (storeMenu.find(group=>group.items.some(item=>item.view===view))??(storeMenu.length===1?storeMenu[0]:null))?.key;
+  const locked=busy||productBusy||Boolean(pending||stocktakeOperation);
+  const verified=identitySource.current?.api===api&&identitySource.current?.user===user;
+  const [toolsOpen,setToolsOpen]=useState(null),[areaNotice,setAreaNotice]=useState('');
+  // The owner lands on shifts, then payments. An operator lands on the first of
+  // the two that the owner has granted; otherwise the function list opens.
+  const landing=store=>store?.capabilities.includes('sales.read')?'sales':store?.capabilities.includes('payments.read')?'payments':'';
+  const showStore=(id,nextView)=>{sequence.current++;setData(null);setDetail(null);setAreaNotice('');setToolsOpen(null);setStoreId(id);setView(nextView??landing(identity?.stores.find(s=>s.id===id)));setPage('stores')};
+  const leaveStore=nextPage=>{sequence.current++;setAreaNotice('');setStoreId('');setView('');setPage(nextPage)};
+  const areaView=(store,area)=>staffStoreMenu(store.capabilities).find(group=>group.key===area)?.items[0]?.view;
+  const chatView=store=>store.capabilities.includes('chat.read')?'chat':undefined;
+  const peopleView=store=>areaView(store,'people');
+  const openArea=(find,label)=>{
+    const rows=(identity?.stores||[]).filter(find),target=selected&&find(selected)?selected:rows.length===1?rows[0]:null;
+    if(target)return showStore(target.id,find(target));
+    leaveStore('stores');setAreaNotice(`Επίλεξε κατάστημα για ${label}.`);
+  };
+  const people=storeMenu.find(group=>group.key==='people')?.items.some(item=>item.view===view);
+  const navItem=(active,onClick,Icon,label)=><button type="button" className={active?'active':''} aria-current={active?'page':undefined} disabled={locked} onClick={onClick}><Icon/>{label}</button>;
+  const storesActive=page==='stores'&&!people&&view!=='chat';
+  const primary=view==='sales'?'shifts':view==='payments'?'payments':'';
+  const showTools=toolsOpen??(!landing(selected)||Boolean(view)&&!primary);
+  const openInvoices=()=>{setInvoicePage('archive');setView('invoices')};
+  const allCommerce=()=>{setToolsOpen(true);setOpenStoreGroup(expandedGroup||storeMenu[0]?.key||'')};
+  return <BackofficeShell className="staff-backoffice owner-backoffice" companyName={identity?.companyName||user.company?.name||'MyWorkStation'} title={page==='dashboard'?'Αρχική':page==='company'?(companyActions.find(action=>action.key===view)?.label||'Εταιρικές λειτουργίες'):'Καταστήματα'} subtitle={`Καλώς ήρθες, ${identity?.fullName||user.fullName}`} navigation={<nav aria-label="Πλοήγηση προσωπικού BackOffice">
+    {navItem(page==='dashboard',()=>leaveStore('dashboard'),LayoutDashboard,'Αρχική')}
+    {verified&&identity?.stores.some(peopleView)&&navItem(page==='stores'&&Boolean(people),()=>openArea(peopleView,'το προσωπικό και το πρόγραμμα'),Users,'Προσωπικό & Πρόγραμμα')}
+    {navItem(storesActive,()=>leaveStore('stores'),Building2,'Καταστήματα')}
+    {verified&&identity?.stores.some(chatView)&&navItem(page==='stores'&&view==='chat',()=>openArea(chatView,'το Chat'),MessageCircle,'Chat')}
+    {companyActions.length>0&&<details className="staff-company-nav" open={page==='company'||undefined}><summary>Εταιρικές λειτουργίες</summary>
+      <label className="staff-company-nav-search">Αναζήτηση<input type="search" aria-label="Αναζήτηση εταιρικών προβολών" value={companyNavSearch} onChange={e=>setCompanyNavSearch(e.target.value)}/></label>
+      {visibleCompanyActions.map(action=><button key={action.key} type="button" className={page==='company'&&view===action.key?'active':''} disabled={locked} onClick={()=>{sequence.current++;setStoreId('');setData(null);setDetail(null);setView(action.key);setPage('company')}}><span className="staff-visually-hidden">Εταιρεία: </span>{action.label}</button>)}
+    </details>}
+  </nav>} footer={<>{!selected&&<ScreenRecorderWindowLauncher/>}<button className="logout" disabled={locked} onClick={onLogout}><LogOut/>Έξοδος</button></>}>
     {identitySource.current?.api===api&&identitySource.current?.user===user&&identity&&<CompanyAuthorityReadiness authority={identity.companyAuthority}/>}
     {page==="dashboard"&&identity?.stores.some(store=>store.profile==="MANAGER"&&store.capabilities.includes("central-reports.read"))&&
       <React.Suspense fallback={<p role="status">Φόρτωση αναφορών…</p>}><OwnerCentralReports api={api}/></React.Suspense>}
     {page==="dashboard"&&identity?.stores.some(store=>store.capabilities.includes("promotions.publish"))&&<React.Suspense fallback={<p role="status">Φόρτωση προσφορών…</p>}>
       <CentralPromotionsLauncher api={api}/>
     </React.Suspense>}
-    {page!=='company'&&!selected&&identity&&<BackofficeStores rows={identity.stores} disabled={busy||productBusy||Boolean(pending||stocktakeOperation)} onOpen={store=>{sequence.current++;setStoreId(store.id);setView('');setPage('stores')}}/>}
+    {page!=='company'&&!selected&&identity&&<BackofficeStores rows={identity.stores} disabled={busy||productBusy||Boolean(pending||stocktakeOperation)} onOpen={store=>showStore(store.id)}/>}
+    {page==='stores'&&!selected&&areaNotice&&<p role="status">{areaNotice}</p>}
     {page==='company'&&companyCapabilities.includes(view)&&<CompanyDirectoryView key={view} api={api} companyId={identity.companyId} staffActorId={identity.userId||user.id} capability={view} companyCapabilities={companyCapabilities} authorityKey={JSON.stringify([identity.userId||user.id,identity.companyId,identity.revision,companyCapabilities])}/>}
-    <section hidden={page==='company'} className="panel staff-panel staff-store-panel"><div className="staff-store-heading"><label>Κατάστημα<select aria-label="Κατάστημα" value={storeId} disabled={busy||productBusy||Boolean(pending||stocktakeOperation)} onChange={e=>{sequence.current++;setData(null);setDetail(null);setView('');setPage('stores');setStoreId(e.target.value)}}><option value="">Επίλεξε κατάστημα</option>{identity?.stores.map(s=><option key={s.id} value={s.id}>{s.name}</option>)}</select></label>
+    <section hidden={page!=='stores'} className="cloud-page store-operations-front staff-store-front">
+      {selected&&<StoreFrontTitlebar locked={locked} onBack={()=>leaveStore('stores')}>
+        {canOpenFinancialReports&&<button type="button" className="cloud-refresh" aria-expanded={view==='financial-reports'} disabled={locked}
+          onClick={()=>setView(view==='financial-reports'?'':'financial-reports')}>Οικονομικές αναφορές</button>}
+        {storeMenu.length>0&&<button type="button" className="cloud-refresh" aria-expanded={showTools} disabled={locked}
+          onClick={()=>showTools?setToolsOpen(false):allCommerce()}><BriefcaseBusiness/>Λοιπές εμπορικές λειτουργίες</button>}
+        {commerceView&&<button type="button" className="cloud-refresh" disabled={locked} onClick={openCommerce}><BriefcaseBusiness/>Εμπορική λειτουργία</button>}
+        {capabilities.includes('invoices.read')&&<button type="button" className="cloud-refresh" aria-expanded={view==='invoices'} disabled={locked} onClick={openInvoices}>Θυρίδα τιμολογίων καταστήματος</button>}
+        {canOpenSupplierComparison&&<button type="button" className="cloud-refresh" aria-expanded={view==='supplier-comparison'} disabled={locked}
+          onClick={()=>setView(view==='supplier-comparison'?'':'supplier-comparison')}>Σύγκριση προμηθευτών</button>}
+        {selected.profile==='MANAGER'&&capabilities.includes('cash.read')&&<button type="button" className="cloud-refresh" aria-expanded={view==='cash-photos'}
+          onClick={()=>setView(view==='cash-photos'?'':'cash-photos')}>Φωτογραφίες χειρογράφων</button>}
+        <ScreenRecorderWindowLauncher/>
+      </StoreFrontTitlebar>}
+      {selected&&<StoreFrontHero name={selected.name}/>}
+      <div className="staff-store-switch" hidden={identity?.stores.length===1}><label>Κατάστημα<select aria-label="Κατάστημα" value={storeId} disabled={locked} onChange={e=>showStore(e.target.value)}><option value="">Επίλεξε κατάστημα</option>{identity?.stores.map(s=><option key={s.id} value={s.id}>{s.name}</option>)}</select></label></div>
       {identity&&!identity.stores.length&&<p>Δεν υπάρχει ενεργή ανάθεση καταστήματος. Επικοινώνησε με τον ιδιοκτήτη.</p>}
-      {selected&&<><h2>{selected.name}</h2><p>{staffProfiles[selected.profile]?.label||'Προσωπική πρόσβαση'}</p>{!view&&<p>Επίλεξε λειτουργία από το μενού. Εμφανίζονται όσα σου έχει επιτρέψει ο ιδιοκτήτης.</p>}</>}
-      {canOpenSupplierComparison&&<button type="button" className="cloud-refresh" aria-expanded={view==='supplier-comparison'}
-        disabled={busy||productBusy||Boolean(pending||stocktakeOperation)}
-        onClick={()=>setView(view==='supplier-comparison'?'':'supplier-comparison')}>Σύγκριση προμηθευτών</button>}
-      {selected?.profile==='MANAGER'&&capabilities.includes('cash.read')&&<button type="button" className="cloud-refresh"
-        aria-expanded={view==='cash-photos'} onClick={()=>setView(view==='cash-photos'?'':'cash-photos')}>Φωτογραφίες χειρογράφων</button>}
-      {canOpenFinancialReports&&<button type="button" className="cloud-refresh" aria-expanded={view==='financial-reports'}
-        disabled={busy||productBusy||Boolean(pending||stocktakeOperation)}
-        onClick={()=>setView(view==='financial-reports'?'':'financial-reports')}>Οικονομικές αναφορές</button>}
-      </div>
-      {selected&&identitySource.current?.api===api&&identitySource.current?.user===user&&
+      {selected&&verified&&<StoreFrontPrimaryNav current={primary} locked={locked} onChoose={key=>setView(key==='payments'?'payments':'sales')} items={[
+        capabilities.includes('sales.read')&&{key:'shifts',label:'Βάρδιες & ταμεία',Icon:WalletCards},
+        capabilities.includes('payments.read')&&{key:'payments',label:'Πληρωμές Ιδιοκτήτη / Διαχειριστή',Icon:BriefcaseBusiness},
+      ].filter(Boolean)}/>}
+      {selected&&verified&&storeMenu.length>0&&<section className="owner-store-tools" hidden={!showTools} aria-label="Λοιπές λειτουργίες">
         <nav className="staff-store-menu" aria-label="Λειτουργίες BackOffice">
           <div className="staff-menu-groups">
             {storeMenu.map(group=>{const Icon=storeMenuIcons[group.key];return <button key={group.key} type="button"
@@ -241,7 +284,8 @@ export default function BackofficeStaffWorkspace({api,user,onLogout}){
               </button>)}
             </div>)}
           </div>
-        </nav>}
+        </nav>
+      </section>}
     </section>
     <section className="backoffice-module-workspace staff-module-presentation">
       {page==='stores'&&view==='supplier-create'&&selected&&identitySource.current?.api===api&&identitySource.current?.user===user&&
@@ -298,10 +342,10 @@ export default function BackofficeStaffWorkspace({api,user,onLogout}){
       {view==='operator-permissions'&&selected&&capabilities.includes('operator-profiles.manage-permissions')&&<React.Suspense fallback={<p role="status">Φόρτωση δικαιωμάτων χειριστών…</p>}><StaffOperatorPermissions key={JSON.stringify([identity.companyId,identity.userId,storeId])} api={scoped} companyId={identity.companyId} storeId={storeId} canManagePosAccess={capabilities.includes('operator-profiles.manage-pos-access')} canProvision={capabilities.includes('operator-profiles.create-employee')} canResetPin={capabilities.includes('operator-profiles.reset-pin')} canCopyPermissions={capabilities.includes('operator-profiles.copy-permissions')}/></React.Suspense>}
       {view==='shift-report'&&selected&&capabilities.includes('shifts.read')&&<React.Suspense fallback={<p role="status">Φόρτωση αναφοράς βαρδιών…</p>}><StaffShiftReport key={storeId} api={scoped} storeId={storeId} canExport={capabilities.includes("shifts.export")} canPrint={capabilities.includes("shifts.print")} canForceClose={capabilities.includes("shifts.force-close")} canEnterClosingCount={capabilities.includes("shifts.closing-count")}/></React.Suspense>}
       {view==='close'&&selected&&terminalPos&&capabilities.includes('shifts.close')&&<React.Suspense fallback={<p>Φόρτωση…</p>}><StoreShiftClosePanel key={`close-only:${storeId}:${terminalPos}`} api={scoped} store={selected} backoffice closeOnly/></React.Suspense>}
-      {['sales','payments','close'].includes(view)&&selected&&(capabilities.includes('sales.read')||view==='close'&&capabilities.includes('shifts.close'))&&<label>Ταμείο<select aria-label="Ταμείο" value={terminalPos} disabled={productBusy} onChange={e=>{setCloseOpen(false);setTerminalPos(e.target.value)}}><option value="">Επίλεξε ταμείο</option>{terminals.map(terminal=><option key={terminal} value={terminal}>{terminal}</option>)}</select></label>}
-      {view==='sales'&&selected&&terminalPos&&capabilities.includes('sales.read')&&<React.Suspense fallback={<p role="status">Φόρτωση πωλήσεων…</p>}><StoreCloudPage key={`${storeId}:${terminalPos}`} api={scoped} store={selected} capabilities={capabilities} primaryView="shifts" onPrimaryChange={value=>setView(value==='payments'?'payments':'sales')} navigationLocked={busy||productBusy||Boolean(pending||stocktakeOperation)} onBack={()=>{setStoreId('');setView('')}} onOpenCommerce={openCommerce}/>{capabilities.includes('sales.cancel')&&<PosSaleActionsPanel key={`cancel:${storeId}:${terminalPos}`} api={scoped} storeId={storeId} delegatedCapabilities={capabilities}/>}{capabilities.includes('shifts.close')&&<><button type="button" disabled={productBusy} onClick={()=>setCloseOpen(value=>!value)}>{closeOpen?'Κλείσιμο φόρμας':'Κλείσιμο βάρδιας με καταμέτρηση'}</button>{closeOpen&&<StoreShiftClosePanel key={`close:${storeId}:${terminalPos}`} api={scoped} store={selected} backoffice/>}</>}</React.Suspense>}
+      {['sales','payments','close'].includes(view)&&selected&&(capabilities.includes('sales.read')||view==='close'&&capabilities.includes('shifts.close'))&&<label className="staff-till">Ταμείο<select aria-label="Ταμείο" value={terminalPos} disabled={productBusy} onChange={e=>{setCloseOpen(false);setTerminalPos(e.target.value)}}><option value="">{view==='sales'?'Όλα τα ταμεία':'Επίλεξε ταμείο'}</option>{terminals.map(terminal=><option key={terminal} value={terminal}>{terminal}</option>)}</select></label>}
+      {view==='sales'&&selected&&capabilities.includes('sales.read')&&<React.Suspense fallback={<p role="status">Φόρτωση πωλήσεων…</p>}><StoreCloudPage embedded key={`${storeId}:${terminalPos}`} api={scoped} store={selected} capabilities={capabilities} primaryView="shifts" onPrimaryChange={value=>setView(value==='payments'?'payments':'sales')} navigationLocked={busy||productBusy||Boolean(pending||stocktakeOperation)} onBack={()=>{setStoreId('');setView('')}} onOpenCommerce={openCommerce}/>{terminalPos&&capabilities.includes('sales.cancel')&&<PosSaleActionsPanel key={`cancel:${storeId}:${terminalPos}`} api={scoped} storeId={storeId} delegatedCapabilities={capabilities}/>}{terminalPos&&capabilities.includes('shifts.close')&&<><button type="button" disabled={productBusy} onClick={()=>setCloseOpen(value=>!value)}>{closeOpen?'Κλείσιμο φόρμας':'Κλείσιμο βάρδιας με καταμέτρηση'}</button>{closeOpen&&<StoreShiftClosePanel key={`close:${storeId}:${terminalPos}`} api={scoped} store={selected} backoffice/>}</>}</React.Suspense>}
       {view==='kiosk-import'&&selected&&capabilities.includes('payments.import-kiosk')&&<React.Suspense fallback={<p role="status">Φόρτωση εισαγωγής πληρωμών…</p>}><StaffKioskPaymentsImport key={storeId} api={scoped} storeId={storeId}/></React.Suspense>}
-      {view==='payments'&&selected&&capabilities.includes('payments.read')&&<React.Suspense fallback={<p role="status">Φόρτωση πληρωμών…</p>}><TicketLedgerPanel key={`tickets:${storeId}`} api={scoped} storeId={storeId} storeName={selected.name}/><StoreCloudPage key={`payments:${storeId}:${terminalPos}`} api={scoped} store={selected} capabilities={terminalPos?capabilities:capabilities.filter(capability=>capability!=='payments.cash')} primaryView="payments" onOpenCommerce={openCommerce} onPrimaryChange={value=>setView(value==='payments'?'payments':'sales')} navigationLocked={busy||productBusy||Boolean(pending||stocktakeOperation)} onBack={()=>{setStoreId('');setView('')}}/></React.Suspense>}
+      {view==='payments'&&selected&&capabilities.includes('payments.read')&&<React.Suspense fallback={<p role="status">Φόρτωση πληρωμών…</p>}><TicketLedgerPanel key={`tickets:${storeId}`} api={scoped} storeId={storeId} storeName={selected.name}/><StoreCloudPage embedded key={`payments:${storeId}:${terminalPos}`} api={scoped} store={selected} capabilities={terminalPos?capabilities:capabilities.filter(capability=>capability!=='payments.cash')} primaryView="payments" onOpenCommerce={openCommerce} onPrimaryChange={value=>setView(value==='payments'?'payments':'sales')} navigationLocked={busy||productBusy||Boolean(pending||stocktakeOperation)} onBack={()=>{setStoreId('');setView('')}}/></React.Suspense>}
       {view==='products'&&selected&&capabilities.includes('products.read')&&<React.Suspense fallback={<p role="status">Φόρτωση ειδών…</p>}>{capabilities.includes('products.create')&&<button className="staff-module-primary" type="button" disabled={productBusy} onClick={()=>setNewProduct(true)}>Νέο είδος · Πλήρης καρτέλα</button>}<InventoryArchivePanel key={`${storeId}:${catalogVersion}`} api={scoped} storeId={storeId} stores={[selected]} readOnly staffPrint={capabilities.includes("products.print")} stockMovementRead={capabilities.includes("stock.read")} companyId={identity.companyId} staffCardEdit={capabilities.includes("products.edit")} onClose={()=>setView('')}/>{newProduct&&<InventoryNewProductCard key={storeId} api={scoped} storeId={storeId} localBarcodeLookup barcodePath={`/api/owner-products/new-card/stores/${encodeURIComponent(storeId)}/barcode/`} allowOpeningStock={capabilities.includes('products.opening-stock')} onBusyChange={setProductBusy} onClose={()=>setNewProduct(false)} onSaved={()=>{setNewProduct(false);setCatalogVersion(v=>v+1)}}/>}</React.Suspense>}
       {view==='inventory'&&selected&&capabilities.includes('inventory.read')&&<React.Suspense fallback={<p role="status">Φόρτωση απογραφής…</p>}><InventoryV2Center key={storeId} api={scoped} stores={[selected]} delegated={{storeId,storeName:selected.name,stocktakes:data?.stocktakes||[],listLoaded:data!==null,pagination:data?{page:inventoryPages.length+1,hasPrevious:inventoryPages.length>0,hasNext:Boolean(data.nextCursor),onPrevious:()=>load(inventoryPages.slice(0,-1)),onNext:()=>data.nextCursor&&load([...inventoryPages,data.nextCursor])}:null,current:detail,detailPagination:detail?{
         page:detailPages.length+1,
@@ -315,7 +359,7 @@ export default function BackofficeStaffWorkspace({api,user,onLogout}){
         <React.Suspense fallback={<p role="status">Φόρτωση φωτογραφιών…</p>}>
           <CashPosPaperReport key={storeId} api={scoped} storeId={storeId} staff standalone/>
         </React.Suspense>}
-      {view==='cash'&&selected&&capabilities.includes('cash.read')&&<React.Suspense fallback={<p role="status">Φόρτωση ελέγχου ταμείων…</p>}><CashControlPanel key={storeId} api={scoped} store={selected} readOnly from={from} to={to} onFrom={setFrom} onTo={setTo}/></React.Suspense>}{busy&&<p role="status">Φόρτωση…</p>}{error&&<p role="alert">{error}</p>}{stocktakeMessage&&<p role="status">{stocktakeMessage}</p>}
+      {view==='cash'&&selected&&capabilities.includes('cash.read')&&<React.Suspense fallback={<p role="status">Φόρτωση ελέγχου ταμείων…</p>}><CashControlPanel key={storeId} api={scoped} store={selected} readOnly canReview={capabilities.includes('cash.review')} from={from} to={to} onFrom={setFrom} onTo={setTo}/></React.Suspense>}{busy&&<p role="status">Φόρτωση…</p>}{error&&<p role="alert">{error}</p>}{stocktakeMessage&&<p role="status">{stocktakeMessage}</p>}
       {['CLEAR','BULK_ZERO','DELETE'].includes(stocktakeOperation?.kind)&&<button type="button" disabled={busy} onClick={()=>mutateStocktake(stocktakeOperation)}>Επαλήθευση ίδιας ενέργειας</button>}
       {stocktakeOperation?.kind==='CREATE'&&<button type="button" disabled={busy} onClick={()=>mutateStocktake(stocktakeOperation)}>Επαλήθευση ίδιας δημιουργίας</button>}
       {stocktakeOperation?.kind==='FINALIZE'&&<button type="button" disabled={busy} onClick={verifyFinalization}>Έλεγχος αποτελέσματος οριστικοποίησης</button>}

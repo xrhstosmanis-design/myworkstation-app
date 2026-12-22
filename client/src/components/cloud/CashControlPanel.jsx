@@ -19,7 +19,7 @@ const findingLabel=code=>findingLabels[code]||String(code||"").replace(/^AUDIT_/
 // Stable export/audit vocabulary. These labels are intentionally not rendered as aggregate cards.
 const cashControlExportLabels=["ΣΗΜΕΡΙΝΟΣ ΑΥΤΟΜΑΤΟΣ ΕΛΕΓΧΟΣ","Έξοδα χωρίς σωστό παραστατικό","κανόνας: μόνο Διαφορά και POS–EFTPOS","KAT RECONCILIATION 52-57","Store","Delivery","Online","Returns / Voids","Pending fiscalizations","Fail-closed alerts","EFTPOS ανά συσκευή"];
 
-export default function CashControlPanel({api,store,readOnly=false,from,to,onFrom,onTo}){
+export default function CashControlPanel({api,store,readOnly=false,canReview=false,from,to,onFrom,onTo}){
   const [data,setData]=useState(null);
   const closeContext=useRef(null);closeContext.current={storeId:store.id,sessionId:data?.openSession?.id};
   const [daily,setDaily]=useState(null);
@@ -144,7 +144,7 @@ export default function CashControlPanel({api,store,readOnly=false,from,to,onFro
     {(!readOnly||store.profile==="MANAGER")&&<CashPosPaperReport key={`cash-photos-${store.id}`} api={api} storeId={store.id} staff={readOnly}/>}
     {readOnly?<>
       <section className="cash-shift-search" aria-label="Περίοδος αναφοράς ταμείων"><CashReportPeriodFields period={period} date={reportDate} from={from} to={to} onPeriod={value=>changeReadPeriod(value)} onDate={value=>changeReadPeriod(period,value)} onFrom={onFrom} onTo={onTo}/></section>
-      <CashReconciliationPanel key={store.id} api={api} storeId={store.id} from={from} to={to} readOnly/>
+      <CashReconciliationPanel key={store.id} api={api} storeId={store.id} from={from} to={to} readOnly delegatedReview={canReview}/>
     </>:<>
     {error&&<div className="cloud-alert cloud-error">{error}</div>}
     {message&&<div className="cloud-alert cloud-success">{message}</div>}
