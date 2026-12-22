@@ -139,8 +139,10 @@ function bindBulkArchive(root){
     let completed=0,attempted=0;
     const failures=[];
     try{
-      for(let offset=0;offset<selected.length&&current();offset+=4){
-        const batch=selected.slice(offset,offset+4);
+      // Operator writes run one at a time through their own request lock.
+      const size=posContext?.staffCapabilities?1:4;
+      for(let offset=0;offset<selected.length&&current();offset+=size){
+        const batch=selected.slice(offset,offset+size);
         const results=await Promise.allSettled(batch.map(archivePurchaseDraft));
         attempted+=batch.length;
         results.forEach((result,index)=>{
@@ -808,6 +810,7 @@ export function mountPosPurchaseOrders(root,{request,store,staffCapabilities=nul
  const context={request,store,staffCapabilities,canEditCompanyProduct,canEditCompanyBarcodes,canPostInvoice,canEmailOrder,canEditProductTaxonomy,canCreateInvoiceSupplier,canCorrectInvoiceSupplier,canArchivePurchaseInvoiceDraft,staffBusy:false,controller:new AbortController()};posContext=context;posClosed=false;
  Object.assign(state,{active:true,tab:"orders",storeId:store.id,supplierId:"",q:"",status:"ALL",from:"2000-01-01",to:today(),report:null,proposal:[],loading:false,lastRefresh:null,recovery:null});
  root.classList.add("purchase-orders-suite");root.dataset.posInvoiceWorkspace="1";
+ if(staffCapabilities){root.dataset.staffStoreId=store.id;root.dataset.staffDeleteDraft=staffCapabilities.includes("invoices.delete-draft")?"1":"0"}
  render(root);void loadReport(root);
  return ()=>{if(posContext!==context)return;context.controller.abort();reportRequestId++;posContext=null;posClosed=true;state.active=false;state.report=null;root.innerHTML="";document.querySelectorAll("[data-pos-invoice-modal]").forEach(node=>node.remove())};
 }

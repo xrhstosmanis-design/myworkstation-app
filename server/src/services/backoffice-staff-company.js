@@ -8,7 +8,7 @@ import {companyOwnerReportFilters,readCompanyOwnerReport} from './backoffice-sta
 import {companyConfigurationFilters,readCompanyConfiguration} from './backoffice-staff-company-configuration.js';
 import {companyReportFilters,readCompanyReports} from './backoffice-staff-company-reports.js';
 import {PERSONNEL_BASIC,resolvePersonnelPackageStates} from '../personnel-packages.js';
-import {staffSupplierManagementRoute,staffCompanyCapabilities,staffCompanyModules,staffCompanyProtocol,staffCompanyRequestCapability,validStaffCompanyCapabilities,staffCompanyCapabilityDependencies,companyConfigurationRequest,companyOwnerReportRequest,companyPartyControlRequest,companyWholesaleRequest,observerLogisticsRequest,companyProductCenterRequest,finalPassiveCompanyRequest} from '../../../shared/backoffice-staff-company.mjs';
+import {ownerAreaAllows,ownerAreaHeader,staffSupplierManagementRoute,staffCompanyCapabilities,staffCompanyModules,staffCompanyProtocol,staffCompanyRequestCapability,validStaffCompanyCapabilities,staffCompanyCapabilityDependencies,companyConfigurationRequest,companyOwnerReportRequest,companyPartyControlRequest,companyWholesaleRequest,observerLogisticsRequest,companyProductCenterRequest,finalPassiveCompanyRequest} from '../../../shared/backoffice-staff-company.mjs';
 import {readCompanyCommerceData} from './backoffice-staff-company-commerce.js';
 import {managementVatExemptions} from '../lib/management-vat-exemptions.js';
 import {liveStaff,staffError} from './backoffice-staff-access.js';
@@ -67,8 +67,28 @@ function validCompanyQuery(query,capability,path){
  const descriptor=Object.getOwnPropertyDescriptor(query,key);
  return Object.hasOwn(descriptor,'value')&&typeof descriptor.value==='string'&&(key==='q'||descriptor.value.length>0)&&descriptor.value.length<=(key==='q'?120:160)&&descriptor.value.trim()===descriptor.value&&!/[\u0000-\u001f\u007f]/.test(descriptor.value);
 }
+// The granted owner screen reaches the original owner routes, with the same
+// validation as the owner. Only the exact requests of that screen are admitted
+// and staffAccess stays set, so every other owner route keeps denying staff.
+async function enforceOwnerArea(db,req,companyId,path){
+ const capability=req.get(ownerAreaHeader);
+ if(!ownerAreaAllows(capability,req.method,path)||companyId!==req.user?.companyId||req.get('x-backoffice-store-id')!==undefined||req.user?.storeId)throw staffError();
+ const grant=await requireStaffCompanyGrant(db,req.user,capability);
+ // The native settings routes do not record who changed them. Keep who asked for
+ // which change, once per request and before it runs. Field names only: customer
+ // bodies hold personal data and operator cards.
+ if(req.method!=='GET'&&!req.staffOwnerAreaRecorded){
+  const detail=JSON.stringify({capability,method:req.method,path:path.slice(0,300),fields:req.body&&typeof req.body==='object'?Object.keys(req.body).slice(0,60):[]});
+  await db.$executeRaw`INSERT INTO "BackofficeStaffAudit" ("id","companyId","actorId","targetUserId","event","detail") VALUES (${globalThis.crypto.randomUUID()},${companyId},${req.user.id},${req.user.id},${'OWNER_AREA_CHANGE_REQUESTED'},${detail}::jsonb)`;
+  req.staffOwnerAreaRecorded=true;
+ }
+ req.user={...req.user,role:'MANAGER'};
+ req.staffOwnerArea=grant;
+ return true;
+}
 export async function enforceStaffCompanyRequest(db,req){
  const companyId=req.get('x-backoffice-company-id'),path=String(req.originalUrl||req.path||'').split('?')[0];
+ if(req.get(ownerAreaHeader)!==undefined)return enforceOwnerArea(db,req,companyId,path);
  const capability=staffCompanyRequestCapability(req.method,path);
  if(!capability||companyId!==req.user?.companyId||req.get('x-backoffice-store-id')!==undefined||req.user?.storeId||!validCompanyQuery(req.query,capability,path))throw staffError();
  if(!(req.method!=='GET'&&(isCompanyDelegatedReadsRequest(req.method,path)||isProductDescriptionRequest(req.method,path)||isWholesaleTierPriceRequest(req.method,path)||isPromotionActivationRequest(req.method,path)||isWholesalePriceListRenameRequest(req.method,path)||isProductRenameRequest(req.method,path)||isPromotionDraftRequest(req.method,path)||isWholesalePriceListDraftRequest(req.method,path)||staffSupplierManagementRoute(req.method,path)||companyCategoryManageRoute(req.method,path)||companyCategoryReactivateRoute(req.method,path)||companyVatManageRoute(req.method,path)||companyVatActivateRoute(req.method,path)||staffDisplayNameTarget(req.method,path)||staffAccountStatusTarget(req.method,path)))&&(req.headers?.['transfer-encoding']||Number(req.headers?.['content-length']||0)>0||req.body&&Object.keys(req.body).length))throw staffError();
