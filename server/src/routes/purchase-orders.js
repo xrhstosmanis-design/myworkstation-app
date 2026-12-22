@@ -20,7 +20,7 @@ import {z} from "zod";
 import {prisma} from "../prisma.js";
 import {mappingConfirmationUserId} from "../lib/supplier-mapping-confirmation-actor.js";
 import {learnCentralInvoiceCorrection} from "../lib/invoice-correction-learning.js";
-import {measuredPurchaseLineInput} from "../lib/assistant-measured-purchase-line.js";
+import {measuredPurchaseLineInput,resolvePendingMeasuredLine} from "../lib/assistant-measured-purchase-line.js";
 
 const router=Router();
 const roles=new Set(["SUPER_ADMIN","OWNER","ADMIN","MANAGER"]);
@@ -102,6 +102,11 @@ function requireAccess(req,res,next){
   if(req.user?.staffAccess===true&&req.staffGrant?.capability==="invoices.correct-supplier"){
     const correctionPath=req.method==="GET"?/^\/[^/]+\/supplier-correction-preview$/:/^\/[^/]+\/supplier-correction$/;
     if(["GET","POST"].includes(req.method)&&correctionPath.test(req.path))return next();
+    return res.status(403).json({error:"Δεν έχεις δικαίωμα για αυτή την ενέργεια αγορών."});
+  }
+  // Admits only the draft-creation route; it rechecks the live grant inside its transaction.
+  if(req.user?.staffAccess===true&&req.staffGrant?.capability==="invoices.create"){
+    if(req.method==="POST"&&req.path==="/")return next();
     return res.status(403).json({error:"Δεν έχεις δικαίωμα για αυτή την ενέργεια αγορών."});
   }
   if(!(req.user?.staffAccess===true&&['invoices.read','invoices.edit'].includes(req.staffGrant?.capability))&&!req.posPurchaseOrderAccess&&(req.user?.tokenType==="STORE_OPERATOR"||!roles.has(req.user?.role)))return res.status(403).json({error:"Οι Παραγγελίες & Αγορές είναι διαθέσιμες μόνο σε Super Admin, Ιδιοκτήτη, Admin ή Manager."});
@@ -525,6 +530,12 @@ async function addPurchaseLine(tx,req,found,body){
   return {id:lineId,...c};
 }
 async function patchPurchaseLine(tx,req,found,current,body,{allowDelegatedTaxonomy=false}={}){
+  if(body.productId&&current.printedMeasureUnit&&!current.stockMeasureUnit){
+    const [card]=await tx.$queryRaw`SELECT p."unit" FROM "Product" p JOIN "StoreProduct" sp ON sp."productId"=p."id" AND sp."storeId"=${found.storeId} AND sp."active"=true
+      WHERE p."id"=${body.productId} AND p."companyId"=${found.companyId} AND p."active"=true LIMIT 1`;
+    if(!card)throw purchaseBatchError(404,"Δεν βρέθηκε ενεργό είδος στο κατάστημα.");
+    body=resolvePendingMeasuredLine(body,current,card);
+  }
   body=measuredPurchaseLineInput(body,current);
   if(body.productTaxonomy&&(req.user?.staffAccess===true&&!allowDelegatedTaxonomy||req.user?.tokenType==="STORE_OPERATOR"&&!req.posPurchaseOrderAccess?.canEditProductTaxonomy))throw purchaseBatchError(403,"Δεν έχεις δικαίωμα αλλαγής στοιχείων είδους.");
   const companyId=found.companyId;if(body.productId&&!await product(companyId,body.productId,tx))throw purchaseBatchError(404,"Δεν βρέθηκε το προϊόν.");const rounded=purchasePrintedRounding(found,body,current,calc(body,current)),c=rounded.calculated;

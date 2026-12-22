@@ -40,6 +40,14 @@
 
 Το deploy μετά το #4901 σταματά στο ERR_MODULE_NOT_FOUND jszip, γιατί ήταν devDependency και με NODE_ENV=production δεν εγκαθίσταται. [Checkpoint](CHANGES/2026-12-22-jszip-runtime-dependency.md)
 
+## 22/12/2026 — Συμπλήρωση από myDATA με γραμμές σε κιλά/λίτρα · `feat/mydata-prefill-weight-lines-20261222` · AWAITING LIVE
+
+Μία γραμμή βάρους απέρριπτε όλο το τιμολόγιο (ΔΑΤ 56280). [Checkpoint](CHANGES/2026-12-22-mydata-prefill-weight-lines.md)
+
+## 22/12/2026 — Πρόχειρο τιμολογίου από φωτογραφίες για χειριστές με δικαίωμα · `fix/staff-invoice-photo-draft-20261222` · AWAITING LIVE
+
+Ο φρουρός των αγορών απέρριπτε το `invoices.create` του προσωπικού. [Checkpoint](CHANGES/2026-12-22-staff-invoice-photo-draft.md)
+
 ## 2026-12-22 — Αποκατάσταση εκκίνησης production (mws_preserve_online_transaction_actor)
 - Κατάσταση: PR ανοιχτό. Τα deploys μετά το ba0a8f9 αποτύγχαναν στον έλεγχο reviewed database guard.
 - Αρχείο: CHECKPOINTS/CHANGES/2026-12-22-online-actor-function-reviewed-body.md
