@@ -13,6 +13,10 @@
 
 
 
+## 22/12/2026 — Πρόχειρο τιμολογίου από φωτογραφίες για χειριστές με δικαίωμα · `fix/staff-invoice-photo-draft-20261222` · AWAITING LIVE
+
+Ο φρουρός των αγορών απέρριπτε το `invoices.create` του προσωπικού. [Checkpoint](CHANGES/2026-12-22-staff-invoice-photo-draft.md)
+
 ## 2026-12-22 — Κάλυψη myDATA: επόμενη ενέργεια μετά την 3η προσπάθεια
 - Κατάσταση: PR ανοιχτό. Η κάλυψη πρότεινε λήψη για πρωτότυπα που η λήψη δεν ξαναδοκιμάζει.
 - Αρχείο: CHECKPOINTS/CHANGES/2026-12-22-mydata-coverage-final-attempts.md
