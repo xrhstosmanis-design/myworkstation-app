@@ -3,6 +3,8 @@ export function requireOwnerProductAccess(req,res,next){
   if(req.user?.staffAccess===true){
     const path=String(req.originalUrl||'').split('?')[0];
     if(req.method==='GET'&&req.staffGrant?.capability==='stock.read'&&/^\/api\/inventory-ledger\/[^/]+\/movements$/.test(path))return next();
+    // auth admitted this one exact request; the native owner route answers it.
+    if(req.staffOwnerAction&&req.staffOwnerAction===req.staffGrant?.capability)return next();
     return staffProductBridge(req,res,next);
   }
   const role=String(req.user?.role||"").toUpperCase();
