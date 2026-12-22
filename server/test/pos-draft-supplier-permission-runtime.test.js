@@ -38,7 +38,7 @@ async function withAccess(run){
     .replace(/^import[^\n]*\n/gm,'').replace('export default router;','return router;').replace(/^export (?=(?:async )?function )/gm,'');
   // Exercise the real registered access route and persisted-profile query. Only
   // unrelated route registration and the database adapter are isolated.
-  const router=new Function('Router','prisma','crypto','z','registerPermanentPriceRoutes','registerPosNewProductRoutes','posNewProductAllowed',source)(Router,prisma,crypto,z,()=>{},()=>{},()=>false);
+  const router=new Function('Router','prisma','crypto','z','registerPermanentPriceRoutes','registerPosNewProductRoutes','posNewProductAllowed','touchPosTerminal',source)(Router,prisma,crypto,z,()=>{},()=>{},()=>false,async()=>0);
   const app=express();
   app.use('/api/store-pos',(req,_res,next)=>{req.user={...actor};next()},router);
   app.use((error,_req,res,_next)=>res.status(error.status||500).json({error:error.message}));
