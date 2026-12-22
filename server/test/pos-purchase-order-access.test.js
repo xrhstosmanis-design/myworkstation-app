@@ -169,3 +169,15 @@ test('POS myDATA prefill grants only the mounted action on a current same-store 
  granted.revoke();
  assert.equal((await granted.run(request)).res.code,403);
 });
+
+test('retail price changes from an invoice need the posting right on every status',async()=>{
+ const change=[{productId:'p',expectedPrice:1,proposedPrice:2}];
+ for(const status of ['FINAL','INVOICED'])for(const retailPriceSelections of [change,null,{}]){
+  const request={path:'/one',method:'PATCH',body:{status,retailPriceSelections}};
+  assert.equal((await fixture().run(request)).res.code,403);
+  assert.equal((await fixture({permissions:{postPurchaseInvoice:'true'}}).run(request)).res.code,403);
+  assert.equal((await fixture({permissions:{postPurchaseInvoice:true}}).run(request)).next,true);
+ }
+ assert.equal((await fixture().run({path:'/one',method:'PATCH',body:{status:'FINAL',retailPriceSelections:change}})).res.body.code,'POS_INVOICE_RETAIL_DENIED');
+ assert.equal((await fixture().run({path:'/one',method:'PATCH',body:{status:'FINAL',retailPriceSelections:[]}})).next,true);
+});

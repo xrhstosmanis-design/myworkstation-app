@@ -155,7 +155,7 @@ export const staffPermissionSections=Object.freeze([...storeWritePermissionSecti
     {key:'invoices.supplier-create',label:'Δημιουργία προμηθευτή από τιμολόγιο myDATA',requires:['invoices.supplier-lookup']},
     {key:'invoices.mydata-prefill',label:'Συμπλήρωση γραμμών από myDATA',requires:['invoices.edit']},
     {key:'invoices.edit',label:'Επεξεργασία πρόχειρου τιμολογίου',description:'Διορθώνει στοιχεία και γραμμές ανοικτού πρόχειρου, με υπάρχοντα είδη. Δεν αλλάζει καταχωρισμένη αγορά ή καρτέλα προϊόντος.',requires:['invoices.read']},
-    {key:'invoices.approve',label:'Έγκριση και καταχώριση τιμολογίου',description:'Οριστικοποιεί ελεγμένη αγορά και ενημερώνει απόθεμα με τους υπάρχοντες ελέγχους. Δεν παρακάμπτει διαφορά συνόλων.',requires:['invoices.read']},
+    {key:'invoices.approve',label:'Έγκριση και καταχώριση τιμολογίου',description:'Οριστικοποιεί ελεγμένη αγορά, ενημερώνει απόθεμα και εφαρμόζει τις λιανικές που επιλέγει ο χρήστης από το τιμολόγιο, με τους υπάρχοντες ελέγχους. Δεν παρακάμπτει διαφορά συνόλων.',requires:['invoices.read']},
     {key:'invoices.reopen',label:'Επαναφορά οριστικοποιημένου τιμολογίου',description:'Επαναφέρει το ίδιο τιμολόγιο για διόρθωση με αιτιολογία, προεπισκόπηση και αντιστροφή των σχετικών κινήσεων αποθήκης.',requires:['invoices.read']},
     {key:'invoices.archive',label:'Αρχειοθέτηση πρόχειρου τιμολογίου',description:'Αρχειοθετεί πρόχειρα myDATA χωρίς καταχώριση, ένα ή πολλά μαζί. Δεν αλλάζει απόθεμα ή πληρωμές.',requires:['invoices.read']},
     {key:'invoices.delete-draft',label:'Διαγραφή πρόχειρου και φωτογραφίας τιμολογίου',description:'Διαγράφει οριστικά πρόχειρο που δεν έχει καταχωριστεί ή αδέσμευτη φωτογραφία. Η πληρωμή διατηρείται.',requires:['invoices.read']},

@@ -15,6 +15,9 @@
 
 ## 2026-12-22 — Ετικέτες ραφιού μόνο με Price Checker + αυτόματη έναρξη
 - Branch `shelf-labels-price-checker`. Checkpoint: `CHECKPOINTS/CHANGES/2026-12-22-shelf-labels-price-checker-only.md`. LAB: εκκρεμεί.
+## 22/12/2026 — Αλλαγή λιανικής μέσα από το τιμολόγιο · ASSIGNED `fix/invoice-retail-price-choice-20261222` · AWAITING CI
+
+Οι νέες λιανικές έμεναν ατσεκάριστες και χάνονταν σιωπηρά. Τσεκάρονται όσα είδη έχουν τιμή 0, για τα υπόλοιπα υπάρχει προειδοποίηση. Μόνο με δικαίωμα καταχώρισης τιμολογίου (BackOffice και PoS). Κεντρική ενεργοποίηση με εντολή ιδιοκτήτη 22/12/2026· AWAITING LAB. [Checkpoint](CHANGES/2026-12-22-invoice-retail-price-choice.md)
 
 ## 22/12/2026 — Αναγνώστης γραμμών alphapsifiaki.gr · USER PASS
 

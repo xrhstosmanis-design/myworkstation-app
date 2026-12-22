@@ -54,6 +54,10 @@ export function createPosPurchaseOrderAccess(db=prisma,entitlement=requireStoreM
    const canEditProductTaxonomy=profile.permissions?.editInvoiceProductTaxonomy===true;
    if(!commerce&&orderAction&&!tail&&method==="PATCH"&&req.body?.status==="INVOICED"&&!canPostInvoice)
     return res.status(403).json({error:"Δεν έχεις δικαίωμα τελικής καταχώρισης τιμολογίου στο POS."});
+   // FINAL may post a manual order directly, so retail changes need the posting right on every status.
+   const retailSelections=req.body?.retailPriceSelections;
+   if(!commerce&&orderAction&&!tail&&method==="PATCH"&&retailSelections!==undefined&&!(Array.isArray(retailSelections)&&!retailSelections.length)&&!canPostInvoice)
+    return res.status(403).json({error:"Δεν έχεις δικαίωμα αλλαγής λιανικής μέσα από τιμολόγιο στο POS.",code:"POS_INVOICE_RETAIL_DENIED"});
    const changesTaxonomy=!commerce&&orderAction&&/^lines\/[^/]+$/.test(tail)&&method==="PATCH"&&req.body?.productTaxonomy!==undefined
     ||commerce&&ocrAction&&/\/create-product$/.test(tail)&&["categoryId","subcategoryId","vatDepartmentId"].some(key=>Object.hasOwn(req.body||{},key));
    if(changesTaxonomy&&!canEditProductTaxonomy)
