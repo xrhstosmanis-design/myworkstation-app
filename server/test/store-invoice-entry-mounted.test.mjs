@@ -13,7 +13,7 @@ import {createBackofficeSessionBoundary,readBackofficeContext,watchBackofficeCon
 // and the wholesale in-flight signal are fixtures; transport is isolated, never hosted.
 // The unrelated PDF renderer is an explicit throw-on-call fixture; no worker is run.
 test("selected-store direct invoice entry retains native view and boundaries",async t=>{
-  const keep=new Set(["StoreCloudPage.jsx","StoreInvoiceEntry.jsx","CommerceHub.jsx","InvoiceInboxPanel.jsx","CommerceLauncher.jsx"]);
+  const keep=new Set(["StoreCloudPage.jsx","StoreFront.jsx","StoreInvoiceEntry.jsx","CommerceHub.jsx","InvoiceInboxPanel.jsx","CommerceLauncher.jsx"]);
   // Execute the unmodified production installer functions and their exact
   // four document-wide guards from entry.jsx. Unrelated bootstrap is omitted.
   const bootstrap=readFileSync(new URL("../../client/src/entry.jsx",import.meta.url),"utf8");

@@ -22,6 +22,10 @@
 
 
 
+## 22/12/2026 — Ό,τι κάνει ο ιδιοκτήτης να δίνεται και σε χειριστή · ίδια οθόνη BackOffice · Ομάδα 1/6 (πληρωμές, ταμείο) · ASSIGNED `claude/owner-actions-delegation-20261222` · AWAITING CI
+
+CENTRAL-BACKOFFICE-ACCESS-01, ρητό αίτημα ιδιοκτήτη. Τέσσερα νέα δικαιώματα ανά κατάστημα και ο χειριστής ανοίγει το κατάστημα στο ίδιο πλαίσιο με τον ιδιοκτήτη. Επόμενες ομάδες: τιμολόγια, είδη/απόθεμα, πελάτες, προσφορές/χονδρική, ρυθμίσεις. Η μισθοδοσία μένει στο #4910. [Checkpoint](CHANGES/2026-12-22-owner-actions-delegation-payments.md)
+
 ## 22/12/2026 — Προσφορές εταιρειών μέσω Claude · e2e wholesale-lab · μία συνεδρία ανά θέμα · AWAITING CI
 
 Εργαλεία `mws_promotions`/`mws_prepare_promotions` + native batch (όλα ή τίποτα). Το e2e περιμένει το Chromium πριν από το πρώτο tab. Νέος κανόνας στο AGENTS.md. Πραγματική χρήση: NOT TESTED. [Checkpoint](CHANGES/2026-12-22-claude-company-offers.md)

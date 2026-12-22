@@ -7,6 +7,9 @@ export const cashTransferSchema=z.object({direction:z.enum(["IN","OUT"]),amount:
 export function assertCashTransferAccess(user,direction,storeId){
  if(user?.tokenType==="STORE_OPERATOR"){
   if(user.storeId!==storeId||direction!=="OUT"||!user.permissions?.includes("TRANSFER_AMOUNT"))fail(403,"Δεν έχεις δικαίωμα για αυτή τη μεταφορά μετρητών.");
+ }else if(user?.staffAccess===true){
+  // Delegated BackOffice staff may only bring cash in, with the explicit store grant.
+  if(user.storeId!==storeId||direction!=="IN"||user.cashTransferCapability!=="payments.cash-transfer")fail(403,"Δεν έχεις δικαίωμα για αυτή τη μεταφορά μετρητών.");
  }else if(!["OWNER","ADMIN","MANAGER","SUPER_ADMIN"].includes(user?.role))fail(403,"Η εισφορά μετρητών απαιτεί Ιδιοκτήτη / Διαχειριστή.");
 }
 

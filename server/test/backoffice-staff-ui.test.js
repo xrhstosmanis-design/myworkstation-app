@@ -18,7 +18,7 @@ async function mount(Component,props){
 }
 const identity={userId:'staff',companyId:'a',fullName:'Fixture',username:'fixture',stores:[{id:'a1',name:'A1',profile:'STOCKTAKER',capabilities:['inventory.read','inventory.count']},{id:'a2',name:'A2',profile:'AUDITOR',capabilities:['cash.read']}]};
 const button=text=>{
-  const buttons=[...document.querySelectorAll('button')].filter(b=>!b.closest('.staff-menu-groups'));
+  const buttons=[...document.querySelectorAll('button')].filter(b=>!b.closest('.staff-menu-groups')&&!['Προσωπικό & Πρόγραμμα','Chat'].includes(b.textContent.trim()));
   return buttons.find(b=>b.textContent.trim()===text) || buttons.find(b=>b.textContent.includes(text));
 };
 test('personal inventory page navigation clears old detail, uses scoped cursors and refresh resets to page one',async()=>{
@@ -1036,7 +1036,7 @@ test('supplier comparison uses its independent store right, drops late results a
     select.value=id;
     select.dispatchEvent(new Event('change',{bubbles:true}));
   });
-  const shortcut=()=>[...document.querySelectorAll('.staff-store-heading button')]
+  const shortcut=()=>[...document.querySelectorAll('.cloud-titlebar button')]
     .find(node=>node.textContent.trim()==='Σύγκριση προμηθευτών');
   try{
     assert.equal(shortcut(),undefined);
@@ -1857,4 +1857,24 @@ test('delegated payroll requires an authorized roster employee and sends the str
   assert.ok(writes[0].idempotencyKey);
   await m.act(async()=>new Promise(resolve=>setTimeout(resolve,700)));
  }finally{await m.close()}
+});
+test('operators open a store on the owner front and see only what the owner granted',async()=>{
+  const Workspace=await component('BackofficeStaffWorkspace');
+  let capabilities=['payments.read','products.read','employees.read'];
+  const api=async path=>{
+    if(path.endsWith('/me'))return {...identity,stores:[{id:'a1',name:'A1',profile:'AUDITOR',capabilities}]};
+    return {store:{id:'a1',name:'A1'},storeId:'a1',terminals:[],recent:[],suppliers:[],purchaseDocuments:[],items:[]};
+  };
+  const labels=()=>[...document.querySelectorAll('button')].filter(b=>!b.closest('[hidden]')).map(b=>b.textContent.trim());
+  const open=async()=>{const m=await mount(Workspace,{api,user:{fullName:'Fixture'},onLogout:()=>{}});
+    await m.act(async()=>button('Άνοιγμα καταστήματος').click());await m.act(async()=>new Promise(resolve=>setTimeout(resolve,60)));return m};
+  let m=await open();
+  try{
+    assert.equal(document.querySelectorAll('.cloud-hero').length,1,'one store banner, shared with the owner page');
+    assert.equal(document.querySelector('.owner-primary-nav [aria-pressed="true"]').textContent,'Πληρωμές Ιδιοκτήτη / Διαχειριστή');
+    for(const label of ['Πίσω στα καταστήματα','Εμπορική λειτουργία','Λοιπές εμπορικές λειτουργίες','Προσωπικό & Πρόγραμμα'])assert.ok(labels().includes(label),label);
+    for(const label of ['Βάρδιες & ταμεία','Θυρίδα τιμολογίων καταστήματος','Οικονομικές αναφορές','Chat'])assert.equal(labels().includes(label),false,label);
+  }finally{await m.close()}
+  capabilities=['inventory.read'];m=await open();
+  try{assert.equal(document.querySelector('.owner-primary-nav'),null);assert.ok(labels().includes('Είδη, τιμές και αποθήκη'),'without shifts or payments the function list opens')}finally{await m.close()}
 });

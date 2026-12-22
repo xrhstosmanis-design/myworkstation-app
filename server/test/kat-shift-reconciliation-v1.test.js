@@ -45,7 +45,7 @@ test('BackOffice exposes printable reconciliation totals and explicit alerts',()
   assert.match(panel,/Οι βάρδιες ανοίγουν και κλείνουν αποκλειστικά από το POS \/ Store Mode/);
   assert.doesNotMatch(panel,/BriefcaseBusiness\/>Εμπορική λειτουργία/);
   assert.match(storePage,/mws:commerce-open/);
-  const toolbar=storePage.match(/<div className="cloud-titlebar-actions">([\s\S]*?)<\/div>/)?.[1]||"";
+  const toolbar=storePage.match(/<StoreFrontTitlebar[^\n]*>([\s\S]*?)<\/StoreFrontTitlebar>/)?.[1]||"";
   assert.deepEqual(
     Array.from(toolbar.matchAll(/>(Ανανέωση|Οικονομικές αναφορές|Λοιπές εμπορικές λειτουργίες|Εμπορική λειτουργία)<\/button>/g),match=>match[1]),
     ["Ανανέωση","Οικονομικές αναφορές","Λοιπές εμπορικές λειτουργίες","Εμπορική λειτουργία"]
