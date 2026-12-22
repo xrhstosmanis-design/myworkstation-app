@@ -1,3 +1,4 @@
+import {ownerToolHeader,ownerToolModules,ownerToolRequest} from '../../../shared/backoffice-owner-tools.mjs';
 import {ownerProductRequest} from '../../../shared/backoffice-owner-products.mjs';
 import { centralPromotionRequest } from "./central-store-promotions.js";
 import {storeWriteModules,storeWriteRequest} from '../../../shared/backoffice-staff-store-actions.mjs';
@@ -78,7 +79,7 @@ async function admitOwnerProductAction(db,req,{capability,storeField,write,store
   }
   if(write&&!req.staffOwnerActionRecorded){
     const detail=JSON.stringify({capability,storeId,method:req.method,path:path.slice(0,300),fields:Object.keys(body).slice(0,60)});
-    await db.$executeRaw`INSERT INTO "BackofficeStaffAudit" ("id","companyId","actorId","targetUserId","event","detail") VALUES (${globalThis.crypto.randomUUID()},${req.user.companyId},${req.user.id},${req.user.id},${'OWNER_PRODUCT_CHANGE_REQUESTED'},${detail}::jsonb)`;
+    await db.$executeRaw`INSERT INTO "BackofficeStaffAudit" ("id","companyId","actorId","targetUserId","event","detail") VALUES (${globalThis.crypto.randomUUID()},${req.user.companyId},${req.user.id},${req.user.id},${ownerToolModules(capability)?'OWNER_TOOL_CHANGE_REQUESTED':'OWNER_PRODUCT_CHANGE_REQUESTED'},${detail}::jsonb)`;
     req.staffOwnerActionRecorded=true;
   }
   req.staffOwnerAction=capability;
@@ -94,7 +95,10 @@ export async function enforceBackofficeStaff(db,req,res){
     res.setHeader('Cache-Control','private, no-store');
     return true;
   }
-  const path=String(req.originalUrl||'').split('?')[0],capability=staffRequestCapability(req.method,path,req.body||{},req.query||{});
+  const path=String(req.originalUrl||'').split('?')[0],toolKey=req.get?.(ownerToolHeader);
+  const ownerTool=toolKey===undefined?null:ownerToolRequest(toolKey,req.method,path,req.get('x-backoffice-store-id'),{query:req.query||{},body:req.body||{}});
+  if(toolKey!==undefined&&!ownerTool)throw staffError();
+  const capability=ownerTool?ownerTool.capability:staffRequestCapability(req.method,path,req.body||{},req.query||{});
   if(!capability)throw staffError();
   req.user={...user,staffAccess:true};
   res.setHeader('Cache-Control','private, no-store');
@@ -136,7 +140,7 @@ export async function enforceBackofficeStaff(db,req,res){
     const rows=await db.$queryRaw`SELECT "id" FROM "PurchaseOrder" WHERE "id"=${order[1]} AND "companyId"=${user.companyId} AND "storeId"=${storeId} LIMIT 1`;
     if(!rows[0])throw staffError(404,'STAFF_OBJECT_NOT_FOUND','Δεν βρέθηκε στο επιλεγμένο κατάστημα.');
   }
-  const ownerProduct=ownerProductRequest(req.method,path);
+  const ownerProduct=ownerTool||ownerProductRequest(req.method,path);
   if(ownerProduct)await admitOwnerProductAction(db,req,{...ownerProduct,storeId,path});
   const delegationStore=path.match(/^\/api\/backoffice-staff\/stores\/([^/]+)\/delegated-reads(?:\/[^/]+)?$/);
   if(delegationStore&&delegationStore[1]!==storeId)throw staffError();
@@ -182,6 +186,7 @@ export async function enforceBackofficeStaff(db,req,res){
   return true;
 }
 function modulesForCapability(capability){
+ const toolModules=ownerToolModules(capability);if(toolModules)return toolModules;
  if(capability==='central-reports.read')return [];
  if(storeWriteModules[capability])return [...storeWriteModules[capability]];
  if(capability==='promotions.advanced.read')return ['OFFERS_ADVANCED'];
