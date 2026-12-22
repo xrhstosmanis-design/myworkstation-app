@@ -394,6 +394,19 @@ router.post("/promotions/scoped/bulk", async (req,res,next)=>{
   catch(error){routeError(res,next,error,"Ελέγξτε τα προϊόντα, την έκπτωση και τα καταστήματα της μαζικής προσφοράς.");}
 });
 
+// 22/12/2026: προσφορές εταιρειών (φυλλάδιο, Excel ή υπαγόρευση) μέσω Claude. Πολλές γραμμές σε ΜΙΑ
+// συναλλαγή: είτε καταχωρίζονται όλες είτε καμία (π.χ. επικάλυψη σε μία γραμμή ακυρώνει όλη την παρτίδα).
+// Μόνο ιδιοκτήτης/διαχειριστής/υπεύθυνος: το requireAccess απορρίπτει εγγραφές από Προσωπικό.
+const batchBody = z.object({ items: z.array(z.object({}).passthrough()).min(1).max(200) });
+router.post("/promotions/scoped/batch", async (req,res,next)=>{
+  try {
+    const {items}=batchBody.parse(req.body||{});
+    // X+Y στο ίδιο είδος χωρίς λίστα δώρων = αυτόματο πακέτο στο καλάθι (όπως οι «Κεντρικές προσφορές»).
+    res.status(201).json(await prisma.$transaction(tx=>createScopedPromotionBatch(req.user,items,tx,{allowSameProductBundles:true}),{timeout:30000}));
+  }
+  catch(error){routeError(res,next,error,"Ελέγξτε τα προϊόντα, τις εκπτώσεις, τις ημερομηνίες και τα καταστήματα των προσφορών.");}
+});
+
 router.patch("/promotions/:promotionId/scoped", async (req, res, next) => {
   try {
     const companyId = req.user.companyId,
