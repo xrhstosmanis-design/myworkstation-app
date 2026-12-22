@@ -13,6 +13,10 @@
 
 
 
+## 2026-12-22 — Σύνδεσμος Claude: απαγόρευση κώδικα/επέκτασης του MyWorkStation
+- Κατάσταση: PR ανοιχτό.
+- Αρχείο: CHECKPOINTS/CHANGES/2026-12-22-claude-connector-no-software-changes.md
+
 ## 22/12/2026 — Αναγνώστης γραμμών alphapsifiaki.gr · USER PASS
 
 Β 6363 (8 γραμμές, 173,97 €) και Β 6173 (4 γραμμές, 47,86 €) της Λυκόβρυσης: τα σύνολα ισούνται με το myDATA και ο χρήστης επιβεβαίωσε ότι είναι σωστά. Αντικαθιστά το AWAITING LAB της ίδιας ροής. Manual: `docs/manual/invoices/PASS.md`. PDF: `MyWorkStation_Odigies_alphapsifiaki_Grammes_2026-12-22.pdf`. Checkpoint: [`CHANGES/2026-12-22-alphapsifiaki-viewer-lines.md`](CHANGES/2026-12-22-alphapsifiaki-viewer-lines.md).

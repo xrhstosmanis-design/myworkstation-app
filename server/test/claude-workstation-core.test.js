@@ -201,6 +201,7 @@ test('native client: loopback only, staff store header, error mapping, size cap'
   const staff = {kind: 'STAFF', displayName: 'Σ', identity: {authorization: 'Bearer n', companyId: 'c1'}};
   const who = await callClaudeTool(owner, 'mws_who_am_i', {}, {native});
   assert.deepEqual(who.stores, [{storeId: 'st1', name: 'Κατάστημα', active: true}]);
+  assert.match(who.usagePolicy, /artifact/);
   assert.equal(calls[0].url, 'http://127.0.0.1:8080/api/stores');
   const denied = await callClaudeTool(staff, 'mws_sales_analysis', {storeId: 'st1', from: '2026-11-01', to: '2026-11-30'}, {native});
   assert.equal(denied.ok, false); assert.equal(denied.status, 403);
