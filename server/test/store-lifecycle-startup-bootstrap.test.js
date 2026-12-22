@@ -16,7 +16,7 @@ function loaded(file,state){
  };
  const source=readFileSync(new URL('../src/'+file,import.meta.url),'utf8'),compiled=transformSync(source,{format:'cjs',target:'node20'}).code;
  const module={exports:{}};
- const mockRequire=name=>name==='./prisma.js'?{prisma:db}:name==='./services/store-lifecycle-demo-seed.js'?lifecycle:name==='./hot-table-schema.js'?{executeHotTableBootstrap:async()=>{calls.schema++}}:name==='./kat-preparation-defaults.js'?{ensureKatPreparationDefaults:async()=>{calls.business++;throw businessStop}}:name==='./online-members.js'?{ensureOnlineMemberSchema:async()=>{calls.schema++}}:name==='dotenv/config'?{}:require(name.startsWith('../')?new URL('../src/'+name,import.meta.url).pathname:name);
+ const mockRequire=name=>name==='./prisma.js'?{prisma:db}:name==='./services/store-lifecycle-demo-seed.js'?lifecycle:name==='./hot-table-schema.js'?{executeHotTableBootstrap:async()=>{calls.schema++}}:name==='./kat-preparation-defaults.js'?{ensureKatPreparationDefaults:async()=>{calls.business++;throw businessStop}}:name==='./online-actor-function.js'?{ONLINE_ACTOR_FUNCTION_SQL:'CREATE OR REPLACE FUNCTION mws_preserve_online_transaction_actor() RETURNS trigger AS $$ BEGIN RETURN NEW; END; $$ LANGUAGE plpgsql'}:name==='./online-members.js'?{ensureOnlineMemberSchema:async()=>{calls.schema++}}:name==='dotenv/config'?{}:require(name.startsWith('../')?new URL('../src/'+name,import.meta.url).pathname:name);
  const expose=file==='kat-online-ordering-bootstrap.js'?'\nmodule.exports.pilot=ensureKatPilotDefaults;module.exports.reconcile=reconcileDeliveredOnlineSales;':'';
  new Function('require','module','exports',compiled+expose)(mockRequire,module,module.exports);
  return {api:module.exports,calls};
