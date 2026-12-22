@@ -1,0 +1,57 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {readFile} from 'node:fs/promises';
+import {packSizeFromDescription, totalUnitsMistake, assertPackFactor} from '../src/lib/pack-factor-guard.js';
+import {sanitizePackMapping} from '../src/mydata-original.js';
+
+// 22/12/2026 Λυκόβρυση: «τεμάχια ανά κιβώτιο» γράφτηκε ως σύνολο τεμαχίων της γραμμής.
+test('pack size is read from real supplier descriptions', () => {
+  const cases = [
+    ['24PACK ΚΟΚΑ ΚΟΛΑ 330ML', 24], ['ΝΥΜΦΗ ΚΟΥΤΙ 330ML 6PACK 24T', 24], ['PILS ΜΠΥΡΑ KOYTI 4X500MLΧ6', 24],
+    ['ΚΟΚΑ ΚΟΛΑ ΖΕΡΟ 1.5LT (1 x6PACK)', 6], ['ΝΕΡΟ ΖΑΓΟΡΙ 500ΜΛ   (1Χ24Ρ)', 24], ['ΑΛΦΑ ΦΙΑΛΗ 500ML     Κ/Β (20Φ)', 20],
+    ['ΑΜΙΤΑ ΑΝΑΝΑΣ 1LT         (12Τ)', 12], ['ΒΙΚΟΣ COLA 330ml 6PACK', 6], ['FIX ΚΟΥΤΙ 500ML 4PACK (3+1) (24T)', 24],
+    ['ΚΟΚΚΙΝΗ ΧΕΝΙΓΚΕΡ ΚΟΥΤΙ 500γρ 3+1 (24τεμ)', 24], ['ΝΕΡΟ ΒΙΚΟΣ 6Χ1,5LT', 6], ['GREEN COLA 330ml (4x6pack)', 24],
+    ['ΝΗΣΟΣ PILSNER ΚΟΥΤΙ 330 24Τ (5+1)', 24], ['ΣΟΔΑ SCHWEPPES 0,33LTx6pack ΚΟΥΤΙ', 6], ['ΑΛΦΑ ΚΟΥΤΙ 6PACK Χ4Χ0.33 (5+1)', 24],
+    ['MONSTER ULTRA RED 500( 24 ΤΕΜ )', 24], ['ΜΥΘΟΣ ICE ΦΙΑΛΗ 330ML OW (X/K 24T)', 24],
+    ['ΝΟΥΝΟΥ ΓΑΛΑ ΕΒΑΠΟΡΕ (6*400g)*8/ L 6KB', null], ['Σοκοφρέτα γάλακτος 38g.', null], ['Pringles 165g', null], ['', null],
+  ];
+  for (const [d, want] of cases) assert.equal(packSizeFromDescription(d), want, d);
+});
+
+test('total-of-line factors are caught; correct factors are not', () => {
+  const mistake = (description, quantity, factor) => totalUnitsMistake({description, quantity, factor});
+  assert.equal(mistake('24PACK ΚΟΚΑ ΚΟΛΑ 330ML', 2, 48).expected, 24);
+  assert.equal(mistake('ΝΕΡΟ ΖΑΓΟΡΙ 500ΜΛ (1Χ24Ρ)', 70, 70).expected, 24);
+  assert.equal(mistake('24PACK SCHWEPPES ORANGE 330ML', 0.5, 12).expected, 24);
+  assert.equal(mistake('ΚΟΚΑ ΚΟΛΑ 1.5LT (1X6PACK)', 6, 36).expected, 6);
+  for (const [d, q, f] of [['24PACK ΚΟΚΑ ΚΟΛΑ 330ML', 2, 24], ['ΝΕΡΟ ΖΑΓΟΡΙ 500ΜΛ (1Χ24Ρ)', 4, 24], ['24PACK SCHWEPPES ORANGE 330ML', 0.5, 24],
+    ['ΝΥΜΦΗ ΚΟΥΤΙ 330ML 6PACK 24T', 4, 24], ['PILS ΜΠΥΡΑ KOYTI 4X500MLΧ6', 6, 24], ['ΜΠΥΡΑ PILS (24T)', 1, 1], ['Σοκοφρέτα 38g', 2, 40], ['24PACK ΚΟΚΑ', 1, 24]])
+    assert.equal(mistake(d, q, f), null, `${d} ${q} ${f}`);
+});
+
+test('assertPackFactor raises 422 for packages unless explicitly confirmed', () => {
+  assert.throws(() => assertPackFactor({description: '24PACK ΚΟΚΑ ΚΟΛΑ 330ML', quantity: 2, factor: 48, invoiceUnit: 'PACKAGE'}),
+    e => e.status === 422 && e.code === 'PACK_FACTOR_TOTAL_UNITS' && e.expected === 24 && /ΕΝΟΣ κιβωτίου/.test(e.message));
+  assert.doesNotThrow(() => assertPackFactor({description: '24PACK ΚΟΚΑ ΚΟΛΑ 330ML', quantity: 2, factor: 48, invoiceUnit: 'PACKAGE', confirmed: true}));
+  assert.doesNotThrow(() => assertPackFactor({description: '24PACK ΚΟΚΑ ΚΟΛΑ 330ML', quantity: 2, factor: 1, invoiceUnit: 'PIECE'}));
+});
+
+test('poisoned saved mappings are repaired only when the source line confirms the total pattern', () => {
+  const water = {supplierItemCode: '003007020001', unitsPerPackage: '70', mappingDescription: 'ΝΕΡΟ ΖΑΓΟΡΙ 500ΜΛ   (1Χ24Ρ)', mappingQuantity: '70', productId: 'p'};
+  assert.equal(sanitizePackMapping(water).unitsPerPackage, 24);
+  assert.equal(sanitizePackMapping({...water, unitsPerPackage: '48', mappingQuantity: '2'}).unitsPerPackage, 24);
+  assert.equal(sanitizePackMapping({...water, unitsPerPackage: '24', mappingQuantity: '70'}).unitsPerPackage, '24');
+  // Κεντρικός κανόνας χωρίς ποσότητα γραμμής: δεν μαντεύουμε.
+  assert.equal(sanitizePackMapping({...water, unitsPerPackage: '48', mappingQuantity: undefined}).unitsPerPackage, '48');
+  // «4X500MLΧ6» = 24: σωστός κανόνας 24 δεν αλλάζει.
+  assert.equal(sanitizePackMapping({unitsPerPackage: '24', mappingDescription: 'PILS ΜΠΥΡΑ KOYTI 4X500MLΧ6', mappingQuantity: '3'}).unitsPerPackage, '24');
+});
+
+test('every line write path and the mapping reader use the guard', async () => {
+  const route = await readFile(new URL('../src/routes/purchase-orders.js', import.meta.url), 'utf8');
+  assert.match(route, /import \{assertPackFactor\} from "\.\.\/lib\/pack-factor-guard\.js"/);
+  assert.equal((route.match(/assertPackFactor\(\{/g) || []).length, 2, 'addPurchaseLine + patchPurchaseLine');
+  assert.match(route, /lineSchema=z\.object\(\{packFactorConfirmed:z\.boolean\(\)\.optional\(\)/);
+  const reader = await readFile(new URL('../src/mydata-original.js', import.meta.url), 'utf8');
+  assert.match(reader, /mapping\.supplierItemCode, sanitizePackMapping\(mapping\)/);
+});

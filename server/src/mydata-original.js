@@ -16,6 +16,7 @@ import {parseImpactViewerLines} from './lib/mydata-impact-viewer-lines.js';
 import {parseEntersoftReturnLines,parseIlydaLines,parseEpsilonCreditLines} from './lib/mydata-aggregate-original-lines.js';
 import {myDataPrintedEconomicsRowsFingerprint} from './lib/mydata-printed-economics-review.js';
 import {verifiedMyDataDraftPrintedEconomics} from './lib/mydata-draft-source-lines.js';
+import {packSizeFromDescription} from './lib/pack-factor-guard.js';
 const invoiceVatRates=new Map([[1,24],[2,13],[3,6],[4,17],[5,9],[6,4],[7,0]]);
 const textHash=value=>crypto.createHash('sha256').update(value).digest('hex');
 function providerOriginalTextProof(row,pdf){
@@ -1227,9 +1228,22 @@ async function prefillReviewDraft(tx,row,job,companyId,storeId,orderId,supplierI
   return skip("Τα αθροίσματα των γραμμών XML διαφέρουν από τα σύνολα του παραστατικού.");
 }
 
+// 22/12/2026: κανόνας που κρατά «σύνολο τεμαχίων» αντί για «τεμάχια ανά κιβώτιο» (λάθος διόρθωση χειριστή,
+// π.χ. 70 κιβ. νερό 24άρι → 70) δεν ξαναμεταφέρεται σε νέα τιμολόγια: όταν η περιγραφή γράφει καθαρά
+// τη συσκευασία N και ο αποθηκευμένος αριθμός είναι ποσότητα × N ή ίσος με την ποσότητα εκείνης
+// της γραμμής, χρησιμοποιείται το N.
+export function sanitizePackMapping(mapping){
+  const units=Number(mapping?.unitsPerPackage),n=packSizeFromDescription(mapping?.mappingDescription);
+  if(!n||!Number.isInteger(units)||units<=n)return mapping;
+  const quantity=Number(mapping.mappingQuantity);
+  // Μόνο όταν το επιβεβαιώνει η ποσότητα της ίδιας γραμμής (κανόνας από διόρθωση χειριστή): units = ποσότητα × N ή = ποσότητα.
+  const confirmed=Number.isFinite(quantity)&&Math.abs(quantity-1)>1e-9&&quantity>0&&(Math.abs(units-quantity*n)<1e-6||(quantity>1&&Math.abs(units-quantity)<1e-6));
+  return confirmed?{...mapping,unitsPerPackage:n,packFactorRepaired:{from:units,to:n}}:mapping;
+}
+
 export async function readConfirmedInvoiceMappings(tx,{companyId,storeId,supplierId,supplierCodes}){
   const mappings = supplierId && supplierCodes.length ? await tx.$queryRaw`
-    SELECT m."supplierItemCode",m."unitsPerPackage",sp."productId"
+    SELECT m."supplierItemCode",m."unitsPerPackage",sp."productId",m."lastDescription" AS "mappingDescription"
     FROM "SupplierProductMapping" m
     LEFT JOIN "Product" p ON p."id"=m."productId" AND p."companyId"=m."companyId" AND p."active"
     LEFT JOIN "StoreProduct" sp ON sp."productId"=p."id" AND sp."storeId"=${storeId} AND sp."active"
@@ -1244,6 +1258,8 @@ export async function readConfirmedInvoiceMappings(tx,{companyId,storeId,supplie
     SELECT DISTINCT ON (a."details"->'after'->>'supplierCode')
       a."details"->'after'->>'supplierCode' AS "supplierItemCode",
       a."details"->'after'->>'stockUnitsPerInvoiceUnit' AS "unitsPerPackage",
+      a."details"->'after'->>'description' AS "mappingDescription",
+      a."details"->'after'->>'quantity' AS "mappingQuantity",
       sp."productId"
     FROM "StoreOperatorAudit" a
     JOIN "Product" p ON p."id"=a."details"->'after'->>'productId' AND p."companyId"=a."companyId" AND p."active"
@@ -1253,5 +1269,5 @@ export async function readConfirmedInvoiceMappings(tx,{companyId,storeId,supplie
       AND a."details"->>'supplierId'=${supplierId}
       AND (a."details"->'after'->>'supplierCode')=ANY(${supplierCodes}::text[])
     ORDER BY a."details"->'after'->>'supplierCode',a."createdAt" DESC,a."id" DESC` : [];
-  return new Map([...mappings, ...storeMappings].map(mapping => [mapping.supplierItemCode, mapping]));
+  return new Map([...mappings, ...storeMappings].map(mapping => [mapping.supplierItemCode, sanitizePackMapping(mapping)]));
 }
