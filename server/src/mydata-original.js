@@ -150,6 +150,10 @@ export async function createStoredMyDataReviewDraft(db,{companyId,storeId,inboxI
 // «Λήψη από myDATA». Below 3 attempts always; at exactly 3 only the bounded
 // attempt-4 rechecks of the sync (Megasoft, Epsilon /fd/ transport/other,
 // Impact/SoftOne transport/other/http/content_type). Everything else is final.
+// Provider portals added centrally on 22/12/2026. Links that failed as
+// unsupported ("other") before then get one more bounded attempt (4).
+export const directPdfProviderHosts=["invoiceportal.gr","www.iview.gr","invoices.rapidsign.gr"];
+export const directPdfProviderRecoveryLinkPattern="<(?:[[:alnum:]_]+:)?downloadingInvoiceUrl[^>]*>[[:space:]]*https://(?:invoiceportal[.]gr/invoices/|www[.]iview[.]gr/el[0-9]{9}-|invoices[.]rapidsign[.]gr/invoices/preview/qr/)";
 export function myDataOriginalRetryPending({host,attempts,failureStage,xml}={}){
   const n=Number(attempts)||0;
   if(n<3)return true;
@@ -158,6 +162,7 @@ export function myDataOriginalRetryPending({host,attempts,failureStage,xml}={}){
   if(h==="invoicelink.megasoft.gr")return true;
   if(h.endsWith(".epsilonnet.gr")&&["transport","other"].includes(stage)&&/<(?:\w+:)?downloadingInvoiceUrl[^>]*>\s*https:\/\/[a-z0-9-]+\.epsilonnet\.gr\/fd\//i.test(String(xml||"")))return true;
   if(["einvoice.impact.gr","einvoice.s1ecos.gr"].includes(h)&&["transport","other","http","content_type"].includes(stage))return true;
+  if(directPdfProviderHosts.includes(h)&&stage==="other")return true;
   return false;
 }
 const fallbackDraftFromDate="2026-12-01";
@@ -269,10 +274,18 @@ export function originalDownloadUrl(xml,issuerVat,storeId){
     && /^\/invoice\/public\/download\/[0-9]{1,20}\/?$/.test(url.pathname);
   const primer = validIssuer && url.hostname === "mydata.primer.gr"
     && /^\/[a-f0-9]{40}\/?$/i.test(url.pathname);
-  if (url.protocol !== "https:" || url.username || url.password || url.port || url.search || url.hash || !(impact || epsilon || einvoicing || vs || onesign || primer)) {
+  // 22/12/2026: three more provider portals serve the PDF directly. The PDF
+  // identity (MARK, both VATs, number) is still verified after download.
+  const invoiceportal = validIssuer && url.hostname === "invoiceportal.gr"
+    && /^\/invoices\/20[0-9]{2}-[A-F0-9]{40}\/?$/i.test(url.pathname);
+  const iview = validIssuer && url.hostname === "www.iview.gr"
+    && new RegExp("^/EL" + issuerVat + "-[0-9]{1,6}-[A-F0-9]{40}/?$", "i").test(url.pathname);
+  const rapidsign = validIssuer && url.hostname === "invoices.rapidsign.gr"
+    && new RegExp("^/INVOICES/PREVIEW/QR/" + issuerVat + "/[0-9A-F]{8}(?:-[0-9A-F]{4}){3}-[0-9A-F]{12}/?$", "i").test(url.pathname);
+  if (url.protocol !== "https:" || url.username || url.password || url.port || url.search || url.hash || !(impact || epsilon || einvoicing || vs || onesign || primer || invoiceportal || iview || rapidsign)) {
     throw error("Ο σύνδεσμος απαιτεί διαφορετικό υποστηριζόμενο πάροχο ή δεν συμφωνεί με το ΑΦΜ εκδότη.");
   }
-  url.pathname=url.pathname.replace(/\/$/,"")+(onesign?"":"/pdf");
+  url.pathname=url.pathname.replace(/\/$/,"")+(onesign||rapidsign?"":"/pdf");
   return url.href;
 }
 export async function readOriginalPdf(bytes){

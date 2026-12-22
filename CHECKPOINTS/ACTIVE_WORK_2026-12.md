@@ -38,6 +38,11 @@ CENTRAL-BACKOFFICE-ACCESS-01, ρητό αίτημα ιδιοκτήτη. Τέσσ
 - Κατάσταση: PR ανοιχτό.
 - Αρχείο: CHECKPOINTS/CHANGES/2026-12-22-mydata-xml-lines-central.md
 
+
+## 22/12/2026 — Λήψη πρωτοτύπων invoiceportal / iview / rapidsign κεντρικά · AWAITING LAB
+
+Τα πρωτότυπα αυτών των παρόχων δεν κατέβαιναν γιατί οι σύνδεσμοί τους δεν υποστηρίζονταν. Τώρα κατεβαίνουν, με έλεγχο ταυτότητας στο PDF και μία επιπλέον προσπάθεια για τα παλιά (~12 παραστατικά). Το alphapsifiaki (Β 6363) δίνει σελίδα HTML και μένει ανοιχτό. Checkpoint: [`CHANGES/2026-12-22-direct-pdf-providers.md`](CHANGES/2026-12-22-direct-pdf-providers.md).
+
 ## 2026-12-22 — Κάλυψη myDATA: επόμενη ενέργεια μετά την 3η προσπάθεια
 - Κατάσταση: PR ανοιχτό. Η κάλυψη πρότεινε λήψη για πρωτότυπα που η λήψη δεν ξαναδοκιμάζει.
 - Αρχείο: CHECKPOINTS/CHANGES/2026-12-22-mydata-coverage-final-attempts.md
