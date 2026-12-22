@@ -72,7 +72,8 @@ test("route wiring: store module, owner-only, tenant scope, preview only, BackOf
   const route=fs.readFileSync(new URL("../src/routes/card-bank-reconciliation.js",import.meta.url),"utf8");
   assert.match(route,/requireStoreModule\(CARD_BANK_MODULE\)/);
   assert.match(route,/CARD_BANK_MODULE="CASH_CONTROL"/);
-  assert.match(route,/staffAccess===true\|\|req\.user\?\.tokenType==="STORE_OPERATOR"/);
+  // Staff stay out unless auth admitted this exact owner tool for the selected store.
+  assert.match(route,/\(req\.user\?\.staffAccess===true&&req\.staffOwnerAction!=="payments\.card-bank"\)\|\|req\.user\?\.tokenType==="STORE_OPERATOR"/);
   assert.match(route,/s\."storeId"=\$\{storeId\} AND s\."companyId"=\$\{companyId\}/);
   assert.doesNotMatch(route,/\$executeRaw|INSERT|UPDATE|DELETE/);
   const index=fs.readFileSync(new URL("../src/index.js",import.meta.url),"utf8");

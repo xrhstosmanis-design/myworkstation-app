@@ -44,8 +44,8 @@ function ensureDeviceTable() {
   return tableReady;
 }
 
-function mayManage(user, storeId) {
-  if (user?.staffAccess || user?.tokenType === "STORE_OPERATOR") return false;
+function mayManage(user, storeId, ownerAction) {
+  if ((user?.staffAccess && ownerAction !== 'price-checker.manage') || user?.tokenType === "STORE_OPERATOR") return false;
   if (isPlatformSuperAdmin(user)) return true;
   return staffRoles.has(user?.role) && (!user.storeId || user.storeId === storeId) &&
     (user.role !== "MANAGER" || user.storeId === storeId);
@@ -55,7 +55,7 @@ router.use(noStore);
 router.use(["/stores/:storeId/devices", "/stores/:storeId/quote", "/stores/:storeId/fridges", "/stores/:storeId/shelf-checks", "/stores/:storeId/daily-report"], auth, async (req, res, next) => {
   try {
     if (req.body?.storeId !== undefined) return res.sendStatus(400);
-    if (!mayManage(req.user, req.params.storeId)) return res.sendStatus(403);
+    if (!mayManage(req.user, req.params.storeId, req.staffOwnerAction)) return res.sendStatus(403);
     const store = await prisma.store.findFirst({
       where: {id: req.params.storeId, active: true, company: {active: true}},
       select: {id: true, companyId: true}

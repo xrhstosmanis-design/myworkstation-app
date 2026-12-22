@@ -40,6 +40,10 @@
 
 
 
+## 22/12/2026 — Δικαιώματα ιδιοκτήτη σε χειριστές · Ομάδες 5 και 6/6 (εργαλεία, πληρωμές) · ASSIGNED `claude/owner-actions-settings-payments-20261222` · AWAITING CI
+
+Επτά δικαιώματα ανά κατάστημα: συνταγές, Price Checker, Barcode/Ράδιο, παραστατικό εξόδου, εικόνα επιχείρησης, αρχείο τράπεζας, έλεγχος καρτών. Ίδια πλακίδια πληρωμών με τον ιδιοκτήτη. [Checkpoint](CHANGES/2026-12-22-owner-actions-delegation-tools-payments.md)
+
 ## 22/12/2026 — Δικαιώματα ιδιοκτήτη σε χειριστές · Ομάδα 4/6 (προσφορές, χονδρική) · ASSIGNED `claude/owner-actions-promotions-wholesale-20261222` · AWAITING CI
 
 Έξι πλήρεις οθόνες ιδιοκτήτη με ξεχωριστή εταιρική επιλογή (προσφορές, κατάλογος/τιμές, πελάτες, τιμοκατάλογοι, παραγγελίες και site χονδρικής) και τιμή χονδρικής ανά πελάτη. [Checkpoint](CHANGES/2026-12-22-owner-actions-delegation-promotions-wholesale.md)

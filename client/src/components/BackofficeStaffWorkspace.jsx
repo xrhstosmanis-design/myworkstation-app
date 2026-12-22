@@ -56,11 +56,14 @@ const InventoryV2Center=React.lazy(()=>import('./inventory/InventoryV2Center.jsx
 const CashPosPaperReport=React.lazy(()=>import('./cloud/CashPosPaperReport.jsx'));
 const CashControlPanel=React.lazy(()=>import('./cloud/CashControlPanel.jsx'));
 const StoreFinancialReports=React.lazy(()=>import('./cloud/StoreFinancialReports.jsx'));
+const PriceCheckerDevices=React.lazy(()=>import('./cloud/PriceCheckerDevices.jsx'));
+const BarcodeRadioManagement=React.lazy(()=>import('./cloud/BarcodeRadioManagement.jsx'));
 const StoreCloudPage=React.lazy(()=>import('./cloud/StoreCloudPage.jsx'));
 const InventoryArchivePanel=React.lazy(()=>import('./commerce/InventoryArchivePanel.jsx'));
 const InventoryNewProductCard=React.lazy(()=>import('./commerce/InventoryNewProductCard.jsx'));
 import {greeceDateInput} from '../../../shared/greece-time.mjs';
 import {targetStocktakeForSavedProduct,shouldRefreshStocktakeAfterAttach} from '../../../shared/inventory-stocktake-product-origin.mjs';
+import {ownerToolApi} from './backoffice/owner-tool-api.js';
 import BackofficeStores from './backoffice/BackofficeStores.jsx';
 import BackofficeShell from './backoffice/BackofficeShell.jsx';
 import {StoreFrontTitlebar,StoreFrontHero,StoreFrontPrimaryNav} from './backoffice/StoreFront.jsx';
@@ -253,6 +256,10 @@ export default function BackofficeStaffWorkspace({api,user,onLogout}){
           onClick={()=>setView(view==='supplier-comparison'?'':'supplier-comparison')}>Σύγκριση προμηθευτών</button>}
         {selected.profile==='MANAGER'&&capabilities.includes('cash.read')&&<button type="button" className="cloud-refresh" aria-expanded={view==='cash-photos'}
           onClick={()=>setView(view==='cash-photos'?'':'cash-photos')}>Φωτογραφίες χειρογράφων</button>}
+        {capabilities.includes('price-checker.manage')&&<button type="button" className="cloud-refresh" aria-expanded={view==='price-checker'} disabled={locked}
+          onClick={()=>setView(view==='price-checker'?'':'price-checker')}>Price Checker</button>}
+        {capabilities.includes('barcode-radio.manage')&&<button type="button" className="cloud-refresh" aria-expanded={view==='barcode-radio'} disabled={locked}
+          onClick={()=>setView(view==='barcode-radio'?'':'barcode-radio')}>Barcode & Online Ράδιο</button>}
         <ScreenRecorderWindowLauncher/>
       </StoreFrontTitlebar>}
       {selected&&<StoreFrontHero name={selected.name}/>}
@@ -334,6 +341,8 @@ export default function BackofficeStaffWorkspace({api,user,onLogout}){
       {view==='order-suggestions'&&selected&&capabilities.includes('order-suggestions.read')&&<React.Suspense fallback={<p role="status">Φόρτωση προτάσεων παραγγελίας…</p>}><OrderSuggestionsPanel key={storeId} api={scoped} storeId={storeId}/></React.Suspense>}
       {view==='low-value-products'&&selected&&capabilities.includes('low-value-products.read')&&<React.Suspense fallback={<p role="status">Φόρτωση προϊόντων χαμηλής απόδοσης…</p>}><LowValueProductsPanel key={storeId} api={scoped} storeId={storeId}/></React.Suspense>}
       {view==='supplier-comparison'&&canOpenSupplierComparison&&<React.Suspense fallback={<p role="status">Φόρτωση σύγκρισης προμηθευτών…</p>}><SupplierPriceComparisonPanel key={storeId} api={scoped} storeId={storeId}/></React.Suspense>}
+      {view==='price-checker'&&selected&&capabilities.includes('price-checker.manage')&&<React.Suspense fallback={<p role="status">Φόρτωση Price Checker…</p>}><PriceCheckerDevices key={storeId} api={ownerToolApi(scoped,'price-checker.manage')} store={selected} onClose={()=>setView('')}/></React.Suspense>}
+      {view==='barcode-radio'&&selected&&capabilities.includes('barcode-radio.manage')&&<React.Suspense fallback={<p role="status">Φόρτωση…</p>}><BarcodeRadioManagement key={storeId} api={ownerToolApi(scoped,'barcode-radio.manage')} store={selected}/></React.Suspense>}
       {view==='invoices'&&selected&&capabilities.includes('invoices.read')&&<React.Suspense fallback={<p role="status">Φόρτωση τιμολογίων…</p>}><div className="staff-actions"><button type="button" disabled={productBusy} onClick={()=>setInvoicePage('archive')}>Θυρίδα και πρωτότυπα</button><button type="button" disabled={productBusy} onClick={()=>setInvoicePage('purchases')}>Αγορές και πρόχειρα τιμολογίων</button></div>{invoicePage==='archive'?<InvoiceInboxPanel key={storeId} api={scoped} stores={[selected]} readOnly canUploadOriginal={capabilities.includes('invoices.upload-original')} canFetchOriginal={capabilities.includes('invoices.fetch-original')} canSyncMyData={capabilities.includes('invoices.sync-mydata')} canDeletePhoto={capabilities.includes('invoices.delete-draft')}/>:<StaffInvoicePurchases key={storeId} api={scoped} store={selected} capabilities={capabilities} companyCapabilities={companyCapabilities}/>}</React.Suspense>}
       {view==='delegated-reads'&&selected&&capabilities.includes('staff-grants.manage-reads')&&
         <React.Suspense fallback={<p role="status">Φόρτωση παραχωρήσεων…</p>}>
