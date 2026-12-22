@@ -146,6 +146,20 @@ export async function createStoredMyDataReviewDraft(db,{companyId,storeId,inboxI
 // issued from 01/12/2026, never a historic mass ingestion. No stock, fiscal or
 // approval write. A row needing human review is marked once so it cannot
 // starve later rows.
+// 22/12/2026: whether a document without an original will still be retried by
+// «Λήψη από myDATA». Below 3 attempts always; at exactly 3 only the bounded
+// attempt-4 rechecks of the sync (Megasoft, Epsilon /fd/ transport/other,
+// Impact/SoftOne transport/other/http/content_type). Everything else is final.
+export function myDataOriginalRetryPending({host,attempts,failureStage,xml}={}){
+  const n=Number(attempts)||0;
+  if(n<3)return true;
+  if(n!==3)return false;
+  const h=String(host||""),stage=String(failureStage||"");
+  if(h==="invoicelink.megasoft.gr")return true;
+  if(h.endsWith(".epsilonnet.gr")&&["transport","other"].includes(stage)&&/<(?:\w+:)?downloadingInvoiceUrl[^>]*>\s*https:\/\/[a-z0-9-]+\.epsilonnet\.gr\/fd\//i.test(String(xml||"")))return true;
+  if(["einvoice.impact.gr","einvoice.s1ecos.gr"].includes(h)&&["transport","other","http","content_type"].includes(stage))return true;
+  return false;
+}
 const fallbackDraftFromDate="2026-12-01";
 export async function createViewerOnlyXmlDrafts(db,{companyId,storeId,source,actorId,limit=10,create=createStoredMyDataReviewDraft}){
   if(source!=="AADE_MYDATA_PRODUCTION")return {created:0,failed:0};

@@ -17,7 +17,7 @@ import {invoiceNodes,invoiceRecipientBranch,invoiceSummary,myDataError,nextPage,
 import {myDataHttpError} from "../mydata-http-error.js";
 import {archiveQuery,archiveExportRows,archiveReportHtml} from "../invoice-archive.js";
 import {linkStoredPosInvoicePhotos} from "../lib/pos-unlinked-mydata.js";
-import {prefillMyDataDraftFromProviderViewer,prefillMyDataDraftFromXml,myDataXmlHasItemLines,acquireOriginal,createStoredMyDataReviewDraft,createViewerOnlyXmlDrafts,myDataViewerOnlyMessage,myDataXmlDraftProvider,prepareMyDataXmlReviewDraft,replayPanormouNovemberXmlDrafts,fetchStaffMyDataInboxOriginal,prefillStoredMyDataDraft,providerOriginalRecoveryLinkPattern} from "../mydata-original.js";
+import {prefillMyDataDraftFromProviderViewer,prefillMyDataDraftFromXml,myDataXmlHasItemLines,myDataOriginalRetryPending,acquireOriginal,createStoredMyDataReviewDraft,createViewerOnlyXmlDrafts,myDataViewerOnlyMessage,myDataXmlDraftProvider,prepareMyDataXmlReviewDraft,replayPanormouNovemberXmlDrafts,fetchStaffMyDataInboxOriginal,prefillStoredMyDataDraft,providerOriginalRecoveryLinkPattern} from "../mydata-original.js";
 import {lifecycleContext,withLifecycleContext} from '../services/store-lifecycle-context.js';
 import {assertLifecycleMutation,readLifecycleGeneration,lifecycleMyDataLockKey} from '../services/store-lifecycle-generation.js';
 
@@ -587,7 +587,7 @@ router.get("/documents/mydata/coverage",requireCompanyModule("DOCUMENTS"),async(
     else if(r.orderStatus!=="NEW"){reason=`Το πρόχειρο είναι ${r.orderStatus} χωρίς γραμμές.`}
     else if(r.hasPdf){reason="Υπάρχει πρωτότυπο PDF αλλά οι γραμμές δεν συμπληρώθηκαν (μορφή που δεν διαβάζεται τοπικά ή σύνολα που δεν συμφωνούν).";action="Συμπλήρωση γραμμών (mws_prepare_mydata_prefill)· αν αποτύχει, βοηθός τιμολογίων."}
     else if(xmlItems){reason="Δεν υπάρχει PDF, αλλά το XML έχει πλήρεις γραμμές.";action="Συμπλήρωση από το XML (mws_prepare_mydata_prefill)."}
-    else if(link&&r.attempts<4){reason=`Το πρωτότυπο δεν έχει κατέβει ακόμα (προσπάθειες ${r.attempts}${r.failureStage?`, στάδιο ${r.failureStage}`:""}).`;action="Λήψη πρωτοτύπων (mws_prepare_mydata_sync)."}
+    else if(link&&myDataOriginalRetryPending({host,attempts:r.attempts,failureStage:r.failureStage,xml:r.xml})){reason=`Το πρωτότυπο δεν έχει κατέβει ακόμα (προσπάθειες ${r.attempts}${r.failureStage?`, στάδιο ${r.failureStage}`:""}).`;action="Λήψη πρωτοτύπων (mws_prepare_mydata_sync)."}
     else if(link){reason=`Ο πάροχος δεν δίνει πρωτότυπο (προσπάθειες ${r.attempts}${r.failureStage?`, στάδιο ${r.failureStage}`:""}).`;action=/einvoice\.(impact|s1ecos)\.gr/.test(host)?"Γραμμές από τη σελίδα του παρόχου (mws_prepare_mydata_prefill).":"Φωτογραφία/PDF του τιμολογίου από το κατάστημα."}
     else{reason="Χωρίς σύνδεσμο πρωτοτύπου και χωρίς είδη στο XML.";action="Φωτογραφία/PDF του τιμολογίου από το κατάστημα."}
     missing.push({orderId:r.orderId||null,inboxId:r.inboxId,number:[r.series,r.documentNumber].filter(Boolean).join(" ")||null,mark:r.mark,
