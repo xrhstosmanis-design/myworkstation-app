@@ -13,6 +13,10 @@
 
 
 
+## 2026-12-22 — Κάλυψη myDATA: επόμενη ενέργεια μετά την 3η προσπάθεια
+- Κατάσταση: PR ανοιχτό. Η κάλυψη πρότεινε λήψη για πρωτότυπα που η λήψη δεν ξαναδοκιμάζει.
+- Αρχείο: CHECKPOINTS/CHANGES/2026-12-22-mydata-coverage-final-attempts.md
+
 ## 22/12/2026 — jszip στα dependencies του server · AWAITING CI
 
 Το deploy μετά το #4901 σταματά στο ERR_MODULE_NOT_FOUND jszip, γιατί ήταν devDependency και με NODE_ENV=production δεν εγκαθίσταται. [Checkpoint](CHANGES/2026-12-22-jszip-runtime-dependency.md)
