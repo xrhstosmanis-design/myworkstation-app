@@ -18,3 +18,5 @@
 Έλεγχοι: τοπικά tests PASS (`staff-invoice-create`, `pos-purchase-order-access`). LIVE: NOT TESTED.
 Αποδοχή: ο ίδιος χρήστης δημιουργεί ένα πρόχειρο από φωτογραφία και ανοίγει ο Βοηθός στο ίδιο πρόχειρο.
 Χρήστης χωρίς δικαίωμα δεν βλέπει το κουμπί και παίρνει 403.
+
+Ενημερώθηκε μόνο το source hash του `purchase-orders.js` στο `ops/backup/lifecycle/backoffice-company-compatibility.proposed.json`, όπως σε κάθε ελεγμένη αλλαγή του αρχείου.
