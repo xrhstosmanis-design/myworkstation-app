@@ -1,4 +1,4 @@
-import {requireStaffGrant,staffError} from '../services/backoffice-staff-access.js';
+import {requireStaffAction,requireStaffGrant,staffError} from '../services/backoffice-staff-access.js';
 import crypto from "crypto";
 import {Router} from "express";
 import {prisma} from "../prisma.js";
@@ -8,12 +8,14 @@ import {audit,contextFor} from "./workforce-v2-access.js";
 import {assertNoPendingRemuneration} from "../workforce-pending-pay.js";
 import {posShiftEndTimes} from "../services/workforce-shift-end.js";
 
+const PAYROLL_CAPABILITIES=new Set(['payroll.read','payroll.manage','payroll.rates','payroll.pay','payroll.close']);
 const router=Router({mergeParams:true});
 const dateValue=value=>{const date=new Date(value);return Number.isNaN(date.getTime())?null:date;};
 router.use(async(req,res,next)=>{try{
   if(req.user?.staffAccess===true){
-    if(req.staffGrant?.capability!=='payroll.read'||req.user.storeId!==req.params.storeId||req.user.companyId!==req.params.companyId)throw staffError();
-    await requireStaffGrant(prisma,req.user,req.params.storeId,'payroll.read');
+    const capability=req.staffGrant?.capability;
+    if(!PAYROLL_CAPABILITIES.has(capability)||req.user.storeId!==req.params.storeId||req.user.companyId!==req.params.companyId)throw staffError();
+    await requireStaffGrant(prisma,req.user,req.params.storeId,capability);
   }else await requirePersonnelPackage(req,String(req.params.storeId||""),PERSONNEL_PAYROLL);
   next();
 }catch(error){next(error)}});
@@ -131,6 +133,7 @@ router.post("/periods",async(req,res,next)=>{
     if(existing)return res.status(409).json({error:"Υπάρχει ήδη περίοδος για το ίδιο διάστημα."});
     const lines=await calculatedLines(context,from,to);
     const period=await prisma.$transaction(async tx=>{
+      await requireStaffAction(tx,req,context.store.id,'payroll.manage');
       const created=await tx.workforcePayrollPeriod.create({data:{companyId:context.company.id,storeId:context.store.id,name,periodStart:from,periodEnd:to,createdByUserId:req.user?.id||null,lines:{create:lines.map(row=>({...row,balanceAmount:row.grossAmount}))}}});
       await syncPeriodPayments(tx,context,created);
       return created;
@@ -168,6 +171,7 @@ router.post("/periods/:id/recalculate",async(req,res,next)=>{try{
   const context=await contextFor(req),reason=String(req.body?.reason||"").trim();
   if(req.body?.confirmed!==true||reason.length<3)return res.status(400).json({error:"Ο επανυπολογισμός απαιτεί επιβεβαίωση και αιτιολογία."});
   const result=await prisma.$transaction(async tx=>{
+    await requireStaffAction(tx,req,context.store.id,'payroll.manage');
     await tx.$queryRaw`SELECT "id" FROM "WorkforcePayrollPeriod" WHERE "id"=${req.params.id} AND "companyId"=${context.company.id} AND "storeId"=${context.store.id} FOR UPDATE`;
     const period=await tx.workforcePayrollPeriod.findFirst({where:{id:req.params.id,companyId:context.company.id,storeId:context.store.id},include:{lines:true,payments:true}});
     if(!period)throw Object.assign(new Error("Δεν βρέθηκε η περίοδος."),{status:404});
@@ -195,6 +199,8 @@ router.post("/periods/:id/payments",async(req,res,next)=>{try{
   if(requestKey.length<8||requestKey.length>160)return res.status(400).json({error:"Η πληρωμή χρειάζεται έγκυρο μοναδικό αναγνωριστικό υποβολής."});
   if(!["CASH_SHIFT","BANK_TRANSFER","CORPORATE_CARD"].includes(paymentMethod))return res.status(400).json({error:"Επίλεξε μετρητά από ενεργή βάρδια, τραπεζική μεταφορά ή εταιρική κάρτα."});
   const result=await prisma.$transaction(async tx=>{
+    await requireStaffAction(tx,req,context.store.id,'payroll.pay');
+    if(req.user?.staffAccess===true&&paymentMethod==="CASH_SHIFT")await requireStaffGrant(tx,req.user,context.store.id,'payments.cash');
     await tx.$queryRaw`SELECT "id" FROM "WorkforcePayrollPeriod" WHERE "id"=${req.params.id} AND "companyId"=${context.company.id} AND "storeId"=${context.store.id} FOR UPDATE`;
     const replay=await tx.workforceEmployeePayment.findUnique({where:{requestKey}});
     if(replay){if(replay.companyId!==context.company.id||replay.storeId!==context.store.id||replay.payrollPeriodId!==req.params.id)throw Object.assign(new Error("Το αναγνωριστικό υποβολής χρησιμοποιείται ήδη σε άλλη πληρωμή."),{status:409});const replayLine=await tx.workforcePayrollLine.findUnique({where:{payrollPeriodId_employeeId:{payrollPeriodId:req.params.id,employeeId:replay.employeeId}}});return {payment:replay,balanceAfter:Number(replayLine?.balanceAmount||0),duplicate:true}}
@@ -238,6 +244,7 @@ router.post("/periods/:id/close",async(req,res,next)=>{try{
   const context=await contextFor(req),reason=String(req.body?.reason||"").trim();
   if(req.body?.confirmed!==true||reason.length<3)return res.status(400).json({error:"Η οριστικοποίηση απαιτεί επιβεβαίωση και αιτιολογία."});
   const result=await prisma.$transaction(async tx=>{
+    await requireStaffAction(tx,req,context.store.id,'payroll.close');
     await tx.$queryRaw`SELECT "id" FROM "WorkforcePayrollPeriod" WHERE "id"=${req.params.id} AND "companyId"=${context.company.id} AND "storeId"=${context.store.id} FOR UPDATE`;
     const period=await tx.workforcePayrollPeriod.findFirst({where:{id:req.params.id,companyId:context.company.id,storeId:context.store.id},include:{lines:true,payments:true,closing:true}});
     if(!period)throw Object.assign(new Error("Δεν βρέθηκε η περίοδος."),{status:404});
@@ -260,5 +267,29 @@ router.post("/periods/:id/close",async(req,res,next)=>{try{
     return {closingId:closing.id,closedAt:closing.closedAt,totals:{...totals,rows:undefined}};
   });
   res.json({...result,status:"CLOSED",message:"Η περίοδος μισθοδοσίας οριστικοποιήθηκε και κλειδώθηκε."});
+}catch(error){next(error)}});
+const PAY_TYPES={HOURLY:10000,DAILY:100000,FIXED_MONTHLY:1000000};
+// Pay only: the rest of the employee card keeps its own path and permissions.
+router.patch("/employees/:employeeId/rate",async(req,res,next)=>{try{
+  const context=await contextFor(req),employeeId=String(req.params.employeeId),paymentType=String(req.body?.paymentType||""),amount=Number(req.body?.amount),reason=String(req.body?.reason||"").trim();
+  const effectiveFrom=/^\d{4}-\d{2}-\d{2}$/.test(String(req.body?.effectiveFrom||""))?dateValue(`${req.body.effectiveFrom}T00:00:00.000Z`):null;
+  if(!Object.hasOwn(PAY_TYPES,paymentType)||!(amount>0)||amount>PAY_TYPES[paymentType]||!effectiveFrom)return res.status(400).json({error:"Συμπλήρωσε τύπο, ποσό και ημερομηνία ισχύος."});
+  if(req.body?.confirmed!==true||reason.length<3)return res.status(400).json({error:"Η αλλαγή αμοιβής απαιτεί επιβεβαίωση και αιτιολογία."});
+  const item=await prisma.$transaction(async tx=>{
+    await requireStaffAction(tx,req,context.store.id,'payroll.rates');
+    await tx.$queryRaw`SELECT "id" FROM "WorkforceEmployee" WHERE "id"=${employeeId} AND "companyId"=${context.company.id} FOR UPDATE`;
+    const employee=await tx.workforceEmployee.findFirst({where:{id:employeeId,companyId:context.company.id,baseStoreId:context.store.id},select:{id:true,fullName:true,paymentType:true,dailyRate:true,fixedMonthlyAmount:true}});
+    if(!employee)throw Object.assign(new Error("Ο εργαζόμενος δεν ανήκει στο επιλεγμένο κατάστημα βάσης."),{status:404});
+    const current=await tx.workforceHourlyRate.findFirst({where:{employeeId,validTo:null},orderBy:{validFrom:"desc"}}),sameHourly=paymentType==="HOURLY"&&current&&Number(current.hourlyRate)===amount;
+    if(current&&!sameHourly){
+      if(effectiveFrom<=current.validFrom)throw Object.assign(new Error("Η νέα ημερομηνία ισχύος πρέπει να είναι μετά από το ενεργό ωρομίσθιο."),{status:400});
+      await tx.workforceHourlyRate.update({where:{id:current.id},data:{validTo:new Date(effectiveFrom.getTime()-1)}});
+    }
+    if(paymentType==="HOURLY"&&!sameHourly)await tx.workforceHourlyRate.create({data:{id:crypto.randomUUID(),employeeId,hourlyRate:amount,validFrom:effectiveFrom,createdByUserId:req.user?.id||null,note:"Αλλαγή αμοιβής από τη Μισθοδοσία"}});
+    await tx.workforceEmployee.update({where:{id:employeeId},data:{paymentType,dailyRate:paymentType==="DAILY"?amount:null,fixedMonthlyAmount:paymentType==="FIXED_MONTHLY"?amount:null}});
+    await audit(tx,req,{companyId:context.company.id,storeId:context.store.id,action:"WORKFORCE_EMPLOYEE_PAY_UPDATED",entityType:"WORKFORCE_EMPLOYEE",entityId:employeeId,before:{paymentType:employee.paymentType,hourlyRate:current?Number(current.hourlyRate):null,dailyRate:employee.dailyRate===null?null:Number(employee.dailyRate),fixedMonthlyAmount:employee.fixedMonthlyAmount===null?null:Number(employee.fixedMonthlyAmount)},after:{paymentType,amount,effectiveFrom},reason});
+    return {employeeId,paymentType,amount};
+  });
+  res.json({...item,message:"Η αμοιβή αποθηκεύτηκε. Πάτησε «Υπολογισμός» για τα νέα ποσά."});
 }catch(error){next(error)}});
 export default router;
