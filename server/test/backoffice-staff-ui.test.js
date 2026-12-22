@@ -18,7 +18,7 @@ async function mount(Component,props){
 }
 const identity={userId:'staff',companyId:'a',fullName:'Fixture',username:'fixture',stores:[{id:'a1',name:'A1',profile:'STOCKTAKER',capabilities:['inventory.read','inventory.count']},{id:'a2',name:'A2',profile:'AUDITOR',capabilities:['cash.read']}]};
 const button=text=>{
-  const buttons=[...document.querySelectorAll('button')].filter(b=>!b.closest('.staff-menu-groups'));
+  const buttons=[...document.querySelectorAll('button')].filter(b=>!b.closest('.staff-menu-groups')&&!['Προσωπικό & Πρόγραμμα','Chat'].includes(b.textContent.trim()));
   return buttons.find(b=>b.textContent.trim()===text) || buttons.find(b=>b.textContent.includes(text));
 };
 test('personal inventory page navigation clears old detail, uses scoped cursors and refresh resets to page one',async()=>{
@@ -1036,7 +1036,7 @@ test('supplier comparison uses its independent store right, drops late results a
     select.value=id;
     select.dispatchEvent(new Event('change',{bubbles:true}));
   });
-  const shortcut=()=>[...document.querySelectorAll('.staff-store-heading button')]
+  const shortcut=()=>[...document.querySelectorAll('.cloud-titlebar button')]
     .find(node=>node.textContent.trim()==='Σύγκριση προμηθευτών');
   try{
     assert.equal(shortcut(),undefined);
@@ -1569,6 +1569,42 @@ test('delegated payroll reads native periods, detail and preview while hiding wr
   }finally{await m.close()}
 });
 
+test('payroll screen shows a manager only the granted actions and saves a pay rate',async()=>{
+  const Panel=await component('platform/WorkforceV2PayrollTab'),calls=[];
+  const period={id:'period',name:'Scoped period',status:'DRAFT',periodStart:'2026-12-01T00:00:00Z',periodEnd:'2027-01-01T00:00:00Z'};
+  const deductions={advances:100,restDays:120,overtime:50,other:0,total:270};
+  const request=async(path,options={})=>{
+    calls.push({path,options});const url=new URL(path,'https://isolated.invalid');
+    if(url.pathname.endsWith('/open-cash-sessions'))return {openSessions:[]};
+    if(url.pathname.endsWith('/rate'))return {message:'Η αμοιβή αποθηκεύτηκε.'};
+    if(url.pathname.endsWith('/periods'))return {companyId:'a',storeId:'a1',items:[period]};
+    if(url.pathname.endsWith('/periods/period'))return {...period,companyId:'a',storeId:'a1',lines:[{id:'line',employeeId:'e1',employeeName:'Synthetic worker',grossAmount:100,paidAmount:0,balanceAmount:100}],payments:[]};
+    return {companyId:'a',storeId:'a1',from:url.searchParams.get('from'),to:url.searchParams.get('to'),totalAmount:740.36,pendingApprovalCount:2,entries:[{employeeId:'e1',employeeName:'Synthetic worker',paymentType:'DAILY',dailyRate:50,actualSeconds:426446,grossAmount:740.36,deductions,balanceAmount:470.36}]};
+  };
+  const props={company:{id:'a'},store:{id:'a1'},request,readOnly:true};
+  const m=await mount(Panel,{...props,canManage:true,canSetRates:true});
+  const type=(input,value)=>{Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype,'value').set.call(input,value);input.dispatchEvent(new Event('input',{bubbles:true}))};
+  try{
+    assert.ok(button('Δημιουργία περιόδου'));assert.ok(button('Επανυπολογισμός περιόδου'));
+    for(const label of ['Καταχώριση πληρωμής','Οριστικό κλείδωμα'])assert.equal(button(label),undefined);
+    assert.equal(calls.some(call=>call.path.endsWith('/open-cash-sessions')),false);
+    await m.act(async()=>button('Υπολογισμός').click());
+    assert.match(document.querySelector('.workforce-payroll-preview-table').textContent,/118:27:26/);
+    await m.act(async()=>button('Αλλαγή').click());
+    const inputs=[...document.querySelectorAll('.workforce-payroll-rate input')];
+    await m.act(async()=>{type(inputs[0],'6.25');type(inputs[2],'Synthetic reason')});
+    await m.act(async()=>document.querySelector('.workforce-payroll-rate').dispatchEvent(new Event('submit',{bubbles:true,cancelable:true})));
+    const saved=calls.find(call=>call.path.endsWith('/employees/e1/rate'));
+    assert.equal(saved.options.method,'PATCH');assert.equal(JSON.parse(saved.options.body).amount,6.25);assert.equal(JSON.parse(saved.options.body).confirmed,true);
+    assert.equal(document.querySelector('.workforce-payroll-rate'),null);
+    await m.render({...props,canPay:true});
+    assert.ok(button('Καταχώριση πληρωμής'));assert.equal(button('Δημιουργία περιόδου'),undefined);assert.equal(button('Οριστικό κλείδωμα'),undefined);
+    assert.equal(document.querySelector('option[value="CASH_SHIFT"]'),null);
+    await m.render({...props,canPay:true,canPayCash:true,canClose:true});
+    assert.ok(document.querySelector('option[value="CASH_SHIFT"]'));assert.ok(document.querySelector('.workforce-close-payroll'));
+  }finally{await m.close()}
+});
+
 test('native payroll read-only rejects foreign periods, detail and preview envelopes',async()=>{
   const Panel=await component('platform/WorkforceV2PayrollTab');
   const period={id:'period',name:'Scoped period',status:'DRAFT',periodStart:'2026-11-01T00:00:00Z',periodEnd:'2026-12-01T00:00:00Z'};
@@ -1821,4 +1857,24 @@ test('delegated payroll requires an authorized roster employee and sends the str
   assert.ok(writes[0].idempotencyKey);
   await m.act(async()=>new Promise(resolve=>setTimeout(resolve,700)));
  }finally{await m.close()}
+});
+test('operators open a store on the owner front and see only what the owner granted',async()=>{
+  const Workspace=await component('BackofficeStaffWorkspace');
+  let capabilities=['payments.read','products.read','employees.read'];
+  const api=async path=>{
+    if(path.endsWith('/me'))return {...identity,stores:[{id:'a1',name:'A1',profile:'AUDITOR',capabilities}]};
+    return {store:{id:'a1',name:'A1'},storeId:'a1',terminals:[],recent:[],suppliers:[],purchaseDocuments:[],items:[]};
+  };
+  const labels=()=>[...document.querySelectorAll('button')].filter(b=>!b.closest('[hidden]')).map(b=>b.textContent.trim());
+  const open=async()=>{const m=await mount(Workspace,{api,user:{fullName:'Fixture'},onLogout:()=>{}});
+    await m.act(async()=>button('Άνοιγμα καταστήματος').click());await m.act(async()=>new Promise(resolve=>setTimeout(resolve,60)));return m};
+  let m=await open();
+  try{
+    assert.equal(document.querySelectorAll('.cloud-hero').length,1,'one store banner, shared with the owner page');
+    assert.equal(document.querySelector('.owner-primary-nav [aria-pressed="true"]').textContent,'Πληρωμές Ιδιοκτήτη / Διαχειριστή');
+    for(const label of ['Πίσω στα καταστήματα','Εμπορική λειτουργία','Λοιπές εμπορικές λειτουργίες','Προσωπικό & Πρόγραμμα'])assert.ok(labels().includes(label),label);
+    for(const label of ['Βάρδιες & ταμεία','Θυρίδα τιμολογίων καταστήματος','Οικονομικές αναφορές','Chat'])assert.equal(labels().includes(label),false,label);
+  }finally{await m.close()}
+  capabilities=['inventory.read'];m=await open();
+  try{assert.equal(document.querySelector('.owner-primary-nav'),null);assert.ok(labels().includes('Είδη, τιμές και αποθήκη'),'without shifts or payments the function list opens')}finally{await m.close()}
 });

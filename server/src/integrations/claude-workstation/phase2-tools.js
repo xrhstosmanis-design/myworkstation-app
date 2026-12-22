@@ -27,8 +27,12 @@ export function evaluateHealth({today, nowHour, todaySummary, todayHours, histor
   for (const t of terminals || []) {
     if (t.openSession && t.openSession.hoursOpen > HEALTH.openShiftHours)
       findings.push({rule: 'OPEN_SHIFT_LONG', severity: 'MEDIUM', terminalPos: t.terminalPos, operator: t.openSession.operator, hoursOpen: t.openSession.hoursOpen, message: 'Βάρδια ανοιχτή πάνω από 14 ώρες.'});
-    if (t.offlineSync?.failed > 0) findings.push({rule: 'OFFLINE_SYNC_FAILED', severity: 'HIGH', terminalPos: t.terminalPos, failed: t.offlineSync.failed, message: 'Πωλήσεις εκτός σύνδεσης που απέτυχαν να συγχρονιστούν.'});
-    else if (t.offlineSync?.pending > 0) findings.push({rule: 'OFFLINE_SYNC_PENDING', severity: 'MEDIUM', terminalPos: t.terminalPos, pending: t.offlineSync.pending, message: 'Πωλήσεις εκτός σύνδεσης σε αναμονή συγχρονισμού.'});
+    // Evidence not re-reported for 24h is no longer in a retrying queue: do not call it "waiting".
+    const o = t.offlineSync || {}, staleFailed = o.staleFailed || 0, stalePending = o.stalePending || 0, stale = staleFailed + stalePending;
+    const failed = (o.failed || 0) - staleFailed, pending = (o.pending || 0) - stalePending;
+    if (stale > 0) findings.push({rule: 'OFFLINE_SALE_POSSIBLY_LOST', severity: 'MEDIUM', terminalPos: t.terminalPos, count: stale, since: o.oldestStaleAt ?? null, message: 'Παλιές πωλήσεις εκτός σύνδεσης που δεν επιβεβαιώθηκαν ποτέ: πιθανώς χαμένες, χρειάζονται έλεγχο.'});
+    if (failed > 0) findings.push({rule: 'OFFLINE_SYNC_FAILED', severity: 'HIGH', terminalPos: t.terminalPos, failed, message: 'Πωλήσεις εκτός σύνδεσης που απέτυχαν να συγχρονιστούν.'});
+    else if (pending > 0) findings.push({rule: 'OFFLINE_SYNC_PENDING', severity: 'MEDIUM', terminalPos: t.terminalPos, pending, message: 'Πωλήσεις εκτός σύνδεσης σε αναμονή συγχρονισμού.'});
   }
   // Never-activated terminals are listed but not alerted; short gaps (<60') are normal reporting intervals.
   const salesRecently = lastHour >= 0 && nowHour - lastHour <= HEALTH.silentHours;
@@ -80,7 +84,7 @@ export const phase2Tools = [
             const open = o.data?.openSession, c = o.data?.offlineSync?.counts || {};
             terminals.push({terminalPos, available: true,
               openSession: open ? {operator: open.openedByName ?? null, openedAt: athensTime(open.openedAt), hoursOpen: n2((Date.now() - Date.parse(open.openedAt)) / 3_600_000)} : null,
-              offlineSync: {pending: Number(c.pending || 0), failed: Number(c.failed || 0)}});
+              offlineSync: {pending: Number(c.pending || 0), failed: Number(c.failed || 0), stalePending: Number(c.stalePending || 0), staleFailed: Number(c.staleFailed || 0), oldestStaleAt: c.oldestStaleAt ? athensDay(new Date(c.oldestStaleAt)) + ' ' + athensTime(c.oldestStaleAt).split(', ').at(-1) : null}});
           }
         }
         let devices = null;

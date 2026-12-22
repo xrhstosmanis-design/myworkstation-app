@@ -85,3 +85,31 @@ test('ordinary management and POS continue using the original store and supplier
   assert.equal((await f.run()).status,201);
   assert.deepEqual(f.calls,['owner-store','owner-supplier','transaction','insert','audit']);
 });
+
+const guardSource=source.slice(source.indexOf('function requireAccess('),source.indexOf('router.use(requireAccess);'));
+const requireAccess=new Function('roles',`${guardSource};return requireAccess;`)(new Set(['SUPER_ADMIN','OWNER','ADMIN','MANAGER']));
+function admission({capability,method='POST',path='/',user={role:'EMPLOYEE',staffAccess:true}}){
+  const result={status:null,admitted:false};
+  requireAccess({method,path,user,staffGrant:capability?{capability}:undefined},
+    {status(code){result.status=code;return this},json(){}},()=>{result.admitted=true});
+  return result;
+}
+
+test('the purchase router admits delegated invoices.create only for draft creation',()=>{
+  assert.equal(admission({capability:'invoices.create'}).admitted,true);
+  for(const denied of [
+    {capability:'invoices.create',method:'GET',path:'/report'},
+    {capability:'invoices.create',method:'PATCH',path:'/draft'},
+    {capability:'invoices.create',path:'/draft/lines'},
+    {capability:'invoices.upload-original'},
+    {},
+    {capability:'invoices.create',user:{role:'EMPLOYEE'}},
+    {capability:'invoices.create',user:{role:'OWNER',tokenType:'STORE_OPERATOR'}}
+  ])assert.deepEqual(admission(denied),{status:403,admitted:false});
+});
+
+test('existing management and delegated read/edit admission is unchanged',()=>{
+  for(const role of ['SUPER_ADMIN','OWNER','ADMIN','MANAGER'])assert.equal(admission({user:{role}}).admitted,true);
+  assert.equal(admission({capability:'invoices.read',method:'GET',path:'/report'}).admitted,true);
+  assert.equal(admission({capability:'invoices.edit',method:'PATCH',path:'/draft'}).admitted,true);
+});

@@ -89,8 +89,9 @@ export function createCashReconciliationRepository(db){
     const paper=await readStoredCashPaperEvidence(tx,scope,{...source,sessions},{checkChatSchema:true,window:paperWindow});
     return {report,head:chain.head,generation:scope.generation,dailyEvidence:projectDailyCashEvidence(paper,netlink,ids,sessions,exactCents,paper.prepaidRows?.length?await readPrepaidSaleLines(tx,scope,ids):new Map())};
   }
-  async function apply(scope,actor,request){
+  async function apply(scope,actor,request,authorizeWrite=null){
     return db.$transaction(async tx=>{
+      if(authorizeWrite)await authorizeWrite(tx);
       const stores=await tx.$queryRaw`SELECT s."id" FROM "Store" s JOIN "Company" c ON c."id"=s."companyId" WHERE s."id"=${scope.storeId} AND s."companyId"=${scope.companyId} AND s."active"=TRUE AND c."active"=TRUE FOR UPDATE OF s`;
       if(!stores.length)throw reconcileError('CASH_RECONCILIATION_NOT_FOUND',404);
       await assertLifecycleMutation(tx,scope,scope.generation);

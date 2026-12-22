@@ -57,7 +57,7 @@ export const backofficeFunctionCatalogue=Object.freeze([
   {key:"workforce-audit",label:"Ιστορικό προσωπικού καταστήματος",scope:"STORE",actions:["read"]},
   {key:"operator-profiles",label:"Δικαιώματα χειριστών POS",scope:"STORE",actions:["manage-permissions","manage-pos-access","create-employee","reset-pin","copy-permissions"]},
   {key:"staff-grants",label:"Ανάθεση πρόσβασης προβολής",scope:"STORE",actions:["manage-reads"]},
-  {key:"payroll",label:"Μισθοδοσία",scope:"STORE",actions:["read"]},
+  {key:"payroll",label:"Μισθοδοσία",scope:"STORE",actions:["read","manage","rates","pay","close"]},
   {
     "key": "low-value-products",
     "label": "Προϊόντα Χαμηλής Απόδοσης",
@@ -493,6 +493,9 @@ export const backofficeFunctionCatalogue=Object.freeze([
       "supplier",
       "expense",
       "cash",
+      "correct-method",
+      "correct-method-closed",
+      "cash-transfer",
       "owner-withdrawal",
       "correct",
       "cancel",

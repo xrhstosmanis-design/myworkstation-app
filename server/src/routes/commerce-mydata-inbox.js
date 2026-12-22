@@ -156,6 +156,39 @@ async function resolveMyDataRecipientBranch(db,companyId,storeId,delegated){
   if(stores.length===1&&stores[0].id===storeId)return null;
   throw missingMyDataBranch();
 }
+// 22/12/2026: βλ. syncMyDataStore — γραμμές από το XML για άδεια πρόχειρα χωρίς PDF (κεντρικά).
+export async function prefillEmptyDraftsFromXml(db,req,storeId,{limit=20,prefill=prefillMyDataDraftFromXml}={}){
+  const modules=req.license?.activeModules||[];
+  if(!(req.license?.superAdminBypass||modules.includes("INVENTORY")))return 0;
+  const companyId=req.user.companyId;
+  const rows=await db.$queryRaw`
+    SELECT m."inboxId",o."id" AS "orderId",m."rawPayload"->>'xml' AS "xml" FROM "MyDataInboundDocument" m
+    JOIN "DocumentInbox" i ON i."id"=m."inboxId" AND i."companyId"=m."companyId" AND i."storeId"=m."storeId"
+    JOIN "PurchaseOrder" o ON o."id"=m."rawPayload"->>'mydataDraftOrderId' AND o."companyId"=m."companyId" AND o."storeId"=m."storeId"
+    WHERE m."companyId"=${companyId} AND m."storeId"=${storeId}
+      AND i."attachmentId" IS NULL AND i."status"='IN_REVIEW' AND o."status"='NEW' AND o."sourceType"='POS_OCR_DRAFT'
+      AND m."invoiceType" ~ '^(1[.][1-6]|2[.][1-4]|5[.][12])$'
+      AND m."rawPayload"->>'xmlLinesPrefillChecked' IS NULL
+      AND m."rawPayload"->>'xml' ~* '<(?:[[:alnum:]_]+:)?invoiceDetails'
+      AND NOT EXISTS (SELECT 1 FROM "PurchaseOrderLine" l WHERE l."orderId"=o."id")
+    ORDER BY m."fetchedAt",m."id" LIMIT ${limit}`;
+  let filled=0;
+  for(const row of rows){
+    if(!myDataXmlHasItemLines(row.xml)){await markXmlLinesChecked(db,companyId,storeId,row.inboxId);continue}
+    let lineCount=0,transient=false;
+    try{lineCount=(await prefill(db,{companyId,storeId,orderId:row.orderId,actorId:req.user.id},async()=>{}))?.lineCount||0}
+    catch(cause){transient=!(Number(cause?.status)>=400&&Number(cause?.status)<500)}
+    if(lineCount>0)filled++;
+    // Ένα προσωρινό σφάλμα (βάση/κλείδωμα) αφήνει το πρόχειρο για την επόμενη λήψη.
+    if(!transient)await markXmlLinesChecked(db,companyId,storeId,row.inboxId);
+  }
+  return filled;
+}
+function markXmlLinesChecked(db,companyId,storeId,inboxId){
+  return db.$executeRaw`UPDATE "MyDataInboundDocument" SET "rawPayload"="rawPayload"||jsonb_build_object('xmlLinesPrefillChecked','true')
+    WHERE "companyId"=${companyId} AND "storeId"=${storeId} AND "inboxId"=${inboxId}`;
+}
+
 export function syncMyDataStore(req,{db=prisma}={}){
   assertCustomerDemoOutboundAllowed({companyId:req.user.companyId,storeId:req.body.storeId});
   const scope={companyId:req.user.companyId,storeId:req.body.storeId};
@@ -522,8 +555,13 @@ async function performSync(req,branch=null){
       }
     }
   }
+  // 22/12/2026 (κεντρικά, όλα τα καταστήματα, και στην αυτόματη λήψη ανά 15′): πρόχειρα myDATA χωρίς
+  // πρωτότυπο PDF και χωρίς γραμμές, που έχουν πλήρη είδη στο XML, παίρνουν γραμμές από το XML.
+  // Χωρίς AI/wallet, χωρίς απόθεμα· το πρόχειρο μένει NEW και τα σύνολα ελέγχονται όπως στο PDF.
+  // Κάθε πρόχειρο δοκιμάζεται μία φορά (xmlLinesPrefillChecked)· έως 20 ανά λήψη.
+  const xmlLinesPrefilled=await prefillEmptyDraftsFromXml(prisma,req,store.id).catch(()=>0);
   const message=created.length?`${created.length} νέα παραστατικά μπήκαν στα Πρόχειρα.`:fetched===0?"Η ΑΑΔΕ δεν επέστρεψε εισερχόμενα παραστατικά για αυτή τη σύνδεση και αυτό το διάστημα ΜΑΡΚ.":`Η ΑΑΔΕ επέστρεψε ${fetched} παραστατικά: ${duplicates} υπήρχαν ήδη, ${ignoredVat} δεν ταίριαξαν με το ΑΦΜ εταιρείας, ${missingMark} δεν είχαν ΜΑΡΚ. Δεν δημιουργήθηκε πρόχειρο.`;
-  return {ok:true,environment:integration.environment,fetched,created:created.length,duplicates,ignored,ignoredVat,ignoredBranch,missingMark,documents:created,originalsDownloaded,originalsFailed,...(noAiJobs?{originalResults}:{}),xmlDraftsReplayed,viewerXmlDrafts:viewerDrafts.created,existingPhotosLinked,stockUpdated:false,fiscalTransmission:false,message:message+` Πρωτότυπα PDF: ${originalsDownloaded} λήψεις, ${originalsFailed} σε αναμονή/έλεγχο.`};
+  return {ok:true,environment:integration.environment,fetched,created:created.length,duplicates,ignored,ignoredVat,ignoredBranch,missingMark,documents:created,originalsDownloaded,originalsFailed,...(noAiJobs?{originalResults}:{}),xmlDraftsReplayed,viewerXmlDrafts:viewerDrafts.created,xmlLinesPrefilled,existingPhotosLinked,stockUpdated:false,fiscalTransmission:false,message:message+` Πρωτότυπα PDF: ${originalsDownloaded} λήψεις, ${originalsFailed} σε αναμονή/έλεγχο.`};
 }
 
 // 21/12/2026: Claude connector (Ιδιοκτήτης/Super Admin) — myDATA χωρίς χρέωση βοηθού.

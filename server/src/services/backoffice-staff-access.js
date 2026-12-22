@@ -29,6 +29,9 @@ export async function liveStaff(db,user){
   if(!rows[0])throw staffError(401,'STAFF_SESSION_INVALID','Η προσωπική σύνδεση δεν είναι πλέον ενεργή.');
   return rows[0];
 }
+// New cash payments from the drawer also need payments.cash and a chosen till.
+// The method correction moves an existing payment and carries its own shift id.
+const isShiftCashPayment=capability=>capability.startsWith('payments.')&&capability!=='payments.correct-method';
 export async function requireStaffGrant(db,user,storeId,capability,{additionalModules=[],lifecycleGeneration}={}){
   const account=await liveStaff(db,user);
   if(account.mustChangePassword)throw staffError();
@@ -42,10 +45,10 @@ export async function requireStaffGrant(db,user,storeId,capability,{additionalMo
   if(storeReportCapabilities.includes(capability)&&!freeStoreReportCapabilities.includes(capability)&&!license.activeModules?.includes('INVENTORY'))throw staffError(403,'MODULE_DISABLED','Η εταιρική λειτουργία αναφορών αποθήκης δεν είναι ενεργή.');
   if(['workforce-evaluations.read','workforce-performance.read','schedule-validation.read'].includes(capability)){const paid=await db.$queryRaw`SELECT "companyId","storeId","moduleKey","active","startsAt","endsAt" FROM "StorePaidModule" WHERE "companyId"=${user.companyId} AND "storeId"=${storeId} LIMIT 257`;if(paid.length>256||paid.some(row=>row.companyId!==user.companyId||row.storeId!==storeId)||!resolvePersonnelPackageStates(paid).states[PERSONNEL_BASIC].effectiveActive)throw staffError(403,'MODULE_DISABLED')}
   if(capability==='pending-sources.read'&&!license.activeModules?.includes('PENDING_CENTER'))throw staffError(403,'MODULE_DISABLED');
-  if(['employees.read','employees.create','employees.cards.print','employees.edit','schedule.read','schedule.create','schedule.edit','schedule.preview','schedule.approve','schedule.publish','schedule.approve-exception','attendance.read','attendance.clock','attendance.correct','attendance.approve-review','attendance.approve-overtime','leaves.read','leaves.create','leaves.approve','leaves.reject','leaves.cancel','payroll.read','workforce-roles.read','workforce-rules.read','workforce-rules.manage','shift-templates.read','shift-templates.manage','workforce-audit.read'].includes(capability)){
+  if(['employees.read','employees.create','employees.cards.print','employees.edit','schedule.read','schedule.create','schedule.edit','schedule.preview','schedule.approve','schedule.publish','schedule.approve-exception','attendance.read','attendance.clock','attendance.correct','attendance.approve-review','attendance.approve-overtime','leaves.read','leaves.create','leaves.approve','leaves.reject','leaves.cancel','payroll.read','payroll.manage','payroll.rates','payroll.pay','payroll.close','workforce-roles.read','workforce-rules.read','workforce-rules.manage','shift-templates.read','shift-templates.manage','workforce-audit.read'].includes(capability)){
     const rows=await db.$queryRaw`SELECT "moduleKey","active","startsAt","endsAt" FROM "StorePaidModule" WHERE "storeId"=${storeId}`;
     const states=resolvePersonnelPackageStates(rows).states;
-    if(!states[['attendance.read','attendance.clock','attendance.correct','attendance.approve-review','attendance.approve-overtime','workforce-rules.read','workforce-rules.manage'].includes(capability)?PERSONNEL_PRO:PERSONNEL_BASIC].effectiveActive||(capability==='payroll.read'&&!states[PERSONNEL_PAYROLL].effectiveActive))throw staffError(403,'MODULE_DISABLED','Το πακέτο προσωπικού δεν είναι ενεργό στο κατάστημα.');
+    if(!states[['attendance.read','attendance.clock','attendance.correct','attendance.approve-review','attendance.approve-overtime','workforce-rules.read','workforce-rules.manage'].includes(capability)?PERSONNEL_PRO:PERSONNEL_BASIC].effectiveActive||(capability.startsWith('payroll.')&&!states[PERSONNEL_PAYROLL].effectiveActive))throw staffError(403,'MODULE_DISABLED','Το πακέτο προσωπικού δεν είναι ενεργό στο κατάστημα.');
   }
   if(capability==='store-reports-payroll-expenses.read'){
     const paid=await db.$queryRaw`SELECT "companyId","storeId","moduleKey","active","startsAt","endsAt" FROM "StorePaidModule" WHERE "storeId"=${storeId}`;
@@ -138,13 +141,13 @@ export async function enforceBackofficeStaff(db,req,res){
     if(body.status==='NEW'&&body.returnForCorrection===true)fields.push('returnForCorrection');
     if(Object.keys(body).some(key=>!fields.includes(key)))throw staffError();
   }
-  if(capability.startsWith('payments.')&&(req.body?.paymentSource==='CASH_SHIFT'||req.body?.paymentMethod==='CASH_SHIFT'||req.body?.subtractFromShift===true))await requireStaffGrant(db,user,storeId,'payments.cash');
+  if(isShiftCashPayment(capability)&&(req.body?.paymentSource==='CASH_SHIFT'||req.body?.paymentMethod==='CASH_SHIFT'||req.body?.subtractFromShift===true))await requireStaffGrant(db,user,storeId,'payments.cash');
   const invoice=path.match(/^\/api\/commerce\/documents\/inbox\/([^/]+)\/file$/);
   if(invoice){
     const rows=await db.$queryRaw`SELECT "id" FROM "DocumentInbox" WHERE "id"=${invoice[1]} AND "companyId"=${user.companyId} AND "storeId"=${storeId} LIMIT 1`;
     if(!rows[0])throw staffError(404,'STAFF_OBJECT_NOT_FOUND','Δεν βρέθηκε στο επιλεγμένο κατάστημα.');
   }
-  const cash=path.match(/^\/api\/backoffice-staff\/cash\/stores\/([^/]+)$/);
+  const cash=path.match(/^\/api\/(?:backoffice-staff\/cash|cash-reconciliation)\/stores\/([^/]+)(?:\/|$)/);
   if(cash&&cash[1]!==storeId)throw staffError();
   const inventory=path.match(/^\/api\/backoffice-staff\/inventory\/stores\/([^/]+)\/stocktakes(?:\/([^/]+))?$/);
   if(inventory&&inventory[1]!==storeId)throw staffError();
@@ -175,7 +178,7 @@ function modulesForCapability(capability){
  if(['invoices.upload-original','invoices.fetch-original','invoices.sync-mydata'].includes(capability))return ['DOCUMENTS'];
  if(['invoice-ai.photo-preview','invoices.mydata-prefill'].includes(capability))return ['AI_READER','DOCUMENTS','INVENTORY'];
  if(capability==='sales-journal.read')return ['STORE_MODE'];
-  return capability==='chat.read'?['STORE_CHAT']:capability==='radio.read'?['STORE_MODE','ONLINE_RADIO']:['approvals.read','approvals.expense-confirm','approvals.supplier-recovery'].includes(capability)?['STORE_MODE','CASH_CONTROL']:capability==='wholesale.read'?['WHOLESALE_B2B']:capability==='video.read'?['VIDEO_EVENTS']:capability==='printers.read'?['STORE_MODE']:capability==='stock-transfers.read'?['STORE_MODE']:capability==='invoice-ai.read'?['AI_READER']:capability==='online-orders.read'?['ONLINE_ORDERING']:capability==='table-service.read'?['STORE_MODE','TABLE_SERVICE']:capability==='baking.read'?['STORE_MODE']:capability==='pending.read'?['PENDING_CENTER']:['employees.read','employees.create','employees.cards.print','employees.edit','schedule.read','schedule.create','schedule.edit','schedule.preview','schedule.approve','schedule.publish','schedule.approve-exception','attendance.read','attendance.clock','attendance.correct','attendance.approve-review','attendance.approve-overtime','leaves.read','leaves.create','leaves.approve','leaves.reject','leaves.cancel','payroll.read','workforce-roles.read','workforce-rules.read','workforce-rules.manage','shift-templates.read','shift-templates.manage','workforce-audit.read'].includes(capability)?[]:capability==='handover.read'?['SHIFT_HANDOVER']:capability==='analytics.read'?['SALES_ANALYTICS','STORE_MODE','CASH_CONTROL']:capability==='order-suggestions.read'?['ORDER_SUGGESTIONS']:capability==='low-value-products.read'?['LOW_VALUE_PRODUCTS']:capability==='cash.read'?['CASH_CONTROL','STORE_CHAT','AI_READER']:capability.startsWith('sales.')||capability.startsWith('payments.')||capability.startsWith('shifts.')?['STORE_MODE','CASH_CONTROL']:capability==='invoices.read'?['DOCUMENTS']:capability.startsWith('invoices.')?['DOCUMENTS','INVENTORY']:['INVENTORY'];
+  return capability==='chat.read'?['STORE_CHAT']:capability==='radio.read'?['STORE_MODE','ONLINE_RADIO']:['approvals.read','approvals.expense-confirm','approvals.supplier-recovery'].includes(capability)?['STORE_MODE','CASH_CONTROL']:capability==='wholesale.read'?['WHOLESALE_B2B']:capability==='video.read'?['VIDEO_EVENTS']:capability==='printers.read'?['STORE_MODE']:capability==='stock-transfers.read'?['STORE_MODE']:capability==='invoice-ai.read'?['AI_READER']:capability==='online-orders.read'?['ONLINE_ORDERING']:capability==='table-service.read'?['STORE_MODE','TABLE_SERVICE']:capability==='baking.read'?['STORE_MODE']:capability==='pending.read'?['PENDING_CENTER']:['employees.read','employees.create','employees.cards.print','employees.edit','schedule.read','schedule.create','schedule.edit','schedule.preview','schedule.approve','schedule.publish','schedule.approve-exception','attendance.read','attendance.clock','attendance.correct','attendance.approve-review','attendance.approve-overtime','leaves.read','leaves.create','leaves.approve','leaves.reject','leaves.cancel','payroll.read','payroll.manage','payroll.rates','payroll.pay','payroll.close','workforce-roles.read','workforce-rules.read','workforce-rules.manage','shift-templates.read','shift-templates.manage','workforce-audit.read'].includes(capability)?[]:capability==='handover.read'?['SHIFT_HANDOVER']:capability==='analytics.read'?['SALES_ANALYTICS','STORE_MODE','CASH_CONTROL']:capability==='order-suggestions.read'?['ORDER_SUGGESTIONS']:capability==='low-value-products.read'?['LOW_VALUE_PRODUCTS']:['cash.read','cash.review'].includes(capability)?['CASH_CONTROL','STORE_CHAT','AI_READER']:capability.startsWith('sales.')||capability.startsWith('payments.')||capability.startsWith('shifts.')?['STORE_MODE','CASH_CONTROL']:capability==='invoices.read'?['DOCUMENTS']:capability.startsWith('invoices.')?['DOCUMENTS','INVENTORY']:['INVENTORY'];
 }
 
 // Must run inside each canonical writer transaction, before writes or replay.
@@ -183,7 +186,7 @@ function modulesForCapability(capability){
 export async function requireStaffAction(db,req,storeId,capability){
   if(req.user?.staffAccess!==true)return;
   if(req.user.storeId!==storeId||req.staffGrant?.capability!==capability)throw staffError();
-  if(['sales.cancel','shifts.close'].includes(capability)||capability.startsWith('payments.')&&(req.body?.paymentSource==='CASH_SHIFT'||req.body?.paymentMethod==='CASH_SHIFT')){
+  if(['sales.cancel','shifts.close'].includes(capability)||isShiftCashPayment(capability)&&(req.body?.paymentSource==='CASH_SHIFT'||req.body?.paymentMethod==='CASH_SHIFT')){
     if(!String(req.get('x-mws-terminal-pos')||'').trim())throw staffError(400,'STAFF_TERMINAL_REQUIRED','Επίλεξε ταμείο πριν συνεχίσεις.');
   }
   const {grant}=await requireStaffGrant(db,req.user,storeId,capability);
@@ -192,7 +195,7 @@ export async function requireStaffAction(db,req,storeId,capability){
     if(body.supplierId||body.supplierName||body.invoiceDocumentNumber||body.type!=='OTHER_EXPENSE'||Number(body.amount)<=0||body.deferredInvoice||!body.idempotencyKey||!['DOCUMENT','NO_DOCUMENT'].includes(body.evidenceMode)||!['CASH_SHIFT','EXTERNAL'].includes(body.paymentSource)||!['CASH_SHIFT','CORPORATE_CARD','BANK_TRANSFER','EMPLOYEE_REIMBURSEMENT'].includes(body.paymentMethod)||(body.paymentSource==='CASH_SHIFT')!==(body.paymentMethod==='CASH_SHIFT'))throw staffError(400,'STAFF_PAYMENT_INVALID','Έλεγξε το είδος και τον τρόπο πληρωμής.');
     if(body.evidenceMode==='NO_DOCUMENT'&&body.responsibilityAcknowledged!==true)throw staffError(400,'STAFF_PAYMENT_DECLARATION','Επιβεβαίωσε τη δήλωση χωρίς παραστατικό.');
   }
-  if(capability.startsWith('payments.')&&(req.body?.paymentSource==='CASH_SHIFT'||req.body?.paymentMethod==='CASH_SHIFT'||req.body?.subtractFromShift===true))await requireStaffGrant(db,req.user,storeId,'payments.cash');
+  if(isShiftCashPayment(capability)&&(req.body?.paymentSource==='CASH_SHIFT'||req.body?.paymentMethod==='CASH_SHIFT'||req.body?.subtractFromShift===true))await requireStaffGrant(db,req.user,storeId,'payments.cash');
   return grant;
 }
 export async function requireStaffOrderAction(db,req,orderId,capability){

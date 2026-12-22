@@ -344,8 +344,8 @@ router.get("/stores/:storeId/overview",route(async(req,res)=>{
     prisma.$queryRaw`SELECT * FROM "CashShiftSession" WHERE "storeId"=${store.id} AND "companyId"=${req.user.companyId} AND "terminalPos"=${terminalPos} AND "status"='OPEN' ORDER BY "openedAt" DESC LIMIT 1`,
     prisma.$queryRaw`SELECT * FROM "CashShiftSession" WHERE "storeId"=${store.id} AND "companyId"=${req.user.companyId} AND "terminalPos"=${terminalPos} ORDER BY "openedAt" DESC LIMIT 20`,
     prisma.$queryRaw`SELECT * FROM "CashShiftSession" WHERE "storeId"=${store.id} AND "companyId"=${req.user.companyId} AND "terminalPos"=${terminalPos} AND "status"='CLOSED' ORDER BY "closedAt" DESC LIMIT 1`,
-    prisma.$queryRaw`SELECT "clientTransactionId","status","saleId","attempts","lastErrorCode","idempotentReplay","firstReportedAt","lastReportedAt","syncedAt" FROM "OfflineSaleSyncEvidence" WHERE "companyId"=${req.user.companyId} AND "storeId"=${store.id} ORDER BY "lastReportedAt" DESC LIMIT 50`,
-    prisma.$queryRaw`SELECT COUNT(*) FILTER (WHERE "status"='PENDING')::int AS pending,COUNT(*) FILTER (WHERE "status"='FAILED')::int AS failed,COUNT(*) FILTER (WHERE "status"='SYNCED')::int AS synced,COUNT(*) FILTER (WHERE "idempotentReplay"=TRUE)::int AS replays FROM "OfflineSaleSyncEvidence" WHERE "companyId"=${req.user.companyId} AND "storeId"=${store.id}`
+    prisma.$queryRaw`SELECT "clientTransactionId","status","saleId","attempts","lastErrorCode","idempotentReplay","firstReportedAt","lastReportedAt","syncedAt" FROM "OfflineSaleSyncEvidence" WHERE "companyId"=${req.user.companyId} AND "storeId"=${store.id} ORDER BY ("status"='SYNCED'),"lastReportedAt" DESC LIMIT 50`,
+    prisma.$queryRaw`SELECT COUNT(*) FILTER (WHERE "status"='PENDING')::int AS pending,COUNT(*) FILTER (WHERE "status"='FAILED')::int AS failed,COUNT(*) FILTER (WHERE "status"='SYNCED')::int AS synced,COUNT(*) FILTER (WHERE "idempotentReplay"=TRUE)::int AS replays,COUNT(*) FILTER (WHERE "status"='PENDING' AND "lastReportedAt"<NOW()-INTERVAL '24 hours')::int AS "stalePending",COUNT(*) FILTER (WHERE "status"='FAILED' AND "lastReportedAt"<NOW()-INTERVAL '24 hours')::int AS "staleFailed",MIN("firstReportedAt") FILTER (WHERE "status"<>'SYNCED' AND "lastReportedAt"<NOW()-INTERVAL '24 hours') AS "oldestStaleAt" FROM "OfflineSaleSyncEvidence" WHERE "companyId"=${req.user.companyId} AND "storeId"=${store.id}`
   ]);
   const openSession=normalize(openRows[0]);
   if(req.user.staffAccess===true){
@@ -355,7 +355,7 @@ router.get("/stores/:storeId/overview",route(async(req,res)=>{
     return res.json({pendingInvoices,store:{id:store.id,name:store.name},openSession,recent:recentRows.map(normalize)});
   }
   const pendingInvoices=openSession&&(req.user.tokenType!=="STORE_OPERATOR"||openSession.openedBy===req.user.id)?await readPendingInvoices(prisma,{companyId:req.user.companyId,storeId:store.id,user:req.user,terminalPos,sessionId:openSession.id,sessionAll:true}):null;
-  const counts=offlineCounts[0]||{};res.json({pendingInvoices,store:{id:store.id,name:store.name},openSession:normalize(openRows[0]),recent:recentRows.map(normalize),offlineSync:{counts:{pending:Number(counts.pending||0),failed:Number(counts.failed||0),synced:Number(counts.synced||0),replays:Number(counts.replays||0)},rows:offlineRows},suggestedOpening:suggestedShiftOpening(lastClosedRows[0])});
+  const counts=offlineCounts[0]||{};res.json({pendingInvoices,store:{id:store.id,name:store.name},openSession:normalize(openRows[0]),recent:recentRows.map(normalize),offlineSync:{counts:{pending:Number(counts.pending||0),failed:Number(counts.failed||0),synced:Number(counts.synced||0),replays:Number(counts.replays||0),stalePending:Number(counts.stalePending||0),staleFailed:Number(counts.staleFailed||0),oldestStaleAt:counts.oldestStaleAt||null},rows:offlineRows},suggestedOpening:suggestedShiftOpening(lastClosedRows[0])});
 }));
 
 router.get("/stores/:storeId/close-context",route(async(req,res)=>{

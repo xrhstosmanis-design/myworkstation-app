@@ -44,8 +44,19 @@ export function deploymentDecision({revision,healthyRevision,latestRevision,git=
   if(!ancestor(revision,latestRevision))throw new Error('Requested revision is no longer on main');
   if(revision===healthyRevision||ancestor(revision,healthyRevision))return {deploy:false,reason:'Revision is already healthy or superseded'};
   if(!ancestor(healthyRevision,revision))throw new Error('Healthy revision is outside requested main history; inspect rollback state');
-  if(revision!==latestRevision&&git('diff','--name-only',revision,latestRevision).split('\n').filter(Boolean).some(productionPath))return {deploy:false,reason:'A newer production source revision is on main; await its full CI'};
+  if(revision!==latestRevision&&git('diff','--name-only',revision,latestRevision).split('\n').filter(Boolean).some(productionPath))return {deploy:false,newer:true,reason:'A newer production source revision is on main; await its full CI'};
   return {deploy:true,reason:'Exact successful main revision needs deployment'};
+}
+
+// 22/12/2026: συνεχή merges (νέα αλλαγή κάθε <25′, όσο κρατά το CI) άφηναν την παραγωγή χωρίς deploy
+// για ώρες, γιατί κάθε ελεγμένη έκδοση παρέλειπε το deploy περιμένοντας μια νεότερη που δεν είχε ακόμα CI.
+// Παραλείπουμε μόνο όταν η νεότερη έχει ΗΔΗ επιτυχές πλήρες CI (θα γίνει δικό της deploy). Αλλιώς ανεβαίνει η
+// ελεγμένη έκδοση, καρφωμένη (ref=sha). Τα deploys είναι σειριακά και το καθένα περιμένει την ακριβή έκδοση
+// να γίνει υγιής, οπότε μια παλαιότερη που φτάνει αργότερα παραλείπεται ως «superseded».
+export function settleNewerRevision(decision,latestHasSuccessfulCI){
+  if(!decision.newer)return decision;
+  return latestHasSuccessfulCI?{deploy:false,reason:'A newer production source revision already passed full CI; its own deployment covers this one'}
+    :{deploy:true,reason:'Newer main revision has no successful full CI yet; deploying this verified revision (pinned)'};
 }
 
 export async function triggerPinnedDeployment({hook,revision,fetchImpl=fetch}){
@@ -77,7 +88,14 @@ async function main(){
   if(!response.ok)throw new Error(`Pre-deploy health failed: HTTP ${response.status}`);
   const health=await response.json();
   if(health.ok!==true)throw new Error('Pre-deploy service is unhealthy');
-  const decision=deploymentDecision({revision,healthyRevision:health.revision,latestRevision:execFileSync('git',['rev-parse','origin/main'],{encoding:'utf8'}).trim()});
+  const latestRevision=execFileSync('git',['rev-parse','origin/main'],{encoding:'utf8'}).trim();
+  let decision=deploymentDecision({revision,healthyRevision:health.revision,latestRevision});
+  if(decision.newer){
+    let latestVerified=false;
+    try{await requireSuccessfulCI({repository:process.env.GITHUB_REPOSITORY,revision:latestRevision,token:process.env.GH_TOKEN});latestVerified=true;}
+    catch(error){if(!/no successful full CI/.test(error.message))throw error;}
+    decision=settleNewerRevision(decision,latestVerified);
+  }
   appendFileSync(process.env.GITHUB_OUTPUT,`deploy=${decision.deploy}\n`);
   console.log(decision.reason);
 }

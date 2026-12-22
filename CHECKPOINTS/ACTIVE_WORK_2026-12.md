@@ -12,6 +12,31 @@
 
 
 
+## 22/12/2026 — Ο έλεγχος deploy δεν «λιμοκτονεί» με συχνά merges · AWAITING CI
+
+Η παραγωγή έμεινε >1,5 ώρα στο #4908 γιατί κάθε ελεγμένη έκδοση περίμενε μια νεότερη χωρίς CI. Πλέον παραλείπεται μόνο αν η νεότερη έχει ήδη επιτυχές CI. [Checkpoint](CHANGES/2026-12-22-deploy-guard-starvation.md)
+
+## 22/12/2026 — Σήμα τερματικού POS και παλιές εκκρεμείς offline πωλήσεις · ASSIGNED `fix/terminal-heartbeat-offline-evidence-20261222` · AWAITING CI
+
+Το online/offline ενημερωνόταν μόνο στη σύνδεση χειριστή. Τώρα ενημερώνεται από τον υπάρχοντα έλεγχο δικαιωμάτων του POS (30″). Εκκρεμείς offline πωλήσεις χωρίς νέα αναφορά για 24 ώρες εμφανίζονται ως «πιθανώς χαμένη πώληση». [Checkpoint](CHANGES/2026-12-22-terminal-heartbeat-offline-evidence.md)
+
+## 21/12/2026 — ΚΑΠΝΟΠΟΛΙΣ χειρόγραφα ΤΔΑ-ΕΧ3 στον αναγνώστη Entersoft · AWAITING LAB
+
+Η σφραγίδα «ΧΕΙΡΟΓΡΑΦΟ» πριν από το τέλος των γραμμών μπλόκαρε 3 κενά πρόχειρα (Αχαρνών 1, ΠΑΝΟΡΜΟΥ 2). Τώρα γίνεται δεκτή μόνο η ακριβής σφραγίδα και μόνο στο τέλος. Checkpoint: [`CHANGES/2026-12-21-entersoft-handwritten-stamp.md`](CHANGES/2026-12-21-entersoft-handwritten-stamp.md).
+
+
+
+
+## 22/12/2026 — Ό,τι κάνει ο ιδιοκτήτης να δίνεται και σε χειριστή · ίδια οθόνη BackOffice · Ομάδα 1/6 (πληρωμές, ταμείο) · ASSIGNED `claude/owner-actions-delegation-20261222` · AWAITING CI
+
+CENTRAL-BACKOFFICE-ACCESS-01, ρητό αίτημα ιδιοκτήτη. Τέσσερα νέα δικαιώματα ανά κατάστημα και ο χειριστής ανοίγει το κατάστημα στο ίδιο πλαίσιο με τον ιδιοκτήτη. Επόμενες ομάδες: τιμολόγια, είδη/απόθεμα, πελάτες, προσφορές/χονδρική, ρυθμίσεις. Η μισθοδοσία μένει στο #4910. [Checkpoint](CHANGES/2026-12-22-owner-actions-delegation-payments.md)
+
+## 22/12/2026 — Προσφορές εταιρειών μέσω Claude · e2e wholesale-lab · μία συνεδρία ανά θέμα · AWAITING CI
+
+Εργαλεία `mws_promotions`/`mws_prepare_promotions` + native batch (όλα ή τίποτα). Το e2e περιμένει το Chromium πριν από το πρώτο tab. Νέος κανόνας στο AGENTS.md. Πραγματική χρήση: NOT TESTED. [Checkpoint](CHANGES/2026-12-22-claude-company-offers.md)
+## 2026-12-22 — Γραμμές myDATA από XML κεντρικά (όλα τα καταστήματα, αυτόματη λήψη 15′)
+- Κατάσταση: PR ανοιχτό.
+- Αρχείο: CHECKPOINTS/CHANGES/2026-12-22-mydata-xml-lines-central.md
 
 
 ## 22/12/2026 — Λήψη πρωτοτύπων invoiceportal / iview / rapidsign κεντρικά · AWAITING LAB
@@ -21,6 +46,10 @@
 ## 2026-12-22 — Κάλυψη myDATA: επόμενη ενέργεια μετά την 3η προσπάθεια
 - Κατάσταση: PR ανοιχτό. Η κάλυψη πρότεινε λήψη για πρωτότυπα που η λήψη δεν ξαναδοκιμάζει.
 - Αρχείο: CHECKPOINTS/CHANGES/2026-12-22-mydata-coverage-final-attempts.md
+## 22/12/2026 — Μισθοδοσία από υπευθύνους με ρητά δικαιώματα · ASSIGNED `feat/payroll-manager-permissions-20261222` · AWAITING CI
+
+Τέσσερα νέα δικαιώματα ανά κατάστημα: δημιουργία, ορισμός αμοιβής, πληρωμή, κλείδωμα. [Checkpoint](CHANGES/2026-12-22-payroll-manager-permissions.md)
+
 ## 22/12/2026 — Μισθοδοσία με ακριβή χρόνο βάρδιας και υπόλοιπο μετά από προκαταβολές/ρεπό · ASSIGNED `feat/payroll-exact-shift-time-20261222` · AWAITING CI
 
 Κεντρικά για όλα τα καταστήματα: δευτερόλεπτα × ποσό ώρας, μείον όσα έχει ήδη πάρει ο εργαζόμενος. [Checkpoint](CHANGES/2026-12-22-payroll-exact-shift-time.md)
@@ -28,6 +57,14 @@
 ## 22/12/2026 — jszip στα dependencies του server · AWAITING CI
 
 Το deploy μετά το #4901 σταματά στο ERR_MODULE_NOT_FOUND jszip, γιατί ήταν devDependency και με NODE_ENV=production δεν εγκαθίσταται. [Checkpoint](CHANGES/2026-12-22-jszip-runtime-dependency.md)
+
+## 22/12/2026 — Συμπλήρωση από myDATA με γραμμές σε κιλά/λίτρα · `feat/mydata-prefill-weight-lines-20261222` · AWAITING LIVE
+
+Μία γραμμή βάρους απέρριπτε όλο το τιμολόγιο (ΔΑΤ 56280). [Checkpoint](CHANGES/2026-12-22-mydata-prefill-weight-lines.md)
+
+## 22/12/2026 — Πρόχειρο τιμολογίου από φωτογραφίες για χειριστές με δικαίωμα · `fix/staff-invoice-photo-draft-20261222` · AWAITING LIVE
+
+Ο φρουρός των αγορών απέρριπτε το `invoices.create` του προσωπικού. [Checkpoint](CHANGES/2026-12-22-staff-invoice-photo-draft.md)
 
 ## 2026-12-22 — Αποκατάσταση εκκίνησης production (mws_preserve_online_transaction_actor)
 - Κατάσταση: PR ανοιχτό. Τα deploys μετά το ba0a8f9 αποτύγχαναν στον έλεγχο reviewed database guard.

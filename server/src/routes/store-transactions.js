@@ -227,6 +227,8 @@ function requireLedgerAccess(req,res,next){
     const capability=req.staffGrant?.capability;
     const path=String(req.originalUrl||"").split("?")[0];
     if(['sales.read','payments.supplier','payments.expense'].includes(capability))return next();
+    if(capability==='payments.correct-method'&&/^\/api\/transactions\/stores\/[^/]+\/payments\/(?:method-correction-candidates|[^/]+\/(?:method-correction-context|correct-method))$/.test(path))return next();
+    if(capability==='payments.cash-transfer'&&/^\/api\/transactions\/stores\/[^/]+\/cash-transfer(?:\/context)?$/.test(path))return next();
     if(capability==='approvals.supplier-recovery'&&/^\/api\/transactions\/stores\/[^/]+\/payments\/[^/]+\/(?:correction-context|correct-amount)$/.test(path))return next();
     if(capability==='approvals.expense-confirm'&&req.method==='POST'&&/^\/api\/transactions\/other-expenses\/[^/]+\/review$/.test(path))return next();
     if(capability==='approvals.supplier-recovery'&&['GET','POST'].includes(req.method)&&/^\/api\/transactions\/other-expenses\/[^/]+\/supplier-advance$/.test(path))return next();
@@ -523,7 +525,7 @@ async function reconcileOnlineSalesForOpenSession({store,companyId,openSession})
 
 router.use(auth,requireLedgerAccess);
 
-async function correctionScope(req){
+async function correctionScope(req,capability='approvals.supplier-recovery'){
   assertStoreAccess(req,req.params.storeId);
   const storeId=req.params.storeId;
   const platform=req.user.tokenType!=='STORE_OPERATOR'&&req.user.staffAccess!==true&&isSuperAdminReview(req);
@@ -532,10 +534,12 @@ async function correctionScope(req){
     :await ownedStore(storeId,req.user.companyId);
   if(!store)throw Object.assign(new Error("Δεν βρέθηκε το ενεργό κατάστημα."),{status:404});
   const companyId=store.companyId||req.user.companyId;
-  const user={...req.user,companyId,role:platform?'SUPER_ADMIN':req.user.role,paymentCorrectionCapability:req.staffGrant?.capability};
-  const authorize=req.user.staffAccess===true?db=>requireStaffAction(db,req,storeId,'approvals.supplier-recovery'):null;
+  const user={...req.user,companyId,role:platform?'SUPER_ADMIN':req.user.role,paymentCorrectionCapability:req.staffGrant?.capability,
+    closedShiftCorrection:req.user.staffAccess===true&&req.staffGrant?.capabilities?.includes('payments.correct-method-closed')===true};
+  const authorize=req.user.staffAccess===true?db=>requireStaffAction(db,req,storeId,capability):null;
+  const authorizeClosed=req.user.staffAccess===true?db=>requireStaffGrant(db,req.user,storeId,'payments.correct-method-closed'):null;
   if(authorize)await authorize(prisma);
-  return {companyId,storeId,transactionId:req.params.transactionId,user,authorize,terminalPos:platform?null:await requestTerminal(req)};
+  return {companyId,storeId,transactionId:req.params.transactionId,user,authorize,authorizeClosed,terminalPos:platform?null:await requestTerminal(req)};
 }
 router.get("/stores/:storeId/payments/:transactionId/correction-context",route(async(req,res)=>{
   res.json(await paymentCorrectionContext(prisma,await correctionScope(req)));
@@ -544,13 +548,13 @@ router.post("/stores/:storeId/payments/:transactionId/correct-amount",route(asyn
   res.json(await correctPaymentAmount(prisma,await correctionScope(req),req.body||{}));
 }));
 router.get("/stores/:storeId/payments/method-correction-candidates",route(async(req,res)=>{
-  res.json(await paymentMethodCorrectionCandidates(prisma,await correctionScope(req),{days:req.query?.days}));
+  res.json(await paymentMethodCorrectionCandidates(prisma,await correctionScope(req,'payments.correct-method'),{days:req.query?.days}));
 }));
 router.get("/stores/:storeId/payments/:transactionId/method-correction-context",route(async(req,res)=>{
-  res.json(await paymentMethodCorrectionContext(prisma,await correctionScope(req)));
+  res.json(await paymentMethodCorrectionContext(prisma,await correctionScope(req,'payments.correct-method')));
 }));
 router.post("/stores/:storeId/payments/:transactionId/correct-method",route(async(req,res)=>{
-  res.json(await correctPaymentMethod(prisma,await correctionScope(req),req.body||{}));
+  res.json(await correctPaymentMethod(prisma,await correctionScope(req,'payments.correct-method'),req.body||{}));
 }));
 
 router.post("/stores/:storeId/bank-deposits",route(async(req,res)=>{
@@ -1423,7 +1427,10 @@ router.get("/stores/:storeId/cash-transfer/context",route(async(req,res)=>{
 router.post("/stores/:storeId/cash-transfer",route(async(req,res)=>{
   assertStoreAccess(req,req.params.storeId);
   const store=await ownedStore(req.params.storeId,req.user.companyId),terminalPos=await requestTerminal(req);
-  const result=await recordCashTransfer(prisma,{user:req.user,storeId:store.id,terminalPos,body:req.body});
+  const input={user:{...req.user,cashTransferCapability:req.staffGrant?.capability},storeId:store.id,terminalPos,body:req.body};
+  const result=req.user.staffAccess===true
+    ?await prisma.$transaction(async tx=>{await requireStaffAction(tx,req,store.id,'payments.cash-transfer');return recordCashTransfer(prisma,input,tx)})
+    :await recordCashTransfer(prisma,input);
   res.status(result.duplicate?200:201).json({ok:true,...result,transaction:normalize(result.transaction)});
 }));
 

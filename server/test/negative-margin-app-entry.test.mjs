@@ -10,7 +10,7 @@ import {JSDOM} from 'jsdom';
 test('actual App support-store and Super Admin entry expose the negative-margin report without enabling unrelated sales reports',async()=>{
  const filename=fileURLToPath(new URL('../../client/src/main.jsx',import.meta.url));
  const source=fs.readFileSync(filename,'utf8').replace('createRoot(document.getElementById("root")).render(<App/>);','export {App};');
- const real=new Set(['StoreCloudPage.jsx','StoreFinancialReports.jsx','NegativeMarginReport.jsx','BackofficeShell.jsx']);
+ const real=new Set(['StoreCloudPage.jsx','StoreFront.jsx','StoreFinancialReports.jsx','NegativeMarginReport.jsx','BackofficeShell.jsx']);
  const bundle=await build({stdin:{contents:source,resolveDir:path.dirname(filename),loader:'jsx'},bundle:true,write:false,platform:'node',format:'cjs',external:['react','react-dom','react-dom/client'],loader:{'.css':'empty'},plugins:[{name:'unrelated-panels',setup(b){b.onLoad({filter:/\.jsx$/},({path:p})=>real.has(path.basename(p))?undefined:{contents:'import React from "react"; export default function Unrelated(){return null}',loader:'jsx'})}}]});
  const dom=new JSDOM('<div id="root"></div>',{url:'https://fixture.invalid/?supportPage=stores&supportStore=store-a'}),w=dom.window;
  const keys=['window','document','navigator','localStorage','sessionStorage','fetch','IS_REACT_ACT_ENVIRONMENT'],old=new Map(keys.map(k=>[k,Object.getOwnPropertyDescriptor(globalThis,k)]));

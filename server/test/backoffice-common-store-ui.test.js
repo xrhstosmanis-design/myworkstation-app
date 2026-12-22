@@ -8,7 +8,7 @@ import path from 'node:path';
 
 test('same native Owner store page keeps delegated native reads, hides ungranted actions and stops reads on revocation',async()=>{
  const result=await build({entryPoints:[fileURLToPath(new URL('../../client/src/components/cloud/StoreCloudPage.jsx',import.meta.url))],bundle:true,write:false,platform:'node',format:'cjs',external:['react','react-dom','react-dom/client','react/jsx-runtime'],loader:{'.css':'empty'},plugins:[{name:'unrelated-child-panels',setup(b){b.onLoad({filter:/\.jsx$/},args=>{
-  const name=path.basename(args.path);if(['StoreCloudPage.jsx','StoreTransactionsPanel.jsx'].includes(name))return;
+  const name=path.basename(args.path);if(['StoreCloudPage.jsx','StoreFront.jsx','StoreTransactionsPanel.jsx'].includes(name))return;
   if(name==='OwnerPaymentQuickActions.jsx')return {contents:`import React from 'react';export default function Panel(){return <input data-payment-draft defaultValue=""/>}`,loader:'jsx'};
   return {contents:`import React from 'react';export default function Panel(){return <div data-module="${name}"/>}`,loader:'jsx'};
  })}}]});
