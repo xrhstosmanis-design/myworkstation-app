@@ -22,3 +22,5 @@
 Έλεγχοι: νέα tests `mydata-prefill-weight-lines.test.js` PASS τοπικά. LIVE: NOT TESTED.
 Αποδοχή: «Συμπλήρωση από myDATA» στο ΔΑΤ 56280 δίνει 16 γραμμές, σύνολο 347,86 €, και η οριστικοποίηση μένει
 κλειδωμένη ώσπου να αντιστοιχιστεί η γραμμή βάρους.
+
+Ενημερώθηκε μόνο το source hash του `purchase-orders.js` στο `ops/backup/lifecycle/backoffice-company-compatibility.proposed.json`.

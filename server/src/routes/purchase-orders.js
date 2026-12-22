@@ -104,6 +104,11 @@ function requireAccess(req,res,next){
     if(["GET","POST"].includes(req.method)&&correctionPath.test(req.path))return next();
     return res.status(403).json({error:"Δεν έχεις δικαίωμα για αυτή την ενέργεια αγορών."});
   }
+  // Admits only the draft-creation route; it rechecks the live grant inside its transaction.
+  if(req.user?.staffAccess===true&&req.staffGrant?.capability==="invoices.create"){
+    if(req.method==="POST"&&req.path==="/")return next();
+    return res.status(403).json({error:"Δεν έχεις δικαίωμα για αυτή την ενέργεια αγορών."});
+  }
   if(!(req.user?.staffAccess===true&&['invoices.read','invoices.edit'].includes(req.staffGrant?.capability))&&!req.posPurchaseOrderAccess&&(req.user?.tokenType==="STORE_OPERATOR"||!roles.has(req.user?.role)))return res.status(403).json({error:"Οι Παραγγελίες & Αγορές είναι διαθέσιμες μόνο σε Super Admin, Ιδιοκτήτη, Admin ή Manager."});
   next();
 }
