@@ -16,6 +16,7 @@ import {companyWholesaleActions} from '../../../../shared/backoffice-staff-compa
 import CompanyPartyControlReadView from './CompanyPartyControlReadView.jsx';
 import {companyPartyControlActions} from '../../../../shared/backoffice-staff-company-party-control.mjs';
 import React,{useEffect,useRef,useState} from 'react';
+import {isOwnerArea} from '../../../../shared/backoffice-owner-areas.mjs';
 import BackofficeStores from './BackofficeStores.jsx';
 import CompanyAuditReportsReadView from './CompanyAuditReportsReadView.jsx';
 import CompanyInventoryReportsReadView from './CompanyInventoryReportsReadView.jsx';
@@ -30,6 +31,7 @@ import CompanyRoleRegistryReadView from './CompanyRoleRegistryReadView.jsx';
 import CompanyBusinessReadView from './CompanyBusinessReadView.jsx';
 import CompanyCatalogReadView from './CompanyCatalogReadView.jsx';
 import ManagementCompanyReadList from './ManagementCompanyReadList.jsx';
+const CompanyOwnerArea=React.lazy(()=>import('./CompanyOwnerArea.jsx'));
 const routes={'stores.read':'/api/owner-products/stores','suppliers.read':'/api/commerce/suppliers','customers.read':'/api/commerce/customers','expense-categories.read':'/api/management/expense-categories','customer-categories.read':'/api/management/customer-categories','professions.read':'/api/management/professions','shipping-methods.read':'/api/management/business-units/shipping-methods','banks.read':'/api/management/business-units/banks'};
 const fields={'stores.read':['id','name','city','active'],'suppliers.read':['id','name','taxId','email','phone','city','active'],'customers.read':['id','name','phone','email','discountPercent','creditLimit','balance','active'],'expense-categories.read':['id','description','active','createdAt','updatedAt','usageCount'],'customer-categories.read':['id','description','selectable','allowCredit','saleAtCostOrWholesale','deferred','active','createdAt','updatedAt','usageCount'],'professions.read':['id','code','description','active','createdAt','updatedAt','customerCount'],'shipping-methods.read':['id','code','description','active','createdAt','updatedAt'],'banks.read':['id','internalCode','name','accountingAccount','auxiliaryName','active','createdAt','updatedAt']};
 function validRow(row,capability){
@@ -59,6 +61,7 @@ export default function CompanyDirectoryView(props){
  const [supplier,setSupplier]=useState(null);const own=JSON.stringify([props.companyId,props.capability,props.authorityKey]);
  const detailsAllowed=Array.isArray(props.companyCapabilities)&&props.companyCapabilities.includes('supplier-details.read');
  const selected=detailsAllowed&&supplier?.own===own&&supplier.api===props.api?supplier.id:'';
+ if(isOwnerArea(props.capability))return <React.Suspense fallback={<p role="status">Φόρτωση…</p>}><CompanyOwnerArea {...props}/></React.Suspense>;
  if(finalPassiveCompanyActions.some(action=>action.key===props.capability))return <CompanyFinalPassiveReadView {...props}/>;
  if(companyProductCenterActions.some(action=>action.key===props.capability))return <CompanyProductCenterReadView {...props}/>;
  if(observerLogisticsActions.some(action=>action.key===props.capability))return <CompanyObserverLogisticsReadView {...props}/>;

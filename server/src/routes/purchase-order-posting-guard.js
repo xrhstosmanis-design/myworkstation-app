@@ -1,3 +1,4 @@
+import {requireStaffOrderAction} from '../services/backoffice-staff-access.js';
 import {invoiceShelfLabelReason,saveInvoiceShelfLabels,readInvoiceCreatedProductIds} from "../services/invoice-shelf-labels.js";
 import {recordSupplierPurchaseChanges} from "../services/purchase-cost-increase-event.js";
 import {applyPackStockCorrectionInTransaction} from "./purchase-order-unresolved-guard.js";
@@ -112,9 +113,11 @@ router.post("/",async(req,res,next)=>{
 
 router.delete("/:orderId",async(req,res,next)=>{
   try{
-    if(req.user?.tokenType==="STORE_OPERATOR"||!roles.has(req.user?.role))return res.status(403).json({error:"Δεν έχεις δικαίωμα διαγραφής παραγγελίας."});
+    const delegated=req.user?.staffAccess===true&&req.staffGrant?.capability==='invoices.delete-draft';
+    if(req.user?.tokenType==="STORE_OPERATOR"||!delegated&&!roles.has(req.user?.role))return res.status(403).json({error:"Δεν έχεις δικαίωμα διαγραφής παραγγελίας."});
     const companyId=req.user.companyId;
     const result=await prisma.$transaction(async tx=>{
+      if(delegated)await requireStaffOrderAction(tx,req,req.params.orderId,'invoices.delete-draft');
       const rows=await tx.$queryRaw`
         SELECT o."id",o."status",o."invoiceNumber",o."storeId",o."supplierId",o."sourceType",o."sourceDocumentId",
           o."description",s."name" AS "supplierName",st."name" AS "storeName"
