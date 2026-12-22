@@ -11,6 +11,7 @@ const events={
   SET_ITEM_SAVED:'Αλλαγή SET είδους',SET_ITEM_DELETED:'Αφαίρεση από SET',RECIPE_ITEM_SAVED:'Αλλαγή συνταγής',RECIPE_ITEM_DELETED:'Αφαίρεση υλικού συνταγής',
   PURCHASE_ORDER_DELETED:'Διαγραφή πρόχειρου τιμολογίου',PURCHASE_ORDER_CANCELLED:'Ακύρωση τιμολογίου',PURCHASE_ORDER_REOPENED:'Επαναφορά τιμολογίου',PURCHASE_INVOICE_DRAFT_ARCHIVED:'Αρχειοθέτηση πρόχειρου τιμολογίου',PURCHASE_INVOICE_DRAFT_UNARCHIVED:'Επαναφορά από το αρχείο τιμολογίων',
   PURCHASE_HISTORICAL_COST_CORRECTED:'Διόρθωση ιστορικού κόστους',PURCHASE_SUPPLIER_CORRECTED:'Διόρθωση προμηθευτή τιμολογίου',PURCHASE_VALUE_CREDIT_POSTED:'Καταχώριση πιστωτικού αξίας',SUPPLIER_VALUE_INVOICE_DRAFT_CREATED:'Νέο τιμολόγιο αξίας',PURCHASE_DRAFT_PRINTED_TOTAL_CORRECTED:'Διόρθωση συνόλου πρόχειρου τιμολογίου',
+  INVOICE_POSTED:'Οριστικοποίηση τιμολογίου',PURCHASE_ORDER_DRAFT_CREATED:'Νέο πρόχειρο τιμολόγιο',PURCHASE_ORDER_DRAFT_UPDATED:'Αλλαγή στοιχείων πρόχειρου τιμολογίου',PURCHASE_ORDER_LINE_ADDED:'Προσθήκη γραμμής τιμολογίου',PURCHASE_ORDER_LINE_DELETED:'Διαγραφή γραμμής τιμολογίου',
   INVOICE_ORIGINAL_UPLOADED:'Ανέβασμα πρωτότυπου τιμολογίου',INVOICE_LINE_CORRECTED:'Διόρθωση γραμμής τιμολογίου',INVOICE_LINE_PRODUCT_CREATED:'Νέο είδος από τιμολόγιο',INVOICE_ISSUER_SUPPLIER_CREATED:'Νέος προμηθευτής από τιμολόγιο',INVOICE_STOCK_LINES_EXCLUDED:'Εξαίρεση γραμμών από το απόθεμα',PURCHASE_MYDATA_PREFILLED:'Συμπλήρωση τιμολογίου από myDATA',
   EXPENSE_DOCUMENT_DRAFT_CREATED:'Νέο παραστατικό εξόδου',EXPENSE_DOCUMENT_APPROVED:'Έγκριση παραστατικού εξόδου',BACKOFFICE_STAFF_EXPENSE_RECORDED:'Καταχώριση εξόδου',PAYMENT_METHOD_CORRECTED:'Διόρθωση τρόπου πληρωμής',PAYMENT_AMOUNT_CORRECTED:'Διόρθωση ποσού πληρωμής',OWNER_CASH_WITHDRAWAL_RECORDED:'Ανάληψη ιδιοκτήτη',TICKET_LEDGER_RECORDED:'Κίνηση εισιτηρίων',
   CASH_RECONCILIATION_REVIEWED:'Απόφαση ελέγχου ταμείου',INVENTORY_REVIEWED:'Έλεγχος απογραφής',SHIFT_CLOSED_WITH_PERSONAL_PIN:'Κλείσιμο βάρδιας',SHIFT_CLOSED_WITH_PENDING_INVOICES:'Κλείσιμο βάρδιας με εκκρεμή τιμολόγια',SHIFT_CLOSING_COUNT_RECORDED:'Καταμέτρηση κλεισίματος βάρδιας',SHIFT_FORCE_CLOSED_BY_MANAGEMENT:'Αναγκαστικό κλείσιμο βάρδιας',
@@ -21,6 +22,8 @@ const events={
 const transactions={SUPPLIER_PAYMENT:'Πληρωμή προμηθευτή',OTHER_EXPENSE:'Έξοδο',TRANSFER_AMOUNT:'Μεταφορά ποσού',BANK_DEPOSIT:'Κατάθεση τράπεζας',OWNER_WITHDRAWAL:'Ανάληψη ιδιοκτήτη',CUSTOMER_RECEIPT:'Είσπραξη πελάτη'};
 // A request event proves only that the operator asked for the change.
 export const operatorActivityRequests=Object.freeze(['OWNER_AREA_CHANGE_REQUESTED','OWNER_PRODUCT_CHANGE_REQUESTED','OWNER_TOOL_CHANGE_REQUESTED']);
+// Written by the system as a side effect of an invoice, not chosen by anyone.
+export const operatorActivityAutomatic=Object.freeze(['INVOICE_SHELF_LABEL_SUGGESTIONS','PURCHASE_COST_INCREASED','SUPPLIER_DISCOUNT_REDUCED','PURCHASE_SAVED_MAPPINGS_APPLIED']);
 export function operatorActivityLabel(kind,event,capability){
   if(kind==='TRANSACTION')return transactions[event]||'Κίνηση χρημάτων';
   if(operatorActivityRequests.includes(event))return rights.get(capability)||'Αλλαγή στοιχείων';
