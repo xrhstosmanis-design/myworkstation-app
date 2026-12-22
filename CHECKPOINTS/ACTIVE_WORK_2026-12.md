@@ -18,6 +18,9 @@
 
 Εργαλεία `mws_promotions`/`mws_prepare_promotions` + native batch (όλα ή τίποτα). Το e2e περιμένει το Chromium πριν από το πρώτο tab. Νέος κανόνας στο AGENTS.md. Πραγματική χρήση: NOT TESTED. [Checkpoint](CHANGES/2026-12-22-claude-company-offers.md)
 
+## 2026-12-22 — Κάλυψη myDATA: επόμενη ενέργεια μετά την 3η προσπάθεια
+- Κατάσταση: PR ανοιχτό. Η κάλυψη πρότεινε λήψη για πρωτότυπα που η λήψη δεν ξαναδοκιμάζει.
+- Αρχείο: CHECKPOINTS/CHANGES/2026-12-22-mydata-coverage-final-attempts.md
 ## 22/12/2026 — Μισθοδοσία με ακριβή χρόνο βάρδιας και υπόλοιπο μετά από προκαταβολές/ρεπό · ASSIGNED `feat/payroll-exact-shift-time-20261222` · AWAITING CI
 
 Κεντρικά για όλα τα καταστήματα: δευτερόλεπτα × ποσό ώρας, μείον όσα έχει ήδη πάρει ο εργαζόμενος. [Checkpoint](CHANGES/2026-12-22-payroll-exact-shift-time.md)
