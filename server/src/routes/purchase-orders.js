@@ -21,6 +21,7 @@ import {prisma} from "../prisma.js";
 import {mappingConfirmationUserId} from "../lib/supplier-mapping-confirmation-actor.js";
 import {learnCentralInvoiceCorrection} from "../lib/invoice-correction-learning.js";
 import {measuredPurchaseLineInput,resolvePendingMeasuredLine} from "../lib/assistant-measured-purchase-line.js";
+import {assertPackFactor} from "../lib/pack-factor-guard.js";
 
 const router=Router();
 const roles=new Set(["SUPER_ADMIN","OWNER","ADMIN","MANAGER"]);
@@ -210,7 +211,7 @@ const auditLineState=line=>({
 async function writePurchaseAudit(tx,req,{storeId,eventType,details}){
   await tx.$executeRaw`INSERT INTO "StoreOperatorAudit" ("id","companyId","storeId","operatorId","actorId","eventType","details") VALUES (${id()},${req.user.companyId},${storeId},${req.user.operatorId||null},${req.user.id},${eventType},${JSON.stringify({...details,stockChanged:false})}::jsonb)`;
 }
-const lineSchema=z.object({productTaxonomy:invoiceTaxonomySchema.optional(),printedNetAmount:z.coerce.number().min(0).max(1000000000).optional(),productId:z.string().optional().nullable(),supplierCode:z.string().trim().max(100).optional().nullable(),description:z.string().trim().min(1).max(250),quantity:z.coerce.number().positive().max(1000000).optional(),unitCost:z.coerce.number().min(0).max(1000000).optional(),invoiceUnit:z.enum(["PIECE","PACKAGE"]).optional(),stockUnitsPerInvoiceUnit:z.coerce.number().min(1).max(100000).optional(),discount1:z.coerce.number().min(-100).max(100).optional(),discount2:z.coerce.number().min(-100).max(100).optional(),discount3:z.coerce.number().min(-100).max(100).optional(),exciseTotal:z.coerce.number().min(0).max(1000000).optional(),vatRate:z.coerce.number().min(0).max(100).optional(),gift:z.boolean().optional(),markupPercent:z.coerce.number().min(-100).max(10000).optional(),proposedSalePrice:z.coerce.number().min(0).max(1000000).optional(),calculateFrom:z.enum(["MARKUP","RETAIL","NONE"]).optional()});
+const lineSchema=z.object({packFactorConfirmed:z.boolean().optional(),productTaxonomy:invoiceTaxonomySchema.optional(),printedNetAmount:z.coerce.number().min(0).max(1000000000).optional(),productId:z.string().optional().nullable(),supplierCode:z.string().trim().max(100).optional().nullable(),description:z.string().trim().min(1).max(250),quantity:z.coerce.number().positive().max(1000000).optional(),unitCost:z.coerce.number().min(0).max(1000000).optional(),invoiceUnit:z.enum(["PIECE","PACKAGE"]).optional(),stockUnitsPerInvoiceUnit:z.coerce.number().min(1).max(100000).optional(),discount1:z.coerce.number().min(-100).max(100).optional(),discount2:z.coerce.number().min(-100).max(100).optional(),discount3:z.coerce.number().min(-100).max(100).optional(),exciseTotal:z.coerce.number().min(0).max(1000000).optional(),vatRate:z.coerce.number().min(0).max(100).optional(),gift:z.boolean().optional(),markupPercent:z.coerce.number().min(-100).max(10000).optional(),proposedSalePrice:z.coerce.number().min(0).max(1000000).optional(),calculateFrom:z.enum(["MARKUP","RETAIL","NONE"]).optional()});
 
 router.get("/report",async(req,res,next)=>{try{
   res.set("Cache-Control","no-store");
@@ -525,6 +526,7 @@ async function addPurchaseLine(tx,req,found,body){
   body=measuredPurchaseLineInput(body);
   const companyId=found.companyId;const p=body.productId?await product(companyId,body.productId,tx):null;if(body.productId&&!p)throw purchaseBatchError(404,"Δεν βρέθηκε το προϊόν.");const rounded=purchasePrintedRounding(found,body,{},calc({...body,vatRate:body.vatRate??p?.vatRate??24,proposedSalePrice:body.proposedSalePrice??p?.salePrice??0,calculateFrom:body.calculateFrom||"NONE"})),c=rounded.calculated;const lineId=id();
   const created={...body,...c,id:lineId,description:body.description||p?.name||"Είδος",invoiceUnit:body.invoiceUnit||"PIECE",stockUnitsPerInvoiceUnit:body.invoiceUnit==="PACKAGE"?body.stockUnitsPerInvoiceUnit||1:1};
+  assertPackFactor({description:created.description,quantity:c.quantity??body.quantity,factor:created.stockUnitsPerInvoiceUnit,invoiceUnit:created.invoiceUnit,confirmed:body.packFactorConfirmed});
   await tx.$executeRaw`INSERT INTO "PurchaseOrderLine" ("id","orderId","productId","supplierCode","description","quantity","unitCost","invoiceUnit","stockUnitsPerInvoiceUnit","discount1","discount2","discount3","exciseTotal","vatRate","gift","initialUnitCost","markupPercent","proposedSalePrice","netAmount","vatAmount","grossAmount") VALUES (${lineId},${found.id},${body.productId||null},${body.supplierCode||null},${created.description},${c.quantity},${c.unitCost},${created.invoiceUnit},${created.stockUnitsPerInvoiceUnit},${c.discount1},${c.discount2},${c.discount3},${c.exciseTotal},${c.vatRate},${body.gift||false},${c.unitCost},${c.markupPercent},${c.proposedSalePrice},${c.netAmount},${c.vatAmount},${c.grossAmount})`;if(rounded.rawText)await tx.$executeRaw`UPDATE "PurchaseOrderLine" SET "ocrRawText"=${rounded.rawText} WHERE "id"=${lineId}`;await writePurchaseAudit(tx,req,{storeId:found.storeId,eventType:"PURCHASE_ORDER_LINE_ADDED",details:{orderId:found.id,lineId,invoiceNumber:found.invoiceNumber,line:auditLineState(created)}})
   if(body.printedMeasureUnit)await tx.$executeRaw`UPDATE "PurchaseOrderLine" SET "printedMeasureUnit"=${body.printedMeasureUnit},"stockMeasureUnit"=${body.stockMeasureUnit} WHERE "id"=${lineId}`;
   return {id:lineId,...c};
@@ -544,6 +546,8 @@ async function patchPurchaseLine(tx,req,found,current,body,{allowDelegatedTaxono
   }
   const invoiceUnit=body.invoiceUnit??current.invoiceUnit??"PIECE",stockUnitsPerInvoiceUnit=invoiceUnit==="PACKAGE"?Math.max(1,n(body.stockUnitsPerInvoiceUnit??current.stockUnitsPerInvoiceUnit??1)):1;
   const corrected={...current,...body,...c,invoiceUnit,stockUnitsPerInvoiceUnit,productId:body.productId??current.productId,supplierCode:body.supplierCode??current.supplierCode,description:body.description??current.description};
+  // 22/12/2026: μόνο όταν αλλάζει συντελεστής/ποσότητα/μονάδα, ώστε παλιές γραμμές να διορθώνονται ελεύθερα σε άλλα πεδία.
+  if(body.stockUnitsPerInvoiceUnit!==undefined||body.quantity!==undefined||body.invoiceUnit!==undefined)assertPackFactor({description:corrected.description,quantity:c.quantity??corrected.quantity,factor:stockUnitsPerInvoiceUnit,invoiceUnit,confirmed:body.packFactorConfirmed});
   let centralLearning={learned:false,scope:"COMPANY"};
   const storeMappingConfirmed=Boolean(!body.printedMeasureUnit&&req.user.staffAccess===true&&found.supplierId&&corrected.supplierCode&&corrected.productId
     &&(body.productId||body.supplierCode!==undefined||body.stockUnitsPerInvoiceUnit!==undefined));
