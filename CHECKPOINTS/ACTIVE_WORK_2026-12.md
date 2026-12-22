@@ -16,6 +16,9 @@
 ## 22/12/2026 — Deploy μπλοκαρισμένο από διαφορετικό σώμα της mws_preserve_online_transaction_actor() · AWAITING CI
 
 Δύο σενάρια εκκίνησης εγκαθιστούσαν διαφορετικό σώμα της ίδιας συνάρτησης. Ενοποιήθηκαν σε έναν εγκεκριμένο ορισμό, που αποκαθίσταται πριν από τον έλεγχο lifecycle. Live παραμένει το #4893. [Checkpoint](CHANGES/2026-12-22-online-actor-function.md)
+## 2026-12-22 — myDATA: κάλυψη γραμμών (Claude) + γραμμές από XML χωρίς PDF (AWAITING LAB)
+
+- Checkpoint: `CHECKPOINTS/CHANGES/2026-12-22-mydata-coverage-xml-lines.md`.
 
 ## 21/12/2026 — Αφαίρεση package-lock.json/.pyc από το #4895 (απέτυχε το deploy, χωρίς διακοπή) · AWAITING CI
 
