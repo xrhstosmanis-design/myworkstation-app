@@ -12,6 +12,11 @@
 
 
 
+
+## 22/12/2026 — Deploy μπλοκαρισμένο από διαφορετικό σώμα της mws_preserve_online_transaction_actor() · AWAITING CI
+
+Δύο σενάρια εκκίνησης εγκαθιστούσαν διαφορετικό σώμα της ίδιας συνάρτησης. Ενοποιήθηκαν σε έναν εγκεκριμένο ορισμό, που αποκαθίσταται πριν από τον έλεγχο lifecycle. Live παραμένει το #4893. [Checkpoint](CHANGES/2026-12-22-online-actor-function.md)
+
 ## 21/12/2026 — Αφαίρεση package-lock.json/.pyc από το #4895 (απέτυχε το deploy, χωρίς διακοπή) · AWAITING CI
 
 [Checkpoint](CHANGES/2026-12-21-remove-stray-lockfile.md)
