@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {parseAlphapsifiakiViewerLines} from '../src/lib/mydata-alphapsifiaki-viewer-lines.js';
 import {alphapsifiakiViewerUrl} from '../src/mydata-original.js';
+import {readFileSync} from 'node:fs';
 
 const vatRates = new Map([[1, 24], [2, 13], [3, 6], [7, 0]]);
 const td = values => `<tr>${values.map(v => `<td>${v}</td>`).join('')}</tr>`;
@@ -73,4 +74,9 @@ test('viewer URL accepts only the exact alphapsifiaki invoice shape', () => {
     `https://alphapsifiaki.gr/other/${H}`, `https://user@alphapsifiaki.gr/invoices/${H}`])
     assert.equal(alphapsifiakiViewerUrl(xml(bad)), null, bad);
   assert.equal(alphapsifiakiViewerUrl('<invoice/>'), null);
+});
+
+test('local prefill preparation offers the alphapsifiaki page for drafts without a PDF', () => {
+  const route = readFileSync(new URL('../src/routes/commerce-mydata-inbox.js', import.meta.url), 'utf8');
+  assert.ok(route.includes(`https://(?:einvoice[.](?:impact|s1ecos)[.]gr/p/|alphapsifiaki[.]gr/invoices/[[:xdigit:]]{40})') AS "viewerFallback"`));
 });
