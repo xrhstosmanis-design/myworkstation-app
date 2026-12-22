@@ -392,6 +392,8 @@ export const backofficeFunctionCatalogue=Object.freeze([
       "approve",
       "reopen",
       "cancel",
+      "archive",
+      "delete-draft",
       "delete",
       "credit",
       "export",

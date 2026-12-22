@@ -110,7 +110,7 @@ function requireAccess(req,res,next){
     if(req.method==="POST"&&req.path==="/")return next();
     return res.status(403).json({error:"Δεν έχεις δικαίωμα για αυτή την ενέργεια αγορών."});
   }
-  if(!(req.user?.staffAccess===true&&['invoices.read','invoices.edit'].includes(req.staffGrant?.capability))&&!req.posPurchaseOrderAccess&&(req.user?.tokenType==="STORE_OPERATOR"||!roles.has(req.user?.role)))return res.status(403).json({error:"Οι Παραγγελίες & Αγορές είναι διαθέσιμες μόνο σε Super Admin, Ιδιοκτήτη, Admin ή Manager."});
+  if(!(req.user?.staffAccess===true&&['invoices.read','invoices.edit','invoices.archive'].includes(req.staffGrant?.capability))&&!req.posPurchaseOrderAccess&&(req.user?.tokenType==="STORE_OPERATOR"||!roles.has(req.user?.role)))return res.status(403).json({error:"Οι Παραγγελίες & Αγορές είναι διαθέσιμες μόνο σε Super Admin, Ιδιοκτήτη, Admin ή Manager."});
   next();
 }
 router.use(requireAccess);
@@ -277,13 +277,15 @@ router.post("/:orderId/supplier-correction",async(req,res,next)=>{try{
 router.post("/:orderId/archive",async(req,res,next)=>{try{
   const {companyId,tokenType,role,staffAccess}=req.user;
   const orderId=req.params.orderId;
-  if(staffAccess===true)return res.sendStatus(403);
+  const delegated=staffAccess===true&&req.staffGrant?.capability==='invoices.archive';
+  if(staffAccess===true&&!delegated)return res.sendStatus(403);
   const posAccess=req.posPurchaseOrderAccess;
-  if(tokenType==="STORE_OPERATOR"?posAccess?.canArchivePurchaseInvoiceDraft!==true:!roles.has(role))return res.sendStatus(403);
+  if(tokenType==="STORE_OPERATOR"?posAccess?.canArchivePurchaseInvoiceDraft!==true:!delegated&&!roles.has(role))return res.sendStatus(403);
   const {storeId}=z.object({storeId:z.string().min(1)}).parse(req.body||{});
   if(tokenType==="STORE_OPERATOR"&&(posAccess.companyId!==companyId||posAccess.storeId!==storeId))return res.sendStatus(403);
   if(!await store(companyId,storeId))return res.sendStatus(404);
   const result=await prisma.$transaction(async tx=>{
+    if(delegated)await requireStaffAction(tx,req,storeId,'invoices.archive');
     await lockInvoiceStore(tx,companyId,storeId);
     const [found]=await tx.$queryRaw`SELECT "status","sourceDocumentId","awaitingInvoice","reopenVersion" FROM "PurchaseOrder"
       WHERE "id"=${orderId} AND "companyId"=${companyId} AND "storeId"=${storeId} FOR UPDATE`;

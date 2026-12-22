@@ -37,7 +37,7 @@ test("requires separately granted original upload without admitting other inbox 
   assert.equal(staffRequestCapability("POST","/api/commerce/documents/inbox"),"invoices.upload-original");
   assert.deepEqual(new Set(changeStaffCapability([],"invoices.upload-original",true)),new Set(["invoices.read","invoices.upload-original"]));
   assert.equal(staffRequestCapability("POST","/api/commerce/documents/inbox/one/reprocess"),null);
-  assert.equal(staffRequestCapability("DELETE","/api/commerce/documents/inbox/one"),null);
+  assert.equal(staffRequestCapability("DELETE","/api/commerce/documents/inbox/one"),"invoices.delete-draft");
 });
 
 test("stores only inbox and attachment with scoped actor after live grant and duplicate lock",async()=>{

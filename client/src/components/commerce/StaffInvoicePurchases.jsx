@@ -6,6 +6,6 @@ export default function StaffInvoicePurchases({api,store,capabilities,companyCap
  const host=useRef(null);
  const canEditCompanyProduct=companyCapabilities?.includes(invoiceProductCardCapability);
  const canEditCompanyBarcodes=companyCapabilities?.includes(invoiceProductBarcodesCapability);
- useEffect(()=>mountPosPurchaseOrders(host.current,{request:api,store,staffCapabilities:capabilities,canEditCompanyProduct,canEditCompanyBarcodes}),[api,store.id,capabilities,canEditCompanyProduct,canEditCompanyBarcodes]);
+ useEffect(()=>mountPosPurchaseOrders(host.current,{request:api,store,staffCapabilities:capabilities,canEditCompanyProduct,canEditCompanyBarcodes,canArchivePurchaseInvoiceDraft:capabilities.includes('invoices.archive')}),[api,store.id,capabilities,canEditCompanyProduct,canEditCompanyBarcodes]);
  return <section aria-label="Αγορές και πρόχειρα τιμολογίων" ref={host}/>;
 }
