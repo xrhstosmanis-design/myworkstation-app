@@ -19,7 +19,7 @@
 
 ## 22/12/2026 — Αναγνώστης γραμμών alphapsifiaki.gr κεντρικά · AWAITING LAB
 
-Το alphapsifiaki δίνει σελίδα HTML αντί για PDF. Ο νέος τοπικός αναγνώστης διαβάζει τις γραμμές από τη σελίδα και τις δέχεται μόνο αν κάθε γραμμή ταιριάζει με το XML του myDATA. Αφορά τα Β 6363 και Β 6173 της Λυκόβρυσης. Checkpoint: [`CHANGES/2026-12-22-alphapsifiaki-viewer-lines.md`](CHANGES/2026-12-22-alphapsifiaki-viewer-lines.md).
+Το alphapsifiaki δίνει σελίδα HTML αντί για PDF. Ο νέος τοπικός αναγνώστης διαβάζει τις γραμμές από τη σελίδα και τις δέχεται μόνο αν κάθε γραμμή ταιριάζει με το XML του myDATA. Αφορά τα Β 6363 και Β 6173 της Λυκόβρυσης. Το #4923 επιτρέπει τη «Συμπλήρωση» και σε πρόχειρα alphapsifiaki χωρίς PDF. Checkpoint: [`CHANGES/2026-12-22-alphapsifiaki-viewer-lines.md`](CHANGES/2026-12-22-alphapsifiaki-viewer-lines.md).
 
 ## 22/12/2026 — Κεντρικός έλεγχος «τεμάχια ανά κιβώτιο» · AWAITING CI
 
