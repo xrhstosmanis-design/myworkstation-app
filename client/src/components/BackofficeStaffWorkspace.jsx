@@ -56,6 +56,7 @@ const InventoryV2Center=React.lazy(()=>import('./inventory/InventoryV2Center.jsx
 const CashPosPaperReport=React.lazy(()=>import('./cloud/CashPosPaperReport.jsx'));
 const CashControlPanel=React.lazy(()=>import('./cloud/CashControlPanel.jsx'));
 const StoreFinancialReports=React.lazy(()=>import('./cloud/StoreFinancialReports.jsx'));
+const CommerceOwnerAreas=React.lazy(()=>import('./backoffice/CompanyOwnerArea.jsx').then(module=>({default:module.CommerceOwnerAreas})));
 const PriceCheckerDevices=React.lazy(()=>import('./cloud/PriceCheckerDevices.jsx'));
 const BarcodeRadioManagement=React.lazy(()=>import('./cloud/BarcodeRadioManagement.jsx'));
 const StoreCloudPage=React.lazy(()=>import('./cloud/StoreCloudPage.jsx'));
@@ -63,6 +64,8 @@ const InventoryArchivePanel=React.lazy(()=>import('./commerce/InventoryArchivePa
 const InventoryNewProductCard=React.lazy(()=>import('./commerce/InventoryNewProductCard.jsx'));
 import {greeceDateInput} from '../../../shared/greece-time.mjs';
 import {targetStocktakeForSavedProduct,shouldRefreshStocktakeAfterAttach} from '../../../shared/inventory-stocktake-product-origin.mjs';
+import StaffCommerceWindow,{StaffCommerceHome} from './backoffice/StaffCommerceWindow.jsx';
+import {ownerAreaActions} from '../../../shared/backoffice-owner-areas.mjs';
 import {ownerToolApi} from './backoffice/owner-tool-api.js';
 import BackofficeStores from './backoffice/BackofficeStores.jsx';
 import BackofficeShell from './backoffice/BackofficeShell.jsx';
@@ -94,8 +97,7 @@ export default function BackofficeStaffWorkspace({api,user,onLogout}){
   const companyCapabilities=companySupported&&Number.isInteger(identity.revision)&&identity.revision>0&&validStaffCompanyCapabilities(identity.companyCapabilities)?identity.companyCapabilities.filter(key=>staffCompanyCapabilities.includes(key)):[];
   const companyActions=staffCompanyPermissionSections.flatMap(section=>section.actions).filter(action=>!action.contextOnly&&companyCapabilities.includes(action.key));
   const [companyNavSearch,setCompanyNavSearch]=useState('');const visibleCompanyActions=companyActions.filter(action=>action.label.toLocaleLowerCase('el-GR').includes(companyNavSearch.trim().toLocaleLowerCase('el-GR')));
-  const commerceView=['products','invoices','inventory','cash'].find(key=>capabilities.includes(`${key}.read`));
-  const openCommerce=commerceView?()=>setView(commerceView):undefined;
+  const [commerce,setCommerce]=useState({open:false,minimized:false}),[commerceLocked,setCommerceLocked]=useState(false);
   useEffect(()=>{let live=true;setIdentity(null);api('/api/backoffice-staff/me').then(d=>{if(live){identitySource.current={api,user};setIdentity(d)}}).catch(e=>{if(live)setError(e.message)});return()=>{live=false;sequence.current++}},[api,user]);
   useEffect(()=>{sequence.current++;selectedStocktakeId.current=null;setData(null);setDetail(null);setInventoryPages([]);setError('');setBusy(false);setNewProduct(false);setInventoryNewOrigin(null);setStocktakeMessage('');if(view==='inventory'&&storeId&&capabilities.includes('inventory.read'))void load()},[storeId,view,from,to]);
   const canOpenSupplierComparison=capabilities.includes('supplier-price-comparison.read')&&
@@ -202,14 +204,27 @@ export default function BackofficeStaffWorkspace({api,user,onLogout}){
   useEffect(()=>setOpenStoreGroup(null),[storeId,user,api]);
   const storeMenu=staffStoreMenu(capabilities);
   const expandedGroup=openStoreGroup ?? storeMenu.find(group=>group.items.some(item=>item.view===view))?.key;
-  const locked=busy||productBusy||Boolean(pending||stocktakeOperation);
+  const locked=busy||productBusy||commerceLocked||Boolean(pending||stocktakeOperation);
+  // The owner's one commerce window: the same three sections, only with what was granted.
+  const areaGranted=prefix=>ownerAreaActions.some(({key})=>key.startsWith(prefix)&&companyCapabilities.includes(key));
+  const productAreas=areaGranted('owner-area.promotions')||areaGranted('owner-area.product-catalog'),wholesaleAreas=areaGranted('owner-area.wholesale-');
+  const commerceItems=storeMenu.flatMap(group=>group.items).filter(item=>!['sales','payments','close','chat'].includes(item.view));
+  const commerceTabs=!selected?[]:[
+    (productAreas||capabilities.includes('products.read'))&&{key:'products',label:'Προϊόντα, Τιμές, Προσφορές & Απογραφή',view:productAreas?'commerce-products':'products'},
+    (wholesaleAreas||capabilities.includes('wholesale.read'))&&{key:'wholesale',label:'Χονδρική B2B',view:wholesaleAreas?'commerce-wholesale':'wholesale'},
+    commerceItems.length>0&&{key:'legacy',label:'Λοιπές εμπορικές λειτουργίες',view:''},
+  ].filter(Boolean);
+  const commerceTab=commerceTabs.find(tab=>tab.view&&tab.view===view)?.key||'legacy';
+  const showCommerce=key=>{const tab=commerceTabs.find(row=>row.key===key)||commerceTabs[0];if(!tab)return;sequence.current++;setData(null);setDetail(null);setCommerce({open:true,minimized:false});setView(tab.view)};
+  const openCommerce=commerceTabs.length?()=>showCommerce(commerceTabs[0].key):undefined;
+  const closeCommerce=()=>{setCommerce({open:false,minimized:false});setView(landing(selected))};
   const verified=identitySource.current?.api===api&&identitySource.current?.user===user;
-  const [toolsOpen,setToolsOpen]=useState(null),[areaNotice,setAreaNotice]=useState('');
+  const [areaNotice,setAreaNotice]=useState('');
   // The owner lands on shifts, then payments. An operator lands on the first of
   // the two that the owner has granted; otherwise the function list opens.
   const landing=store=>store?.capabilities.includes('sales.read')?'sales':store?.capabilities.includes('payments.read')?'payments':'';
-  const showStore=(id,nextView)=>{sequence.current++;setData(null);setDetail(null);setAreaNotice('');setToolsOpen(null);setStoreId(id);setView(nextView??landing(identity?.stores.find(s=>s.id===id)));setPage('stores')};
-  const leaveStore=nextPage=>{sequence.current++;setAreaNotice('');setStoreId('');setView('');setPage(nextPage)};
+  const showStore=(id,nextView)=>{sequence.current++;setData(null);setDetail(null);setAreaNotice('');setCommerce({open:false,minimized:false});setStoreId(id);setView(nextView??landing(identity?.stores.find(s=>s.id===id)));setPage('stores')};
+  const leaveStore=nextPage=>{sequence.current++;setCommerce({open:false,minimized:false});setAreaNotice('');setStoreId('');setView('');setPage(nextPage)};
   const areaView=(store,area)=>staffStoreMenu(store.capabilities).find(group=>group.key===area)?.items[0]?.view;
   const chatView=store=>store.capabilities.includes('chat.read')?'chat':undefined;
   const peopleView=store=>areaView(store,'people');
@@ -222,9 +237,8 @@ export default function BackofficeStaffWorkspace({api,user,onLogout}){
   const navItem=(active,onClick,Icon,label)=><button type="button" className={active?'active':''} aria-current={active?'page':undefined} disabled={locked} onClick={onClick}><Icon/>{label}</button>;
   const storesActive=page==='stores'&&!people&&view!=='chat';
   const primary=view==='sales'?'shifts':view==='payments'?'payments':'';
-  const showTools=toolsOpen??(!landing(selected)||Boolean(view)&&!primary);
+  const showTools=!landing(selected)||Boolean(view)&&!primary;
   const openInvoices=()=>{setInvoicePage('archive');setView('invoices')};
-  const allCommerce=()=>{setToolsOpen(true);setOpenStoreGroup(expandedGroup||storeMenu[0]?.key||'')};
   return <BackofficeShell className="staff-backoffice owner-backoffice" companyName={identity?.companyName||user.company?.name||'MyWorkStation'} title={page==='dashboard'?'Αρχική':page==='company'?(companyActions.find(action=>action.key===view)?.label||'Εταιρικές λειτουργίες'):'Καταστήματα'} subtitle={`Καλώς ήρθες, ${identity?.fullName||user.fullName}`} navigation={<nav aria-label="Πλοήγηση προσωπικού BackOffice">
     {navItem(page==='dashboard',()=>leaveStore('dashboard'),LayoutDashboard,'Αρχική')}
     {verified&&identity?.stores.some(peopleView)&&navItem(page==='stores'&&Boolean(people),()=>openArea(peopleView,'το προσωπικό και το πρόγραμμα'),Users,'Προσωπικό & Πρόγραμμα')}
@@ -248,9 +262,9 @@ export default function BackofficeStaffWorkspace({api,user,onLogout}){
       {selected&&<StoreFrontTitlebar locked={locked} onBack={()=>leaveStore('stores')}>
         {canOpenFinancialReports&&<button type="button" className="cloud-refresh" aria-expanded={view==='financial-reports'} disabled={locked}
           onClick={()=>setView(view==='financial-reports'?'':'financial-reports')}>Οικονομικές αναφορές</button>}
-        {storeMenu.length>0&&<button type="button" className="cloud-refresh" aria-expanded={showTools} disabled={locked}
-          onClick={()=>showTools?setToolsOpen(false):allCommerce()}><BriefcaseBusiness/>Λοιπές εμπορικές λειτουργίες</button>}
-        {commerceView&&<button type="button" className="cloud-refresh" disabled={locked} onClick={openCommerce}><BriefcaseBusiness/>Εμπορική λειτουργία</button>}
+        {commerceItems.length>0&&<button type="button" className="cloud-refresh" aria-expanded={commerce.open&&commerceTab==='legacy'} disabled={locked}
+          onClick={()=>showCommerce('legacy')}><BriefcaseBusiness/>Λοιπές εμπορικές λειτουργίες</button>}
+        {openCommerce&&<button type="button" className="cloud-refresh" disabled={locked} onClick={openCommerce}><BriefcaseBusiness/>Εμπορική λειτουργία</button>}
         {capabilities.includes('invoices.read')&&<button type="button" className="cloud-refresh" aria-expanded={view==='invoices'} disabled={locked} onClick={openInvoices}>Θυρίδα τιμολογίων καταστήματος</button>}
         {canOpenSupplierComparison&&<button type="button" className="cloud-refresh" aria-expanded={view==='supplier-comparison'} disabled={locked}
           onClick={()=>setView(view==='supplier-comparison'?'':'supplier-comparison')}>Σύγκριση προμηθευτών</button>}
@@ -294,7 +308,14 @@ export default function BackofficeStaffWorkspace({api,user,onLogout}){
         </nav>
       </section>}
     </section>
-    <section className="backoffice-module-workspace staff-module-presentation">
+    <section className={`backoffice-module-workspace staff-module-presentation${commerce.open&&selected?` commerce-overlay${commerce.minimized?' window-minimized':''}`:''}`}>
+      <div className={`staff-commerce-frame${commerce.open&&selected?` commerce-shell ${commerce.minimized?'window-minimized':'window-maximized'}`:''}`}>
+      {commerce.open&&selected&&<StaffCommerceWindow tabs={commerceTabs} active={commerceTab} onTab={showCommerce}
+        locked={locked} minimized={commerce.minimized} onMinimize={()=>setCommerce({open:true,minimized:true})} onRestore={()=>setCommerce({open:true,minimized:false})} onClose={closeCommerce}/>}
+      <div className="staff-commerce-content">
+      {commerce.open&&selected&&commerceTab==='legacy'&&<StaffCommerceHome storeName={selected.name} items={commerceItems} view={view} onView={setView} onBack={()=>showCommerce('legacy')} locked={locked}/>}
+      {['products','wholesale'].map(mode=>view===`commerce-${mode}`&&selected&&verified&&<React.Suspense key={mode} fallback={<p role="status">Φόρτωση…</p>}>
+        <CommerceOwnerAreas key={`${mode}:${storeId}`} api={api} companyId={identity.companyId} mode={mode} granted={companyCapabilities} store={selected} onLock={setCommerceLocked}/></React.Suspense>)}
       {page==='stores'&&view==='supplier-create'&&selected&&identitySource.current?.api===api&&identitySource.current?.user===user&&
         <StoreSupplierCreatePanel api={scoped} companyId={identity.companyId} store={selected} authorityKey={identity.revision}/>}
       {selected&&identitySource.current?.api===api&&identitySource.current?.user===user&&finalPassiveStoreActions.some(action=>action.key===view)&&capabilities.includes(view)&&<StoreFinalPassiveReadView key={JSON.stringify([identity.userId||user.id,identity.companyId,identity.revision,storeId,view,capabilities])} api={scoped} companyId={identity.companyId} storeId={storeId} storeName={selected.name} capability={view} capabilities={capabilities} authorityKey={JSON.stringify([identity.userId||user.id,identity.companyId,identity.revision,storeId,capabilities])} onOpenSource={source=>{const target={INVOICE:['invoices.read','invoices'],PAYMENT:['approvals.read','approvals'],STOCK:['products.read','products']}[source];if(target&&capabilities.includes(target[0]))setView(target[1])}}/>}
@@ -373,5 +394,5 @@ export default function BackofficeStaffWorkspace({api,user,onLogout}){
       {stocktakeOperation?.kind==='CREATE'&&<button type="button" disabled={busy} onClick={()=>mutateStocktake(stocktakeOperation)}>Επαλήθευση ίδιας δημιουργίας</button>}
       {stocktakeOperation?.kind==='FINALIZE'&&<button type="button" disabled={busy} onClick={verifyFinalization}>Έλεγχος αποτελέσματος οριστικοποίησης</button>}
       {pending&&<button type="button" disabled={busy} onClick={()=>count(pending)}>Επαλήθευση ίδιας καταχώρισης</button>}
-    </section></BackofficeShell>;
+    </div></div></section></BackofficeShell>;
 }

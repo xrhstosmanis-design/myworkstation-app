@@ -40,6 +40,10 @@
 
 
 
+## 22/12/2026 — Παράθυρο «Εμπορική λειτουργία» χειριστών και Ιστορικό χειριστών · ASSIGNED `claude/operator-actions-history-20261222` · AWAITING CI
+
+Ο χειριστής ανοίγει το ίδιο παράθυρο με τον ιδιοκτήτη, μόνο με όσα έχουν δοθεί. Ο ιδιοκτήτης βλέπει «Ποιος έκανε τι» από το μενού. [Checkpoint](CHANGES/2026-12-22-operator-commerce-window-and-history.md)
+
 ## 22/12/2026 — Δικαιώματα ιδιοκτήτη σε χειριστές · Ομάδες 5 και 6/6 (εργαλεία, πληρωμές) · ASSIGNED `claude/owner-actions-settings-payments-20261222` · AWAITING CI
 
 Επτά δικαιώματα ανά κατάστημα: συνταγές, Price Checker, Barcode/Ράδιο, παραστατικό εξόδου, εικόνα επιχείρησης, αρχείο τράπεζας, έλεγχος καρτών. Ίδια πλακίδια πληρωμών με τον ιδιοκτήτη. [Checkpoint](CHANGES/2026-12-22-owner-actions-delegation-tools-payments.md)
