@@ -1,7 +1,7 @@
 import React from "react";
 
 const money=value=>new Intl.NumberFormat("el-GR",{style:"currency",currency:"EUR"}).format(Number(value||0));
-const time=value=>value?new Date(value).toLocaleString("el-GR",{timeZone:"Europe/Athens",day:"2-digit",month:"2-digit",hour:"2-digit",minute:"2-digit"}):"—";
+const time=value=>value?new Date(value).toLocaleString("el-GR",{timeZone:"Europe/Athens",day:"2-digit",month:"2-digit",hour:"2-digit",minute:"2-digit",hourCycle:"h23"}):"—";
 
 export default function CashReceiptNumbering({numbering}){
   if(!numbering?.available)return null;
