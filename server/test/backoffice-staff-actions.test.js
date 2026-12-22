@@ -128,6 +128,8 @@ test('actual admission binds actions to selected store/object and never grants o
    ['/api/cash-control/stores/a1/reporting-overview','GET',{},'shifts.read'],
    ['/api/cash/stores/a1/reporting-overview','GET',{},'shifts.read'],
    ['/api/purchase-orders/order/cancel-preview?storeId=a1','GET',{},'invoices.cancel'],
+   ['/api/purchase-orders/order','DELETE',{},'invoices.delete-draft'],
+   ['/api/purchase-orders/order/archive','POST',{},'invoices.archive'],
    ['/api/purchase-orders/order/cancel','POST',{storeId:'a1'},'invoices.cancel'],
    ['/api/purchase-orders/order','PATCH',{status:'INVOICED',expectedReopenVersion:0,excludeStockLineIds:['line-a']},'invoices.approve'],
    ['/api/transactions/stores/a1','POST',expense,'payments.expense'],
@@ -168,7 +170,8 @@ test('actual admission binds actions to selected store/object and never grants o
    ['/api/owner-shifts/foreign/closing-count','POST',{storeId:'a1'}],
    ['/api/owner-shifts/shift/closing-count','POST',{storeId:'a2'}],
    ['/api/commerce/purchases/doc/approve','POST',{}],
-   ['/api/purchase-orders/order','DELETE',{}]
+   ['/api/purchase-orders/foreign','DELETE',{}],
+   ['/api/purchase-orders/foreign/archive','POST',{}]
   ])assert.ok([403,404].includes((await send(path,method,body)).status),path);
   assert.equal(reached,before);
   p.grant(['shifts.read','shifts.close']);

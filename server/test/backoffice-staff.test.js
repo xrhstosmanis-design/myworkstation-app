@@ -11,7 +11,8 @@ test('invoice read is an exact list/file admission, never sync, AI, draft approv
   assert.equal(staffRequestCapability('GET','/api/commerce/documents/inbox/archive'),'invoices.read');
   assert.equal(staffRequestCapability('GET','/api/commerce/documents/inbox/invoice/file'),'invoices.read');
   assert.equal(staffRequestCapability('POST','/api/commerce/documents/mydata/sync'),'invoices.sync-mydata');
-  for(const [method,path] of [['POST','/api/commerce/documents/inbox/invoice/original'],['PATCH','/api/commerce/documents/inbox/invoice'],['DELETE','/api/commerce/documents/inbox/invoice'],['POST','/api/commerce/purchases/invoice/approve'],['POST','/api/commerce/ai-reader/jobs/job/confirm']])assert.equal(staffRequestCapability(method,path),null);
+  assert.equal(staffRequestCapability('DELETE','/api/commerce/documents/inbox/invoice'),'invoices.delete-draft');
+  for(const [method,path] of [['POST','/api/commerce/documents/inbox/invoice/original'],['PATCH','/api/commerce/documents/inbox/invoice'],['POST','/api/commerce/purchases/invoice/approve'],['POST','/api/commerce/ai-reader/jobs/job/confirm']])assert.equal(staffRequestCapability(method,path),null);
 });
 test('product view, creation and opening stock are independent explicit rights with dependency closure',()=>{
   const all=changeStaffCapability([],'products.opening-stock',true);
