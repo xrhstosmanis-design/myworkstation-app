@@ -12,6 +12,10 @@
 
 
 
+## 2026-12-22 — myDATA: κάλυψη γραμμών (Claude) + γραμμές από XML χωρίς PDF (AWAITING LAB)
+
+- Checkpoint: `CHECKPOINTS/CHANGES/2026-12-22-mydata-coverage-xml-lines.md`.
+
 ## 21/12/2026 — Αφαίρεση package-lock.json/.pyc από το #4895 (απέτυχε το deploy, χωρίς διακοπή) · AWAITING CI
 
 [Checkpoint](CHANGES/2026-12-21-remove-stray-lockfile.md)
