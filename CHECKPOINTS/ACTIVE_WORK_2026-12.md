@@ -11,6 +11,10 @@
 - Όταν και αυτό το αρχείο μεγαλώσει (ενδεικτικά πάνω από 256 KiB), συνεχίζουμε σε νέο αρχείο με τον ίδιο τρόπο.
 
 
+## 22/12/2026 — Σήμα τερματικού POS και παλιές εκκρεμείς offline πωλήσεις · ASSIGNED `fix/terminal-heartbeat-offline-evidence-20261222` · AWAITING CI
+
+Το online/offline ενημερωνόταν μόνο στη σύνδεση χειριστή. Τώρα ενημερώνεται από τον υπάρχοντα έλεγχο δικαιωμάτων του POS (30″). Εκκρεμείς offline πωλήσεις χωρίς νέα αναφορά για 24 ώρες εμφανίζονται ως «πιθανώς χαμένη πώληση». [Checkpoint](CHANGES/2026-12-22-terminal-heartbeat-offline-evidence.md)
+
 ## 21/12/2026 — ΚΑΠΝΟΠΟΛΙΣ χειρόγραφα ΤΔΑ-ΕΧ3 στον αναγνώστη Entersoft · AWAITING LAB
 
 Η σφραγίδα «ΧΕΙΡΟΓΡΑΦΟ» πριν από το τέλος των γραμμών μπλόκαρε 3 κενά πρόχειρα (Αχαρνών 1, ΠΑΝΟΡΜΟΥ 2). Τώρα γίνεται δεκτή μόνο η ακριβής σφραγίδα και μόνο στο τέλος. Checkpoint: [`CHANGES/2026-12-21-entersoft-handwritten-stamp.md`](CHANGES/2026-12-21-entersoft-handwritten-stamp.md).
@@ -43,6 +47,14 @@ CENTRAL-BACKOFFICE-ACCESS-01, ρητό αίτημα ιδιοκτήτη. Τέσσ
 ## 22/12/2026 — jszip στα dependencies του server · AWAITING CI
 
 Το deploy μετά το #4901 σταματά στο ERR_MODULE_NOT_FOUND jszip, γιατί ήταν devDependency και με NODE_ENV=production δεν εγκαθίσταται. [Checkpoint](CHANGES/2026-12-22-jszip-runtime-dependency.md)
+
+## 22/12/2026 — Συμπλήρωση από myDATA με γραμμές σε κιλά/λίτρα · `feat/mydata-prefill-weight-lines-20261222` · AWAITING LIVE
+
+Μία γραμμή βάρους απέρριπτε όλο το τιμολόγιο (ΔΑΤ 56280). [Checkpoint](CHANGES/2026-12-22-mydata-prefill-weight-lines.md)
+
+## 22/12/2026 — Πρόχειρο τιμολογίου από φωτογραφίες για χειριστές με δικαίωμα · `fix/staff-invoice-photo-draft-20261222` · AWAITING LIVE
+
+Ο φρουρός των αγορών απέρριπτε το `invoices.create` του προσωπικού. [Checkpoint](CHANGES/2026-12-22-staff-invoice-photo-draft.md)
 
 ## 2026-12-22 — Αποκατάσταση εκκίνησης production (mws_preserve_online_transaction_actor)
 - Κατάσταση: PR ανοιχτό. Τα deploys μετά το ba0a8f9 αποτύγχαναν στον έλεγχο reviewed database guard.
