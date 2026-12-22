@@ -12,6 +12,10 @@
 
 
 
+## 2026-12-22 — jszip ως runtime dependency (αποκατάσταση εκκίνησης, μέρος 2)
+- Κατάσταση: PR ανοιχτό. Η εκκίνηση σταματούσε σε ERR_MODULE_NOT_FOUND jszip.
+- Αρχείο: CHECKPOINTS/CHANGES/2026-12-22-jszip-runtime-dependency.md
+
 ## 2026-12-22 — Αποκατάσταση εκκίνησης production (mws_preserve_online_transaction_actor)
 - Κατάσταση: PR ανοιχτό. Τα deploys μετά το ba0a8f9 αποτύγχαναν στον έλεγχο reviewed database guard.
 - Αρχείο: CHECKPOINTS/CHANGES/2026-12-22-online-actor-function-reviewed-body.md
