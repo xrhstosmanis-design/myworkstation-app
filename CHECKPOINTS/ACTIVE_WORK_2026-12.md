@@ -13,6 +13,10 @@
 
 
 
+## 22/12/2026 — Συμπλήρωση από myDATA με γραμμές σε κιλά/λίτρα · `feat/mydata-prefill-weight-lines-20261222` · AWAITING LIVE
+
+Μία γραμμή βάρους απέρριπτε όλο το τιμολόγιο (ΔΑΤ 56280). [Checkpoint](CHANGES/2026-12-22-mydata-prefill-weight-lines.md)
+
 ## 2026-12-22 — Κάλυψη myDATA: επόμενη ενέργεια μετά την 3η προσπάθεια
 - Κατάσταση: PR ανοιχτό. Η κάλυψη πρότεινε λήψη για πρωτότυπα που η λήψη δεν ξαναδοκιμάζει.
 - Αρχείο: CHECKPOINTS/CHANGES/2026-12-22-mydata-coverage-final-attempts.md

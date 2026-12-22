@@ -20,7 +20,7 @@ import {z} from "zod";
 import {prisma} from "../prisma.js";
 import {mappingConfirmationUserId} from "../lib/supplier-mapping-confirmation-actor.js";
 import {learnCentralInvoiceCorrection} from "../lib/invoice-correction-learning.js";
-import {measuredPurchaseLineInput} from "../lib/assistant-measured-purchase-line.js";
+import {measuredPurchaseLineInput,resolvePendingMeasuredLine} from "../lib/assistant-measured-purchase-line.js";
 
 const router=Router();
 const roles=new Set(["SUPER_ADMIN","OWNER","ADMIN","MANAGER"]);
@@ -525,6 +525,12 @@ async function addPurchaseLine(tx,req,found,body){
   return {id:lineId,...c};
 }
 async function patchPurchaseLine(tx,req,found,current,body,{allowDelegatedTaxonomy=false}={}){
+  if(body.productId&&current.printedMeasureUnit&&!current.stockMeasureUnit){
+    const [card]=await tx.$queryRaw`SELECT p."unit" FROM "Product" p JOIN "StoreProduct" sp ON sp."productId"=p."id" AND sp."storeId"=${found.storeId} AND sp."active"=true
+      WHERE p."id"=${body.productId} AND p."companyId"=${found.companyId} AND p."active"=true LIMIT 1`;
+    if(!card)throw purchaseBatchError(404,"Δεν βρέθηκε ενεργό είδος στο κατάστημα.");
+    body=resolvePendingMeasuredLine(body,current,card);
+  }
   body=measuredPurchaseLineInput(body,current);
   if(body.productTaxonomy&&(req.user?.staffAccess===true&&!allowDelegatedTaxonomy||req.user?.tokenType==="STORE_OPERATOR"&&!req.posPurchaseOrderAccess?.canEditProductTaxonomy))throw purchaseBatchError(403,"Δεν έχεις δικαίωμα αλλαγής στοιχείων είδους.");
   const companyId=found.companyId;if(body.productId&&!await product(companyId,body.productId,tx))throw purchaseBatchError(404,"Δεν βρέθηκε το προϊόν.");const rounded=purchasePrintedRounding(found,body,current,calc(body,current)),c=rounded.calculated;

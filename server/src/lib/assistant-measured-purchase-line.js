@@ -15,6 +15,19 @@ export function measuredPurchaseLineInput(input, current = {}) {
   return { ...input, printedMeasureUnit, stockMeasureUnit, invoiceUnit: 'PACKAGE', stockUnitsPerInvoiceUnit: factor };
 }
 
+// A line transferred from myDATA in kilograms or litres has no stock unit yet.
+// Choosing an item takes the unit from the item card, never from the client.
+export function resolvePendingMeasuredLine(input, current, product) {
+  if (!current?.printedMeasureUnit || current.stockMeasureUnit || input.stockMeasureUnit || !product) return input;
+  const stockMeasureUnit = invoiceMeasureUnit(product.unit);
+  const factor = invoiceMeasureFactor(current.printedMeasureUnit, stockMeasureUnit);
+  if (!factor) {
+    const liquid = ['LITER', 'ML'].includes(invoiceMeasureUnit(current.printedMeasureUnit));
+    throw reviewError(`Η γραμμή είναι σε ${liquid ? 'λίτρα' : 'κιλά'}. Διάλεξε είδος με μονάδα ${liquid ? 'λίτρα' : 'κιλά ή γραμμάρια'}.`);
+  }
+  return { ...input, printedMeasureUnit: current.printedMeasureUnit, stockMeasureUnit, invoiceUnit: 'PACKAGE', stockUnitsPerInvoiceUnit: factor };
+}
+
 export function assertMeasuredPurchasePosting(lines, products) {
   const unitsById = new Map(products.map(product => [product.id, invoiceMeasureUnit(product.unit)]));
   for (const line of lines) {

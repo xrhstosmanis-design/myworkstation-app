@@ -1072,6 +1072,12 @@ async function prefillReviewDraft(tx,row,job,companyId,storeId,orderId,supplierI
     && /^(κιβώτιο|κιβωτια|κιβώτια|κυτίο|κυτιο|κυτία|κυτια|κιβ\.?|κβ\.?|carton)$/iu.test(line.measurementUnitTitle || "");
   const supplierCodes = [...new Set(lines.map(line => line.itemCode).filter(Boolean))];
   const byCode = await readConfirmedInvoiceMappings(tx,{companyId,storeId,supplierId,supplierCodes});
+  // myDATA states kilograms (2) or litres (3) on the line itself. Such a line
+  // no longer rejects the whole invoice: without a compatible confirmed item it
+  // is transferred unmatched and posting stays blocked until it is matched.
+  const xmlMeasured=!viewerLines&&!aggregatePdf&&diagnostics.prefillSource!=='PROVIDER_PDF'
+    ?lines.filter(line=>[2,3].includes(line.measurementUnit)&&isExactInvoiceMeasureQuantity(line.quantity)):[];
+  for(const line of xmlMeasured)line.printedMeasureUnit=line.measurementUnit===2?'KG':'LITER';
   const measuredLines=lines.filter(line=>line.printedMeasureUnit);
   if(measuredLines.length){
     const productIds=[...new Set(measuredLines.map(line=>byCode.get(line.itemCode)?.productId).filter(Boolean))].sort();
@@ -1083,10 +1089,15 @@ async function prefillReviewDraft(tx,row,job,companyId,storeId,orderId,supplierI
     for(const line of measuredLines){
       line.stockMeasureUnit=stockUnits.get(byCode.get(line.itemCode)?.productId);
       line.measureFactor=invoiceMeasureFactor(line.printedMeasureUnit,line.stockMeasureUnit);
+      if(!line.measureFactor&&xmlMeasured.includes(line)){
+        line.measurePending=true;line.stockMeasureUnit=null;line.measureFactor=0;
+        continue;
+      }
       if(!line.measureFactor||!isExactInvoiceMeasureQuantity(line.quantity))
         return skip(`Ο κωδικός ${line.itemCode} έχει μονάδα ${line.printedMeasureUnit==='KG'?'κιλά':'λίτρα'} στο PDF. Χρειάζεται επιβεβαιωμένη αντιστοίχιση προμηθευτή σε ενεργό είδος με συμβατή μονάδα αποθήκης.`);
     }
   }
+  const productFor = line => line.measurePending ? null : byCode.get(line.itemCode)?.productId ?? null;
   const invoiceUnit = line => line.printedMeasureUnit||line.measurementUnit===7?'PACKAGE':'PIECE';
   const unitsFor = line => line.measureFactor ?? (line.measurementUnit === 1 ? 1
     : isCarton(line) ? Number(byCode.get(line.itemCode)?.unitsPerPackage || 0)
@@ -1141,7 +1152,7 @@ async function prefillReviewDraft(tx,row,job,companyId,storeId,orderId,supplierI
         await tx.$executeRaw`INSERT INTO "PurchaseOrderLine"
           ("id","orderId","productId","supplierCode","description","quantity","unitCost","initialUnitCost","discount1","discount2","discount3",
            "invoiceUnit","stockUnitsPerInvoiceUnit","vatRate","netAmount","vatAmount","grossAmount")
-          VALUES (${id},${orderId},${byCode.get(line.itemCode)?.productId??null},${line.itemCode},${line.description},${line.quantity},
+          VALUES (${id},${orderId},${productFor(line)},${line.itemCode},${line.description},${line.quantity},
            ${economics.unitCost}::numeric,${economics.initialUnitCost}::numeric,${economics.discount1}::numeric,${economics.discount2}::numeric,${economics.discount3}::numeric,
            ${invoiceUnit(line)},${unitsFor(line)},${vatRates.get(line.vatCategory)},${netAmount}::numeric,${vatAmount}::numeric,${grossAmount}::numeric)`;
         if(line.printedMeasureUnit)await tx.$executeRaw`UPDATE "PurchaseOrderLine"
@@ -1153,9 +1164,12 @@ async function prefillReviewDraft(tx,row,job,companyId,storeId,orderId,supplierI
       await tx.$executeRaw`INSERT INTO "PurchaseOrderLine"
         ("id","orderId","productId","supplierCode","description","quantity","unitCost","initialUnitCost",
          "invoiceUnit","stockUnitsPerInvoiceUnit","vatRate","netAmount","vatAmount","grossAmount")
-        VALUES (${id},${orderId},${byCode.get(line.itemCode)?.productId ?? null},${line.itemCode},${line.description},${line.quantity},
-          ${unitCost},${unitCost},${line.measurementUnit === 7 ? 'PACKAGE' : 'PIECE'},${unitsFor(line)},${vatRates.get(line.vatCategory)},${line.netValue},${line.vatAmount},
+        VALUES (${id},${orderId},${productFor(line)},${line.itemCode},${line.description},${line.quantity},
+          ${unitCost},${unitCost},${invoiceUnit(line)},${unitsFor(line)},${vatRates.get(line.vatCategory)},${line.netValue},${line.vatAmount},
           ${(cents(line.netValue) + cents(line.vatAmount)) / 100})`;
+      if(line.printedMeasureUnit)await tx.$executeRaw`UPDATE "PurchaseOrderLine"
+        SET "printedMeasureUnit"=${line.printedMeasureUnit},"stockMeasureUnit"=${line.stockMeasureUnit}
+        WHERE "id"=${id} AND "orderId"=${orderId}`;
     }
     if(aggregatePdf){
       await tx.$executeRaw`UPDATE "PurchaseOrderLine" AS l
@@ -1167,7 +1181,7 @@ async function prefillReviewDraft(tx,row,job,companyId,storeId,orderId,supplierI
       FROM jsonb_each(to_jsonb(l)) e) AS row FROM "PurchaseOrderLine" l WHERE l."orderId"=${orderId} ORDER BY l."id" LIMIT 251`:[];
     const rowsFingerprint=myDataPrintedEconomicsRowsFingerprint(persisted.map(x=>x.row));
     if(printed){
-      const expected=new Map(inserted.map(({id,line,economics:p})=>[id,{productId:byCode.get(line.itemCode)?.productId??null,
+      const expected=new Map(inserted.map(({id,line,economics:p})=>[id,{productId:productFor(line),
         supplierCode:line.itemCode,description:line.description,quantity:line.quantity,unitCost:p.unitCost,initialUnitCost:p.initialUnitCost,
         discount1:p.discount1,discount2:p.discount2,discount3:p.discount3,exciseTotal:0,vatRate:vatRates.get(line.vatCategory),
         netAmount:line.netValue,vatAmount:line.vatAmount,grossAmount:(cents(line.netValue)+cents(line.vatAmount))/100,
