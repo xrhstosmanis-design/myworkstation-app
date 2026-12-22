@@ -176,7 +176,16 @@ export const backofficeFunctionCatalogue=Object.freeze([
       "price-edit",
       "import",
       "export",
-      "print"
+      "print",
+      "history",
+      "bulk-edit",
+      "delivery",
+      "merge",
+      "stock-package",
+      "destroy",
+      "supplier-return",
+      "stock-transfer",
+      "stock-reset"
     ]
   },
   {

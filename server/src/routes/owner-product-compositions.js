@@ -61,7 +61,7 @@ router.delete("/:productId/recipe-items/:id",async(req,res,next)=>{try{const par
 
 
 async function packageScope(req){
- if(scope||req.user?.staffAccess||req.user?.tokenType==='STORE_OPERATOR')throw Object.assign(new Error('Η ρύθμιση συσκευασίας γίνεται από τον ιδιοκτήτη στο κατάστημα.'),{status:403});
+ if(scope||(req.user?.staffAccess&&req.staffOwnerAction!=='products.stock-package')||req.user?.tokenType==='STORE_OPERATOR')throw Object.assign(new Error('Η ρύθμιση συσκευασίας γίνεται από τον ιδιοκτήτη στο κατάστημα.'),{status:403});
  const storeId=String(req.query.storeId||'');if(!storeId)throw Object.assign(new Error('Επίλεξε κατάστημα.'),{status:400});
  const found=await prisma.store.findFirst({where:{id:storeId,companyId:req.user.companyId,active:true},select:{id:true}});if(!found)throw Object.assign(new Error('Δεν βρέθηκε το κατάστημα.'),{status:404});
  return {companyId:req.user.companyId,storeId,productId:req.params.productId,user:req.user};

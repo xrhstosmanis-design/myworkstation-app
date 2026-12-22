@@ -20,6 +20,7 @@ function requireAccess(req,res,next){
   if(scope?.kind==='POS_INVENTORY')return next();
   if(req.user?.staffAccess===true){
     const capability=req.staffGrant?.capability;
+    if(req.staffOwnerAction==='products.stock-transfer'&&capability===req.staffOwnerAction&&req.method==='POST'&&req.path==='/stock-transfer')return next();
     if(req.method==='GET'&&req.path==='/duplicates'&&capability==='inventory.duplicates.read')return next();
     if(capability==='products.read'&&((req.method==='GET'&&req.path!=='/duplicates')||(req.method==='POST'&&req.path==='/export-xlsx')))return next();
     return res.sendStatus(403);

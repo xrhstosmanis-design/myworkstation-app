@@ -27,6 +27,10 @@
 
 
 
+## 22/12/2026 — Δικαιώματα ιδιοκτήτη σε χειριστές · Ομάδα 3/6 (είδη και απόθεμα) · ASSIGNED `claude/owner-actions-products-20261222` · AWAITING CI
+
+Δέκα ξεχωριστά δικαιώματα ανά κατάστημα στην ίδια οθόνη αποθήκης: ομαδική διόρθωση, συγχώνευση, Excel, φύρα, επιστροφή, μεταφορά, μηδενισμός, e-Delivery, συσκευασία, ιστορικό. [Checkpoint](CHANGES/2026-12-22-owner-actions-delegation-products-stock.md)
+
 ## 22/12/2026 — Δικαιώματα ιδιοκτήτη σε χειριστές · Ομάδα 2/6 (τιμολόγια, πελάτες, βασικές ρυθμίσεις) · ASSIGNED `claude/owner-actions-invoices-20261222` · AWAITING CI
 
 Συνέχεια CENTRAL-BACKOFFICE-ACCESS-01. Αρχειοθέτηση και διαγραφή προχείρων ανά κατάστημα, και 11 πλήρεις οθόνες ιδιοκτήτη που δίνονται με ξεχωριστή εταιρική επιλογή. [Checkpoint](CHANGES/2026-12-22-owner-actions-delegation-invoices-customers-settings.md)
