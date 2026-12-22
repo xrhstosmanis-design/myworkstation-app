@@ -70,9 +70,12 @@ export default function OwnerProductCenter({
   api,
   stores = [],
   onOpenFullProduct,
+  onlyTabs = null,
 }) {
+  const shows = key => !onlyTabs || onlyTabs.includes(key);
   const [tab, setTab] = useState(
     () => {
+      if (onlyTabs) return onlyTabs[0];
       const savedTab = sessionStorage.getItem("mws:owner-products-tab");
       return savedTab === "promotion-analytics" && !promotionAnalyticsStore ? "promotions" : savedTab || "master";
     },
@@ -155,7 +158,7 @@ export default function OwnerProductCenter({
       : catalog;
   }, [catalog, promotionQuery]);
   useEffect(() => {
-    sessionStorage.setItem("mws:owner-products-tab", tab);
+    if (!onlyTabs) sessionStorage.setItem("mws:owner-products-tab", tab);
   }, [tab]);
   useEffect(() => {
     const refresh = () => loadCatalog();
@@ -889,6 +892,7 @@ export default function OwnerProductCenter({
       </div>
       <div className="owner-product-tabs">
         <button
+          style={shows("master") ? undefined : {display:"none"}}
           className={tab === "master" ? "active" : ""}
           onClick={() => setTab("master")}
         >
@@ -896,6 +900,7 @@ export default function OwnerProductCenter({
           Master Catalog
         </button>
         <button
+          style={shows("prices") ? undefined : {display:"none"}}
           className={tab === "prices" ? "active" : ""}
           onClick={() => setTab("prices")}
         >
@@ -903,6 +908,7 @@ export default function OwnerProductCenter({
           Τιμές ανά κατάστημα
         </button>
         <button
+          style={shows("bulk") ? undefined : {display:"none"}}
           className={tab === "bulk" ? "active" : ""}
           onClick={() => setTab("bulk")}
         >
@@ -910,6 +916,7 @@ export default function OwnerProductCenter({
           Μαζική αλλαγή τιμών
         </button>
         <button
+          style={shows("promotions") ? undefined : {display:"none"}}
           className={tab === "promotions" ? "active" : ""}
           onClick={() => setTab("promotions")}
         >
@@ -922,6 +929,7 @@ export default function OwnerProductCenter({
           </button>
         )}
         <button
+          style={shows("promotion-import") ? undefined : {display:"none"}}
           className={tab === "promotion-import" ? "active" : ""}
           onClick={() => setTab("promotion-import")}
         >
@@ -929,6 +937,7 @@ export default function OwnerProductCenter({
           Excel / Barcode
         </button>
         <button
+          style={shows("inventory2") ? undefined : {display:"none"}}
           className={tab === "inventory2" ? "active" : ""}
           onClick={() => setTab("inventory2")}
         >

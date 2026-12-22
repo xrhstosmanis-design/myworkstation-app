@@ -31,8 +31,10 @@ async function ensurePromotionUsageColumns() {
   );
 }
 
+// auth admitted this one exact request of an owner screen the operator was given.
+const ownerAdmitted=req=>Boolean(req.staffOwnerArea)||req.staffOwnerAction==='products.wholesale-price';
 function requireAccess(req, res, next) {
-  if(req.user?.staffAccess===true){
+  if(req.user?.staffAccess===true&&!ownerAdmitted(req)){
     const path=String(req.originalUrl||'').split('?')[0];
     if(req.method==='GET'&&req.staffGrant?.capability==='promotions.read'&&['/api/price-catalog/promotions/scoped','/api/price-catalog/promotions/analysis'].includes(path))return next();
     return next(staffError());
@@ -64,7 +66,7 @@ export async function prepareScopedPromotions() {
 
 router.use(async (req, res, next) => {
   try {
-    if(req.user?.staffAccess===true)return next();
+    if(req.user?.staffAccess===true&&!ownerAdmitted(req))return next();
     await prepareScopedPromotions();
     next();
   } catch (error) {
@@ -551,7 +553,7 @@ router.put("/promotions/:promotionId/stores", async (req, res, next) => {
 });
 
 async function delegatedPromotionStore(req){
-  if(req.user?.staffAccess!==true)return '';
+  if(req.user?.staffAccess!==true||ownerAdmitted(req))return '';
   const storeId=req.query.storeId;
   if(typeof storeId!=='string'||!storeId||storeId!==req.user.storeId||req.staffGrant?.capability!=='promotions.read')throw staffError();
   await requireStaffGrant(prisma,req.user,storeId,'promotions.read');

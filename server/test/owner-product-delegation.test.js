@@ -23,6 +23,7 @@ function fixture(){
 }
 const p='/api/owner-products',a='/api/inventory-archive';
 const samples=[
+  ['products.wholesale-price','GET','/api/price-catalog/lookups',{}],['products.wholesale-price','GET','/api/price-catalog/wholesale',{}],['products.wholesale-price','POST','/api/price-catalog/wholesale',{}],
   ['products.history','GET',`${p}/x/price-history`,{query:{storeId:'a1'}}],['products.history','GET',`${p}/x/purchases`,{query:{storeId:'a1'}}],
   ['products.bulk-edit','PATCH',`${p}/bulk-card`,{body:{storeId:'a1'}}],['products.delivery','GET',`${p}/x/delivery`,{}],['products.delivery','PATCH',`${p}/x/delivery`,{}],
   ['products.merge','POST',`${p}/merge/preview`,{body:{storeId:'a1'}}],['products.merge','POST',`${p}/merge/confirm`,{body:{storeId:'a1'}}],

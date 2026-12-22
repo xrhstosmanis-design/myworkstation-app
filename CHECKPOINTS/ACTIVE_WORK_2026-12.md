@@ -32,6 +32,10 @@
 
 
 
+## 22/12/2026 — Δικαιώματα ιδιοκτήτη σε χειριστές · Ομάδα 4/6 (προσφορές, χονδρική) · ASSIGNED `claude/owner-actions-promotions-wholesale-20261222` · AWAITING CI
+
+Έξι πλήρεις οθόνες ιδιοκτήτη με ξεχωριστή εταιρική επιλογή (προσφορές, κατάλογος/τιμές, πελάτες, τιμοκατάλογοι, παραγγελίες και site χονδρικής) και τιμή χονδρικής ανά πελάτη. [Checkpoint](CHANGES/2026-12-22-owner-actions-delegation-promotions-wholesale.md)
+
 ## 22/12/2026 — Δικαιώματα ιδιοκτήτη σε χειριστές · Ομάδα 3/6 (είδη και απόθεμα) · ASSIGNED `claude/owner-actions-products-20261222` · AWAITING CI
 
 Δέκα ξεχωριστά δικαιώματα ανά κατάστημα στην ίδια οθόνη αποθήκης: ομαδική διόρθωση, συγχώνευση, Excel, φύρα, επιστροφή, μεταφορά, μηδενισμός, e-Delivery, συσκευασία, ιστορικό. [Checkpoint](CHANGES/2026-12-22-owner-actions-delegation-products-stock.md)

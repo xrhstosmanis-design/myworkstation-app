@@ -8,6 +8,8 @@ import ManagementCategoriesPanel from '../commerce/ManagementCategoriesPanel.jsx
 import ManagementVatDepartmentsPanel from '../commerce/ManagementVatDepartmentsPanel.jsx';
 import ManagementProductCompaniesPanel from '../commerce/ManagementProductCompaniesPanel.jsx';
 import ManagementModifiersPanel from '../commerce/ManagementModifiersPanel.jsx';
+import OwnerProductCenter from '../commerce/OwnerProductCenter.jsx';
+import WholesaleB2BPanel from '../commerce/WholesaleB2BPanel.jsx';
 import {mountCustomerControl} from '../commerce/installCustomerControlSuiteV2.js';
 
 function CustomersArea({api,stores}){
@@ -23,6 +25,7 @@ function ModifiersArea({api,stores,onClose}){
   return <>{stores.length>1&&<label>Κατάστημα για τιμές αποθήκης <select value={storeId} onChange={event=>setChosen(event.target.value)}><option value="">Επιλογή καταστήματος</option>{stores.map(store=><option key={store.id} value={store.id}>{store.name}</option>)}</select></label>}
     <ManagementModifiersPanel key={storeId} api={api} storeId={storeId} onClose={onClose}/></>;
 }
+const promotionTabs=['promotions','promotion-import'],catalogTabs=['master','prices'];
 const panels={
   'owner-area.expense-categories':ManagementExpenseCategoriesPanel,
   'owner-area.customer-categories':ManagementCustomerCategoriesPanel,
@@ -34,6 +37,12 @@ const panels={
   'owner-area.vat-departments':props=><ManagementVatDepartmentsPanel {...props} canEditProduct={false}/>,
   'owner-area.product-companies':ManagementProductCompaniesPanel,
   'owner-area.modifiers':ModifiersArea,
+  'owner-area.promotions':({api,stores})=><OwnerProductCenter api={api} stores={stores} onlyTabs={promotionTabs}/>,
+  'owner-area.product-catalog':({api,stores})=><OwnerProductCenter api={api} stores={stores} onlyTabs={catalogTabs}/>,
+  'owner-area.wholesale-customers':({api,stores})=><WholesaleB2BPanel api={api} stores={stores} onlyTab="customers"/>,
+  'owner-area.wholesale-prices':({api,stores})=><WholesaleB2BPanel api={api} stores={stores} onlyTab="prices"/>,
+  'owner-area.wholesale-orders':({api,stores})=><WholesaleB2BPanel api={api} stores={stores} activeStoreId={stores.length===1?stores[0].id:''} onlyTab="orders"/>,
+  'owner-area.wholesale-portal':({api,stores})=><WholesaleB2BPanel api={api} stores={stores} activeStoreId={stores.length===1?stores[0].id:''} onlyTab="portal"/>,
 };
 // The owner's own screen, with every request bound to the granted area.
 export default function CompanyOwnerArea({api,companyId,capability,stores=[],onClose=()=>{}}){
