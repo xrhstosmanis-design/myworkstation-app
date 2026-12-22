@@ -90,6 +90,20 @@ test('fails closed on any mismatch',()=>{
 import {readFileSync} from 'node:fs';
 import {entersoftAggregateGroups} from '../src/mydata-original.js';
 
+// Handwritten series ΤΔΑ-ΕΧ3 (ΤΔΑ-ΕΧ3-05392, ΠΑΝΟΡΜΟΥ): real stored text, abridged header.
+const handwritten="ΣΤΟΙΧΕΙΑ ΣΥΜΒΑΛΛΟΜΕΝΟΥ\n\nΚΩΔΙΚΟΣ\n \n11301903\n\nΚΩΔΙΚΟΣ\n \nΠΕΡΙΓΡΑΦΗ\n \nΜ/Μ\n \nΠΟΣΟΤΗΤΑ\n \nΤΙΜΗ ΜΟΝ.\n \nΑΞΙΑ ΠΡΟ\n \nΕΚΠΤ.1\n \nΕΚΠΤ.2\n \nΕΚΠΤ.€\n \nΤΕΛΙΚΗ ΑΞΙΑ\n \nΦΠΑ%\n\nΕΙΔΟΣ ΠΑΡΑΣΤΑΤΙΚΟΥ\n\nΤΔΑ-ΕΧ3-05392\n \n23/11/2026\n\n1/1\n\n5403455\n \nFLORINA\n \nICE\n \nTEA\n \n500ml\n \nΡΟΔΑΚΙΝΟ\n \n&\n \nΦΡΟΥΤΑ\n \nΤΟΥ\n \nΠΑΘΟΥΣ\n \nΠΡΑΣΙΝΟ\n \nX1\n \nΤΕΜ.\n \n12,00\n \n0,70000\n \n8,400\n \n0,00\n \n8,40\n \n13\n\n5403456\n \nFLORINA\n \nICE\n \nTEA\n \n500ml.\n \nΦΡΟΥΤΑ\n \nΤΟΥ\n \nΔΑΣΟΥΣ\n \nΜΩΒ\n \nX1\n \nΤΕΜ.\n \n12,00\n \n0,70000\n \n8,400\n \n0,00\n \n8,40\n \n13\n\nΧΕΙΡΟΓΡΑΦΟ\n\nΗμ/νία:\n \n23/11/2026\n \n10:53\n\nΗμ/νία\nέκδοσης:\n\n23/11/2026\n21:21:01\n\n#______________________________#\n\nΚΑΘΑΡΗ ΑΞΙΑ\n \n% ΦΠΑ\n \nΑΞΙΑ ΦΠΑ\n \nΑΞΙΑ ΠΡΟ\n \nΕΚΠΤΩΣΗ\n \nΑΞΙΑ ΜΕΤΑ\n \nΣΥΝΟΛΟ ΦΠΑ\n \nΓΕΝΙΚΟ ΣΥΝΟΛΟ\n \nΤΕΛΙΚΗ ΑΞΙΑ\n \nΠΡΟΗΓ. ΥΠΟΛΟΙΠΟ\n \nΝΕΟ ΥΠΟΛΟΙΠΟ\n\n16,80\n \n13,00\n \n2,18\n \n16,80\n \n0,00\n \n16,80\n \n2,18\n \n18,98\n \n18,98\n \n0,00\n \n0,00\n\n0,00\n \n0,00\n \n0,00\n\n0,00\n \n0,00\n \n0,00\n \nΣΥΝ.\n \nΠΟΣΟΤΗΤΑ\n \n24,00\n \nΣΥΝ.\n \nΒΑΡΟΣ\n\nΕΙΣΠΡΑΧΘΗΚΕ ΣΕ ΜΕΤΡΗΤΑ ΤΟ ΠΟΣΟ €\n\nΠάροχος:\n \nENTERSOFTONE Α.Ε.";
+const hwArgs=[1,{netAmount:16.8,vatAmount:2.18,grossAmount:18.98},[{rate:13,net:16.8,vat:2.18,category:2}]];
+test('handwritten ΤΔΑ-ΕΧ invoice: the ΧΕΙΡΟΓΡΑΦΟ stamp before the end of items is accepted',()=>{
+  const parsed=parseEntersoftLines(handwritten,...hwArgs);
+  assert.ok(parsed);
+  assert.deepEqual(parsed.lines.map(line=>[line.itemCode,line.quantity,line.netAmount,line.vatAmount]),[['5403455',12,8.4,1.09],['5403456',12,8.4,1.09]]);
+  assert.equal(parsed.lines.reduce((sum,line)=>sum+line.grossAmount,0).toFixed(2),'18.98');
+  // Only the exact stamp, only right before the end marker.
+  assert.equal(parseEntersoftLines(handwritten.replace('Ημ/νία:','Ημ/νία'),...hwArgs),null);
+  assert.equal(parseEntersoftLines(handwritten.replace('10:53','10:53\nΧ'),...hwArgs),null);
+  assert.equal(parseEntersoftLines(handwritten.replace('\n\n#______________________________#','\n\nΑ\n\n#______________________________#'),...hwArgs),null);
+});
+
 test('XML groups: one bare aggregate per VAT category, adding up to the totals',()=>{
   const line=(n,net,vat,vatCategory,extra={})=>({lineNumber:n,itemCode:'',description:'',netValue:net,vatAmount:vat,vatCategory,...extra});
   const row={totalNet:133,totalVat:30.08};
