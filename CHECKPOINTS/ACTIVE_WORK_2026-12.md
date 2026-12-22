@@ -13,6 +13,10 @@
 
 
 
+## 22/12/2026 — «Χωρίς φορολογικό παραστατικό» και αρίθμηση αποδείξεων · ASSIGNED `fix/fiscal-indicator-receipt-gaps-20261222` · AWAITING CI
+
+Η σύνοψη ταμείων έβγαζε κάθε πώληση «χωρίς παραστατικό». Τώρα διαβάζει αν η πώληση εκδόθηκε και δείχνει χωριστά τους αριθμούς απόδειξης που λείπουν από το POS (FTEXT). [Checkpoint](CHANGES/2026-12-22-fiscal-indicator-receipt-numbering.md)
+
 ## 2026-12-22 — Σύνδεσμος Claude: απαγόρευση κώδικα/επέκτασης του MyWorkStation
 - Κατάσταση: PR ανοιχτό.
 - Αρχείο: CHECKPOINTS/CHANGES/2026-12-22-claude-connector-no-software-changes.md

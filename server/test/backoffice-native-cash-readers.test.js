@@ -23,7 +23,10 @@ test('cash canonical reader bodies match the reviewed report contracts outside i
   const expected=name==='readCashSessionInvestigation'?body
     .replace('  findings.push(...cashExpenseFindings(expenseChecks));',
       '  const allocationsByPayment=new Map(expenseChecks.filter(row=>row.allocations).map(row=>[row.id,row.allocations]));\n  findings.push(...cashExpenseFindings(expenseChecks));')
-    .replace('amount:money(row.amount)})),auditEvents','amount:money(row.amount),allocations:allocationsByPayment.get(row.id)})),auditEvents'):body;
+    .replace('amount:money(row.amount)})),auditEvents','amount:money(row.amount),allocations:allocationsByPayment.get(row.id)})),auditEvents'):body
+    .replace(/prisma\.\$queryRaw`SELECT f\."saleId" FROM "FiscalDocument"[^`]*`/,()=>source.match(/prisma\.\$queryRaw`SELECT DISTINCT s\."id" AS "saleId"[^`]*`/)[0])
+    .replace('  res.json({date,',()=>'  const receiptNumbering=await readReceiptNumbering(prisma,{companyId:req.user.companyId,storeId:store.id,from:period.from,to:period.to});\n  res.json({date,')
+    .replace('alerts,reconciliation,recalculatedAt','alerts,reconciliation,receiptNumbering,recalculatedAt');
   assert.equal(normalize(source.slice(start,end)),expected,name);
  }
 });

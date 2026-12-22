@@ -1,6 +1,7 @@
 import CashPosPaperReport from './CashPosPaperReport.jsx';
 import CashPaperReadingPanel from "../shared/CashPaperReadingPanel.jsx";
 import CashReconciliationPanel from "../shared/CashReconciliationPanel.jsx";
+import CashReceiptNumbering from "./CashReceiptNumbering";
 import CashFinalResultPanel from "./CashFinalResultPanel.jsx";
 import CashReportPeriodFields from "../platform/CashReportPeriodFields.jsx";
 import StorePendingInvoicePanel from "../store/StorePendingInvoicePanel.jsx";
@@ -167,6 +168,7 @@ export default function CashControlPanel({api,store,readOnly=false,canReview=fal
       </section>
       {(data?.offlineSync?.rows||[]).length>0&&<div className="cash-history"><h4>Offline συναλλαγές</h4><div className="cash-history-list">{data.offlineSync.rows.slice(0,10).map(row=><div className="cash-history-row" key={row.clientTransactionId}><div><b>{offlineSaleLabel(row)} · {String(row.clientTransactionId).slice(0,8)}</b><small>{when(row.firstReportedAt||row.lastReportedAt)} · προσπάθειες {row.attempts}{row.idempotentReplay?" · DUPLICATE/REPLAY":""}</small></div><span className={`status-pill ${row.status==="SYNCED"?"active":"revoked"}`}>{offlineSaleLabel(row)}</span><div><span>Sale</span><b>{row.saleId||"—"}</b></div><div><span>Σφάλμα</span><b>{row.lastErrorCode||"—"}</b></div></div>)}</div></div>}
       {investigation?.session?.storeId===store.id&&<section className="cash-investigation" aria-label="Στοιχεία παράδοσης και χειρόγραφων"><header><h4>{investigation.session.openedByName||"Βάρδια"} · {when(investigation.session.openedAt)}</h4><button type="button" onClick={()=>{investigationSequence.current++;setInvestigation(null);setBusy(false)}}>Κλείσιμο</button></header>{investigation.status==="AWAITING_COUNT"&&<p>Εκκρεμεί η πραγματική καταμέτρηση της βάρδιας.</p>}<p>Αρχική διαφορά μετρητών: {money(investigation.initialVariance)}. Διαφορά POS–EFTPOS: {money(investigation.cardVariance)}.</p>{investigation.reviewEvidence?cashChatEvidenceLines(investigation.reviewEvidence).map((line,index)=><p key={index}>{line}</p>):<p>Δεν υπάρχουν διαθέσιμα πρόσθετα στοιχεία για τον συγκεκριμένο ρόλο.</p>}</section>}
+      <CashReceiptNumbering numbering={daily?.receiptNumbering}/>
       {period==="DAY"&&<CashFinalResultPanel api={api} storeId={store.id} date={reportDate}/>}
       <CashPaperReadingPanel api={api} storeId={store.id}/>
       <CashReconciliationPanel api={api} storeId={store.id} from={daily?.from||daily?.date||reportDate} to={daily?.to||daily?.date||reportDate}/>
