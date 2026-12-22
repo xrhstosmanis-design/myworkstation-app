@@ -17,7 +17,7 @@ import {invoiceNodes,invoiceRecipientBranch,invoiceSummary,myDataError,nextPage,
 import {myDataHttpError} from "../mydata-http-error.js";
 import {archiveQuery,archiveExportRows,archiveReportHtml} from "../invoice-archive.js";
 import {linkStoredPosInvoicePhotos} from "../lib/pos-unlinked-mydata.js";
-import {prefillMyDataDraftFromProviderViewer,acquireOriginal,createStoredMyDataReviewDraft,createViewerOnlyXmlDrafts,myDataViewerOnlyMessage,myDataXmlDraftProvider,prepareMyDataXmlReviewDraft,replayPanormouNovemberXmlDrafts,fetchStaffMyDataInboxOriginal,prefillStoredMyDataDraft,providerOriginalRecoveryLinkPattern} from "../mydata-original.js";
+import {prefillMyDataDraftFromProviderViewer,prefillMyDataDraftFromXml,myDataXmlHasItemLines,acquireOriginal,createStoredMyDataReviewDraft,createViewerOnlyXmlDrafts,myDataViewerOnlyMessage,myDataXmlDraftProvider,prepareMyDataXmlReviewDraft,replayPanormouNovemberXmlDrafts,fetchStaffMyDataInboxOriginal,prefillStoredMyDataDraft,providerOriginalRecoveryLinkPattern} from "../mydata-original.js";
 import {lifecycleContext,withLifecycleContext} from '../services/store-lifecycle-context.js';
 import {assertLifecycleMutation,readLifecycleGeneration,lifecycleMyDataLockKey} from '../services/store-lifecycle-generation.js';
 
@@ -538,30 +538,82 @@ router.get("/documents/mydata/orders/:orderId/local-prefill",requireCompanyModul
       s."name" AS "supplierName",m."mark",m."invoiceType",m."totalGross",i."status" AS "inboxStatus",(i."attachmentId" IS NOT NULL) AS "hasOriginalPdf",
       (i."attachmentId" IS NULL AND COALESCE((m."rawPayload"->>'originalAttempts')::int,0)>=3
         AND m."rawPayload"->>'xml' ~* '<(?:[[:alnum:]_]+:)?downloadingInvoiceUrl[^>]*>[[:space:]]*https://einvoice[.](?:impact|s1ecos)[.]gr/p/') AS "viewerFallback",
-      (SELECT COUNT(*)::int FROM "PurchaseOrderLine" l WHERE l."orderId"=o."id") AS "lineCount"
+      (SELECT COUNT(*)::int FROM "PurchaseOrderLine" l WHERE l."orderId"=o."id") AS "lineCount",m."rawPayload"->>'xml' AS "xml"
     FROM "PurchaseOrder" o
     LEFT JOIN "Supplier" s ON s."id"=o."supplierId"
     LEFT JOIN "MyDataInboundDocument" m ON m."companyId"=o."companyId" AND m."storeId"=o."storeId" AND m."rawPayload"->>'mydataDraftOrderId'=o."id"
     LEFT JOIN "DocumentInbox" i ON i."id"=m."inboxId" AND i."companyId"=m."companyId" AND i."storeId"=m."storeId"
     WHERE o."id"=${orderId} AND o."companyId"=${req.user.companyId} AND o."storeId"=${storeId} LIMIT 2`;
   if(!rows.length)return res.status(404).json({error:"Δεν βρέθηκε το πρόχειρο στο κατάστημα."});
-  const r=rows[0],why=rows.length>1?"Περισσότερα από ένα παραστατικά myDATA.":!r.mark?"Δεν προέρχεται από myDATA.":r.status!=="NEW"?`Κατάσταση ${r.status}.`
+  const r=rows[0],xmlItems=myDataXmlHasItemLines(r.xml),why=rows.length>1?"Περισσότερα από ένα παραστατικά myDATA.":!r.mark?"Δεν προέρχεται από myDATA.":r.status!=="NEW"?`Κατάσταση ${r.status}.`
     :r.sourceType!=="POS_OCR_DRAFT"?"Δεν είναι πρόχειρο myDATA.":r.reopenVersion!=="0"?"Έχει ξανανοιχτεί.":r.lineCount?`Έχει ήδη ${r.lineCount} γραμμές.`
-    :!r.hasOriginalPdf&&!r.viewerFallback?"Δεν υπάρχει αποθηκευμένο πρωτότυπο PDF (πρώτα λήψη πρωτοτύπων).":r.inboxStatus!=="IN_REVIEW"?"Το παραστατικό δεν είναι σε έλεγχο.":null;
+    :!r.hasOriginalPdf&&!r.viewerFallback&&!xmlItems?"Δεν υπάρχει αποθηκευμένο πρωτότυπο PDF (πρώτα λήψη πρωτοτύπων).":r.inboxStatus!=="IN_REVIEW"?"Το παραστατικό δεν είναι σε έλεγχο.":null;
   res.json({orderId:r.id,invoiceNumber:r.invoiceNumber,supplierName:r.supplierName||null,mark:r.mark||null,invoiceType:r.invoiceType||null,
-    totalGross:r.totalGross==null?null:Number(r.totalGross),lineCount:r.lineCount,hasOriginalPdf:Boolean(r.hasOriginalPdf),...(r.viewerFallback?{source:"PROVIDER_VIEWER"}:{}),eligible:!why,...(why?{why}:{})});
+    totalGross:r.totalGross==null?null:Number(r.totalGross),lineCount:r.lineCount,hasOriginalPdf:Boolean(r.hasOriginalPdf),...(!r.hasOriginalPdf&&xmlItems?{source:"MYDATA_XML"}:r.viewerFallback?{source:"PROVIDER_VIEWER"}:{}),eligible:!why,...(why?{why}:{})});
 }catch(error){next(error)}});
+// 22/12/2026: κάλυψη γραμμών myDATA (Claude, μόνο ανάγνωση): ποια εισερχόμενα δεν έχουν γραμμές, ανά πάροχο, και γιατί.
+router.get("/documents/mydata/coverage",requireCompanyModule("DOCUMENTS"),async(req,res,next)=>{try{
+  connectorOwnerOnly(req);
+  const q=z.object({storeId:z.string().min(1).max(160),from:z.string().regex(/^\d{4}-\d{2}-\d{2}$/),to:z.string().regex(/^\d{4}-\d{2}-\d{2}$/)}).parse(req.query||{});
+  const storeId=await connectorStore(req,q.storeId);
+  if(q.from>q.to||(Date.parse(q.to)-Date.parse(q.from))>93*86400000)throw syncError("Διάστημα έως 93 ημέρες.",400);
+  await ensureSchema();
+  const rows=await prisma.$queryRaw`
+    SELECT m."inboxId",m."mark",m."series",m."documentNumber",m."issuerVat",m."issueDate",m."invoiceType",m."totalGross",
+      i."status" AS "inboxStatus",(i."attachmentId" IS NOT NULL) AS "hasPdf",m."rawPayload"->>'xml' AS "xml",
+      m."rawPayload"->>'mydataDraftOrderId' AS "orderId",COALESCE((m."rawPayload"->>'originalAttempts')::int,0) AS "attempts",
+      m."rawPayload"->>'originalFailureStage' AS "failureStage",o."status" AS "orderStatus",s."name" AS "supplierName",
+      (SELECT COUNT(*)::int FROM "PurchaseOrderLine" l WHERE l."orderId"=o."id") AS "lineCount"
+    FROM "MyDataInboundDocument" m
+    JOIN "DocumentInbox" i ON i."id"=m."inboxId" AND i."companyId"=m."companyId" AND i."storeId"=m."storeId"
+    LEFT JOIN "PurchaseOrder" o ON o."id"=m."rawPayload"->>'mydataDraftOrderId' AND o."companyId"=m."companyId" AND o."storeId"=m."storeId"
+    LEFT JOIN "Supplier" s ON s."id"=o."supplierId"
+    WHERE m."companyId"=${req.user.companyId} AND m."storeId"=${storeId}
+      AND m."issueDate">=${q.from}::date AND m."issueDate"<(${q.to}::date+1)
+    ORDER BY m."issueDate",m."documentNumber" LIMIT 3000`;
+  const hostOf=xml=>{const m=String(xml||"").match(/downloadingInvoiceUrl[^>]*>\s*https?:\/\/([^/<\s]+)/i);return m?m[1].toLowerCase():null};
+  const byHost=new Map(),missing=[];let total=0,withLines=0,notNeeded=0,archived=0;
+  for(const r of rows){
+    total++;
+    const host=hostOf(r.xml)||"(χωρίς σύνδεσμο πρωτοτύπου)",h=byHost.get(host)||{host,documents:0,withLines:0,missing:0};
+    h.documents++;byHost.set(host,h);
+    if(r.lineCount>0){withLines++;h.withLines++;continue}
+    if(/^9\./.test(String(r.invoiceType||""))){notNeeded++;continue}
+    if(r.inboxStatus==="ARCHIVED"||r.orderStatus==="ARCHIVED"){archived++;continue}
+    h.missing++;
+    const xmlItems=myDataXmlHasItemLines(r.xml),link=Boolean(hostOf(r.xml));
+    let reason,action=null;
+    if(!r.orderId){reason="Δεν έχει δημιουργηθεί πρόχειρο ακόμα.";action="Λήψη myDATA (mws_prepare_mydata_sync)."}
+    else if(r.orderStatus!=="NEW"){reason=`Το πρόχειρο είναι ${r.orderStatus} χωρίς γραμμές.`}
+    else if(r.hasPdf){reason="Υπάρχει πρωτότυπο PDF αλλά οι γραμμές δεν συμπληρώθηκαν (μορφή που δεν διαβάζεται τοπικά ή σύνολα που δεν συμφωνούν).";action="Συμπλήρωση γραμμών (mws_prepare_mydata_prefill)· αν αποτύχει, βοηθός τιμολογίων."}
+    else if(xmlItems){reason="Δεν υπάρχει PDF, αλλά το XML έχει πλήρεις γραμμές.";action="Συμπλήρωση από το XML (mws_prepare_mydata_prefill)."}
+    else if(link&&r.attempts<4){reason=`Το πρωτότυπο δεν έχει κατέβει ακόμα (προσπάθειες ${r.attempts}${r.failureStage?`, στάδιο ${r.failureStage}`:""}).`;action="Λήψη πρωτοτύπων (mws_prepare_mydata_sync)."}
+    else if(link){reason=`Ο πάροχος δεν δίνει πρωτότυπο (προσπάθειες ${r.attempts}${r.failureStage?`, στάδιο ${r.failureStage}`:""}).`;action=/einvoice\.(impact|s1ecos)\.gr/.test(host)?"Γραμμές από τη σελίδα του παρόχου (mws_prepare_mydata_prefill).":"Φωτογραφία/PDF του τιμολογίου από το κατάστημα."}
+    else{reason="Χωρίς σύνδεσμο πρωτοτύπου και χωρίς είδη στο XML.";action="Φωτογραφία/PDF του τιμολογίου από το κατάστημα."}
+    missing.push({orderId:r.orderId||null,inboxId:r.inboxId,number:[r.series,r.documentNumber].filter(Boolean).join(" ")||null,mark:r.mark,
+      issuerVat:r.issuerVat||null,supplier:r.supplierName||null,issueDate:r.issueDate,invoiceType:r.invoiceType,
+      totalGross:r.totalGross==null?null:Number(r.totalGross),provider:host,reason,...(action?{action}:{})});
+  }
+  res.json({storeId,from:q.from,to:q.to,total,withLines,missing:missing.length,notNeeded,archived,
+    coveragePercent:total-notNeeded-archived>0?Math.round(withLines*1000/(total-notNeeded-archived))/10:null,
+    byProvider:[...byHost.values()].sort((a,b)=>b.missing-a.missing||b.documents-a.documents),
+    documents:missing.slice(0,200),truncated:missing.length>200||rows.length>=3000});
+}catch(error){next(error)}});
+
 router.post("/documents/mydata/orders/:orderId/local-prefill",requireCompanyModule("DOCUMENTS"),requireCompanyModule("INVENTORY"),async(req,res,next)=>{try{
   connectorOwnerOnly(req);
   const storeId=await connectorStore(req,req.body?.storeId),orderId=String(req.params.orderId||"").slice(0,180);
   await ensureSchema();
-  const [state]=await prisma.$queryRaw`SELECT (i."attachmentId" IS NOT NULL) AS "hasOriginalPdf" FROM "MyDataInboundDocument" m
+  const [state]=await prisma.$queryRaw`SELECT (i."attachmentId" IS NOT NULL) AS "hasOriginalPdf",m."rawPayload"->>'xml' AS "xml" FROM "MyDataInboundDocument" m
     JOIN "DocumentInbox" i ON i."id"=m."inboxId" AND i."companyId"=m."companyId" AND i."storeId"=m."storeId"
     WHERE m."companyId"=${req.user.companyId} AND m."storeId"=${storeId} AND m."rawPayload"->>'mydataDraftOrderId'=${orderId} LIMIT 1`;
   const params={companyId:req.user.companyId,storeId,orderId,actorId:req.user.id};
   // Without a stored PDF (provider original unavailable), read the impact viewer page.
+  // 22/12/2026: χωρίς PDF αλλά με πλήρεις γραμμές στο XML → γραμμές από το XML (καμία λήψη, κανένα AI).
   const result=state&&!state.hasOriginalPdf
-    ?await prefillMyDataDraftFromProviderViewer(prisma,params,async()=>{})
+    ?(myDataXmlHasItemLines(state.xml)
+      ?await prefillMyDataDraftFromXml(prisma,params,async()=>{})
+      :await prefillMyDataDraftFromProviderViewer(prisma,params,async()=>{}))
     :await prefillStoredMyDataDraft(prisma,params,async()=>{});
   res.json({lineCount:result.lineCount,...(result.prefillSource?{prefillSource:result.prefillSource}:{}),...(!result.lineCount&&result.prefillReason?{prefillReason:result.prefillReason}:{})});
 }catch(error){next(error)}});

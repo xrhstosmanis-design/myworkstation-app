@@ -87,3 +87,15 @@ test('21/12: myDATA sync without AI — a round that downloads nothing ends the 
   const done = await callClaudeTool(grant(), 'mws_confirm', {confirmationId: p.confirmationId}, ctx);
   assert.equal(calls, 1); assert.equal(done.rounds, 1); assert.equal(done.originalsFailed, 1);
 });
+
+test('22/12: mws_mydata_coverage — read-only, owner only, passes store and dates', async () => {
+  const calls = [];
+  const native = async (g, r) => {calls.push(r); return {ok: true, status: 200, data: {total: 10, withLines: 8, missing: 1, notNeeded: 1, archived: 0, coveragePercent: 88.9,
+    byProvider: [{host: 'einvoice.impact.gr', documents: 6, withLines: 5, missing: 1}], documents: [{orderId: 'o1', reason: 'x', action: 'y'}]}};};
+  const ctx = {native, confirmations: createConfirmations()};
+  const r = await callClaudeTool(grant(), 'mws_mydata_coverage', {storeId: 'st1', from: '2026-12-01', to: '2026-12-21'}, ctx);
+  assert.equal(r.ok, true); assert.equal(r.coveragePercent, 88.9);
+  assert.deepEqual(calls[0], {method: 'GET', path: '/api/commerce/documents/mydata/coverage', query: {storeId: 'st1', from: '2026-12-01', to: '2026-12-21'}, timeout: 60_000, storeId: 'st1'});
+  assert.equal((await callClaudeTool(grant('STAFF'), 'mws_mydata_coverage', {storeId: 'st1', from: '2026-12-01', to: '2026-12-21'}, ctx)).ok, false);
+  await assert.rejects(callClaudeTool(grant(), 'mws_mydata_coverage', {storeId: 'st1', from: '2026-12-21', to: '2026-12-01'}, ctx));
+});

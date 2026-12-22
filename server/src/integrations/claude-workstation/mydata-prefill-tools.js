@@ -16,9 +16,23 @@ async function call(grant, ctx, storeId, request) {
 const ownerOnly = grant => grant.kind === 'STAFF' ? {ok: false, reason: 'Μόνο ο Ιδιοκτήτης ή ο Super Admin.'} : null;
 const money = n => n == null || !Number.isFinite(Number(n)) ? null : Math.round(Number(n) * 100) / 100;
 
+const DATE = /^\d{4}-\d{2}-\d{2}$/;
 export const mydataPrefillTools = [
+  {name: 'mws_mydata_coverage', title: 'Κάλυψη γραμμών myDATA: ποια τιμολόγια δεν έχουν γραμμές και γιατί', readOnly: true,
+    description: 'Μόνο ανάγνωση. Για ένα κατάστημα και διάστημα (έως 93 ημέρες): πόσα εισερχόμενα myDATA έχουν γραμμές, ανά πάροχο, και για κάθε ένα χωρίς γραμμές ο λόγος και η επόμενη ενέργεια (λήψη, συμπλήρωση από PDF/XML/σελίδα παρόχου, ή φωτογραφία από το κατάστημα). Δελτία αποστολής (9.x) και αρχειοθετημένα μετρούν χωριστά. Μόνο Ιδιοκτήτης/Super Admin.',
+    inputSchema: {type: 'object', additionalProperties: false, required: ['storeId', 'from', 'to'], properties: {storeId: {type: 'string'},
+      from: {type: 'string', pattern: '^\\d{4}-\\d{2}-\\d{2}$'}, to: {type: 'string', pattern: '^\\d{4}-\\d{2}-\\d{2}$'}}},
+    async run(grant, args, ctx) {
+      if (!args || typeof args !== 'object' || Object.keys(args).some(k => !['storeId', 'from', 'to'].includes(k))) fail('MWS_INVALID_ARGUMENTS', 422);
+      if (typeof args.storeId !== 'string' || !ID.test(args.storeId) || !DATE.test(String(args.from)) || !DATE.test(String(args.to)) || args.from > args.to) fail('MWS_INVALID_ARGUMENTS', 422);
+      const denied = ownerOnly(grant); if (denied) return denied;
+      const r = await call(grant, ctx, args.storeId, {method: 'GET', path: '/api/commerce/documents/mydata/coverage', query: {storeId: args.storeId, from: args.from, to: args.to}, timeout: 60_000});
+      if (!r.ok) return {ok: false, status: r.status, reason: r.message || 'Το MyWorkStation δεν επέστρεψε την κάλυψη.'};
+      return {ok: true, ...r.data, next: 'Για όσα έχουν ενέργεια «Συμπλήρωση», δώσε τα orderId στο mws_prepare_mydata_prefill (έως 50).'};
+    }},
+
   {name: 'mws_prepare_mydata_prefill', title: 'Προετοιμασία: γραμμές από το πρωτότυπο myDATA (χωρίς χρέωση βοηθού)', readOnly: true,
-    description: 'Ετοιμάζει (ΔΕΝ εκτελεί) συμπλήρωση γραμμών για έως 50 κενά πρόχειρα myDATA από το ΑΠΟΘΗΚΕΥΜΕΝΟ πρωτότυπο PDF, με τους τοπικούς αναγνώστες (Entersoft, vs.gr, Epsilon, impact κ.ά.). Χωρίς AI και χωρίς χρέωση wallet. Μόνο πρόχειρα NEW από myDATA, χωρίς γραμμές, που δεν ξανανοίχτηκαν. Αν λείπει το πρωτότυπο, πρώτα mws_prepare_mydata_sync. Τίποτα δεν οριστικοποιείται. Εκτέλεση μόνο με mws_confirm μετά από ρητό ναι.',
+    description: 'Ετοιμάζει (ΔΕΝ εκτελεί) συμπλήρωση γραμμών για έως 50 κενά πρόχειρα myDATA, χωρίς AI και χωρίς χρέωση wallet: από το αποθηκευμένο πρωτότυπο PDF (τοπικοί αναγνώστες)· αν δεν υπάρχει PDF, από το XML του myDATA όταν έχει κωδικό/περιγραφή/ποσότητα, αλλιώς από τη σελίδα προβολής impact/SoftOne. Μόνο πρόχειρα NEW από myDATA, χωρίς γραμμές, που δεν ξανανοίχτηκαν· τα αθροίσματα πρέπει να συμφωνούν με το myDATA. Τίποτα δεν οριστικοποιείται. Εκτέλεση μόνο με mws_confirm μετά από ρητό ναι.',
     inputSchema: {type: 'object', additionalProperties: false, required: ['storeId', 'orderIds'], properties: {storeId: {type: 'string'},
       orderIds: {type: 'array', minItems: 1, maxItems: MAX_ORDERS, items: {type: 'string'}}}},
     async run(grant, args, ctx) {
