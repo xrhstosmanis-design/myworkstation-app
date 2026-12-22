@@ -4,7 +4,7 @@ import {mkdtempSync,writeFileSync,rmSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {execFileSync} from 'node:child_process';
-import {deploymentDecision,requireSuccessfulCI,triggerPinnedDeployment} from '../../tools/render-deploy/guard.mjs';
+import {deploymentDecision,requireSuccessfulCI,settleNewerRevision,triggerPinnedDeployment} from '../../tools/render-deploy/guard.mjs';
 
 const revision='a'.repeat(40),repository='xrhstosmanis-design/myworkstation-app';
 const hook='https://api.render.com/deploy/srv-test123?key=private-test-key&ref=old';
@@ -72,7 +72,11 @@ test('real Git history admits docs-only advancement but skips stale and already 
     assert.equal(deploymentDecision({revision,healthyRevision:revision,latestRevision:docs,git}).deploy,false);
     assert.equal(deploymentDecision({revision,healthyRevision:docs,latestRevision:docs,git}).deploy,false);
     const latest=commit('app.js','newer source');
-    assert.equal(deploymentDecision({revision,healthyRevision,latestRevision:latest,git}).deploy,false);
+    const pending=deploymentDecision({revision,healthyRevision,latestRevision:latest,git});
+    assert.deepEqual([pending.deploy,pending.newer],[false,true]);
+    assert.equal(settleNewerRevision(pending,true).deploy,false,'newer revision with CI deploys itself');
+    assert.equal(settleNewerRevision(pending,false).deploy,true,'no starvation while the newer CI is still running');
+    assert.equal(settleNewerRevision({deploy:false,reason:'x'},false).deploy,false,'superseded/healthy stays skipped');
     assert.equal(deploymentDecision({revision:latest,healthyRevision,latestRevision:latest,git}).deploy,true);
     git('checkout','--detach',healthyRevision);const divergent=commit('other.js','side branch');
     assert.throws(()=>deploymentDecision({revision,healthyRevision:divergent,latestRevision:latest,git}),/outside requested main history/);
