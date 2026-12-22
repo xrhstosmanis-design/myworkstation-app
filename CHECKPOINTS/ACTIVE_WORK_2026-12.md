@@ -13,6 +13,10 @@
 
 
 
+
+## 22/12/2026 — Προσφορές εταιρειών μέσω Claude · e2e wholesale-lab · μία συνεδρία ανά θέμα · AWAITING CI
+
+Εργαλεία `mws_promotions`/`mws_prepare_promotions` + native batch (όλα ή τίποτα). Το e2e περιμένει το Chromium πριν από το πρώτο tab. Νέος κανόνας στο AGENTS.md. Πραγματική χρήση: NOT TESTED. [Checkpoint](CHANGES/2026-12-22-claude-company-offers.md)
 ## 2026-12-22 — Γραμμές myDATA από XML κεντρικά (όλα τα καταστήματα, αυτόματη λήψη 15′)
 - Κατάσταση: PR ανοιχτό.
 - Αρχείο: CHECKPOINTS/CHANGES/2026-12-22-mydata-xml-lines-central.md
