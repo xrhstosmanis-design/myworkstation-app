@@ -12,6 +12,9 @@
 
 
 
+## 22/12/2026 — Η εκκίνηση δεν ανταγωνίζεται τα ταμεία για κλειδώματα (αποτυχία deploy #4911) · ASSIGNED `fix/startup-lifecycle-fence-lock-20261222` · AWAITING CI
+
+Έλεγχος καταλόγου με `SHARE` αντί για `EXCLUSIVE` και Workforce χωρίς DDL όταν όλα υπάρχουν. [Checkpoint](CHANGES/2026-12-22-startup-locks-during-sales.md)
 
 ## 22/12/2026 — Κεντρικός έλεγχος «τεμάχια ανά κιβώτιο» · AWAITING CI
 

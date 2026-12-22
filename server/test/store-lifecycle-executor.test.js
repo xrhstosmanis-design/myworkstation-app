@@ -582,6 +582,16 @@ test('native POS photo transition preserves generations and restores exact scope
   const transition=install=>f.db.$transaction(tx=>transitionPosCashPaperCatalogue(tx,target,install,{expectedSchema:f.schema}));
   await transition(createTables);
   await transition(()=>assert.fail('an installed catalogue must not recreate its tables'));
+  // A store that is selling holds its fence FOR SHARE. Startup must verify next to it, not fail.
+  await f.db.$transaction(async sale=>{
+   await sale.$queryRawUnsafe(`SELECT 1 AS held FROM "StoreLifecycleFence" FOR SHARE`);
+   await transition(()=>assert.fail('verification beside a sale must not reinstall'));
+  },{timeout:60000});
+  // Changing a fence at the same moment is still refused.
+  await f.db.$transaction(async change=>{
+   await change.$executeRawUnsafe(`UPDATE "StoreLifecycleFence" SET "generation"="generation"`);
+   await assert.rejects(transition(()=>assert.fail('no installation')),error=>error.meta?.code==='55P03');
+  },{timeout:60000});
   assert.deepEqual(await f.db.$queryRawUnsafe('SELECT "generation"::text AS generation FROM "StoreLifecycleFence"'),[{generation:'0'}]);
   for(const store of ['target','sibling']){
    await f.db.$executeRawUnsafe(`INSERT INTO "CashPaperPosSubmission" ("id","companyId","storeId","generation","cashDay","submittedBy") VALUES ($1,'company',$1,'0','2026-12-05','operator')`,store);

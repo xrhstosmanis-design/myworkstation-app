@@ -418,12 +418,15 @@ export async function transitionPosCashPaperCatalogue(tx, target, createTables,{
  const schema=await schemaFor(tx);
  if(schema!==expectedSchema)fail('POS cash paper transition requires the reviewed public schema.');
  await tx.$queryRawUnsafe("SELECT 1 AS locked FROM pg_advisory_xact_lock(hashtextextended('mws:monthly-snapshot-install-v1',0))");
- await tx.$executeRawUnsafe(`LOCK TABLE ${q(schema)}."StoreLifecycleFence", ${q(schema)}."StoreLifecycleExecution" IN EXCLUSIVE MODE NOWAIT`);
+ const [tables]=await tx.$queryRawUnsafe(`SELECT to_regclass(format('%I.%I',$1,'CashPaperPosSubmission')) IS NOT NULL AS submission,to_regclass(format('%I.%I',$1,'CashPaperPosPhoto')) IS NOT NULL AS photo`,schema);
+ if(tables.submission!==tables.photo)fail('POS cash paper catalogue is partially installed.');
+ // Every POS write holds a row share lock on its fence, which EXCLUSIVE conflicts with.
+ // Only the one-time installation needs that. Verifying an installed catalogue needs
+ // unchanged fences, so SHARE lets the stores keep selling during a deploy.
+ await tx.$executeRawUnsafe(`LOCK TABLE ${q(schema)}."StoreLifecycleFence", ${q(schema)}."StoreLifecycleExecution" IN ${tables.submission?'SHARE':'EXCLUSIVE'} MODE NOWAIT`);
  const fences=await tx.$queryRawUnsafe(`SELECT "planHash","maintenance","retired","operationId" FROM ${q(schema)}."StoreLifecycleFence" LIMIT 1001`);
  const work=await tx.$queryRawUnsafe(`SELECT 1 FROM ${q(schema)}."StoreLifecycleExecution" WHERE "state" NOT IN ('COMPLETED','REOPENED','ABORTED') LIMIT 1`);
  if(work.length||fences.length>1000||fences.some(f=>f.maintenance||f.retired||f.operationId!==null))fail('POS cash paper transition requires idle store lifecycle controls.');
- const [tables]=await tx.$queryRawUnsafe(`SELECT to_regclass(format('%I.%I',$1,'CashPaperPosSubmission')) IS NOT NULL AS submission,to_regclass(format('%I.%I',$1,'CashPaperPosPhoto')) IS NOT NULL AS photo`,schema);
- if(tables.submission!==tables.photo)fail('POS cash paper catalogue is partially installed.');
  const expectedHash=tables.submission?newPlan.planHash:oldPlan.planHash;
  if(fences.some(f=>f.planHash!==expectedHash))fail('POS cash paper source enrollment differs.');
  if(tables.submission){
