@@ -194,7 +194,7 @@ test('native startup retries a transient fence lock after rollback and preserves
   const unlocked = new Promise(resolve => { unlock = resolve; });
   const locked = new Promise(resolve => { signalLocked = resolve; });
   const holder = f.admin.$transaction(async tx => {
-    await tx.$executeRawUnsafe(`LOCK TABLE "${f.schema}"."StoreLifecycleFence" IN ROW SHARE MODE`);
+    await tx.$executeRawUnsafe(`LOCK TABLE "${f.schema}"."StoreLifecycleFence" IN ROW EXCLUSIVE MODE`); // a fence change in progress
     signalLocked();
     await unlocked;
   }, {timeout:60000});
@@ -231,6 +231,25 @@ test('native startup retries a transient fence lock after rollback and preserves
   } finally {
     unlock();
     await holder;
+    await f.close();
+  }
+});
+
+test('native startup verifies beside a store that is selling, without waiting or changing anything', {skip:!isolated}, async t => {
+  const {createPosCashPaperCompatibilityFixture,installReviewedVideoFixture} = await import('./helpers/pos-cash-paper-compatibility-fixture.js');
+  const f = await createPosCashPaperCompatibilityFixture(t, {presentTables:'all'});
+  try {
+    await installReviewedVideoFixture(f.db);
+    const before = await f.snapshot();
+    await f.admin.$transaction(async sale => {
+      await sale.$queryRawUnsafe(`SELECT 1 AS held FROM "${f.schema}"."StoreLifecycleFence" FOR SHARE`);
+      await runPosCashPaperSchemaTransition(f.db, f.manifest, () => assert.fail('an installed catalogue must not recreate tables'), {
+        transitionOptions:{expectedSchema:f.schema},
+        wait:() => assert.fail('a sale must not delay startup')
+      });
+    }, {timeout:60000});
+    assert.deepEqual(await f.snapshot(), before);
+  } finally {
     await f.close();
   }
 });

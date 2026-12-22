@@ -7,17 +7,17 @@ const source=(await readFile(new URL('../../client/src/components/commerce/insta
   .replace(/^import .*;\n/gm,'').replace(/export /g,'');
 const line=(productId,currentSalePrice,proposedSalePrice)=>({productId,description:productId,currentSalePrice,proposedSalePrice});
 
-function open(lines){
-  const dom=new JSDOM('<body></body>',{url:'https://fixture.invalid'}),w=dom.window,doc=w.document;
+function open(lines,context=null){
+  const alerts=[],dom=new JSDOM('<body></body>',{url:'https://fixture.invalid'}),w=dom.window,doc=w.document;
   w.HTMLDialogElement.prototype.showModal=function(){this.open=true};
   // jsdom has no dialog form submission: emulate the browser default action.
   const press=value=>{
     const dialog=doc.querySelector('dialog'),event=new w.MouseEvent('click',{bubbles:true,cancelable:true});
     if(dialog.querySelector(`[value="${value}"]:not([type="checkbox"])`).dispatchEvent(event)){dialog.returnValue=value;dialog.dispatchEvent(new w.Event('close'))}
   };
-  const choose=new Function('greeceDateInput','document','window','localStorage',source+';return chooseInvoiceRetailPrices;')(()=>'2026-12-22',doc,w,w.localStorage);
-  const result=choose(lines);
-  return {dom,w,doc,result,press,box:index=>doc.querySelector(`[name="retailChange"][value="${index}"]`),warning:()=>doc.querySelector('[data-retail-unselected]')};
+  const choose=new Function('greeceDateInput','document','window','localStorage','alert',source+';return (lines,context)=>{posContext=context;return chooseInvoiceRetailPrices(lines)};')(()=>'2026-12-22',doc,w,w.localStorage,message=>alerts.push(message));
+  const result=choose(lines,context);
+  return {alerts,dom,w,doc,result,press,box:index=>doc.querySelector(`[name="retailChange"][value="${index}"]`),warning:()=>doc.querySelector('[data-retail-unselected]')};
 }
 
 test('an unpriced item is preselected and one press applies it',async()=>{
@@ -62,4 +62,16 @@ test('select all, cancel and no difference',async()=>{
   const same=open([line('A',3.2,3.2),line('B',2,0)]);
   assert.deepEqual(await same.result,[]);
   assert.equal(same.doc.querySelector('dialog'),null);
+});
+
+test('POS without the posting right keeps store prices and says so; holders get the choice',async()=>{
+  const denied=open([line('A',3.2,3.3)],{staffCapabilities:null,canPostInvoice:false});
+  assert.deepEqual(await denied.result,[]);
+  assert.equal(denied.doc.querySelector('dialog'),null);
+  assert.match(denied.alerts[0],/Δεν έχεις δικαίωμα/);
+  for(const context of [{staffCapabilities:null,canPostInvoice:true},{staffCapabilities:['invoices.approve'],canPostInvoice:false}]){
+    const allowed=open([line('A',3.2,3.3)],context);
+    assert.ok(allowed.doc.querySelector('dialog'));
+    assert.equal(allowed.alerts.length,0);
+  }
 });

@@ -32,7 +32,7 @@ const router=Router();
 router.post("/card-bank/preview",requireStoreModule(CARD_BANK_MODULE),async(req,res,next)=>{
   try{
     res.set("Cache-Control","no-store");
-    if(req.user?.staffAccess===true||req.user?.tokenType==="STORE_OPERATOR")return res.status(403).json({error:"Ο έλεγχος καρτών με την τράπεζα είναι διαθέσιμος μόνο σε ιδιοκτήτη, υπεύθυνο ή Super Admin.",code:"ROLE_MODULE_DENIED"});
+    if((req.user?.staffAccess===true&&req.staffOwnerAction!=="payments.card-bank")||req.user?.tokenType==="STORE_OPERATOR")return res.status(403).json({error:"Ο έλεγχος καρτών με την τράπεζα είναι διαθέσιμος μόνο σε ιδιοκτήτη, υπεύθυνο ή Super Admin.",code:"ROLE_MODULE_DENIED"});
     const parsed=schema.safeParse(req.body||{});
     if(!parsed.success)return res.status(400).json({error:"Επίλεξε κατάστημα και αρχείο κινήσεων τράπεζας."});
     const body=parsed.data;

@@ -415,6 +415,11 @@ function chooseInvoiceRetailPrices(lines){
   }
   const changes=[...candidates.values()].filter(item=>item.expectedPrice!==item.proposedPrice);
   if(!changes.length)return Promise.resolve([]);
+  // The server requires the same posting right before it accepts a retail change.
+  if(posContext&&!posContext.staffCapabilities&&posContext.canPostInvoice!==true){
+    alert("Δεν έχεις δικαίωμα αλλαγής λιανικής μέσα από τιμολόγιο. Οι τιμές καταστήματος μένουν όπως είναι.");
+    return Promise.resolve([]);
+  }
   const dialog=document.createElement("dialog");
   dialog.innerHTML=`<form method="dialog">
     <h2>Λιανικές τιμές καταστήματος</h2>

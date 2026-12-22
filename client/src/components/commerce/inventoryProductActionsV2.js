@@ -195,7 +195,7 @@ m.querySelectorAll('.sub > button').forEach(button=>{
 m.querySelectorAll('[data-a]').forEach(b=>{
   const edits = ['edit','edit-barcodes','edit-suppliers','edit-active'];
   const writes = ['price','wholesale','markup','stock','destroy','supplier-return','delivery','orders'];
-  const granted = {destroy:'products.destroy','supplier-return':'products.supplier-return',delivery:'products.delivery'}[b.dataset.a];
+  const granted = {destroy:'products.destroy','supplier-return':'products.supplier-return',delivery:'products.delivery',wholesale:'products.wholesale-price'}[b.dataset.a];
   b.disabled = d.readOnly && !(granted && d.staffRights?.includes(granted)) && (writes.includes(b.dataset.a) || (edits.includes(b.dataset.a) && !d.staffCardEdit));
   if (d.readOnly && Array.isArray(d.staffRights) && !d.staffRights.includes('products.history')
     && ['purchases','export-purchases','history','export-history'].includes(b.dataset.a)) b.disabled = true;

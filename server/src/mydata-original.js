@@ -13,6 +13,7 @@ import {parseImpactCreditLines} from './lib/mydata-impact-credit-lines.js';
 import {parseEpsilonAirtimeLines} from './lib/mydata-epsilon-airtime-lines.js';
 import {parseEntersoftLines} from './lib/mydata-entersoft-lines.js';
 import {parseImpactViewerLines} from './lib/mydata-impact-viewer-lines.js';
+import {parseAlphapsifiakiViewerLines} from './lib/mydata-alphapsifiaki-viewer-lines.js';
 import {parseEntersoftReturnLines,parseIlydaLines,parseEpsilonCreditLines} from './lib/mydata-aggregate-original-lines.js';
 import {myDataPrintedEconomicsRowsFingerprint} from './lib/mydata-printed-economics-review.js';
 import {verifiedMyDataDraftPrintedEconomics} from './lib/mydata-draft-source-lines.js';
@@ -252,6 +253,18 @@ export async function replayPanormouNovemberXmlDrafts(tx,{companyId,storeId,comp
   return created;
 }
 
+// alphapsifiaki.gr/invoices/<40hex> → its printable HTML page /invoices/<40hex>/pdf (fetched without redirects).
+// Strict: https, exact host, no port/credentials/query/fragment. Returns null for anything else.
+export function alphapsifiakiViewerUrl(xml){
+  const raw=String(xml||"").match(/<(?:\w+:)?downloadingInvoiceUrl\b[^>]*>([\s\S]*?)<\/(?:\w+:)?downloadingInvoiceUrl>/i)?.[1];
+  if(!raw)return null;
+  const decoded=raw.trim().replace(/&amp;/g,"&");
+  if(/[\u0000-\u0020\u007f]/.test(decoded))return null;
+  let url;try{url=new URL(decoded)}catch{return null}
+  if(url.protocol!=="https:"||url.hostname!=="alphapsifiaki.gr"||url.port||url.username||url.password||url.search||url.hash)return null;
+  const token=url.pathname.match(/^\/invoices\/([A-Fa-f0-9]{40})(?:\/pdf)?\/?$/)?.[1];
+  return token?`https://alphapsifiaki.gr/invoices/${token}/pdf`:null;
+}
 export function originalDownloadUrl(xml,issuerVat,storeId){
   const raw=String(xml||"").match(/<(?:\w+:)?downloadingInvoiceUrl\b[^>]*>([\s\S]*?)<\/(?:\w+:)?downloadingInvoiceUrl>/i)?.[1];
   if(!raw)throw error("Ο πάροχος δεν έχει διαβιβάσει σύνδεσμο πρωτοτύπου.");
@@ -846,12 +859,19 @@ export async function prefillMyDataDraftFromProviderViewer(db,{companyId,storeId
   if(first.length!==1||!/^(?:1\.[1-6]|2\.[1-4]|5\.[12])$/.test(String(row.invoiceType||""))||(row.currency&&row.currency!=="EUR")||!(Number(row.totalGross)>0))
     throw error("Δεν βρέθηκε μοναδικό ανοιχτό πρόχειρο myDATA χωρίς πρωτότυπο, μετά από αποτυχημένη λήψη.",409);
   const xml=row.rawPayload?.xml;
-  const groups=entersoftAggregateGroups(invoiceDetailLines(xml),row);
-  if(!groups)return {lineCount:0,prefillReason:"Το XML δεν έχει μόνο σύνολα ανά ΦΠΑ· δεν χρειάζεται η σελίδα του παρόχου."};
+  const xmlLines=invoiceDetailLines(xml);
+  // 22/12/2026: alphapsifiaki.gr answers a printable HTML page instead of a PDF; its XML has one row per printed row without description.
+  const alpha=alphapsifiakiViewerUrl(xml);
+  const groups=alpha?null:entersoftAggregateGroups(xmlLines,row);
+  if(alpha&&!(xmlLines.length>0&&xmlLines.every(line=>!line.description)))return {lineCount:0,prefillReason:"Το XML έχει ήδη περιγραφές· δεν χρειάζεται η σελίδα του παρόχου."};
+  if(!alpha&&!groups)return {lineCount:0,prefillReason:"Το XML δεν έχει μόνο σύνολα ανά ΦΠΑ· δεν χρειάζεται η σελίδα του παρόχου."};
   let viewer;
-  try{viewer=new URL(originalDownloadUrl(xml,row.issuerVat))}catch{return {lineCount:0,prefillReason:"Μη υποστηριζόμενος σύνδεσμος παρόχου."}}
-  if(!["einvoice.impact.gr","einvoice.s1ecos.gr"].includes(viewer.hostname))return {lineCount:0,prefillReason:"Η σελίδα γραμμών υποστηρίζεται μόνο για impact."};
-  viewer.pathname=viewer.pathname.replace(/\/pdf$/,"");
+  if(alpha)viewer=new URL(alpha);
+  else{
+    try{viewer=new URL(originalDownloadUrl(xml,row.issuerVat))}catch{return {lineCount:0,prefillReason:"Μη υποστηριζόμενος σύνδεσμος παρόχου."}}
+    if(!["einvoice.impact.gr","einvoice.s1ecos.gr"].includes(viewer.hostname))return {lineCount:0,prefillReason:"Η σελίδα γραμμών υποστηρίζεται μόνο για impact και alphapsifiaki."};
+    viewer.pathname=viewer.pathname.replace(/\/pdf$/,"");
+  }
   let html;
   try{
     const response=await fetcher(viewer.href,{redirect:"error",signal:AbortSignal.timeout(20000),headers:{Accept:"text/html"}});
@@ -860,7 +880,9 @@ export async function prefillMyDataDraftFromProviderViewer(db,{companyId,storeId
     for await(const chunk of response.body){size+=chunk.length;if(size>1500000)return {lineCount:0,prefillReason:"Η σελίδα του παρόχου είναι πολύ μεγάλη."};chunks.push(Buffer.from(chunk))}
     html=Buffer.concat(chunks).toString("utf8");
   }catch{return {lineCount:0,prefillReason:"Η σελίδα του παρόχου δεν απάντησε."}}
-  const viewerLines=parseImpactViewerLines(html,{mark:row.mark,issuerVat:row.issuerVat,series:row.series,documentNumber:row.documentNumber,groups,vatRates:invoiceVatRates});
+  const viewerLines=alpha
+    ?parseAlphapsifiakiViewerLines(html,{mark:row.mark,issuerVat:row.issuerVat,series:row.series,documentNumber:row.documentNumber,totalGross:row.totalGross,xmlLines,vatRates:invoiceVatRates})
+    :parseImpactViewerLines(html,{mark:row.mark,issuerVat:row.issuerVat,series:row.series,documentNumber:row.documentNumber,groups,vatRates:invoiceVatRates});
   if(!viewerLines)return {lineCount:0,prefillReason:"Οι γραμμές της σελίδας του παρόχου δεν συμφωνούν με το myDATA."};
   return db.$transaction(async tx=>{
     await verify(tx);

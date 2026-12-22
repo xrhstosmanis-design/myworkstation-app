@@ -584,7 +584,7 @@ router.get("/documents/mydata/orders/:orderId/local-prefill",requireCompanyModul
     SELECT o."id",o."status",o."sourceType",COALESCE(to_jsonb(o)->>'reopenVersion','0') AS "reopenVersion",o."invoiceNumber",
       s."name" AS "supplierName",m."mark",m."invoiceType",m."totalGross",i."status" AS "inboxStatus",(i."attachmentId" IS NOT NULL) AS "hasOriginalPdf",
       (i."attachmentId" IS NULL AND COALESCE((m."rawPayload"->>'originalAttempts')::int,0)>=3
-        AND m."rawPayload"->>'xml' ~* '<(?:[[:alnum:]_]+:)?downloadingInvoiceUrl[^>]*>[[:space:]]*https://einvoice[.](?:impact|s1ecos)[.]gr/p/') AS "viewerFallback",
+        AND m."rawPayload"->>'xml' ~* '<(?:[[:alnum:]_]+:)?downloadingInvoiceUrl[^>]*>[[:space:]]*https://(?:einvoice[.](?:impact|s1ecos)[.]gr/p/|alphapsifiaki[.]gr/invoices/[[:xdigit:]]{40})') AS "viewerFallback",
       (SELECT COUNT(*)::int FROM "PurchaseOrderLine" l WHERE l."orderId"=o."id") AS "lineCount",m."rawPayload"->>'xml' AS "xml"
     FROM "PurchaseOrder" o
     LEFT JOIN "Supplier" s ON s."id"=o."supplierId"

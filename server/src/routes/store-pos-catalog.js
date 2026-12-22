@@ -247,7 +247,7 @@ router.get("/stores/:storeId/barcode-sales-report",async(req,res,next)=>{
 router.get("/stores/:storeId/online-radio",async(req,res,next)=>{
   try{
     if(req.user?.staffAccess===true&&req.staffGrant?.capability==='radio.control')return res.json(await staffRadioControl(prisma,req,req.params.storeId));
-    if(req.user?.staffAccess===true){
+    if(req.user?.staffAccess===true&&req.staffOwnerAction!=='barcode-radio.manage'){
       const store=req.storeOperatorStore,companyId=req.user.companyId,storeId=store.id;
       const readRadioAccess=async()=>{
         const modules=await prisma.$queryRaw`SELECT EXISTS(SELECT 1 FROM "StorePaidModule" WHERE "companyId"=${companyId} AND "storeId"=${storeId} AND "moduleKey"='ONLINE_RADIO' AND "active"=TRUE AND ("startsAt" IS NULL OR "startsAt"<=NOW()) AND ("endsAt" IS NULL OR "endsAt">=NOW())) AS enabled`;

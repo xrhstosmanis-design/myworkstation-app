@@ -1,11 +1,11 @@
+import {pathToFileURL} from "node:url";
 import {PrismaClient} from "@prisma/client";
+import {withDdlLockTimeout} from "./ddl-lock-timeout.js";
 
 // This is deliberately additive: it creates only the isolated Workforce v2
 // tables and indexes when missing. It never alters or drops legacy tables and
 // it never creates employees or migrates legacy personnel data.
-const prisma=new PrismaClient();
-
-const statements=[
+export const statements=[
   `CREATE TABLE IF NOT EXISTS "WorkforceEmployee" (
     "id" TEXT PRIMARY KEY,"companyId" TEXT NOT NULL,"baseStoreId" TEXT,"userId" TEXT UNIQUE,"legacyEmployeeId" TEXT UNIQUE,"fullName" TEXT NOT NULL,"phone" TEXT,"email" TEXT,
     "paymentType" TEXT NOT NULL DEFAULT 'HOURLY',"dailyRate" DECIMAL(12,2),"fixedMonthlyAmount" DECIMAL(12,2),"maxDaysPerWeek" INTEGER NOT NULL DEFAULT 5,"maxHoursPerWeek" DECIMAL(6,2) NOT NULL DEFAULT 40,
@@ -131,9 +131,37 @@ const statements=[
   ,`CREATE INDEX IF NOT EXISTS "WorkforceAttendanceSession_employeeId_startedAt_idx" ON "WorkforceAttendanceSession" ("employeeId","startedAt")`
 ];
 
-try{
-  for(const statement of statements)await prisma.$executeRawUnsafe(statement);
-  console.log("Workforce V2 safe schema check completed.");
-}finally{
-  await prisma.$disconnect();
+// "IF NOT EXISTS" still locks the table before it looks: ALTER blocks every reader and
+// CREATE INDEX every writer. Read the catalogue first and run only what is missing.
+const shapes=[
+  [/^CREATE TABLE IF NOT EXISTS "(\w+)"/,match=>({relation:match[1]})],
+  [/^CREATE (?:UNIQUE )?INDEX IF NOT EXISTS "(\w+)"/,match=>({relation:match[1]})],
+  [/^ALTER TABLE "(\w+)" ADD COLUMN IF NOT EXISTS "(\w+)" [^,]*(?:\(\d+,\d+\))?$/,match=>({relation:match[1],column:match[2]})]
+];
+const pgName=name=>name.slice(0,63);
+export function statementTarget(statement){
+  for(const [pattern,read] of shapes){const match=pattern.exec(statement.trim());if(match)return read(match)}
+  return null;
+}
+
+export async function ensureWorkforceSchema(client,{ddl=withDdlLockTimeout(client),items=statements}={}){
+  const relations=new Set((await client.$queryRawUnsafe(`SELECT c.relname::text AS name FROM pg_catalog.pg_class c WHERE c.relnamespace=current_schema()::regnamespace AND c.relkind IN ('r','p','i','I')`)).map(row=>row.name));
+  const columns=new Set((await client.$queryRawUnsafe(`SELECT c.relname::text AS name,a.attname::text AS "column" FROM pg_catalog.pg_attribute a JOIN pg_catalog.pg_class c ON c.oid=a.attrelid WHERE c.relnamespace=current_schema()::regnamespace AND c.relkind IN ('r','p') AND c.relname LIKE 'Workforce%' AND a.attnum>0 AND NOT a.attisdropped`)).map(row=>`${row.name}.${row.column}`));
+  let applied=0;
+  for(const statement of items){
+    const target=statementTarget(statement),relation=target&&pgName(target.relation);
+    if(target&&(target.column?columns.has(`${relation}.${pgName(target.column)}`):relations.has(relation)))continue;
+    await ddl.$executeRawUnsafe(statement);applied++;
+  }
+  return applied;
+}
+
+if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){
+  const prisma=new PrismaClient();
+  try{
+    const applied=await ensureWorkforceSchema(prisma);
+    console.log(`Workforce V2 safe schema check completed (${applied} applied).`);
+  }finally{
+    await prisma.$disconnect();
+  }
 }

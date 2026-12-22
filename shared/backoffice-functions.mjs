@@ -15,6 +15,8 @@ import {storeReportNames,storeReportLabels} from './backoffice-staff-reports.mjs
 // stay unchanged; adding a catalogue entry never grants access automatically.
 export const backofficeFunctionCatalogue=Object.freeze([
  {key:'central-reports',label:'Κεντρικές αναφορές',scope:'STORE',actions:['read']},
+ {key:'price-checker',label:'Price Checker καταστήματος',scope:'STORE',actions:['manage']},
+ {key:'barcode-radio',label:'Barcode και Online Ράδιο',scope:'STORE',actions:['manage']},
  {key:'claude',label:'Σύνδεση με Claude (ανά χρήστη και κατάστημα)',scope:'STORE',actions:['use']},
  {key:'supplier-returns',label:'Επιστροφές προμηθευτή / Δ.Α. και αντικατάσταση καταστήματος',scope:'STORE',actions:['manage']},
  {key:'financial-slow-stock',label:slowStockLabel,scope:'STORE',actions:['read','email']},
@@ -181,6 +183,8 @@ export const backofficeFunctionCatalogue=Object.freeze([
       "bulk-edit",
       "delivery",
       "merge",
+      "wholesale-price",
+      "preparation",
       "stock-package",
       "destroy",
       "supplier-return",
@@ -507,6 +511,10 @@ export const backofficeFunctionCatalogue=Object.freeze([
       "correct-method",
       "correct-method-closed",
       "cash-transfer",
+      "expense-document",
+      "business-picture",
+      "bank-file",
+      "card-bank",
       "owner-withdrawal",
       "correct",
       "cancel",

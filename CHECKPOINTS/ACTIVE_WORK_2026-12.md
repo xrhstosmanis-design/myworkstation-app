@@ -15,7 +15,20 @@
 
 ## 22/12/2026 — Αλλαγή λιανικής μέσα από το τιμολόγιο · ASSIGNED `fix/invoice-retail-price-choice-20261222` · AWAITING CI
 
-Οι νέες λιανικές έμεναν ατσεκάριστες και χάνονταν σιωπηρά. Τσεκάρονται όσα είδη έχουν τιμή 0, για τα υπόλοιπα υπάρχει προειδοποίηση. [Checkpoint](CHANGES/2026-12-22-invoice-retail-price-choice.md)
+Οι νέες λιανικές έμεναν ατσεκάριστες και χάνονταν σιωπηρά. Τσεκάρονται όσα είδη έχουν τιμή 0, για τα υπόλοιπα υπάρχει προειδοποίηση. Μόνο με δικαίωμα καταχώρισης τιμολογίου (BackOffice και PoS). Κεντρική ενεργοποίηση με εντολή ιδιοκτήτη 22/12/2026· AWAITING LAB. [Checkpoint](CHANGES/2026-12-22-invoice-retail-price-choice.md)
+
+## 22/12/2026 — Αναγνώστης γραμμών alphapsifiaki.gr · USER PASS
+
+Β 6363 (8 γραμμές, 173,97 €) και Β 6173 (4 γραμμές, 47,86 €) της Λυκόβρυσης: τα σύνολα ισούνται με το myDATA και ο χρήστης επιβεβαίωσε ότι είναι σωστά. Αντικαθιστά το AWAITING LAB της ίδιας ροής. Manual: `docs/manual/invoices/PASS.md`. PDF: `MyWorkStation_Odigies_alphapsifiaki_Grammes_2026-12-22.pdf`. Checkpoint: [`CHANGES/2026-12-22-alphapsifiaki-viewer-lines.md`](CHANGES/2026-12-22-alphapsifiaki-viewer-lines.md).
+
+## 22/12/2026 — Η εκκίνηση δεν ανταγωνίζεται τα ταμεία για κλειδώματα (αποτυχία deploy #4911) · ASSIGNED `fix/startup-lifecycle-fence-lock-20261222` · AWAITING CI
+
+Έλεγχος καταλόγου με `SHARE` αντί για `EXCLUSIVE` και Workforce χωρίς DDL όταν όλα υπάρχουν. [Checkpoint](CHANGES/2026-12-22-startup-locks-during-sales.md)
+
+
+## 22/12/2026 — Αναγνώστης γραμμών alphapsifiaki.gr κεντρικά · AWAITING LAB
+
+Το alphapsifiaki δίνει σελίδα HTML αντί για PDF. Ο νέος τοπικός αναγνώστης διαβάζει τις γραμμές από τη σελίδα και τις δέχεται μόνο αν κάθε γραμμή ταιριάζει με το XML του myDATA. Αφορά τα Β 6363 και Β 6173 της Λυκόβρυσης. Το #4923 επιτρέπει τη «Συμπλήρωση» και σε πρόχειρα alphapsifiaki χωρίς PDF. Checkpoint: [`CHANGES/2026-12-22-alphapsifiaki-viewer-lines.md`](CHANGES/2026-12-22-alphapsifiaki-viewer-lines.md).
 
 ## 22/12/2026 — Κεντρικός έλεγχος «τεμάχια ανά κιβώτιο» · AWAITING CI
 
@@ -35,6 +48,22 @@
 
 
 
+
+## 22/12/2026 — Ιστορικό χειριστών: μία γραμμή ανά τιμολόγιο · ASSIGNED `claude/operator-history-grouping-20261222` · AWAITING CI
+
+Στα πραγματικά δεδομένα 1.215 διορθώσεις γραμμών την εβδομάδα έκρυβαν τα υπόλοιπα. Ομαδοποίηση ανά τιμολόγιο, οριστικοποιήσεις, χωρίς αυτόματα γεγονότα. [Checkpoint](CHANGES/2026-12-22-operator-history-grouping.md)
+
+## 22/12/2026 — Παράθυρο «Εμπορική λειτουργία» χειριστών και Ιστορικό χειριστών · ASSIGNED `claude/operator-actions-history-20261222` · AWAITING CI
+
+Ο χειριστής ανοίγει το ίδιο παράθυρο με τον ιδιοκτήτη, μόνο με όσα έχουν δοθεί. Ο ιδιοκτήτης βλέπει «Ποιος έκανε τι» από το μενού. [Checkpoint](CHANGES/2026-12-22-operator-commerce-window-and-history.md)
+
+## 22/12/2026 — Δικαιώματα ιδιοκτήτη σε χειριστές · Ομάδες 5 και 6/6 (εργαλεία, πληρωμές) · ASSIGNED `claude/owner-actions-settings-payments-20261222` · AWAITING CI
+
+Επτά δικαιώματα ανά κατάστημα: συνταγές, Price Checker, Barcode/Ράδιο, παραστατικό εξόδου, εικόνα επιχείρησης, αρχείο τράπεζας, έλεγχος καρτών. Ίδια πλακίδια πληρωμών με τον ιδιοκτήτη. [Checkpoint](CHANGES/2026-12-22-owner-actions-delegation-tools-payments.md)
+
+## 22/12/2026 — Δικαιώματα ιδιοκτήτη σε χειριστές · Ομάδα 4/6 (προσφορές, χονδρική) · ASSIGNED `claude/owner-actions-promotions-wholesale-20261222` · AWAITING CI
+
+Έξι πλήρεις οθόνες ιδιοκτήτη με ξεχωριστή εταιρική επιλογή (προσφορές, κατάλογος/τιμές, πελάτες, τιμοκατάλογοι, παραγγελίες και site χονδρικής) και τιμή χονδρικής ανά πελάτη. [Checkpoint](CHANGES/2026-12-22-owner-actions-delegation-promotions-wholesale.md)
 
 ## 22/12/2026 — Δικαιώματα ιδιοκτήτη σε χειριστές · Ομάδα 3/6 (είδη και απόθεμα) · ASSIGNED `claude/owner-actions-products-20261222` · AWAITING CI
 

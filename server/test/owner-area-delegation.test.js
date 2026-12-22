@@ -8,7 +8,7 @@ import {enforceBackofficeStaff,liveStaff,staffError} from '../src/services/backo
 
 const identity={id:'staff',companyId:'a',sessionId:'session',sessionVersion:0,role:'EMPLOYEE',tokenType:'BACKOFFICE_USER',staffAccess:true};
 async function fixture(){
-  const state={caps:[],modules:['CORE','INVENTORY','CASH_CONTROL'],partner:false,audit:[],auditFails:false};
+  const state={caps:[],modules:['CORE','INVENTORY','CASH_CONTROL','WHOLESALE_B2B'],partner:false,audit:[],auditFails:false};
   const source=(await readFile(new URL('../src/services/backoffice-staff-company.js',import.meta.url),'utf8')).replace(/^import .*;\s*$/gm,'').replace(/^export /gm,'');
   const deps={...catalogue,staffError,liveStaff:async()=>({companyId:'a',mustChangePassword:false,revision:1,partnerAccess:state.partner}),
     companyModuleState:async()=>({active:true,licenseAllowed:true,activeModules:state.modules}),isBackofficeCompanyInstalled:async()=>true};
@@ -28,7 +28,10 @@ test('each owner screen is a separate company choice that opens only its own req
     'owner-area.banks':['PATCH','/api/management/business-units/banks/b1'],'owner-area.shipping-methods':['POST','/api/management/business-units/shipping-methods'],
     'owner-area.pos-terminals':['DELETE','/api/management/business-units/pos-terminals/t1'],'owner-area.categories':['PATCH','/api/management/products/bulk-move'],
     'owner-area.vat-departments':['PATCH','/api/management/vat-departments/products/bulk-assign'],'owner-area.product-companies':['DELETE','/api/management/product-companies/p1'],
-    'owner-area.modifiers':['PUT','/api/management/modifiers/modifiers/m1/inventory-price']};
+    'owner-area.modifiers':['PUT','/api/management/modifiers/modifiers/m1/inventory-price'],
+    'owner-area.promotions':['PATCH','/api/price-catalog/promotions/p1/scoped'],'owner-area.product-catalog':['PUT','/api/owner-products/bulk-audience-discount'],
+    'owner-area.wholesale-customers':['POST','/api/wholesale/customers'],'owner-area.wholesale-prices':['PUT','/api/wholesale/price-lists/l1/products'],
+    'owner-area.wholesale-orders':['POST','/api/wholesale/orders'],'owner-area.wholesale-portal':['PATCH','/api/wholesale/portal/accounts/a1']};
   assert.deepEqual(Object.keys(samples).sort(),ownerAreaActions.map(row=>row.key).sort());
   for(const [key,[method,path]] of Object.entries(samples)){
     f.state.caps=[key];
@@ -53,7 +56,7 @@ test('company, store, partner, module and unknown-area boundaries stay closed',a
   await assert.rejects(f.admit('','POST',path),{code:'STAFF_ACCESS_DENIED'});
   f.state.partner=true;await assert.rejects(f.admit(key,'POST',path),{code:'STAFF_PARTNER_STORE_ONLY'});f.state.partner=false;
   f.state.modules=['INVENTORY'];await assert.rejects(f.admit(key,'POST',path),{code:'MODULE_DISABLED'});
-  for(const path of ['/api/management/parameters','/api/management/parameters/email','/api/platform/companies','/api/customer-control/../management/parameters','/api/backoffice-staff/accounts'])
+  for(const path of ['/api/management/parameters','/api/management/parameters/email','/api/platform/companies','/api/customer-control/../management/parameters','/api/backoffice-staff/accounts','/api/wholesale/seller-admin/users/u1/membership','/api/wholesale/seller-admin/users/u1/assignments'])
     for(const {key} of ownerAreaActions)for(const method of ['GET','POST','PATCH','PUT','DELETE'])assert.equal(ownerAreaAllows(key,method,path),false,`${key} ${path}`);
 });
 
@@ -86,4 +89,15 @@ test('every accepted change records the operator once, without values, and is re
   assert.deepEqual(JSON.parse(detail),{capability:key,method:'PATCH',path,fields:['name','phone']});
   f.state.caps=[];await assert.rejects(f.admit(key,'PATCH',path),{code:'STAFF_ACCESS_DENIED'});assert.equal(f.state.audit.length,1);
   f.state.caps=[key];f.state.auditFails=true;await assert.rejects(f.admit(key,'PATCH',path),/AUDIT/);
+});
+
+test('offer and wholesale routes keep staff out unless auth admitted that exact owner screen',async()=>{
+  const read=name=>readFile(new URL('../src/routes/'+name,import.meta.url),'utf8');
+  const guard=await read('price-catalog-promotion-guard.js');
+  assert.match(guard,/const ownerAdmitted=req=>Boolean\(req\.staffOwnerArea\)\|\|req\.staffOwnerAction==='products\.wholesale-price'/);
+  assert.match(guard,/if\(req\.user\?\.staffAccess===true&&!ownerAdmitted\(req\)\)\{/);
+  const b2b=await read('wholesale-b2b.js');
+  assert.match(b2b,/const staffReader=req=>req\.user\?\.staffAccess===true&&!req\.staffOwnerArea;/);
+  assert.match(b2b,/if\(staffReader\(req\)\)return delegatedWholesaleRead\(req\)\?next\(\):next\(staffError\(\)\)/);
+  assert.match(await read('owner-products.js'),/\(user\.staffAccess && !req\.staffOwnerArea\)/);
 });
