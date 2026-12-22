@@ -1,3 +1,4 @@
+import {readSupplierReturnSuppliers} from "../lib/supplier-return-suppliers.js";
 import {resetOwnerStock} from "../lib/owner-bulk-stock-reset.js";
 import {inventoryDenied} from "../services/pos-inventory-access.js";
 import {previewInventoryMerge,confirmInventoryMerge} from '../lib/inventory-product-merge.js';
@@ -126,6 +127,10 @@ router.put("/bulk-audience-discount",requireCompanyModule("INVENTORY"),async(req
 
 router.put("/audience-discount-card",requireCompanyModule("INVENTORY"),async(req,res,next)=>{try{const company=companyId(req);if(!company)return res.status(403).json({error:"Δεν υπάρχει ενεργή εταιρεία."});await ensureAudienceDiscountTables();await prisma.$executeRawUnsafe(`CREATE TABLE IF NOT EXISTS "AudienceDiscountCard" ("id" TEXT PRIMARY KEY,"companyId" TEXT NOT NULL,"storeId" TEXT NOT NULL,"cardHash" TEXT NOT NULL,"cardLast4" TEXT NOT NULL,"label" TEXT NOT NULL,"audience" TEXT NOT NULL,"active" BOOLEAN NOT NULL DEFAULT TRUE,"createdByUserId" TEXT,"createdAt" TIMESTAMPTZ NOT NULL DEFAULT NOW(),"updatedAt" TIMESTAMPTZ NOT NULL DEFAULT NOW(),UNIQUE("companyId","storeId","cardHash"),CHECK ("audience" IN ('DOCTOR','NURSE','STAFF','CUSTOMER')))`);const body=z.object({storeId:z.string().min(1),cardCode:z.string().trim().min(3).max(120),label:z.string().trim().min(2).max(160),audience:z.enum(["DOCTOR","NURSE","STAFF","CUSTOMER"])}).parse(req.body||{}),store=await prisma.store.findFirst({where:{id:body.storeId,companyId:company},select:{id:true}});if(!store)return res.status(400).json({error:"Μη έγκυρο κατάστημα."});const normalized=normalizeAudienceCard(body.cardCode);if(normalized.length<3)return res.status(400).json({error:"Η κάρτα δεν είναι έγκυρη."});const hash=audienceCardHash(normalized),last4=normalized.slice(-4);await prisma.$executeRaw`INSERT INTO "AudienceDiscountCard" ("id","companyId","storeId","cardHash","cardLast4","label","audience","createdByUserId") VALUES (${uid()},${company},${body.storeId},${hash},${last4},${body.label},${body.audience},${req.user.id||null}) ON CONFLICT ("companyId","storeId","cardHash") DO UPDATE SET "label"=EXCLUDED."label","audience"=EXCLUDED."audience","active"=true,"createdByUserId"=EXCLUDED."createdByUserId","updatedAt"=NOW()`;res.json({ok:true,label:body.label,audience:body.audience,cardLast4:last4})}catch(error){next(error)}});
 
+router.get("/supplier-return/suppliers",requireCompanyModule("INVENTORY"),async(req,res,next)=>{
+  try{res.json(await readSupplierReturnSuppliers(prisma,companyId(req)))}catch(error){next(error)}
+});
+
 router.get("/:productId/delivery",requireCompanyModule("INVENTORY"),async(req,res,next)=>{
   try{res.json(await readOwnerProductDelivery(req.user.companyId,req.query,req.params.productId))}catch(error){if(error.status===404)return res.status(404).json({error:error.message});next(error)}});
 
@@ -143,7 +148,7 @@ router.patch("/:productId/delivery",requireCompanyModule("INVENTORY"),async(req,
 router.post("/bulk-stock-reset",requireCompanyModule("INVENTORY"),async(req,res,next)=>{
   try{
     const company=companyId(req);
-    if(!company||scope||req.user.staffAccess===true||req.user.tokenType==="STORE_OPERATOR"||!["OWNER","SUPER_ADMIN"].includes(req.user.role)){
+    if(!company||scope||(req.user.staffAccess===true&&req.staffOwnerAction!=='products.stock-reset')||req.user.tokenType==="STORE_OPERATOR"||!["OWNER","SUPER_ADMIN"].includes(req.user.role)){
       return res.status(403).json({error:"Ο ομαδικός μηδενισμός είναι διαθέσιμος μόνο στον ιδιοκτήτη."});
     }
     const body=z.discriminatedUnion("scope",[

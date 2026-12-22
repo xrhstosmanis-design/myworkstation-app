@@ -1,3 +1,4 @@
+import {ownerProductRequest} from '../../../shared/backoffice-owner-products.mjs';
 import { centralPromotionRequest } from "./central-store-promotions.js";
 import {storeWriteModules,storeWriteRequest} from '../../../shared/backoffice-staff-store-actions.mjs';
 import {slowStockCapabilities} from '../../../shared/slow-stock-report.mjs';
@@ -66,6 +67,22 @@ export async function requireStaffGrant(db,user,storeId,capability,{additionalMo
 }
 // Invoked inside the existing authentication middleware, before any legacy route.
 // Deny by default even if a caller bypasses the dedicated workspace UI.
+// The native owner route answers this one admitted request with the owner's own
+// rules. Who asked for the change is kept before it runs, once per request.
+async function admitOwnerProductAction(db,req,{capability,storeField,write,storeId,path}){
+  const body=req.body||{},query=req.query||{};
+  if(storeField&&(req.method==='GET'?query.storeId:body[storeField]??query.storeId)!==storeId)throw staffError();
+  if(capability==='products.stock-transfer'){
+    if(typeof body.destinationStoreId!=='string'||!body.destinationStoreId||body.destinationStoreId===storeId)throw staffError();
+    await requireStaffGrant(db,req.user,body.destinationStoreId,capability);
+  }
+  if(write&&!req.staffOwnerActionRecorded){
+    const detail=JSON.stringify({capability,storeId,method:req.method,path:path.slice(0,300),fields:Object.keys(body).slice(0,60)});
+    await db.$executeRaw`INSERT INTO "BackofficeStaffAudit" ("id","companyId","actorId","targetUserId","event","detail") VALUES (${globalThis.crypto.randomUUID()},${req.user.companyId},${req.user.id},${req.user.id},${'OWNER_PRODUCT_CHANGE_REQUESTED'},${detail}::jsonb)`;
+    req.staffOwnerActionRecorded=true;
+  }
+  req.staffOwnerAction=capability;
+}
 export async function enforceBackofficeStaff(db,req,res){
   const user=req.user;
   // This flag is emitted only by the shared server session issuer for newly
@@ -119,6 +136,8 @@ export async function enforceBackofficeStaff(db,req,res){
     const rows=await db.$queryRaw`SELECT "id" FROM "PurchaseOrder" WHERE "id"=${order[1]} AND "companyId"=${user.companyId} AND "storeId"=${storeId} LIMIT 1`;
     if(!rows[0])throw staffError(404,'STAFF_OBJECT_NOT_FOUND','Δεν βρέθηκε στο επιλεγμένο κατάστημα.');
   }
+  const ownerProduct=ownerProductRequest(req.method,path);
+  if(ownerProduct)await admitOwnerProductAction(db,req,{...ownerProduct,storeId,path});
   const delegationStore=path.match(/^\/api\/backoffice-staff\/stores\/([^/]+)\/delegated-reads(?:\/[^/]+)?$/);
   if(delegationStore&&delegationStore[1]!==storeId)throw staffError();
   const close=path.match(/^\/api\/(?:cash\/sessions\/([^/]+)\/close|owner-shifts\/([^/]+)\/(?:force-close|closing-count|detail))$/);
@@ -159,7 +178,7 @@ export async function enforceBackofficeStaff(db,req,res){
     if(!rows[0]&&capability!=='inventory.delete')throw staffError(404,'STAFF_OBJECT_NOT_FOUND','Δεν βρέθηκε στο επιλεγμένο κατάστημα.');
   }
   req.staffGrant={...grant,capability};
-  req.user={...req.user,storeId,permissions:[...modulesForCapability(capability),...(receiptAction?['ORDER_SUGGESTIONS']:[])]};
+  req.user={...req.user,...(ownerProduct?{role:'OWNER'}:{}),storeId,permissions:[...modulesForCapability(capability),...(receiptAction?['ORDER_SUGGESTIONS']:[])]};
   return true;
 }
 function modulesForCapability(capability){

@@ -29,7 +29,7 @@ test('product view, creation and opening stock are independent explicit rights w
   assert.equal(validStaffCapabilities(['products.edit']),false);
   assert.deepEqual(new Set(changeStaffCapability([],'products.edit',true)),new Set(['products.read','products.edit']));
   for(const [method,path] of [['PATCH','/api/owner-products/p/card'],['POST','/api/owner-products/p/stock-adjustment'],['GET','/api/owner-products/catalog'],['GET','/api/owner-products/p/details'],['GET','/api/owner-products/p/composition'],['POST','/api/owner-products/p/set-items'],['DELETE','/api/owner-products/p/recipe-items/item']])assert.equal(staffRequestCapability(method,path),'products.edit');
-  for(const [method,path] of [['POST','/api/inventory-archive/import'],['POST','/api/inventory-archive/stock-transfer'],['POST','/api/owner-products/merge/confirm'],['PATCH','/api/owner-products/p/delivery']])assert.equal(staffRequestCapability(method,path),null);
+  for(const [method,path,capability] of [['POST','/api/inventory-archive/import','products.import'],['POST','/api/inventory-archive/stock-transfer','products.stock-transfer'],['POST','/api/owner-products/merge/confirm','products.merge'],['PATCH','/api/owner-products/p/delivery','products.delivery']]){assert.equal(staffRequestCapability(method,path),capability);assert.ok(!all.includes(capability))}
 });
 test('owner chooses explicit rights independently of profile without role elevation or implicit finalization',()=>{
   assert.equal(createStaffInput.parse({...account,username:'Counter.1'}).username,'counter.1');
