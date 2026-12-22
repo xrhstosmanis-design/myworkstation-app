@@ -13,6 +13,10 @@
 
 
 
+## 22/12/2026 — Αλλαγή λιανικής μέσα από το τιμολόγιο · ASSIGNED `fix/invoice-retail-price-choice-20261222` · AWAITING CI
+
+Οι νέες λιανικές έμεναν ατσεκάριστες και χάνονταν σιωπηρά. Τσεκάρονται όσα είδη έχουν τιμή 0, για τα υπόλοιπα υπάρχει προειδοποίηση. Μόνο με δικαίωμα καταχώρισης τιμολογίου (BackOffice και PoS). Κεντρική ενεργοποίηση με εντολή ιδιοκτήτη 22/12/2026· AWAITING LAB. [Checkpoint](CHANGES/2026-12-22-invoice-retail-price-choice.md)
+
 ## 22/12/2026 — Αναγνώστης γραμμών alphapsifiaki.gr · USER PASS
 
 Β 6363 (8 γραμμές, 173,97 €) και Β 6173 (4 γραμμές, 47,86 €) της Λυκόβρυσης: τα σύνολα ισούνται με το myDATA και ο χρήστης επιβεβαίωσε ότι είναι σωστά. Αντικαθιστά το AWAITING LAB της ίδιας ροής. Manual: `docs/manual/invoices/PASS.md`. PDF: `MyWorkStation_Odigies_alphapsifiaki_Grammes_2026-12-22.pdf`. Checkpoint: [`CHANGES/2026-12-22-alphapsifiaki-viewer-lines.md`](CHANGES/2026-12-22-alphapsifiaki-viewer-lines.md).
