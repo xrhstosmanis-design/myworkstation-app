@@ -15,6 +15,48 @@
 
 Η σφραγίδα «ΧΕΙΡΟΓΡΑΦΟ» πριν από το τέλος των γραμμών μπλόκαρε 3 κενά πρόχειρα (Αχαρνών 1, ΠΑΝΟΡΜΟΥ 2). Τώρα γίνεται δεκτή μόνο η ακριβής σφραγίδα και μόνο στο τέλος. Checkpoint: [`CHANGES/2026-12-21-entersoft-handwritten-stamp.md`](CHANGES/2026-12-21-entersoft-handwritten-stamp.md).
 
+
+
+## 2026-12-22 — Γραμμές myDATA από XML κεντρικά (όλα τα καταστήματα, αυτόματη λήψη 15′)
+- Κατάσταση: PR ανοιχτό.
+- Αρχείο: CHECKPOINTS/CHANGES/2026-12-22-mydata-xml-lines-central.md
+
+## 2026-12-22 — Κάλυψη myDATA: επόμενη ενέργεια μετά την 3η προσπάθεια
+- Κατάσταση: PR ανοιχτό. Η κάλυψη πρότεινε λήψη για πρωτότυπα που η λήψη δεν ξαναδοκιμάζει.
+- Αρχείο: CHECKPOINTS/CHANGES/2026-12-22-mydata-coverage-final-attempts.md
+## 22/12/2026 — Μισθοδοσία με ακριβή χρόνο βάρδιας και υπόλοιπο μετά από προκαταβολές/ρεπό · ASSIGNED `feat/payroll-exact-shift-time-20261222` · AWAITING CI
+
+Κεντρικά για όλα τα καταστήματα: δευτερόλεπτα × ποσό ώρας, μείον όσα έχει ήδη πάρει ο εργαζόμενος. [Checkpoint](CHANGES/2026-12-22-payroll-exact-shift-time.md)
+
+## 22/12/2026 — jszip στα dependencies του server · AWAITING CI
+
+Το deploy μετά το #4901 σταματά στο ERR_MODULE_NOT_FOUND jszip, γιατί ήταν devDependency και με NODE_ENV=production δεν εγκαθίσταται. [Checkpoint](CHANGES/2026-12-22-jszip-runtime-dependency.md)
+
+## 2026-12-22 — Αποκατάσταση εκκίνησης production (mws_preserve_online_transaction_actor)
+- Κατάσταση: PR ανοιχτό. Τα deploys μετά το ba0a8f9 αποτύγχαναν στον έλεγχο reviewed database guard.
+- Αρχείο: CHECKPOINTS/CHANGES/2026-12-22-online-actor-function-reviewed-body.md
+
+## 2026-12-22 — myDATA: κάλυψη γραμμών (Claude) + γραμμές από XML χωρίς PDF (AWAITING LAB)
+
+- Checkpoint: `CHECKPOINTS/CHANGES/2026-12-22-mydata-coverage-xml-lines.md`.
+
+## 21/12/2026 — Αφαίρεση package-lock.json/.pyc από το #4895 (απέτυχε το deploy, χωρίς διακοπή) · AWAITING CI
+
+[Checkpoint](CHANGES/2026-12-21-remove-stray-lockfile.md)
+
+## 21/12/2026 — Ενιαία παρτίδα εκκρεμοτήτων (αντικαθιστά #4849, #4894) · AWAITING CI
+
+Περιλαμβάνει: προστασία DDL εκκίνησης και 5 ακόμα σημεία με triggers, κουμπί BackOffice «Διόρθωση τρόπου πληρωμής» με PDF, ανοιχτά τιμολόγια που ήρθαν μόνο από το myDATA, και κανόνα χρονικού ορίου για χειροκίνητα ερωτήματα στην παραγωγή. [Checkpoint](CHANGES/2026-12-21-pending-batch.md)
+
+## 20/12/2026 — Διακοπή POS 21:43–21:49 · DDL εκκίνησης χωρίς lock_timeout · AWAITING CI
+
+Ένα χειροκίνητο ερώτημα ανάγνωσης 71 λεπτών στο `AiReaderJob` κράτησε το `DROP TRIGGER` του deploy #4847. Η ουρά των locks γέμισε το pool και τα POS σταμάτησαν. Επαναφορά με ακύρωση του ερωτήματος (έγκριση ιδιοκτήτη). Διόρθωση: `runSchemaBootstrap` (παράλειψη ίδιου trigger, `lock_timeout` σε DDL εκκίνησης/routes του `StoreTransaction`). [Checkpoint](CHANGES/2026-12-20-startup-ddl-lock-guard.md)
+
+
+## 21/12/2026 — Κουμπί BackOffice «Διόρθωση τρόπου πληρωμής» + PDF · AWAITING CI
+
+Το κουμπί βρίσκεται στο BackOffice → Πληρωμές, για ιδιοκτήτη, διαχειριστή ή υπεύθυνο, μαζί με απλό PDF. USER PASS της λειτουργίας μέσω Claude (COSMOS 230 €, Ριζαρείου, διαφορά −229,54 → +0,46). [Checkpoint](CHANGES/2026-12-21-payment-method-correction-ui.md)
+
 ## 2026-12-21 — Σύνδεση με Claude: λίστα «Μόνο με το module Claude» (χωρίς χειροκίνητα κουμπιά)
 
 - Checkpoint: `CHECKPOINTS/CHANGES/2026-12-21-claude-connector-manual.md`.

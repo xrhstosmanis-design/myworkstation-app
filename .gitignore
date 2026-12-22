@@ -5,3 +5,7 @@ server/prisma/dev.db
 .DS_Store
 
 server/.startup-source-artifact.json
+
+# Python bytecode (21/12/2026: committed by mistake in #4895)
+__pycache__/
+*.pyc

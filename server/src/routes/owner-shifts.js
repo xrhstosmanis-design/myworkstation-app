@@ -1,3 +1,4 @@
+import {runSchemaBootstrap} from "../hot-table-schema.js";
 import {greeceRangeDate,greeceMonthStart} from "../../../shared/greece-time.mjs";
 import {requireStaffAction} from "../services/backoffice-staff-access.js";
 import {Router} from "express";
@@ -63,7 +64,7 @@ async function ensureSchema(){
         `ALTER TABLE "StoreTransaction" ADD COLUMN IF NOT EXISTS "sourceType" TEXT`,
         `CREATE INDEX IF NOT EXISTS "StoreTransaction_session_idx" ON "StoreTransaction" ("sessionId","occurredAt" DESC)`
       ];
-      for(const sql of tx)await prisma.$executeRawUnsafe(sql);
+      await runSchemaBootstrap(prisma,tx,{lockTimeout:"3s"});
     })().catch(error=>{schemaPromise=undefined;throw error});
   }
   return schemaPromise;

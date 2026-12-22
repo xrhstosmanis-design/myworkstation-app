@@ -1,6 +1,8 @@
 import {packageStatements} from './lib/pos-stock-packages.js';
-import {executeHotTableBootstrap} from "./hot-table-schema.js";
 import {prisma} from "./prisma.js";
+import {runSchemaBootstrap} from "./hot-table-schema.js";
+// runSchemaBootstrap runs each statement through executeHotTableBootstrap (column probe) under lock_timeout,
+// and skips an identical DROP/CREATE TRIGGER pair (20/12/2026 POS outage).
 
 const statements=[
 ...packageStatements,
@@ -197,6 +199,6 @@ $$ LANGUAGE plpgsql`,
 ];
 
 export async function ensureOwnerProductSchema(){
-  for(const statement of statements)await executeHotTableBootstrap(prisma,statement);
+  await runSchemaBootstrap(prisma,statements);
   console.log("Owner product management schema bootstrap completed.");
 }

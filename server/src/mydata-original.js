@@ -146,6 +146,20 @@ export async function createStoredMyDataReviewDraft(db,{companyId,storeId,inboxI
 // issued from 01/12/2026, never a historic mass ingestion. No stock, fiscal or
 // approval write. A row needing human review is marked once so it cannot
 // starve later rows.
+// 22/12/2026: whether a document without an original will still be retried by
+// «Λήψη από myDATA». Below 3 attempts always; at exactly 3 only the bounded
+// attempt-4 rechecks of the sync (Megasoft, Epsilon /fd/ transport/other,
+// Impact/SoftOne transport/other/http/content_type). Everything else is final.
+export function myDataOriginalRetryPending({host,attempts,failureStage,xml}={}){
+  const n=Number(attempts)||0;
+  if(n<3)return true;
+  if(n!==3)return false;
+  const h=String(host||""),stage=String(failureStage||"");
+  if(h==="invoicelink.megasoft.gr")return true;
+  if(h.endsWith(".epsilonnet.gr")&&["transport","other"].includes(stage)&&/<(?:\w+:)?downloadingInvoiceUrl[^>]*>\s*https:\/\/[a-z0-9-]+\.epsilonnet\.gr\/fd\//i.test(String(xml||"")))return true;
+  if(["einvoice.impact.gr","einvoice.s1ecos.gr"].includes(h)&&["transport","other","http","content_type"].includes(stage))return true;
+  return false;
+}
 const fallbackDraftFromDate="2026-12-01";
 export async function createViewerOnlyXmlDrafts(db,{companyId,storeId,source,actorId,limit=10,create=createStoredMyDataReviewDraft}){
   if(source!=="AADE_MYDATA_PRODUCTION")return {created:0,failed:0};
@@ -853,6 +867,45 @@ export async function prefillMyDataDraftFromProviderViewer(db,{companyId,storeId
     await tx.$executeRaw`INSERT INTO "StoreOperatorAudit" ("id","companyId","storeId","operatorId","actorId","eventType","details")
       VALUES (${crypto.randomUUID()},${companyId},${storeId},${operatorId},${actorId},'PURCHASE_MYDATA_PREFILLED',${details}::jsonb)`;
     return {lineCount:count.lineCount,prefillSource:'PROVIDER_VIEWER'};
+  },{timeout:30000});
+}
+
+// 22/12/2026: κενό πρόχειρο myDATA ΧΩΡΙΣ πρωτότυπο PDF, όταν το ίδιο το XML έχει πλήρεις γραμμές (κωδικό/περιγραφή/ποσότητα):
+// γραμμές από το XML με τον ίδιο writer (prefillReviewDraft) και τους ίδιους φρουρούς. Κανένα AI, καμία λήψη.
+export function myDataXmlHasItemLines(xml){
+  const lines=invoiceDetailLines(xml);
+  return lines.length>0&&lines.every(line=>String(line.description||"").trim()&&Number(line.quantity)>0);
+}
+export async function prefillMyDataDraftFromXml(db,{companyId,storeId,orderId,actorId,operatorId=null},verify){
+  const select=async(q)=>q`SELECT m.*,i."attachmentId",o."supplierId",o."sourceDocumentId"
+      FROM "MyDataInboundDocument" m
+      JOIN "DocumentInbox" i ON i."id"=m."inboxId" AND i."companyId"=m."companyId" AND i."storeId"=m."storeId"
+      JOIN "PurchaseOrder" o ON o."id"=m."rawPayload"->>'mydataDraftOrderId' AND o."companyId"=m."companyId" AND o."storeId"=m."storeId"
+      JOIN "PurchaseDocument" d ON d."id"=o."sourceDocumentId" AND d."id"=m."rawPayload"->>'mydataDraftDocumentId'
+        AND d."companyId"=o."companyId" AND d."storeId"=o."storeId"
+      WHERE m."companyId"=${companyId} AND m."storeId"=${storeId} AND o."id"=${orderId} AND i."status"='IN_REVIEW' AND i."attachmentId" IS NULL
+        AND o."status"='NEW' AND o."sourceType"='POS_OCR_DRAFT' AND d."status"='DRAFT' AND d."documentType"=CASE WHEN m."invoiceType" IN ('5.1','5.2') THEN 'CREDIT_NOTE' ELSE 'INVOICE' END
+        AND COALESCE(to_jsonb(o)->>'reopenVersion','0')='0'
+      LIMIT 2`;
+  const first=await select((...a)=>db.$queryRaw(...a));
+  const row=first[0];
+  if(first.length!==1||!/^(?:1\.[1-6]|2\.[1-4]|5\.[12])$/.test(String(row.invoiceType||""))||(row.currency&&row.currency!=="EUR")||!(Number(row.totalGross)>0))
+    throw error("Δεν βρέθηκε μοναδικό ανοιχτό πρόχειρο myDATA χωρίς πρωτότυπο.",409);
+  if(!myDataXmlHasItemLines(row.rawPayload?.xml))return {lineCount:0,prefillReason:"Το XML του myDATA δεν έχει κωδικό/περιγραφή/ποσότητα σε κάθε γραμμή."};
+  return db.$transaction(async tx=>{
+    await verify(tx);
+    await lockInvoiceStore(tx,companyId,storeId);
+    const locked=await select((...a)=>tx.$queryRaw(...a));
+    const again=locked[0];
+    if(locked.length!==1||again.id!==row.id||again.rawPayload?.xml!==row.rawPayload?.xml)throw error("Το πρόχειρο άλλαξε στο μεταξύ.",409);
+    const diagnostics={};
+    const filled=await prefillReviewDraft(tx,again,undefined,companyId,storeId,orderId,again.supplierId,diagnostics);
+    const [count]=await tx.$queryRaw`SELECT COUNT(*)::int AS "lineCount" FROM "PurchaseOrderLine" WHERE "orderId"=${orderId}`;
+    if(!filled)return {lineCount:count.lineCount,...(!count.lineCount?diagnostics:{})};
+    const details=JSON.stringify({orderId,documentId:again.sourceDocumentId,inboxId:again.inboxId,lineCount:count.lineCount,source:'MYDATA_XML'});
+    await tx.$executeRaw`INSERT INTO "StoreOperatorAudit" ("id","companyId","storeId","operatorId","actorId","eventType","details")
+      VALUES (${crypto.randomUUID()},${companyId},${storeId},${operatorId},${actorId},'PURCHASE_MYDATA_PREFILLED',${details}::jsonb)`;
+    return {lineCount:count.lineCount,prefillSource:'MYDATA_XML'};
   },{timeout:30000});
 }
 

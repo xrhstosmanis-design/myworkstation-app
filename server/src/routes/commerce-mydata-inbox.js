@@ -17,7 +17,7 @@ import {invoiceNodes,invoiceRecipientBranch,invoiceSummary,myDataError,nextPage,
 import {myDataHttpError} from "../mydata-http-error.js";
 import {archiveQuery,archiveExportRows,archiveReportHtml} from "../invoice-archive.js";
 import {linkStoredPosInvoicePhotos} from "../lib/pos-unlinked-mydata.js";
-import {prefillMyDataDraftFromProviderViewer,acquireOriginal,createStoredMyDataReviewDraft,createViewerOnlyXmlDrafts,myDataViewerOnlyMessage,myDataXmlDraftProvider,prepareMyDataXmlReviewDraft,replayPanormouNovemberXmlDrafts,fetchStaffMyDataInboxOriginal,prefillStoredMyDataDraft,providerOriginalRecoveryLinkPattern} from "../mydata-original.js";
+import {prefillMyDataDraftFromProviderViewer,prefillMyDataDraftFromXml,myDataXmlHasItemLines,myDataOriginalRetryPending,acquireOriginal,createStoredMyDataReviewDraft,createViewerOnlyXmlDrafts,myDataViewerOnlyMessage,myDataXmlDraftProvider,prepareMyDataXmlReviewDraft,replayPanormouNovemberXmlDrafts,fetchStaffMyDataInboxOriginal,prefillStoredMyDataDraft,providerOriginalRecoveryLinkPattern} from "../mydata-original.js";
 import {lifecycleContext,withLifecycleContext} from '../services/store-lifecycle-context.js';
 import {assertLifecycleMutation,readLifecycleGeneration,lifecycleMyDataLockKey} from '../services/store-lifecycle-generation.js';
 
@@ -156,6 +156,39 @@ async function resolveMyDataRecipientBranch(db,companyId,storeId,delegated){
   if(stores.length===1&&stores[0].id===storeId)return null;
   throw missingMyDataBranch();
 }
+// 22/12/2026: βλ. syncMyDataStore — γραμμές από το XML για άδεια πρόχειρα χωρίς PDF (κεντρικά).
+export async function prefillEmptyDraftsFromXml(db,req,storeId,{limit=20,prefill=prefillMyDataDraftFromXml}={}){
+  const modules=req.license?.activeModules||[];
+  if(!(req.license?.superAdminBypass||modules.includes("INVENTORY")))return 0;
+  const companyId=req.user.companyId;
+  const rows=await db.$queryRaw`
+    SELECT m."inboxId",o."id" AS "orderId",m."rawPayload"->>'xml' AS "xml" FROM "MyDataInboundDocument" m
+    JOIN "DocumentInbox" i ON i."id"=m."inboxId" AND i."companyId"=m."companyId" AND i."storeId"=m."storeId"
+    JOIN "PurchaseOrder" o ON o."id"=m."rawPayload"->>'mydataDraftOrderId' AND o."companyId"=m."companyId" AND o."storeId"=m."storeId"
+    WHERE m."companyId"=${companyId} AND m."storeId"=${storeId}
+      AND i."attachmentId" IS NULL AND i."status"='IN_REVIEW' AND o."status"='NEW' AND o."sourceType"='POS_OCR_DRAFT'
+      AND m."invoiceType" ~ '^(1[.][1-6]|2[.][1-4]|5[.][12])$'
+      AND m."rawPayload"->>'xmlLinesPrefillChecked' IS NULL
+      AND m."rawPayload"->>'xml' ~* '<(?:[[:alnum:]_]+:)?invoiceDetails'
+      AND NOT EXISTS (SELECT 1 FROM "PurchaseOrderLine" l WHERE l."orderId"=o."id")
+    ORDER BY m."fetchedAt",m."id" LIMIT ${limit}`;
+  let filled=0;
+  for(const row of rows){
+    if(!myDataXmlHasItemLines(row.xml)){await markXmlLinesChecked(db,companyId,storeId,row.inboxId);continue}
+    let lineCount=0,transient=false;
+    try{lineCount=(await prefill(db,{companyId,storeId,orderId:row.orderId,actorId:req.user.id},async()=>{}))?.lineCount||0}
+    catch(cause){transient=!(Number(cause?.status)>=400&&Number(cause?.status)<500)}
+    if(lineCount>0)filled++;
+    // Ένα προσωρινό σφάλμα (βάση/κλείδωμα) αφήνει το πρόχειρο για την επόμενη λήψη.
+    if(!transient)await markXmlLinesChecked(db,companyId,storeId,row.inboxId);
+  }
+  return filled;
+}
+function markXmlLinesChecked(db,companyId,storeId,inboxId){
+  return db.$executeRaw`UPDATE "MyDataInboundDocument" SET "rawPayload"="rawPayload"||jsonb_build_object('xmlLinesPrefillChecked','true')
+    WHERE "companyId"=${companyId} AND "storeId"=${storeId} AND "inboxId"=${inboxId}`;
+}
+
 export function syncMyDataStore(req,{db=prisma}={}){
   assertCustomerDemoOutboundAllowed({companyId:req.user.companyId,storeId:req.body.storeId});
   const scope={companyId:req.user.companyId,storeId:req.body.storeId};
@@ -513,8 +546,13 @@ async function performSync(req,branch=null){
       }
     }
   }
+  // 22/12/2026 (κεντρικά, όλα τα καταστήματα, και στην αυτόματη λήψη ανά 15′): πρόχειρα myDATA χωρίς
+  // πρωτότυπο PDF και χωρίς γραμμές, που έχουν πλήρη είδη στο XML, παίρνουν γραμμές από το XML.
+  // Χωρίς AI/wallet, χωρίς απόθεμα· το πρόχειρο μένει NEW και τα σύνολα ελέγχονται όπως στο PDF.
+  // Κάθε πρόχειρο δοκιμάζεται μία φορά (xmlLinesPrefillChecked)· έως 20 ανά λήψη.
+  const xmlLinesPrefilled=await prefillEmptyDraftsFromXml(prisma,req,store.id).catch(()=>0);
   const message=created.length?`${created.length} νέα παραστατικά μπήκαν στα Πρόχειρα.`:fetched===0?"Η ΑΑΔΕ δεν επέστρεψε εισερχόμενα παραστατικά για αυτή τη σύνδεση και αυτό το διάστημα ΜΑΡΚ.":`Η ΑΑΔΕ επέστρεψε ${fetched} παραστατικά: ${duplicates} υπήρχαν ήδη, ${ignoredVat} δεν ταίριαξαν με το ΑΦΜ εταιρείας, ${missingMark} δεν είχαν ΜΑΡΚ. Δεν δημιουργήθηκε πρόχειρο.`;
-  return {ok:true,environment:integration.environment,fetched,created:created.length,duplicates,ignored,ignoredVat,ignoredBranch,missingMark,documents:created,originalsDownloaded,originalsFailed,...(noAiJobs?{originalResults}:{}),xmlDraftsReplayed,viewerXmlDrafts:viewerDrafts.created,existingPhotosLinked,stockUpdated:false,fiscalTransmission:false,message:message+` Πρωτότυπα PDF: ${originalsDownloaded} λήψεις, ${originalsFailed} σε αναμονή/έλεγχο.`};
+  return {ok:true,environment:integration.environment,fetched,created:created.length,duplicates,ignored,ignoredVat,ignoredBranch,missingMark,documents:created,originalsDownloaded,originalsFailed,...(noAiJobs?{originalResults}:{}),xmlDraftsReplayed,viewerXmlDrafts:viewerDrafts.created,xmlLinesPrefilled,existingPhotosLinked,stockUpdated:false,fiscalTransmission:false,message:message+` Πρωτότυπα PDF: ${originalsDownloaded} λήψεις, ${originalsFailed} σε αναμονή/έλεγχο.`};
 }
 
 // 21/12/2026: Claude connector (Ιδιοκτήτης/Super Admin) — myDATA χωρίς χρέωση βοηθού.
@@ -538,30 +576,82 @@ router.get("/documents/mydata/orders/:orderId/local-prefill",requireCompanyModul
       s."name" AS "supplierName",m."mark",m."invoiceType",m."totalGross",i."status" AS "inboxStatus",(i."attachmentId" IS NOT NULL) AS "hasOriginalPdf",
       (i."attachmentId" IS NULL AND COALESCE((m."rawPayload"->>'originalAttempts')::int,0)>=3
         AND m."rawPayload"->>'xml' ~* '<(?:[[:alnum:]_]+:)?downloadingInvoiceUrl[^>]*>[[:space:]]*https://einvoice[.](?:impact|s1ecos)[.]gr/p/') AS "viewerFallback",
-      (SELECT COUNT(*)::int FROM "PurchaseOrderLine" l WHERE l."orderId"=o."id") AS "lineCount"
+      (SELECT COUNT(*)::int FROM "PurchaseOrderLine" l WHERE l."orderId"=o."id") AS "lineCount",m."rawPayload"->>'xml' AS "xml"
     FROM "PurchaseOrder" o
     LEFT JOIN "Supplier" s ON s."id"=o."supplierId"
     LEFT JOIN "MyDataInboundDocument" m ON m."companyId"=o."companyId" AND m."storeId"=o."storeId" AND m."rawPayload"->>'mydataDraftOrderId'=o."id"
     LEFT JOIN "DocumentInbox" i ON i."id"=m."inboxId" AND i."companyId"=m."companyId" AND i."storeId"=m."storeId"
     WHERE o."id"=${orderId} AND o."companyId"=${req.user.companyId} AND o."storeId"=${storeId} LIMIT 2`;
   if(!rows.length)return res.status(404).json({error:"Δεν βρέθηκε το πρόχειρο στο κατάστημα."});
-  const r=rows[0],why=rows.length>1?"Περισσότερα από ένα παραστατικά myDATA.":!r.mark?"Δεν προέρχεται από myDATA.":r.status!=="NEW"?`Κατάσταση ${r.status}.`
+  const r=rows[0],xmlItems=myDataXmlHasItemLines(r.xml),why=rows.length>1?"Περισσότερα από ένα παραστατικά myDATA.":!r.mark?"Δεν προέρχεται από myDATA.":r.status!=="NEW"?`Κατάσταση ${r.status}.`
     :r.sourceType!=="POS_OCR_DRAFT"?"Δεν είναι πρόχειρο myDATA.":r.reopenVersion!=="0"?"Έχει ξανανοιχτεί.":r.lineCount?`Έχει ήδη ${r.lineCount} γραμμές.`
-    :!r.hasOriginalPdf&&!r.viewerFallback?"Δεν υπάρχει αποθηκευμένο πρωτότυπο PDF (πρώτα λήψη πρωτοτύπων).":r.inboxStatus!=="IN_REVIEW"?"Το παραστατικό δεν είναι σε έλεγχο.":null;
+    :!r.hasOriginalPdf&&!r.viewerFallback&&!xmlItems?"Δεν υπάρχει αποθηκευμένο πρωτότυπο PDF (πρώτα λήψη πρωτοτύπων).":r.inboxStatus!=="IN_REVIEW"?"Το παραστατικό δεν είναι σε έλεγχο.":null;
   res.json({orderId:r.id,invoiceNumber:r.invoiceNumber,supplierName:r.supplierName||null,mark:r.mark||null,invoiceType:r.invoiceType||null,
-    totalGross:r.totalGross==null?null:Number(r.totalGross),lineCount:r.lineCount,hasOriginalPdf:Boolean(r.hasOriginalPdf),...(r.viewerFallback?{source:"PROVIDER_VIEWER"}:{}),eligible:!why,...(why?{why}:{})});
+    totalGross:r.totalGross==null?null:Number(r.totalGross),lineCount:r.lineCount,hasOriginalPdf:Boolean(r.hasOriginalPdf),...(!r.hasOriginalPdf&&xmlItems?{source:"MYDATA_XML"}:r.viewerFallback?{source:"PROVIDER_VIEWER"}:{}),eligible:!why,...(why?{why}:{})});
 }catch(error){next(error)}});
+// 22/12/2026: κάλυψη γραμμών myDATA (Claude, μόνο ανάγνωση): ποια εισερχόμενα δεν έχουν γραμμές, ανά πάροχο, και γιατί.
+router.get("/documents/mydata/coverage",requireCompanyModule("DOCUMENTS"),async(req,res,next)=>{try{
+  connectorOwnerOnly(req);
+  const q=z.object({storeId:z.string().min(1).max(160),from:z.string().regex(/^\d{4}-\d{2}-\d{2}$/),to:z.string().regex(/^\d{4}-\d{2}-\d{2}$/)}).parse(req.query||{});
+  const storeId=await connectorStore(req,q.storeId);
+  if(q.from>q.to||(Date.parse(q.to)-Date.parse(q.from))>93*86400000)throw syncError("Διάστημα έως 93 ημέρες.",400);
+  await ensureSchema();
+  const rows=await prisma.$queryRaw`
+    SELECT m."inboxId",m."mark",m."series",m."documentNumber",m."issuerVat",m."issueDate",m."invoiceType",m."totalGross",
+      i."status" AS "inboxStatus",(i."attachmentId" IS NOT NULL) AS "hasPdf",m."rawPayload"->>'xml' AS "xml",
+      m."rawPayload"->>'mydataDraftOrderId' AS "orderId",COALESCE((m."rawPayload"->>'originalAttempts')::int,0) AS "attempts",
+      m."rawPayload"->>'originalFailureStage' AS "failureStage",o."status" AS "orderStatus",s."name" AS "supplierName",
+      (SELECT COUNT(*)::int FROM "PurchaseOrderLine" l WHERE l."orderId"=o."id") AS "lineCount"
+    FROM "MyDataInboundDocument" m
+    JOIN "DocumentInbox" i ON i."id"=m."inboxId" AND i."companyId"=m."companyId" AND i."storeId"=m."storeId"
+    LEFT JOIN "PurchaseOrder" o ON o."id"=m."rawPayload"->>'mydataDraftOrderId' AND o."companyId"=m."companyId" AND o."storeId"=m."storeId"
+    LEFT JOIN "Supplier" s ON s."id"=o."supplierId"
+    WHERE m."companyId"=${req.user.companyId} AND m."storeId"=${storeId}
+      AND m."issueDate">=${q.from}::date AND m."issueDate"<(${q.to}::date+1)
+    ORDER BY m."issueDate",m."documentNumber" LIMIT 3000`;
+  const hostOf=xml=>{const m=String(xml||"").match(/downloadingInvoiceUrl[^>]*>\s*https?:\/\/([^/<\s]+)/i);return m?m[1].toLowerCase():null};
+  const byHost=new Map(),missing=[];let total=0,withLines=0,notNeeded=0,archived=0;
+  for(const r of rows){
+    total++;
+    const host=hostOf(r.xml)||"(χωρίς σύνδεσμο πρωτοτύπου)",h=byHost.get(host)||{host,documents:0,withLines:0,missing:0};
+    h.documents++;byHost.set(host,h);
+    if(r.lineCount>0){withLines++;h.withLines++;continue}
+    if(/^9\./.test(String(r.invoiceType||""))){notNeeded++;continue}
+    if(r.inboxStatus==="ARCHIVED"||r.orderStatus==="ARCHIVED"){archived++;continue}
+    h.missing++;
+    const xmlItems=myDataXmlHasItemLines(r.xml),link=Boolean(hostOf(r.xml));
+    let reason,action=null;
+    if(!r.orderId){reason="Δεν έχει δημιουργηθεί πρόχειρο ακόμα.";action="Λήψη myDATA (mws_prepare_mydata_sync)."}
+    else if(r.orderStatus!=="NEW"){reason=`Το πρόχειρο είναι ${r.orderStatus} χωρίς γραμμές.`}
+    else if(r.hasPdf){reason="Υπάρχει πρωτότυπο PDF αλλά οι γραμμές δεν συμπληρώθηκαν (μορφή που δεν διαβάζεται τοπικά ή σύνολα που δεν συμφωνούν).";action="Συμπλήρωση γραμμών (mws_prepare_mydata_prefill)· αν αποτύχει, βοηθός τιμολογίων."}
+    else if(xmlItems){reason="Δεν υπάρχει PDF, αλλά το XML έχει πλήρεις γραμμές.";action="Συμπλήρωση από το XML (mws_prepare_mydata_prefill)."}
+    else if(link&&myDataOriginalRetryPending({host,attempts:r.attempts,failureStage:r.failureStage,xml:r.xml})){reason=`Το πρωτότυπο δεν έχει κατέβει ακόμα (προσπάθειες ${r.attempts}${r.failureStage?`, στάδιο ${r.failureStage}`:""}).`;action="Λήψη πρωτοτύπων (mws_prepare_mydata_sync)."}
+    else if(link){reason=`Ο πάροχος δεν δίνει πρωτότυπο (προσπάθειες ${r.attempts}${r.failureStage?`, στάδιο ${r.failureStage}`:""}).`;action=/einvoice\.(impact|s1ecos)\.gr/.test(host)?"Γραμμές από τη σελίδα του παρόχου (mws_prepare_mydata_prefill).":"Φωτογραφία/PDF του τιμολογίου από το κατάστημα."}
+    else{reason="Χωρίς σύνδεσμο πρωτοτύπου και χωρίς είδη στο XML.";action="Φωτογραφία/PDF του τιμολογίου από το κατάστημα."}
+    missing.push({orderId:r.orderId||null,inboxId:r.inboxId,number:[r.series,r.documentNumber].filter(Boolean).join(" ")||null,mark:r.mark,
+      issuerVat:r.issuerVat||null,supplier:r.supplierName||null,issueDate:r.issueDate,invoiceType:r.invoiceType,
+      totalGross:r.totalGross==null?null:Number(r.totalGross),provider:host,reason,...(action?{action}:{})});
+  }
+  res.json({storeId,from:q.from,to:q.to,total,withLines,missing:missing.length,notNeeded,archived,
+    coveragePercent:total-notNeeded-archived>0?Math.round(withLines*1000/(total-notNeeded-archived))/10:null,
+    byProvider:[...byHost.values()].sort((a,b)=>b.missing-a.missing||b.documents-a.documents),
+    documents:missing.slice(0,200),truncated:missing.length>200||rows.length>=3000});
+}catch(error){next(error)}});
+
 router.post("/documents/mydata/orders/:orderId/local-prefill",requireCompanyModule("DOCUMENTS"),requireCompanyModule("INVENTORY"),async(req,res,next)=>{try{
   connectorOwnerOnly(req);
   const storeId=await connectorStore(req,req.body?.storeId),orderId=String(req.params.orderId||"").slice(0,180);
   await ensureSchema();
-  const [state]=await prisma.$queryRaw`SELECT (i."attachmentId" IS NOT NULL) AS "hasOriginalPdf" FROM "MyDataInboundDocument" m
+  const [state]=await prisma.$queryRaw`SELECT (i."attachmentId" IS NOT NULL) AS "hasOriginalPdf",m."rawPayload"->>'xml' AS "xml" FROM "MyDataInboundDocument" m
     JOIN "DocumentInbox" i ON i."id"=m."inboxId" AND i."companyId"=m."companyId" AND i."storeId"=m."storeId"
     WHERE m."companyId"=${req.user.companyId} AND m."storeId"=${storeId} AND m."rawPayload"->>'mydataDraftOrderId'=${orderId} LIMIT 1`;
   const params={companyId:req.user.companyId,storeId,orderId,actorId:req.user.id};
   // Without a stored PDF (provider original unavailable), read the impact viewer page.
+  // 22/12/2026: χωρίς PDF αλλά με πλήρεις γραμμές στο XML → γραμμές από το XML (καμία λήψη, κανένα AI).
   const result=state&&!state.hasOriginalPdf
-    ?await prefillMyDataDraftFromProviderViewer(prisma,params,async()=>{})
+    ?(myDataXmlHasItemLines(state.xml)
+      ?await prefillMyDataDraftFromXml(prisma,params,async()=>{})
+      :await prefillMyDataDraftFromProviderViewer(prisma,params,async()=>{}))
     :await prefillStoredMyDataDraft(prisma,params,async()=>{});
   res.json({lineCount:result.lineCount,...(result.prefillSource?{prefillSource:result.prefillSource}:{}),...(!result.lineCount&&result.prefillReason?{prefillReason:result.prefillReason}:{})});
 }catch(error){next(error)}});

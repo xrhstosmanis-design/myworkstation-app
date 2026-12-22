@@ -4,6 +4,7 @@ import {z} from "zod";
 import {prisma} from "../prisma.js";
 
 import {resolveModifierInventoryPrices,validatePreparationInventoryPrices} from "../lib/modifier-inventory-price.js";
+import {replaceTriggerIfChanged} from "../hot-table-schema.js";
 
 const router=Router();
 const money=v=>Number(v||0);
@@ -40,8 +41,7 @@ export async function ensurePreparationBatchTable(){
    $$ LANGUAGE sql STABLE
  `);
  await prisma.$executeRawUnsafe(`CREATE OR REPLACE FUNCTION mws_record_preparation_stock_movement() RETURNS trigger AS $$ BEGIN INSERT INTO "StockMovement" ("id","storeId","productId","movementType","quantity","sourceType","sourceId","note","createdByUserId") VALUES (gen_random_uuid()::text,NEW."storeId",NEW."ingredientProductId",'RECIPE_CONSUMPTION',-NEW."quantity",'POS_PREPARATION',NEW."saleId",'Κατανάλωση συνταγής / modifier από ολοκληρωμένη πώληση POS',NULL); RETURN NEW; END; $$ LANGUAGE plpgsql`);
- await prisma.$executeRawUnsafe(`DROP TRIGGER IF EXISTS "mws_record_preparation_stock_movement_after_insert" ON "PreparationStockConsumption"`);
- await prisma.$executeRawUnsafe(`CREATE TRIGGER "mws_record_preparation_stock_movement_after_insert" AFTER INSERT ON "PreparationStockConsumption" FOR EACH ROW EXECUTE FUNCTION mws_record_preparation_stock_movement()`);
+ await replaceTriggerIfChanged(prisma,`DROP TRIGGER IF EXISTS "mws_record_preparation_stock_movement_after_insert" ON "PreparationStockConsumption"`,`CREATE TRIGGER "mws_record_preparation_stock_movement_after_insert" AFTER INSERT ON "PreparationStockConsumption" FOR EACH ROW EXECUTE FUNCTION mws_record_preparation_stock_movement()`,{lockTimeout:"3s"});
  await prisma.$executeRawUnsafe(`
  CREATE OR REPLACE FUNCTION mws_consume_preparation_stock_from_pos_audit() RETURNS trigger AS $$
  DECLARE
@@ -231,8 +231,7 @@ export async function ensurePreparationBatchTable(){
  END;
  $$ LANGUAGE plpgsql;
  `);
- await prisma.$executeRawUnsafe(`DROP TRIGGER IF EXISTS "mws_consume_preparation_stock_after_pos_sale" ON "StoreOperatorAudit"`);
- await prisma.$executeRawUnsafe(`CREATE TRIGGER "mws_consume_preparation_stock_after_pos_sale" AFTER INSERT ON "StoreOperatorAudit" FOR EACH ROW EXECUTE FUNCTION mws_consume_preparation_stock_from_pos_audit()`);
+ await replaceTriggerIfChanged(prisma,`DROP TRIGGER IF EXISTS "mws_consume_preparation_stock_after_pos_sale" ON "StoreOperatorAudit"`,`CREATE TRIGGER "mws_consume_preparation_stock_after_pos_sale" AFTER INSERT ON "StoreOperatorAudit" FOR EACH ROW EXECUTE FUNCTION mws_consume_preparation_stock_from_pos_audit()`,{lockTimeout:"3s"});
  preparationBatchReady=true;
 }
 

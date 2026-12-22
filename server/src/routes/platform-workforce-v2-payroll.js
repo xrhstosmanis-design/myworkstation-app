@@ -3,9 +3,10 @@ import crypto from "crypto";
 import {Router} from "express";
 import {prisma} from "../prisma.js";
 import {PERSONNEL_PAYROLL,requirePersonnelPackage} from "../store-paid-modules.js";
-import {overlapDays,paymentBalance,payrollClosingSummary,payrollGross,payrollableAttendanceWhere,payrollWorkDate,reconcilePayrollDraft,shiftDurationMinutes} from "../workforce-v2-payroll.js";
+import {addPayrollDeduction,attendanceSeconds,emptyPayrollDeductions,isUnverifiedAutoOut,overlapDays,paymentBalance,payrollClosingSummary,payrollGross,payrollPaymentInRange,payrollableAttendanceWhere,payrollWorkDate,PENDING_ATTENDANCE_STATUSES,reconcilePayrollDraft,shiftDurationMinutes} from "../workforce-v2-payroll.js";
 import {audit,contextFor} from "./workforce-v2-access.js";
 import {assertNoPendingRemuneration} from "../workforce-pending-pay.js";
+import {posShiftEndTimes} from "../services/workforce-shift-end.js";
 
 const router=Router({mergeParams:true});
 const dateValue=value=>{const date=new Date(value);return Number.isNaN(date.getTime())?null:date;};
@@ -22,7 +23,7 @@ const payrollEmployeeSelection=(from,to)=>({
   hourlyRates:{where:{validFrom:{lte:to},OR:[{validTo:null},{validTo:{gt:from}}]},select:{hourlyRate:true},orderBy:{validFrom:"desc"},take:1}
 });
 const payrollEmployees=(context,from,to,db=prisma)=>db.workforceEmployee.findMany({where:{companyId:context.company.id,active:true,OR:[{baseStoreId:context.store.id},{storeAccess:{some:{storeId:context.store.id,active:true}}}]},...(context.payrollRead?{select:payrollEmployeeSelection(from,to)}:{include:{hourlyRates:{where:{validFrom:{lte:to},OR:[{validTo:null},{validTo:{gt:from}}]},orderBy:{validFrom:"desc"},take:1}}})});
-const seedPayrollRows=employees=>new Map(employees.map(employee=>[employee.id,{employeeId:employee.id,employeeName:employee.fullName,paymentType:employee.paymentType,actualMinutes:0,overtimeMinutes:0,hourlyRate:employee.hourlyRates[0]?.hourlyRate==null?null:Number(employee.hourlyRates[0].hourlyRate),dailyRate:employee.paymentType==="DAILY"?Number(employee.dailyRate||0):null,fixedAmount:employee.paymentType==="FIXED_MONTHLY"?Number(employee.fixedMonthlyAmount||0):null,workDates:new Set()}]));
+const seedPayrollRows=employees=>new Map(employees.map(employee=>[employee.id,{employeeId:employee.id,employeeName:employee.fullName,paymentType:employee.paymentType,actualMinutes:0,actualSeconds:0,pendingApprovalCount:0,missingEndCount:0,overtimeMinutes:0,hourlyRate:employee.hourlyRates[0]?.hourlyRate==null?null:Number(employee.hourlyRates[0].hourlyRate),dailyRate:employee.paymentType==="DAILY"?Number(employee.dailyRate||0):null,fixedAmount:employee.paymentType==="FIXED_MONTHLY"?Number(employee.fixedMonthlyAmount||0):null,workDates:new Set()}]));
 
 router.get("/open-cash-sessions",async(req,res,next)=>{
   try{
@@ -46,13 +47,57 @@ async function addPayrollEvidence(context,from,to,rows,db=prisma){
   for(const item of leaves){const row=rows.get(item.employeeId);if(!row)continue;row.approvedLeaveDays+=overlapDays(item.startDate,item.endDate,from,to);if(!row.approvedLeaveTypes.includes(item.leaveType))row.approvedLeaveTypes.push(item.leaveType)}
 }
 
-async function calculatedLines(context,from,to,db=prisma){
-  const [sessions,employees]=await Promise.all([db.workforceAttendanceSession.findMany({where:{companyId:context.company.id,storeId:context.store.id,startedAt:{gte:from,lt:to},status:payrollableAttendanceWhere()},include:{employee:{include:{hourlyRates:{where:{validFrom:{lte:to},OR:[{validTo:null},{validTo:{gt:from}}]},orderBy:{validFrom:"desc"},take:1}}}}}),payrollEmployees(context,from,to,db)]);
-  const rows=seedPayrollRows(employees);
-  for(const session of sessions){const e=session.employee,rate=e.hourlyRates[0]?.hourlyRate??null,row=rows.get(e.id)||{employeeId:e.id,paymentType:e.paymentType,actualMinutes:0,overtimeMinutes:0,hourlyRate:rate==null?null:Number(rate),dailyRate:e.paymentType==="DAILY"?Number(e.dailyRate||0):null,fixedAmount:e.paymentType==="FIXED_MONTHLY"?Number(e.fixedMonthlyAmount||0):null,workDates:new Set()};row.actualMinutes+=session.workedMinutes;row.overtimeMinutes+=session.overtimeMinutes;row.workDates.add(payrollWorkDate(session.startedAt));rows.set(e.id,row)}
-  assertNoPendingRemuneration([...rows.values()]);
+const attendanceFields={id:true,employeeId:true,startedAt:true,endedAt:true,workedMinutes:true,overtimeMinutes:true,status:true,issueJson:true,clockInEntryId:true};
+// One calculation for preview, new periods and recalculation: exact seconds from clock-in to clock-out.
+async function payrollRows(context,from,to,db=prisma){
+  const delegated=Boolean(context.payrollRead),rateFilter={where:{validFrom:{lte:to},OR:[{validTo:null},{validTo:{gt:from}}]},orderBy:{validFrom:"desc"},take:1};
+  const [sessions,employees]=await Promise.all([
+    db.workforceAttendanceSession.findMany({where:{companyId:context.company.id,storeId:context.store.id,startedAt:{gte:from,lt:to},status:payrollableAttendanceWhere(),...(delegated?{employee:{companyId:context.company.id}}:{})},...(delegated?{select:{...attendanceFields,employee:{select:payrollEmployeeSelection(from,to)}}}:{include:{employee:{include:{hourlyRates:rateFilter}}}}),orderBy:{startedAt:"asc"}}),
+    payrollEmployees(context,from,to,db)
+  ]);
+  const rows=seedPayrollRows(employees),realEnds=await posShiftEndTimes(db,{companyId:context.company.id,storeId:context.store.id},sessions.filter(isUnverifiedAutoOut));
+  for(const session of sessions){
+    if(!rows.has(session.employeeId))for(const [id,row] of seedPayrollRows([session.employee]))rows.set(id,row);
+    const row=rows.get(session.employeeId);
+    if(PENDING_ATTENDANCE_STATUSES.includes(session.status))row.pendingApprovalCount++;
+    if(isUnverifiedAutoOut(session)&&!realEnds.has(session.id)){row.missingEndCount++;continue}
+    row.actualSeconds+=attendanceSeconds(session,realEnds.get(session.id)||session.endedAt);
+    row.overtimeMinutes+=session.overtimeMinutes;row.workDates.add(payrollWorkDate(session.startedAt));
+  }
+  for(const row of rows.values())row.actualMinutes=Math.floor(row.actualSeconds/60);
   await addPayrollEvidence(context,from,to,rows,db);
-  return [...rows.values()].map(row=>{const workDays=row.workDates.size,grossAmount=Number(payrollGross({...row,workDays})||0);return {employeeId:row.employeeId,plannedMinutes:row.plannedMinutes,actualMinutes:row.actualMinutes,overtimeMinutes:row.overtimeMinutes,absenceMinutes:row.absenceMinutes,hourlyRate:row.hourlyRate,dailyRate:row.dailyRate,fixedAmount:row.fixedAmount,grossAmount,calculationJson:{source:"WORKFORCE_ATTENDANCE",paymentType:row.paymentType,workDays,approvedLeaveDays:row.approvedLeaveDays,approvedLeaveTypes:row.approvedLeaveTypes}}});
+  return rows;
+}
+
+// Money already taken through POS or bank. The live StoreTransaction amount wins, because a
+// later correction or reversal there does not rewrite the payroll copy.
+async function payrollPayments(db,context,from,to,periodId=null){
+  const items=await db.$queryRaw`SELECT p."id",p."employeeId",p."paymentType",p."paymentDate",p."note",p."payrollPeriodId",p."amount" AS "recordedAmount",COALESCE(t."amount",p."amount") AS "amount",(t."reversedAt" IS NOT NULL) AS "reversed",pp."periodStart",pp."periodEnd"
+    FROM "WorkforceEmployeePayment" p
+    LEFT JOIN "StoreTransaction" t ON p."sourceType"='STORE_TRANSACTION' AND t."id"=p."sourceId" AND t."storeId"=p."storeId"
+    LEFT JOIN "WorkforcePayrollPeriod" pp ON pp."id"=p."payrollPeriodId"
+    WHERE p."companyId"=${context.company.id} AND p."storeId"=${context.store.id} AND p."approvalStatus"='APPROVED'
+      AND (p."payrollPeriodId" IS NOT NULL OR p."paymentDate">=${new Date(from.getTime()-62*86400000)})`;
+  return items.filter(item=>item.payrollPeriodId?(periodId?item.payrollPeriodId===periodId:item.periodStart>=from&&item.periodEnd<=to):payrollPaymentInRange(item,from,to));
+}
+
+// Attach the month's earlier payments to its draft, so balance, payment limit and lock agree.
+async function attachPayrollPayments(tx,context,period,employeeIds){
+  const items=await payrollPayments(tx,context,period.periodStart,period.periodEnd,period.id);
+  let changed=0;
+  for(const item of items){
+    if(!employeeIds.has(item.employeeId))continue;
+    if(item.reversed){if(item.payrollPeriodId){await tx.workforceEmployeePayment.update({where:{id:item.id},data:{payrollPeriodId:null}});changed++}continue}
+    if(item.payrollPeriodId===period.id&&Number(item.amount)===Number(item.recordedAmount))continue;
+    await tx.workforceEmployeePayment.update({where:{id:item.id},data:{payrollPeriodId:period.id,amount:item.amount}});changed++;
+  }
+  return changed;
+}
+
+async function calculatedLines(context,from,to,db=prisma){
+  const rows=[...(await payrollRows(context,from,to,db)).values()];
+  assertNoPendingRemuneration(rows);
+  return rows.map(row=>{const workDays=row.workDates.size,grossAmount=Number(payrollGross(row)||0);return {employeeId:row.employeeId,plannedMinutes:row.plannedMinutes,actualMinutes:row.actualMinutes,overtimeMinutes:row.overtimeMinutes,absenceMinutes:row.absenceMinutes,hourlyRate:row.hourlyRate,dailyRate:row.dailyRate,fixedAmount:row.fixedAmount,grossAmount,calculationJson:{source:"WORKFORCE_ATTENDANCE",paymentType:row.paymentType,actualSeconds:row.actualSeconds,workDays,missingEndCount:row.missingEndCount,approvedLeaveDays:row.approvedLeaveDays,approvedLeaveTypes:row.approvedLeaveTypes}}});
 }
 
 router.get("/preview",async(req,res,next)=>{
@@ -60,16 +105,23 @@ router.get("/preview",async(req,res,next)=>{
     const context=await contextFor(req),delegated=req.user?.staffAccess===true,from=dateValue(req.query.from),to=dateValue(req.query.to);
     if(!from||!to||to<=from)return res.status(400).json({error:"Συμπλήρωσε έγκυρο διάστημα μισθοδοσίας."});
     const previewContext={...context,payrollRead:delegated};
-    const [sessions,employees]=await Promise.all([prisma.workforceAttendanceSession.findMany({where:{companyId:context.company.id,storeId:context.store.id,startedAt:{gte:from,lt:to},status:payrollableAttendanceWhere(),...(delegated?{employee:{companyId:context.company.id}}:{})},...(delegated?{select:{employeeId:true,startedAt:true,workedMinutes:true,overtimeMinutes:true,employee:{select:payrollEmployeeSelection(from,to)}}}:{include:{employee:{include:{hourlyRates:{where:{validFrom:{lte:to},OR:[{validTo:null},{validTo:{gt:from}}]},orderBy:{validFrom:"desc"},take:1}}}}}),orderBy:{startedAt:"asc"}}),payrollEmployees(previewContext,from,to)]);
-    const rows=seedPayrollRows(employees);
-    for(const session of sessions){const employee=session.employee,rate=employee.hourlyRates[0]?.hourlyRate??null,item=rows.get(employee.id)||{employeeId:employee.id,employeeName:employee.fullName,paymentType:employee.paymentType,actualMinutes:0,overtimeMinutes:0,hourlyRate:rate?Number(rate):null,dailyRate:employee.paymentType==="DAILY"?Number(employee.dailyRate||0):null,fixedAmount:employee.paymentType==="FIXED_MONTHLY"?Number(employee.fixedMonthlyAmount||0):null,workDates:new Set()};item.actualMinutes+=session.workedMinutes;item.overtimeMinutes+=session.overtimeMinutes;item.workDates.add(payrollWorkDate(session.startedAt));rows.set(employee.id,item);}
-    await addPayrollEvidence(previewContext,from,to,rows);
-    const entries=[...rows.values()].map(({workDates,...item})=>({...item,workDays:workDates.size,grossAmount:payrollGross({...item,workDays:workDates.size})}));
+    const rows=await payrollRows(previewContext,from,to),deductions=new Map();
+    for(const item of await payrollPayments(prisma,context,from,to)){if(item.reversed)continue;if(!deductions.has(item.employeeId))deductions.set(item.employeeId,emptyPayrollDeductions());addPayrollDeduction(deductions.get(item.employeeId),item)}
+    const entries=[...rows.values()].map(({workDates,...item})=>{const grossAmount=payrollGross(item),taken=deductions.get(item.employeeId)||emptyPayrollDeductions();return {...item,workDays:workDates.size,grossAmount,deductions:taken,balanceAmount:grossAmount===null?null:Number((grossAmount-taken.total).toFixed(2))}});
+    const sumOf=key=>entries.reduce((sum,item)=>sum+Number(item[key]||0),0),pendingApprovalCount=sumOf("pendingApprovalCount"),missingEndCount=sumOf("missingEndCount");
     const pendingRemunerationCount=entries.filter(item=>item.paymentType==="UNSET").length;
     if(delegated)await requireStaffGrant(prisma,req.user,context.store.id,'payroll.read');
-    res.json({...(delegated?{companyId:context.company.id,storeId:context.store.id}:{}),from,to,entries,pendingRemunerationCount,totalAmount:pendingRemunerationCount?null:Number(entries.reduce((sum,item)=>sum+(item.grossAmount||0),0).toFixed(2)),note:pendingRemunerationCount?"Εκκρεμούν αμοιβές εργαζομένων. Δεν μπορεί να δημιουργηθεί περίοδος μισθοδοσίας.":"Προεπισκόπηση από ολοκληρωμένες πραγματικές ώρες. Η τελική μισθοδοσία απαιτεί έλεγχο και κλείδωμα."});
+    res.json({...(delegated?{companyId:context.company.id,storeId:context.store.id}:{}),from,to,entries,pendingRemunerationCount,pendingApprovalCount,missingEndCount,totalDeductions:Number(entries.reduce((sum,item)=>sum+item.deductions.total,0).toFixed(2)),totalBalance:pendingRemunerationCount?null:Number(entries.reduce((sum,item)=>sum+(item.balanceAmount||0),0).toFixed(2)),totalAmount:pendingRemunerationCount?null:Number(entries.reduce((sum,item)=>sum+(item.grossAmount||0),0).toFixed(2)),note:pendingRemunerationCount?"Εκκρεμούν αμοιβές εργαζομένων. Δεν μπορεί να δημιουργηθεί περίοδος μισθοδοσίας.":"Ακριβής χρόνος βαρδιών (ώρες:λεπτά:δευτερόλεπτα) μείον όσα έχει ήδη πάρει κάθε εργαζόμενος. Η τελική μισθοδοσία απαιτεί έλεγχο και κλείδωμα."});
   }catch(error){next(error)}
 });
+
+// Attach earlier payments and refresh the stored paid/balance amounts of the draft.
+async function syncPeriodPayments(tx,context,period){
+  const lines=await tx.workforcePayrollLine.findMany({where:{payrollPeriodId:period.id}});
+  if(!await attachPayrollPayments(tx,context,period,new Set(lines.map(line=>line.employeeId))))return;
+  const payments=await tx.workforceEmployeePayment.findMany({where:{payrollPeriodId:period.id}});
+  for(const row of payrollClosingSummary(lines,payments).rows)await tx.workforcePayrollLine.update({where:{payrollPeriodId_employeeId:{payrollPeriodId:period.id,employeeId:row.employeeId}},data:{paidAmount:row.paidAmount,balanceAmount:row.balanceAmount}});
+}
 
 router.post("/periods",async(req,res,next)=>{
   try{
@@ -78,7 +130,11 @@ router.post("/periods",async(req,res,next)=>{
     const existing=await prisma.workforcePayrollPeriod.findFirst({where:{companyId:context.company.id,storeId:context.store.id,periodStart:from,periodEnd:to}});
     if(existing)return res.status(409).json({error:"Υπάρχει ήδη περίοδος για το ίδιο διάστημα."});
     const lines=await calculatedLines(context,from,to);
-    const period=await prisma.workforcePayrollPeriod.create({data:{companyId:context.company.id,storeId:context.store.id,name,periodStart:from,periodEnd:to,createdByUserId:req.user?.id||null,lines:{create:lines.map(row=>({...row,balanceAmount:row.grossAmount}))}}});
+    const period=await prisma.$transaction(async tx=>{
+      const created=await tx.workforcePayrollPeriod.create({data:{companyId:context.company.id,storeId:context.store.id,name,periodStart:from,periodEnd:to,createdByUserId:req.user?.id||null,lines:{create:lines.map(row=>({...row,balanceAmount:row.grossAmount}))}}});
+      await syncPeriodPayments(tx,context,created);
+      return created;
+    });
     res.status(201).json({id:period.id,status:period.status,message:"Η περίοδος μισθοδοσίας δημιουργήθηκε ως προσχέδιο."});
   }catch(error){next(error)}
 });
@@ -121,7 +177,9 @@ router.post("/periods/:id/recalculate",async(req,res,next)=>{try{
     // Set the freshness watermark before reading attendance. Concurrent later edits must block close.
     const refreshed=await tx.workforcePayrollPeriod.update({where:{id:period.id},data:{updatedAt:new Date()}});
     const lines=await calculatedLines(context,period.periodStart,period.periodEnd,tx);
-    const reconciliation=reconcilePayrollDraft(lines,period.lines,period.payments);
+    await attachPayrollPayments(tx,context,period,new Set(lines.map(line=>line.employeeId)));
+    const payments=await tx.workforceEmployeePayment.findMany({where:{payrollPeriodId:period.id}});
+    const reconciliation=reconcilePayrollDraft(lines,period.lines,payments);
     if(!reconciliation.valid)throw Object.assign(new Error(reconciliation.reason==="OVERPAYMENT"?"Οι καταχωρισμένες πληρωμές υπερβαίνουν τη νέα μισθοδοσία. Χρειάζεται χειροκίνητη συμφωνία.":"Πληρωμένος εργαζόμενος δεν υπάρχει πλέον στον υπολογισμό. Χρειάζεται χειροκίνητη συμφωνία."),{status:409});
     for(const row of reconciliation.rows){const old=period.lines.find(line=>line.employeeId===row.employeeId);if(old)await tx.workforcePayrollLine.update({where:{id:old.id},data:row});else await tx.workforcePayrollLine.create({data:{...row,payrollPeriodId:period.id}})}
     for(const old of period.lines.filter(line=>!lines.some(row=>row.employeeId===line.employeeId)))await tx.workforcePayrollLine.delete({where:{id:old.id}});
@@ -146,6 +204,7 @@ router.post("/periods/:id/payments",async(req,res,next)=>{try{
     if(unresolvedAttendance)throw Object.assign(new Error(`Υπάρχουν ${unresolvedAttendance} παρουσίες που χρειάζονται κλείσιμο ή έγκριση.`),{status:409});
     const changedAttendance=await tx.workforceAttendanceSession.count({where:{companyId:context.company.id,storeId:context.store.id,startedAt:{gte:period.periodStart,lt:period.periodEnd},updatedAt:{gt:period.updatedAt}}});
     if(changedAttendance)throw Object.assign(new Error("Οι παρουσίες άλλαξαν. Επανυπολόγισε την περίοδο πριν από νέα πληρωμή."),{status:409});
+    await syncPeriodPayments(tx,context,period);
     const line=await tx.workforcePayrollLine.findUnique({where:{payrollPeriodId_employeeId:{payrollPeriodId:period.id,employeeId}}});
     if(!line)throw Object.assign(new Error("Ο εργαζόμενος δεν ανήκει σε αυτή την περίοδο μισθοδοσίας."),{status:404});
     const employee=await tx.workforceEmployee.findFirst({where:{id:employeeId,companyId:context.company.id},select:{fullName:true,paymentType:true}});
@@ -189,6 +248,8 @@ router.post("/periods/:id/close",async(req,res,next)=>{try{
     if(unresolvedAttendance)throw Object.assign(new Error(`Υπάρχουν ${unresolvedAttendance} παρουσίες που χρειάζονται κλείσιμο ή έγκριση.`),{status:409});
     const changedAttendance=await tx.workforceAttendanceSession.count({where:{companyId:context.company.id,storeId:context.store.id,startedAt:{gte:period.periodStart,lt:period.periodEnd},updatedAt:{gt:period.updatedAt}}});
     if(changedAttendance)throw Object.assign(new Error("Οι παρουσίες άλλαξαν μετά τη δημιουργία της περιόδου. Απαιτείται επανυπολογισμός και συμφωνία πριν από το κλείδωμα."),{status:409});
+    await syncPeriodPayments(tx,context,period);
+    period.payments=await tx.workforceEmployeePayment.findMany({where:{payrollPeriodId:period.id}});
     const totals=payrollClosingSummary(period.lines,period.payments);
     if(totals.openEmployeeCount)throw Object.assign(new Error(`Η περίοδος έχει υπόλοιπο ${totals.balanceAmount.toFixed(2)} € σε ${totals.openEmployeeCount} εργαζόμενους.`),{status:409});
     for(const row of totals.rows)await tx.workforcePayrollLine.update({where:{payrollPeriodId_employeeId:{payrollPeriodId:period.id,employeeId:row.employeeId}},data:{paidAmount:row.paidAmount,balanceAmount:row.balanceAmount}});
