@@ -418,11 +418,26 @@ function chooseInvoiceRetailPrices(lines){
   const dialog=document.createElement("dialog");
   dialog.innerHTML=`<form method="dialog">
     <h2>Λιανικές τιμές καταστήματος</h2>
-    <p>Οι τρέχουσες τιμές διατηρούνται. Επίλεξε μόνο τις νέες τιμές που θέλεις να εφαρμόσεις.</p>
-    <ul>${changes.map((item,index)=>`<li><label><input type="checkbox" name="retailChange" value="${index}"> ${esc(item.description)} · ${money(item.expectedPrice)} → ${money(item.proposedPrice)}</label></li>`).join("")}</ul>
+    <p>Τσέκαρε τις νέες τιμές που θέλεις να εφαρμόσεις. Όσες μείνουν χωρίς τσεκ κρατούν την παλιά τιμή.</p>
+    <button type="button" data-retail-all>Επιλογή όλων</button>
+    <ul>${changes.map((item,index)=>`<li><label><input type="checkbox" name="retailChange" value="${index}" ${item.expectedPrice===0?"checked":""}> ${esc(item.description)} · ${money(item.expectedPrice)} → ${money(item.proposedPrice)}${item.expectedPrice===0?" <b>(χωρίς τιμή ως τώρα)</b>":item.proposedPrice<item.expectedPrice?" <b>(μείωση)</b>":""}</label></li>`).join("")}</ul>
+    <p role="alert" data-retail-unselected hidden></p>
     <button value="cancel" autofocus>Επιστροφή</button>
     <button value="continue">Συνέχεια</button>
   </form>`;
+  // A stored proposal can be older than the current price, so a priced item is
+  // never preselected. Leaving it unticked needs one explicit second press.
+  const boxes=[...dialog.querySelectorAll('[name="retailChange"]')],warning=dialog.querySelector("[data-retail-unselected]");
+  const resetWarning=()=>{warning.hidden=true;warning.textContent=""};
+  boxes.forEach(box=>box.addEventListener("change",resetWarning));
+  dialog.querySelector("[data-retail-all]").addEventListener("click",()=>{boxes.forEach(box=>{box.checked=true});resetWarning()});
+  dialog.querySelector('[value="continue"]').addEventListener("click",event=>{
+    const kept=boxes.filter(box=>!box.checked).length;
+    if(!kept||!warning.hidden)return;
+    event.preventDefault();
+    warning.textContent=`${kept===1?"1 είδος θα κρατήσει":`${kept} είδη θα κρατήσουν`} την παλιά τιμή. Τσέκαρε όσα θέλεις να αλλάξουν ή πάτησε ξανά «Συνέχεια».`;
+    warning.hidden=false;
+  });
   document.body.appendChild(dialog);
   return new Promise(resolve=>{
     dialog.addEventListener("close",()=>{
