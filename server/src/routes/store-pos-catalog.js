@@ -1,3 +1,4 @@
+import {touchPosTerminal} from "../services/pos-terminal-heartbeat.js";
 import {staffRadioControl} from '../services/backoffice-radio-control.js';
 import {readSupplierComparison} from "../services/supplier-comparison-report.js";
 import {requireStoreModule} from "../middleware/module-access.js";
@@ -141,6 +142,7 @@ router.get("/stores/:storeId/margin-warnings",async(req,res,next)=>{try{
 }catch(e){next(e)}});
 
 router.get("/stores/:storeId/access",async(req,res)=>{
+  void touchPosTerminal(prisma,req.user);
   const rows=await prisma.$queryRaw`SELECT "settings" FROM "ManagementParameters" WHERE "companyId"=${req.user.companyId} LIMIT 1`.catch(()=>[]);
   const shifts=rows[0]?.settings?.shifts||{};
   res.json({

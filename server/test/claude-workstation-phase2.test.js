@@ -31,6 +31,15 @@ test('health: silence, long open shift, offline sync and offline device', () => 
   assert.equal(h.findings.find(f => f.rule === 'DEVICE_OFFLINE').severity, 'HIGH'); // no sales in the last 3 hours
 });
 
+test('health: offline sales silent for 24h are possibly lost, not waiting', () => {
+  const run = offlineSync => evaluateHealth({today: '2026-12-22', nowHour: 11, todaySummary: {sales: 73}, todayHours: [{hour: 11, sales: 5}], history: [],
+    terminals: [{terminalPos: 'POS-01', openSession: null, offlineSync}]}).findings;
+  const old = run({pending: 2, failed: 0, stalePending: 2, staleFailed: 0, oldestStaleAt: '2026-10-16 01:38'});
+  assert.deepEqual(old.map(f => [f.rule, f.count, f.since]), [['OFFLINE_SALE_POSSIBLY_LOST', 2, '2026-10-16 01:38']]);
+  const mixed = run({pending: 3, failed: 1, stalePending: 2, staleFailed: 1});
+  assert.deepEqual(mixed.map(f => [f.rule, f.count ?? f.pending]), [['OFFLINE_SALE_POSSIBLY_LOST', 3], ['OFFLINE_SYNC_PENDING', 1]]);
+});
+
 test('operator anomalies reads the native module per store and reports module denial', async () => {
   const calls = [];
   const native = async (g, r) => {calls.push(r);
