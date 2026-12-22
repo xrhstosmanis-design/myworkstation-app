@@ -1,4 +1,5 @@
 import * as shelfLabels from '../src/services/invoice-shelf-labels.js';
+import {assertPackFactor} from '../src/lib/pack-factor-guard.js';
 import {recordSupplierPurchaseChanges} from '../src/services/purchase-cost-increase-event.js';
 import {invoiceTaxonomySchema,saveInvoiceStoreTaxonomy} from "../src/lib/invoice-line-taxonomy.js";
 import test from 'node:test';
@@ -62,7 +63,7 @@ test('native delegated invoice metadata and canonical approval preserve one post
   const lineSchema=source.slice(source.indexOf('const lineSchema='),source.indexOf('router.get("/report",'));
   const auditState=source.slice(source.indexOf('const auditLineState='),source.indexOf('async function writePurchaseAudit('));
   const lineStart=source.indexOf('router.patch("/:orderId/lines/:lineId",'),lineEnd=source.indexOf('\nrouter.delete("/:orderId/lines/:lineId",',lineStart);let editLine,transferLines;
-  const lineBindings={...deps,invoiceTaxonomySchema,saveInvoiceStoreTaxonomy,router:{patch:(_path,h)=>editLine=h,post:(_path,h)=>transferLines=h},product:async()=>null,n:value=>Number(value||0),purchasePrintedRounding,measuredPurchaseLineInput,lockEditablePurchaseOrder,
+  const lineBindings={...deps,assertPackFactor,invoiceTaxonomySchema,saveInvoiceStoreTaxonomy,router:{patch:(_path,h)=>editLine=h,post:(_path,h)=>transferLines=h},product:async()=>null,n:value=>Number(value||0),purchasePrintedRounding,measuredPurchaseLineInput,lockEditablePurchaseOrder,
    line:async(_company,id)=>(await db.$queryRaw`SELECT * FROM "PurchaseOrderLine" WHERE "id"=${id}`)[0],
    learnConfirmedLineCorrection:()=>assert.fail('store-only staff edit must not change company supplier learning'),learnCentralInvoiceCorrection:()=>assert.fail('store-only staff edit must not change cross-company learning')};
   new Function(...Object.keys(lineBindings),audit+calc+lineSchema+auditState+source.slice(source.indexOf('function purchaseBatchError('),source.indexOf('router.post("/:orderId/lines",'))+source.slice(lineStart,lineEnd)+assistantTransferSource(source))(...Object.values(lineBindings));
