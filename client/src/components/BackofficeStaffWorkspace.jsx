@@ -198,7 +198,7 @@ export default function BackofficeStaffWorkspace({api,user,onLogout}){
   const [openStoreGroup,setOpenStoreGroup]=useState(null);
   useEffect(()=>setOpenStoreGroup(null),[storeId,user,api]);
   const storeMenu=staffStoreMenu(capabilities);
-  const expandedGroup=openStoreGroup ?? (storeMenu.find(group=>group.items.some(item=>item.view===view))??(storeMenu.length===1?storeMenu[0]:null))?.key;
+  const expandedGroup=openStoreGroup ?? storeMenu.find(group=>group.items.some(item=>item.view===view))?.key;
   const locked=busy||productBusy||Boolean(pending||stocktakeOperation);
   const verified=identitySource.current?.api===api&&identitySource.current?.user===user;
   const [toolsOpen,setToolsOpen]=useState(null),[areaNotice,setAreaNotice]=useState('');

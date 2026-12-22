@@ -1876,5 +1876,5 @@ test('operators open a store on the owner front and see only what the owner gran
     for(const label of ['Βάρδιες & ταμεία','Θυρίδα τιμολογίων καταστήματος','Οικονομικές αναφορές','Chat'])assert.equal(labels().includes(label),false,label);
   }finally{await m.close()}
   capabilities=['inventory.read'];m=await open();
-  try{assert.equal(document.querySelector('.owner-primary-nav'),null);assert.ok(labels().includes('Απογραφή'),'without shifts or payments the function list opens')}finally{await m.close()}
+  try{assert.equal(document.querySelector('.owner-primary-nav'),null);assert.ok(labels().includes('Είδη, τιμές και αποθήκη'),'without shifts or payments the function list opens')}finally{await m.close()}
 });

@@ -37,7 +37,7 @@ export default function PaymentMethodCorrectionPanel({api,store,onClose,onChange
   };
   return <div className="pos-sale-actions-overlay" role="dialog" aria-modal="true" aria-label="Διόρθωση τρόπου πληρωμής">
     <section className="pos-sale-actions-modal">
-      <header><h3>Διόρθωση τρόπου πληρωμής · {store.name}</h3><button type="button" onClick={onClose}>Κλείσιμο</button></header>
+      <header><h3>Διόρθωση τρόπου πληρωμής · {store.name}</h3><button type="button" style={{width:"auto",padding:"8px 14px"}} onClick={onClose}>Κλείσιμο</button></header>
       <p>Για πληρωμή που δόθηκε <strong>μετρητά από το ταμείο</strong> αλλά καταχωρίστηκε ως τραπεζική μεταφορά ή εταιρική κάρτα. Η ίδια κίνηση μεταφέρεται στη βάρδια από την οποία βγήκαν τα μετρητά. Δεν δημιουργείται νέα πληρωμή.</p>
       {error&&<p role="alert">{error}</p>}
       {done&&<p role="status">Έγινε: {money(done.amount)} → μετρητά βάρδιας {done.terminalPos}.{done.closedShift?` Νέα διαφορά κλειστής βάρδιας: ${money(done.closedShift.after.variance)} (πριν ${money(done.closedShift.before.variance)}).`:""}</p>}
