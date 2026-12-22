@@ -4,6 +4,8 @@ import {z} from "zod";
 import {prisma} from "../prisma.js";
 import {audit,contextFor,loadEmployee} from "./workforce-v2-access.js";
 import {confirmed} from "./workforce-v2-validation.js";
+import {isUnverifiedAutoOut} from "../workforce-v2-payroll.js";
+import {posShiftEndTimes} from "../services/workforce-shift-end.js";
 
 const router=Router({mergeParams:true});
 const dateText=z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
@@ -154,7 +156,10 @@ router.post("/:sessionId/approve-over-8-hours",async(req,res,next)=>{try{
     if(session.status!=="NEEDS_APPROVAL"||Number(session.workedMinutes)<=480)throw Object.assign(new Error("Η παρουσία δεν έχει εκκρεμή υπέρβαση 8 ωρών προς έγκριση."),{status:409});
     const locked=await tx.workforcePayrollPeriod.findFirst({where:{companyId:context.company.id,storeId:context.store.id,status:"CLOSED",periodStart:{lte:session.startedAt},periodEnd:{gt:session.startedAt}},select:{id:true}});
     if(locked)throw Object.assign(new Error("Η περίοδος μισθοδοσίας έχει κλειδώσει."),{status:409});
-    const item=await tx.workforceAttendanceSession.update({where:{id:session.id},data:{status:"APPROVED",issueJson:{...(session.issueJson||{}),approvedBy:req.user.id,approvedAt:new Date().toISOString(),approvalReason:body.reason}}});
+    // Approving a 12h safety clock-out confirms the real closing time of its POS shift, when there is one.
+    const realEnd=isUnverifiedAutoOut(session)?(await posShiftEndTimes(tx,{companyId:context.company.id,storeId:context.store.id},[session])).get(session.id):null;
+    const exact=realEnd?{endedAt:realEnd,workedMinutes:Math.round((realEnd-new Date(session.startedAt))/60000)}:{};
+    const item=await tx.workforceAttendanceSession.update({where:{id:session.id},data:{status:"APPROVED",...exact,issueJson:{...(session.issueJson||{}),approvedBy:req.user.id,approvedAt:new Date().toISOString(),approvalReason:body.reason}}});
     await audit(tx,req,{companyId:context.company.id,storeId:context.store.id,action:"WORKFORCE_OVER_8_HOURS_APPROVED",entityType:"WORKFORCE_ATTENDANCE_SESSION",entityId:item.id,before:{employeeId:session.employeeId,workedMinutes:session.workedMinutes,status:session.status},after:{employeeId:session.employeeId,workedMinutes:item.workedMinutes,status:item.status},reason:body.reason});
     return {...item,employee:session.employee};
   });

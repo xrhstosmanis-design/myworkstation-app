@@ -16,6 +16,9 @@
 ## 2026-12-22 — Κάλυψη myDATA: επόμενη ενέργεια μετά την 3η προσπάθεια
 - Κατάσταση: PR ανοιχτό. Η κάλυψη πρότεινε λήψη για πρωτότυπα που η λήψη δεν ξαναδοκιμάζει.
 - Αρχείο: CHECKPOINTS/CHANGES/2026-12-22-mydata-coverage-final-attempts.md
+## 22/12/2026 — Μισθοδοσία με ακριβή χρόνο βάρδιας και υπόλοιπο μετά από προκαταβολές/ρεπό · ASSIGNED `feat/payroll-exact-shift-time-20261222` · AWAITING CI
+
+Κεντρικά για όλα τα καταστήματα: δευτερόλεπτα × ποσό ώρας, μείον όσα έχει ήδη πάρει ο εργαζόμενος. [Checkpoint](CHANGES/2026-12-22-payroll-exact-shift-time.md)
 
 ## 22/12/2026 — jszip στα dependencies του server · AWAITING CI
 
