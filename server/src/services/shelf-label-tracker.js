@@ -64,6 +64,22 @@ export async function readShelfLabelState(db, scope, {limit = 500} = {}) {
     withoutBarcode: withoutBarcode.slice(0, 200), invalidBarcode: invalidBarcode.slice(0, 200), withoutPrice: withoutPrice.slice(0, 200)};
 }
 
+// 22/12/2026 (ρητή οδηγία ιδιοκτήτη): οι εκκρεμείς ετικέτες ραφιού λειτουργούν ΜΟΝΟ σε καταστήματα με ενεργό
+// Price Checker (ίδιος κανόνας με την ημερήσια αναφορά: StorePaidModule του καταστήματος, αλλιώς CompanyModule,
+// και ενεργή άδεια εταιρείας). Ένα φθηνό ερώτημα ανά κλήση.
+export async function priceCheckerActive(db, {companyId, storeId}, now = new Date()) {
+  const [row] = await db.$queryRaw`SELECT CASE WHEN sm."storeId" IS NOT NULL
+      THEN sm."active" AND (sm."startsAt" IS NULL OR sm."startsAt" <= ${now}) AND (sm."endsAt" IS NULL OR sm."endsAt" >= ${now})
+      ELSE COALESCE(cm."active" AND (cm."startsAt" IS NULL OR cm."startsAt" <= ${now}) AND (cm."endsAt" IS NULL OR cm."endsAt" >= ${now}), FALSE) END AS "enabled"
+    FROM "Company" c
+    LEFT JOIN "StorePaidModule" sm ON sm."companyId" = c."id" AND sm."storeId" = ${storeId} AND sm."moduleKey" = 'PRICE_CHECKER'
+    LEFT JOIN "CompanyModule" cm ON cm."companyId" = c."id" AND cm."moduleKey" = 'PRICE_CHECKER'
+    WHERE c."id" = ${companyId} AND c."active" = TRUE AND c."licenseStatus" NOT IN ('EXPIRED', 'SUSPENDED')
+      AND (c."subscriptionEndsAt" IS NULL OR c."subscriptionEndsAt" >= ${now})
+    LIMIT 1`;
+  return row?.enabled === true;
+}
+
 export async function startShelfLabelTracking(db, scope, actor) {
   return db.$transaction(async tx => {
     await tx.$queryRaw`SELECT 1::integer FROM pg_advisory_xact_lock(hashtext(${"shelf-labels:" + scope.storeId}))`;
