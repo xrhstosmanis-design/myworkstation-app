@@ -29,6 +29,10 @@
 ## 2026-12-23 — Φύλακας κέρδους (αύξηση κόστους → απώλεια/μήνα → προτεινόμενη λιανική)
 - Κατάσταση: PR ανοιχτό, AWAITING LAB (ΕΡΓΑΣΤΗΡΙΟ με module Claude).
 - Αρχείο: CHECKPOINTS/CHANGES/2026-12-23-profit-guard.md
+## 24/12/2026 — Δήλωση 8 πινάκων που δημιουργούνται αργότερα · `fix/declare-pending-tables` · AWAITING CI
+
+Προλαμβάνει το ίδιο μπλοκάρισμα από πίστωση AI, προσαρμογές παραστατικών, RFID και Invoice Learning Lab. [Checkpoint](CHANGES/2026-12-24-declare-lazy-tables.md)
+
 ## 23/12/2026 — Deploy blocker: πίνακες efood LAB στον κατάλογο εκκίνησης · `fix/efood-tables-lifecycle` · AWAITING DEPLOY
 
 Αποκλείει κάθε νέα εκκίνηση από τις 20:52. Αντικαθιστά το #4947. Περιλαμβάνει δοκιμή που το αποτρέπει στο μέλλον. [Checkpoint](CHANGES/2026-12-23-efood-tables-startup-catalogue.md)

@@ -1,0 +1,28 @@
+import {readFileSync} from 'node:fs';
+
+// Reads the CREATE statements out of the REAL lazy creators, so the reviewed
+// definition is always checked against what the application would execute.
+export const lazyRuntimeTables={
+ InvoiceLearningDocument:'invoice-learning-lab-bootstrap.js',
+ InvoiceLearningLine:'invoice-learning-lab-bootstrap.js',
+ SupplierInvoiceLearningProfile:'invoice-learning-lab-bootstrap.js',
+ InvoiceLearningBarcodeCandidate:'invoice-learning-lab-bootstrap.js',
+ RetailRfidTag:'rfid-exit-bootstrap.js',
+ RetailRfidExitRead:'rfid-exit-bootstrap.js',
+ PurchaseDocumentAdjustment:'routes/purchase-document-adjustments.js',
+ PlatformAiCreditEvent:'services/ai-provider-account-alert.js'
+};
+export function lazyRuntimeTableStatements(){
+ return [...new Set(Object.values(lazyRuntimeTables))].flatMap(file=>
+  [...readFileSync(new URL('../../src/'+file,import.meta.url),'utf8').matchAll(/`\s*(CREATE (?:TABLE|(?:UNIQUE )?INDEX) IF NOT EXISTS [^`]+)`/g)].map(match=>{
+   if(match[1].includes('${'))throw new Error('Dynamic schema statement in '+file);
+   return match[1];
+  }));
+}
+
+// Columns appended by real routes on first use, in the order the routes issue them.
+export function lazyColumnStatements(){
+ return ['routes/store-transactions.js','routes/owner-payments-import.js','routes/owner-bank-payments-preview.js','routes/payment-device-attempts.js'].flatMap(file=>
+  [...readFileSync(new URL('../../src/'+file,import.meta.url),'utf8').matchAll(/ALTER TABLE "(\w+)" ADD COLUMN IF NOT EXISTS "(\w+)" [^`';]+/g)]
+   .filter(match=>['StoreTransaction','Supplier','PaymentDeviceRouteAttempt'].includes(match[1])).map(match=>match[0]));
+}
