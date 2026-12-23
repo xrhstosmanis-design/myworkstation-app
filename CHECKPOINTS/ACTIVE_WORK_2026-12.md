@@ -13,9 +13,10 @@
 
 
 
-## 23/12/2026 — Super Admin: «Δοκιμή μοντέλου AI» για ανάγνωση τιμολογίων · ASSIGNED Claude · AWAITING CI
 
-Branch `feat/ai-model-test-20261223`. Σύγκριση έως 3 μοντέλων σε 5/10/20 υπαρκτά τιμολόγια, μόνο ανάγνωση, χωρίς χρέωση πελατών και χωρίς αλλαγή μοντέλου παραγωγής. [Checkpoint](CHANGES/2026-12-23-ai-model-test.md)
+## 22/12/2026 — Αναγνώστης γραμμών Entersoft «απλή μορφή» (ΜΑΝΕΤΑΣ) κεντρικά · AWAITING LAB
+
+Αφορά 23 παραστατικά του ΜΑΝΕΤΑ χωρίς γραμμές, σε όλα τα καταστήματα. Ο νέος τοπικός αναγνώστης διάβασε και τα 23 πραγματικά PDF με σύνολα ίσα με το myDATA. Τα 4 METRO γεμίζουν από το XML και θέλουν νέα «Συμπλήρωση». Checkpoint: [`CHANGES/2026-12-22-entersoft-simple-lines.md`](CHANGES/2026-12-22-entersoft-simple-lines.md).
 
 ## 2026-12-23 — Παραγγελία της εβδομάδας (πρόταση ανά προμηθευτή, Κυριακή 20:00)
 - Κατάσταση: PR ανοιχτό, AWAITING LAB.
@@ -56,6 +57,10 @@ Branch `claude/staff-any-role-20261223`. Οι οθόνες εταιρείας δ
 ## 2026-12-23 — Module Claude: εφάπαξ 1.500 € ή μηνιαία 100 € (όχι και τα δύο)
 - Κατάσταση: PR ανοιχτό.
 - Αρχείο: CHECKPOINTS/CHANGES/2026-12-23-claude-module-pricing-plan.md
+
+## 23/12/2026 — Super Admin: «Δοκιμή μοντέλου AI» για ανάγνωση τιμολογίων · ASSIGNED Claude · CI PASS · AWAITING LAB
+
+Branch `feat/ai-model-test-20261223`. Σύγκριση έως 3 μοντέλων σε 5/10/20 υπαρκτά τιμολόγια, μόνο ανάγνωση, χωρίς χρέωση πελατών και χωρίς αλλαγή μοντέλου παραγωγής. [Checkpoint](CHANGES/2026-12-23-ai-model-test.md)
 
 ## 23/12/2026 — «Εσωτερικό σφάλμα» στην τιμολόγηση από PoS με κιβώτια · ASSIGNED `fix/pos-pack-correction-operator-20261223` · AWAITING CI
 
