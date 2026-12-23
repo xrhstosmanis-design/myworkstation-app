@@ -15,6 +15,13 @@
 
 ## 2026-12-22 — Ετικέτες ραφιού μόνο με Price Checker + αυτόματη έναρξη
 - Branch `shelf-labels-price-checker`. Checkpoint: `CHECKPOINTS/CHANGES/2026-12-22-shelf-labels-price-checker-only.md`. LAB: εκκρεμεί.
+## 22/12/2026 — «Χωρίς φορολογικό παραστατικό» και αρίθμηση αποδείξεων · ASSIGNED `fix/fiscal-indicator-receipt-gaps-20261222` · AWAITING CI
+
+Η σύνοψη ταμείων έβγαζε κάθε πώληση «χωρίς παραστατικό». Τώρα διαβάζει αν η πώληση εκδόθηκε και δείχνει χωριστά τους αριθμούς απόδειξης που λείπουν από το POS (FTEXT). [Checkpoint](CHANGES/2026-12-22-fiscal-indicator-receipt-numbering.md)
+
+## 2026-12-22 — Σύνδεσμος Claude: απαγόρευση κώδικα/επέκτασης του MyWorkStation
+- Κατάσταση: PR ανοιχτό.
+- Αρχείο: CHECKPOINTS/CHANGES/2026-12-22-claude-connector-no-software-changes.md
 ## 22/12/2026 — Αλλαγή λιανικής μέσα από το τιμολόγιο · ASSIGNED `fix/invoice-retail-price-choice-20261222` · AWAITING CI
 
 Οι νέες λιανικές έμεναν ατσεκάριστες και χάνονταν σιωπηρά. Τσεκάρονται όσα είδη έχουν τιμή 0, για τα υπόλοιπα υπάρχει προειδοποίηση. Μόνο με δικαίωμα καταχώρισης τιμολογίου (BackOffice και PoS). Κεντρική ενεργοποίηση με εντολή ιδιοκτήτη 22/12/2026· AWAITING LAB. [Checkpoint](CHANGES/2026-12-22-invoice-retail-price-choice.md)

@@ -92,6 +92,9 @@ test('owner and staff connect; tools run through native routes with their own to
     assert.ok(tools.some(tool => tool.name === 'mws_who_am_i'));
     const who = await client.callTool({name: 'mws_who_am_i', arguments: {}});
     assert.equal(who.structuredContent.user.kind, kind);
+    // 22/12/2026: κανείς δεν αλλάζει/επεκτείνει το MyWorkStation μέσω Claude.
+    assert.match(who.structuredContent.usagePolicy, /ΑΠΑΓΟΡΕΥΕΤΑΙ/);
+    assert.match(client.getInstructions() || '', /να γραφτεί κώδικας/);
     assert.equal(who.structuredContent.stores[0].storeId, 'st1');
     const sales = await client.callTool({name: 'mws_sales_analysis', arguments: {storeId: 'st1', from: '2026-11-01', to: '2026-11-30'}});
     assert.equal(sales.isError, true);
