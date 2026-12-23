@@ -62,6 +62,10 @@ Branch `claude/staff-any-role-20261223`. Οι οθόνες εταιρείας δ
 - Κατάσταση: PR ανοιχτό.
 - Αρχείο: CHECKPOINTS/CHANGES/2026-12-23-claude-module-pricing-plan.md
 
+## 23/12/2026 — Super Admin: «Δοκιμή μοντέλου AI» για ανάγνωση τιμολογίων · ASSIGNED Claude · CI PASS · AWAITING LAB
+
+Branch `feat/ai-model-test-20261223`. Σύγκριση έως 3 μοντέλων σε 5/10/20 υπαρκτά τιμολόγια, μόνο ανάγνωση, χωρίς χρέωση πελατών και χωρίς αλλαγή μοντέλου παραγωγής. [Checkpoint](CHANGES/2026-12-23-ai-model-test.md)
+
 ## 23/12/2026 — «Εσωτερικό σφάλμα» στην τιμολόγηση από PoS με κιβώτια · ASSIGNED `fix/pos-pack-correction-operator-20261223` · AWAITING CI
 
 Η κίνηση ΚΒ→ΤΜΧ έγραφε χειριστή PoS ως χρήστη BackOffice και απορριπτόταν. Κεντρική διόρθωση, μαζί με το νέο είδος από online αναζήτηση PoS. Μερική μεταφορά από #4725. [Checkpoint](CHANGES/2026-12-23-pos-stock-movement-operator.md)
