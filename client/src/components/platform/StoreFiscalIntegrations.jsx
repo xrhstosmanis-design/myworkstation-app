@@ -2,6 +2,7 @@ import NetlinkPosConfigForm from "./NetlinkPosConfigForm.jsx";
 import React,{useEffect,useState} from "react";
 import {Copy,KeyRound,ShieldCheck,X} from "lucide-react";
 import EfoodEventPreview from "./EfoodEventPreview.jsx";
+import EfoodLabReceiver from "./EfoodLabReceiver.jsx";
 import NetlinkConnectionForm from "./NetlinkConnectionForm.jsx";
 
 const definitions=[
@@ -183,7 +184,7 @@ export default function StoreFiscalIntegrations({manager,request,onClose,onChang
   const callbackUrl=efood?.webhookPath&&typeof window!=="undefined"?`${window.location.origin}${efood.webhookPath}`:"";
   const expiresAt=efood?.webhookTest?.expiresAt?Date.parse(efood.webhookTest.expiresAt):NaN;
   const remainingSeconds=efood?.webhookTest?.accepting&&Number.isFinite(expiresAt)?Math.max(0,Math.ceil((expiresAt-clock)/1000)):0;
-  const statusLabel=efood?.webhookTest?.accepting?`ΑΝΟΙΧΤΟ · ${Math.floor(remainingSeconds/60)}:${String(remainingSeconds%60).padStart(2,"0")}`:efood?.webhookTest?.status||"LOCKED";
+  const statusLabel=efood?.webhookTest?.accepting?`ΑΝΟΙΧΤΟ · ${remainingSeconds>=3600?`${Math.floor(remainingSeconds/3600)}:${String(Math.floor(remainingSeconds%3600/60)).padStart(2,"0")}`:Math.floor(remainingSeconds/60)}:${String(remainingSeconds%60).padStart(2,"0")}`:efood?.webhookTest?.status||"LOCKED";
 
   return <div className="platform-modal"><section className="platform-security-dialog fiscal-integrations-dialog">
     <button type="button" className="modal-close" onClick={onClose}><X/></button>
@@ -238,7 +239,7 @@ export default function StoreFiscalIntegrations({manager,request,onClose,onChang
             <small>Στο efood Partner χρησιμοποίησε ακριβώς το Callback URL και το Authorization secret. Πάτησε Trigger Test Order μόνο όσο η ένδειξη είναι ΑΝΟΙΧΤΟ. Το πρώτο έγκυρο event αποθηκεύεται κρυπτογραφημένο ως dry-run και κλειδώνει αμέσως το webhook.</small>
 
             {labResult&&<div className={labResult.passed?"terminal-explainer":"platform-error"}><ShieldCheck/><span><b>{labResult.passed?"LAB MOCK PASS":"LAB MOCK FAIL"}</b><br/>Run: {labResult.runId}<br/>READY_FOR_PICKUP: {labResult.ready.processingStatus} · replay idempotent: {String(labResult.replay.idempotent)} · CANCELLED: {labResult.cancelled.processingStatus}<br/>Catalog/Promo/Orders previews: LOCAL/SANDBOX · Events: {labResult.eventCount}<br/>External call: ΟΧΙ · Order/Sale: ΟΧΙ · Stock: ΟΧΙ · Payment/Fiscal: ΟΧΙ</span></div>}
-          </form>{efoodLabAllowed && efood?.metadata?.vendorId === "9344842" && <EfoodLabOrderRun key={efoodUrl} url={efoodUrl} request={request}/>} {efood&&<EfoodEventPreview key={`${efoodUrl}:${efood.updatedAt||""}`} url={efoodUrl} request={request}/>}</>}
+          </form>{efoodLabAllowed && efood?.metadata?.vendorId === "9344842" && <EfoodLabOrderRun key={efoodUrl} url={efoodUrl} request={request}/>} {efood&&<EfoodLabReceiver key={`${efoodUrl}:receiver`} url={efoodUrl} request={request} webhookTest={efood.webhookTest} onSession={result=>{applyEfoodResponse(result);setClock(Date.now())}}/>} {efood&&<EfoodEventPreview key={`${efoodUrl}:${efood.updatedAt||""}`} url={efoodUrl} request={request}/>}</>}
     </div>
   </section></div>;
 }
