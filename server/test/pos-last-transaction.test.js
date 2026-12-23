@@ -8,7 +8,7 @@ import {completedPosAmount,usePosLastTransaction} from '../../client/src/utils/p
 
 const compiled=await build({entryPoints:[fileURLToPath(new URL('../../client/src/components/store/StorePosPanel.jsx',import.meta.url))],bundle:true,write:false,format:'cjs',platform:'node',external:['react','react-dom','react-dom/client','react/jsx-runtime','pdfjs-dist/build/pdf.worker.min.mjs?url','pdfjs-dist/build/pdf.mjs'],loader:{'.css':'empty'},logOverride:{'empty-import-meta':'silent'}});
 
-async function fixture(run,terminalChoices={terminalPos:'MAIN',fiscalDisplayName:'Fixture register',choices:[{deviceCode:'A',displayName:'POS ΚΑΤΑΣΤΗΜΑΤΟΣ',operationChannel:'COUNTER',transactionMode:'IMMEDIATE'},{deviceCode:'B',displayName:'DELIVERY',operationChannel:'DELIVERY_DELAYED',transactionMode:'DEFERRED'}]}){
+async function fixture(run,terminalChoices={terminalPos:'MAIN',fiscalDisplayName:'Fixture register',choices:[{deviceCode:'A',displayName:'POS ΚΑΤΑΣΤΗΜΑΤΟΣ',operationChannel:'COUNTER',transactionMode:'IMMEDIATE'},{deviceCode:'B',displayName:'DELIVERY',operationChannel:'DELIVERY_DELAYED',transactionMode:'DEFERRED'}]},posCapability={}){
  const dom=new JSDOM('<div id="root"></div>',{url:'https://isolated.invalid'}),keys=['window','document','navigator','HTMLElement','MutationObserver','localStorage','fetch','IS_REACT_ACT_ENVIRONMENT'];
  const previous=new Map(keys.map(k=>[k,Object.getOwnPropertyDescriptor(globalThis,k)]));
  for(const k of keys)Object.defineProperty(globalThis,k,{configurable:true,writable:true,value:k==='IS_REACT_ACT_ENVIRONMENT'?true:k==='fetch'?async()=>({ok:true}):dom.window[k]});
@@ -19,7 +19,7 @@ async function fixture(run,terminalChoices={terminalPos:'MAIN',fiscalDisplayName
   calls.push({path,options});if(path.endsWith('/ftext-cash/capability'))return {storeId:path.split('/')[4],configured:false};
   if(path.endsWith('/payment-terminals'))return terminalChoices;if(path.endsWith('/checkout'))return new Promise((resolve,reject)=>checkouts.push({resolve,reject,body:JSON.parse(options.body)}));
   if(path.endsWith('/rbs-capdriver-v1/last-fixture'))return new Promise(resolve=>polls.push(resolve));
-  if(/^\/api\/store-pos\/stores\/[^/]+$/.test(path))return {products:[product],layout:{quickKeys:[],categories:[]},access:{}};
+  if(/^\/api\/store-pos\/stores\/[^/]+$/.test(path))return {products:[product],layout:{quickKeys:[],categories:[]},access:{},...posCapability};
   if(path.endsWith('/table-service')||path==='/api/netlink/status')throw Error('not enabled');
   return {rows:[],items:[],requests:[],offers:[],stations:[],state:{}};
  };
@@ -84,9 +84,12 @@ test('mounted scope changes mask previous amounts and reject late completion eve
 
 test('locally queued offline checkout does not claim a new server completed amount',async()=>fixture(async f=>{
  await f.finish(1.20);await f.scan();Object.defineProperty(navigator,'onLine',{configurable:true,get:()=>false});await f.click('button.cash');await f.act(async()=>f.checkouts.at(-1).reject(Error('Failed to fetch')));
- assert.equal(document.querySelector('.standard-line'),null);assert.match(document.querySelector('.store-pos-alert.success').textContent,/OFFLINE/);assert.equal(f.amount(),'1,20€');
- const count=f.calls.length;await f.click('[data-pos-last-transaction]');assert.equal(f.amount(),'0,00€');assert.equal(f.calls.length,count);
-}));
+ assert.equal(document.querySelectorAll('.standard-line').length,0);assert.match(document.querySelector('.store-pos-alert.success').textContent,/OFFLINE/);assert.equal(f.amount(),'1,20€');
+ // This is the explicitly non-fiscal offline route, not a missing capability response.
+ const queue=()=>JSON.parse(localStorage.getItem('myworkstation:offline-pos-sales:A')||'[]');
+ assert.equal(f.checkouts.length,2);const queued=queue();assert.equal(queued.length,1);assert.ok(queued[0].id);assert.equal(queued[0].request.clientTransactionId,queued[0].id);assert.equal(queued[0].request.paymentMethod,'CASH');
+ const count=f.calls.length;await f.click('[data-pos-last-transaction]');assert.equal(f.amount(),'0,00€');assert.equal(f.calls.length,count);assert.deepEqual(queue(),queued);
+},undefined,{rbsCapDriverV1Configured:false,rbsCapDriverV1Active:false}));
 
 test('mounted card picker displays configured fiscal/device names and posts independent immediate second choice once',async()=>fixture(async f=>{
  await f.scan();await f.click('button.card');

@@ -40,5 +40,23 @@ test('native registered SHIFT lookup materializes exact open ledger once; own/al
   const history=await get(user,{});assert.equal(history.status,200);assert.ok(history.data.rows.some(r=>r.id==='sale-closed-x'));assert.ok(!history.data.rows.some(r=>r.id==='sale-foreign-x'||r.id==='sale-otherstore-x'));
   const noOpen=await get({...user,terminalPos:'EMPTY'});assert.deepEqual(noOpen.data.rows,[]);
   assert.deepEqual(await db.$queryRaw`SELECT md5(string_agg(to_jsonb(t)::text,'' ORDER BY id)) AS hash FROM "StoreTransaction" t`,before);
+  // More than 50 actual synthetic sales in the same shift. Search must be applied BEFORE pagination.
+  for(let i=0;i<66;i++){
+   const id=`history-${i.toString().padStart(3,'0')}`,receipt=i===0?'OLD-RETURN-1650':`RECEIPT-${i}`,amount=i===0?16.50:7.25,at=new Date(Date.UTC(2026,11,15,13,28+i));
+   await db.$executeRaw`INSERT INTO "Sale" (id,"companyId","storeId","operatorEmployeeId","receiptNumber",total,subtotal,discount,"occurredAt","createdAt",source,status,"fiscalStatus") VALUES (${id},'company','store','employee',${receipt},${amount},${amount},0,${at},${at},'POS','COMPLETED','NON_FISCAL')`;
+   await db.$executeRaw`INSERT INTO "StoreTransaction" VALUES (${`tx-${id}`},'company','store','open',${`POS ${id}`},'Virtual',${at},'SALE_CASH')`;
+  }
+  const scoped={view:'SHIFT',history:'1',sessionId:'open'};
+  const first=await get(user,scoped);assert.equal(first.status,200,first.error?.message);assert.equal(first.data.rows.length,50);assert.equal(first.data.pageInfo.hasMore,true);assert.ok(!first.data.rows.some(r=>r.id==='history-000'));
+  const second=await get(user,{...scoped,page:'2'});assert.equal(second.status,200);assert.equal(second.data.pageInfo.hasMore,false);assert.ok(second.data.rows.some(r=>r.id==='history-000'));assert.ok(second.data.rows.every(r=>!first.data.rows.some(f=>f.id===r.id)));
+  for(const q of ['16,50','15:28','OLD-RETURN-1650']){const result=await get(user,{...scoped,q});assert.equal(result.status,200,result.error?.message);assert.deepEqual(result.data.rows.map(r=>r.id),['history-000']);assert.equal(result.data.pageInfo.hasMore,false)}
+  const earliest=await get(user,{...scoped,sort:'oldest'});assert.ok(earliest.data.rows.some(r=>r.id==='history-000'));
+  const returning={...user,permissions:['RETURN_ITEMS']};const returnQuery={view:'RETURN',history:'1',sessionId:'open',q:'16,50'};
+  assert.deepEqual((await get(returning,returnQuery)).data.rows.map(r=>r.id),['history-000']);assert.equal((await get(user,returnQuery)).status,403);
+  assert.deepEqual((await get(returning,{...returnQuery,sessionId:'old'})).data.rows,[]);assert.deepEqual((await get(returning,{...returnQuery,sessionId:'other-terminal'})).data.rows,[]);
+  assert.equal((await get(returning,{...returnQuery,sessionId:''})).status,400);assert.equal((await get(user,{...scoped,page:'-1'})).status,400);
+  await db.$executeRaw`UPDATE "Sale" SET "reversalState"='CANCEL' WHERE id='history-000'`;
+  assert.deepEqual((await get(returning,returnQuery)).data.rows,[]);assert.deepEqual((await get(user,{...scoped,q:'16,50'})).data.rows.map(r=>r.id),['history-000']);
+
  }finally{await db.$disconnect();await admin.$executeRawUnsafe(`DROP SCHEMA IF EXISTS "${name}" CASCADE`);await admin.$disconnect()}
 });

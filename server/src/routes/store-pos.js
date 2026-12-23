@@ -40,7 +40,7 @@ import {configuredKatDelayedTerminal,normalizeTerminalPos,resolveKatOnlineRoutin
 import {storeAmountOfferPrice,storePercentageOfferPrice} from "../bundle-promotion-pricing.js";
 import {resolveRbsCapDriverFiscalProfile,rbsCapDriverSaleFiscalStatus,transitionRbsCapDriverV1OperatorOutcome} from "../rbs-capdriver-v1.js";
 import {ensureVatDepartmentSchema} from "./management-vat-departments.js";
-import {finalizeConfirmedCardRequest} from "../rbs-capdriver-v1-sale-finalize.js";
+import {finalizeConfirmedCardRequest,rbsDuplicateEvidence} from "../rbs-capdriver-v1-sale-finalize.js";
 
 const ftextCashService=createFtextInstallationService({db:prisma,moduleState:(id,tx)=>ftextModuleState(id,{db:tx}),secret:()=>process.env.JWT_SECRET});
 async function ftextConfigured(tx,companyId,storeId,terminalPos){const table=(await tx.$queryRaw`SELECT to_regclass(format('%I.%I',current_schema(),'CloudDevice'))::text AS name`)[0];if(!table?.name)return false;return Boolean((await tx.$queryRaw`SELECT 1 FROM "CloudDevice" WHERE "companyId"=${companyId} AND "storeId"=${storeId} AND "deviceKey"=${'ftext:'+terminalPos} AND "platform"='WINDOWS_FTEXT_V1' LIMIT 1`).length);}
@@ -445,7 +445,9 @@ const open=await tx.$queryRaw`SELECT "id" FROM "CashShiftSession" WHERE "company
           if(existing){if(existing.requestHash!==fingerprint||existing.commandHash!==commandHash){const error=new Error("Το ίδιο checkout key έχει ήδη χρησιμοποιηθεί με διαφορετική εντολή.");error.status=409;throw error}return {kind:"FISCAL_PENDING",request:existing}}
           await assertNewNetlinkCardPayment();
           const pendingId=crypto.randomUUID();
-           const checkoutSnapshot={vodafoneReplacementRequestId:body.vodafoneReplacementRequestId,lifecycleGeneration:body.lifecycleGeneration??"0",paymentMethod:body.paymentMethod,payments:body.paymentMethod==='MIXED'?body.payments:null,customerId:body.customerId||null,redeemPoints:body.redeemPoints||0,operationChannel:body.operationChannel,audience:body.audience,audienceLabel:resolvedAudienceLabel,actorId,actorName,operatorEmployeeId:employeeId,items:body.items,resolvedItems:items,baseSummary:{subtotal:summary.subtotal,discount:summary.discount,total:summary.total}};
+           const checkoutSnapshot={
+             ...rbsDuplicateEvidence(recent, body.confirmDuplicate),
+             vodafoneReplacementRequestId:body.vodafoneReplacementRequestId,lifecycleGeneration:body.lifecycleGeneration??"0",paymentMethod:body.paymentMethod,payments:body.paymentMethod==='MIXED'?body.payments:null,customerId:body.customerId||null,redeemPoints:body.redeemPoints||0,operationChannel:body.operationChannel,audience:body.audience,audienceLabel:resolvedAudienceLabel,actorId,actorName,operatorEmployeeId:employeeId,items:body.items,resolvedItems:items,baseSummary:{subtotal:summary.subtotal,discount:summary.discount,total:summary.total}};
            const checkoutJson=JSON.stringify(checkoutSnapshot);
            const pending=(await tx.$queryRaw`INSERT INTO "RbsCapDriverV1Request" ("id","companyId","storeId","terminalPos","clientTransactionId","requestHash","checkoutJson","paymentMethod","total","commandText","commandHash") VALUES (${pendingId},${req.user.companyId},${store.id},${routedTerminalPos},${clientTransactionId},${fingerprint},${checkoutJson}::jsonb,${body.paymentMethod},${summary.total},${command.text},${commandHash}) RETURNING *`)[0];
           return {kind:"FISCAL_PENDING",request:pending};

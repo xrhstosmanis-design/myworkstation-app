@@ -17,7 +17,7 @@ h = ParagraphStyle("h", fontName="DVB", fontSize=11, leading=14, spaceBefore=8, 
 p = ParagraphStyle("p", fontName="DV", fontSize=10, leading=13.5)
 li = ParagraphStyle("l", parent=p, leftIndent=14, bulletIndent=2)
 c = ParagraphStyle("c", fontName="DV", fontSize=9, leading=12)
-steps = ["Platform Admin → MYWORKSTATION LAB → ΕΡΓΑΣΤΗΡΙΟ ΔΟΚΙΜΩΝ → myDATA / ΑΦΜ.",
+steps = ["Platform Admin → MYWORKSTATION LAB → Διαχείριση → Καταστήματα → «Διασυνδέσεις · ΕΡΓΑΣΤΗΡΙΟ ΔΟΚΙΜΩΝ».",
          "Στην ενότητα «Δέκτης παραγγελιών efood (LAB)» πατήστε «Άνοιγμα δέκτη για 24 ώρες». Η ένδειξη γίνεται ΑΝΟΙΧΤΟΣ.",
          "Στο Pelican: Προφίλ → Κέντρο μάθησης → Λάβε μια δοκιμαστική παραγγελία.",
          "Συλλέξτε τα είδη και ολοκληρώστε την, μέχρι να γράψει «Έτοιμη για παραλαβή».",
