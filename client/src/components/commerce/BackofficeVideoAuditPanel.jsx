@@ -55,7 +55,7 @@ function JumboLabSnapshot({api,storeId,configured,online}){
  </div>;
 }
 
-export default function BackofficeVideoAuditPanel({api:sendRequest,storeId,companyId,readOnly=false}){
+export default function BackofficeVideoAuditPanel({api:sendRequest,storeId,companyId,readOnly=false,packages=true}){
  const api=(path,options={})=>{
   if(readOnly&&String(options.method||'GET').toUpperCase()!=='GET')return Promise.reject(Error('Η πρόσβαση επιτρέπει μόνο προβολή.'));
   return sendRequest(path,options);
@@ -84,9 +84,9 @@ export default function BackofficeVideoAuditPanel({api:sendRequest,storeId,compa
   <h3><Camera/> Κάμερες / Video Audit</h3><p><b>{data.store.name}</b> · Κατάσταση connector: <b>{data.connector?.online?"ONLINE":"OFFLINE"}</b></p>
   {error&&<div className="commerce-error" role="alert">{error}</div>}
   <div className="commerce-notice">NVR: {data.connection.provider||"—"} · {readOnly?`${data.connection.protocol||"—"} · ${data.connection.connectionStatus||"—"}`:(data.connection.endpoint||"Δεν έχει ρυθμιστεί")} · Retention {data.connection.retentionDays||30} ημέρες. Τα στοιχεία σύνδεσης/κωδικός NVR παραμένουν προστατευμένα.</div>
-  {!readOnly&&storeId&&data.store.id===storeId&&<VideoPackageDownload downloadUrl={`/api/video-admin/stores/${encodeURIComponent(storeId)}/packages/hikvision-precheck`}/>}
+  {packages&&!readOnly&&storeId&&data.store.id===storeId&&<VideoPackageDownload downloadUrl={`/api/video-admin/stores/${encodeURIComponent(storeId)}/packages/hikvision-precheck`}/>}
   <div className="commerce-form">{!readOnly&&<button type="button" onClick={pairing}>Δημιουργία κωδικού Video Connector</button>}{!readOnly&&code&&<div className="commerce-success"><b>Pairing code: {code.code}</b><br/><small>Ισχύει έως {new Date(code.expiresAt).toLocaleString("el-GR",{timeZone:"Europe/Athens",hour12:false})}</small><button type="button" onClick={()=>navigator.clipboard.writeText(code.code)}><Copy/> Αντιγραφή</button></div>}<button type="button" disabled={busy} onClick={load}><RefreshCw/> Ανανέωση κατάστασης</button></div>
-  {!readOnly&&data.store.id===storeId&&data.jumbo&&<JumboLabSnapshot key={scope} api={api} storeId={storeId} {...data.jumbo}/>}
+  {packages&&!readOnly&&data.store.id===storeId&&data.jumbo&&<JumboLabSnapshot key={scope} api={api} storeId={storeId} {...data.jumbo}/>}
   <h3>Κάμερες και ζώνες</h3>{data.cameras.map((c,i)=><div className="commerce-form" key={c.cameraKey||i}><input disabled={readOnly} value={c.cameraKey} onChange={e=>setCamera(i,"cameraKey",e.target.value)} placeholder="Κανάλι / ID"/><input disabled={readOnly} value={c.displayName} onChange={e=>setCamera(i,"displayName",e.target.value)} placeholder="Όνομα κάμερας"/><select disabled={readOnly} value={c.zone} onChange={e=>setCamera(i,"zone",e.target.value)}><option value="POS_1">POS 1</option><option value="POS_2">POS 2</option><option value="WAREHOUSE">Αποθήκη</option><option value="ENTRANCE">Είσοδος</option><option value="DELIVERY">Delivery</option><option value="OTHER">Άλλη ζώνη</option></select>{!readOnly&&<input value={c.streamReference||""} onChange={e=>setCamera(i,"streamReference",e.target.value)} placeholder="Stream / vendor ref"/>}</div>)}{!readOnly&&<button type="button" onClick={saveCameras}>Αποθήκευση καμερών</button>}
   <p><small>Η σύνδεση είναι event-only, χωρίς ήχο. Το Video Audit χρησιμοποιεί μόνο τα χρονικά αποσπάσματα που ζητούνται από εξουσιοδοτημένο χρήστη.</small></p>
  </section>;

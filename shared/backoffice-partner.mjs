@@ -11,4 +11,3 @@ export const partnerCapabilities=Object.freeze([
   'unsold-products.read','stock-transfers.read',
   ...storeReportCapabilities.filter(key=>key!=='store-reports-payroll-expenses.read'),
 ]);
-export const staffFinancialProfile=profile=>['MANAGER','PARTNER'].includes(profile);

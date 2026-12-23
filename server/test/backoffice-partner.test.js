@@ -2,15 +2,13 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createStaffInput,updateStaffInput,staffLoginInput} from '../src/services/backoffice-staff-accounts.js';
 import {staffProfiles,validStaffCapabilities} from '../../shared/backoffice-staff.mjs';
-import {partnerCapabilities,staffFinancialProfile} from '../../shared/backoffice-partner.mjs';
+import {partnerCapabilities} from '../../shared/backoffice-partner.mjs';
 
 const grant={storeId:'A',profile:'PARTNER',capabilities:[...partnerCapabilities]};
 const account={username:'partner@example.invalid',fullName:'Synthetic Partner',password:'isolated-partner-password',grants:[grant]};
 test('partner uses normalized email/password and explicit selected-store capabilities without automatic write grants',()=>{
  assert.equal(validStaffCapabilities(partnerCapabilities),true);
  for(const cap of ['payments.cash','products.edit','invoices.approve','staff-grants.manage-reads'])assert.equal(partnerCapabilities.includes(cap),false,'default remains unchanged');
- for(const profile of ['MANAGER','PARTNER'])assert.equal(staffFinancialProfile(profile),true);
- for(const profile of ['AUDITOR','STOCKTAKER','OWNER',undefined])assert.equal(staffFinancialProfile(profile),false);
  assert.equal(createStaffInput.safeParse({...account,grants:[{...grant,capabilities:['unknown.write']}]}).success,false);
  assert.equal(createStaffInput.safeParse({...account,grants:[{...grant,capabilities:['products.edit']}]}).success,false);
 

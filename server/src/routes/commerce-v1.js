@@ -426,8 +426,7 @@ router.get("/sales/financial-reports",requireStoreModule("INVENTORY"),async(req,
     if(typeof storeId!=='string'||!storeId)return res.status(400).json({error:"Επίλεξε κατάστημα."});
     const checkManager=async()=>{
       if(storeId!==req.user.storeId||req.staffGrant?.capability!==capability)throw staffError();
-      const {grant}=await requireStaffGrant(prisma,req.user,storeId,capability);
-      if(!['MANAGER','PARTNER'].includes(grant.profile))throw staffError();
+      await requireStaffGrant(prisma,req.user,storeId,capability);
     };
     if(staffAccess)await checkManager();
     else if(req.user.role!=='OWNER'||req.user.supportContext||req.user.tokenType==='STORE_OPERATOR')throw staffError();

@@ -11,7 +11,7 @@ async function changeOwnMessage(req,res,next,remove){
     const user=req.user;
     const store=await prisma.store.findUnique({where:{id:req.params.storeId},select:{id:true,companyId:true}});
     const scopedStore=user.supportContext?.storeId||user.storeId;
-    if(!store||user.staffAccess===true||(!isPlatformSuperAdmin(user)&&user.companyId!==store.companyId)||
+    if(!store||(user.staffAccess===true&&req.staffOwnerAction!=='chat.participate')||(!isPlatformSuperAdmin(user)&&user.companyId!==store.companyId)||
       (scopedStore&&scopedStore!==store.id)||await chatAccessRevoked(prisma,store,user.id)){
       return res.status(404).json({error:"Δεν βρέθηκε διαθέσιμη συνομιλία."});
     }

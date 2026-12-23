@@ -7,7 +7,8 @@ const read=path=>readFile(new URL('../../client/src/'+path,import.meta.url),'utf
 test('every owner area mounts an owner screen bound to its company and area headers',async()=>{
   const source=await read('components/backoffice/CompanyOwnerArea.jsx');
   for(const {key} of ownerAreaActions)assert.ok(source.includes(`'${key}'`),key);
-  assert.match(source,/'x-backoffice-company-id':companyId,\[ownerAreaHeader\]:capability/);
+  assert.match(source,/const owner=\(companyId,storeId\)=>storeId\?\{'x-backoffice-store-id':storeId\}:\{'x-backoffice-company-id':companyId\};/);
+  assert.match(source,/\.\.\.owner\(companyId,storeId\),\[ownerAreaHeader\]:capability/);
   assert.equal(ownerAreaHeader,'x-backoffice-owner-area');
 });
 test('invoice archive, draft deletion and photo deletion buttons follow their own rights',async()=>{

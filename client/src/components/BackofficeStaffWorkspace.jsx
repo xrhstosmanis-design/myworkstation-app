@@ -1,4 +1,3 @@
-import {staffFinancialProfile} from '../../../shared/backoffice-partner.mjs';
 import {allowedFinancialModes} from '../../../shared/financial-consumption.mjs';
 import {Boxes, ChartNoAxesCombined, ChevronDown, ClipboardList, Headset, ReceiptText, ShoppingCart, UsersRound} from "lucide-react";
 import CompanyAuthorityReadiness,{companyAuthoritySupported} from './backoffice/CompanyAuthorityReadiness.jsx';
@@ -56,6 +55,10 @@ const InventoryV2Center=React.lazy(()=>import('./inventory/InventoryV2Center.jsx
 const CashPosPaperReport=React.lazy(()=>import('./cloud/CashPosPaperReport.jsx'));
 const CashControlPanel=React.lazy(()=>import('./cloud/CashControlPanel.jsx'));
 const StoreFinancialReports=React.lazy(()=>import('./cloud/StoreFinancialReports.jsx'));
+const ConnectorObserverPanel=React.lazy(()=>import('./commerce/ConnectorObserverPanel.jsx'));
+const EasExitHistory=React.lazy(()=>import('./store/EasExitAlerts.jsx'));
+const EasExitAlerts=React.lazy(()=>import('./store/EasExitAlerts.jsx').then(module=>({default:module.EasExitAlerts})));
+const CompanyOwnerArea=React.lazy(()=>import('./backoffice/CompanyOwnerArea.jsx'));
 const CommerceOwnerAreas=React.lazy(()=>import('./backoffice/CompanyOwnerArea.jsx').then(module=>({default:module.CommerceOwnerAreas})));
 const PriceCheckerDevices=React.lazy(()=>import('./cloud/PriceCheckerDevices.jsx'));
 const BarcodeRadioManagement=React.lazy(()=>import('./cloud/BarcodeRadioManagement.jsx'));
@@ -65,8 +68,9 @@ const InventoryNewProductCard=React.lazy(()=>import('./commerce/InventoryNewProd
 import {greeceDateInput} from '../../../shared/greece-time.mjs';
 import {targetStocktakeForSavedProduct,shouldRefreshStocktakeAfterAttach} from '../../../shared/inventory-stocktake-product-origin.mjs';
 import StaffCommerceWindow,{StaffCommerceHome} from './backoffice/StaffCommerceWindow.jsx';
-import {ownerAreaActions} from '../../../shared/backoffice-owner-areas.mjs';
+import {isOwnerArea,ownerAreaActions} from '../../../shared/backoffice-owner-areas.mjs';
 import {ownerToolApi} from './backoffice/owner-tool-api.js';
+import {ownerToolHeader} from '../../../shared/backoffice-owner-tools.mjs';
 import BackofficeStores from './backoffice/BackofficeStores.jsx';
 import BackofficeShell from './backoffice/BackofficeShell.jsx';
 import {StoreFrontTitlebar,StoreFrontHero,StoreFrontPrimaryNav} from './backoffice/StoreFront.jsx';
@@ -77,6 +81,7 @@ import './backoffice-staff.css';
 const storeMenuIcons = {
   cash: ChartNoAxesCombined, stock: Boxes, invoices: ReceiptText,
   orders: ShoppingCart, people: UsersRound, support: Headset, reports: ClipboardList,
+  company: Building2,
 };
 export default function BackofficeStaffWorkspace({api,user,onLogout}){
   const [recoveryStoreId,setRecoveryStoreId]=useState('');
@@ -102,8 +107,9 @@ export default function BackofficeStaffWorkspace({api,user,onLogout}){
   useEffect(()=>{sequence.current++;selectedStocktakeId.current=null;setData(null);setDetail(null);setInventoryPages([]);setError('');setBusy(false);setNewProduct(false);setInventoryNewOrigin(null);setStocktakeMessage('');if(view==='inventory'&&storeId&&capabilities.includes('inventory.read'))void load()},[storeId,view,from,to]);
   const canOpenSupplierComparison=capabilities.includes('supplier-price-comparison.read')&&
     identitySource.current?.api===api&&identitySource.current?.user===user;
+  const canSeeCashPhotos=capabilities.includes('cash.read')&&(selected?.profile==='MANAGER'||capabilities.includes('cash.photos'));
   const financialModes=allowedFinancialModes(capabilities);
-  const canOpenFinancialReports=staffFinancialProfile(selected?.profile)&&financialModes.length>0&&
+  const canOpenFinancialReports=financialModes.length>0&&
     identitySource.current?.api===api&&identitySource.current?.user===user;
   const scoped=useCallback(async(path,options={})=>{
     const own=scope.current;
@@ -115,6 +121,8 @@ export default function BackofficeStaffWorkspace({api,user,onLogout}){
     return result;}finally{if(writing){moduleWriting.current=false;setProductBusy(false);}}
   },[api,storeId,terminalPos]);
   useEffect(()=>{let live=true;setTerminals([]);setTerminalPos('');setCloseOpen(false);if(!storeId||!capabilities.some(c=>c==='sales.read'||c==='shifts.close'))return;api(`/api/backoffice-staff/${capabilities.includes('sales.read')?'sales':'shifts'}/stores/${encodeURIComponent(storeId)}/terminals`,{headers:{'x-backoffice-store-id':storeId}}).then(result=>{if(live&&result.storeId===storeId)setTerminals(result.terminals||[])}).catch(e=>{if(live)setError(e.message)});return()=>{live=false}},[api,storeId,identity]);
+  // The granted owner tool of this store, or null when the owner has not chosen it.
+  const toolApi=key=>storeId&&capabilities.includes(key)?ownerToolApi(scoped,key):null;
   const load=async(pages=[])=>{
     if(!storeId||!view||sending.current)return;selectedStocktakeId.current=null;setInventoryNewOrigin(null);const n=++sequence.current,own=scope.current;setBusy(true);setError('');setData(null);setDetail(null);
     const after=pages.at(-1),query=after?`?after=${encodeURIComponent(after)}`:'';
@@ -206,7 +214,7 @@ export default function BackofficeStaffWorkspace({api,user,onLogout}){
   const expandedGroup=openStoreGroup ?? storeMenu.find(group=>group.items.some(item=>item.view===view))?.key;
   const locked=busy||productBusy||commerceLocked||Boolean(pending||stocktakeOperation);
   // The owner's one commerce window: the same three sections, only with what was granted.
-  const areaGranted=prefix=>ownerAreaActions.some(({key})=>key.startsWith(prefix)&&companyCapabilities.includes(key));
+  const areaGranted=prefix=>ownerAreaActions.some(({key})=>key.startsWith(prefix)&&capabilities.includes(key));
   const productAreas=areaGranted('owner-area.promotions')||areaGranted('owner-area.product-catalog'),wholesaleAreas=areaGranted('owner-area.wholesale-');
   const commerceItems=storeMenu.flatMap(group=>group.items).filter(item=>!['sales','payments','close','chat'].includes(item.view));
   const commerceTabs=!selected?[]:[
@@ -249,8 +257,8 @@ export default function BackofficeStaffWorkspace({api,user,onLogout}){
       {visibleCompanyActions.map(action=><button key={action.key} type="button" className={page==='company'&&view===action.key?'active':''} disabled={locked} onClick={()=>{sequence.current++;setStoreId('');setData(null);setDetail(null);setView(action.key);setPage('company')}}><span className="staff-visually-hidden">Εταιρεία: </span>{action.label}</button>)}
     </details>}
   </nav>} footer={<>{!selected&&<ScreenRecorderWindowLauncher/>}<button className="logout" disabled={locked} onClick={onLogout}><LogOut/>Έξοδος</button></>}>
-    {identitySource.current?.api===api&&identitySource.current?.user===user&&identity&&<CompanyAuthorityReadiness authority={identity.companyAuthority}/>}
-    {page==="dashboard"&&identity?.stores.some(store=>store.profile==="MANAGER"&&store.capabilities.includes("central-reports.read"))&&
+    {identitySource.current?.api===api&&identitySource.current?.user===user&&identity?.companyAuthority&&<CompanyAuthorityReadiness authority={identity.companyAuthority}/>}
+    {page==="dashboard"&&identity?.stores.some(store=>store.capabilities.includes("central-reports.read"))&&
       <React.Suspense fallback={<p role="status">Φόρτωση αναφορών…</p>}><OwnerCentralReports api={api}/></React.Suspense>}
     {page==="dashboard"&&identity?.stores.some(store=>store.capabilities.includes("promotions.publish"))&&<React.Suspense fallback={<p role="status">Φόρτωση προσφορών…</p>}>
       <CentralPromotionsLauncher api={api}/>
@@ -268,7 +276,7 @@ export default function BackofficeStaffWorkspace({api,user,onLogout}){
         {capabilities.includes('invoices.read')&&<button type="button" className="cloud-refresh" aria-expanded={view==='invoices'} disabled={locked} onClick={openInvoices}>Θυρίδα τιμολογίων καταστήματος</button>}
         {canOpenSupplierComparison&&<button type="button" className="cloud-refresh" aria-expanded={view==='supplier-comparison'} disabled={locked}
           onClick={()=>setView(view==='supplier-comparison'?'':'supplier-comparison')}>Σύγκριση προμηθευτών</button>}
-        {selected.profile==='MANAGER'&&capabilities.includes('cash.read')&&<button type="button" className="cloud-refresh" aria-expanded={view==='cash-photos'}
+        {canSeeCashPhotos&&<button type="button" className="cloud-refresh" aria-expanded={view==='cash-photos'}
           onClick={()=>setView(view==='cash-photos'?'':'cash-photos')}>Φωτογραφίες χειρογράφων</button>}
         {capabilities.includes('price-checker.manage')&&<button type="button" className="cloud-refresh" aria-expanded={view==='price-checker'} disabled={locked}
           onClick={()=>setView(view==='price-checker'?'':'price-checker')}>Price Checker</button>}
@@ -314,8 +322,13 @@ export default function BackofficeStaffWorkspace({api,user,onLogout}){
         locked={locked} minimized={commerce.minimized} onMinimize={()=>setCommerce({open:true,minimized:true})} onRestore={()=>setCommerce({open:true,minimized:false})} onClose={closeCommerce}/>}
       <div className="staff-commerce-content">
       {commerce.open&&selected&&commerceTab==='legacy'&&<StaffCommerceHome storeName={selected.name} items={commerceItems} view={view} onView={setView} onBack={()=>showCommerce('legacy')} locked={locked}/>}
+      {view==='connector'&&selected&&toolApi('connector.manage')&&<React.Suspense fallback={<p role="status">Φόρτωση…</p>}><ConnectorObserverPanel key={storeId} api={toolApi('connector.manage')} storeId={storeId}/></React.Suspense>}
+      {view==='eas'&&selected&&toolApi('eas.manage')&&<React.Suspense fallback={<p role="status">Φόρτωση…</p>}><EasExitAlerts key={'alerts:'+storeId} api={toolApi('eas.manage')} storeId={storeId}/><EasExitHistory key={storeId} api={toolApi('eas.manage')} storeId={storeId}/></React.Suspense>}
+      {isOwnerArea(view)&&selected&&verified&&capabilities.includes(view)&&<React.Suspense fallback={<p role="status">Φόρτωση…</p>}>
+        <p className="staff-company-note">Οι αλλαγές εδώ ισχύουν σε όλα τα καταστήματα της εταιρείας.</p>
+        <CompanyOwnerArea key={`${view}:${storeId}`} api={api} storeId={storeId} companyId={identity.companyId} capability={view} stores={[selected]} onClose={()=>setView('')}/></React.Suspense>}
       {['products','wholesale'].map(mode=>view===`commerce-${mode}`&&selected&&verified&&<React.Suspense key={mode} fallback={<p role="status">Φόρτωση…</p>}>
-        <CommerceOwnerAreas key={`${mode}:${storeId}`} api={api} companyId={identity.companyId} mode={mode} granted={companyCapabilities} store={selected} onLock={setCommerceLocked}/></React.Suspense>)}
+        <CommerceOwnerAreas key={`${mode}:${storeId}`} api={api} mode={mode} granted={capabilities} store={selected} onLock={setCommerceLocked}/></React.Suspense>)}
       {page==='stores'&&view==='supplier-create'&&selected&&identitySource.current?.api===api&&identitySource.current?.user===user&&
         <StoreSupplierCreatePanel api={scoped} companyId={identity.companyId} store={selected} authorityKey={identity.revision}/>}
       {selected&&identitySource.current?.api===api&&identitySource.current?.user===user&&finalPassiveStoreActions.some(action=>action.key===view)&&capabilities.includes(view)&&<StoreFinalPassiveReadView key={JSON.stringify([identity.userId||user.id,identity.companyId,identity.revision,storeId,view,capabilities])} api={scoped} companyId={identity.companyId} storeId={storeId} storeName={selected.name} capability={view} capabilities={capabilities} authorityKey={JSON.stringify([identity.userId||user.id,identity.companyId,identity.revision,storeId,capabilities])} onOpenSource={source=>{const target={INVOICE:['invoices.read','invoices'],PAYMENT:['approvals.read','approvals'],STOCK:['products.read','products']}[source];if(target&&capabilities.includes(target[0]))setView(target[1])}}/>}
@@ -323,21 +336,21 @@ export default function BackofficeStaffWorkspace({api,user,onLogout}){
       {selected&&identitySource.current?.api===api&&identitySource.current?.user===user&&storeReportKinds.some(kind=>view==='store-reports-'+kind+'.read')&&capabilities.includes(view)&&<StoreReportsReadView key={JSON.stringify([identity.userId||user.id,identity.companyId,identity.revision,storeId,view,capabilities])} api={scoped} companyId={identity.companyId} store={selected} capability={view} authorityKey={JSON.stringify([identity.userId||user.id,identity.companyId,identity.revision,storeId,capabilities])}/>}
 
       {view==='monthly-inventory'&&selected&&capabilities.includes('monthly-inventory.read')&&<React.Suspense fallback={<p role="status">Φόρτωση κατάστασης μηνιαίας παρατήρησης…</p>}><MonthlyInventoryCapturePanel key={storeId} api={scoped} companyId={identity.companyId} storeId={storeId} storeName={selected.name} readOnly/></React.Suspense>}
-      {view==='chat'&&selected&&capabilities.includes('chat.read')&&<React.Suspense fallback={<p role="status">Φόρτωση Chat…</p>}><StoreChatPanel key={storeId} api={scoped} companyId={identity.companyId} store={{...selected,companyId:identity.companyId}} readOnly onClose={()=>setView('')}/></React.Suspense>}
+      {view==='chat'&&selected&&capabilities.includes('chat.read')&&<React.Suspense fallback={<p role="status">Φόρτωση Chat…</p>}><StoreChatPanel key={storeId} api={toolApi('chat.participate')||scoped} companyId={identity.companyId} store={{...selected,companyId:identity.companyId}} staff requestHeaders={{'x-backoffice-store-id':storeId,[ownerToolHeader]:'chat.participate'}} readOnly={!toolApi('chat.participate')} onClose={()=>setView('')}/></React.Suspense>}
       {view==='radio'&&selected&&capabilities.includes('radio.read')&&<React.Suspense fallback={<p role="status">Φόρτωση ραδιοφώνου…</p>}><PosOnlineRadioPlayer key={storeId} api={scoped} companyId={identity.companyId} store={selected} readOnly={!capabilities.includes("radio.control")} delegatedControl={capabilities.includes("radio.control")} onClose={()=>setView('')}/></React.Suspense>}
       {view==='approvals'&&selected&&capabilities.includes('approvals.supplier-recovery')&&<React.Suspense fallback={<p role="status">Φόρτωση…</p>}>
         <button type="button" onClick={()=>{setRecoveryNotice('');setRecoveryStoreId(storeId)}}>Σύνδεση εξόδου ως έναντι προμηθευτή</button>
         {recoveryNotice&&<p role="status">{recoveryNotice}</p>}
         {recoveryStoreId===storeId&&<OwnerExpenseRecoveryPanel key={storeId} api={scoped} store={selected} onClose={()=>setRecoveryStoreId('')} setMessage={setRecoveryNotice}/>}
       </React.Suspense>}
-      {view==='approvals'&&selected&&capabilities.includes('approvals.read')&&<React.Suspense fallback={<p role="status">Φόρτωση επιβεβαιώσεων…</p>}><OwnerPendingApprovals key={storeId} api={scoped} companyId={identity.companyId} store={selected} readOnly canConfirmExpense={capabilities.includes("approvals.expense-confirm")}/></React.Suspense>}
+      {view==='approvals'&&selected&&capabilities.includes('approvals.read')&&<React.Suspense fallback={<p role="status">Φόρτωση επιβεβαιώσεων…</p>}><OwnerPendingApprovals key={storeId} api={scoped} companyId={identity.companyId} store={selected} readOnly decideApi={toolApi("approvals.decide")} canConfirmExpense={capabilities.includes("approvals.expense-confirm")}/></React.Suspense>}
       {view==='wholesale'&&selected&&capabilities.includes('wholesale.read')&&<React.Suspense fallback={<p role="status">Φόρτωση χονδρικής…</p>}><WholesaleB2BPanel key={storeId} api={scoped} companyId={identity.companyId} stores={[selected]} activeStoreId={storeId} readOnly/></React.Suspense>}
-      {view==='video'&&selected&&capabilities.includes('video.read')&&<React.Suspense fallback={<p role="status">Φόρτωση καμερών…</p>}><BackofficeVideoAuditPanel key={storeId} api={scoped} companyId={identity.companyId} storeId={storeId} readOnly/></React.Suspense>}
+      {view==='video'&&selected&&capabilities.includes('video.read')&&<React.Suspense fallback={<p role="status">Φόρτωση καμερών…</p>}><BackofficeVideoAuditPanel key={storeId} api={toolApi('video.manage')||scoped} companyId={identity.companyId} storeId={storeId} readOnly={!toolApi('video.manage')} packages={false}/></React.Suspense>}
       {view==='printers'&&selected&&capabilities.includes('printers.read')&&<React.Suspense fallback={<p role="status">Φόρτωση εκτυπώσεων…</p>}><ProductionPrinterStatusPanel key={storeId} api={scoped} companyId={identity.companyId} store={selected} onClose={()=>setView('')}/></React.Suspense>}
       {view==='stock-transfers'&&selected&&capabilities.includes('stock-transfers.read')&&<React.Suspense fallback={<p role="status">Φόρτωση διακινήσεων…</p>}><PosInternalTransfer key={storeId} api={scoped} companyId={identity.companyId} storeId={storeId} readOnly onClose={()=>setView('')}/></React.Suspense>}
       {view==='invoice-ai'&&selected&&capabilities.includes('invoice-ai.read')&&<React.Suspense fallback={<p role="status">Φόρτωση αναγνώσεων…</p>}><AiReaderPanel key={storeId} api={scoped} companyId={identity.companyId} storeId={storeId} readOnly/></React.Suspense>}
       {view==='online-orders'&&selected&&capabilities.includes('online-orders.read')&&<React.Suspense fallback={<p role="status">Φόρτωση Online Παραγγελιών…</p>}><OnlineOrdersBackofficePanel key={storeId} api={scoped} companyId={identity.companyId} stores={[selected]} activeStoreId={storeId} readOnly/></React.Suspense>}
-      {view==='table-service'&&selected&&capabilities.includes('table-service.read')&&<React.Suspense fallback={<p role="status">Φόρτωση τραπεζιών…</p>}><TableServiceBackofficePanel key={storeId} api={scoped} companyId={identity.companyId} stores={[selected]} activeStoreId={storeId} readOnly/></React.Suspense>}
+      {view==='table-service'&&selected&&capabilities.includes('table-service.read')&&<React.Suspense fallback={<p role="status">Φόρτωση τραπεζιών…</p>}><TableServiceBackofficePanel key={storeId} api={toolApi('table-service.manage')||scoped} companyId={identity.companyId} stores={[selected]} activeStoreId={storeId} readOnly={!toolApi('table-service.manage')}/></React.Suspense>}
       {view==='baking'&&selected&&capabilities.includes('baking.read')&&<React.Suspense fallback={<p role="status">Φόρτωση ψησιμάτων…</p>}><StoreBakingModal key={storeId} api={scoped} companyId={identity.companyId} store={selected} readOnly canCreate={capabilities.includes("baking.create")} onClose={()=>setView('')}/></React.Suspense>}
       {view==='monthly-invoice-audit'&&selected&&capabilities.includes('monthly-invoice-audit.read')&&<React.Suspense fallback={<p role="status">Φόρτωση ελέγχου τιμολογίων…</p>}><MonthlyInvoiceAuditPanel key={storeId} api={scoped} companyId={identity.companyId} storeId={storeId} storeName={selected.name} delegated/></React.Suspense>}
       {view==='pending'&&selected&&capabilities.includes('pending.read')&&<React.Suspense fallback={<p role="status">Φόρτωση εκκρεμοτήτων…</p>}><PendingCenterPanel key={storeId} api={scoped} stores={[selected]} scopeStoreId={storeId} companyId={identity.companyId} readOnly/></React.Suspense>}
@@ -383,9 +396,9 @@ export default function BackofficeStaffWorkspace({api,user,onLogout}){
         hasNext:Boolean(detail.nextCursor),
         onPrevious:()=>open(detail.id,detailPages.slice(0,-1)),
         onNext:()=>detail.nextCursor&&open(detail.id,[...detailPages,detail.nextCursor])
-      }:null,onLookup:lookupInventoryLine,canCreate:capabilities.includes('inventory.create'),canCount:capabilities.includes('inventory.count'),canCreateProduct:capabilities.includes('products.create')&&capabilities.includes('inventory.count'),onCreateProduct:barcode=>{const trimmed=String(barcode||'').trim();if(trimmed&&detail?.id&&detail.status==='DRAFT'&&selectedStocktakeId.current===detail.id&&!busy&&!productBusy&&!moduleWriting.current&&!sending.current&&!pending&&!stocktakeOperation&&inventoryNewOrigin===null&&capabilities.includes('products.create')&&capabilities.includes('inventory.count')){setInventoryNewOrigin(Object.freeze({barcode:trimmed,stocktakeId:detail.id,storeId,scope:scope.current}))}},canFinalize:capabilities.includes('inventory.finalize'),canSeeExpected:capabilities.includes('inventory.expected.read'),canExport:capabilities.includes('inventory.export'),canValuation:capabilities.includes('inventory.valuation'),canClear:capabilities.includes('inventory.clear'),canBulkZero:capabilities.includes('inventory.bulk-zero'),canDelete:capabilities.includes('inventory.delete'),onClear:request=>mutateStocktake({...request,kind:'CLEAR'}),onBulkZero:request=>mutateStocktake({...request,kind:'BULK_ZERO'}),onDelete:stocktakeId=>mutateStocktake({kind:'DELETE',stocktakeId,body:{clientEventId:crypto.randomUUID(),confirmed:true}}),locked:busy||productBusy||inventoryNewOrigin!==null||Boolean(pending||stocktakeOperation),onLoad:load,onOpen:open,onNew:()=>{selectedStocktakeId.current=null;setInventoryNewOrigin(null);setDetail(null);setError('')},onCount:count,setError,createForm:createInventoryForm,finalizationForm:finalizeInventoryForm}}/></React.Suspense>}
+      }:null,onLookup:lookupInventoryLine,toolApi:{import:toolApi('inventory.import'),free:toolApi('inventory.free')},canCreate:capabilities.includes('inventory.create'),canCount:capabilities.includes('inventory.count'),canCreateProduct:capabilities.includes('products.create')&&capabilities.includes('inventory.count'),onCreateProduct:barcode=>{const trimmed=String(barcode||'').trim();if(trimmed&&detail?.id&&detail.status==='DRAFT'&&selectedStocktakeId.current===detail.id&&!busy&&!productBusy&&!moduleWriting.current&&!sending.current&&!pending&&!stocktakeOperation&&inventoryNewOrigin===null&&capabilities.includes('products.create')&&capabilities.includes('inventory.count')){setInventoryNewOrigin(Object.freeze({barcode:trimmed,stocktakeId:detail.id,storeId,scope:scope.current}))}},canFinalize:capabilities.includes('inventory.finalize'),canSeeExpected:capabilities.includes('inventory.expected.read'),canExport:capabilities.includes('inventory.export'),canValuation:capabilities.includes('inventory.valuation'),canClear:capabilities.includes('inventory.clear'),canBulkZero:capabilities.includes('inventory.bulk-zero'),canDelete:capabilities.includes('inventory.delete'),onClear:request=>mutateStocktake({...request,kind:'CLEAR'}),onBulkZero:request=>mutateStocktake({...request,kind:'BULK_ZERO'}),onDelete:stocktakeId=>mutateStocktake({kind:'DELETE',stocktakeId,body:{clientEventId:crypto.randomUUID(),confirmed:true}}),locked:busy||productBusy||inventoryNewOrigin!==null||Boolean(pending||stocktakeOperation),onLoad:load,onOpen:open,onNew:()=>{selectedStocktakeId.current=null;setInventoryNewOrigin(null);setDetail(null);setError('')},onCount:count,setError,createForm:createInventoryForm,finalizationForm:finalizeInventoryForm}}/></React.Suspense>}
       {view==='inventory'&&selected&&inventoryNewOrigin&&detail?.status==='DRAFT'&&detail.id===inventoryNewOrigin.stocktakeId&&inventoryNewOrigin.storeId===storeId&&inventoryNewOrigin.scope===scope.current&&capabilities.includes('products.create')&&capabilities.includes('inventory.count')&&<React.Suspense fallback={<p role="status">Φόρτωση καρτέλας νέου είδους…</p>}><InventoryNewProductCard key={storeId+':'+inventoryNewOrigin.stocktakeId+':'+inventoryNewOrigin.barcode} api={scoped} storeId={storeId} initialBarcode={inventoryNewOrigin.barcode} localBarcodeLookup barcodePath={`/api/owner-products/new-card/stores/${encodeURIComponent(storeId)}/barcode/`} allowOpeningStock={false} onBusyChange={setProductBusy} onClose={()=>setInventoryNewOrigin(null)} onSaved={result=>{const origin=inventoryNewOrigin;setInventoryNewOrigin(null);setCatalogVersion(v=>v+1);void attachCreatedInventoryProduct(result,origin)}}/></React.Suspense>}
-      {view==='cash-photos'&&selected?.profile==='MANAGER'&&capabilities.includes('cash.read')&&
+      {view==='cash-photos'&&canSeeCashPhotos&&
         <React.Suspense fallback={<p role="status">Φόρτωση φωτογραφιών…</p>}>
           <CashPosPaperReport key={storeId} api={scoped} storeId={storeId} staff standalone/>
         </React.Suspense>}

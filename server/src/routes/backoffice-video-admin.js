@@ -23,7 +23,7 @@ async function requireVideoRead(req,storeId){
 }
 async function context(req,res,next){
  try{
-  if(req.user?.staffAccess===true){
+  if(req.user?.staffAccess===true&&req.staffOwnerAction!=='video.manage'){
    if(req.method!=='GET'||req.staffGrant?.capability!=='video.read'||req.user.storeId!==req.params.storeId||!/^\/api\/video-admin\/stores\/[^/]+$/.test(String(req.originalUrl||'').split('?')[0]))throw staffError();
    await requireVideoRead(req,req.params.storeId);
    const store=await prisma.store.findFirst({where:{id:req.params.storeId,companyId:req.user.companyId,active:true},select:{id:true,name:true,companyId:true}});

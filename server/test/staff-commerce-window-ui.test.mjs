@@ -6,9 +6,9 @@ const read=path=>readFile(new URL('../../client/src/'+path,import.meta.url),'utf
 
 test('the operator commerce window opens the owner sections only from granted rights',async()=>{
   const workspace=await read('components/BackofficeStaffWorkspace.jsx');
-  assert.match(workspace,/const areaGranted=prefix=>ownerAreaActions\.some\(\(\{key\}\)=>key\.startsWith\(prefix\)&&companyCapabilities\.includes\(key\)\)/);
+  assert.match(workspace,/const areaGranted=prefix=>ownerAreaActions\.some\(\(\{key\}\)=>key\.startsWith\(prefix\)&&capabilities\.includes\(key\)\)/);
   for(const label of ['Προϊόντα, Τιμές, Προσφορές & Απογραφή','Χονδρική B2B','Λοιπές εμπορικές λειτουργίες'])assert.ok(workspace.includes(`label:'${label}'`),label);
-  assert.match(workspace,/granted=\{companyCapabilities\} store=\{selected\} onLock=\{setCommerceLocked\}/);
+  assert.match(workspace,/granted=\{capabilities\} store=\{selected\} onLock=\{setCommerceLocked\}/);
   assert.match(workspace,/const locked=busy\|\|productBusy\|\|commerceLocked\|\|/,'an unresolved wholesale submission keeps the window');
 });
 test('the window never hosts the owner hub, whose installers would add ungranted owner buttons',async()=>{

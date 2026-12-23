@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import * as catalogue from '../../shared/backoffice-staff-company.mjs';
-import {ownerAreaActions,ownerAreaAllows} from '../../shared/backoffice-owner-areas.mjs';
+import {companyProtocolAreaActions as ownerAreaActions,ownerAreaAllows} from '../../shared/backoffice-owner-areas.mjs';
 import {changeStaffCapability,staffProfiles,staffRequestCapability} from '../../shared/backoffice-staff.mjs';
 import {enforceBackofficeStaff,liveStaff,staffError} from '../src/services/backoffice-staff-access.js';
 

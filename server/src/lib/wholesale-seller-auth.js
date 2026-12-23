@@ -4,10 +4,13 @@ import {createWholesaleSellerPrincipal,wholesaleError} from './wholesale-princip
 const managers=new Set(['SUPER_ADMIN','OWNER','ADMIN','MANAGER']);
 const denied=()=>wholesaleError(401,'SELLER_AUTH_REQUIRED','Απαιτείται ενεργή προσωπική σύνδεση.');
 const license=wholesaleEntitlementSql;
+// Set only by auth, for the one granted owner screen of this request.
+const sellerAdminStaff=user=>user.staffAccess===true&&user.role==='MANAGER'&&user.staffArea==='owner-area.wholesale-sellers';
 function claims(user){
   if(!user||user.tokenType!=='BACKOFFICE_USER'||['id','companyId','sessionId'].some(key=>typeof user[key]!=='string'||!user[key]||user[key]!==user[key].trim()||user[key].length>200)||!Number.isInteger(user.sessionVersion)||user.sessionVersion<0)throw denied();
 }
 function roleMatches(user,actual){
+  if(sellerAdminStaff(user))return actual==='EMPLOYEE';
   if(actual==='SUPER_ADMIN')return user.isSuperAdmin===true&&user.platformRole==='SUPER_ADMIN'&&['OWNER','SUPER_ADMIN'].includes(user.role);
   return user.role===actual&&!user.isSuperAdmin&&(!user.platformRole||user.platformRole===actual);
 }
@@ -25,7 +28,7 @@ async function liveUser(db,user,{lock=false,membership=false,manager=false}={}){
     throw wholesaleError(403,'SELLER_MEMBERSHIP_REQUIRED','Απαιτείται ενεργή ιδιότητα πωλητή. Επικοινώνησε με τον διαχειριστή για ανάθεση.');
   }
   if(!row||!roleMatches(user,row.role))throw denied();
-  if(manager){if(!managers.has(row.role))throw wholesaleError(403,'SELLER_MANAGER_DENIED','Απαιτείται δικαίωμα διαχείρισης πωλητών.');if(row.userCompanyId!==user.companyId&&row.role!=='SUPER_ADMIN')throw denied()}
+  if(manager){if(!managers.has(row.role)&&!sellerAdminStaff(user))throw wholesaleError(403,'SELLER_MANAGER_DENIED','Απαιτείται δικαίωμα διαχείρισης πωλητών.');if(row.userCompanyId!==user.companyId&&row.role!=='SUPER_ADMIN')throw denied()}
   else if(row.userCompanyId!==user.companyId||user.supportContext)throw denied();
   const clock=await db.$queryRaw`SELECT clock_timestamp() AS "now"`,now=new Date(clock[0].now).getTime();
   if(!Number.isFinite(now)||new Date(row.expiresAt).getTime()<=now||(row.subscriptionStartsAt&&new Date(row.subscriptionStartsAt).getTime()>now)||(row.subscriptionEndsAt&&new Date(row.subscriptionEndsAt).getTime()<now)||(row.moduleStartsAt&&new Date(row.moduleStartsAt).getTime()>now)||(row.moduleEndsAt&&new Date(row.moduleEndsAt).getTime()<now))throw denied();
