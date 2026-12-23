@@ -21,6 +21,8 @@
 ## 2026-12-23 — Παραγγελία της εβδομάδας (πρόταση ανά προμηθευτή, Κυριακή 20:00)
 - Κατάσταση: PR ανοιχτό, AWAITING LAB.
 - Αρχείο: CHECKPOINTS/CHANGES/2026-12-23-weekly-order.md
+## 24/12/2026 — Ηχητικές ειδοποιήσεις POS για Chat, Barcode, ταμπελάκια · `claude/pos-alert-sounds-20261224` · NOT TESTED σε ταμείο
+- Αρχείο: CHECKPOINTS/CHANGES/2026-12-24-pos-alert-sounds.md
 ## 2026-12-23 — Φθηνότερος προμηθευτής (ίδιο είδος ακριβότερα → ετήσια διαφορά, Δευτέρα 09:00)
 - Κατάσταση: PR ανοιχτό, AWAITING LAB.
 - Αρχείο: CHECKPOINTS/CHANGES/2026-12-23-cheaper-supplier.md

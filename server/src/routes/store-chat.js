@@ -163,6 +163,18 @@ router.post("/stores/:storeId/messages/:messageId/forward",async(req,res,next)=>
  res.status(result.replayed?200:201).json(result);
 }catch(e){next(e)}});
 
+// Recent messages by others that this user has not opened, for the till's sound reminder.
+router.get("/stores/:storeId/unread",async(req,res,next)=>{try{
+  const store=await storeFor(req,res);if(!store)return;
+  const rows=await prisma.$queryRaw`SELECT m."category",COUNT(*)::int AS "count" FROM "StoreChatMessage" m
+    WHERE m."companyId"=${store.companyId} AND m."storeId"=${store.id} AND m."senderId"<>${req.user.id} AND m."createdAt">NOW()-INTERVAL '24 hours'
+      AND NOT EXISTS(SELECT 1 FROM "StoreChatRead" r WHERE r."messageId"=m."id" AND r."userId"=${req.user.id}) GROUP BY m."category"`;
+  const muted=rows.length?await prisma.$queryRaw`SELECT "topic" FROM "StoreChatMutedTopic" WHERE "companyId"=${store.companyId} AND "storeId"=${store.id} AND "userId"=${req.user.id}`:[];
+  const silent=new Set(muted.map(row=>row.topic));
+  res.setHeader("Cache-Control","no-store, private");
+  res.json({storeId:store.id,count:rows.reduce((sum,row)=>silent.has(categoryTopic(row.category))?sum:sum+Number(row.count),0)});
+}catch(error){next(error)}});
+
 router.get("/stores/:storeId/messages",async(req,res,next)=>{try{
   const store=await storeFor(req,res);if(!store)return;
   const topic=chatTopic(req.query.topic);

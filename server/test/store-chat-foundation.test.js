@@ -128,7 +128,7 @@ test("store chat foundation has store isolation, categories and server-side stor
   assert.match(worker,/visibilityState==="visible"/);
   assert.match(worker,/STORE_CHAT_PUSH/);
   assert.match(pos,/store-chat-in-app-alert/);
-  assert.match(pos,/playChatAlert/);
+  assert.match(pos,/<PosAlertSounds /);
   assert.match(pos,/setChatOpen\(true\)/);
   assert.match(push,/StoreChatPushSubscription/);
   assert.match(push,/generateVAPIDKeys/);
