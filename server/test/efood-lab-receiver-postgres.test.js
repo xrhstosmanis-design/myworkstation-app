@@ -22,6 +22,11 @@ test("LAB receiver session on PostgreSQL: many orders, retries, cancellation, an
   const server=http.createServer(app);await new Promise(resolve=>server.listen(0,"127.0.0.1",resolve));
   t.after(async()=>{await new Promise(resolve=>server.close(resolve));await prisma.$disconnect()});
   await ensureStoreIntegrationSchema();await ensureEfoodIntegrationSchema();await ensureEfoodLabReceiverSchema(prisma);
+  // The exact production startup inspection must accept the tables this route creates.
+  const {projectPosCashPaperPriceCheckerCatalogue}=await import("../src/services/pos-cash-paper-price-checker-compatibility.js"),{selectedStoreLifecycleManifest}=await import("../src/services/store-lifecycle-manifest.js"),{posCashPaperProfile}=await import("./helpers/pos-cash-paper-compatibility-fixture.js");
+  const manifest=selectedStoreLifecycleManifest({MWS_STORE_LIFECYCLE_PROFILE:posCashPaperProfile});
+  const reviewed=await projectPosCashPaperPriceCheckerCatalogue(prisma,{...manifest,planHash:crypto.createHash("sha256").update(JSON.stringify(manifest)).digest("hex"),nodes:new Map(manifest.tables.map(node=>[node.name,node])),ordered:manifest.tables,preservedOperationalTables:manifest.preservedOperationalTables||[]},schema);
+  for(const table of ["EfoodLabOrder","EfoodWebhookAttempt"])assert.ok(reviewed.knownTables.includes(table)&&reviewed.preservedOperationalTables.includes(table));
   const integrationId=crypto.randomUUID(),key=crypto.randomBytes(16).toString("hex"),opened=new Date(),expires=new Date(Date.now()+3600000),meta=JSON.stringify({vendorId:"9344842",receiverMode:"SESSION"});
   await prisma.$executeRaw`INSERT INTO "StoreIntegrationCredential" ("id","companyId","storeId","kind","providerName","environment","credentialsEnc","enabled","externalCallsEnabled","metadataJson","webhookKey","webhookSecretHash","webhookTestOpenedAt","webhookTestExpiresAt") VALUES (${integrationId},${company.id},${store.id},'EFOOD','efood','SANDBOX','synthetic',true,false,${meta}::jsonb,${key},${hash},${opened},${expires})`;
   const send=async(payload,auth=`Bearer ${secret}`)=>{const response=await fetch(`http://127.0.0.1:${server.address().port}/efood/pelican/${key}`,{method:"POST",headers:{"Content-Type":"application/json",...(auth?{Authorization:auth}:{})},body:JSON.stringify(payload)});return {status:response.status,body:await response.json()}};

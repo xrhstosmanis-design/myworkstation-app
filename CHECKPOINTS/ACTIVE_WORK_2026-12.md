@@ -13,6 +13,10 @@
 
 
 
+## 23/12/2026 — Deploy blocker: πίνακες efood LAB στον κατάλογο εκκίνησης · `fix/efood-tables-lifecycle` · AWAITING CI
+
+Αποκλείει κάθε νέα εκκίνηση από τις 20:52. Περιλαμβάνει δοκιμή που το αποτρέπει στο μέλλον. [Checkpoint](CHANGES/2026-12-23-efood-tables-startup-catalogue.md)
+
 ## 23/12/2026 — Ταμεία: πέντε διορθώσεις (#4740 #4715 #4723 #4751 #4748) · `fix/registers-pack-20261223` · AWAITING CI
 
 FTEXT έλεγχος σφαλμάτων 443 → 0,24 ms, ρωσικά ονόματα RBS, ένδειξη διπλής πώλησης, RBS εκτός σύνδεσης, αναζήτηση πωλήσεων βάρδιας. [Checkpoint](CHANGES/2026-12-23-registers-pack.md)

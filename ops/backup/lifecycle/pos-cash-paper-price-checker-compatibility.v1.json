@@ -623,6 +623,210 @@
       "primaryKey": [
         "lineId"
       ]
+    },
+    {
+      "name": "EfoodLabOrder",
+      "source": "server/src/integrations/efood/lab-receiver-postgres.js",
+      "columns": [
+        [
+          "id",
+          "text",
+          true,
+          null
+        ],
+        [
+          "companyId",
+          "text",
+          true,
+          null
+        ],
+        [
+          "storeId",
+          "text",
+          true,
+          null
+        ],
+        [
+          "integrationId",
+          "text",
+          true,
+          null
+        ],
+        [
+          "externalOrderId",
+          "text",
+          true,
+          null
+        ],
+        [
+          "displayCode",
+          "text",
+          false,
+          null
+        ],
+        [
+          "status",
+          "text",
+          true,
+          null
+        ],
+        [
+          "paymentType",
+          "text",
+          false,
+          null
+        ],
+        [
+          "totalCents",
+          "integer",
+          false,
+          null
+        ],
+        [
+          "linesJson",
+          "jsonb",
+          true,
+          "'[]'::jsonb"
+        ],
+        [
+          "contentHash",
+          "text",
+          false,
+          null
+        ],
+        [
+          "attention",
+          "text",
+          false,
+          null
+        ],
+        [
+          "lastEventId",
+          "text",
+          false,
+          null
+        ],
+        [
+          "receivedAt",
+          "timestamp with time zone",
+          true,
+          "now()"
+        ],
+        [
+          "updatedAt",
+          "timestamp with time zone",
+          true,
+          "now()"
+        ]
+      ],
+      "primaryKey": [
+        "id"
+      ],
+      "unique": [
+        {
+          "name": "EfoodLabOrder_integrationId_externalOrderId_key",
+          "columns": [
+            "integrationId",
+            "externalOrderId"
+          ]
+        }
+      ],
+      "foreignKeys": [
+        {
+          "name": "EfoodLabOrder_integrationId_fkey",
+          "columns": [
+            "integrationId"
+          ],
+          "parentTable": "StoreIntegrationCredential",
+          "remoteColumns": [
+            "id"
+          ],
+          "onDelete": "c"
+        }
+      ]
+    },
+    {
+      "name": "EfoodWebhookAttempt",
+      "source": "server/src/integrations/efood/lab-receiver-postgres.js",
+      "columns": [
+        [
+          "id",
+          "text",
+          true,
+          null
+        ],
+        [
+          "integrationId",
+          "text",
+          true,
+          null
+        ],
+        [
+          "outcome",
+          "text",
+          true,
+          null
+        ],
+        [
+          "httpStatus",
+          "integer",
+          true,
+          null
+        ],
+        [
+          "code",
+          "text",
+          false,
+          null
+        ],
+        [
+          "externalOrderId",
+          "text",
+          false,
+          null
+        ],
+        [
+          "externalStatus",
+          "text",
+          false,
+          null
+        ],
+        [
+          "receivedAt",
+          "timestamp with time zone",
+          true,
+          "now()"
+        ]
+      ],
+      "primaryKey": [
+        "id"
+      ],
+      "indexes": [
+        {
+          "name": "EfoodWebhookAttempt_integration_received_idx",
+          "columns": [
+            "integrationId",
+            "receivedAt"
+          ],
+          "options": [
+            0,
+            3
+          ]
+        }
+      ],
+      "foreignKeys": [
+        {
+          "name": "EfoodWebhookAttempt_integrationId_fkey",
+          "columns": [
+            "integrationId"
+          ],
+          "parentTable": "StoreIntegrationCredential",
+          "remoteColumns": [
+            "id"
+          ],
+          "onDelete": "c"
+        }
+      ]
     }
   ]
 }
