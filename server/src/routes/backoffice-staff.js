@@ -315,7 +315,7 @@ export function createBackofficeStaffRouter({db,authenticate,issueSession,reposi
     authorize:async(db,user,storeId)=>{
       if(user.storeId!==storeId)throw staffError();
       const {grant}=await requireStaffGrant(db,user,storeId,'cash.read');
-      if(grant.profile!=='MANAGER')throw staffError();
+      if(grant.profile!=='MANAGER'&&!grant.capabilities.includes('cash.photos'))throw staffError();
       return {scope:{companyId:user.companyId,storeId}};
     }
   }));

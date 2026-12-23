@@ -140,14 +140,13 @@ export default function BackofficeStaffAdmin({api,workforceEmployeeId,legacyMain
       <fieldset disabled={busy}>
         <legend>Καταστήματα και δικαιώματα</legend>
         <p>Επίλεξε κατάστημα και όρισε τι μπορεί να βλέπει και τι μπορεί να κάνει ο χειριστής εκεί. Αποεπίλεξε κατάστημα για να ανακαλέσεις την πρόσβασή του σε αυτό.</p>
-        {grants.some(grant=>grant.profile==='MANAGER')&&<div className="staff-actions">
+        {grants.length>0&&<div className="staff-actions">
           <button type="button"
-            disabled={!grants.some(grant=>grant.profile==='MANAGER'&&!capabilitiesMatch(staffCapabilities,grant.capabilities))}
-            onClick={()=>setGrants(rows=>rows.map(grant=>grant.profile==='MANAGER'
-              ? {...grant,capabilities:[...staffCapabilities]}
-              : grant))}>
-            Όλες οι προβολές και ενέργειες στα επιλεγμένα καταστήματα Υπευθύνου
+            disabled={grants.every(grant=>capabilitiesMatch(staffCapabilities,grant.capabilities))}
+            onClick={()=>setGrants(rows=>rows.map(grant=>({...grant,capabilities:[...staffCapabilities]})))}>
+            Όλα τα δικαιώματα του ιδιοκτήτη στα επιλεγμένα καταστήματα
           </button>
+          <small>Ισχύει για κάθε ρόλο. Περιλαμβάνει και τη διαχείριση εταιρείας, που αλλάζει στοιχεία σε όλα τα καταστήματα.</small>
         </div>}
         {data.stores.map(store=>{
           const grant=grants.find(row=>row.storeId===store.id);

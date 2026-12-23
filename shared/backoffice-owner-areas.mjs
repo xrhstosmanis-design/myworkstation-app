@@ -4,13 +4,16 @@
 const id='[^/]+';
 const route=(methods,path)=>({methods,pattern:new RegExp(`^${path}$`)});
 const crud=base=>[route(['GET','POST'],base),route(['PATCH','DELETE'],`${base}/${id}`)];
-const m='/api/management',c='/api/customer-control',p='/api/owner-products',o='/api/price-catalog/promotions',w='/api/wholesale';
+const s='/api/supplier-control',m='/api/management',c='/api/customer-control',p='/api/owner-products',o='/api/price-catalog/promotions',w='/api/wholesale';
 const wholesaleReads=[route(['GET'],`${w}/(?:customers|price-lists)`)];
 const areas=[
   {key:'owner-area.customers',module:'CORE',label:'Πλήρης διαχείριση πελατών',description:'Νέος πελάτης, στοιχεία, διευθύνσεις, εισπράξεις, διόρθωση υπολοίπου, κάρτα χειριστή και απενεργοποίηση, όπως ο ιδιοκτήτης.',routes:[
     route(['GET'],`${c}/(?:report|receipts|turnover|fiscal-status)`),route(['POST'],c),route(['PATCH','DELETE'],`${c}/${id}`),route(['PATCH'],`${c}/receipts/${id}`),
     route(['GET'],`${c}/${id}/(?:detail|ledger)`),route(['POST'],`${c}/${id}/(?:addresses|receipts|balance-adjustments)`),route(['DELETE'],`${c}/${id}/addresses/${id}`),
     route(['GET','PUT'],`${c}/${id}/operator-card`),route(['GET'],`${c}/stores/${id}/operator-card-options`)]},
+  {key:'owner-area.suppliers',storeGrant:true,module:'INVENTORY',label:'Πλήρης διαχείριση προμηθευτών',description:'Νέος προμηθευτής, στοιχεία, διευθύνσεις, υπόλοιπα, κινήσεις, πρόχειρο τιμολόγιο αξίας και απενεργοποίηση, όπως ο ιδιοκτήτης.',routes:[
+    route(['GET'],`${s}/report`),route(['PATCH','DELETE'],`${s}/${id}`),route(['GET'],`${s}/${id}/(?:detail|invoices|payments|purchases|sales|ledger)`),
+    route(['POST'],`${s}/${id}/(?:addresses|units|balance-adjustments|value-only-invoice)`),route(['DELETE'],`${s}/${id}/(?:addresses|units)/${id}`),route(['POST'],'/api/commerce/suppliers')]},
   {key:'owner-area.expense-categories',module:'CASH_CONTROL',label:'Πλήρης διαχείριση κατηγοριών εξόδων',description:'Δημιουργεί, αλλάζει και απενεργοποιεί κατηγορίες εξόδων.',routes:crud(`${m}/expense-categories`)},
   {key:'owner-area.customer-categories',module:'CORE',label:'Πλήρης διαχείριση κατηγοριών πελατών',description:'Δημιουργεί, αλλάζει και απενεργοποιεί κατηγορίες πελατών.',routes:crud(`${m}/customer-categories`)},
   {key:'owner-area.professions',module:'CORE',label:'Πλήρης διαχείριση επαγγελμάτων',description:'Δημιουργεί, αλλάζει, συγχρονίζει και απενεργοποιεί επαγγέλματα πελατών.',routes:[route(['POST'],`${m}/professions/synchronize`),...crud(`${m}/professions`)]},
@@ -41,6 +44,10 @@ const areas=[
 const catalogue=new Map(areas.map(area=>[area.key,area]));
 export const ownerAreaHeader='x-backoffice-owner-area';
 export const ownerAreaActions=Object.freeze(areas.map(({key,module,label,description})=>Object.freeze({key,module,label,description})));
+export const ownerAreaModule=key=>catalogue.get(key)?.module||null;
+// Areas the separate company-rights protocol already advertises. That protocol is
+// pinned and not installed, so newer areas are granted through store rights only.
+export const companyProtocolAreaActions=Object.freeze(ownerAreaActions.filter(({key})=>!catalogue.get(key).storeGrant));
 export const isOwnerArea=key=>catalogue.has(key);
 export function ownerAreaAllows(key,method,path){
   return Boolean(catalogue.get(key)?.routes.some(row=>row.methods.includes(method)&&row.pattern.test(path)));

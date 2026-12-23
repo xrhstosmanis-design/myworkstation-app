@@ -1,4 +1,5 @@
 import {ownerToolHeader,ownerToolModules,ownerToolRequest} from '../../../shared/backoffice-owner-tools.mjs';
+import {ownerAreaAllows,ownerAreaHeader,ownerAreaModule} from '../../../shared/backoffice-owner-areas.mjs';
 import {ownerProductRequest} from '../../../shared/backoffice-owner-products.mjs';
 import { centralPromotionRequest } from "./central-store-promotions.js";
 import {storeWriteModules,storeWriteRequest} from '../../../shared/backoffice-staff-store-actions.mjs';
@@ -41,7 +42,6 @@ export async function requireStaffGrant(db,user,storeId,capability,{additionalMo
   const rows=await db.$queryRaw`SELECT g."profile",g."capabilities",g."revision" FROM "BackofficeStaffGrant" g JOIN "Store" s ON s."id"=g."storeId" AND s."companyId"=g."companyId" WHERE g."userId"=${user.id} AND g."companyId"=${user.companyId} AND g."storeId"=${storeId} AND g."active"=true AND s."active"=true LIMIT 1 FOR SHARE OF g,s`;
   const grant=rows[0]?{...rows[0],...decodeStoredStaffCapabilities(rows[0].capabilities)}:null;
   if(!grant||!staffProfiles[grant.profile]||!validStaffCapabilities(grant.capabilities)||!grant.capabilities.includes(capability))throw staffError();
-  if(['employees.create','employees.cards.print'].includes(capability)&&grant.profile!=='MANAGER')throw staffError();
   const license=await companyModuleState(user.companyId,{db});
   if(!license?.licenseAllowed)throw staffError(403,'LICENSE_INACTIVE','Η άδεια της εταιρείας δεν είναι ενεργή.');
   if(storeReportCapabilities.includes(capability)&&!freeStoreReportCapabilities.includes(capability)&&!license.activeModules?.includes('INVENTORY'))throw staffError(403,'MODULE_DISABLED','Η εταιρική λειτουργία αναφορών αποθήκης δεν είναι ενεργή.');
@@ -84,6 +84,25 @@ async function admitOwnerProductAction(db,req,{capability,storeField,write,store
   }
   req.staffOwnerAction=capability;
 }
+// A whole-company screen of the owner, chosen for this operator in this store's
+// grant. Only the exact requests of that screen are admitted; staffAccess stays
+// set, so every other owner route keeps denying staff.
+async function admitStoreOwnerArea(db,req,res,path){
+  const capability=req.get(ownerAreaHeader),storeId=req.get('x-backoffice-store-id');
+  if(req.get(ownerToolHeader)!==undefined||!storeId||!ownerAreaAllows(capability,req.method,path))throw staffError();
+  const {grant}=await requireStaffGrant(db,req.user,storeId,capability);
+  // The native settings routes do not record who changed them: keep who asked,
+  // once per request and before it runs. Field names only.
+  if(req.method!=='GET'&&!req.staffOwnerAreaRecorded){
+    const detail=JSON.stringify({capability,storeId,method:req.method,path:path.slice(0,300),fields:Object.keys(req.body||{}).slice(0,60)});
+    await db.$executeRaw`INSERT INTO "BackofficeStaffAudit" ("id","companyId","actorId","targetUserId","event","detail") VALUES (${globalThis.crypto.randomUUID()},${req.user.companyId},${req.user.id},${req.user.id},${'OWNER_AREA_CHANGE_REQUESTED'},${detail}::jsonb)`;
+    req.staffOwnerAreaRecorded=true;
+  }
+  req.user={...req.user,staffAccess:true,role:'MANAGER'};
+  req.staffOwnerArea={...grant,capability,storeId};
+  res.setHeader('Cache-Control','private, no-store');
+  return true;
+}
 export async function enforceBackofficeStaff(db,req,res){
   const user=req.user;
   // This flag is emitted only by the shared server session issuer for newly
@@ -95,6 +114,7 @@ export async function enforceBackofficeStaff(db,req,res){
     res.setHeader('Cache-Control','private, no-store');
     return true;
   }
+  if(req.get?.(ownerAreaHeader)!==undefined)return admitStoreOwnerArea(db,req,res,String(req.originalUrl||'').split('?')[0]);
   const path=String(req.originalUrl||'').split('?')[0],toolKey=req.get?.(ownerToolHeader);
   const ownerTool=toolKey===undefined?null:ownerToolRequest(toolKey,req.method,path,req.get('x-backoffice-store-id'),{query:req.query||{},body:req.body||{}});
   if(toolKey!==undefined&&!ownerTool)throw staffError();
@@ -192,6 +212,7 @@ export async function enforceBackofficeStaff(db,req,res){
 }
 function modulesForCapability(capability){
  const toolModules=ownerToolModules(capability);if(toolModules)return toolModules;
+ const areaModule=ownerAreaModule(capability);if(areaModule)return [areaModule];
  if(capability==='central-reports.read')return [];
  if(storeWriteModules[capability])return [...storeWriteModules[capability]];
  if(capability==='promotions.advanced.read')return ['OFFERS_ADVANCED'];

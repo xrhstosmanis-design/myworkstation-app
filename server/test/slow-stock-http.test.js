@@ -21,7 +21,7 @@ test('actual report HTTP handler: tenants, manager read/email separation, revoca
   user={id:'manager',staffAccess:true,storeId:'s',companyId:'c'};capability='financial-slow-stock.email';assert.equal((await post({...body,operationId:'33333333-3333-4333-8333-333333333333'})).status,403);assert.equal(sends,3);
   profile='PARTNER';canEmail=true;const partnerBody={...body,operationId:'55555555-5555-4555-8555-555555555555'};assert.equal((await post(partnerBody)).status,200);assert.equal(sends,4);assert.equal((await post(partnerBody)).status,200);assert.equal(sends,4);
   canEmail=false;assert.equal((await post({...body,operationId:'66666666-6666-4666-8666-666666666666'})).status,403);assert.equal(sends,4);
-  capability='financial-slow-stock.read';profile='AUDITOR';const n=reads;assert.equal((await fetch(base+query)).status,403);assert.equal(reads,n);
+  capability='financial-slow-stock.read';profile='AUDITOR';canEmail=true;assert.equal((await fetch(base+query)).status,200,'the chosen right decides, not the role');revoked=true;const n=reads;assert.equal((await fetch(base+query)).status,403);assert.equal(reads,n);
 
  }finally{server.closeAllConnections();await new Promise(r=>server.close(r))}
 });

@@ -1,4 +1,5 @@
 import {staffPermissionSections} from "../../../../shared/backoffice-staff.mjs";
+import {ownerAreaActions} from "../../../../shared/backoffice-owner-areas.mjs";
 import {finalPassiveStoreActions} from "../../../../shared/backoffice-staff-final-passive.mjs";
 
 const groups = [
@@ -9,6 +10,7 @@ const groups = [
   ["people","Προσωπικό και πρόγραμμα"],
   ["support","Επικοινωνία και υποστήριξη"],
   ["reports","Αναφορές καταστήματος"],
+  ["company","Διαχείριση εταιρείας"],
 ];
 
 // Register each new dedicated store view here with its capability and group.
@@ -67,6 +69,7 @@ const passiveGroups = {
   operator:"people", transaction:"cash", cloud:"support", pending:"support",
 };
 
+const commerceWindowAreas = /^owner-area\.(?:promotions|product-catalog|wholesale-.+)$/;
 export function staffStoreMenu(capabilities) {
   const granted = new Set(capabilities);
   const items = views
@@ -79,6 +82,10 @@ export function staffStoreMenu(capabilities) {
   }
   for (const {key,label} of staffPermissionSections.find(section => section.key === "store-reports").actions) {
     if (granted.has(key)) items.push({key,group:"reports",view:key,label});
+  }
+  // Offers, catalogue and wholesale open in their own section of the commerce window.
+  for (const {key,label} of ownerAreaActions) {
+    if (granted.has(key) && !commerceWindowAreas.test(key)) items.push({key,group:"company",view:key,label:label.replace("Πλήρης διαχείριση","Διαχείριση")});
   }
   return groups.map(([key,label]) => ({
     key,label,items:items.filter(item => item.group === key),

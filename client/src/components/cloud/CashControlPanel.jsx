@@ -144,7 +144,7 @@ export default function CashControlPanel({api,store,readOnly=false,canReview=fal
       <div><h3><WalletCards/>Αυτόματος Έλεγχος Ταμείων</h3><p>Αυτόματη διασταύρωση βαρδιών, POS–EFTPOS, εξόδων και παραστατικών. Η έναρξη βάρδιας γίνεται μόνο από το POS / Store Mode.</p></div>
       {!readOnly&&<button className="cash-refresh" type="button" onClick={load} disabled={loading||busy}><RefreshCw/>Ανανέωση</button>}
     </div>
-    {(!readOnly||store.profile==="MANAGER")&&<CashPosPaperReport key={`cash-photos-${store.id}`} api={api} storeId={store.id} staff={readOnly}/>}
+    {(!readOnly||store.profile==="MANAGER"||store.capabilities?.includes("cash.photos"))&&<CashPosPaperReport key={`cash-photos-${store.id}`} api={api} storeId={store.id} staff={readOnly}/>}
     {readOnly?<>
       <section className="cash-shift-search" aria-label="Περίοδος αναφοράς ταμείων"><CashReportPeriodFields period={period} date={reportDate} from={from} to={to} onPeriod={value=>changeReadPeriod(value)} onDate={value=>changeReadPeriod(period,value)} onFrom={onFrom} onTo={onTo}/></section>
       <CashReconciliationPanel key={store.id} api={api} storeId={store.id} from={from} to={to} readOnly delegatedReview={canReview}/>

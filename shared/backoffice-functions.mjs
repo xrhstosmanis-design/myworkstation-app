@@ -8,6 +8,7 @@ import {companyWholesaleActions} from './backoffice-staff-company-wholesale.mjs'
 import {companyPartyControlActions} from './backoffice-staff-company-party-control.mjs';
 import {companyOwnerReportActions} from './backoffice-staff-company-owner-reports.mjs';
 import {companyConfigurationActions} from './backoffice-staff-company-configuration.mjs';
+import {ownerAreaActions} from './backoffice-owner-areas.mjs';
 import {storeReportNames,storeReportLabels} from './backoffice-staff-reports.mjs';
 // Function families under review for the requested complete coverage, not an authorization allowlist.
 // Native audit/adapter coverage must exist before an action becomes grantable.
@@ -15,6 +16,7 @@ import {storeReportNames,storeReportLabels} from './backoffice-staff-reports.mjs
 // stay unchanged; adding a catalogue entry never grants access automatically.
 export const backofficeFunctionCatalogue=Object.freeze([
  {key:'central-reports',label:'Κεντρικές αναφορές',scope:'STORE',actions:['read']},
+ {key:'owner-area',label:'Διαχείριση εταιρείας από δικαίωμα χειριστή καταστήματος',scope:'STORE',actions:ownerAreaActions.map(action=>action.key.slice('owner-area.'.length))},
  {key:'price-checker',label:'Price Checker καταστήματος',scope:'STORE',actions:['manage']},
  {key:'barcode-radio',label:'Barcode και Online Ράδιο',scope:'STORE',actions:['manage']},
  {key:'claude',label:'Σύνδεση με Claude (ανά χρήστη και κατάστημα)',scope:'STORE',actions:['use']},
@@ -527,6 +529,7 @@ export const backofficeFunctionCatalogue=Object.freeze([
     "label": "Έλεγχος ταμείων",
     "scope": "STORE",
     "actions": [
+      "photos",
       "read",
       "investigate",
       "review",

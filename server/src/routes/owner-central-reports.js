@@ -29,10 +29,10 @@ router.get("/",async(req,res,next)=>{
     const search=salesProductSearch(q);
     const checkStore=async storeId=>{
       try{
-        const {grant}=await requireStaffGrant(prisma,user,storeId,centralReportsCapability,{
+        await requireStaffGrant(prisma,user,storeId,centralReportsCapability,{
           additionalModules:[kind==="expenses"?"CASH_CONTROL":"INVENTORY"]
         });
-        return grant.profile==="MANAGER";
+        return true;
       }catch(error){
         if(error.status===403||error.status===404)return false;
         throw error;
