@@ -322,3 +322,47 @@ test('invoice posting preserves store retail unless the operator confirms the di
   }finally{await f.close()}
  }
 });
+
+test('pack correction keeps operator audit separate from the User foreign key on deferred invoice posting',{skip:!isolatedInvoiceDb()},async()=>{
+ for(const role of ['STORE_OPERATOR','OWNER','MANAGER']){
+  const f=await invoiceDbFixture();
+  try{
+   await f.seed({posLines:1});
+   const preview=await common.previewInvoiceReconciliation(f.db,scope);
+   await f.db.$transaction(tx=>common.reconcileInvoiceDrafts(tx,scope,confirmed(preview)));
+   const {applyPackStockCorrectionInTransaction}=await invoicePackPostingFixture(f.db);
+   await installPurchaseAlertFixture(f.db);
+   await f.db.$executeRawUnsafe('CREATE TABLE "User" ("id" text PRIMARY KEY)');
+   await f.db.$executeRaw`INSERT INTO "User" ("id") VALUES ('owner'),('manager')`;
+   await f.db.$executeRawUnsafe('ALTER TABLE "StockMovement" ADD CONSTRAINT "StockMovement_createdByUserId_fkey" FOREIGN KEY ("createdByUserId") REFERENCES "User"("id") ON DELETE SET NULL');
+   await f.db.$executeRaw`UPDATE "PurchaseOrderLine" SET "invoiceUnit"='PACKAGE',"stockUnitsPerInvoiceUnit"=6 WHERE "orderId"='pos'`;
+   const routes=await actualHandlers('../src/routes/purchase-order-posting-guard.js',f.db,{applyPackStockCorrectionInTransaction,assertMeasuredPurchasePosting});
+   const patch=routes['PATCH /:orderId'];
+   const review=await invoke(patch,{orderId:'pos'},{status:'FINAL'});
+   assert.ifError(review.failure);
+   assert.equal(review.result.awaitingInvoice,true);
+   const operator=role==='STORE_OPERATOR',id=role.toLowerCase();
+   const post=(canPostInvoice,storeId='s')=>invoke((req,res,next)=>{
+    req.user={companyId:'c',storeId,id,role,fullName:'Fixture actor',tokenType:operator?'STORE_OPERATOR':'BACKOFFICE_USER'};
+    if(operator)req.posPurchaseOrderAccess={canPostInvoice};
+    return patch(req,res,next);
+   },{orderId:'pos'},{status:'INVOICED'});
+   if(operator)assert.equal((await post(false)).status,403);
+   assert.equal((await post(true,'control')).failure?.status,403);
+   const posted=await post(true);
+   assert.ifError(posted.failure);
+   assert.equal(posted.status,200);
+   const replay=await post(true);
+   assert.ifError(replay.failure);
+   assert.equal(replay.result.idempotent,true);
+   const movements=await f.db.$queryRaw`SELECT "movementType","quantity","createdByUserId" FROM "StockMovement" ORDER BY "quantity"`;
+   assert.deepEqual(movements.map(m=>[m.movementType,Number(m.quantity),m.createdByUserId]),[
+    ['PURCHASE',3,operator?null:id],['PURCHASE_PACK_CORRECTION',15,operator?null:id]
+   ]);
+   const stocks=await f.db.$queryRaw`SELECT "storeId","currentStock" FROM "StoreProduct" ORDER BY "storeId"`;
+   assert.deepEqual(stocks.map(s=>[s.storeId,Number(s.currentStock)]),[['control',20],['s',28]]);
+   const markers=await f.db.$queryRaw`SELECT "correctedByUserId","correctedByName" FROM "PurchaseOrderPackCorrection" WHERE "orderId"='pos'`;
+   assert.deepEqual(markers,[{correctedByUserId:id,correctedByName:'Fixture actor'}]);
+  }finally{await f.close()}
+ }
+});

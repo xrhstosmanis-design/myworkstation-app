@@ -13,6 +13,10 @@
 
 
 
+## 23/12/2026 — «Εσωτερικό σφάλμα» στην τιμολόγηση από PoS με κιβώτια · ASSIGNED `fix/pos-pack-correction-operator-20261223` · AWAITING CI
+
+Η κίνηση ΚΒ→ΤΜΧ έγραφε χειριστή PoS ως χρήστη BackOffice και απορριπτόταν. Κεντρική διόρθωση, μαζί με το νέο είδος από online αναζήτηση PoS. Μερική μεταφορά από #4725. [Checkpoint](CHANGES/2026-12-23-pos-stock-movement-operator.md)
+
 ## 2026-12-23 — Προσωπικό BackOffice: «Δεν υπάρχει δικαίωμα» στην καταχώριση με νέες λιανικές
 - Branch `staff-invoice-retail-selections`. Checkpoint: `CHECKPOINTS/CHANGES/2026-12-23-staff-invoice-retail-selections.md`. Αναφορά Αχαρνών (theo, ΤΔΑ 3445).
 ## 2026-12-23 — Κιβώτια δηλωμένα «τεμάχιο» στο myDATA → ΚΒ × N από την αντιστοίχιση
