@@ -13,9 +13,10 @@
 
 
 
-## 23/12/2026 — Σύνδεση εξόδου με μισθοδοσία και έκτακτη βάρδια · ASSIGNED Claude · AWAITING CI
 
-Branch `feat/payroll-link-and-casual-shifts-20261223`. Σύνδεση εξόδων, «Άλλος δούλεψε», «Είμαι έκτακτος», υπερωρία σταθερού μισθού. [Checkpoint](CHANGES/2026-12-23-payroll-links-casual-shifts.md)
+## 22/12/2026 — Αναγνώστης γραμμών Entersoft «απλή μορφή» (ΜΑΝΕΤΑΣ) κεντρικά · AWAITING LAB
+
+Αφορά 23 παραστατικά του ΜΑΝΕΤΑ χωρίς γραμμές, σε όλα τα καταστήματα. Ο νέος τοπικός αναγνώστης διάβασε και τα 23 πραγματικά PDF με σύνολα ίσα με το myDATA. Τα 4 METRO γεμίζουν από το XML και θέλουν νέα «Συμπλήρωση». Checkpoint: [`CHANGES/2026-12-22-entersoft-simple-lines.md`](CHANGES/2026-12-22-entersoft-simple-lines.md).
 
 ## 2026-12-23 — Παραγγελία της εβδομάδας (πρόταση ανά προμηθευτή, Κυριακή 20:00)
 - Κατάσταση: PR ανοιχτό, AWAITING LAB.
@@ -33,6 +34,10 @@ Branch `feat/payroll-link-and-casual-shifts-20261223`. Σύνδεση εξόδω
 ## 23/12/2026 — Ταμεία: πέντε διορθώσεις (#4740 #4715 #4723 #4751 #4748) · `fix/registers-pack-20261223` · AWAITING CI
 
 FTEXT έλεγχος σφαλμάτων 443 → 0,24 ms, ρωσικά ονόματα RBS, ένδειξη διπλής πώλησης, RBS εκτός σύνδεσης, αναζήτηση πωλήσεων βάρδιας. [Checkpoint](CHANGES/2026-12-23-registers-pack.md)
+## 23/12/2026 — Σύνδεση εξόδου με μισθοδοσία και έκτακτη βάρδια · ASSIGNED Claude · AWAITING CI
+
+Branch `feat/payroll-link-and-casual-shifts-20261223`. Σύνδεση εξόδων, «Άλλος δούλεψε», «Είμαι έκτακτος», υπερωρία σταθερού μισθού. [Checkpoint](CHANGES/2026-12-23-payroll-links-casual-shifts.md)
+
 ## 2026-12-23 — Έτοιμα τιμολόγια (πρόχειρα → έτοιμα / τι λείπει, email 08:00/16:00)
 - Αρχείο: CHECKPOINTS/CHANGES/2026-12-23-invoice-readiness.md
 
