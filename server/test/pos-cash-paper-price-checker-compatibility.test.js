@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
-import {readFileSync} from 'node:fs';
+import {readFileSync,readdirSync} from 'node:fs';
+import {join} from 'node:path';
 import {spawnSync} from 'node:child_process';
 import {fileURLToPath} from 'node:url';
 import {projectPosCashPaperPriceCheckerCatalogue,reviewedPosCashPaperStoreTransactionColumns} from '../src/services/pos-cash-paper-price-checker-compatibility.js';
@@ -34,7 +35,7 @@ function metadata(present=priceCheckerNames){
 function dbFor(meta){
  const commands=[];
  return {commands,$executeRawUnsafe(){assert.fail('Inspector must never mutate')},async $queryRawUnsafe(sql,...args){
-  commands.push(sql);assert.match(sql,/^SELECT /);assert.deepEqual(args,['public',[...priceCheckerNames,'SupplierTurnoverCreditAllocation','PurchasePackRepair']]);
+  commands.push(sql);assert.match(sql,/^SELECT /);assert.deepEqual(args,['public',[...priceCheckerNames,'SupplierTurnoverCreditAllocation','PurchasePackRepair','EfoodLabOrder','EfoodWebhookAttempt']]);
   if(sql.includes('c.reltoastrelid'))return structuredClone(meta.relations);
   if(sql.includes('a.attnum::int AS position'))return structuredClone(meta.columns);
   if(sql.includes('c.condeferrable'))return structuredClone(meta.constraints);
@@ -144,4 +145,22 @@ test('reports-only cash paper validation permits just the reviewed nullable pack
  assert.strictEqual(review([...actual,offset],{...enrolled,executionDisabled:false}),expected);
  assert.strictEqual(review([...actual,offset],{...enrolled,planHash:'wrong'}),expected);
  assert.strictEqual(review([...actual,offset],{...enrolled,id:'BASE'}),expected);
+});
+
+// Production startup refuses any relation it does not know. A table that is
+// created lazily after a release therefore blocks the NEXT release and restart.
+// Declare every new table in the reviewed definition before it can be created.
+test('every runtime table is declared for the startup catalogue',()=>{
+ const reviewed=new Set([...plan().knownTables,...definition.tables.map(table=>table.name),
+  'StoreLifecycleFence','StoreLifecycleExecution','StoreLifecycleTombstone','StoreLifecycleRuntime','PlatformStoreCatalogTransferAudit','CashPaperPosSubmission','CashPaperPosPhoto']);
+ // Older undeclared creators, absent from production on 23/12/2026. Do not extend: declare instead.
+ const pending=['InvoiceLearningBarcodeCandidate','InvoiceLearningDocument','InvoiceLearningLine','PlatformAiCreditEvent','PurchaseDocumentAdjustment','RetailRfidExitRead','RetailRfidTag','SupplierExpectedReceiptAllocation','SupplierExpectedReceiptLine','SupplierExpectedReceiptOperation','SupplierInvoiceLearningProfile'];
+ const undeclared=new Set();
+ const walk=folder=>{for(const entry of readdirSync(folder,{withFileTypes:true})){
+  const path=join(folder,entry.name);
+  if(entry.isDirectory())walk(path);
+  else if(/\.m?js$/.test(entry.name))for(const match of readFileSync(path,'utf8').matchAll(/CREATE TABLE(?: IF NOT EXISTS)?\s+"(\w+)"/g))if(!reviewed.has(match[1]))undeclared.add(match[1]);
+ }};
+ for(const folder of ['../src','../scripts'])walk(fileURLToPath(new URL(folder,import.meta.url)));
+ assert.deepEqual([...undeclared].sort(),pending);
 });

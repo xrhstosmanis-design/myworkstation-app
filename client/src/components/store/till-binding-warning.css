@@ -1,0 +1,6 @@
+.till-binding-warning{position:fixed;top:12px;left:50%;transform:translateX(-50%);z-index:14000;width:min(760px,calc(100vw - 24px));box-sizing:border-box;display:flex;gap:16px;align-items:center;padding:14px 18px;border:2px solid #b42318;border-radius:12px;background:#fff1f0;color:#5c0f08;box-shadow:0 10px 40px #0004;font-size:16px;line-height:1.4;text-align:left}
+.till-binding-warning>div{flex:1;display:grid;gap:4px}
+.till-binding-warning b{font-size:18px}
+.till-binding-warning button{min-height:48px;padding:8px 20px;border:0;border-radius:8px;background:#b42318;color:#fff;font-size:16px;font-weight:700;cursor:pointer}
+.till-binding-warning.inline{position:static;transform:none;width:100%;margin:0 0 14px;box-shadow:none}
+@media(max-width:600px){.till-binding-warning{flex-direction:column;align-items:stretch}}
