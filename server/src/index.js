@@ -194,6 +194,7 @@ import platformAdvancedOnlineSearchRoutes from "./routes/platform-advanced-onlin
 import commerceAdvancedOnlineSearchRoutes from "./routes/commerce-advanced-online-search.js";
 import platformInvoiceLearningProductSearchRoutes from "./routes/platform-invoice-learning-product-search.js";
 import platformAdminRoutes from "./routes/platform-admin.js";
+import aiModelTestRoutes from "./routes/ai-model-test.js";
 import {createBackofficeCompanyInstallationRouter} from './routes/backoffice-company-installation.js';
 import {createAutomaticReportEventInstallationRouter} from './routes/automatic-report-event-installation.js';
 import {createExpectedReceiptInstallationRouter} from './routes/supplier-expected-receipts-installation.js';
@@ -290,6 +291,7 @@ app.get('/api/platform/store-modules/companies/:companyId/stores/:storeId/workfo
 app.use("/api/platform",auth,platformAuditCapture);
 app.use("/api/platform",blockPreparedDemoMutation);
 app.use("/api/platform/customer-demos",customerDemoRoutes);
+app.use("/api/platform/ai-model-test",aiModelTestRoutes);
 app.use("/api/platform",platformAuditRoutes);
 app.use("/api/platform/advanced-online-search",platformAdvancedOnlineSearchRoutes);
 app.use("/api/platform/internet-product-search",commerceAdvancedOnlineSearchRoutes);
