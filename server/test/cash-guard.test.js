@@ -67,3 +67,15 @@ test('23/12: one email per new finding; already alerted keys are skipped; nothin
 test('23/12: cash guard scheduler wired', () => {
   assert.match(readFileSync(new URL('../src/index.js', import.meta.url), 'utf8'), /cashGuardScheduler\.start\(\)/);
 });
+
+test('23/12: automations also email the store\'s VERIFIED report recipients (stores without an owner user)', async () => {
+  const {automationRecipients} = await import('../src/services/automation-recipients.js');
+  let sql = '', values = [];
+  const db = {async $queryRaw(strings, ...v) {sql = strings.join('?'); values = v; return [{email: 'xrhstosmanis@gmail.com'}];}};
+  assert.deepEqual(await automationRecipients(db, {companyId: 'c1', storeId: 's1'}), ['xrhstosmanis@gmail.com']);
+  assert.match(sql, /"AutomaticReportRecipient" r[\s\S]*r\."verifiedAt" IS NOT NULL AND r\."revokedAt" IS NULL/);
+  assert.match(sql, /r\."companyId"=\?[\s\S]*r\."storeId"=\?/);
+  assert.ok(values.includes('c1') && values.includes('s1'));
+  for (const f of ['profit-guard', 'invoice-readiness', 'cheaper-supplier', 'weekly-order', 'cash-guard'])
+    assert.match(readFileSync(new URL(`../src/services/${f}.js`, import.meta.url), 'utf8'), /automationRecipients\(db, \{companyId: store\.companyId, storeId: store\.id\}\)/, f);
+});

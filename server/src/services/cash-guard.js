@@ -9,6 +9,7 @@
 // ανοίγει από το BackOffice → Βίντεο). Τίποτα δεν αλλάζει· οι ενδείξεις δεν αποδεικνύουν λάθος ή κακή πρόθεση.
 // Χωρίς AI, χωρίς σχήμα (StoreOperatorAudit CASH_GUARD_ALERT με τα κλειδιά ήδη ειδοποιημένων κινήσεων).
 import {randomUUID} from 'node:crypto';
+import {automationRecipients} from './automation-recipients.js';
 
 export const CASH_GUARD_ALERT = 'CASH_GUARD_ALERT';
 export const CASH_GUARD_LIMITS = Object.freeze({cancel: 20, removal: 15, priceDown: 5, ret: 20, shiftVariance: 10, burstCount: 6, burstMinutes: 60});
@@ -69,7 +70,7 @@ export function flagShift(s, L = CASH_GUARD_LIMITS) {
 }
 
 const clean = v => String(v ?? '').replace(/[\x00-\x1f\x7f]/g, ' ').trim();
-const time = d => new Intl.DateTimeFormat('el-GR', {timeZone: 'Europe/Athens', hour: '2-digit', minute: '2-digit', day: '2-digit', month: '2-digit'}).format(new Date(d));
+const time = d => new Intl.DateTimeFormat('el-GR', {timeZone: 'Europe/Athens', hour: '2-digit', minute: '2-digit', day: '2-digit', month: '2-digit', hour12: false}).format(new Date(d));
 export function cashGuardEmail({storeName, alerts}) {
   const subject = `${clean(storeName)} · Ασφάλεια ταμείου · ${alerts.length} ${alerts.length === 1 ? 'ένδειξη' : 'ενδείξεις'}`.slice(0, 250);
   const text = [`Ασφάλεια ταμείου — ${clean(storeName)}`, '', 'Μόλις έγιναν κινήσεις που ξεφεύγουν από το συνηθισμένο:', '',
@@ -101,12 +102,7 @@ export async function runCashGuard(db, {store, send, now = new Date()}) {
   const withVideo = new Set(videos.map(v => v.sourceId));
   for (const a of fresh) a.video = Boolean(a.sourceId && withVideo.has(a.sourceId));
   fresh.sort((a, b) => new Date(a.at) - new Date(b.at));
-  const recipients = (await db.$queryRaw`
-      SELECT DISTINCT lower(trim(u."email")) AS email FROM "User" u
-      WHERE u."companyId"=${store.companyId} AND NOT u."mustChangePassword" AND trim(u."email")<>'' AND (
-        u."role"::text='OWNER' OR EXISTS (SELECT 1 FROM "BackofficeStaffAccount" a JOIN "BackofficeStaffGrant" g ON g."userId"=a."userId" AND g."companyId"=a."companyId"
-          WHERE a."userId"=u."id" AND a."companyId"=u."companyId" AND a."active" AND g."storeId"=${store.id} AND g."active" AND g."profile"='MANAGER'))
-      ORDER BY email`).map(x => x.email);
+  const recipients = (await automationRecipients(db, {companyId: store.companyId, storeId: store.id}));
   const id = randomUUID();
   await db.$executeRaw`INSERT INTO "StoreOperatorAudit" ("id","companyId","storeId","operatorId","actorId","eventType","details")
     VALUES (${id},${store.companyId},${store.id},NULL,'SYSTEM_CASH_GUARD',${CASH_GUARD_ALERT},${JSON.stringify({keys: fresh.map(a => a.key),

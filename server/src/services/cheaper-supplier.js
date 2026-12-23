@@ -6,6 +6,7 @@
 // «Σύνδεση με Claude». Ο Claude μπορεί να γράψει κείμενο προς τον προμηθευτή, που το στέλνει ο ίδιος ο ιδιοκτήτης.
 // Δεν αλλάζει τίποτα· χωρίς AI, χωρίς σχήμα (StoreOperatorAudit CHEAPER_SUPPLIER_DIGEST).
 import {randomUUID} from 'node:crypto';
+import {automationRecipients} from './automation-recipients.js';
 import {readSupplierComparison} from './supplier-comparison-report.js';
 
 export const CHEAPER_SUPPLIER_DIGEST = 'CHEAPER_SUPPLIER_DIGEST';
@@ -91,12 +92,7 @@ export async function runCheaperSupplierDigest(db, {store, send, now = new Date(
   const seen = new Set(seenRows.map(r => r.k));
   const {items} = await computeCheaperSuppliers(db, {companyId: store.companyId, storeId: store.id, now});
   const fresh = items.filter(i => !seen.has(i.key)), total = r2(fresh.reduce((s, i) => s + i.annualSaving, 0));
-  const recipients = fresh.length ? (await db.$queryRaw`
-      SELECT DISTINCT lower(trim(u."email")) AS email FROM "User" u
-      WHERE u."companyId"=${store.companyId} AND NOT u."mustChangePassword" AND trim(u."email")<>'' AND (
-        u."role"::text='OWNER' OR EXISTS (SELECT 1 FROM "BackofficeStaffAccount" a JOIN "BackofficeStaffGrant" g ON g."userId"=a."userId" AND g."companyId"=a."companyId"
-          WHERE a."userId"=u."id" AND a."companyId"=u."companyId" AND a."active" AND g."storeId"=${store.id} AND g."active" AND g."profile"='MANAGER'))
-      ORDER BY email`).map(x => x.email) : [];
+  const recipients = fresh.length ? (await automationRecipients(db, {companyId: store.companyId, storeId: store.id})) : [];
   const status = !fresh.length ? 'NOTHING_NEW' : recipients.length ? 'ATTEMPTING' : 'RECIPIENT_UNAVAILABLE';
   const id = randomUUID();
   await db.$executeRaw`INSERT INTO "StoreOperatorAudit" ("id","companyId","storeId","operatorId","actorId","eventType","details")

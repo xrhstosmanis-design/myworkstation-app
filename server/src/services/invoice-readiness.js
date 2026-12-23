@@ -7,6 +7,7 @@
 // Ίδια κριτήρια με το summarizeOrder του Claude: προμηθευτής, γραμμές, αντιστοίχιση ειδών, τεμάχια ανά κιβώτιο.
 // Επιπλέον σύγκριση συνόλου με το myDATA. Χωρίς AI, χωρίς αλλαγή σχήματος (StoreOperatorAudit INVOICE_READINESS_DIGEST).
 import {createHash, randomUUID} from 'node:crypto';
+import {automationRecipients} from './automation-recipients.js';
 
 export const INVOICE_READINESS_DIGEST = 'INVOICE_READINESS_DIGEST';
 const TOTAL_TOLERANCE = 0.05;
@@ -129,12 +130,7 @@ export async function runInvoiceReadinessDigest(db, {store, send, now = new Date
     AND "eventType"=${INVOICE_READINESS_DIGEST} AND "details"->>'emailStatus' IN ('ACCEPTED','UNKNOWN','ATTEMPTING') ORDER BY "createdAt" DESC LIMIT 1`;
   const nothing = !r.ready.length && !r.needs.length;
   const unchanged = last?.fingerprint === fingerprint;
-  const recipients = nothing || unchanged ? [] : (await db.$queryRaw`
-      SELECT DISTINCT lower(trim(u."email")) AS email FROM "User" u
-      WHERE u."companyId"=${store.companyId} AND NOT u."mustChangePassword" AND trim(u."email")<>'' AND (
-        u."role"::text='OWNER' OR EXISTS (SELECT 1 FROM "BackofficeStaffAccount" a JOIN "BackofficeStaffGrant" g ON g."userId"=a."userId" AND g."companyId"=a."companyId"
-          WHERE a."userId"=u."id" AND a."companyId"=u."companyId" AND a."active" AND g."storeId"=${store.id} AND g."active" AND g."profile"='MANAGER'))
-      ORDER BY email`).map(x => x.email);
+  const recipients = nothing || unchanged ? [] : (await automationRecipients(db, {companyId: store.companyId, storeId: store.id}));
   const status = nothing ? 'NOTHING' : unchanged ? 'UNCHANGED' : recipients.length ? 'ATTEMPTING' : 'RECIPIENT_UNAVAILABLE';
   const id = randomUUID();
   await db.$executeRaw`INSERT INTO "StoreOperatorAudit" ("id","companyId","storeId","operatorId","actorId","eventType","details")
