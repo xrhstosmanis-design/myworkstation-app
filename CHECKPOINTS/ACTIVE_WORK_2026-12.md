@@ -13,6 +13,10 @@
 
 
 
+## 2026-12-23 — Έτοιμα τιμολόγια (πρόχειρα → έτοιμα / τι λείπει, email 08:00/16:00)
+- Κατάσταση: PR ανοιχτό, AWAITING LAB (ΕΡΓΑΣΤΗΡΙΟ με module Claude).
+- Αρχείο: CHECKPOINTS/CHANGES/2026-12-23-invoice-readiness.md
+
 ## 2026-12-23 — Γραμμή ΕΦΚ δεν γίνεται είδος (κεντρικά)
 - Branch `excise-line-not-product`. Checkpoint: `CHECKPOINTS/CHANGES/2026-12-23-excise-line-not-product.md`. Αναφορά Λυκόβρυση ΝΙΟΜΑΣ ΤΔΑ_2_Α 31811.
 ## 23/12/2026 — Δικαιώματα ιδιοκτήτη που έλειπαν · ASSIGNED Claude · AWAITING CI
