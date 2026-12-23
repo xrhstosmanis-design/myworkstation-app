@@ -156,6 +156,8 @@ import commerceMyDataInboxRoutes,{startMyDataReceivingWorker} from "./routes/com
 import commerceVatLookupRoutes from "./routes/commerce-vat-lookup.js";
 import {createSupplierItemMappingSetHandler} from "./routes/supplier-item-mapping-set.js";
 import {createSupplierMergeHandlers} from "./routes/supplier-merge.js";
+import {createCashGuardScheduler} from "./services/cash-guard.js";
+import {createModuleGate as createCashGuardModuleGate} from "./integrations/claude-workstation/module-gate.js";
 import {createProfitGuardHandler} from "./routes/profit-guard.js";
 import {createProfitGuardScheduler} from "./services/profit-guard.js";
 import {createModuleGate as createClaudeModuleGate} from "./integrations/claude-workstation/module-gate.js";
@@ -570,6 +572,9 @@ const purchaseCostAlertScheduler=createPurchaseCostAlertScheduler({
   send:({companyId,storeId,...message})=>createAutomaticReportSmtpTransport({companyId,storeId}).sendMail(message)
 });
 const weeklyStockAlarmScheduler=createWeeklyStockAlarmScheduler({db:prisma,work:backgroundDrain});
+// 23/12/2026: Ασφάλεια ταμείου — άμεσο email (κάθε 5′) μόνο όταν κάτι ξεφεύγει, σε καταστήματα με «Σύνδεση με Claude».
+const cashGuardScheduler=createCashGuardScheduler({db:prisma,work:backgroundDrain,moduleGate:createCashGuardModuleGate({db:prisma}),
+  send:({companyId,storeId,...message})=>createAutomaticReportSmtpTransport({companyId,storeId}).sendMail(message)});
 // 23/12/2026: Φύλακας κέρδους — ημερήσιο email 08:30 Ελλάδας σε καταστήματα με «Σύνδεση με Claude».
 const profitGuardScheduler=createProfitGuardScheduler({db:prisma,work:backgroundDrain,moduleGate:createClaudeModuleGate({db:prisma}),
   send:({companyId,storeId,...message})=>createAutomaticReportSmtpTransport({companyId,storeId}).sendMail(message)});
@@ -595,6 +600,7 @@ const server=app.listen(process.env.PORT||8080,()=>{
   invoiceStockEmailScheduler.start();
   invoiceStockReportScheduler?.start();
   purchaseCostAlertScheduler.start();
+  if(process.env.CASH_GUARD_ENABLED!=="false")cashGuardScheduler.start();
   if(process.env.PROFIT_GUARD_ENABLED!=="false")profitGuardScheduler.start();
   monthlyInventoryCaptureScheduler.start();
   weeklyStockAlarmScheduler.start();
