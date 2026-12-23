@@ -6,6 +6,8 @@ import {ensureStoreIntegrationSchema} from "../store-integration-bootstrap.js";
 import {ensureEfoodIntegrationSchema} from "../efood-integration-bootstrap.js";
 import {constantTimeSecretEquals,encryptStoreIntegrationValue} from "../integrations/store-integration-crypto.js";
 import {assertEfoodLabContext,normalizeEfoodWebhook} from "../integrations/efood/foundation.js";
+import {buildEfoodOrderSnapshot,isEfoodReceiverSession,isEquivalentEfoodRetry} from "../integrations/efood/lab-receiver.js";
+import {applyEfoodLabOrderEvent,ensureEfoodLabReceiverSchema,flagEfoodLabOrder,readEfoodLabOrder,recordEfoodWebhookAttempt} from "../integrations/efood/lab-receiver-postgres.js";
 
 export function efoodAuthorizationSecret(header){
   if(typeof header!=="string"||!header)return "";
@@ -65,25 +67,42 @@ export async function recordEfoodWebhookEvent({integration,payload,mode="LOCAL_M
   return {ok:true,id,idempotent:false,parsed,processingStatus};
 }
 
-router.post("/pelican/:webhookKey",async(req,res,next)=>{try{
-  await schemas();
+async function traceAttempt(attempt){
+  if(!attempt.integrationId)return;
+  try{await recordEfoodWebhookAttempt(prisma,attempt)}catch(error){console.error("EFOOD_ATTEMPT_LOG_FAILED",error?.code||error?.message)}
+}
+
+router.post("/pelican/:webhookKey",async(req,res,next)=>{const attempt={integrationId:null,externalOrderId:null,externalStatus:null};try{
+  await schemas();await ensureEfoodLabReceiverSchema(prisma);
   const authorizationHeader=String(req.get("authorization")||"");
   const suppliedAuthorization=efoodAuthorizationSecret(authorizationHeader);
-  if(!authorizationHeader)return res.status(401).json({error:"Λείπει το Authorization secret του προσωρινού LAB webhook.",code:"EFOOD_TEST_SECRET_REQUIRED"});
+  if(!authorizationHeader){
+    const target=(await prisma.$queryRaw`SELECT "id" FROM "StoreIntegrationCredential" WHERE "kind"='EFOOD' AND "webhookKey"=${req.params.webhookKey} LIMIT 1`)[0];
+    await traceAttempt({integrationId:target?.id,outcome:"REJECTED",httpStatus:401,code:"EFOOD_TEST_SECRET_REQUIRED"});
+    return res.status(401).json({error:"Λείπει το Authorization secret του προσωρινού LAB webhook.",code:"EFOOD_TEST_SECRET_REQUIRED"});
+  }
   const outcome=await prisma.$transaction(async tx=>{
     const integration=(await tx.$queryRaw`SELECT i."id",i."companyId",i."storeId",i."kind",i."environment",i."metadataJson",i."webhookSecretHash",i."enabled",i."externalCallsEnabled",i."sandboxValidatedAt",i."webhookTestOpenedAt",i."webhookTestExpiresAt",i."webhookTestConsumedAt",i."webhookTestClosedReason",i."webhookTestEventId",s."name" AS "storeName",c."name" AS "companyName" FROM "StoreIntegrationCredential" i JOIN "Store" s ON s."id"=i."storeId" AND s."companyId"=i."companyId" JOIN "Company" c ON c."id"=i."companyId" WHERE i."kind"='EFOOD' AND i."webhookKey"=${req.params.webhookKey} LIMIT 1 FOR UPDATE`)[0];
     if(!integration)return {error:publicError(404,"EFOOD_WEBHOOK_NOT_FOUND","Δεν βρέθηκε προσωρινό LAB webhook efood.")};
     assertCustomerDemoOutboundAllowed(integration);
     try{assertEfoodLabContext({companyName:integration.companyName,storeName:integration.storeName})}catch{return {error:publicError(404,"EFOOD_WEBHOOK_NOT_FOUND","Δεν βρέθηκε προσωρινό LAB webhook efood.")}}
+    attempt.integrationId=integration.id;
+    const session=isEfoodReceiverSession(integration);
     if(integration.environment!=="SANDBOX")return {error:publicError(503,"EFOOD_FAIL_CLOSED","Η παραγωγική efood διασύνδεση παραμένει κλειδωμένη.")};
     if(!productionExecutionLocked(integration))return {error:publicError(503,"EFOOD_FAIL_CLOSED","Οι εξωτερικές efood κλήσεις πρέπει να παραμένουν κλειδωμένες στο LAB.")};
     if(!integration.webhookSecretHash||!constantTimeSecretEquals(sha256(suppliedAuthorization),integration.webhookSecretHash))return {error:publicError(401,"EFOOD_TEST_SECRET_INVALID","Μη έγκυρο Authorization secret efood webhook.")};
 
     const parsed=normalizeEfoodWebhook(req.body||{});
+    attempt.externalOrderId=parsed.externalOrderId.slice(0,300);attempt.externalStatus=parsed.status.slice(0,100);
     requireWebhookIdentity(integration,parsed);
-    const replay=(await tx.$queryRaw`SELECT "id","payloadHash","processingStatus" FROM "EfoodWebhookEvent" WHERE "integrationId"=${integration.id} AND "idempotencyKey"=${parsed.idempotencyKey} LIMIT 1`)[0];
+    const replay=(await tx.$queryRaw`SELECT "id","payloadHash","processingStatus","externalOrderId","externalStatus" FROM "EfoodWebhookEvent" WHERE "integrationId"=${integration.id} AND "idempotencyKey"=${parsed.idempotencyKey} LIMIT 1`)[0];
     if(replay){
-      if(replay.payloadHash===parsed.payloadHash)return {result:{ok:true,id:replay.id,idempotent:true,parsed,processingStatus:replay.processingStatus},autoLocked:true};
+      if(replay.payloadHash===parsed.payloadHash)return {result:{ok:true,id:replay.id,idempotent:true,parsed,processingStatus:replay.processingStatus},autoLocked:!session,session};
+      if(session){
+        const order=await readEfoodLabOrder(tx,integration.id,parsed.externalOrderId);
+        if(isEquivalentEfoodRetry({replay,parsed,snapshot:buildEfoodOrderSnapshot(req.body,parsed),order}))return {result:{ok:true,id:replay.id,idempotent:true,parsed,processingStatus:replay.processingStatus},autoLocked:false,session};
+        await flagEfoodLabOrder(tx,integration.id,parsed.externalOrderId,"CONTENT_CHANGED");
+      }
       await tx.$executeRaw`UPDATE "EfoodWebhookEvent" SET "processingStatus"='CONFLICT',"lastError"='IDEMPOTENCY_HASH_CONFLICT',"processedAt"=NOW() WHERE "id"=${replay.id}`;
       return {error:publicError(409,"IDEMPOTENCY_HASH_CONFLICT","Το ίδιο efood event επαναλήφθηκε με διαφορετικό payload. Δεν έγινε καμία λειτουργική μεταβολή.")};
     }
@@ -98,14 +117,22 @@ router.post("/pelican/:webhookKey",async(req,res,next)=>{try{
       return {error:publicError(503,"EFOOD_FAIL_CLOSED","Η διασύνδεση efood παραμένει κλειδωμένη. Άνοιξε πρώτα το προσωρινό one-shot LAB webhook από τον Super Admin.")};
     }
 
+    if(session){
+      const result=await recordEfoodWebhookEvent({integration,payload:req.body||{},mode:"LAB_WEBHOOK_TEST",authenticated:true,database:tx,captureMappings:true});
+      const applied=await applyEfoodLabOrderEvent(tx,{integration,payload:req.body||{},parsed,eventId:result.id});
+      await tx.$executeRaw`UPDATE "StoreIntegrationCredential" SET "sandboxValidatedAt"=COALESCE("sandboxValidatedAt",NOW()),"webhookTestEventId"=${result.id} WHERE "id"=${integration.id}`;
+      return {result,autoLocked:false,session,labOrderRecorded:applied.recorded};
+    }
     const result=await recordEfoodWebhookEvent({integration,payload:req.body||{},mode:"LAB_WEBHOOK_TEST",authenticated:true,database:tx,captureMappings:false});
     await tx.$executeRaw`UPDATE "StoreIntegrationCredential" SET "enabled"=false,"externalCallsEnabled"=false,"sandboxValidatedAt"=COALESCE("sandboxValidatedAt",NOW()),"webhookTestConsumedAt"=NOW(),"webhookTestClosedReason"='CONSUMED',"webhookTestEventId"=${result.id},"updatedAt"=NOW() WHERE "id"=${integration.id}`;
     return {result,autoLocked:true};
   });
   if(outcome.error)throw outcome.error;
-  const result=outcome.result;
-  res.status(result.idempotent?200:202).json({ok:true,accepted:true,dryRun:true,idempotent:result.idempotent,eventId:result.id,status:result.parsed.status,processingStatus:result.processingStatus,labOnly:true,oneShot:true,windowAutoLocked:outcome.autoLocked===true,externalCall:false,orderCreated:false,saleCreated:false,stockChanged:false,paymentPosted:false,fiscalExecution:false});
+  const result=outcome.result,httpStatus=result.idempotent?200:202;
+  await traceAttempt({...attempt,outcome:result.idempotent?"DUPLICATE":"ACCEPTED",httpStatus,code:result.processingStatus});
+  res.status(httpStatus).json({ok:true,accepted:true,dryRun:true,idempotent:result.idempotent,eventId:result.id,status:result.parsed.status,processingStatus:result.processingStatus,labOnly:true,oneShot:outcome.session!==true,labOrderRecorded:outcome.labOrderRecorded===true,windowAutoLocked:outcome.autoLocked===true,externalCall:false,orderCreated:false,saleCreated:false,stockChanged:false,paymentPosted:false,fiscalExecution:false});
 }catch(error){
+  await traceAttempt({...attempt,outcome:"REJECTED",httpStatus:error?.status||500,code:error?.code||"INTERNAL_ERROR"});
   if(error?.public)return res.status(error.status||500).json({error:error.message,code:error.code});
   next(error);
 }});

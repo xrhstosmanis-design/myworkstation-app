@@ -11,6 +11,8 @@ import {assertEfoodLabContext,buildEfoodCatalogPreview,buildEfoodOrderRecoveryPr
 import {buildEfoodEventList,buildEfoodEventPreview} from "../integrations/efood/event-preview.js";
 import {recordEfoodWebhookEvent,requireWebhookIdentity} from "./efood-pelican-webhook.js";
 
+import {EFOOD_RECEIVER_MAX_SECONDS,EFOOD_RECEIVER_SESSION,isEfoodReceiverSession} from "../integrations/efood/lab-receiver.js";
+import {ensureEfoodLabReceiverSchema,listEfoodLabReceiver} from "../integrations/efood/lab-receiver-postgres.js";
 import { applyEfoodLabOrder, ensureEfoodLabOrderSchema } from "../integrations/efood/lab-order-postgres.js";
 
 const router=Router();
@@ -45,7 +47,8 @@ function webhookTestView(row){
   const expiresAt=row.webhookTestExpiresAt?new Date(row.webhookTestExpiresAt):null;
   const accepting=Boolean(row.environment==="SANDBOX"&&row.enabled===true&&row.webhookSecretHash&&row.webhookTestOpenedAt&&expiresAt&&expiresAt.getTime()>Date.now()&&!row.webhookTestConsumedAt);
   const status=accepting?"OPEN":row.webhookTestConsumedAt?"CONSUMED":row.webhookTestClosedReason||((expiresAt&&expiresAt.getTime()<=Date.now())?"EXPIRED":"LOCKED");
-  return {status,accepting,secretConfigured:Boolean(row.webhookSecretHash),oneShot:true,maxTtlSeconds:900,openedAt:row.webhookTestOpenedAt||null,expiresAt:row.webhookTestExpiresAt||null,consumedAt:row.webhookTestConsumedAt||null,closedReason:row.webhookTestClosedReason||null,eventId:row.webhookTestEventId||null};
+  const session=isEfoodReceiverSession(row);
+  return {status,accepting,secretConfigured:Boolean(row.webhookSecretHash),oneShot:!session,maxTtlSeconds:session?EFOOD_RECEIVER_MAX_SECONDS:900,openedAt:row.webhookTestOpenedAt||null,expiresAt:row.webhookTestExpiresAt||null,consumedAt:row.webhookTestConsumedAt||null,closedReason:row.webhookTestClosedReason||null,eventId:row.webhookTestEventId||null};
 }
 function view(row){
   if(!row)return null;
@@ -55,6 +58,7 @@ function view(row){
 function scopeResponse(store){return {labOnly:true,labAllowed:store.labAllowed,labScope:{companyName:EFOOD_LAB_COMPANY_NAME,storeName:EFOOD_LAB_STORE_NAME},selected:{companyName:store.companyName,storeName:store.name}}}
 const optionalText=max=>z.preprocess(value=>String(value??"").trim()||undefined,z.string().max(max).optional());
 const bodySchema=z.object({providerName:z.string().trim().min(2).max(120).default("efood / Delivery Hero"),environment:z.enum(["SANDBOX","PRODUCTION"]).default("SANDBOX"),chainId:optionalText(200),vendorId:optionalText(200),externalPartnerConfigId:optionalText(300),clientId:optionalText(500),clientSecret:optionalText(4000)});
+const receiverSessionSchema=z.object({ttlSeconds:z.coerce.number().int().min(300).max(EFOOD_RECEIVER_MAX_SECONDS).default(24*60*60)}).strict();
 const webhookWindowSchema=z.object({ttlSeconds:z.coerce.number().int().min(60).max(900).default(300)}).strict();
 
 router.get("/companies/:companyId/stores/:storeId/efood",async(req,res,next)=>{try{
@@ -98,9 +102,30 @@ router.post("/companies/:companyId/stores/:storeId/efood/webhook-test-window",as
   if(!integration.webhookSecretHash)return res.status(409).json({error:"Δημιούργησε πρώτα νέο ισχυρό Authorization secret.",code:"EFOOD_TEST_SECRET_REQUIRED"});
   if(!config.vendorId)return res.status(409).json({error:"Συμπλήρωσε πρώτα το Test Vendor / Store ID του efood.",code:"EFOOD_TEST_VENDOR_REQUIRED"});
   const openedAt=new Date(),expiresAt=new Date(openedAt.getTime()+body.ttlSeconds*1000);
-  const rows=await prisma.$queryRaw`UPDATE "StoreIntegrationCredential" SET "enabled"=true,"externalCallsEnabled"=false,"webhookTestOpenedAt"=${openedAt},"webhookTestExpiresAt"=${expiresAt},"webhookTestConsumedAt"=NULL,"webhookTestClosedReason"=NULL,"webhookTestEventId"=NULL,"updatedBy"=${req.user.id||req.user.email||"platform-admin"},"updatedAt"=NOW() WHERE "id"=${integration.id} RETURNING "id","companyId","storeId","kind","providerName","environment","accountHint","enabled","metadataJson","webhookKey","webhookSecretHash","webhookTestOpenedAt","webhookTestExpiresAt","webhookTestConsumedAt","webhookTestClosedReason","webhookTestEventId","externalCallsEnabled","sandboxValidatedAt","updatedAt"`;
+  const rows=await prisma.$queryRaw`UPDATE "StoreIntegrationCredential" SET "enabled"=true,"externalCallsEnabled"=false,"metadataJson"=COALESCE("metadataJson",'{}'::jsonb)-'receiverMode',"webhookTestOpenedAt"=${openedAt},"webhookTestExpiresAt"=${expiresAt},"webhookTestConsumedAt"=NULL,"webhookTestClosedReason"=NULL,"webhookTestEventId"=NULL,"updatedBy"=${req.user.id||req.user.email||"platform-admin"},"updatedAt"=NOW() WHERE "id"=${integration.id} RETURNING "id","companyId","storeId","kind","providerName","environment","accountHint","enabled","metadataJson","webhookKey","webhookSecretHash","webhookTestOpenedAt","webhookTestExpiresAt","webhookTestConsumedAt","webhookTestClosedReason","webhookTestEventId","externalCallsEnabled","sandboxValidatedAt","updatedAt"`;
   await prisma.authAudit.create({data:{userId:req.user.id,email:req.user.email||"platform-admin",event:`EFOOD_LAB_WEBHOOK_TEST_WINDOW_OPENED:${store.companyId}:${store.id}:${body.ttlSeconds}`,success:true,deviceName:req.headers["x-device-name"]||null,userAgent:req.headers["user-agent"]||null,ipAddress:req.ip||null}});
   res.status(201).json({ok:true,integration:view(rows[0]),...scopeResponse(store),ttlSeconds:body.ttlSeconds,expiresAt,oneShot:true,externalCallsEnabled:false,orderPostingEnabled:false,stockMutationEnabled:false,paymentPostingEnabled:false,fiscalExecutionEnabled:false,message:"Άνοιξε προσωρινό one-shot LAB webhook. Θα κλειδώσει στο πρώτο έγκυρο event ή αυτόματα στη λήξη."});
+}catch(error){next(error)}});
+
+// Multi-event LAB receiver. Records orders in the LAB list only; closes manually or on expiry.
+router.post("/companies/:companyId/stores/:storeId/efood/receiver-session",async(req,res,next)=>{try{
+  await schemas();const store=requireEfoodLabStore(await context(req.params.companyId,req.params.storeId)),body=receiverSessionSchema.parse(req.body||{}),integration=await integrationFor(store),config=safeMetadata(integration.metadataJson);
+  assertCustomerDemoOutboundAllowed(integration);
+  if(integration.environment!=="SANDBOX")return res.status(409).json({error:"Ο δέκτης επιτρέπεται μόνο σε SANDBOX."});
+  if(!integration.webhookSecretHash)return res.status(409).json({error:"Δημιούργησε πρώτα νέο ισχυρό Authorization secret.",code:"EFOOD_TEST_SECRET_REQUIRED"});
+  if(!config.vendorId)return res.status(409).json({error:"Συμπλήρωσε πρώτα το Test Vendor / Store ID του efood.",code:"EFOOD_TEST_VENDOR_REQUIRED"});
+  await ensureEfoodLabReceiverSchema(prisma);
+  const openedAt=new Date(),expiresAt=new Date(openedAt.getTime()+body.ttlSeconds*1000),mode=JSON.stringify({receiverMode:EFOOD_RECEIVER_SESSION});
+  const rows=await prisma.$queryRaw`UPDATE "StoreIntegrationCredential" SET "enabled"=true,"externalCallsEnabled"=false,"metadataJson"=COALESCE("metadataJson",'{}'::jsonb)||${mode}::jsonb,"webhookTestOpenedAt"=${openedAt},"webhookTestExpiresAt"=${expiresAt},"webhookTestConsumedAt"=NULL,"webhookTestClosedReason"=NULL,"webhookTestEventId"=NULL,"updatedBy"=${req.user.id||req.user.email||"platform-admin"},"updatedAt"=NOW() WHERE "id"=${integration.id} RETURNING "id","companyId","storeId","kind","providerName","environment","accountHint","enabled","metadataJson","webhookKey","webhookSecretHash","webhookTestOpenedAt","webhookTestExpiresAt","webhookTestConsumedAt","webhookTestClosedReason","webhookTestEventId","externalCallsEnabled","sandboxValidatedAt","updatedAt"`;
+  await prisma.authAudit.create({data:{userId:req.user.id,email:req.user.email||"platform-admin",event:`EFOOD_LAB_RECEIVER_OPENED:${store.companyId}:${store.id}:${body.ttlSeconds}`,success:true,deviceName:req.headers["x-device-name"]||null,userAgent:req.headers["user-agent"]||null,ipAddress:req.ip||null}});
+  res.status(201).json({ok:true,integration:view(rows[0]),...scopeResponse(store),expiresAt,oneShot:false,message:"Ο δέκτης LAB άνοιξε και δέχεται πολλές παραγγελίες μέχρι το κλείσιμο ή τη λήξη."});
+}catch(error){next(error)}});
+
+router.get("/companies/:companyId/stores/:storeId/efood/lab-orders",async(req,res,next)=>{try{
+  const {store,integration}=await efoodPreviewContext(req);
+  await ensureEfoodLabReceiverSchema(prisma);
+  const result=await listEfoodLabReceiver(prisma,{companyId:store.companyId,storeId:store.id,integrationId:integration.id});
+  res.json({...result,labOnly:true,saleCreated:false,stockChanged:false,paymentPosted:false,fiscalExecution:false});
 }catch(error){next(error)}});
 
 router.delete("/companies/:companyId/stores/:storeId/efood/webhook-test-window",async(req,res,next)=>{try{
