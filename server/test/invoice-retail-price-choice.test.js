@@ -69,7 +69,12 @@ test('POS without the posting right keeps store prices and says so; holders get 
   assert.deepEqual(await denied.result,[]);
   assert.equal(denied.doc.querySelector('dialog'),null);
   assert.match(denied.alerts[0],/Δεν έχεις δικαίωμα/);
-  for(const context of [{staffCapabilities:null,canPostInvoice:true},{staffCapabilities:['invoices.approve'],canPostInvoice:false}]){
+  // 23/12/2026: προσωπικό BackOffice χρειάζεται και «Αλλαγή τιμής» (ο server το απαιτεί πλέον).
+  const staffDenied=open([line('A',3.2,3.3)],{staffCapabilities:['invoices.approve'],canPostInvoice:false});
+  assert.deepEqual(await staffDenied.result,[]);
+  assert.equal(staffDenied.doc.querySelector('dialog'),null);
+  assert.match(staffDenied.alerts[0],/Δεν έχεις δικαίωμα αλλαγής λιανικής/);
+  for(const context of [{staffCapabilities:null,canPostInvoice:true},{staffCapabilities:['invoices.approve','products.price-edit'],canPostInvoice:false}]){
     const allowed=open([line('A',3.2,3.3)],context);
     assert.ok(allowed.doc.querySelector('dialog'));
     assert.equal(allowed.alerts.length,0);
