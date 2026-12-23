@@ -1,3 +1,4 @@
+import {schemaStatementIsNoop} from './schema-noop.js';
 // Schema statements (ALTER/CREATE/DROP…) need strong table locks. Waiting for
 // one behind a long-running read queues every later query on that table, which
 // stopped all stores for 6 minutes on 20/12/2026 during a deploy. Each schema
@@ -27,11 +28,17 @@ const isLockTimeout=error=>{
   return code==='55P03'||/lock timeout/i.test(String(error?.message||''));
 };
 
+// A failed catalogue read never hides the statement: it simply runs as before.
+const alreadyApplied=async(client,text)=>{try{return await schemaStatementIsNoop(client,text)}catch{return false}};
+
 export function withDdlLockTimeout(client,{timeoutMs=DDL_LOCK_TIMEOUT_MS,attempts=8,wait=ms=>new Promise(resolve=>setTimeout(resolve,ms)),log=(...args)=>console.warn(...args)}={}){
   const guarded=method=>(...args)=>{
     const text=statementText(args);
     if(!isGuardedSchemaStatement(text))return client[method](...args);
     return (async()=>{
+      // Values are never part of a recognised statement: $executeRaw templates
+      // with parameters keep their own path.
+      if(args.length===1&&await alreadyApplied(client,text))return 0;
       for(let attempt=1;;attempt++){
         try{
           return await client.$transaction(async tx=>{
