@@ -16,6 +16,8 @@
 ## 23/12/2026 — Deploy blocker: πίνακες efood LAB στον κατάλογο εκκίνησης · `fix/efood-tables-lifecycle` · AWAITING CI
 
 Αποκλείει κάθε νέα εκκίνηση από τις 20:52. Περιλαμβάνει δοκιμή που το αποτρέπει στο μέλλον. [Checkpoint](CHANGES/2026-12-23-efood-tables-startup-catalogue.md)
+## 2026-12-23 — efood LAB: όχι πίνακες την ώρα που τρέχει (σταματούσε τα deploy)
+- Branch `efood-lab-no-runtime-ddl`. Checkpoint: `CHECKPOINTS/CHANGES/2026-12-23-efood-lab-no-runtime-ddl.md`. Deploy #4938/#4939 update_failed.
 
 ## 2026-12-23 — Φύλακας κέρδους (αύξηση κόστους → απώλεια/μήνα → προτεινόμενη λιανική)
 - Κατάσταση: PR ανοιχτό, AWAITING LAB (ΕΡΓΑΣΤΗΡΙΟ με module Claude).
