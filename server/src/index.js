@@ -587,8 +587,10 @@ const purchaseCostAlertScheduler=createPurchaseCostAlertScheduler({
 const weeklyStockAlarmScheduler=createWeeklyStockAlarmScheduler({db:prisma,work:backgroundDrain});
 // 23/12/2026: Παραγγελία της εβδομάδας — Κυριακή 20:00 Ελλάδας σε καταστήματα με «Σύνδεση με Claude».
 const weeklyOrderScheduler=createWeeklyOrderScheduler({db:prisma,work:backgroundDrain,moduleGate:createWeeklyOrderModuleGate({db:prisma}),
+  send:({companyId,storeId,...message})=>createAutomaticReportSmtpTransport({companyId,storeId}).sendMail(message)});
 // 23/12/2026: Φθηνότερος προμηθευτής — Δευτέρα 09:00 Ελλάδας σε καταστήματα με «Σύνδεση με Claude», μόνο νέα ευρήματα.
 const cheaperSupplierScheduler=createCheaperSupplierScheduler({db:prisma,work:backgroundDrain,moduleGate:createCheaperModuleGate({db:prisma}),
+  send:({companyId,storeId,...message})=>createAutomaticReportSmtpTransport({companyId,storeId}).sendMail(message)});
 // 23/12/2026: Φύλακας κέρδους — ημερήσιο email 08:30 Ελλάδας σε καταστήματα με «Σύνδεση με Claude».
 const profitGuardScheduler=createProfitGuardScheduler({db:prisma,work:backgroundDrain,moduleGate:createClaudeModuleGate({db:prisma}),
   send:({companyId,storeId,...message})=>createAutomaticReportSmtpTransport({companyId,storeId}).sendMail(message)});
