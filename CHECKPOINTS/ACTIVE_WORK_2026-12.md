@@ -13,6 +13,10 @@
 
 
 
+## 23/12/2026 — Προειδοποίηση ταμείου χωρίς σύνδεση υπολογιστή · ASSIGNED Claude · AWAITING CI
+
+Branch `claude/till-binding-warning-20261223`. Κεντρική, δεν μπλοκάρει τίποτα. [Checkpoint](CHANGES/2026-12-23-till-binding-warning.md).
+
 ## 2026-12-23 — Γραμμή ΕΦΚ δεν γίνεται είδος (κεντρικά)
 - Branch `excise-line-not-product`. Checkpoint: `CHECKPOINTS/CHANGES/2026-12-23-excise-line-not-product.md`. Αναφορά Λυκόβρυση ΝΙΟΜΑΣ ΤΔΑ_2_Α 31811.
 ## 23/12/2026 — Δικαιώματα ιδιοκτήτη που έλειπαν · ASSIGNED Claude · AWAITING CI
