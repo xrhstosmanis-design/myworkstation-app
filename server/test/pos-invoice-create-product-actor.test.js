@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {randomUUID} from 'node:crypto';
 import {z} from 'zod';
+import {isExciseChargeLine,EXCISE_LINE_MESSAGE} from '../src/lib/excise-line.js';
 import {lockEditablePurchaseOrder} from '../src/services/purchase-order-reopen.js';
 import {mappingConfirmationUserId} from '../src/lib/supplier-mapping-confirmation-actor.js';
 import {fixture,isolated} from './helpers/invoice-product-preparation-fixture.js';
@@ -42,7 +43,7 @@ function createHandler(db,central=async()=>{}){
  let handler;const router={post(path,fn){assert.equal(path,'/:orderId/ocr-lines/:lineId/create-product');handler=fn}};
  const measuredGuard=source.slice(source.indexOf('async function rejectLegacyMeasuredResolution('),source.indexOf('async function autoResolveExact('));
  const text=source.slice(source.indexOf('router.post("/:orderId/ocr-lines/:lineId/create-product"'),source.indexOf('\nexport default router;'));
- new Function('router','prisma','z','id','ownedLine','learnSupplierMapping','learnCentralInvoiceCorrection','ean13','generateInternalBarcode','lockEditablePurchaseOrder','validateInvoiceTaxonomy',measuredGuard+text)(router,db,z,randomUUID,ownedLine,learn,central,()=>{throw Error('unexpected generated barcode')},()=>{throw Error('unexpected generated barcode')},lockEditablePurchaseOrder,validateInvoiceTaxonomy);
+ new Function('isExciseChargeLine','EXCISE_LINE_MESSAGE','router','prisma','z','id','ownedLine','learnSupplierMapping','learnCentralInvoiceCorrection','ean13','generateInternalBarcode','lockEditablePurchaseOrder','validateInvoiceTaxonomy',measuredGuard+text)(isExciseChargeLine,EXCISE_LINE_MESSAGE,router,db,z,randomUUID,ownedLine,learn,central,()=>{throw Error('unexpected generated barcode')},()=>{throw Error('unexpected generated barcode')},lockEditablePurchaseOrder,validateInvoiceTaxonomy);
  return async(actor,body)=>{let status=200,data,error;const res={status(n){status=n;return this},json(v){data=v;return this}};await handler({user:{companyId:'company',...actor},params:{orderId:'order',lineId:'line'},body},res,e=>{error=e});if(error)throw error;return {status,data}};
 }
 const form={categoryId:'cat',subcategoryId:'sub',vatDepartmentId:'vat13',name:'Synthetic new item',supplierCode:'SUP1',barcodeMode:'PROVIDED',barcode:'5200000000018',quantity:3,unitCost:2,vatRate:13,salePrice:3};
