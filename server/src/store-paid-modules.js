@@ -62,7 +62,8 @@ export async function storePaidModuleCatalogStates(storeId,now=new Date()){
       ...definition,
       configured:Boolean(row),
       active:isPaidModuleRowActive(row,now),
-      monthlyPrice:Number(row?.monthlyPrice||definition.monthlyPriceEur||0),
+      // 23/12/2026: αποθηκευμένο 0 (π.χ. εφάπαξ πλάνο) μένει 0· η τιμή καταλόγου μόνο όταν δεν υπάρχει ρύθμιση.
+      monthlyPrice:row?Number(row.monthlyPrice||0):Number(definition.monthlyPriceEur||0),
       startsAt:row?.startsAt||null,
       endsAt:row?.endsAt||null,
       notes:row?.notes||null,
