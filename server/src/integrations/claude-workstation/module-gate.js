@@ -52,7 +52,9 @@ export async function staffClaudeStores(grant, ctx) {
 export async function claudeEnabledFor(grant, ctx, storeIds) {
   if (grant.kind === 'SUPER_ADMIN' || !ctx?.moduleGate) return null;
   const on = await ctx.moduleGate.enabled(storeIds);
-  if (grant.kind !== 'STAFF') return on;
+  // 23/12/2026: η Βοήθεια Claude είναι για ΟΛΟ το προσωπικό του καταστήματος (απόφαση ιδιοκτήτη)·
+  // τα δικαιώματα κάθε ενέργειας τα αποφασίζει ο native έλεγχος του BackOffice, όπως πάντα.
+  if (grant.kind !== 'STAFF' || ctx.helpChat === true) return on;
   const allowed = await staffClaudeStores(grant, ctx);
   return new Set([...on].filter(id => allowed.has(id)));
 }

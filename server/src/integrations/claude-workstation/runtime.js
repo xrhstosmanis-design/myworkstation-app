@@ -6,6 +6,11 @@ import {createClaudeWorkstationRouter} from './http-app.js';
 import {createPlatformAccess} from './platform.js';
 import {createModuleGate} from './module-gate.js';
 import {listReportRecipients, buildReportPdf, createReportMailer} from './report-email.js';
+import express from 'express';
+import {fileURLToPath} from 'node:url';
+import {createHelpChatRouter} from './help-chat-routes.js';
+import {createHelpStore, createAnthropicClient, loadManual} from './help-chat-core.js';
+import {createConfirmations} from './confirmations.js';
 
 // Durable OAuth key: derived from the existing server secret, separate purpose.
 export function deriveOAuthKey(serverSecret) {
@@ -31,7 +36,16 @@ export function createRuntimeRouter({env, db, authenticate}) {
     return {companyId: row.companyId, storeId: row.id, storeName: row.name};
   };
   const reportMail = {scope, recipients: s => listReportRecipients(db, s), pdf: buildReportPdf, send};
-  return createClaudeWorkstationRouter({config, authority: createClaudeAuthority({authenticate, db}), native,
-    platform, reportMail, moduleGate: createModuleGate({db}),
+  const authority = createClaudeAuthority({authenticate, db}), moduleGate = createModuleGate({db});
+  // 23/12/2026: Βοήθεια Claude μέσα στο MyWorkStation (κλειδί ANTHROPIC_API_KEY στον server· χωρίς αυτό «μη ρυθμισμένο»).
+  const help = createHelpChatRouter({authority, native, platform, moduleGate, confirmations: createConfirmations(), db,
+    store: createHelpStore(db), anthropic: createAnthropicClient({apiKey: env.ANTHROPIC_API_KEY}),
+    manual: loadManual(fileURLToPath(new URL('../../../../docs/manual/', import.meta.url))), model: env.CLAUDE_HELP_MODEL || 'claude-sonnet-5-5'});
+  const mcp = createClaudeWorkstationRouter({config, authority, native,
+    platform, reportMail, moduleGate,
     oauthOptions: {secret: deriveOAuthKey(env.CLAUDE_WORKSTATION_SECRET || env.JWT_SECRET), renewNative, logoutNative}});
+  const root = express.Router();
+  root.use(help);
+  root.use(mcp);
+  return root;
 }
