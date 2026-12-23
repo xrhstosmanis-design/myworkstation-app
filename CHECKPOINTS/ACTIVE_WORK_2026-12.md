@@ -34,6 +34,10 @@ FTEXT έλεγχος σφαλμάτων 443 → 0,24 ms, ρωσικά ονόμα
 
 Branch `claude/staff-missing-rights-20261223` (μετά το #4937). Chat, εγκρίσεις, τραπέζια, κάμερες, RBS, συναγερμοί, απογραφή, παράμετροι, διακίνηση, Internet, πωλητές. [Checkpoint](CHANGES/2026-12-23-staff-missing-owner-rights.md).
 
+## 23/12/2026 — Προειδοποίηση ταμείου χωρίς σύνδεση υπολογιστή · ASSIGNED Claude · AWAITING CI
+
+Branch `claude/till-binding-warning-20261223`. Κεντρική, δεν μπλοκάρει τίποτα. [Checkpoint](CHANGES/2026-12-23-till-binding-warning.md).
+
 ## 23/12/2026 — Δικαιώματα ιδιοκτήτη σε κάθε ρόλο · ASSIGNED Claude · AWAITING CI
 
 Branch `claude/staff-any-role-20261223`. Οι οθόνες εταιρείας δίνονται από τα κανονικά δικαιώματα χειριστή, χωρίς αλλαγή βάσης· τα όρια ανά ρόλο αφαιρούνται. [Checkpoint](CHANGES/2026-12-23-staff-rights-any-role.md). Ακολουθούν τα δικαιώματα που έλειπαν (Chat, εγκρίσεις, τραπέζια, παράμετροι, διακίνηση κ.ά.).
