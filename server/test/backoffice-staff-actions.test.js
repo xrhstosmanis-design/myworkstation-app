@@ -292,3 +292,32 @@ test('canonical shift report redacts delegated data and revalidates immediately 
  revokeWhileLoading=true;
  await assert.rejects(invoke(p.user),{code:'STAFF_ACCESS_DENIED'});
 });
+
+// 23/12/2026 (Αχαρνών, λογαριασμός «theo»): η επιλογή λιανικών κατά την καταχώριση έδινε «Δεν υπάρχει δικαίωμα».
+test('invoice approval accepts chosen retail prices only with products.price-edit',async()=>{
+ const p=policy(),app=express();app.use(express.json());
+ app.use(async(req,res,next)=>{req.user={...p.user};try{await enforceBackofficeStaff(p.db,req,res);next()}catch(error){next(error)}});
+ app.use((req,res)=>res.json({capability:req.staffGrant?.capability}));
+ app.use((error,_req,res,_next)=>res.status(error.status||500).json({code:error.code}));
+ const server=await new Promise(resolve=>{const s=app.listen(0,'127.0.0.1',()=>resolve(s))});
+ const send=async body=>{const r=await fetch('http://127.0.0.1:'+server.address().port+'/api/purchase-orders/order',{method:'PATCH',headers:{'content-type':'application/json','x-backoffice-store-id':'a1'},body:JSON.stringify(body)});return {status:r.status,body:await r.json()}};
+ const selections=[{productId:'p1',expectedPrice:1.2,proposedPrice:1.5}];
+ try{
+  for(const status of ['FINAL','INVOICED']){
+   const ok=await send({status,expectedReopenVersion:0,retailPriceSelections:selections});
+   assert.equal(ok.status,200,JSON.stringify(ok));assert.equal(ok.body.capability,'invoices.approve');
+  }
+  assert.equal((await send({status:'FINAL',retailPriceSelections:[]})).status,200);
+  // Δεν ανοίγει άλλα πεδία και δεν ισχύει σε άλλες καταστάσεις.
+  assert.equal((await send({status:'NEW',retailPriceSelections:selections})).status,403);
+  assert.equal((await send({status:'FINAL',retailPriceSelections:selections,totalMismatchOverride:true})).status,403);
+  p.grant(staffCapabilities.filter(key=>key!=='products.price-edit'));
+  const denied=await send({status:'FINAL',expectedReopenVersion:0,retailPriceSelections:selections});
+  assert.equal(denied.status,403);assert.equal(denied.body.code,'STAFF_INVOICE_RETAIL_DENIED');
+  assert.equal((await send({status:'FINAL',expectedReopenVersion:0})).status,200);
+ }finally{server.close()}
+});
+test('BackOffice staff without price-edit skip the retail dialog instead of a failed posting',async()=>{
+ const source=await readFile(new URL('../../client/src/components/commerce/installPurchaseOrdersSuite.js',import.meta.url),'utf8');
+ assert.match(source,/posContext\?\.staffCapabilities&&!staffCan\("products\.price-edit"\)/);
+});

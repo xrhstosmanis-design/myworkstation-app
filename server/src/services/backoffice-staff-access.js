@@ -162,7 +162,12 @@ export async function enforceBackofficeStaff(db,req,res){
     const fields=['status','expectedReopenVersion'];
     if(body.status==='INVOICED')fields.push('excludeStockLineIds');
     if(body.status==='NEW'&&body.returnForCorrection===true)fields.push('returnForCorrection');
+    // 23/12/2026: οι λιανικές που επιλέγει ο χρήστης στην καταχώριση (FINAL/INVOICED) θέλουν και «Αλλαγή τιμής ειδών».
+    const retail=['FINAL','INVOICED'].includes(body.status)&&Object.hasOwn(body,'retailPriceSelections');
+    if(retail)fields.push('retailPriceSelections');
     if(Object.keys(body).some(key=>!fields.includes(key)))throw staffError();
+    if(retail&&Array.isArray(body.retailPriceSelections)&&body.retailPriceSelections.length)
+      await requireStaffGrant(db,user,storeId,'products.price-edit').catch(()=>{throw staffError(403,'STAFF_INVOICE_RETAIL_DENIED','Δεν έχεις δικαίωμα αλλαγής λιανικής μέσα από τιμολόγιο. Ζήτησε το δικαίωμα «Αλλαγή τιμής» ή καταχώρισε χωρίς αλλαγή λιανικής.')});
   }
   if(isShiftCashPayment(capability)&&(req.body?.paymentSource==='CASH_SHIFT'||req.body?.paymentMethod==='CASH_SHIFT'||req.body?.subtractFromShift===true))await requireStaffGrant(db,user,storeId,'payments.cash');
   const invoice=path.match(/^\/api\/commerce\/documents\/inbox\/([^/]+)\/file$/);
