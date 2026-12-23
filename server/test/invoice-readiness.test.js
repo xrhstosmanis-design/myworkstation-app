@@ -78,5 +78,5 @@ test('23/12: invoice readiness wired (owner-only route, read-only Claude tool, s
   const index = readFileSync(new URL('../src/index.js', import.meta.url), 'utf8');
   assert.match(index, /app\.get\("\/api\/commerce\/invoice-readiness",auth,commerceTenantGuard,requireCompanyModule\("INVENTORY"\),createInvoiceReadinessHandler\(\)\)/);
   assert.match(index, /invoiceReadinessScheduler\.start\(\)/);
-  assert.match(readFileSync(new URL('../src/integrations/claude-workstation/tools.js', import.meta.url), 'utf8'), /\.\.\.invoiceReadinessTools\]/);
+  assert.match(readFileSync(new URL('../src/integrations/claude-workstation/tools.js', import.meta.url), 'utf8'), /\.\.\.invoiceReadinessTools[,\]]/);
 });

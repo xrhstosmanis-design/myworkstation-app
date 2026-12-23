@@ -92,7 +92,7 @@ test('23/12: profit guard is wired (route owner-only, Claude tool read-only, sch
   assert.match(index, /app\.get\("\/api\/commerce\/profit-guard",auth,commerceTenantGuard,requireCompanyModule\("INVENTORY"\),createProfitGuardHandler\(\)\)/);
   assert.match(index, /profitGuardScheduler\.start\(\)/);
   const tools = readFileSync(new URL('../src/integrations/claude-workstation/tools.js', import.meta.url), 'utf8');
-  assert.match(tools, /\.\.\.profitGuardTools\]/);
+  assert.match(tools, /\.\.\.profitGuardTools[,\]]/);
   const route = readFileSync(new URL('../src/routes/profit-guard.js', import.meta.url), 'utf8');
   assert.match(route, /\["SUPER_ADMIN", "OWNER"\]\.includes\(req\.user\?\.role\)/);
 });

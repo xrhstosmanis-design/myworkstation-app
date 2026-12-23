@@ -27,5 +27,5 @@ test('23/12: weekly order wired (owner-only route, read-only Claude tool, Sunday
   const index = readFileSync(new URL('../src/index.js', import.meta.url), 'utf8');
   assert.match(index, /app\.get\("\/api\/commerce\/weekly-order",auth,commerceTenantGuard,requireCompanyModule\("INVENTORY"\),createWeeklyOrderHandler\(\)\)/);
   assert.match(index, /weeklyOrderScheduler\.start\(\)/);
-  assert.match(readFileSync(new URL('../src/integrations/claude-workstation/tools.js', import.meta.url), 'utf8'), /\.\.\.weeklyOrderTools\]/);
+  assert.match(readFileSync(new URL('../src/integrations/claude-workstation/tools.js', import.meta.url), 'utf8'), /\.\.\.weeklyOrderTools[,\]]/);
 });

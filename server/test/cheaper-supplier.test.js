@@ -45,5 +45,5 @@ test('23/12: cheaper supplier wired (owner-only route, read-only Claude tool, Mo
   const index = readFileSync(new URL('../src/index.js', import.meta.url), 'utf8');
   assert.match(index, /app\.get\("\/api\/commerce\/cheaper-suppliers",auth,commerceTenantGuard,requireCompanyModule\("INVENTORY"\),createCheaperSupplierHandler\(\)\)/);
   assert.match(index, /cheaperSupplierScheduler\.start\(\)/);
-  assert.match(readFileSync(new URL('../src/integrations/claude-workstation/tools.js', import.meta.url), 'utf8'), /\.\.\.cheaperSupplierTools\]/);
+  assert.match(readFileSync(new URL('../src/integrations/claude-workstation/tools.js', import.meta.url), 'utf8'), /\.\.\.cheaperSupplierTools[,\]]/);
 });
