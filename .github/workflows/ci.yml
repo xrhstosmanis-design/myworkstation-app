@@ -193,7 +193,8 @@ jobs:
     needs: classify-changes
     if: needs.classify-changes.outputs.full_ci == 'true'
     runs-on: ubuntu-24.04
-    timeout-minutes: 25
+    # The complete suite alone takes about 21 minutes on slower runners.
+    timeout-minutes: 40
     services:
       postgres:
         # Docker Official PostgreSQL 16; ECR mirror hit a data limit on 11 Oct.
