@@ -1,2 +1,2 @@
 .pos-alert-sound{min-height:36px;padding:4px 12px;border:1px solid #ffffff59;border-radius:8px;background:#0f5132;color:#fff;font-size:14px;font-weight:700;white-space:nowrap;cursor:pointer}
-.pos-alert-sound.muted{background:#5b6470}
+.pos-alert-sound.sound-off{background:#5b6470}
