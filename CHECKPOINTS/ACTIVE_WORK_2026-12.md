@@ -16,12 +16,20 @@
 ## 2026-12-23 — efood LAB: όχι πίνακες την ώρα που τρέχει (σταματούσε τα deploy)
 - Branch `efood-lab-no-runtime-ddl`. Checkpoint: `CHECKPOINTS/CHANGES/2026-12-23-efood-lab-no-runtime-ddl.md`. Deploy #4938/#4939 update_failed.
 
+## 2026-12-23 — Παραγγελία της εβδομάδας (πρόταση ανά προμηθευτή, Κυριακή 20:00)
+- Κατάσταση: PR ανοιχτό, AWAITING LAB.
+- Αρχείο: CHECKPOINTS/CHANGES/2026-12-23-weekly-order.md
+## 2026-12-23 — Φθηνότερος προμηθευτής (ίδιο είδος ακριβότερα → ετήσια διαφορά, Δευτέρα 09:00)
+- Κατάσταση: PR ανοιχτό, AWAITING LAB.
+- Αρχείο: CHECKPOINTS/CHANGES/2026-12-23-cheaper-supplier.md
 ## 2026-12-23 — Φύλακας κέρδους (αύξηση κόστους → απώλεια/μήνα → προτεινόμενη λιανική)
 - Κατάσταση: PR ανοιχτό, AWAITING LAB (ΕΡΓΑΣΤΗΡΙΟ με module Claude).
 - Αρχείο: CHECKPOINTS/CHANGES/2026-12-23-profit-guard.md
 ## 23/12/2026 — Ταμεία: πέντε διορθώσεις (#4740 #4715 #4723 #4751 #4748) · `fix/registers-pack-20261223` · AWAITING CI
 
 FTEXT έλεγχος σφαλμάτων 443 → 0,24 ms, ρωσικά ονόματα RBS, ένδειξη διπλής πώλησης, RBS εκτός σύνδεσης, αναζήτηση πωλήσεων βάρδιας. [Checkpoint](CHANGES/2026-12-23-registers-pack.md)
+## 2026-12-23 — Έτοιμα τιμολόγια (πρόχειρα → έτοιμα / τι λείπει, email 08:00/16:00)
+- Αρχείο: CHECKPOINTS/CHANGES/2026-12-23-invoice-readiness.md
 
 ## 2026-12-23 — Γραμμή ΕΦΚ δεν γίνεται είδος (κεντρικά)
 - Branch `excise-line-not-product`. Checkpoint: `CHECKPOINTS/CHANGES/2026-12-23-excise-line-not-product.md`. Αναφορά Λυκόβρυση ΝΙΟΜΑΣ ΤΔΑ_2_Α 31811.
