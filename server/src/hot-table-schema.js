@@ -1,3 +1,4 @@
+import {schemaStatementIsNoop} from './schema-noop.js';
 // ADD COLUMN IF NOT EXISTS still takes AccessExclusiveLock before checking
 // the column. Avoid that lock for the audited, already-installed hot columns.
 // Keep this deliberately narrow: unknown/multi-action SQL uses its old path.
@@ -132,7 +133,9 @@ export async function runSchemaBootstrap(client,statements,{lockTimeout="5s"}={}
       index++;continue;
     }
     const statement=statements[index];
-    await guarded(client,lockTimeout,tx=>executeHotTableBootstrap(tx,statement));
+    await guarded(client,lockTimeout,async tx=>{
+      if(!await schemaStatementIsNoop(tx,statement))await executeHotTableBootstrap(tx,statement);
+    });
   }
 }
 
