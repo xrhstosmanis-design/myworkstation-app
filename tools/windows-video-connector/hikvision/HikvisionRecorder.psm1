@@ -158,7 +158,7 @@ function Save-HikvisionRecordingWithCurl([hashtable]$Context,[string]$Body,[stri
     # The password goes through standard input, never through the process command line.
     $result=Invoke-HiddenProcess $curl.Source $arguments 250000 ('user = "'+$login+'"')
     $code=0; [void][int]::TryParse($result.Output.Trim(),[ref]$code)
-    if ($result.ExitCode -ne 0) { throw ('HIKVISION_DOWNLOAD_FAILED_'+$result.ExitCode) }
+    if ($result.ExitCode -ne 0) { Write-Verbose $result.Errors; throw ('HIKVISION_DOWNLOAD_FAILED_'+$result.ExitCode) }
     Assert-HikvisionStatus $Context $code 'DOWNLOAD'
     if (!(Test-RecordingFile $Path)) { throw 'HIKVISION_DOWNLOAD_REFUSED' }
   } finally { Remove-Item -LiteralPath $bodyPath -Force -ErrorAction SilentlyContinue }
@@ -167,12 +167,14 @@ function Invoke-HiddenProcess([string]$File,[string]$Arguments,[int]$TimeoutMs,[
   $info=New-Object Diagnostics.ProcessStartInfo
   $info.FileName=$File; $info.Arguments=$Arguments; $info.UseShellExecute=$false; $info.CreateNoWindow=$true
   $info.RedirectStandardOutput=$true; $info.RedirectStandardError=$true; $info.RedirectStandardInput=$true
-  $process=[Diagnostics.Process]::Start($info)
+  # .NET Framework writes a byte order mark to the new process when the console is UTF-8; curl rejects it.
+  $encoding=$null
+  if ($InputText) { try { $encoding=[Console]::InputEncoding; [Console]::InputEncoding=New-Object Text.UTF8Encoding($false) } catch { $encoding=$null } }
+  try { $process=[Diagnostics.Process]::Start($info) } finally { if ($encoding) { try { [Console]::InputEncoding=$encoding } catch {} } }
   try {
     try { $process.PriorityClass=[Diagnostics.ProcessPriorityClass]::BelowNormal } catch {}
     $out=$process.StandardOutput.ReadToEndAsync(); $err=$process.StandardError.ReadToEndAsync()
     if ($InputText) {
-      # Raw bytes: .NET Framework can put a byte order mark before text, which curl rejects.
       $bytes=(New-Object Text.UTF8Encoding($false)).GetBytes($InputText+"`n")
       $process.StandardInput.BaseStream.Write($bytes,0,$bytes.Length); $process.StandardInput.BaseStream.Flush()
     }
@@ -186,7 +188,8 @@ function Get-RecordingSeconds([hashtable]$Context,[string]$Path) {
   if ($probe.Errors -match 'Duration: (\d+):(\d+):(\d+)') { return [int]$Matches[1]*3600+[int]$Matches[2]*60+[int]$Matches[3] }
   return $null
 }
-function Save-HikvisionClip([hashtable]$Context,[int]$Channel,[DateTimeOffset]$StartAt,[DateTimeOffset]$EndAt,[string]$OutputPath) {
+function Save-HikvisionClip {
+  [CmdletBinding()]param([hashtable]$Context,[int]$Channel,[DateTimeOffset]$StartAt,[DateTimeOffset]$EndAt,[string]$OutputPath)
   $seconds=($EndAt-$StartAt).TotalSeconds
   if ($seconds -le 0 -or $seconds -gt 600) { throw 'HIKVISION_INVALID_WINDOW' }
   if (!$Context.Ffmpeg -or !(Test-Path -LiteralPath $Context.Ffmpeg -PathType Leaf)) { throw 'FFMPEG_REQUIRED_FOR_BROWSER_PREVIEW' }

@@ -65,7 +65,7 @@ try{
       @{Name='GET download';Options=@{method='GET'};Label='LOCAL';Shift=2;File=$clip}
     )){
       $base=Start-Mock $case.Options $case.File;$context=New-TestContext $base
-      Save-HikvisionClip $context 4 $from $to $out
+      Save-HikvisionClip $context 4 $from $to $out -Verbose
       $seen=Get-MockState $base;$text=Get-Streams $out
       Assert ($context.TimeLabel -eq $case.Label) ($case.Name+': time label '+$context.TimeLabel)
       Assert ($seen.download[-1][0] -eq $from.UtcDateTime.AddHours($case.Shift).ToString('yyyyMMddTHHmmss')+'Z') ($case.Name+': requested start '+$seen.download[-1][0])
