@@ -9,7 +9,7 @@ Deploy #4938 (20:03Z) και #4939 (20:25Z): `update_failed`. Στην εκκί�
 ## Αλλαγή
 - `server/src/integrations/efood/lab-receiver-postgres.js`: `ensureEfoodLabReceiverSchema` μόνο ελέγχει ότι υπάρχουν οι πίνακες (503 `EFOOD_LAB_RECEIVER_PENDING_REVIEW` αλλιώς). Η DDL μένει στο `createEfoodLabReceiverSchema`, που δεν το καλεί κανένα route.
 - Δοκιμές: `server/test/efood-lab-receiver-no-runtime-ddl.test.js` (νέο), `efood-lab-receiver-postgres.test.js` φτιάχνει τους πίνακες ρητά.
-- Παραγωγή (με έγκριση ιδιοκτήτη 23/12 22:36): `DROP TABLE "EfoodWebhookAttempt", "EfoodLabOrder"` (άδειοι).
+- `server/scripts/drop-empty-efood-lab-receiver.js` (νέο, στο `npm start` πριν από τον έλεγχο lifecycle): σβήνει τους δύο πίνακες μόνο όσο είναι άδειοι (ίδιο μοτίβο με `drop-empty-catalog-replace-audit.js`). Έγκριση ιδιοκτήτη 23/12 22:36. Στις 22:40 ήταν 0 γραμμές και οι δύο.
 
 ## Εκκρεμεί (συνεδρία efood)
 Δήλωση των δύο πινάκων στο lifecycle (όπως `EfoodLabOrderRun`) και ελεγμένη εγκατάσταση· μέχρι τότε ο δέκτης LAB απαντά 503.

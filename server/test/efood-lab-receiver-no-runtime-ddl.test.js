@@ -15,3 +15,12 @@ test("the efood LAB receiver never creates its tables at runtime",async()=>{
     assert.doesNotMatch(text,/createEfoodLabReceiverSchema/,route);
   }
 });
+
+test("startup drops the two LAB tables only while they are empty, before the lifecycle check",async()=>{
+  const script=await readFile(new URL("../scripts/drop-empty-efood-lab-receiver.js",import.meta.url),"utf8");
+  assert.match(script,/\['EfoodWebhookAttempt','EfoodLabOrder'\]/);
+  assert.match(script,/if\(count\.n===0\)\{\n\s+await prisma\.\$executeRawUnsafe\(`DROP TABLE IF EXISTS "\$\{table\}"`\)/);
+  const start=JSON.parse(await readFile(new URL("../../package.json",import.meta.url),"utf8")).scripts.start.split(" && ");
+  const drop=start.indexOf("node server/scripts/drop-empty-efood-lab-receiver.js"),check=start.indexOf("node server/scripts/ensure-pos-cash-paper-schema.js");
+  assert.ok(drop>=0&&check>drop);
+});
