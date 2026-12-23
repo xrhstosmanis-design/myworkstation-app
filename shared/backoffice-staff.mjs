@@ -116,7 +116,7 @@ export const staffPermissionSections=Object.freeze([...storeWritePermissionSecti
   {key:'operator-profiles',label:'Χειριστές POS',actions:[{key:'operator-profiles.manage-permissions',label:'Αλλαγή δικαιωμάτων χειριστών POS',description:'Αλλάζει τις επιλογές POS υπαλλήλων στο επιλεγμένο κατάστημα.'},{key:'operator-profiles.copy-permissions',label:'Αντιγραφή δικαιωμάτων POS μεταξύ χειριστών',description:'Αντιγράφει μόνο τα δικαιώματα POS μεταξύ δύο ενεργών χειριστών υπαλλήλων του επιλεγμένου καταστήματος.',requires:['operator-profiles.manage-permissions']},{key:'operator-profiles.reset-pin',label:'Αλλαγή PIN υπάρχοντος χειριστή',description:'Ορίζει νέο PIN για ενεργό χειριστή υπάλληλο στο επιλεγμένο κατάστημα.',requires:['operator-profiles.manage-permissions']},{key:'operator-profiles.create-employee',label:'Δημιουργία χειριστή POS με αρχικό PIN',requires:['operator-profiles.manage-permissions']},{key:'operator-profiles.manage-pos-access',label:'Ενεργοποίηση και απενεργοποίηση πρόσβασης POS',description:'Αλλάζει τη συνολική πρόσβαση στο POS υπαλλήλων του επιλεγμένου καταστήματος.',requires:['operator-profiles.manage-permissions']}]},
   {key:'employees',label:'Προσωπικό',actions:[
     {key:'payroll.read',label:'Προβολή μισθοδοσίας',description:'Βλέπει προεπισκόπηση μισθοδοσίας, περιόδους, ποσά πληρωμών και υπόλοιπα του επιλεγμένου καταστήματος.'},
-    {key:'payroll.manage',label:'Δημιουργία μισθοδοσίας',description:'Δημιουργεί και επανυπολογίζει την περίοδο μισθοδοσίας του επιλεγμένου καταστήματος.',requires:['payroll.read']},
+    {key:'payroll.manage',label:'Δημιουργία μισθοδοσίας',description:'Δημιουργεί και επανυπολογίζει την περίοδο μισθοδοσίας και συνδέει έξοδα ταμείου με εργαζόμενο, στο επιλεγμένο κατάστημα.',requires:['payroll.read']},
     {key:'payroll.rates',label:'Ορισμός αμοιβής εργαζομένων',description:'Ορίζει ποσό ανά ώρα, ημερομίσθιο ή μηνιαίο ποσό για εργαζομένους του επιλεγμένου καταστήματος.',requires:['payroll.read']},
     {key:'payroll.pay',label:'Πληρωμή μισθοδοσίας',description:'Καταχωρίζει πληρωμές έως το υπόλοιπο κάθε εργαζομένου. Για μετρητά από βάρδια χρειάζεται και το δικαίωμα πληρωμών με μετρητά.',requires:['payroll.read']},
     {key:'payroll.close',label:'Οριστικό κλείδωμα μισθοδοσίας',description:'Κλειδώνει εξοφλημένη περίοδο. Μετά δεν γίνονται αλλαγές.',requires:['payroll.read']},
@@ -292,8 +292,9 @@ export function staffRequestCapability(method,path,body={},query={}){
   if(method==='GET'&&/^\/api\/promotion-analytics\/stores\/[^/]+$/.test(path))return 'promotions.advanced.read';
   if(method==='GET'&&['/api/price-catalog/promotions/scoped','/api/price-catalog/promotions/analysis'].includes(path))return 'promotions.read';
   if(method==='GET'&&/^\/api\/platform\/store-modules\/companies\/[^/]+\/stores\/[^/]+\/workforce-v2\/payroll\/(?:preview|periods(?:\/[^/]+)?)$/.test(path))return 'payroll.read';
-  const payrollWrite=path.match(/^\/api\/platform\/store-modules\/companies\/[^/]+\/stores\/[^/]+\/workforce-v2\/payroll\/(?:(open-cash-sessions)|(periods)|periods\/[^/]+\/(recalculate|payments|close)|employees\/[^/]+\/(rate))$/);
+  const payrollWrite=path.match(/^\/api\/platform\/store-modules\/companies\/[^/]+\/stores\/[^/]+\/workforce-v2\/payroll\/(?:(till-expenses)(?:\/[^/]+\/link)?|(open-cash-sessions)|(periods)|periods\/[^/]+\/(recalculate|payments|close)|employees\/[^/]+\/(rate))$/);
   if(payrollWrite){
+    if(payrollWrite[1])return method===(path.endsWith('/link')?'PUT':'GET')?'payroll.manage':null;
     const target=payrollWrite.slice(1).find(Boolean),verb={'open-cash-sessions':'GET',rate:'PATCH'}[target]||'POST';
     if(method===verb)return {'open-cash-sessions':'payroll.pay',periods:'payroll.manage',recalculate:'payroll.manage',payments:'payroll.pay',close:'payroll.close',rate:'payroll.rates'}[target];
   }
@@ -324,8 +325,8 @@ export function staffRequestCapability(method,path,body={},query={}){
   const operatorPermissions=path.match(/^\/api\/operator-management\/stores\/[^/]+\/employee-permissions(?:\/([^/]+))?$/);
   if(operatorPermissions&&((method==='GET'&&!operatorPermissions[1])||(method==='PATCH'&&operatorPermissions[1])))return 'operator-profiles.manage-permissions';
   if(method==='POST'&&/^\/api\/platform\/store-modules\/companies\/[^/]+\/stores\/[^/]+\/workforce-v2\/attendance\/clock$/.test(path))return 'attendance.clock';
-  const attendanceAction=method==='POST'&&path.match(/^\/api\/platform\/store-modules\/companies\/[^/]+\/stores\/[^/]+\/workforce-v2\/attendance\/[^/]+\/(correct-hours|approve-review|approve-over-8-hours)$/);
-  if(attendanceAction)return {'correct-hours':'attendance.correct','approve-review':'attendance.approve-review','approve-over-8-hours':'attendance.approve-overtime'}[attendanceAction[1]];
+  const attendanceAction=method==='POST'&&path.match(/^\/api\/platform\/store-modules\/companies\/[^/]+\/stores\/[^/]+\/workforce-v2\/attendance\/[^/]+\/(correct-hours|reassign|approve-review|approve-over-8-hours)$/);
+  if(attendanceAction)return {'correct-hours':'attendance.correct',reassign:'attendance.correct','approve-review':'attendance.approve-review','approve-over-8-hours':'attendance.approve-overtime'}[attendanceAction[1]];
   const leaveCollection=path.match(/^\/api\/platform\/store-modules\/companies\/[^/]+\/stores\/[^/]+\/workforce-v2\/leaves(\/eligible-employees)?$/);
   if(leaveCollection&&((method==='POST'&&!leaveCollection[1])||(method==='GET'&&leaveCollection[1])))return 'leaves.create';
   const workforceAction=path.match(/^\/api\/platform\/store-modules\/companies\/[^/]+\/stores\/[^/]+\/workforce-v2\/(shift-templates|rules)(?:\/([^/]+)(\/status)?)?$/);

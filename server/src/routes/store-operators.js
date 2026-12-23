@@ -11,6 +11,9 @@ import { auth } from "../middleware/auth.js";
 import {createLegacyWorkCardCode,createWorkCardCode,normalizeWorkCard} from "../workforce-card-code.js";
 import {lockWorkforcePosOwner,workforcePosPin} from "../services/workforce-pos-account.js";
 
+import {casualName,casualOperatorExpired,casualPhone,expiredCasualOperators,isCasualOperator,startCasualOperator} from "../services/casual-shift.js";
+import {sendEmail} from "../services/mail.js";
+
 const router=Router();
 let tablesPromise;
 
@@ -300,6 +303,25 @@ function operatorPermissions(role){
   const common=["CASH_CONTROL","ATTENDANCE","STORE_LEDGER"];
   return role==="MANAGER"?[...common,"STORE_LEDGER_REVIEW","TRANSACTION_REVERSAL"]:common;
 }
+function operatorLogin(operator,operatorSessionId){
+  return {
+    token:operatorToken(operator,operatorSessionId),
+    user:{id:operator.id,employeeId:operator.employeeId,fullName:operator.displayName,role:operator.role,operator:true,permissions:operatorPermissions(operator.role)},
+    store:{id:operator.storeId,name:operator.storeName,terminalPos:operator.terminalPos},
+    company:{id:operator.companyId,name:operator.companyName}
+  };
+}
+const CASUAL_EXPIRED="Το PIN της έκτακτης βάρδιας έληξε. Για νέα βάρδια πάτησε «Είμαι έκτακτος».";
+async function notifyCasualShift(store,operator){
+  const owners=await prisma.user.findMany({where:{companyId:store.companyId,role:"OWNER"},select:{email:true}});
+  const to=[...new Set([store.responsibleEmail,...owners.map(row=>row.email)].map(value=>String(value||"").trim().toLowerCase()).filter(Boolean))];
+  if(!to.length)return;
+  const subject=`Έκτακτη βάρδια · ${store.name}`;
+  const text=[`Κατάστημα: ${store.name}`,`Εργαζόμενος: ${operator.displayName}`,`Ταμείο: ${operator.terminalPos}`,`Ώρα: ${new Date().toLocaleString("el-GR",{timeZone:"Europe/Athens",hour12:false})}`,"",operator.returning?"Έχει ξαναδουλέψει στο κατάστημα.":"Πρώτη φορά στο κατάστημα. Όρισε την αμοιβή του στη Μισθοδοσία.","Αν δεν τον γνωρίζεις, απενεργοποίησε τον χειριστή από τους Χειριστές POS."].join("\n");
+  const safe=text.replace(/[&<>"]/g,char=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"})[char]).replace(/\n/g,"<br>");
+  await sendEmail({companyId:store.companyId,storeId:store.id,to,subject,text,html:`<div style="font-family:Arial,sans-serif">${safe}</div>`});
+}
+
 async function audit({companyId,storeId,operatorId=null,actorId,eventType,details={}}){
   await prisma.$executeRaw`
     INSERT INTO "StoreOperatorAudit" ("id","companyId","storeId","operatorId","actorId","eventType","details")
@@ -377,7 +399,8 @@ router.get("/stores/:storeId/directory",route(async(req,res)=>{
            AND profile."posAccess" IS DISTINCT FROM false))
     ORDER BY c."displayName" ASC
   `;
-  res.json({store:{id:store.id,name:store.name,companyName:store.company.name},operators:rows});
+  const ended=rows.some(row=>isCasualOperator(row.id))?await expiredCasualOperators(prisma,{companyId:store.companyId,storeId:store.id}):new Set();
+  res.json({store:{id:store.id,name:store.name,companyName:store.company.name},operators:rows.filter(row=>!ended.has(row.id))});
 }));
 
 router.post("/login/pin",route(async(req,res)=>{
@@ -402,18 +425,35 @@ router.post("/login/pin",route(async(req,res)=>{
     await recordLoginFailure(body.storeId,subjectKey);
     return res.status(401).json({error:"Λανθασμένο PIN."});
   }
+  if(await casualOperatorExpired(prisma,operator))return res.status(401).json({error:CASUAL_EXPIRED,code:"CASUAL_SHIFT_ENDED"});
   Object.assign(operator,await resolveLoginTerminal(body.storeId,body.terminalToken,operator.terminalPos));
   await assertOperatorTerminalAvailable(operator);
   await clearLoginFailures(body.storeId,subjectKey);
   await prisma.$executeRaw`UPDATE "StoreOperatorCredential" SET "lastLoginAt"=NOW() WHERE "id"=${operator.id}`;
   const operatorSessionId=await createOperatorSession(req,operator,identity.pinHash);
   await audit({companyId:operator.companyId,storeId:operator.storeId,operatorId:operator.id,actorId:operator.id,eventType:"OPERATOR_LOGIN_PIN",details:{employeeId:operator.employeeId,terminalPos:operator.terminalPos}});
-  res.json({
-    token:operatorToken(operator,operatorSessionId),
-    user:{id:operator.id,employeeId:operator.employeeId,fullName:operator.displayName,role:operator.role,operator:true,permissions:operatorPermissions(operator.role)},
-    store:{id:operator.storeId,name:operator.storeName,terminalPos:operator.terminalPos},
-    company:{id:operator.companyId,name:operator.companyName}
-  });
+  res.json(operatorLogin(operator,operatorSessionId));
+}));
+
+// «Είμαι έκτακτος»: only from an activated till of the store, never from a plain web page.
+router.post("/login/casual",route(async(req,res)=>{
+  const body=z.object({storeId:z.string().min(2),fullName:z.string().max(200),phone:z.string().max(40),pin:z.string().regex(/^\d{4,8}$/),terminalToken:z.string().min(20)}).parse(req.body);
+  const store=await activeStore(body.storeId),terminal=await resolveLoginTerminal(store.id,body.terminalToken,null);
+  const subjectKey=loginSubject("CASUAL",terminal.terminalId);
+  await assertLoginAllowed(store.id,subjectKey);
+  const fullName=casualName(body.fullName),phone=casualPhone(body.phone);
+  if(/^(\d)\1+$/.test(body.pin)||"0123456789".includes(body.pin))return res.status(400).json({error:"Διάλεξε PIN που δεν μαντεύεται εύκολα."});
+  await assertPosShiftOwner(prisma,{companyId:store.companyId,storeId:store.id,operatorId:"casual",terminalPos:String(terminal.terminalPos||"MAIN").trim().toUpperCase()});
+  const pinHash=await bcrypt.hash(body.pin,12);
+  let operator;
+  try{operator=await prisma.$transaction(tx=>startCasualOperator(tx,{store,terminal,fullName,phone,pinHash}))}
+  catch(error){if(error?.status===409)await recordLoginFailure(store.id,subjectKey);throw error}
+  Object.assign(operator,terminal,{storeName:store.name,companyName:store.company.name});
+  const operatorSessionId=await createOperatorSession(req,operator,pinHash);
+  await clearLoginFailures(store.id,subjectKey);
+  await prisma.$executeRaw`UPDATE "StoreOperatorCredential" SET "lastLoginAt"=NOW() WHERE "id"=${operator.id}`;
+  res.status(201).json(operatorLogin(operator,operatorSessionId));
+  notifyCasualShift(store,operator).catch(error=>console.error("Casual shift email failed:",error?.message||error));
 }));
 
 router.post("/login/chat-pin",route(async(req,res)=>{
@@ -423,6 +463,7 @@ router.post("/login/chat-pin",route(async(req,res)=>{
   const rows=await prisma.$queryRaw`SELECT c.*,e."active" AS "employeeActive",s."name" AS "storeName",co."name" AS "companyName" FROM "StoreOperatorCredential" c JOIN "Employee" e ON e."id"=c."employeeId" JOIN "Store" s ON s."id"=c."storeId" JOIN "Company" co ON co."id"=c."companyId" WHERE c."storeId"=${body.storeId} AND c."employeeId"=${body.employeeId} AND c."active"=TRUE AND e."active"=TRUE AND s."active"=TRUE AND co."active"=TRUE LIMIT 1`;
   const operator=rows[0];
   if(!operator||!operator.pinHash||!(await bcrypt.compare(body.pin,operator.pinHash))){await recordLoginFailure(body.storeId,subjectKey);return res.status(401).json({error:"Λανθασμένο PIN."});}
+  if(await casualOperatorExpired(prisma,operator))return res.status(401).json({error:CASUAL_EXPIRED,code:"CASUAL_SHIFT_ENDED"});
   await clearLoginFailures(body.storeId,subjectKey);
   if(await chatAccessRevoked(prisma,{id:operator.storeId,companyId:operator.companyId},operator.id)){
     return res.status(403).json({error:"Η πρόσβαση στο Chat αυτού του καταστήματος έχει ανακληθεί.",code:"STORE_CHAT_ACCESS_REVOKED"});
@@ -438,6 +479,7 @@ router.post("/login/mobile-pin",route(async(req,res)=>{
   const rows=await prisma.$queryRaw`SELECT c.*,e."active" AS "employeeActive",s."name" AS "storeName",co."name" AS "companyName" FROM "StoreOperatorCredential" c JOIN "Employee" e ON e."id"=c."employeeId" JOIN "Store" s ON s."id"=c."storeId" JOIN "Company" co ON co."id"=c."companyId" WHERE c."storeId"=${body.storeId} AND c."employeeId"=${body.employeeId} AND c."active"=TRUE AND e."active"=TRUE AND s."active"=TRUE AND co."active"=TRUE LIMIT 1`;
   const operator=rows[0];
   if(!operator||!operator.pinHash||!(await bcrypt.compare(body.pin,operator.pinHash))){await recordLoginFailure(body.storeId,subjectKey);return res.status(401).json({error:"Λανθασμένο PIN."});}
+  if(await casualOperatorExpired(prisma,operator))return res.status(401).json({error:CASUAL_EXPIRED,code:"CASUAL_SHIFT_ENDED"});
   await clearLoginFailures(body.storeId,subjectKey);
   await audit({companyId:operator.companyId,storeId:operator.storeId,operatorId:operator.id,actorId:operator.id,eventType:"WORKFORCE_MOBILE_LOGIN",details:{employeeId:operator.employeeId}});
   res.json({token:mobileEmployeeToken(operator),user:{id:operator.id,employeeId:operator.employeeId,fullName:operator.displayName,role:operator.role,operator:true,permissions:["WORK_CARD_SELF"]},store:{id:operator.storeId,name:operator.storeName},company:{id:operator.companyId,name:operator.companyName}});
