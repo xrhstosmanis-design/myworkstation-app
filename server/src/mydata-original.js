@@ -14,6 +14,7 @@ import {parseEpsilonAirtimeLines} from './lib/mydata-epsilon-airtime-lines.js';
 import {parseEntersoftLines} from './lib/mydata-entersoft-lines.js';
 import {parseImpactViewerLines} from './lib/mydata-impact-viewer-lines.js';
 import {parseAlphapsifiakiViewerLines} from './lib/mydata-alphapsifiaki-viewer-lines.js';
+import {parseEntersoftSimpleLines} from './lib/mydata-entersoft-simple-lines.js';
 import {parseEntersoftReturnLines,parseIlydaLines,parseEpsilonCreditLines} from './lib/mydata-aggregate-original-lines.js';
 import {myDataPrintedEconomicsRowsFingerprint} from './lib/mydata-printed-economics-review.js';
 import {verifiedMyDataDraftPrintedEconomics} from './lib/mydata-draft-source-lines.js';
@@ -377,6 +378,16 @@ export function entersoftAggregateGroups(lines,row){
   return sum('net')===cents(row.totalNet)&&sum('vat')===cents(row.totalVat)?groups:null;
 }
 
+// Every printed VAT group of the simple layout must equal its myDATA aggregate.
+function simpleLinesMatchingGroups(preview,groups){
+  if(!preview)return null;
+  const cents=value=>Math.round(Number(value)*100);
+  for(const group of groups){
+    const lines=preview.lines.filter(line=>line.vatRate===group.rate);
+    if(!lines.length||lines.reduce((t,l)=>t+cents(l.netAmount),0)!==cents(group.net)||lines.reduce((t,l)=>t+cents(l.vatAmount),0)!==cents(group.vat))return null;
+  }
+  return preview.lines.every(line=>groups.some(group=>group.rate===line.vatRate))?preview:null;
+}
 export async function readEntersoftOriginal(row,attachment){
   try{
     if(String(row.invoiceType)!=='1.1'||(row.currency&&row.currency!=='EUR'))return null;
@@ -392,7 +403,9 @@ export async function readEntersoftOriginal(row,attachment){
     if(bytes.length<100||bytes.length>3400000||bytes.subarray(0,5).toString()!=='%PDF-'||textHash(bytes)!==attachment.checksum)return null;
     const {text,pageCount}=await readOriginalPdf(bytes);
     verifyAirtimeOriginalIdentity(text,row);
-    const preview=parseEntersoftLines(text,pageCount,{netAmount:row.totalNet,vatAmount:row.totalVat,grossAmount:row.totalGross},groups);
+    const totals={netAmount:row.totalNet,vatAmount:row.totalVat,grossAmount:row.totalGross};
+    // 22/12/2026: the Entersoft ONE simple layout (e.g. ΜΑΝΕΤΑΣ) is read when the returns layout does not match.
+    const preview=parseEntersoftLines(text,pageCount,totals,groups)||simpleLinesMatchingGroups(parseEntersoftSimpleLines(text,pageCount,totals),groups);
     return preview?{...preview,groups,canPrefill:true}:null;
   }catch{return null}
 }
@@ -422,7 +435,8 @@ export async function readAggregateOriginal(row,attachment){
     if(bytes.length<100||bytes.length>3400000||bytes.subarray(0,5).toString()!=='%PDF-'||textHash(bytes)!==attachment.checksum)return null;
     const {text,pageCount}=await readOriginalPdf(bytes);
     if(epsilon8)verifyAirtimeOriginalIdentity(text,row);else verifyOriginalText(text,row);
-    const preview=parser(text,pageCount,{netAmount:row.totalNet,vatAmount:row.totalVat,grossAmount:row.totalGross});
+    const totals={netAmount:row.totalNet,vatAmount:row.totalVat,grossAmount:row.totalGross};
+    const preview=parser(text,pageCount,totals)||(parser===parseEntersoftReturnLines?parseEntersoftSimpleLines(text,pageCount,totals):null);
     if(!preview)return null;
     // Every printed VAT group must equal its myDATA aggregate.
     const cents=value=>Math.round(Number(value)*100);
