@@ -19,3 +19,10 @@ export function lazyRuntimeTableStatements(){
    return match[1];
   }));
 }
+
+// Columns appended by real routes on first use, in the order the routes issue them.
+export function lazyColumnStatements(){
+ return ['routes/store-transactions.js','routes/owner-payments-import.js','routes/owner-bank-payments-preview.js','routes/payment-device-attempts.js'].flatMap(file=>
+  [...readFileSync(new URL('../../src/'+file,import.meta.url),'utf8').matchAll(/ALTER TABLE "(\w+)" ADD COLUMN IF NOT EXISTS "(\w+)" [^`';]+/g)]
+   .filter(match=>['StoreTransaction','Supplier','PaymentDeviceRouteAttempt'].includes(match[1])).map(match=>match[0]));
+}

@@ -114,6 +114,26 @@ export function reviewedPosCashPaperPurchaseOrderLineColumns(plan, expected, act
  return [...expected,...measureNames.map(name=>[name,'text',false])];
 }
 
+// Columns that existing features append on their first use. Each entry is the
+// exact definition issued by the application. Any subset may be present, always
+// after the reviewed columns; every other extra column still fails closed.
+const lazyColumns={
+ StoreTransaction:[['returnablePackagingOffset','numeric(12,2)'],['sourceRef','text'],['sourceHash','text'],['importedAt','timestamp with time zone']],
+ Supplier:[['iban','text']],
+ PaymentDeviceRouteAttempt:[['providerTransactionId','text'],['providerReference','text'],['errorCode','text'],['reconciliationNote','text'],['parentAttemptId','text'],
+  ['attemptNo','integer',true,'1'],['resolvedAt','timestamp with time zone'],['updatedAt','timestamp with time zone',true,'now()']]
+};
+const lazyReviewedColumns=['PaymentDeviceRouteAttempt.providerTransactionId','PaymentDeviceRouteAttempt.parentAttemptId'];
+export function reviewedPosCashPaperLazyColumns(plan,name,expected,actual){
+ const allowed=lazyColumns[name];
+ if(!allowed||plan.id!==definition.profileId||plan.planHash!==definition.planHash||plan.executionDisabled!==true||actual.length<=expected.length)return expected;
+ const extensions=actual.slice(expected.length);
+ if(new Set(extensions.map(column=>column.name)).size!==extensions.length
+  ||!extensions.every(column=>!expected.some(([known])=>known===column.name)&&column.identity===''&&column.generated===''
+   &&allowed.some(([known,type,notNull=false,defaultExpression=null])=>known===column.name&&type===column.type&&notNull===column.notNull&&defaultExpression===column.defaultExpression)))return expected;
+ return [...expected,...extensions.map(column=>[column.name,column.type,column.notNull])];
+}
+
 export async function projectPosCashPaperPriceCheckerCatalogue(tx,plan,schema){
  if(plan?.id!==definition.profileId)return plan;
  if(plan.planHash!==definition.planHash||plan.executionDisabled!==true||typeof schema!=='string'||!schema||schema.length>128
@@ -143,7 +163,7 @@ export async function projectPosCashPaperPriceCheckerCatalogue(tx,plan,schema){
  // includes exact, already-present non-owning operational tables. The ordinary
  // validator still rejects every unknown relation and every missing base table.
  return {...plan,knownTables:[...plan.knownTables,...presentNames],knownColumns,
-  reviewedColumns:[...(plan.reviewedColumns||[]),...present.flatMap(table=>table.columns.map(([column])=>table.name+'.'+column))],
+  reviewedColumns:[...(plan.reviewedColumns||[]),...lazyReviewedColumns,...present.flatMap(table=>table.columns.map(([column])=>table.name+'.'+column))],
   preservedOperationalTables:[...plan.preservedOperationalTables,...presentNames],
   posPriceCheckerCompatibility:{format:definition.format,definitionSha256,catalogueSha256:digest(canonical(actual)),preservedTables:presentNames,
    enrolledPlanHash:plan.planHash,executionEnabled:false}};

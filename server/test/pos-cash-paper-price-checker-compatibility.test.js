@@ -7,6 +7,7 @@ import {spawnSync} from 'node:child_process';
 import {fileURLToPath} from 'node:url';
 import {projectPosCashPaperPriceCheckerCatalogue,reviewedPosCashPaperStoreTransactionColumns} from '../src/services/pos-cash-paper-price-checker-compatibility.js';
 import {selectedStoreLifecycleManifest} from '../src/services/store-lifecycle-manifest.js';
+import {reviewedPosCashPaperLazyColumns} from '../src/services/pos-cash-paper-price-checker-compatibility.js';
 import {posCashPaperProfile,priceCheckerNames,loadReviewedWeeklyFixture} from './helpers/pos-cash-paper-compatibility-fixture.js';
 
 const definition=JSON.parse(readFileSync(new URL('../../ops/backup/lifecycle/pos-cash-paper-price-checker-compatibility.v1.json',import.meta.url),'utf8'));
@@ -163,4 +164,28 @@ test('every runtime table is declared for the startup catalogue',()=>{
  }};
  for(const folder of ['../src','../scripts'])walk(fileURLToPath(new URL(folder,import.meta.url)));
  assert.deepEqual([...undeclared].sort(),pending);
+});
+
+test('every column added at runtime to a reviewed table is declared',()=>{
+ const target=plan(),undeclared=new Set();
+ const purchaseOrderLine=['printedMeasureUnit','stockMeasureUnit'];
+ const lazyTables=['StoreTransaction','Supplier','PaymentDeviceRouteAttempt'];
+ const types={TEXT:'text',TIMESTAMPTZ:'timestamp with time zone',INTEGER:'integer','DECIMAL(12,2)':'numeric(12,2)'};
+ const walk=folder=>{for(const entry of readdirSync(folder,{withFileTypes:true})){
+  const path=join(folder,entry.name);
+  if(entry.isDirectory()){walk(path);continue}
+  if(!/\.m?js$/.test(entry.name))continue;
+  for(const alter of readFileSync(path,'utf8').matchAll(/ALTER TABLE(?: IF EXISTS)?(?: ONLY)? "(\w+)"([^`;]*)/g)){
+   const known=target.knownColumns[alter[1]];if(!known)continue;
+   for(const [,name,type,rest] of alter[2].matchAll(/ADD COLUMN(?: IF NOT EXISTS)? "(\w+)" ([A-Z]+(?:\(\d+,\d+\))?)([^,`']*)/g)){
+    if(known.some(([column])=>column===name)||alter[1]==='PurchaseOrderLine'&&purchaseOrderLine.includes(name))continue;
+    const defaultExpression=/DEFAULT NOW\(\)/.test(rest)?'now()':rest.match(/DEFAULT (\d+)/)?.[1]??null;
+    const column={name,type:types[type],notNull:/NOT NULL/.test(rest),identity:'',generated:'',defaultExpression};
+    const base=known.map(([knownName,knownType,notNull])=>({name:knownName,type:knownType,notNull}));
+    if(!lazyTables.includes(alter[1])||reviewedPosCashPaperLazyColumns(target,alter[1],known,[...base,column])===known)undeclared.add(alter[1]+'.'+name);
+   }
+  }
+ }};
+ for(const folder of ['../src','../scripts'])walk(fileURLToPath(new URL(folder,import.meta.url)));
+ assert.deepEqual([...undeclared].sort(),[]);
 });

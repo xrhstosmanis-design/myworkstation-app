@@ -1,12 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
-import {projectPosCashPaperPriceCheckerCatalogue,reviewedPosCashPaperPurchaseOrderLineColumns} from '../src/services/pos-cash-paper-price-checker-compatibility.js';
+import {projectPosCashPaperPriceCheckerCatalogue,reviewedPosCashPaperLazyColumns,reviewedPosCashPaperPurchaseOrderLineColumns} from '../src/services/pos-cash-paper-price-checker-compatibility.js';
 import {selectedStoreLifecycleManifest} from '../src/services/store-lifecycle-manifest.js';
 import {createLifecycleCatalogueReadiness,createLifecycleExecutionCore,transitionPosCashPaperCatalogue} from '../src/services/store-lifecycle-executor.js';
 import {createPosCashPaperCompatibilityFixture,installPriceCheckerFixtureTables,isolatedPosCashPaperDatabase,posCashPaperProfile,priceCheckerNames,verifyCurrentCashPaperStartup} from './helpers/pos-cash-paper-compatibility-fixture.js';
 
-import {lazyRuntimeTables,lazyRuntimeTableStatements} from './helpers/lazy-runtime-tables.js';
+import {lazyColumnStatements,lazyRuntimeTables,lazyRuntimeTableStatements} from './helpers/lazy-runtime-tables.js';
 import {ensureEfoodLabReceiverSchema} from '../src/integrations/efood/lab-receiver-postgres.js';
 
 const wasm=process.env.POS_CASH_PAPER_COMPATIBILITY_PGLITE_MODULE;
@@ -165,7 +165,7 @@ test('native production-profile startup accepts every table the application can 
  const f=await createPosCashPaperCompatibilityFixture(t,{presentTables:'all'});
  const ready=createLifecycleCatalogueReadiness(f.manifest);
  await ensureEfoodLabReceiverSchema(f.db);
- for(const sql of lazyRuntimeTableStatements())await f.db.$executeRawUnsafe(sql);
+ for(const sql of [...lazyRuntimeTableStatements(),...lazyColumnStatements()])await f.db.$executeRawUnsafe(sql);
  const present=await f.db.$queryRawUnsafe("SELECT tablename FROM pg_tables WHERE schemaname='public'");
  for(const name of Object.keys(lazyRuntimeTables))assert.ok(present.some(row=>row.tablename===name),name);
  const before=await f.snapshot();
@@ -177,4 +177,16 @@ test('native production-profile startup accepts every table the application can 
   await tx.$executeRawUnsafe('ALTER TABLE "PurchaseDocumentAdjustment" ADD COLUMN unexpected text');
   await assert.rejects(ready(tx),denied);throw rollback;
  },{timeout:60000}),error=>error===rollback);
+});
+
+test('late columns are accepted only with the exact definition the application issues',()=>{
+ const target=plan(),expected=target.knownColumns.Supplier;
+ const base=expected.map(([name,type,notNull])=>({name,type,notNull}));
+ const iban={name:'iban',type:'text',notNull:false,identity:'',generated:'',defaultExpression:null};
+ const review=(columns,name='Supplier',profile=target)=>reviewedPosCashPaperLazyColumns(profile,name,target.knownColumns[name],columns);
+ assert.deepEqual(review([...base,iban]),[...expected,['iban','text',false]]);
+ assert.equal(review(base),expected);
+ for(const drift of [{type:'integer'},{notNull:true},{name:'other'},{defaultExpression:"''::text"},{generated:'s'}])assert.equal(review([...base,{...iban,...drift}]),expected);
+ assert.equal(review([...base,iban,iban]),expected);
+ assert.equal(review([...base,iban],'Supplier',{...target,planHash:'other'}),expected);
 });
