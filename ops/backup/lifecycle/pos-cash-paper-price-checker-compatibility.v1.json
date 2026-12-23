@@ -827,6 +827,899 @@
           "onDelete": "c"
         }
       ]
+    },
+    {
+      "name": "InvoiceLearningDocument",
+      "source": "server/src/invoice-learning-lab-bootstrap.js",
+      "columns": [
+        [
+          "id",
+          "text",
+          true,
+          null
+        ],
+        [
+          "createdByUserId",
+          "text",
+          false,
+          null
+        ],
+        [
+          "supplierKey",
+          "text",
+          false,
+          null
+        ],
+        [
+          "supplierName",
+          "text",
+          false,
+          null
+        ],
+        [
+          "supplierTaxId",
+          "text",
+          false,
+          null
+        ],
+        [
+          "invoiceNumber",
+          "text",
+          false,
+          null
+        ],
+        [
+          "invoiceDate",
+          "date",
+          false,
+          null
+        ],
+        [
+          "filename",
+          "text",
+          false,
+          null
+        ],
+        [
+          "mimeType",
+          "text",
+          false,
+          null
+        ],
+        [
+          "ocrConfidence",
+          "numeric(6,2)",
+          false,
+          null
+        ],
+        [
+          "rawText",
+          "text",
+          false,
+          null
+        ],
+        [
+          "status",
+          "text",
+          true,
+          "'DRAFT'::text"
+        ],
+        [
+          "notes",
+          "text",
+          false,
+          null
+        ],
+        [
+          "createdAt",
+          "timestamp(3) without time zone",
+          true,
+          "CURRENT_TIMESTAMP"
+        ],
+        [
+          "updatedAt",
+          "timestamp(3) without time zone",
+          true,
+          "CURRENT_TIMESTAMP"
+        ]
+      ],
+      "primaryKey": [
+        "id"
+      ],
+      "indexes": [
+        {
+          "name": "InvoiceLearningDocument_status_idx",
+          "columns": [
+            "status",
+            "createdAt"
+          ],
+          "options": [
+            0,
+            3
+          ]
+        },
+        {
+          "name": "InvoiceLearningDocument_supplier_idx",
+          "columns": [
+            "supplierKey",
+            "createdAt"
+          ],
+          "options": [
+            0,
+            3
+          ]
+        }
+      ]
+    },
+    {
+      "name": "InvoiceLearningLine",
+      "source": "server/src/invoice-learning-lab-bootstrap.js",
+      "columns": [
+        [
+          "id",
+          "text",
+          true,
+          null
+        ],
+        [
+          "documentId",
+          "text",
+          true,
+          null
+        ],
+        [
+          "lineNo",
+          "integer",
+          true,
+          null
+        ],
+        [
+          "rawText",
+          "text",
+          false,
+          null
+        ],
+        [
+          "supplierItemCode",
+          "text",
+          false,
+          null
+        ],
+        [
+          "description",
+          "text",
+          false,
+          null
+        ],
+        [
+          "quantity",
+          "numeric(14,4)",
+          false,
+          null
+        ],
+        [
+          "unit",
+          "text",
+          false,
+          null
+        ],
+        [
+          "unitsPerPackage",
+          "numeric(14,4)",
+          false,
+          null
+        ],
+        [
+          "unitPrice",
+          "numeric(14,6)",
+          false,
+          null
+        ],
+        [
+          "discount1",
+          "numeric(8,4)",
+          false,
+          null
+        ],
+        [
+          "discount2",
+          "numeric(8,4)",
+          false,
+          null
+        ],
+        [
+          "discount3",
+          "numeric(8,4)",
+          false,
+          null
+        ],
+        [
+          "netUnitCost",
+          "numeric(14,6)",
+          false,
+          null
+        ],
+        [
+          "netValue",
+          "numeric(14,4)",
+          false,
+          null
+        ],
+        [
+          "vatRate",
+          "numeric(8,4)",
+          false,
+          null
+        ],
+        [
+          "masterProductId",
+          "text",
+          false,
+          null
+        ],
+        [
+          "masterProductName",
+          "text",
+          false,
+          null
+        ],
+        [
+          "barcode",
+          "text",
+          false,
+          null
+        ],
+        [
+          "barcodeSource",
+          "text",
+          false,
+          null
+        ],
+        [
+          "barcodeReference",
+          "text",
+          false,
+          null
+        ],
+        [
+          "matchConfidence",
+          "numeric(6,2)",
+          false,
+          null
+        ],
+        [
+          "fieldConfidence",
+          "jsonb",
+          true,
+          "'{}'::jsonb"
+        ],
+        [
+          "status",
+          "text",
+          true,
+          "'NEW'::text"
+        ],
+        [
+          "confirmedByUserId",
+          "text",
+          false,
+          null
+        ],
+        [
+          "confirmedAt",
+          "timestamp(3) without time zone",
+          false,
+          null
+        ],
+        [
+          "createdAt",
+          "timestamp(3) without time zone",
+          true,
+          "CURRENT_TIMESTAMP"
+        ],
+        [
+          "updatedAt",
+          "timestamp(3) without time zone",
+          true,
+          "CURRENT_TIMESTAMP"
+        ]
+      ],
+      "primaryKey": [
+        "id"
+      ],
+      "indexes": [
+        {
+          "name": "InvoiceLearningLine_doc_line_key",
+          "columns": [
+            "documentId",
+            "lineNo"
+          ],
+          "unique": true
+        },
+        {
+          "name": "InvoiceLearningLine_master_idx",
+          "columns": [
+            "masterProductId"
+          ]
+        }
+      ],
+      "foreignKeys": [
+        {
+          "name": "InvoiceLearningLine_documentId_fkey",
+          "columns": [
+            "documentId"
+          ],
+          "parentTable": "InvoiceLearningDocument",
+          "remoteColumns": [
+            "id"
+          ],
+          "onDelete": "c"
+        }
+      ]
+    },
+    {
+      "name": "SupplierInvoiceLearningProfile",
+      "source": "server/src/invoice-learning-lab-bootstrap.js",
+      "columns": [
+        [
+          "id",
+          "text",
+          true,
+          null
+        ],
+        [
+          "supplierKey",
+          "text",
+          true,
+          null
+        ],
+        [
+          "supplierName",
+          "text",
+          false,
+          null
+        ],
+        [
+          "supplierTaxId",
+          "text",
+          false,
+          null
+        ],
+        [
+          "patterns",
+          "jsonb",
+          true,
+          "'{}'::jsonb"
+        ],
+        [
+          "confirmedDocuments",
+          "integer",
+          true,
+          "0"
+        ],
+        [
+          "confirmedLines",
+          "integer",
+          true,
+          "0"
+        ],
+        [
+          "version",
+          "integer",
+          true,
+          "1"
+        ],
+        [
+          "status",
+          "text",
+          true,
+          "'LEARNING'::text"
+        ],
+        [
+          "lastConfirmedAt",
+          "timestamp(3) without time zone",
+          false,
+          null
+        ],
+        [
+          "createdAt",
+          "timestamp(3) without time zone",
+          true,
+          "CURRENT_TIMESTAMP"
+        ],
+        [
+          "updatedAt",
+          "timestamp(3) without time zone",
+          true,
+          "CURRENT_TIMESTAMP"
+        ]
+      ],
+      "primaryKey": [
+        "id"
+      ],
+      "unique": [
+        {
+          "name": "SupplierInvoiceLearningProfile_supplierKey_key",
+          "columns": [
+            "supplierKey"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "InvoiceLearningBarcodeCandidate",
+      "source": "server/src/invoice-learning-lab-bootstrap.js",
+      "columns": [
+        [
+          "id",
+          "text",
+          true,
+          null
+        ],
+        [
+          "lineId",
+          "text",
+          true,
+          null
+        ],
+        [
+          "barcode",
+          "text",
+          true,
+          null
+        ],
+        [
+          "source",
+          "text",
+          true,
+          null
+        ],
+        [
+          "reference",
+          "text",
+          false,
+          null
+        ],
+        [
+          "confidence",
+          "numeric(6,2)",
+          false,
+          null
+        ],
+        [
+          "status",
+          "text",
+          true,
+          "'CANDIDATE'::text"
+        ],
+        [
+          "createdAt",
+          "timestamp(3) without time zone",
+          true,
+          "CURRENT_TIMESTAMP"
+        ]
+      ],
+      "primaryKey": [
+        "id"
+      ],
+      "indexes": [
+        {
+          "name": "InvoiceLearningBarcodeCandidate_line_idx",
+          "columns": [
+            "lineId",
+            "createdAt"
+          ],
+          "options": [
+            0,
+            3
+          ]
+        }
+      ],
+      "foreignKeys": [
+        {
+          "name": "InvoiceLearningBarcodeCandidate_lineId_fkey",
+          "columns": [
+            "lineId"
+          ],
+          "parentTable": "InvoiceLearningLine",
+          "remoteColumns": [
+            "id"
+          ],
+          "onDelete": "c"
+        }
+      ]
+    },
+    {
+      "name": "RetailRfidTag",
+      "source": "server/src/rfid-exit-bootstrap.js",
+      "columns": [
+        [
+          "storeId",
+          "text",
+          true,
+          null
+        ],
+        [
+          "epc",
+          "text",
+          true,
+          null
+        ],
+        [
+          "productId",
+          "text",
+          true,
+          null
+        ],
+        [
+          "saleId",
+          "text",
+          false,
+          null
+        ],
+        [
+          "enrolledBy",
+          "text",
+          true,
+          null
+        ],
+        [
+          "enrolledAt",
+          "timestamp with time zone",
+          true,
+          "now()"
+        ],
+        [
+          "linkedBy",
+          "text",
+          false,
+          null
+        ],
+        [
+          "linkedAt",
+          "timestamp with time zone",
+          false,
+          null
+        ]
+      ],
+      "primaryKey": [
+        "storeId",
+        "epc"
+      ],
+      "indexes": [
+        {
+          "name": "RetailRfidTag_sale_idx",
+          "columns": [
+            "storeId",
+            "saleId"
+          ]
+        }
+      ],
+      "foreignKeys": [
+        {
+          "name": "RetailRfidTag_productId_fkey",
+          "columns": [
+            "productId"
+          ],
+          "parentTable": "Product",
+          "remoteColumns": [
+            "id"
+          ],
+          "onDelete": "c"
+        },
+        {
+          "name": "RetailRfidTag_saleId_fkey",
+          "columns": [
+            "saleId"
+          ],
+          "parentTable": "Sale",
+          "remoteColumns": [
+            "id"
+          ],
+          "onDelete": "n"
+        },
+        {
+          "name": "RetailRfidTag_storeId_fkey",
+          "columns": [
+            "storeId"
+          ],
+          "parentTable": "Store",
+          "remoteColumns": [
+            "id"
+          ],
+          "onDelete": "c"
+        }
+      ]
+    },
+    {
+      "name": "RetailRfidExitRead",
+      "source": "server/src/rfid-exit-bootstrap.js",
+      "columns": [
+        [
+          "sequence",
+          "bigint",
+          true,
+          "nextval('\"RetailRfidExitRead_sequence_seq\"'::regclass)"
+        ],
+        [
+          "storeId",
+          "text",
+          true,
+          null
+        ],
+        [
+          "deviceId",
+          "text",
+          true,
+          null
+        ],
+        [
+          "eventId",
+          "text",
+          true,
+          null
+        ],
+        [
+          "epc",
+          "text",
+          true,
+          null
+        ],
+        [
+          "state",
+          "text",
+          true,
+          null
+        ],
+        [
+          "productId",
+          "text",
+          false,
+          null
+        ],
+        [
+          "productName",
+          "text",
+          false,
+          null
+        ],
+        [
+          "exitName",
+          "text",
+          true,
+          null
+        ],
+        [
+          "occurredAt",
+          "timestamp with time zone",
+          true,
+          null
+        ],
+        [
+          "receivedAt",
+          "timestamp with time zone",
+          true,
+          "now()"
+        ]
+      ],
+      "primaryKey": [
+        "sequence"
+      ],
+      "unique": [
+        {
+          "name": "RetailRfidExitRead_storeId_deviceId_eventId_key",
+          "columns": [
+            "storeId",
+            "deviceId",
+            "eventId"
+          ]
+        }
+      ],
+      "indexes": [
+        {
+          "name": "RetailRfidExitRead_store_sequence_idx",
+          "columns": [
+            "storeId",
+            "sequence"
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "name": "RetailRfidExitRead_state_check",
+          "columns": [
+            "state"
+          ],
+          "expression": "(state = ANY (ARRAY['UNKNOWN_TAG'::text, 'UNPAID_TAG'::text, 'REVIEW_SALE'::text, 'PAID_TAG'::text]))"
+        }
+      ],
+      "foreignKeys": [
+        {
+          "name": "RetailRfidExitRead_storeId_fkey",
+          "columns": [
+            "storeId"
+          ],
+          "parentTable": "Store",
+          "remoteColumns": [
+            "id"
+          ],
+          "onDelete": "c"
+        }
+      ]
+    },
+    {
+      "name": "PurchaseDocumentAdjustment",
+      "source": "server/src/routes/purchase-document-adjustments.js",
+      "columns": [
+        [
+          "id",
+          "text",
+          true,
+          null
+        ],
+        [
+          "companyId",
+          "text",
+          true,
+          null
+        ],
+        [
+          "storeId",
+          "text",
+          true,
+          null
+        ],
+        [
+          "supplierId",
+          "text",
+          false,
+          null
+        ],
+        [
+          "purchaseDocumentId",
+          "text",
+          true,
+          null
+        ],
+        [
+          "adjustmentType",
+          "text",
+          true,
+          null
+        ],
+        [
+          "documentNumber",
+          "text",
+          false,
+          null
+        ],
+        [
+          "documentDate",
+          "timestamp with time zone",
+          true,
+          "now()"
+        ],
+        [
+          "amountNet",
+          "numeric(14,4)",
+          true,
+          "0"
+        ],
+        [
+          "amountVat",
+          "numeric(14,4)",
+          true,
+          "0"
+        ],
+        [
+          "amountGross",
+          "numeric(14,4)",
+          true,
+          "0"
+        ],
+        [
+          "status",
+          "text",
+          true,
+          "'DRAFT'::text"
+        ],
+        [
+          "linesJson",
+          "jsonb",
+          true,
+          "'[]'::jsonb"
+        ],
+        [
+          "matchedAmountGross",
+          "numeric(14,4)",
+          true,
+          "0"
+        ],
+        [
+          "createdByUserId",
+          "text",
+          false,
+          null
+        ],
+        [
+          "approvedByUserId",
+          "text",
+          false,
+          null
+        ],
+        [
+          "approvedAt",
+          "timestamp with time zone",
+          false,
+          null
+        ],
+        [
+          "createdAt",
+          "timestamp with time zone",
+          true,
+          "now()"
+        ],
+        [
+          "updatedAt",
+          "timestamp with time zone",
+          true,
+          "now()"
+        ]
+      ],
+      "primaryKey": [
+        "id"
+      ],
+      "unique": [
+        {
+          "name": "PurchaseDocumentAdjustment_companyId_documentNumber_key",
+          "columns": [
+            "companyId",
+            "documentNumber"
+          ]
+        }
+      ],
+      "indexes": [
+        {
+          "name": "PurchaseDocumentAdjustment_doc_idx",
+          "columns": [
+            "companyId",
+            "purchaseDocumentId",
+            "createdAt"
+          ],
+          "options": [
+            0,
+            0,
+            3
+          ]
+        }
+      ]
+    },
+    {
+      "name": "PlatformAiCreditEvent",
+      "source": "server/src/services/ai-provider-account-alert.js",
+      "columns": [
+        [
+          "id",
+          "text",
+          true,
+          null
+        ],
+        [
+          "detail",
+          "jsonb",
+          true,
+          "'{}'::jsonb"
+        ],
+        [
+          "createdAt",
+          "timestamp with time zone",
+          true,
+          "now()"
+        ]
+      ],
+      "primaryKey": [
+        "id"
+      ]
     }
   ]
 }

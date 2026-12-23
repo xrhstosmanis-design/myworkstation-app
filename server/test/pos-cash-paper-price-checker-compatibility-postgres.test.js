@@ -6,6 +6,9 @@ import {selectedStoreLifecycleManifest} from '../src/services/store-lifecycle-ma
 import {createLifecycleCatalogueReadiness,createLifecycleExecutionCore,transitionPosCashPaperCatalogue} from '../src/services/store-lifecycle-executor.js';
 import {createPosCashPaperCompatibilityFixture,installPriceCheckerFixtureTables,isolatedPosCashPaperDatabase,posCashPaperProfile,priceCheckerNames,verifyCurrentCashPaperStartup} from './helpers/pos-cash-paper-compatibility-fixture.js';
 
+import {lazyRuntimeTables,lazyRuntimeTableStatements} from './helpers/lazy-runtime-tables.js';
+import {ensureEfoodLabReceiverSchema} from '../src/integrations/efood/lab-receiver-postgres.js';
+
 const wasm=process.env.POS_CASH_PAPER_COMPATIBILITY_PGLITE_MODULE;
 const denied={code:'POS_CASH_PAPER_PRICE_CHECKER_CATALOGUE_CHANGED'};
 const plan=()=>{const manifest=selectedStoreLifecycleManifest({MWS_STORE_LIFECYCLE_PROFILE:posCashPaperProfile});return{...manifest,planHash:createHash('sha256').update(JSON.stringify(manifest)).digest('hex'),nodes:new Map(manifest.tables.map(node=>[node.name,node])),ordered:manifest.tables,preservedOperationalTables:manifest.preservedOperationalTables||[]}};
@@ -156,4 +159,22 @@ test('native production-profile startup preserves the exact lazy turnover alloca
   await assert.rejects(ready(tx),denied);
   throw rollback;
  }),error=>error===rollback);
+});
+
+test('native production-profile startup accepts every table the application can create later',{skip:!isolatedPosCashPaperDatabase(),timeout:180000},async t=>{
+ const f=await createPosCashPaperCompatibilityFixture(t,{presentTables:'all'});
+ const ready=createLifecycleCatalogueReadiness(f.manifest);
+ await ensureEfoodLabReceiverSchema(f.db);
+ for(const sql of lazyRuntimeTableStatements())await f.db.$executeRawUnsafe(sql);
+ const present=await f.db.$queryRawUnsafe("SELECT tablename FROM pg_tables WHERE schemaname='public'");
+ for(const name of Object.keys(lazyRuntimeTables))assert.ok(present.some(row=>row.tablename===name),name);
+ const before=await f.snapshot();
+ assert.equal((await ready(f.db)).guardsInstalled,true);
+ await verifyCurrentCashPaperStartup(f);
+ assert.deepEqual(await f.snapshot(),before);
+ const rollback=new Error('Rollback synthetic drift');
+ await assert.rejects(f.db.$transaction(async tx=>{
+  await tx.$executeRawUnsafe('ALTER TABLE "PurchaseDocumentAdjustment" ADD COLUMN unexpected text');
+  await assert.rejects(ready(tx),denied);throw rollback;
+ },{timeout:60000}),error=>error===rollback);
 });

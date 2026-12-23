@@ -35,7 +35,7 @@ function metadata(present=priceCheckerNames){
 function dbFor(meta){
  const commands=[];
  return {commands,$executeRawUnsafe(){assert.fail('Inspector must never mutate')},async $queryRawUnsafe(sql,...args){
-  commands.push(sql);assert.match(sql,/^SELECT /);assert.deepEqual(args,['public',[...priceCheckerNames,'SupplierTurnoverCreditAllocation','PurchasePackRepair','EfoodLabOrder','EfoodWebhookAttempt']]);
+  commands.push(sql);assert.match(sql,/^SELECT /);assert.deepEqual(args,['public',definition.tables.map(table=>table.name)]);
   if(sql.includes('c.reltoastrelid'))return structuredClone(meta.relations);
   if(sql.includes('a.attnum::int AS position'))return structuredClone(meta.columns);
   if(sql.includes('c.condeferrable'))return structuredClone(meta.constraints);
@@ -153,8 +153,8 @@ test('reports-only cash paper validation permits just the reviewed nullable pack
 test('every runtime table is declared for the startup catalogue',()=>{
  const reviewed=new Set([...plan().knownTables,...definition.tables.map(table=>table.name),
   'StoreLifecycleFence','StoreLifecycleExecution','StoreLifecycleTombstone','StoreLifecycleRuntime','PlatformStoreCatalogTransferAudit','CashPaperPosSubmission','CashPaperPosPhoto']);
- // Older undeclared creators, absent from production on 23/12/2026. Do not extend: declare instead.
- const pending=['InvoiceLearningBarcodeCandidate','InvoiceLearningDocument','InvoiceLearningLine','PlatformAiCreditEvent','PurchaseDocumentAdjustment','RetailRfidExitRead','RetailRfidTag','SupplierExpectedReceiptAllocation','SupplierExpectedReceiptLine','SupplierExpectedReceiptOperation','SupplierInvoiceLearningProfile'];
+ // Created only by a separately reviewed installation with its own catalogue check, never by a route.
+ const pending=['SupplierExpectedReceiptAllocation','SupplierExpectedReceiptLine','SupplierExpectedReceiptOperation'];
  const undeclared=new Set();
  const walk=folder=>{for(const entry of readdirSync(folder,{withFileTypes:true})){
   const path=join(folder,entry.name);

@@ -2,7 +2,7 @@ import {createHash} from 'node:crypto';
 import {readFileSync} from 'node:fs';
 
 const fail=()=>{throw Object.assign(new Error('Reviewed POS cash paper PriceChecker catalogue changed.'),{status:409,code:'POS_CASH_PAPER_PRICE_CHECKER_CATALOGUE_CHANGED'})};
-const definitionSha256='3e844553494fc71e34f615ea409abaed75456a920a9cb27b2f7030dedbefc50c';
+const definitionSha256='928fb017fd8b6541d05bd8854de33885419f9de27510708d3524496418df109a';
 const bytes=readFileSync(new URL('../../../ops/backup/lifecycle/pos-cash-paper-price-checker-compatibility.v1.json',import.meta.url));
 if(createHash('sha256').update(bytes).digest('hex')!==definitionSha256)fail();
 const definition=JSON.parse(bytes);
@@ -73,7 +73,7 @@ function expectedConstraints(table,schema){
 function expectedIndexes(table){
  return [{name:table.name+'_pkey',columns:table.primaryKey,primary:true,unique:true},
   ...(table.unique||[]).map(row=>({...row,primary:false,unique:true})),
-  ...(table.indexes||[]).map(row=>({...row,primary:false,unique:false}))]
+  ...(table.indexes||[]).map(row=>({...row,primary:false,unique:row.unique===true}))]
   .map(row=>({table:table.name,method:'btree',valid:true,ready:true,live:true,immediate:true,replicaIdentity:false,nullsNotDistinct:false,
    noIncludedColumns:true,noExpressions:true,predicate:null,options:row.columns.map(()=>0),sameOwner:true,acl:null,relationOptions:null,
    defaultTablespace:true,persistence:'p',defaultCollations:true,defaultOpclasses:true,...row}));
