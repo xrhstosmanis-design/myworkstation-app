@@ -158,7 +158,7 @@ function Save-HikvisionRecordingWithCurl([hashtable]$Context,[string]$Body,[stri
     # The password goes through standard input, never through the process command line.
     $result=Invoke-HiddenProcess $curl.Source $arguments 250000 ('user = "'+$login+'"')
     $code=0; [void][int]::TryParse($result.Output.Trim(),[ref]$code)
-    if ($result.ExitCode -ne 0) { throw 'HIKVISION_DOWNLOAD_FAILED' }
+    if ($result.ExitCode -ne 0) { throw ('HIKVISION_DOWNLOAD_FAILED_'+$result.ExitCode) }
     Assert-HikvisionStatus $Context $code 'DOWNLOAD'
     if (!(Test-RecordingFile $Path)) { throw 'HIKVISION_DOWNLOAD_REFUSED' }
   } finally { Remove-Item -LiteralPath $bodyPath -Force -ErrorAction SilentlyContinue }
@@ -171,8 +171,12 @@ function Invoke-HiddenProcess([string]$File,[string]$Arguments,[int]$TimeoutMs,[
   try {
     try { $process.PriorityClass=[Diagnostics.ProcessPriorityClass]::BelowNormal } catch {}
     $out=$process.StandardOutput.ReadToEndAsync(); $err=$process.StandardError.ReadToEndAsync()
-    if ($InputText) { $process.StandardInput.WriteLine($InputText) }
-    $process.StandardInput.Close()
+    if ($InputText) {
+      # Raw bytes: .NET Framework can put a byte order mark before text, which curl rejects.
+      $bytes=(New-Object Text.UTF8Encoding($false)).GetBytes($InputText+"`n")
+      $process.StandardInput.BaseStream.Write($bytes,0,$bytes.Length); $process.StandardInput.BaseStream.Flush()
+    }
+    $process.StandardInput.BaseStream.Close()
     if (!$process.WaitForExit($TimeoutMs)) { try { $process.Kill() } catch {}; [void]$process.WaitForExit(5000); throw 'PROCESS_TIMEOUT' }
     return @{ExitCode=$process.ExitCode;Output=$out.GetAwaiter().GetResult();Errors=$err.GetAwaiter().GetResult()}
   } finally { $process.Dispose() }
