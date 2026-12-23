@@ -13,6 +13,10 @@
 
 
 
+## 23/12/2026 — efood: δέκτης πολλών παραγγελιών μόνο στο LAB · `feat/efood-lab-receiver` · AWAITING CI
+
+Δέχεται πολλές παραγγελίες Pelican σε χωριστή λίστα LAB, με καταγραφή απορρίψεων. Χωρίς πώληση, απόθεμα ή πληρωμή. [Checkpoint](CHANGES/2026-12-23-efood-lab-receiver.md)
+
 ## 2026-12-23 — Module Claude: εφάπαξ 1.500 € ή μηνιαία 100 € (όχι και τα δύο)
 - Κατάσταση: PR ανοιχτό.
 - Αρχείο: CHECKPOINTS/CHANGES/2026-12-23-claude-module-pricing-plan.md
