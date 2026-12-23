@@ -13,6 +13,10 @@
 
 
 
+## 23/12/2026 — Ταμεία: πέντε διορθώσεις (#4740 #4715 #4723 #4751 #4748) · `fix/registers-pack-20261223` · AWAITING CI
+
+FTEXT έλεγχος σφαλμάτων 443 → 0,24 ms, ρωσικά ονόματα RBS, ένδειξη διπλής πώλησης, RBS εκτός σύνδεσης, αναζήτηση πωλήσεων βάρδιας. [Checkpoint](CHANGES/2026-12-23-registers-pack.md)
+
 ## 2026-12-23 — Γραμμή ΕΦΚ δεν γίνεται είδος (κεντρικά)
 - Branch `excise-line-not-product`. Checkpoint: `CHECKPOINTS/CHANGES/2026-12-23-excise-line-not-product.md`. Αναφορά Λυκόβρυση ΝΙΟΜΑΣ ΤΔΑ_2_Α 31811.
 ## 23/12/2026 — Δικαιώματα ιδιοκτήτη που έλειπαν · ASSIGNED Claude · AWAITING CI

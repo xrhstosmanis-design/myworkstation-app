@@ -161,6 +161,11 @@ router.get("/stores/:storeId/sales/recent",async(req,res,next)=>{
       LEFT JOIN "Customer" c ON c."id"=s."customerId" AND c."companyId"=s."companyId"
       WHERE s."companyId"=${req.user.companyId} AND s."storeId"=${store.id}
         AND (${!ownShift} OR s."operatorEmployeeId"=${req.user.employeeId||null})
+        -- Ledger descriptions carry the full sale id. Reading those ids once keeps
+        -- the exact check below off every other sale in the store's history.
+        AND (${!activeView} OR s."source"='ONLINE_POS' OR length(s."id")<>36 OR s."id"=ANY(ARRAY(
+          SELECT (regexp_matches(tx."description",'[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}','g'))[1] FROM active_shift_ledger tx
+        )))
         AND (${!activeView} OR EXISTS (
           SELECT 1 FROM active_shift_ledger tx
           WHERE tx."companyId"=s."companyId" AND tx."storeId"=s."storeId"

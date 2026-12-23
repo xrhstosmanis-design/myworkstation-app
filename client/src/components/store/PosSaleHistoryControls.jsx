@@ -7,7 +7,7 @@ export default function PosSaleHistoryControls({query='',sort='newest',page=1,ha
  useEffect(()=>setDraft(query),[query]);
  return <div className="pos-sale-history-controls" aria-label="Αναζήτηση πωλήσεων">
   <form onSubmit={event=>{event.preventDefault();onSearch(draft.trim(),sort)}}>
-   <label>Ποσό, ώρα ή αριθμός απόδειξης<input aria-label="Ποσό, ώρα ή αριθμός απόδειξης" value={draft} maxLength={120} placeholder="16,50 ή 15:28" onChange={event=>setDraft(event.target.value)} disabled={busy}/></label>
+   <label>Ποσό ή ώρα<input aria-label="Ποσό ή ώρα" value={draft} maxLength={120} placeholder="16,50 ή 15:28" onChange={event=>setDraft(event.target.value)} disabled={busy}/></label>
    <button type="submit" disabled={busy}>Αναζήτηση</button>
    {query&&<button type="button" disabled={busy} onClick={()=>{setDraft('');onSearch('',sort)}}>Καθαρισμός</button>}
   </form>
