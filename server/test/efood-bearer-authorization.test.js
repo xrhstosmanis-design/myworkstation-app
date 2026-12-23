@@ -4,6 +4,7 @@ import http from 'node:http';
 import {readFile} from 'node:fs/promises';
 import test from 'node:test';
 import {assertEfoodLabContext,normalizeEfoodWebhook} from '../src/integrations/efood/foundation.js';
+import {isEfoodReceiverSession} from '../src/integrations/efood/lab-receiver.js';
 import {constantTimeSecretEquals,encryptStoreIntegrationValue,decryptStoreIntegrationValue} from '../src/integrations/store-integration-crypto.js';
 
 const source=await readFile(new URL('../src/routes/efood-pelican-webhook.js',import.meta.url),'utf8');
@@ -20,6 +21,7 @@ async function harness(overrides={}){
   const db={async $transaction(callback){return callback(db)},async $queryRaw(strings,...values){
     const sql=strings.join('?');statements.push(sql);
     if(sql.includes('FOR UPDATE'))return [state.integration];
+    if(sql.includes('SELECT "id" FROM "StoreIntegrationCredential"'))return [{id:state.integration.id}];
     if(sql.includes('AS "companyName"'))return [{companyName:state.integration.companyName,storeName:state.integration.storeName}];
     if(sql.includes('FROM "EfoodWebhookEvent"'))return state.events.filter(e=>e.idempotencyKey===values[1]);
     throw new Error('Unexpected query: '+sql);
@@ -32,8 +34,8 @@ async function harness(overrides={}){
     throw new Error('Unexpected mutation: '+sql);
   }};
   const transformed=source.replace(/^import .*;\r?\n/gm,'').replace(/export default router;\s*$/,'').replace(/export /g,'');
-  const compile=new Function('crypto','Router','prisma','ensureStoreIntegrationSchema','ensureEfoodIntegrationSchema','constantTimeSecretEquals','encryptStoreIntegrationValue','assertEfoodLabContext','normalizeEfoodWebhook','assertCustomerDemoOutboundAllowed',transformed+'\nreturn recordEfoodWebhookEvent;');
-  const record=compile(crypto,()=>({post(path,callback){assert.equal(path,'/pelican/:webhookKey');handler=callback}}),db,async()=>{},async()=>{},constantTimeSecretEquals,encryptStoreIntegrationValue,assertEfoodLabContext,normalizeEfoodWebhook,()=>{});
+  const compile=new Function('crypto','Router','prisma','ensureStoreIntegrationSchema','ensureEfoodIntegrationSchema','constantTimeSecretEquals','encryptStoreIntegrationValue','assertEfoodLabContext','normalizeEfoodWebhook','assertCustomerDemoOutboundAllowed','isEfoodReceiverSession','ensureEfoodLabReceiverSchema','recordEfoodWebhookAttempt',transformed+'\nreturn recordEfoodWebhookEvent;');
+  const record=compile(crypto,()=>({post(path,callback){assert.equal(path,'/pelican/:webhookKey');handler=callback}}),db,async()=>{},async()=>{},constantTimeSecretEquals,encryptStoreIntegrationValue,assertEfoodLabContext,normalizeEfoodWebhook,()=>{},isEfoodReceiverSession,async()=>{},async()=>{});
   assert.equal(typeof handler,'function');
   const server=http.createServer(async(req,res)=>{
     const chunks=[];for await(const chunk of req)chunks.push(chunk);
