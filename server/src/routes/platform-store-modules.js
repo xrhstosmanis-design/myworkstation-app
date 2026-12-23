@@ -123,7 +123,10 @@ router.put("/companies/:companyId/stores/:storeId",async(req,res,next)=>{
 
       await tx.$executeRaw`INSERT INTO "StorePaidModule" ("id","companyId","storeId","moduleKey","active","monthlyPrice","startsAt","endsAt","notes","updatedBy") VALUES (${crypto.randomUUID()},${store.companyId},${store.id},${body.moduleKey},${body.active},${body.monthlyPrice},${body.startsAt?new Date(body.startsAt):null},${body.endsAt?new Date(body.endsAt):null},${body.notes||null},${req.user.id}) ON CONFLICT ("storeId","moduleKey") DO UPDATE SET "active"=EXCLUDED."active","monthlyPrice"=EXCLUDED."monthlyPrice","startsAt"=EXCLUDED."startsAt","endsAt"=EXCLUDED."endsAt","notes"=EXCLUDED."notes","updatedBy"=EXCLUDED."updatedBy","updatedAt"=NOW()`;
 
-      if(body.active&&catalogModule?.setupFeeEur!==undefined)
+      // 23/12/2026: modules με εναλλακτικά πλάνα (Claude: εφάπαξ 1.500 € ή μηνιαία 100 €) — όχι και τα δύο.
+      if(body.active&&catalogModule?.pricingPlans&&Number(body.setupFee||0)>0&&body.monthlyPrice>0)
+        throw Object.assign(new Error(`Το «${catalogModule.name}» χρεώνεται είτε εφάπαξ είτε μηνιαία, όχι και τα δύο.`),{status:400});
+      if(body.active&&catalogModule?.setupFeeEur!==undefined&&!(catalogModule.pricingPlans&&Number(body.setupFee??catalogModule.setupFeeEur)<=0))
         await recordSetupFeeOnce(tx,{store,moduleKey:body.moduleKey,amount:body.setupFee??catalogModule.setupFeeEur,actorId:req.user.id});
       return store;
     });

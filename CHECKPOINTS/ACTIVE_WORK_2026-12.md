@@ -13,6 +13,10 @@
 
 
 
+## 2026-12-23 — Module Claude: εφάπαξ 1.500 € ή μηνιαία 100 € (όχι και τα δύο)
+- Κατάσταση: PR ανοιχτό.
+- Αρχείο: CHECKPOINTS/CHANGES/2026-12-23-claude-module-pricing-plan.md
+
 ## 23/12/2026 — «Εσωτερικό σφάλμα» στην τιμολόγηση από PoS με κιβώτια · ASSIGNED `fix/pos-pack-correction-operator-20261223` · AWAITING CI
 
 Η κίνηση ΚΒ→ΤΜΧ έγραφε χειριστή PoS ως χρήστη BackOffice και απορριπτόταν. Κεντρική διόρθωση, μαζί με το νέο είδος από online αναζήτηση PoS. Μερική μεταφορά από #4725. [Checkpoint](CHANGES/2026-12-23-pos-stock-movement-operator.md)
