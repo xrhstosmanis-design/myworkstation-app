@@ -13,7 +13,7 @@ test("LAB receiver session on PostgreSQL: many orders, retries, cancellation, an
   t.after(async()=>{await admin.$executeRawUnsafe(`DROP SCHEMA "${schema}" CASCADE`);await admin.$disconnect()});
   // The route uses the shared client, so point this test process at its own schema first.
   const url=new URL(process.env.DATABASE_URL);url.searchParams.set("schema",schema);process.env.DATABASE_URL=url.toString();
-  const [{prisma},{default:router},{ensureStoreIntegrationSchema},{ensureEfoodIntegrationSchema},{ensureEfoodLabReceiverSchema,listEfoodLabReceiver}]=await Promise.all([
+  const [{prisma},{default:router},{ensureStoreIntegrationSchema},{ensureEfoodIntegrationSchema},{createEfoodLabReceiverSchema,ensureEfoodLabReceiverSchema,listEfoodLabReceiver}]=await Promise.all([
     import("../src/prisma.js"),import("../src/routes/efood-pelican-webhook.js"),import("../src/store-integration-bootstrap.js"),import("../src/efood-integration-bootstrap.js"),import("../src/integrations/efood/lab-receiver-postgres.js")]);
   const secret="mws_lab_receiver_test",hash=crypto.createHash("sha256").update(secret).digest("hex");
   const company={id:"lab-company"},store={id:"lab-store"};
@@ -21,7 +21,10 @@ test("LAB receiver session on PostgreSQL: many orders, retries, cancellation, an
   const app=express();app.use(express.json());app.use("/efood",router);app.use((error,_req,res,_next)=>res.status(error.status||500).json({error:error.message,code:error.code}));
   const server=http.createServer(app);await new Promise(resolve=>server.listen(0,"127.0.0.1",resolve));
   t.after(async()=>{await new Promise(resolve=>server.close(resolve));await prisma.$disconnect()});
-  await ensureStoreIntegrationSchema();await ensureEfoodIntegrationSchema();await ensureEfoodLabReceiverSchema(prisma);
+  await ensureStoreIntegrationSchema();await ensureEfoodIntegrationSchema();
+  // 23/12/2026: χωρίς τους πίνακες ο δέκτης σταματά (δεν τους δημιουργεί ο ίδιος)· η δοκιμή τους φτιάχνει ρητά.
+  await assert.rejects(ensureEfoodLabReceiverSchema(prisma),error=>error.code==="EFOOD_LAB_RECEIVER_PENDING_REVIEW");
+  await createEfoodLabReceiverSchema(prisma);assert.equal(await ensureEfoodLabReceiverSchema(prisma),true);
   const integrationId=crypto.randomUUID(),key=crypto.randomBytes(16).toString("hex"),opened=new Date(),expires=new Date(Date.now()+3600000),meta=JSON.stringify({vendorId:"9344842",receiverMode:"SESSION"});
   await prisma.$executeRaw`INSERT INTO "StoreIntegrationCredential" ("id","companyId","storeId","kind","providerName","environment","credentialsEnc","enabled","externalCallsEnabled","metadataJson","webhookKey","webhookSecretHash","webhookTestOpenedAt","webhookTestExpiresAt") VALUES (${integrationId},${company.id},${store.id},'EFOOD','efood','SANDBOX','synthetic',true,false,${meta}::jsonb,${key},${hash},${opened},${expires})`;
   const send=async(payload,auth=`Bearer ${secret}`)=>{const response=await fetch(`http://127.0.0.1:${server.address().port}/efood/pelican/${key}`,{method:"POST",headers:{"Content-Type":"application/json",...(auth?{Authorization:auth}:{})},body:JSON.stringify(payload)});return {status:response.status,body:await response.json()}};

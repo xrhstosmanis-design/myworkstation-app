@@ -13,6 +13,9 @@
 
 
 
+## 2026-12-23 — efood LAB: όχι πίνακες την ώρα που τρέχει (σταματούσε τα deploy)
+- Branch `efood-lab-no-runtime-ddl`. Checkpoint: `CHECKPOINTS/CHANGES/2026-12-23-efood-lab-no-runtime-ddl.md`. Deploy #4938/#4939 update_failed.
+
 ## 2026-12-23 — Φύλακας κέρδους (αύξηση κόστους → απώλεια/μήνα → προτεινόμενη λιανική)
 - Κατάσταση: PR ανοιχτό, AWAITING LAB (ΕΡΓΑΣΤΗΡΙΟ με module Claude).
 - Αρχείο: CHECKPOINTS/CHANGES/2026-12-23-profit-guard.md

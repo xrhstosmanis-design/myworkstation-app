@@ -5,7 +5,16 @@ const ATTEMPTS_KEPT=200;
 let schemaPromise;
 
 // Separate LAB tables: nothing here is read by POS, stock, cash or fiscal flows.
-export function ensureEfoodLabReceiverSchema(db){
+// 23/12/2026: οι πίνακες δεν δημιουργούνται πια την ώρα που τρέχει ο server. Δημιουργημένοι έτσι, χωρίς δήλωση
+// στον έλεγχο εκκίνησης (store lifecycle), σταματούσαν κάθε νέο deploy («Unreviewed database relation»).
+// Η δημιουργία μένει μόνο για δοκιμές/μελλοντική ελεγμένη εγκατάσταση· ο δέκτης δουλεύει μόνο όταν υπάρχουν.
+export async function ensureEfoodLabReceiverSchema(db){
+  const [row]=await db.$queryRaw`SELECT to_regclass('"EfoodLabOrder"') IS NOT NULL AS "order",to_regclass('"EfoodWebhookAttempt"') IS NOT NULL AS "attempt"`;
+  if(row?.order&&row?.attempt)return true;
+  throw Object.assign(new Error("Ο δέκτης efood LAB είναι σε αναμονή: οι πίνακές του δεν έχουν δηλωθεί στον έλεγχο εκκίνησης."),{status:503,code:"EFOOD_LAB_RECEIVER_PENDING_REVIEW"});
+}
+
+export function createEfoodLabReceiverSchema(db){
   if(!schemaPromise)schemaPromise=db.$transaction(async tx=>{
     await tx.$executeRaw`SET LOCAL lock_timeout='5s'`;
     await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext('myworkstation.efood-lab-receiver-schema'))`;
