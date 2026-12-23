@@ -4,15 +4,23 @@ import http from "node:http";
 import test from "node:test";
 import express from "express";
 
-test("LAB receiver session on PostgreSQL: many orders, retries, cancellation, and refused calls",{skip:!process.env.DATABASE_URL},async t=>{
+const isolated=()=>{try{const url=new URL(process.env.DATABASE_URL);return ["localhost","127.0.0.1","postgres"].includes(url.hostname)&&/test/i.test(url.pathname)}catch{return false}};
+
+test("LAB receiver session on PostgreSQL: many orders, retries, cancellation, and refused calls",{skip:!isolated()},async t=>{
   process.env.INTEGRATION_CREDENTIALS_KEY||="synthetic-test-encryption-key";
+  const {PrismaClient}=await import("@prisma/client"),admin=new PrismaClient(),schema="efood_receiver_"+crypto.randomUUID().replaceAll("-","");
+  await admin.$executeRawUnsafe(`CREATE SCHEMA "${schema}"`);
+  t.after(async()=>{await admin.$executeRawUnsafe(`DROP SCHEMA "${schema}" CASCADE`);await admin.$disconnect()});
+  // The route uses the shared client, so point this test process at its own schema first.
+  const url=new URL(process.env.DATABASE_URL);url.searchParams.set("schema",schema);process.env.DATABASE_URL=url.toString();
   const [{prisma},{default:router},{ensureStoreIntegrationSchema},{ensureEfoodIntegrationSchema},{ensureEfoodLabReceiverSchema,listEfoodLabReceiver}]=await Promise.all([
     import("../src/prisma.js"),import("../src/routes/efood-pelican-webhook.js"),import("../src/store-integration-bootstrap.js"),import("../src/efood-integration-bootstrap.js"),import("../src/integrations/efood/lab-receiver-postgres.js")]);
   const secret="mws_lab_receiver_test",hash=crypto.createHash("sha256").update(secret).digest("hex");
-  const company=await prisma.company.create({data:{name:"MYWORKSTATION LAB"}}),store=await prisma.store.create({data:{name:"ΕΡΓΑΣΤΗΡΙΟ ΔΟΚΙΜΩΝ",companyId:company.id}});
+  const company={id:"lab-company"},store={id:"lab-store"};
+  for(const sql of ['CREATE TABLE "Company"("id" text PRIMARY KEY,"name" text)','CREATE TABLE "Store"("id" text PRIMARY KEY,"name" text,"companyId" text REFERENCES "Company"("id") ON DELETE CASCADE)','CREATE TABLE "Product"("id" text PRIMARY KEY,"name" text,"companyId" text)','CREATE TABLE "StoreProduct"("productId" text,"storeId" text)',`INSERT INTO "Company" VALUES('lab-company','MYWORKSTATION LAB')`,`INSERT INTO "Store" VALUES('lab-store','ΕΡΓΑΣΤΗΡΙΟ ΔΟΚΙΜΩΝ','lab-company')`])await prisma.$executeRawUnsafe(sql);
   const app=express();app.use(express.json());app.use("/efood",router);app.use((error,_req,res,_next)=>res.status(error.status||500).json({error:error.message,code:error.code}));
   const server=http.createServer(app);await new Promise(resolve=>server.listen(0,"127.0.0.1",resolve));
-  t.after(async()=>{await new Promise(resolve=>server.close(resolve));await prisma.company.delete({where:{id:company.id}});await prisma.$disconnect()});
+  t.after(async()=>{await new Promise(resolve=>server.close(resolve));await prisma.$disconnect()});
   await ensureStoreIntegrationSchema();await ensureEfoodIntegrationSchema();await ensureEfoodLabReceiverSchema(prisma);
   const integrationId=crypto.randomUUID(),key=crypto.randomBytes(16).toString("hex"),opened=new Date(),expires=new Date(Date.now()+3600000),meta=JSON.stringify({vendorId:"9344842",receiverMode:"SESSION"});
   await prisma.$executeRaw`INSERT INTO "StoreIntegrationCredential" ("id","companyId","storeId","kind","providerName","environment","credentialsEnc","enabled","externalCallsEnabled","metadataJson","webhookKey","webhookSecretHash","webhookTestOpenedAt","webhookTestExpiresAt") VALUES (${integrationId},${company.id},${store.id},'EFOOD','efood','SANDBOX','synthetic',true,false,${meta}::jsonb,${key},${hash},${opened},${expires})`;
