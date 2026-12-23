@@ -60,6 +60,19 @@ test('platform store modules: Claude module is per store, priced 1500 setup + 10
   assert.match(src, /const inherits=!module\.perStore&&companyActive\.has/);
 });
 
+test('23/12: Claude module is one-time 1500 OR monthly 100, never both', async () => {
+  const {readFile} = await import('node:fs/promises');
+  const {moduleCatalog} = await import('../src/services/module-catalog.js');
+  const m = moduleCatalog.find(x => x.key === CLAUDE_MODULE_KEY);
+  assert.deepEqual(m.pricingPlans.map(p => [p.key, p.setupFeeEur, p.monthlyPriceEur]), [['ONE_TIME', 1500, 0], ['MONTHLY', 0, 100]]);
+  const route = await readFile(new URL('../src/routes/platform-store-modules.js', import.meta.url), 'utf8');
+  assert.match(route, /catalogModule\?\.pricingPlans&&Number\(body\.setupFee\|\|0\)>0&&body\.monthlyPrice>0/);
+  const ui = await readFile(new URL('../../client/src/components/platform/StorePaidModulesManager.jsx', import.meta.url), 'utf8');
+  assert.match(ui, /χρεώνεται είτε εφάπαξ είτε μηνιαία, όχι και τα δύο/);
+  const states = await readFile(new URL('../src/store-paid-modules.js', import.meta.url), 'utf8');
+  assert.match(states, /monthlyPrice:row\?Number\(row\.monthlyPrice\|\|0\):Number\(definition\.monthlyPriceEur\|\|0\)/);
+});
+
 test('staff: needs both the store module and the owner-granted "claude.use" right, per store', async () => {
   const calls = [];
   const native = async (g, r) => {calls.push(r);

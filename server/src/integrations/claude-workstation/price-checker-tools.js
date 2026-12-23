@@ -160,7 +160,7 @@ const labelRefusal = r => ({ok: false, status: r.status, reason: r.status === 40
 const labels = storeId => `/api/shelf-labels/stores/${encodeURIComponent(storeId)}`;
 export const shelfLabelTools = [
   {name: 'mws_shelf_labels_pending', title: 'Ετικέτες ραφιού που δεν έχουν τυπωθεί', readOnly: true,
-    description: 'Νέα είδη και αλλαγές τιμών του καταστήματος που δεν έχουν ακόμη τυπωμένη ετικέτα ραφιού με την τρέχουσα τιμή (από οποιαδήποτε πηγή αλλαγής: τιμολόγιο, καρτέλα, μαζική αλλαγή). Επίσης είδη χωρίς barcode ή χωρίς τιμή. Για αναφορά στο κατάστημα χρησιμοποίησε μετά mws_prepare_report_email.',
+    description: 'Νέα είδη και αλλαγές τιμών του καταστήματος που δεν έχουν ακόμη τυπωμένη ετικέτα ραφιού με την τρέχουσα τιμή (από οποιαδήποτε πηγή αλλαγής: τιμολόγιο, καρτέλα, μαζική αλλαγή). Επίσης είδη χωρίς barcode ή χωρίς τιμή. Μόνο σε καταστήματα με ενεργό Price Checker. Για αναφορά στο κατάστημα χρησιμοποίησε μετά mws_prepare_report_email.',
     inputSchema: {type: 'object', additionalProperties: false, required: ['storeId'], properties: {storeId: {type: 'string'}}},
     async run(grant, args, ctx) {
       only(args, ['storeId']); const storeId = sid(args.storeId);
@@ -168,7 +168,7 @@ export const shelfLabelTools = [
       const r = await call(grant, ctx, storeId, {method: 'GET', path: labels(storeId) + '/pending', maxBytes: 2 << 20});
       if (!r.ok) return labelRefusal(r);
       const d = r.data || {};
-      if (!d.tracking) return {ok: true, tracking: false, note: 'Η παρακολούθηση ετικετών δεν έχει ξεκινήσει για αυτό το κατάστημα. Ξεκινά με mws_prepare_shelf_labels action=start (σημείο αναφοράς: οι τιμές τώρα).'};
+      if (!d.tracking) return {ok: true, tracking: false, note: d.priceCheckerRequired ? 'Οι ετικέτες ραφιού λειτουργούν μόνο σε καταστήματα με ενεργό Price Checker· εδώ δεν είναι ενεργό. Μόλις ενεργοποιηθεί, η παρακολούθηση ξεκινά αυτόματα.' : 'Η παρακολούθηση ετικετών δεν έχει ξεκινήσει για αυτό το κατάστημα.'};
       const brief = x => ({barcode: x.barcode, product: x.productName, price: x.price, previousPrice: x.previousPrice, reason: x.reason === 'NEW_PRODUCT' ? 'Νέο είδος' : 'Αλλαγή τιμής'});
       return {ok: true, tracking: true, since: d.since, pendingTotal: d.total, newProducts: d.pending.filter(x => x.reason === 'NEW_PRODUCT').length,
         priceChanges: d.pending.filter(x => x.reason === 'PRICE_CHANGED').length, pending: d.pending.slice(0, 300).map(brief), truncated: d.truncated || d.pending.length > 300,
@@ -176,7 +176,7 @@ export const shelfLabelTools = [
         howToPrint: 'Στο POS: κουμπί «🏷 … ετικέτες για εκτύπωση» → «Πρόσθεσε τις εκκρεμείς» → «Εκτύπωση όλων» → «Ναι, σημείωσέ τες ως τυπωμένες».'};
     }},
   {name: 'mws_prepare_shelf_labels', title: 'Προετοιμασία: παρακολούθηση/σήμανση ετικετών ραφιού', readOnly: true,
-    description: 'Ετοιμάζει (ΔΕΝ εκτελεί): action=start (έναρξη παρακολούθησης· οι τρέχουσες τιμές γίνονται σημείο αναφοράς) ή action=markPrinted (σήμανση ως τυπωμένων για barcode που τυπώθηκαν εκτός POS, π.χ. από BackOffice· μόνο με την τρέχουσα τιμή). Εκτέλεση μόνο με mws_confirm μετά από ρητό ναι.',
+    description: 'Μόνο για καταστήματα με ενεργό Price Checker (εκεί η παρακολούθηση ξεκινά και αυτόματα). Ετοιμάζει (ΔΕΝ εκτελεί): action=start (έναρξη παρακολούθησης· οι τρέχουσες τιμές γίνονται σημείο αναφοράς) ή action=markPrinted (σήμανση ως τυπωμένων για barcode που τυπώθηκαν εκτός POS, π.χ. από BackOffice· μόνο με την τρέχουσα τιμή). Εκτέλεση μόνο με mws_confirm μετά από ρητό ναι.',
     inputSchema: {type: 'object', additionalProperties: false, required: ['storeId', 'action'], properties: {storeId: {type: 'string'},
       action: {type: 'string', enum: ['start', 'markPrinted']}, barcodes: {type: 'array', maxItems: 500, items: {type: 'string', pattern: '^\\d{6,18}$'}}}},
     async run(grant, args, ctx) {
@@ -186,6 +186,7 @@ export const shelfLabelTools = [
       if (!r.ok) return labelRefusal(r);
       if (args.action === 'start') {
         if (r.data?.tracking) return {ok: false, reason: 'Η παρακολούθηση έχει ήδη ξεκινήσει.', since: r.data.since};
+        if (r.data?.priceCheckerRequired) return {ok: false, reason: 'Οι ετικέτες ραφιού λειτουργούν μόνο με ενεργό Price Checker· δεν είναι ενεργό στο κατάστημα.'};
         const c = ctx.confirmations.create(grant, {action: 'SHELF_LABELS', storeId, payload: {kind: 'START'}});
         return {ok: true, action: 'Έναρξη παρακολούθησης ετικετών ραφιού', storeId,
           effect: 'Οι τιμές όλων των ειδών του καταστήματος τώρα γίνονται σημείο αναφοράς. Από εδώ και πέρα κάθε νέο είδος ή αλλαγή τιμής εμφανίζεται ως εκκρεμής ετικέτα μέχρι να τυπωθεί.', ...c};

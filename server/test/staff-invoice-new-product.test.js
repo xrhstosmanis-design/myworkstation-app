@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
 import crypto from "node:crypto";
 import {z} from "zod";
+import {isExciseChargeLine,EXCISE_LINE_MESSAGE} from "../src/lib/excise-line.js";
 import {staffRequestCapability} from "../../shared/backoffice-staff.mjs";
 
 const path="/api/commerce/purchase-orders/order/ocr-lines/line/create-product";
@@ -43,7 +44,7 @@ function fixture({grants=["invoices.edit","products.create"],revokeOnWrite,other
     }
   };
   const prisma={$transaction:run=>run(tx)};
-  const deps={
+  const deps={isExciseChargeLine,EXCISE_LINE_MESSAGE,
     router:{post:(_path,value)=>handler=value},z,crypto,prisma,id:()=>crypto.randomUUID(),
     requireStaffAction:(db,req,store,cap)=>requireGrant(db,req.user,store,cap),requireStaffGrant:requireGrant,staffError:fail,
     ownedLine:async(company,order,lineId)=>company==="company"&&order===line.orderId&&lineId===line.id?line:null,

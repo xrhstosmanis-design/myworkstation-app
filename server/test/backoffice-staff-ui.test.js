@@ -622,7 +622,7 @@ test('owner can replace extra store rights with four exact grants, verify the sa
     assert.match(document.querySelector('[role="alert"]').textContent,/Δεν επιβεβαιώθηκαν/);
     assert.equal(document.querySelector('[role="status"]:not([aria-label="Διαθεσιμότητα εταιρικών προβολών"])'),null);
 
-    assert.match(document.querySelector('[aria-label="Διαθεσιμότητα εταιρικών προβολών"]').textContent,/Δεν επιβεβαιώθηκε/);
+    assert.equal(document.querySelector('[aria-label="Διαθεσιμότητα εταιρικών προβολών"]'),null,'no notice about rights that are now chosen per store');
     retainExtra=false;
     await m.act(async()=>button('Δικαιώματα / Απενεργοποίηση').click());
     await m.act(async()=>select('Έλεγχος ταμείων — Προβολή αναφοράς'));

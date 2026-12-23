@@ -3,9 +3,10 @@ import assert from "node:assert/strict";
 import {readFile} from "node:fs/promises";
 import {randomUUID} from "node:crypto";
 import {mappingConfirmationUserId} from "../src/lib/supplier-mapping-confirmation-actor.js";
+import {isExciseChargeLine} from "../src/lib/excise-line.js";
 const source=await readFile(new URL("../src/routes/purchase-orders.js",import.meta.url),"utf8");
 const learning=source.slice(source.indexOf("async function learnConfirmedLineCorrection("),source.indexOf("\nconst auditLineState="));
-const learn=new Function("n","id","mappingConfirmationUserId",learning+";return learnConfirmedLineCorrection;")(v=>Number(v||0),randomUUID,mappingConfirmationUserId);
+const learn=new Function("n","id","mappingConfirmationUserId","isExciseChargeLine",learning+";return learnConfirmedLineCorrection;")(v=>Number(v||0),randomUUID,mappingConfirmationUserId,isExciseChargeLine);
 const native=(()=>{try{const u=new URL(process.env.DATABASE_URL);return process.env.NODE_ENV==="test"&&["localhost","127.0.0.1","postgres"].includes(u.hostname)&&/test/i.test(u.pathname)}catch{return false}})();
 test("POS credential, including a collision with User ID, never enters User lookup or foreign key",async()=>{
  let calls=0;const tx={$queryRaw:async()=>{calls++;return[{id:"collision"}]}};

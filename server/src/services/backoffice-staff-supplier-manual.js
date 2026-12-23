@@ -31,8 +31,7 @@ export async function createStaffStoreSupplier(db,req,storeId,{verify=requireSta
     req.user?.staffAccess!==true||req.user.storeId!==storeId||req.staffGrant?.capability!==storeSupplierCreateCapability||
     req.get('x-backoffice-store-id')!==storeId||req.get('x-backoffice-company-id')!==undefined)throw staffError();
  return persistStaffSupplier(db,req,async tx=>{
-  const grant=await verify(tx,req,storeId,storeSupplierCreateCapability);
-  if(grant?.profile==='PARTNER')throw staffError();
+  await verify(tx,req,storeId,storeSupplierCreateCapability);
  },storeId);
 }
 

@@ -175,7 +175,7 @@ export default function InventoryV2Center({
     if (!confirm("Συνέχεια ως ελεύθερη απογραφή; Οι μετρήσεις διατηρούνται και στην καταχώρηση θα ενημερωθούν μόνο τα καταμετρημένα προϊόντα.")) return;
     convertingRef.current = true; setBusy(true); setError("");
     try {
-      await api(`/api/inventory-v2/stocktakes/${current.id}/free`, {method:"POST",body:JSON.stringify({confirmed:true})});
+      await (delegated?.toolApi?.free||api)(`/api/inventory-v2/stocktakes/${current.id}/free`, {method:"POST",body:JSON.stringify({confirmed:true})});
       await open(current.id); await loadList();
     } catch (error) { setError(error.message); }
     finally { convertingRef.current = false; setBusy(false); }
@@ -393,7 +393,7 @@ export default function InventoryV2Center({
         .filter(
           (row) => (row.barcode || row.sku) && Number.isFinite(row.quantity),
         );
-      const result = await api(
+      const result = await (delegated?.toolApi?.import||api)(
         `/api/inventory-v2/stocktakes/${current.id}/import-counts`,
         { method: "POST", body: JSON.stringify({ rows }) },
       );
@@ -580,6 +580,7 @@ export default function InventoryV2Center({
                   {delegated?.canExport && <button type="button" disabled={locked || !current.lines?.length} onClick={exportStaffCsv}>
                     <Download /> Εξαγωγή τρέχουσας σελίδας CSV
                   </button>}
+                  {delegated?.toolApi?.import && current.status === "DRAFT" && <label className="inv2-import"><Download />Εισαγωγή CSV<input type="file" accept=".csv,text/csv" disabled={locked} onChange={event => importCounts(event.target.files?.[0])}/></label>}
                   {!delegated && <>
                   <button onClick={exportCsv}>
                     <Download />
@@ -606,7 +607,7 @@ export default function InventoryV2Center({
                   </button></>}
                 </div>
               </header>
-              {!delegated && current.status === "DRAFT" && current.scopeType !== "FREE" && <button type="button" disabled={busy} onClick={convertToFree}>Συνέχεια ως ελεύθερη απογραφή</button>}
+              {(!delegated || delegated.toolApi?.free) && current.status === "DRAFT" && current.scopeType !== "FREE" && <button type="button" disabled={busy||locked} onClick={convertToFree}>Συνέχεια ως ελεύθερη απογραφή</button>}
               {!delegated && current.status === "DRAFT" && (
                 <form className="inv2-grant" onSubmit={createGrant}>
                   <b>QR/PIN καταμετρητή</b>

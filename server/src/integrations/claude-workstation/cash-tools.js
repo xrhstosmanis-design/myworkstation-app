@@ -129,6 +129,13 @@ function issueCounts(issues) {
   return out;
 }
 
+// The native window reads one extra day for the night shift; keep the register days (Z) that opened inside the period.
+export function receiptNumbering(source, p) {
+  if (!source?.available) return null;
+  const days = source.days.filter(d => {const day = athensDay(d.firstAt); return day >= p.from && day <= p.to;});
+  return {days, missing: days.reduce((sum, d) => sum + d.missing, 0)};
+}
+
 function summarize(shifts) {
   const t = {shifts: shifts.length, cashSales: 0, cardSales: 0, expenses: 0, surplus: 0, shortage: 0, cardDifference: 0, awaiting: 0};
   for (const s of shifts) {
@@ -259,6 +266,8 @@ export const cashTools = [
           if (s.cardDifference && Math.abs(s.cardDifference) > 0.009) findings.push({rule: 'CARD_DIFFERENCE', sessionId: s.sessionId, operator: s.operator, amount: s.cardDifference});
           if (s.awaitingCount) findings.push({rule: 'AWAITING_COUNT', sessionId: s.sessionId, operator: s.operator});
         }
+        const numbering = receiptNumbering(r.data.receiptNumbering, p);
+        for (const day of numbering?.days || []) for (const gap of day.gaps) findings.push({rule: 'RECEIPT_NUMBER_GAP', dayId: day.dayId, ...gap, message: 'Αριθμοί απόδειξης της ταμειακής που δεν πέρασαν από το POS (ακύρωση κάρτας ή απόδειξη απευθείας στην ταμειακή). Σύγκρινε με το Ζ.'});
         const pairs = countingErrorPairs(shifts);
         for (const pair of pairs) findings.push({rule: 'COUNTING_ERROR_PAIR', ...pair, message: 'Πλεόνασμα και έλλειμμα ίδιας μέρας με διαφορά έως 10%: πιθανό λάθος μέτρησης.'});
         // Sales under an operator account that had no shift that day.
@@ -295,6 +304,7 @@ export const cashTools = [
           shifts: shifts.map(s => ({sessionId: s.sessionId, cashDay: s.cashDay, terminalPos: s.terminalPos, operator: s.operator, openedAt: s.openedAt, closedAt: s.closedAt,
             cashSales: s.cashSales, cardSales: s.cardSales, eftposTotal: s.eftposTotal, expenses: s.expenses, cashVariance: s.cashVariance, cardDifference: s.cardDifference, openingVariance: s.opening.openingVariance})),
           findings, papers, posAccounts: operatorsByDay, businessDay: {rule: 'Η μέρα ξεκινάει με την πρώτη πρωινή βάρδια και κλείνει με τη νυχτερινή που κλείνει το επόμενο πρωί.', window: shiftWindow(shifts)},
+          ...(numbering ? {receiptNumbering: numbering} : {}),
           nativeStatus: r.data.status ?? null, nativeIssues: issueCounts(r.data.reconciliation?.issues), nativeIssuesNote: 'Μετρήσεις της native σύνοψης για το διάστημα ανάγνωσης (έως το πρωί της επόμενης μέρας).'};
       });
       return {ok: true, from: p.from, to: p.to, timeZone: 'Europe/Athens', stores: out,

@@ -17,7 +17,9 @@ export function createCostRequestRevalidator({authenticate=auth,db=prisma}={}){r
   if(!accepted||!current||current.id!==before.id||current.companyId!==before.companyId||current.role!==before.role||current.sessionId!==before.sessionId||current.operatorSessionId!==before.operatorSessionId)throw walletError('AI_WALLET_SESSION_REQUIRED',status);
   if(current.tokenType!=='STORE_OPERATOR'){
     const session=await db.userSession.findUnique({where:{id:current.sessionId||''},include:{user:{select:{id:true,role:true,sessionVersion:true,mustChangePassword:true}}}});
-    const expectedRole=current.isSuperAdmin===true&&current.platformRole==='SUPER_ADMIN'?'SUPER_ADMIN':current.role;
+    const expectedRole=current.isSuperAdmin===true&&current.platformRole==='SUPER_ADMIN'?'SUPER_ADMIN'
+      // An operator in a granted owner screen keeps a stored EMPLOYEE role.
+      :current.staffAccess===true&&(copy.staffOwnerArea||copy.staffOwnerAction)?'EMPLOYEE':current.role;
     if(!session||session.userId!==current.id||session.user?.id!==current.id||session.user.role!==expectedRole||session.user.sessionVersion!==current.sessionVersion||session.user.mustChangePassword||session.revokedAt||!Number.isFinite(+new Date(session.expiresAt))||+new Date(session.expiresAt)<=Date.now())throw walletError('AI_WALLET_SESSION_REQUIRED',401);
   }
   await authorize(copy);

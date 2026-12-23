@@ -72,7 +72,7 @@ router.get("/",async(req,res,next)=>{
     });
     if(delegated)await requireStaffGrant(prisma,req.user,context.store.id,'employees.read');
     else await prisma.$transaction(async tx=>{for(const item of items)if(item.pinHash)await syncPosCredential(tx,item,item.baseStoreId,item.pinHash,req.user?.id)});
-    const printable=delegated&&req.staffGrant?.capabilities?.includes('employees.cards.print')&&req.staffGrant.profile==='MANAGER'
+    const printable=delegated&&req.staffGrant?.capabilities?.includes('employees.cards.print')
       ?await prisma.$queryRaw`SELECT w."id" FROM "WorkforceEmployee" w
         JOIN "StoreOperatorCredential" c ON c."employeeId"=w."legacyEmployeeId" AND c."storeId"=w."baseStoreId" AND c."companyId"=w."companyId"
         JOIN "Employee" e ON e."id"=c."employeeId" AND e."storeId"=c."storeId"

@@ -18,6 +18,45 @@
 
 Αφορά 23 παραστατικά του ΜΑΝΕΤΑ χωρίς γραμμές, σε όλα τα καταστήματα. Ο νέος τοπικός αναγνώστης διάβασε και τα 23 πραγματικά PDF με σύνολα ίσα με το myDATA. Τα 4 METRO γεμίζουν από το XML και θέλουν νέα «Συμπλήρωση». Checkpoint: [`CHANGES/2026-12-22-entersoft-simple-lines.md`](CHANGES/2026-12-22-entersoft-simple-lines.md).
 
+## 2026-12-23 — Γραμμή ΕΦΚ δεν γίνεται είδος (κεντρικά)
+- Branch `excise-line-not-product`. Checkpoint: `CHECKPOINTS/CHANGES/2026-12-23-excise-line-not-product.md`. Αναφορά Λυκόβρυση ΝΙΟΜΑΣ ΤΔΑ_2_Α 31811.
+## 23/12/2026 — Δικαιώματα ιδιοκτήτη που έλειπαν · ASSIGNED Claude · AWAITING CI
+
+Branch `claude/staff-missing-rights-20261223` (μετά το #4937). Chat, εγκρίσεις, τραπέζια, κάμερες, RBS, συναγερμοί, απογραφή, παράμετροι, διακίνηση, Internet, πωλητές. [Checkpoint](CHANGES/2026-12-23-staff-missing-owner-rights.md).
+
+## 23/12/2026 — Δικαιώματα ιδιοκτήτη σε κάθε ρόλο · ASSIGNED Claude · AWAITING CI
+
+Branch `claude/staff-any-role-20261223`. Οι οθόνες εταιρείας δίνονται από τα κανονικά δικαιώματα χειριστή, χωρίς αλλαγή βάσης· τα όρια ανά ρόλο αφαιρούνται. [Checkpoint](CHANGES/2026-12-23-staff-rights-any-role.md). Ακολουθούν τα δικαιώματα που έλειπαν (Chat, εγκρίσεις, τραπέζια, παράμετροι, διακίνηση κ.ά.).
+## 23/12/2026 — efood: δέκτης πολλών παραγγελιών μόνο στο LAB · `feat/efood-lab-receiver` · AWAITING CI
+
+Δέχεται πολλές παραγγελίες Pelican σε χωριστή λίστα LAB, με καταγραφή απορρίψεων. Χωρίς πώληση, απόθεμα ή πληρωμή. [Checkpoint](CHANGES/2026-12-23-efood-lab-receiver.md)
+
+## 2026-12-23 — Module Claude: εφάπαξ 1.500 € ή μηνιαία 100 € (όχι και τα δύο)
+- Κατάσταση: PR ανοιχτό.
+- Αρχείο: CHECKPOINTS/CHANGES/2026-12-23-claude-module-pricing-plan.md
+
+## 23/12/2026 — «Εσωτερικό σφάλμα» στην τιμολόγηση από PoS με κιβώτια · ASSIGNED `fix/pos-pack-correction-operator-20261223` · AWAITING CI
+
+Η κίνηση ΚΒ→ΤΜΧ έγραφε χειριστή PoS ως χρήστη BackOffice και απορριπτόταν. Κεντρική διόρθωση, μαζί με το νέο είδος από online αναζήτηση PoS. Μερική μεταφορά από #4725. [Checkpoint](CHANGES/2026-12-23-pos-stock-movement-operator.md)
+
+## 2026-12-23 — Προσωπικό BackOffice: «Δεν υπάρχει δικαίωμα» στην καταχώριση με νέες λιανικές
+- Branch `staff-invoice-retail-selections`. Checkpoint: `CHECKPOINTS/CHANGES/2026-12-23-staff-invoice-retail-selections.md`. Αναφορά Αχαρνών (theo, ΤΔΑ 3445).
+## 2026-12-23 — Κιβώτια δηλωμένα «τεμάχιο» στο myDATA → ΚΒ × N από την αντιστοίχιση
+- Branch `pack-mapping-piece-lines`. Checkpoint: `CHECKPOINTS/CHANGES/2026-12-23-piece-declared-boxes.md`. Αναφορά Αχαρνών (ΠΡΑΤΤΕΙΝ ΤΔΑ 116557, ΝΤΑΒΟΥ 03ΤΔΑ 132820).
+
+## 2026-12-22 — Ετικέτες ραφιού μόνο με Price Checker + αυτόματη έναρξη
+- Branch `shelf-labels-price-checker`. Checkpoint: `CHECKPOINTS/CHANGES/2026-12-22-shelf-labels-price-checker-only.md`. LAB: εκκρεμεί.
+## 22/12/2026 — «Χωρίς φορολογικό παραστατικό» και αρίθμηση αποδείξεων · ASSIGNED `fix/fiscal-indicator-receipt-gaps-20261222` · AWAITING CI
+
+Η σύνοψη ταμείων έβγαζε κάθε πώληση «χωρίς παραστατικό». Τώρα διαβάζει αν η πώληση εκδόθηκε και δείχνει χωριστά τους αριθμούς απόδειξης που λείπουν από το POS (FTEXT). [Checkpoint](CHANGES/2026-12-22-fiscal-indicator-receipt-numbering.md)
+
+## 2026-12-22 — Σύνδεσμος Claude: απαγόρευση κώδικα/επέκτασης του MyWorkStation
+- Κατάσταση: PR ανοιχτό.
+- Αρχείο: CHECKPOINTS/CHANGES/2026-12-22-claude-connector-no-software-changes.md
+## 22/12/2026 — Αλλαγή λιανικής μέσα από το τιμολόγιο · ASSIGNED `fix/invoice-retail-price-choice-20261222` · AWAITING CI
+
+Οι νέες λιανικές έμεναν ατσεκάριστες και χάνονταν σιωπηρά. Τσεκάρονται όσα είδη έχουν τιμή 0, για τα υπόλοιπα υπάρχει προειδοποίηση. Μόνο με δικαίωμα καταχώρισης τιμολογίου (BackOffice και PoS). Κεντρική ενεργοποίηση με εντολή ιδιοκτήτη 22/12/2026· AWAITING LAB. [Checkpoint](CHANGES/2026-12-22-invoice-retail-price-choice.md)
+
 ## 22/12/2026 — Αναγνώστης γραμμών alphapsifiaki.gr · USER PASS
 
 Β 6363 (8 γραμμές, 173,97 €) και Β 6173 (4 γραμμές, 47,86 €) της Λυκόβρυσης: τα σύνολα ισούνται με το myDATA και ο χρήστης επιβεβαίωσε ότι είναι σωστά. Αντικαθιστά το AWAITING LAB της ίδιας ροής. Manual: `docs/manual/invoices/PASS.md`. PDF: `MyWorkStation_Odigies_alphapsifiaki_Grammes_2026-12-22.pdf`. Checkpoint: [`CHANGES/2026-12-22-alphapsifiaki-viewer-lines.md`](CHANGES/2026-12-22-alphapsifiaki-viewer-lines.md).

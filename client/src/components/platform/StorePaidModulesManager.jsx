@@ -24,7 +24,8 @@ export default function StorePaidModulesManager({company,store,request,onClose})
       startsAt:dateInput(module.startsAt),
       endsAt:dateInput(module.endsAt),
       notes:module.notes||"",
-      setupFee:module.setupFeeEur!==undefined?String(module.setupFeeEur):""
+      setupFee:module.setupFeeEur!==undefined?String(module.pricingPlans?(module.configured&&Number(module.monthlyPrice)>0?0:module.setupFeeEur):module.setupFeeEur):"",
+      ...(module.pricingPlans&&!module.configured?{monthlyPrice:"0"}:{})
     }])));
   };
   useEffect(()=>{
@@ -39,6 +40,7 @@ export default function StorePaidModulesManager({company,store,request,onClose})
     if(!Number.isFinite(price)||price<0){setError("Η μηνιαία τιμή πρέπει να είναι αριθμός ≥ 0.");return}
     const setupFee=module.setupFeeEur!==undefined&&!module.setupFeeCharged&&draft.active?Number(String(draft.setupFee).replace(",",".")):undefined;
     if(setupFee!==undefined&&(!Number.isFinite(setupFee)||setupFee<0)){setError("Το εφάπαξ πρέπει να είναι αριθμός ≥ 0.");return}
+    if(module.pricingPlans&&draft.active&&(setupFee||0)>0&&price>0){setError(`Το «${module.name}» χρεώνεται είτε εφάπαξ είτε μηνιαία, όχι και τα δύο.`);return}
     if(draft.startsAt&&draft.endsAt&&draft.endsAt<draft.startsAt){setError("Η λήξη δεν μπορεί να είναι πριν από την έναρξη.");return}
     setBusy(module.key);setError("");setMessage("");
     try{
@@ -66,6 +68,7 @@ export default function StorePaidModulesManager({company,store,request,onClose})
         </header>
         <small>{module.description}</small>
         <div className="store-paid-fields">
+          {module.pricingPlans&&!module.setupFeeCharged&&<label className="wide">Χρέωση<span className="store-paid-plans">{module.pricingPlans.map(plan=>{const on=Number(String(draft.setupFee||0).replace(",","."))===plan.setupFeeEur&&Number(String(draft.monthlyPrice||0).replace(",","."))===plan.monthlyPriceEur;return <button type="button" key={plan.key} className={on?"on":""} aria-pressed={on} onClick={()=>update(module.key,{setupFee:String(plan.setupFeeEur),monthlyPrice:String(plan.monthlyPriceEur)})}>{plan.label}</button>})}</span></label>}
           {module.setupFeeEur!==undefined&&(module.setupFeeCharged
             ?<label>Εφάπαξ ενεργοποίηση<span className="store-paid-charged">{eur(module.setupFeeCharged.amount)} · {new Date(module.setupFeeCharged.at).toLocaleDateString("el-GR")}</span></label>
             :<label>Εφάπαξ ενεργοποίηση €<input inputMode="decimal" value={draft.setupFee??""} onChange={e=>update(module.key,{setupFee:e.target.value})}/></label>)}
