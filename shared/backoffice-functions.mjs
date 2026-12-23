@@ -17,6 +17,8 @@ import {storeReportNames,storeReportLabels} from './backoffice-staff-reports.mjs
 export const backofficeFunctionCatalogue=Object.freeze([
  {key:'central-reports',label:'Κεντρικές αναφορές',scope:'STORE',actions:['read']},
  {key:'owner-area',label:'Διαχείριση εταιρείας από δικαίωμα χειριστή καταστήματος',scope:'STORE',actions:ownerAreaActions.map(action=>action.key.slice('owner-area.'.length))},
+ {key:'connector',label:'Σύνδεση ταμειακής (RBS)',scope:'STORE',actions:['manage']},
+ {key:'eas',label:'Συναγερμοί εξόδου',scope:'STORE',actions:['manage']},
  {key:'price-checker',label:'Price Checker καταστήματος',scope:'STORE',actions:['manage']},
  {key:'barcode-radio',label:'Barcode και Online Ράδιο',scope:'STORE',actions:['manage']},
  {key:'claude',label:'Σύνδεση με Claude (ανά χρήστη και κατάστημα)',scope:'STORE',actions:['use']},
@@ -158,7 +160,7 @@ export const backofficeFunctionCatalogue=Object.freeze([
     "key": "chat",
     "label": "Chat καταστήματος",
     "scope": "STORE",
-    "actions": [
+    "actions": ["participate",
       "read",
       "send",
       "attach",
@@ -267,7 +269,7 @@ export const backofficeFunctionCatalogue=Object.freeze([
     "key": "inventory",
     "label": "Απογραφή",
     "scope": "STORE",
-    "actions": [
+    "actions": ["free",
       "read",
       "history.read",
       "duplicates.read",
@@ -572,7 +574,7 @@ export const backofficeFunctionCatalogue=Object.freeze([
     "key": "approvals",
     "label": "Εκκρεμείς επιβεβαιώσεις",
     "scope": "STORE",
-    "actions": [
+    "actions": ["decide",
       "read",
       "expense-confirm",
       "supplier-recovery",
@@ -632,7 +634,7 @@ export const backofficeFunctionCatalogue=Object.freeze([
     "key": "table-service",
     "label": "Τραπέζια και σερβιτόροι",
     "scope": "STORE",
-    "actions": [
+    "actions": ["manage",
       "read",
       "create",
       "edit",
@@ -726,7 +728,7 @@ export const backofficeFunctionCatalogue=Object.freeze([
     "key": "video",
     "label": "Κάμερες και Video Audit",
     "scope": "STORE",
-    "actions": [
+    "actions": ["manage",
       "read",
       "playback",
       "export",

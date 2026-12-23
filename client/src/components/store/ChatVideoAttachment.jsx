@@ -3,7 +3,7 @@ import ChatVideoPreview from './ChatVideoPreview.jsx';
 const MAX=12*1024*1024;
 
 /** Video-only receiver: no inherited image/PDF fetch state crosses store/session changes. */
-export default function ChatVideoAttachment({storeId,messageId,sessionKey,getToken}){
+export default function ChatVideoAttachment({storeId,messageId,sessionKey,getToken,requestHeaders}){
   const [url,setUrl]=useState(''),[busy,setBusy]=useState(false),[error,setError]=useState('');
   const state=useRef({epoch:0,url:'',controller:null,active:true});
   const close=()=>{const s=state.current;s.epoch++;s.controller?.abort();s.controller=null;if(s.url)URL.revokeObjectURL(s.url);s.url='';setUrl('');setBusy(false)};
@@ -17,7 +17,7 @@ export default function ChatVideoAttachment({storeId,messageId,sessionKey,getTok
     if(url||busy){close();return;}if(document.hidden||!sessionKey||getToken()!==sessionKey)return;
     const s=state.current,generation=++s.epoch,controller=new AbortController();s.controller=controller;setBusy(true);setError('');let reader;
     try{
-      const response=await fetch(`/api/store-chat/stores/${encodeURIComponent(storeId)}/messages/${encodeURIComponent(messageId)}/attachment`,{headers:{Authorization:`Bearer ${sessionKey}`},cache:'no-store',signal:controller.signal,redirect:'error'});
+      const response=await fetch(`/api/store-chat/stores/${encodeURIComponent(storeId)}/messages/${encodeURIComponent(messageId)}/attachment`,{headers:{Authorization:`Bearer ${sessionKey}`,...requestHeaders},cache:'no-store',signal:controller.signal,redirect:'error'});
       if(!response.ok||response.headers.get('Content-Type')?.split(';')[0]!=='video/mp4'||Number(response.headers.get('Content-Length'))>MAX)throw Error('Δεν φορτώθηκε το βίντεο. Έλεγξε σύνδεση και δικαιώματα.');
       if(!response.body)throw Error('Η προβολή βίντεο δεν υποστηρίζεται σε αυτόν τον browser.');
       reader=response.body.getReader();const chunks=[];let size=0;

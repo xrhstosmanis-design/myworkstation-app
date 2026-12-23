@@ -10,6 +10,9 @@ import ManagementProductCompaniesPanel from '../commerce/ManagementProductCompan
 import ManagementModifiersPanel from '../commerce/ManagementModifiersPanel.jsx';
 import OwnerProductCenter from '../commerce/OwnerProductCenter.jsx';
 import WholesaleB2BPanel from '../commerce/WholesaleB2BPanel.jsx';
+import ManagementParametersPanel from '../commerce/ManagementParametersPanel.jsx';
+import DispatchProviderPanel from '../commerce/DispatchProviderPanel.jsx';
+import InternetProductSearchPanel from '../commerce/InternetProductSearchPanel.jsx';
 import {mountCustomerControl} from '../commerce/installCustomerControlSuiteV2.js';
 import {mountSupplierControl} from '../commerce/installSupplierControlSuite.js';
 
@@ -27,7 +30,7 @@ function ModifiersArea({api,stores,onClose}){
   return <>{stores.length>1&&<label>Κατάστημα για τιμές αποθήκης <select value={storeId} onChange={event=>setChosen(event.target.value)}><option value="">Επιλογή καταστήματος</option>{stores.map(store=><option key={store.id} value={store.id}>{store.name}</option>)}</select></label>}
     <ManagementModifiersPanel key={storeId} api={api} storeId={storeId} onClose={onClose}/></>;
 }
-const wholesaleTabs={customers:['customers'],prices:['prices'],orders:['orders'],portal:['portal']};
+const wholesaleTabs={customers:['customers'],prices:['prices'],orders:['orders'],portal:['portal'],sellers:['sellers']};
 const promotionTabs=['promotions','promotion-import'],catalogTabs=['master','prices'];
 const panels={
   'owner-area.expense-categories':ManagementExpenseCategoriesPanel,
@@ -45,6 +48,10 @@ const panels={
   'owner-area.wholesale-customers':({api,stores})=><WholesaleB2BPanel api={api} stores={stores} onlyTabs={wholesaleTabs.customers}/>,
   'owner-area.wholesale-prices':({api,stores})=><WholesaleB2BPanel api={api} stores={stores} onlyTabs={wholesaleTabs.prices}/>,
   'owner-area.wholesale-orders':({api,stores})=><WholesaleB2BPanel api={api} stores={stores} activeStoreId={stores.length===1?stores[0].id:''} onlyTabs={wholesaleTabs.orders}/>,
+  'owner-area.parameters':props=><ManagementParametersPanel {...props} staff/>,
+  'owner-area.dispatch-notes':({api,stores})=><DispatchProviderPanel api={api} stores={stores} initialStoreId={stores.length===1?stores[0].id:''}/>,
+  'owner-area.internet-search':InternetProductSearchPanel,
+  'owner-area.wholesale-sellers':({api,stores})=><WholesaleB2BPanel api={api} stores={stores} activeStoreId={stores.length===1?stores[0].id:''} onlyTabs={wholesaleTabs.sellers}/>,
   'owner-area.wholesale-portal':({api,stores})=><WholesaleB2BPanel api={api} stores={stores} activeStoreId={stores.length===1?stores[0].id:''} onlyTabs={wholesaleTabs.portal}/>,
 };
 // The owner's own screen, with every request bound to the granted area.
@@ -58,7 +65,7 @@ export default function CompanyOwnerArea({api,companyId,storeId='',capability,st
 }
 
 const productAreas={'owner-area.promotions':promotionTabs,'owner-area.product-catalog':catalogTabs};
-const wholesaleAreas={'owner-area.wholesale-customers':'customers','owner-area.wholesale-prices':'prices','owner-area.wholesale-orders':'orders','owner-area.wholesale-portal':'portal'};
+const wholesaleAreas={'owner-area.wholesale-customers':'customers','owner-area.wholesale-prices':'prices','owner-area.wholesale-orders':'orders','owner-area.wholesale-portal':'portal','owner-area.wholesale-sellers':'sellers'};
 export const commerceAreas={products:Object.keys(productAreas),wholesale:Object.keys(wholesaleAreas)};
 // The commerce window shows several granted owner areas as the owner's one
 // screen. Each request names the one granted area that admits it.

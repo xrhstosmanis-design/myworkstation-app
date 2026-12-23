@@ -122,7 +122,7 @@ export default function BackofficeStaffAdmin({api,workforceEmployeeId,legacyMain
         </form>}
       </div>
     )}
-    {data&&<CompanyAuthorityReadiness authority={data.companyAuthority}/>}
+    {data?.companyAuthority&&<CompanyAuthorityReadiness authority={data.companyAuthority}/>}
     {data&&<><ul className="staff-accounts">{data.accounts.map(a=><li key={a.id}><b>{a.fullName}</b> · {a.username} · {a.active?'Ενεργός':'Ανενεργός'}<span>{a.grants.length} καταστήματα</span><button type="button" disabled={busy} onClick={()=>open(a)}>Δικαιώματα / Απενεργοποίηση</button>{companySupported&&canEditReadDelegationCeiling&&<button type="button" disabled={busy} onClick={()=>{setEdit(null);setCeilingAccount(a);setMessage('')}}>Όριο εταιρικής επανεκχώρησης</button>}</li>)}</ul>{!data.accounts.length&&<p>Δεν έχουν δημιουργηθεί προσωπικές προσβάσεις.</p>}</>}
     {ceilingAccount&&data&&companySupported&&canEditReadDelegationCeiling&&<CompanyReadDelegationCeiling key={JSON.stringify([data.companyId,ceilingAccount.id])} api={api} companyId={data.companyId} account={ceilingAccount} onClose={()=>setCeilingAccount(null)} onSaved={()=>{setCeilingAccount(null);setMessage('Αποθηκεύτηκε το όριο εταιρικής επανεκχώρησης.');load()}}/>}
     {edit&&data&&formApi.current===api&&<form key={edit.id||'new'} onSubmit={save} autoComplete="off"><h3>{edit.id?`${edit.fullName} · ${edit.username}`:'Νέος λογαριασμός'}</h3>

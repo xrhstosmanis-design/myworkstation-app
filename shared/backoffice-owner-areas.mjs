@@ -4,7 +4,7 @@
 const id='[^/]+';
 const route=(methods,path)=>({methods,pattern:new RegExp(`^${path}$`)});
 const crud=base=>[route(['GET','POST'],base),route(['PATCH','DELETE'],`${base}/${id}`)];
-const s='/api/supplier-control',m='/api/management',c='/api/customer-control',p='/api/owner-products',o='/api/price-catalog/promotions',w='/api/wholesale';
+const s='/api/supplier-control',m='/api/management',c='/api/customer-control',p='/api/owner-products',o='/api/price-catalog/promotions',w='/api/wholesale',l='/api/logistics',n='/api/commerce/internet-product-search';
 const wholesaleReads=[route(['GET'],`${w}/(?:customers|price-lists)`)];
 const areas=[
   {key:'owner-area.customers',module:'CORE',label:'Πλήρης διαχείριση πελατών',description:'Νέος πελάτης, στοιχεία, διευθύνσεις, εισπράξεις, διόρθωση υπολοίπου, κάρτα χειριστή και απενεργοποίηση, όπως ο ιδιοκτήτης.',routes:[
@@ -40,6 +40,15 @@ const areas=[
   {key:'owner-area.wholesale-orders',module:'WHOLESALE_B2B',label:'Παραγγελίες χονδρικής',description:'Υπολογίζει και καταχωρίζει παραγγελίες χονδρικής και βλέπει όσες υπάρχουν, σε όλα τα καταστήματα.',routes:[...wholesaleReads,route(['GET'],`${w}/products`),route(['POST'],`${w}/quotes`),route(['GET','POST'],`${w}/orders`),route(['GET'],`${w}/orders/${id}`)]},
   {key:'owner-area.wholesale-portal',module:'WHOLESALE_B2B',label:'Πλήρης διαχείριση site πελατών χονδρικής',description:'Ρυθμίσεις site, λογαριασμοί πελατών με τον κωδικό τους και δημοσίευση ειδών.',routes:[...wholesaleReads,
     route(['GET','PUT'],`${w}/portal/site`),route(['GET','POST'],`${w}/portal/accounts`),route(['PATCH'],`${w}/portal/accounts/${id}`),route(['GET'],`${w}/portal/products`),route(['PUT'],`${w}/portal/products/${id}`)]},
+  {key:'owner-area.wholesale-sellers',storeGrant:true,module:'WHOLESALE_B2B',label:'Πωλητές χονδρικής και αναθέσεις',description:'Ορίζει ποιοι χρήστες είναι πωλητές και ποιους πελάτες εξυπηρετεί ο καθένας.',routes:[...wholesaleReads,
+    route(['GET'],`${w}/seller-admin/users`),route(['PUT'],`${w}/seller-admin/users/${id}/membership`),route(['GET','PUT'],`${w}/seller-admin/users/${id}/assignments`)]},
+  {key:'owner-area.parameters',storeGrant:true,module:'CORE',label:'Αλλαγή παραμέτρων εταιρείας',description:'Αλλάζει όλες τις παραμέτρους. Οι αποθηκευμένοι κωδικοί δεν εμφανίζονται, μπορεί όμως να τους αντικαταστήσει.',routes:[
+    route(['GET'],`${m}/parameters`),route(['PATCH'],`${m}/parameters/(?:business|banks|edelivery|pos|backoffice|shifts|customers|email|other|purchases)`)]},
+  {key:'owner-area.dispatch-notes',storeGrant:true,module:'INVENTORY',label:'Δελτία διακίνησης',description:'Δημιουργεί, οριστικοποιεί, εκδίδει και ακυρώνει δελτία διακίνησης.',routes:[
+    route(['GET'],`${l}/(?:provider-readiness|provider-outbox|dispatch-notes)`),route(['POST'],`${l}/dispatch-notes`),route(['GET'],`${l}/dispatch-notes/${id}`),route(['GET'],`${l}/provider-outbox/${id}/attempts`),
+    route(['GET','POST'],`${l}/dispatch-notes/${id}/exchange`),route(['POST'],`${l}/dispatch-notes/${id}/(?:issue-with-stock|mydata-preview|finalize-local|cancel-local)`),route(['POST'],`${l}/provider-outbox/${id}/validate-sandbox`),route(['GET'],'/api/commerce/(?:products|suppliers)')]},
+  {key:'owner-area.internet-search',storeGrant:true,role:'OWNER',module:'ADVANCED_ONLINE_PRODUCT_SEARCH',label:'Αναζήτηση προϊόντων στο Internet',description:'Αναζητά τιμές στο Internet, προτείνει και εγκρίνει νέες τιμές. Οι αναζητήσεις χρεώνονται όπως του ιδιοκτήτη.',routes:[
+    route(['GET'],`${n}/(?:market-search|products|history|price-proposals|options|search)`),route(['POST'],`${n}/price-proposals`),route(['POST'],`${n}/price-proposals/${id}/decision`)]},
 ];
 const catalogue=new Map(areas.map(area=>[area.key,area]));
 export const ownerAreaHeader='x-backoffice-owner-area';
@@ -48,6 +57,7 @@ export const ownerAreaModule=key=>catalogue.get(key)?.module||null;
 // Areas the separate company-rights protocol already advertises. That protocol is
 // pinned and not installed, so newer areas are granted through store rights only.
 export const companyProtocolAreaActions=Object.freeze(ownerAreaActions.filter(({key})=>!catalogue.get(key).storeGrant));
+export const ownerAreaRole=key=>catalogue.get(key)?.role||'MANAGER';
 export const isOwnerArea=key=>catalogue.has(key);
 export function ownerAreaAllows(key,method,path){
   return Boolean(catalogue.get(key)?.routes.some(row=>row.methods.includes(method)&&row.pattern.test(path)));

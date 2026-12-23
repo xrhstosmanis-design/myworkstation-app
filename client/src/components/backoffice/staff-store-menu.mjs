@@ -56,6 +56,8 @@ const views = [
   ["low-value-products.read", "stock", "low-value-products", "Προϊόντα Χαμηλής Απόδοσης"],
   ["supplier-price-comparison.read", "invoices", "supplier-comparison", "Σύγκριση προμηθευτών"],
   ["cash.read", "cash", "cash", "Έλεγχος ταμείων"],
+  ["connector.manage", "support", "connector", "Σύνδεση ταμειακής (RBS)"],
+  ["eas.manage", "support", "eas", "Συναγερμοί εξόδου"],
   ["workforce-roles.read", "people", "workforce-roles.read", "Ρόλοι καταστήματος"],
   ["workforce-rules.read", "people", "workforce-rules.read", "Κανόνες προσωπικού"],
   ["shift-templates.read", "people", "shift-templates.read", "Πρότυπα βαρδιών"],

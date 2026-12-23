@@ -43,7 +43,9 @@ export async function ensureStoreChatSchema(){
   await ensureChatGroups(prisma);
   await ensureChatAccess(prisma);
 }
-async function storeFor(req,res){const id=String(req.params.storeId||req.body?.storeId||"");if(req.user?.staffAccess===true){if(req.method!=='GET'||req.user.storeId!==id||req.staffGrant?.capability!=='chat.read'||!/^\/api\/store-chat\/stores\/[^/]+\/messages(?:\/search|\/[^/]+\/attachment)?$/.test(String(req.originalUrl||'').split('?')[0]))throw staffError();await requireStaffGrant(prisma,req.user,id,'chat.read');}if(!id){res.status(400).json({error:"Δεν προσδιορίστηκε κατάστημα."});return null;}const store=await prisma.store.findUnique({where:{id},select:{id:true,companyId:true,name:true}}),user=req.user||{};if(!store||(!isPlatformSuperAdmin(user)&&String(user.companyId)!==String(store.companyId))||(user.tokenType==="STORE_OPERATOR"&&String(user.storeId)!==String(id))){res.status(404).json({error:"Δεν βρέθηκε κατάστημα."});return null;}
+// Read-only delegated Chat. Participation is its own right; auth admitted the exact request.
+const readsOnly=req=>req.user?.staffAccess===true&&req.staffOwnerAction!=="chat.participate";
+async function storeFor(req,res){const id=String(req.params.storeId||req.body?.storeId||"");if(req.user?.staffAccess===true&&req.staffOwnerAction==="chat.participate"){if(req.user.storeId!==id)throw staffError();await requireStaffGrant(prisma,req.user,id,"chat.participate");}else if(req.user?.staffAccess===true){if(req.method!=='GET'||req.user.storeId!==id||req.staffGrant?.capability!=='chat.read'||!/^\/api\/store-chat\/stores\/[^/]+\/messages(?:\/search|\/[^/]+\/attachment)?$/.test(String(req.originalUrl||'').split('?')[0]))throw staffError();await requireStaffGrant(prisma,req.user,id,'chat.read');}if(!id){res.status(400).json({error:"Δεν προσδιορίστηκε κατάστημα."});return null;}const store=await prisma.store.findUnique({where:{id},select:{id:true,companyId:true,name:true}}),user=req.user||{};if(!store||(!isPlatformSuperAdmin(user)&&String(user.companyId)!==String(store.companyId))||(user.tokenType==="STORE_OPERATOR"&&String(user.storeId)!==String(id))){res.status(404).json({error:"Δεν βρέθηκε κατάστημα."});return null;}
  if(await chatAccessRevoked(prisma,store,user.id)){
    res.status(403).json({error:"Η πρόσβαση στο Chat αυτού του καταστήματος έχει ανακληθεί.",code:"STORE_CHAT_ACCESS_REVOKED"});
    return null;
@@ -71,7 +73,7 @@ function parseAttachment(value){
 }
 
 
-function mayForward(user){return user?.tokenType==="BACKOFFICE_USER"&&(["OWNER","ADMIN","MANAGER"].includes(user.role)||isPlatformSuperAdmin(user))}
+function mayForward(user){return !user?.staffAccess&&user?.tokenType==="BACKOFFICE_USER"&&(["OWNER","ADMIN","MANAGER"].includes(user.role)||isPlatformSuperAdmin(user))}
 async function forwardTargets(req,source){
  if(!mayForward(req.user))return [];
  const result=await mobileChatStores(req.user),platform=isPlatformSuperAdmin(req.user)&&!req.user.supportContext;
@@ -136,8 +138,8 @@ router.get("/stores/:storeId/messages/search",async(req,res,next)=>{try{
  res.setHeader("Cache-Control","no-store, private");
  const store=await selectedChatStore(req,res);if(!store)return;if(!await checkedChatModule(req,res,store.id))return;
  const result=await searchChatMessages(prisma,store,req.query.q,req.query.before,req.query.topic);
- if(req.user?.staffAccess===true)await requireStaffGrant(prisma,req.user,store.id,'chat.read');
- res.json({...result,...(req.user?.staffAccess===true?{companyId:store.companyId,storeId:store.id}:{})});
+ if(readsOnly(req))await requireStaffGrant(prisma,req.user,store.id,'chat.read');
+ res.json({...result,...(readsOnly(req)?{companyId:store.companyId,storeId:store.id}:{})});
 }catch(e){if(e?.meta?.code==="57014"||e?.code==="57014")return res.status(503).json({error:"Η αναζήτηση χρειάζεται πιο συγκεκριμένο κείμενο. Δοκίμασε ξανά."});next(e)}});
 router.get("/stores/:storeId/forward-targets",async(req,res,next)=>{try{
  res.setHeader("Cache-Control","no-store, private");const store=await selectedChatStore(req,res);if(!store)return;if(!await checkedChatModule(req,res,store.id))return;
@@ -228,10 +230,10 @@ router.get("/stores/:storeId/messages",async(req,res,next)=>{try{
     ORDER BY "readByMe" ASC,m."pinned" DESC,m."createdAt" DESC`;
   res.setHeader("Cache-Control","no-store, no-cache, must-revalidate, private");
   const settings=await chatSettings(store);
-  const assignees=req.user?.staffAccess!==true&&canPin(req.user)?await prisma.employee.findMany({where:{storeId:store.id,active:true},select:{id:true,fullName:true},orderBy:[{fullName:"asc"},{id:"asc"}]}):[];
+  const assignees=!readsOnly(req)&&canPin(req.user)?await prisma.employee.findMany({where:{storeId:store.id,active:true},select:{id:true,fullName:true},orderBy:[{fullName:"asc"},{id:"asc"}]}):[];
   const publicRow=({inTimeline,...row})=>topicRow(row);
-  if(req.user?.staffAccess===true)await requireStaffGrant(prisma,req.user,store.id,'chat.read');
-  const delegated=req.user?.staffAccess===true;
+  if(readsOnly(req))await requireStaffGrant(prisma,req.user,store.id,'chat.read');
+  const delegated=readsOnly(req);
   res.json({...(delegated?{companyId:store.companyId,storeId:store.id}:{}),store,topic,topicsAvailable:true,rows:fetched.filter(row=>row.inTimeline).map(publicRow),interactionsAvailable:!delegated,searchForwardAvailable:!delegated,pinnedAnnouncements:fetched.filter(row=>row.pinned&&row.category==="ANNOUNCEMENT").slice(0,20).map(publicRow),settings,voiceMessagesAvailable:!delegated,videoMessagesAvailable:!delegated&&settings.photosEnabled,assignees,permissions:delegated?{canForward:false,canPin:false,canDownload:false,canComplete:false,canCreateTask:false,canManageTask:false,canManageSettings:false}:{canForward:mayForward(req.user),canPin:canPin(req.user),canDownload:canDownload(req.user,settings),canComplete:canPin(req.user),canCreateTask:canCreateTask(req.user,settings),canManageTask:canPin(req.user),canManageSettings:canPin(req.user)}});
 }catch(e){next(e)}});
 
@@ -341,7 +343,7 @@ router.post("/stores/:storeId/messages/:messageId/acknowledge",async(req,res,nex
 router.post("/stores/:storeId/messages/:messageId/ai-reader",async(req,res,next)=>{try{const store=await storeFor(req,res);if(!store)return;if(!(await storeHasAiReader(req,store)))return res.status(403).json({error:"Το module AI Reader δεν είναι ενεργό για το κατάστημα.",code:"MODULE_DISABLED",moduleKey:"AI_READER"});const settings=await chatSettings(store);if(!settings.invoiceAiReaderEnabled)return res.status(403).json({error:"Η αποστολή τιμολογίων Chat στο AI Reader είναι ανενεργή για αυτό το κατάστημα.",code:"CHAT_AI_READER_DISABLED"});const messageId=String(req.params.messageId),result=await prisma.$transaction(async tx=>{const rows=await tx.$queryRaw`SELECT "id","category","attachmentName","attachmentMimeType","attachmentChecksum","attachmentData","aiReaderJobId" FROM "StoreChatMessage" WHERE "id"=${messageId} AND "companyId"=${store.companyId} AND "storeId"=${store.id} LIMIT 1 FOR UPDATE`,message=rows[0];if(!message)throw Object.assign(new Error("Δεν βρέθηκε μήνυμα."),{status:404});if(message.category!=="INVOICE")throw Object.assign(new Error("Μόνο συνημμένο κατηγορίας Τιμολόγιο μπορεί να σταλεί στο AI Reader."),{status:400});if(!message.attachmentData)throw Object.assign(new Error("Το μήνυμα δεν έχει φωτογραφία ή PDF."),{status:400});if(message.aiReaderJobId)return {jobId:message.aiReaderJobId,alreadyLinked:true};const existing=await tx.$queryRaw`SELECT "id" FROM "DocumentAttachment" WHERE "companyId"=${store.companyId} AND "storeId"=${store.id} AND "checksum"=${message.attachmentChecksum} LIMIT 1`,attachmentId=existing[0]?.id||crypto.randomUUID();if(!existing[0])await tx.$executeRaw`INSERT INTO "DocumentAttachment" ("id","companyId","storeId","documentType","filename","mimeType","storageKey","checksum","contentData") VALUES (${attachmentId},${store.companyId},${store.id},'AI_READER_SOURCE',${message.attachmentName},${message.attachmentMimeType},${`DATABASE:${message.attachmentChecksum}`},${message.attachmentChecksum},${`data:${message.attachmentMimeType};base64,${message.attachmentData}`})`;const jobId=crypto.randomUUID(),requestedBy=req.user?.tokenType==="STORE_OPERATOR"?null:req.user.id;await tx.$executeRaw`INSERT INTO "AiReaderJob" ("id","companyId","storeId","attachmentId","stage","status","localConfidence","resultJson","requestedByUserId") VALUES (${jobId},${store.companyId},${store.id},${attachmentId},'CHAT','PENDING',0,${JSON.stringify({rawText:"",lines:[],source:"STORE_CHAT",messageId,pdfNote:"Παραλήφθηκε από το Chat καταστήματος. Απαιτείται χειροκίνητος επανέλεγχος με AI."})}::jsonb,${requestedBy})`;await tx.$executeRaw`UPDATE "StoreChatMessage" SET "aiReaderJobId"=${jobId},"aiReaderSentBy"=${req.user.id},"aiReaderSentAt"=NOW(),"updatedAt"=NOW() WHERE "id"=${messageId} AND "companyId"=${store.companyId} AND "storeId"=${store.id}`;return {jobId,alreadyLinked:false}});if(!result.alreadyLinked)await audit(req,store,"STORE_CHAT_INVOICE_SENT_TO_AI_READER",{messageId,jobId:result.jobId,stockChanged:false});res.status(result.alreadyLinked?200:201).json({ok:true,...result,status:"PENDING",stockChanged:false})}catch(e){next(e)}});
 
 router.get("/stores/:storeId/messages/:messageId/attachment",async(req,res,next)=>{try{const store=await storeFor(req,res);if(!store)return;const id=String(req.params.messageId),download=req.query.download==="1",settings=await chatSettings(store);if(download&&!canDownload(req.user,settings))return res.status(403).json({error:"Δεν έχεις δικαίωμα λήψης αρχείου από αυτό το Chat."});const rows=await prisma.$queryRaw`SELECT "attachmentName","attachmentMimeType","attachmentSize","attachmentChecksum","attachmentData" FROM "StoreChatMessage" WHERE "id"=${id} AND "companyId"=${store.companyId} AND "storeId"=${store.id} LIMIT 1`;const row=rows[0];if(!row?.attachmentData)return res.status(404).json({error:"Δεν βρέθηκε αρχείο."});
- if(req.user?.staffAccess===true){
+ if(readsOnly(req)){
   if(download)throw staffError();
   const dataUrl=`data:${row.attachmentMimeType};base64,${row.attachmentData}`;
   const value={name:row.attachmentName,mimeType:row.attachmentMimeType,dataUrl};

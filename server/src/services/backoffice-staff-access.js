@@ -1,5 +1,5 @@
 import {ownerToolHeader,ownerToolModules,ownerToolRequest} from '../../../shared/backoffice-owner-tools.mjs';
-import {ownerAreaAllows,ownerAreaHeader,ownerAreaModule} from '../../../shared/backoffice-owner-areas.mjs';
+import {ownerAreaAllows,ownerAreaHeader,ownerAreaModule,ownerAreaRole} from '../../../shared/backoffice-owner-areas.mjs';
 import {ownerProductRequest} from '../../../shared/backoffice-owner-products.mjs';
 import { centralPromotionRequest } from "./central-store-promotions.js";
 import {storeWriteModules,storeWriteRequest} from '../../../shared/backoffice-staff-store-actions.mjs';
@@ -70,7 +70,13 @@ export async function requireStaffGrant(db,user,storeId,capability,{additionalMo
 // Deny by default even if a caller bypasses the dedicated workspace UI.
 // The native owner route answers this one admitted request with the owner's own
 // rules. Who asked for the change is kept before it runs, once per request.
-async function admitOwnerProductAction(db,req,{capability,storeField,write,storeId,path}){
+const toolObjects={
+  SupplierPaymentSettlement:(db,id,companyId,storeId)=>db.$queryRaw`SELECT "id" FROM "SupplierPaymentSettlement" WHERE "id"=${id} AND "companyId"=${companyId} AND "storeId"=${storeId} LIMIT 1`,
+  BankLedgerEntry:(db,id,companyId,storeId)=>db.$queryRaw`SELECT "id" FROM "BankLedgerEntry" WHERE "id"=${id} AND "companyId"=${companyId} AND "storeId"=${storeId} LIMIT 1`,
+  Stocktake:(db,id,companyId,storeId)=>db.$queryRaw`SELECT "id" FROM "Stocktake" WHERE "id"=${id} AND "companyId"=${companyId} AND "storeId"=${storeId} LIMIT 1`,
+};
+async function admitOwnerProductAction(db,req,{capability,storeField,write,object,storeId,path}){
+  if(object&&!(await toolObjects[object.type](db,object.id,req.user.companyId,storeId))[0])throw staffError(404,'STAFF_OBJECT_NOT_FOUND','Δεν βρέθηκε στο επιλεγμένο κατάστημα.');
   const body=req.body||{},query=req.query||{};
   if(storeField&&(req.method==='GET'?query.storeId:body[storeField]??query.storeId)!==storeId)throw staffError();
   if(capability==='products.stock-transfer'){
@@ -98,7 +104,7 @@ async function admitStoreOwnerArea(db,req,res,path){
     await db.$executeRaw`INSERT INTO "BackofficeStaffAudit" ("id","companyId","actorId","targetUserId","event","detail") VALUES (${globalThis.crypto.randomUUID()},${req.user.companyId},${req.user.id},${req.user.id},${'OWNER_AREA_CHANGE_REQUESTED'},${detail}::jsonb)`;
     req.staffOwnerAreaRecorded=true;
   }
-  req.user={...req.user,staffAccess:true,role:'MANAGER'};
+  req.user={...req.user,staffAccess:true,role:ownerAreaRole(capability),staffArea:capability};
   req.staffOwnerArea={...grant,capability,storeId};
   res.setHeader('Cache-Control','private, no-store');
   return true;
