@@ -20,6 +20,7 @@ import {readReceiptNumbering} from "../services/cash-receipt-numbering.js";
 import {readPendingInvoices,checkClosePendingInvoices,recordClosePendingInvoices} from "../services/pos-pending-invoices.js";
 import {verifyShiftCloseCredential} from "../services/shift-close-card.js";
 import {requireStaffAction} from '../services/backoffice-staff-access.js';
+import {casualOperatorExpired} from "../services/casual-shift.js";
 import {normalizeWorkCard} from "../workforce-card-code.js";
 import {legacyCashControlRule as legacyStoreRule} from "../services/cash-control-rules.js";
 
@@ -285,14 +286,14 @@ router.post("/stores/:storeId/attendance-pin/submit",route(async(req,res)=>{
   const guard=(await prisma.$queryRaw`SELECT "failedCount","windowStartedAt","lockedUntil" FROM "StoreOperatorLoginGuard" WHERE "storeId"=${store.id} AND "subjectKey"=${subjectKey} LIMIT 1`)[0];
   if(guard?.lockedUntil&&new Date(guard.lockedUntil)>new Date())return res.status(429).json({error:"Πολλές λανθασμένες προσπάθειες. Δοκίμασε ξανά σε 15 λεπτά."});
   const credential=(await prisma.$queryRaw`
-    SELECT c."employeeId",c."pinHash"
+    SELECT c."id",c."companyId",c."storeId",c."employeeId",c."pinHash"
     FROM "StoreOperatorCredential" c
     JOIN "Employee" e ON e."id"=c."employeeId" AND e."storeId"=c."storeId"
     WHERE c."companyId"=${req.user.companyId} AND c."storeId"=${store.id} AND c."employeeId"=${body.employeeId}
       AND c."active"=TRUE AND e."active"=TRUE
     LIMIT 1
   `)[0];
-  const valid=Boolean(credential?.pinHash&&await bcrypt.compare(body.pin,credential.pinHash));
+  const valid=Boolean(credential?.pinHash&&await bcrypt.compare(body.pin,credential.pinHash)&&!await casualOperatorExpired(prisma,credential));
   if(!valid){
     const resetWindow=!guard?.windowStartedAt||Date.now()-new Date(guard.windowStartedAt).getTime()>15*60*1000,nextCount=resetWindow?1:Number(guard.failedCount||0)+1,lockedUntil=nextCount>=5?new Date(Date.now()+15*60*1000):null;
     await prisma.$executeRaw`INSERT INTO "StoreOperatorLoginGuard" ("id","storeId","subjectKey","failedCount","windowStartedAt","lockedUntil","updatedAt") VALUES (${crypto.randomUUID()},${store.id},${subjectKey},${nextCount},NOW(),${lockedUntil},NOW()) ON CONFLICT ("storeId","subjectKey") DO UPDATE SET "failedCount"=${nextCount},"windowStartedAt"=CASE WHEN ${resetWindow} THEN NOW() ELSE "StoreOperatorLoginGuard"."windowStartedAt" END,"lockedUntil"=${lockedUntil},"updatedAt"=NOW()`;
@@ -586,7 +587,8 @@ router.post("/stores/:storeId/sessions/open",route(async(req,res)=>{
       SELECT "id" FROM "StoreOperatorCredential"
       WHERE "id"=${req.user.id} AND "companyId"=${req.user.companyId} AND "storeId"=${store.id} AND "active"=TRUE
       FOR UPDATE`;
-    if(!credential)return null;
+    // One casual registration opens one shift, even while its login session is still alive.
+    if(!credential||await casualOperatorExpired(tx,{id:credential.id,companyId:req.user.companyId,storeId:store.id}))return null;
     const [access]=await tx.$queryRaw`
       SELECT COALESCE(p."posAccess",TRUE) AS "posAccess"
       FROM "StoreOperatorCredential" c
