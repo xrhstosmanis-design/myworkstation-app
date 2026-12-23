@@ -21,7 +21,7 @@ import {prisma} from "../prisma.js";
 import {mappingConfirmationUserId} from "../lib/supplier-mapping-confirmation-actor.js";
 import {learnCentralInvoiceCorrection} from "../lib/invoice-correction-learning.js";
 import {measuredPurchaseLineInput,resolvePendingMeasuredLine} from "../lib/assistant-measured-purchase-line.js";
-import {assertPackFactor} from "../lib/pack-factor-guard.js";
+import {assertPackFactor,pieceLinePackSize} from "../lib/pack-factor-guard.js";
 
 const router=Router();
 const roles=new Set(["SUPER_ADMIN","OWNER","ADMIN","MANAGER"]);
@@ -454,7 +454,7 @@ router.post("/:orderId/saved-mappings",async(req,res,next)=>{try{
     if(req.user.staffAccess===true)await requireStaffOrderAction(tx,req,found.id,'invoices.edit');
     if(found.status!=="NEW"||found.awaitingInvoice||!found.supplierId||Number(found.reopenVersion))throw purchaseBatchError(409,"Η αγορά δεν είναι επεξεργάσιμο πρόχειρο με προμηθευτή.");
     await lockPurchaseSupplierMetadata(tx,found);
-    const lines=await tx.$queryRaw`SELECT "id","supplierCode","description","productId","invoiceUnit","stockUnitsPerInvoiceUnit","quantity" FROM "PurchaseOrderLine"
+    const lines=await tx.$queryRaw`SELECT "id","supplierCode","description","productId","invoiceUnit","stockUnitsPerInvoiceUnit","quantity","grossAmount" AS "grossValue" FROM "PurchaseOrderLine"
       WHERE "orderId"=${found.id} AND NULLIF("supplierCode",'') IS NOT NULL
       AND COALESCE("ocrLineType",'PRODUCT')='PRODUCT' AND "printedMeasureUnit" IS NULL AND "stockMeasureUnit" IS NULL
       ORDER BY "id" LIMIT 1001 FOR UPDATE`;
@@ -464,12 +464,15 @@ router.post("/:orderId/saved-mappings",async(req,res,next)=>{try{
     const matches=lines.flatMap(line=>{
       const mapping=mappings.get(line.supplierCode);
       const pack=Number(mapping?.unitsPerPackage);
-      const unit=line.invoiceUnit==="PACKAGE"?"PACKAGE":"PIECE";
-      const units=unit==="PACKAGE"&&Number.isInteger(pack)&&pack>0&&pack<=10000?pack:1;
+      // 23/12/2026: κιβώτιο που ο προμηθευτής δήλωσε «τεμάχιο» → κιβώτιο × N, όταν το δείχνει η λιανική.
+      const pieceBox=line.invoiceUnit!=="PACKAGE"&&Number(line.stockUnitsPerInvoiceUnit)===1&&(!line.productId||line.productId===mapping?.productId)
+        ?pieceLinePackSize(line,mapping):null;
+      const unit=line.invoiceUnit==="PACKAGE"||pieceBox?"PACKAGE":"PIECE";
+      const units=pieceBox||(unit==="PACKAGE"&&Number.isInteger(pack)&&pack>0&&pack<=10000?pack:1);
       const needsProduct=!line.productId;
-      const needsUnits=unit==="PACKAGE"&&units>1&&Number(line.stockUnitsPerInvoiceUnit)!==units;
+      const needsUnits=unit==="PACKAGE"&&units>1&&(Number(line.stockUnitsPerInvoiceUnit)!==units||line.invoiceUnit!=="PACKAGE");
       return mapping?.productId&&(!line.productId||line.productId===mapping.productId)&&(needsProduct||needsUnits)
-        ?[{...line,productId:mapping.productId,invoiceUnit:unit,stockUnitsPerInvoiceUnit:units,stockQuantity:Number(line.quantity)*units}]:[];
+        ?[{...line,grossValue:undefined,currentInvoiceUnit:line.invoiceUnit||"PIECE",productId:mapping.productId,invoiceUnit:unit,stockUnitsPerInvoiceUnit:units,stockQuantity:Number(line.quantity)*units}]:[];
     });
     if(!confirmed){
       if(!matches.length)return {matches};
@@ -482,10 +485,10 @@ router.post("/:orderId/saved-mappings",async(req,res,next)=>{try{
     if(new Set(confirmed.map(line=>line.id)).size!==confirmed.length||confirmed.some(line=>{const current=byId.get(line.id);return !current||current.productId!==line.productId||current.invoiceUnit!==line.invoiceUnit||current.stockUnitsPerInvoiceUnit!==line.stockUnitsPerInvoiceUnit;}))
       throw purchaseBatchError(409,"Οι αντιστοιχίσεις άλλαξαν. Άνοιξε ξανά την προεπισκόπηση.");
     for(const line of confirmed)await tx.$executeRaw`UPDATE "PurchaseOrderLine" SET "productId"=${line.productId},
-      "stockUnitsPerInvoiceUnit"=${line.stockUnitsPerInvoiceUnit},
+      "invoiceUnit"=${line.invoiceUnit},"stockUnitsPerInvoiceUnit"=${line.stockUnitsPerInvoiceUnit},
       "resolutionStatus"=CASE WHEN NULLIF("ocrReviewReasons",'') IS NULL THEN 'MATCHED' ELSE "resolutionStatus" END,
       "updatedAt"=NOW() WHERE "id"=${line.id} AND "orderId"=${found.id}
-      AND ("productId" IS NULL OR "productId"=${line.productId}) AND COALESCE("invoiceUnit",'PIECE')=${line.invoiceUnit}`;
+      AND ("productId" IS NULL OR "productId"=${line.productId}) AND COALESCE("invoiceUnit",'PIECE')=${byId.get(line.id).currentInvoiceUnit}`;
     await tx.$executeRaw`UPDATE "PurchaseOrder" SET "updatedAt"=NOW() WHERE "id"=${found.id}`;
     await writePurchaseAudit(tx,req,{storeId,eventType:"PURCHASE_SAVED_MAPPINGS_APPLIED",details:{orderId:found.id,supplierId:found.supplierId,lines:confirmed}});
     return {applied:confirmed.length};

@@ -13,6 +13,9 @@
 
 
 
+## 2026-12-23 — Κιβώτια δηλωμένα «τεμάχιο» στο myDATA → ΚΒ × N από την αντιστοίχιση
+- Branch `pack-mapping-piece-lines`. Checkpoint: `CHECKPOINTS/CHANGES/2026-12-23-piece-declared-boxes.md`. Αναφορά Αχαρνών (ΠΡΑΤΤΕΙΝ ΤΔΑ 116557, ΝΤΑΒΟΥ 03ΤΔΑ 132820).
+
 ## 2026-12-22 — Ετικέτες ραφιού μόνο με Price Checker + αυτόματη έναρξη
 - Branch `shelf-labels-price-checker`. Checkpoint: `CHECKPOINTS/CHANGES/2026-12-22-shelf-labels-price-checker-only.md`. LAB: εκκρεμεί.
 ## 22/12/2026 — «Χωρίς φορολογικό παραστατικό» και αρίθμηση αποδείξεων · ASSIGNED `fix/fiscal-indicator-receipt-gaps-20261222` · AWAITING CI

@@ -51,3 +51,16 @@ export function assertPackFactor({description, quantity, factor, invoiceUnit, co
   const mistake = totalUnitsMistake({description, quantity, factor});
   if (mistake) throw Object.assign(new Error(mistake.message), {status: 422, code: 'PACK_FACTOR_TOTAL_UNITS', expected: mistake.expected});
 }
+
+// 23/12/2026: Προμηθευτές (π.χ. ΠΡΑΤΤΕΙΝ, ΝΤΑΒΟΥ) δηλώνουν στο myDATA το κιβώτιο/κούτα ως «1 τεμάχιο».
+// Αν η επιβεβαιωμένη αντιστοίχιση λέει κιβώτιο των N, η γραμμή γίνεται κιβώτιο × N μόνο όταν το δείχνει η τιμή:
+// ως τεμάχιο το κόστος (με ΦΠΑ) ξεπερνά τη λιανική του είδους, ενώ ως κιβώτιο × N δεν την ξεπερνά.
+// Μεμονωμένα τεμάχια (κόστος κάτω από τη λιανική) μένουν τεμάχιο × 1. Επιστρέφει N ή null.
+export function pieceLinePackSize({quantity, grossValue}, mapping) {
+  const n = Number(mapping?.unitsPerPackage), price = Number(mapping?.salePrice);
+  const q = Number(quantity), gross = Number(grossValue);
+  if (!mapping?.productId || !Number.isInteger(n) || n < 2 || n > 10000) return null;
+  if (!(price > 0) || !(q > 0) || !(gross > 0)) return null;
+  const perInvoiceUnit = gross / q;
+  return perInvoiceUnit > price && perInvoiceUnit / n <= price ? n : null;
+}

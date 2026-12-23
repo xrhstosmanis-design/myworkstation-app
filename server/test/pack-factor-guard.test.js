@@ -49,9 +49,31 @@ test('poisoned saved mappings are repaired only when the source line confirms th
 
 test('every line write path and the mapping reader use the guard', async () => {
   const route = await readFile(new URL('../src/routes/purchase-orders.js', import.meta.url), 'utf8');
-  assert.match(route, /import \{assertPackFactor\} from "\.\.\/lib\/pack-factor-guard\.js"/);
+  assert.match(route, /import \{assertPackFactor,pieceLinePackSize\} from "\.\.\/lib\/pack-factor-guard\.js"/);
   assert.equal((route.match(/assertPackFactor\(\{/g) || []).length, 2, 'addPurchaseLine + patchPurchaseLine');
   assert.match(route, /lineSchema=z\.object\(\{packFactorConfirmed:z\.boolean\(\)\.optional\(\)/);
   const reader = await readFile(new URL('../src/mydata-original.js', import.meta.url), 'utf8');
   assert.match(reader, /mapping\.supplierItemCode, sanitizePackMapping\(mapping\)/);
+  // 23/12: κιβώτιο δηλωμένο «τεμάχιο» — δημιουργία προχείρου και αποθηκευμένες αντιστοιχίσεις.
+  assert.match(reader, /pieceLinePackSize\(\{quantity:line\.quantity,grossValue:/);
+  assert.match(reader, /AS "salePrice"/);
+  assert.match(route, /pieceLinePackSize\(line,mapping\)/);
+  assert.match(route, /"invoiceUnit"=\$\{line\.invoiceUnit\},"stockUnitsPerInvoiceUnit"/);
+});
+
+import {pieceLinePackSize} from "../src/lib/pack-factor-guard.js";
+test("23/12: κιβώτιο δηλωμένο ως τεμάχιο παίρνει N από την αντιστοίχιση μόνο όταν το δείχνει η λιανική",()=>{
+  const henninger={productId:"p",unitsPerPackage:4,salePrice:1.3};
+  assert.equal(pieceLinePackSize({quantity:6,grossValue:20.44},henninger),4);
+  const terea={productId:"p",unitsPerPackage:"10.0000",salePrice:"4.00"};
+  assert.equal(pieceLinePackSize({quantity:4,grossValue:"148.01"},terea),10);
+  // Μεμονωμένα πακέτα (κόστος κάτω από τη λιανική) μένουν τεμάχια.
+  assert.equal(pieceLinePackSize({quantity:5,grossValue:18.5},terea),null);
+  // Ακόμα και ως κιβώτιο ακριβότερο από τη λιανική: δεν μαντεύουμε.
+  assert.equal(pieceLinePackSize({quantity:1,grossValue:60},terea),null);
+  // Χωρίς λιανική, δώρο, N=1 ή χωρίς είδος: τίποτα.
+  assert.equal(pieceLinePackSize({quantity:4,grossValue:148},{...terea,salePrice:0}),null);
+  assert.equal(pieceLinePackSize({quantity:4,grossValue:0},terea),null);
+  assert.equal(pieceLinePackSize({quantity:4,grossValue:148},{...terea,unitsPerPackage:1}),null);
+  assert.equal(pieceLinePackSize({quantity:4,grossValue:148},{...terea,productId:null}),null);
 });
