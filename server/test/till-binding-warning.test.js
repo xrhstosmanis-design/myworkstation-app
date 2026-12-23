@@ -23,8 +23,8 @@ async function mount(name){
   new Function('require','module','exports',out.outputFiles[0].text)(createRequire(import.meta.url),m,m.exports);return m.exports.default;
 }
 test('till shows the warning, can dismiss it on the sales screen, and a failed check stays silent',async()=>{
-  const Warning=await mount('TillBindingWarning'),dom=new JSDOM('<div id="root"></div>'),keys=['window','document','IS_REACT_ACT_ENVIRONMENT'],saved=keys.map(key=>[key,Object.getOwnPropertyDescriptor(globalThis,key)]);
-  for(const [key,value] of [['window',dom.window],['document',dom.window.document],['IS_REACT_ACT_ENVIRONMENT',true]])Object.defineProperty(globalThis,key,{value,configurable:true,writable:true});
+  const Warning=await mount('TillBindingWarning'),dom=new JSDOM('<div id="root"></div>'),keys=['window','document','navigator','IS_REACT_ACT_ENVIRONMENT'],saved=keys.map(key=>[key,Object.getOwnPropertyDescriptor(globalThis,key)]);
+  for(const [key,value] of [['window',dom.window],['document',dom.window.document],['navigator',dom.window.navigator],['IS_REACT_ACT_ENVIRONMENT',true]])Object.defineProperty(globalThis,key,{value,configurable:true,writable:true});
   const React=(await import('react')).default,{createRoot}=await import('react-dom/client'),root=createRoot(document.getElementById('root'));
   const show=(api,props={})=>React.act(async()=>root.render(React.createElement(Warning,{api,storeId:'s',...props}))),alert=()=>document.querySelector('[role=alert]');
   const warned=async path=>{assert.equal(path,'/api/operators/terminal-binding');return {warn:true,terminalPos:'MAIN',expected:['POS-1']}};
