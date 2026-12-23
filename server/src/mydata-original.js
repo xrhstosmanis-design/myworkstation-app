@@ -17,7 +17,7 @@ import {parseAlphapsifiakiViewerLines} from './lib/mydata-alphapsifiaki-viewer-l
 import {parseEntersoftReturnLines,parseIlydaLines,parseEpsilonCreditLines} from './lib/mydata-aggregate-original-lines.js';
 import {myDataPrintedEconomicsRowsFingerprint} from './lib/mydata-printed-economics-review.js';
 import {verifiedMyDataDraftPrintedEconomics} from './lib/mydata-draft-source-lines.js';
-import {packSizeFromDescription} from './lib/pack-factor-guard.js';
+import {packSizeFromDescription,pieceLinePackSize} from './lib/pack-factor-guard.js';
 const invoiceVatRates=new Map([[1,24],[2,13],[3,6],[4,17],[5,9],[6,4],[7,0]]);
 const textHash=value=>crypto.createHash('sha256').update(value).digest('hex');
 function providerOriginalTextProof(row,pdf){
@@ -1134,8 +1134,11 @@ async function prefillReviewDraft(tx,row,job,companyId,storeId,orderId,supplierI
     }
   }
   const productFor = line => line.measurePending ? null : byCode.get(line.itemCode)?.productId ?? null;
-  const invoiceUnit = line => line.printedMeasureUnit||line.measurementUnit===7?'PACKAGE':'PIECE';
-  const unitsFor = line => line.measureFactor ?? (line.measurementUnit === 1 ? 1
+  // Κιβώτιο δηλωμένο ως «τεμάχιο»: κιβώτιο × N από την επιβεβαιωμένη αντιστοίχιση, μόνο όταν το δείχνει η λιανική.
+  const pieceAsPack = line => line.measurementUnit === 1 && line.measureFactor == null && !line.printedMeasureUnit
+    ? pieceLinePackSize({quantity:line.quantity,grossValue:Number(line.netValue)+Number(line.vatAmount)}, byCode.get(line.itemCode)) : null;
+  const invoiceUnit = line => line.printedMeasureUnit||line.measurementUnit===7||pieceAsPack(line)?'PACKAGE':'PIECE';
+  const unitsFor = line => line.measureFactor ?? (line.measurementUnit === 1 ? (pieceAsPack(line) ?? 1)
     : isCarton(line) ? Number(byCode.get(line.itemCode)?.unitsPerPackage || 0)
     : line.measurementUnit === 7 ? 0 : undefined);
   const prepared = lines.length > 0 && lines.every(line => line.description && line.description.length <= 250
@@ -1265,7 +1268,8 @@ export function sanitizePackMapping(mapping){
 
 export async function readConfirmedInvoiceMappings(tx,{companyId,storeId,supplierId,supplierCodes}){
   const mappings = supplierId && supplierCodes.length ? await tx.$queryRaw`
-    SELECT m."supplierItemCode",m."unitsPerPackage",sp."productId",m."lastDescription" AS "mappingDescription"
+    SELECT m."supplierItemCode",m."unitsPerPackage",sp."productId",m."lastDescription" AS "mappingDescription",
+      COALESCE(sp."salePrice",p."salePrice")::float8 AS "salePrice"
     FROM "SupplierProductMapping" m
     LEFT JOIN "Product" p ON p."id"=m."productId" AND p."companyId"=m."companyId" AND p."active"
     LEFT JOIN "StoreProduct" sp ON sp."productId"=p."id" AND sp."storeId"=${storeId} AND sp."active"
@@ -1282,6 +1286,7 @@ export async function readConfirmedInvoiceMappings(tx,{companyId,storeId,supplie
       a."details"->'after'->>'stockUnitsPerInvoiceUnit' AS "unitsPerPackage",
       a."details"->'after'->>'description' AS "mappingDescription",
       a."details"->'after'->>'quantity' AS "mappingQuantity",
+      COALESCE(sp."salePrice",p."salePrice")::float8 AS "salePrice",
       sp."productId"
     FROM "StoreOperatorAudit" a
     JOIN "Product" p ON p."id"=a."details"->'after'->>'productId' AND p."companyId"=a."companyId" AND p."active"
