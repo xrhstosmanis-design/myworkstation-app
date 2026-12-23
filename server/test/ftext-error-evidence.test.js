@@ -52,3 +52,89 @@ test('mounted HTTP reads and appends evidence through scoped device auth, never 
   await post('error-evidence-result',proof);assert.equal(writes,1);
  }finally{await new Promise(r=>server.close(r))}
 });
+
+// Synthetic CI only. Capture the real tagged statement, including its scope.
+async function errorPollSql(settings,device){
+ let captured;
+ const fake={$queryRaw:async(parts,...args)=>{
+  captured={sql:parts.reduce((s,p,i)=>s+'$'+i+p),args};
+  return [];
+ }};
+ assert.equal(await pollFtextErrorEvidence(fake,device,settings),null);
+ assert.deepEqual(captured.args,[settings.companyId,settings.storeId,settings.terminalPos]);
+ return captured;
+}
+const oldErrorPoll=`SELECT * FROM "FtextCashRequest" WHERE "companyId"=$1 AND "storeId"=$2 AND "terminalPos"=$3 AND "status"='REQUIRES_CHECK' AND "checkoutJson"->'ftextCardDecision'->>'outcome'='NO' AND COALESCE("checkoutJson"->'ftextOperatorRelease'->>'registerReady','')<>'true' AND NOT ("checkoutJson" ? 'ftextVoid') AND NOT ("checkoutJson" ? 'ftextLateError') ORDER BY "createdAt" LIMIT 1`;
+test('Ftext error poll retains its complete selection and exposes pending-index conditions',async()=>{
+ const {settings,device}=fixture();
+ const {sql}=await errorPollSql(settings,device);
+ const implied=` AND "status"<>'SALE_COMMITTED' AND COALESCE("checkoutJson"->'ftextVoid'->>'status','')<>'CONFIRMED'`;
+ assert.ok(sql.includes(implied));
+ assert.equal(sql.replace(implied,''),oldErrorPoll);
+});
+
+const syntheticPollCI=process.env.GITHUB_ACTIONS==='true' && process.env.NODE_ENV==='test' &&
+ (()=>{
+   try{
+    const u=new URL(process.env.DATABASE_URL);
+    return u.protocol==='postgresql:'&&u.hostname==='localhost'&&u.port==='5432'&&
+      u.pathname==='/myworkstation_test'&&!u.search&&!u.hash;
+   }catch{return false}
+ })();
+test('Ftext device lock window: same oldest eligible row, bounded reads on two synthetic stores',
+ {skip:!syntheticPollCI},async t=>{
+ const {PrismaClient}=await import('@prisma/client');
+ const db=new PrismaClient();
+ try{
+  await db.$transaction(async tx=>{
+   const query=(sql,...args)=>tx.$queryRawUnsafe(sql,...args);
+   const exec=(sql,...args)=>tx.$executeRawUnsafe(sql,...args);
+   assert.equal((await query('SELECT current_database() AS name'))[0].name,'myworkstation_test');
+   await exec(`CREATE TEMP TABLE "FtextCashRequest" (
+     id text PRIMARY KEY, "clientTransactionId" text, "companyId" text, "storeId" text, "terminalPos" text,
+     "serialNumber" text, status text, "checkoutJson" jsonb, "createdAt" int,
+     UNIQUE("companyId","storeId","clientTransactionId")
+   ) ON COMMIT DROP`);
+   await exec(`CREATE UNIQUE INDEX "FtextCashRequest_register_pending_idx" ON pg_temp."FtextCashRequest"
+     ("companyId","storeId","serialNumber") WHERE "status"<>'SALE_COMMITTED'
+     AND COALESCE("checkoutJson"->'ftextVoid'->>'status','')<>'CONFIRMED'
+     AND COALESCE("checkoutJson"->'ftextOperatorRelease'->>'registerReady','')<>'true'`);
+   await exec(`INSERT INTO pg_temp."FtextCashRequest"
+     SELECT 'h'||i,'c'||i,'company-a',CASE WHEN i%2=0 THEN 'store-a' ELSE 'store-b' END,
+      'POS-01','history','SALE_COMMITTED','{}'::jsonb,i FROM generate_series(1,12000) i`);
+   const {device,settings}=fixture();
+   const add=async(id,at,overrides={},store='store-a',terminal='POS-01',company='company-a',status='REQUIRES_CHECK')=>{
+    await exec(`INSERT INTO pg_temp."FtextCashRequest" VALUES ($1,$1,$2,$3,$4,$1,$5,$6::jsonb,$7::int)`,
+     id,company,store,terminal,status,JSON.stringify({ftextCardDecision:{outcome:'NO'},...overrides}),at);
+   };
+   await add('other-company',1,{},'store-a','POS-01','foreign');
+   await add('other-pos',2,{},'store-a','POS-02');
+   await add('void',3,{ftextVoid:{status:'PENDING'}});
+   await add('void-null',4,{ftextVoid:null});
+   await add('released',5,{ftextOperatorRelease:{registerReady:true}});
+   await add('late',6,{ftextLateError:{}});
+   await add('yes',7,{ftextCardDecision:{outcome:'YES'}});
+   await add('wrong-state',8,{},'store-a','POS-01','company-a','CONFIRMED');
+   await add('void-confirmed',9,{ftextVoid:{status:'CONFIRMED'}});
+   await add('eligible-b',10,{},'store-b');
+   await exec('ANALYZE pg_temp."FtextCashRequest"');
+   const check=async(storeId,expected)=>{
+    const {sql,args}=await errorPollSql({...settings,storeId},device);
+    const before=await query(oldErrorPoll,...args);
+    assert.deepEqual(before.map(r=>r.id),expected);
+    assert.deepEqual(await query(sql,...args),before);
+    const plan=async statement=>(await query('EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON) '+statement,...args))[0]['QUERY PLAN'][0].Plan;
+    const a=await plan(oldErrorPoll),b=await plan(sql);
+    const pages=p=>(p['Local Hit Blocks']??0)+(p['Local Read Blocks']??0);
+    t.diagnostic('synthetic Ftext '+storeId+' local pages '+pages(a)+' -> '+pages(b));
+    assert.match(JSON.stringify(b),/FtextCashRequest_register_pending_idx/);
+    assert.ok(pages(b)<pages(a),'pending index should avoid the committed history');
+   };
+   await check('store-a',[]);
+   await add('later',12);
+   await add('first',11,{ftextOperatorRelease:{registerReady:false}});
+   await check('store-a',['first']);
+   await check('store-b',['eligible-b']);
+  },{timeout:30000});
+ }finally{await db.$disconnect()}
+});

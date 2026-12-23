@@ -119,21 +119,31 @@ router.get("/stores/:storeId/sales/recent",async(req,res,next)=>{
     const shiftView=req.query?.view==="SHIFT",operator=req.user?.tokenType==="STORE_OPERATOR";
     if(shiftView&&operator&&!req.user.permissions?.includes("SHIFT_TRANSACTIONS"))return res.status(403).json({error:"Δεν έχεις δικαίωμα «Συναλλαγές βάρδιας» από το BackOffice."});
     const ownShift=shiftView&&operator&&!req.user.permissions?.includes("STORE_LEDGER_REVIEW");
+    const history=req.query?.history==="1"&&(shiftView||req.query?.view==="RETURN"),returnView=history&&req.query?.view==="RETURN",activeView=shiftView||returnView;
+    if(returnView&&operator&&!req.user.permissions?.some(p=>p==="RETURN_ITEMS"||p==="TRANSACTION_REVERSAL"))return res.status(403).json({error:"Δεν έχεις δικαίωμα προβολής πωλήσεων για επιστροφή/διόρθωση από το BackOffice."});
+    const sessionId=history?String(req.query?.sessionId||"").trim():"";
+    const page=history?Number(req.query?.page||1):1, oldest=history&&req.query?.sort==="oldest", search=history?String(req.query?.q||"").trim():"";
+    if(history&&(!Number.isSafeInteger(page)||page<1||page>10000||sessionId.length>200||search.length>120||(returnView&&!sessionId)))return res.status(400).json({error:"Μη έγκυρη αναζήτηση συναλλαγών βάρδιας."});
+    const amountText=search.replace(/\s*€\s*$/,'').replace(',','.');
+    const amount=history&&/^-?\d{1,12}(?:\.\d{1,2})?$/.test(amountText)?Number(amountText):null;
+    const timeSearch=/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(search)?search:null;
+    const limit=history?51:50,offset=history?(page-1)*50:0;
     let terminalPos=null;
-    if(shiftView&&operator){
+    if(activeView&&operator){
       terminalPos=String(req.user.terminalPos||"").trim().toUpperCase().slice(0,120);
       if(!terminalPos){
         const profiles=await prisma.$queryRaw`SELECT COALESCE(NULLIF(TRIM("terminalPos"),''),'MAIN') AS "terminalPos" FROM "StoreOperatorProfile" WHERE "companyId"=${req.user.companyId} AND "storeId"=${store.id} AND "employeeId"=${req.user.employeeId} LIMIT 1`;
         terminalPos=String(profiles[0]?.terminalPos||"MAIN").trim().toUpperCase().slice(0,120);
       }
     }
-    const rows=await prisma.$queryRaw`
+    const fetchedRows=await prisma.$queryRaw`
       WITH active_shift_ledger AS MATERIALIZED (
         SELECT tx."companyId",tx."storeId",tx."sessionId",tx."description"
         FROM "CashShiftSession" sh JOIN "StoreTransaction" tx
           ON tx."sessionId"=sh."id" AND tx."companyId"=sh."companyId" AND tx."storeId"=sh."storeId"
-        WHERE ${shiftView} AND sh."companyId"=${req.user.companyId} AND sh."storeId"=${store.id}
+        WHERE ${activeView} AND sh."companyId"=${req.user.companyId} AND sh."storeId"=${store.id}
           AND sh."status"='OPEN' AND (${!operator} OR sh."terminalPos"=${terminalPos})
+          AND (${!sessionId} OR sh."id"=${sessionId})
       )
       SELECT s."id",s."operatorEmployeeId",s."receiptNumber",s."total",s."subtotal",s."discount",s."audience",s."occurredAt",s."createdAt",
              s."transactionMode",s."delayedReason",s."reversalState",s."reversalKind",s."originalSaleId",s."fiscalStatus",s."source",to_jsonb(s)->>'operationChannel' AS "operationChannel",c."name" AS "customerName",
@@ -151,7 +161,12 @@ router.get("/stores/:storeId/sales/recent",async(req,res,next)=>{
       LEFT JOIN "Customer" c ON c."id"=s."customerId" AND c."companyId"=s."companyId"
       WHERE s."companyId"=${req.user.companyId} AND s."storeId"=${store.id}
         AND (${!ownShift} OR s."operatorEmployeeId"=${req.user.employeeId||null})
-        AND (${!shiftView} OR EXISTS (
+        -- Ledger descriptions carry the full sale id. Reading those ids once keeps
+        -- the exact check below off every other sale in the store's history.
+        AND (${!activeView} OR s."source"='ONLINE_POS' OR length(s."id")<>36 OR s."id"=ANY(ARRAY(
+          SELECT (regexp_matches(tx."description",'[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}','g'))[1] FROM active_shift_ledger tx
+        )))
+        AND (${!activeView} OR EXISTS (
           SELECT 1 FROM active_shift_ledger tx
           WHERE tx."companyId"=s."companyId" AND tx."storeId"=s."storeId"
             AND (COALESCE(tx."description",'') LIKE ('%'||s."id"||'%') OR (s."source"='ONLINE_POS' AND EXISTS (
@@ -161,7 +176,17 @@ router.get("/stores/:storeId/sales/recent",async(req,res,next)=>{
             )) )
         ))
         AND (s."source" IN ('POS','EXCHANGE','POS_REVERSAL','WASTE') OR s."source"='ONLINE_POS') AND s."status"='COMPLETED'
-      ORDER BY s."createdAt" DESC LIMIT 50`;
+        AND (${!returnView} OR (s."source"='POS' AND COALESCE(s."reversalState",'')='' AND NOT EXISTS (
+          SELECT 1 FROM "Sale" rs WHERE rs."originalSaleId"=s."id" AND rs."companyId"=s."companyId" AND rs."storeId"=s."storeId" AND rs."transactionMode" IN ('INTERNAL_RETURN_PENDING_RBS','INTERNAL_RETURN_FTEXT')
+        )))
+        AND (${!search} OR strpos(lower(COALESCE(s."receiptNumber"::text,'')),lower(${search}))>0
+          OR (${amount}::numeric IS NOT NULL AND ROUND(s."total"::numeric,2)=${amount}::numeric)
+          OR (${timeSearch}::text IS NOT NULL AND to_char((CASE WHEN pg_typeof(COALESCE(s."occurredAt",s."createdAt"))::text='timestamp without time zone' THEN COALESCE(s."occurredAt",s."createdAt")::timestamp AT TIME ZONE 'UTC' ELSE COALESCE(s."occurredAt",s."createdAt")::timestamptz END) AT TIME ZONE 'Europe/Athens','HH24:MI')=${timeSearch}))
+      ORDER BY CASE WHEN ${oldest} THEN COALESCE(s."occurredAt",s."createdAt") END ASC,
+               CASE WHEN ${history} AND ${!oldest} THEN COALESCE(s."occurredAt",s."createdAt") END DESC,
+               CASE WHEN ${oldest} THEN s."id" END ASC,s."createdAt" DESC,s."id" DESC
+      LIMIT ${limit} OFFSET ${offset}`;
+    const rows=history?fetchedRows.slice(0,50):fetchedRows;
     const issuedIds=rows.filter(row=>row.fiscalStatus==="ISSUED"&&row.operationChannel==="COUNTER").map(row=>row.id);
     let internalIds=new Set();
     if(issuedIds.length){
@@ -183,7 +208,7 @@ router.get("/stores/:storeId/sales/recent",async(req,res,next)=>{
       operatorId:ownShift ? (req.user.operatorId||req.user.id) : null,
       activeShift:true,limit:50,
     }) : [];
-    res.json({store,rows:rows.map(row=>normalizeSale({...row,canInternalReturn:req.user.staffAccess!==true&&(internalIds.has(row.id)||ftextInternalIds.has(row.id)),internalReturnProvider:ftextInternalIds.has(row.id)?'FTEXT':undefined})),...(includeEftpos?{eftposAttempts}:{})});
+    res.json({store,rows:rows.map(row=>normalizeSale({...row,canInternalReturn:req.user.staffAccess!==true&&(internalIds.has(row.id)||ftextInternalIds.has(row.id)),internalReturnProvider:ftextInternalIds.has(row.id)?'FTEXT':undefined})),...(includeEftpos?{eftposAttempts}:{}),...(history?{pageInfo:{page,hasMore:fetchedRows.length>50}}:{})});
   }catch(error){next(error)}
 });
 

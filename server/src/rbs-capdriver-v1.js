@@ -144,6 +144,24 @@ export function cp1253Bytes(text){
   return Uint8Array.from(bytes);
 }
 
+// CAP uses a single Greek code page. Romanize Russian letters only in the
+// printed item name. Keep the original value for checkout, audit and retries.
+const russianLetters="абвгдеёжзийклмнопрстуфхцчшщъыьэюя";
+const romanLetters=[
+  "a","b","v","g","d","e","yo","zh","z","i","y","k","l","m","n","o","p",
+  "r","s","t","u","f","kh","ts","ch","sh","shch",'"',"y","'","e","yu","ya"
+];
+function printedItemDescription(value){
+  const name=field(value,"line description",{replaceSlashes:true});
+  const printed=name.replace(/[А-Яа-яЁё]/g,letter=>{
+    const lower=letter.toLowerCase();
+    const latin=romanLetters[russianLetters.indexOf(lower)];
+    return letter===lower?latin:latin[0].toUpperCase()+latin.slice(1);
+  });
+  // Expansion must never truncate the item or change the CAP field boundaries.
+  return field(printed,"line description");
+}
+
 export function buildRbsCapDriverV1Command({items,paymentMethod,total,paymentCode,paymentLabel,codePage="1253"}={}){
   if(codePage!=="1253")throw new Error("CAP Driver v1 requires the explicitly configured code page 1253");
   if(!Array.isArray(items)||items.length===0)throw new Error("At least one sale line is required");
@@ -155,7 +173,7 @@ export function buildRbsCapDriverV1Command({items,paymentMethod,total,paymentCod
   for(const item of items){
     // Slash is the CAP field delimiter. Keep the catalog/checkout name intact,
     // but serialize its slashes as spaces; every other field guard still applies.
-    const description=field(item.description,"line description",{replaceSlashes:true});
+    const description=printedItemDescription(item.description);
     const barcode=field(item.barcode,"barcode",{required:false,maxLength:32});
     const quantity=fixed(item.quantity,3,"quantity");
     const unitPrice=fixed(item.unitPrice,2,"unit price");
