@@ -43,3 +43,37 @@ test("21/12 LAB: a barcode that is not EAN/UPC is not pending for printing but l
   assert.equal(s.total,0);assert.deepEqual(s.pending,[]);
   assert.deepEqual(s.invalidBarcode.map(x=>[x.barcode,x.reason,x.previousPrice]),[["LAB-CLAUDE-20261221-01","PRICE_CHANGED",0.4]]);
 });
+
+// 22/12/2026 (ρητή οδηγία ιδιοκτήτη): ετικέτες ραφιού μόνο με ενεργό Price Checker· αυτόματη έναρξη όταν είναι ενεργό.
+import {createShelfLabelTrackerHandlers} from "../src/routes/shelf-label-tracker.js";
+function routeRig(enabled){
+  const state={audit:[],products:[{productId:"p1",name:"Νερό",price:"0.50",barcode:"5201111111110"}]};
+  const db=fakeDb(state);
+  db.store={findFirst:async({where})=>where.id==="st1"&&where.companyId==="c1"?{id:"st1",companyId:"c1"}:null};
+  const h=createShelfLabelTrackerHandlers({db,priceCheckerEnabled:async()=>enabled.value,labelSettings:async()=>({format:"test"})});
+  const call=async(fn,user={id:"u1",role:"OWNER",companyId:"c1"})=>{let out={status:200};
+    const res={set(){},sendStatus(c){out={status:c};return res},status(c){out.status=c;return res},json(b){out.body=b;return res}};
+    await fn({params:{storeId:"st1"},user,body:{}},res,e=>{throw e});return out;};
+  return {state,h,call};
+}
+
+test("22/12: without Price Checker the POS sees no pending labels and start is refused",async()=>{
+  const enabled={value:false};const {state,h,call}=routeRig(enabled);
+  const p=await call(h.pending);
+  assert.equal(p.body.tracking,false);assert.equal(p.body.priceCheckerRequired,true);assert.deepEqual(p.body.pending,[]);
+  assert.equal(state.audit.length,0);
+  const s=await call(h.start);
+  assert.equal(s.status,403);assert.equal(s.body.code,"PRICE_CHECKER_REQUIRED");assert.equal(state.audit.length,0);
+});
+
+test("22/12: with Price Checker the first read starts tracking automatically, once",async()=>{
+  const enabled={value:true};const {state,h,call}=routeRig(enabled);
+  const p=await call(h.pending,{tokenType:"STORE_OPERATOR",storeId:"st1",operatorId:"op1",companyId:"c1"});
+  assert.equal(p.body.tracking,true);assert.equal(p.body.total,0);assert.deepEqual(p.body.settings,{format:"test"});
+  assert.equal(state.audit.filter(a=>a.eventType===BASELINE_EVENT).length,1);
+  state.products[0].price="0.60";
+  const again=await call(h.pending);
+  assert.equal(again.body.total,1);assert.equal(state.audit.filter(a=>a.eventType===BASELINE_EVENT).length,1);
+  enabled.value=false;
+  assert.equal((await call(h.pending)).body.tracking,false);
+});
