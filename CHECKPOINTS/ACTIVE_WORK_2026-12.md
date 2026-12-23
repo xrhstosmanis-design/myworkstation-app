@@ -13,6 +13,9 @@
 
 
 
+## 2026-12-23 — Προσωπικό BackOffice: «Δεν υπάρχει δικαίωμα» στην καταχώριση με νέες λιανικές
+- Branch `staff-invoice-retail-selections`. Checkpoint: `CHECKPOINTS/CHANGES/2026-12-23-staff-invoice-retail-selections.md`. Αναφορά Αχαρνών (theo, ΤΔΑ 3445).
+
 ## 2026-12-22 — Ετικέτες ραφιού μόνο με Price Checker + αυτόματη έναρξη
 - Branch `shelf-labels-price-checker`. Checkpoint: `CHECKPOINTS/CHANGES/2026-12-22-shelf-labels-price-checker-only.md`. LAB: εκκρεμεί.
 ## 22/12/2026 — «Χωρίς φορολογικό παραστατικό» και αρίθμηση αποδείξεων · ASSIGNED `fix/fiscal-indicator-receipt-gaps-20261222` · AWAITING CI

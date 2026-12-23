@@ -420,6 +420,11 @@ function chooseInvoiceRetailPrices(lines){
     alert("Δεν έχεις δικαίωμα αλλαγής λιανικής μέσα από τιμολόγιο. Οι τιμές καταστήματος μένουν όπως είναι.");
     return Promise.resolve([]);
   }
+  // 23/12/2026: προσωπικός λογαριασμός BackOffice — η αλλαγή λιανικής θέλει και «Αλλαγή τιμής ειδών».
+  if(posContext?.staffCapabilities&&!staffCan("products.price-edit")){
+    alert("Δεν έχεις δικαίωμα αλλαγής λιανικής. Το τιμολόγιο καταχωρίζεται και οι τιμές καταστήματος μένουν όπως είναι.");
+    return Promise.resolve([]);
+  }
   const dialog=document.createElement("dialog");
   dialog.innerHTML=`<form method="dialog">
     <h2>Λιανικές τιμές καταστήματος</h2>
