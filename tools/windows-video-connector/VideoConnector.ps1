@@ -39,10 +39,11 @@ function Invoke-NvrAbsoluteBytes([string]$Uri){$response=$script:NvrClient.GetAs
 function Invoke-NvrText([string]$Path){return [Text.Encoding]::UTF8.GetString((Invoke-NvrBytes $Path))}
 function Parse-Dahua([string]$Text){$result=@{};foreach($line in ($Text -split [Environment]::NewLine)){$pos=$line.IndexOf("=");if($pos -gt 0){$result[$line.Substring(0,$pos).Trim()]=$line.Substring($pos+1).Trim()}};return $result}
 function Get-NvrState(){
+  if($script:HikvisionMode){return Get-HikvisionState $script:Hikvision}
   $watch=[Diagnostics.Stopwatch]::StartNew();if($script:Config.protocol -eq "ONVIF"){$deviceXml=Invoke-Onvif "/onvif/device_service" "<tds:GetDeviceInformation/>";$timeXml=Invoke-Onvif "/onvif/device_service" "<tds:GetSystemDateAndTime/>";$utcBlock=$timeXml;$rawTime=("{0:D4}-{1:D2}-{2:D2} {3:D2}:{4:D2}:{5:D2}" -f [int](Onvif-Value $utcBlock "Year"),[int](Onvif-Value $utcBlock "Month"),[int](Onvif-Value $utcBlock "Day"),[int](Onvif-Value $utcBlock "Hour"),[int](Onvif-Value $utcBlock "Minute"),[int](Onvif-Value $utcBlock "Second"));$info=@{deviceType=(Onvif-Value $deviceXml "Model");serialNumber=(Onvif-Value $deviceXml "SerialNumber");softwareVersion=(Onvif-Value $deviceXml "FirmwareVersion")};$watch.Stop();$nvrTime=[DateTimeOffset]::ParseExact(($rawTime+" +00:00"),"yyyy-MM-dd HH:mm:ss zzz",[Globalization.CultureInfo]::InvariantCulture)}else{$info=Parse-Dahua (Invoke-NvrText "/cgi-bin/magicBox.cgi?action=getSystemInfo");$timeData=Parse-Dahua (Invoke-NvrText "/cgi-bin/global.cgi?action=getCurrentTime");$watch.Stop();$rawTime=$timeData.time;if(!$rawTime){$rawTime=$timeData.'result.time'};if(!$rawTime){$rawTime=$timeData.result};if(!$rawTime){throw "NVR_TIME_UNAVAILABLE"};$local=[DateTime]::ParseExact([string]$rawTime,"yyyy-MM-dd HH:mm:ss",[Globalization.CultureInfo]::InvariantCulture);try{$zone=[TimeZoneInfo]::FindSystemTimeZoneById("GTB Standard Time")}catch{$zone=[TimeZoneInfo]::Local};$offset=$zone.GetUtcOffset($local);$nvrTime=New-Object DateTimeOffset($local,$offset)}
   return @{latencyMs=[int]$watch.ElapsedMilliseconds;nvrTime=$nvrTime.ToString("o");systemTime=[DateTimeOffset]::UtcNow.ToString("o");deviceInfo=@{deviceType=$info.deviceType;serialNumber=$info.serialNumber;softwareVersion=$info.softwareVersion}}
 }
-function Get-SnapshotBytes([int]$Channel){if($script:Config.protocol -ne "ONVIF"){return Invoke-NvrBytes ("/cgi-bin/snapshot.cgi?channel={0}" -f $Channel)};$profiles=Invoke-Onvif "/onvif/media_service" "<trt:GetProfiles/>";$tokens=@([Regex]::Matches($profiles,'<(?:\w+:)?Profiles\b[^>]*token="([^"]+)"')|ForEach-Object{$_.Groups[1].Value});if(!$tokens.Count){throw "ONVIF_PROFILE_MISSING"};$token=$tokens[[Math]::Min($Channel,$tokens.Count-1)];$snapshot=Invoke-Onvif "/onvif/media_service" ("<trt:GetSnapshotUri><trt:ProfileToken>{0}</trt:ProfileToken></trt:GetSnapshotUri>" -f (Xml-Escape $token));$uri=Onvif-Value $snapshot "Uri";if(!$uri){throw "ONVIF_SNAPSHOT_URI_MISSING"};return Invoke-NvrAbsoluteBytes $uri}
+function Get-SnapshotBytes([int]$Channel){if($script:HikvisionMode){return ,(Get-HikvisionSnapshot $script:Hikvision $Channel)};if($script:Config.protocol -ne "ONVIF"){return Invoke-NvrBytes ("/cgi-bin/snapshot.cgi?channel={0}" -f $Channel)};$profiles=Invoke-Onvif "/onvif/media_service" "<trt:GetProfiles/>";$tokens=@([Regex]::Matches($profiles,'<(?:\w+:)?Profiles\b[^>]*token="([^"]+)"')|ForEach-Object{$_.Groups[1].Value});if(!$tokens.Count){throw "ONVIF_PROFILE_MISSING"};$token=$tokens[[Math]::Min($Channel,$tokens.Count-1)];$snapshot=Invoke-Onvif "/onvif/media_service" ("<trt:GetSnapshotUri><trt:ProfileToken>{0}</trt:ProfileToken></trt:GetSnapshotUri>" -f (Xml-Escape $token));$uri=Onvif-Value $snapshot "Uri";if(!$uri){throw "ONVIF_SNAPSHOT_URI_MISSING"};return Invoke-NvrAbsoluteBytes $uri}
 function Get-Channel([object]$Command){$value=$Command.cameraKey;$number=0;$streamRef=[string]$Command.payload.streamReference;if($streamRef -and [int]::TryParse($streamRef,[ref]$number)){$value=$streamRef};$number=0;if([int]::TryParse([string]$value,[ref]$number)){return [Math]::Max(0,$number)};return 0}
 function Upload-Artifact([object]$Command,[string]$Path,[string]$Kind,[string]$MimeType){
   $bytes=[IO.File]::ReadAllBytes($Path);if($bytes.Length -gt 75MB){throw "ARTIFACT_TOO_LARGE"};$sha=[BitConverter]::ToString(([Security.Cryptography.SHA256]::Create().ComputeHash($bytes))).Replace("-","").ToLowerInvariant();$chunkSize=4MB;$count=[Math]::Ceiling($bytes.Length/$chunkSize)
@@ -174,6 +175,17 @@ function Save-JumboBufferedClip([DateTimeOffset]$EventAt,[string]$Path) {
     }finally{$process.Dispose()}
   }finally{Remove-Item -LiteralPath $playlist -Force -ErrorAction SilentlyContinue}
 }
+function ConvertTo-Instant([object]$Value){
+  # PowerShell 7 turns ISO dates into DateTime; Windows PowerShell 5.1 keeps the text.
+  if($Value -is [DateTime]){return New-Object DateTimeOffset($Value.ToUniversalTime())}
+  return [DateTimeOffset]::Parse([string]$Value,[Globalization.CultureInfo]::InvariantCulture)
+}
+function Get-ClipReadyAt([object]$Command){
+  # A just-finished sale asks for video that the recorder has not written yet.
+  try{$end=ConvertTo-Instant $Command.payload.endAt}catch{return [DateTimeOffset]::MinValue}
+  $limit=[DateTimeOffset]::UtcNow.AddSeconds(150);$ready=$end.AddSeconds(8)
+  if($ready -gt $limit){return [DateTimeOffset]::MinValue};return $ready
+}
 function Invoke-Command([object]$Command){
   try{
     if($script:JumboMode -and $Command.commandType -eq "CLIP"){
@@ -238,6 +250,14 @@ function Invoke-Command([object]$Command){
       Remove-Item -LiteralPath $path -Force
       return
     }
+    if($script:HikvisionMode -and $Command.commandType -eq "CLIP"){
+      $path=Join-Path $TempPath (([Guid]::NewGuid().ToString("N"))+".mp4")
+      try{
+        Save-HikvisionClip $script:Hikvision $channel (ConvertTo-Instant $Command.payload.startAt) (ConvertTo-Instant $Command.payload.endAt) $path
+        Upload-Artifact $Command $path "CLIP" "video/mp4"
+      }finally{Remove-Item -LiteralPath $path -Force -ErrorAction SilentlyContinue}
+      return
+    }
     if($Command.commandType -eq "CLIP"){
       try{$athens=[TimeZoneInfo]::FindSystemTimeZoneById("GTB Standard Time")}catch{$athens=[TimeZoneInfo]::Local}
       $start=[TimeZoneInfo]::ConvertTime([DateTimeOffset]::Parse($Command.payload.startAt),$athens).ToString("yyyy-MM-dd HH:mm:ss")
@@ -277,6 +297,7 @@ function Invoke-Command([object]$Command){
 if(!(Test-Path -LiteralPath $ConfigPath)){throw "Video Connector configuration is missing."}
 $script:Config=Get-Content -LiteralPath $ConfigPath -Raw|ConvertFrom-Json
 $script:JumboMode=$script:Config.protocol -ceq "JUMBO_RTSP"
+$script:HikvisionMode=$script:Config.protocol -ceq "HIKVISION_ISAPI"
 if($script:JumboMode -and ($script:Config.apiBase.TrimEnd("/") -cne "https://myworkstation-app.onrender.com" -or
     $script:Config.storeId -cne "cmtpopbgo000trhb5ng9ytiru" -or
     $script:Config.labRtspSnapshot.cameraIp -cne "192.168.1.46" -or
@@ -287,13 +308,19 @@ if($script:JumboMode -and ($script:Config.apiBase.TrimEnd("/") -cne "https://myw
 $script:Token=Unprotect $script:Config.protectedToken
 if(!$script:JumboMode){
   $script:NvrCredential=(Unprotect $script:Config.protectedNvrCredential)|ConvertFrom-Json
-  $script:NvrClient=New-NvrClient
+  if($script:HikvisionMode){
+    Import-Module (Join-Path $Root "HikvisionRecorder.psm1") -Force
+    $script:Hikvision=New-HikvisionContext $script:Config.nvrEndpoint $script:NvrCredential.username $script:NvrCredential.password $script:Config.ffmpegPath $TempPath
+    $script:NvrClient=$script:Hikvision.Client
+  }else{$script:NvrClient=New-NvrClient}
 }
 New-Item -ItemType Directory -Path $TempPath -Force|Out-Null
-$deviceName=if($script:JumboMode){"Jumbo LAB Connector - "+$env:COMPUTERNAME}else{"KAT Video Connector - "+$env:COMPUTERNAME}
+if($script:HikvisionMode){Get-ChildItem -LiteralPath $TempPath|Remove-Item -Recurse -Force -ErrorAction SilentlyContinue}
+$deviceName=if($script:JumboMode){"Jumbo LAB Connector - "+$env:COMPUTERNAME}elseif($script:HikvisionMode){"Hikvision Connector - "+$env:COMPUTERNAME}else{"KAT Video Connector - "+$env:COMPUTERNAME}
 $cameraKeys=@(if($script:JumboMode){$script:Config.labRtspSnapshot.cameraKey})
 try{Invoke-Backend "/api/cloud/v1/device/video/register" @{version=$Version;protocol=$script:Config.protocol;deviceName=$deviceName;cameraKeys=$cameraKeys;capabilities=@{health=$true;time=(!$script:JumboMode);snapshot=$true;clip=$true}}|Out-Null}catch{Write-SafeLog ("REGISTER deferred: "+$_.Exception.Message)}
 $bufferedCommands=New-Object "System.Collections.Generic.Queue[object]"
+$waitingClips=New-Object "System.Collections.Generic.List[object]"
 try{
 do{
   $state=$null
@@ -303,7 +330,7 @@ do{
     $rtspReady=[bool]($script:Config.ffmpegPath -and (Test-Path -LiteralPath $script:Config.ffmpegPath -PathType Leaf))
     if(!$rtspReady){$errorCode="FFMPEG_REQUIRED_FOR_BROWSER_PREVIEW"}
   }else{
-    try{$state=Get-NvrState}catch{$errorCode="NVR_HEALTH_FAILED";Write-SafeLog ("NVR health failed: "+$_.Exception.Message)}
+    try{$state=Get-NvrState}catch{$errorCode=if($script:HikvisionMode -and $_.Exception.Message -match "^HIKVISION_[A-Z0-9_]+$"){$_.Exception.Message}else{"NVR_HEALTH_FAILED"};Write-SafeLog ("NVR health failed: "+$_.Exception.Message)}
   }
   $heartbeatBody=@{version=$Version;processRunning=$true;nvrOnline=($null -ne $state);protocol=$script:Config.protocol;errorCode=$errorCode}
   if($script:JumboMode){
@@ -320,7 +347,7 @@ do{
     }
   }
   if($null -ne $state){$heartbeatBody.latencyMs=$state.latencyMs;$heartbeatBody.nvrTime=$state.nvrTime;$heartbeatBody.systemTime=$state.systemTime;$heartbeatBody.deviceInfo=$state.deviceInfo}
-  try{$heartbeat=Invoke-Backend "/api/cloud/v1/device/video/heartbeat" $heartbeatBody;foreach($command in @($heartbeat.commands)){if($script:JumboMode -and $command.payload.bufferedClip -eq $true){$bufferedCommands.Enqueue($command)}else{Invoke-Command $command}};Write-SafeLog ("HEARTBEAT OK nvrOnline={0} commands={1}" -f ($null -ne $state),@($heartbeat.commands).Count)}catch{Write-SafeLog ("HEARTBEAT failed: "+$_.Exception.Message)}
+  try{$heartbeat=Invoke-Backend "/api/cloud/v1/device/video/heartbeat" $heartbeatBody;foreach($command in @($heartbeat.commands)){if($script:JumboMode -and $command.payload.bufferedClip -eq $true){$bufferedCommands.Enqueue($command)}elseif($script:HikvisionMode -and $command.commandType -eq "CLIP" -and (Get-ClipReadyAt $command) -gt [DateTimeOffset]::UtcNow){$waitingClips.Add($command)}else{Invoke-Command $command}};Write-SafeLog ("HEARTBEAT OK nvrOnline={0} commands={1}" -f ($null -ne $state),@($heartbeat.commands).Count)}catch{Write-SafeLog ("HEARTBEAT failed: "+$_.Exception.Message)}
   if($bufferedCommands.Count){
     $nextCommand=$bufferedCommands.Peek()
     $eventAt=[DateTimeOffset]::Parse($nextCommand.payload.eventAt)
@@ -328,7 +355,10 @@ do{
       Invoke-Command ($bufferedCommands.Dequeue())
     }
   }
-  if(!$Once){Start-Sleep -Seconds $(if($script:JumboMode){1}else{30})}
+  foreach($command in $waitingClips.ToArray()){
+    if((Get-ClipReadyAt $command) -le [DateTimeOffset]::UtcNow){[void]$waitingClips.Remove($command);Invoke-Command $command}
+  }
+  if(!$Once){Start-Sleep -Seconds $(if($script:HikvisionMode){10}elseif($script:JumboMode){1}else{30})}
 }while(!$Once)
 }finally{
   if($script:JumboBuffer){
