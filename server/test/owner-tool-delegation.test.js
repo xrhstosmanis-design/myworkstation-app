@@ -27,8 +27,9 @@ const samples={
   'barcode-radio.manage':['PUT','/api/store-pos/stores/a1/online-radio/config',{}]};
 
 test('each owner tool is its own choice, for its own requests and store only',async()=>{
-  const f=fixture();assert.deepEqual(Object.keys(samples).sort(),[...ownerToolCapabilities].sort());
-  assert.deepEqual(['products','payments','tools'].flatMap(group=>ownerToolActions(group).map(row=>row.key)).sort(),[...ownerToolCapabilities].sort());
+  // The other tools are covered in owner-missing-rights.test.js.
+  const f=fixture();for(const key of Object.keys(samples))assert.ok(ownerToolCapabilities.includes(key));
+  assert.deepEqual(['products','payments','tools','chat','approvals','tables','video','inventory'].flatMap(group=>ownerToolActions(group).map(row=>row.key)).sort(),[...ownerToolCapabilities].sort());
   for(const [key,[method,path,input]] of Object.entries(samples)){
     f.state.grant=changeStaffCapability([],key,true);assert.equal(validStaffCapabilities(f.state.grant),true);
     for(const profile of Object.values(staffProfiles))assert.ok(!profile.capabilities.includes(key));

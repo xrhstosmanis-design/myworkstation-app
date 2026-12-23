@@ -23,7 +23,7 @@ test('mounted financial report routes enforce manager grant before and after sou
     user={role:'EMPLOYEE',staffAccess:true,companyId:'c',storeId:'s'};grant={capability:'financial-self-consumption.read'};checks=0;
     assert.equal((await fetch(url+'self-consumption'+query)).status,200);assert.equal(checks,2);
     profile='PARTNER';checks=0;assert.equal((await fetch(url+'self-consumption'+query)).status,200);assert.equal(checks,2);
-    profile='AUDITOR';const beforeAuditor=reads;assert.equal((await fetch(url+'self-consumption'+query)).status,403);assert.equal(reads,beforeAuditor);profile='PARTNER';
+    profile='AUDITOR';assert.equal((await fetch(url+'self-consumption'+query)).status,200,'the chosen right decides, not the role');profile='PARTNER';
     const before=reads;assert.equal((await fetch(url+'destructions'+query)).status,403);assert.equal(reads,before);
     checks=0;revoke=true;assert.equal((await fetch(url+'self-consumption'+query)).status,403);
     assert.equal((await fetch(url+'self-consumption'+query.replace('storeId=s','storeId=other'))).status,403);

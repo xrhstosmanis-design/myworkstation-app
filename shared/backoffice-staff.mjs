@@ -1,3 +1,4 @@
+import {ownerAreaActions} from './backoffice-owner-areas.mjs';
 import {ownerToolActions,ownerToolCapabilities} from './backoffice-owner-tools.mjs';
 import {ownerProductActions,ownerProductCapabilities,ownerProductRequest} from './backoffice-owner-products.mjs';
 import {storeWriteCapabilities,storeWritePermissionSections,storeWriteRequest} from './backoffice-staff-store-actions.mjs';
@@ -12,7 +13,7 @@ import {expectedReceiptAction} from './supplier-expected-receipts.mjs';
 // implicit grant. Only the explicit persisted store capabilities authorize.
 export const staffProfiles=Object.freeze({
   MANAGER:{label:'Υπεύθυνος',capabilities:['inventory.read','inventory.count','cash.read']},
-  STOCKTAKER:{label:'Απογραφέας',capabilities:['inventory.read','inventory.count']},
+  STOCKTAKER:{label:'Υπάλληλος / Απογραφέας',capabilities:['inventory.read','inventory.count']},
   AUDITOR:{label:'Ελεγκτής',capabilities:['cash.read']},
   PARTNER:{label:'Συνέταιρος · δικαιώματα ανά κατάστημα',capabilities:partnerCapabilities}
 });
@@ -30,7 +31,10 @@ export const staffReadDelegationCapability='staff-grants.manage-reads';
 export const centralReportsCapability='central-reports.read';
 
 export const claudeUseCapability='claude.use';
-export const staffCapabilities=Object.freeze([centralReportsCapability,claudeUseCapability,...storeWriteCapabilities,...slowStockCapabilities,negativeMarginCapability,...operationalFinancialCapabilities,staffReadDelegationCapability,'inventory.read','inventory.duplicates.read','inventory.history.read','inventory.expected.read','inventory.valuation','inventory.export','inventory.count','inventory.create','inventory.finalize','inventory.clear','inventory.bulk-zero','inventory.delete','cash.read','cash.review','products.read','products.print','products.price-edit','products.edit','products.create','products.opening-stock',...ownerProductCapabilities,...ownerToolCapabilities,'sales.read','invoices.read','invoices.upload-original','invoices.fetch-original','invoices.sync-mydata','invoices.email','invoices.create','invoices.value-only','invoices.correct-supplier','invoices.supplier-lookup','invoices.supplier-lookup-official','invoices.supplier-create','invoices.mydata-prefill','invoices.edit','invoices.approve','invoices.reopen','invoices.archive','invoices.delete-draft','invoices.cancel','payments.read','payments.tickets-manage','payments.import-kiosk','payments.supplier','payments.advance-allocate','payments.expense','payments.cash','payments.correct-method','payments.correct-method-closed','payments.cash-transfer','payments.owner-withdrawal','sales.cancel','shifts.read','shifts.export','shifts.print','shifts.close','shifts.force-close','shifts.closing-count','supplier-price-comparison.read','low-value-products.read','order-suggestions.read','analytics.read','handover.read','employees.read','employees.create','employees.cards.print','employees.edit','operator-profiles.manage-permissions','operator-profiles.manage-pos-access','operator-profiles.create-employee','operator-profiles.reset-pin','operator-profiles.copy-permissions','schedule.read','schedule.export','schedule.print','schedule.create','schedule.edit','schedule.preview','schedule.approve','schedule.publish','schedule.approve-exception','attendance.read','attendance.clock','attendance.export','attendance.print','attendance.correct','attendance.approve-review','attendance.approve-overtime','leaves.read','leaves.create','leaves.approve','leaves.reject','leaves.cancel','stock.read','payroll.read','payroll.manage','payroll.rates','payroll.pay','payroll.close','pending.read','promotions.read','promotions.publish','promotions.advanced.read','baking.read','monthly-invoice-audit.read','online-orders.read','table-service.read','stock-transfers.read','invoice-ai.read','invoice-ai.photo-preview','invoice-ai.original-preview','wholesale.read','video.read','printers.read','chat.read','radio.read','approvals.read','approvals.expense-confirm','approvals.supplier-recovery','monthly-inventory.read','workforce-roles.read','workforce-rules.read','workforce-rules.manage','shift-templates.read','shift-templates.manage','workforce-audit.read','unsold-products.read','sales-journal.read',...storeReportCapabilities,...finalPassiveStoreActions.map(action=>action.key)]);
+// Whole-company screens, each one an explicit choice for this one operator. They
+// change data shared by every store, and the catalogue says so.
+export const cashPhotosCapability='cash.photos';
+export const staffCapabilities=Object.freeze([...ownerAreaActions.map(area=>area.key),cashPhotosCapability,centralReportsCapability,claudeUseCapability,...storeWriteCapabilities,...slowStockCapabilities,negativeMarginCapability,...operationalFinancialCapabilities,staffReadDelegationCapability,'inventory.read','inventory.duplicates.read','inventory.history.read','inventory.expected.read','inventory.valuation','inventory.export','inventory.count','inventory.create','inventory.finalize','inventory.clear','inventory.bulk-zero','inventory.delete','cash.read','cash.review','products.read','products.print','products.price-edit','products.edit','products.create','products.opening-stock',...ownerProductCapabilities,...ownerToolCapabilities,'sales.read','invoices.read','invoices.upload-original','invoices.fetch-original','invoices.sync-mydata','invoices.email','invoices.create','invoices.value-only','invoices.correct-supplier','invoices.supplier-lookup','invoices.supplier-lookup-official','invoices.supplier-create','invoices.mydata-prefill','invoices.edit','invoices.approve','invoices.reopen','invoices.archive','invoices.delete-draft','invoices.cancel','payments.read','payments.tickets-manage','payments.import-kiosk','payments.supplier','payments.advance-allocate','payments.expense','payments.cash','payments.correct-method','payments.correct-method-closed','payments.cash-transfer','payments.owner-withdrawal','sales.cancel','shifts.read','shifts.export','shifts.print','shifts.close','shifts.force-close','shifts.closing-count','supplier-price-comparison.read','low-value-products.read','order-suggestions.read','analytics.read','handover.read','employees.read','employees.create','employees.cards.print','employees.edit','operator-profiles.manage-permissions','operator-profiles.manage-pos-access','operator-profiles.create-employee','operator-profiles.reset-pin','operator-profiles.copy-permissions','schedule.read','schedule.export','schedule.print','schedule.create','schedule.edit','schedule.preview','schedule.approve','schedule.publish','schedule.approve-exception','attendance.read','attendance.clock','attendance.export','attendance.print','attendance.correct','attendance.approve-review','attendance.approve-overtime','leaves.read','leaves.create','leaves.approve','leaves.reject','leaves.cancel','stock.read','payroll.read','payroll.manage','payroll.rates','payroll.pay','payroll.close','pending.read','promotions.read','promotions.publish','promotions.advanced.read','baking.read','monthly-invoice-audit.read','online-orders.read','table-service.read','stock-transfers.read','invoice-ai.read','invoice-ai.photo-preview','invoice-ai.original-preview','wholesale.read','video.read','printers.read','chat.read','radio.read','approvals.read','approvals.expense-confirm','approvals.supplier-recovery','monthly-inventory.read','workforce-roles.read','workforce-rules.read','workforce-rules.manage','shift-templates.read','shift-templates.manage','workforce-audit.read','unsold-products.read','sales-journal.read',...storeReportCapabilities,...finalPassiveStoreActions.map(action=>action.key)]);
 export const staffPermissionSections=Object.freeze([...storeWritePermissionSections,
  {key:'central-reports',label:'Κεντρικές αναφορές',actions:[{key:centralReportsCapability,label:'Προβολή κεντρικών αναφορών',description:'Τζίρος, έξοδα και πωλήσεις ειδών μόνο για τα καταστήματα στα οποία ενεργοποιήθηκε το δικαίωμα.'}]},
  {key:'central-promotions',label:'Κεντρικές προσφορές',actions:[{key:'promotions.publish',label:'Δημοσίευση προσφορών',description:'Δημοσιεύει προσφορές στα καταστήματα όπου έχει εκχωρηθεί αυτό το δικαίωμα.'}]},
@@ -53,7 +57,8 @@ export const staffPermissionSections=Object.freeze([...storeWritePermissionSecti
     {key:'workforce-audit.read',label:'Προβολή ιστορικού προσωπικού καταστήματος',description:'Βλέπει έως 100 πρόσφατες περιγραφικές ενέργειες του καταστήματος, χωρίς εσωτερικά JSON ή στοιχεία πρόσβασης.'}
   ]},
   {key:'chat',label:'Chat καταστήματος',actions:[
-    {key:'chat.read',label:'Προβολή μηνυμάτων Chat',description:'Βλέπει μηνύματα, θέματα, αναζήτηση και προεπισκόπηση συνημμένων του επιλεγμένου καταστήματος, χωρίς αποστολή, λήψη αρχείων ή αλλαγή κατάστασης.'}
+    {key:'chat.read',label:'Προβολή μηνυμάτων Chat',description:'Βλέπει μηνύματα, θέματα, αναζήτηση και προεπισκόπηση συνημμένων του επιλεγμένου καταστήματος, χωρίς αποστολή, λήψη αρχείων ή αλλαγή κατάστασης.'},
+    ...ownerToolActions('chat')
   ]},
   {key:'radio',label:'Online Ράδιο',actions:[
     {key:'radio.read',label:'Προβολή κατάστασης ραδιοφώνου',description:'Βλέπει την κατάσταση και τα ονόματα επιτρεπόμενων σταθμών του επιλεγμένου καταστήματος, χωρίς αναπαραγωγή ή ρυθμίσεις.'}
@@ -61,13 +66,15 @@ export const staffPermissionSections=Object.freeze([...storeWritePermissionSecti
   {key:'approvals',label:'Εκκρεμείς επιβεβαιώσεις',actions:[
     {key:'approvals.supplier-recovery',label:'Σύνδεση υπάρχοντος εξόδου ως έναντι προμηθευτή',requires:['approvals.read']},
     {key:'approvals.expense-confirm',label:'Επιβεβαίωση λοιπών εξόδων',requires:['approvals.read']},
-    {key:'approvals.read',label:'Προβολή εκκρεμών επιβεβαιώσεων',description:'Βλέπει εκκρεμείς πληρωμές προμηθευτών, έξοδα και τραπεζικές κινήσεις μόνο του επιλεγμένου καταστήματος, χωρίς έγκριση ή αλλαγή.'}
+    {key:'approvals.read',label:'Προβολή εκκρεμών επιβεβαιώσεων',description:'Βλέπει εκκρεμείς πληρωμές προμηθευτών, έξοδα και τραπεζικές κινήσεις μόνο του επιλεγμένου καταστήματος, χωρίς έγκριση ή αλλαγή.'},
+    ...ownerToolActions('approvals')
   ]},
   {key:'wholesale',label:'Χονδρική',actions:[
     {key:'wholesale.read',label:'Προβολή παραγγελιών χονδρικής',description:'Βλέπει τις καταχωρισμένες παραγγελίες χονδρικής και την ανάλυσή τους στο επιλεγμένο κατάστημα.'}
   ]},
   {key:'video',label:'Κάμερες',actions:[
-    {key:'video.read',label:'Προβολή κατάστασης καμερών',description:'Βλέπει την κατάσταση σύνδεσης και τα ονόματα/ζώνες καμερών του επιλεγμένου καταστήματος, χωρίς σύνδεση ή αναπαραγωγή βίντεο.'}
+    {key:'video.read',label:'Προβολή κατάστασης καμερών',description:'Βλέπει την κατάσταση σύνδεσης και τα ονόματα/ζώνες καμερών του επιλεγμένου καταστήματος, χωρίς σύνδεση ή αναπαραγωγή βίντεο.'},
+    ...ownerToolActions('video')
   ]},
   {key:'printers',label:'Εκτυπώσεις παραγωγής',actions:[
     {key:'printers.read',label:'Προβολή κατάστασης εκτυπώσεων',description:'Βλέπει τις πρόσφατες εργασίες εκτύπωσης του επιλεγμένου καταστήματος, χωρίς ρυθμίσεις σύνδεσης ή νέα εκτύπωση.'}
@@ -84,7 +91,8 @@ export const staffPermissionSections=Object.freeze([...storeWritePermissionSecti
     {key:'online-orders.read',label:'Προβολή Online παραγγελιών',description:'Βλέπει τις Online παραγγελίες και τις συνδεδεμένες πωλήσεις, πληρωμές και κινήσεις του επιλεγμένου καταστήματος.'}
   ]},
   {key:'table-service',label:'Τραπέζια',actions:[
-    {key:'table-service.read',label:'Προβολή τραπεζιών και παρασκευής',description:'Βλέπει τραπέζια, παραγγελίες, ιστορικό και ουρές παρασκευής του επιλεγμένου καταστήματος.'}
+    {key:'table-service.read',label:'Προβολή τραπεζιών και παρασκευής',description:'Βλέπει τραπέζια, παραγγελίες, ιστορικό και ουρές παρασκευής του επιλεγμένου καταστήματος.'},
+    ...ownerToolActions('tables')
   ]},
   {key:'baking',label:'Ψησίματα',actions:[
     {key:'baking.read',label:'Προβολή ψησιμάτων',description:'Βλέπει διαθέσιμα ψημένα/άψητα είδη και το πρόσφατο ιστορικό ψησιμάτων του επιλεγμένου καταστήματος.'}
@@ -218,12 +226,15 @@ export const staffPermissionSections=Object.freeze([...storeWritePermissionSecti
     {key:'inventory.bulk-zero',label:'Μηδενισμός επιλεγμένων μετρήσεων',description:'Καταχωρίζει ποσότητα μηδέν μόνο στις επιλεγμένες γραμμές ανοικτής απογραφής.',requires:['inventory.read']},
     {key:'inventory.delete',label:'Διαγραφή πρόχειρης απογραφής',description:'Διαγράφει μη οριστικοποιημένη απογραφή μετά από επιβεβαίωση.',requires:['inventory.read']},
     {key:'inventory.create',label:'Νέα απογραφή',description:'Ανοίγει νέα απογραφή στο κατάστημα.',requires:['inventory.read']},
-    {key:'inventory.finalize',label:'Οριστικοποίηση και ενημέρωση αποθέματος',description:'Ολοκληρώνει ελεγμένη απογραφή και ενημερώνει τα αποθέματα. Απαιτεί αιτιολογία και επιβεβαίωση.',requires:['inventory.read']}
+    {key:'inventory.finalize',label:'Οριστικοποίηση και ενημέρωση αποθέματος',description:'Ολοκληρώνει ελεγμένη απογραφή και ενημερώνει τα αποθέματα. Απαιτεί αιτιολογία και επιβεβαίωση.',requires:['inventory.read']},
+    ...ownerToolActions('inventory')
   ]},
   {key:'cash',label:'Έλεγχος ταμείων',actions:[
     {key:'cash.read',label:'Προβολή αναφοράς',description:'Βλέπει την αναφορά ελέγχου του καταστήματος.'},
+    {key:'cash.photos',label:'Φωτογραφίες χειρογράφων',description:'Βλέπει τις φωτογραφίες των χειρόγραφων φύλλων που στέλνουν τα ταμεία. Ο Υπεύθυνος τις βλέπει ήδη με την προβολή αναφοράς.',requires:['cash.read']},
     {key:'cash.review',label:'Απόφαση ελέγχου ταμείου',description:'Απαντά σε εκκρεμότητες, επιβεβαιώνει βάρδιες, συμψηφίζει λάθη καταμέτρησης και αναιρεί έλεγχο, με το όνομά του. Δεν αλλάζει τα ποσά των βαρδιών.',requires:['cash.read']}
   ]},
+  {key:'company-areas',label:'Διαχείριση εταιρείας · ισχύει σε ΟΛΑ τα καταστήματα',actions:ownerAreaActions.map(({module,...action})=>action)},
   {key:'claude',label:'Σύνδεση με Claude',actions:[
     {key:'claude.use',label:'Χρήση του Claude σε αυτό το κατάστημα',description:'Ο χρήστης συνδέει το Claude με τον δικό του λογαριασμό· το Claude βλέπει και ετοιμάζει ενέργειες ΜΟΝΟ με τα υπόλοιπα δικαιώματά του εδώ, και κάθε αλλαγή θέλει δική του επιβεβαίωση. Απαιτεί ενεργό module «Σύνδεση με Claude» στο κατάστημα.'}
   ]}

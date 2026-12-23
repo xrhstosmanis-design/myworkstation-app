@@ -88,8 +88,9 @@ test('store-authorized creation is auditable, retry-safe and denies stale or for
  ]){
   const invalid=fixture({store:true});change(invalid.req);await assert.rejects(invalid.run(),{status:403});assert.deepEqual(invalid.calls,[]);
  }
- for(const options of [{revoked:true},{profile:'PARTNER'}]){
-  const invalid=fixture({store:true,...options});await assert.rejects(invalid.run(),{status:403});assert.deepEqual(invalid.calls,['grant']);
+ assert.equal((await fixture({store:true,profile:'PARTNER'}).run()).ok,true,'the chosen right decides, not the role');
+ {
+  const invalid=fixture({store:true,revoked:true});await assert.rejects(invalid.run(),{status:403});assert.deepEqual(invalid.calls,['grant']);
  }
  const duplicate=fixture({store:true,duplicate:true});
  await assert.rejects(duplicate.run(),{status:409});

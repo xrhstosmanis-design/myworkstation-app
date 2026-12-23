@@ -1,4 +1,3 @@
-import {staffFinancialProfile} from '../../../shared/backoffice-partner.mjs';
 import {Router} from 'express';
 import {prisma} from '../prisma.js';
 import {requireStoreModule,isPlatformSuperAdmin} from '../middleware/module-access.js';
@@ -19,7 +18,7 @@ export function createStoreConsumptionFinancialRouter({db=prisma,moduleAccess=re
           if(user?.supportContext&&(user.supportContext.companyId!==store.companyId||user.supportContext.storeId&&user.supportContext.storeId!==storeId))throw staffError();
           if(user?.staffAccess){
             if(user.storeId!==storeId||user.companyId!==store.companyId||req.staffGrant?.capability!==capability)throw staffError();
-            if(!staffFinancialProfile((await requireGrant(db,user,storeId,capability)).grant.profile))throw staffError();
+            await requireGrant(db,user,storeId,capability);
           }else if(!isPlatformSuperAdmin(user)&&(user?.role!=='OWNER'||user.companyId!==store.companyId||user.supportContext))throw staffError();
         };
         await verify();

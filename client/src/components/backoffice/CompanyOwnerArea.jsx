@@ -10,13 +10,18 @@ import ManagementProductCompaniesPanel from '../commerce/ManagementProductCompan
 import ManagementModifiersPanel from '../commerce/ManagementModifiersPanel.jsx';
 import OwnerProductCenter from '../commerce/OwnerProductCenter.jsx';
 import WholesaleB2BPanel from '../commerce/WholesaleB2BPanel.jsx';
+import ManagementParametersPanel from '../commerce/ManagementParametersPanel.jsx';
+import DispatchProviderPanel from '../commerce/DispatchProviderPanel.jsx';
+import InternetProductSearchPanel from '../commerce/InternetProductSearchPanel.jsx';
 import {mountCustomerControl} from '../commerce/installCustomerControlSuiteV2.js';
+import {mountSupplierControl} from '../commerce/installSupplierControlSuite.js';
 
-function CustomersArea({api,stores}){
-  const host=useRef(null);
-  useEffect(()=>mountCustomerControl(host.current,{request:api}),[api]);
+const suites={'owner-area.customers':[mountCustomerControl,'customer-control-suite'],'owner-area.suppliers':[mountSupplierControl,'supplier-control-suite']};
+function SuiteArea({api,stores,capability}){
+  const host=useRef(null),[mount,className]=suites[capability];
+  useEffect(()=>mount(host.current,{request:api}),[api,mount]);
   const store=stores.length===1?stores[0]:null;
-  return <div className="commerce-hub" data-report-store-id={store?.id||undefined} data-report-store-name={store?.name||undefined}><section className="customer-control-suite" ref={host}/></div>;
+  return <div className="commerce-hub" data-report-store-id={store?.id||undefined} data-report-store-name={store?.name||undefined}><section className={className} ref={host}/></div>;
 }
 // Inventory-linked prices belong to a store: use the only one, or ask which.
 function ModifiersArea({api,stores,onClose}){
@@ -25,7 +30,7 @@ function ModifiersArea({api,stores,onClose}){
   return <>{stores.length>1&&<label>Κατάστημα για τιμές αποθήκης <select value={storeId} onChange={event=>setChosen(event.target.value)}><option value="">Επιλογή καταστήματος</option>{stores.map(store=><option key={store.id} value={store.id}>{store.name}</option>)}</select></label>}
     <ManagementModifiersPanel key={storeId} api={api} storeId={storeId} onClose={onClose}/></>;
 }
-const wholesaleTabs={customers:['customers'],prices:['prices'],orders:['orders'],portal:['portal']};
+const wholesaleTabs={customers:['customers'],prices:['prices'],orders:['orders'],portal:['portal'],sellers:['sellers']};
 const promotionTabs=['promotions','promotion-import'],catalogTabs=['master','prices'];
 const panels={
   'owner-area.expense-categories':ManagementExpenseCategoriesPanel,
@@ -43,28 +48,34 @@ const panels={
   'owner-area.wholesale-customers':({api,stores})=><WholesaleB2BPanel api={api} stores={stores} onlyTabs={wholesaleTabs.customers}/>,
   'owner-area.wholesale-prices':({api,stores})=><WholesaleB2BPanel api={api} stores={stores} onlyTabs={wholesaleTabs.prices}/>,
   'owner-area.wholesale-orders':({api,stores})=><WholesaleB2BPanel api={api} stores={stores} activeStoreId={stores.length===1?stores[0].id:''} onlyTabs={wholesaleTabs.orders}/>,
+  'owner-area.parameters':props=><ManagementParametersPanel {...props} staff/>,
+  'owner-area.dispatch-notes':({api,stores})=><DispatchProviderPanel api={api} stores={stores} initialStoreId={stores.length===1?stores[0].id:''}/>,
+  'owner-area.internet-search':InternetProductSearchPanel,
+  'owner-area.wholesale-sellers':({api,stores})=><WholesaleB2BPanel api={api} stores={stores} activeStoreId={stores.length===1?stores[0].id:''} onlyTabs={wholesaleTabs.sellers}/>,
   'owner-area.wholesale-portal':({api,stores})=><WholesaleB2BPanel api={api} stores={stores} activeStoreId={stores.length===1?stores[0].id:''} onlyTabs={wholesaleTabs.portal}/>,
 };
 // The owner's own screen, with every request bound to the granted area.
-export default function CompanyOwnerArea({api,companyId,capability,stores=[],onClose=()=>{}}){
-  const scoped=useCallback((path,options={})=>api(path,{...options,headers:{...options.headers,'x-backoffice-company-id':companyId,[ownerAreaHeader]:capability}}),[api,companyId,capability]);
-  if(capability==='owner-area.customers')return <CustomersArea api={scoped} stores={stores}/>;
+// Chosen in a store's rights, each request names that store instead of the company.
+const owner=(companyId,storeId)=>storeId?{'x-backoffice-store-id':storeId}:{'x-backoffice-company-id':companyId};
+export default function CompanyOwnerArea({api,companyId,storeId='',capability,stores=[],onClose=()=>{}}){
+  const scoped=useCallback((path,options={})=>api(path,{...options,headers:{...options.headers,...owner(companyId,storeId),[ownerAreaHeader]:capability}}),[api,companyId,storeId,capability]);
+  if(suites[capability])return <SuiteArea key={capability} api={scoped} stores={stores} capability={capability}/>;
   const Panel=panels[capability];
   return Panel?<div style={{maxWidth:'100%',overflowX:'auto'}}><Panel api={scoped} stores={stores} onClose={onClose}/></div>:null;
 }
 
 const productAreas={'owner-area.promotions':promotionTabs,'owner-area.product-catalog':catalogTabs};
-const wholesaleAreas={'owner-area.wholesale-customers':'customers','owner-area.wholesale-prices':'prices','owner-area.wholesale-orders':'orders','owner-area.wholesale-portal':'portal'};
+const wholesaleAreas={'owner-area.wholesale-customers':'customers','owner-area.wholesale-prices':'prices','owner-area.wholesale-orders':'orders','owner-area.wholesale-portal':'portal','owner-area.wholesale-sellers':'sellers'};
 export const commerceAreas={products:Object.keys(productAreas),wholesale:Object.keys(wholesaleAreas)};
 // The commerce window shows several granted owner areas as the owner's one
 // screen. Each request names the one granted area that admits it.
-export function CommerceOwnerAreas({api,companyId,mode,granted,store,onLock}){
+export function CommerceOwnerAreas({api,mode,granted,store,onLock}){
   const areas=commerceAreas[mode].filter(key=>granted.includes(key)),key=areas.join(',');
   const scoped=useCallback((path,options={})=>{
     const allowed=key.split(','),method=String(options.method||'GET').toUpperCase(),plain=String(path).split('?')[0];
     const area=allowed.find(item=>ownerAreaAllows(item,method,plain))||allowed[0];
-    return api(path,{...options,headers:{...options.headers,'x-backoffice-company-id':companyId,[ownerAreaHeader]:area}});
-  },[api,companyId,key]);
+    return api(path,{...options,headers:{...options.headers,...owner('',store.id),[ownerAreaHeader]:area}});
+  },[api,store.id,key]);
   const stores=useMemo(()=>[store],[store]);
   if(!areas.length)return null;
   return mode==='products'?<OwnerProductCenter api={scoped} stores={stores} onlyTabs={areas.flatMap(item=>productAreas[item])}/>

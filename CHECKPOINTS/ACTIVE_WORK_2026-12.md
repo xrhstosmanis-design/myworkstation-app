@@ -15,6 +15,13 @@
 
 ## 2026-12-23 — Γραμμή ΕΦΚ δεν γίνεται είδος (κεντρικά)
 - Branch `excise-line-not-product`. Checkpoint: `CHECKPOINTS/CHANGES/2026-12-23-excise-line-not-product.md`. Αναφορά Λυκόβρυση ΝΙΟΜΑΣ ΤΔΑ_2_Α 31811.
+## 23/12/2026 — Δικαιώματα ιδιοκτήτη που έλειπαν · ASSIGNED Claude · AWAITING CI
+
+Branch `claude/staff-missing-rights-20261223` (μετά το #4937). Chat, εγκρίσεις, τραπέζια, κάμερες, RBS, συναγερμοί, απογραφή, παράμετροι, διακίνηση, Internet, πωλητές. [Checkpoint](CHANGES/2026-12-23-staff-missing-owner-rights.md).
+
+## 23/12/2026 — Δικαιώματα ιδιοκτήτη σε κάθε ρόλο · ASSIGNED Claude · AWAITING CI
+
+Branch `claude/staff-any-role-20261223`. Οι οθόνες εταιρείας δίνονται από τα κανονικά δικαιώματα χειριστή, χωρίς αλλαγή βάσης· τα όρια ανά ρόλο αφαιρούνται. [Checkpoint](CHANGES/2026-12-23-staff-rights-any-role.md). Ακολουθούν τα δικαιώματα που έλειπαν (Chat, εγκρίσεις, τραπέζια, παράμετροι, διακίνηση κ.ά.).
 ## 23/12/2026 — efood: δέκτης πολλών παραγγελιών μόνο στο LAB · `feat/efood-lab-receiver` · AWAITING CI
 
 Δέχεται πολλές παραγγελίες Pelican σε χωριστή λίστα LAB, με καταγραφή απορρίψεων. Χωρίς πώληση, απόθεμα ή πληρωμή. [Checkpoint](CHANGES/2026-12-23-efood-lab-receiver.md)

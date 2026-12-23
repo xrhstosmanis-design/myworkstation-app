@@ -12,7 +12,7 @@ test('financial margin HTTP checks manager grant twice and denies foreign/unsupp
   for(const actor of [{role:'OWNER',companyId:'foreign'},{role:'EMPLOYEE',companyId:'c',tokenType:'STORE_OPERATOR'},{role:'MANAGER',companyId:'c'},{role:'OWNER',companyId:'c',isSuperAdmin:true,supportContext:{companyId:'c',storeId:'other'}}]){user=actor;const before=reads;assert.equal((await fetch(url)).status,403);assert.equal(reads,before)}
   user={role:'EMPLOYEE',staffAccess:true,companyId:'c',storeId:'s'};capability='financial-negative-margin.read';checks=0;assert.equal((await fetch(url)).status,200);assert.equal(checks,2);
   profile='PARTNER';checks=0;assert.equal((await fetch(url)).status,200);assert.equal(checks,2);
-  profile='AUDITOR';const beforeAuditor=reads;assert.equal((await fetch(url)).status,403);assert.equal(reads,beforeAuditor);profile='PARTNER';
+  profile='AUDITOR';assert.equal((await fetch(url)).status,200,'the chosen right decides, not the role');profile='PARTNER';
   checks=0;revoked=true;assert.equal((await fetch(url)).status,403);capability='inventory.read';const before=reads;assert.equal((await fetch(url)).status,403);assert.equal(reads,before);
  }finally{server.closeAllConnections?.();await new Promise(r=>server.close(r))}
 });
