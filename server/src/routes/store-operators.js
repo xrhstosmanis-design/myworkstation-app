@@ -1,3 +1,4 @@
+import {readTillBinding} from '../lib/till-binding.js';
 import {chatAccessRevoked} from "../chat-access.mjs";
 import {assertPosShiftOwner} from "../lib/pos-shift-owner.js";
 import {issueChatOperatorSession} from "../chat-operator-auth.mjs";
@@ -495,6 +496,11 @@ router.get("/me/work-card",route(async(req,res)=>{
   const cardCode=cardHash(current)===operator.cardCodeHash?current:cardHash(legacy)===operator.cardCodeHash?legacy:null;
   if(!cardCode)return res.status(409).json({error:"Η υπάρχουσα κάρτα δεν μπορεί να εμφανιστεί στο κινητό. Χρειάζεται επανέκδοση από το BackOffice."});
   res.set("Cache-Control","no-store").json({employee:{id:operator.employeeId,fullName:operator.displayName},storeId:operator.storeId,cardCode,cardCodeLast4:operator.cardCodeLast4});
+}));
+
+router.get("/terminal-binding",auth,route(async(req,res)=>{
+  if(req.user.tokenType!=="STORE_OPERATOR")return res.status(403).json({error:"Απαιτείται σύνδεση χειριστή POS."});
+  res.set("Cache-Control","private, no-store").json(await readTillBinding(prisma,req.user));
 }));
 
 router.post("/logout",auth,route(async(req,res)=>{
