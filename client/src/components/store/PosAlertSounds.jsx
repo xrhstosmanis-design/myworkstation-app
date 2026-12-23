@@ -27,5 +27,5 @@ export default function PosAlertSounds({api,storeId,barcodeCount,labelCount,chat
   const toggle=()=>{const next=until?0:Date.now()+3_600_000;setMuted(storeId,next);setUntil(next)};
   return <button type="button" className={`pos-alert-sound${until?' sound-off':''}`} aria-pressed={Boolean(until)} onClick={toggle}
     title={`${text||'Χωρίς εκκρεμότητες'}. ${until?'Πάτησε για να ανοίξει ο ήχος.':'Ο ήχος σταματά όταν τακτοποιηθούν. Πάτησε για σίγαση 1 ώρας.'}`}>
-    {until?`🔕 έως ${new Date(until).toLocaleTimeString('el-GR',{hour:'2-digit',minute:'2-digit',hour12:false})}`:'🔔 Ήχος'}</button>;
+    {until?`🔕 έως ${new Date(until).toLocaleTimeString('el-GR',{hour:'2-digit',minute:'2-digit',hour12:false,timeZone:'Europe/Athens'})}`:'🔔 Ήχος'}</button>;
 }
