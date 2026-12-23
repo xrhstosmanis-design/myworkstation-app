@@ -21,6 +21,7 @@ import {prisma} from "../prisma.js";
 import {mappingConfirmationUserId} from "../lib/supplier-mapping-confirmation-actor.js";
 import {learnCentralInvoiceCorrection} from "../lib/invoice-correction-learning.js";
 import {measuredPurchaseLineInput,resolvePendingMeasuredLine} from "../lib/assistant-measured-purchase-line.js";
+import {isExciseChargeLine,EXCISE_LINE_MESSAGE} from "../lib/excise-line.js";
 import {assertPackFactor,pieceLinePackSize} from "../lib/pack-factor-guard.js";
 
 const router=Router();
@@ -177,6 +178,7 @@ function calc(input,current={}){
 async function learnConfirmedLineCorrection(tx,{companyId,supplierId,line,actor}){
   const supplierCode=String(line.supplierCode||"").trim(),productId=String(line.productId||"").trim();
   if(!supplierId||!supplierCode||!productId)return false;
+  if(isExciseChargeLine(line))return false;
   const quantity=Math.max(0.0001,n(line.quantity));
   const confirmedByUserId=await mappingConfirmationUserId(tx,{actor,companyId});
   await tx.$executeRaw`
@@ -465,6 +467,7 @@ router.post("/:orderId/saved-mappings",async(req,res,next)=>{try{
       const mapping=mappings.get(line.supplierCode);
       const pack=Number(mapping?.unitsPerPackage);
       // 23/12/2026: κιβώτιο που ο προμηθευτής δήλωσε «τεμάχιο» → κιβώτιο × N, όταν το δείχνει η λιανική.
+      if(isExciseChargeLine(line))return [];
       const pieceBox=line.invoiceUnit!=="PACKAGE"&&Number(line.stockUnitsPerInvoiceUnit)===1&&(!line.productId||line.productId===mapping?.productId)
         ?pieceLinePackSize(line,mapping):null;
       const unit=line.invoiceUnit==="PACKAGE"||pieceBox?"PACKAGE":"PIECE";
@@ -528,6 +531,7 @@ async function withPurchaseLineEdits(req,found,action){
   });
 }
 async function addPurchaseLine(tx,req,found,body){
+  if(body.productId&&isExciseChargeLine(body))throw purchaseBatchError(400,EXCISE_LINE_MESSAGE);
   body=measuredPurchaseLineInput(body);
   const companyId=found.companyId;const p=body.productId?await product(companyId,body.productId,tx):null;if(body.productId&&!p)throw purchaseBatchError(404,"Δεν βρέθηκε το προϊόν.");const rounded=purchasePrintedRounding(found,body,{},calc({...body,vatRate:body.vatRate??p?.vatRate??24,proposedSalePrice:body.proposedSalePrice??p?.salePrice??0,calculateFrom:body.calculateFrom||"NONE"})),c=rounded.calculated;const lineId=id();
   const created={...body,...c,id:lineId,description:body.description||p?.name||"Είδος",invoiceUnit:body.invoiceUnit||"PIECE",stockUnitsPerInvoiceUnit:body.invoiceUnit==="PACKAGE"?body.stockUnitsPerInvoiceUnit||1:1};
@@ -537,6 +541,8 @@ async function addPurchaseLine(tx,req,found,body){
   return {id:lineId,...c};
 }
 async function patchPurchaseLine(tx,req,found,current,body,{allowDelegatedTaxonomy=false}={}){
+  // 23/12/2026: γραμμή ΕΦΚ δεν αντιστοιχίζεται σε είδος (το ποσό της πάει στο «ΕΦΚ» των ειδών που αφορά).
+  if(body.productId&&isExciseChargeLine({description:body.description??current.description,supplierCode:body.supplierCode??current.supplierCode}))throw purchaseBatchError(400,EXCISE_LINE_MESSAGE);
   if(body.productId&&current.printedMeasureUnit&&!current.stockMeasureUnit){
     const [card]=await tx.$queryRaw`SELECT p."unit" FROM "Product" p JOIN "StoreProduct" sp ON sp."productId"=p."id" AND sp."storeId"=${found.storeId} AND sp."active"=true
       WHERE p."id"=${body.productId} AND p."companyId"=${found.companyId} AND p."active"=true LIMIT 1`;

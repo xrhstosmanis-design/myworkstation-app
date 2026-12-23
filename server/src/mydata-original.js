@@ -18,6 +18,7 @@ import {parseEntersoftReturnLines,parseIlydaLines,parseEpsilonCreditLines} from 
 import {myDataPrintedEconomicsRowsFingerprint} from './lib/mydata-printed-economics-review.js';
 import {verifiedMyDataDraftPrintedEconomics} from './lib/mydata-draft-source-lines.js';
 import {packSizeFromDescription,pieceLinePackSize} from './lib/pack-factor-guard.js';
+import {isExciseChargeLine} from './lib/excise-line.js';
 const invoiceVatRates=new Map([[1,24],[2,13],[3,6],[4,17],[5,9],[6,4],[7,0]]);
 const textHash=value=>crypto.createHash('sha256').update(value).digest('hex');
 function providerOriginalTextProof(row,pdf){
@@ -1133,7 +1134,8 @@ async function prefillReviewDraft(tx,row,job,companyId,storeId,orderId,supplierI
         return skip(`Ο κωδικός ${line.itemCode} έχει μονάδα ${line.printedMeasureUnit==='KG'?'κιλά':'λίτρα'} στο PDF. Χρειάζεται επιβεβαιωμένη αντιστοίχιση προμηθευτή σε ενεργό είδος με συμβατή μονάδα αποθήκης.`);
     }
   }
-  const productFor = line => line.measurePending ? null : byCode.get(line.itemCode)?.productId ?? null;
+  // 23/12/2026: γραμμή ΕΦΚ δεν παίρνει ποτέ είδος, ακόμη κι αν κάποιος την αντιστοίχισε παλιότερα.
+  const productFor = line => line.measurePending || isExciseChargeLine({description:line.description,itemCode:line.itemCode}) ? null : byCode.get(line.itemCode)?.productId ?? null;
   // Κιβώτιο δηλωμένο ως «τεμάχιο»: κιβώτιο × N από την επιβεβαιωμένη αντιστοίχιση, μόνο όταν το δείχνει η λιανική.
   const pieceAsPack = line => line.measurementUnit === 1 && line.measureFactor == null && !line.printedMeasureUnit
     ? pieceLinePackSize({quantity:line.quantity,grossValue:Number(line.netValue)+Number(line.vatAmount)}, byCode.get(line.itemCode)) : null;

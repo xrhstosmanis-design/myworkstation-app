@@ -52,19 +52,20 @@ export function summarizeOrder(data) {
       supplierCode: l.supplierCode || null, quantity: Number(l.quantity), invoiceUnit: l.invoiceUnit || 'PIECE',
       stockUnitsPerInvoiceUnit: l.stockUnitsPerInvoiceUnit ?? null, unitCost: Number(l.unitCost), discount1: Number(l.discount1) || 0,
       discount2: Number(l.discount2) || 0, discount3: Number(l.discount3) || 0, vatRate: Number(l.vatRate), gift: Boolean(l.gift),
-      net: n2(l.netAmount), gross: n2(l.grossAmount)})),
+      exciseTotal: n2(l.exciseTotal || 0), net: n2(l.netAmount), gross: n2(l.grossAmount)})),
   };
 }
 
 const LINE_FIELDS = ['productId', 'description', 'supplierCode', 'quantity', 'unitCost', 'discount1', 'discount2', 'discount3', 'vatRate',
-  'invoiceUnit', 'stockUnitsPerInvoiceUnit', 'gift'];
+  'invoiceUnit', 'stockUnitsPerInvoiceUnit', 'gift', 'exciseTotal'];
 const lineFieldSchema = {
   productId: {type: 'string', description: 'Από το mws_find_products'}, description: {type: 'string', maxLength: 250},
   supplierCode: {type: 'string', maxLength: 100}, quantity: {type: 'number', exclusiveMinimum: 0},
   unitCost: {type: 'number', minimum: 0, description: 'Τιμή μονάδας χωρίς ΦΠΑ, πριν από εκπτώσεις'},
   discount1: {type: 'number', minimum: -100, maximum: 100}, discount2: {type: 'number', minimum: -100, maximum: 100},
   discount3: {type: 'number', minimum: -100, maximum: 100}, vatRate: {type: 'number', minimum: 0, maximum: 100},
-  invoiceUnit: {type: 'string', enum: ['PIECE', 'PACKAGE']}, stockUnitsPerInvoiceUnit: {type: 'number', minimum: 1}, gift: {type: 'boolean'}};
+  invoiceUnit: {type: 'string', enum: ['PIECE', 'PACKAGE']}, stockUnitsPerInvoiceUnit: {type: 'number', minimum: 1}, gift: {type: 'boolean'},
+  exciseTotal: {type: 'number', minimum: 0, description: 'ΕΦΚ της γραμμής (σύνολο, χωρίς ΦΠΑ). Μια γραμμή «Ειδικός Φόρος Κατανάλωσης» δεν γίνεται είδος: μοίρασε το ποσό της εδώ, στα είδη που αφορά, και διέγραψέ την'}};
 
 function readLineFields(line, {requireCore = false} = {}) {
   const out = {};
@@ -80,6 +81,7 @@ function readLineFields(line, {requireCore = false} = {}) {
     else if (k === 'invoiceUnit') {if (!['PIECE', 'PACKAGE'].includes(v)) fail('MWS_INVALID_ARGUMENTS', 422); out[k] = v;}
     else if (k === 'stockUnitsPerInvoiceUnit') out[k] = number(v, {min: 1, max: 100000});
     else if (k === 'gift') {if (typeof v !== 'boolean') fail('MWS_INVALID_ARGUMENTS', 422); out[k] = v;}
+    else if (k === 'exciseTotal') out[k] = number(v, {min: 0, max: 1000000});
   }
   if (requireCore && (!out.description || out.quantity === undefined || out.unitCost === undefined)) fail('MWS_INVALID_ARGUMENTS', 422);
   return out;

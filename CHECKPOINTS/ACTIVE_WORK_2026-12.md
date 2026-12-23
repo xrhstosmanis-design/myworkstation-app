@@ -13,6 +13,9 @@
 
 
 
+## 2026-12-23 — Γραμμή ΕΦΚ δεν γίνεται είδος (κεντρικά)
+- Branch `excise-line-not-product`. Checkpoint: `CHECKPOINTS/CHANGES/2026-12-23-excise-line-not-product.md`. Αναφορά Λυκόβρυση ΝΙΟΜΑΣ ΤΔΑ_2_Α 31811.
+
 ## 2026-12-23 — Module Claude: εφάπαξ 1.500 € ή μηνιαία 100 € (όχι και τα δύο)
 - Κατάσταση: PR ανοιχτό.
 - Αρχείο: CHECKPOINTS/CHANGES/2026-12-23-claude-module-pricing-plan.md
