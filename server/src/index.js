@@ -156,6 +156,9 @@ import commerceMyDataInboxRoutes,{startMyDataReceivingWorker} from "./routes/com
 import commerceVatLookupRoutes from "./routes/commerce-vat-lookup.js";
 import {createSupplierItemMappingSetHandler} from "./routes/supplier-item-mapping-set.js";
 import {createSupplierMergeHandlers} from "./routes/supplier-merge.js";
+import {createWeeklyOrderHandler} from "./routes/weekly-order.js";
+import {createWeeklyOrderScheduler} from "./services/weekly-order.js";
+import {createModuleGate as createWeeklyOrderModuleGate} from "./integrations/claude-workstation/module-gate.js";
 import {createCheaperSupplierHandler} from "./routes/cheaper-supplier.js";
 import {createCheaperSupplierScheduler} from "./services/cheaper-supplier.js";
 import {createModuleGate as createCheaperModuleGate} from "./integrations/claude-workstation/module-gate.js";
@@ -481,6 +484,8 @@ app.post("/api/commerce/supplier-item-mappings/set",auth,commerceTenantGuard,req
 const supplierMerge=createSupplierMergeHandlers();
 app.post("/api/commerce/suppliers/merge/preview",auth,commerceTenantGuard,requireCompanyModule("INVENTORY"),supplierMerge.preview);
 app.post("/api/commerce/suppliers/merge",auth,commerceTenantGuard,requireCompanyModule("INVENTORY"),supplierMerge.apply);
+// 23/12/2026: Παραγγελία της εβδομάδας (ανάγνωση· Ιδιοκτήτης/Super Admin).
+app.get("/api/commerce/weekly-order",auth,commerceTenantGuard,requireCompanyModule("INVENTORY"),createWeeklyOrderHandler());
 // 23/12/2026: Φθηνότερος προμηθευτής (ανάγνωση· Ιδιοκτήτης/Super Admin).
 app.get("/api/commerce/cheaper-suppliers",auth,commerceTenantGuard,requireCompanyModule("INVENTORY"),createCheaperSupplierHandler());
 // 23/12/2026: Φύλακας κέρδους (ανάγνωση· Ιδιοκτήτης/Super Admin).
@@ -580,6 +585,8 @@ const purchaseCostAlertScheduler=createPurchaseCostAlertScheduler({
   send:({companyId,storeId,...message})=>createAutomaticReportSmtpTransport({companyId,storeId}).sendMail(message)
 });
 const weeklyStockAlarmScheduler=createWeeklyStockAlarmScheduler({db:prisma,work:backgroundDrain});
+// 23/12/2026: Παραγγελία της εβδομάδας — Κυριακή 20:00 Ελλάδας σε καταστήματα με «Σύνδεση με Claude».
+const weeklyOrderScheduler=createWeeklyOrderScheduler({db:prisma,work:backgroundDrain,moduleGate:createWeeklyOrderModuleGate({db:prisma}),
 // 23/12/2026: Φθηνότερος προμηθευτής — Δευτέρα 09:00 Ελλάδας σε καταστήματα με «Σύνδεση με Claude», μόνο νέα ευρήματα.
 const cheaperSupplierScheduler=createCheaperSupplierScheduler({db:prisma,work:backgroundDrain,moduleGate:createCheaperModuleGate({db:prisma}),
 // 23/12/2026: Φύλακας κέρδους — ημερήσιο email 08:30 Ελλάδας σε καταστήματα με «Σύνδεση με Claude».
@@ -610,6 +617,7 @@ const server=app.listen(process.env.PORT||8080,()=>{
   invoiceStockEmailScheduler.start();
   invoiceStockReportScheduler?.start();
   purchaseCostAlertScheduler.start();
+  if(process.env.WEEKLY_ORDER_ENABLED!=="false")weeklyOrderScheduler.start();
   if(process.env.CHEAPER_SUPPLIER_ENABLED!=="false")cheaperSupplierScheduler.start();
   if(process.env.PROFIT_GUARD_ENABLED!=="false")profitGuardScheduler.start();
   if(process.env.INVOICE_READINESS_ENABLED!=="false")invoiceReadinessScheduler.start();
