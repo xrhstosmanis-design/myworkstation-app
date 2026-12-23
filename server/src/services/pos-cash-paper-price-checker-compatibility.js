@@ -2,7 +2,7 @@ import {createHash} from 'node:crypto';
 import {readFileSync} from 'node:fs';
 
 const fail=()=>{throw Object.assign(new Error('Reviewed POS cash paper PriceChecker catalogue changed.'),{status:409,code:'POS_CASH_PAPER_PRICE_CHECKER_CATALOGUE_CHANGED'})};
-const definitionSha256='bd9523691a15f7e65a7c072208aab62af094a992ca73a43323cfa904c7a5b0c1';
+const definitionSha256='3e844553494fc71e34f615ea409abaed75456a920a9cb27b2f7030dedbefc50c';
 const bytes=readFileSync(new URL('../../../ops/backup/lifecycle/pos-cash-paper-price-checker-compatibility.v1.json',import.meta.url));
 if(createHash('sha256').update(bytes).digest('hex')!==definitionSha256)fail();
 const definition=JSON.parse(bytes);
@@ -66,7 +66,7 @@ async function catalogue(tx,schema){
 function expectedConstraints(table,schema){
  return [{name:table.name+'_pkey',columns:table.primaryKey,kind:'p'},...(table.unique||[]).map(row=>({...row,kind:'u'})),
   ...(table.checks||[]).map(row=>({...row,kind:'c'})),
-  ...(table.foreignKeys||[]).map(({remoteColumns,...row})=>({...row,kind:'f',parentSchema:schema,foreignKey:{remoteColumns,onDelete:'r',onUpdate:'a',match:'s'}}))]
+  ...(table.foreignKeys||[]).map(({remoteColumns,onDelete='r',...row})=>({...row,kind:'f',parentSchema:schema,foreignKey:{remoteColumns,onDelete,onUpdate:'a',match:'s'}}))]
   .map(row=>({schema,table:table.name,deferrable:false,deferred:false,validated:true,parentSchema:null,parentTable:null,expression:null,foreignKey:null,...row}));
 }
 
