@@ -153,7 +153,11 @@ Branch `claude/staff-any-role-20261223`. Οι οθόνες εταιρείας δ
 - Κατάσταση: PR ανοιχτό.
 - Αρχείο: CHECKPOINTS/CHANGES/2026-12-23-claude-module-pricing-plan.md
 
-## 24/12/2026 — Δώρα με συμβολική αξία δεν αλλάζουν το κόστος · ASSIGNED Claude · AWAITING CI
+## 24/12/2026 — Τεμάχια που πέρασαν ως κιβώτια · ASSIGNED Claude · AWAITING CI
+
+Branch `fix/lykovrysi-piece-units-20261224`. Διόρθωση τριών γραμμών Λυκόβρυσης και κεντρικός έλεγχος. [Checkpoint](CHANGES/2026-12-24-pieces-not-cartons.md)
+
+## 24/12/2026 — Δώρα με συμβολική αξία δεν αλλάζουν το κόστος · ASSIGNED Claude · CI PASS · DEPLOYED 24/12 · κόστη LIVE PASS
 
 Branch `fix/token-price-gifts-20261224`. Κεντρικός κανόνας και διόρθωση κόστους εννέα ειδών. [Checkpoint](CHANGES/2026-12-24-token-price-gifts.md)
 
