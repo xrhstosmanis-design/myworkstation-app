@@ -3,6 +3,7 @@ const escape=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>'
 const percent=n=>Number(n).toLocaleString('el-GR',{maximumFractionDigits:2});
 const hint=r=>r.packHint?` · ΠΡΟΣ ΕΛΕΓΧΟ: μοιάζει συσκευασία των ${r.packHint}`:'';
 export const marginWarningText=rows=>`Προσοχή: ${rows.length} γραμμές προϊόντων με αρνητικό margin.\n${rows.map(r=>`${r.name} · ${r.sku||''} · ${percent(r.margin)}%${hint(r)}`).join('\n')}\nΕλέγξτε λιανική, κόστος ανά τεμάχιο, συσκευασία και αντιστοίχιση στην Αποθήκη.`;
+export const cardChangeWarningText=rows=>`Προσοχή: ${rows.length} γραμμές πάνε σε άλλη καρτέλα από τα προηγούμενα τιμολόγια.\n${rows.map(r=>`${r.name}\n   πριν: ${r.previousCard} (${r.previousInvoices} τιμολόγια) · τώρα: ${r.currentCard}`).join('\n')}\nΈλεγξε ότι είναι το σωστό είδος. Αλλιώς το απόθεμα και το κόστος μπαίνουν σε λάθος καρτέλα.`;
 const money=n=>Number(n).toLocaleString('el-GR',{minimumFractionDigits:2,maximumFractionDigits:3});
 export const costJumpWarningText=rows=>`Προσοχή: ${rows.length} γραμμές χωρίς λιανική με κόστος τεμαχίου πολύ πάνω από την προηγούμενη αγορά.\n${rows.map(r=>`${r.name} · ${r.sku||''} · ${money(r.netCost)} € αντί ${money(r.previousPieceCost)} € (×${percent(r.ratio)})${hint(r)}`).join('\n')}\nΣυνήθως σημαίνει κούτα καταχωρημένη ως 1 τεμάχιο.`;
 // Typing this word is the explicit "the line is correct as printed" choice.
@@ -29,7 +30,12 @@ export function invoiceMarginNoticeHtml(detail){
  <summary style="cursor:pointer;font-weight:700">ΠΡΟΣ ΕΛΕΓΧΟ: ${packs.length} γραμμές γράφουν συσκευασία αλλά καταχωρήθηκαν ως 1 τεμάχιο</summary>
  <div style="max-height:min(20vh,150px);overflow:auto;white-space:pre-line">${escape(packs.map(r=>`${r.name} · ${r.sku||''} → κούτα των ${r.packHint}`).join('\n'))}</div>
  </details>`:'';
- return margin+jump+pack;
+ const cards=Array.isArray(detail.cardChangeWarnings)?detail.cardChangeWarnings:[];
+ const card=cards.length?`<details data-card-change-warning open style="background:#fff7ed;color:#9a3412;padding:8px 12px;border:1px solid #ea580c">
+ <summary style="cursor:pointer;font-weight:700">Προσοχή: ${cards.length} γραμμές πάνε σε άλλη καρτέλα από πριν</summary>
+ <div style="max-height:min(20vh,150px);overflow:auto;white-space:pre-line">${escape(cardChangeWarningText(cards).split('\n').slice(1).join('\n'))}</div>
+ </details>`:'';
+ return card+margin+jump+pack;
 }
 
 const auth=()=>{try{return `${sessionStorage.getItem('storeOperatorToken')||''}:${localStorage.getItem('token')||''}`}catch{return ''}};
@@ -47,6 +53,14 @@ export async function confirmOrderMargin({api,order,current,confirm=window.confi
   for(const r of hinted)await api(`/api/purchase-orders/${encodeURIComponent(order.id)}/lines/${encodeURIComponent(r.lineId)}`,{method:'PATCH',body:JSON.stringify({invoiceUnit:'PACKAGE',stockUnitsPerInvoiceUnit:r.packHint})});
   if(active())await refresh();
   return false;
+ }
+ const cards=Array.isArray(detail.cardChangeWarnings)?detail.cardChangeWarnings:[];
+ if(cards.length){
+  if(!confirm(cardChangeWarningText(cards)+`\n\nOK = είναι σωστό, συνέχεια ${action} · Άκυρο = επιστροφή για διόρθωση`))return false;
+  if(!active())return false;
+  // Remembering the answer must never stop the invoice; it only asks again.
+  try{await api(`/api/purchase-orders/${encodeURIComponent(order.id)}/card-changes/accept`,{method:'POST',body:JSON.stringify({lineIds:cards.map(r=>r.lineId)})})}catch{}
+  if(!active())return false;
  }
  if(detail.marginWarnings.length&&!confirm(marginWarningText(detail.marginWarnings)+`\n\nΣυνέχεια ${action} παρά την προειδοποίηση;`))return false;
  if(jumps.length&&!confirm(costJumpWarningText(jumps)+`\n\nΣυνέχεια ${action} παρά την προειδοποίηση;`))return false;

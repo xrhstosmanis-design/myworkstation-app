@@ -42,6 +42,8 @@ export function summarizeOrder(data) {
   if (!o.supplierId) warnings.push('Χωρίς προμηθευτή.');
   if (unmatched.length) warnings.push(`${unmatched.length} γραμμές χωρίς αντιστοίχιση είδους.`);
   if (packZero.length) warnings.push(`${packZero.length} γραμμές κιβωτίου χωρίς τεμάχια ανά κιβώτιο.`);
+  for (const c of Array.isArray(data?.cardChangeWarnings) ? data.cardChangeWarnings : [])
+    warnings.push(`«${c.name}» πάει στην καρτέλα «${c.currentCard}», ενώ σε ${c.previousInvoices} προηγούμενα τιμολόγια πήγαινε στην «${c.previousCard}». Έλεγξε το είδος.`);
   return {
     orderId: o.id, status: o.status, awaitingInvoice: Boolean(o.awaitingInvoice), reopenVersion: Number(o.reopenVersion) || 0,
     invoiceNumber: o.invoiceNumber || null, supplierId: o.supplierId || null, supplierName: o.supplierName || o.mydataIssuerName || null,
