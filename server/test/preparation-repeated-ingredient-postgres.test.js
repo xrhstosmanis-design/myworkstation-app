@@ -59,7 +59,7 @@ function scenario(label,productId,quantities,choices,expectedRows,deltas){
   const audit={saleId:'synthetic-sale',items:quantities.map(quantity=>({productId,quantity,overrideReason:'PREPARATION:synthetic-batch'}))};
   const insert=`INSERT INTO "StoreOperatorAudit" VALUES ('synthetic-company','synthetic-store','POS_SALE_COMPLETED',${literal(audit)})`;
   const check=phase=>`DO $$ BEGIN
-    IF (SELECT count(*) FROM "PreparationStockConsumption")<>${expectedRows} OR EXISTS(SELECT 1 FROM "StorePreparationBatch" WHERE status<>'CONSUMED')
+    IF (SELECT count(*) FROM "PreparationStockConsumption")<>${expectedRows} OR (SELECT count(*) FROM "StockMovement")<>${expectedRows} OR EXISTS(SELECT 1 FROM "StorePreparationBatch" WHERE status<>'CONSUMED')
       THEN RAISE EXCEPTION '${label} ${phase}: wrong ledger rows or status'; END IF;
     ${Object.entries(deltas).map(([id,q])=>`IF (SELECT 1-"currentStock" FROM "StoreProduct" WHERE "productId"='${id}') IS DISTINCT FROM ${q}::numeric
       OR (SELECT COALESCE(sum(quantity),0) FROM "PreparationStockConsumption" WHERE "ingredientProductId"='${id}') IS DISTINCT FROM ${q}::numeric
@@ -90,8 +90,9 @@ test('repeated preparation lines keep stock, ledger and movements equal; a repla
   assert.equal([...result.stdout.matchAll(/PASS [a-z-]+ (?:first|replay)/g)].length,12);
 });
 
-test('no preparation write drops a repeated ingredient',()=>{
-  assert.doesNotMatch(source,/ON CONFLICT DO NOTHING/);
-  assert.equal(source.split('DO UPDATE SET "quantity"="PreparationStockConsumption"."quantity"+EXCLUDED."quantity"').length-1,6);
-  assert.match(source,/AFTER INSERT OR UPDATE OF "quantity" ON "PreparationStockConsumption"/);
+test('a repeated ingredient is summed once per order and the pinned movement trigger stays as is',()=>{
+  assert.equal(source.split('pending := pending ||').length-1,6);
+  assert.equal(source.split('INSERT INTO "PreparationStockConsumption"').length-1,1);
+  assert.match(source,/SUM\(\(x->>'quantity'\)::numeric\)/);
+  assert.match(source,/AFTER INSERT ON "PreparationStockConsumption"/);
 });
