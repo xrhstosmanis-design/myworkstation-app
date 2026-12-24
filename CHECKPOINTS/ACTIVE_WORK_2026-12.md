@@ -36,6 +36,10 @@
 - Κατάσταση: PR ανοιχτό, AWAITING LAB.
 - Αρχείο: CHECKPOINTS/CHANGES/2026-12-23-cash-guard.md
 
+## 24/12/2026 — Τρεις βάρδιες Διαδόχου στον Καλούδη · ASSIGNED Claude · AWAITING CI
+
+Branch `data/kaloudis-shifts-20261224`. [Checkpoint](CHANGES/2026-12-24-kaloudis-shifts.md)
+
 ## 2026-12-23 — Φύλακας κέρδους (αύξηση κόστους → απώλεια/μήνα → προτεινόμενη λιανική)
 - Κατάσταση: PR ανοιχτό, AWAITING LAB (ΕΡΓΑΣΤΗΡΙΟ με module Claude).
 - Αρχείο: CHECKPOINTS/CHANGES/2026-12-23-profit-guard.md
