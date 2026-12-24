@@ -18,7 +18,7 @@
 
 ## Έλεγχοι
 - `server/test/claude-workstation-pos-buttons.test.js` 3/3 τοπικά (προεπισκόπηση χωρίς εγγραφή, μορφή υποκατηγοριών, αντικατάσταση ίδιου ονόματος, άρνηση άγνωστων προϊόντων/STAFF/>12, άρνηση όταν άλλαξε η διάταξη, επανάληψη confirm χωρίς δεύτερο PUT).
-- Archive MCP tests 4/4. Τα tests με express/zod/pdfkit δεν τρέχουν τοπικά (λείπουν πακέτα), θα τρέξουν στο CI.
+- Archive MCP tests 4/4. Το SQL fingerprint του `store-pos-catalog.js` (`backoffice-staff-final-passive.test.js`) ενημερώθηκε σκόπιμα για τη νέα συνθήκη `WHERE ... version`. Τα tests με express/zod/pdfkit δεν τρέχουν τοπικά (λείπουν πακέτα), θα τρέξουν στο CI.
 
 ## LAB/USER
 NOT TESTED. Κριτήριο: στην Αχαρνών 309 εμφανίζεται το «ΕΙΣΙΤΗΡΙΑ» με ΟΛΟΚΛΗΡΑ/ΜΕΙΩΜΕΝΑ και τα σωστά εισιτήρια μετά την ανανέωση του POS, χωρίς αλλαγή στα άλλα πλήκτρα.
