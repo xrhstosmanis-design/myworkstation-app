@@ -50,12 +50,12 @@ try{
   Assert ((Get-MockState $base).unauthorized -eq $tries) 'Repeated wrong logins would lock the recorder user'
 
   foreach($drop in @($false,$true)){
-    $zoneBase=Start-Mock @{dropStream=$drop};$zones=New-TestContext $zoneBase;$status=@{State=''};$heard=New-Object Collections.ArrayList
+    $zoneBase=Start-Mock @{dropStream=$drop};$zones=New-TestContext $zoneBase;$status=@{State='';Cameras=@('10','3','7','12')};$heard=New-Object Collections.ArrayList
     Watch-HikvisionZones $zones {param($Alert) [void]$heard.Add([string]$Alert.Channel+' '+$Alert.Type)}.GetNewClosure() $status 7
-    Assert (($heard -join ',') -eq '10 INTRUSION,3 LINE') ('Zone messages: '+($heard -join ','))
+    Assert (($heard -join ',') -eq '12 MOTION,10 INTRUSION,3 LINE') ('Zone messages: '+($heard -join ','))
     Assert ($status.State -eq 'ON') ('Zone watch state '+$status.State)
   }
-  $badZones=New-TestContext $zoneBase 'wrong';$status=@{State=''};Watch-HikvisionZones $badZones {} $status 2
+  $badZones=New-TestContext $zoneBase 'wrong';$status=@{State='';Cameras=@('10')};Watch-HikvisionZones $badZones {} $status 2
   Assert ($status.State -eq 'HIKVISION_AUTH_FAILED' -and (Get-MockState $zoneBase).unauthorized -le 2) 'Zone watch must not repeat a wrong login'
   Write-Host 'PASS zone messages'
 

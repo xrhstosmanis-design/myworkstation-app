@@ -180,7 +180,7 @@ function Start-ZoneWatch {
   if($script:ZoneWatch){
     if($script:ZoneWatch.Handle.IsCompleted){try{$script:ZoneWatch.Shell.Dispose()}catch{};$script:ZoneWatch=$null}else{return}
   }
-  $status=[hashtable]::Synchronized(@{State='STARTING'})
+  $status=[hashtable]::Synchronized(@{State='STARTING';Cameras=@()})
   $shell=[PowerShell]::Create()
   [void]$shell.AddScript({
     param($Root,$Endpoint,$Username,$Password,$Api,$Token,$Status)
@@ -372,7 +372,7 @@ do{
     }
   }
   if($null -ne $state){$heartbeatBody.latencyMs=$state.latencyMs;$heartbeatBody.nvrTime=$state.nvrTime;$heartbeatBody.systemTime=$state.systemTime;$heartbeatBody.deviceInfo=$state.deviceInfo}
-  try{$heartbeat=Invoke-Backend "/api/cloud/v1/device/video/heartbeat" $heartbeatBody;foreach($command in @($heartbeat.commands)){if($script:JumboMode -and $command.payload.bufferedClip -eq $true){$bufferedCommands.Enqueue($command)}elseif($script:HikvisionMode -and $command.commandType -eq "CLIP" -and (Get-ClipReadyAt $command) -gt [DateTimeOffset]::UtcNow){$waitingClips.Add($command)}else{Invoke-Command $command}};Write-SafeLog ("HEARTBEAT OK nvrOnline={0} commands={1}" -f ($null -ne $state),@($heartbeat.commands).Count)}catch{Write-SafeLog ("HEARTBEAT failed: "+$_.Exception.Message)}
+  try{$heartbeat=Invoke-Backend "/api/cloud/v1/device/video/heartbeat" $heartbeatBody;if($script:ZoneWatch){$script:ZoneWatch.Status.Cameras=@($heartbeat.zoneCameras|Where-Object{$_}|ForEach-Object{[string]$_})};foreach($command in @($heartbeat.commands)){if($script:JumboMode -and $command.payload.bufferedClip -eq $true){$bufferedCommands.Enqueue($command)}elseif($script:HikvisionMode -and $command.commandType -eq "CLIP" -and (Get-ClipReadyAt $command) -gt [DateTimeOffset]::UtcNow){$waitingClips.Add($command)}else{Invoke-Command $command}};Write-SafeLog ("HEARTBEAT OK nvrOnline={0} commands={1}" -f ($null -ne $state),@($heartbeat.commands).Count)}catch{Write-SafeLog ("HEARTBEAT failed: "+$_.Exception.Message)}
   if($bufferedCommands.Count){
     $nextCommand=$bufferedCommands.Peek()
     $eventAt=[DateTimeOffset]::Parse($nextCommand.payload.eventAt)

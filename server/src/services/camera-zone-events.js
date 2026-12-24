@@ -5,8 +5,15 @@ export const CAMERA_ZONE_SOURCE="CameraZoneEvent";
 export const CAMERA_ZONE_EVENT="CAMERA_ZONE_PRESENCE";
 export const CAMERA_ZONE_LABEL="Κίνηση σε ζώνη κάμερας";
 const QUIET_SECONDS=30;
+// Marks a camera whose detections are shown at the POS. Kept in "streamReference", so no schema change is needed.
+export const CAMERA_ZONE_ALERT="ZONE_ALERT";
 
-// The recorder decides that somebody is in a zone. Only cameras already declared for the store are accepted.
+export async function zoneAlertCameras({companyId,storeId},db=prisma){
+  const rows=await db.$queryRaw`SELECT "cameraKey" FROM "StoreVideoCamera" WHERE "companyId"=${companyId} AND "storeId"=${storeId} AND "active"=TRUE AND "streamReference"=${CAMERA_ZONE_ALERT} ORDER BY "sortOrder" LIMIT 64`;
+  return rows.map(row=>row.cameraKey);
+}
+
+// The recorder decides that somebody is in a zone. Only cameras chosen for POS messages are accepted.
 export async function recordCameraZoneEvent({companyId,storeId,cloudDeviceId,cameraKey,detection},db=prisma){
   const id=crypto.randomUUID();
   const rows=await db.$queryRaw`
@@ -20,7 +27,7 @@ export async function recordCameraZoneEvent({companyId,storeId,cloudDeviceId,cam
     FROM "StoreVideoCamera" c
     JOIN "StoreVideoConnection" v ON v."companyId"=c."companyId" AND v."storeId"=c."storeId" AND v."active"=TRUE
     JOIN "ConnectorDevice" d ON d."companyId"=c."companyId" AND d."storeId"=c."storeId" AND d."cloudDeviceId"=${cloudDeviceId} AND d."connectorType"='VIDEO_DAHUA_READONLY'
-    WHERE c."companyId"=${companyId} AND c."storeId"=${storeId} AND c."cameraKey"=${cameraKey} AND c."active"=TRUE
+    WHERE c."companyId"=${companyId} AND c."storeId"=${storeId} AND c."cameraKey"=${cameraKey} AND c."active"=TRUE AND c."streamReference"=${CAMERA_ZONE_ALERT}
       AND NOT EXISTS (SELECT 1 FROM "VideoOperationalEvent" e WHERE e."storeId"=c."storeId" AND e."sourceType"=${CAMERA_ZONE_SOURCE}
         AND e."details"->>'cameraKey'=c."cameraKey" AND e."eventAt">NOW()-${QUIET_SECONDS}::integer*INTERVAL '1 second')
     LIMIT 1 RETURNING "id"`;

@@ -30,7 +30,7 @@ const server=http.createServer((req,res)=>{
    res.writeHead(200,{"content-type":"multipart/mixed; boundary=boundary"});
    const send=(type,channel,stateName="active",extra="")=>{const alert=`<EventNotificationAlert version="2.0" xmlns="http://www.isapi.org/ver20/XMLSchema"><channelID>${channel}</channelID><eventType>${type}</eventType><eventState>${stateName}</eventState>${extra}</EventNotificationAlert>`;res.write(`--boundary\r\nContent-Type: application/xml\r\nContent-Length: ${alert.length}\r\n\r\n${alert.slice(0,60)}`);setTimeout(()=>res.write(`${alert.slice(60)}\r\n`),50)};
    send("videoloss",1,"inactive");
-   const steps=[["VMD",10],["fielddetection",10],["fielddetection",10],["fielddetection",8,"inactive"],["linedetection",3],["fielddetection",5,"active","<detectionTarget>vehicle</detectionTarget>"],["fielddetection",10]];
+   const steps=[["VMD",4],["VMD",7,"active","<targetType>vehicle</targetType>"],["VMD",12,"active","<targetType>human</targetType>"],["fielddetection",10],["fielddetection",10],["fielddetection",8,"inactive"],["linedetection",3],["fielddetection",5,"active","<detectionTarget>vehicle</detectionTarget>"],["fielddetection",10]];
    steps.forEach((step,index)=>setTimeout(()=>send(...step),300+index*250));
    setTimeout(()=>{res.write(Buffer.from([255,216,0,1,2,255,217]));if(options.dropStream)res.end()},300+steps.length*250);
    return;

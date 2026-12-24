@@ -327,9 +327,9 @@ function Read-HikvisionZoneAlerts([string]$Text) {
   $alerts=@()
   foreach ($match in [Regex]::Matches($Text,'<EventNotificationAlert[\s\S]*?</EventNotificationAlert>')) {
     try { $xml=Convert-HikvisionXml $match.Value } catch { continue }
-    $type=[string](Get-HikvisionValue $xml 'eventType'); $kind=@{fielddetection='INTRUSION';linedetection='LINE';regionentrance='ENTRANCE'}[$type.ToLowerInvariant()]
+    $type=[string](Get-HikvisionValue $xml 'eventType'); $kind=@{fielddetection='INTRUSION';linedetection='LINE';regionentrance='ENTRANCE';vmd='MOTION'}[$type.ToLowerInvariant()]
     if (!$kind -or (Get-HikvisionValue $xml 'eventState') -ne 'active') { continue }
-    if ([string](Get-HikvisionValue $xml 'detectionTarget') -match 'vehicle') { continue }
+    if (('{0} {1}' -f (Get-HikvisionValue $xml 'detectionTarget'),(Get-HikvisionValue $xml 'targetType')) -match 'vehicle' -and $match.Value -notmatch '>[^<]*human') { continue }
     $channel=0; $value=Get-HikvisionValue $xml 'channelID'; if (!$value) { $value=Get-HikvisionValue $xml 'dynChannelID' }
     if (![int]::TryParse([string]$value,[ref]$channel) -or $channel -lt 1 -or $channel -gt 256) { continue }
     $alerts+=[PSCustomObject]@{Channel=$channel;Type=$kind}
@@ -356,6 +356,8 @@ function Watch-HikvisionZones([hashtable]$Context,[scriptblock]$OnZone,[hashtabl
         $end=$text.LastIndexOf('</EventNotificationAlert>')
         if ($end -ge 0) {
           foreach ($alert in @(Read-HikvisionZoneAlerts $text)) {
+            # Every camera reports motion. Only the cameras chosen in MyWorkStation count.
+            if (@($Status.Cameras) -notcontains [string]$alert.Channel) { continue }
             $now=$clock.Elapsed.TotalSeconds; $last=$seen[$alert.Channel]
             # The recorder repeats an active detection. One visit gives one message.
             $fresh=!$last -or (($now-$last.Active) -gt 20 -and ($now-$last.Sent) -gt 45)
