@@ -140,7 +140,7 @@ test('native delegated stored prefill fills one scoped draft and records one aud
  }finally{await f.close();}
 });
 
-for(const measure of [null,['ΚΙΛ','KG','GR'],['ΛΙΤ','LITER','ML']])test(`native aggregate PDF transfer keeps physical order and stock (${measure?.[1]??'pieces'})`, {skip:!isolatedInvoiceDb(),timeout:180000},async()=>{
+for(const measure of [null,['ΚΙΛ','KG','GR'],['ΛΙΤ','LITER','ML'],['ΚΙΛ','KG','PIECE']])test(`native aggregate PDF transfer keeps physical order and stock (${measure?.[1]??'pieces'})`, {skip:!isolatedInvoiceDb(),timeout:180000},async()=>{
  const f=await insertionFixture();
  try{
   await f.db.$executeRawUnsafe('ALTER TABLE "PurchaseOrderLine" ADD COLUMN "resolutionStatus" text DEFAULT \'MATCHED\'');
@@ -190,7 +190,9 @@ for(const measure of [null,['ΚΙΛ','KG','GR'],['ΛΙΤ','LITER','ML']])test(`n
   if(measure){
     const [line]=await f.db.$queryRaw`SELECT "printedMeasureUnit","stockMeasureUnit","invoiceUnit","quantity"::float AS quantity,
       "stockUnitsPerInvoiceUnit"::float AS factor FROM "PurchaseOrderLine" WHERE "supplierCode"='TEST002'`;
-    assert.deepEqual(line,{printedMeasureUnit:measure[1],stockMeasureUnit:measure[2],invoiceUnit:'PACKAGE',quantity:2,factor:1000});
+    // An item kept in pieces, confirmed 1:1, takes a whole printed kilogram quantity as an ordinary piece line.
+    assert.deepEqual(line,measure[2]==='PIECE'?{printedMeasureUnit:null,stockMeasureUnit:null,invoiceUnit:'PIECE',quantity:2,factor:1}
+      :{printedMeasureUnit:measure[1],stockMeasureUnit:measure[2],invoiceUnit:'PACKAGE',quantity:2,factor:1000});
   }
   assert.equal((await readMyDataPrintedEconomicsReview(f.db,scope)).state,'VERIFIED');
   assert.equal((await f.db.$queryRaw`SELECT COUNT(*)::int AS count FROM "AiReaderJob"`)[0].count,2);

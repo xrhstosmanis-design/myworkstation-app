@@ -1142,8 +1142,9 @@ async function prefillReviewDraft(tx,row,job,companyId,storeId,orderId,supplierI
       line.stockMeasureUnit=stockUnits.get(byCode.get(line.itemCode)?.productId);
       line.measureFactor=invoiceMeasureFactor(line.printedMeasureUnit,line.stockMeasureUnit);
       const confirmed=byCode.get(line.itemCode);
-      // 24/12/2026: είδος σε τεμάχια με επιβεβαιωμένη αντιστοίχιση 1 προς 1 και ακέραια ποσότητα: κανονική γραμμή.
-      if(!line.measureFactor&&xmlMeasured.includes(line)&&stockUnits.has(confirmed?.productId)&&!line.stockMeasureUnit
+      // 24/12/2026: είδος σε τεμάχια με επιβεβαιωμένη αντιστοίχιση 1 προς 1 και ακέραια ποσότητα: κανονική γραμμή,
+      // είτε τα κιλά/λίτρα δηλώνονται στο XML είτε τυπώνονται μόνο στο PDF του παρόχου (π.χ. «1,00 ΚΙΛ»).
+      if(!line.measureFactor&&stockUnits.has(confirmed?.productId)&&!line.stockMeasureUnit
         &&Number(confirmed.unitsPerPackage||1)===1&&isWholeMeasuredQuantity(line.quantity)){
         line.printedMeasureUnit=null;line.stockMeasureUnit=null;line.measureFactor=1;
         continue;
