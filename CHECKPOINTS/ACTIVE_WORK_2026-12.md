@@ -6,6 +6,8 @@
 
 Εικόνα και βίντεο συμβάντων POS από Hikvision, χωρίς ήχο, με εύκολη εγκατάσταση. Πιλοτικό ΨΥΧΙΚΟ, AWAITING LAB. [Checkpoint](CHANGES/2026-12-24-hikvision-video-connector.md)
 
+Δοκιμή ΨΥΧΙΚΟ 24/12 08:17: σύνδεση και εικόνα PASS, βίντεο FAIL γιατί το καταγραφικό στέλνει όλο το αρχείο. Διόρθωση στο `fix/hikvision-clip-methods`. [Checkpoint](CHANGES/2026-12-24-hikvision-clip-methods.md)
+
 - 2026-12-21 · Χειρόγραφα: άθροισμα φύλαξη+κέρματα+συρτάρι όταν το «Άφησα» διαβάστηκε λάθος (Αχαρνών 20/12) · `CHECKPOINTS/CHANGES/2026-12-21-cash-paper-matching.md`
 - 2026-12-21 · Χειρόγραφα: αντιστοίχιση με Βρήκα+έξοδα/POS, ίδιο χαρτί δύο φορές, LIVE PASS 20/12 · `CHECKPOINTS/CHANGES/2026-12-21-cash-paper-matching.md`
 - 2026-12-21 · Μοντέλα OpenAI gpt-5/gpt-5-mini (404 model_not_found) → gpt-5.6-sol · `CHECKPOINTS/CHANGES/2026-12-21-openai-retired-models.md`
