@@ -81,7 +81,7 @@ export async function recordSupplierPurchaseChanges(tx,{companyId,storeId,actorI
     CROSS JOIN LATERAL (VALUES
       ('SUPPLIER_DISCOUNT_REDUCED','NOT_APPLICABLE',latest.discount<old.discount,
         concat('Μείωση έκπτωσης προμηθευτή · ',p."name",' · ',old.discount,'% → ',latest.discount,'%')),
-      ('PURCHASE_COST_INCREASED','PENDING',latest.unit_net>old.unit_net,
+      ('PURCHASE_COST_INCREASED','PENDING',latest.unit_net>old.unit_net AND NOT (old.unit_net<0.03 AND old.unit_net<0.04*latest.unit_net),
         concat('Αύξηση τελικής τιμής αγοράς · ',p."name",' · ',old.unit_net,' € → ',latest.unit_net,' € ανά μονάδα χωρίς ΦΠΑ'))
     ) event(kind,email_status,occurred,description)
     WHERE latest.current AND event.occurred

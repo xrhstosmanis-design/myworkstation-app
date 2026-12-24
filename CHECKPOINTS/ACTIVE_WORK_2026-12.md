@@ -126,7 +126,11 @@ Branch `claude/staff-any-role-20261223`. Οι οθόνες εταιρείας δ
 - Κατάσταση: PR ανοιχτό.
 - Αρχείο: CHECKPOINTS/CHANGES/2026-12-23-claude-module-pricing-plan.md
 
-## 24/12/2026 — Κόστος πέντε ειδών που είχε γίνει 0 από δώρα · ASSIGNED Claude · AWAITING CI
+## 24/12/2026 — Δώρα με συμβολική αξία δεν αλλάζουν το κόστος · ASSIGNED Claude · AWAITING CI
+
+Branch `fix/token-price-gifts-20261224`. Κεντρικός κανόνας και διόρθωση κόστους εννέα ειδών. [Checkpoint](CHANGES/2026-12-24-token-price-gifts.md)
+
+## 24/12/2026 — Κόστος πέντε ειδών που είχε γίνει 0 από δώρα · ASSIGNED Claude · LIVE PASS 24/12
 
 Branch `fix/zero-cost-free-goods-20261224`. Διόρθωση μία φορά, από πληρωμένες αγορές. [Checkpoint](CHANGES/2026-12-24-free-goods-costs.md)
 

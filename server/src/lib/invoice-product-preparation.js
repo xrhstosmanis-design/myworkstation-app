@@ -81,7 +81,8 @@ export async function confirmInvoiceProduct(db,user,orderId,lineId,input,learnSu
    if(body.salePrice<=0)fail('Συμπλήρωσε θετική λιανική για το νέο είδος.');
    if(identities.length)fail('Υπάρχει ήδη αντιστοίχιση barcode, κωδικού προμηθευτή ή ίδιας ονομασίας. Επίλεξε το υπάρχον είδος ή έλεγξε την καρτέλα στην αποθήκη.',409);
    if(!body.categoryId)fail('Επίλεξε κατηγορία.');
-   const created=await createInventoryCard({$transaction:fn=>fn(tx)},user,{requestId:body.requestId,storeId:body.storeId,name:body.name,categoryId:body.categoryId,subcategoryId:body.subcategoryId,unit:body.unit,costPrice:cost,salePrice:body.salePrice,vatRate:Number(line.vatRate),vatDepartmentId:body.vatDepartmentId,vatVerified:true,openingStock:0,active:true,trackStock:true,allowDiscount:true,allowPosPriceChange:body.allowPosPriceChange,freeSalePrice:false,negativeStockWarning:false,isSet:false,isRecipe:false,discountA:0,discountB:0,discountC:0,barcodes:body.barcode?[{barcode:body.barcode,unitMultiplier:1}]:[],supplierCodes:[]});
+   // Token-billed free goods (see purchase-order-unresolved-guard): cost unknown until paid.
+   const created=await createInventoryCard({$transaction:fn=>fn(tx)},user,{requestId:body.requestId,storeId:body.storeId,name:body.name,categoryId:body.categoryId,subcategoryId:body.subcategoryId,unit:body.unit,costPrice:cost<0.03&&cost<0.04*body.salePrice?0:cost,salePrice:body.salePrice,vatRate:Number(line.vatRate),vatDepartmentId:body.vatDepartmentId,vatVerified:true,openingStock:0,active:true,trackStock:true,allowDiscount:true,allowPosPriceChange:body.allowPosPriceChange,freeSalePrice:false,negativeStockWarning:false,isSet:false,isRecipe:false,discountA:0,discountB:0,discountC:0,barcodes:body.barcode?[{barcode:body.barcode,unitMultiplier:1}]:[],supplierCodes:[]});
    productId=created.id;sku=created.sku;
   }else{
    if(!productId)fail('Επίλεξε υπάρχον είδος.');
