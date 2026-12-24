@@ -6,7 +6,7 @@ import {readFile} from 'node:fs/promises';
 const isolated=()=>{try{const u=new URL(process.env.DATABASE_URL);return process.env.NODE_ENV==='test'&&['localhost','127.0.0.1','postgres'].includes(u.hostname)&&/test/i.test(u.pathname)}catch{return false}};
 
 test('camera zone events stay inside the store and need a declared camera',{skip:!isolated()},async()=>{
- const {PrismaClient}=await import('@prisma/client'),{recordCameraZoneEvent,zoneAlertCameras,recentCameraZoneAlerts,cameraZoneAuditItems}=await import('../src/services/camera-zone-events.js');
+ const {PrismaClient}=await import('@prisma/client'),{recordCameraZoneEvent,zoneAlertCameras,recentCameraZoneAlerts,cameraZoneAuditItems,operatorCameraClips,requestOperatorCameraClip,operatorCameraClipState,openOperatorCameraClip}=await import('../src/services/camera-zone-events.js');
  const schema='zones_'+crypto.randomUUID().replaceAll('-',''),url=new URL(process.env.DATABASE_URL);url.searchParams.set('schema',schema);
  const admin=new PrismaClient(),db=new PrismaClient({datasources:{db:{url:url.toString()}}});
  try{
@@ -14,12 +14,12 @@ test('camera zone events stay inside the store and need a declared camera',{skip
   for(const statement of [
    `CREATE TABLE "Company" ("id" text PRIMARY KEY)`,`CREATE TABLE "Store" ("id" text PRIMARY KEY,"companyId" text,"name" text)`,
    `CREATE TABLE "CompanyModule" ("companyId" text,"moduleKey" text,"active" boolean)`,
-   `CREATE TABLE "ConnectorDevice" ("companyId" text,"storeId" text,"connectorType" text,"cloudDeviceId" text,"healthJson" jsonb,"lastSeenAt" timestamptz)`,
+   `CREATE TABLE "ConnectorDevice" ("companyId" text,"storeId" text,"connectorType" text,"cloudDeviceId" text,"healthJson" jsonb,"lastSeenAt" timestamptz,"id" text DEFAULT 'cd',"deviceName" text,"version" text,"status" text DEFAULT 'ONLINE')`,
    `INSERT INTO "Company" VALUES('c'),('x')`,`INSERT INTO "Store" VALUES('s','c','Κατάστημα'),('t','x','Άλλο')`,`INSERT INTO "CompanyModule" VALUES('c','VIDEO_EVENTS',true)`,
    `INSERT INTO "ConnectorDevice" VALUES('c','s','VIDEO_DAHUA_READONLY','d','{"protocol":"HIKVISION_ISAPI"}',now())`
   ])await db.$executeRawUnsafe(statement);
   const bootstrap=await readFile(new URL('../src/video-events-bootstrap.js',import.meta.url),'utf8');
-  for(const name of ['StoreVideoConnection','StoreVideoCamera','VideoOperationalEvent']){const start=bootstrap.indexOf(`CREATE TABLE IF NOT EXISTS "${name}"`);assert.ok(start>0,name);await db.$executeRawUnsafe(bootstrap.slice(start,bootstrap.indexOf('`',start)))}
+  for(const name of ['StoreVideoConnection','StoreVideoCamera','VideoOperationalEvent','VideoAccessAudit','VideoConnectorCommand','VideoMediaArtifact','VideoMediaArtifactChunk']){const start=bootstrap.indexOf(`CREATE TABLE IF NOT EXISTS "${name}"`);assert.ok(start>0,name);await db.$executeRawUnsafe(bootstrap.slice(start,bootstrap.indexOf('`',start)))}
   await db.$executeRawUnsafe(`INSERT INTO "StoreVideoConnection" ("id","companyId","storeId","provider","protocol","endpoint","active","timeOffsetSeconds","retentionDays") VALUES('v','c','s','HIKVISION','VENDOR_API','http://192.168.1.2',true,-2,30)`);
   await db.$executeRawUnsafe(`INSERT INTO "StoreVideoCamera" ("id","companyId","storeId","connectionId","cameraKey","displayName","zone","active","streamReference") VALUES('k','c','s','v','10','Ψυγεία','OTHER',true,'ZONE_ALERT'),('o','c','s','v','9','Παλιά','OTHER',false,'ZONE_ALERT'),('p','c','s','v','4','Ταμείο','POS_1',true,NULL)`);
   const send=extra=>recordCameraZoneEvent({companyId:'c',storeId:'s',cloudDeviceId:'d',cameraKey:'10',detection:'INTRUSION',...extra},db);
@@ -44,5 +44,29 @@ test('camera zone events stay inside the store and need a declared camera',{skip
   assert.equal((await cameraZoneAuditItems(scope,{boundStoreId:'t'},db)).length,0);
   assert.equal((await cameraZoneAuditItems({...scope,q:'ψυγεία'},{},db)).length,1);
   assert.equal((await cameraZoneAuditItems({...scope,q:'σοκολάτες'},{},db)).length,0);
+  // Clips for the operator: only cameras chosen for POS messages, only this store, only the last day.
+  const at={companyId:'c',storeId:'s'},[clip]=await operatorCameraClips(at,db);
+  assert.equal((await operatorCameraClips(at,db)).length,1);assert.equal(clip.cameraName,'Ψυγεία');
+  assert.deepEqual(await operatorCameraClips({companyId:'x',storeId:'t'},db),[]);
+  const one={...at,eventId:clip.id};
+  assert.equal(await requestOperatorCameraClip({companyId:'x',storeId:'t',eventId:clip.id},db),null);
+  assert.deepEqual(await operatorCameraClipState(one,db),{state:'FAILED'});
+  assert.deepEqual(await requestOperatorCameraClip(one,db),{state:'WAITING'});
+  await db.$executeRawUnsafe(`UPDATE "VideoConnectorCommand" SET "status"='CLAIMED'`);
+  assert.deepEqual(await requestOperatorCameraClip(one,db),{state:'WAITING'});
+  const commands=await db.$queryRawUnsafe(`SELECT "id","status","cameraKey","payload" FROM "VideoConnectorCommand"`);
+  assert.equal(commands.length,1,'a second tap does not replace the running download');assert.equal(commands[0].status,'CLAIMED');assert.equal(commands[0].cameraKey,'10');
+  assert.deepEqual(await operatorCameraClipState(one,db),{state:'WAITING'});assert.equal(await openOperatorCameraClip(one,db),null);
+  await db.$executeRawUnsafe(`INSERT INTO "VideoMediaArtifact" ("id","companyId","storeId","commandId","videoEventId","cameraKey","kind","mimeType","filename","status","completedAt","expiresAt") VALUES('m','c','s','${commands[0].id}','${clip.id}','10','CLIP','video/mp4','a.mp4','READY',NOW(),NOW()+INTERVAL '1 day')`);
+  await db.$executeRawUnsafe(`INSERT INTO "VideoMediaArtifactChunk" ("artifactId","chunkIndex","bytes") VALUES('m',0,'\\x0102')`);
+  assert.deepEqual(await operatorCameraClipState(one,db),{state:'READY'});
+  assert.deepEqual([...(await openOperatorCameraClip({...one,actorId:'op'},db)).bytes],[1,2]);
+  assert.equal(await openOperatorCameraClip({companyId:'x',storeId:'t',eventId:clip.id},db),null);
+  const seen=await db.$queryRawUnsafe(`SELECT "action","actorId" FROM "VideoAccessAudit"`);assert.deepEqual(seen,[{action:'VIDEO_VIEW',actorId:'op'}]);
+  await db.$executeRawUnsafe(`UPDATE "StoreVideoCamera" SET "streamReference"=NULL WHERE "cameraKey"='10'`);
+  assert.deepEqual(await operatorCameraClips(at,db),[],'a till camera is not listed');assert.equal(await openOperatorCameraClip(one,db),null);
+  await db.$executeRawUnsafe(`UPDATE "StoreVideoCamera" SET "streamReference"='ZONE_ALERT' WHERE "cameraKey"='10'`);
+  await db.$executeRawUnsafe(`UPDATE "VideoOperationalEvent" SET "eventAt"=NOW()-INTERVAL '25 hours'`);
+  assert.deepEqual(await operatorCameraClips(at,db),[],'older than a day');
  }finally{await db.$disconnect();await admin.$executeRawUnsafe(`DROP SCHEMA IF EXISTS "${schema}" CASCADE`);await admin.$disconnect()}
 });

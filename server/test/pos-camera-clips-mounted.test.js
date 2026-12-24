@@ -1,0 +1,36 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {readFile} from 'node:fs/promises';
+import {createRequire} from 'node:module';
+import {fileURLToPath} from 'node:url';
+import {build} from 'esbuild';
+import {JSDOM} from 'jsdom';
+
+test('POS camera clips: list, one request per tap, playback, offline and close',async()=>{
+ const dom=new JSDOM('<div id="root"></div>',{url:'https://isolated.invalid'}),keys=['window','document','navigator','HTMLElement','Event','IS_REACT_ACT_ENVIRONMENT'];
+ const previous=new Map(keys.map(k=>[k,Object.getOwnPropertyDescriptor(globalThis,k)]));
+ for(const k of keys)Object.defineProperty(globalThis,k,{configurable:true,writable:true,value:k==='IS_REACT_ACT_ENVIRONMENT'?true:dom.window[k]});
+ try{
+  const React=await import('react'),{createRoot}=await import('react-dom/client'),{act}=React,root=createRoot(document.querySelector('#root'));
+  const compiled=await build({entryPoints:[fileURLToPath(new URL('../../client/src/components/store/PosCameraClips.jsx',import.meta.url))],bundle:true,write:false,format:'cjs',platform:'node',external:['react','react-dom'],loader:{'.css':'empty'}});
+  const m={exports:{}};new Function('require','module','exports',compiled.outputFiles[0].text)(createRequire(import.meta.url),m,m.exports);
+  const calls=[],media=[];let enabled=false,answers=[];
+  const api=async(path,options={})=>{calls.push(`${options.method||'GET'} ${path}`);if(path.endsWith('/camera-zone-alerts'))return {enabled,alerts:[]};if(path.endsWith('/camera-clips'))return {clips:[{id:'e1',eventAt:'2026-12-24T09:25:58Z',cameraName:'ΨΥΓΕΙΑ'}]};return {state:answers.shift()}};
+  const wait=ms=>act(async()=>{await new Promise(r=>setTimeout(r,ms))}),button=text=>[...document.querySelectorAll('button')].find(b=>b.textContent.includes(text)),click=async text=>{await act(async()=>button(text).click());await wait(60)};
+  const show=async key=>{await act(async()=>root.render(React.createElement(m.exports.default,{key,api,storeId:'s',pollMs:5,media:async path=>{media.push(path);return 'blob:clip'}})));await wait(10)};
+  await show('off');assert.equal(button('Κάμερες'),undefined,'no button without cameras');
+  enabled=true;await show('on');await click('Κάμερες');assert.match(document.body.textContent,/11:25:58 ΨΥΓΕΙΑ/);
+  calls.length=0;answers=['WAITING','WAITING','READY'];await click('ΨΥΓΕΙΑ');
+  assert.equal(calls.filter(c=>c.startsWith('POST')).length,1);assert.deepEqual(media,['/api/store-pos/stores/s/camera-clips/e1/media']);
+  assert.equal(document.querySelector('video').getAttribute('src'),'blob:clip');
+  answers=['OFFLINE'];await click('ΨΥΓΕΙΑ');assert.match(document.body.textContent,/δεν είναι συνδεδεμένες/);assert.equal(document.querySelector('video'),null);
+  answers=['FAILED'];await click('ΨΥΓΕΙΑ');assert.match(document.body.textContent,/Πάτησέ το ξανά/);
+  await click('Κλείσιμο');assert.equal(document.querySelector('[role=dialog]'),null);
+  await act(async()=>root.unmount());
+ }finally{dom.window.close();for(const [k,d] of previous)d?Object.defineProperty(globalThis,k,d):delete globalThis[k]}
+});
+test('every POS clip route needs a store operator session and never trusts the request for its scope',async()=>{
+ const source=await readFile(new URL('../src/routes/store-pos.js',import.meta.url),'utf8'),routes=source.split('\n').filter(line=>/^router\.\w+\("\/stores\/:storeId\/camera-clips/.test(line));
+ assert.equal(routes.length,4);assert.equal((source.match(/cameraClipScope\(req\)/g)||[]).length,4);
+ assert.match(source,/tokenType!=="STORE_OPERATOR"[^\n]*\n\s*assertStore\(req,req\.params\.storeId\);\n\s*return \{companyId:req\.user\.companyId/);
+});

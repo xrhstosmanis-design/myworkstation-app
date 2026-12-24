@@ -1,4 +1,4 @@
-import {recentCameraZoneAlerts} from "../services/camera-zone-events.js";
+import {recentCameraZoneAlerts,operatorCameraClips,requestOperatorCameraClip,operatorCameraClipState,openOperatorCameraClip} from "../services/camera-zone-events.js";
 import {assertNetlinkPrepaymentProof} from '../integrations/netlink/prepayment-proof.js';
 import {assertVodafoneAdjustmentCheckout} from '../integrations/netlink/vodafone-adjustment-checkout.js';
 import {VODAFONE_CASH_ADJUSTMENT_MODE} from '../integrations/netlink/vodafone-replacement.js';
@@ -47,6 +47,24 @@ const ftextCashService=createFtextInstallationService({db:prisma,moduleState:(id
 async function ftextConfigured(tx,companyId,storeId,terminalPos){const table=(await tx.$queryRaw`SELECT to_regclass(format('%I.%I',current_schema(),'CloudDevice'))::text AS name`)[0];if(!table?.name)return false;return Boolean((await tx.$queryRaw`SELECT 1 FROM "CloudDevice" WHERE "companyId"=${companyId} AND "storeId"=${storeId} AND "deviceKey"=${'ftext:'+terminalPos} AND "platform"='WINDOWS_FTEXT_V1' LIMIT 1`).length);}
 const router=Router();
 router.use(auth);
+// Clips from cameras chosen for POS messages. The scope always comes from the operator's own session.
+const cameraClipScope=req=>{
+  if(req.user?.tokenType!=="STORE_OPERATOR"){const error=new Error("Απαιτείται σύνδεση στο POS.");error.status=403;throw error}
+  assertStore(req,req.params.storeId);
+  return {companyId:req.user.companyId,storeId:req.params.storeId,...(req.params.eventId?{eventId:z.string().uuid().parse(req.params.eventId)}:{})};
+};
+const cameraClipMissing=res=>res.status(404).json({error:"Το βίντεο δεν είναι διαθέσιμο."});
+router.get("/stores/:storeId/camera-clips",async(req,res,next)=>{try{
+  const rows=await operatorCameraClips(cameraClipScope(req));
+  res.set("Cache-Control","no-store").json({clips:rows.map(({id,eventAt,cameraName})=>({id,eventAt,cameraName}))});
+}catch(error){next(error)}});
+router.post("/stores/:storeId/camera-clips/:eventId",async(req,res,next)=>{try{const result=await requestOperatorCameraClip(cameraClipScope(req));return result?res.json(result):cameraClipMissing(res)}catch(error){next(error)}});
+router.get("/stores/:storeId/camera-clips/:eventId",async(req,res,next)=>{try{const result=await operatorCameraClipState(cameraClipScope(req));return result?res.set("Cache-Control","no-store").json(result):cameraClipMissing(res)}catch(error){next(error)}});
+router.get("/stores/:storeId/camera-clips/:eventId/media",async(req,res,next)=>{try{
+  const clip=await openOperatorCameraClip({...cameraClipScope(req),actorId:req.user.id});
+  if(!clip||clip.mimeType!=="video/mp4")return cameraClipMissing(res);
+  res.set({"Content-Type":"video/mp4","Content-Length":String(clip.bytes.length),"Content-Disposition":"inline","Cache-Control":"private, no-store"}).send(clip.bytes);
+}catch(error){next(error)}});
 router.get("/stores/:storeId/camera-zone-alerts",async(req,res,next)=>{try{
   if(req.user?.tokenType!=="STORE_OPERATOR")return res.status(403).json({error:"Απαιτείται σύνδεση στο POS."});
   assertStore(req,req.params.storeId);
