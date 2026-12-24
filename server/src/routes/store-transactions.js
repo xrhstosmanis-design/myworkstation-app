@@ -17,7 +17,7 @@ import { prisma } from "../prisma.js";
 import { auth } from "../middleware/auth.js";
 import { sendLedgerAlertEmail } from "../services/mail.js";
 import { expenseReviewStatus } from "./expense-review-policy.js";
-import { ownerSupplierProofError, readBankDepositProofPdf, readSupplierProofPdf, supplierProofMismatch } from "./supplier-proof-pdf-check.js";
+import { bankDepositProofReview, ownerSupplierProofError, readBankDepositProofPdf, readSupplierProofPdf, supplierProofMismatch } from "./supplier-proof-pdf-check.js";
 
 import {recordCashTransfer} from "../lib/store-cash-transfer.js";
 import {recordShiftCashTransfer,isShiftCashTransfer,readShiftCashTransfers} from "../lib/shift-cash-transfer.js";
@@ -562,14 +562,17 @@ router.post("/stores/:storeId/bank-deposits",route(async(req,res)=>{
   const store=await ownedStore(req.params.storeId,req.user.companyId);
   const body=z.object({amount:z.coerce.number().positive().max(999999999),depositedAt:z.coerce.date(),depositor:z.string().trim().min(2).max(160),note:z.string().trim().max(500).optional().nullable(),attachment:z.object({dataUrl:z.string().max(1800000),filename:z.string().trim().min(1).max(180)}).optional().nullable(),idempotencyKey:z.string().trim().min(8).max(180)}).parse(req.body||{});
   const attachment=parseAttachment(body.attachment);
+  // Read outside the transaction: a PDF must not hold the shift locked.
+  const parsedAmount=attachment?.mimeType==="application/pdf"
+    ?await readBankDepositProofPdf(Buffer.from(attachment.dataUrl.split(",")[1],"base64")):null;
+  const review=attachment?bankDepositProofReview({amount:body.amount,parsedAmount}):{status:"PENDING_PROOF",proofAmount:null,note:null};
   const terminalPos=await requestTerminal(req),transactionId=paymentId(req.user.companyId,store.id,body.idempotencyKey),actorName=req.user.fullName||"Χρήστης";
   const result=await prisma.$transaction(async tx=>{
     const account=await virtualBankAccount(tx,{companyId:req.user.companyId,storeId:store.id,userId:req.user.id});
     const existing=await tx.$queryRaw`SELECT "id" FROM "StoreTransaction" WHERE "id"=${transactionId} LIMIT 1`;if(existing[0]){const error=new Error("Η ίδια κατάθεση έχει ήδη καταχωρηθεί.");error.status=409;throw error}
     const rows=await tx.$queryRaw`INSERT INTO "StoreTransaction" ("id","companyId","storeId","sessionId","type","amount","description","subtractFromShift","paymentMethod","actorId","actorName","attachmentData","attachmentMimeType","attachmentFilename","attachmentChecksum","occurredAt") SELECT ${transactionId},${req.user.companyId},${store.id},shift."id",'BANK_DEPOSIT',${body.amount},${`Κατάθεση τράπεζας · ${account.bankName} · ${body.depositor}`},true,'CASH_SHIFT',${req.user.id},${actorName},${attachment?.dataUrl||null},${attachment?.mimeType||null},${attachment?.filename||null},${attachment?.checksum||null},${body.depositedAt} FROM "CashShiftSession" shift WHERE shift."companyId"=${req.user.companyId} AND shift."storeId"=${store.id} AND shift."terminalPos"=${terminalPos} AND shift."status"='OPEN' ORDER BY shift."openedAt" DESC LIMIT 1 FOR KEY SHARE OF shift RETURNING *`;
     if(!rows[0]){const error=new Error("Απαιτείται ενεργή βάρδια για κατάθεση μετρητών.");error.status=409;throw error}
-    const status=attachment?'CONFIRMED':'PENDING_PROOF';
-    const ledger=await tx.$queryRaw`INSERT INTO "BankLedgerEntry" ("id","companyId","storeId","bankAccountId","type","amount","status","sourceTransactionId","attachmentData","attachmentMimeType","attachmentFilename","occurredAt","createdBy","createdByName") VALUES (${crypto.randomUUID()},${req.user.companyId},${store.id},${account.id},'CASH_DEPOSIT',${body.amount},${status},${transactionId},${attachment?.dataUrl||null},${attachment?.mimeType||null},${attachment?.filename||null},${body.depositedAt},${req.user.id},${actorName}) RETURNING *`;
+    const ledger=await tx.$queryRaw`INSERT INTO "BankLedgerEntry" ("id","companyId","storeId","bankAccountId","type","amount","status","sourceTransactionId","attachmentData","attachmentMimeType","attachmentFilename","proofAmount","reviewNote","occurredAt","createdBy","createdByName") VALUES (${crypto.randomUUID()},${req.user.companyId},${store.id},${account.id},'CASH_DEPOSIT',${body.amount},${review.status},${transactionId},${attachment?.dataUrl||null},${attachment?.mimeType||null},${attachment?.filename||null},${review.proofAmount},${review.note},${body.depositedAt},${req.user.id},${actorName}) RETURNING *`;
     return {transaction:normalize(rows[0]),ledger:ledger[0],account};
   });
   res.status(201).json({ok:true,...result,status:result.ledger.status});
@@ -985,11 +988,7 @@ router.post("/bank-ledger/:entryId/attachment",route(async(req,res)=>{
     // are still awaiting their first proof and must be uploadable exactly once.
     const pending=await tx.$queryRaw`SELECT "id","companyId","storeId","amount","sourceTransactionId" FROM "BankLedgerEntry" WHERE "id"=${found[0].id} AND "status" IN ('PENDING_PROOF','PENDING_REVIEW') AND "attachmentData" IS NULL FOR UPDATE`;
     if(!pending[0])return [];
-    const expectedAmount=Math.abs(Number(pending[0].amount||0)),proofAmount=parsedAmount??body.proofAmount??null;
-    const difference=proofAmount==null?0:Number((proofAmount-expectedAmount).toFixed(2));
-    const declaredDifference=parsedAmount!=null&&body.proofAmount!=null?Number((body.proofAmount-parsedAmount).toFixed(2)):0;
-    const status=Math.abs(difference)>1.005||Math.abs(declaredDifference)>1.005?'DISCREPANCY':proofAmount!=null?'CONFIRMED':'PENDING_REVIEW';
-    const note=status==='CONFIRMED'?'Συμφωνία με ποσό αναγνωσμένου αποδεικτικού PDF':status==='DISCREPANCY'?`Διαφορά ποσού: κατάθεση ${expectedAmount.toFixed(2)} €, αποδεικτικό ${proofAmount?.toFixed(2)} €, δηλωμένο ${body.proofAmount?.toFixed(2)??'άγνωστο'} €.`:'Το περιεχόμενο του αποδεικτικού δεν αναγνωρίστηκε. Απαιτείται ανθρώπινος έλεγχος.';
+    const {expectedAmount,proofAmount,difference,declaredDifference,status,note}=bankDepositProofReview({amount:pending[0].amount,parsedAmount,declaredAmount:body.proofAmount??null});
     const reviewedBy=status==='PENDING_REVIEW'?null:req.user.id;
     const updated=await tx.$queryRaw`UPDATE "BankLedgerEntry" SET "attachmentData"=${attachment.dataUrl},"attachmentMimeType"=${attachment.mimeType},"attachmentFilename"=${attachment.filename},"proofAmount"=${proofAmount},"status"=${status},"reviewedBy"=${reviewedBy},"reviewedAt"=${status==='PENDING_REVIEW'?null:new Date()},"reviewNote"=${note} WHERE "id"=${pending[0].id} RETURNING "id","status","companyId","storeId","amount","proofAmount"`;
     await tx.$executeRawUnsafe(`CREATE TABLE IF NOT EXISTS "StoreOperatorAudit" ("id" TEXT PRIMARY KEY,"companyId" TEXT NOT NULL,"storeId" TEXT NOT NULL,"operatorId" TEXT,"actorId" TEXT NOT NULL,"eventType" TEXT NOT NULL,"details" JSONB NOT NULL DEFAULT '{}'::jsonb,"createdAt" TIMESTAMPTZ NOT NULL DEFAULT NOW())`);
