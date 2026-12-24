@@ -1,3 +1,4 @@
+import "./store-payment-deductions.css";
 import useCameraAcquisition from "./useCameraAcquisition.js";
 import {captureCameraFrame} from "../../lib/camera-acquisition.js";
 import DocumentScanButton from "./DocumentScanButton.jsx";

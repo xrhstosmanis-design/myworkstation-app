@@ -15,7 +15,7 @@ async function component(name,parent=false){
   const result=await build({entryPoints:[entry],bundle:true,write:false,platform:'node',format:'cjs',packages:'external',plugins:[{name:'metadata-test-dependencies',setup(builder){
     builder.onResolve({filter:/invoice-pdf-count-loader\.js$/},()=>({path:'pdf-loader',namespace:'fixture'}));
     if(parent){
-      builder.onResolve({filter:/^\./},args=>args.importer===entry&&!['./InvoiceFilePageSummary.jsx','./DocumentPagePreview.jsx','../../lib/invoice-fast-header-request.js','../../lib/invoice-fast-supplier-match.js'].includes(args.path)?{path:args.path,namespace:'fixture'}:undefined);
+      builder.onResolve({filter:/^\./},args=>args.importer===entry&&!['./InvoiceFilePageSummary.jsx','./DocumentPagePreview.jsx','../../lib/invoice-fast-header-request.js','../../lib/invoice-fast-supplier-match.js','../../lib/pos-payment-deductions.js'].includes(args.path)?{path:args.path,namespace:'fixture'}:undefined);
       builder.onResolve({filter:/^lucide-react$/},()=>({path:'icons',namespace:'fixture'}));
     }
     builder.onLoad({filter:/.*/,namespace:'fixture'},args=>{

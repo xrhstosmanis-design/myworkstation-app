@@ -1,0 +1,12 @@
+.pos-new-invoice-form .pos-invoice-fields-area .pos-payment-deductions{grid-column:1/-1;display:grid;gap:8px;min-width:0;padding:12px;border-radius:12px;background:#f2faf6;border:1px solid #b7d8cc;font-size:17px;color:#10352a}
+.pos-new-invoice-form .pos-payment-deductions .pos-deduction-row{display:flex;flex-direction:row;justify-content:space-between;align-items:center;gap:12px;margin:0;min-height:44px;text-align:left}
+.pos-new-invoice-form .pos-payment-deductions .pos-deduction-row>span{display:flex;align-items:center;gap:8px;min-width:0}
+.pos-new-invoice-form .pos-payment-deductions .pos-deduction-row>b{white-space:nowrap}
+.pos-new-invoice-form .pos-payment-deductions .pos-deduction-row>input{width:130px;min-width:0;margin:0;text-align:right}
+.pos-new-invoice-form .pos-payment-deductions input[type=checkbox]{flex:none;width:26px;height:26px;min-height:0;margin:0;padding:0}
+.pos-new-invoice-form .pos-payment-deductions .pos-deduction-photo{display:block;cursor:pointer;margin:0;font-weight:800;padding:12px;border:1px dashed #0b6249;border-radius:10px;text-align:center}
+.pos-new-invoice-form .pos-payment-deductions .pos-deduction-photo input{display:none}
+.pos-new-invoice-form .pos-payment-deductions .pos-deduction-new{display:grid;gap:8px;padding:10px;background:#fff;border-radius:10px}
+.pos-new-invoice-form .pos-payment-deductions .pos-deduction-total{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:4px 12px;padding:12px;border-radius:10px;background:#0b6249;color:#fff;font-weight:800}
+.pos-new-invoice-form .pos-payment-deductions .pos-deduction-total b{font-size:30px;white-space:nowrap;color:#fff}
+.pos-new-invoice-form .pos-payment-deductions small[role=alert]{color:#a11;font-weight:800}

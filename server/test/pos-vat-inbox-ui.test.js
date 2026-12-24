@@ -61,6 +61,68 @@ for(const mode of ['PAID','CREDIT'])for(const name of ['StoreSupplierInvoicePrem
   await click(mode==='PAID'?'ΠΛΗΡΩΜΕΝΟ':'ΜΕ ΠΙΣΤΩΣΗ');assert.equal(document.querySelector('.pos-primary-action').disabled,false);await click(mode==='PAID'?'ΠΛΗΡΩΜΗ & ΕΠΙΣΤΡΟΦΗ':'ΚΑΤΑΧΩΡΙΣΗ ΜΕ ΠΙΣΤΩΣΗ');
   // FileReader delivers Basic's unchanged file asynchronously.
   await React.act(async()=>{await new Promise(done=>setTimeout(done,25))});
-  const mutations=calls.slice(2);assert.deepEqual(mutations.map(x=>x[0]),mode==='PAID'?['/api/commerce/ai-reader/fast-duplicate-check','/api/transactions/stores/s','/api/commerce/ai-reader/fast-handoff']:['/api/commerce/ai-reader/fast-duplicate-check','/api/commerce/ai-reader/fast-handoff']);if(mode==='PAID'){assert.equal(mutations[1][1].amount,11.3);assert.equal(mutations[1][1].paymentMethod,'CASH_SHIFT')}assert.equal(mutations.at(-1)[1].paymentTransactionId,mode==='PAID'?'pay':null);assert.equal(mutations.at(-1)[1].settlementMode,mode);assert.equal(mutations.at(-1)[1].myDataInboxId,'inbox');assert.equal(completed,1);
+  const mutations=calls.slice(2).filter(([path])=>!path.includes('/supplier-credit-cash?'));assert.deepEqual(mutations.map(x=>x[0]),mode==='PAID'?['/api/commerce/ai-reader/fast-duplicate-check','/api/transactions/stores/s','/api/commerce/ai-reader/fast-handoff']:['/api/commerce/ai-reader/fast-duplicate-check','/api/commerce/ai-reader/fast-handoff']);if(mode==='PAID'){assert.equal(mutations[1][1].amount,11.3);assert.equal(mutations[1][1].paymentMethod,'CASH_SHIFT')}assert.equal(mutations.at(-1)[1].paymentTransactionId,mode==='PAID'?'pay':null);assert.equal(mutations.at(-1)[1].settlementMode,mode);assert.equal(mutations.at(-1)[1].myDataInboxId,'inbox');assert.equal(completed,1);
  });
 });
+
+// One screen: invoice 235,74 - empties 3,20 - credit 12,54 = 220,00 in cash.
+async function oneScreenPayment(run,{creditDate=header.documentDate,failFirst=false}={}){
+ const View=await component('StoreSupplierInvoicePremiumFast');
+ await environment(async({React,root,click,change})=>{
+  const total={...pdf,header:{...header,totalGross:235.74}},credit={id:'credit',documentNumber:'ΔΠ1 44199',documentDate:creditDate,totalGross:12.54,updatedAt:'2026-12-22T00:00:00.000Z',version:'a'.repeat(32),status:'APPROVED'},old={...credit,id:'old',documentNumber:'ΔΠ1 1',documentDate:'2020-01-01',totalGross:5};
+  const writes=[],messages=[],drawer=[],extra=[];let paid=null,completed=0,fail=failFirst;
+  const nodeEvent=globalThis.CustomEvent;globalThis.CustomEvent=window.CustomEvent;
+  window.addEventListener('myworkstation:cash-drawer-request',event=>drawer.push(event.detail.amount));
+  const api=async(path,opt)=>{
+   const body=opt?.body?JSON.parse(opt.body):null;
+   if(path.endsWith('/pos-inbox'))return body.inboxId?total:{items:[{inboxId:'inbox',header:total.header}],message:'Choose'};
+   if(path.endsWith('fast-duplicate-check'))return {ok:true};
+   if(path.includes('/supplier-credit-cash?'))return {credits:[credit,old,...extra],payments:paid?[{id:'pay',amount:paid,appliedAmount:0,remainingAmount:paid}]:[]};
+   if(!path.endsWith('fast-header'))writes.push([path,body]);
+   if(path.endsWith('/supplier-credit-cash')){if(fail){fail=false;throw Error('Δίκτυο')}return {creditAmount:12.54,negativePaymentAmount:-12.54,netCashAmount:220}}
+   if(path.startsWith('/api/transactions')){paid=body.amount;return {id:'pay'}}
+   if(path.endsWith('fast-header'))return {documentType:'CREDIT_NOTE',documentNumber:'ΔΠ1 777',documentDate:header.documentDate,totalGross:4};
+   if(path.endsWith('fast-handoff')){if(body.documentType==='CREDIT_NOTE'){extra.push({...credit,id:'photo-credit',documentNumber:body.documentNumber,documentDate:body.documentDate,totalGross:body.totalGross});return {purchaseDocumentId:'photo-credit'}}return {receiptLinked:true,jobId:'job'}}
+   throw Error(path)};
+  await React.act(async()=>root.render(React.createElement(View,{api,store:{id:'s'},suppliers:[supplier],setMessage:text=>messages.push(text),onCompleted:()=>completed++})));
+  await change(document.querySelector('[aria-label="ΑΦΜ προμηθευτή"]'),supplier.taxId);await click('Εύρεση προμηθευτή');await click('Λήψη PDF');await click('ΠΛΗΡΩΜΕΝΟ');
+  const settle=()=>React.act(async()=>{await new Promise(done=>setTimeout(done,30))});await settle();
+  const cash=()=>document.querySelector('.pos-deduction-total').textContent.replace(/\u00a0/g,' ');
+  try{await run({writes,messages,drawer,click,change,settle,cash,React,done:()=>completed})}finally{globalThis.CustomEvent=nodeEvent}
+ });
+}
+const boxes=()=>[...document.querySelectorAll('.pos-deduction-credit input')];
+test('one screen deducts empties and credit and records invoice then credit once',()=>oneScreenPayment(async({writes,drawer,click,change,settle,cash,done})=>{
+ assert.equal(boxes().length,1,'an old credit is not offered here');assert.equal(boxes()[0].checked,true,'the same-day credit is suggested');
+ await change(document.querySelector('[aria-label="Κενά / τελάρα (€)"]'),'3,20');assert.match(cash(),/Δίνεις στον πωλητή220,00/);
+ await click('ΠΛΗΡΩΜΗ & ΕΠΙΣΤΡΟΦΗ');await settle();
+ assert.deepEqual(writes.map(x=>x[0]),['/api/transactions/stores/s','/api/commerce/ai-reader/fast-handoff','/api/transactions/stores/s/supplier-credit-cash']);
+ assert.equal(writes[0][1].amount,232.54);assert.equal(writes[0][1].returnablePackagingOffset,3.2);
+ assert.equal(writes[2][1].invoicePaymentId,'pay');assert.equal(writes[2][1].expectedCreditAmount,12.54);assert.equal(writes[2][1].mode,'OFFSET');
+ assert.deepEqual(drawer,[220]);assert.equal(done(),1);
+}));
+test('a failed credit is retried alone with the same key and never repeats the payment',()=>oneScreenPayment(async({writes,messages,click,settle,done})=>{
+ await click('ΠΛΗΡΩΜΗ & ΕΠΙΣΤΡΟΦΗ');await settle();
+ assert.equal(done(),0);assert.match(messages.at(-1),/Μην ξανακάνεις πληρωμή/);
+ await click('ΞΑΝΑ ΤΟ ΠΙΣΤΩΤΙΚΟ');await settle();
+ assert.equal(writes.filter(x=>x[0]==='/api/transactions/stores/s').length,1);
+ const credits=writes.filter(x=>x[0].endsWith('/supplier-credit-cash'));assert.equal(credits.length,2);assert.equal(credits[0][1].idempotencyKey,credits[1][1].idempotencyKey);assert.equal(done(),1);
+},{failFirst:true}));
+test('a credit from another day is offered but never selected alone, and bank payments keep it out',()=>{
+ const other=new Date(Date.parse(header.documentDate)-2*86400000).toISOString().slice(0,10);
+ return oneScreenPayment(async({writes,click,settle,cash})=>{
+  assert.equal(boxes()[0].checked,false);assert.match(cash(),/235,74/);
+  await click('Τραπεζική μεταφορά');await settle();assert.equal(boxes().length,0);
+  await click('ΠΛΗΡΩΜΗ & ΕΠΙΣΤΡΟΦΗ');await settle();assert.equal(writes.length,2);assert.equal(writes[0][1].amount,235.74);
+ },{creditDate:other});
+});
+test('a paper credit is photographed, saved once and deducted in the same payment',()=>oneScreenPayment(async({writes,click,settle,cash,React})=>{
+ await React.act(async()=>boxes()[0].click());
+ const input=document.querySelector('.pos-deduction-photo input'),file=new window.File(['%PDF-1.4'],'credit.pdf',{type:'application/pdf'});
+ Object.defineProperty(input,'files',{configurable:true,value:[file]});
+ await React.act(async()=>{input.dispatchEvent(new window.Event('change',{bubbles:true}));await new Promise(done=>setTimeout(done,80))});
+ await click('Αφαίρεσέ το');assert.match(cash(),/231,74/);
+ await click('ΠΛΗΡΩΜΗ & ΕΠΙΣΤΡΟΦΗ');await settle();
+ assert.deepEqual(writes.map(x=>[x[0].split('/').at(-1),x[1].documentType||x[1].mode||'']),[['s',''],['fast-handoff','INVOICE'],['fast-handoff','CREDIT_NOTE'],['supplier-credit-cash','OFFSET']]);
+ assert.equal(writes.at(-1)[1].creditDocumentId,'photo-credit');assert.equal(writes.at(-1)[1].expectedCreditAmount,4);
+}));
