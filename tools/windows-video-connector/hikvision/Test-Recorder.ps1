@@ -89,7 +89,9 @@ try{
       Assert ($text -match 'Duration: 00:00:(2[89]|3[0-3])' -and $text -match 'h264' -and $text -notmatch 'Audio:') ('Playback clip '+$text)
       Write-Host ('PASS playback '+($context.Trace -join ' | '));Remove-Item $out
     }else{
-      $context.RtspPort=9;Assert ((Get-Failure {Save-HikvisionClip $context 4 $from $to $out}) -match '^HIKVISION_PLAYBACK_') 'Closed playback port'
+      $context.RtspPort=9;$failure=Get-Failure {Save-HikvisionClip $context 4 $from $to $out}
+      $direct=Get-Failure {& $module {param($c,$o) Save-ClipByPlayback $c 'rtsp://192.168.1.100/Streaming/tracks/401?starttime=20261224T061400Z&endtime=20261224T061410Z' 10 $o} $context $out}
+      Assert ($failure -match '^HIKVISION_PLAYBACK_') ('Closed playback port: '+$failure+' / '+$direct+' / '+($context.Trace -join ' | '))
       Assert ($context.Trace.Count -eq 3 -and ($context.Trace -join ' ') -notmatch 'mock-pass|rtsp:') 'Trace is incomplete or shows the login'
     }
     $noise=Join-Path $work 'noise.ps';$junk=New-Object byte[] 200000;(New-Object Random 7).NextBytes($junk);[IO.File]::WriteAllBytes($noise,$junk)
