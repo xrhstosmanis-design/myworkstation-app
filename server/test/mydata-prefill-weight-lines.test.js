@@ -61,6 +61,28 @@ test('a confirmed mapping is reused only when the item is stocked in a compatibl
   assert.deepEqual([pieces.productId,pieces.stockUnits,pieces.stock],[null,0,null]);
 });
 
+test('a whole quantity in kilograms becomes a piece line for an item kept in pieces',async()=>{
+  const mapping=[{supplierItemCode:'W1',productId:'p',unitsPerPackage:null}],tins={...kilos,quantity:18};
+  const ready=(await prefill({lines:[piece,tins],mapping,productUnit:'PIECE'})).rows[1];
+  assert.deepEqual([ready.productId,ready.invoiceUnit,ready.stockUnits,ready.printed],['p','PIECE',1,undefined]);
+  const unmapped=(await prefill({lines:[piece,tins]})).rows[1];
+  assert.deepEqual([unmapped.productId,unmapped.printed],[null,'KG']);
+  const packed=(await prefill({lines:[piece,tins],mapping:[{...mapping[0],unitsPerPackage:6}],productUnit:'PIECE'})).rows[1];
+  assert.deepEqual([packed.productId,packed.printed],[null,'KG']);
+});
+
+test('the operator can match a pending kilogram line to an item kept in pieces',()=>{
+  const current={productId:null,printedMeasureUnit:'KG',stockMeasureUnit:null,invoiceUnit:'PACKAGE',stockUnitsPerInvoiceUnit:0,quantity:18};
+  for(const line of [current,{...current,stockMeasureUnit:'KG'}])for(const sent of [{invoiceUnit:'PIECE',stockUnitsPerInvoiceUnit:1},{invoiceUnit:'PACKAGE',stockUnitsPerInvoiceUnit:1},{}]){
+    const saved=measuredPurchaseLineInput(resolvePendingMeasuredLine({productId:'p',...sent},line,{unit:'PIECE'}),line);
+    assert.deepEqual([saved.invoiceUnit,saved.stockUnitsPerInvoiceUnit,saved.clearMeasureUnits,saved.printedMeasureUnit],['PIECE',1,true,undefined]);
+  }
+  const pack=resolvePendingMeasuredLine({productId:'p',invoiceUnit:'PACKAGE',stockUnitsPerInvoiceUnit:4},current,{unit:'PIECE'});
+  assert.deepEqual([pack.invoiceUnit,pack.stockUnitsPerInvoiceUnit],['PACKAGE',4]);
+  assert.throws(()=>resolvePendingMeasuredLine({productId:'p',quantity:2.5},current,{unit:'PIECE'}),{status:409});
+  assert.throws(()=>resolvePendingMeasuredLine({productId:'p'},current,{unit:'LITER'}),{status:409});
+});
+
 test('unsupported units and totals that differ still transfer nothing',async()=>{
   const {result,rows}=await prefill({lines:[piece,{...kilos,unit:4}]});
   assert.equal(rows.length,0);assert.match(result.prefillReason,/μονάδα/);
