@@ -44,7 +44,7 @@ test('default photo labels retain actual unnumbered-page verification full and b
  const start=source.indexOf('async function readUnnumberedPageEvidence('),end=source.indexOf('\nfunction manager(',start);
  assert.ok(start>=0&&end>start);
  const calls=[];
- const read=new Function('fetch','process','AbortSignal','pageEvidenceSchema','responseText',`${source.slice(start,end)}\nreturn readUnnumberedPageEvidence;`)(async(url,options)=>{assert.equal(url,'https://api.openai.com/v1/responses');calls.push(JSON.parse(options.body));return {ok:true,json:async()=>({output_text:JSON.stringify({unnumberedPageEvidence:[],printedTotal:'0'})})}},{env:{OPENAI_API_KEY:'synthetic-only'}},AbortSignal,{},value=>value.output_text);
+ const read=new Function('fetch','process','AbortSignal','pageEvidenceSchema','responseText','invoiceAssistantModel',`${source.slice(start,end)}\nreturn readUnnumberedPageEvidence;`)(async(url,options)=>{assert.equal(url,'https://api.openai.com/v1/responses');calls.push(JSON.parse(options.body));return {ok:true,json:async()=>({output_text:JSON.stringify({unnumberedPageEvidence:[],printedTotal:'0'})})}},{env:{OPENAI_API_KEY:'synthetic-only'}},AbortSignal,{},value=>value.output_text,()=>'synthetic-model');
  await read(files,'SYNTHETIC',2);
  assert.equal(calls.length,1);
  const selected=calls[0].input[0].content.slice(1);
@@ -58,7 +58,7 @@ test('default mixed PDF and photo labels retain original PDF plus full and botto
  const source=readFileSync(`${root}/server/src/routes/invoice-assistant-pos.js`,'utf8');
  const start=source.indexOf('async function readUnnumberedPageEvidence('),end=source.indexOf('\nfunction manager(',start);
  const calls=[];
- const read=new Function('fetch','process','AbortSignal','pageEvidenceSchema','responseText',`${source.slice(start,end)}\nreturn readUnnumberedPageEvidence;`)(async(url,options)=>{calls.push(JSON.parse(options.body));return {ok:true,json:async()=>({output_text:JSON.stringify({unnumberedPageEvidence:[],printedTotal:'0'})})}},{env:{OPENAI_API_KEY:'synthetic-only'}},AbortSignal,{},value=>value.output_text);
+ const read=new Function('fetch','process','AbortSignal','pageEvidenceSchema','responseText','invoiceAssistantModel',`${source.slice(start,end)}\nreturn readUnnumberedPageEvidence;`)(async(url,options)=>{calls.push(JSON.parse(options.body));return {ok:true,json:async()=>({output_text:JSON.stringify({unnumberedPageEvidence:[],printedTotal:'0'})})}},{env:{OPENAI_API_KEY:'synthetic-only'}},AbortSignal,{},value=>value.output_text,()=>'synthetic-model');
  await read(files,'SYNTHETIC',3);
  const selected=calls[0].input[0].content.slice(1);
  assert.deepEqual(selected,[files[2],files[3],files[8],files[9],files[1]]);
