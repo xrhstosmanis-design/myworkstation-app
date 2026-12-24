@@ -113,7 +113,7 @@ export default function TicketLedgerPanel({api,storeId,storeName}){
    </div>
    <p>Οι επιστροφές προστίθενται στο υπόλοιπο. Οι εκτυπώσεις δεν αφαιρούνται ξανά. Αυτόματη ενημέρωση κάθε λεπτό.</p>
    {(snapshot.salesWarnings||[]).map(w=><p role="status" className="ticket-warning" key={w}>{w}</p>)}
-   {snapshot.products.some(p=>p.relatedFare)&&<p>Συνυπολογίζονται τα εισιτήρια διαδρομών και ημερών της ίδιας υποκατηγορίας.</p>}
+   {snapshot.products.some(p=>p.relatedFare)&&<p>Συνυπολογίζονται όλα τα εισιτήρια και οι κάρτες της ίδιας υποκατηγορίας, ολόκληρα και μειωμένα.</p>}
    <div className="ticket-scroll"><table><thead><tr><th>Είδος</th><th>Πωλημένα</th><th>Επιστροφές (τεμ.)</th><th>Καθαρές πωλήσεις</th></tr></thead>
     <tbody>{snapshot.products.map(p=><tr key={p.productId}><td>{p.name}</td><td>{p.soldQuantity}</td><td>{p.refundQuantity}</td><td>{euro(p.receipts)}</td></tr>)}</tbody></table></div>
   </>}
