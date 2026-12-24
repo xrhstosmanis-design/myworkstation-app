@@ -14,15 +14,19 @@ export function claimsCompletePrintedTable(productLines){
   return lines.length>0&&lines.some(line=>line?.sourceColumnsVerified===true&&COMPLETE_ROW_SOURCES.has(line?.quantitySource));
 }
 
+// Free goods: printed price, 100% discount, zero net. Never a missing amount.
+const freeLine=line=>Number(line?.netAmount)===0&&[line?.discount1,line?.discount2,line?.discount3].some(value=>Number(value)===100);
+
 function verifiedRowMathIsIntact(line){
   const quantity=Number(line?.quantity||0),unitCost=Number(line?.unitCost||0);
   const net=Number(line?.netAmount||0),excise=Math.max(0,Number(line?.exciseTotal||0));
   const vatRate=Number(line?.vatRate||0),gross=Number(line?.grossAmount||0);
-  if(!(quantity>0&&unitCost>0&&net>0&&gross>0)||!CANONICAL_VAT.has(Math.round(vatRate)))return false;
+  const free=freeLine(line);
+  if(!(quantity>0&&unitCost>0&&(free||net>0&&gross>0))||!CANONICAL_VAT.has(Math.round(vatRate)))return false;
   let discounted=quantity*unitCost;
   for(const value of [line?.discount1,line?.discount2,line?.discount3]){
     const percent=Number(value||0);
-    if(!Number.isFinite(percent)||percent<0||percent>=100)return false;
+    if(!Number.isFinite(percent)||percent<0||percent>(free?100:99.999999))return false;
     discounted*=1-percent/100;
   }
   if(Math.abs(discounted-net)>Math.max(0.05,net*0.005))return false;
@@ -83,7 +87,7 @@ export function reviewablePrintedTableForPersistence(productLines,invoiceTotal,t
   if(lines.some(line=>{
     if(line?.sourceColumnsVerified===true)return !verifiedRowMathIsIntact(line);
     return !String(line?.rawText||"").trim()||!String(line?.description||"").trim()||
-      !(Number(line?.quantity)>0&&Number(line?.unitCost)>0&&Number(line?.netAmount)>0&&Number(line?.grossAmount)>0)||
+      !(Number(line?.quantity)>0&&Number(line?.unitCost)>0&&(freeLine(line)||Number(line?.netAmount)>0&&Number(line?.grossAmount)>0))||
       !CANONICAL_VAT.has(Math.round(Number(line?.vatRate)));
   }))return null;
   const gross=round2(lines.reduce((sum,line)=>sum+Number(line.grossAmount||0),0));

@@ -5,7 +5,7 @@ import {assessInvoicePages,invoicePageReviewChecks,normalizedAssistantPages} fro
 import {rawRowSupportsStructuredLine} from "./invoice-line-review.js";
 import {invoiceAssistantImageViews} from "./invoice-assistant-image-views.js";
 import {invoiceAssistantProviderError} from "./invoice-assistant-provider-error.js";
-import {invoiceAssistantDiscounts,resolveLineDiscount} from "./invoice-assistant-discounts.js";
+import {freeLineDiscounts,invoiceAssistantDiscounts,resolveLineDiscount} from "./invoice-assistant-discounts.js";
 import {invoiceAssistantModel} from "./openai-model-defaults.js";
 import {invoiceAssistantPageLayout,normalizePdfPageEvidence} from "./invoice-assistant-page-count.js";
 
@@ -67,16 +67,17 @@ export function assistantRowsToProductLines(reading,{pageCount,totalGross,pageSo
     const page=number(line.page),quantity=number(line.quantity),unitCost=number(line.unitCost),netAmount=number(line.netAmount),exciseTotal=number(line.exciseTotal),vatRate=number(line.vatRate),grossAmount=number(line.grossAmount);
     let printedDiscounts=[line.discount1,line.discount2,line.discount3].map(number),lineDiscountAmount=number(line.lineDiscountAmount||0);
     const unitDiscountAmount=number(line.unitDiscountAmount||0),unitsPerPackage=number(line.unitsPerPackage);
-    if(unitDiscountAmount<0||unitDiscountAmount>=unitCost||lineDiscountAmount<0||lineDiscountAmount>=quantity*unitCost||unitDiscountAmount>0&&lineDiscountAmount>0)throw new Error(`Η έκπτωση της γραμμής ${index+1} χρειάζεται έλεγχο.`);
-    if(lineDiscountAmount>0){
+    const freeDiscounts=freeLineDiscounts({quantity,unitCost,unitDiscountAmount,lineDiscountAmount,printedDiscounts,netAmount});
+    if(!freeDiscounts&&(unitDiscountAmount<0||unitDiscountAmount>=unitCost||lineDiscountAmount<0||lineDiscountAmount>=quantity*unitCost||unitDiscountAmount>0&&lineDiscountAmount>0))throw new Error(`Η έκπτωση της γραμμής ${index+1} χρειάζεται έλεγχο.`);
+    if(!freeDiscounts&&lineDiscountAmount>0){
       const resolved=resolveLineDiscount({quantity,unitCost,lineDiscountAmount,printedDiscounts,netAmount});
       if(!resolved)throw new Error(`Η τυπωμένη έκπτωση της γραμμής ${index+1} δεν συμφωνεί με την καθαρή αξία.`);
       ({lineDiscountAmount,printedDiscounts}=resolved);
     }
-    if((unitDiscountAmount>0||lineDiscountAmount>0)&&printedDiscounts[2]>0)throw new Error(`Η έκπτωση της γραμμής ${index+1} χρειάζεται έλεγχο.`);
-    const discounts=invoiceAssistantDiscounts({quantity,unitCost,unitDiscountAmount:unitDiscountAmount||lineDiscountAmount/quantity,printedDiscounts,netAmount});
+    if(!freeDiscounts&&(unitDiscountAmount>0||lineDiscountAmount>0)&&printedDiscounts[2]>0)throw new Error(`Η έκπτωση της γραμμής ${index+1} χρειάζεται έλεγχο.`);
+    const discounts=freeDiscounts||invoiceAssistantDiscounts({quantity,unitCost,unitDiscountAmount:unitDiscountAmount||lineDiscountAmount/quantity,printedDiscounts,netAmount});
     const description=String(line.description||"").trim(),unit=String(line.unit||"").trim().toUpperCase();
-    if(!Number.isInteger(page)||page<1||page>pageCount||!description||description.length>500||!(quantity>0)||!(unitCost>0)||![0,6,13,24].includes(vatRate)||![quantity,unitCost,unitDiscountAmount,lineDiscountAmount,netAmount,exciseTotal,grossAmount,unitsPerPackage,...discounts].every(Number.isFinite)||[netAmount,exciseTotal,grossAmount].some(value=>value<0)||discounts.some(value=>value<0||value>=100)||!(unitsPerPackage>=1)||!(["PIECE","PACKAGE"].includes(unit)))throw new Error(`Η γραμμή ${index+1} του βοηθού χρειάζεται έλεγχο.`);
+    if(!Number.isInteger(page)||page<1||page>pageCount||!description||description.length>500||!(quantity>0)||!(unitCost>0)||![0,6,13,24].includes(vatRate)||![quantity,unitCost,unitDiscountAmount,lineDiscountAmount,netAmount,exciseTotal,grossAmount,unitsPerPackage,...discounts].every(Number.isFinite)||[netAmount,exciseTotal,grossAmount].some(value=>value<0)||!freeDiscounts&&discounts.some(value=>value<0||value>=100)||!(unitsPerPackage>=1)||!(["PIECE","PACKAGE"].includes(unit)))throw new Error(`Η γραμμή ${index+1} του βοηθού χρειάζεται έλεγχο.`);
     const calculated=quantity*unitCost*discounts.reduce((factor,discount)=>factor*(1-discount/100),1);
     if(Math.abs(calculated-netAmount)>0.05||Math.abs((netAmount+exciseTotal)*(1+vatRate/100)-grossAmount)>0.05)throw new Error(`Η αριθμητική της γραμμής ${index+1} δεν συμφωνεί με το έντυπο.`);
     const code=String(line.code||"").trim().slice(0,80),rawText=String(line.rawText||"").trim().slice(0,4000);

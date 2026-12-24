@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {assistantRowsToProductLines} from "../src/lib/pos-invoice-assistant-reading.js";
+import {claimsCompletePrintedTable,verifiedPrintedTableForPersistence} from "../src/invoice-line-reconciliation.js";
 import {invoiceAssistantDiscounts,resolveLineDiscount} from "../src/lib/invoice-assistant-discounts.js";
 
 const line=(overrides={})=>({page:"1",rawText:"001 ΚΑΦΕΣ 2 1,00 2,00 13% 2,26",code:"001",description:"ΚΑΦΕΣ",quantity:"2",unit:"PIECE",unitsPerPackage:"1",unitCost:"1",discount1:"0",discount2:"0",discount3:"0",netAmount:"2",exciseTotal:"0",vatRate:"13",grossAmount:"2.26",confidence:"certain",...overrides});
@@ -121,6 +122,31 @@ test("line amount wins when the printed percentage is only its rounded view, and
   assert.deepEqual(resolveLineDiscount({quantity:100,unitCost:10,lineDiscountAmount:333.33,printedDiscounts:[33,0,0],netAmount:666.67}),{lineDiscountAmount:333.33,printedDiscounts:[0,0,0]});
   assert.deepEqual(resolveLineDiscount({quantity:10,unitCost:10,lineDiscountAmount:20,printedDiscounts:[10,0,0],netAmount:72}),{lineDiscountAmount:20,printedDiscounts:[10,0,0]});
   assert.equal(resolveLineDiscount({quantity:10,unitCost:10,lineDiscountAmount:20,printedDiscounts:[10,0,0],netAmount:75}),null);
+});
+
+// Real layout (004547): paid drinks followed by free ones at 100%.
+const paid=()=>line({rawText:"1676447 FUZE TEA 24 1,26 30,24 13",code:"1676447",description:"FUZE TEA",quantity:"24",unitCost:"1.26",netAmount:"30.24",grossAmount:"34.17"});
+const free=(values={})=>line({rawText:"9907051 POWERADE 2 1,31 100,00 0,00 13",code:"9907051",description:"POWERADE",quantity:"2",unitCost:"1.31",discount1:"100",netAmount:"0",grossAmount:"0",...values});
+const withFree=item=>assistantRowsToProductLines(reading({printedTotal:"34.17",printedQuantityTotal:"26",printedNetTotal:"30.24",lines:[paid(),item]}),{pageCount:1,totalGross:34.17});
+
+test("free goods enter with their printed price, 100% discount and zero value, however the discount is printed",()=>{
+  for(const values of [{},{lineDiscountAmount:"2.62"},{discount1:"0",lineDiscountAmount:"2.62"},{discount1:"0",unitDiscountAmount:"1.31"}]){
+    const rows=withFree(free(values));
+    assert.deepEqual([rows[1].quantity,rows[1].unitCost,rows[1].discount1,rows[1].discount2,rows[1].netAmount,rows[1].grossAmount],[2,1.31,100,0,0,0]);
+    assert.equal(claimsCompletePrintedTable(rows),true);
+    const saved=verifiedPrintedTableForPersistence(rows,34.17);
+    assert.equal(saved[1].discount1,100);
+    assert.equal(saved[1].netAmount,0);
+  }
+});
+
+test("a zero amount without a full discount, or a full discount with an amount, still needs review",()=>{
+  assert.throws(()=>withFree(free({discount1:"0"})),/γραμμής 2/);
+  assert.throws(()=>withFree(free({discount1:"50"})),/γραμμής 2/);
+  assert.throws(()=>assistantRowsToProductLines(reading({printedTotal:"36.43",lines:[paid(),free({netAmount:"2",grossAmount:"2.26"})]}),{pageCount:1,totalGross:36.43}),/γραμμή 2/);
+  const rows=withFree(free());
+  assert.equal(verifiedPrintedTableForPersistence([rows[0],{...rows[1],discount1:0}],34.17),null);
+  assert.equal(verifiedPrintedTableForPersistence([rows[0],{...rows[1],netAmount:undefined}],34.17),null);
 });
 
 const unnumberedReading=(overrides={})=>reading({

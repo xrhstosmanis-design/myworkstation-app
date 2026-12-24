@@ -75,23 +75,25 @@ async function learnSupplierMapping(tx,{companyId,supplierId,supplierCode,produc
   await tx.$executeRaw`INSERT INTO "SupplierProductLink" ("id","companyId","supplierId","productId","supplierCode","active","source","updatedBy") VALUES (${id()},${companyId},${supplierId},${productId},${code||null},true,'INVOICE',${userId||null}) ON CONFLICT ("companyId","supplierId","productId") DO UPDATE SET "supplierCode"=COALESCE(NULLIF(EXCLUDED."supplierCode",''),"SupplierProductLink"."supplierCode"),"active"=true,"source"='INVOICE',"updatedBy"=EXCLUDED."updatedBy","updatedAt"=NOW()`;
   if(!code)return;
   const confirmedByUserId=await mappingConfirmationUserId(tx,{actor,companyId});
+  // Free goods teach the item match, never a 100% discount or a token price.
+  const terms=[discount1,discount2,discount3].some(value=>Number(value||0)>=100)?null:true;
   await tx.$executeRaw`
     INSERT INTO "SupplierProductMapping" (
       "id","companyId","supplierId","supplierItemCode","productId","supplierBarcode","lastDescription","unitsPerPackage","lastUnitCost","lastDiscount1","lastDiscount2","lastDiscount3","lastExcisePerInvoiceUnit","lastMarkupPercent","usageCount","confirmedByUserId","confirmedAt","lastSeenAt","createdAt","updatedAt"
     ) VALUES (
-      ${id()},${companyId},${supplierId},${code},${productId},${barcode||null},${description||null},${Number(unitsPerPackage||0)>1?Number(unitsPerPackage):null},${Number(unitCost||0)},${Number(discount1||0)},${Number(discount2||0)},${Number(discount3||0)},${Number(excisePerInvoiceUnit||0)},${Number(markupPercent||0)},1,${confirmedByUserId},NOW(),NOW(),NOW(),NOW()
+      ${id()},${companyId},${supplierId},${code},${productId},${barcode||null},${description||null},${Number(unitsPerPackage||0)>1?Number(unitsPerPackage):null},${terms&&Number(unitCost||0)},${terms&&Number(discount1||0)},${terms&&Number(discount2||0)},${terms&&Number(discount3||0)},${terms&&Number(excisePerInvoiceUnit||0)},${terms&&Number(markupPercent||0)},1,${confirmedByUserId},NOW(),NOW(),NOW(),NOW()
     )
     ON CONFLICT ("companyId","supplierId","supplierItemCode") DO UPDATE SET
       "productId"=EXCLUDED."productId",
       "supplierBarcode"=COALESCE(EXCLUDED."supplierBarcode","SupplierProductMapping"."supplierBarcode"),
       "lastDescription"=COALESCE(EXCLUDED."lastDescription","SupplierProductMapping"."lastDescription"),
       "unitsPerPackage"=COALESCE(EXCLUDED."unitsPerPackage","SupplierProductMapping"."unitsPerPackage"),
-      "lastUnitCost"=EXCLUDED."lastUnitCost",
-      "lastDiscount1"=EXCLUDED."lastDiscount1",
-      "lastDiscount2"=EXCLUDED."lastDiscount2",
-      "lastDiscount3"=EXCLUDED."lastDiscount3",
-      "lastExcisePerInvoiceUnit"=EXCLUDED."lastExcisePerInvoiceUnit",
-      "lastMarkupPercent"=EXCLUDED."lastMarkupPercent",
+      "lastUnitCost"=COALESCE(EXCLUDED."lastUnitCost","SupplierProductMapping"."lastUnitCost"),
+      "lastDiscount1"=COALESCE(EXCLUDED."lastDiscount1","SupplierProductMapping"."lastDiscount1"),
+      "lastDiscount2"=COALESCE(EXCLUDED."lastDiscount2","SupplierProductMapping"."lastDiscount2"),
+      "lastDiscount3"=COALESCE(EXCLUDED."lastDiscount3","SupplierProductMapping"."lastDiscount3"),
+      "lastExcisePerInvoiceUnit"=COALESCE(EXCLUDED."lastExcisePerInvoiceUnit","SupplierProductMapping"."lastExcisePerInvoiceUnit"),
+      "lastMarkupPercent"=COALESCE(EXCLUDED."lastMarkupPercent","SupplierProductMapping"."lastMarkupPercent"),
       "usageCount"="SupplierProductMapping"."usageCount"+1,
       "confirmedByUserId"=EXCLUDED."confirmedByUserId",
       "confirmedAt"=NOW(),"lastSeenAt"=NOW(),"updatedAt"=NOW()`;

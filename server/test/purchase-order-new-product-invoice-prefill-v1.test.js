@@ -68,9 +68,9 @@ test("create-product persists invoice supplier code and purchase economics",()=>
   assert.match(source,/"supplierCode"=\$\{supplierCode\|\|null\}/);
   assert.match(source,/"unitCost"=\$\{unitCost\}/);
   assert.match(source,/learnSupplierMapping\(tx,\{companyId:req\.user\.companyId,supplierId:line\.supplierId,supplierCode,productId,barcode:savedBarcode,description:body\.name,userId:req\.user\.id,actor:req\.user,unitCost:pieceCost,unitsPerPackage:packSize,discount1:body\.discount1,discount2:body\.discount2,discount3:body\.discount3,excisePerInvoiceUnit:excise\/quantity,markupPercent:body\.markupPercent\}\)/);
-  assert.match(source,/"lastDiscount1"=EXCLUDED\."lastDiscount1"/);
-  assert.match(source,/"lastExcisePerInvoiceUnit"=EXCLUDED\."lastExcisePerInvoiceUnit"/);
-  assert.match(source,/"lastMarkupPercent"=EXCLUDED\."lastMarkupPercent"/);
+  assert.match(source,/"lastDiscount1"=COALESCE\(EXCLUDED\."lastDiscount1","SupplierProductMapping"\."lastDiscount1"\)/);
+  assert.match(source,/"lastExcisePerInvoiceUnit"=COALESCE\(EXCLUDED\."lastExcisePerInvoiceUnit","SupplierProductMapping"\."lastExcisePerInvoiceUnit"\)/);
+  assert.match(source,/"lastMarkupPercent"=COALESCE\(EXCLUDED\."lastMarkupPercent","SupplierProductMapping"\."lastMarkupPercent"\)/);
 });
 
 test("package conversion is learned and reused for later supplier invoices",()=>{
@@ -97,9 +97,9 @@ test("confirmed edits of matched invoice lines update supplier learning",()=>{
   const source=read("server/src/routes/purchase-orders.js");
   assert.match(source,/async function learnConfirmedLineCorrection/);
   assert.match(source,/ON CONFLICT \("companyId","supplierId","supplierItemCode"\) DO UPDATE SET/);
-  assert.match(source,/"lastDiscount1"=EXCLUDED\."lastDiscount1"/);
-  assert.match(source,/"lastDiscount2"=EXCLUDED\."lastDiscount2"/);
-  assert.match(source,/"lastDiscount3"=EXCLUDED\."lastDiscount3"/);
+  assert.match(source,/"lastDiscount1"=COALESCE\(EXCLUDED\."lastDiscount1","SupplierProductMapping"\."lastDiscount1"\)/);
+  assert.match(source,/"lastDiscount2"=COALESCE\(EXCLUDED\."lastDiscount2","SupplierProductMapping"\."lastDiscount2"\)/);
+  assert.match(source,/"lastDiscount3"=COALESCE\(EXCLUDED\."lastDiscount3","SupplierProductMapping"\."lastDiscount3"\)/);
   assert.match(source,/learnConfirmedLineCorrection\(tx,\{companyId,supplierId:found\.supplierId,line:corrected,actor:req\.user\}\)/);
   assert.match(source,/learnCentralInvoiceCorrection\(tx,\{actor:req\.user,companyId,supplierId:found\.supplierId,line:corrected\}\)/);
   assert.match(source,/return \{ok:true,\.\.\.c,invoiceUnit,stockUnitsPerInvoiceUnit,stockQuantity:c\.quantity\*stockUnitsPerInvoiceUnit,mappingLearned:learned,centralLearning\}/);

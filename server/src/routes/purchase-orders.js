@@ -181,23 +181,25 @@ async function learnConfirmedLineCorrection(tx,{companyId,supplierId,line,actor}
   if(!supplierId||!supplierCode||!productId)return false;
   if(isExciseChargeLine(line))return false;
   const quantity=Math.max(0.0001,n(line.quantity));
+  // Free goods teach the item match, never a 100% discount or a token price.
+  const terms=[line.discount1,line.discount2,line.discount3].some(value=>n(value)>=100)?null:line;
   const confirmedByUserId=await mappingConfirmationUserId(tx,{actor,companyId});
   await tx.$executeRaw`
     INSERT INTO "SupplierProductMapping" (
       "id","companyId","supplierId","supplierItemCode","productId","lastDescription","unitsPerPackage","lastUnitCost","lastDiscount1","lastDiscount2","lastDiscount3","lastExcisePerInvoiceUnit","lastMarkupPercent","usageCount","confirmedByUserId","confirmedAt","lastSeenAt","createdAt","updatedAt"
     ) VALUES (
-      ${id()},${companyId},${supplierId},${supplierCode},${productId},${line.description||null},${Math.max(1,Number(line.stockUnitsPerInvoiceUnit||1))},${n(line.unitCost)},${n(line.discount1)},${n(line.discount2)},${n(line.discount3)},${n(line.exciseTotal)/quantity},${n(line.markupPercent)},1,${confirmedByUserId},NOW(),NOW(),NOW(),NOW()
+      ${id()},${companyId},${supplierId},${supplierCode},${productId},${line.description||null},${Math.max(1,Number(line.stockUnitsPerInvoiceUnit||1))},${terms&&n(line.unitCost)},${terms&&n(line.discount1)},${terms&&n(line.discount2)},${terms&&n(line.discount3)},${terms&&n(line.exciseTotal)/quantity},${terms&&n(line.markupPercent)},1,${confirmedByUserId},NOW(),NOW(),NOW(),NOW()
     )
     ON CONFLICT ("companyId","supplierId","supplierItemCode") DO UPDATE SET
       "productId"=EXCLUDED."productId",
       "lastDescription"=COALESCE(EXCLUDED."lastDescription","SupplierProductMapping"."lastDescription"),
       "unitsPerPackage"=COALESCE(EXCLUDED."unitsPerPackage","SupplierProductMapping"."unitsPerPackage"),
-      "lastUnitCost"=EXCLUDED."lastUnitCost",
-      "lastDiscount1"=EXCLUDED."lastDiscount1",
-      "lastDiscount2"=EXCLUDED."lastDiscount2",
-      "lastDiscount3"=EXCLUDED."lastDiscount3",
-      "lastExcisePerInvoiceUnit"=EXCLUDED."lastExcisePerInvoiceUnit",
-      "lastMarkupPercent"=EXCLUDED."lastMarkupPercent",
+      "lastUnitCost"=COALESCE(EXCLUDED."lastUnitCost","SupplierProductMapping"."lastUnitCost"),
+      "lastDiscount1"=COALESCE(EXCLUDED."lastDiscount1","SupplierProductMapping"."lastDiscount1"),
+      "lastDiscount2"=COALESCE(EXCLUDED."lastDiscount2","SupplierProductMapping"."lastDiscount2"),
+      "lastDiscount3"=COALESCE(EXCLUDED."lastDiscount3","SupplierProductMapping"."lastDiscount3"),
+      "lastExcisePerInvoiceUnit"=COALESCE(EXCLUDED."lastExcisePerInvoiceUnit","SupplierProductMapping"."lastExcisePerInvoiceUnit"),
+      "lastMarkupPercent"=COALESCE(EXCLUDED."lastMarkupPercent","SupplierProductMapping"."lastMarkupPercent"),
       "usageCount"="SupplierProductMapping"."usageCount"+1,
       "confirmedByUserId"=EXCLUDED."confirmedByUserId",
       "confirmedAt"=NOW(),"lastSeenAt"=NOW(),"updatedAt"=NOW()`;

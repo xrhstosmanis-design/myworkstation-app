@@ -106,7 +106,11 @@ Branch `claude/staff-any-role-20261223`. Οι οθόνες εταιρείας δ
 - Κατάσταση: PR ανοιχτό.
 - Αρχείο: CHECKPOINTS/CHANGES/2026-12-23-claude-module-pricing-plan.md
 
-## 24/12/2026 — Ανάγνωση τιμολογίων με `gpt-6.1-terra`, τιμή πελατών και διπλή τυπωμένη έκπτωση · ASSIGNED Claude · AWAITING CI
+## 24/12/2026 — Γραμμές δώρων 100% στα τιμολόγια · ASSIGNED Claude · AWAITING CI
+
+Branch `fix/invoice-gift-lines-20261224`. Τα δώρα περνούν με μηδενική αξία, χωρίς να μηδενίζουν το κόστος του είδους ή να μαθαίνονται ως έκπτωση 100%. [Checkpoint](CHANGES/2026-12-24-invoice-gift-lines.md)
+
+## 24/12/2026 — Ανάγνωση τιμολογίων με `gpt-6.1-terra`, τιμή πελατών και διπλή τυπωμένη έκπτωση · ASSIGNED Claude · CI PASS · LIVE PASS (πρώτες 3 αναγνώσεις)
 
 Branch `fix/ai-model-terra-discount-20261224`. Νέα προεπιλογή μετά τη δοκιμή 20 τιμολογίων, τιμή κόστος + 50%, και η ίδια έκπτωση σε % και € αφαιρείται μία φορά. [Checkpoint](CHANGES/2026-12-24-invoice-model-terra-discount.md)
 
