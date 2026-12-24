@@ -39,7 +39,7 @@ async function load(db,companyId,storeId,items){
   const movements=await db.$queryRaw`SELECT m."sourceId" AS "orderId",m."productId",SUM(m."quantity") AS "quantity",MIN(m."createdAt") AS "postedAt"
     FROM "StockMovement" m WHERE m."storeId"=${storeId} AND m."sourceType"='PURCHASE_ORDER' AND m."sourceId"=ANY(${orderIds}::text[]) GROUP BY 1,2`;
   const productIds=[...new Set([...targetIds,...lines.map(line=>line.productId).filter(Boolean)])];
-  const products=await db.$queryRaw`SELECT p."id",p."name",p."active",p."trackStock",p."costPrice",sp."currentStock",sp."costPriceOverride",
+  const products=await db.$queryRaw`SELECT p."id",p."name",p."active",p."trackStock",p."costPrice",to_jsonb(p)->>'salePrice' AS "salePrice",sp."currentStock",sp."costPriceOverride",
       (SELECT MAX(COALESCE(sl."countedAt",st."finalizedAt")) FROM "StocktakeLine" sl JOIN "Stocktake" st ON st."id"=sl."stocktakeId"
         WHERE st."companyId"=${companyId} AND st."storeId"=${storeId} AND st."status"='FINALIZED' AND sl."productId"=p."id" AND sl."countedQuantity" IS NOT NULL) AS "countedAt"
     FROM "Product" p LEFT JOIN "StoreProduct" sp ON sp."productId"=p."id" AND sp."storeId"=${storeId}
@@ -91,7 +91,9 @@ function plan(data,items){
   const after=data.recent.map(row=>({...row,productId:moved.get(row.lineId)||row.productId}));
   const products=[...new Set(accepted.flatMap(line=>[line.fromProductId,line.productId]))].map(productId=>{
     const product=byProduct.get(productId),delta=round(accepted.reduce((sum,line)=>sum+(line.fromProductId===productId?line.fromDelta:0)+(line.productId===productId?line.toDelta:0),0));
-    const costPrice=n(product.costPrice),newest=after.filter(row=>row.productId===productId).sort((a,b)=>new Date(b.createdAt)-new Date(a.createdAt))[0];
+    // Token-billed free goods (see purchase-order-unresolved-guard) never decide the cost.
+    const paid=row=>!(pieceCost(row)<0.03&&pieceCost(row)<0.04*n(product.salePrice));
+    const costPrice=n(product.costPrice),newest=after.filter(row=>row.productId===productId&&paid(row)).sort((a,b)=>new Date(b.createdAt)-new Date(a.createdAt))[0];
     const cameFromMoved=accepted.some(line=>line.fromProductId===productId&&near(line.pieceCost,costPrice)),newestIsMoved=Boolean(newest&&moved.has(newest.lineId));
     const next=newest&&(cameFromMoved||newestIsMoved)?pieceCost(newest):costPrice;
     return {productId,name:product.name,stockBefore:n(product.currentStock),stockDelta:delta,stockAfter:round(n(product.currentStock)+delta),

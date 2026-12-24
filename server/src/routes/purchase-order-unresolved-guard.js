@@ -142,9 +142,12 @@ export async function applyPackStockCorrectionInTransaction(tx,{orderId,companyI
           VALUES (${crypto.randomUUID()},${order.storeId},${productId},'PURCHASE_PACK_CORRECTION',${delta},${pieceCost},'PURCHASE_ORDER',${orderId},${`Διόρθωση ΚΒ→ΤΜΧ αγοράς ${order.invoiceNumber||orderId}: ${agg.details.join(" | ")}`},${movementUserId})`;
       }
       // Received only as free goods: the stock enters, the known cost stays.
+      // Some suppliers bill free goods a token amount (0,01 €): below 3 cents and
+      // below 4% of the retail price is never a purchase price.
       if(agg.net>0)await tx.$executeRaw`
         UPDATE "Product" SET "costPrice"=${pieceCost},"updatedAt"=NOW()
-        WHERE "id"=${productId} AND "companyId"=${companyId}`;
+        WHERE "id"=${productId} AND "companyId"=${companyId}
+          AND NOT (${pieceCost}::numeric<0.03 AND ${pieceCost}::numeric<0.04*COALESCE("salePrice",0))`;
       audit.push({productId,postedQty:agg.postedQty,stockQty:agg.stockQty,delta,pieceCost,details:agg.details});
     }
 
