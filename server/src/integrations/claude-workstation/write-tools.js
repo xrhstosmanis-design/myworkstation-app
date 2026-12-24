@@ -7,6 +7,7 @@ import {priceCheckerConfirm, shelfLabelConfirm} from './price-checker-tools.js';
 import {athensDay} from './cash-tools.js';
 import {duplicateConfirm} from './duplicate-tools.js';
 import {archiveConfirm} from './archive-tools.js';
+import {posButtonConfirm} from './pos-button-tools.js';
 import {supplierConfirm} from './supplier-tools.js';
 import {productUpdateConfirm, productCardConfirm} from './product-update-tools.js';
 import {mappingConfirm} from './mapping-tools.js';
@@ -388,6 +389,7 @@ export const writeTools = [
         if (Object.hasOwn(shelfLabelConfirm, item.action)) return shelfLabelConfirm[item.action](grant, ctx, item);
         if (Object.hasOwn(duplicateConfirm, item.action)) return duplicateConfirm[item.action](grant, ctx, item);
         if (Object.hasOwn(archiveConfirm, item.action)) return archiveConfirm[item.action](grant, ctx, item);
+        if (Object.hasOwn(posButtonConfirm, item.action)) return posButtonConfirm[item.action](grant, ctx, item);
         if (Object.hasOwn(supplierConfirm, item.action)) return supplierConfirm[item.action](grant, ctx, item);
         if (Object.hasOwn(productUpdateConfirm, item.action)) return productUpdateConfirm[item.action](grant, ctx, item);
         if (Object.hasOwn(productCardConfirm, item.action)) return productCardConfirm[item.action](grant, ctx, item);

@@ -2,6 +2,9 @@
 
 Συνέχεια του [`ACTIVE_WORK_2026.md`](ACTIVE_WORK_2026.md), που έφτασε τα ~460 KB και παραμένει **ανέπαφο ιστορικό** (358 εγγραφές έως 18/12/2026). Εφαρμογή του κοινού κανόνα συνέχειας στο [`COMMON_WORK_RULE.md`](../docs/roadmap/COMMON_WORK_RULE.md): όταν το Markdown μεγαλώσει, συνεχίζουμε σε νέο αρχείο με σύνδεσμο προς το προηγούμενο.
 
+## 24/12/2026 — Claude MCP: κουμπί κατηγορίας POS με υποκατηγορίες · ASSIGNED Claude · AWAITING CI
+
+Branch `feat/mcp-pos-category-buttons-20261224`. Νέο εργαλείο `mws_prepare_pos_category_buttons` (προεπισκόπηση + `mws_confirm`) για κουμπί κατηγορίας με έως 12 υποκατηγορίες, π.χ. ΕΙΣΙΤΗΡΙΑ → ΟΛΟΚΛΗΡΑ / ΜΕΙΩΜΕΝΑ. Προαιρετικό `expectedVersion` στο PUT διάταξης. LAB NOT TESTED. [Checkpoint](CHANGES/2026-12-24-mcp-pos-category-buttons.md)
 ## 24/12/2026 — Τιμολόγια: κιλά σε είδη τεμαχίων και προμηθευτής σε επαναφορά · ASSIGNED Claude · AWAITING CI
 
 Branch `fix/kilo-lines-and-reopened-supplier`. USER FAIL Λυκόβρυση, ΤΔΑ 18310 και ΔΕΑΤ 6861. Κεντρική διόρθωση. [Checkpoint](CHANGES/2026-12-24-kilo-lines-piece-items.md)
