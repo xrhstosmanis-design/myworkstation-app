@@ -27,11 +27,15 @@
 ## 2026-12-23 — Φύλακας κέρδους (αύξηση κόστους → απώλεια/μήνα → προτεινόμενη λιανική)
 - Κατάσταση: PR ανοιχτό, AWAITING LAB (ΕΡΓΑΣΤΗΡΙΟ με module Claude).
 - Αρχείο: CHECKPOINTS/CHANGES/2026-12-23-profit-guard.md
-## 24/12/2026 — Τέλος στα περιττά κλειδώματα βάσης στην εκκίνηση · `fix/central-noop-ddl` · AWAITING CI
+## 24/12/2026 — Αλλαγή καρτέλας είδους σε τιμολόγια: προειδοποίηση και διόρθωση γραμμής · `feat/supplier-card-change` · AWAITING CI
+
+Αφορμή: KINDER BUENO μέσα στο KINDER ΕΚΠΛΗΞΗ. [Checkpoint](CHANGES/2026-12-24-supplier-card-change.md)
+
+## 24/12/2026 — Τέλος στα περιττά κλειδώματα βάσης στην εκκίνηση · `fix/central-noop-ddl` · LIVE 24/12 01:54
 
 Ένας κεντρικός έλεγχος αντί για εννέα επιμέρους PR. Απορροφά τα #4678, #4689, #4694, #4714, #4722, #4728 και τις στήλες του #4699. [Checkpoint](CHANGES/2026-12-24-central-noop-ddl.md)
 
-## 24/12/2026 — Δήλωση 8 πινάκων που δημιουργούνται αργότερα · `fix/declare-pending-tables` · AWAITING CI
+## 24/12/2026 — Δήλωση 8 πινάκων που δημιουργούνται αργότερα · `fix/declare-pending-tables` · LIVE 24/12 01:34
 
 Προλαμβάνει το ίδιο μπλοκάρισμα από πίστωση AI, προσαρμογές παραστατικών, RFID και Invoice Learning Lab. [Checkpoint](CHANGES/2026-12-24-declare-lazy-tables.md)
 

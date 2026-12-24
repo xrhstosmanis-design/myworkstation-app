@@ -1,6 +1,7 @@
 import {readConfirmedInvoiceMappings} from "../mydata-original.js";
 import {lockInvoiceStore} from "../lib/invoice-common-draft.js";
 import {invoiceMarginWarnings,invoiceCostJumpWarnings,invoicePackHintWarnings} from "../../../shared/product-margin-warnings.mjs";
+import {readSupplierCardChanges,acceptSupplierCardChanges} from "../services/supplier-card-changes.js";
 import {staffInvoiceCompanyProduct} from '../services/staff-invoice-company-product.js';
 import {readMyDataPrintedEconomicsReview} from "../lib/mydata-printed-economics-review.js";
 import {readMyDataDraftSourceLines} from "../lib/mydata-draft-source-lines.js";
@@ -395,7 +396,10 @@ async function readOrderDetail(db,found,companyId,req){
     ?await readMyDataDraftSourceLines(db,{companyId,storeId:found.storeId,orderId:found.id}):null;
   const comparedRows=await withPreviousPieceCost(db,found,rows,companyId);
   const costJumpWarnings=invoiceCostJumpWarnings({order:found,lines:comparedRows}),packHintWarnings=invoicePackHintWarnings({order:found,lines:comparedRows});
-  return {order:found,lines,totals,marginWarnings:invoiceMarginWarnings({order:found,lines:rows}),costJumpWarnings,packHintWarnings,...(mydataPrintedEconomics?{mydataPrintedEconomics}:{}),...(mydataLinePreview?{mydataLinePreview}:{})};
+  // Only while the invoice can still change: a posted one is history.
+  const cardChangeWarnings=found.status==="NEW"||found.status==="FINAL"&&found.awaitingInvoice
+    ?await readSupplierCardChanges(db,{companyId,supplierId:found.supplierId,orderId:found.id,lines:rows}):[];
+  return {order:found,lines,totals,marginWarnings:invoiceMarginWarnings({order:found,lines:rows}),costJumpWarnings,packHintWarnings,cardChangeWarnings,...(mydataPrintedEconomics?{mydataPrintedEconomics}:{}),...(mydataLinePreview?{mydataLinePreview}:{})};
 }
 
 export async function readPurchaseOrderInspection(db,actor,storeId,orderId,{now=new Date()}={}){
@@ -445,6 +449,18 @@ router.get("/:orderId/detail",async(req,res,next)=>{try{
   const found=await order(companyId,req.params.orderId);if(!found)return res.status(404).json({error:"Δεν βρέθηκε η παραγγελία."});
   if(req.user.staffAccess===true){if(found.storeId!==req.user.storeId)return res.status(404).json({error:'Δεν βρέθηκε στο επιλεγμένο κατάστημα.'});}else await repairPosOcrDisplayEconomics(found);
   res.json(await readOrderDetail(prisma,found,companyId,req));
+}catch(error){next(error)}});
+
+// "Yes, this card is right": the same supplier code and card stop warning.
+router.post("/:orderId/card-changes/accept",async(req,res,next)=>{try{
+  const body=z.object({lineIds:z.array(z.string().min(1).max(180)).min(1).max(500)}).strict().parse(req.body||{});
+  const found=await order(req.user.companyId,req.params.orderId);
+  if(!found||(req.user.storeId&&req.user.storeId!==found.storeId)||(req.posPurchaseOrderAccess&&req.posPurchaseOrderAccess.storeId!==found.storeId))return res.status(404).json({error:"Δεν βρέθηκε η παραγγελία."});
+  const accepted=await prisma.$transaction(async tx=>{
+    const lines=await tx.$queryRaw`SELECT l."id",l."productId",l."supplierCode",l."description",p."name" AS "productName" FROM "PurchaseOrderLine" l LEFT JOIN "Product" p ON p."id"=l."productId" WHERE l."orderId"=${found.id}`;
+    return acceptSupplierCardChanges(tx,{companyId:req.user.companyId,storeId:found.storeId,supplierId:found.supplierId,orderId:found.id,lines,lineIds:body.lineIds,user:req.user});
+  });
+  res.json({ok:true,accepted});
 }catch(error){next(error)}});
 
 router.post("/:orderId/saved-mappings",async(req,res,next)=>{try{
