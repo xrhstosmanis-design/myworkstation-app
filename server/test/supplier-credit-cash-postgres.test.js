@@ -164,3 +164,25 @@ test('native stale open till cannot apply credit cash, while historical complete
   const after=await snapshot(f);assert.equal((await applySupplierCreditCash(f.db,scope,input)).duplicate,true);assert.deepEqual(await snapshot(f),after);
  }finally{await f.close()}
 });
+test('returned empties and four-decimal finalized totals do not block the credit offset',{skip:!isolatedInvoiceDb()},async()=>{
+ const f=await fixture();try{
+  await f.db.$executeRawUnsafe('ALTER TABLE "StoreTransaction" ADD COLUMN IF NOT EXISTS "returnablePackagingOffset" numeric(12,2)');
+  // Invoice 235,74 - empties 3,20 = 232,54 paid; the credit prints 12,54.
+  await f.db.$executeRawUnsafe(`UPDATE "PurchaseDocument" SET "totalGross"=235.74 WHERE "id"='d-pos'`);
+  await f.db.$executeRawUnsafe(`UPDATE "StoreTransaction" SET "amount"=232.54,"returnablePackagingOffset"=3.20 WHERE "id"='payment'`);
+  await f.db.$executeRawUnsafe(`UPDATE "PurchaseDocument" SET "totalGross"=12.5364,"status"='APPROVED' WHERE "id"='credit'`);
+  const context=await supplierCreditCashContext(f.db,scope,'sup');
+  assert.equal(context.payments.length,1);assert.equal(context.payments[0].remainingAmount,232.54);assert.equal(context.credits[0].totalGross,12.54);
+  const before=await snapshot(f),input=await body(f,{expectedCreditAmount:context.credits[0].totalGross,expectedPaymentAmount:232.54});
+  const result=await applySupplierCreditCash(f.db,scope,input);
+  assert.equal(result.netCashAmount,220);assert.equal(result.negativePaymentAmount,-12.54);
+  const after=await snapshot(f);assert.deepEqual(after.StoreTransaction.find(r=>r.row.id==='payment'),before.StoreTransaction.find(r=>r.row.id==='payment'));
+  assert.deepEqual(after.StockMovement,before.StockMovement);
+ }finally{await f.close()}
+ const wrong=await fixture();try{
+  await wrong.db.$executeRawUnsafe('ALTER TABLE "StoreTransaction" ADD COLUMN IF NOT EXISTS "returnablePackagingOffset" numeric(12,2)');
+  await wrong.db.$executeRawUnsafe(`UPDATE "StoreTransaction" SET "amount"=46,"returnablePackagingOffset"=3 WHERE "id"='payment'`);
+  assert.equal((await supplierCreditCashContext(wrong.db,scope,'sup')).payments.length,0,'an unexplained difference still needs review');
+  await assert.rejects(applySupplierCreditCash(wrong.db,scope,await body(wrong,{expectedPaymentAmount:46})),e=>e.status===409);
+ }finally{await wrong.close()}
+});

@@ -4,7 +4,7 @@ const euro=v=>Number(v||0).toLocaleString('el-GR',{style:'currency',currency:'EU
 const date=v=>new Date(v).toLocaleDateString('el-GR',{timeZone:'Europe/Athens'});
 
 export default function StoreSupplierCreditCash({api,store,suppliers=[],allowCash=true,onChanged,onCompleted,setMessage}){
- const [supplierId,setSupplierId]=useState(''),[context,setContext]=useState(null),[creditId,setCreditId]=useState(''),[paymentId,setPaymentId]=useState(''),[mode,setMode]=useState('OFFSET'),[confirmed,setConfirmed]=useState(false),[reason,setReason]=useState(''),[error,setError]=useState(''),[busy,setBusy]=useState(false),[loading,setLoading]=useState(false);
+ const [supplierId,setSupplierId]=useState(''),[context,setContext]=useState(null),[creditId,setCreditId]=useState(''),[paymentId,setPaymentId]=useState(''),[mode,setMode]=useState('OFFSET'),[confirmed,setConfirmed]=useState(false),[reason,setReason]=useState('Πιστωτικό προμηθευτή'),[error,setError]=useState(''),[busy,setBusy]=useState(false),[loading,setLoading]=useState(false);
  const request=useRef(null),active=useRef(true),callbacks=useRef({api,onChanged,onCompleted,setMessage}),submitting=useRef(false);
  callbacks.current={api,onChanged,onCompleted,setMessage};
  useEffect(()=>{active.current=true;return()=>{active.current=false}},[]);
@@ -12,7 +12,13 @@ export default function StoreSupplierCreditCash({api,store,suppliers=[],allowCas
   let cancelled=false;setContext(null);setCreditId('');setPaymentId('');setConfirmed(false);setError('');setLoading(false);
   if(!supplierId||!allowCash)return;
   setLoading(true);
-  callbacks.current.api(`/api/transactions/stores/${encodeURIComponent(store.id)}/supplier-credit-cash?supplierId=${encodeURIComponent(supplierId)}`).then(data=>{if(!cancelled)setContext(data)}).catch(e=>{if(!cancelled)setError(e.message)}).finally(()=>{if(!cancelled)setLoading(false)});
+  callbacks.current.api(`/api/transactions/stores/${encodeURIComponent(store.id)}/supplier-credit-cash?supplierId=${encodeURIComponent(supplierId)}`).then(data=>{
+   if(cancelled)return;setContext(data);
+   // One possible choice needs no search; the operator still confirms the net cash.
+   const open=(data.payments||[]).filter(p=>p.remainingAmount>0);
+   if(data.credits?.length===1)setCreditId(data.credits[0].id);
+   if(open.length===1)setPaymentId(open[0].id);
+  }).catch(e=>{if(!cancelled)setError(e.message)}).finally(()=>{if(!cancelled)setLoading(false)});
   return()=>{cancelled=true};
  },[store.id,supplierId,allowCash]);
  useEffect(()=>{request.current=null;setConfirmed(false)},[store.id,supplierId,creditId,paymentId,mode]);

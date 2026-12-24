@@ -2,14 +2,14 @@ import React,{useEffect,useRef,useState} from 'react';
 const euro=v=>Number(v||0).toLocaleString('el-GR',{style:'currency',currency:'EUR'});
 
 export default function StoreCreditPaymentOptions({api,storeId,supplierId,amount,original,busy,onChange}){
- const [mode,setMode]=useState(''),[payments,setPayments]=useState([]),[paymentId,setPaymentId]=useState(''),[reason,setReason]=useState(''),[confirmed,setConfirmed]=useState(false),[error,setError]=useState(''),[loading,setLoading]=useState(false);
+ const [mode,setMode]=useState(''),[payments,setPayments]=useState([]),[paymentId,setPaymentId]=useState(''),[reason,setReason]=useState('Πιστωτικό προμηθευτή'),[confirmed,setConfirmed]=useState(false),[error,setError]=useState(''),[loading,setLoading]=useState(false);
  const [invoices,setInvoices]=useState([]),[invoiceId,setInvoiceId]=useState(''),[netInput,setNetInput]=useState(''),[invoiceStatus,setInvoiceStatus]=useState('');
  const callback=useRef(onChange);callback.current=onChange;
  useEffect(()=>{
   let cancelled=false;setPayments([]);setPaymentId('');setConfirmed(false);setError('');setLoading(false);
   if(!supplierId||!['OFFSET','CASH_RETURN'].includes(mode))return;
   setLoading(true);
-  api(`/api/transactions/stores/${encodeURIComponent(storeId)}/supplier-credit-cash?supplierId=${encodeURIComponent(supplierId)}`).then(c=>{if(!cancelled)setPayments(c.payments)}).catch(e=>{if(!cancelled)setError(e.message)}).finally(()=>{if(!cancelled)setLoading(false)});
+  api(`/api/transactions/stores/${encodeURIComponent(storeId)}/supplier-credit-cash?supplierId=${encodeURIComponent(supplierId)}`).then(c=>{if(cancelled)return;setPayments(c.payments);const open=c.payments.filter(p=>p.remainingAmount>0);if(open.length===1)setPaymentId(open[0].id)}).catch(e=>{if(!cancelled)setError(e.message)}).finally(()=>{if(!cancelled)setLoading(false)});
   return()=>{cancelled=true};
  },[api,storeId,supplierId,mode]);
  useEffect(()=>{
