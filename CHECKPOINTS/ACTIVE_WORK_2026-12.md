@@ -18,6 +18,10 @@ Branch `feat/credit-offset-closed-shift-20261224`. Συμψηφισμός πισ
 
 Branch `fix/pos-needless-calls-20261224`. Τραπέζια χωρίς 403, ελαφρύτερος έλεγχος αρνητικού περιθωρίου, καταμέτρηση απορρίψεων ανά λεπτό. Κεντρικά, για όλα τα καταστήματα. Καλύπτει το #4677. [Checkpoint](CHANGES/2026-12-24-pos-needless-calls.md)
 
+## 24/12/2026 — POS: ειδοποιήσεις Price Checker σε κατάστημα χωρίς πρόσβαση · ASSIGNED Claude · AWAITING CI
+
+Branch `fix/price-checker-alerts-403-20261224`. Μετά από άρνηση το POS ξαναρωτά σε 30 λεπτά αντί για 1. Κεντρικά, για όλα τα καταστήματα. [Checkpoint](CHANGES/2026-12-24-price-checker-alerts-retry.md)
+
 ## 24/12/2026 — POS: πληρωμή προμηθευτή σε μία οθόνη · ASSIGNED Claude · AWAITING CI
 
 Branch `feat/pos-one-screen-supplier-payment-20261224`. Τιμολόγιο − κενά − πιστωτικό = μετρητά στον πωλητή. Περιέχει και το #4971. [Checkpoint](CHANGES/2026-12-24-one-screen-supplier-payment.md)
