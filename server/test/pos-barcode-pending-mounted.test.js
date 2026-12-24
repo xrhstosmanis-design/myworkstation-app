@@ -67,3 +67,21 @@ test('an old keyed modal cannot notify the next store when its in-flight save fi
   assert.equal(changed,0);assert.doesNotMatch(document.body.textContent,/old A completed/);
  }finally{await h.close()}
 });
+
+test('a barcode owned by another card offers the merge of the two cards only with the merge handler',async()=>{
+ const h=await mount('../../client/src/components/store/PosBarcodeRegistrationModal.jsx');
+ try{
+  const merged=[],api=async(path,options={})=>{
+   if(path.endsWith('/label-settings'))return{};
+   if(options.method==='POST')throw Object.assign(Error('Το barcode υπάρχει ήδη στο προϊόν «OWNER».'),{status:409,code:'BARCODE_IN_USE',conflictProduct:{id:'owner',name:'OWNER',sku:'10'}});
+   return{rows:[{id:'p',sku:'20',name:'PENDING',barcodes:[],salePrice:2}],missingCount:1,totalMatches:1};
+  };
+  const C=h.exports.default,props={api,store:{id:'A'},onClose(){},onChanged(){}},button=text=>[...document.querySelectorAll('button')].find(b=>b.textContent.includes(text));
+  await h.render(C,{...props,onMerge:items=>merged.push(items)});await h.wait();
+  await h.click(document.querySelector('.pos-barcode-results>button'));assert.equal(button('Συγχώνευση καρτελών'),undefined);
+  await h.input(document.querySelector('input[placeholder="Σκάναρε ή πληκτρολόγησε"]'),'4011800002718');await h.click(button('Σύνδεση barcode με το προϊόν'));await h.wait(20);
+  await h.click(button('Συγχώνευση καρτελών'));
+  assert.deepEqual(merged,[[{id:'owner',name:'OWNER',sku:'10'},{id:'p',name:'PENDING',sku:'20'}]]);
+  await h.render(C,props);assert.equal(button('Συγχώνευση καρτελών'),undefined);assert.match(document.body.textContent,/Συγχώνευση διπλοεγγραφών από POS/);
+ }finally{await h.close()}
+});

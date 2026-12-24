@@ -68,7 +68,7 @@ const newCardBlank=()=>({name:"",sku:"",description:"",categoryId:"",subcategory
 
 function Modal({title,children,onClose,wide=false,className=""}){return <div className="ia-modal-backdrop"><section className={`ia-modal ${wide?"wide":""} ${className}`} ><header><b>{title}</b><button onClick={onClose}><X/></button></header>{children}</section></div>}
 
-export default function InventoryArchivePanel({api,storeId,stores=[],onClose,initialProduct=null,onInitialProductHandled,readOnly=false,operatorCapabilities=null,onOrders=null,staffCardEdit=false,reportCardView=false,staffPriceEdit=false,staffPrint=false,stockMovementRead=false,companyId=null,staffRights=null,staffTransferStores=[]}){
+export default function InventoryArchivePanel({api,storeId,stores=[],onClose,initialProduct=null,onInitialProductHandled,initialMerge=null,onInitialMergeHandled,readOnly=false,operatorCapabilities=null,onOrders=null,staffCardEdit=false,reportCardView=false,staffPriceEdit=false,staffPrint=false,stockMovementRead=false,companyId=null,staffRights=null,staffTransferStores=[]}){
   // Owner actions handed to this operator one by one; everything else stays read only.
   const staffCan=key=>readOnly&&Array.isArray(staffRights)&&staffRights.includes(key);
   const operatorMode=operatorCapabilities!==null;
@@ -265,7 +265,7 @@ export default function InventoryArchivePanel({api,storeId,stores=[],onClose,ini
   });
 
   const startMerge = (items, fromDuplicates = false) => {
-    if ((readOnly && !staffCan("products.merge")) || (operatorMode && (!fromDuplicates || !can("merge"))) || loading || items.length < 2 || items.length > 4) return;
+    if ((readOnly && !staffCan("products.merge")) || (operatorMode && !can("merge")) || loading || items.length < 2 || items.length > 4) return;
     setError("");
     setMerge({items, fromDuplicates, targetId:"", preview:null, reason:"", confirmed:false, requestId:crypto.randomUUID()});
     setModal("merge");
@@ -351,6 +351,12 @@ export default function InventoryArchivePanel({api,storeId,stores=[],onClose,ini
     openingProductRef.current=productId;
     openEdit(initialProduct,initialProduct.tab||"basic").finally(()=>onInitialProductHandled?.());
   },[initialProduct?.productId,storeId]);
+  useEffect(()=>{
+    if(!initialMerge||!storeId||loading||modal)return;
+    if(can("merge"))startMerge(initialMerge);
+    else setError("Δεν έχεις δικαίωμα συγχώνευσης ειδών από το BackOffice.");
+    onInitialMergeHandled?.();
+  },[initialMerge,storeId,loading,modal]);
   const editChange=(key,value)=>setEdit(x=>({...x,draft:{...x.draft,[key]:value}}));
   const removeSupplierCode=index=>setEdit(x=>{
     const supplierCodes=x.draft.supplierCodes.filter((_,i)=>i!==index);
@@ -473,7 +479,7 @@ export default function InventoryArchivePanel({api,storeId,stores=[],onClose,ini
       {staffCan("products.import")&&<button type="button" disabled={loading} onClick={()=>setModal("import")}><FileSpreadsheet/>Εισαγωγή από Excel</button>}
       {staffCan("products.preparation")&&<button type="button" disabled={!selected||loading} onClick={()=>setPreparation({id:selected.productId,name:selected.name,sku:selected.sku})}><ClipboardList/>Συνταγή / παρασκευή</button>}
       {staffCan("products.delivery")&&<button type="button" disabled={!selected||loading} onClick={()=>selected&&openDelivery(selected)}><Truck/>e‑Delivery</button>}
-      {!readOnly&&<><button onClick={openNewCard} disabled={loading||!can("create")}><PackagePlus/>Νέο είδος</button><button disabled={loading||(!can("edit")&&!can("prices"))} onClick={openBulk}><Edit3/>Ομαδική διόρθωση</button><button disabled={operatorMode||loading||checked.length<2||checked.length>4} onClick={openMerge}><ArrowRightLeft/>Συγχώνευση ειδών</button><button disabled={operatorMode||loading||!selected||Number(selected.currentStock||0)<=0} onClick={openTransfer}><ArrowRightLeft/>Μεταφορά</button><button disabled={operatorMode&&!onOrders} onClick={()=>openOrders()}><ClipboardList/>Παραγγελία</button><button disabled={!can("create")||!can("edit")||!can("prices")||!can("barcodes")} onClick={()=>setModal("import")}><FileSpreadsheet/>Εισαγωγή από Excel</button><button disabled={!can("print")} onClick={()=>window.print()}><Printer/>Εκτύπωση</button><button disabled={!selected} onClick={()=>selected&&openDelivery(selected)}><Truck/>e‑Delivery</button>{operatorMode&&<button disabled={!selected} onClick={()=>setOperatorMenu(selected)}>Ενέργειες είδους</button>}</>}</div><label className="ia-page-size">Γραμμές ανά σελίδα<select value={pageSize} onChange={e=>setPageSize(Number(e.target.value))}><option>50</option><option>100</option><option>200</option></select></label></footer>
+      {!readOnly&&<><button onClick={openNewCard} disabled={loading||!can("create")}><PackagePlus/>Νέο είδος</button><button disabled={loading||(!can("edit")&&!can("prices"))} onClick={openBulk}><Edit3/>Ομαδική διόρθωση</button><button disabled={(operatorMode&&!can("merge"))||loading||checked.length<2||checked.length>4} title="Τσέκαρε 2 έως 4 καρτέλες του ίδιου προϊόντος" onClick={openMerge}><ArrowRightLeft/>Συγχώνευση ειδών</button><button disabled={operatorMode||loading||!selected||Number(selected.currentStock||0)<=0} onClick={openTransfer}><ArrowRightLeft/>Μεταφορά</button><button disabled={operatorMode&&!onOrders} onClick={()=>openOrders()}><ClipboardList/>Παραγγελία</button><button disabled={!can("create")||!can("edit")||!can("prices")||!can("barcodes")} onClick={()=>setModal("import")}><FileSpreadsheet/>Εισαγωγή από Excel</button><button disabled={!can("print")} onClick={()=>window.print()}><Printer/>Εκτύπωση</button><button disabled={!selected} onClick={()=>selected&&openDelivery(selected)}><Truck/>e‑Delivery</button>{operatorMode&&<button disabled={!selected} onClick={()=>setOperatorMenu(selected)}>Ενέργειες είδους</button>}</>}</div><label className="ia-page-size">Γραμμές ανά σελίδα<select value={pageSize} onChange={e=>setPageSize(Number(e.target.value))}><option>50</option><option>100</option><option>200</option></select></label></footer>
 
 
 

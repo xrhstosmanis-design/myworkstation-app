@@ -41,3 +41,27 @@ test('mounted Archive selects dependent taxonomy/real VAT, store price payload, 
  await act(async()=>root.render(React.createElement(module.exports.default,{api,storeId:'B',stores:[{id:'B',name:'CONTROL'}],onClose(){}})));assert.equal(document.querySelector('.ia-modal'),null);assert.equal(button('Συγχώνευση ειδών').disabled,true);
  }finally{await act(async()=>root.unmount());dom.window.close();for(const [key,d]of previous){if(d)Object.defineProperty(globalThis,key,d);else delete globalThis[key]}}
 });
+
+test('POS operator merges differently named cards only with the merge grant and can start from a barcode conflict',async()=>{
+ const dom=new JSDOM('<div id="root"></div>',{url:'https://isolated.invalid/'}),keys=['window','document','navigator','HTMLElement','Node','Event','IS_REACT_ACT_ENVIRONMENT'],previous=new Map(keys.map(k=>[k,Object.getOwnPropertyDescriptor(globalThis,k)]));
+ for(const key of keys)Object.defineProperty(globalThis,key,{configurable:true,writable:true,value:key==='IS_REACT_ACT_ENVIRONMENT'?true:dom.window[key]});
+ const React=await import('react'),{createRoot}=await import('react-dom/client'),{act}=React;
+ const compiled=await build({entryPoints:[fileURLToPath(new URL('../../client/src/components/commerce/InventoryArchivePanel.jsx',import.meta.url))],bundle:true,write:false,format:'cjs',platform:'node',loader:{'.css':'empty'},external:['react','react-dom','react-dom/client','react/jsx-runtime']});
+ const module={exports:{}};new Function('require','module','exports',compiled.outputFiles[0].text)(createRequire(import.meta.url),module,module.exports);
+ const rows=[{productId:'p1',sku:'1',name:'HARIBO MIX FIZZ',salePrice:1.5,currentStock:0},{productId:'p2',sku:'2',name:'Mix Fizz ζελίνι',salePrice:1.5,currentStock:3}];
+ const api=async()=>({items:rows,categories:[],subcategories:[],taxonomy:{categories:[],subcategories:[]},vatDepartments:[],page:1,pages:1,total:2,totals:{}});
+ const button=text=>[...document.querySelectorAll('button')].find(b=>b.textContent===text),rights={read:true,edit:true,prices:true,barcodes:true};
+ const base={api,storeId:'A',stores:[{id:'A',name:'LAB'}],onClose(){}},C=module.exports.default;let root=createRoot(document.getElementById('root'));
+ const render=props=>act(async()=>{root.render(React.createElement(C,{...base,...props}));await new Promise(r=>setTimeout(r,10))});
+ const restart=async()=>{await act(async()=>root.unmount());root=createRoot(document.getElementById('root'))};
+ try{
+  await render({operatorCapabilities:{...rights,merge:false}});await act(async()=>document.querySelector('.ia-row.head input[type=checkbox]').click());assert.equal(button('Συγχώνευση ειδών').disabled,true);
+  await restart();await render({operatorCapabilities:{...rights,merge:true}});assert.equal(button('Συγχώνευση ειδών').disabled,true);
+  await act(async()=>document.querySelector('.ia-row.head input[type=checkbox]').click());await act(async()=>button('Συγχώνευση ειδών').click());
+  assert.match(document.querySelector('.ia-modal').textContent,/Συγχώνευση 2 ειδών/);assert.equal(button('Επιβεβαίωση συγχώνευσης').disabled,true);
+  const items=[{id:'p1',name:'HARIBO MIX FIZZ',sku:'1'},{id:'p2',name:'Mix Fizz ζελίνι',sku:'2'}];
+  await restart();let handled=0;await render({operatorCapabilities:{...rights,merge:true},initialMerge:items,onInitialMergeHandled(){handled++}});
+  assert.ok(handled>=1);assert.match(document.querySelector('.ia-modal').textContent,/HARIBO MIX FIZZ/);
+  await restart();await render({operatorCapabilities:{...rights,merge:false},initialMerge:items,onInitialMergeHandled(){}});assert.equal(document.querySelector('.ia-modal'),null);
+ }finally{await act(async()=>root.unmount());dom.window.close();for(const [key,d]of previous){if(d)Object.defineProperty(globalThis,key,d);else delete globalThis[key]}}
+});
