@@ -6,6 +6,10 @@
 
 Η πρώτη δοκιμή απόδειξης σταμάτησε πριν την ταμειακή, γιατί έλειπε το προφίλ τμημάτων του καταστήματος. Αλλαγή μόνο για το ΨΥΧΙΚΟ. AWAITING CI. [Checkpoint](CHANGES/2026-12-24-rbs-psychiko-vat-profile.md)
 
+## 24/12/2026 — Συγχώνευση διπλών ειδών από POS και σύγκρουση barcode · `fix/central-product-merge-20261224` · AWAITING CI
+
+USER FAIL Διαδόχου: σφάλμα 500 λόγω αργού ελέγχου αποδείξεων, και καμία συγχώνευση από POS με διαφορετικό όνομα. [Checkpoint](CHANGES/2026-12-24-central-product-merge.md)
+
 ## 24/12/2026 — Σύνδεση καταγραφικού Hikvision με το Audit · `feat/hikvision-video-connector` · ΠΡΟΧΕΙΡΟ
 
 Εικόνα και βίντεο συμβάντων POS από Hikvision, χωρίς ήχο, με εύκολη εγκατάσταση. Πιλοτικό ΨΥΧΙΚΟ, AWAITING LAB. [Checkpoint](CHANGES/2026-12-24-hikvision-video-connector.md)

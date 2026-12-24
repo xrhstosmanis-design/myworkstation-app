@@ -178,7 +178,7 @@ router.post("/stores/:storeId/barcode-registration",async(req,res,next)=>{
     if(!product)return res.status(404).json({error:"Το προϊόν δεν είναι ενεργό στο συγκεκριμένο κατάστημα."});
     const result=await prisma.$transaction(async tx=>{
       const conflicts=await tx.$queryRaw`SELECT pb."productId",p."name",p."sku" FROM "ProductBarcode" pb JOIN "Product" p ON p."id"=pb."productId" WHERE p."companyId"=${req.user.companyId} AND pb."barcode"=${body.barcode} LIMIT 1`;
-      if(conflicts[0]&&conflicts[0].productId!==product.id){const error=new Error(`Το barcode ${body.barcode} υπάρχει ήδη στο προϊόν «${conflicts[0].name}»${conflicts[0].sku?` (${conflicts[0].sku})`:""}.`);error.status=409;throw error}
+      if(conflicts[0]&&conflicts[0].productId!==product.id){const error=new Error(`Το barcode ${body.barcode} υπάρχει ήδη στο προϊόν «${conflicts[0].name}»${conflicts[0].sku?` (${conflicts[0].sku})`:""}. Αν είναι το ίδιο προϊόν, κάνε συγχώνευση των δύο καρτελών.`);error.status=409;error.conflictProduct={id:conflicts[0].productId,name:conflicts[0].name,sku:conflicts[0].sku||null};throw error}
       let barcodeId;
       if(conflicts[0])barcodeId=(await tx.$queryRaw`SELECT "id" FROM "ProductBarcode" WHERE "productId"=${product.id} AND "barcode"=${body.barcode} LIMIT 1`)[0].id;
       else{barcodeId=crypto.randomUUID();await tx.$executeRaw`INSERT INTO "ProductBarcode" ("id","productId","barcode","unitMultiplier","salePrice") VALUES (${barcodeId},${product.id},${body.barcode},1,${access.changeRetail?(body.salePrice??null):null})`}
@@ -191,7 +191,7 @@ router.post("/stores/:storeId/barcode-registration",async(req,res,next)=>{
     });
     await audit(req,store,"POS_BARCODE_REGISTERED",{productId:product.id,productName:product.name,barcode:body.barcode,requestedPrice:body.salePrice??null,priceStatus:result.priceStatus,priceRequestId:result.requestId});
     res.status(201).json({ok:true,product:{id:product.id,name:product.name},barcode:{id:result.barcodeId,barcode:body.barcode,salePrice:result.priceStatus==="APPLIED"?body.salePrice:null},priceStatus:result.priceStatus,message:result.priceStatus==="PENDING_APPROVAL"?"Το barcode αποθηκεύτηκε. Η νέα τιμή στάλθηκε για έγκριση.":"Το νέο barcode αποθηκεύτηκε."});
-  }catch(error){if(error?.name==="ZodError")return res.status(400).json({error:error.issues?.[0]?.message||"Τα στοιχεία barcode δεν είναι έγκυρα."});next(error)}
+  }catch(error){if(error?.name==="ZodError")return res.status(400).json({error:error.issues?.[0]?.message||"Τα στοιχεία barcode δεν είναι έγκυρα."});if(error?.conflictProduct)return res.status(409).json({error:error.message,code:"BARCODE_IN_USE",conflictProduct:error.conflictProduct});next(error)}
 });
 
 const managementRoles=new Set(["SUPER_ADMIN","OWNER","ADMIN","MANAGER"]);
