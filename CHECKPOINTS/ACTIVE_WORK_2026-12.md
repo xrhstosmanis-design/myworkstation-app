@@ -35,6 +35,10 @@
 
 Προλαμβάνει το ίδιο μπλοκάρισμα από πίστωση AI, προσαρμογές παραστατικών, RFID και Invoice Learning Lab. [Checkpoint](CHANGES/2026-12-24-declare-lazy-tables.md)
 
+## 24/12/2026 — Κάρτες μισθοδοσίας Τόνιας και Καλούδη · ASSIGNED Claude · AWAITING CI
+
+Branch `data/payroll-cards-tonia-kaloudis-20261224`. [Checkpoint](CHANGES/2026-12-24-payroll-cards-tonia-kaloudis.md)
+
 ## 23/12/2026 — Deploy blocker: πίνακες efood LAB στον κατάλογο εκκίνησης · `fix/efood-tables-lifecycle` · AWAITING DEPLOY
 
 Αποκλείει κάθε νέα εκκίνηση από τις 20:52. Αντικαθιστά το #4947. Περιλαμβάνει δοκιμή που το αποτρέπει στο μέλλον. [Checkpoint](CHANGES/2026-12-23-efood-tables-startup-catalogue.md)
