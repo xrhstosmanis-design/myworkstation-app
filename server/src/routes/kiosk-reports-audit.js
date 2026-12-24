@@ -474,6 +474,10 @@ router.get("/audit-events/:sourceType/:sourceId/video-context",requireManagement
       event=generated[0];
     }
     if(!event)return res.json({available:false,reason:"Δεν ήταν δυνατή η δημιουργία on-demand Video Event.",realVideoOpened:false});
+    if(event.operatorId&&event.operatorName===event.operatorId){
+      const names=await prisma.$queryRaw`SELECT COALESCE((SELECT u."fullName" FROM "User" u WHERE u."id"=${event.operatorId} AND u."companyId"=${event.companyId} LIMIT 1),(SELECT o."displayName" FROM "StoreOperatorCredential" o WHERE o."id"=${event.operatorId} AND o."companyId"=${event.companyId} AND o."storeId"=${event.storeId} LIMIT 1)) AS "name"`;
+      event={...event,operatorName:names[0]?.name||null};
+    }
     if(selectedCamera&&process.env.MWS_JUMBO_LAB_EVENT_CLIP==="1"&&selectedCamera===jumboCameraKey(event.storeId)){
       if(!new RegExp(JUMBO_LAB_POS1_PATTERN,"i").test(String(event.terminalPos).trim())||!["StoreTransaction","PosSaleActionAudit"].includes(sourceType))
         return res.json({available:false,reason:"Η Jumbo είναι διαθέσιμη για νέα συμβάντα του LAB POS 1.",realVideoOpened:false});

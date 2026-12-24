@@ -204,7 +204,8 @@ function Get-RecordingSeconds([hashtable]$Context,[string]$Path) {
   if ($probe.Errors -match 'Duration: (\d+):(\d+):(\d+)') { return [int]$Matches[1]*3600+[int]$Matches[2]*60+[int]$Matches[3] }
   return $null
 }
-function Get-VideoFilter { return '-vf "scale=w=min(1280\,iw):h=-2,fps=15" -c:v libx264 -preset veryfast -crf 27 -pix_fmt yuv420p -threads 2 -movflags +faststart' }
+# "1080P Lite" channels store half the width (960x1080). They are stretched back to 16:9.
+function Get-VideoFilter { return '-vf "scale=w=if(lt(iw/ih\,1.2)\,min(1280\,trunc(ih*8/9)*2)\,min(1280\,iw)):h=if(lt(iw/ih\,1.2)\,trunc(min(1280\,trunc(ih*8/9)*2)*9/32)*2\,-2),setsar=1,fps=15" -c:v libx264 -preset veryfast -crf 27 -pix_fmt yuv420p -threads 2 -movflags +faststart' }
 function Test-ClipFile([string]$Path) { return ((Test-Path -LiteralPath $Path -PathType Leaf) -and (Get-Item -LiteralPath $Path).Length -ge 1024) }
 function Save-ClipByDownload([hashtable]$Context,[object]$Segment,[string]$PlaybackUri,[DateTime]$From,[int]$Want,[string]$Mp4) {
   $raw=$Mp4+'.ps'; $culture=[Globalization.CultureInfo]::InvariantCulture

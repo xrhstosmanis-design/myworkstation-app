@@ -97,6 +97,9 @@ try{
       Assert ($failure -match '^HIKVISION_PLAYBACK_') ('Closed playback port: '+$failure+' / '+$direct+' / '+($context.Trace -join ' | '))
       Assert ($context.Trace.Count -eq 3 -and ($context.Trace -join ' ') -notmatch 'mock-pass|rtsp:') 'Trace is incomplete or shows the login'
     }
+    $lite=Join-Path $work 'lite.ps';& $Ffmpeg -y -loglevel error -f lavfi -i 'testsrc=size=960x1080:rate=5:duration=30' -c:v libx264 -preset ultrafast -f vob $lite
+    $base=Start-Mock @{} $lite;$context=New-TestContext $base;Save-HikvisionClip $context 4 $from $to $out;$text=Get-Streams $out
+    Assert ($text -match '1280x720') ('Half-width recording must become 16:9: '+$text);Write-Host 'PASS 1080P Lite as 16:9';Remove-Item $out
     $noise=Join-Path $work 'noise.ps';$junk=New-Object byte[] 200000;(New-Object Random 7).NextBytes($junk);[IO.File]::WriteAllBytes($noise,$junk)
     $base=Start-Mock @{} $noise;$context=New-TestContext $base
     $context.RtspPort=9;Assert ((Get-Failure {Save-HikvisionClip $context 4 $from $to $out}) -ne 'NO_FAILURE' -and $context.Trace[0] -match 'HIKVISION_CLIP_UNREADABLE') 'Unreadable recording'
