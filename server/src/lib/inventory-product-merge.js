@@ -5,6 +5,8 @@ import {inventorySupplierMergePlan,applyInventorySupplierMerge} from './inventor
 const fail=(message,status=409)=>{throw Object.assign(new Error(message),{status})};
 const selection=z.object({storeId:z.string().min(1),productIds:z.array(z.string().min(1)).min(2).max(4),targetId:z.string().min(1)});
 const blockerDetailLimit=20;
+// A cold database cache must not turn a valid merge into an internal error.
+const mergeTransaction={maxWait:10000,timeout:25000};
 const hash=value=>createHash('sha256').update(JSON.stringify(value)).digest('hex');
 function access(user,body,scope){const operatorAllowed=user?.tokenType==='STORE_OPERATOR'&&scope?.kind==='POS_INVENTORY'&&scope.capabilities.merge===true&&scope.actorId===user.id&&scope.companyId===user.companyId&&scope.storeId===body.storeId;
  if(!user?.companyId||(!operatorAllowed&&(user.tokenType==='STORE_OPERATOR'||!['OWNER','SUPER_ADMIN'].includes(user.role)))||(user.storeId&&user.storeId!==body.storeId))fail('Δεν επιτρέπεται η συγχώνευση στο κατάστημα.',403);if(new Set(body.productIds).size!==body.productIds.length||!body.productIds.includes(body.targetId))fail('Επίλεξε 2–4 διαφορετικά είδη και ποιο θα κρατηθεί.',400)}
@@ -89,16 +91,19 @@ async function preview(tx,user,body){
  if((await tx.$queryRaw`SELECT l."id" FROM "OnlineOrderLine" l JOIN "OnlineOrder" o ON o."id"=l."orderId" WHERE o."companyId"=${company} AND o."storeId"=${body.storeId} AND o."status" NOT IN ('DELIVERED','CANCELLED') AND l."productId"=ANY(${ids}::text[]) LIMIT 1`).length)blockers.push('Υπάρχει ανοικτή online παραγγελία με επιλεγμένο είδος.');
  if((await tx.$queryRaw`SELECT to_regclass('"TableOrder"')::text AS "tableName"`)[0]?.tableName&&(await tx.$queryRaw`SELECT l."id" FROM "TableOrderLine" l JOIN "TableOrder" o ON o."id"=l."orderId" WHERE o."companyId"=${company} AND o."storeId"=${body.storeId} AND o."status" NOT IN ('PAID','CANCELLED') AND l."productId"=ANY(${ids}::text[]) LIMIT 1`).length)blockers.push('Υπάρχει ανοικτή παραγγελία τραπεζιού με επιλεγμένο είδος.');
  if((await tx.$queryRaw`SELECT "productId" FROM "StoreBakedBalance" WHERE "companyId"=${company} AND "storeId"=${body.storeId} AND "productId"=ANY(${ids}::text[]) AND "enabled"=true LIMIT 1`).length)blockers.push('Υπάρχει ενεργή διαχείριση ψημένων ειδών.');
- if((await tx.$queryRaw`SELECT to_regclass('"RbsCapDriverV1Request"')::text AS "tableName"`)[0]?.tableName&&(await tx.$queryRaw`SELECT r."id" FROM "RbsCapDriverV1Request" r WHERE r."companyId"=${company} AND r."storeId"=${body.storeId} AND r."status" NOT IN ('SALE_COMMITTED','DECLINED') AND EXISTS (SELECT 1 FROM jsonb_array_elements(CASE WHEN jsonb_typeof(r."checkoutJson"->'items')='array' THEN r."checkoutJson"->'items' ELSE '[]'::jsonb END || CASE WHEN jsonb_typeof(r."checkoutJson"->'resolvedItems')='array' THEN r."checkoutJson"->'resolvedItems' ELSE '[]'::jsonb END) item WHERE item->>'productId'=ANY(${ids}::text[])) LIMIT 1`).length)blockers.push('Εκκρεμεί πληρωμή ή έκδοση απόδειξης για επιλεγμένο είδος. Ολοκλήρωσε πρώτα τη συναλλαγή.');
+ // Name the open statuses (the table's CHECK constraint lists every status) so
+ // the ("storeId","status","createdAt") index is used. NOT IN read the store's
+ // whole receipt history: up to 28 seconds from disk.
+ if((await tx.$queryRaw`SELECT to_regclass('"RbsCapDriverV1Request"')::text AS "tableName"`)[0]?.tableName&&(await tx.$queryRaw`SELECT r."id" FROM "RbsCapDriverV1Request" r WHERE r."companyId"=${company} AND r."storeId"=${body.storeId} AND r."status" IN ('PREPARED','CLAIMED','DISPATCHED','OPERATOR_CONFIRMED','REQUIRES_CHECK') AND EXISTS (SELECT 1 FROM jsonb_array_elements(CASE WHEN jsonb_typeof(r."checkoutJson"->'items')='array' THEN r."checkoutJson"->'items' ELSE '[]'::jsonb END || CASE WHEN jsonb_typeof(r."checkoutJson"->'resolvedItems')='array' THEN r."checkoutJson"->'resolvedItems' ELSE '[]'::jsonb END) item WHERE item->>'productId'=ANY(${ids}::text[])) LIMIT 1`).length)blockers.push('Εκκρεμεί πληρωμή ή έκδοση απόδειξης για επιλεγμένο είδος. Ολοκλήρωσε πρώτα τη συναλλαγή.');
  const stock=rows.reduce((sum,r)=>sum+Number(r.currentStock||0),0);
  if(!Number.isFinite(stock))fail('Μη έγκυρο απόθεμα.');
  const state={storeId:body.storeId,targetId:body.targetId,rows,barcodes,suppliers,supplierPlan,mappings,blockers};
  return {rows:rows.map(r=>({...r,salePrice:Number(r.salePrice),currentStock:Number(r.currentStock||0),vatRate:Number(r.vatRate)})),barcodes:barcodes.map(b=>({barcode:b.barcode,productId:b.productId,salePrice:b.salePrice==null?null:Number(b.salePrice)})),targetId:target.id,combinedStock:stock,blockers,blockerDetails,previewHash:hash(state),state};
 }
-export async function previewInventoryMerge(db,user,input,scope){const body=selection.strict().parse(input);access(user,body,scope);return db.$transaction(async tx=>{const {state,...result}=await preview(tx,user,body);return result})}
+export async function previewInventoryMerge(db,user,input,scope){const body=selection.strict().parse(input);access(user,body,scope);return db.$transaction(async tx=>{const {state,...result}=await preview(tx,user,body);return result},mergeTransaction)}
 async function serializable(db,operation){
  for(let attempt=0;;attempt++){
-  try{return await db.$transaction(operation,{isolationLevel:'Serializable'})}
+  try{return await db.$transaction(operation,{...mergeTransaction,isolationLevel:'Serializable'})}
   catch(error){if(attempt>=2||!(error.code==='P2034'||error.code==='P2010'&&['40001','40P01'].includes(error.meta?.code)))throw error;}
  }
 }
