@@ -54,6 +54,17 @@ export async function readBankDepositProofPdf(bytes){
   return Number.isFinite(amount)&&amount>0?amount:null;
 }
 
+// One rule for a proof attached with the deposit and for a proof uploaded later.
+// Without an amount read from the PDF or declared for the proof, a person must check it.
+export function bankDepositProofReview({amount,parsedAmount=null,declaredAmount=null}){
+  const expectedAmount=Math.abs(Number(amount||0)),proofAmount=parsedAmount??declaredAmount??null;
+  const difference=proofAmount==null?0:Number((proofAmount-expectedAmount).toFixed(2));
+  const declaredDifference=parsedAmount!=null&&declaredAmount!=null?Number((declaredAmount-parsedAmount).toFixed(2)):0;
+  const status=Math.abs(difference)>1.005||Math.abs(declaredDifference)>1.005?"DISCREPANCY":proofAmount!=null?"CONFIRMED":"PENDING_REVIEW";
+  const note=status==="CONFIRMED"?"Συμφωνία με ποσό αναγνωσμένου αποδεικτικού PDF":status==="DISCREPANCY"?`Διαφορά ποσού: κατάθεση ${expectedAmount.toFixed(2)} €, αποδεικτικό ${proofAmount.toFixed(2)} €, δηλωμένο ${declaredAmount?.toFixed(2)??"άγνωστο"} €.`:"Το περιεχόμενο του αποδεικτικού δεν αναγνωρίστηκε. Απαιτείται ανθρώπινος έλεγχος.";
+  return {expectedAmount,proofAmount,difference,declaredDifference,status,note};
+}
+
 export function supplierProofMismatch(proof,{amount,method,documentNumbers=[]}){
   if(!proof)return null;
   if(proof.amount!==null&&proof.amount!==undefined&&Math.abs(proof.amount-amount)>.005)return "Το ποσό στο αποδεικτικό διαφέρει από την πληρωμή.";
