@@ -211,15 +211,20 @@ test('native startup retries a transient fence lock after rollback and preserves
         waits.push(milliseconds);
         assert.equal(milliseconds, 5000);
         assert.equal(attempts.length, 1);
-        const [state] = await f.db.$queryRawUnsafe(`SELECT NOT EXISTS (
-          SELECT 1 FROM pg_locks WHERE pid=$1 AND (
+        // The backend can drop its locks a moment after the client sees the rollback. They must
+        // be gone well inside the 5 second backoff; a lock that stays still fails and is named.
+        const deadline = Date.now() + 2000;
+        let held;
+        do {
+          held = await f.db.$queryRawUnsafe(`SELECT locktype, mode, relation::regclass::text AS relation FROM pg_locks WHERE pid=$1 AND (
             locktype='advisory' OR relation IN (
               to_regclass(format('%I.%I',$2,'StoreLifecycleFence')),
               to_regclass(format('%I.%I',$2,'StoreLifecycleExecution'))
             )
-          )
-        ) AS released`, attempts[0].pid, f.schema);
-        assert.equal(state.released, true, 'failed transaction locks must be released before backoff');
+          )`, attempts[0].pid, f.schema);
+          if (held.length) await new Promise(resolve => setTimeout(resolve, 50));
+        } while (held.length && Date.now() < deadline);
+        assert.deepEqual(held, [], 'failed transaction locks must be released before backoff');
         unlock();
         await holder;
       }

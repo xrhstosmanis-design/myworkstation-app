@@ -41,6 +41,10 @@
 
 Αφορμή: KINDER BUENO μέσα στο KINDER ΕΚΠΛΗΞΗ. [Checkpoint](CHANGES/2026-12-24-supplier-card-change.md)
 
+## 24/12/2026 — Δοκιμή εκκίνησης: τυχαία αποτυχία κλειδωμάτων · ASSIGNED Claude · AWAITING CI
+
+Branch `fix/startup-retry-test-lock-poll-20261224`. Μόνο δοκιμή. [Checkpoint](CHANGES/2026-12-24-startup-retry-test-lock-poll.md)
+
 ## 24/12/2026 — Τέλος στα περιττά κλειδώματα βάσης στην εκκίνηση · `fix/central-noop-ddl` · LIVE 24/12 01:54
 
 Ένας κεντρικός έλεγχος αντί για εννέα επιμέρους PR. Απορροφά τα #4678, #4689, #4694, #4714, #4722, #4728 και τις στήλες του #4699. [Checkpoint](CHANGES/2026-12-24-central-noop-ddl.md)
