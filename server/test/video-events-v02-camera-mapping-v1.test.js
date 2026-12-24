@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {readFile} from "node:fs/promises";
+import {z} from "zod";
 
 const bootstrap=await readFile(new URL("../src/video-events-bootstrap.js",import.meta.url),"utf8");
 const route=await readFile(new URL("../src/routes/platform-admin.js",import.meta.url),"utf8");
@@ -34,4 +35,14 @@ test("Super Admin can map cameras to POS, warehouse, entrance and delivery",()=>
   assert.match(ui,/>Είσοδος</);
   assert.match(ui,/>Delivery</);
   assert.match(ui,/Δεν ανοίγουν κάμερα και δεν αντιγράφουν video/);
+});
+
+test("a saved camera without a stream reference can be saved again from both screens",async()=>{
+  const backoffice=await readFile(new URL("../src/routes/backoffice-video-admin.js",import.meta.url),"utf8");
+  for(const source of [route,backoffice]){
+    const field=new Function("z",`return ${source.match(/streamReference:(z\.string\(\)[^,]*)/)[1]}`)(z);
+    for(const value of [null,undefined,"","ZONE_ALERT"])assert.equal(field.safeParse(value).success,true,String(value));
+    assert.equal(field.safeParse("x".repeat(501)).success,false);
+    assert.equal(field.safeParse(5).success,false);
+  }
 });
