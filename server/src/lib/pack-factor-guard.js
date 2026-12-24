@@ -45,9 +45,21 @@ export function totalUnitsMistake({description, quantity, factor}) {
   return {expected: n, message: `Το πεδίο «τεμάχια ανά κιβώτιο» είναι τα τεμάχια ΕΝΟΣ κιβωτίου, όχι το σύνολο. Για «${description.trim().slice(0, 60)}» γράφει ${n} ανά κιβώτιο· με ποσότητα ${q} το απόθεμα θα γίνει ${q * n}. Βάλε ${n} (ή επιβεβαίωσε ρητά ότι το κιβώτιο έχει ${f}).`};
 }
 
+// 24/12/2026 (Λυκόβρυση): «3 ΣΑΚ» = 3 σακουλάκια × 0,64 € πέρασαν ως κιβώτια × 36 και το απόθεμα έγινε 108.
+// Όταν ολόκληρο το «κιβώτιο» των 6+ τεμαχίων κοστίζει λιγότερο από τη λιανική ΕΝΟΣ τεμαχίου, η γραμμή είναι τεμάχια.
+// Κάτω από το 25% της λιανικής είναι δώρο με συμβολική αξία και δεν βγαίνει συμπέρασμα.
+export function piecesBilledAsPackage({quantity, factor, netAmount, salePrice}) {
+  const q = Number(quantity), f = Number(factor), price = Number(salePrice), perUnit = Number(netAmount) / q;
+  return q > 0 && f >= 6 && price > 0 && Number.isFinite(perUnit) && perUnit < price && perUnit >= 0.25 * price;
+}
+
 // Για σφάλμα 422 στις διαδρομές αποθήκευσης γραμμής. confirmed=true: ρητή επιβεβαίωση ότι ο αριθμός είναι σωστός.
-export function assertPackFactor({description, quantity, factor, invoiceUnit, confirmed}) {
+export function assertPackFactor({description, quantity, factor, invoiceUnit, confirmed, netAmount, salePrice}) {
   if (invoiceUnit !== 'PACKAGE' || confirmed === true) return;
+  if (piecesBilledAsPackage({quantity, factor, netAmount, salePrice})) {
+    const euro = value => Number(value).toFixed(2).replace('.', ',');
+    throw Object.assign(new Error(`Το τιμολόγιο χρεώνει ${euro(Number(netAmount) / Number(quantity))} € τη μονάδα, λιγότερο από τη λιανική του ενός τεμαχίου (${euro(salePrice)} €). Άρα η γραμμή είναι σε ΤΕΜΑΧΙΑ, όχι σε κιβώτια των ${Number(factor)}. Βάλε μονάδα «Τεμάχιο» ή διόρθωσε τη λιανική.`), {status: 422, code: 'PACK_FACTOR_PIECES', expected: 1});
+  }
   const mistake = totalUnitsMistake({description, quantity, factor});
   if (mistake) throw Object.assign(new Error(mistake.message), {status: 422, code: 'PACK_FACTOR_TOTAL_UNITS', expected: mistake.expected});
 }

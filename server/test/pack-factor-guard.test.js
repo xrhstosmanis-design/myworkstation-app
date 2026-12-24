@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
-import {packSizeFromDescription, totalUnitsMistake, assertPackFactor} from '../src/lib/pack-factor-guard.js';
+import {packSizeFromDescription, totalUnitsMistake, piecesBilledAsPackage, assertPackFactor} from '../src/lib/pack-factor-guard.js';
 import {sanitizePackMapping} from '../src/mydata-original.js';
 
 // 22/12/2026 Λυκόβρυση: «τεμάχια ανά κιβώτιο» γράφτηκε ως σύνολο τεμαχίων της γραμμής.
@@ -36,6 +36,16 @@ test('assertPackFactor raises 422 for packages unless explicitly confirmed', () 
   assert.doesNotThrow(() => assertPackFactor({description: '24PACK ΚΟΚΑ ΚΟΛΑ 330ML', quantity: 2, factor: 1, invoiceUnit: 'PIECE'}));
 });
 
+test('single pieces billed below their own retail price are never a carton', () => {
+  const line = {description: 'ΟΥΡΑΝΙΟ ΤΟΞΟ ΜΑΣΜΕΛΟΣ 12Χ80ΓΡ.', quantity: 3, factor: 12, invoiceUnit: 'PACKAGE', netAmount: 1.92, salePrice: 1.4};
+  for (const factor of [12, 36]) assert.throws(() => assertPackFactor({...line, factor}), e => e.status === 422 && e.code === 'PACK_FACTOR_PIECES' && e.expected === 1 && /ΤΕΜΑΧΙΑ/.test(e.message));
+  assert.doesNotThrow(() => assertPackFactor({...line, factor: 1, invoiceUnit: 'PIECE'}));
+  assert.doesNotThrow(() => assertPackFactor({...line, confirmed: true}));
+  // Κανονικό κιβώτιο, δώρο με συμβολική αξία, άγνωστη λιανική, πολυσυσκευασία 4 τεμαχίων.
+  for (const ok of [{netAmount: 23.04}, {netAmount: 0.03}, {netAmount: 0}, {salePrice: 0}, {salePrice: undefined}, {factor: 4}])
+    assert.equal(piecesBilledAsPackage({...line, ...ok}), false, JSON.stringify(ok));
+});
+
 test('poisoned saved mappings are repaired only when the source line confirms the total pattern', () => {
   const water = {supplierItemCode: '003007020001', unitsPerPackage: '70', mappingDescription: 'ΝΕΡΟ ΖΑΓΟΡΙ 500ΜΛ   (1Χ24Ρ)', mappingQuantity: '70', productId: 'p'};
   assert.equal(sanitizePackMapping(water).unitsPerPackage, 24);
@@ -52,6 +62,8 @@ test('every line write path and the mapping reader use the guard', async () => {
   assert.match(route, /import \{assertPackFactor,pieceLinePackSize\} from "\.\.\/lib\/pack-factor-guard\.js"/);
   assert.equal((route.match(/assertPackFactor\(\{/g) || []).length, 2, 'addPurchaseLine + patchPurchaseLine');
   assert.match(route, /lineSchema=z\.object\(\{packFactorConfirmed:z\.boolean\(\)\.optional\(\)/);
+  const resolution = await readFile(new URL('../src/routes/purchase-order-ocr-resolution.js', import.meta.url), 'utf8');
+  assert.equal((resolution.match(/assertPackFactor\(\{/g) || []).length, 1, 'create-product');
   const reader = await readFile(new URL('../src/mydata-original.js', import.meta.url), 'utf8');
   assert.match(reader, /mapping\.supplierItemCode, sanitizePackMapping\(mapping\)/);
   // 23/12: κιβώτιο δηλωμένο «τεμάχιο» — δημιουργία προχείρου και αποθηκευμένες αντιστοιχίσεις.
