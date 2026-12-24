@@ -27,3 +27,13 @@ export function resolveLineDiscount({quantity,unitCost,lineDiscountAmount,printe
   const best=readings.reduce((chosen,reading)=>reading.difference<chosen.difference-1e-9?reading:chosen);
   return {lineDiscountAmount:best.lineDiscountAmount,printedDiscounts:best.printedDiscounts};
 }
+
+// A free line keeps its printed list price and is wholly discounted: 100%, or a
+// discount amount equal to the price. The printed net must itself be zero.
+export function freeLineDiscounts({quantity,unitCost,unitDiscountAmount=0,lineDiscountAmount=0,printedDiscounts,netAmount}){
+  if(!(quantity>0&&unitCost>0)||!Number.isFinite(netAmount)||Math.abs(netAmount)>=0.005)return null;
+  const free=printedDiscounts.some(value=>value===100)||
+    lineDiscountAmount>0&&Math.abs(lineDiscountAmount-quantity*unitCost)<=0.01||
+    unitDiscountAmount>0&&Math.abs(unitDiscountAmount-unitCost)<0.005;
+  return free?[100,0,0]:null;
+}

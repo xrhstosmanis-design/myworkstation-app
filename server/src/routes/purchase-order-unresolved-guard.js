@@ -141,7 +141,8 @@ export async function applyPackStockCorrectionInTransaction(tx,{orderId,companyI
           INSERT INTO "StockMovement" ("id","storeId","productId","movementType","quantity","unitCost","sourceType","sourceId","note","createdByUserId")
           VALUES (${crypto.randomUUID()},${order.storeId},${productId},'PURCHASE_PACK_CORRECTION',${delta},${pieceCost},'PURCHASE_ORDER',${orderId},${`Διόρθωση ΚΒ→ΤΜΧ αγοράς ${order.invoiceNumber||orderId}: ${agg.details.join(" | ")}`},${movementUserId})`;
       }
-      await tx.$executeRaw`
+      // Received only as free goods: the stock enters, the known cost stays.
+      if(agg.net>0)await tx.$executeRaw`
         UPDATE "Product" SET "costPrice"=${pieceCost},"updatedAt"=NOW()
         WHERE "id"=${productId} AND "companyId"=${companyId}`;
       audit.push({productId,postedQty:agg.postedQty,stockQty:agg.stockQty,delta,pieceCost,details:agg.details});

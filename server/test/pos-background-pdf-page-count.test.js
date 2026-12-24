@@ -9,7 +9,7 @@ const load=relative=>import(pathToFileURL(`${root}/${relative}`).href);
 const {invoiceAssistantPageCount,invoiceAssistantPageLayout,normalizePdfPageEvidence}=await import(pathToFileURL(`${root}/server/src/lib/invoice-assistant-page-count.js`).href);
 const {assessInvoicePages,invoicePageReviewChecks,normalizedAssistantPages}=await load('server/src/routes/invoice-assistant-review.js');
 const {rawRowSupportsStructuredLine}=await load('server/src/lib/invoice-line-review.js');
-const {invoiceAssistantDiscounts,resolveLineDiscount}=await load('server/src/lib/invoice-assistant-discounts.js');
+const {freeLineDiscounts,invoiceAssistantDiscounts,resolveLineDiscount}=await load('server/src/lib/invoice-assistant-discounts.js');
 const {invoiceAssistantModel}=await load('server/src/lib/openai-model-defaults.js');
 const {default:sharp}=await load('node_modules/sharp/lib/index.js');
 const photoBytes=await sharp({create:{width:900,height:1600,channels:3,background:'white'}}).jpeg().toBuffer();
@@ -36,7 +36,7 @@ const modelReading=(pageCount)=>({
 function fixture(attachments,{reading=modelReading(2),totalGross=Number(reading.printedTotal)}={}){
  const pageJobIds=attachments.map((_,i)=>`existing-job-${i+1}`),queries=[],requests=[],viewCalls=[],scopeCalls=[];
  const deps={process:{env:{OPENAI_API_KEY:'synthetic-not-a-real-key'}},AbortSignal,
-  invoiceAssistantPageCount,invoiceAssistantPageLayout,normalizePdfPageEvidence,assessInvoicePages,invoicePageReviewChecks,normalizedAssistantPages,rawRowSupportsStructuredLine,invoiceAssistantDiscounts,resolveLineDiscount,invoiceAssistantModel,
+  invoiceAssistantPageCount,invoiceAssistantPageLayout,normalizePdfPageEvidence,assessInvoicePages,invoicePageReviewChecks,normalizedAssistantPages,rawRowSupportsStructuredLine,freeLineDiscounts,invoiceAssistantDiscounts,resolveLineDiscount,invoiceAssistantModel,
   assertCustomerDemoOutboundAllowed:scope=>assert.deepEqual(scope,{companyId:'synthetic-company',storeId:'synthetic-store'}),
   withInvoiceWalletScope:async(scope,work)=>{scopeCalls.push(scope);return work()},
   throwIfWalletError:error=>{throw error},
@@ -105,7 +105,7 @@ test('physical page layout preserves file boundaries and legacy count results',a
 });
 
 test('direct converter without source layout retains existing photo provenance',()=>{
- const convert=new Function(...Object.keys({assessInvoicePages,invoicePageReviewChecks,normalizedAssistantPages,rawRowSupportsStructuredLine,invoiceAssistantDiscounts,resolveLineDiscount,invoiceAssistantModel}),`${source}\nreturn assistantRowsToProductLines;`)(assessInvoicePages,invoicePageReviewChecks,normalizedAssistantPages,rawRowSupportsStructuredLine,invoiceAssistantDiscounts,resolveLineDiscount,invoiceAssistantModel);
+ const convert=new Function(...Object.keys({assessInvoicePages,invoicePageReviewChecks,normalizedAssistantPages,rawRowSupportsStructuredLine,freeLineDiscounts,invoiceAssistantDiscounts,resolveLineDiscount,invoiceAssistantModel}),`${source}\nreturn assistantRowsToProductLines;`)(assessInvoicePages,invoicePageReviewChecks,normalizedAssistantPages,rawRowSupportsStructuredLine,freeLineDiscounts,invoiceAssistantDiscounts,resolveLineDiscount,invoiceAssistantModel);
  const rows=convert(modelReading(2),{pageCount:2,totalGross:2});
  assert.deepEqual(rows.map(row=>row.sourceFileIndex),[0,1]);assert.ok(rows.every(row=>row.sourcePage===undefined));
  for(const pageSources of [[],[{sourceFileIndex:0,sourcePage:1},{sourceFileIndex:0,sourcePage:1}],[{sourceFileIndex:0,sourcePage:1},{sourceFileIndex:2,sourcePage:1}]])assert.throws(()=>convert(modelReading(2),{pageCount:2,totalGross:2,pageSources}),/αντιστοίχιση/);

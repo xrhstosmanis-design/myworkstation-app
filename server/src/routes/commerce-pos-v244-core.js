@@ -109,7 +109,8 @@ export function applyLearnedDiscountsForReconciliation(lines,invoiceTotal){
     const line=result[index],learned=line?.learnedDiscounts;
     if(!learned||learned.confirmed!==true||learned.discount1==null)continue;
     const discounts=[learned.discount1,learned.discount2??0,learned.discount3??0].map(Number);
-    if(discounts.some(value=>!Number.isFinite(value)||value<0||value>100))continue;
+    // 100% was free goods once, not the supplier's terms for this item.
+    if(discounts.some(value=>!Number.isFinite(value)||value<0||value>=100))continue;
     const quantity=Number(line.quantity||0),unitCost=Number(line.unitCost||0),vatRate=Number(line.vatRate||0),exciseTotal=Math.max(0,Number(line.exciseTotal||0));
     if(!(quantity>0&&unitCost>=0&&vatRate>=0&&vatRate<=100))continue;
     const factor=discounts.reduce((value,discount)=>value*(1-discount/100),1);

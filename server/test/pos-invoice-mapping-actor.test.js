@@ -54,6 +54,17 @@ test("native actual learning: real User FK rejects legacy operator; POS insert/u
   const rows=await f.db.$queryRaw`SELECT * FROM "PurchaseOrderLine" ORDER BY "id"`;assert.equal(Number(rows.find(x=>x.id==="control").grossAmount),99);
  }finally{await f.close()}
 });
+test("free goods teach the item match but keep the supplier's known price and discount",{skip:!native},async()=>{
+ const f=await fixture();try{
+  const free={...line,quantity:2,unitCost:0.01,discount1:100,markupPercent:0},input={companyId:"c",supplierId:"supplier",actor:{id:"owner",role:"OWNER"}};
+  await learn(f.db,{...input,line});await learn(f.db,{...input,line:free});await learn(f.db,{...input,line:{...free,supplierCode:"NEW"}});
+  const rows=await f.db.$queryRaw`SELECT * FROM "SupplierProductMapping" ORDER BY "supplierItemCode"`;
+  assert.deepEqual([Number(rows[0].lastUnitCost),Number(rows[0].lastDiscount1),Number(rows[0].lastMarkupPercent),rows[0].usageCount],[2.22,5.5,34.985,2]);
+  assert.deepEqual([rows[1].supplierItemCode,rows[1].productId,rows[1].lastUnitCost,rows[1].lastDiscount1],["NEW","p",null,null]);
+  await learn(f.db,{...input,line:{...line,discount1:0}});
+  assert.equal(Number((await f.db.$queryRaw`SELECT "lastDiscount1" FROM "SupplierProductMapping" WHERE "supplierItemCode"='CODE'`)[0].lastDiscount1),0);
+ }finally{await f.close()}
+});
 test("native real failure rolls line, mapping and audit back together; no swallowing or FK weakening",{skip:!native},async()=>{
  const f=await fixture();try{
   await assert.rejects(()=>f.db.$transaction(async tx=>{
