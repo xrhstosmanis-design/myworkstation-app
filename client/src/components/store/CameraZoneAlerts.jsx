@@ -1,8 +1,9 @@
 import React,{useEffect,useRef,useState} from "react";
+import {playCameraBeep} from "./pos-alert-sounds.js";
 
 const SHOW_MS=8000;
 
-export default function CameraZoneAlerts({api,storeId}){
+export default function CameraZoneAlerts({api,storeId,beep=playCameraBeep}){
   const [alerts,setAlerts]=useState([]);
   const request=useRef(api),seen=useRef(new Set());
   request.current=api;
@@ -18,6 +19,7 @@ export default function CameraZoneAlerts({api,storeId}){
         if(fresh.length){
           fresh.forEach(alert=>seen.current.add(alert.id));
           setAlerts(current=>[...fresh,...current].slice(0,3));
+          beep(storeId);
           const ids=new Set(fresh.map(alert=>alert.id)),done=window.setTimeout(()=>{hide.delete(done);setAlerts(current=>current.filter(alert=>!ids.has(alert.id)))},SHOW_MS);
           hide.add(done);
         }

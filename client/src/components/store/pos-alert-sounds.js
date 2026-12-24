@@ -40,3 +40,12 @@ export function playAlert(kind){
     });
   }catch{/* no sound device must never affect the till */}
 }
+// One long beep for a camera zone message. It follows the same mute button.
+export function playCameraBeep(storeId){
+  if(mutedUntil(storeId)||!audioReady())return false;
+  try{
+    const start=shared.currentTime,tone=shared.createOscillator(),gain=shared.createGain();
+    tone.frequency.value=1000;gain.gain.setValueAtTime(.0001,start);gain.gain.exponentialRampToValueAtTime(.25,start+.02);gain.gain.setValueAtTime(.25,start+.45);gain.gain.exponentialRampToValueAtTime(.0001,start+.55);
+    tone.connect(gain);gain.connect(shared.destination);tone.start(start);tone.stop(start+.57);return true;
+  }catch{return false}
+}
