@@ -2,7 +2,7 @@
 // (standard tier, checked 23/12/2026) and only estimate the cost of the test.
 // A provider becomes selectable when its own key exists on the server.
 export const MODEL_TEST_CATALOG=Object.freeze([
-  {id:'gpt-5.6-sol',provider:'OPENAI',label:'OpenAI GPT-5.6 Sol (σημερινό)',price:{input:5,cached:.5,write:6.25,output:30}},
+  {id:'gpt-5.6-sol',provider:'OPENAI',label:'OpenAI GPT-5.6 Sol',price:{input:5,cached:.5,write:6.25,output:30}},
   {id:'gpt-6.2-sol',provider:'OPENAI',label:'OpenAI GPT-6.2 Sol',price:{input:2,cached:.1,write:2.5,output:10}},
   {id:'gpt-6.1-terra',provider:'OPENAI',label:'OpenAI GPT-6.1 Terra',price:{input:1,cached:.05,write:1.25,output:5}},
   {id:'gpt-6-luna',provider:'OPENAI',label:'OpenAI GPT-6 Luna',price:{input:.1,cached:.01,write:.125,output:.5}},

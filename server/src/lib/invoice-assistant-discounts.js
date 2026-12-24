@@ -11,3 +11,19 @@ export function invoiceAssistantDiscounts({quantity,unitCost,unitDiscountAmount,
   if(Number.isFinite(effective)&&effective>=0&&effective<100)discounts[0]=effective;
   return discounts;
 }
+
+// Many invoices print the SAME discount twice: once as a percentage and once
+// as its amount for the whole line (5,24 | 15% | 0,79 | 4,45). The printed net
+// decides whether the two are successive or two views of one deduction.
+// Returns null when no reading of the printed discounts gives the printed net.
+export function resolveLineDiscount({quantity,unitCost,lineDiscountAmount,printedDiscounts,netAmount}){
+  const factor=printedDiscounts.reduce((value,discount)=>value*(1-discount/100),1),gross=quantity*unitCost;
+  const readings=[
+    {lineDiscountAmount,printedDiscounts,net:(gross-lineDiscountAmount)*factor},
+    {lineDiscountAmount:0,printedDiscounts,net:gross*factor},
+    {lineDiscountAmount,printedDiscounts:[0,0,0],net:gross-lineDiscountAmount}
+  ].map(reading=>({...reading,difference:Math.abs(reading.net-netAmount)})).filter(reading=>reading.difference<=0.05);
+  if(!readings.length)return null;
+  const best=readings.reduce((chosen,reading)=>reading.difference<chosen.difference-1e-9?reading:chosen);
+  return {lineDiscountAmount:best.lineDiscountAmount,printedDiscounts:best.printedDiscounts};
+}

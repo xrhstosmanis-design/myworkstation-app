@@ -10,7 +10,7 @@ const env={AI_OWNER_WALLET_ENABLED:'true',AI_OWNER_WALLET_INVOICES_ENABLED:'true
 
 test('invoice activation readiness validates each existing model and both providers without exposing credentials',()=>{
   assert.equal(invoiceWalletReadiness(env).ready,true);
-  assert.deepEqual(new Set(invoiceWalletReadiness(env).models),new Set(['gpt-5.6-sol']));
+  assert.deepEqual(new Set(invoiceWalletReadiness(env).models),new Set(['gpt-5.6-sol','gpt-6.1-terra']));
   assert.doesNotMatch(JSON.stringify(invoiceWalletReadiness(env)),/synthetic-private/);
   const custom={...env,OPENAI_INVOICE_MODEL:'custom',OPENAI_INVOICE_FAST_MODEL:'custom',OPENAI_INVOICE_FULL_MODEL:'custom',OPENAI_INVOICE_ASSISTANT_MODEL:'custom',AI_OWNER_WALLET_INVOICE_TARIFFS:JSON.stringify([price('custom')])};
   assert.equal(invoiceWalletReadiness(custom).ready,true);

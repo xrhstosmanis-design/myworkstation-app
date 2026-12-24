@@ -6,6 +6,7 @@ import {walletError,MAX_WALLET_MICROS} from './ai-owner-wallet-contract.js';
 import {invoiceAssistantPageCount} from '../lib/invoice-assistant-page-count.js';
 import {countInvoiceInput} from './ai-invoice-input-count.js';
 import {invoiceWalletCompanyAllowed,resolvedInvoiceWalletCompany} from './ai-invoice-company-scope.js';
+import {invoiceTariffSchedule} from './ai-invoice-tariffs.js';
 import {invoicePageTariff} from './ai-invoice-wallet-readiness.js';
 import {reservationWalletActivity} from './ai-wallet-activity.js';
 
@@ -28,7 +29,7 @@ export function createInvoiceWalletMeter({repository=aiOwnerWalletRepository,env
   const requiredScope=()=>{const scope=context.getStore();if(!scope)throw walletError('AI_WALLET_SCOPE_DENIED',403);return scope};
   // Dedicated invoice schedules can be installed without replacing the Owner
   // assistant's already accepted tariff. Legacy configuration stays compatible.
-  const meter=createWalletProvider({repository,enabled:active,tariffs:()=>env.AI_OWNER_WALLET_INVOICE_TARIFFS??env.AI_OWNER_WALLET_TARIFFS});
+  const meter=createWalletProvider({repository,enabled:active,tariffs:()=>invoiceTariffSchedule(env)});
   function run(scope,work){
     if(!active())return work();
     if(!scope||!['companyId','storeId'].every(k=>typeof scope[k]==='string'&&scope[k].trim()&&scope[k].length<=160))throw walletError('AI_WALLET_SCOPE_DENIED',403);

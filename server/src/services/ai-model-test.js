@@ -1,4 +1,5 @@
 import {randomUUID} from 'node:crypto';
+import {invoiceAssistantModel} from '../lib/openai-model-defaults.js';
 import {MODEL_TEST_CATALOG,createModelTestRequest,modelTestAvailable,modelTestCost,modelTestKeyName} from './ai-model-test-providers.js';
 
 export const MODEL_TEST_MAX_MODELS=3;
@@ -60,7 +61,7 @@ export function createModelTestRepository(db){
 export function createModelTest({repository,read,env=process.env,transport,log=line=>console.log(line),now=()=>Date.now()}){
   let run=null;
   const view=()=>run&&{id:run.id,status:run.status,startedAt:run.startedAt,finishedAt:run.finishedAt,total:run.total,done:run.done,error:run.error,models:run.models.map(model=>({id:model.id,label:model.label,...run.summary.get(model.id)})),results:run.results};
-  const status=()=>({models:MODEL_TEST_CATALOG.map(model=>({id:model.id,label:model.label,available:modelTestAvailable(model,env),keyName:modelTestKeyName(model.provider)})),current:env.OPENAI_INVOICE_ASSISTANT_MODEL||'gpt-5.6-sol',maxModels:MODEL_TEST_MAX_MODELS,samples:MODEL_TEST_SAMPLES,maxUsd:MODEL_TEST_MAX_USD,run:view()});
+  const status=()=>({models:MODEL_TEST_CATALOG.map(model=>({id:model.id,label:model.label,available:modelTestAvailable(model,env),keyName:modelTestKeyName(model.provider)})),current:invoiceAssistantModel(env),maxModels:MODEL_TEST_MAX_MODELS,samples:MODEL_TEST_SAMPLES,maxUsd:MODEL_TEST_MAX_USD,run:view()});
   async function one(active,model,job){
     const started=now();let usage=null,lines=null,error='';
     try{
