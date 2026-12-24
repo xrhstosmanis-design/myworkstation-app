@@ -1,3 +1,4 @@
+import {recentCameraZoneAlerts} from "../services/camera-zone-events.js";
 import {assertNetlinkPrepaymentProof} from '../integrations/netlink/prepayment-proof.js';
 import {assertVodafoneAdjustmentCheckout} from '../integrations/netlink/vodafone-adjustment-checkout.js';
 import {VODAFONE_CASH_ADJUSTMENT_MODE} from '../integrations/netlink/vodafone-replacement.js';
@@ -46,6 +47,11 @@ const ftextCashService=createFtextInstallationService({db:prisma,moduleState:(id
 async function ftextConfigured(tx,companyId,storeId,terminalPos){const table=(await tx.$queryRaw`SELECT to_regclass(format('%I.%I',current_schema(),'CloudDevice'))::text AS name`)[0];if(!table?.name)return false;return Boolean((await tx.$queryRaw`SELECT 1 FROM "CloudDevice" WHERE "companyId"=${companyId} AND "storeId"=${storeId} AND "deviceKey"=${'ftext:'+terminalPos} AND "platform"='WINDOWS_FTEXT_V1' LIMIT 1`).length);}
 const router=Router();
 router.use(auth);
+router.get("/stores/:storeId/camera-zone-alerts",async(req,res,next)=>{try{
+  if(req.user?.tokenType!=="STORE_OPERATOR")return res.status(403).json({error:"Απαιτείται σύνδεση στο POS."});
+  assertStore(req,req.params.storeId);
+  res.set("Cache-Control","no-store").json(await recentCameraZoneAlerts({companyId:req.user.companyId,storeId:req.params.storeId}));
+}catch(error){next(error)}});
 router.get('/stores/:storeId/ftext-cash/capability',async(req,res,next)=>{try{assertStore(req,req.params.storeId);await storeFor(req,req.params.storeId);const terminalPos=await requestTerminal(req);res.json({storeId:req.params.storeId,configured:await ftextConfigured(prisma,req.user.companyId,req.params.storeId,terminalPos)})}catch(e){next(e)}});
 router.get('/stores/:storeId/ftext-cash/pending',async(req,res,next)=>{try{assertStore(req,req.params.storeId);const terminalPos=await requestTerminal(req);if(!await ftextCashTableExists(prisma))return res.json({requests:[]});const rows=await prisma.$queryRaw`SELECT * FROM "FtextCashRequest" WHERE "companyId"=${req.user.companyId} AND "storeId"=${req.params.storeId} AND "terminalPos"=${terminalPos} AND "status"<>'SALE_COMMITTED' AND COALESCE("checkoutJson"->'ftextVoid'->>'status','')<>'CONFIRMED' AND COALESCE("checkoutJson"->'ftextOperatorRelease'->>'registerReady','')<>'true' ORDER BY "createdAt"`;res.json({requests:rows.map(ftextCashRequestView)})}catch(e){next(e)}});
 router.post('/stores/:storeId/ftext-cash/:requestId/stop-before-execution',async(req,res,next)=>{try{assertStore(req,req.params.storeId);await storeFor(req,req.params.storeId);const terminalPos=await requestTerminal(req),scope={companyId:req.user.companyId,storeId:req.params.storeId,terminalPos};const row=await prisma.$transaction(tx=>stopFtextBeforeExecution(tx,req.params.requestId,scope,req.user.id,req.body,{context:ftextCashService.unpublishedContext}));res.json({request:ftextCashRequestView(row),allowResend:false});}catch(e){if(e.name==='ZodError')return res.status(400).json({error:'Επίλεξε διακοπή πριν την αποστολή.'});next(e)}});

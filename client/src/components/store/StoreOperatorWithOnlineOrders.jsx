@@ -1,4 +1,5 @@
 import {EasExitAlerts} from "./EasExitAlerts.jsx";
+import CameraZoneAlerts from "./CameraZoneAlerts.jsx";
 import React,{useEffect,useState} from "react";
 import StoreOperatorApp from "./StoreOperatorApp.jsx";
 import StoreOnlineOrders from "./StoreOnlineOrdersV2.jsx";
@@ -11,5 +12,6 @@ export default function StoreOperatorWithOnlineOrders({api,storeId}){
  const operatorApi=async(path,options={})=>{const token=sessionStorage.getItem("storeOperatorToken");const response=await fetch(path,{...options,headers:{"Content-Type":"application/json",...(token?{Authorization:`Bearer ${token}`}:{}) ,...(options.headers||{})}});const text=await response.text();let data={};if(text){try{data=JSON.parse(text)}catch{data={error:"Ο server επέστρεψε μη αναμενόμενη απάντηση."}}}if(!response.ok){const error=new Error(data.error||`Σφάλμα ${response.status}`);error.status=response.status;error.data=data;throw error}return data};
  const active=session?.store?.id?session:null;
  return <><StoreOperatorApp api={api} storeId={storeId}/>{active&&<StoreOnlineOrders api={operatorApi} store={active.store}/>}
-   {active?.store?.id===storeId&&<EasExitAlerts key={storeId} api={operatorApi} storeId={storeId}/>}</>;
+   {active?.store?.id===storeId&&<EasExitAlerts key={storeId} api={operatorApi} storeId={storeId}/>}
+   {active?.store?.id===storeId&&<CameraZoneAlerts key={`zones-${storeId}`} api={operatorApi} storeId={storeId}/>}</>;
 }

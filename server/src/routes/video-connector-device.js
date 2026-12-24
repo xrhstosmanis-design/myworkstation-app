@@ -9,6 +9,8 @@ import {ensureVideoEventsSchema} from "../video-events-bootstrap.js";
 
 import {jumboCameraKey,JUMBO_CONNECTOR_TYPE,JUMBO_PROTOCOL,JUMBO_SNAPSHOT_MAX_BYTES,JUMBO_LAB_POS1_PATTERN} from "../services/jumbo-lab-video-command.js";
 
+import {recordCameraZoneEvent,zoneAlertCameras} from "../services/camera-zone-events.js";
+
 const router=Router();
 const CONNECTOR_TYPE="VIDEO_DAHUA_READONLY";
 const MAX_CHUNK_BYTES=5*1024*1024;
@@ -53,6 +55,14 @@ router.post("/register",async(req,res,next)=>{
   }catch(error){next(error)}
 });
 
+router.post("/zone-events",async(req,res,next)=>{
+  try{
+    const body=z.object({cameraKey:z.string().trim().min(1).max(80),detection:z.enum(["INTRUSION","LINE","ENTRANCE","MOTION"])}).parse(req.body||{});
+    const id=await recordCameraZoneEvent({companyId:req.device.companyId,storeId:req.device.storeId,cloudDeviceId:req.device.id,...body});
+    res.status(id?201:200).json({ok:true,recorded:Boolean(id)});
+  }catch(error){next(error)}
+});
+
 router.post("/heartbeat",async(req,res,next)=>{
   try{
     const body=z.object({version:z.string().trim().min(1).max(40),processRunning:z.boolean(),nvrOnline:z.boolean(),rtspReady:z.boolean().default(false),eventClipReady:z.boolean().default(false),bufferedClipReady:z.boolean().default(false),protocol:z.enum(["DAHUA_CGI","ONVIF","HIKVISION_ISAPI",JUMBO_PROTOCOL]),latencyMs:z.coerce.number().int().min(0).max(120000).optional().nullable(),nvrTime:z.string().datetime({offset:true}).optional().nullable(),systemTime:z.string().datetime({offset:true}).optional().nullable(),deviceInfo:z.record(z.unknown()).optional(),errorCode:z.string().trim().max(160).optional().nullable()}).parse(req.body||{});
@@ -88,7 +98,8 @@ router.post("/heartbeat",async(req,res,next)=>{
     const commands=jumbo&&!ready?[]:await prisma.$queryRaw`UPDATE "VideoConnectorCommand" SET "status"='CLAIMED',"claimedAt"=NOW(),"connectorDeviceId"=${connectorRows[0].id} WHERE "id" IN (SELECT "id" FROM "VideoConnectorCommand" WHERE "companyId"=${req.device.companyId} AND "storeId"=${req.device.storeId} AND "status"='PENDING' AND "expiresAt">NOW() AND
       (CASE WHEN ${jumbo} THEN ("commandType"='SNAPSHOT' OR (${eventClipReady} AND "commandType"='CLIP' AND "videoEventId" IS NOT NULL AND (NOT COALESCE(("payload"->>'bufferedClip')::boolean,false) OR ${body.bufferedClipReady}) AND NOW()-"createdAt"<INTERVAL '5 seconds')) AND "cameraKey"=${approvedKey} AND "payload"->>'jumboLabStoreId'=${req.device.storeId}
        ELSE NOT COALESCE("payload" ? 'jumboLabStoreId',false) END) ORDER BY "createdAt" LIMIT (CASE WHEN ${jumbo} THEN 1 ELSE 3 END) FOR UPDATE SKIP LOCKED) RETURNING "id","commandType","cameraKey","videoEventId","payload","expiresAt"`;
-    res.json({ok:true,serverTime:new Date().toISOString(),timeResult,commands});
+    const zoneCameras=body.protocol==="HIKVISION_ISAPI"?await zoneAlertCameras(req.device):[];
+    res.json({ok:true,serverTime:new Date().toISOString(),timeResult,commands,zoneCameras});
   }catch(error){next(error)}
 });
 

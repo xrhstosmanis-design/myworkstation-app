@@ -1,3 +1,4 @@
+import {CAMERA_ZONE_EVENT,CAMERA_ZONE_LABEL,CAMERA_ZONE_SOURCE,cameraZoneAuditItems} from "../services/camera-zone-events.js";
 import {readUnsuccessfulEftposAttempts} from "./eftpos-attempt-read.js";
 import {ownerWithdrawalEventDescription} from "../services/owner-cash-withdrawal.js";
 import {auditExtraLabels,auditReadableRecord,shiftCashTransferLabel} from "../../../shared/audit-readable.mjs";
@@ -14,6 +15,7 @@ import {buildVendorClientFallback} from "../services/video-adapters.js";
 import {enqueueVideoCommand,latestEventArtifact,readyVideoArtifact,videoCommandStatus,videoConnectorStatus} from "../services/video-connector-commands.js";
 
 const auditEventLabels={PURCHASE_COST_INCREASED:"Αύξηση τιμής αγοράς",SUPPLIER_DISCOUNT_REDUCED:"Μείωση έκπτωσης προμηθευτή",OWNER_CASH_WITHDRAWAL_RECORDED:"Καταχώριση ανάληψης ιδιοκτήτη",SUPPLIER_CREDIT_CASH_APPLIED:"Συμψηφισμός πιστωτικού / επιστροφή προμηθευτή",SUPPLIER_PAYMENT:"Πληρωμή προμηθευτή",OTHER_EXPENSE:"Λοιπό έξοδο",SALE_CASH:"Πώληση με μετρητά",SALE_CARD:"Πώληση με κάρτα",SALE_IRIS:"Πληρωμή με IRIS",PERCENTAGES:"Ποσοστά",TRANSFER_AMOUNT:"Μεταφορά ποσού",TRANSFER_OUT:"Μετρητά προς Ιδιοκτήτη",SAFE_ADJUSTMENT:"Διόρθωση χρηματοκιβωτίου",SALE_MIXED:"Μικτή πώληση",SALE_CREDIT:"Πώληση με πίστωση",BANK_DEPOSIT:"Κατάθεση τράπεζας",BANK_WITHDRAWAL:"Ανάληψη τράπεζας",POS_SALE_COMPLETED:"Ολοκλήρωση πώλησης",AUDIENCE_DISCOUNT_SELECTED:"Επιλογή δικαιούχου έκπτωσης",CART_ITEM_ADD:"Προσθήκη προϊόντος στο καλάθι",CART_QTY_CHANGE:"Αλλαγή ποσότητας στο καλάθι",ITEM_CHANGE_REQUEST:"Αίτημα αλλαγής είδους",ITEM_EXCHANGE_COMPLETED:"Ολοκλήρωση αλλαγής είδους",HOLD_RESTORE:"Επαναφορά αναμονής",HOLD_SAVE:"Αποθήκευση αναμονής",POS_RETURN:"Ολική επιστροφή",POS_RETURN_ITEMS:"Μερική επιστροφή",POS_SELF_CONSUMPTION:"Προσωπική κατανάλωση",POS_PRODUCT_DESTRUCTION:"Καταστροφή προϊόντων",POS_CANCEL:"Ακύρωση πώλησης",CART_ITEM_REMOVE:"Διαγραφή προϊόντος από καλάθι",CART_CANCEL:"Ακύρωση λίστας πώλησης",PRICE_CHANGE:"Χειροκίνητη αλλαγή τιμής",PERMANENT_PRICE_CHANGE:"Μόνιμη αλλαγή τιμής",SHIFT_CLOSE_SHORTAGE_ATTEMPT:"Προσπάθεια κλεισίματος με έλλειμμα",SHIFT_CLOSED_WITH_CONFIRMED_SHORTAGE:"Κλείσιμο με επιβεβαιωμένο έλλειμμα",BANK_DEPOSIT_PROOF_UPLOADED:"Ανέβασμα αποδεικτικού κατάθεσης",BANK_DEPOSIT_AUTO_MATCHED:"Αυτόματη αντιστοίχιση κατάθεσης",BANK_DEPOSIT_PROOF_DISCREPANCY:"Απόκλιση αποδεικτικού κατάθεσης",BANK_LEDGER_CONFIRMED:"Επιβεβαίωση τραπεζικής κίνησης",BANK_LEDGER_DISCREPANCY:"Απόκλιση τραπεζικής κίνησης",BANK_LEDGER_CANCELLED:"Ακύρωση τραπεζικής κίνησης",OTHER_EXPENSE_CONFIRMED:"Επιβεβαίωση λοιπού εξόδου",OTHER_EXPENSE_DISCREPANCY:"Απόκλιση λοιπού εξόδου",SUPPLIER_SETTLEMENT_CONFIRMED:"Επιβεβαίωση πληρωμής προμηθευτή",SUPPLIER_SETTLEMENT_DISCREPANCY:"Απόκλιση πληρωμής προμηθευτή",SUPPLIER_SETTLEMENT_CANCELLED:"Ακύρωση πληρωμής προμηθευτή"};
+auditEventLabels[CAMERA_ZONE_EVENT]=CAMERA_ZONE_LABEL;
 auditEventLabels.EFTPOS_DECLINED="Απορριφθείσα EFTPOS";
 auditEventLabels.EFTPOS_UNCERTAIN="Μη επιβεβαιωμένη πληρωμή EFTPOS";
 auditEventLabels.PAYMENT_AMOUNT_CORRECTED="Διόρθωση πληρωμής";
@@ -434,14 +436,20 @@ router.get("/audit-events",requireManagement,async(req,res,next)=>{
         (${scope.superAdmin}=true OR "companyId"=${scope.companyId}) LIMIT 1`;
       if(stores.length)videoCameras.push({cameraKey:jumboKey,displayName:"Jumbo",jumboLab:true});
     }
-    res.json({...report,videoCameras});
+    const zoneItems=report.videoAccessAllowed?await cameraZoneAuditItems(scope,{boundStoreId:req.user.storeId||null}):[];
+    const items=zoneItems.length?[...report.items,...zoneItems].sort((a,b)=>new Date(b.createdAt)-new Date(a.createdAt)):report.items;
+    res.json({...report,items,count:items.length,videoCameras});
   }catch(error){next(error)}
 });
 
 router.get("/audit-events/:sourceType/:sourceId/video-context",requireManagement,requireVideoAccess,async(req,res,next)=>{
   try{
-    const sourceType=z.enum(["StoreTransaction","PosSaleActionAudit","StoreOperatorAudit","ONLINE_ORDERS"]).parse(req.params.sourceType),sourceId=z.string().trim().min(1).max(200).parse(req.params.sourceId);
-    const selectedCamera=z.string().trim().min(1).max(80).optional().parse(req.query.cameraKey);
+    const sourceType=z.enum(["StoreTransaction","PosSaleActionAudit","StoreOperatorAudit","ONLINE_ORDERS",CAMERA_ZONE_SOURCE]).parse(req.params.sourceType),sourceId=z.string().trim().min(1).max(200).parse(req.params.sourceId);
+    let selectedCamera=z.string().trim().min(1).max(80).optional().parse(req.query.cameraKey);
+    if(sourceType===CAMERA_ZONE_SOURCE&&!selectedCamera){
+      const zone=await prisma.$queryRaw`SELECT "details"->>'cameraKey' AS "cameraKey" FROM "VideoOperationalEvent" WHERE "sourceType"=${sourceType} AND "sourceId"=${sourceId} AND (${isSuperAdmin(req)}=TRUE OR "companyId"=${req.user.companyId}) LIMIT 1`;
+      selectedCamera=zone[0]?.cameraKey||undefined;
+    }
     const events=await prisma.$queryRaw`
       SELECT v."id",v."companyId",v."storeId",v."terminalPos",v."operatorId",v."operatorName",v."eventType",v."eventAt",v."nvrEventAt",v."timeOffsetSeconds",v."clipStartAt",v."clipEndAt",v."clipStatus",v."expiresAt",v."sourceType",v."sourceId",
         s."name" AS "storeName",c."cameraKey",c."displayName" AS "cameraName",c."zone",c."streamReference",connection."protocol",connection."endpoint"
@@ -516,7 +524,7 @@ router.get("/video-media/:artifactId",requireManagement,requireVideoAccess,async
 
 router.post("/audit-events/:sourceType/:sourceId/video-access",requireManagement,requireVideoAccess,async(req,res,next)=>{
   try{
-    const sourceType=z.enum(["StoreTransaction","PosSaleActionAudit","StoreOperatorAudit","ONLINE_ORDERS"]).parse(req.params.sourceType),sourceId=z.string().trim().min(1).max(200).parse(req.params.sourceId),body=z.object({action:z.enum(["VIEW","EXPORT"]),outcome:z.enum(["CONTEXT_ONLY","OPENED","EXPORTED","UNAVAILABLE"])}).parse(req.body||{});
+    const sourceType=z.enum(["StoreTransaction","PosSaleActionAudit","StoreOperatorAudit","ONLINE_ORDERS",CAMERA_ZONE_SOURCE]).parse(req.params.sourceType),sourceId=z.string().trim().min(1).max(200).parse(req.params.sourceId),body=z.object({action:z.enum(["VIEW","EXPORT"]),outcome:z.enum(["CONTEXT_ONLY","OPENED","EXPORTED","UNAVAILABLE"])}).parse(req.body||{});
     const events=await prisma.$queryRaw`SELECT "id","companyId","storeId","eventType" FROM "VideoOperationalEvent" WHERE (${isSuperAdmin(req)}=TRUE OR "companyId"=${req.user.companyId}) AND "sourceType"=${sourceType} AND "sourceId"=${sourceId} LIMIT 1`,event=events[0];
     if(!event)return res.status(404).json({error:"Δεν βρέθηκε συνδεδεμένο Video Event."});
     await prisma.$executeRaw`INSERT INTO "VideoAccessAudit" ("id","companyId","storeId","actorId","action","details") VALUES (${crypto.randomUUID()},${event.companyId},${event.storeId},${req.user.id||null},${body.action==="VIEW"?'VIDEO_VIEW':'VIDEO_EXPORT'},${JSON.stringify({videoEventId:event.id,eventType:event.eventType,sourceType,sourceId,outcome:body.outcome,actualVideoAccess:body.outcome==="OPENED"||body.outcome==="EXPORTED"})}::jsonb)`;
