@@ -5,7 +5,7 @@ import {assessInvoicePages,invoicePageReviewChecks,normalizedAssistantPages} fro
 import {rawRowSupportsStructuredLine} from "./invoice-line-review.js";
 import {invoiceAssistantImageViews} from "./invoice-assistant-image-views.js";
 import {invoiceAssistantProviderError} from "./invoice-assistant-provider-error.js";
-import {freeLineDiscounts,invoiceAssistantDiscounts,resolveLineDiscount} from "./invoice-assistant-discounts.js";
+import {alreadyDiscountedUnitCosts,freeLineDiscounts,invoiceAssistantDiscounts,resolveLineDiscount} from "./invoice-assistant-discounts.js";
 import {invoiceAssistantModel} from "./openai-model-defaults.js";
 import {invoiceAssistantPageLayout,normalizePdfPageEvidence} from "./invoice-assistant-page-count.js";
 
@@ -63,10 +63,13 @@ export function assistantRowsToProductLines(reading,{pageCount,totalGross,pageSo
   if(printedVat&&Number.isFinite(number(printedVat))&&Math.abs(vatSum-number(printedVat))>0.05)throw new Error(`Ο ΦΠΑ των φυσικών γραμμών δεν συμφωνεί με το τυπωμένο σύνολο (${vatSum.toFixed(2)} αντί ${printedVat} €). Το ίδιο πρόχειρο διατηρήθηκε χωρίς αυτόματες γραμμές.`);
   if(!assessInvoicePages(pageReview))throw new Error("Το άθροισμα των φυσικών γραμμών δεν συμφωνεί με το τυπωμένο πληρωτέο. Το ίδιο πρόχειρο διατηρήθηκε χωρίς αυτόματες γραμμές.");
   if(!lines.length||lines.length>500)throw new Error("Ο βοηθός δεν διάβασε ασφαλή πλήρη πίνακα προϊόντων.");
+  const netUnitCosts=alreadyDiscountedUnitCosts(lines.map(line=>({quantity:number(line.quantity),unitCost:number(line.unitCost),unitDiscountAmount:number(line.unitDiscountAmount||0),lineDiscountAmount:number(line.lineDiscountAmount||0),printedDiscounts:[line.discount1,line.discount2,line.discount3].map(number),netAmount:number(line.netAmount)})));
   const mapped=lines.map((line,index)=>{
-    const page=number(line.page),quantity=number(line.quantity),unitCost=number(line.unitCost),netAmount=number(line.netAmount),exciseTotal=number(line.exciseTotal),vatRate=number(line.vatRate),grossAmount=number(line.grossAmount);
-    let printedDiscounts=[line.discount1,line.discount2,line.discount3].map(number),lineDiscountAmount=number(line.lineDiscountAmount||0);
-    const unitDiscountAmount=number(line.unitDiscountAmount||0),unitsPerPackage=number(line.unitsPerPackage);
+    const page=number(line.page),quantity=number(line.quantity),netAmount=number(line.netAmount),exciseTotal=number(line.exciseTotal),vatRate=number(line.vatRate),grossAmount=number(line.grossAmount);
+    let unitCost=number(line.unitCost),printedDiscounts=[line.discount1,line.discount2,line.discount3].map(number),lineDiscountAmount=number(line.lineDiscountAmount||0),unitDiscountAmount=number(line.unitDiscountAmount||0);
+    const unitsPerPackage=number(line.unitsPerPackage);
+    const netUnitCost=netUnitCosts[index];
+    if(netUnitCost!==null){unitCost=netUnitCost;unitDiscountAmount=0;lineDiscountAmount=0;printedDiscounts=[0,0,0];}
     const freeDiscounts=freeLineDiscounts({quantity,unitCost,unitDiscountAmount,lineDiscountAmount,printedDiscounts,netAmount});
     if(!freeDiscounts&&(unitDiscountAmount<0||unitDiscountAmount>=unitCost||lineDiscountAmount<0||lineDiscountAmount>=quantity*unitCost||unitDiscountAmount>0&&lineDiscountAmount>0))throw new Error(`Η έκπτωση της γραμμής ${index+1} χρειάζεται έλεγχο.`);
     if(!freeDiscounts&&lineDiscountAmount>0){

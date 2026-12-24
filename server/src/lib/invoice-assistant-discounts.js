@@ -37,3 +37,44 @@ export function freeLineDiscounts({quantity,unitCost,unitDiscountAmount=0,lineDi
     unitDiscountAmount>0&&Math.abs(unitDiscountAmount-unitCost)<0.005;
   return free?[100,0,0]:null;
 }
+
+// Some suppliers print the unit price AFTER the discount and still show the
+// discount for information (6 | 0,72 | 20% | 0,18 | 4,30). Subtracting it again
+// is wrong. A candidate only when quantity x price already gives the printed net
+// within the cent rounding of the price, and no reading that deducts a printed
+// discount gives it. Returns the net unit price, otherwise null.
+export function alreadyDiscountedUnitCost({quantity,unitCost,unitDiscountAmount=0,lineDiscountAmount=0,printedDiscounts,netAmount}){
+  const amount=value=>Number.isFinite(value)&&value>0?value:0;
+  const percentages=printedDiscounts.map(amount),perUnit=amount(unitDiscountAmount),perLine=amount(lineDiscountAmount);
+  if(!(quantity>0&&unitCost>0&&netAmount>0)||![quantity,unitCost,netAmount].every(Number.isFinite))return null;
+  if(!perUnit&&!perLine&&!percentages.some(value=>value>0))return null;
+  const gross=quantity*unitCost,factor=percentages.reduce((value,discount)=>value*(1-discount/100),1);
+  const difference=Math.abs(gross-netAmount);
+  if(difference>quantity*0.005+0.0051)return null;
+  const deductions=[perUnit*quantity,perLine].filter(value=>value>0);
+  const discounted=[...(factor<1?[gross*factor]:[]),...deductions.flatMap(value=>[gross-value,(gross-value)*factor])];
+  if(discounted.some(net=>Math.abs(net-netAmount)<=Math.max(0.05,difference)))return null;
+  return Math.round(netAmount/quantity*1e6)/1e6;
+}
+
+// One mismatched line may just be a misread discount, so a candidate also needs
+// evidence from the paper: the printed amount is the discount that led to this
+// net price (0,72 x 20/80 = 0,18), or at least two discounted lines and every
+// discounted line of the document follow the same pattern. Returns, per line,
+// the net unit price or null.
+export function alreadyDiscountedUnitCosts(rows){
+  const amount=value=>Number.isFinite(value)&&value>0?value:0;
+  const costs=rows.map(row=>alreadyDiscountedUnitCost(row));
+  const discounted=rows.flatMap((row,index)=>row.netAmount>0&&[...row.printedDiscounts,row.unitDiscountAmount,row.lineDiscountAmount].some(value=>amount(value)>0)?[index]:[]);
+  const wholeDocument=discounted.length>=2&&discounted.every(index=>costs[index]!==null);
+  return costs.map((cost,index)=>{
+    if(cost===null||wholeDocument)return cost;
+    const {quantity,unitCost,printedDiscounts,unitDiscountAmount,lineDiscountAmount}=rows[index];
+    const factor=printedDiscounts.map(amount).reduce((value,discount)=>value*(1-discount/100),1);
+    if(!(factor>0&&factor<1))return null;
+    const ratio=(1-factor)/factor,perUnit=unitCost*ratio,rounding=0.005*(1+ratio)+0.0001;
+    const matches=amount(unitDiscountAmount)>0&&Math.abs(unitDiscountAmount-perUnit)<=rounding||
+      amount(lineDiscountAmount)>0&&(Math.abs(lineDiscountAmount-perUnit)<=rounding||Math.abs(lineDiscountAmount-perUnit*quantity)<=rounding*quantity);
+    return matches?cost:null;
+  });
+}
