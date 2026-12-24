@@ -23,6 +23,44 @@ export async function sendHikvisionPrecheck(res,{read=readFile}={}){
  return res.send(bytes);
 }
 
+const connectorRoot=new URL("../../../tools/windows-video-connector/",import.meta.url);
+const base64Text=value=>Buffer.from(String(value),"utf8").toString("base64");
+const setupHeader=[
+ "@echo off",
+ "setlocal",
+ "fltmc >nul 2>&1",
+ "if errorlevel 1 goto elevate",
+ 'set "MWS_SELF=%~f0"',
+ 'powershell.exe -NoProfile -ExecutionPolicy Bypass -Command "$t=[IO.File]::ReadAllText($env:MWS_SELF,[Text.Encoding]::UTF8);$m=[char]35+\'MWS-SETUP\';& ([scriptblock]::Create($t.Substring($t.LastIndexOf($m)+$m.Length)))"',
+ "exit /b",
+ ":elevate",
+ 'set "MWS_SELF=%~f0"',
+ `powershell.exe -NoProfile -Command "Start-Process -FilePath $env:ComSpec -Verb RunAs -ArgumentList ('/c '+[char]34+[char]34+$env:MWS_SELF+[char]34+[char]34)"`,
+ "exit /b",
+ "#MWS-SETUP"
+].join("\r\n");
+
+export async function buildHikvisionInstaller(store,{read=readFile}={}){
+ const [setup,connector,recorder,preflight]=await Promise.all(
+  ["hikvision/Start-HikvisionSetup.ps1","VideoConnector.ps1","hikvision/HikvisionRecorder.psm1","hikvision/HikvisionPreflight.psm1"]
+   .map(name=>read(new URL(name,connectorRoot)))
+ );
+ const values={STORE_ID:base64Text(store.id),STORE_NAME:base64Text(store.name),CONNECTOR:encodeWindowsPowerShellScript(connector),RECORDER:encodeWindowsPowerShellScript(recorder),PREFLIGHT:encodeWindowsPowerShellScript(preflight)};
+ const script=setup.toString("utf8").replace(/^\uFEFF/,"").replace(/__(STORE_ID|STORE_NAME|CONNECTOR|RECORDER|PREFLIGHT)__/g,(_,key)=>values[key]);
+ return Buffer.from(setupHeader+"\r\n"+script.replace(/\r?\n/g,"\r\n"),"utf8");
+}
+
+export async function sendHikvisionInstaller(res,store,options){
+ let bytes;
+ try{bytes=await buildHikvisionInstaller(store,options)}
+ catch{return res.status(503).json({error:"Η εγκατάσταση Hikvision δεν είναι διαθέσιμη. Δοκίμασε ξανά αργότερα."})}
+ res.setHeader("Content-Type","application/octet-stream");
+ res.setHeader("Content-Disposition",'attachment; filename="MyWorkStation_Hikvision_Setup.cmd"');
+ res.setHeader("Cache-Control","private, no-store");
+ res.setHeader("X-Content-Type-Options","nosniff");
+ return res.send(bytes);
+}
+
 const jumboRoot=new URL("../../../tools/windows-video-connector/",import.meta.url);
 
 function encodeWindowsPowerShellScript(bytes){

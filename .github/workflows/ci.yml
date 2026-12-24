@@ -101,7 +101,7 @@ jobs:
 
   hikvision-preflight-windows:
     runs-on: windows-latest
-    timeout-minutes: 5
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
       - name: Parse Jumbo Connector and installers on Windows PowerShell 5.1
@@ -131,6 +131,12 @@ jobs:
             if ($errors.Count -gt 0) { throw ($errors | Out-String) }
           }
           ./tools/windows-video-connector/hikvision/Test-Preflight.ps1
+          $archive = Join-Path $env:RUNNER_TEMP 'ffmpeg.zip'
+          $ProgressPreference = 'SilentlyContinue'
+          Invoke-WebRequest -UseBasicParsing -Uri 'https://github.com/GyanD/codexffmpeg/releases/download/8.0.1/ffmpeg-8.0.1-full_build.zip' -OutFile $archive
+          if ((Get-FileHash $archive -Algorithm SHA256).Hash -cne '467CDE100A47ED4B03A897988AEB4A296890C1E2B2D2864204657D002BC5FB90') { throw 'FFmpeg checksum mismatch' }
+          Expand-Archive $archive -DestinationPath $env:RUNNER_TEMP
+          ./tools/windows-video-connector/hikvision/Test-Recorder.ps1 -Ffmpeg (Join-Path $env:RUNNER_TEMP 'ffmpeg-8.0.1-full_build/bin/ffmpeg.exe')
 
   wholesale-isolated-lab:
     needs: classify-changes

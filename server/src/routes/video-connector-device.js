@@ -37,7 +37,7 @@ router.use(async(req,res,next)=>{try{schemaReady||=(ensureVideoEventsSchema().ca
 
 router.post("/register",async(req,res,next)=>{
   try{
-    const body=z.object({version:z.string().trim().min(1).max(40),protocol:z.enum(["DAHUA_CGI","ONVIF",JUMBO_PROTOCOL]),deviceName:z.string().trim().min(2).max(120),cameraKeys:z.array(z.string().trim().min(1).max(80)).max(64).default([]),capabilities:z.object({health:z.boolean(),time:z.boolean(),snapshot:z.boolean(),clip:z.boolean()})}).parse(req.body||{});
+    const body=z.object({version:z.string().trim().min(1).max(40),protocol:z.enum(["DAHUA_CGI","ONVIF","HIKVISION_ISAPI",JUMBO_PROTOCOL]),deviceName:z.string().trim().min(2).max(120),cameraKeys:z.array(z.string().trim().min(1).max(80)).max(64).default([]),capabilities:z.object({health:z.boolean(),time:z.boolean(),snapshot:z.boolean(),clip:z.boolean()})}).parse(req.body||{});
     const jumbo=body.protocol===JUMBO_PROTOCOL;
     const approvedKey=jumboCameraKey(req.device.storeId);
     if(jumbo&&(!approvedKey||body.cameraKeys.length!==1||body.cameraKeys[0]!==approvedKey))
@@ -55,7 +55,7 @@ router.post("/register",async(req,res,next)=>{
 
 router.post("/heartbeat",async(req,res,next)=>{
   try{
-    const body=z.object({version:z.string().trim().min(1).max(40),processRunning:z.boolean(),nvrOnline:z.boolean(),rtspReady:z.boolean().default(false),eventClipReady:z.boolean().default(false),bufferedClipReady:z.boolean().default(false),protocol:z.enum(["DAHUA_CGI","ONVIF",JUMBO_PROTOCOL]),latencyMs:z.coerce.number().int().min(0).max(120000).optional().nullable(),nvrTime:z.string().datetime({offset:true}).optional().nullable(),systemTime:z.string().datetime({offset:true}).optional().nullable(),deviceInfo:z.record(z.unknown()).optional(),errorCode:z.string().trim().max(160).optional().nullable()}).parse(req.body||{});
+    const body=z.object({version:z.string().trim().min(1).max(40),processRunning:z.boolean(),nvrOnline:z.boolean(),rtspReady:z.boolean().default(false),eventClipReady:z.boolean().default(false),bufferedClipReady:z.boolean().default(false),protocol:z.enum(["DAHUA_CGI","ONVIF","HIKVISION_ISAPI",JUMBO_PROTOCOL]),latencyMs:z.coerce.number().int().min(0).max(120000).optional().nullable(),nvrTime:z.string().datetime({offset:true}).optional().nullable(),systemTime:z.string().datetime({offset:true}).optional().nullable(),deviceInfo:z.record(z.unknown()).optional(),errorCode:z.string().trim().max(160).optional().nullable()}).parse(req.body||{});
     const jumbo=body.protocol===JUMBO_PROTOCOL;
     const approvedKey=jumboCameraKey(req.device.storeId);
     if(jumbo&&!approvedKey)return res.status(403).json({error:"Η Jumbo είναι απενεργοποιημένη σε αυτό το κατάστημα."});
