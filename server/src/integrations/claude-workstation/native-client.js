@@ -7,8 +7,8 @@ const DELETE_ALLOWED = [
   /^\/api\/price-checker\/stores\/[A-Za-z0-9_-]{1,180}\/devices\/[A-Za-z0-9_-]{1,180}$/,
   /^\/api\/price-checker\/stores\/[A-Za-z0-9_-]{1,180}\/shelf-checks\/\d{6,18}$/,
 ];
-// PUT μόνο για την καταγραφή τιμής καρτελακιού ραφιού.
-const PUT_ALLOWED = [/^\/api\/price-checker\/stores\/[A-Za-z0-9_-]{1,180}\/shelf-checks$/];
+// PUT μόνο για την καταγραφή τιμής καρτελακιού ραφιού και τη διάταξη πλήκτρων POS (με expectedVersion).
+const PUT_ALLOWED = [/^\/api\/price-checker\/stores\/[A-Za-z0-9_-]{1,180}\/shelf-checks$/, /^\/api\/store-pos\/stores\/[A-Za-z0-9_-]{1,180}\/layout$/];
 
 // Calls ONLY allowlisted native MyWorkStation routes on the same process,
 // with the user's own native bearer. The native middleware (owner company

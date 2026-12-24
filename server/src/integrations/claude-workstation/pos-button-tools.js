@@ -1,0 +1,114 @@
+import {fail} from './errors.js';
+
+// 24/12/2026: κουμπί κατηγορίας POS με υποκατηγορίες (π.χ. ΕΙΣΙΤΗΡΙΑ → ΟΛΟΚΛΗΡΑ / ΜΕΙΩΜΕΝΑ),
+// ίδια μορφή με τη «Ρύθμιση πλήκτρων» του POS (StorePosButtonEditor). Αποθήκευση μόνο με
+// mws_confirm και μόνο αν η διάταξη δεν άλλαξε στο μεταξύ (expectedVersion).
+const ID = /^[A-Za-z0-9_-]{1,180}$/;
+const COLOR = /^#[0-9a-fA-F]{6}$/;
+const CHILD_SEP = '::MWSCHILD::';
+export const MAX_CHILDREN = 12, MAX_CHILD_PRODUCTS = 40, MAX_CATEGORIES = 20;
+const DEFAULT_COLOR = '#168ca0';
+
+const only = (obj, keys) => {
+  if (!obj || typeof obj !== 'object' || Array.isArray(obj) || Object.keys(obj).some(k => !keys.includes(k))) fail('MWS_INVALID_ARGUMENTS', 422);
+  return obj;
+};
+const label = v => {
+  if (typeof v !== 'string' || !v.trim() || v.trim().length > 40) fail('MWS_INVALID_ARGUMENTS', 422);
+  return v.trim().replace(/\s+/g, ' ');
+};
+const norm = v => String(v || '').split(CHILD_SEP)[0].split('::MWSMETA::')[0].trim().toLocaleUpperCase('el-GR');
+const packChildren = (name, children) => `${name}${CHILD_SEP}${encodeURIComponent(JSON.stringify(children))}`;
+const isEmptySlot = b => !b || b.emptySlot === true || (norm(b.label) === 'ΚΕΝΟ' && !(b.productCodes || []).length && !(Array.isArray(b.children) && b.children.length));
+
+async function storeCall(grant, ctx, storeId, request) {
+  if (grant.kind === 'SUPER_ADMIN') return ctx.native(grant, {...request, authorization: await ctx.platform.scoped(grant, storeId)});
+  return ctx.native(grant, {...request, storeId});
+}
+async function readPos(grant, ctx, storeId) {
+  const r = await storeCall(grant, ctx, storeId, {method: 'GET', path: `/api/store-pos/stores/${encodeURIComponent(storeId)}`, maxBytes: 24 * 1024 * 1024, timeout: 60_000});
+  if (!r.ok) return {error: r.status === 403 ? 'Δεν έχεις δικαίωμα «Ρύθμιση πλήκτρων POS» σε αυτό το κατάστημα.' : 'Το POS του καταστήματος δεν διαβάστηκε.'};
+  const layout = r.data?.layout;
+  if (!layout || !Array.isArray(layout.quickKeys) || !Array.isArray(layout.categories)) return {error: 'Το κατάστημα δεν έχει δημοσιευμένη διάταξη πλήκτρων POS.'};
+  return {layout, version: Number(r.data?.layoutVersion || 0), products: Array.isArray(r.data?.products) ? r.data.products : []};
+}
+// Ίδιο κουμπί αν υπάρχει (ίδια ονομασία)· αλλιώς πρώτη κενή θέση· αλλιώς νέα θέση στο τέλος.
+export function targetSlot(categories, name) {
+  const same = categories.findIndex(b => norm(b?.label) === norm(name) || norm(b?.categoryName) === norm(name));
+  if (same >= 0) return {index: same, mode: 'REPLACE'};
+  const empty = categories.findIndex(isEmptySlot);
+  if (empty >= 0) return {index: empty, mode: 'EMPTY_SLOT'};
+  if (categories.length < MAX_CATEGORIES) return {index: categories.length, mode: 'NEW_SLOT'};
+  return null;
+}
+export function buildButton(previous, index, used, {name, color, children}) {
+  let id = previous?.id && !isEmptySlot(previous) ? previous.id : previous?.id || `category-${index + 1}`, n = 2;
+  if (!previous?.id) while (used.has(id)) id = `category-${index + 1}-${n++}`;
+  const tone = color || (previous && !isEmptySlot(previous) ? previous.color : null) || DEFAULT_COLOR;
+  const kids = children.map((c, i) => ({id: `child-${i + 1}`, label: c.label, categoryName: c.label, productCodes: [...c.productIds], color: tone, visible: true}));
+  return {id, label: name, color: tone, visible: true, productCodes: [], categoryName: packChildren(name, kids), children: kids};
+}
+function summarize(b) {
+  if (!b || isEmptySlot(b)) return null;
+  const kids = Array.isArray(b.children) ? b.children : [];
+  return {label: b.label, products: (b.productCodes || []).length, children: kids.map(c => ({label: c.label, products: (c.productCodes || []).length}))};
+}
+
+export const posButtonTools = [
+  {name: 'mws_prepare_pos_category_buttons', title: 'Προετοιμασία κουμπιού κατηγορίας POS με υποκατηγορίες', readOnly: true,
+    description: 'Ετοιμάζει (ΔΕΝ εκτελεί) ένα κουμπί κατηγορίας στο POS ενός καταστήματος με υποκατηγορίες και τα προϊόντα τους — π.χ. «ΕΙΣΙΤΗΡΙΑ» με «ΟΛΟΚΛΗΡΑ» και «ΜΕΙΩΜΕΝΑ». Όπως η «Ρύθμιση πλήκτρων» του POS: έως 12 υποκατηγορίες, έως 40 προϊόντα η καθεμία. Αν υπάρχει ήδη κουμπί με την ίδια ονομασία αντικαθίσταται· αλλιώς μπαίνει στην πρώτη κενή θέση. Τα productIds από mws_find_products. Μόνο Ιδιοκτήτης/Super Admin. Αποθήκευση μόνο με mws_confirm μετά από ρητό ναι· αν η διάταξη αλλάξει στο μεταξύ, η αποθήκευση απορρίπτεται.',
+    inputSchema: {type: 'object', additionalProperties: false, required: ['storeId', 'label', 'children'], properties: {
+      storeId: {type: 'string'}, label: {type: 'string', minLength: 1, maxLength: 40, description: 'Ονομασία κουμπιού, π.χ. ΕΙΣΙΤΗΡΙΑ'},
+      color: {type: 'string', pattern: '^#[0-9a-fA-F]{6}$'},
+      children: {type: 'array', minItems: 1, maxItems: MAX_CHILDREN, items: {type: 'object', additionalProperties: false, required: ['label', 'productIds'], properties: {
+        label: {type: 'string', minLength: 1, maxLength: 40}, productIds: {type: 'array', minItems: 1, maxItems: MAX_CHILD_PRODUCTS, items: {type: 'string'}}}}}}},
+    async run(grant, args, ctx) {
+      only(args, ['storeId', 'label', 'color', 'children']);
+      if (grant.kind === 'STAFF') return {ok: false, reason: 'Τα πλήκτρα POS μέσω Claude αλλάζουν από Ιδιοκτήτη ή Super Admin.'};
+      if (typeof args.storeId !== 'string' || !ID.test(args.storeId)) fail('MWS_INVALID_ARGUMENTS', 422);
+      if (args.color !== undefined && (typeof args.color !== 'string' || !COLOR.test(args.color))) fail('MWS_INVALID_ARGUMENTS', 422);
+      if (!Array.isArray(args.children) || !args.children.length || args.children.length > MAX_CHILDREN) fail('MWS_INVALID_ARGUMENTS', 422);
+      const storeId = args.storeId, name = label(args.label);
+      const children = args.children.map(c => {
+        only(c, ['label', 'productIds']);
+        if (!Array.isArray(c.productIds) || !c.productIds.length || c.productIds.length > MAX_CHILD_PRODUCTS || c.productIds.some(x => typeof x !== 'string' || !ID.test(x))) fail('MWS_INVALID_ARGUMENTS', 422);
+        if (new Set(c.productIds).size !== c.productIds.length) fail('MWS_INVALID_ARGUMENTS', 422);
+        return {label: label(c.label), productIds: c.productIds};
+      });
+      if (new Set(children.map(c => norm(c.label))).size !== children.length) return {ok: false, reason: 'Δύο υποκατηγορίες έχουν την ίδια ονομασία.'};
+      const pos = await readPos(grant, ctx, storeId);
+      if (pos.error) return {ok: false, reason: pos.error};
+      const byId = new Map(pos.products.map(p => [p.id, p]));
+      const missing = children.flatMap(c => c.productIds.filter(id => !byId.has(id)));
+      if (missing.length) return {ok: false, reason: 'Κάποια προϊόντα δεν είναι ενεργά στο POS του καταστήματος.', missingProductIds: missing};
+      const slot = targetSlot(pos.layout.categories, name);
+      if (!slot) return {ok: false, reason: `Δεν υπάρχει κενή θέση κατηγορίας (έως ${MAX_CATEGORIES}).`};
+      const previous = summarize(pos.layout.categories[slot.index]);
+      const c = ctx.confirmations.create(grant, {action: 'POS_CATEGORY_BUTTONS', storeId,
+        payload: {storeId, name, color: args.color || null, children, expectedVersion: pos.version, slotIndex: slot.index}});
+      return {ok: true, action: 'Κουμπί κατηγορίας POS με υποκατηγορίες', storeId, button: name, layoutVersion: pos.version,
+        position: slot.index + 1, mode: {REPLACE: 'Αντικαθιστά το υπάρχον κουμπί', EMPTY_SLOT: 'Σε κενή θέση', NEW_SLOT: 'Σε νέα θέση στο τέλος'}[slot.mode], replaces: previous,
+        children: children.map(ch => ({label: ch.label, count: ch.productIds.length,
+          products: ch.productIds.map(id => ({productId: id, name: byId.get(id).name, price: byId.get(id).salePrice ?? null}))})),
+        effect: 'Αλλάζει μόνο αυτό το κουμπί κατηγορίας· τα υπόλοιπα πλήκτρα, οι τιμές και το απόθεμα δεν αγγίζονται. Εμφανίζεται στο POS μετά την ανανέωση της οθόνης.', ...c};
+    }},
+];
+
+export const posButtonConfirm = {
+  async POS_CATEGORY_BUTTONS(grant, ctx, item) {
+    const {storeId, name, color, children, expectedVersion, slotIndex} = item.payload;
+    const pos = await readPos(grant, ctx, storeId);
+    if (pos.error) return {ok: false, reason: pos.error};
+    if (pos.version !== expectedVersion) return {ok: false, reason: 'Η διάταξη πλήκτρων άλλαξε μετά την προεπισκόπηση. Ετοίμασε ξανά.'};
+    const slot = targetSlot(pos.layout.categories, name);
+    if (!slot || slot.index !== slotIndex) return {ok: false, reason: 'Η θέση του κουμπιού άλλαξε. Ετοίμασε ξανά.'};
+    const layout = {...pos.layout, quickKeys: [...pos.layout.quickKeys], categories: [...pos.layout.categories]};
+    delete layout.audienceSettings;
+    const used = new Set([...layout.quickKeys, ...layout.categories].map(b => b?.id).filter(Boolean));
+    layout.categories[slot.index] = buildButton(layout.categories[slot.index], slot.index, used, {name, color, children});
+    const r = await storeCall(grant, ctx, storeId, {method: 'PUT', path: `/api/store-pos/stores/${encodeURIComponent(storeId)}/layout`, body: {layout, expectedVersion}});
+    if (!r.ok) return {ok: false, status: r.status, reason: r.status === 409 ? 'Η διάταξη πλήκτρων άλλαξε στο μεταξύ. Ετοίμασε ξανά.' : 'Το MyWorkStation απέρριψε την αποθήκευση.', ...(r.message ? {nativeMessage: r.message} : {})};
+    return {ok: true, created: 'POS_CATEGORY_BUTTON', button: name, position: slot.index + 1, layoutVersion: r.data?.version ?? null,
+      children: children.map(c => ({label: c.label, count: c.productIds.length})), note: 'Στο POS εμφανίζεται μετά την ανανέωση της οθόνης.'};
+  },
+};

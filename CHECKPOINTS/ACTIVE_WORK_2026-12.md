@@ -10,6 +10,13 @@ Branch `feat/pos-one-screen-supplier-payment-20261224`. Τιμολόγιο − �
 
 Branch `fix/credit-offset-with-empties-20261224`. USER FAIL Ριζαρείου, COSMOS: η αφαίρεση κενών απέκλειε τον συμψηφισμό. [Checkpoint](CHANGES/2026-12-24-credit-offset-empties.md)
 
+## 24/12/2026 — Κατάθεση τράπεζας: επιβεβαίωση μόνο με αναγνωσμένο ποσό · ASSIGNED Claude · AWAITING CI
+
+Branch `fix/bank-deposit-proof-20261224`. Νέα κατάθεση με φωτογραφία πάει για έλεγχο, δεν επιβεβαιώνεται μόνη της. Κεντρικά, για όλα τα καταστήματα. Αντικαθιστά τα #4439 και #4462. [Checkpoint](CHANGES/2026-12-24-bank-deposit-proof.md)
+
+## 24/12/2026 — Claude MCP: κουμπί κατηγορίας POS με υποκατηγορίες · ASSIGNED Claude · AWAITING CI
+
+Branch `feat/mcp-pos-category-buttons-20261224`. Νέο εργαλείο `mws_prepare_pos_category_buttons` (προεπισκόπηση + `mws_confirm`) για κουμπί κατηγορίας με έως 12 υποκατηγορίες, π.χ. ΕΙΣΙΤΗΡΙΑ → ΟΛΟΚΛΗΡΑ / ΜΕΙΩΜΕΝΑ. Προαιρετικό `expectedVersion` στο PUT διάταξης. LAB NOT TESTED. [Checkpoint](CHANGES/2026-12-24-mcp-pos-category-buttons.md)
 ## 24/12/2026 — Τιμολόγια: κιλά σε είδη τεμαχίων και προμηθευτής σε επαναφορά · ASSIGNED Claude · AWAITING CI
 
 Branch `fix/kilo-lines-and-reopened-supplier`. USER FAIL Λυκόβρυση, ΤΔΑ 18310 και ΔΕΑΤ 6861. Κεντρική διόρθωση. [Checkpoint](CHANGES/2026-12-24-kilo-lines-piece-items.md)
