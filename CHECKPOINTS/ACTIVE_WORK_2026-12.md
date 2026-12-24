@@ -6,6 +6,10 @@
 
 USER FAIL Διαδόχου: σφάλμα 500 λόγω αργού ελέγχου αποδείξεων, και καμία συγχώνευση από POS με διαφορετικό όνομα. [Checkpoint](CHANGES/2026-12-24-central-product-merge.md)
 
+## 24/12/2026 — Κάμερες: αποθήκευση με κενό «Stream» · `feat/camera-zone-beep` · ΠΡΟΧΕΙΡΟ
+
+Οι υπάρχουσες κάμερες χωρίς «Stream» εμπόδιζαν κάθε νέα αποθήκευση. Διόρθωση για όλα τα καταστήματα. AWAITING CI. [Checkpoint](CHANGES/2026-12-24-video-camera-save-null.md)
+
 ## 24/12/2026 — Σύνδεση καταγραφικού Hikvision με το Audit · `feat/hikvision-video-connector` · ΠΡΟΧΕΙΡΟ
 
 Εικόνα και βίντεο συμβάντων POS από Hikvision, χωρίς ήχο, με εύκολη εγκατάσταση. Πιλοτικό ΨΥΧΙΚΟ, AWAITING LAB. [Checkpoint](CHANGES/2026-12-24-hikvision-video-connector.md)
