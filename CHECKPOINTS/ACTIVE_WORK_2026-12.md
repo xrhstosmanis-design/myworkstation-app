@@ -122,7 +122,11 @@ Branch `claude/staff-any-role-20261223`. Οι οθόνες εταιρείας δ
 - Κατάσταση: PR ανοιχτό.
 - Αρχείο: CHECKPOINTS/CHANGES/2026-12-23-claude-module-pricing-plan.md
 
-## 24/12/2026 — Γραμμές δώρων 100% στα τιμολόγια · ASSIGNED Claude · AWAITING CI
+## 24/12/2026 — Κόστος πέντε ειδών που είχε γίνει 0 από δώρα · ASSIGNED Claude · AWAITING CI
+
+Branch `fix/zero-cost-free-goods-20261224`. Διόρθωση μία φορά, από πληρωμένες αγορές. [Checkpoint](CHANGES/2026-12-24-free-goods-costs.md)
+
+## 24/12/2026 — Γραμμές δώρων 100% στα τιμολόγια · ASSIGNED Claude · CI PASS · DEPLOYED 24/12 · LIVE NOT TESTED
 
 Branch `fix/invoice-gift-lines-20261224`. Τα δώρα περνούν με μηδενική αξία, χωρίς να μηδενίζουν το κόστος του είδους ή να μαθαίνονται ως έκπτωση 100%. [Checkpoint](CHANGES/2026-12-24-invoice-gift-lines.md)
 
