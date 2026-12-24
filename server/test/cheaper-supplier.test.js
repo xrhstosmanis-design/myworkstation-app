@@ -28,8 +28,10 @@ test('23/12: same supplier was cheaper before; old/irrelevant/suspect cases are 
   // Διαφορά < 2% ή ετήσια < 10 € → όχι.
   assert.equal(findCheaper([row('p1', 'a', 1.20, '2026-12-20'), row('p1', 'b', 1.19, '2026-12-01')], new Map([['p1', 3000]]), {now}).length, 0);
   assert.equal(findCheaper([row('p1', 'a', 1.20, '2026-12-20'), row('p1', 'b', 1.0, '2026-12-01')], new Map([['p1', 5]]), {now}).length, 0);
-  // > 60% φθηνότερο = πιθανό λάθος συσκευασίας → όχι.
+  // > 30% φθηνότερο = πιθανό λάθος συσκευασίας/αντιστοίχισης → όχι (Διαδόχου 24/12: HEINEKEN 1,24 vs 0,68, KARELIA 4,10 vs 1,99).
   assert.equal(findCheaper([row('p1', 'a', 9.90, '2026-12-20'), row('p1', 'b', 0.41, '2026-12-01')], new Map([['p1', 300]]), {now}).length, 0);
+  assert.equal(findCheaper([row('p1', 'a', 1.2438, '2026-12-20', {bestCost: 0.6788, bestPurchaseAt: '2026-11-01'})], new Map([['p1', 300]]), {now}).length, 0);
+  assert.equal(findCheaper([row('p1', 'a', 4.102, '2026-12-20'), row('p1', 'b', 1.985, '2026-12-01')], new Map([['p1', 300]]), {now}).length, 0);
 });
 
 test('23/12: email shows where it was cheaper and how much per year', () => {
