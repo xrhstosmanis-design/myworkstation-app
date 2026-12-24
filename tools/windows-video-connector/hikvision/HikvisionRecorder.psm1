@@ -2,7 +2,8 @@
 # Only device info, clock, snapshot, recording search and recording download are used.
 Set-StrictMode -Version 2
 Import-Module (Join-Path $PSScriptRoot 'HikvisionPreflight.psm1') -Force
-$script:MaxDownloadBytes=512MB
+# Some recorders ignore the requested range and send the whole recording file.
+$script:DownloadBytesPerSecond=1572864
 $script:AuthPauseMinutes=35
 
 function New-HikvisionContext([string]$Endpoint,[string]$Username,[string]$Password,[string]$FfmpegPath,[string]$TempPath) {
@@ -13,7 +14,7 @@ function New-HikvisionContext([string]$Endpoint,[string]$Username,[string]$Passw
   $handler=New-Object Net.Http.HttpClientHandler
   $handler.Credentials=$cache; $handler.PreAuthenticate=$false; $handler.AllowAutoRedirect=$false; $handler.UseProxy=$false
   $client=New-Object Net.Http.HttpClient($handler); $client.Timeout=[TimeSpan]::FromSeconds(20)
-  return @{Base=$base;Username=$Username;Password=$Password;Client=$client;Ffmpeg=$FfmpegPath;Temp=$TempPath;AuthPausedUntil=$null;Offset=$null;TimeLabel=$null;TrackElement=$null}
+  return @{Base=$base;Username=$Username;Password=$Password;Client=$client;Ffmpeg=$FfmpegPath;Temp=$TempPath;AuthPausedUntil=$null;Offset=$null;TimeLabel=$null;TrackElement=$null;ClipMethod=$null;Trace=@();RtspPort=554}
 }
 function Assert-HikvisionAuthOpen([hashtable]$Context) {
   # The recorder locks the user after a few wrong logins. One refusal pauses every request.
@@ -117,7 +118,8 @@ function Test-RecordingFile([string]$Path) {
   $stream=[IO.File]::OpenRead($Path)
   try { return ($stream.Length -gt 1024 -and $stream.ReadByte() -ne 60) } finally { $stream.Dispose() }
 }
-function Save-HikvisionRecording([hashtable]$Context,[string]$PlaybackUri,[string]$Path) {
+function Save-HikvisionRecording([hashtable]$Context,[string]$PlaybackUri,[string]$Path,[int]$Seconds) {
+  $limit=[long]($Seconds+60)*$script:DownloadBytesPerSecond
   Assert-HikvisionAuthOpen $Context
   $body='<?xml version="1.0" encoding="utf-8"?><downloadRequest version="1.0" xmlns="http://www.isapi.org/ver20/XMLSchema"><playbackURI>'+[Security.SecurityElement]::Escape($PlaybackUri)+'</playbackURI></downloadRequest>'
   $request=New-Object Net.Http.HttpRequestMessage([Net.Http.HttpMethod]::Post,($Context.Base+'/ISAPI/ContentMgmt/download'))
@@ -128,6 +130,8 @@ function Save-HikvisionRecording([hashtable]$Context,[string]$PlaybackUri,[strin
     $status=[int]$response.StatusCode
     if ($status -eq 401) { Assert-HikvisionStatus $Context $status 'DOWNLOAD' }
     if ($status -ge 200 -and $status -lt 300) {
+      $announced=$response.Content.Headers.ContentLength
+      if ($null -ne $announced -and $announced -gt $limit) { throw 'HIKVISION_DOWNLOAD_TOO_LARGE' }
       $deadline=[Diagnostics.Stopwatch]::StartNew(); $total=[long]0; $buffer=New-Object byte[] 262144
       $source=$response.Content.ReadAsStreamAsync().GetAwaiter().GetResult(); $target=[IO.File]::Create($Path)
       try {
@@ -136,7 +140,7 @@ function Save-HikvisionRecording([hashtable]$Context,[string]$PlaybackUri,[strin
           if (!$task.Wait(20000) -or $deadline.Elapsed.TotalSeconds -gt 240) { throw 'HIKVISION_DOWNLOAD_TIMEOUT' }
           if ($task.Result -le 0) { break }
           $total+=$task.Result
-          if ($total -gt $script:MaxDownloadBytes) { throw 'HIKVISION_DOWNLOAD_TOO_LARGE' }
+          if ($total -gt $limit) { throw 'HIKVISION_DOWNLOAD_TOO_LARGE' }
           $target.Write($buffer,0,$task.Result)
         }
       } finally { $target.Dispose(); $source.Dispose() }
@@ -144,9 +148,9 @@ function Save-HikvisionRecording([hashtable]$Context,[string]$PlaybackUri,[strin
     }
   } finally { if ($response) { $response.Dispose() }; $request.Dispose() }
   # Some firmware accepts this request only as GET with a body, which .NET Framework cannot send.
-  Save-HikvisionRecordingWithCurl $Context $body $Path $status
+  Save-HikvisionRecordingWithCurl $Context $body $Path $status $limit
 }
-function Save-HikvisionRecordingWithCurl([hashtable]$Context,[string]$Body,[string]$Path,[int]$PostStatus) {
+function Save-HikvisionRecordingWithCurl([hashtable]$Context,[string]$Body,[string]$Path,[int]$PostStatus,[long]$Limit) {
   $curl=Get-Command curl.exe -CommandType Application -ErrorAction SilentlyContinue|Select-Object -First 1
   if (!$curl -and [IO.Path]::DirectorySeparatorChar -eq '/') { $curl=Get-Command curl -CommandType Application -ErrorAction SilentlyContinue|Select-Object -First 1 }
   if (!$curl) { throw ('HIKVISION_HTTP_{0}_DOWNLOAD' -f $PostStatus) }
@@ -154,10 +158,11 @@ function Save-HikvisionRecordingWithCurl([hashtable]$Context,[string]$Body,[stri
   [IO.File]::WriteAllText($bodyPath,$Body,(New-Object Text.UTF8Encoding($false)))
   try {
     $login=($Context.Username+':'+$Context.Password).Replace('\','\\').Replace('"','\"')
-    $arguments='-q -sS --noproxy "*" --digest -K - -X GET -H "Content-Type: application/xml" --data-binary "@{0}" --connect-timeout 10 --max-time 240 --max-filesize {1} -o "{2}" -w "%{{http_code}}" "{3}/ISAPI/ContentMgmt/download"' -f $bodyPath,$script:MaxDownloadBytes,$Path,$Context.Base
+    $arguments='-q -sS --noproxy "*" --digest -K - -X GET -H "Content-Type: application/xml" --data-binary "@{0}" --connect-timeout 10 --max-time 240 --max-filesize {1} -o "{2}" -w "%{{http_code}}" "{3}/ISAPI/ContentMgmt/download"' -f $bodyPath,$Limit,$Path,$Context.Base
     # The password goes through standard input, never through the process command line.
     $result=Invoke-HiddenProcess $curl.Source $arguments 250000 ('user = "'+$login+'"')
     $code=0; [void][int]::TryParse($result.Output.Trim(),[ref]$code)
+    if ($result.ExitCode -eq 63) { throw 'HIKVISION_DOWNLOAD_TOO_LARGE' }
     if ($result.ExitCode -ne 0) { Write-Verbose $result.Errors; throw ('HIKVISION_DOWNLOAD_FAILED_'+$result.ExitCode) }
     Assert-HikvisionStatus $Context $code 'DOWNLOAD'
     if (!(Test-RecordingFile $Path)) { throw 'HIKVISION_DOWNLOAD_REFUSED' }
@@ -188,6 +193,60 @@ function Get-RecordingSeconds([hashtable]$Context,[string]$Path) {
   if ($probe.Errors -match 'Duration: (\d+):(\d+):(\d+)') { return [int]$Matches[1]*3600+[int]$Matches[2]*60+[int]$Matches[3] }
   return $null
 }
+function Get-VideoFilter { return '-vf "scale=w=min(1280\,iw):h=-2,fps=15" -c:v libx264 -preset veryfast -crf 27 -pix_fmt yuv420p -threads 2 -movflags +faststart' }
+function Test-ClipFile([string]$Path) { return ((Test-Path -LiteralPath $Path -PathType Leaf) -and (Get-Item -LiteralPath $Path).Length -ge 1024) }
+function Save-ClipByDownload([hashtable]$Context,[object]$Segment,[string]$PlaybackUri,[DateTime]$From,[int]$Want,[string]$Mp4) {
+  $raw=$Mp4+'.ps'; $culture=[Globalization.CultureInfo]::InvariantCulture
+  try {
+    Save-HikvisionRecording $Context $PlaybackUri $raw $Want
+    $length=Get-RecordingSeconds $Context $raw; $seek=''
+    if ($null -ne $length -and $length -gt $Want+15) {
+      # The recorder sent the whole file: cut the requested part from it.
+      $skip=[int]($From-$Segment.Start).TotalSeconds
+      if ($length -lt $skip+[Math]::Min(5,$Want)) { throw 'HIKVISION_CLIP_RANGE_MISMATCH' }
+      $seek='-ss '+$skip.ToString($culture)
+    }
+    $arguments='-y -nostdin -hide_banner -loglevel error -i "{0}" {1} -t {2} -map 0:v:0 -an {3} "{4}"' -f $raw,$seek,$(if($seek){$Want}else{$Want+10}),(Get-VideoFilter),$Mp4
+    try { $result=Invoke-HiddenProcess $Context.Ffmpeg $arguments 180000 } catch { throw 'FFMPEG_TIMEOUT' }
+    if ($result.ExitCode -ne 0 -or !(Test-ClipFile $Mp4)) { throw 'HIKVISION_CLIP_UNREADABLE' }
+  } finally { Remove-Item -LiteralPath $raw -Force -ErrorAction SilentlyContinue }
+}
+function Save-ClipByPlayback([hashtable]$Context,[string]$PlaybackUri,[int]$Want,[string]$Mp4) {
+  # Plays the exact range over RTSP. It takes as long as the clip itself.
+  if ($PlaybackUri -notmatch '^rtsp://[^/]+(/[^\s''"\\]+)$') { throw 'HIKVISION_PLAYBACK_URI_UNSUPPORTED' }
+  $login=(@($Context.Username,$Context.Password)|ForEach-Object { [Uri]::EscapeDataString($_).Replace("'",'%27') }) -join ':'
+  $address='rtsp://{0}@{1}:{2}{3}' -f $login,([Uri]$Context.Base).Host,$Context.RtspPort,$Matches[1]
+  # The address holds the password, so it goes through standard input and never into a log or the command line.
+  $list="ffconcat version 1.0`nfile '"+$address+"'`noption rtsp_transport tcp`noption timeout 15000000"
+  $arguments='-y -hide_banner -loglevel error -f concat -safe 0 -protocol_whitelist pipe,rtsp,rtp,tcp,udp,crypto,data -i pipe:0 -t {0} -map 0:v:0 -an {1} "{2}"' -f ($Want+2),(Get-VideoFilter),$Mp4
+  try { $result=Invoke-HiddenProcess $Context.Ffmpeg $arguments (($Want+60)*1000) $list } catch { throw 'HIKVISION_PLAYBACK_TIMEOUT' }
+  if ($result.Errors -match '401 Unauthorized') { throw 'HIKVISION_PLAYBACK_UNAUTHORIZED' }
+  if ($result.Errors -match 'Connection refused|timed out') { if (!(Test-ClipFile $Mp4)) { throw 'HIKVISION_PLAYBACK_UNREACHABLE' } }
+  if (!(Test-ClipFile $Mp4)) { throw ('HIKVISION_PLAYBACK_FAILED_'+$result.ExitCode) }
+  $length=Get-RecordingSeconds $Context $Mp4
+  if ($null -eq $length -or $length -lt [Math]::Floor($Want/2)) { throw 'HIKVISION_PLAYBACK_INCOMPLETE' }
+}
+function Save-HikvisionPart([hashtable]$Context,[object]$Segment,[DateTime]$From,[DateTime]$To,[string]$Mp4) {
+  $want=[int][Math]::Ceiling(($To-$From).TotalSeconds)
+  $exact=Set-PlaybackRange $Segment.Uri $From $To
+  $short=[Regex]::Replace($exact,'&(name|size)=[^&]*','')
+  $methods=@('RANGE','SHORT','PLAYBACK'); if ($Context.ClipMethod) { $methods=@($Context.ClipMethod)+@($methods|Where-Object { $_ -ne $Context.ClipMethod }) }
+  $last='HIKVISION_CLIP_FAILED'
+  foreach ($method in $methods) {
+    $watch=[Diagnostics.Stopwatch]::StartNew(); $outcome='OK'
+    try {
+      if ($method -eq 'RANGE') { Save-ClipByDownload $Context $Segment $exact $From $want $Mp4 }
+      elseif ($method -eq 'SHORT') { Save-ClipByDownload $Context $Segment $short $From $want $Mp4 }
+      else { Save-ClipByPlayback $Context $short $want $Mp4 }
+      $Context.ClipMethod=$method; return
+    } catch {
+      $last=[string]$_.Exception.Message; if ($last -notmatch '^[A-Z0-9_]+$') { $last='HIKVISION_CLIP_FAILED' }; $outcome=$last
+      Remove-Item -LiteralPath $Mp4 -Force -ErrorAction SilentlyContinue
+      if ($last -eq 'HIKVISION_AUTH_FAILED') { throw $last }
+    } finally { $Context.Trace+=('{0} {1} {2}s' -f $method,$outcome,[int]$watch.Elapsed.TotalSeconds) }
+  }
+  throw $last
+}
 function Save-HikvisionClip {
   [CmdletBinding()]param([hashtable]$Context,[int]$Channel,[DateTimeOffset]$StartAt,[DateTimeOffset]$EndAt,[string]$OutputPath)
   $seconds=($EndAt-$StartAt).TotalSeconds
@@ -201,26 +260,15 @@ function Save-HikvisionClip {
   $segments=@(Find-HikvisionSegments $Context $track $StartAt $EndAt $label|Where-Object { $_.End -gt $from -and $_.Start -lt $to })
   if (!$segments.Count) { throw 'HIKVISION_RECORDING_NOT_FOUND' }
   if ($segments.Count -gt 6) { throw 'HIKVISION_TOO_MANY_SEGMENTS' }
-  $culture=[Globalization.CultureInfo]::InvariantCulture
+  $Context.Trace=@()
   $work=Join-Path $Context.Temp ('hik-'+[Guid]::NewGuid().ToString('N')); New-Item -ItemType Directory -Path $work|Out-Null
   try {
     $parts=@()
     foreach ($segment in $segments) {
       $a=if ($segment.Start -gt $from) { $segment.Start } else { $from }; $b=if ($segment.End -lt $to) { $segment.End } else { $to }
-      $want=[int][Math]::Ceiling(($b-$a).TotalSeconds); if ($want -lt 1) { continue }
-      $raw=Join-Path $work ('part{0}.ps' -f $parts.Count); $mp4=Join-Path $work ('part{0}.mp4' -f $parts.Count)
-      Save-HikvisionRecording $Context (Set-PlaybackRange $segment.Uri $a $b) $raw
-      $length=Get-RecordingSeconds $Context $raw; $seek=''
-      if ($null -ne $length -and $length -gt $want+15) {
-        # The recorder ignored the range and sent the whole file: cut the requested part from it.
-        $skip=[int]($a-$segment.Start).TotalSeconds
-        if ($length -lt $skip+[Math]::Min(5,$want)) { throw 'HIKVISION_CLIP_RANGE_MISMATCH' }
-        $seek='-ss '+$skip.ToString($culture)
-      }
-      $arguments='-y -nostdin -hide_banner -loglevel error -i "{0}" {1} -t {2} -map 0:v:0 -an -vf "scale=w=min(1280\,iw):h=-2,fps=15" -c:v libx264 -preset veryfast -crf 27 -pix_fmt yuv420p -threads 2 -movflags +faststart "{3}"' -f $raw,$seek,$(if($seek){$want}else{$want+10}),$mp4
-      try { $result=Invoke-HiddenProcess $Context.Ffmpeg $arguments 180000 } catch { throw 'FFMPEG_TIMEOUT' }
-      Remove-Item -LiteralPath $raw -Force -ErrorAction SilentlyContinue
-      if ($result.ExitCode -ne 0 -or !(Test-Path -LiteralPath $mp4 -PathType Leaf) -or (Get-Item -LiteralPath $mp4).Length -lt 1024) { throw 'HIKVISION_CLIP_UNREADABLE' }
+      if (($b-$a).TotalSeconds -lt 1) { continue }
+      $mp4=Join-Path $work ('part{0}.mp4' -f $parts.Count)
+      Save-HikvisionPart $Context $segment $a $b $mp4
       $parts+=$mp4
     }
     if (!$parts.Count) { throw 'HIKVISION_RECORDING_NOT_FOUND' }

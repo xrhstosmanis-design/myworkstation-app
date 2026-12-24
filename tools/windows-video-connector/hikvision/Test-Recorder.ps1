@@ -1,5 +1,5 @@
 # Runs the connector module against a local test double. No recorder or network is contacted.
-param([string]$Ffmpeg='',[string]$Node='node')
+param([string]$Ffmpeg='',[string]$Node='node',[int]$RtspPort=0)
 $ErrorActionPreference='Stop'
 Add-Type -AssemblyName System.Net.Http
 Import-Module (Join-Path $PSScriptRoot 'HikvisionRecorder.psm1') -Force
@@ -76,9 +76,25 @@ try{
     $base=Start-Mock @{split=135};$context=New-TestContext $base
     Save-HikvisionClip $context 4 $from $to $out
     Assert ((Get-MockState $base).download.Count -eq 2) 'Two files expected';Assert ((Get-Streams $out) -match 'h264') 'Joined clip unreadable'
+    $base=Start-Mock @{whole='named'};$context=New-TestContext $base
+    Save-HikvisionClip $context 4 $from $to $out
+    Assert ($context.ClipMethod -eq 'SHORT' -and $context.Trace[0] -match '^RANGE HIKVISION_DOWNLOAD_TOO_LARGE') ('Whole file with name: '+($context.Trace -join ' | '))
+    Assert ((Get-MockState $base).wholeMegabytes -lt 300) 'Whole recording was downloaded'
+    Remove-Item $out;Save-HikvisionClip $context 4 $from $to $out
+    Assert ($context.Trace.Count -eq 1) 'The working method must be tried first';Write-Host 'PASS whole file, short address';Remove-Item $out
+    $base=Start-Mock @{whole='always';slash=$false};$context=New-TestContext $base
+    if($RtspPort){
+      $context.RtspPort=$RtspPort;Save-HikvisionClip $context 4 $from $to $out
+      Assert ($context.ClipMethod -eq 'PLAYBACK') ('Playback: '+($context.Trace -join ' | '));$text=Get-Streams $out
+      Assert ($text -match 'Duration: 00:00:(2[89]|3[0-3])' -and $text -match 'h264' -and $text -notmatch 'Audio:') ('Playback clip '+$text)
+      Write-Host ('PASS playback '+($context.Trace -join ' | '));Remove-Item $out
+    }else{
+      $context.RtspPort=9;Assert ((Get-Failure {Save-HikvisionClip $context 4 $from $to $out}) -match '^HIKVISION_PLAYBACK_') 'Closed playback port'
+      Assert ($context.Trace.Count -eq 3 -and ($context.Trace -join ' ') -notmatch 'mock-pass|rtsp:') 'Trace is incomplete or shows the login'
+    }
     $noise=Join-Path $work 'noise.ps';$junk=New-Object byte[] 200000;(New-Object Random 7).NextBytes($junk);[IO.File]::WriteAllBytes($noise,$junk)
     $base=Start-Mock @{} $noise;$context=New-TestContext $base
-    Assert ((Get-Failure {Save-HikvisionClip $context 4 $from $to $out}) -eq 'HIKVISION_CLIP_UNREADABLE') 'Unreadable recording'
+    $context.RtspPort=9;Assert ((Get-Failure {Save-HikvisionClip $context 4 $from $to $out}) -ne 'NO_FAILURE' -and $context.Trace[0] -match 'HIKVISION_CLIP_UNREADABLE') 'Unreadable recording'
     Assert (!(Get-ChildItem $work -Filter 'hik-*')) 'Temporary video left behind'
   }else{Write-Host 'SKIP video cases: ffmpeg not available'}
   Write-Host 'Hikvision recorder tests PASS'

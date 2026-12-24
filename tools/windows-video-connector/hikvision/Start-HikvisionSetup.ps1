@@ -72,14 +72,15 @@ try{
   }
   if(!$context){throw 'Δεν έγινε σύνδεση με το καταγραφικό. Δεν εγκαταστάθηκε τίποτα.'}
 
-  Write-Host '3/4 Δοκιμή εικόνας και βίντεο'
+  Write-Host '3/4 Δοκιμή εικόνας και βίντεο (έως 3 λεπτά)'
   $channel=0;while($channel -lt 1 -or $channel -gt 64){[void][int]::TryParse((Read-Host 'Αριθμός κάμερας ταμείου (για παράδειγμα 4)'),[ref]$channel)}
   try{
     [void](Get-HikvisionSnapshot $context $channel);Write-Host 'Εικόνα: ΟΚ' -ForegroundColor Green
     $testClip=Join-Path $stage 'test.mp4';$now=[DateTimeOffset]::Parse([string]$state.nvrTime)
     Save-HikvisionClip $context $channel $now.AddSeconds(-150) $now.AddSeconds(-120) $testClip
     Write-Host ("Βίντεο 30 δευτερολέπτων: ΟΚ ({0:N1} MB)" -f ((Get-Item -LiteralPath $testClip).Length/1MB)) -ForegroundColor Green
-  }catch{throw ('Η δοκιμή δεν πέτυχε: '+(Explain $_.Exception.Message)+' Δεν εγκαταστάθηκε τίποτα.')}finally{$context.Client.Dispose()}
+    Write-Host ('Τρόπος λήψης: '+($context.Trace -join ' | '))
+  }catch{Write-Host ('Στοιχεία δοκιμής: '+($context.Trace -join ' | ')) -ForegroundColor Yellow;throw ('Η δοκιμή δεν πέτυχε: '+(Explain $_.Exception.Message)+' Δεν εγκαταστάθηκε τίποτα.')}finally{$context.Client.Dispose()}
 
   Write-Host '4/4 Σύνδεση με το MyWorkStation'
   $code=Read-Host 'Κωδικός σύνδεσης από το MyWorkStation'
