@@ -50,6 +50,8 @@ test('reopen rejects unauthorized actors and malformed requests before database 
  for(const user of [null,{...actor,role:'CASHIER'},{...actor,tokenType:'STORE_OPERATOR'},{...actor,storeId:'other'}])await assert.rejects(reopen.previewPurchaseOrderReopen(db,user,'pos','s'),e=>e.status===403);
  assert.throws(()=>reopen.reopenSchema.parse({...confirmed({version:'a'.repeat(64)}),unexpected:true}));
  assert.throws(()=>reopen.assertReopenedIdentity({reopenVersion:1,supplierId:'a',invoiceNumber:'x'},{supplierId:'b'}));
+ assert.doesNotThrow(()=>reopen.assertReopenedIdentity({reopenVersion:1,supplierId:null,invoiceNumber:'x'},{supplierId:'b',invoiceNumber:'x'}));
+ assert.throws(()=>reopen.assertReopenedIdentity({reopenVersion:1,supplierId:null,invoiceNumber:'x'},{supplierId:'b',invoiceNumber:'y'}));
 });
 
 test('reopening a counted purchase leaves the finalized stocktake quantities intact',{skip:!isolatedInvoiceDb()},async()=>{
