@@ -42,7 +42,7 @@ test('actual POS entry shows shift failure and retry recovers without requesting
  const keys=['window','document','navigator','HTMLElement','sessionStorage','localStorage','fetch','IS_REACT_ACT_ENVIRONMENT'];
  const before=new Map(keys.map(k=>[k,Object.getOwnPropertyDescriptor(globalThis,k)]));let tries=0;const requests=[];
  const fetchStub=async path=>{requests.push(path);let status=200,body={access:{}};
-  if(path.endsWith('/table-service'))status=403;
+  if(path.endsWith('/table-service-status'))body={storeId:'store',enabled:false};
   if(path.endsWith('/shift-status')){tries++;if(tries===1){status=503;body={error:'SHIFT TEST FAILURE'}}else body={openSession:{id:'shift',status:'OPEN'}}}
   return {ok:status===200,status,text:async()=>JSON.stringify(body)};
  };

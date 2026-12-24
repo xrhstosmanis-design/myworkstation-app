@@ -32,7 +32,7 @@ async function withRegisteredCatalog(run){
  const source=fs.readFileSync(new URL('../src/routes/store-pos-catalog.js',import.meta.url),'utf8').replace(/^import[^\n]*\n/gm,'').replace('export default router;','return router;').replace(/^export (?=(?:async )?function )/gm,'');
  // Register the actual catalog middleware. Unrelated creator routes are isolated;
  // the real permission guard and current-profile query are not replaced.
- const router=new Function('Router','prisma','crypto','z','registerPermanentPriceRoutes','registerPosNewProductRoutes','posNewProductAllowed',source)(Router,prisma,crypto,z,()=>{},()=>{},()=>false);
+ const router=new Function('registerPosTableServiceStatusRoute','Router','prisma','crypto','z','registerPermanentPriceRoutes','registerPosNewProductRoutes','posNewProductAllowed',source)(()=>{},Router,prisma,crypto,z,()=>{},()=>{},()=>false);
  const app=express();app.use(express.json());app.use('/api/store-pos',(req,_res,next)=>{req.user={...actor};next()},router);
  const business=(req,res)=>{state.entered++;res.json({ok:true,unchanged:req.body})};
  app.post('/api/store-pos/stores/:storeId/waste',business);app.post('/api/store-pos/stores/:storeId/table-orders/:orderId/waste',business);

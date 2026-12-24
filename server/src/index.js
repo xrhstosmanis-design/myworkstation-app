@@ -34,6 +34,7 @@ import {ensureStoreBakingSchema} from "./store-baking.js";
 import {blockCustomerDemoRequest} from "./middleware/customer-demo-runtime.js";
 import {createN40ReadTrace} from "./n40-read-trace.js";
 import {createRequestLatencyMonitor} from "./request-latency-monitor.js";
+import {createRejectedRequestMonitor} from "./rejected-request-monitor.js";
 import {createProductionStoreReadDiagnostic} from "./production-store-read-diagnostic.js";
 import "dotenv/config";
 import express from "express";
@@ -266,6 +267,7 @@ const shutdown=createServerShutdown({disconnect:()=>prisma.$disconnect(),allowIn
 app.use(cors());
 app.use(shutdown.middleware);
 app.use(createRequestLatencyMonitor());
+app.use(createRejectedRequestMonitor());
 app.use(storeLifecycleRequestContext);
 // Only the bounded video endpoint needs base64 overhead above the existing global limit.
 app.use("/api/store-chat/stores/:storeId/video-messages",express.json({limit:"17mb"}));

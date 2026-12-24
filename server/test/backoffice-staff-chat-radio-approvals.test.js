@@ -70,7 +70,7 @@ test('native radio read returns only allowed station names and state with no pla
   }
  };
  const modules=await moduleRuntime(db),source=await readFile(new URL('../src/routes/store-pos-catalog.js',import.meta.url),'utf8');
- const env={packageCatalog:forbidden,revalidateCostRequest:forbidden,customerSearchScope:forbidden,readLifecycleGeneration:forbidden,Router:express.Router,crypto,prisma:db,advancedOnlineProductSearch:forbidden,z,getStoreLabelSettings:forbidden,registerPermanentPriceRoutes:()=>{},registerPosNewProductRoutes:()=>{},posNewProductAllowed:forbidden,requireStaffGrant,staffError};
+ const env={registerPosTableServiceStatusRoute:()=>{},packageCatalog:forbidden,revalidateCostRequest:forbidden,customerSearchScope:forbidden,readLifecycleGeneration:forbidden,Router:express.Router,crypto,prisma:db,advancedOnlineProductSearch:forbidden,z,getStoreLabelSettings:forbidden,registerPermanentPriceRoutes:()=>{},registerPosNewProductRoutes:()=>{},posNewProductAllowed:forbidden,requireStaffGrant,staffError};
  const router=evaluate(source,env),app=await listen(db,'/api/store-pos',router,modules.requireCompanyModule('STORE_MODE'));
  try{
   const path='/stores/store/online-radio',result=await app.request(path);assert.equal(result.status,200,JSON.stringify(result.body));assert.equal(result.body.companyId,'company');assert.equal(result.body.storeId,'store');assert.equal(result.body.stations[0].name,'Synthetic station');assert.equal(result.body.state.volume,0.4);assert.equal(JSON.stringify(result.body).includes('streamUrl'),false);assert.equal(Object.hasOwn(result.body,'availableStations'),false);

@@ -15,7 +15,7 @@ function handlers(prisma){
   const Router=()=>({get:(path,...fns)=>routes.set(path,fns),post(){},put(){},delete(){},use:(path,fn)=>middleware.push(fn)});
   const source=fs.readFileSync(new URL('../src/routes/store-pos-catalog.js',import.meta.url),'utf8').replace(/^import[^\n]*\n/gm,'').replace('export default router;','').replace(/^export (?=(?:async )?function )/gm,'');
   // Isolate legacy catalogue routes; real new-product registration is covered by its mounted/native tests.
-  new Function('Router','prisma','z','crypto','registerPermanentPriceRoutes','registerPosNewProductRoutes','posNewProductAllowed','readLifecycleGeneration','packageCatalog',source)(Router,prisma,z,crypto,registerPermanentPriceRoutes,()=>{},posNewProductAllowed,readLifecycleGeneration,packageCatalog);
+  new Function('registerPosTableServiceStatusRoute','Router','prisma','z','crypto','registerPermanentPriceRoutes','registerPosNewProductRoutes','posNewProductAllowed','readLifecycleGeneration','packageCatalog',source)(()=>{},Router,prisma,z,crypto,registerPermanentPriceRoutes,()=>{},posNewProductAllowed,readLifecycleGeneration,packageCatalog);
   const older=fs.readFileSync(new URL('../src/routes/store-pos.js',import.meta.url),'utf8');
   const start=older.indexOf('router.get("/stores/:storeId",');
   const end=older.indexOf('\n',start);

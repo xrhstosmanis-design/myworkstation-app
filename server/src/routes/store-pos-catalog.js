@@ -15,6 +15,7 @@ import {z} from "zod";
 import {getStoreLabelSettings} from "../services/store-label-settings.js";
 import {registerPermanentPriceRoutes} from "../lib/pos-permanent-price.js";
 import {registerPosNewProductRoutes,posNewProductAllowed} from "../lib/pos-new-product-card.js";
+import {registerPosTableServiceStatusRoute} from "./pos-table-service-status.js";
 
 const router=Router();
 
@@ -118,6 +119,7 @@ router.use("/stores/:storeId",async(req,res,next)=>{
 
 registerPermanentPriceRoutes(router,prisma);
 registerPosNewProductRoutes(router,prisma);
+registerPosTableServiceStatusRoute(router,prisma);
 
 router.get("/stores/:storeId/supplier-comparison",(req,res,next)=>requireStoreModule("INVENTORY")(req,res,next),async(req,res,next)=>{
   try{
