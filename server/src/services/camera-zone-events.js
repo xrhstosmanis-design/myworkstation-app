@@ -1,5 +1,6 @@
 import crypto from "node:crypto";
 import {prisma} from "../prisma.js";
+import {enqueueVideoCommand,latestEventArtifact,readyVideoArtifact,videoConnectorStatus} from "./video-connector-commands.js";
 
 export const CAMERA_ZONE_SOURCE="CameraZoneEvent";
 export const CAMERA_ZONE_EVENT="CAMERA_ZONE_PRESENCE";
@@ -44,6 +45,48 @@ export async function recentCameraZoneAlerts({companyId,storeId},db=prisma){
     WHERE "companyId"=${companyId} AND "storeId"=${storeId} AND "sourceType"=${CAMERA_ZONE_SOURCE}
       AND "eventAt">NOW()-INTERVAL '15 seconds' ORDER BY "eventAt" DESC LIMIT 5`;
   return {enabled:true,alerts};
+}
+
+// What a store operator may open at the POS: detections of the last 24 hours, and only from cameras
+// chosen for POS messages. Till cameras are never listed and cannot be requested by guessing an id.
+export async function operatorCameraClips({companyId,storeId,eventId=null},db=prisma){
+  return db.$queryRaw`SELECT e."id",e."eventAt",e."clipStartAt",e."clipEndAt",c."cameraKey",c."displayName" AS "cameraName"
+    FROM "VideoOperationalEvent" e
+    JOIN "StoreVideoCamera" c ON c."companyId"=e."companyId" AND c."storeId"=e."storeId" AND c."cameraKey"=e."details"->>'cameraKey' AND c."active"=TRUE AND c."streamReference"=${CAMERA_ZONE_ALERT}
+    JOIN "StoreVideoConnection" v ON v."companyId"=e."companyId" AND v."storeId"=e."storeId" AND v."active"=TRUE
+    WHERE e."companyId"=${companyId} AND e."storeId"=${storeId} AND e."sourceType"=${CAMERA_ZONE_SOURCE}
+      AND e."expiresAt">NOW() AND e."eventAt">NOW()-INTERVAL '24 hours' AND (${eventId}::text IS NULL OR e."id"=${eventId}::text)
+    ORDER BY e."eventAt" DESC LIMIT 100`;
+}
+
+export async function requestOperatorCameraClip({companyId,storeId,eventId},db=prisma){
+  const [event]=await operatorCameraClips({companyId,storeId,eventId},db);
+  if(!event)return null;
+  const scope={companyId,storeId,videoEventId:event.id,cameraKey:event.cameraKey};
+  if(await latestEventArtifact(scope,db))return {state:"READY"};
+  if(!(await videoConnectorStatus(companyId,storeId,db))?.online)return {state:"OFFLINE"};
+  // A second tap waits for the running download instead of replacing it.
+  const running=await db.$queryRaw`SELECT 1 AS "on" FROM "VideoConnectorCommand" WHERE "companyId"=${companyId} AND "storeId"=${storeId} AND "videoEventId"=${event.id} AND "cameraKey"=${event.cameraKey} AND "commandType"='CLIP' AND "status" IN ('PENDING','CLAIMED') AND "expiresAt">NOW() LIMIT 1`;
+  if(!running.length)await enqueueVideoCommand({...scope,commandType:"CLIP",payload:{startAt:new Date(event.clipStartAt).toISOString(),endAt:new Date(event.clipEndAt).toISOString(),streamReference:null},ttlSeconds:300},db);
+  return {state:"WAITING"};
+}
+
+export async function operatorCameraClipState({companyId,storeId,eventId},db=prisma){
+  const [event]=await operatorCameraClips({companyId,storeId,eventId},db);
+  if(!event)return null;
+  if(await latestEventArtifact({companyId,storeId,videoEventId:event.id,cameraKey:event.cameraKey},db))return {state:"READY"};
+  const rows=await db.$queryRaw`SELECT "status","expiresAt">NOW() AS "live" FROM "VideoConnectorCommand" WHERE "companyId"=${companyId} AND "storeId"=${storeId} AND "videoEventId"=${event.id} AND "cameraKey"=${event.cameraKey} AND "commandType"='CLIP' ORDER BY "createdAt" DESC LIMIT 1`;
+  return {state:rows[0]?.live&&["PENDING","CLAIMED","COMPLETED"].includes(rows[0].status)?"WAITING":"FAILED"};
+}
+
+export async function openOperatorCameraClip({companyId,storeId,eventId,actorId},db=prisma){
+  const [event]=await operatorCameraClips({companyId,storeId,eventId},db);
+  if(!event)return null;
+  const ready=await latestEventArtifact({companyId,storeId,videoEventId:event.id,cameraKey:event.cameraKey},db);
+  const clip=ready&&await readyVideoArtifact({companyId,storeId,artifactId:ready.id},db);
+  if(!clip)return null;
+  await db.$executeRaw`INSERT INTO "VideoAccessAudit" ("id","companyId","storeId","actorId","action","details") VALUES (${crypto.randomUUID()},${companyId},${storeId},${actorId||null},'VIDEO_VIEW',${JSON.stringify({videoEventId:event.id,eventType:CAMERA_ZONE_EVENT,sourceType:CAMERA_ZONE_SOURCE,sourceId:event.id,outcome:"OPENED",actualVideoAccess:true,from:"POS"})}::jsonb)`;
+  return clip;
 }
 
 export async function cameraZoneAuditItems(scope,{boundStoreId=null}={},db=prisma){

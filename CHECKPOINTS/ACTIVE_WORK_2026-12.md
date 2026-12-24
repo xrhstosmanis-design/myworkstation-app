@@ -24,6 +24,10 @@ USER FAIL Διαδόχου: σφάλμα 500 λόγω αργού ελέγχου 
 
 Ένα «μπιπ» με κάθε νέο μήνυμα ζώνης στο POS, με την υπάρχουσα σίγαση. AWAITING CI. [Checkpoint](CHANGES/2026-12-24-camera-zone-beep.md)
 
+## 24/12/2026 — Βίντεο εξωτερικών καμερών από το POS · `feat/pos-camera-clips` · ΠΡΟΧΕΙΡΟ
+
+Κουμπί «Κάμερες» για τους χειριστές, μόνο με κάμερες «Μήνυμα στο ταμείο». AWAITING CI. [Checkpoint](CHANGES/2026-12-24-pos-camera-clips.md)
+
 ## 24/12/2026 — Ζώνες κάμερας Hikvision με μήνυμα στο POS · `feat/hikvision-zones` · ΠΡΟΧΕΙΡΟ
 
 Παρουσία σε ζώνη από το ίδιο το καταγραφικό, μήνυμα στο POS και εγγραφή στο Audit. Πιλοτικό ΨΥΧΙΚΟ, κάμερα 10. AWAITING LAB. [Checkpoint](CHANGES/2026-12-24-hikvision-camera-zones.md)
