@@ -51,7 +51,7 @@ import {companyModuleState} from "../middleware/module-access.js";
 import {buildRbsInstallationPackage} from "../services/rbs-installation-package.js";
 import {buildRbsGuidedInstallationPackage} from "../services/rbs-guided-installation-package.js";
 
-import {sendHikvisionPrecheck} from "../services/video-installation-package.js";
+import {sendHikvisionPrecheck,sendHikvisionInstaller} from "../services/video-installation-package.js";
 import aiCreditRoutes from "./platform-ai-credits.js";
 import {createN40FixtureHandlers} from "../services/n40-backoffice-fixture.mjs";
 
@@ -1229,6 +1229,9 @@ router.patch("/companies/:companyId/stores/:storeId/online-store/members/:member
 
 router.get("/companies/:companyId/stores/:storeId/video-connection/packages/hikvision-precheck",async(req,res,next)=>{
   try{await videoStoreContext(req.params.companyId,req.params.storeId);await sendHikvisionPrecheck(res)}catch(error){next(error)}
+});
+router.get("/companies/:companyId/stores/:storeId/video-connection/packages/hikvision-setup",async(req,res,next)=>{
+  try{const store=await videoStoreContext(req.params.companyId,req.params.storeId);await sendHikvisionInstaller(res,store)}catch(error){next(error)}
 });
 
 router.get("/companies/:companyId/stores/:storeId/video-connection",async(req,res,next)=>{

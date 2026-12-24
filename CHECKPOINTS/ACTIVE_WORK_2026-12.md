@@ -2,6 +2,10 @@
 
 Συνέχεια του [`ACTIVE_WORK_2026.md`](ACTIVE_WORK_2026.md), που έφτασε τα ~460 KB και παραμένει **ανέπαφο ιστορικό** (358 εγγραφές έως 18/12/2026). Εφαρμογή του κοινού κανόνα συνέχειας στο [`COMMON_WORK_RULE.md`](../docs/roadmap/COMMON_WORK_RULE.md): όταν το Markdown μεγαλώσει, συνεχίζουμε σε νέο αρχείο με σύνδεσμο προς το προηγούμενο.
 
+## 24/12/2026 — Σύνδεση καταγραφικού Hikvision με το Audit · `feat/hikvision-video-connector` · ΠΡΟΧΕΙΡΟ
+
+Εικόνα και βίντεο συμβάντων POS από Hikvision, χωρίς ήχο, με εύκολη εγκατάσταση. Πιλοτικό ΨΥΧΙΚΟ, AWAITING LAB. [Checkpoint](CHANGES/2026-12-24-hikvision-video-connector.md)
+
 - 2026-12-21 · Χειρόγραφα: άθροισμα φύλαξη+κέρματα+συρτάρι όταν το «Άφησα» διαβάστηκε λάθος (Αχαρνών 20/12) · `CHECKPOINTS/CHANGES/2026-12-21-cash-paper-matching.md`
 - 2026-12-21 · Χειρόγραφα: αντιστοίχιση με Βρήκα+έξοδα/POS, ίδιο χαρτί δύο φορές, LIVE PASS 20/12 · `CHECKPOINTS/CHANGES/2026-12-21-cash-paper-matching.md`
 - 2026-12-21 · Μοντέλα OpenAI gpt-5/gpt-5-mini (404 model_not_found) → gpt-5.6-sol · `CHECKPOINTS/CHANGES/2026-12-21-openai-retired-models.md`
@@ -38,6 +42,10 @@
 ## 24/12/2026 — Δήλωση 8 πινάκων που δημιουργούνται αργότερα · `fix/declare-pending-tables` · LIVE 24/12 01:34
 
 Προλαμβάνει το ίδιο μπλοκάρισμα από πίστωση AI, προσαρμογές παραστατικών, RFID και Invoice Learning Lab. [Checkpoint](CHANGES/2026-12-24-declare-lazy-tables.md)
+
+## 24/12/2026 — Κάρτες μισθοδοσίας Τόνιας και Καλούδη · ASSIGNED Claude · AWAITING CI
+
+Branch `data/payroll-cards-tonia-kaloudis-20261224`. [Checkpoint](CHANGES/2026-12-24-payroll-cards-tonia-kaloudis.md)
 
 ## 23/12/2026 — Deploy blocker: πίνακες efood LAB στον κατάλογο εκκίνησης · `fix/efood-tables-lifecycle` · AWAITING DEPLOY
 
