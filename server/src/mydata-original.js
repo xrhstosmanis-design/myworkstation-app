@@ -1,4 +1,5 @@
 import {invoiceMeasureFactor, invoiceMeasureUnit, isExactInvoiceMeasureQuantity} from '../../shared/invoice-measured-units.mjs';
+import {isWholeMeasuredQuantity} from './lib/assistant-measured-purchase-line.js';
 import {ensureInvoiceCommonDraftSchema,lockInvoiceStore,attachInboundToExistingDraft} from "./lib/invoice-common-draft.js";
 import {assertCustomerDemoOutboundAllowed} from "./customer-demo-runtime.js";
 import crypto from "node:crypto";
@@ -1140,6 +1141,13 @@ async function prefillReviewDraft(tx,row,job,companyId,storeId,orderId,supplierI
     for(const line of measuredLines){
       line.stockMeasureUnit=stockUnits.get(byCode.get(line.itemCode)?.productId);
       line.measureFactor=invoiceMeasureFactor(line.printedMeasureUnit,line.stockMeasureUnit);
+      const confirmed=byCode.get(line.itemCode);
+      // 24/12/2026: είδος σε τεμάχια με επιβεβαιωμένη αντιστοίχιση 1 προς 1 και ακέραια ποσότητα: κανονική γραμμή.
+      if(!line.measureFactor&&xmlMeasured.includes(line)&&stockUnits.has(confirmed?.productId)&&!line.stockMeasureUnit
+        &&Number(confirmed.unitsPerPackage||1)===1&&isWholeMeasuredQuantity(line.quantity)){
+        line.printedMeasureUnit=null;line.stockMeasureUnit=null;line.measureFactor=1;
+        continue;
+      }
       if(!line.measureFactor&&xmlMeasured.includes(line)){
         line.measurePending=true;line.stockMeasureUnit=null;line.measureFactor=0;
         continue;

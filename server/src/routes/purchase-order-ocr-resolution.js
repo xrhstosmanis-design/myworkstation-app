@@ -13,6 +13,7 @@ import {z} from "zod";
 import {prisma} from "../prisma.js";
 import {learnCentralInvoiceCorrection} from "../lib/invoice-correction-learning.js";
 import {advancedOnlineSearchEntitlement,advancedProviderConfigured} from "../advanced-online-product-search.js";
+import {isWholeMeasuredQuantity} from "../lib/assistant-measured-purchase-line.js";
 
 const router=Router();
 const roles=new Set(["SUPER_ADMIN","OWNER","ADMIN","MANAGER"]);
@@ -101,10 +102,13 @@ async function learnSupplierMapping(tx,{companyId,supplierId,supplierCode,produc
 
 registerInvoiceProductPreparation(router,prisma,learnSupplierMapping);
 
-async function rejectLegacyMeasuredResolution(tx,orderId,lineId){
+async function rejectLegacyMeasuredResolution(tx,orderId,lineId,quantity){
   const [line]=await tx.$queryRaw`SELECT to_jsonb(l)->>'printedMeasureUnit' AS printed,to_jsonb(l)->>'stockMeasureUnit' AS stock
     FROM "PurchaseOrderLine" l WHERE l."orderId"=${orderId} AND l."id"=${lineId} FOR UPDATE`;
-  if(line?.printed||line?.stock)throw Object.assign(new Error("Για γραμμή με μονάδα βάρους ή όγκου, χρησιμοποίησε τον Έλεγχο είδους του Βοηθού."),{status:409});
+  const measured=Boolean(line?.printed||line?.stock);
+  // A new item is kept in pieces: a whole quantity in kilograms/litres can become an ordinary line.
+  if(measured&&!isWholeMeasuredQuantity(quantity))throw Object.assign(new Error("Για γραμμή με μονάδα βάρους ή όγκου, χρησιμοποίησε τον Έλεγχο είδους του Βοηθού."),{status:409});
+  return measured;
 }
 async function autoResolveExact(companyId,order,actor){
   const userId=actor?.id;
@@ -268,7 +272,7 @@ router.post("/:orderId/ocr-lines/:lineId/create-product",async(req,res,next)=>{
         await requireStaffGrant(tx,req.user,line.storeId,"products.create");
       }
       await lockEditablePurchaseOrder(tx,{id:line.orderId,companyId,storeId:line.storeId,reopenVersion:line.reopenVersion});
-      await rejectLegacyMeasuredResolution(tx,line.orderId,line.id);
+      const measured=await rejectLegacyMeasuredResolution(tx,line.orderId,line.id,quantity);
       const [current]=await tx.$queryRaw`SELECT "id","productId","updatedAt" FROM "PurchaseOrderLine" WHERE "id"=${line.id} AND "orderId"=${line.orderId} FOR UPDATE`;
       if(!current)throw staffError(404,"STAFF_OBJECT_NOT_FOUND","Δεν βρέθηκε η γραμμή.");
       if(delegated&&current.productId){
@@ -301,6 +305,8 @@ router.post("/:orderId/ocr-lines/:lineId/create-product",async(req,res,next)=>{
       if(savedBarcode)await tx.$executeRaw`INSERT INTO "ProductBarcode" ("id","productId","barcode","unitMultiplier") VALUES (${id()},${productId},${savedBarcode},1)`;
       await tx.$executeRaw`INSERT INTO "StoreProduct" ("id","storeId","productId","salePrice","currentStock","active") VALUES (${id()},${line.storeId},${productId},${body.salePrice},0,true) ON CONFLICT ("storeId","productId") DO NOTHING`;
       await tx.$executeRaw`UPDATE "PurchaseOrderLine" SET "productId"=${productId},"supplierCode"=${supplierCode||null},"description"=${body.name},"quantity"=${quantity},"gift"=${body.gift??line.gift??false},"unitCost"=${unitCost},"invoiceUnit"=${body.invoiceUnit},"stockUnitsPerInvoiceUnit"=${packSize},"discount1"=${body.discount1},"discount2"=${body.discount2},"discount3"=${body.discount3},"exciseTotal"=${excise},"vatRate"=${body.vatRate},"markupPercent"=${body.markupPercent},"netAmount"=${net},"vatAmount"=${vat},"grossAmount"=${net+excise+vat},"proposedSalePrice"=${body.salePrice},"resolutionStatus"='MATCHED',"updatedAt"=NOW() WHERE "id"=${line.id} AND "orderId"=${line.orderId}`;
+      if(measured)await tx.$executeRaw`UPDATE "PurchaseOrderLine" SET "printedMeasureUnit"=NULL,"stockMeasureUnit"=NULL
+        WHERE "id"=${line.id} AND "orderId"=${line.orderId}`;
       await tx.$executeRaw`INSERT INTO "StoreOperatorAudit" ("id","companyId","storeId","operatorId","actorId","eventType","details")
         VALUES (${id()},${companyId},${line.storeId},${req.user.operatorId||null},${req.user.id},'INVOICE_LINE_PRODUCT_CREATED',
           ${JSON.stringify({orderId:line.orderId,lineId:line.id,productId,barcode:savedBarcode,barcodeMode:body.barcodeMode,fingerprint,stockChanged:false})}::jsonb)`;

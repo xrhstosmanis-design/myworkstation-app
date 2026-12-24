@@ -205,7 +205,8 @@ async function transitionPurchaseOrder(db,actor,orderId,input,target){
  },{timeout:30000});
 }
 export function assertReopenedIdentity(order,body){
- if(n(order.reopenVersion)>0&&((body.supplierId!=null&&body.supplierId!==order.supplierId)||(body.invoiceNumber!=null&&body.invoiceNumber!==order.invoiceNumber)))throw fail("Στην επαναφερμένη αγορά διατηρούνται ο αρχικός προμηθευτής και ο αριθμός παραστατικού. Διόρθωσε τις γραμμές του ίδιου τιμολογίου.");
+ // 24/12/2026: αγορά που οριστικοποιήθηκε χωρίς προμηθευτή δεν έχει αρχικό προμηθευτή να διατηρηθεί· επιτρέπεται να συμπληρωθεί.
+ if(n(order.reopenVersion)>0&&((body.supplierId!=null&&order.supplierId&&body.supplierId!==order.supplierId)||(body.invoiceNumber!=null&&body.invoiceNumber!==order.invoiceNumber)))throw fail("Στην επαναφερμένη αγορά διατηρούνται ο αρχικός προμηθευτής και ο αριθμός παραστατικού. Διόρθωσε τις γραμμές του ίδιου τιμολογίου.");
 }
 export async function reuseReopenedPurchaseDocument(tx,order,{supplierId,invoiceNumber,totalNet,totalVat,totalGross}){
  const [audit]=await raw(tx,'SELECT "id" FROM "PurchaseOrderReopenAudit" WHERE "companyId"=$1 AND "orderId"=$2 AND "storeId"=$3 AND "orderVersion"=$4',order.companyId,order.id,order.storeId,n(order.reopenVersion));
