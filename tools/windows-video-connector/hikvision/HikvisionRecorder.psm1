@@ -222,7 +222,7 @@ function Save-ClipByPlayback([hashtable]$Context,[string]$PlaybackUri,[int]$Want
   try { $result=Invoke-HiddenProcess $Context.Ffmpeg $arguments (($Want+60)*1000) $list } catch { throw 'HIKVISION_PLAYBACK_TIMEOUT' }
   if ($result.Errors -match '401 Unauthorized') { throw 'HIKVISION_PLAYBACK_UNAUTHORIZED' }
   if ($result.Errors -match 'Connection refused|timed out') { if (!(Test-ClipFile $Mp4)) { throw 'HIKVISION_PLAYBACK_UNREACHABLE' } }
-  if (!(Test-ClipFile $Mp4)) { throw ('HIKVISION_PLAYBACK_FAILED_'+$result.ExitCode) }
+  if (!(Test-ClipFile $Mp4)) { throw ('HIKVISION_PLAYBACK_FAILED_'+[Math]::Abs([long]$result.ExitCode)) }
   $length=Get-RecordingSeconds $Context $Mp4
   if ($null -eq $length -or $length -lt [Math]::Floor($Want/2)) { throw 'HIKVISION_PLAYBACK_INCOMPLETE' }
 }
