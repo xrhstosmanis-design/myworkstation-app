@@ -1,3 +1,4 @@
+import {requireCameraClipAccess} from "../services/camera-clip-access.js";
 import {recentCameraZoneAlerts,operatorCameraClips,requestOperatorCameraClip,operatorCameraClipState,openOperatorCameraClip} from "../services/camera-zone-events.js";
 import {assertNetlinkPrepaymentProof} from '../integrations/netlink/prepayment-proof.js';
 import {assertVodafoneAdjustmentCheckout} from '../integrations/netlink/vodafone-adjustment-checkout.js';
@@ -48,20 +49,21 @@ async function ftextConfigured(tx,companyId,storeId,terminalPos){const table=(aw
 const router=Router();
 router.use(auth);
 // Clips from cameras chosen for POS messages. The scope always comes from the operator's own session.
-const cameraClipScope=req=>{
+const cameraClipScope=async req=>{
   if(req.user?.tokenType!=="STORE_OPERATOR"){const error=new Error("Απαιτείται σύνδεση στο POS.");error.status=403;throw error}
   assertStore(req,req.params.storeId);
+  await requireCameraClipAccess({companyId:req.user.companyId,storeId:req.params.storeId,operatorId:req.user.operatorId||req.user.id});
   return {companyId:req.user.companyId,storeId:req.params.storeId,...(req.params.eventId?{eventId:z.string().uuid().parse(req.params.eventId)}:{})};
 };
 const cameraClipMissing=res=>res.status(404).json({error:"Το βίντεο δεν είναι διαθέσιμο."});
 router.get("/stores/:storeId/camera-clips",async(req,res,next)=>{try{
-  const rows=await operatorCameraClips(cameraClipScope(req));
+  const rows=await operatorCameraClips(await cameraClipScope(req));
   res.set("Cache-Control","no-store").json({clips:rows.map(({id,eventAt,cameraName})=>({id,eventAt,cameraName}))});
 }catch(error){next(error)}});
-router.post("/stores/:storeId/camera-clips/:eventId",async(req,res,next)=>{try{const result=await requestOperatorCameraClip(cameraClipScope(req));return result?res.json(result):cameraClipMissing(res)}catch(error){next(error)}});
-router.get("/stores/:storeId/camera-clips/:eventId",async(req,res,next)=>{try{const result=await operatorCameraClipState(cameraClipScope(req));return result?res.set("Cache-Control","no-store").json(result):cameraClipMissing(res)}catch(error){next(error)}});
+router.post("/stores/:storeId/camera-clips/:eventId",async(req,res,next)=>{try{const result=await requestOperatorCameraClip(await cameraClipScope(req));return result?res.json(result):cameraClipMissing(res)}catch(error){next(error)}});
+router.get("/stores/:storeId/camera-clips/:eventId",async(req,res,next)=>{try{const result=await operatorCameraClipState(await cameraClipScope(req));return result?res.set("Cache-Control","no-store").json(result):cameraClipMissing(res)}catch(error){next(error)}});
 router.get("/stores/:storeId/camera-clips/:eventId/media",async(req,res,next)=>{try{
-  const clip=await openOperatorCameraClip({...cameraClipScope(req),actorId:req.user.id});
+  const clip=await openOperatorCameraClip({...(await cameraClipScope(req)),actorId:req.user.id});
   if(!clip||clip.mimeType!=="video/mp4")return cameraClipMissing(res);
   res.set({"Content-Type":"video/mp4","Content-Length":String(clip.bytes.length),"Content-Disposition":"inline","Cache-Control":"private, no-store"}).send(clip.bytes);
 }catch(error){next(error)}});

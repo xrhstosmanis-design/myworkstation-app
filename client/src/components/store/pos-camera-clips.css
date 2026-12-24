@@ -11,3 +11,4 @@
 .pos-camera-clips-player{padding:12px 16px;overflow:auto;font-size:16px}
 .pos-camera-clips-player video{display:block;width:100%;max-height:62vh;margin-top:8px;background:#000}
 @media(max-width:760px){.pos-camera-clips-body{grid-template-columns:1fr;overflow:auto}.pos-camera-clips ul{max-height:32vh}}
+.pos-camera-clips-denied{margin:0;padding:40px 24px;text-align:center;font-size:20px;font-weight:700}

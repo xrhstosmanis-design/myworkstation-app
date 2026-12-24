@@ -54,7 +54,6 @@ export async function operatorCameraClips({companyId,storeId,eventId=null},db=pr
     FROM "VideoOperationalEvent" e
     JOIN "StoreVideoCamera" c ON c."companyId"=e."companyId" AND c."storeId"=e."storeId" AND c."cameraKey"=e."details"->>'cameraKey' AND c."active"=TRUE AND c."streamReference"=${CAMERA_ZONE_ALERT}
     JOIN "StoreVideoConnection" v ON v."companyId"=e."companyId" AND v."storeId"=e."storeId" AND v."active"=TRUE
-    JOIN "CompanyModule" m ON m."companyId"=e."companyId" AND m."moduleKey"='VIDEO_EVENTS' AND m."active"=TRUE
     WHERE e."companyId"=${companyId} AND e."storeId"=${storeId} AND e."sourceType"=${CAMERA_ZONE_SOURCE}
       AND e."expiresAt">NOW() AND e."eventAt">NOW()-INTERVAL '24 hours' AND (${eventId}::text IS NULL OR e."id"=${eventId}::text)
     ORDER BY e."eventAt" DESC LIMIT 100`;
