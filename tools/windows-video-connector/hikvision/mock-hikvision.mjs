@@ -26,6 +26,15 @@ const server=http.createServer((req,res)=>{
   if(path==="/ISAPI/System/deviceInfo")return xml(res,"<DeviceInfo><model>iDS-7116HQHI-M1/T</model><serialNumber>MOCK</serialNumber><firmwareVersion>V4.84.002</firmwareVersion></DeviceInfo>");
   if(path==="/ISAPI/System/time")return xml(res,`<Time><timeMode>NTP</timeMode><localTime>${stamp(new Date(Date.now()+options.offsetMinutes*60000))}${options.noOffset?"":"+02:00"}</localTime></Time>`);
   if(/^\/ISAPI\/Streaming\/channels\/\d+01\/picture$/.test(path)){res.writeHead(200,{"content-type":"image/jpeg"});return res.end(Buffer.from([255,216,1,2,255,217]))}
+  if(path==="/ISAPI/Event/notification/alertStream"){
+   res.writeHead(200,{"content-type":"multipart/mixed; boundary=boundary"});
+   const send=(type,channel,stateName="active",extra="")=>{const alert=`<EventNotificationAlert version="2.0" xmlns="http://www.isapi.org/ver20/XMLSchema"><channelID>${channel}</channelID><eventType>${type}</eventType><eventState>${stateName}</eventState>${extra}</EventNotificationAlert>`;res.write(`--boundary\r\nContent-Type: application/xml\r\nContent-Length: ${alert.length}\r\n\r\n${alert.slice(0,60)}`);setTimeout(()=>res.write(`${alert.slice(60)}\r\n`),50)};
+   send("videoloss",1,"inactive");
+   const steps=[["VMD",10],["fielddetection",10],["fielddetection",10],["fielddetection",8,"inactive"],["linedetection",3],["fielddetection",5,"active","<detectionTarget>vehicle</detectionTarget>"],["fielddetection",10]];
+   steps.forEach((step,index)=>setTimeout(()=>send(...step),300+index*250));
+   setTimeout(()=>{res.write(Buffer.from([255,216,0,1,2,255,217]));if(options.dropStream)res.end()},300+steps.length*250);
+   return;
+  }
   if(path==="/ISAPI/ContentMgmt/search"){
    if(options.denied)return xml(res,"<ResponseStatus/>",403);
    if(!body.includes(`<${options.element}>`))return xml(res,"<ResponseStatus><statusString>Invalid XML Content</statusString></ResponseStatus>",400);

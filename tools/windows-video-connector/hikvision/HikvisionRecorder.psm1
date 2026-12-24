@@ -322,4 +322,52 @@ function Save-HikvisionClip {
     Move-Item -LiteralPath $joinedPath -Destination $OutputPath -Force
   } finally { Remove-Item -LiteralPath $work -Recurse -Force -ErrorAction SilentlyContinue }
 }
-Export-ModuleMember -Function New-HikvisionContext,Get-HikvisionState,Get-HikvisionTrack,Get-HikvisionSnapshot,Save-HikvisionClip
+function Read-HikvisionZoneAlerts([string]$Text) {
+  # Returns the zone detections of a stream fragment. Pictures and other events are ignored.
+  $alerts=@()
+  foreach ($match in [Regex]::Matches($Text,'<EventNotificationAlert[\s\S]*?</EventNotificationAlert>')) {
+    try { $xml=Convert-HikvisionXml $match.Value } catch { continue }
+    $type=[string](Get-HikvisionValue $xml 'eventType'); $kind=@{fielddetection='INTRUSION';linedetection='LINE';regionentrance='ENTRANCE'}[$type.ToLowerInvariant()]
+    if (!$kind -or (Get-HikvisionValue $xml 'eventState') -ne 'active') { continue }
+    if ([string](Get-HikvisionValue $xml 'detectionTarget') -match 'vehicle') { continue }
+    $channel=0; $value=Get-HikvisionValue $xml 'channelID'; if (!$value) { $value=Get-HikvisionValue $xml 'dynChannelID' }
+    if (![int]::TryParse([string]$value,[ref]$channel) -or $channel -lt 1 -or $channel -gt 256) { continue }
+    $alerts+=[PSCustomObject]@{Channel=$channel;Type=$kind}
+  }
+  return $alerts
+}
+function Watch-HikvisionZones([hashtable]$Context,[scriptblock]$OnZone,[hashtable]$Status,[int]$StopAfterSeconds=0) {
+  # Listens to the recorder's own detections. It never analyses video and never changes a rule.
+  $clock=[Diagnostics.Stopwatch]::StartNew(); $seen=@{}
+  while (!$StopAfterSeconds -or $clock.Elapsed.TotalSeconds -lt $StopAfterSeconds) {
+    $response=$null; $source=$null; $pause=5
+    try {
+      Assert-HikvisionAuthOpen $Context
+      $response=$Context.Client.GetAsync($Context.Base+'/ISAPI/Event/notification/alertStream',[Net.Http.HttpCompletionOption]::ResponseHeadersRead).GetAwaiter().GetResult()
+      Assert-HikvisionStatus $Context ([int]$response.StatusCode) 'ALERTS'
+      $source=$response.Content.ReadAsStreamAsync().GetAwaiter().GetResult(); $Status.State='ON'
+      $buffer=New-Object byte[] 65536; $text=''; $task=$null; $silence=[Diagnostics.Stopwatch]::StartNew()
+      while (!$StopAfterSeconds -or $clock.Elapsed.TotalSeconds -lt $StopAfterSeconds) {
+        if (!$task) { $task=$source.ReadAsync($buffer,0,$buffer.Length) }
+        if (!$task.Wait(1000)) { if ($silence.Elapsed.TotalSeconds -gt 90) { break }; continue }
+        $count=$task.Result; $task=$null; $silence.Restart()
+        if ($count -le 0) { break }
+        $text+=[Text.Encoding]::GetEncoding(28591).GetString($buffer,0,$count)
+        $end=$text.LastIndexOf('</EventNotificationAlert>')
+        if ($end -ge 0) {
+          foreach ($alert in @(Read-HikvisionZoneAlerts $text)) {
+            $now=$clock.Elapsed.TotalSeconds; $last=$seen[$alert.Channel]
+            # The recorder repeats an active detection. One visit gives one message.
+            $fresh=!$last -or (($now-$last.Active) -gt 20 -and ($now-$last.Sent) -gt 45)
+            $seen[$alert.Channel]=@{Active=$now;Sent=$(if($fresh){$now}else{$last.Sent})}
+            if ($fresh) { try { & $OnZone $alert } catch {} }
+          }
+          $text=$text.Substring($end+25)
+        } elseif ($text.Length -gt 2097152) { $text=$text.Substring($text.Length-65536) }
+      }
+    } catch { $Status.State=if ($_.Exception.Message -match '^HIKVISION_[A-Z0-9_]+$') { $_.Exception.Message } else { 'RECONNECTING' }; if ($Status.State -match 'AUTH|PERMISSION|HTTP_4') { $pause=300 } }
+    finally { if ($source) { try { $source.Dispose() } catch {} }; if ($response) { $response.Dispose() } }
+    if (!$StopAfterSeconds) { Start-Sleep -Seconds $pause } else { Start-Sleep -Milliseconds 300 }
+  }
+}
+Export-ModuleMember -Function Read-HikvisionZoneAlerts,Watch-HikvisionZones,New-HikvisionContext,Get-HikvisionState,Get-HikvisionTrack,Get-HikvisionSnapshot,Save-HikvisionClip

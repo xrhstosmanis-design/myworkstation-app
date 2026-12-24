@@ -41,7 +41,7 @@ test('Hikvision protocol is accepted on both device endpoints and clips have no 
  const recorder=await text('hikvision/HikvisionRecorder.psm1');
  assert.match(recorder,/-map 0:v:0 -an /);
  const paths=new Set(recorder.match(/\/ISAPI\/[A-Za-z/]+/g));
- assert.deepEqual([...paths].sort(),['/ISAPI/ContentMgmt/download','/ISAPI/ContentMgmt/search','/ISAPI/Streaming/channels/','/ISAPI/System/deviceInfo','/ISAPI/System/time']);
+ assert.deepEqual([...paths].sort(),['/ISAPI/ContentMgmt/download','/ISAPI/ContentMgmt/search','/ISAPI/Event/notification/alertStream','/ISAPI/Streaming/channels/','/ISAPI/System/deviceInfo','/ISAPI/System/time']);
 });
 
 test('video event shows the operator name instead of an internal id',async()=>{

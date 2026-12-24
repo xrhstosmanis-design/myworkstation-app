@@ -175,6 +175,27 @@ function Save-JumboBufferedClip([DateTimeOffset]$EventAt,[string]$Path) {
     }finally{$process.Dispose()}
   }finally{Remove-Item -LiteralPath $playlist -Force -ErrorAction SilentlyContinue}
 }
+function Start-ZoneWatch {
+  # Runs beside the main loop, so that a clip download never delays a zone message.
+  if($script:ZoneWatch){
+    if($script:ZoneWatch.Handle.IsCompleted){try{$script:ZoneWatch.Shell.Dispose()}catch{};$script:ZoneWatch=$null}else{return}
+  }
+  $status=[hashtable]::Synchronized(@{State='STARTING'})
+  $shell=[PowerShell]::Create()
+  [void]$shell.AddScript({
+    param($Root,$Endpoint,$Username,$Password,$Api,$Token,$Status)
+    $ErrorActionPreference='Stop'
+    Add-Type -AssemblyName System.Net.Http
+    Import-Module (Join-Path $Root 'HikvisionRecorder.psm1') -Force
+    $context=New-HikvisionContext $Endpoint $Username $Password '' $Root
+    Watch-HikvisionZones $context {
+      param($Alert)
+      $body=@{cameraKey=[string]$Alert.Channel;detection=$Alert.Type}|ConvertTo-Json -Compress
+      Invoke-RestMethod -Uri ($Api+'/api/cloud/v1/device/video/zone-events') -Method Post -Headers @{Authorization=('Bearer '+$Token)} -ContentType 'application/json' -Body $body -TimeoutSec 15 -MaximumRedirection 0|Out-Null
+    }.GetNewClosure() $Status
+  }.ToString()).AddArgument($Root).AddArgument($script:Config.nvrEndpoint).AddArgument($script:NvrCredential.username).AddArgument($script:NvrCredential.password).AddArgument($script:Config.apiBase).AddArgument($script:Token).AddArgument($status)
+  $script:ZoneWatch=@{Shell=$shell;Status=$status;Handle=$shell.BeginInvoke()}
+}
 function ConvertTo-Instant([object]$Value){
   # PowerShell 7 turns ISO dates into DateTime; Windows PowerShell 5.1 keeps the text.
   if($Value -is [DateTime]){return New-Object DateTimeOffset($Value.ToUniversalTime())}
@@ -298,6 +319,7 @@ if(!(Test-Path -LiteralPath $ConfigPath)){throw "Video Connector configuration i
 $script:Config=Get-Content -LiteralPath $ConfigPath -Raw|ConvertFrom-Json
 $script:JumboMode=$script:Config.protocol -ceq "JUMBO_RTSP"
 $script:HikvisionMode=$script:Config.protocol -ceq "HIKVISION_ISAPI"
+$script:ZoneWatch=$null
 if($script:JumboMode -and ($script:Config.apiBase.TrimEnd("/") -cne "https://myworkstation-app.onrender.com" -or
     $script:Config.storeId -cne "cmtpopbgo000trhb5ng9ytiru" -or
     $script:Config.labRtspSnapshot.cameraIp -cne "192.168.1.46" -or
@@ -331,6 +353,9 @@ do{
     if(!$rtspReady){$errorCode="FFMPEG_REQUIRED_FOR_BROWSER_PREVIEW"}
   }else{
     try{$state=Get-NvrState}catch{$errorCode=if($script:HikvisionMode -and $_.Exception.Message -match "^HIKVISION_[A-Z0-9_]+$"){$_.Exception.Message}else{"NVR_HEALTH_FAILED"};Write-SafeLog ("NVR health failed: "+$_.Exception.Message)}
+  }
+  if($script:HikvisionMode -and !$Once -and $null -ne $state){
+    try{Start-ZoneWatch;$state.deviceInfo.zoneWatch=[string]$script:ZoneWatch.Status.State}catch{Write-SafeLog 'Zone watch unavailable'}
   }
   $heartbeatBody=@{version=$Version;processRunning=$true;nvrOnline=($null -ne $state);protocol=$script:Config.protocol;errorCode=$errorCode}
   if($script:JumboMode){
@@ -366,5 +391,6 @@ do{
     $script:JumboBuffer.Dispose()
   }
   if($script:JumboBufferPath){Remove-Item -LiteralPath $script:JumboBufferPath -Recurse -Force -ErrorAction SilentlyContinue}
+  if($script:ZoneWatch){try{$script:ZoneWatch.Shell.Stop();$script:ZoneWatch.Shell.Dispose()}catch{}}
   if($script:NvrClient){$script:NvrClient.Dispose()}
 }

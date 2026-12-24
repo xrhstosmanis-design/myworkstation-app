@@ -9,6 +9,8 @@ import {ensureVideoEventsSchema} from "../video-events-bootstrap.js";
 
 import {jumboCameraKey,JUMBO_CONNECTOR_TYPE,JUMBO_PROTOCOL,JUMBO_SNAPSHOT_MAX_BYTES,JUMBO_LAB_POS1_PATTERN} from "../services/jumbo-lab-video-command.js";
 
+import {recordCameraZoneEvent} from "../services/camera-zone-events.js";
+
 const router=Router();
 const CONNECTOR_TYPE="VIDEO_DAHUA_READONLY";
 const MAX_CHUNK_BYTES=5*1024*1024;
@@ -50,6 +52,14 @@ router.post("/register",async(req,res,next)=>{
       RETURNING "id","status","lastSeenAt"`;
     if(!jumbo)await prisma.$executeRaw`UPDATE "StoreVideoConnection" SET "connectionStatus"='CONNECTOR_ONLINE',"lastTestedAt"=NOW(),"updatedAt"=NOW() WHERE "companyId"=${req.device.companyId} AND "storeId"=${req.device.storeId}`;
     res.status(201).json({ok:true,connector:rows[0],readOnly:true,outboundOnly:true});
+  }catch(error){next(error)}
+});
+
+router.post("/zone-events",async(req,res,next)=>{
+  try{
+    const body=z.object({cameraKey:z.string().trim().min(1).max(80),detection:z.enum(["INTRUSION","LINE","ENTRANCE"])}).parse(req.body||{});
+    const id=await recordCameraZoneEvent({companyId:req.device.companyId,storeId:req.device.storeId,cloudDeviceId:req.device.id,...body});
+    res.status(id?201:200).json({ok:true,recorded:Boolean(id)});
   }catch(error){next(error)}
 });
 
