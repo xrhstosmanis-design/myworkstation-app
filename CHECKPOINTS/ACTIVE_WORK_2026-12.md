@@ -2,6 +2,10 @@
 
 Συνέχεια του [`ACTIVE_WORK_2026.md`](ACTIVE_WORK_2026.md), που έφτασε τα ~460 KB και παραμένει **ανέπαφο ιστορικό** (358 εγγραφές έως 18/12/2026). Εφαρμογή του κοινού κανόνα συνέχειας στο [`COMMON_WORK_RULE.md`](../docs/roadmap/COMMON_WORK_RULE.md): όταν το Markdown μεγαλώσει, συνεχίζουμε σε νέο αρχείο με σύνδεσμο προς το προηγούμενο.
 
+## 24/12/2026 — RBS ΨΥΧΙΚΟ: αντιστοίχιση τμημάτων και ΦΠΑ · `fix/rbs-psychiko-vat-profile` · ΠΡΟΧΕΙΡΟ
+
+Η πρώτη δοκιμή απόδειξης σταμάτησε πριν την ταμειακή, γιατί έλειπε το προφίλ τμημάτων του καταστήματος. Αλλαγή μόνο για το ΨΥΧΙΚΟ. AWAITING CI. [Checkpoint](CHANGES/2026-12-24-rbs-psychiko-vat-profile.md)
+
 ## 24/12/2026 — Σύνδεση καταγραφικού Hikvision με το Audit · `feat/hikvision-video-connector` · ΠΡΟΧΕΙΡΟ
 
 Εικόνα και βίντεο συμβάντων POS από Hikvision, χωρίς ήχο, με εύκολη εγκατάσταση. Πιλοτικό ΨΥΧΙΚΟ, AWAITING LAB. [Checkpoint](CHANGES/2026-12-24-hikvision-video-connector.md)

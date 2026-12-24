@@ -61,3 +61,17 @@ test("Panormou accepts the exact local VAT mapping, including a blank imported l
     fiscalDepartment:resolveRbsCapDriverFiscalProfile(water).department,vatRate:13}],paymentMethod:"CASH",paymentCode:"1",total:0.4});
   assert.ok(command.text.includes("SL/ΖΑΓΟΡΙ ΝΕΡΟ 500ML//1.000/0.40/4/13.0"));
 });
+
+test("Psychiko resolves only its own department and VAT pairs with a blank legacy code",()=>{
+  const psychiko={companyId:"cmwxd35ec000oq8frt6gckxi4",storeId:"cmwxd35fi000qq8frsb1jl3cq",storeCompanyId:"cmwxd35ec000oq8frt6gckxi4"};
+  for(const [department,vatRate] of [[1,0],[3,0],[4,6],[5,13],[6,24],[7,24],[8,0],[9,0]])
+    for(const vatCode of [null,""])
+      assert.deepEqual(resolveRbsCapDriverFiscalProfile({...psychiko,vatCode,department:String(department),vatRate}),{department,vatRate});
+  const line={...psychiko,vatCode:"",department:"5",vatRate:13};
+  for(const change of [{vatCode:"42"},{department:"2",vatRate:0},{department:"6"},{vatRate:24},{department:"1",vatRate:null},{department:"1",vatRate:""},
+    {companyId:"another-company"},{storeId:"another-store"}])
+    assert.throws(()=>resolveRbsCapDriverFiscalProfile({...line,...change}),/do not match/);
+  const command=buildRbsCapDriverV1Command({items:[{description:"ΝΕΡΟ 500ML",quantity:1,unitPrice:0.5,
+    fiscalDepartment:resolveRbsCapDriverFiscalProfile(line).department,vatRate:13}],paymentMethod:"CASH",paymentCode:"1",total:0.5});
+  assert.equal(command.text,"HL/\r\nSL/ΝΕΡΟ 500ML//1.000/0.50/5/13.0\r\nCR/1/0.50/ΜΕΤΡΗΤΑ");
+});

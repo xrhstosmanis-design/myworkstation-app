@@ -83,6 +83,19 @@ const DRAKOU_VAT_PROFILES=new Map([
   ["63",{department:9,vatRate:0}]
 ]);
 
+// Psychiko: the store's own VAT departments carry no legacy Kiosk ID, so only a
+// blank code resolves, by the exact register department and VAT pair.
+const PSYCHIKO_VAT_PROFILES=[
+  {department:1,vatRate:0},
+  {department:3,vatRate:0},
+  {department:4,vatRate:6},
+  {department:5,vatRate:13},
+  {department:6,vatRate:24},
+  {department:7,vatRate:24},
+  {department:8,vatRate:0},
+  {department:9,vatRate:0}
+];
+
 export function resolveRbsCapDriverFiscalProfile({companyId,storeId,storeCompanyId,vatCode,department,vatRate}={}){
   // Keep the tenant binding in private service configuration. The store's
   // server-loaded owner must also match the authenticated company.
@@ -93,14 +106,15 @@ export function resolveRbsCapDriverFiscalProfile({companyId,storeId,storeCompany
   const acharnon=storeId==="cmw0pwyvo000uokg2jrjm1p0c"
     &&typeof companyId==="string"&&companyId.length>0&&companyId===storeCompanyId;
   const panormou=companyId==="cmwqvuxru001gs8g43mop69tt"&&storeId==="cmwqvuxrx001is8g4uqlyzwg2";
+  const psychiko=companyId==="cmwxd35ec000oq8frt6gckxi4"&&storeId==="cmwxd35fi000qq8frsb1jl3cq";
   const profiles=drakou?DRAKOU_VAT_PROFILES:panormou?PANORMOU_VAT_PROFILES:acharnon?ACHARNON_VAT_PROFILES
     :companyId==="cmulmjjoa000oqlbfyi0h53ju"&&storeId==="cmulmjjoc000qqlbf2bn2ifj0"
       ?DIADOXOU_VAT_PROFILES:RBS_CAP_DRIVER_KIOSK_VAT_PROFILES;
   const code=String(vatCode??"").trim();
   // Panormou's imported catalogue omitted legacy IDs. A blank code can
   // resolve only by an exact, confirmed RBS department and VAT pair.
-  const profile=!drakou&&panormou&&!code
-    ?[...profiles.values()].find(entry=>entry.department===Number(department)&&entry.vatRate===Number(vatRate)&&String(vatRate??"").trim()!=="")
+  const profile=psychiko&&code?undefined:!drakou&&(panormou||psychiko)&&!code
+    ?[...(psychiko?PSYCHIKO_VAT_PROFILES:profiles.values())].find(entry=>entry.department===Number(department)&&entry.vatRate===Number(vatRate)&&String(vatRate??"").trim()!=="")
     :profiles.get(code);
   const explicitVatRate=typeof vatRate==="number"||(typeof vatRate==="string"&&vatRate.trim()!=="");
   if((drakou&&!explicitVatRate)||!profile||Number(department)!==profile.department||!Number.isFinite(Number(vatRate))||Math.abs(Number(vatRate)-profile.vatRate)>0.001)throw new Error("Kiosk VAT code, register department and VAT rate do not match the confirmed register profile");
