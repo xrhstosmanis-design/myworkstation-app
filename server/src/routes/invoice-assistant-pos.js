@@ -10,7 +10,7 @@ import {fillMissingPrintedGross,hasEquivalentPrintedEconomics,invoiceHumanQuanti
 import {invoiceAssistantPageCount,normalizePdfPageEvidence} from "../lib/invoice-assistant-page-count.js";
 import {invoiceAssistantImageViews} from "../lib/invoice-assistant-image-views.js";
 import {invoiceAssistantProviderError} from "../lib/invoice-assistant-provider-error.js";
-import {freeLineDiscounts,invoiceAssistantDiscounts} from "../lib/invoice-assistant-discounts.js";
+import {alreadyDiscountedUnitCosts,freeLineDiscounts,invoiceAssistantDiscounts} from "../lib/invoice-assistant-discounts.js";
 import {invoiceAssistantModel} from "../lib/openai-model-defaults.js";
 import {verifiedSetUnit} from "../lib/invoice-assistant-set-units.js";
 
@@ -138,8 +138,14 @@ router.post("/purchase-orders/:orderId/invoice-assistant/preview",requireCompany
       const n=number(item.value);
       return Number.isFinite(n)&&n>=0&&n<=1000000&&(item.field!=="quantity"||n>0)&&(item.field!=="vatRate"||n<=100)&&(item.field!=="stockUnitsPerInvoiceUnit"||n>=1)&&(item.field!=="stockUnitsPerInvoiceUnit"||Number.isInteger(n))&&(!item.field.startsWith("discount")||n<=100);
     }).filter(item=>{const before=current.find(row=>row.id===item.lineId)?.[item.field];return numericFields.has(item.field)?Math.abs(number(before)-number(item.value))>0.000001:String(before??"").trim()!==String(item.value).trim()}).slice(0,100).map(item=>({lineId:item.lineId,field:item.field,value:String(item.value).slice(0,250),reason:String(item.reason||"").slice(0,400)}));
-    const used=new Set();const mappedLines=(Array.isArray(parsed.printedLines)?parsed.printedLines:[]).slice(0,150).map((line,index)=>{const matchingLineId=ids.has(line.matchingLineId)&&!used.has(line.matchingLineId)?line.matchingLineId:"";if(matchingLineId)used.add(matchingLineId);const unitCost=number(line.unitCost),quantity=number(line.quantity),basket=number(line.unitDiscountAmount),lineDiscount=number(line.lineDiscountAmount);
+    const netUnitCosts=alreadyDiscountedUnitCosts((Array.isArray(parsed.printedLines)?parsed.printedLines:[]).slice(0,150).map(line=>({quantity:number(line.quantity),unitCost:number(line.unitCost),unitDiscountAmount:number(line.unitDiscountAmount),lineDiscountAmount:number(line.lineDiscountAmount),printedDiscounts:[line.discount1,line.discount2,line.discount3].map(number),netAmount:String(line.netAmount??"").trim()===""?NaN:number(line.netAmount)})));
+    const used=new Set(),netPriceLineIds=new Set();const mappedLines=(Array.isArray(parsed.printedLines)?parsed.printedLines:[]).slice(0,150).map((line,index)=>{const matchingLineId=ids.has(line.matchingLineId)&&!used.has(line.matchingLineId)?line.matchingLineId:"";if(matchingLineId)used.add(matchingLineId);const unitCost=number(line.unitCost),quantity=number(line.quantity),basket=number(line.unitDiscountAmount),lineDiscount=number(line.lineDiscountAmount);
       const printedPercentages=[line.discount1,line.discount2,line.discount3].map(number);
+      const netUnitCost=netUnitCosts[index];
+      if(netUnitCost!==null){
+        if(matchingLineId)netPriceLineIds.add(matchingLineId);
+        return verifiedSetUnit({...line,unitCost:String(netUnitCost),unitDiscountAmount:"0",lineDiscountAmount:"0",discount1:"0",discount2:"0",discount3:"0",reviewReason:String(line.reviewReason||"").slice(0,300),sequence:String(index+1),matchingLineId},learnedStockRules);
+      }
       const hasLineDiscount=Number.isFinite(lineDiscount)&&lineDiscount>0&&Number.isFinite(quantity)&&quantity>0&&Number.isFinite(unitCost)&&unitCost>0&&lineDiscount<quantity*unitCost&&!(basket>0)&&Math.abs((quantity*unitCost-lineDiscount)*printedPercentages.reduce((factor,discount)=>factor*(1-discount/100),1)-number(line.netAmount))<=0.05;
       const hasBasket=Number.isFinite(unitCost)&&unitCost>0&&Number.isFinite(basket)&&basket>0&&basket<unitCost;
       const freeDiscounts=freeLineDiscounts({quantity,unitCost,unitDiscountAmount:basket,lineDiscountAmount:lineDiscount,printedDiscounts:printedPercentages,netAmount:String(line.netAmount??"").trim()===""?NaN:number(line.netAmount)});
@@ -153,7 +159,7 @@ router.post("/purchase-orders/:orderId/invoice-assistant/preview",requireCompany
     const printedLines=fillMissingPrintedGross(mappedLines,{printedTotal,exciseColumnAbsent:parsed.exciseColumnAbsent===true});
     const matchedIds=new Set(printedLines.map(line=>line.matchingLineId).filter(Boolean));
     const equivalentDiscountLines=new Set(printedLines.filter(line=>hasEquivalentPrintedEconomics(current.find(row=>row.id===line.matchingLineId),line)).map(line=>line.matchingLineId));
-    const safeCorrections=corrections.filter(change=>!change.field.startsWith("discount")||!equivalentDiscountLines.has(change.lineId));
+    const safeCorrections=corrections.filter(change=>!change.field.startsWith("discount")||!equivalentDiscountLines.has(change.lineId)).filter(change=>!netPriceLineIds.has(change.lineId)||change.field!=="unitCost"&&!change.field.startsWith("discount"));
     parsed.unnumberedPageEvidence=normalizePdfPageEvidence(parsed.unnumberedPageEvidence,result.pages,result.document.documentNumber);
     const {checks,reviewReady,quantityReviewRequired}=invoiceHumanQuantityReview({...normalizedAssistantPages({...parsed,sourcePageCount}),sourcePageCount,printedLines,printedTotal,printedQuantityTotal:parsed.printedQuantityTotal,printedNetTotal:parsed.printedNetTotal,unnumberedPageEvidence:parsed.unnumberedPageEvidence,documentNumber:result.document.documentNumber});
     const issues=[pageVerificationIssue||null,!checks.pagesComplete?`Σελίδες: το μοντέλο δήλωσε ${parsed.expectedPageCount} / ${JSON.stringify(parsed.visiblePageNumbers)}, φυσικές σελίδες ${sourcePageCount}, τεκμήρια ${JSON.stringify(parsed.unnumberedPageEvidence||[]).slice(0,500)}, πλήρες μονόφυλλο ${parsed.singlePageComplete}.`:null,!checks.grossAgrees?`Πληρωτέο γραμμών ${Number(checks.grossSum).toFixed(2)} € αντί τυπωμένου ${printedTotal??"άγνωστο"} €.`:null,!checks.quantityAgrees?`Ποσότητα γραμμών ${checks.quantitySum} αντί τυπωμένης ${parsed.printedQuantityTotal||"άγνωστης"}.`:null,!checks.netAgrees?`Καθαρό γραμμών ${Number(checks.netSum).toFixed(2)} € αντί τυπωμένου ${parsed.printedNetTotal||"άγνωστου"} €.`:null].filter(Boolean);

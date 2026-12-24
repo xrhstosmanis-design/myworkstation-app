@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import {assistantRowsToProductLines} from "../src/lib/pos-invoice-assistant-reading.js";
 import {claimsCompletePrintedTable,verifiedPrintedTableForPersistence} from "../src/invoice-line-reconciliation.js";
-import {invoiceAssistantDiscounts,resolveLineDiscount} from "../src/lib/invoice-assistant-discounts.js";
+import {alreadyDiscountedUnitCost,alreadyDiscountedUnitCosts,invoiceAssistantDiscounts,resolveLineDiscount} from "../src/lib/invoice-assistant-discounts.js";
 
 const line=(overrides={})=>({page:"1",rawText:"001 ΚΑΦΕΣ 2 1,00 2,00 13% 2,26",code:"001",description:"ΚΑΦΕΣ",quantity:"2",unit:"PIECE",unitsPerPackage:"1",unitCost:"1",discount1:"0",discount2:"0",discount3:"0",netAmount:"2",exciseTotal:"0",vatRate:"13",grossAmount:"2.26",confidence:"certain",...overrides});
 const reading=(overrides={})=>({expectedPageCount:1,visiblePageNumbers:[1],printedTotal:"2.26",lines:[line()],...overrides});
@@ -217,4 +217,59 @@ test("complete unnumbered evidence does not waive VAT or per-line discount verif
 test("numbered multipage invoices retain their existing validation without unnumbered evidence",()=>{
   const rows=assistantRowsToProductLines(unnumberedReading({expectedPageCount:2,visiblePageNumbers:[1,2],unnumberedPageEvidence:[]}),{pageCount:2,totalGross:4.52});
   assert.equal(rows.length,2);
+});
+
+// ΤΔΑ1555 (23/12/2026): the printed unit price is already after the 20%.
+const netPriceRows=[
+  ["000169","ΠΑΣΤΕΛΙ ΑΝΑΜΕΙΚΤΟ","6","0,72","0,18","4,30","0,56","4,86"],
+  ["000024","ΠΑΣΤΕΛΙ ΜΕ ΣΟΥΣΑΜΙ","6","0,72","0,18","4,30","0,56","4,86"],
+  ["000025","ΠΑΣΤΕΛΙ ΜΕ ΦΥΣΤΙΚΙ","6","0,85","0,21","5,10","0,66","5,76"],
+  ["000012","ΚΑΡΑΜΕΛΕΣ ΦΙΛΙΟΥ ΤΡΙΑΝΤΑΦΥΛΛΟ 60ΓΡ","12","0,79","0,20","9,45","1,23","10,68"]
+];
+const netPriceReading=discount=>reading({printedTotal:"26.16",printedQuantityTotal:"",printedNetTotal:"23.15",printedVatTotal:"3.01",lines:netPriceRows.map(([code,description,quantity,unitCost,amount,netAmount,vat,grossAmount])=>
+  line({rawText:`${code} ${description} ΤΕΜ ${quantity} ${unitCost} 20 ${amount} 13 ${netAmount} ${vat} ${grossAmount}`,code,description,quantity,unitCost,netAmount,grossAmount,...discount(amount,quantity)}))});
+
+for(const [name,discount] of [
+  ["percentage and unit amount",amount=>({discount1:"20",unitDiscountAmount:amount})],
+  ["percentage only",()=>({discount1:"20"})],
+  ["percentage and the same amount read as line amount",amount=>({discount1:"20",lineDiscountAmount:amount})]
+])test(`a price printed after the discount is not discounted again: ${name}`,()=>{
+  const rows=assistantRowsToProductLines(netPriceReading(discount),{pageCount:1,totalGross:26.16});
+  assert.equal(rows.length,4);
+  assert.deepEqual(rows.map(row=>[row.discount1,row.discount2,row.discount3]),Array(4).fill([0,0,0]));
+  const net=rows.reduce((sum,row)=>sum+row.quantity*row.unitCost,0);
+  assert.ok(Math.abs(net-23.15)<0.001);
+  assert.ok(Math.abs(net*1.13-26.16)<0.005);
+});
+
+test("a real discount is never dropped as an already discounted price",()=>{
+  const round=value=>Math.round(value*100)/100;
+  for(const quantity of [1,2,3,6,12,24,100,500])for(const unitCost of [0.05,0.1,0.72,1.27,5.24,19.9,120])for(const percent of [0.5,1,2,3,5,10,15,20,33.33,50]){
+    const netAmount=round(quantity*unitCost*(1-percent/100)),amount=round(quantity*unitCost*percent/100);
+    if(!(netAmount>0))continue;
+    const base={quantity,unitCost,netAmount};
+    for(const input of [
+      {...base,printedDiscounts:[percent,0,0]},
+      {...base,printedDiscounts:[0,0,0],lineDiscountAmount:amount},
+      {...base,printedDiscounts:[percent,0,0],lineDiscountAmount:amount}
+    ])assert.equal(alreadyDiscountedUnitCost(input),null,JSON.stringify(input));
+  }
+});
+
+test("no printed discount, a free line or a price that does not give the net stay untouched",()=>{
+  assert.equal(alreadyDiscountedUnitCost({quantity:6,unitCost:0.72,printedDiscounts:[0,0,0],netAmount:4.3}),null);
+  assert.equal(alreadyDiscountedUnitCost({quantity:6,unitCost:0.72,printedDiscounts:[100,0,0],netAmount:0}),null);
+  assert.equal(alreadyDiscountedUnitCost({quantity:6,unitCost:0.72,printedDiscounts:[20,0,0],netAmount:4}),null);
+  assert.equal(alreadyDiscountedUnitCost({quantity:6,unitCost:0.72,printedDiscounts:[20,0,0],netAmount:NaN}),null);
+});
+
+test("one line needs the printed discount amount as evidence, not only a mismatch",()=>{
+  const row={quantity:6,unitCost:0.72,printedDiscounts:[20,0,0],netAmount:4.3};
+  assert.deepEqual(alreadyDiscountedUnitCosts([row]),[null]);
+  assert.deepEqual(alreadyDiscountedUnitCosts([{...row,unitDiscountAmount:0.05}]),[null]);
+  assert.deepEqual(alreadyDiscountedUnitCosts([{...row,unitDiscountAmount:0.18}]),[0.716667]);
+  assert.deepEqual(alreadyDiscountedUnitCosts([{...row,lineDiscountAmount:1.08}]),[0.716667]);
+  const normal={quantity:6,unitCost:1,printedDiscounts:[20,0,0],netAmount:4.8};
+  assert.deepEqual(alreadyDiscountedUnitCosts([row,row,normal]),[null,null,null]);
+  assert.deepEqual(alreadyDiscountedUnitCosts([row,row,{...normal,printedDiscounts:[0,0,0],netAmount:6}]),[0.716667,0.716667,null]);
 });

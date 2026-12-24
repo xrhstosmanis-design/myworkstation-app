@@ -2,6 +2,10 @@
 
 Συνέχεια του [`ACTIVE_WORK_2026.md`](ACTIVE_WORK_2026.md), που έφτασε τα ~460 KB και παραμένει **ανέπαφο ιστορικό** (358 εγγραφές έως 18/12/2026). Εφαρμογή του κοινού κανόνα συνέχειας στο [`COMMON_WORK_RULE.md`](../docs/roadmap/COMMON_WORK_RULE.md): όταν το Markdown μεγαλώσει, συνεχίζουμε σε νέο αρχείο με σύνδεσμο προς το προηγούμενο.
 
+## 24/12/2026 — Τιμολόγια: τιμή τυπωμένη ήδη μετά την έκπτωση · ASSIGNED Claude · AWAITING CI
+
+Branch `fix/invoice-net-price-discount-20261224`. USER FAIL Ριζαρείου, ΤΔΑ1555: η έκπτωση 20% αφαιρούνταν δεύτερη φορά. Κεντρική διόρθωση σε POS και BackOffice. [Checkpoint](CHANGES/2026-12-24-invoice-net-price-discount.md)
+
 ## 24/12/2026 — RBS ΨΥΧΙΚΟ: αντιστοίχιση τμημάτων και ΦΠΑ · `fix/rbs-psychiko-vat-profile` · ΠΡΟΧΕΙΡΟ
 
 Η πρώτη δοκιμή απόδειξης σταμάτησε πριν την ταμειακή, γιατί έλειπε το προφίλ τμημάτων του καταστήματος. Αλλαγή μόνο για το ΨΥΧΙΚΟ. AWAITING CI. [Checkpoint](CHANGES/2026-12-24-rbs-psychiko-vat-profile.md)
