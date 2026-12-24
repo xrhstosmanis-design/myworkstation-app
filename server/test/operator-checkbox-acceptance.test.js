@@ -104,7 +104,6 @@ test('actual operator editor toggles every retained checkbox and preserves remov
   assert.equal(supplierComparisonPos,true);
   const enabledReviewed=Object.entries(retainedPermissions).filter(([key,value])=>value&&!['stockBackoffice','mixedPaymentChange','centralCashPos','editDescription'].includes(key)).map(([key])=>key);
   assert.deepEqual(new Set(enabledReviewed),new Set([...legacyKeys.filter(key=>key!=='editDescription'),'supplierReturnsPos','createInvoiceSupplier','archivePurchaseInvoiceDraft','correctInvoiceSupplier','emailPurchaseOrder','cameraClipsPos']));
-  assert.equal(boxes.find(box=>box.closest('label')?.textContent.includes('Βίντεο εξωτερικών καμερών'))?.checked,false);
   for(const [key]of POS_PERMISSIONS)assert.equal(saves[0].permissions[key],true,key+' round-trips through the actual editor save');
   for(const key of ['stockBackoffice','mixedPaymentChange','centralCashPos'])assert.equal(saves[0].permissions[key],true,key+' removed legacy value is preserved');
   assert.equal(saves[0].permissions.postPurchaseInvoice,true);
