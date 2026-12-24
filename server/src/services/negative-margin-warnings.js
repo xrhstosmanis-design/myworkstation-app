@@ -5,6 +5,7 @@ const cost=inventoryPurchaseUnitCostSql(Prisma.sql`margin_cost_audits`);
 export async function readNegativeMarginWarnings(db,{companyId,storeId,page=1,pageSize=30,search='',now=new Date(),financial=false}){
  if(!companyId||!storeId||!Number.isInteger(page)||page<1||page>10000||!Number.isInteger(pageSize)||pageSize<1||pageSize>200||typeof search!=='string'||search.length>120)throw Object.assign(Error('Μη έγκυρο κατάστημα ή φίλτρο.'),{status:400});
  const term=search.trim().toLocaleLowerCase('el-GR');
+ // Compute each product cost once; without MATERIALIZED the filters repeat it.
  // Read the store audit once instead of rescanning its full history per product.
  const rows=await db.$queryRaw`
  WITH margin_cost_audits AS MATERIALIZED (
@@ -17,7 +18,7 @@ export async function readNegativeMarginWarnings(db,{companyId,storeId,page=1,pa
  JOIN "Product" p ON p."id"=l."productId" AND p."companyId"=${companyId} AND p."active"=TRUE
  WHERE d."companyId"=${companyId} AND d."storeId"=${storeId} AND d."status"='APPROVED' AND d."documentType" IS DISTINCT FROM 'CREDIT_NOTE'
  ORDER BY l."productId",d."documentDate" DESC,d."createdAt" DESC,l."id" DESC
- ),priced AS (
+ ),priced AS MATERIALIZED (
  SELECT p."id" AS "productId",p."sku",p."name",${cost} AS "netCost",COALESCE(sp."salePrice",p."salePrice") AS "grossRetail",
  CASE WHEN sp."vatDepartmentIdOverride" IS NULL THEN p."vatRate" ELSE vd."vatRate" END AS vat,
  d."documentDate" AS "purchaseDate",d."id" AS "purchaseDocumentId",d."documentNumber" AS "purchaseDocumentNumber",
