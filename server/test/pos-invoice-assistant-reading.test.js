@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {assistantRowsToProductLines} from "../src/lib/pos-invoice-assistant-reading.js";
-import {invoiceAssistantDiscounts} from "../src/lib/invoice-assistant-discounts.js";
+import {invoiceAssistantDiscounts,resolveLineDiscount} from "../src/lib/invoice-assistant-discounts.js";
 
 const line=(overrides={})=>({page:"1",rawText:"001 ΚΑΦΕΣ 2 1,00 2,00 13% 2,26",code:"001",description:"ΚΑΦΕΣ",quantity:"2",unit:"PIECE",unitsPerPackage:"1",unitCost:"1",discount1:"0",discount2:"0",discount3:"0",netAmount:"2",exciseTotal:"0",vatRate:"13",grossAmount:"2.26",confidence:"certain",...overrides});
 const reading=(overrides={})=>({expectedPageCount:1,visiblePageNumbers:[1],printedTotal:"2.26",lines:[line()],...overrides});
@@ -99,6 +99,28 @@ test("printed whole-line discount preserves the first physical row economics",()
 test("contradictory printed whole-line discount remains blocked",()=>{
   const item=line({rawText:"703177 ΓΑΛΟΠΟΥΛΑ 3 1,5900 4,77 1,91 2,86 13%",code:"703177",description:"ΓΑΛΟΠΟΥΛΑ",quantity:"3",unitCost:"1.59",lineDiscountAmount:"1.00",netAmount:"2.86",grossAmount:"3.23"});
   assert.throws(()=>assistantRowsToProductLines(reading({printedTotal:"3.23",lines:[item]}),{pageCount:1,totalGross:3.23}),/τυπωμένη έκπτωση/);
+});
+
+// Real rows (24/12/2026): the same discount printed as percentage and as amount.
+test("one discount printed both as percentage and as line amount is deducted once",()=>{
+  const cases=[
+    {quantity:"1",unitCost:"5.24",discount1:"15",lineDiscountAmount:"0.79",netAmount:"4.45",grossAmount:"5.03"},
+    {quantity:"12",unitCost:"2.12",discount1:"15",lineDiscountAmount:"3.82",netAmount:"21.62",grossAmount:"24.43"},
+    {quantity:"24",unitCost:"1.69",discount1:"5",lineDiscountAmount:"2.03",netAmount:"38.53",grossAmount:"43.54"},
+    {quantity:"10",unitCost:"10",discount1:"10",discount2:"5",discount3:"2",lineDiscountAmount:"16.21",netAmount:"83.79",grossAmount:"94.68"}
+  ];
+  for(const values of cases){
+    const item=line({rawText:`703177 ΕΙΔΟΣ ${values.quantity} ${values.netAmount}`,code:"703177",description:"ΕΙΔΟΣ",...values});
+    const [row]=assistantRowsToProductLines(reading({printedTotal:values.grossAmount,lines:[item]}),{pageCount:1,totalGross:Number(values.grossAmount)});
+    assert.ok(Math.abs(row.discount1-Number(values.discount1))<0.1);
+    assert.ok(Math.abs(row.quantity*row.unitCost*(1-row.discount1/100)*(1-row.discount2/100)*(1-row.discount3/100)-Number(values.netAmount))<=0.05);
+  }
+});
+
+test("line amount wins when the printed percentage is only its rounded view, and successive discounts still work",()=>{
+  assert.deepEqual(resolveLineDiscount({quantity:100,unitCost:10,lineDiscountAmount:333.33,printedDiscounts:[33,0,0],netAmount:666.67}),{lineDiscountAmount:333.33,printedDiscounts:[0,0,0]});
+  assert.deepEqual(resolveLineDiscount({quantity:10,unitCost:10,lineDiscountAmount:20,printedDiscounts:[10,0,0],netAmount:72}),{lineDiscountAmount:20,printedDiscounts:[10,0,0]});
+  assert.equal(resolveLineDiscount({quantity:10,unitCost:10,lineDiscountAmount:20,printedDiscounts:[10,0,0],netAmount:75}),null);
 });
 
 const unnumberedReading=(overrides={})=>reading({
