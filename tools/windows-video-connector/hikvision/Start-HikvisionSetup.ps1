@@ -127,7 +127,7 @@ try{
   Write-Host 'ΕΤΟΙΜΟ. Σε ένα λεπτό η σύνδεση φαίνεται ONLINE στο MyWorkStation.' -ForegroundColor Green
 }catch{Write-Host $_.Exception.Message -ForegroundColor Red}finally{
   $password=$null;$pairBody=$null
-  Read-Host 'Πάτα Enter για κλείσιμο'|Out-Null
   if($stage){Remove-Item -LiteralPath $stage -Recurse -Force -ErrorAction SilentlyContinue}
+  Read-Host 'Πάτα Enter για κλείσιμο'|Out-Null
 }
 
