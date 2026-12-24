@@ -23,6 +23,25 @@ async function session(db,scope,lock=false){
   :await db.$queryRaw`SELECT "id","terminalPos","status" FROM "CashShiftSession" WHERE "companyId"=${scope.companyId} AND "storeId"=${scope.storeId} AND "terminalPos"=${scope.terminalPos} AND "status"='OPEN' AND ("openedAt" AT TIME ZONE 'Europe/Athens')::date=(NOW() AT TIME ZONE 'Europe/Athens')::date ORDER BY "openedAt" DESC LIMIT 1`;
  if(!rows[0])fail(409,'Δεν υπάρχει ενεργή βάρδια της σημερινής ημέρας σε αυτό το ταμείο.');return rows[0];
 }
+// Owner correction only (supplier-credit-closed-shift.js sets scope.closedShift;
+// no request body can). The caller has already checked the owner level.
+async function closedSession(db,scope){
+ const c=scope.closedShift;
+ const s=(await db.$queryRaw`SELECT "id","terminalPos","status","expenses","expectedOperational","actualOperational","variance" FROM "CashShiftSession" WHERE "id"=${c.sessionId} AND "companyId"=${scope.companyId} AND "storeId"=${scope.storeId} FOR UPDATE`)[0];
+ if(!s||s.status!=='CLOSED')fail(409,'Η βάρδια δεν είναι κλειστή. Σε ανοιχτή βάρδια το πιστωτικό περνάει από το ταμείο.');
+ if([s.expectedOperational,s.actualOperational,s.variance].some(v=>v==null)||cents(s.actualOperational)-cents(s.expectedOperational)!==cents(s.variance))fail(409,'Τα στοιχεία κλεισίματος της βάρδιας χρειάζονται έλεγχο πριν τη διόρθωση.');
+ if(cents(s.variance)!==cents(c.expectedVariance))fail(409,'Η βάρδια άλλαξε. Κάνε ανανέωση πριν τη διόρθωση.');
+ return s;
+}
+// Counted cash stays; expenses, expected cash and variance move by the credit,
+// exactly as the close formula would have given.
+async function recomputeClosedShift(db,scope,shift,credit){
+ const before={expenses:Number(shift.expenses||0),expectedOperational:Number(shift.expectedOperational),actualOperational:Number(shift.actualOperational),variance:Number(shift.variance)};
+ const after={expenses:(cents(before.expenses)-credit)/100,expectedOperational:(cents(before.expectedOperational)+credit)/100,actualOperational:before.actualOperational,variance:(cents(before.variance)-credit)/100};
+ const changed=await db.$executeRaw`UPDATE "CashShiftSession" SET "expenses"=${after.expenses},"expectedOperational"=${after.expectedOperational},"variance"=${after.variance},"updatedAt"=NOW() WHERE "id"=${shift.id} AND "companyId"=${scope.companyId} AND "storeId"=${scope.storeId} AND "status"='CLOSED'`;
+ if(Number(changed)!==1)fail(409,'Η βάρδια άλλαξε. Κάνε ανανέωση.');
+ return {before,after};
+}
 const proofSqlStatus=['AWAITING_APPROVAL','AI_COMPLETE','CONFIRMED','LOCAL_COMPLETE'];
 async function credit(db,scope,id,lock=false){
  const rows=lock
@@ -103,10 +122,17 @@ export async function applySupplierCreditCash(db,scope,input){
   if(priorCredit.length)fail(409,'Το ίδιο πρωτότυπο πιστωτικό έχει ήδη αρνητική κίνηση. Δεν χρησιμοποιείται δεύτερο πρόχειρο.');
 
   // Shared shift lock serializes correction, reversal and competing offsets.
-  const shift=await session(tx,scope,true);let payment=null,used=0;
+  const closed=Boolean(scope.closedShift),shift=closed?await closedSession(tx,scope):await session(tx,scope,true);let payment=null,used=0;
   if(body.mode==='OFFSET'){
    payment=(await tx.$queryRaw`SELECT * FROM "StoreTransaction" WHERE "id"=${body.invoicePaymentId} AND "companyId"=${scope.companyId} AND "storeId"=${scope.storeId} FOR UPDATE`)[0];
-   if(!payment||payment.type!=='SUPPLIER_PAYMENT'||payment.supplierId!==supplier.id||payment.sessionId!==shift.id||!payment.subtractFromShift||payment.reversedAt||!(Number(payment.amount)>0)||scope.user.tokenType==='STORE_OPERATOR'&&payment.actorId!==scope.user.id)fail(409,'Η αρχική πληρωμή δεν είναι διαθέσιμη στην ενεργή βάρδια σου.');
+   if(!payment||payment.type!=='SUPPLIER_PAYMENT'||payment.supplierId!==supplier.id||payment.sessionId!==shift.id||!payment.subtractFromShift||payment.reversedAt||!(Number(payment.amount)>0)||scope.user.tokenType==='STORE_OPERATOR'&&payment.actorId!==scope.user.id)fail(409,closed?'Η αρχική πληρωμή δεν ανήκει σε αυτή την κλειστή βάρδια.':'Η αρχική πληρωμή δεν είναι διαθέσιμη στην ενεργή βάρδια σου.');
+   if(closed){
+    // A credit typed in the empties field already reduced the cash.
+    if(cents(payment.returnablePackagingOffset||0)===cents(doc.totalGross))fail(409,'Το ίδιο ποσό έχει ήδη αφαιρεθεί ως κενά σε αυτή την πληρωμή. Δεν αφαιρείται δεύτερη φορά.');
+    // Not paid before the credit was issued (3 hours: document dates are UTC midnights).
+    const gap=(new Date(payment.occurredAt)-new Date(doc.documentDate))/86400000;
+    if(!(gap>=-0.125&&gap<scope.closedShift.maxDays+1))fail(409,'Η ημερομηνία του πιστωτικού δεν ταιριάζει με την πληρωμή.');
+   }
    const invoices=await tx.$queryRaw`SELECT "id","documentNumber","documentDate","totalGross" FROM "PurchaseDocument" WHERE "companyId"=${scope.companyId} AND "storeId"=${scope.storeId} AND "supplierId"=${supplier.id} AND "documentType"='INVOICE' AND "status" IN ('DRAFT','APPROVED') AND "paymentTransactionId"=${payment.id}`;
    if(!invoices.length||invoices.some(d=>cents(d.totalGross)!==cents(payment.amount)+cents(payment.returnablePackagingOffset||0)||invoiceToken(d.documentNumber)!==invoiceToken(invoices[0].documentNumber)||new Date(d.documentDate).toISOString().slice(0,10)!==new Date(invoices[0].documentDate).toISOString().slice(0,10)))fail(409,'Η αρχική πληρωμή διαφέρει από την αξία του τιμολογίου. Απαιτείται έλεγχος πριν από συμψηφισμό.');
    payment.invoiceDocumentNumber=invoices[0].documentNumber;
@@ -116,12 +142,18 @@ export async function applySupplierCreditCash(db,scope,input){
   const existing=await tx.$queryRaw`SELECT "id" FROM "StoreTransaction" WHERE "companyId"=${scope.companyId} AND "invoicePaymentKey"=${invoicePaymentKey} AND "reversedAt" IS NULL LIMIT 1`;
   if(existing.length)fail(409,'Το ίδιο πιστωτικό έχει ήδη κίνηση ταμείου.');
   const transactionId='credit_'+crypto.createHash('sha256').update(`${scope.companyId}:${doc.id}`).digest('hex');
-  const description=body.mode==='OFFSET'?`Συμψηφισμός πιστωτικού ${doc.documentNumber} με τιμολόγιο ${payment.invoiceDocumentNumber}`:`Επιστροφή μετρητών προμηθευτή — Πιστωτικό ${doc.documentNumber}`;
+  const description=body.mode==='OFFSET'?`Συμψηφισμός πιστωτικού ${doc.documentNumber} με τιμολόγιο ${payment.invoiceDocumentNumber}${closed?' · διόρθωση κλειστής βάρδιας':''}`:`Επιστροφή μετρητών προμηθευτή — Πιστωτικό ${doc.documentNumber}`;
   const value=-cents(doc.totalGross)/100,actorName=scope.user.fullName||'Χρήστης';
   await tx.$executeRaw`INSERT INTO "StoreTransaction"("id","companyId","storeId","sessionId","type","amount","description","supplierId","supplierName","invoiceDocumentNumber","invoicePaymentKey","subtractFromShift","paymentMethod","actorId","actorName","attachmentMimeType","attachmentFilename") VALUES(${transactionId},${scope.companyId},${scope.storeId},${shift.id},'SUPPLIER_PAYMENT',${value},${description},${supplier.id},${supplier.name},${doc.documentNumber},${invoicePaymentKey},true,'CASH_SHIFT',${scope.user.id},${actorName},'application/vnd.myworkstation.purchase-document',${doc.id})`;
   await tx.$executeRaw`UPDATE "PurchaseDocument" SET "paymentTransactionId"=${transactionId},"settlementMode"='PAID',"updatedAt"=NOW() WHERE "id"=${doc.id} AND "companyId"=${scope.companyId} AND "storeId"=${scope.storeId}`;
-  const result={ok:true,transactionId,creditDocumentId:doc.id,mode:body.mode,creditAmount:-value,negativePaymentAmount:value,cashDelta:-value,invoicePaymentId:payment?.id||null,netCashAmount:payment?(cents(payment.amount)-cents(used)+cents(value))/100:null,stockUpdated:false};
-  const details={...result,supplierId:supplier.id,supplierName:supplier.name,creditDocumentNumber:doc.documentNumber,invoiceDocumentNumber:payment?.invoiceDocumentNumber||null,invoiceGrossPayment:payment?Number(payment.amount):null,previousAppliedAmount:used,reason:body.reason,confirmOriginal:true,sessionId:shift.id,terminalPos:scope.terminalPos,actorName,idempotencyKey:body.idempotencyKey,requestHash,result};
+  let closedShift=null;
+  if(closed){
+   // The cash left the drawer with the original payment, inside that shift.
+   await tx.$executeRaw`UPDATE "StoreTransaction" SET "occurredAt"=(SELECT p."occurredAt" FROM "StoreTransaction" p WHERE p."id"=${payment.id}) WHERE "id"=${transactionId} AND "companyId"=${scope.companyId} AND "storeId"=${scope.storeId}`;
+   closedShift=await recomputeClosedShift(tx,scope,shift,cents(doc.totalGross));
+  }
+  const result={ok:true,transactionId,creditDocumentId:doc.id,mode:body.mode,creditAmount:-value,negativePaymentAmount:value,cashDelta:-value,invoicePaymentId:payment?.id||null,netCashAmount:payment?(cents(payment.amount)-cents(used)+cents(value))/100:null,stockUpdated:false,...(closedShift?{closedShift}:{})};
+  const details={...result,supplierId:supplier.id,supplierName:supplier.name,creditDocumentNumber:doc.documentNumber,invoiceDocumentNumber:payment?.invoiceDocumentNumber||null,invoiceGrossPayment:payment?Number(payment.amount):null,previousAppliedAmount:used,reason:body.reason,confirmOriginal:true,sessionId:shift.id,terminalPos:closed?shift.terminalPos:scope.terminalPos,actorName,idempotencyKey:body.idempotencyKey,requestHash,result};
   await tx.$executeRaw`INSERT INTO "StoreOperatorAudit"("id","companyId","storeId","operatorId","actorId","eventType","details") VALUES(${crypto.randomUUID()},${scope.companyId},${scope.storeId},${scope.user.operatorId||scope.user.id},${scope.user.id},'SUPPLIER_CREDIT_CASH_APPLIED',${JSON.stringify(details)}::jsonb)`;
   return result;
  });

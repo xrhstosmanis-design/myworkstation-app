@@ -271,6 +271,38 @@ export const writeTools = [
         shift: {terminalPos: shift.terminalPos, operator: shift.openedByName, status: shift.status, openedAt: shift.openedAt, closedAt: shift.closedAt,
           effect: shift.status === 'CLOSED' ? `Κλειστή βάρδια: τα αναμενόμενα μετρητά μειώνονται κατά ${money(c0.amount)} € και η διαφορά κλεισίματος ξαναϋπολογίζεται· τα μετρημένα μετρητά δεν αλλάζουν.` : `Αφαιρούνται ${money(c0.amount)} € από τα μετρητά αυτής της ανοιχτής βάρδιας.`}, reason, ...c};
     }},
+  {name: 'mws_prepare_closed_shift_credit', title: 'Προετοιμασία πιστωτικού σε κλειστή βάρδια', readOnly: true,
+    description: 'Χωρίς creditDocumentId: λίστα ανοιχτών πιστωτικών προμηθευτή που μπορούν να συμψηφιστούν με πληρωμή μετρητών ΚΛΕΙΣΤΗΣ βάρδιας. Με creditDocumentId: ετοιμάζει (ΔΕΝ εκτελεί) τον συμψηφισμό πάνω στην αρχική πληρωμή, όταν ο πωλητής πήρε λιγότερα μετρητά αλλά το πιστωτικό δεν πέρασε πριν κλείσει η βάρδια. Τα μετρημένα μετρητά δεν αλλάζουν· ξαναϋπολογίζονται έξοδα, αναμενόμενα και διαφορά. Μόνο ιδιοκτήτης/διαχειριστής εταιρείας. Επιβεβαίωσε με τον χρήστη πόσα μετρητά δόθηκαν, δείξε την προεπισκόπηση και κάλεσε mws_confirm μόνο μετά από ρητό ναι.',
+    inputSchema: {type: 'object', additionalProperties: false, required: ['storeId'], properties: {
+      storeId: {type: 'string'}, creditDocumentId: {type: 'string'},
+      invoicePaymentId: {type: 'string', description: 'Η αρχική πληρωμή, όταν ταιριάζουν περισσότερες από μία'},
+      days: {type: 'integer', minimum: 1, maximum: 62}, reason: {type: 'string', minLength: 5, maxLength: 500, description: 'Υποχρεωτικό με creditDocumentId'}}},
+    async run(grant, args, ctx) {
+      only(args, ['storeId', 'creditDocumentId', 'invoicePaymentId', 'days', 'reason']);
+      const storeId = str(args.storeId, {pattern: ID, required: true});
+      const creditId = args.creditDocumentId === undefined ? null : str(args.creditDocumentId, {pattern: ID, required: true});
+      const paymentId = args.invoicePaymentId === undefined ? null : str(args.invoicePaymentId, {pattern: ID, required: true});
+      const reason = creditId ? str(args.reason, {max: 500, required: true}) : null; if (creditId && reason.length < 5) fail('MWS_INVALID_ARGUMENTS', 422);
+      if (args.days !== undefined && !(Number.isInteger(args.days) && args.days >= 1 && args.days <= 62)) fail('MWS_INVALID_ARGUMENTS', 422);
+      if (grant.kind === 'STAFF') return {ok: false, reason: 'Πιστωτικό σε κλειστή βάρδια περνάει μόνο ο ιδιοκτήτης.'};
+      const r = await storeCall(grant, ctx, storeId, {method: 'GET', path: `/api/transactions/stores/${encodeURIComponent(storeId)}/closed-shift-credits`,
+        query: {days: String(args.days || 31), ...(creditId ? {creditDocumentId: creditId} : {})}});
+      if (!r.ok) return failure(r);
+      const view = x => ({creditDocumentId: x.creditDocumentId, invoicePaymentId: x.invoicePaymentId, supplier: x.supplierName, credit: {number: x.creditNumber, amount: money(x.creditAmount)},
+        payment: {invoice: x.invoiceNumber, amount: money(x.paymentAmount), empties: money(x.empties), at: x.occurredAt, recordedBy: x.actorName},
+        cashToSupplier: {before: money(x.paymentAmount - x.appliedAmount), after: money(x.netCash)},
+        shift: {terminalPos: x.shift.terminalPos, operator: x.shift.openedByName, closedAt: x.shift.closedAt, varianceBefore: money(x.shift.varianceBefore), varianceAfter: money(x.shift.varianceAfter)},
+        ...(x.warning ? {warning: x.warning} : {})});
+      const all = r.data?.items || [];
+      if (!creditId) return {ok: true, storeId, items: all.map(view)};
+      const pick = paymentId ? all.filter(x => x.invoicePaymentId === paymentId) : all;
+      if (pick.length !== 1) return {ok: false, reason: pick.length ? 'Ταιριάζουν περισσότερες πληρωμές· όρισε invoicePaymentId.' : 'Δεν βρέθηκε πληρωμή μετρητών κλειστής βάρδιας που να ταιριάζει με αυτό το πιστωτικό.', items: pick.map(view)};
+      const x = pick[0];
+      const c = ctx.confirmations.create(grant, {action: 'CLOSED_SHIFT_CREDIT', storeId, payload: {supplierId: x.supplierId, creditDocumentId: x.creditDocumentId, invoicePaymentId: x.invoicePaymentId, sessionId: x.shift.sessionId,
+        expectedCreditAmount: x.creditAmount, expectedCreditUpdatedAt: x.creditUpdatedAt, expectedCreditVersion: x.creditVersion, expectedPaymentAmount: x.paymentAmount, expectedAppliedAmount: x.appliedAmount,
+        expectedVariance: x.shift.varianceBefore, reason: `${reason} · Από Claude`}});
+      return {ok: true, action: 'Συμψηφισμός πιστωτικού σε κλειστή βάρδια', storeId, ...view(x), effect: 'Τα μετρημένα μετρητά δεν αλλάζουν. Το πιστωτικό σημειώνεται ως χρησιμοποιημένο.', reason, ...c};
+    }},
   {name: 'mws_prepare_cash_review', title: 'Προετοιμασία απόφασης ελέγχου βάρδιας', readOnly: true,
     description: 'Ετοιμάζει (ΔΕΝ καταχωρεί) την απόφαση ελέγχου ταμείου για μία κλειστή βάρδια: ACCEPTED (ελέγχθηκε, χωρίς αλλαγή), COUNTING_ERROR (λάθος μέτρησης/εξήγηση με ποσό), CHARGE_OPERATOR (επιβεβαιωμένο έλλειμμα, χρέωση χειριστή, μόνο σε βάρδια με έλλειμμα). sessionId από mws_cash_shifts/mws_cash_reconciliation. Σημείωση τουλάχιστον 5 χαρακτήρων. Δείξε την προεπισκόπηση και κάλεσε mws_confirm μόνο μετά από ρητό ναι.',
     inputSchema: {type: 'object', additionalProperties: false, required: ['storeId', 'sessionId', 'decision', 'note'], properties: {
@@ -362,6 +394,11 @@ export const writeTools = [
           const r = await storeCall(grant, ctx, item.storeId, {method: 'POST', path: `/api/transactions/stores/${encodeURIComponent(item.storeId)}/payments/${encodeURIComponent(item.payload.transactionId)}/correct-method`,
             body: {...item.payload.body, idempotencyKey: item.idempotencyKey}});
           return r.ok ? {ok: true, done: 'PAYMENT_METHOD_CORRECTION', result: r.data} : failure(r);
+        }
+        if (item.action === 'CLOSED_SHIFT_CREDIT') {
+          const r = await storeCall(grant, ctx, item.storeId, {method: 'POST', path: `/api/transactions/stores/${encodeURIComponent(item.storeId)}/closed-shift-credits`,
+            body: {...item.payload, idempotencyKey: item.idempotencyKey}});
+          return r.ok ? {ok: true, done: 'CLOSED_SHIFT_CREDIT', result: r.data} : failure(r);
         }
         if (item.action === 'CASH_REVIEW') {
           const r = await storeCall(grant, ctx, item.storeId, {method: 'POST', path: `/api/cash/sessions/${encodeURIComponent(item.payload.sessionId)}/reviews`, body: item.payload.body});

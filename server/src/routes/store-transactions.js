@@ -22,6 +22,7 @@ import { bankDepositProofReview, ownerSupplierProofError, readBankDepositProofPd
 import {recordCashTransfer} from "../lib/store-cash-transfer.js";
 import {recordShiftCashTransfer,isShiftCashTransfer,readShiftCashTransfers} from "../lib/shift-cash-transfer.js";
 import {canCorrectPayment,correctPaymentAmount,paymentCorrectionContext} from "../lib/payment-amount-correction.js";
+import {closedShiftCreditCandidates,applyCreditToClosedShift} from "../lib/supplier-credit-closed-shift.js";
 import {paymentMethodCorrectionContext,correctPaymentMethod,paymentMethodCorrectionCandidates} from "../lib/payment-method-correction.js";
 
 const router=Router();
@@ -555,6 +556,14 @@ router.get("/stores/:storeId/payments/:transactionId/method-correction-context",
 }));
 router.post("/stores/:storeId/payments/:transactionId/correct-method",route(async(req,res)=>{
   res.json(await correctPaymentMethod(prisma,await correctionScope(req,'payments.correct-method'),req.body||{}));
+}));
+
+router.get("/stores/:storeId/closed-shift-credits",route(async(req,res)=>{
+  const creditDocumentId=z.string().trim().min(1).max(180).optional().parse(req.query?.creditDocumentId)||null;
+  res.json(await closedShiftCreditCandidates(prisma,await correctionScope(req,'payments.correct-method-closed'),{days:req.query?.days,creditDocumentId}));
+}));
+router.post("/stores/:storeId/closed-shift-credits",route(async(req,res)=>{
+  res.status(201).json(await applyCreditToClosedShift(prisma,await correctionScope(req,'payments.correct-method-closed'),req.body||{}));
 }));
 
 router.post("/stores/:storeId/bank-deposits",route(async(req,res)=>{
