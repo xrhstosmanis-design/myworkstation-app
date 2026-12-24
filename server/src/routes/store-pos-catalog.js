@@ -305,11 +305,17 @@ router.put("/stores/:storeId/layout",async(req,res,next)=>{
     if(layout.quickKeys.length>40||layout.categories.length>20)return res.status(400).json({error:"Επιτρέπονται έως 40 γρήγορα πλήκτρα και 20 κατηγορίες."});
     const bytes=Buffer.byteLength(JSON.stringify(layout));
     if(bytes>250000)return res.status(413).json({error:"Η διάταξη είναι υπερβολικά μεγάλη."});
+    // Optional optimistic lock (Claude POS buttons tool): save only if nobody published in between.
+    const expectedVersion=req.body?.expectedVersion;
+    if(expectedVersion!==undefined&&!(Number.isInteger(expectedVersion)&&expectedVersion>=0))return res.status(400).json({error:"Η έκδοση διάταξης δεν είναι έγκυρη."});
+    const expected=expectedVersion===undefined?null:expectedVersion;
     const rows=await prisma.$queryRaw`
       INSERT INTO "StorePosLayout" ("storeId","companyId","layoutJson","version","publishedBy","publishedAt")
       VALUES (${store.id},${store.companyId},${JSON.stringify(layout)}::jsonb,1,${req.user.id},CURRENT_TIMESTAMP)
       ON CONFLICT ("storeId") DO UPDATE SET "layoutJson"=EXCLUDED."layoutJson" || jsonb_build_object('audienceSettings',COALESCE("StorePosLayout"."layoutJson"->'audienceSettings','{}'::jsonb)),"version"="StorePosLayout"."version"+1,"publishedBy"=EXCLUDED."publishedBy","publishedAt"=CURRENT_TIMESTAMP
+      WHERE ${expected}::int IS NULL OR "StorePosLayout"."version"=${expected}::int
       RETURNING "layoutJson","version","publishedAt"`;
+    if(!rows[0])return res.status(409).json({error:"Η διάταξη πλήκτρων άλλαξε στο μεταξύ. Ξαναδοκίμασε."});
     await audit(req,store,"POS_BUTTON_LAYOUT_UPDATE",{version:Number(rows[0]?.version||0),quickKeys:layout.quickKeys.length,categories:layout.categories.length});
     res.json({layout:layoutForAccess(rows[0]?.layoutJson||layout,access),version:Number(rows[0]?.version||0),publishedAt:rows[0]?.publishedAt});
   }catch(error){next(error)}
