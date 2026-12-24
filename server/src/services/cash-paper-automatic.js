@@ -3,6 +3,7 @@ import {z} from 'zod';
 import {periodSchema,hash,transactionMatchesPaper,exactCents} from './cash-reconciliation-contract.js';
 import {paperError,normalizePaper} from './cash-paper-contract.js';
 import {prepaidAnalyticRows,assignPrepaidRows,isPrepaidAnalytic} from './cash-prepaid-analytic.js';
+import {isTicketMachineDocument} from './cash-ticket-machine.js';
 
 export const automaticPaperRequest=z.object({generation:z.string().regex(/^(0|[1-9][0-9]{0,18})$/),period:periodSchema}).strict();
 const discoveryStatuses=new Set(['AWAITING_READING','NO_ATTACHMENTS_IN_DISCOVERY','LIMITED','UNAVAILABLE']);
@@ -81,6 +82,8 @@ export function projectAutomaticPaperEvidence({scope,sessions,papers,discovery,s
   }
   let extraction;try{const value=source.reading.extraction;extraction=normalizePaper({dateText:value.dateText,documentDate:value.documentDate,operatorText:value.operatorText,shiftText:value.shiftText,notes:value.notes,lines:value.lines.map(({kind,label,amountText,quantityText,timeText,uncertain})=>({kind,label,amountText,quantityText,timeText,uncertain}))});}catch{items.push({...base,line:null,status:'UNRESOLVED',reason:'INVALID_READING'});continue;}
   readCount++;
+  // Απόδειξη μηχανήματος εισιτηρίων ΟΑΣΑ: ενημερωτική, δεν είναι χειρόγραφο ταμείου (24/12/2026).
+  if(isTicketMachineDocument(extraction)){extraction.lines.forEach((line,index)=>items.push({...base,label:line.label,timeText:line.timeText,line:index,kind:line.kind,amountCents:line.amountCents,date:extraction.documentDate,sessionId:null,transactionId:null,sourceHash:null,status:'INFORMATIONAL',reason:'TICKET_MACHINE_ROW'}));continue;}
   const analytic=isPrepaidAnalytic(extraction);
   if(analytic)prepaidRows.push(...prepaidAnalyticRows(extraction,(notebookCashDay||period?.from||'').slice(0,4)));
   const storedDate=source.reading.extraction.documentDate;

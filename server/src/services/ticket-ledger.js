@@ -52,6 +52,17 @@ export async function readTicketSales(tx,{companyId,storeId},account){
    AND s."occurredAt">=(${baseline}::timestamptz AT TIME ZONE 'UTC') AND s."occurredAt"<=(clock_timestamp() AT TIME ZONE 'UTC')
    AND l."productId"=ANY(${ids}::text[]) GROUP BY l."productId"`;
 }
+// 24/12/2026: πωλήσεις εισιτηρίων POS σε ακριβές διάστημα (π.χ. από κλείσιμο σε κλείσιμο
+// του μηχανήματος ΟΑΣΑ), για σύγκριση με την απόδειξη του μηχανήματος. Μόνο ανάγνωση.
+export async function readFareSales(tx,{companyId,storeId},{from,to}){
+ const farePattern=TRANSPORT_FARE_PATTERN;
+ return tx.$queryRaw`SELECT COALESCE(p."name",l."description") AS "name",SUM(l."quantity")::text AS "quantity",SUM(l."lineTotal")::text AS "amount"
+  FROM "SaleLine" l JOIN "Sale" s ON s."id"=l."saleId" LEFT JOIN "Product" p ON p."id"=l."productId" AND p."companyId"=s."companyId"
+  WHERE s."companyId"=${companyId} AND s."storeId"=${storeId} AND s."status"='COMPLETED'
+   AND s."occurredAt">=(${from}::timestamptz AT TIME ZONE 'UTC') AND s."occurredAt"<(${to}::timestamptz AT TIME ZONE 'UTC')
+   AND UPPER(COALESCE(p."name",l."description")) ~ ${farePattern}
+  GROUP BY COALESCE(p."name",l."description") ORDER BY 1`;
+}
 export function ticketBalances(account,events,sales){
  if(!account)return {initialized:false,machineBalance:null,products:[],warnings:[]};
  let machineCents=Number(account.openingMachineCents);

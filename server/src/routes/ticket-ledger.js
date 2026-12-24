@@ -5,7 +5,8 @@ import {requireStoreModule,companyModuleState,isCurrentlyActive} from '../middle
 import {requireStaffGrant} from '../services/backoffice-staff-access.js';
 import {readLifecycleGeneration,assertLifecycleMutation} from '../services/store-lifecycle-generation.js';
 import {lifecycleContext} from '../services/store-lifecycle-context.js';
-import {readTicketSnapshot,ticketProductOptions,ticketPaymentOptions,recordTicketOperation,ticketFail} from '../services/ticket-ledger.js';
+import {readTicketSnapshot,ticketProductOptions,ticketPaymentOptions,recordTicketOperation,ticketFail,readFareSales} from '../services/ticket-ledger.js';
+import {greeceRangeDate} from '../../../shared/greece-time.mjs';
 
 const roles=new Set(['SUPER_ADMIN','OWNER','ADMIN','MANAGER']);
 export function ticketRequestGeneration(storeId,generation){
@@ -64,6 +65,19 @@ export function createTicketLedgerRouter({db=prisma,moduleGuard=requireStoreModu
    const search=z.string().trim().max(100).parse(req.query.q||''),scope={companyId:req.targetStore.companyId,storeId:req.params.storeId};
    const products=await db.$transaction(async tx=>{await authorize(tx,req,scope);return ticketProductOptions(tx,scope,search)});
    res.json({...scope,products});
+  }catch(error){next(error)}
+ });
+ // 24/12/2026: πωλήσεις εισιτηρίων σε διάστημα ώρας Ελλάδας (έως 48 ώρες), για τη σύγκριση με το μηχάνημα ΟΑΣΑ.
+ router.get('/stores/:storeId/fare-sales',async(req,res,next)=>{
+  res.set('Cache-Control','private, no-store');
+  try{
+   const stamp=z.string().regex(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2})?$/);
+   const q=z.object({from:stamp,to:stamp}).parse({from:req.query.from,to:req.query.to});
+   const from=greeceRangeDate(q.from),to=greeceRangeDate(q.to);
+   if(!Number.isFinite(from.getTime())||!Number.isFinite(to.getTime())||from>=to||to-from>48*3600000)ticketFail(400,'Μη έγκυρο διάστημα.');
+   const scope={companyId:req.targetStore.companyId,storeId:req.params.storeId};
+   const rows=await db.$transaction(async tx=>{await authorize(tx,req,scope);return readFareSales(tx,scope,{from,to})},{timeout:20000});
+   res.json({...scope,from:q.from,to:q.to,timeZone:'Europe/Athens',fares:rows.map(r=>({name:r.name,quantity:Number(r.quantity),amount:Number(r.amount)}))});
   }catch(error){next(error)}
  });
  router.get('/stores/:storeId/payments',async(req,res,next)=>{
