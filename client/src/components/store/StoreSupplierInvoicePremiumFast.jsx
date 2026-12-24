@@ -4,6 +4,8 @@ import DocumentScanButton from "./DocumentScanButton.jsx";
 import DocumentPagePreview from "./DocumentPagePreview.jsx";
 import InvoiceFilePageSummary from "./InvoiceFilePageSummary.jsx";
 import StoreCreditPaymentOptions from "./StoreCreditPaymentOptions.jsx";
+import StorePaymentDeductions from "./StorePaymentDeductions.jsx";
+import {paymentSummary,settlePaymentCredits} from "../../lib/pos-payment-deductions.js";
 import {settleUploadedCredit} from "../../lib/pos-uploaded-credit-cash.js";
 import DocumentCameraFocus from "./DocumentCameraFocus.jsx";
 import React,{useEffect,useMemo,useRef,useState} from "react";
@@ -209,7 +211,37 @@ export default function StoreSupplierInvoicePremiumFast({api,store,suppliers=[],
   const grossCents=Math.round(num(amount)*100);
   const validOffset=!offsetText||(/^\d+(?:[,.]\d{1,2})?$/.test(offsetText)&&offsetCents>0&&offsetCents<grossCents);
   const paymentAmount=offsetCents?(grossCents-offsetCents)/100:num(amount);
-  const ready=!lookingUpCredit&&Boolean((pages.length?pages.every(page=>page.dataUrl):documentType==="INVOICE"&&mode==="PAID")&&supplierId&&documentNumber.trim()&&documentDate&&num(amount)>0&&documentType&&validOffset&&(documentType==="CREDIT_NOTE"?creditSelection?.valid&&creditSelection.original===creditOriginal:mode)&&!busy&&!reading&&!savingSupplier&&!mobile.pending);
+  const [deductedCredits,setDeductedCredits]=useState([]),[creditRetry,setCreditRetry]=useState(null);
+  const creditAttempts=useRef({});
+  const deductCredits=canApplyPackagingOffset&&paymentSource==="CASH_SHIFT"?deductedCredits:[];
+  const summary=paymentSummary({grossCents,emptiesCents:offsetText?offsetCents:0,credits:deductCredits});
+  const validDeductions=!canApplyPackagingOffset||summary.valid;
+  const applyCredits=async paymentId=>{
+    const settled=[];
+    for(const credit of deductCredits){
+      if(!credit.isNew){settled.push(credit);continue}
+      const attempt=creditAttempts.current[credit.id]||={};
+      if(!attempt.handoff){
+        const {page,header}=credit,original=page.originalFile||page.file;
+        const saved=await api("/api/commerce/ai-reader/fast-handoff",{method:"POST",body:JSON.stringify({storeId:store.id,supplierId,documentNumber:credit.documentNumber,documentDate:credit.documentDate,totalGross:credit.totalGross,documentType:"CREDIT_NOTE",settlementMode:"CREDIT",paymentTransactionId:null,pages:[{filename:original.name||"pistotiko.jpg",mimeType:original.type||"image/jpeg",dataUrl:page.originalDataUrl||page.dataUrl,documentType:"CREDIT_NOTE",productLines:Array.isArray(header?.productLines)?header.productLines:[]}]})});
+        attempt.handoff={id:saved?.purchaseDocumentId||saved?.documentId};
+        if(!attempt.handoff.id){attempt.handoff=null;throw new Error("Το πιστωτικό δεν αποθηκεύτηκε.")}
+      }
+      settled.push({...credit,id:attempt.handoff.id});
+    }
+    await settlePaymentCredits({api,storeId:store.id,supplierId,paymentId,credits:settled,attempts:creditAttempts.current});
+  };
+  const creditsFailed=(paymentId,error)=>{
+    setCreditRetry({paymentId});setBusy(false);
+    const text=`Η πληρωμή του τιμολογίου ${documentNumber.trim()} γράφτηκε, αλλά το πιστωτικό δεν αφαιρέθηκε ακόμη. Πάτησε «ΞΑΝΑ ΤΟ ΠΙΣΤΩΤΙΚΟ». Μην ξανακάνεις πληρωμή. (${error?.message||"Δεν ολοκληρώθηκε."})`;
+    setStatus(text);setMessage?.(`⚠️ ${text}`);
+  };
+  const retryCredits=async()=>{
+    if(busy||!creditRetry)return;setBusy(true);
+    try{await applyCredits(creditRetry.paymentId);setMessage?.(`✅ Το πιστωτικό αφαιρέθηκε. Έδωσες στον πωλητή ${(summary.netCents/100).toFixed(2).replace(".",",")} €.`);onChanged?.();onCompleted?.()}
+    catch(error){creditsFailed(creditRetry.paymentId,error)}
+  };
+  const ready=!creditRetry&&validDeductions&&!lookingUpCredit&&Boolean((pages.length?pages.every(page=>page.dataUrl):documentType==="INVOICE"&&mode==="PAID")&&supplierId&&documentNumber.trim()&&documentDate&&num(amount)>0&&documentType&&validOffset&&(documentType==="CREDIT_NOTE"?creditSelection?.valid&&creditSelection.original===creditOriginal:mode)&&!busy&&!reading&&!savingSupplier&&!mobile.pending);
   const submit=async()=>{
     if(!ready)return;
     if(documentType==="CREDIT_NOTE"&&creditSubmitting.current)return;
@@ -270,7 +302,7 @@ export default function StoreSupplierInvoicePremiumFast({api,store,suppliers=[],
           setStatus("Καταχώριση πληρωμής στη βάρδια…");
           const payment=await api(`/api/transactions/stores/${encodeURIComponent(store.id)}`,{method:"POST",body:JSON.stringify({type:"SUPPLIER_PAYMENT",amount:paymentAmount,returnablePackagingOffset:offsetCents?offsetCents/100:undefined,supplierId,supplierName:supplier?.name||null,invoiceDocumentNumber:submittedDocumentNumber,description:`Τιμολόγιο ${documentNumber.trim()} — Γρήγορη καταχώριση POS`,evidenceMode:useExistingMyData?"DOCUMENT":"NO_DOCUMENT",purchaseDocumentId:useExistingMyData?duplicateCheck.purchaseDocumentId:undefined,existingMyDataDate:useExistingMyData?submittedDocumentDate:undefined,paymentSource,paymentMethod,idempotencyKey:key,attachment:!useExistingMyData&&file?{dataUrl:fileDataUrl,filename:file.name||"timologio.jpg"}:null})});
           paymentTransactionId=payment?.id||null;if(!paymentTransactionId)throw new Error("Η πληρωμή γράφτηκε χωρίς αναγνωριστικό συναλλαγής.");
-          if(paymentSource==="CASH_SHIFT")try{window.dispatchEvent(new CustomEvent("myworkstation:cash-drawer-request",{detail:{reason:"SUPPLIER_PAYMENT",amount:paymentAmount,storeId:store.id,transactionId:paymentTransactionId}}))}catch{}
+          if(paymentSource==="CASH_SHIFT")try{window.dispatchEvent(new CustomEvent("myworkstation:cash-drawer-request",{detail:{reason:"SUPPLIER_PAYMENT",amount:summary.netCents/100,storeId:store.id,transactionId:paymentTransactionId}}))}catch{}
         }
       }
       recordedPaymentId=effectiveMode==="PAID"?paymentTransactionId:null;
@@ -286,6 +318,12 @@ export default function StoreSupplierInvoicePremiumFast({api,store,suppliers=[],
         if(creditSelection.mode==="CASH_RETURN"&&!result.duplicate)try{window.dispatchEvent(new CustomEvent("myworkstation:cash-drawer-request",{detail:{reason:"SUPPLIER_CREDIT_RETURN",amount:result.creditAmount,storeId:store.id,transactionId:result.transactionId}}))}catch{}
         setMessage?.(`✅ Πιστωτικό ${documentNumber.trim()}: αρνητική πληρωμή ${result.negativePaymentAmount.toFixed(2)} € καταχωρίστηκε μία φορά.${result.netCashAmount!==null?` Καθαρά προς προμηθευτή: ${result.netCashAmount.toFixed(2)} €.`:""} Το ίδιο πρόχειρο διαβάζεται στο BackOffice. Η αποθήκη δεν άλλαξε.`);
         onChanged?.();onCompleted?.();return;
+      }
+      if(effectiveMode==="PAID"&&deductCredits.length){
+        stage="ΑΦΑΙΡΕΣΗ ΠΙΣΤΩΤΙΚΟΥ";
+        setStatus("Αφαιρώ το πιστωτικό από την πληρωμή…");
+        try{await applyCredits(paymentTransactionId)}catch(error){onChanged?.();creditsFailed(paymentTransactionId,error);return}
+        onChanged?.();
       }
       try{window.dispatchEvent(new CustomEvent("mws:invoice-handoff",{detail:{jobId:handoff?.jobId||null,documentNumber:documentNumber.trim()}}))}catch{}
       if(handoff?.receiptLinked&&!handoff?.backgroundQueued){setStatus("Συνδέθηκε με την υπάρχουσα αγορά myDATA.");setMessage?.(`✅ Το κανονικό τιμολόγιο ${documentNumber.trim()} συνδέθηκε με την υπάρχουσα αγορά. ${effectiveMode==="PAID"?"Η πληρωμή POS καταγράφηκε μία φορά.":"Η επιλογή πίστωσης αποθηκεύτηκε."} Οι γραμμές και η αποθήκη δεν άλλαξαν.`);onChanged?.();onCompleted?.();return;}
@@ -338,11 +376,8 @@ export default function StoreSupplierInvoicePremiumFast({api,store,suppliers=[],
     {documentType==="CREDIT_NOTE"&&<StoreCreditPaymentOptions key={`${store.id}:${supplierId}`} api={api} storeId={store.id} supplierId={supplierId} amount={num(amount)} original={creditOriginal} busy={busy||reading||savingSupplier} onChange={setCreditSelection}/>}
     {documentType!=="CREDIT_NOTE"&&<div className="pos-payment-types"><button type="button" aria-pressed={mode==="PAID"} className={mode==="PAID"?"active":""} disabled={busy||reading||savingSupplier} onClick={()=>setMode("PAID")}>ΠΛΗΡΩΜΕΝΟ</button><button type="button" aria-pressed={mode==="CREDIT"} className={mode==="CREDIT"?"active":""} disabled={busy||reading||savingSupplier} onClick={()=>setMode("CREDIT")}>ΜΕ ΠΙΣΤΩΣΗ</button></div>}
     {mode==="PAID"&&documentType!=="CREDIT_NOTE"&&<div className="pos-expense-payment-sources"><b>Τρόπος πληρωμής προμηθευτή</b><div>{[["CASH_SHIFT","Μετρητά από ενεργή βάρδια"],["CORPORATE_CARD","Εταιρική κάρτα"],["BANK_TRANSFER","Τραπεζική μεταφορά"],["EMPLOYEE_REIMBURSEMENT","Πληρωμή υπαλλήλου προς επιστροφή"]].map(([value,label])=><button key={value} type="button" className={paymentMethod===value?"active":""} disabled={busy||reading||savingSupplier} onClick={()=>setPaymentMethod(value)}>{label}</button>)}</div><small>{paymentSource==="CASH_SHIFT"?"Το ποσό αφαιρείται από το ταμείο της ενεργής βάρδιας.":"Η πληρωμή καταχωρίζεται εξωτερικά και δεν αφαιρείται από τη βάρδια."}</small></div>}
-    {canApplyPackagingOffset&&<label>
-      Συμψηφισμός επιστροφής τελάρων / κενών (€)
-      <input inputMode="decimal" value={packagingOffsetInput} disabled={busy||reading} onChange={event=>setPackagingOffsetInput(event.target.value)} />
-      {offsetText&&<small>{validOffset?`Καθαρή πληρωμή: ${paymentAmount.toFixed(2).replace(".",",")} €`:"Βάλε ποσό μικρότερο από τη συνολική αξία του τιμολογίου, με έως δύο δεκαδικά."}</small>}
-    </label>}
+    {canApplyPackagingOffset&&grossCents>0&&<StorePaymentDeductions key={`${store.id}:${supplierId}`} api={api} storeId={store.id} supplierId={supplierId} invoiceDate={documentDate} grossCents={grossCents} emptiesInput={packagingOffsetInput} onEmptiesInput={setPackagingOffsetInput} emptiesError={validOffset?"":"Βάλε ποσό μικρότερο από το τιμολόγιο, με έως δύο δεκαδικά."} cash={paymentSource==="CASH_SHIFT"} summary={summary} credits={deductedCredits} onCredits={setDeductedCredits} busy={busy||reading||Boolean(creditRetry)}/>}
+    {creditRetry&&<button type="button" className="pos-primary-action" disabled={busy} onClick={retryCredits}>{busy?"Αφαιρώ το πιστωτικό…":"ΞΑΝΑ ΤΟ ΠΙΣΤΩΤΙΚΟ"}</button>}
     <button className="pos-primary-action" disabled={!ready} onClick={submit}><Wallet/> {reading?"FAST AI ανάγνωση…":savingSupplier?"Καταχώριση προμηθευτή…":busy?"Καταχώριση…":documentType==="CREDIT_NOTE"?(creditSelection?.mode==="TURNOVER"?"ΚΑΤΑΧΩΡΙΣΗ ΠΙΣΤΩΤΙΚΟΥ ΤΖΙΡΟΥ":creditSelection?.mode==="BALANCE"?"ΠΙΣΤΩΤΙΚΟ ΧΩΡΙΣ ΚΙΝΗΣΗ ΤΑΜΕΙΟΥ":"ΚΑΤΑΧΩΡΙΣΗ ΑΡΝΗΤΙΚΗΣ ΠΛΗΡΩΜΗΣ"):mode==="PAID"?"ΠΛΗΡΩΜΗ & ΕΠΙΣΤΡΟΦΗ ΣΤΟ POS":"ΚΑΤΑΧΩΡΙΣΗ ΜΕ ΠΙΣΤΩΣΗ"}</button>
     </div>
   </div>;

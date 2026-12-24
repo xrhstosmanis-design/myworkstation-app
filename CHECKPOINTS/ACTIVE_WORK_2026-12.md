@@ -2,6 +2,10 @@
 
 Συνέχεια του [`ACTIVE_WORK_2026.md`](ACTIVE_WORK_2026.md), που έφτασε τα ~460 KB και παραμένει **ανέπαφο ιστορικό** (358 εγγραφές έως 18/12/2026). Εφαρμογή του κοινού κανόνα συνέχειας στο [`COMMON_WORK_RULE.md`](../docs/roadmap/COMMON_WORK_RULE.md): όταν το Markdown μεγαλώσει, συνεχίζουμε σε νέο αρχείο με σύνδεσμο προς το προηγούμενο.
 
+## 24/12/2026 — POS: πληρωμή προμηθευτή σε μία οθόνη · ASSIGNED Claude · AWAITING CI
+
+Branch `feat/pos-one-screen-supplier-payment-20261224`. Τιμολόγιο − κενά − πιστωτικό = μετρητά στον πωλητή. Περιέχει και το #4971. [Checkpoint](CHANGES/2026-12-24-one-screen-supplier-payment.md)
+
 ## 24/12/2026 — Συμψηφισμός πιστωτικού με αφαίρεση κενών · ASSIGNED Claude · AWAITING CI
 
 Branch `fix/credit-offset-with-empties-20261224`. USER FAIL Ριζαρείου, COSMOS: η αφαίρεση κενών απέκλειε τον συμψηφισμό. [Checkpoint](CHANGES/2026-12-24-credit-offset-empties.md)
