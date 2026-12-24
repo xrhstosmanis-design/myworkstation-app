@@ -84,8 +84,12 @@ export function ticketBalances(account,events,sales){
 }
 // A store may have opened with only one of its transport fares. Expand the
 // read projection only, keeping the original inventory and audit immutable.
+// Every fare of the official price list counts: full and reduced tickets,
+// packages (e.g. 10+1), airport tickets and 30/90/180/365-day cards. Names
+// still must share the anchor's subcategory, so e.g. a SIM card never joins.
+export const TRANSPORT_FARE_PATTERN='^(ΕΙΣΙΤΗΡΙΟ|ΚΑΡΤΑ [0-9]+ ΗΜΕΡΩΝ)( |$)';
 async function includeTransportFares(tx,{companyId,storeId},account){
- const farePattern='^ΕΙΣΙΤΗΡΙΟ +[0-9]+ +(ΔΙΑΔΡΟΜΗΣ|ΔΙΑΔΡΟΜΩΝ|ΗΜΕΡΑΣ|ΗΜΕΡΩΝ|ΗΜΕΡΕΣ)$';
+ const farePattern=TRANSPORT_FARE_PATTERN;
  const anchors=account.products.filter(p=>new RegExp(farePattern).test(p.name)).map(p=>p.productId);
  if(!anchors.length)return account;
  const ids=new Set(account.products.map(p=>p.productId));

@@ -6,6 +6,10 @@
 
 Branch `fix/kilo-lines-and-reopened-supplier`. USER FAIL Λυκόβρυση, ΤΔΑ 18310 και ΔΕΑΤ 6861. Κεντρική διόρθωση. [Checkpoint](CHANGES/2026-12-24-kilo-lines-piece-items.md)
 
+## 24/12/2026 — Βιβλίο εισιτηρίων: όλα τα εισιτήρια του τιμοκαταλόγου · ASSIGNED Claude · AWAITING CI
+
+Branch `feat/ticket-ledger-all-fares-20261224`. Το ισοζύγιο εισιτηρίων αναγνωρίζει πλέον μειωμένα, 10+1, αεροδρόμιο, τουριστικό και κάρτες 30/90/180/365 ημερών της ίδιας υποκατηγορίας. Κεντρικά, για όλα τα καταστήματα. Αφορμή: Αχαρνών 309. [Checkpoint](CHANGES/2026-12-24-ticket-ledger-all-fares.md)
+
 ## 24/12/2026 — Τιμολόγια: τιμή τυπωμένη ήδη μετά την έκπτωση · ASSIGNED Claude · AWAITING CI
 
 Branch `fix/invoice-net-price-discount-20261224`. USER FAIL Ριζαρείου, ΤΔΑ1555: η έκπτωση 20% αφαιρούνταν δεύτερη φορά. Κεντρική διόρθωση σε POS και BackOffice. [Checkpoint](CHANGES/2026-12-24-invoice-net-price-discount.md)
