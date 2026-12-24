@@ -2,6 +2,10 @@
 
 Συνέχεια του [`ACTIVE_WORK_2026.md`](ACTIVE_WORK_2026.md), που έφτασε τα ~460 KB και παραμένει **ανέπαφο ιστορικό** (358 εγγραφές έως 18/12/2026). Εφαρμογή του κοινού κανόνα συνέχειας στο [`COMMON_WORK_RULE.md`](../docs/roadmap/COMMON_WORK_RULE.md): όταν το Markdown μεγαλώσει, συνεχίζουμε σε νέο αρχείο με σύνδεσμο προς το προηγούμενο.
 
+## 24/12/2026 — Βιβλίο εισιτηρίων: όλα τα εισιτήρια του τιμοκαταλόγου · ASSIGNED Claude · AWAITING CI
+
+Branch `feat/ticket-ledger-all-fares-20261224`. Το ισοζύγιο εισιτηρίων αναγνωρίζει πλέον μειωμένα, 10+1, αεροδρόμιο, τουριστικό και κάρτες 30/90/180/365 ημερών της ίδιας υποκατηγορίας. Κεντρικά, για όλα τα καταστήματα. Αφορμή: Αχαρνών 309. [Checkpoint](CHANGES/2026-12-24-ticket-ledger-all-fares.md)
+
 ## 24/12/2026 — Τιμολόγια: τιμή τυπωμένη ήδη μετά την έκπτωση · ASSIGNED Claude · AWAITING CI
 
 Branch `fix/invoice-net-price-discount-20261224`. USER FAIL Ριζαρείου, ΤΔΑ1555: η έκπτωση 20% αφαιρούνταν δεύτερη φορά. Κεντρική διόρθωση σε POS και BackOffice. [Checkpoint](CHANGES/2026-12-24-invoice-net-price-discount.md)
