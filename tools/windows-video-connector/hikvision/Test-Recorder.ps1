@@ -86,11 +86,14 @@ try{
     if($RtspPort){
       $context.RtspPort=$RtspPort;Save-HikvisionClip $context 4 $from $to $out
       Assert ($context.ClipMethod -eq 'PLAYBACK') ('Playback: '+($context.Trace -join ' | '));$text=Get-Streams $out
-      Assert ($text -match 'Duration: 00:00:(2[89]|3[0-3])' -and $text -match 'h264' -and $text -notmatch 'Audio:') ('Playback clip '+$text)
+      Assert ($text -match 'Duration: 00:00:(29|30|31)' -and $text -match 'h264' -and $text -notmatch 'Audio:') ('Playback clip '+$text)
+      Remove-Item $out;$watch=[Diagnostics.Stopwatch]::StartNew();Save-HikvisionClip $context 4 $now.AddSeconds(-150) $now.AddSeconds(-60) $out;$text=Get-Streams $out
+      Assert ($text -match 'Duration: 00:01:(29|30|31)' -and $watch.Elapsed.TotalSeconds -lt 60) ('Parallel playback '+$watch.Elapsed.TotalSeconds+' '+$text+($context.Trace -join ' | '))
+      Write-Host ('PASS 90 seconds in '+[int]$watch.Elapsed.TotalSeconds)
       Write-Host ('PASS playback '+($context.Trace -join ' | '));Remove-Item $out
     }else{
       $context.RtspPort=9;$failure=Get-Failure {Save-HikvisionClip $context 4 $from $to $out}
-      $direct=Get-Failure {& $module {param($c,$o) Save-ClipByPlayback $c 'rtsp://192.168.1.100/Streaming/tracks/401?starttime=20261224T061400Z&endtime=20261224T061410Z' 10 $o} $context $out}
+      $direct=Get-Failure {& $module {param($c,$o) Save-ClipByPlayback $c 'rtsp://192.168.1.100/Streaming/tracks/401?starttime=20261224T061400Z&endtime=20261224T061410Z' ([DateTime]'2026-12-24T06:14:00') 10 $o} $context $out}
       Assert ($failure -match '^HIKVISION_PLAYBACK_') ('Closed playback port: '+$failure+' / '+$direct+' / '+($context.Trace -join ' | '))
       Assert ($context.Trace.Count -eq 3 -and ($context.Trace -join ' ') -notmatch 'mock-pass|rtsp:') 'Trace is incomplete or shows the login'
     }

@@ -168,7 +168,7 @@ function Save-HikvisionRecordingWithCurl([hashtable]$Context,[string]$Body,[stri
     if (!(Test-RecordingFile $Path)) { throw 'HIKVISION_DOWNLOAD_REFUSED' }
   } finally { Remove-Item -LiteralPath $bodyPath -Force -ErrorAction SilentlyContinue }
 }
-function Invoke-HiddenProcess([string]$File,[string]$Arguments,[int]$TimeoutMs,[string]$InputText='') {
+function Start-HiddenProcess([string]$File,[string]$Arguments,[string]$InputText='') {
   $info=New-Object Diagnostics.ProcessStartInfo
   $info.FileName=$File; $info.Arguments=$Arguments; $info.UseShellExecute=$false; $info.CreateNoWindow=$true
   $info.RedirectStandardOutput=$true; $info.RedirectStandardError=$true; $info.RedirectStandardInput=$true
@@ -176,17 +176,28 @@ function Invoke-HiddenProcess([string]$File,[string]$Arguments,[int]$TimeoutMs,[
   $encoding=$null
   if ($InputText) { try { $encoding=[Console]::InputEncoding; [Console]::InputEncoding=New-Object Text.UTF8Encoding($false) } catch { $encoding=$null } }
   try { $process=[Diagnostics.Process]::Start($info) } finally { if ($encoding) { try { [Console]::InputEncoding=$encoding } catch {} } }
+  try { $process.PriorityClass=[Diagnostics.ProcessPriorityClass]::BelowNormal } catch {}
+  $running=@{Process=$process;Out=$process.StandardOutput.ReadToEndAsync();Err=$process.StandardError.ReadToEndAsync()}
   try {
-    try { $process.PriorityClass=[Diagnostics.ProcessPriorityClass]::BelowNormal } catch {}
-    $out=$process.StandardOutput.ReadToEndAsync(); $err=$process.StandardError.ReadToEndAsync()
     if ($InputText) {
       $bytes=(New-Object Text.UTF8Encoding($false)).GetBytes($InputText+"`n")
       $process.StandardInput.BaseStream.Write($bytes,0,$bytes.Length); $process.StandardInput.BaseStream.Flush()
     }
     $process.StandardInput.BaseStream.Close()
-    if (!$process.WaitForExit($TimeoutMs)) { try { $process.Kill() } catch {}; [void]$process.WaitForExit(5000); throw 'PROCESS_TIMEOUT' }
-    return @{ExitCode=$process.ExitCode;Output=$out.GetAwaiter().GetResult();Errors=$err.GetAwaiter().GetResult()}
-  } finally { $process.Dispose() }
+  } catch {}
+  return $running
+}
+function Stop-HiddenProcess([hashtable]$Running) {
+  try { if (!$Running.Process.HasExited) { $Running.Process.Kill(); [void]$Running.Process.WaitForExit(5000) } } catch {}
+  $Running.Process.Dispose()
+}
+function Wait-HiddenProcess([hashtable]$Running,[int]$TimeoutMs) {
+  if (!$Running.Process.WaitForExit([Math]::Max(1,$TimeoutMs))) { throw 'PROCESS_TIMEOUT' }
+  return @{ExitCode=$Running.Process.ExitCode;Output=$Running.Out.GetAwaiter().GetResult();Errors=$Running.Err.GetAwaiter().GetResult()}
+}
+function Invoke-HiddenProcess([string]$File,[string]$Arguments,[int]$TimeoutMs,[string]$InputText='') {
+  $running=Start-HiddenProcess $File $Arguments $InputText
+  try { return Wait-HiddenProcess $running $TimeoutMs } finally { Stop-HiddenProcess $running }
 }
 function Get-RecordingSeconds([hashtable]$Context,[string]$Path) {
   $probe=Invoke-HiddenProcess $Context.Ffmpeg ('-nostdin -hide_banner -i "{0}"' -f $Path) 20000
@@ -211,20 +222,48 @@ function Save-ClipByDownload([hashtable]$Context,[object]$Segment,[string]$Playb
     if ($result.ExitCode -ne 0 -or !(Test-ClipFile $Mp4)) { throw 'HIKVISION_CLIP_UNREADABLE' }
   } finally { Remove-Item -LiteralPath $raw -Force -ErrorAction SilentlyContinue }
 }
-function Save-ClipByPlayback([hashtable]$Context,[string]$PlaybackUri,[int]$Want,[string]$Mp4) {
-  # Plays the exact range over RTSP. It takes as long as the clip itself.
-  if ($PlaybackUri -notmatch '^rtsp://[^/]+(/[^\s''"\\]+)$') { throw 'HIKVISION_PLAYBACK_URI_UNSUPPORTED' }
+function Save-ClipByPlayback([hashtable]$Context,[string]$PlaybackUri,[DateTime]$From,[int]$Want,[string]$Mp4,[int]$Slice=30) {
+  # Plays the exact range over RTSP in real time. Longer clips are played as parallel slices.
   $login=(@($Context.Username,$Context.Password)|ForEach-Object { [Uri]::EscapeDataString($_).Replace("'",'%27') }) -join ':'
-  $address='rtsp://{0}@{1}:{2}{3}' -f $login,([Uri]$Context.Base).Host,$Context.RtspPort,$Matches[1]
-  # The address holds the password, so it goes through standard input and never into a log or the command line.
-  $list="ffconcat version 1.0`nfile '"+$address+"'`noption rtsp_transport tcp`noption timeout 15000000"
-  $arguments='-y -hide_banner -loglevel error -f concat -safe 0 -protocol_whitelist pipe,rtsp,rtp,tcp,udp,crypto,data -i pipe:0 -t {0} -map 0:v:0 -an {1} "{2}"' -f ($Want+2),(Get-VideoFilter),$Mp4
-  try { $result=Invoke-HiddenProcess $Context.Ffmpeg $arguments (($Want+60)*1000) $list } catch { throw 'HIKVISION_PLAYBACK_TIMEOUT' }
-  if ($result.Errors -match '401 Unauthorized') { throw 'HIKVISION_PLAYBACK_UNAUTHORIZED' }
-  if ($result.Errors -match 'Connection refused|timed out') { if (!(Test-ClipFile $Mp4)) { throw 'HIKVISION_PLAYBACK_UNREACHABLE' } }
-  if (!(Test-ClipFile $Mp4)) { throw ('HIKVISION_PLAYBACK_FAILED_'+[Math]::Abs([long]$result.ExitCode)) }
-  $length=Get-RecordingSeconds $Context $Mp4
-  if ($null -eq $length -or $length -lt [Math]::Floor($Want/2)) { throw 'HIKVISION_PLAYBACK_INCOMPLETE' }
+  $slices=@(); $offset=0
+  while ($offset -lt $Want) { $length=[Math]::Min($Slice,$Want-$offset); if ($slices.Count -and $length -lt 5) { $slices[-1].Seconds+=$length } else { $slices+=@{Offset=$offset;Seconds=$length;File=($Mp4+'.'+$slices.Count+'.mp4')} }; $offset+=$length }
+  $longest=($slices|ForEach-Object { $_.Seconds }|Measure-Object -Maximum).Maximum
+  $running=@()
+  try {
+    foreach ($item in $slices) {
+      $begin=$From.AddSeconds($item.Offset)
+      # Ask for a little more than needed, so that ffmpeg stops by itself instead of waiting for more data.
+      $uri=Set-PlaybackRange $PlaybackUri $begin $begin.AddSeconds($item.Seconds+10)
+      if ($uri -notmatch '^rtsp://[^/]+(/[^\s''"\\]+)$') { throw 'HIKVISION_PLAYBACK_URI_UNSUPPORTED' }
+      $address='rtsp://{0}@{1}:{2}{3}' -f $login,([Uri]$Context.Base).Host,$Context.RtspPort,$Matches[1]
+      # The address holds the password, so it goes through standard input and never into a log or the command line.
+      $list="ffconcat version 1.0`nfile '"+$address+"'`noption rtsp_transport tcp`noption timeout 8000000`noption analyzeduration 1000000"
+      $arguments='-y -hide_banner -loglevel error -f concat -safe 0 -protocol_whitelist pipe,rtsp,rtp,tcp,udp,crypto,data -i pipe:0 -t {0} -map 0:v:0 -an {1} "{2}"' -f $item.Seconds,(Get-VideoFilter),$item.File
+      $running+=Start-HiddenProcess $Context.Ffmpeg $arguments $list
+    }
+    $clock=[Diagnostics.Stopwatch]::StartNew(); $limit=($longest*2+30)*1000
+    for ($index=0;$index -lt $slices.Count;$index++) {
+      try { $result=Wait-HiddenProcess $running[$index] ([int]($limit-$clock.ElapsedMilliseconds)) } catch { throw 'HIKVISION_PLAYBACK_TIMEOUT' }
+      if ($result.Errors -match '401 Unauthorized') { throw 'HIKVISION_PLAYBACK_UNAUTHORIZED' }
+      if (!(Test-ClipFile $slices[$index].File)) { throw ('HIKVISION_PLAYBACK_FAILED_'+[Math]::Abs([long]$result.ExitCode)) }
+      $length=Get-RecordingSeconds $Context $slices[$index].File
+      if ($null -eq $length -or $length -lt [Math]::Floor($slices[$index].Seconds/2)) { throw 'HIKVISION_PLAYBACK_INCOMPLETE' }
+    }
+    Join-ClipFiles $Context @($slices|ForEach-Object { $_.File }) $Mp4
+  } finally {
+    foreach ($item in $running) { Stop-HiddenProcess $item }
+    foreach ($item in $slices) { Remove-Item -LiteralPath $item.File -Force -ErrorAction SilentlyContinue }
+  }
+}
+function Join-ClipFiles([hashtable]$Context,[string[]]$Files,[string]$OutputPath) {
+  if ($Files.Count -eq 1) { Move-Item -LiteralPath $Files[0] -Destination $OutputPath -Force; return }
+  $list=$OutputPath+'.txt'
+  try {
+    [IO.File]::WriteAllLines($list,[string[]]@($Files|ForEach-Object { "file '"+[IO.Path]::GetFileName($_)+"'" }),[Text.Encoding]::ASCII)
+    foreach ($file in $Files) { if ([IO.Path]::GetDirectoryName($file) -ne [IO.Path]::GetDirectoryName($list)) { throw 'FFMPEG_TRANSCODE_FAILED' } }
+    $joined=Invoke-HiddenProcess $Context.Ffmpeg ('-y -nostdin -hide_banner -loglevel error -f concat -safe 1 -i "{0}" -c copy -an -movflags +faststart "{1}"' -f $list,$OutputPath) 60000
+    if ($joined.ExitCode -ne 0) { throw 'FFMPEG_TRANSCODE_FAILED' }
+  } finally { Remove-Item -LiteralPath $list -Force -ErrorAction SilentlyContinue }
 }
 function Save-HikvisionPart([hashtable]$Context,[object]$Segment,[DateTime]$From,[DateTime]$To,[string]$Mp4) {
   $want=[int][Math]::Ceiling(($To-$From).TotalSeconds)
@@ -237,7 +276,13 @@ function Save-HikvisionPart([hashtable]$Context,[object]$Segment,[DateTime]$From
     try {
       if ($method -eq 'RANGE') { Save-ClipByDownload $Context $Segment $exact $From $want $Mp4 }
       elseif ($method -eq 'SHORT') { Save-ClipByDownload $Context $Segment $short $From $want $Mp4 }
-      else { Save-ClipByPlayback $Context $short $want $Mp4 }
+      else {
+        try { Save-ClipByPlayback $Context $short $From $want $Mp4 } catch {
+          # A busy recorder may refuse parallel playback. Try once more as a single stream.
+          if ($want -le 30 -or $_.Exception.Message -match 'UNAUTHORIZED|UNSUPPORTED') { throw }
+          $Context.Trace+=('PARALLEL '+$_.Exception.Message); Save-ClipByPlayback $Context $short $From $want $Mp4 600
+        }
+      }
       $Context.ClipMethod=$method; return
     } catch {
       $last=[string]$_.Exception.Message; if ($last -notmatch '^[A-Z0-9_]+$') { $last='HIKVISION_CLIP_FAILED' }; $outcome=$last
@@ -272,11 +317,8 @@ function Save-HikvisionClip {
       $parts+=$mp4
     }
     if (!$parts.Count) { throw 'HIKVISION_RECORDING_NOT_FOUND' }
-    if ($parts.Count -eq 1) { Move-Item -LiteralPath $parts[0] -Destination $OutputPath -Force; return }
-    $list=Join-Path $work 'parts.txt'
-    [IO.File]::WriteAllLines($list,[string[]]@($parts|ForEach-Object { "file '"+[IO.Path]::GetFileName($_)+"'" }),[Text.Encoding]::ASCII)
-    $joined=Invoke-HiddenProcess $Context.Ffmpeg ('-y -nostdin -hide_banner -loglevel error -f concat -safe 1 -i "{0}" -c copy -an -movflags +faststart "{1}"' -f $list,$OutputPath) 60000
-    if ($joined.ExitCode -ne 0) { throw 'FFMPEG_TRANSCODE_FAILED' }
+    $joinedPath=Join-Path $work 'joined.mp4'; Join-ClipFiles $Context $parts $joinedPath
+    Move-Item -LiteralPath $joinedPath -Destination $OutputPath -Force
   } finally { Remove-Item -LiteralPath $work -Recurse -Force -ErrorAction SilentlyContinue }
 }
 Export-ModuleMember -Function New-HikvisionContext,Get-HikvisionState,Get-HikvisionTrack,Get-HikvisionSnapshot,Save-HikvisionClip
