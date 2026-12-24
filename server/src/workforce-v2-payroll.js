@@ -26,8 +26,12 @@ export function attendanceSeconds(session,endedAt=session?.endedAt){
 
 const DEDUCTION_KEYS=Object.freeze({ADVANCE:"advances",REST_DAY:"restDays",OVERTIME:"overtime"});
 export const emptyPayrollDeductions=()=>({advances:0,restDays:0,overtime:0,other:0,total:0});
-export function addPayrollDeduction(totals,{paymentType,amount}){
+// A fixed monthly wage does not contain overtime hours, so overtime paid from the till is
+// extra money and never reduces the wage. Hourly and daily pay already contain that time.
+export const isExtraPay=(employeeType,paymentType)=>employeeType==="FIXED_MONTHLY"&&paymentType==="OVERTIME";
+export function addPayrollDeduction(totals,{paymentType,amount},employeeType=null){
   const value=Number(amount||0),key=DEDUCTION_KEYS[paymentType]||"other";
+  if(isExtraPay(employeeType,paymentType)){totals.extraOvertime=Number(((totals.extraOvertime||0)+value).toFixed(2));return totals}
   totals[key]=Number((totals[key]+value).toFixed(2));totals.total=Number((totals.total+value).toFixed(2));
   return totals;
 }

@@ -134,6 +134,28 @@ router.post("/:sessionId/correct-hours",async(req,res,next)=>{try{
   });
   res.json({item:attendanceDecisionResult(req,updated)});
 }catch(error){next(error)}});
+const reassignBody=approvalBody.extend({employeeId:z.string().min(1)});
+// The shift was worked under someone else's operator. Only the payroll attendance moves: sales,
+// till and clock entries keep the operator who was signed in.
+router.post("/:sessionId/reassign",async(req,res,next)=>{try{
+  if(req.user?.staffAccess!==true&&!isApprovalUser(req.user))throw Object.assign(new Error("Μόνο Super Admin ή Ιδιοκτήτης αλλάζει εργαζόμενο παρουσίας."),{status:403});
+  const context=await contextFor(req),body=reassignBody.parse(req.body||{});
+  const updated=await prisma.$transaction(async tx=>{
+    const session=await lockAttendanceForDecision(tx,req,context,"attendance.correct",body.expectedUpdatedAt);
+    if(!session.endedAt||session.status==="OPEN")throw Object.assign(new Error("Κλείσε πρώτα τη βάρδια και μετά άλλαξε εργαζόμενο."),{status:409});
+    if(session.employeeId===body.employeeId)throw Object.assign(new Error("Η παρουσία είναι ήδη σε αυτόν τον εργαζόμενο."),{status:409});
+    const locked=await tx.workforcePayrollPeriod.findFirst({where:{companyId:context.company.id,storeId:context.store.id,status:"CLOSED",periodStart:{lte:session.startedAt},periodEnd:{gt:session.startedAt}},select:{id:true}});
+    if(locked)throw Object.assign(new Error("Η περίοδος μισθοδοσίας έχει κλειδώσει."),{status:409});
+    const employee=await tx.workforceEmployee.findFirst({where:{id:body.employeeId,companyId:context.company.id,OR:[{baseStoreId:context.store.id},{storeAccess:{some:{storeId:context.store.id,active:true}}}]},select:{id:true,fullName:true,paymentType:req.user?.staffAccess!==true}});
+    if(!employee)throw Object.assign(new Error("Ο εργαζόμενος δεν ανήκει στο κατάστημα."),{status:404});
+    const overlap=await tx.workforceAttendanceSession.findFirst({where:{companyId:context.company.id,employeeId:employee.id,id:{not:session.id},startedAt:{lt:session.endedAt},OR:[{endedAt:null},{endedAt:{gt:session.startedAt}}]},select:{id:true}});
+    if(overlap)throw Object.assign(new Error("Ο εργαζόμενος έχει ήδη άλλη παρουσία τις ίδιες ώρες."),{status:409});
+    const item=await tx.workforceAttendanceSession.update({where:{id:session.id},data:{employeeId:employee.id,scheduledAssignmentId:null,issueJson:{...(session.issueJson||{}),reassignedFrom:session.employeeId,reassignedBy:req.user.id,reassignedAt:new Date().toISOString()}}});
+    await audit(tx,req,{companyId:context.company.id,storeId:context.store.id,action:"WORKFORCE_ATTENDANCE_REASSIGNED",entityType:"WORKFORCE_ATTENDANCE_SESSION",entityId:item.id,before:{employeeId:session.employeeId,employeeName:session.employee.fullName},after:{employeeId:employee.id,employeeName:employee.fullName},reason:body.reason});
+    return {...item,employee};
+  });
+  res.json({item:attendanceDecisionResult(req,updated)});
+}catch(error){next(error)}});
 router.post("/:sessionId/approve-review",async(req,res,next)=>{try{
   if(req.user?.staffAccess!==true&&!isApprovalUser(req.user))throw Object.assign(new Error("Μόνο Super Admin ή Ιδιοκτήτης εγκρίνει παρουσία."),{status:403});
   const context=await contextFor(req),body=approvalBody.parse(req.body||{});

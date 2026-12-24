@@ -31,6 +31,14 @@
 ## 2026-12-23 — Φύλακας κέρδους (αύξηση κόστους → απώλεια/μήνα → προτεινόμενη λιανική)
 - Κατάσταση: PR ανοιχτό, AWAITING LAB (ΕΡΓΑΣΤΗΡΙΟ με module Claude).
 - Αρχείο: CHECKPOINTS/CHANGES/2026-12-23-profit-guard.md
+## 24/12/2026 — Τέλος στα περιττά κλειδώματα βάσης στην εκκίνηση · `fix/central-noop-ddl` · AWAITING CI
+
+Ένας κεντρικός έλεγχος αντί για εννέα επιμέρους PR. Απορροφά τα #4678, #4689, #4694, #4714, #4722, #4728 και τις στήλες του #4699. [Checkpoint](CHANGES/2026-12-24-central-noop-ddl.md)
+
+## 24/12/2026 — Δήλωση 8 πινάκων που δημιουργούνται αργότερα · `fix/declare-pending-tables` · AWAITING CI
+
+Προλαμβάνει το ίδιο μπλοκάρισμα από πίστωση AI, προσαρμογές παραστατικών, RFID και Invoice Learning Lab. [Checkpoint](CHANGES/2026-12-24-declare-lazy-tables.md)
+
 ## 23/12/2026 — Deploy blocker: πίνακες efood LAB στον κατάλογο εκκίνησης · `fix/efood-tables-lifecycle` · AWAITING DEPLOY
 
 Αποκλείει κάθε νέα εκκίνηση από τις 20:52. Αντικαθιστά το #4947. Περιλαμβάνει δοκιμή που το αποτρέπει στο μέλλον. [Checkpoint](CHANGES/2026-12-23-efood-tables-startup-catalogue.md)
@@ -38,6 +46,10 @@
 ## 23/12/2026 — Ταμεία: πέντε διορθώσεις (#4740 #4715 #4723 #4751 #4748) · `fix/registers-pack-20261223` · AWAITING CI
 
 FTEXT έλεγχος σφαλμάτων 443 → 0,24 ms, ρωσικά ονόματα RBS, ένδειξη διπλής πώλησης, RBS εκτός σύνδεσης, αναζήτηση πωλήσεων βάρδιας. [Checkpoint](CHANGES/2026-12-23-registers-pack.md)
+## 23/12/2026 — Σύνδεση εξόδου με μισθοδοσία και έκτακτη βάρδια · ASSIGNED Claude · AWAITING CI
+
+Branch `feat/payroll-link-and-casual-shifts-20261223`. Σύνδεση εξόδων, «Άλλος δούλεψε», «Είμαι έκτακτος», υπερωρία σταθερού μισθού. [Checkpoint](CHANGES/2026-12-23-payroll-links-casual-shifts.md)
+
 ## 2026-12-23 — Έτοιμα τιμολόγια (πρόχειρα → έτοιμα / τι λείπει, email 08:00/16:00)
 - Αρχείο: CHECKPOINTS/CHANGES/2026-12-23-invoice-readiness.md
 
@@ -61,6 +73,10 @@ Branch `claude/staff-any-role-20261223`. Οι οθόνες εταιρείας δ
 ## 2026-12-23 — Module Claude: εφάπαξ 1.500 € ή μηνιαία 100 € (όχι και τα δύο)
 - Κατάσταση: PR ανοιχτό.
 - Αρχείο: CHECKPOINTS/CHANGES/2026-12-23-claude-module-pricing-plan.md
+
+## 23/12/2026 — Super Admin: «Δοκιμή μοντέλου AI» για ανάγνωση τιμολογίων · ASSIGNED Claude · CI PASS · AWAITING LAB
+
+Branch `feat/ai-model-test-20261223`. Σύγκριση έως 3 μοντέλων σε 5/10/20 υπαρκτά τιμολόγια, μόνο ανάγνωση, χωρίς χρέωση πελατών και χωρίς αλλαγή μοντέλου παραγωγής. [Checkpoint](CHANGES/2026-12-23-ai-model-test.md)
 
 ## 23/12/2026 — «Εσωτερικό σφάλμα» στην τιμολόγηση από PoS με κιβώτια · ASSIGNED `fix/pos-pack-correction-operator-20261223` · AWAITING CI
 

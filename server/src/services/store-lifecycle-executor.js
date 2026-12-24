@@ -1,6 +1,6 @@
 import {readFileSync} from 'node:fs';
 import {POS_CASH_PAPER_PROFILE_SUFFIX,assertPosCashPaperLifecycleProfile,posCashPaperProductionCatalogue,withPosCashPaperProductionCatalogue} from './pos-cash-paper-lifecycle-profile.js';
-import {projectPosCashPaperPriceCheckerCatalogue,reviewedPosCashPaperPurchaseOrderLineColumns,reviewedPosCashPaperStoreTransactionColumns} from './pos-cash-paper-price-checker-compatibility.js';
+import {projectPosCashPaperPriceCheckerCatalogue,reviewedPosCashPaperLazyColumns,reviewedPosCashPaperPurchaseOrderLineColumns,reviewedPosCashPaperStoreTransactionColumns} from './pos-cash-paper-price-checker-compatibility.js';
 import {inspectWeeklyExistingLabCatalogue} from './weekly-stock-alarm-existing-lab.js';
 import {inspectWeeklyAlarmCatalogue} from './weekly-stock-alarm-catalogue.js';
 import {assertWeeklyStockAlarmProfile,weeklyAlarmDefinition} from './weekly-stock-alarm-profile.js';
@@ -190,6 +190,7 @@ async function validateDatabase(tx,plan,schema,{allowUninstalled=false}={}){
   const actual=columns.filter(column=>column.table===name);
   let reviewed=expected;
   if(name==='StoreTransaction')reviewed=reviewedPosCashPaperStoreTransactionColumns(plan,expected,actual);
+  if(reviewed===expected)reviewed=reviewedPosCashPaperLazyColumns(plan,name,expected,actual);
   if(name==='PurchaseOrderLine')reviewed=reviewedPosCashPaperPurchaseOrderLineColumns(plan,expected,actual);
   if(JSON.stringify(actual.map(c=>[c.name,c.type,c.notNull]))!==JSON.stringify(reviewed))fail('Reviewed column catalogue changed: '+name);
  }

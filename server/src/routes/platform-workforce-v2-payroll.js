@@ -3,7 +3,7 @@ import crypto from "crypto";
 import {Router} from "express";
 import {prisma} from "../prisma.js";
 import {PERSONNEL_PAYROLL,requirePersonnelPackage} from "../store-paid-modules.js";
-import {addPayrollDeduction,attendanceSeconds,emptyPayrollDeductions,isUnverifiedAutoOut,overlapDays,paymentBalance,payrollClosingSummary,payrollGross,payrollPaymentInRange,payrollableAttendanceWhere,payrollWorkDate,PENDING_ATTENDANCE_STATUSES,reconcilePayrollDraft,shiftDurationMinutes} from "../workforce-v2-payroll.js";
+import {addPayrollDeduction,attendanceSeconds,emptyPayrollDeductions,isExtraPay,isUnverifiedAutoOut,overlapDays,paymentBalance,payrollClosingSummary,payrollGross,payrollPaymentInRange,payrollableAttendanceWhere,payrollWorkDate,PENDING_ATTENDANCE_STATUSES,reconcilePayrollDraft,shiftDurationMinutes} from "../workforce-v2-payroll.js";
 import {audit,contextFor} from "./workforce-v2-access.js";
 import {assertNoPendingRemuneration} from "../workforce-pending-pay.js";
 import {posShiftEndTimes} from "../services/workforce-shift-end.js";
@@ -84,12 +84,13 @@ async function payrollPayments(db,context,from,to,periodId=null){
 }
 
 // Attach the month's earlier payments to its draft, so balance, payment limit and lock agree.
-async function attachPayrollPayments(tx,context,period,employeeIds){
+async function attachPayrollPayments(tx,context,period,lines){
+  const types=new Map(lines.map(line=>[line.employeeId,line.calculationJson?.paymentType||null]));
   const items=await payrollPayments(tx,context,period.periodStart,period.periodEnd,period.id);
   let changed=0;
   for(const item of items){
-    if(!employeeIds.has(item.employeeId))continue;
-    if(item.reversed){if(item.payrollPeriodId){await tx.workforceEmployeePayment.update({where:{id:item.id},data:{payrollPeriodId:null}});changed++}continue}
+    if(!types.has(item.employeeId))continue;
+    if(item.reversed||isExtraPay(types.get(item.employeeId),item.paymentType)){if(item.payrollPeriodId){await tx.workforceEmployeePayment.update({where:{id:item.id},data:{payrollPeriodId:null}});changed++}continue}
     if(item.payrollPeriodId===period.id&&Number(item.amount)===Number(item.recordedAmount))continue;
     await tx.workforceEmployeePayment.update({where:{id:item.id},data:{payrollPeriodId:period.id,amount:item.amount}});changed++;
   }
@@ -108,7 +109,7 @@ router.get("/preview",async(req,res,next)=>{
     if(!from||!to||to<=from)return res.status(400).json({error:"Συμπλήρωσε έγκυρο διάστημα μισθοδοσίας."});
     const previewContext={...context,payrollRead:delegated};
     const rows=await payrollRows(previewContext,from,to),deductions=new Map();
-    for(const item of await payrollPayments(prisma,context,from,to)){if(item.reversed)continue;if(!deductions.has(item.employeeId))deductions.set(item.employeeId,emptyPayrollDeductions());addPayrollDeduction(deductions.get(item.employeeId),item)}
+    for(const item of await payrollPayments(prisma,context,from,to)){if(item.reversed)continue;if(!deductions.has(item.employeeId))deductions.set(item.employeeId,emptyPayrollDeductions());addPayrollDeduction(deductions.get(item.employeeId),item,rows.get(item.employeeId)?.paymentType)}
     const entries=[...rows.values()].map(({workDates,...item})=>{const grossAmount=payrollGross(item),taken=deductions.get(item.employeeId)||emptyPayrollDeductions();return {...item,workDays:workDates.size,grossAmount,deductions:taken,balanceAmount:grossAmount===null?null:Number((grossAmount-taken.total).toFixed(2))}});
     const sumOf=key=>entries.reduce((sum,item)=>sum+Number(item[key]||0),0),pendingApprovalCount=sumOf("pendingApprovalCount"),missingEndCount=sumOf("missingEndCount");
     const pendingRemunerationCount=entries.filter(item=>item.paymentType==="UNSET").length;
@@ -118,9 +119,9 @@ router.get("/preview",async(req,res,next)=>{
 });
 
 // Attach earlier payments and refresh the stored paid/balance amounts of the draft.
-async function syncPeriodPayments(tx,context,period){
+async function syncPeriodPayments(tx,context,period,force=false){
   const lines=await tx.workforcePayrollLine.findMany({where:{payrollPeriodId:period.id}});
-  if(!await attachPayrollPayments(tx,context,period,new Set(lines.map(line=>line.employeeId))))return;
+  if(!await attachPayrollPayments(tx,context,period,lines)&&!force)return;
   const payments=await tx.workforceEmployeePayment.findMany({where:{payrollPeriodId:period.id}});
   for(const row of payrollClosingSummary(lines,payments).rows)await tx.workforcePayrollLine.update({where:{payrollPeriodId_employeeId:{payrollPeriodId:period.id,employeeId:row.employeeId}},data:{paidAmount:row.paidAmount,balanceAmount:row.balanceAmount}});
 }
@@ -181,7 +182,7 @@ router.post("/periods/:id/recalculate",async(req,res,next)=>{try{
     // Set the freshness watermark before reading attendance. Concurrent later edits must block close.
     const refreshed=await tx.workforcePayrollPeriod.update({where:{id:period.id},data:{updatedAt:new Date()}});
     const lines=await calculatedLines(context,period.periodStart,period.periodEnd,tx);
-    await attachPayrollPayments(tx,context,period,new Set(lines.map(line=>line.employeeId)));
+    await attachPayrollPayments(tx,context,period,lines);
     const payments=await tx.workforceEmployeePayment.findMany({where:{payrollPeriodId:period.id}});
     const reconciliation=reconcilePayrollDraft(lines,period.lines,payments);
     if(!reconciliation.valid)throw Object.assign(new Error(reconciliation.reason==="OVERPAYMENT"?"Οι καταχωρισμένες πληρωμές υπερβαίνουν τη νέα μισθοδοσία. Χρειάζεται χειροκίνητη συμφωνία.":"Πληρωμένος εργαζόμενος δεν υπάρχει πλέον στον υπολογισμό. Χρειάζεται χειροκίνητη συμφωνία."),{status:409});
@@ -292,4 +293,64 @@ router.patch("/employees/:employeeId/rate",async(req,res,next)=>{try{
   });
   res.json({...item,message:"Η αμοιβή αποθηκεύτηκε. Πάτησε «Υπολογισμός» για τα νέα ποσά."});
 }catch(error){next(error)}});
+const LINK_KINDS=["ADVANCE","REST_DAY","OVERTIME","PAYROLL"],LINK_KEY="link:";
+const monthBounds=month=>{const [year,value]=month.split("-").map(Number);return [new Date(Date.UTC(year,value-1,1)),new Date(Date.UTC(year,value,1))]};
+const linkMonth=value=>/^20\d{2}-(0[1-9]|1[0-2])$/.test(String(value||""))?String(value):null;
+const linkError=(status,message)=>Object.assign(new Error(message),{status});
+
+// Plain till expenses of a month with the payroll payment each one belongs to, if any.
+router.get("/till-expenses",async(req,res,next)=>{try{
+  const context=await contextFor(req),month=linkMonth(req.query.month);
+  if(!month)return res.status(400).json({error:"Επίλεξε μήνα."});
+  const [items,employees]=await Promise.all([
+    prisma.$queryRaw`SELECT t."id",t."amount",t."occurredAt",t."description",t."actorName",p."employeeId",e."fullName" AS "employeeName",p."paymentType",SUBSTRING(p."note" FROM '^Περίοδος ([0-9]{4}-[0-9]{2})') AS "month",COALESCE(p."requestKey" LIKE ${LINK_KEY+'%'},FALSE) AS "canUnlink",COALESCE(pp."status"='CLOSED',FALSE) AS "locked"
+      FROM "StoreTransaction" t
+      LEFT JOIN "WorkforceEmployeePayment" p ON p."sourceType"='STORE_TRANSACTION' AND p."sourceId"=t."id" AND p."storeId"=t."storeId"
+      LEFT JOIN "WorkforceEmployee" e ON e."id"=p."employeeId" AND e."companyId"=t."companyId"
+      LEFT JOIN "WorkforcePayrollPeriod" pp ON pp."id"=p."payrollPeriodId"
+      WHERE t."companyId"=${context.company.id} AND t."storeId"=${context.store.id} AND t."type"='OTHER_EXPENSE' AND t."amount">0 AND t."supplierId" IS NULL AND t."reversedAt" IS NULL
+        AND t."occurredAt">=(${month+'-01'}::date::timestamp AT TIME ZONE 'Europe/Athens') AND t."occurredAt"<((${month+'-01'}::date+INTERVAL '1 month') AT TIME ZONE 'Europe/Athens')
+      ORDER BY t."occurredAt" DESC LIMIT 500`,
+    prisma.workforceEmployee.findMany({where:{companyId:context.company.id,OR:[{baseStoreId:context.store.id},{storeAccess:{some:{storeId:context.store.id,active:true}}}]},select:{id:true,fullName:true,active:true},orderBy:[{active:"desc"},{fullName:"asc"}]})
+  ]);
+  res.json({companyId:context.company.id,storeId:context.store.id,month,employees,items:items.map(item=>({...item,amount:Number(item.amount),description:String(item.description||"").replace(/^[\s\S]*αναλαμβάνω την ευθύνη της καταχώρισης\.\s*/,"").slice(0,300)}))});
+}catch(error){next(error)}});
+
+// Say which employee and month a till expense belongs to. The till itself never changes.
+router.put("/till-expenses/:transactionId/link",async(req,res,next)=>{try{
+  const context=await contextFor(req),transactionId=String(req.params.transactionId),body=req.body||{};
+  const employeeId=body.employeeId?String(body.employeeId):null,expected=body.expectedEmployeeId?String(body.expectedEmployeeId):null,month=linkMonth(body.month),reason=String(body.reason||"").trim();
+  if(body.confirmed!==true||reason.length<3||reason.length>300)return res.status(400).json({error:"Η σύνδεση απαιτεί επιβεβαίωση και αιτιολογία."});
+  if(employeeId&&(!month||!LINK_KINDS.includes(body.paymentType)))return res.status(400).json({error:"Επίλεξε εργαζόμενο, μήνα και είδος."});
+  const scope={companyId:context.company.id,storeId:context.store.id};
+  const result=await prisma.$transaction(async tx=>{
+    await requireStaffAction(tx,req,scope.storeId,'payroll.manage');
+    const [source]=await tx.$queryRaw`SELECT "id","amount","occurredAt","paymentMethod" FROM "StoreTransaction" WHERE "id"=${transactionId} AND "companyId"=${scope.companyId} AND "storeId"=${scope.storeId} AND "type"='OTHER_EXPENSE' AND "amount">0 AND "supplierId" IS NULL AND "reversedAt" IS NULL FOR SHARE`;
+    if(!source)throw linkError(404,"Δεν βρέθηκε ενεργό έξοδο ταμείου στο κατάστημα.");
+    await tx.$queryRaw`SELECT 1 AS locked FROM pg_advisory_xact_lock(hashtextextended(${"payroll-link:"+transactionId},0))`;
+    const linked=await tx.workforceEmployeePayment.findMany({where:{...scope,sourceType:"STORE_TRANSACTION",sourceId:transactionId}});
+    if(linked.length>1)throw linkError(409,"Το έξοδο έχει περισσότερες από μία συνδέσεις. Χρειάζεται έλεγχο.");
+    const current=linked[0]||null;
+    if((current?.employeeId||null)!==expected)throw linkError(409,"Η σύνδεση άλλαξε. Ανανέωσε τη λίστα.");
+    const oldMonth=/^Περίοδος (\d{4}-\d{2})/.exec(current?.note||"")?.[1]||null,months=[...new Set([month,oldMonth].filter(Boolean))].map(monthBounds);
+    const periods=await tx.workforcePayrollPeriod.findMany({where:{...scope,OR:[...(current?.payrollPeriodId?[{id:current.payrollPeriodId}]:[]),...months.map(([from,to])=>({periodStart:{lt:to},periodEnd:{gt:from}}))]}});
+    if(periods.some(period=>period.status==="CLOSED"))throw linkError(409,"Η περίοδος μισθοδοσίας έχει κλειδώσει.");
+    let employee=null,item=null;
+    if(employeeId){
+      employee=await tx.workforceEmployee.findFirst({where:{id:employeeId,companyId:scope.companyId,OR:[{baseStoreId:scope.storeId},{storeAccess:{some:{storeId:scope.storeId,active:true}}}]},select:{id:true,fullName:true}});
+      if(!employee)throw linkError(404,"Ο εργαζόμενος δεν ανήκει στο κατάστημα.");
+      const data={employeeId,paymentType:body.paymentType,amount:source.amount,payrollPeriodId:null,note:`Περίοδος ${month} · Σύνδεση εξόδου ταμείου: ${reason}`};
+      item=current?await tx.workforceEmployeePayment.update({where:{id:current.id},data}):await tx.workforceEmployeePayment.create({data:{id:crypto.randomUUID(),...scope,...data,paymentDate:source.occurredAt,paymentMethod:source.paymentMethod||"CASH_SHIFT",sourceType:"STORE_TRANSACTION",sourceId:transactionId,requestKey:LINK_KEY+transactionId,createdByUserId:req.user?.id||null}});
+    }else{
+      if(!String(current?.requestKey||"").startsWith(LINK_KEY))throw linkError(409,"Η πληρωμή καταχωρίστηκε από το ταμείο ως μισθοδοσία. Μπορείς να αλλάξεις εργαζόμενο, όχι να την αφαιρέσεις.");
+      await tx.workforceEmployeePayment.delete({where:{id:current.id}});
+    }
+    for(const period of periods)await syncPeriodPayments(tx,context,period,true);
+    const shape=row=>row&&{employeeId:row.employeeId,paymentType:row.paymentType,amount:Number(row.amount),note:row.note};
+    await audit(tx,req,{...scope,action:employeeId?(current?"WORKFORCE_EXPENSE_RELINKED":"WORKFORCE_EXPENSE_LINKED_TO_PAYROLL"):"WORKFORCE_EXPENSE_UNLINKED",entityType:"WORKFORCE_EMPLOYEE_PAYMENT",entityId:(item||current).id,before:shape(current),after:shape(item),reason});
+    return {transactionId,employeeId,employeeName:employee?.fullName||null};
+  });
+  res.json({...result,message:employeeId?`Το έξοδο συνδέθηκε με: ${result.employeeName}. Το ταμείο δεν άλλαξε.`:"Η σύνδεση αφαιρέθηκε. Το ταμείο δεν άλλαξε."});
+}catch(error){next(error)}});
+
 export default router;
