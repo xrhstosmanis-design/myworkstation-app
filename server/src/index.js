@@ -163,6 +163,8 @@ import {createModuleGate as createWeeklyOrderModuleGate} from "./integrations/cl
 import {createCheaperSupplierHandler} from "./routes/cheaper-supplier.js";
 import {createCheaperSupplierScheduler} from "./services/cheaper-supplier.js";
 import {createModuleGate as createCheaperModuleGate} from "./integrations/claude-workstation/module-gate.js";
+import {createCashGuardScheduler} from "./services/cash-guard.js";
+import {createModuleGate as createCashGuardModuleGate} from "./integrations/claude-workstation/module-gate.js";
 import {createProfitGuardHandler} from "./routes/profit-guard.js";
 import {createProfitGuardScheduler} from "./services/profit-guard.js";
 import {createModuleGate as createClaudeModuleGate} from "./integrations/claude-workstation/module-gate.js";
@@ -596,6 +598,9 @@ const weeklyOrderScheduler=createWeeklyOrderScheduler({db:prisma,work:background
 // 23/12/2026: Φθηνότερος προμηθευτής — Δευτέρα 09:00 Ελλάδας σε καταστήματα με «Σύνδεση με Claude», μόνο νέα ευρήματα.
 const cheaperSupplierScheduler=createCheaperSupplierScheduler({db:prisma,work:backgroundDrain,moduleGate:createCheaperModuleGate({db:prisma}),
   send:({companyId,storeId,...message})=>createAutomaticReportSmtpTransport({companyId,storeId}).sendMail(message)});
+// 23/12/2026: Ασφάλεια ταμείου — άμεσο email (κάθε 5′) μόνο όταν κάτι ξεφεύγει, σε καταστήματα με «Σύνδεση με Claude».
+const cashGuardScheduler=createCashGuardScheduler({db:prisma,work:backgroundDrain,moduleGate:createCashGuardModuleGate({db:prisma}),
+  send:({companyId,storeId,...message})=>createAutomaticReportSmtpTransport({companyId,storeId}).sendMail(message)});
 // 23/12/2026: Φύλακας κέρδους — ημερήσιο email 08:30 Ελλάδας σε καταστήματα με «Σύνδεση με Claude».
 const profitGuardScheduler=createProfitGuardScheduler({db:prisma,work:backgroundDrain,moduleGate:createClaudeModuleGate({db:prisma}),
   send:({companyId,storeId,...message})=>createAutomaticReportSmtpTransport({companyId,storeId}).sendMail(message)});
@@ -626,6 +631,7 @@ const server=app.listen(process.env.PORT||8080,()=>{
   purchaseCostAlertScheduler.start();
   if(process.env.WEEKLY_ORDER_ENABLED!=="false")weeklyOrderScheduler.start();
   if(process.env.CHEAPER_SUPPLIER_ENABLED!=="false")cheaperSupplierScheduler.start();
+  if(process.env.CASH_GUARD_ENABLED!=="false")cashGuardScheduler.start();
   if(process.env.PROFIT_GUARD_ENABLED!=="false")profitGuardScheduler.start();
   if(process.env.INVOICE_READINESS_ENABLED!=="false")invoiceReadinessScheduler.start();
   monthlyInventoryCaptureScheduler.start();

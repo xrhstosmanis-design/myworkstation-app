@@ -7,6 +7,7 @@
 // Ιστορικό προηγούμενου έτους δεν υπάρχει ακόμα στα καταστήματα (ξεκίνησαν 08–12/2026): χωρίς εποχικότητα προς το παρόν.
 // Χωρίς AI, χωρίς σχήμα (StoreOperatorAudit WEEKLY_ORDER_DIGEST).
 import {randomUUID} from 'node:crypto';
+import {automationRecipients} from './automation-recipients.js';
 
 export const WEEKLY_ORDER_DIGEST = 'WEEKLY_ORDER_DIGEST';
 const SAFETY = 1.2;
@@ -98,12 +99,7 @@ export async function runWeeklyOrderDigest(db, {store, send, now = new Date()}) 
   const [done] = await db.$queryRaw`SELECT 1 AS x FROM "StoreOperatorAudit" WHERE "storeId"=${store.id} AND "eventType"=${WEEKLY_ORDER_DIGEST} AND "details"->>'day'=${dayKey} LIMIT 1`;
   if (done) return {skipped: 'ALREADY_DONE'};
   const r = await computeWeeklyOrder(db, {companyId: store.companyId, storeId: store.id, now});
-  const recipients = r.items ? (await db.$queryRaw`
-      SELECT DISTINCT lower(trim(u."email")) AS email FROM "User" u
-      WHERE u."companyId"=${store.companyId} AND NOT u."mustChangePassword" AND trim(u."email")<>'' AND (
-        u."role"::text='OWNER' OR EXISTS (SELECT 1 FROM "BackofficeStaffAccount" a JOIN "BackofficeStaffGrant" g ON g."userId"=a."userId" AND g."companyId"=a."companyId"
-          WHERE a."userId"=u."id" AND a."companyId"=u."companyId" AND a."active" AND g."storeId"=${store.id} AND g."active" AND g."profile"='MANAGER'))
-      ORDER BY email`).map(x => x.email) : [];
+  const recipients = r.items ? (await automationRecipients(db, {companyId: store.companyId, storeId: store.id})) : [];
   const status = !r.items ? 'NOTHING' : recipients.length ? 'ATTEMPTING' : 'RECIPIENT_UNAVAILABLE';
   const id = randomUUID();
   await db.$executeRaw`INSERT INTO "StoreOperatorAudit" ("id","companyId","storeId","operatorId","actorId","eventType","details")

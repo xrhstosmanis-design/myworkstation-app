@@ -7,6 +7,7 @@
 // και οι ετικέτες ραφιού ακολουθούν από τον υπάρχοντα μηχανισμό εκκρεμών ετικετών.
 // Υπολογισμός χωρίς AI (κανένα κόστος ανά χρήση). Καμία αλλαγή σχήματος (StoreOperatorAudit PROFIT_GUARD_DIGEST).
 import {randomUUID} from 'node:crypto';
+import {automationRecipients} from './automation-recipients.js';
 
 export const PROFIT_GUARD_DIGEST = 'PROFIT_GUARD_DIGEST';
 export const PROFIT_GUARD_MIN_MONTHLY_LOSS = 1;     // € ανά μήνα ανά είδος
@@ -134,12 +135,7 @@ export async function runProfitGuardDigest(db, {store, send, now = new Date()}) 
   const freshSuspects = result.suspects.filter(i => i.eventIds.some(id => !seen.has(id)));
   const eventIds = [...new Set([...fresh, ...freshSuspects].flatMap(i => i.eventIds))];
   const any = fresh.length + freshSuspects.length;
-  const recipients = any ? (await db.$queryRaw`
-      SELECT DISTINCT lower(trim(u."email")) AS email FROM "User" u
-      WHERE u."companyId"=${store.companyId} AND NOT u."mustChangePassword" AND trim(u."email")<>'' AND (
-        u."role"::text='OWNER' OR EXISTS (SELECT 1 FROM "BackofficeStaffAccount" a JOIN "BackofficeStaffGrant" g ON g."userId"=a."userId" AND g."companyId"=a."companyId"
-          WHERE a."userId"=u."id" AND a."companyId"=u."companyId" AND a."active" AND g."storeId"=${store.id} AND g."active" AND g."profile"='MANAGER'))
-      ORDER BY email`).map(r => r.email) : [];
+  const recipients = any ? (await automationRecipients(db, {companyId: store.companyId, storeId: store.id})) : [];
   const total = r2(fresh.reduce((s, i) => s + i.monthlyLoss, 0));
   const id = randomUUID();
   // Καταγραφή ΠΡΙΝ την αποστολή: επανεκκίνηση δεν ξαναστέλνει την ίδια μέρα.
