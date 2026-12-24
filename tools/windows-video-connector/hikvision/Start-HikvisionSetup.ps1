@@ -12,6 +12,8 @@ function Read-Plain([string]$Prompt){
   try{return [Runtime.InteropServices.Marshal]::PtrToStringBSTR($pointer)}finally{[Runtime.InteropServices.Marshal]::ZeroFreeBSTR($pointer)}
 }
 function Protect([string]$Value){return [Convert]::ToBase64String([Security.Cryptography.ProtectedData]::Protect([Text.Encoding]::UTF8.GetBytes($Value),$null,[Security.Cryptography.DataProtectionScope]::LocalMachine))}
+function Unprotect([string]$Value){return [Text.Encoding]::UTF8.GetString([Security.Cryptography.ProtectedData]::Unprotect([Convert]::FromBase64String($Value),$null,[Security.Cryptography.DataProtectionScope]::LocalMachine))}
+function Stop-Connector{$old=Get-ScheduledTask -TaskPath '\' -TaskName $taskName -ErrorAction SilentlyContinue;if($old -and $old.State -eq 'Running'){Stop-ScheduledTask -InputObject $old;Start-Sleep -Seconds 3}}
 function Protect-Folder([string]$Path){
   & icacls.exe $Path /inheritance:r /grant:r '*S-1-5-18:(OI)(CI)F' '*S-1-5-32-544:(OI)(CI)F'|Out-Null
   if($LASTEXITCODE -ne 0){throw 'Δεν προστατεύτηκε ο φάκελος εγκατάστασης.'}
@@ -54,8 +56,30 @@ try{
     try{$entry=$zip.GetEntry('ffmpeg-8.0.1-full_build/bin/ffmpeg.exe');if(!$entry){throw 'Λείπει το ffmpeg.exe.'};[IO.Compression.ZipFileExtensions]::ExtractToFile($entry,$ffmpeg)}finally{$zip.Dispose()}
   }
 
-  Write-Host '2/4 Στοιχεία καταγραφικού'
   Import-Module (Join-Path $stage 'HikvisionRecorder.psm1') -Force
+  $installed=if(Test-Path -LiteralPath $previous){Get-Content -LiteralPath $previous -Raw|ConvertFrom-Json}else{$null}
+  if($installed -and $installed.storeId -ceq $storeId -and (Get-ScheduledTask -TaskPath '\' -TaskName $taskName -ErrorAction SilentlyContinue)){
+    Write-Host 'Η σύνδεση υπάρχει ήδη σε αυτό το PC.'
+    if((Read-Host 'Πάτα Enter για ενημέρωση, ή γράψε 2 για νέα στοιχεία καταγραφικού').Trim() -ne '2'){
+      $login=(Unprotect $installed.protectedNvrCredential)|ConvertFrom-Json
+      $context=New-HikvisionContext $installed.nvrEndpoint $login.username $login.password $ffmpeg $stage;$login=$null
+      try{
+        $state=Get-HikvisionState $context;$channel=0
+        while($channel -lt 1 -or $channel -gt 64){[void][int]::TryParse((Read-Host 'Αριθμός κάμερας για δοκιμή (για παράδειγμα 4)'),[ref]$channel)}
+        Write-Host 'Δοκιμή βίντεο 90 δευτερολέπτων (έως 3 λεπτά)...'
+        $testClip=Join-Path $stage 'test.mp4';$now=[DateTimeOffset]::Parse([string]$state.nvrTime);$watch=[Diagnostics.Stopwatch]::StartNew()
+        Save-HikvisionClip $context $channel $now.AddSeconds(-240) $now.AddSeconds(-150) $testClip
+        Write-Host ("Βίντεο 90 δευτερολέπτων: ΟΚ σε {0} δευτερόλεπτα ({1:N1} MB)" -f [int]$watch.Elapsed.TotalSeconds,((Get-Item -LiteralPath $testClip).Length/1MB)) -ForegroundColor Green
+        Write-Host ('Τρόπος λήψης: '+($context.Trace -join ' | '))
+      }catch{Write-Host ('Στοιχεία δοκιμής: '+($context.Trace -join ' | ')) -ForegroundColor Yellow;throw ('Η δοκιμή δεν πέτυχε: '+(Explain $_.Exception.Message)+' Έμεινε η προηγούμενη έκδοση.')}finally{$context.Client.Dispose()}
+      Stop-Connector
+      foreach($name in $payload.Keys){Copy-Item -LiteralPath (Join-Path $stage $name) -Destination $root -Force}
+      Start-ScheduledTask -TaskName $taskName -TaskPath '\'
+      Write-Host 'Η ΕΝΗΜΕΡΩΣΗ ΕΓΙΝΕ. Δεν χρειάζεται κωδικός σύνδεσης.' -ForegroundColor Green
+      return
+    }
+  }
+  Write-Host '2/4 Στοιχεία καταγραφικού'
   $context=$null
   # Three attempts at most: the recorder locks the user after repeated wrong logins.
   for($attempt=1;$attempt -le 3 -and !$context;$attempt++){
@@ -72,14 +96,15 @@ try{
   }
   if(!$context){throw 'Δεν έγινε σύνδεση με το καταγραφικό. Δεν εγκαταστάθηκε τίποτα.'}
 
-  Write-Host '3/4 Δοκιμή εικόνας και βίντεο'
+  Write-Host '3/4 Δοκιμή εικόνας και βίντεο (έως 3 λεπτά)'
   $channel=0;while($channel -lt 1 -or $channel -gt 64){[void][int]::TryParse((Read-Host 'Αριθμός κάμερας ταμείου (για παράδειγμα 4)'),[ref]$channel)}
   try{
     [void](Get-HikvisionSnapshot $context $channel);Write-Host 'Εικόνα: ΟΚ' -ForegroundColor Green
     $testClip=Join-Path $stage 'test.mp4';$now=[DateTimeOffset]::Parse([string]$state.nvrTime)
     Save-HikvisionClip $context $channel $now.AddSeconds(-150) $now.AddSeconds(-120) $testClip
     Write-Host ("Βίντεο 30 δευτερολέπτων: ΟΚ ({0:N1} MB)" -f ((Get-Item -LiteralPath $testClip).Length/1MB)) -ForegroundColor Green
-  }catch{throw ('Η δοκιμή δεν πέτυχε: '+(Explain $_.Exception.Message)+' Δεν εγκαταστάθηκε τίποτα.')}finally{$context.Client.Dispose()}
+    Write-Host ('Τρόπος λήψης: '+($context.Trace -join ' | '))
+  }catch{Write-Host ('Στοιχεία δοκιμής: '+($context.Trace -join ' | ')) -ForegroundColor Yellow;throw ('Η δοκιμή δεν πέτυχε: '+(Explain $_.Exception.Message)+' Δεν εγκαταστάθηκε τίποτα.')}finally{$context.Client.Dispose()}
 
   Write-Host '4/4 Σύνδεση με το MyWorkStation'
   $code=Read-Host 'Κωδικός σύνδεσης από το MyWorkStation'
@@ -88,8 +113,7 @@ try{
   try{$pair=Invoke-RestMethod -Uri "$apiBase/api/cloud/v1/pair" -Method Post -ContentType 'application/json; charset=utf-8' -Body $pairBody -TimeoutSec 60 -MaximumRedirection 0}catch{throw 'Ο κωδικός σύνδεσης δεν έγινε δεκτός. Βγάλε νέο κωδικό για αυτό το κατάστημα και άνοιξε ξανά το αρχείο.'}
   if(!$pair.token -or $pair.device.storeId -cne $storeId){throw 'Ο κωδικός ανήκει σε άλλο κατάστημα.'}
 
-  $old=Get-ScheduledTask -TaskPath '\' -TaskName $taskName -ErrorAction SilentlyContinue
-  if($old -and $old.State -eq 'Running'){Stop-ScheduledTask -InputObject $old;Start-Sleep -Seconds 3}
+  Stop-Connector
   New-Item -ItemType Directory -Path $root -Force|Out-Null;Protect-Folder $root
   foreach($name in @($payload.Keys)+@('ffmpeg.exe')){Copy-Item -LiteralPath (Join-Path $stage $name) -Destination $root -Force}
   @{apiBase=$apiBase;nvrEndpoint=$context.Base;protocol='HIKVISION_ISAPI';ffmpegPath=$installedFfmpeg;protectedToken=(Protect ([string]$pair.token));protectedNvrCredential=(Protect (@{username=$username;password=$password}|ConvertTo-Json -Compress));deviceId=$pair.device.id;storeId=$storeId;installedAt=[DateTime]::UtcNow.ToString('o');outboundOnly=$true;readOnly=$true}|ConvertTo-Json|Set-Content -LiteralPath $previous -Encoding UTF8
@@ -104,5 +128,6 @@ try{
 }catch{Write-Host $_.Exception.Message -ForegroundColor Red}finally{
   $password=$null;$pairBody=$null
   if($stage){Remove-Item -LiteralPath $stage -Recurse -Force -ErrorAction SilentlyContinue}
+  Read-Host 'Πάτα Enter για κλείσιμο'|Out-Null
 }
-Read-Host 'Πάτα Enter για κλείσιμο'|Out-Null
+

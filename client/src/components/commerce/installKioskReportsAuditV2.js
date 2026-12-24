@@ -38,7 +38,7 @@ function auditView(root,data){const items=filteredItems(root,data.items||[]),can
 const accessPath=button=>`/api/reports/audit-events/${encodeURIComponent(button.dataset.videoSource)}/${encodeURIComponent(button.dataset.videoId)}/video-access`;
 async function auditVideoAccess(button,action,outcome){return api(accessPath(button),{method:"POST",body:JSON.stringify({action,outcome})})}
 async function protectedBlob(path){const token=localStorage.getItem("token"),response=await fetch(path,{headers:token?{Authorization:`Bearer ${token}`}:{}});if(!response.ok){const data=await response.json().catch(()=>({}));throw new Error(data.error||`Σφάλμα ${response.status}`)}return response.blob()}
-async function waitVideoCommand(commandId){for(let attempt=0;attempt<45;attempt+=1){const command=await api(`/api/reports/video-commands/${encodeURIComponent(commandId)}`);if(command.status==="COMPLETED"&&command.mediaUrl)return command;if(["FAILED","EXPIRED"].includes(command.status))throw new Error(command.errorCode||"Η ανάκτηση του video απέτυχε.");await new Promise(resolve=>setTimeout(resolve,2000))}throw new Error("Η ανάκτηση του video δεν ολοκληρώθηκε εγκαίρως.")}
+async function waitVideoCommand(commandId){for(let attempt=0;attempt<120;attempt+=1){const command=await api(`/api/reports/video-commands/${encodeURIComponent(commandId)}`);if(command.status==="COMPLETED"&&command.mediaUrl)return command;if(["FAILED","EXPIRED"].includes(command.status))throw new Error(command.errorCode||"Η ανάκτηση του video απέτυχε.");await new Promise(resolve=>setTimeout(resolve,2000))}throw new Error("Η ανάκτηση του video δεν ολοκληρώθηκε εγκαίρως.")}
 async function downloadJumboClip(button){
   button.disabled=true;
   try{

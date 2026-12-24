@@ -34,12 +34,19 @@ const server=http.createServer((req,res)=>{
    const split=options.split?new Date(Date.now()-options.split*1000):null,now=new Date();
    const segments=(options.recording?(split?[[segmentStart,split],[split,now]]:[[segmentStart,now]]):[]).map(pair=>pair.map(labelled)).filter(([a,b])=>b>from&&a<to);
    const compact=date=>stamp(date).replace(/[-:]/g,"")+"Z";
-   return xml(res,`<CMSearchResult><responseStatus>true</responseStatus><numOfMatches>${segments.length}</numOfMatches><matchList>${segments.map(([a,b])=>`<searchMatchItem><trackID>${track}</trackID><timeSpan><startTime>${stamp(a)}Z</startTime><endTime>${stamp(b)}Z</endTime></timeSpan><mediaSegmentDescriptor><contentType>video</contentType><playbackURI>rtsp://192.168.1.100/Streaming/tracks/${track}/?starttime=${compact(a)}&amp;endtime=${compact(b)}&amp;name=ch01_00&amp;size=99</playbackURI></mediaSegmentDescriptor></searchMatchItem>`).join("")}</matchList></CMSearchResult>`);
+   return xml(res,`<CMSearchResult><responseStatus>true</responseStatus><numOfMatches>${segments.length}</numOfMatches><matchList>${segments.map(([a,b])=>`<searchMatchItem><trackID>${track}</trackID><timeSpan><startTime>${stamp(a)}Z</startTime><endTime>${stamp(b)}Z</endTime></timeSpan><mediaSegmentDescriptor><contentType>video</contentType><playbackURI>rtsp://192.168.1.100/Streaming/tracks/${track}${options.slash===false?"":"/"}?starttime=${compact(a)}&amp;endtime=${compact(b)}&amp;name=ch01_00&amp;size=99</playbackURI></mediaSegmentDescriptor></searchMatchItem>`).join("")}</matchList></CMSearchResult>`);
   }
   if(path==="/ISAPI/ContentMgmt/download"){
    state.methods.push(req.method);
    if(req.method!==options.method)return xml(res,"<ResponseStatus><statusString>Invalid Operation</statusString></ResponseStatus>",405);
-   state.download.push(body.match(/starttime=(\w+)&amp;endtime=(\w+)/).slice(1,3));
+   const named=body.includes("name=");
+   state.download.push([...body.match(/starttime=(\w+)&amp;endtime=(\w+)/).slice(1,3),named]);
+   // A recorder that sends the whole file, without saying how large it is.
+   if(options.whole==="always"||(options.whole==="named"&&named)){
+    res.writeHead(200,{"content-type":"video/mpeg"});const block=Buffer.alloc(1048576,1);let sent=0;
+    const more=()=>{while(sent<400&&!res.destroyed){sent++;state.wholeMegabytes=sent;if(!res.write(block))return res.once("drain",more)}if(!res.destroyed)res.end()};
+    return more();
+   }
    res.writeHead(200,{"content-type":"video/mpeg"});return res.end(Buffer.concat([Buffer.from("IMKH"),Buffer.alloc(36),recording]));
   }
   res.writeHead(404);res.end();

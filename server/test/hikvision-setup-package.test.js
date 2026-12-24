@@ -43,3 +43,9 @@ test('Hikvision protocol is accepted on both device endpoints and clips have no 
  const paths=new Set(recorder.match(/\/ISAPI\/[A-Za-z/]+/g));
  assert.deepEqual([...paths].sort(),['/ISAPI/ContentMgmt/download','/ISAPI/ContentMgmt/search','/ISAPI/Streaming/channels/','/ISAPI/System/deviceInfo','/ISAPI/System/time']);
 });
+
+test('video event shows the operator name instead of an internal id',async()=>{
+ const route=await readFile(new URL('../src/routes/kiosk-reports-audit.js',import.meta.url),'utf8');
+ assert.match(route,/event\.operatorName===event\.operatorId/);
+ assert.match(route,/"StoreOperatorCredential" o WHERE o\."id"=\$\{event\.operatorId\} AND o\."companyId"=\$\{event\.companyId\} AND o\."storeId"=\$\{event\.storeId\}/);
+});

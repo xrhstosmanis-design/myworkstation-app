@@ -1,5 +1,5 @@
 # Runs the connector module against a local test double. No recorder or network is contacted.
-param([string]$Ffmpeg='',[string]$Node='node')
+param([string]$Ffmpeg='',[string]$Node='node',[int]$RtspPort=0)
 $ErrorActionPreference='Stop'
 Add-Type -AssemblyName System.Net.Http
 Import-Module (Join-Path $PSScriptRoot 'HikvisionRecorder.psm1') -Force
@@ -76,9 +76,33 @@ try{
     $base=Start-Mock @{split=135};$context=New-TestContext $base
     Save-HikvisionClip $context 4 $from $to $out
     Assert ((Get-MockState $base).download.Count -eq 2) 'Two files expected';Assert ((Get-Streams $out) -match 'h264') 'Joined clip unreadable'
+    $base=Start-Mock @{whole='named'};$context=New-TestContext $base
+    Save-HikvisionClip $context 4 $from $to $out
+    Assert ($context.ClipMethod -eq 'SHORT' -and $context.Trace[0] -match '^RANGE HIKVISION_DOWNLOAD_TOO_LARGE') ('Whole file with name: '+($context.Trace -join ' | '))
+    Assert ((Get-MockState $base).wholeMegabytes -lt 300) 'Whole recording was downloaded'
+    Remove-Item $out;Save-HikvisionClip $context 4 $from $to $out
+    Assert ($context.Trace.Count -eq 1) 'The working method must be tried first';Write-Host 'PASS whole file, short address';Remove-Item $out
+    $base=Start-Mock @{whole='always';slash=$false};$context=New-TestContext $base
+    if($RtspPort){
+      $context.RtspPort=$RtspPort;Save-HikvisionClip $context 4 $from $to $out
+      Assert ($context.ClipMethod -eq 'PLAYBACK') ('Playback: '+($context.Trace -join ' | '));$text=Get-Streams $out
+      Assert ($text -match 'Duration: 00:00:(29|30|31)' -and $text -match 'h264' -and $text -notmatch 'Audio:') ('Playback clip '+$text)
+      Remove-Item $out;$watch=[Diagnostics.Stopwatch]::StartNew();Save-HikvisionClip $context 4 $now.AddSeconds(-150) $now.AddSeconds(-60) $out;$text=Get-Streams $out
+      Assert ($text -match 'Duration: 00:01:(29|30|31)' -and $watch.Elapsed.TotalSeconds -lt 60) ('Parallel playback '+$watch.Elapsed.TotalSeconds+' '+$text+($context.Trace -join ' | '))
+      Write-Host ('PASS 90 seconds in '+[int]$watch.Elapsed.TotalSeconds)
+      Write-Host ('PASS playback '+($context.Trace -join ' | '));Remove-Item $out
+    }else{
+      $context.RtspPort=9;$failure=Get-Failure {Save-HikvisionClip $context 4 $from $to $out}
+      $direct=Get-Failure {& $module {param($c,$o) Save-ClipByPlayback $c 'rtsp://192.168.1.100/Streaming/tracks/401?starttime=20261224T061400Z&endtime=20261224T061410Z' ([DateTime]'2026-12-24T06:14:00') 10 $o} $context $out}
+      Assert ($failure -match '^HIKVISION_PLAYBACK_') ('Closed playback port: '+$failure+' / '+$direct+' / '+($context.Trace -join ' | '))
+      Assert ($context.Trace.Count -eq 3 -and ($context.Trace -join ' ') -notmatch 'mock-pass|rtsp:') 'Trace is incomplete or shows the login'
+    }
+    $lite=Join-Path $work 'lite.ps';& $Ffmpeg -y -loglevel error -f lavfi -i 'testsrc=size=960x1080:rate=5:duration=30' -c:v libx264 -preset ultrafast -f vob $lite
+    $base=Start-Mock @{} $lite;$context=New-TestContext $base;Save-HikvisionClip $context 4 $from $to $out;$text=Get-Streams $out
+    Assert ($text -match '1280x720') ('Half-width recording must become 16:9: '+$text);Write-Host 'PASS 1080P Lite as 16:9';Remove-Item $out
     $noise=Join-Path $work 'noise.ps';$junk=New-Object byte[] 200000;(New-Object Random 7).NextBytes($junk);[IO.File]::WriteAllBytes($noise,$junk)
     $base=Start-Mock @{} $noise;$context=New-TestContext $base
-    Assert ((Get-Failure {Save-HikvisionClip $context 4 $from $to $out}) -eq 'HIKVISION_CLIP_UNREADABLE') 'Unreadable recording'
+    $context.RtspPort=9;Assert ((Get-Failure {Save-HikvisionClip $context 4 $from $to $out}) -ne 'NO_FAILURE' -and $context.Trace[0] -match 'HIKVISION_CLIP_UNREADABLE') 'Unreadable recording'
     Assert (!(Get-ChildItem $work -Filter 'hik-*')) 'Temporary video left behind'
   }else{Write-Host 'SKIP video cases: ffmpeg not available'}
   Write-Host 'Hikvision recorder tests PASS'
