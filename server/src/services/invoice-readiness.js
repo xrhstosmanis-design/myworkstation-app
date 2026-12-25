@@ -8,9 +8,12 @@
 // Επιπλέον σύγκριση συνόλου με το myDATA. Χωρίς AI, χωρίς αλλαγή σχήματος (StoreOperatorAudit INVOICE_READINESS_DIGEST).
 import {createHash, randomUUID} from 'node:crypto';
 import {automationRecipients} from './automation-recipients.js';
+import {readSupplierCardChanges} from './supplier-card-changes.js';
+import {assertInvoiceStockAvailable} from '../lib/invoice-common-draft.js';
 
 export const INVOICE_READINESS_DIGEST = 'INVOICE_READINESS_DIGEST';
-const TOTAL_TOLERANCE = 0.05;
+const TOTAL_TOLERANCE = 0.05, MAX_DEEP_CHECKS = 40;
+const ROLLBACK = Symbol('invoice-readiness-rollback');
 const r2 = n => Math.round((Number(n) || 0) * 100) / 100;
 
 export function classifyDraft(d) {
@@ -32,7 +35,7 @@ export async function invoiceReadiness(db, {companyId, storeId, days = 90, now =
   const since = new Date(now.getTime() - days * 86_400_000);
   const rows = await db.$queryRaw`
     WITH o AS (
-      SELECT o."id",o."supplierId",o."invoiceNumber",o."createdAt",su."name" AS "supplierName",
+      SELECT o."id",o."supplierId",o."invoiceNumber",o."createdAt",o."sourceDocumentId",su."name" AS "supplierName",
         m."issuerVat",m."totalGross" AS "mydataGross",m."invoiceType",m."issueDate",(i."attachmentId" IS NOT NULL) AS "hasOriginal",
         (m."id" IS NOT NULL AND m."rawPayload"->>'xml' ~* '<(?:[[:alnum:]_]+:)?itemDescr') AS "xmlItems"
       FROM "PurchaseOrder" o
@@ -46,11 +49,19 @@ export async function invoiceReadiness(db, {companyId, storeId, days = 90, now =
       COUNT(l."id") FILTER (WHERE l."invoiceUnit"='PACKAGE' AND COALESCE(l."stockUnitsPerInvoiceUnit",0)<=0)::int AS "packZero",
       COALESCE(SUM(l."grossAmount"),0) AS "gross"
     FROM o LEFT JOIN "PurchaseOrderLine" l ON l."orderId"=o."id"
-    GROUP BY o."id",o."supplierId",o."invoiceNumber",o."createdAt",o."supplierName",o."issuerVat",o."mydataGross",o."invoiceType",o."issueDate",o."hasOriginal",o."xmlItems"
+    GROUP BY o."id",o."supplierId",o."invoiceNumber",o."createdAt",o."sourceDocumentId",o."supplierName",o."issuerVat",o."mydataGross",o."invoiceType",o."issueDate",o."hasOriginal",o."xmlItems"
     ORDER BY o."createdAt"`;
   const ready = [], needs = [], pending = [];
+  let deep = 0;
   for (const row of rows) {
     const c = classifyDraft({...row, mydataGross: row.mydataGross === null ? null : Number(row.mydataGross), gross: Number(row.gross)});
+    // 25/12/2026: ό,τι φαίνεται έτοιμο περνά και από τους ίδιους ελέγχους με την οριστικοποίηση
+    // (πιθανό διπλό, κωδικός που άλλαξε κάρτα), για να μη φαίνεται «έτοιμο» κάτι που θα απορριφθεί.
+    if (c.state === 'READY' && deep < MAX_DEEP_CHECKS) {
+      deep++;
+      c.needs = await finalizeBlocks(db, {companyId, storeId, row});
+      if (c.needs.length) c.state = 'NEEDS';
+    }
     const item = {orderId: row.id, invoiceNumber: row.invoiceNumber || null, supplierName: row.supplierName || null, issuerVat: row.issuerVat || null,
       issueDate: row.issueDate || null, invoiceType: row.invoiceType || null, gross: r2(row.lines ? row.gross : row.mydataGross), lines: row.lines, needs: c.needs};
     (c.state === 'READY' ? ready : c.state === 'NEEDS' ? needs : pending).push(item);
@@ -72,6 +83,46 @@ export async function invoiceReadiness(db, {companyId, storeId, days = 90, now =
     unmatchedCodes: [...bySupplier].map(([supplierName, codes]) => ({supplierName, codes}))};
 }
 
+const ddmm = v => {const d = v ? new Date(v) : null; return d && !Number.isNaN(d.getTime()) ? d.toISOString().slice(0, 10).split('-').reverse().join('/') : null;};
+export function duplicateNeed(dup) {
+  if (!dup) return null;
+  const when = ddmm(dup.documentDate), amount = Number.isFinite(Number(dup.totalGross)) ? ` (${r2(dup.totalGross).toFixed(2).replace('.', ',')} €)` : '';
+  return {code: 'DUPLICATE', text: `Πιθανό διπλό με το ${dup.documentNumber || 'χωρίς αριθμό'}${when ? ` της ${when}` : ''}${amount}: έλεγχος πρωτοτύπων`};
+}
+export function cardChangeNeed(changes) {
+  if (!changes?.length) return null;
+  const first = changes[0];
+  return {code: 'CARD_CHANGE', text: `${changes.length === 1 ? 'Ένας κωδικός άλλαξε' : `${changes.length} κωδικοί άλλαξαν`} κάρτα είδους (π.χ. ${first.name}: ${first.currentCard} αντί για ${first.previousCard})`};
+}
+
+// Οι έλεγχοι της οριστικοποίησης, μόνο ανάγνωση. Ο έλεγχος διπλού τρέχει σε συναλλαγή που ακυρώνεται πάντα
+// (όπως το GET /duplicate-check). Αν κάποιος έλεγχος αποτύχει, το τιμολόγιο μένει στα «χρειάζονται κάτι».
+async function finalizeBlocks(db, {companyId, storeId, row}) {
+  const out = [];
+  try {
+    if (row.supplierId) {
+      const lines = await db.$queryRaw`SELECT l."id",l."productId",l."supplierCode",l."description",p."name" AS "productName"
+        FROM "PurchaseOrderLine" l LEFT JOIN "Product" p ON p."id"=l."productId" WHERE l."orderId"=${row.id} LIMIT 500`;
+      const need = cardChangeNeed(await readSupplierCardChanges(db, {companyId, supplierId: row.supplierId, orderId: row.id, lines}));
+      if (need) out.push(need);
+    }
+  } catch (error) {console.error('INVOICE_READINESS_CARD_CHECK_FAILED', row.id, error?.message || error);}
+  if (row.sourceDocumentId && typeof db.$transaction === 'function') {
+    let dup = null, other = null, failed = false;
+    try {
+      await db.$transaction(async tx => {
+        try {await assertInvoiceStockAvailable(tx, {companyId, storeId, sourceDocumentId: row.sourceDocumentId, orderId: row.id, allowReopenedOrder: true});}
+        catch (error) {if (error?.duplicateOf) dup = error.duplicateOf; else if (error?.status === 409 || error?.code) other = error.message; else throw error;}
+        throw ROLLBACK;
+      }, {timeout: 15000});
+    } catch (error) {if (error !== ROLLBACK) {failed = true; console.error('INVOICE_READINESS_DUPLICATE_CHECK_FAILED', row.id, error?.message || error);}}
+    if (dup) out.push(duplicateNeed(dup));
+    else if (other) out.push({code: 'BLOCKED', text: String(other).slice(0, 300)});
+    else if (failed) out.push({code: 'BLOCKED', text: 'Ο έλεγχος διπλοεγγραφής δεν ολοκληρώθηκε· θα ξαναγίνει στο επόμενο μήνυμα'});
+  }
+  return out;
+}
+
 export function readinessFingerprint(r) {
   const parts = [...r.ready.map(i => `R:${i.orderId}`), ...r.needs.map(i => `N:${i.orderId}:${i.needs.map(n => n.code).join(',')}`)].sort();
   return createHash('sha256').update(parts.join('|')).digest('hex').slice(0, 32);
@@ -79,20 +130,21 @@ export function readinessFingerprint(r) {
 
 const eur = n => Number(n).toLocaleString('el-GR', {minimumFractionDigits: 2, maximumFractionDigits: 2}) + ' €';
 const clean = v => String(v ?? '').replace(/[\x00-\x1f\x7f]/g, ' ').trim();
-const doc = i => `${clean(i.supplierName || (i.issuerVat ? 'ΑΦΜ ' + i.issuerVat : 'Χωρίς προμηθευτή'))} ${clean(i.invoiceNumber || '')} (${eur(i.gross)})`;
+const doc = i => `${clean(i.supplierName || (i.issuerVat ? 'ΑΦΜ ' + i.issuerVat : 'Χωρίς προμηθευτή'))} ${clean(i.invoiceNumber || '')}${ddmm(i.issueDate) ? ' της ' + ddmm(i.issueDate) : ''} (${eur(i.gross)})`;
 export function readinessEmail({storeName, date, r}) {
   const subject = `${clean(storeName)} · Τιμολόγια ${date} · ${r.ready.length} έτοιμα · ${r.needs.length} χρειάζονται κάτι`.slice(0, 250);
   const groups = new Map();
   for (const i of r.needs) for (const n of i.needs) {if (!groups.has(n.code)) groups.set(n.code, []); groups.get(n.code).push({i, n});}
-  const titles = {ORIGINAL: 'Φωτογραφία ή PDF', SUPPLIER: 'Προμηθευτής που λείπει', MAPPING: 'Γραμμές χωρίς αντιστοίχιση είδους', PACK: 'Τεμάχια ανά κιβώτιο', TOTAL: 'Διαφορά συνόλου με το myDATA'};
+  const titles = {ORIGINAL: 'Φωτογραφία ή PDF', SUPPLIER: 'Προμηθευτής που λείπει', MAPPING: 'Γραμμές χωρίς αντιστοίχιση είδους', PACK: 'Τεμάχια ανά κιβώτιο', TOTAL: 'Διαφορά συνόλου με το myDATA',
+    DUPLICATE: 'Πιθανό διπλό τιμολόγιο', CARD_CHANGE: 'Κωδικός που άλλαξε κάρτα είδους', BLOCKED: 'Δεν περνά την οριστικοποίηση'};
   const out = [`Τιμολόγια αγορών — ${clean(storeName)}, ${date}`, ''];
   out.push(r.ready.length ? `✅ ${r.ready.length} έτοιμα για τιμολόγηση (${eur(r.readyGross)}):` : '✅ Κανένα έτοιμο για τιμολόγηση αυτή τη στιγμή.');
   for (const i of r.ready.slice(0, 30)) out.push(`   - ${doc(i)}`);
   if (r.ready.length > 30) out.push(`   … και ${r.ready.length - 30} ακόμα.`);
-  for (const code of ['ORIGINAL', 'SUPPLIER', 'MAPPING', 'PACK', 'TOTAL']) {
+  for (const code of ['DUPLICATE', 'CARD_CHANGE', 'BLOCKED', 'ORIGINAL', 'SUPPLIER', 'MAPPING', 'PACK', 'TOTAL']) {
     const g = groups.get(code); if (!g) continue;
     out.push('', `• ${titles[code]} (${g.length}):`);
-    for (const {i, n} of g.slice(0, 25)) out.push(`   - ${doc(i)}${['MAPPING', 'PACK', 'TOTAL'].includes(code) ? ' — ' + clean(n.text) : ''}`);
+    for (const {i, n} of g.slice(0, 25)) out.push(`   - ${doc(i)}${['MAPPING', 'PACK', 'TOTAL', 'DUPLICATE', 'CARD_CHANGE', 'BLOCKED'].includes(code) ? ' — ' + clean(n.text) : ''}`);
     if (g.length > 25) out.push(`   … και ${g.length - 25} ακόμα.`);
   }
   if (r.unmatchedCodes.length) {

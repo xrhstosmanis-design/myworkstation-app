@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {classifyDraft, readinessEmail, currentSlot, runInvoiceReadinessDigest, readinessFingerprint, INVOICE_READINESS_DIGEST} from '../src/services/invoice-readiness.js';
+import {classifyDraft, readinessEmail, currentSlot, runInvoiceReadinessDigest, readinessFingerprint, invoiceReadiness, duplicateNeed, cardChangeNeed, INVOICE_READINESS_DIGEST} from '../src/services/invoice-readiness.js';
 
 const base = {supplierId: 'su1', issuerVat: '081565488', lines: 5, unmatched: 0, packZero: 0, gross: 100, mydataGross: 100, hasOriginal: true, xmlItems: true};
 
@@ -50,6 +50,7 @@ function fakeDb({done = false, lastFingerprint = null, rows = [], emails = ['own
       if (sql.includes(`"details"->>'fingerprint'`)) return lastFingerprint ? [{fingerprint: lastFingerprint}] : [];
       if (sql.includes('"PurchaseOrder" o') && sql.includes('WITH o AS')) return rows;
       if (sql.includes('"PurchaseOrderLine" l JOIN')) return [];
+      if (sql.includes('"PurchaseOrderLine" l LEFT JOIN "Product"')) return [];
       if (sql.includes('"User" u')) return emails.map(email => ({email}));
       throw Error('unexpected sql');
     },
@@ -79,4 +80,49 @@ test('23/12: invoice readiness wired (owner-only route, read-only Claude tool, s
   assert.match(index, /app\.get\("\/api\/commerce\/invoice-readiness",auth,commerceTenantGuard,requireCompanyModule\("INVENTORY"\),createInvoiceReadinessHandler\(\)\)/);
   assert.match(index, /invoiceReadinessScheduler\.start\(\)/);
   assert.match(readFileSync(new URL('../src/integrations/claude-workstation/tools.js', import.meta.url), 'utf8'), /\.\.\.invoiceReadinessTools[,\]]/);
+});
+
+test('25/12: a draft that looks ready but would be rejected at finalize goes to «needs» (duplicate, card change)', async () => {
+  const rows = [draft('ok', {sourceDocumentId: 'd-ok'}), draft('dup', {sourceDocumentId: 'd-dup'}), draft('card', {sourceDocumentId: 'd-card'})];
+  const db = {
+    async $queryRaw(strings, ...values) {
+      const sql = strings.join('?');
+      if (sql.includes('WITH o AS')) return rows;
+      if (sql.includes('"PurchaseOrderLine" l LEFT JOIN "Product"')) return values[0] === 'card'
+        ? [{id: 'l1', productId: 'p-aqua', supplierCode: 'S1', description: 'SPECIAL SANDWICH', productName: 'AQUA FLAVOURS'}] : [];
+      if (sql.includes('TRIM(l."supplierCode") AS "code"')) return [{code: 'S1', productId: 'p-sand', productName: 'SPECIAL SANDWICH', invoices: 6}];
+      if (sql.includes('"StoreOperatorAudit" a')) return [];
+      throw Error('unexpected sql ' + sql.slice(0, 60));
+    },
+    async $transaction(fn) {
+      const tx = {async $queryRaw(strings, ...values) {
+        const sql = strings.join('?');
+        if (sql.includes('pg_advisory_xact_lock')) return [{locked: false}];
+        if (sql.includes('"InvoiceDraftAlias"')) return [];
+        if (sql.includes('"InvoiceStockPosting"')) return [];
+        if (sql.includes('"PurchaseDocument" WHERE')) return [];
+        if (sql.includes('"PurchaseOrderPosting"')) return [];
+        if (sql.includes('information_schema') || sql.includes('to_regclass')) return [{exists: false, regclass: null, present: false}];
+        if (sql.includes('d."sourceType"=\'POS_OCR_DRAFT\' LIMIT 1')) return values.includes('d-dup')
+          ? [{id: 'd-dup', documentNumber: '7301ΛΝ 000064622', documentDate: new Date('2026-10-13'), documentType: 'INVOICE', totalGross: 50, supplierTaxId: '081565488'}] : [];
+        if (sql.includes('LIMIT 21') && sql.includes('d."id"<>')) return [{id: 'd-old', orderId: 'o-old', documentNumber: '7301ΛΝ 000064622', documentDate: new Date('2026-10-13'), documentType: 'INVOICE', totalGross: 50, supplierTaxId: '081565488'}];
+        return [];
+      }, async $executeRaw() {return 0;}};
+      return fn(tx);
+    }};
+  const r = await invoiceReadiness(db, {companyId: 'c1', storeId: 's1', now: new Date('2026-12-25T10:00:00Z')});
+  assert.deepEqual(r.ready.map(i => i.orderId), ['ok']);
+  const byId = Object.fromEntries(r.needs.map(i => [i.orderId, i.needs.map(n => n.code)]));
+  assert.deepEqual(byId.card, ['CARD_CHANGE']);
+  assert.deepEqual(byId.dup, ['DUPLICATE'], JSON.stringify(r.needs));
+});
+
+test('25/12: duplicate / card-change texts name the other invoice with its date', () => {
+  assert.equal(duplicateNeed({documentNumber: '1ΤΔΑ 846666', documentDate: '2026-10-14T00:00:00Z', totalGross: 142.79}).text,
+    'Πιθανό διπλό με το 1ΤΔΑ 846666 της 14/10/2026 (142,79 €): έλεγχος πρωτοτύπων');
+  assert.match(cardChangeNeed([{name: 'SPECIAL SANDWICH', currentCard: 'AQUA FLAVOURS', previousCard: 'SPECIAL SANDWICH'}]).text,
+    /Ένας κωδικός άλλαξε κάρτα είδους \(π\.χ\. SPECIAL SANDWICH: AQUA FLAVOURS αντί για SPECIAL SANDWICH\)/);
+  const {text} = readinessEmail({storeName: 'ΔΙΑΔΟΧΟΥ', date: '25/12/2026', r: {ready: [], pending: [], readyGross: 0, unmatchedCodes: [],
+    needs: [{orderId: 'x', invoiceNumber: '146066', supplierName: 'ΚΑΛΑΜΑΙΑ', issueDate: '2026-10-14', gross: 142.79, needs: [{code: 'DUPLICATE', text: 'Πιθανό διπλό'}]}]}});
+  assert.match(text, /• Πιθανό διπλό τιμολόγιο \(1\):\n {3}- ΚΑΛΑΜΑΙΑ 146066 της 14\/10\/2026 \(142,79 €\) — Πιθανό διπλό/);
 });
