@@ -3,7 +3,10 @@ const escape=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>'
 const percent=n=>Number(n).toLocaleString('el-GR',{maximumFractionDigits:2});
 const hint=r=>r.packHint?` · ΠΡΟΣ ΕΛΕΓΧΟ: μοιάζει συσκευασία των ${r.packHint}`:'';
 export const marginWarningText=rows=>`Προσοχή: ${rows.length} γραμμές προϊόντων με αρνητικό margin.\n${rows.map(r=>`${r.name} · ${r.sku||''} · ${percent(r.margin)}%${hint(r)}`).join('\n')}\nΕλέγξτε λιανική, κόστος ανά τεμάχιο, συσκευασία και αντιστοίχιση στην Αποθήκη.`;
-export const cardChangeWarningText=rows=>`Προσοχή: ${rows.length} γραμμές πάνε σε άλλη καρτέλα από τα προηγούμενα τιμολόγια.\n${rows.map(r=>`${r.name}\n   πριν: ${r.previousCard} (${r.previousInvoices} τιμολόγια) · τώρα: ${r.currentCard}`).join('\n')}\nΈλεγξε ότι είναι το σωστό είδος. Αλλιώς το απόθεμα και το κόστος μπαίνουν σε λάθος καρτέλα.`;
+const cardChangeLine=r=>r.kind==='SIZE_MISMATCH'?`άλλο μέγεθος: το τιμολόγιο γράφει ${r.invoiceMl} ml · καρτέλα: ${r.currentCard}`
+ :r.kind==='CARD_MISMATCH'?`η καρτέλα δεν μοιάζει: ${r.currentCard} · μήπως: ${r.suggestedCard}`
+ :`πριν: ${r.previousCard} (${r.previousInvoices} τιμολόγια) · τώρα: ${r.currentCard}`;
+export const cardChangeWarningText=rows=>`Προσοχή: ${rows.length} γραμμές ίσως πάνε σε λάθος καρτέλα.\n${rows.map(r=>`${r.name}\n   ${cardChangeLine(r)}`).join('\n')}\nΈλεγξε ότι είναι το σωστό είδος. Αλλιώς το απόθεμα και το κόστος μπαίνουν σε λάθος καρτέλα.`;
 const money=n=>Number(n).toLocaleString('el-GR',{minimumFractionDigits:2,maximumFractionDigits:3});
 export const costJumpWarningText=rows=>`Προσοχή: ${rows.length} γραμμές χωρίς λιανική με κόστος τεμαχίου πολύ πάνω από την προηγούμενη αγορά.\n${rows.map(r=>`${r.name} · ${r.sku||''} · ${money(r.netCost)} € αντί ${money(r.previousPieceCost)} € (×${percent(r.ratio)})${hint(r)}`).join('\n')}\nΣυνήθως σημαίνει κούτα καταχωρημένη ως 1 τεμάχιο.`;
 // Typing this word is the explicit "the line is correct as printed" choice.
@@ -32,7 +35,7 @@ export function invoiceMarginNoticeHtml(detail){
  </details>`:'';
  const cards=Array.isArray(detail.cardChangeWarnings)?detail.cardChangeWarnings:[];
  const card=cards.length?`<details data-card-change-warning open style="background:#fff7ed;color:#9a3412;padding:8px 12px;border:1px solid #ea580c">
- <summary style="cursor:pointer;font-weight:700">Προσοχή: ${cards.length} γραμμές πάνε σε άλλη καρτέλα από πριν</summary>
+ <summary style="cursor:pointer;font-weight:700">Προσοχή: ${cards.length} γραμμές ίσως πάνε σε λάθος καρτέλα</summary>
  <div style="max-height:min(20vh,150px);overflow:auto;white-space:pre-line">${escape(cardChangeWarningText(cards).split('\n').slice(1).join('\n'))}</div>
  </details>`:'';
  return card+margin+jump+pack;

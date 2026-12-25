@@ -10,6 +10,7 @@ import {createHash, randomUUID} from 'node:crypto';
 import {automationRecipients} from './automation-recipients.js';
 import {readSupplierCardChanges} from './supplier-card-changes.js';
 import {assertInvoiceStockAvailable} from '../lib/invoice-common-draft.js';
+import {readMissingCreditNotes} from './missing-credit-notes.js';
 
 export const INVOICE_READINESS_DIGEST = 'INVOICE_READINESS_DIGEST';
 const TOTAL_TOLERANCE = 0.05, MAX_DEEP_CHECKS = 40;
@@ -79,7 +80,11 @@ export async function invoiceReadiness(db, {companyId, storeId, days = 90, now =
     if (!bySupplier.has(key)) bySupplier.set(key, []);
     bySupplier.get(key).push({supplierCode: u.supplierCode || null, description: u.description || '', times: u.times});
   }
-  return {storeId, ready, needs, pending, readyGross: r2(ready.reduce((s, i) => s + i.gross, 0)),
+  // 26/12/2026: πιστωτικά του myDATA που λείπουν ή ακυρώθηκαν. Αποτυχία εδώ δεν σταματά τα υπόλοιπα.
+  let credits = [];
+  try {credits = await readMissingCreditNotes(db, {companyId, storeId, days, now});}
+  catch (error) {console.error('INVOICE_READINESS_CREDITS_FAILED', storeId, error?.message || error);}
+  return {storeId, ready, needs, pending, credits, readyGross: r2(ready.reduce((s, i) => s + i.gross, 0)),
     unmatchedCodes: [...bySupplier].map(([supplierName, codes]) => ({supplierName, codes}))};
 }
 
@@ -91,7 +96,8 @@ export function duplicateNeed(dup) {
 }
 export function cardChangeNeed(changes) {
   if (!changes?.length) return null;
-  const first = changes[0];
+  const moved = changes.filter(c => c.previousCard), first = moved[0] || changes[0];
+  if (!moved.length) return {code: 'CARD_CHANGE', text: `${changes.length === 1 ? 'Μία γραμμή ίσως πάει' : `${changes.length} γραμμές ίσως πάνε`} σε λάθος κάρτα είδους (π.χ. ${first.name}: ${first.currentCard}${first.kind === 'SIZE_MISMATCH' ? ', άλλο μέγεθος' : `, μήπως ${first.suggestedCard};`})`};
   return {code: 'CARD_CHANGE', text: `${changes.length === 1 ? 'Ένας κωδικός άλλαξε' : `${changes.length} κωδικοί άλλαξαν`} κάρτα είδους (π.χ. ${first.name}: ${first.currentCard} αντί για ${first.previousCard})`};
 }
 
@@ -124,7 +130,7 @@ async function finalizeBlocks(db, {companyId, storeId, row}) {
 }
 
 export function readinessFingerprint(r) {
-  const parts = [...r.ready.map(i => `R:${i.orderId}`), ...r.needs.map(i => `N:${i.orderId}:${i.needs.map(n => n.code).join(',')}`)].sort();
+  const parts = [...r.ready.map(i => `R:${i.orderId}`), ...r.needs.map(i => `N:${i.orderId}:${i.needs.map(n => n.code).join(',')}`), ...(r.credits || []).map(c => `C:${c.code}:${c.mark || c.invoiceNumber}`)].sort();
   return createHash('sha256').update(parts.join('|')).digest('hex').slice(0, 32);
 }
 
@@ -136,7 +142,7 @@ export function readinessEmail({storeName, date, r}) {
   const groups = new Map();
   for (const i of r.needs) for (const n of i.needs) {if (!groups.has(n.code)) groups.set(n.code, []); groups.get(n.code).push({i, n});}
   const titles = {ORIGINAL: 'Φωτογραφία ή PDF', SUPPLIER: 'Προμηθευτής που λείπει', MAPPING: 'Γραμμές χωρίς αντιστοίχιση είδους', PACK: 'Τεμάχια ανά κιβώτιο', TOTAL: 'Διαφορά συνόλου με το myDATA',
-    DUPLICATE: 'Πιθανό διπλό τιμολόγιο', CARD_CHANGE: 'Κωδικός που άλλαξε κάρτα είδους', BLOCKED: 'Δεν περνά την οριστικοποίηση'};
+    DUPLICATE: 'Πιθανό διπλό τιμολόγιο', CARD_CHANGE: 'Έλεγχος κάρτας είδους', BLOCKED: 'Δεν περνά την οριστικοποίηση'};
   const out = [`Τιμολόγια αγορών — ${clean(storeName)}, ${date}`, ''];
   out.push(r.ready.length ? `✅ ${r.ready.length} έτοιμα για τιμολόγηση (${eur(r.readyGross)}):` : '✅ Κανένα έτοιμο για τιμολόγηση αυτή τη στιγμή.');
   for (const i of r.ready.slice(0, 30)) out.push(`   - ${doc(i)}`);
@@ -146,6 +152,11 @@ export function readinessEmail({storeName, date, r}) {
     out.push('', `• ${titles[code]} (${g.length}):`);
     for (const {i, n} of g.slice(0, 25)) out.push(`   - ${doc(i)}${['MAPPING', 'PACK', 'TOTAL', 'DUPLICATE', 'CARD_CHANGE', 'BLOCKED'].includes(code) ? ' — ' + clean(n.text) : ''}`);
     if (g.length > 25) out.push(`   … και ${g.length - 25} ακόμα.`);
+  }
+  if (r.credits?.length) {
+    out.push('', `• Πιστωτικά του myDATA που δεν μετρούν στο πρόγραμμα (${r.credits.length} · ${eur(r.credits.reduce((s, c) => s + c.gross, 0))}):`);
+    for (const c of r.credits.slice(0, 25)) out.push(`   - ${doc(c)} — ${c.code === 'CANCELLED' ? 'ακυρωμένο στο πρόγραμμα' : 'δεν έχει καταχωρηθεί'}`);
+    if (r.credits.length > 25) out.push(`   … και ${r.credits.length - 25} ακόμα.`);
   }
   if (r.unmatchedCodes.length) {
     out.push('', 'Κωδικοί προμηθευτών χωρίς κάρτα είδους (μία αντιστοίχιση και τα επόμενα τιμολόγια έρχονται έτοιμα):');
@@ -180,14 +191,14 @@ export async function runInvoiceReadinessDigest(db, {store, send, now = new Date
   const fingerprint = readinessFingerprint(r);
   const [last] = await db.$queryRaw`SELECT "details"->>'fingerprint' AS "fingerprint" FROM "StoreOperatorAudit" WHERE "storeId"=${store.id}
     AND "eventType"=${INVOICE_READINESS_DIGEST} AND "details"->>'emailStatus' IN ('ACCEPTED','UNKNOWN','ATTEMPTING') ORDER BY "createdAt" DESC LIMIT 1`;
-  const nothing = !r.ready.length && !r.needs.length;
+  const nothing = !r.ready.length && !r.needs.length && !r.credits?.length;
   const unchanged = last?.fingerprint === fingerprint;
   const recipients = nothing || unchanged ? [] : (await automationRecipients(db, {companyId: store.companyId, storeId: store.id}));
   const status = nothing ? 'NOTHING' : unchanged ? 'UNCHANGED' : recipients.length ? 'ATTEMPTING' : 'RECIPIENT_UNAVAILABLE';
   const id = randomUUID();
   await db.$executeRaw`INSERT INTO "StoreOperatorAudit" ("id","companyId","storeId","operatorId","actorId","eventType","details")
     VALUES (${id},${store.companyId},${store.id},NULL,'SYSTEM_INVOICE_READINESS',${INVOICE_READINESS_DIGEST},${JSON.stringify({slot: slot.key, fingerprint,
-      ready: r.ready.length, needs: r.needs.length, pending: r.pending.length, readyGross: r.readyGross, emailStatus: status})}::jsonb)`;
+      ready: r.ready.length, needs: r.needs.length, pending: r.pending.length, credits: r.credits?.length || 0, readyGross: r.readyGross, emailStatus: status})}::jsonb)`;
   if (status !== 'ATTEMPTING') return {sent: 0, status};
   const mail = readinessEmail({storeName: store.name, date: slot.date, r});
   let accepted = 0;
