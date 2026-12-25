@@ -72,6 +72,10 @@ Branch `fix/preparation-stock-step2-20261225`. Αντικαθιστά το #4976
 
 Branch `fix/backup-hardening-20261225`. Αντικαθιστά το #4722. Χωρίς αλλαγή σε σχήμα, πρόγραμμα ή ρυθμίσεις. LAB NOT TESTED. [Checkpoint](CHANGES/2026-12-25-backup-hardening.md)
 
+## 25/12/2026 — Υπόλοιπο AI στην οθόνη του POS · ASSIGNED Claude · AWAITING CI
+
+Branch `feat/pos-ai-balance-20261225`. Ποσό σε όλους τους χειριστές, ανάλυση με δικαίωμα. Κεντρικά, για όλα τα καταστήματα. LAB NOT TESTED. [Checkpoint](CHANGES/2026-12-25-pos-ai-balance.md)
+
 ## 24/12/2026 — POS: άσκοπες κλήσεις και σφάλματα που δεν φαίνονταν · ASSIGNED Claude · AWAITING CI
 
 Branch `fix/pos-needless-calls-20261224`. Τραπέζια χωρίς 403, ελαφρύτερος έλεγχος αρνητικού περιθωρίου, καταμέτρηση απορρίψεων ανά λεπτό. Κεντρικά, για όλα τα καταστήματα. Καλύπτει το #4677. [Checkpoint](CHANGES/2026-12-24-pos-needless-calls.md)
