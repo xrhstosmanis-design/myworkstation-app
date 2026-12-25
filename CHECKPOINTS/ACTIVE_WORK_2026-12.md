@@ -2,6 +2,10 @@
 
 Συνέχεια του [`ACTIVE_WORK_2026.md`](ACTIVE_WORK_2026.md), που έφτασε τα ~460 KB και παραμένει **ανέπαφο ιστορικό** (358 εγγραφές έως 18/12/2026). Εφαρμογή του κοινού κανόνα συνέχειας στο [`COMMON_WORK_RULE.md`](../docs/roadmap/COMMON_WORK_RULE.md): όταν το Markdown μεγαλώσει, συνεχίζουμε σε νέο αρχείο με σύνδεσμο προς το προηγούμενο.
 
+## 25/12/2026 — Ασφάλεια ταμείου: χωρίς ψευδείς ειδοποιήσεις από διπλό barcode · ASSIGNED Claude · AWAITING CI
+
+Branch `fix/cash-guard-ignore-double-scan-20261225`. Διόρθωση του ίδιου είδους μέσα σε 10″ από το χτύπημα δεν μετρά στις «πολλές αφαιρέσεις». Κεντρικά. LAB NOT TESTED. [Checkpoint](CHANGES/2026-12-25-cash-guard-ignore-double-scan.md)
+
 ## 25/12/2026 — Συσκευασία σε τιμολόγια χωρίς κίνηση αποθήκης · ASSIGNED Claude · AWAITING CI
 
 Branch `fix/pack-repair-excluded-stock-20261225`. Η διόρθωση συσκευασίας δέχεται και τιμολόγια που τιμολογήθηκαν χωρίς αποθήκη (μόνο γραμμή, ποτέ απόθεμα), για όλα τα καταστήματα. Μία φορά: 17 γραμμές ΜΑΝΤΖΙΛΑΣ στη Διαδόχου. LAB NOT TESTED. [Checkpoint](CHANGES/2026-12-25-pack-repair-excluded-stock.md)
@@ -29,6 +33,10 @@ Branch `fix/ftext-pairing-no-monthly-stop-20261225`. Το Ριζαρείου σ�
 ## 25/12/2026 — Claude MCP: μετονομασία κουμπιού POS στη θέση του · ASSIGNED Claude · AWAITING CI
 
 Branch `feat/mcp-pos-button-rename-20261225`. `replaceLabel` στο `mws_prepare_pos_category_buttons` (π.χ. ΚΑΡΤΕΣ → ΕΙΣΙΤΗΡΙΑ στην Αχαρνών). LAB NOT TESTED. [Checkpoint](CHANGES/2026-12-25-mcp-pos-button-rename.md)
+## 25/12/2026 — Απενεργοποίηση εργαζομένου και είσοδος ταμείου · ASSIGNED Claude · AWAITING CI
+
+Branch `fix/deactivate-closes-till-login-20261225`. Κεντρικά. [Checkpoint](CHANGES/2026-12-25-deactivate-closes-till-login.md)
+
 ## 25/12/2026 — Αρχειοθέτηση πληρωμένων πρόχειρων πριν από την απογραφή · ASSIGNED Claude · AWAITING CI
 
 Branch `feat/archive-paid-drafts-20261225`. Με ρητό `archivePaid`, μόνο Ιδιοκτήτης/Super Admin και μόνο πριν από οριστική απογραφή· η πληρωμή δεν αλλάζει. Κεντρικά, για όλα τα καταστήματα. [Checkpoint](CHANGES/2026-12-25-archive-paid-drafts.md) Εγκαταστάθηκε 25/12 10:23 (#4984). Συμπλήρωμα `fix/archive-paid-flag-text-20261225` (#4988): η επιλογή δεκτή και από παλιότερες συνομιλίες Claude · AWAITING CI.
@@ -79,6 +87,14 @@ Branch `fix/backup-hardening-20261225`. Αντικαθιστά το #4722. Χω�
 ## 25/12/2026 — Email καταστήματος · ASSIGNED Claude · AWAITING CI
 
 Branch `feat/store-email-20261225`. Αντικαθιστά το #4606. Κεντρικά, για όλα τα καταστήματα. Πραγματικό Gmail NOT TESTED. [Checkpoint](CHANGES/2026-12-25-store-email.md)
+
+## 25/12/2026 — Υπόλοιπο AI στην οθόνη του POS · ASSIGNED Claude · AWAITING CI
+
+Branch `feat/pos-ai-balance-20261225`. Ποσό σε όλους τους χειριστές, ανάλυση με δικαίωμα. Κεντρικά, για όλα τα καταστήματα. LAB NOT TESTED. [Checkpoint](CHANGES/2026-12-25-pos-ai-balance.md)
+
+## 25/12/2026 — Κεντρικές προσφορές Excel: παράλειψη ίδιων, έλεγχος κελιών · ASSIGNED Claude · AWAITING CI
+
+Branch `fix/central-excel-offers-20261225`. Μεταφορά του #4674. Κεντρικά, για όλα τα καταστήματα. LAB NOT TESTED. [Checkpoint](CHANGES/2026-12-25-central-excel-offers.md)
 
 ## 24/12/2026 — POS: άσκοπες κλήσεις και σφάλματα που δεν φαίνονταν · ASSIGNED Claude · AWAITING CI
 
@@ -239,7 +255,11 @@ Branch `claude/staff-any-role-20261223`. Οι οθόνες εταιρείας δ
 
 Branch `fix/supplier-fill-vat-same-name-20261225`. [Checkpoint](CHANGES/2026-12-25-supplier-fill-vat-same-name.md)
 
-## 25/12/2026 — Παλιά κουμπιά POS σε συγχωνευμένες κάρτες · ASSIGNED Claude · AWAITING CI
+## 25/12/2026 — Τιμή πελάτη για το `gpt-5.6-sol` · ASSIGNED Claude · AWAITING CI
+
+Branch `fix/ai-sol-current-price-20261225`. [Checkpoint](CHANGES/2026-12-25-ai-sol-price.md)
+
+## 25/12/2026 — Παλιά κουμπιά POS σε συγχωνευμένες κάρτες · ASSIGNED Claude · CI PASS · DEPLOYED 25/12 · LIVE PASS
 
 Branch `fix/stale-merged-pos-buttons-20261225`. [Checkpoint](CHANGES/2026-12-25-merge-pos-buttons.md)
 

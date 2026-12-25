@@ -40,15 +40,15 @@ function workbookBase64(file) {
   });
 }
 
-function WorkbookPreview({ preview }) {
+function WorkbookPreview({ preview, published = false }) {
   return <section aria-label="Αποτέλεσμα ελέγχου Excel">
-    <p role="status">{preview.ready} αντιστοιχίσεις έτοιμες. {preview.items.length - preview.ready} αντιστοιχίσεις χωρίς ενεργό είδος στο κατάστημα.</p>
+    <p role="status">{published ? "Δημοσιεύτηκαν" : "Έτοιμες για δημοσίευση"} {preview.ready} προσφορές. Ήδη καταχωρισμένες {preview.items.filter(item => ["EXISTING", "KEPT"].includes(item.status)).length}. Χωρίς ενεργό είδος {preview.items.filter(item => item.status === "MISSING").length}.</p>
     {preview.problems.length > 0 && <ul role="alert">
       {preview.problems.map(problem => <li key={problem}>{problem}</li>)}
     </ul>}
     <div className="central-promotions-preview">
       <table>
-        <thead><tr><th>Γραμμή / Barcode</th><th>Κατάστημα</th><th>Είδος</th><th>Προσφορά</th></tr></thead>
+        <thead><tr><th>Γραμμή / Barcode</th><th>Κατάστημα</th><th>Είδος</th><th>Προσφορά</th><th>Κατάσταση</th></tr></thead>
         <tbody>
           {preview.items.map(item => <tr key={`${item.line}:${item.storeId}`}>
             <td>{item.line} · {item.barcode}</td>
@@ -57,6 +57,13 @@ function WorkbookPreview({ preview }) {
             <td>{item.status === "READY" && item.price !== null
               ? `${item.offer} · ${money.format(item.retail)} → ${money.format(item.price)}`
               : item.offer}</td>
+            <td>{{ READY: published ? "Δημοσιεύτηκε" : "Έτοιμη", EXISTING: "Υπάρχει ήδη", KEPT: "Διατηρείται το αρχικό διάστημα", CONFLICT: "Διαφορετική προσφορά", MISSING: "Παράλειψη" }[item.status]}
+              {item.status === "KEPT" && <div>
+                {new Date(item.validFrom).toLocaleString("el-GR", { timeZone: "Europe/Athens", hourCycle: "h23" })} έως {item.validUntil
+                  ? new Date(item.validUntil).toLocaleString("el-GR", { timeZone: "Europe/Athens", hourCycle: "h23" })
+                  : "χωρίς λήξη"}
+              </div>}
+            </td>
           </tr>)}
         </tbody>
       </table>
@@ -129,12 +136,13 @@ function CentralPromotionsPanel({ api }) {
         method: "POST",
         body: JSON.stringify({
           ...promotionTargets(form),
+          keepOverlaps: form.has("keepOverlaps"),
           base64: await workbookBase64(file),
           ...(commit ? { snapshot: preview?.snapshot } : {}),
         }),
       });
       if (commit) {
-        setExcelReceipt(result);
+        setExcelReceipt({ ...result, preview });
         setPreview(null);
       } else {
         setPreview(result);
@@ -253,6 +261,9 @@ function CentralPromotionsPanel({ api }) {
         <label>Έως <input name="until" type="datetime-local" required disabled={busy} /></label>
         <p>Η τιμή υπολογίζεται από τη λιανική κάθε καταστήματος και στρογγυλοποιείται στο πλησιέστερο 0,10 €.</p>
         {excel ? <>
+          <label className="check"><input type="checkbox" name="keepOverlaps" disabled={busy} />
+            Διατήρηση της ίδιας προσφοράς με διαφορετικές ώρες ή ημερομηνίες που επικαλύπτονται, χωρίς αλλαγή της διάρκειάς της
+          </label>
           <button type="submit" value="preview" disabled={busy || !targetCount}>Προεπισκόπηση Excel</button>
           {preview && <WorkbookPreview preview={preview} />}
           {preview && <button className="primary" type="submit" value="publish"
@@ -262,7 +273,7 @@ function CentralPromotionsPanel({ api }) {
         </button>}
       </form>
     </>}
-    {excel && excelReceipt && <p role="status">Δημοσιεύτηκαν {excelReceipt.published} προσφορές σε {excelReceipt.storeCount} καταστήματα.</p>}
+    {excel && excelReceipt && <><p role="status">Δημοσιεύτηκαν {excelReceipt.published} προσφορές σε {excelReceipt.storeCount} καταστήματα.</p><WorkbookPreview preview={excelReceipt.preview} published /></>}
     {!excel && result && <div role="status">
       <p>Δημοσιεύτηκαν {result.productCount} προϊόντα σε {result.storeIds.length} καταστήματα.</p>
       {result.productCount === 1 && <ul>

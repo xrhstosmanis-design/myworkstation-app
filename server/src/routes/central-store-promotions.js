@@ -167,6 +167,7 @@ router.post("/", async (req, res, next) => {
 
 const workbookFields = {
   ...targetFields,
+  keepOverlaps: z.boolean().optional(),
   base64: z.string().min(1).max(1398104),
 };
 
@@ -206,7 +207,23 @@ function workbookEndpoint(commit) {
           ORDER BY sp."storeId", b."barcode", p."id"
           FOR SHARE OF sp,p,b`;
         const dates = { validFrom: offer.validFrom, validUntil: offer.validUntil };
-        const { preview, companies } = planCentralPromotionWorkbook(rows, stores, matches, dates);
+        // Scope by the authorized stores and products. Keep the final locked overlap check for new rows.
+        const from = new Date(dates.validFrom);
+        const until = new Date(dates.validUntil);
+        const existing = matches.length ? await tx.$queryRaw`
+          SELECT ps."storeId", p."productId", p."promotionType", p."offerMode", p."validFrom", p."validUntil",
+                 p."discountPercent", p."discountAmount", p."saleQuantity", p."bonusQuantity",
+                 (p."validFrom" = ${from} AND p."validUntil" = ${until}) AS "exactPeriod",
+                 EXISTS (SELECT 1 FROM "PriceCatalogPromotionGiftProduct" g
+                         WHERE g."promotionId" = p.id AND g."companyId" = p."companyId") AS "hasGiftProducts"
+          FROM "PriceCatalogPromotion" p
+          JOIN "PriceCatalogPromotionStore" ps ON ps."promotionId" = p.id AND ps."companyId" = p."companyId"
+          JOIN "Store" s ON s.id = ps."storeId" AND s."companyId" = p."companyId"
+          WHERE ps."storeId" = ANY(${stores.map(store => store.id)}::text[])
+            AND p."productId" = ANY(${[...new Set(matches.map(match => match.id))]}::text[])
+            AND p.active AND p."validFrom" <= ${until} AND (p."validUntil" IS NULL OR p."validUntil" >= ${from})
+          FOR SHARE OF p, ps` : [];
+        const { preview, companies } = planCentralPromotionWorkbook(rows, stores, matches, dates, existing, offer.keepOverlaps);
         if (!commit) return preview;
         if (preview.snapshot !== offer.snapshot || preview.problems.length || !preview.ready) {
           throw centralPromotionError("Η προεπισκόπηση άλλαξε ή έχει εκκρεμότητες. Έλεγξε ξανά το Excel.", 409);

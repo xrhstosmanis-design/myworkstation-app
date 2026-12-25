@@ -40,6 +40,7 @@ export default function StoreWorkforceStatusAction({api, path, row, onChanged, d
     </label>
     <button type="submit" disabled={busy || disabled || reason.trim().length < 3}>Επιβεβαίωση</button>
     <button type="button" className="secondary" disabled={busy} onClick={() => {setOpen(false); setReason(''); setError('');}}>Ακύρωση</button>
+    {!active && <small>Κλείνει και η είσοδός του στο ταμείο. Οι βάρδιες και οι πληρωμές μένουν.</small>}
     {error && <p role="alert">{error}</p>}
   </form>;
 }
