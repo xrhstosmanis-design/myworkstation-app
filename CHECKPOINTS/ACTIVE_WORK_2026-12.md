@@ -2,6 +2,11 @@
 
 Συνέχεια του [`ACTIVE_WORK_2026.md`](ACTIVE_WORK_2026.md), που έφτασε τα ~460 KB και παραμένει **ανέπαφο ιστορικό** (358 εγγραφές έως 18/12/2026). Εφαρμογή του κοινού κανόνα συνέχειας στο [`COMMON_WORK_RULE.md`](../docs/roadmap/COMMON_WORK_RULE.md): όταν το Markdown μεγαλώσει, συνεχίζουμε σε νέο αρχείο με σύνδεσμο προς το προηγούμενο.
 
+
+## 25/12/2026 — Αυτόματη «Συμπλήρωση» για πρόχειρα με PDF μετά από νέο αναγνώστη · AWAITING LAB
+
+Με απαίτηση του ιδιοκτήτη, οι γραμμές δεν συμπληρώνονται πια με το χέρι. Κάθε αυτόματη λήψη myDATA (ανά 15′) ξαναδοκιμάζει μία φορά, ανά έκδοση αναγνωστών, τα κενά πρόχειρα με αποθηκευμένο PDF. Checkpoint: [`CHANGES/2026-12-25-auto-pdf-prefill-retry.md`](CHANGES/2026-12-25-auto-pdf-prefill-retry.md).
+
 ## 26/12/2026 — Απλό PDF: αυτοματισμοί «Σύνδεση με Claude» · ASSIGNED Claude · AWAITING CI
 
 Branch `docs/claude-automations-store-guide-20261226`. Υποχρεωτικό PDF μίας σελίδας μετά την ενεργοποίηση στη Διαδόχου. [Checkpoint](CHANGES/2026-12-26-claude-automations-store-guide.md)
