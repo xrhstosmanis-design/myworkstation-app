@@ -41,6 +41,10 @@ Branch `fix/preparation-guard-step1-20261225`. Καμία αλλαγή στη β
 
 Branch `fix/preparation-stock-step2-20261225`. Αντικαθιστά το #4976. Ανεβαίνει μόνο αφού είναι ζωντανό το βήμα 1. [Checkpoint](CHANGES/2026-12-25-preparation-stock-step2.md)
 
+## 25/12/2026 — Νυχτερινό backup: όρια αναμονής και σωστή αναφορά · ASSIGNED Claude · AWAITING CI
+
+Branch `fix/backup-hardening-20261225`. Αντικαθιστά το #4722. Χωρίς αλλαγή σε σχήμα, πρόγραμμα ή ρυθμίσεις. LAB NOT TESTED. [Checkpoint](CHANGES/2026-12-25-backup-hardening.md)
+
 ## 24/12/2026 — POS: άσκοπες κλήσεις και σφάλματα που δεν φαίνονταν · ASSIGNED Claude · AWAITING CI
 
 Branch `fix/pos-needless-calls-20261224`. Τραπέζια χωρίς 403, ελαφρύτερος έλεγχος αρνητικού περιθωρίου, καταμέτρηση απορρίψεων ανά λεπτό. Κεντρικά, για όλα τα καταστήματα. Καλύπτει το #4677. [Checkpoint](CHANGES/2026-12-24-pos-needless-calls.md)

@@ -356,6 +356,8 @@ jobs:
         run: node server/e2e/pilot-backup-restore-source-invariants.mjs
       - name: Verify backup monitor delivery through transient failures
         run: node --test ops/backup/test/monitor-delivery-retry.test.mjs
+      - name: Verify backup stream limits and process cleanup
+        run: python3 ops/backup/test/transfer_limits_test.py
       - name: Verify KAT safe vault adjustment invariants
         run: node server/e2e/kat-safe-vault-adjustment-invariants.mjs
       - name: Verify KAT aggregate pre-install readiness
