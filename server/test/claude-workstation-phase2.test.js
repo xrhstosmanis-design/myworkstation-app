@@ -57,7 +57,7 @@ test('store health: owner path uses native sales, cash overview per terminal hea
   const calls = [];
   const native = async (g, r) => {calls.push(r);
     if (r.path === '/api/commerce/sales/advanced-report') return {ok: true, status: 200, data: r.query.from === r.query.to ? {summary: {sales: 10, revenue: '50'}, hours: [{hour: 8, sales: 10}]} : {daily: fridays}};
-    if (r.path.endsWith('/daily-summary')) return {ok: true, status: 200, data: {sessions: [{id: 'x', terminalPos: 'POS-01', closedAt: new Date(Date.now() - 20 * 3600_000).toISOString(), openedAt: new Date(Date.now() - 28 * 3600_000).toISOString()}]}};
+    if (r.path.endsWith('/daily-summary')) return {ok: true, status: 200, data: {sessions: [{id: 'x', terminalPos: 'POS-01', closedAt: new Date(Date.now() - 2 * 86_400_000).toISOString(), openedAt: new Date(Date.now() - 2 * 86_400_000 - 8 * 3600_000).toISOString()}]}};
     if (r.path.endsWith('/overview')) return {ok: true, status: 200, data: {openSession: {openedByName: 'Ν', openedAt: new Date(Date.now() - 2 * 3600_000).toISOString()}, offlineSync: {counts: {pending: 0, failed: 0}}}};
     return {ok: false, status: 404};
   };
