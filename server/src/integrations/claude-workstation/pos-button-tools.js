@@ -33,7 +33,12 @@ async function readPos(grant, ctx, storeId) {
   return {layout, version: Number(r.data?.layoutVersion || 0), products: Array.isArray(r.data?.products) ? r.data.products : []};
 }
 // Ίδιο κουμπί αν υπάρχει (ίδια ονομασία)· αλλιώς πρώτη κενή θέση· αλλιώς νέα θέση στο τέλος.
-export function targetSlot(categories, name) {
+export function targetSlot(categories, name, replaceLabel = null) {
+  // Μετονομασία στη θέση του (π.χ. «ΚΑΡΤΕΣ» → «ΕΙΣΙΤΗΡΙΑ»), 25/12/2026.
+  if (replaceLabel) {
+    const at = categories.findIndex(b => norm(b?.label) === norm(replaceLabel) || norm(b?.categoryName) === norm(replaceLabel));
+    return at >= 0 ? {index: at, mode: 'RENAME'} : null;
+  }
   const same = categories.findIndex(b => norm(b?.label) === norm(name) || norm(b?.categoryName) === norm(name));
   if (same >= 0) return {index: same, mode: 'REPLACE'};
   const empty = categories.findIndex(isEmptySlot);
@@ -56,14 +61,16 @@ function summarize(b) {
 
 export const posButtonTools = [
   {name: 'mws_prepare_pos_category_buttons', title: 'Προετοιμασία κουμπιού κατηγορίας POS με υποκατηγορίες', readOnly: true,
-    description: 'Ετοιμάζει (ΔΕΝ εκτελεί) ένα κουμπί κατηγορίας στο POS ενός καταστήματος με υποκατηγορίες και τα προϊόντα τους — π.χ. «ΕΙΣΙΤΗΡΙΑ» με «ΟΛΟΚΛΗΡΑ» και «ΜΕΙΩΜΕΝΑ». Όπως η «Ρύθμιση πλήκτρων» του POS: έως 12 υποκατηγορίες, έως 40 προϊόντα η καθεμία. Αν υπάρχει ήδη κουμπί με την ίδια ονομασία αντικαθίσταται· αλλιώς μπαίνει στην πρώτη κενή θέση. Τα productIds από mws_find_products. Μόνο Ιδιοκτήτης/Super Admin. Αποθήκευση μόνο με mws_confirm μετά από ρητό ναι· αν η διάταξη αλλάξει στο μεταξύ, η αποθήκευση απορρίπτεται.',
+    description: 'Ετοιμάζει (ΔΕΝ εκτελεί) ένα κουμπί κατηγορίας στο POS ενός καταστήματος με υποκατηγορίες και τα προϊόντα τους — π.χ. «ΕΙΣΙΤΗΡΙΑ» με «ΟΛΟΚΛΗΡΑ» και «ΜΕΙΩΜΕΝΑ». Όπως η «Ρύθμιση πλήκτρων» του POS: έως 12 υποκατηγορίες, έως 40 προϊόντα η καθεμία. Αν υπάρχει ήδη κουμπί με την ίδια ονομασία αντικαθίσταται· με replaceLabel αντικαθίσταται και μετονομάζεται άλλο κουμπί στη θέση του· αλλιώς μπαίνει στην πρώτη κενή θέση. Τα productIds από mws_find_products. Μόνο Ιδιοκτήτης/Super Admin. Αποθήκευση μόνο με mws_confirm μετά από ρητό ναι· αν η διάταξη αλλάξει στο μεταξύ, η αποθήκευση απορρίπτεται.',
     inputSchema: {type: 'object', additionalProperties: false, required: ['storeId', 'label', 'children'], properties: {
       storeId: {type: 'string'}, label: {type: 'string', minLength: 1, maxLength: 40, description: 'Ονομασία κουμπιού, π.χ. ΕΙΣΙΤΗΡΙΑ'},
+      replaceLabel: {type: 'string', minLength: 1, maxLength: 40, description: 'Προαιρετικό: ονομασία υπάρχοντος κουμπιού που αντικαθίσταται και μετονομάζεται στη θέση του (π.χ. ΚΑΡΤΕΣ)'},
       color: {type: 'string', pattern: '^#[0-9a-fA-F]{6}$'},
       children: {type: 'array', minItems: 1, maxItems: MAX_CHILDREN, items: {type: 'object', additionalProperties: false, required: ['label', 'productIds'], properties: {
         label: {type: 'string', minLength: 1, maxLength: 40}, productIds: {type: 'array', minItems: 1, maxItems: MAX_CHILD_PRODUCTS, items: {type: 'string'}}}}}}},
     async run(grant, args, ctx) {
-      only(args, ['storeId', 'label', 'color', 'children']);
+      only(args, ['storeId', 'label', 'replaceLabel', 'color', 'children']);
+      const replaceLabel = args.replaceLabel === undefined ? null : label(args.replaceLabel);
       if (grant.kind === 'STAFF') return {ok: false, reason: 'Τα πλήκτρα POS μέσω Claude αλλάζουν από Ιδιοκτήτη ή Super Admin.'};
       if (typeof args.storeId !== 'string' || !ID.test(args.storeId)) fail('MWS_INVALID_ARGUMENTS', 422);
       if (args.color !== undefined && (typeof args.color !== 'string' || !COLOR.test(args.color))) fail('MWS_INVALID_ARGUMENTS', 422);
@@ -81,13 +88,14 @@ export const posButtonTools = [
       const byId = new Map(pos.products.map(p => [p.id, p]));
       const missing = children.flatMap(c => c.productIds.filter(id => !byId.has(id)));
       if (missing.length) return {ok: false, reason: 'Κάποια προϊόντα δεν είναι ενεργά στο POS του καταστήματος.', missingProductIds: missing};
-      const slot = targetSlot(pos.layout.categories, name);
-      if (!slot) return {ok: false, reason: `Δεν υπάρχει κενή θέση κατηγορίας (έως ${MAX_CATEGORIES}).`};
+      const slot = targetSlot(pos.layout.categories, name, replaceLabel);
+      if (!slot) return {ok: false, reason: replaceLabel ? `Δεν βρέθηκε κουμπί «${replaceLabel}» στο POS.` : `Δεν υπάρχει κενή θέση κατηγορίας (έως ${MAX_CATEGORIES}).`};
+      if (replaceLabel && norm(replaceLabel) !== norm(name) && pos.layout.categories.some((b, i) => i !== slot.index && norm(b?.label) === norm(name))) return {ok: false, reason: `Υπάρχει ήδη άλλο κουμπί «${name}».`};
       const previous = summarize(pos.layout.categories[slot.index]);
       const c = ctx.confirmations.create(grant, {action: 'POS_CATEGORY_BUTTONS', storeId,
-        payload: {storeId, name, color: args.color || null, children, expectedVersion: pos.version, slotIndex: slot.index}});
+        payload: {storeId, name, replaceLabel, color: args.color || null, children, expectedVersion: pos.version, slotIndex: slot.index}});
       return {ok: true, action: 'Κουμπί κατηγορίας POS με υποκατηγορίες', storeId, button: name, layoutVersion: pos.version,
-        position: slot.index + 1, mode: {REPLACE: 'Αντικαθιστά το υπάρχον κουμπί', EMPTY_SLOT: 'Σε κενή θέση', NEW_SLOT: 'Σε νέα θέση στο τέλος'}[slot.mode], replaces: previous,
+        position: slot.index + 1, mode: {RENAME: `Αντικαθιστά και μετονομάζει το κουμπί «${replaceLabel}»`, REPLACE: 'Αντικαθιστά το υπάρχον κουμπί', EMPTY_SLOT: 'Σε κενή θέση', NEW_SLOT: 'Σε νέα θέση στο τέλος'}[slot.mode], replaces: previous,
         children: children.map(ch => ({label: ch.label, count: ch.productIds.length,
           products: ch.productIds.map(id => ({productId: id, name: byId.get(id).name, price: byId.get(id).salePrice ?? null}))})),
         effect: 'Αλλάζει μόνο αυτό το κουμπί κατηγορίας· τα υπόλοιπα πλήκτρα, οι τιμές και το απόθεμα δεν αγγίζονται. Εμφανίζεται στο POS μετά την ανανέωση της οθόνης.', ...c};
@@ -96,11 +104,11 @@ export const posButtonTools = [
 
 export const posButtonConfirm = {
   async POS_CATEGORY_BUTTONS(grant, ctx, item) {
-    const {storeId, name, color, children, expectedVersion, slotIndex} = item.payload;
+    const {storeId, name, replaceLabel = null, color, children, expectedVersion, slotIndex} = item.payload;
     const pos = await readPos(grant, ctx, storeId);
     if (pos.error) return {ok: false, reason: pos.error};
     if (pos.version !== expectedVersion) return {ok: false, reason: 'Η διάταξη πλήκτρων άλλαξε μετά την προεπισκόπηση. Ετοίμασε ξανά.'};
-    const slot = targetSlot(pos.layout.categories, name);
+    const slot = targetSlot(pos.layout.categories, name, replaceLabel);
     if (!slot || slot.index !== slotIndex) return {ok: false, reason: 'Η θέση του κουμπιού άλλαξε. Ετοίμασε ξανά.'};
     const layout = {...pos.layout, quickKeys: [...pos.layout.quickKeys], categories: [...pos.layout.categories]};
     delete layout.audienceSettings;

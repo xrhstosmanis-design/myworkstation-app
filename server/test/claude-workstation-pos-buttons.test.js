@@ -62,3 +62,15 @@ test('POS category buttons: unknown products, staff, and a layout changed after 
   assert.equal(done.ok, false); assert.match(done.reason, /άλλαξε/);
   assert.equal(calls.filter(c => c.method === 'PUT').length, 0);
 });
+
+test('POS category buttons: replaceLabel renames another button in place and keeps id/color', async () => {
+  const cats = [{id: 'category-15', label: 'ΚΑΡΤΕΣ', categoryName: 'ΚΑΡΤΕΣ', productCodes: ['p3'], color: '#00aa00'}];
+  const {state, ctx} = stub(cats);
+  const p = await callClaudeTool(grant(), 'mws_prepare_pos_category_buttons', {...args, replaceLabel: 'καρτες'}, ctx);
+  assert.equal(p.ok, true); assert.equal(p.position, 1); assert.match(p.mode, /μετονομάζει/); assert.equal(p.replaces.label, 'ΚΑΡΤΕΣ');
+  await callClaudeTool(grant(), 'mws_confirm', {confirmationId: p.confirmationId}, ctx);
+  const b = state.layout.categories[0];
+  assert.equal(b.id, 'category-15'); assert.equal(b.color, '#00aa00'); assert.equal(b.label, 'ΕΙΣΙΤΗΡΙΑ');
+  const missing = await callClaudeTool(grant(), 'mws_prepare_pos_category_buttons', {...args, replaceLabel: 'ΑΝΥΠΑΡΚΤΟ'}, ctx);
+  assert.equal(missing.ok, false);
+});
