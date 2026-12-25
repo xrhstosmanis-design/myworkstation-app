@@ -2,6 +2,10 @@
 
 Συνέχεια του [`ACTIVE_WORK_2026.md`](ACTIVE_WORK_2026.md), που έφτασε τα ~460 KB και παραμένει **ανέπαφο ιστορικό** (358 εγγραφές έως 18/12/2026). Εφαρμογή του κοινού κανόνα συνέχειας στο [`COMMON_WORK_RULE.md`](../docs/roadmap/COMMON_WORK_RULE.md): όταν το Markdown μεγαλώσει, συνεχίζουμε σε νέο αρχείο με σύνδεσμο προς το προηγούμενο.
 
+## 25/12/2026 — Φθηνότερος προμηθευτής: χωρίς καπνικά (ΦΠΑ 0) · ASSIGNED Claude · AWAITING CI
+
+Branch `fix/cheaper-supplier-skip-vat-zero-20261225`. Είδη με ΦΠΑ 0 (τσιγάρα, κάρτες, εισιτήρια) δεν εμφανίζονται ως ευκαιρία φθηνότερης αγοράς. Κεντρικά. LAB NOT TESTED. [Checkpoint](CHANGES/2026-12-25-cheaper-supplier-skip-vat-zero.md)
+
 ## 25/12/2026 — «Έτοιμα τιμολόγια»: έλεγχος διπλού και αλλαγής κάρτας πριν φανούν έτοιμα · ASSIGNED Claude · AWAITING CI
 
 Branch `fix/invoice-readiness-duplicate-mapping-20261225`. Ό,τι φαίνεται έτοιμο περνά από τους ίδιους ελέγχους με την οριστικοποίηση (πιθανό διπλό, κωδικός που άλλαξε κάρτα), μόνο ανάγνωση. Κεντρικά. LAB NOT TESTED. [Checkpoint](CHANGES/2026-12-25-invoice-readiness-finalize-checks.md)
