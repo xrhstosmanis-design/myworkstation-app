@@ -6,6 +6,11 @@
 
 Ο Super Admin περνά και επιβεβαιώνει τα τμήματα από την οθόνη. Τα έξι καταστήματα με ελεγμένο προφίλ δεν αλλάζουν. AWAITING CI. [Checkpoint](CHANGES/2026-12-26-rbs-store-departments.md)
 
+
+## 25/12/2026 — Αναγνώστης γραμμών rapidsign.gr (ΚΕΝΤΡΟ ΚΙΝΗΤΗΣ ΤΗΛΕΦΩΝΙΑΣ) κεντρικά · AWAITING LAB
+
+Τα 3 τιμολόγια 1.1 της Λυκόβρυσης (3.763,91 / 4.401,27 / 4.103,13 €) διαβάζονται. Κωδικός, περιγραφή και ποσότητα έρχονται από το PDF, ενώ αξίες και ΦΠΑ από το XML. Checkpoint: [`CHANGES/2026-12-25-rapidsign-lines.md`](CHANGES/2026-12-25-rapidsign-lines.md).
+
 ## 26/12/2026 — Φύλακας κέρδους: χωρίς «ύποπτα» από παλιά δώρα · ASSIGNED Claude · AWAITING CI
 
 Branch `fix/profit-guard-ignore-gift-lines-20261226`. Γεγονότα αύξησης κόστους με προηγούμενο κόστος < 0,02 € (παλιά δώρα) δεν μετρούν. Κεντρικά. LAB NOT TESTED. [Checkpoint](CHANGES/2026-12-26-profit-guard-ignore-gift-previous-cost.md)
@@ -107,6 +112,10 @@ Branch `feat/pos-ai-balance-20261225`. Ποσό σε όλους τους χει�
 ## 25/12/2026 — Κεντρικές προσφορές Excel: παράλειψη ίδιων, έλεγχος κελιών · ASSIGNED Claude · AWAITING CI
 
 Branch `fix/central-excel-offers-20261225`. Μεταφορά του #4674. Κεντρικά, για όλα τα καταστήματα. LAB NOT TESTED. [Checkpoint](CHANGES/2026-12-25-central-excel-offers.md)
+
+## 25/12/2026 — Email καταστήματος · ASSIGNED Claude · AWAITING CI
+
+Branch `feat/store-email-20261225`. Αντικαθιστά το #4606. Κεντρικά, για όλα τα καταστήματα. Πραγματικό Gmail NOT TESTED. [Checkpoint](CHANGES/2026-12-25-store-email.md)
 
 ## 24/12/2026 — POS: άσκοπες κλήσεις και σφάλματα που δεν φαίνονταν · ASSIGNED Claude · AWAITING CI
 
