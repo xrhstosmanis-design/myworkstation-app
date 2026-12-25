@@ -6,6 +6,7 @@ import CompanyAuthorityReadiness,{companyAuthoritySupported} from './backoffice/
 import React,{useEffect,useRef,useState} from 'react';
 import {staffProfiles,staffCapabilities,staffPermissionSections,changeStaffCapability} from '../../../shared/backoffice-staff.mjs';
 import ClaudeConnectInfo from './backoffice/ClaudeConnectInfo.jsx';
+import ActivityReportSettings from './backoffice/ActivityReportSettings.jsx';
 import './backoffice-staff.css';
 import {staffCompanyCapabilities,staffCompanyPermissionSections,validStaffCompanyCapabilities,changeStaffCompanyCapability} from '../../../shared/backoffice-staff-company.mjs';
 const OperatorManagementPanel=React.lazy(()=>import('./commerce/OperatorManagementPanel.jsx'));
@@ -106,6 +107,7 @@ export default function BackofficeStaffAdmin({api,workforceEmployeeId,legacyMain
     {area==='POS'&&<section aria-label="Δικαιώματα χειριστών POS"><label>Κατάστημα POS<select value={posStoreId} onChange={e=>setPosStoreId(e.target.value)}><option value="">Επίλεξε κατάστημα</option>{data?.stores.map(s=><option key={s.id} value={s.id}>{s.name}</option>)}</select></label>{posStoreId&&data?.stores.some(s=>s.id===posStoreId)&&<React.Suspense fallback={<p role="status">Φόρτωση χειριστών…</p>}><OperatorManagementPanel key={posStoreId} api={api} legacyMaintenance={legacyMaintenance} store={data.stores.find(s=>s.id===posStoreId)} onClose={()=>setPosStoreId('')}/></React.Suspense>}</section>}
     <div hidden={area!=='BACKOFFICE'}>
     {!legacyMaintenance&&!workforcePath&&<ClaudeConnectInfo api={api} data={data} reload={load}/>}
+    {!legacyMaintenance&&!workforcePath&&<ActivityReportSettings api={api} data={data}/>}
     <p>Ο ρόλος περιγράφει τη θέση του χειριστή. Τα επιλεγμένα δικαιώματα ορίζουν την πρόσβασή του. Η αλλαγή ρόλου δεν αλλάζει αυτόματα τα δικαιώματα.</p>
     {error&&<p role="alert">{error}</p>}{message&&<p role="status">{message}</p>}
     {!workforcePath&&<div className="staff-actions"><button type="button" disabled={busy} onClick={()=>{setEdit(null);setCeilingAccount(null);load()}}>Ανανέωση λίστας</button>{!legacyMaintenance&&<button type="button" disabled={busy||!data} onClick={()=>open(null)}>Νέος χειριστής</button>}</div>}

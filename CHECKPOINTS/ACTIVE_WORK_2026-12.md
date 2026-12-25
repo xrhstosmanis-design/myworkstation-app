@@ -3,6 +3,10 @@
 Συνέχεια του [`ACTIVE_WORK_2026.md`](ACTIVE_WORK_2026.md), που έφτασε τα ~460 KB και παραμένει **ανέπαφο ιστορικό** (358 εγγραφές έως 18/12/2026). Εφαρμογή του κοινού κανόνα συνέχειας στο [`COMMON_WORK_RULE.md`](../docs/roadmap/COMMON_WORK_RULE.md): όταν το Markdown μεγαλώσει, συνεχίζουμε σε νέο αρχείο με σύνδεσμο προς το προηγούμενο.
 
 
+## 26/12/2026 — Εβδομαδιαία αναφορά BackOffice στον ιδιοκτήτη · ASSIGNED Claude · AWAITING CI
+
+Branch `feature/backoffice-activity-report`. Χρόνος και εργασίες ανά χρήστη BackOffice, κάθε Δευτέρα, μόνο σε καταστήματα με «Σύνδεση με Claude». Κλειστή αρχικά, με ενημέρωση εργαζομένων. LAB NOT TESTED. [Checkpoint](CHANGES/2026-12-26-backoffice-activity-report.md)
+
 ## 25/12/2026 — Αναγνώστης γραμμών rapidsign.gr (ΚΕΝΤΡΟ ΚΙΝΗΤΗΣ ΤΗΛΕΦΩΝΙΑΣ) κεντρικά · AWAITING LAB
 
 Τα 3 τιμολόγια 1.1 της Λυκόβρυσης (3.763,91 / 4.401,27 / 4.103,13 €) διαβάζονται. Κωδικός, περιγραφή και ποσότητα έρχονται από το PDF, ενώ αξίες και ΦΠΑ από το XML. Checkpoint: [`CHANGES/2026-12-25-rapidsign-lines.md`](CHANGES/2026-12-25-rapidsign-lines.md).

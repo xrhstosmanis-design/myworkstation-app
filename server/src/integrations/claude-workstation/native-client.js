@@ -24,7 +24,7 @@ export function createNativeClient({nativeOrigin, fetchImpl = fetch, timeoutMs =
     if (url.origin !== nativeOrigin) fail('MWS_TOOL_INVALID', 500);
     for (const [k, v] of Object.entries(query || {})) if (v !== undefined && v !== null && v !== '') url.searchParams.set(k, String(v));
     // `authorization` is only ever a native support token issued for this grant.
-    const headers = {Authorization: authorization || grant.identity.authorization, Accept: 'application/json'};
+    const headers = {Authorization: authorization || grant.identity.authorization, Accept: 'application/json', 'x-mws-via': 'claude'};
     // Staff requests are scoped by the native store header, as in the BackOffice.
     if (grant.kind === 'STAFF' && storeId !== undefined) {
       if (typeof storeId !== 'string' || !storeId) fail('MWS_STORE_REQUIRED', 422);

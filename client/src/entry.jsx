@@ -46,6 +46,7 @@ import {installPosCheckoutSafety} from "./pos-checkout-safety.js";
 import {installModuleUiEnforcement} from "./module-ui-enforcement.js";
 import {installOwnerPasswordChangeGate} from "./owner-password-change.js";
 import {installBackofficeSessionRenewal} from "./backoffice-session-renewal.js";
+import {installBackofficeActivityTracking} from "./backoffice-activity-tracking.js";
 import "./purchase-order-invoice-supplier-bridge.js";
 import "./purchase-order-invoice-create-hotfix.js";
 import "./components/platform/platform-security.css";
@@ -118,7 +119,7 @@ function RemoteAssistAcceptance({jobId}){const[code,setCode]=useState(""),[messa
 
 if(platformMatch||(!chatMatch&&!posMatch&&!storeMatch&&!inspectionMatch&&!inventoryMatch&&!remoteAssistMatch&&!katTestMatch&&!n40AuditMatch))installN40VisibleReadTrace();
 installPosCheckoutSafety();
-if(!n40AuditMatch&&!chatMatch&&!posMatch&&!storeMatch&&!inspectionMatch&&!inventoryMatch&&!remoteAssistMatch)installBackofficeSessionRenewal();
+if(!n40AuditMatch&&!chatMatch&&!posMatch&&!storeMatch&&!inspectionMatch&&!inventoryMatch&&!remoteAssistMatch){installBackofficeActivityTracking();installBackofficeSessionRenewal();}
 installTouchKeyboard();
 installBackofficeColumnFilters();
 installBulkPricePreview();
