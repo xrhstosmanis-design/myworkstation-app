@@ -196,7 +196,11 @@ Branch `claude/staff-any-role-20261223`. Οι οθόνες εταιρείας δ
 
 Branch `fix/supplier-fill-vat-same-name-20261225`. [Checkpoint](CHANGES/2026-12-25-supplier-fill-vat-same-name.md)
 
-## 25/12/2026 — Κόστος κιβωτίου στο τεμάχιο · ASSIGNED Claude · AWAITING CI
+## 25/12/2026 — Διπλή μετατροπή κιβωτίου στο απόθεμα της Ριζαρείου · ASSIGNED Claude · AWAITING CI
+
+Branch `fix/rizareiou-double-pack-stock-20261225`. [Checkpoint](CHANGES/2026-12-25-double-pack-stock.md)
+
+## 25/12/2026 — Κόστος κιβωτίου στο τεμάχιο · ASSIGNED Claude · CI PASS · DEPLOYED 25/12 · 8 είδη LIVE PASS
 
 Branch `fix/pack-cost-diadoxou-drakou-20261225`. Οκτώ είδη και έλεγχος στην Οριστικοποίηση. [Checkpoint](CHANGES/2026-12-25-carton-cost-on-piece.md)
 
