@@ -25,3 +25,7 @@ Owner: σελίδα Claude. Branch `feat/archive-paid-drafts-20261225`. Κεντ
 ### Tests
 
 `purchase-archive.test.js` και `claude-workstation-archive.test.js`: ρόλοι, απογραφή, κατανομή, καμία εγγραφή σε πληρωμή, αποστολή του `archivePaid` μόνο όταν ζητηθεί.
+
+### Συμπλήρωμα ίδιας ημέρας
+
+Συνομιλία Claude που είχε ανοίξει πριν από την εγκατάσταση απορριπτόταν (`MWS_INVALID_ARGUMENTS`) μόνο όταν έστελνε `archivePaid`. Πιθανή αιτία: το στέλνει ως κείμενο. Δεκτά πλέον και τα ακριβή κείμενα `true`/`false`· οτιδήποτε άλλο απορρίπτεται. Branch `fix/archive-paid-flag-text-20261225`.
