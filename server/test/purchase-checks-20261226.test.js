@@ -36,6 +36,9 @@ test('26/12 #4: same number, day, type and amount is reviewed across supplier ca
   assert.equal(sameNumberReceiptForReview(a, {...a, documentNumber: '37599', totalGross: 37.24}), true);
   for (const patch of [{documentNumber: '37598'}, {documentDate: '2026-10-14'}, {documentType: 'CREDIT_NOTE'}, {totalGross: 37.3}, {totalGross: 0}])
     assert.equal(sameNumberReceiptForReview(a, {...a, ...patch}), false, JSON.stringify(patch));
+  for (const [x, y] of [['ΤΛΔΑ0037599', 'ΤΛΑ 37599'], ['01 166478', '166478'], ['ΤΔΑ 6305', '6305']])
+    assert.equal(sameNumberReceiptForReview({...a, documentNumber: x}, {...a, documentNumber: y}), true, x);
+  assert.equal(sameNumberReceiptForReview({...a, documentNumber: '505 17113'}, {...a, documentNumber: '506 17113'}), false);
   assert.equal(sameNumberReceiptForReview({...a, documentNumber: 'Α 105'}, {...a, documentNumber: '105'}), false);
 });
 

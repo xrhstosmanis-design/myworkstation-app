@@ -44,10 +44,12 @@ export function sameSupplierReceiptForReview(left,right){
 }
 // 26/12/2026: ίδιος αριθμός, ημέρα, τύπος και ποσό σε δύο καρτέλες προμηθευτή (OHONOS χωρίς ΑΦΜ, ΜΟΥΧΑΛΗΣ με λάθος ΑΦΜ)
 // ή με άλλη ανάγνωση της σειράς (ΤΛΔΑ/ΤΛΑ, 01 166478/166478). Μόνο για έλεγχο, ποτέ για αυτόματη ένωση.
+// Άλλη τυπωμένη σειρά (505 / 506) είναι άλλο τιμολόγιο· η μία σειρά πρέπει να λείπει ή να είναι ελλιπής ανάγνωση της άλλης.
+const seriesReadingOf=(left,right)=>{const [short,long]=left.length<=right.length?[left,right]:[right,left];let i=0;for(const c of long)if(c===short[i])i++;return i===short.length};
 export function sameNumberReceiptForReview(left,right){
  const a=invoiceNumberParts(left.documentNumber),b=invoiceNumberParts(right.documentNumber);
  const grossA=amount(left.totalGross),grossB=amount(right.totalGross);
- return Boolean(a.number.length>=4&&a.number===b.number&&day(left.documentDate)&&day(left.documentDate)===day(right.documentDate)
+ return Boolean(a.number.length>=4&&a.number===b.number&&seriesReadingOf(a.series,b.series)&&day(left.documentDate)&&day(left.documentDate)===day(right.documentDate)
   &&left.documentType&&left.documentType===right.documentType&&grossA>0&&grossB>0&&Math.abs(grossA-grossB)<=.050001);
 }
 // Long numeric-only spellings can corroborate an OCR date discrepancy.
