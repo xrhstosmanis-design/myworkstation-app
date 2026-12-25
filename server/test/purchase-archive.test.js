@@ -9,9 +9,11 @@ function fakeDb(state){
     $queryRaw:async(strings,...v)=>{const sql=strings.join("?");
       if(/FROM "PurchaseOrder"\s+WHERE "id"/.test(sql))return state.orders[v[0]]?[state.orders[v[0]]]:[];
       if(sql.includes('FROM "PurchaseOrderPosting"'))return state.posted?.includes(v[0])?[{}]:[];
+      if(sql.includes('FROM "Stocktake"'))return state.countedBefore?.includes(v[0])?[{id:"st"}]:[];
+      if(sql.includes('FROM "SupplierPaymentAllocation"'))return state.allocated?.includes(v[1])?[{}]:[];
       if(sql.includes('FROM "PurchaseDocument"'))return state.docs[v[0]]?[state.docs[v[0]]]:[];
       if(sql.includes('FROM "InvoiceStockPosting"'))return [];
-      if(sql.includes("to_regclass"))return [{name:null}];
+      if(sql.includes("to_regclass"))return [{name:state.allocated?"SupplierPaymentAllocation":null}];
       if(sql.includes('JOIN "DocumentInbox"'))return state.inbox?[state.inbox]:[];
       if(sql.includes('FROM "StoreOperatorAudit"'))return state.lastArchive?[{details:state.lastArchive}]:[];
       if(sql.includes('FROM "MyDataInboundDocument"'))return [];
@@ -56,4 +58,17 @@ test("λίστα 2 §3: final awaiting invoice (no stock) is archived and restor
   await createPurchaseArchiveHandlers({db:back}).unarchiveBatch({user:owner,body:{storeId:"st1",orderIds:["f1"],reason:"λάθος"}},r2,e=>{throw e});
   assert.equal(r2.body.results[0].status,"FINAL");
   assert.ok(back.writes.some(w=>w.includes(`UPDATE "PurchaseOrder" SET "status"=?`)&&w.includes('"FINAL"')));
+});
+
+test("paid drafts: explicit archivePaid, owner only, before a counted stocktake; the payment is never touched",async()=>{
+  const draft=id=>({status:"NEW",sourceDocumentId:id,awaitingInvoice:false,reopenVersion:0});
+  const make=()=>fakeDb({orders:{o1:draft("d1"),o2:draft("d2"),o3:draft("d3")},countedBefore:["d1","d2"],allocated:["d2"],
+    docs:{d1:{id:"d1",status:"DRAFT",paymentTransactionId:"pay1"},d2:{id:"d2",status:"DRAFT",paymentTransactionId:null},d3:{id:"d3",status:"DRAFT",paymentTransactionId:"pay3"}}});
+  const run=async(user,extra)=>{const db=make(),r=res();await createPurchaseArchiveHandlers({db}).archiveBatch({user,body:{storeId:"st1",orderIds:["o1","o2","o3"],reason:"πριν από την απογραφή",...extra}},r,e=>{throw e});return {db,reasons:r.body.results.map(x=>x.reason||"ok")}};
+  assert.deepEqual((await run(owner,{})).reasons,["PAID","PAID","PAID"]);
+  assert.deepEqual((await run({...owner,role:"MANAGER"},{archivePaid:true})).reasons,["PAID_OWNER_ONLY","PAID_OWNER_ONLY","PAID_OWNER_ONLY"]);
+  const done=await run(owner,{archivePaid:true});
+  assert.deepEqual(done.reasons,["ok","ok","PAID_NOT_BEFORE_STOCKTAKE"]);
+  assert.ok(done.db.writes.some(w=>w.includes("paidKept")&&w.includes("pay1")));
+  assert.equal(done.db.writes.some(w=>/"StoreTransaction"|"SupplierPayment|"paymentTransactionId"=/.test(w.split("|")[0])),false);
 });

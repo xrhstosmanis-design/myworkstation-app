@@ -32,16 +32,18 @@ async function headerOf(grant, ctx, storeId, orderId) {
 }
 export const ARCHIVE_REASONS = {OLD: 'Παλιό', DUPLICATE_POS: 'Διπλό POS', NOT_MERCHANDISE: 'Δεν είναι εμπόρευμα', CANCELLED: 'Ακυρωμένο'};
 const REFUSAL = {FINAL_WITH_STOCK: 'Οριστικό με καταχωρημένο απόθεμα.', NOT_FOUND: 'Δεν βρέθηκε.', NOT_DRAFT: 'Δεν είναι πρόχειρο.', AWAITING_INVOICE: 'Σε αναμονή τιμολογίου.', REOPENED: 'Έχει επαναφερθεί.',
-  POSTED: 'Έχει καταχωριστεί/κινήσει απόθεμα.', NOT_CREDIT_NOTE: 'Δεν είναι πιστωτικό.', NO_SUPPLIER: 'Χωρίς προμηθευτή.', NO_NUMBER: 'Χωρίς αριθμό.', NO_DOCUMENT: 'Χωρίς παραστατικό.', BAD_AMOUNTS: 'Ποσά που δεν συμφωνούν.', ALREADY_POSTED: 'Υπάρχει ήδη εγκεκριμένο πιστωτικό με τον ίδιο αριθμό.', DOCUMENT_NOT_DRAFT: 'Το παραστατικό δεν είναι πρόχειρο.', PAID: 'Έχει πληρωμή.', NOT_ARCHIVED: 'Δεν είναι αρχειοθετημένο.'};
+  POSTED: 'Έχει καταχωριστεί/κινήσει απόθεμα.', NOT_CREDIT_NOTE: 'Δεν είναι πιστωτικό.', NO_SUPPLIER: 'Χωρίς προμηθευτή.', NO_NUMBER: 'Χωρίς αριθμό.', NO_DOCUMENT: 'Χωρίς παραστατικό.', BAD_AMOUNTS: 'Ποσά που δεν συμφωνούν.', ALREADY_POSTED: 'Υπάρχει ήδη εγκεκριμένο πιστωτικό με τον ίδιο αριθμό.', DOCUMENT_NOT_DRAFT: 'Το παραστατικό δεν είναι πρόχειρο.', PAID: 'Έχει πληρωμή.', PAID_OWNER_ONLY: 'Έχει πληρωμή· το αρχειοθετεί μόνο ο Ιδιοκτήτης ή ο Super Admin.', PAID_NOT_BEFORE_STOCKTAKE: 'Έχει πληρωμή και δεν είναι πριν από οριστική απογραφή του καταστήματος.', NOT_ARCHIVED: 'Δεν είναι αρχειοθετημένο.'};
 
 export const archiveTools = [
   {name: 'mws_prepare_archive_purchase_invoices', title: 'Προετοιμασία αρχειοθέτησης/επαναφοράς τιμολογίων αγοράς', readOnly: true,
-    description: 'Ετοιμάζει (ΔΕΝ εκτελεί) αρχειοθέτηση έως 50 πρόχειρων τιμολογίων αγοράς ενός καταστήματος μαζί, με υποχρεωτική αιτιολογία (π.χ. «προμήθεια τράπεζας», «διπλό POS/myDATA», «πριν από την έναρξη 7/11/2026»), ή επαναφορά από αρχειοθέτηση (restore=true). Για «όλα τα πρόχειρα πριν από ημερομηνία Χ» πάρε πρώτα τη λίστα με mws_purchase_invoices (status NEW). Αρχειοθετούνται μόνο πρόχειρα χωρίς καταχώριση, απόθεμα ή πληρωμή· τα υπόλοιπα φαίνονται ως «δεν επιτρέπεται». Δείξε την προεπισκόπηση και κάλεσε mws_confirm μόνο μετά από ρητό ναι.',
+    description: 'Ετοιμάζει (ΔΕΝ εκτελεί) αρχειοθέτηση έως 50 πρόχειρων τιμολογίων αγοράς ενός καταστήματος μαζί, με υποχρεωτική αιτιολογία (π.χ. «προμήθεια τράπεζας», «διπλό POS/myDATA», «πριν από την έναρξη 7/11/2026»), ή επαναφορά από αρχειοθέτηση (restore=true). Για «όλα τα πρόχειρα πριν από ημερομηνία Χ» πάρε πρώτα τη λίστα με mws_purchase_invoices (status NEW). Αρχειοθετούνται μόνο πρόχειρα χωρίς καταχώριση, απόθεμα ή πληρωμή· τα υπόλοιπα φαίνονται ως «δεν επιτρέπεται». Με archivePaid=true (μόνο αν το ζήτησε ρητά ο χρήστης) και τα πληρωμένα, εφόσον είναι πριν από οριστική απογραφή του καταστήματος· η πληρωμή μένει όπως είναι. Δείξε την προεπισκόπηση και κάλεσε mws_confirm μόνο μετά από ρητό ναι.',
     inputSchema: {type: 'object', additionalProperties: false, required: ['storeId', 'orderIds', 'reason'], properties: {storeId: {type: 'string'},
       orderIds: {type: 'array', minItems: 1, maxItems: 50, items: {type: 'string'}}, reason: {type: 'string', minLength: 3, maxLength: 250}, restore: {type: 'boolean'},
+      archivePaid: {type: 'boolean', description: 'true = και πρόχειρα με πληρωμή, μόνο πριν από οριστική απογραφή. Η πληρωμή δεν αλλάζει.'},
       reasonCategory: {type: 'string', enum: Object.keys(ARCHIVE_REASONS), description: 'Υποχρεωτικό για αρχειοθέτηση: OLD παλιό, DUPLICATE_POS διπλό POS, NOT_MERCHANDISE δεν είναι εμπόρευμα, CANCELLED ακυρωμένο'}}},
     async run(grant, args, ctx) {
-      only(args, ['storeId', 'orderIds', 'reason', 'restore', 'reasonCategory']);
+      only(args, ['storeId', 'orderIds', 'reason', 'restore', 'reasonCategory', 'archivePaid']);
+      if (args.archivePaid !== undefined && typeof args.archivePaid !== 'boolean') fail('MWS_INVALID_ARGUMENTS', 422);
       if (grant.kind === 'STAFF') return {ok: false, reason: 'Η αρχειοθέτηση μέσω Claude γίνεται από Ιδιοκτήτη ή Super Admin.'};
       const storeId = str(args.storeId, {pattern: ID, required: true}), reason = str(args.reason, {min: 3, max: 300, required: true});
       const restore = args.restore === true;
@@ -66,10 +68,10 @@ export const archiveTools = [
       });
       const ok = rows.filter(r => r.eligible);
       if (!ok.length) return {ok: false, reason: restore ? 'Κανένα αρχειοθετημένο τιμολόγιο για επαναφορά.' : 'Κανένα πρόχειρο που μπορεί να αρχειοθετηθεί.', rows};
-      const c = ctx.confirmations.create(grant, {action: restore ? 'UNARCHIVE_PURCHASES' : 'ARCHIVE_PURCHASES', storeId, payload: {storeId, orderIds: ok.map(r => r.orderId), reason: fullReason}});
+      const c = ctx.confirmations.create(grant, {action: restore ? 'UNARCHIVE_PURCHASES' : 'ARCHIVE_PURCHASES', storeId, payload: {storeId, orderIds: ok.map(r => r.orderId), reason: fullReason, ...(!restore && args.archivePaid === true ? {archivePaid: true} : {})}});
       return {ok: true, action: restore ? 'Επαναφορά από αρχειοθέτηση' : 'Αρχειοθέτηση τιμολογίων (πρόχειρα / οριστικά χωρίς απόθεμα)', storeId, reason: fullReason, count: ok.length,
         totalGross: Math.round(ok.reduce((t, r) => t + (r.gross || 0), 0) * 100) / 100, invoices: ok, notAllowed: rows.filter(r => !r.eligible),
-        effect: restore ? 'Επιστρέφουν στην προηγούμενη κατάσταση (πρόχειρο ή οριστικό που περιμένει τιμολόγηση) (και η θυρίδα myDATA στην προηγούμενη κατάσταση).' : 'Φεύγουν από τα πρόχειρα· δεν αγγίζεται απόθεμα, πληρωμές ή myDATA. Επαναφέρονται με restore=true.', ...c};
+        effect: restore ? 'Επιστρέφουν στην προηγούμενη κατάσταση (πρόχειρο ή οριστικό που περιμένει τιμολόγηση) (και η θυρίδα myDATA στην προηγούμενη κατάσταση).' : `Φεύγουν από τα πρόχειρα· δεν αγγίζεται απόθεμα, πληρωμές ή myDATA. Επαναφέρονται με restore=true.${args.archivePaid === true ? ' Όσα έχουν πληρωμή αρχειοθετούνται μόνο αν είναι πριν από οριστική απογραφή· η πληρωμή τους μένει στη βάρδια και στον προμηθευτή.' : ''}`, ...c};
     }},
   {name: 'mws_prepare_drafts_as_expense', title: 'Προετοιμασία «έξοδο, όχι εμπόρευμα»', readOnly: true,
     description: 'Ετοιμάζει (ΔΕΝ εκτελεί) χαρακτηρισμό έως 50 πρόχειρων τιμολογίων αγοράς ως ΕΞΟΔΟ, όχι εμπόρευμα (προμήθειες τράπεζας, εξοπλισμός όπως κινητά/tablet/scanner, σιδηρικά, παλέτες, έξοδα νομιμοποίησης). Για καθένα δημιουργείται εγκεκριμένο παραστατικό εξόδου (ίδιος αριθμός, ημερομηνία, εκδότης, καθαρή αξία/ΦΠΑ/σύνολο) χωρίς είδη και χωρίς κίνηση αποθήκης, και το πρόχειρο αγοράς αρχειοθετείται με την αιτιολογία. Μόνο τιμολόγια (όχι πιστωτικά) με θετικά ποσά. Δείξε την προεπισκόπηση και κάλεσε mws_confirm μόνο μετά από ρητό ναι.',
@@ -175,5 +177,5 @@ async function batch(grant, ctx, item, path) {
   const r = await storeCall(grant, ctx, item.storeId, {method: 'POST', path: `/api/purchase-orders/${path}`, body: item.payload});
   if (!r.ok) return failure(r);
   return {ok: r.data?.ok !== false, done: r.data?.done ?? 0, refused: r.data?.refused ?? 0,
-    results: (r.data?.results || []).map(x => ({orderId: x.orderId, ok: x.ok, ...(x.idempotent ? {already: true} : {}), ...(x.ok ? {} : {why: REFUSAL[x.reason] || x.reason})}))};
+    results: (r.data?.results || []).map(x => ({orderId: x.orderId, ok: x.ok, ...(x.idempotent ? {already: true} : {}), ...(x.paidKept ? {paymentKept: true} : {}), ...(x.ok ? {} : {why: REFUSAL[x.reason] || x.reason})}))};
 }
