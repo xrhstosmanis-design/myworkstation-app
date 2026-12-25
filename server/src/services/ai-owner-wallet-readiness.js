@@ -1,8 +1,15 @@
 import {externalServiceReadiness} from './ai-variable-service-tariffs.js';
 import {getMailConfig} from './mail.js';
-import {tariffFor,reserveAmount,walletError} from './ai-owner-wallet-contract.js';
+import {tariffFor,reserveRequestAmount,walletError} from './ai-owner-wallet-contract.js';
 import {ASSISTANT_OUTPUT_TOKENS,ASSISTANT_RECOVERY_TOKENS} from './assistant-answer-response.js';
+import {assistantTariffSchedule} from './ai-invoice-tariffs.js';
 import {invoiceWalletCompanyAllowed} from './ai-invoice-company-scope.js';
+
+// Output limit of the staff schedule reading; without it the hold covers the model's full output.
+export const SCHEDULE_OUTPUT_TOKENS=32000;
+// Indicative hold: a long question with the longest allowed answer. The real hold is computed per request.
+const INDICATIVE_INPUT_TOKENS=60000;
+const indicativeHold=(tariff,output)=>String(reserveRequestAmount(tariff,{inputTokens:Math.min(INDICATIVE_INPUT_TOKENS,tariff.contextTokens),maxOutputTokens:Math.min(output,tariff.maxOutputTokens)}));
 
 // Platform-admin metadata only. Never return the environment or credentials.
 export function ownerWalletReadiness(env=process.env,availableMicros='0'){
@@ -10,9 +17,9 @@ export function ownerWalletReadiness(env=process.env,availableMicros='0'){
   const providerConfigured=Boolean(env.OPENAI_API_KEY);
   let tariff=null,maxReservationMicros=null;
   try{
-    tariff=tariffFor(model,env.AI_OWNER_WALLET_TARIFFS);
+    tariff=tariffFor(model,assistantTariffSchedule(env));
     if(tariff.maxOutputTokens<Math.max(1200,ASSISTANT_OUTPUT_TOKENS,ASSISTANT_RECOVERY_TOKENS))throw walletError('AI_WALLET_TARIFF_REQUIRED',503);
-    maxReservationMicros=String(reserveAmount(tariff));
+    maxReservationMicros=indicativeHold(tariff,ASSISTANT_RECOVERY_TOKENS);
   }catch{tariff=null}
   const ready=providerConfigured&&Boolean(tariff);
   return {model,providerConfigured,tariffConfigured:Boolean(tariff),ready,
@@ -36,7 +43,7 @@ export function walletServiceConfiguration(env=process.env,companyId,invoiceEnab
   return {
     customerServices:{
       cashPapers:{metered:true,model:env.OPENAI_COMMAND_CENTER_MODEL||'gpt-5.6-sol'},
-      staffSchedule:(()=>{const model=env.OPENAI_SCHEDULE_MODEL||'gpt-5.6-sol';try{const tariff=tariffFor(model,env.AI_OWNER_WALLET_TARIFFS);return {model,ready:Boolean(env.OPENAI_API_KEY),maxReservationMicros:String(reserveAmount(tariff))};}catch{return {model,ready:false,code:'AI_WALLET_TARIFF_REQUIRED'};}})(),
+      staffSchedule:(()=>{const model=env.OPENAI_SCHEDULE_MODEL||'gpt-5.6-sol';try{const tariff=tariffFor(model,assistantTariffSchedule(env));return {model,ready:Boolean(env.OPENAI_API_KEY),maxReservationMicros:indicativeHold(tariff,SCHEDULE_OUTPUT_TOKENS)};}catch{return {model,ready:false,code:'AI_WALLET_TARIFF_REQUIRED'};}})(),
       selectedCustomerAssistant:{metered:true},externalSearch:externalServiceReadiness(env),
       centralAdministration:'PLATFORM_INTERNAL',automaticCashChecks:'NO_PAID_PROVIDER',automaticReports:'NO_AI_PROVIDER',video:'NO_AI_PROVIDER_IDENTIFIED'
     },
