@@ -1,3 +1,4 @@
+import StoreEmail from "./store/StoreEmail.jsx";
 import {allowedFinancialModes} from '../../../shared/financial-consumption.mjs';
 import {Boxes, ChartNoAxesCombined, ChevronDown, ClipboardList, Headset, ReceiptText, ShoppingCart, UsersRound} from "lucide-react";
 import CompanyAuthorityReadiness,{companyAuthoritySupported} from './backoffice/CompanyAuthorityReadiness.jsx';
@@ -274,6 +275,7 @@ export default function BackofficeStaffWorkspace({api,user,onLogout}){
           onClick={()=>showCommerce('legacy')}><BriefcaseBusiness/>Λοιπές εμπορικές λειτουργίες</button>}
         {openCommerce&&<button type="button" className="cloud-refresh" disabled={locked} onClick={openCommerce}><BriefcaseBusiness/>Εμπορική λειτουργία</button>}
         {capabilities.includes('invoices.read')&&<button type="button" className="cloud-refresh" aria-expanded={view==='invoices'} disabled={locked} onClick={openInvoices}>Θυρίδα τιμολογίων καταστήματος</button>}
+        {capabilities.includes('store-email.read')&&<StoreEmail key={storeId} api={scoped} storeId={storeId} storeName={selected.name} disabled={locked} canArchive={capabilities.includes('invoices.upload-original')}/>}
         {canOpenSupplierComparison&&<button type="button" className="cloud-refresh" aria-expanded={view==='supplier-comparison'} disabled={locked}
           onClick={()=>setView(view==='supplier-comparison'?'':'supplier-comparison')}>Σύγκριση προμηθευτών</button>}
         {canSeeCashPhotos&&<button type="button" className="cloud-refresh" aria-expanded={view==='cash-photos'}

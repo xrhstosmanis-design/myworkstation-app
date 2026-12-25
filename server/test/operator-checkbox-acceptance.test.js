@@ -66,8 +66,9 @@ test('actual operator editor toggles every retained checkbox and preserves remov
   // Freeze the retained rights explicitly: a new shared key needs a deliberate
   // acceptance update, not a silent checkbox-count increase.
   const legacyKeys=['orderSuggestionsPos','inventoryPos','inventoryMerge','postPurchaseInvoice','editInvoiceProductTaxonomy','editDescription','newProduct','stockPos','confirmDeleteSale','editPosButtons','closeWithoutPrint','deleteSaleReason','addBarcode','onlineBarcode','changeRetail','returnItems','customersPos','customerCardOnly','thirdPartyPayment','hidePrinter','supplierPayment','sameShiftPayments','transferAmount','shiftTransactionsPos','allShiftTransactionsPos','cash','initialCash','closeShift','cards'];
-  assert.deepEqual(new Set(POS_PERMISSIONS.map(([key])=>key)),new Set([...legacyKeys,'supplierReturnsPos','createInvoiceSupplier','archivePurchaseInvoiceDraft','correctInvoiceSupplier','emailPurchaseOrder','cameraClipsPos']));
+  assert.deepEqual(new Set(POS_PERMISSIONS.map(([key])=>key)),new Set([...legacyKeys,'supplierReturnsPos','createInvoiceSupplier','archivePurchaseInvoiceDraft','correctInvoiceSupplier','emailPurchaseOrder','cameraClipsPos','storeEmailRead']));
   assert.equal(boxes.find(box=>box.closest('label')?.textContent.includes('Βίντεο εξωτερικών καμερών'))?.checked,false);
+  assert.equal(boxes.find(box=>box.closest('label')?.textContent.includes('Email καταστήματος (PoS)'))?.checked,false);
   assert.equal(new Set(POS_PERMISSIONS.map(([key])=>key)).size,POS_PERMISSIONS.length);
   const labelOf=box=>box.closest('label')?.textContent.trim();
   assert.deepEqual(new Set(boxes.map(labelOf)),new Set(['Πρόσβαση στις Πωλήσεις (PoS)','ενεργός',...POS_PERMISSIONS.map(([,label])=>label)]));
@@ -103,7 +104,7 @@ test('actual operator editor toggles every retained checkbox and preserves remov
   const {supplierComparisonPos,...retainedPermissions}=saves[0].permissions;
   assert.equal(supplierComparisonPos,true);
   const enabledReviewed=Object.entries(retainedPermissions).filter(([key,value])=>value&&!['stockBackoffice','mixedPaymentChange','centralCashPos','editDescription'].includes(key)).map(([key])=>key);
-  assert.deepEqual(new Set(enabledReviewed),new Set([...legacyKeys.filter(key=>key!=='editDescription'),'supplierReturnsPos','createInvoiceSupplier','archivePurchaseInvoiceDraft','correctInvoiceSupplier','emailPurchaseOrder','cameraClipsPos']));
+  assert.deepEqual(new Set(enabledReviewed),new Set([...legacyKeys.filter(key=>key!=='editDescription'),'supplierReturnsPos','createInvoiceSupplier','archivePurchaseInvoiceDraft','correctInvoiceSupplier','emailPurchaseOrder','cameraClipsPos','storeEmailRead']));
   for(const [key]of POS_PERMISSIONS)assert.equal(saves[0].permissions[key],true,key+' round-trips through the actual editor save');
   for(const key of ['stockBackoffice','mixedPaymentChange','centralCashPos'])assert.equal(saves[0].permissions[key],true,key+' removed legacy value is preserved');
   assert.equal(saves[0].permissions.postPurchaseInvoice,true);

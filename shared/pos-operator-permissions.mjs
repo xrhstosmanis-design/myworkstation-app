@@ -35,7 +35,8 @@ export const POS_PERMISSIONS=[
   ["initialCash","με αρχικό Ταμείο"],
   ["closeShift","Κλείσιμο βάρδιας (PoS)"],
   ["cards","Κάρτες"],
-  ["cameraClipsPos","Βίντεο εξωτερικών καμερών (PoS)"]
+  ["cameraClipsPos","Βίντεο εξωτερικών καμερών (PoS)"],
+  ["storeEmailRead","Email καταστήματος (PoS)"]
 ];
 
 export const POS_MENU_PERMISSIONS = [["orders", "Παραγγελίες (Τιμολόγια / Παραλαβές στο PoS)"]];
