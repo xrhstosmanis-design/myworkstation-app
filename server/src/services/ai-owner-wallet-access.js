@@ -1,5 +1,7 @@
 import {walletError} from './ai-owner-wallet-contract.js';
 
+export const AI_WALLET_POS_PERMISSION='aiWalletPos';
+
 export function createWalletAccess(db){
   async function actor(req){
     const u=req.user;
@@ -25,5 +27,20 @@ export function createWalletAccess(db){
     if(!storeId||!companyId||!(await db.$queryRaw`SELECT s."id" FROM "Store" s JOIN "Company" c ON c."id"=s."companyId" WHERE s."id"=${storeId} AND s."companyId"=${companyId} AND s."active"=TRUE AND c."active"=TRUE`).length)throw walletError('AI_WALLET_SCOPE_DENIED',404);
     return {companyId,storeId,actorId:user.id};
   }
-  return {platform,owner};
+  // The amount is visible to every operator of the store. The movements need the permission
+  // that the owner or Super Admin gives per operator; it is closed for everybody by default.
+  async function posBalance(req){
+    const u=req.user,storeId=req.params.storeId;
+    if(u?.tokenType!=='STORE_OPERATOR'||!u.operatorSessionId||!storeId||u.storeId!==storeId||!u.companyId)throw walletError('AI_WALLET_ROLE_DENIED',403);
+    return {companyId:u.companyId,storeId,actorId:u.operatorId||u.id};
+  }
+  async function posDetails(req){
+    const scope=await posBalance(req);
+    const [row]=await db.$queryRaw`SELECT p."permissions"->${AI_WALLET_POS_PERMISSION}::text='true'::jsonb AS "allowed" FROM "StoreOperatorCredential" c
+      JOIN "StoreOperatorProfile" p ON p."companyId"=c."companyId" AND p."storeId"=c."storeId" AND p."employeeId"=c."employeeId"
+      WHERE c."id"=${scope.actorId} AND c."companyId"=${scope.companyId} AND c."storeId"=${scope.storeId} AND c."active"=TRUE AND p."posAccess" IS DISTINCT FROM FALSE LIMIT 1`;
+    if(row?.allowed!==true)throw walletError('AI_WALLET_POS_DENIED',403);
+    return scope;
+  }
+  return {platform,owner,posBalance,posDetails};
 }
