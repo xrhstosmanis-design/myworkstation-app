@@ -42,7 +42,7 @@ export default function AiOwnerWalletAdmin({api,companies=[],onClose}){
       {data.activationReadiness&&<section aria-label="Ετοιμότητα χρέωσης AI">
         <p>Βοηθός Ιδιοκτήτη · Μοντέλο: {data.activationReadiness.model}</p>
         <p>{data.activationReadiness.ready?'Ο τιμοκατάλογος είναι διαθέσιμος για ενεργοποίηση.':data.activationReadiness.providerConfigured?'Απαιτείται έγκυρος τιμοκατάλογος πριν ενεργοποιηθεί η χρέωση.':'Απαιτείται ενεργή σύνδεση AI πριν ενεργοποιηθεί η χρέωση.'}</p>
-        {data.activationReadiness.maxReservationMicros&&<p>Μέγιστη προσωρινή δέσμευση ανά κλήση: {walletMoney(data.activationReadiness.maxReservationMicros)}. Η τελική χρέωση υπολογίζεται από την πραγματική χρήση.{!data.activationReadiness.availableEnough&&' Το τρέχον υπόλοιπο δεν επαρκεί για τη δέσμευση.'}</p>}
+        {data.activationReadiness.maxReservationMicros&&<p>Ενδεικτική προσωρινή δέσμευση ανά κλήση: {walletMoney(data.activationReadiness.maxReservationMicros)}. Η τελική χρέωση υπολογίζεται από την πραγματική χρήση.{!data.activationReadiness.availableEnough&&' Το τρέχον υπόλοιπο δεν επαρκεί για τη δέσμευση.'}</p>}
       </section>}
       <p>Η χρέωση καλύπτει τις κλήσεις AI του Βοηθού Ιδιοκτήτη, την ανάγνωση χαρτιών ταμείου, τους κανόνες προγράμματος εργαζομένων και την ανάλυση συγκεκριμένου καταστήματος από Super Admin. Κάθε υπηρεσία απαιτεί έγκυρη τιμή και διαθέσιμο υπόλοιπο. {data.meteredFeatures?.includes('INVOICE_OPENAI')?'Περιλαμβάνονται οι αναγνώσεις τιμολογίων με AI.':'Η χρέωση αναγνώσεων τιμολογίων είναι ανενεργή.'}</p>
       {data.serviceConfiguration?.customerServices&&<section aria-label="Ετοιμότητα πρόσθετων υπηρεσιών">

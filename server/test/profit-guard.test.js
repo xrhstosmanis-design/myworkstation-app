@@ -102,3 +102,9 @@ test('25/12: fixed-price items (VAT 0) get no retail suggestion, smoking accesso
   assert.match(src, /WHERE COALESCE\(sp\."active",TRUE\) AND COALESCE\(p\."vatRate",0\)>0\n/);
   assert.doesNotMatch(src, /ΚΑΠΝ\|/);
 });
+
+test('26/12: cost events whose previous card cost was ~0 (old gift lines) are not price increases', () => {
+  const src = readFileSync(new URL('../src/services/profit-guard.js', import.meta.url), 'utf8');
+  assert.match(src, /export const PROFIT_GUARD_MIN_PREVIOUS_COST = 0\.02;/);
+  assert.match(src, /\(a\."details"->>'previousCost'\)::numeric >= \$\{PROFIT_GUARD_MIN_PREVIOUS_COST\}/);
+});
