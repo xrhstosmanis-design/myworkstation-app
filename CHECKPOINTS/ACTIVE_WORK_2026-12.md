@@ -223,7 +223,11 @@ Branch `claude/staff-any-role-20261223`. Οι οθόνες εταιρείας δ
 
 Branch `fix/supplier-fill-vat-same-name-20261225`. [Checkpoint](CHANGES/2026-12-25-supplier-fill-vat-same-name.md)
 
-## 25/12/2026 — Συγχώνευση ειδών: τα πλήκτρα του POS ακολουθούν · ASSIGNED Claude · AWAITING CI
+## 25/12/2026 — Παλιά κουμπιά POS σε συγχωνευμένες κάρτες · ASSIGNED Claude · AWAITING CI
+
+Branch `fix/stale-merged-pos-buttons-20261225`. [Checkpoint](CHANGES/2026-12-25-merge-pos-buttons.md)
+
+## 25/12/2026 — Συγχώνευση ειδών: τα πλήκτρα του POS ακολουθούν · ASSIGNED Claude · CI PASS · DEPLOYED 25/12 · LIVE PASS
 
 Branch `fix/merge-pos-buttons-20261225`. [Checkpoint](CHANGES/2026-12-25-merge-pos-buttons.md)
 
