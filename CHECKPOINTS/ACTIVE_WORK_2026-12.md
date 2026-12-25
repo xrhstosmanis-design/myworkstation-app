@@ -2,6 +2,10 @@
 
 Συνέχεια του [`ACTIVE_WORK_2026.md`](ACTIVE_WORK_2026.md), που έφτασε τα ~460 KB και παραμένει **ανέπαφο ιστορικό** (358 εγγραφές έως 18/12/2026). Εφαρμογή του κοινού κανόνα συνέχειας στο [`COMMON_WORK_RULE.md`](../docs/roadmap/COMMON_WORK_RULE.md): όταν το Markdown μεγαλώσει, συνεχίζουμε σε νέο αρχείο με σύνδεσμο προς το προηγούμενο.
 
+## 26/12/2026 — Έλεγχος προμηθευτών και μηνιαία καρτέλα πελάτη (βήμα 1: σύγκριση MWS/myDATA) · ASSIGNED Claude · AWAITING CI
+
+Branch `feat/supplier-statements-20261226`. Ανά μήνα και προμηθευτή: τι λείπει από MWS/myDATA, διαφορές ποσού, πληρωμές, υπόλοιπο. Μόνο ανάγνωση. Ακολουθούν αιτήματα καρτέλας και ανάγνωση απαντήσεων. LAB NOT TESTED. [Checkpoint](CHANGES/2026-12-26-supplier-reconciliation.md)
+
 ## 26/12/2026 — Φύλακας κέρδους: χωρίς «ύποπτα» από παλιά δώρα · ASSIGNED Claude · AWAITING CI
 
 Branch `fix/profit-guard-ignore-gift-lines-20261226`. Γεγονότα αύξησης κόστους με προηγούμενο κόστος < 0,02 € (παλιά δώρα) δεν μετρούν. Κεντρικά. LAB NOT TESTED. [Checkpoint](CHANGES/2026-12-26-profit-guard-ignore-gift-previous-cost.md)
