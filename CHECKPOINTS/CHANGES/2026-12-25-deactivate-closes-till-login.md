@@ -12,3 +12,5 @@ ASSIGNED Claude · `fix/deactivate-closes-till-login-20261225` · εντολή �
 - Μία φορά στην εκκίνηση κλείνει η είσοδος της Τσίτσικα (Διαδόχου), δείκτης `owner-tsitsika-login-20261225`.
 
 Χωρίς αλλαγή σχήματος, βαρδιών, πληρωμών ή φορολογικής ροής. Test: `deactivate-closes-till-login-postgres.test.js`. Rollback: revert του PR.
+
+Ο φύλακας SQL στο `backoffice-staff-final-passive.test.js` ενημερώθηκε: από τα 7 ερωτήματα του `operator-management-v2.js` άλλαξε μόνο η επιλογή στόχων της αντιγραφής δικαιωμάτων.
