@@ -6,18 +6,18 @@ const noticeLabels={CREDIT:'Επιβεβαίωση πίστωσης',LOW:'Χαμ
 const categoryLabels={INVOICES:'Τιμολόγια',QUESTIONS:'Ερωτήσεις στον βοηθό',OTHER:'Άλλες λειτουργίες AI'};
 const featureLabel=feature=>categoryLabels[['INVOICE_OPENAI','INVOICE_AZURE','INVOICE_AI'].includes(feature)?'INVOICES':feature==='OWNER_ASSISTANT'?'QUESTIONS':'OTHER'];
 const dayLabel=value=>value.split('-').reverse().join('/');
-export default function AiOwnerWallet({api,storeId='',enabled=false}){
+export default function AiOwnerWallet({api,storeId='',enabled=false,basePath='/api/ai-wallet/stores/'}){
   const [data,setData]=useState(null),[error,setError]=useState(''),[details,setDetails]=useState(false),[renew,setRenew]=useState(false);
   useEffect(()=>{
     let closed=false,busy=false,controller;
     setData(null);setError('');setDetails(false);setRenew(false);
     const load=async()=>{if(!enabled||!storeId||busy||closed)return;busy=true;controller=new AbortController();try{
-      const result=await api(`/api/ai-wallet/stores/${encodeURIComponent(storeId)}`,{signal:controller.signal,cache:'no-store'});
+      const result=await api(basePath+encodeURIComponent(storeId),{signal:controller.signal,cache:'no-store'});
       if(!closed&&!controller.signal.aborted){if(result.storeId!==storeId)throw new Error('Άλλαξε το επιλεγμένο κατάστημα.');setData(result);setError('')}
     }catch(e){if(!closed&&!controller.signal.aborted){setData(null);setError(e.message||'Δεν διαβάστηκε το υπόλοιπο AI.')}}finally{busy=false}};
     load();const timer=setInterval(load,30000);window.addEventListener('focus',load);window.addEventListener('myworkstation:ai-usage',load);
     return()=>{closed=true;controller?.abort();clearInterval(timer);window.removeEventListener('focus',load);window.removeEventListener('myworkstation:ai-usage',load)};
-  },[api,storeId,enabled]);
+  },[api,storeId,enabled,basePath]);
   if(!enabled||!storeId||data?.runtimeEnabled===false||data&&data.storeId!==storeId)return null;
   return <section aria-label="Υπόλοιπο AI" style={{padding:16,margin:'12px 0',border:'1px solid #94a3b8',borderRadius:12,background:'#f8fafc',color:'#173550'}}>
     <style>{`section[aria-label="Υπόλοιπο AI"] table{border-collapse:collapse;min-width:460px;width:100%;margin:12px 0}section[aria-label="Υπόλοιπο AI"] th,section[aria-label="Υπόλοιπο AI"] td{padding:10px;text-align:left;border-bottom:1px solid #cbd5e1}section[aria-label="Υπόλοιπο AI"] caption{text-align:left;font-weight:bold;padding:8px 0}`}</style>
@@ -52,7 +52,7 @@ export default function AiOwnerWallet({api,storeId='',enabled=false}){
           <tbody>{data.usageSummary.daily.map(row=><tr key={row.date+row.category}><td>{dayLabel(row.date)}</td><td>{categoryLabels[row.category]||categoryLabels.OTHER}</td><td>{walletMoney(row.chargedMicros)}</td></tr>)}</tbody>
         </table></div>}
         <p>Χρεώνονται οι διαθέσιμες κλήσεις βοηθών AI, η ανάγνωση χαρτιών ταμείου, οι κανόνες προγράμματος εργαζομένων και οι πληρωμένες αναζητήσεις προϊόντων με έγκυρη τιμή. Κατανάλωση επιλεγμένου καταστήματος: {walletMoney(data.usageSummary?.allTimeMicros??data.usage?.[0]?.chargedMicros??'0')} συνολικά. {data.meteredFeatures?.includes('INVOICE_OPENAI')?'Περιλαμβάνονται οι αναγνώσεις τιμολογίων με AI.':'Η χρέωση αναγνώσεων τιμολογίων είναι ανενεργή.'}</p>
-        <AiWalletHistoryBrowser key={storeId+":activity"} entries={data.entries||[]} companyId={data.companyId} storeId={storeId} readKey={data.version} loadPage={(cursor,{signal})=>api('/api/ai-wallet/stores/'+encodeURIComponent(storeId)+'/history'+(cursor?'?cursor='+encodeURIComponent(cursor):''),{signal,cache:'no-store'})}/>
+        <AiWalletHistoryBrowser key={storeId+":activity"} entries={data.entries||[]} companyId={data.companyId} storeId={storeId} readKey={data.version} loadPage={(cursor,{signal})=>api(basePath+encodeURIComponent(storeId)+'/history'+(cursor?'?cursor='+encodeURIComponent(cursor):''),{signal,cache:'no-store'})}/>
         <h4>Ειδοποιήσεις εταιρείας</h4><ul>{(data.notices||[]).map(n=><li key={n.id}>{noticeLabels[n.kind]} · {new Date(n.createdAt).toLocaleString('el-GR',{hour12:false})} · Υπόλοιπο τότε {walletMoney(n.balanceMicros)}</li>)}</ul>
       </>}
     </>}

@@ -88,6 +88,10 @@ Branch `fix/preparation-stock-step2-20261225`. Αντικαθιστά το #4976
 
 Branch `fix/backup-hardening-20261225`. Αντικαθιστά το #4722. Χωρίς αλλαγή σε σχήμα, πρόγραμμα ή ρυθμίσεις. LAB NOT TESTED. [Checkpoint](CHANGES/2026-12-25-backup-hardening.md)
 
+## 25/12/2026 — Υπόλοιπο AI στην οθόνη του POS · ASSIGNED Claude · AWAITING CI
+
+Branch `feat/pos-ai-balance-20261225`. Ποσό σε όλους τους χειριστές, ανάλυση με δικαίωμα. Κεντρικά, για όλα τα καταστήματα. LAB NOT TESTED. [Checkpoint](CHANGES/2026-12-25-pos-ai-balance.md)
+
 ## 25/12/2026 — Κεντρικές προσφορές Excel: παράλειψη ίδιων, έλεγχος κελιών · ASSIGNED Claude · AWAITING CI
 
 Branch `fix/central-excel-offers-20261225`. Μεταφορά του #4674. Κεντρικά, για όλα τα καταστήματα. LAB NOT TESTED. [Checkpoint](CHANGES/2026-12-25-central-excel-offers.md)

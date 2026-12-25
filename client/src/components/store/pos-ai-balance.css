@@ -1,0 +1,8 @@
+.pos-ai-balance-button{min-height:36px;padding:4px 12px;border:1px solid #ffffff59;border-radius:8px;background:#1f6b45;color:#fff;font-size:14px;font-weight:700;white-space:nowrap;cursor:pointer}
+.pos-ai-balance-button[data-state=LOW]{background:#ffd966;color:#3d2c00;border-color:#b98900}
+.pos-ai-balance-button[data-state=EMPTY]{background:#b3261e;color:#fff}
+.pos-ai-balance{position:fixed;inset:0;z-index:1200;display:grid;place-items:center;padding:16px;background:#0b1b2bb3;color:#12263a}
+.pos-ai-balance>section{display:flex;flex-direction:column;width:min(1100px,100%);max-height:100%;border-radius:12px;background:#fff;overflow:hidden}
+.pos-ai-balance header{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 16px;border-bottom:1px solid #d5dfe8;font-size:18px}
+.pos-ai-balance button{min-height:44px;padding:8px 14px;border:1px solid #b9c8d6;border-radius:8px;background:#fff;color:#12263a;font-size:16px;cursor:pointer}
+.pos-ai-balance-body{padding:0 16px 16px;overflow:auto;font-size:16px}
