@@ -282,6 +282,9 @@ export async function commitCatalogReplace(db,{sourceStoreId,destinationStoreId,
     await x(db,`UPDATE "StoreProduct" SET "active"=false,"updatedAt"=CURRENT_TIMESTAMP WHERE "productId"=ANY($1::text[])`,archiveIds);
   }
   // 2. Permanent deletion of the rest (barcodes, store links, movements cascade).
+  // Invoice history: document lines lose the product on delete (SET NULL), so remember them first.
+  const [pdlTable]=await q(db,`SELECT to_regclass('"PurchaseDocumentLine"')::text AS name`);
+  const oldDocLines=deleteIds.length&&pdlTable?.name?await q(db,`SELECT "id","productId" FROM "PurchaseDocumentLine" WHERE "productId"=ANY($1::text[])`,deleteIds):[];
   if(deleteIds.length){
     for(const table of ["StoreStockPackage"]){
       const [exists]=await q(db,`SELECT to_regclass($1)::text AS name`,`"${table}"`);
@@ -316,6 +319,29 @@ export async function commitCatalogReplace(db,{sourceStoreId,destinationStoreId,
       FROM unnest($2::text[],$3::text[]) AS m(nid,price)`,
       destinationStoreId,partIds,part.map(p=>String(p.price)));
   }
+  // 3b. Keep purchase history linked (Δράκου 26/12/2026): a purchase line of a deleted product points to the
+  // new product with the same barcode, only when exactly one new product carries it. Stock is not reposted
+  // (the new store stock starts at 0 by owner decision); the line just stays readable and correctable.
+  let relinkedLines=0;
+  if(deleteIds.length&&ids.length){
+    const newBarcodes=await q(db,`SELECT "productId","barcode" FROM "ProductBarcode" WHERE "productId"=ANY($1::text[])`,ids);
+    const byBarcode=new Map();for(const b of newBarcodes){const set=byBarcode.get(b.barcode)||new Set();set.add(b.productId);byBarcode.set(b.barcode,set);}
+    const deleted=new Set(deleteIds),relink=new Map();
+    for(const row of destinationRows){
+      if(!deleted.has(row.id))continue;
+      const found=new Set();for(const b of row.barcodes||[])for(const id of byBarcode.get(b.barcode)||[])found.add(id);
+      if(found.size===1)relink.set(row.id,[...found][0]);
+    }
+    if(relink.size){
+      const olds=[...relink.keys()],news=olds.map(id=>relink.get(id));
+      const [polTable]=await q(db,`SELECT to_regclass('"PurchaseOrderLine"')::text AS name`);
+      const polCount=!polTable?.name?0:await x(db,`UPDATE "PurchaseOrderLine" l SET "productId"=m.nid FROM unnest($1::text[],$2::text[]) AS m(oid,nid) WHERE l."productId"=m.oid`,olds,news);
+      relinkedLines+=Number(polCount)||0;
+      const docs=oldDocLines.filter(d=>relink.has(d.productId));
+      if(docs.length)relinkedLines+=Number(await x(db,`UPDATE "PurchaseDocumentLine" d SET "productId"=m.nid FROM unnest($1::text[],$2::text[]) AS m(lid,nid) WHERE d."id"=m.lid AND d."productId" IS NULL`,
+        docs.map(d=>d.id),docs.map(d=>relink.get(d.productId))))||0;
+    }
+  }
   // 4. Keep the destination's own barcode-level prices for the same barcodes.
   // Where the product price came from the destination, a single-unit source
   // barcode price must not override it at the POS.
@@ -328,6 +354,6 @@ export async function commitCatalogReplace(db,{sourceStoreId,destinationStoreId,
       oldBarcodePrices.map(r=>r.barcode),oldBarcodePrices.map(r=>String(r.price)),ids);
   }
   return {ok:true,auditId,createdDepartments:newDepartments.length,skippedProducts:plan.source.skipped.length,deletedProducts:deleteIds.length,archivedProducts:archiveIds.length,createdProducts:items.length,
-    keptDestinationPrice:plan.source.keptDestinationPrice,priceConflicts:plan.source.priceConflicts,stock:0,
+    keptDestinationPrice:plan.source.keptDestinationPrice,priceConflicts:plan.source.priceConflicts,stock:0,relinkedPurchaseLines:relinkedLines,
     sourceStore:plan.sourceStore,destinationStore:plan.destinationStore};
 }

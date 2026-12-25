@@ -2,6 +2,14 @@
 
 Συνέχεια του [`ACTIVE_WORK_2026.md`](ACTIVE_WORK_2026.md), που έφτασε τα ~460 KB και παραμένει **ανέπαφο ιστορικό** (358 εγγραφές έως 18/12/2026). Εφαρμογή του κοινού κανόνα συνέχειας στο [`COMMON_WORK_RULE.md`](../docs/roadmap/COMMON_WORK_RULE.md): όταν το Markdown μεγαλώσει, συνεχίζουμε σε νέο αρχείο με σύνδεσμο προς το προηγούμενο.
 
+
+## 25/12/2026 — Αυτόματη «Συμπλήρωση» για πρόχειρα με PDF μετά από νέο αναγνώστη · AWAITING LAB
+
+Με απαίτηση του ιδιοκτήτη, οι γραμμές δεν συμπληρώνονται πια με το χέρι. Κάθε αυτόματη λήψη myDATA (ανά 15′) ξαναδοκιμάζει μία φορά, ανά έκδοση αναγνωστών, τα κενά πρόχειρα με αποθηκευμένο PDF. Checkpoint: [`CHANGES/2026-12-25-auto-pdf-prefill-retry.md`](CHANGES/2026-12-25-auto-pdf-prefill-retry.md).
+
+## 25/12/2026 — Αναγνώστης γραμμών rapidsign.gr (ΚΕΝΤΡΟ ΚΙΝΗΤΗΣ ΤΗΛΕΦΩΝΙΑΣ) κεντρικά · AWAITING LAB
+
+Τα 3 τιμολόγια 1.1 της Λυκόβρυσης (3.763,91 / 4.401,27 / 4.103,13 €) διαβάζονται. Κωδικός, περιγραφή και ποσότητα έρχονται από το PDF, ενώ αξίες και ΦΠΑ από το XML. Checkpoint: [`CHANGES/2026-12-25-rapidsign-lines.md`](CHANGES/2026-12-25-rapidsign-lines.md).
 ## 26/12/2026 — Έλεγχος προμηθευτών και μηνιαία καρτέλα πελάτη (βήμα 1: σύγκριση MWS/myDATA) · ASSIGNED Claude · AWAITING CI
 
 Branch `feat/supplier-statements-20261226`. Ανά μήνα και προμηθευτή: τι λείπει από MWS/myDATA, διαφορές ποσού, πληρωμές, υπόλοιπο. Μόνο ανάγνωση. Ακολουθούν αιτήματα καρτέλας και ανάγνωση απαντήσεων. LAB NOT TESTED. [Checkpoint](CHANGES/2026-12-26-supplier-reconciliation.md)
@@ -13,6 +21,10 @@ Branch `fix/profit-guard-ignore-gift-lines-20261226`. Γεγονότα αύξη�
 ## 26/12/2026 — Απλό PDF: αυτοματισμοί «Σύνδεση με Claude» · ASSIGNED Claude · AWAITING CI
 
 Branch `docs/claude-automations-store-guide-20261226`. Υποχρεωτικό PDF μίας σελίδας μετά την ενεργοποίηση στη Διαδόχου. [Checkpoint](CHANGES/2026-12-26-claude-automations-store-guide.md)
+
+## 26/12/2026 — Δράκου: επανασύνδεση τιμολογίων μετά την αντικατάσταση καταλόγου · ASSIGNED Claude · AWAITING CI
+
+Branch `fix/drakou-catalog-replace-purchase-relink-20261226`. [Checkpoint](CHANGES/2026-12-26-drakou-catalog-replace-purchase-relink.md)
 
 ## 25/12/2026 — Ασφάλεια ταμείου: χωρίς ψευδείς ειδοποιήσεις από διπλό barcode · ASSIGNED Claude · AWAITING CI
 
@@ -107,6 +119,10 @@ Branch `feat/pos-ai-balance-20261225`. Ποσό σε όλους τους χει�
 ## 25/12/2026 — Κεντρικές προσφορές Excel: παράλειψη ίδιων, έλεγχος κελιών · ASSIGNED Claude · AWAITING CI
 
 Branch `fix/central-excel-offers-20261225`. Μεταφορά του #4674. Κεντρικά, για όλα τα καταστήματα. LAB NOT TESTED. [Checkpoint](CHANGES/2026-12-25-central-excel-offers.md)
+
+## 25/12/2026 — Email καταστήματος · ASSIGNED Claude · AWAITING CI
+
+Branch `feat/store-email-20261225`. Αντικαθιστά το #4606. Κεντρικά, για όλα τα καταστήματα. Πραγματικό Gmail NOT TESTED. [Checkpoint](CHANGES/2026-12-25-store-email.md)
 
 ## 24/12/2026 — POS: άσκοπες κλήσεις και σφάλματα που δεν φαίνονταν · ASSIGNED Claude · AWAITING CI
 

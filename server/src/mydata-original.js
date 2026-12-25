@@ -12,6 +12,7 @@ import {readOriginalIdentityHeader} from './lib/mydata-original-identity-ocr.js'
 import {ALFA19_PROFILE,printedEconomicsProfileForUrl,parseMyDataPrintedLineEconomics} from './lib/mydata-printed-line-economics.js';
 import {parseImpactCreditLines} from './lib/mydata-impact-credit-lines.js';
 import {parseEpsilonAirtimeLines} from './lib/mydata-epsilon-airtime-lines.js';
+import {parseRapidsignLines} from './lib/mydata-rapidsign-lines.js';
 import {parseEntersoftLines} from './lib/mydata-entersoft-lines.js';
 import {parseImpactViewerLines} from './lib/mydata-impact-viewer-lines.js';
 import {parseAlphapsifiakiViewerLines} from './lib/mydata-alphapsifiaki-viewer-lines.js';
@@ -496,6 +497,40 @@ export async function readEpsilonAirtimeOriginal(row,attachment){
   }catch{return null}
 }
 
+// 25/12/2026: rapidsign.gr (MAT A.E.) 1.1 invoices whose XML lines carry only amounts
+// (e.g. airtime/prepaid codes). Code, description and quantity come from the stored,
+// checksummed original; net and VAT stay those of the XML line at the same position.
+export function isBareAmountXml(lines,totalNet,totalVat){
+  const cents=value=>Math.round(Number(value)*100);
+  if(!Array.isArray(lines)||!lines.length||lines.length>200)return false;
+  let net=0,vat=0;
+  for(const [index,line] of lines.entries()){
+    if(line.lineNumber!==index+1||line.description||line.itemCode||!Number.isFinite(Number(line.netValue))||cents(line.netValue)<=0
+      ||!Number.isFinite(Number(line.vatAmount)))return false;
+    net+=cents(line.netValue);vat+=cents(line.vatAmount);
+  }
+  return net===cents(totalNet)&&vat===cents(totalVat);
+}
+export async function readRapidsignOriginal(row,attachment){
+  try{
+    const xml=row.rawPayload?.xml??row.xml;
+    if(String(row.invoiceType)!=='1.1')return null;
+    const provider=new URL(originalDownloadUrl(xml,row.issuerVat));
+    if(provider.hostname!=='invoices.rapidsign.gr')return null;
+    const xmlLines=invoiceDetailLines(xml);
+    if(!isBareAmountXml(xmlLines,row.totalNet,row.totalVat))return null;
+    const prefix='data:application/pdf;base64,';
+    const data=attachment?.contentData;
+    if(typeof data!=='string'||data.length>4533400||!data.startsWith(prefix)||!/^[a-f0-9]{64}$/.test(attachment.checksum))return null;
+    const bytes=Buffer.from(data.slice(prefix.length),'base64');
+    if(bytes.length<100||bytes.length>3400000||bytes.subarray(0,5).toString()!=='%PDF-'||textHash(bytes)!==attachment.checksum)return null;
+    const {text,pageCount}=await readOriginalPdf(bytes);
+    verifyOriginalText(text,row);
+    const preview=parseRapidsignLines(text,pageCount,{xmlLines,totalNet:row.totalNet,totalVat:row.totalVat,totalGross:row.totalGross});
+    return preview?{...preview,canPrefill:true}:null;
+  }catch{return null}
+}
+
 export async function fetchOriginalPdf(row,fetcher=fetch,reader=readOriginalPdf,identityReader=readOriginalIdentityHeader,allowIdentityMismatch=false){
   assertCustomerDemoOutboundAllowed(row);
   const signal=AbortSignal.timeout(45000);
@@ -961,6 +996,10 @@ export async function prefillMyDataDraftFromXml(db,{companyId,storeId,orderId,ac
   },{timeout:30000});
 }
 
+// 25/12/2026: version of the local PDF line readers. Raise it whenever a reader is added or widened,
+// so empty drafts whose PDF was stored before that reader existed are retried once, automatically,
+// by the myDATA sync (also the 15′ sweep) — not by hand.
+export const LOCAL_PDF_READERS_VERSION='2026-12-25-rapidsign';
 export async function prefillStoredMyDataDraft(db,{companyId,storeId,orderId,actorId,operatorId=null},verify){
   return db.$transaction(async tx=>{
     await verify(tx);
@@ -1085,6 +1124,21 @@ async function prefillReviewDraft(tx,row,job,companyId,storeId,orderId,supplierI
     if(pdf){
       lines=pdf.lines.map(line=>({description:line.description,itemCode:line.itemCode,measurementUnit:1,quantity:line.quantity,
         netValue:line.netAmount,vatAmount:0,vatCategory:7}));
+      diagnostics.prefillSource='PROVIDER_PDF';
+    }
+  }
+  // rapidsign.gr 1.1 with amount-only XML lines: printed code/description/quantity per position.
+  if(!viewerLines&&source.rawPayload.source==='AADE_MYDATA_PRODUCTION'&&String(source.invoiceType)==='1.1'&&!aggregatePdf
+    &&diagnostics.prefillSource!=='PROVIDER_PDF'&&/:\/\/invoices\.rapidsign\.gr\//i.test(source.rawPayload.xml)
+    &&isBareAmountXml(xmlLines,source.totalNet,source.totalVat)){
+    const [original]=await tx.$queryRaw`SELECT a."checksum",a."contentData" FROM "DocumentAttachment" a JOIN "DocumentInbox" i
+      ON i."attachmentId"=a."id" AND i."companyId"=a."companyId" AND i."storeId"=a."storeId"
+      WHERE i."id"=${row.inboxId} AND i."companyId"=${companyId} AND i."storeId"=${storeId}
+        AND a."mimeType"='application/pdf' AND length(a."contentData")<=4533400`;
+    const pdf=await readRapidsignOriginal(source,original);
+    if(pdf){
+      lines=pdf.lines.map((line,index)=>({description:line.description,itemCode:line.itemCode,measurementUnit:1,quantity:line.quantity,
+        netValue:line.netAmount,vatAmount:line.vatAmount,vatCategory:xmlLines[index].vatCategory}));
       diagnostics.prefillSource='PROVIDER_PDF';
     }
   }

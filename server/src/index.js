@@ -26,6 +26,8 @@ import {storeLifecycleRequestContext} from "./middleware/store-lifecycle-context
 import purchaseOrderReopenRoutes from "./routes/purchase-order-reopen.js";
 import nativeChatPushRoutes from './routes/native-chat-push.js';
 import invoiceCommonDraftRoutes from "./routes/invoice-common-draft.js";
+import {createStoreEmailRouter} from "./routes/store-email.js";
+import {ensureStoreIntegrationSchema} from "./store-integration-bootstrap.js";
 import {invoiceAliasGuard} from "./middleware/invoice-common-draft-alias.js";
 import chatMobileRoutes from "./routes/chat-mobile.js";
 import {registerChatPwa} from "./chat-pwa.mjs";
@@ -363,6 +365,7 @@ app.use("/api/owner-central-reports",auth,ownerCentralReports);
 app.use("/api/owner-shifts",auth,requireCompanyModule("CASH_CONTROL"),ownerShiftsRoutes);
 app.use("/api/owner-assistant",ownerAssistantRoutes);
 app.use('/api/ai-wallet',aiOwnerWalletRoutes);
+app.use('/api/store-email',auth,createStoreEmailRouter({db:prisma,ensureSchema:ensureStoreIntegrationSchema,documents:requireCompanyModule('DOCUMENTS')}));
 startAiOwnerWalletNotices();
 configureProviderAccountAlert({db:prisma});
 if(process.env.NODE_ENV==='production')startAiCreditWarnings({db:prisma});

@@ -23,6 +23,7 @@
     "docx": "^9.10.0",
     "dotenv": "^16.4.7",
     "express": "^4.21.2",
+    "imapflow": "^2.15.2",
     "jsonwebtoken": "^9.0.2",
     "jszip": "^3.10.1",
     "nodemailer": "^7.0.6",
