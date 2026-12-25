@@ -76,3 +76,25 @@ export function pieceLinePackSize({quantity, grossValue}, mapping) {
   const perInvoiceUnit = gross / q;
   return perInvoiceUnit > price && perInvoiceUnit / n <= price ? n : null;
 }
+
+// 25/12/2026 (Δράκου, ΛΟΥΞ λεμονάδα): πρόχειρο που φτιάχτηκε πριν γραφτεί η αντιστοίχιση «κιβώτιο × 12» οριστικοποιήθηκε
+// ως 1 τεμάχιο × 5,13 €. Πριν από την Οριστικοποίηση: γραμμή «τεμάχιο» με επιβεβαιωμένο κιβώτιο N, που κοστίζει πάνω
+// από 1,5 φορά τη λιανική ως τεμάχιο και βγαίνει λογική ως κιβώτιο. Τσιγάρα λίγο κάτω από το κόστος δεν πιάνονται.
+export async function cartonLinesAsPieces(db, {orderId, companyId}) {
+  const rows = await db.$queryRaw`
+    SELECT l."description",l."quantity",l."grossAmount" AS "grossValue",l."productId",m."unitsPerPackage",
+      COALESCE(NULLIF(sp."salePrice",0),p."salePrice") AS "salePrice"
+    FROM "PurchaseOrder" o
+    JOIN "PurchaseOrderLine" l ON l."orderId"=o."id"
+    JOIN "Product" p ON p."id"=l."productId"
+    LEFT JOIN "StoreProduct" sp ON sp."productId"=l."productId" AND sp."storeId"=o."storeId"
+    JOIN "SupplierProductMapping" m ON m."companyId"=o."companyId" AND m."supplierId"=o."supplierId"
+      AND m."supplierItemCode"=l."supplierCode" AND m."productId"=l."productId" AND m."unitsPerPackage">1
+    WHERE o."id"=${orderId} AND o."companyId"=${companyId} AND o."status"='NEW'
+      AND COALESCE(l."invoiceUnit",'PIECE')<>'PACKAGE' AND l."stockUnitsPerInvoiceUnit"=1 AND l."quantity">0
+    ORDER BY l."id"`;
+  return rows.flatMap(row => {
+    const units = pieceLinePackSize(row, row), ratio = Number(row.grossValue) / Number(row.quantity) / Number(row.salePrice);
+    return units && ratio > 1.5 && ratio / units >= 0.25 ? [{description: row.description, quantity: Number(row.quantity), units}] : [];
+  });
+}
