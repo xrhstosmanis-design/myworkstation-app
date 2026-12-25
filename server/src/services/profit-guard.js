@@ -67,7 +67,9 @@ export async function computeProfitGuard(db, {companyId, storeId, days = 14, now
           AND s."status"='COMPLETED' AND s."reversalKind" IS NULL AND s."occurredAt">=${sales}),0) AS "units30"
     FROM g JOIN "Product" p ON p."id"=g."productId" AND p."companyId"=${companyId} AND p."active"
     LEFT JOIN "StoreProduct" sp ON sp."productId"=p."id" AND sp."storeId"=${storeId}
-    WHERE COALESCE(sp."active",TRUE)
+    -- Τσιγάρα, κάρτες, εισιτήρια (ΦΠΑ 0) έχουν καθορισμένη λιανική και δεν παίρνουν πρόταση τιμής.
+    -- Όχι με βάση την κατηγορία: τα είδη καπνιστού με ΦΠΑ 24% έχουν ελεύθερη τιμή.
+    WHERE COALESCE(sp."active",TRUE) AND COALESCE(p."vatRate",0)>0
     ORDER BY g."lastAt" DESC LIMIT 500`;
   const snaps = rows.length ? await db.$queryRaw`
     SELECT DISTINCT ON (x->>'productId') x->>'productId' AS "productId",(x->>'oldMargin')::numeric AS "oldMargin"

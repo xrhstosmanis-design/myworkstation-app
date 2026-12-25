@@ -11,7 +11,8 @@ import {readSupplierComparison} from './supplier-comparison-report.js';
 
 export const CHEAPER_SUPPLIER_DIGEST = 'CHEAPER_SUPPLIER_DIGEST';
 export const MIN_ANNUAL_SAVING = 10;       // € τον χρόνο ανά είδος
-const MIN_DIFF_RATIO = 0.02, MAX_DIFF_RATIO = 0.6, RECENT_DAYS = 180;
+// 24/12/2026: πάνω από 30% φθηνότερα = σχεδόν πάντα λάθος συσκευασίας/αντιστοίχισης (Διαδόχου: HEINEKEN −45%, KARELIA −52%).
+const MIN_DIFF_RATIO = 0.02, MAX_DIFF_RATIO = 0.3, RECENT_DAYS = 180;
 const r2 = n => Math.round((Number(n) || 0) * 100) / 100, r4 = n => Math.round((Number(n) || 0) * 10000) / 10000;
 
 // rows: γραμμές της σύγκρισης (ένα ανά είδος+προμηθευτή). units90: Map productId → τεμάχια 90 ημερών.
@@ -38,7 +39,7 @@ export function findCheaper(rows, units90, {now = new Date()} = {}) {
     const best = candidates.sort((a, b) => a.cost - b.cost)[0];
     if (!best) continue;
     const diff = Number(current.lastCost) - best.cost, ratio = diff / Number(current.lastCost);
-    // Πολύ μεγάλη διαφορά = πιθανό λάθος συσκευασίας· δεν προτείνεται ως εξοικονόμηση.
+    // Πολύ μεγάλη διαφορά (> 30%) = πιθανό λάθος συσκευασίας· δεν προτείνεται ως εξοικονόμηση.
     if (!(ratio >= MIN_DIFF_RATIO) || ratio > MAX_DIFF_RATIO) continue;
     const annualSaving = r2(diff * annualUnits);
     if (annualSaving < MIN_ANNUAL_SAVING) continue;

@@ -96,3 +96,9 @@ test('23/12: profit guard is wired (route owner-only, Claude tool read-only, sch
   const route = readFileSync(new URL('../src/routes/profit-guard.js', import.meta.url), 'utf8');
   assert.match(route, /\["SUPER_ADMIN", "OWNER"\]\.includes\(req\.user\?\.role\)/);
 });
+
+test('25/12: fixed-price items (VAT 0) get no retail suggestion, smoking accessories at 24% still do', () => {
+  const src = readFileSync(new URL('../src/services/profit-guard.js', import.meta.url), 'utf8');
+  assert.match(src, /WHERE COALESCE\(sp\."active",TRUE\) AND COALESCE\(p\."vatRate",0\)>0\n/);
+  assert.doesNotMatch(src, /ΚΑΠΝ\|/);
+});
