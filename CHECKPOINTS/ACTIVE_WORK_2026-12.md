@@ -2,6 +2,10 @@
 
 Συνέχεια του [`ACTIVE_WORK_2026.md`](ACTIVE_WORK_2026.md), που έφτασε τα ~460 KB και παραμένει **ανέπαφο ιστορικό** (358 εγγραφές έως 18/12/2026). Εφαρμογή του κοινού κανόνα συνέχειας στο [`COMMON_WORK_RULE.md`](../docs/roadmap/COMMON_WORK_RULE.md): όταν το Markdown μεγαλώσει, συνεχίζουμε σε νέο αρχείο με σύνδεσμο προς το προηγούμενο.
 
+## 25/12/2026 — Συσκευασία σε τιμολόγια χωρίς κίνηση αποθήκης · ASSIGNED Claude · AWAITING CI
+
+Branch `fix/pack-repair-excluded-stock-20261225`. Η διόρθωση συσκευασίας δέχεται και τιμολόγια που τιμολογήθηκαν χωρίς αποθήκη (μόνο γραμμή, ποτέ απόθεμα), για όλα τα καταστήματα. Μία φορά: 17 γραμμές ΜΑΝΤΖΙΛΑΣ στη Διαδόχου. LAB NOT TESTED. [Checkpoint](CHANGES/2026-12-25-pack-repair-excluded-stock.md)
+
 ## 25/12/2026 — «Εικόνα Επιχειρήσεις»: εκτίμηση κέρδους και με επιστροφές χωρίς αρχική πώληση · ASSIGNED Claude · AWAITING CI
 
 Branch `fix/owner-picture-orphan-return-estimate-20261225`. Μία επιστροφή χωρίς αρχική πώληση δεν κρύβει πλέον την εκτίμηση όλου του μήνα. Κεντρικά, για όλα τα καταστήματα. LAB NOT TESTED. [Checkpoint](CHANGES/2026-12-25-owner-picture-orphan-return-estimate.md)
@@ -235,7 +239,11 @@ Branch `claude/staff-any-role-20261223`. Οι οθόνες εταιρείας δ
 
 Branch `fix/supplier-fill-vat-same-name-20261225`. [Checkpoint](CHANGES/2026-12-25-supplier-fill-vat-same-name.md)
 
-## 25/12/2026 — Παλιά κουμπιά POS σε συγχωνευμένες κάρτες · ASSIGNED Claude · AWAITING CI
+## 25/12/2026 — Τιμή πελάτη για το `gpt-5.6-sol` · ASSIGNED Claude · AWAITING CI
+
+Branch `fix/ai-sol-current-price-20261225`. [Checkpoint](CHANGES/2026-12-25-ai-sol-price.md)
+
+## 25/12/2026 — Παλιά κουμπιά POS σε συγχωνευμένες κάρτες · ASSIGNED Claude · CI PASS · DEPLOYED 25/12 · LIVE PASS
 
 Branch `fix/stale-merged-pos-buttons-20261225`. [Checkpoint](CHANGES/2026-12-25-merge-pos-buttons.md)
 

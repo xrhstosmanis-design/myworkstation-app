@@ -17,11 +17,23 @@ export const tariffSchema=z.object({
   p.longContext.thresholdTokens<p.contextTokens&&p.longContext.cachedInputMicrosPerMillion<=p.longContext.inputMicrosPerMillion&&
   Boolean(p.cacheWriteMicrosPerMillion)===Boolean(p.longContext.cacheWriteMicrosPerMillion)
 )));
+// gpt-5.6-sol: the provider's promotion ($4 / $0.40 / $20) ended 30/11/2026. The server settings still hold the customer
+// price made from it. Exactly that price is replaced by the standard list price ($5 / $0.50 / $30, checked 25/12/2026)
+// + 50% at the same 1,1193 USD/EUR. Owner approval: 25/12/2026. Any other price in the settings stays as written.
+const EXPIRED_SOL=[5360494,536050,26802466];
+const SOL_RATES={inputMicrosPerMillion:6700617,cachedInputMicrosPerMillion:670062,outputMicrosPerMillion:40203699,cacheWriteMicrosPerMillion:{ttl30m:8375771,ttl12h:16751542}};
+const SOL_LONG_RATES={inputMicrosPerMillion:13401233,cachedInputMicrosPerMillion:1340124,outputMicrosPerMillion:60305549,cacheWriteMicrosPerMillion:{ttl30m:16751542,ttl12h:33503083}};
+function currentPrice(tariff){
+  if(tariff.model!=='gpt-5.6-sol'||[tariff.inputMicrosPerMillion,tariff.cachedInputMicrosPerMillion,tariff.outputMicrosPerMillion].some((rate,index)=>rate!==EXPIRED_SOL[index]))return tariff;
+  // Keep the row's shape: a price without cache-write rates stays without them.
+  const priced=(row,rates)=>({...row,...rates,cacheWriteMicrosPerMillion:row.cacheWriteMicrosPerMillion&&rates.cacheWriteMicrosPerMillion});
+  return JSON.parse(JSON.stringify({...priced(tariff,SOL_RATES),longContext:tariff.longContext&&priced(tariff.longContext,SOL_LONG_RATES)}));
+}
 export function tariffFor(model,source=process.env.AI_OWNER_WALLET_TARIFFS){
   let tariffs;try{tariffs=z.array(tariffSchema).max(30).parse(JSON.parse(source||'[]'))}catch{throw walletError('AI_WALLET_TARIFF_REQUIRED',503)}
   const matches=tariffs.filter(p=>p.model===model);
   if(matches.length!==1)throw walletError('AI_WALLET_TARIFF_REQUIRED',503);
-  const tariff=matches[0];
+  const tariff=currentPrice(matches[0]);
   return {...tariff,currency:'EUR',version:createHash('sha256').update(JSON.stringify(tariff)).digest('hex')};
 }
 const ceilMillion=n=>(n+999999n)/1000000n;
