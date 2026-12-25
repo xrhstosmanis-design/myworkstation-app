@@ -1,3 +1,4 @@
+import {fillDefaultVatDepartment} from "../lib/default-vat-department.js";
 import {executeHotTableBootstrap} from "../hot-table-schema.js";
 import {lookupInventoryProductBarcode} from '../lib/inventory-product-barcode-lookup.js';
 import crypto from "crypto";
@@ -135,6 +136,7 @@ router.post("/smart-entry",requireCompanyModule("INVENTORY"),async(req,res,next)
       let vatDepartmentId=body.vatDepartmentId&&String(body.vatDepartmentId).startsWith("rate:")?null:body.vatDepartmentId||null,effectiveVatRate=Number(body.vatRate||0);
       if(vatDepartmentId){const dep=(await tx.$queryRaw`SELECT "id","vatRate" FROM "ManagementVatDepartment" WHERE "id"=${vatDepartmentId} AND "companyId"=${companyId} AND "active"=true LIMIT 1`)[0];if(!dep)vatDepartmentId=null;else effectiveVatRate=Number(dep.vatRate||0)}
       await tx.$executeRaw`INSERT INTO "Product" ("id","companyId","categoryId","subcategoryId","vatDepartmentId","sku","name","unit","vatRate","vatVerified","salePrice","costPrice","trackStock","active") VALUES (${productId},${companyId},${body.categoryId},${body.subcategoryId||null},${vatDepartmentId},${sku},${body.name},${body.unit},${effectiveVatRate},true,${body.salePrice},${body.costPrice},${body.trackStock},${body.active})`;
+      await fillDefaultVatDepartment(tx,{companyId:companyId,productId,vatRate:effectiveVatRate});
       if(body.barcode)await tx.$executeRaw`INSERT INTO "ProductBarcode" ("id","productId","barcode","unitMultiplier") VALUES (${uid()},${productId},${body.barcode},1)`;
       for(const storeId of body.storeIds)await tx.$executeRaw`INSERT INTO "StoreProduct" ("id","storeId","productId","salePrice","currentStock","active") VALUES (${uid()},${storeId},${productId},${body.salePrice},${body.initialStock},true) ON CONFLICT ("storeId","productId") DO UPDATE SET "salePrice"=EXCLUDED."salePrice","currentStock"=EXCLUDED."currentStock","active"=true,"updatedAt"=CURRENT_TIMESTAMP`;
     });

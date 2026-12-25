@@ -1,3 +1,4 @@
+import {fillDefaultVatDepartment} from "../lib/default-vat-department.js";
 import {requireStaffAction} from '../services/backoffice-staff-access.js';
 import {readSalesItemDetails} from "../services/sales-item-details.js";
 import {salesProductSearch} from '../lib/sales-product-search.js';
@@ -138,6 +139,7 @@ router.post("/products",requireCompanyModule("INVENTORY"),async(req,res,next)=>{
     const productId=id();
     await prisma.$transaction(async tx=>{
       await tx.$executeRaw`INSERT INTO "Product" ("id","companyId","categoryId","sku","name","unit","vatRate","salePrice","costPrice","trackStock") VALUES (${productId},${req.user.companyId},${body.categoryId||null},${body.sku||null},${body.name},${body.unit||"PIECE"},${body.vatRate??24},${body.salePrice??0},${body.costPrice??0},${body.trackStock??true})`;
+      await fillDefaultVatDepartment(tx,{companyId:req.user.companyId,productId,vatRate:body.vatRate??24});
       for(const barcode of [...new Set(body.barcodes||[])])await tx.$executeRaw`INSERT INTO "ProductBarcode" ("id","productId","barcode") VALUES (${id()},${productId},${barcode})`;
       if(body.storeId)await tx.$executeRaw`INSERT INTO "StoreProduct" ("id","storeId","productId","salePrice","currentStock") VALUES (${id()},${body.storeId},${productId},${body.salePrice??null},${body.openingStock??0}) ON CONFLICT ("storeId","productId") DO NOTHING`;
       if(body.storeId&&body.openingStock)await tx.$executeRaw`INSERT INTO "StockMovement" ("id","storeId","productId","movementType","quantity","unitCost","sourceType","note","createdByUserId") VALUES (${id()},${body.storeId},${productId},'OPENING',${body.openingStock},${body.costPrice??null},'PRODUCT_CREATE','Αρχικό απόθεμα',${req.user.id})`;

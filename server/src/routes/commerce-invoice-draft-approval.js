@@ -1,3 +1,4 @@
+import {fillDefaultVatDepartment} from "../lib/default-vat-department.js";
 import {invoiceMarginWarnings} from "../../../shared/product-margin-warnings.mjs";
 import {ensureInvoiceCommonDraftSchema,lockInvoiceStore,assertInvoiceStockAvailable,recordInvoiceStockPosting} from "../lib/invoice-common-draft.js";
 import crypto from "crypto";
@@ -206,6 +207,7 @@ router.post("/ai-reader/jobs/:jobId/create-product",requireCompanyModule("AI_REA
       const nextSkuRows=await tx.$queryRaw`SELECT COALESCE(MAX(CASE WHEN "sku" ~ '^[0-9]+$' THEN "sku"::bigint END),10000)+1 AS "next" FROM "Product" WHERE "companyId"=${req.user.companyId}`;
       const productId=id(),sku=String(nextSkuRows[0]?.next||10001);
       await tx.$executeRaw`INSERT INTO "Product" ("id","companyId","sku","name","unit","vatRate","vatVerified","salePrice","costPrice","trackStock","active") VALUES (${productId},${req.user.companyId},${sku},${body.description},${body.unit},${body.vatRate},true,0,${body.unitCost},true,true)`;
+      await fillDefaultVatDepartment(tx,{companyId:req.user.companyId,productId,vatRate:body.vatRate});
       if(barcode)await tx.$executeRaw`INSERT INTO "ProductBarcode" ("id","productId","barcode","unitMultiplier") VALUES (${id()},${productId},${barcode},1)`;
       await tx.$executeRaw`INSERT INTO "StoreProduct" ("id","storeId","productId","salePrice","currentStock","active") VALUES (${id()},${job.storeId},${productId},0,0,true) ON CONFLICT ("storeId","productId") DO NOTHING`;
       await tx.$executeRaw`INSERT INTO "SupplierProductLink" ("id","companyId","supplierId","productId","supplierCode","active","source","updatedBy","updatedByName") VALUES (${id()},${req.user.companyId},${body.supplierId},${productId},${supplierItemCode||null},true,'INVOICE',${req.user.id},${req.user.fullName||req.user.email||'BackOffice'}) ON CONFLICT ("companyId","supplierId","productId") DO UPDATE SET "supplierCode"=COALESCE(NULLIF(EXCLUDED."supplierCode",''),"SupplierProductLink"."supplierCode"),"active"=true,"source"='INVOICE',"updatedBy"=EXCLUDED."updatedBy","updatedByName"=EXCLUDED."updatedByName","updatedAt"=CURRENT_TIMESTAMP`;

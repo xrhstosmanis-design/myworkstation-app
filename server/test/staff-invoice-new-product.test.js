@@ -50,7 +50,7 @@ function fixture({grants=["invoices.edit","products.create"],revokeOnWrite,other
     requireStaffAction:(db,req,store,cap)=>requireGrant(db,req.user,store,cap),requireStaffGrant:requireGrant,staffError:fail,
     ownedLine:async(company,order,lineId)=>company==="company"&&order===line.orderId&&lineId===line.id?line:null,
     lockEditablePurchaseOrder:async(db,order)=>assert.deepEqual(order,{id:"order",companyId:"company",storeId:"scope",reopenVersion:undefined}),
-    validateInvoiceTaxonomy:async()=>{},ean13:()=>assert.fail("staff may not upload a generated code"),
+    validateInvoiceTaxonomy:async()=>{},defaultVatDepartment:async(_db,company)=>{assert.equal(company,"company");return "vat"},ean13:()=>assert.fail("staff may not upload a generated code"),
     generateInternalBarcode:async()=> "2900000000004",
     learnSupplierMapping:async()=>assert.fail("no implicit company supplier learning"),
     learnCentralInvoiceCorrection:async()=>assert.fail("no implicit central learning")

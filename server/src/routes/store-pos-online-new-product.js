@@ -1,3 +1,4 @@
+import {fillDefaultVatDepartment} from "../lib/default-vat-department.js";
 import crypto from "crypto";
 import {Router} from "express";
 import {prisma} from "../prisma.js";
@@ -49,6 +50,7 @@ router.post("/stores/:storeId/online-product-create",async(req,res,next)=>{
       let categoryId=null;
       if(categoryName){const rows=await tx.$queryRaw`SELECT "id" FROM "ProductCategory" WHERE "companyId"=${req.user.companyId} AND lower(btrim("name"))=lower(btrim(${categoryName})) LIMIT 1`;categoryId=rows[0]?.id||uid();if(!rows[0])await tx.$executeRaw`INSERT INTO "ProductCategory" ("id","companyId","name") VALUES (${categoryId},${req.user.companyId},${categoryName})`}
       await tx.$executeRaw`INSERT INTO "Product" ("id","companyId","categoryId","sku","name","unit","vatRate","vatVerified","salePrice","costPrice","trackStock","active") VALUES (${productId},${req.user.companyId},${categoryId},${sku},${name},${unit},${vatRate},true,${salePrice},${costPrice},true,true)`;
+      await fillDefaultVatDepartment(tx,{companyId:req.user.companyId,productId,vatRate:vatRate});
       await tx.$executeRaw`INSERT INTO "ProductBarcode" ("id","productId","barcode","unitMultiplier") VALUES (${uid()},${productId},${barcode},1)`;
       await tx.$executeRaw`INSERT INTO "StoreProduct" ("id","storeId","productId","salePrice","currentStock","active") VALUES (${uid()},${store.id},${productId},${salePrice},${openingStock},true)`;
       if(openingStock>0)await tx.$executeRaw`INSERT INTO "StockMovement" ("id","storeId","productId","movementType","quantity","unitCost","sourceType","sourceId","note","createdByUserId") VALUES (${uid()},${store.id},${productId},'MANUAL_ADJUSTMENT',${openingStock},${costPrice},'POS_ONLINE_NEW_PRODUCT',${productId},'Αρχικό stock από νέο είδος μέσω Online αναζήτησης POS',${req.user.tokenType==='STORE_OPERATOR'?null:req.user.id})`;
