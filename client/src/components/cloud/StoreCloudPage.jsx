@@ -1,3 +1,4 @@
+import StoreEmail from "../store/StoreEmail.jsx";
 import PriceCheckerDevices from "./PriceCheckerDevices.jsx";
 import React,{useEffect,useRef,useState} from "react";
 import {flushSync} from "react-dom";
@@ -176,6 +177,7 @@ function StoreWorkspace({api,store,onBack,onWorkforce,capabilities=null,onOpenCo
         {(!delegated||onOpenCommerce)&&<button className="cloud-refresh" type="button" disabled={navigationLocked} onClick={openCommerce}><BriefcaseBusiness/>Εμπορική λειτουργία</button>}
         {!delegated&&<button className="cloud-refresh" type="button" aria-expanded={invoiceOpen} disabled={navigationLocked} onClick={openInvoices}>Θυρίδα τιμολογίων καταστήματος</button>}
         {!delegated&&<button className="cloud-refresh" type="button" aria-expanded={priceCheckersOpen} disabled={navigationLocked} onClick={()=>setPriceCheckersOpen(open=>!open)}>Price Checker</button>}
+        {!delegated&&<StoreEmail api={api} storeId={store.id} storeName={store.name} disabled={navigationLocked}/>}
         {!delegated&&<ScreenRecorderWindowLauncher/>}
     </StoreFrontTitlebar>}
 
