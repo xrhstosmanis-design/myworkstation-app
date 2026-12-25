@@ -55,7 +55,9 @@ export function departmentProblem(rows){
 // Runs in the same transaction that saves the RBS settings.
 export async function saveRbsDepartments(tx,{companyId,storeId,departments}){
   if(isFixedRbsStore({companyId,storeId,storeCompanyId:companyId}))return;
-  const body=rbsDepartmentsSchema.parse(departments||{});
+  const parsed=rbsDepartmentsSchema.safeParse(departments||{});
+  if(!parsed.success)stop(parsed.error.issues.some(issue=>issue.path[0]==="confirmed")?"Επιβεβαίωσε ότι τα τμήματα είναι ίδια με της ταμειακής.":"Έλεγξε τα τμήματα της ταμειακής: αριθμός από 1 έως 99, όνομα και ΦΠΑ.",400);
+  const body=parsed.data;
   const current=await tx.$queryRaw`SELECT "id","cashRegisterDepartment" AS "number","vatRate"::float8 AS "vatRate" FROM "ManagementVatDepartment" WHERE "companyId"=${companyId} AND "active"=TRUE ORDER BY "id" FOR UPDATE`;
   const sent=new Map(body.rows.map(row=>[row.id,row]));
   if(sent.size!==current.length||current.some(row=>sent.get(row.id)?.vatRate!==row.vatRate))stop("Τα τμήματα ΦΠΑ άλλαξαν στο μεταξύ. Άνοιξε ξανά την οθόνη και έλεγξέ τα.");
