@@ -17,6 +17,9 @@ Branch `feat/mcp-pos-button-rename-20261225`. `replaceLabel` στο `mws_prepare
 
 Branch `feat/archive-paid-drafts-20261225`. Με ρητό `archivePaid`, μόνο Ιδιοκτήτης/Super Admin και μόνο πριν από οριστική απογραφή· η πληρωμή δεν αλλάζει. Κεντρικά, για όλα τα καταστήματα. [Checkpoint](CHANGES/2026-12-25-archive-paid-drafts.md) Εγκαταστάθηκε 25/12 10:23 (#4984). Συμπλήρωμα `fix/archive-paid-flag-text-20261225` (#4988): η επιλογή δεκτή και από παλιότερες συνομιλίες Claude · AWAITING CI.
 
+## 25/12/2026 — Netlink: εκκρεμείς κάρτες πρώτες στη λίστα · `claude/netlink-pending-first-20261225` · NOT TESTED σε ταμείο
+- Αρχείο: CHECKPOINTS/CHANGES/2026-12-25-netlink-pending-first.md
+
 ## 24/12/2026 — Κιλά από PDF παρόχου για είδος σε τεμάχια (1 προς 1) · AWAITING LAB
 
 Γραμμή «ΚΙΛ» από το PDF του παρόχου, με επιβεβαιωμένη αντιστοίχιση 1 προς 1 σε είδος τεμαχίων και ακέραια ποσότητα, γίνεται κανονική γραμμή τεμαχίων, όπως ήδη ισχύει για το XML. Αφορά τα ΜΑΝΕΤΑΣ 3318/3326 της Λυκόβρυσης. Τα 6 της Λυκόβρυσης και τα 7 του ΚΑΤ συμπληρώθηκαν με σύνολα ίσα με το myDATA. Checkpoint: [`CHANGES/2026-12-24-pdf-kg-one-to-one.md`](CHANGES/2026-12-24-pdf-kg-one-to-one.md).
