@@ -49,3 +49,9 @@ test('23/12: cheaper supplier wired (owner-only route, read-only Claude tool, Mo
   assert.match(index, /cheaperSupplierScheduler\.start\(\)/);
   assert.match(readFileSync(new URL('../src/integrations/claude-workstation/tools.js', import.meta.url), 'utf8'), /\.\.\.cheaperSupplierTools[,\]]/);
 });
+
+test('25/12: fixed-price items (VAT 0, e.g. cigarettes) are not offered as cheaper-supplier opportunities', () => {
+  const src = readFileSync(new URL('../src/services/cheaper-supplier.js', import.meta.url), 'utf8');
+  assert.match(src, /COALESCE\(p\."vatRate",0\)>0/);
+  assert.match(src, /const rows = all\.filter\(r => priced\.has\(r\.productId\)\)/);
+});
