@@ -2,6 +2,7 @@ import {randomUUID,createHash} from 'node:crypto';
 import {z} from 'zod';
 import {resolveProductCardVat} from './product-card-vat.js';
 import {inventorySupplierMergePlan,applyInventorySupplierMerge,keepInventorySupplierCodes,insertInventorySupplierCodes} from './inventory-supplier-merge.js';
+import {remapMergedPosButtons} from './inventory-merge-pos-layout.js';
 const fail=(message,status=409)=>{throw Object.assign(new Error(message),{status})};
 const selection=z.object({storeId:z.string().min(1),productIds:z.array(z.string().min(1)).min(2).max(4),targetId:z.string().min(1)});
 const blockerDetailLimit=20;
@@ -133,7 +134,9 @@ export async function confirmInventoryMerge(db,user,input,scope){
   await applyInventorySupplierMerge(tx,user.companyId,body.targetId,p.state.supplierPlan);
   await insertInventorySupplierCodes(tx,user.companyId,body.targetId,user.id,p.state.supplierCodeInserts);
   await tx.$executeRaw`UPDATE "SupplierProductMapping" SET "productId"=${body.targetId},"updatedAt"=NOW() WHERE "companyId"=${user.companyId} AND "productId"=ANY(${sourceIds}::text[])`;
-  const result={ok:true,targetId:body.targetId,merged:sourceIds.length,combinedStock:p.combinedStock,mergeId};
+  // Τα πλήκτρα του POS ακολουθούν το είδος που μένει.
+  const posButtonsUpdated=await remapMergedPosButtons(tx,user.companyId,body.storeId,user.id,sources,p.state.rows.find(r=>r.id===body.targetId));
+  const result={ok:true,posButtonsUpdated,targetId:body.targetId,merged:sourceIds.length,combinedStock:p.combinedStock,mergeId};
   await tx.$executeRaw`INSERT INTO "StoreOperatorAudit" ("id","companyId","storeId","operatorId","actorId","eventType","details") VALUES (${randomUUID()},${user.companyId},${body.storeId},${user.id},${user.id},'INVENTORY_PRODUCT_MERGE',${JSON.stringify({requestId:body.requestId,fingerprint,actorId:user.id,sourceIds,reason:body.reason,before:p.state,result,historyPreserved:true})}::jsonb)`;
   return result;
  });
