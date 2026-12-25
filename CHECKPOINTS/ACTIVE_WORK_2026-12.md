@@ -177,7 +177,11 @@ Branch `claude/staff-any-role-20261223`. Οι οθόνες εταιρείας δ
 - Κατάσταση: PR ανοιχτό.
 - Αρχείο: CHECKPOINTS/CHANGES/2026-12-23-claude-module-pricing-plan.md
 
-## 25/12/2026 — Barcode χύμα τσίχλας Ριζαρείου · ASSIGNED Claude · AWAITING CI
+## 25/12/2026 — «ΤΣΙΧΛΑ 0,10» Αχαρνών 309: σετ 500 τεμαχίων · ASSIGNED Claude · AWAITING CI
+
+Branch `fix/acharnon-loose-gum-pack-20261225`. [Checkpoint](CHANGES/2026-12-25-acharnon-gum-pack.md)
+
+## 25/12/2026 — Barcode χύμα τσίχλας Ριζαρείου · ASSIGNED Claude · CI PASS · DEPLOYED 25/12 · LIVE PASS
 
 Branch `fix/rizareiou-loose-gum-barcodes-20261225`. [Checkpoint](CHANGES/2026-12-25-loose-gum-barcodes.md)
 
