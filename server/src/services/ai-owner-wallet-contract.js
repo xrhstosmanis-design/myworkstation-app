@@ -23,6 +23,7 @@ export const tariffSchema=z.object({
 const EXPIRED_SOL=[5360494,536050,26802466];
 const SOL_RATES={inputMicrosPerMillion:6700617,cachedInputMicrosPerMillion:670062,outputMicrosPerMillion:40203699,cacheWriteMicrosPerMillion:{ttl30m:8375771,ttl12h:16751542}};
 const SOL_LONG_RATES={inputMicrosPerMillion:13401233,cachedInputMicrosPerMillion:1340124,outputMicrosPerMillion:60305549,cacheWriteMicrosPerMillion:{ttl30m:16751542,ttl12h:33503083}};
+export const APPROVED_SOL_TARIFF=Object.freeze({model:'gpt-5.6-sol',responseModels:['gpt-5.6-sol'],...SOL_RATES,longContext:{thresholdTokens:272000,...SOL_LONG_RATES},contextTokens:1050000,maxOutputTokens:128000});
 function currentPrice(tariff){
   if(tariff.model!=='gpt-5.6-sol'||[tariff.inputMicrosPerMillion,tariff.cachedInputMicrosPerMillion,tariff.outputMicrosPerMillion].some((rate,index)=>rate!==EXPIRED_SOL[index]))return tariff;
   // Keep the row's shape: a price without cache-write rates stays without them.

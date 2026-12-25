@@ -6,6 +6,14 @@
 
 Branch `fix/purchase-checks-20261226`. Πέντε διορθώσεις μαζί, κεντρικά για όλα τα καταστήματα, χωρίς αλλαγή σχήματος ή δεδομένων. LAB NOT TESTED. [Checkpoint](CHANGES/2026-12-26-purchase-checks-central.md)
 
+## 26/12/2026 — Φύλακας κέρδους: χωρίς «ύποπτα» από παλιά δώρα · ASSIGNED Claude · AWAITING CI
+
+Branch `fix/profit-guard-ignore-gift-lines-20261226`. Γεγονότα αύξησης κόστους με προηγούμενο κόστος < 0,02 € (παλιά δώρα) δεν μετρούν. Κεντρικά. LAB NOT TESTED. [Checkpoint](CHANGES/2026-12-26-profit-guard-ignore-gift-previous-cost.md)
+
+## 26/12/2026 — Απλό PDF: αυτοματισμοί «Σύνδεση με Claude» · ASSIGNED Claude · AWAITING CI
+
+Branch `docs/claude-automations-store-guide-20261226`. Υποχρεωτικό PDF μίας σελίδας μετά την ενεργοποίηση στη Διαδόχου. [Checkpoint](CHANGES/2026-12-26-claude-automations-store-guide.md)
+
 ## 25/12/2026 — Ασφάλεια ταμείου: χωρίς ψευδείς ειδοποιήσεις από διπλό barcode · ASSIGNED Claude · AWAITING CI
 
 Branch `fix/cash-guard-ignore-double-scan-20261225`. Διόρθωση του ίδιου είδους μέσα σε 10″ από το χτύπημα δεν μετρά στις «πολλές αφαιρέσεις». Κεντρικά. LAB NOT TESTED. [Checkpoint](CHANGES/2026-12-25-cash-guard-ignore-double-scan.md)
@@ -87,6 +95,10 @@ Branch `fix/preparation-stock-step2-20261225`. Αντικαθιστά το #4976
 ## 25/12/2026 — Νυχτερινό backup: όρια αναμονής και σωστή αναφορά · ASSIGNED Claude · AWAITING CI
 
 Branch `fix/backup-hardening-20261225`. Αντικαθιστά το #4722. Χωρίς αλλαγή σε σχήμα, πρόγραμμα ή ρυθμίσεις. LAB NOT TESTED. [Checkpoint](CHANGES/2026-12-25-backup-hardening.md)
+
+## 25/12/2026 — Υπόλοιπο AI στην οθόνη του POS · ASSIGNED Claude · AWAITING CI
+
+Branch `feat/pos-ai-balance-20261225`. Ποσό σε όλους τους χειριστές, ανάλυση με δικαίωμα. Κεντρικά, για όλα τα καταστήματα. LAB NOT TESTED. [Checkpoint](CHANGES/2026-12-25-pos-ai-balance.md)
 
 ## 25/12/2026 — Κεντρικές προσφορές Excel: παράλειψη ίδιων, έλεγχος κελιών · ASSIGNED Claude · AWAITING CI
 
@@ -251,7 +263,11 @@ Branch `claude/staff-any-role-20261223`. Οι οθόνες εταιρείας δ
 
 Branch `fix/supplier-fill-vat-same-name-20261225`. [Checkpoint](CHANGES/2026-12-25-supplier-fill-vat-same-name.md)
 
-## 25/12/2026 — Τιμή πελάτη για το `gpt-5.6-sol` · ASSIGNED Claude · AWAITING CI
+## 26/12/2026 — Βοηθός Ιδιοκτήτη και AI πρόγραμμα: τιμή και δέσμευση · ASSIGNED Claude · AWAITING CI
+
+Branch `fix/ai-assistant-price-and-hold-20261226`. [Checkpoint](CHANGES/2026-12-26-ai-assistant-price-and-hold.md)
+
+## 25/12/2026 — Τιμή πελάτη για το `gpt-5.6-sol` · ASSIGNED Claude · CI PASS · DEPLOYED 26/12 · LIVE NOT TESTED
 
 Branch `fix/ai-sol-current-price-20261225`. [Checkpoint](CHANGES/2026-12-25-ai-sol-price.md)
 

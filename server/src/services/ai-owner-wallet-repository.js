@@ -61,6 +61,14 @@ export function createAiOwnerWalletRepository(db){
       await tx.$executeRaw`INSERT INTO "AiOwnerWalletNotice" ("id","companyId","kind","cycleId","balanceMicros","amountMicros","ownerId","email","emailStatus") VALUES (${randomUUID()},${row.companyId},${kind},${extraWalletRecipientMarker+key},${row.balanceMicros},${amount},${owner.id},${email},'PENDING') ON CONFLICT ("companyId","kind","cycleId") DO NOTHING`;
     }
   }
+  // Light read for the POS header: one row, no movements.
+  async function balance(companyId){
+    await ensure();
+    const row=(await db.$queryRaw`SELECT * FROM "AiOwnerWallet" WHERE "companyId"=${companyId}`)[0];
+    if(!row?.enabled)return {enabled:false};
+    const {availableMicros,state}=walletView(row);
+    return {enabled:true,availableMicros,state};
+  }
   async function read(companyId,storeId=null){
     await ensure();
     const row=(await db.$queryRaw`SELECT * FROM "AiOwnerWallet" WHERE "companyId"=${companyId}`)[0];

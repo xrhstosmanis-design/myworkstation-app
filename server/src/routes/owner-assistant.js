@@ -6,6 +6,7 @@ import {authorizeOwnerAssistant} from "../services/owner-assistant-access.js";
 import {createOwnerAssistantHandlers,ownerAnswerSchema} from "../services/owner-assistant-handlers.js";
 import {aiCommandUsage} from "../services/ai-command-usage.js";
 import {meterOwnerProvider} from '../services/ai-owner-wallet-runtime.js';
+import {boundTextInput} from '../services/ai-text-input-bound.js';
 import {walletHttpError} from './ai-owner-wallet.js';
 
 const requestProvider=async(settings,{signal,inputChannel,scope,activity})=>{
@@ -15,7 +16,7 @@ const requestProvider=async(settings,{signal,inputChannel,scope,activity})=>{
   const raw=await response.json().catch(()=>({}));
   console.info("AI_OWNER_ASSISTANT_USAGE",JSON.stringify({...aiCommandUsage(raw,inputChannel,model),...assistantResponseDiagnostics(raw),status:response.ok?"response_received":"provider_error"}));
   return {response,raw};
-  });
+  },boundTextInput);
 };
 export function createOwnerAssistantRouter({authenticate=auth,historyTurns=createNativeAssistantHistory({mode:"owner"}),authorize=authorizeOwnerAssistant,provider=requestProvider,providerConfigured=()=>Boolean(process.env.OPENAI_API_KEY),readCash,readSales,readStock,authorizeSalesStores,readSalesStores}={}){
   const router=Router(),handlers=createOwnerAssistantHandlers({authorize,historyTurns,requestProvider:provider,providerConfigured,...(readCash?{readCash}:{}),...(readSales?{readSales}:{}),...(readStock?{readStock}:{}),...(authorizeSalesStores?{authorizeSalesStores}:{}),...(readSalesStores?{readSalesStores}:{})});

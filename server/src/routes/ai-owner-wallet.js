@@ -19,7 +19,7 @@ const messages={AI_WALLET_WAIVER_CHANGED:'Οι επιλεγμένες κινήσ
 export function walletHttpError(e,res){
   const code=e instanceof z.ZodError?'AI_WALLET_INVALID_INPUT':String(e.code||'');
   const known=code.startsWith('AI_WALLET_');
-  const extra={AI_WALLET_PROVIDER_REQUIRED:'Η υπάρχουσα σύνδεση AI δεν είναι διαθέσιμη. Η χρέωση δεν ενεργοποιήθηκε.',AI_WALLET_TRIAL_CONFLICT:'Η αναφορά δοκιμαστικής παροχής έχει ήδη χρησιμοποιηθεί με διαφορετικά στοιχεία. Δεν έγινε δεύτερη πίστωση.',AI_WALLET_RESERVED_REFERENCE:'Η αναφορά αυτή προορίζεται για διαφορετικό είδος πίστωσης.',AI_WALLET_POSTPAID_RECIPIENTS_CHANGED:'Οι παραλήπτες άλλαξαν ή δεν υπάρχουν εγκεκριμένοι παραλήπτες. Ανανέωσε τη λίστα.',AI_WALLET_POSTPAID_RECIPIENTS_UNAVAILABLE:'Δεν είναι διαθέσιμοι οι εγκεκριμένοι παραλήπτες αυτού του καταστήματος.',AI_WALLET_POSTPAID_OVERPAYMENT:'Το ποσό υπερβαίνει την ανεξόφλητη οφειλή. Δεν καταχωρίστηκε είσπραξη.',AI_WALLET_POSTPAID_INVALID:'Η οφειλή AI χρειάζεται έλεγχο. Δεν έγινε νέα καταχώριση.',AI_WALLET_POSTPAID_BUSY:'Οι ρυθμίσεις χρησιμοποιούνται. Ανανέωσε πριν καταχωρίσεις.'};
+  const extra={AI_WALLET_POS_DENIED:'Δεν έχετε δικαίωμα για αυτή τη λειτουργία.',AI_WALLET_PROVIDER_REQUIRED:'Η υπάρχουσα σύνδεση AI δεν είναι διαθέσιμη. Η χρέωση δεν ενεργοποιήθηκε.',AI_WALLET_TRIAL_CONFLICT:'Η αναφορά δοκιμαστικής παροχής έχει ήδη χρησιμοποιηθεί με διαφορετικά στοιχεία. Δεν έγινε δεύτερη πίστωση.',AI_WALLET_RESERVED_REFERENCE:'Η αναφορά αυτή προορίζεται για διαφορετικό είδος πίστωσης.',AI_WALLET_POSTPAID_RECIPIENTS_CHANGED:'Οι παραλήπτες άλλαξαν ή δεν υπάρχουν εγκεκριμένοι παραλήπτες. Ανανέωσε τη λίστα.',AI_WALLET_POSTPAID_RECIPIENTS_UNAVAILABLE:'Δεν είναι διαθέσιμοι οι εγκεκριμένοι παραλήπτες αυτού του καταστήματος.',AI_WALLET_POSTPAID_OVERPAYMENT:'Το ποσό υπερβαίνει την ανεξόφλητη οφειλή. Δεν καταχωρίστηκε είσπραξη.',AI_WALLET_POSTPAID_INVALID:'Η οφειλή AI χρειάζεται έλεγχο. Δεν έγινε νέα καταχώριση.',AI_WALLET_POSTPAID_BUSY:'Οι ρυθμίσεις χρησιμοποιούνται. Ανανέωσε πριν καταχωρίσεις.'};
   return res.status(e instanceof z.ZodError?400:known?(e.status||409):503).json({code:known?code:'AI_WALLET_UNAVAILABLE',error:messages[code]||extra[code]||(known?'Δεν επιτρέπεται η ενέργεια ή τα στοιχεία δεν είναι έγκυρα.':'Το υπόλοιπο AI δεν είναι διαθέσιμο. Δοκίμασε ξανά αργότερα.')});
 }
 const reference=z.string().trim().min(5).max(160).regex(/^[\p{L}\p{N}_.:/ -]+$/u);
@@ -37,18 +37,25 @@ export function createAiOwnerWalletRoutes({db=prisma,repository=aiOwnerWalletRep
     }
     await fn(req,res,scope);
   }catch(e){walletHttpError(e,res)}};
-  router.get('/stores/:storeId',run('owner',async(req,res,scope)=>{
+  const storeView=mode=>run(mode,async(req,res,scope)=>{
     // Company-wide balance is explicitly labelled; usage remains selected-store.
-    const result=await repository.read(scope.companyId,scope.storeId);await access.owner(req);
-    const invoiceEnabled=await resolvedInvoiceWalletCompany(repository,scope.companyId,env);await access.owner(req);
+    const result=await repository.read(scope.companyId,scope.storeId);await access[mode](req);
+    const invoiceEnabled=await resolvedInvoiceWalletCompany(repository,scope.companyId,env);await access[mode](req);
+    // Settings of the owner's account are not needed at the till.
+    if(mode==='posDetails')for(const key of ['notificationOwnerId','emailEnabled','customerPricing','waiverCandidates','waiverCandidatesMore'])delete result[key];
     res.json({...result,runtimeEnabled:true,balanceScope:'COMPANY',paymentInstructions:process.env.AI_OWNER_WALLET_PAYMENT_INSTRUCTIONS||'Η ανανέωση υπολοίπου AI πληρώνεται στο MyWorkStation. Επικοινώνησε μαζί μας για τα στοιχεία πληρωμής. Η πίστωση γίνεται μετά την επιβεβαίωση της είσπραξης.',meteredFeatures:invoiceWalletFeatures(env,scope.companyId,invoiceEnabled)});
-  }));
+  });
   const historyQuery=z.object({cursor:z.string().min(1).max(4096).optional()}).strict();
-  router.get('/stores/:storeId/history',run('owner',async(req,res,scope)=>{
+  const storeHistory=mode=>run(mode,async(req,res,scope)=>{
     const {cursor}=historyQuery.parse(req.query);
-    const result=await repository.history(scope.companyId,scope.storeId,cursor??null);await access.owner(req);
+    const result=await repository.history(scope.companyId,scope.storeId,cursor??null);await access[mode](req);
     res.json({...result,runtimeEnabled:true});
-  }));
+  });
+  router.get('/stores/:storeId',storeView('owner'));
+  router.get('/stores/:storeId/history',storeHistory('owner'));
+  router.get('/pos/stores/:storeId/balance',run('posBalance',async(req,res,scope)=>res.json(await repository.balance(scope.companyId))));
+  router.get('/pos/stores/:storeId',storeView('posDetails'));
+  router.get('/pos/stores/:storeId/history',storeHistory('posDetails'));
   const prefix='/platform/companies/:companyId';
   router.get(prefix+'/history',run('platform',async(req,res,scope)=>{
     const {cursor}=historyQuery.parse(req.query);
