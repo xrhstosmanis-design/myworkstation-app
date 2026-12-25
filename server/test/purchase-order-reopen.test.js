@@ -55,6 +55,20 @@ test('reopen rejects unauthorized actors and malformed requests before database 
  assert.throws(()=>reopen.assertReopenedIdentity({reopenVersion:1,supplierId:null,invoiceNumber:'x'},{supplierId:'b',invoiceNumber:'y'}));
 });
 
+test('free goods billed a token amount enter the stock without replacing the known cost',{skip:!isolatedInvoiceDb()},async()=>{
+ for(const [net,vat,expected] of [[0.01,0,0.884],[3.6,0.47,0.9]]){
+  const f=await fixture();try{
+   await f.db.$executeRawUnsafe(`UPDATE "Product" SET "salePrice"=1.5,"costPrice"=0.884`);
+   await f.db.$executeRawUnsafe(`UPDATE "PurchaseOrderLine" SET "quantity"=4,"unitCost"=${net/4},"netAmount"=${net},"vatAmount"=${vat},"grossAmount"=${net+vat}`);
+   await f.db.$executeRawUnsafe(`UPDATE "PurchaseDocument" SET "totalNet"=${net},"totalVat"=${vat},"totalGross"=${net+vat}`);
+   const [line]=await f.db.$queryRawUnsafe(`SELECT "productId" FROM "PurchaseOrderLine" WHERE "orderId"='pos'`),before=await f.stock();
+   await f.finalize();
+   const [product]=await f.db.$queryRaw`SELECT "costPrice" FROM "Product" WHERE "id"=${line.productId}`;
+   assert.equal(Number(product.costPrice),expected);assert.equal(await f.stock(),before+4);
+  }finally{await f.close()}
+ }
+});
+
 test('reopening a counted purchase leaves the finalized stocktake quantities intact',{skip:!isolatedInvoiceDb()},async()=>{
  const f=await fixture();try{
   await f.finalize();
