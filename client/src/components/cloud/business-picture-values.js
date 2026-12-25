@@ -15,3 +15,4 @@ export function businessPictureCsv(data,columns,scope="ALL"){
  for(const row of data?.monthly||[])rows.push([row.month,...columns.map(([key])=>businessPictureVisibleValue(row[key],key,scope)??''),...estimateColumns.map(([key])=>typeof row[key]==='number'&&Number.isFinite(row[key])?Number(row[key].toFixed(2)):'')]);
  return '\ufeff'+rows.map(row=>row.map(value=>`"${String(value).replace(/"/g,'""')}"`).join(';')).join('\n');
 }
+export const BUSINESS_PICTURE_NET_PROFIT_NOTE="Το «Καθ. κέρδος» αφαιρεί μόνο τα έξοδα που έχουν καταχωριστεί στο πρόγραμμα. Μισθοί, ενοίκια, εισφορές ή λογαριασμοί που δεν έχουν καταχωριστεί δεν έχουν αφαιρεθεί.";

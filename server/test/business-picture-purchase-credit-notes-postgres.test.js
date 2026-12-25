@@ -15,7 +15,7 @@ test('production purchase credit notes keep supplier signs, report scopes and CS
  const {PrismaClient}=await import('@prisma/client'),db=new PrismaClient();
  try{await db.$transaction(async tx=>{
   await tx.$executeRawUnsafe('CREATE TEMP TABLE "Store" ("id" TEXT PRIMARY KEY,"companyId" TEXT,"name" TEXT,"active" BOOLEAN NOT NULL DEFAULT true) ON COMMIT DROP');
-  await tx.$executeRawUnsafe('CREATE TEMP TABLE "PurchaseDocument" ("id" TEXT PRIMARY KEY,"companyId" TEXT,"storeId" TEXT,"documentType" TEXT NOT NULL DEFAULT \'INVOICE\',"status" TEXT,"documentDate" TIMESTAMP(3),"totalNet" NUMERIC,"totalVat" NUMERIC,"totalGross" NUMERIC) ON COMMIT DROP');
+  await tx.$executeRawUnsafe('CREATE TEMP TABLE "PurchaseDocument" ("id" TEXT PRIMARY KEY,"companyId" TEXT,"storeId" TEXT,"documentType" TEXT NOT NULL DEFAULT \'INVOICE\',"status" TEXT,"sourceType" TEXT,"documentDate" TIMESTAMP(3),"totalNet" NUMERIC,"totalVat" NUMERIC,"totalGross" NUMERIC) ON COMMIT DROP');
   await tx.$executeRawUnsafe(`INSERT INTO "Store" ("id","companyId","name") VALUES ('a1','a','synthetic target'),('a2','a','synthetic sibling'),('b1','b','synthetic foreign')`);
   const doc=async(id,date,net,vat,gross,type='INVOICE',status='APPROVED',company='a',store='a1')=>tx.$executeRaw`INSERT INTO "PurchaseDocument" ("id","companyId","storeId","documentType","status","documentDate","totalNet","totalVat","totalGross") VALUES (${id},${company},${store},${type},${status},${new Date(date+'T12:00:00Z')},${net},${vat},${gross})`;
   await doc('invoice','2032-01-31',100,24,124);
@@ -35,7 +35,7 @@ test('production purchase credit notes keep supplier signs, report scopes and CS
    const sql=parts.join('');
    if(sql.includes('AS "purchaseGross"')){executedPurchases++;return tx.$queryRaw(parts,...values);}
    // Only the purchase query is under test. No sales, stock or expense fixture is reenacted.
-   assert.ok(sql.includes('WITH "postedCostGroups"')||sql.includes('WITH "expenseLinks"'),'unexpected production report query');return Promise.resolve([]);
+   assert.ok(sql.includes('WITH "postedCostGroups"')||sql.includes('WITH "expenseLinks"')||sql.includes('WITH "openExpenseDocuments"'),'unexpected production report query');return Promise.resolve([]);
   }};
   new Function('Router','z','prisma','greeceRangeDate','greeceMonthStart','businessPictureCalendarRange','finishBusinessPictureRow','applyBusinessPictureCostEstimates','collectBusinessPictureMissingCosts',source.replace(/^import .*;\s*$/gm,'').replace(/export default router;?/,'').replace(/^export /gm,''))(()=>router,z,prisma,greeceRangeDate,greeceMonthStart,businessPictureCalendarRange,finishBusinessPictureRow,applyBusinessPictureCostEstimates,collectBusinessPictureMissingCosts);
   assert.equal(typeof handlers.get('/business-picture'),'function');

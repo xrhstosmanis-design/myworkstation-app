@@ -5,7 +5,7 @@ import {businessPicturePreset} from "./business-picture-dates.js";
 import BusinessPictureExpenseCategories from "./BusinessPictureExpenseCategories.jsx";
 import BusinessPictureExpenseDetails from "./BusinessPictureExpenseDetails.jsx";
 import BusinessPictureCostDetails from "./BusinessPictureCostDetails.jsx";
-import {businessPictureCell,businessPictureCsv,businessPictureVisibleValue} from "./business-picture-values.js";
+import {BUSINESS_PICTURE_NET_PROFIT_NOTE,businessPictureCell,businessPictureCsv,businessPictureVisibleValue} from "./business-picture-values.js";
 import {businessPicturePrintHtml} from "./business-picture-print.js";
 
 const money=value=>Number(value||0).toLocaleString("el-GR",{style:"currency",currency:"EUR"});
@@ -62,6 +62,7 @@ export default function OwnerBusinessPicture({api,store,onClose}){
         {!busy&&data?.totals?.missingCostLines>0&&<button type="button" className="business-data-warning business-cost-link" onClick={()=>openCosts(data.totals)}>Είδη χωρίς κόστος · Προβολή</button>}
         {!busy&&data?.totals?.profitEstimateBasis&&<span className="business-data-warning">≈ Προσωρινό κέρδος / Margin · Κάλυψη κόστους {pct(data.totals.costCoveragePercent)}</span>}
         {!busy&&data?.totals?.missingExpenseVatPayments>0&&<button type="button" className="business-data-warning business-expense-link" onClick={()=>openExpenses(data.totals)}>ΦΠΑ 0% χωρίς ανάλυση: {data.totals.missingExpenseVatPayments}/{data.totals.expensePayments} έξοδα · Προβολή</button>}
+        {!busy&&<span className="business-data-warning business-net-profit-note">{BUSINESS_PICTURE_NET_PROFIT_NOTE}</span>}
         <details className="business-report-details"><summary>Πληροφορίες αναφοράς</summary><div className="business-report-explanations">
       {data?.calendarFrom&&<p >Εμφανιζόμενη περίοδος: {data.calendarFrom} έως {data.calendarTo} · ώρα Ελλάδας. Οι αλλαγές στα κριτήρια εφαρμόζονται με Αναζήτηση.</p>}
       {!busy&&data?.totals&&<p >Στην περίοδο: {data.totals.returnTransactions||0} επιστροφές και {data.totals.cancelTransactions||0} ακυρώσεις. {data.calculationNotes?.reversals}</p>}

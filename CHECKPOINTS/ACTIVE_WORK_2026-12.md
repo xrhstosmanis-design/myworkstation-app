@@ -2,6 +2,10 @@
 
 Συνέχεια του [`ACTIVE_WORK_2026.md`](ACTIVE_WORK_2026.md), που έφτασε τα ~460 KB και παραμένει **ανέπαφο ιστορικό** (358 εγγραφές έως 18/12/2026). Εφαρμογή του κοινού κανόνα συνέχειας στο [`COMMON_WORK_RULE.md`](../docs/roadmap/COMMON_WORK_RULE.md): όταν το Markdown μεγαλώσει, συνεχίζουμε σε νέο αρχείο με σύνδεσμο προς το προηγούμενο.
 
+## 25/12/2026 — «Εικόνα Επιχειρήσεις»: παραστατικά εξόδων στα έξοδα · ASSIGNED Claude · AWAITING CI
+
+Branch `fix/owner-picture-expense-documents-20261225`. Τα παραστατικά εξόδων φεύγουν από τις Αγορές και μετρούν μία φορά στα Έξοδα. Μήνυμα ότι το καθαρό κέρδος αφαιρεί μόνο καταχωρισμένα έξοδα. Κεντρικά, για όλα τα καταστήματα. LAB NOT TESTED. [Checkpoint](CHANGES/2026-12-25-owner-picture-expense-documents.md)
+
 ## 25/12/2026 — FTEXT: η ζεύξη δεν λήγει όσο δουλεύει το ταμείο · ASSIGNED Claude · AWAITING CI
 
 Branch `fix/ftext-pairing-no-monthly-stop-20261225`. Το Ριζαρείου σταμάτησε στις 25/12 12:40, ακριβώς 30 ημέρες μετά τη ζεύξη. Τώρα λήγει μόνο μετά από 30 ημέρες χωρίς επικοινωνία. Κεντρικά, μόνο στον server. LAB NOT TESTED. [Checkpoint](CHANGES/2026-12-25-ftext-pairing-idle-limit.md)

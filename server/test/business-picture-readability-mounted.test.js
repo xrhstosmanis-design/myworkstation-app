@@ -18,6 +18,7 @@ test('disclosure keeps report warnings, values, daily drilldown and VAT scope wi
  assert.equal(new URL(calls[0],'https://isolated.invalid').searchParams.get('storeId'),'LAB');
  const details=document.querySelector('details');assert.equal(details.open,false);assert.match(document.querySelector('.business-loaded-period').textContent,/2026-09-01 έως 2026-09-30/);
  assert.deepEqual([...document.querySelectorAll('[role=status]')].map(e=>e.textContent),['Ελλιπές κόστος: 1/3 γραμμές']);
+ assert.match(document.querySelector('.business-net-profit-note').textContent,/μόνο τα έξοδα που έχουν καταχωριστεί/);assert.equal(document.querySelector('.business-net-profit-note').closest('details'),null);
  const before=document.querySelector('tbody').textContent;
  await act(async()=>details.querySelector('summary').click());assert.equal(details.open,true);for(const note of Object.values(report.calculationNotes))assert.ok(details.textContent.includes(note));assert.match(details.textContent,/Κέρδος και Margin εμφανίζονται ως «—»/);assert.match(details.textContent,/1 επιστροφές και 0 ακυρώσεις/);
  await act(async()=>details.querySelector('summary').click());assert.equal(details.open,false);assert.equal(document.querySelector('tbody').textContent,before);assert.equal(document.querySelector('tbody tr td:nth-child(2)').textContent,'—');
