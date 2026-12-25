@@ -29,3 +29,28 @@ test('22/12: central XML lines run inside every myDATA sync (also the 15′ swee
   assert.match(sync, /await prefillEmptyDraftsFromXml\(prisma,req,store\.id\)/);
   assert.match(sync, /xmlLinesPrefilled,/);
 });
+
+test('25/12: stored-PDF drafts without lines are retried once per reader version, automatically, no AI', async () => {
+  const {prefillEmptyDraftsFromStoredPdf} = await import('../src/routes/commerce-mydata-inbox.js');
+  const {LOCAL_PDF_READERS_VERSION} = await import('../src/mydata-original.js');
+  const db = fakeDb([{inboxId: 'i1', orderId: 'o1'}, {inboxId: 'i2', orderId: 'o2'}, {inboxId: 'i3', orderId: 'o3'}, {inboxId: 'i4', orderId: 'o4'}]);
+  const queries = [];
+  const query = db.$queryRaw;
+  db.$queryRaw = async (strings, ...values) => {queries.push(values); return query(strings, ...values)};
+  const calls = [];
+  const prefill = async (_db, p, verify) => {calls.push(p.orderId); await verify();
+    if (p.orderId === 'o2') return {lineCount: 0, prefillReason: 'σύνολα'};
+    if (p.orderId === 'o3') throw Object.assign(new Error('not one open draft'), {status: 409});
+    if (p.orderId === 'o4') throw Object.assign(new Error('lock'), {status: 503});
+    return {lineCount: 7, prefillSource: 'PROVIDER_PDF'}};
+  assert.equal(await prefillEmptyDraftsFromStoredPdf(db, req(['DOCUMENTS', 'INVENTORY']), 's1', {prefill}), 1);
+  assert.deepEqual(calls, ['o1', 'o2', 'o3', 'o4']);
+  // Filled, refused and permanently ineligible drafts are stamped with this reader version; a transient error retries next sync.
+  assert.deepEqual(db.marks, ['i1', 'i2', 'i3']);
+  assert.ok(queries[0].includes(LOCAL_PDF_READERS_VERSION));
+  assert.equal(await prefillEmptyDraftsFromStoredPdf(fakeDb([{inboxId: 'i1', orderId: 'o1'}]), req(['DOCUMENTS']), 's1', {prefill}), 0);
+  const src = readFileSync(new URL('../src/routes/commerce-mydata-inbox.js', import.meta.url), 'utf8');
+  const sync = src.slice(src.indexOf('export function syncMyDataStore'));
+  assert.match(sync, /await prefillEmptyDraftsFromStoredPdf\(prisma,req,store\.id\)/);
+  assert.match(sync, /pdfLinesPrefilled/);
+});

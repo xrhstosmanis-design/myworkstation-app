@@ -6,6 +6,10 @@
 
 Branch `fix/token-gifts-posting-cost-20261226`. Η προστασία της 24/12 (#4969) έλειπε από την κύρια εγγραφή κόστους στην καταχώριση αγοράς. Κεντρικά, για όλα τα καταστήματα. Μία φορά: κόστος 5 καρτελών (Δράκου 2, Ριζαρείου 1, Αχαρνών 2). LAB NOT TESTED. [Checkpoint](CHANGES/2026-12-26-token-gifts-posting-cost.md)
 
+## 25/12/2026 — Αυτόματη «Συμπλήρωση» για πρόχειρα με PDF μετά από νέο αναγνώστη · AWAITING LAB
+
+Με απαίτηση του ιδιοκτήτη, οι γραμμές δεν συμπληρώνονται πια με το χέρι. Κάθε αυτόματη λήψη myDATA (ανά 15′) ξαναδοκιμάζει μία φορά, ανά έκδοση αναγνωστών, τα κενά πρόχειρα με αποθηκευμένο PDF. Checkpoint: [`CHANGES/2026-12-25-auto-pdf-prefill-retry.md`](CHANGES/2026-12-25-auto-pdf-prefill-retry.md).
+
 ## 25/12/2026 — Αναγνώστης γραμμών rapidsign.gr (ΚΕΝΤΡΟ ΚΙΝΗΤΗΣ ΤΗΛΕΦΩΝΙΑΣ) κεντρικά · AWAITING LAB
 
 Τα 3 τιμολόγια 1.1 της Λυκόβρυσης (3.763,91 / 4.401,27 / 4.103,13 €) διαβάζονται. Κωδικός, περιγραφή και ποσότητα έρχονται από το PDF, ενώ αξίες και ΦΠΑ από το XML. Checkpoint: [`CHANGES/2026-12-25-rapidsign-lines.md`](CHANGES/2026-12-25-rapidsign-lines.md).
@@ -17,6 +21,10 @@ Branch `fix/profit-guard-ignore-gift-lines-20261226`. Γεγονότα αύξη�
 ## 26/12/2026 — Απλό PDF: αυτοματισμοί «Σύνδεση με Claude» · ASSIGNED Claude · AWAITING CI
 
 Branch `docs/claude-automations-store-guide-20261226`. Υποχρεωτικό PDF μίας σελίδας μετά την ενεργοποίηση στη Διαδόχου. [Checkpoint](CHANGES/2026-12-26-claude-automations-store-guide.md)
+
+## 26/12/2026 — Δράκου: επανασύνδεση τιμολογίων μετά την αντικατάσταση καταλόγου · ASSIGNED Claude · AWAITING CI
+
+Branch `fix/drakou-catalog-replace-purchase-relink-20261226`. [Checkpoint](CHANGES/2026-12-26-drakou-catalog-replace-purchase-relink.md)
 
 ## 25/12/2026 — Ασφάλεια ταμείου: χωρίς ψευδείς ειδοποιήσεις από διπλό barcode · ASSIGNED Claude · AWAITING CI
 
