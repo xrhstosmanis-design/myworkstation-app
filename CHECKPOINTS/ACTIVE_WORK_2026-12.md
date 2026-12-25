@@ -2,9 +2,14 @@
 
 Συνέχεια του [`ACTIVE_WORK_2026.md`](ACTIVE_WORK_2026.md), που έφτασε τα ~460 KB και παραμένει **ανέπαφο ιστορικό** (358 εγγραφές έως 18/12/2026). Εφαρμογή του κοινού κανόνα συνέχειας στο [`COMMON_WORK_RULE.md`](../docs/roadmap/COMMON_WORK_RULE.md): όταν το Markdown μεγαλώσει, συνεχίζουμε σε νέο αρχείο με σύνδεσμο προς το προηγούμενο.
 
+## 24/12/2026 — Κιλά από PDF παρόχου για είδος σε τεμάχια (1 προς 1) · AWAITING LAB
+
+Γραμμή «ΚΙΛ» από το PDF του παρόχου, με επιβεβαιωμένη αντιστοίχιση 1 προς 1 σε είδος τεμαχίων και ακέραια ποσότητα, γίνεται κανονική γραμμή τεμαχίων, όπως ήδη ισχύει για το XML. Αφορά τα ΜΑΝΕΤΑΣ 3318/3326 της Λυκόβρυσης. Τα 6 της Λυκόβρυσης και τα 7 του ΚΑΤ συμπληρώθηκαν με σύνολα ίσα με το myDATA. Checkpoint: [`CHANGES/2026-12-24-pdf-kg-one-to-one.md`](CHANGES/2026-12-24-pdf-kg-one-to-one.md).
+
 ## 24/12/2026 — Εισιτήρια ΟΑΣΑ: μηχάνημα έναντι POS στον έλεγχο ταμείων · ASSIGNED Claude · AWAITING CI
 
 Branch `feat/paper-sheet-tickets-vs-pos-20261224`. Ο αναγνώστης χαρτιών διαβάζει αποδείξεις ΟΑΣΑ (ημερήσιο κλείσιμο, λήξη εργασίας, είδη)· νέο `GET /api/ticket-ledger/stores/:id/fare-sales`· `mws_cash_reconciliation` με `tickets` και ευρήματα διαφοράς. LAB NOT TESTED. [Checkpoint](CHANGES/2026-12-24-ticket-machine-vs-pos.md)
+
 ## 24/12/2026 — Πιστωτικό σε κλειστή βάρδια · ASSIGNED Claude · AWAITING CI
 
 Branch `feat/credit-offset-closed-shift-20261224`. Συμψηφισμός πιστωτικού στην κλειστή βάρδια της αρχικής πληρωμής, μόνο από ιδιοκτήτη. Κεντρικά, για όλα τα καταστήματα. [Checkpoint](CHANGES/2026-12-24-credit-closed-shift.md)
