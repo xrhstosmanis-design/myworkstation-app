@@ -89,3 +89,15 @@ test("23/12: κιβώτιο δηλωμένο ως τεμάχιο παίρνει 
   assert.equal(pieceLinePackSize({quantity:4,grossValue:148},{...terea,unitsPerPackage:1}),null);
   assert.equal(pieceLinePackSize({quantity:4,grossValue:148},{...terea,productId:null}),null);
 });
+
+test('finalization names cartons left as single pieces and leaves real pieces alone', async () => {
+  const {cartonLinesAsPieces} = await import('../src/lib/pack-factor-guard.js');
+  const louks = {description: 'ΛΟΥΞ ΛΕΜΟΝΙ 12*330ml', quantity: '1', grossValue: '5.80', productId: 'p', unitsPerPackage: '12', salePrice: '1.10'};
+  const run = rows => cartonLinesAsPieces({$queryRaw: async () => rows}, {orderId: 'o', companyId: 'c'});
+  assert.deepEqual(await run([louks]), [{description: 'ΛΟΥΞ ΛΕΜΟΝΙ 12*330ml', quantity: 1, units: 12}]);
+  // Καπνικά κάτω από το κόστος, κανονικό τεμάχιο, δώρο, άγνωστη λιανική.
+  for (const row of [{grossValue: '3.69', salePrice: '3', unitsPerPackage: '10'}, {grossValue: '0.60'}, {grossValue: '0'}, {salePrice: '0'}])
+    assert.deepEqual(await run([{...louks, ...row}]), [], JSON.stringify(row));
+  const guard = await readFile(new URL('../src/routes/purchase-order-unresolved-guard.js', import.meta.url), 'utf8');
+  assert.ok(guard.indexOf('await cartonLinesAsPieces(') > 0 && guard.indexOf('await cartonLinesAsPieces(') < guard.indexOf('const originalJson'));
+});

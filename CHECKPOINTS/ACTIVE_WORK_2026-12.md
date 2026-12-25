@@ -192,7 +192,11 @@ Branch `claude/staff-any-role-20261223`. Οι οθόνες εταιρείας δ
 
 Branch `fix/supplier-fill-vat-same-name-20261225`. [Checkpoint](CHANGES/2026-12-25-supplier-fill-vat-same-name.md)
 
-## 25/12/2026 — «ΤΣΙΧΛΑ 0,10» Αχαρνών 309: σετ 500 τεμαχίων · ASSIGNED Claude · AWAITING CI
+## 25/12/2026 — Κόστος κιβωτίου στο τεμάχιο · ASSIGNED Claude · AWAITING CI
+
+Branch `fix/pack-cost-diadoxou-drakou-20261225`. Οκτώ είδη και έλεγχος στην Οριστικοποίηση. [Checkpoint](CHANGES/2026-12-25-carton-cost-on-piece.md)
+
+## 25/12/2026 — «ΤΣΙΧΛΑ 0,10» Αχαρνών 309: σετ 500 τεμαχίων · ASSIGNED Claude · CI PASS · DEPLOYED 25/12 · LIVE PASS
 
 Branch `fix/acharnon-loose-gum-pack-20261225`. [Checkpoint](CHANGES/2026-12-25-acharnon-gum-pack.md)
 
