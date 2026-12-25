@@ -662,6 +662,14 @@ export const backofficeFunctionCatalogue=Object.freeze([
     ]
   },
   {
+    "key": "store-email",
+    "label": "Email καταστήματος",
+    "scope": "STORE",
+    "actions": [
+      "read"
+    ]
+  },
+  {
     "key": "handover",
     "label": "Παράδοση βάρδιας",
     "scope": "STORE",

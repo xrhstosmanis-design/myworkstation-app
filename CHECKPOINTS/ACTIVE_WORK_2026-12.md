@@ -6,6 +6,14 @@
 
 Branch `fix/token-gifts-posting-cost-20261226`. Η προστασία της 24/12 (#4969) έλειπε από την κύρια εγγραφή κόστους στην καταχώριση αγοράς. Κεντρικά, για όλα τα καταστήματα. Μία φορά: κόστος 5 καρτελών (Δράκου 2, Ριζαρείου 1, Αχαρνών 2). LAB NOT TESTED. [Checkpoint](CHANGES/2026-12-26-token-gifts-posting-cost.md)
 
+## 25/12/2026 — Αναγνώστης γραμμών rapidsign.gr (ΚΕΝΤΡΟ ΚΙΝΗΤΗΣ ΤΗΛΕΦΩΝΙΑΣ) κεντρικά · AWAITING LAB
+
+Τα 3 τιμολόγια 1.1 της Λυκόβρυσης (3.763,91 / 4.401,27 / 4.103,13 €) διαβάζονται. Κωδικός, περιγραφή και ποσότητα έρχονται από το PDF, ενώ αξίες και ΦΠΑ από το XML. Checkpoint: [`CHANGES/2026-12-25-rapidsign-lines.md`](CHANGES/2026-12-25-rapidsign-lines.md).
+
+## 26/12/2026 — Φύλακας κέρδους: χωρίς «ύποπτα» από παλιά δώρα · ASSIGNED Claude · AWAITING CI
+
+Branch `fix/profit-guard-ignore-gift-lines-20261226`. Γεγονότα αύξησης κόστους με προηγούμενο κόστος < 0,02 € (παλιά δώρα) δεν μετρούν. Κεντρικά. LAB NOT TESTED. [Checkpoint](CHANGES/2026-12-26-profit-guard-ignore-gift-previous-cost.md)
+
 ## 26/12/2026 — Απλό PDF: αυτοματισμοί «Σύνδεση με Claude» · ASSIGNED Claude · AWAITING CI
 
 Branch `docs/claude-automations-store-guide-20261226`. Υποχρεωτικό PDF μίας σελίδας μετά την ενεργοποίηση στη Διαδόχου. [Checkpoint](CHANGES/2026-12-26-claude-automations-store-guide.md)
@@ -29,6 +37,10 @@ Branch `fix/cheaper-supplier-skip-vat-zero-20261225`. Είδη με ΦΠΑ 0 (τ
 ## 25/12/2026 — «Έτοιμα τιμολόγια»: έλεγχος διπλού και αλλαγής κάρτας πριν φανούν έτοιμα · ASSIGNED Claude · AWAITING CI
 
 Branch `fix/invoice-readiness-duplicate-mapping-20261225`. Ό,τι φαίνεται έτοιμο περνά από τους ίδιους ελέγχους με την οριστικοποίηση (πιθανό διπλό, κωδικός που άλλαξε κάρτα), μόνο ανάγνωση. Κεντρικά. LAB NOT TESTED. [Checkpoint](CHANGES/2026-12-25-invoice-readiness-finalize-checks.md)
+
+## 26/12/2026 — Υπερωρίες Αναστασίου Διαδόχου · ASSIGNED Claude · AWAITING CI
+
+Branch `data/anastasiou-overtime-20261226`. [Checkpoint](CHANGES/2026-12-26-anastasiou-overtime.md)
 
 ## 25/12/2026 — «Εικόνα Επιχειρήσεις»: παραστατικά εξόδων στα έξοδα · ASSIGNED Claude · AWAITING CI
 
@@ -99,6 +111,10 @@ Branch `feat/pos-ai-balance-20261225`. Ποσό σε όλους τους χει�
 ## 25/12/2026 — Κεντρικές προσφορές Excel: παράλειψη ίδιων, έλεγχος κελιών · ASSIGNED Claude · AWAITING CI
 
 Branch `fix/central-excel-offers-20261225`. Μεταφορά του #4674. Κεντρικά, για όλα τα καταστήματα. LAB NOT TESTED. [Checkpoint](CHANGES/2026-12-25-central-excel-offers.md)
+
+## 25/12/2026 — Email καταστήματος · ASSIGNED Claude · AWAITING CI
+
+Branch `feat/store-email-20261225`. Αντικαθιστά το #4606. Κεντρικά, για όλα τα καταστήματα. Πραγματικό Gmail NOT TESTED. [Checkpoint](CHANGES/2026-12-25-store-email.md)
 
 ## 24/12/2026 — POS: άσκοπες κλήσεις και σφάλματα που δεν φαίνονταν · ASSIGNED Claude · AWAITING CI
 
@@ -259,7 +275,11 @@ Branch `claude/staff-any-role-20261223`. Οι οθόνες εταιρείας δ
 
 Branch `fix/supplier-fill-vat-same-name-20261225`. [Checkpoint](CHANGES/2026-12-25-supplier-fill-vat-same-name.md)
 
-## 25/12/2026 — Τιμή πελάτη για το `gpt-5.6-sol` · ASSIGNED Claude · AWAITING CI
+## 26/12/2026 — Βοηθός Ιδιοκτήτη και AI πρόγραμμα: τιμή και δέσμευση · ASSIGNED Claude · AWAITING CI
+
+Branch `fix/ai-assistant-price-and-hold-20261226`. [Checkpoint](CHANGES/2026-12-26-ai-assistant-price-and-hold.md)
+
+## 25/12/2026 — Τιμή πελάτη για το `gpt-5.6-sol` · ASSIGNED Claude · CI PASS · DEPLOYED 26/12 · LIVE NOT TESTED
 
 Branch `fix/ai-sol-current-price-20261225`. [Checkpoint](CHANGES/2026-12-25-ai-sol-price.md)
 
