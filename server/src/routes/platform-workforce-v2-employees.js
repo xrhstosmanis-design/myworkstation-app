@@ -14,7 +14,7 @@ import {createChatStaffInvitation} from "../chat-staff-invitation.mjs";
 import {chatEnabled} from "../chat-mobile.mjs";
 import {companyModuleState,effectiveModuleEnabled} from "../middleware/module-access.js";
 import {assertRemunerationCanBeDeferred} from "../workforce-pending-pay.js";
-import {existingAdditionalPosLink,revokeUnassignedPosSessions} from "../services/workforce-pos-account.js";
+import {existingAdditionalPosLink,revokeUnassignedPosSessions,syncTillLoginWithStatus} from "../services/workforce-pos-account.js";
 import {syncLegacyEmployeeName} from "../services/workforce-legacy-name-sync.js";
 
 const router=Router({mergeParams:true});
@@ -31,7 +31,9 @@ async function ensureLegacyEmployee(tx,employee,storeId){
   return row.id;
 }
 
-async function syncPosCredential(tx,employee,storeId,pinHash,actorId){
+// Viewing the list may only create a missing login. It never rewrites a PIN or reopens a closed login.
+async function syncPosCredential(tx,employee,storeId,pinHash,actorId,createOnly=false){
+  if(createOnly&&!employee?.active)return;
   if(!pinHash||!employee?.id||!storeId)return;
   const table=await tx.$queryRaw`SELECT to_regclass('public."StoreOperatorCredential"')::text AS "tableName"`;
   if(!table[0]?.tableName)return;
@@ -49,8 +51,9 @@ async function syncPosCredential(tx,employee,storeId,pinHash,actorId){
     await tx.workforceEmployee.update({where:{id:employee.id},data:{legacyEmployeeId:legacyId}});
   }
   const existing=await tx.$queryRaw`SELECT "id" FROM "StoreOperatorCredential" WHERE "companyId"=${employee.companyId} AND "storeId"=${storeId} AND "employeeId"=${legacyId} LIMIT 1`;
-  if(existing[0])await tx.$executeRaw`UPDATE "StoreOperatorCredential" SET "displayName"=${employee.fullName},"pinHash"=${pinHash},"active"=TRUE,"updatedAt"=NOW() WHERE "id"=${existing[0].id}`;
-  else await tx.$executeRaw`INSERT INTO "StoreOperatorCredential" ("id","companyId","storeId","employeeId","displayName","role","pinHash","active","createdBy","createdAt","updatedAt") VALUES (${crypto.randomUUID()},${employee.companyId},${storeId},${legacyId},${employee.fullName},'EMPLOYEE',${pinHash},TRUE,${actorId||null},NOW(),NOW())`;
+  if(existing[0]&&createOnly)return;
+  if(existing[0])await tx.$executeRaw`UPDATE "StoreOperatorCredential" SET "displayName"=${employee.fullName},"pinHash"=${pinHash},"active"=${employee.active!==false},"updatedAt"=NOW() WHERE "id"=${existing[0].id}`;
+  else await tx.$executeRaw`INSERT INTO "StoreOperatorCredential" ("id","companyId","storeId","employeeId","displayName","role","pinHash","active","createdBy","createdAt","updatedAt") VALUES (${crypto.randomUUID()},${employee.companyId},${storeId},${legacyId},${employee.fullName},'EMPLOYEE',${pinHash},${employee.active!==false},${actorId||null},NOW(),NOW())`;
 }
 
 router.get("/",async(req,res,next)=>{
@@ -71,7 +74,7 @@ router.get("/",async(req,res,next)=>{
       ...(delegated?{select:employeeReadSelection(context.store.id,context.company.id)}:{include:employeeInclude}),orderBy:[{active:"desc"},{fullName:"asc"}],take:500
     });
     if(delegated)await requireStaffGrant(prisma,req.user,context.store.id,'employees.read');
-    else await prisma.$transaction(async tx=>{for(const item of items)if(item.pinHash)await syncPosCredential(tx,item,item.baseStoreId,item.pinHash,req.user?.id)});
+    else await prisma.$transaction(async tx=>{for(const item of items)if(item.pinHash)await syncPosCredential(tx,item,item.baseStoreId,item.pinHash,req.user?.id,true)});
     const printable=delegated&&req.staffGrant?.capabilities?.includes('employees.cards.print')
       ?await prisma.$queryRaw`SELECT w."id" FROM "WorkforceEmployee" w
         JOIN "StoreOperatorCredential" c ON c."employeeId"=w."legacyEmployeeId" AND c."storeId"=w."baseStoreId" AND c."companyId"=w."companyId"
@@ -132,12 +135,13 @@ router.post("/:employeeId/work-card",async(req,res,next)=>{
       const legacyEmployeeId=await ensureLegacyEmployee(tx,employee,context.store.id);
       const cardCode=createWorkCardCode({companyId:context.company.id,storeId:context.store.id,employeeId:legacyEmployeeId,secret});
       const cardCodeHash=workCardHash(cardCode),cardCodeLast4=workCardLast4(cardCode);
-      const existing=(await tx.$queryRaw`SELECT "id","cardCodeHash" FROM "StoreOperatorCredential" WHERE "companyId"=${context.company.id} AND "storeId"=${context.store.id} AND "employeeId"=${legacyEmployeeId} LIMIT 1`)[0];
+      const existing=(await tx.$queryRaw`SELECT "id","cardCodeHash","active" FROM "StoreOperatorCredential" WHERE "companyId"=${context.company.id} AND "storeId"=${context.store.id} AND "employeeId"=${legacyEmployeeId} LIMIT 1`)[0];
+      if(existing&&!existing.active)throw Object.assign(new Error("Η είσοδος του εργαζομένου στο ταμείο είναι κλειστή. Άνοιξέ τη πρώτα από τους Χειριστές POS."),{status:409});
       if(existing?.cardCodeHash&&existing.cardCodeHash!==cardCodeHash){
         const legacyCode=createLegacyWorkCardCode({companyId:context.company.id,storeId:context.store.id,employeeId:legacyEmployeeId,secret});
         if(existing.cardCodeHash!==workCardHash(legacyCode))throw Object.assign(new Error("Ο εργαζόμενος έχει ήδη διαφορετική κάρτα. Δεν έγινε αντικατάσταση."),{status:409});
       }
-      if(existing)await tx.$executeRaw`UPDATE "StoreOperatorCredential" SET "displayName"=${employee.fullName},"cardCodeHash"=${cardCodeHash},"cardCodeLast4"=${cardCodeLast4},"active"=TRUE,"updatedAt"=NOW() WHERE "id"=${existing.id}`;
+      if(existing)await tx.$executeRaw`UPDATE "StoreOperatorCredential" SET "displayName"=${employee.fullName},"cardCodeHash"=${cardCodeHash},"cardCodeLast4"=${cardCodeLast4},"updatedAt"=NOW() WHERE "id"=${existing.id}`;
       else await tx.$executeRaw`INSERT INTO "StoreOperatorCredential" ("id","companyId","storeId","employeeId","displayName","role","cardCodeHash","cardCodeLast4","active","createdBy","createdAt","updatedAt") VALUES (${crypto.randomUUID()},${context.company.id},${context.store.id},${legacyEmployeeId},${employee.fullName},'EMPLOYEE',${cardCodeHash},${cardCodeLast4},TRUE,${req.user?.id||null},NOW(),NOW())`;
       await audit(tx,req,{companyId:context.company.id,storeId:context.store.id,action:"WORKFORCE_WORK_CARD_PREPARED",entityType:"WORKFORCE_EMPLOYEE",entityId:employee.id,after:{employeeId:employee.id,legacyEmployeeId,cardLast4:cardCodeLast4,reprint:Boolean(existing)},reason:"Προετοιμασία εκτυπώσιμης κάρτας εργασίας"});
       return {cardCode,cardCodeLast4,legacyEmployeeId,reprint:Boolean(existing)};
@@ -281,12 +285,14 @@ router.patch("/:employeeId/status",async(req,res,next)=>{
   try{
     const context=await contextFor(req),body=z.object({active:z.boolean(),confirmed,reason:z.string().trim().min(3).max(500)}).parse(req.body||{}),existing=await loadEmployee(req,context,req.params.employeeId);
     if(existing.active===body.active)return res.json({item:await employeeResponse(context.company.id,existing.id),changed:false});
-    await prisma.$transaction(async tx=>{
+    const tillLogins=await prisma.$transaction(async tx=>{
       const updated=await tx.workforceEmployee.update({where:{id:existing.id},data:{active:body.active}});
+      const changedLogins=await syncTillLoginWithStatus(tx,{employee:updated,active:body.active,actorId:req.user?.id,reason:body.reason});
       if(!body.active)await revokeUnassignedPosSessions(tx,context.company.id,existing.id);
       await audit(tx,req,{companyId:context.company.id,storeId:context.store.id,action:body.active?"WORKFORCE_EMPLOYEE_ACTIVATED":"WORKFORCE_EMPLOYEE_DEACTIVATED",entityType:"WORKFORCE_EMPLOYEE",entityId:existing.id,before:existing,after:updated,reason:body.reason});
+      return changedLogins;
     });
-    res.json({item:await employeeResponse(context.company.id,existing.id),changed:true});
+    res.json({item:await employeeResponse(context.company.id,existing.id),changed:true,tillLogins});
   }catch(error){next(error)}
 });
 

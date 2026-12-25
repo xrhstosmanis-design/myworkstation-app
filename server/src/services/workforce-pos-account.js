@@ -47,6 +47,38 @@ export async function revokeUnassignedPosSessions(db,companyId,workforceEmployee
       )`;
 }
 
+const STATUS_SOURCE="WORKFORCE_STATUS";
+// The employee card decides who may sign in at the till. Switching it off closes the person's own
+// login and ends live sessions; switching it on reopens only a login that this same action closed.
+export async function syncTillLoginWithStatus(tx,{employee,active,actorId,reason}){
+  const [present]=await tx.$queryRaw`SELECT to_regclass('"StoreOperatorCredential"')::text AS "tableName"`;
+  if(!present?.tableName)return 0;
+  const logins=await tx.$queryRaw`
+    SELECT c."id",c."storeId",c."employeeId",c."active",c."employeeId"=${employee.legacyEmployeeId||null} AS "own"
+    FROM "StoreOperatorCredential" c
+    WHERE c."companyId"=${employee.companyId} AND (c."employeeId"=${employee.legacyEmployeeId||null}
+      OR EXISTS (SELECT 1 FROM "StoreOperatorProfile" p WHERE p."companyId"=c."companyId" AND p."storeId"=c."storeId" AND p."employeeId"=c."employeeId"
+        AND p."permissions"->'workforcePosLink'->>'employeeId'=${employee.id}))
+    ORDER BY c."id" FOR UPDATE OF c`;
+  if(!active)for(const login of logins){
+    const [shift]=await tx.$queryRaw`SELECT "id" FROM "CashShiftSession" WHERE "storeId"=${login.storeId} AND "openedBy"=${login.id} AND "status"='OPEN' LIMIT 1`;
+    if(shift)throw Object.assign(new Error("Ο εργαζόμενος έχει ανοιχτή βάρδια στο ταμείο. Κλείσε πρώτα τη βάρδια και μετά απενεργοποίησέ τον."),{status:409});
+  }
+  let changed=0;
+  for(const login of logins){
+    if(!login.own||login.active===active)continue;
+    if(active){
+      const [last]=await tx.$queryRaw`SELECT "details"->>'source' AS "source" FROM "StoreOperatorAudit" WHERE "storeId"=${login.storeId} AND "operatorId"=${login.id} AND "eventType"='OPERATOR_DEACTIVATED' ORDER BY "createdAt" DESC LIMIT 1`;
+      if(last?.source!==STATUS_SOURCE)continue;
+    }
+    await tx.$executeRaw`UPDATE "StoreOperatorCredential" SET "active"=${active},"updatedAt"=NOW() WHERE "id"=${login.id}`;
+    if(!active)await tx.$executeRaw`UPDATE "StoreOperatorSession" SET "revokedAt"=clock_timestamp() WHERE "operatorId"=${login.id} AND "revokedAt" IS NULL`;
+    await tx.$executeRaw`INSERT INTO "StoreOperatorAudit" ("id","companyId","storeId","operatorId","actorId","eventType","details") VALUES (${randomUUID()},${employee.companyId},${login.storeId},${login.id},${actorId||"system"},${active?"OPERATOR_ACTIVATED":"OPERATOR_DEACTIVATED"},CAST(${JSON.stringify({employeeId:login.employeeId,source:STATUS_SOURCE,reason})} AS jsonb))`;
+    changed++;
+  }
+  return changed;
+}
+
 export async function additionalPosProfiles(db,companyId,storeId=null){
   const [table]=await db.$queryRaw`SELECT to_regclass('"StoreOperatorProfile"')::text AS "tableName"`;
   if(!table?.tableName)return [];
