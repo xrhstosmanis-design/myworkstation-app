@@ -17,6 +17,9 @@ Branch `feat/archive-paid-drafts-20261225`. Με ρητό `archivePaid`, μόν�
 
 Branch `feat/paper-sheet-tickets-vs-pos-20261224`. Ο αναγνώστης χαρτιών διαβάζει αποδείξεις ΟΑΣΑ (ημερήσιο κλείσιμο, λήξη εργασίας, είδη)· νέο `GET /api/ticket-ledger/stores/:id/fare-sales`· `mws_cash_reconciliation` με `tickets` και ευρήματα διαφοράς. LAB NOT TESTED. [Checkpoint](CHANGES/2026-12-24-ticket-machine-vs-pos.md)
 
+## 25/12/2026 — Τρεις παλιές διορθώσεις (#4732 #4724 #4569) · `claude/old-fixes-20261225` · NOT TESTED σε ταμείο
+- Αρχείο: CHECKPOINTS/CHANGES/2026-12-25-old-fixes.md
+
 ## 24/12/2026 — Πιστωτικό σε κλειστή βάρδια · ASSIGNED Claude · AWAITING CI
 
 Branch `feat/credit-offset-closed-shift-20261224`. Συμψηφισμός πιστωτικού στην κλειστή βάρδια της αρχικής πληρωμής, μόνο από ιδιοκτήτη. Κεντρικά, για όλα τα καταστήματα. [Checkpoint](CHANGES/2026-12-24-credit-closed-shift.md)

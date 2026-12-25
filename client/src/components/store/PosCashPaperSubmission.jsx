@@ -3,6 +3,7 @@ import MobileDocumentPhotosQr from './MobileDocumentPhotosQr.jsx';
 import useMobileDocumentPhotos from './useMobileDocumentPhotos.js';
 import useCameraAcquisition from './useCameraAcquisition.js';
 import {captureCameraFrame} from '../../lib/camera-acquisition.js';
+import {photoMimeType} from '../../lib/photo-signature.js';
 import React,{useEffect,useRef,useState} from 'react';
 
 const maxPhotos=5;
@@ -34,12 +35,15 @@ async function fitBatch(files){
   }
   return out;
 }
-const readPhoto=file=>new Promise((resolve,reject)=>{
-  const reader=new FileReader();
-  reader.onerror=()=>reject(new Error('Δεν άνοιξε η φωτογραφία.'));
-  reader.onload=()=>resolve({filename:file.name,mimeType:file.type,data:String(reader.result).split(',',2)[1]});
-  reader.readAsDataURL(file);
-});
+const readPhoto=async file=>{
+  const mimeType=await photoMimeType(file);
+  return new Promise((resolve,reject)=>{
+    const reader=new FileReader();
+    reader.onerror=()=>reject(new Error('Δεν άνοιξε η φωτογραφία.'));
+    reader.onload=()=>resolve({filename:file.name,mimeType,data:String(reader.result).split(',',2)[1]});
+    reader.readAsDataURL(file);
+  });
+};
 
 export default function PosCashPaperSubmission({api,store,initial,onClose,onSubmitted}){
   const [files,setFiles]=useState([]),[status,setStatus]=useState(initial),[busy,setBusy]=useState(false),[error,setError]=useState('');
