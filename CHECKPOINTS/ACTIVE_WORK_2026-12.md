@@ -30,6 +30,10 @@ Branch `fix/cheaper-supplier-skip-vat-zero-20261225`. Είδη με ΦΠΑ 0 (τ
 
 Branch `fix/invoice-readiness-duplicate-mapping-20261225`. Ό,τι φαίνεται έτοιμο περνά από τους ίδιους ελέγχους με την οριστικοποίηση (πιθανό διπλό, κωδικός που άλλαξε κάρτα), μόνο ανάγνωση. Κεντρικά. LAB NOT TESTED. [Checkpoint](CHANGES/2026-12-25-invoice-readiness-finalize-checks.md)
 
+## 26/12/2026 — Υπερωρίες Αναστασίου Διαδόχου · ASSIGNED Claude · AWAITING CI
+
+Branch `data/anastasiou-overtime-20261226`. [Checkpoint](CHANGES/2026-12-26-anastasiou-overtime.md)
+
 ## 25/12/2026 — «Εικόνα Επιχειρήσεις»: παραστατικά εξόδων στα έξοδα · ASSIGNED Claude · AWAITING CI
 
 Branch `fix/owner-picture-expense-documents-20261225`. Τα παραστατικά εξόδων φεύγουν από τις Αγορές και μετρούν μία φορά στα Έξοδα. Μήνυμα ότι το καθαρό κέρδος αφαιρεί μόνο καταχωρισμένα έξοδα. Κεντρικά, για όλα τα καταστήματα. LAB NOT TESTED. [Checkpoint](CHANGES/2026-12-25-owner-picture-expense-documents.md)
