@@ -54,10 +54,15 @@ notify() {
 on_exit() {
   code=$?
   trap - EXIT
+  # A second signal must not interrupt the delivery of the failure report.
+  trap '' INT TERM
   if [ "$code" -ne 0 ] && [ "$notified_success" -eq 0 ]; then notify FAILED "" 0 "$failure_stage" || true; fi
   exit "$code"
 }
-trap on_exit EXIT INT TERM
+trap on_exit EXIT
+# Keep a cancelled run a failure, even if the interrupted command returned zero.
+trap 'exit 130' INT
+trap 'exit 143' TERM
 
 failure_stage="MONITOR_START_NOTIFY_FAILED"
 notify STARTED

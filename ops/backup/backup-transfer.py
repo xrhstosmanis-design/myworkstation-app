@@ -9,17 +9,69 @@ import sys
 import time
 
 
+# Reset whenever a byte moves: this is not a limit on the whole backup. Both
+# budgets are far above a normal night (about five minutes in total), so they
+# only end a run that would otherwise hang until somebody notices.
+PIPE_IDLE_SECONDS = 600
+CHILD_EXIT_SECONDS = 300
+HEAD_ATTEMPT_SECONDS = 60
+
+
 def transfer(source, destination, before_close=None):
+    """Copy between two local process pipes; fail if nothing moves for too long."""
     checksum = hashlib.sha256()
     size = 0
-    while chunk := source.read(1024 * 1024):
-        destination.write(chunk)
+    source_fd, destination_fd = source.fileno(), destination.fileno()
+    os.set_blocking(source_fd, False)
+    os.set_blocking(destination_fd, False)
+
+    def ready(readers, writers):
+        if not any(select.select(readers, writers, [], PIPE_IDLE_SECONDS)):
+            raise RuntimeError("Backup stream made no progress")
+
+    while True:
+        ready([source_fd], [])
+        try:
+            chunk = os.read(source_fd, 1024 * 1024)
+        except BlockingIOError:
+            continue
+        if not chunk:
+            break
         checksum.update(chunk)
         size += len(chunk)
+        pending = memoryview(chunk)
+        while pending:
+            ready([], [destination_fd])
+            try:
+                pending = pending[os.write(destination_fd, pending):]
+            except BlockingIOError:
+                continue
     if before_close is not None:
-        before_close()
+        before_close(size)
     destination.close()
     return checksum.hexdigest(), size
+
+
+def bounded_exit(process):
+    try:
+        return process.wait(timeout=CHILD_EXIT_SECONDS)
+    except subprocess.TimeoutExpired:
+        raise RuntimeError("Backup process did not exit after the stream ended") from None
+
+
+def stop_child(process, pipe):
+    """End a local child that may ignore SIGTERM. A dump holds database locks."""
+    if process.poll() is None:
+        process.terminate()
+        try:
+            process.wait(timeout=2)
+        except subprocess.TimeoutExpired:
+            process.kill()
+            process.wait()
+    try:
+        pipe.close()
+    except BrokenPipeError:
+        pass
 
 
 class DumpError(RuntimeError):
@@ -81,8 +133,15 @@ def heartbeat(observer, timeout):
     if not select.select([observer.stdout], [], [], timeout)[0]:
         return b""
     # A missing newline (partial response) must not hang the watchdog.
-    line = os.read(observer.stdout.fileno(), 4096)
-    return line.strip() if line.endswith(b"\n") else b""
+    packet = os.read(observer.stdout.fileno(), 4096)
+    if not packet.endswith(b"\n"):
+        return b""
+    # One read can return several samples when this thread was scheduled late.
+    # That is healthy. A blocker in any of them counts, otherwise the newest.
+    states = [line.strip() for line in packet[:-1].split(b"\n")]
+    if any(state not in (b"ABSENT", b"RUNNING", b"BLOCKING") for state in states):
+        return b""
+    return b"BLOCKING" if b"BLOCKING" in states else states[-1]
 
 
 def watch_dump(observer, dump, writer, failure, done):
@@ -119,10 +178,13 @@ def guarded_transfer(observer, dump, writer):
     watcher = threading.Thread(target=watch_dump, args=(observer, dump, writer, failure, done))
     watcher.start()
     try:
-        def check_dump():
-            if dump.wait() != 0 or failure:
-                writer.kill()
+        def check_dump(size):
+            # Closing the uploader's stdin publishes the object, so everything
+            # that can reject the archive has to be decided before that.
+            if bounded_exit(dump) != 0 or failure:
                 raise DumpError("pg_dump failed")
+            if size == 0:
+                raise DumpError("pg_dump produced an empty archive")
 
         try:
             return transfer(dump.stdout, writer.stdin, check_dump)
@@ -168,21 +230,21 @@ def stream_upload(uri, options, run_id, tagged, observer):
     try:
         # Keep the upload open until pg_dump reports success. A partial dump must
         # not be finalized as an object when pg_dump exits with an error.
-        with subprocess.Popen(
+        writer = subprocess.Popen(
             ["aws", "s3", "cp", "-", uri, *options, "--expected-size", "107374182400",
              "--sse", "AES256", "--metadata", f"run-id={run_id}"],
             stdin=subprocess.PIPE,
             env=aws_env,
-        ) as writer:
+        )
+        try:
             result = guarded_transfer(observer, dump, writer)
-            if writer.wait() != 0 or result[1] == 0:
-                raise RuntimeError("Backup upload failed or archive was empty")
+            if bounded_exit(writer) != 0:
+                raise RuntimeError("Backup upload failed")
             return result
+        finally:
+            stop_child(writer, writer.stdin)
     finally:
-        if dump.poll() is None:
-            dump.terminate()
-        dump.wait()
-        dump.stdout.close()
+        stop_child(dump, dump.stdout)
 
 
 def verify_object_size(key, expected_size):
@@ -194,8 +256,11 @@ def verify_object_size(key, expected_size):
         "--query", "ContentLength", "--output", "text",
     ]
     for attempt in range(1, 6):
-        result = subprocess.run(command, capture_output=True, text=True)
-        if result.returncode == 0:
+        try:
+            result = subprocess.run(command, capture_output=True, text=True, timeout=HEAD_ATTEMPT_SECONDS)
+        except subprocess.TimeoutExpired:
+            result = None
+        if result is not None and result.returncode == 0:
             if result.stdout.strip() != str(expected_size):
                 raise RuntimeError("Uploaded object size mismatch")
             return
@@ -205,18 +270,19 @@ def verify_object_size(key, expected_size):
 
 
 def verify(uri, options, expected):
-    with subprocess.Popen(
-        ["aws", "s3", "cp", uri, "-", *options], stdout=subprocess.PIPE
-    ) as reader, subprocess.Popen(
-        ["pg_restore", "--exit-on-error", "--file=/dev/null"], stdin=subprocess.PIPE
-    ) as restore:
+    reader = subprocess.Popen(["aws", "s3", "cp", uri, "-", *options], stdout=subprocess.PIPE)
+    try:
+        restore = subprocess.Popen(
+            ["pg_restore", "--exit-on-error", "--file=/dev/null"], stdin=subprocess.PIPE
+        )
         try:
             actual = transfer(reader.stdout, restore.stdin)
-        except BrokenPipeError:
-            reader.terminate()
-            raise
-        if reader.wait() != 0 or restore.wait() != 0 or actual != expected:
-            raise RuntimeError("Stored archive failed the readback or restore check")
+            if bounded_exit(reader) != 0 or bounded_exit(restore) != 0 or actual != expected:
+                raise RuntimeError("Stored archive failed the readback or restore check")
+        finally:
+            stop_child(restore, restore.stdin)
+    finally:
+        stop_child(reader, reader.stdout)
 
 
 def main():

@@ -32,6 +32,22 @@ function authorized(req){
   return crypto.timingSafeEqual(Buffer.from(signature,"hex"),Buffer.from(expected,"hex"));
 }
 
+// Keep the first terminal receipt. A lost HTTP response can cause both retries
+// and a later FAILED from the job's exit trap. Decide under the same row lock.
+export function recordBackupReceipt(db,{runId,status,startedAt,completedAt,checksum,sizeBytes,objectKey,appRevision,dryRunStatus,errorCode}){
+  return db.$executeRaw`
+      INSERT INTO "PlatformBackupRun" AS prior ("runId","status","startedAt","completedAt","checksum","sizeBytes","objectKey","appRevision","dryRunStatus","errorCode","updatedAt")
+      VALUES (${runId},${status},${startedAt},${completedAt},${checksum},${BigInt(sizeBytes)},${objectKey},${appRevision},${dryRunStatus},${errorCode},NOW())
+      ON CONFLICT ("runId") DO UPDATE SET "status"=EXCLUDED."status","completedAt"=EXCLUDED."completedAt","checksum"=EXCLUDED."checksum","sizeBytes"=EXCLUDED."sizeBytes","objectKey"=EXCLUDED."objectKey","appRevision"=EXCLUDED."appRevision","dryRunStatus"=EXCLUDED."dryRunStatus","errorCode"=EXCLUDED."errorCode","updatedAt"=NOW()
+      WHERE prior."startedAt" = EXCLUDED."startedAt"
+        AND prior."objectKey" IS NOT DISTINCT FROM EXCLUDED."objectKey"
+        AND prior."appRevision" = EXCLUDED."appRevision"
+        AND (prior."status" = 'STARTED' OR
+          (prior."status", prior."completedAt", prior."checksum", prior."sizeBytes", prior."dryRunStatus", prior."errorCode")
+          IS NOT DISTINCT FROM
+          (EXCLUDED."status", EXCLUDED."completedAt", EXCLUDED."checksum", EXCLUDED."sizeBytes", EXCLUDED."dryRunStatus", EXCLUDED."errorCode"))`;
+}
+
 router.post("/",async(req,res,next)=>{
   try{
     if(!process.env.BACKUP_MONITOR_SECRET)return res.status(503).json({error:"Backup monitoring is not configured."});
@@ -45,22 +61,40 @@ router.post("/",async(req,res,next)=>{
     const appRevision=String(body.appRevision||"UNKNOWN").slice(0,100),dryRunStatus=body.dryRunStatus==="PASSED"?"PASSED":"NOT_RUN",errorCode=String(body.errorCode||"").slice(0,100)||null;
     if(status==="SUCCEEDED"&&(!checksum||sizeBytes<1||dryRunStatus!=="PASSED"))return res.status(400).json({error:"Successful backup evidence is incomplete."});
     await ensureBackupMonitorSchema();
-    await prisma.$executeRaw`
-      INSERT INTO "PlatformBackupRun" ("runId","status","startedAt","completedAt","checksum","sizeBytes","objectKey","appRevision","dryRunStatus","errorCode","updatedAt")
-      VALUES (${runId},${status},${startedAt},${completedAt},${checksum},${BigInt(sizeBytes)},${objectKey},${appRevision},${dryRunStatus},${errorCode},NOW())
-      ON CONFLICT ("runId") DO UPDATE SET "status"=EXCLUDED."status","completedAt"=EXCLUDED."completedAt","checksum"=EXCLUDED."checksum","sizeBytes"=EXCLUDED."sizeBytes","objectKey"=EXCLUDED."objectKey","appRevision"=EXCLUDED."appRevision","dryRunStatus"=EXCLUDED."dryRunStatus","errorCode"=EXCLUDED."errorCode","updatedAt"=NOW()`;
+    const applied=await recordBackupReceipt(prisma,{runId,status,startedAt,completedAt,checksum,sizeBytes,objectKey,appRevision,dryRunStatus,errorCode});
+    if(applied===0)return res.status(409).json({error:"Conflicting backup receipt."});
     res.json({ok:true,runId,status});
   }catch(error){next(error)}
 });
 
 export async function backupMonitorSummary(){
   await ensureBackupMonitorSchema();
-  const runs=await prisma.$queryRaw`SELECT "runId","status","startedAt","completedAt","checksum","sizeBytes","objectKey","appRevision","dryRunStatus","errorCode" FROM "PlatformBackupRun" ORDER BY "startedAt" DESC LIMIT 20`;
-  const normalized=runs.map(row=>({...row,sizeBytes:Number(row.sizeBytes||0)}));
+  return readBackupMonitorSummary(prisma);
+}
+
+// Preserve the 20-row history while retaining the last successful receipt
+// even after a long series of failures. Both reads share one SQL snapshot.
+export async function readBackupMonitorSummary(db){
+  const rows=await db.$queryRaw`
+    WITH recent AS (
+      SELECT "runId","status","startedAt","completedAt","checksum","sizeBytes","objectKey","appRevision","dryRunStatus","errorCode"
+      FROM "PlatformBackupRun"
+      ORDER BY "startedAt" DESC, "runId" DESC LIMIT 20
+    ), older_success AS (
+      SELECT "runId","status","startedAt","completedAt","checksum","sizeBytes","objectKey","appRevision","dryRunStatus","errorCode"
+      FROM "PlatformBackupRun"
+      WHERE "status"='SUCCEEDED'
+        AND NOT EXISTS (SELECT 1 FROM recent WHERE "status"='SUCCEEDED')
+      ORDER BY "startedAt" DESC, "runId" DESC LIMIT 1
+    )
+    SELECT * FROM recent
+    UNION ALL SELECT * FROM older_success
+    ORDER BY "startedAt" DESC, "runId" DESC`;
+  const normalized=rows.map(row=>({...row,sizeBytes:Number(row.sizeBytes||0)}));
   const latest=normalized[0]||null,lastSuccess=normalized.find(row=>row.status==="SUCCEEDED")||null;
   const overdue=!lastSuccess||Date.now()-new Date(lastSuccess.completedAt||lastSuccess.startedAt).getTime()>26*60*60*1000;
   const failed=latest?.status==="FAILED"||(latest?.status==="STARTED"&&Date.now()-new Date(latest.startedAt).getTime()>60*60*1000);
-  return{configured:String(process.env.BACKUP_MONITOR_SECRET||"").length>=24,scheduleHours:24,overdue,failed,status:failed?"FAILED":overdue?"OVERDUE":"OK",latest,lastSuccess,runs:normalized};
+  return{configured:String(process.env.BACKUP_MONITOR_SECRET||"").length>=24,scheduleHours:24,overdue,failed,status:failed?"FAILED":overdue?"OVERDUE":"OK",latest,lastSuccess,runs:normalized.slice(0,20)};
 }
 
 export default router;

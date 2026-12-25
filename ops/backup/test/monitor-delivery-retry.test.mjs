@@ -10,7 +10,7 @@ const job=fileURLToPath(new URL("../run-backup.sh",import.meta.url));
 
 // Execute the real shell flow. All network/database/storage commands are fakes;
 // openssl signs real HMACs, checked independently by the fake receiver.
-function runJob({responses={},dumpFails=false,uploadFails=false,corruptRead=false,guard="normal"}={}) {
+function runJob({responses={},dumpFails=false,emptyDump=false,interrupt="",uploadFails=false,corruptRead=false,guard="normal"}={}) {
   const dir=mkdtempSync(join(tmpdir(),"backup-retry-test-"));
   try {
     const stub=join(dir,"command.cjs");
@@ -40,6 +40,7 @@ else if(command==='curl') {
   process.stdout.write(response.http);process.exit(response.code);
 } else if(command==='aws') {
   log({command,operation:args.slice(0,2).join(' ')+(args[0]==='s3'?(args[2]==='-'?' upload':' download'):''),retryMode:process.env.AWS_RETRY_MODE,maxAttempts:process.env.AWS_MAX_ATTEMPTS});
+  if(args[1]==='head-bucket'&&process.env.FAKE_INTERRUPT) {process.kill(process.ppid,process.env.FAKE_INTERRUPT);process.exit(0);}
   if(args[0]==='s3'&&args[1]==='cp') {
     const object=path.join(process.env.FAKE_DIR,'object');
     if(args[2]==='-') {
@@ -67,7 +68,7 @@ else if(command==='curl') {
   if(process.env.TEST_GUARD!=='normal') setTimeout(()=>process.exit(0),4500);
   log({command});
   if(process.env.FAKE_DUMP_FAIL==='1') process.exit(9);
-  process.stdout.write('fake archive\\n');
+  if(process.env.FAKE_DUMP_EMPTY!=='1') process.stdout.write('fake archive\\n');
 } else if(command==='pg_restore') {
   if(!args.includes('--file=/dev/null')) process.exit(99);
   log({command});
@@ -82,7 +83,7 @@ else if(command==='curl') {
       BACKUP_MONITOR_URL:"https://synthetic.invalid/private-token",
       BACKUP_MONITOR_SECRET:"synthetic-test-secret-never-production",
       AWS_RETRY_MODE:"legacy",AWS_MAX_ATTEMPTS:"1",
-      TEST_GUARD:guard,FAKE_DIR:dir,FAKE_LOG:join(dir,"events.jsonl"),FAKE_RESPONSES:JSON.stringify(responses),FAKE_DUMP_FAIL:dumpFails?"1":"0",FAKE_UPLOAD_FAIL:uploadFails?"1":"0",FAKE_CORRUPT_READ:corruptRead?"1":"0"
+      TEST_GUARD:guard,FAKE_DIR:dir,FAKE_LOG:join(dir,"events.jsonl"),FAKE_RESPONSES:JSON.stringify(responses),FAKE_DUMP_FAIL:dumpFails?"1":"0",FAKE_DUMP_EMPTY:emptyDump?"1":"0",FAKE_INTERRUPT:interrupt,FAKE_UPLOAD_FAIL:uploadFails?"1":"0",FAKE_CORRUPT_READ:corruptRead?"1":"0"
     }});
     assert.equal(result.error,undefined);
     const events=readFileSync(join(dir,"events.jsonl"),"utf8").trim().split("\n").map(JSON.parse);
@@ -202,4 +203,20 @@ for (const guard of ["lost","stall"]) test("observer "+guard+" interrupts the st
   assert.equal(deliveries(r,"SUCCEEDED").length,0);
   assert.equal(r.events.filter(e=>e.command==="pg_dump").length,1);
   assert.equal(r.events.filter(e=>e.operation==="s3 cp download").length,0);
+});
+
+test("an empty dump is a dump failure and is never verified or reported successful",()=>{
+  const r=runJob({emptyDump:true});
+  assert.equal(r.status,9);
+  assert.match(r.stderr,/empty archive/);
+  assert.equal(deliveries(r,"FAILED")[0].body.errorCode,"PG_DUMP_FAILED");
+  assert.equal(deliveries(r,"SUCCEEDED").length,0);
+  assert.equal(r.events.filter(e=>e.operation==="s3 cp download").length,0);
+});
+
+for (const [signal,code] of [["SIGTERM",143],["SIGINT",130]]) test("a run cancelled with "+signal+" reports FAILED and does not continue",()=>{
+  const r=runJob({interrupt:signal});
+  assert.equal(r.status,code);
+  assert.equal(deliveries(r,"FAILED").length,1);
+  assert.equal(r.events.filter(e=>e.command==="pg_dump").length,0);
 });
