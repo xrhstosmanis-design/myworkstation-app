@@ -29,6 +29,7 @@ test('native bulk and four-card merge preserve control, history, stock and repla
  StockMovement:'"id" text primary key,"storeId" text,"productId" text,"movementType" text,"quantity" numeric,"unitCost" numeric,"sourceType" text,"sourceId" text,"note" text,"createdByUserId" text',SaleLine:'"id" text,"productId" text,"quantity" numeric,"lineTotal" numeric'
  };
  for(const name of ['CashShiftSession','Stocktake','PurchaseDocument','PurchaseOrder','OnlineOrder','TableOrder'])tables[name]='"id" text,"companyId" text,"storeId" text,"status" text';
+ tables.StorePosLayout='"storeId" text primary key,"companyId" text,"layoutJson" jsonb,"version" int default 1,"publishedBy" text,"publishedAt" timestamptz default NOW()';
  for(const [name,columns] of Object.entries(tables))await db.$executeRawUnsafe(`CREATE TABLE "${name}"(${columns})`);
  await db.$executeRaw`INSERT INTO "Store" VALUES ('A','co',true),('B','co',true),('F','foreign',true)`;
  await db.$executeRaw`INSERT INTO "ManagementVatDepartment" VALUES ('dep','co',13,true),('dep24','co',24,true),('foreign','other',13,true)`;
@@ -155,6 +156,7 @@ test('native bulk and four-card merge preserve control, history, stock and repla
  assert.deepEqual(await db.$queryRaw`SELECT * FROM "SupplierProductLink" ORDER BY "id"`,linksBeforeFailure);
  assert.deepEqual(await db.$queryRaw`SELECT * FROM "SupplierProductMapping" ORDER BY "id"`,mapsBeforeFailure);
  await db.$executeRawUnsafe('DROP TRIGGER fail_merge ON "StoreOperatorAudit"');
+ await db.$executeRaw`INSERT INTO "StorePosLayout"("storeId","companyId","layoutJson") VALUES ('A','co','{"quickKeys":[{"id":"q","label":"Mine","productQuery":"p2","productCodes":["p2"]}],"categories":[]}'),('F','foreign','{"quickKeys":[{"productCodes":["p2"]}]}')`;
  const results=await Promise.all([confirmInventoryMerge(db,user,input),confirmInventoryMerge(db,user,input)]);assert.ok(results.every(r=>r.ok));assert.equal(results.filter(r=>r.idempotent).length,1);
  assert.equal((await confirmInventoryMerge(db,user,input)).idempotent,true);
  await assert.rejects(db.$transaction(tx=>lockActiveSaleProducts(tx,{companyId:'co',storeId:'A',productIds:['p2']})),/συγχωνεύτηκε/);
@@ -171,6 +173,9 @@ test('native bulk and four-card merge preserve control, history, stock and repla
  const movements=await db.$queryRaw`SELECT "quantity" FROM "StockMovement"`;assert.equal(movements.length,4);assert.equal(movements.reduce((n,r)=>n+Number(r.quantity),0),0);
  assert.equal((await db.$queryRaw`SELECT "productId" FROM "ProductBarcode" WHERE "id"='b2'`)[0].productId,'p1');assert.equal(Number((await db.$queryRaw`SELECT "salePrice" FROM "ProductBarcode" WHERE "id"='b2'`)[0].salePrice),1.5);
  assert.equal((await db.$queryRaw`SELECT "productId" FROM "SupplierProductMapping" WHERE "id"=\'map\'`)[0].productId,'p1');
+ const layouts=await db.$queryRaw`SELECT "layoutJson","version" FROM "StorePosLayout" ORDER BY "storeId"`;
+ assert.deepEqual(layouts[0].layoutJson.quickKeys[0],{id:'q',label:'Mine',productQuery:'p1',productCodes:['p1']});assert.equal(layouts[0].version,2,'one new version, not one per replay');
+ assert.deepEqual([layouts[1].layoutJson.quickKeys[0].productCodes,layouts[1].version],[['p2'],1]);
  const [keptCode]=await db.$queryRaw`SELECT "productId","unitsPerPackage" FROM "SupplierProductMapping" WHERE "companyId"='co' AND "supplierItemCode"='DIFFERENT'`;
  assert.deepEqual([keptCode.productId,Number(keptCode.unitsPerPackage)],['p1',24]);
  assert.equal(Number((await db.$queryRaw`SELECT "currentStock" FROM "StoreProduct" WHERE "storeId"='B' AND "productId"='control'`)[0].currentStock),20);
