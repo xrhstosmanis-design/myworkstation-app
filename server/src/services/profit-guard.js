@@ -13,6 +13,10 @@ export const PROFIT_GUARD_DIGEST = 'PROFIT_GUARD_DIGEST';
 export const PROFIT_GUARD_MIN_MONTHLY_LOSS = 1;     // € ανά μήνα ανά είδος
 export const PROFIT_GUARD_MIN_MARGIN_DROP = 0.01;   // 1 ποσοστιαία μονάδα
 export const PROFIT_GUARD_SUSPECT_RATIO = 1.5;     // πάνω από +50%: πιθανό λάθος συσκευασίας, όχι απώλεια
+// 26/12/2026 (Διαδόχου): παλιά δώρα/συμβολικές γραμμές (0,01–0,02 € για όλη τη γραμμή) είχαν αφήσει κόστος καρτέλας σχεδόν 0.
+// Η επόμενη κανονική αγορά (π.χ. AGRINO 0,0067 → 0,65 €) δεν είναι αύξηση τιμής· δεν υπήρχε πραγματικό προηγούμενο κόστος.
+// Το πραγματικό λάθος συσκευασίας (π.χ. 0,41 → 9,90 €) έχει κανονικό προηγούμενο κόστος και μένει στα «ύποπτα».
+export const PROFIT_GUARD_MIN_PREVIOUS_COST = 0.02;  // € ανά τεμάχιο
 const r2 = n => Math.round(n * 100) / 100;
 const r4 = n => Math.round(n * 10000) / 10000;
 
@@ -52,6 +56,7 @@ export async function computeProfitGuard(db, {companyId, storeId, days = 14, now
       WHERE a."companyId"=${companyId} AND a."storeId"=${storeId} AND a."eventType"='PURCHASE_COST_INCREASED' AND a."createdAt">=${since}
         AND jsonb_typeof(a."details"->'previousCost')='number' AND jsonb_typeof(a."details"->'newCost')='number'
         AND a."details"->>'productId' IS NOT NULL
+        AND (a."details"->>'previousCost')::numeric >= ${PROFIT_GUARD_MIN_PREVIOUS_COST}
     ), g AS (
       SELECT "productId",(array_agg("previousCost" ORDER BY "createdAt","id"))[1] AS "previousCost",
         (array_agg("newCost" ORDER BY "createdAt" DESC,"id" DESC))[1] AS "newCost",
