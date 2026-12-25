@@ -10,6 +10,10 @@ const categories = [
   ["fridgeReview", "Κατάλογοι ψυγείου προς έλεγχο"]
 ];
 
+// Most stores do not use the Price Checker. After a refusal ask again rarely;
+// reopening the POS checks at once.
+const DENIED_RETRY_MS = 30 * 60000;
+
 export default function PosPriceCheckerNotice({api, storeId}) {
   const [notice, setNotice] = useState(null);
   const panelId = useId();
@@ -28,8 +32,9 @@ export default function PosPriceCheckerNotice({api, storeId}) {
   useEffect(() => {
     let active = true;
     let loading = false;
+    let deniedUntil = 0;
     const refresh = async () => {
-      if (loading || document.hidden || !navigator.onLine) return;
+      if (loading || document.hidden || !navigator.onLine || Date.now() < deniedUntil) return;
       loading = true;
       try {
         const data = await api(`/api/price-checker/stores/${encodeURIComponent(storeId)}/pos-alerts`, {timeoutMs: 10000});
@@ -37,6 +42,7 @@ export default function PosPriceCheckerNotice({api, storeId}) {
       } catch (error) {
         if (!active) return;
         if ([401, 403, 404].includes(error.status)) {
+          if (error.status !== 401) deniedUntil = Date.now() + DENIED_RETRY_MS;
           setNotice(null);
           setOpen(false);
         } else unavailable();
