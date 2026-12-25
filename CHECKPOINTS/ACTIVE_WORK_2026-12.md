@@ -109,6 +109,10 @@ Branch `feat/pos-ai-balance-20261225`. Ποσό σε όλους τους χει�
 
 Branch `fix/central-excel-offers-20261225`. Μεταφορά του #4674. Κεντρικά, για όλα τα καταστήματα. LAB NOT TESTED. [Checkpoint](CHANGES/2026-12-25-central-excel-offers.md)
 
+## 25/12/2026 — Email καταστήματος · ASSIGNED Claude · AWAITING CI
+
+Branch `feat/store-email-20261225`. Αντικαθιστά το #4606. Κεντρικά, για όλα τα καταστήματα. Πραγματικό Gmail NOT TESTED. [Checkpoint](CHANGES/2026-12-25-store-email.md)
+
 ## 24/12/2026 — POS: άσκοπες κλήσεις και σφάλματα που δεν φαίνονταν · ASSIGNED Claude · AWAITING CI
 
 Branch `fix/pos-needless-calls-20261224`. Τραπέζια χωρίς 403, ελαφρύτερος έλεγχος αρνητικού περιθωρίου, καταμέτρηση απορρίψεων ανά λεπτό. Κεντρικά, για όλα τα καταστήματα. Καλύπτει το #4677. [Checkpoint](CHANGES/2026-12-24-pos-needless-calls.md)
