@@ -64,3 +64,26 @@ test('λίστα 2 §6: new supplier is assigned to drafts without supplier; exi
   const d = await callClaudeTool(grant(), 'mws_confirm', {confirmationId: q.confirmationId}, ctx);
   assert.equal(d.done, 'ASSIGN_SUPPLIER');
 });
+
+test('ΔΡΑΚΟΥ: same-name supplier without ΑΦΜ gets the ΑΦΜ instead of a duplicate, and drafts are assigned', async () => {
+  const calls = [];
+  const sup = [{id: 'old', name: 'Μουχαλής  Α.Ε.', taxId: null, active: true}, {id: 'other', name: 'ΑΛΛΟΣ', taxId: null, active: true}];
+  const native = async (g, r) => {calls.push(r);
+    if (r.path === '/api/commerce/vat-lookup') return r.query.localOnly === '1' ? {ok: true, status: 200, data: {existingSupplier: null}}
+      : {ok: true, status: 200, data: {valid: true, name: 'ΜΟΥΧΑΛΗΣ Α.Ε.', existingSupplier: null}};
+    if (r.method === 'GET' && r.path === '/api/commerce/suppliers') return {ok: true, status: 200, data: sup};
+    const m = r.path.match(/^\/api\/purchase-orders\/([^/]+)\/detail$/);
+    if (m) return {ok: true, status: 200, data: {order: {id: m[1], status: 'NEW', supplierId: null}}};
+    if (r.method === 'PATCH') return {ok: true, status: 200, data: {id: 'old', name: 'Μουχαλής  Α.Ε.'}};
+    return {ok: false, status: 404};};
+  const ctx = {native, confirmations: createConfirmations()};
+  const p = await callClaudeTool(grant(), 'mws_prepare_new_supplier', {storeId: 'st1', taxId: '999211633', assignToOrderIds: ['d1']}, ctx);
+  assert.equal(p.exists, true); assert.equal(p.supplier.id, 'old'); assert.ok(p.confirmationId);
+  const d = await callClaudeTool(grant(), 'mws_confirm', {confirmationId: p.confirmationId}, ctx);
+  assert.equal(d.done, 'SET_SUPPLIER_TAX_ID'); assert.equal(d.ok, true);
+  assert.deepEqual(calls.find(c => c.method === 'PATCH' && c.path.includes('suppliers')).body, {taxId: '999211633'});
+  assert.equal(calls.filter(c => c.method === 'POST').length, 0);
+  sup.push({id: 'dup', name: 'ΜΟΥΧΑΛΗΣ ΑΕ', taxId: '', active: true});
+  const q = await callClaudeTool(grant(), 'mws_prepare_new_supplier', {storeId: 'st1', taxId: '999211633'}, ctx);
+  assert.equal(q.ok, false); assert.equal(q.candidates.length, 2);
+});
