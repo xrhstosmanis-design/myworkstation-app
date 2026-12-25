@@ -10,6 +10,10 @@ Branch `fix/profit-guard-ignore-gift-lines-20261226`. Γεγονότα αύξη�
 
 Branch `docs/claude-automations-store-guide-20261226`. Υποχρεωτικό PDF μίας σελίδας μετά την ενεργοποίηση στη Διαδόχου. [Checkpoint](CHANGES/2026-12-26-claude-automations-store-guide.md)
 
+## 26/12/2026 — Δράκου: επανασύνδεση τιμολογίων μετά την αντικατάσταση καταλόγου · ASSIGNED Claude · AWAITING CI
+
+Branch `fix/drakou-catalog-replace-purchase-relink-20261226`. [Checkpoint](CHANGES/2026-12-26-drakou-catalog-replace-purchase-relink.md)
+
 ## 25/12/2026 — Ασφάλεια ταμείου: χωρίς ψευδείς ειδοποιήσεις από διπλό barcode · ASSIGNED Claude · AWAITING CI
 
 Branch `fix/cash-guard-ignore-double-scan-20261225`. Διόρθωση του ίδιου είδους μέσα σε 10″ από το χτύπημα δεν μετρά στις «πολλές αφαιρέσεις». Κεντρικά. LAB NOT TESTED. [Checkpoint](CHANGES/2026-12-25-cash-guard-ignore-double-scan.md)
