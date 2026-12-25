@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
 import jwt from 'jsonwebtoken';
-import {ftextSettingsInput,ftextSettingsHash,rejectReservedFtextPairing,validateFtextReport,createFtextInstallationService,ftextRegisterReady,assertFtextRegisterReady} from '../src/services/ftext-installation.js';
+import {ftextSettingsInput,ftextSettingsHash,rejectReservedFtextPairing,validateFtextReport,createFtextInstallationService,ftextRegisterReady,assertFtextRegisterReady,ftextPairingAlive,FTEXT_IDLE_LIMIT_MS} from '../src/services/ftext-installation.js';
 import {buildFtextInstallationPackage} from '../src/services/ftext-installation-package.js';
 const form={terminalPos:'POS-01',serialNumber:'TEST12345',workFolder:'C:\\FText',confirmed:true};
 const config={companyId:'test-company',storeId:'test-store',terminalPos:form.terminalPos,fiscalDeviceCode:'TEST-FISCAL',serialNumber:form.serialNumber,workFolder:form.workFolder,protocol:'SOLIDUS(II)T',configurationId:crypto.randomUUID(),lifecycleGeneration:'0'};
@@ -51,4 +51,24 @@ test('wrong-purpose or absent credentials are refused before any database action
  const service=createFtextInstallationService({db:{$transaction:()=>assert.fail('Unauthenticated request touched DB')},secret:()=> 'a'.repeat(32),moduleState:()=>assert.fail('no module read')});
  for(const token of ['', 'not.a.token',jwt.sign({tokenType:'CLOUD_DEVICE',deviceId:'foreign'},'a'.repeat(32)),jwt.sign({tokenType:'FTEXT_DEVICE',deviceId:'foreign'},'a'.repeat(32)+':FTEXT_DEVICE',{issuer:'wrong-issuer',audience:'ftext-device-v1'})])await assert.rejects(service.ping(token),e=>e.status===401);
  for(const token of ['', 'not.a.token'])await assert.rejects(service.statusHistory(token,{requestIds:['a'.repeat(32)]}),e=>e.status===401);
+});
+
+test('an expired token keeps working only for the same active device seen within 30 days',async()=>{
+ const key='a'.repeat(32),now=new Date('2027-02-01T10:00:00Z'),day=86400000,ago=days=>new Date(Number(now)-days*day);
+ const claims={tokenType:'FTEXT_DEVICE',deviceId:'device-1',companyId:config.companyId,storeId:config.storeId,terminalPos:config.terminalPos,tokenVersion:7,settingsHash:ftextSettingsHash(config),lifecycleGeneration:'0'};
+ const sign=(patch={},exp=ago(8),secret=key)=>jwt.sign({...claims,...patch,...(exp?{exp:Math.floor(Number(exp)/1000)}:{})},secret+':FTEXT_DEVICE',{algorithm:'HS256',issuer:'myworkstation-ftext',audience:'ftext-device-v1'});
+ const base={id:'device-1',platform:'WINDOWS_FTEXT_V1',status:'ACTIVE',tokenVersion:7,pairedAt:ago(38),lastSeenAt:ago(0),metadata:{ftextSettings:config}};
+ // The store lookup is the first step after device authentication: 404 proves the token was accepted.
+ const outcome=async(token,device)=>{const t={$queryRawUnsafe:async()=>[device],store:{findFirst:async()=>null}};const service=createFtextInstallationService({db:{$transaction:fn=>fn(t)},secret:()=>key,moduleState:()=>assert.fail('no module read'),clock:()=>now});try{await service.ping(token)}catch(e){return e.status}assert.fail('expected refusal at the store fixture')};
+ assert.equal(await outcome(sign(),base),404,'daily use survives the 30 day date');
+ assert.equal(await outcome(sign(),{...base,lastSeenAt:ago(29)}),404);
+ assert.equal(await outcome(sign(),{...base,lastSeenAt:ago(30)}),401,'30 days without contact ends the pairing');
+ assert.equal(await outcome(sign(),{...base,lastSeenAt:null}),401);
+ assert.equal(await outcome(sign(),{...base,status:'CONFIGURED'}),401,'changed settings still revoke');
+ assert.equal(await outcome(sign(),{...base,tokenVersion:8}),401,'a newer pairing still revokes the older token');
+ assert.equal(await outcome(sign({deviceId:'other'}),base),401);
+ assert.equal(await outcome(sign({},null),base),401,'a token without expiry was never issued by this service');
+ assert.equal(await outcome(sign({},ago(8),'b'.repeat(32)),base),401,'forged signature');
+ assert.equal(ftextPairingAlive({exp:Number(now)/1000+60},{lastSeenAt:null},now),true,'an unexpired token is unchanged');
+ assert.equal(ftextPairingAlive({exp:1},{lastSeenAt:null,pairedAt:null},now),false);assert.equal(FTEXT_IDLE_LIMIT_MS,30*day);
 });

@@ -2,6 +2,10 @@
 
 Συνέχεια του [`ACTIVE_WORK_2026.md`](ACTIVE_WORK_2026.md), που έφτασε τα ~460 KB και παραμένει **ανέπαφο ιστορικό** (358 εγγραφές έως 18/12/2026). Εφαρμογή του κοινού κανόνα συνέχειας στο [`COMMON_WORK_RULE.md`](../docs/roadmap/COMMON_WORK_RULE.md): όταν το Markdown μεγαλώσει, συνεχίζουμε σε νέο αρχείο με σύνδεσμο προς το προηγούμενο.
 
+## 25/12/2026 — FTEXT: η ζεύξη δεν λήγει όσο δουλεύει το ταμείο · ASSIGNED Claude · AWAITING CI
+
+Branch `fix/ftext-pairing-no-monthly-stop-20261225`. Το Ριζαρείου σταμάτησε στις 25/12 12:40, ακριβώς 30 ημέρες μετά τη ζεύξη. Τώρα λήγει μόνο μετά από 30 ημέρες χωρίς επικοινωνία. Κεντρικά, μόνο στον server. LAB NOT TESTED. [Checkpoint](CHANGES/2026-12-25-ftext-pairing-idle-limit.md)
+
 ## 25/12/2026 — Claude MCP: μετονομασία κουμπιού POS στη θέση του · ASSIGNED Claude · AWAITING CI
 
 Branch `feat/mcp-pos-button-rename-20261225`. `replaceLabel` στο `mws_prepare_pos_category_buttons` (π.χ. ΚΑΡΤΕΣ → ΕΙΣΙΤΗΡΙΑ στην Αχαρνών). LAB NOT TESTED. [Checkpoint](CHANGES/2026-12-25-mcp-pos-button-rename.md)
