@@ -43,7 +43,9 @@ export const archiveTools = [
       reasonCategory: {type: 'string', enum: Object.keys(ARCHIVE_REASONS), description: 'Υποχρεωτικό για αρχειοθέτηση: OLD παλιό, DUPLICATE_POS διπλό POS, NOT_MERCHANDISE δεν είναι εμπόρευμα, CANCELLED ακυρωμένο'}}},
     async run(grant, args, ctx) {
       only(args, ['storeId', 'orderIds', 'reason', 'restore', 'reasonCategory', 'archivePaid']);
-      if (args.archivePaid !== undefined && typeof args.archivePaid !== 'boolean') fail('MWS_INVALID_ARGUMENTS', 422);
+      // Συνομιλία που άνοιξε πριν προστεθεί το πεδίο το στέλνει ως κείμενο: δεκτά μόνο ακριβώς «true»/«false».
+      const archivePaid = {true: true, false: false}[String(args.archivePaid ?? false)];
+      if (archivePaid === undefined) fail('MWS_INVALID_ARGUMENTS', 422);
       if (grant.kind === 'STAFF') return {ok: false, reason: 'Η αρχειοθέτηση μέσω Claude γίνεται από Ιδιοκτήτη ή Super Admin.'};
       const storeId = str(args.storeId, {pattern: ID, required: true}), reason = str(args.reason, {min: 3, max: 300, required: true});
       const restore = args.restore === true;
@@ -68,10 +70,10 @@ export const archiveTools = [
       });
       const ok = rows.filter(r => r.eligible);
       if (!ok.length) return {ok: false, reason: restore ? 'Κανένα αρχειοθετημένο τιμολόγιο για επαναφορά.' : 'Κανένα πρόχειρο που μπορεί να αρχειοθετηθεί.', rows};
-      const c = ctx.confirmations.create(grant, {action: restore ? 'UNARCHIVE_PURCHASES' : 'ARCHIVE_PURCHASES', storeId, payload: {storeId, orderIds: ok.map(r => r.orderId), reason: fullReason, ...(!restore && args.archivePaid === true ? {archivePaid: true} : {})}});
+      const c = ctx.confirmations.create(grant, {action: restore ? 'UNARCHIVE_PURCHASES' : 'ARCHIVE_PURCHASES', storeId, payload: {storeId, orderIds: ok.map(r => r.orderId), reason: fullReason, ...(!restore && archivePaid ? {archivePaid: true} : {})}});
       return {ok: true, action: restore ? 'Επαναφορά από αρχειοθέτηση' : 'Αρχειοθέτηση τιμολογίων (πρόχειρα / οριστικά χωρίς απόθεμα)', storeId, reason: fullReason, count: ok.length,
         totalGross: Math.round(ok.reduce((t, r) => t + (r.gross || 0), 0) * 100) / 100, invoices: ok, notAllowed: rows.filter(r => !r.eligible),
-        effect: restore ? 'Επιστρέφουν στην προηγούμενη κατάσταση (πρόχειρο ή οριστικό που περιμένει τιμολόγηση) (και η θυρίδα myDATA στην προηγούμενη κατάσταση).' : `Φεύγουν από τα πρόχειρα· δεν αγγίζεται απόθεμα, πληρωμές ή myDATA. Επαναφέρονται με restore=true.${args.archivePaid === true ? ' Όσα έχουν πληρωμή αρχειοθετούνται μόνο αν είναι πριν από οριστική απογραφή· η πληρωμή τους μένει στη βάρδια και στον προμηθευτή.' : ''}`, ...c};
+        effect: restore ? 'Επιστρέφουν στην προηγούμενη κατάσταση (πρόχειρο ή οριστικό που περιμένει τιμολόγηση) (και η θυρίδα myDATA στην προηγούμενη κατάσταση).' : `Φεύγουν από τα πρόχειρα· δεν αγγίζεται απόθεμα, πληρωμές ή myDATA. Επαναφέρονται με restore=true.${archivePaid ? ' Όσα έχουν πληρωμή αρχειοθετούνται μόνο αν είναι πριν από οριστική απογραφή· η πληρωμή τους μένει στη βάρδια και στον προμηθευτή.' : ''}`, ...c};
     }},
   {name: 'mws_prepare_drafts_as_expense', title: 'Προετοιμασία «έξοδο, όχι εμπόρευμα»', readOnly: true,
     description: 'Ετοιμάζει (ΔΕΝ εκτελεί) χαρακτηρισμό έως 50 πρόχειρων τιμολογίων αγοράς ως ΕΞΟΔΟ, όχι εμπόρευμα (προμήθειες τράπεζας, εξοπλισμός όπως κινητά/tablet/scanner, σιδηρικά, παλέτες, έξοδα νομιμοποίησης). Για καθένα δημιουργείται εγκεκριμένο παραστατικό εξόδου (ίδιος αριθμός, ημερομηνία, εκδότης, καθαρή αξία/ΦΠΑ/σύνολο) χωρίς είδη και χωρίς κίνηση αποθήκης, και το πρόχειρο αγοράς αρχειοθετείται με την αιτιολογία. Μόνο τιμολόγια (όχι πιστωτικά) με θετικά ποσά. Δείξε την προεπισκόπηση και κάλεσε mws_confirm μόνο μετά από ρητό ναι.',

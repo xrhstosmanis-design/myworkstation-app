@@ -4,7 +4,7 @@
 
 ## 25/12/2026 — Αρχειοθέτηση πληρωμένων πρόχειρων πριν από την απογραφή · ASSIGNED Claude · AWAITING CI
 
-Branch `feat/archive-paid-drafts-20261225`. Με ρητό `archivePaid`, μόνο Ιδιοκτήτης/Super Admin και μόνο πριν από οριστική απογραφή· η πληρωμή δεν αλλάζει. Κεντρικά, για όλα τα καταστήματα. [Checkpoint](CHANGES/2026-12-25-archive-paid-drafts.md)
+Branch `feat/archive-paid-drafts-20261225`. Με ρητό `archivePaid`, μόνο Ιδιοκτήτης/Super Admin και μόνο πριν από οριστική απογραφή· η πληρωμή δεν αλλάζει. Κεντρικά, για όλα τα καταστήματα. [Checkpoint](CHANGES/2026-12-25-archive-paid-drafts.md) Εγκαταστάθηκε 25/12 10:23 (#4984). Συμπλήρωμα `fix/archive-paid-flag-text-20261225` (#4988): η επιλογή δεκτή και από παλιότερες συνομιλίες Claude · AWAITING CI.
 
 ## 24/12/2026 — Κιλά από PDF παρόχου για είδος σε τεμάχια (1 προς 1) · AWAITING LAB
 
