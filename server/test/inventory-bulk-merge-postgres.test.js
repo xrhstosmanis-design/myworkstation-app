@@ -22,9 +22,9 @@ test('native bulk and four-card merge preserve control, history, stock and repla
  ProductBarcode:'"id" text primary key,"productId" text,"barcode" text,"unitMultiplier" numeric default 1,"salePrice" numeric,"updatedAt" timestamp default NOW(),unique("productId","barcode")',
  Supplier:'"id" text,"companyId" text,"name" text',
  SupplierProductLink:'"id" text primary key,"companyId" text,"productId" text,"supplierId" text,"supplierCode" text,"active" bool,"updatedAt" timestamp default NOW(),unique("companyId","supplierId","productId")',
- SupplierProductMapping:'"id" text primary key,"companyId" text,"productId" text,"updatedAt" timestamp default NOW(),"supplierId" text,"supplierItemCode" text,"unitsPerPackage" numeric,"lastUnitCost" numeric,"usageCount" int default 1,unique("companyId","supplierId","supplierItemCode")',
+ SupplierProductMapping:'"id" text primary key,"companyId" text,"productId" text,"updatedAt" timestamp default NOW(),"supplierId" text,"supplierItemCode" text,"unitsPerPackage" numeric,"lastUnitCost" numeric,"usageCount" int default 1,"lastDescription" text,"confirmedByUserId" text,unique("companyId","supplierId","supplierItemCode")',
  ProductSetItem:'"id" text,"companyId" text,"productId" text,"relatedProductId" text',PreparationRecipeLine:'"id" text,"companyId" text,"productId" text,"ingredientProductId" text',
- PurchaseDocumentLine:'"id" text,"purchaseDocumentId" text,"productId" text,"netAmount" numeric',PurchaseOrderLine:'"id" text,"orderId" text,"productId" text',
+ PurchaseDocumentLine:'"id" text,"purchaseDocumentId" text,"productId" text,"netAmount" numeric',PurchaseOrderLine:'"id" text,"orderId" text,"productId" text,"supplierCode" text,"description" text,"unitCost" numeric,"invoiceUnit" text,"stockUnitsPerInvoiceUnit" numeric',
  StoreBakedBalance:'"companyId" text,"storeId" text,"productId" text,"enabled" bool',
  StockMovement:'"id" text primary key,"storeId" text,"productId" text,"movementType" text,"quantity" numeric,"unitCost" numeric,"sourceType" text,"sourceId" text,"note" text,"createdByUserId" text',SaleLine:'"id" text,"productId" text,"quantity" numeric,"lineTotal" numeric'
  };
@@ -45,7 +45,7 @@ test('native bulk and four-card merge preserve control, history, stock and repla
  await db.$executeRaw`INSERT INTO "SaleLine" VALUES ('sale','p2',1,2)`;
  // A real POS source and its approved posting are separate preserved documents.
  await db.$executeRawUnsafe('ALTER TABLE "PurchaseDocument" ADD COLUMN "purchaseOrderId" text, ADD COLUMN "sourceType" text');
- await db.$executeRawUnsafe('ALTER TABLE "PurchaseOrder" ADD COLUMN "sourceDocumentId" text, ADD COLUMN "sourceType" text');
+ await db.$executeRawUnsafe('ALTER TABLE "PurchaseOrder" ADD COLUMN "sourceDocumentId" text, ADD COLUMN "sourceType" text, ADD COLUMN "supplierId" text, ADD COLUMN "createdAt" timestamptz DEFAULT NOW()');
  await db.$executeRawUnsafe('CREATE TABLE "PurchaseOrderPosting" ("orderId" text,"companyId" text,"purchaseDocumentId" text)');
  await db.$executeRaw`INSERT INTO "PurchaseDocument"("id","companyId","storeId","status","purchaseOrderId","sourceType") VALUES ('posted-source','co','A','DRAFT','posted-order','POS_OCR_DRAFT')`;
  await db.$executeRaw`INSERT INTO "PurchaseDocumentLine" VALUES ('posted-source-line','posted-source','p2',7.5)`;
@@ -102,9 +102,16 @@ test('native bulk and four-card merge preserve control, history, stock and repla
  assert.ok(supplierBlock.blockers.some(b=>b.includes('διαφορετικοί κωδικοί')));
  assert.ok(supplierBlock.blockerDetails.find(detail=>detail.kind==='SUPPLIER_CODE').entries
   .some(entry=>entry.productId==='p3'&&entry.code==='DIFFERENT'&&entry.supplier==='LAB Supplier'));
+ // A different code is safe once its pack size is known from a posted purchase of the same card.
+ await db.$executeRaw`INSERT INTO "PurchaseOrder"("id","companyId","storeId","status","supplierId") VALUES ('code-order','co','A','NEW','supplier2')`;
+ await db.$executeRaw`INSERT INTO "PurchaseOrderLine" VALUES ('code-line','code-order','p1','DIFFERENT','Box 24',4.8,'PACKAGE',24)`;
+ await db.$executeRaw`UPDATE "PurchaseOrder" SET "status"='FINAL' WHERE "id"='code-order'`;
+ assert.ok((await previewInventoryMerge(db,user,choice)).blockers.some(b=>b.includes('διαφορετικοί κωδικοί')),'a line of another card proves nothing');
+ await db.$executeRaw`UPDATE "PurchaseOrderLine" SET "productId"='p3' WHERE "id"='code-line'`;
+ assert.deepEqual((await previewInventoryMerge(db,user,choice)).blockers,[]);
  await db.$executeRaw`UPDATE "SupplierProductLink" SET "supplierCode"=NULL WHERE "id"='s3'`;
  assert.deepEqual((await previewInventoryMerge(db,user,choice)).blockers,[],'blank duplicate code must not lose the known target code');
- await db.$executeRaw`UPDATE "SupplierProductLink" SET "supplierCode"='CODE2' WHERE "id"='s3'`;
+ await db.$executeRaw`UPDATE "SupplierProductLink" SET "supplierCode"='DIFFERENT' WHERE "id"='s3'`;
  await db.$executeRaw`UPDATE "SupplierProductMapping" SET "productId"='control' WHERE "id"='map'`;
  const conflict=await previewInventoryMerge(db,user,choice);
  assert.ok(conflict.blockers.some(b=>b.includes('τρίτη καρτέλα')));
@@ -164,6 +171,8 @@ test('native bulk and four-card merge preserve control, history, stock and repla
  const movements=await db.$queryRaw`SELECT "quantity" FROM "StockMovement"`;assert.equal(movements.length,4);assert.equal(movements.reduce((n,r)=>n+Number(r.quantity),0),0);
  assert.equal((await db.$queryRaw`SELECT "productId" FROM "ProductBarcode" WHERE "id"='b2'`)[0].productId,'p1');assert.equal(Number((await db.$queryRaw`SELECT "salePrice" FROM "ProductBarcode" WHERE "id"='b2'`)[0].salePrice),1.5);
  assert.equal((await db.$queryRaw`SELECT "productId" FROM "SupplierProductMapping" WHERE "id"=\'map\'`)[0].productId,'p1');
+ const [keptCode]=await db.$queryRaw`SELECT "productId","unitsPerPackage" FROM "SupplierProductMapping" WHERE "companyId"='co' AND "supplierItemCode"='DIFFERENT'`;
+ assert.deepEqual([keptCode.productId,Number(keptCode.unitsPerPackage)],['p1',24]);
  assert.equal(Number((await db.$queryRaw`SELECT "currentStock" FROM "StoreProduct" WHERE "storeId"='B' AND "productId"='control'`)[0].currentStock),20);
  assert.equal((await db.$queryRaw`SELECT "id" FROM "StoreOperatorAudit" WHERE "eventType"='INVENTORY_PRODUCT_MERGE'`).length,1);
  }finally{await db.$disconnect();await admin.$executeRawUnsafe(`DROP SCHEMA IF EXISTS "${schema}" CASCADE`);await admin.$disconnect()}

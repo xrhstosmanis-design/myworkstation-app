@@ -1,7 +1,7 @@
 import {randomUUID,createHash} from 'node:crypto';
 import {z} from 'zod';
 import {resolveProductCardVat} from './product-card-vat.js';
-import {inventorySupplierMergePlan,applyInventorySupplierMerge} from './inventory-supplier-merge.js';
+import {inventorySupplierMergePlan,applyInventorySupplierMerge,keepInventorySupplierCodes,insertInventorySupplierCodes} from './inventory-supplier-merge.js';
 const fail=(message,status=409)=>{throw Object.assign(new Error(message),{status})};
 const selection=z.object({storeId:z.string().min(1),productIds:z.array(z.string().min(1)).min(2).max(4),targetId:z.string().min(1)});
 const blockerDetailLimit=20;
@@ -70,7 +70,8 @@ async function preview(tx,user,body){
  if(foreignBarcodes.length)blockers.push('Barcode χρησιμοποιείται σε τρίτη καρτέλα.');
  const suppliers=await tx.$queryRaw`SELECT "id","productId","supplierId","supplierCode","active","updatedAt" FROM "SupplierProductLink" WHERE "companyId"=${company} AND "productId"=ANY(${ids}::text[]) ORDER BY "id" FOR UPDATE`;
  const supplierPlan=inventorySupplierMergePlan(suppliers,body.targetId);
- const conflictingSupplierIds=supplierPlan.filter(group=>group.codes.length>1).map(group=>group.supplierId);
+ const supplierCodeInserts=await keepInventorySupplierCodes(tx,company,body.storeId,ids,suppliers,supplierPlan);
+ const conflictingSupplierIds=supplierPlan.filter(group=>group.codes.length>1&&!group.codesKept).map(group=>group.supplierId);
  if(conflictingSupplierIds.length){
   const names=await tx.$queryRaw`SELECT "id","name" FROM "Supplier" WHERE "companyId"=${company} AND "id"=ANY(${conflictingSupplierIds}::text[])`;
   const nameById=new Map(names.map(row=>[row.id,row.name]));
@@ -97,7 +98,7 @@ async function preview(tx,user,body){
  if((await tx.$queryRaw`SELECT to_regclass('"RbsCapDriverV1Request"')::text AS "tableName"`)[0]?.tableName&&(await tx.$queryRaw`SELECT r."id" FROM "RbsCapDriverV1Request" r WHERE r."companyId"=${company} AND r."storeId"=${body.storeId} AND r."status" IN ('PREPARED','CLAIMED','DISPATCHED','OPERATOR_CONFIRMED','REQUIRES_CHECK') AND EXISTS (SELECT 1 FROM jsonb_array_elements(CASE WHEN jsonb_typeof(r."checkoutJson"->'items')='array' THEN r."checkoutJson"->'items' ELSE '[]'::jsonb END || CASE WHEN jsonb_typeof(r."checkoutJson"->'resolvedItems')='array' THEN r."checkoutJson"->'resolvedItems' ELSE '[]'::jsonb END) item WHERE item->>'productId'=ANY(${ids}::text[])) LIMIT 1`).length)blockers.push('Εκκρεμεί πληρωμή ή έκδοση απόδειξης για επιλεγμένο είδος. Ολοκλήρωσε πρώτα τη συναλλαγή.');
  const stock=rows.reduce((sum,r)=>sum+Number(r.currentStock||0),0);
  if(!Number.isFinite(stock))fail('Μη έγκυρο απόθεμα.');
- const state={storeId:body.storeId,targetId:body.targetId,rows,barcodes,suppliers,supplierPlan,mappings,blockers};
+ const state={storeId:body.storeId,targetId:body.targetId,rows,barcodes,suppliers,supplierPlan,supplierCodeInserts,mappings,blockers};
  return {rows:rows.map(r=>({...r,salePrice:Number(r.salePrice),currentStock:Number(r.currentStock||0),vatRate:Number(r.vatRate)})),barcodes:barcodes.map(b=>({barcode:b.barcode,productId:b.productId,salePrice:b.salePrice==null?null:Number(b.salePrice)})),targetId:target.id,combinedStock:stock,blockers,blockerDetails,previewHash:hash(state),state};
 }
 export async function previewInventoryMerge(db,user,input,scope){const body=selection.strict().parse(input);access(user,body,scope);return db.$transaction(async tx=>{const {state,...result}=await preview(tx,user,body);return result},mergeTransaction)}
@@ -130,6 +131,7 @@ export async function confirmInventoryMerge(db,user,input,scope){
   await tx.$executeRaw`UPDATE "StoreProduct" SET "currentStock"=${p.combinedStock},"updatedAt"=NOW() WHERE "storeId"=${body.storeId} AND "productId"=${body.targetId}`;
   await tx.$executeRaw`UPDATE "ProductBarcode" SET "productId"=${body.targetId},"updatedAt"=NOW() WHERE "productId"=ANY(${sourceIds}::text[])`;
   await applyInventorySupplierMerge(tx,user.companyId,body.targetId,p.state.supplierPlan);
+  await insertInventorySupplierCodes(tx,user.companyId,body.targetId,user.id,p.state.supplierCodeInserts);
   await tx.$executeRaw`UPDATE "SupplierProductMapping" SET "productId"=${body.targetId},"updatedAt"=NOW() WHERE "companyId"=${user.companyId} AND "productId"=ANY(${sourceIds}::text[])`;
   const result={ok:true,targetId:body.targetId,merged:sourceIds.length,combinedStock:p.combinedStock,mergeId};
   await tx.$executeRaw`INSERT INTO "StoreOperatorAudit" ("id","companyId","storeId","operatorId","actorId","eventType","details") VALUES (${randomUUID()},${user.companyId},${body.storeId},${user.id},${user.id},'INVENTORY_PRODUCT_MERGE',${JSON.stringify({requestId:body.requestId,fingerprint,actorId:user.id,sourceIds,reason:body.reason,before:p.state,result,historyPreserved:true})}::jsonb)`;
