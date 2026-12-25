@@ -77,6 +77,17 @@ test("Platform Super Admin (owner role) may use the repair; a support-access tok
   assert.deepEqual(run({role:"OWNER",isSuperAdmin:true,supportContext:{companyId:"C1"}}),{status:403,next:false});
 });
 
+test("An invoice deliberately booked without stock gets the pack size on the line only",async()=>{
+  const db=fakeDb([{...baseRow,posted:false,stockExcluded:true}]),items=[{lineId:"L1",factor:10}];
+  const p=await previewPackRepair(db,{items});
+  assert.equal(p.lines[0].ok,true);assert.equal(p.lines[0].excluded,true);assert.equal(p.lines[0].stockDelta,0);assert.equal(p.lines[0].pieceCost,3.7);assert.equal(p.lines[0].updatesProductCost,false);
+  assert.equal(p.summary.stockExcludedLines,1);assert.equal(p.summary.awaitingInvoiceLines,0);
+  await applyPackRepair(db,{id:"admin"},{items,confirm:true,previewHash:p.hash});
+  const sql=db.calls.map(c=>c[1]).join("\n");
+  assert.match(sql,/UPDATE "PurchaseOrderLine" SET "stockUnitsPerInvoiceUnit"/);
+  assert.doesNotMatch(sql,/"currentStock"="currentStock"\+|INSERT INTO "StockMovement"|UPDATE "Product" SET/);
+});
+
 test("An approved invoice awaiting its original gets the pack size on the line only, without stock",async()=>{
   const row={...baseRow,status:"FINAL",awaitingInvoice:true,hasPosting:false,posted:false};
   const db=fakeDb([row]);
