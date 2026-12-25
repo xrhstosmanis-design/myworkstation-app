@@ -173,7 +173,11 @@ Branch `claude/staff-any-role-20261223`. Οι οθόνες εταιρείας δ
 - Κατάσταση: PR ανοιχτό.
 - Αρχείο: CHECKPOINTS/CHANGES/2026-12-23-claude-module-pricing-plan.md
 
-## 24/12/2026 — Τεμάχια που πέρασαν ως κιβώτια · ASSIGNED Claude · AWAITING CI
+## 25/12/2026 — Barcode χύμα τσίχλας Ριζαρείου · ASSIGNED Claude · AWAITING CI
+
+Branch `fix/rizareiou-loose-gum-barcodes-20261225`. [Checkpoint](CHANGES/2026-12-25-loose-gum-barcodes.md)
+
+## 24/12/2026 — Τεμάχια που πέρασαν ως κιβώτια · ASSIGNED Claude · CI PASS · DEPLOYED 24/12 · διόρθωση ειδών LIVE PASS
 
 Branch `fix/lykovrysi-piece-units-20261224`. Διόρθωση τριών γραμμών Λυκόβρυσης και κεντρικός έλεγχος. [Checkpoint](CHANGES/2026-12-24-pieces-not-cartons.md)
 
