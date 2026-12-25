@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {flagAction, flagBursts, flagShift, returnValue, cashGuardEmail, runCashGuard, CASH_GUARD_ALERT} from '../src/services/cash-guard.js';
+import {isQuickCorrection, flagAction, flagBursts, flagShift, returnValue, cashGuardEmail, runCashGuard, CASH_GUARD_ALERT} from '../src/services/cash-guard.js';
 
 const at = '2026-12-23T20:00:00Z';
 const act = (id, actionType, details, extra = {}) => ({id, actionType, details, actorId: 'op1', actorName: 'ΛΕΩΝΙΔΑΣ', createdAt: at, ...extra});
@@ -78,4 +78,22 @@ test('23/12: automations also email the store\'s VERIFIED report recipients (sto
   assert.ok(values.includes('c1') && values.includes('s1'));
   for (const f of ['profit-guard', 'invoice-readiness', 'cheaper-supplier', 'weekly-order', 'cash-guard'])
     assert.match(readFileSync(new URL(`../src/services/${f}.js`, import.meta.url), 'utf8'), /automationRecipients\(db, \{companyId: store\.companyId, storeId: store\.id\}\)/, f);
+});
+
+test('25/12: double-scan corrections (same item reduced within 10″ of its scan) do not count as a burst', () => {
+  const now = new Date('2026-12-25T18:31:00Z'), op = {actorId: 'op1', actorName: 'ΝΤΙΝΟΣ'};
+  const list = [];
+  for (let i = 0; i < 8; i++) {
+    const t0 = now.getTime() - (i + 1) * 4 * 60_000;
+    list.push(act('a' + i, 'CART_ITEM_ADD', {productId: 'p' + i, difference: 1.6}, {...op, createdAt: new Date(t0)}));
+    list.push(act('b' + i, 'CART_ITEM_ADD', {productId: 'p' + i, difference: 1.6}, {...op, createdAt: new Date(t0)}));
+    list.push(act('c' + i, 'CART_QTY_CHANGE', {productId: 'p' + i, difference: -1.6}, {...op, createdAt: new Date(t0 + 3000)}));
+  }
+  assert.equal(flagBursts(list, now).length, 0);
+  // the same removals 30″ after the scan still count
+  const late = list.map(a => a.id.startsWith('c') ? {...a, createdAt: new Date(new Date(a.createdAt).getTime() + 30_000)} : a);
+  assert.equal(flagBursts(late, now).length, 1);
+  // a big single removal is still flagged on its own, quick or not
+  assert.equal(flagAction(act('x', 'CART_ITEM_REMOVE', {productId: 'p', difference: -20})).kind, 'REMOVAL');
+  assert.equal(isQuickCorrection(act('y', 'CART_CANCEL', {total: 30}), new Map()), false);
 });

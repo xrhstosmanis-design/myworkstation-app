@@ -21,7 +21,7 @@ test('default reading model is priced without a server setting; explicit setting
   assert.equal(invoiceAssistantModel({OPENAI_INVOICE_ASSISTANT_MODEL:'gpt-5.6-sol'}),'gpt-5.6-sol');
   const schedule=invoiceTariffSchedule(env);
   assert.ok(tariffFor('gpt-6.1-terra',schedule).maxOutputTokens>=30000);
-  assert.equal(tariffFor('gpt-5.6-sol',schedule).inputMicrosPerMillion,sol.inputMicrosPerMillion);
+  assert.equal(tariffFor('gpt-5.6-sol',schedule).inputMicrosPerMillion,eur(5));
   assert.throws(()=>tariffFor('unpriced',schedule),e=>e.code==='AI_WALLET_TARIFF_REQUIRED');
   const own={...sol,model:'gpt-6.1-terra',inputMicrosPerMillion:9000000};
   assert.equal(tariffFor('gpt-6.1-terra',invoiceTariffSchedule({AI_OWNER_WALLET_INVOICE_TARIFFS:JSON.stringify([own])})).inputMicrosPerMillion,9000000);
@@ -34,4 +34,16 @@ test('a reading with the new model charges the customer wallet at the new price'
   await meter.run({companyId:'c',storeId:'s'},()=>meter.responsesFetch('https://api.openai.com/v1/responses',{method:'POST',body:JSON.stringify({model:'gpt-6.1-terra',max_output_tokens:30000,input:'x'})}));
   assert.equal(reviews.length,0);
   assert.equal(settled[0].amountMicros,BigInt(Math.ceil((3*1340124+10570*1675155+2224*6700617)/1e6)));
+});
+test('the expired promotional price of gpt-5.6-sol becomes list price plus 50 percent; another own price stays',()=>{
+  const row={...sol,responseModels:['gpt-5.6-sol'],cacheWriteMicrosPerMillion:{ttl30m:eur(5),ttl12h:eur(10)},longContext:{thresholdTokens:272000,inputMicrosPerMillion:eur(8),cachedInputMicrosPerMillion:eur(.8),outputMicrosPerMillion:eur(30),cacheWriteMicrosPerMillion:{ttl30m:eur(10),ttl12h:eur(20)}}};
+  const {version,currency,...price}=tariffFor('gpt-5.6-sol',JSON.stringify([row]));
+  assert.equal(currency,'EUR');
+  assert.deepEqual(price,{...row,inputMicrosPerMillion:eur(5),cachedInputMicrosPerMillion:eur(.5),outputMicrosPerMillion:eur(30),cacheWriteMicrosPerMillion:{ttl30m:eur(6.25),ttl12h:eur(12.5)},
+    longContext:{thresholdTokens:272000,inputMicrosPerMillion:eur(10),cachedInputMicrosPerMillion:eur(1),outputMicrosPerMillion:eur(45),cacheWriteMicrosPerMillion:{ttl30m:eur(12.5),ttl12h:eur(25)}}});
+  const bare=tariffFor('gpt-5.6-sol',JSON.stringify([sol]));
+  assert.equal('cacheWriteMicrosPerMillion' in bare,false);assert.equal('longContext' in bare,false);assert.notEqual(bare.version,version);
+  const own={...row,outputMicrosPerMillion:26802467};
+  assert.equal(tariffFor('gpt-5.6-sol',JSON.stringify([own])).inputMicrosPerMillion,sol.inputMicrosPerMillion);
+  assert.equal(tariffFor('gpt-5',JSON.stringify([{...sol,model:'gpt-5'}])).inputMicrosPerMillion,sol.inputMicrosPerMillion);
 });

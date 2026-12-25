@@ -55,7 +55,8 @@ test('native SQL remains byte-equivalent after passive helper extraction and par
 'management-product-companies.js':[15,'8fb6bd93cb0e9771ad49052dcea007edc1383e29b4552cb1ef8d5fab15b9c715'],
 'management-vat-departments.js':[10,'4969e3437a067aadf1d0c839f48880d682e59669e9c66d8cd956ec848cdf9d9f'],
 'owner-product-actions.js':[17,'46b8fb5f6a311798d008b0cee5604a423b28a881a161091d562f0f7aa29b20a8'],
-'operator-management-v2.js':[7,'4a099ab99a23921907a84be103d82f678a6b1a9fce1aba28346c958b728fbd4c'],
+// 25/12/2026: copy-permissions targets only open logins (c."active"=TRUE), see deactivate-closes-till-login.
+'operator-management-v2.js':[7,'bab9a5d4fbcbdb3b153fcacd4577c07ca9fbbcf12accc5293fe3bcabc2164bb9'],
 'cloud-v1.js':[28,'101783bfc5340dfff6abd3ea1a423b596f8d62d42580c979747284b7c6015596']};
 for(const [name,[count,digest]] of Object.entries(frozen)){
   const source=await readFile(new URL('../src/routes/'+name,import.meta.url),'utf8');

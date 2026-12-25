@@ -32,6 +32,9 @@ async function loadLines(db,lineIds){
       sp."salePrice" AS "storeSalePrice",sp."costPriceOverride",
       EXISTS (SELECT 1 FROM "StockMovement" m WHERE m."sourceId"=o."id" AND m."productId"=l."productId" AND m."movementType"='PURCHASE') AS "posted",
       EXISTS (SELECT 1 FROM "StoreOperatorAudit" a WHERE a."companyId"=o."companyId" AND a."storeId"=o."storeId" AND a."eventType"=${PACK_REPAIR_EVENT} AND a."details"->>'lineId'=l."id") AS "repaired",
+      EXISTS (SELECT 1 FROM "StoreOperatorAudit" x WHERE x."companyId"=o."companyId" AND x."storeId"=o."storeId" AND x."eventType"='INVOICE_STOCK_LINES_EXCLUDED'
+        AND x."details"->>'orderId'=o."id" AND x."details"->>'reopenVersion'=o."reopenVersion"::text
+        AND x."details"->'excludedStockLineIds' @> to_jsonb(l."id")) AS "stockExcluded",
       EXISTS (SELECT 1 FROM "StocktakeLine" sl JOIN "Stocktake" st ON st."id"=sl."stocktakeId"
         WHERE st."companyId"=o."companyId" AND st."storeId"=o."storeId" AND st."status"='FINALIZED' AND sl."productId"=l."productId"
           AND sl."countedQuantity" IS NOT NULL
@@ -55,16 +58,19 @@ function plan(rows,items){
     // An approved invoice still awaiting its original has no stock yet: the
     // pack size is set on the line so the later posting adds the right units.
     const awaiting=r.status==="FINAL"&&r.awaitingInvoice===true&&!r.hasPosting&&!r.posted;
-    if(!r.posted&&!awaiting)return {...base,ok:false,reason:"NO_STOCK_POSTING"};
+    // Invoiced on purpose without stock (e.g. already inside a stocktake): the
+    // line still gives the purchase cost to reports, so only the line changes.
+    const excluded=Boolean(r.status==="INVOICED"&&!r.posted&&r.stockExcluded);
+    if(!r.posted&&!awaiting&&!excluded)return {...base,ok:false,reason:"NO_STOCK_POSTING"};
     // A finalized stocktake that counted the product after this purchase was
     // posted already holds the real quantity: adding the missing pieces now
     // would put units on top of a count. Only the line, cost and learning change.
     const counted=Boolean(r.posted&&r.countedAfterPosting);
-    const lineOnly=awaiting||counted;
+    const lineOnly=awaiting||counted||excluded;
     if(oldFactor!==1)return {...base,ok:false,reason:"PACK_ALREADY_SET"};
     if(n(r.quantity)<=0)return {...base,ok:false,reason:"NO_QUANTITY"};
     const pieceCost=(n(r.netAmount)+n(r.exciseTotal))/(n(r.quantity)*factor);
-    return {...base,ok:true,lineOnly,counted,oldFactor,stockDelta:lineOnly?0:round(n(r.quantity)*(factor-1)),pieceCost:round(pieceCost,6),supplierId:r.supplierId,supplierCode:r.supplierCode,description:r.description,postedAt:r.postedAt,
+    return {...base,ok:true,lineOnly,counted,excluded,oldFactor,stockDelta:lineOnly?0:round(n(r.quantity)*(factor-1)),pieceCost:round(pieceCost,6),supplierId:r.supplierId,supplierCode:r.supplierCode,description:r.description,postedAt:r.postedAt,
       costPrice:n(r.costPrice),costPriceOverride:r.costPriceOverride==null?null:n(r.costPriceOverride),productSalePrice:n(r.productSalePrice),storeSalePrice:r.storeSalePrice==null?null:n(r.storeSalePrice)};
   });
   // The newest corrected line of each product decides its cost, and only a
@@ -80,8 +86,8 @@ function plan(rows,items){
     l.updatesStoreCost=lead&&l.costPriceOverride!=null&&l.costPriceOverride>(l.storeSalePrice??l.productSalePrice);
   }
   const accepted=lines.filter(x=>x.ok);
-  const hash=crypto.createHash("sha256").update(JSON.stringify(accepted.map(l=>[l.lineId,l.factor,l.stockDelta,l.pieceCost,l.updatesProductCost,l.updatesStoreCost,Boolean(l.counted)]))).digest("hex");
-  return {hash,lines,summary:{requested:items.length,accepted:accepted.length,rejected:lines.length-accepted.length,stockUnitsAdded:round(accepted.reduce((s,l)=>s+l.stockDelta,0),2),productCostsUpdated:accepted.filter(l=>l.updatesProductCost).length,awaitingInvoiceLines:accepted.filter(l=>l.lineOnly&&!l.counted).length,countedLines:accepted.filter(l=>l.counted).length}};
+  const hash=crypto.createHash("sha256").update(JSON.stringify(accepted.map(l=>[l.lineId,l.factor,l.stockDelta,l.pieceCost,l.updatesProductCost,l.updatesStoreCost,Boolean(l.counted),Boolean(l.excluded)]))).digest("hex");
+  return {hash,lines,summary:{requested:items.length,accepted:accepted.length,rejected:lines.length-accepted.length,stockUnitsAdded:round(accepted.reduce((s,l)=>s+l.stockDelta,0),2),productCostsUpdated:accepted.filter(l=>l.updatesProductCost).length,awaitingInvoiceLines:accepted.filter(l=>l.lineOnly&&!l.counted&&!l.excluded).length,stockExcludedLines:accepted.filter(l=>l.excluded).length,countedLines:accepted.filter(l=>l.counted).length}};
 }
 
 export async function previewPackRepair(db,input){
