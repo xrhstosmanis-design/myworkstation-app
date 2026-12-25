@@ -9,6 +9,15 @@ import {assertLifecycleMutation,bindFreshLifecycleRead} from './store-lifecycle-
 export const FTEXT_PLATFORM='WINDOWS_FTEXT_V1';
 const issuer='myworkstation-ftext',audience='ftext-device-v1';
 const fail=(status,message)=>{throw Object.assign(new Error(message),{status})};
+// A pairing ends after 30 days WITHOUT contact, not 30 days after pairing: a
+// register that works every day must never stop because of a calendar date.
+export const FTEXT_IDLE_LIMIT_MS=30*24*60*60*1000;
+export function ftextPairingAlive(claims,device,now=new Date()){
+ const time=Number(now);
+ if(Number.isFinite(claims?.exp)&&claims.exp*1000>time)return true;
+ const last=Math.max(...[device?.lastSeenAt,device?.pairedAt].map(v=>v?new Date(v).getTime():NaN).filter(Number.isFinite),-Infinity);
+ return time-last<FTEXT_IDLE_LIMIT_MS;
+}
 const identifier=z.string().trim().min(2).max(80).regex(/^[A-Za-z0-9_-]+$/);
 const terminal=identifier.transform(s=>s.toUpperCase());
 const hash=value=>crypto.createHash('sha256').update(value).digest('hex');
@@ -61,9 +70,10 @@ export function createFtextInstallationService({db,moduleState,secret,clock=()=>
  async function current(t,d,s,generation){await store(t,s);await licensed(t,s);const c=config(d,s);await assertLifecycleMutation(t,s,generation);if(c.lifecycleGeneration!==generation||await route(t,s)!==c.fiscalDeviceCode)fail(409,'Οι ρυθμίσεις ταμειακής άλλαξαν. Χρειάζεται νέο πακέτο και ζεύξη.');return c;}
  const signingKey=()=>{const value=secret();if(typeof value!=='string'||value.length<16)fail(503,'Η ασφαλής ζεύξη δεν είναι διαθέσιμη.');return value+':FTEXT_DEVICE';};
  const sign=(d,c)=>jwt.sign({tokenType:'FTEXT_DEVICE',deviceId:d.id,companyId:c.companyId,storeId:c.storeId,terminalPos:c.terminalPos,tokenVersion:d.tokenVersion,settingsHash:ftextSettingsHash(c),lifecycleGeneration:c.lifecycleGeneration},signingKey(),{algorithm:'HS256',issuer,audience,expiresIn:'30d'});
- function verify(token){try{const p=jwt.verify(token,signingKey(),{algorithms:['HS256'],issuer,audience});if(p.tokenType!=='FTEXT_DEVICE'||!p.deviceId||!p.settingsHash||!p.lifecycleGeneration)throw Error();return p}catch{fail(401,'Η ζεύξη ftext έληξε ή ανακλήθηκε.');}}
+ function verify(token){try{const p=jwt.verify(token,signingKey(),{algorithms:['HS256'],issuer,audience,ignoreExpiration:true});if(p.tokenType!=='FTEXT_DEVICE'||!Number.isFinite(p.exp)||!p.deviceId||!p.settingsHash||!p.lifecycleGeneration)throw Error();return p}catch{fail(401,'Η ζεύξη ftext έληξε ή ανακλήθηκε.');}}
  async function authenticated(token,action){const p=verify(token),s=scopeOf(p);return tx(async t=>{
   const d=await device(t,s,true);if(!d||d.id!==p.deviceId||d.status!=='ACTIVE'||d.tokenVersion!==p.tokenVersion)fail(401,'Η συσκευή ftext δεν είναι ενεργή.');
+  if(!ftextPairingAlive(p,d,clock()))fail(401,'Η ζεύξη ftext έληξε: ο connector δεν συνδέθηκε για 30 ημέρες. Χρειάζεται νέος κωδικός ζεύξης.');
   const c=await current(t,d,s,p.lifecycleGeneration);if(ftextSettingsHash(c)!==p.settingsHash)fail(409,'Οι ρυθμίσεις ftext άλλαξαν. Κατέβασε νέο πακέτο.');return action(t,d,c,s);
  });}
  async function currentCashContext(t,scope,{requireOnline=true,requireStatus=true}={}){const s=scopeOf(scope),d=await device(t,s,true),c=config(d,s);await current(t,d,s,c.lifecycleGeneration);if(d.status!=='ACTIVE'||c.cashEnabled!==true)fail(409,'Η έκδοση μετρητών ftext δεν έχει ενεργοποιηθεί/ζευγοποιηθεί.');if(requireOnline&&(!d.lastSeenAt||clock()-new Date(d.lastSeenAt)>=15000))fail(409,'Ο connector ftext είναι εκτός σύνδεσης.');if(requireOnline)assertFtextRegisterReady(d,c,clock());if(requireStatus&&(!d.metadata?.ftextLastStatus?.ok||d.metadata.ftextLastStatus.serialNumber!==c.serialNumber))fail(409,'Χρειάζεται επιτυχής έλεγχος STATUS με τις τρέχουσες ρυθμίσεις.');return {device:d,settings:c,scope:{...s,fiscalDeviceCode:c.fiscalDeviceCode}};}

@@ -46,6 +46,17 @@ export async function runFtextRegression(a,b,{subtest=async(_n,f)=>f()}={}){
   const pair=await service.createPairing(scope,'fixture-admin');const results=await Promise.allSettled([service.pair(pairInput(pair.code)),other.pair(pairInput(pair.code))]);
   assert.equal(results.filter(r=>r.status==='fulfilled').length,1);assert.equal(results.filter(r=>r.status==='rejected'&&r.reason.status===409).length,1);token=results.find(r=>r.status==='fulfilled').value.token;assert.equal((await service.ping(token)).storeId,scope.storeId);
  });
+ await subtest('a register in daily use passes the 30 day token date; 30 days without contact and re-pairing still revoke',async()=>{
+  const started=now,later=new Date(started.getTime()+31*86400000);now=later;
+  try{
+   await assert.rejects(service.ping(token),e=>e.status===401);
+   await a.$executeRaw`UPDATE "CloudDevice" SET "lastSeenAt"=${new Date(later.getTime()-60000)} WHERE "storeId"=${scope.storeId}`;
+   assert.equal((await service.ping(token)).storeId,scope.storeId);
+   await a.$executeRaw`UPDATE "CloudDevice" SET "lastSeenAt"=${new Date(later.getTime()-60000)},"tokenVersion"="tokenVersion"+1 WHERE "storeId"=${scope.storeId}`;
+   await assert.rejects(service.ping(token),e=>e.status===401);
+  }finally{now=started;await a.$executeRaw`UPDATE "CloudDevice" SET "tokenVersion"="tokenVersion"-1 WHERE "storeId"=${scope.storeId}`;}
+  assert.equal((await service.ping(token)).storeId,scope.storeId);
+ });
  await subtest('durable report replay after lost response remains idempotent after freshness window; altered body refuses',async()=>{
   const body={requestId:'a'.repeat(32),checkedAt:now.toISOString(),ok:true,code:0,serialNumber:input.serialNumber,deviceTime:'fixture clock',fiscalExecution:false};
   assert.equal((await service.report(token,body)).idempotentReplay,false);const before=await a.$queryRaw`SELECT * FROM "CloudAudit" ORDER BY "id"`;now=new Date(now.getTime()+600000);
