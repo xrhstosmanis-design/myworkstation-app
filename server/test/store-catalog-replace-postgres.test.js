@@ -19,7 +19,9 @@ CREATE TABLE "StockMovement"("id" text PRIMARY KEY,"storeId" text,"productId" te
 CREATE TABLE "Sale"("id" text PRIMARY KEY,"storeId" text);
 CREATE TABLE "SaleLine"("id" text PRIMARY KEY,"saleId" text,"productId" text REFERENCES "Product"("id") ON DELETE SET NULL,"description" text,"unitPrice" numeric);
 CREATE TABLE "OnlineOrderLine"("id" text PRIMARY KEY,"productId" text NOT NULL,CONSTRAINT "OnlineOrderLine_product_fkey" FOREIGN KEY ("productId") REFERENCES "Product"("id") ON DELETE RESTRICT);
-CREATE TABLE "StoreStockPackage"("companyId" text,"storeId" text,"productId" text,"baseProductId" text,PRIMARY KEY("storeId","productId"))`;
+CREATE TABLE "StoreStockPackage"("companyId" text,"storeId" text,"productId" text,"baseProductId" text,PRIMARY KEY("storeId","productId"));
+CREATE TABLE "PurchaseOrderLine"("id" text PRIMARY KEY,"orderId" text,"productId" text,"description" text);
+CREATE TABLE "PurchaseDocumentLine"("id" text PRIMARY KEY,"purchaseDocumentId" text,"productId" text REFERENCES "Product"("id") ON DELETE SET NULL,"description" text)`;
 
 // Local runs without node_modules can point MWS_CATALOG_REPLACE_PSQL at a
 // psql connection string; CI uses Prisma against its native PostgreSQL 16.
@@ -86,7 +88,9 @@ test('catalogue replace: Kiosk-code VAT mapping, permanent delete, archive of re
       INSERT INTO "StockMovement" VALUES ('mD1','sD','pD1',12),('mS1','sS','pS1',40);
       INSERT INTO "Sale" VALUES ('saleD','sD');
       INSERT INTO "SaleLine" VALUES ('slD1','saleD','pD1','Cola παλιά',1.50);
-      INSERT INTO "OnlineOrderLine" VALUES ('ol1','pD3')`);
+      INSERT INTO "OnlineOrderLine" VALUES ('ol1','pD3');
+      INSERT INTO "PurchaseOrderLine" VALUES ('polD1','o1','pD1','Cola'),('polD2','o1','pD2','Εφημερίδα');
+      INSERT INTO "PurchaseDocumentLine" VALUES ('pdlD1','d1','pD1','Cola'),('pdlD2','d1','pD2','Εφημερίδα')`);
 
     const plan=await buildCatalogReplacePlan(db,{sourceStoreId:'sS',destinationStoreId:'sD'});
     assert.equal(plan.ready,true,plan.blockers.join(' '));
@@ -101,6 +105,11 @@ test('catalogue replace: Kiosk-code VAT mapping, permanent delete, archive of re
 
     const result=await db.$transaction(tx=>commitCatalogReplace(tx,{sourceStoreId:'sS',destinationStoreId:'sD',token:plan.token,actorId:'admin'}));
     assert.deepEqual({d:result.deletedProducts,a:result.archivedProducts,c:result.createdProducts},{d:2,a:1,c:5});
+    // Purchase history follows the barcode to the new product; a line without a matching barcode keeps its old id.
+    const [newCola]=await db.$queryRawUnsafe(`SELECT "id" FROM "Product" WHERE "companyId"='cD' AND "sku"='A1'`);
+    if(!process.env.MWS_CATALOG_REPLACE_PSQL)assert.equal(result.relinkedPurchaseLines,2);
+    assert.deepEqual(await db.$queryRawUnsafe(`SELECT "id","productId" FROM "PurchaseOrderLine" ORDER BY 1`),[{id:'polD1',productId:newCola.id},{id:'polD2',productId:'pD2'}]);
+    assert.deepEqual(await db.$queryRawUnsafe(`SELECT "id","productId" FROM "PurchaseDocumentLine" ORDER BY 1`),[{id:'pdlD1',productId:newCola.id},{id:'pdlD2',productId:null}]);
 
     const rows=await db.$queryRawUnsafe(`SELECT p."sku",p."name",p."active",p."vatDepartmentId",p."vatRate"::float8 AS rate,p."salePrice"::float8 AS price,p."costPrice"::float8 AS cost,p."isService",
         sp."salePrice"::float8 AS "storePrice",sp."currentStock"::float8 AS stock,sp."vatDepartmentIdOverride" AS override,pc."name" AS cat,ps."name" AS sub
