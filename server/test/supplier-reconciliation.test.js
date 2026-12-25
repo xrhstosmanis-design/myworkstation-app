@@ -56,3 +56,23 @@ test('26/12: supplier reconciliation wired (owner-only route, read-only Claude t
   assert.match(index, /app\.get\("\/api\/commerce\/supplier-reconciliation",auth,commerceTenantGuard,requireCompanyModule\("INVENTORY"\),createSupplierReconciliationHandler\(\)\)/);
   assert.match(readFileSync(new URL('../src/integrations/claude-workstation/tools.js', import.meta.url), 'utf8'), /\.\.\.supplierReconciliationTools[,\]]/);
 });
+
+import {emailsFromText, pickSupplierEmails} from '../src/services/supplier-reconciliation.js';
+test('26/12: supplier email candidates come from invoice text; shared provider emails are excluded', () => {
+  assert.deepEqual(emailsFromText('Τηλ 210 e-mail: Lianoschr1@Gmail.com. noreply@epsilon.gr ΑΦΜ'), ['lianoschr1@gmail.com']);
+  const rows = [
+    {supplierId: 's1', supplierName: 'Α', rawText: 'orders@alfa.gr info@edps.gr'},
+    {supplierId: 's1', supplierName: 'Α', rawText: 'orders@alfa.gr'},
+    {supplierId: 's2', supplierName: 'Β', rawText: 'info@edps.gr'},
+  ];
+  assert.deepEqual(pickSupplierEmails(rows), [{supplierId: 's1', supplierName: 'Α', candidates: [{email: 'orders@alfa.gr', invoices: 2}]}]);
+});
+
+test('26/12: supplier emails tools: read candidates, prepare + confirm (never overwrite)', () => {
+  const src = readFileSync(new URL('../src/integrations/claude-workstation/supplier-reconciliation-tools.js', import.meta.url), 'utf8');
+  assert.match(src, /name: 'mws_supplier_email_candidates'/);
+  assert.match(src, /name: 'mws_prepare_supplier_emails'/);
+  assert.match(src, /action: 'SET_SUPPLIER_EMAILS'/);
+  assert.match(readFileSync(new URL('../src/integrations/claude-workstation/write-tools.js', import.meta.url), 'utf8'), /supplierReconciliationConfirm\[item\.action\]/);
+  assert.match(readFileSync(new URL('../src/index.js', import.meta.url), 'utf8'), /"\/api\/commerce\/supplier-email-candidates",auth,commerceTenantGuard,requireCompanyModule\("INVENTORY"\),createSupplierEmailCandidatesHandler\(\)/);
+});

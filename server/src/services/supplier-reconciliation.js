@@ -103,3 +103,41 @@ export async function computeSupplierReconciliation(db, {companyId, storeId, mon
   return {storeId, month, from, to, ...reconcileMonth({mydata, mws, from, to, suppliers}),
     note: 'Σύγκριση εγκεκριμένων παραστατικών MyWorkStation με εισερχόμενα myDATA (χωρίς δελτία αποστολής 9.x). Τα πιστωτικά μετρούν αρνητικά. Αντιστοίχιση με σύνδεσμο, αριθμό ή ποσό+ημερομηνία (±10 ημέρες).'};
 }
+
+// Email προμηθευτών: υποψήφια από το κείμενο των τιμολογίων (ανάγνωση PDF/φωτογραφίας) του καταστήματος.
+// Μόνο πρόταση· καταχωρίζεται μόνο με έγκριση (Claude: mws_prepare_supplier_emails → ναι) ή από το κατάστημα στο BackOffice.
+const EMAIL = /[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}/g;
+const IGNORE_EMAIL = /(noreply|no-reply|donotreply|mydata|aade\.gr|gsis\.gr|example\.)/i;
+export function emailsFromText(text) {
+  const out = new Set();
+  for (const m of String(text || '').matchAll(EMAIL)) {const e = m[0].toLowerCase().replace(/\.+$/, ''); if (!IGNORE_EMAIL.test(e) && e.length <= 120) out.add(e);}
+  return [...out];
+}
+export function pickSupplierEmails(rows) {
+  // Ένα email που εμφανίζεται σε τιμολόγια ΠΟΛΛΩΝ προμηθευτών είναι του παρόχου/λογιστή, όχι του προμηθευτή.
+  const bySupplier = new Map(), suppliersByEmail = new Map();
+  for (const r of rows) for (const e of emailsFromText(r.rawText)) {
+    if (!bySupplier.has(r.supplierId)) bySupplier.set(r.supplierId, {supplierId: r.supplierId, supplierName: r.supplierName, counts: new Map()});
+    const c = bySupplier.get(r.supplierId).counts; c.set(e, (c.get(e) || 0) + 1);
+    if (!suppliersByEmail.has(e)) suppliersByEmail.set(e, new Set()); suppliersByEmail.get(e).add(r.supplierId);
+  }
+  return [...bySupplier.values()].map(s => ({supplierId: s.supplierId, supplierName: s.supplierName,
+    candidates: [...s.counts].filter(([e]) => suppliersByEmail.get(e).size === 1).sort((a, b) => b[1] - a[1]).map(([email, invoices]) => ({email, invoices}))}))
+    .filter(s => s.candidates.length);
+}
+export async function supplierEmailCandidates(db, {companyId, storeId, days = 180, now = new Date()}) {
+  const since = new Date(now.getTime() - days * 86_400_000);
+  const missing = await db.$queryRaw`SELECT s."id",s."name",s."taxId",COUNT(d."id")::int AS "documents",MAX(d."documentDate") AS "lastAt"
+    FROM "Supplier" s JOIN "PurchaseDocument" d ON d."supplierId"=s."id" AND d."companyId"=s."companyId" AND d."storeId"=${storeId} AND d."status"='APPROVED' AND d."documentDate">=${since}
+    WHERE s."companyId"=${companyId} AND s."active" AND COALESCE(s."email",'')='' GROUP BY s."id",s."name",s."taxId" ORDER BY COUNT(d."id") DESC LIMIT 300`;
+  const rows = missing.length ? await db.$queryRaw`SELECT d."supplierId",s."name" AS "supplierName",j."resultJson"->>'rawText' AS "rawText"
+    FROM "AiReaderJob" j JOIN "PurchaseDocument" d ON d."id"=j."purchaseDocumentId" AND d."companyId"=j."companyId"
+    JOIN "Supplier" s ON s."id"=d."supplierId"
+    WHERE j."companyId"=${companyId} AND j."storeId"=${storeId} AND j."createdAt">=${since} AND d."supplierId"=ANY(${missing.map(m => m.id)}::text[])
+      AND strpos(COALESCE(j."resultJson"->>'rawText',''),'@')>0
+    ORDER BY j."createdAt" DESC LIMIT 1500` : [];
+  const found = new Map(pickSupplierEmails(rows).map(s => [s.supplierId, s.candidates]));
+  return {storeId, withoutEmail: missing.map(m => ({supplierId: m.id, supplierName: m.name, taxId: m.taxId || null, documents: m.documents,
+    candidates: found.get(m.id) || []})), found: found.size,
+    note: 'Προμηθευτές με κίνηση χωρίς email. Υποψήφια email από το κείμενο των τιμολογίων· email που υπάρχει σε τιμολόγια πολλών προμηθευτών (πάροχος/λογιστής) εξαιρείται. Καταχώριση μόνο με έγκριση.'};
+}

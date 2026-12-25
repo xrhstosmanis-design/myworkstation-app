@@ -167,7 +167,7 @@ import {createModuleGate as createCheaperModuleGate} from "./integrations/claude
 import {createCashGuardScheduler} from "./services/cash-guard.js";
 import {createModuleGate as createCashGuardModuleGate} from "./integrations/claude-workstation/module-gate.js";
 import {createProfitGuardHandler} from "./routes/profit-guard.js";
-import {createSupplierReconciliationHandler} from "./routes/supplier-reconciliation.js";
+import {createSupplierReconciliationHandler,createSupplierEmailCandidatesHandler} from "./routes/supplier-reconciliation.js";
 import {createProfitGuardScheduler} from "./services/profit-guard.js";
 import {createModuleGate as createClaudeModuleGate} from "./integrations/claude-workstation/module-gate.js";
 import {createInvoiceReadinessHandler} from "./routes/invoice-readiness.js";
@@ -501,6 +501,7 @@ app.get("/api/commerce/cheaper-suppliers",auth,commerceTenantGuard,requireCompan
 // 23/12/2026: Φύλακας κέρδους (ανάγνωση· Ιδιοκτήτης/Super Admin).
 app.get("/api/commerce/profit-guard",auth,commerceTenantGuard,requireCompanyModule("INVENTORY"),createProfitGuardHandler());
 app.get("/api/commerce/supplier-reconciliation",auth,commerceTenantGuard,requireCompanyModule("INVENTORY"),createSupplierReconciliationHandler());
+app.get("/api/commerce/supplier-email-candidates",auth,commerceTenantGuard,requireCompanyModule("INVENTORY"),createSupplierEmailCandidatesHandler());
 // 23/12/2026: Έτοιμα τιμολόγια (ανάγνωση· Ιδιοκτήτης/Super Admin).
 app.get("/api/commerce/invoice-readiness",auth,commerceTenantGuard,requireCompanyModule("INVENTORY"),createInvoiceReadinessHandler());
 app.use("/api/commerce",auth,commerceTenantGuard,commerceVatLookupRoutes);
