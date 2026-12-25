@@ -1,6 +1,7 @@
 import "dotenv/config";
 import {readFile} from "node:fs/promises";
 import {runLifecycleDemoSeed} from "../src/services/store-lifecycle-demo-seed.js";
+import {syncPlatformAdmin} from "../src/services/platform-admin-account.js";
 import bcrypt from "bcryptjs";
 import crypto from "crypto";
 import { PrismaClient, UserRole, EmployeeType } from "@prisma/client";
@@ -74,12 +75,7 @@ async function main() {
   const password = process.env.INITIAL_ADMIN_PASSWORD;
   if(!email || !password) throw new Error("Λείπουν τα INITIAL_ADMIN_EMAIL ή INITIAL_ADMIN_PASSWORD.");
 
-  const passwordHash = await bcrypt.hash(password, 12);
-  await prisma.user.upsert({
-    where:{email},
-    update:{passwordHash,fullName:"Χρήστος Μάνης",role:UserRole.SUPER_ADMIN,companyId:company.id},
-    create:{email,passwordHash,fullName:"Χρήστος Μάνης",role:UserRole.SUPER_ADMIN,companyId:company.id}
-  });
+  await syncPlatformAdmin(prisma,{email,password,fullName:"Χρήστος Μάνης",companyId:company.id});
 
   const katOwnerEmail=process.env.KAT_OWNER_EMAIL||"nikirazatou@hotmail.gr";
   const katOwnerName=process.env.KAT_OWNER_NAME||"Νίκη Ραζάτου";

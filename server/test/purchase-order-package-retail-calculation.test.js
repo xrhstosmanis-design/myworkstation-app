@@ -45,3 +45,25 @@ test("piece invoices retain their existing per-piece price",()=>{
   assert.equal(draft.fields.finalUnitCost.value,"6.326000");
   assert.equal(draft.fields.proposedSalePrice.value,"10.72");
 });
+
+test("new, edit and inline purchase lines enforce the API markup range even on computed prices",()=>{
+  const inputs=source.match(/<input\b[^>]*\bname="markupPercent"[^>]*>/g)||[];
+  assert.equal(inputs.length,3);
+  const draft=form(1);
+  draft.fields.vatRate.value="0";
+  draft.fields.unitCost.value="0.01";
+  draft.fields.proposedSalePrice.value="2.00";
+  calc(draft,"RETAIL");
+  assert.equal(draft.fields.markupPercent.value,"19900.000");
+  assert.equal(draft.fields.proposedSalePrice.value,"2.00");
+  for(const input of inputs){
+    assert.match(input,/\btype="number"/);
+    assert.match(input,/\bmin="-100"/);
+    assert.match(input,/\bmax="10000"/);
+    assert.match(input,/\bstep="any"/);
+  }
+  draft.fields.unitCost.value="0.02";
+  calc(draft,"RETAIL");
+  assert.equal(draft.fields.markupPercent.value,"9900.000");
+  assert.equal(draft.fields.proposedSalePrice.value,"2.00");
+});

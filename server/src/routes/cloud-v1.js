@@ -1,3 +1,4 @@
+import { cloudOverviewAuditQuery } from "../services/cloud-overview-audit.js";
 import {EAS_PLATFORM, ingestEasAlarm} from "./eas-alarms.js";
 import {rejectReservedFtextPairing,FTEXT_PLATFORM} from '../services/ftext-installation.js';
 import {assertLifecycleMutation} from "../services/store-lifecycle-generation.js";
@@ -437,7 +438,7 @@ router.get("/stores/:storeId/overview",auth,requireCloudManager,route(async(req,
     prisma.$queryRaw`SELECT * FROM "CloudDevice" WHERE "storeId"=${store.id} ORDER BY "pairedAt" DESC`,
     prisma.$queryRaw`SELECT * FROM "CloudCatalogItem" WHERE "storeId"=${store.id} ORDER BY "name" ASC`,
     prisma.$queryRaw`SELECT MAX("sequence") AS "sequence",MAX("createdAt") AS "createdAt" FROM "CloudChange" WHERE "storeId"=${store.id}`,
-    prisma.$queryRaw`SELECT * FROM "CloudAudit" WHERE "storeId"=${store.id} ORDER BY "createdAt" DESC LIMIT 20`
+    prisma.$queryRaw(cloudOverviewAuditQuery(store))
   ]);
   const now=Date.now();
   const normalized=normalizeCloudOverviewDevices(devices,now);
