@@ -10,10 +10,25 @@ import {lockInvoiceStore} from "../lib/invoice-common-draft.js";
 
 const roles=new Set(["SUPER_ADMIN","OWNER","ADMIN","MANAGER"]);
 const allowed=req=>req.user?.staffAccess!==true&&req.user?.tokenType!=="STORE_OPERATOR"&&roles.has(req.user?.role);
+// Πληρωμένο πρόχειρο αρχειοθετείται μόνο με ρητό archivePaid, από Ιδιοκτήτη ή Super Admin, και μόνο όταν
+// είναι πριν από κανονική οριστική απογραφή του καταστήματος: το εμπόρευμά του έχει ήδη μετρηθεί.
+// Μια διόρθωση λίγων ειδών δεν μετράει ως απογραφή. Η πληρωμή δεν αλλάζει.
+const paidRoles=new Set(["SUPER_ADMIN","OWNER"]);
+export const PAID_ARCHIVE_MIN_COUNTED=100;
+async function paidRefusal(tx,req,{storeId,documentId,archivePaid}){
+  if(archivePaid!==true)return "PAID";
+  if(!paidRoles.has(req.user.role))return "PAID_OWNER_ONLY";
+  const counted=await tx.$queryRaw`SELECT st."id" FROM "Stocktake" st JOIN "PurchaseDocument" d ON d."id"=${documentId} AND d."companyId"=st."companyId" AND d."storeId"=st."storeId"
+    WHERE st."companyId"=${req.user.companyId} AND st."storeId"=${storeId} AND st."status"='FINALIZED'
+      AND d."documentDate"::date<(st."startedAt" AT TIME ZONE 'UTC' AT TIME ZONE 'Europe/Athens')::date
+      AND (SELECT COUNT(*) FROM "StocktakeLine" l WHERE l."stocktakeId"=st."id" AND l."countedQuantity" IS NOT NULL)>=${PAID_ARCHIVE_MIN_COUNTED}
+    ORDER BY st."startedAt" LIMIT 1`;
+  return counted.length?null:"PAID_NOT_BEFORE_STOCKTAKE";
+}
 const audit=(tx,req,storeId,eventType,details)=>tx.$executeRaw`INSERT INTO "StoreOperatorAudit" ("id","companyId","storeId","operatorId","actorId","eventType","details")
   VALUES (${crypto.randomUUID()},${req.user.companyId},${storeId},${req.user.operatorId||null},${req.user.id},${eventType},${JSON.stringify({...details,stockChanged:false})}::jsonb)`;
 
-export async function archiveOne(tx,req,{storeId,orderId,reason}){
+export async function archiveOne(tx,req,{storeId,orderId,reason,archivePaid=false}){
   const companyId=req.user.companyId;
   const [order]=await tx.$queryRaw`SELECT "status","sourceDocumentId","awaitingInvoice","reopenVersion","invoiceNumber" FROM "PurchaseOrder"
     WHERE "id"=${orderId} AND "companyId"=${companyId} AND "storeId"=${storeId} FOR UPDATE`;
@@ -26,17 +41,18 @@ export async function archiveOne(tx,req,{storeId,orderId,reason}){
   if(Number(order.reopenVersion)>0)return {orderId,ok:false,reason:"REOPENED"};
   const posted=await tx.$queryRaw`SELECT 1 FROM "PurchaseOrderPosting" WHERE "orderId"=${orderId} LIMIT 1`;
   if(posted.length)return {orderId,ok:false,reason:"POSTED"};
-  let document=null,inbox=null;
+  let document=null,inbox=null,paid=false;
   if(order.sourceDocumentId){
     [document]=await tx.$queryRaw`SELECT "id","status","paymentTransactionId" FROM "PurchaseDocument"
       WHERE "id"=${order.sourceDocumentId} AND "companyId"=${companyId} AND "storeId"=${storeId} FOR UPDATE`;
     if(document){
       if(document.status!=="DRAFT")return {orderId,ok:false,reason:"DOCUMENT_NOT_DRAFT",status:document.status};
-      if(document.paymentTransactionId)return {orderId,ok:false,reason:"PAID"};
+      paid=Boolean(document.paymentTransactionId);
       const stock=await tx.$queryRaw`SELECT 1 FROM "InvoiceStockPosting" WHERE "companyId"=${companyId} AND "sourceDocumentId"=${document.id} LIMIT 1`;
       if(stock.length)return {orderId,ok:false,reason:"POSTED"};
       const table=await tx.$queryRaw`SELECT to_regclass('public."SupplierPaymentAllocation"')::text AS name`;
-      if(table[0]?.name){const a=await tx.$queryRaw`SELECT 1 FROM "SupplierPaymentAllocation" WHERE "companyId"=${companyId} AND "purchaseDocumentId"=${document.id} LIMIT 1`;if(a.length)return {orderId,ok:false,reason:"PAID"};}
+      if(table[0]?.name){const a=await tx.$queryRaw`SELECT 1 FROM "SupplierPaymentAllocation" WHERE "companyId"=${companyId} AND "purchaseDocumentId"=${document.id} LIMIT 1`;if(a.length)paid=true;}
+      if(paid){const refusal=await paidRefusal(tx,req,{storeId,documentId:document.id,archivePaid});if(refusal)return {orderId,ok:false,reason:refusal};}
       [inbox]=await tx.$queryRaw`SELECT i."id",i."status" FROM "MyDataInboundDocument" m JOIN "DocumentInbox" i ON i."id"=m."inboxId" AND i."companyId"=m."companyId" AND i."storeId"=m."storeId"
         WHERE m."companyId"=${companyId} AND m."storeId"=${storeId} AND m."rawPayload"->>'mydataDraftDocumentId'=${document.id} LIMIT 1`;
     }
@@ -45,8 +61,8 @@ export async function archiveOne(tx,req,{storeId,orderId,reason}){
   if(document)await tx.$executeRaw`UPDATE "PurchaseDocument" SET "status"='ARCHIVED',"updatedAt"=NOW() WHERE "id"=${document.id}`;
   if(inbox)await tx.$executeRaw`UPDATE "DocumentInbox" SET "status"='ARCHIVED',"updatedAt"=NOW() WHERE "id"=${inbox.id}`;
   await audit(tx,req,storeId,"PURCHASE_INVOICE_DRAFT_ARCHIVED",{orderId,documentId:document?.id||null,invoiceNumber:order.invoiceNumber||null,reason,previousStatus:order.status,
-    previousInbox:inbox?{id:inbox.id,status:inbox.status}:null,batch:true});
-  return {orderId,ok:true};
+    previousInbox:inbox?{id:inbox.id,status:inbox.status}:null,batch:true,...(paid?{paidKept:true,paymentTransactionId:document.paymentTransactionId||null}:{})});
+  return {orderId,ok:true,...(paid?{paidKept:true}:{})};
 }
 
 async function unarchiveOne(tx,req,{storeId,orderId,reason}){
@@ -74,7 +90,7 @@ async function unarchiveOne(tx,req,{storeId,orderId,reason}){
   return {orderId,ok:true,status:restoreTo};
 }
 
-const body=z.object({storeId:z.string().min(1).max(180),orderIds:z.array(z.string().min(1).max(180)).min(1).max(50),reason:z.string().trim().min(3).max(300)}).strict();
+const body=z.object({storeId:z.string().min(1).max(180),orderIds:z.array(z.string().min(1).max(180)).min(1).max(50),reason:z.string().trim().min(3).max(300),archivePaid:z.boolean().optional()}).strict();
 
 export function createPurchaseArchiveHandlers({db=prisma}={}){
   const run=fn=>async(req,res,next)=>{try{
@@ -86,7 +102,7 @@ export function createPurchaseArchiveHandlers({db=prisma}={}){
     const results=await db.$transaction(async tx=>{
       await lockInvoiceStore(tx,req.user.companyId,input.storeId);
       const out=[];
-      for(const orderId of input.orderIds)out.push(await fn(tx,req,{storeId:input.storeId,orderId,reason:input.reason}));
+      for(const orderId of input.orderIds)out.push(await fn(tx,req,{storeId:input.storeId,orderId,reason:input.reason,archivePaid:input.archivePaid===true}));
       return out;
     },{timeout:60000});
     res.json({ok:results.every(r=>r.ok),done:results.filter(r=>r.ok).length,refused:results.filter(r=>!r.ok).length,results});

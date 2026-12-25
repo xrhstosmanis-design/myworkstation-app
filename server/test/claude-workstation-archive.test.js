@@ -83,3 +83,13 @@ test('value-only credit notes: only draft credit notes, one native call after ap
   const post = calls.find(c => c.method === 'POST');
   assert.deepEqual(post.body, {storeId: 'st1', orderIds: ['k1'], reason: 'έκπτωση τζίρου', category: 'TURNOVER_DISCOUNT'});
 });
+
+test('archivePaid is sent only when asked, never on restore', async () => {
+  const {calls, ctx} = stub(), base = {storeId: 'st1', reason: 'πριν από την απογραφή'};
+  const run = async extra => {const p = await callClaudeTool(grant(), 'mws_prepare_archive_purchase_invoices', {...base, ...extra}, ctx); await callClaudeTool(grant(), 'mws_confirm', {confirmationId: p.confirmationId}, ctx); return {p, body: calls.filter(c => c.method === 'POST').at(-1).body};};
+  assert.equal(Object.hasOwn((await run({orderIds: ['o1'], reasonCategory: 'OLD'})).body, 'archivePaid'), false);
+  const paid = await run({orderIds: ['o1'], reasonCategory: 'OLD', archivePaid: true});
+  assert.equal(paid.body.archivePaid, true); assert.match(paid.p.effect, /πληρωμή τους μένει/);
+  assert.equal(Object.hasOwn((await run({orderIds: ['o3'], restore: true, archivePaid: true})).body, 'archivePaid'), false);
+  await assert.rejects(callClaudeTool(grant(), 'mws_prepare_archive_purchase_invoices', {...base, orderIds: ['o1'], reasonCategory: 'OLD', archivePaid: 'ναι'}, ctx), {code: 'MWS_INVALID_ARGUMENTS'});
+});
