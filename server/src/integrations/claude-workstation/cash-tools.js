@@ -1,5 +1,6 @@
 import {fail} from './errors.js';
 import {claudeEnabledFor} from './module-gate.js';
+import {machineFromReadings, handwrittenTickets, compareByUnitPrice, machineWindow} from '../../services/cash-ticket-machine.js';
 
 const ID = /^[A-Za-z0-9_-]{1,180}$/;
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
@@ -187,11 +188,55 @@ async function readPapers(grant, ctx, storeId, cashDay, {images = false} = {}) {
     return {messageId: p.messageId ?? null, checksum: p.checksum ?? null, filename: p.filename ?? null,
       uploadedAt: athensTime(p.uploadedAt), readingStatus: p.reading?.status ?? null, readBy: p.reading?.actorName || null, readAt: athensTime(p.reading?.readAt),
       reading: result ? {operator: result.operatorText ?? null, shift: result.shiftText ?? null, date: result.documentDate ?? result.dateText ?? null,
-        lines: lines.map(l => ({kind: l.kind, label: l.label, amount: amountOf(l.amountText), amountText: l.amountText ?? null, uncertain: l.uncertain === true})),
+        lines: lines.map(l => ({kind: l.kind, label: l.label, amount: amountOf(l.amountText), amountText: l.amountText ?? null, ...(l.quantityText ? {quantityText: l.quantityText} : {}), ...(l.timeText ? {timeText: l.timeText} : {}), uncertain: l.uncertain === true})),
         notes: result.notes || [], arithmetic: paperArithmetic(lines)} : null,
       ...(images ? {data: p.data, mimeType: p.mimeType || 'image/jpeg'} : {})};
   });
   return {ok: true, cashDay, photos};
+}
+
+const prevDay = day => new Date(Date.parse(day + 'T00:00:00Z') - 86_400_000).toISOString().slice(0, 10);
+const eur = c => n2(c / 100);
+const isoLocal = iso => new Intl.DateTimeFormat('sv-SE', {timeZone: 'Europe/Athens', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false}).format(new Date(iso)).replace(' ', 'T');
+export async function ticketChecks(grant, ctx, store, days, papers, shifts, findings) {
+  const out = {};
+  if (!days.length) return out;
+  let previousCloses = [];
+  const before = await readPapers(grant, ctx, store.storeId, prevDay(days[0]));
+  if (before.ok) previousCloses = machineFromReadings(before.photos.map(p => p.reading).filter(Boolean)).closes;
+  for (const day of days) {
+    const info = papers[day];
+    if (!info?.available) continue;
+    const machine = machineFromReadings(info.readings), hand = handwrittenTickets(info.readings);
+    const close = machine.closes[machine.closes.length - 1], win = close ? machineWindow(machine, previousCloses) : null;
+    previousCloses = [...previousCloses, ...machine.closes];
+    let source = null, window = null, expectedCents = null;
+    if (close && win) {source = 'MACHINE'; window = win; expectedCents = close.amountCents;}
+    else if (hand.length === 1 && !hand[0].uncertain) {
+      const w = shiftWindow(shifts.filter(s => s.cashDay === day));
+      if (w) {source = 'HANDWRITTEN'; window = {from: isoLocal(w.from), to: isoLocal(w.to), exact: false}; expectedCents = hand[0].amountCents;}
+    }
+    if (close && !win) findings.push({rule: 'TICKET_MACHINE_WINDOW_UNKNOWN', cashDay: day, message: 'Υπάρχει απόδειξη ημερήσιου κλεισίματος ΟΑΣΑ, αλλά όχι το προηγούμενο κλείσιμο ή απόδειξη λήξης εργασίας· δεν ορίζεται το διάστημα σύγκρισης.'});
+    if (hand.length > 1) findings.push({rule: 'TICKET_PAPER_AMBIGUOUS', cashDay: day, amounts: hand.map(h => eur(h.amountCents)), message: 'Περισσότερες από μία γραμμές «ΕΙΣΙΤΗΡΙΑ» στο χειρόγραφο.'});
+    if (!source) continue;
+    const r = await call(grant, ctx, store.storeId, {method: 'GET', path: `/api/ticket-ledger/stores/${encodeURIComponent(store.storeId)}/fare-sales`, query: {from: window.from, to: window.to}});
+    if (!r.ok) {out[day] = {source, available: false, reason: r.status === 403 ? 'Χωρίς δικαίωμα ή ανενεργές Πληρωμές.' : 'Οι πωλήσεις εισιτηρίων δεν διαβάστηκαν.'}; continue;}
+    const pos = (r.data?.fares || []).map(f => {const qty = Number(f.quantity) || 0, amountCents = Math.round(Number(f.amount || 0) * 100); return {name: f.name, qty, amountCents, unitCents: qty ? Math.round(amountCents / qty) : null};});
+    const posCents = pos.reduce((a, p) => a + p.amountCents, 0), diffCents = expectedCents - posCents;
+    const detailCents = machine.items.reduce((a, i) => a + i.amountCents, 0);
+    const byPrice = source === 'MACHINE' && machine.items.length && detailCents === expectedCents ? compareByUnitPrice(machine.items, pos) : null;
+    const handCents = hand.length === 1 ? hand[0].amountCents : null;
+    out[day] = {source, window, machineTotal: eur(expectedCents), machineCount: source === 'MACHINE' ? close.count : null, posTotal: eur(posCents), difference: eur(diffCents),
+      ...(handCents !== null ? {handwritten: eur(handCents)} : {}),
+      pos: pos.map(p => ({name: p.name, quantity: p.qty, amount: eur(p.amountCents)})),
+      ...(byPrice ? {byUnitPrice: byPrice.map(b => ({unitPrice: eur(b.unitCents), machine: b.machineQty, pos: b.posQty, missingOnPos: b.missingOnPos, machineNames: b.machineNames, posNames: b.posNames}))} : {}),
+      ...(source === 'MACHINE' && machine.items.length && detailCents !== expectedCents ? {detailNote: 'Οι αποδείξεις λήξης εργασίας που ανέβηκαν δεν καλύπτουν όλο το ημερήσιο κλείσιμο· η σύγκριση ανά είδος παραλείπεται.'} : {})};
+    if (Math.abs(diffCents) > 0) findings.push({rule: 'TICKET_MACHINE_DIFFERENCE', cashDay: day, source, machine: eur(expectedCents), pos: eur(posCents), amount: eur(diffCents),
+      ...(byPrice ? {missing: byPrice.filter(b => b.missingOnPos).map(b => ({unitPrice: eur(b.unitCents), quantity: b.missingOnPos, names: b.machineNames}))} : {}),
+      message: diffCents > 0 ? 'Το μηχάνημα έβγαλε περισσότερα εισιτήρια από όσα χτυπήθηκαν στο POS.' : 'Στο POS χτυπήθηκαν περισσότερα εισιτήρια από όσα έβγαλε το μηχάνημα.'});
+    if (source === 'MACHINE' && handCents !== null && handCents !== expectedCents) findings.push({rule: 'TICKET_PAPER_VS_MACHINE', cashDay: day, handwritten: eur(handCents), machine: eur(expectedCents), message: 'Το «ΕΙΣΙΤΗΡΙΑ» του χειρογράφου δεν συμφωνεί με την απόδειξη κλεισίματος του μηχανήματος.'});
+  }
+  return out;
 }
 
 async function toImageContent(photo) {
@@ -250,7 +295,7 @@ export const cashTools = [
         photos: shown.map(({data, mimeType, ...rest}) => rest), ...(content.length ? {_content: content} : {})};
     }},
   {name: 'mws_cash_reconciliation', title: 'Συμφωνία ταμείων', readOnly: true,
-    description: 'Έτοιμη συμφωνία ανά βάρδια, χειριστή, εργάσιμη μέρα (από την πρώτη πρωινή βάρδια έως το κλείσιμο της νυχτερινής το επόμενο πρωί) και περίοδο: σύστημα (μετρητά/κάρτα/έξοδα) vs EFTPOS vs χειρόγραφο. Κανόνες: πλεόνασμα και έλλειμμα της ίδιας μέρας με διαφορά έως 10% = λάθος μέτρησης· η έναρξη πρέπει να ισούται με το κλείσιμο της προηγούμενης· λάθη πρόσθεσης στο χειρόγραφο· πωλήσεις με λογαριασμό χειριστή που δεν είχε βάρδια· χειρόγραφα που λείπουν· καταστήματα χωρίς βάρδιες. Έως 31 ημέρες.',
+    description: 'Εισιτήρια ΟΑΣΑ ανά ημέρα (tickets): απόδειξη κλεισίματος μηχανήματος ή «ΕΙΣΙΤΗΡΙΑ» χειρογράφου vs POS, και ανά τιμή μονάδας. Έτοιμη συμφωνία ανά βάρδια, χειριστή, εργάσιμη μέρα (από την πρώτη πρωινή βάρδια έως το κλείσιμο της νυχτερινής το επόμενο πρωί) και περίοδο: σύστημα (μετρητά/κάρτα/έξοδα) vs EFTPOS vs χειρόγραφο. Κανόνες: πλεόνασμα και έλλειμμα της ίδιας μέρας με διαφορά έως 10% = λάθος μέτρησης· η έναρξη πρέπει να ισούται με το κλείσιμο της προηγούμενης· λάθη πρόσθεσης στο χειρόγραφο· πωλήσεις με λογαριασμό χειριστή που δεν είχε βάρδια· χειρόγραφα που λείπουν· καταστήματα χωρίς βάρδιες. Έως 31 ημέρες.',
     inputSchema: {type: 'object', additionalProperties: false, required: ['from', 'to'], properties: {...storeSelector, ...periodSchema}},
     async run(grant, args, ctx) {
       only(args, ['storeId', 'storeIds', 'all', 'from', 'to']);
@@ -296,6 +341,9 @@ export const cashTools = [
           for (const ph of pr.photos) if (ph.reading?.arithmetic && !ph.reading.arithmetic.ok)
             findings.push({rule: 'PAPER_ARITHMETIC', cashDay: day, operator: ph.reading.operator, ...ph.reading.arithmetic, message: 'Λάθος πρόσθεσης στο χειρόγραφο (φύλαξη + κέρματα + συρτάρι ≠ Άφησα).'});
         }
+        // Εισιτήρια ΟΑΣΑ (24/12/2026): μηχάνημα (απόδειξη ημερήσιου κλεισίματος) ή, χωρίς αυτήν,
+        // το «ΕΙΣΙΤΗΡΙΑ» του χειρογράφου, έναντι των πωλήσεων εισιτηρίων του POS στο ίδιο διάστημα.
+        const tickets = grant.kind === 'STAFF' ? {} : await ticketChecks(grant, ctx, store, days, papers, shifts, findings);
         const byOperator = {};
         for (const s of shifts) {const k = s.operator || '—'; const o = byOperator[k] || (byOperator[k] = {operator: k, shifts: 0, cashVariance: 0, cardDifference: 0});
           o.shifts += 1; o.cashVariance = n2(o.cashVariance + (s.cashVariance || 0)); o.cardDifference = n2(o.cardDifference + (s.cardDifference || 0));}
@@ -303,7 +351,7 @@ export const cashTools = [
         return {store: r.store, totals: summarize(shifts), byDay, byOperator: Object.values(byOperator),
           shifts: shifts.map(s => ({sessionId: s.sessionId, cashDay: s.cashDay, terminalPos: s.terminalPos, operator: s.operator, openedAt: s.openedAt, closedAt: s.closedAt,
             cashSales: s.cashSales, cardSales: s.cardSales, eftposTotal: s.eftposTotal, expenses: s.expenses, cashVariance: s.cashVariance, cardDifference: s.cardDifference, openingVariance: s.opening.openingVariance})),
-          findings, papers, posAccounts: operatorsByDay, businessDay: {rule: 'Η μέρα ξεκινάει με την πρώτη πρωινή βάρδια και κλείνει με τη νυχτερινή που κλείνει το επόμενο πρωί.', window: shiftWindow(shifts)},
+          findings, papers, ...(Object.keys(tickets).length ? {tickets} : {}), posAccounts: operatorsByDay, businessDay: {rule: 'Η μέρα ξεκινάει με την πρώτη πρωινή βάρδια και κλείνει με τη νυχτερινή που κλείνει το επόμενο πρωί.', window: shiftWindow(shifts)},
           ...(numbering ? {receiptNumbering: numbering} : {}),
           nativeStatus: r.data.status ?? null, nativeIssues: issueCounts(r.data.reconciliation?.issues), nativeIssuesNote: 'Μετρήσεις της native σύνοψης για το διάστημα ανάγνωσης (έως το πρωί της επόμενης μέρας).'};
       });
