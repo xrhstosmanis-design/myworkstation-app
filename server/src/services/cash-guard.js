@@ -42,13 +42,32 @@ export function flagAction(a, L = CASH_GUARD_LIMITS) {
   return null;
 }
 
+// 25/12/2026 (Διαδόχου, 3 ψευδείς ειδοποιήσεις σε μία βραδιά): μείωση/αφαίρεση του ίδιου είδους λίγα δευτερόλεπτα
+// μετά το χτύπημά του είναι διόρθωση διπλού barcode ή αλλαγή γνώμης στο καλάθι, όχι ύποπτη κίνηση.
+// Δεν μετρά στον κανόνα «πολλές αφαιρέσεις»· η μεμονωμένη αφαίρεση ≥ 15 € και η ακύρωση καλαθιού μετρούν πάντα.
+export const QUICK_CORRECTION_SECONDS = 10;
+const opKey = a => a.actorId || 'name:' + (a.actorName || a.details?.actorName || '');
+export function isQuickCorrection(a, addsByKey, seconds = QUICK_CORRECTION_SECONDS) {
+  if (a.actionType !== 'CART_ITEM_REMOVE' && a.actionType !== 'CART_QTY_CHANGE') return false;
+  const pid = a.details?.productId; if (!pid) return false;
+  const t = new Date(a.createdAt).getTime();
+  return (addsByKey.get(opKey(a) + '|' + pid) || []).some(x => x <= t && t - x <= seconds * 1000);
+}
+
 export function flagBursts(actions, now, L = CASH_GUARD_LIMITS) {
-  const since = new Date(now.getTime() - L.burstMinutes * 60_000), by = new Map();
+  const since = new Date(now.getTime() - L.burstMinutes * 60_000), by = new Map(), adds = new Map();
+  for (const a of actions) {
+    const up = a.actionType === 'CART_ITEM_ADD' || (a.actionType === 'CART_QTY_CHANGE' && (num(a.details?.difference) ?? 0) > 0);
+    if (!up || !a.details?.productId) continue;
+    const k = opKey(a) + '|' + a.details.productId;
+    if (!adds.has(k)) adds.set(k, []);
+    adds.get(k).push(new Date(a.createdAt).getTime());
+  }
   for (const a of actions) {
     if (new Date(a.createdAt) < since) continue;
     const isRemoval = a.actionType === 'CART_CANCEL' || a.actionType === 'CART_ITEM_REMOVE' || (a.actionType === 'CART_QTY_CHANGE' && (num(a.details?.difference) ?? 0) < 0);
-    if (!isRemoval) continue;
-    const op = a.actorId || 'name:' + (a.actorName || a.details?.actorName || '');
+    if (!isRemoval || isQuickCorrection(a, adds)) continue;
+    const op = opKey(a);
     if (!by.has(op)) by.set(op, {name: a.actorName || a.details?.actorName || '—', list: []});
     by.get(op).list.push(a);
   }
@@ -84,8 +103,8 @@ export async function runCashGuard(db, {store, send, now = new Date()}) {
   const since = new Date(now.getTime() - 30 * 60_000), burstSince = new Date(now.getTime() - CASH_GUARD_LIMITS.burstMinutes * 60_000);
   const actions = await db.$queryRaw`SELECT "id","actionType","actorId","actorName","details","createdAt" FROM "PosSaleActionAudit"
     WHERE "storeId"=${store.id} AND "companyId"=${store.companyId} AND "createdAt">=${burstSince}
-      AND "actionType" IN ('CART_CANCEL','CART_ITEM_REMOVE','CART_QTY_CHANGE','PRICE_CHANGE','RETURN_ITEMS','RETURN','SCANNED_CASH_RETURN')
-    ORDER BY "createdAt" LIMIT 5000`;
+      AND "actionType" IN ('CART_ITEM_ADD','CART_CANCEL','CART_ITEM_REMOVE','CART_QTY_CHANGE','PRICE_CHANGE','RETURN_ITEMS','RETURN','SCANNED_CASH_RETURN')
+    ORDER BY "createdAt" LIMIT 10000`;
   const shifts = await db.$queryRaw`SELECT "id","variance","closedAt","closedByName","terminalPos" FROM "CashShiftSession"
     WHERE "storeId"=${store.id} AND "companyId"=${store.companyId} AND "status"='CLOSED' AND "closedAt">=${since} LIMIT 50`;
   const found = [...actions.filter(a => new Date(a.createdAt) >= since).map(a => flagAction(a)).filter(Boolean),
