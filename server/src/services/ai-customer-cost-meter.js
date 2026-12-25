@@ -2,12 +2,14 @@ import {createHash,randomUUID} from 'node:crypto';
 import {createWalletProvider} from './ai-owner-wallet-provider.js';
 import {variableServiceTariff} from './ai-variable-service-tariffs.js';
 import {walletError} from './ai-owner-wallet-contract.js';
+import {assistantTariffSchedule} from './ai-invoice-tariffs.js';
+import {boundTextInput} from './ai-text-input-bound.js';
 
 // Compose AFTER the route's existing authorization. verify repeats the native
 // session/scope/module checks immediately before reserving any paid request.
 export function createCustomerCostMeter({repository,env=process.env}={}){
   const active=()=>env.AI_OWNER_WALLET_ENABLED==='true';
-  const openai=createWalletProvider({repository,enabled:active,tariffs:()=>env.AI_OWNER_WALLET_TARIFFS});
+  const openai=createWalletProvider({repository,enabled:active,tariffs:()=>assistantTariffSchedule(env)});
   async function billed(scope,verify){
     if(!active())return false;
     if(!scope?.companyId)throw walletError('AI_WALLET_SCOPE_DENIED',403);
@@ -19,7 +21,7 @@ export function createCustomerCostMeter({repository,env=process.env}={}){
     async responses(scope,settings,invoke,verify){
       if(!await billed(scope,verify))return invoke(settings);
       // These model prices already include the agreed margin: do not mark up.
-      return openai(scope,settings,invoke);
+      return openai(scope,settings,invoke,boundTextInput);
     },
     async query(scope,provider,invoke,verify){
       if(!await billed(scope,verify))return invoke();
