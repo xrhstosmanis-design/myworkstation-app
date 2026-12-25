@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {createHash} from 'node:crypto';
 import {selectedStoreLifecycleManifest} from '../../src/services/store-lifecycle-manifest.js';
-import {transitionPosCashPaperCatalogue,reviewedVideoBody} from '../../src/services/store-lifecycle-executor.js';
+import {transitionPosCashPaperCatalogue,reviewedVideoBody,reviewedTriggerBodyMatches} from '../../src/services/store-lifecycle-executor.js';
 import {createWeeklyStockAlarmInstallation} from '../../src/services/weekly-stock-alarm-installation.js';
 import {createAutomaticReportEventInstallation} from '../../src/services/automatic-report-event-installation.js';
 import {ensureNetlinkPaidIssuanceSchema} from '../../src/integrations/netlink/paid-issuance-schema.js';
@@ -100,7 +100,7 @@ export async function createPosCashPaperCompatibilityFixture(t,{presentTables='a
    const raw=source.match(new RegExp('CREATE OR REPLACE FUNCTION '+functionName+'\\(\\) RETURNS trigger AS \\$\\$([\\s\\S]*?)\\$\\$'))?.[1];
    assert.ok(raw&&!raw.includes('${')&&!raw.includes('`'));
    const body=new Function('return `'+raw+'`;')();
-   assert.ok(legacy.reportsOnlyProductionCatalogue.updatedGuards.some(guard=>guard.current===createHash('sha256').update(body).digest('hex')),'Actual source guard must match reviewed No7 body');
+   assert.ok(legacy.reportsOnlyProductionCatalogue.updatedGuards.some(guard=>reviewedTriggerBodyMatches({name:guard.name,functionName,bodySha256:guard.current},body)),'Actual source guard must match reviewed No7 body');
    await f.db.$executeRawUnsafe(`CREATE OR REPLACE FUNCTION public.${functionName}() RETURNS trigger AS $fixture$${body}$fixture$ LANGUAGE plpgsql`);
   }
   const manifest=selectedStoreLifecycleManifest({MWS_STORE_LIFECYCLE_PROFILE:posCashPaperProfile});
@@ -147,6 +147,16 @@ export async function verifyCurrentCashPaperStartup(f){
   const before=await snapshot();
   await transitionPosCashPaperCatalogue(tx,f.manifest,()=>assert.fail('Installed startup must not recreate schema'));
   assert.deepEqual(await snapshot(),before,'Verification preserves every business/lifecycle row, function and trigger');
+  // Production may restart with either reviewed preparation body installed.
+  const install=body=>tx.$executeRawUnsafe(`CREATE OR REPLACE FUNCTION public.mws_consume_preparation_stock_from_pos_audit() RETURNS trigger AS $fixture$${body}$fixture$ LANGUAGE plpgsql`);
+  const verify=()=>transitionPosCashPaperCatalogue(tx,f.manifest,()=>assert.fail('Installed startup must not recreate schema'));
+  for(const body of preparationStockBodies()){
+   await install(body);await verify();
+   await install(body+' ');
+   await assert.rejects(verify(),/Changed reviewed database guard: StoreOperatorAudit.mws_consume_preparation_stock_after_pos_sale/);
+  }
   throw rollback;
  },{isolationLevel:'Serializable',timeout:60000}),error=>error===rollback);
 }
+
+export const preparationStockBodies=()=>['enrolled','summed-ingredients'].map(name=>readFileSync(new URL(`../fixtures/preparation-stock-guard/${name}.plpgsql`,import.meta.url),'utf8'));

@@ -174,6 +174,19 @@ function bindDatabaseReferences(plan,schema,fks){
  for(const entries of references.values())entries.sort((a,b)=>JSON.stringify(a).localeCompare(JSON.stringify(b)));
  plan.databaseReferences=references;
 }
+// The preparation stock function is replaced lazily, on the first preparation after a
+// deploy, so a restart can meet either body. Both are reviewed byte for byte. Any other
+// body, trigger or function still fails closed. The manifests and plan hashes stay as enrolled.
+const preparationStockBodies=Object.freeze({
+ enrolled:'122fa77cf6980abdf2b6006a31410a4fd340e703cb8835b6c2ef28b2bbfe3156',
+ summedIngredients:'79fa76c02c30597e71f94c56d27e395c8cc491b282ea1e9129272e6de732d6c6'
+});
+export function reviewedTriggerBodyMatches(rule,body){
+ const digest=createHash('sha256').update(body).digest('hex');
+ if(digest===rule.bodySha256)return true;
+ return rule.name==='mws_consume_preparation_stock_after_pos_sale'&&rule.functionName==='mws_consume_preparation_stock_from_pos_audit'&&
+  rule.bodySha256===preparationStockBodies.enrolled&&digest===preparationStockBodies.summedIngredients;
+}
 async function validateDatabase(tx,plan,schema,{allowUninstalled=false}={}){
  plan=await projectPosCashPaperPriceCheckerCatalogue(tx,plan,schema);
  if(plan.weeklyExistingLabCompatibility)await inspectWeeklyExistingLabCatalogue(tx,schema);
@@ -229,7 +242,7 @@ async function validateDatabase(tx,plan,schema,{allowUninstalled=false}={}){
  const installedCounts=plan.ordered.map(node=>triggers.filter(t=>t.table===node.name&&[guardName(node),guardName(node)+'_truncate'].includes(t.name)).length);
  if(allowUninstalled&&installedCounts.some(n=>n>0)&&installedCounts.some(n=>n===0))fail('Partially installed lifecycle guards.');
  const requireOwn=!allowUninstalled||installedCounts.some(n=>n>0);
- for(const node of plan.ordered){const own=triggers.filter(t=>t.table===node.name),name=guardName(node);if(own.length!==(requireOwn?2:0)+(node.existingTriggers||[]).length)fail('Missing or additional database guards: '+node.name);for(const reviewed of node.existingTriggers||[]){const existing=own.find(t=>t.name===reviewed.name);if(!existing||Object.entries(reviewed).some(([key,value])=>key==='bodySha256'?createHash('sha256').update(existing.body).digest('hex')!==value:key==='attributeNames'?JSON.stringify(existing.attributeNames)!==JSON.stringify(value):existing[key]!==value))fail('Changed reviewed database guard: '+node.name+'.'+reviewed.name)}if(requireOwn)for(const [triggerName,mask,body] of [[name,31,guardBody(plan,schema,node)],[name+'_truncate',34,truncateBody]]){const trigger=own.find(t=>t.name===triggerName);if(!trigger||trigger.enabled!=='A'||trigger.mask!==mask||trigger.condition!==null||trigger.attributes!==''||trigger.body!==body||trigger.functionSchema!==schema||trigger.functionName!==triggerName||trigger.definer||trigger.language!=='plpgsql')fail('Changed database guard: '+node.name)}}
+ for(const node of plan.ordered){const own=triggers.filter(t=>t.table===node.name),name=guardName(node);if(own.length!==(requireOwn?2:0)+(node.existingTriggers||[]).length)fail('Missing or additional database guards: '+node.name);for(const reviewed of node.existingTriggers||[]){const existing=own.find(t=>t.name===reviewed.name);if(!existing||Object.entries(reviewed).some(([key,value])=>key==='bodySha256'?!reviewedTriggerBodyMatches(reviewed,existing.body):key==='attributeNames'?JSON.stringify(existing.attributeNames)!==JSON.stringify(value):existing[key]!==value))fail('Changed reviewed database guard: '+node.name+'.'+reviewed.name)}if(requireOwn)for(const [triggerName,mask,body] of [[name,31,guardBody(plan,schema,node)],[name+'_truncate',34,truncateBody]]){const trigger=own.find(t=>t.name===triggerName);if(!trigger||trigger.enabled!=='A'||trigger.mask!==mask||trigger.condition!==null||trigger.attributes!==''||trigger.body!==body||trigger.functionSchema!==schema||trigger.functionName!==triggerName||trigger.definer||trigger.language!=='plpgsql')fail('Changed database guard: '+node.name)}}
  // ID/JSON/attachment semantics must be reviewed in server code; this core cannot infer them.
  const reviewed=new Set((plan.reviewedColumns||[]));
  for(const col of columns.filter(c=>!INTERNAL.has(c.table))){

@@ -33,6 +33,10 @@ Branch `fix/card-vat-department-20261225`. Αυτόματο τμήμα ταμε�
 
 Branch `fix/small-fixes-20261225`. Αντικαθιστά τα #4724, #4738, #4957, #4569, #4732. Κεντρικά, για όλα τα καταστήματα. LAB NOT TESTED. [Checkpoint](CHANGES/2026-12-25-small-fixes-from-old-prs.md)
 
+## 25/12/2026 — Παρασκευές, βήμα 1: η εκκίνηση δέχεται και τη διορθωμένη λειτουργία · ASSIGNED Claude · AWAITING CI
+
+Branch `fix/preparation-guard-step1-20261225`. Καμία αλλαγή στη βάση. Προηγείται του βήματος 2. [Checkpoint](CHANGES/2026-12-25-preparation-guard-step1.md)
+
 ## 24/12/2026 — POS: άσκοπες κλήσεις και σφάλματα που δεν φαίνονταν · ASSIGNED Claude · AWAITING CI
 
 Branch `fix/pos-needless-calls-20261224`. Τραπέζια χωρίς 403, ελαφρύτερος έλεγχος αρνητικού περιθωρίου, καταμέτρηση απορρίψεων ανά λεπτό. Κεντρικά, για όλα τα καταστήματα. Καλύπτει το #4677. [Checkpoint](CHANGES/2026-12-24-pos-needless-calls.md)
