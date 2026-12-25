@@ -6,6 +6,10 @@
 
 Branch `fix/owner-picture-orphan-return-estimate-20261225`. Μία επιστροφή χωρίς αρχική πώληση δεν κρύβει πλέον την εκτίμηση όλου του μήνα. Κεντρικά, για όλα τα καταστήματα. LAB NOT TESTED. [Checkpoint](CHANGES/2026-12-25-owner-picture-orphan-return-estimate.md)
 
+## 25/12/2026 — Φθηνότερος προμηθευτής: χωρίς καπνικά (ΦΠΑ 0) · ASSIGNED Claude · AWAITING CI
+
+Branch `fix/cheaper-supplier-skip-vat-zero-20261225`. Είδη με ΦΠΑ 0 (τσιγάρα, κάρτες, εισιτήρια) δεν εμφανίζονται ως ευκαιρία φθηνότερης αγοράς. Κεντρικά. LAB NOT TESTED. [Checkpoint](CHANGES/2026-12-25-cheaper-supplier-skip-vat-zero.md)
+
 ## 25/12/2026 — «Έτοιμα τιμολόγια»: έλεγχος διπλού και αλλαγής κάρτας πριν φανούν έτοιμα · ASSIGNED Claude · AWAITING CI
 
 Branch `fix/invoice-readiness-duplicate-mapping-20261225`. Ό,τι φαίνεται έτοιμο περνά από τους ίδιους ελέγχους με την οριστικοποίηση (πιθανό διπλό, κωδικός που άλλαξε κάρτα), μόνο ανάγνωση. Κεντρικά. LAB NOT TESTED. [Checkpoint](CHANGES/2026-12-25-invoice-readiness-finalize-checks.md)

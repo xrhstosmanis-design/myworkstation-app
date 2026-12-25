@@ -52,7 +52,13 @@ export function findCheaper(rows, units90, {now = new Date()} = {}) {
 }
 
 export async function computeCheaperSuppliers(db, {companyId, storeId, now = new Date()}) {
-  const rows = await readSupplierComparison(db, {companyId, storeId});
+  const all = await readSupplierComparison(db, {companyId, storeId});
+  // 25/12/2026: τσιγάρα, κάρτες, εισιτήρια (ΦΠΑ 0) έχουν καθορισμένη τιμή· παλιότερο φθηνότερο κόστος δεν είναι ευκαιρία
+  // (π.χ. MURATTI πριν από αύξηση φόρου). Ίδιος κανόνας με τον Φύλακα κέρδους.
+  const allIds = [...new Set(all.map(r => r.productId))];
+  const priced = allIds.length ? new Set((await db.$queryRaw`SELECT p."id" FROM "Product" p WHERE p."companyId"=${companyId}
+      AND p."id"=ANY(${allIds}::text[]) AND COALESCE(p."vatRate",0)>0`).map(p => p.id)) : new Set();
+  const rows = all.filter(r => priced.has(r.productId));
   const ids = [...new Set(rows.map(r => r.productId))];
   const units = ids.length ? await db.$queryRaw`SELECT l."productId",SUM(l."quantity") AS "units" FROM "SaleLine" l JOIN "Sale" s ON s."id"=l."saleId"
       WHERE s."storeId"=${storeId} AND s."companyId"=${companyId} AND s."status"='COMPLETED' AND s."reversalKind" IS NULL
