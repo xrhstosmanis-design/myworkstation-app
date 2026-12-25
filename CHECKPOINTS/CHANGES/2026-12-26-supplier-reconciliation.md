@@ -24,5 +24,13 @@
   (PATCH του υπάρχοντος `/api/commerce/suppliers/:id`, μόνο για προμηθευτές χωρίς email). Το κατάστημα τα περνά και στην καρτέλα προμηθευτή.
 - Διαδόχου: 0 από 130 προμηθευτές έχουν email· στο κείμενο τιμολογίων βρίσκονται λίγα (π.χ. T M ΕΠΙΛΟΓΗΣ).
 
+Βήμα 3 (ίδιο PR): μηνιαίο αίτημα καρτέλας πελάτη.
+- `server/src/services/supplier-statements.js`: `statementPlan` (προμηθευτές με κίνηση τον μήνα: με email/χωρίς/ήδη αίτημα),
+  `sendStatementRequests` (ένα email ανά προμηθευτή και μήνα, καταγραφή SUPPLIER_STATEMENT_REQUESTED πριν την αποστολή, κωδικός
+  `[ΚΑΡΤΕΛΑ XXXXXXXX]` στο θέμα), `runStatementDigest` (τελευταία ημέρα του μήνα από 20:00, ένα email στον ιδιοκτήτη/υπευθύνους με
+  λίστες και αποκλίσεις, SUPPLIER_STATEMENT_DIGEST), scheduler 15′ με διακόπτη `SUPPLIER_STATEMENTS_ENABLED`.
+- GET/POST `/api/commerce/supplier-statement-requests` (Ιδιοκτήτης/Super Admin), εργαλείο `mws_prepare_supplier_statement_requests`
+  → `SEND_SUPPLIER_STATEMENT_REQUESTS` (μόνο με ρητό ναι). Αποστολή από το κεντρικό SMTP (MAIL_FROM)· οι απαντήσεις πάνε εκεί.
+
 Επόμενα βήματα: μηνιαίο αίτημα καρτέλας, ανάγνωση απαντήσεων (IMAP), σύγκριση καρτέλας, απλό PDF.
 Έλεγχος: `server/test/supplier-reconciliation.test.js` (4 pass).

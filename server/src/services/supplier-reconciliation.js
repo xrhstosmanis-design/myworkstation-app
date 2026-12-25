@@ -46,7 +46,12 @@ export function matchDocuments(mydata, mws) {
 export function monthRange(month) {
   if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(month)) throw Object.assign(new Error('Μη έγκυρος μήνας (YYYY-MM).'), {status: 400});
   const [y, m] = month.split('-').map(Number);
-  const athens = (yy, mm) => {const utc = new Date(Date.UTC(yy, mm - 1, 1)); const off = new Date(utc.toLocaleString('en-US', {timeZone: 'Europe/Athens'})) - new Date(utc.toLocaleString('en-US', {timeZone: 'UTC'})); return new Date(utc.getTime() - off);};
+  const fmt = new Intl.DateTimeFormat('en-GB', {timeZone: 'Europe/Athens', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false});
+  const athens = (yy, mm) => {
+    const utc = Date.UTC(yy, mm - 1, 1), p = Object.fromEntries(fmt.formatToParts(new Date(utc)).map(x => [x.type, x.value]));
+    const off = Date.UTC(Number(p.year), Number(p.month) - 1, Number(p.day), Number(p.hour) % 24, Number(p.minute)) - utc;
+    return new Date(utc - off);
+  };
   return {from: athens(y, m), to: m === 12 ? athens(y + 1, 1) : athens(y, m + 1)};
 }
 

@@ -55,9 +55,38 @@ export const supplierReconciliationTools = [
         ...(skipped.length ? {skipped: skipped.map(e => ({...e, reason: 'Έχει ήδη email ή δεν έχει κίνηση στο κατάστημα'}))} : {}),
         effect: 'Συμπληρώνεται το email στην καρτέλα κάθε προμηθευτή (για το μηνιαίο αίτημα καρτέλας). Δεν αλλάζει τίποτα άλλο.', ...c};
     }},
+  {name: 'mws_prepare_supplier_statement_requests', title: 'Προετοιμασία αιτημάτων καρτέλας πελάτη', readOnly: true,
+    description: 'Ετοιμάζει (ΔΕΝ στέλνει) email προς τους προμηθευτές του καταστήματος με αίτημα καρτέλας πελάτη για έναν μήνα (YYYY-MM): όλοι με κίνηση τον μήνα που έχουν email και δεν έχει σταλεί ήδη αίτημα (ή όσοι supplierIds δοθούν). Δείξε τη λίστα (προμηθευτής → email), όσους δεν έχουν email και τις αποκλίσεις, και μετά mws_confirm μόνο με ρητό ναι. Οι απαντήσεις αναγνωρίζονται από τον κωδικό στο θέμα. Μόνο Ιδιοκτήτης/Super Admin.',
+    inputSchema: {type: 'object', additionalProperties: false, required: ['storeId', 'month'], properties: {
+      storeId: {type: 'string'}, month: {type: 'string', pattern: '^\\d{4}-(0[1-9]|1[0-2])$'},
+      supplierIds: {type: 'array', maxItems: 200, items: {type: 'string'}, description: 'Προαιρετικά μόνο αυτοί'}}},
+    async run(grant, args, ctx) {
+      const no = ownerOnly(grant); if (no) return no;
+      if (Object.keys(args || {}).some(k => !['storeId', 'month', 'supplierIds'].includes(k)) || typeof args.storeId !== 'string' || !ID.test(args.storeId)
+        || typeof args.month !== 'string' || !MONTH.test(args.month) || (args.supplierIds !== undefined && (!Array.isArray(args.supplierIds) || args.supplierIds.some(x => typeof x !== 'string' || !ID.test(x))))) fail('MWS_INVALID_ARGUMENTS', 422);
+      const r = await storeCall(grant, ctx, args.storeId, {method: 'GET', path: '/api/commerce/supplier-statement-requests', query: {storeId: args.storeId, month: args.month}});
+      if (!r.ok) return {ok: false, status: r.status, reason: r.message || 'Δεν διαβάστηκαν οι προμηθευτές του μήνα.'};
+      const p = r.data || {}, want = args.supplierIds ? new Set(args.supplierIds) : null;
+      const ready = (p.ready || []).filter(s => !want || want.has(s.supplierId));
+      const brief = s => ({supplier: s.supplierName, email: s.email || null});
+      if (!ready.length) return {ok: false, reason: 'Δεν υπάρχει προμηθευτής με email που να μην έχει ήδη αίτημα για τον μήνα.',
+        withoutEmail: (p.withoutEmail || []).map(brief), alreadyRequested: (p.requested || []).map(brief)};
+      const c = ctx.confirmations.create(grant, {action: 'SEND_SUPPLIER_STATEMENT_REQUESTS', storeId: args.storeId, payload: {storeId: args.storeId, month: args.month, supplierIds: ready.map(s => s.supplierId)}});
+      return {ok: true, action: 'Αποστολή αιτημάτων καρτέλας πελάτη', storeId: args.storeId, month: args.month, send: ready.map(brief),
+        withoutEmail: (p.withoutEmail || []).map(brief), alreadyRequested: (p.requested || []).map(brief),
+        issues: (p.issues || []).map(i => ({supplier: i.supplierName, missingInMws: i.missingInMws.length, notInMydata: i.notInMydata.length, amountDiffs: i.amountDiffs.length})),
+        effect: 'Φεύγει ένα email σε κάθε προμηθευτή της λίστας από το MyWorkStation, για λογαριασμό της επιχείρησης, με αίτημα καρτέλας πελάτη του μήνα. Ένα ανά προμηθευτή και μήνα· δεν επαναλαμβάνεται.', ...c};
+    }},
 ];
 
 export const supplierReconciliationConfirm = {
+  async SEND_SUPPLIER_STATEMENT_REQUESTS(grant, ctx, item) {
+    const {storeId, month, supplierIds} = item.payload;
+    const r = await storeCall(grant, ctx, storeId, {method: 'POST', path: '/api/commerce/supplier-statement-requests', body: {storeId, month, supplierIds}, timeout: 150_000});
+    if (!r.ok) return {ok: false, status: r.status, reason: r.message || 'Η αποστολή απορρίφθηκε.'};
+    return {ok: (r.data?.results || []).every(x => x.status === 'ACCEPTED'), done: 'SEND_SUPPLIER_STATEMENT_REQUESTS', month, sent: r.data?.sent || 0,
+      results: (r.data?.results || []).map(x => ({supplier: x.supplierName, to: x.to, status: x.status === 'ACCEPTED' ? 'Στάλθηκε' : 'Αβέβαιο'})), skipped: r.data?.skipped || []};
+  },
   async SET_SUPPLIER_EMAILS(grant, ctx, item) {
     const {storeId, emails} = item.payload, results = [];
     for (const e of emails) {
