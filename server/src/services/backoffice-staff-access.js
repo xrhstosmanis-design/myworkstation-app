@@ -219,7 +219,7 @@ export async function enforceBackofficeStaff(db,req,res){
 function modulesForCapability(capability){
  const toolModules=ownerToolModules(capability);if(toolModules)return toolModules;
  const areaModule=ownerAreaModule(capability);if(areaModule)return [areaModule];
- if(capability==='central-reports.read')return [];
+ if(capability==='central-reports.read'||capability==='store-email.read')return [];
  if(storeWriteModules[capability])return [...storeWriteModules[capability]];
  if(capability==='promotions.advanced.read')return ['OFFERS_ADVANCED'];
  if(slowStockCapabilities.includes(capability))return ['LOW_VALUE_PRODUCTS'];
