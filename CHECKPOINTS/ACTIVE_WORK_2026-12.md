@@ -33,6 +33,10 @@ Branch `fix/ftext-pairing-no-monthly-stop-20261225`. Το Ριζαρείου σ�
 ## 25/12/2026 — Claude MCP: μετονομασία κουμπιού POS στη θέση του · ASSIGNED Claude · AWAITING CI
 
 Branch `feat/mcp-pos-button-rename-20261225`. `replaceLabel` στο `mws_prepare_pos_category_buttons` (π.χ. ΚΑΡΤΕΣ → ΕΙΣΙΤΗΡΙΑ στην Αχαρνών). LAB NOT TESTED. [Checkpoint](CHANGES/2026-12-25-mcp-pos-button-rename.md)
+## 25/12/2026 — Απενεργοποίηση εργαζομένου και είσοδος ταμείου · ASSIGNED Claude · AWAITING CI
+
+Branch `fix/deactivate-closes-till-login-20261225`. Κεντρικά. [Checkpoint](CHANGES/2026-12-25-deactivate-closes-till-login.md)
+
 ## 25/12/2026 — Αρχειοθέτηση πληρωμένων πρόχειρων πριν από την απογραφή · ASSIGNED Claude · AWAITING CI
 
 Branch `feat/archive-paid-drafts-20261225`. Με ρητό `archivePaid`, μόνο Ιδιοκτήτης/Super Admin και μόνο πριν από οριστική απογραφή· η πληρωμή δεν αλλάζει. Κεντρικά, για όλα τα καταστήματα. [Checkpoint](CHANGES/2026-12-25-archive-paid-drafts.md) Εγκαταστάθηκε 25/12 10:23 (#4984). Συμπλήρωμα `fix/archive-paid-flag-text-20261225` (#4988): η επιλογή δεκτή και από παλιότερες συνομιλίες Claude · AWAITING CI.
