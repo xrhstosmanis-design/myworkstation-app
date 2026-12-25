@@ -25,6 +25,10 @@ Branch `feat/mcp-pos-button-rename-20261225`. `replaceLabel` στο `mws_prepare
 
 Branch `feat/archive-paid-drafts-20261225`. Με ρητό `archivePaid`, μόνο Ιδιοκτήτης/Super Admin και μόνο πριν από οριστική απογραφή· η πληρωμή δεν αλλάζει. Κεντρικά, για όλα τα καταστήματα. [Checkpoint](CHANGES/2026-12-25-archive-paid-drafts.md) Εγκαταστάθηκε 25/12 10:23 (#4984). Συμπλήρωμα `fix/archive-paid-flag-text-20261225` (#4988): η επιλογή δεκτή και από παλιότερες συνομιλίες Claude · AWAITING CI.
 
+## 25/12/2026 — Απενεργοποίηση Παπαδήμου Διαδόχου · ASSIGNED Claude · AWAITING CI
+
+Branch `data/papadimos-deactivate-20261225`. [Checkpoint](CHANGES/2026-12-25-papadimos-deactivate.md)
+
 ## 25/12/2026 — Netlink: εκκρεμείς κάρτες πρώτες στη λίστα · `claude/netlink-pending-first-20261225` · NOT TESTED σε ταμείο
 - Αρχείο: CHECKPOINTS/CHANGES/2026-12-25-netlink-pending-first.md
 
