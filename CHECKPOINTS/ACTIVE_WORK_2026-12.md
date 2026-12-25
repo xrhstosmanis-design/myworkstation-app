@@ -2,6 +2,10 @@
 
 Συνέχεια του [`ACTIVE_WORK_2026.md`](ACTIVE_WORK_2026.md), που έφτασε τα ~460 KB και παραμένει **ανέπαφο ιστορικό** (358 εγγραφές έως 18/12/2026). Εφαρμογή του κοινού κανόνα συνέχειας στο [`COMMON_WORK_RULE.md`](../docs/roadmap/COMMON_WORK_RULE.md): όταν το Markdown μεγαλώσει, συνεχίζουμε σε νέο αρχείο με σύνδεσμο προς το προηγούμενο.
 
+## 25/12/2026 — «Εικόνα Επιχειρήσεις»: εκτίμηση κέρδους και με επιστροφές χωρίς αρχική πώληση · ASSIGNED Claude · AWAITING CI
+
+Branch `fix/owner-picture-orphan-return-estimate-20261225`. Μία επιστροφή χωρίς αρχική πώληση δεν κρύβει πλέον την εκτίμηση όλου του μήνα. Κεντρικά, για όλα τα καταστήματα. LAB NOT TESTED. [Checkpoint](CHANGES/2026-12-25-owner-picture-orphan-return-estimate.md)
+
 ## 25/12/2026 — Φθηνότερος προμηθευτής: χωρίς καπνικά (ΦΠΑ 0) · ASSIGNED Claude · AWAITING CI
 
 Branch `fix/cheaper-supplier-skip-vat-zero-20261225`. Είδη με ΦΠΑ 0 (τσιγάρα, κάρτες, εισιτήρια) δεν εμφανίζονται ως ευκαιρία φθηνότερης αγοράς. Κεντρικά. LAB NOT TESTED. [Checkpoint](CHANGES/2026-12-25-cheaper-supplier-skip-vat-zero.md)
@@ -24,6 +28,10 @@ Branch `feat/mcp-pos-button-rename-20261225`. `replaceLabel` στο `mws_prepare
 ## 25/12/2026 — Αρχειοθέτηση πληρωμένων πρόχειρων πριν από την απογραφή · ASSIGNED Claude · AWAITING CI
 
 Branch `feat/archive-paid-drafts-20261225`. Με ρητό `archivePaid`, μόνο Ιδιοκτήτης/Super Admin και μόνο πριν από οριστική απογραφή· η πληρωμή δεν αλλάζει. Κεντρικά, για όλα τα καταστήματα. [Checkpoint](CHANGES/2026-12-25-archive-paid-drafts.md) Εγκαταστάθηκε 25/12 10:23 (#4984). Συμπλήρωμα `fix/archive-paid-flag-text-20261225` (#4988): η επιλογή δεκτή και από παλιότερες συνομιλίες Claude · AWAITING CI.
+
+## 25/12/2026 — Απενεργοποίηση Παπαδήμου Διαδόχου · ASSIGNED Claude · AWAITING CI
+
+Branch `data/papadimos-deactivate-20261225`. [Checkpoint](CHANGES/2026-12-25-papadimos-deactivate.md)
 
 ## 25/12/2026 — Netlink: εκκρεμείς κάρτες πρώτες στη λίστα · `claude/netlink-pending-first-20261225` · NOT TESTED σε ταμείο
 - Αρχείο: CHECKPOINTS/CHANGES/2026-12-25-netlink-pending-first.md

@@ -51,6 +51,11 @@ test('actual profit SQL reconciles package discounts and units, original return 
   await sale('guards','2032-01-05T12:00Z');await line('foreign-line','guards','foreign',1,8);await line('mismatch-line','guards','mismatch',1,8);r=await report('2032-01-05');assert.equal(r.totals.costValue,9);assert.equal(r.totals.normalizedPurchaseCostLines,0);
   await purchase('later','small',1,24,24,24,'2032-01-03T09:00Z');await sale('return','2032-01-03T12:00Z','basket');await line('return-line','return','small',-1,-.5);r=await report('2032-01-03');assert.equal(r.totals.costValue,-.125);assert.equal(r.totals.returnTransactions,1);
   await sale('orphan','2032-01-06T12:00Z','absent');await line('orphan-line','orphan','small',-1,-.5);r=await report('2032-01-06');assert.equal(r.totals.grossProfit,null);assert.equal(r.totals.estimatedGrossProfit,null);assert.equal(r.totals.unestimatedCostLines,1);
+  // With known sales in the loaded period, a return without its original sale is estimated and no longer hides the whole period.
+  r=await report('2032-01-02','2032-01-06');const orphanDay=r.daily.find(row=>row.day==='2032-01-06');assert.equal(r.totals.unestimatedCostLines,0);assert.equal(orphanDay.grossProfit,null);assert.equal(orphanDay.missingCostLines,1);assert.ok(orphanDay.estimatedCostValue<0);assert.ok(Number.isFinite(r.totals.estimatedNetProfit));assert.equal(r.totals.netProfit,null);
+  assert.equal(r.missingCostDetails.find(row=>row.day==='2032-01-06').reason,'UNSAFE_ORIGINAL');
+  // Contradictory signs are still never estimated.
+  await sale('orphan-bad','2032-01-08T12:00Z','absent');await line('orphan-bad-line','orphan-bad','small',1,-.5);r=await report('2032-01-02','2032-01-08');assert.equal(r.totals.unestimatedCostLines,1);assert.equal(r.totals.estimatedNetProfit,null);await tx.$executeRaw`DELETE FROM "SaleLine" WHERE "id"='orphan-bad-line'`;await tx.$executeRaw`DELETE FROM "Sale" WHERE "id"='orphan-bad'`;
   await sale('sibling','2032-01-02T12:00Z',null,'a2');await line('sibling-line','sibling','small',1,999);await sale('other-company','2032-01-02T12:00Z',null,'a1','b');await line('other-line','other-company','small',1,999);assert.equal((await report('2032-01-02')).totals.salesGross,2.5);
   await product('pack-500',100,'other');
   await purchase('p-500','pack-500',1,100,100,500);
