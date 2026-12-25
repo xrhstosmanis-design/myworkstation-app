@@ -54,6 +54,20 @@ async function assignOrders(grant, ctx, storeId, supplierId, orderIds = []) {
   return results;
 }
 
+// ΔΡΑΚΟΥ 25/12/2026: παλιά καρτέλα προμηθευτή χωρίς ΑΦΜ (π.χ. Μουχαλής) → τα πρόχειρα του myDATA
+// ερχόντουσαν «χωρίς προμηθευτή» και ο νέος προμηθευτής θα γινόταν διπλός. Πριν από νέα καρτέλα
+// ψάχνουμε ενεργό προμηθευτή ΧΩΡΙΣ ΑΦΜ με ίδια επωνυμία (ΑΑΔΕ): αν είναι ένας, συμπληρώνεται το ΑΦΜ του.
+export const supplierNameKey = v => String(v || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase()
+  .replace(/[.'΄`]/g, '').replace(/[^0-9A-ZΑ-Ω]+/g, ' ').trim();
+async function sameNameWithoutVat(grant, ctx, storeId, name) {
+  const key = supplierNameKey(name);
+  if (!key) return [];
+  const r = await storeCall(grant, ctx, storeId, {method: 'GET', path: '/api/commerce/suppliers', query: {storeId}});
+  const rows = r.ok && Array.isArray(r.data) ? r.data : [];
+  return rows.filter(x => x?.active !== false && !/^\d{9}$/.test(String(x?.taxId || '').replace(/\D/g, '')) && supplierNameKey(x?.name) === key)
+    .map(x => ({id: x.id, name: x.name, taxId: x.taxId || null}));
+}
+
 export const supplierTools = [
   {name: 'mws_prepare_new_supplier', title: 'Προετοιμασία νέου προμηθευτή από ΑΦΜ', readOnly: true,
     description: 'Ετοιμάζει (ΔΕΝ εκτελεί) νέο προμηθευτή από ελληνικό ΑΦΜ: φέρνει επωνυμία/διεύθυνση από ΑΑΔΕ (ή VIES) και ελέγχει αν υπάρχει ήδη στην εταιρεία. Αν υπάρχει, επιστρέφει τον υπάρχοντα και δεν ετοιμάζει τίποτα. Μόνο Ιδιοκτήτης/Super Admin. Εκτέλεση μόνο με mws_confirm μετά από ρητό ναι.',
@@ -80,6 +94,16 @@ export const supplierTools = [
       if (found?.existingSupplier) return existingOffer(grant, ctx, storeId, found.existingSupplier, assign);
       const name = (found?.valid && found.name?.trim()) ? found.name.trim().replace(/\s+/g, ' ').slice(0, 180) : givenName;
       if (!name) return {ok: false, reason: official.message || 'Το ΑΦΜ δεν επιβεβαιώθηκε και δεν δόθηκε επωνυμία.', source};
+      if (found?.valid) {
+        const same = await sameNameWithoutVat(grant, ctx, storeId, name);
+        if (same.length > 1) return {ok: false, reason: 'Υπάρχουν πολλοί προμηθευτές με αυτή την επωνυμία και χωρίς ΑΦΜ· συγχώνευσέ τους πρώτα (mws_prepare_merge_suppliers).', candidates: same};
+        if (same.length === 1) {
+          const c = ctx.confirmations.create(grant, {action: 'SET_SUPPLIER_TAX_ID', storeId, payload: {storeId, supplierId: same[0].id, taxId, orderIds: assign.orders.map(o => o.orderId)}});
+          return {ok: true, exists: true, action: `Συμπλήρωση ΑΦΜ ${taxId} στον υπάρχοντα προμηθευτή` + (assign.orders.length ? ` και ανάθεση σε ${assign.orders.length} πρόχειρα` : ''),
+            storeId, supplier: same[0], officialName: name, source, ...(assign.orders.length ? {assignTo: assign.orders} : {}), ...(assign.skipped.length ? {notAssignable: assign.skipped} : {}),
+            note: 'Υπάρχει ήδη καρτέλα με την ίδια επωνυμία χωρίς ΑΦΜ· δεν δημιουργείται διπλός. Μετά τη συμπλήρωση τα νέα πρόχειρα του myDATA θα συνδέονται αυτόματα.', ...c};
+        }
+      }
       const supplier = {name, taxId, ...(found?.address ? {address: String(found.address).slice(0, 250)} : {}), ...(found?.city ? {city: String(found.city).slice(0, 120)} : {}),
         ...(email ? {email} : {}), ...(phone ? {phone} : {})};
       const c = ctx.confirmations.create(grant, {action: 'NEW_SUPPLIER', storeId, payload: {storeId, supplier, orderIds: assign.orders.map(o => o.orderId)}});
@@ -128,6 +152,17 @@ export const supplierConfirm = {
       supplierId = r.data?.id; out = {ok: true, done: 'NEW_SUPPLIER', supplierId, name: r.data?.name || supplier.name};
     }
     if (item.payload.orderIds?.length && supplierId) {const a = await assignOrders(grant, ctx, storeId, supplierId, item.payload.orderIds); out.assigned = a; out.ok = out.ok && a.every(x => x.ok);}
+    return out;
+  },
+  async SET_SUPPLIER_TAX_ID(grant, ctx, item) {
+    const {storeId, supplierId, taxId} = item.payload;
+    const local = await lookup(grant, ctx, storeId, taxId, {localOnly: '1'});
+    if (local.ok && local.data?.existingSupplier && local.data.existingSupplier.id !== supplierId)
+      return {ok: false, reason: 'Στο μεταξύ καταχωρίστηκε άλλος προμηθευτής με αυτό το ΑΦΜ· χρειάζεται συγχώνευση.', existingSupplier: local.data.existingSupplier};
+    const r = await storeCall(grant, ctx, storeId, {method: 'PATCH', path: `/api/commerce/suppliers/${encodeURIComponent(supplierId)}`, body: {taxId}});
+    if (!r.ok) return {ok: false, status: r.status, reason: r.message || 'Το MyWorkStation απέρριψε τη συμπλήρωση ΑΦΜ.'};
+    const out = {ok: true, done: 'SET_SUPPLIER_TAX_ID', supplierId, taxId, name: r.data?.name};
+    if (item.payload.orderIds?.length) {const a = await assignOrders(grant, ctx, storeId, supplierId, item.payload.orderIds); out.assigned = a; out.ok = a.every(x => x.ok);}
     return out;
   },
   async MERGE_SUPPLIERS(grant, ctx, item) {
