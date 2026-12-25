@@ -4,6 +4,7 @@ import {lockInvoiceStore} from "../lib/invoice-common-draft.js";
 import crypto from "crypto";
 import {Router} from "express";
 import {prisma} from "../prisma.js";
+import {cartonLinesAsPieces} from "../lib/pack-factor-guard.js";
 import purchaseOrderTotalReconciliationGuard from "./purchase-order-total-reconciliation-guard.js";
 
 const router=Router();
@@ -197,6 +198,12 @@ router.patch("/:orderId",async(req,res,next)=>{
         AND (COALESCE(l."unitCost",0)>0 OR COALESCE(l."grossAmount",0)>0)`;
     const count=Number(rows[0]?.count||0);
     if(count>0)return res.status(409).json({error:`Υπάρχουν ${count} άλυτες γραμμές προϊόντων από το τιμολόγιο. Κάνε πρώτα αντιστοίχιση, προσθήκη barcode, συγχώνευση ή νέα εγγραφή και μετά Οριστικοποίηση.`,unresolvedLines:count});
+
+    // Κιβώτιο που έμεινε «1 τεμάχιο» θα έδινε λάθος απόθεμα και κόστος κιβωτίου στο τεμάχιο.
+    const cartons=await cartonLinesAsPieces(prisma,{orderId:req.params.orderId,companyId:req.user.companyId});
+    if(cartons.length)return res.status(409).json({
+      error:`${cartons.length===1?"Μία γραμμή είναι κιβώτιο αλλά έχει":`${cartons.length} γραμμές είναι κιβώτια αλλά έχουν`} μονάδα «Τεμάχιο»: ${cartons.slice(0,5).map(line=>`${line.description} (κιβώτιο × ${line.units})`).join(", ")}${cartons.length>5?" κ.ά.":""}. Άλλαξε τη μονάδα σε «Κιβώτιο» με τα τεμάχιά του και μετά κάνε Οριστικοποίηση. Αν είναι πράγματι τεμάχια, διόρθωσε τη λιανική του είδους.`,
+      code:"PIECE_LINE_IS_CARTON",cartonLines:cartons});
 
     // Το κανονικό posting παραμένει αρμόδιο για την Οριστικοποίηση.
     // Μόλις απαντήσει επιτυχώς FINAL (και σε idempotent επανάληψη), διορθώνουμε
