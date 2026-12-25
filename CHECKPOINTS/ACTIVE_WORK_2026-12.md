@@ -18,6 +18,10 @@ Branch `feat/paper-sheet-tickets-vs-pos-20261224`. Ο αναγνώστης χα�
 
 Branch `feat/credit-offset-closed-shift-20261224`. Συμψηφισμός πιστωτικού στην κλειστή βάρδια της αρχικής πληρωμής, μόνο από ιδιοκτήτη. Κεντρικά, για όλα τα καταστήματα. [Checkpoint](CHANGES/2026-12-24-credit-closed-shift.md)
 
+## 25/12/2026 — Νέα είδη χωρίς τμήμα ταμειακής · ASSIGNED Claude · AWAITING CI
+
+Branch `fix/card-vat-department-20261225`. Αυτόματο τμήμα ταμειακής όπου είναι βέβαιο, υποχρεωτική επιλογή στο νέο είδος από τιμολόγιο όπου δεν είναι. Κεντρικά, για όλα τα καταστήματα. [Checkpoint](CHANGES/2026-12-25-card-vat-department.md)
+
 ## 24/12/2026 — POS: άσκοπες κλήσεις και σφάλματα που δεν φαίνονταν · ASSIGNED Claude · AWAITING CI
 
 Branch `fix/pos-needless-calls-20261224`. Τραπέζια χωρίς 403, ελαφρύτερος έλεγχος αρνητικού περιθωρίου, καταμέτρηση απορρίψεων ανά λεπτό. Κεντρικά, για όλα τα καταστήματα. Καλύπτει το #4677. [Checkpoint](CHANGES/2026-12-24-pos-needless-calls.md)

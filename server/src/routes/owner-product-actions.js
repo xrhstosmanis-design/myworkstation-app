@@ -1,3 +1,4 @@
+import {fillDefaultVatDepartment} from "../lib/default-vat-department.js";
 import {readSupplierReturnSuppliers} from "../lib/supplier-return-suppliers.js";
 import {resetOwnerStock} from "../lib/owner-bulk-stock-reset.js";
 import {inventoryDenied} from "../services/pos-inventory-access.js";
@@ -100,6 +101,7 @@ router.post("/new",requireCompanyModule("INVENTORY"),async(req,res,next)=>{
     await prisma.$transaction(async tx=>{
       let categoryId=null;if(body.categoryName){const c=await tx.$queryRaw`SELECT "id" FROM "ProductCategory" WHERE "companyId"=${company} AND "name"=${body.categoryName} LIMIT 1`;categoryId=c[0]?.id||uid();if(!c[0])await tx.$executeRaw`INSERT INTO "ProductCategory" ("id","companyId","name") VALUES (${categoryId},${company},${body.categoryName})`}
       await tx.$executeRaw`INSERT INTO "Product" ("id","companyId","categoryId","sku","name","unit","vatRate","vatVerified","salePrice","costPrice","trackStock","active") VALUES (${productId},${company},${categoryId},${body.sku||null},${body.name},${body.unit},${body.vatRate},${body.vatVerified},${body.salePrice},${body.costPrice},${body.trackStock},${body.active})`;
+      await fillDefaultVatDepartment(tx,{companyId:company,productId,vatRate:body.vatRate});
       if(body.barcode)await tx.$executeRaw`INSERT INTO "ProductBarcode" ("id","productId","barcode","unitMultiplier") VALUES (${uid()},${productId},${body.barcode},1)`;
       for(const store of validStores)await tx.$executeRaw`INSERT INTO "StoreProduct" ("id","storeId","productId","salePrice","active") VALUES (${uid()},${store.id},${productId},${body.salePrice},${body.active}) ON CONFLICT ("storeId","productId") DO NOTHING`;
     });

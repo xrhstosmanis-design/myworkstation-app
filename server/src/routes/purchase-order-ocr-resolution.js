@@ -1,5 +1,6 @@
 import {requireStaffAction,requireStaffGrant,staffError} from "../services/backoffice-staff-access.js";
 import {validateInvoiceTaxonomy} from "../lib/invoice-line-taxonomy.js";
+import {defaultVatDepartment} from "../lib/default-vat-department.js";
 import {lockEditablePurchaseOrder} from "../services/purchase-order-reopen.js";
 import {customerCostMeter,revalidateCostRequest,customerSearchScope} from '../services/ai-customer-cost-runtime.js';
 import {mappingConfirmationUserId} from "../lib/supplier-mapping-confirmation-actor.js";
@@ -289,6 +290,8 @@ router.post("/:orderId/ocr-lines/:lineId/create-product",async(req,res,next)=>{
       if(delegated&&String(current.updatedAt)!==String(line.updatedAt))throw staffError(409,"INVOICE_PRODUCT_LINE_CHANGED","Η γραμμή άλλαξε. Άνοιξέ την ξανά.");
       await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${companyId+":product-sku"}))`;
       await validateInvoiceTaxonomy(tx,req.user.companyId,{categoryId:body.categoryId||null,subcategoryId:body.subcategoryId||null,vatDepartmentId:body.vatDepartmentId||null});
+      const vatDepartmentId=body.vatDepartmentId||await defaultVatDepartment(tx,companyId,body.vatRate);
+      if(!vatDepartmentId)throw staffError(400,"INVOICE_PRODUCT_VAT_DEPARTMENT_REQUIRED","Επίλεξε Τμήμα ΦΠΑ στα στοιχεία είδους. Χωρίς αυτό το POS δεν μπορεί να πουλήσει το είδος.");
       const savedBarcode=body.barcodeMode==="GENERATED"?(barcode||await generateInternalBarcode(tx,req.user.companyId)):body.barcodeMode==="PROVIDED"?barcode:"";
       if(savedBarcode){
         await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${companyId+":barcode:"+savedBarcode}))`;
@@ -303,7 +306,7 @@ router.post("/:orderId/ocr-lines/:lineId/create-product",async(req,res,next)=>{
       const sku=String(nextSkuRows[0]?.next||10001);
       // Token-billed free goods (see purchase-order-unresolved-guard): cost unknown until paid.
       const tokenCost=pieceCost<0.03&&pieceCost<0.04*Number(body.salePrice||0);
-      await tx.$executeRaw`INSERT INTO "Product" ("id","companyId","categoryId","subcategoryId","vatDepartmentId","sku","name","unit","vatRate","vatVerified","salePrice","costPrice","trackStock","active") VALUES (${productId},${req.user.companyId},${body.categoryId||null},${body.subcategoryId||null},${body.vatDepartmentId||null},${sku},${body.name},'PIECE',${body.vatRate},true,${body.salePrice},${tokenCost?0:pieceCost},true,true)`;
+      await tx.$executeRaw`INSERT INTO "Product" ("id","companyId","categoryId","subcategoryId","vatDepartmentId","sku","name","unit","vatRate","vatVerified","salePrice","costPrice","trackStock","active") VALUES (${productId},${req.user.companyId},${body.categoryId||null},${body.subcategoryId||null},${vatDepartmentId},${sku},${body.name},'PIECE',${body.vatRate},true,${body.salePrice},${tokenCost?0:pieceCost},true,true)`;
       if(savedBarcode)await tx.$executeRaw`INSERT INTO "ProductBarcode" ("id","productId","barcode","unitMultiplier") VALUES (${id()},${productId},${savedBarcode},1)`;
       await tx.$executeRaw`INSERT INTO "StoreProduct" ("id","storeId","productId","salePrice","currentStock","active") VALUES (${id()},${line.storeId},${productId},${body.salePrice},0,true) ON CONFLICT ("storeId","productId") DO NOTHING`;
       await tx.$executeRaw`UPDATE "PurchaseOrderLine" SET "productId"=${productId},"supplierCode"=${supplierCode||null},"description"=${body.name},"quantity"=${quantity},"gift"=${body.gift??line.gift??false},"unitCost"=${unitCost},"invoiceUnit"=${body.invoiceUnit},"stockUnitsPerInvoiceUnit"=${packSize},"discount1"=${body.discount1},"discount2"=${body.discount2},"discount3"=${body.discount3},"exciseTotal"=${excise},"vatRate"=${body.vatRate},"markupPercent"=${body.markupPercent},"netAmount"=${net},"vatAmount"=${vat},"grossAmount"=${net+excise+vat},"proposedSalePrice"=${body.salePrice},"resolutionStatus"='MATCHED',"updatedAt"=NOW() WHERE "id"=${line.id} AND "orderId"=${line.orderId}`;

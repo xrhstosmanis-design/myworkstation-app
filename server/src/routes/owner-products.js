@@ -1,3 +1,4 @@
+import {fillDefaultVatDepartment} from "../lib/default-vat-department.js";
 import {recordPurchaseCostIncrease} from "../services/purchase-cost-increase-event.js";
 import {assertInventoryCardRights,inventoryDenied} from "../services/pos-inventory-access.js";
 import {productCardVatOptions,resolveProductCardVat} from '../lib/product-card-vat.js';
@@ -202,6 +203,7 @@ router.post("/activate",requireCompanyModule("INVENTORY"),async(req,res,next)=>{
       }
       if(!existing[0]){
         await tx.$executeRaw`INSERT INTO "Product" ("id","companyId","categoryId","sku","name","unit","vatRate","vatVerified","salePrice","costPrice","trackStock","active","masterProductId") VALUES (${productId},${company},${categoryId},${master.sourceCode},${master.name},'PIECE',${vat},${vatVerified},${basePrice},${cost},true,true,${master.id})`;
+        await fillDefaultVatDepartment(tx,{companyId:company,productId,vatRate:vat});
         const barcodes=await tx.$queryRaw`SELECT "barcode" FROM "MasterProductBarcode" WHERE "masterProductId"=${master.id} AND "scanEnabled"=true ORDER BY "barcode"`;
         for(const row of barcodes){
           const companyDuplicate=await tx.$queryRaw`SELECT pb."id" FROM "ProductBarcode" pb JOIN "Product" p ON p."id"=pb."productId" WHERE p."companyId"=${company} AND pb."barcode"=${row.barcode} LIMIT 1`;
