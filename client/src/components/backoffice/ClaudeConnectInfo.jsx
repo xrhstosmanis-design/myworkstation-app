@@ -1,4 +1,4 @@
-import React,{useState} from "react";
+import React,{useEffect,useRef,useState} from "react";
 
 // Οδηγίες σύνδεσης με Claude για τους συνεργάτες (αίτημα ιδιοκτήτη 21/12/2026).
 // Κάθε χρήστης συνδέεται με τον ΔΙΚΟ του λογαριασμό MyWorkStation· το Claude κάνει μόνο ό,τι
@@ -27,16 +27,24 @@ function StoreBulkAccess({api,data,reload}){
   </div>;
 }
 
-export default function ClaudeConnectInfo({api,data,reload}={}){
-  const [open,setOpen]=useState(false),[copied,setCopied]=useState(false);
+// Βρίσκεται στο «Προσωπικό & Πρόγραμμα» και φορτώνει τους συνεργάτες μόνο όταν ανοίξει (26/12/2026).
+export default function ClaudeConnectInfo({api}){
+  const [open,setOpen]=useState(false),[copied,setCopied]=useState(false),[data,setData]=useState(null),[error,setError]=useState("");
+  const live=useRef(true);useEffect(()=>{live.current=true;return()=>{live.current=false}},[]);
+  const reload=async()=>{
+    try{const next=await api("/api/backoffice-staff/admin");if(live.current){setData(next);setError("")}}
+    catch(e){if(live.current)setError(e.message||"Δεν φορτώθηκαν οι συνεργάτες.")}
+  };
+  useEffect(()=>{if(open&&!data)reload()},[open]);
   const origin=typeof window!=="undefined"&&window.location?window.location.origin:"";
   const url=`${origin}/claude-workstation/mcp`;
   const copy=async()=>{try{await navigator.clipboard.writeText(url);setCopied(true);setTimeout(()=>setCopied(false),2000)}catch{}};
   return <details className="claude-connect-info" open={open} onToggle={e=>setOpen(e.currentTarget.open)}>
     <summary>Σύνδεση συνεργατών με Claude — οδηγίες</summary>
-    <p>Το Claude λειτουργεί μόνο σε καταστήματα με ενεργό module «Σύνδεση με Claude». Για κάθε συνεργάτη, ενεργοποίησε παρακάτω
-      το «Χρήση του Claude σε αυτό το κατάστημα». Ο συνεργάτης συνδέεται με τον <b>δικό του</b> λογαριασμό MyWorkStation και το Claude
+    <p>Το Claude λειτουργεί μόνο σε καταστήματα με ενεργό module «Σύνδεση με Claude». Διάλεξε κατάστημα και δώσε το
+      «Χρήση του Claude» σε όλους μαζί, ή σε έναν μόνο από την κάρτα του εργαζομένου → «Δικαιώματα» → «Backoffice». Ο συνεργάτης συνδέεται με τον <b>δικό του</b> λογαριασμό MyWorkStation και το Claude
       κάνει μόνο ό,τι επιτρέπουν τα δικαιώματά του· κάθε αλλαγή θέλει δική του επιβεβαίωση και καταγράφεται.</p>
+    {error?<p role="alert">{error} <button type="button" onClick={reload}>Δοκίμασε ξανά</button></p>:!data&&<p role="status">Φόρτωση συνεργατών…</p>}
     <StoreBulkAccess api={api} data={data} reload={reload}/>
     <p className="claude-connect-url"><span>Διεύθυνση σύνδεσης:</span> <code>{url}</code> <button type="button" onClick={copy}>{copied?"Αντιγράφηκε":"Αντιγραφή"}</button></p>
     <ol>

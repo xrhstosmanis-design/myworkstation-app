@@ -30,6 +30,10 @@ Branch `feat/store-plus-address-20261226`. Αντί για προωθήσεις,
 
 Branch `fix/login-attempt-lock-20261226`. 15 λεπτά κλείδωμα, χωρίς αλλαγή σχήματος. [Checkpoint](CHANGES/2026-12-26-login-attempt-lock.md)
 
+## 26/12/2026 — Ενημέρωση βιβλιοθηκών email, εικόνας και PDF · ASSIGNED Claude · AWAITING CI
+
+Branch `fix/library-updates-20261226`. nodemailer, sharp, pdfjs-dist. Το xlsx και το zod μένουν ανοιχτά. [Checkpoint](CHANGES/2026-12-26-library-updates.md)
+
 ## 26/12/2026 — Διεύθυνση email ανά κατάστημα (ψευδώνυμο) · ASSIGNED Claude · AWAITING CI
 
 Branch `feat/store-mailboxes-20261226`. diadoxou@…, kat@… κ.λπ. ως Reply-To στα αιτήματα καρτέλας· ανενεργό μέχρι τις προωθήσεις στη φιλοξενία. [Checkpoint](CHANGES/2026-12-26-store-email-aliases.md)
@@ -214,6 +218,10 @@ Branch `feat/store-email-20261225`. Αντικαθιστά το #4606. Κεντ�
 ## 26/12/2026 — Επιστροφές εκτός ταμειακής
 
 Κατάσταση: OPEN, αναμονή έγκρισης ιδιοκτήτη για merge. Ανοιχτές επιστροφές, αναμενόμενη διαφορά Ζ και «Τακτοποιήθηκε» στο BackOffice. Λεπτομέρειες: `CHECKPOINTS/CHANGES/register-returns-outside-fiscal.md`.
+
+## 26/12/2026 — myDATA: ένδειξη και προειδοποίηση όταν σταματά η λήψη
+
+Σε PR, περιμένει έγκριση. Λεπτομέρειες: `CHECKPOINTS/CHANGES/2026-12-26-mydata-sync-health.md`.
 
 ## 24/12/2026 — POS: άσκοπες κλήσεις και σφάλματα που δεν φαίνονταν · ASSIGNED Claude · AWAITING CI
 
@@ -554,6 +562,10 @@ CENTRAL-BACKOFFICE-ACCESS-01, ρητό αίτημα ιδιοκτήτη. Τέσσ
 ## 22/12/2026 — Πρόχειρο τιμολογίου από φωτογραφίες για χειριστές με δικαίωμα · `fix/staff-invoice-photo-draft-20261222` · AWAITING LIVE
 
 Ο φρουρός των αγορών απέρριπτε το `invoices.create` του προσωπικού. [Checkpoint](CHANGES/2026-12-22-staff-invoice-photo-draft.md)
+
+## 26/12/2026 — «Σύνδεση συνεργατών με Claude» στο σωστό μενού · ASSIGNED Claude · AWAITING LAB
+
+Branch `fix/claude-connect-visible`. [Checkpoint](CHANGES/2026-12-26-claude-connect-visible.md)
 
 ## 26/12/2026 — Super Admin: παλιός πελάτης μετά από νέα σύνδεση · ASSIGNED Claude · AWAITING LAB
 

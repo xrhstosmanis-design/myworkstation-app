@@ -1,9 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {pathToFileURL} from 'node:url';
 const root=new URL('../../',import.meta.url).pathname;
-const {default:sharp}=await import(pathToFileURL(`${root}/node_modules/sharp/lib/index.js`).href);
+const {default:sharp}=await import('sharp');
 function loader(filename){
  const source=readFileSync(filename,'utf8').replace(/^import .*;\r?\n/gm,'').replace(/^export /gm,'');
  return new Function('sharp',`${source}\nreturn invoiceAssistantImageViews;`)(sharp);

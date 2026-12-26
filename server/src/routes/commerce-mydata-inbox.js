@@ -225,6 +225,26 @@ function markXmlLinesChecked(db,companyId,storeId,inboxId){
     WHERE "companyId"=${companyId} AND "storeId"=${storeId} AND "inboxId"=${inboxId}`;
 }
 
+// The receiving health lives with the connection, so a restart or deploy does not erase it.
+// It never blocks or fails a receiving run.
+// One failed check is retried in 15 minutes; only two hours without a success is an interruption.
+export function myDataSyncState({watched,lastSyncAt,lastSyncError,failingSince},now=Date.now()){
+  if(!watched)return "NOT_WATCHED";
+  const since=lastSyncAt||failingSince;
+  if(since&&now-Date.parse(since)>2*3600000)return "INTERRUPTED";
+  return lastSyncError?"RETRYING":lastSyncAt?"OK":"UNKNOWN";
+}
+export async function recordSyncHealth(db,{companyId,storeId},error=null){
+  const at=new Date().toISOString();
+  const lastError=!error?null:String(error.code==='MYDATA_HTTP_ERROR'||error.status===409?error.message:"Ο τελευταίος έλεγχος δεν ολοκληρώθηκε.").slice(0,400);
+  try{
+    if(!error)await db.$executeRaw`UPDATE "StoreIntegrationCredential" SET "metadataJson"=COALESCE("metadataJson",'{}'::jsonb)||jsonb_build_object('myDataSyncHealth',jsonb_build_object('lastSyncAt',${at}::text,'lastTriedAt',${at}::text,'failures',0))
+      WHERE "companyId"=${companyId} AND "storeId"=${storeId} AND "kind"='MYDATA'`;
+    else await db.$executeRaw`UPDATE "StoreIntegrationCredential" SET "metadataJson"=COALESCE("metadataJson",'{}'::jsonb)||jsonb_build_object('myDataSyncHealth',COALESCE("metadataJson"->'myDataSyncHealth','{}'::jsonb)||jsonb_build_object('lastTriedAt',${at}::text,'lastError',${lastError}::text,
+        'failures',COALESCE(("metadataJson"->'myDataSyncHealth'->>'failures')::int,0)+1,'failingSince',COALESCE("metadataJson"->'myDataSyncHealth'->>'failingSince',${at}::text)))
+      WHERE "companyId"=${companyId} AND "storeId"=${storeId} AND "kind"='MYDATA'`;
+  }catch{console.warn("myDATA receiving health was not recorded.")}
+}
 export function syncMyDataStore(req,{db=prisma}={}){
   assertCustomerDemoOutboundAllowed({companyId:req.user.companyId,storeId:req.body.storeId});
   const scope={companyId:req.user.companyId,storeId:req.body.storeId};
@@ -233,20 +253,22 @@ export function syncMyDataStore(req,{db=prisma}={}){
   const delegated=req.user.staffAccess===true,running=syncInFlight.get(key);
   if(running)return delegated||running.delegated
     ?Promise.reject(syncError("Υπάρχει ήδη λήψη myDATA σε εξέλιξη.",409)):running.promise;
-  let admitted=false;
+  let admitted=false,attempted=false;
   const run=db.$transaction(async lock=>{
     const held=await lock.$queryRaw`SELECT pg_try_advisory_xact_lock(hashtextextended(${lifecycleMyDataLockKey(scope)},0)) AS "held"`;
     if(!held[0]?.held)throw syncError("Υπάρχει ήδη λήψη myDATA σε εξέλιξη.",409);
     assertCustomerDemoOutboundAllowed({companyId:req.user.companyId,storeId:req.body.storeId});
     if(req.user.companyId!==scope.companyId||req.body.storeId!==scope.storeId)throw syncError('Η επιλογή καταστήματος άλλαξε πριν από τη λήψη.',409);
     await assertLifecycleMutation(lock,scope,generation);
+    // A refused staff grant says nothing about the connection; a missing branch mapping does.
+    attempted=!delegated;
     // Keep the live grant out of the long-lived advisory lock transaction:
     // revocations must be able to take effect between receiving pages.
     await ensureMyDataBranchSchema(db);
     const branch=delegated?await verifyDelegatedMyDataSync(db,req):await resolveMyDataRecipientBranch(db,scope.companyId,scope.storeId,false);
-    admitted=true;
+    admitted=attempted=true;
     return performSync(req,branch);
-  },{timeout:3600000,maxWait:5000}).then(result=>{syncStatus.set(key,{lastSyncAt:new Date().toISOString(),lastSyncError:null});return result},error=>{if(admitted)syncStatus.set(key,{...syncStatus.get(key),lastSyncError:error.code==='MYDATA_HTTP_ERROR'?error.message:"Ο τελευταίος έλεγχος δεν ολοκληρώθηκε."});throw error}).finally(()=>syncInFlight.delete(key));
+  },{timeout:3600000,maxWait:5000}).then(async result=>{syncStatus.set(key,{lastSyncAt:new Date().toISOString(),lastSyncError:null});await recordSyncHealth(db,scope);return result},async error=>{if(attempted&&![400,403,404].includes(error.status))await recordSyncHealth(db,scope,error);if(admitted)syncStatus.set(key,{...syncStatus.get(key),lastSyncError:error.code==='MYDATA_HTTP_ERROR'?error.message:"Ο τελευταίος έλεγχος δεν ολοκληρώθηκε."});throw error}).finally(()=>syncInFlight.delete(key));
   syncInFlight.set(key,{promise:run,delegated});return run;
 }
 // Historical recovery for verified provider URL formats. Panormou has a November-only rollout.
@@ -747,12 +769,12 @@ router.post("/documents/mydata/sync",requireCompanyModule("DOCUMENTS"),async(req
 
 // Uses the same receiving service and entitlement checks; never approves or pays.
 let workerStarted=false,workerBusy=false;
-export async function runMyDataReceivingSweep(){
+export async function runMyDataReceivingSweep({minAgeMs=0}={}){
     if(backgroundDrain.stopping||workerBusy)return;workerBusy=true;
     try{
       await Promise.all([ensureSchema(),ensureStoreIntegrationSchema()]);
-      const targets=await prisma.$queryRaw`SELECT c."companyId",c."storeId" FROM "StoreIntegrationCredential" c JOIN "Store" s ON s."id"=c."storeId" AND s."companyId"=c."companyId" WHERE c."kind"='MYDATA' AND c."enabled"=true AND (c."environment"='PRODUCTION' OR (c."environment"='SANDBOX' AND c."companyId"=${xmlDraftLabCompanyId} AND c."storeId"=${xmlDraftLabStoreId})) AND s."active"=true AND c."companyId" NOT ILIKE 'customer-demo-%' AND c."storeId" NOT ILIKE 'customer-demo-%' ORDER BY c."companyId",c."storeId"`;
-      for(const target of targets){if(backgroundDrain.stopping)break;if(isCustomerDemoTenant(target))continue;try{
+      const targets=await prisma.$queryRaw`SELECT c."companyId",c."storeId",c."metadataJson"->'myDataSyncHealth'->>'lastTriedAt' AS "lastTriedAt" FROM "StoreIntegrationCredential" c JOIN "Store" s ON s."id"=c."storeId" AND s."companyId"=c."companyId" WHERE c."kind"='MYDATA' AND c."enabled"=true AND (c."environment"='PRODUCTION' OR (c."environment"='SANDBOX' AND c."companyId"=${xmlDraftLabCompanyId} AND c."storeId"=${xmlDraftLabStoreId})) AND s."active"=true AND c."companyId" NOT ILIKE 'customer-demo-%' AND c."storeId" NOT ILIKE 'customer-demo-%' ORDER BY c."companyId",c."storeId"`;
+      for(const target of targets){if(backgroundDrain.stopping)break;if(isCustomerDemoTenant(target))continue;if(minAgeMs&&target.lastTriedAt&&Date.now()-Date.parse(target.lastTriedAt)<minAgeMs)continue;try{
         const state=await companyModuleState(target.companyId);
         if(!state?.licenseAllowed||!state.activeModules.includes("DOCUMENTS"))continue;
         const owners=await prisma.$queryRaw`SELECT u."id" FROM "User" u WHERE u."role"='OWNER' AND (u."companyId"=${target.companyId} OR EXISTS (SELECT 1 FROM "OwnerCompanyAccess" a WHERE a."ownerId"=u."id" AND a."companyId"=${target.companyId})) ORDER BY u."id" LIMIT 1`;
@@ -769,16 +791,21 @@ export async function runMyDataReceivingSweep(){
 export function startMyDataReceivingWorker(){
   if(backgroundDrain.stopping||workerStarted)return;workerStarted=true;
   const timer=setInterval(()=>backgroundDrain.track(runMyDataReceivingSweep()),15*60*1000);timer.unref?.();
-  backgroundDrain.onStop(()=>clearInterval(timer));
+  // Every restart used to start the 15 minutes again, so frequent deploys could keep postponing the receiving.
+  const early=setTimeout(()=>backgroundDrain.track(runMyDataReceivingSweep({minAgeMs:12*60*1000})),2*60*1000);early.unref?.();
+  backgroundDrain.onStop(()=>{clearInterval(timer);clearTimeout(early)});
 }
 
 router.get("/documents/mydata/status",requireCompanyModule("DOCUMENTS"),async(req,res,next)=>{try{
   await Promise.all([ensureSchema(),ensureStoreIntegrationSchema()]);const storeId=String(req.query.storeId||"");
   const store=await prisma.store.findFirst({where:{id:storeId,companyId:req.user.companyId},select:{id:true}});if(!store)return res.status(404).json({error:"Δεν βρέθηκε το κατάστημα."});
-  const configured=await prisma.$queryRaw`SELECT "environment","enabled" FROM "StoreIntegrationCredential" WHERE "companyId"=${req.user.companyId} AND "storeId"=${store.id} AND "kind"='MYDATA' LIMIT 1`;
+  const configured=await prisma.$queryRaw`SELECT "environment","enabled","metadataJson"->'myDataSyncHealth' AS "health" FROM "StoreIntegrationCredential" WHERE "companyId"=${req.user.companyId} AND "storeId"=${store.id} AND "kind"='MYDATA' LIMIT 1`;
   const stats=await prisma.$queryRaw`SELECT COUNT(*)::int AS "documents",MAX("fetchedAt") AS "lastSyncAt" FROM "MyDataInboundDocument" WHERE "companyId"=${req.user.companyId} AND "storeId"=${store.id}`;
   const lifecycle=await prisma.$transaction(tx=>readLifecycleGeneration(tx,{companyId:req.user.companyId,storeId:store.id})),status=syncStatus.get(syncStatusKey(req.user.companyId,store.id,lifecycle.generation));
-  const row=configured[0];res.json({configured:Boolean(row),enabled:Boolean(row?.enabled),environment:row?.environment||null,labLocked:!["SANDBOX","PRODUCTION"].includes(row?.environment),documents:stats[0]?.documents||0,lastSyncAt:status?.lastSyncAt||null,lastReceivedAt:stats[0]?.lastSyncAt||null,lastSyncError:status?.lastSyncError||null,serverAutomatic:row?.environment==="PRODUCTION",automaticIntervalMinutes:15,stockUpdated:false});
+  const row=configured[0],health=row?.health||{},lastSyncAt=health.lastSyncAt||status?.lastSyncAt||null,lastSyncError=health.lastTriedAt?health.lastError||null:status?.lastSyncError||null;
+  const watched=row?.environment==="PRODUCTION"&&row.enabled;
+  res.json({configured:Boolean(row),enabled:Boolean(row?.enabled),environment:row?.environment||null,labLocked:!["SANDBOX","PRODUCTION"].includes(row?.environment),documents:stats[0]?.documents||0,lastSyncAt,lastReceivedAt:stats[0]?.lastSyncAt||null,lastSyncError,lastTriedAt:health.lastTriedAt||null,failingSince:health.failingSince||null,
+    syncState:myDataSyncState({watched,lastSyncAt,lastSyncError,failingSince:health.failingSince}),serverAutomatic:row?.environment==="PRODUCTION",automaticIntervalMinutes:15,stockUpdated:false});
 }catch(error){next(error)}});
 
 export default router;
