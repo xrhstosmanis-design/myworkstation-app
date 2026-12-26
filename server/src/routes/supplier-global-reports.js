@@ -4,6 +4,7 @@ import {z} from "zod";
 import * as XLSX from "xlsx";
 import {prisma} from "../prisma.js";
 import {supplierReportDate} from "../lib/supplier-report-date.js";
+import {supplierInvoiceTotals} from "../lib/supplier-invoice-totals.js";
 
 import { postedSupplierPayment } from "../lib/supplier-payment-reporting.js";
 import { ensureSupplierControlSchema } from "./supplier-control.js";
@@ -126,8 +127,8 @@ router.get("/reports/balances/export",async(req,res,next)=>{try{
 
 router.get("/reports/invoices",async(req,res,next)=>{try{
   const companyId=req.user.companyId,{from,to,supplierId,text}=parseQuery(req.query),suppliers=await supplierOptions(companyId);
-  const rows=await prisma.$queryRaw`SELECT d."id",d."documentType",d."documentNumber",d."documentDate",d."totalNet",d."totalVat",d."totalGross",d."status",d."sourceType",s."id" AS "supplierId",s."name" AS "supplierName",s."supplierCategory",st."name" AS "storeName" FROM "PurchaseDocument" d LEFT JOIN "Supplier" s ON s."id"=d."supplierId" AND s."companyId"=d."companyId" JOIN "Store" st ON st."id"=d."storeId" WHERE d."companyId"=${companyId} AND d."documentDate">=${from} AND d."documentDate"<=${to} AND (${supplierId}::text IS NULL OR d."supplierId"=${supplierId}) AND (${text}::text IS NULL OR COALESCE(d."documentNumber",'') ILIKE ${text} OR COALESCE(s."name",'') ILIKE ${text}) ORDER BY d."documentDate" DESC LIMIT 3000`;
-  const items=rows.map(r=>({...r,totalNet:n(r.totalNet),totalVat:n(r.totalVat),totalGross:n(r.totalGross)})),summary=items.reduce((a,r)=>{a.count++;a.net+=r.totalNet;a.vat+=r.totalVat;a.gross+=r.totalGross;return a},{count:0,net:0,vat:0,gross:0});res.json({from,to,suppliers,items,summary});
+  const rows=await prisma.$queryRaw`SELECT d."id",d."documentType",d."documentNumber",d."documentDate",d."totalNet",d."totalVat",d."totalGross",d."status",d."sourceType",s."id" AS "supplierId",s."name" AS "supplierName",s."supplierCategory",st."name" AS "storeName",EXISTS(SELECT 1 FROM "PurchaseDocument" posted WHERE posted."id"=d."purchaseOrderId" AND posted."companyId"=d."companyId" AND posted."status"='APPROVED') AS "postedCopy" FROM "PurchaseDocument" d LEFT JOIN "Supplier" s ON s."id"=d."supplierId" AND s."companyId"=d."companyId" JOIN "Store" st ON st."id"=d."storeId" WHERE d."companyId"=${companyId} AND d."documentDate">=${from} AND d."documentDate"<=${to} AND (${supplierId}::text IS NULL OR d."supplierId"=${supplierId}) AND (${text}::text IS NULL OR COALESCE(d."documentNumber",'') ILIKE ${text} OR COALESCE(s."name",'') ILIKE ${text}) ORDER BY d."documentDate" DESC LIMIT 3000`;
+  const items=rows.map(r=>({...r,totalNet:n(r.totalNet),totalVat:n(r.totalVat),totalGross:n(r.totalGross)})),summary=supplierInvoiceTotals(items);res.json({from,to,suppliers,items,summary});
 }catch(error){next(error)}});
 
 router.get("/reports/payments",async(req,res,next)=>{try{
@@ -138,7 +139,7 @@ router.get("/reports/payments",async(req,res,next)=>{try{
 
 router.get("/reports/purchases",async(req,res,next)=>{try{
   const companyId=req.user.companyId,{from,to,supplierId}=parseQuery(req.query),suppliers=await supplierOptions(companyId);
-  const rows=await prisma.$queryRaw`SELECT s."id" AS "supplierId",s."name" AS "supplierName",COUNT(d."id")::int AS documents,COALESCE(SUM(d."totalNet"),0) AS net,COALESCE(SUM(d."totalVat"),0) AS vat,COALESCE(SUM(d."totalGross"),0) AS gross FROM "PurchaseDocument" d JOIN "Supplier" s ON s."id"=d."supplierId" AND s."companyId"=d."companyId" WHERE d."companyId"=${companyId} AND d."status"='APPROVED' AND d."documentDate">=${from} AND d."documentDate"<=${to} AND (${supplierId}::text IS NULL OR d."supplierId"=${supplierId}) GROUP BY s."id",s."name" ORDER BY gross DESC`;
+  const rows=await prisma.$queryRaw`SELECT s."id" AS "supplierId",s."name" AS "supplierName",COUNT(d."id")::int AS documents,COALESCE(SUM(CASE WHEN d."documentType"='CREDIT_NOTE' THEN -ABS(d."totalNet") ELSE d."totalNet" END),0) AS net,COALESCE(SUM(CASE WHEN d."documentType"='CREDIT_NOTE' THEN -ABS(d."totalVat") ELSE d."totalVat" END),0) AS vat,COALESCE(SUM(CASE WHEN d."documentType"='CREDIT_NOTE' THEN -ABS(d."totalGross") ELSE d."totalGross" END),0) AS gross FROM "PurchaseDocument" d JOIN "Supplier" s ON s."id"=d."supplierId" AND s."companyId"=d."companyId" WHERE d."companyId"=${companyId} AND d."status"='APPROVED' AND d."documentDate">=${from} AND d."documentDate"<=${to} AND (${supplierId}::text IS NULL OR d."supplierId"=${supplierId}) GROUP BY s."id",s."name" ORDER BY gross DESC`;
   const items=rows.map(r=>({...r,documents:n(r.documents),net:n(r.net),vat:n(r.vat),gross:n(r.gross)})),summary=items.reduce((a,r)=>{a.documents+=r.documents;a.net+=r.net;a.vat+=r.vat;a.gross+=r.gross;return a},{documents:0,net:0,vat:0,gross:0});items.forEach(r=>r.percentOfTotal=summary.gross?r.gross/summary.gross*100:0);res.json({from,to,suppliers,items,summary});
 }catch(error){next(error)}});
 

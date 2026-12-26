@@ -43,7 +43,9 @@ export function summarizeOrder(data) {
   if (unmatched.length) warnings.push(`${unmatched.length} γραμμές χωρίς αντιστοίχιση είδους.`);
   if (packZero.length) warnings.push(`${packZero.length} γραμμές κιβωτίου χωρίς τεμάχια ανά κιβώτιο.`);
   for (const c of Array.isArray(data?.cardChangeWarnings) ? data.cardChangeWarnings : [])
-    warnings.push(`«${c.name}» πάει στην καρτέλα «${c.currentCard}», ενώ σε ${c.previousInvoices} προηγούμενα τιμολόγια πήγαινε στην «${c.previousCard}». Έλεγξε το είδος.`);
+    warnings.push(c.kind === 'SIZE_MISMATCH' ? `«${c.name}» γράφει ${c.invoiceMl} ml αλλά πάει στην καρτέλα «${c.currentCard}». Έλεγξε το είδος.`
+      : c.kind === 'CARD_MISMATCH' ? `«${c.name}» πάει στην καρτέλα «${c.currentCard}» που δεν μοιάζει· μήπως είναι η «${c.suggestedCard}»; Έλεγξε το είδος.`
+      : `«${c.name}» πάει στην καρτέλα «${c.currentCard}», ενώ σε ${c.previousInvoices} προηγούμενα τιμολόγια πήγαινε στην «${c.previousCard}». Έλεγξε το είδος.`);
   for (const v of Array.isArray(data?.cardVatWarnings) ? data.cardVatWarnings : [])
     warnings.push(`«${v.currentCard}»${v.sku ? ` (${v.sku})` : ''}: το τιμολόγιο γράφει ΦΠΑ ${v.invoiceVat}% και η καρτέλα ${v.cardVat}%. Με τον ΦΠΑ της καρτέλας βγαίνει η απόδειξη· αν το τιμολόγιο είναι σωστό, διόρθωσε την καρτέλα.`);
   return {
