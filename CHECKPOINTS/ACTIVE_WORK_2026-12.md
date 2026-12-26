@@ -946,3 +946,7 @@ Branch `claude/mydata-xml-draft-fallback-20261219`. Γενίκευση της ε
 ## 18/12/2026 — Νέο ενεργό μητρώο · DOCS + CI POLICY / AWAITING CI
 
 Branch `claude/active-work-2026-12-split`. Νέο `ACTIVE_WORK_2026-12.md` με σύνδεσμο προς το προηγούμενο. Ο έλεγχος checkpoint του CI, το test του, το `AGENTS.md` και τα δύο pilot workflows δείχνουν πλέον εδώ. Καμία αλλαγή εφαρμογής. [Checkpoint](CHANGES/2026-12-18-active-work-new-file.md).
+
+## 26/12/2026 — Δώρα με 0,01 €: κλείνει και το δεύτερο σημείο κόστους · ASSIGNED Claude · AWAITING CI
+
+Branch `fix/token-gifts-posting-cost-20261226`. Η προστασία της 24/12 (#4969) έλειπε από την κύρια εγγραφή κόστους στην καταχώριση αγοράς. Κεντρικά, για όλα τα καταστήματα. Μία φορά: κόστος 5 καρτελών (Δράκου 2, Ριζαρείου 1, Αχαρνών 2). LAB NOT TESTED. [Checkpoint](CHANGES/2026-12-26-token-gifts-posting-cost.md)
