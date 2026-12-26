@@ -42,6 +42,16 @@ export function sameSupplierReceiptForReview(left,right){
   &&left.documentType&&left.documentType===right.documentType
   &&Number.isFinite(a)&&Number.isFinite(b)&&a>0&&b>0&&Math.abs(a-b)<=.050001);
 }
+// 26/12/2026: ίδιος αριθμός, ημέρα, τύπος και ποσό σε δύο καρτέλες προμηθευτή (OHONOS χωρίς ΑΦΜ, ΜΟΥΧΑΛΗΣ με λάθος ΑΦΜ)
+// ή με άλλη ανάγνωση της σειράς (ΤΛΔΑ/ΤΛΑ, 01 166478/166478). Μόνο για έλεγχο, ποτέ για αυτόματη ένωση.
+// Άλλη τυπωμένη σειρά (505 / 506) είναι άλλο τιμολόγιο· η μία σειρά πρέπει να λείπει ή να είναι ελλιπής ανάγνωση της άλλης.
+const seriesReadingOf=(left,right)=>{const [short,long]=left.length<=right.length?[left,right]:[right,left];let i=0;for(const c of long)if(c===short[i])i++;return i===short.length};
+export function sameNumberReceiptForReview(left,right){
+ const a=invoiceNumberParts(left.documentNumber),b=invoiceNumberParts(right.documentNumber);
+ const grossA=amount(left.totalGross),grossB=amount(right.totalGross);
+ return Boolean(a.number.length>=4&&a.number===b.number&&seriesReadingOf(a.series,b.series)&&day(left.documentDate)&&day(left.documentDate)===day(right.documentDate)
+  &&left.documentType&&left.documentType===right.documentType&&grossA>0&&grossB>0&&Math.abs(grossA-grossB)<=.050001);
+}
 // Long numeric-only spellings can corroborate an OCR date discrepancy.
 // This key is review-only: numeric series and strict reuse stay unchanged.
 const longNumericReviewKey=value=>{
@@ -592,9 +602,9 @@ export async function assertInvoiceStockAvailable(tx,{companyId,storeId,sourceDo
      AND ABS(d."totalGross"-${amount(doc.totalGross)})<=0.050001
      AND ((REGEXP_REPLACE(COALESCE(s."taxId",''),'[^0-9]','','g')=${tax(doc.supplierTaxId)} AND ${Boolean(tax(doc.supplierTaxId))})
      OR (COALESCE(NULLIF(LTRIM(SUBSTRING(d."documentNumber" FROM '([0-9]+)[^0-9]*$'),'0'),''),'0')=${parts.number}
-     AND REGEXP_REPLACE(TRANSLATE(UPPER(REGEXP_REPLACE(COALESCE(d."documentNumber",''),'[0-9]+[^0-9]*$','')),'ABEHIKMNOPTXYZ','ΑΒΕΗΙΚΜΝΟΡΤΧΥΖ'),'[^A-ZΑ-Ω0-9]','','g')=${parts.series})) LIMIT 21`;
+     AND (${parts.number.length>=4} OR REGEXP_REPLACE(TRANSLATE(UPPER(REGEXP_REPLACE(COALESCE(d."documentNumber",''),'[0-9]+[^0-9]*$','')),'ABEHIKMNOPTXYZ','ΑΒΕΗΙΚΜΝΟΡΤΧΥΖ'),'[^A-ZΑ-Ω0-9]','','g')=${parts.series}))) LIMIT 21`;
    const acknowledged=duplicates.length?await acknowledgedDuplicates(tx,{companyId,storeId,sourceDocumentId}):new Set();
-   const flagged=duplicates.filter(other=>!acknowledged.has('DOC:'+other.id)&&(sameInvoiceIdentityForReview(doc,other)||sameSupplierReceiptForReview(doc,other)||sameGroupedNumberReceiptForReview(doc,other)));
+   const flagged=duplicates.filter(other=>!acknowledged.has('DOC:'+other.id)&&(sameInvoiceIdentityForReview(doc,other)||sameSupplierReceiptForReview(doc,other)||sameNumberReceiptForReview(doc,other)||sameGroupedNumberReceiptForReview(doc,other)));
    const other=flagged[0],when=other?.documentDate?new Date(other.documentDate).toISOString().slice(0,10).split("-").reverse().join("/"):null;
    if(duplicates.length>20||flagged.length)throw Object.assign(error(`Πιθανό διπλό τιμολόγιο ${doc.documentNumber}: υπάρχουν δύο ενεργά πρόχειρα με κοινά στοιχεία προμηθευτή ή αριθμού, ημερομηνία, τύπο και κοντινό ποσό.${other?` Θεωρείται διπλό με το ${other.documentNumber||"χωρίς αριθμό"}${when?` της ${when}`:""} (${Number(other.totalGross).toFixed(2).replace(".",",")} €).`:""} Έλεγξε τα πρωτότυπα και τον προμηθευτή πριν από την καταχώρηση. Δεν έγινε κίνηση αποθήκης.`,"INVOICE_DUPLICATE_REVIEW_REQUIRED"),other?{duplicateOf:{documentId:other.id,orderId:other.orderId,documentNumber:other.documentNumber,documentDate:other.documentDate,totalGross:Number(other.totalGross)}}:{});
   }
