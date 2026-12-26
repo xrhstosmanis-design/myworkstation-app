@@ -1,7 +1,7 @@
-// 26/12/2026 — Διεύθυνση email ανά κατάστημα ως ψευδώνυμο στο κεντρικό domain (απόφαση ιδιοκτήτη MyWorkStation): π.χ.
-// diadoxou@<domain του MAIL_FROM>, με προώθηση στο κεντρικό γραμματοκιβώτιο από το οποίο φεύγουν τα email του MyWorkStation.
+// 26/12/2026 — Διεύθυνση email ανά κατάστημα στο κεντρικό γραμματοκιβώτιο (απόφαση ιδιοκτήτη MyWorkStation): π.χ.
+// support+diadoxou@myworkstation.gr για αποστολέα support@myworkstation.gr.
 // Οι προμηθευτές απαντούν στο κατάστημα· η απάντηση φτάνει κεντρικά και διαβάζεται αυτόματα (αιτήματα καρτέλας πελάτη).
-// Τα ψευδώνυμα δημιουργούνται μία φορά στη φιλοξενία του domain (Forwarders). Διαφορετικό από το «Email καταστήματος» (#5015),
+// Διαφορετικό από το «Email καταστήματος» (#5015),
 // όπου κάθε κατάστημα συνδέει δικό του Gmail για ανάγνωση. Χωρίς αλλαγή σχήματος.
 export const STORE_ALIAS_NAMES = Object.freeze({
   cmulmjjoc000qqlbf2bn2ifj0: 'diadoxou',
@@ -21,18 +21,21 @@ export function aliasSlug(name) {
   const latin = String(name || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/ου/g, 'ou').replace(/[α-ω]/g, c => GREEK[c] || '');
   return latin.split(/[^a-z0-9]+/).filter(w => w && !STOP.has(w) && !/^\d+$/.test(w)).join('').slice(0, 24) || 'store';
 }
-export function aliasDomain(env = process.env) {
-  const d = String(env.MAIL_FROM || env.SMTP_USER || '').trim().toLowerCase().split('@')[1] || '';
-  return /^[a-z0-9-]+(\.[a-z0-9-]+)+$/.test(d) ? d : null;
+export function aliasBase(env = process.env) {
+  const from = String(env.MAIL_FROM || env.SMTP_USER || '').trim().toLowerCase();
+  const [local, domain] = from.split('@');
+  return local && /^[a-z0-9._-]+$/.test(local) && /^[a-z0-9-]+(\.[a-z0-9-]+)+$/.test(domain || '') ? {local: local.split('+')[0], domain} : null;
 }
-// STORE_EMAIL_ALIASES_ENABLED=false μέχρι να δημιουργηθούν τα ψευδώνυμα στη φιλοξενία· αλλιώς οι απαντήσεις θα χάνονταν.
+export const aliasDomain = (env = process.env) => aliasBase(env)?.domain || null;
+const address = (store, base) => `${base.local}+${STORE_ALIAS_NAMES[store.id] || aliasSlug(store.name)}@${base.domain}`;
+// 26/12/2026: διεύθυνση «support+diadoxou@myworkstation.gr» (subaddressing): παραδίδεται στο ίδιο κεντρικό γραμματοκιβώτιο
+// χωρίς προωθήσεις (δοκιμή 26/12: δεν επέστρεψε). Ενεργό εκτός αν STORE_EMAIL_ALIASES_ENABLED=false.
 export function storeAlias(store, env = process.env) {
-  if (String(env.STORE_EMAIL_ALIASES_ENABLED || '').toLowerCase() !== 'true') return null;
-  const domain = aliasDomain(env);
-  if (!domain || !store?.id) return null;
-  return `${STORE_ALIAS_NAMES[store.id] || aliasSlug(store.name)}@${domain}`;
+  if (String(env.STORE_EMAIL_ALIASES_ENABLED || '').toLowerCase() === 'false') return null;
+  const base = aliasBase(env);
+  return base && store?.id ? address(store, base) : null;
 }
 export function aliasList(stores, env = process.env) {
-  const domain = aliasDomain(env);
-  return stores.map(s => ({storeId: s.id, storeName: s.name, alias: domain ? `${STORE_ALIAS_NAMES[s.id] || aliasSlug(s.name)}@${domain}` : null}));
+  const base = aliasBase(env);
+  return stores.map(s => ({storeId: s.id, storeName: s.name, alias: base ? address(s, base) : null}));
 }

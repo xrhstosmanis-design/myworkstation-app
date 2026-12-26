@@ -15,3 +15,9 @@
 
 Ενεργοποίηση: δημιουργία προωθήσεων (Forwarders) `<όνομα>@<domain>` → κεντρικό γραμματοκιβώτιο στη φιλοξενία, μετά `STORE_EMAIL_ALIASES_ENABLED=true` στο Render.
 Έλεγχος: `server/test/supplier-statements.test.js`, `supplier-statement-replies.test.js`, `automatic-report-smtp-transport.test.js`.
+
+## Ενημέρωση 26/12/2026 15:10 — διευθύνσεις με «+» αντί για προωθήσεις
+Το MAIL_FROM είναι `support@myworkstation.gr` (το myworkstationapp.gr δεν υπάρχει· email στο mail-gr.securemail.pro, DNS Cloudflare).
+Δοκιμαστικό email από xrhstosmanis@gmail.com στο `support+diadoxou@myworkstation.gr` (26/12 15:02) δεν επέστρεψε μετά από 3′.
+Οι διευθύνσεις γίνονται `support+<όνομα>@myworkstation.gr` (π.χ. support+diadoxou@…, support+kat@…), χωρίς προωθήσεις, και είναι
+ενεργές εκτός αν `STORE_EMAIL_ALIASES_ENABLED=false`. Εκκρεμεί επιβεβαίωση ότι το δοκιμαστικό φάνηκε στο γραμματοκιβώτιο support@.
