@@ -12,7 +12,7 @@ Branch `fix/stock-analysis-unit-cost-20261226`. Κοινός κανόνας κό
 
 ## 26/12/2026 — Αυτόματη ΠΑΡΟΧΗ σε όλες τις κάρτες (κανόνας κατηγορίας) · ASSIGNED Claude · AWAITING CI
 
-Branch `feat/category-companion-20261226`. Κάθε είδος μιας κατηγορίας φέρνει μόνο του στο ταμείο ένα συνοδευτικό είδος, ανά κατάστημα. LAB NOT TESTED. [Checkpoint](CHANGES/2026-12-26-category-companion.md)
+Ο μηχανισμός #5055 DEPLOYED. Ενεργοποίηση σε Διαδόχου, Δράκου, Ψυχικό: `fix/enable-card-fee-20261226`. Κάθε είδος μιας κατηγορίας φέρνει μόνο του στο ταμείο ένα συνοδευτικό είδος, ανά κατάστημα. LAB NOT TESTED. [Checkpoint](CHANGES/2026-12-26-category-companion.md)
 
 ## 26/12/2026 — Email καταστήματος: εισερχόμενα διεύθυνσης καταστήματος + αντίγραφο αναφορών · ASSIGNED Claude · AWAITING CI
 

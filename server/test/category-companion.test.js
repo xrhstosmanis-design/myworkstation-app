@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
 import {addSetCartProduct,removeSetCartProduct,setCartProductQuantity,autoCompanionInCart} from '../../client/src/components/store/pos-set-cart.js';
 import {companionCatalog,readCategoryCompanion,saveCategoryCompanion} from '../src/lib/category-companion.js';
+import {enableCardServiceFee} from '../scripts/enable-card-service-fee-20261226.js';
 import {callClaudeTool} from '../src/integrations/claude-workstation/tools.js';
 import {createConfirmations} from '../src/integrations/claude-workstation/confirmations.js';
 
@@ -86,5 +87,11 @@ test('native: rule covers old and new cards of one store, replaces identical own
   await saveCategoryCompanion(db,owner,body({relatedProductId:null}));
   assert.equal((await catalog(['a']))[0].isSet,false);
   assert.equal(Number((await db.$queryRaw`SELECT count(*) AS n FROM "StoreOperatorAudit"`)[0].n),2);
+  const once=[{companyId:'company',storeId:'store',categoryId:'cards',relatedProductId:'fee'},{companyId:'company',storeId:'second',categoryId:'cards',relatedProductId:'fee'}];
+  assert.deepEqual(await enableCardServiceFee(db,once),{stores:0,products:0},'an owner decision and an unexpected price both stay as they are');
+  await db.$executeRaw`UPDATE "StoreProduct" SET "salePrice"=.5 WHERE "storeId"='second' AND "productId"='fee'`;
+  assert.deepEqual(await enableCardServiceFee(db,once),{stores:1,products:1});
+  assert.deepEqual(await enableCardServiceFee(db,once),{stores:0,products:0});
+  assert.equal((await catalog(['a'],'second'))[0].setItems[0].salePrice,.5);
  }finally{await db.$disconnect();await admin.$executeRawUnsafe(`DROP SCHEMA IF EXISTS "${schema}" CASCADE`);await admin.$disconnect()}
 });
