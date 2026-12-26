@@ -453,11 +453,14 @@ router.patch("/:orderId",async(req,res,next)=>{
           if(agg.stockQuantity!==0)await tx.$executeRaw`
             INSERT INTO "StockMovement" ("id","storeId","productId","movementType","quantity","unitCost","sourceType","sourceId","note","createdByUserId")
             VALUES (${id()},${found.storeId},${productId},'PURCHASE',${agg.stockQuantity},${(agg.stockNet+agg.stockExcise)/agg.stockQuantity},'PURCHASE_ORDER',${found.id},${`Οριστικοποίηση αγοράς ${effectiveInvoiceNumber||found.id}`},${req.user.tokenType==="STORE_OPERATOR"?null:req.user.id})`;
-          await tx.$executeRaw`
+          // Free goods, also when billed a token amount, never replace the known cost
+          // (same rule as applyPackStockCorrectionInTransaction).
+          if(landedUnitCost>0)await tx.$executeRaw`
             UPDATE "Product" SET
               "costPrice"=${landedUnitCost},
               "updatedAt"=NOW()
-            WHERE "id"=${productId} AND "companyId"=${companyId}`;
+            WHERE "id"=${productId} AND "companyId"=${companyId}
+              AND NOT (${landedUnitCost}::numeric<0.03 AND ${landedUnitCost}::numeric<0.04*COALESCE("salePrice",0))`;
           if(effectiveSupplierId){
             await tx.$executeRaw`
               INSERT INTO "SupplierProductLink" ("id","companyId","supplierId","productId","supplierCode","active","source","updatedBy","updatedByName")

@@ -169,7 +169,8 @@ import {createModuleGate as createCheaperModuleGate} from "./integrations/claude
 import {createCashGuardScheduler} from "./services/cash-guard.js";
 import {createModuleGate as createCashGuardModuleGate} from "./integrations/claude-workstation/module-gate.js";
 import {createProfitGuardHandler} from "./routes/profit-guard.js";
-import {createSupplierReconciliationHandler,createSupplierEmailCandidatesHandler,createStatementPlanHandler,createStatementSendHandler} from "./routes/supplier-reconciliation.js";
+import {createSupplierReconciliationHandler,createSupplierEmailCandidatesHandler,createStatementPlanHandler,createStatementSendHandler,createStatementResultsHandler} from "./routes/supplier-reconciliation.js";
+import {createStatementRepliesScheduler} from "./services/supplier-statement-replies.js";
 import {createStatementScheduler} from "./services/supplier-statements.js";
 import {createProfitGuardScheduler} from "./services/profit-guard.js";
 import {createModuleGate as createClaudeModuleGate} from "./integrations/claude-workstation/module-gate.js";
@@ -517,6 +518,7 @@ app.get("/api/commerce/supplier-reconciliation",auth,commerceTenantGuard,require
 app.get("/api/commerce/supplier-email-candidates",auth,commerceTenantGuard,requireCompanyModule("INVENTORY"),createSupplierEmailCandidatesHandler());
 app.get("/api/commerce/supplier-statement-requests",auth,commerceTenantGuard,requireCompanyModule("INVENTORY"),createStatementPlanHandler());
 app.post("/api/commerce/supplier-statement-requests",auth,commerceTenantGuard,requireCompanyModule("INVENTORY"),createStatementSendHandler());
+app.get("/api/commerce/supplier-statement-results",auth,commerceTenantGuard,requireCompanyModule("INVENTORY"),createStatementResultsHandler());
 // 23/12/2026: Έτοιμα τιμολόγια (ανάγνωση· Ιδιοκτήτης/Super Admin).
 app.get("/api/commerce/invoice-readiness",auth,commerceTenantGuard,requireCompanyModule("INVENTORY"),createInvoiceReadinessHandler());
 app.use("/api/commerce",auth,commerceTenantGuard,commerceVatLookupRoutes);
@@ -630,6 +632,8 @@ const invoiceReadinessScheduler=createInvoiceReadinessScheduler({db:prisma,work:
 const activityReportScheduler=createActivityReportScheduler({db:prisma,work:backgroundDrain,moduleGate:activityModuleGate,buildPdf:buildActivityPdf,send:createActivityMailer()});
 const supplierStatementScheduler=createStatementScheduler({db:prisma,work:backgroundDrain,moduleGate:createReadinessModuleGate({db:prisma}),
   send:({companyId,storeId,...message})=>createAutomaticReportSmtpTransport({companyId,storeId}).sendMail(message)});
+const supplierStatementRepliesScheduler=createStatementRepliesScheduler({db:prisma,work:backgroundDrain,moduleGate:createReadinessModuleGate({db:prisma}),
+  send:({companyId,storeId,...message})=>createAutomaticReportSmtpTransport({companyId,storeId}).sendMail(message)});
 const priceCheckerBackground=createPriceCheckerBackground({
   db:prisma, work:backgroundDrain, readQuote:readStorePriceCheckerQuote,
   enabled:async ({companyId,storeId})=>{
@@ -659,6 +663,7 @@ const server=app.listen(process.env.PORT||8080,()=>{
   if(process.env.INVOICE_READINESS_ENABLED!=="false")invoiceReadinessScheduler.start();
   if(process.env.BACKOFFICE_ACTIVITY_ENABLED!=="false"){activityRecorder.start();activityReportScheduler.start();}
   if(process.env.SUPPLIER_STATEMENTS_ENABLED!=="false")supplierStatementScheduler.start();
+  if(process.env.SUPPLIER_STATEMENT_REPLIES_ENABLED!=="false")supplierStatementRepliesScheduler.start();
   monthlyInventoryCaptureScheduler.start();
   weeklyStockAlarmScheduler.start();
   priceCheckerBackground.start();

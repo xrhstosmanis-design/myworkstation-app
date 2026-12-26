@@ -2,9 +2,16 @@
 
 Συνέχεια του [`ACTIVE_WORK_2026.md`](ACTIVE_WORK_2026.md), που έφτασε τα ~460 KB και παραμένει **ανέπαφο ιστορικό** (358 εγγραφές έως 18/12/2026). Εφαρμογή του κοινού κανόνα συνέχειας στο [`COMMON_WORK_RULE.md`](../docs/roadmap/COMMON_WORK_RULE.md): όταν το Markdown μεγαλώσει, συνεχίζουμε σε νέο αρχείο με σύνδεσμο προς το προηγούμενο.
 
+## 26/12/2026 — Απλό PDF: έλεγχος προμηθευτών και καρτέλα πελάτη · ASSIGNED Claude · AWAITING CI
+
+Branch `docs/supplier-statements-guide-20261226`. PDF μίας σελίδας για #5027/#5033. [Checkpoint](CHANGES/2026-12-26-supplier-statements-guide.md)
+
 ## 26/12/2026 — Δράκου: ιστορικό συσκευασίας επανασυνδεδεμένων τιμολογίων · ASSIGNED Claude · AWAITING CI
 
 Branch `fix/drakou-relink-pack-history-20261226`. [Checkpoint](CHANGES/2026-12-26-drakou-relink-pack-history.md)
+## 26/12/2026 — Καρτέλα πελάτη: ανάγνωση απαντήσεων (IMAP) και σύγκριση · ASSIGNED Claude · AWAITING CI
+
+Branch `feat/supplier-statement-replies-20261226`. Απαντήσεις προμηθευτών με κωδικό στο θέμα → ανάγνωση Excel/PDF → σύγκριση με τιμολόγια, πληρωμές, υπόλοιπο → email στον ιδιοκτήτη. Μόνο ανάγνωση. LAB NOT TESTED. [Checkpoint](CHANGES/2026-12-26-supplier-statement-replies.md)
 
 ## 26/12/2026 — Ρυθμίσεις RBS: τμήματα ταμειακής ανά κατάστημα · `feat/rbs-store-departments` · ΠΡΟΧΕΙΡΟ
 
@@ -301,7 +308,7 @@ Branch `fix/supplier-fill-vat-same-name-20261225`. [Checkpoint](CHANGES/2026-12-
 
 ## 26/12/2026 — Μοντέλο βοηθών: `gpt-6.1-terra` · ASSIGNED Claude · AWAITING CI
 
-Branch `fix/platform-assistant-terra-20261226`. [Checkpoint](CHANGES/2026-12-26-assistant-model-terra.md)
+Branches `fix/platform-assistant-terra-20261226`, `fix/owner-assistant-terra-20261226`. [Checkpoint](CHANGES/2026-12-26-assistant-model-terra.md)
 
 ## 26/12/2026 — Βοηθός Ιδιοκτήτη και AI πρόγραμμα: τιμή και δέσμευση · ASSIGNED Claude · CI PASS · DEPLOYED 26/12 · LIVE PASS
 
@@ -479,6 +486,10 @@ CENTRAL-BACKOFFICE-ACCESS-01, ρητό αίτημα ιδιοκτήτη. Τέσσ
 ## 22/12/2026 — Πρόχειρο τιμολογίου από φωτογραφίες για χειριστές με δικαίωμα · `fix/staff-invoice-photo-draft-20261222` · AWAITING LIVE
 
 Ο φρουρός των αγορών απέρριπτε το `invoices.create` του προσωπικού. [Checkpoint](CHANGES/2026-12-22-staff-invoice-photo-draft.md)
+
+## 26/12/2026 — Εβδομαδιαία αναφορά BackOffice στον ιδιοκτήτη · ASSIGNED Claude · AWAITING LAB
+
+Branch `feature/backoffice-activity-report` (#5029). Χρόνος και εργασίες ανά χρήστη BackOffice, κάθε Δευτέρα, μόνο σε καταστήματα με «Σύνδεση με Claude». Κλειστή αρχικά, με ενημέρωση εργαζομένων. LAB NOT TESTED. [Checkpoint](CHANGES/2026-12-26-backoffice-activity-report.md)
 
 ## 2026-12-22 — Αποκατάσταση εκκίνησης production (mws_preserve_online_transaction_actor)
 - Κατάσταση: PR ανοιχτό. Τα deploys μετά το ba0a8f9 αποτύγχαναν στον έλεγχο reviewed database guard.
@@ -944,6 +955,6 @@ Branch `claude/mydata-xml-draft-fallback-20261219`. Γενίκευση της ε
 
 Branch `claude/active-work-2026-12-split`. Νέο `ACTIVE_WORK_2026-12.md` με σύνδεσμο προς το προηγούμενο. Ο έλεγχος checkpoint του CI, το test του, το `AGENTS.md` και τα δύο pilot workflows δείχνουν πλέον εδώ. Καμία αλλαγή εφαρμογής. [Checkpoint](CHANGES/2026-12-18-active-work-new-file.md).
 
-## 26/12/2026 — Εβδομαδιαία αναφορά BackOffice στον ιδιοκτήτη · ASSIGNED Claude · AWAITING LAB
+## 26/12/2026 — Δώρα με 0,01 €: κλείνει και το δεύτερο σημείο κόστους · ASSIGNED Claude · AWAITING CI
 
-Branch `feature/backoffice-activity-report` (#5029). Χρόνος και εργασίες ανά χρήστη BackOffice, κάθε Δευτέρα, μόνο σε καταστήματα με «Σύνδεση με Claude». Κλειστή αρχικά, με ενημέρωση εργαζομένων. LAB NOT TESTED. [Checkpoint](CHANGES/2026-12-26-backoffice-activity-report.md)
+Branch `fix/token-gifts-posting-cost-20261226`. Η προστασία της 24/12 (#4969) έλειπε από την κύρια εγγραφή κόστους στην καταχώριση αγοράς. Κεντρικά, για όλα τα καταστήματα. Μία φορά: κόστος 5 καρτελών (Δράκου 2, Ριζαρείου 1, Αχαρνών 2). LAB NOT TESTED. [Checkpoint](CHANGES/2026-12-26-token-gifts-posting-cost.md)
