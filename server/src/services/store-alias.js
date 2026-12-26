@@ -1,5 +1,5 @@
 // 26/12/2026 — Διεύθυνση email ανά κατάστημα στο κεντρικό γραμματοκιβώτιο (απόφαση ιδιοκτήτη MyWorkStation): π.χ.
-// support+diadoxou@myworkstation.gr για αποστολέα support@myworkstation.gr.
+// diadoxou@myworkstation.gr (ψευδώνυμο στο Papaki που προωθεί στο support@myworkstation.gr).
 // Οι προμηθευτές απαντούν στο κατάστημα· η απάντηση φτάνει κεντρικά και διαβάζεται αυτόματα (αιτήματα καρτέλας πελάτη).
 // Διαφορετικό από το «Email καταστήματος» (#5015),
 // όπου κάθε κατάστημα συνδέει δικό του Gmail για ανάγνωση. Χωρίς αλλαγή σχήματος.
@@ -27,12 +27,15 @@ export function aliasBase(env = process.env) {
   return local && /^[a-z0-9._-]+$/.test(local) && /^[a-z0-9-]+(\.[a-z0-9-]+)+$/.test(domain || '') ? {local: local.split('+')[0], domain} : null;
 }
 export const aliasDomain = (env = process.env) => aliasBase(env)?.domain || null;
-const address = (store, base) => `${base.local}+${STORE_ALIAS_NAMES[store.id] || aliasSlug(store.name)}@${base.domain}`;
+const address = (store, base) => `${STORE_ALIAS_NAMES[store.id] || aliasSlug(store.name)}@${base.domain}`;
 // 26/12/2026: διεύθυνση «support+diadoxou@myworkstation.gr» (subaddressing): παραδίδεται στο ίδιο κεντρικό γραμματοκιβώτιο
-// χωρίς προωθήσεις. 26/12 15:54: το δοκιμαστικό δεν έφτασε στο Papaki (ούτε επέστρεψε) → ανενεργό μέχρι
-// επιβεβαίωση παράδοσης· ενεργοποίηση μόνο με STORE_EMAIL_ALIASES_ENABLED=true.
+// 26/12 15:54: το «+» δεν παραδίδεται στο Papaki. 16:10: δημιουργήθηκαν ψευδώνυμα (alias) στο Papaki
+// diadoxou@, kat@, drakou@, psychiko@, dailybite@, lykovrysi@, acharnon@, panormou@, rizareiou@, lab@ → support@.
+// Νέο κατάστημα: πρώτα ψευδώνυμο στο Papaki με το όνομα που δίνει το aliasSlug, μετά προσθήκη στο STORE_ALIAS_NAMES.
+// Ενεργό εκτός αν STORE_EMAIL_ALIASES_ENABLED=false.
 export function storeAlias(store, env = process.env) {
-  if (String(env.STORE_EMAIL_ALIASES_ENABLED || '').toLowerCase() !== 'true') return null;
+  if (String(env.STORE_EMAIL_ALIASES_ENABLED || '').toLowerCase() === 'false') return null;
+  if (!STORE_ALIAS_NAMES[store?.id]) return null; // χωρίς ψευδώνυμο στο Papaki η διεύθυνση δεν παραδίδεται
   const base = aliasBase(env);
   return base && store?.id ? address(store, base) : null;
 }
