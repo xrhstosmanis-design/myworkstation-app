@@ -19,6 +19,7 @@ import BackofficeShell from "./components/backoffice/BackofficeShell.jsx";
 import BackofficeStaffAdmin from "./components/BackofficeStaffAdmin.jsx";
 import BackofficeStaffWorkspace from "./components/BackofficeStaffWorkspace.jsx";
 import ActivityNotice from "./components/backoffice/ActivityNotice.jsx";
+import ActivityReportSettings from "./components/backoffice/ActivityReportSettings.jsx";
 import {logoutBackofficeStaff} from './utils/backoffice-staff-logout.mjs';
 
 const api=async(path,options={})=>{
@@ -204,6 +205,7 @@ function App(){
  {page==="dashboard"&&<>{ownerDirectory&&<OwnerCentralReports api={scopedApi}/>}{ownerDirectory&&<OwnerStoreDirectory companies={ownerCompanies} switching={switchingOwnerCompany} onSelect={selectOwnerStore}/>} {ownerDirectory&&<CentralPromotionsLauncher api={scopedApi}/>}<div className="cards"><Card t="Καταστήματα" v={stats?.stores||0}/><Card t="Ενεργοί εργαζόμενοι" v={stats?.employees||0}/><Card t="Έκτακτοι" v={stats?.temporary||0}/><Card t="Ακάλυπτες βάρδιες" v={stats?.uncovered||0}/></div><section className="panel"><h2>MyWorkStation v0.6</h2><p>Smart Shift Engine 2.0 με κανόνες ανάπαυσης, όρια ωρών και δείκτη ποιότητας.</p><div className="notice">Η μηχανή εξηγεί τις αναθέσεις, αποφεύγει πρωινή μετά από νύχτα και περιορίζει τη χρήση έκτακτων.</div></section></>}
  {page==="workforce"&&<OwnerWorkforceHub key={`${user.companyId||user.company?.id}:${workforceStoreId}`} company={{id:user.companyId||user.company?.id,name:companyName}} stores={stores} initialStoreId={workforceStoreId} request={scopedApi}
    legacyProfiles={(user.role==="OWNER"||user.role==="SUPER_ADMIN"||supportContext)&&<BackofficeStaffAdmin api={scopedApi} legacyMaintenance/>}/>}
+ {page==="workforce"&&(user.role==="OWNER"||user.role==="SUPER_ADMIN"||supportContext)&&<section className="panel staff-panel"><ActivityReportSettings key={user.companyId||user.company?.id} api={scopedApi} stores={stores}/></section>}
  {page==="operator-history"&&<OperatorActivityPage api={scopedApi}/>}
  {page==="stores"&&(selectedStore?<div className="owner-store-view" ref={ownerDirectory?ownerStoreView:null}>
    <StoreCloudPage canOpenFinancialReports={user.role==="OWNER"||user.role==="SUPER_ADMIN"||Boolean(supportContext)} financialReportModes={supportContext||user.role==="SUPER_ADMIN"?["destructions","self-consumption","negative-margin","slow-stock"]:undefined} canConfigureMyDataBranch={ownerDirectory} api={scopedApi} store={selectedStore} onWorkforce={()=>openWorkforce(selectedStore)} onBack={()=>setSelectedStore(null)}/>

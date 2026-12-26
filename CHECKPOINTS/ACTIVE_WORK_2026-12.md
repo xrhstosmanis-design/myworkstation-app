@@ -497,7 +497,7 @@ CENTRAL-BACKOFFICE-ACCESS-01, ρητό αίτημα ιδιοκτήτη. Τέσσ
 
 ## 26/12/2026 — Εβδομαδιαία αναφορά BackOffice στον ιδιοκτήτη · ASSIGNED Claude · AWAITING LAB
 
-Branch `feature/backoffice-activity-report` (#5029). Χρόνος και εργασίες ανά χρήστη BackOffice, κάθε Δευτέρα, μόνο σε καταστήματα με «Σύνδεση με Claude». Κλειστή αρχικά, με ενημέρωση εργαζομένων. LAB NOT TESTED. [Checkpoint](CHANGES/2026-12-26-backoffice-activity-report.md)
+Branch `feature/backoffice-activity-report` (#5029). Χρόνος και εργασίες ανά χρήστη BackOffice, κάθε Δευτέρα, μόνο σε καταστήματα με «Σύνδεση με Claude». Κλειστή αρχικά, με ενημέρωση εργαζομένων. LAB NOT TESTED. [Checkpoint](CHANGES/2026-12-26-backoffice-activity-report.md) LAB 26/12: η ρύθμιση δεν φαινόταν στο μενού· διόρθωση `fix/backoffice-activity-settings-visible`. [Checkpoint διόρθωσης](CHANGES/2026-12-26-backoffice-activity-settings-visible.md)
 
 ## 2026-12-22 — Αποκατάσταση εκκίνησης production (mws_preserve_online_transaction_actor)
 - Κατάσταση: PR ανοιχτό. Τα deploys μετά το ba0a8f9 αποτύγχαναν στον έλεγχο reviewed database guard.

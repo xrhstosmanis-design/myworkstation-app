@@ -4,8 +4,8 @@ const hm=m=>`${Math.floor(m/60)}ω ${String(m%60).padStart(2,"0")}λ`;
 const day=d=>d.split("-").reverse().join("/");
 
 // Εβδομαδιαία αναφορά BackOffice (26/12/2026): μόνο ο Ιδιοκτήτης, ανά κατάστημα με «Σύνδεση με Claude».
-export default function ActivityReportSettings({api,data}){
-  const stores=data?.stores||[],[storeId,setStoreId]=useState(""),[state,setState]=useState(null),[email,setEmail]=useState("");
+export default function ActivityReportSettings({api,stores:rows}){
+  const stores=(rows||[]).filter(s=>s.active!==false),[storeId,setStoreId]=useState(""),[state,setState]=useState(null),[email,setEmail]=useState("");
   const [informed,setInformed]=useState(false),[busy,setBusy]=useState(false),[note,setNote]=useState(""),[preview,setPreview]=useState(null),current=useRef("");
   current.current=storeId;
   const path=`/api/backoffice-staff/admin/stores/${encodeURIComponent(storeId)}/activity-report`;
