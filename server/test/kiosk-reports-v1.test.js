@@ -25,8 +25,8 @@ test("reports are management-role and tenant scoped",()=>{
 test("destructions always expose purchase price and purchase total from real cost sources",()=>{
   const s=read(server),c=read(client);
   assert.match(s,/movementType\"='WASTE'/);
-  assert.match(s,/COALESCE\(sm\.\"unitCost\",lp\.\"unitCost\",p\.\"costPrice\",0\) AS \"purchasePrice\"/);
-  assert.match(s,/ABS\(sm\.\"quantity\"\)\*COALESCE\(sm\.\"unitCost\",lp\.\"unitCost\",p\.\"costPrice\",0\) AS \"purchaseTotal\"/);
+  assert.match(s,/COALESCE\(sm\.\"unitCost\",NULLIF\(lp\.\"unitCost\",0\),p\.\"costPrice\",0\) AS \"purchasePrice\"/);
+  assert.match(s,/ABS\(sm\.\"quantity\"\)\*COALESCE\(sm\.\"unitCost\",NULLIF\(lp\.\"unitCost\",0\),p\.\"costPrice\",0\) AS \"purchaseTotal\"/);
   assert.ok(c.includes("Τιμή αγοράς"));assert.ok(c.includes("Σύνολο αγοράς"));
   assert.match(c,/money\(r\.purchasePrice\)/);assert.match(c,/money\(r\.purchaseTotal\)/);assert.match(c,/money\(d\.totalPurchase\)/);
 });

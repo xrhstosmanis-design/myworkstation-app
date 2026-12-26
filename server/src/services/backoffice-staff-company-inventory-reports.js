@@ -1,3 +1,5 @@
+import {Prisma} from '@prisma/client';
+import {latestPurchaseCostSql,purchaseCostAuditsSql} from '../lib/inventory-purchase-unit-cost.js';
 import {staffError} from './backoffice-staff-access.js';
 import {staffCompanyReportProductId} from '../../../shared/backoffice-staff-company.mjs';
 import {greeceRangeDate} from '../../../shared/greece-time.mjs';
@@ -62,18 +64,15 @@ async function snapshot(db,companyId,f,itemScoped,storeScope){
       SELECT sm."storeId",sm."productId",SUM(sm."quantity") AS "quantity"
       FROM "StockMovement" sm JOIN "Store" sx ON sx."id"=sm."storeId" AND sx."companyId"=${companyId}
       WHERE sm."createdAt"<=${snapshotAt} AND (${storeId}::text IS NULL OR sm."storeId"=${storeId}) GROUP BY sm."storeId",sm."productId"
-    )
+    ),${purchaseCostAuditsSql(companyId,storeScope)}
     SELECT p."id" AS "productId",p."sku",p."name",p."salePrice"::double precision AS "salePrice",p."vatRate"::double precision AS "vatRate",p."unit",CASE WHEN ${storeScope}::text IS NULL THEN p."costPrice" ELSE NULL END::double precision AS "costPrice",c."name" AS "categoryName",mp."subcategoryName",
       s."id" AS "storeId",s."name" AS "storeName",COALESCE(qty."quantity",0)::double precision AS "quantity",
-      COALESCE(lp."unitCost",CASE WHEN ${storeScope}::text IS NULL THEN p."costPrice" ELSE NULL END)::double precision AS "purchasePrice",lp."supplierName",lp."documentDate" AS "lastPurchaseAt"
+      COALESCE(NULLIF(lp."unitCost",0),CASE WHEN ${storeScope}::text IS NULL THEN p."costPrice" ELSE NULL END)::double precision AS "purchasePrice",lp."supplierName",lp."documentDate" AS "lastPurchaseAt"
     FROM "Product" p CROSS JOIN "Store" s
     LEFT JOIN qty ON qty."productId"=p."id" AND qty."storeId"=s."id"
     LEFT JOIN "ProductCategory" c ON c."id"=p."categoryId" AND c."companyId"=p."companyId" LEFT JOIN "MasterProduct" mp ON mp."id"=p."masterProductId"
     LEFT JOIN LATERAL (
-      SELECT CASE WHEN l."unit"='PACKAGE' THEN l."unitCost"/NULLIF(l."unitsPerPackage",0) ELSE l."unitCost" END AS "unitCost",d."documentDate",sup."name" AS "supplierName"
-      FROM "PurchaseDocumentLine" l JOIN "PurchaseDocument" d ON d."id"=l."purchaseDocumentId" LEFT JOIN "Supplier" sup ON sup."id"=d."supplierId" AND sup."companyId"=d."companyId"
-      WHERE d."companyId"=${companyId} AND (${storeScope}::text IS NULL OR d."storeId"=${storeScope}) AND d."status"='APPROVED' AND l."productId"=p."id" AND d."documentDate"<=${snapshotAt}
-      ORDER BY d."documentDate" DESC,d."createdAt" DESC LIMIT 1
+      ${latestPurchaseCostSql({companyId,scope:Prisma.sql`AND (${storeScope}::text IS NULL OR d."storeId"=${storeScope}) AND d."documentDate"<=${snapshotAt}`})}
     ) lp ON true
     WHERE p."companyId"=${companyId} AND s."companyId"=${companyId} AND (${storeScope}::text IS NULL OR EXISTS(SELECT 1 FROM "StoreProduct" associated WHERE associated."productId"=p."id" AND associated."storeId"=${storeScope})) AND (${storeId}::text IS NULL OR s."id"=${storeId})
       AND (${text}::text IS NULL OR p."name" ILIKE ${text} OR COALESCE(p."sku",'') ILIKE ${text})

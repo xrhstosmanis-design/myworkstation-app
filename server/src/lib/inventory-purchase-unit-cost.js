@@ -24,3 +24,21 @@ export const inventoryPurchaseUnitCostSql=(auditSource=Prisma.sql`"StoreOperator
         THEN l."netAmount"/(l."quantity"*CASE WHEN l."unit"='PACKAGE' THEN l."unitsPerPackage" ELSE 1 END)
       END
     ) END`;
+
+// Read the correction audit once per report; rescanning it per row is slow on large stores.
+export const purchaseCostAuditsSql=(companyId,storeId)=>Prisma.sql`purchase_cost_audits AS MATERIALIZED (
+      SELECT "id","companyId","storeId","eventType","details","createdAt" FROM "StoreOperatorAudit"
+      WHERE "companyId"=${companyId} AND (${storeId}::text IS NULL OR "storeId"=${storeId})
+        AND "eventType"='PURCHASE_HISTORICAL_COST_CORRECTED'
+    )`;
+// Last approved purchase of a product at its base-unit cost. Needs purchaseCostAuditsSql in the same WITH.
+// `scope` adds store/date limits on document alias d. Credit notes are not purchases.
+export const latestPurchaseCostSql=({companyId,productId=Prisma.sql`p."id"`,scope=Prisma.empty})=>Prisma.sql`
+      SELECT ${inventoryPurchaseUnitCostSql(Prisma.sql`purchase_cost_audits`)} AS "unitCost",d."documentDate",sup."name" AS "supplierName"
+      FROM (
+        SELECT l."id" FROM "PurchaseDocumentLine" l JOIN "PurchaseDocument" d ON d."id"=l."purchaseDocumentId"
+        WHERE d."companyId"=${companyId} AND d."status"='APPROVED' AND l."productId"=${productId}
+          AND d."documentType" IS DISTINCT FROM 'CREDIT_NOTE' ${scope}
+        ORDER BY d."documentDate" DESC,d."createdAt" DESC,l."id" DESC LIMIT 1
+      ) latest JOIN "PurchaseDocumentLine" l ON l."id"=latest."id" JOIN "PurchaseDocument" d ON d."id"=l."purchaseDocumentId"
+      LEFT JOIN "Supplier" sup ON sup."id"=d."supplierId" AND sup."companyId"=d."companyId"`;
