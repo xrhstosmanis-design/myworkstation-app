@@ -665,6 +665,9 @@ const unsettledMyDataInvoice=()=>Prisma.sql`(
         AND src."paymentTransactionId" IS NULL AND src."settlementMode" IS NULL
         AND NOT EXISTS(SELECT 1 FROM "SupplierPaymentAllocation" a WHERE a."purchaseDocumentId"=src."id")
         AND NOT EXISTS(SELECT 1 FROM "SupplierAdjustmentSettlement" a WHERE a."purchaseDocumentId"=src."id")
+      -- Keeps the check per invoice. Without it PostgreSQL hashes the myDATA rows of
+      -- every store on the platform for each request (about 30 seconds, 26/12/2026).
+      OFFSET 0
     )
     AND NOT EXISTS(
       SELECT 1 FROM "PurchaseDocument" other WHERE other."companyId"=d."companyId" AND other."id"<>d."id" AND other."status"='APPROVED' AND other."supplierId"=d."supplierId"

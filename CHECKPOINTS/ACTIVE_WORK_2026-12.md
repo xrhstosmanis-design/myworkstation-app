@@ -2,9 +2,9 @@
 
 Συνέχεια του [`ACTIVE_WORK_2026.md`](ACTIVE_WORK_2026.md), που έφτασε τα ~460 KB και παραμένει **ανέπαφο ιστορικό** (358 εγγραφές έως 18/12/2026). Εφαρμογή του κοινού κανόνα συνέχειας στο [`COMMON_WORK_RULE.md`](../docs/roadmap/COMMON_WORK_RULE.md): όταν το Markdown μεγαλώσει, συνεχίζουμε σε νέο αρχείο με σύνδεσμο προς το προηγούμενο.
 
-## 26/12/2026 — Καταστροφές και απόθεμα ημερομηνίας: τιμή ανά τεμάχιο · ASSIGNED Claude · AWAITING CI
+## 26/12/2026 — Απλήρωτα τιμολόγια προμηθευτή: από ~30 δευτερόλεπτα σε ~1 · ASSIGNED Claude · AWAITING CI
 
-Branch `fix/waste-snapshot-unit-cost-20261226`. Συνέχεια του #5058 (DEPLOYED, ΚΑΤ ποτήρια 915,40 €). [Checkpoint](CHANGES/2026-12-26-waste-snapshot-unit-cost.md)
+Branch `fix/open-invoices-speed`. LAB NOT TESTED. [Checkpoint](CHANGES/2026-12-26-open-invoices-speed.md)
 
 ## 26/12/2026 — Μαζική εφαρμογή αντιστοιχίσεων σε πρόχειρα και προτάσεις από άλλα καταστήματα · ASSIGNED Claude · AWAITING CI
 
@@ -17,6 +17,8 @@ Branch `fix/adjustment-settled-invoices`. Η διόρθωση υπολοίπου
 ## 26/12/2026 — Ανάλυση αποθέματος: τιμή ανά τεμάχιο, όχι ανά πακέτο · ASSIGNED Claude · DEPLOYED 22:29
 
 Branch `fix/stock-analysis-unit-cost-20261226`. Κοινός κανόνας κόστους με την Αποθήκη, για όλα τα καταστήματα. [Checkpoint](CHANGES/2026-12-26-stock-analysis-unit-cost.md)
+
+Συνέχεια, AWAITING CI: Καταστροφές και απόθεμα ημερομηνίας, branch `fix/waste-snapshot-unit-cost-20261226`. [Checkpoint](CHANGES/2026-12-26-waste-snapshot-unit-cost.md)
 
 ## 26/12/2026 — Αυτόματη ΠΑΡΟΧΗ σε όλες τις κάρτες (κανόνας κατηγορίας) · ASSIGNED Claude · AWAITING CI
 
