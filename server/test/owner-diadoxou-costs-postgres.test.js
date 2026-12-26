@@ -33,3 +33,9 @@ test('the 49 costs return only where the old invoices still hold them, once, wit
     assert.equal(await cost(2),COSTS[2][1],'runs once');
   }finally{await db.$disconnect();await admin.$executeRawUnsafe(`DROP SCHEMA IF EXISTS "${schema}" CASCADE`);await admin.$disconnect()}
 });
+
+test('the restore runs from the earlier cost step, before the application starts',async()=>{
+  const {readFile}=await import('node:fs/promises'),read=path=>readFile(new URL(path,import.meta.url),'utf8');
+  assert.match(JSON.parse(await read('../../package.json')).scripts.start,/restore-low-costs-20261226\.js && .*npm run start -w server$/);
+  assert.match(await read('../scripts/restore-low-costs-20261226.js'),/prisma\.\$transaction\(restoreDiadoxouCosts/);
+});

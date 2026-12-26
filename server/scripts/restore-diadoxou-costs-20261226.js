@@ -1,10 +1,8 @@
 // 26/12/2026, owner approval: six October/November invoices of Διαδόχου, entered today without stock, replaced the current
 // product costs with the old ones. Each cost returns to its value before that entry, only while it is still exactly the
 // value those invoices wrote. The six posted documents also take the invoice date instead of the entry date, so reports do
-// not read them as the latest purchase. Runs once. A problem is logged and never stops the start. Stock, prices and invoices stay.
-import {PrismaClient} from '@prisma/client';
-import {pathToFileURL} from 'node:url';
-
+// not read them as the latest purchase. Runs once, from
+// restore-low-costs-20261226.js at the start. A problem is logged and never stops the start. Stock, prices and invoices stay.
 export const MARKER='diadoxou-old-invoice-costs-20261226';
 export const SCOPE={companyId:'cmulmjjoa000oqlbfyi0h53ju',storeId:'cmulmjjoc000qqlbf2bn2ifj0'};
 export const INVOICES=['405f64b2-96ad-4c86-b3fa-326a57fc4596','a45f85ed-246e-46df-8ed2-5daba19c339c','dc3732b4-5582-4858-b94c-3738dab38b0f',
@@ -81,13 +79,4 @@ export async function restoreDiadoxouCosts(tx){
   await tx.$executeRaw`INSERT INTO "StoreOperatorAudit" ("id","companyId","storeId","operatorId","actorId","eventType","details")
     VALUES (${MARKER},${SCOPE.companyId},${SCOPE.storeId},NULL,${MARKER},'PRODUCT_COST_RESTORED',${JSON.stringify({products,invoices:INVOICES,invoicesDated:dated,reason:'Έγκριση ιδιοκτήτη 26/12/2026: παλιά τιμολόγια είχαν αντικαταστήσει το τρέχον κόστος.',stockChanged:false})}::jsonb)`;
   return {done:false,restored:products.length,dated};
-}
-
-if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){
-  const prisma=new PrismaClient();
-  try{
-    const result=await prisma.$transaction(restoreDiadoxouCosts,{maxWait:5000,timeout:30000});
-    console.log(result.done?'Diadoxou costs 26/12: already restored.':`Diadoxou costs 26/12: ${result.restored} restored, ${result.dated} invoice dates.`);
-  }catch(error){console.error('Diadoxou costs 26/12 skipped:',error?.message||error)}
-  finally{try{await prisma.$disconnect()}catch{}}
 }
