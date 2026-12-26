@@ -4,7 +4,7 @@ import {recordSupplierPurchaseChanges} from "../services/purchase-cost-increase-
 import {applyPackStockCorrectionInTransaction} from "./purchase-order-unresolved-guard.js";
 import {requireStaffAction} from '../services/backoffice-staff-access.js';
 import {assertReopenedIdentity,reuseReopenedPurchaseDocument} from "../services/purchase-order-reopen.js";
-import {ensureInvoiceCommonDraftSchema,lockInvoiceStore,assertInvoiceStockAvailable,recordInvoiceStockPosting} from "../lib/invoice-common-draft.js";
+import {ensureInvoiceCommonDraftSchema,lockInvoiceStore,assertInvoiceStockAvailable,recordInvoiceStockPosting,productIdsWithNewerPurchase} from "../lib/invoice-common-draft.js";
 import {assertMeasuredPurchasePosting} from "../lib/assistant-measured-purchase-line.js";
 import crypto from "crypto";
 import {Router} from "express";
@@ -282,7 +282,7 @@ router.patch("/:orderId",async(req,res,next)=>{
 
       const deferredPosting=requestedStatus==="INVOICED"&&found.awaitingInvoice===true;
       const linkedDraft=found.sourceType==="POS_OCR_DRAFT"&&found.sourceDocumentId
-        ? (await tx.$queryRaw`SELECT "id","documentType","status","totalGross" FROM "PurchaseDocument"
+        ? (await tx.$queryRaw`SELECT "id","documentType","status","totalGross","documentDate" FROM "PurchaseDocument"
           WHERE "id"=${found.sourceDocumentId} AND "companyId"=${companyId} AND "storeId"=${found.storeId}
             AND "purchaseOrderId"=${found.id} FOR UPDATE`)[0]
         : null;
@@ -366,11 +366,17 @@ router.patch("/:orderId",async(req,res,next)=>{
         const totalVat=lines.reduce((sum,row)=>sum+n(row.vatAmount),0);
         const totalGross=lines.reduce((sum,row)=>sum+n(row.grossAmount),0);
         const purchaseDocumentId=found.id;
+        // Posted for the supplier card only (no stock, with a reason), usually an old invoice: it keeps its own date, so no
+        // report takes it for the latest purchase, and it never changes a cost that is already known.
+        const supplierCardOnly=deferredPosting&&req.body?.stockExclusionReason!==undefined&&Array.isArray(req.body?.excludeStockLineIds)
+          &&lines.every(line=>!line.productId||req.body.excludeStockLineIds.includes(line.id));
+        const invoiceDate=supplierCardOnly&&linkedDraft?.documentDate?new Date(linkedDraft.documentDate):null;
+        const postedDate=invoiceDate&&invoiceDate<new Date()?invoiceDate:new Date();
 
         if(n(found.reopenVersion)>0)await reuseReopenedPurchaseDocument(tx,found,{supplierId:effectiveSupplierId,invoiceNumber:effectiveInvoiceNumber,totalNet,totalVat,totalGross});
         else await tx.$executeRaw`
           INSERT INTO "PurchaseDocument" ("id","companyId","storeId","supplierId","documentType","documentNumber","documentDate","totalNet","totalVat","totalGross","sourceType","status","createdByUserId")
-          VALUES (${purchaseDocumentId},${companyId},${found.storeId},${effectiveSupplierId},'INVOICE',${effectiveInvoiceNumber},NOW(),${totalNet},${totalVat},${totalGross},'PURCHASE_ORDER','APPROVED',${req.user.tokenType==="STORE_OPERATOR"?null:req.user.id})`;
+          VALUES (${purchaseDocumentId},${companyId},${found.storeId},${effectiveSupplierId},'INVOICE',${effectiveInvoiceNumber},${postedDate},${totalNet},${totalVat},${totalGross},'PURCHASE_ORDER','APPROVED',${req.user.tokenType==="STORE_OPERATOR"?null:req.user.id})`;
 
         for(const row of lines){
           // Posted document rows feed inventory prices. Keep the printed values on the order line.
@@ -412,6 +418,7 @@ router.patch("/:orderId",async(req,res,next)=>{
           stockByProduct.set(row.productId,current);
         }
 
+        const newerPurchases=await productIdsWithNewerPurchase(tx,{companyId,orderId:found.id});
         const createdProductIds = await readInvoiceCreatedProductIds(tx,found);
         const retailSelections=req.body?.retailPriceSelections??[];
         const selectedRetail=new Map();
@@ -455,12 +462,14 @@ router.patch("/:orderId",async(req,res,next)=>{
             VALUES (${id()},${found.storeId},${productId},'PURCHASE',${agg.stockQuantity},${(agg.stockNet+agg.stockExcise)/agg.stockQuantity},'PURCHASE_ORDER',${found.id},${`Οριστικοποίηση αγοράς ${effectiveInvoiceNumber||found.id}`},${req.user.tokenType==="STORE_OPERATOR"?null:req.user.id})`;
           // Free goods, also when billed a token amount, never replace the known cost
           // (same rule as applyPackStockCorrectionInTransaction).
-          if(landedUnitCost>0)await tx.$executeRaw`
+          // Nor does an older invoice entered after a newer purchase.
+          if(landedUnitCost>0&&!newerPurchases.has(productId))await tx.$executeRaw`
             UPDATE "Product" SET
               "costPrice"=${landedUnitCost},
               "updatedAt"=NOW()
             WHERE "id"=${productId} AND "companyId"=${companyId}
-              AND NOT (${landedUnitCost}::numeric<0.03 AND ${landedUnitCost}::numeric<0.04*COALESCE("salePrice",0))`;
+              AND NOT (${landedUnitCost}::numeric<0.03 AND ${landedUnitCost}::numeric<0.04*COALESCE("salePrice",0))
+              AND NOT (${supplierCardOnly}::boolean AND COALESCE("costPrice",0)>0)`;
           if(effectiveSupplierId){
             await tx.$executeRaw`
               INSERT INTO "SupplierProductLink" ("id","companyId","supplierId","productId","supplierCode","active","source","updatedBy","updatedByName")
@@ -511,7 +520,7 @@ router.patch("/:orderId",async(req,res,next)=>{
               VALUES (${id()},${companyId},${found.storeId},${req.user.operatorId||null},${req.user.id},'INVOICE_STOCK_LINES_EXCLUDED',${JSON.stringify({orderId:found.id,purchaseDocumentId,reopenVersion:n(found.reopenVersion),excludedStockLineIds:[...excludedStockLineIds],...(stockExclusionReason?{reason:stockExclusionReason.trim()}:{})})}::jsonb)`;
           }
           const packStockCorrection=await applyPackStockCorrectionInTransaction(tx,{
-            orderId:found.id,companyId,userId:req.user.id,userName:actor,expectedReopenVersion:n(found.reopenVersion),req,excludedStockLineIds
+            orderId:found.id,companyId,userId:req.user.id,userName:actor,expectedReopenVersion:n(found.reopenVersion),req,excludedStockLineIds,keepKnownCosts:supplierCardOnly
           });
           await tx.$executeRaw`UPDATE "PurchaseOrder" SET "status"='INVOICED',"awaitingInvoice"=FALSE,
             "invoicedAt"=NOW(),"updatedAt"=NOW() WHERE "id"=${found.id} AND "companyId"=${companyId}`;
