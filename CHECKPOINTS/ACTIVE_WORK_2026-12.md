@@ -24,7 +24,7 @@ Branch `claude/supplier-expense-rule-1798282627`. Νέα πρόχειρα myDATA
 
 ## 26/12/2026 — Ένα barcode ανά εγγραφή (κεντρικά) · παλιές πωλήσεις Δράκου · ASSIGNED Claude · AWAITING CI
 
-Βήμα 1 #5038 DEPLOYED (152 από 156 παλιές γραμμές Δράκου συνδέθηκαν). Βήμα 2 #5040 DEPLOYED. Βήμα 3 `fix/merge-clean-barcodes-20261226`: καθαρά barcode μετά από συγχώνευση και κοινά barcode στη σωστή κάρτα. [Checkpoint](CHANGES/2026-12-26-one-barcode-per-row.md)
+Βήμα 1 #5038 DEPLOYED (152 από 156 παλιές γραμμές Δράκου συνδέθηκαν). Βήμα 2 #5040 DEPLOYED. Βήμα 3 #5045 DEPLOYED. Βήμα 4 `fix/shared-barcodes-strawberry-20261226`: υπόλοιπα κοινά barcode και κάρτα Veev One X Strawberry. [Checkpoint](CHANGES/2026-12-26-one-barcode-per-row.md)
 
 ## 26/12/2026 — rapidsign και αυτόματη «Συμπλήρωση»: PASS στην παραγωγή · Claude
 
