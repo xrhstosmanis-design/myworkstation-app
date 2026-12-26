@@ -27,6 +27,10 @@ Branch `docs/claude-automations-store-guide-20261226`. Υποχρεωτικό PD
 
 Branch `fix/drakou-catalog-replace-purchase-relink-20261226`. [Checkpoint](CHANGES/2026-12-26-drakou-catalog-replace-purchase-relink.md)
 
+## 26/12/2026 — Ταμείο: τύπος πληρωμής μισθοδοσίας και έλεγχος υπερωρίας · ASSIGNED Claude · AWAITING CI
+
+Branch `feat/pos-payroll-overtime-check-20261226`. Κεντρικά. [Checkpoint](CHANGES/2026-12-26-pos-payroll-overtime-check.md)
+
 ## 25/12/2026 — Ασφάλεια ταμείου: χωρίς ψευδείς ειδοποιήσεις από διπλό barcode · ASSIGNED Claude · AWAITING CI
 
 Branch `fix/cash-guard-ignore-double-scan-20261225`. Διόρθωση του ίδιου είδους μέσα σε 10″ από το χτύπημα δεν μετρά στις «πολλές αφαιρέσεις». Κεντρικά. LAB NOT TESTED. [Checkpoint](CHANGES/2026-12-25-cash-guard-ignore-double-scan.md)

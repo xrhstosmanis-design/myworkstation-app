@@ -5,3 +5,7 @@
 .pos-payroll-popdown>label>input,.pos-payroll-popdown>label>select{width:100%;box-sizing:border-box;min-width:0;min-height:56px;font-size:20px;background:#fff}
 .pos-payroll-popdown>small{font-size:15px;line-height:1.4}
 @media(max-width:760px){.pos-payment-form>.pos-payroll-popdown{grid-template-columns:1fr}}
+.pos-payment-form>.pos-payroll-overtime-ask{grid-column:1/-1;display:grid;gap:10px;padding:16px;border:2px solid #d99a1c;border-radius:12px;background:#fff6df;color:#5b3a00;font-size:19px}
+.pos-payroll-overtime-ask>div{display:flex;flex-wrap:wrap;gap:10px}
+.pos-payroll-overtime-ask button{flex:1 1 220px;min-height:56px;padding:8px 14px;border:1px solid #5b3a00;border-radius:10px;background:#fff;color:#5b3a00;font-size:18px;font-weight:800}
+.pos-payroll-overtime-ask button:first-child{background:#034532;border-color:#034532;color:#fff}
