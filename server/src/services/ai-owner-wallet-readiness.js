@@ -3,6 +3,7 @@ import {getMailConfig} from './mail.js';
 import {tariffFor,reserveRequestAmount,walletError} from './ai-owner-wallet-contract.js';
 import {ASSISTANT_OUTPUT_TOKENS,ASSISTANT_RECOVERY_TOKENS} from './assistant-answer-response.js';
 import {assistantTariffSchedule} from './ai-invoice-tariffs.js';
+import {assistantModel} from '../lib/openai-model-defaults.js';
 import {invoiceWalletCompanyAllowed} from './ai-invoice-company-scope.js';
 
 // Output limit of the staff schedule reading; without it the hold covers the model's full output.
@@ -13,7 +14,7 @@ const indicativeHold=(tariff,output)=>String(reserveRequestAmount(tariff,{inputT
 
 // Platform-admin metadata only. Never return the environment or credentials.
 export function ownerWalletReadiness(env=process.env,availableMicros='0'){
-  const model=env.OPENAI_COMMAND_CENTER_MODEL||'gpt-5.6-sol';
+  const model=assistantModel(env);
   const providerConfigured=Boolean(env.OPENAI_API_KEY);
   let tariff=null,maxReservationMicros=null;
   try{
