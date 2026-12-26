@@ -56,7 +56,7 @@ test('actual detail-reader body retains marker summary after description rename 
   const calls=[];
   const previewCalls=[];
   const readDetail=vm.runInNewContext(`(${source.slice(start,end).trim()})`,{
-    invoiceMarginWarnings,invoiceCostJumpWarnings,invoicePackHintWarnings,readSupplierCardChanges:async()=>[],withPreviousPieceCost:async(db,found,rows)=>rows,n:Number,money2:n=>Math.round(n*100)/100,
+    invoiceMarginWarnings,invoiceCostJumpWarnings,invoicePackHintWarnings,readSupplierCardChanges:async()=>[],readInvoiceCardVat:async()=>[],withPreviousPieceCost:async(db,found,rows)=>rows,n:Number,money2:n=>Math.round(n*100)/100,
     readMyDataPrintedEconomicsReview:async(db,scope)=>{calls.push(scope);return dto;},
     readMyDataDraftSourceLines:async(db,scope)=>{previewCalls.push(scope);return null;}
   });

@@ -2,6 +2,7 @@ import {readConfirmedInvoiceMappings} from "../mydata-original.js";
 import {lockInvoiceStore} from "../lib/invoice-common-draft.js";
 import {invoiceMarginWarnings,invoiceCostJumpWarnings,invoicePackHintWarnings} from "../../../shared/product-margin-warnings.mjs";
 import {readSupplierCardChanges,acceptSupplierCardChanges} from "../services/supplier-card-changes.js";
+import {readInvoiceCardVat,acceptInvoiceCardVat,readCardVatLines} from "../services/invoice-card-vat.js";
 import {staffInvoiceCompanyProduct} from '../services/staff-invoice-company-product.js';
 import {readMyDataPrintedEconomicsReview} from "../lib/mydata-printed-economics-review.js";
 import {readMyDataDraftSourceLines} from "../lib/mydata-draft-source-lines.js";
@@ -401,7 +402,9 @@ async function readOrderDetail(db,found,companyId,req){
   // Only while the invoice can still change: a posted one is history.
   const cardChangeWarnings=found.status==="NEW"||found.status==="FINAL"&&found.awaitingInvoice
     ?await readSupplierCardChanges(db,{companyId,supplierId:found.supplierId,orderId:found.id,lines:rows}):[];
-  return {order:found,lines,totals,marginWarnings:invoiceMarginWarnings({order:found,lines:rows}),costJumpWarnings,packHintWarnings,cardChangeWarnings,...(mydataPrintedEconomics?{mydataPrintedEconomics}:{}),...(mydataLinePreview?{mydataLinePreview}:{})};
+  const cardVatWarnings=found.status==="NEW"||found.status==="FINAL"&&found.awaitingInvoice
+    ?await readInvoiceCardVat(db,{companyId,storeId:found.storeId,order:found,lines:rows}):[];
+  return {order:found,lines,totals,marginWarnings:invoiceMarginWarnings({order:found,lines:rows}),costJumpWarnings,packHintWarnings,cardChangeWarnings,cardVatWarnings,...(mydataPrintedEconomics?{mydataPrintedEconomics}:{}),...(mydataLinePreview?{mydataLinePreview}:{})};
 }
 
 export async function readPurchaseOrderInspection(db,actor,storeId,orderId,{now=new Date()}={}){
@@ -462,6 +465,16 @@ router.post("/:orderId/card-changes/accept",async(req,res,next)=>{try{
     const lines=await tx.$queryRaw`SELECT l."id",l."productId",l."supplierCode",l."description",p."name" AS "productName" FROM "PurchaseOrderLine" l LEFT JOIN "Product" p ON p."id"=l."productId" WHERE l."orderId"=${found.id}`;
     return acceptSupplierCardChanges(tx,{companyId:req.user.companyId,storeId:found.storeId,supplierId:found.supplierId,orderId:found.id,lines,lineIds:body.lineIds,user:req.user});
   });
+  res.json({ok:true,accepted});
+}catch(error){next(error)}});
+
+// "Yes, the VAT of this card is right": the same item with the same two rates stops warning in this store.
+router.post("/:orderId/card-vat/accept",async(req,res,next)=>{try{
+  const body=z.object({lineIds:z.array(z.string().min(1).max(180)).min(1).max(500)}).strict().parse(req.body||{});
+  const companyId=req.user.companyId,found=await order(companyId,req.params.orderId);
+  if(!found||(req.user.storeId&&req.user.storeId!==found.storeId)||(req.posPurchaseOrderAccess&&req.posPurchaseOrderAccess.storeId!==found.storeId))return res.status(404).json({error:"Δεν βρέθηκε η παραγγελία."});
+  const accepted=await prisma.$transaction(async tx=>acceptInvoiceCardVat(tx,{companyId,storeId:found.storeId,order:found,
+    lines:await readCardVatLines(tx,{companyId,storeId:found.storeId,orderId:found.id}),lineIds:body.lineIds,user:req.user}));
   res.json({ok:true,accepted});
 }catch(error){next(error)}});
 

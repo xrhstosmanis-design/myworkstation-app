@@ -39,6 +39,10 @@ Branch `fix/pack-repair-excluded-stock-20261225`. Η διόρθωση συσκε
 
 Branch `fix/owner-picture-orphan-return-estimate-20261225`. Μία επιστροφή χωρίς αρχική πώληση δεν κρύβει πλέον την εκτίμηση όλου του μήνα. Κεντρικά, για όλα τα καταστήματα. LAB NOT TESTED. [Checkpoint](CHANGES/2026-12-25-owner-picture-orphan-return-estimate.md)
 
+## 26/12/2026 — Προειδοποίηση ΦΠΑ καρτέλας διαφορετικού από το τιμολόγιο · ASSIGNED Claude · AWAITING CI
+
+Branch `feat/invoice-card-vat-warning-20261226`. Στο τιμολόγιο, στην οριστικοποίηση και στα «Έτοιμα τιμολόγια», μαζί με καπνικά 0%. Κεντρικά. LAB NOT TESTED. [Checkpoint](CHANGES/2026-12-26-invoice-card-vat-warning.md)
+
 ## 25/12/2026 — Φθηνότερος προμηθευτής: χωρίς καπνικά (ΦΠΑ 0) · ASSIGNED Claude · AWAITING CI
 
 Branch `fix/cheaper-supplier-skip-vat-zero-20261225`. Είδη με ΦΠΑ 0 (τσιγάρα, κάρτες, εισιτήρια) δεν εμφανίζονται ως ευκαιρία φθηνότερης αγοράς. Κεντρικά. LAB NOT TESTED. [Checkpoint](CHANGES/2026-12-25-cheaper-supplier-skip-vat-zero.md)
