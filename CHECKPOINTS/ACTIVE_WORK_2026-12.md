@@ -547,6 +547,10 @@ CENTRAL-BACKOFFICE-ACCESS-01, ρητό αίτημα ιδιοκτήτη. Τέσσ
 
 Ο φρουρός των αγορών απέρριπτε το `invoices.create` του προσωπικού. [Checkpoint](CHANGES/2026-12-22-staff-invoice-photo-draft.md)
 
+## 26/12/2026 — «Σύνδεση συνεργατών με Claude» στο σωστό μενού · ASSIGNED Claude · AWAITING LAB
+
+Branch `fix/claude-connect-visible`. [Checkpoint](CHANGES/2026-12-26-claude-connect-visible.md)
+
 ## 26/12/2026 — Super Admin: παλιός πελάτης μετά από νέα σύνδεση · ASSIGNED Claude · AWAITING LAB
 
 Branch `fix/stale-support-context`. Κάθε είσοδος/έξοδος Platform Admin σβήνει την προηγούμενη πρόσβαση υποστήριξης. [Checkpoint](CHANGES/2026-12-26-stale-support-context.md)

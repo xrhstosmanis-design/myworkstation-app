@@ -348,3 +348,4 @@
 .activity-preview{overflow-x:auto}
 .activity-preview th,.activity-preview td{text-align:left;padding:6px 10px;vertical-align:top}
 .activity-notice button{min-height:44px;padding:10px 20px;border:0;border-radius:8px;background:#12304d;color:#fff;font-size:16px;cursor:pointer}
+.claude-connect-bulk{display:flex;flex-wrap:wrap;gap:8px;align-items:center}.claude-connect-bulk>label{flex-basis:100%}
