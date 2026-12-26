@@ -1,4 +1,6 @@
 import test from 'node:test';import assert from 'node:assert/strict';import {randomUUID} from 'node:crypto';
+import XLSX from 'xlsx';
+import {buildRegisterReturnsFile,createRegisterReturnsScheduler,readReportState,reportSettingsSchema,reportWeek,saveReportSettings,sendRegisterReturnsNow} from '../src/services/register-returns-report.js';
 import {readRegisterReturns,recordRegisterReturnAction,registerReturnStatements,settleRegisterReturnsSchema,reopenRegisterReturnSchema} from '../src/services/register-returns.js';
 const isolated=()=>{try{const u=new URL(process.env.DATABASE_URL);return process.env.NODE_ENV==='test'&&['localhost','127.0.0.1','postgres'].includes(u.hostname)&&/test/i.test(u.pathname)}catch{return false}};
 const settle=value=>settleRegisterReturnsSchema.parse({method:'REGISTER',documentNumber:'Α12',documentDate:'2026-12-02',...value});
@@ -6,7 +8,7 @@ const settle=value=>settleRegisterReturnsSchema.parse({method:'REGISTER',documen
 test('settlement input needs a real document or an explanation',()=>{
   const base={saleIds:['a'],method:'REGISTER',documentNumber:'1',documentDate:'2026-12-02'};
   assert.equal(settleRegisterReturnsSchema.safeParse(base).success,true);
-  for(const bad of [{documentNumber:' '},{documentDate:'2026-02-30'},{saleIds:[]},{saleIds:['a','a']},{saleIds:Array.from({length:101},(_,i)=>'s'+i)},{method:'OTHER'},{extra:1},{method:'ACCOUNTANT',documentNumber:''}])assert.equal(settleRegisterReturnsSchema.safeParse({...base,...bad}).success,false,JSON.stringify(bad));
+  for(const bad of [{documentNumber:' '},{documentDate:'2026-02-30'},{saleIds:[]},{saleIds:['a','a']},{saleIds:Array.from({length:301},(_,i)=>'s'+i)},{method:'OTHER'},{extra:1},{method:'ACCOUNTANT',documentNumber:''}])assert.equal(settleRegisterReturnsSchema.safeParse({...base,...bad}).success,false,JSON.stringify(bad));
   assert.equal(settleRegisterReturnsSchema.safeParse({...base,method:'ACCOUNTANT',documentNumber:'',note:'Με πιστωτικό'}).success,true);
   assert.equal(reopenRegisterReturnSchema.safeParse({saleIds:['a','b'],note:'λάθος'}).success,false);
 });
@@ -18,11 +20,11 @@ test('native returns: open totals, Athens day, Z difference, settle, reopen, rac
     await admin.$executeRawUnsafe(`CREATE SCHEMA "${schema}"`);
     for(const sql of ['CREATE TYPE "Method" AS ENUM (\'CASH\',\'CARD\',\'IRIS\')',
       'CREATE TABLE "Sale"("id" text primary key,"companyId" text,"storeId" text,"total" numeric(14,4),"status" text,"occurredAt" timestamp,"transactionMode" text,"originalSaleId" text)',
-      'CREATE TABLE "SaleLine"("id" text primary key,"saleId" text,"description" text,"quantity" numeric(14,4))','CREATE TABLE "Payment"("id" text primary key,"saleId" text,"method" "Method","amount" numeric)',
+      'CREATE TABLE "SaleLine"("id" text primary key,"saleId" text,"description" text,"quantity" numeric(14,4),"vatRate" numeric default 13,"lineTotal" numeric(14,4))','CREATE TABLE "Payment"("id" text primary key,"saleId" text,"method" "Method","amount" numeric)',
       'CREATE TABLE "PosSaleActionAudit"("id" text primary key,"companyId" text,"storeId" text,"saleId" text,"actionType" text,"reason" text,"actorName" text,"details" jsonb,"createdAt" timestamptz default now())'])await db.$executeRawUnsafe(sql);
     const add=async(id,at,total,mode,{store='s',company='c',method='CASH',original=null,terminal='POS-1',status='COMPLETED'}={})=>{
       await db.$executeRaw`INSERT INTO "Sale" VALUES(${id},${company},${store},${total},${status},${new Date(at)},${mode},${original})`;
-      await db.$executeRaw`INSERT INTO "SaleLine" VALUES(${id+'l'},${id},'ΝΕΡΟ 500ML',${total<0?-2:2})`;await db.$executeRaw`INSERT INTO "Payment" VALUES(${id+'p'},${id},${method}::"Method",${total})`;
+      await db.$executeRaw`INSERT INTO "SaleLine" VALUES(${id+'l'},${id},'ΝΕΡΟ 500ML',${total<0?-2:2},13,${total})`;await db.$executeRaw`INSERT INTO "Payment" VALUES(${id+'p'},${id},${method}::"Method",${total})`;
       if(total<0)await db.$executeRaw`INSERT INTO "PosSaleActionAudit"("id","companyId","storeId","saleId","actionType","reason","actorName","details") VALUES(${id+'a'},${company},${store},${id},${mode==='SCANNED_CASH_RETURN'?mode:'RETURN_ITEMS'},'Λάθος χειριστή','Βέρα',${JSON.stringify({terminalPos:terminal})}::jsonb)`;
     };
     await add('sale','2026-12-01T21:50:00Z',5,'NORMAL');
@@ -59,5 +61,47 @@ test('native returns: open totals, Athens day, Z difference, settle, reopen, rac
     await assert.rejects(recordRegisterReturnAction(db,scope,'REOPENED',{saleIds:['r1'],note:'ξανά'}),{status:409});
     out=await read();assert.deepEqual(out.open,{count:1,total:5,oldest:'2026-12-02'});assert.equal(out.days[0].zDifference,6.2);
     assert.equal((await db.$queryRaw`SELECT COUNT(*)::int AS n FROM "RegisterReturnSettlement"`)[0].n,5,'history is kept');assert.deepEqual(await facts(),before,'sales and payments never change');
+  }finally{await db.$disconnect();await admin.$executeRawUnsafe(`DROP SCHEMA IF EXISTS "${schema}" CASCADE`);await admin.$disconnect()}
+});
+
+test('the accountant week starts on Monday 08:00 in Athens, in winter, summer and across the year',()=>{
+  for(const [at,monday,through,due] of [['2026-12-28T05:59:00Z','2026-12-28','2026-12-27',false],['2026-12-28T06:00:00Z','2026-12-28','2026-12-27',true],['2026-07-06T05:00:00Z','2026-07-06','2026-07-05',true],['2027-01-03T21:59:00Z','2026-12-28','2026-12-27',true],['2027-01-03T22:01:00Z','2027-01-04','2027-01-03',false]])assert.deepEqual(reportWeek(new Date(at)),{monday,through,due},at);
+  assert.equal(reportSettingsSchema.safeParse({email:'',weekly:true}).success,false);assert.equal(reportSettingsSchema.safeParse({email:'a@b.gr, c@d.gr',weekly:false}).success,false);assert.equal(reportSettingsSchema.parse({email:' A@B.gr ',weekly:true}).email,'a@b.gr');
+});
+
+test('native accountant file: contents, weekly send once, retry only after a refusal, empty week and store isolation',{skip:!isolated()},async()=>{
+  const {PrismaClient}=await import('@prisma/client'),admin=new PrismaClient(),schema='register_report_'+randomUUID().replaceAll('-','');
+  const url=new URL(process.env.DATABASE_URL);url.searchParams.set('schema',schema);const db=new PrismaClient({datasourceUrl:url.toString()});
+  try{
+    await admin.$executeRawUnsafe(`CREATE SCHEMA "${schema}"`);
+    for(const sql of ['CREATE TABLE "Company"("id" text primary key,"name" text,"taxId" text,"active" boolean default true)','CREATE TABLE "Store"("id" text primary key,"companyId" text,"name" text,"active" boolean default true)',
+      'CREATE TABLE "Sale"("id" text primary key,"companyId" text,"storeId" text,"total" numeric(14,4),"status" text,"occurredAt" timestamp,"transactionMode" text,"originalSaleId" text)',
+      'CREATE TABLE "SaleLine"("id" text primary key,"saleId" text,"description" text,"quantity" numeric(14,4),"vatRate" numeric,"lineTotal" numeric(14,4))','CREATE TABLE "Payment"("id" text primary key,"saleId" text,"method" text,"amount" numeric)',
+      'CREATE TABLE "FtextCashRequest"("saleId" text,"companyId" text,"storeId" text,"result" jsonb)',...registerReturnStatements])await db.$executeRawUnsafe(sql);
+    await db.$executeRaw`INSERT INTO "Company" VALUES('c','Εταιρεία Δοκιμής','123456789')`;await db.$executeRaw`INSERT INTO "Store" VALUES('s','c','Δοκιμή & Σία'),('empty','c','Άδειο'),('off','c','Κλειστό'),('late','c','Νέο')`;
+    const add=async(id,store,at,lines,original=null)=>{const total=lines.reduce((sum,line)=>sum+line[1],0);await db.$executeRaw`INSERT INTO "Sale" VALUES(${id},'c',${store},${-total},'COMPLETED',${new Date(at)},${original?'INTERNAL_RETURN_FTEXT':'SCANNED_CASH_RETURN'},${original})`;await db.$executeRaw`INSERT INTO "Payment" VALUES(${id+'p'},${id},'CASH',${-total})`;for(const [i,[name,amount,vat]] of lines.entries())await db.$executeRaw`INSERT INTO "SaleLine" VALUES(${id+i},${id},${name},-1,${vat},${-amount})`};
+    await db.$executeRaw`INSERT INTO "Sale" VALUES('o','c','s',9,'COMPLETED','2026-12-20 09:00','NORMAL',NULL)`;await db.$executeRaw`INSERT INTO "FtextCashRequest" VALUES('o','c','s','{"dayId":"526","dayCounter":"41"}')`;
+    await add('a','s','2026-12-20T10:00:00Z',[['=1+1 ΝΕΡΟ',1.13,13],['ΤΣΙΓΑΡΑ',5,0]],'o');await add('b','s','2026-12-27T21:59:00Z',[['ΧΑΡΤΙ',1.24,24]]);await add('monday','s','2026-12-27T22:01:00Z',[['ΚΑΦΕΣ',2,13]]);await add('l','late','2026-12-20T10:00:00Z',[['ΚΑΦΕΣ',2,13]]);
+    const scope={companyId:'c',storeId:'s',actor:{id:'u',name:'Ιδιοκτήτης'}},file=await buildRegisterReturnsFile(db,{...scope,through:'2026-12-27'});
+    assert.deepEqual([file.ids,file.count,file.fresh,file.total,file.filename],[['a','b'],2,2,7.37,'Epistrofes_Δοκιμή_Σία_2026-12-27.xlsx']);
+    const book=XLSX.read(file.data),rows=XLSX.utils.sheet_to_json(book.Sheets['Επιστροφές'],{header:1}),vat=XLSX.utils.sheet_to_json(book.Sheets['Σύνολα ΦΠΑ'],{header:1});
+    assert.equal(rows[1][0],'Εταιρεία Δοκιμής · ΑΦΜ 123456789');assert.deepEqual(rows[5].slice(0,12),[1,'20/12/2026','12:00','','=1+1 ΝΕΡΟ',1,13,1.13,'Μετρητά','20/12/2026 11:00',9,'Ζ 526 · Νο 41']);assert.equal(book.Sheets['Επιστροφές'].E6.f,undefined,'text never becomes a formula');assert.equal(rows[7][9],'Δεν δηλώθηκε');assert.equal(rows.at(-1)[7],7.37);
+    assert.deepEqual(vat.slice(5),[[0,5,5,0],[13,1.13,1,.13],[24,1.24,1,.24],['ΣΥΝΟΛΟ',7.37]]);
+
+    for(const [storeId,email,weekly] of [['s','l@example.gr',true],['empty','l@example.gr',true],['off','l@example.gr',false],['late','l@example.gr',true]])await saveReportSettings(db,{...scope,storeId},{email,weekly});
+    await db.$executeRaw`UPDATE "RegisterReturnReportSettings" SET "weeklySince"='2026-12-26T10:00:00Z' WHERE "weekly"`;await db.$executeRaw`UPDATE "RegisterReturnReportSettings" SET "weeklySince"='2026-12-28T09:00:00Z' WHERE "storeId"='late'`;
+    await saveReportSettings(db,scope,{email:'l@example.gr',weekly:true});assert.equal((await db.$queryRaw`SELECT "weeklySince" FROM "RegisterReturnReportSettings" WHERE "storeId"='s'`)[0].weeklySince.toISOString(),'2026-12-26T10:00:00.000Z','saving again does not skip a week');
+    let at=new Date('2026-12-28T05:00:00Z'),mode='refuse',enabled=true;const mails=[],work={stopping:false,onStop(){},track:p=>p};
+    const send=async mail=>{mails.push(mail);if(mode==='refuse')throw Object.assign(Error('x'),{cause:{responseCode:550}});if(mode==='unclear')throw Object.assign(Error('x'),{cause:{code:'ETIMEDOUT'}});return {accepted:[mail.to]}};
+    const make=()=>createRegisterReturnsScheduler({db,work,send,moduleEnabled:async()=>enabled,now:()=>at}),sweep=()=>make().sweep();
+    await sweep();assert.equal(mails.length,0,'before 08:00');at=new Date('2026-12-28T06:05:00Z');enabled=false;await sweep();assert.equal(mails.length,0,'module off');enabled=true;
+    await sweep();assert.deepEqual(mails.map(m=>m.storeId),['s']);assert.equal((await readReportState(db,scope)).sent[0].status,'FAILED');
+    mode='ok';await Promise.all([sweep(),sweep()]);assert.equal(mails.length,2,'two servers send one email');assert.match(mails[1].text,/Επιστροφές: 2\n[\s\S]*7,37/);assert.equal(mails[1].attachments[0].filename,file.filename);
+    await sweep();at=new Date('2026-12-31T10:00:00Z');await sweep();assert.equal(mails.length,2);
+    const state=await readReportState(db,scope);assert.deepEqual([state.sent.length,state.sent[0].status,state.sent[0].saleIds,state.sent[0].total],[1,'SENT',['a','b'],7.37]);assert.deepEqual((await readReportState(db,{companyId:'x',storeId:'s'})),{email:'',weekly:false,sent:[]});
+    const view=await readRegisterReturns(db,{companyId:'c',storeId:'s',from:'2026-12-28',to:'2026-12-28'});assert.equal(view.open.count,3,'sending never settles');assert.deepEqual(view.rows.map(row=>[row.id,Boolean(row.reportedAt)]),[['monday',false],['b',true],['a',true]]);
+    mode='unclear';await assert.rejects(sendRegisterReturnsNow(db,scope,{requestId:randomUUID()},{send,now:at}),/Ρώτησε τον λογιστή/);
+    at=new Date('2027-01-04T06:05:00Z');mode='unclear';await sweep();const count=mails.length;mode='ok';await sweep();assert.equal(mails.length,count,'an unclear delivery is never repeated by itself');
+    await assert.rejects(sendRegisterReturnsNow(db,{...scope,storeId:'empty'},{requestId:randomUUID()},{send,now:at}),/Δεν υπάρχουν ανοιχτές/);await assert.rejects(sendRegisterReturnsNow(db,{...scope,storeId:'missing'},{requestId:randomUUID()},{send,now:at}),{status:422});
   }finally{await db.$disconnect();await admin.$executeRawUnsafe(`DROP SCHEMA IF EXISTS "${schema}" CASCADE`);await admin.$disconnect()}
 });

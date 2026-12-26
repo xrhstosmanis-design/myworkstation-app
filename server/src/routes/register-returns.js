@@ -3,7 +3,10 @@ import {z} from "zod";
 import {prisma} from "../prisma.js";
 import {runSchemaBootstrap} from "../hot-table-schema.js";
 import {ensureRegisterReturnSchema,readRegisterReturns,recordRegisterReturnAction,settleRegisterReturnsSchema,reopenRegisterReturnSchema} from "../services/register-returns.js";
+import {buildRegisterReturnsFile,readReportState,reportSendSchema,reportSettingsSchema,saveReportSettings,sendRegisterReturnsNow} from "../services/register-returns-report.js";
+import {sendEmail} from "../services/mail.js";
 
+export const sendRegisterReturnsEmail=message=>sendEmail({...message,includeDeliveryResult:true});
 const router=Router();
 const dateSchema=z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
 const route=handler=>async(req,res)=>{
@@ -28,16 +31,28 @@ router.get("/stores/:storeId/register-returns",route(async(req,res)=>{
   requireRegisterReturns(req);
   const from=dateSchema.parse(req.query.from),to=dateSchema.parse(req.query.to);
   if(from>to)return res.status(400).json({error:"Το διάστημα δεν είναι έγκυρο."});
-  const store=await ownedStore(req.params.storeId,req.user.companyId);
-  res.json({from,to,storeId:store.id,canSettle:["OWNER","ADMIN"].includes(req.user.role),...await readRegisterReturns(prisma,{companyId:req.user.companyId,storeId:store.id,from,to})});
+  const store=await ownedStore(req.params.storeId,req.user.companyId),scope={companyId:req.user.companyId,storeId:store.id},canSettle=["OWNER","ADMIN"].includes(req.user.role);
+  const [returns,report]=await Promise.all([readRegisterReturns(prisma,{...scope,from,to}),canSettle?readReportState(prisma,scope):null]);
+  res.json({from,to,storeId:store.id,canSettle,...returns,report});
 }));
-for(const [path,action,schema] of [["settle","SETTLED",settleRegisterReturnsSchema],["reopen","REOPENED",reopenRegisterReturnSchema]])router.post(`/stores/:storeId/register-returns/${path}`,route(async(req,res)=>{
+router.get("/stores/:storeId/register-returns/file",route(async(req,res)=>{
+  requireRegisterReturns(req,{write:true});
+  const store=await ownedStore(req.params.storeId,req.user.companyId),through=new Intl.DateTimeFormat("sv-SE",{timeZone:"Europe/Athens"}).format(new Date());
+  const file=await buildRegisterReturnsFile(prisma,{companyId:req.user.companyId,storeId:store.id,through});
+  res.set("Cache-Control","private, no-store").json({storeId:store.id,filename:file.filename,data:file.data.toString("base64")});
+}));
+for(const [path,schema,run] of [
+  ["settle",settleRegisterReturnsSchema,(scope,body)=>recordRegisterReturnAction(prisma,scope,"SETTLED",body)],
+  ["reopen",reopenRegisterReturnSchema,(scope,body)=>recordRegisterReturnAction(prisma,scope,"REOPENED",body)],
+  ["report-settings",reportSettingsSchema,(scope,body)=>saveReportSettings(prisma,scope,body)],
+  ["send",reportSendSchema,(scope,body)=>sendRegisterReturnsNow(prisma,scope,body,{send:sendRegisterReturnsEmail})]
+])router.post(`/stores/:storeId/register-returns/${path}`,route(async(req,res)=>{
   requireRegisterReturns(req,{write:true});
   const parsed=schema.safeParse(req.body||{});
-  if(!parsed.success)return res.status(400).json({error:parsed.error.issues.find(issue=>issue.code==="custom"&&issue.message!=="Invalid input")?.message||"Συμπλήρωσε σωστά τα στοιχεία της τακτοποίησης."});
+  if(!parsed.success)return res.status(400).json({error:parsed.error.issues.find(issue=>issue.code==="custom"&&issue.message!=="Invalid input")?.message||"Συμπλήρωσε σωστά τα στοιχεία."});
   const store=await ownedStore(req.params.storeId,req.user.companyId);
   await ensureRegisterReturnSchema(prisma,runSchemaBootstrap);
-  res.status(201).json(await recordRegisterReturnAction(prisma,{companyId:req.user.companyId,storeId:store.id,actor:{id:req.user.id,name:req.user.fullName||req.user.email||"Ιδιοκτήτης"}},action,parsed.data));
+  res.status(201).json(await run({companyId:req.user.companyId,storeId:store.id,actor:{id:req.user.id,name:req.user.fullName||req.user.email||"Ιδιοκτήτης"}},parsed.data));
 }));
 
 export default router;

@@ -16,3 +16,6 @@
 .register-returns [role=alert]{color:#a32020;font-weight:700}
 .register-returns [role=status]{color:#087443;font-weight:700}
 .register-returns-selected{flex:1 0 100%}
+.register-returns form .register-returns-weekly{display:flex;align-items:center;gap:8px;font-weight:400;flex:2 1 260px}
+.register-returns form .register-returns-weekly input{width:20px;min-height:20px;height:20px;flex:none}
+.register-returns-actions{display:flex;flex-wrap:wrap;gap:10px;padding:10px 0}

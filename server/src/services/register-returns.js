@@ -1,17 +1,18 @@
-import crypto from "node:crypto";
 import {z} from "zod";
 
 // Returns that POS recorded without any command to the fiscal register. The original receipt stays
 // in the Z, so the Z exceeds the POS total. Settling only records who handled a return and how:
 // it never changes a sale, payment, shift, stock or register command.
-const modes=["INTERNAL_RETURN_PENDING_RBS","INTERNAL_RETURN_FTEXT","SCANNED_CASH_RETURN"];
 export const REGISTER_RETURN_ROW_LIMIT=300;
+const modes=["INTERNAL_RETURN_PENDING_RBS","INTERNAL_RETURN_FTEXT","SCANNED_CASH_RETURN"];
 export const registerReturnStatements=[
   `CREATE TABLE IF NOT EXISTS "RegisterReturnSettlement" ("id" TEXT PRIMARY KEY,"companyId" TEXT NOT NULL,"storeId" TEXT NOT NULL,"saleId" TEXT NOT NULL,"action" TEXT NOT NULL,"method" TEXT,"documentNumber" TEXT,"documentDate" DATE,"note" TEXT,"actorId" TEXT NOT NULL,"actorName" TEXT NOT NULL,"createdAt" TIMESTAMPTZ NOT NULL DEFAULT NOW())`,
-  `CREATE INDEX IF NOT EXISTS "RegisterReturnSettlement_sale_idx" ON "RegisterReturnSettlement" ("storeId","saleId","createdAt")`
+  `CREATE INDEX IF NOT EXISTS "RegisterReturnSettlement_sale_idx" ON "RegisterReturnSettlement" ("storeId","saleId","createdAt")`,
+  `CREATE TABLE IF NOT EXISTS "RegisterReturnReportSettings" ("storeId" TEXT PRIMARY KEY,"companyId" TEXT NOT NULL,"email" TEXT NOT NULL,"weekly" BOOLEAN NOT NULL DEFAULT false,"weeklySince" TIMESTAMPTZ,"updatedBy" TEXT NOT NULL,"updatedAt" TIMESTAMPTZ NOT NULL DEFAULT NOW())`,
+  `CREATE TABLE IF NOT EXISTS "RegisterReturnReport" ("id" TEXT PRIMARY KEY,"companyId" TEXT NOT NULL,"storeId" TEXT NOT NULL,"periodKey" TEXT NOT NULL,"status" TEXT NOT NULL,"attempts" INTEGER NOT NULL DEFAULT 0,"email" TEXT NOT NULL,"saleIds" JSONB NOT NULL DEFAULT '[]'::jsonb,"total" NUMERIC(14,2) NOT NULL DEFAULT 0,"actorName" TEXT NOT NULL,"createdAt" TIMESTAMPTZ NOT NULL DEFAULT NOW(),UNIQUE ("storeId","periodKey"))`
 ];
 const day=z.string().regex(/^\d{4}-\d{2}-\d{2}$/).refine(value=>{const at=new Date(`${value}T00:00:00Z`);return !Number.isNaN(at.getTime())&&at.toISOString().slice(0,10)===value});
-const saleIds=z.array(z.string().min(1).max(200)).min(1).max(100).refine(ids=>new Set(ids).size===ids.length);
+const saleIds=z.array(z.string().min(1).max(200)).min(1).max(REGISTER_RETURN_ROW_LIMIT).refine(ids=>new Set(ids).size===ids.length);
 const optionalText=max=>z.string().trim().max(max).optional().nullable().transform(value=>value||null);
 export const settleRegisterReturnsSchema=z.object({saleIds,method:z.enum(["REGISTER","ACCOUNTANT"]),documentNumber:optionalText(80),documentDate:day,note:optionalText(500)}).strict().superRefine((value,ctx)=>{
   if(value.method==="REGISTER"&&!value.documentNumber)ctx.addIssue({code:z.ZodIssueCode.custom,path:["documentNumber"],message:"Γράψε τον αριθμό του παραστατικού της ταμειακής."});
@@ -25,8 +26,8 @@ const euro=value=>value/100;
 
 // One row per return with its latest settlement action. Reads only; the settlement table may not exist yet.
 async function returnRows(db,{companyId,storeId,from=null,to=null,saleIds:ids=null}){
-  const [tables]=await db.$queryRaw`SELECT to_regclass('"RegisterReturnSettlement"') IS NOT NULL AS "settlements",to_regclass('"PosSaleActionAudit"') IS NOT NULL AS "actions"`;
-  const [sales,settlements]=await Promise.all([
+  const [tables]=await db.$queryRaw`SELECT to_regclass('"RegisterReturnSettlement"') IS NOT NULL AS "settlements",to_regclass('"RegisterReturnReport"') IS NOT NULL AS "reports",to_regclass('"PosSaleActionAudit"') IS NOT NULL AS "actions"`;
+  const [sales,settlements,reports]=await Promise.all([
     db.$queryRaw`
       SELECT s."id",s."transactionMode" AS "mode",s."occurredAt",to_char(s."occurredAt" AT TIME ZONE 'UTC' AT TIME ZONE 'Europe/Athens','YYYY-MM-DD') AS "day",-s."total" AS "amount",
         o."occurredAt" AS "originalAt",o."total" AS "originalTotal",
@@ -37,20 +38,23 @@ async function returnRows(db,{companyId,storeId,from=null,to=null,saleIds:ids=nu
         AND (${from}::date IS NULL OR (s."occurredAt" AT TIME ZONE 'UTC' AT TIME ZONE 'Europe/Athens')::date BETWEEN ${from}::date AND ${to}::date)
         AND (${ids}::text[] IS NULL OR s."id"=ANY(${ids}::text[]))
       ORDER BY s."occurredAt" DESC,s."id"`,
-    tables?.settlements?db.$queryRaw`SELECT DISTINCT ON ("saleId") "saleId","action","method","documentNumber",to_char("documentDate",'YYYY-MM-DD') AS "documentDate","note","actorName","createdAt" FROM "RegisterReturnSettlement" WHERE "companyId"=${companyId} AND "storeId"=${storeId} ORDER BY "saleId","createdAt" DESC,"id" DESC`:[]
+    tables?.settlements?db.$queryRaw`SELECT DISTINCT ON ("saleId") "saleId","action","method","documentNumber",to_char("documentDate",'YYYY-MM-DD') AS "documentDate","note","actorName","createdAt" FROM "RegisterReturnSettlement" WHERE "companyId"=${companyId} AND "storeId"=${storeId} ORDER BY "saleId","createdAt" DESC,"id" DESC`:[],
+    tables?.reports?db.$queryRaw`SELECT x."saleId",MAX(r."createdAt") AS "reportedAt" FROM "RegisterReturnReport" r CROSS JOIN LATERAL jsonb_array_elements_text(r."saleIds") AS x("saleId") WHERE r."companyId"=${companyId} AND r."storeId"=${storeId} AND r."status"='SENT' GROUP BY 1`:[]
   ]);
   const actions=tables?.actions&&sales.length?await db.$queryRaw`SELECT DISTINCT ON ("saleId") "saleId","reason","actorName","details"->>'terminalPos' AS "terminalPos" FROM "PosSaleActionAudit" WHERE "companyId"=${companyId} AND "storeId"=${storeId} AND "saleId"=ANY(${sales.map(row=>row.id)}::text[]) AND "actionType" IN ('RETURN_ITEMS','SCANNED_CASH_RETURN') ORDER BY "saleId","createdAt"`:[];
-  const settled=new Map(settlements.map(row=>[row.saleId,row])),audit=new Map(actions.map(row=>[row.saleId,row]));
+  const reported=new Map(reports.map(row=>[row.saleId,row.reportedAt])),settled=new Map(settlements.map(row=>[row.saleId,row])),audit=new Map(actions.map(row=>[row.saleId,row]));
   return sales.map(row=>{
     const latest=settled.get(row.id),event=audit.get(row.id);
     return {id:row.id,day:row.day,occurredAt:row.occurredAt,cents:cents(row.amount),terminalPos:event?.terminalPos||null,actorName:event?.actorName||null,reason:event?.reason||null,
-      paymentMethod:row.paymentMethod||null,items:row.items||"",withoutOriginal:row.mode==="SCANNED_CASH_RETURN",
+      paymentMethod:row.paymentMethod||null,items:row.items||"",withoutOriginal:row.mode==="SCANNED_CASH_RETURN",reportedAt:reported.get(row.id)||null,
       original:row.originalAt?{occurredAt:row.originalAt,total:Number(row.originalTotal)}:null,
       settlement:latest?.action==="SETTLED"?{method:latest.method,documentNumber:latest.documentNumber,documentDate:latest.documentDate,note:latest.note,actorName:latest.actorName,createdAt:latest.createdAt}:null};
   });
 }
 const publicRow=({cents:value,...row})=>({...row,amount:euro(value)});
 const summary=rows=>({count:rows.length,total:euro(rows.reduce((sum,row)=>sum+row.cents,0))});
+
+export async function readOpenRegisterReturns(db,scope){return (await returnRows(db,scope)).filter(row=>!row.settlement).map(publicRow)}
 
 export async function readRegisterReturns(db,{companyId,storeId,from,to}){
   const rows=await returnRows(db,{companyId,storeId}),open=rows.filter(row=>!row.settlement);
@@ -89,7 +93,7 @@ export async function recordRegisterReturnAction(db,{companyId,storeId,actor},ac
     if(action==="SETTLED"&&rows.some(row=>row.settlement))reject("Μία επιστροφή έχει ήδη τακτοποιηθεί. Ανανέωσε τη λίστα.");
     if(action==="REOPENED"&&rows.some(row=>!row.settlement))reject("Η επιστροφή είναι ήδη ανοιχτή. Ανανέωσε τη λίστα.");
     if(action==="SETTLED"&&rows.some(row=>body.documentDate<row.day))reject("Η ημερομηνία παραστατικού είναι πριν από την επιστροφή.",400);
-    for(const row of rows)await tx.$executeRaw`INSERT INTO "RegisterReturnSettlement" ("id","companyId","storeId","saleId","action","method","documentNumber","documentDate","note","actorId","actorName","createdAt") VALUES (${crypto.randomUUID()},${companyId},${storeId},${row.id},${action},${body.method||null},${body.documentNumber||null},${body.documentDate||null}::date,${body.note||null},${actor.id},${actor.name},clock_timestamp())`;
+    await tx.$executeRaw`INSERT INTO "RegisterReturnSettlement" ("id","companyId","storeId","saleId","action","method","documentNumber","documentDate","note","actorId","actorName","createdAt") SELECT gen_random_uuid()::text,${companyId},${storeId},x."saleId",${action},${body.method||null},${body.documentNumber||null},${body.documentDate||null}::date,${body.note||null},${actor.id},${actor.name},clock_timestamp() FROM unnest(${rows.map(row=>row.id)}::text[]) AS x("saleId")`;
     return {ok:true,...summary(rows)};
   });
 }

@@ -60,7 +60,8 @@ import easAlarmRoutes from "./routes/eas-alarms.js";
 import katOnlineOrderingRoutes from "./routes/kat-online-ordering.js";
 import katOnlineOrderingModifierRoutes from "./routes/kat-online-ordering-modifiers.js";
 import cashControlRoutes,{ensureCashControlSchema} from "./routes/cash-control.js";
-import registerReturnsRoutes from "./routes/register-returns.js";
+import registerReturnsRoutes,{sendRegisterReturnsEmail} from "./routes/register-returns.js";
+import {createRegisterReturnsScheduler} from "./services/register-returns-report.js";
 import cashPaperRoutes from "./routes/cash-papers.js";
 import posCashPaperRoutes from "./routes/cash-paper-pos.js";
 import cashReconciliationRoutes from "./routes/cash-reconciliation.js";
@@ -640,6 +641,13 @@ const supplierStatementScheduler=createStatementScheduler({db:prisma,work:backgr
   send:({companyId,storeId,...message})=>createAutomaticReportSmtpTransport({companyId,storeId}).sendMail(message)});
 const supplierStatementRepliesScheduler=createStatementRepliesScheduler({db:prisma,work:backgroundDrain,moduleGate:createReadinessModuleGate({db:prisma}),
   send:({companyId,storeId,...message})=>createAutomaticReportSmtpTransport({companyId,storeId}).sendMail(message)});
+// 26/12/2026: Επιστροφές εκτός ταμειακής — Δευτέρα 08:00 Ελλάδας στον λογιστή, μόνο όπου το άνοιξε ο ιδιοκτήτης.
+const registerReturnsScheduler=createRegisterReturnsScheduler({db:prisma,work:backgroundDrain,send:sendRegisterReturnsEmail,
+  moduleEnabled:async({companyId,storeId})=>{
+    const state=await companyModuleState(companyId);
+    return Boolean(state?.licenseAllowed)&&effectiveModuleEnabled(state.activeModules.includes("CASH_CONTROL"),await storeModuleOverride(storeId,"CASH_CONTROL"));
+  }
+});
 const priceCheckerBackground=createPriceCheckerBackground({
   db:prisma, work:backgroundDrain, readQuote:readStorePriceCheckerQuote,
   enabled:async ({companyId,storeId})=>{
@@ -672,6 +680,7 @@ const server=app.listen(process.env.PORT||8080,()=>{
   if(process.env.SUPPLIER_STATEMENT_REPLIES_ENABLED!=="false")supplierStatementRepliesScheduler.start();
   monthlyInventoryCaptureScheduler.start();
   weeklyStockAlarmScheduler.start();
+  if(process.env.REGISTER_RETURNS_REPORT_ENABLED!=="false")registerReturnsScheduler.start();
   priceCheckerBackground.start();
 });
 shutdown.install(server);
