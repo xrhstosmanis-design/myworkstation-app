@@ -1,3 +1,4 @@
+import {assertSingleBarcode} from '../lib/product-barcode-codes.js';
 import {randomUUID} from 'node:crypto';
 import {z} from 'zod';
 import {invoiceProductBarcodesCapability,invoiceProductCardCapability} from '../../../shared/backoffice-staff-company.mjs';
@@ -85,6 +86,7 @@ async function writeBarcode(tx,user,product,body){
   await tx.$executeRaw`DELETE FROM "ProductBarcode" WHERE "id"=${existing.id} AND "productId"=${product.id}`;
   return {action:'DELETE',before:existing};
  }
+ assertSingleBarcode(body.barcode,existing?.barcode);
  await tx.$queryRaw`SELECT (pg_advisory_xact_lock(hashtext(${`invoice-product-barcode:${user.companyId}:${body.barcode}`})) IS NULL) AS "locked"`;
  const [duplicate]=await tx.$queryRaw`SELECT b."id" FROM "ProductBarcode" b JOIN "Product" p ON p."id"=b."productId"
    WHERE p."companyId"=${user.companyId} AND b."barcode"=${body.barcode} AND b."id" IS DISTINCT FROM ${existing?.id??null} LIMIT 1`;

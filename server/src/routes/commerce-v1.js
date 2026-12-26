@@ -1,3 +1,4 @@
+import {barcodeValues} from '../lib/product-barcode-codes.js';
 import {fillDefaultVatDepartment} from "../lib/default-vat-department.js";
 import {requireStaffAction} from '../services/backoffice-staff-access.js';
 import {readSalesItemDetails} from "../services/sales-item-details.js";
@@ -133,14 +134,14 @@ router.post("/products",requireCompanyModule("INVENTORY"),async(req,res,next)=>{
     const body=z.object({
       name:z.string().trim().min(1).max(180),sku:z.string().trim().max(80).optional().nullable(),categoryId:z.string().optional().nullable(),
       unit:z.string().max(30).optional(),vatRate:z.coerce.number().min(0).max(100).optional(),salePrice:z.coerce.number().min(0).optional(),costPrice:z.coerce.number().min(0).optional(),
-      trackStock:z.boolean().optional(),barcodes:z.array(z.string().trim().min(3).max(80)).max(20).optional(),storeId:z.string().optional().nullable(),openingStock:z.coerce.number().optional()
+      trackStock:z.boolean().optional(),barcodes:z.array(z.string().trim().min(3).max(1000)).max(20).optional(),storeId:z.string().optional().nullable(),openingStock:z.coerce.number().optional()
     }).parse(req.body||{});
     if(body.storeId&&!await ownedStore(req.user.companyId,body.storeId))return res.status(404).json({error:"Δεν βρέθηκε το κατάστημα."});
     const productId=id();
     await prisma.$transaction(async tx=>{
       await tx.$executeRaw`INSERT INTO "Product" ("id","companyId","categoryId","sku","name","unit","vatRate","salePrice","costPrice","trackStock") VALUES (${productId},${req.user.companyId},${body.categoryId||null},${body.sku||null},${body.name},${body.unit||"PIECE"},${body.vatRate??24},${body.salePrice??0},${body.costPrice??0},${body.trackStock??true})`;
       await fillDefaultVatDepartment(tx,{companyId:req.user.companyId,productId,vatRate:body.vatRate??24});
-      for(const barcode of [...new Set(body.barcodes||[])])await tx.$executeRaw`INSERT INTO "ProductBarcode" ("id","productId","barcode") VALUES (${id()},${productId},${barcode})`;
+      for(const barcode of [...new Set((body.barcodes||[]).flatMap(barcodeValues))])await tx.$executeRaw`INSERT INTO "ProductBarcode" ("id","productId","barcode") VALUES (${id()},${productId},${barcode})`;
       if(body.storeId)await tx.$executeRaw`INSERT INTO "StoreProduct" ("id","storeId","productId","salePrice","currentStock") VALUES (${id()},${body.storeId},${productId},${body.salePrice??null},${body.openingStock??0}) ON CONFLICT ("storeId","productId") DO NOTHING`;
       if(body.storeId&&body.openingStock)await tx.$executeRaw`INSERT INTO "StockMovement" ("id","storeId","productId","movementType","quantity","unitCost","sourceType","note","createdByUserId") VALUES (${id()},${body.storeId},${productId},'OPENING',${body.openingStock},${body.costPrice??null},'PRODUCT_CREATE','Αρχικό απόθεμα',${req.user.id})`;
     });
