@@ -54,6 +54,10 @@ Branch `fix/purchase-checks-20261226`. Πέντε διορθώσεις μαζί,
 
 Branch `fix/cancelled-purchase-reentry-20261226`. Οι ακυρωμένες αγορές δεν μετρούν ως «ήδη περασμένες». LAB NOT TESTED. [Checkpoint](CHANGES/2026-12-26-cancelled-purchase-reentry.md)
 
+## 26/12/2026 — Οριστική αγορά χωρίς προμηθευτή: συμπλήρωση από το myDATA · ASSIGNED Claude · AWAITING CI
+
+Branch `fix/missing-supplier-correction-20261226`. Και μετά από επαναφορά ή σε πιστωτικό, μόνο όταν λείπει ο προμηθευτής. LAB NOT TESTED. [Checkpoint](CHANGES/2026-12-26-missing-supplier-correction.md)
+
 ## 25/12/2026 — Αυτόματη «Συμπλήρωση» για πρόχειρα με PDF μετά από νέο αναγνώστη · PASS 26/12 (βλ. κορυφή)
 
 Με απαίτηση του ιδιοκτήτη, οι γραμμές δεν συμπληρώνονται πια με το χέρι. Κάθε αυτόματη λήψη myDATA (ανά 15′) ξαναδοκιμάζει μία φορά, ανά έκδοση αναγνωστών, τα κενά πρόχειρα με αποθηκευμένο PDF. Checkpoint: [`CHANGES/2026-12-25-auto-pdf-prefill-retry.md`](CHANGES/2026-12-25-auto-pdf-prefill-retry.md).
