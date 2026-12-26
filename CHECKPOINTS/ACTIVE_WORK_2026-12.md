@@ -6,6 +6,10 @@
 
 Branch `fix/adjustment-settled-invoices`. Η διόρθωση υπολοίπου προμηθευτή δηλώνει ποια τιμολόγια κλείνει· δεν ξαναπληρώνονται. LAB NOT TESTED. [Checkpoint](CHANGES/2026-12-26-adjustment-settled-invoices.md)
 
+## 26/12/2026 — Ανάλυση αποθέματος: τιμή ανά τεμάχιο, όχι ανά πακέτο · ASSIGNED Claude · AWAITING CI
+
+Branch `fix/stock-analysis-unit-cost-20261226`. Κοινός κανόνας κόστους με την Αποθήκη, για όλα τα καταστήματα. [Checkpoint](CHANGES/2026-12-26-stock-analysis-unit-cost.md)
+
 ## 26/12/2026 — Αυτόματη ΠΑΡΟΧΗ σε όλες τις κάρτες (κανόνας κατηγορίας) · ASSIGNED Claude · AWAITING CI
 
 Branch `feat/category-companion-20261226`. Κάθε είδος μιας κατηγορίας φέρνει μόνο του στο ταμείο ένα συνοδευτικό είδος, ανά κατάστημα. LAB NOT TESTED. [Checkpoint](CHANGES/2026-12-26-category-companion.md)
@@ -25,6 +29,10 @@ Branch `feat/store-plus-address-20261226`. Αντί για προωθήσεις,
 ## 26/12/2026 — Κλείδωμα εισόδου email και 2FA μετά από πολλά λάθη · ASSIGNED Claude · AWAITING CI
 
 Branch `fix/login-attempt-lock-20261226`. 15 λεπτά κλείδωμα, χωρίς αλλαγή σχήματος. [Checkpoint](CHANGES/2026-12-26-login-attempt-lock.md)
+
+## 26/12/2026 — Ενημέρωση βιβλιοθηκών email, εικόνας και PDF · ASSIGNED Claude · AWAITING CI
+
+Branch `fix/library-updates-20261226`. nodemailer, sharp, pdfjs-dist. Το xlsx και το zod μένουν ανοιχτά. [Checkpoint](CHANGES/2026-12-26-library-updates.md)
 
 ## 26/12/2026 — Διεύθυνση email ανά κατάστημα (ψευδώνυμο) · ASSIGNED Claude · AWAITING CI
 
