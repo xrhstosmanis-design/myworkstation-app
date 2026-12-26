@@ -2004,6 +2004,70 @@
         "storeId",
         "categoryId"
       ]
+    },
+    {
+      "name": "SupplierAdjustmentSettlement",
+      "source": "server/src/lib/supplier-adjustment-settlement.js",
+      "columns": [
+        [
+          "adjustmentId",
+          "text",
+          true,
+          null
+        ],
+        [
+          "purchaseDocumentId",
+          "text",
+          true,
+          null
+        ],
+        [
+          "companyId",
+          "text",
+          true,
+          null
+        ],
+        [
+          "amount",
+          "numeric(14,2)",
+          true,
+          null
+        ],
+        [
+          "createdBy",
+          "text",
+          true,
+          null
+        ],
+        [
+          "createdAt",
+          "timestamp with time zone",
+          true,
+          "now()"
+        ]
+      ],
+      "primaryKey": [
+        "adjustmentId",
+        "purchaseDocumentId"
+      ],
+      "indexes": [
+        {
+          "name": "SupplierAdjustmentSettlement_document_idx",
+          "columns": [
+            "companyId",
+            "purchaseDocumentId"
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "name": "SupplierAdjustmentSettlement_amount_check",
+          "columns": [
+            "amount"
+          ],
+          "expression": "(amount > (0)::numeric)"
+        }
+      ]
     }
   ]
 }
