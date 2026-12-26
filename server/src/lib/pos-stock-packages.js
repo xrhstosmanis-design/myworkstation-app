@@ -1,6 +1,7 @@
 import crypto from 'node:crypto';
 import {z} from 'zod';
 import {packageStockLine} from '../../../shared/pos-package-return.mjs';
+import {companionCatalog} from './category-companion.js';
 export const packageSchema=z.object({baseProductId:z.string().min(1),unitsPerPackage:z.number().int().min(2).max(100000)}).strict();
 export const packageStatements=[
  `CREATE TABLE IF NOT EXISTS "StoreStockPackage" ("companyId" TEXT NOT NULL,"storeId" TEXT NOT NULL,"productId" TEXT NOT NULL,"baseProductId" TEXT NOT NULL,"unitsPerPackage" INTEGER NOT NULL CHECK("unitsPerPackage">1),"updatedBy" TEXT NOT NULL,"updatedAt" TIMESTAMPTZ NOT NULL DEFAULT NOW(),PRIMARY KEY("storeId","productId"),CHECK("productId"<>"baseProductId"))`,
@@ -73,7 +74,10 @@ export async function changePackageStock(tx,scope){
  await tx.$executeRaw`INSERT INTO "StockMovement"("id","storeId","productId","movementType","quantity","unitCost","sourceType","sourceId","note","createdByUserId","idempotencyKey") VALUES(${crypto.randomUUID()},${storeId},${config.baseProductId},${restore?'RETURN':'SALE'},${delta},${null},${restore?'POS_PACKAGE_RETURN':'POS_SALE'},${saleId},${`Συσκευασία ${productId} × ${Math.abs(Number(quantity))} · ${config.unitsPerPackage} τεμάχια`},${null},${`package:${lineId}`})`;
  return {reserved:true,warning:Number(changed[0].currentStock)<0?{code:'NEGATIVE_STOCK_RECORDED',productId:config.baseProductId,nextStock:Number(changed[0].currentStock)}:null,baseProductId:config.baseProductId};
 }
-export async function packageCatalog(db,{companyId,storeId},products){
+export async function packageCatalog(db,scope,products){
+ return companionCatalog(db,scope,await stockPackageCatalog(db,scope,products));
+}
+async function stockPackageCatalog(db,{companyId,storeId},products){
  const exists=await db.$queryRaw`SELECT to_regclass('"StoreStockPackage"')::text AS name`;
  if(!exists[0]?.name)return products;
  const rows=await db.$queryRaw`SELECT x."productId",x."baseProductId",x."unitsPerPackage",COALESCE(sp."currentStock",0) AS "baseStock" FROM "StoreStockPackage" x LEFT JOIN "StoreProduct" sp ON sp."storeId"=x."storeId" AND sp."productId"=x."baseProductId" WHERE x."companyId"=${companyId} AND x."storeId"=${storeId}`;
