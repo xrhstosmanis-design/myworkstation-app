@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import crypto from 'node:crypto';
 import {z} from 'zod';
+import {assertPurchasesNotCancelled} from '../src/lib/cancelled-purchase-source.js';
 import {ownerSupplierProofError,readSupplierProofPdf,supplierProofMismatch} from '../src/routes/supplier-proof-pdf-check.js';
 const source=fs.readFileSync(new URL('../src/routes/store-transactions.js',import.meta.url),'utf8').replace(/^import .*;\n/gm,'').replace(/^export default .*;\n/gm,'');
 const schemaSource=source.slice(source.indexOf('const supplierSettlementSchema='),source.indexOf('\nfunction parseAttachment'));
@@ -27,7 +28,7 @@ test('no-proof supplier settlement requires explicit boolean acknowledgement and
 function registered(db){
  const handlers=new Map();let guard;
  const Router=()=>({use(...args){guard=args.at(-1)},...Object.fromEntries(['get','post'].map(method=>[method,(path,...args)=>handlers.set(method+path,args.at(-1))]))});
- const tableStatements=new Function('Router','prisma','crypto','z','auth','executeHotTableBootstrap','ownerSupplierProofError','readSupplierProofPdf','supplierProofMismatch',source+';return tableStatements;')(Router,db,crypto,z,()=>{},async()=>{},ownerSupplierProofError,readSupplierProofPdf,supplierProofMismatch);
+ const tableStatements=new Function('Router','prisma','crypto','z','auth','executeHotTableBootstrap','ownerSupplierProofError','readSupplierProofPdf','supplierProofMismatch','assertPurchasesNotCancelled',source+';return tableStatements;')(Router,db,crypto,z,()=>{},async()=>{},ownerSupplierProofError,readSupplierProofPdf,supplierProofMismatch,assertPurchasesNotCancelled);
  const run=(body,requestUser=user,storeId='store')=>new Promise(resolve=>{
   let status=200;const req={method:'POST',user:requestUser,params:{storeId},headers:{},body,query:{},originalUrl:`/api/transactions/stores/${storeId}/supplier-settlements`},res={status(n){status=n;return this},json(data){resolve({status,data})}};
   guard(req,res,()=>handlers.get('post/stores/:storeId/supplier-settlements')(req,res));
