@@ -42,7 +42,7 @@ export const reportFixture=[
  'CREATE TABLE "Employee"("id" text,"storeId" text,"fullName" text)',
  'CREATE TABLE "PosSaleActionAudit"("companyId" text,"storeId" text,"saleId" text,"actionType" text,"actorName" text,"reason" text,"createdAt" timestamptz)',
  `INSERT INTO "Sale" VALUES('x1','c','s','COMPLETED','PRODUCT_DESTRUCTION','2026-12-10',NULL)`,
- `INSERT INTO "SaleLine" VALUES('x1','cup',3,'xl1',0),('x1','credit',1,'xl2',2.48)`,
+ `INSERT INTO "SaleLine" VALUES('x1','cup',3,'xl1',0),('x1','credit',1,'xl2',2.48),('x1','gift',2,'xl3',2.48)`,
  `INSERT INTO "StockMovement"("id","sourceType","storeId","productId","movementType","unitCost","createdAt","quantity") VALUES('w1','WASTE','s','cup','WASTE',NULL,'2026-12-10',-3),('w2','WASTE','s','cup','WASTE',.5,'2026-12-10',-2),('q1','X','s','cup','PURCHASE',NULL,'2026-12-05',500)`
 ];
 const money=value=>Number(Number(value).toFixed(4));
@@ -57,16 +57,16 @@ export async function assertReportCosts(db,{prisma,express,kioskReports,posActio
   const waste=await get(`/waste/destructions?${range}`);
   assert.deepEqual(waste.items.map(row=>[row.id,money(row.purchaseTotal)]).sort(),[["w1",.1765],["w2",1]]);
   const pos=await get(`/pos/destructions?${range}`);
-  assert.deepEqual(pos.items.map(row=>[row.id,money(row.purchaseTotal)]).sort(),[["xl1",.1765],["xl2",1]]);
+  assert.deepEqual(pos.items.map(row=>[row.id,money(row.purchaseTotal)]).sort(),[["xl1",.1765],["xl2",1],["xl3",0]]);
   const cup=body=>body.items.find(row=>row.productId==="cup"&&row.storeName==="A");
   assert.equal(money(cup(await get("/waste/stock-snapshot?to=2026-12-31&storeId=s")).purchasePrice),.0588);
   assert.equal(money(cup(await get(`/waste/stock-stats?${range}`)).currentCostValue),.5882);
-  const staffDb={$queryRaw:db.$queryRaw,store:{findFirst:async()=>({id:"s"})}};
+  const staffDb={$queryRaw:(strings,...values)=>db.$queryRaw(strings,...values),store:{findFirst:async()=>({id:"s"})}};
   for(const storeScope of [null,"s"]){
    const snapshot=await readInventory(staffDb,"c","reports-stock-snapshot.read","stock-snapshot",{to:"2026-12-31",storeId:"s"},{},{storeScope});
    assert.equal(money(snapshot.items.find(row=>row.productId==="cup").purchasePrice),.0588);
    const destroyed=await readAudit(staffDb,storeScope);
-   assert.deepEqual(destroyed.items.map(row=>[row.id,money(row.purchaseTotal)]).sort(),[["xl1",.1765],["xl2",1]]);
+   assert.deepEqual(destroyed.items.map(row=>[row.id,money(row.purchaseTotal)]).sort(),[["xl1",.1765],["xl2",1],["xl3",0]]);
   }
  }finally{[prisma.$queryRaw,prisma.store.findFirst]=original;await new Promise(resolve=>server.close(resolve))}
 }

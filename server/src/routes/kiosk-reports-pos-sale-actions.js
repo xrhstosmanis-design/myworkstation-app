@@ -21,8 +21,8 @@ router.get("/destructions",async(req,res,next)=>{try{
       p."id" AS "productId",p."sku",p."name",ABS(sl."unitPrice") AS "salePrice",p."vatRate",p."unit",
       c."name" AS "categoryName",mp."subcategoryName",st."id" AS "storeId",st."name" AS "storeName",
       COALESCE(audit."actorName",e."fullName",'—') AS "operatorName",
-      COALESCE(NULLIF(lp."unitCost",0),p."costPrice",0) AS "purchasePrice",
-      ABS(sl."quantity")*COALESCE(NULLIF(lp."unitCost",0),p."costPrice",0) AS "purchaseTotal",
+      COALESCE(lp."unitCost",p."costPrice",0) AS "purchasePrice",
+      ABS(sl."quantity")*COALESCE(lp."unitCost",p."costPrice",0) AS "purchaseTotal",
       lp."supplierName",lp."documentDate" AS "purchaseDate"
     FROM "SaleLine" sl
     JOIN "Sale" sa ON sa."id"=sl."saleId" AND sa."companyId"=${companyId} AND sa."status"='COMPLETED' AND sa."source"='PRODUCT_DESTRUCTION'

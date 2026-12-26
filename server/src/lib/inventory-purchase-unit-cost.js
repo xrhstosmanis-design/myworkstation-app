@@ -33,8 +33,10 @@ export const purchaseCostAuditsSql=(companyId,storeId)=>Prisma.sql`purchase_cost
     )`;
 // Last approved purchase of a product at its base-unit cost. Needs purchaseCostAuditsSql in the same WITH.
 // `scope` adds store/date limits on document alias d. Credit notes are not purchases.
+// A line without a net amount keeps its own unit cost, so a genuine zero stays zero.
 export const latestPurchaseCostSql=({companyId,productId=Prisma.sql`p."id"`,scope=Prisma.empty})=>Prisma.sql`
-      SELECT ${inventoryPurchaseUnitCostSql(Prisma.sql`purchase_cost_audits`)} AS "unitCost",d."documentDate",sup."name" AS "supplierName"
+      SELECT COALESCE(${inventoryPurchaseUnitCostSql(Prisma.sql`purchase_cost_audits`)},
+        CASE WHEN l."unit"='PACKAGE' THEN l."unitCost"/NULLIF(l."unitsPerPackage",0) ELSE l."unitCost" END) AS "unitCost",d."documentDate",sup."name" AS "supplierName"
       FROM (
         SELECT l."id" FROM "PurchaseDocumentLine" l JOIN "PurchaseDocument" d ON d."id"=l."purchaseDocumentId"
         WHERE d."companyId"=${companyId} AND d."status"='APPROVED' AND l."productId"=${productId}

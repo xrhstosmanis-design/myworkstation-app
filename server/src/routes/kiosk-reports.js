@@ -31,8 +31,8 @@ router.get("/destructions",async(req,res,next)=>{try{
       p."id" AS "productId",p."sku",p."name",p."salePrice",p."vatRate",p."unit",
       c."name" AS "categoryName",mp."subcategoryName",s."id" AS "storeId",s."name" AS "storeName",
       u."fullName" AS "operatorName",
-      COALESCE(sm."unitCost",NULLIF(lp."unitCost",0),p."costPrice",0) AS "purchasePrice",
-      ABS(sm."quantity")*COALESCE(sm."unitCost",NULLIF(lp."unitCost",0),p."costPrice",0) AS "purchaseTotal",
+      COALESCE(sm."unitCost",lp."unitCost",p."costPrice",0) AS "purchasePrice",
+      ABS(sm."quantity")*COALESCE(sm."unitCost",lp."unitCost",p."costPrice",0) AS "purchaseTotal",
       lp."supplierName",lp."documentDate" AS "purchaseDate"
     FROM "StockMovement" sm
     JOIN "Store" s ON s."id"=sm."storeId" AND s."companyId"=${companyId}
@@ -111,7 +111,7 @@ async function stockSnapshot(req,res,{itemOnly=false}={}){
     ),${purchaseCostAuditsSql(companyId,null)}
     SELECT p."id" AS "productId",p."sku",p."name",p."salePrice",p."vatRate",p."unit",p."costPrice",c."name" AS "categoryName",mp."subcategoryName",
       s."id" AS "storeId",s."name" AS "storeName",COALESCE(qty."quantity",0) AS "quantity",
-      COALESCE(NULLIF(lp."unitCost",0),p."costPrice",0) AS "purchasePrice",lp."supplierName",lp."documentDate" AS "lastPurchaseAt"
+      COALESCE(lp."unitCost",p."costPrice",0) AS "purchasePrice",lp."supplierName",lp."documentDate" AS "lastPurchaseAt"
     FROM "Product" p CROSS JOIN "Store" s
     LEFT JOIN qty ON qty."productId"=p."id" AND qty."storeId"=s."id"
     LEFT JOIN "ProductCategory" c ON c."id"=p."categoryId" LEFT JOIN "MasterProduct" mp ON mp."id"=p."masterProductId"
@@ -134,7 +134,7 @@ router.get("/stock-stats",async(req,res,next)=>{try{
     SELECT p."id" AS "productId",p."sku",p."name",p."salePrice",p."unit",c."name" AS "categoryName",mp."subcategoryName",s."name" AS "storeName",sp."currentStock",
       COALESCE(SUM(CASE WHEN sa."occurredAt">=${from} AND sa."occurredAt"<${to} AND sa."status"='COMPLETED' THEN sl."quantity" ELSE 0 END),0) AS "salesQuantity",
       MAX(CASE WHEN sa."status"='COMPLETED' THEN sa."occurredAt" END) AS "lastSaleAt",
-      lp."documentDate" AS "lastPurchaseAt",COALESCE(NULLIF(lp."unitCost",0),p."costPrice",0) AS "purchasePrice",lp."supplierName"
+      lp."documentDate" AS "lastPurchaseAt",COALESCE(lp."unitCost",p."costPrice",0) AS "purchasePrice",lp."supplierName"
     FROM "StoreProduct" sp JOIN "Store" s ON s."id"=sp."storeId" AND s."companyId"=${companyId}
     JOIN "Product" p ON p."id"=sp."productId" AND p."companyId"=${companyId}
     LEFT JOIN "ProductCategory" c ON c."id"=p."categoryId" LEFT JOIN "MasterProduct" mp ON mp."id"=p."masterProductId"

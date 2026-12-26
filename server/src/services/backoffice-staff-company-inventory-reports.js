@@ -67,7 +67,7 @@ async function snapshot(db,companyId,f,itemScoped,storeScope){
     ),${purchaseCostAuditsSql(companyId,storeScope)}
     SELECT p."id" AS "productId",p."sku",p."name",p."salePrice"::double precision AS "salePrice",p."vatRate"::double precision AS "vatRate",p."unit",CASE WHEN ${storeScope}::text IS NULL THEN p."costPrice" ELSE NULL END::double precision AS "costPrice",c."name" AS "categoryName",mp."subcategoryName",
       s."id" AS "storeId",s."name" AS "storeName",COALESCE(qty."quantity",0)::double precision AS "quantity",
-      COALESCE(NULLIF(lp."unitCost",0),CASE WHEN ${storeScope}::text IS NULL THEN p."costPrice" ELSE NULL END)::double precision AS "purchasePrice",lp."supplierName",lp."documentDate" AS "lastPurchaseAt"
+      COALESCE(lp."unitCost",CASE WHEN ${storeScope}::text IS NULL THEN p."costPrice" ELSE NULL END)::double precision AS "purchasePrice",lp."supplierName",lp."documentDate" AS "lastPurchaseAt"
     FROM "Product" p CROSS JOIN "Store" s
     LEFT JOIN qty ON qty."productId"=p."id" AND qty."storeId"=s."id"
     LEFT JOIN "ProductCategory" c ON c."id"=p."categoryId" AND c."companyId"=p."companyId" LEFT JOIN "MasterProduct" mp ON mp."id"=p."masterProductId"
