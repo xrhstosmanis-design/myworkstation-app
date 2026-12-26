@@ -1,6 +1,7 @@
 // 26/12/2026: παραστατικά myDATA χωρίς πρόχειρο που έχουν ήδη περαστεί αλλιώς (π.χ. φωτογραφία στο ταμείο).
 // Ο αριθμός του ταμείου σπάνια είναι ίδιος με του myDATA («727» αντί «Χ1 727»), γι' αυτό συγκρίνονται τα ψηφία
 // του αριθμού, το ΑΦΜ, το ποσό και η ημερομηνία. Μόνο ανάγνωση.
+// Ακυρωμένη αγορά δεν μετρά: το παραστατικό πρέπει να μπορεί να ξαναπεραστεί σωστά (ΜΑΝΤΖΙΛΑΣ 1242 και 238, Διαδόχου).
 export async function findEnteredPurchases(db, {companyId, storeId, inboxIds}) {
   if (!inboxIds?.length) return new Map();
   const rows = await db.$queryRaw`
@@ -20,7 +21,7 @@ export async function findEnteredPurchases(db, {companyId, storeId, inboxIds}) {
       FROM "PurchaseOrder" o
       LEFT JOIN "Supplier" s ON s."id"=o."supplierId"
       LEFT JOIN "PurchaseDocument" d ON d."id"=o."sourceDocumentId" AND d."companyId"=o."companyId" AND d."storeId"=o."storeId"
-      WHERE o."companyId"=${companyId} AND o."storeId"=${storeId}
+      WHERE o."companyId"=${companyId} AND o."storeId"=${storeId} AND o."status"<>'CANCELLED'
         AND o."createdAt">=(SELECT MIN("issueDate") FROM m)-INTERVAL '10 days'
     )
     SELECT DISTINCT ON (m."inboxId") m."inboxId",p."id" AS "orderId",p."status",p."invoiceNumber",p."gross"

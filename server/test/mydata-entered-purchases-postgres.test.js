@@ -25,16 +25,18 @@ test('a purchase entered at the POS is found by number or amount; a different on
       ('number','c','s','111111111','727','1.1','2026-12-10',21.46),
       ('amount','c','s','222222222','35842','1.1','2026-12-10',40.34),
       ('credit','c','s','111111111','900','5.2','2026-12-10',55),
+      ('cancelled','c','s','111111111','1242','5.2','2026-11-17',134.06),
       ('missing','c','s','111111111','14714','1.1','2026-12-10',1028.93),
       ('other-store','c','s2','111111111','727','1.1','2026-12-10',21.46)`);
-    await run(`INSERT INTO "PurchaseDocument" VALUES('d900','c','s','INVOICE','2026-12-10',55)`);
+    await run(`INSERT INTO "PurchaseDocument" VALUES('d900','c','s','INVOICE','2026-12-10',55),('d1242','c','s','CREDIT_NOTE','2026-11-17',134.06)`);
     await run(`INSERT INTO "PurchaseOrder" VALUES
       ('p1','c','s','v1','INVOICED','Χ1 727',NULL,'2026-12-11'),
       ('p2','c','s','v2','INVOICED','35802',NULL,'2026-12-12'),
-      ('p3','c','s','v1','NEW','900','d900','2026-12-10')`);
+      ('p3','c','s','v1','NEW','900','d900','2026-12-10'),
+      ('p4','c','s','v1','CANCELLED','1242','d1242','2026-11-25')`);
     await run(`INSERT INTO "PurchaseOrderLine" VALUES('p1',20),('p1',1.46),('p2',40.34)`);
-    const found=await findEnteredPurchases(db,{companyId:'c',storeId:'s',inboxIds:['number','amount','credit','missing','other-store']});
-    assert.deepEqual([...found.keys()].sort(),['amount','number'],'a credit note never matches an invoice');
+    const found=await findEnteredPurchases(db,{companyId:'c',storeId:'s',inboxIds:['number','amount','credit','cancelled','missing','other-store']});
+    assert.deepEqual([...found.keys()].sort(),['amount','number'],'a credit note never matches an invoice; a cancelled purchase can be entered again');
     assert.deepEqual(found.get('number'),{orderId:'p1',status:'INVOICED',invoiceNumber:'Χ1 727',gross:21.46});
     assert.equal(found.get('amount').orderId,'p2');
   }finally{await db.$disconnect();await admin.$executeRawUnsafe(`DROP SCHEMA IF EXISTS "${schema}" CASCADE`);await admin.$disconnect()}
