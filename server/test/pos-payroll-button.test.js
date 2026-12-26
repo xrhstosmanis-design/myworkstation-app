@@ -74,7 +74,7 @@ test("standalone payroll entry supports rest-day, advance and overtime without c
  for(const [kind,label] of [["REST_DAY","Εξόφληση ρεπό"],["ADVANCE","Προκαταβολή"],["OVERTIME","Υπερωρία"]])await environment(async env=>{
   const {React,root,click}=env,f=payrollFixture();await React.act(async()=>root.render(React.createElement(Modal,f.props)));
   await payrollFilled(env,{kind});
-  assert.equal(inputFor("Τύπος πληρωμής").options.length,3);
+  assert.equal(inputFor("Τύπος πληρωμής").options.length,4);
   assert.equal(document.body.textContent.includes("Επιστροφή χρημάτων / αρνητικό έξοδο"),false);
   assert.equal(document.body.textContent.includes("Κατηγορία εξόδου"),false);
   assert.equal(Boolean(document.querySelector('input[type="number"]')),kind==="OVERTIME");
@@ -113,7 +113,7 @@ test("legacy payroll category remains available with difference option and manda
  const Modal=await component("StorePosPaymentsModal");await environment(async env=>{
  const {React,root,change}=env,f=payrollFixture(),api=f.props.api;f.props.api=async(p,o)=>p==="/api/management/expense-categories"?{items:[{id:"payroll",description:"Μισθοδοσία"}]}:api(p,o);
  await React.act(async()=>root.render(React.createElement(Modal,{...f.props,initialPaymentType:"OTHER_EXPENSE"})));
- await change(inputFor("Κατηγορία εξόδου"),"payroll");assert.equal(inputFor("Τύπος πληρωμής").options.length,4);assert.ok(document.body.textContent.includes("Διαφορά μισθοδοσίας"));assert.equal(inputFor("Αιτιολογία").required,true);
+ await change(inputFor("Κατηγορία εξόδου"),"payroll");assert.equal(inputFor("Τύπος πληρωμής").options.length,5);assert.ok(document.body.textContent.includes("Διαφορά μισθοδοσίας"));assert.equal(inputFor("Αιτιολογία").required,true);
  });
 });
 
@@ -146,5 +146,36 @@ test("submenu visibility preserves current rights and existing bank-deposit acce
   if(!supplierPayment&&!thirdPartyPayment){assert.equal(choices.length,0);assert.match(document.body.textContent,/Δεν έχεις ενεργό δικαίωμα/)}
   if(supplierPayment&&!thirdPartyPayment){await click("Λοιπά έξοδα");assert.ok(document.body.textContent.includes("Κατάθεση Τράπεζας"));assert.equal([...document.querySelectorAll("button")].some(x=>x.textContent==="Καταχώριση εξόδου"),false);assert.equal(document.body.textContent.includes("Επιστροφή χρημάτων / αρνητικό έξοδο"),false)}
   assert.equal(f.calls.filter(c=>c.options?.method==="POST").length,0);
+ });
+});
+
+test("overtime wording is recognised in Greek or Latin letters, a normal «8ωρο» is not",async()=>{
+ const {overtimeInText}=await import("../../client/src/components/store/payroll-overtime-text.js");
+ for(const [text,hours] of [["υπερωρια 2 μιση ωρες",2.5],["4 ωρες υπερωρια",4],["4 wres",4],["4ωρεςυπερωριαντινος",4],["6ωρεςυπερωρια",6],["Υπερωρία",null],["yperwria",null],["1,5 ώρα παραπάνω",1.5],["2 και μισή ώρες",2.5]])assert.deepEqual(overtimeInText(text),{hours},text);
+ for(const text of ["εξοφ ρεπο","8ωρο αντωνης καλουδης","09 12 βραδυ","6h mera ergasias","ντινος εξοφ ρεπο","","προκαταβολή Δεκεμβρίου"])assert.equal(overtimeInText(text),null,text);
+});
+test("payroll kind is never preselected and is required before any POST",async()=>{
+ const Modal=await component("StorePosPaymentsModal");await environment(async env=>{
+  const {React,root,click}=env,f=payrollFixture();await React.act(async()=>root.render(React.createElement(Modal,f.props)));
+  await click("Μισθοδοσία");assert.equal(inputFor("Τύπος πληρωμής").value,"");
+  await payrollFilled(env,{kind:""});await click("Καταχώριση μισθοδοσίας");
+  assert.equal(posted(f).length,0);assert.ok(document.body.textContent.includes("Επίλεξε τύπο πληρωμής"));
+ });
+});
+test("a rest-day payment that mentions overtime asks once and respects the answer",async()=>{
+ const Modal=await component("StorePosPaymentsModal"),ask=()=>document.querySelector(".pos-payroll-overtime-ask");
+ await environment(async env=>{
+  const {React,root,click}=env,f=payrollFixture();await React.act(async()=>root.render(React.createElement(Modal,f.props)));
+  await payrollFilled(env,{kind:"REST_DAY",reason:"υπερωρια 2 μιση ωρες"});await click("Καταχώριση μισθοδοσίας");
+  assert.equal(posted(f).length,0);assert.ok(ask());
+  await click("Ναι, είναι υπερωρία");assert.equal(ask(),null);assert.equal(posted(f).length,0,"money waits for the final button");
+  assert.equal(inputFor("Τύπος πληρωμής").value,"OVERTIME");assert.equal(inputFor("Ώρες υπερωρίας").value,"2.5");
+  await click("Καταχώριση μισθοδοσίας");assert.equal(posted(f).length,1);assert.deepEqual(JSON.parse(posted(f)[0].options.body).payroll,{employeeId:"employee",period:"2026-10",kind:"OVERTIME",hours:2.5});
+ });
+ await environment(async env=>{
+  const {React,root,click,change}=env,f=payrollFixture();await React.act(async()=>root.render(React.createElement(Modal,f.props)));
+  await payrollFilled(env,{kind:"REST_DAY",reason:"4 wres"});await click("Καταχώριση μισθοδοσίας");assert.ok(ask());
+  await change(inputFor("Αιτιολογία"),"4 wres repo");assert.equal(ask(),null,"an edited reason is checked again");
+  await click("Καταχώριση μισθοδοσίας");await click("Όχι, είναι εξόφληση ρεπό");assert.equal(posted(f).length,1);assert.equal(JSON.parse(posted(f)[0].options.body).payroll.kind,"REST_DAY");
  });
 });

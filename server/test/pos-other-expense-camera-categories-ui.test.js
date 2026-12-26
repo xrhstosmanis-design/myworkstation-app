@@ -114,7 +114,7 @@ test("catalog requests fence earlier responses across store switches",async()=>e
 
 test("payroll omits a carried category binding",async()=>environment(async h=>{
  const f=fixture({categories:async()=>({items:[category("normal")]})});await h.React.act(async()=>h.root.render(h.React.createElement(Modal,f.props)));await h.change(h.field("Κατηγορία εξόδου"),"normal");await h.click("← Όλες οι πληρωμές");await h.click("Μισθοδοσία");
- await h.change(h.field("Εργαζόμενος"),"employee");await h.change(h.field("Περίοδος μισθοδοσίας"),"2026-11");await h.change(h.field("Αιτιολογία"),"synthetic rest day");await h.click("1");const ack=[...document.querySelectorAll('input[type="checkbox"]')].find(x=>x.parentElement.textContent.includes("Δήλωση ευθύνης"));await h.React.act(async()=>ack.click());await h.click(" Καταχώριση μισθοδοσίας");
+ await h.change(h.field("Εργαζόμενος"),"employee");await h.change(h.field("Περίοδος μισθοδοσίας"),"2026-11");await h.change(h.field("Τύπος πληρωμής"),"REST_DAY");await h.change(h.field("Αιτιολογία"),"synthetic rest day");await h.click("1");const ack=[...document.querySelectorAll('input[type="checkbox"]')].find(x=>x.parentElement.textContent.includes("Δήλωση ευθύνης"));await h.React.act(async()=>ack.click());await h.click(" Καταχώριση μισθοδοσίας");
  const posts=f.calls.filter(x=>x.options?.method==="POST");assert.equal(posts.length,1);assert.equal(JSON.parse(posts[0].options.body).expenseCategoryId,undefined);assert.match(JSON.parse(posts[0].options.body).description,/ΜΙΣΘΟΔΟΣΙΑ/);assert.deepEqual(JSON.parse(posts[0].options.body).payroll,{employeeId:"employee",period:"2026-11",kind:"REST_DAY"});
 }));
 
@@ -134,7 +134,7 @@ test("a pending category refresh blocks ordinary expense, while an empty loaded 
 
 test("payroll works when the central category request fails",async()=>environment(async h=>{
  const f=fixture({categories:async()=>{throw Error("catalog unavailable")}});await h.React.act(async()=>h.root.render(h.React.createElement(Modal,{...f.props,initialPaymentType:"PAYROLL"})));
- assert.equal(h.field("Κατηγορία εξόδου"),undefined);await h.change(h.field("Εργαζόμενος"),"employee");await h.change(h.field("Περίοδος μισθοδοσίας"),"2026-11");await h.change(h.field("Αιτιολογία"),"synthetic rest day");await h.click("1");const ack=[...document.querySelectorAll('input[type="checkbox"]')].find(x=>x.parentElement.textContent.includes("Δήλωση ευθύνης"));await h.React.act(async()=>ack.click());await h.click(" Καταχώριση μισθοδοσίας");assert.equal(f.calls.filter(x=>x.options?.method==="POST").length,1);
+ assert.equal(h.field("Κατηγορία εξόδου"),undefined);await h.change(h.field("Εργαζόμενος"),"employee");await h.change(h.field("Περίοδος μισθοδοσίας"),"2026-11");await h.change(h.field("Τύπος πληρωμής"),"REST_DAY");await h.change(h.field("Αιτιολογία"),"synthetic rest day");await h.click("1");const ack=[...document.querySelectorAll('input[type="checkbox"]')].find(x=>x.parentElement.textContent.includes("Δήλωση ευθύνης"));await h.React.act(async()=>ack.click());await h.click(" Καταχώριση μισθοδοσίας");assert.equal(f.calls.filter(x=>x.options?.method==="POST").length,1);
 }));
 
 test("newer same-store category entry wins over a late manual refresh",async()=>environment(async h=>{
