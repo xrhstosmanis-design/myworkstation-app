@@ -1720,6 +1720,97 @@
       "primaryKey": [
         "id"
       ]
+    },
+    {
+      "name": "RegisterReturnSettlement",
+      "source": "server/src/services/register-returns.js",
+      "columns": [
+        [
+          "id",
+          "text",
+          true,
+          null
+        ],
+        [
+          "companyId",
+          "text",
+          true,
+          null
+        ],
+        [
+          "storeId",
+          "text",
+          true,
+          null
+        ],
+        [
+          "saleId",
+          "text",
+          true,
+          null
+        ],
+        [
+          "action",
+          "text",
+          true,
+          null
+        ],
+        [
+          "method",
+          "text",
+          false,
+          null
+        ],
+        [
+          "documentNumber",
+          "text",
+          false,
+          null
+        ],
+        [
+          "documentDate",
+          "date",
+          false,
+          null
+        ],
+        [
+          "note",
+          "text",
+          false,
+          null
+        ],
+        [
+          "actorId",
+          "text",
+          true,
+          null
+        ],
+        [
+          "actorName",
+          "text",
+          true,
+          null
+        ],
+        [
+          "createdAt",
+          "timestamp with time zone",
+          true,
+          "now()"
+        ]
+      ],
+      "primaryKey": [
+        "id"
+      ],
+      "indexes": [
+        {
+          "name": "RegisterReturnSettlement_sale_idx",
+          "columns": [
+            "storeId",
+            "saleId",
+            "createdAt"
+          ]
+        }
+      ]
     }
   ]
 }
