@@ -29,9 +29,10 @@ export function aliasBase(env = process.env) {
 export const aliasDomain = (env = process.env) => aliasBase(env)?.domain || null;
 const address = (store, base) => `${base.local}+${STORE_ALIAS_NAMES[store.id] || aliasSlug(store.name)}@${base.domain}`;
 // 26/12/2026: διεύθυνση «support+diadoxou@myworkstation.gr» (subaddressing): παραδίδεται στο ίδιο κεντρικό γραμματοκιβώτιο
-// χωρίς προωθήσεις (δοκιμή 26/12: δεν επέστρεψε). Ενεργό εκτός αν STORE_EMAIL_ALIASES_ENABLED=false.
+// χωρίς προωθήσεις. 26/12 15:54: το δοκιμαστικό δεν έφτασε στο Papaki (ούτε επέστρεψε) → ανενεργό μέχρι
+// επιβεβαίωση παράδοσης· ενεργοποίηση μόνο με STORE_EMAIL_ALIASES_ENABLED=true.
 export function storeAlias(store, env = process.env) {
-  if (String(env.STORE_EMAIL_ALIASES_ENABLED || '').toLowerCase() === 'false') return null;
+  if (String(env.STORE_EMAIL_ALIASES_ENABLED || '').toLowerCase() !== 'true') return null;
   const base = aliasBase(env);
   return base && store?.id ? address(store, base) : null;
 }
