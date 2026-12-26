@@ -30,7 +30,7 @@ export async function saveStaffCompanyVatDepartment(db,req){
       WHERE "companyId"=${companyId} AND "id"<>${id} AND LOWER("description")=LOWER(${body.description}) LIMIT 1`;
     if(duplicate)throw staffError(409,"STAFF_VAT_LABEL_DUPLICATE","Υπάρχει ήδη τμήμα ΦΠΑ με αυτή την περιγραφή.");
     if(rename){
-      await tx.$executeRaw`UPDATE "ManagementVatDepartment" SET "description"=${body.description},"updatedAt"=NOW() WHERE "id"=${id} AND "companyId"=${companyId}`;
+      await tx.$executeRaw`UPDATE "ManagementVatDepartment" SET "description"=${body.description} WHERE "id"=${id} AND "companyId"=${companyId}`;
     }else{
       // Fiscal fields require Owner configuration before this draft is activated.
       await tx.$executeRaw`INSERT INTO "ManagementVatDepartment" ("id","companyId","description","active","commerce")

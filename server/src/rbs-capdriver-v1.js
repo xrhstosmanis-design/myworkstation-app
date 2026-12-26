@@ -96,7 +96,8 @@ const PSYCHIKO_VAT_PROFILES=[
   {department:9,vatRate:0}
 ];
 
-export function resolveRbsCapDriverFiscalProfile({companyId,storeId,storeCompanyId,vatCode,department,vatRate}={}){
+const DIADOXOU={companyId:"cmulmjjoa000oqlbfyi0h53ju",storeId:"cmulmjjoc000qqlbf2bn2ifj0"};
+function fixedStore({companyId,storeId,storeCompanyId}={}){
   // Keep the tenant binding in private service configuration. The store's
   // server-loaded owner must also match the authenticated company.
   const drakouCompanyId=String(process.env.RBS_CAP_DRIVER_DRAKOU_COMPANY_ID??"").trim();
@@ -107,9 +108,21 @@ export function resolveRbsCapDriverFiscalProfile({companyId,storeId,storeCompany
     &&typeof companyId==="string"&&companyId.length>0&&companyId===storeCompanyId;
   const panormou=companyId==="cmwqvuxru001gs8g43mop69tt"&&storeId==="cmwqvuxrx001is8g4uqlyzwg2";
   const psychiko=companyId==="cmwxd35ec000oq8frt6gckxi4"&&storeId==="cmwxd35fi000qq8frsb1jl3cq";
+  return {drakou,acharnon,panormou,psychiko,diadoxou:companyId===DIADOXOU.companyId&&storeId===DIADOXOU.storeId};
+}
+// Stores whose register was reviewed in code before departments could be confirmed on screen.
+export function isFixedRbsStore(scope={}){return scope.storeId==="kat-store"||Object.values(fixedStore(scope)).some(Boolean)}
+
+export function resolveRbsCapDriverFiscalProfile({companyId,storeId,storeCompanyId,vatCode,department,vatRate,confirmedDepartments}={}){
+  if(Array.isArray(confirmedDepartments)){
+    const rate=String(vatRate??"").trim()===""?NaN:Number(vatRate),match=confirmedDepartments.filter(row=>row.department===Number(department)&&Math.abs(row.vatRate-rate)<=0.001);
+    if(!match.length)throw new Error(`Το τμήμα ${department} με ΦΠΑ ${vatRate}% δεν υπάρχει στα τμήματα της ταμειακής. Έλεγξε το Τμήμα ΦΠΑ του είδους.`);
+    if(!match.some(row=>row.confirmed===true))throw new Error(`Το τμήμα ${department} άλλαξε μετά την επιβεβαίωση. Χρειάζεται νέα επιβεβαίωση στις Ρυθμίσεις RBS.`);
+    return {department:Number(department),vatRate:rate};
+  }
+  const {drakou,acharnon,panormou,psychiko,diadoxou}=fixedStore({companyId,storeId,storeCompanyId});
   const profiles=drakou?DRAKOU_VAT_PROFILES:panormou?PANORMOU_VAT_PROFILES:acharnon?ACHARNON_VAT_PROFILES
-    :companyId==="cmulmjjoa000oqlbfyi0h53ju"&&storeId==="cmulmjjoc000qqlbf2bn2ifj0"
-      ?DIADOXOU_VAT_PROFILES:RBS_CAP_DRIVER_KIOSK_VAT_PROFILES;
+    :diadoxou?DIADOXOU_VAT_PROFILES:RBS_CAP_DRIVER_KIOSK_VAT_PROFILES;
   const code=String(vatCode??"").trim();
   // Panormou's imported catalogue omitted legacy IDs. A blank code can
   // resolve only by an exact, confirmed RBS department and VAT pair.
