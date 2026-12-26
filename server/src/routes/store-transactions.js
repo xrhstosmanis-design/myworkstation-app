@@ -149,6 +149,12 @@ const tableStatements=[
   )`
   ,`CREATE INDEX IF NOT EXISTS "SupplierTurnoverCreditAllocation_invoice_idx"
     ON "SupplierTurnoverCreditAllocation" ("companyId","purchaseDocumentId")`
+  // Invoices closed by a supplier balance adjustment (lib/supplier-adjustment-settlement.js).
+  ,`CREATE TABLE IF NOT EXISTS "SupplierAdjustmentSettlement" (
+    "adjustmentId" TEXT NOT NULL,"purchaseDocumentId" TEXT NOT NULL,"companyId" TEXT NOT NULL,
+    "amount" NUMERIC(14,2) NOT NULL CHECK ("amount">0),"createdBy" TEXT NOT NULL,
+    "createdAt" TIMESTAMPTZ NOT NULL DEFAULT NOW(),PRIMARY KEY ("adjustmentId","purchaseDocumentId"))`
+  ,`CREATE INDEX IF NOT EXISTS "SupplierAdjustmentSettlement_document_idx" ON "SupplierAdjustmentSettlement" ("companyId","purchaseDocumentId")`
   ,`CREATE TABLE IF NOT EXISTS "OtherExpenseReview" (
     "id" TEXT PRIMARY KEY,
     "companyId" TEXT NOT NULL,
@@ -658,6 +664,7 @@ const unsettledMyDataInvoice=()=>Prisma.sql`(
       WHERE p."purchaseDocumentId"=d."id" AND p."companyId"=d."companyId" AND o."storeId"=d."storeId" AND o."status"='INVOICED'
         AND src."paymentTransactionId" IS NULL AND src."settlementMode" IS NULL
         AND NOT EXISTS(SELECT 1 FROM "SupplierPaymentAllocation" a WHERE a."purchaseDocumentId"=src."id")
+        AND NOT EXISTS(SELECT 1 FROM "SupplierAdjustmentSettlement" a WHERE a."purchaseDocumentId"=src."id")
     )
     AND NOT EXISTS(
       SELECT 1 FROM "PurchaseDocument" other WHERE other."companyId"=d."companyId" AND other."id"<>d."id" AND other."status"='APPROVED' AND other."supplierId"=d."supplierId"
@@ -686,7 +693,7 @@ router.get("/stores/:storeId/supplier-open-invoices",route(async(req,res)=>{
     : Prisma.empty;
   const rows=await prisma.$queryRaw`
     SELECT d."id",d."documentNumber",d."documentDate",round(d."totalGross",2) AS "totalGross",d."status",d."documentType",st."name" AS "storeName",
-      payment."amount" AS "reservedAmount", credit."amount" AS "creditAmount"${eligibility}
+      payment."amount" AS "reservedAmount", credit."amount" AS "creditAmount", adjusted."amount" AS "adjustmentAmount"${eligibility}
     FROM "PurchaseDocument" d
     JOIN "Store" st ON st."id"=d."storeId"
     CROSS JOIN LATERAL (
@@ -702,10 +709,15 @@ router.get("/stores/:storeId/supplier-open-invoices",route(async(req,res)=>{
       FROM "SupplierTurnoverCreditAllocation" a
       WHERE a."purchaseDocumentId"=d."id" AND a."companyId"=d."companyId"
     ) credit
+    CROSS JOIN LATERAL (
+      SELECT COALESCE(SUM(a."amount"),0) AS "amount"
+      FROM "SupplierAdjustmentSettlement" a
+      WHERE a."purchaseDocumentId"=d."id" AND a."companyId"=d."companyId"
+    ) adjusted
     WHERE d."companyId"=${req.user.companyId} AND d."storeId"=${req.params.storeId} AND d."supplierId"=${supplierId}
       AND d."documentType"<>'CREDIT_NOTE'
       AND d."status" IN ('DRAFT','APPROVED') AND ${openInvoiceEligible()}
-      AND round(d."totalGross",2)>payment."amount"+credit."amount"
+      AND round(d."totalGross",2)>payment."amount"+credit."amount"+adjusted."amount"
     ORDER BY d."documentDate" ASC,d."id" ASC
   `;
   const advanceData=await availableSupplierAdvances(req.user.companyId,req.params.storeId,supplierId);
@@ -713,7 +725,8 @@ router.get("/stores/:storeId/supplier-open-invoices",route(async(req,res)=>{
   res.json({...advanceData,supplier:{id:supplier[0].id,name:supplier[0].name},items:rows.map(row=>({
     ...row,totalGross:Number(row.totalGross||0),reservedAmount:Number(row.reservedAmount||0),
     creditAmount:Number(row.creditAmount||0),
-    outstandingAmount:Number((Number(row.totalGross||0)-Number(row.reservedAmount||0)-Number(row.creditAmount||0)).toFixed(2))
+    adjustmentAmount:Number(row.adjustmentAmount||0),
+    outstandingAmount:Number((Number(row.totalGross||0)-Number(row.reservedAmount||0)-Number(row.creditAmount||0)-Number(row.adjustmentAmount||0)).toFixed(2))
   }))});
 }));
 
@@ -807,6 +820,9 @@ router.post("/stores/:storeId/supplier-turnover-credit",route(async(req,res)=>{
       ),0)+COALESCE((
         SELECT SUM("amount") FROM "SupplierTurnoverCreditAllocation"
         WHERE "purchaseDocumentId"=${body.invoiceId} AND "companyId"=${companyId}
+      ),0)+COALESCE((
+        SELECT SUM("amount") FROM "SupplierAdjustmentSettlement"
+        WHERE "purchaseDocumentId"=${body.invoiceId} AND "companyId"=${companyId}
       ),0) AS "amount"
     `;
     const available=Math.round(Number(invoices[0].totalGross)*100)-Math.round(Number(used.amount)*100);
@@ -897,7 +913,8 @@ router.post("/stores/:storeId/supplier-settlements",route(async(req,res)=>{
           AND ss."status"<>'CANCELLED' AND st."reversedAt" IS NULL
       `;
       const credited=await tx.$queryRaw`SELECT COALESCE(SUM("amount"),0) AS amount FROM "SupplierTurnoverCreditAllocation" WHERE "companyId"=${req.user.companyId} AND "purchaseDocumentId"=${document.id}`;
-      const remaining=Number(document.totalGross||0)-Number(allocated[0]?.amount||0)-Number(credited[0].amount);
+      const adjusted=await tx.$queryRaw`SELECT COALESCE(SUM("amount"),0) AS amount FROM "SupplierAdjustmentSettlement" WHERE "companyId"=${req.user.companyId} AND "purchaseDocumentId"=${document.id}`;
+      const remaining=Number(document.totalGross||0)-Number(allocated[0]?.amount||0)-Number(credited[0].amount)-Number(adjusted[0]?.amount||0);
       if(Number(allocation.amount)>remaining+.005){const error=new Error(`Το τιμολόγιο ${document.documentNumber||document.id} έχει διαθέσιμο υπόλοιπο ${remaining.toFixed(2)} €.`);error.status=409;throw error}
     }
     let sessionId=null;
