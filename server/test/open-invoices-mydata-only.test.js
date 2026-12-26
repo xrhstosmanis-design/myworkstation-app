@@ -14,3 +14,9 @@ test("open invoices list and payment check share the myDATA-only eligibility",as
   assert.ok(source.includes('AND d."id"=ANY(${unmatchedIds}::text[]) AND ${unsettledMyDataInvoice()}'),"payment check accepts the same myDATA-only invoices");
   assert.ok(source.includes('round(d."totalGross",2)>payment."amount"+credit."amount"'),"cent balance, no 0,0032 € leftovers");
 });
+
+test("the myDATA check runs per invoice and never scans every store",async()=>{
+  const source=await readFile(new URL("../src/routes/store-transactions.js",import.meta.url),"utf8");
+  const check=source.slice(source.indexOf("const unsettledMyDataInvoice="),source.indexOf("// The operator sees only"));
+  assert.match(check,/WHERE a\."purchaseDocumentId"=src\."id"\)\s+--[^\n]+\n\s+--[^\n]+\n\s+OFFSET 0\s+\)/);
+});
