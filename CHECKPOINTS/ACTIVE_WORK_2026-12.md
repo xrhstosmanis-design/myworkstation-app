@@ -2,6 +2,10 @@
 
 Συνέχεια του [`ACTIVE_WORK_2026.md`](ACTIVE_WORK_2026.md), που έφτασε τα ~460 KB και παραμένει **ανέπαφο ιστορικό** (358 εγγραφές έως 18/12/2026). Εφαρμογή του κοινού κανόνα συνέχειας στο [`COMMON_WORK_RULE.md`](../docs/roadmap/COMMON_WORK_RULE.md): όταν το Markdown μεγαλώσει, συνεχίζουμε σε νέο αρχείο με σύνδεσμο προς το προηγούμενο.
 
+## 26/12/2026 — Email καταστήματος: εισερχόμενα διεύθυνσης καταστήματος + αντίγραφο αναφορών · ASSIGNED Claude · AWAITING CI
+
+Branch `feat/store-email-alias-inbox-20261226`. Ο ιδιοκτήτης/υπεύθυνος βλέπει στο σύστημα τα email της διεύθυνσης του καταστήματος· κάθε αναφορά πηγαίνει και εκεί. [Checkpoint](CHANGES/2026-12-26-store-email-inbox-and-copies.md)
+
 ## 26/12/2026 — Διεύθυνση email καταστήματος: ψευδώνυμα Papaki (diadoxou@myworkstation.gr κ.λπ.) · ASSIGNED Claude · AWAITING CI
 
 Branch `fix/store-alias-off-20261226`. Το «+» δεν παραδίδεται· δημιουργήθηκαν 10 ψευδώνυμα στο Papaki → support@. Διακόπτης `STORE_EMAIL_ALIASES_ENABLED=false`. [Checkpoint](CHANGES/2026-12-26-store-email-aliases.md)
