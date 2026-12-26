@@ -2,6 +2,7 @@ import {randomUUID,createHash} from 'node:crypto';
 import {z} from 'zod';
 import {resolveProductCardVat} from './product-card-vat.js';
 import {inventorySupplierMergePlan,applyInventorySupplierMerge,keepInventorySupplierCodes,insertInventorySupplierCodes} from './inventory-supplier-merge.js';
+import {cleanCardBarcodes} from './product-barcode-codes.js';
 import {remapMergedPosButtons} from './inventory-merge-pos-layout.js';
 const fail=(message,status=409)=>{throw Object.assign(new Error(message),{status})};
 const selection=z.object({storeId:z.string().min(1),productIds:z.array(z.string().min(1)).min(2).max(4),targetId:z.string().min(1)});
@@ -131,6 +132,7 @@ export async function confirmInventoryMerge(db,user,input,scope){
   }
   await tx.$executeRaw`UPDATE "StoreProduct" SET "currentStock"=${p.combinedStock},"updatedAt"=NOW() WHERE "storeId"=${body.storeId} AND "productId"=${body.targetId}`;
   await tx.$executeRaw`UPDATE "ProductBarcode" SET "productId"=${body.targetId},"updatedAt"=NOW() WHERE "productId"=ANY(${sourceIds}::text[])`;
+  await cleanCardBarcodes(tx,user.companyId,body.targetId);
   await applyInventorySupplierMerge(tx,user.companyId,body.targetId,p.state.supplierPlan);
   await insertInventorySupplierCodes(tx,user.companyId,body.targetId,user.id,p.state.supplierCodeInserts);
   await tx.$executeRaw`UPDATE "SupplierProductMapping" SET "productId"=${body.targetId},"updatedAt"=NOW() WHERE "companyId"=${user.companyId} AND "productId"=ANY(${sourceIds}::text[])`;
