@@ -2,6 +2,10 @@
 
 Συνέχεια του [`ACTIVE_WORK_2026.md`](ACTIVE_WORK_2026.md), που έφτασε τα ~460 KB και παραμένει **ανέπαφο ιστορικό** (358 εγγραφές έως 18/12/2026). Εφαρμογή του κοινού κανόνα συνέχειας στο [`COMMON_WORK_RULE.md`](../docs/roadmap/COMMON_WORK_RULE.md): όταν το Markdown μεγαλώσει, συνεχίζουμε σε νέο αρχείο με σύνδεσμο προς το προηγούμενο.
 
+## 26/12/2026 — rapidsign και αυτόματη «Συμπλήρωση»: PASS στην παραγωγή · Claude
+
+Τα 3 πρόχειρα του ΚΕΝΤΡΟΥ ΚΙΝΗΤΗΣ στη Λυκόβρυση γέμισαν αυτόματα μετά το deploy (#5021, #5024) και συμφωνούν με το PDF του παρόχου γραμμή-γραμμή (κωδικός, ποσότητα) και με το myDATA στο σύνολο. Έλεγχος πρωτοτύπου από τον βοηθό κατ' εντολή ιδιοκτήτη. Manual: `docs/manual/invoices/PASS.md`, απλό PDF `MyWorkStation_Odigies_rapidsign_Grammes_2026-12-26.pdf`. Checkpoint: [`CHANGES/2026-12-25-rapidsign-lines.md`](CHANGES/2026-12-25-rapidsign-lines.md).
+
 ## 26/12/2026 — Απλό PDF: έλεγχος προμηθευτών και καρτέλα πελάτη · ASSIGNED Claude · AWAITING CI
 
 Branch `docs/supplier-statements-guide-20261226`. PDF μίας σελίδας για #5027/#5033. [Checkpoint](CHANGES/2026-12-26-supplier-statements-guide.md)
@@ -22,11 +26,11 @@ Branch `feat/supplier-statement-replies-20261226`. Απαντήσεις προμ
 
 Branch `fix/purchase-checks-20261226`. Πέντε διορθώσεις μαζί, κεντρικά για όλα τα καταστήματα, χωρίς αλλαγή σχήματος ή δεδομένων. LAB NOT TESTED. [Checkpoint](CHANGES/2026-12-26-purchase-checks-central.md)
 
-## 25/12/2026 — Αυτόματη «Συμπλήρωση» για πρόχειρα με PDF μετά από νέο αναγνώστη · AWAITING LAB
+## 25/12/2026 — Αυτόματη «Συμπλήρωση» για πρόχειρα με PDF μετά από νέο αναγνώστη · PASS 26/12 (βλ. κορυφή)
 
 Με απαίτηση του ιδιοκτήτη, οι γραμμές δεν συμπληρώνονται πια με το χέρι. Κάθε αυτόματη λήψη myDATA (ανά 15′) ξαναδοκιμάζει μία φορά, ανά έκδοση αναγνωστών, τα κενά πρόχειρα με αποθηκευμένο PDF. Checkpoint: [`CHANGES/2026-12-25-auto-pdf-prefill-retry.md`](CHANGES/2026-12-25-auto-pdf-prefill-retry.md).
 
-## 25/12/2026 — Αναγνώστης γραμμών rapidsign.gr (ΚΕΝΤΡΟ ΚΙΝΗΤΗΣ ΤΗΛΕΦΩΝΙΑΣ) κεντρικά · AWAITING LAB
+## 25/12/2026 — Αναγνώστης γραμμών rapidsign.gr (ΚΕΝΤΡΟ ΚΙΝΗΤΗΣ ΤΗΛΕΦΩΝΙΑΣ) κεντρικά · PASS 26/12 (βλ. κορυφή)
 
 Τα 3 τιμολόγια 1.1 της Λυκόβρυσης (3.763,91 / 4.401,27 / 4.103,13 €) διαβάζονται. Κωδικός, περιγραφή και ποσότητα έρχονται από το PDF, ενώ αξίες και ΦΠΑ από το XML. Checkpoint: [`CHANGES/2026-12-25-rapidsign-lines.md`](CHANGES/2026-12-25-rapidsign-lines.md).
 ## 26/12/2026 — Έλεγχος προμηθευτών και μηνιαία καρτέλα πελάτη (βήμα 1: σύγκριση MWS/myDATA) · ASSIGNED Claude · AWAITING CI
