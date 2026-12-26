@@ -163,3 +163,10 @@ test('26/12: a fresh email from the supplier (no code, e.g. to the store address
   assert.equal(r.processed, 1);
   assert.equal(r.results[0].token, 'ZZ99ZZ99');
 });
+
+test('26/12: Papaki 2.0 incoming server is mail-gr.securemail.pro when sending via smtp-gr', async () => {
+  const {imapConfig} = await import('../src/services/imap-mini.js');
+  assert.equal(imapConfig({SMTP_HOST: 'smtp-gr.securemail.pro', SMTP_USER: 'support@myworkstation.gr', SMTP_PASSWORD: 'p'}).host, 'mail-gr.securemail.pro');
+  assert.equal(imapConfig({SMTP_HOST: 'smtp.example.gr', SMTP_USER: 'u', SMTP_PASSWORD: 'p'}).host, 'imap.example.gr');
+  assert.equal(imapConfig({SMTP_HOST: 'smtp-gr.securemail.pro', IMAP_HOST: 'x.gr', SMTP_USER: 'u', SMTP_PASSWORD: 'p'}).host, 'x.gr');
+});
