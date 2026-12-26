@@ -4,7 +4,7 @@ import {z} from 'zod';
 // Κανόνας κατηγορίας: κάθε είδος της κατηγορίας φέρνει μόνο του στο ταμείο ένα συνοδευτικό είδος
 // (π.χ. ΚΑΡΤΕΣ → ΠΑΡΟΧΗ 0,50 €). Ισχύει ανά κατάστημα και για κάθε νέα κάρτα της κατηγορίας,
 // χωρίς να γράφεται τίποτα στα ίδια τα είδη, ώστε η συγχώνευση και η επιστροφή τους να μένουν ανοιχτές.
-export const companionStatement=`CREATE TABLE IF NOT EXISTS "StoreCategoryCompanion" ("companyId" TEXT NOT NULL,"storeId" TEXT NOT NULL,"categoryId" TEXT NOT NULL,"relatedProductId" TEXT NOT NULL,"quantity" NUMERIC(14,4) NOT NULL DEFAULT 1 CHECK("quantity">0),"updatedBy" TEXT NOT NULL,"updatedByName" TEXT,"updatedAt" TIMESTAMPTZ NOT NULL DEFAULT NOW(),PRIMARY KEY("storeId","categoryId"))`;
+export const companionStatement=`CREATE TABLE IF NOT EXISTS "StoreCategoryCompanion" ("companyId" TEXT NOT NULL,"storeId" TEXT NOT NULL,"categoryId" TEXT NOT NULL,"relatedProductId" TEXT NOT NULL,"quantity" NUMERIC(14,4) NOT NULL DEFAULT 1,"updatedBy" TEXT NOT NULL,"updatedByName" TEXT,"updatedAt" TIMESTAMPTZ NOT NULL DEFAULT NOW(),PRIMARY KEY("storeId","categoryId"))`;
 const fail=(message,status=400)=>{throw Object.assign(new Error(message),{status})};
 const readSchema=z.object({storeId:z.string().min(1).max(200),categoryId:z.string().min(1).max(200)});
 const saveSchema=readSchema.extend({relatedProductId:z.string().min(1).max(200).nullable(),quantity:z.number().finite().positive().max(100).default(1),confirmed:z.literal(true)}).strict();

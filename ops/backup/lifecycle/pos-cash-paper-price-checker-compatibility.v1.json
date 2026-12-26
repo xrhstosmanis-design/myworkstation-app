@@ -1720,6 +1720,64 @@
       "primaryKey": [
         "id"
       ]
+    },
+    {
+      "name": "StoreCategoryCompanion",
+      "source": "server/src/lib/category-companion.js",
+      "columns": [
+        [
+          "companyId",
+          "text",
+          true,
+          null
+        ],
+        [
+          "storeId",
+          "text",
+          true,
+          null
+        ],
+        [
+          "categoryId",
+          "text",
+          true,
+          null
+        ],
+        [
+          "relatedProductId",
+          "text",
+          true,
+          null
+        ],
+        [
+          "quantity",
+          "numeric(14,4)",
+          true,
+          "1"
+        ],
+        [
+          "updatedBy",
+          "text",
+          true,
+          null
+        ],
+        [
+          "updatedByName",
+          "text",
+          false,
+          null
+        ],
+        [
+          "updatedAt",
+          "timestamp with time zone",
+          true,
+          "now()"
+        ]
+      ],
+      "primaryKey": [
+        "storeId",
+        "categoryId"
+      ]
     }
   ]
 }
