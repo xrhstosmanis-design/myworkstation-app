@@ -3,15 +3,15 @@ import assert from 'node:assert/strict';
 import {ownerWalletReadiness,requireOwnerWalletReady,walletServiceConfiguration} from '../src/services/ai-owner-wallet-readiness.js';
 
 const tariff={model:'synthetic-owner',inputMicrosPerMillion:1000000,cachedInputMicrosPerMillion:100000,outputMicrosPerMillion:2000000,contextTokens:20000,maxOutputTokens:8192};
-const env={OPENAI_COMMAND_CENTER_MODEL:tariff.model,OPENAI_API_KEY:'synthetic-secret-never-exposed',AI_OWNER_WALLET_TARIFFS:JSON.stringify([tariff])};
+const env={OPENAI_ASSISTANT_MODEL:tariff.model,OPENAI_API_KEY:'synthetic-secret-never-exposed',AI_OWNER_WALLET_TARIFFS:JSON.stringify([tariff])};
 test('activation readiness uses the actual runtime model, conservative tariff and current available balance without exposing secrets',()=>{
   const ready=ownerWalletReadiness(env,'5000000');assert.equal(ready.model,tariff.model);assert.equal(ready.ready,true);assert.equal(ready.maxReservationMicros,'32288');assert.equal(ready.availableEnough,true);
   assert.equal(ownerWalletReadiness(env,'32287').availableEnough,false);assert.equal(ownerWalletReadiness(env,'32288').availableEnough,true);
   assert.doesNotMatch(JSON.stringify(ready),/synthetic-secret|OPENAI_API_KEY/);assert.match(ready.tariff.version,/^[a-f0-9]{64}$/);
 });
 test('activation rejects absent provider, missing/ambiguous/invalid prices and output limits below existing recovery requirements',()=>{
-  assert.equal(ownerWalletReadiness({}).model,'gpt-5.6-sol');
-  for(const value of [{...env,OPENAI_API_KEY:''},{...env,AI_OWNER_WALLET_TARIFFS:''},{...env,AI_OWNER_WALLET_TARIFFS:'invalid'},{...env,OPENAI_COMMAND_CENTER_MODEL:'unpriced-model'},{...env,AI_OWNER_WALLET_TARIFFS:JSON.stringify([tariff,tariff])},{...env,AI_OWNER_WALLET_TARIFFS:JSON.stringify([{...tariff,maxOutputTokens:5000}])}]){
+  assert.equal(ownerWalletReadiness({}).model,'gpt-6.1-terra');
+  for(const value of [{...env,OPENAI_API_KEY:''},{...env,AI_OWNER_WALLET_TARIFFS:''},{...env,AI_OWNER_WALLET_TARIFFS:'invalid'},{...env,OPENAI_ASSISTANT_MODEL:'unpriced-model'},{...env,AI_OWNER_WALLET_TARIFFS:JSON.stringify([tariff,tariff])},{...env,AI_OWNER_WALLET_TARIFFS:JSON.stringify([{...tariff,maxOutputTokens:5000}])}]){
     assert.equal(ownerWalletReadiness(value).ready,false);assert.throws(()=>requireOwnerWalletReady(value),e=>['AI_WALLET_PROVIDER_REQUIRED','AI_WALLET_TARIFF_REQUIRED'].includes(e.code)&&e.status===503);
   }
 });
@@ -19,9 +19,10 @@ test('activation rejects absent provider, missing/ambiguous/invalid prices and o
 test('the default model is priced for the assistant and the staff schedule without a server setting, with a hold for one question',()=>{
   const gpt5={...tariff,model:'gpt-5-mini'},live={OPENAI_API_KEY:'synthetic',AI_OWNER_WALLET_TARIFFS:JSON.stringify([gpt5])};
   const ready=ownerWalletReadiness(live,'2000000');
-  assert.equal(ready.model,'gpt-5.6-sol');assert.equal(ready.ready,true);assert.equal(ready.tariff.outputMicrosPerMillion,40203699);assert.equal(ready.availableEnough,true);
+  assert.equal(ready.model,'gpt-6.1-terra');assert.equal(ready.ready,true);assert.equal(ready.tariff.outputMicrosPerMillion,6700617);assert.equal(ready.availableEnough,true);
   assert.equal(walletServiceConfiguration(live).customerServices.staffSchedule.ready,true);
-  const own={...gpt5,model:'gpt-5.6-sol',outputMicrosPerMillion:50000000};
+  assert.equal(ownerWalletReadiness({...live,OPENAI_ASSISTANT_MODEL:'gpt-5.6-sol'}).tariff.outputMicrosPerMillion,40203699);
+  const own={...gpt5,model:'gpt-6.1-terra',outputMicrosPerMillion:50000000};
   assert.equal(ownerWalletReadiness({...live,AI_OWNER_WALLET_TARIFFS:JSON.stringify([own])}).tariff.outputMicrosPerMillion,50000000);
 });
 

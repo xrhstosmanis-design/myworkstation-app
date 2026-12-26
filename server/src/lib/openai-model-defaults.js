@@ -6,6 +6,8 @@ export const DEFAULT_OPENAI_MODEL='gpt-5.6-sol';
 // OPENAI_INVOICE_ASSISTANT_MODEL=gpt-5.6-sol on the server.
 export const DEFAULT_INVOICE_ASSISTANT_MODEL='gpt-6.1-terra';
 export const invoiceAssistantModel=(env=process.env)=>env.OPENAI_INVOICE_ASSISTANT_MODEL||DEFAULT_INVOICE_ASSISTANT_MODEL;
+// Owner assistant and Super Admin assistant; to go back, set OPENAI_ASSISTANT_MODEL=gpt-5.6-sol on the server.
+export const assistantModel=(env=process.env)=>env.OPENAI_ASSISTANT_MODEL||'gpt-6.1-terra';
 const MINIMAL_REASONING_MODELS=new Set(['gpt-5','gpt-5-2025-08-07']);
 // "minimal" is accepted only by the original GPT-5 snapshots; newer models get "low".
 export function minimalReasoning(model){return {effort:MINIMAL_REASONING_MODELS.has(String(model||''))?'minimal':'low'};}
