@@ -121,7 +121,8 @@ router.patch("/:id",async(req,res,next)=>{
     const rows=await prisma.$queryRaw`SELECT "id","vatRate" FROM "ManagementVatDepartment" WHERE "id"=${req.params.id} AND "companyId"=${companyId} LIMIT 1`;
     if(!rows[0])return res.status(404).json({error:"Δεν βρέθηκε το τμήμα ΦΠΑ."});
     await prisma.$transaction(async tx=>{
-      await tx.$executeRaw`UPDATE "ManagementVatDepartment" SET "legacyVatCode"=${body.legacyVatCode||null},"cashRegisterDepartment"=${body.cashRegisterDepartment??null},"description"=${body.description},"vatRate"=${body.vatRate},"commerce"=${body.commerce},"exemptionCode"=${body.exemptionCode||null},"exemptionDescription"=${body.exemptionDescription||null},"active"=${body.active},"updatedAt"=CURRENT_TIMESTAMP WHERE "id"=${req.params.id} AND "companyId"=${companyId}`;
+      // "updatedAt" marks a fiscal change: the RBS confirmation expires with it, so a rename must not touch it.
+      await tx.$executeRaw`UPDATE "ManagementVatDepartment" SET "legacyVatCode"=${body.legacyVatCode||null},"cashRegisterDepartment"=${body.cashRegisterDepartment??null},"description"=${body.description},"vatRate"=${body.vatRate},"commerce"=${body.commerce},"exemptionCode"=${body.exemptionCode||null},"exemptionDescription"=${body.exemptionDescription||null},"active"=${body.active},"updatedAt"=CASE WHEN "cashRegisterDepartment" IS NOT DISTINCT FROM ${body.cashRegisterDepartment??null}::int AND "vatRate"=${body.vatRate}::numeric AND "active"=${body.active} THEN "updatedAt" ELSE clock_timestamp() END WHERE "id"=${req.params.id} AND "companyId"=${companyId}`;
       if(cleanRate(rows[0].vatRate)!==cleanRate(body.vatRate))await tx.$executeRaw`UPDATE "Product" SET "vatRate"=${body.vatRate},"vatVerified"=true,"updatedAt"=CURRENT_TIMESTAMP WHERE "companyId"=${companyId} AND "vatDepartmentId"=${req.params.id}`;
     });
     res.json({ok:true});

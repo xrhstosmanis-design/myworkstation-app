@@ -2,6 +2,10 @@
 
 Συνέχεια του [`ACTIVE_WORK_2026.md`](ACTIVE_WORK_2026.md), που έφτασε τα ~460 KB και παραμένει **ανέπαφο ιστορικό** (358 εγγραφές έως 18/12/2026). Εφαρμογή του κοινού κανόνα συνέχειας στο [`COMMON_WORK_RULE.md`](../docs/roadmap/COMMON_WORK_RULE.md): όταν το Markdown μεγαλώσει, συνεχίζουμε σε νέο αρχείο με σύνδεσμο προς το προηγούμενο.
 
+## 26/12/2026 — Ρυθμίσεις RBS: τμήματα ταμειακής ανά κατάστημα · `feat/rbs-store-departments` · ΠΡΟΧΕΙΡΟ
+
+Ο Super Admin περνά και επιβεβαιώνει τα τμήματα από την οθόνη. Τα έξι καταστήματα με ελεγμένο προφίλ δεν αλλάζουν. AWAITING CI. [Checkpoint](CHANGES/2026-12-26-rbs-store-departments.md)
+
 
 ## 26/12/2026 — Έλεγχοι αγορών: σωστά σύνολα, πιστωτικά που λείπουν, διπλά, λάθος κάρτα, προσφορές · ASSIGNED Claude · AWAITING CI
 
@@ -38,6 +42,10 @@ Branch `fix/pack-repair-excluded-stock-20261225`. Η διόρθωση συσκε
 ## 25/12/2026 — «Εικόνα Επιχειρήσεις»: εκτίμηση κέρδους και με επιστροφές χωρίς αρχική πώληση · ASSIGNED Claude · AWAITING CI
 
 Branch `fix/owner-picture-orphan-return-estimate-20261225`. Μία επιστροφή χωρίς αρχική πώληση δεν κρύβει πλέον την εκτίμηση όλου του μήνα. Κεντρικά, για όλα τα καταστήματα. LAB NOT TESTED. [Checkpoint](CHANGES/2026-12-25-owner-picture-orphan-return-estimate.md)
+
+## 26/12/2026 — Προειδοποίηση ΦΠΑ καρτέλας διαφορετικού από το τιμολόγιο · ASSIGNED Claude · AWAITING CI
+
+Branch `feat/invoice-card-vat-warning-20261226`. Στο τιμολόγιο, στην οριστικοποίηση και στα «Έτοιμα τιμολόγια», μαζί με καπνικά 0%. Κεντρικά. LAB NOT TESTED. [Checkpoint](CHANGES/2026-12-26-invoice-card-vat-warning.md)
 
 ## 25/12/2026 — Φθηνότερος προμηθευτής: χωρίς καπνικά (ΦΠΑ 0) · ASSIGNED Claude · AWAITING CI
 
@@ -284,7 +292,11 @@ Branch `claude/staff-any-role-20261223`. Οι οθόνες εταιρείας δ
 
 Branch `fix/supplier-fill-vat-same-name-20261225`. [Checkpoint](CHANGES/2026-12-25-supplier-fill-vat-same-name.md)
 
-## 26/12/2026 — Βοηθός Ιδιοκτήτη και AI πρόγραμμα: τιμή και δέσμευση · ASSIGNED Claude · AWAITING CI
+## 26/12/2026 — Μοντέλο βοηθών: `gpt-6.1-terra` · ASSIGNED Claude · AWAITING CI
+
+Branch `fix/platform-assistant-terra-20261226`. [Checkpoint](CHANGES/2026-12-26-assistant-model-terra.md)
+
+## 26/12/2026 — Βοηθός Ιδιοκτήτη και AI πρόγραμμα: τιμή και δέσμευση · ASSIGNED Claude · CI PASS · DEPLOYED 26/12 · LIVE PASS
 
 Branch `fix/ai-assistant-price-and-hold-20261226`. [Checkpoint](CHANGES/2026-12-26-ai-assistant-price-and-hold.md)
 
