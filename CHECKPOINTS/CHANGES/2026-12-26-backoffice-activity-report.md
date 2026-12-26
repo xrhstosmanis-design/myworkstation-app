@@ -1,6 +1,6 @@
 # 26/12/2026 — Εβδομαδιαία αναφορά BackOffice στον ιδιοκτήτη (module «Σύνδεση με Claude»)
 
-**Κατάσταση:** ASSIGNED Claude · AWAITING CI · LAB NOT TESTED
+**Κατάσταση:** ASSIGNED Claude · AWAITING LAB (LAB NOT TESTED)
 **Branch:** `feature/backoffice-activity-report`
 
 ## Αίτημα ιδιοκτήτη
