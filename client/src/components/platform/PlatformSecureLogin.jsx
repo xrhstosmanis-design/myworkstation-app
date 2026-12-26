@@ -1,5 +1,6 @@
 import React,{useEffect,useState} from "react";
 import QRCode from "qrcode";
+import {clearSupportSession} from "../../utils/support-session-cleanup.mjs";
 import {Check,Copy,KeyRound,ShieldCheck,Smartphone} from "lucide-react";
 
 async function call(path,body){
@@ -38,6 +39,8 @@ export default function PlatformSecureLogin({onLogin}){
 
   const saveResult=result=>{
     if(result.user?.role!=="SUPER_ADMIN")throw new Error("Ο λογαριασμός δεν είναι Platform Super Admin.");
+    // Νέα σύνδεση: δεν κρατά τον πελάτη που είχε μείνει ανοιχτός από προηγούμενη πρόσβαση υποστήριξης.
+    clearSupportSession(localStorage,sessionStorage);
     localStorage.setItem("token",result.token);
     localStorage.setItem("platformUser",JSON.stringify(result.user));
     localStorage.setItem("platformDeviceName",deviceName.trim()||"Προσωπική συσκευή");

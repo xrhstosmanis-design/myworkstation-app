@@ -1,3 +1,4 @@
+import {clearSupportSession} from "../../utils/support-session-cleanup.mjs";
 import StoreEmail from "../store/StoreEmail.jsx";
 import LykovrysiCoffeeTransfer from './LykovrysiCoffeeTransfer.jsx';
 import PurchasePackRepairPanel from './PurchasePackRepairPanel.jsx';
@@ -274,7 +275,7 @@ export default function PlatformAdminApp(){
   const clearSession=(clearError=true)=>{
     overviewLoadSequence.current++;cancelStorePanelLoad();setLoading(false);
     setStoreCompany(null);setTerminalManager(null);setDeviceOperationsManager(null);setAccessMatrix(null);setReadiness(null);setShowInstallationCenter(false);
-    localStorage.removeItem("token");localStorage.removeItem("platformUser");
+    localStorage.removeItem("token");localStorage.removeItem("platformUser");clearSupportSession(localStorage,sessionStorage);
     setShowAssistantPage(false);setAssistantAllScope(false);setUser(null);setData(null);setShowSecurity(false);setAiTwinSelection(null);clearTwinOrigin();clearTwinReturn(sessionStorage);setShowAiCommandCenter(false);setCashReport(null);setAnalyticsResult(null);setShowSupplierSettlementReview(false);setShowBankLedgerReview(false);setVideoConnectionManager(null);setWorkforceTarget(null);if(clearError)setError("");
   };
   const logout=async(clearError=true)=>{
