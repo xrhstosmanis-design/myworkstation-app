@@ -1720,6 +1720,232 @@
       "primaryKey": [
         "id"
       ]
+    },
+    {
+      "name": "RegisterReturnSettlement",
+      "source": "server/src/services/register-returns.js",
+      "columns": [
+        [
+          "id",
+          "text",
+          true,
+          null
+        ],
+        [
+          "companyId",
+          "text",
+          true,
+          null
+        ],
+        [
+          "storeId",
+          "text",
+          true,
+          null
+        ],
+        [
+          "saleId",
+          "text",
+          true,
+          null
+        ],
+        [
+          "action",
+          "text",
+          true,
+          null
+        ],
+        [
+          "method",
+          "text",
+          false,
+          null
+        ],
+        [
+          "documentNumber",
+          "text",
+          false,
+          null
+        ],
+        [
+          "documentDate",
+          "date",
+          false,
+          null
+        ],
+        [
+          "note",
+          "text",
+          false,
+          null
+        ],
+        [
+          "actorId",
+          "text",
+          true,
+          null
+        ],
+        [
+          "actorName",
+          "text",
+          true,
+          null
+        ],
+        [
+          "createdAt",
+          "timestamp with time zone",
+          true,
+          "now()"
+        ]
+      ],
+      "primaryKey": [
+        "id"
+      ],
+      "indexes": [
+        {
+          "name": "RegisterReturnSettlement_sale_idx",
+          "columns": [
+            "storeId",
+            "saleId",
+            "createdAt"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "RegisterReturnReportSettings",
+      "source": "server/src/services/register-returns.js",
+      "columns": [
+        [
+          "storeId",
+          "text",
+          true,
+          null
+        ],
+        [
+          "companyId",
+          "text",
+          true,
+          null
+        ],
+        [
+          "email",
+          "text",
+          true,
+          null
+        ],
+        [
+          "weekly",
+          "boolean",
+          true,
+          "false"
+        ],
+        [
+          "weeklySince",
+          "timestamp with time zone",
+          false,
+          null
+        ],
+        [
+          "updatedBy",
+          "text",
+          true,
+          null
+        ],
+        [
+          "updatedAt",
+          "timestamp with time zone",
+          true,
+          "now()"
+        ]
+      ],
+      "primaryKey": [
+        "storeId"
+      ]
+    },
+    {
+      "name": "RegisterReturnReport",
+      "source": "server/src/services/register-returns.js",
+      "columns": [
+        [
+          "id",
+          "text",
+          true,
+          null
+        ],
+        [
+          "companyId",
+          "text",
+          true,
+          null
+        ],
+        [
+          "storeId",
+          "text",
+          true,
+          null
+        ],
+        [
+          "periodKey",
+          "text",
+          true,
+          null
+        ],
+        [
+          "status",
+          "text",
+          true,
+          null
+        ],
+        [
+          "attempts",
+          "integer",
+          true,
+          "0"
+        ],
+        [
+          "email",
+          "text",
+          true,
+          null
+        ],
+        [
+          "saleIds",
+          "jsonb",
+          true,
+          "'[]'::jsonb"
+        ],
+        [
+          "total",
+          "numeric(14,2)",
+          true,
+          "0"
+        ],
+        [
+          "actorName",
+          "text",
+          true,
+          null
+        ],
+        [
+          "createdAt",
+          "timestamp with time zone",
+          true,
+          "now()"
+        ]
+      ],
+      "primaryKey": [
+        "id"
+      ],
+      "unique": [
+        {
+          "name": "RegisterReturnReport_storeId_periodKey_key",
+          "columns": [
+            "storeId",
+            "periodKey"
+          ]
+        }
+      ]
     }
   ]
 }
