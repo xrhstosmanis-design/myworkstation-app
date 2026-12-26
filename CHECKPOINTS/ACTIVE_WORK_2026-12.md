@@ -2,6 +2,10 @@
 
 Συνέχεια του [`ACTIVE_WORK_2026.md`](ACTIVE_WORK_2026.md), που έφτασε τα ~460 KB και παραμένει **ανέπαφο ιστορικό** (358 εγγραφές έως 18/12/2026). Εφαρμογή του κοινού κανόνα συνέχειας στο [`COMMON_WORK_RULE.md`](../docs/roadmap/COMMON_WORK_RULE.md): όταν το Markdown μεγαλώσει, συνεχίζουμε σε νέο αρχείο με σύνδεσμο προς το προηγούμενο.
 
+## 26/12/2026 — Δράκου: ιστορικό συσκευασίας επανασυνδεδεμένων τιμολογίων · ASSIGNED Claude · AWAITING CI
+
+Branch `fix/drakou-relink-pack-history-20261226`. [Checkpoint](CHANGES/2026-12-26-drakou-relink-pack-history.md)
+
 ## 26/12/2026 — Ρυθμίσεις RBS: τμήματα ταμειακής ανά κατάστημα · `feat/rbs-store-departments` · ΠΡΟΧΕΙΡΟ
 
 Ο Super Admin περνά και επιβεβαιώνει τα τμήματα από την οθόνη. Τα έξι καταστήματα με ελεγμένο προφίλ δεν αλλάζουν. AWAITING CI. [Checkpoint](CHANGES/2026-12-26-rbs-store-departments.md)
