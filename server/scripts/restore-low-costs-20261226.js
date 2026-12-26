@@ -3,6 +3,7 @@
 // Runs once. A problem is logged and never stops the start. Stock, prices and invoices are not touched.
 import {PrismaClient} from '@prisma/client';
 import {pathToFileURL} from 'node:url';
+import {restoreDiadoxouCosts} from './restore-diadoxou-costs-20261226.js';
 
 export const MARKER='owner-low-costs-20261226';
 const DRAKOU={companyId:'cmw86fj7e000so6g3jiqxwsch',storeId:'cmw86fj7h000uo6g35hfqox8s'};
@@ -43,5 +44,10 @@ if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){
     const result=await prisma.$transaction(restoreLowCosts,{maxWait:5000,timeout:30000});
     console.log(result.done?'Low costs 26/12: already restored.':`Low costs 26/12: ${result.restored} restored.`);
   }catch(error){console.error('Low costs 26/12 skipped:',error?.message||error)}
+  // Separate transaction: one failing never stops the other.
+  try{
+    const result=await prisma.$transaction(restoreDiadoxouCosts,{maxWait:5000,timeout:30000});
+    console.log(result.done?'Diadoxou costs 26/12: already restored.':`Diadoxou costs 26/12: ${result.restored} restored, ${result.dated} invoice dates.`);
+  }catch(error){console.error('Diadoxou costs 26/12 skipped:',error?.message||error)}
   finally{try{await prisma.$disconnect()}catch{}}
 }

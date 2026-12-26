@@ -68,3 +68,29 @@ test('26/12: statement requests wired (owner-only routes, scheduler with kill sw
   assert.match(tools, /name: 'mws_prepare_supplier_statement_requests'/);
   assert.match(tools, /async SEND_SUPPLIER_STATEMENT_REQUESTS/);
 });
+
+import {storeAlias, aliasSlug, aliasList} from '../src/services/store-alias.js';
+test('26/12: store email address = Papaki alias per store, on unless switched off', () => {
+  const env = {MAIL_FROM: 'support@myworkstation.gr'};
+  assert.equal(storeAlias({id: 'cmulmjjoc000qqlbf2bn2ifj0', name: 'Περίπτερο Διαδόχου Παύλου'}, env), 'diadoxou@myworkstation.gr');
+  assert.equal(storeAlias({id: 'new', name: 'Περίπτερο Ριζαρείου — Χαλάνδρι'}, env), null);
+  assert.equal(storeAlias({id: 'cmulmjjoc000qqlbf2bn2ifj0', name: 'x'}, {...env, STORE_EMAIL_ALIASES_ENABLED: 'false'}), null);
+  assert.equal(storeAlias({id: 'x', name: 'x'}, {MAIL_FROM: 'Name <a@b.gr>'}), null);
+  assert.equal(aliasSlug('Κυλικείο ΚΑΤ'), 'kat');
+  assert.deepEqual(aliasList([{id: 'kat-store', name: 'Κυλικείο ΚΑΤ'}], env), [{storeId: 'kat-store', storeName: 'Κυλικείο ΚΑΤ', alias: 'kat@myworkstation.gr'}]);
+  const m = statementRequestEmail({companyName: 'Χ', companyTaxId: '1', storeName: 'Κ', supplierName: 'Α', month: '2026-12', token: 'AB12CD34', replyTo: 'diadoxou@myworkstation.gr'});
+  assert.match(m.text, /Η διεύθυνση email του καταστήματος είναι diadoxou@myworkstation\.gr\./);
+});
+
+test('26/12: every store email also goes once to the store address (copy)', async () => {
+  const {storeCopyPlan} = await import('../src/services/mail.js');
+  const env = {MAIL_FROM: 'support@myworkstation.gr'}, id = 'cmulmjjoc000qqlbf2bn2ifj0', now = Date.parse('2026-12-26T15:00:00Z');
+  const first = storeCopyPlan({storeId: id, subject: 'Κλείσιμο ταμείου · Δ · 26/12', recipients: ['a@x.gr'], env, now});
+  assert.equal(first.to, 'diadoxou@myworkstation.gr');
+  assert.match(first.note, /στάλθηκε σε: a@x\.gr/);
+  assert.equal(storeCopyPlan({storeId: id, subject: 'Κλείσιμο ταμείου · Δ · 26/12', recipients: ['b@x.gr'], env, now: now + 60000}), null);
+  assert.ok(storeCopyPlan({storeId: id, subject: 'Κλείσιμο ταμείου · Δ · 26/12', recipients: ['b@x.gr'], env, now: now + 16 * 60000}));
+  assert.equal(storeCopyPlan({storeId: 'unknown', subject: 's', recipients: ['a@x.gr'], env, now}), null);
+  assert.equal(storeCopyPlan({storeId: id, subject: 'άλλο', recipients: ['diadoxou@myworkstation.gr'], env, now}), null);
+  assert.equal(storeCopyPlan({storeId: id, subject: 'τρίτο', recipients: ['a@x.gr'], env: {...env, STORE_EMAIL_REPORT_COPY_ENABLED: 'false'}, now}), null);
+});

@@ -6,8 +6,33 @@ import {renderReviewedCashEmail} from './cash-reviewed-email.js';
 import {assertCustomerDemoOutboundAllowed} from "../customer-demo-runtime.js";
 import { normalizeReportRecipients, reportRecipientListSchema } from "./report-recipients.js";
 import nodemailer from "nodemailer";
+import {storeAlias} from "./store-alias.js";
 
 const DEFAULT_PORT=465;
+
+// 26/12/2026 (απόφαση ιδιοκτήτη MyWorkStation): κάθε email του συστήματος για ένα κατάστημα πηγαίνει και ως αντίγραφο
+// στη διεύθυνση του καταστήματος (π.χ. diadoxou@myworkstation.gr), ώστε ιδιοκτήτης και υπεύθυνος να το βλέπουν στο
+// «Email καταστήματος». Ξεχωριστή αποστολή μετά την κανονική: η απόδειξη παράδοσης προς τους παραλήπτες δεν αλλάζει
+// και αποτυχία του αντιγράφου δεν επηρεάζει την αναφορά. Ίδιο θέμα για το ίδιο κατάστημα μέσα σε 15′ = ένα αντίγραφο
+// (οι αυτόματες αναφορές φεύγουν μία φορά ανά παραλήπτη). Διακόπτης STORE_EMAIL_REPORT_COPY_ENABLED=false.
+const STORE_COPY_WINDOW_MS=15*60*1000,storeCopies=new Map();
+export function storeCopyPlan({storeId,subject,recipients=[],env=process.env,now=Date.now()}){
+  if(String(env.STORE_EMAIL_REPORT_COPY_ENABLED||"").toLowerCase()==="false")return null;
+  const alias=storeId?storeAlias({id:storeId},env):null;
+  if(!alias||recipients.map(r=>String(r).trim().toLowerCase()).includes(alias))return null;
+  for(const [key,at] of storeCopies)if(now-at>STORE_COPY_WINDOW_MS)storeCopies.delete(key);
+  const key=`${storeId}|${subject}`;
+  if(storeCopies.has(key))return null;
+  storeCopies.set(key,now);
+  return {to:alias,note:`Αντίγραφο για το κατάστημα · στάλθηκε σε: ${recipients.join(", ")}`};
+}
+async function sendStoreCopy(transport,{from,storeId,subject,text,html,attachments,recipients,env}){
+  try{
+    const plan=storeCopyPlan({storeId,subject,recipients,env});
+    if(!plan)return;
+    await transport.sendMail({from,to:plan.to,subject,text:`${plan.note}\n\n${text||""}`,...(html?{html:`<p style="color:#64748b">${plan.note.replace(/[&<>]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;"}[c]))}</p>${html}`}:{}),...(attachments?.length?{attachments}:{})});
+  }catch(error){console.error("Store copy email failed",error?.code||error?.message||error)}
+}
 
 // Additive transport boundary only. Verification, consent and committed start
 // remain the driver's responsibility; construction never creates an SMTP client.
@@ -26,7 +51,7 @@ export function createAutomaticReportSmtpTransport(options){
   };
   const text=(value,max)=>typeof value==="string"&&value.length>0&&value===value.trim()&&value.length<=max&&!/[\u0000-\u001f\u007f]/.test(value);
   const email=value=>text(value,254)&&value===value.toLowerCase()&&!/[,;]/.test(value)&&reportRecipientListSchema.safeParse(value).success;
-  const args=data(options,["companyId","storeId","env","createTransport"],["companyId","storeId"]);
+  const args=data(options,["companyId","storeId","env","createTransport","storeCopy"],["companyId","storeId"]);
   if(!text(args.companyId,200)||!text(args.storeId,200))invalid();
   const scope=Object.freeze({companyId:args.companyId,storeId:args.storeId});
   assertCustomerDemoOutboundAllowed(scope);
@@ -79,13 +104,18 @@ export function createAutomaticReportSmtpTransport(options){
   };
   return Object.freeze({async sendMail(raw){
     assertCustomerDemoOutboundAllowed(scope);
-    const message=data(raw,["to","subject","text"]);
+    const message=data(raw,["to","subject","text","replyTo"],["to","subject","text"]);
     if(!email(message.to)||!text(message.subject,1000)||typeof message.text!=="string"||!message.text.length||Buffer.byteLength(message.text,"utf8")>2*1024*1024)invalid();
+    // 26/12/2026: Reply-To μόνο σε διεύθυνση καταστήματος του ίδιου domain με τον αποστολέα (ψευδώνυμο στο κεντρικό γραμματοκιβώτιο).
+    const fromDomain=String(config.from).split("@")[1]?.toLowerCase()||"";
+    if(Object.hasOwn(message,"replyTo")&&(!email(message.replyTo)||!fromDomain||message.replyTo.split("@")[1]!==fromDomain))invalid();
     const transport=factory({host:config.host,port:config.port,secure:config.secure,auth:{user:config.user,pass:config.password},connectionTimeout:15000,greetingTimeout:15000,socketTimeout:20000});
     if(!transport||typeof transport.sendMail!=="function")invalid();
     const html=briefHtml(message.text);
-    const result=await transport.sendMail({...(html?{html}:{}),from:`MyWorkStation <${config.from}>`,to:message.to,envelope:{from:config.from,to:[message.to]},subject:message.subject,text:message.text});
-    return receipt(result);
+    const result=await transport.sendMail({...(html?{html}:{}),from:`MyWorkStation <${config.from}>`,to:message.to,envelope:{from:config.from,to:[message.to]},subject:message.subject,text:message.text,...(message.replyTo?{replyTo:message.replyTo}:{})});
+    const output=receipt(result);
+    if(args.storeCopy!==false)await sendStoreCopy(transport,{from:`MyWorkStation <${config.from}>`,storeId:scope.storeId,subject:message.subject,text:message.text,html,recipients:[message.to],env:environment});
+    return output;
   }});
 }
 
@@ -155,6 +185,7 @@ export async function sendEmail({to,subject,text,html,attachments=[],companyId,s
   const transport=createTransport(config);
   try{
     const result=await transport.sendMail({from:`MyWorkStation <${config.from}>`,to:recipients,subject,text,html,attachments});
+    await sendStoreCopy(transport,{from:`MyWorkStation <${config.from}>`,storeId,subject,text,html,attachments,recipients});
     return {messageId:result.messageId,recipients,...(includeDeliveryResult?{accepted:normalizeReportRecipients(result.accepted||recipients),rejected:normalizeReportRecipients(result.rejected||[])}:{})};
   }catch(cause){
     const code=String(cause?.code||"").toUpperCase();

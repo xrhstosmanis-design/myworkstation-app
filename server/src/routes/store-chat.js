@@ -11,6 +11,7 @@ import {sendNativeChatPush,nativePushStatus} from '../native-chat-push.mjs';
 import {renewChatOperatorSession} from '../chat-operator-auth.mjs';
 import {parseVoiceAttachment} from '../chat-voice.mjs';
 import {parseVideoAttachment} from '../chat-video.mjs';
+import {mobileUploads} from "./mobile-invoice-upload.js";
 import crypto from "node:crypto";
 import express from "express";
 import {prisma} from "../prisma.js";
@@ -401,6 +402,24 @@ router.patch("/stores/:storeId/tasks/:taskId",async(req,res,next)=>{try{
   await prisma.$executeRaw`UPDATE "StoreChatTask" SET "status"=${completed?"COMPLETED":"OPEN"},"completedBy"=${completed?req.user.id:null},"completedAt"=${completed?new Date():null} WHERE "id"=${taskId} AND "companyId"=${store.companyId} AND "storeId"=${store.id}`;
   await audit(req,store,completed?"STORE_CHAT_TASK_COMPLETED":"STORE_CHAT_TASK_REOPENED",{messageId:found[0].messageId,taskId,status:completed?"COMPLETED":"OPEN"});res.json({ok:true});
 }catch(e){next(e)}});
+// One photo from a phone that is not signed in. The secret link lives ten minutes and only
+// hands the file to the same person's open Chat. Nothing is sent until they press send there.
+router.post("/stores/:storeId/photo-sessions",async(req,res,next)=>{try{
+  const store=await storeFor(req,res);if(!store)return;
+  const settings=await chatSettings(store);
+  if(!settings.photosEnabled)return res.status(403).json({error:"Οι φωτογραφίες είναι ανενεργές για το Chat αυτού του καταστήματος.",code:"STORE_CHAT_PHOTOS_DISABLED"});
+  const id=crypto.randomUUID(),token=crypto.randomBytes(24).toString("base64url");
+  mobileUploads.set(id,{chat:true,companyId:store.companyId,storeId:store.id,ownerId:req.user.id,photosOnly:!settings.pdfEnabled,token,maxFiles:1,expires:Date.now()+600000});
+  setTimeout(()=>mobileUploads.delete(id),600000).unref();
+  res.set("Cache-Control","private, no-store").status(201).json({id,url:`${req.protocol}://${req.get("host")}/mobile-invoice-upload/${id}/${token}`});
+}catch(e){next(e)}});
+router.get("/stores/:storeId/photo-sessions/:sessionId",async(req,res,next)=>{try{
+  const store=await storeFor(req,res);if(!store)return;
+  const session=mobileUploads.get(req.params.sessionId);
+  if(session?.chat!==true||session.storeId!==store.id||session.ownerId!==req.user.id||session.expires<Date.now())return res.status(404).json({error:"Το QR έληξε."});
+  res.set("Cache-Control","private, no-store").json(session.dataUrl?{dataUrl:session.dataUrl,filename:session.filename,mimeType:session.mimeType}:{status:"WAITING"});
+}catch(e){next(e)}});
+
 router.post("/stores/:storeId/messages",async(req,res,next)=>{try{const store=await storeFor(req,res);if(!store)return;const body=String(req.body?.body||"").trim(),requestedCategory=String(req.body?.category||"GENERAL").toUpperCase(),attachment=parseAttachment(req.body?.attachment),settings=await chatSettings(store);if(attachment?.mimeType.startsWith("image/")&&!settings.photosEnabled)return res.status(403).json({error:"Οι φωτογραφίες είναι ανενεργές για το Chat αυτού του καταστήματος.",code:"STORE_CHAT_PHOTOS_DISABLED"});if(attachment?.mimeType==="application/pdf"&&!settings.pdfEnabled)return res.status(403).json({error:"Τα PDF είναι ανενεργά για το Chat αυτού του καταστήματος.",code:"STORE_CHAT_PDF_DISABLED"});const cashDay=req.body?.cashDay??null;if(cashDay!==null){const stamp=typeof cashDay==="string"&&/^\d{4}-\d{2}-\d{2}$/.test(cashDay)?Date.parse(cashDay+"T00:00:00Z"):NaN;const today=new Intl.DateTimeFormat("sv-SE",{timeZone:"Europe/Athens",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date());if(!attachment||!Number.isFinite(stamp)||new Date(stamp).toISOString().slice(0,10)!==cashDay||cashDay>today)return res.status(400).json({error:"Μη έγκυρη ημερομηνία ταμείου."});}if((!body&&!attachment)||body.length>5000||!TYPES.has(requestedCategory))return res.status(400).json({error:"Μη έγκυρο μήνυμα ή κατηγορία."});const id=`chat-${Date.now()}-${Math.random().toString(36).slice(2)}`;const topic=await prisma.$transaction(async tx=>{const {replyToId,category}=await chatSendContext(tx,store,req.body?.replyToId,{topic:req.body?.topic,category:requestedCategory});await tx.$executeRaw`INSERT INTO "StoreChatMessage" ("id","companyId","storeId","senderId","category","body","attachmentName","attachmentMimeType","attachmentSize","attachmentChecksum","attachmentData","replyToId","cashDay","createdAt","updatedAt") VALUES (${id},${store.companyId},${store.id},${req.user.id},${category},${body},${attachment?.name||null},${attachment?.mimeType||null},${attachment?.size||null},${attachment?.checksum||null},${attachment?.data||null},${replyToId},${categoryTopic(category)==="CASH"?cashDay:null}::date,NOW(),NOW())`;await audit(req,store,"STORE_CHAT_MESSAGE_SENT",{messageId:id,category,hasAttachment:Boolean(attachment),attachmentName:attachment?.name||null,attachmentMimeType:attachment?.mimeType||null,attachmentSize:attachment?.size||null,attachmentChecksum:attachment?.checksum||null},tx);return categoryTopic(category);});const push=await sendStoreChatPush({store,senderId:req.user.id,messageId:id,topic}).catch(()=>({attempted:0,delivered:0}));if(nativePushStatus().configured)setImmediate(()=>{sendNativeChatPush({store,senderId:req.user.id,messageId:id,topic}).catch(()=>{});});res.status(201).json({ok:true,id,push})}catch(e){next(e)}});
 router.post("/stores/:storeId/mobile-renew",async(req,res,next)=>{try{
  const store=await storeFor(req,res);if(!store)return;

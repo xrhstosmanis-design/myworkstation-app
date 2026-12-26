@@ -10,6 +10,7 @@ import {assertPosShiftOwner} from '../src/lib/pos-shift-owner.js';
 import * as posAccount from '../src/services/workforce-pos-account.js';
 import * as casual from '../src/services/casual-shift.js';
 import {assertNoPendingRemuneration} from '../src/workforce-pending-pay.js';
+import * as warningRules from '../src/workforce-payroll-warnings.js';
 import {posShiftEndTimes} from '../src/services/workforce-shift-end.js';
 
 const isolated=()=>{try{const u=new URL(process.env.DATABASE_URL);return process.env.NODE_ENV==='test'&&['localhost','127.0.0.1','postgres'].includes(u.hostname)&&/test/i.test(u.pathname)}catch{return false}};
@@ -120,7 +121,7 @@ test('a till expense is linked, moved and unlinked without touching the till',{s
     ('x5','c','st','OTHER_EXPENSE',36,'overtime','A','CASH_SHIFT','2026-12-07T10:00:00Z');
     INSERT INTO "WorkforceEmployeePayment" ("id","companyId","storeId","employeeId","paymentDate","paymentType","amount","paymentMethod","sourceType","sourceId","requestKey","note") VALUES('p2','c','st','w1','2026-12-31','REST_DAY',60,'CASH_SHIFT','STORE_TRANSACTION','x2','pos-key','Περίοδος 2026-12 · POS')`);
   const till=()=>db.$queryRawUnsafe('SELECT * FROM "StoreTransaction" ORDER BY "id"'),before=JSON.stringify(await till()),audits=[];
-  const router=lift(await source('../src/routes/platform-workforce-v2-payroll.js'),{Router:express.Router,prisma:db,crypto,PERSONNEL_PAYROLL:'P',requirePersonnelPackage:async()=>{},...payroll,posShiftEndTimes,assertNoPendingRemuneration,audit:async(_tx,_req,row)=>{audits.push(row)},
+  const router=lift(await source('../src/routes/platform-workforce-v2-payroll.js'),{Router:express.Router,prisma:db,crypto,PERSONNEL_PAYROLL:'P',requirePersonnelPackage:async()=>{},...payroll,posShiftEndTimes,...warningRules,assertNoPendingRemuneration,audit:async(_tx,_req,row)=>{audits.push(row)},
     contextFor:async()=>({company:{id:'c'},store:{id:'st'}}),requireStaffAction:async()=>{},requireStaffGrant:async()=>{},staffError:(status,_code,message)=>Object.assign(Error(message),{status})});
   const call=await serve(router),root='/companies/c/stores/st',link=(id,body)=>call('PUT',`${root}/till-expenses/${id}/link`,{confirmed:true,reason:'Synthetic',month:'2026-12',paymentType:'PAYROLL',...body});
   const list=await call('GET',`${root}/till-expenses?month=2026-12`);assert.equal(list.status,200,JSON.stringify(list.body));
@@ -138,12 +139,18 @@ test('a till expense is linked, moved and unlinked without touching the till',{s
   const range='from=2026-12-01T00:00:00.000Z&to=2027-01-01T00:00:00.000Z',entry=async id=>{const result=await call('GET',`${root}/preview?${range}`);assert.equal(result.status,200,JSON.stringify(result.body));return result.body.entries.find(row=>row.employeeId===id)};
   const fixed=await entry('w1');assert.equal(fixed.grossAmount,300);assert.equal(fixed.balanceAmount,0);assert.equal(fixed.deductions.extraOvertime,36,'overtime never reduces a fixed wage');
   assert.equal((await entry('w2')).deductions.advances,60);
+  const check=await call('GET',`${root}/warnings?${range}`);assert.equal(check.status,200,JSON.stringify(check.body));
+  assert.deepEqual(check.body.warnings,[],'everything is linked and fair');
+  await sql(`INSERT INTO "StoreTransaction" ("id","companyId","storeId","type","amount","description","actorName","paymentMethod","occurredAt") VALUES('x6','c','st','OTHER_EXPENSE',45,'τονια','A','CASH_SHIFT','2026-12-20T10:00:00Z'),('x7','c','st','OTHER_EXPENSE',17,'ταξι τονια','A','CASH_SHIFT','2026-12-20T11:00:00Z'),('x8','c','other','OTHER_EXPENSE',45,'τονια','A','CASH_SHIFT','2026-12-20T10:00:00Z')`);
+  assert.deepEqual((await call('GET',`${root}/warnings?${range}`)).body.warnings.map(row=>[row.code,row.amount,row.reason]),[['UNLINKED_PAY',45,'τονια']],'only this store and only pay');
+  await sql(`DELETE FROM "StoreTransaction" WHERE "id" IN ('x6','x7','x8')`);
 
-  await db.workforcePayrollPeriod.create({data:{id:'p',companyId:'c',storeId:'st',name:'Δεκέμβριος',periodStart:new Date('2026-12-01'),periodEnd:new Date('2027-01-01'),lines:{create:{employeeId:'w1',grossAmount:300,paidAmount:0,balanceAmount:300,calculationJson:{paymentType:'FIXED_MONTHLY'}}}}});
+  await db.workforcePayrollPeriod.create({data:{id:'p',companyId:'c',storeId:'st',name:'Δεκέμβριος',periodStart:new Date('2026-12-01'),periodEnd:new Date('2027-01-01'),lines:{create:{employeeId:'w1',fixedAmount:300,grossAmount:300,paidAmount:0,balanceAmount:300,calculationJson:{paymentType:'FIXED_MONTHLY'}}}}});
   assert.equal((await link('x1',{employeeId:null,expectedEmployeeId:'w1'})).status,200);
   assert.equal((await link('x1',{employeeId:'w1'})).status,200);
   const line=()=>db.workforcePayrollLine.findFirst({where:{payrollPeriodId:'p'}});
   assert.deepEqual([Number((await line()).paidAmount),Number((await line()).balanceAmount)],[300,0]);
+  const shown=await call('GET',`${root}/periods/p`);assert.equal(shown.status,200,JSON.stringify(shown.body));assert.deepEqual([shown.body.lines[0].paidAmount,shown.body.lines[0].extraOvertime],[300,36],'overtime is shown beside the wage, not inside it');
   assert.equal((await link('x1',{employeeId:null,expectedEmployeeId:'w1'})).status,200);
   assert.deepEqual([Number((await line()).paidAmount),Number((await line()).balanceAmount)],[0,300],'draft follows an unlink');
   await db.workforcePayrollPeriod.update({where:{id:'p'},data:{status:'CLOSED'}});

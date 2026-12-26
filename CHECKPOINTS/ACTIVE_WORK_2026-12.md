@@ -2,9 +2,29 @@
 
 Συνέχεια του [`ACTIVE_WORK_2026.md`](ACTIVE_WORK_2026.md), που έφτασε τα ~460 KB και παραμένει **ανέπαφο ιστορικό** (358 εγγραφές έως 18/12/2026). Εφαρμογή του κοινού κανόνα συνέχειας στο [`COMMON_WORK_RULE.md`](../docs/roadmap/COMMON_WORK_RULE.md): όταν το Markdown μεγαλώσει, συνεχίζουμε σε νέο αρχείο με σύνδεσμο προς το προηγούμενο.
 
+## 26/12/2026 — Email καταστήματος: εισερχόμενα διεύθυνσης καταστήματος + αντίγραφο αναφορών · ASSIGNED Claude · AWAITING CI
+
+Branch `feat/store-email-alias-inbox-20261226`. Ο ιδιοκτήτης/υπεύθυνος βλέπει στο σύστημα τα email της διεύθυνσης του καταστήματος· κάθε αναφορά πηγαίνει και εκεί. [Checkpoint](CHANGES/2026-12-26-store-email-inbox-and-copies.md)
+
+## 26/12/2026 — Διεύθυνση email καταστήματος: ψευδώνυμα Papaki (diadoxou@myworkstation.gr κ.λπ.) · ASSIGNED Claude · AWAITING CI
+
+Branch `fix/store-alias-off-20261226`. Το «+» δεν παραδίδεται· δημιουργήθηκαν 10 ψευδώνυμα στο Papaki → support@. Διακόπτης `STORE_EMAIL_ALIASES_ENABLED=false`. [Checkpoint](CHANGES/2026-12-26-store-email-aliases.md)
+
+## 26/12/2026 — Διεύθυνση email καταστήματος: support+<κατάστημα>@myworkstation.gr · ASSIGNED Claude · AWAITING CI
+
+Branch `feat/store-plus-address-20261226`. Αντί για προωθήσεις, διευθύνσεις με «+» στο κεντρικό γραμματοκιβώτιο, ενεργές χωρίς ρύθμιση. [Checkpoint](CHANGES/2026-12-26-store-email-aliases.md)
+
+## 26/12/2026 — Διεύθυνση email ανά κατάστημα (ψευδώνυμο) · ASSIGNED Claude · AWAITING CI
+
+Branch `feat/store-mailboxes-20261226`. diadoxou@…, kat@… κ.λπ. ως Reply-To στα αιτήματα καρτέλας· ανενεργό μέχρι τις προωθήσεις στη φιλοξενία. [Checkpoint](CHANGES/2026-12-26-store-email-aliases.md)
+
+## 26/12/2026 — Κανόνας προμηθευτή «πάντα έξοδο, όχι εμπόρευμα» κεντρικά · ASSIGNED Claude · AWAITING LAB
+
+Branch `claude/supplier-expense-rule-1798282627`. Νέα πρόχειρα myDATA προμηθευτή με κανόνα (π.χ. ΚΕΝΤΡΟ ΚΙΝΗΤΗΣ: κάρτες) γίνονται αυτόματα εγκεκριμένο έξοδο χωρίς είδη/απόθεμα και αρχειοθετούνται. LAB NOT TESTED. [Checkpoint](CHANGES/2026-12-26-supplier-expense-rule.md)
+
 ## 26/12/2026 — Ένα barcode ανά εγγραφή (κεντρικά) · παλιές πωλήσεις Δράκου · ASSIGNED Claude · AWAITING CI
 
-Branch `fix/split-joined-barcodes-20261226`, σε δύο βήματα. [Checkpoint](CHANGES/2026-12-26-one-barcode-per-row.md)
+Βήμα 1 #5038 DEPLOYED (152 από 156 παλιές γραμμές Δράκου συνδέθηκαν). Βήμα 2 #5040 DEPLOYED. Βήμα 3 #5045 DEPLOYED. Βήμα 4 `fix/shared-barcodes-strawberry-20261226`: υπόλοιπα κοινά barcode και κάρτα Veev One X Strawberry. [Checkpoint](CHANGES/2026-12-26-one-barcode-per-row.md)
 
 ## 26/12/2026 — rapidsign και αυτόματη «Συμπλήρωση»: PASS στην παραγωγή · Claude
 
@@ -21,6 +41,10 @@ Branch `fix/drakou-relink-pack-history-20261226`. [Checkpoint](CHANGES/2026-12-2
 
 Branch `feat/supplier-statement-replies-20261226`. Απαντήσεις προμηθευτών με κωδικό στο θέμα → ανάγνωση Excel/PDF → σύγκριση με τιμολόγια, πληρωμές, υπόλοιπο → email στον ιδιοκτήτη. Μόνο ανάγνωση. LAB NOT TESTED. [Checkpoint](CHANGES/2026-12-26-supplier-statement-replies.md)
 
+## 26/12/2026 — Μισθοδοσία: έλεγχος μήνα · ASSIGNED Claude · AWAITING CI
+
+Branch `feat/payroll-clear-view-20261226`. Κεντρικά. [Checkpoint](CHANGES/2026-12-26-payroll-month-check.md)
+
 ## 26/12/2026 — Ρυθμίσεις RBS: τμήματα ταμειακής ανά κατάστημα · `feat/rbs-store-departments` · ΠΡΟΧΕΙΡΟ
 
 Ο Super Admin περνά και επιβεβαιώνει τα τμήματα από την οθόνη. Τα έξι καταστήματα με ελεγμένο προφίλ δεν αλλάζουν. AWAITING CI. [Checkpoint](CHANGES/2026-12-26-rbs-store-departments.md)
@@ -29,6 +53,14 @@ Branch `feat/supplier-statement-replies-20261226`. Απαντήσεις προμ
 ## 26/12/2026 — Έλεγχοι αγορών: σωστά σύνολα, πιστωτικά που λείπουν, διπλά, λάθος κάρτα, προσφορές · ASSIGNED Claude · AWAITING CI
 
 Branch `fix/purchase-checks-20261226`. Πέντε διορθώσεις μαζί, κεντρικά για όλα τα καταστήματα, χωρίς αλλαγή σχήματος ή δεδομένων. LAB NOT TESTED. [Checkpoint](CHANGES/2026-12-26-purchase-checks-central.md)
+
+## 26/12/2026 — Ακυρωμένη αγορά: ξαναπερνά από το myDATA · ASSIGNED Claude · AWAITING CI
+
+Branch `fix/cancelled-purchase-reentry-20261226`. Οι ακυρωμένες αγορές δεν μετρούν ως «ήδη περασμένες». LAB NOT TESTED. [Checkpoint](CHANGES/2026-12-26-cancelled-purchase-reentry.md)
+
+## 26/12/2026 — Οριστική αγορά χωρίς προμηθευτή: συμπλήρωση από το myDATA · ASSIGNED Claude · AWAITING CI
+
+Branch `fix/missing-supplier-correction-20261226`. Και μετά από επαναφορά ή σε πιστωτικό, μόνο όταν λείπει ο προμηθευτής. LAB NOT TESTED. [Checkpoint](CHANGES/2026-12-26-missing-supplier-correction.md)
 
 ## 25/12/2026 — Αυτόματη «Συμπλήρωση» για πρόχειρα με PDF μετά από νέο αναγνώστη · PASS 26/12 (βλ. κορυφή)
 
@@ -52,6 +84,10 @@ Branch `docs/claude-automations-store-guide-20261226`. Υποχρεωτικό PD
 ## 26/12/2026 — Δράκου: επανασύνδεση τιμολογίων μετά την αντικατάσταση καταλόγου · ASSIGNED Claude · AWAITING CI
 
 Branch `fix/drakou-catalog-replace-purchase-relink-20261226`. [Checkpoint](CHANGES/2026-12-26-drakou-catalog-replace-purchase-relink.md)
+
+## 26/12/2026 — Ταμείο: τύπος πληρωμής μισθοδοσίας και έλεγχος υπερωρίας · ASSIGNED Claude · AWAITING CI
+
+Branch `feat/pos-payroll-overtime-check-20261226`. Κεντρικά. [Checkpoint](CHANGES/2026-12-26-pos-payroll-overtime-check.md)
 
 ## 25/12/2026 — Ασφάλεια ταμείου: χωρίς ψευδείς ειδοποιήσεις από διπλό barcode · ASSIGNED Claude · AWAITING CI
 
@@ -154,6 +190,10 @@ Branch `fix/central-excel-offers-20261225`. Μεταφορά του #4674. Κε�
 ## 25/12/2026 — Email καταστήματος · ASSIGNED Claude · AWAITING CI
 
 Branch `feat/store-email-20261225`. Αντικαθιστά το #4606. Κεντρικά, για όλα τα καταστήματα. Πραγματικό Gmail NOT TESTED. [Checkpoint](CHANGES/2026-12-25-store-email.md)
+
+## 26/12/2026 — Chat: φωτογραφία από κινητό με QR (αντικαθιστά #4734)
+
+Κατάσταση: OPEN, αναμονή έγκρισης ιδιοκτήτη για merge. Το κινητό στέλνει φωτογραφία χωρίς σύνδεση και το μήνυμα φεύγει μόνο από την οθόνη του Chat. Λεπτομέρειες: `CHECKPOINTS/CHANGES/chat-phone-photo-qr.md`.
 
 ## 24/12/2026 — POS: άσκοπες κλήσεις και σφάλματα που δεν φαίνονταν · ASSIGNED Claude · AWAITING CI
 
@@ -990,3 +1030,27 @@ Owner: σελίδα Claude. Branch `feat/claude-mydata-xml-drafts-20261226`. Έ�
 ### Tests
 
 `claude-workstation-originals.test.js`, `mydata-entered-purchases-postgres.test.js`.
+
+## 26/12/2026 — Παλιό τιμολόγιο δεν αλλάζει το τρέχον κόστος · CODE / AWAITING CI · LAB NOT TESTED
+
+Owner: σελίδα Claude. Branch `fix/older-invoice-cost-20261226`. Έγκριση Χρήστου 26/12/2026.
+
+### Πρόβλημα
+
+Έξι τιμολόγια Οκτωβρίου–Νοεμβρίου 2026 της Διαδόχου πέρασαν στις 26/12 χωρίς κίνηση αποθήκης. Η οριστικοποίηση έγραψε τα παλιά κόστη πάνω στα τρέχοντα (51 καρτέλες). Επιπλέον το οριστικό παραστατικό πήρε την ημερομηνία καταχώρησης, άρα οι αναφορές θα έβλεπαν τις παλιές τιμές ως τελευταία αγορά.
+
+### Αλλαγή (κεντρικά, όλα τα καταστήματα)
+
+- Τιμολόγιο με ημερομηνία παλιότερη από άλλη καταχωρισμένη αγορά του ίδιου είδους δεν αλλάζει το κόστος. Ισχύει στην κύρια εγγραφή και στη διόρθωση συσκευασίας. Το κόστος είναι ανά εταιρεία, άρα μετρούν οι αγορές όλων των καταστημάτων της. Την ίδια ημέρα ισχύει η σειρά καταχώρησης· λάθος μελλοντική ημερομηνία αγνοείται.
+- Τιμολόγηση ολόκληρου τιμολογίου χωρίς αποθήκη, με αιτιολογία: δεν αλλάζει γνωστό κόστος και το παραστατικό κρατά την ημερομηνία του τιμολογίου.
+- Μία φορά (`diadoxou-old-invoice-costs-20261226`): 49 κόστη στην προηγούμενη τιμή τους, μόνο αν έχουν ακόμη ακριβώς την τιμή των έξι τιμολογίων, και σωστή ημερομηνία στα έξι παραστατικά. Οι προηγούμενες τιμές επαληθεύτηκαν με αποτύπωμα που είχε κρατηθεί πριν από την καταχώρηση.
+
+### Όρια
+
+- LE COQ LEMON SPRITZ (0 €) και ΒΕΡΓΙΝΑ ΚΟΥΤΙ 500ML (0,3938 €) κρατούν το νέο κόστος, γιατί το παλιό ήταν λάθος.
+- Επιλεκτική εξαίρεση γραμμών από την αποθήκη: το κόστος ενημερώνεται όπως πριν. Κανονικές καταχωρήσεις: η ημερομηνία του οριστικού παραστατικού μένει όπως ήταν.
+- Απόθεμα, τιμές πώλησης και ποσά τιμολογίων δεν αλλάζουν. Χωρίς νέο οδηγό PDF.
+
+### Tests
+
+`purchase-order-reopen.test.js` (έξι περιπτώσεις με πραγματική οριστικοποίηση), `owner-diadoxou-costs-postgres.test.js`.
