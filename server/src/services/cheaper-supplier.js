@@ -8,6 +8,7 @@
 import {randomUUID} from 'node:crypto';
 import {automationRecipients} from './automation-recipients.js';
 import {readSupplierComparison} from './supplier-comparison-report.js';
+import {isOfferLine} from '../../../shared/invoice-card-mismatch.mjs';
 
 export const CHEAPER_SUPPLIER_DIGEST = 'CHEAPER_SUPPLIER_DIGEST';
 export const MIN_ANNUAL_SAVING = 10;       // € τον χρόνο ανά είδος
@@ -33,9 +34,9 @@ export function findCheaper(rows, units90, {now = new Date()} = {}) {
     const annualUnits = Math.max(0, Number(units90.get(productId)) || 0) * 4;
     const candidates = [];
     if (cheapest) candidates.push({kind: 'OTHER_SUPPLIER', cost: Number(cheapest.lastCost), supplierName: cheapest.supplierName, supplierId: cheapest.supplierId,
-      at: cheapest.lastPurchaseAt, documentNumber: cheapest.lastDocumentNumber});
+      at: cheapest.lastPurchaseAt, documentNumber: cheapest.lastDocumentNumber, documentId: cheapest.lastDocumentId || null});
     if (Number(current.bestCost) > 0 && Number(current.bestCost) < Number(current.lastCost)) candidates.push({kind: 'SAME_SUPPLIER_BEFORE', cost: Number(current.bestCost),
-      supplierName: current.supplierName, supplierId: current.supplierId, at: current.bestPurchaseAt, documentNumber: current.bestDocumentNumber});
+      supplierName: current.supplierName, supplierId: current.supplierId, at: current.bestPurchaseAt, documentNumber: current.bestDocumentNumber, documentId: current.bestDocumentId || null});
     const best = candidates.sort((a, b) => a.cost - b.cost)[0];
     if (!best) continue;
     const diff = Number(current.lastCost) - best.cost, ratio = diff / Number(current.lastCost);
@@ -51,6 +52,13 @@ export function findCheaper(rows, units90, {now = new Date()} = {}) {
   return out.sort((a, b) => b.annualSaving - a.annualSaving);
 }
 
+// 26/12/2026: η φθηνή αγορά ήταν προσφορά (3+1, 4+2, δώρο)· δεν είναι μόνιμη διαφορά και δεν μετρά στο ετήσιο σύνολο.
+export function splitOffers(items, lines) {
+  const offers = new Set(lines.filter(l => isOfferLine(l.description)).map(l => `${l.documentId}|${l.productId}`));
+  const isOffer = i => offers.has(`${i.cheaper.documentId}|${i.productId}`);
+  return {items: items.filter(i => !isOffer(i)), offers: items.filter(isOffer).map(({annualSaving, ...i}) => ({...i, offer: true}))};
+}
+
 export async function computeCheaperSuppliers(db, {companyId, storeId, now = new Date()}) {
   const all = await readSupplierComparison(db, {companyId, storeId});
   // 25/12/2026: τσιγάρα, κάρτες, εισιτήρια (ΦΠΑ 0) έχουν καθορισμένη τιμή· παλιότερο φθηνότερο κόστος δεν είναι ευκαιρία
@@ -63,9 +71,14 @@ export async function computeCheaperSuppliers(db, {companyId, storeId, now = new
   const units = ids.length ? await db.$queryRaw`SELECT l."productId",SUM(l."quantity") AS "units" FROM "SaleLine" l JOIN "Sale" s ON s."id"=l."saleId"
       WHERE s."storeId"=${storeId} AND s."companyId"=${companyId} AND s."status"='COMPLETED' AND s."reversalKind" IS NULL
         AND s."occurredAt">=${new Date(now.getTime() - 90 * 86_400_000)} AND l."productId"=ANY(${ids}::text[]) GROUP BY l."productId"` : [];
-  const items = findCheaper(rows, new Map(units.map(u => [u.productId, Number(u.units)])), {now});
-  return {storeId, items, totalAnnualSaving: r2(items.reduce((s, i) => s + i.annualSaving, 0)),
-    note: 'Κόστος ανά κοινή μονάδα από την ελεγμένη σύγκριση προμηθευτών (καθαρή αξία, μετά από εκπτώσεις)· ετήσια διαφορά = διαφορά × πωλήσεις 90 ημερών × 4. Δεν περιλαμβάνει όρους πληρωμής, μεταφορικά ή ελάχιστη παραγγελία.'};
+  const found = findCheaper(rows, new Map(units.map(u => [u.productId, Number(u.units)])), {now});
+  const documentIds = [...new Set(found.map(i => i.cheaper.documentId).filter(Boolean))];
+  const lines = documentIds.length ? await db.$queryRaw`
+    SELECT l."purchaseDocumentId" AS "documentId",l."productId",l."description" FROM "PurchaseDocumentLine" l WHERE l."purchaseDocumentId"=ANY(${documentIds}::text[])
+    UNION ALL SELECT o."orderId",o."productId",o."description" FROM "PurchaseOrderLine" o WHERE o."orderId"=ANY(${documentIds}::text[])` : [];
+  const {items, offers} = splitOffers(found, lines);
+  return {storeId, items, offers, totalAnnualSaving: r2(items.reduce((s, i) => s + i.annualSaving, 0)),
+    note: 'Κόστος ανά κοινή μονάδα από την ελεγμένη σύγκριση προμηθευτών (καθαρή αξία, μετά από εκπτώσεις)· ετήσια διαφορά = διαφορά × πωλήσεις 90 ημερών × 4. Δεν περιλαμβάνει όρους πληρωμής, μεταφορικά ή ελάχιστη παραγγελία. offers = φθηνότερη αγορά που ήταν προσφορά (3+1, 4+2, δώρο)· δεν μετρά στο σύνολο.'};
 }
 
 const eur = n => Number(n).toLocaleString('el-GR', {minimumFractionDigits: 2, maximumFractionDigits: 2}) + ' €';

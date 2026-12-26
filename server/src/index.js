@@ -169,6 +169,8 @@ import {createModuleGate as createCheaperModuleGate} from "./integrations/claude
 import {createCashGuardScheduler} from "./services/cash-guard.js";
 import {createModuleGate as createCashGuardModuleGate} from "./integrations/claude-workstation/module-gate.js";
 import {createProfitGuardHandler} from "./routes/profit-guard.js";
+import {createSupplierReconciliationHandler,createSupplierEmailCandidatesHandler,createStatementPlanHandler,createStatementSendHandler} from "./routes/supplier-reconciliation.js";
+import {createStatementScheduler} from "./services/supplier-statements.js";
 import {createProfitGuardScheduler} from "./services/profit-guard.js";
 import {createModuleGate as createClaudeModuleGate} from "./integrations/claude-workstation/module-gate.js";
 import {createInvoiceReadinessHandler} from "./routes/invoice-readiness.js";
@@ -502,6 +504,10 @@ app.get("/api/commerce/weekly-order",auth,commerceTenantGuard,requireCompanyModu
 app.get("/api/commerce/cheaper-suppliers",auth,commerceTenantGuard,requireCompanyModule("INVENTORY"),createCheaperSupplierHandler());
 // 23/12/2026: Φύλακας κέρδους (ανάγνωση· Ιδιοκτήτης/Super Admin).
 app.get("/api/commerce/profit-guard",auth,commerceTenantGuard,requireCompanyModule("INVENTORY"),createProfitGuardHandler());
+app.get("/api/commerce/supplier-reconciliation",auth,commerceTenantGuard,requireCompanyModule("INVENTORY"),createSupplierReconciliationHandler());
+app.get("/api/commerce/supplier-email-candidates",auth,commerceTenantGuard,requireCompanyModule("INVENTORY"),createSupplierEmailCandidatesHandler());
+app.get("/api/commerce/supplier-statement-requests",auth,commerceTenantGuard,requireCompanyModule("INVENTORY"),createStatementPlanHandler());
+app.post("/api/commerce/supplier-statement-requests",auth,commerceTenantGuard,requireCompanyModule("INVENTORY"),createStatementSendHandler());
 // 23/12/2026: Έτοιμα τιμολόγια (ανάγνωση· Ιδιοκτήτης/Super Admin).
 app.get("/api/commerce/invoice-readiness",auth,commerceTenantGuard,requireCompanyModule("INVENTORY"),createInvoiceReadinessHandler());
 app.use("/api/commerce",auth,commerceTenantGuard,commerceVatLookupRoutes);
@@ -612,6 +618,8 @@ const profitGuardScheduler=createProfitGuardScheduler({db:prisma,work:background
 // 23/12/2026: Έτοιμα τιμολόγια — email 08:00/16:00 Ελλάδας σε καταστήματα με «Σύνδεση με Claude», μόνο όταν αλλάζει η εικόνα.
 const invoiceReadinessScheduler=createInvoiceReadinessScheduler({db:prisma,work:backgroundDrain,moduleGate:createReadinessModuleGate({db:prisma}),
   send:({companyId,storeId,...message})=>createAutomaticReportSmtpTransport({companyId,storeId}).sendMail(message)});
+const supplierStatementScheduler=createStatementScheduler({db:prisma,work:backgroundDrain,moduleGate:createReadinessModuleGate({db:prisma}),
+  send:({companyId,storeId,...message})=>createAutomaticReportSmtpTransport({companyId,storeId}).sendMail(message)});
 const priceCheckerBackground=createPriceCheckerBackground({
   db:prisma, work:backgroundDrain, readQuote:readStorePriceCheckerQuote,
   enabled:async ({companyId,storeId})=>{
@@ -639,6 +647,7 @@ const server=app.listen(process.env.PORT||8080,()=>{
   if(process.env.CASH_GUARD_ENABLED!=="false")cashGuardScheduler.start();
   if(process.env.PROFIT_GUARD_ENABLED!=="false")profitGuardScheduler.start();
   if(process.env.INVOICE_READINESS_ENABLED!=="false")invoiceReadinessScheduler.start();
+  if(process.env.SUPPLIER_STATEMENTS_ENABLED!=="false")supplierStatementScheduler.start();
   monthlyInventoryCaptureScheduler.start();
   weeklyStockAlarmScheduler.start();
   priceCheckerBackground.start();
