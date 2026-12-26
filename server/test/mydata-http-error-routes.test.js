@@ -10,12 +10,14 @@ import {lifecycleContext,withLifecycleContext} from '../src/services/store-lifec
 import {assertCustomerDemoOutboundAllowed,isCustomerDemoTenant} from '../src/customer-demo-runtime.js';
 
 async function fixture(){
-  const routes=new Map(),writes=[],requests=[],logs=[];
+  const routes=new Map(),writes=[],requests=[],logs=[],health=[];
   let status=403,body=JSON.stringify({message:'Access denied due to invalid subscription key. PRIVATE_KEY PRIVATE_USER'});
   const tx={$queryRawUnsafe:async()=>[{schema:'public',fence:null}],$queryRaw:async()=>[{held:true}],$executeRaw:async(...args)=>writes.push(args)};
   const prisma={
     store:{findFirst:async({where})=>where.id==='foreign'?null:{id:where.id,company:{taxId:'088888888'}}},
     $executeRawUnsafe:async()=>0,
+    // Only the outcome of the check may be written outside the receiving transaction.
+    $executeRaw:async(strings,...values)=>{assert.match(strings.join('?'),/myDataSyncHealth/);health.push(values);return 1},
     $transaction:async callback=>callback(tx),
     $queryRaw:async strings=>{
       const sql=strings.join('?');
@@ -43,7 +45,7 @@ async function fixture(){
   try{mod=await import('data:text/javascript;base64,'+Buffer.from('const {'+Object.keys(dependencies).join(',')+'}=globalThis.__mydataHttpFixture;\n'+source.replace(/^import .*;\r?\n/gm,'')+'\n//'+Math.random()).toString('base64'))}finally{delete globalThis.__mydataHttpFixture}
   const request=storeId=>({body:{storeId},query:{storeId},user:{companyId:'company',id:'owner',role:'OWNER'}});
   const call=async(path,req)=>{let result,error;await routes.get(path)(req,{json:value=>result=value,status(){return this}},value=>error=value);return {result,error}};
-  return {mod,requests,logs,writes,request,call,setResponse(s,b){status=s;body=b}};
+  return {mod,requests,logs,writes,health,request,call,setResponse(s,b){status=s;body=b}};
 }
 
 test('actual manual receiving and store status share safe error; foreign store is rejected before fetch',async()=>{
@@ -70,6 +72,7 @@ test('actual scheduled receiver emits the same diagnostic and exposes it only fo
   await f.mod.runMyDataReceivingSweep();
   assert.equal(f.requests.length,1);assert.equal(f.writes.length,0);
   assert.equal(f.logs[0][1].reason,'ACCESS_DENIED');
+  assert.equal(f.health.length,1);assert.ok(f.health[0].includes('store-a'));assert.doesNotMatch(JSON.stringify(f.health),/PRIVATE_KEY|PRIVATE_USER|<html>/);
   const own=await f.call('/documents/mydata/status',f.request('store-a'));
   assert.ok(own.result.lastSyncError.includes(f.logs[0][1].reference));
   assert.match(own.result.lastSyncError,/δεν επιβεβαιώνει/);

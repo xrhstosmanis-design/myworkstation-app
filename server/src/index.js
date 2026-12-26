@@ -159,6 +159,7 @@ import pilotReportRoutes from "./routes/pilot-report.js";
 import commerceInvoiceDraftApprovalRoutes from "./routes/commerce-invoice-draft-approval.js";
 import commerceMyDataBranchRoutes from "./routes/commerce-mydata-branch.js";
 import commerceMyDataInboxRoutes,{startMyDataReceivingWorker} from "./routes/commerce-mydata-inbox.js";
+import {createMyDataSyncAlertScheduler} from "./services/mydata-sync-alert.js";
 import commerceVatLookupRoutes from "./routes/commerce-vat-lookup.js";
 import {createSupplierItemMappingSetHandler} from "./routes/supplier-item-mapping-set.js";
 import {createLineCardHandler} from "./services/purchase-line-card-correction.js";
@@ -648,6 +649,10 @@ const registerReturnsScheduler=createRegisterReturnsScheduler({db:prisma,work:ba
     return Boolean(state?.licenseAllowed)&&effectiveModuleEnabled(state.activeModules.includes("CASH_CONTROL"),await storeModuleOverride(storeId,"CASH_CONTROL"));
   }
 });
+// 26/12/2026: myDATA — email όταν η αυτόματη λήψη ενός καταστήματος σταματήσει για ώρες, και όταν αποκατασταθεί.
+const myDataSyncAlertScheduler=createMyDataSyncAlertScheduler({db:prisma,work:backgroundDrain,
+  licensed:async({companyId})=>{const state=await companyModuleState(companyId);return Boolean(state?.licenseAllowed&&state.activeModules.includes("DOCUMENTS"))},
+  send:({companyId,storeId,...message})=>createAutomaticReportSmtpTransport({companyId,storeId}).sendMail(message)});
 const priceCheckerBackground=createPriceCheckerBackground({
   db:prisma, work:backgroundDrain, readQuote:readStorePriceCheckerQuote,
   enabled:async ({companyId,storeId})=>{
@@ -680,6 +685,7 @@ const server=app.listen(process.env.PORT||8080,()=>{
   if(process.env.SUPPLIER_STATEMENT_REPLIES_ENABLED!=="false")supplierStatementRepliesScheduler.start();
   monthlyInventoryCaptureScheduler.start();
   weeklyStockAlarmScheduler.start();
+  if(process.env.MYDATA_SYNC_ALERT_ENABLED!=="false")myDataSyncAlertScheduler.start();
   if(process.env.REGISTER_RETURNS_REPORT_ENABLED!=="false")registerReturnsScheduler.start();
   priceCheckerBackground.start();
 });

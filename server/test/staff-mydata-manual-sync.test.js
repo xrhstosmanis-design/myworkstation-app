@@ -35,7 +35,8 @@ async function fixture({stores=[{id:"store"}],branch=null,changedWriteBranch=bra
       const sql=parts.join("?");
       if(sql.includes("myDataReceivingContinuation"))metadataJson.myDataReceivingContinuation=JSON.parse(args[0]);
       if(failing&&sql.includes('INSERT INTO "MyDataInboundDocument"')){failing=false;throw new Error("inbound write failed")}
-      calls.push({type:"write",sql,args});
+      // The time and outcome of the check is kept apart: it is not a document write.
+      calls.push({type:sql.includes("myDataSyncHealth")?"health":"write",sql,args});
       return 1;
     }
   });
@@ -85,6 +86,7 @@ test("manual receipt is a distinct store grant and writes only the inbox and inb
   assert.equal(outbound.options.redirect,"error");
   const writes=f.calls.filter(x=>x.type==="write");
   assert.equal(writes.length,2);
+  assert.equal(f.calls.filter(x=>x.type==="health").length,1);
   assert.match(writes[0].sql,/INSERT INTO "DocumentInbox"/);
   assert.deepEqual(writes[0].args.slice(1,3),["company","store"]);
   assert.equal(writes[0].args.at(-1),"manager");
@@ -104,6 +106,7 @@ test("shared company AFM, foreign scope or revoked grant refuse delegated receip
   await assert.rejects(revoked.api.syncMyDataStore(req),/revoked/);
   assert.equal(revoked.calls.filter(x=>x.type==="provider").length,1);
   assert.ok(!revoked.calls.some(x=>x.type==="write"));
+  assert.ok(!revoked.calls.some(x=>x.type==="health"),"a refused employee is not a broken connection");
 });
 
 test("delegated caller cannot coalesce with another request's result",async()=>{
