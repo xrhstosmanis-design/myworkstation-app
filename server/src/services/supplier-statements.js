@@ -7,6 +7,7 @@
 import {randomBytes, randomUUID} from 'node:crypto';
 import {automationRecipients} from './automation-recipients.js';
 import {computeSupplierReconciliation} from './supplier-reconciliation.js';
+import {storeAlias} from './store-alias.js';
 
 export const STATEMENT_DIGEST = 'SUPPLIER_STATEMENT_DIGEST';
 export const STATEMENT_REQUESTED = 'SUPPLIER_STATEMENT_REQUESTED';
@@ -45,13 +46,14 @@ export async function statementPlan(db, {companyId, storeId, month}) {
     withoutEmail: list.filter(s => !s.email && !s.alreadyRequested), issues: rec.items.filter(i => i.issues), reconciliation: rec};
 }
 
-export function statementRequestEmail({companyName, companyTaxId, storeName, supplierName, month, token}) {
+export function statementRequestEmail({companyName, companyTaxId, storeName, supplierName, month, token, replyTo = null}) {
   const label = monthLabel(month);
   return {subject: `Αίτημα καρτέλας πελάτη · ${clean(companyName)} · ${label} [ΚΑΡΤΕΛΑ ${token}]`.slice(0, 250),
     text: [`Καλησπέρα σας,`, '',
       `Παρακαλούμε να μας στείλετε την καρτέλα πελάτη της επιχείρησης «${clean(companyName)}»${companyTaxId ? ` (ΑΦΜ ${clean(companyTaxId)})` : ''}${storeName ? `, κατάστημα ${clean(storeName)}` : ''}, για τον ${label}:`,
       'όλα τα τιμολόγια, τα πιστωτικά, τις πληρωμές και το υπόλοιπο στο τέλος του μήνα.', '',
-      `Μπορείτε απλώς να απαντήσετε σε αυτό το email με συνημμένο PDF ή Excel, κρατώντας στο θέμα τον κωδικό [ΚΑΡΤΕΛΑ ${token}].`, '',
+      `Μπορείτε απλώς να απαντήσετε σε αυτό το email με συνημμένο PDF ή Excel, κρατώντας στο θέμα τον κωδικό [ΚΑΡΤΕΛΑ ${token}].`,
+      ...(replyTo ? [`Η διεύθυνση email του καταστήματος είναι ${replyTo}.`] : []), '',
       `Ευχαριστούμε πολύ,`, clean(companyName), '',
       `(Το μήνυμα στάλθηκε μέσω MyWorkStation για λογαριασμό της επιχείρησης, προς ${clean(supplierName)}.)`].join('\n')};
 }
@@ -67,7 +69,8 @@ export async function sendStatementRequests(db, {companyId, storeId, month, supp
     await db.$executeRaw`INSERT INTO "StoreOperatorAudit" ("id","companyId","storeId","operatorId","actorId","eventType","details")
       VALUES (${id},${companyId},${storeId},NULL,${actorId || 'SYSTEM_SUPPLIER_STATEMENTS'},${STATEMENT_REQUESTED},${JSON.stringify({month, supplierId: t.supplierId,
         supplierName: t.supplierName, to: t.email, token, emailStatus: 'ATTEMPTING'})}::jsonb)`;
-    const mail = statementRequestEmail({companyName: company?.name || '', companyTaxId: company?.taxId || '', storeName: company?.storeName || '', supplierName: t.supplierName, month, token});
+    const replyTo = storeAlias({id: storeId, name: company?.storeName});
+    const mail = {...statementRequestEmail({companyName: company?.name || '', companyTaxId: company?.taxId || '', storeName: company?.storeName || '', supplierName: t.supplierName, month, token, replyTo}), ...(replyTo ? {replyTo} : {})};
     let status = 'UNKNOWN';
     try {const x = await send({companyId, storeId, to: t.email, ...mail}); if (x?.accepted?.length) status = 'ACCEPTED';} catch {/* ασαφές: δεν ξαναστέλνεται αυτόματα */}
     await db.$executeRaw`UPDATE "StoreOperatorAudit" SET "details"="details"||jsonb_build_object('emailStatus',${status}::text) WHERE "id"=${id}`;

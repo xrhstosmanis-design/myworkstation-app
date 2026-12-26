@@ -203,7 +203,14 @@ export async function runStatementReplies(db, {send, moduleGate, config = imapCo
   await imap(config, async api => {
     const uids = (await api.searchSince(since)).slice(-500);
     for (let i = 0; i < uids.length; i += 100) for (const h of await api.headers(uids.slice(i, i + 100))) {
-      const subject = decodeWords(parseHeaders(headerText(h.header)).subject || ''), token = subject.match(TOKEN_RE)?.[1];
+      const head = parseHeaders(headerText(h.header)), subject = decodeWords(head.subject || '');
+      // 1) κωδικός στο θέμα· 2) αλλιώς (νέο email χωρίς τον κωδικό, π.χ. στη διεύθυνση του καταστήματος) ο αποστολέας είναι το email
+      // του προμηθευτή στο οποίο στάλθηκε το ανοιχτό αίτημα.
+      let token = subject.match(TOKEN_RE)?.[1];
+      if (!token || !byToken.has(token)) {
+        const sender = (decodeWords(head.from || '').match(/[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/) || [''])[0].toLowerCase();
+        token = sender ? [...byToken.values()].filter(r => String(r.to || '').toLowerCase() === sender).at(-1)?.token : null;
+      }
       const request = token && byToken.get(token);
       if (!request) continue;
       byToken.delete(token);   // μία απάντηση ανά αίτημα (η πρώτη)

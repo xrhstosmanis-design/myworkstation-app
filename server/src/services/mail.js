@@ -79,12 +79,15 @@ export function createAutomaticReportSmtpTransport(options){
   };
   return Object.freeze({async sendMail(raw){
     assertCustomerDemoOutboundAllowed(scope);
-    const message=data(raw,["to","subject","text"]);
+    const message=data(raw,["to","subject","text","replyTo"],["to","subject","text"]);
     if(!email(message.to)||!text(message.subject,1000)||typeof message.text!=="string"||!message.text.length||Buffer.byteLength(message.text,"utf8")>2*1024*1024)invalid();
+    // 26/12/2026: Reply-To μόνο σε διεύθυνση καταστήματος του ίδιου domain με τον αποστολέα (ψευδώνυμο στο κεντρικό γραμματοκιβώτιο).
+    const fromDomain=String(config.from).split("@")[1]?.toLowerCase()||"";
+    if(Object.hasOwn(message,"replyTo")&&(!email(message.replyTo)||!fromDomain||message.replyTo.split("@")[1]!==fromDomain))invalid();
     const transport=factory({host:config.host,port:config.port,secure:config.secure,auth:{user:config.user,pass:config.password},connectionTimeout:15000,greetingTimeout:15000,socketTimeout:20000});
     if(!transport||typeof transport.sendMail!=="function")invalid();
     const html=briefHtml(message.text);
-    const result=await transport.sendMail({...(html?{html}:{}),from:`MyWorkStation <${config.from}>`,to:message.to,envelope:{from:config.from,to:[message.to]},subject:message.subject,text:message.text});
+    const result=await transport.sendMail({...(html?{html}:{}),from:`MyWorkStation <${config.from}>`,to:message.to,envelope:{from:config.from,to:[message.to]},subject:message.subject,text:message.text,...(message.replyTo?{replyTo:message.replyTo}:{})});
     return receipt(result);
   }});
 }

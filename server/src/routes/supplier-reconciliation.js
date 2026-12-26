@@ -62,7 +62,7 @@ export function createStatementPlanHandler({db = prisma} = {}) {
     res.json({ok: true, storeName: store.name, ...plan});
   } catch (e) {next(e)}};
 }
-export function createStatementSendHandler({db = prisma, send = message => createAutomaticReportSmtpTransport({companyId: message.companyId, storeId: message.storeId}).sendMail({to: message.to, subject: message.subject, text: message.text})} = {}) {
+export function createStatementSendHandler({db = prisma, send = message => createAutomaticReportSmtpTransport({companyId: message.companyId, storeId: message.storeId}).sendMail({to: message.to, subject: message.subject, text: message.text, ...(message.replyTo ? {replyTo: message.replyTo} : {})})} = {}) {
   return async (req, res, next) => {try {
     if (!allowed(req)) return res.status(403).json({error: "Μόνο για τον Ιδιοκτήτη."});
     const body = req.body || {}, storeId = String(body.storeId || ""), month = String(body.month || "");
