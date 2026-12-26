@@ -176,6 +176,10 @@ import {createProfitGuardScheduler} from "./services/profit-guard.js";
 import {createModuleGate as createClaudeModuleGate} from "./integrations/claude-workstation/module-gate.js";
 import {createInvoiceReadinessHandler} from "./routes/invoice-readiness.js";
 import {createInvoiceReadinessScheduler} from "./services/invoice-readiness.js";
+import {createActivityRecorder,createActivityReportScheduler} from "./services/backoffice-activity.js";
+import {createBackofficeActivityRouter} from "./routes/backoffice-activity.js";
+import {buildReportPdf as buildActivityPdf,createReportMailer as createActivityMailer} from "./integrations/claude-workstation/report-email.js";
+import {createModuleGate as createActivityModuleGate} from "./integrations/claude-workstation/module-gate.js";
 import {createModuleGate as createReadinessModuleGate} from "./integrations/claude-workstation/module-gate.js";
 import commercePosV244Routes,{ensurePosInvoiceBackgroundWorkerSchema,startPosInvoiceBackgroundWorker,allowPosInvoiceDrainRequest} from "./routes/commerce-pos-v244.js";
 import commerceInvoiceQrRoutes from "./routes/commerce-invoice-qr.js";
@@ -271,6 +275,10 @@ const app=express();
 const shutdown=createServerShutdown({disconnect:()=>prisma.$disconnect(),allowInternal:allowPosInvoiceDrainRequest});
 app.use(cors());
 app.use(shutdown.middleware);
+// 26/12/2026: Εβδομαδιαία αναφορά BackOffice — κλειστή έως ότου την ανοίξει ο ιδιοκτήτης και ενημερωθεί ο εργαζόμενος.
+const activityModuleGate=createActivityModuleGate({db:prisma});
+const activityRecorder=createActivityRecorder({db:prisma,work:backgroundDrain,moduleGate:activityModuleGate});
+if(process.env.BACKOFFICE_ACTIVITY_ENABLED!=="false")app.use("/api",activityRecorder.middleware);
 app.use(createRequestLatencyMonitor());
 app.use(createRejectedRequestMonitor());
 app.use(storeLifecycleRequestContext);
@@ -288,6 +296,7 @@ app.use("/api/public/online",katOnlineOrderingModifierRoutes);
 app.use("/api/public/efood",efoodPelicanWebhookRoutes);
 app.use("/api/auth",authRoutes);
 app.put("/api/backoffice-staff/admin/stores/:storeId/claude-access",auth,async(req,res)=>{try{res.json(await setStoreClaudeAccess(prisma,req.user,req.params.storeId,req.body))}catch(error){res.status(error?.status||(error?.name==="ZodError"?400:500)).json({error:error?.status?error.message:"Δεν ολοκληρώθηκε η αλλαγή.",code:error?.code||null})}});
+app.use("/api/backoffice-staff",createBackofficeActivityRouter({db:prisma,authenticate:auth,moduleGate:activityModuleGate}));
 app.use("/api/backoffice-staff",createBackofficeStaffRouter({db:prisma,authenticate:auth,issueSession}));
 app.use("/api/lifecycle",storeLifecycleStateRoutes);
 app.use("/api/public/inventory-v2",inventoryV2PublicRoutes);
@@ -620,6 +629,7 @@ const profitGuardScheduler=createProfitGuardScheduler({db:prisma,work:background
 // 23/12/2026: Έτοιμα τιμολόγια — email 08:00/16:00 Ελλάδας σε καταστήματα με «Σύνδεση με Claude», μόνο όταν αλλάζει η εικόνα.
 const invoiceReadinessScheduler=createInvoiceReadinessScheduler({db:prisma,work:backgroundDrain,moduleGate:createReadinessModuleGate({db:prisma}),
   send:({companyId,storeId,...message})=>createAutomaticReportSmtpTransport({companyId,storeId}).sendMail(message)});
+const activityReportScheduler=createActivityReportScheduler({db:prisma,work:backgroundDrain,moduleGate:activityModuleGate,buildPdf:buildActivityPdf,send:createActivityMailer()});
 const supplierStatementScheduler=createStatementScheduler({db:prisma,work:backgroundDrain,moduleGate:createReadinessModuleGate({db:prisma}),
   send:({companyId,storeId,...message})=>createAutomaticReportSmtpTransport({companyId,storeId}).sendMail(message)});
 const supplierStatementRepliesScheduler=createStatementRepliesScheduler({db:prisma,work:backgroundDrain,moduleGate:createReadinessModuleGate({db:prisma}),
@@ -651,6 +661,7 @@ const server=app.listen(process.env.PORT||8080,()=>{
   if(process.env.CASH_GUARD_ENABLED!=="false")cashGuardScheduler.start();
   if(process.env.PROFIT_GUARD_ENABLED!=="false")profitGuardScheduler.start();
   if(process.env.INVOICE_READINESS_ENABLED!=="false")invoiceReadinessScheduler.start();
+  if(process.env.BACKOFFICE_ACTIVITY_ENABLED!=="false"){activityRecorder.start();activityReportScheduler.start();}
   if(process.env.SUPPLIER_STATEMENTS_ENABLED!=="false")supplierStatementScheduler.start();
   if(process.env.SUPPLIER_STATEMENT_REPLIES_ENABLED!=="false")supplierStatementRepliesScheduler.start();
   monthlyInventoryCaptureScheduler.start();

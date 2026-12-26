@@ -487,6 +487,10 @@ CENTRAL-BACKOFFICE-ACCESS-01, ρητό αίτημα ιδιοκτήτη. Τέσσ
 
 Ο φρουρός των αγορών απέρριπτε το `invoices.create` του προσωπικού. [Checkpoint](CHANGES/2026-12-22-staff-invoice-photo-draft.md)
 
+## 26/12/2026 — Εβδομαδιαία αναφορά BackOffice στον ιδιοκτήτη · ASSIGNED Claude · AWAITING LAB
+
+Branch `feature/backoffice-activity-report` (#5029). Χρόνος και εργασίες ανά χρήστη BackOffice, κάθε Δευτέρα, μόνο σε καταστήματα με «Σύνδεση με Claude». Κλειστή αρχικά, με ενημέρωση εργαζομένων. LAB NOT TESTED. [Checkpoint](CHANGES/2026-12-26-backoffice-activity-report.md)
+
 ## 2026-12-22 — Αποκατάσταση εκκίνησης production (mws_preserve_online_transaction_actor)
 - Κατάσταση: PR ανοιχτό. Τα deploys μετά το ba0a8f9 αποτύγχαναν στον έλεγχο reviewed database guard.
 - Αρχείο: CHECKPOINTS/CHANGES/2026-12-22-online-actor-function-reviewed-body.md

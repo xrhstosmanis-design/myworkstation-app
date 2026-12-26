@@ -435,8 +435,8 @@ export function staffRequestCapability(method,path,body={},query={}){
   if(method==='GET'&&/^\/api\/owner-products\/new-card\/stores\/[^/]+\/barcode\/[0-9]{6,18}$/.test(path))return 'products.create';
   if(method==='GET'&&path==='/api/owner-products/new-card/options')return 'products.create';
   if(method==='POST'&&path==='/api/owner-products/new-card')return 'products.create';
-  if(method==='GET'&&['/api/backoffice-staff/me','/api/owner-central-reports'].includes(path))return 'SESSION';
-  if(method==='POST'&&['/api/auth/logout','/api/auth/renew','/api/auth/change-password'].includes(path))return 'SESSION';
+  if(method==='GET'&&['/api/backoffice-staff/me','/api/backoffice-staff/activity-notice','/api/owner-central-reports'].includes(path))return 'SESSION';
+  if(method==='POST'&&['/api/backoffice-staff/activity-notice','/api/backoffice-staff/activity-presence','/api/auth/logout','/api/auth/renew','/api/auth/change-password'].includes(path))return 'SESSION';
   if(method==='GET'&&/^\/api\/lifecycle\/stores\/[^/]+$/.test(path))return 'LIFECYCLE';
   if(method==='GET'&&/^\/api\/backoffice-staff\/cash\/stores\/[^/]+(?:\/pos-submission)?$/.test(path))return 'cash.read';
   if(method==='GET'&&/^\/api\/backoffice-staff\/inventory\/stores\/[^/]+\/stocktakes(?:\/[^/]+)?$/.test(path))return 'inventory.read';
