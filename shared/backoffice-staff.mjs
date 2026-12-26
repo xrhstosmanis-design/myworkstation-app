@@ -294,7 +294,7 @@ export function staffRequestCapability(method,path,body={},query={}){
   if(method==='GET'&&path==='/api/pending-center/chat-tasks')return 'pending.read';
   if(method==='GET'&&/^\/api\/promotion-analytics\/stores\/[^/]+$/.test(path))return 'promotions.advanced.read';
   if(method==='GET'&&['/api/price-catalog/promotions/scoped','/api/price-catalog/promotions/analysis'].includes(path))return 'promotions.read';
-  if(method==='GET'&&/^\/api\/platform\/store-modules\/companies\/[^/]+\/stores\/[^/]+\/workforce-v2\/payroll\/(?:preview|periods(?:\/[^/]+)?)$/.test(path))return 'payroll.read';
+  if(method==='GET'&&/^\/api\/platform\/store-modules\/companies\/[^/]+\/stores\/[^/]+\/workforce-v2\/payroll\/(?:preview|warnings|periods(?:\/[^/]+)?)$/.test(path))return 'payroll.read';
   const payrollWrite=path.match(/^\/api\/platform\/store-modules\/companies\/[^/]+\/stores\/[^/]+\/workforce-v2\/payroll\/(?:(till-expenses)(?:\/[^/]+\/link)?|(open-cash-sessions)|(periods)|periods\/[^/]+\/(recalculate|payments|close)|employees\/[^/]+\/(rate))$/);
   if(payrollWrite){
     if(payrollWrite[1])return method===(path.endsWith('/link')?'PUT':'GET')?'payroll.manage':null;

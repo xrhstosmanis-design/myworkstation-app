@@ -150,7 +150,7 @@ test("submenu visibility preserves current rights and existing bank-deposit acce
 });
 
 test("overtime wording is recognised in Greek or Latin letters, a normal «8ωρο» is not",async()=>{
- const {overtimeInText}=await import("../../client/src/components/store/payroll-overtime-text.js");
+ const {overtimeInText}=await import("../../shared/payroll-overtime-text.mjs");
  for(const [text,hours] of [["υπερωρια 2 μιση ωρες",2.5],["4 ωρες υπερωρια",4],["4 wres",4],["4ωρεςυπερωριαντινος",4],["6ωρεςυπερωρια",6],["Υπερωρία",null],["yperwria",null],["1,5 ώρα παραπάνω",1.5],["2 και μισή ώρες",2.5]])assert.deepEqual(overtimeInText(text),{hours},text);
  for(const text of ["εξοφ ρεπο","8ωρο αντωνης καλουδης","09 12 βραδυ","6h mera ergasias","ντινος εξοφ ρεπο","","προκαταβολή Δεκεμβρίου"])assert.equal(overtimeInText(text),null,text);
 });

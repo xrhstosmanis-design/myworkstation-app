@@ -16,7 +16,7 @@ import "./store-pos-payroll.css";
 import "./store-pos-payments-menu.css";
 import StoreSupplierOpenInvoicePayment from "./StoreSupplierOpenInvoicePayment.jsx";
 import StoreBankDeposit from "./StoreBankDeposit.jsx";
-import {overtimeInText} from "./payroll-overtime-text.js";
+import {overtimeInText} from "../../../../shared/payroll-overtime-text.mjs";
 import {prepareDocumentFile} from "../../lib/document-image-quality.js";
 
 const euro=v=>Number(v||0).toLocaleString("el-GR",{style:"currency",currency:"EUR"});
