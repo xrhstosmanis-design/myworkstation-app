@@ -73,3 +73,22 @@ export function createStatementSendHandler({db = prisma, send = message => creat
     res.json({ok: true, storeName: store.name, ...(await sendStatementRequests(db, {companyId: req.user.companyId, storeId, month, supplierIds: [...new Set(ids)], send, actorId: req.user.id || null}))});
   } catch (e) {next(e)}};
 }
+
+export function createStatementResultsHandler({db = prisma} = {}) {
+  return async (req, res, next) => {try {
+    if (!allowed(req)) return res.status(403).json({error: "Μόνο για τον Ιδιοκτήτη."});
+    const storeId = String(req.query.storeId || ""), month = String(req.query.month || "");
+    if (!MONTH_RE.test(month)) return res.status(400).json({error: "Μη έγκυρος μήνας (YYYY-MM)."});
+    const store = await scopedStore(db, req, storeId);
+    if (!store) return res.sendStatus(404);
+    const rows = await db.$queryRaw`SELECT "eventType","createdAt","details" FROM "StoreOperatorAudit" WHERE "companyId"=${req.user.companyId} AND "storeId"=${storeId}
+      AND "eventType" IN ('SUPPLIER_STATEMENT_REQUESTED','SUPPLIER_STATEMENT_RECEIVED') AND "details"->>'month'=${month} ORDER BY "createdAt" LIMIT 1000`;
+    const received = new Map(rows.filter(r => r.eventType === "SUPPLIER_STATEMENT_RECEIVED").map(r => [r.details.token, r]));
+    const requests = rows.filter(r => r.eventType === "SUPPLIER_STATEMENT_REQUESTED").map(r => {
+      const got = received.get(r.details.token);
+      return {supplierId: r.details.supplierId, supplierName: r.details.supplierName, to: r.details.to, requestedAt: r.createdAt, sendStatus: r.details.emailStatus,
+        reply: got ? {receivedAt: got.createdAt, from: got.details.from, attachment: got.details.attachment, outcome: got.details.outcome, ok: got.details.ok, comparison: got.details.comparison} : null};
+    });
+    res.json({ok: true, storeName: store.name, month, requests, answered: requests.filter(r => r.reply).length, waiting: requests.filter(r => !r.reply).length});
+  } catch (e) {next(e)}};
+}
