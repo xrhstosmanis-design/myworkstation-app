@@ -18,6 +18,10 @@ Branch `feat/store-plus-address-20261226`. Αντί για προωθήσεις,
 
 Branch `fix/login-attempt-lock-20261226`. 15 λεπτά κλείδωμα, χωρίς αλλαγή σχήματος. [Checkpoint](CHANGES/2026-12-26-login-attempt-lock.md)
 
+## 26/12/2026 — Ενημέρωση βιβλιοθηκών email, εικόνας και PDF · ASSIGNED Claude · AWAITING CI
+
+Branch `fix/library-updates-20261226`. nodemailer, sharp, pdfjs-dist. Το xlsx και το zod μένουν ανοιχτά. [Checkpoint](CHANGES/2026-12-26-library-updates.md)
+
 ## 26/12/2026 — Διεύθυνση email ανά κατάστημα (ψευδώνυμο) · ASSIGNED Claude · AWAITING CI
 
 Branch `feat/store-mailboxes-20261226`. diadoxou@…, kat@… κ.λπ. ως Reply-To στα αιτήματα καρτέλας· ανενεργό μέχρι τις προωθήσεις στη φιλοξενία. [Checkpoint](CHANGES/2026-12-26-store-email-aliases.md)
