@@ -1,8 +1,12 @@
 import {greeceDateInput,greeceRangeDate} from "../../../shared/greece-time.mjs";
 import {Router} from "express";
+import {Prisma} from "@prisma/client";
 import {prisma} from "../prisma.js";
+import {inventoryPurchaseUnitCostSql} from "../lib/inventory-purchase-unit-cost.js";
 
 const router=Router();
+// Same base-unit cost as the Warehouse page, never the price of a whole package.
+const purchaseUnitCost=inventoryPurchaseUnitCostSql(Prisma.sql`stock_cost_audits`);
 const roles=new Set(["SUPER_ADMIN","OWNER","ADMIN","MANAGER"]);
 const n=value=>Number(value||0);
 const dayStart=value=>greeceRangeDate(value?String(value).slice(0,10):greeceDateInput(new Date(Date.now()-30*86400000)));
@@ -19,12 +23,17 @@ export async function readStockAnalysisReport({companyId,from,to,storeId,q},{db=
     const text=q?`%${q}%`:null;
     if(storeId){const store=await db.store.findFirst({where:{id:storeId,companyId,active:true},select:{id:true}});if(!store)throw Object.assign(new Error("Δεν βρέθηκε το κατάστημα."),{status:404})}
     const rows=await db.$queryRaw`
+      WITH stock_cost_audits AS MATERIALIZED (
+        SELECT "id","companyId","storeId","eventType","details","createdAt" FROM "StoreOperatorAudit"
+        WHERE "companyId"=${companyId} AND (${storeId}::text IS NULL OR "storeId"=${storeId})
+          AND "eventType"='PURCHASE_HISTORICAL_COST_CORRECTED'
+      )
       SELECT p."id" AS "productId",p."sku",p."name",p."vatRate",p."unit",
-        (COALESCE(sp."salePrice",p."salePrice") IS NULL) AS "_salePriceUnavailable",(COALESCE(lp."unitCost",p."costPrice") IS NULL) AS "_purchasePriceUnavailable",(p."vatRate" IS NULL) AS "_vatUnavailable",
+        (COALESCE(sp."salePrice",p."salePrice") IS NULL) AS "_salePriceUnavailable",(COALESCE(NULLIF(lp."unitCost",0),p."costPrice") IS NULL) AS "_purchasePriceUnavailable",(p."vatRate" IS NULL) AS "_vatUnavailable",
         c."name" AS "categoryName",mp."subcategoryName",s."id" AS "storeId",s."name" AS "storeName",
         COALESCE(sp."salePrice",p."salePrice",0) AS "salePrice",COALESCE(sp."currentStock",0) AS "currentStock",
         COALESCE(sa."salesQuantity",0) AS "salesQuantity",sa."lastSaleAt",COALESCE(sa."reversalQuantity",0) AS "reversalQuantity",
-        COALESCE(lp."unitCost",p."costPrice",0) AS "purchasePrice",lp."documentDate" AS "lastPurchaseAt",lp."supplierName"
+        COALESCE(NULLIF(lp."unitCost",0),p."costPrice",0) AS "purchasePrice",lp."documentDate" AS "lastPurchaseAt",lp."supplierName"
       FROM "StoreProduct" sp
       JOIN "Store" s ON s."id"=sp."storeId" AND s."companyId"=${companyId}
       JOIN "Product" p ON p."id"=sp."productId" AND p."companyId"=${companyId}
@@ -39,12 +48,14 @@ export async function readStockAnalysisReport({companyId,from,to,storeId,q},{db=
           AND sale."status"='COMPLETED' AND sale."occurredAt">=${from} AND sale."occurredAt"<${to}
       ) sa ON true
       LEFT JOIN LATERAL (
-        SELECT CASE WHEN l."unit"='PACKAGE' THEN l."unitCost"/NULLIF(l."unitsPerPackage",0) ELSE l."unitCost" END AS "unitCost",
-          d."documentDate",sup."name" AS "supplierName"
-        FROM "PurchaseDocumentLine" l JOIN "PurchaseDocument" d ON d."id"=l."purchaseDocumentId"
+        SELECT ${purchaseUnitCost} AS "unitCost",d."documentDate",sup."name" AS "supplierName"
+        FROM (
+          SELECT l."id" FROM "PurchaseDocumentLine" l JOIN "PurchaseDocument" d ON d."id"=l."purchaseDocumentId"
+          WHERE d."companyId"=${companyId} AND d."status"='APPROVED' AND d."storeId"=sp."storeId" AND l."productId"=p."id"
+            AND d."documentType" IS DISTINCT FROM 'CREDIT_NOTE'
+          ORDER BY d."documentDate" DESC,d."createdAt" DESC,l."id" DESC LIMIT 1
+        ) latest JOIN "PurchaseDocumentLine" l ON l."id"=latest."id" JOIN "PurchaseDocument" d ON d."id"=l."purchaseDocumentId"
         LEFT JOIN "Supplier" sup ON sup."id"=d."supplierId" AND sup."companyId"=d."companyId"
-        WHERE d."companyId"=${companyId} AND d."status"='APPROVED' AND d."storeId"=sp."storeId" AND l."productId"=p."id"
-        ORDER BY d."documentDate" DESC,d."createdAt" DESC LIMIT 1
       ) lp ON true
       WHERE sp."active"=true AND p."active"=true AND (${storeId}::text IS NULL OR sp."storeId"=${storeId})
         AND (${text}::text IS NULL OR p."name" ILIKE ${text} OR COALESCE(p."sku",'') ILIKE ${text})

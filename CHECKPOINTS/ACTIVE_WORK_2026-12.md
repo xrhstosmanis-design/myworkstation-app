@@ -2,6 +2,10 @@
 
 Συνέχεια του [`ACTIVE_WORK_2026.md`](ACTIVE_WORK_2026.md), που έφτασε τα ~460 KB και παραμένει **ανέπαφο ιστορικό** (358 εγγραφές έως 18/12/2026). Εφαρμογή του κοινού κανόνα συνέχειας στο [`COMMON_WORK_RULE.md`](../docs/roadmap/COMMON_WORK_RULE.md): όταν το Markdown μεγαλώσει, συνεχίζουμε σε νέο αρχείο με σύνδεσμο προς το προηγούμενο.
 
+## 26/12/2026 — Ανάλυση αποθέματος: τιμή ανά τεμάχιο, όχι ανά πακέτο · ASSIGNED Claude · AWAITING CI
+
+Branch `fix/stock-analysis-unit-cost-20261226`. Κοινός κανόνας κόστους με την Αποθήκη, για όλα τα καταστήματα. [Checkpoint](CHANGES/2026-12-26-stock-analysis-unit-cost.md)
+
 ## 26/12/2026 — Αυτόματη ΠΑΡΟΧΗ σε όλες τις κάρτες (κανόνας κατηγορίας) · ASSIGNED Claude · AWAITING CI
 
 Branch `feat/category-companion-20261226`. Κάθε είδος μιας κατηγορίας φέρνει μόνο του στο ταμείο ένα συνοδευτικό είδος, ανά κατάστημα. LAB NOT TESTED. [Checkpoint](CHANGES/2026-12-26-category-companion.md)
