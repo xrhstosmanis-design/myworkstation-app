@@ -10,7 +10,8 @@ export const lazyRuntimeTables={
  RetailRfidTag:'rfid-exit-bootstrap.js',
  RetailRfidExitRead:'rfid-exit-bootstrap.js',
  PurchaseDocumentAdjustment:'routes/purchase-document-adjustments.js',
- PlatformAiCreditEvent:'services/ai-provider-account-alert.js'
+ PlatformAiCreditEvent:'services/ai-provider-account-alert.js',
+ RegisterReturnSettlement:'services/register-returns.js'
 };
 export function lazyRuntimeTableStatements(){
  return [...new Set(Object.values(lazyRuntimeTables))].flatMap(file=>
