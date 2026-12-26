@@ -54,6 +54,7 @@ async function preview(tx,user,body){
  if(others.length)blockers.push('Υπάρχει σύνδεση με άλλο κατάστημα. Η συγχώνευση αυτής της επιλογής χρειάζεται κεντρικό έλεγχο.');
  const composition=await tx.$queryRaw`SELECT "id" FROM "ProductSetItem" WHERE "companyId"=${company} AND ("productId"=ANY(${ids}::text[]) OR "relatedProductId"=ANY(${ids}::text[])) UNION ALL SELECT "id" FROM "PreparationRecipeLine" WHERE "companyId"=${company} AND ("productId"=ANY(${ids}::text[]) OR "ingredientProductId"=ANY(${ids}::text[]))`;
  if(composition.length)blockers.push('Υπάρχει σύνθεση ή συνταγή που χρησιμοποιεί επιλεγμένο είδος.');
+ if((await tx.$queryRaw`SELECT to_regclass('"StoreCategoryCompanion"')::text AS "tableName"`)[0]?.tableName&&(await tx.$queryRaw`SELECT "categoryId" FROM "StoreCategoryCompanion" WHERE "companyId"=${company} AND "relatedProductId"=ANY(${ids}::text[]) LIMIT 1`).length)blockers.push('Επιλεγμένο είδος μπαίνει αυτόματα μαζί με τα είδη μιας κατηγορίας. Άλλαξε πρώτα τη ρύθμιση της κατηγορίας.');
  // Open shifts are normal in 24-hour stores; only selected-product work blocks.
  if((await tx.$queryRaw`SELECT l."id" FROM "StocktakeLine" l JOIN "Stocktake" s ON s."id"=l."stocktakeId" WHERE s."companyId"=${company} AND s."storeId"=${body.storeId} AND s."status"='DRAFT' AND l."productId"=ANY(${ids}::text[]) LIMIT 1`).length)blockers.push('Υπάρχει ανοικτή απογραφή με επιλεγμένο είδος.');
  const drafts=await pendingInventoryPurchaseDocuments(tx,company,body.storeId,ids);

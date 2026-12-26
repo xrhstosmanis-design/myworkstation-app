@@ -5,6 +5,7 @@ import {resetOwnerStock} from "../lib/owner-bulk-stock-reset.js";
 import {inventoryDenied} from "../services/pos-inventory-access.js";
 import {previewInventoryMerge,confirmInventoryMerge} from '../lib/inventory-product-merge.js';
 import {saveInventoryBulkCard} from '../lib/inventory-bulk-card.js';
+import {readCategoryCompanion,saveCategoryCompanion} from '../lib/category-companion.js';
 import {productCardVatOptions} from '../lib/product-card-vat.js';
 import {greeceRangeDate} from "../../../shared/greece-time.mjs";
 import crypto from "crypto";
@@ -112,6 +113,13 @@ router.post("/new",requireCompanyModule("INVENTORY"),async(req,res,next)=>{
 
 router.patch("/bulk-card",requireCompanyModule("INVENTORY"),async(req,res,next)=>{
  try{res.json(await saveInventoryBulkCard(prisma,req.user,req.body))}catch(error){next(error)}
+});
+
+router.get("/category-companion",requireCompanyModule("INVENTORY"),async(req,res,next)=>{
+ try{res.json(await readCategoryCompanion(prisma,req.user,req.query))}catch(error){next(error)}
+});
+router.put("/category-companion",requireCompanyModule("INVENTORY"),async(req,res,next)=>{
+ try{res.json(await saveCategoryCompanion(prisma,req.user,req.body))}catch(error){next(error)}
 });
 
 router.get("/audience-discount-audit",requireCompanyModule("INVENTORY"),async(req,res,next)=>{

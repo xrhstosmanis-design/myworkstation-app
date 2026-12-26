@@ -2,6 +2,10 @@
 
 Συνέχεια του [`ACTIVE_WORK_2026.md`](ACTIVE_WORK_2026.md), που έφτασε τα ~460 KB και παραμένει **ανέπαφο ιστορικό** (358 εγγραφές έως 18/12/2026). Εφαρμογή του κοινού κανόνα συνέχειας στο [`COMMON_WORK_RULE.md`](../docs/roadmap/COMMON_WORK_RULE.md): όταν το Markdown μεγαλώσει, συνεχίζουμε σε νέο αρχείο με σύνδεσμο προς το προηγούμενο.
 
+## 26/12/2026 — Αυτόματη ΠΑΡΟΧΗ σε όλες τις κάρτες (κανόνας κατηγορίας) · ASSIGNED Claude · AWAITING CI
+
+Branch `feat/category-companion-20261226`. Κάθε είδος μιας κατηγορίας φέρνει μόνο του στο ταμείο ένα συνοδευτικό είδος, ανά κατάστημα. LAB NOT TESTED. [Checkpoint](CHANGES/2026-12-26-category-companion.md)
+
 ## 26/12/2026 — Email καταστήματος: εισερχόμενα διεύθυνσης καταστήματος + αντίγραφο αναφορών · ASSIGNED Claude · AWAITING CI
 
 Branch `feat/store-email-alias-inbox-20261226`. Ο ιδιοκτήτης/υπεύθυνος βλέπει στο σύστημα τα email της διεύθυνσης του καταστήματος· κάθε αναφορά πηγαίνει και εκεί. [Checkpoint](CHANGES/2026-12-26-store-email-inbox-and-copies.md)
@@ -28,7 +32,7 @@ Branch `claude/supplier-expense-rule-1798282627`. Νέα πρόχειρα myDATA
 
 ## 26/12/2026 — Ένα barcode ανά εγγραφή (κεντρικά) · παλιές πωλήσεις Δράκου · ASSIGNED Claude · AWAITING CI
 
-Βήμα 1 #5038 DEPLOYED (152 από 156 παλιές γραμμές Δράκου συνδέθηκαν). Βήμα 2 #5040 DEPLOYED. Βήμα 3 #5045 DEPLOYED. Βήμα 4 `fix/shared-barcodes-strawberry-20261226`: υπόλοιπα κοινά barcode και κάρτα Veev One X Strawberry. [Checkpoint](CHANGES/2026-12-26-one-barcode-per-row.md)
+Βήμα 1 #5038 DEPLOYED (152 από 156 παλιές γραμμές Δράκου συνδέθηκαν). Βήμα 2 #5040 DEPLOYED. Βήμα 3 #5045 DEPLOYED. Βήμα 4 #5050 DEPLOYED: υπόλοιπα κοινά barcode και κάρτα Veev One X Strawberry. [Checkpoint](CHANGES/2026-12-26-one-barcode-per-row.md)
 
 ## 26/12/2026 — rapidsign και αυτόματη «Συμπλήρωση»: PASS στην παραγωγή · Claude
 

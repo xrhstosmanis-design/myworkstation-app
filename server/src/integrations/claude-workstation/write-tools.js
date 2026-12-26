@@ -11,6 +11,7 @@ import {posButtonConfirm} from './pos-button-tools.js';
 import {supplierConfirm} from './supplier-tools.js';
 import {supplierReconciliationConfirm} from './supplier-reconciliation-tools.js';
 import {productUpdateConfirm, productCardConfirm} from './product-update-tools.js';
+import {companionConfirm} from './category-companion-tools.js';
 import {mappingConfirm} from './mapping-tools.js';
 import {lineCardConfirm} from './line-card-tools.js';
 import {promotionConfirm} from './promotion-tools.js';
@@ -431,6 +432,7 @@ export const writeTools = [
         if (Object.hasOwn(supplierConfirm, item.action)) return supplierConfirm[item.action](grant, ctx, item);
         if (Object.hasOwn(productUpdateConfirm, item.action)) return productUpdateConfirm[item.action](grant, ctx, item);
         if (Object.hasOwn(productCardConfirm, item.action)) return productCardConfirm[item.action](grant, ctx, item);
+        if (Object.hasOwn(companionConfirm, item.action)) return companionConfirm[item.action](grant, ctx, item);
         if (Object.hasOwn(lineCardConfirm, item.action)) return lineCardConfirm[item.action](grant, ctx, item);
         if (Object.hasOwn(mappingConfirm, item.action)) return mappingConfirm[item.action](grant, ctx, item);
         if (Object.hasOwn(promotionConfirm, item.action)) return promotionConfirm[item.action](grant, ctx, item);

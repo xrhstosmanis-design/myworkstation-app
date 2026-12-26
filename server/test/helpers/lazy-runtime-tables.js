@@ -13,7 +13,8 @@ export const lazyRuntimeTables={
  PlatformAiCreditEvent:'services/ai-provider-account-alert.js',
  RegisterReturnSettlement:'services/register-returns.js',
  RegisterReturnReportSettings:'services/register-returns.js',
- RegisterReturnReport:'services/register-returns.js'
+ RegisterReturnReport:'services/register-returns.js',
+ StoreCategoryCompanion:'lib/category-companion.js'
 };
 export function lazyRuntimeTableStatements(){
  return [...new Set(Object.values(lazyRuntimeTables))].flatMap(file=>
