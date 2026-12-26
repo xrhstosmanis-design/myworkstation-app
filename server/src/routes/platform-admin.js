@@ -46,6 +46,8 @@ import { ensureCashControlSchema } from "./cash-control.js";
 import {getStoreLabelSettings,saveStoreLabelSettings} from "../services/store-label-settings.js";
 import {createAutomaticReportSettingsRouter} from "./automatic-report-settings.js";
 import {backupMonitorSummary} from "./backup-monitor.js";
+import {readRbsDepartments,saveRbsDepartments} from "../services/rbs-store-departments.js";
+import {ensureVatDepartmentSchema} from "./management-vat-departments.js";
 import {ensureRbsInstallationSettings,readRbsInstallationSettings,rbsInstallationSettingsSchema} from "../services/rbs-installation-settings.js";
 import {companyModuleState} from "../middleware/module-access.js";
 import {buildRbsInstallationPackage} from "../services/rbs-installation-package.js";
@@ -716,7 +718,8 @@ router.get("/companies/:companyId/stores/:storeId/rbs-installation/:terminalPos"
     const store=await installationStore(req.params.companyId,req.params.storeId);
     const terminalPos=deviceCodeSchema.parse(req.params.terminalPos);
     const [settings,moduleState]=await Promise.all([readRbsInstallationSettings(prisma,{companyId:store.companyId,storeId:store.id,terminalPos}),companyModuleState(store.companyId)]);
-    res.json({settings,connectorAllowed:Boolean(moduleState?.licenseAllowed&&moduleState.activeModules.includes("CONNECTOR_RBS")),physicalTestConfirmed:false});
+    const departments=await readRbsDepartments(prisma,{companyId:store.companyId,storeId:store.id,settings});
+    res.json({settings,departments,connectorAllowed:Boolean(moduleState?.licenseAllowed&&moduleState.activeModules.includes("CONNECTOR_RBS")),physicalTestConfirmed:false});
   }catch(error){next(error)}
 });
 
@@ -724,18 +727,19 @@ router.put("/companies/:companyId/stores/:storeId/rbs-installation",async(req,re
   try{
     const store=await installationStore(req.params.companyId,req.params.storeId);
     const body=rbsInstallationSettingsSchema.parse(req.body||{});
-    await ensureInstallationTables();await ensureRbsInstallationSettings(prisma);
+    await ensureInstallationTables();await ensureVatDepartmentSchema();await ensureRbsInstallationSettings(prisma);
     const settings=await prisma.$transaction(async tx=>{
       const fiscal=await tx.$queryRaw`SELECT f."deviceCode" FROM "StoreFiscalDevice" f JOIN "StoreInstallationTerminal" t ON t."companyId"=f."companyId" AND t."storeId"=f."storeId" AND t."terminalPos"=f."terminalPos" AND t."active"=TRUE WHERE f."companyId"=${store.companyId} AND f."storeId"=${store.id} AND f."terminalPos"=${body.terminalPos} AND f."active"=TRUE FOR SHARE OF f,t`;
       if(fiscal.length!==1){const error=new Error("Αντιστοίχισε πρώτα μία ενεργή RBS στο ενεργό POS.");error.status=409;throw error}
       const eftpos=await tx.$queryRaw`SELECT "deviceCode","role" FROM "StoreEftposDevice" WHERE "companyId"=${store.companyId} AND "storeId"=${store.id} AND "fiscalDeviceCode"=${fiscal[0].deviceCode} AND "active"=TRUE FOR SHARE`;
       const counter=eftpos.find(row=>row.role==="STORE"),delivery=eftpos.find(row=>row.role==="DELIVERY");
       if(!counter||(body.deliveryCode&&!delivery)){const error=new Error("Λείπει το EFTPOS που αντιστοιχεί στον επιλεγμένο τρόπο πληρωμής.");error.status=409;throw error}
+      await saveRbsDepartments(tx,{companyId:store.companyId,storeId:store.id,departments:req.body?.departments});
       const rows=await tx.$queryRaw`INSERT INTO "StoreRbsInstallationSettings" ("companyId","storeId","terminalPos","fiscalDeviceCode","storeEftposCode","deliveryEftposCode","cashCode","cardCode","deliveryCode","workFolder","confirmedBy") VALUES (${store.companyId},${store.id},${body.terminalPos},${fiscal[0].deviceCode},${counter.deviceCode},${body.deliveryCode?delivery.deviceCode:null},${body.cashCode},${body.cardCode},${body.deliveryCode||null},${body.workFolder},${req.user.id}) ON CONFLICT ("companyId","storeId","terminalPos") DO UPDATE SET "fiscalDeviceCode"=EXCLUDED."fiscalDeviceCode","storeEftposCode"=EXCLUDED."storeEftposCode","deliveryEftposCode"=EXCLUDED."deliveryEftposCode","cashCode"=EXCLUDED."cashCode","cardCode"=EXCLUDED."cardCode","deliveryCode"=EXCLUDED."deliveryCode","workFolder"=EXCLUDED."workFolder","confirmedBy"=EXCLUDED."confirmedBy","confirmedAt"=NOW() RETURNING *`;
       await tx.authAudit.create({data:{userId:req.user.id,email:req.user.email||"super-admin",event:"STORE_RBS_INSTALLATION_CONFIRMED",success:true,deviceName:`${store.name} · ${body.terminalPos}`,userAgent:req.headers["user-agent"]||null,ipAddress:req.ip||null}});
       return rows[0];
     });
-    res.json({settings,physicalTestConfirmed:false});
+    res.json({settings,departments:await readRbsDepartments(prisma,{companyId:store.companyId,storeId:store.id,settings}),physicalTestConfirmed:false});
   }catch(error){next(error)}
 });
 
