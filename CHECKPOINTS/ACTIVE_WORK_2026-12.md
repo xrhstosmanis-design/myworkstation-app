@@ -288,7 +288,11 @@ Branch `claude/staff-any-role-20261223`. Οι οθόνες εταιρείας δ
 
 Branch `fix/supplier-fill-vat-same-name-20261225`. [Checkpoint](CHANGES/2026-12-25-supplier-fill-vat-same-name.md)
 
-## 26/12/2026 — Βοηθός Ιδιοκτήτη και AI πρόγραμμα: τιμή και δέσμευση · ASSIGNED Claude · AWAITING CI
+## 26/12/2026 — Μοντέλο βοηθών: `gpt-6.1-terra` · ASSIGNED Claude · AWAITING CI
+
+Branch `fix/platform-assistant-terra-20261226`. [Checkpoint](CHANGES/2026-12-26-assistant-model-terra.md)
+
+## 26/12/2026 — Βοηθός Ιδιοκτήτη και AI πρόγραμμα: τιμή και δέσμευση · ASSIGNED Claude · CI PASS · DEPLOYED 26/12 · LIVE PASS
 
 Branch `fix/ai-assistant-price-and-hold-20261226`. [Checkpoint](CHANGES/2026-12-26-ai-assistant-price-and-hold.md)
 
