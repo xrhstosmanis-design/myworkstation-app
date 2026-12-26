@@ -3,6 +3,7 @@ import {installBackofficeDocumentBoundary} from "./utils/backofficeDocumentBound
 import {createBackofficeDocumentSurface} from "./utils/backofficeDocumentSurface.mjs";
 import React,{useState} from "react";
 import {createRoot} from "react-dom/client";
+import {dropStaleSupportSession} from "./utils/support-session-cleanup.mjs";
 import StoreOperatorApp from "./components/store/StoreOperatorWithOnlineOrders.jsx";
 import PosInspectionApp from "./components/store/PosInspectionApp.jsx";
 import StoreChatNotificationPage from "./components/store/StoreChatNotificationPage.jsx";
@@ -90,6 +91,7 @@ const remoteAssistMatch=window.location.pathname.match(/^\/remote-assist\/([^/]+
 const defaultBackoffice=!platformMatch&&!chatMatch&&!posMatch&&!storeMatch&&!inspectionMatch&&!inventoryMatch&&!remoteAssistMatch&&!katTestMatch&&!n40AuditMatch;
 let commerceReactRoot=null,stopPurchaseOrdersHostObserver=()=>{};
 const retireBackoffice=createBackofficeDocumentSurface({window,document,onRetire:()=>{commerceReactRoot?.unmount();commerceReactRoot=null;stopPurchaseOrdersHostObserver()}});
+if(defaultBackoffice)dropStaleSupportSession(localStorage,sessionStorage);
 if(defaultBackoffice)installBackofficeDocumentBoundary({window,onInvalidated:retireBackoffice,onCommitted:()=>retireBackoffice("context-committed")});
 const TEST_COMPANY_ID="kat-test-company";
 const TEST_STORE_ID="kat-test-store";

@@ -543,6 +543,10 @@ CENTRAL-BACKOFFICE-ACCESS-01, ρητό αίτημα ιδιοκτήτη. Τέσσ
 
 Ο φρουρός των αγορών απέρριπτε το `invoices.create` του προσωπικού. [Checkpoint](CHANGES/2026-12-22-staff-invoice-photo-draft.md)
 
+## 26/12/2026 — Super Admin: παλιός πελάτης μετά από νέα σύνδεση · ASSIGNED Claude · AWAITING LAB
+
+Branch `fix/stale-support-context`. Κάθε είσοδος/έξοδος Platform Admin σβήνει την προηγούμενη πρόσβαση υποστήριξης. [Checkpoint](CHANGES/2026-12-26-stale-support-context.md)
+
 ## 26/12/2026 — Εβδομαδιαία αναφορά BackOffice στον ιδιοκτήτη · ASSIGNED Claude · AWAITING LAB
 
 Branch `feature/backoffice-activity-report` (#5029). Χρόνος και εργασίες ανά χρήστη BackOffice, κάθε Δευτέρα, μόνο σε καταστήματα με «Σύνδεση με Claude». Κλειστή αρχικά, με ενημέρωση εργαζομένων. LAB NOT TESTED. [Checkpoint](CHANGES/2026-12-26-backoffice-activity-report.md) LAB 26/12: η ρύθμιση δεν φαινόταν στο μενού· διόρθωση `fix/backoffice-activity-settings-visible`. [Checkpoint διόρθωσης](CHANGES/2026-12-26-backoffice-activity-settings-visible.md)
