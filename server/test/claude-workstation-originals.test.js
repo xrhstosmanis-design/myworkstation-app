@@ -99,3 +99,43 @@ test('22/12: mws_mydata_coverage — read-only, owner only, passes store and dat
   assert.equal((await callClaudeTool(grant('STAFF'), 'mws_mydata_coverage', {storeId: 'st1', from: '2026-12-01', to: '2026-12-21'}, ctx)).ok, false);
   await assert.rejects(callClaudeTool(grant(), 'mws_mydata_coverage', {storeId: 'st1', from: '2026-12-21', to: '2026-12-01'}, ctx));
 });
+
+const coverageDocs = [
+  {inboxId: 'a1', orderId: null, number: '00ΤΔΓ 14714', issuerVat: '081565488', issueDate: '2026-10-23', invoiceType: '1.1', totalGross: 1028.93, mark: '4001', xmlItemLines: true, reason: 'x'},
+  {inboxId: 'a2', orderId: null, number: 'Χ1 727', invoiceType: '1.1', totalGross: 21.46, possiblePurchase: {orderId: 'p9', status: 'INVOICED', invoiceNumber: '727'}, reason: 'Φαίνεται ήδη περασμένο: 727 (INVOICED).'},
+  {inboxId: 'a3', orderId: 'o3', number: '5', invoiceType: '1.1', totalGross: 3},
+  {inboxId: 'a4', orderId: null, number: '00ΠΔΓ 4436', invoiceType: '5.2', totalGross: 57.71, xmlItemLines: false},
+  {inboxId: 'a5', orderId: null, number: '9', invoiceType: '1.1', totalGross: 9}];
+const xmlArgs = {storeId: 'st1', from: '2026-10-01', to: '2026-11-30', inboxIds: ['a1', 'a2', 'a3', 'a4', 'a5', 'zz']};
+
+test('26/12: drafts from stored myDATA — preview writes nothing and leaves out what is already entered', async () => {
+  const calls = [];
+  const native = async (g, r) => {calls.push(r); return {ok: true, status: 200, data: {documents: coverageDocs}};};
+  const p = await callClaudeTool(grant(), 'mws_prepare_mydata_xml_drafts', xmlArgs, {native, confirmations: createConfirmations()});
+  assert.deepEqual(p.drafts.map(d => d.inboxId), ['a1', 'a4', 'a5']); assert.equal(p.gross, 1095.64);
+  assert.deepEqual(p.notAllowed.map(d => d.inboxId), ['a2', 'a3', 'zz']); assert.match(p.notAllowed[0].why, /ήδη περασμένο/);
+  assert.ok(calls.every(c => c.method === 'GET'));
+  assert.equal((await callClaudeTool(grant('STAFF'), 'mws_prepare_mydata_xml_drafts', xmlArgs, {native, confirmations: createConfirmations()})).ok, false);
+  await assert.rejects(callClaudeTool(grant(), 'mws_prepare_mydata_xml_drafts', {...xmlArgs, inboxIds: Array.from({length: 21}, (_, i) => 'i' + i)}, {native, confirmations: createConfirmations()}));
+});
+
+test('26/12: drafts from stored myDATA — confirm rechecks, creates through the native action and reports each line count', async () => {
+  const calls = []; let docs = coverageDocs;
+  const native = async (g, r) => {calls.push(r);
+    if (r.path.endsWith('/coverage')) return {ok: true, status: 200, data: {documents: docs}};
+    if (r.path === '/api/commerce/documents/inbox/a1/original') return {ok: true, status: 200, data: {purchaseOrderId: 'n1', xmlReviewDraft: true}};
+    if (r.path === '/api/commerce/documents/inbox/a4/original') return {ok: true, status: 200, data: {reconciliationRequired: true}};
+    if (r.path.endsWith('/orders/n1/local-prefill')) return r.method === 'GET' ? {ok: true, status: 200, data: {lineCount: 0, eligible: true}} : {ok: true, status: 200, data: {lineCount: 52}};
+    return {ok: false, status: 404};};
+  const ctx = {native, confirmations: createConfirmations()};
+  const p = await callClaudeTool(grant(), 'mws_prepare_mydata_xml_drafts', xmlArgs, ctx);
+  docs = coverageDocs.map(d => d.inboxId === 'a5' ? {...d, possiblePurchase: {status: 'NEW'}, reason: 'Φαίνεται ήδη περασμένο'} : d);
+  const done = await callClaudeTool(grant(), 'mws_confirm', {confirmationId: p.confirmationId}, ctx);
+  assert.equal(done.created, 1);
+  const by = Object.fromEntries(done.results.map(r => [r.inboxId, r]));
+  assert.equal(by.a1.orderId, 'n1'); assert.equal(by.a1.lineCount, 52);
+  assert.equal(by.a4.ok, false); assert.equal(by.a5.ok, false);
+  const posts = calls.filter(c => c.method === 'POST');
+  assert.deepEqual(posts.map(c => c.path.split('/').slice(-2).join('/')), ['a1/original', 'n1/local-prefill', 'a4/original']);
+  assert.deepEqual(posts[0].body, {storeId: 'st1', storedXmlReview: true}); assert.equal(posts[2].body.includeCredits, true);
+});

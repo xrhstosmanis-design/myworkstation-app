@@ -17,6 +17,7 @@ import {invoiceNodes,invoiceRecipientBranch,invoiceSummary,myDataError,nextPage,
 import {myDataHttpError} from "../mydata-http-error.js";
 import {archiveQuery,archiveExportRows,archiveReportHtml} from "../invoice-archive.js";
 import {linkStoredPosInvoicePhotos} from "../lib/pos-unlinked-mydata.js";
+import {findEnteredPurchases} from "../lib/mydata-entered-purchases.js";
 import {LOCAL_PDF_READERS_VERSION,prefillMyDataDraftFromProviderViewer,prefillMyDataDraftFromXml,myDataXmlHasItemLines,myDataOriginalRetryPending,acquireOriginal,createStoredMyDataReviewDraft,createViewerOnlyXmlDrafts,myDataViewerOnlyMessage,myDataXmlDraftProvider,prepareMyDataXmlReviewDraft,replayPanormouNovemberXmlDrafts,fetchStaffMyDataInboxOriginal,prefillStoredMyDataDraft,providerOriginalRecoveryLinkPattern} from "../mydata-original.js";
 import {lifecycleContext,withLifecycleContext} from '../services/store-lifecycle-context.js';
 import {assertLifecycleMutation,readLifecycleGeneration,lifecycleMyDataLockKey} from '../services/store-lifecycle-generation.js';
@@ -63,7 +64,8 @@ router.post("/documents/inbox/:inboxId/original",requireCompanyModule("DOCUMENTS
   if(!store)return res.status(404).json({error:"Δεν βρέθηκε το κατάστημα."});
   await ensureSchema();
   if(req.body?.storedXmlReview===true){
-    const result=await createStoredMyDataReviewDraft(prisma,{companyId:req.user.companyId,storeId:store.id,inboxId:req.params.inboxId,actorId:req.user.id});
+    // 26/12/2026: credit notes only when the caller asks for them explicitly (Claude tool).
+    const result=await createStoredMyDataReviewDraft(prisma,{companyId:req.user.companyId,storeId:store.id,inboxId:req.params.inboxId,actorId:req.user.id,includeCredits:req.body.includeCredits===true});
     return res.json(result);
   }
   const result=await acquireOriginal(prisma,req.user.companyId,store.id,req.params.inboxId,req.user.id,true);
@@ -648,6 +650,8 @@ router.get("/documents/mydata/coverage",requireCompanyModule("DOCUMENTS"),async(
     WHERE m."companyId"=${req.user.companyId} AND m."storeId"=${storeId}
       AND m."issueDate">=${q.from}::date AND m."issueDate"<(${q.to}::date+1)
     ORDER BY m."issueDate",m."documentNumber" LIMIT 3000`;
+  const undrafted=rows.filter(r=>!r.orderId&&!(r.lineCount>0)&&r.inboxStatus!=="ARCHIVED"&&!/^9\./.test(String(r.invoiceType||""))).map(r=>r.inboxId);
+  const entered=await findEnteredPurchases(prisma,{companyId:req.user.companyId,storeId,inboxIds:undrafted});
   const hostOf=xml=>{const m=String(xml||"").match(/downloadingInvoiceUrl[^>]*>\s*https?:\/\/([^/<\s]+)/i);return m?m[1].toLowerCase():null};
   const byHost=new Map(),missing=[];let total=0,withLines=0,notNeeded=0,archived=0;
   for(const r of rows){
@@ -660,7 +664,12 @@ router.get("/documents/mydata/coverage",requireCompanyModule("DOCUMENTS"),async(
     h.missing++;
     const xmlItems=myDataXmlHasItemLines(r.xml),link=Boolean(hostOf(r.xml));
     let reason,action=null;
-    if(!r.orderId){reason="Δεν έχει δημιουργηθεί πρόχειρο ακόμα.";action="Λήψη myDATA (mws_prepare_mydata_sync)."}
+    const possible=entered.get(r.inboxId)||null;
+    if(!r.orderId&&possible){reason=`Φαίνεται ήδη περασμένο: ${possible.invoiceNumber||"χωρίς αριθμό"} (${possible.status}).`}
+    else if(!r.orderId&&!myDataOriginalRetryPending({host,attempts:r.attempts,failureStage:r.failureStage,xml:r.xml})){
+      reason=`Δεν έχει δημιουργηθεί πρόχειρο και το πρωτότυπο δεν κατεβαίνει (προσπάθειες ${r.attempts}).`;
+      action="Πρόχειρο από τα στοιχεία myDATA (mws_prepare_mydata_xml_drafts)."}
+    else if(!r.orderId){reason="Δεν έχει δημιουργηθεί πρόχειρο ακόμα.";action="Λήψη myDATA (mws_prepare_mydata_sync)."}
     else if(r.orderStatus!=="NEW"){reason=`Το πρόχειρο είναι ${r.orderStatus} χωρίς γραμμές.`}
     else if(r.hasPdf){reason="Υπάρχει πρωτότυπο PDF αλλά οι γραμμές δεν συμπληρώθηκαν (μορφή που δεν διαβάζεται τοπικά ή σύνολα που δεν συμφωνούν).";action="Συμπλήρωση γραμμών (mws_prepare_mydata_prefill)· αν αποτύχει, βοηθός τιμολογίων."}
     else if(xmlItems){reason="Δεν υπάρχει PDF, αλλά το XML έχει πλήρεις γραμμές.";action="Συμπλήρωση από το XML (mws_prepare_mydata_prefill)."}
@@ -669,7 +678,7 @@ router.get("/documents/mydata/coverage",requireCompanyModule("DOCUMENTS"),async(
     else{reason="Χωρίς σύνδεσμο πρωτοτύπου και χωρίς είδη στο XML.";action="Φωτογραφία/PDF του τιμολογίου από το κατάστημα."}
     missing.push({orderId:r.orderId||null,inboxId:r.inboxId,number:[r.series,r.documentNumber].filter(Boolean).join(" ")||null,mark:r.mark,
       issuerVat:r.issuerVat||null,supplier:r.supplierName||null,issueDate:r.issueDate,invoiceType:r.invoiceType,
-      totalGross:r.totalGross==null?null:Number(r.totalGross),provider:host,reason,...(action?{action}:{})});
+      totalGross:r.totalGross==null?null:Number(r.totalGross),provider:host,xmlItemLines:xmlItems,...(possible?{possiblePurchase:possible}:{}),reason,...(action?{action}:{})});
   }
   res.json({storeId,from:q.from,to:q.to,total,withLines,missing:missing.length,notNeeded,archived,
     coveragePercent:total-notNeeded-archived>0?Math.round(withLines*1000/(total-notNeeded-archived))/10:null,

@@ -8,7 +8,8 @@ import {summarizeOrder} from './purchase-fix-tools.js';
 // 2) mws_prepare_mydata_sync: λήψη εκκρεμών πρωτοτύπων (ίδια λογική με POST /documents/mydata/sync,
 //    χωρίς AI jobs) σε έως 5 γύρους των 3 πρωτοτύπων (native POST /api/commerce/documents/mydata/sync-originals).
 const ID = /^[A-Za-z0-9_-]{1,180}$/;
-const MAX_ORDERS = 50;
+const MAX_ORDERS = 50, MAX_XML_DRAFTS = 20;
+const XML_DRAFT_TYPE = /^(?:1\.[1-6]|2\.[1-4]|5\.[12])$/;
 async function call(grant, ctx, storeId, request) {
   if (grant.kind === 'SUPER_ADMIN') return ctx.native(grant, {...request, authorization: await ctx.platform.scoped(grant, storeId)});
   return ctx.native(grant, {...request, storeId});
@@ -70,9 +71,73 @@ export const mydataPrefillTools = [
         charge: 'Καμία χρέωση βοηθού/wallet· δεν δημιουργούνται AI jobs.',
         effect: 'Νέα παραστατικά της ΑΑΔΕ μπαίνουν στα Πρόχειρα και κατεβαίνουν εκκρεμή πρωτότυπα PDF. Δεν καταχωρείται απόθεμα, δεν γίνεται διαβίβαση. Καταγράφεται στο ιστορικό.', ...c};
     }},
+  {name: 'mws_prepare_mydata_xml_drafts', title: 'Προετοιμασία: πρόχειρα από τα στοιχεία myDATA', readOnly: true,
+    description: 'Ετοιμάζει (ΔΕΝ εκτελεί) πρόχειρα για έως 20 παραστατικά myDATA που δεν έχουν πρόχειρο, από τα αποθηκευμένα στοιχεία τους (όπως το κουμπί «Πρόχειρο από στοιχεία myDATA» στη Θυρίδα): σωστή ημερομηνία, αριθμός και ΜΑΡΚ, γραμμές όπου το XML τις έχει. Δώσε τα inboxId από το mws_mydata_coverage και το ίδιο διάστημα. Όσα φαίνονται ήδη περασμένα (ίδιος αριθμός ή ίδιο ποσό και κοντινή ημερομηνία) εξαιρούνται και αναφέρονται. Χωρίς AI, χωρίς χρέωση, χωρίς απόθεμα· τίποτα δεν οριστικοποιείται. Μόνο Ιδιοκτήτης/Super Admin. Εκτέλεση μόνο με mws_confirm μετά από ρητό ναι.',
+    inputSchema: {type: 'object', additionalProperties: false, required: ['storeId', 'from', 'to', 'inboxIds'], properties: {storeId: {type: 'string'},
+      from: {type: 'string', pattern: '^\\d{4}-\\d{2}-\\d{2}$'}, to: {type: 'string', pattern: '^\\d{4}-\\d{2}-\\d{2}$'},
+      inboxIds: {type: 'array', minItems: 1, maxItems: MAX_XML_DRAFTS, items: {type: 'string'}, description: 'inboxId από το mws_mydata_coverage'}}},
+    async run(grant, args, ctx) {
+      if (!args || typeof args !== 'object' || Object.keys(args).some(k => !['storeId', 'from', 'to', 'inboxIds'].includes(k))) fail('MWS_INVALID_ARGUMENTS', 422);
+      const {storeId, from, to, inboxIds} = args;
+      if (typeof storeId !== 'string' || !ID.test(storeId) || !DATE.test(String(from)) || !DATE.test(String(to)) || from > to) fail('MWS_INVALID_ARGUMENTS', 422);
+      if (!Array.isArray(inboxIds) || !inboxIds.length || inboxIds.length > MAX_XML_DRAFTS || inboxIds.some(x => typeof x !== 'string' || !ID.test(x)) || new Set(inboxIds).size !== inboxIds.length) fail('MWS_INVALID_ARGUMENTS', 422);
+      const denied = ownerOnly(grant); if (denied) return denied;
+      const picked = await pickXmlDrafts(grant, ctx, {storeId, from, to, inboxIds});
+      if (!picked.ok) return picked;
+      if (!picked.drafts.length) return {ok: false, reason: 'Κανένα από τα παραστατικά δεν χρειάζεται πρόχειρο.', notAllowed: picked.notAllowed};
+      const c = ctx.confirmations.create(grant, {action: 'MYDATA_XML_DRAFTS', storeId, payload: {from, to, inboxIds: picked.drafts.map(d => d.inboxId)}});
+      return {ok: true, action: 'Πρόχειρα από τα στοιχεία myDATA', storeId, count: picked.drafts.length,
+        gross: money(picked.drafts.reduce((n, d) => n + (d.totalGross || 0), 0)), drafts: picked.drafts, notAllowed: picked.notAllowed,
+        charge: 'Καμία χρέωση βοηθού/wallet.',
+        effect: 'Δημιουργούνται πρόχειρα με ημερομηνία, αριθμό και ΜΑΡΚ του myDATA. Δεν κινείται απόθεμα και δεν οριστικοποιείται τίποτα.', ...c};
+    }},
 ];
 
+// Ένα παραστατικό παίρνει πρόχειρο μόνο αν δεν έχει ήδη και δεν φαίνεται περασμένο με άλλον τρόπο (π.χ. από το ταμείο).
+async function pickXmlDrafts(grant, ctx, {storeId, from, to, inboxIds}) {
+  const r = await call(grant, ctx, storeId, {method: 'GET', path: '/api/commerce/documents/mydata/coverage', query: {storeId, from, to}, timeout: 60_000});
+  if (!r.ok) return {ok: false, status: r.status, reason: r.message || 'Το MyWorkStation δεν επέστρεψε τα παραστατικά.'};
+  const byId = new Map((r.data?.documents || []).map(d => [d.inboxId, d])), drafts = [], notAllowed = [];
+  for (const inboxId of inboxIds) {
+    const d = byId.get(inboxId);
+    if (!d) {notAllowed.push({inboxId, why: 'Δεν βρέθηκε στο διάστημα χωρίς γραμμές.'}); continue;}
+    const row = {inboxId, invoiceNumber: d.number ?? null, issuerVat: d.issuerVat ?? null, issueDate: d.issueDate ?? null, invoiceType: d.invoiceType ?? null,
+      mark: d.mark ?? null, totalGross: money(d.totalGross), linesFromXml: d.xmlItemLines === true};
+    if (d.orderId) notAllowed.push({...row, orderId: d.orderId, why: 'Έχει ήδη πρόχειρο.'});
+    else if (d.possiblePurchase) notAllowed.push({...row, possiblePurchase: d.possiblePurchase, why: d.reason});
+    else if (!XML_DRAFT_TYPE.test(String(d.invoiceType || ''))) notAllowed.push({...row, why: `Ο τύπος ${d.invoiceType || '—'} δεν γίνεται πρόχειρο αγοράς.`});
+    else drafts.push(row);
+  }
+  return {ok: true, drafts, notAllowed};
+}
+
 export const mydataPrefillConfirm = {
+  async MYDATA_XML_DRAFTS(grant, ctx, item) {
+    const {from, to, inboxIds} = item.payload, results = [];
+    // Νέος έλεγχος τη στιγμή της εκτέλεσης: στο μεταξύ μπορεί να το πέρασε το ταμείο.
+    const picked = await pickXmlDrafts(grant, ctx, {storeId: item.storeId, from, to, inboxIds});
+    if (!picked.ok) return picked;
+    for (const d of picked.notAllowed) results.push({inboxId: d.inboxId, invoiceNumber: d.invoiceNumber ?? null, ok: false, why: d.why});
+    for (const d of picked.drafts) {
+      const base = {inboxId: d.inboxId, invoiceNumber: d.invoiceNumber, totalGross: d.totalGross};
+      const r = await call(grant, ctx, item.storeId, {method: 'POST', path: `/api/commerce/documents/inbox/${encodeURIComponent(d.inboxId)}/original`,
+        body: {storeId: item.storeId, storedXmlReview: true, ...(/^5\./.test(d.invoiceType) ? {includeCredits: true} : {})}, timeout: 60_000});
+      if (!r.ok) {results.push({...base, ok: false, why: r.message || 'Απορρίφθηκε.'}); continue;}
+      const orderId = r.data?.purchaseOrderId || null;
+      if (r.data?.reconciliationRequired || !orderId) {results.push({...base, ok: false, why: 'Βρέθηκε πιθανή αντίστοιχη αγορά· χρειάζεται έλεγχος στη Θυρίδα.'}); continue;}
+      const path = `/api/commerce/documents/mydata/orders/${encodeURIComponent(orderId)}/local-prefill`;
+      const state = await call(grant, ctx, item.storeId, {method: 'GET', path, query: {storeId: item.storeId}});
+      let lineCount = state.ok ? state.data?.lineCount ?? null : null, why = null;
+      if (state.ok && !lineCount && state.data?.eligible) {
+        const f = await call(grant, ctx, item.storeId, {method: 'POST', path, body: {storeId: item.storeId}, timeout: 120_000});
+        lineCount = f.ok ? f.data?.lineCount ?? 0 : 0; why = f.ok ? f.data?.prefillReason || null : f.message || null;
+      }
+      results.push({...base, ok: true, orderId, lineCount, ...(why ? {linesNotFilled: why} : {})});
+    }
+    const created = results.filter(r => r.ok).length;
+    return {ok: created > 0, done: 'MYDATA_XML_DRAFTS', created, results, charge: 'Καμία χρέωση βοηθού.',
+      next: 'Έλεγξε γραμμές, αντιστοιχίσεις και σύνολα (mws_purchase_invoice_detail) πριν από οριστικοποίηση.'};
+  },
   async MYDATA_PREFILL(grant, ctx, item) {
     const results = [];
     for (const orderId of item.payload.orderIds) {
