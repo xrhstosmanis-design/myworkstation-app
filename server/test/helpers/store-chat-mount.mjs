@@ -1,7 +1,7 @@
 import * as topics from '../../../client/src/components/store/chat-topics.mjs';
 import fs from 'node:fs';import {transformSync} from 'esbuild';import {JSDOM} from 'jsdom';
-export async function mount(transport){
- const dom=new JSDOM('<div id="root"></div>',{url:'https://fixture.invalid/chat',pretendToBeVisual:true}),keys=['window','document','navigator','location','HTMLElement','Node','Event','IS_REACT_ACT_ENVIRONMENT'];
+export async function mount(transport,{url='https://fixture.invalid/chat'}={}){
+ const dom=new JSDOM('<div id="root"></div>',{url,pretendToBeVisual:true}),keys=['window','document','navigator','location','localStorage','sessionStorage','HTMLElement','Node','Event','IS_REACT_ACT_ENVIRONMENT'];
  const previous=new Map(keys.map(k=>[k,Object.getOwnPropertyDescriptor(globalThis,k)]));for(const k of keys)Object.defineProperty(globalThis,k,{configurable:true,writable:true,value:k==='IS_REACT_ACT_ENVIRONMENT'?true:dom.window[k]});
  let token='fixture-session';const React=await import('react'),{act}=React,{createRoot}=await import('react-dom/client');
  const noop=()=>null,icons=new Proxy({},{get:()=>noop});
@@ -17,6 +17,11 @@ export async function mount(transport){
   },dependency,dependency.exports);
   dependencies[`./${filename}.jsx`]=dependency.exports;
  }
+ const phone={exports:{}};
+ new Function('require','module','exports',transformSync(fs.readFileSync(new URL('../../../client/src/components/store/useMobileDocumentPhotos.js',import.meta.url),'utf8'),{loader:'jsx',format:'cjs'}).code)(name=>{
+  if(name==='react')return React;if(name==='qrcode')return {toDataURL:async value=>'data:image/png;base64,'+Buffer.from(value).toString('base64')};throw Error(name);
+ },phone,phone.exports);
+ dependencies['./useMobileDocumentPhotos.js']=phone.exports;
  const source=fs.readFileSync(new URL('../../../client/src/components/store/StoreChatPanel.jsx',import.meta.url),'utf8'),module={exports:{}};
  new Function('require','module','exports',transformSync(source,{loader:'jsx',format:'cjs'}).code)(name=>{if(!(name in dependencies))throw Error(name);return dependencies[name]},module,module.exports);
  const root=createRoot(document.getElementById('root')),calls=[];

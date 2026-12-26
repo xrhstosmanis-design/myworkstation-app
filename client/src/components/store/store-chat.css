@@ -155,3 +155,6 @@
 .store-chat-group-messages p{margin:4px 0 0;white-space:pre-wrap}
 
 @media(max-width:520px){.store-chat-topics button{font-size:12px;line-height:1.15}.store-chat-topics button span{display:none}}
+
+.store-chat-phone-photo{display:grid;justify-items:center;gap:8px;text-align:center}
+.store-chat-phone-photo p{margin:0;max-width:340px}
