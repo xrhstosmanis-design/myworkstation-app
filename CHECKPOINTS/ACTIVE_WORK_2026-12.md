@@ -14,6 +14,9 @@
 ## 25/12/2026 — Αναγνώστης γραμμών rapidsign.gr (ΚΕΝΤΡΟ ΚΙΝΗΤΗΣ ΤΗΛΕΦΩΝΙΑΣ) κεντρικά · AWAITING LAB
 
 Τα 3 τιμολόγια 1.1 της Λυκόβρυσης (3.763,91 / 4.401,27 / 4.103,13 €) διαβάζονται. Κωδικός, περιγραφή και ποσότητα έρχονται από το PDF, ενώ αξίες και ΦΠΑ από το XML. Checkpoint: [`CHANGES/2026-12-25-rapidsign-lines.md`](CHANGES/2026-12-25-rapidsign-lines.md).
+## 26/12/2026 — Έλεγχος προμηθευτών και μηνιαία καρτέλα πελάτη (βήμα 1: σύγκριση MWS/myDATA) · ASSIGNED Claude · AWAITING CI
+
+Branch `feat/supplier-statements-20261226`. Ανά μήνα και προμηθευτή: τι λείπει από MWS/myDATA, διαφορές ποσού, πληρωμές, υπόλοιπο. Μόνο ανάγνωση. Ακολουθούν αιτήματα καρτέλας και ανάγνωση απαντήσεων. LAB NOT TESTED. [Checkpoint](CHANGES/2026-12-26-supplier-reconciliation.md)
 
 ## 26/12/2026 — Φύλακας κέρδους: χωρίς «ύποπτα» από παλιά δώρα · ASSIGNED Claude · AWAITING CI
 

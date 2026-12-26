@@ -9,6 +9,7 @@ import {duplicateConfirm} from './duplicate-tools.js';
 import {archiveConfirm} from './archive-tools.js';
 import {posButtonConfirm} from './pos-button-tools.js';
 import {supplierConfirm} from './supplier-tools.js';
+import {supplierReconciliationConfirm} from './supplier-reconciliation-tools.js';
 import {productUpdateConfirm, productCardConfirm} from './product-update-tools.js';
 import {mappingConfirm} from './mapping-tools.js';
 import {lineCardConfirm} from './line-card-tools.js';
@@ -433,6 +434,7 @@ export const writeTools = [
         if (Object.hasOwn(lineCardConfirm, item.action)) return lineCardConfirm[item.action](grant, ctx, item);
         if (Object.hasOwn(mappingConfirm, item.action)) return mappingConfirm[item.action](grant, ctx, item);
         if (Object.hasOwn(promotionConfirm, item.action)) return promotionConfirm[item.action](grant, ctx, item);
+        if (Object.hasOwn(supplierReconciliationConfirm, item.action)) return supplierReconciliationConfirm[item.action](grant, ctx, item);
         fail('MWS_UNKNOWN_TOOL', 404);
       });
     }},
