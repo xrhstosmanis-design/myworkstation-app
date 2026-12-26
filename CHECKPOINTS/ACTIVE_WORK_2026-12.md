@@ -4,7 +4,7 @@
 
 ## 26/12/2026 — Ένα barcode ανά εγγραφή (κεντρικά) · παλιές πωλήσεις Δράκου · ASSIGNED Claude · AWAITING CI
 
-Branch `fix/split-joined-barcodes-20261226`, σε δύο βήματα. [Checkpoint](CHANGES/2026-12-26-one-barcode-per-row.md)
+Βήμα 1 #5038 DEPLOYED (152 από 156 παλιές γραμμές Δράκου συνδέθηκαν). Βήμα 2 `fix/split-joined-barcodes-step2-20261226`: διαχωρισμός υπαρχόντων. [Checkpoint](CHANGES/2026-12-26-one-barcode-per-row.md)
 
 ## 26/12/2026 — rapidsign και αυτόματη «Συμπλήρωση»: PASS στην παραγωγή · Claude
 
