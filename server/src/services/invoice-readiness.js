@@ -14,7 +14,7 @@ import {assertInvoiceStockAvailable} from '../lib/invoice-common-draft.js';
 import {readMissingCreditNotes} from './missing-credit-notes.js';
 
 export const INVOICE_READINESS_DIGEST = 'INVOICE_READINESS_DIGEST';
-const TOTAL_TOLERANCE = 0.05, MAX_DEEP_CHECKS = 40;
+const TOTAL_TOLERANCE = 0.05, MAX_DEEP_CHECKS = 40, MAX_DRAFTS = 400;
 const ROLLBACK = Symbol('invoice-readiness-rollback');
 const r2 = n => Math.round((Number(n) || 0) * 100) / 100;
 
@@ -45,7 +45,7 @@ export async function invoiceReadiness(db, {companyId, storeId, days = 90, now =
       LEFT JOIN "MyDataInboundDocument" m ON m."companyId"=o."companyId" AND m."storeId"=o."storeId" AND m."rawPayload"->>'mydataDraftOrderId'=o."id"
       LEFT JOIN "DocumentInbox" i ON i."id"=m."inboxId" AND i."companyId"=o."companyId"
       WHERE o."companyId"=${companyId} AND o."storeId"=${storeId} AND o."status"='NEW' AND o."createdAt">=${since}
-      ORDER BY o."createdAt" LIMIT 400)
+      ORDER BY COALESCE(m."issueDate"::timestamp,o."createdAt"::timestamp) DESC,o."id" LIMIT ${MAX_DRAFTS})
     SELECT o.*,COUNT(l."id")::int AS "lines",
       COUNT(l."id") FILTER (WHERE l."productId" IS NULL AND l."quantity">0 AND (l."unitCost">0 OR l."grossAmount">0))::int AS "unmatched",
       COUNT(l."id") FILTER (WHERE l."invoiceUnit"='PACKAGE' AND COALESCE(l."stockUnitsPerInvoiceUnit",0)<=0)::int AS "packZero",
@@ -53,6 +53,10 @@ export async function invoiceReadiness(db, {companyId, storeId, days = 90, now =
     FROM o LEFT JOIN "PurchaseOrderLine" l ON l."orderId"=o."id"
     GROUP BY o."id",o."supplierId",o."invoiceNumber",o."createdAt",o."sourceDocumentId",o."description",o."supplierName",o."issuerVat",o."mydataGross",o."invoiceType",o."issueDate",o."hasOriginal",o."xmlItems"
     ORDER BY o."createdAt"`;
+  // 26/12/2026: με πάνω από 400 πρόχειρα (Παίδων, ΚΑΤ) φαίνονται τα 400 νεότερα παραστατικά· πριν έμεναν τα 400 παλιότερα.
+  const [all] = rows.length < MAX_DRAFTS ? [] : await db.$queryRaw`SELECT COUNT(*)::int AS "drafts" FROM "PurchaseOrder" o
+    WHERE o."companyId"=${companyId} AND o."storeId"=${storeId} AND o."status"='NEW' AND o."createdAt">=${since}`;
+  const olderHidden = Math.max(0, (Number(all?.drafts) || 0) - rows.length);
   const ready = [], needs = [], pending = [];
   let deep = 0;
   for (const row of rows) {
@@ -64,7 +68,7 @@ export async function invoiceReadiness(db, {companyId, storeId, days = 90, now =
       c.needs = await finalizeBlocks(db, {companyId, storeId, row});
       if (c.needs.length) c.state = 'NEEDS';
     }
-    const item = {orderId: row.id, invoiceNumber: row.invoiceNumber || null, supplierName: row.supplierName || null, issuerVat: row.issuerVat || null,
+    const item = {orderId: row.id, invoiceNumber: row.invoiceNumber || null, supplierId: row.supplierId || null, supplierName: row.supplierName || null, issuerVat: row.issuerVat || null,
       issueDate: row.issueDate || null, invoiceType: row.invoiceType || null, gross: r2(row.lines ? row.gross : row.mydataGross), lines: row.lines, needs: c.needs};
     (c.state === 'READY' ? ready : c.state === 'NEEDS' ? needs : pending).push(item);
   }
@@ -85,7 +89,7 @@ export async function invoiceReadiness(db, {companyId, storeId, days = 90, now =
   let credits = [];
   try {credits = await readMissingCreditNotes(db, {companyId, storeId, days, now});}
   catch (error) {console.error('INVOICE_READINESS_CREDITS_FAILED', storeId, error?.message || error);}
-  return {storeId, ready, needs, pending, credits, readyGross: r2(ready.reduce((s, i) => s + i.gross, 0)),
+  return {storeId, ready, needs, pending, credits, ...(olderHidden ? {olderHidden} : {}), readyGross: r2(ready.reduce((s, i) => s + i.gross, 0)),
     unmatchedCodes: [...bySupplier].map(([supplierName, codes]) => ({supplierName, codes}))};
 }
 
@@ -176,6 +180,7 @@ export function readinessEmail({storeName, date, r}) {
       if (s.codes.length > 8) out.push(`     … και ${s.codes.length - 8} ακόμα.`);
     }
   }
+  if (r.olderHidden) out.push('', `Υπάρχουν και ${r.olderHidden} παλιότερα πρόχειρα που δεν φαίνονται εδώ.`);
   if (r.pending.length) out.push('', `⏳ ${r.pending.length} ακόμα συμπληρώνονται αυτόματα.`);
   out.push('', 'Πείτε στον Claude: «Τιμολόγησε τα έτοιμα τιμολόγια του ' + clean(storeName) + '» ή «Βοήθησέ με με όσα χρειάζονται κάτι».',
     'Θα δείτε προεπισκόπηση· τίποτα δεν τιμολογείται και δεν μπαίνει στην αποθήκη χωρίς το δικό σας «ναι».');

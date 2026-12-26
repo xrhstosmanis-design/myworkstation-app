@@ -162,6 +162,7 @@ import commerceMyDataInboxRoutes,{startMyDataReceivingWorker} from "./routes/com
 import {createMyDataSyncAlertScheduler} from "./services/mydata-sync-alert.js";
 import commerceVatLookupRoutes from "./routes/commerce-vat-lookup.js";
 import {createSupplierItemMappingSetHandler} from "./routes/supplier-item-mapping-set.js";
+import {createSupplierItemMappingSuggestHandler} from "./routes/supplier-item-mapping-suggest.js";
 import {createLineCardHandler} from "./services/purchase-line-card-correction.js";
 import {createSupplierMergeHandlers} from "./routes/supplier-merge.js";
 import {createWeeklyOrderHandler} from "./routes/weekly-order.js";
@@ -511,6 +512,7 @@ app.use("/api/commerce",auth,commerceTenantGuard,invoiceAssistantPosRoutes);
 app.use("/api/commerce",auth,commerceTenantGuard,commerceInvoiceDraftApprovalRoutes);
 app.use("/api/commerce",auth,commerceTenantGuard,commerceMyDataBranchRoutes,commerceMyDataInboxRoutes);
 app.post("/api/commerce/supplier-item-mappings/set",auth,commerceTenantGuard,requireCompanyModule("INVENTORY"),createSupplierItemMappingSetHandler());
+app.get("/api/commerce/supplier-item-mappings/suggest",auth,commerceTenantGuard,requireCompanyModule("INVENTORY"),createSupplierItemMappingSuggestHandler());
 app.post("/api/commerce/purchase-line-card/preview",auth,commerceTenantGuard,requireCompanyModule("INVENTORY"),createLineCardHandler(prisma,"preview"));
 app.post("/api/commerce/purchase-line-card/apply",auth,commerceTenantGuard,requireCompanyModule("INVENTORY"),createLineCardHandler(prisma,"apply"));
 const supplierMerge=createSupplierMergeHandlers();
