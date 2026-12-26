@@ -7,6 +7,7 @@ import { z } from "zod";
 import { prisma } from "../prisma.js";
 import { auth } from "../middleware/auth.js";
 import {staffAccount,staffError} from '../services/backoffice-staff-access.js';
+import {createLoginAttemptGuard,guardIp,LOGIN_LOCK_MESSAGE} from '../services/login-attempt-guard.js';
 import {createN40SupportHistoryHandler} from "../services/n40-support-history.mjs";
 import {
   buildOtpAuthUri,
@@ -20,6 +21,9 @@ import {
 } from "../security/totp.js";
 
 const router = Router();
+const loginGuard=createLoginAttemptGuard({db:prisma});
+// Σταθερό, έγκυρο bcrypt: ίδιος χρόνος απάντησης είτε υπάρχει το email είτε όχι.
+const ABSENT_USER_HASH="$2a$12$R9h/cIPz0gi.URNNX3kh2OPST9/PgBkqquzi.Ss7KIUgO2t0jWMUW";
 const SESSION_HOURS=12;
 const SUPPORT_TOKEN_HOURS=2;
 const ANDROID_CHAT_SESSION_DAYS=30;
@@ -34,6 +38,7 @@ function androidChatAccessToken(user,sessionId){
 }
 
 function ipAddress(req){
+  if(req.headers["cf-connecting-ip"])return guardIp(req);
   const forwarded=req.headers["x-forwarded-for"];
   if(typeof forwarded==="string")return forwarded.split(",")[0].trim().slice(0,120);
   return String(req.ip||req.socket?.remoteAddress||"").slice(0,120)||null;
@@ -165,12 +170,19 @@ router.post("/login", async (req,res,next)=>{
       deviceName:z.string().max(80).optional()
     }).parse(req.body);
     const normalizedEmail=email.toLowerCase();
+    const attempt={email:normalizedEmail,ip:guardIp(req)};
+    if(await loginGuard.blocked(attempt)){
+      await audit(req,{email:normalizedEmail,event:"PASSWORD_LOCKED",success:false,deviceName});
+      return res.status(429).json({error:LOGIN_LOCK_MESSAGE,code:"LOGIN_LOCKED"});
+    }
     const user=await prisma.user.findUnique({where:{email:normalizedEmail},include:{company:true}});
-    if(!user || !(await bcrypt.compare(password,user.passwordHash))){
+    if(!(await bcrypt.compare(password,user?.passwordHash||ABSENT_USER_HASH)) || !user){
+      await loginGuard.failed(attempt);
       await audit(req,{email:normalizedEmail,event:"PASSWORD_REJECTED",success:false,deviceName});
       return res.status(401).json({error:"Λανθασμένο email ή κωδικός."});
     }
 
+    await loginGuard.succeeded(attempt);
     assertCustomerDemoRuntimeClosed(user);
     const isSuperAdmin=user.role==="SUPER_ADMIN";
     if(!user.company.active && !isSuperAdmin){
@@ -258,8 +270,10 @@ router.post("/2fa/enable",async(req,res,next)=>{
     if(!user||user.role!=="SUPER_ADMIN")return res.status(403).json({error:"Δεν επιτρέπεται ενεργοποίηση 2FA."});
     assertCustomerDemoRuntimeClosed(user);
     if(user.totpEnabled)return res.status(409).json({error:"Το 2FA είναι ήδη ενεργό."});
+    if(await loginGuard.blocked({userId:user.id}))return res.status(429).json({error:LOGIN_LOCK_MESSAGE,code:"LOGIN_LOCKED"});
     const secret=decryptTotpSecret(payload.pendingSecret);
     if(!verifyTotp(secret,code)){
+      await loginGuard.failed({userId:user.id});
       await audit(req,{userId:user.id,email:user.email,event:"TOTP_SETUP_REJECTED",success:false,deviceName});
       return res.status(401).json({error:"Ο εξαψήφιος κωδικός δεν είναι σωστός. Περίμενε τον επόμενο και δοκίμασε ξανά."});
     }
@@ -298,6 +312,10 @@ router.post("/2fa/verify",async(req,res,next)=>{
     if(!user||user.role!=="SUPER_ADMIN"||!user.totpEnabled||!user.totpSecret)return res.status(403).json({error:"Το 2FA δεν είναι διαθέσιμο."});
 
     assertCustomerDemoRuntimeClosed(user);
+    if(await loginGuard.blocked({userId:user.id})){
+      await audit(req,{userId:user.id,email:user.email,event:"TOTP_LOCKED",success:false,deviceName});
+      return res.status(429).json({error:LOGIN_LOCK_MESSAGE,code:"LOGIN_LOCKED"});
+    }
     let accepted=verifyTotp(decryptTotpSecret(user.totpSecret),code);
     let usedRecovery=false;
     let remainingRecoveryCodes=user.totpRecoveryCodes;
@@ -308,9 +326,11 @@ router.post("/2fa/verify",async(req,res,next)=>{
       remainingRecoveryCodes=recovery.remaining;
     }
     if(!accepted){
+      await loginGuard.failed({userId:user.id});
       await audit(req,{userId:user.id,email:user.email,event:"TOTP_REJECTED",success:false,deviceName});
       return res.status(401).json({error:"Ο κωδικός 2FA δεν είναι σωστός."});
     }
+    await loginGuard.succeeded({userId:user.id});
     if(usedRecovery){
       await prisma.user.update({where:{id:user.id},data:{totpRecoveryCodes:remainingRecoveryCodes}});
     }
