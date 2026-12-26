@@ -25,7 +25,11 @@ try{
   assert.equal((await request(root+"/rbs-installation",{token:ownerToken,method:"PUT",body:form})).status,403);
   assert.equal((await request(`/api/platform/companies/foreign-company/stores/${store.id}/rbs-installation`,{token,method:"PUT",body:form})).status,404);
   assert.equal((await request(root+"/rbs-installation",{token,method:"PUT",body:{...form,deliveryCode:"3"}})).status,409,"Missing Delivery must not fall back to STORE");
-  const saved=await request(root+"/rbs-installation",{token,method:"PUT",body:form});assert.equal(saved.status,200,JSON.stringify(saved.body));assert.equal(saved.body.physicalTestConfirmed,false);
+  const unconfirmed=await request(root+"/rbs-installation",{token,method:"PUT",body:form});assert.equal(unconfirmed.status,400);assert.match(unconfirmed.body.error,/Επιβεβαίωσε ότι τα τμήματα/);
+  assert.equal((await request(root+"/rbs-installation/POS-01",{token})).body.settings,null,"A refused confirmation saves nothing");
+  const saved=await request(root+"/rbs-installation",{token,method:"PUT",body:{...form,departments:{confirmed:true,rows:[],added:[{number:5,name:"CI 13%",vatRate:13}]}}});assert.equal(saved.status,200,JSON.stringify(saved.body));assert.equal(saved.body.physicalTestConfirmed,false);
+  assert.equal(saved.body.departments.confirmed,true);assert.deepEqual(saved.body.departments.rows.map(row=>[row.number,row.vatRate]),[[5,13]]);
+  form.departments={confirmed:true,rows:saved.body.departments.rows.map(({id,number,vatRate})=>({id,number,vatRate}))};
   const read=await request(root+"/rbs-installation/POS-01",{token});assert.equal(read.status,200);assert.equal(read.body.settings.cardCode,"8");assert.equal(read.body.connectorAllowed,false,"Configuration must not activate a licensed module");
   const other=await request(`/api/platform/companies/${company.id}/stores/${sibling.id}/rbs-installation/POS-01`,{token});assert.equal(other.body.settings,null,"Settings leaked to a sibling store");
   const packageResult=await request(root+"/rbs-installation/POS-01/package",{token,method:"POST",body:{apiBase:"https://unit.test"}});assert.equal(packageResult.status,200,JSON.stringify(packageResult.body));assert.equal(packageResult.body.containsCredentials,false);

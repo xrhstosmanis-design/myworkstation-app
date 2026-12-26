@@ -1,0 +1,7 @@
+.rbs-departments{border:1px solid #cbdce5;border-radius:10px;padding:14px;background:#f8fbfd}
+.rbs-departments h5{margin:0 0 6px;font-size:16px}
+.rbs-departments table{width:100%;border-collapse:collapse;margin:10px 0}
+.rbs-departments th,.rbs-departments td{padding:6px 8px;border-bottom:1px solid #dbe6ed;text-align:left}
+.rbs-departments td:first-child{width:90px}
+.rbs-departments td:first-child input{width:64px;text-align:center}
+.rbs-departments-warning{color:#8a4b00;font-weight:600}
