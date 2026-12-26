@@ -23,3 +23,23 @@ test('set supplier mappings: preview shows current, skips identical, one native 
   assert.deepEqual(calls.find(c => c.method === 'POST').body.mappings, [{supplierId: 's1', supplierItemCode: 'X1', productId: 'p2'}, {supplierId: 's1', supplierItemCode: 'NEW7', productId: 'p1', unitsPerPackage: 24}]);
   assert.equal((await callClaudeTool(grant('STAFF'), 'mws_prepare_set_supplier_mappings', {storeId: 'st1', reason: 'δοκιμή', mappings: [{supplierId: 's1', supplierCode: 'A', productId: 'p1'}]}, ctx)).ok, false);
 });
+
+test('apply saved mappings: many drafts, preview only, then one native call per draft with exactly what was shown', async () => {
+  const calls = [];
+  const need = (orderId, issueDate, codes = ['MAPPING']) => ({orderId, invoiceNumber: orderId, supplierName: 'Σ', issueDate, needs: codes.map(code => ({code}))});
+  const native = async (g, r) => {calls.push(r);
+    if (r.path === '/api/commerce/invoice-readiness') return {ok: true, status: 200, data: {needs: [need('o1', '2026-12-02'), need('o2', '2026-12-05'), need('old', '2026-11-30'), need('nosup', '2026-12-03', ['SUPPLIER', 'MAPPING']), need('photo', '2026-12-04', ['ORIGINAL']), need('none', '2026-12-06')]}};
+    const id = r.path.split('/')[3];
+    if (r.body?.confirmed) return id === 'o2' ? {ok: false, status: 409, message: 'Άλλαξε'} : {ok: true, status: 200, data: {applied: r.body.confirmed.length}};
+    return {ok: true, status: 200, data: {matches: id === 'none' ? [] : [{id: `${id}-l`, supplierCode: 'A', description: 'COLA', productId: 'p', productName: 'COLA 330', invoiceUnit: 'PIECE', stockUnitsPerInvoiceUnit: 1, quantity: 2, ...(id === 'o1' ? {mappedUnits: 24} : {})}]}};};
+  const ctx = {native, confirmations: createConfirmations()};
+  const p = await callClaudeTool(grant(), 'mws_prepare_apply_saved_mappings', {storeId: 'st1', from: '2026-12-01'}, ctx);
+  assert.equal(p.invoices, 2); assert.equal(p.lines, 2); assert.equal(p.checked, 3);
+  assert.deepEqual(p.checkUnits.map(x => [x.orderId, x.mappedUnits]), [['o1', 24]]);
+  assert.equal(calls.filter(c => c.body?.confirmed).length, 0);
+  const done = await callClaudeTool(grant(), 'mws_confirm', {confirmationId: p.confirmationId}, ctx);
+  assert.equal(done.ok, false); assert.equal(done.invoices, 1); assert.equal(done.lines, 1); assert.deepEqual(done.failed.map(f => f.orderId), ['o2']);
+  assert.deepEqual(calls.find(c => c.body?.confirmed && c.path.includes('/o1/')).body, {storeId: 'st1', confirmed: [{id: 'o1-l', productId: 'p', invoiceUnit: 'PIECE', stockUnitsPerInvoiceUnit: 1}]});
+  assert.equal((await callClaudeTool(grant('STAFF'), 'mws_prepare_apply_saved_mappings', {storeId: 'st1'}, ctx)).ok, false);
+  assert.equal((await callClaudeTool(grant('OWNER'), 'mws_supplier_mapping_suggestions', {storeId: 'st1'}, ctx)).ok, false);
+});
