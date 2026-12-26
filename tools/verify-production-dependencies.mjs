@@ -9,8 +9,8 @@ export function importedPackages(source){
   const code=source.replace(/\/\*[\s\S]*?\*\//g,'').replace(/^\s*\/\/.*$/gm,''),found=new Set();
   for(const pattern of [/(?:^|;)\s*(?:import|export)\b[^;'"`()]*?\bfrom\s*["']([^"']+)["']/gm,/(?:^|;)\s*import\s*["']([^"']+)["']/gm,/\b(?:import|require|require\.resolve|import\.meta\.resolve)\(\s*["']([^"']+)["']\s*\)/g])
     for(const [,name] of code.matchAll(pattern)){
-      if(/^(?:[./#]|node:|https?:|data:|virtual:)/.test(name)||!/^(?:@[\w.-]+\/)?[\w.-]+(?:\/|$)/.test(name))continue;
-      const id=name.split('/').slice(0,name[0]==='@'?2:1).join('/').split('?')[0];
+      if(/^(?:[./#]|node:|https?:|data:|virtual:)/.test(name)||!/^(?:@[\w.-]+\/)?[\w.-]+(?:[/?]|$)/.test(name))continue;
+      const id=name.split('?')[0].split('/').slice(0,name[0]==='@'?2:1).join('/');
       if(!builtins.has(id))found.add(id);
     }
   return found;
