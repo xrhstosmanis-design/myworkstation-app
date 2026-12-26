@@ -1,9 +1,9 @@
 FROM node:20-bookworm AS build
 WORKDIR /app
-COPY package.json ./
+COPY package.json package-lock.json ./
 COPY server/package.json ./server/package.json
 COPY client/package.json ./client/package.json
-RUN npm install --no-audit --no-fund
+RUN npm ci --no-audit --no-fund
 COPY client ./client
 COPY server ./server
 COPY tools ./tools

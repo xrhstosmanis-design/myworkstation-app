@@ -236,7 +236,19 @@ jobs:
         with:
           node-version: 20
       - name: Install dependencies
-        run: npm install
+        run: npm ci
+      - name: Verify a production install like the one on Render
+        # Same command, same NODE_ENV, clean copy: a package that only tests receive must fail here, not at startup.
+        run: |
+          node tools/verify-production-dependencies.mjs
+          mkdir "$RUNNER_TEMP/production"
+          git archive HEAD | tar -x -C "$RUNNER_TEMP/production"
+          cd "$RUNNER_TEMP/production"
+          export NODE_ENV=production
+          npm install
+          cmp package-lock.json "$GITHUB_WORKSPACE/package-lock.json"
+          npm run build:production
+          node tools/verify-production-dependencies.mjs --installed
       - name: Verify active list and checkpoint were updated
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
