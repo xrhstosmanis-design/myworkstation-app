@@ -69,6 +69,31 @@ test('free goods billed a token amount enter the stock without replacing the kno
  }
 });
 
+test('an invoice older than a posted purchase, or entered only for the supplier card, keeps the known cost',{skip:!isolatedInvoiceDb()},async()=>{
+ // [date of the other purchase, other status, no-stock entry, known cost, expected cost]; the entered invoice costs 0,90 per piece
+ for(const [day,status,noStock,known,expected] of [['2026-12-20','INVOICED',false,1.2,1.2],['2026-10-01','INVOICED',false,1.2,0.9],['2026-12-20','NEW',false,1.2,0.9],
+  ['2999-01-01','INVOICED',false,1.2,0.9],['2026-10-01','INVOICED',true,1.2,1.2],['2026-10-01','INVOICED',true,0,0.9]]){
+  const f=await fixture();try{
+   await f.db.$executeRawUnsafe(`UPDATE "Product" SET "salePrice"=1.5,"costPrice"=${known}`);
+   await f.db.$executeRawUnsafe(`UPDATE "PurchaseOrderLine" SET "quantity"=4,"unitCost"=0.9,"netAmount"=3.6,"vatAmount"=0.47,"grossAmount"=4.07`);
+   await f.db.$executeRawUnsafe(`UPDATE "PurchaseDocument" SET "documentDate"='2026-10-23',"totalNet"=3.6,"totalVat"=0.47,"totalGross"=4.07`);
+   const [line]=await f.db.$queryRawUnsafe(`SELECT "id","productId" FROM "PurchaseOrderLine" WHERE "orderId"='pos'`),before=await f.stock();
+   await f.db.$executeRawUnsafe(`INSERT INTO "PurchaseDocument" ("id","companyId","storeId","documentType","documentDate") VALUES('newer-doc','c','other','INVOICE','${day}')`);
+   await f.db.$executeRawUnsafe(`INSERT INTO "PurchaseOrder" ("id","companyId","storeId","status","sourceDocumentId") VALUES('newer','c','other','${status}','newer-doc')`);
+   await f.db.$executeRawUnsafe(`INSERT INTO "PurchaseOrderLine" ("id","orderId","productId","quantity","netAmount") VALUES('newer-line','newer','${line.productId}',1,1.2)`);
+   await f.db.$executeRawUnsafe(`INSERT INTO "PurchaseOrderPosting" ("orderId","companyId","purchaseDocumentId") VALUES('newer','c','newer-doc')`);
+   await f.db.$executeRawUnsafe('CREATE TABLE IF NOT EXISTS "InvoiceStockExclusionEmail" ("companyId" text,"storeId" text,"orderId" text,"reopenVersion" int,"payload" jsonb,PRIMARY KEY("companyId","storeId","orderId","reopenVersion"))');
+   assert.ifError((await f.patch({status:'FINAL'})).failure);
+   assert.ifError((await f.patch({status:'INVOICED',...(noStock?{excludeStockLineIds:[line.id],stockExclusionReason:'before the stocktake'}:{})})).failure);
+   const [product]=await f.db.$queryRaw`SELECT "costPrice" FROM "Product" WHERE "id"=${line.productId}`;
+   assert.equal(Number(product.costPrice),expected,JSON.stringify([day,status,noStock,known]));
+   assert.equal(await f.stock(),before+(noStock?0:4));
+   const [posted]=await f.db.$queryRawUnsafe(`SELECT "documentDate"<'2026-10-25' AS "own" FROM "PurchaseDocument" WHERE "id"='pos'`);
+   assert.equal(posted.own,noStock,'only a supplier-card entry keeps the invoice date');
+  }finally{await f.close()}
+ }
+});
+
 test('reopening a counted purchase leaves the finalized stocktake quantities intact',{skip:!isolatedInvoiceDb()},async()=>{
  const f=await fixture();try{
   await f.finalize();

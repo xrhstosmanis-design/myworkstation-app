@@ -623,4 +623,27 @@ export async function recordInvoiceStockPosting(tx,{companyId,storeId,sourceDocu
  await tx.$executeRaw`INSERT INTO "InvoiceStockPosting"("companyId","sourceDocumentId","storeId","orderId","postedDocumentId","path") VALUES(${companyId},${sourceDocumentId},${storeId},${orderId},${postedDocumentId},${path})`;
 }
 
-
+// 26/12/2026: an older invoice entered late must not replace the cost of a newer purchase.
+// Product cost is company-wide, so every store's posted purchases count. Same-day invoices keep the entry order,
+// and a wrongly read future date never blocks a cost.
+export async function productIdsWithNewerPurchase(tx,{companyId,orderId}){
+ const rows=await tx.$queryRaw`
+  WITH current_order AS (
+   SELECT o."id",COALESCE(d."documentDate",o."createdAt")::date AS "day"
+   FROM "PurchaseOrder" o LEFT JOIN "PurchaseDocument" d ON d."id"=o."sourceDocumentId" AND d."companyId"=o."companyId"
+   WHERE o."id"=${orderId} AND o."companyId"=${companyId}
+  )
+  SELECT DISTINCT l."productId" FROM current_order c
+  JOIN "PurchaseOrderLine" l ON l."orderId"=c."id" AND l."productId" IS NOT NULL
+  WHERE EXISTS (
+   SELECT 1 FROM "PurchaseOrderLine" nl
+   JOIN "PurchaseOrder" n ON n."id"=nl."orderId" AND n."companyId"=${companyId} AND n."status" IN ('FINAL','INVOICED')
+   JOIN "PurchaseOrderPosting" np ON np."orderId"=n."id"
+   LEFT JOIN "PurchaseDocument" nd ON nd."id"=n."sourceDocumentId" AND nd."companyId"=n."companyId"
+   WHERE nl."productId"=l."productId" AND n."id"<>c."id" AND nl."netAmount">0.01
+    AND COALESCE(nd."documentType",'INVOICE')<>'CREDIT_NOTE'
+    AND COALESCE(nd."documentDate",n."createdAt")::date>c."day"
+    AND COALESCE(nd."documentDate",n."createdAt")::date<=CURRENT_DATE+1
+  )`;
+ return new Set(rows.map(row=>row.productId));
+}

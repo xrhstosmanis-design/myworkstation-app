@@ -1,6 +1,6 @@
 import {executeHotTableBootstrap} from "../hot-table-schema.js";
 import {requireStaffOrderAction,requireStaffAction} from '../services/backoffice-staff-access.js';
-import {lockInvoiceStore} from "../lib/invoice-common-draft.js";
+import {lockInvoiceStore,productIdsWithNewerPurchase} from "../lib/invoice-common-draft.js";
 import crypto from "crypto";
 import {Router} from "express";
 import {prisma} from "../prisma.js";
@@ -61,7 +61,7 @@ async function applyPackStockCorrection(input){
   return prisma.$transaction(tx=>applyPackStockCorrectionInTransaction(tx,input));
 }
 
-export async function applyPackStockCorrectionInTransaction(tx,{orderId,companyId,userId,userName,expectedReopenVersion=0,req,excludedStockLineIds=new Set()}){
+export async function applyPackStockCorrectionInTransaction(tx,{orderId,companyId,userId,userName,expectedReopenVersion=0,req,excludedStockLineIds=new Set(),keepKnownCosts=false}){
     const scope=await tx.$queryRaw`SELECT "storeId" FROM "PurchaseOrder" WHERE "id"=${orderId} AND "companyId"=${companyId} LIMIT 1`;
     if(!scope[0])throw Object.assign(new Error("Δεν βρέθηκε η αγορά."),{status:404});
     if(req?.user?.staffAccess===true)await requireStaffAction(tx,req,scope[0].storeId,'invoices.approve');
@@ -129,7 +129,7 @@ export async function applyPackStockCorrectionInTransaction(tx,{orderId,companyI
 
     // StockMovement references "User"; a POS operator is not one. The operator stays on the pack correction row.
     const movementUserId=req?.user?.tokenType==="STORE_OPERATOR"?null:(userId||null);
-    const audit=[];
+    const audit=[],newerPurchases=await productIdsWithNewerPurchase(tx,{companyId,orderId});
     for(const [productId,agg] of byProduct){
       const delta=agg.stockQty-agg.postedQty;
       const pieceCost=agg.costStockQty>0?(agg.net+agg.excise)/agg.costStockQty:0;
@@ -145,10 +145,12 @@ export async function applyPackStockCorrectionInTransaction(tx,{orderId,companyI
       // Received only as free goods: the stock enters, the known cost stays.
       // Some suppliers bill free goods a token amount (0,01 €): below 3 cents and
       // below 4% of the retail price is never a purchase price.
-      if(agg.net>0)await tx.$executeRaw`
+      // A newer purchase, or an old invoice entered only for the supplier card, also leaves it.
+      if(agg.net>0&&!newerPurchases.has(productId))await tx.$executeRaw`
         UPDATE "Product" SET "costPrice"=${pieceCost},"updatedAt"=NOW()
         WHERE "id"=${productId} AND "companyId"=${companyId}
-          AND NOT (${pieceCost}::numeric<0.03 AND ${pieceCost}::numeric<0.04*COALESCE("salePrice",0))`;
+          AND NOT (${pieceCost}::numeric<0.03 AND ${pieceCost}::numeric<0.04*COALESCE("salePrice",0))
+          AND NOT (${keepKnownCosts}::boolean AND COALESCE("costPrice",0)>0)`;
       audit.push({productId,postedQty:agg.postedQty,stockQty:agg.stockQty,delta,pieceCost,details:agg.details});
     }
 
