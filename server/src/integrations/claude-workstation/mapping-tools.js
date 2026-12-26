@@ -51,9 +51,10 @@ export const mappingTools = [
       if (args.orderIds !== undefined && (from || !Array.isArray(args.orderIds) || !args.orderIds.length || args.orderIds.length > MAX_APPLY
         || args.orderIds.some(v => typeof v !== 'string' || !ID.test(v)) || new Set(args.orderIds).size !== args.orderIds.length)) fail('MWS_INVALID_ARGUMENTS', 422);
       const info = new Map(); let ids = args.orderIds, remaining = 0;
+      const list = await storeCall(grant, ctx, storeId, {method: 'GET', path: '/api/commerce/invoice-readiness', query: {storeId}});
+      if (!list.ok) return refusedCall(list);
+      const supplierOf = new Map([...(list.data.needs || []), ...(list.data.ready || [])].map(n => [n.orderId, n.supplierId]));
       if (!ids) {
-        const list = await storeCall(grant, ctx, storeId, {method: 'GET', path: '/api/commerce/invoice-readiness', query: {storeId}});
-        if (!list.ok) return refusedCall(list);
         const wanted = (list.data.needs || []).filter(n => n.needs.some(x => ['MAPPING', 'PACK'].includes(x.code)) && !n.needs.some(x => x.code === 'SUPPLIER')
           && (!from || String(n.issueDate || '').slice(0, 10) >= from)).sort((a, b) => String(b.issueDate || '').localeCompare(String(a.issueDate || '')));
         for (const n of wanted) info.set(n.orderId, {invoiceNumber: n.invoiceNumber, supplier: n.supplierName, issueDate: n.issueDate ? String(n.issueDate).slice(0, 10) : null});
@@ -72,6 +73,13 @@ export const mappingTools = [
         if (old) old.lines++; else items.set(key, {supplierCode: m.supplierCode, description: m.description, product: m.productName ?? m.productId,
           unit: m.invoiceUnit === 'PACKAGE' ? `κιβώτιο × ${m.stockUnitsPerInvoiceUnit}` : 'τεμάχιο', lines: 1});
       }
+      // Κιβώτιο στην αντιστοίχιση, αλλά η τιμή δεν το έδειξε και η γραμμή μένει τεμάχιο: το δείχνουμε για έλεγχο.
+      const packs = new Map();
+      for (const supplierId of new Set(take.map(x => supplierOf.get(x.orderId)).filter(Boolean))) {
+        const m = await storeCall(grant, ctx, storeId, {method: 'GET', path: '/api/commerce/supplier-item-mappings', query: {supplierId}});
+        for (const row of m.ok && Array.isArray(m.data) ? m.data : []) if (Number(row.unitsPerPackage) > 1) packs.set(`${supplierId}|${norm(row.supplierItemCode)}`, Number(row.unitsPerPackage));
+      }
+      for (const m of all) if (m.invoiceUnit !== 'PACKAGE') m.mappedUnits = packs.get(`${supplierOf.get(m.orderId)}|${norm(m.supplierCode)}`);
       const c = ctx.confirmations.create(grant, {action: 'APPLY_SAVED_MAPPINGS', storeId, payload: {storeId, orders}});
       return {ok: true, action: 'Εφαρμογή αποθηκευμένων αντιστοιχίσεων σε πρόχειρα', storeId, checked: rows.length, invoices: take.length, lines: all.length, ...(remaining ? {remaining} : {}),
         items: [...items.values()].slice(0, 400),

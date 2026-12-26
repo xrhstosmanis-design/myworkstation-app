@@ -68,7 +68,7 @@ export async function invoiceReadiness(db, {companyId, storeId, days = 90, now =
       c.needs = await finalizeBlocks(db, {companyId, storeId, row});
       if (c.needs.length) c.state = 'NEEDS';
     }
-    const item = {orderId: row.id, invoiceNumber: row.invoiceNumber || null, supplierName: row.supplierName || null, issuerVat: row.issuerVat || null,
+    const item = {orderId: row.id, invoiceNumber: row.invoiceNumber || null, supplierId: row.supplierId || null, supplierName: row.supplierName || null, issuerVat: row.issuerVat || null,
       issueDate: row.issueDate || null, invoiceType: row.invoiceType || null, gross: r2(row.lines ? row.gross : row.mydataGross), lines: row.lines, needs: c.needs};
     (c.state === 'READY' ? ready : c.state === 'NEEDS' ? needs : pending).push(item);
   }

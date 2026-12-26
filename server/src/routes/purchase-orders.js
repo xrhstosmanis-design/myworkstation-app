@@ -507,7 +507,7 @@ router.post("/:orderId/saved-mappings",async(req,res,next)=>{try{
       const needsProduct=!line.productId;
       const needsUnits=unit==="PACKAGE"&&units>1&&(Number(line.stockUnitsPerInvoiceUnit)!==units||line.invoiceUnit!=="PACKAGE");
       return mapping?.productId&&(!line.productId||line.productId===mapping.productId)&&(needsProduct||needsUnits)
-        ?[{...line,grossValue:undefined,currentInvoiceUnit:line.invoiceUnit||"PIECE",productId:mapping.productId,invoiceUnit:unit,stockUnitsPerInvoiceUnit:units,stockQuantity:Number(line.quantity)*units,...(unit==="PIECE"&&pack>1?{mappedUnits:pack}:{})}]:[];
+        ?[{...line,grossValue:undefined,currentInvoiceUnit:line.invoiceUnit||"PIECE",productId:mapping.productId,invoiceUnit:unit,stockUnitsPerInvoiceUnit:units,stockQuantity:Number(line.quantity)*units}]:[];
     });
     if(!confirmed){
       if(!matches.length)return {matches};
