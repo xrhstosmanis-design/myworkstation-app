@@ -2,6 +2,10 @@
 
 Συνέχεια του [`ACTIVE_WORK_2026.md`](ACTIVE_WORK_2026.md), που έφτασε τα ~460 KB και παραμένει **ανέπαφο ιστορικό** (358 εγγραφές έως 18/12/2026). Εφαρμογή του κοινού κανόνα συνέχειας στο [`COMMON_WORK_RULE.md`](../docs/roadmap/COMMON_WORK_RULE.md): όταν το Markdown μεγαλώσει, συνεχίζουμε σε νέο αρχείο με σύνδεσμο προς το προηγούμενο.
 
+## 26/12/2026 — Κανόνας προμηθευτή «πάντα έξοδο, όχι εμπόρευμα» κεντρικά · ASSIGNED Claude · AWAITING LAB
+
+Branch `claude/supplier-expense-rule-1798282627`. Νέα πρόχειρα myDATA προμηθευτή με κανόνα (π.χ. ΚΕΝΤΡΟ ΚΙΝΗΤΗΣ: κάρτες) γίνονται αυτόματα εγκεκριμένο έξοδο χωρίς είδη/απόθεμα και αρχειοθετούνται. LAB NOT TESTED. [Checkpoint](CHANGES/2026-12-26-supplier-expense-rule.md)
+
 ## 26/12/2026 — Ένα barcode ανά εγγραφή (κεντρικά) · παλιές πωλήσεις Δράκου · ASSIGNED Claude · AWAITING CI
 
 Βήμα 1 #5038 DEPLOYED (152 από 156 παλιές γραμμές Δράκου συνδέθηκαν). Βήμα 2 `fix/split-joined-barcodes-step2-20261226`: διαχωρισμός υπαρχόντων. [Checkpoint](CHANGES/2026-12-26-one-barcode-per-row.md)

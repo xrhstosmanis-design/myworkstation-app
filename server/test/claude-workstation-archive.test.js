@@ -95,3 +95,23 @@ test('archivePaid is sent only when asked, never on restore', async () => {
   assert.equal(Object.hasOwn((await run({orderIds: ['o3'], restore: true, archivePaid: true})).body, 'archivePaid'), false);
   await assert.rejects(callClaudeTool(grant(), 'mws_prepare_archive_purchase_invoices', {...base, orderIds: ['o1'], reasonCategory: 'OLD', archivePaid: 'ναι'}, ctx), {code: 'MWS_INVALID_ARGUMENTS'});
 });
+
+test('supplier expense rule: preview names the supplier, one native call after approval, staff refused, category required', async () => {
+  const calls = [];
+  const native = async (g, r) => {calls.push(r);
+    if (r.path === '/api/supplier-expense-rules' && r.method === 'GET') return {ok: true, status: 200, data: {rules: [], supplier: r.query.supplierId === 'sup1' ? {id: 'sup1', name: 'ΚΕΝΤΡΟ ΚΙΝΗΤΗΣ', taxId: '094507530'} : null}};
+    if (r.path === '/api/supplier-expense-rules' && r.method === 'POST') return {ok: true, status: 200, data: {ok: true, supplierName: 'ΚΕΝΤΡΟ ΚΙΝΗΤΗΣ', category: r.body.category, removed: false}};
+    return {ok: false, status: 404};};
+  const ctx = {native, confirmations: createConfirmations()};
+  const p = await callClaudeTool(grant(), 'mws_prepare_supplier_expense_rule', {storeId: 'st1', supplierId: 'sup1', category: 'TELECOM', reason: 'κάρτες PAYSAFE'}, ctx);
+  assert.equal(p.ok, true); assert.equal(p.supplier.name, 'ΚΕΝΤΡΟ ΚΙΝΗΤΗΣ'); assert.equal(p.category, 'Τηλεφωνία/Internet');
+  assert.equal(calls.filter(c => c.method === 'POST').length, 0);
+  const done = await callClaudeTool(grant(), 'mws_confirm', {confirmationId: p.confirmationId}, ctx);
+  assert.equal(done.ok, true); assert.equal(done.category, 'Τηλεφωνία/Internet');
+  await callClaudeTool(grant(), 'mws_confirm', {confirmationId: p.confirmationId}, ctx);
+  const posts = calls.filter(c => c.method === 'POST');
+  assert.equal(posts.length, 1); assert.deepEqual(posts[0].body, {storeId: 'st1', supplierId: 'sup1', category: 'TELECOM', reason: 'κάρτες PAYSAFE'});
+  assert.equal((await callClaudeTool(grant(), 'mws_prepare_supplier_expense_rule', {storeId: 'st1', supplierId: 'nope', category: 'TELECOM', reason: 'κάρτες'}, ctx)).ok, false);
+  assert.equal((await callClaudeTool(grant(), 'mws_prepare_supplier_expense_rule', {storeId: 'st1', supplierId: 'sup1', reason: 'κάρτες'}, ctx)).ok, false);
+  assert.equal((await callClaudeTool(grant('STAFF'), 'mws_prepare_supplier_expense_rule', {storeId: 'st1', supplierId: 'sup1', category: 'TELECOM', reason: 'κάρτες'}, ctx)).ok, false);
+});

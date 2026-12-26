@@ -23,6 +23,7 @@ import {lifecycleContext,withLifecycleContext} from '../services/store-lifecycle
 import {assertLifecycleMutation,readLifecycleGeneration,lifecycleMyDataLockKey} from '../services/store-lifecycle-generation.js';
 
 import {myDataReceivingScope,readMyDataReceivingContinuation,saveMyDataReceivingContinuation} from "../services/mydata-receiving-continuation.js";
+import {applySupplierExpenseRules} from "../lib/supplier-expense-rule.js";
 
 const router=Router();
 let schemaPromise;
@@ -214,6 +215,10 @@ export async function prefillEmptyDraftsFromStoredPdf(db,req,storeId,{limit=20,p
       WHERE "companyId"=${companyId} AND "storeId"=${storeId} AND "inboxId"=${row.inboxId}`;
   }
   return filled;
+}
+// Ένα σφάλμα του κανόνα εξόδων δεν σταματά ποτέ τη λήψη myDATA· το πρόχειρο μένει για την επόμενη.
+async function supplierExpensesForStore(db,req,storeId){
+  try{return await applySupplierExpenseRules(db,req,storeId)}catch{return 0}
 }
 function markXmlLinesChecked(db,companyId,storeId,inboxId){
   return db.$executeRaw`UPDATE "MyDataInboundDocument" SET "rawPayload"="rawPayload"||jsonb_build_object('xmlLinesPrefillChecked','true')
@@ -592,8 +597,10 @@ async function performSync(req,branch=null){
   // Κάθε πρόχειρο δοκιμάζεται μία φορά (xmlLinesPrefillChecked)· έως 20 ανά λήψη.
   const xmlLinesPrefilled=await prefillEmptyDraftsFromXml(prisma,req,store.id).catch(()=>0);
   const pdfLinesPrefilled=await prefillEmptyDraftsFromStoredPdf(prisma,req,store.id).catch(()=>0);
+  // 26/12/2026: προμηθευτές με κανόνα «πάντα έξοδο» (π.χ. κάρτες PAYSAFE/χρόνος ομιλίας) — βλ. lib/supplier-expense-rule.js.
+  const supplierExpenses=await supplierExpensesForStore(prisma,req,store.id);
   const message=created.length?`${created.length} νέα παραστατικά μπήκαν στα Πρόχειρα.`:fetched===0?"Η ΑΑΔΕ δεν επέστρεψε εισερχόμενα παραστατικά για αυτή τη σύνδεση και αυτό το διάστημα ΜΑΡΚ.":`Η ΑΑΔΕ επέστρεψε ${fetched} παραστατικά: ${duplicates} υπήρχαν ήδη, ${ignoredVat} δεν ταίριαξαν με το ΑΦΜ εταιρείας, ${missingMark} δεν είχαν ΜΑΡΚ. Δεν δημιουργήθηκε πρόχειρο.`;
-  return {ok:true,environment:integration.environment,fetched,created:created.length,duplicates,ignored,ignoredVat,ignoredBranch,missingMark,documents:created,originalsDownloaded,originalsFailed,...(noAiJobs?{originalResults}:{}),xmlDraftsReplayed,viewerXmlDrafts:viewerDrafts.created,xmlLinesPrefilled,pdfLinesPrefilled,existingPhotosLinked,stockUpdated:false,fiscalTransmission:false,message:message+` Πρωτότυπα PDF: ${originalsDownloaded} λήψεις, ${originalsFailed} σε αναμονή/έλεγχο.`};
+  return {ok:true,environment:integration.environment,fetched,created:created.length,duplicates,ignored,ignoredVat,ignoredBranch,missingMark,documents:created,originalsDownloaded,originalsFailed,...(noAiJobs?{originalResults}:{}),xmlDraftsReplayed,viewerXmlDrafts:viewerDrafts.created,xmlLinesPrefilled,pdfLinesPrefilled,supplierExpenses,existingPhotosLinked,stockUpdated:false,fiscalTransmission:false,message:message+` Πρωτότυπα PDF: ${originalsDownloaded} λήψεις, ${originalsFailed} σε αναμονή/έλεγχο.`};
 }
 
 // 21/12/2026: Claude connector (Ιδιοκτήτης/Super Admin) — myDATA χωρίς χρέωση βοηθού.

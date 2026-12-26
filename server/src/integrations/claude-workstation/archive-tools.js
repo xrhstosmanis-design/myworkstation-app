@@ -110,6 +110,32 @@ export const archiveTools = [
         invoices: ok, notAllowed: rows.filter(r => !r.eligible),
         effect: 'Για καθένα: εγκεκριμένο παραστατικό εξόδου χωρίς είδη/απόθεμα· το πρόχειρο αγοράς αρχειοθετείται με την αιτιολογία. Το έξοδο δεν συνδέεται με καρτέλα προμηθευτή.', ...c};
     }},
+  {name: 'mws_prepare_supplier_expense_rule', title: 'Προετοιμασία κανόνα «προμηθευτής = πάντα έξοδο»', readOnly: true,
+    description: 'Ετοιμάζει (ΔΕΝ εκτελεί) κανόνα προμηθευτή «πάντα έξοδο, όχι εμπόρευμα», κεντρικά για όλα τα καταστήματα της εταιρείας (π.χ. κάρτες PAYSAFE/χρόνος ομιλίας, ρεύμα, τηλεφωνία). Μετά την έγκριση, σε κάθε λήψη myDATA τα νέα πρόχειρα τιμολόγια (1.1–1.6) αυτού του προμηθευτή γίνονται αυτόματα εγκεκριμένο παραστατικό εξόδου με τα ποσά του myDATA, χωρίς είδη και χωρίς απόθεμα, και το πρόχειρο αρχειοθετείται. remove=true καταργεί τον κανόνα. Μόνο Ιδιοκτήτης/Super Admin· mws_confirm μόνο μετά από ρητό ναι.',
+    inputSchema: {type: 'object', additionalProperties: false, required: ['storeId', 'supplierId'], properties: {storeId: {type: 'string'}, supplierId: {type: 'string'},
+      category: {type: 'string', enum: Object.keys(EXPENSE_CATEGORIES)}, reason: {type: 'string', minLength: 3, maxLength: 140}, remove: {type: 'boolean'}}},
+    async run(grant, args, ctx) {
+      only(args, ['storeId', 'supplierId', 'category', 'reason', 'remove']);
+      if (grant.kind === 'STAFF') return {ok: false, reason: 'Γίνεται από Ιδιοκτήτη ή Super Admin.'};
+      const storeId = str(args.storeId, {pattern: ID, required: true}), supplierId = str(args.supplierId, {pattern: ID, required: true});
+      const remove = args.remove === true;
+      if (args.remove !== undefined && typeof args.remove !== 'boolean') fail('MWS_INVALID_ARGUMENTS', 422);
+      if (!remove && !EXPENSE_CATEGORIES[args.category]) return {ok: false, reason: 'Διάλεξε κατηγορία εξόδου.', categories: EXPENSE_CATEGORIES};
+      const reason = remove ? undefined : str(args.reason, {min: 3, max: 140, required: true});
+      const r = await storeCall(grant, ctx, storeId, {method: 'GET', path: '/api/supplier-expense-rules', query: {storeId, supplierId}});
+      if (!r.ok) return failure(r);
+      if (!r.data?.supplier) return {ok: false, reason: 'Δεν βρέθηκε ο προμηθευτής.'};
+      const current = (r.data.rules || []).find(x => x.supplierId === supplierId) || null;
+      if (remove && !current) return {ok: false, reason: 'Ο προμηθευτής δεν έχει κανόνα εξόδου.'};
+      const payload = remove ? {storeId, supplierId, remove: true} : {storeId, supplierId, category: args.category, reason};
+      const c = ctx.confirmations.create(grant, {action: 'SUPPLIER_EXPENSE_RULE', storeId, payload});
+      return {ok: true, action: remove ? 'Κατάργηση κανόνα «πάντα έξοδο»' : 'Κανόνας «πάντα έξοδο, όχι εμπόρευμα»', storeId,
+        supplier: {id: r.data.supplier.id, name: r.data.supplier.name, taxId: r.data.supplier.taxId},
+        current: current ? {category: EXPENSE_CATEGORIES[current.category] || current.category, reason: current.reason} : null,
+        ...(remove ? {} : {category: EXPENSE_CATEGORIES[args.category], reason}),
+        effect: remove ? 'Τα επόμενα τιμολόγια του προμηθευτή μένουν κανονικά πρόχειρα αγοράς. Όσα έγιναν ήδη έξοδα δεν αλλάζουν.'
+          : 'Κεντρικά, σε όλα τα καταστήματα: στην επόμενη λήψη myDATA (και ανά 15′) κάθε νέο πρόχειρο τιμολόγιο 1.1–1.6 αυτού του προμηθευτή γίνεται εγκεκριμένο παραστατικό εξόδου με τα ποσά του myDATA, χωρίς είδη/απόθεμα, και το πρόχειρο αρχειοθετείται. Το έξοδο δεν συνδέεται με καρτέλα προμηθευτή. Πληρωμένα ή επαναφερμένα πρόχειρα, πιστωτικά και αυτοτιμολογήσεις δεν αγγίζονται.', ...c};
+    }},
   {name: 'mws_prepare_value_credit_notes', title: 'Προετοιμασία πιστωτικών «μόνο αξίας»', readOnly: true,
     description: 'Ετοιμάζει (ΔΕΝ εκτελεί) καταχώριση έως 50 πρόχειρων ΠΙΣΤΩΤΙΚΩΝ αγοράς ως «μόνο αξίας» (έκπτωση, διαφορά τιμής, bonus): εγκεκριμένο πιστωτικό στην καρτέλα του προμηθευτή, χωρίς είδη και χωρίς κίνηση αποθήκης· το πρόχειρο με τις ποσότητες αρχειοθετείται. Μόνο Ιδιοκτήτης/Super Admin. Εκτέλεση μόνο με mws_confirm μετά από ρητό ναι.',
     inputSchema: {type: 'object', additionalProperties: false, required: ['storeId', 'orderIds', 'reason'], properties: {storeId: {type: 'string'},
@@ -155,6 +181,12 @@ export const archiveConfirm = {
   },
   async ARCHIVE_PURCHASES(grant, ctx, item) {return batch(grant, ctx, item, 'archive-batch');},
   async UNARCHIVE_PURCHASES(grant, ctx, item) {return batch(grant, ctx, item, 'unarchive-batch');},
+  async SUPPLIER_EXPENSE_RULE(grant, ctx, item) {
+    const r = await storeCall(grant, ctx, item.storeId, {method: 'POST', path: '/api/supplier-expense-rules', body: item.payload});
+    if (!r.ok) return failure(r);
+    return {ok: r.data?.ok !== false, supplier: r.data?.supplierName, removed: Boolean(r.data?.removed), ...(r.data?.category ? {category: EXPENSE_CATEGORIES[r.data.category]} : {}),
+      next: r.data?.removed ? 'Ο κανόνας καταργήθηκε.' : 'Εφαρμόζεται στην επόμενη λήψη myDATA (αυτόματα ανά 15′).'};
+  },
   // Πρώτα το παραστατικό εξόδου (idempotent) και η έγκρισή του, μετά αρχειοθέτηση μόνο όσων έγιναν έξοδο.
   async DRAFTS_AS_EXPENSE(grant, ctx, item) {
     const {storeId, reason, docs} = item.payload, base = `/api/transactions/stores/${encodeURIComponent(storeId)}/expense-documents`, results = [];
