@@ -6,6 +6,10 @@
 
 Branch `fix/waste-snapshot-unit-cost-20261226`. Συνέχεια του #5058 (DEPLOYED, ΚΑΤ ποτήρια 915,40 €). [Checkpoint](CHANGES/2026-12-26-waste-snapshot-unit-cost.md)
 
+## 26/12/2026 — Μαζική εφαρμογή αντιστοιχίσεων σε πρόχειρα και προτάσεις από άλλα καταστήματα · ASSIGNED Claude · AWAITING CI
+
+Branch `feat/bulk-saved-mappings-20261226`. Παίδων και κάθε κατάστημα· «Έτοιμα τιμολόγια» με τα νεότερα πρώτα. [Checkpoint](CHANGES/2026-12-26-bulk-saved-mappings.md)
+
 ## 26/12/2026 — Τιμολόγια που έκλεισαν με διόρθωση υπολοίπου δεν βγαίνουν απλήρωτα · ASSIGNED Claude · AWAITING CI
 
 Branch `fix/adjustment-settled-invoices`. Η διόρθωση υπολοίπου προμηθευτή δηλώνει ποια τιμολόγια κλείνει· δεν ξαναπληρώνονται. LAB NOT TESTED. [Checkpoint](CHANGES/2026-12-26-adjustment-settled-invoices.md)

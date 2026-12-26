@@ -126,3 +126,14 @@ test('25/12: duplicate / card-change texts name the other invoice with its date'
     needs: [{orderId: 'x', invoiceNumber: '146066', supplierName: 'ΚΑΛΑΜΑΙΑ', issueDate: '2026-10-14', gross: 142.79, needs: [{code: 'DUPLICATE', text: 'Πιθανό διπλό'}]}]}});
   assert.match(text, /• Πιθανό διπλό τιμολόγιο \(1\):\n {3}- ΚΑΛΑΜΑΙΑ 146066 της 14\/10\/2026 \(142,79 €\) — Πιθανό διπλό/);
 });
+
+test('26/12: with more than 400 drafts the newest documents are read and the hidden older ones are counted', async () => {
+  const seen = [], rows = Array.from({length: 400}, (_, i) => draft('n' + i, {supplierId: null}));
+  const db = {async $queryRaw(strings, ...values) {const sql = strings.join('?'); seen.push(sql);
+    if (sql.includes('WITH o AS')) {assert.match(sql, /ORDER BY COALESCE\(m\."issueDate"::timestamp,o\."createdAt"::timestamp\) DESC,o\."id" LIMIT \?/); assert.equal(values.at(-1), 400); return rows;}
+    if (sql.includes('AS "drafts"')) return [{drafts: 1129}];
+    return [];}};
+  const r = await invoiceReadiness(db, {companyId: 'c1', storeId: 's1', now: new Date('2026-12-26T10:00:00Z')});
+  assert.equal(r.olderHidden, 729);
+  assert.match(readinessEmail({storeName: 'ΠΑΙΔΩΝ', date: '26/12/2026', r}).text, /Υπάρχουν και 729 παλιότερα πρόχειρα/);
+});
