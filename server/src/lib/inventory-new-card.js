@@ -1,3 +1,4 @@
+import {splitBarcodeRows} from './product-barcode-codes.js';
 import crypto from 'node:crypto';
 import {requireStaffGrant} from '../services/backoffice-staff-access.js';
 import {z} from 'zod';
@@ -11,7 +12,7 @@ export const newInventoryCardSchema=z.object({
  staffPrice:nullableNumber,deliveryPrice:nullableNumber,minOrderQuantity:nullableNumber,capacity:nullableNumber,openingStock:z.coerce.number().min(0).max(100000000).default(0),
  active:z.boolean(),trackStock:z.boolean(),allowDiscount:z.boolean(),allowPosPriceChange:z.boolean(),freeSalePrice:z.boolean(),negativeStockWarning:z.boolean(),isSet:z.boolean(),isRecipe:z.boolean(),
  discountA:z.coerce.number().min(0).max(100),discountB:z.coerce.number().min(0).max(100),discountC:z.coerce.number().min(0).max(100),
- barcodes:z.array(z.object({barcode:z.string().trim().min(3).max(80),unitMultiplier:z.coerce.number().positive().max(100000),salePrice:nullableNumber,name:z.string().trim().max(120).nullable().optional()})).max(30),
+ barcodes:z.array(z.object({barcode:z.string().trim().min(3).max(1000),unitMultiplier:z.coerce.number().positive().max(100000),salePrice:nullableNumber,name:z.string().trim().max(120).nullable().optional()})).max(30),
  supplierCodes:z.array(z.object({supplierId:z.string().min(1),supplierCode:z.string().trim().max(120).default('')})).max(100)
 });
 const fail=(message,status=400)=>{throw Object.assign(new Error(message),{status})};
@@ -19,6 +20,7 @@ export async function createInventoryCard(db,user,input,context={}){
  const body=newInventoryCardSchema.parse(input),company=user?.companyId;
  if(!company)fail('Δεν υπάρχει ενεργή εταιρεία.',403);
  if(user.storeId&&user.storeId!==body.storeId)fail('Μη έγκυρο κατάστημα.',403);
+ body.barcodes=splitBarcodeRows(body.barcodes);
  if(new Set(body.barcodes.map(x=>x.barcode)).size!==body.barcodes.length)fail('Το ίδιο barcode έχει καταχωριστεί περισσότερες από μία φορές.');
  if(new Set(body.supplierCodes.map(x=>x.supplierId)).size!==body.supplierCodes.length)fail('Ο ίδιος προμηθευτής έχει επιλεγεί περισσότερες από μία φορές.');
  const fingerprint=crypto.createHash('sha256').update(JSON.stringify(body)).digest('hex');

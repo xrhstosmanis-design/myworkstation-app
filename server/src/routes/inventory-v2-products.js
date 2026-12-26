@@ -1,3 +1,4 @@
+import {assertSingleBarcode} from '../lib/product-barcode-codes.js';
 import {Router} from 'express';
 import {z} from 'zod';
 import crypto from 'crypto';
@@ -35,7 +36,7 @@ router.get('/stocktakes/:stocktakeId/new-product-options',async(req,res,next)=>{
 router.post('/stocktakes/:stocktakeId/products',async(req,res,next)=>{
  try{
   const st=await access(req);
-  const body=z.object({barcode:z.string().trim().min(3).max(80),name:z.string().trim().min(2).max(250),categoryId:z.string().min(1),vatDepartmentId:z.string().min(1),salePrice:z.coerce.number().min(0),costPrice:z.coerce.number().min(0).default(0),unit:z.enum(['PIECE','KG','LITER','PACKAGE']).default('PIECE')}).strict().parse(req.body||{});
+  const body=z.object({barcode:z.string().trim().min(3).max(80),name:z.string().trim().min(2).max(250),categoryId:z.string().min(1),vatDepartmentId:z.string().min(1),salePrice:z.coerce.number().min(0),costPrice:z.coerce.number().min(0).default(0),unit:z.enum(['PIECE','KG','LITER','PACKAGE']).default('PIECE')}).strict().parse(req.body||{});assertSingleBarcode(body.barcode);
   const result=await prisma.$transaction(async tx=>{
    await lockDraftInventoryStocktake(tx,st);
    // Same SKU lock as general product entry; all writes remain in this draft's store.

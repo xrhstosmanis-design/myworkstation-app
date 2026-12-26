@@ -1,3 +1,4 @@
+import {assertSingleBarcode} from '../lib/product-barcode-codes.js';
 import {fillDefaultVatDepartment} from "../lib/default-vat-department.js";
 import {readSupplierReturnSuppliers} from "../lib/supplier-return-suppliers.js";
 import {resetOwnerStock} from "../lib/owner-bulk-stock-reset.js";
@@ -92,7 +93,7 @@ router.post("/new-card",requireCompanyModule("INVENTORY"),async(req,res,next)=>{
 router.post("/new",requireCompanyModule("INVENTORY"),async(req,res,next)=>{
   try{
     const company=companyId(req);if(!company)return res.status(403).json({error:"Δεν υπάρχει ενεργή εταιρεία."});
-    const body=z.object({name:z.string().trim().min(2).max(250),sku:z.string().trim().max(80).optional().or(z.literal("")),categoryName:z.string().trim().max(160).optional().or(z.literal("")),unit:z.enum(["PIECE","KG","LITER","PACKAGE"]).default("PIECE"),salePrice:z.coerce.number().min(0).default(0),costPrice:z.coerce.number().min(0).default(0),vatRate:z.coerce.number().min(0).max(100).default(0),vatVerified:z.boolean().default(false),trackStock:z.boolean().default(true),active:z.boolean().default(true),barcode:z.string().trim().max(80).optional().or(z.literal("")),storeIds:z.array(z.string().min(1)).max(500).default([])}).parse(req.body||{});
+    const body=z.object({name:z.string().trim().min(2).max(250),sku:z.string().trim().max(80).optional().or(z.literal("")),categoryName:z.string().trim().max(160).optional().or(z.literal("")),unit:z.enum(["PIECE","KG","LITER","PACKAGE"]).default("PIECE"),salePrice:z.coerce.number().min(0).default(0),costPrice:z.coerce.number().min(0).default(0),vatRate:z.coerce.number().min(0).max(100).default(0),vatVerified:z.boolean().default(false),trackStock:z.boolean().default(true),active:z.boolean().default(true),barcode:z.string().trim().max(80).optional().or(z.literal("")),storeIds:z.array(z.string().min(1)).max(500).default([])}).parse(req.body||{});assertSingleBarcode(body.barcode);
     if(body.sku){const d=await prisma.$queryRaw`SELECT "id" FROM "Product" WHERE "companyId"=${company} AND "sku"=${body.sku} LIMIT 1`;if(d[0])return res.status(409).json({error:"Ο κωδικός/SKU χρησιμοποιείται ήδη."})}
     if(body.barcode){const d=await prisma.$queryRaw`SELECT pb."id" FROM "ProductBarcode" pb JOIN "Product" p ON p."id"=pb."productId" WHERE p."companyId"=${company} AND pb."barcode"=${body.barcode} LIMIT 1`;if(d[0])return res.status(409).json({error:"Το barcode χρησιμοποιείται ήδη."})}
     const validStores=body.storeIds.length?await prisma.store.findMany({where:{companyId:company,id:{in:body.storeIds}},select:{id:true}}):await prisma.store.findMany({where:{companyId:company,active:true},select:{id:true}});

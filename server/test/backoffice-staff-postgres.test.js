@@ -1,3 +1,4 @@
+import {assertSingleBarcode} from '../src/lib/product-barcode-codes.js';
 import {staffInventoryAction} from '../src/services/backoffice-staff-inventory-actions.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -63,7 +64,7 @@ test('native personal BackOffice identities, hashed PIN, scoped HTTP count, revo
     let beforeCount,beforeInventoryAction;
     const inventoryAction=async(...args)=>{if(beforeInventoryAction){const wait=beforeInventoryAction;beforeInventoryAction=null;await wait()}return staffInventoryAction(...args)};
     const countGrant=async(...args)=>{if(beforeCount){const wait=beforeCount;beforeCount=null;await wait()}return requireStaffGrant(...args)};
-    const inventory=new Function('Router','z','crypto','prisma','jwt','assertCustomerDemoRuntimeClosed','finalizeInventoryStocktake','lockDraftInventoryStocktake','inventoryStocktakeScopeAllowed','inventoryStoreScopeAllowed','requireStaffGrant','staffInventoryAction',inventorySource+'\nreturn router;')(express.Router,z,crypto,db,jwt,assertCustomerDemoRuntimeClosed,finalizeInventoryStocktake,lockDraftInventoryStocktake,inventoryStocktakeScopeAllowed,inventoryStoreScopeAllowed,countGrant,inventoryAction);
+    const inventory=new Function('Router','z','crypto','prisma','jwt','assertCustomerDemoRuntimeClosed','finalizeInventoryStocktake','lockDraftInventoryStocktake','inventoryStocktakeScopeAllowed','inventoryStoreScopeAllowed','requireStaffGrant','staffInventoryAction','assertSingleBarcode',inventorySource+'\nreturn router;')(express.Router,z,crypto,db,jwt,assertCustomerDemoRuntimeClosed,finalizeInventoryStocktake,lockDraftInventoryStocktake,inventoryStocktakeScopeAllowed,inventoryStoreScopeAllowed,countGrant,inventoryAction,assertSingleBarcode);
     const reportReads=[],repository={generation:async()=>'0',read:async(scope,period)=>{reportReads.push({...scope,period});return {...scope,period,text:'Isolated read-only report',rows:[]}}};
     const commerceSource=await readFile(new URL('../src/routes/commerce-v1.js',import.meta.url),'utf8');
     const fileStart=commerceSource.indexOf('router.get("/documents/inbox/:inboxId/file",');

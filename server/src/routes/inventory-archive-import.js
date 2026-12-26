@@ -1,3 +1,4 @@
+import {barcodeValues} from '../lib/product-barcode-codes.js';
 import crypto from "crypto";
 import {Router} from "express";
 import XLSX from "xlsx";
@@ -80,7 +81,8 @@ export function normalizeRows(raw){
     // import blocked until the full archive path has been wired and verified.
     if(!sourceDepartment&&(supplierName||supplierCode||subcategoryName||brandName||staffPrice!==null||minStock!==null||discountA!==null||discountB!==null||discountC!==null))errors.push("Εκκρεμεί πλήρης αντιστοίχιση στοιχείων καρτέλας είδους");
     if(sourceDepartment&&vatRate===null)errors.push("Λείπει αντιστοίχιση τμήματος ΦΠΑ");
-    return {row:index+2,sku,name,barcode,barcodes:r.sourceBarcodes||[barcode].filter(Boolean),categoryName,subcategoryName,supplierName,supplierCode,brandName,staffPrice,minStock,discountA,discountB,discountC,salePrice,costPrice,vatRate,sourceVatCode,sourceDepartment,stock,active,errors,
+    const codes=[...new Set((r.sourceBarcodes||[barcode].filter(Boolean)).flatMap(barcodeValues))];
+    return {row:index+2,sku,name,barcode:codes[0]||barcode,barcodes:codes,categoryName,subcategoryName,supplierName,supplierCode,brandName,staffPrice,minStock,discountA,discountB,discountC,salePrice,costPrice,vatRate,sourceVatCode,sourceDepartment,stock,active,errors,
       ...(acharnon?{sourceKey:r.SourceKey}:{}),
       unit:raw.sourceProfile?.name==='KAT_CATALOG_V1'&&txt(r['Μονάδα Kiosk'])==='KGR'?'KG':'PIECE',
       sourceExisting:raw.sourceProfile?.name==='KAT_CATALOG_V1'?(raw.sourceProfile.existing.get(sku)||null):null};
@@ -179,7 +181,7 @@ router.post("/import",async(req,res,next)=>{
         let categoryId=null;if(row.categoryName){const c=await tx.$queryRaw`SELECT "id" FROM "ProductCategory" WHERE "companyId"=${req.user.companyId} AND "name"=${row.categoryName} LIMIT 1`;categoryId=c[0]?.id||uid();if(!c[0])await tx.$executeRaw`INSERT INTO "ProductCategory" ("id","companyId","name") VALUES (${categoryId},${req.user.companyId},${row.categoryName})`}
         if(row.action==="CREATE"){
           const productId=uid();await tx.$executeRaw`INSERT INTO "Product" ("id","companyId","categoryId","sku","name","unit","vatRate","vatVerified","salePrice","costPrice","trackStock","active") VALUES (${productId},${req.user.companyId},${categoryId},${row.sku||null},${row.name},'PIECE',${row.vatRate??0},${row.vatRate!==null},${row.salePrice??0},${row.costPrice??0},true,${row.active})`;
-          if(row.barcode)await tx.$executeRaw`INSERT INTO "ProductBarcode" ("id","productId","barcode","unitMultiplier") VALUES (${uid()},${productId},${row.barcode},1)`;
+          for(const code of row.barcodes)await tx.$executeRaw`INSERT INTO "ProductBarcode" ("id","productId","barcode","unitMultiplier") VALUES (${uid()},${productId},${code},1)`;
           await tx.$executeRaw`INSERT INTO "StoreProduct" ("id","storeId","productId","salePrice","currentStock","active") VALUES (${uid()},${store.id},${productId},${row.salePrice??0},${row.stock??0},${row.active}) ON CONFLICT ("storeId","productId") DO NOTHING`;created++;
         }else{
           const p=row.productId;await tx.$executeRaw`UPDATE "Product" SET "name"=${row.name},"categoryId"=COALESCE(${categoryId},"categoryId"),"salePrice"=CASE WHEN ${Boolean(scope)} THEN "salePrice" ELSE COALESCE(${row.salePrice},"salePrice") END,"costPrice"=COALESCE(${row.costPrice},"costPrice"),"vatRate"=COALESCE(${row.vatRate},"vatRate"),"vatVerified"=CASE WHEN ${row.vatRate}::numeric IS NULL THEN "vatVerified" ELSE TRUE END,"active"=CASE WHEN ${Boolean(scope)} THEN "active" ELSE ${row.active} END,"updatedAt"=CURRENT_TIMESTAMP WHERE "id"=${p} AND "companyId"=${req.user.companyId}`;

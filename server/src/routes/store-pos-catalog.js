@@ -1,3 +1,4 @@
+import {assertSingleBarcode} from '../lib/product-barcode-codes.js';
 import {touchPosTerminal} from "../services/pos-terminal-heartbeat.js";
 import {staffRadioControl} from '../services/backoffice-radio-control.js';
 import {readSupplierComparison} from "../services/supplier-comparison-report.js";
@@ -74,7 +75,7 @@ async function persistProductAuditAction(req,store,access){
   if(!product){const error=new Error("Το προϊόν δεν είναι ενεργό στο συγκεκριμένο κατάστημα.");error.status=404;throw error}
   if(action==="BARCODE_ADD"){
     if(!access.addBarcode){await audit(req,store,"POS_PERMISSION_DENIED",{permission:"addBarcode",action:"BARCODE_ADD",productId});const error=new Error("Δεν έχεις δικαίωμα «Προσθήκη barcode είδους» από το BackOffice.");error.status=403;throw error}
-    const barcode=String(details.newBarcode||"").trim();
+    const barcode=String(details.newBarcode||"").trim();assertSingleBarcode(barcode);
     if(barcode.length<3||barcode.length>80||/\s/.test(barcode)){const error=new Error("Το νέο barcode δεν είναι έγκυρο.");error.status=400;throw error}
     const conflicts=await prisma.$queryRaw`
       SELECT pb."productId",p."name" FROM "ProductBarcode" pb JOIN "Product" p ON p."id"=pb."productId"
@@ -175,7 +176,7 @@ router.post("/stores/:storeId/barcode-registration",async(req,res,next)=>{
   try{
     const store=req.storeOperatorStore,access=req.storeOperatorAccess||adminAccess;
     if(!access.addBarcode)return res.status(403).json({error:"Δεν έχεις δικαίωμα «Προσθήκη barcode είδους» από το BackOffice."});
-    const body=z.object({productId:z.string().min(1),barcode:z.string().trim().min(3).max(80).refine(value=>!(/\s/.test(value)),"Το barcode δεν επιτρέπεται να έχει κενά."),salePrice:z.coerce.number().min(0).max(1000000).optional().nullable()}).parse(req.body||{});
+    const body=z.object({productId:z.string().min(1),barcode:z.string().trim().min(3).max(80).refine(value=>!(/\s/.test(value)),"Το barcode δεν επιτρέπεται να έχει κενά."),salePrice:z.coerce.number().min(0).max(1000000).optional().nullable()}).parse(req.body||{});assertSingleBarcode(body.barcode);
     const product=await activeStoreProduct(req,store,body.productId);
     if(!product)return res.status(404).json({error:"Το προϊόν δεν είναι ενεργό στο συγκεκριμένο κατάστημα."});
     const result=await prisma.$transaction(async tx=>{
