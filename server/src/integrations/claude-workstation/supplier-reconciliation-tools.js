@@ -77,6 +77,16 @@ export const supplierReconciliationTools = [
         issues: (p.issues || []).map(i => ({supplier: i.supplierName, missingInMws: i.missingInMws.length, notInMydata: i.notInMydata.length, amountDiffs: i.amountDiffs.length})),
         effect: 'Φεύγει ένα email σε κάθε προμηθευτή της λίστας από το MyWorkStation, για λογαριασμό της επιχείρησης, με αίτημα καρτέλας πελάτη του μήνα. Ένα ανά προμηθευτή και μήνα· δεν επαναλαμβάνεται.', ...c};
     }},
+  {name: 'mws_supplier_statement_results', title: 'Καρτέλες προμηθευτών: αιτήματα και απαντήσεις', readOnly: true,
+    description: 'Μόνο ανάγνωση. Για ένα κατάστημα και μήνα (YYYY-MM): σε ποιους προμηθευτές στάλθηκε αίτημα καρτέλας πελάτη, ποιοι απάντησαν, και για κάθε απάντηση η σύγκριση με το MyWorkStation (παραστατικά που λείπουν από κάθε πλευρά, διαφορές ποσού, πληρωμές, υπόλοιπο). Μόνο Ιδιοκτήτης/Super Admin.',
+    inputSchema: {type: 'object', additionalProperties: false, required: ['storeId', 'month'], properties: {storeId: {type: 'string'}, month: {type: 'string', pattern: '^\\d{4}-(0[1-9]|1[0-2])$'}}},
+    async run(grant, args, ctx) {
+      const no = ownerOnly(grant); if (no) return no;
+      if (Object.keys(args || {}).some(k => !['storeId', 'month'].includes(k)) || typeof args.storeId !== 'string' || !ID.test(args.storeId) || typeof args.month !== 'string' || !MONTH.test(args.month)) fail('MWS_INVALID_ARGUMENTS', 422);
+      const r = await storeCall(grant, ctx, args.storeId, {method: 'GET', path: '/api/commerce/supplier-statement-results', query: {storeId: args.storeId, month: args.month}});
+      if (!r.ok) return {ok: false, status: r.status, reason: r.message || 'Δεν διαβάστηκαν οι καρτέλες.'};
+      return {ok: true, source: 'Καρτέλες προμηθευτών MyWorkStation', ...r.data};
+    }},
 ];
 
 export const supplierReconciliationConfirm = {

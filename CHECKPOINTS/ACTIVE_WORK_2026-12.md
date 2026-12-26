@@ -5,6 +5,9 @@
 ## 26/12/2026 — Δράκου: ιστορικό συσκευασίας επανασυνδεδεμένων τιμολογίων · ASSIGNED Claude · AWAITING CI
 
 Branch `fix/drakou-relink-pack-history-20261226`. [Checkpoint](CHANGES/2026-12-26-drakou-relink-pack-history.md)
+## 26/12/2026 — Καρτέλα πελάτη: ανάγνωση απαντήσεων (IMAP) και σύγκριση · ASSIGNED Claude · AWAITING CI
+
+Branch `feat/supplier-statement-replies-20261226`. Απαντήσεις προμηθευτών με κωδικό στο θέμα → ανάγνωση Excel/PDF → σύγκριση με τιμολόγια, πληρωμές, υπόλοιπο → email στον ιδιοκτήτη. Μόνο ανάγνωση. LAB NOT TESTED. [Checkpoint](CHANGES/2026-12-26-supplier-statement-replies.md)
 
 ## 26/12/2026 — Ρυθμίσεις RBS: τμήματα ταμειακής ανά κατάστημα · `feat/rbs-store-departments` · ΠΡΟΧΕΙΡΟ
 
