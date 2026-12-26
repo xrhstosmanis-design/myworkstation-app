@@ -146,3 +146,20 @@ test('26/12: Excel statement (dates, number formats) is read into the same lines
   assert.deepEqual(s.entries.map(e => [e.kind, e.amount]), [['INVOICE', 674.81], ['PAYMENT', 400]]);
   assert.equal(s.closing, 274.81);
 });
+
+test('26/12: a fresh email from the supplier (no code, e.g. to the store address) matches its open request by sender', async () => {
+  const gate = {enabled: async ids => new Set(ids)};
+  const imap = async (config, fn) => fn({
+    searchSince: async () => [9],
+    headers: async () => [{uid: 9, header: 'Subject: Καρτέλα Δεκεμβρίου\r\nFrom: Λογιστήριο <Orders@Alfa.gr>\r\nTo: diadoxou@example.invalid\r\n'}],
+    message: async () => Buffer.from('Subject: x\r\nFrom: orders@alfa.gr\r\nContent-Type: text/plain\r\n\r\nκαρτέλα'),
+  });
+  const db = {
+    async $queryRaw(strings) {const sql = strings.join('?');
+      if (sql.includes('NOT EXISTS')) return [{companyId: 'c1', storeId: 's1', storeName: 'Διαδόχου', createdAt: new Date('2026-12-31T19:00:00Z'), token: 'ZZ99ZZ99', month: '2026-12', supplierId: 'sup1', supplierName: 'ΑΛΦΑ', to: 'orders@alfa.gr'}];
+      return [];},
+    async $executeRaw() {return 1;}};
+  const r = await runStatementReplies(db, {send: async () => ({accepted: []}), moduleGate: gate, config: {host: 'h'}, imap});
+  assert.equal(r.processed, 1);
+  assert.equal(r.results[0].token, 'ZZ99ZZ99');
+});

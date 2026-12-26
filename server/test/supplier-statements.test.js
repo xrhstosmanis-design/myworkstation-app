@@ -68,3 +68,15 @@ test('26/12: statement requests wired (owner-only routes, scheduler with kill sw
   assert.match(tools, /name: 'mws_prepare_supplier_statement_requests'/);
   assert.match(tools, /async SEND_SUPPLIER_STATEMENT_REQUESTS/);
 });
+
+import {storeAlias, aliasSlug, aliasList} from '../src/services/store-alias.js';
+test('26/12: store email alias on the sender domain, off until the forwarders exist', () => {
+  const env = {MAIL_FROM: 'reports@myworkstationapp.gr', STORE_EMAIL_ALIASES_ENABLED: 'true'};
+  assert.equal(storeAlias({id: 'cmulmjjoc000qqlbf2bn2ifj0', name: 'Περίπτερο Διαδόχου Παύλου'}, env), 'diadoxou@myworkstationapp.gr');
+  assert.equal(storeAlias({id: 'new', name: 'Περίπτερο Ριζαρείου — Χαλάνδρι'}, env), 'rizareiouchalandri@myworkstationapp.gr');
+  assert.equal(storeAlias({id: 'cmulmjjoc000qqlbf2bn2ifj0', name: 'x'}, {MAIL_FROM: 'reports@myworkstationapp.gr'}), null);
+  assert.equal(aliasSlug('Κυλικείο ΚΑΤ'), 'kat');
+  assert.deepEqual(aliasList([{id: 'kat-store', name: 'Κυλικείο ΚΑΤ'}], env), [{storeId: 'kat-store', storeName: 'Κυλικείο ΚΑΤ', alias: 'kat@myworkstationapp.gr'}]);
+  const m = statementRequestEmail({companyName: 'Χ', companyTaxId: '1', storeName: 'Κ', supplierName: 'Α', month: '2026-12', token: 'AB12CD34', replyTo: 'diadoxou@myworkstationapp.gr'});
+  assert.match(m.text, /Η διεύθυνση email του καταστήματος είναι diadoxou@myworkstationapp\.gr\./);
+});

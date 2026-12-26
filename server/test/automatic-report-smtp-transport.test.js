@@ -131,3 +131,10 @@ test('provider rejectedErrors cannot be projected away into false ACCEPTED, incl
  assert.equal(getters,0);
  const h=integrated({...accepted(),rejectedErrors:[]});assert.equal((await h.driver.attempt(h.args)).outcome,'ACCEPTED');
 });
+test('26/12: optional Reply-To only to a store address on the sender domain',async()=>{
+ const h=sender();await h.sendMail({...message(),replyTo:'diadoxou@example.invalid'});
+ assert.equal(h.calls[0].replyTo,'diadoxou@example.invalid');
+ for(const replyTo of ['other@elsewhere.invalid','Name <x@example.invalid>','UP@example.invalid','a@example.invalid,b@example.invalid']){
+  const b=sender();await assert.rejects(b.sendMail({...message(),replyTo}),{code:'INVALID_REPORT_TRANSPORT'});assert.equal(b.calls.length,0);
+ }
+});

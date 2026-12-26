@@ -71,7 +71,7 @@ export async function withImap(config, fn, {timeoutMs = 60_000, connect = tls.co
       },
       async headers(uids) {
         if (!uids.length) return [];
-        const items = await command(`UID FETCH ${uids.join(',')} (UID BODY.PEEK[HEADER.FIELDS (SUBJECT FROM DATE MESSAGE-ID)])`);
+        const items = await command(`UID FETCH ${uids.join(',')} (UID BODY.PEEK[HEADER.FIELDS (SUBJECT FROM DATE MESSAGE-ID TO)])`);
         return items.filter(i => i.literal).map(i => ({uid: Number(i.line.match(/UID (\d+)/)?.[1]), header: i.literal.toString('latin1')})).filter(x => x.uid);
       },
       async message(uid) {
