@@ -21,3 +21,14 @@
 Δοκιμαστικό email από xrhstosmanis@gmail.com στο `support+diadoxou@myworkstation.gr` (26/12 15:02) δεν επέστρεψε μετά από 3′.
 Οι διευθύνσεις γίνονται `support+<όνομα>@myworkstation.gr` (π.χ. support+diadoxou@…, support+kat@…), χωρίς προωθήσεις, και είναι
 ενεργές εκτός αν `STORE_EMAIL_ALIASES_ENABLED=false`. Εκκρεμεί επιβεβαίωση ότι το δοκιμαστικό φάνηκε στο γραμματοκιβώτιο support@.
+
+## Ενημέρωση 26/12/2026 15:55 — ανενεργό ξανά
+Το γραμματοκιβώτιο support@myworkstation.gr είναι στο Papaki (μοναδικό του domain, 51KB/1GB, όριο 500 αποστολές/ημέρα).
+Ο ιδιοκτήτης άνοιξε το webmail: το δοκιμαστικό προς support+diadoxou@ δεν υπάρχει στα Εισερχόμενα (ούτε επέστρεψε).
+Οι διευθύνσεις με «+» απενεργοποιούνται (μόνο με STORE_EMAIL_ALIASES_ENABLED=true) μέχρι να βρεθεί τρόπος παράδοσης.
+
+## Ενημέρωση 26/12/2026 16:10 — ψευδώνυμα Papaki
+Με έγκριση ιδιοκτήτη δημιουργήθηκαν στο Papaki (mail.controlpanel.pro) 10 ψευδώνυμα → support@myworkstation.gr:
+diadoxou, kat, drakou, psychiko, dailybite, lykovrysi, acharnon, panormou, rizareiou, lab (@myworkstation.gr).
+Ο κώδικας δίνει `<όνομα>@myworkstation.gr` μόνο για καταστήματα του STORE_ALIAS_NAMES (νέο κατάστημα: πρώτα ψευδώνυμο στο Papaki).
+Ενεργό εκτός αν `STORE_EMAIL_ALIASES_ENABLED=false`. Δοκιμαστικό στο diadoxou@ στάλθηκε 16:00· εκκρεμεί επιβεβαίωση στο webmail.
