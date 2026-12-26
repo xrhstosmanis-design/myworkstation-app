@@ -1,4 +1,5 @@
 import {z} from "zod";
+import {assertPurchasesNotCancelled} from "./cancelled-purchase-source.js";
 
 // A supplier balance adjustment only changed the total balance, so the invoices it
 // covered (e.g. paid before the program started) stayed open and could be paid again.
@@ -37,6 +38,7 @@ export async function settleInvoicesWithAdjustment(tx,{companyId,supplierId,adju
       AND ("settlementMode"='CREDIT' AND "status" IN ('DRAFT','APPROVED') OR "settlementMode" IS NULL AND "status"='APPROVED')
     ORDER BY "id" FOR UPDATE`;
   if(documents.length!==ids.length)fail(409,"Κάποιο τιμολόγιο δεν είναι πλέον ανοιχτό για αυτόν τον προμηθευτή. Ανανέωσε.");
+  await assertPurchasesNotCancelled(tx,companyId,ids);
   const [adjustment]=await tx.$queryRaw`SELECT "id","amount" FROM "SupplierBalanceAdjustment" WHERE "id"=${adjustmentId} AND "companyId"=${companyId} AND "supplierId"=${supplierId} FOR UPDATE`;
   if(!adjustment)fail(404,"Δεν βρέθηκε η διόρθωση υπολοίπου.");
   if(cents(adjustment.amount)>=0)fail(400,"Μόνο αρνητική διόρθωση (μείωση οφειλής) κλείνει τιμολόγια.");

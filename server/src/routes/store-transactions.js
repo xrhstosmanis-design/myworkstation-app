@@ -1,4 +1,5 @@
 import {listManualAllocationDocuments,manualPaymentAllocation} from "../services/manual-payment-allocation.js";
+import {assertPurchasesNotCancelled,cancelledPurchaseSource} from "../lib/cancelled-purchase-source.js";
 import { findMyDataPurchase, hasMyDataPurchaseLines } from "../lib/mydata-pos-receipt.js";
 import {findExistingInvoicePaymentReview} from "../lib/pos-invoice-duplicate-review.js";
 import {ensureInvoiceCommonDraftSchema,lockInvoiceStore} from "../lib/invoice-common-draft.js";
@@ -719,7 +720,7 @@ router.get("/stores/:storeId/supplier-open-invoices",route(async(req,res)=>{
     ) adjusted
     WHERE d."companyId"=${req.user.companyId} AND d."storeId"=${req.params.storeId} AND d."supplierId"=${supplierId}
       AND d."documentType"<>'CREDIT_NOTE'
-      AND d."status" IN ('DRAFT','APPROVED') AND ${openInvoiceEligible()}
+      AND d."status" IN ('DRAFT','APPROVED') AND ${openInvoiceEligible()} AND NOT ${cancelledPurchaseSource()}
       AND round(d."totalGross",2)>payment."amount"+credit."amount"+adjusted."amount"
     ORDER BY d."documentDate" ASC,d."id" ASC
   `;
@@ -903,6 +904,7 @@ router.post("/stores/:storeId/supplier-settlements",route(async(req,res)=>{
       FOR UPDATE OF d
     `);
     if(documents.length!==documentIds.length){const error=new Error("Επιλέχθηκε τιμολόγιο που δεν είναι πλέον ανοιχτή οφειλή του προμηθευτή.");error.status=409;throw error}
+    await assertPurchasesNotCancelled(tx,req.user.companyId,documentIds);
     const invoiceProofError=supplierProofMismatch(proof,{amount:total,method:body.paymentMethod,documentNumbers:documents.map(document=>document.documentNumber).filter(Boolean)});
     if(invoiceProofError){const error=new Error(invoiceProofError);error.status=400;throw error}
     for(const allocation of body.allocations){

@@ -1098,3 +1098,7 @@ Owner: σελίδα Claude. Branch `fix/older-invoice-cost-20261226`. Έγκρι
 ### Tests
 
 `purchase-order-reopen.test.js` (έξι περιπτώσεις με πραγματική οριστικοποίηση), `owner-diadoxou-costs-postgres.test.js`.
+
+## 26/12/2026 — Ακυρωμένη αγορά δεν μένει στα απλήρωτα · CODE / AWAITING CI · LAB NOT TESTED
+
+Owner: σελίδα Claude. Branch `fix/cancelled-purchase-not-payable-20261226`. Λεπτομέρειες: `CHECKPOINTS/CHANGES/2026-12-26-cancelled-purchase-not-payable.md`.

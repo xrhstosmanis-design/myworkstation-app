@@ -1,3 +1,4 @@
+import {assertPurchasesNotCancelled} from "./cancelled-purchase-source.js";
 import {adjustmentSettledCents} from "./supplier-adjustment-settlement.js";
 import crypto from 'node:crypto';
 import {z} from 'zod';
@@ -75,6 +76,7 @@ export async function allocateSupplierAdvance(db,scope,input){
   if(scope.authorize)await scope.authorize(tx);
   const documents=await tx.$queryRaw`SELECT "id","documentNumber","totalGross","supplierId" FROM "PurchaseDocument" WHERE "companyId"=${scope.companyId} AND "storeId"=${scope.storeId} AND "id"=ANY(${ids}::text[]) AND "status" IN ('DRAFT','APPROVED') AND "settlementMode"='CREDIT' AND "documentType"<>'CREDIT_NOTE' ORDER BY "id" FOR UPDATE`;
   if(documents.length!==ids.length)fail(409,'Τα τιμολόγια δεν είναι πλέον ανοιχτές οφειλές του καταστήματος.');
+  await assertPurchasesNotCancelled(tx,scope.companyId,ids);
   const settlements=await tx.$queryRaw`SELECT ss.*,t."amount",t."reversedAt",t."type",t."supplierId" AS "transactionSupplierId" FROM "SupplierPaymentSettlement" ss JOIN "StoreTransaction" t ON t."id"=ss."transactionId" AND t."companyId"=ss."companyId" AND t."storeId"=ss."storeId" WHERE ss."id"=${scope.settlementId} AND ss."companyId"=${scope.companyId} AND ss."storeId"=${scope.storeId} FOR UPDATE OF ss,t`;
   const settlement=settlements[0];if(!settlement||settlement.status!=='CONFIRMED'||settlement.reversedAt||settlement.type!=='SUPPLIER_PAYMENT'||settlement.transactionSupplierId!==settlement.supplierId||documents.some(d=>d.supplierId!==settlement.supplierId))fail(409,'Δεν υπάρχει επιβεβαιωμένο έναντι του ίδιου προμηθευτή.');
   const previous=await tx.$queryRaw`SELECT "actorId","details" FROM "StoreOperatorAudit" WHERE "companyId"=${scope.companyId} AND "storeId"=${scope.storeId} AND "eventType"='SUPPLIER_ADVANCE_ALLOCATED' AND "details"->>'settlementId'=${settlement.id} AND "details"->>'idempotencyKey'=${body.idempotencyKey} LIMIT 1`;
