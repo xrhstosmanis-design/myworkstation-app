@@ -14,9 +14,11 @@ Branch `feat/bulk-saved-mappings-20261226`. Παίδων και κάθε κατ�
 
 Branch `fix/adjustment-settled-invoices`. Η διόρθωση υπολοίπου προμηθευτή δηλώνει ποια τιμολόγια κλείνει· δεν ξαναπληρώνονται. LAB NOT TESTED. [Checkpoint](CHANGES/2026-12-26-adjustment-settled-invoices.md)
 
-## 26/12/2026 — Ανάλυση αποθέματος: τιμή ανά τεμάχιο, όχι ανά πακέτο · ASSIGNED Claude · AWAITING CI
+## 26/12/2026 — Ανάλυση αποθέματος: τιμή ανά τεμάχιο, όχι ανά πακέτο · ASSIGNED Claude · DEPLOYED 22:29
 
 Branch `fix/stock-analysis-unit-cost-20261226`. Κοινός κανόνας κόστους με την Αποθήκη, για όλα τα καταστήματα. [Checkpoint](CHANGES/2026-12-26-stock-analysis-unit-cost.md)
+
+Συνέχεια, AWAITING CI: Καταστροφές και απόθεμα ημερομηνίας, branch `fix/waste-snapshot-unit-cost-20261226`. [Checkpoint](CHANGES/2026-12-26-waste-snapshot-unit-cost.md)
 
 ## 26/12/2026 — Αυτόματη ΠΑΡΟΧΗ σε όλες τις κάρτες (κανόνας κατηγορίας) · ASSIGNED Claude · AWAITING CI
 
