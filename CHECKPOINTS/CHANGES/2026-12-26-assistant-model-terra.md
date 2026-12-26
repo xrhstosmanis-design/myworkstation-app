@@ -1,6 +1,6 @@
 # 26/12/2026 — Μοντέλο βοηθών: `gpt-6.1-terra`
 
-ASSIGNED Claude · έγκριση Χρήστου 26/12/2026 · στάδιο 1 `fix/platform-assistant-terra-20261226` DEPLOYED · LIVE PASS · στάδιο 2 `fix/owner-assistant-terra-20261226` AWAITING CI
+ASSIGNED Claude · έγκριση Χρήστου 26/12/2026 · στάδιο 1 `fix/platform-assistant-terra-20261226` DEPLOYED · LIVE PASS · στάδιο 2 `fix/owner-assistant-terra-20261226` CI PASS · DEPLOYED 26/12/2026
 
 - Στάδιο 1: ο βοηθός του Super Admin χρησιμοποιεί το `gpt-6.1-terra`, που έχει ήδη εγκεκριμένη τιμή. Επιστροφή στο προηγούμενο: `OPENAI_ASSISTANT_MODEL=gpt-5.6-sol`.
 - Στάδιο 2: ο Βοηθός Ιδιοκτήτη αλλάζει στο ίδιο μοντέλο. Τρεις πραγματικές ερωτήσεις στο στάδιο 1 πέρασαν: σωστή αναφορά και ημερομηνίες, επιλογή συσκευασίας σε ασαφή ονομασία, σωστή ποσότητα και αξία.

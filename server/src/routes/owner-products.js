@@ -1,3 +1,4 @@
+import {splitCardBarcodes} from '../lib/product-barcode-codes.js';
 import {fillDefaultVatDepartment} from "../lib/default-vat-department.js";
 import {recordPurchaseCostIncrease} from "../services/purchase-cost-increase-event.js";
 import {assertInventoryCardRights,inventoryDenied} from "../services/pos-inventory-access.js";
@@ -293,7 +294,7 @@ router.patch("/:productId/card",requireCompanyModule("INVENTORY"),async(req,res,
     if(!product)return res.status(404).json({error:"Δεν βρέθηκε το προϊόν."});
     if(!Array.isArray(req.body?.expectedBarcodeIds))return res.status(409).json({error:"Άνοιξε ξανά την καρτέλα πριν αποθηκεύσεις: απαιτείται έλεγχος της τρέχουσας αντιστοίχισης barcode."});
     const body=z.object({
-      expectedBarcodeIds:z.array(z.string().min(1)).max(30),
+      expectedBarcodeIds:z.array(z.string().min(1)).max(200),
       name:z.string().trim().min(2).max(250),sku:z.string().trim().max(80).optional().or(z.literal("")),description:z.string().trim().max(1000).optional().or(z.literal("")),supplierName:z.string().trim().max(250).optional().or(z.literal("")),
       categoryId:z.string().min(1).nullable().optional(),subcategoryId:z.string().min(1).nullable().optional(),categoryName:z.string().trim().max(160).optional().or(z.literal("")),unit:z.enum(["PIECE","KG","LITER","PACKAGE"]),salePrice:z.coerce.number().min(0),costPrice:z.coerce.number().min(0),
       vatRate:z.coerce.number().min(0).max(100),vatDepartmentId:z.string().min(1).optional(),vatVerified:z.boolean(),trackStock:z.boolean(),active:z.boolean(),
@@ -301,7 +302,7 @@ router.patch("/:productId/card",requireCompanyModule("INVENTORY"),async(req,res,
       allowDiscount:z.boolean().default(true),allowPosPriceChange:z.boolean().default(false),freeSalePrice:z.boolean().default(false),negativeStockWarning:z.boolean().default(false),isSet:z.boolean().default(false),isRecipe:z.boolean().default(false),
       discountA:z.coerce.number().min(0).max(100).default(0),discountB:z.coerce.number().min(0).max(100).default(0),discountC:z.coerce.number().min(0).max(100).default(0),
       supplierCodes:z.array(z.object({supplierId:z.string().min(1),supplierCode:z.string().trim().max(120).default("")})).max(100).default([]),
-      barcodes:z.array(z.object({barcode:z.string().trim().min(3).max(80),unitMultiplier:z.coerce.number().positive().max(100000),salePrice:z.coerce.number().min(0).nullable().optional(),name:z.string().trim().max(120).nullable().optional()})).max(30),
+      barcodes:z.array(z.object({barcode:z.string().trim().min(3).max(1000),unitMultiplier:z.coerce.number().positive().max(100000),salePrice:z.coerce.number().min(0).nullable().optional(),name:z.string().trim().max(120).nullable().optional()})).max(200),
       stores:z.array(z.object({storeId:z.string().min(1),active:z.boolean(),salePrice:z.coerce.number().min(0),minStock:z.coerce.number().min(0).nullable()})).max(500)
     }).parse(req.body||{});
     if(scope){
@@ -309,6 +310,7 @@ router.patch("/:productId/card",requireCompanyModule("INVENTORY"),async(req,res,
       body.salePrice=money(product.salePrice)??0;
       body.active=product.active;
     }
+    if(body.barcodes.some(row=>row.barcode.includes(",")))body.barcodes=await splitCardBarcodes(prisma,product.id,body.barcodes);
     const storeIds=[...new Set(body.stores.map(row=>row.storeId))];
     const validStores=await prisma.store.findMany({where:{companyId:company,active:true,id:{in:storeIds}},select:{id:true}});
     if(validStores.length!==storeIds.length)return res.status(400).json({error:"Υπάρχει μη έγκυρο κατάστημα."});

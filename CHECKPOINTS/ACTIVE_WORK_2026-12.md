@@ -6,6 +6,10 @@
 
 Branch `claude/supplier-expense-rule-1798282627`. Νέα πρόχειρα myDATA προμηθευτή με κανόνα (π.χ. ΚΕΝΤΡΟ ΚΙΝΗΤΗΣ: κάρτες) γίνονται αυτόματα εγκεκριμένο έξοδο χωρίς είδη/απόθεμα και αρχειοθετούνται. LAB NOT TESTED. [Checkpoint](CHANGES/2026-12-26-supplier-expense-rule.md)
 
+## 26/12/2026 — Ένα barcode ανά εγγραφή (κεντρικά) · παλιές πωλήσεις Δράκου · ASSIGNED Claude · AWAITING CI
+
+Branch `fix/split-joined-barcodes-20261226`, σε δύο βήματα. [Checkpoint](CHANGES/2026-12-26-one-barcode-per-row.md)
+
 ## 26/12/2026 — rapidsign και αυτόματη «Συμπλήρωση»: PASS στην παραγωγή · Claude
 
 Τα 3 πρόχειρα του ΚΕΝΤΡΟΥ ΚΙΝΗΤΗΣ στη Λυκόβρυση γέμισαν αυτόματα μετά το deploy (#5021, #5024) και συμφωνούν με το PDF του παρόχου γραμμή-γραμμή (κωδικός, ποσότητα) και με το myDATA στο σύνολο. Έλεγχος πρωτοτύπου από τον βοηθό κατ' εντολή ιδιοκτήτη. Manual: `docs/manual/invoices/PASS.md`, απλό PDF `MyWorkStation_Odigies_rapidsign_Grammes_2026-12-26.pdf`. Checkpoint: [`CHANGES/2026-12-25-rapidsign-lines.md`](CHANGES/2026-12-25-rapidsign-lines.md).

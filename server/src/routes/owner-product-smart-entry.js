@@ -1,3 +1,4 @@
+import {assertSingleBarcode} from '../lib/product-barcode-codes.js';
 import {fillDefaultVatDepartment} from "../lib/default-vat-department.js";
 import {executeHotTableBootstrap} from "../hot-table-schema.js";
 import {lookupInventoryProductBarcode} from '../lib/inventory-product-barcode-lookup.js';
@@ -124,7 +125,7 @@ router.get("/smart-entry/barcode/:barcode",requireCompanyModule("INVENTORY"),asy
 router.post("/smart-entry",requireCompanyModule("INVENTORY"),async(req,res,next)=>{
   try{
     const companyId=req.user.companyId;await ensureSchema();
-    const body=z.object({barcode:z.string().trim().min(6).max(80).optional().or(z.literal("")),name:z.string().trim().min(2).max(250),categoryId:z.string().min(1),subcategoryId:z.string().optional().nullable(),vatDepartmentId:z.string().optional().nullable(),vatRate:z.coerce.number().min(0).max(100),costPrice:z.coerce.number().min(0).default(0),salePrice:z.coerce.number().min(0),unit:z.enum(["PIECE","KG","LITER","PACKAGE"]).default("PIECE"),trackStock:z.boolean().default(true),active:z.boolean().default(true),initialStock:z.coerce.number().min(0).default(0),storeIds:z.array(z.string().min(1)).max(500)}).parse(req.body||{});
+    const body=z.object({barcode:z.string().trim().min(6).max(80).optional().or(z.literal("")),name:z.string().trim().min(2).max(250),categoryId:z.string().min(1),subcategoryId:z.string().optional().nullable(),vatDepartmentId:z.string().optional().nullable(),vatRate:z.coerce.number().min(0).max(100),costPrice:z.coerce.number().min(0).default(0),salePrice:z.coerce.number().min(0),unit:z.enum(["PIECE","KG","LITER","PACKAGE"]).default("PIECE"),trackStock:z.boolean().default(true),active:z.boolean().default(true),initialStock:z.coerce.number().min(0).default(0),storeIds:z.array(z.string().min(1)).max(500)}).parse(req.body||{});assertSingleBarcode(body.barcode);
     const category=(await prisma.$queryRaw`SELECT "id" FROM "ProductCategory" WHERE "id"=${body.categoryId} AND "companyId"=${companyId} AND "active"=true LIMIT 1`)[0];if(!category)return res.status(400).json({error:"Η κατηγορία δεν είναι έγκυρη."});
     if(body.subcategoryId){const sub=(await prisma.$queryRaw`SELECT "id" FROM "ProductSubcategory" WHERE "id"=${body.subcategoryId} AND "companyId"=${companyId} AND "categoryId"=${body.categoryId} AND "active"=true LIMIT 1`)[0];if(!sub)return res.status(400).json({error:"Η υποκατηγορία δεν ανήκει στην επιλεγμένη κατηγορία."})}
     if(body.barcode){const duplicate=await prisma.$queryRaw`SELECT p."id" FROM "ProductBarcode" pb JOIN "Product" p ON p."id"=pb."productId" WHERE p."companyId"=${companyId} AND pb."barcode"=${body.barcode} LIMIT 1`;if(duplicate[0])return res.status(409).json({error:"Το barcode υπάρχει ήδη σε άλλο προϊόν."})}

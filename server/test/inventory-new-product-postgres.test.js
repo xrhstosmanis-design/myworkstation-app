@@ -5,11 +5,12 @@ import crypto from 'node:crypto';
 import {z} from 'zod';
 import {inventoryStocktakeScopeAllowed} from '../src/lib/inventory-stocktake-scope.js';
 import {lockDraftInventoryStocktake} from '../src/lib/inventory-stocktake-draft.js';
+import {assertSingleBarcode} from '../src/lib/product-barcode-codes.js';
 
 function routes(db){
  const handlers=new Map();const Router=()=>({get:(p,...hs)=>handlers.set('GET'+p,hs),post:(p,...hs)=>handlers.set('POST'+p,hs)});
  const source=fs.readFileSync(new URL('../src/routes/inventory-v2-products.js',import.meta.url),'utf8').replace(/^import .*;\n/gm,'').replace(/^export .*;\n/gm,'');
- new Function('Router','z','crypto','prisma','inventoryStocktakeScopeAllowed','lockDraftInventoryStocktake',source)(Router,z,crypto,db,inventoryStocktakeScopeAllowed,lockDraftInventoryStocktake);
+ new Function('Router','z','crypto','prisma','inventoryStocktakeScopeAllowed','lockDraftInventoryStocktake','assertSingleBarcode',source)(Router,z,crypto,db,inventoryStocktakeScopeAllowed,lockDraftInventoryStocktake,assertSingleBarcode);
  return async(method,req)=>{let status=200,result,error;const res={status(n){status=n;return this},json(x){result=x;return this}};for(const h of handlers.get(method+'/stocktakes/:stocktakeId/'+(method==='GET'?'new-product-options':'products')))await h(req,res,e=>{error=e});return {status:error?.status||status,result,error}};
 }
 const request=(body={},user={},stocktakeId='take')=>({params:{stocktakeId},user:{id:'owner',companyId:'company',role:'OWNER',fullName:'Virtual Owner',...user},body});
