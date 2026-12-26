@@ -14,6 +14,10 @@ Branch `fix/store-alias-off-20261226`. Το «+» δεν παραδίδεται�
 
 Branch `feat/store-plus-address-20261226`. Αντί για προωθήσεις, διευθύνσεις με «+» στο κεντρικό γραμματοκιβώτιο, ενεργές χωρίς ρύθμιση. [Checkpoint](CHANGES/2026-12-26-store-email-aliases.md)
 
+## 26/12/2026 — Κλείδωμα εισόδου email και 2FA μετά από πολλά λάθη · ASSIGNED Claude · AWAITING CI
+
+Branch `fix/login-attempt-lock-20261226`. 15 λεπτά κλείδωμα, χωρίς αλλαγή σχήματος. [Checkpoint](CHANGES/2026-12-26-login-attempt-lock.md)
+
 ## 26/12/2026 — Διεύθυνση email ανά κατάστημα (ψευδώνυμο) · ASSIGNED Claude · AWAITING CI
 
 Branch `feat/store-mailboxes-20261226`. diadoxou@…, kat@… κ.λπ. ως Reply-To στα αιτήματα καρτέλας· ανενεργό μέχρι τις προωθήσεις στη φιλοξενία. [Checkpoint](CHANGES/2026-12-26-store-email-aliases.md)
