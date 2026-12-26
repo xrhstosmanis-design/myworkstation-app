@@ -25,6 +25,10 @@ Branch `fix/drakou-relink-pack-history-20261226`. [Checkpoint](CHANGES/2026-12-2
 
 Branch `feat/supplier-statement-replies-20261226`. Απαντήσεις προμηθευτών με κωδικό στο θέμα → ανάγνωση Excel/PDF → σύγκριση με τιμολόγια, πληρωμές, υπόλοιπο → email στον ιδιοκτήτη. Μόνο ανάγνωση. LAB NOT TESTED. [Checkpoint](CHANGES/2026-12-26-supplier-statement-replies.md)
 
+## 26/12/2026 — Μισθοδοσία: έλεγχος μήνα · ASSIGNED Claude · AWAITING CI
+
+Branch `feat/payroll-clear-view-20261226`. Κεντρικά. [Checkpoint](CHANGES/2026-12-26-payroll-month-check.md)
+
 ## 26/12/2026 — Ρυθμίσεις RBS: τμήματα ταμειακής ανά κατάστημα · `feat/rbs-store-departments` · ΠΡΟΧΕΙΡΟ
 
 Ο Super Admin περνά και επιβεβαιώνει τα τμήματα από την οθόνη. Τα έξι καταστήματα με ελεγμένο προφίλ δεν αλλάζουν. AWAITING CI. [Checkpoint](CHANGES/2026-12-26-rbs-store-departments.md)

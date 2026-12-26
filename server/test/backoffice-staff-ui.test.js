@@ -1528,7 +1528,7 @@ test('delegated payroll reads native periods, detail and preview while hiding wr
     if(path.endsWith('/me'))return {...identity,companyId:'a',stores:[...['a1','a2'].map(id=>({id,name:id.toUpperCase(),profile:'AUDITOR',capabilities:['payroll.read']})),{id:'a3',name:'A3',profile:'MANAGER',capabilities:[]}]};
     const storeId=options.headers['x-backoffice-store-id'],url=new URL(path,'https://isolated.invalid');
     const base=`/api/platform/store-modules/companies/a/stores/${storeId}/workforce-v2/payroll`;
-    assert.ok([`${base}/periods`,`${base}/periods/period-${storeId}`,`${base}/preview`].includes(url.pathname));
+    assert.ok([`${base}/periods`,`${base}/periods/period-${storeId}`,`${base}/preview`,`${base}/warnings`].includes(url.pathname));
     if(deny)throw Object.assign(new Error('Η πρόσβαση ανακλήθηκε.'),{status:403});
     if(url.pathname===`${base}/periods`)return {companyId:'a',storeId,items:[period(storeId)]};
     if(url.pathname===`${base}/periods/period-${storeId}`)return storeId==='a1'?oldDetail:detail(storeId);
