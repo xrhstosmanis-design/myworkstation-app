@@ -2,13 +2,14 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {z} from 'zod';
+import {assertSingleBarcode} from '../src/lib/product-barcode-codes.js';
 import {invoiceProductBarcodesCapability,invoiceProductCardCapability,staffCompanyRequestCapability} from '../../shared/backoffice-staff-company.mjs';
 import {staffRequestCapability} from '../../shared/backoffice-staff.mjs';
 
 const source=readFileSync(new URL('../src/services/staff-invoice-company-product.js',import.meta.url),'utf8')
  .replace(/^import .*;$/gm,'').replace('export async function','async function');
 const create=new Function('randomUUID','z','invoiceProductBarcodesCapability','invoiceProductCardCapability',
- 'requireStaffAction','requireStaffGrant','staffError','requireStaffCompanyGrant',source+';return staffInvoiceCompanyProduct');
+ 'requireStaffAction','requireStaffGrant','staffError','requireStaffCompanyGrant','assertSingleBarcode',source+';return staffInvoiceCompanyProduct');
 const updatedAt='2026-11-22T09:40:00.000Z';
 
 function fixture({kind='card',method='PATCH',deny=false,duplicate=false,product={},body={}}={}){
@@ -46,7 +47,7 @@ function fixture({kind='card',method='PATCH',deny=false,duplicate=false,product=
   async(db,actor,store,cap)=>{assert.equal(db,tx);assert.equal(actor,user);assert.equal(store,'store');trace.push(cap)},
   (status=403,code='denied')=>Object.assign(new Error(code),{status,code}),
   async(db,actor,cap)=>{assert.equal(db,tx);assert.equal(actor.id,'actor');assert.equal(actor.companyId,'company');assert.equal(actor.storeId,undefined);trace.push(cap);
-   if(deny)throw Object.assign(new Error('denied'),{status:403})});
+   if(deny)throw Object.assign(new Error('denied'),{status:403})},assertSingleBarcode);
  return {trace,run:()=>run({$transaction:async fn=>fn(tx)},req,kind)};
 }
 

@@ -2,6 +2,10 @@
 
 Συνέχεια του [`ACTIVE_WORK_2026.md`](ACTIVE_WORK_2026.md), που έφτασε τα ~460 KB και παραμένει **ανέπαφο ιστορικό** (358 εγγραφές έως 18/12/2026). Εφαρμογή του κοινού κανόνα συνέχειας στο [`COMMON_WORK_RULE.md`](../docs/roadmap/COMMON_WORK_RULE.md): όταν το Markdown μεγαλώσει, συνεχίζουμε σε νέο αρχείο με σύνδεσμο προς το προηγούμενο.
 
+## 26/12/2026 — Ένα barcode ανά εγγραφή (κεντρικά) · παλιές πωλήσεις Δράκου · ASSIGNED Claude · AWAITING CI
+
+Branch `fix/split-joined-barcodes-20261226`, σε δύο βήματα. [Checkpoint](CHANGES/2026-12-26-one-barcode-per-row.md)
+
 ## 26/12/2026 — rapidsign και αυτόματη «Συμπλήρωση»: PASS στην παραγωγή · Claude
 
 Τα 3 πρόχειρα του ΚΕΝΤΡΟΥ ΚΙΝΗΤΗΣ στη Λυκόβρυση γέμισαν αυτόματα μετά το deploy (#5021, #5024) και συμφωνούν με το PDF του παρόχου γραμμή-γραμμή (κωδικός, ποσότητα) και με το myDATA στο σύνολο. Έλεγχος πρωτοτύπου από τον βοηθό κατ' εντολή ιδιοκτήτη. Manual: `docs/manual/invoices/PASS.md`, απλό PDF `MyWorkStation_Odigies_rapidsign_Grammes_2026-12-26.pdf`. Checkpoint: [`CHANGES/2026-12-25-rapidsign-lines.md`](CHANGES/2026-12-25-rapidsign-lines.md).

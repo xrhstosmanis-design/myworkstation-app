@@ -1,8 +1,9 @@
+import {barcodeValues} from './product-barcode-codes.js';
 import crypto from 'node:crypto';
 import {z} from 'zod';
 import {scannedCashReturnPlan} from '../../../shared/pos-package-return.mjs';
 import {readStockPackage,changePackageStock,packageLock,packageError} from './pos-stock-packages.js';
-export const scannedReturnItems=z.object({items:z.array(z.object({productId:z.string().min(1).max(200),quantity:z.number().finite().positive().max(999999),barcode:z.string().max(100).nullable().optional()})).min(1).max(200)}).strict();
+export const scannedReturnItems=z.object({items:z.array(z.object({productId:z.string().min(1).max(200),quantity:z.number().finite().positive().max(999999),barcode:z.string().max(1000).nullable().optional()})).min(1).max(200)}).strict();
 export const scannedReturnSchema=scannedReturnItems.extend({requestId:z.string().uuid(),quoteHash:z.string().regex(/^[a-f0-9]{64}$/),sessionId:z.string().min(1),confirmed:z.literal(true)}).strict();
 export const scannedReturnStatements=[`CREATE TABLE IF NOT EXISTS "PosScannedCashReturn"("id" TEXT PRIMARY KEY,"companyId" TEXT NOT NULL,"storeId" TEXT NOT NULL,"terminalPos" TEXT NOT NULL,"actorId" TEXT NOT NULL,"requestHash" TEXT NOT NULL,"resultJson" JSONB NOT NULL,"createdAt" TIMESTAMPTZ NOT NULL DEFAULT NOW())`];
 const hash=value=>crypto.createHash('sha256').update(JSON.stringify(value)).digest('hex');
@@ -27,7 +28,7 @@ export async function quoteScannedCashReturn(db,scope,input){
   const automatic=await db.$queryRaw`SELECT "productId" FROM "PreparationRecipeLine" WHERE "companyId"=${companyId} AND "productId" IN (${p.id},${config?.baseProductId||p.id}) AND "automatic"=TRUE LIMIT 1`;
   if(automatic.length)throw packageError('Για είδος με αυτόματη συνταγή χρησιμοποίησε την επιστροφή της αρχικής συναλλαγής.');
   let storePrice=Number(p.salePrice);
-  if(item.barcode){const code=(await db.$queryRaw`SELECT "salePrice" FROM "ProductBarcode" WHERE "productId"=${p.id} AND "barcode"=${item.barcode}`)[0];if(!code)throw packageError('Το barcode δεν ανήκει στο είδος.');if(!config&&code.salePrice!=null)storePrice=Number(code.salePrice);}
+  if(item.barcode){const code=(await db.$queryRaw`SELECT "salePrice" FROM "ProductBarcode" WHERE "productId"=${p.id} AND "barcode"=ANY(${[item.barcode,...barcodeValues(item.barcode)]}::text[]) LIMIT 1`)[0];if(!code)throw packageError('Το barcode δεν ανήκει στο είδος.');if(!config&&code.salePrice!=null)storePrice=Number(code.salePrice);}
   const baking=await db.$queryRaw`SELECT "productId" FROM "StoreBakingPolicy" WHERE "companyId"=${companyId} AND "storeId"=${storeId} AND "productId"=${p.id} LIMIT 1`;
   if(baking.length)throw packageError('Για είδος ψημένων χρησιμοποίησε την επιστροφή της αρχικής συναλλαγής.');
   if(config){const base=(await db.$queryRaw`SELECT p."id" FROM "Product" p JOIN "StoreProduct" sp ON sp."productId"=p."id" AND sp."storeId"=${storeId} AND sp."active"=TRUE WHERE p."companyId"=${companyId} AND p."id"=${config.baseProductId} AND p."active"=TRUE AND p."trackStock"=TRUE`)[0];if(!base)throw packageError('Το βασικό είδος συσκευασίας δεν είναι διαθέσιμο.');}

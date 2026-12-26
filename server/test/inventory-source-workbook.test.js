@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import crypto from "node:crypto";
 import XLSX from "xlsx";
+import {barcodeValues} from '../src/lib/product-barcode-codes.js';
 import {z} from "zod";
 import {attachSourceWorkbook,validateSourceDepartments} from "../src/routes/inventory-source-workbook.js";
 import {assertSourceCostStorage,fitsSourcePrice,ensureProductCostPrecision} from "../src/product-cost-precision.js";
@@ -34,7 +35,7 @@ function harness(db){
   const routes=new Map();let access;
   const router={use:fn=>{access=fn},post:(p,fn)=>routes.set(p,fn)};
   const source=fs.readFileSync(new URL("../src/routes/inventory-archive-import.js",import.meta.url),"utf8").replace(/^import .*;$/gm,"").replace(/^export /gm,"").replace("default router;","return {router,readWorkbook,normalizeRows,classify,prepareArchiveRows};");
-  const functions=new Function("Router","z","crypto","XLSX","prisma","importFullArchive","ensureProductCompanySchema","ensureVatDepartmentSchema","attachSourceWorkbook","validateSourceDepartments","assertSourceCostStorage","fitsSourcePrice",source)(()=>router,z,crypto,XLSX,db,importFullArchive,async()=>{},async()=>{},attachSourceWorkbook,validateSourceDepartments,assertSourceCostStorage,fitsSourcePrice);
+  const functions=new Function("Router","z","crypto","XLSX","prisma","importFullArchive","ensureProductCompanySchema","ensureVatDepartmentSchema","attachSourceWorkbook","validateSourceDepartments","assertSourceCostStorage","fitsSourcePrice","barcodeValues",source)(()=>router,z,crypto,XLSX,db,importFullArchive,async()=>{},async()=>{},attachSourceWorkbook,validateSourceDepartments,assertSourceCostStorage,fitsSourcePrice,barcodeValues);
   return {...functions,async call(path,body,user={id:"owner",role:"OWNER",companyId:"company"}){
     const req={body,user},res={statusCode:200,status(code){this.statusCode=code;return this},json(body){this.body=body;return this}};let allowed=false,error;
     access(req,res,()=>{allowed=true});if(allowed)await routes.get(path)(req,res,e=>{error=e});
