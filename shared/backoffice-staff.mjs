@@ -268,7 +268,7 @@ export function staffRequestCapability(method,path,body={},query={}){
  const report=storeReportRequestCapability(method,path);if(report)return report;
  if(method==='GET'&&path==='/api/commerce/sales/unsold-products')return 'unsold-products.read';
  // Εκκρεμείς ετικέτες ραφιού (21/12/2026): προβολή και σήμανση «τυπώθηκε» με το δικαίωμα εκτύπωσης ετικετών.
- if((method==='GET'&&/^\/api\/shelf-labels\/stores\/[^/]+\/pending$/.test(path))||(method==='POST'&&/^\/api\/shelf-labels\/stores\/[^/]+\/printed$/.test(path)))return 'products.print';
+ if((method==='GET'&&/^\/api\/shelf-labels\/stores\/[^/]+\/(?:pending|promotions)$/.test(path))||(method==='POST'&&/^\/api\/shelf-labels\/stores\/[^/]+\/printed$/.test(path)))return 'products.print';
  if(method==='GET'&&path==='/api/store-pos/sales/journal')return 'sales-journal.read';
   if(method==='GET'&&/^\/api\/store-chat\/stores\/[^/]+\/messages(?:\/search|\/[^/]+\/attachment)?$/.test(path))return 'chat.read';
   if(method==='GET'&&/^\/api\/store-pos\/stores\/[^/]+\/online-radio$/.test(path))return 'radio.read';

@@ -1163,3 +1163,6 @@ Owner: σελίδα Claude. Branch `fix/combined-invoices-duplicate-20261227`. �
 ## 27/12/2026 — Έναντι σε τιμολόγιο μόνο από myDATA · CODE / AWAITING CI · LAB NOT TESTED
 
 Owner: σελίδα Claude. Branch `fix/advance-mydata-invoice-20261227`. Λεπτομέρειες: `CHECKPOINTS/CHANGES/2026-12-27-advance-mydata-invoice.md`.
+
+## 2026-12-27 — Ταμπελάκια προσφορών (POS ετικέτες)
+- Branch `promo-shelf-tags`. Checkpoint: `CHECKPOINTS/CHANGES/2026-12-27-promo-shelf-tags.md`. Μόνο ανάγνωση· PDF για καταστήματα.
