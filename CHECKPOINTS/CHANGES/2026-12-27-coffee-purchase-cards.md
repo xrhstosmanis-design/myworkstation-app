@@ -12,7 +12,7 @@
 - **«ΓΑΛΑ 0%»:** νέα επιλογή χωρίς χρέωση (έγκριση 09:32). Φαίνεται στο ταμείο μόνο όπου έχει συνδεθεί κάρτα αγοράς. Στα κρύα το άλλο γάλα παίρνει τη δόση της συνταγής.
 - **Online παραγγελίες:** ο ίδιος κανόνας, με σωστή μετατροπή GR→KG και ML→LITER.
 - **Ρύθμιση:** `GET/POST /api/management/preparation/stores/:storeId/setup` (Ιδιοκτήτης/διαχείριση, προεπισκόπηση, έλεγχος έκδοσης, audit) και εργαλεία `mws_coffee_recipes`, `mws_prepare_coffee_recipes`. Συνταγή που ορίζεται έτσι δεν ξαναγράφεται από το αρχικό πρότυπο.
-- **Lifecycle guard:** τρίτο ελεγμένο σώμα της `mws_consume_preparation_stock_from_pos_audit`. Τα δύο προηγούμενα παραμένουν δεκτά.
+- **Lifecycle guard:** τρίτο ελεγμένο σώμα της `mws_consume_preparation_stock_from_pos_audit`. Τα δύο προηγούμενα παραμένουν δεκτά. Ενημερώθηκε μόνο το SHA-256 του `store-lifecycle-executor.js` στο `backoffice-company-compatibility.proposed.json`, όπως σε κάθε ελεγμένη αλλαγή του αρχείου.
 
 ## Τι δεν αλλάζει
 Τιμές, υπάρχον απόθεμα, παλιές πωλήσεις, φορολογικά, δομή βάσης.
