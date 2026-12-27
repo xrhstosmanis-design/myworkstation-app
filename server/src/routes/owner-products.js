@@ -496,11 +496,13 @@ router.patch("/:productId/prices",requireCompanyModule("INVENTORY"),async(req,re
     if(!product)return res.status(404).json({error:"Δεν βρέθηκε το προϊόν."});
     const body=z.object({
       basePrice:z.coerce.number().min(0),
+      active:z.boolean().optional(),
       vatRate:z.coerce.number().min(0).max(100).optional(),
       vatVerified:z.boolean().optional(),
       stores:z.array(z.object({storeId:z.string().min(1),active:z.boolean(),salePrice:z.coerce.number().min(0).nullable()})).max(500)
     }).parse(req.body||{});
     if(scope){
+      if(body.active!==undefined&&body.active!==product.active)throw inventoryDenied();
       if(!scope.capabilities.edit&&(body.vatRate!==undefined&&Number(body.vatRate)!==Number(product.vatRate)||body.vatVerified!==undefined&&body.vatVerified!==product.vatVerified))throw inventoryDenied();
       if(!scope.capabilities.edit){const current=await prisma.$queryRaw`SELECT "active" FROM "StoreProduct" WHERE "storeId"=${scope.storeId} AND "productId"=${product.id}`;if(body.stores.some(row=>row.active!==current[0]?.active))throw inventoryDenied();}
       body.basePrice=money(product.salePrice)??0;
@@ -513,7 +515,7 @@ router.patch("/:productId/prices",requireCompanyModule("INVENTORY"),async(req,re
       if(oldBase!==body.basePrice){
         await tx.$executeRaw`INSERT INTO "ProductPriceHistory" ("id","companyId","productId","oldPrice","newPrice","changeType","createdByUserId") VALUES (${uid()},${company},${product.id},${oldBase},${body.basePrice},'BASE_PRICE',${scope?null:req.user.id})`;
       }
-      await tx.$executeRaw`UPDATE "Product" SET "salePrice"=${body.basePrice},"vatRate"=${body.vatRate??money(product.vatRate)??0},"vatVerified"=${body.vatVerified??product.vatVerified},"updatedAt"=CURRENT_TIMESTAMP WHERE "id"=${product.id}`;
+      await tx.$executeRaw`UPDATE "Product" SET "salePrice"=${body.basePrice},"vatRate"=${body.vatRate??money(product.vatRate)??0},"vatVerified"=${body.vatVerified??product.vatVerified},"active"=${body.active??product.active},"updatedAt"=CURRENT_TIMESTAMP WHERE "id"=${product.id}`;
       for(const config of body.stores){
         const oldRows=await tx.$queryRaw`SELECT "salePrice","active" FROM "StoreProduct" WHERE "storeId"=${config.storeId} AND "productId"=${product.id} LIMIT 1`;
         const old=oldRows[0];
