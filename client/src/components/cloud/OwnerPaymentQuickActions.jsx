@@ -12,6 +12,7 @@ import StorePosPaymentsModal from "../store/StorePosPaymentsModal.jsx";
 import OwnerExpenseRecoveryPanel from "./OwnerExpenseRecoveryPanel.jsx";
 import PaymentMethodCorrectionPanel from "./PaymentMethodCorrectionPanel.jsx";
 import ClosedShiftCreditPanel from "./ClosedShiftCreditPanel.jsx";
+import DuplicatePaymentPanel from "./DuplicatePaymentPanel.jsx";
 
 const categories=[
   {id:"INVOICE",label:"Πληρωμή Τιμολογίου",type:"SUPPLIER_PAYMENT",icon:FileText,document:true},
@@ -56,6 +57,7 @@ export default function OwnerPaymentQuickActions({api,store,onChanged,delegatedC
   const methodCorrectionAllowed=delegated?delegatedCapabilities.includes('payments.correct-method'):ownerRoles.has(user?.role);
   const closedCreditAllowed=!delegated&&(user?.role==='OWNER'||user?.role==='ADMIN'||user?.role==='SUPER_ADMIN'||user?.isSuperAdmin===true);
   const [closedCreditOpen,setClosedCreditOpen]=useState(false);
+  const [duplicatePaymentOpen,setDuplicatePaymentOpen]=useState(false);
   const [cardBankOpen,setCardBankOpen]=useState(false);
   const toolAllowed=key=>!delegated||delegatedCapabilities.includes(key),toolApi=key=>delegated?ownerToolApi(api,key):api;
   const cashTransferAllowed=!delegated||delegatedCapabilities.includes('payments.cash-transfer');
@@ -176,6 +178,7 @@ export default function OwnerPaymentQuickActions({api,store,onChanged,delegatedC
       {toolAllowed('payments.business-picture')&&<button type="button" onClick={()=>setBusinessOpen(true)} style={{...tileStyle,border:"2px solid #1769e0",background:"linear-gradient(180deg,#eff6ff,#e8f1ff)"}}><span style={{width:44,height:44,borderRadius:13,display:"grid",placeItems:"center",background:"#dbeafe",color:"#1457b8"}}><ChartNoAxesCombined size={23}/></span><span><b style={{display:"block",fontSize:14,color:"#102f59"}}>Εικόνα Επιχειρήσεις</b><small style={{color:"#496b95"}}>Πωλήσεις · αγορές · ΦΠΑ · κέρδος · έξοδα</small></span></button>}
       {methodCorrectionAllowed&&<button type="button" style={tileStyle} onClick={()=>setMethodCorrectionOpen(true)}><Banknote size={22}/><span><b>Διόρθωση τρόπου πληρωμής</b><small style={{display:"block"}}>Δόθηκαν μετρητά αλλά γράφτηκε τράπεζα/κάρτα</small></span></button>}
       {closedCreditAllowed&&<button type="button" style={tileStyle} onClick={()=>setClosedCreditOpen(true)}><ReceiptText size={22}/><span><b>Πιστωτικό σε κλειστή βάρδια</b><small style={{display:"block"}}>Ο πωλητής πήρε λιγότερα, το πιστωτικό δεν πέρασε</small></span></button>}
+      {closedCreditAllowed&&<button type="button" style={tileStyle} onClick={()=>setDuplicatePaymentOpen(true)}><ReceiptText size={22}/><span><b>Διπλή πληρωμή σε κλειστή βάρδια</b><small style={{display:"block"}}>Γράφτηκε δύο φορές, τα χρήματα δόθηκαν μία</small></span></button>}
       {!delegated&&user?.role==="OWNER"&&<button type="button" style={tileStyle} onClick={()=>setExpenseRecoveryOpen(true)}><WalletCards size={22}/><span><b>Σύνδεση εξόδου με προμηθευτή</b><small style={{display:"block"}}>Υπάρχουσα πληρωμή · χωρίς νέα εκταμίευση</small></span></button>}
       {visibleCategories.map(category=>{const Icon=category.icon;return <button key={category.id} type="button" onClick={()=>open(category)} style={tileStyle}><span style={{width:44,height:44,borderRadius:13,display:"grid",placeItems:"center",background:"#eaf2ff",color:"#1769e0"}}><Icon size={22}/></span><span><b style={{display:"block",fontSize:14,color:"#12233d"}}>{category.label}</b><small style={{color:"#718096"}}>{category.type==="TRANSFER_AMOUNT"?"Ιδιοκτήτης → Ταμείο · μετρητά":category.type==="SUPPLIER_PAYMENT"?"Προμηθευτές / παραστατικά":"Κατηγορία εξόδου"}</small></span></button>})}
       {delegated&&delegatedCapabilities.includes('payments.card-bank')&&<button type="button" onClick={()=>setCardBankOpen(value=>!value)} style={tileStyle}><FileSpreadsheet size={22}/><span><b>Έλεγχος καρτών με τράπεζα</b><small style={{display:"block"}}>Σύγκριση πωλήσεων με κάρτα</small></span></button>}
@@ -206,6 +209,7 @@ export default function OwnerPaymentQuickActions({api,store,onChanged,delegatedC
     {transferOpen&&<StoreCashTransferModal key={store.id} api={api} store={store} direction="IN" allowed={allowed&&cashTransferAllowed} onClose={()=>setTransferOpen(false)} onChanged={()=>{load();onChanged?.()}}/>}
     {methodCorrectionOpen&&methodCorrectionAllowed&&<PaymentMethodCorrectionPanel key={store.id} api={api} store={store} onClose={()=>setMethodCorrectionOpen(false)} onChanged={()=>{load();onChanged?.()}}/>}
     {closedCreditOpen&&closedCreditAllowed&&<ClosedShiftCreditPanel key={store.id} api={api} store={store} onClose={()=>setClosedCreditOpen(false)} onChanged={()=>{load();onChanged?.()}}/>}
+    {duplicatePaymentOpen&&closedCreditAllowed&&<DuplicatePaymentPanel key={store.id} api={api} store={store} onClose={()=>setDuplicatePaymentOpen(false)} onChanged={()=>{load();onChanged?.()}}/>}
     {expenseRecoveryOpen&&!delegated&&user?.role==="OWNER"&&<OwnerExpenseRecoveryPanel key={store.id} api={api} store={store} onClose={()=>setExpenseRecoveryOpen(false)} setMessage={setMessage}/>}
     {cardBankOpen&&delegated&&delegatedCapabilities.includes('payments.card-bank')&&<CardBankReconciliationPanel key={store.id} api={toolApi('payments.card-bank')} storeId={store.id}/>}
     {businessOpen&&<OwnerBusinessPicture api={toolApi('payments.business-picture')} store={store} onClose={()=>setBusinessOpen(false)}/>}

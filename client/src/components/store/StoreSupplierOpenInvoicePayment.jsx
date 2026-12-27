@@ -66,7 +66,7 @@ export default function StoreSupplierOpenInvoicePayment({api,store,suppliers=[],
 
   const startCamera=async()=>{try{stopCamera();const next=await cameraSession.open();if(!next)return;setStream(next);setCameraOpen(true);setTimeout(()=>{if(videoRef.current&&cameraSession.current(epoch))videoRef.current.srcObject=next},0);const epoch=cameraSession.checkpoint()}catch(error){setMessage?.(`❌ ${error.message}`)}};
   const capture=async()=>{const epoch=cameraSession.checkpoint();try{const file=await captureCameraFrame(videoRef.current,{name:`parastatiko-${Date.now()}.jpg`,isCurrent:()=>cameraSession.current(epoch)});if(!file)return;stopCamera();chooseFile(file)}catch(error){setMessage?.(`❌ ${error.message}`)}};
-  const submit=async()=>{
+  const submit=async(duplicateAcknowledged=false)=>{
     if(submitting.current)return;
     const rows=items.map(item=>({purchaseDocumentId:item.id,amount:num(allocations[item.id])})).filter(row=>row.amount>0);
     if(!selected)return setMessage?.("❌ Επίλεξε προμηθευτή.");
@@ -82,11 +82,13 @@ export default function StoreSupplierOpenInvoicePayment({api,store,suppliers=[],
     try{
       let attachment=null;
       if(file){const documentFile=await bundleDocumentPhotos(files,{maxBytes:1200000});attachment={dataUrl:await readFile(documentFile),filename:documentFile.name||"apodeixi.jpg"}}
-      const result=await api(`/api/transactions/stores/${encodeURIComponent(store.id)}/supplier-settlements`,{method:"POST",body:JSON.stringify({supplierId,paymentMethod,totalAmount:total,advanceAcknowledged,paidAt:greeceDateTimeToIso(paidAt),note:note.trim()||null,attachment,evidenceMode:file?"DOCUMENT":"NO_DOCUMENT",noDocumentAcknowledged:!file&&noDocumentAcknowledged,allocations:rows,idempotencyKey:paymentKey.current})});
+      const result=await api(`/api/transactions/stores/${encodeURIComponent(store.id)}/supplier-settlements`,{method:"POST",body:JSON.stringify({supplierId,paymentMethod,totalAmount:total,advanceAcknowledged,...(duplicateAcknowledged===true?{duplicateAcknowledged:true}:{}),paidAt:greeceDateTimeToIso(paidAt),note:note.trim()||null,attachment,evidenceMode:file?"DOCUMENT":"NO_DOCUMENT",noDocumentAcknowledged:!file&&noDocumentAcknowledged,allocations:rows,idempotencyKey:paymentKey.current})});
       if(paymentMethod==="CASH_SHIFT")try{window.dispatchEvent(new CustomEvent("myworkstation:cash-drawer-request",{detail:{reason:"SUPPLIER_PAYMENT",amount:total,storeId:store.id,transactionId:result?.transaction?.id}}))}catch{}
       const success=`✅ Πληρωμή ${euro(total)} για ${selected.name} ${result?.status==="CONFIRMED"?"επιβεβαιώθηκε ως πληρωμή ιδιοκτήτη":"καταχωρίστηκε σε αναμονή ελέγχου"}. Δεν αλλάζει δεύτερη φορά κανένα τιμολόγιο ή απόθεμα.`;setFeedback({ok:true,text:success});setMessage?.(success);
       setItems([]);setAllocations({});setPaidAmount("");setAdvanceAcknowledged(false);setFiles([]);setNote("");setNoDocumentAcknowledged(false);paymentKey.current=key();onChanged?.();onCompleted?.();
-    }catch(error){const failure=`❌ ${error?.message||"Δεν καταχωρίστηκε η πληρωμή."}`;setFeedback({ok:false,text:failure});setMessage?.(failure)}finally{submitting.current=false;setBusy(false)}
+    }catch(error){
+      if(duplicateAcknowledged!==true&&String(error?.message||"").startsWith("Πιθανή διπλή πληρωμή")&&window.confirm(`${error.message}\n\nΔόθηκαν ΞΑΝΑ ${euro(total)}; Πάτησε OK μόνο αν είναι δεύτερη, ξεχωριστή πληρωμή.`)){submitting.current=false;return await submit(true)}
+      const failure=`❌ ${error?.message||"Δεν καταχωρίστηκε η πληρωμή."}`;setFeedback({ok:false,text:failure});setMessage?.(failure)}finally{submitting.current=false;setBusy(false)}
   };
   return <div className="pos-payment-form-v3-root pos-open-invoice-form">
     <div style={{padding:"10px 12px",borderRadius:10,background:"#e9f8f1",fontWeight:900,color:"#0b6249",marginBottom:10}}>Πληρωμή ανοιχτών τιμολογίων — βλέπεις μόνο τις οφειλές του επιλεγμένου προμηθευτή. Η επιβεβαίωση γίνεται στο BackOffice.</div>
