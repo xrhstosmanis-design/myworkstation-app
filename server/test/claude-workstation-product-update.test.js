@@ -10,7 +10,7 @@ function stub() {
   const native = async (g, r) => {calls.push(r);
     if (r.path === '/api/owner-products/catalog') return {ok: true, status: 200, data: db[r.query.productId] ? [db[r.query.productId]] : []};
     const m = r.path.match(/^\/api\/owner-products\/([^/]+)\/prices$/);
-    if (m && r.method === 'PATCH') {const p = db[m[1]]; p.salePrice = String(r.body.basePrice); if (r.body.vatRate !== undefined) p.vatRate = r.body.vatRate;
+    if (m && r.method === 'PATCH') {const p = db[m[1]]; p.salePrice = String(r.body.basePrice); if (r.body.vatRate !== undefined) p.vatRate = r.body.vatRate; if (r.body.active !== undefined) p.active = r.body.active;
       for (const s of r.body.stores) Object.assign(p.stores.find(x => x.storeId === s.storeId), {salePrice: String(s.salePrice), active: s.active});
       return {ok: true, status: 200, data: {ok: true}};}
     return {ok: false, status: 404};};
@@ -55,6 +55,27 @@ test('retail by percent with cost/margin preview; below-cost warning; only exist
   const low = await callClaudeTool(grant(), 'mws_prepare_product_update', {storeId: 'st1', items: [{productId: 'p1', salePrice: 0.3}]}, ctx);
   assert.match(low.changes[0].warning, /κόστος/); assert.equal(low.belowCost, 1);
   await assert.rejects(callClaudeTool(grant(), 'mws_prepare_product_update', {storeId: 'st1', items: [{productId: 'p1', salePrice: 1, changePercent: 5}]}, ctx), {code: 'MWS_INVALID_ARGUMENTS'});
+});
+
+test('activation opens the central card too; another store is never opened silently', async () => {
+  const {calls, db, ctx} = stub();
+  db.p1.active = false; db.p1.stores[0].active = false;
+  const blocked = await callClaudeTool(grant(), 'mws_prepare_product_update', {storeId: 'st1', items: [{productId: 'p1', active: true}]}, ctx);
+  assert.equal(blocked.ok, false); assert.match(blocked.rows[0].why, /Β.*ALL_STORES/);
+  db.p1.stores[1].active = false;
+  const p = await callClaudeTool(grant(), 'mws_prepare_product_update', {storeId: 'st1', items: [{productId: 'p1', active: true}]}, ctx);
+  assert.equal(p.changes[0].before.active, false); assert.match(p.changes[0].opensCard, /κεντρική/);
+  assert.equal((await callClaudeTool(grant(), 'mws_confirm', {confirmationId: p.confirmationId}, ctx)).done, 1);
+  assert.deepEqual(calls.find(c => c.method === 'PATCH').body, {basePrice: 0.5, active: true, stores: [{storeId: 'st1', active: true, salePrice: 0.5}]});
+  assert.equal(db.p1.active, true); assert.equal(db.p1.stores[1].active, false);
+  // Ήδη ανοιχτό στο κατάστημα αλλά κλειστή κεντρική καρτέλα: η προεπισκόπηση το δείχνει ανενεργό.
+  db.p1.active = false;
+  const again = await callClaudeTool(grant(), 'mws_prepare_product_update', {storeId: 'st1', scope: 'ALL_STORES', items: [{productId: 'p1', active: true}]}, ctx);
+  assert.equal(again.changes[0].before.active, false);
+  // Απενεργοποίηση ή τιμή δεν πειράζουν την κεντρική καρτέλα.
+  const price = await callClaudeTool(grant(), 'mws_prepare_product_update', {storeId: 'st1', items: [{productId: 'p1', salePrice: 1}]}, ctx);
+  await callClaudeTool(grant(), 'mws_confirm', {confirmationId: price.confirmationId}, ctx);
+  assert.equal('active' in calls.filter(c => c.method === 'PATCH').at(-1).body, false);
 });
 
 test('§5 product card: name/category/barcode via narrow routes, nothing else sent', async () => {
