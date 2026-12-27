@@ -22,23 +22,46 @@ export async function ensurePreparationBatchTable(){
  await prisma.$executeRawUnsafe(`CREATE TABLE IF NOT EXISTS "PreparationStockConsumption" ("id" TEXT PRIMARY KEY,"companyId" TEXT NOT NULL,"storeId" TEXT NOT NULL,"saleId" TEXT NOT NULL,"batchId" TEXT NOT NULL,"sourceProductId" TEXT NOT NULL,"ingredientProductId" TEXT NOT NULL,"modifierId" TEXT,"quantity" NUMERIC(14,4) NOT NULL,"unit" TEXT NOT NULL DEFAULT 'PCS',"kind" TEXT NOT NULL,"createdAt" TIMESTAMPTZ NOT NULL DEFAULT NOW())`);
  await prisma.$executeRawUnsafe(`CREATE INDEX IF NOT EXISTS "PreparationStockConsumption_sale_idx" ON "PreparationStockConsumption"("companyId","storeId","saleId")`);
  await prisma.$executeRawUnsafe(`CREATE UNIQUE INDEX IF NOT EXISTS "PreparationStockConsumption_once_idx" ON "PreparationStockConsumption"("batchId","sourceProductId","ingredientProductId",COALESCE("modifierId",''),"kind")`);
+ // Κάρτα αγοράς σε τεμάχια: το «περιεχόμενο ανά τεμάχιο» είναι γραμμή PreparationRecipeLine με
+ // "automatic"=FALSE (υλικό → κάρτα αγοράς, π.χ. 1500 ML ανά τεμάχιο). Οι πωλήσεις διαβάζουν μόνο automatic=TRUE.
  await prisma.$executeRawUnsafe(`
    CREATE OR REPLACE FUNCTION mws_preparation_stock_quantity(
      ingredient_id TEXT, company_id TEXT, recipe_quantity NUMERIC, recipe_unit TEXT
    ) RETURNS TABLE (quantity NUMERIC, unit TEXT) AS $$
-     SELECT CASE
-              WHEN recipe_unit = 'GR' AND p."unit" = 'KG' THEN ROUND(recipe_quantity / 1000, 4)
-              WHEN recipe_unit = 'ML' AND p."unit" = 'LITER' THEN ROUND(recipe_quantity / 1000, 4)
-              ELSE recipe_quantity
-            END,
-            CASE
-              WHEN recipe_unit = 'GR' AND p."unit" = 'KG' THEN 'KG'
-              WHEN recipe_unit = 'ML' AND p."unit" = 'LITER' THEN 'LITER'
-              ELSE recipe_unit
-            END
-       FROM (SELECT 1) seed
-       LEFT JOIN "Product" p ON p."id" = ingredient_id AND p."companyId" = company_id;
-   $$ LANGUAGE sql STABLE
+   DECLARE card_unit TEXT; content NUMERIC;
+   BEGIN
+     SELECT p."unit" INTO card_unit FROM "Product" p WHERE p."id"=ingredient_id AND p."companyId"=company_id;
+     IF recipe_unit='GR' AND card_unit='KG' THEN RETURN QUERY SELECT ROUND(recipe_quantity/1000,4),'KG'::text; RETURN; END IF;
+     IF recipe_unit='ML' AND card_unit='LITER' THEN RETURN QUERY SELECT ROUND(recipe_quantity/1000,4),'LITER'::text; RETURN; END IF;
+     IF card_unit IN ('PIECE','PCS','PACKAGE') THEN
+       SELECT r."quantity" INTO content FROM "PreparationRecipeLine" r
+       WHERE r."companyId"=company_id AND r."ingredientProductId"=ingredient_id AND r."automatic"=FALSE AND r."unit"=recipe_unit AND r."quantity">0
+       ORDER BY (r."productId"=ingredient_id) DESC,r."productId" LIMIT 1;
+       IF content IS NOT NULL THEN RETURN QUERY SELECT ROUND(recipe_quantity/content,4),'PCS'::text; RETURN; END IF;
+     END IF;
+     RETURN QUERY SELECT recipe_quantity,recipe_unit;
+   END;
+   $$ LANGUAGE plpgsql STABLE
+ `);
+ // Γενικό υλικό (π.χ. «ΚΑΦΕΣ ΣΕ ΚΟΚΚΟΥΣ») → η μία ενεργή κάρτα αγοράς του καταστήματος. Αν είναι καμία ή πάνω από μία, δεν μαντεύει.
+ await prisma.$executeRawUnsafe(`
+   CREATE OR REPLACE FUNCTION mws_preparation_stock_card(
+     company_id TEXT, store_id TEXT, material_id TEXT, used_quantity NUMERIC, used_unit TEXT
+   ) RETURNS TABLE (card_id TEXT, quantity NUMERIC, unit TEXT) AS $$
+   DECLARE base_quantity NUMERIC; base_unit TEXT;
+   BEGIN
+     base_quantity:=CASE WHEN used_unit IN ('KG','LITER') THEN used_quantity*1000 ELSE used_quantity END;
+     base_unit:=CASE used_unit WHEN 'KG' THEN 'GR' WHEN 'LITER' THEN 'ML' ELSE used_unit END;
+     RETURN QUERY SELECT x.id,ROUND(base_quantity/x.content,4),x.stock_unit FROM (
+       SELECT p."id" AS id,r."quantity" AS content,CASE WHEN p."unit" IN ('KG','LITER') THEN p."unit" ELSE 'PCS' END AS stock_unit,COUNT(*) OVER () AS cards
+       FROM "PreparationRecipeLine" r
+       JOIN "Product" p ON p."id"=r."ingredientProductId" AND p."companyId"=r."companyId" AND p."active"=TRUE
+       JOIN "StoreProduct" sp ON sp."productId"=p."id" AND sp."storeId"=store_id AND sp."active"=TRUE
+       WHERE r."companyId"=company_id AND r."productId"=material_id AND r."ingredientProductId"<>material_id
+         AND r."automatic"=FALSE AND r."unit"=base_unit AND r."quantity">0
+     ) x WHERE x.cards=1;
+   END;
+   $$ LANGUAGE plpgsql STABLE
  `);
  await prisma.$executeRawUnsafe(`CREATE OR REPLACE FUNCTION mws_record_preparation_stock_movement() RETURNS trigger AS $$ BEGIN INSERT INTO "StockMovement" ("id","storeId","productId","movementType","quantity","sourceType","sourceId","note","createdByUserId") VALUES (gen_random_uuid()::text,NEW."storeId",NEW."ingredientProductId",'RECIPE_CONSUMPTION',-NEW."quantity",'POS_PREPARATION',NEW."saleId",'Κατανάλωση συνταγής / modifier από ολοκληρωμένη πώληση POS',NULL); RETURN NEW; END; $$ LANGUAGE plpgsql`);
  await replaceTriggerIfChanged(prisma,`DROP TRIGGER IF EXISTS "mws_record_preparation_stock_movement_after_insert" ON "PreparationStockConsumption"`,`CREATE TRIGGER "mws_record_preparation_stock_movement_after_insert" AFTER INSERT ON "PreparationStockConsumption" FOR EACH ROW EXECUTE FUNCTION mws_record_preparation_stock_movement()`,{lockTimeout:"3s"});
@@ -76,6 +99,10 @@ export async function ensurePreparationBatchTable(){
    coffee_base_ingredient_id TEXT;
    extra_modifier_id TEXT;
    pending JSONB;
+   linked JSONB;
+   pending_item JSONB;
+   card_row RECORD;
+   milk_own BOOLEAN;
  BEGIN
    IF NEW."eventType" <> 'POS_SALE_COMPLETED' THEN RETURN NEW; END IF;
    sale_id := COALESCE(NEW."details"->>'saleId','');
@@ -134,7 +161,7 @@ export async function ensurePreparationBatchTable(){
            WHEN source_product_sku='MWS-KAT-BEV-MATCHA-COLD' THEN 220
            ELSE 0 END;
 
-         milk_modifier_id:=NULL;milk_target_ingredient_id:=NULL;milk_target_sku:=NULL;milk_target_unit:='ML';milk_fallback_qty:=NULL;milk_base_qty:=0;
+         milk_modifier_id:=NULL;milk_target_ingredient_id:=NULL;milk_target_sku:=NULL;milk_target_unit:='ML';milk_fallback_qty:=NULL;milk_base_qty:=0;milk_own:=FALSE;
          SELECT m."id",CASE UPPER(TRIM(m."description"))
            WHEN 'ΦΡΕΣΚΟ' THEN 'MWS-PREP-MILK' WHEN 'ΦΡΕΣΚΟ ΓΑΛΑ' THEN 'MWS-PREP-MILK' WHEN 'ΓΑΛΑ ΦΡΕΣΚΟ' THEN 'MWS-PREP-MILK'
            WHEN 'ΓΑΛΑ ΕΒΑΠΟΡΕ' THEN 'MWS-PREP-MILK-EVAP' WHEN 'ΧΩΡΙΣ ΛΑΚΤΟΖΗ' THEN 'MWS-PREP-MILK-LF'
@@ -166,11 +193,18 @@ export async function ensurePreparationBatchTable(){
          SELECT p."id" INTO decaf_ingredient_id FROM "Product" p WHERE p."companyId"=NEW."companyId" AND p."sku"='MWS-PREP-DECAF' AND p."active"=TRUE LIMIT 1;
 
          FOR recipe_row IN
-           SELECT r."ingredientProductId",r."quantity",r."unit",p."sku" AS ingredient_sku
+           SELECT r."ingredientProductId",r."quantity",r."unit",p."sku" AS ingredient_sku,
+             EXISTS(SELECT 1 FROM "PreparationRecipeLine" mc JOIN "Product" mp ON mp."id"=mc."productId" AND mp."companyId"=mc."companyId"
+               WHERE mc."companyId"=r."companyId" AND mc."ingredientProductId"=r."ingredientProductId" AND mc."automatic"=FALSE AND mp."sku" LIKE 'MWS-PREP-MILK%') AS is_milk_card
            FROM "PreparationRecipeLine" r JOIN "Product" p ON p."id"=r."ingredientProductId" AND p."companyId"=r."companyId"
            WHERE r."companyId"=NEW."companyId" AND r."productId"=prep_item->>'productId' AND r."automatic"=TRUE AND NOT EXISTS(SELECT 1 FROM "StoreBakingPolicy" bp WHERE bp."companyId"=NEW."companyId" AND bp."storeId"=NEW."storeId" AND bp."productId"=r."productId" AND bp."mode"='BAKED') AND NOT EXISTS(SELECT 1 FROM "StoreBakedBalance" bs WHERE bs."companyId"=NEW."companyId" AND bs."storeId"=NEW."storeId" AND bs."productId"=r."productId" AND bs."enabled"=TRUE)
          LOOP
-           IF milk_modifier_id IS NOT NULL AND recipe_row.ingredient_sku LIKE 'MWS-PREP-MILK%' THEN milk_base_qty:=milk_base_qty+recipe_row."quantity";CONTINUE; END IF;
+           IF milk_modifier_id IS NOT NULL AND (recipe_row.ingredient_sku LIKE 'MWS-PREP-MILK%' OR recipe_row.is_milk_card) THEN
+             milk_base_qty:=milk_base_qty+recipe_row."quantity";
+             -- Κανονικό γάλα: μένει το γάλα και η δόση της συνταγής. Άλλο γάλα: το αντικαθιστά.
+             IF NOT recipe_row.is_milk_card OR COALESCE(milk_target_sku,'MWS-PREP-MILK')<>'MWS-PREP-MILK' THEN CONTINUE; END IF;
+             milk_own:=TRUE;
+           END IF;
            IF ice_target_qty IS NOT NULL AND recipe_row.ingredient_sku='MWS-PREP-ICE' THEN ice_base_qty:=ice_base_qty+recipe_row."quantity";ice_target_ingredient_id:=recipe_row."ingredientProductId";CONTINUE; END IF;
            IF recipe_row.ingredient_sku IN ('MWS-PREP-COFFEE-BEANS','MWS-PREP-DECAF') THEN
              coffee_base_qty:=coffee_base_qty+recipe_row."quantity";
@@ -197,8 +231,9 @@ export async function ensurePreparationBatchTable(){
            pending := pending || jsonb_build_array(jsonb_build_object('source',prep_item->>'productId','ingredient',coffee_base_ingredient_id,'modifier',extra_modifier_id,'quantity',consume_qty,'unit',consume_unit,'kind','MODIFIER'));
          END IF;
          -- MODIFIER-ONLY MILK: one selected milk, product-specific ML, one stock write.
+         IF milk_own THEN milk_qty:=0; ELSIF milk_qty=0 THEN milk_qty:=milk_base_qty; END IF;
          IF milk_qty>0 AND milk_target_sku IS NOT NULL THEN
-           SELECT p."id" INTO milk_target_ingredient_id FROM "Product" p WHERE p."companyId"=NEW."companyId" AND p."sku"=milk_target_sku AND p."active"=TRUE LIMIT 1;
+           SELECT p."id" INTO milk_target_ingredient_id FROM "Product" p WHERE p."companyId"=NEW."companyId" AND p."sku" IN (milk_target_sku,REPLACE(milk_target_sku,'MWS-PREP-','MWS-PREP-MILK-')) AND p."active"=TRUE ORDER BY (p."sku"=milk_target_sku) DESC LIMIT 1;
            IF milk_target_ingredient_id IS NULL THEN RAISE EXCEPTION 'Δεν βρέθηκε ενεργό υλικό για το επιλεγμένο γάλα (%).',milk_target_sku USING ERRCODE='P0001'; END IF;
            SELECT c.quantity, c.unit INTO consume_qty, consume_unit
              FROM mws_preparation_stock_quantity(milk_target_ingredient_id, NEW."companyId", product_qty*milk_qty, 'ML') c;
@@ -225,6 +260,19 @@ export async function ensurePreparationBatchTable(){
            END LOOP;
          END LOOP;
        END LOOP;
+
+       -- Γενικό υλικό με κάρτα αγοράς στο κατάστημα: απόθεμα, κατανάλωση και κίνηση πάνε στην κάρτα αγοράς.
+       linked := '[]'::jsonb;
+       FOR pending_item IN SELECT value FROM jsonb_array_elements(pending) LOOP
+         SELECT c.card_id,c.quantity,c.unit INTO card_row FROM mws_preparation_stock_card(NEW."companyId",NEW."storeId",pending_item->>'ingredient',(pending_item->>'quantity')::numeric,pending_item->>'unit') c;
+         IF card_row.card_id IS NOT NULL THEN
+           UPDATE "StoreProduct" sp SET "currentStock"=COALESCE(sp."currentStock",0)+(pending_item->>'quantity')::numeric FROM "Product" p WHERE sp."storeId"=NEW."storeId" AND sp."productId"=pending_item->>'ingredient' AND sp."active"=TRUE AND p."id"=sp."productId" AND p."companyId"=NEW."companyId" AND p."trackStock"=TRUE;
+           UPDATE "StoreProduct" sp SET "currentStock"=COALESCE(sp."currentStock",0)-card_row.quantity FROM "Product" p WHERE sp."storeId"=NEW."storeId" AND sp."productId"=card_row.card_id AND sp."active"=TRUE AND p."id"=sp."productId" AND p."companyId"=NEW."companyId" AND p."trackStock"=TRUE;
+           pending_item:=pending_item||jsonb_build_object('ingredient',card_row.card_id,'quantity',card_row.quantity,'unit',card_row.unit);
+         END IF;
+         linked := linked || jsonb_build_array(pending_item);
+       END LOOP;
+       pending := linked;
 
        -- Το ίδιο υλικό μπορεί να ζητηθεί από δύο γραμμές της παραγγελίας (ίδιο προϊόν, άλλη σημείωση).
        -- Γράφεται μία γραμμή με το άθροισμα, ώστε κατανάλωση, κίνηση και απόθεμα να συμφωνούν.

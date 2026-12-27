@@ -175,17 +175,18 @@ function bindDatabaseReferences(plan,schema,fks){
  plan.databaseReferences=references;
 }
 // The preparation stock function is replaced lazily, on the first preparation after a
-// deploy, so a restart can meet either body. Both are reviewed byte for byte. Any other
+// deploy, so a restart can meet any of these bodies. All are reviewed byte for byte. Any other
 // body, trigger or function still fails closed. The manifests and plan hashes stay as enrolled.
 const preparationStockBodies=Object.freeze({
  enrolled:'122fa77cf6980abdf2b6006a31410a4fd340e703cb8835b6c2ef28b2bbfe3156',
- summedIngredients:'79fa76c02c30597e71f94c56d27e395c8cc491b282ea1e9129272e6de732d6c6'
+ summedIngredients:'79fa76c02c30597e71f94c56d27e395c8cc491b282ea1e9129272e6de732d6c6',
+ purchaseCards:'3edade894e838209f9bd9f6fe9ab9aead89db7583404abba00400d731c560b6e'
 });
 export function reviewedTriggerBodyMatches(rule,body){
  const digest=createHash('sha256').update(body).digest('hex');
  if(digest===rule.bodySha256)return true;
  return rule.name==='mws_consume_preparation_stock_after_pos_sale'&&rule.functionName==='mws_consume_preparation_stock_from_pos_audit'&&
-  rule.bodySha256===preparationStockBodies.enrolled&&digest===preparationStockBodies.summedIngredients;
+  rule.bodySha256===preparationStockBodies.enrolled&&[preparationStockBodies.summedIngredients,preparationStockBodies.purchaseCards].includes(digest);
 }
 async function validateDatabase(tx,plan,schema,{allowUninstalled=false}={}){
  plan=await projectPosCashPaperPriceCheckerCatalogue(tx,plan,schema);

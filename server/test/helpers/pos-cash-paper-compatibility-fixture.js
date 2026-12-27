@@ -147,7 +147,7 @@ export async function verifyCurrentCashPaperStartup(f){
   const before=await snapshot();
   await transitionPosCashPaperCatalogue(tx,f.manifest,()=>assert.fail('Installed startup must not recreate schema'));
   assert.deepEqual(await snapshot(),before,'Verification preserves every business/lifecycle row, function and trigger');
-  // Production may restart with either reviewed preparation body installed.
+  // Production may restart with any reviewed preparation body installed.
   const install=body=>tx.$executeRawUnsafe(`CREATE OR REPLACE FUNCTION public.mws_consume_preparation_stock_from_pos_audit() RETURNS trigger AS $fixture$${body}$fixture$ LANGUAGE plpgsql`);
   const verify=()=>transitionPosCashPaperCatalogue(tx,f.manifest,()=>assert.fail('Installed startup must not recreate schema'));
   for(const body of preparationStockBodies()){
@@ -159,4 +159,4 @@ export async function verifyCurrentCashPaperStartup(f){
  },{isolationLevel:'Serializable',timeout:60000}),error=>error===rollback);
 }
 
-export const preparationStockBodies=()=>['enrolled','summed-ingredients'].map(name=>readFileSync(new URL(`../fixtures/preparation-stock-guard/${name}.plpgsql`,import.meta.url),'utf8'));
+export const preparationStockBodies=()=>['enrolled','summed-ingredients','purchase-cards'].map(name=>readFileSync(new URL(`../fixtures/preparation-stock-guard/${name}.plpgsql`,import.meta.url),'utf8'));

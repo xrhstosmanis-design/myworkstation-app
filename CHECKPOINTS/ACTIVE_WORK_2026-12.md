@@ -5,6 +5,9 @@
 ## 27/12/2026 — Γραμμές ZAGKAS (srv2.parochos.gr) από αναλυτικό XML παρόχου · ASSIGNED Claude · AWAITING LAB
 
 Branch `claude/parochos-detail-1798352224`. 18 κενά πρόχειρα (DAILY BITE 4, Λυκόβρυση 3, ΠΑΝΟΡΜΟΥ 11) θα γεμίσουν αυτόματα στον συγχρονισμό myDATA. [Checkpoint](CHANGES/2026-12-27-parochos-detail-lines.md)
+## 27/12/2026 — Συνταγές καφέ: αφαίρεση από τις κάρτες των τιμολογίων · ASSIGNED Claude · AWAITING CI
+
+Branch `feat/coffee-material-links`. Όλα τα καταστήματα με καφέ, χωρίς αλλαγή μέχρι να ρυθμιστεί το καθένα. [Checkpoint](CHANGES/2026-12-27-coffee-purchase-cards.md)
 
 ## 27/12/2026 — Ενεργοποίηση είδους: ανοίγει και η κεντρική καρτέλα · ASSIGNED Claude · AWAITING CI
 
