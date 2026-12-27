@@ -1,5 +1,5 @@
 import {parentPort, workerData} from 'node:worker_threads';
-import XLSX from 'xlsx';
+import XLSX from '../lib/xlsx.js';
 
 const clean = v => String(v ?? '').replace(/[\x00-\x1f\x7f]/g, ' ').replace(/\s+/g, ' ').trim();
 const gr = n => Number(n).toLocaleString('el-GR', {minimumFractionDigits: 2, maximumFractionDigits: 2, useGrouping: false});

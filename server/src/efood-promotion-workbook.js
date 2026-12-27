@@ -1,4 +1,4 @@
-import XLSX from "xlsx";
+import XLSX from "./lib/xlsx.js";
 import { efoodLeafletPrices } from "./bundle-promotion-pricing.js";
 import { prisma } from "./prisma.js";
 

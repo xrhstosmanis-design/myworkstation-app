@@ -1,4 +1,4 @@
-import XLSX from "xlsx";
+import XLSX from "../lib/xlsx.js";
 import PDFDocument from "pdfkit";
 import {fileURLToPath} from "node:url";
 import {installationSupportRows, installationSupportTitle} from "../../../shared/installation-support-profile.mjs";

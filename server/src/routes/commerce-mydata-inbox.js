@@ -6,7 +6,7 @@ import {requireStaffAction,requireStaffGrant} from '../services/backoffice-staff
 import {assertCustomerDemoOutboundAllowed,isCustomerDemoTenant} from "../customer-demo-runtime.js";
 import {backgroundDrain} from "../server-shutdown.js";
 import crypto from "crypto";
-import * as XLSX from "xlsx";
+import * as XLSX from "../lib/xlsx.js";
 import {z} from "zod";
 import {Router} from "express";
 import {prisma} from "../prisma.js";
