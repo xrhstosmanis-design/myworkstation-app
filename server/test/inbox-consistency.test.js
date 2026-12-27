@@ -89,6 +89,18 @@ test('native line review excludes equal amount without matching lines, other VAT
   assert.equal(await f.snapshot(),before);
  }finally{await f.close()}
 });
+test('same standing order twice in a week: two drafts with their own different MARK are not duplicates; same MARK or no MARK still stops',{skip:!isolatedInvoiceDb()},async()=>{
+ const f=await invoiceDbFixture();try{
+  await seedWrong(f);const {db}=f;
+  const check=sourceDocumentId=>db.$transaction(tx=>assertInvoiceStockAvailable(tx,{companyId:'c',storeId:'s',sourceDocumentId}));
+  const second=async mark=>{await db.$executeRawUnsafe(`DELETE FROM "MyDataInboundDocument" WHERE "id"='m2'`);
+   await db.$executeRaw`INSERT INTO "MyDataInboundDocument"("id","companyId","storeId","mark","issuerVat","series","documentNumber","issueDate","totalGross","rawPayload") VALUES('m2','c','s',${mark},'099999999','1ΤΔΑ','846999','2026-10-17'::timestamptz,14.69,'{"mydataDraftOrderId":"pos","mydataDraftDocumentId":"d-pos"}'::jsonb)`;};
+  for(const mark of ['400015624303633',null]){await second(mark);await assert.rejects(check('d-mydata'),e=>e.code==='INVOICE_LINE_IDENTITY_REVIEW')}
+  await second('400015624309999');
+  assert.deepEqual(await lineEvidenceCandidates(db,(await db.$queryRaw`SELECT * FROM "MyDataInboundDocument" WHERE "id"='m'`)[0]),[]);
+  for(const id of ['d-mydata','d-pos'])await assert.doesNotReject(check(id).catch(e=>{if(e.code==='INVOICE_LINE_IDENTITY_REVIEW')throw e}));
+ }finally{await f.close()}
+});
 test('stored POS photo links one old myDATA invoice on repeated receiving', {skip:!isolatedInvoiceDb()}, async()=>{
  const {linkStoredPosInvoicePhotos}=await import('../src/lib/pos-unlinked-mydata.js');
  const f=await invoiceDbFixture();
