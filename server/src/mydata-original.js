@@ -13,6 +13,7 @@ import {ALFA19_PROFILE,printedEconomicsProfileForUrl,parseMyDataPrintedLineEcono
 import {parseImpactCreditLines} from './lib/mydata-impact-credit-lines.js';
 import {parseEpsilonAirtimeLines} from './lib/mydata-epsilon-airtime-lines.js';
 import {parseRapidsignLines} from './lib/mydata-rapidsign-lines.js';
+import {parseInvoiceportalLines} from './lib/mydata-invoiceportal-lines.js';
 import {parseEntersoftLines} from './lib/mydata-entersoft-lines.js';
 import {parseImpactViewerLines} from './lib/mydata-impact-viewer-lines.js';
 import {parseAlphapsifiakiViewerLines} from './lib/mydata-alphapsifiaki-viewer-lines.js';
@@ -531,6 +532,28 @@ export async function readRapidsignOriginal(row,attachment){
   }catch{return null}
 }
 
+// 27/12/2026: invoiceportal.gr 1.1 invoices whose XML lines carry quantity/unit/amounts but no
+// description (e.g. DELI TERRA). Only the description comes from the stored, checksummed original.
+export async function readInvoiceportalOriginal(row,attachment){
+  try{
+    const xml=row.rawPayload?.xml??row.xml;
+    if(String(row.invoiceType)!=='1.1')return null;
+    const provider=new URL(originalDownloadUrl(xml,row.issuerVat));
+    if(provider.hostname!=='invoiceportal.gr')return null;
+    const xmlLines=invoiceDetailLines(xml);
+    if(!isBareAmountXml(xmlLines,row.totalNet,row.totalVat)||!xmlLines.every(line=>[1,2,3].includes(Number(line.measurementUnit))&&Number(line.quantity)>0))return null;
+    const prefix='data:application/pdf;base64,';
+    const data=attachment?.contentData;
+    if(typeof data!=='string'||data.length>4533400||!data.startsWith(prefix)||!/^[a-f0-9]{64}$/.test(attachment.checksum))return null;
+    const bytes=Buffer.from(data.slice(prefix.length),'base64');
+    if(bytes.length<100||bytes.length>3400000||bytes.subarray(0,5).toString()!=='%PDF-'||textHash(bytes)!==attachment.checksum)return null;
+    const {text,pageCount}=await readOriginalPdf(bytes);
+    verifyOriginalText(text,row);
+    const preview=parseInvoiceportalLines(text,pageCount,{xmlLines,totalNet:row.totalNet,totalVat:row.totalVat,totalGross:row.totalGross});
+    return preview?{...preview,canPrefill:true}:null;
+  }catch{return null}
+}
+
 export async function fetchOriginalPdf(row,fetcher=fetch,reader=readOriginalPdf,identityReader=readOriginalIdentityHeader,allowIdentityMismatch=false){
   assertCustomerDemoOutboundAllowed(row);
   const signal=AbortSignal.timeout(45000);
@@ -999,7 +1022,7 @@ export async function prefillMyDataDraftFromXml(db,{companyId,storeId,orderId,ac
 // 25/12/2026: version of the local PDF line readers. Raise it whenever a reader is added or widened,
 // so empty drafts whose PDF was stored before that reader existed are retried once, automatically,
 // by the myDATA sync (also the 15′ sweep) — not by hand.
-export const LOCAL_PDF_READERS_VERSION='2026-12-25-rapidsign';
+export const LOCAL_PDF_READERS_VERSION='2026-12-27-invoiceportal';
 export async function prefillStoredMyDataDraft(db,{companyId,storeId,orderId,actorId,operatorId=null},verify){
   return db.$transaction(async tx=>{
     await verify(tx);
@@ -1140,6 +1163,21 @@ async function prefillReviewDraft(tx,row,job,companyId,storeId,orderId,supplierI
       lines=pdf.lines.map((line,index)=>({description:line.description,itemCode:line.itemCode,measurementUnit:1,quantity:line.quantity,
         netValue:line.netAmount,vatAmount:line.vatAmount,vatCategory:xmlLines[index].vatCategory}));
       diagnostics.prefillSource='PROVIDER_PDF';
+    }
+  }
+  // invoiceportal.gr 1.1 with XML lines without description: printed description per position;
+  // quantity, unit (κιλά/λίτρα όπως στο XML), net and VAT stay those of the XML line.
+  if(!viewerLines&&source.rawPayload.source==='AADE_MYDATA_PRODUCTION'&&String(source.invoiceType)==='1.1'&&!aggregatePdf
+    &&!diagnostics.prefillSource&&/:\/\/invoiceportal\.gr\/invoices\//i.test(source.rawPayload.xml)
+    &&isBareAmountXml(xmlLines,source.totalNet,source.totalVat)){
+    const [original]=await tx.$queryRaw`SELECT a."checksum",a."contentData" FROM "DocumentAttachment" a JOIN "DocumentInbox" i
+      ON i."attachmentId"=a."id" AND i."companyId"=a."companyId" AND i."storeId"=a."storeId"
+      WHERE i."id"=${row.inboxId} AND i."companyId"=${companyId} AND i."storeId"=${storeId}
+        AND a."mimeType"='application/pdf' AND length(a."contentData")<=4533400`;
+    const pdf=await readInvoiceportalOriginal(source,original);
+    if(pdf){
+      lines=xmlLines.map((line,index)=>({...line,description:pdf.lines[index].description}));
+      diagnostics.prefillSource='PROVIDER_PDF_DESCRIPTION';
     }
   }
   // Entersoft (e-invoicing.gr) 1.1 with one aggregate per VAT category: the
