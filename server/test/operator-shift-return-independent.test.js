@@ -47,7 +47,7 @@ test('native shift sale predicate rejects another actor, closed shift, foreign t
   // Execute the exact actual-handler WHERE template, retaining every bound scope parameter.
   const q=queries[0],allSql=q.strings.reduce((s,part,i)=>s+part+(i<q.values.length?`$${i+1}`:''),'');
   const predicate=allSql.slice(allSql.indexOf('WHERE s."companyId"',allSql.indexOf('FROM "Sale" s')),allSql.indexOf('ORDER BY CASE WHEN'));
-  const cte=allSql.slice(0,allSql.indexOf('SELECT s."id"'));
+  const cte=allSql.slice(0,allSql.indexOf('),page AS MATERIALIZED'))+') ';
   const scopedSql=cte+'SELECT s."id" FROM "Sale" s '+predicate;
   const used=[...new Set([...scopedSql.matchAll(/\$(\d+)/g)].map(m=>Number(m[1])))];
   let sql=scopedSql.replace(/\$(\d+)/g,(_,n)=>`$${used.indexOf(Number(n))+1}`);
