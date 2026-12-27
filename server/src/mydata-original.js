@@ -19,6 +19,7 @@ import {parseImpactViewerLines} from './lib/mydata-impact-viewer-lines.js';
 import {parseAlphapsifiakiViewerLines} from './lib/mydata-alphapsifiaki-viewer-lines.js';
 import {parochosDetailUrl,parseParochosDetailXml} from './lib/mydata-parochos-detail.js';
 import {parseEntersoftSimpleLines} from './lib/mydata-entersoft-simple-lines.js';
+import {parseSoftoneCartonLines} from './lib/mydata-softone-carton-lines.js';
 import {parseEntersoftReturnLines,parseIlydaLines,parseEpsilonCreditLines} from './lib/mydata-aggregate-original-lines.js';
 import {myDataPrintedEconomicsRowsFingerprint} from './lib/mydata-printed-economics-review.js';
 import {verifiedMyDataDraftPrintedEconomics} from './lib/mydata-draft-source-lines.js';
@@ -430,7 +431,9 @@ export async function readAggregateOriginal(row,attachment){
     const epsilon8=provider.hostname==='epsilondigital.epsilonnet.gr'&&/:8\/pdf$/.test(provider.pathname);
     const parser=provider.hostname==='e-invoicing.gr'?parseEntersoftReturnLines
       :provider.hostname==='vs.gr'?parseIlydaLines
-      :epsilon8&&type!=='1.1'?parseEpsilonCreditLines:null;
+      :epsilon8&&type!=='1.1'?parseEpsilonCreditLines
+      // 27/12/2026: Softone through s1ecos with sales unit + pieces per row (e.g. PREMIUM BRANDS).
+      :provider.hostname==='einvoice.s1ecos.gr'&&type==='1.1'?parseSoftoneCartonLines:null;
     if(!parser)return null;
     const prefix='data:application/pdf;base64,';
     const data=attachment?.contentData;
@@ -1080,7 +1083,7 @@ export async function prefillMyDataDraftFromXml(db,{companyId,storeId,orderId,ac
 // 25/12/2026: version of the local PDF line readers. Raise it whenever a reader is added or widened,
 // so empty drafts whose PDF was stored before that reader existed are retried once, automatically,
 // by the myDATA sync (also the 15′ sweep) — not by hand.
-export const LOCAL_PDF_READERS_VERSION='2026-12-27-impact-credits';
+export const LOCAL_PDF_READERS_VERSION='2026-12-27-softone-carton';
 export async function prefillStoredMyDataDraft(db,{companyId,storeId,orderId,actorId,operatorId=null},verify){
   return db.$transaction(async tx=>{
     await verify(tx);
@@ -1257,7 +1260,7 @@ async function prefillReviewDraft(tx,row,job,companyId,storeId,orderId,supplierI
   // Other providers with aggregate-only XML whose printed rows are read locally.
   if(!viewerLines&&source.rawPayload.source==='AADE_MYDATA_PRODUCTION'&&/^(?:1\.1|5\.[12])$/.test(String(source.invoiceType))&&!aggregatePdf
     &&diagnostics.prefillSource!=='PROVIDER_PDF'&&entersoftAggregateGroups(xmlLines,source)
-    &&/:\/\/(?:e-invoicing\.gr|vs\.gr|epsilondigital\.epsilonnet\.gr)\//.test(source.rawPayload.xml)){
+    &&/:\/\/(?:e-invoicing\.gr|vs\.gr|epsilondigital\.epsilonnet\.gr|einvoice\.s1ecos\.gr)\//.test(source.rawPayload.xml)){
     const [original]=await tx.$queryRaw`SELECT a."checksum",a."contentData" FROM "DocumentAttachment" a JOIN "DocumentInbox" i
       ON i."attachmentId"=a."id" AND i."companyId"=a."companyId" AND i."storeId"=a."storeId"
       WHERE i."id"=${row.inboxId} AND i."companyId"=${companyId} AND i."storeId"=${storeId}
