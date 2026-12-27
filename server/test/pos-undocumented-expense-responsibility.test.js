@@ -23,7 +23,7 @@ test("undocumented expenses remain auditable server-side",()=>{
 test("payroll other expense exposes the three requested choices and rules",()=>{
   assert.match(ui,/Πληρωμή μισθοδοσίας/);
   assert.match(ui,/Υπερωρία/);
-  assert.match(ui,/Ρεπό/);
+  assert.match(ui,/Πληρωμή βάρδιας \/ ρεπό/);
   assert.match(ui,/Διαφορά μισθοδοσίας/);
   assert.match(ui,/Εργαζόμενος/);
   assert.match(ui,/Περίοδος μισθοδοσίας/);
