@@ -2,6 +2,7 @@ import {automaticOnlineAvailable,readAutomaticStockCatalog} from "../online-stoc
 import {lockActiveSaleProducts} from "../lib/inventory-sale-product-lock.js";
 import {maybeChangeSameProductStock} from '../store-baking-same-product.js';
 import {policyAvailable,readBakingPolicy} from "../store-baking.js";
+import {isMilkCard,recipeStockTarget} from "../lib/preparation-stock-card.js";
 import {assertCustomerDemoRuntimeClosed} from "../customer-demo-runtime.js";
 import {Router} from "express";
 import crypto from "crypto";
@@ -18,7 +19,7 @@ const ACTIVE_STATUSES=["NEW","ACCEPTED","PREPARING","READY","OUT_FOR_DELIVERY"];
 const NEXT_STATUS={NEW:"ACCEPTED",ACCEPTED:"PREPARING",PREPARING:"READY",READY:"OUT_FOR_DELIVERY",OUT_FOR_DELIVERY:"DELIVERED"};
 const ONLINE_MILK_SKU={
   "ΦΡΕΣΚΟ":"MWS-PREP-MILK","ΦΡΕΣΚΟ ΓΑΛΑ":"MWS-PREP-MILK","ΓΑΛΑ ΦΡΕΣΚΟ":"MWS-PREP-MILK",
-  "ΓΑΛΑ ΕΒΑΠΟΡΕ":"MWS-PREP-MILK-EVAP","ΧΩΡΙΣ ΛΑΚΤΟΖΗ":"MWS-PREP-MILK-LF",
+  "ΓΑΛΑ ΕΒΑΠΟΡΕ":"MWS-PREP-MILK-EVAP","ΧΩΡΙΣ ΛΑΚΤΟΖΗ":"MWS-PREP-MILK-LF","ΓΑΛΑ 0%":"MWS-PREP-MILK-0",
   "ΓΑΛΑ ΑΜΥΓΔΑΛΟΥ":"MWS-PREP-ALMOND","ΓΑΛΑ ΒΡΩΜΗΣ":"MWS-PREP-OAT","ΓΑΛΑ ΣΟΓΙΑΣ":"MWS-PREP-SOY"
 };
 const onlineMilkMl=sku=>({
@@ -94,6 +95,9 @@ async function resolvePreparationRecipe(tx,{store,line}){
 }
 
 async function resolveIngredientStockTarget(tx,{store,ingredient}){
+  const card=await recipeStockTarget(tx,{companyId:store.companyId,storeId:store.id,ingredientProductId:ingredient.ingredientProductId,quantity:ingredient.quantity,unit:ingredient.unit});
+  if(card.linked)return{...ingredient,quantity:card.quantity,storeProductId:card.storeProductId,currentStock:card.currentStock,stockProductId:card.productId};
+  ingredient={...ingredient,quantity:card.quantity};
   if(ingredient.storeProductId)return{...ingredient,stockProductId:ingredient.ingredientProductId};
   const matches=await tx.$queryRaw`
     SELECT sp."id" AS "storeProductId",p."id" AS "stockProductId",COALESCE(sp."currentStock",0) AS "currentStock"
@@ -110,8 +114,16 @@ async function consumePreparationRecipe(tx,{store,line,enforceStock,order,user})
   if(['BAKED','BAKED_SAME'].includes((await readBakingPolicy(tx,store.companyId,store.id,line.productId))?.mode))return false;
   const rawRecipe=await resolvePreparationRecipe(tx,{store,line});
   if(!rawRecipe.length)return false;
-  const recipe=[];
-  for(const ingredient of rawRecipe)recipe.push(await resolveIngredientStockTarget(tx,{store,ingredient}));
+  const milkModifier=(Array.isArray(line.modifiers)?line.modifiers:[]).find(modifier=>ONLINE_MILK_SKU[String(modifier?.description||modifier?.name||"").trim().toLocaleUpperCase("el-GR")]);
+  const milkSku=milkModifier?ONLINE_MILK_SKU[String(milkModifier.description||milkModifier.name||"").trim().toLocaleUpperCase("el-GR")]:null;
+  const recipe=[];let ownMilk=false,replacedMilkMl=0;
+  for(const ingredient of rawRecipe){
+    if(milkSku&&await isMilkCard(tx,{companyId:store.companyId,ingredientProductId:ingredient.ingredientProductId})){
+      if(milkSku!=="MWS-PREP-MILK"){replacedMilkMl+=Number(ingredient.quantity||0);continue}
+      ownMilk=true;
+    }
+    recipe.push(await resolveIngredientStockTarget(tx,{store,ingredient}));
+  }
   for(const ingredient of recipe){
     const qty=Number(line.quantity||0)*Number(ingredient.quantity||0);
     if(qty<=0)continue;
@@ -131,11 +143,15 @@ async function consumePreparationRecipe(tx,{store,line,enforceStock,order,user})
     const movementKey=`online:${order.id}:line:${line.orderLineId}:recipe:${stockProductId}`;
     await tx.$executeRaw`INSERT INTO "StockMovement" ("id","storeId","productId","movementType","quantity","unitCost","sourceType","sourceId","note","createdByUserId","idempotencyKey") VALUES (${crypto.randomUUID()},${store.id},${stockProductId},'RECIPE_CONSUMPTION',${-qty},${null},'ONLINE_ORDER_RECIPE',${order.id},${`ONLINE ΠΑΡΑΓΓΕΛΙΑ · ${order.orderNumber} · Κατανάλωση συνταγής ${line.productName}`},${movementUserId},${movementKey}) ON CONFLICT ("storeId","idempotencyKey") WHERE "idempotencyKey" IS NOT NULL DO NOTHING`;
   }
-  const milkModifier=(Array.isArray(line.modifiers)?line.modifiers:[]).find(modifier=>ONLINE_MILK_SKU[String(modifier?.description||modifier?.name||"").trim().toLocaleUpperCase("el-GR")]);
-  const milkSku=milkModifier?ONLINE_MILK_SKU[String(milkModifier.description||milkModifier.name||"").trim().toLocaleUpperCase("el-GR")]:null;
-  const milkQty=Number(line.quantity||0)*onlineMilkMl(line.productSku);
+  const milkMl=ownMilk?0:(replacedMilkMl&&/FREDDO|ICED|COLD|FRAPPE/.test(line.productSku||""))?replacedMilkMl:(onlineMilkMl(line.productSku)||replacedMilkMl);
+  let milkQty=Number(line.quantity||0)*milkMl;
   if(milkSku&&milkQty>0){
-    const milk=(await tx.$queryRaw`SELECT p."id",p."name",sp."id" AS "storeProductId",COALESCE(sp."currentStock",0) AS "currentStock" FROM "Product" p LEFT JOIN "StoreProduct" sp ON sp."storeId"=${store.id} AND sp."productId"=p."id" AND sp."active"=TRUE WHERE p."companyId"=${store.companyId} AND p."sku"=${milkSku} AND p."active"=TRUE LIMIT 1`)[0];
+    let milk=(await tx.$queryRaw`SELECT p."id",p."name",sp."id" AS "storeProductId",COALESCE(sp."currentStock",0) AS "currentStock" FROM "Product" p LEFT JOIN "StoreProduct" sp ON sp."storeId"=${store.id} AND sp."productId"=p."id" AND sp."active"=TRUE WHERE p."companyId"=${store.companyId} AND p."sku" IN (${milkSku},${milkSku.replace("MWS-PREP-","MWS-PREP-MILK-")}) AND p."active"=TRUE ORDER BY (p."sku"=${milkSku}) DESC LIMIT 1`)[0];
+    if(milk){
+      const card=await recipeStockTarget(tx,{companyId:store.companyId,storeId:store.id,ingredientProductId:milk.id,quantity:milkMl,unit:"ML"});
+      milkQty=Number(line.quantity||0)*card.quantity;
+      if(card.linked)milk={...milk,id:card.productId,storeProductId:card.storeProductId,currentStock:card.currentStock};
+    }
     if((!milk||!milk.storeProductId)&&enforceStock){const error=new Error(`Το επιλεγμένο γάλα της συνταγής ${line.productName} δεν υπάρχει στην αποθήκη του καταστήματος.`);error.status=409;throw error}
     if(milk?.storeProductId&&enforceStock&&Number(milk.currentStock||0)<milkQty){const error=new Error(`Δεν υπάρχει αρκετό stock γάλακτος για ${line.productName}.`);error.status=409;throw error}
     if(milk?.storeProductId){

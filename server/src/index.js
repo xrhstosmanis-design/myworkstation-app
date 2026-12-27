@@ -78,6 +78,7 @@ import managementProfessionsRoutes from "./routes/management-professions.js";
 import managementBusinessUnitsRoutes from "./routes/management-business-units.js";
 import managementParametersRoutes from "./routes/management-parameters.js";
 import preparationRecipeRoutes from "./routes/preparation-recipes.js";
+import preparationStoreSetupRoutes from "./routes/preparation-store-setup.js";
 import storeTransactionRoutes from "./routes/store-transactions.js";
 import ownerCashWithdrawalRoutes from "./routes/owner-cash-withdrawal.js";
 import ownerPaymentsRoutes from "./routes/owner-payments.js";
@@ -363,6 +364,7 @@ app.use("/api/management/expense-categories",auth,requireCompanyModule("CASH_CON
 app.use("/api/management/product-companies",auth,requireCompanyModule("INVENTORY"),managementProductCompaniesRoutes);
 app.use("/api/management/modifiers",auth,requireCompanyModule("INVENTORY"),managementModifiersRoutes);
 app.use("/api/management/preparation",auth,requireCompanyModule("INVENTORY"),preparationRecipeRoutes);
+app.use("/api/management/preparation",auth,requireCompanyModule("INVENTORY"),preparationStoreSetupRoutes);
 app.use("/api/management/customer-categories",auth,requireCompanyModule("CORE"),managementCustomerCategoriesRoutes);
 app.use("/api/management/professions",auth,requireCompanyModule("CORE"),managementProfessionsRoutes);
 app.use("/api/management/business-units",auth,requireCompanyModule("CORE"),managementBusinessUnitsRoutes);
