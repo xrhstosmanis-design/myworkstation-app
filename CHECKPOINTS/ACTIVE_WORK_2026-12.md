@@ -1140,3 +1140,7 @@ Owner: σελίδα Claude. Branch `fix/cancelled-purchase-not-payable-20261226`
 ## 27/12/2026 — Πολλά τιμολόγια φωτογραφημένα σαν ένα · CODE / AWAITING CI · LAB NOT TESTED
 
 Owner: σελίδα Claude. Branch `fix/combined-invoices-duplicate-20261227`. Λεπτομέρειες: `CHECKPOINTS/CHANGES/2026-12-27-combined-invoices-duplicate.md`.
+
+## 27/12/2026 — Έναντι σε τιμολόγιο μόνο από myDATA · CODE / AWAITING CI · LAB NOT TESTED
+
+Owner: σελίδα Claude. Branch `fix/advance-mydata-invoice-20261227`. Λεπτομέρειες: `CHECKPOINTS/CHANGES/2026-12-27-advance-mydata-invoice.md`.
