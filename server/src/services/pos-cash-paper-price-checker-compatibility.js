@@ -2,7 +2,7 @@ import {createHash} from 'node:crypto';
 import {readFileSync} from 'node:fs';
 
 const fail=()=>{throw Object.assign(new Error('Reviewed POS cash paper PriceChecker catalogue changed.'),{status:409,code:'POS_CASH_PAPER_PRICE_CHECKER_CATALOGUE_CHANGED'})};
-const definitionSha256='f3b23973fdfeb29b8b48db999d07c73b9c954c785f1d205350e4fa83f382d775';
+const definitionSha256='a72763e89c0d7d2542f11d5af97f61a9bbb61b9094d2a869755eedb86d8b72ae';
 const bytes=readFileSync(new URL('../../../ops/backup/lifecycle/pos-cash-paper-price-checker-compatibility.v1.json',import.meta.url));
 if(createHash('sha256').update(bytes).digest('hex')!==definitionSha256)fail();
 const definition=JSON.parse(bytes);

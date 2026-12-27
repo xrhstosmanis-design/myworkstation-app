@@ -1,3 +1,4 @@
+import * as payTimeline from '../src/workforce-pay-timeline.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
@@ -8,7 +9,7 @@ import {requireStaffAction,requireStaffGrant,staffError} from '../src/services/b
 import {changeStaffCapability,staffProfiles,staffRequestCapability,validStaffCapabilities} from '../../shared/backoffice-staff.mjs';
 
 const base='/api/platform/store-modules/companies/company/stores/store/workforce-v2/payroll';
-const writes=[['POST','/periods','payroll.manage'],['POST','/periods/p/recalculate','payroll.manage'],['POST','/periods/p/payments','payroll.pay'],['POST','/periods/p/close','payroll.close'],['PATCH','/employees/e1/rate','payroll.rates']];
+const writes=[['POST','/periods','payroll.manage'],['POST','/periods/p/recalculate','payroll.manage'],['POST','/periods/p/payments','payroll.pay'],['POST','/periods/p/close','payroll.close'],['PATCH','/employees/e1/rate','payroll.rates'],['PATCH','/employees/e1/work-dates','payroll.rates']];
 
 test('each payroll action has its own explicit permission and no profile gets one by default',()=>{
   for(const [method,path,capability] of writes){
@@ -31,10 +32,12 @@ test('delegated managers write payroll only with the live permission of the sele
   const db={
     company:{findUnique:async()=>({id:'company',active:true,licenseStatus:'ACTIVE',modules:[]})},
     $transaction:fn=>fn(db),
+    $executeRawUnsafe:async()=>0,$executeRaw:async()=>1,
     $queryRaw:async(strings,...values)=>{const sql=strings.join('?');
       if(sql.includes('FROM "BackofficeStaffAccount" a'))return [{mustChangePassword:false}];
       if(sql.includes('FROM "BackofficeStaffGrant" g'))return values.includes('store')?[{profile:'MANAGER',capabilities}]:[];
       if(sql.includes('FROM "StorePaidModule"'))return packages.map(moduleKey=>({moduleKey,active:true}));
+      if(sql.includes('to_regclass'))return [{ready:false}];
       if(sql.includes('FROM "WorkforceEmployee"')||sql.includes('"WorkforcePayrollPeriod"'))return [];
       return [{generation:'0',id:'store',active:true,maintenance:false}];},
     workforceEmployee:{findFirst:async({where})=>{assert.equal(where.companyId,'company');assert.equal(where.baseStoreId,'store');return where.id==='e1'?employee:null},update:async({data})=>{done.push(['employee',data])}},
@@ -45,7 +48,7 @@ test('delegated managers write payroll only with the live permission of the sele
   const source=await readFile(new URL('../src/routes/platform-workforce-v2-payroll.js',import.meta.url),'utf8');
   const action=async(_db,req,storeId,capability)=>{if(req.user.storeId!==storeId||req.staffGrant?.capability!==capability||!capabilities.includes(capability))throw staffError()};
   const grant=async(_db,_user,_store,capability)=>{if(!capabilities.includes(capability)||!packages.includes('PERSONNEL_PAYROLL'))throw staffError()};
-  const deps={Router:express.Router,prisma:db,crypto:globalThis.crypto,PERSONNEL_PAYROLL:'P',requirePersonnelPackage:async()=>assert.fail('staff must not use the owner path'),...payroll,posShiftEndTimes:async()=>new Map(),assertNoPendingRemuneration,audit:async(_tx,_req,entry)=>{done.push(['audit',entry.action])},contextFor:async()=>({company:{id:'company'},store:{id:'store'}}),requireStaffAction:action,requireStaffGrant:grant,staffError};
+  const deps={Router:express.Router,prisma:db,crypto:globalThis.crypto,...payTimeline,PERSONNEL_PAYROLL:'P',requirePersonnelPackage:async()=>assert.fail('staff must not use the owner path'),...payroll,posShiftEndTimes:async()=>new Map(),assertNoPendingRemuneration,audit:async(_tx,_req,entry)=>{done.push(['audit',entry.action])},contextFor:async()=>({company:{id:'company'},store:{id:'store'}}),requireStaffAction:action,requireStaffGrant:grant,staffError};
   const router=new Function(...Object.keys(deps),source.replace(/^import .*;\s*$/gm,'').replace('export default router;','return router;'))(...Object.values(deps));
   const app=express();app.use(express.json());
   app.use((req,_res,next)=>{const capability=staffRequestCapability(req.method,req.originalUrl.split('?')[0]);req.user={id:'staff',companyId:'company',storeId:'store',staffAccess:true};req.staffGrant={capability};next()});
@@ -71,6 +74,8 @@ test('delegated managers write payroll only with the live permission of the sele
     assert.deepEqual(done,[]);
     const saved=await call('PATCH','/employees/e1/rate',rate);assert.equal(saved.status,200,JSON.stringify(saved.body));
     assert.equal(done[0][1].hourlyRate,5);assert.deepEqual(done[1],['employee',{paymentType:'HOURLY',dailyRate:null,fixedMonthlyAmount:null}]);assert.deepEqual(done[2],['audit','WORKFORCE_EMPLOYEE_PAY_UPDATED']);
+    assert.equal((await call('PATCH','/employees/foreign/work-dates',{to:'2026-12-10',reason:'Synthetic',confirmed:true})).status,404);
+    assert.equal((await call('PATCH','/employees/e1/work-dates',{to:'2026-12-10',reason:'Synthetic',confirmed:true})).status,200);assert.deepEqual(done.at(-1),['audit','WORKFORCE_EMPLOYEE_WORK_DATES_UPDATED']);
     packages=['PERSONNEL_BASIC'];assert.equal((await call('PATCH','/employees/e1/rate',rate)).status,403);
   }finally{await new Promise(resolve=>server.close(resolve))}
 });

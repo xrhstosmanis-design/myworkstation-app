@@ -28,6 +28,10 @@ Branch `fix/stock-analysis-unit-cost-20261226`. Κοινός κανόνας κό
 
 Συνέχεια, AWAITING CI: Καταστροφές και απόθεμα ημερομηνίας, branch `fix/waste-snapshot-unit-cost-20261226`. [Checkpoint](CHANGES/2026-12-26-waste-snapshot-unit-cost.md)
 
+## 27/12/2026 — Μισθοδοσία: ημερομηνίες εργασίας και αμοιβής · ASSIGNED Claude · AWAITING CI
+
+Branch `feat/payroll-prorata-20261227`. Κεντρικά. [Checkpoint](CHANGES/2026-12-27-payroll-dates.md)
+
 ## 26/12/2026 — Αυτόματη ΠΑΡΟΧΗ σε όλες τις κάρτες (κανόνας κατηγορίας) · ASSIGNED Claude · AWAITING CI
 
 Ο μηχανισμός #5055 DEPLOYED. Ενεργοποίηση σε Διαδόχου, Δράκου, Ψυχικό: `fix/enable-card-fee-20261226`. Κάθε είδος μιας κατηγορίας φέρνει μόνο του στο ταμείο ένα συνοδευτικό είδος, ανά κατάστημα. LAB NOT TESTED. [Checkpoint](CHANGES/2026-12-26-category-companion.md)

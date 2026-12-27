@@ -1,3 +1,5 @@
+import * as payTimeline from '../src/workforce-pay-timeline.js';
+import {payrollWorkDate} from '../src/workforce-v2-payroll.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
@@ -45,7 +47,7 @@ test('the employee card closes the till login and nothing reopens it by accident
 
     // to_regclass('public…') is the production lookup; the isolated schema answers it here.
     const source=(await read('../src/routes/platform-workforce-v2-employees.js')).replaceAll(`to_regclass('public."StoreOperatorCredential"')`,`to_regclass('"StoreOperatorCredential"')`).replace(/^import [\s\S]*?;\s*$/gm,'').replace('export default router;','return router;');
-    const deps={crypto,bcrypt,z,Router:express.Router,prisma:db,...posAccount,confirmed:z.literal(true),requireStaffAction:async()=>{},requireStaffGrant:async()=>{},staffError:()=>Error('staff'),
+    const deps={...payTimeline,payrollWorkDate,crypto,bcrypt,z,Router:express.Router,prisma:db,...posAccount,confirmed:z.literal(true),requireStaffAction:async()=>{},requireStaffGrant:async()=>{},staffError:()=>Error('staff'),
       audit:async()=>{},cleanText:value=>value,contextFor:async()=>({company:{id:company},store:{id:store,name:'Fixture'}}),employeeInclude:undefined,isSuperAdmin:()=>true,storesForContext:async()=>[{id:store}],serializeEmployee:row=>({id:row.id}),serializeEmployeeRead:row=>row,employeeReadSelection:()=>({}),
       employeeResponse:async(_company,id)=>{const row=await db.workforceEmployee.findUnique({where:{id}});return {id,active:row.active}},loadEmployee:async(_req,_context,id)=>db.workforceEmployee.findUnique({where:{id}}),
       employeeSchema:z.any(),ensureEmployeeNameAvailable:async()=>{},validateEmployeeReferences:async()=>({}),createLegacyWorkCardCode:()=>'L',createWorkCardCode:()=>'C',workCardHash:value=>'h'+value,workCardLast4:()=>'0000',
@@ -62,13 +64,15 @@ test('the employee card closes the till login and nothing reopens it by accident
     await run(`UPDATE "CashShiftSession" SET "status"='CLOSED'`);
     const off=await status('ana',false);assert.equal(off.status,200,JSON.stringify(off.body));assert.equal(off.body.tillLogins,1);assert.equal((await login('ana')).active,false);assert.equal((await login('bob')).active,true);
 
+    const spans=async()=>(await db.$queryRaw`SELECT "spans" FROM "WorkforcePayTimeline" WHERE "employeeId"='ana'`)[0].spans;
+    assert.deepEqual(await spans(),[{from:null,to:payrollWorkDate(new Date())}],'the last day is kept for the payroll');
     const list=await call('GET','/?includeInactive=true');assert.equal(list.status,200,JSON.stringify(list.body));
     assert.deepEqual(await login('ana'),{active:false,pinHash:'till-pin'},'opening the list does not reopen a login');
     assert.deepEqual(await login('bob'),{active:true,pinHash:'till-pin'},'or undo a PIN changed for the till');
     const created=await db.$queryRawUnsafe(`SELECT "displayName","active" FROM "StoreOperatorCredential" WHERE "displayName" IN ('new','gone')`);
     assert.deepEqual(created,[{displayName:'new',active:true}],'only an active employee gets a missing login');
 
-    const on=await status('ana',true);assert.equal(on.body.tillLogins,1);assert.equal((await login('ana')).active,true,'reactivation restores what it closed');
+    const on=await status('ana',true);assert.equal(on.body.tillLogins,1);assert.equal((await login('ana')).active,true,'reactivation restores what it closed');assert.deepEqual(await spans(),[],'undone the same day');
     await run(`UPDATE "StoreOperatorCredential" SET "active"=false WHERE "id"='o-bob'`);
     assert.equal((await call('POST','/bob/work-card')).status,409,'a card does not reopen a closed login');
     await status('bob',false);assert.equal((await status('bob',true)).body.tillLogins,0);assert.equal((await login('bob')).active,false,'a login closed by the operators screen stays closed');

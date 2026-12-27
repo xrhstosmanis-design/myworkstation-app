@@ -5,7 +5,7 @@ import {formatWorkforceMoney as money} from "./workforce-v2-ui-utils.js";
 const day=value=>new Date(value).toLocaleDateString("el-GR",{timeZone:"Europe/Athens",day:"2-digit",month:"2-digit"});
 const TEXT={
   OVERPAID:row=>[`${row.employeeName}: έχει πάρει ${money(row.amount)} παραπάνω`,"Έλεγξε τις πληρωμές και τις ώρες του πριν κλείσει ο μήνας."],
-  FIXED_FEW_SHIFTS:row=>[`${row.employeeName}: σταθερός μισθός ${money(row.amount)} με ${row.workDays===1?"1 ημέρα":`${row.workDays} ημέρες`} δουλειάς`,"Αν σταμάτησε ή δούλεψε λίγο, άλλαξε την αμοιβή του από το κουμπί «Αλλαγή»."],
+  FIXED_FEW_SHIFTS:row=>[`${row.employeeName}: σταθερός μισθός ${money(row.amount)} με ${row.workDays===1?"1 ημέρα":`${row.workDays} ημέρες`} δουλειάς`,"Αν ήρθε ή έφυγε μέσα στον μήνα, βάλε την ημερομηνία από το κουμπί «Αλλαγή» και ο μισθός θα βγει με τις ώρες."],
   OVERTIME_AS_OTHER:row=>[`${row.employeeName}: ${money(row.amount)} στις ${day(row.date)} γράφει «${row.reason}» αλλά δεν είναι υπερωρία`,"Αφαιρείται από τον μισθό του. Αν ήταν υπερωρία, άλλαξε το είδος από το «Σύνδεση εξόδου με μισθοδοσία»."],
   TWO_AT_ONCE:row=>[`${row.employeeName} και ${row.otherName}: μαζί στις ${day(row.date)}`,"Μετρούν ώρες και οι δύο. Αν δούλεψαν και οι δύο, δεν χρειάζεται κάτι."],
   UNLINKED_PAY:row=>[`Έξοδο ${money(row.amount)} στις ${day(row.date)}: «${row.reason||"χωρίς αιτιολογία"}»`,"Μοιάζει με πληρωμή εργαζομένου. Αν είναι, σύνδεσέ το από το «Σύνδεση εξόδου με μισθοδοσία»."]
