@@ -2,6 +2,9 @@ const header = 'Κωδικός Περιγραφή Ποσότητα M.M. Ποσό
 // Some Impact templates (e.g. DN GOODS ΠΤ 4182) omit the «Μονάδα μέτρησης EN»
 // column: the row then has no H87 unit code and 16 instead of 17 numbers.
 const headerWithoutUnitCode = header.filter((_,index)=>index<header.indexOf('Μονάδα')||index>header.indexOf('EN'));
+// 27/12/2026: other Impact templates (e.g. NATURALS ΠΤ- 838) omit the second unit «M.M (2)»
+// column: the row then has the second quantity (0,00) but no second unit name.
+const headerWithoutSecondUnit = header.filter((_,index)=>index!==header.indexOf('M.M')&&index!==header.indexOf('(2)'));
 const end = ['Εκπτώσεις','/','Χρεώσεις'];
 const vatRates = new Set([0,4,6,9,13,17,24]);
 const at = (tokens, offset, pattern) => pattern.every((value,index) => tokens[offset+index] === value);
@@ -17,11 +20,13 @@ export function parseImpactCreditLines(text,pageCount,totals){
   const tokens=text.trim().split(/\s+/);
   const withCode=tokens.flatMap((_,index)=>at(tokens,index,header)?[index]:[]);
   const withoutCode=tokens.flatMap((_,index)=>at(tokens,index,headerWithoutUnitCode)?[index]:[]);
-  // One template per document: never mix the two layouts.
-  if(withCode.length&&withoutCode.length)return null;
-  const unitCodeColumn=withCode.length>0;
-  const layout=unitCodeColumn?header:headerWithoutUnitCode;
-  const headers=unitCodeColumn?withCode:withoutCode;
+  const withoutSecondUnit=tokens.flatMap((_,index)=>at(tokens,index,headerWithoutSecondUnit)?[index]:[]);
+  // One template per document: never mix the layouts.
+  if([withCode,withoutCode,withoutSecondUnit].filter(found=>found.length).length>1)return null;
+  const unitCodeColumn=!withoutCode.length;
+  const secondUnitColumn=!withoutSecondUnit.length;
+  const layout=withCode.length?header:withoutCode.length?headerWithoutUnitCode:headerWithoutSecondUnit;
+  const headers=withCode.length?withCode:withoutCode.length?withoutCode:withoutSecondUnit;
   if(headers.length!==pageCount)return null;
   const lastEnd=tokens.findIndex((_,index)=>index>headers.at(-1)&&at(tokens,index,end));
   if(lastEnd<0)return null;
@@ -31,24 +36,28 @@ export function parseImpactCreditLines(text,pageCount,totals){
     let offset=start+layout.length;
     const before=lines.length;
     while(offset<stop){
-      const code=tokens[offset++];
-      // Supplier item codes may carry a letter prefix (e.g. AR20101486).
-      // Codes may also end in a letter suffix (0112C).
-      if(!/^(?=[A-Z]{0,4}\d)[A-Z]{0,4}\d{1,15}[A-Z]{0,2}$/.test(code)||lines.length>=250)return null;
+      let code=tokens[offset++];
+      // pdf.js splits «Κ-4055934» (ΠΡΟΤΥΠΟ ΚΕΝΤΡΟ) into «Κ» and «-4055934».
+      if(/^[Α-Ω]$/.test(code)&&/^-\d{1,15}$/.test(tokens[offset]||''))code+=tokens[offset++];
+      // Supplier item codes may carry a letter prefix (e.g. AR20101486), end in a letter
+      // suffix (0112C), carry a Greek prefix (Κ-4055934) or a dot (600.262, NATURALS).
+      if(!(/^(?=[A-Z]{0,4}\d)[A-Z]{0,4}\d{1,15}[A-Z]{0,2}$/.test(code)||/^[Α-Ω]-\d{1,15}$/.test(code)||/^\d{1,6}\.\d{1,6}$/.test(code))
+        ||lines.length>=250)return null;
       const description=[];
       while(offset<stop&&!(moneyPattern.test(tokens[offset])&&tokens[offset+1]==='Τεμάχια')){
         description.push(tokens[offset++]);
         if(description.length>30)return null;
       }
-      const width=unitCodeColumn?17:16;
+      const width=unitCodeColumn&&secondUnitColumn?17:16;
       const row=tokens.slice(offset,offset+width);
       if(!unitCodeColumn)row.splice(4,0,'H87');
+      if(!secondUnitColumn)row.splice(3,0,'');
       const [qty,unit,secondaryQty,secondaryUnit,unitCode,price,d1,a1,d2,a2,d3,a3,net,discount,vatRate,vat,gross]=row;
       offset+=width;
       const [quantity,secondary,unitCost,netCents,totalDiscount,vatCents,grossCents]=[qty,secondaryQty,price,net,discount,vat,gross].map(amount);
       if(offset>stop||!description.length||description.join(' ').length>250||unit!=='Τεμάχια'
-        ||!['Τεμάχια','Κιβώτια','KYTIO'].includes(secondaryUnit)||unitCode!=='H87'
-        ||!(quantity>0&&secondary>0&&unitCost>=0&&netCents>=0&&vatCents>=0&&grossCents>=0)
+        ||!(secondUnitColumn?['Τεμάχια','Κιβώτια','KYTIO'].includes(secondaryUnit):secondaryUnit==='')||unitCode!=='H87'
+        ||!(quantity>0&&(secondUnitColumn?secondary>0:secondary>=0)&&unitCost>=0&&netCents>=0&&vatCents>=0&&grossCents>=0)
         ||!vatRates.has(Number(vatRate))||!/^\d{1,2}$/.test(vatRate)||grossCents!==netCents+vatCents
         ||![d1,a1,d2,a2,d3,a3].every(value=>moneyPattern.test(value||''))
         ||!close(amount(a1)+amount(a2)+amount(a3),totalDiscount)

@@ -43,3 +43,26 @@ test('reads Impact credit rows with letter-prefixed item codes and positive disc
   assert.equal(parseImpactCreditLines(credit.replace('AR20101486','STARBUCKS'),1,sums),null);
   assert.equal(parseImpactCreditLines(credit.replace('4,99 1,25 13','4,98 1,25 13'),1,sums),null);
 });
+
+// 27/12/2026: Greek-prefixed code split by pdf.js («Κ -4055934»), positive 50% discount (synthetic row).
+test('reads Impact credit rows whose Greek-prefixed item code is split in two tokens',()=>{
+  const row='Κ -1000001 ΚΑΦΕΣ ΔΟΚΙΜΗΣ 250GR 10,00 Τεμάχια 1,00 Κιβώτια H87 5,00 50,00 25,00 0,00 0,00 0,00 0,00 25,00 25,00 13 3,25 28,25';
+  const credit=[header,row,'Εκπτώσεις / Χρεώσεις Σύνολο Καθαρού Ποσού 25,00 Σύνολο Φ . Π . Α 3,25 Συνολική Αξία 28,25'].join('\n');
+  const parsed=parseImpactCreditLines(credit,1,{netAmount:25,vatAmount:3.25,grossAmount:28.25});
+  assert.deepEqual(parsed?.lines.map(x=>[x.itemCode,x.description,x.quantity,x.netAmount]),[['Κ-1000001','ΚΑΦΕΣ ΔΟΚΙΜΗΣ 250GR',10,25]]);
+  assert.equal(parseImpactCreditLines(credit.replace('Κ -1000001','ΚΑ -1000001'),1,{netAmount:25,vatAmount:3.25,grossAmount:28.25}),null);
+});
+
+// 27/12/2026: template without the second unit «M.M (2)» column and dotted codes (synthetic rows).
+test('reads Impact credit template without the second unit column',()=>{
+  const short=header.replace('Ποσότητα 2 M.M (2) Μονάδα','Ποσότητα 2 Μονάδα');
+  const rows=['600.001 ΜΠΙΣΚΟΤΟ ΔΟΚΙΜΗΣ 150g 2,00 Τεμάχια 0,00 H87 1,00 0,00 0,00 0,00 0,00 0,00 0,00 2,00 0,00 13 0,26 2,26',
+    '600.002 2 CRACK ΔΟΚΙΜΗΣ 190g 3,00 Τεμάχια 0,00 H87 1,00 0,00 0,00 0,00 0,00 0,00 0,00 3,00 0,00 13 0,39 3,39'];
+  const sums={netAmount:5,vatAmount:0.65,grossAmount:5.65};
+  const credit=[short,...rows,'Εκπτώσεις / Χρεώσεις Σύνολο Καθαρού Ποσού 5,00 Σύνολο Φ . Π . Α 0,65 Συνολική Αξία 5,65'].join('\n');
+  assert.deepEqual(parseImpactCreditLines(credit,1,sums)?.lines.map(x=>[x.itemCode,x.description,x.quantity,x.netAmount,x.grossAmount]),
+    [['600.001','ΜΠΙΣΚΟΤΟ ΔΟΚΙΜΗΣ 150g',2,2,2.26],['600.002','2 CRACK ΔΟΚΙΜΗΣ 190g',3,3,3.39]]);
+  // A second unit name in the short template, or a mix of both templates, is refused.
+  assert.equal(parseImpactCreditLines(credit.replace('2,00 Τεμάχια 0,00 H87','2,00 Τεμάχια 0,00 Κιβώτια H87'),1,sums),null);
+  assert.equal(parseImpactCreditLines([header,short].join('\n')+'\n'+credit,2,sums),null);
+});
