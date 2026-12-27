@@ -853,9 +853,19 @@ async function availableSupplierAdvances(companyId,storeId,supplierId){
   return {advances:rows.slice(0,500).map(r=>({...r,amount:Number(r.amount),availableAmount:Number(r.availableAmount)})),hasMoreAdvances:rows.length>500};
 }
 
+async function openMyDataInvoicesForAdvance(tx,{companyId,storeId,ids}){
+  const [ready]=await tx.$queryRaw`SELECT to_regclass('"PurchaseOrderPosting"') IS NOT NULL AND to_regclass('"MyDataInboundDocument"') IS NOT NULL AS "ready"`;
+  if(ready?.ready!==true)return [];
+  return tx.$queryRaw`
+    SELECT d."id",d."documentNumber",round(d."totalGross",2) AS "totalGross",d."supplierId" FROM "PurchaseDocument" d
+    WHERE d."companyId"=${companyId} AND d."storeId"=${storeId} AND d."id"=ANY(${ids}::text[]) AND ${unsettledMyDataInvoice()}
+    ORDER BY d."id" FOR UPDATE OF d
+  `;
+}
+
 router.post("/stores/:storeId/supplier-advances/:settlementId/allocate",route(async(req,res)=>{
   assertStoreAccess(req,req.params.storeId);await ownedStore(req.params.storeId,req.user.companyId);
-  res.json(await allocateSupplierAdvance(prisma,{companyId:req.user.companyId,storeId:req.params.storeId,settlementId:req.params.settlementId,user:req.user,authorize:req.user.staffAccess===true?db=>requireStaffAction(db,req,req.params.storeId,'payments.advance-allocate'):null},req.body));
+  res.json(await allocateSupplierAdvance(prisma,{companyId:req.user.companyId,storeId:req.params.storeId,settlementId:req.params.settlementId,user:req.user,openMyDataInvoices:(tx,ids)=>openMyDataInvoicesForAdvance(tx,{companyId:req.user.companyId,storeId:req.params.storeId,ids}),authorize:req.user.staffAccess===true?db=>requireStaffAction(db,req,req.params.storeId,'payments.advance-allocate'):null},req.body));
 }));
 
 router.post("/stores/:storeId/supplier-settlements",route(async(req,res)=>{

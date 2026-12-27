@@ -75,6 +75,10 @@ export async function allocateSupplierAdvance(db,scope,input){
  return db.$transaction(async tx=>{
   if(scope.authorize)await scope.authorize(tx);
   const documents=await tx.$queryRaw`SELECT "id","documentNumber","totalGross","supplierId" FROM "PurchaseDocument" WHERE "companyId"=${scope.companyId} AND "storeId"=${scope.storeId} AND "id"=ANY(${ids}::text[]) AND "status" IN ('DRAFT','APPROVED') AND "settlementMode"='CREDIT' AND "documentType"<>'CREDIT_NOTE' ORDER BY "id" FOR UPDATE`;
+  // Unpaid invoices that arrived only through myDATA are listed as open and payable, so an
+  // advance must reach them too (THE LOVE COMPANY Γ 1432, 27/12/2026). The route passes the same check.
+  const missing=ids.filter(id=>!documents.some(d=>d.id===id));
+  if(missing.length&&scope.openMyDataInvoices)documents.push(...await scope.openMyDataInvoices(tx,missing));
   if(documents.length!==ids.length)fail(409,'Τα τιμολόγια δεν είναι πλέον ανοιχτές οφειλές του καταστήματος.');
   await assertPurchasesNotCancelled(tx,scope.companyId,ids);
   const settlements=await tx.$queryRaw`SELECT ss.*,t."amount",t."reversedAt",t."type",t."supplierId" AS "transactionSupplierId" FROM "SupplierPaymentSettlement" ss JOIN "StoreTransaction" t ON t."id"=ss."transactionId" AND t."companyId"=ss."companyId" AND t."storeId"=ss."storeId" WHERE ss."id"=${scope.settlementId} AND ss."companyId"=${scope.companyId} AND ss."storeId"=${scope.storeId} FOR UPDATE OF ss,t`;
