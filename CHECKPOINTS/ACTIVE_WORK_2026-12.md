@@ -26,6 +26,10 @@ Branch `fix/open-invoices-speed`. LAB NOT TESTED. [Checkpoint](CHANGES/2026-12-2
 
 Branch `feat/bulk-saved-mappings-20261226`. Παίδων και κάθε κατάστημα· «Έτοιμα τιμολόγια» με τα νεότερα πρώτα. [Checkpoint](CHANGES/2026-12-26-bulk-saved-mappings.md)
 
+## 27/12/2026 — Ταμείο: «Πληρωμή βάρδιας / ρεπό» · ASSIGNED Claude · AWAITING CI
+
+Branch `feat/payroll-rest-label-20261227`. Κεντρικά. [Checkpoint](CHANGES/2026-12-27-payroll-rest-label.md)
+
 ## 26/12/2026 — Τιμολόγια που έκλεισαν με διόρθωση υπολοίπου δεν βγαίνουν απλήρωτα · ASSIGNED Claude · AWAITING CI
 
 Branch `fix/adjustment-settled-invoices`. Η διόρθωση υπολοίπου προμηθευτή δηλώνει ποια τιμολόγια κλείνει· δεν ξαναπληρώνονται. LAB NOT TESTED. [Checkpoint](CHANGES/2026-12-26-adjustment-settled-invoices.md)
