@@ -1,5 +1,5 @@
 import crypto from "node:crypto";
-import XLSX from "xlsx";
+import XLSX from "../lib/xlsx.js";
 import { storeAmountOfferPrice, storePercentageOfferPrice } from "../bundle-promotion-pricing.js";
 import { centralPromotionError } from "./central-store-promotions.js";
 

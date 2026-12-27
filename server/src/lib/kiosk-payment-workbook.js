@@ -1,5 +1,5 @@
 import {createHash,createHmac,timingSafeEqual} from "node:crypto";
-import * as XLSX from "xlsx";
+import * as XLSX from "./xlsx.js";
 
 export const stripKioskPaymentText=value=>String(value??"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase().replace(/[^a-z0-9α-ω]/g,"");
 const money=value=>{

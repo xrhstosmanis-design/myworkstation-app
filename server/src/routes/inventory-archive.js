@@ -8,7 +8,7 @@ import {Router} from "express";
 import {prisma} from "../prisma.js";
 import {z} from "zod";
 import crypto from "crypto";
-import XLSX from "xlsx";
+import XLSX from "../lib/xlsx.js";
 
 export function createInventoryArchiveRouter({db=prisma,scope=null}={}){
 const prisma=db;

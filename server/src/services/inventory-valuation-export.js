@@ -1,5 +1,5 @@
 import PDFDocument from 'pdfkit';
-import XLSX from 'xlsx';
+import XLSX from '../lib/xlsx.js';
 import JSZip from 'jszip';
 import {fileURLToPath} from 'node:url';
 import {greeceDateInput} from '../../../shared/greece-time.mjs';

@@ -6,7 +6,7 @@ import {productCardVatOptions,resolveProductCardVat} from '../lib/product-card-v
 import crypto from "crypto";
 import {Router} from "express";
 import {z} from "zod";
-import XLSX from "xlsx";
+import XLSX from "../lib/xlsx.js";
 import { buildEfoodPromotionWorkbook } from "../efood-promotion-workbook.js";
 import {prisma} from "../prisma.js";
 import {createScopedPromotionBatch} from "./price-catalog-promotion-guard.js";

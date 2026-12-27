@@ -1,6 +1,6 @@
 import {createHash} from 'node:crypto';
 import {Worker, isMainThread, parentPort, workerData} from 'node:worker_threads';
-import XLSX from 'xlsx';
+import XLSX from '../lib/xlsx.js';
 import {greeceDateTimeToIso} from '../../../shared/greece-time.mjs';
 import {compareCashEventSales} from './cash-event-sales.js';
 

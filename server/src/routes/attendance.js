@@ -2,7 +2,7 @@ import {greeceExportRows} from "../../../shared/greece-time.mjs";
 import crypto from "crypto";
 import {Router} from "express";
 import {z} from "zod";
-import * as XLSX from "xlsx";
+import * as XLSX from "../lib/xlsx.js";
 import {prisma} from "../prisma.js";
 
 const router=Router();

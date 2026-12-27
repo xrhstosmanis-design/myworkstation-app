@@ -1,6 +1,6 @@
 // Production installs without devDependencies. On 21/12/2026 a package imported by the server but declared
 // only for tests stopped a deploy at startup. Every package imported by shipped code must be a real dependency.
-import fs from 'node:fs';import path from 'node:path';import {builtinModules} from 'node:module';import {pathToFileURL} from 'node:url';
+import fs from 'node:fs';import path from 'node:path';import {createHash} from 'node:crypto';import {builtinModules} from 'node:module';import {pathToFileURL} from 'node:url';
 
 const builtins=new Set(builtinModules);
 const files=dir=>!fs.existsSync(dir)?[]:fs.readdirSync(dir,{withFileTypes:true}).flatMap(entry=>entry.name==='node_modules'||entry.name==='dist'?[]
@@ -17,6 +17,11 @@ export function importedPackages(source){
 }
 // Review tool run from a full checkout and from the backup image, never by the web service.
 const notShipped=new Set(['server/scripts/backoffice-company-current-default-review.mjs']);
+// SheetJS publishes its fixed versions only on its own site, so the official file is kept in the repository.
+const vendored=(root,{resolved='',integrity=''})=>{
+  const file=/^file:(server\/vendor\/[\w.-]+\.tgz)$/.exec(resolved)?.[1];
+  return Boolean(file&&fs.existsSync(path.join(root,file))&&integrity===`sha512-${createHash('sha512').update(fs.readFileSync(path.join(root,file))).digest('base64')}`);
+};
 export function verifyProductionDependencies(root,{installed=false}={}){
   const json=file=>JSON.parse(fs.readFileSync(path.join(root,file),'utf8')),lock=json('package-lock.json').packages,problems=[];
   for(const [workspace,dirs] of [['server',['server/src','server/scripts','server/prisma','shared']],['client',['client/src','client/scripts']]]){
@@ -29,7 +34,7 @@ export function verifyProductionDependencies(root,{installed=false}={}){
       else if(!lock[`${workspace}/node_modules/${name}`]&&!lock[`node_modules/${name}`])problems.push(`${where}: το «${name}» λείπει από το package-lock.json`);
     }
   }
-  for(const [key,entry] of Object.entries(lock))if(key.includes('node_modules/')&&!entry.link&&!entry.inBundle&&(!entry.resolved?.startsWith('https://registry.npmjs.org/')||!entry.integrity))problems.push(`package-lock.json: το «${key}» δεν έχει επίσημη πηγή και υπογραφή`);
+  for(const [key,entry] of Object.entries(lock))if(key.includes('node_modules/')&&!entry.link&&!entry.inBundle&&!vendored(root,entry)&&(!entry.resolved?.startsWith('https://registry.npmjs.org/')||!entry.integrity))problems.push(`package-lock.json: το «${key}» δεν έχει επίσημη πηγή και υπογραφή`);
   return problems;
 }
 if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){

@@ -1,6 +1,6 @@
 import crypto from "crypto";
 import {Router} from "express";
-import * as XLSX from "xlsx";
+import * as XLSX from "../lib/xlsx.js";
 import {z} from "zod";
 import {prisma} from "../prisma.js";
 import {auth} from "../middleware/auth.js";

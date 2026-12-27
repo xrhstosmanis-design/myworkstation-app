@@ -2,6 +2,7 @@ FROM node:20-bookworm AS build
 WORKDIR /app
 COPY package.json package-lock.json ./
 COPY server/package.json ./server/package.json
+COPY server/vendor ./server/vendor
 COPY client/package.json ./client/package.json
 RUN npm ci --no-audit --no-fund
 COPY client ./client
