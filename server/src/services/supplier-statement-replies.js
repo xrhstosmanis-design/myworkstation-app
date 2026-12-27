@@ -4,6 +4,7 @@
 // τιμολόγια/πιστωτικά του MyWorkStation, τις πληρωμές και το υπόλοιπο. Στέλνει ΕΝΑ email στον ιδιοκτήτη με τις διαφορές.
 // Δεν αλλάζει κανένα στοιχείο. Χωρίς αλλαγή σχήματος (StoreOperatorAudit SUPPLIER_STATEMENT_RECEIVED).
 import {randomUUID} from 'node:crypto';
+import {Worker} from 'node:worker_threads';
 import {automationRecipients} from './automation-recipients.js';
 import {withImap, imapConfig, parseMessage, parseHeaders, decodeWords, headerText} from './imap-mini.js';
 import {matchDocuments, monthRange, AMOUNT_TOLERANCE} from './supplier-reconciliation.js';
@@ -13,35 +14,23 @@ export const STATEMENT_RECEIVED = 'SUPPLIER_STATEMENT_RECEIVED';
 const r2 = n => Math.round((Number(n) || 0) * 100) / 100;
 const clean = v => String(v ?? '').replace(/[\x00-\x1f\x7f]/g, ' ').replace(/\s+/g, ' ').trim();
 const eur = n => Number(n || 0).toLocaleString('el-GR', {minimumFractionDigits: 2, maximumFractionDigits: 2}) + ' €';
-const gr = n => Number(n).toLocaleString('el-GR', {minimumFractionDigits: 2, maximumFractionDigits: 2, useGrouping: false});
 
 // ── Ανάγνωση συνημμένου σε γραμμές κειμένου ───────────────────────────────────────────────────────────────
-export async function spreadsheetLines(data) {
-  const XLSX = (await import('xlsx')).default;
-  const wb = XLSX.read(data, {type: 'buffer', cellDates: true, cellNF: true});
-  const dmy = d => `${String(d.getUTCDate()).padStart(2, '0')}/${String(d.getUTCMonth() + 1).padStart(2, '0')}/${d.getUTCFullYear()}`;
-  const cellText = c => {
-    if (!c) return '';
-    if (c.t === 'd' && c.v instanceof Date) return dmy(new Date(c.v.getTime() + 12 * 3600_000));
-    if (c.t === 'n') {
-      const z = String(c.z || '');
-      if (/[dy]/i.test(z) && !/0\.0/.test(z)) {const d = XLSX.SSF.parse_date_code(c.v); return d ? `${String(d.d).padStart(2, '0')}/${String(d.m).padStart(2, '0')}/${d.y}` : String(c.v);}
-      return /0\.00|0,00/.test(z) || !Number.isInteger(c.v) ? gr(c.v) : String(c.v);
-    }
-    return clean(c.w ?? c.v);
-  };
-  const lines = [];
-  for (const name of wb.SheetNames.slice(0, 5)) {
-    const ws = wb.Sheets[name]; if (!ws['!ref']) continue;
-    const range = XLSX.utils.decode_range(ws['!ref']);
-    for (let r = range.s.r; r <= Math.min(range.e.r, range.s.r + 5000); r++) {
-      const cells = [];
-      for (let col = range.s.c; col <= Math.min(range.e.c, range.s.c + 40); col++) cells.push(cellText(ws[XLSX.utils.encode_cell({r, c: col})]));
-      const line = cells.filter(Boolean).join('\t');
-      if (line) lines.push(line);
-    }
-  }
-  return lines;
+// The attachment comes from outside and the Excel reader has known weaknesses with crafted files. It is read in its own
+// thread with a time and memory limit, so a bad file can neither freeze the stores nor touch the running program.
+export const SPREADSHEET_LIMITS = Object.freeze({bytes: 8 * 1024 * 1024, ms: 15000, memoryMb: 384});
+export async function spreadsheetLines(data, {limits = SPREADSHEET_LIMITS} = {}) {
+  if (!data?.length || data.length > limits.bytes) throw new Error('SPREADSHEET_SIZE');
+  const worker = new Worker(new URL('./spreadsheet-lines-worker.js', import.meta.url), {workerData: new Uint8Array(data), env: {}, resourceLimits: {maxOldGenerationSizeMb: limits.memoryMb}});
+  let timer;
+  try {
+    return await new Promise((resolve, reject) => {
+      timer = setTimeout(() => reject(new Error('SPREADSHEET_TIMEOUT')), limits.ms);
+      worker.once('message', message => message.lines ? resolve(message.lines) : reject(new Error('SPREADSHEET_INVALID')));
+      worker.once('error', reject);
+      worker.once('exit', () => reject(new Error('SPREADSHEET_INVALID')));
+    });
+  } finally {clearTimeout(timer); await worker.terminate();}
 }
 export async function pdfLines(data) {
   const {getDocument} = await import('pdfjs-dist/legacy/build/pdf.mjs');
