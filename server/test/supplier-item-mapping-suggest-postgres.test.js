@@ -25,6 +25,10 @@ test("suggestions read other companies, so only the Super Admin may call them",a
  for(const user of [{...admin,role:"OWNER"},{...admin,role:"MANAGER"},{...admin,staffAccess:true},{...admin,tokenType:"STORE_OPERATOR"}]){
   const r=res();await h({user,query:{storeId:"st"}},r,e=>{throw e});assert.equal(r.statusCode,403);
  }
+ // Token υποστήριξης του Super Admin (platform support-access): role OWNER με isSuperAdmin.
+ for(const user of [{...admin,role:"OWNER",isSuperAdmin:true},{...admin,role:"OWNER",platformRole:"SUPER_ADMIN"}]){
+  const r=res();await h({user,query:{storeId:"st",from:"x"}},r,e=>{throw e});assert.equal(r.statusCode,400);
+ }
  const bad=res();await h({user:admin,query:{storeId:"st",from:"1/12"}},bad,e=>{throw e});assert.equal(bad.statusCode,400);
 });
 
