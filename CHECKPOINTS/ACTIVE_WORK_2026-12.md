@@ -2,6 +2,10 @@
 
 Συνέχεια του [`ACTIVE_WORK_2026.md`](ACTIVE_WORK_2026.md), που έφτασε τα ~460 KB και παραμένει **ανέπαφο ιστορικό** (358 εγγραφές έως 18/12/2026). Εφαρμογή του κοινού κανόνα συνέχειας στο [`COMMON_WORK_RULE.md`](../docs/roadmap/COMMON_WORK_RULE.md): όταν το Markdown μεγαλώσει, συνεχίζουμε σε νέο αρχείο με σύνδεσμο προς το προηγούμενο.
 
+## 27/12/2026 — Καταχώρηση τιμολογίου: αργός έλεγχος διπλού έβγαζε εσωτερικό σφάλμα · ASSIGNED Claude · AWAITING CI
+
+Branch `fix/invoice-duplicate-check-speed-20261227`. Όλα τα καταστήματα. [Checkpoint](CHANGES/2026-12-27-invoice-duplicate-check-speed.md)
+
 ## 27/12/2026 — Πιστωτικά impact: δύο ακόμη παραλλαγές φόρμας · ASSIGNED Claude · AWAITING LAB
 
 Branch `claude/impact-credits-1798359434`. ΠΤΠ1 8392 και ΠΤ- 838 (Λυκόβρυση). Το ΠΕΚΠ- 326 είναι πιστωτικό τζίρου (αξίας) και σκόπιμα δεν διαβάζεται. [Checkpoint](CHANGES/2026-12-27-impact-credit-templates.md)
