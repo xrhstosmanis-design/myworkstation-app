@@ -1112,3 +1112,7 @@ Owner: σελίδα Claude. Branch `fix/older-invoice-cost-20261226`. Έγκρι
 ## 26/12/2026 — Ακυρωμένη αγορά δεν μένει στα απλήρωτα · CODE / AWAITING CI · LAB NOT TESTED
 
 Owner: σελίδα Claude. Branch `fix/cancelled-purchase-not-payable-20261226`. Λεπτομέρειες: `CHECKPOINTS/CHANGES/2026-12-26-cancelled-purchase-not-payable.md`.
+
+## 27/12/2026 — Όμοιες παραγγελίες με δικό τους myDATA δεν θεωρούνται διπλές · CODE / AWAITING CI · LAB NOT TESTED
+
+Owner: σελίδα Claude. Branch `fix/distinct-mydata-not-duplicate-20261227`. Λεπτομέρειες: `CHECKPOINTS/CHANGES/2026-12-27-distinct-mydata-not-duplicate.md`.
