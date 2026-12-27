@@ -1163,3 +1163,7 @@ Owner: σελίδα Claude. Branch `fix/combined-invoices-duplicate-20261227`. �
 ## 27/12/2026 — Έναντι σε τιμολόγιο μόνο από myDATA · CODE / AWAITING CI · LAB NOT TESTED
 
 Owner: σελίδα Claude. Branch `fix/advance-mydata-invoice-20261227`. Λεπτομέρειες: `CHECKPOINTS/CHANGES/2026-12-27-advance-mydata-invoice.md`.
+
+## 27/12/2026 — Διπλή πληρωμή σε κλειστή βάρδια · CODE / AWAITING CI · LAB NOT TESTED
+
+Owner: σελίδα Claude. Branch `fix/duplicate-payment-closed-shift-20261227`. Λεπτομέρειες: `CHECKPOINTS/CHANGES/2026-12-27-duplicate-payment-closed-shift.md`.

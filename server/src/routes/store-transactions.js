@@ -25,6 +25,7 @@ import {recordShiftCashTransfer,isShiftCashTransfer,readShiftCashTransfers} from
 import {canCorrectPayment,correctPaymentAmount,paymentCorrectionContext} from "../lib/payment-amount-correction.js";
 import {closedShiftCreditCandidates,applyCreditToClosedShift} from "../lib/supplier-credit-closed-shift.js";
 import {paymentMethodCorrectionContext,correctPaymentMethod,paymentMethodCorrectionCandidates} from "../lib/payment-method-correction.js";
+import {duplicatePaymentCandidates,cancelDuplicatePayment,assertAdvanceNotDuplicate} from "../lib/duplicate-payment-cancel.js";
 
 const router=Router();
 let tablesPromise;
@@ -378,6 +379,7 @@ const supplierSettlementSchema=z.object({
   paymentMethod:z.enum(["CASH_SHIFT","CORPORATE_CARD","BANK_TRANSFER","EMPLOYEE_REIMBURSEMENT"]),
   totalAmount:z.coerce.number().finite().positive().max(999999999).refine(v=>Math.abs(v*100-Math.round(v*100))<0.00001).optional(),
   advanceAcknowledged:z.boolean().optional().default(false),
+  duplicateAcknowledged:z.boolean().optional().default(false),
   paidAt:z.coerce.date(),
   note:z.string().trim().max(500).optional().nullable(),
   idempotencyKey:z.string().trim().min(8).max(180),
@@ -563,6 +565,13 @@ router.get("/stores/:storeId/payments/:transactionId/method-correction-context",
 }));
 router.post("/stores/:storeId/payments/:transactionId/correct-method",route(async(req,res)=>{
   res.json(await correctPaymentMethod(prisma,await correctionScope(req,'payments.correct-method'),req.body||{}));
+}));
+
+router.get("/stores/:storeId/payments/duplicate-candidates",route(async(req,res)=>{
+  res.json(await duplicatePaymentCandidates(prisma,await correctionScope(req,'payments.correct-method-closed'),{days:req.query?.days}));
+}));
+router.post("/stores/:storeId/payments/:transactionId/cancel-duplicate",route(async(req,res)=>{
+  res.json(await cancelDuplicatePayment(prisma,await correctionScope(req,'payments.correct-method-closed'),req.body||{}));
 }));
 
 router.get("/stores/:storeId/closed-shift-credits",route(async(req,res)=>{
@@ -943,6 +952,7 @@ router.post("/stores/:storeId/supplier-settlements",route(async(req,res)=>{
     }
     const existing=await tx.$queryRaw`SELECT "id" FROM "StoreTransaction" WHERE "id"=${transactionId} AND "companyId"=${req.user.companyId} LIMIT 1`;
     if(existing[0]){const error=new Error("Η ίδια πληρωμή έχει ήδη καταχωρηθεί.");error.status=409;throw error}
+    if(!body.allocations.length&&!body.duplicateAcknowledged)await assertAdvanceNotDuplicate(tx,{companyId:req.user.companyId,storeId:store.id,supplierId:body.supplierId,amount:total,paidAt:body.paidAt});
     const declaration=noDocument?supplierSettlementResponsibility(body,suppliers[0].name,total):null;
     const originalDescription=`Ετεροχρονισμένη πληρωμή ${suppliers[0].name} · ${body.allocations.length} τιμολόγιο${body.allocations.length===1?"":"α"}${advanceAmount>0?` · Έναντι ${advanceAmount.toFixed(2)} €`:""}`;
     const description=declaration?`ΧΩΡΙΣ ΑΠΟΔΕΙΚΤΙΚΟ — ${declaration} ${originalDescription}`:originalDescription;
