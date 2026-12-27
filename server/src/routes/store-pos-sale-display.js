@@ -146,21 +146,10 @@ router.get("/stores/:storeId/sales/recent",async(req,res,next)=>{
         WHERE ${activeView} AND sh."companyId"=${req.user.companyId} AND sh."storeId"=${store.id}
           AND sh."status"='OPEN' AND (${!operator} OR sh."terminalPos"=${terminalPos})
           AND (${!sessionId} OR sh."id"=${sessionId})
-      )
-      SELECT s."id",s."operatorEmployeeId",s."receiptNumber",s."total",s."subtotal",s."discount",s."audience",s."occurredAt",s."createdAt",
-             s."transactionMode",s."delayedReason",s."reversalState",s."reversalKind",s."originalSaleId",s."fiscalStatus",s."source",to_jsonb(s)->>'operationChannel' AS "operationChannel",c."name" AS "customerName",
-
-             EXISTS(SELECT 1 FROM "Sale" rs WHERE rs."originalSaleId"=s."id" AND rs."companyId"=s."companyId" AND rs."storeId"=s."storeId" AND rs."transactionMode" IN ('INTERNAL_RETURN_PENDING_RBS','INTERNAL_RETURN_FTEXT')) AS "internalReturnPending",
-             COALESCE((SELECT st."sessionId" FROM "StoreTransaction" st WHERE st."companyId"=s."companyId" AND st."storeId"=s."storeId" AND COALESCE(st."description",'') LIKE ('%'||s."id"||'%') ORDER BY st."occurredAt" ASC LIMIT 1),(SELECT a."details"->>'sessionId' FROM "StoreOperatorAudit" a JOIN "CashShiftSession" sh ON sh."id"=a."details"->>'sessionId' AND sh."companyId"=s."companyId" AND sh."storeId"=s."storeId" WHERE s."source"='ONLINE_POS' AND a."companyId"=s."companyId" AND a."storeId"=s."storeId" AND a."eventType"='POS_SALE_COMPLETED' AND a."details"->>'saleId'=s."id" ORDER BY a."createdAt",a."id" LIMIT 1)) AS "sessionId",
-             COALESCE((SELECT st."actorName" FROM "StoreTransaction" st WHERE st."companyId"=s."companyId" AND st."storeId"=s."storeId" AND COALESCE(st."description",'') LIKE ('%'||s."id"||'%') ORDER BY st."occurredAt" ASC LIMIT 1),'Πωλητής') AS "actorName",
-             COALESCE((SELECT json_agg(st."id" ORDER BY st."id") FROM "StoreTransaction" st WHERE st."companyId"=s."companyId" AND st."storeId"=s."storeId" AND st."type" IN ('SALE_CASH','SALE_CARD','SALE_IRIS') AND EXISTS (
-               SELECT 1 FROM "StoreOperatorAudit" a WHERE s."source"='ONLINE_POS' AND a."companyId"=s."companyId" AND a."storeId"=s."storeId" AND a."eventType"='POS_SALE_COMPLETED' AND a."details"->>'saleId'=s."id" AND a."details"->>'sessionId'=st."sessionId"
-                 AND st."description" IN ('ONLINE ΠΑΡΑΓΓΕΛΙΑ '||(a."details"->>'onlineOrderNumber')||' · ΜΕΤΡΗΤΑ','ONLINE ΠΑΡΑΓΓΕΛΙΑ '||(a."details"->>'onlineOrderNumber')||' · ΚΑΡΤΑ','ONLINE ΠΑΡΑΓΓΕΛΙΑ '||(a."details"->>'onlineOrderNumber')||' · IRIS (ΠΙΛΟΤΙΚΟ)')
-             )),'[]'::json) AS "shiftTransactionIds",
-             COALESCE((SELECT json_agg(json_build_object('method',p."method",'amount',p."amount") ORDER BY p."createdAt",p."id") FROM "Payment" p WHERE p."saleId"=s."id"),'[]'::json) AS "payments",
-             COALESCE((SELECT json_agg(json_build_object('id',l."id",'productId',l."productId",'description',l."description",'quantity',l."quantity",'unitPrice',l."unitPrice",'lineTotal',l."lineTotal",'categoryName',COALESCE(ca."name",'Χωρίς κατηγορία')) ORDER BY l."createdAt",l."id") FROM "SaleLine" l LEFT JOIN "Product" p ON p."id"=l."productId" AND p."companyId"=s."companyId" LEFT JOIN "ProductCategory" ca ON ca."id"=p."categoryId" WHERE l."saleId"=s."id"),'[]'::json) AS "lines"
-      FROM "Sale" s
-      LEFT JOIN "Customer" c ON c."id"=s."customerId" AND c."companyId"=s."companyId"
+      ),page AS MATERIALIZED (
+      -- Pick the page first; everything below is read only for these sales.
+      SELECT picked."id",ROW_NUMBER() OVER () AS "position" FROM (
+      SELECT s."id" FROM "Sale" s
       WHERE s."companyId"=${req.user.companyId} AND s."storeId"=${store.id}
         AND (${!ownShift} OR s."operatorEmployeeId"=${req.user.employeeId||null})
         -- Ledger descriptions carry the full sale id. Reading those ids once keeps
@@ -187,7 +176,32 @@ router.get("/stores/:storeId/sales/recent",async(req,res,next)=>{
       ORDER BY CASE WHEN ${oldest} THEN COALESCE(s."occurredAt",s."createdAt") END ASC,
                CASE WHEN ${history} AND ${!oldest} THEN COALESCE(s."occurredAt",s."createdAt") END DESC,
                CASE WHEN ${oldest} THEN s."id" END ASC,s."createdAt" DESC,s."id" DESC
-      LIMIT ${limit} OFFSET ${offset}`;
+      LIMIT ${limit} OFFSET ${offset}) picked
+      ),sale_ledger AS MATERIALIZED (
+        -- One pass over the store ledger instead of one scan per displayed sale.
+        SELECT DISTINCT ON (page."id") page."id" AS "saleId",st."sessionId",st."actorName"
+        FROM "StoreTransaction" st
+        CROSS JOIN LATERAL regexp_matches(st."description",'[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}','g') AS found(ids)
+        JOIN page ON page."id"=found.ids[1]
+        WHERE st."companyId"=${req.user.companyId} AND st."storeId"=${store.id}
+        ORDER BY page."id",st."occurredAt",st."id"
+      )
+      SELECT s."id",s."operatorEmployeeId",s."receiptNumber",s."total",s."subtotal",s."discount",s."audience",s."occurredAt",s."createdAt",
+             s."transactionMode",s."delayedReason",s."reversalState",s."reversalKind",s."originalSaleId",s."fiscalStatus",s."source",to_jsonb(s)->>'operationChannel' AS "operationChannel",c."name" AS "customerName",
+
+             EXISTS(SELECT 1 FROM "Sale" rs WHERE rs."originalSaleId"=s."id" AND rs."companyId"=s."companyId" AND rs."storeId"=s."storeId" AND rs."transactionMode" IN ('INTERNAL_RETURN_PENDING_RBS','INTERNAL_RETURN_FTEXT')) AS "internalReturnPending",
+             COALESCE(CASE WHEN s."id" ~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' THEN sale_ledger."sessionId" ELSE (SELECT st."sessionId" FROM "StoreTransaction" st WHERE st."companyId"=s."companyId" AND st."storeId"=s."storeId" AND COALESCE(st."description",'') LIKE ('%'||s."id"||'%') ORDER BY st."occurredAt" ASC LIMIT 1) END,(SELECT a."details"->>'sessionId' FROM "StoreOperatorAudit" a JOIN "CashShiftSession" sh ON sh."id"=a."details"->>'sessionId' AND sh."companyId"=s."companyId" AND sh."storeId"=s."storeId" WHERE s."source"='ONLINE_POS' AND a."companyId"=s."companyId" AND a."storeId"=s."storeId" AND a."eventType"='POS_SALE_COMPLETED' AND a."details"->>'saleId'=s."id" ORDER BY a."createdAt",a."id" LIMIT 1)) AS "sessionId",
+             COALESCE(CASE WHEN s."id" ~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' THEN sale_ledger."actorName" ELSE (SELECT st."actorName" FROM "StoreTransaction" st WHERE st."companyId"=s."companyId" AND st."storeId"=s."storeId" AND COALESCE(st."description",'') LIKE ('%'||s."id"||'%') ORDER BY st."occurredAt" ASC LIMIT 1) END,'Πωλητής') AS "actorName",
+             COALESCE((SELECT json_agg(st."id" ORDER BY st."id") FROM "StoreTransaction" st WHERE st."companyId"=s."companyId" AND st."storeId"=s."storeId" AND st."type" IN ('SALE_CASH','SALE_CARD','SALE_IRIS') AND EXISTS (
+               SELECT 1 FROM "StoreOperatorAudit" a WHERE s."source"='ONLINE_POS' AND a."companyId"=s."companyId" AND a."storeId"=s."storeId" AND a."eventType"='POS_SALE_COMPLETED' AND a."details"->>'saleId'=s."id" AND a."details"->>'sessionId'=st."sessionId"
+                 AND st."description" IN ('ONLINE ΠΑΡΑΓΓΕΛΙΑ '||(a."details"->>'onlineOrderNumber')||' · ΜΕΤΡΗΤΑ','ONLINE ΠΑΡΑΓΓΕΛΙΑ '||(a."details"->>'onlineOrderNumber')||' · ΚΑΡΤΑ','ONLINE ΠΑΡΑΓΓΕΛΙΑ '||(a."details"->>'onlineOrderNumber')||' · IRIS (ΠΙΛΟΤΙΚΟ)')
+             )),'[]'::json) AS "shiftTransactionIds",
+             COALESCE((SELECT json_agg(json_build_object('method',p."method",'amount',p."amount") ORDER BY p."createdAt",p."id") FROM "Payment" p WHERE p."saleId"=s."id"),'[]'::json) AS "payments",
+             COALESCE((SELECT json_agg(json_build_object('id',l."id",'productId',l."productId",'description',l."description",'quantity',l."quantity",'unitPrice',l."unitPrice",'lineTotal',l."lineTotal",'categoryName',COALESCE(ca."name",'Χωρίς κατηγορία')) ORDER BY l."createdAt",l."id") FROM "SaleLine" l LEFT JOIN "Product" p ON p."id"=l."productId" AND p."companyId"=s."companyId" LEFT JOIN "ProductCategory" ca ON ca."id"=p."categoryId" WHERE l."saleId"=s."id"),'[]'::json) AS "lines"
+      FROM page JOIN "Sale" s ON s."id"=page."id"
+      LEFT JOIN sale_ledger ON sale_ledger."saleId"=s."id"
+      LEFT JOIN "Customer" c ON c."id"=s."customerId" AND c."companyId"=s."companyId"
+      ORDER BY page."position"`;
     const rows=history?fetchedRows.slice(0,50):fetchedRows;
     const issuedIds=rows.filter(row=>row.fiscalStatus==="ISSUED"&&row.operationChannel==="COUNTER").map(row=>row.id);
     let internalIds=new Set();
@@ -228,14 +242,10 @@ router.get("/sales/journal",async(req,res,next)=>{
     if(!Number.isFinite(from.getTime())||!Number.isFinite(to.getTime())||from>to)return res.status(400).json({error:"Μη έγκυρο διάστημα ημερομηνιών."});
     const operatorStoreId=req.user?.tokenType==="STORE_OPERATOR"?req.user.storeId:null;
     const rows=await prisma.$queryRaw`
-      SELECT s."id",s."receiptNumber",s."total",s."subtotal",s."discount",s."audience",s."occurredAt",s."createdAt",s."status",
-             s."transactionMode",s."delayedReason",s."reversalState",s."reversalKind",s."originalSaleId",s."fiscalStatus",s."source",st."name" AS "storeName",c."name" AS "customerName",
-             COALESCE((SELECT tx."actorName" FROM "StoreTransaction" tx WHERE tx."companyId"=s."companyId" AND tx."storeId"=s."storeId" AND COALESCE(tx."description",'') LIKE ('%'||s."id"||'%') ORDER BY tx."occurredAt" ASC LIMIT 1),'Πωλητής') AS "actorName",
-             COALESCE((SELECT json_agg(json_build_object('method',p."method",'amount',p."amount") ORDER BY p."createdAt",p."id") FROM "Payment" p WHERE p."saleId"=s."id"),'[]'::json) AS "payments",
-             COALESCE((SELECT json_agg(json_build_object('id',l."id",'productId',l."productId",'description',l."description",'quantity',l."quantity",'unitPrice',l."unitPrice",'lineTotal',l."lineTotal") ORDER BY l."createdAt",l."id") FROM "SaleLine" l WHERE l."saleId"=s."id"),'[]'::json) AS "lines"
-      FROM "Sale" s
+      WITH page AS MATERIALIZED (
+      SELECT picked."id",ROW_NUMBER() OVER () AS "position" FROM (
+      SELECT s."id" FROM "Sale" s
       JOIN "Store" st ON st."id"=s."storeId" AND st."companyId"=s."companyId"
-      LEFT JOIN "Customer" c ON c."id"=s."customerId" AND c."companyId"=s."companyId"
       WHERE s."companyId"=${req.user.companyId}
         AND (${storeId}::text IS NULL OR s."storeId"=${storeId})
         AND (${operatorStoreId}::text IS NULL OR s."storeId"=${operatorStoreId})
@@ -251,7 +261,26 @@ router.get("/sales/journal",async(req,res,next)=>{
             OR EXISTS(SELECT 1 FROM "ProductBarcode" barcode WHERE barcode."productId"=product."id" AND TRANSLATE(LOWER(barcode."barcode"),'άέήίόύώϊΐϋΰς','αεηιουωιιυυσ') LIKE ${search.like})
           )
         ))
-      ORDER BY s."occurredAt" DESC LIMIT 500`;
+      ORDER BY s."occurredAt" DESC LIMIT 500) picked
+      ),sale_ledger AS MATERIALIZED (
+        SELECT DISTINCT ON (page."id",tx."storeId") page."id" AS "saleId",tx."storeId",tx."actorName"
+        FROM "StoreTransaction" tx
+        CROSS JOIN LATERAL regexp_matches(tx."description",'[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}','g') AS found(ids)
+        JOIN page ON page."id"=found.ids[1]
+        WHERE tx."companyId"=${req.user.companyId}
+          AND (${storeId}::text IS NULL OR tx."storeId"=${storeId})
+        ORDER BY page."id",tx."storeId",tx."occurredAt",tx."id"
+      )
+      SELECT s."id",s."receiptNumber",s."total",s."subtotal",s."discount",s."audience",s."occurredAt",s."createdAt",s."status",
+             s."transactionMode",s."delayedReason",s."reversalState",s."reversalKind",s."originalSaleId",s."fiscalStatus",s."source",st."name" AS "storeName",c."name" AS "customerName",
+             COALESCE(CASE WHEN s."id" ~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' THEN sale_ledger."actorName" ELSE (SELECT tx."actorName" FROM "StoreTransaction" tx WHERE tx."companyId"=s."companyId" AND tx."storeId"=s."storeId" AND COALESCE(tx."description",'') LIKE ('%'||s."id"||'%') ORDER BY tx."occurredAt" ASC LIMIT 1) END,'Πωλητής') AS "actorName",
+             COALESCE((SELECT json_agg(json_build_object('method',p."method",'amount',p."amount") ORDER BY p."createdAt",p."id") FROM "Payment" p WHERE p."saleId"=s."id"),'[]'::json) AS "payments",
+             COALESCE((SELECT json_agg(json_build_object('id',l."id",'productId',l."productId",'description',l."description",'quantity',l."quantity",'unitPrice',l."unitPrice",'lineTotal',l."lineTotal") ORDER BY l."createdAt",l."id") FROM "SaleLine" l WHERE l."saleId"=s."id"),'[]'::json) AS "lines"
+      FROM page JOIN "Sale" s ON s."id"=page."id"
+      LEFT JOIN sale_ledger ON sale_ledger."saleId"=s."id" AND sale_ledger."storeId"=s."storeId"
+      JOIN "Store" st ON st."id"=s."storeId" AND st."companyId"=s."companyId"
+      LEFT JOIN "Customer" c ON c."id"=s."customerId" AND c."companyId"=s."companyId"
+      ORDER BY page."position"`;
     res.json({from,to,search:search.text,rows:rows.map(normalizeSale)});
   }catch(error){next(error)}
 });

@@ -13,6 +13,10 @@ Branch `claude/parochos-detail-1798352224`. 18 κενά πρόχειρα (DAILY 
 
 Branch `feat/coffee-material-links`. Όλα τα καταστήματα με καφέ, χωρίς αλλαγή μέχρι να ρυθμιστεί το καθένα. [Checkpoint](CHANGES/2026-12-27-coffee-purchase-cards.md)
 
+## 27/12/2026 — Τελευταίες πωλήσεις: μία ανάγνωση κινήσεων · ASSIGNED Claude · AWAITING CI
+
+Branch `fix/recent-sales-speed-20261227`. `store-pos-sale-display.js` (`/sales/recent`, `/sales/journal`), χωρίς αλλαγή σχήματος. [Checkpoint](CHANGES/2026-12-27-recent-sales-ledger-once.md)
+
 ## 27/12/2026 — Ενεργοποίηση είδους: ανοίγει και η κεντρική καρτέλα · ASSIGNED Claude · AWAITING CI
 
 Branch `fix/product-activate-master`. Όλα τα καταστήματα. [Checkpoint](CHANGES/2026-12-27-product-activate-central-card.md)
