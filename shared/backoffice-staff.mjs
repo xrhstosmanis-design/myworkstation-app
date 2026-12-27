@@ -295,11 +295,11 @@ export function staffRequestCapability(method,path,body={},query={}){
   if(method==='GET'&&/^\/api\/promotion-analytics\/stores\/[^/]+$/.test(path))return 'promotions.advanced.read';
   if(method==='GET'&&['/api/price-catalog/promotions/scoped','/api/price-catalog/promotions/analysis'].includes(path))return 'promotions.read';
   if(method==='GET'&&/^\/api\/platform\/store-modules\/companies\/[^/]+\/stores\/[^/]+\/workforce-v2\/payroll\/(?:preview|warnings|periods(?:\/[^/]+)?)$/.test(path))return 'payroll.read';
-  const payrollWrite=path.match(/^\/api\/platform\/store-modules\/companies\/[^/]+\/stores\/[^/]+\/workforce-v2\/payroll\/(?:(till-expenses)(?:\/[^/]+\/link)?|(open-cash-sessions)|(periods)|periods\/[^/]+\/(recalculate|payments|close)|employees\/[^/]+\/(rate))$/);
+  const payrollWrite=path.match(/^\/api\/platform\/store-modules\/companies\/[^/]+\/stores\/[^/]+\/workforce-v2\/payroll\/(?:(till-expenses)(?:\/[^/]+\/link)?|(open-cash-sessions)|(periods)|periods\/[^/]+\/(recalculate|payments|close)|employees\/[^/]+\/(rate|work-dates))$/);
   if(payrollWrite){
     if(payrollWrite[1])return method===(path.endsWith('/link')?'PUT':'GET')?'payroll.manage':null;
-    const target=payrollWrite.slice(1).find(Boolean),verb={'open-cash-sessions':'GET',rate:'PATCH'}[target]||'POST';
-    if(method===verb)return {'open-cash-sessions':'payroll.pay',periods:'payroll.manage',recalculate:'payroll.manage',payments:'payroll.pay',close:'payroll.close',rate:'payroll.rates'}[target];
+    const target=payrollWrite.slice(1).find(Boolean),verb={'open-cash-sessions':'GET',rate:'PATCH','work-dates':'PATCH'}[target]||'POST';
+    if(method===verb)return {'open-cash-sessions':'payroll.pay',periods:'payroll.manage',recalculate:'payroll.manage',payments:'payroll.pay',close:'payroll.close',rate:'payroll.rates','work-dates':'payroll.rates'}[target];
   }
   if(method==='GET'&&/^\/api\/inventory-ledger\/[^/]+\/movements$/.test(path))return 'stock.read';
   if(method==='POST'&&/^\/api\/platform\/store-modules\/companies\/[^/]+\/stores\/[^/]+\/workforce-v2\/leaves\/[^/]+\/decision$/.test(path)){

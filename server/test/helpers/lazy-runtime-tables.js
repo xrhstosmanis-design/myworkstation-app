@@ -15,7 +15,8 @@ export const lazyRuntimeTables={
  RegisterReturnReportSettings:'services/register-returns.js',
  RegisterReturnReport:'services/register-returns.js',
  StoreCategoryCompanion:'lib/category-companion.js',
- SupplierAdjustmentSettlement:'lib/supplier-adjustment-settlement.js'
+ SupplierAdjustmentSettlement:'lib/supplier-adjustment-settlement.js',
+ WorkforcePayTimeline:'workforce-pay-timeline.js'
 };
 export function lazyRuntimeTableStatements(){
  return [...new Set(Object.values(lazyRuntimeTables))].flatMap(file=>

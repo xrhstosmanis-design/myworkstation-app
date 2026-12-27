@@ -1,3 +1,4 @@
+import * as payTimeline from '../src/workforce-pay-timeline.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
@@ -121,7 +122,7 @@ test('a till expense is linked, moved and unlinked without touching the till',{s
     ('x5','c','st','OTHER_EXPENSE',36,'overtime','A','CASH_SHIFT','2026-12-07T10:00:00Z');
     INSERT INTO "WorkforceEmployeePayment" ("id","companyId","storeId","employeeId","paymentDate","paymentType","amount","paymentMethod","sourceType","sourceId","requestKey","note") VALUES('p2','c','st','w1','2026-12-31','REST_DAY',60,'CASH_SHIFT','STORE_TRANSACTION','x2','pos-key','Περίοδος 2026-12 · POS')`);
   const till=()=>db.$queryRawUnsafe('SELECT * FROM "StoreTransaction" ORDER BY "id"'),before=JSON.stringify(await till()),audits=[];
-  const router=lift(await source('../src/routes/platform-workforce-v2-payroll.js'),{Router:express.Router,prisma:db,crypto,PERSONNEL_PAYROLL:'P',requirePersonnelPackage:async()=>{},...payroll,posShiftEndTimes,...warningRules,assertNoPendingRemuneration,audit:async(_tx,_req,row)=>{audits.push(row)},
+  const router=lift(await source('../src/routes/platform-workforce-v2-payroll.js'),{Router:express.Router,prisma:db,crypto,...payTimeline,PERSONNEL_PAYROLL:'P',requirePersonnelPackage:async()=>{},...payroll,posShiftEndTimes,...warningRules,assertNoPendingRemuneration,audit:async(_tx,_req,row)=>{audits.push(row)},
     contextFor:async()=>({company:{id:'c'},store:{id:'st'}}),requireStaffAction:async()=>{},requireStaffGrant:async()=>{},staffError:(status,_code,message)=>Object.assign(Error(message),{status})});
   const call=await serve(router),root='/companies/c/stores/st',link=(id,body)=>call('PUT',`${root}/till-expenses/${id}/link`,{confirmed:true,reason:'Synthetic',month:'2026-12',paymentType:'PAYROLL',...body});
   const list=await call('GET',`${root}/till-expenses?month=2026-12`);assert.equal(list.status,200,JSON.stringify(list.body));

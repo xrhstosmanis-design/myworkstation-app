@@ -9,3 +9,4 @@
 .workforce-payroll-warnings{margin:0;padding:14px 16px;border:1px solid #e3c46d;border-radius:12px;background:#fff9e8;color:#5b3a00}.workforce-payroll-warnings.ok{border-color:#9bcbb8;background:#effaf5;color:#034532}
 .workforce-payroll-warnings svg{width:20px;height:20px;vertical-align:-4px}.workforce-payroll-warnings ul{margin:10px 0 0;padding:0;list-style:none}.workforce-payroll-warnings li{display:grid;gap:2px;padding:10px 0;border-top:1px solid #ecd9a3;overflow-wrap:anywhere}
 .workforce-payroll-extra{display:block;font-weight:600}
+.workforce-payroll-rate small{flex-basis:100%}

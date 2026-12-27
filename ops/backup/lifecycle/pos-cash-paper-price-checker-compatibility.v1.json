@@ -2068,6 +2068,51 @@
           "expression": "(amount > (0)::numeric)"
         }
       ]
+    },
+    {
+      "name": "WorkforcePayTimeline",
+      "source": "server/src/workforce-pay-timeline.js",
+      "columns": [
+        [
+          "employeeId",
+          "text",
+          true,
+          null
+        ],
+        [
+          "companyId",
+          "text",
+          true,
+          null
+        ],
+        [
+          "terms",
+          "jsonb",
+          true,
+          null
+        ],
+        [
+          "spans",
+          "jsonb",
+          true,
+          null
+        ],
+        [
+          "updatedBy",
+          "text",
+          true,
+          null
+        ],
+        [
+          "updatedAt",
+          "timestamp with time zone",
+          true,
+          "now()"
+        ]
+      ],
+      "primaryKey": [
+        "employeeId"
+      ]
     }
   ]
 }
