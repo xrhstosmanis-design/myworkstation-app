@@ -169,7 +169,7 @@ test('every runtime table is declared for the startup catalogue',()=>{
 test('every column added at runtime to a reviewed table is declared',()=>{
  const target=plan(),undeclared=new Set();
  const purchaseOrderLine=['printedMeasureUnit','stockMeasureUnit'];
- const lazyTables=['StoreTransaction','Supplier','PaymentDeviceRouteAttempt'];
+ const lazyTables=['StoreTransaction','Supplier','StoreLabelSettings','PaymentDeviceRouteAttempt'];
  const types={TEXT:'text',TIMESTAMPTZ:'timestamp with time zone',INTEGER:'integer','DECIMAL(12,2)':'numeric(12,2)'};
  const walk=folder=>{for(const entry of readdirSync(folder,{withFileTypes:true})){
   const path=join(folder,entry.name);
