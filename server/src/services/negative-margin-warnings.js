@@ -43,3 +43,21 @@ export async function readNegativeMarginWarnings(db,{companyId,storeId,page=1,pa
  return {storeId,page,pageSize,total,pages:Math.max(1,Math.ceil(total/pageSize)),checkedAt:now.toISOString(),basis:'Τρέχουσα καθαρή λιανική και τελευταία εγκεκριμένη αγορά ανά τεμάχιο στο ίδιο κατάστημα. Δεν αποτελεί ιστορική ζημία πωλήσεων.',items:items.map(row=>financial?row:({productId:row.productId,sku:row.sku,name:row.name}))};
 }
 export async function readNegativeMarginSnapshot(db,input){return db.$transaction(async tx=>{await tx.$executeRawUnsafe('SET TRANSACTION READ ONLY');await tx.$executeRawUnsafe("SET LOCAL statement_timeout='5000ms'");return readNegativeMarginWarnings(tx,input)},{isolationLevel:'RepeatableRead',maxWait:2000,timeout:8000})}
+
+// The POS notice is informative. When the database is busy the terminals share one read, and the last complete
+// result (with its own time) is shown instead of an error. Nothing older than an hour is ever shown.
+const busyCodes=new Set(['P2010','P2024','P2028']);
+export function createPosMarginReader({read=readNegativeMarginSnapshot,now=()=>Date.now(),maxAgeMs=3600000,limit=200}={}){
+ const running=new Map(),kept=new Map();
+ return (db,{companyId,storeId,page=1})=>{
+  const key=JSON.stringify([companyId,storeId,page]);
+  if(running.has(key))return running.get(key);
+  const work=(async()=>{
+   try{const value=await read(db,{companyId,storeId,page});kept.delete(key);kept.set(key,{value,at:now()});if(kept.size>limit)kept.delete(kept.keys().next().value);return value}
+   catch(error){const last=kept.get(key);if(!busyCodes.has(error?.code)||!last||now()-last.at>maxAgeMs)throw error;return {...last.value,stale:true}}
+   finally{running.delete(key)}
+  })();
+  running.set(key,work);return work;
+ };
+}
+export const readPosNegativeMargin=createPosMarginReader();
