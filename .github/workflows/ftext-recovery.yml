@@ -42,7 +42,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 20
-      - run: npm install
+      - run: npm ci
       - run: npx prisma generate --schema server/prisma/schema.prisma
       - name: Build actual PG18 recovery image
         run: docker build --file ops/backup/Dockerfile --tag mws-ftext-recovery:ci .
