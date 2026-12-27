@@ -164,7 +164,7 @@ export async function ensurePreparationBatchTable(){
          milk_modifier_id:=NULL;milk_target_ingredient_id:=NULL;milk_target_sku:=NULL;milk_target_unit:='ML';milk_fallback_qty:=NULL;milk_base_qty:=0;milk_own:=FALSE;
          SELECT m."id",CASE UPPER(TRIM(m."description"))
            WHEN 'ΦΡΕΣΚΟ' THEN 'MWS-PREP-MILK' WHEN 'ΦΡΕΣΚΟ ΓΑΛΑ' THEN 'MWS-PREP-MILK' WHEN 'ΓΑΛΑ ΦΡΕΣΚΟ' THEN 'MWS-PREP-MILK'
-           WHEN 'ΓΑΛΑ ΕΒΑΠΟΡΕ' THEN 'MWS-PREP-MILK-EVAP' WHEN 'ΧΩΡΙΣ ΛΑΚΤΟΖΗ' THEN 'MWS-PREP-MILK-LF'
+           WHEN 'ΓΑΛΑ ΕΒΑΠΟΡΕ' THEN 'MWS-PREP-MILK-EVAP' WHEN 'ΧΩΡΙΣ ΛΑΚΤΟΖΗ' THEN 'MWS-PREP-MILK-LF' WHEN 'ΓΑΛΑ 0%' THEN 'MWS-PREP-MILK-0'
            WHEN 'ΓΑΛΑ ΑΜΥΓΔΑΛΟΥ' THEN 'MWS-PREP-ALMOND' WHEN 'ΓΑΛΑ ΒΡΩΜΗΣ' THEN 'MWS-PREP-OAT' WHEN 'ΓΑΛΑ ΣΟΓΙΑΣ' THEN 'MWS-PREP-SOY' END
          INTO milk_modifier_id,milk_target_sku
          FROM jsonb_array_elements(COALESCE(prep_item->'modifiers','[]'::jsonb)) j
@@ -231,7 +231,9 @@ export async function ensurePreparationBatchTable(){
            pending := pending || jsonb_build_array(jsonb_build_object('source',prep_item->>'productId','ingredient',coffee_base_ingredient_id,'modifier',extra_modifier_id,'quantity',consume_qty,'unit',consume_unit,'kind','MODIFIER'));
          END IF;
          -- MODIFIER-ONLY MILK: one selected milk, product-specific ML, one stock write.
-         IF milk_own THEN milk_qty:=0; ELSIF milk_qty=0 THEN milk_qty:=milk_base_qty; END IF;
+         -- Στα κρύα το άλλο γάλα παίρνει τη δόση της συνταγής. Στα ζεστά μένει η δόση του ροφήματος, γιατί το γάλα μηχανής έχει άλλη.
+         IF milk_own THEN milk_qty:=0;
+         ELSIF milk_qty=0 OR (milk_base_qty>0 AND source_product_sku ~ '(FREDDO|ICED|COLD|FRAPPE)') THEN milk_qty:=milk_base_qty; END IF;
          IF milk_qty>0 AND milk_target_sku IS NOT NULL THEN
            SELECT p."id" INTO milk_target_ingredient_id FROM "Product" p WHERE p."companyId"=NEW."companyId" AND p."sku" IN (milk_target_sku,REPLACE(milk_target_sku,'MWS-PREP-','MWS-PREP-MILK-')) AND p."active"=TRUE ORDER BY (p."sku"=milk_target_sku) DESC LIMIT 1;
            IF milk_target_ingredient_id IS NULL THEN RAISE EXCEPTION 'Δεν βρέθηκε ενεργό υλικό για το επιλεγμένο γάλα (%).',milk_target_sku USING ERRCODE='P0001'; END IF;
@@ -299,6 +301,8 @@ router.get("/stores/:storeId/modifiers",async(req,res,next)=>{try{assertStore(re
  SELECT g."id",g."description",false AS "required",0 AS "minSelections",1 AS "maxSelections",0 AS "sequence",COALESCE(json_agg(json_build_object('id',m."id",'description',m."description",'price',m."price") ORDER BY m."sequence",m."description") FILTER (WHERE m."id" IS NOT NULL AND m."active"=true),'[]') AS "items" FROM "ManagementModifierGroup" g LEFT JOIN "ManagementModifier" m ON m."groupId"=g."id" AND m."companyId"=g."companyId" AND m."active"=true WHERE g."companyId"=${req.user.companyId} AND g."active"=true GROUP BY g."id",g."description" ORDER BY g."description"`;}
  const resolved=await resolveModifierInventoryPrices(prisma,req.user.companyId,req.params.storeId,groups.flatMap(g=>g.items||[]));
  const resolvedById=new Map(resolved.map(x=>[x.id,x]));groups=groups.map(g=>({...g,items:(g.items||[]).map(x=>resolvedById.get(x.id)||x)}));
+ // «ΓΑΛΑ 0%» φαίνεται μόνο στα καταστήματα που έχουν συνδέσει κάρτα αγοράς.
+ if(groups.some(g=>(g.items||[]).some(x=>x.description==="ΓΑΛΑ 0%"))&&!(await prisma.$queryRaw`SELECT r."id" FROM "PreparationRecipeLine" r JOIN "Product" m ON m."id"=r."productId" AND m."companyId"=r."companyId" AND m."sku"='MWS-PREP-MILK-0' JOIN "StoreProduct" sp ON sp."productId"=r."ingredientProductId" AND sp."storeId"=${req.params.storeId} AND sp."active"=TRUE WHERE r."companyId"=${req.user.companyId} AND r."automatic"=FALSE LIMIT 1`).length)groups=groups.map(g=>({...g,items:g.items.filter(x=>x.description!=="ΓΑΛΑ 0%")}));
  const settings=productId?(await prisma.$queryRaw`SELECT "preparationEnabled","environmentalFee","productionStation","autoPrint" FROM "PreparationProductSettings" WHERE "companyId"=${req.user.companyId} AND "productId"=${productId} LIMIT 1`)[0]:null;
  res.json({productId:productId||null,settings:settings?{...settings,environmentalFee:money(settings.environmentalFee)}:null,groups:groups.map(g=>({...g,minSelections:Number(g.minSelections||0),maxSelections:Number(g.maxSelections||1),sequence:Number(g.sequence||0),items:(g.items||[]).map(x=>({...x,price:money(x.price)}))}))});
  }catch(e){next(e)}});

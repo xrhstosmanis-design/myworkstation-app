@@ -19,7 +19,7 @@ const ACTIVE_STATUSES=["NEW","ACCEPTED","PREPARING","READY","OUT_FOR_DELIVERY"];
 const NEXT_STATUS={NEW:"ACCEPTED",ACCEPTED:"PREPARING",PREPARING:"READY",READY:"OUT_FOR_DELIVERY",OUT_FOR_DELIVERY:"DELIVERED"};
 const ONLINE_MILK_SKU={
   "ΦΡΕΣΚΟ":"MWS-PREP-MILK","ΦΡΕΣΚΟ ΓΑΛΑ":"MWS-PREP-MILK","ΓΑΛΑ ΦΡΕΣΚΟ":"MWS-PREP-MILK",
-  "ΓΑΛΑ ΕΒΑΠΟΡΕ":"MWS-PREP-MILK-EVAP","ΧΩΡΙΣ ΛΑΚΤΟΖΗ":"MWS-PREP-MILK-LF",
+  "ΓΑΛΑ ΕΒΑΠΟΡΕ":"MWS-PREP-MILK-EVAP","ΧΩΡΙΣ ΛΑΚΤΟΖΗ":"MWS-PREP-MILK-LF","ΓΑΛΑ 0%":"MWS-PREP-MILK-0",
   "ΓΑΛΑ ΑΜΥΓΔΑΛΟΥ":"MWS-PREP-ALMOND","ΓΑΛΑ ΒΡΩΜΗΣ":"MWS-PREP-OAT","ΓΑΛΑ ΣΟΓΙΑΣ":"MWS-PREP-SOY"
 };
 const onlineMilkMl=sku=>({
@@ -143,7 +143,7 @@ async function consumePreparationRecipe(tx,{store,line,enforceStock,order,user})
     const movementKey=`online:${order.id}:line:${line.orderLineId}:recipe:${stockProductId}`;
     await tx.$executeRaw`INSERT INTO "StockMovement" ("id","storeId","productId","movementType","quantity","unitCost","sourceType","sourceId","note","createdByUserId","idempotencyKey") VALUES (${crypto.randomUUID()},${store.id},${stockProductId},'RECIPE_CONSUMPTION',${-qty},${null},'ONLINE_ORDER_RECIPE',${order.id},${`ONLINE ΠΑΡΑΓΓΕΛΙΑ · ${order.orderNumber} · Κατανάλωση συνταγής ${line.productName}`},${movementUserId},${movementKey}) ON CONFLICT ("storeId","idempotencyKey") WHERE "idempotencyKey" IS NOT NULL DO NOTHING`;
   }
-  const milkMl=ownMilk?0:(onlineMilkMl(line.productSku)||replacedMilkMl);
+  const milkMl=ownMilk?0:(replacedMilkMl&&/FREDDO|ICED|COLD|FRAPPE/.test(line.productSku||""))?replacedMilkMl:(onlineMilkMl(line.productSku)||replacedMilkMl);
   let milkQty=Number(line.quantity||0)*milkMl;
   if(milkSku&&milkQty>0){
     let milk=(await tx.$queryRaw`SELECT p."id",p."name",sp."id" AS "storeProductId",COALESCE(sp."currentStock",0) AS "currentStock" FROM "Product" p LEFT JOIN "StoreProduct" sp ON sp."storeId"=${store.id} AND sp."productId"=p."id" AND sp."active"=TRUE WHERE p."companyId"=${store.companyId} AND p."sku" IN (${milkSku},${milkSku.replace("MWS-PREP-","MWS-PREP-MILK-")}) AND p."active"=TRUE ORDER BY (p."sku"=${milkSku}) DESC LIMIT 1`)[0];

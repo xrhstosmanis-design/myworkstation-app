@@ -57,9 +57,12 @@ INSERT INTO "ManagementModifier" VALUES
 INSERT INTO "ManagementModifierGroup" VALUES ('pg-sugar','synthetic-company',true,'ΖΑΧΑΡΗ');
 INSERT INTO "ManagementModifier" VALUES
  ('pm-fresh','synthetic-company','cg-milk',true,'ΦΡΕΣΚΟ ΓΑΛΑ'),('pm-oat','synthetic-company','cg-milk',true,'ΓΑΛΑ ΒΡΩΜΗΣ'),
+ ('pm-zero','synthetic-company','cg-milk',true,'ΓΑΛΑ 0%'),
  ('pm-sugar','synthetic-company','pg-sugar',true,'ΜΕΤΡΙΟΣ');
 INSERT INTO "Product" VALUES
  ('pc-hot','synthetic-company','MWS-KAT-BEV-CAP-DOUBLE','PIECE',true,false),
+ ('pc-freddo','synthetic-company','MWS-KAT-BEV-FREDDO-CAP-LATTE','PIECE',true,false),
+ ('pg-zero','synthetic-company','MWS-PREP-MILK-0','ML',true,true),('pk-zero','synthetic-company','CARD-9','PIECE',true,true),
  ('pc-cold','synthetic-company','SYN-COLD-LATTE','PIECE',true,false),
  ('pg-greek','synthetic-company','MWS-PREP-GREEK-COFFEE','GR',true,true),
  ('pg-sugar-white','synthetic-company','MWS-PREP-SUGAR-WHITE','GR',true,true),
@@ -78,6 +81,7 @@ INSERT INTO "PreparationModifierConsumption" VALUES ('synthetic-company','pm-sug
 INSERT INTO "PreparationRecipeLine" VALUES
  ('synthetic-company','pc-hot','pg-greek',14,'GR',true),('synthetic-company','pc-hot','pk-hotmilk',50,'ML',true),('synthetic-company','pc-hot','pk-cup',1,'PCS',true),
  ('synthetic-company','pc-cold','pk-coldmilk',150,'ML',true),('synthetic-company','pc-cold','pk-lid',1,'PCS',true),
+ ('synthetic-company','pc-freddo','pk-coldmilk',150,'ML',true),('synthetic-company','pg-zero','pk-zero',1500,'ML',false),
  ('synthetic-company','pg-greek','pk-greek',1000,'GR',false),('synthetic-company','pg-sugar-white','pk-sugar',1000,'GR',false),
  ('synthetic-company','pg-sugar-white','pk-other',1000,'GR',false),
  ('synthetic-company','ci-milk','pk-hotmilk',1000,'ML',false),('synthetic-company','ci-milk','pk-coldmilk',1500,'ML',false),
@@ -117,7 +121,9 @@ const rows=[
   ...scenario('cards-hot-oat',"pc-hot",[1],[['pm-oat']],3,{'pk-hotmilk':0,'pk-oat':.12,'pk-greek':.014,'pk-cup':1}),
   // Ρόφημα χωρίς δικό του κανόνα: το άλλο γάλα παίρνει τη δόση της συνταγής. Καπάκια 100 ανά συσκευασία.
   ...scenario('cards-cold',"pc-cold",[1],[[]],2,{'pk-coldmilk':.1,'pk-lid':.01}),
-  ...scenario('cards-cold-oat',"pc-cold",[1],[['pm-oat']],2,{'pk-coldmilk':0,'pk-oat':.15,'pk-lid':.01})
+  ...scenario('cards-cold-oat',"pc-cold",[1],[['pm-oat']],2,{'pk-coldmilk':0,'pk-oat':.15,'pk-lid':.01}),
+  // Κρύο με «ΓΑΛΑ 0%»: η δόση της συνταγής (150 ml), όχι τα 140 του παλιού κανόνα.
+  ...scenario('cards-freddo-zero',"pc-freddo",[1],[['pm-zero']],1,{'pk-coldmilk':0,'pk-zero':.1})
 ];
 
 test('repeated preparation lines keep stock, ledger and movements equal; a replayed sale changes nothing',{skip:!url},()=>{
@@ -126,7 +132,7 @@ test('repeated preparation lines keep stock, ledger and movements equal; a repla
   const program=['BEGIN',`CREATE SCHEMA "${schema}"`,`SET LOCAL search_path TO "${schema}", pg_catalog`,ddl,...statements,...rows,'ROLLBACK'].map(s=>s.trim().replace(/;\s*$/,'')+';\n').join('\n');
   const result=spawnSync('psql',['--no-psqlrc','--set=ON_ERROR_STOP=1',url],{input:program,encoding:'utf8',timeout:30000});
   assert.equal(result.status,0,result.stderr||String(result.error));
-  assert.equal([...result.stdout.matchAll(/PASS [a-z-]+ (?:first|replay)/g)].length,22);
+  assert.equal([...result.stdout.matchAll(/PASS [a-z-]+ (?:first|replay)/g)].length,24);
 });
 
 test('a repeated ingredient is summed once per order and the pinned movement trigger stays as is',()=>{

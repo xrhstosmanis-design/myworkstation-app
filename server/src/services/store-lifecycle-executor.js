@@ -180,7 +180,7 @@ function bindDatabaseReferences(plan,schema,fks){
 const preparationStockBodies=Object.freeze({
  enrolled:'122fa77cf6980abdf2b6006a31410a4fd340e703cb8835b6c2ef28b2bbfe3156',
  summedIngredients:'79fa76c02c30597e71f94c56d27e395c8cc491b282ea1e9129272e6de732d6c6',
- purchaseCards:'3edade894e838209f9bd9f6fe9ab9aead89db7583404abba00400d731c560b6e'
+ purchaseCards:'cd2d00cdd35dce1ad993d54f431928943bdc1c9968a139e6d9e9cdf5eaaff5ae'
 });
 export function reviewedTriggerBodyMatches(rule,body){
  const digest=createHash('sha256').update(body).digest('hex');

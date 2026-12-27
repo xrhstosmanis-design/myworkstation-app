@@ -27,6 +27,7 @@ const INGREDIENTS=[
  ["MWS-PREP-SWEETENER","ΓΛΥΚΑΝΤΙΚΟ / ΖΑΧΑΡΙΝΗ","PCS"],
  ["MWS-PREP-ICE","ΠΑΓΟΣ","GR"],
  ["MWS-PREP-MILK","ΓΑΛΑ ΦΡΕΣΚΟ","ML"],
+ ["MWS-PREP-MILK-0","ΓΑΛΑ 0%","ML"],
  ["MWS-PREP-MILK-EVAP","ΓΑΛΑ ΕΒΑΠΟΡΕ","ML"],
  ["MWS-PREP-MILK-LF","ΓΑΛΑ ΧΩΡΙΣ ΛΑΚΤΟΖΗ","ML"],
  ["MWS-PREP-MILK-ALMOND","ΓΑΛΑ ΑΜΥΓΔΑΛΟΥ","ML"],
