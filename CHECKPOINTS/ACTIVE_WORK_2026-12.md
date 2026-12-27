@@ -2,7 +2,11 @@
 
 Συνέχεια του [`ACTIVE_WORK_2026.md`](ACTIVE_WORK_2026.md), που έφτασε τα ~460 KB και παραμένει **ανέπαφο ιστορικό** (358 εγγραφές έως 18/12/2026). Εφαρμογή του κοινού κανόνα συνέχειας στο [`COMMON_WORK_RULE.md`](../docs/roadmap/COMMON_WORK_RULE.md): όταν το Markdown μεγαλώσει, συνεχίζουμε σε νέο αρχείο με σύνδεσμο προς το προηγούμενο.
 
-## 27/12/2026 — Προτάσεις αντιστοίχισης: δικαίωμα Super Admin · ASSIGNED Claude · AWAITING CI
+## 27/12/2026 — Ψεύτικο διπλό σε σταθερές παραγγελίες · ASSIGNED Claude · AWAITING CI
+
+Branch `fix/line-duplicate-distinct-mark-20261227`. [Checkpoint](CHANGES/2026-12-27-line-duplicate-distinct-mark.md)
+
+## 27/12/2026 — Προτάσεις αντιστοίχισης: δικαίωμα Super Admin · ASSIGNED Claude · MERGED #5068
 
 Branch `fix/mapping-suggest-superadmin-20261227`. [Checkpoint](CHANGES/2026-12-27-mapping-suggest-superadmin.md)
 

@@ -31,6 +31,8 @@ export async function lineEvidenceCandidates(db,row){
  GROUP BY o."id",o."createdAt"`;
  if(originals.length!==1||!Array.isArray(originals[0].lines)||originals[0].lines.length<3||!tax(row.issuerVat))return [];
  const original=originals[0],rowsTotal=total(original.lines);
+ // 27/12/2026: ίδια σταθερή παραγγελία κάθε εβδομάδα = άλλο παραστατικό, όταν ΚΑΙ τα δύο πρόχειρα έχουν δικό τους, διαφορετικό ΜΑΡΚ στο myDATA.
+ const ownMark=row.rawPayload?.mydataDraftOrderId===original.id?String(row.mark||""):"";
  const possible=await db.$queryRaw`SELECT o."id",jsonb_agg(to_jsonb(l) ORDER BY l."id") AS "lines"
  FROM "PurchaseOrder" o JOIN "PurchaseDocument" d ON d."id"=o."sourceDocumentId" AND d."companyId"=o."companyId" AND d."storeId"=o."storeId"
  JOIN "Supplier" s ON s."id"=o."supplierId" AND s."companyId"=o."companyId"
@@ -40,6 +42,8 @@ export async function lineEvidenceCandidates(db,row){
   AND d."documentType"=${String(row.invoiceType||"1.1").startsWith("5.")?"CREDIT_NOTE":"INVOICE"}
   AND REGEXP_REPLACE(COALESCE(s."taxId",''),'[^0-9]','','g')=${tax(row.issuerVat)}
   AND ABS(EXTRACT(EPOCH FROM (o."createdAt"-${new Date(original.createdAt)}::timestamptz)))<=604800
+  AND NOT (${ownMark}<>'' AND EXISTS (SELECT 1 FROM "MyDataInboundDocument" x WHERE x."companyId"=o."companyId" AND x."storeId"=o."storeId"
+   AND x."rawPayload"->>'mydataDraftOrderId'=o."id" AND COALESCE(x."mark",'')<>'' AND x."mark"<>${ownMark}))
  GROUP BY o."id" HAVING COUNT(*)=${original.lines.length} AND ABS(SUM(l."grossAmount")-${rowsTotal})<=0.050001
  ORDER BY o."id" LIMIT 21`;
  if(possible.length>20)throw failure("Πολλά πρόχειρα με παρόμοιες γραμμές. Απαιτείται χωριστός έλεγχος πρωτοτύπων.");
