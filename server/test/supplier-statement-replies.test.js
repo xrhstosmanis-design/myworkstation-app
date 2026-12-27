@@ -170,3 +170,13 @@ test('26/12: Papaki 2.0 incoming server is mail-gr.securemail.pro when sending v
   assert.equal(imapConfig({SMTP_HOST: 'smtp.example.gr', SMTP_USER: 'u', SMTP_PASSWORD: 'p'}).host, 'imap.example.gr');
   assert.equal(imapConfig({SMTP_HOST: 'smtp-gr.securemail.pro', IMAP_HOST: 'x.gr', SMTP_USER: 'u', SMTP_PASSWORD: 'p'}).host, 'x.gr');
 });
+
+test('ένα κακόβουλο ή χαλασμένο συνημμένο δεν παγώνει το πρόγραμμα', async () => {
+  const {spreadsheetLines} = await import('../src/services/supplier-statement-replies.js');
+  const bomb = Buffer.from('<!--'.repeat(300000)); let ticks = 0;
+  const timer = setInterval(() => ticks++, 50), started = Date.now();
+  try {await assert.rejects(spreadsheetLines(bomb, {limits: {bytes: 8 * 1024 * 1024, ms: 1500, memoryMb: 384}}), /SPREADSHEET_TIMEOUT/);} finally {clearInterval(timer);}
+  assert.ok(Date.now() - started < 6000); assert.ok(ticks >= 10, 'το κύριο πρόγραμμα συνέχισε να δουλεύει');
+  await assert.rejects(spreadsheetLines(Buffer.alloc(0)), /SPREADSHEET_SIZE/);
+  await assert.rejects(spreadsheetLines(Buffer.alloc(20), {limits: {bytes: 10, ms: 1000, memoryMb: 64}}), /SPREADSHEET_SIZE/);
+});
