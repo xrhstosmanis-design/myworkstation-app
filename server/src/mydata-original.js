@@ -1345,9 +1345,26 @@ export function sanitizePackMapping(mapping){
   return confirmed?{...mapping,unitsPerPackage:n,packFactorRepaired:{from:units,to:n}}:mapping;
 }
 
-export async function readConfirmedInvoiceMappings(tx,{companyId,storeId,supplierId,supplierCodes}){
+// 27/12/2026 (Λυκόβρυση): η διόρθωση γραμμής του προσωπικού (κανόνας καταστήματος) νικούσε πάντα τον κανόνα του
+// προμηθευτή, ακόμη κι όταν εκείνος διορθώθηκε αργότερα, οπότε το λάθος ξαναερχόταν στο επόμενο τιμολόγιο
+// (σοκοφρέτα 40 αντί 20). Ισχύει η νεότερη επιβεβαίωση. Αν λείπει ημερομηνία ή το είδος του προμηθευτή δεν είναι
+// ενεργό στο κατάστημα, μένει ο κανόνας του καταστήματος, όπως πριν.
+export function newestInvoiceMapping(supplierRule,storeRule){
+  if(!supplierRule||!storeRule)return storeRule||supplierRule;
+  const time=value=>value?new Date(value).getTime():NaN;
+  const supplierAt=time(supplierRule.confirmedAt),storeAt=time(storeRule.confirmedAt);
+  if(!supplierRule.productId||!(supplierAt>storeAt))return storeRule;
+  // Νεότερος κανόνας χωρίς τεμάχια για το ίδιο είδος: κρατάμε τα τεμάχια του καταστήματος.
+  return supplierRule.unitsPerPackage==null&&supplierRule.productId===storeRule.productId?storeRule:supplierRule;
+}
+
+// Κωδικός χωρίς γράμμα ή ψηφίο (π.χ. «-») δεν δείχνει κάποιο είδος: ο προμηθευτής τον βάζει σε όλες τις γραμμές.
+const isRealSupplierCode=code=>/[\p{L}\p{N}]/u.test(String(code??''));
+
+export async function readConfirmedInvoiceMappings(tx,{companyId,storeId,supplierId,supplierCodes:requestedCodes}){
+  const supplierCodes=requestedCodes.filter(isRealSupplierCode);
   const mappings = supplierId && supplierCodes.length ? await tx.$queryRaw`
-    SELECT m."supplierItemCode",m."unitsPerPackage",sp."productId",m."lastDescription" AS "mappingDescription",
+    SELECT m."supplierItemCode",m."unitsPerPackage",sp."productId",m."lastDescription" AS "mappingDescription",m."confirmedAt",
       COALESCE(sp."salePrice",p."salePrice")::float8 AS "salePrice"
     FROM "SupplierProductMapping" m
     LEFT JOIN "Product" p ON p."id"=m."productId" AND p."companyId"=m."companyId" AND p."active"
@@ -1365,6 +1382,7 @@ export async function readConfirmedInvoiceMappings(tx,{companyId,storeId,supplie
       a."details"->'after'->>'stockUnitsPerInvoiceUnit' AS "unitsPerPackage",
       a."details"->'after'->>'description' AS "mappingDescription",
       a."details"->'after'->>'quantity' AS "mappingQuantity",
+      a."createdAt" AS "confirmedAt",
       COALESCE(sp."salePrice",p."salePrice")::float8 AS "salePrice",
       sp."productId"
     FROM "StoreOperatorAudit" a
@@ -1375,5 +1393,7 @@ export async function readConfirmedInvoiceMappings(tx,{companyId,storeId,supplie
       AND a."details"->>'supplierId'=${supplierId}
       AND (a."details"->'after'->>'supplierCode')=ANY(${supplierCodes}::text[])
     ORDER BY a."details"->'after'->>'supplierCode',a."createdAt" DESC,a."id" DESC` : [];
-  return new Map([...mappings, ...storeMappings].map(mapping => [mapping.supplierItemCode, sanitizePackMapping(mapping)]));
+  const byCode=new Map(mappings.map(mapping=>[mapping.supplierItemCode,mapping]));
+  for(const mapping of storeMappings)byCode.set(mapping.supplierItemCode,newestInvoiceMapping(byCode.get(mapping.supplierItemCode),mapping));
+  return new Map([...byCode.values()].map(mapping => [mapping.supplierItemCode, sanitizePackMapping(mapping)]));
 }
