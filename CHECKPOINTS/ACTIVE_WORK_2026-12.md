@@ -14,6 +14,10 @@ Branch `fix/line-duplicate-distinct-mark-20261227`. [Checkpoint](CHANGES/2026-12
 
 Branch `fix/mapping-suggest-superadmin-20261227`. [Checkpoint](CHANGES/2026-12-27-mapping-suggest-superadmin.md)
 
+## 27/12/2026 — Τεμάχια ανά κιβώτιο: ισχύει η νεότερη διόρθωση · ASSIGNED Claude · AWAITING CI
+
+Branch `fix/newest-pack-rule-20261227`. Όλα τα καταστήματα. [Checkpoint](CHANGES/2026-12-27-newest-pack-rule.md)
+
 ## 26/12/2026 — Απλήρωτα τιμολόγια προμηθευτή: από ~30 δευτερόλεπτα σε ~1 · ASSIGNED Claude · AWAITING CI
 
 Branch `fix/open-invoices-speed`. LAB NOT TESTED. [Checkpoint](CHANGES/2026-12-26-open-invoices-speed.md)
