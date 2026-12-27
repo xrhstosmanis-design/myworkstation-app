@@ -6,6 +6,10 @@
 
 Branch `claude/parochos-detail-1798352224`. 18 κενά πρόχειρα (DAILY BITE 4, Λυκόβρυση 3, ΠΑΝΟΡΜΟΥ 11) θα γεμίσουν αυτόματα στον συγχρονισμό myDATA. [Checkpoint](CHANGES/2026-12-27-parochos-detail-lines.md)
 
+## 27/12/2026 — Ενεργοποίηση είδους: ανοίγει και η κεντρική καρτέλα · ASSIGNED Claude · AWAITING CI
+
+Branch `fix/product-activate-master`. Όλα τα καταστήματα. [Checkpoint](CHANGES/2026-12-27-product-activate-central-card.md)
+
 ## 27/12/2026 — Αναγνώστης γραμμών invoiceportal.gr (DELI TERRA) κεντρικά · ASSIGNED Claude · AWAITING LAB
 
 Branch `claude/invoiceportal-lines-1798346293`. Περιγραφή από το PDF, ποσότητα/μονάδα/αξίες από το XML. 3 πρόχειρα Λυκόβρυσης (40,23 / 92,89 / 126,22 €). [Checkpoint](CHANGES/2026-12-27-invoiceportal-lines.md)
@@ -1144,3 +1148,7 @@ Owner: σελίδα Claude. Branch `fix/cancelled-purchase-not-payable-20261226`
 ## 27/12/2026 — Πολλά τιμολόγια φωτογραφημένα σαν ένα · CODE / AWAITING CI · LAB NOT TESTED
 
 Owner: σελίδα Claude. Branch `fix/combined-invoices-duplicate-20261227`. Λεπτομέρειες: `CHECKPOINTS/CHANGES/2026-12-27-combined-invoices-duplicate.md`.
+
+## 27/12/2026 — Έναντι σε τιμολόγιο μόνο από myDATA · CODE / AWAITING CI · LAB NOT TESTED
+
+Owner: σελίδα Claude. Branch `fix/advance-mydata-invoice-20261227`. Λεπτομέρειες: `CHECKPOINTS/CHANGES/2026-12-27-advance-mydata-invoice.md`.
