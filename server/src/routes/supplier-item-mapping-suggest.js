@@ -6,7 +6,9 @@ import {prisma} from "../prisma.js";
 import {normalizeSupplierItemCode} from "./supplier-item-mapping-set.js";
 import {sizeMismatch,unrelatedCard} from "../../../shared/invoice-card-mismatch.mjs";
 
-const allowed=req=>req.user?.role==="SUPER_ADMIN"&&req.user?.staffAccess!==true&&req.user?.tokenType!=="STORE_OPERATOR";
+// Ο Super Admin μέσα σε κατάστημα έχει token υποστήριξης με role OWNER και isSuperAdmin/platformRole (υπογεγραμμένα στον server).
+const superAdmin=user=>user?.role==="SUPER_ADMIN"||user?.platformRole==="SUPER_ADMIN"||user?.isSuperAdmin===true;
+const allowed=req=>superAdmin(req.user)&&req.user?.staffAccess!==true&&req.user?.tokenType!=="STORE_OPERATOR";
 const ID=/^[A-Za-z0-9_-]{1,180}$/,DAY=/^\d{4}-\d{2}-\d{2}$/;
 
 // Μία πρόταση ανά προμηθευτή+κωδικό. Διαφορετικές κάρτες ή τεμάχια από διαφορετικά καταστήματα = χρειάζεται άνθρωπο.
