@@ -1,7 +1,9 @@
 import {ensureNetlinkPaidIssuanceSchema} from "../src/integrations/netlink/paid-issuance-schema.js";
 import {PrismaClient} from "@prisma/client";
+import {withDdlLockTimeout} from "../src/ddl-lock-timeout.js";
 
-const prisma=new PrismaClient();
+// Never hold up card sales of the stores while a new version starts.
+const prisma=withDdlLockTimeout(new PrismaClient());
 
 try{
   await ensureNetlinkPaidIssuanceSchema(prisma);
