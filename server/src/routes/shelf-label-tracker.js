@@ -2,11 +2,13 @@
 // GET  /api/shelf-labels/stores/:storeId/pending   Ιδιοκτήτης/Διαχειριστής/Υπεύθυνος ή POS του ίδιου καταστήματος
 // POST /api/shelf-labels/stores/:storeId/start     έναρξη παρακολούθησης (όχι POS)
 // POST /api/shelf-labels/stores/:storeId/printed   {items:[{barcode,cents}], source}  — μετά την εκτύπωση
+// GET  /api/shelf-labels/stores/:storeId/promotions  ταμπελάκια προσφορών (ενεργές + επόμενες 14 ημέρες), ίδια πρόσβαση με pending
 // 22/12/2026: μόνο με ενεργό Price Checker· η παρακολούθηση ξεκινά αυτόματα στην πρώτη ανάγνωση μετά την ενεργοποίησή του.
 import {z} from "zod";
 import {prisma} from "../prisma.js";
 import {getStoreLabelSettings} from "../services/store-label-settings.js";
 import {requireStaffAction} from "../services/backoffice-staff-access.js";
+import {readPromoShelfTags} from "../services/promo-shelf-tags.js";
 import {readShelfLabelState,startShelfLabelTracking,markShelfLabelsPrinted,priceCheckerActive} from "../services/shelf-label-tracker.js";
 
 const roles = new Set(["SUPER_ADMIN", "OWNER", "ADMIN", "MANAGER"]);
@@ -43,6 +45,8 @@ export function createShelfLabelTrackerHandlers({db = prisma, priceCheckerEnable
       }
       res.json({...state, settings: state.tracking ? await labelSettings(s.companyId, s.storeId) : null});
     }, {staff: true}),
+    // 27/12/2026: ταμπελάκια προσφορών· δεν εξαρτάται από το Price Checker.
+    promotions: guard(async (req, res, s) => res.json({tags: await readPromoShelfTags(db, s), settings: await labelSettings(s.companyId, s.storeId)}), {staff: true}),
     start: guard(async (req, res, s) => await priceCheckerEnabled(s) ? res.json(await startShelfLabelTracking(db, s, req.user)) : res.status(403).json(PRICE_CHECKER_REQUIRED), {pos: false}),
     printed: guard(async (req, res, s) => {
       const input = printed.safeParse(req.body || {});

@@ -311,6 +311,7 @@ const shelfLabelTracker=createShelfLabelTrackerHandlers();
 app.get("/api/shelf-labels/stores/:storeId/pending",auth,requireCompanyModule("INVENTORY"),shelfLabelTracker.pending);
 app.post("/api/shelf-labels/stores/:storeId/start",auth,requireCompanyModule("INVENTORY"),shelfLabelTracker.start);
 app.post("/api/shelf-labels/stores/:storeId/printed",auth,requireCompanyModule("INVENTORY"),shelfLabelTracker.printed);
+app.get("/api/shelf-labels/stores/:storeId/promotions",auth,requireCompanyModule("INVENTORY"),shelfLabelTracker.promotions);
 app.use("/api/system/backup-monitor",backupMonitorRoutes);
 // Exact delegated sales reports do not execute legacy journal bootstrap.
 app.get(['/api/commerce/sales/unsold-products','/api/store-pos/sales/journal'],auth,async(req,res,next)=>{

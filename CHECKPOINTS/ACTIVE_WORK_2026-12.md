@@ -1183,3 +1183,5 @@ Owner: σελίδα Claude. Branch `fix/advance-mydata-invoice-20261227`. Λεπ
 ## 27/12/2026 — Διπλή πληρωμή σε κλειστή βάρδια · CODE / AWAITING CI · LAB NOT TESTED
 
 Owner: σελίδα Claude. Branch `fix/duplicate-payment-closed-shift-20261227`. Λεπτομέρειες: `CHECKPOINTS/CHANGES/2026-12-27-duplicate-payment-closed-shift.md`.
+## 2026-12-27 — Ταμπελάκια προσφορών (POS ετικέτες)
+- Branch `promo-shelf-tags`. Checkpoint: `CHECKPOINTS/CHANGES/2026-12-27-promo-shelf-tags.md`. Μόνο ανάγνωση· PDF για καταστήματα.

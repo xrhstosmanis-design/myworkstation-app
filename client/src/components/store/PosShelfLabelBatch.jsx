@@ -2,6 +2,7 @@ import {isShelfLabelBarcode} from "../../../../shared/shelf-label-barcode.mjs";
 import React, {useEffect, useRef, useState} from "react";
 import {barcodeCartProduct} from "../../utils/pos-scanner.js";
 import {writeEan13LabelBatch} from "../../utils/ean13-label.js";
+import {writePromoTagBatch, promoTagPeriod} from "../../utils/promo-tag.js";
 
 export default function PosShelfLabelBatch({api, storeId, scanCatalog, lookupLabel, loadConfig, audit, onClose}) {
   const dialog = useRef(null);
@@ -24,6 +25,24 @@ export default function PosShelfLabelBatch({api, storeId, scanCatalog, lookupLab
     } catch {setPendingLabels(null);}
   }
   useEffect(() => {void loadPending();}, [storeId]);
+  // 27/12/2026: ταμπελάκια προσφορών (ενεργές + όσες ξεκινούν τις επόμενες 14 ημέρες).
+  const [promo, setPromo] = useState(null);
+  async function loadPromotions() {
+    setBusy(true); setError("");
+    try {
+      const data = await api(`${pendingUrl}/promotions`);
+      setPromo({tags: data?.tags || [], settings: data?.settings, chosen: new Set((data?.tags || []).slice(0, 50).map(tag => tag.promotionId))});
+      if (!data?.tags?.length) setNote("Δεν υπάρχουν ενεργές ή επόμενες προσφορές σε αυτό το κατάστημα.");
+    } catch (err) {setError(err.message);} finally {setBusy(false);}
+  }
+  function printPromotions() {
+    const tags = (promo?.tags || []).filter(tag => promo.chosen.has(tag.promotionId));
+    if (!tags.length) return setError("Διάλεξε τουλάχιστον ένα ταμπελάκι.");
+    if (tags.length > 50) return setError("Έως 50 ταμπελάκια ανά εκτύπωση.");
+    const popup = window.open("", "_blank", "width=620,height=640");
+    if (!popup) return setError("Ο browser μπλόκαρε την προεπισκόπηση.");
+    try {writePromoTagBatch(popup, tags, promo.settings, {printWhenReady: true});} catch (err) {popup.close(); setError(err.message);}
+  }
   function addPending() {
     const room = 50 - rows.length;
     const have = new Set(rows.map(row => row.barcode));
@@ -126,6 +145,17 @@ export default function PosShelfLabelBatch({api, storeId, scanCatalog, lookupLab
       {pendingLabels.withoutBarcode?.length > 0 && <small> · {pendingLabels.withoutBarcode.length} χωρίς barcode (χρειάζονται barcode)</small>}
       {pendingLabels.invalidBarcode?.length > 0 && <small> · {pendingLabels.invalidBarcode.length} με μη έγκυρο barcode (χρειάζονται EAN/UPC)</small>}
     </p>}
+    <p><button type="button" disabled={busy} onClick={loadPromotions}>Ταμπελάκια προσφορών</button></p>
+    {promo?.tags?.length > 0 && <fieldset>
+      <legend>Ταμπελάκια προσφορών ({promo.chosen.size} / {promo.tags.length})</legend>
+      <ol style={{maxHeight:"25vh", overflowY:"auto"}}>
+        {promo.tags.map(tag => <li key={tag.promotionId}><label>
+          <input type="checkbox" checked={promo.chosen.has(tag.promotionId)} onChange={event => setPromo(current => {const chosen = new Set(current.chosen); event.target.checked ? chosen.add(tag.promotionId) : chosen.delete(tag.promotionId); return {...current, chosen};})}/>{" "}
+          {tag.productName} · {tag.badge}{tag.offerPrice != null ? ` · ${Number(tag.offerPrice).toLocaleString("el-GR", {style:"currency", currency:"EUR"})}` : ""} · {promoTagPeriod(tag)}
+        </label></li>)}
+      </ol>
+      <button type="button" disabled={busy || !promo.chosen.size} onClick={printPromotions}>Εκτύπωση ταμπελακιών</button>
+    </fieldset>}
     {printedAsk && <p role="status">Τυπώθηκαν σωστά οι ετικέτες;{" "}
       <button type="button" disabled={busy} onClick={markPrinted}>Ναι, σημείωσέ τες ως τυπωμένες</button>{" "}
       <button type="button" disabled={busy} onClick={() => setPrintedAsk(false)}>Όχι</button></p>}
