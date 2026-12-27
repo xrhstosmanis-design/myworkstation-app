@@ -1,6 +1,6 @@
 import "dotenv/config";
-import {readFile} from "node:fs/promises";
 import {runLifecycleDemoSeed} from "../src/services/store-lifecycle-demo-seed.js";
+import {applyExpenseCategoryCatalog} from "../src/services/expense-category-catalog.js";
 import {syncPlatformAdmin} from "../src/services/platform-admin-account.js";
 import bcrypt from "bcryptjs";
 import crypto from "crypto";
@@ -93,11 +93,7 @@ async function main() {
   }
 
   // Render uses prisma db push, so apply this SQL-managed catalog on startup.
-  const expenseCatalogSql = await readFile(new URL(
-    "./migrations/20261206170000_shared_expense_categories/migration.sql", import.meta.url
-  ), "utf8");
-  await prisma.$transaction(expenseCatalogSql.split(";").map(statement=>statement.trim()).filter(Boolean)
-    .map(statement=>prisma.$executeRawUnsafe(statement)));
+  await applyExpenseCategoryCatalog(prisma);
 
   console.log(`Platform Super Admin: ${email}`);
   console.log(`KAT customer owner: ${katOwnerEmail}`);
