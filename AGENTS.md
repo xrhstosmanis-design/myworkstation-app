@@ -86,9 +86,9 @@ For every page, agent, checkpoint, message template and user-facing instruction,
 
 ## Runtime and setup
 
-- Use Node.js 20.
+- Use Node.js 24.
 - Install dependencies from the repository root with `npm ci`. Versions are locked in `package-lock.json`; production installs exactly what CI tested.
-- To add or update a package, use Node 20, change `package.json` with `npm install <name>@<version> -w server` (or `-w client`) and commit `package-lock.json` in the same PR. Never edit or delete the lock by hand, and never commit unrelated version changes.
+- To add or update a package, use Node 24, change `package.json` with `npm install <name>@<version> -w server` (or `-w client`) and commit `package-lock.json` in the same PR. Never edit or delete the lock by hand, and never commit unrelated version changes.
 - A package imported by shipped code belongs in `dependencies`, not `devDependencies`: production does not install the latter (`tools/verify-production-dependencies.mjs`).
 - The repository is an npm workspace with `client` and `server` packages.
 - Do not run production database migrations, `prisma db push`, seeds or destructive scripts from a Work sandbox unless the task explicitly requires an isolated test database.
