@@ -269,7 +269,7 @@ router.get("/sales/journal",async(req,res,next)=>{
         JOIN page ON page."id"=found.ids[1]
         WHERE tx."companyId"=${req.user.companyId}
           AND (${storeId}::text IS NULL OR tx."storeId"=${storeId})
-        ORDER BY page."id",tx."storeId",tx."occurredAt",tx."id"
+        ORDER BY page."id",tx."storeId",tx."occurredAt"
       )
       SELECT s."id",s."receiptNumber",s."total",s."subtotal",s."discount",s."audience",s."occurredAt",s."createdAt",s."status",
              s."transactionMode",s."delayedReason",s."reversalState",s."reversalKind",s."originalSaleId",s."fiscalStatus",s."source",st."name" AS "storeName",c."name" AS "customerName",
