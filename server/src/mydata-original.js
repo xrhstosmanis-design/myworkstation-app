@@ -17,6 +17,7 @@ import {parseInvoiceportalLines} from './lib/mydata-invoiceportal-lines.js';
 import {parseEntersoftLines} from './lib/mydata-entersoft-lines.js';
 import {parseImpactViewerLines} from './lib/mydata-impact-viewer-lines.js';
 import {parseAlphapsifiakiViewerLines} from './lib/mydata-alphapsifiaki-viewer-lines.js';
+import {parochosDetailUrl,parseParochosDetailXml} from './lib/mydata-parochos-detail.js';
 import {parseEntersoftSimpleLines} from './lib/mydata-entersoft-simple-lines.js';
 import {parseEntersoftReturnLines,parseIlydaLines,parseEpsilonCreditLines} from './lib/mydata-aggregate-original-lines.js';
 import {myDataPrintedEconomicsRowsFingerprint} from './lib/mydata-printed-economics-review.js';
@@ -977,6 +978,63 @@ export async function prefillMyDataDraftFromProviderViewer(db,{companyId,storeId
     await tx.$executeRaw`INSERT INTO "StoreOperatorAudit" ("id","companyId","storeId","operatorId","actorId","eventType","details")
       VALUES (${crypto.randomUUID()},${companyId},${storeId},${operatorId},${actorId},'PURCHASE_MYDATA_PREFILLED',${details}::jsonb)`;
     return {lineCount:count.lineCount,prefillSource:'PROVIDER_VIEWER'};
+  },{timeout:30000});
+}
+
+// 27/12/2026: srv2.parochos.gr (π.χ. ZAGKAS) — έκδοση με «Απώλεια Διασύνδεσης»: στο myDATA ένα σύνολο ανά ΦΠΑ,
+// χωρίς PDF. Ο πάροχος δίνει το αναλυτικό XML myDATA του ίδιου παραστατικού· γίνεται δεκτό μόνο όταν
+// είναι ακριβώς το ίδιο (lib/mydata-parochos-detail.js). Ίδιος writer και φρουροί με τη σελίδα του παρόχου.
+// `transient` = ο πάροχος δεν απάντησε (ξαναδοκιμάζεται στον επόμενο συγχρονισμό).
+export async function prefillMyDataDraftFromParochosDetail(db,{companyId,storeId,orderId,actorId,operatorId=null},verify,fetcher=fetch){
+  const select=async(q)=>q`SELECT m.*,i."attachmentId",o."supplierId",o."sourceDocumentId"
+      FROM "MyDataInboundDocument" m
+      JOIN "DocumentInbox" i ON i."id"=m."inboxId" AND i."companyId"=m."companyId" AND i."storeId"=m."storeId"
+      JOIN "PurchaseOrder" o ON o."id"=m."rawPayload"->>'mydataDraftOrderId' AND o."companyId"=m."companyId" AND o."storeId"=m."storeId"
+      JOIN "PurchaseDocument" d ON d."id"=o."sourceDocumentId" AND d."id"=m."rawPayload"->>'mydataDraftDocumentId'
+        AND d."companyId"=o."companyId" AND d."storeId"=o."storeId"
+      WHERE m."companyId"=${companyId} AND m."storeId"=${storeId} AND o."id"=${orderId} AND i."status"='IN_REVIEW' AND i."attachmentId" IS NULL
+        AND m."rawPayload"->>'source'='AADE_MYDATA_PRODUCTION'
+        AND o."status"='NEW' AND o."sourceType"='POS_OCR_DRAFT' AND d."status"='DRAFT' AND d."documentType"=CASE WHEN m."invoiceType" IN ('5.1','5.2') THEN 'CREDIT_NOTE' ELSE 'INVOICE' END
+        AND COALESCE(to_jsonb(o)->>'reopenVersion','0')='0'
+      LIMIT 2`;
+  const first=await select((...a)=>db.$queryRaw(...a));
+  const row=first[0];
+  if(first.length!==1||!/^(?:1\.[1-6]|2\.[1-4]|5\.[12])$/.test(String(row.invoiceType||""))||(row.currency&&row.currency!=="EUR")||!(Number(row.totalGross)>0))
+    throw error("Δεν βρέθηκε μοναδικό ανοιχτό πρόχειρο myDATA χωρίς πρωτότυπο.",409);
+  const xml=row.rawPayload?.xml;
+  const url=parochosDetailUrl(xml);
+  const xmlLines=invoiceDetailLines(xml);
+  if(!url)return {lineCount:0,prefillReason:"Δεν είναι σύνδεσμος srv2.parochos.gr."};
+  if(!xmlLines.length||xmlLines.some(line=>line.description||line.itemCode))return {lineCount:0,prefillReason:"Το XML έχει ήδη γραμμές ειδών."};
+  let text;
+  try{
+    const response=await fetcher(url,{redirect:"error",signal:AbortSignal.timeout(20000),headers:{Accept:"application/xml"}});
+    if(!response.ok||!/^(?:application|text)\/xml\b/i.test(response.headers.get("content-type")||""))return {lineCount:0,transient:true,prefillReason:"Ο πάροχος δεν έδωσε το αναλυτικό XML."};
+    const chunks=[];let size=0;
+    for await(const chunk of response.body){size+=chunk.length;if(size>1000000)return {lineCount:0,prefillReason:"Το αναλυτικό XML είναι πολύ μεγάλο."};chunks.push(Buffer.from(chunk))}
+    text=Buffer.concat(chunks).toString("utf8");
+  }catch{return {lineCount:0,transient:true,prefillReason:"Ο πάροχος δεν απάντησε."}}
+  const detailLines=parseParochosDetailXml(text,row);
+  if(!detailLines)return {lineCount:0,prefillReason:"Το αναλυτικό XML του παρόχου δεν συμφωνεί με το myDATA."};
+  return db.$transaction(async tx=>{
+    await verify(tx);
+    await lockInvoiceStore(tx,companyId,storeId);
+    const locked=await select((...a)=>tx.$queryRaw(...a));
+    const again=locked[0];
+    if(locked.length!==1||again.id!==row.id||again.rawPayload?.xml!==xml)throw error("Το πρόχειρο άλλαξε στο μεταξύ.",409);
+    const diagnostics={};
+    const filled=await prefillReviewDraft(tx,again,undefined,companyId,storeId,orderId,again.supplierId,diagnostics,detailLines);
+    const [count]=await tx.$queryRaw`SELECT COUNT(*)::int AS "lineCount" FROM "PurchaseOrderLine" WHERE "orderId"=${orderId}`;
+    if(!filled)return {lineCount:count.lineCount,...(!count.lineCount?diagnostics:{})};
+    if(Math.round((Number(again.totalNet)+Number(again.totalVat))*100)===Math.round(Number(again.totalGross)*100)){
+      await tx.$executeRaw`UPDATE "PurchaseDocument" SET "totalNet"=${Number(again.totalNet)},"totalVat"=${Number(again.totalVat)},"updatedAt"=CURRENT_TIMESTAMP
+        WHERE "id"=${again.sourceDocumentId} AND "companyId"=${companyId} AND "storeId"=${storeId} AND "status"='DRAFT'
+          AND "totalNet"=0 AND "totalVat"=0 AND "totalGross"=${Number(again.totalGross)}`;
+    }
+    const details=JSON.stringify({orderId,documentId:again.sourceDocumentId,inboxId:again.inboxId,lineCount:count.lineCount,source:'PROVIDER_DETAIL_XML'});
+    await tx.$executeRaw`INSERT INTO "StoreOperatorAudit" ("id","companyId","storeId","operatorId","actorId","eventType","details")
+      VALUES (${crypto.randomUUID()},${companyId},${storeId},${operatorId},${actorId},'PURCHASE_MYDATA_PREFILLED',${details}::jsonb)`;
+    return {lineCount:count.lineCount,prefillSource:'PROVIDER_DETAIL_XML'};
   },{timeout:30000});
 }
 

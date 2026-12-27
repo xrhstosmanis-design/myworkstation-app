@@ -18,7 +18,7 @@ import {myDataHttpError} from "../mydata-http-error.js";
 import {archiveQuery,archiveExportRows,archiveReportHtml} from "../invoice-archive.js";
 import {linkStoredPosInvoicePhotos} from "../lib/pos-unlinked-mydata.js";
 import {findEnteredPurchases} from "../lib/mydata-entered-purchases.js";
-import {LOCAL_PDF_READERS_VERSION,prefillMyDataDraftFromProviderViewer,prefillMyDataDraftFromXml,myDataXmlHasItemLines,myDataOriginalRetryPending,acquireOriginal,createStoredMyDataReviewDraft,createViewerOnlyXmlDrafts,myDataViewerOnlyMessage,myDataXmlDraftProvider,prepareMyDataXmlReviewDraft,replayPanormouNovemberXmlDrafts,fetchStaffMyDataInboxOriginal,prefillStoredMyDataDraft,providerOriginalRecoveryLinkPattern} from "../mydata-original.js";
+import {prefillMyDataDraftFromParochosDetail,LOCAL_PDF_READERS_VERSION,prefillMyDataDraftFromProviderViewer,prefillMyDataDraftFromXml,myDataXmlHasItemLines,myDataOriginalRetryPending,acquireOriginal,createStoredMyDataReviewDraft,createViewerOnlyXmlDrafts,myDataViewerOnlyMessage,myDataXmlDraftProvider,prepareMyDataXmlReviewDraft,replayPanormouNovemberXmlDrafts,fetchStaffMyDataInboxOriginal,prefillStoredMyDataDraft,providerOriginalRecoveryLinkPattern} from "../mydata-original.js";
 import {lifecycleContext,withLifecycleContext} from '../services/store-lifecycle-context.js';
 import {assertLifecycleMutation,readLifecycleGeneration,lifecycleMyDataLockKey} from '../services/store-lifecycle-generation.js';
 
@@ -217,6 +217,41 @@ export async function prefillEmptyDraftsFromStoredPdf(db,req,storeId,{limit=20,p
   return filled;
 }
 // Ένα σφάλμα του κανόνα εξόδων δεν σταματά ποτέ τη λήψη myDATA· το πρόχειρο μένει για την επόμενη.
+// 27/12/2026: κενά πρόχειρα srv2.parochos.gr (π.χ. ZAGKAS, «Απώλεια Διασύνδεσης»): γραμμές από το αναλυτικό
+// XML του παρόχου, κεντρικά σε κάθε λήψη myDATA (και στην αυτόματη ανά 15′). Ένα πρόχειρο δοκιμάζεται
+// έως 3 φορές όταν ο πάροχος δεν απαντά· αλλιώς μία. Χωρίς AI, χωρίς απόθεμα, το πρόχειρο μένει NEW.
+export async function prefillEmptyDraftsFromParochosDetail(db,req,storeId,{limit=10,prefill=prefillMyDataDraftFromParochosDetail}={}){
+  const modules=req.license?.activeModules||[];
+  if(!(req.license?.superAdminBypass||modules.includes("INVENTORY")))return 0;
+  const companyId=req.user.companyId;
+  const rows=await db.$queryRaw`
+    SELECT m."inboxId",o."id" AS "orderId",COALESCE((m."rawPayload"->>'providerDetailAttempts')::int,0) AS "attempts" FROM "MyDataInboundDocument" m
+    JOIN "DocumentInbox" i ON i."id"=m."inboxId" AND i."companyId"=m."companyId" AND i."storeId"=m."storeId"
+    JOIN "PurchaseOrder" o ON o."id"=m."rawPayload"->>'mydataDraftOrderId' AND o."companyId"=m."companyId" AND o."storeId"=m."storeId"
+    WHERE m."companyId"=${companyId} AND m."storeId"=${storeId}
+      AND i."attachmentId" IS NULL AND i."status"='IN_REVIEW' AND o."status"='NEW' AND o."sourceType"='POS_OCR_DRAFT'
+      AND m."invoiceType" ~ '^(1[.][1-6]|2[.][1-4]|5[.][12])$'
+      AND m."rawPayload"->>'providerDetailChecked' IS NULL
+      AND m."rawPayload"->>'xml' ~ 'https://srv2[.]parochos[.]gr/fd/[0-9a-f]{32}:[0-9]'
+      AND NOT EXISTS (SELECT 1 FROM "PurchaseOrderLine" l WHERE l."orderId"=o."id")
+    ORDER BY m."fetchedAt",m."id" LIMIT ${limit}`;
+  let filled=0;
+  for(const row of rows){
+    let result={},transient=false;
+    try{result=(await prefill(db,{companyId,storeId,orderId:row.orderId,actorId:req.user.id},async()=>{}))||{}}
+    catch(cause){transient=!(Number(cause?.status)>=400&&Number(cause?.status)<500)}
+    if(result.lineCount>0)filled++;
+    if(transient)continue;
+    const attempts=Number(row.attempts)+1,done=!result.transient||attempts>=3;
+    await db.$executeRaw`UPDATE "MyDataInboundDocument" SET "rawPayload"="rawPayload"||jsonb_build_object('providerDetailAttempts',${attempts}::int)
+      ||CASE WHEN ${done} THEN jsonb_build_object('providerDetailChecked','true') ELSE '{}'::jsonb END
+      WHERE "companyId"=${companyId} AND "storeId"=${storeId} AND "inboxId"=${row.inboxId}`;
+  }
+  return filled;
+}
+async function parochosDetailForStore(db,req,storeId){
+  try{return await prefillEmptyDraftsFromParochosDetail(db,req,storeId)}catch{return 0}
+}
 async function supplierExpensesForStore(db,req,storeId){
   try{return await applySupplierExpenseRules(db,req,storeId)}catch{return 0}
 }
@@ -620,9 +655,10 @@ async function performSync(req,branch=null){
   const xmlLinesPrefilled=await prefillEmptyDraftsFromXml(prisma,req,store.id).catch(()=>0);
   const pdfLinesPrefilled=await prefillEmptyDraftsFromStoredPdf(prisma,req,store.id).catch(()=>0);
   // 26/12/2026: προμηθευτές με κανόνα «πάντα έξοδο» (π.χ. κάρτες PAYSAFE/χρόνος ομιλίας) — βλ. lib/supplier-expense-rule.js.
+  const providerDetailPrefilled=await parochosDetailForStore(prisma,req,store.id);
   const supplierExpenses=await supplierExpensesForStore(prisma,req,store.id);
   const message=created.length?`${created.length} νέα παραστατικά μπήκαν στα Πρόχειρα.`:fetched===0?"Η ΑΑΔΕ δεν επέστρεψε εισερχόμενα παραστατικά για αυτή τη σύνδεση και αυτό το διάστημα ΜΑΡΚ.":`Η ΑΑΔΕ επέστρεψε ${fetched} παραστατικά: ${duplicates} υπήρχαν ήδη, ${ignoredVat} δεν ταίριαξαν με το ΑΦΜ εταιρείας, ${missingMark} δεν είχαν ΜΑΡΚ. Δεν δημιουργήθηκε πρόχειρο.`;
-  return {ok:true,environment:integration.environment,fetched,created:created.length,duplicates,ignored,ignoredVat,ignoredBranch,missingMark,documents:created,originalsDownloaded,originalsFailed,...(noAiJobs?{originalResults}:{}),xmlDraftsReplayed,viewerXmlDrafts:viewerDrafts.created,xmlLinesPrefilled,pdfLinesPrefilled,supplierExpenses,existingPhotosLinked,stockUpdated:false,fiscalTransmission:false,message:message+` Πρωτότυπα PDF: ${originalsDownloaded} λήψεις, ${originalsFailed} σε αναμονή/έλεγχο.`};
+  return {ok:true,environment:integration.environment,fetched,created:created.length,duplicates,ignored,ignoredVat,ignoredBranch,missingMark,documents:created,originalsDownloaded,originalsFailed,...(noAiJobs?{originalResults}:{}),xmlDraftsReplayed,viewerXmlDrafts:viewerDrafts.created,xmlLinesPrefilled,pdfLinesPrefilled,supplierExpenses,providerDetailPrefilled,existingPhotosLinked,stockUpdated:false,fiscalTransmission:false,message:message+` Πρωτότυπα PDF: ${originalsDownloaded} λήψεις, ${originalsFailed} σε αναμονή/έλεγχο.`};
 }
 
 // 21/12/2026: Claude connector (Ιδιοκτήτης/Super Admin) — myDATA χωρίς χρέωση βοηθού.

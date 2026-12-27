@@ -2,6 +2,10 @@
 
 Συνέχεια του [`ACTIVE_WORK_2026.md`](ACTIVE_WORK_2026.md), που έφτασε τα ~460 KB και παραμένει **ανέπαφο ιστορικό** (358 εγγραφές έως 18/12/2026). Εφαρμογή του κοινού κανόνα συνέχειας στο [`COMMON_WORK_RULE.md`](../docs/roadmap/COMMON_WORK_RULE.md): όταν το Markdown μεγαλώσει, συνεχίζουμε σε νέο αρχείο με σύνδεσμο προς το προηγούμενο.
 
+## 27/12/2026 — Γραμμές ZAGKAS (srv2.parochos.gr) από αναλυτικό XML παρόχου · ASSIGNED Claude · AWAITING LAB
+
+Branch `claude/parochos-detail-1798352224`. 18 κενά πρόχειρα (DAILY BITE 4, Λυκόβρυση 3, ΠΑΝΟΡΜΟΥ 11) θα γεμίσουν αυτόματα στον συγχρονισμό myDATA. [Checkpoint](CHANGES/2026-12-27-parochos-detail-lines.md)
+
 ## 27/12/2026 — Αναγνώστης γραμμών invoiceportal.gr (DELI TERRA) κεντρικά · ASSIGNED Claude · AWAITING LAB
 
 Branch `claude/invoiceportal-lines-1798346293`. Περιγραφή από το PDF, ποσότητα/μονάδα/αξίες από το XML. 3 πρόχειρα Λυκόβρυσης (40,23 / 92,89 / 126,22 €). [Checkpoint](CHANGES/2026-12-27-invoiceportal-lines.md)
