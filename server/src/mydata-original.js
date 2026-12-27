@@ -343,11 +343,13 @@ export function verifyOriginalText(text,row){
 // Read the linked original locally. The provider URL and PDF identity must
 // independently match the same issuer, recipient, document number and MARK.
 export async function readImpactCreditOriginal(row,attachment){
-  if(!/^5\.[12]$/.test(String(row.invoiceType))||(row.currency&&row.currency!=='EUR'))return null;
+  // 27/12/2026: also Impact 1.1 invoices with one bare aggregate (same printed layout).
+  const invoice=String(row.invoiceType)==='1.1';
+  if(!(invoice||/^5\.[12]$/.test(String(row.invoiceType)))||(row.currency&&row.currency!=='EUR'))return null;
   try{
     const xml=row.rawPayload?.xml??row.xml;
     const provider=new URL(originalDownloadUrl(xml,row.issuerVat));
-    if(!['einvoice.impact.gr','einvoice.s1ecos.gr'].includes(provider.hostname))return null;
+    if(!['einvoice.impact.gr','einvoice.s1ecos.gr'].includes(provider.hostname)||(invoice&&provider.hostname!=='einvoice.impact.gr'))return null;
     const [aggregate,...remaining]=invoiceDetailLines(xml);
     const cents=value=>Math.round(Number(value)*100);
     if(!aggregate||remaining.length||aggregate.lineNumber!==1||aggregate.description||aggregate.itemCode
@@ -1083,7 +1085,7 @@ export async function prefillMyDataDraftFromXml(db,{companyId,storeId,orderId,ac
 // 25/12/2026: version of the local PDF line readers. Raise it whenever a reader is added or widened,
 // so empty drafts whose PDF was stored before that reader existed are retried once, automatically,
 // by the myDATA sync (also the 15′ sweep) — not by hand.
-export const LOCAL_PDF_READERS_VERSION='2026-12-27-softone-carton';
+export const LOCAL_PDF_READERS_VERSION='2026-12-27-impact-invoices';
 export async function prefillStoredMyDataDraft(db,{companyId,storeId,orderId,actorId,operatorId=null},verify){
   return db.$transaction(async tx=>{
     await verify(tx);
@@ -1185,17 +1187,21 @@ async function prefillReviewDraft(tx,row,job,companyId,storeId,orderId,supplierI
     diagnostics.prefillSource='PROVIDER_VIEWER';
   }
   const vatRates = invoiceVatRates;
-  if(!viewerLines&&source.rawPayload.source==='AADE_MYDATA_PRODUCTION'&&/^5\.[12]$/.test(String(source.invoiceType))&&xmlLines.length===1&&!xmlLines[0].description&&!xmlLines[0].itemCode
+  const impactInvoice=String(source.invoiceType)==='1.1'&&source.rawPayload.xml.includes('://einvoice.impact.gr/');
+  if(!viewerLines&&source.rawPayload.source==='AADE_MYDATA_PRODUCTION'&&(impactInvoice||/^5\.[12]$/.test(String(source.invoiceType)))&&xmlLines.length===1&&!xmlLines[0].description&&!xmlLines[0].itemCode
     &&source.rawPayload.xml.includes('://einvoice.')){
     const [original]=await tx.$queryRaw`SELECT a."checksum",a."contentData" FROM "DocumentAttachment" a JOIN "DocumentInbox" i
       ON i."attachmentId"=a."id" AND i."companyId"=a."companyId" AND i."storeId"=a."storeId"
       WHERE i."id"=${row.inboxId} AND i."companyId"=${companyId} AND i."storeId"=${storeId}
         AND a."mimeType"='application/pdf' AND length(a."contentData")<=4533400`;
     const pdf=await readImpactCreditOriginal(source,original);
-    if(!pdf)return skip("Το XML έχει μόνο σύνολα και οι γραμμές του πρωτότυπου PDF δεν επιβεβαιώθηκαν.");
+    // An unread 1.1 keeps its earlier path (the bare aggregate is then refused as before).
+    if(!pdf&&!impactInvoice)return skip("Το XML έχει μόνο σύνολα και οι γραμμές του πρωτότυπου PDF δεν επιβεβαιώθηκαν.");
+    if(pdf){
     lines=pdf.lines.map(line=>({description:line.description,itemCode:line.itemCode,measurementUnit:1,quantity:line.quantity,
       netValue:line.netAmount,vatAmount:line.vatAmount,vatCategory:xmlLines[0].vatCategory}));
     diagnostics.prefillSource='PROVIDER_PDF';
+    }
   }
   // The caller uses the same XML rule as the reader (one aggregate per VAT exemption).
   if(!viewerLines&&source.rawPayload.source==='AADE_MYDATA_PRODUCTION'&&String(source.invoiceType)==='2.1'&&isAirtimeAggregateXml(xmlLines,source.totalNet)

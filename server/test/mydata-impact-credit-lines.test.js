@@ -66,3 +66,20 @@ test('reads Impact credit template without the second unit column',()=>{
   assert.equal(parseImpactCreditLines(credit.replace('2,00 Τεμάχια 0,00 H87','2,00 Τεμάχια 0,00 Κιβώτια H87'),1,sums),null);
   assert.equal(parseImpactCreditLines([header,short].join('\n')+'\n'+credit,2,sums),null);
 });
+
+// 27/12/2026: Impact 1.1 invoice template (e.g. ΤΙΜ 1261): no unit-code column, units «Πακέτο» /
+// «Τεμάχιο» with a «Κούτα» second unit, rounded unit price and a totals-only last page (synthetic rows).
+test('reads Impact invoice rows in packs and pieces with a totals-only last page',()=>{
+  const invoiceHeader=header.replace('M.M (2) Μονάδα μέτρησης EN Τιμή','M.M (2) Τιμή');
+  const rows=['2001 ΣΤΙΚ ΔΟΚΙΜΗΣ MINT 20mg (6) 3,00 Πακέτο 3,00 Πακέτο 6,06 0,00 0,00 0,00 0,00 0,00 0,00 18,17 0,00 24 4,36 22,53',
+    '2002 ΦΙΛΤΡΑ ΔΟΚΙΜΗΣ 48\'s 20,00 Τεμάχιο 1,00 Κούτα 0,27 0,00 0,00 0,00 0,00 0,00 0,00 5,32 0,00 24 1,28 6,60'];
+  const sums={netAmount:23.49,vatAmount:5.64,grossAmount:29.13};
+  const invoice=[invoiceHeader,...rows,'Εκπτώσεις / Χρεώσεις Σύνολο Καθαρού Ποσού 23,49 Σύνολο Φ . Π . Α 5,64 Συνολική Αξία 29,13'].join('\n');
+  assert.deepEqual(parseImpactCreditLines(invoice,2,sums)?.lines.map(x=>[x.itemCode,x.description,x.quantity,x.netAmount,x.vatAmount]),
+    [['2001','ΣΤΙΚ ΔΟΚΙΜΗΣ MINT 20mg (6)',3,18.17,4.36],['2002',"ΦΙΛΤΡΑ ΔΟΚΙΜΗΣ 48's",20,5.32,1.28]]);
+  assert.ok(parseImpactCreditLines(invoice,1,sums));
+  // Two pages without a header, an unknown unit, or a price error beyond half a cent per unit are refused.
+  assert.equal(parseImpactCreditLines(invoice,3,sums),null);
+  assert.equal(parseImpactCreditLines(invoice.replace('20,00 Τεμάχιο 1,00 Κούτα','20,00 Λίτρο 1,00 Κούτα'),1,sums),null);
+  assert.equal(parseImpactCreditLines(invoice.replace('20,00 Τεμάχιο 1,00 Κούτα 0,27','20,00 Τεμάχιο 1,00 Κούτα 0,28'),1,sums),null);
+});
