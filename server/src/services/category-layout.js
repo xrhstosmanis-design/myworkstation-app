@@ -82,3 +82,36 @@ export async function applyCategoryLayout(prisma,{companyId,storeId,groups:raw,p
     return {ok:true,preview:false,...result};
   },{timeout:60000,maxWait:10000});
 }
+
+// Κρύβει (active=false, δεν διαγράφει) κατηγορίες/υποκατηγορίες χωρίς κανένα ενεργό είδος σε κανένα κατάστημα της εταιρείας.
+// Στην εκτέλεση δίνονται τα ids της προεπισκόπησης και κρύβονται μόνο όσα είναι ακόμα άδεια. Επανέρχονται με τη διάταξη κατηγοριών.
+const system=v=>["ΧΩΡΙΣ ΚΑΤΗΓΟΡΙΑ","ΧΩΡΙΣ ΥΠΟΚΑΤΗΓΟΡΙΑ"].includes(key(v));
+export async function hideEmptyCategories(prisma,{companyId,storeId,ids=null,preview=true,actorId=null,actorName=null}){
+  if(!preview&&(!Array.isArray(ids)||!ids.length))throw refuse(400,"Λείπει η προεπισκόπηση.");
+  const audit=preview?null:await import("../kiosk-report-audit.js");
+  if(!preview)await audit.ensureKioskReportAuditSchema();
+  return prisma.$transaction(async tx=>{
+    await tx.$executeRaw`SELECT set_config('lock_timeout','5s',true),set_config('statement_timeout','30s',true)`;
+    if(!preview)await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${companyId+":category-layout"}))`;
+    const [store]=await tx.$queryRaw`SELECT "id" FROM "Store" WHERE "id"=${storeId} AND "companyId"=${companyId}`;
+    if(!store)throw refuse(404,"Δεν βρέθηκε το κατάστημα.");
+    const used=await tx.$queryRaw`SELECT DISTINCT COALESCE(sp."categoryIdOverride",p."categoryId") AS c,COALESCE(sp."subcategoryIdOverride",p."subcategoryId") AS s
+      FROM "Product" p JOIN "StoreProduct" sp ON sp."productId"=p."id" AND sp."active"=true WHERE p."companyId"=${companyId} AND p."active"=true`;
+    const inUse=new Set(used.flatMap(r=>[r.c,r.s]).filter(Boolean));
+    if((await tx.$queryRaw`SELECT to_regclass('"StoreCategoryCompanion"')::text AS name`)[0]?.name)
+      for(const r of await tx.$queryRaw`SELECT "categoryId" FROM "StoreCategoryCompanion" WHERE "companyId"=${companyId}`)inUse.add(r.categoryId);
+    const cats=await tx.$queryRaw`SELECT "id","name" FROM "ProductCategory" WHERE "companyId"=${companyId} AND "active"=true ORDER BY "name","id"`;
+    const subs=await tx.$queryRaw`SELECT "id","categoryId","name" FROM "ProductSubcategory" WHERE "companyId"=${companyId} AND "active"=true ORDER BY "name","id"`;
+    const allowed=preview?null:new Set(ids),pick=r=>!inUse.has(r.id)&&(!allowed||allowed.has(r.id));
+    const hideCats=cats.filter(c=>!system(c.name)&&pick(c)),hidden=new Set(hideCats.map(c=>c.id)),catName=new Map(cats.map(c=>[c.id,c.name]));
+    const hideSubs=subs.filter(s=>catName.has(s.categoryId)&&!hidden.has(s.categoryId)&&!system(s.name)&&pick(s));
+    const result={categories:hideCats.map(c=>c.name),subcategories:hideSubs.map(s=>`${catName.get(s.categoryId)} › ${s.name}`),
+      remainingCategories:cats.length-hideCats.length};
+    if(preview)return {ok:true,preview:true,...result,ids:[...hideCats,...hideSubs].map(r=>r.id)};
+    if(hideCats.length)await tx.$executeRaw`UPDATE "ProductCategory" SET "active"=false,"updatedAt"=CURRENT_TIMESTAMP WHERE "companyId"=${companyId} AND "id"=ANY(${hideCats.map(c=>c.id)}::text[])`;
+    if(hideSubs.length)await tx.$executeRaw`UPDATE "ProductSubcategory" SET "active"=false,"updatedAt"=CURRENT_TIMESTAMP WHERE "companyId"=${companyId} AND "id"=ANY(${hideSubs.map(s=>s.id)}::text[])`;
+    await audit.insertKioskAuditEvent({companyId,storeId,eventType:"PRODUCT_CATEGORY_LAYOUT",sourceType:"CATEGORY_HIDE_EMPTY",actorId,actorName,quantity:hideCats.length+hideSubs.length,
+      reason:`Απόκρυψη άδειων κατηγοριών: ${hideCats.length} κατηγορίες, ${hideSubs.length} υποκατηγορίες`,details:result},tx);
+    return {ok:true,preview:false,...result};
+  },{timeout:60000,maxWait:10000});
+}

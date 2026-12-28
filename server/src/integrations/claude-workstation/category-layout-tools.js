@@ -2,7 +2,8 @@ import {fail} from './errors.js';
 
 // Εντολή ιδιοκτήτη 28/12/2026: μαζική δημιουργία κατηγοριών/υποκατηγοριών και μετακίνηση καρτών, μόνο Super Admin.
 const ID = /^[A-Za-z0-9_-]{1,180}$/, PATH = '/api/owner-products/category-layout';
-const call = async (grant, ctx, storeId, body) => ctx.native(grant, {method: 'POST', path: PATH, body, timeout: 90_000, authorization: await ctx.platform.scoped(grant, storeId)});
+const HIDE_PATH = '/api/owner-products/category-hide-empty';
+const call = async (grant, ctx, storeId, body, path = PATH) => ctx.native(grant, {method: 'POST', path, body, timeout: 90_000, authorization: await ctx.platform.scoped(grant, storeId)});
 
 // Μία γραμμή ανά υποκατηγορία: «ΚΑΤΗΓΟΡΙΑ > ΥΠΟΚΑΤΗΓΟΡΙΑ: id,id,…». Χωρίς ids δημιουργείται μόνο η υποκατηγορία.
 export function parseCategoryLayout(content) {
@@ -32,8 +33,27 @@ export const categoryLayoutTools = [
       return {ok: true, action: 'Μαζική διάταξη κατηγοριών', storeId, ...rest, missingCount: missing.length, missing: missing.slice(0, 20),
         effect: 'Αλλάζει μόνο κατηγορία/υποκατηγορία, σε μία κίνηση: ή όλα ή τίποτα. Η κάρτα είναι κοινή για την εταιρεία, άρα αλλάζει και όπου αλλού υπάρχει το είδος.', ...c};
     }},
+  {name: 'mws_prepare_hide_empty_categories', title: 'Προετοιμασία απόκρυψης άδειων κατηγοριών', readOnly: true,
+    description: 'Ετοιμάζει (ΔΕΝ εκτελεί) απόκρυψη των κατηγοριών και υποκατηγοριών που δεν έχουν κανένα ενεργό είδος σε κανένα κατάστημα της εταιρείας, π.χ. παλιές που έμειναν μετά τη μαζική διάταξη. Δεν διαγράφει τίποτα. Δείξε όλη τη λίστα πριν από το ναι. Μόνο Super Admin. Εκτέλεση μόνο με mws_confirm μετά από ρητό ναι.',
+    inputSchema: {type: 'object', additionalProperties: false, required: ['storeId'], properties: {storeId: {type: 'string'}}},
+    async run(grant, args, ctx) {
+      if (!args || typeof args !== 'object' || Object.keys(args).some(k => k !== 'storeId') || typeof args.storeId !== 'string' || !ID.test(args.storeId)) fail('MWS_INVALID_ARGUMENTS', 422);
+      if (grant.kind !== 'SUPER_ADMIN') return {ok: false, reason: 'Γίνεται μόνο από Super Admin.'};
+      const {storeId} = args, r = await call(grant, ctx, storeId, {storeId, preview: true}, HIDE_PATH);
+      if (!r.ok) return {ok: false, reason: r.message || 'Δεν ετοιμάστηκε η απόκρυψη.'};
+      const {categories, subcategories, remainingCategories, ids} = r.data;
+      if (!ids.length) return {ok: false, reason: 'Δεν υπάρχουν άδειες κατηγορίες.'};
+      const c = ctx.confirmations.create(grant, {action: 'CATEGORY_HIDE_EMPTY', storeId, payload: {storeId, ids}});
+      return {ok: true, action: 'Απόκρυψη άδειων κατηγοριών', storeId, categories, subcategories, remainingCategories,
+        effect: 'Κρύβονται μόνο όσες είναι ακόμα άδειες τη στιγμή της εκτέλεσης. Δεν διαγράφεται τίποτα και κανένα είδος δεν αλλάζει. Αφορά όλη την εταιρεία.', ...c};
+    }},
 ];
 export const categoryLayoutConfirm = {
+  async CATEGORY_HIDE_EMPTY(grant, ctx, item) {
+    const r = await call(grant, ctx, item.storeId, {...item.payload, preview: false}, HIDE_PATH);
+    if (!r.ok) return {ok: false, reason: r.message || 'Δεν έγινε καμία αλλαγή.'};
+    return {ok: true, done: 'CATEGORY_HIDE_EMPTY', categories: r.data.categories.length, subcategories: r.data.subcategories.length, remainingCategories: r.data.remainingCategories};
+  },
   async CATEGORY_LAYOUT(grant, ctx, item) {
     const r = await call(grant, ctx, item.storeId, {...item.payload, preview: false});
     if (!r.ok) return {ok: false, reason: r.message || 'Δεν έγινε καμία αλλαγή.'};

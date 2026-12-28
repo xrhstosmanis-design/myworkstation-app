@@ -7,7 +7,10 @@
 - Claude: `mws_prepare_pos_category_follow` → `mws_confirm`. Ορίζει όλα τα κουμπιά κατηγοριών (1–20) με τη σειρά. Μόνο Ιδιοκτήτης/Super Admin, με έλεγχο έκδοσης διάταξης.
 - Στον επεξεργαστή, αλλαγή ονομασίας τέτοιου κουμπιού δεν το αποσυνδέει από την κατηγορία του.
 
+- Claude: `mws_prepare_hide_empty_categories` → `mws_confirm` (μόνο Super Admin). Κρύβει κατηγορίες/υποκατηγορίες χωρίς ενεργό είδος σε κανένα κατάστημα της εταιρείας· δεν διαγράφει. Παρατήρηση ιδιοκτήτη 29/12: στο ΚΑΤ έμειναν παλιές και διπλές.
+- Το seed εκκίνησης του ΚΑΤ δεν ξανανοίγει την παλιά κατηγορία «ΡΟΦΗΜΑΤΑ» αν έχει κρυφτεί.
+
 ## Τι δεν αλλάζει
 Όσα κουμπιά δεν έχουν τη σημαία δουλεύουν όπως πριν, σε όλα τα καταστήματα. Γρήγορα πλήκτρα, τιμές, απόθεμα. Καμία διάταξη δεν αλλάζει με την έκδοση.
 
-Έλεγχος: `pos-catalog-resolver`, `claude-workstation-pos-buttons`, `pos-button-editor-empty-slot`. LAB: NOT TESTED. CI PASS ≠ LAB PASS.
+Έλεγχος: `pos-catalog-resolver`, `claude-workstation-pos-buttons`, `pos-button-editor-empty-slot`, `category-layout`. LAB: NOT TESTED. CI PASS ≠ LAB PASS.
