@@ -54,3 +54,8 @@ test('native payroll views require their independent live grant and both package
   const before=reads;for(const [path,method] of [['/open-cash-sessions','GET'],['/periods','POST'],['/periods/period/payments','POST'],['/periods/period/recalculate','POST'],['/periods/period/close','POST'],['/periods/period/reopen','POST']])assert.equal((await request({path,method})).status,403);assert.equal(reads,before);
  }finally{server.closeAllConnections();await new Promise(resolve=>server.close(resolve));}
 });
+
+test('a fixed wage is not reduced by overtime, only by a rest day payment',async()=>{
+  const {isExtraPay}=await import('../src/workforce-v2-payroll.js');
+  assert.equal(isExtraPay('FIXED_MONTHLY','OVERTIME'),true);assert.equal(isExtraPay('FIXED_MONTHLY','REST_DAY'),false);
+});
