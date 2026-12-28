@@ -2,7 +2,7 @@
 # 1. Ελέγχει ότι δεν υπάρχει ήδη (Τιμολόγια και Παραγγελίες). 2. Ανοίγει πρόχειρο. 3. Γράφει τα είδη. 4. Ελέγχει τα σύνολα.
 # 5. Τιμολόγηση με πληρωμή ΟΧΙ. 6. Ξαναδιαβάζει το τιμολόγιο. Σε ό,τι δεν ξέρει, σταματάει και δεν απαντάει.
 # ΔΕΝ πατάει Διαγραφή, Οριστικοποίηση ή Αποστολή email. ΔΕΝ καταχωρεί πληρωμή. ΔΕΝ αλλάζει τιμές πώλησης.
-param([string]$File = 'partida.json', [switch]$Auto)
+param([string]$File = 'partida.json', [switch]$Auto, [switch]$ReadOnly)
 # -Auto: το έχει ήδη εγκρίνει ο χρήστης στο παράθυρο του InvoicePass. Δεν ρωτά ξανά και γράφει και σύνοψη .json
 $OutFile = Join-Path $PSScriptRoot ('apotelesma-' + [IO.Path]::GetFileNameWithoutExtension($File) + '.txt')
 $SumFile = [IO.Path]::ChangeExtension($OutFile, '.json')
@@ -932,7 +932,163 @@ function Set-Aside($main, [int]$procId, [string]$why) {
   if ($left.Count) { foreach ($x in $left) { Describe $x }; throw 'Έμεινε ανοιχτό παράθυρο. Δεν απάντησα.' }
 }
 
+# --- Διάβασμα (-ReadOnly): αγορές ενός έτους και κάρτες ειδών. Δεν γράφει και δεν αποθηκεύει τίποτα στο Kiosk Manager ---
+function Tab-Click($main, [string]$name) {
+  $t = @($AE::FromHandle($main).FindAll($TS::Descendants, $IsTab) | Where-Object { $_.Current.Name -eq $name })
+  if ($t.Count -ne 1) { throw "Δεν βρήκα την καρτέλα «$name» (βρήκα $($t.Count))." }
+  Click-Element $main $t[0]; Start-Sleep -Seconds 2
+}
+function Read-History($main, [int]$procId) {
+  Tab-Click $main 'Ανάλυση αγορών'
+  $kids = [IpWin2]::Kids($main)
+  $by = @($kids | Where-Object { $_.Text.Trim() -eq 'ανά προμηθευτή' -and $_.On })
+  if ($by.Count -ne 1) { throw "Δεν βρήκα το «ανά προμηθευτή» (βρήκα $($by.Count))." }
+  Safe-Press $by[0]; Start-Sleep -Milliseconds 600
+  $pick = @($kids | Where-Object { $_.Cls -like '*SysDateTimePick32*' } | Sort-Object T)
+  if ($pick.Count -ne 2) { throw "Περίμενα 2 ημερομηνίες και βρήκα $($pick.Count)." }
+  Set-Date $main $pick[0] (Get-Date).Date.AddYears(-1)
+  if ((To-Date ([IpWin2]::Text($pick[1].H))) -ne (Get-Date).Date) { Set-Date $main $pick[1] (Get-Date).Date }
+  $lens = @($kids | Where-Object { $_.Cls -like '*.BUTTON.*' -and $_.On -and -not $_.Text.Trim() -and $_.L -gt $by[0].R -and (($_.T + $_.B) / 2) -ge ($pick[0].T - 15) -and (($_.T + $_.B) / 2) -le ($pick[1].B + 15) } | Sort-Object R -Descending)
+  if (-not $lens.Count) { throw 'Δεν βρήκα την αναζήτηση.' }
+  Safe-Press $lens[0]
+  $rows = @(); $last = -1
+  for ($i = 0; $i -lt 20; $i++) {
+    Start-Sleep -Milliseconds 1500
+    $rows = @((Grid $main 'Περιγραφή') | Where-Object { $_.Cells.ContainsKey('Margin') })
+    if ($rows.Count -gt 1 -and $rows.Count -eq $last) { break }; $last = $rows.Count
+  }
+  if ($rows.Count -lt 2) { throw "Διάβασα μόνο $($rows.Count) προμηθευτές." }
+  Log "Προμηθευτές: $($rows.Count)" 'Green'
+  $Raw = [Windows.Automation.TreeWalker]::RawViewWalker
+  $isDesc = New-Object Windows.Automation.AndCondition (Cond ($AE::NameProperty) 'Περιγραφή είδους'), (Cond ($AE::ControlTypeProperty) ([Windows.Automation.ControlType]::Edit))
+  $tree = $Raw.GetParent($rows[0].El); $script:seen = @{}; $script:where = ''
+  # Γραμμές ειδών: ψάχνει μέσα στη γραμμή του προμηθευτή, μετά σε όλη τη λίστα, μετά σε όλο το παράθυρο
+  function Item-Rows($el) {
+    $scopes = [ordered]@{ 'γραμμή' = $el; 'λίστα' = $tree; 'παράθυρο' = $AE::FromHandle($main) }
+    foreach ($k in $scopes.Keys) {
+      if ($script:where -and $script:where -ne $k) { continue }
+      $out = @()
+      foreach ($c in @($scopes[$k].FindAll($TS::Descendants, $isDesc))) {
+        $r = $Raw.GetParent($c); if (-not $r) { continue }
+        $id = ($r.GetRuntimeId() -join '.'); if ($script:seen.ContainsKey($id)) { continue }
+        $out += @{ Id = $id; El = $r }
+      }
+      if ($out.Count) { $script:where = $k; return , $out }
+    }
+    return , @()
+  }
+  function Lens-Click($s) {
+    $p = $null; if ($s.El.TryGetCurrentPattern([Windows.Automation.ScrollItemPattern]::Pattern, [ref]$p)) { try { $p.ScrollIntoView() } catch { }; Start-Sleep -Milliseconds 400 }
+    $cell = @($s.El.FindAll($TS::Children, (Cond ($AE::NameProperty) 'Περιγραφή')))[0]
+    $r = $cell.Current.BoundingRectangle
+    if ($r.IsEmpty -or $r.Height -lt 8) { return $false }
+    $null = [IpWin2]::Front($main)
+    $script:lastRect = $r
+    return [IpWin2]::ClickPid([uint32]$procId, [int]($r.Left + $r.Height / 2), [int]($r.Top + $r.Height / 2))
+  }
+  $cols = 'ID', 'Ημερομηνία', 'Περιγραφή είδους', 'Ποσότητα', 'ΜΜ', 'Σύνολο (Χ)', 'Συν.ΦΠΑ', 'ΦΠΑ (%)', 'Τιμή Τμχ', 'Εκπτ.1 (%)', 'ΔΩΡΟ', 'Κατηγορία'
+  $all = New-Object Collections.ArrayList; $n = 0; $odd = 0
+  foreach ($s in $rows) {
+    $n++; $name = "$($s.Cells['Περιγραφή'])".Trim(); $got = @()
+    if (-not (Lens-Click $s)) { Log "$($name): δεν μπόρεσα να πατήσω τον φακό" 'Yellow' }
+    for ($i = 0; $i -lt 8 -and -not $got.Count; $i++) { Start-Sleep -Milliseconds 600; $got = Item-Rows $s.El }
+    if (-not $got.Count -and $n -eq 1) { throw "Δεν διάβασα τα είδη του πρώτου προμηθευτή ($name)." }
+    $q = [decimal]0
+    foreach ($g in $got) {
+      $script:seen[$g.Id] = 1; $c = Cells $g.El; $v = Num "$($c['Ποσότητα'])"; if ($v) { $q += $v }
+      $null = $all.Add(@(@($name) + @($cols | ForEach-Object { "$($c[$_])".Trim() })))
+    }
+    $want = Num "$($s.Cells['Ποσότητα'])"
+    if ($null -eq $want -or [Math]::Abs($want - $q) -gt [decimal]0.01) { $odd++; Log "$($name): διάβασα ποσότητα $q αντί για $want" 'Yellow' }
+    $p = $null; if ($s.El.TryGetCurrentPattern([Windows.Automation.ExpandCollapsePattern]::Pattern, [ref]$p)) { try { $p.Collapse() } catch { } }
+  }
+  Log "ΑΓΟΡΕΣ: $($rows.Count) προμηθευτές, $($all.Count) γραμμές, $odd με διαφορά στην ποσότητα" 'Green'
+  return @{ Cols = @(@('Προμηθευτής') + $cols); Rows = $all }
+}
+
+# Κάρτες: ανοίγει τον Τιμοκατάλογο και διαβάζει τη μεγαλύτερη λίστα που δείχνει. Αν δεν βγει λίστα, γράφει στην αναφορά τι έχει το παράθυρο.
+function Read-Items($main, [int]$procId) {
+  $before = Mine $procId; $name = 'Τιμοκατάλογος'
+  $b = @([IpWin2]::Kids($main) | Where-Object { $_.Text.Trim() -eq $name -and $_.On })
+  if (-not [IpWin2]::Front($main)) { throw 'Δεν ήρθε μπροστά το Kiosk Manager.' }
+  if ($b.Count -eq 1) { if (-not [IpWin2]::ClickPid([uint32]$procId, [int](($b[0].L + $b[0].R) / 2), [int](($b[0].T + $b[0].B) / 2))) { throw "Κάτι είναι πάνω από το «$name»." } }
+  else {
+    $u = @($AE::FromHandle($main).FindAll($TS::Descendants, (Cond ($AE::NameProperty) $name)))
+    if ($u.Count -ne 1) { throw "Δεν βρήκα το κουμπί «$name» (βρήκα $($b.Count) και $($u.Count))." }
+    Click-Element $main $u[0]
+  }
+  $new = @(); for ($i = 0; $i -lt 40 -and -not $new.Count; $i++) { Start-Sleep -Milliseconds 500; $new = Fresh $procId $before }
+  if ($new.Count -ne 1) { foreach ($x in $new) { Describe $x }; throw "Δεν άνοιξε ο «$name» (παράθυρα: $($new.Count))." }
+  $w = $new[0]; Start-Sleep -Seconds 3
+  try {
+    $best = $null; $last = -1
+    for ($i = 0; $i -lt 20; $i++) {
+      $best = $null; $max = 0
+      foreach ($t in $AE::FromHandle($w).FindAll($TS::Descendants, $IsTree)) { $k = $t.FindAll($TS::Children, $IsItem).Count; if ($k -gt $max) { $max = $k; $best = $t } }
+      if ($max -gt 1 -and $max -eq $last) { break }; $last = $max; Start-Sleep -Milliseconds 1500
+    }
+    if ($max -lt 2) { Describe $w; throw "Ο «$name» άνοιξε χωρίς λίστα ειδών. Έγραψα τι έχει το παράθυρο." }
+    $cols = New-Object Collections.ArrayList; $list = New-Object Collections.ArrayList
+    foreach ($row in $best.FindAll($TS::Children, $IsItem)) {
+      if ($row.Current.AutomationId -eq '-1') { continue }
+      $c = Cells $row; if ($c.Count -lt 2) { continue }
+      foreach ($k in $c.Keys) { if ($k -and $cols -notcontains $k) { $null = $cols.Add($k) } }; $null = $list.Add($c)
+    }
+    $cols = @($cols | Sort-Object | Select-Object -First 60); $all = New-Object Collections.ArrayList
+    foreach ($c in $list) { $null = $all.Add(@($cols | ForEach-Object { "$($c[$_])".Trim() })) }
+    if ($list.Count -lt 300) { Describe $w }
+    Log "ΕΙΔΗ: $($all.Count) κάρτες. Στήλες: $($cols -join ' | ')" 'Green'
+    return @{ Cols = $cols; Rows = $all }
+  } finally { [IpWin2]::Shut($w); Start-Sleep -Seconds 2 }
+}
+# Δικό της γράψιμο JSON: το ConvertTo-Json των Windows αργεί πολύ σε χιλιάδες γραμμές
+function Json-Text([string]$t) {
+  $o = New-Object Text.StringBuilder; $null = $o.Append('"')
+  foreach ($ch in $t.ToCharArray()) {
+    $n = [int]$ch
+    if ($n -eq 34 -or $n -eq 92) { $null = $o.Append('\').Append($ch) } elseif ($n -lt 32 -or ($n -ge 0xD800 -and $n -le 0xDFFF)) { $null = $o.Append('\u').Append($n.ToString('x4')) } else { $null = $o.Append($ch) }
+  }
+  return $o.Append('"').ToString()
+}
+function Json-Row($cells) { return '[' + (@($cells | ForEach-Object { $t = [string]$_; if ($t.Length -gt 390) { $t = $t.Substring(0, 390) }; Json-Text $t }) -join ',') + ']' }
+function Write-Read([string]$path, [bool]$ok, [string]$log, $sets) {
+  $w = New-Object IO.StreamWriter ($path, $false, (New-Object Text.UTF8Encoding $false))
+  try {
+    $w.Write('{"ok":' + $ok.ToString().ToLowerInvariant() + ',"log":' + (Json-Text $log) + ',"data":{'); $first = $true
+    foreach ($k in $sets.Keys) {
+      if (-not $first) { $w.Write(',') }; $first = $false; $w.Write((Json-Text $k) + ':{"cols":' + (Json-Row $sets[$k].Cols) + ',"rows":['); $f2 = $true
+      foreach ($r in $sets[$k].Rows) { if (-not $f2) { $w.Write(',') }; $f2 = $false; $w.Write((Json-Row $r)) }
+      $w.Write(']}')
+    }
+    $w.Write('}}')
+  } finally { $w.Close() }
+}
+function Do-Read($ask) {
+  Write-Host 'InvoicePass: διαβάζω από το Kiosk Manager. Δεν αλλάζω τίποτα.' -ForegroundColor Cyan
+  Write-Host 'Μην αγγίξεις ποντίκι και πληκτρολόγιο μέχρι να κλείσει αυτό το παράθυρο.'
+  $sw = [Diagnostics.Stopwatch]::StartNew(); $sets = [ordered]@{}; $bad = 0
+  try {
+    $main = @((Owned '*| *BackOffice*| *Kiosk Manager') | Where-Object { ((([IpWin2]::Text($_)) -split '\|')[0]).Trim() -match $ask.StoreRegex })
+    if ($main.Count -ne 1) { throw "Περίμενα ένα ανοιχτό Kiosk Manager του καταστήματος και βρήκα $($main.Count)." }
+    $main = $main[0]; $procId = [int][IpWin2]::Pid($main)
+    $other = @([IpWin2]::Tops() | Where-Object { [IpWin2]::Pid($_) -eq $procId -and $_ -ne $main -and [IpWin2]::Text($_) -and [IpWin2]::Get($_).Cls -notlike '*tooltips*' })
+    if ($other.Count) { throw "Είναι ανοιχτό κι άλλο παράθυρο: «$([IpWin2]::Text($other[0]))». Κλείσε το και ξαναδοκίμασε." }
+    if (-not [IpWin2]::Front($main)) { throw 'Δεν ήρθε μπροστά το Kiosk Manager.' }
+    foreach ($k in ([string]$ask.What -split ',')) {
+      try { if ($k -eq 'history') { $sets[$k] = Read-History $main $procId } elseif ($k -eq 'items') { $sets[$k] = Read-Items $main $procId } }
+      catch { $bad++; Log "ΔΕΝ ΔΙΑΒΑΣΤΗΚΕ ($k): $($_.Exception.Message) (γραμμή $($_.InvocationInfo.ScriptLineNumber))" 'Red' }
+    }
+  } catch { $bad++; Log "ΣΤΑΜΑΤΗΣΕ: $($_.Exception.Message)" 'Red' }
+  Log "Χρόνος: $([int]$sw.Elapsed.TotalSeconds) δευτερόλεπτα"
+  Write-Read (Join-Path $PSScriptRoot "stoixeia-$($ask.Id).json") ($bad -eq 0) ([IO.File]::ReadAllText($OutFile)) $sets
+}
+
 if ($env:IP_FUNCTIONS_ONLY) { return }
+if ($ReadOnly) {
+  [IO.File]::WriteAllText($OutFile, "InvoicePass, διάβασμα, $(Get-Date -Format 'dd/MM/yyyy HH:mm')`r`n", (New-Object Text.UTF8Encoding $true))
+  Do-Read ([IO.File]::ReadAllText((Join-Path $PSScriptRoot $File)) | ConvertFrom-Json)
+  return
+}
 $Batch = [IO.File]::ReadAllText((Join-Path $PSScriptRoot $File)) | ConvertFrom-Json
 $Invoices = @($Batch.Invoices)
 [IO.File]::WriteAllText($OutFile, "InvoicePass, Κυλικείο ΚΑΤ, $(Get-Date -Format 'dd/MM/yyyy HH:mm')`r`n", (New-Object Text.UTF8Encoding $true))

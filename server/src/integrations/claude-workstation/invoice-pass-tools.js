@@ -26,13 +26,23 @@ export const invoicePassTools = [
       const r = await call(grant, ctx, storeId, {method: 'GET', path: base(storeId) + (args.batchId === undefined ? '/overview' : `/batches/${encodeURIComponent(id(args.batchId))}`)});
       return r.ok ? {ok: true, storeId, ...r.data} : refusal(r);
     }},
-  {name: 'mws_prepare_invoicepass', title: 'Προετοιμασία ενέργειας InvoicePass', readOnly: true,
-    description: 'Ετοιμάζει (ΔΕΝ εκτελεί): addDevice (νέος υπολογιστής, κωδικός σύνδεσης 30 λεπτών), removeDevice, sendBatch (παρτίδα τιμολογίων για το Kiosk Manager· content = JSON {invoices, fix}), cancelBatch (μόνο πριν ξεκινήσει). Το πρόγραμμα ρωτά το κατάστημα πριν περάσει την παρτίδα και τη βάζει πάντα χωρίς πληρωμή. Εκτέλεση μόνο με mws_confirm μετά από ρητό ναι.',
-    inputSchema: {type: 'object', additionalProperties: false, required: ['storeId', 'action'], properties: {storeId: {type: 'string'},
-      action: {type: 'string', enum: ['addDevice', 'removeDevice', 'sendBatch', 'cancelBatch']}, name: {type: 'string', maxLength: 64, description: 'addDevice: όνομα υπολογιστή'},
-      deviceId: {type: 'string'}, batchId: {type: 'string'}, content: {type: 'string', maxLength: 60000, description: 'sendBatch: JSON {invoices, fix}'}}},
+  {name: 'mws_invoicepass_read', title: 'InvoicePass: είδη και αγορές του Kiosk Manager', readOnly: true,
+    description: 'Στοιχεία που διάβασε το InvoicePass από το Kiosk Manager του καταστήματος. Χωρίς set: κατάσταση, στήλες, αναφορά. set=history: αγορές ανά προμηθευτή και είδος. set=items: κάρτες ειδών. q: λέξεις που πρέπει να υπάρχουν στη γραμμή. cols: μόνο αυτές οι στήλες, χωρισμένες με |. Σελίδες με offset/limit (έως 1000). Το readId είναι στο mws_invoicepass_overview.',
+    inputSchema: {type: 'object', additionalProperties: false, required: ['storeId', 'readId'], properties: {storeId: {type: 'string'}, readId: {type: 'string'}, set: {type: 'string', enum: ['history', 'items']},
+      q: {type: 'string', maxLength: 200}, cols: {type: 'string', maxLength: 1000}, offset: {type: 'integer', minimum: 0}, limit: {type: 'integer', minimum: 1, maximum: 1000}}},
     async run(grant, args, ctx) {
-      only(args, ['storeId', 'action', 'name', 'deviceId', 'batchId', 'content']); const storeId = id(args.storeId), no = staffNo(grant); if (no) return no;
+      only(args, ['storeId', 'readId', 'set', 'q', 'cols', 'offset', 'limit']); const storeId = id(args.storeId), no = staffNo(grant); if (no) return no;
+      const query = new URLSearchParams(['set', 'q', 'cols', 'offset', 'limit'].filter(k => args[k] !== undefined).map(k => [k, String(args[k])])).toString();
+      const r = await call(grant, ctx, storeId, {method: 'GET', path: `${base(storeId)}/reads/${encodeURIComponent(id(args.readId))}${query ? '?' + query : ''}`});
+      return r.ok ? {ok: true, storeId, ...r.data} : refusal(r);
+    }},
+  {name: 'mws_prepare_invoicepass', title: 'Προετοιμασία ενέργειας InvoicePass', readOnly: true,
+    description: 'Ετοιμάζει (ΔΕΝ εκτελεί): addDevice (νέος υπολογιστής, κωδικός σύνδεσης 30 λεπτών), removeDevice, sendBatch (παρτίδα τιμολογίων για το Kiosk Manager· content = JSON {invoices, fix}), cancelBatch (μόνο πριν ξεκινήσει), requestRead (διάβασμα αγορών/ειδών από το Kiosk Manager, χωρίς καμία αλλαγή εκεί· what), cancelRead. Το πρόγραμμα ρωτά το κατάστημα πριν περάσει την παρτίδα και τη βάζει πάντα χωρίς πληρωμή. Εκτέλεση μόνο με mws_confirm μετά από ρητό ναι.',
+    inputSchema: {type: 'object', additionalProperties: false, required: ['storeId', 'action'], properties: {storeId: {type: 'string'},
+      action: {type: 'string', enum: ['addDevice', 'removeDevice', 'sendBatch', 'cancelBatch', 'requestRead', 'cancelRead']}, name: {type: 'string', maxLength: 64, description: 'addDevice: όνομα υπολογιστή'},
+      deviceId: {type: 'string'}, batchId: {type: 'string'}, readId: {type: 'string'}, what: {type: 'array', items: {type: 'string', enum: ['history', 'items']}, minItems: 1, maxItems: 2}, content: {type: 'string', maxLength: 60000, description: 'sendBatch: JSON {invoices, fix}'}}},
+    async run(grant, args, ctx) {
+      only(args, ['storeId', 'action', 'name', 'deviceId', 'batchId', 'readId', 'what', 'content']); const storeId = id(args.storeId), no = staffNo(grant); if (no) return no;
       const o = await call(grant, ctx, storeId, {method: 'GET', path: base(storeId) + '/overview'}); if (!o.ok) return refusal(o);
       const ask = payload => ctx.confirmations.create(grant, {action: 'INVOICE_PASS', storeId, payload});
       if (args.action === 'addDevice') {
@@ -48,6 +58,14 @@ export const invoicePassTools = [
         const b = o.data.batches.find(x => x.batchId === args.batchId && x.status === 'READY'); if (!b) return {ok: false, reason: 'Ακυρώνεται μόνο παρτίδα που δεν έχει ξεκινήσει.'};
         return {ok: true, action: 'Ακύρωση παρτίδας InvoicePass', store: o.data.store, batch: b, ...ask({kind: 'CANCEL_BATCH', batchId: b.batchId})};
       }
+      if (args.action === 'requestRead') {
+        const what = ['history', 'items'].filter(k => Array.isArray(args.what) && args.what.includes(k)); if (!what.length) return {ok: false, reason: 'Διάλεξε τι να διαβάσει: history, items.'};
+        return {ok: true, action: 'Διάβασμα από το Kiosk Manager', store: o.data.store, what, effect: 'Το πρόγραμμα του καταστήματος θα ρωτήσει και θα διαβάσει. Δεν αλλάζει τίποτα στο Kiosk Manager.', ...ask({kind: 'REQUEST_READ', what})};
+      }
+      if (args.action === 'cancelRead') {
+        const x = o.data.reads?.find(v => v.readId === args.readId && ['READY', 'RUNNING'].includes(v.status)); if (!x) return {ok: false, reason: 'Δεν υπάρχει διάβασμα που περιμένει ή τρέχει.'};
+        return {ok: true, action: 'Ακύρωση διαβάσματος', store: o.data.store, read: x, ...ask({kind: 'CANCEL_READ', readId: x.readId})};
+      }
       if (args.action === 'sendBatch') {
         let body; try {body = JSON.parse(args.content);} catch {return {ok: false, reason: 'Το περιεχόμενο της παρτίδας δεν είναι έγκυρο.'};}
         if (!body || !Array.isArray(body.invoices) || !body.invoices.length) return {ok: false, reason: 'Η παρτίδα δεν έχει τιμολόγια.'};
@@ -62,7 +80,8 @@ export const invoicePassTools = [
 export const invoicePassConfirm = {
   async INVOICE_PASS(grant, ctx, {storeId, payload: p}) {
     const [path, body] = p.kind === 'ADD_DEVICE' ? ['/devices', {name: p.name}] : p.kind === 'REMOVE_DEVICE' ? [`/devices/${encodeURIComponent(p.deviceId)}/revoke`, {}]
-      : p.kind === 'CANCEL_BATCH' ? [`/batches/${encodeURIComponent(p.batchId)}/cancel`, {}] : p.kind === 'SEND_BATCH' ? ['/batches', p.body] : fail('MWS_INVALID_ARGUMENTS', 422);
+      : p.kind === 'CANCEL_BATCH' ? [`/batches/${encodeURIComponent(p.batchId)}/cancel`, {}] : p.kind === 'SEND_BATCH' ? ['/batches', p.body]
+      : p.kind === 'REQUEST_READ' ? ['/reads', {what: p.what}] : p.kind === 'CANCEL_READ' ? [`/reads/${encodeURIComponent(p.readId)}/cancel`, {}] : fail('MWS_INVALID_ARGUMENTS', 422);
     const r = await call(grant, ctx, storeId, {method: 'POST', path: base(storeId) + path, body});
     return r.ok ? {...r.data, ok: true, done: `INVOICE_PASS_${p.kind}`} : refusal(r);
   },

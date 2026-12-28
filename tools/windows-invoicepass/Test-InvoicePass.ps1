@@ -50,5 +50,14 @@ try {
   [IO.File]::WriteAllText("$d/InvoicePass.ps1", 'μισό {'); [IO.File]::WriteAllText("$d/enimerosi.json", '{"Version":"9.9","Tries":3}')
   $null = Start-Program $d
   Must ((Version-In $d) -eq '1.0' -and ([IO.File]::ReadAllText("$d/InvoicePass.ps1")).Length -gt 1000) 'διακοπή στη μέση: επαναφέρθηκε'
+  # Στοιχεία από το Kiosk Manager: γράφονται σωστά, στέλνονται ολόκληρα και μετά σβήνονται από τον υπολογιστή
+  $d = New-Install 'read'; $env:IP_FUNCTIONS_ONLY = '1'; . "$d/perasma.ps1"; Remove-Item Env:IP_FUNCTIONS_ONLY; . "$d/syndesi.ps1"
+  $rows = New-Object Collections.ArrayList; for ($i = 0; $i -lt 3000; $i++) { $null = $rows.Add(@("$i", "ΚΕΦΙΡ ""1%"" \ $i`t")) }
+  $sets = [ordered]@{ history = @{ Cols = @('ID', 'Περιγραφή είδους'); Rows = $rows }; items = @{ Cols = @('ID'); Rows = @(, @('7')) } }
+  Write-Read "$d/stoixeia-abc-1.json" $true "αναφορά`r`nτέλος" $sets
+  Must (-not (Send-Results $d ('k' * 43))) 'τα στοιχεία στάλθηκαν'
+  Must (-not (Test-Path "$d/stoixeia-abc-1.json")) 'το αρχείο σβήστηκε μετά την αποστολή'
+  $x = [IO.File]::ReadAllText("$root/read.json") | ConvertFrom-Json
+  Must ($x.ok -eq $true -and $x.log -eq "αναφορά`r`nτέλος" -and $x.data.history.rows.Count -eq 3000 -and $x.data.history.rows[2999][1] -ceq "ΚΕΦΙΡ ""1%"" \ 2999`t" -and $x.data.items.rows[0][0] -eq '7') 'έφτασαν ίδια'
   Write-Host 'InvoicePass: όλα εντάξει'
 } finally { if (-not $node.HasExited) { $node.Kill() }; Remove-Item Env:INVOICEPASS_TEST_SERVER, Env:INVOICEPASS_TEST_EXIT -ErrorAction SilentlyContinue }

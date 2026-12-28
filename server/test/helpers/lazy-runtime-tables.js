@@ -18,7 +18,8 @@ export const lazyRuntimeTables={
  SupplierAdjustmentSettlement:'lib/supplier-adjustment-settlement.js',
  WorkforcePayTimeline:'workforce-pay-timeline.js',
  InvoicePassDevice:'routes/invoice-pass.js',
- InvoicePassBatch:'routes/invoice-pass.js'
+ InvoicePassBatch:'routes/invoice-pass.js',
+ InvoicePassRead:'routes/invoice-pass.js'
 };
 export function lazyRuntimeTableStatements(){
  return [...new Set(Object.values(lazyRuntimeTables))].flatMap(file=>

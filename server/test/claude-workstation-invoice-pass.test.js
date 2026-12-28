@@ -14,6 +14,12 @@ test('InvoicePass tools: nothing is sent before approval, one call after it, sta
   assert.equal(posts.length, 1); assert.equal(posts[0].path, '/api/invoicepass/stores/kat/batches'); assert.deepEqual(posts[0].body, body);
   assert.equal((await callClaudeTool(grant(), 'mws_prepare_invoicepass', {storeId: 'kat', action: 'cancelBatch', batchId: 'b1'}, ctx)).ok, false);
   assert.equal((await callClaudeTool(grant(), 'mws_prepare_invoicepass', {storeId: 'kat', action: 'sendBatch', content: '{'}, ctx)).ok, false);
+  const read = await callClaudeTool(grant(), 'mws_prepare_invoicepass', {storeId: 'kat', action: 'requestRead', what: ['items']}, ctx);
+  await callClaudeTool(grant(), 'mws_confirm', {confirmationId: read.confirmationId}, ctx);
+  assert.deepEqual([calls.at(-1).path, calls.at(-1).body], ['/api/invoicepass/stores/kat/reads', {what: ['items']}]);
+  await callClaudeTool(grant(), 'mws_invoicepass_read', {storeId: 'kat', readId: 'r1', set: 'items', q: 'ΚΕΦΙΡ', limit: 5}, ctx);
+  assert.equal(calls.at(-1).path, `/api/invoicepass/stores/kat/reads/r1?set=items&q=${encodeURIComponent('ΚΕΦΙΡ')}&limit=5`);
+  assert.equal((await callClaudeTool(grant('STAFF'), 'mws_invoicepass_read', {storeId: 'kat', readId: 'r1'}, ctx)).ok, false);
   assert.equal((await callClaudeTool(grant('STAFF'), 'mws_invoicepass_overview', {storeId: 'kat'}, ctx)).ok, false);
   assert.equal((await callClaudeTool(grant(), 'mws_invoicepass_overview', {storeId: 'kat'}, ctx)).store, 'ΚΑΤ');
 });

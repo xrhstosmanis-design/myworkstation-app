@@ -1,14 +1,14 @@
 ﻿# InvoicePass - επικοινωνία με τον server και τοπικές ρυθμίσεις
-$IpVersion = '1.2'
+$IpVersion = '1.3'
 $IpServer = 'https://myworkstation-app.onrender.com/api/invoicepass'
 if ($env:INVOICEPASS_TEST_SERVER) { $IpServer = $env:INVOICEPASS_TEST_SERVER }
 [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
 
-function Call-Server([string]$path, $body, [string]$token) {
+function Call-Server([string]$path, $body, [string]$token, [string]$jsonFile = '') {
   $q = [Net.HttpWebRequest]([Net.WebRequest]::Create($IpServer + $path))
   $q.Method = 'POST'; $q.ContentType = 'application/json; charset=utf-8'; $q.Accept = 'application/json'; $q.Timeout = 60000; $q.AllowAutoRedirect = $false; $q.UserAgent = "InvoicePass/$IpVersion"
   if ($token) { $q.Headers['Authorization'] = "Bearer $token" }
-  $bytes = [Text.Encoding]::UTF8.GetBytes(($body | ConvertTo-Json -Depth 5 -Compress))
+  if ($jsonFile) { $bytes = [IO.File]::ReadAllBytes($jsonFile); $q.Timeout = 180000 } else { $bytes = [Text.Encoding]::UTF8.GetBytes(($body | ConvertTo-Json -Depth 5 -Compress)) }
   $status = 0; $text = ''
   try {
     $q.ContentLength = $bytes.Length; $s = $q.GetRequestStream(); $s.Write($bytes, 0, $bytes.Length); $s.Close()
@@ -60,7 +60,18 @@ function Send-Results([string]$dir, [string]$token) {
     $r = Call-Server "/device/batches/$($x.id)/result" @{ done = [int]$x.done; log = [string]$x.log } $token
     if ($r.Ok -or $r.Status -eq 409) { Remove-Item $f.FullName } else { $bad = $r.Error }
   }
+  # Στοιχεία από το Kiosk Manager που δεν στάλθηκαν ακόμα
+  foreach ($f in @(Get-ChildItem $dir -Filter 'stoixeia-*.json')) {
+    $r = Call-Server "/device/reads/$($f.BaseName -replace '^stoixeia-', '')/result" $null $token $f.FullName
+    if ($r.Ok -or $r.Status -in 400, 409, 413) { Remove-Item $f.FullName }
+    if (-not $r.Ok) { $bad = $r.Error }
+  }
   return $bad
+}
+function Save-ReadAsk([string]$dir, $read, [string]$regex) {
+  $id = ([string]$read.readId) -replace '[^A-Za-z0-9-]', ''; $name = "diavasma-$id.json"
+  [IO.File]::WriteAllText((Join-Path $dir $name), (@{ Id = $id; What = [string]$read.what; StoreRegex = $regex } | ConvertTo-Json), (New-Object Text.UTF8Encoding $false))
+  return $name
 }
 
 # --- Αυτόματη ενημέρωση ---
