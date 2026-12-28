@@ -139,9 +139,9 @@ router.get("/stores/:storeId/supplier-comparison",(req,res,next)=>requireStoreMo
 });
 
 router.get("/stores/:storeId/margin-warnings",async(req,res,next)=>{try{
- const query=z.object({page:z.coerce.number().int().min(1).max(10000).default(1)}).strict().parse(req.query),store=req.storeOperatorStore;
+ const query=z.object({page:z.coerce.number().int().min(1).max(10000).default(1),fresh:z.literal('1').optional()}).strict().parse(req.query),store=req.storeOperatorStore;
  if(!store||store.id!==req.params.storeId||store.companyId!==req.user.companyId)return res.sendStatus(403);
- res.set('Cache-Control','private, no-store');res.json(await readPosNegativeMargin(prisma,{companyId:req.user.companyId,storeId:store.id,page:query.page}));
+ res.set('Cache-Control','private, no-store');res.json(await readPosNegativeMargin(prisma,{companyId:req.user.companyId,storeId:store.id,page:query.page,fresh:query.fresh==='1'}));
 }catch(e){next(e)}});
 
 router.get("/stores/:storeId/access",async(req,res)=>{
