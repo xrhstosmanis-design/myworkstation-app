@@ -1258,3 +1258,7 @@ Owner: σελίδα Claude. Branch `fix/duplicate-payment-closed-shift-20261227`
 ## 28/12/2026 — InvoicePass: σύνδεση προγράμματος καταστήματος (μόνο ΚΑΤ) · CODE / AWAITING CI · LAB NOT TESTED
 
 Owner: σελίδα Claude. Branch `feat/invoicepass-link-20261228`. Λεπτομέρειες: `CHECKPOINTS/CHANGES/2026-12-28-invoicepass-link.md`.
+
+## 28/12/2026 — InvoicePass: αυτόματη ενημέρωση προγράμματος (μόνο ΚΑΤ) · CODE / AWAITING CI · LAB NOT TESTED
+
+Owner: σελίδα Claude. Branch `feat/invoicepass-update-20261228`. Λεπτομέρειες: `CHECKPOINTS/CHANGES/2026-12-28-invoicepass-update.md`.

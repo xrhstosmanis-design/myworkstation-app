@@ -1,0 +1,1038 @@
+﻿# InvoicePass - περνάει εγκεκριμένα τιμολόγια αγοράς στο Kiosk Manager, από την αρχή ως το τέλος
+# 1. Ελέγχει ότι δεν υπάρχει ήδη (Τιμολόγια και Παραγγελίες). 2. Ανοίγει πρόχειρο. 3. Γράφει τα είδη. 4. Ελέγχει τα σύνολα.
+# 5. Τιμολόγηση με πληρωμή ΟΧΙ. 6. Ξαναδιαβάζει το τιμολόγιο. Σε ό,τι δεν ξέρει, σταματάει και δεν απαντάει.
+# ΔΕΝ πατάει Διαγραφή, Οριστικοποίηση ή Αποστολή email. ΔΕΝ καταχωρεί πληρωμή. ΔΕΝ αλλάζει τιμές πώλησης.
+param([string]$File = 'partida.json', [switch]$Auto)
+# -Auto: το έχει ήδη εγκρίνει ο χρήστης στο παράθυρο του InvoicePass. Δεν ρωτά ξανά και γράφει και σύνοψη .json
+$OutFile = Join-Path $PSScriptRoot ('apotelesma-' + [IO.Path]::GetFileNameWithoutExtension($File) + '.txt')
+$SumFile = [IO.Path]::ChangeExtension($OutFile, '.json')
+if ($Auto -and (Test-Path $SumFile)) { Remove-Item $SumFile }
+$Forbidden = 'Διαγραφή Όλων', 'Διαγραφή', 'Αποστολή email', 'Επαναφορά', 'Οριστικοποίηση'
+[Console]::OutputEncoding = [System.Text.Encoding]::UTF8
+Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes, System.Windows.Forms, System.Drawing
+
+
+Add-Type -TypeDefinition @'
+using System;
+using System.Collections.Generic;
+using System.Runtime.InteropServices;
+using System.Text;
+public class IpCtl { public IntPtr H; public string Cls; public string Text; public int L, T, R, B; public bool On; }
+public static class IpWin2 {
+  [StructLayout(LayoutKind.Sequential)] public struct RECT { public int L, T, R, B; }
+  [StructLayout(LayoutKind.Sequential)] public struct POINT { public int X, Y; }
+  [StructLayout(LayoutKind.Sequential)] public struct GUI { public int cb, flags; public IntPtr active, focus, capture, menu, move, caret; public RECT rc; }
+  public delegate bool EnumProc(IntPtr h, IntPtr l);
+  [DllImport("user32.dll")] static extern bool EnumWindows(EnumProc cb, IntPtr l);
+  [DllImport("user32.dll")] static extern bool EnumChildWindows(IntPtr p, EnumProc cb, IntPtr l);
+  [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr h);
+  [DllImport("user32.dll")] static extern bool IsWindowEnabled(IntPtr h);
+  [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr h, out uint pid);
+  [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetClassName(IntPtr h, StringBuilder s, int n);
+  [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern IntPtr SendMessageTimeout(IntPtr h, uint m, IntPtr w, StringBuilder l, uint f, uint t, out IntPtr r);
+  [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern IntPtr SendMessageTimeout(IntPtr h, uint m, IntPtr w, string l, uint f, uint t, out IntPtr r);
+  [DllImport("user32.dll")] static extern bool PostMessage(IntPtr h, uint m, IntPtr w, IntPtr l);
+  [DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr h, out RECT r);
+  [DllImport("user32.dll")] static extern bool SetForegroundWindow(IntPtr h);
+  [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
+  [DllImport("user32.dll")] static extern bool SetCursorPos(int x, int y);
+  [DllImport("user32.dll")] static extern void mouse_event(uint f, uint x, uint y, uint d, UIntPtr e);
+  [DllImport("user32.dll")] static extern IntPtr WindowFromPoint(POINT p);
+  [DllImport("user32.dll")] static extern bool GetGUIThreadInfo(uint t, ref GUI g);
+  [DllImport("user32.dll")] static extern bool SetProcessDpiAwarenessContext(IntPtr v);
+  public static void Dpi() { try { SetProcessDpiAwarenessContext(new IntPtr(-4)); } catch { } }
+  public static uint Pid(IntPtr h) { uint p; GetWindowThreadProcessId(h, out p); return p; }
+  public static string Text(IntPtr h) { var s = new StringBuilder(1024); IntPtr r; SendMessageTimeout(h, 0x000D, new IntPtr(1024), s, 2, 2000, out r); return s.ToString(); }
+  public static bool SetText(IntPtr h, string t) { IntPtr r; return SendMessageTimeout(h, 0x000C, IntPtr.Zero, t, 2, 5000, out r) != IntPtr.Zero; }
+  public static void Press(IntPtr h) { PostMessage(h, 0x00F5, IntPtr.Zero, IntPtr.Zero); }
+  [DllImport("user32.dll")] static extern bool IsIconic(IntPtr h);
+  [DllImport("user32.dll")] static extern bool ShowWindow(IntPtr h, int c);
+  public static bool Front(IntPtr h) { if (IsIconic(h)) { ShowWindow(h, 9); System.Threading.Thread.Sleep(600); } SetForegroundWindow(h); System.Threading.Thread.Sleep(400); return GetForegroundWindow() == h; }
+  public static IntPtr Focus(IntPtr h) { uint p; var g = new GUI(); g.cb = Marshal.SizeOf(typeof(GUI)); GetGUIThreadInfo(GetWindowThreadProcessId(h, out p), ref g); return g.focus; }
+  public static bool Click(IntPtr target, int x, int y) {
+    var p = new POINT(); p.X = x; p.Y = y;
+    if (WindowFromPoint(p) != target) return false;
+    SetCursorPos(x, y); System.Threading.Thread.Sleep(100);
+    mouse_event(2, 0, 0, 0, UIntPtr.Zero); System.Threading.Thread.Sleep(60); mouse_event(4, 0, 0, 0, UIntPtr.Zero);
+    System.Threading.Thread.Sleep(300); return true;
+  }
+  public static bool ClickPid(uint pid, int x, int y) {
+    var p = new POINT(); p.X = x; p.Y = y;
+    if (Pid(WindowFromPoint(p)) != pid) return false;
+    SetCursorPos(x, y); System.Threading.Thread.Sleep(150);
+    mouse_event(2, 0, 0, 0, UIntPtr.Zero); System.Threading.Thread.Sleep(60); mouse_event(4, 0, 0, 0, UIntPtr.Zero);
+    System.Threading.Thread.Sleep(300); return true;
+  }
+  public static void Shut(IntPtr h) { PostMessage(h, 0x0010, IntPtr.Zero, IntPtr.Zero); }
+  public static IpCtl Get(IntPtr h) {
+    var s = new StringBuilder(256); GetClassName(h, s, 256); RECT r; GetWindowRect(h, out r);
+    return new IpCtl { H = h, Cls = s.ToString(), Text = Text(h), L = r.L, T = r.T, R = r.R, B = r.B, On = IsWindowEnabled(h) };
+  }
+  public static List<IntPtr> Tops() { var a = new List<IntPtr>(); EnumWindows((h, l) => { if (IsWindowVisible(h)) a.Add(h); return true; }, IntPtr.Zero); return a; }
+  public static List<IpCtl> Kids(IntPtr p) { var a = new List<IntPtr>(); EnumChildWindows(p, (h, l) => { if (IsWindowVisible(h)) a.Add(h); return true; }, IntPtr.Zero); var o = new List<IpCtl>(); foreach (var h in a) o.Add(Get(h)); return o; }
+}
+'@
+
+[IpWin2]::Dpi()
+
+function Log([string]$t, [string]$color = 'Gray') {
+  [IO.File]::AppendAllText($OutFile, $t + "`r`n", (New-Object Text.UTF8Encoding $true))
+  Write-Host "   $t" -ForegroundColor $color
+}
+
+function Num([string]$t) {
+  $c = $t -replace '[^0-9,\-]', ''
+  if (-not $c) { return $null }
+  return [decimal]::Parse(($c -replace ',', '.'), [Globalization.CultureInfo]::InvariantCulture)
+}
+
+function Same($a, $b) { return ($null -ne $a -and [Math]::Abs([decimal]$a - [decimal]$b) -lt [decimal]0.005) }
+
+function Owned([string]$pattern, [int]$onlyPid = 0) {
+  return , @([IpWin2]::Tops() | Where-Object {
+    if ($onlyPid -and [IpWin2]::Pid($_) -ne $onlyPid) { return $false }
+    if ([IpWin2]::Text($_) -notlike $pattern) { return $false }
+    $p = Get-Process -Id ([int][IpWin2]::Pid($_)) -ErrorAction SilentlyContinue
+    $p -and $p.ProcessName -like 'kioskmanager.rep*' })
+}
+
+function Safe-Press($ctl) {
+  if ($Forbidden -contains $ctl.Text.Trim()) { throw "Απαγορευμένο κουμπί: $($ctl.Text)" }
+  [IpWin2]::Press($ctl.H)
+}
+
+function Field($kids, [string]$label) {
+  $lab = @($kids | Where-Object { $_.Text.Trim() -eq $label -and ($_.Cls -like '*STATIC*' -or $_.Cls -like '*.BUTTON.*') })
+  if ($lab.Count -ne 1) { throw "Δεν βρήκα μία ετικέτα «$label» (βρήκα $($lab.Count))." }
+  $l = $lab[0]; $mid = ($l.T + $l.B) / 2
+  $e = @($kids | Where-Object { $_.Cls -like '*.EDIT.*' -and $_.T -le $mid -and $_.B -ge $mid -and $_.L -ge ($l.R - 10) } | Sort-Object L)
+  if (-not $e.Count) { throw "Δεν βρήκα πεδίο δεξιά από «$label»." }
+  return $e[0]
+}
+
+function Type-In($win, $field, [string]$text, [string]$after) {
+  # Αν μια ειδοποίηση των Windows πάρει για λίγο τον κέρσορα, ξαναπροσπαθεί. Δεν γράφει ποτέ αν δεν είναι στο σωστό πεδίο.
+  $in = $false; $why = ''
+  for ($n = 0; $n -lt 5 -and -not $in; $n++) {
+    if ($n) { Start-Sleep -Milliseconds 1200; $null = [IpWin2]::Front($win) }
+    if (-not [IpWin2]::Click($field.H, [int](($field.L + $field.R) / 2), [int](($field.T + $field.B) / 2))) { $why = 'Κάτι είναι πάνω από το πεδίο.'; continue }
+    if ($n) { Start-Sleep -Milliseconds 300 }
+    $fg = [IpWin2]::GetForegroundWindow()
+    $in = $fg -eq $win -and [IpWin2]::Focus($win) -eq $field.H
+    if (-not $in) { $why = "Ο κέρσορας δεν μπήκε στο σωστό πεδίο. Μπροστά ήταν: «$([IpWin2]::Text($fg))»." }
+  }
+  if (-not $in) { throw $why }
+  if ($n -gt 1) { Log "   (ξαναπροσπάθησα $($n - 1) φορές: $why)" }
+  [Windows.Forms.SendKeys]::SendWait('{HOME}+{END}' + [regex]::Replace($text, '[+^%~(){}\[\]]', '{$0}'))
+  # Το Kiosk Manager ψάχνει όσο γράφεις και αργεί: περιμένει έως 8 δευτερόλεπτα να εμφανιστεί ολόκληρο το κείμενο
+  for ($n = 0; $n -lt 80; $n++) { Start-Sleep -Milliseconds 100; if ([IpWin2]::Text($field.H) -eq $text) { break } }
+  Start-Sleep -Milliseconds 100
+  if ([IpWin2]::Text($field.H) -ne $text) { throw "Έγραψα '$text' και διάβασα '$([IpWin2]::Text($field.H))'." }
+  [Windows.Forms.SendKeys]::SendWait($after); Start-Sleep -Milliseconds 500
+}
+
+$AE = [Windows.Automation.AutomationElement]; $VP = [Windows.Automation.ValuePattern]; $TS = [Windows.Automation.TreeScope]
+function Cond($prop, $val) { return New-Object Windows.Automation.PropertyCondition $prop, $val }
+$IsTree = Cond ($AE::ControlTypeProperty) ([Windows.Automation.ControlType]::Tree)
+$IsItem = Cond ($AE::ControlTypeProperty) ([Windows.Automation.ControlType]::DataItem)
+$IsTab = Cond ($AE::ControlTypeProperty) ([Windows.Automation.ControlType]::TabItem)
+$Cache = New-Object Windows.Automation.CacheRequest
+$Cache.Add($AE::NameProperty); $Cache.Add($VP::ValueProperty)
+
+# Κελιά μιας γραμμής: όνομα στήλης -> τιμή
+function Cells($row) {
+  $r = @{}
+  $Cache.Push()
+  try { $cells = $row.FindAll($TS::Children, [Windows.Automation.Condition]::TrueCondition) } finally { $Cache.Pop() }
+  foreach ($c in $cells) {
+    $n = [string]$c.GetCachedPropertyValue($AE::NameProperty)
+    if ($n) { $r[$n] = [string]$c.GetCachedPropertyValue($VP::ValueProperty) }
+  }
+  return $r
+}
+
+function Grid($win, [string]$must) {
+  $out = New-Object Collections.ArrayList
+  foreach ($tree in $AE::FromHandle($win).FindAll($TS::Descendants, $IsTree)) {
+    foreach ($row in $tree.FindAll($TS::Children, $IsItem)) {
+      if ($row.Current.AutomationId -eq '-1') { continue }
+      $c = Cells $row
+      if ($c.ContainsKey($must)) { $null = $out.Add(@{ Cells = $c; El = $row }) }
+    }
+  }
+  return , $out
+}
+
+function To-Date([string]$t) {
+  if ($t -match '(\d{1,2})/(\d{1,2})/(\d{4})') { return (Get-Date -Year $Matches[3] -Month $Matches[2] -Day $Matches[1]).Date }
+  return $null
+}
+
+function Bare([string]$n) { $x = $n.Trim() -replace '^0+(?=.)', ''; return $x.ToUpperInvariant() }
+
+function Wait-Window([string]$pattern, [int]$procId, [int]$sec = 15) {
+  for ($i = 0; $i -lt $sec * 2; $i++) {
+    $w = Owned $pattern $procId
+    if ($w.Count -eq 1) { Start-Sleep -Milliseconds 800; return $w[0] }
+    Start-Sleep -Milliseconds 500
+  }
+  throw "Δεν άνοιξε το παράθυρο «$pattern»."
+}
+
+function Click-Element($win, $el) {
+  if (-not [IpWin2]::Front($win)) { throw 'Δεν ήρθε μπροστά το παράθυρο.' }
+  $b = $el.Current.BoundingRectangle
+  if (-not [IpWin2]::ClickPid([IpWin2]::Pid($win), [int]($b.X + $b.Width / 2), [int]($b.Y + $b.Height / 2))) { throw "Κάτι είναι πάνω από το «$($el.Current.Name)»." }
+}
+
+# Πατά κουμπί της κεντρικής γραμμής και περιμένει το παράθυρό του. Αν το πρώτο πάτημα χάθηκε, ξαναπατά έως δύο φορές.
+function Open-Tool($main, [int]$procId, [scriptblock]$find, [string]$pattern, [string]$label) {
+  $before = Mine $procId
+  for ($try = 1; $try -le 3; $try++) {
+    $tool = @(& $find)
+    if ($tool.Count -ne 1) { throw "Δεν βρήκα το κουμπί «$label» (βρήκα $($tool.Count))." }
+    Click-Element $main $tool[0]
+    for ($i = 0; $i -lt 20; $i++) {
+      Start-Sleep -Milliseconds 500
+      $w = Owned $pattern $procId
+      if ($w.Count -eq 1) { Start-Sleep -Milliseconds 800; return $w[0] }
+    }
+    $new = Fresh $procId $before
+    if ($new.Count) { foreach ($n in $new) { Describe $n }; throw "Αντί για «$label» άνοιξε άλλο παράθυρο. Δεν απάντησα." }
+    if ($try -lt 3) { Log "   Το «$label» δεν άνοιξε, ξαναπατάω" }
+  }
+  $b = $tool[0].Current.BoundingRectangle; $m = [IpWin2]::Get($main)
+  Log "   Κουμπί «$label»: $([int]$b.X),$([int]$b.Y) $([int]$b.Width)x$([int]$b.Height), ενεργό=$($tool[0].Current.IsEnabled). Kiosk Manager: $($m.L),$($m.T),$($m.R),$($m.B), ενεργό=$($m.On)"
+  throw "Δεν άνοιξε το παράθυρο «$label», παρότι το πάτησα τρεις φορές."
+}
+
+function Set-Date($win, $pick, [DateTime]$date, [double]$at = 0.30) {
+  if (-not [IpWin2]::Front($win)) { throw 'Δεν ήρθε μπροστά το παράθυρο.' }
+  $x = [int]($pick.L + $at * ($pick.R - $pick.L)); $y = [int](($pick.T + $pick.B) / 2)
+  if (-not [IpWin2]::Click($pick.H, $x, $y)) { throw 'Κάτι είναι πάνω από την ημερομηνία.' }
+  if ([IpWin2]::GetForegroundWindow() -ne $win -or [IpWin2]::Focus($win) -ne $pick.H) { throw 'Ο κέρσορας δεν μπήκε στην ημερομηνία.' }
+  foreach ($part in 'dd', 'MM', 'yyyy') {
+    [Windows.Forms.SendKeys]::SendWait($date.ToString($part)); Start-Sleep -Milliseconds 200
+    [Windows.Forms.SendKeys]::SendWait('{RIGHT}'); Start-Sleep -Milliseconds 250
+  }
+  $got = To-Date ([IpWin2]::Text($pick.H))
+  if ($got -ne $date.Date) { throw "Έβαλα ημερομηνία $($date.ToString('dd/MM/yyyy')) και διάβασα $([IpWin2]::Text($pick.H))." }
+}
+
+function Search($win, [DateTime]$from, [DateTime]$to, [string]$must) {
+  $kids = [IpWin2]::Kids($win)
+  $pick = @($kids | Where-Object { $_.Cls -like '*SysDateTimePick32*' } | Sort-Object T)
+  if ($pick.Count -ne 2) { throw "Περίμενα 2 ημερομηνίες και βρήκα $($pick.Count)." }
+  Set-Date $win $pick[0] $from
+  if ((To-Date ([IpWin2]::Text($pick[1].H))) -ne $to.Date) { Set-Date $win $pick[1] $to }
+  $lens = @($kids | Where-Object { $_.Cls -like '*.BUTTON.*' -and $_.On -and -not $_.Text.Trim() -and $_.L -gt $pick[0].R -and (($_.T + $_.B) / 2) -ge ($pick[0].T - 10) -and (($_.T + $_.B) / 2) -le ($pick[1].B + 10) } | Sort-Object R -Descending)
+  if (-not $lens.Count) { throw 'Δεν βρήκα το κουμπί αναζήτησης.' }
+  foreach ($try in 1, 2) {
+    [IpWin2]::Press($lens[0].H)
+    $last = -1
+    for ($i = 0; $i -lt 12; $i++) {
+      Start-Sleep -Milliseconds 1200
+      $n = 0
+      foreach ($tree in $AE::FromHandle($win).FindAll($TS::Descendants, $IsTree)) { $n += $tree.FindAll($TS::Children, $IsItem).Count }
+      if ($n -gt 1 -and $n -eq $last) { return (Grid $win $must) }
+      $last = $n
+    }
+  }
+  return (Grid $win $must)
+}
+
+function Describe($h) {
+  Log "ΠΑΡΑΘΥΡΟ: $([IpWin2]::Text($h))" 'Cyan'
+  foreach ($k in [IpWin2]::Kids($h)) {
+    $t = ($k.Text -replace '\s+', ' ').Trim()
+    if ($t -or $k.Cls -like '*EDIT*' -or $k.Cls -like '*COMBO*') { Log "   [$($k.Cls)] '$t' ενεργό=$($k.On) θέση=$($k.L),$($k.T),$($k.R),$($k.B)" }
+  }
+}
+
+function Color-Kind([int]$r, [int]$g, [int]$b) {
+  if ($b -gt 170 -and $g -gt 120 -and $r -lt 90 -and ($b - $r) -gt 110) { return 'blue' }
+  if ($r -gt 220 -and $g -gt 120 -and $g -lt 200 -and $b -lt 120) { return 'orange' }
+  return ''
+}
+
+function Payment-State($kids) {
+  $lab = @($kids | Where-Object { $_.Text.Trim() -eq 'να γίνει και πληρωμή:' })
+  if ($lab.Count -ne 1) { return 'ΑΓΝΩΣΤΟ' }
+  $w = 70; $h = $lab[0].B - $lab[0].T + 12
+  $bmp = New-Object Drawing.Bitmap $w, $h
+  $g = [Drawing.Graphics]::FromImage($bmp)
+  $g.CopyFromScreen($lab[0].R + 5, $lab[0].T - 6, 0, 0, $bmp.Size)
+  $blue = 0; $orange = 0
+  for ($x = 0; $x -lt $w; $x++) { for ($y = 0; $y -lt $h; $y++) {
+    $p = $bmp.GetPixel($x, $y); $k = Color-Kind $p.R $p.G $p.B
+    if ($k -eq 'blue') { $blue++ } elseif ($k -eq 'orange') { $orange++ }
+  } }
+  $g.Dispose(); $bmp.Dispose()
+  $all = $w * $h
+  if ($blue -gt 0.10 * $all -and $orange -lt 0.01 * $all) { return 'ΟΧΙ' }
+  if ($orange -gt 0.10 * $all -and $blue -lt 0.01 * $all) { return 'ΝΑΙ' }
+  return 'ΑΓΝΩΣΤΟ'
+}
+
+function Check-Payment($dlg) {
+  if (-not [IpWin2]::Front($dlg)) { throw 'Δεν ήρθε μπροστά το παράθυρο τιμολόγησης.' }
+  [Windows.Forms.Cursor]::Position = New-Object Drawing.Point 5, 5; Start-Sleep -Milliseconds 300
+  $kids = [IpWin2]::Kids($dlg)
+  $state = Payment-State $kids
+  if ($state -eq 'ΝΑΙ') {
+    Log 'Η πληρωμή ήταν ΝΑΙ. Τη γυρνάω στο ΟΧΙ.' 'Yellow'
+    $lab = @($kids | Where-Object { $_.Text.Trim() -eq 'να γίνει και πληρωμή:' })[0]
+    $x = $lab.R + 35; $y = [int](($lab.T + $lab.B) / 2)
+    $sw1 = @($kids | Where-Object { $_.L -le $x -and $_.R -ge $x -and $_.T -le $y -and $_.B -ge $y -and ($_.R - $_.L) -lt 200 } | Sort-Object { ($_.R - $_.L) * ($_.B - $_.T) })
+    if (-not $sw1.Count -or -not [IpWin2]::Click($sw1[0].H, $x, $y)) { throw 'Η πληρωμή είναι «ΝΑΙ» και δεν μπόρεσα να πατήσω τον διακόπτη. Δεν καταχώρησα.' }
+    [Windows.Forms.Cursor]::Position = New-Object Drawing.Point 5, 5; Start-Sleep -Seconds 1
+    $kids = [IpWin2]::Kids($dlg)
+    $state = Payment-State $kids
+  }
+  if ($state -ne 'ΟΧΙ') { throw "Η πληρωμή είναι «$state» και όχι «ΟΧΙ». Δεν καταχώρησα." }
+  $extra = @($kids | Where-Object { $_.Text -match 'πληρωμ' -and $_.Text.Trim() -ne 'να γίνει και πληρωμή:' })
+  if ($extra.Count) { throw "Φαίνεται πεδίο πληρωμής: «$($extra[0].Text)». Δεν καταχώρησα." }
+}
+
+function Get-Dialog([int]$procId) {
+  $d = @((Owned 'Kiosk Manager' $procId) | Where-Object { @([IpWin2]::Kids($_) | Where-Object { $_.Text -like '*Μετατροπή παραγγελίας*Τιμολόγιο αγοράς*' }).Count })
+  return , $d
+}
+
+function Check-Dialog($dlg, $value, $total) {
+  $k = [IpWin2]::Kids($dlg)
+  if (-not @($k | Where-Object { $_.Text -like '*Μετατροπή παραγγελίας*' -and (Has-Name $_.Text $Supplier) }).Count) { throw "Το παράθυρο τιμολόγησης δεν είναι του $Supplier." }
+  if ((Field $k 'Αριθμός τιμολογίου:').Text.Trim() -ne $InvoiceNo) { throw 'Λάθος αριθμός στο παράθυρο τιμολόγησης.' }
+  # Το Kiosk Manager γράφει 2/12/2026 και όχι 02/12/2026, γι' αυτό συγκρίνει ημερομηνίες και όχι κείμενο
+  $dates = @($k | Where-Object { $_.Cls -like '*SysDateTimePick32*' } | ForEach-Object { $_.Text })
+  if (-not @($dates | Where-Object { (To-Date $_) -eq (To-Date $InvoiceDate) }).Count) { throw "Λάθος ημερομηνία στο παράθυρο τιμολόγησης: περίμενα $InvoiceDate και διάβασα $($dates -join ', ')." }
+  if (-not @($k | Where-Object { $_.Cls -like '*COMBOBOX*' -and $_.Text -like 'ΤΙΜΟΛΟΓΙΟ ΑΓΟΡΑΣ (ΠΑΡΑΛΑΒΗ*' }).Count) { throw 'Λάθος τύπος παραστατικού.' }
+  $v = Num (Field $k 'Σύνολο αξίας:').Text; $f = Num (Field $k 'Σύνολο ΦΠΑ:').Text
+  # Στον πρώτο έλεγχο δέχεται έως 3 λεπτά διαφορά στρογγυλοποίησης. Πριν την καταχώρηση πρέπει να είναι ακριβώς ίδιος.
+  if ($value) { if (-not (Same $f $Vat)) { throw "ΦΠΑ $f αντί για $Vat." } }
+  elseif ($null -eq $f -or [Math]::Abs($f - $Vat - [decimal]$script:vatGap) -gt $(if ($script:vatGap) { [decimal]0.06 } else { [decimal]0.03 })) { throw "ΦΠΑ: το Kiosk Manager βγάζει $f και το τιμολόγιο γράφει $Vat." }
+  if ($value -and -not (Same $v $value)) { throw "Σύνολο αξίας $v αντί για $value." }
+  if ($total -and -not @($k | Where-Object { $_.Text -like '*€*' -and (Same (Num $_.Text) $total) }).Count) { throw "Δεν βλέπω τελικό σύνολο $total €." }
+  if ([Math]::Abs($v - $Net) -gt [decimal]0.05) { throw "Σύνολο αξίας $v, μακριά από το $Net του τιμολογίου." }
+}
+
+function Known-Question($kids) {
+  $t = (@($kids | Where-Object { $_.Cls -eq 'Static' -and $_.Text.Trim() } | ForEach-Object { $_.Text }) -join ' ') -replace '\s+', ' '
+  return $t.Trim() -eq 'ΣΗΜΕΙΩΣΗ: θα γίνει παραλαβή τιμολογίου για όλα τα είδη της παραγγελίας και ενημέρωση της αποθήκης. Θέλετε να συνεχίσετε;'
+}
+
+# «Τιμή αγοράς μεγαλύτερη από την τιμή πώλησης»: η μόνη ερώτηση γραμμής που ξέρει. Αφορά μόνο το πρόχειρο.
+function Price-Question($kids) {
+  $t = (@($kids | Where-Object { $_.Cls -eq 'Static' -and $_.Text.Trim() } | ForEach-Object { $_.Text }) -join ' ') -replace '\s+', ' '
+  return $t.Trim() -eq 'ΠΡΟΣΟΧΗ: η αρχική τιμή αγοράς τεμαχίου (προ ΦΠΑ) μεγαλύτερη από την τιμή πώλησης (Λιανική προ ΦΠΑ). Θέλετε να συνεχίσετε την καταχώρηση;'
+}
+function Yes-Price($h) {
+  $yes = @([IpWin2]::Kids($h) | Where-Object { $_.Cls -eq 'Button' -and ($_.Text -replace '&', '').Trim() -eq 'Ναι' })
+  if ($yes.Count -ne 1) { throw 'Δεν βρήκα το κουμπί «Ναι» στην ερώτηση για την τιμή.' }
+  # Τα Windows αγνοούν το πάτημα όταν η ερώτηση δεν είναι μπροστά, γι' αυτό τη φέρνει πρώτα μπροστά
+  for ($n = 0; $n -lt 3; $n++) {
+    $null = [IpWin2]::Front($h)
+    if ($n -eq 0) { Safe-Press $yes[0] }
+    else { $y = [IpWin2]::Get($yes[0].H); $null = [IpWin2]::Click($y.H, [int](($y.L + $y.R) / 2), [int](($y.T + $y.B) / 2)) }
+    for ($i = 0; $i -lt 6; $i++) { Start-Sleep -Milliseconds 400; if (-not [IpWin2]::IsWindowVisible($h)) { return } }
+  }
+  throw 'Η ερώτηση για την τιμή δεν έκλεισε.'
+}
+# Προηγούμενη καθαρή τιμή αγοράς: η τιμή που φέρνει έτοιμη το Kiosk Manager μείον τις εκπτώσεις της. $null αν δεν συμφωνεί με την κάρτα.
+function Old-Cost($kids, [string]$card) {
+  $shown = $null; if ($card -match '\(([^|()]*)\|') { $shown = Num $Matches[1] }
+  if (-not $shown) { return $null }
+  $p = Num (Field $kids 'Τιμή μονάδος:').Text
+  if ($p) { foreach ($z in 'Έκπτωση1 (%):', 'Έκπτωση2 (%):', 'Έκπτωση3 (%):') { $d = Num (Field $kids $z).Text; if ($d) { $p = $p * (100 - $d) / 100 } } }
+  if ($p -and [Math]::Abs($p - $shown) -le [decimal]0.006) { return $p }
+  return $shown
+}
+# Ακρίβυνε: τουλάχιστον 1 λεπτό και 1%. Επιστρέφει κείμενο ή κενό.
+function Price-Rise([string]$name, $old, [decimal]$new, $sale, [decimal]$vat) {
+  if (-not $old -or ($new - $old) -lt [decimal]0.01 -or ($new / $old) -lt [decimal]1.01) { return '' }
+  $t = "$($name): αγορά $(Dec ([Math]::Round($old, 3))) -> $(Dec ([Math]::Round($new, 3))) € (+$(Dec ([Math]::Round(($new / $old - 1) * 100, 1)))%)"
+  if ($sale -and $sale -gt [decimal]0.02) {
+    $n = $sale / (1 + $vat); $same = [Math]::Ceiling($sale * $new / $old * 10) / 10
+    $t += " | λιανική $(Dec $sale) €, κέρδος $([Math]::Round(($n / $old - 1) * 100))% -> $([Math]::Round(($n / $new - 1) * 100))%"
+    if ($same -gt $sale) { $t += ", για το ίδιο κέρδος $($same.ToString('0.00', [Globalization.CultureInfo]::InvariantCulture).Replace('.', ',')) €" }
+  } else { $t += ' | χωρίς λιανική στην κάρτα' }
+  return $t
+}
+# Ίδιος κωδικός: αγνοεί γράμματα και μηδενικά μπροστά (το KM κρατά «1710» για το FR1710), παύλες και το V του Παπαδόπουλου
+function Code-Key([string]$c) { return (((($c -replace '[^\p{L}\p{Nd}]', '') -replace '^\p{L}+(?=\d)', '') -replace '^0+(?=.)', '') -replace '(?<=\d)[Vv]$', '').ToUpperInvariant() }
+function Card-Sale([string]$t) { if ($t -match '\|([^|()]*)\)\s*$') { return (Num $Matches[1]) }; return $null }
+# Απαντά «Ναι» μόνο στη γνωστή ερώτηση. Αν το είδος έχει κανονική λιανική, το τιμολόγιο δεν τιμολογείται, μένει στην άκρη.
+function Answer-Price([int]$procId, $before, $line, $sale) {
+  $new = Fresh $procId $before
+  if (-not $new.Count) { return $false }
+  if ($new.Count -ne 1 -or -not (Price-Question ([IpWin2]::Kids($new[0])))) { foreach ($n in $new) { Describe $n }; throw 'Το Kiosk Manager άνοιξε παράθυρο που δεν ξέρω. Δεν απάντησα.' }
+  Yes-Price $new[0]
+  if ($line.NoSale) { Log '   Αναλώσιμο ή πρώτη ύλη, συνεχίζω' }
+  elseif ($null -ne $sale -and $sale -le [decimal]0.02) { Log "   Λιανική $(Dec $sale) € στην κάρτα, συνεχίζω" }
+  else { $script:dear += "$($line.Name): τιμή αγοράς πάνω από τη λιανική ($sale €)"; Log "   Τιμή αγοράς πάνω από τη λιανική ($sale €), δεν θα το τιμολογήσω" 'Yellow' }
+  return $true
+}
+
+function Fresh([int]$procId, $before) {
+  return , @([IpWin2]::Tops() | Where-Object { [IpWin2]::Pid($_) -eq $procId -and $before -notcontains $_ -and ([IpWin2]::Get($_).Cls -notlike '*tooltips*') -and ([IpWin2]::Text($_) -or [IpWin2]::Kids($_).Count) })
+}
+function Mine([int]$procId) { return , @([IpWin2]::Tops() | Where-Object { [IpWin2]::Pid($_) -eq $procId }) }
+function Plain([string]$t) {
+  $d = $t.ToUpperInvariant().Normalize([Text.NormalizationForm]::FormD) -replace '\p{Mn}', ''
+  return ($d -replace '[^\p{L}\p{Nd}]+', ' ').Trim()
+}
+# Η κάρτα που δείχνει η φόρμα: «ΟΝΟΜΑ (κόστος | markup | λιανική €)»
+function Card($kids) {
+  foreach ($k in $kids) { if ($k.Text -match '^(.*\S)\s+\([^()|]*\|[^()|]*\|[^()|]*\)\s*$') { return @{ Name = $Matches[1].Trim(); Text = $k.Text } } }
+  return $null
+}
+# Ίδιο όνομα, ή τουλάχιστον τα μισά στοιχεία του ονόματος ίδια. Ο κωδικός ελέγχεται πάντα μετά, στη γραμμή.
+function Name-Fits([string]$a, [string]$b) {
+  $x = Plain $a; $y = Plain $b
+  if ($x -eq $y) { return $true }
+  $p = @($x -split ' ' | Select-Object -Unique); $q = @($y -split ' ' | Select-Object -Unique)
+  $same = @($p | Where-Object { $q -contains $_ }).Count
+  return ($same / [Math]::Max($p.Count, $q.Count)) -ge 0.5
+}
+function Lines-Of($win) { return , @((Grid $win 'Ποσότητα') | Where-Object { $_.Cells.ContainsKey('Περιγραφή') } | ForEach-Object { $_.Cells }) }
+function Line-Hit($rows, $line) { return , @($rows | Where-Object { (Plain "$($_['Περιγραφή'])") -eq (Plain $(if ($line.Card) { $line.Card } else { $line.Name })) }) }
+function Line-Good($r, $line) { return ((Num $r['Ποσότητα']) -eq $line.Qty -and [Math]::Abs((Num $r['Σύνολο']) - [decimal]$line.Total) -le [decimal]0.01) }
+
+function Has-Name([string]$text, [string]$name) { return (' ' + (Plain $text) + ' ').Contains(' ' + (Plain $name) + ' ') }
+
+function Find-Form([int]$procId) {
+  $f = @((Owned '*Παραγγελία' $procId) + (Owned '*Διόρθωση Παραγγελίας' $procId) | Select-Object -Unique)
+  return , @($f | Where-Object { $k = [IpWin2]::Kids($_); @($k | Where-Object { $_.Text -like "*αριθμό τιμολογίου $InvoiceNo*" }).Count -and @($k | Where-Object { Has-Name $_.Text $Supplier }).Count })
+}
+
+# Παραγγελίες από 1/1/2024: παράθυρο και γραμμές
+function Open-Orders($main, [int]$procId) {
+  $w = Open-Tool $main $procId { $AE::FromHandle($main).FindAll($TS::Descendants, [Windows.Automation.Condition]::TrueCondition) | Where-Object { $_.Current.Name -match '^Παραγγελίες\b' -and $_.Current.AutomationId -like '*UltraToolbar1*' } } "$StoreName*| *Αγορές" 'Παραγγελίες'
+  $script:opened += $w
+  $kids = [IpWin2]::Kids($w)
+  $pick = @($kids | Where-Object { $_.Cls -like '*SysDateTimePick32*' } | Sort-Object L)
+  if ($pick.Count -ne 2) { throw 'Δεν βρήκα τις ημερομηνίες στις Παραγγελίες.' }
+  Set-Date $w $pick[0] (Get-Date -Year 2024 -Month 1 -Day 1).Date
+  $box = [IpWin2]::Get($w)
+  $lens = @($kids | Where-Object { $_.Cls -like '*.BUTTON.*' -and $_.On -and -not $_.Text.Trim() -and $_.L -gt ($box.L + 0.85 * ($box.R - $box.L)) -and (($_.T + $_.B) / 2) -ge ($pick[0].T - 100) -and (($_.T + $_.B) / 2) -le ($pick[0].B + 10) } | Sort-Object R -Descending)
+  if (-not $lens.Count) { throw 'Δεν βρήκα την αναζήτηση στις Παραγγελίες.' }
+  [IpWin2]::Press($lens[0].H)
+  # Περιμένει δύο ίδιες αναγνώσεις, γιατί το παράθυρο ανοίγει ήδη με τις τελευταίες ημέρες
+  $g = @(); $last = -1
+  for ($i = 0; $i -lt 12; $i++) {
+    Start-Sleep -Milliseconds 1800
+    $g = @((Grid $w 'Αρ. τιμολογίου') | ForEach-Object { $_ })
+    if ($i -ge 1 -and $g.Count -and $g.Count -eq $last) { break }
+    $last = $g.Count
+  }
+  return @{ Win = $w; Rows = $g }
+}
+function Close-Orders([int]$procId) {
+  foreach ($w in (Owned "$StoreName*| *Αγορές" $procId)) { [IpWin2]::Shut($w); Start-Sleep -Seconds 2 }
+  $script:opened = @()
+}
+# Ανοίγει ξανά πρόχειρο που είχε μείνει στην άκρη: μολυβάκι, το πρώτο από τα τρία εικονίδια της γραμμής (μολυβάκι, σημείωμα, κάδος)
+function Open-Draft($main, [int]$procId, $sup) {
+  $o = Open-Orders $main $procId
+  $m = @($o.Rows | Where-Object { "$($_.Cells['Προμηθευτής'])".Trim() -eq $sup.Name -and (Bare "$($_.Cells['Αρ. τιμολογίου'])") -eq (Bare $InvoiceNo) })
+  if ($m.Count -ne 1) { Close-Orders $procId; throw "ΑΚΡΗ: Βρήκα $($m.Count) πρόχειρα με αυτόν τον αριθμό. Δεν άνοιξα κανένα." }
+  $p = $null; if ($m[0].El.TryGetCurrentPattern([Windows.Automation.ScrollItemPattern]::Pattern, [ref]$p)) { try { $p.ScrollIntoView() } catch { }; Start-Sleep -Milliseconds 400 }
+  $cells = @($m[0].El.FindAll($TS::Children, [Windows.Automation.Condition]::TrueCondition) | ForEach-Object { $r = $_.Current.BoundingRectangle; if (-not $r.IsEmpty) { @{ Name = $_.Current.Name; L = $r.Left; T = $r.Top; R = $r.Right; B = $r.Bottom } } })
+  $pen = Pick-Pencil $cells
+  if (-not $pen) {
+    Log 'Δεν είμαι σίγουρος για το μολυβάκι του πρόχειρου. Τα κελιά της γραμμής:' 'Yellow'
+    foreach ($c in ($cells | Sort-Object { $_.L })) { Log "   '$($c.Name)' $([int]$c.L)-$([int]$c.R), $([int]$c.T)-$([int]$c.B)" }
+    Close-Orders $procId; throw 'ΑΚΡΗ: Δεν μπόρεσα να ανοίξω το πρόχειρο.'
+  }
+  if (-not [IpWin2]::Front($o.Win)) { throw 'Δεν ήρθαν μπροστά οι Παραγγελίες.' }
+  $before = Mine $procId
+  if (-not [IpWin2]::ClickPid([uint32]$procId, [int](($pen.L + $pen.R) / 2), [int](($pen.T + $pen.B) / 2))) { throw 'Κάτι είναι πάνω από το μολυβάκι του πρόχειρου.' }
+  for ($i = 0; $i -lt 20; $i++) {
+    Start-Sleep -Milliseconds 600
+    $f = Find-Form $procId
+    if ($f.Count -eq 1) { $script:opened = @(); Start-Sleep -Seconds 1; Log "Συνεχίζω το πρόχειρο $Supplier $InvoiceNo" 'Green'; return $f[0] }
+    $new = Fresh $procId $before
+    if ($i -ge 6 -and $new.Count) { foreach ($n in $new) { Describe $n }; throw 'Άνοιξε άλλο παράθυρο αντί για το πρόχειρο. Δεν απάντησα.' }
+  }
+  throw 'Δεν άνοιξε το πρόχειρο.'
+}
+# Ακριβώς τρία κελιά αριστερά από την «Κατάσταση»· το πιο αριστερό είναι το μολυβάκι. Αλλιώς κενό.
+function Pick-Pencil($cells) {
+  $st = @($cells | Where-Object { $_.Name -eq 'Κατάσταση' })
+  if ($st.Count -ne 1) { return $null }
+  $x = @($cells | Where-Object { $_.R -le ($st[0].L + 3) -and ($_.R - $_.L) -ge 12 -and ($_.B - $_.T) -ge 8 } | Sort-Object { $_.L })
+  if ($x.Count -ne 3) { return $null }
+  return $x[0]
+}
+
+# Διαβάζει μία φορά: προμηθευτές, περασμένα τιμολόγια από 1/9 και πρόχειρα
+function Load-State($main, [int]$procId) {
+  $w = Open-Tool $main $procId { $AE::FromHandle($main).FindAll($TS::Descendants, (Cond ($AE::NameProperty) 'Προμηθευτές')) | Where-Object { $_.Current.AutomationId -like '*UltraToolbar1*' } } "$StoreName*| *Προμηθευτές" 'Προμηθευτές'
+  $script:opened += $w
+  $sup = @()
+  for ($i = 0; $i -lt 10 -and -not $sup.Count; $i++) { $sup = @((Grid $w 'ΑΦΜ') | ForEach-Object { $_.Cells }); if (-not $sup.Count) { Start-Sleep -Seconds 1 } }
+  if (-not $sup.Count) { throw 'Δεν διάβασα τους προμηθευτές.' }
+  $tab = @($AE::FromHandle($w).FindAll($TS::Descendants, $IsTab) | Where-Object { $_.Current.Name -eq 'Τιμολόγια' })
+  if ($tab.Count -ne 1) { throw 'Δεν βρήκα την καρτέλα «Τιμολόγια».' }
+  Click-Element $w $tab[0]; Start-Sleep -Seconds 2
+  # Από 1/9 υπάρχουν σίγουρα εγγραφές, οπότε άδεια λίστα σημαίνει ότι δεν διάβασα σωστά
+  $ent = @((Search $w (Get-Date -Year 2026 -Month 9 -Day 1).Date (Get-Date).Date 'Παραστατικό') | ForEach-Object { $_.Cells })
+  if (-not $ent.Count) { throw 'Δεν διάβασα κανένα περασμένο τιμολόγιο, άρα δεν μπορώ να ελέγξω για διπλό.' }
+  [IpWin2]::Shut($w); Start-Sleep -Seconds 2; $script:opened = @()
+
+  $o = Open-Orders $main $procId; $w = $o.Win; $dra = @($o.Rows | ForEach-Object { $_.Cells })
+  if (-not $dra.Count) { throw 'Δεν διάβασα τις πρόχειρες παραγγελίες, άρα δεν μπορώ να ελέγξω για διπλό.' }
+  [IpWin2]::Shut($w); Start-Sleep -Seconds 2; $script:opened = @()
+  Log "Διάβασα $($sup.Count) προμηθευτές, $($ent.Count) περασμένα από 1/9 και $($dra.Count) πρόχειρα."
+  return @{ Sup = $sup; Ent = $ent; Dra = $dra }
+}
+function Find-Supplier($state, $v) {
+  $afm = $v.Afm
+  $m = @($state.Sup | Where-Object { "$($_['ΑΦΜ'])".Trim() -eq $afm })
+  # Υπάρχει στο Kiosk Manager χωρίς ΑΦΜ: ίδιος κωδικός, κενό ΑΦΜ και ίδιο όνομα
+  if (-not $m.Count -and $v.SupCode) { $m = @($state.Sup | Where-Object { "$($_['Κωδικός'])".Trim() -eq $v.SupCode -and -not "$($_['ΑΦΜ'])".Trim() -and (Name-Fits "$($_['Επωνυμία'])" $v.Label) }) }
+  if ($m.Count -ne 1) { throw "ΑΚΡΗ: Περίμενα έναν προμηθευτή με ΑΦΜ $afm και βρήκα $($m.Count)." }
+  return @{ Code = "$($m[0]['Κωδικός'])".Trim(); Name = "$($m[0]['Επωνυμία'])".Trim() }
+}
+function Check-Duplicate($state, $sup) {
+  if (@($state.Ent | Where-Object { "$($_['Κωδικός'])".Trim() -eq $sup.Code -and (Bare "$($_['Παραστατικό'])") -eq (Bare $InvoiceNo) }).Count) { return 'στα Τιμολόγια' }
+  if (@($state.Dra | Where-Object { "$($_['Προμηθευτής'])".Trim() -eq $sup.Name -and (Bare "$($_['Αρ. τιμολογίου'])") -eq (Bare $InvoiceNo) }).Count) { return 'σε πρόχειρο' }
+  return ''
+}
+
+function Empty-Form($h) {
+  $k = [IpWin2]::Kids($h)
+  if (-not @($k | Where-Object { $_.Text -like '*Καταχώρηση νέας παραγγελίας*' }).Count) { return $false }
+  if (@($k | Where-Object { $_.Text -like '*αριθμό τιμολογίου*' }).Count) { return $false }
+  return -not (Field $k 'Αρ. τιμολογίου:').Text.Trim()
+}
+function New-Draft($main, [int]$procId, [string]$code) {
+  if (-not [IpWin2]::Front($main)) { throw 'Δεν ήρθε μπροστά το Kiosk Manager.' }
+  $b = @([IpWin2]::Kids($main) | Where-Object { $_.Text.Trim() -eq 'Νέα παραλαβή' -and $_.On })
+  if ($b.Count -eq 1) {
+    if (-not [IpWin2]::ClickPid([uint32]$procId, [int](($b[0].L + $b[0].R) / 2), [int](($b[0].T + $b[0].B) / 2))) { throw 'Κάτι είναι πάνω από το «Νέα παραλαβή».' }
+  } else {
+    $u = @($AE::FromHandle($main).FindAll($TS::Descendants, (Cond ($AE::NameProperty) 'Νέα παραλαβή')))
+    if ($u.Count -ne 1) { throw "Δεν βρήκα το κουμπί «Νέα παραλαβή» (βρήκα $($b.Count) και $($u.Count))." }
+    Click-Element $main $u[0]
+  }
+  $w = Wait-Window "$StoreName*| *Παραγγελία" $procId
+  if (-not [IpWin2]::Front($w)) { throw 'Δεν ήρθε μπροστά η φόρμα.' }
+  $kids = [IpWin2]::Kids($w)
+  $sf = Field $kids 'Προμηθευτής:'; $nf = Field $kids 'Αρ. τιμολογίου:'
+  if ([IpWin2]::Text($sf.H) -or [IpWin2]::Text($nf.H)) { throw 'Η νέα φόρμα δεν είναι άδεια.' }
+  # Πρώτα με τον κωδικό. Αν ταιριάζει σε πολλούς (το «4» φέρνει και τον 4F), ξαναπροσπαθεί με ολόκληρο το όνομα.
+  $ok = $false
+  # Οι πρώτοι 20 χαρακτήρες φτάνουν. Το πλήρες όνομα ελέγχεται πάντα μετά, δίπλα στο πεδίο.
+  $short = $Supplier.Substring(0, [Math]::Min(20, $Supplier.Length)).Trim()
+  foreach ($key in $code, $short) {
+    if ($ok) { break }
+    Type-In $w (Field ([IpWin2]::Kids($w)) 'Προμηθευτής:') $key '{ENTER}'
+    # Περιμένει έως 8 δευτερόλεπτα να εμφανιστεί το όνομα του προμηθευτή, σε οποιοδήποτε πεδίο της φόρμας
+    $seen = @()
+    for ($i = 0; $i -lt 16 -and -not $ok; $i++) {
+      Start-Sleep -Milliseconds 500
+      $seen = @([IpWin2]::Kids($w) | Where-Object { $_.T -ge ($sf.T - 15) -and $_.T -le ($sf.B + 15) -and $_.L -gt ($sf.R - 5) -and $_.Text.Trim() })
+      $ok = @($seen | Where-Object { Has-Name $_.Text $Supplier }).Count -gt 0
+      if (-not $ok -and $i -ge 3) {
+        $ui = @($AE::FromHandle($w).FindAll($TS::Descendants, [Windows.Automation.Condition]::TrueCondition) | Where-Object {
+          $r = $_.Current.BoundingRectangle; $r.Top -ge ($sf.T - 15) -and $r.Top -le ($sf.B + 15) -and $r.Left -gt ($sf.R - 5) } | ForEach-Object {
+          $p = $null; $v = $_.Current.Name
+          if ($_.TryGetCurrentPattern([Windows.Automation.ValuePattern]::Pattern, [ref]$p)) { $v = "$v $($p.Current.Value)" }
+          if ("$v".Trim()) { @{ Text = "$v"; Cls = "UIA $($_.Current.ClassName)" } } })
+        $seen += $ui
+        $ok = @($ui | Where-Object { Has-Name $_.Text $Supplier }).Count -gt 0
+      }
+    }
+  }
+  if (-not $ok) {
+    Log "Στο πεδίο κωδικού γράφει: '$([IpWin2]::Text($sf.H))'. Δίπλα βλέπω:" 'Yellow'
+    foreach ($x in $seen) { Log "   [$($x.Cls)] '$($x.Text)'" }
+    $bk = @([IpWin2]::Kids($w) | Where-Object { $_.Cls -like '*.BUTTON.*' -and $_.Text.Trim() -eq 'Επιστροφή' })
+    if ($bk.Count -eq 1) { Safe-Press $bk[0]; Start-Sleep -Seconds 2 }
+    throw "ΑΚΡΗ: Ο κωδικός $code δεν έφερε τον $Supplier. Δεν άνοιξα πρόχειρο και έκλεισα τη φόρμα."
+  }
+  Type-In $w (Field ([IpWin2]::Kids($w)) 'Αρ. τιμολογίου:') $InvoiceNo '{TAB}'
+  $pick = @([IpWin2]::Kids($w) | Where-Object { $_.Cls -like '*SysDateTimePick32*' })
+  if ($pick.Count -ne 1) { throw 'Δεν βρήκα την ημερομηνία της φόρμας.' }
+  Set-Date $w $pick[0] ([DateTime]::ParseExact($InvoiceDate, 'dd/MM/yyyy', [Globalization.CultureInfo]::InvariantCulture)) 0.08
+  $kids = [IpWin2]::Kids($w)
+  if ((Field $kids 'Αρ. τιμολογίου:').Text.Trim() -ne $InvoiceNo) { throw 'Ο αριθμός τιμολογίου δεν γράφτηκε σωστά.' }
+  # Μπλε βέλος: το πιο δεξιό κουμπί χωρίς κείμενο στο ύψος των βασικών στοιχείων
+  $top = Field $kids 'Προμηθευτής:'; $low = Field $kids 'Περιγραφή:'; $box = [IpWin2]::Get($w)
+  $go = @($kids | Where-Object { $_.Cls -like '*.BUTTON.*' -and $_.On -and -not $_.Text.Trim() -and $_.L -gt ($box.L + 0.9 * ($box.R - $box.L)) -and (($_.T + $_.B) / 2) -ge $top.T -and (($_.T + $_.B) / 2) -le $low.B })
+  if ($go.Count -ne 1) { throw "Δεν είμαι σίγουρος για το μπλε βέλος (βρήκα $($go.Count))." }
+  $before = Mine $procId
+  Safe-Press $go[0]
+  for ($i = 0; $i -lt 16; $i++) {
+    Start-Sleep -Milliseconds 700
+    $f = Find-Form $procId
+    if ($f.Count -eq 1) { Log "Άνοιξε πρόχειρο: $Supplier $InvoiceNo ($InvoiceDate)" 'Green'; return $f[0] }
+    $new = Fresh $procId $before
+    if ($new.Count) { foreach ($n in $new) { Describe $n }; throw 'Το Kiosk Manager άνοιξε παράθυρο. Δεν απάντησα.' }
+  }
+  throw 'Δεν επιβεβαιώθηκε ότι άνοιξε το πρόχειρο.'
+}
+
+# Φέρνει την κάρτα με barcode. $true αν βρέθηκε η σωστή.
+function Load-Card($win, [int]$procId, $line) {
+  # Αν τα barcodes του είδους είναι σε δύο κάρτες, προτιμά αυτήν με ακριβώς το ίδιο όνομα
+  $all = @($line.Barcodes); $near = $null
+  for ($bi = 0; $bi -le $all.Count; $bi++) {
+    if ($bi -eq $all.Count) { if (-not $near) { break }; $bc = $near } else { $bc = $all[$bi] }
+    if (-not [IpWin2]::Front($win)) { throw 'Δεν ήρθε μπροστά η φόρμα.' }
+    $kids = [IpWin2]::Kids($win)
+    $old = ''; $c = Card $kids; if ($c) { $old = $c.Text }
+    $code = Field $kids 'Είδος:'
+    # Από διακοπή: η ίδια κάρτα είναι ήδη φορτωμένη
+    if ($c -and $code.Text.Trim() -eq $bc -and (Name-Fits $c.Name $line.Name)) { $line | Add-Member -NotePropertyName Card -NotePropertyValue $c.Name -Force; Log "Κάρτα (ήδη ανοιχτή): $($c.Text)"; return $true }
+    $before = Mine $procId
+    Type-In $win $code $bc '{ENTER}'
+    for ($i = 0; $i -lt 12; $i++) {
+      Start-Sleep -Milliseconds 400
+      $new = Fresh $procId $before
+      if ($new.Count) {
+        $pick = @($new | Where-Object { [IpWin2]::Text($_) -like '*επιλογή είδους' })
+        if ($pick.Count) {
+          Start-Sleep -Milliseconds 700
+          $opts = @((Grid $pick[0] 'Περιγραφή') | ForEach-Object { $_.Cells })
+          $names = @($opts | ForEach-Object { "$($_['Περιγραφή'])".Trim() } | Select-Object -Unique)
+          if ($names.Count -ne 1 -or -not (Name-Fits $names[0] $line.Name)) { throw "Η λίστα επιλογής για το $bc έχει: $($names -join ', '). Δεν διάλεξα." }
+          $ok = @([IpWin2]::Kids($pick[0]) | Where-Object { $_.Cls -like '*.BUTTON.*' -and $_.Text.Trim() -eq 'Επιλογή' })
+          if ($ok.Count -ne 1) { throw 'Δεν βρήκα το κουμπί «Επιλογή».' }
+          Safe-Press $ok[0]; Start-Sleep -Seconds 1; continue
+        }
+        $nk = [IpWin2]::Kids($new[0]); $txt = (@($nk | ForEach-Object { $_.Text }) -join ' ') -replace '\s+', ' '
+        # «δεν βρέθηκε»: μόνο ΟΚ ή Όχι, ποτέ δημιουργία νέου είδους
+        $no = @($nk | Where-Object { $_.Cls -like '*BUTTON*' -and ($_.Text -replace '&', '').Trim() -in 'Όχι', 'No' })
+        $okb = @($nk | Where-Object { $_.Cls -like '*BUTTON*' -and $_.Text.Trim() })
+        if ($txt -match 'δεν (βρέθηκ|υπάρχ|εντοπίστηκ)' -and ($no.Count -eq 1 -or $okb.Count -eq 1)) {
+          $b = $okb[0]; if ($no.Count -eq 1) { $b = $no[0] }
+          Log "   $($bc): $($txt.Trim())"; Safe-Press $b; Start-Sleep -Milliseconds 800; break
+        }
+        foreach ($n in $new) { Describe $n }
+        throw "Άγνωστο παράθυρο για το $bc. Δεν απάντησα."
+      }
+      $c = Card ([IpWin2]::Kids($win))
+      if ($c -and $c.Text -ne $old) {
+        if ($bi -lt ($all.Count - 1) -and (Name-Fits $c.Name $line.Name) -and (Plain $c.Name) -ne (Plain $line.Name)) { if (-not $near) { $near = $bc }; Log "   $($bc): $($c.Name), δοκιμάζω και το άλλο barcode"; break }
+        if (Name-Fits $c.Name $line.Name) { $line | Add-Member -NotePropertyName Card -NotePropertyValue $c.Name -Force; Log "Κάρτα: $($c.Text)"; return $true }
+        throw "ΑΚΡΗ: Το barcode $bc είναι στο Kiosk Manager το «$($c.Name)» και όχι το «$($line.Name)». Δεν πρόσθεσα τη γραμμή."
+      }
+    }
+    # Κανένα μήνυμα «δεν βρέθηκε» και ίδια κάρτα με πριν: και τα δύο barcodes είναι στην ίδια κάρτα
+    if ($i -ge 12 -and $near) {
+      $c = Card ([IpWin2]::Kids($win))
+      if ($c -and (Name-Fits $c.Name $line.Name)) { $line | Add-Member -NotePropertyName Card -NotePropertyValue $c.Name -Force; Log "Κάρτα: $($c.Text)"; return $true }
+    }
+    # Δεν βρέθηκε με αυτό: καθαρίζω το πεδίο και δοκιμάζω το επόμενο barcode
+    $code = Field ([IpWin2]::Kids($win)) 'Είδος:'
+    if ([IpWin2]::Text($code.H)) { $null = [IpWin2]::SetText($code.H, ''); Start-Sleep -Milliseconds 300 }
+  }
+  return $false
+}
+
+function Dec([decimal]$v) { return $v.ToString('0.######', [Globalization.CultureInfo]::InvariantCulture).Replace('.', ',') }
+
+# Μολυβάκι στην ονομασία -> «Διόρθωση κωδικού τιμολογίου». Σε κενό γράφει τον κωδικό, αλλιώς γράφει το $full (παλιός,νέος με κόμμα). '' αν γράφτηκε, αλλιώς ο λόγος.
+function Write-Code($win, [int]$procId, $line, [string]$has, [string]$full) {
+  if ($line.Code -and $line.Code -notmatch '^[\p{L}\p{Nd}][\p{L}\p{Nd}\-./]*$') { return 'ο κωδικός έχει ειδικούς χαρακτήρες' }
+  $key = Plain $(if ($line.Card) { $line.Card } else { $line.Name })
+  $row = @((Grid $win 'Ποσότητα') | Where-Object { (Plain "$($_.Cells['Περιγραφή'])") -eq $key })
+  if ($row.Count -ne 1) { return 'δεν βρήκα μία γραμμή' }
+  $cell = @($row[0].El.FindAll($TS::Children, (Cond ($AE::NameProperty) 'Περιγραφή')))
+  if ($cell.Count -ne 1) { return 'δεν βρήκα το κελί της ονομασίας' }
+  $p = $null; if ($cell[0].TryGetCurrentPattern([Windows.Automation.ScrollItemPattern]::Pattern, [ref]$p)) { try { $p.ScrollIntoView() } catch { }; Start-Sleep -Milliseconds 300 }
+  $r = $cell[0].Current.BoundingRectangle
+  if ($r.IsEmpty -or $r.Height -lt 8 -or $r.Width -lt 40) { return 'το μολυβάκι δεν φαίνεται' }
+  if (-not [IpWin2]::Front($win)) { throw 'Δεν ήρθε μπροστά η φόρμα.' }
+  $before = Mine $procId
+  if (-not [IpWin2]::ClickPid([uint32]$procId, [int]($r.Left + $r.Height / 2), [int]($r.Top + $r.Height / 2))) { return 'κάτι είναι πάνω από το μολυβάκι' }
+  $new = @(); for ($i = 0; $i -lt 10 -and -not $new.Count; $i++) { Start-Sleep -Milliseconds 400; $new = Fresh $procId $before }
+  if (-not $new.Count) { return 'δεν άνοιξε το παράθυρο του κωδικού' }
+  $d = $new[0]; $k = [IpWin2]::Kids($d)
+  if ($new.Count -ne 1 -or -not @($k | Where-Object { $_.Text.Trim() -eq 'Διόρθωση κωδικού τιμολογίου' }).Count) { foreach ($n in $new) { Describe $n }; throw 'Άνοιξε άλλο παράθυρο από το μολυβάκι. Δεν απάντησα.' }
+  $why = ''; $code = Field $k 'Κωδικός τιμολογίου:'; $name = (Field $k 'Περιγραφή:').Text
+  if (-not @($k | Where-Object { Has-Name $_.Text $Supplier }).Count) { $why = 'άλλος προμηθευτής στο παράθυρο' }
+  elseif ((Plain $name) -ne $key) { $why = "άλλο είδος στο παράθυρο: $name" }
+  elseif ($code.Text.Trim() -ne $has) { $why = "το παράθυρο γράφει κωδικό «$($code.Text.Trim())» και η γραμμή «$has»" }
+  elseif ($has -and $has -notmatch '^[\p{L}\p{Nd}\-./, ]+$') { $why = "ο παλιός κωδικός «$has» έχει ειδικούς χαρακτήρες" }
+  $press = 'Επιστροφή'
+  if (-not $why) {
+    if (-not [IpWin2]::Front($d)) { throw 'Δεν ήρθε μπροστά το παράθυρο του κωδικού.' }
+    # Αν δεν χωράει ή δεν γράφτηκε σωστά, βγαίνει με «Επιστροφή» και ο παλιός κωδικός μένει όπως ήταν
+    try { Type-In $d $code $full '{TAB}' } catch { $why = "δεν γράφτηκε σωστά: $($_.Exception.Message)" }
+    $k = [IpWin2]::Kids($d)
+    if (-not $why -and ((Field $k 'Κωδικός τιμολογίου:').Text -ne $full -or (Field $k 'Περιγραφή:').Text -ne $name)) { $why = 'τα πεδία δεν ήταν όπως έπρεπε' }
+    if (-not $why) { $press = 'Καταχώρηση' }
+  }
+  $b = @($k | Where-Object { $_.Cls -like '*.BUTTON.*' -and $_.On -and $_.Text.Trim() -eq $press })
+  if ($b.Count -ne 1) { throw "Δεν βρήκα το «$press» στο παράθυρο του κωδικού." }
+  $before = Mine $procId
+  Safe-Press $b[0]
+  for ($i = 0; $i -lt 15; $i++) {
+    Start-Sleep -Milliseconds 400
+    $new = Fresh $procId $before
+    if ($new.Count) { foreach ($n in $new) { Describe $n }; throw 'Το Kiosk Manager ρώτησε κάτι για τον κωδικό. Δεν απάντησα.' }
+    if (-not [IpWin2]::IsWindowVisible($d)) { break }
+  }
+  if ([IpWin2]::IsWindowVisible($d)) { throw 'Το παράθυρο του κωδικού δεν έκλεισε.' }
+  if ($why) { return $why }
+  for ($i = 0; $i -lt 6; $i++) {
+    Start-Sleep -Milliseconds 400
+    $now = @((Lines-Of $win) | Where-Object { (Plain "$($_['Περιγραφή'])") -eq $key })
+    if ($now.Count -eq 1 -and "$($now[0]['ΚΩΔ'])".Trim() -eq $full -and (Line-Good $now[0] $line)) { return '' }
+  }
+  return 'τον έγραψα, αλλά δεν τον βλέπω στη γραμμή'
+}
+
+# Τι πρέπει να γράφει η γραμμή: διορθώνει όσους είχαν γραφτεί με κενό και προσθέτει τον νέο με κόμμα
+function Want-Code([string]$has, [string]$new, [string]$card) {
+  $w = $has
+  foreach ($x in @($Batch.Fix)) { if ($x -and $x.Bad -eq $has -and (Plain $x.Name) -eq (Plain $card)) { $w = $x.Good } }
+  if ($new) {
+    $keys = @($w -split '[,\s]+' | Where-Object { $_ } | ForEach-Object { Code-Key $_ })
+    if ($keys -notcontains (Code-Key $new)) { $w = "$w,$new".Trim(',') }
+  }
+  return $w
+}
+function Sync-Code($win, [int]$procId, $line, $row) {
+  $has = "$($row['ΚΩΔ'])".Trim(); $card = "$($row['Περιγραφή'])".Trim()
+  $want = Want-Code $has "$($line.Code)" $card
+  if ($want -eq $has) { return }
+  $no = Write-Code $win $procId $line $has $want
+  if ($no) { $script:warn += "$Supplier | $card | $want | $no"; return }
+  $item = "$Supplier | $card | $want"; if ($has) { $item += " | πριν: $has" }
+  $script:wrote += $item; Log "   ΚΩΔΙΚΟΣ: έγραψα $want" 'Green'
+}
+
+function Add-Line($win, [int]$procId, $line) {
+  $count = (Lines-Of $win).Count
+  if (-not (Load-Card $win $procId $line)) { return $false }
+  $sale = $null; $c0 = Card ([IpWin2]::Kids($win)); if ($c0) { $sale = Card-Sale $c0.Text }
+  $oldCost = $null; if ($c0) { $oldCost = Old-Cost ([IpWin2]::Kids($win)) $c0.Text }
+  $before = Mine $procId
+  if (-not [IpWin2]::Front($win)) { throw 'Δεν ήρθε μπροστά η φόρμα.' }
+  foreach ($z in 'Έκπτωση1 (%):', 'Έκπτωση2 (%):', 'Έκπτωση3 (%):', 'σύνολο ΕΦΚ:') {
+    $f = Field ([IpWin2]::Kids($win)) $z
+    if (Num $f.Text) { Log "   $z ήταν $($f.Text), το κάνω 0"; Type-In $win $f '0' '{TAB}'; $null = Answer-Price $procId $before $line $sale }
+  }
+  Type-In $win (Field ([IpWin2]::Kids($win)) 'Ποσότητα:') "$($line.Qty)" '{TAB}'; $null = Answer-Price $procId $before $line $sale
+  $price = [Math]::Round([decimal]$line.Total / [decimal]$line.Qty, 6)
+  Type-In $win (Field ([IpWin2]::Kids($win)) 'Τιμή μονάδος:') (Dec $price) '{TAB}'
+  # Περιμένει να ξαναϋπολογιστεί το σύνολο, ή να βγει η ερώτηση για την τιμή
+  for ($i = 0; $i -lt 10; $i++) {
+    $null = Answer-Price $procId $before $line $sale
+    $kids = [IpWin2]::Kids($win)
+    $q = Num (Field $kids 'Ποσότητα:').Text; $t = Num (Field $kids 'Σύνολο:').Text
+    if ($null -ne $t -and [Math]::Abs($t - [decimal]$line.Total) -le [decimal]0.01) { break }
+    Start-Sleep -Milliseconds 400
+  }
+  if ($q -ne $line.Qty -or $null -eq $t -or [Math]::Abs($t - [decimal]$line.Total) -gt [decimal]0.01) { throw "$($line.Name): ποσότητα $q και σύνολο $t, ενώ περίμενα $($line.Qty) και $($line.Total). Δεν πρόσθεσα τη γραμμή." }
+  foreach ($z in 'Έκπτωση1 (%):', 'Έκπτωση2 (%):', 'Έκπτωση3 (%):', 'σύνολο ΕΦΚ:') { $v = Num (Field $kids $z).Text; if ($v) { throw "$($line.Name): το πεδίο $z έμεινε $v. Δεν πρόσθεσα τη γραμμή." } }
+  if ((Field $kids '(Νέα) Λιανική:').Text.Trim()) { throw "$($line.Name): η νέα λιανική δεν είναι κενή. Δεν πρόσθεσα τη γραμμή." }
+
+  $lab = @($kids | Where-Object { $_.Text.Trim() -eq '(Νέα) Λιανική:' })[0]
+  $icons = @($kids | Where-Object { $_.Cls -like '*.BUTTON.*' -and -not $_.Text.Trim() -and $_.B -le ($lab.B + 25) })
+  $right = ($icons | Measure-Object R -Maximum).Maximum
+  $col = @($icons | Where-Object { $_.R -ge ($right - 6) } | Sort-Object T)
+  $add = $col[-1]
+  if ($col.Count -ne 5 -or [Math]::Abs((($add.T + $add.B) - ($lab.T + $lab.B)) / 2) -gt 20) { throw "Δεν είμαι σίγουρος για το κουμπί αποθήκευσης γραμμής (βρήκα $($col.Count) εικονίδια)." }
+  # Η ερώτηση για την τιμή μπορεί να βγει καθυστερημένα. Κρατά τα παράθυρα που ήξερε ΠΡΙΝ από την τιμή, ώστε να μην της ξεφύγει.
+  Start-Sleep -Milliseconds 600
+  $null = Answer-Price $procId $before $line $sale
+  Safe-Press $add
+  $quiet = 0; $again = $false
+  for ($i = 0; $i -lt 26; $i++) {
+    Start-Sleep -Milliseconds 600
+    $new = Fresh $procId $before
+    if ($new.Count) { $null = Answer-Price $procId $before $line $sale; $quiet = 0; continue }
+    $rows = Lines-Of $win
+    # Το πάτημα χάθηκε: καμία νέα γραμμή, καμία ερώτηση, και τα πεδία είναι ακόμα γεμάτα με το ίδιο είδος. Ξαναπατά μία φορά.
+    $quiet++
+    if (-not $again -and $quiet -ge 10 -and $rows.Count -eq $count) {
+      $kids = [IpWin2]::Kids($win); $c1 = Card $kids
+      if ($c0 -and $c1 -and $c1.Text -eq $c0.Text -and (Num (Field $kids 'Ποσότητα:').Text) -eq $line.Qty -and [Math]::Abs((Num (Field $kids 'Σύνολο:').Text) - [decimal]$line.Total) -le [decimal]0.01) {
+        $again = $true; Log '   Το πάτημα δεν έπιασε, ξαναπατάω'
+        if (-not [IpWin2]::Front($win)) { throw 'Δεν ήρθε μπροστά η φόρμα.' }
+        Safe-Press $add; continue
+      }
+    }
+    if ($rows.Count -eq $count + 1) {
+      $hit = Line-Hit $rows $line
+      if ($hit.Count -ne 1 -or -not (Line-Good $hit[0] $line)) { throw "$($line.Name): η γραμμή που μπήκε δεν έχει το σωστό όνομα ή τα σωστά ποσά." }
+      Log "ΜΠΗΚΕ: $($hit[0]['ΚΩΔ']) $($hit[0]['Περιγραφή']) | $($line.Qty) τεμ. | $(Dec (Num $hit[0]['Σύνολο'])) €" 'Green'
+      $net1 = Num $hit[0]['Σύνολο']; $vat1 = [decimal]0; if ($net1) { $vat1 = (Num $hit[0]['Σύνολο με ΦΠΑ']) / $net1 - 1 }
+      $rise = Price-Rise "$($hit[0]['Περιγραφή'])".Trim() $oldCost ([decimal]$line.Total / [decimal]$line.Qty) $(if ($line.NoSale) { $null } else { Num $hit[0]['Λιανική'] }) $vat1
+      if ($rise) { Log "   ΑΚΡΙΒΥΝΕ: $rise" 'Yellow'; $script:rises["$($hit[0]['Περιγραφή'])".Trim()] = "$rise [$Supplier $InvoiceNo, $InvoiceDate]" }
+      Sync-Code $win $procId $line $hit[0]
+      return $true
+    }
+  }
+  throw "$($line.Name): δεν επιβεβαιώθηκε ότι μπήκε η γραμμή."
+}
+
+# Είδη που στην κάρτα έχουν άλλον συντελεστή ΦΠΑ από το τιμολόγιο. Επιστρέφει τη συνολική διαφορά ΦΠΑ που εξηγούν.
+function Vat-Gap($rows) {
+  $gap = [decimal]0
+  foreach ($line in $Lines) {
+    if ($null -eq $line.VatRate) { continue }
+    $h = Line-Hit $rows $line; if ($h.Count -ne 1) { continue }
+    $km = Num $h[0]['% ΦΠΑ']; $inv = [decimal]$line.VatRate
+    if ($null -eq $km -or [Math]::Abs($km - $inv) -lt [decimal]0.5) { continue }
+    $gap += [decimal]$line.Total * ($km - $inv) / 100
+    $t = "$("$($h[0]['Περιγραφή'])".Trim()): κάρτα $(Dec $km)%, τιμολόγιο $(Dec $inv)% [$Supplier $InvoiceNo, $InvoiceDate]"
+    if ($script:vats -notcontains $t) { $script:vats += $t; Log "   ΑΛΛΟΣ ΦΠΑ: $t" 'Yellow' }
+  }
+  return [Math]::Round($gap, 2)
+}
+
+function Do-Invoice($win, [int]$procId) {
+  $dlg = Get-Dialog $procId
+  if ($dlg.Count -eq 0) {
+    if (-not [IpWin2]::Front($win)) { throw 'Δεν ήρθε μπροστά η φόρμα.' }
+    $btn = @([IpWin2]::Kids($win) | Where-Object { $_.Cls -like '*.BUTTON.*' -and $_.On -and $_.Text.Trim() -eq 'Τιμολόγηση' })
+    if ($btn.Count -ne 1) { throw 'Δεν βρήκα το κουμπί «Τιμολόγηση».' }
+    $before = Mine $procId
+    Safe-Press $btn[0]
+    for ($i = 0; $i -lt 24 -and $dlg.Count -eq 0; $i++) { Start-Sleep -Milliseconds 500; $dlg = Get-Dialog $procId }
+    if ($dlg.Count -ne 1) { foreach ($n in (Fresh $procId $before)) { Describe $n }; throw 'Δεν άνοιξε το παράθυρο τιμολόγησης που ξέρω.' }
+  }
+  $d = $dlg[0]; Start-Sleep -Seconds 1; $null = [IpWin2]::Front($d)
+  try { Check-Dialog $d $null $null }
+  catch {
+    if ($_.Exception.Message -notlike 'ΦΠΑ:*') { throw }
+    # Ανεξήγητος ΦΠΑ: βγαίνει με «Επιστροφή» και το τιμολόγιο μένει στην άκρη
+    $why = $_.Exception.Message
+    $b = @([IpWin2]::Kids($d) | Where-Object { $_.Cls -like '*.BUTTON.*' -and $_.On -and $_.Text.Trim() -eq 'Επιστροφή' })
+    if ($b.Count -ne 1) { throw $why }
+    Safe-Press $b[0]; Start-Sleep -Seconds 2
+    if ([IpWin2]::IsWindowVisible($d)) { throw $why }
+    throw "ΑΚΡΗ: $why"
+  }
+  Check-Payment $d
+  $val = Field ([IpWin2]::Kids($d)) 'Σύνολο αξίας:'
+  if (-not (Same (Num $val.Text) $Net)) { Log "Διορθώνω τη στρογγυλοποίηση: $($val.Text) σε $(Dec $Net)"; Type-In $d $val (Dec $Net) '{TAB}' }
+  $vf = Field ([IpWin2]::Kids($d)) 'Σύνολο ΦΠΑ:'
+  if (-not (Same (Num $vf.Text) $Vat)) { Log "Βάζω τον ΦΠΑ του τιμολογίου: $($vf.Text) σε $(Dec $Vat)"; Type-In $d $vf (Dec $Vat) '{TAB}' }
+  Check-Dialog $d $Net $Gross
+  Check-Payment $d
+  Log "Έτοιμο για καταχώρηση: $Net + $Vat = $Gross €, πληρωμή ΟΧΙ" 'Green'
+  $save = @([IpWin2]::Kids($d) | Where-Object { $_.Cls -like '*.BUTTON.*' -and $_.On -and $_.Text.Trim() -eq 'Καταχώρηση' })
+  if ($save.Count -ne 1) { throw 'Δεν βρήκα το κουμπί «Καταχώρηση».' }
+  $before = Mine $procId
+  Safe-Press $save[0]
+  $q = @()
+  for ($i = 0; $i -lt 20 -and -not $q.Count; $i++) { Start-Sleep -Milliseconds 700; $q = Fresh $procId $before; if (-not [IpWin2]::IsWindowVisible($d)) { break } }
+  if ($q.Count) {
+    if ($q.Count -ne 1 -or -not (Known-Question ([IpWin2]::Kids($q[0])))) { foreach ($n in $q) { Describe $n }; throw 'Το Kiosk Manager ρωτάει κάτι που δεν ξέρω. Δεν απάντησα.' }
+    $pay = Payment-State ([IpWin2]::Kids($d))
+    if ($pay -eq 'ΝΑΙ') { throw 'Η πληρωμή διαβάζεται «ΝΑΙ». Δεν απάντησα.' }
+    $null = [IpWin2]::Front($q[0])
+    $yes = @([IpWin2]::Kids($q[0]) | Where-Object { $_.Cls -eq 'Button' -and ($_.Text -replace '&', '').Trim() -eq 'Ναι' })
+    if ($yes.Count -ne 1) { throw 'Δεν βρήκα το κουμπί «Ναι».' }
+    $before = Mine $procId
+    Safe-Press $yes[0]
+    for ($i = 0; $i -lt 40; $i++) {
+      Start-Sleep -Milliseconds 700
+      $new = Fresh $procId $before
+      if ($new.Count) { foreach ($n in $new) { Describe $n }; throw 'Μετά το «Ναι» άνοιξε κι άλλο παράθυρο. Δεν απάντησα. ΜΗΝ το ξανατρέξεις.' }
+      if (-not [IpWin2]::IsWindowVisible($d)) { break }
+    }
+  }
+  if ([IpWin2]::IsWindowVisible($d)) { throw 'Το παράθυρο τιμολόγησης δεν έκλεισε. ΜΗΝ το ξανατρέξεις.' }
+  Log 'ΚΑΤΑΧΩΡΗΘΗΚΕ.' 'Green'
+}
+
+function Verify($main, [int]$procId, $done) {
+  Start-Sleep -Seconds 2
+  $w = Open-Tool $main $procId { $AE::FromHandle($main).FindAll($TS::Descendants, (Cond ($AE::NameProperty) 'Προμηθευτές')) | Where-Object { $_.Current.AutomationId -like '*UltraToolbar1*' } } "$StoreName*| *Προμηθευτές" 'Προμηθευτές'
+  $script:opened += $w
+  $tab = @($AE::FromHandle($w).FindAll($TS::Descendants, $IsTab) | Where-Object { $_.Current.Name -eq 'Τιμολόγια' })
+  Click-Element $w $tab[0]; Start-Sleep -Seconds 2
+  $list = @((Search $w (Get-Date -Year 2026 -Month 9 -Day 1).Date (Get-Date).Date 'Παραστατικό') | ForEach-Object { $_.Cells })
+  Log 'ΤΕΛΙΚΟΣ ΕΛΕΓΧΟΣ ΣΤΑ ΤΙΜΟΛΟΓΙΑ:'
+  foreach ($x in $done) {
+    $hit = @($list | Where-Object { (Bare "$($_['Παραστατικό'])") -eq (Bare $x.Number) -and "$($_['Κωδικός'])".Trim() -eq $x.Code })
+    foreach ($h in $hit) { Log "   $($h['Επωνυμία']) $($h['Παραστατικό']) $($h['Ημερομηνία']) | $($h['Σύνολο αξίας']) + $($h['Σύνολο ΦΠΑ'])" 'Green' }
+    if ($hit.Count -ne 1) { Log "   $($x.Number): περίμενα να το δω μία φορά και το βλέπω $($hit.Count)." 'Yellow' }
+  }
+  [IpWin2]::Shut($w); $script:opened = @()
+}
+
+# Ταιριάζει τις γραμμές ανοιχτού προχείρου με το τιμολόγιο: πρώτα ίδιο όνομα, μετά παρόμοιο από όσες έμειναν
+# (COCA COLA, ZERO και LIGHT 330ML έχουν ίδια τεμάχια και ίδια αξία, γι' αυτό προηγείται το ίδιο όνομα)
+function Form-Supplier($texts) {
+  foreach ($t in $texts) { if ($t -like '*αριθμό τιμολογίου*' -and $t -match '(?s)\[(.+)\]\s*$') { return ($Matches[1] -replace '\s+', ' ').Trim() } }
+  foreach ($t in $texts) { if ($t -match '(?s)^\s*\[(.+)\]\s*$') { return ($Matches[1] -replace '\s+', ' ').Trim() } }
+  return ''
+}
+function Match-Draft($rows, $list) {
+  $used = @(); $rest = @()
+  foreach ($r in $rows) {
+    $m = @($list | Where-Object { $used -notcontains $_.Name -and (Plain "$($r['Περιγραφή'])") -eq (Plain $_.Name) })
+    if ($m.Count -eq 1) {
+      if (-not (Line-Good $r $m[0])) { return "$($r['ΚΩΔ']) $($r['Περιγραφή'])" }
+      $m[0] | Add-Member -NotePropertyName Card -NotePropertyValue "$($r['Περιγραφή'])".Trim() -Force; $used += $m[0].Name
+    } else { $rest += $r }
+  }
+  foreach ($r in $rest) {
+    $m = @($list | Where-Object { $used -notcontains $_.Name -and (Name-Fits "$($r['Περιγραφή'])" $_.Name) -and (Line-Good $r $_) })
+    if ($m.Count -ne 1) { return "$($r['ΚΩΔ']) $($r['Περιγραφή'])" }
+    $m[0] | Add-Member -NotePropertyName Card -NotePropertyValue "$($r['Περιγραφή'])".Trim() -Force; $used += $m[0].Name
+  }
+  return ''
+}
+
+function Enter-Invoice($main, [int]$procId, $sup) {
+  $win = $null; $script:dear = @()
+  $f = Find-Form $procId
+  if ($f.Count -eq 1) { $win = $f[0]; Log 'Συνεχίζω το πρόχειρο που είναι ήδη ανοιχτό.' } elseif ($sup.Draft) { $win = Open-Draft $main $procId $sup } else { $win = New-Draft $main $procId $sup.Code }
+  $rows = Lines-Of $win
+  $left = Match-Draft $rows $Lines
+  if ($left) { throw "ΑΚΡΗ: Το πρόχειρο έχει γραμμή που δεν είναι του τιμολογίου: $left" }
+  $miss = @()
+  foreach ($line in $Lines) {
+    $old = Line-Hit (Lines-Of $win) $line
+    if ($old.Count) { if ($old.Count -eq 1 -and -not (Get-Dialog $procId).Count) { Sync-Code $win $procId $line $old[0] }; continue }
+    if (-not (Add-Line $win $procId $line)) { $miss += $line; Log "ΔΕΝ ΒΡΕΘΗΚΕ στο Kiosk Manager: $($line.Name) ($($line.InvText))" 'Yellow' }
+  }
+  $rows = Lines-Of $win; $sum = [decimal]0; $low = @()
+  foreach ($r in $rows) {
+    $sum += Num $r['Σύνολο']; $sale = Num $r['Λιανική']; $q = Num $r['Ποσότητα']; $g = Num $r['Σύνολο με ΦΠΑ']
+    $own = @($Lines | Where-Object { $_.NoSale -and (Plain "$($r['Περιγραφή'])") -eq (Plain $(if ($_.Card) { $_.Card } else { $_.Name })) }).Count
+    if (-not $own -and $sale -gt [decimal]0.02 -and $q -and ($g / $q) -gt $sale) { $low += "$($r['Περιγραφή']): κόστος με ΦΠΑ $([Math]::Round($g / $q, 3)), λιανική $sale" }
+    Log "   $($r['ΚΩΔ']) $($r['Περιγραφή']) | $($r['Ποσότητα']) | $($r['Σύνολο']) | λιανική $($r['Λιανική']) | απόθεμα $($r['Αποθήκη'])"
+  }
+  Log "Σύνολο πρόχειρου: $($rows.Count) είδη, $sum €. Τιμολόγιο: $($Lines.Count) είδη, $Net €"
+  if ($miss.Count) { throw "ΑΚΡΗ: Λείπουν $($miss.Count) είδη: $((@($miss | ForEach-Object { $_.Name })) -join ', ')" }
+  if (-not $low.Count) { $low = @($script:dear | Select-Object -Unique) }
+  if ($low.Count) { throw "ΑΚΡΗ: Κόστος πάνω από τη λιανική: $($low -join ' / ')" }
+  if ($rows.Count -ne $Lines.Count -or [Math]::Abs($sum - $Net) -gt [decimal]0.05) { throw 'ΑΚΡΗ: Τα σύνολα δεν συμφωνούν.' }
+  $script:vatGap = Vat-Gap $rows
+  Do-Invoice $win $procId
+  if ([IpWin2]::IsWindowVisible($win)) {
+    $b = @([IpWin2]::Kids($win) | Where-Object { $_.Cls -like '*.BUTTON.*' -and $_.On -and $_.Text.Trim() -eq 'Επιστροφή' })
+    if ($b.Count -eq 1) { Safe-Press $b[0]; Start-Sleep -Seconds 2 }
+  }
+  Close-Orders $procId
+}
+
+function Set-Aside($main, [int]$procId, [string]$why) {
+  $script:aside += "$Supplier $InvoiceNo ($InvoiceDate), έμεινε πρόχειρο: $($why -replace '^ΑΚΡΗ: ', '')"
+  Log "ΣΤΗΝ ΑΚΡΗ: $($script:aside[-1])" 'Yellow'
+  $f = Find-Form $procId
+  if (-not $f.Count -and $why -match 'πρόχειρα με αυτόν|να ανοίξω το πρόχειρο|Δεν άνοιξα πρόχειρο') { return }
+  if ($f.Count -ne 1) { throw 'Δεν βρήκα τη φόρμα για να την κλείσω.' }
+  $b = @([IpWin2]::Kids($f[0]) | Where-Object { $_.Cls -like '*.BUTTON.*' -and $_.On -and $_.Text.Trim() -eq 'Επιστροφή' })
+  if ($b.Count -ne 1) { throw 'Δεν βρήκα την «Επιστροφή».' }
+  Safe-Press $b[0]; Start-Sleep -Seconds 3
+  Close-Orders $procId
+  $left = @([IpWin2]::Tops() | Where-Object { [IpWin2]::Pid($_) -eq $procId -and $_ -ne $main -and [IpWin2]::Text($_) -and [IpWin2]::Get($_).Cls -notlike '*tooltips*' })
+  if ($left.Count) { foreach ($x in $left) { Describe $x }; throw 'Έμεινε ανοιχτό παράθυρο. Δεν απάντησα.' }
+}
+
+if ($env:IP_FUNCTIONS_ONLY) { return }
+$Batch = [IO.File]::ReadAllText((Join-Path $PSScriptRoot $File)) | ConvertFrom-Json
+$Invoices = @($Batch.Invoices)
+[IO.File]::WriteAllText($OutFile, "InvoicePass, Κυλικείο ΚΑΤ, $(Get-Date -Format 'dd/MM/yyyy HH:mm')`r`n", (New-Object Text.UTF8Encoding $true))
+Write-Host ''
+Write-Host "InvoicePass, Κυλικείο ΚΑΤ, ΕΚΔΟΣΗ 16. Θα περαστούν $($Invoices.Count) τιμολόγια, ΧΩΡΙΣ πληρωμή:" -ForegroundColor Cyan
+foreach ($v in $Invoices) { Write-Host "   $($v.Label) $($v.Number) ($($v.Date)): $(@($v.Lines).Count) είδη, $(Dec ([decimal]$v.Gross)) €" }
+Write-Host 'Μην αγγίξεις ποντίκι και πληκτρολόγιο μέχρι να γράψει «Τέλος».'
+if (-not $Auto) { $null = Read-Host 'Να περαστούν; Πάτα Enter για Ναι. Αλλιώς κλείσε αυτό το παράθυρο' }
+$sw = [Diagnostics.Stopwatch]::StartNew(); $opened = @(); $done = @(); $resumed = $null; $aside = @(); $warn = @(); $rises = [ordered]@{}; $wrote = @(); $vats = @(); $vatGap = [decimal]0; $already = 0
+try {
+  $all = Owned '*| *BackOffice*| *Kiosk Manager'
+  $main = @($all | Where-Object { ((([IpWin2]::Text($_)) -split '\|')[0]).Trim() -match $Batch.StoreRegex })
+  if ($main.Count -ne 1) { throw "Περίμενα ένα ανοιχτό Kiosk Manager του ΚΑΤ και βρήκα $($main.Count)." }
+  $main = $main[0]; $StoreName = ((([IpWin2]::Text($main)) -split '\|')[0]).Trim(); $procId = [int][IpWin2]::Pid($main)
+  $other = @([IpWin2]::Tops() | Where-Object { [IpWin2]::Pid($_) -eq $procId -and $_ -ne $main -and [IpWin2]::Text($_) -and [IpWin2]::Get($_).Cls -notlike '*tooltips*' })
+  # Οι Παραγγελίες που άνοιξε για να συνεχίσει ένα πρόχειρο: αν είναι μόνες τους κλείνουν, αλλιώς κλείνουν μαζί με το πρόχειρο
+  $ord = @(Owned "$StoreName*| *Αγορές" $procId | ForEach-Object { $_ })
+  if ($ord.Count -and $other.Count -eq $ord.Count) { Close-Orders $procId; $other = @() } else { $other = @($other | Where-Object { $ord -notcontains $_ }) }
+  # Αν έμεινε ανοιχτή η γνωστή ερώτηση για την τιμή, απαντά «Ναι» (η γραμμή δεν αποθηκεύεται με αυτό)
+  $pq = @($other | Where-Object { Price-Question ([IpWin2]::Kids($_)) })
+  if ($pq.Count -eq 1 -and $other.Count -eq 2) { Yes-Price $pq[0]; Start-Sleep -Seconds 1; $other = @($other | Where-Object { $_ -ne $pq[0] }) }
+  # Αν έμεινε ανοιχτό και το παράθυρο τιμολόγησης, συνεχίζει από εκεί (ξαναελέγχει προμηθευτή, αριθμό, ημερομηνία, ποσά, πληρωμή)
+  $dl = Get-Dialog $procId
+  if ($dl.Count -eq 1 -and $other.Count -eq 2) { $other = @($other | Where-Object { $_ -ne $dl[0] }) }
+  # Πρόχειρο που έμεινε ανοιχτό από προηγούμενη φορά: αν είναι τιμολόγιο αυτής της λίστας, το τελειώνει πρώτα
+  if ($other.Count -eq 1) {
+    $all1 = @([IpWin2]::Kids($other[0]) | ForEach-Object { $_.Text })
+    $ot = @($all1 | Where-Object { $_ -like '*αριθμό τιμολογίου*' })
+    $kmName = Form-Supplier $all1
+    $v = @($Invoices | Where-Object { $n = $_.Number; $kmName -and @($ot | Where-Object { $_ -match "αριθμό τιμολογίου $n(?!\d)" }).Count -and (Name-Fits $kmName $_.Label) })
+    if ($v.Count -eq 1) {
+      $v = $v[0]; $InvoiceNo = $v.Number; $InvoiceDate = $v.Date; $Lines = @($v.Lines); $Supplier = $kmName
+      $Net = [decimal]$v.Net; $Vat = [decimal]$v.Vat; $Gross = [decimal]$v.Gross
+      Log "== $Supplier $InvoiceNo ($InvoiceDate), $(Dec $Gross) €" 'Cyan'
+      $resumed = $v; $resumedOk = $true
+      try { Enter-Invoice $main $procId @{ Code = ''; Name = $Supplier } }
+      catch { if ($_.Exception.Message -notlike 'ΑΚΡΗ:*') { throw }; $resumedOk = $false; Set-Aside $main $procId $_.Exception.Message }
+      $other = @()
+    }
+  }
+  # Άδεια νέα φόρμα που έμεινε από διακοπή (χωρίς αριθμό τιμολογίου, δεν έχει ανοίξει πρόχειρο): την κλείνει με «Επιστροφή»
+  if ($other.Count -eq 1 -and (Empty-Form $other[0])) {
+    $b = @([IpWin2]::Kids($other[0]) | Where-Object { $_.Cls -like '*.BUTTON.*' -and $_.On -and $_.Text.Trim() -eq 'Επιστροφή' })
+    if ($b.Count -eq 1) { Log 'Κλείνω την άδεια φόρμα που είχε μείνει.'; Safe-Press $b[0]; Start-Sleep -Seconds 3; if (-not [IpWin2]::IsWindowVisible($other[0])) { $other = @() } }
+  }
+  if ($other.Count) { throw "Είναι ανοιχτό κι άλλο παράθυρο του ΚΑΤ: «$([IpWin2]::Text($other[0]))». Κλείσε το και ξανατρέξε με." }
+  # Αν είναι ελαχιστοποιημένο, το ανοίγει και περιμένει να εμφανιστούν τα κουμπιά
+  if (-not [IpWin2]::Front($main)) { throw 'Δεν ήρθε μπροστά το Kiosk Manager του ΚΑΤ.' }
+  for ($i = 0; $i -lt 20; $i++) {
+    if (@($AE::FromHandle($main).FindAll($TS::Descendants, (Cond ($AE::NameProperty) 'Προμηθευτές')) | Where-Object { $_.Current.AutomationId -like '*UltraToolbar1*' }).Count) { break }
+    Start-Sleep -Milliseconds 500
+  }
+  $state = Load-State $main $procId
+  if ($resumed -and $resumedOk) { $done += @{ Number = $resumed.Number; Code = (Find-Supplier $state $resumed).Code } }
+  foreach ($v in $Invoices) {
+    if ($resumed -and $v.Number -eq $resumed.Number -and $v.Afm -eq $resumed.Afm) { continue }
+    $InvoiceNo = $v.Number; $InvoiceDate = $v.Date; $Lines = @($v.Lines)
+    $Net = [decimal]$v.Net; $Vat = [decimal]$v.Vat; $Gross = [decimal]$v.Gross
+    try { $s1 = Find-Supplier $state $v } catch { $aside += "$($v.Label) $($v.Number) ($($v.Date)): $($_.Exception.Message -replace '^ΑΚΡΗ: ', '')"; Log "ΣΤΗΝ ΑΚΡΗ: $($aside[-1])" 'Yellow'; continue }
+    $Supplier = $s1.Name
+    Log ''; Log "== $Supplier $InvoiceNo ($InvoiceDate), $(Dec $Gross) €" 'Cyan'
+    $dup = Check-Duplicate $state $s1
+    $s1.Draft = ($dup -eq 'σε πρόχειρο')
+    if ($dup -and -not $s1.Draft) { Log "ΥΠΑΡΧΕΙ ΗΔΗ $dup. Δεν το ξαναπερνάω." 'Yellow'; $already++; continue }
+    try { Enter-Invoice $main $procId $s1 }
+    catch {
+      if ($_.Exception.Message -notlike 'ΑΚΡΗ:*') { throw }
+      Set-Aside $main $procId $_.Exception.Message
+      continue
+    }
+    Log "ΟΚ $($done.Count + 1): $Supplier $InvoiceNo" 'Green'
+    $done += @{ Number = $InvoiceNo; Code = $s1.Code }
+  }
+} catch {
+  Log "ΣΤΑΜΑΤΗΣΕ: $($_.Exception.Message) (γραμμή $($_.InvocationInfo.ScriptLineNumber))" 'Red'
+  Log 'Δεν συνέχισα στα επόμενα. Άφησε το Kiosk Manager όπως είναι.' 'Yellow'
+  foreach ($h in $opened) { [IpWin2]::Shut($h) }
+}
+if ($done.Count) {
+  $busy = @([IpWin2]::Tops() | Where-Object { [IpWin2]::Pid($_) -eq $procId -and $_ -ne $main -and [IpWin2]::Text($_) -and [IpWin2]::Get($_).Cls -notlike '*tooltips*' })
+  if (-not $busy.Count) { try { Verify $main $procId $done } catch { Log "Ο τελικός έλεγχος δεν έγινε: $($_.Exception.Message)" 'Yellow' } }
+}
+$warn = @($warn | Select-Object -Unique)
+if ($wrote.Count) { Log ''; Log "ΚΩΔΙΚΟΙ ΠΡΟΜΗΘΕΥΤΗ ΠΟΥ ΕΓΡΑΨΑ: $($wrote.Count)" 'Green'; foreach ($x in $wrote) { Log "   $x" } }
+if ($warn.Count) { Log ''; Log "ΚΩΔΙΚΟΙ ΠΡΟΜΗΘΕΥΤΗ ΠΟΥ ΔΕΝ ΓΡΑΦΤΗΚΑΝ: $($warn.Count)" 'Yellow'; foreach ($x in $warn) { Log "   $x" } }
+if ($rises.Count) { Log ''; Log "ΑΚΡΙΒΥΝΑΝ, ΕΛΕΓΞΕ ΤΗ ΛΙΑΝΙΚΗ: $($rises.Count)" 'Yellow'; foreach ($x in $rises.Values) { Log "   $x" } }
+if ($vats.Count) { Log ''; Log "ΑΛΛΟΣ ΦΠΑ ΣΤΗΝ ΚΑΡΤΑ: $($vats.Count)" 'Yellow'; foreach ($x in $vats) { Log "   $x" } }
+if ($aside.Count) { Log ''; Log "ΣΤΗΝ ΑΚΡΗ: $($aside.Count)" 'Yellow'; foreach ($x in $aside) { Log "   $x" } }
+Log ''; Log "ΠΕΡΑΣΤΗΚΑΝ: $($done.Count) από $($Invoices.Count). Χρόνος: $([int]$sw.Elapsed.TotalSeconds) δευτερόλεπτα"
+if ($Auto) {
+  [IO.File]::WriteAllText($SumFile, (@{ done = $done.Count + $already; entered = $done.Count; total = $Invoices.Count; rises = @($rises.Values); aside = @($aside); vats = @($vats) } | ConvertTo-Json -Depth 4), (New-Object Text.UTF8Encoding $false))
+  Start-Sleep -Seconds 2
+  return
+}
+if ($rises.Count) {
+  $msg = (@($rises.Values | Select-Object -First 15) -join "`r`n`r`n"); if ($rises.Count -gt 15) { $msg += "`r`n`r`nκαι άλλα $($rises.Count - 15). Όλα είναι στο αρχείο $([IO.Path]::GetFileName($OutFile))." }
+  $top = New-Object Windows.Forms.Form; $top.TopMost = $true; $top.ShowInTaskbar = $false; $top.FormBorderStyle = 'None'; $top.StartPosition = 'CenterScreen'; $top.Size = New-Object Drawing.Size 1, 1
+  $top.Show(); $top.Activate(); $null = [IpWin2]::Front($top.Handle)
+  $null = [Windows.Forms.MessageBox]::Show($top, $msg, "Ακρίβυναν $($rises.Count) είδη. Έλεγξε τη λιανική", 'OK', 'Warning')
+  $top.Close()
+}
+Write-Host 'Τέλος. Γράψε «τέλος» στη συνομιλία.' -ForegroundColor Cyan
+$null = Read-Host 'Πάτα Enter για κλείσιμο'
