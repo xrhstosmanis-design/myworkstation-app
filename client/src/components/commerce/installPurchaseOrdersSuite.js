@@ -8,6 +8,7 @@ import {canAssignPosInvoiceSupplier,showPosPurchaseSupplier,applyPosSupplierToDr
 import {greeceDateTimeToIso,greeceDateInput} from "../../../../shared/greece-time.mjs";
 import {installInvoiceProductMatcher} from "../../invoice-product-matcher.js";
 import {invoiceMeasureLabels} from "../../../../shared/invoice-measured-units.mjs";
+import {installExciseAllocation} from "./exciseAllocation.js";
 const allowed=()=>{try{return ["SUPER_ADMIN","OWNER","ADMIN","MANAGER"].includes(JSON.parse(localStorage.getItem("user")||"{}").role)}catch{return false}};
 const pad=n=>String(n).padStart(2,"0");
 const dateValue=d=>greeceDateInput(d);
@@ -634,6 +635,7 @@ function showOrder(root,data,assistantSource=null,openAssistant=false,photoPages
       }
     }));
   }
+  installExciseAllocation({modal:m,data,api,openModal:modal,esc,money,refresh,current:()=>m.isConnected&&root.isConnected&&posContext===orderContext&&state.storeId===selectedStore});
   m.querySelector("[data-return-to-draft]")?.addEventListener("click",async()=>{try{await api(`/api/purchase-orders/${o.id}`,{method:"PATCH",body:JSON.stringify({status:"NEW",returnForCorrection:true,expectedReopenVersion:Number(o.reopenVersion||0)})});await refresh()}catch(error){alert(error.message)}});
   m.querySelector("[data-archive-invoice]")?.addEventListener("click",async event=>{
     if(!confirm("Αρχειοθέτηση τιμολογίου χωρίς καταχώριση;"))return;

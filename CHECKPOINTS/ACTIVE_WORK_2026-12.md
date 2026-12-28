@@ -2,6 +2,10 @@
 
 Συνέχεια του [`ACTIVE_WORK_2026.md`](ACTIVE_WORK_2026.md), που έφτασε τα ~460 KB και παραμένει **ανέπαφο ιστορικό** (358 εγγραφές έως 18/12/2026). Εφαρμογή του κοινού κανόνα συνέχειας στο [`COMMON_WORK_RULE.md`](../docs/roadmap/COMMON_WORK_RULE.md): όταν το Markdown μεγαλώσει, συνεχίζουμε σε νέο αρχείο με σύνδεσμο προς το προηγούμενο.
 
+## 28/12/2026 — Κουμπί «Μοίρασε τον ΕΦΚ» · ASSIGNED Claude · AWAITING CI
+
+Branch `feat/excise-line-allocate-20261228`. Η γραμμή ΕΦΚ μοιράζεται στα είδη από το κατάστημα, σε μία κίνηση. [Checkpoint](CHANGES/2026-12-28-excise-split-button.md)
+
 ## 28/12/2026 — Αναγνώστης Epsilon φόρμα 159 (Ε.Ι. ΠΑΠΑΔΟΠΟΥΛΟΣ) · ASSIGNED Claude · AWAITING LAB
 
 Branch `claude/epsilon-tm-lines-1798445652`. 8 πρόχειρα ΠΑΝΟΡΜΟΥ (094031399). [Checkpoint](CHANGES/2026-12-28-epsilon-tm-lines.md)
