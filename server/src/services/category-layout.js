@@ -1,0 +1,84 @@
+// Μαζική διάταξη κατηγοριών/υποκατηγοριών (εντολή ιδιοκτήτη 28/12/2026), μόνο Super Admin.
+// Δημιουργεί όσες λείπουν και μετακινεί κάρτες. Αγγίζει ΜΟΝΟ κατηγορία/υποκατηγορία: όχι τιμές, ΦΠΑ, απόθεμα, barcode.
+import crypto from "node:crypto";
+
+const refuse=(status,message)=>Object.assign(new Error(message),{status});
+const clean=v=>String(v??"").trim().replace(/\s+/g," ");
+const key=v=>clean(v).normalize("NFD").replace(/\p{M}/gu,"").toLocaleUpperCase("el-GR");
+
+export function normalizeCategoryGroups(raw){
+  if(!Array.isArray(raw)||!raw.length||raw.length>400)throw refuse(400,"Δώσε 1 έως 400 υποκατηγορίες.");
+  const groups=new Map(),owner=new Map();let count=0;
+  for(const g of raw){
+    const category=clean(g?.category),subcategory=clean(g?.subcategory),ids=g?.productIds??[];
+    if(!category||category.length>160||!subcategory||subcategory.length>180||!Array.isArray(ids))throw refuse(400,"Κάθε ομάδα θέλει κατηγορία και υποκατηγορία.");
+    const k=key(category)+"\u0000"+key(subcategory);
+    if(!groups.has(k))groups.set(k,{category,subcategory,productIds:[]});
+    for(const id of ids){
+      if(typeof id!=="string"||!/^[A-Za-z0-9_-]{1,180}$/.test(id))throw refuse(400,"Μη έγκυρος κωδικός είδους.");
+      if(owner.has(id)){if(owner.get(id)!==k)throw refuse(400,`Το είδος ${id} υπάρχει σε δύο υποκατηγορίες.`);continue}
+      owner.set(id,k);groups.get(k).productIds.push(id);count++;
+    }
+  }
+  if(count>2000)throw refuse(400,"Έως 2.000 είδη ανά φορά.");
+  return [...groups.values()];
+}
+
+// preview:true διαβάζει μόνο. Αλλιώς όλα σε μία συναλλαγή: ή γίνονται όλα ή τίποτα.
+export async function applyCategoryLayout(prisma,{companyId,storeId,groups:raw,preview=true,actorId=null,actorName=null}){
+  const audit=preview?null:await import("../kiosk-report-audit.js");
+  const groups=normalizeCategoryGroups(raw),ids=groups.flatMap(g=>g.productIds);
+  if(!preview)await audit.ensureKioskReportAuditSchema();
+  return prisma.$transaction(async tx=>{
+    await tx.$executeRaw`SELECT set_config('lock_timeout','5s',true),set_config('statement_timeout','30s',true)`;
+    if(!preview)await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${companyId+":category-layout"}))`;
+    const [store]=await tx.$queryRaw`SELECT "id" FROM "Store" WHERE "id"=${storeId} AND "companyId"=${companyId}`;
+    if(!store)throw refuse(404,"Δεν βρέθηκε το κατάστημα.");
+    const cats=await tx.$queryRaw`SELECT "id","name","active" FROM "ProductCategory" WHERE "companyId"=${companyId} ORDER BY "active" DESC,"createdAt","id"`;
+    const subs=await tx.$queryRaw`SELECT "id","categoryId","name","active" FROM "ProductSubcategory" WHERE "companyId"=${companyId} ORDER BY "active" DESC,"createdAt","id"`;
+    const catBy=new Map(),subBy=new Map(),catName=new Map(cats.map(c=>[c.id,c.name])),subName=new Map(subs.map(s=>[s.id,s.name]));
+    for(const c of cats)if(!catBy.has(key(c.name)))catBy.set(key(c.name),c);
+    for(const s of subs){const k=s.categoryId+"\u0000"+key(s.name);if(!subBy.has(k))subBy.set(k,s)}
+    const newCategories=[],newSubcategories=[],reactivated=[],want=new Map();
+    for(const g of groups){
+      let c=catBy.get(key(g.category));
+      if(!c){c={id:crypto.randomUUID(),name:g.category,active:true};catBy.set(key(g.category),c);newCategories.push(g.category);
+        if(!preview)await tx.$executeRaw`INSERT INTO "ProductCategory" ("id","companyId","name","active") VALUES (${c.id},${companyId},${c.name},true)`}
+      else if(!c.active){c.active=true;reactivated.push(c.name);if(!preview)await tx.$executeRaw`UPDATE "ProductCategory" SET "active"=true,"updatedAt"=CURRENT_TIMESTAMP WHERE "id"=${c.id}`}
+      const k=c.id+"\u0000"+key(g.subcategory);let s=subBy.get(k);
+      if(!s){s={id:crypto.randomUUID(),categoryId:c.id,name:g.subcategory,active:true};subBy.set(k,s);newSubcategories.push(`${c.name} › ${s.name}`);
+        if(!preview)await tx.$executeRaw`INSERT INTO "ProductSubcategory" ("id","companyId","categoryId","name","active") VALUES (${s.id},${companyId},${c.id},${s.name},true)`}
+      else if(!s.active){s.active=true;reactivated.push(`${c.name} › ${s.name}`);if(!preview)await tx.$executeRaw`UPDATE "ProductSubcategory" SET "active"=true,"updatedAt"=CURRENT_TIMESTAMP WHERE "id"=${s.id}`}
+      for(const id of g.productIds)want.set(id,{categoryId:c.id,subcategoryId:s.id,label:`${c.name} › ${s.name}`});
+    }
+    const read=()=>tx.$queryRaw`SELECT p."id",p."categoryId",p."subcategoryId",sp."categoryIdOverride",sp."subcategoryIdOverride"
+      FROM "Product" p JOIN "StoreProduct" sp ON sp."productId"=p."id" AND sp."storeId"=${storeId}
+      WHERE p."companyId"=${companyId} AND p."id"=ANY(${ids}::text[]) ORDER BY p."id"`;
+    if(!preview&&ids.length)await tx.$queryRaw`SELECT "id" FROM "Product" WHERE "companyId"=${companyId} AND "id"=ANY(${ids}::text[]) ORDER BY "id" FOR NO KEY UPDATE`;
+    const rows=ids.length?await read():[],found=new Set(rows.map(r=>r.id)),missing=ids.filter(id=>!found.has(id));
+    const moves=rows.filter(r=>{const w=want.get(r.id);return r.categoryId!==w.categoryId||r.subcategoryId!==w.subcategoryId||r.categoryIdOverride||r.subcategoryIdOverride});
+    const summary=new Map();
+    for(const r of moves){const from=`${catName.get(r.categoryIdOverride||r.categoryId)||"(κενό)"} › ${subName.get(r.subcategoryIdOverride||r.subcategoryId)||"(κενό)"}`,k=`${from} → ${want.get(r.id).label}`;summary.set(k,(summary.get(k)||0)+1)}
+    const moveIds=moves.map(r=>r.id);
+    const [others]=moveIds.length?await tx.$queryRaw`SELECT COUNT(DISTINCT sp."productId")::int AS n FROM "StoreProduct" sp WHERE sp."productId"=ANY(${moveIds}::text[]) AND sp."storeId"<>${storeId} AND sp."active"=true`:[{n:0}];
+    // Κανόνας «αυτόματο συνοδευτικό» (π.χ. ΚΑΡΤΕΣ → ΠΑΡΟΧΗ): δεν ακολουθεί μόνος του τα είδη σε άλλη κατηγορία.
+    const oldCats=[...new Set(moves.filter(r=>r.categoryId&&r.categoryId!==want.get(r.id).categoryId).map(r=>r.categoryId))],hasRules=(await tx.$queryRaw`SELECT to_regclass('"StoreCategoryCompanion"')::text AS name`)[0]?.name;
+    const rules=hasRules&&oldCats.length?await tx.$queryRaw`SELECT "categoryId" FROM "StoreCategoryCompanion" WHERE "companyId"=${companyId} AND "categoryId"=ANY(${oldCats}::text[])`:[];
+    const companionCategories=[...new Set(rules.map(r=>catName.get(r.categoryId)))];
+    const result={newCategories,newSubcategories,reactivated,moved:moves.length,unchanged:rows.length-moves.length,missing,alsoInOtherStores:Number(others?.n||0),companionCategories,
+      moves:[...summary].sort((a,b)=>b[1]-a[1]).map(([move,count])=>({move,count}))};
+    if(preview)return {ok:true,preview:true,...result};
+    if(companionCategories.length)throw refuse(409,`Υπάρχει αυτόματο συνοδευτικό στην κατηγορία ${companionCategories.join(", ")}. Μετέφερε πρώτα τον κανόνα.`);
+    if(moveIds.length){
+      const c=moveIds.map(id=>want.get(id).categoryId),s=moveIds.map(id=>want.get(id).subcategoryId);
+      const changed=await tx.$executeRaw`UPDATE "Product" p SET "categoryId"=w."categoryId","subcategoryId"=w."subcategoryId","updatedAt"=CURRENT_TIMESTAMP
+        FROM unnest(${moveIds}::text[],${c}::text[],${s}::text[]) AS w("id","categoryId","subcategoryId") WHERE p."id"=w."id" AND p."companyId"=${companyId}`;
+      if(Number(changed)!==moveIds.length)throw refuse(409,"Κάποια είδη άλλαξαν στο μεταξύ. Δεν έγινε καμία αλλαγή.");
+      await tx.$executeRaw`UPDATE "StoreProduct" SET "categoryIdOverride"=NULL,"subcategoryIdOverride"=NULL,"updatedAt"=CURRENT_TIMESTAMP
+        WHERE "storeId"=${storeId} AND "productId"=ANY(${moveIds}::text[]) AND ("categoryIdOverride" IS NOT NULL OR "subcategoryIdOverride" IS NOT NULL)`;
+    }
+    await audit.insertKioskAuditEvent({companyId,storeId,eventType:"PRODUCT_CATEGORY_LAYOUT",sourceType:"CATEGORY_LAYOUT",actorId,actorName,quantity:moves.length,
+      reason:`Μαζική διάταξη κατηγοριών: ${moves.length} είδη, ${newSubcategories.length} νέες υποκατηγορίες`,details:{newCategories,newSubcategories,reactivated,moves:result.moves}},tx);
+    return {ok:true,preview:false,...result};
+  },{timeout:60000,maxWait:10000});
+}

@@ -6,6 +6,7 @@ import crypto from "crypto";
 import {Router} from "express";
 import {z} from "zod";
 import {prisma} from "../prisma.js";
+import {applyCategoryLayout} from "../services/category-layout.js";
 
 const router=Router();
 const owned=async(db,companyId,productId)=>(await db.$queryRaw`SELECT "id","name","categoryId","subcategoryId","active" FROM "Product" WHERE "id"=${productId} AND "companyId"=${companyId} LIMIT 1`)[0]||null;
@@ -49,5 +50,15 @@ router.post("/:productId/barcodes",async(req,res,next)=>{try{
   });
   return out.status?res.status(out.status).json({error:out.error}):res.status(out.already?200:201).json(out);
 }catch(error){next(error)}});
+
+// 28/12/2026: μαζική διάταξη κατηγοριών για ένα κατάστημα, μόνο Super Admin. preview:true δεν γράφει τίποτα.
+const layout=z.object({storeId:z.string().min(1).max(180),preview:z.boolean().default(true),
+  groups:z.array(z.object({category:z.string(),subcategory:z.string(),productIds:z.array(z.string()).max(2000).default([])}).strict()).min(1).max(400)}).strict();
+const isSuperAdmin=user=>user?.isSuperAdmin===true||[user?.role,user?.platformRole].some(r=>String(r||"").toUpperCase()==="SUPER_ADMIN");
+router.post("/category-layout",async(req,res,next)=>{try{
+  if(!isSuperAdmin(req.user))return res.status(403).json({error:"Η μαζική διάταξη κατηγοριών γίνεται μόνο από Super Admin."});
+  const b=layout.parse(req.body||{});
+  res.json(await applyCategoryLayout(prisma,{companyId:req.user.companyId,...b,actorId:req.user.id||null,actorName:req.user.fullName||req.user.name||req.user.email||"Super Admin"}));
+}catch(error){if(error?.status)return res.status(error.status).json({error:error.message});next(error)}});
 
 export default router;
