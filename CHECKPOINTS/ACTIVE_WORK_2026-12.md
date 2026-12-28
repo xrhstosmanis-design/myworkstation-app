@@ -5,6 +5,9 @@
 ## 28/12/2026 — Entersoft λιανικής (JUMBO Κ 85421) · ASSIGNED Claude · AWAITING LAB
 
 Branch `claude/entersoft-jumbo-1798481262`. Κυλικείο ΚΑΤ (094173365). [Checkpoint](CHANGES/2026-12-28-entersoft-retail-lines.md)
+## 28/12/2026 — Αυτόματη επανάγνωση πρόχειρων: τα νεότερα πρώτα · ASSIGNED Claude · AWAITING LAB
+
+Branch `claude/prefill-newest-first-1798481426`. ΚΑΤ: 211 παλιά άδεια πρόχειρα εμπόδιζαν τα πρόσφατα. [Checkpoint](CHANGES/2026-12-28-prefill-newest-first.md)
 
 ## 28/12/2026 — Πρόχειρα myDATA χωρίς προμηθευτή ή με κατεβασμένο PDF · ASSIGNED Claude · AWAITING CI
 
@@ -372,6 +375,10 @@ Branch `feat/store-email-20261225`. Αντικαθιστά το #4606. Κεντ�
 ## 28/12/2026 — Αναφορά ταμείου: μία ανάγνωση κινήσεων
 
 Σε PR, περιμένει έγκριση. Λεπτομέρειες: `CHECKPOINTS/CHANGES/2026-12-28-cash-report-single-read.md`.
+
+## 28/12/2026 — Συνδέσεις προμηθευτών: η εκκίνηση προσθέτει μόνο ό,τι λείπει
+
+Σε PR, περιμένει έγκριση. Λεπτομέρειες: `CHECKPOINTS/CHANGES/2026-12-28-supplier-links-startup.md`.
 
 ## 24/12/2026 — POS: άσκοπες κλήσεις και σφάλματα που δεν φαίνονταν · ASSIGNED Claude · AWAITING CI
 
@@ -1262,3 +1269,7 @@ Owner: σελίδα Claude. Branch `fix/duplicate-payment-closed-shift-20261227`
 ## 28/12/2026 — InvoicePass: σύνδεση προγράμματος καταστήματος (μόνο ΚΑΤ) · CODE / AWAITING CI · LAB NOT TESTED
 
 Owner: σελίδα Claude. Branch `feat/invoicepass-link-20261228`. Λεπτομέρειες: `CHECKPOINTS/CHANGES/2026-12-28-invoicepass-link.md`.
+
+## 28/12/2026 — InvoicePass: αυτόματη ενημέρωση προγράμματος (μόνο ΚΑΤ) · CODE / AWAITING CI · LAB NOT TESTED
+
+Owner: σελίδα Claude. Branch `feat/invoicepass-update-20261228`. Λεπτομέρειες: `CHECKPOINTS/CHANGES/2026-12-28-invoicepass-update.md`.

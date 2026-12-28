@@ -1,5 +1,6 @@
 import {Router} from "express";
 import {createHash, randomBytes, randomInt, randomUUID} from "node:crypto";
+import {readFileSync} from "node:fs";
 import {z} from "zod";
 import {auth} from "../middleware/auth.js";
 import {isPlatformSuperAdmin} from "../middleware/module-access.js";
@@ -55,14 +56,29 @@ export async function ensureInvoicePassSchema(db) {
   await db.$executeRawUnsafe(`CREATE INDEX IF NOT EXISTS "InvoicePassBatch_store_idx" ON "InvoicePassBatch" ("storeId","createdAt")`);
 }
 
+// Το πρόγραμμα των Windows, όπως είναι σε αυτή την έκδοση του server. Οι υπολογιστές ενημερώνονται μόνοι τους από εδώ.
+const RELEASE_FILES = ["InvoicePass.ps1", "perasma.ps1", "syndesi.ps1"];
+export function invoicePassRelease(root = new URL("../../../tools/windows-invoicepass/", import.meta.url)) {
+  const files = RELEASE_FILES.map(name => {
+    // Τα Windows PowerShell 5.1 θέλουν BOM για τα ελληνικά
+    const bytes = Buffer.from("\ufeff" + readFileSync(new URL(name, root), "utf8").replace(/^\ufeff/, "").replace(/\r?\n/g, "\r\n"), "utf8");
+    return {name, sha256: hash(bytes), content: bytes.toString("base64")};
+  });
+  const version = readFileSync(new URL("syndesi.ps1", root), "utf8").match(/^\$IpVersion = '(\d{1,4}\.\d{1,4})'\s*$/m)?.[1];
+  if (!version) throw new Error("InvoicePass: λείπει η έκδοση του προγράμματος.");
+  return {version, files};
+}
+
 const summary = b => ({batchId: b.id, status: b.status, invoiceCount: b.invoiceCount, gross: Number(b.grossCents) / 100, doneCount: b.doneCount ?? null,
   createdAt: b.createdAt, startedAt: b.startedAt ?? null, finishedAt: b.finishedAt ?? null});
 const issue = error => error.issues?.[0]?.message || "Μη έγκυρα στοιχεία.";
 
-export function createInvoicePassRouter({db = prisma, authenticate = auth, stores = invoicePassStores} = {}) {
+export function createInvoicePassRouter({db = prisma, authenticate = auth, stores = invoicePassStores, release = invoicePassRelease} = {}) {
   const router = Router();
   let ready;
   const ensure = () => (ready ||= ensureInvoicePassSchema(db).catch(error => {ready = undefined; throw error;}));
+  let cached;
+  const current = () => (cached ||= release());
   const run = fn => (req, res, next) => Promise.resolve().then(() => fn(req, res, next)).catch(next);
   router.use((_req, res, next) => {res.set("Cache-Control", "private, no-store"); next();});
 
@@ -163,8 +179,11 @@ export function createInvoicePassRouter({db = prisma, authenticate = auth, store
     await db.$executeRaw`UPDATE "InvoicePassDevice" SET "lastSeenAt"=NOW(),"version"=${version} WHERE "id"=${d.id}`;
     const [b] = await db.$queryRaw`SELECT * FROM "InvoicePassBatch" WHERE "storeId"=${d.storeId} AND ("status"='READY' OR ("status"='RUNNING' AND "deviceId"=${d.id}))
       ORDER BY ("status"='RUNNING') DESC,"createdAt" LIMIT 1`;
-    res.json({store: d.store, name: d.name, batch: b ? {...summary(b), ...b.payload} : null});
+    let latest = null;
+    try {latest = current().version;} catch (error) {console.error("InvoicePass release:", error.message);}
+    res.json({store: d.store, name: d.name, latest, batch: b ? {...summary(b), ...b.payload} : null});
   }));
+  router.post("/device/update", device, run(async (_req, res) => {res.json(current());}));
   router.post("/device/batches/:batchId/start", device, run(async (req, res) => {
     const d = req.ipDevice;
     const n = await db.$executeRaw`UPDATE "InvoicePassBatch" SET "status"='RUNNING',"deviceId"=${d.id},"startedAt"=COALESCE("startedAt",NOW())
