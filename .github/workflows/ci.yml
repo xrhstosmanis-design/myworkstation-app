@@ -46,7 +46,7 @@ jobs:
 
   rbs-capdriver-windows-script-parse:
     runs-on: windows-latest
-    timeout-minutes: 5
+    timeout-minutes: 10
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -91,6 +91,9 @@ jobs:
       - name: Test read-only physical spool inspection with isolated files
         shell: powershell
         run: ./tools/windows-rbs-capdriver-v1/Test-SpoolInspection.ps1
+      - name: Test InvoicePass automatic update and rollback on Windows PowerShell 5.1
+        shell: powershell
+        run: ./tools/windows-invoicepass/Test-InvoicePass.ps1
       - name: Preserve guided Windows setup preview
         uses: actions/upload-artifact@v4
         with:

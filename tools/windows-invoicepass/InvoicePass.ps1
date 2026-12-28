@@ -1,0 +1,118 @@
+﻿# InvoicePass - το παράθυρο του καταστήματος. Το ανοίγει το ekkinisi.ps1.
+# Κωδικοί εξόδου: 42 = μπήκε νέα έκδοση, ξανάνοιξέ με. 43 = η νέα έκδοση δεν δουλεύει, γύρισε στην προηγούμενη.
+param([switch]$Quiet)
+Add-Type -AssemblyName System.Windows.Forms, System.Drawing, Microsoft.VisualBasic
+[Windows.Forms.Application]::EnableVisualStyles()
+. (Join-Path $PSScriptRoot 'syndesi.ps1')
+$Dir = $PSScriptRoot
+$first = $false; $mutex = New-Object Threading.Mutex ($true, 'Local\InvoicePass', [ref]$first)
+if (-not $first) { $null = [Windows.Forms.MessageBox]::Show('Το InvoicePass τρέχει ήδη. Θα το βρεις κάτω δεξιά, δίπλα στην ώρα.', 'InvoicePass'); exit }
+
+$blue = [Drawing.Color]::FromArgb(33, 114, 196)
+function Font([float]$size, [string]$style = 'Regular') { New-Object Drawing.Font ('Segoe UI', $size, [Drawing.FontStyle]$style) }
+$f = New-Object Windows.Forms.Form
+$f.Text = 'InvoicePass'; $f.ClientSize = New-Object Drawing.Size 760, 500; $f.StartPosition = 'CenterScreen'; $f.FormBorderStyle = 'FixedSingle'; $f.MaximizeBox = $false; $f.BackColor = 'White'; $f.AutoScaleMode = 'Dpi'
+$head = New-Object Windows.Forms.Label; $head.Dock = 'Top'; $head.Height = 54; $head.BackColor = $blue; $head.ForeColor = 'White'; $head.Font = Font 16 'Bold'; $head.TextAlign = 'MiddleLeft'; $head.Padding = New-Object Windows.Forms.Padding 14, 0, 0, 0; $head.Text = 'InvoicePass'
+$msg = New-Object Windows.Forms.Label; $msg.SetBounds(16, 66, 728, 52); $msg.Font = Font 12
+$list = New-Object Windows.Forms.ListView; $list.SetBounds(16, 122, 728, 290); $list.View = 'Details'; $list.FullRowSelect = $true; $list.Font = Font 10; $list.HeaderStyle = 'Nonclickable'
+foreach ($c in @(@('Προμηθευτής', 350, 'Left'), @('Αριθμός', 110, 'Left'), @('Ημερομηνία', 110, 'Left'), @('Είδη', 55, 'Right'), @('Σύνολο', 95, 'Right'))) { $null = $list.Columns.Add($c[0], $c[1], $c[2]) }
+function Button([string]$t, [int]$x, [int]$w, [bool]$main) {
+  $b = New-Object Windows.Forms.Button; $b.Text = $t; $b.SetBounds($x, 428, $w, 48); $b.Font = Font 12 $(if ($main) { 'Bold' } else { 'Regular' }); $b.FlatStyle = 'Flat'
+  if ($main) { $b.BackColor = $blue; $b.ForeColor = 'White' }; return $b
+}
+$yes = Button 'Ναι, να περαστούν' 16 260 $true; $later = Button 'Αργότερα' 286 130 $false; $check = Button 'Έλεγχος τώρα' 426 150 $false; $report = Button 'Αναφορά' 586 158 $false
+$f.Controls.AddRange(@($head, $msg, $list, $yes, $later, $check, $report))
+$tray = New-Object Windows.Forms.NotifyIcon; $tray.Icon = [Drawing.SystemIcons]::Information; $tray.Text = "InvoicePass $IpVersion"; $tray.Visible = $true
+$menu = New-Object Windows.Forms.ContextMenuStrip; $mOpen = $menu.Items.Add('Άνοιγμα'); $mExit = $menu.Items.Add('Έξοδος'); $tray.ContextMenuStrip = $menu
+
+$S = @{ Code = 0; UpdateNote = ''; Cfg = $null; Batch = $null; Proc = $null; Quit = $false; Last = '' }
+function Say([string]$t) { $msg.Text = $t; $f.Refresh() }
+function Euro($v) { return ([decimal]$v).ToString('N2', [Globalization.CultureInfo]::GetCultureInfo('el-GR')) + ' €' }
+function Buttons { $run = [bool]$S.Proc; $yes.Enabled = [bool]$S.Batch -and -not $run; $later.Enabled = $yes.Enabled; $check.Enabled = -not $run; $report.Enabled = [bool]$S.Last -and -not $run }
+function Show-Front { $f.Show(); $f.WindowState = 'Normal'; $f.TopMost = $true; $f.Activate(); $f.TopMost = $false }
+
+function Pair {
+  while (-not $S.Cfg) {
+    $code = [Microsoft.VisualBasic.Interaction]::InputBox("Γράψε τον κωδικό σύνδεσης, π.χ. ABCD-EFGH-2345.`r`nΙσχύει 30 λεπτά και χρησιμοποιείται μία φορά.", 'InvoicePass - Σύνδεση υπολογιστή')
+    if (-not $code) { return $false }
+    $r = Call-Server '/device/pair' @{ code = $code } ''
+    if ($r.Ok) { Save-Config $Dir $r.Data.deviceToken $r.Data.name $r.Data.store; $S.Cfg = Read-Config $Dir }
+    else { $null = [Windows.Forms.MessageBox]::Show($r.Error, 'InvoicePass', 'OK', 'Warning') }
+  }
+  return $true
+}
+function Check-Now([bool]$byUser) {
+  if ($S.Proc -or -not $S.Cfg) { return }
+  if ($byUser) { Say 'Ελέγχω για νέα τιμολόγια...' }
+  $bad = Send-Results $Dir $S.Cfg.Token
+  $r = Call-Server '/device/next' @{ version = $IpVersion } $S.Cfg.Token
+  $at = Get-Date -Format 'HH:mm'
+  if (-not $r.Ok) {
+    if ($r.Status -eq 401) { Say "$($r.Error) Ζήτησε νέο κωδικό σύνδεσης."; $S.Batch = $null; $S.Cfg = $null; $list.Items.Clear(); Buttons; if (Pair) { Check-Now $true }; return }
+    Say "$($r.Error) (έλεγχος $at)"; Buttons; return
+  }
+  Confirm-Update $Dir
+  $head.Text = "InvoicePass  |  $($r.Data.store)"
+  if ($r.Data.latest -and (Newer ([string]$r.Data.latest) $IpVersion)) {
+    Say "Βάζω τη νέα έκδοση $($r.Data.latest) του InvoicePass..."
+    try { $why = Install-Update $Dir $S.Cfg.Token ([string]$r.Data.latest) } catch { $why = $_.Exception.Message }
+    if (-not $why) { $S.Code = 42; $S.Quit = $true; $f.Close(); return }
+    $S.UpdateNote = "Η έκδοση $($r.Data.latest) δεν μπήκε: $why."
+  } else { $S.UpdateNote = '' }
+  $old = ''; if ($S.Batch) { $old = $S.Batch.batchId }
+  $S.Batch = $r.Data.batch; $list.Items.Clear()
+  if (-not $S.Batch) { Say "Δεν υπάρχουν νέα τιμολόγια. Τελευταίος έλεγχος $at, ξαναελέγχω κάθε ώρα."; if ($bad) { Say "Δεν στάλθηκε ακόμα η τελευταία αναφορά: $bad" } elseif ($S.UpdateNote) { Say $S.UpdateNote }; Buttons; return }
+  foreach ($v in $S.Batch.Invoices) { $i = New-Object Windows.Forms.ListViewItem ([string]$v.Label); foreach ($t in $v.Number, $v.Date, "$(@($v.Lines).Count)", (Euro $v.Gross)) { $null = $i.SubItems.Add([string]$t) }; $null = $list.Items.Add($i) }
+  $n = @($S.Batch.Invoices).Count
+  $t = "Ήρθαν $n τιμολόγια, σύνολο $(Euro $S.Batch.gross). Να περαστούν στο Kiosk Manager, χωρίς πληρωμή;"; if ($n -eq 1) { $t = "Ήρθε 1 τιμολόγιο, $(Euro $S.Batch.gross). Να περαστεί στο Kiosk Manager, χωρίς πληρωμή;" }
+  if ($S.Batch.status -eq 'RUNNING') { $t = "Η παρτίδα διακόπηκε στη μέση. Να συνεχίσω; Όσα πέρασαν δεν ξαναμπαίνουν." }
+  Say $t; Buttons
+  if ($byUser -or $old -ne $S.Batch.batchId) { Show-Front; $tray.ShowBalloonTip(8000, 'InvoicePass', $t, 'Info') }
+}
+function Start-Batch {
+  $r = Call-Server "/device/batches/$($S.Batch.batchId)/start" @{} $S.Cfg.Token
+  if (-not $r.Ok) { Say $r.Error; return }
+  $name = Save-Batch $Dir $S.Batch $S.Cfg.StoreRegex
+  Say "Περνάω τα τιμολόγια. Μην αγγίξεις ποντίκι και πληκτρολόγιο, περίπου $([Math]::Max(3, 3 * @($S.Batch.Invoices).Count)) λεπτά."
+  $S.Out = Join-Path $Dir ('apotelesma-' + [IO.Path]::GetFileNameWithoutExtension($name))
+  foreach ($e in '.txt', '.json') { if (Test-Path ($S.Out + $e)) { Remove-Item ($S.Out + $e) } }
+  $f.WindowState = 'Minimized'
+  $S.Proc = Start-Process powershell.exe -PassThru -ArgumentList '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', "`"$(Join-Path $Dir 'perasma.ps1')`"", '-File', $name, '-Auto'
+  Buttons; $watch.Start()
+}
+function End-Batch {
+  $watch.Stop(); $S.Proc = $null; $total = @($S.Batch.Invoices).Count; $done = 0; $sum = $null; $log = 'Το πρόγραμμα έκλεισε χωρίς αναφορά.'
+  if (Test-Path ($S.Out + '.txt')) { $log = [IO.File]::ReadAllText($S.Out + '.txt'); $S.Last = $S.Out + '.txt' }
+  if (Test-Path ($S.Out + '.json')) { $sum = [IO.File]::ReadAllText($S.Out + '.json') | ConvertFrom-Json; $done = [int]$sum.done }
+  Save-Result $Dir $S.Batch.batchId $done $log
+  $bad = Send-Results $Dir $S.Cfg.Token
+  $t = "Πέρασαν $done από $total τιμολόγια."
+  if ($sum -and @($sum.aside).Count) { $t += " Στην άκρη: $(@($sum.aside).Count)." } elseif ($done -lt $total) { $t += ' Σταμάτησε πριν τελειώσει.' }
+  if ($sum -and @($sum.rises).Count) { $t += " Ακρίβυναν $(@($sum.rises).Count) είδη, δες τις λιανικές στην «Αναφορά»." }
+  if ($bad) { $t += ' Η αναφορά θα σταλεί μόλις υπάρξει σύνδεση.' }
+  $S.Batch = $null; $list.Items.Clear(); Say $t; Buttons; Show-Front
+}
+$watch = New-Object Windows.Forms.Timer; $watch.Interval = 1500
+$watch.Add_Tick({ if ($S.Proc -and $S.Proc.HasExited) { End-Batch } })
+$hour = New-Object Windows.Forms.Timer; $hour.Interval = 3600000; $hour.Add_Tick({ Check-Now $false })
+$yes.Add_Click({ if ($S.Batch) { Buttons; Start-Batch } })
+$later.Add_Click({ $f.Hide() }); $check.Add_Click({ Check-Now $true })
+$report.Add_Click({ if ($S.Last -and (Test-Path $S.Last)) { Start-Process notepad.exe "`"$($S.Last)`"" } })
+$tray.Add_DoubleClick({ Show-Front }); $mOpen.Add_Click({ Show-Front })
+$mExit.Add_Click({ if ($S.Proc) { $null = [Windows.Forms.MessageBox]::Show('Περνάω τιμολόγια αυτή τη στιγμή. Περίμενε να τελειώσω.', 'InvoicePass'); return }; $S.Quit = $true; $f.Close() })
+$f.Add_FormClosing({ if (-not $S.Quit -and $_.CloseReason -eq 'UserClosing') { $_.Cancel = $true; $f.Hide(); $tray.ShowBalloonTip(4000, 'InvoicePass', 'Συνεχίζω να ελέγχω κάθε ώρα. Θα με βρεις εδώ, δίπλα στην ώρα.', 'Info') } })
+$f.Add_Shown({
+  $S.Cfg = Read-Config $Dir; Buttons
+  if (-not $S.Cfg -and -not (Pair)) { $S.Quit = $true; $f.Close(); return }
+  try { Check-Now $true } catch {
+    # Αμέσως μετά από ενημέρωση σημαίνει ότι η νέα έκδοση δεν δουλεύει
+    if (Test-Path (Join-Path $Dir 'enimerosi.json')) { $S.Code = 43; $S.Quit = $true; $f.Close(); return }
+    Say "Κάτι πήγε στραβά: $($_.Exception.Message)"
+  }
+  $hour.Start()
+  if ($Quiet -and -not $S.Batch -and -not $S.Quit) { $f.Hide() }
+  if ($env:INVOICEPASS_TEST_EXIT -and -not $S.Quit) { $S.Quit = $true; $f.Close() }
+})
+[Windows.Forms.Application]::Run($f)
+$tray.Visible = $false; $mutex.ReleaseMutex()
+exit $S.Code

@@ -2,7 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
 import express from 'express';
-import {createInvoicePassRouter, batchInput, invoicePassStores} from '../src/routes/invoice-pass.js';
+import {createHash} from 'node:crypto';
+import {createInvoicePassRouter, batchInput, invoicePassRelease, invoicePassStores} from '../src/routes/invoice-pass.js';
 
 const isolated = () => {try {const u = new URL(process.env.DATABASE_URL); return process.env.NODE_ENV === 'test' && ['localhost', '127.0.0.1', 'postgres'].includes(u.hostname) && /test/i.test(u.pathname);} catch {return false;}};
 const invoice = (Number = '101', extra = {}) => ({Afm: '123456789', Label: 'ΠΡΟΜΗΘΕΥΤΗΣ ΔΟΚΙΜΗΣ', Number, Date: '01/12/2026', Net: 10.3, Vat: 1.34, Gross: 11.64,
@@ -14,6 +15,17 @@ test('batch rules: totals, dates, duplicates and unknown fields are refused; onl
     assert.equal(batchInput.safeParse({invoices: [bad]}).success, false);
   assert.equal(batchInput.safeParse({invoices: [invoice(), invoice()]}).success, false);
   assert.deepEqual([...invoicePassStores(undefined)], ['kat-store']); assert.equal(invoicePassStores('').size, 0);
+});
+
+test('release: the three program files of this server revision, Windows encoding, matching hashes', () => {
+  const {version, files} = invoicePassRelease();
+  assert.match(version, /^\d+\.\d+$/); assert.deepEqual(files.map(f => f.name), ['InvoicePass.ps1', 'perasma.ps1', 'syndesi.ps1']);
+  for (const f of files) {
+    const bytes = Buffer.from(f.content, 'base64'), text = bytes.toString('utf8');
+    assert.equal(createHash('sha256').update(bytes).digest('hex'), f.sha256);
+    assert.equal(text.lastIndexOf('\ufeff'), 0); assert.doesNotMatch(text, /[^\r]\n/);
+  }
+  assert.match(Buffer.from(files[2].content, 'base64').toString('utf8'), new RegExp(`IpVersion = '${version}'`));
 });
 
 test('InvoicePass over HTTP/PG: pairing once, own store only, one runner, repeatable result', {skip: !isolated()}, async () => {
@@ -54,6 +66,11 @@ test('InvoicePass over HTTP/PG: pairing once, own store only, one runner, repeat
     const one = await pair('Laptop'), two = await pair('Γραφείο');
     assert.equal((await call('POST', '/device/next', {token: 'A'.repeat(43)})).status, 401);
     assert.equal((await call('POST', '/device/next', {token: one.token, body: {version: '1'}})).data.batch, null);
+
+    assert.equal((await call('POST', '/device/update')).status, 401);
+    const update = await call('POST', '/device/update', {token: one.token, body: {version: '1'}});
+    assert.equal(update.status, 200); assert.deepEqual(update.data, invoicePassRelease());
+    assert.equal((await call('POST', '/device/next', {token: one.token, body: {version: '1'}})).data.latest, update.data.version);
 
     const sent = await call('POST', '/stores/kat/batches', {user: 'owner', body: {invoices: [invoice(), invoice('102')], fix: [{Name: 'Χ', Bad: '1 A1', Good: '1'}]}});
     assert.equal(sent.status, 201); assert.equal(sent.data.gross, 23.28);

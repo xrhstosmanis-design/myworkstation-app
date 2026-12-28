@@ -1,0 +1,24 @@
+// Ψεύτικος server για το Test-InvoicePass.ps1. Η συμπεριφορά διαβάζεται από το αρχείο mode κάθε φορά.
+import {createServer} from "node:http";
+import {createHash} from "node:crypto";
+import {appendFileSync, readFileSync, writeFileSync} from "node:fs";
+const [dir] = process.argv.slice(2), source = new URL("./", import.meta.url);
+const read = name => readFileSync(new URL(name, source), "utf8").replace(/^\ufeff/, "").replace(/\r?\n/g, "\r\n");
+const server = createServer((req, res) => {
+  let body = ""; req.on("data", c => (body += c)).on("end", () => {
+    const mode = readFileSync(dir + "/mode", "utf8").trim(), version = JSON.parse(body || "{}").version ?? "";
+    appendFileSync(dir + "/log", `${req.url} ${version} ${req.headers.authorization}\n`);
+    let data = {store: "ΚΑΤ", name: "Δοκιμή", latest: "9.9", batch: null};
+    if (req.url.endsWith("/device/update")) data = {version: "9.9", files: ["InvoicePass.ps1", "perasma.ps1", "syndesi.ps1"].map(name => {
+      let text = read(name);
+      if (name === "syndesi.ps1") text = text.replace(/\$IpVersion = '[^']+'/, "$IpVersion = '9.9'");
+      if (name === "syndesi.ps1" && mode === "broken") text += "\r\nfunction Call-Server { throw 'χαλασμένη έκδοση' }\r\n";
+      if (name === "InvoicePass.ps1" && mode === "crash") text = "exit 7\r\n";
+      if (name === "perasma.ps1" && mode === "syntax") text = "function {";
+      const bytes = Buffer.from("\ufeff" + text, "utf8"), sha256 = createHash("sha256").update(bytes).digest("hex");
+      return {name, sha256: name === "perasma.ps1" && mode === "badhash" ? "0".repeat(64) : sha256, content: bytes.toString("base64")};
+    })};
+    res.writeHead(200, {"content-type": "application/json; charset=utf-8"}).end(JSON.stringify(data));
+  });
+});
+server.listen(0, "127.0.0.1", () => writeFileSync(dir + "/port", String(server.address().port)));
