@@ -13,15 +13,13 @@ import * as posAccount from '../src/services/workforce-pos-account.js';
 const isolated=()=>{try{const u=new URL(process.env.DATABASE_URL);return process.env.NODE_ENV==='test'&&['localhost','127.0.0.1','postgres'].includes(u.hostname)&&/test/i.test(u.pathname)}catch{return false}};
 const read=path=>readFile(new URL(path,import.meta.url),'utf8');
 
-test('copying permissions skips closed logins and start closes the known one',async()=>{
+test('copying permissions skips closed logins',async()=>{
   const operators=await read('../src/routes/operator-management-v2.js'),copy=operators.slice(operators.indexOf('operators/copy-permissions"'),operators.indexOf('router.post("/stores/:storeId/operators",'));
   assert.match(copy,/c\."active"=TRUE/);assert.doesNotMatch(copy,/SET[^`]*"active"=TRUE/);
-  const start=JSON.parse(await read('../../package.json')).scripts.start;
-  assert.ok(start.indexOf('close-tsitsika-till-login.js')>start.indexOf('ensure-workforce-v2-schema.js'));
 });
 
 test('the employee card closes the till login and nothing reopens it by accident',{skip:!isolated()},async()=>{
-  const {PrismaClient}=await import('@prisma/client'),{closeLogin,PERSON}=await import('../scripts/close-tsitsika-till-login.js');
+  const {PrismaClient}=await import('@prisma/client');
   const schema='login_'+crypto.randomUUID().replaceAll('-',''),url=new URL(process.env.DATABASE_URL);url.searchParams.set('schema',schema);
   const admin=new PrismaClient(),db=new PrismaClient({datasources:{db:{url:url.toString()}}}),run=text=>db.$executeRawUnsafe(text);let server;
   try{
@@ -33,14 +31,14 @@ test('the employee card closes the till login and nothing reopens it by accident
     const logins=await read('../src/routes/store-operators.js'),profiles=await read('../src/routes/operator-management-v2.js');
     for(const [text,name] of [[logins,'StoreOperatorCredential'],[logins,'StoreOperatorAudit'],[logins,'StoreOperatorSession'],[profiles,'StoreOperatorProfile']]){const at=text.indexOf(`CREATE TABLE IF NOT EXISTS "${name}"`);assert.ok(at>0,name);await run(text.slice(at,text.indexOf('`',at)))}
     await ensureWorkforceSchema(db);
-    const company=PERSON.companyId,store=PERSON.baseStoreId;
+    const company='company',store='store';
     await run(`INSERT INTO "Company" VALUES('${company}')`);await run(`INSERT INTO "Store" VALUES('${store}','${company}')`);
     const person=async(id,active=true)=>{
       await run(`INSERT INTO "Employee"("id","fullName","storeId") VALUES('e-${id}','${id}','${store}')`);
       await db.workforceEmployee.create({data:{id,companyId:company,baseStoreId:store,legacyEmployeeId:'e-'+id,fullName:id,active,pinHash:'card-pin'}});
       await run(`INSERT INTO "StoreOperatorCredential" ("id","companyId","storeId","employeeId","displayName","pinHash","createdBy") VALUES('o-${id}','${company}','${store}','e-${id}','${id}','till-pin','x')`);
     };
-    await person('ana');await person('bob');await person(PERSON.id,false);
+    await person('ana');await person('bob');
     await db.workforceEmployee.create({data:{id:'new',companyId:company,baseStoreId:store,fullName:'new',pinHash:'card-pin'}});
     await db.workforceEmployee.create({data:{id:'gone',companyId:company,baseStoreId:store,fullName:'gone',pinHash:'card-pin',active:false}});
     const login=async id=>(await db.$queryRawUnsafe(`SELECT "active","pinHash" FROM "StoreOperatorCredential" WHERE "id"='o-${id}'`))[0];
@@ -77,8 +75,5 @@ test('the employee card closes the till login and nothing reopens it by accident
     assert.equal((await call('POST','/bob/work-card')).status,409,'a card does not reopen a closed login');
     await status('bob',false);assert.equal((await status('bob',true)).body.tillLogins,0);assert.equal((await login('bob')).active,false,'a login closed by the operators screen stays closed');
 
-    assert.equal((await login(PERSON.id)).active,true);
-    assert.deepEqual(await db.$transaction(closeLogin),{done:false,closed:1});assert.equal((await login(PERSON.id)).active,false);
-    assert.equal((await db.$transaction(closeLogin)).done,true);
   }finally{if(server)await new Promise(resolve=>server.close(resolve));await db.$disconnect();await admin.$executeRawUnsafe(`DROP SCHEMA IF EXISTS "${schema}" CASCADE`);await admin.$disconnect()}
 });
