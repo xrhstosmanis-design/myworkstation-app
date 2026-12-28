@@ -120,6 +120,7 @@ export function reviewedPosCashPaperPurchaseOrderLineColumns(plan, expected, act
 const lazyColumns={
  StoreTransaction:[['returnablePackagingOffset','numeric(12,2)'],['sourceRef','text'],['sourceHash','text'],['importedAt','timestamp with time zone']],
  Supplier:[['iban','text']],
+ StoreLabelSettings:[['design','text']],
  PaymentDeviceRouteAttempt:[['providerTransactionId','text'],['providerReference','text'],['errorCode','text'],['reconciliationNote','text'],['parentAttemptId','text'],
   ['attemptNo','integer',true,'1'],['resolvedAt','timestamp with time zone'],['updatedAt','timestamp with time zone',true,'now()']]
 };
