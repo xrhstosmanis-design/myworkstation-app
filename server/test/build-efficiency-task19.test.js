@@ -43,3 +43,9 @@ test("task 19 does not deploy documentation or service-isolated changes to the w
   assert.match(deploy,/\.github\/\*\|ops\/backup\/\*\|tools\/windows-kat-setup-exe\/\*/);
   assert.match(deploy,/if: needs\.classify-changes\.outputs\.deploy_required == 'true'/);
 });
+
+test("render.yaml never downgrades production when Render syncs it",()=>{
+  const web=render.slice(render.indexOf("name: myworkstation-app"),render.indexOf("- type: cron")),database=render.slice(render.indexOf("databases:"));
+  assert.match(web,/^    plan: 1c-2g$/m);assert.match(database,/^    plan: 0\.5c-1g$/m);assert.doesNotMatch(render,/plan: (?:free|basic-256mb)/);
+  assert.match(web,/key: NODE_VERSION\n\s+value: 24\n/);
+});
