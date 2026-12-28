@@ -2,6 +2,10 @@
 
 Συνέχεια του [`ACTIVE_WORK_2026.md`](ACTIVE_WORK_2026.md), που έφτασε τα ~460 KB και παραμένει **ανέπαφο ιστορικό** (358 εγγραφές έως 18/12/2026). Εφαρμογή του κοινού κανόνα συνέχειας στο [`COMMON_WORK_RULE.md`](../docs/roadmap/COMMON_WORK_RULE.md): όταν το Markdown μεγαλώσει, συνεχίζουμε σε νέο αρχείο με σύνδεσμο προς το προηγούμενο.
 
+## 28/12/2026 — Softone απλή φόρμα s1ecos (ΚΩΣΤΑΡΟΓΛΟΥ) · ASSIGNED Claude · AWAITING LAB
+
+Branch `claude/softone-simple-lines-1798484641`. ΚΑΤ: 30 τιμολόγια 082788067. [Checkpoint](CHANGES/2026-12-28-softone-simple-lines.md)
+
 ## 28/12/2026 — Entersoft λιανικής (JUMBO Κ 85421) · ASSIGNED Claude · AWAITING LAB
 
 Branch `claude/entersoft-jumbo-1798481262`. Κυλικείο ΚΑΤ (094173365). [Checkpoint](CHANGES/2026-12-28-entersoft-retail-lines.md)
