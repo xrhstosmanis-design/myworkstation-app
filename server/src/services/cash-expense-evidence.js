@@ -86,23 +86,30 @@ export async function readCashExpenseEvidence(db,scope,transactions){
         if(!schema?.available)return expenses.map(row=>expenseDocumentCheck(row,null,'UNAVAILABLE',unlinkedIds.includes(row.id)));
       }
       documents=await db.$queryRaw`
-        SELECT p."id",p."documentNumber",to_jsonb(p)->>'documentType' AS "documentType",p."status" AS "documentStatus",p."totalGross" AS "documentTotal",to_jsonb(p)->>'paymentTransactionId' AS "paymentTransactionId",
-          a."paymentCount",a."invalidPaymentCount",a."documentPaymentTotal",a."cashPaymentTotal",a."externalPaymentTotal"
-        FROM "PurchaseDocument" p
+        -- The store's payments are read once and matched to every document; reading the ledger per document stalled the database.
+        WITH payments AS MATERIALIZED (
+          SELECT t."id",t."type",t."amount",t."subtractFromShift",t."sessionId",t."attachmentMimeType",t."attachmentFilename"
+          FROM "StoreTransaction" t
+          WHERE t."companyId"=${scope.companyId} AND t."storeId"=${scope.storeId}
+            AND t."type" IN ('SUPPLIER_PAYMENT','OTHER_EXPENSE') AND t."reversedAt" IS NULL
+        ),documents AS MATERIALIZED (
+          SELECT p."id",p."documentNumber",to_jsonb(p)->>'documentType' AS "documentType",p."status" AS "documentStatus",p."totalGross" AS "documentTotal",to_jsonb(p)->>'paymentTransactionId' AS "paymentTransactionId"
+          FROM "PurchaseDocument" p
+          WHERE p."companyId"=${scope.companyId} AND p."storeId"=${scope.storeId} AND (p."id"=ANY(${ids}::text[]) OR (to_jsonb(p)->>'paymentTransactionId')=ANY(${unlinkedIds}::text[])) LIMIT 501
+        )
+        SELECT d.*,a."paymentCount",a."invalidPaymentCount",a."documentPaymentTotal",a."cashPaymentTotal",a."externalPaymentTotal"
+        FROM documents d
         CROSS JOIN LATERAL (
           SELECT COUNT(*)::int AS "paymentCount",
             COUNT(*) FILTER (WHERE NOT COALESCE(t."amount">0 AND t."amount"::text NOT IN ('NaN','Infinity','-Infinity') AND t."amount"=ROUND(t."amount",2) AND t."subtractFromShift" IS NOT NULL AND (t."subtractFromShift"=false OR t."sessionId" IS NOT NULL),false))::int AS "invalidPaymentCount",
             COALESCE(SUM(t."amount"),0) AS "documentPaymentTotal",
             COALESCE(SUM(t."amount") FILTER (WHERE t."subtractFromShift"=true),0) AS "cashPaymentTotal",
             COALESCE(SUM(t."amount") FILTER (WHERE t."subtractFromShift"=false),0) AS "externalPaymentTotal"
-          FROM "StoreTransaction" t
-          WHERE t."companyId"=p."companyId" AND t."storeId"=p."storeId"
-            AND ((t."attachmentMimeType"=${purchaseDocumentMime} AND t."attachmentFilename"=p."id")
-              OR (t."type"='SUPPLIER_PAYMENT' AND t."id"=to_jsonb(p)->>'paymentTransactionId'
-                AND (t."attachmentMimeType" IS DISTINCT FROM ${purchaseDocumentMime} OR t."attachmentFilename"=p."id")))
-            AND t."type" IN ('SUPPLIER_PAYMENT','OTHER_EXPENSE') AND t."reversedAt" IS NULL
-        ) a
-        WHERE p."companyId"=${scope.companyId} AND p."storeId"=${scope.storeId} AND (p."id"=ANY(${ids}::text[]) OR (to_jsonb(p)->>'paymentTransactionId')=ANY(${unlinkedIds}::text[])) LIMIT 501`;
+          FROM payments t
+          WHERE (t."attachmentMimeType"=${purchaseDocumentMime} AND t."attachmentFilename"=d."id")
+            OR (t."type"='SUPPLIER_PAYMENT' AND t."id"=d."paymentTransactionId"
+              AND (t."attachmentMimeType" IS DISTINCT FROM ${purchaseDocumentMime} OR t."attachmentFilename"=d."id"))
+        ) a`;
     }catch{status='UNAVAILABLE'}
   }
   if(documents.length>500){
