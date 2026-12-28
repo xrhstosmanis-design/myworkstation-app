@@ -46,17 +46,19 @@ const statements=[
 `CREATE INDEX IF NOT EXISTS "SupplierProductMapping_supplier_idx" ON "SupplierProductMapping"("supplierId")`,
 `CREATE INDEX IF NOT EXISTS "SupplierProductMapping_product_idx" ON "SupplierProductMapping"("productId")`,
 `CREATE INDEX IF NOT EXISTS "SupplierProductMapping_barcode_idx" ON "SupplierProductMapping"("supplierBarcode")`,
+// The two backfills only add links that are missing and fill a code that is empty. They run on every restart, so
+// they must never switch on a link the store removed or replace a code it corrected (28/12/2026).
 `INSERT INTO "SupplierProductLink" ("id","companyId","supplierId","productId","supplierCode","active","source","createdAt","updatedAt")
  SELECT DISTINCT ON (m."companyId",m."supplierId",m."productId") md5(random()::text||clock_timestamp()::text),m."companyId",m."supplierId",m."productId",NULLIF(TRIM(m."supplierItemCode"),''),true,'INVOICE_LEARNING',m."createdAt",m."updatedAt"
  FROM "SupplierProductMapping" m
  JOIN "Product" p ON p."id"=m."productId" AND p."companyId"=m."companyId"
  JOIN "Supplier" s ON s."id"=m."supplierId" AND s."companyId"=m."companyId"
+ WHERE NOT EXISTS (SELECT 1 FROM "SupplierProductLink" kept WHERE kept."companyId"=m."companyId" AND kept."supplierId"=m."supplierId" AND kept."productId"=m."productId"
+   AND (NOT kept."active" OR kept."source"='TRANSFER' OR NULLIF(TRIM(kept."supplierCode"),'') IS NOT NULL))
  ORDER BY m."companyId",m."supplierId",m."productId",m."updatedAt" DESC NULLS LAST,m."lastSeenAt" DESC NULLS LAST,m."confirmedAt" DESC NULLS LAST,m."id" DESC
- ON CONFLICT ("companyId","supplierId","productId") DO UPDATE SET
-   "supplierCode"=COALESCE(NULLIF(EXCLUDED."supplierCode",''),"SupplierProductLink"."supplierCode"),
-   "active"=true,
-   "source"=CASE WHEN "SupplierProductLink"."source"='PRODUCT_CARD' THEN "SupplierProductLink"."source" ELSE 'INVOICE_LEARNING' END,
-   "updatedAt"=GREATEST("SupplierProductLink"."updatedAt",EXCLUDED."updatedAt")`,
+ ON CONFLICT ("companyId","supplierId","productId") DO UPDATE SET "supplierCode"=EXCLUDED."supplierCode"
+ WHERE "SupplierProductLink"."active" AND "SupplierProductLink"."source"<>'TRANSFER'
+   AND NULLIF(TRIM("SupplierProductLink"."supplierCode"),'') IS NULL AND EXCLUDED."supplierCode" IS NOT NULL`,
 `INSERT INTO "SupplierProductLink" ("id","companyId","supplierId","productId","supplierCode","active","source","createdAt","updatedAt")
  SELECT md5(random()::text||clock_timestamp()::text),history."companyId",history."supplierId",history."productId",history."supplierCode",true,'PURCHASE_HISTORY',history.at,history.at
  FROM (
@@ -83,16 +85,16 @@ const statements=[
      JOIN "PurchaseOrder" o ON o."id"=l."orderId" AND o."status" IN ('FINAL','INVOICED') AND NOT o."awaitingInvoice"
      WHERE o."supplierId" IS NOT NULL
    ) purchases
+   WHERE NOT EXISTS (SELECT 1 FROM "SupplierProductLink" kept WHERE kept."companyId"=purchases."companyId" AND kept."supplierId"=purchases."supplierId" AND kept."productId"=purchases."productId"
+     AND (NOT kept."active" OR kept."source"='TRANSFER' OR NULLIF(TRIM(kept."supplierCode"),'') IS NOT NULL))
    ORDER BY purchases."companyId",purchases."supplierId",purchases."productId",purchases.at DESC
  ) history
  JOIN "Product" p ON p."id"=history."productId" AND p."companyId"=history."companyId"
   AND NOT EXISTS (SELECT 1 FROM "StoreOperatorAudit" ma WHERE ma."companyId"=p."companyId" AND ma."eventType"='INVENTORY_PRODUCT_MERGE' AND ma."details"->'sourceIds' ? p."id")
  JOIN "Supplier" s ON s."id"=history."supplierId" AND s."companyId"=history."companyId"
- ON CONFLICT ("companyId","supplierId","productId") DO UPDATE SET
-   "supplierCode"=COALESCE(NULLIF(EXCLUDED."supplierCode",''),"SupplierProductLink"."supplierCode"),
-   "active"=true,
-   "source"=CASE WHEN "SupplierProductLink"."source"='PRODUCT_CARD' THEN "SupplierProductLink"."source" ELSE 'PURCHASE_HISTORY' END,
-   "updatedAt"=GREATEST("SupplierProductLink"."updatedAt",EXCLUDED."updatedAt")`,
+ ON CONFLICT ("companyId","supplierId","productId") DO UPDATE SET "supplierCode"=EXCLUDED."supplierCode"
+ WHERE "SupplierProductLink"."active" AND "SupplierProductLink"."source"<>'TRANSFER'
+   AND NULLIF(TRIM("SupplierProductLink"."supplierCode"),'') IS NULL AND EXCLUDED."supplierCode" IS NOT NULL`,
 `ALTER TABLE "SupplierProductMapping" ADD COLUMN IF NOT EXISTS "lastDiscount1" DECIMAL(8,4)`,
 `ALTER TABLE "SupplierProductMapping" ADD COLUMN IF NOT EXISTS "lastDiscount2" DECIMAL(8,4)`,
 `ALTER TABLE "SupplierProductMapping" ADD COLUMN IF NOT EXISTS "lastDiscount3" DECIMAL(8,4)`,
