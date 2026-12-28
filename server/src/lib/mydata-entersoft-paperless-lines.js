@@ -8,6 +8,14 @@
 const HEADER = ['ΚΩΔΙΚΟΣ', 'ΠΕΡΙΓΡΑΦΗ', 'MM', 'ΠΟΣΟΤΗΤΑ', 'ΤΙΜΗ ΜΟΝ.', 'ΑΞΙΑ ΠΡΟ ΕΚΠΤ.', 'ΕΚΠΤ.', 'ΚΑΘΑΡΗ ΑΞΙΑ', 'ΦΠΑ%'];
 const TOTALS = ['Αξία προ έκπτωσης', 'Έκπτωσεις/Κρατήσεις', 'Επιβάρυνσεις', 'Καθαρή Αξία', 'Φ.Π.Α', 'ΤΕΛΙΚΗ ΑΞΙΑ'];
 const ANALYSIS = ['ΑΝΑΛΥΣΗ ΦΠΑ', 'ΦΠΑ %', 'ΚΑΘΑΡΟ ΠΟΣΟ ΑΝΑ ΦΠΑ', 'ΑΞΙΑ ΦΠΑ'];
+// 28/12/2026: retail variant (JUMBO «Τιμολόγιο-Δελτίο Αποστολής (Ταμ.Μηχ.)»): Greek «ΜΜ», quantity 2 dp,
+// unit price 2–5 dp, no «ΠΑΡΑΤΗΡΗΣΕΙΣ:» after the rows (the totals follow them directly), singular total
+// labels and «ΦΠΑ%» / EUR-suffixed amounts in the analysis.
+const RETAIL = {
+  header: HEADER.map(label => (label === 'MM' ? 'ΜΜ' : label)),
+  totals: ['Αξία προ έκπτωσης', 'Έκπτωση', 'Επιβάρυνση', 'Καθαρή Αξία', 'Φ.Π.Α', 'ΤΕΛΙΚΗ ΑΞΙΑ'],
+  analysis: ['ΑΝΑΛΥΣΗ ΦΠΑ', 'ΦΠΑ%', 'ΚΑΘΑΡΟ ΠΟΣΟ ΑΝΑ ΦΠΑ', 'ΑΞΙΑ ΦΠΑ'],
+};
 const RATES = new Set([0, 4, 6, 9, 13, 17, 24]);
 
 const scaled = (token, decimals, suffix = '') => {
@@ -21,9 +29,19 @@ const at = (tokens, labels) => tokens.flatMap((_, index) => (labels.every((label
 export function parseEntersoftPaperlessLines(text, pageCount, totals) {
   if (typeof text !== 'string' || text.length > 400000 || pageCount !== 1) return null;
   const tokens = text.split(/\r?\n/).map(token => token.trim()).filter(Boolean);
-  const headers = at(tokens, HEADER), notes = at(tokens, ['ΠΑΡΑΤΗΡΗΣΕΙΣ:']), analyses = at(tokens, ANALYSIS);
-  if (headers.length !== 1 || notes.length !== 1 || analyses.length !== 1) return null;
-  const start = headers[0] + HEADER.length, stop = notes[0];
+  const paperless = at(tokens, HEADER), retail = at(tokens, RETAIL.header);
+  if (paperless.length + retail.length !== 1) return null;
+  const layout = retail.length ? RETAIL : {header: HEADER, totals: TOTALS, analysis: ANALYSIS};
+  const headers = retail.length ? retail : paperless, analyses = at(tokens, layout.analysis);
+  // Paperless: rows end at «ΠΑΡΑΤΗΡΗΣΕΙΣ:», then the totals. Retail: the totals follow the rows.
+  const notes = retail.length ? at(tokens, [RETAIL.totals[0]]) : at(tokens, ['ΠΑΡΑΤΗΡΗΣΕΙΣ:']);
+  if (notes.length !== 1 || analyses.length !== 1) return null;
+  const start = headers[0] + layout.header.length, stop = notes[0], first = retail.length ? stop : stop + 1;
+  const quantityDecimals = retail.length ? [2] : [4], priceDecimals = retail.length ? [2, 3, 4, 5] : [4];
+  const decimal = (token, options) => {
+    for (const places of options) { const value = scaled(token, places); if (Number.isFinite(value)) return {value, places}; }
+    return null;
+  };
   if (stop - start < 8 || stop - start > 11 * 250) return null;
 
   // Each row ends with its «NN%» cell; a description may wrap over up to 3 tokens.
@@ -40,33 +58,37 @@ export function parseEntersoftPaperlessLines(text, pageCount, totals) {
     if (cells.length < 9 || cells.length > 11) return null;
     const code = cells[0], words = cells.slice(1, -7), unit = cells.at(-7);
     const description = words.join(' ');
-    const quantity = scaled(cells.at(-6), 4), price = scaled(cells.at(-5), 4);
+    const quantityCell = decimal(cells.at(-6), quantityDecimals), priceCell = decimal(cells.at(-5), priceDecimals);
+    // Quantity and price as exact multiples of 1/10000 and 1/100000.
+    const quantity = quantityCell ? quantityCell.value * 10 ** (4 - quantityCell.places) : NaN;
+    const price = priceCell ? priceCell.value * 10 ** (5 - priceCell.places) : NaN;
     const [value, discount, net] = cells.slice(-4, -1).map(token => cents(token));
     const vatRate = rate(cells.at(-1));
     if (!/^[0-9A-Za-z][0-9A-Za-z.\-/]{0,29}$/.test(code) || !description || description.length > 250
       || !/^[A-Za-zΑ-Ωα-ωάέήίόύώ]{1,10}\.?$/.test(unit)
       || words.some(word => Number.isFinite(cents(word)) || Number.isFinite(scaled(word, 4)) || Number.isFinite(rate(word)))
       || ![quantity, price, value, discount, net, vatRate].every(Number.isFinite)) return null;
-    // qty (4 dp) × price (4 dp) = value (2 dp) within one cent; value − discount = net exactly.
-    if (quantity <= 0 || price <= 0 || net <= 0 || Math.abs(quantity * price / 1e6 - value) > 1 || value - discount !== net) return null;
+    // qty × price = value (2 dp) within one cent; value − discount = net exactly.
+    if (quantity <= 0 || price <= 0 || net <= 0 || Math.abs(quantity * price / 1e7 - value) > 1 || value - discount !== net) return null;
     lines.push({lineNumber: lines.length + 1, itemCode: code, description, quantity: quantity / 10000, unit, netCents: net, vatRate});
     valueSum += value; discountSum += discount;
   }
 
   // Footer labels, each followed by its amount in EUR.
-  const footer = TOTALS.map((label, offset) => (tokens[stop + 1 + offset * 2] === label ? cents(tokens[stop + 2 + offset * 2], 'EUR') : NaN));
+  const footer = layout.totals.map((label, offset) => (tokens[first + offset * 2] === label ? cents(tokens[first + 1 + offset * 2], 'EUR') : NaN));
   const net = Math.round(Number(totals?.netAmount) * 100), vat = Math.round(Number(totals?.vatAmount) * 100);
   const gross = Math.round(Number(totals?.grossAmount) * 100);
   const lineNet = lines.reduce((sum, line) => sum + line.netCents, 0);
   if (net + vat !== gross || lineNet !== net || footer[0] !== valueSum || footer[1] !== discountSum || footer[2] !== 0
-    || footer[3] !== net || footer[4] !== vat || footer[5] !== gross || analyses[0] !== stop + 13) return null;
+    || footer[3] !== net || footer[4] !== vat || footer[5] !== gross || analyses[0] !== first + 12) return null;
 
   // «ΑΝΑΛΥΣΗ ΦΠΑ»: rate · net · VAT triples; empty slots print «0% 0,00 0,00».
   const byRate = new Map();
   for (const line of lines) byRate.set(line.vatRate, (byRate.get(line.vatRate) || 0) + line.netCents);
   const printed = new Map();
-  for (let index = analyses[0] + ANALYSIS.length; Number.isFinite(rate(tokens[index])); index += 3) {
-    const groupRate = rate(tokens[index]), groupNet = cents(tokens[index + 1]), groupVat = cents(tokens[index + 2]);
+  const suffix = retail.length ? 'EUR' : '';
+  for (let index = analyses[0] + layout.analysis.length; Number.isFinite(rate(tokens[index])); index += 3) {
+    const groupRate = rate(tokens[index]), groupNet = cents(tokens[index + 1], suffix), groupVat = cents(tokens[index + 2], suffix);
     if (!Number.isFinite(groupNet) || !Number.isFinite(groupVat)) return null;
     if (groupNet === 0 && groupVat === 0) continue;
     if (printed.has(groupRate)) return null;

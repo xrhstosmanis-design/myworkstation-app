@@ -8,6 +8,7 @@ const server = createServer((req, res) => {
   let body = ""; req.on("data", c => (body += c)).on("end", () => {
     const mode = readFileSync(dir + "/mode", "utf8").trim(), version = JSON.parse(body || "{}").version ?? "";
     appendFileSync(dir + "/log", `${req.url} ${version} ${req.headers.authorization}\n`);
+    if (req.url.includes("/device/reads/")) writeFileSync(dir + "/read.json", body);
     let data = {store: "ΚΑΤ", name: "Δοκιμή", latest: "9.9", batch: null};
     if (req.url.endsWith("/device/update")) data = {version: "9.9", files: ["InvoicePass.ps1", "perasma.ps1", "syndesi.ps1"].map(name => {
       let text = read(name);
