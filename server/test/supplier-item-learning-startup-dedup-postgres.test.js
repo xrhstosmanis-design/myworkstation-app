@@ -38,7 +38,7 @@ test('native startup learning backfill handles multiple aliases once, keeps dete
   assert.deepEqual(await links(),beforeLinks,'failed former statement must roll back');
   await db.$executeRawUnsafe(sql);
   const after=await links();assert.equal(after.length,3);assert.equal(after.find(x=>x.productId==='pa').supplierCode,'LATEST');assert.equal(after.find(x=>x.productId==='pb').companyId,'b');
-  const card=after.find(x=>x.productId==='card');assert.equal(card.id,'existing-card');assert.equal(card.source,'PRODUCT_CARD');assert.equal(card.supplierCode,'CARD');assert.equal(card.active,true);assert.equal(card.createdAt.toISOString(),'2026-09-01T00:00:00.000Z');
+  const card=after.find(x=>x.productId==='card');assert.equal(card.id,'existing-card');assert.equal(card.source,'PRODUCT_CARD');assert.equal(card.supplierCode,'CARD');assert.equal(card.active,false,'a link removed in the card stays removed after a restart');assert.equal(card.createdAt.toISOString(),'2026-09-01T00:00:00.000Z');
   assert.deepEqual(await mappings(),beforeMappings,'all legitimate aliases must remain untouched');
   await db.$executeRawUnsafe(sql);assert.deepEqual(await links(),after,'repeat startup keeps stable link identities and values');assert.deepEqual(await mappings(),beforeMappings);
  }finally{await db.$disconnect();await admin.$executeRawUnsafe(`DROP SCHEMA IF EXISTS "${schema}" CASCADE`);await admin.$disconnect()}
