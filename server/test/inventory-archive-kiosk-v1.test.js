@@ -46,7 +46,7 @@ test("archive uses real inventory purchase and sales sources",()=>{
 test("purchase cost priority keeps real stored fallback",()=>{
   assert.match(archive,/latest\|\|average\|\|stored/);
   assert.match(archive,/p\."costPrice"/);
-  assert.match(archive,/inventoryPurchaseUnitCostSql\(\)/);
+  assert.match(archive,/inventoryPurchaseUnitCostSql\(Prisma\.sql`purchase_cost_audits`\)/);assert.match(archive,/WITH \$\{costAudits\},page AS MATERIALIZED/);
   assert.match(fs.readFileSync(new URL('../src/lib/inventory-purchase-unit-cost.js',import.meta.url),'utf8'),/CASE WHEN l\."unit"='PACKAGE'/);
 });
 
