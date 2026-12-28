@@ -20,6 +20,7 @@ import {parseAlphapsifiakiViewerLines} from './lib/mydata-alphapsifiaki-viewer-l
 import {parochosDetailUrl,parseParochosDetailXml} from './lib/mydata-parochos-detail.js';
 import {parseEntersoftSimpleLines} from './lib/mydata-entersoft-simple-lines.js';
 import {parseSoftoneCartonLines} from './lib/mydata-softone-carton-lines.js';
+import {parseEpsilonTmLines} from './lib/mydata-epsilon-tm-lines.js';
 import {parseEntersoftReturnLines,parseIlydaLines,parseEpsilonCreditLines} from './lib/mydata-aggregate-original-lines.js';
 import {myDataPrintedEconomicsRowsFingerprint} from './lib/mydata-printed-economics-review.js';
 import {verifiedMyDataDraftPrintedEconomics} from './lib/mydata-draft-source-lines.js';
@@ -435,7 +436,9 @@ export async function readAggregateOriginal(row,attachment){
       :provider.hostname==='vs.gr'?parseIlydaLines
       :epsilon8&&type!=='1.1'?parseEpsilonCreditLines
       // 27/12/2026: Softone through s1ecos with sales unit + pieces per row (e.g. PREMIUM BRANDS).
-      :provider.hostname==='einvoice.s1ecos.gr'&&type==='1.1'?parseSoftoneCartonLines:null;
+      :provider.hostname==='einvoice.s1ecos.gr'&&type==='1.1'?parseSoftoneCartonLines
+      // 28/12/2026: Epsilon format 159 rows «ΤΜ qty pieces price value disc% net VAT%» (e.g. Ε.Ι. ΠΑΠΑΔΟΠΟΥΛΟΣ).
+      :provider.hostname==='epsilondigital-3rdpartd.epsilonnet.gr'&&/:159\/pdf$/.test(provider.pathname)?parseEpsilonTmLines:null;
     if(!parser)return null;
     const prefix='data:application/pdf;base64,';
     const data=attachment?.contentData;
@@ -445,7 +448,7 @@ export async function readAggregateOriginal(row,attachment){
     const {text,pageCount}=await readOriginalPdf(bytes);
     if(epsilon8)verifyAirtimeOriginalIdentity(text,row);else verifyOriginalText(text,row);
     const totals={netAmount:row.totalNet,vatAmount:row.totalVat,grossAmount:row.totalGross};
-    const preview=parser(text,pageCount,totals)||(parser===parseEntersoftReturnLines?parseEntersoftSimpleLines(text,pageCount,totals):null);
+    const preview=parser(text,pageCount,totals,groups)||(parser===parseEntersoftReturnLines?parseEntersoftSimpleLines(text,pageCount,totals):null);
     if(!preview)return null;
     // Every printed VAT group must equal its myDATA aggregate.
     const cents=value=>Math.round(Number(value)*100);
@@ -1085,7 +1088,7 @@ export async function prefillMyDataDraftFromXml(db,{companyId,storeId,orderId,ac
 // 25/12/2026: version of the local PDF line readers. Raise it whenever a reader is added or widened,
 // so empty drafts whose PDF was stored before that reader existed are retried once, automatically,
 // by the myDATA sync (also the 15′ sweep) — not by hand.
-export const LOCAL_PDF_READERS_VERSION='2026-12-27-impact-invoices';
+export const LOCAL_PDF_READERS_VERSION='2026-12-28-epsilon-tm';
 export async function prefillStoredMyDataDraft(db,{companyId,storeId,orderId,actorId,operatorId=null},verify){
   return db.$transaction(async tx=>{
     await verify(tx);
@@ -1266,7 +1269,7 @@ async function prefillReviewDraft(tx,row,job,companyId,storeId,orderId,supplierI
   // Other providers with aggregate-only XML whose printed rows are read locally.
   if(!viewerLines&&source.rawPayload.source==='AADE_MYDATA_PRODUCTION'&&/^(?:1\.1|5\.[12])$/.test(String(source.invoiceType))&&!aggregatePdf
     &&diagnostics.prefillSource!=='PROVIDER_PDF'&&entersoftAggregateGroups(xmlLines,source)
-    &&/:\/\/(?:e-invoicing\.gr|vs\.gr|epsilondigital\.epsilonnet\.gr|einvoice\.s1ecos\.gr)\//.test(source.rawPayload.xml)){
+    &&/:\/\/(?:e-invoicing\.gr|vs\.gr|epsilondigital\.epsilonnet\.gr|einvoice\.s1ecos\.gr|epsilondigital-3rdpartd\.epsilonnet\.gr)\//.test(source.rawPayload.xml)){
     const [original]=await tx.$queryRaw`SELECT a."checksum",a."contentData" FROM "DocumentAttachment" a JOIN "DocumentInbox" i
       ON i."attachmentId"=a."id" AND i."companyId"=a."companyId" AND i."storeId"=a."storeId"
       WHERE i."id"=${row.inboxId} AND i."companyId"=${companyId} AND i."storeId"=${storeId}
