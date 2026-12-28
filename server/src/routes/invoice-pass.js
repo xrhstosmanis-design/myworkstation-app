@@ -5,6 +5,7 @@ import {z} from "zod";
 import {auth} from "../middleware/auth.js";
 import {isPlatformSuperAdmin} from "../middleware/module-access.js";
 import {prisma} from "../prisma.js";
+import {readInvoicePassOrders} from "../services/invoicepass-orders.js";
 
 // InvoicePass (28/12/2026, εντολή ιδιοκτήτη): το πρόγραμμα στον υπολογιστή του καταστήματος παίρνει από εδώ
 // έτοιμες παρτίδες τιμολογίων αγοράς για το Kiosk Manager και στέλνει πίσω το αποτέλεσμα.
@@ -142,22 +143,55 @@ export function createInvoicePassRouter({db = prisma, authenticate = auth, store
       WHERE "id"=${req.params.deviceId} AND "storeId"=${req.ipStore.id} AND "revokedAt" IS NULL`;
     return n ? res.json({ok: true}) : res.status(404).json({error: "Δεν βρέθηκε ο υπολογιστής."});
   }));
-  manage.post("/batches", run(async (req, res) => {
-    const input = batchInput.safeParse(req.body);
+  const taken = async (tx, storeId, keys, states) => (await tx.$queryRaw`SELECT "payload" FROM "InvoicePassBatch" WHERE "storeId"=${storeId} AND "status"=ANY(${states}::text[])`)
+    .flatMap(b => b.payload.Invoices).filter(i => keys.has(`${i.Afm}:${i.Number}`));
+  const waiting = i => ({error: `${i.Label} ${i.Number} (${i.Date}): περιμένει ήδη σε άλλη παρτίδα.`});
+  async function createBatch(req, res, body) {
+    const input = batchInput.safeParse(body);
     if (!input.success) return res.status(400).json({error: issue(input.error)});
     const {id, companyId} = req.ipStore, {invoices, fix} = input.data, keys = new Set(invoices.map(i => `${i.Afm}:${i.Number}`));
     const gross = invoices.reduce((sum, i) => sum + cents(i.Gross), 0);
     const result = await db.$transaction(async tx => {
       await tx.$queryRaw`SELECT 1::integer FROM pg_advisory_xact_lock(hashtext(${"invoicepass:" + id}))`;
-      const open = await tx.$queryRaw`SELECT "payload" FROM "InvoicePassBatch" WHERE "storeId"=${id} AND "status" IN ('READY','RUNNING')`;
-      const twice = open.flatMap(b => b.payload.Invoices).find(i => keys.has(`${i.Afm}:${i.Number}`));
+      const [twice] = await taken(tx, id, keys, ["READY", "RUNNING"]);
       if (twice) return {twice};
       const [row] = await tx.$queryRaw`INSERT INTO "InvoicePassBatch" ("id","companyId","storeId","payload","invoiceCount","grossCents","createdBy")
         VALUES (${randomUUID()},${companyId},${id},${JSON.stringify({Fix: fix, Invoices: invoices})}::jsonb,${invoices.length},${BigInt(gross)},${req.user.id ?? req.user.userId ?? null}) RETURNING *`;
       return {row};
     });
-    if (result.twice) return res.status(409).json({error: `${result.twice.Label} ${result.twice.Number} (${result.twice.Date}): περιμένει ήδη σε άλλη παρτίδα.`});
-    res.status(201).json(summary(result.row));
+    return result.twice ? res.status(409).json(waiting(result.twice)) : res.status(201).json(summary(result.row));
+  }
+  manage.post("/batches", run((req, res) => createBatch(req, res, req.body)));
+  // Τιμολόγια αγοράς του MyWorkStation: ποια είναι έτοιμα για το Kiosk Manager και τι λείπει στα υπόλοιπα
+  const DAY = /^\d{4}-\d{2}-\d{2}$/;
+  manage.get("/orders", run(async (req, res) => {
+    const {from, to} = req.query; if (!DAY.test(from ?? "") || !DAY.test(to ?? "")) return res.status(400).json({error: "Δώσε ημερομηνίες από και έως (YYYY-MM-DD)."});
+    const all = await readInvoicePassOrders(db, {companyId: req.ipStore.companyId, storeId: req.ipStore.id, from, to});
+    const sent = new Set((await taken(db, req.ipStore.id, new Set(all.filter(o => o.invoice).map(o => `${o.invoice.Afm}:${o.invoice.Number}`)), ["READY", "RUNNING", "DONE"])).map(i => `${i.Afm}:${i.Number}`));
+    const head = ({invoice, why, ...o}) => o, isSent = o => o.invoice && sent.has(`${o.invoice.Afm}:${o.invoice.Number}`);
+    res.json({ready: all.filter(o => o.invoice && !isSent(o)).map(head), sent: all.filter(isSent).map(head), missing: all.filter(o => !o.invoice).map(({invoice, ...o}) => o)});
+  }));
+  manage.post("/batches/from-orders", run(async (req, res) => {
+    const input = z.object({orderIds: z.array(z.string().regex(/^[A-Za-z0-9_-]{1,180}$/)).min(1).max(40)}).strict().safeParse(req.body);
+    if (!input.success) return res.status(400).json({error: "Διάλεξε από 1 έως 40 τιμολόγια."});
+    const ids = [...new Set(input.data.orderIds)], all = await readInvoicePassOrders(db, {companyId: req.ipStore.companyId, storeId: req.ipStore.id, orderIds: ids});
+    if (all.length !== ids.length) return res.status(404).json({error: "Κάποιο τιμολόγιο δεν βρέθηκε σε αυτό το κατάστημα."});
+    const bad = all.find(o => !o.invoice); if (bad) return res.status(409).json({error: `${bad.supplier ?? "Χωρίς προμηθευτή"} ${bad.number} (${bad.date}): ${bad.why[0]}`});
+    return createBatch(req, res, {invoices: all.map(o => o.invoice)});
+  }));
+  // Ξανά η ίδια παρτίδα: ό,τι πέρασε την πρώτη φορά το πρόγραμμα το βρίσκει και δεν το ξαναπερνά
+  manage.post("/batches/:batchId/retry", run(async (req, res) => {
+    const {id} = req.ipStore;
+    const result = await db.$transaction(async tx => {
+      await tx.$queryRaw`SELECT 1::integer FROM pg_advisory_xact_lock(hashtext(${"invoicepass:" + id}))`;
+      const [b] = await tx.$queryRaw`SELECT "payload" FROM "InvoicePassBatch" WHERE "id"=${req.params.batchId} AND "storeId"=${id} AND "status"='PARTIAL'`;
+      if (!b) return {};
+      const [twice] = await taken(tx, id, new Set(b.payload.Invoices.map(i => `${i.Afm}:${i.Number}`)), ["READY", "RUNNING"]);
+      if (twice) return {twice};
+      const [row] = await tx.$queryRaw`UPDATE "InvoicePassBatch" SET "status"='READY',"deviceId"=NULL,"startedAt"=NULL,"finishedAt"=NULL,"doneCount"=NULL WHERE "id"=${req.params.batchId} RETURNING *`;
+      return {row};
+    });
+    return result.row ? res.json(summary(result.row)) : res.status(409).json(result.twice ? waiting(result.twice) : {error: "Ξαναστέλνεται μόνο παρτίδα που έμεινε στη μέση."});
   }));
   manage.post("/batches/:batchId/cancel", run(async (req, res) => {
     const n = await db.$executeRaw`UPDATE "InvoicePassBatch" SET "status"='CANCELLED',"finishedAt"=NOW() WHERE "id"=${req.params.batchId} AND "storeId"=${req.ipStore.id} AND "status"='READY'`;

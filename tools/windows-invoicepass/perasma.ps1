@@ -932,6 +932,16 @@ function Set-Aside($main, [int]$procId, [string]$why) {
   if ($left.Count) { foreach ($x in $left) { Describe $x }; throw 'Έμεινε ανοιχτό παράθυρο. Δεν απάντησα.' }
 }
 
+# Ο Τιμοκατάλογος δεν κλείνει με το Χ των Windows, μόνο με το δικό του «Κλείσιμο». Δεν έχει τίποτα να χαθεί: το InvoicePass μόνο τον διαβάζει.
+function Close-Catalog([int]$procId) {
+  foreach ($w in @([IpWin2]::Tops() | Where-Object { [IpWin2]::Pid($_) -eq $procId -and [IpWin2]::Text($_).Trim() -eq 'Τιμοκατάλογος' })) {
+    $b = @([IpWin2]::Kids($w) | Where-Object { $_.Cls -like '*.BUTTON.*' -and $_.On -and $_.Text.Trim() -eq 'Κλείσιμο' })
+    if ($b.Count -eq 1) { Safe-Press $b[0] } else { [IpWin2]::Shut($w) }
+    for ($i = 0; $i -lt 10 -and [IpWin2]::IsWindowVisible($w); $i++) { Start-Sleep -Milliseconds 500 }
+    if ([IpWin2]::IsWindowVisible($w)) { Log 'Ο Τιμοκατάλογος έμεινε ανοιχτός.' 'Yellow' }
+  }
+}
+
 # --- Διάβασμα (-ReadOnly): αγορές ενός έτους και κάρτες ειδών. Δεν γράφει και δεν αποθηκεύει τίποτα στο Kiosk Manager ---
 function Tab-Click($main, [string]$name) {
   $t = @($AE::FromHandle($main).FindAll($TS::Descendants, $IsTab) | Where-Object { $_.Current.Name -eq $name })
@@ -1033,7 +1043,7 @@ function Read-Items($main, [int]$procId) {
     foreach ($c in $list.Values) { $null = $all.Add(@($names | ForEach-Object { "$($c[$_])".Trim() })) }
     Log "ΕΙΔΗ: $($all.Count) κάρτες. Στήλες: $($names -join ' | ')" 'Green'
     return @{ Cols = $names; Rows = $all }
-  } finally { [IpWin2]::Shut($w); Start-Sleep -Seconds 2 }
+  } finally { Close-Catalog $procId }
 }
 function Big-List($w) {
   $best = $null; $max = 0
@@ -1097,7 +1107,7 @@ function Do-Read($ask) {
   try {
     $main = @((Owned '*| *BackOffice*| *Kiosk Manager') | Where-Object { ((([IpWin2]::Text($_)) -split '\|')[0]).Trim() -match $ask.StoreRegex })
     if ($main.Count -ne 1) { throw "Περίμενα ένα ανοιχτό Kiosk Manager του καταστήματος και βρήκα $($main.Count)." }
-    $main = $main[0]; $procId = [int][IpWin2]::Pid($main)
+    $main = $main[0]; $procId = [int][IpWin2]::Pid($main); Close-Catalog $procId
     $other = @([IpWin2]::Tops() | Where-Object { [IpWin2]::Pid($_) -eq $procId -and $_ -ne $main -and [IpWin2]::Text($_) -and [IpWin2]::Get($_).Cls -notlike '*tooltips*' })
     if ($other.Count) { throw "Είναι ανοιχτό κι άλλο παράθυρο: «$([IpWin2]::Text($other[0]))». Κλείσε το και ξαναδοκίμασε." }
     if (-not [IpWin2]::Front($main)) { throw 'Δεν ήρθε μπροστά το Kiosk Manager.' }
@@ -1129,7 +1139,7 @@ try {
   $all = Owned '*| *BackOffice*| *Kiosk Manager'
   $main = @($all | Where-Object { ((([IpWin2]::Text($_)) -split '\|')[0]).Trim() -match $Batch.StoreRegex })
   if ($main.Count -ne 1) { throw "Περίμενα ένα ανοιχτό Kiosk Manager του ΚΑΤ και βρήκα $($main.Count)." }
-  $main = $main[0]; $StoreName = ((([IpWin2]::Text($main)) -split '\|')[0]).Trim(); $procId = [int][IpWin2]::Pid($main)
+  $main = $main[0]; $StoreName = ((([IpWin2]::Text($main)) -split '\|')[0]).Trim(); $procId = [int][IpWin2]::Pid($main); Close-Catalog $procId
   $other = @([IpWin2]::Tops() | Where-Object { [IpWin2]::Pid($_) -eq $procId -and $_ -ne $main -and [IpWin2]::Text($_) -and [IpWin2]::Get($_).Cls -notlike '*tooltips*' })
   # Οι Παραγγελίες που άνοιξε για να συνεχίσει ένα πρόχειρο: αν είναι μόνες τους κλείνουν, αλλιώς κλείνουν μαζί με το πρόχειρο
   $ord = @(Owned "$StoreName*| *Αγορές" $procId | ForEach-Object { $_ })
