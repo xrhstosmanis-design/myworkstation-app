@@ -1249,3 +1249,7 @@ Owner: σελίδα Claude. Branch `fix/advance-mydata-invoice-20261227`. Λεπ
 Owner: σελίδα Claude. Branch `fix/duplicate-payment-closed-shift-20261227`. Λεπτομέρειες: `CHECKPOINTS/CHANGES/2026-12-27-duplicate-payment-closed-shift.md`.
 ## 2026-12-27 — Ταμπελάκια προσφορών (POS ετικέτες)
 - Branch `promo-shelf-tags`. Checkpoint: `CHECKPOINTS/CHANGES/2026-12-27-promo-shelf-tags.md`. Μόνο ανάγνωση· PDF για καταστήματα.
+
+## 28/12/2026 — InvoicePass: σύνδεση προγράμματος καταστήματος (μόνο ΚΑΤ) · CODE / AWAITING CI · LAB NOT TESTED
+
+Owner: σελίδα Claude. Branch `feat/invoicepass-link-20261228`. Λεπτομέρειες: `CHECKPOINTS/CHANGES/2026-12-28-invoicepass-link.md`.
