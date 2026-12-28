@@ -10,7 +10,7 @@ export function promoTagPeriod({validFrom, validUntil}) {
 export function promoTagHtml(tags, settings) {
   if (!tags.length || tags.length > 50) throw new Error("Η λίστα πρέπει να έχει από 1 έως 50 ταμπελάκια.");
   const dimension = (value, fallback, min, max) => {const n = Number(value); return Number.isFinite(n) && n >= min && n <= max ? n : fallback;};
-  const widthMm = dimension(settings?.widthMm, 60, 30, 100), heightMm = dimension(settings?.heightMm, 38, 25, 80);
+  const widthMm = dimension(settings?.widthMm, 60, 20, 210), heightMm = dimension(settings?.heightMm, 38, 10, 297);
   const esc = text => String(text ?? "").replace(/[&<>"']/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"}[c]));
   const unit = Math.min(widthMm / 60, heightMm / 38);
   const body = tags.map(tag => {

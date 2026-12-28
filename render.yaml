@@ -3,7 +3,8 @@ services:
     name: myworkstation-app
     runtime: node
     region: oregon
-    plan: free
+    # Synced to Render automatically: plans here must match what is really paid for.
+    plan: 1c-2g
     buildCommand: npm install && npm run build:production
     startCommand: npm run prisma:push -w server && node server/scripts/ensure-pos-return-compat.js && node server/scripts/ensure-netlink-reports-compat.js && node server/scripts/patch-pos-return-diagnostics.js && node server/scripts/patch-pos-return-audit.js && node server/scripts/enforce-kiosk-modifier-only-milk-ice.js && npm run seed && npm start
     healthCheckPath: /api/health
@@ -19,7 +20,7 @@ services:
         - tools/windows-kat-setup-exe/**
     envVars:
       - key: NODE_VERSION
-        value: 20
+        value: 24
       - key: NODE_ENV
         value: production
       - key: DATABASE_URL
@@ -35,7 +36,8 @@ services:
       - key: OPENAI_API_KEY
         sync: false
       - key: OPENAI_INVOICE_MODEL
-        value: gpt-5
+        # Chosen in the Render Dashboard; a sync keeps the current value.
+        sync: false
       - key: KAT_OWNER_NAME
         value: Νίκη Ραζάτου
       - key: KAT_OWNER_EMAIL
@@ -87,6 +89,6 @@ services:
 databases:
   - name: myworkstation-db
     region: oregon
-    plan: basic-256mb
+    plan: 0.5c-1g
     databaseName: myworkstation
     user: myworkstation

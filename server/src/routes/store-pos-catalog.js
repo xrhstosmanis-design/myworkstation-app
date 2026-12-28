@@ -3,7 +3,7 @@ import {touchPosTerminal} from "../services/pos-terminal-heartbeat.js";
 import {staffRadioControl} from '../services/backoffice-radio-control.js';
 import {readSupplierComparison} from "../services/supplier-comparison-report.js";
 import {requireStoreModule} from "../middleware/module-access.js";
-import {readNegativeMarginSnapshot} from '../services/negative-margin-warnings.js';
+import {readPosNegativeMargin} from '../services/negative-margin-warnings.js';
 import {requireStaffGrant,staffError} from '../services/backoffice-staff-access.js';
 import {packageCatalog} from '../lib/pos-stock-packages.js';
 import {revalidateCostRequest,customerSearchScope} from '../services/ai-customer-cost-runtime.js';
@@ -141,7 +141,7 @@ router.get("/stores/:storeId/supplier-comparison",(req,res,next)=>requireStoreMo
 router.get("/stores/:storeId/margin-warnings",async(req,res,next)=>{try{
  const query=z.object({page:z.coerce.number().int().min(1).max(10000).default(1)}).strict().parse(req.query),store=req.storeOperatorStore;
  if(!store||store.id!==req.params.storeId||store.companyId!==req.user.companyId)return res.sendStatus(403);
- res.set('Cache-Control','private, no-store');res.json(await readNegativeMarginSnapshot(prisma,{companyId:req.user.companyId,storeId:store.id,page:query.page}));
+ res.set('Cache-Control','private, no-store');res.json(await readPosNegativeMargin(prisma,{companyId:req.user.companyId,storeId:store.id,page:query.page}));
 }catch(e){next(e)}});
 
 router.get("/stores/:storeId/access",async(req,res)=>{

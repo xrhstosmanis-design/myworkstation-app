@@ -65,3 +65,13 @@ test('mounted POS button: amount, state, denied window, details and no button wi
     balance={enabled:false};await render();assert.equal(button('AI:'),undefined);
   }finally{await act(async()=>root.unmount());dom.window.close();for(const[k,d]of prior)if(d)Object.defineProperty(globalThis,k,d);else delete globalThis[k]}
 });
+
+test('the real wallet repository exposes every read used by the POS routes and returns the light balance',async()=>{
+  const {createAiOwnerWalletRepository}=await import('../src/services/ai-owner-wallet-repository.js');
+  let row={companyId:'c',enabled:true,balanceMicros:1000000n,reservedMicros:200000n,lastCreditMicros:2000000n,version:1};
+  const repository=createAiOwnerWalletRepository({$transaction:async()=>{},$queryRaw:async(_sql,id)=>{assert.equal(id,'c');return row?[row]:[]}});
+  for(const name of ['balance','read','history'])assert.equal(typeof repository[name],'function',name);
+  assert.deepEqual(await repository.balance('c'),{enabled:true,availableMicros:'800000',state:'OK'});
+  row={...row,enabled:false};assert.deepEqual(await repository.balance('c'),{enabled:false});
+  row=null;assert.deepEqual(await repository.balance('c'),{enabled:false});
+});

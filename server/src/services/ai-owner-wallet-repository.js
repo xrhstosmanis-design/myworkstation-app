@@ -240,7 +240,7 @@ export function createAiOwnerWalletRepository(db){
   })}
   async function enabledFor(companyId){await ensure();return (await db.$queryRaw`SELECT "enabled" FROM "AiOwnerWallet" WHERE "companyId"=${companyId}`)[0]?.enabled===true}
   async function invoiceEnabledFor(companyId,fallback){await ensure();return invoicePolicy(db,companyId,fallback)}
-  return {ensure,read,history,configure,configurePricing,credit,grantTrial,reserve,settle,review,enabledFor,invoiceEnabledFor,db,...createPostpaidWallet({db,ensure,lock}),...createCommercialWaiver({db,ensure,lock})};
+  return {ensure,read,balance,history,configure,configurePricing,credit,grantTrial,reserve,settle,review,enabledFor,invoiceEnabledFor,db,...createPostpaidWallet({db,ensure,lock}),...createCommercialWaiver({db,ensure,lock})};
 }
 
 

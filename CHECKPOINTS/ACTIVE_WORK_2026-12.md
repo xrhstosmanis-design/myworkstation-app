@@ -6,6 +6,10 @@
 
 Branch `claude/impact-invoices-1798405776`. ΤΙΜ 1261 και ΤΙΜ 1485 (ΠΑΝΟΡΜΟΥ, 999802052). [Checkpoint](CHANGES/2026-12-27-impact-invoice-lines.md)
 
+## 27/12/2026 — Σχεδιασμός ετικέτας ραφιού ανά κατάστημα · ASSIGNED Claude · AWAITING LAB
+
+Branch `feat/label-designer-20261227`. Super Admin → Ρυθμίσεις ετικέτας. Χωρίς αποθηκευμένο σχέδιο η ετικέτα μένει όπως ήταν. [Checkpoint](CHANGES/2026-12-27-label-designer.md)
+
 ## 27/12/2026 — Αναγνώστης Softone (s1ecos) κιβώτια/τεμάχια · ASSIGNED Claude · AWAITING LAB
 
 Branch `claude/softone-carton-1798396613`. ΤΙΜ 7523 PREMIUM BRANDS (Λυκόβρυση, 92,93 €). Το Γ 087887 μένει όπως είναι: οι γραμμές του σβήστηκαν από τον χειριστή. [Checkpoint](CHANGES/2026-12-27-softone-carton-lines.md)
@@ -13,6 +17,10 @@ Branch `claude/softone-carton-1798396613`. ΤΙΜ 7523 PREMIUM BRANDS (Λυκό�
 ## 27/12/2026 — Καταχώρηση τιμολογίου: αργός έλεγχος διπλού έβγαζε εσωτερικό σφάλμα · ASSIGNED Claude · AWAITING CI
 
 Branch `fix/invoice-duplicate-check-speed-20261227`. Όλα τα καταστήματα. [Checkpoint](CHANGES/2026-12-27-invoice-duplicate-check-speed.md)
+
+## 28/12/2026 — Λίστα ειδών: πρώτα η σελίδα, μία ανάγνωση ιστορικού · ASSIGNED Claude · AWAITING CI
+
+Branch `fix/product-list-margin-speed-20261228`. `inventory-archive.js`, χωρίς αλλαγή σχήματος. [Checkpoint](CHANGES/2026-12-28-product-list-page-first.md)
 
 ## 27/12/2026 — Πιστωτικά impact: δύο ακόμη παραλλαγές φόρμας · ASSIGNED Claude · AWAITING LAB
 
@@ -307,6 +315,19 @@ Branch `feat/store-email-20261225`. Αντικαθιστά το #4606. Κεντ�
 ## 27/12/2026 — Αναβάθμιση σε Node 24
 
 Σε PR, περιμένει έγκριση. Λεπτομέρειες: `CHECKPOINTS/CHANGES/2026-12-27-node24.md`.
+
+## 27/12/2026 — Ταμείο: προειδοποίηση αρνητικού margin σε φορτωμένη βάση
+
+Σε PR, περιμένει έγκριση. Λεπτομέρειες: `CHECKPOINTS/CHANGES/2026-12-27-margin-notice-busy-database.md`.
+
+## 27/12/2026 — render.yaml: πραγματικά πακέτα και Node 24
+
+Σε PR, περιμένει έγκριση. Λεπτομέρειες: `CHECKPOINTS/CHANGES/2026-12-27-render-yaml-real-plans.md`.
+
+
+## 28/12/2026 — Υπόλοιπο AI στο POS: σύνδεση της ανάγνωσης
+
+Σε PR, περιμένει έγκριση. Λεπτομέρειες: `CHECKPOINTS/CHANGES/2026-12-28-pos-ai-balance-connected.md`.
 
 ## 24/12/2026 — POS: άσκοπες κλήσεις και σφάλματα που δεν φαίνονταν · ASSIGNED Claude · AWAITING CI
 
