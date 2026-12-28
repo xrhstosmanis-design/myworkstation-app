@@ -66,7 +66,9 @@ router.post("/documents/inbox/:inboxId/original",requireCompanyModule("DOCUMENTS
   await ensureSchema();
   if(req.body?.storedXmlReview===true){
     // 26/12/2026: credit notes only when the caller asks for them explicitly (Claude tool).
-    const result=await createStoredMyDataReviewDraft(prisma,{companyId:req.user.companyId,storeId:store.id,inboxId:req.params.inboxId,actorId:req.user.id,includeCredits:req.body.includeCredits===true});
+    const result=await createStoredMyDataReviewDraft(prisma,{companyId:req.user.companyId,storeId:store.id,inboxId:req.params.inboxId,actorId:req.user.id,includeCredits:req.body.includeCredits===true,
+      // 28/12/2026: owner request from the Claude tool; the supplier is chosen later in the draft.
+      allowMissingSupplier:req.body.ownerDraft===true,includeStoredPdf:req.body.ownerDraft===true});
     return res.json(result);
   }
   const result=await acquireOriginal(prisma,req.user.companyId,store.id,req.params.inboxId,req.user.id,true);
@@ -734,6 +736,7 @@ router.get("/documents/mydata/coverage",requireCompanyModule("DOCUMENTS"),async(
     let reason,action=null;
     const possible=entered.get(r.inboxId)||null;
     if(!r.orderId&&possible){reason=`Φαίνεται ήδη περασμένο: ${possible.invoiceNumber||"χωρίς αριθμό"} (${possible.status}).`}
+    else if(!r.orderId&&r.hasPdf){reason="Το πρωτότυπο PDF έχει κατέβει αλλά δεν έχει δημιουργηθεί πρόχειρο.";action="Πρόχειρο από τα στοιχεία myDATA (mws_prepare_mydata_xml_drafts)."}
     else if(!r.orderId&&!myDataOriginalRetryPending({host,attempts:r.attempts,failureStage:r.failureStage,xml:r.xml})){
       reason=`Δεν έχει δημιουργηθεί πρόχειρο και το πρωτότυπο δεν κατεβαίνει (προσπάθειες ${r.attempts}).`;
       action="Πρόχειρο από τα στοιχεία myDATA (mws_prepare_mydata_xml_drafts)."}

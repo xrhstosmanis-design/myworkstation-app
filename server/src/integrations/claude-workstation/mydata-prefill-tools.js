@@ -72,7 +72,7 @@ export const mydataPrefillTools = [
         effect: 'Νέα παραστατικά της ΑΑΔΕ μπαίνουν στα Πρόχειρα και κατεβαίνουν εκκρεμή πρωτότυπα PDF. Δεν καταχωρείται απόθεμα, δεν γίνεται διαβίβαση. Καταγράφεται στο ιστορικό.', ...c};
     }},
   {name: 'mws_prepare_mydata_xml_drafts', title: 'Προετοιμασία: πρόχειρα από τα στοιχεία myDATA', readOnly: true,
-    description: 'Ετοιμάζει (ΔΕΝ εκτελεί) πρόχειρα για έως 20 παραστατικά myDATA που δεν έχουν πρόχειρο, από τα αποθηκευμένα στοιχεία τους (όπως το κουμπί «Πρόχειρο από στοιχεία myDATA» στη Θυρίδα): σωστή ημερομηνία, αριθμός και ΜΑΡΚ, γραμμές όπου το XML τις έχει. Δώσε τα inboxId από το mws_mydata_coverage και το ίδιο διάστημα. Όσα φαίνονται ήδη περασμένα (ίδιος αριθμός ή ίδιο ποσό και κοντινή ημερομηνία) εξαιρούνται και αναφέρονται. Χωρίς AI, χωρίς χρέωση, χωρίς απόθεμα· τίποτα δεν οριστικοποιείται. Μόνο Ιδιοκτήτης/Super Admin. Εκτέλεση μόνο με mws_confirm μετά από ρητό ναι.',
+    description: 'Ετοιμάζει (ΔΕΝ εκτελεί) πρόχειρα για έως 20 παραστατικά myDATA που δεν έχουν πρόχειρο, από τα αποθηκευμένα στοιχεία τους (όπως το κουμπί «Πρόχειρο από στοιχεία myDATA» στη Θυρίδα): σωστή ημερομηνία, αριθμός και ΜΑΡΚ, γραμμές όπου το XML ή το ήδη κατεβασμένο PDF τις έχει. Αν ο προμηθευτής δεν υπάρχει στο κατάστημα, το πρόχειρο γίνεται χωρίς προμηθευτή και επιλέγεται μέσα σε αυτό. Δώσε τα inboxId από το mws_mydata_coverage και το ίδιο διάστημα. Όσα φαίνονται ήδη περασμένα (ίδιος αριθμός ή ίδιο ποσό και κοντινή ημερομηνία) εξαιρούνται και αναφέρονται. Χωρίς AI, χωρίς χρέωση, χωρίς απόθεμα· τίποτα δεν οριστικοποιείται. Μόνο Ιδιοκτήτης/Super Admin. Εκτέλεση μόνο με mws_confirm μετά από ρητό ναι.',
     inputSchema: {type: 'object', additionalProperties: false, required: ['storeId', 'from', 'to', 'inboxIds'], properties: {storeId: {type: 'string'},
       from: {type: 'string', pattern: '^\\d{4}-\\d{2}-\\d{2}$'}, to: {type: 'string', pattern: '^\\d{4}-\\d{2}-\\d{2}$'},
       inboxIds: {type: 'array', minItems: 1, maxItems: MAX_XML_DRAFTS, items: {type: 'string'}, description: 'inboxId από το mws_mydata_coverage'}}},
@@ -121,7 +121,7 @@ export const mydataPrefillConfirm = {
     for (const d of picked.drafts) {
       const base = {inboxId: d.inboxId, invoiceNumber: d.invoiceNumber, totalGross: d.totalGross};
       const r = await call(grant, ctx, item.storeId, {method: 'POST', path: `/api/commerce/documents/inbox/${encodeURIComponent(d.inboxId)}/original`,
-        body: {storeId: item.storeId, storedXmlReview: true, ...(/^5\./.test(d.invoiceType) ? {includeCredits: true} : {})}, timeout: 60_000});
+        body: {storeId: item.storeId, storedXmlReview: true, ownerDraft: true, ...(/^5\./.test(d.invoiceType) ? {includeCredits: true} : {})}, timeout: 60_000});
       if (!r.ok) {results.push({...base, ok: false, why: r.message || 'Απορρίφθηκε.'}); continue;}
       const orderId = r.data?.purchaseOrderId || null;
       if (r.data?.reconciliationRequired || !orderId) {results.push({...base, ok: false, why: 'Βρέθηκε πιθανή αντίστοιχη αγορά· χρειάζεται έλεγχος στη Θυρίδα.'}); continue;}
