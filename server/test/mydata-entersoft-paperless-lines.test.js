@@ -33,3 +33,40 @@ test('entersoft paperless: anything that does not reconcile leaves the draft unt
   assert.equal(parseEntersoftPaperlessLines(text, 1, {...totals, grossAmount: 73.47}), null, 'myDATA total');
   assert.equal(parseEntersoftPaperlessLines(text, 2, totals), null, 'more pages');
 });
+
+// 28/12/2026: retail variant (JUMBO): Greek «ΜΜ», quantity 2 dp, price up to 5 dp, the totals follow the
+// rows, singular labels and EUR-suffixed VAT analysis (synthetic rows).
+const retailHeader = header.map(label => (label === 'MM' ? 'ΜΜ' : label));
+const retailRows = [
+  ['1000001', 'ΣΟΚΟΛΑΤΑΚΙ ΔΟΚΙΜΗΣ', 'X04.377', 'TEM', '120,00', '0,4336', '52,03', '0,00', '52,03', '13%'],
+  ['1000002', 'ΣΤΟΛΙΔΙ ΔΟΚΙΜΗΣ', 'Y-21T', 'TEM', '2,00', '0,79845', '1,60', '0,00', '1,60', '24%'],
+  ['1000003', 'ΠΕΡΙΒΑΛΛΟΝΤΙΚΟ ΤΕΛΟΣ', 'ECO-TAX.', 'TEM', '2,00', '0,07259', '0,15', '0,00', '0,15', '24%'],
+];
+const retailFooter = ['Αξία προ έκπτωσης', '53,78EUR', 'Έκπτωση', '0,00EUR', 'Επιβάρυνση', '0,00EUR', 'Καθαρή Αξία', '53,78EUR',
+  'Φ.Π.Α', '7,18EUR', 'ΤΕΛΙΚΗ ΑΞΙΑ', '60,96EUR', 'ΑΝΑΛΥΣΗ ΦΠΑ', 'ΦΠΑ%', 'ΚΑΘΑΡΟ ΠΟΣΟ ΑΝΑ ΦΠΑ', 'ΑΞΙΑ ΦΠΑ',
+  '24%', '1,75EUR', '0,42EUR', '13%', '52,03EUR', '6,76EUR', 'ΣΤΟΙΧΕΙΑ ΠΛΗΡΩΜΗΣ'];
+const retail = ['ΠΑΡΑΤΗΡΗΣΕΙΣ', ...retailHeader, ...retailRows.flat(), ...retailFooter].join('\n');
+const retailTotals = {netAmount: 53.78, vatAmount: 7.18, grossAmount: 60.96};
+
+test('entersoft retail: 5-decimal prices, two VAT groups and the fee row', () => {
+  assert.deepEqual(parseEntersoftPaperlessLines(retail, 1, retailTotals)?.lines.map(l => [l.itemCode, l.quantity, l.netAmount, l.vatRate, l.vatAmount]), [
+    ['1000001', 120, 52.03, 13, 6.76],
+    ['1000002', 2, 1.6, 24, 0.38],
+    ['1000003', 2, 0.15, 24, 0.04],
+  ]);
+  for (const variant of [retail.replace('0,79845', '0,81845'), retail.replace('\n13%\n52,03EUR\n6,76EUR', '\n13%\n52,03EUR\n6,77EUR'),
+    retail.replace('\nΈκπτωση\n', '\nΈκπτωσεις/Κρατήσεις\n'), retail.replace('120,00', '120,0000')])
+    assert.equal(parseEntersoftPaperlessLines(variant, 1, retailTotals), null);
+});
+
+test('entersoft fee lines (recType 2) fold into the one item aggregate of their VAT category only', async () => {
+  const {entersoftLinesWithFees} = await import('../src/mydata-original.js');
+  const detail = (n, net, cat, vat, extra = '') => `<invoiceDetails><lineNumber>${n}</lineNumber>${extra}<netValue>${net}</netValue><vatCategory>${cat}</vatCategory><vatAmount>${vat}</vatAmount></invoiceDetails>`;
+  const xml = `<invoice>${detail(1, '52.33', 1, '12.55')}${detail(2, '61.2', 2, '7.96')}${detail(3, '0.15', 1, '0.04', '<recType>2</recType>')}</invoice>`;
+  assert.deepEqual(entersoftLinesWithFees(xml).map(l => [l.lineNumber, l.netValue, l.vatCategory, l.vatAmount]), [[1, 52.48, 1, 12.59], [2, 61.2, 2, 7.96]]);
+  const plain = `<invoice>${detail(1, '52.33', 1, '12.55')}${detail(2, '61.2', 2, '7.96')}</invoice>`;
+  assert.equal(entersoftLinesWithFees(plain).length, 2);
+  // A fee without its own item group, or another record type, leaves the XML lines unchanged.
+  assert.equal(entersoftLinesWithFees(`<invoice>${detail(1, '61.2', 2, '7.96')}${detail(2, '0.15', 1, '0.04', '<recType>2</recType>')}</invoice>`).length, 2);
+  assert.equal(entersoftLinesWithFees(`<invoice>${detail(1, '52.33', 1, '12.55')}${detail(2, '0.15', 1, '0.04', '<recType>3</recType>')}</invoice>`).length, 2);
+});
