@@ -53,4 +53,7 @@ test('25/12: stored-PDF drafts without lines are retried once per reader version
   const sync = src.slice(src.indexOf('export function syncMyDataStore'));
   assert.match(sync, /await prefillEmptyDraftsFromStoredPdf\(prisma,req,store\.id\)/);
   assert.match(sync, /pdfLinesPrefilled/);
+  // 28/12/2026: newest drafts first, so a new reader version reaches recent invoices before old backlog.
+  const sweep = src.slice(src.indexOf('export async function prefillEmptyDraftsFromStoredPdf'));
+  assert.match(sweep.slice(0, sweep.indexOf('let filled')), /ORDER BY m\."issueDate" DESC,m\."fetchedAt" DESC,m\."id" LIMIT/);
 });
