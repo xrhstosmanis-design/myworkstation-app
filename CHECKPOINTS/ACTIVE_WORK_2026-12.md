@@ -308,9 +308,14 @@ Branch `feat/store-email-20261225`. Αντικαθιστά το #4606. Κεντ�
 
 Σε PR, περιμένει έγκριση. Λεπτομέρειες: `CHECKPOINTS/CHANGES/2026-12-27-node24.md`.
 
+## 27/12/2026 — Ταμείο: προειδοποίηση αρνητικού margin σε φορτωμένη βάση
+
+Σε PR, περιμένει έγκριση. Λεπτομέρειες: `CHECKPOINTS/CHANGES/2026-12-27-margin-notice-busy-database.md`.
+
 ## 27/12/2026 — render.yaml: πραγματικά πακέτα και Node 24
 
 Σε PR, περιμένει έγκριση. Λεπτομέρειες: `CHECKPOINTS/CHANGES/2026-12-27-render-yaml-real-plans.md`.
+
 
 ## 24/12/2026 — POS: άσκοπες κλήσεις και σφάλματα που δεν φαίνονταν · ASSIGNED Claude · AWAITING CI
 
