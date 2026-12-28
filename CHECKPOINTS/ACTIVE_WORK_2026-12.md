@@ -2,9 +2,9 @@
 
 Συνέχεια του [`ACTIVE_WORK_2026.md`](ACTIVE_WORK_2026.md), που έφτασε τα ~460 KB και παραμένει **ανέπαφο ιστορικό** (358 εγγραφές έως 18/12/2026). Εφαρμογή του κοινού κανόνα συνέχειας στο [`COMMON_WORK_RULE.md`](../docs/roadmap/COMMON_WORK_RULE.md): όταν το Markdown μεγαλώσει, συνεχίζουμε σε νέο αρχείο με σύνδεσμο προς το προηγούμενο.
 
-## 28/12/2026 — Μαζική διάταξη κατηγοριών (Super Admin) · ASSIGNED Claude · AWAITING LAB
+## 28/12/2026 — Softone απλή φόρμα s1ecos (ΚΩΣΤΑΡΟΓΛΟΥ) · ASSIGNED Claude · AWAITING LAB
 
-Branch `feat/category-layout-20261228`. Δημιουργία κατηγοριών και μετακίνηση καρτών ΚΑΤ και DAILY BITE· το seed εκκίνησης του ΚΑΤ δεν ξαναγράφει κατηγορία. [Checkpoint](CHANGES/2026-12-28-category-layout.md)
+Branch `claude/softone-simple-lines-1798484641`. ΚΑΤ: 30 τιμολόγια 082788067. [Checkpoint](CHANGES/2026-12-28-softone-simple-lines.md)
 
 ## 28/12/2026 — Entersoft λιανικής (JUMBO Κ 85421) · ASSIGNED Claude · AWAITING LAB
 
@@ -36,6 +36,10 @@ Branch `feat/excise-line-allocate-20261228`. Η γραμμή ΕΦΚ μοιράζ
 ## 28/12/2026 — Αναγνώστης Epsilon φόρμα 159 (Ε.Ι. ΠΑΠΑΔΟΠΟΥΛΟΣ) · ASSIGNED Claude · AWAITING LAB
 
 Branch `claude/epsilon-tm-lines-1798445652`. 8 πρόχειρα ΠΑΝΟΡΜΟΥ (094031399). [Checkpoint](CHANGES/2026-12-28-epsilon-tm-lines.md)
+
+## 28/12/2026 — Μαζική διάταξη κατηγοριών (Super Admin) · ASSIGNED Claude · AWAITING LAB
+
+Branch `feat/category-layout-20261228`. Δημιουργία κατηγοριών και μετακίνηση καρτών ΚΑΤ και DAILY BITE· το seed εκκίνησης του ΚΑΤ δεν ξαναγράφει κατηγορία. [Checkpoint](CHANGES/2026-12-28-category-layout.md)
 
 ## 27/12/2026 — Αναγνώστης impact για τιμολόγια 1.1 (πακέτα/τεμάχια) · ASSIGNED Claude · AWAITING LAB
 
@@ -383,6 +387,10 @@ Branch `feat/store-email-20261225`. Αντικαθιστά το #4606. Κεντ�
 ## 28/12/2026 — Συνδέσεις προμηθευτών: η εκκίνηση προσθέτει μόνο ό,τι λείπει
 
 Σε PR, περιμένει έγκριση. Λεπτομέρειες: `CHECKPOINTS/CHANGES/2026-12-28-supplier-links-startup.md`.
+
+## 28/12/2026 — Εκκίνηση: αφαιρέθηκαν οι ολοκληρωμένες διορθώσεις μίας χρήσης
+
+Σε PR, περιμένει έγκριση. Σταματά και η αυτόματη αφαίρεση αποθέματος ΚΑΤ από παλιές online παραγγελίες. Εκκρεμεί απόφαση για τη διόρθωση των 20 κινήσεων της 27/12. Λεπτομέρειες: `CHECKPOINTS/CHANGES/2026-12-28-startup-one-off-corrections.md`.
 
 ## 24/12/2026 — POS: άσκοπες κλήσεις και σφάλματα που δεν φαίνονταν · ASSIGNED Claude · AWAITING CI
 
