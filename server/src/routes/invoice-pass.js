@@ -54,6 +54,12 @@ export async function ensureInvoicePassSchema(db) {
     "createdBy" TEXT, "createdAt" TIMESTAMPTZ NOT NULL DEFAULT NOW(), "deviceId" TEXT, "startedAt" TIMESTAMPTZ,
     "finishedAt" TIMESTAMPTZ, "doneCount" INTEGER, "log" TEXT)`);
   await db.$executeRawUnsafe(`CREATE INDEX IF NOT EXISTS "InvoicePassBatch_store_idx" ON "InvoicePassBatch" ("storeId","createdAt")`);
+  await db.$executeRawUnsafe(`CREATE TABLE IF NOT EXISTS "InvoicePassRead" (
+    "id" TEXT PRIMARY KEY, "companyId" TEXT NOT NULL, "storeId" TEXT NOT NULL,
+    "status" TEXT NOT NULL DEFAULT 'READY' CHECK ("status" IN ('READY','RUNNING','DONE','FAILED','CANCELLED')),
+    "what" TEXT NOT NULL, "createdBy" TEXT, "createdAt" TIMESTAMPTZ NOT NULL DEFAULT NOW(), "deviceId" TEXT,
+    "startedAt" TIMESTAMPTZ, "finishedAt" TIMESTAMPTZ, "counts" JSONB, "data" JSONB, "log" TEXT)`);
+  await db.$executeRawUnsafe(`CREATE INDEX IF NOT EXISTS "InvoicePassRead_store_idx" ON "InvoicePassRead" ("storeId","createdAt")`);
 }
 
 // Το πρόγραμμα των Windows, όπως είναι σε αυτή την έκδοση του server. Οι υπολογιστές ενημερώνονται μόνοι τους από εδώ.
@@ -68,6 +74,14 @@ export function invoicePassRelease(root = new URL("../../../tools/windows-invoic
   if (!version) throw new Error("InvoicePass: λείπει η έκδοση του προγράμματος.");
   return {version, files};
 }
+
+// Διάβασμα από το Kiosk Manager: πίνακες όπως τους δείχνει το πρόγραμμα (στήλες και γραμμές), χωρίς καμία αλλαγή εκεί
+export const READ_SETS = ["history", "items"];
+const table = z.object({cols: z.array(text(80)).min(1).max(60), rows: z.array(z.array(z.string().max(400)).max(60)).max(30_000)}).strict()
+  .refine(t => t.rows.every(row => row.length === t.cols.length), "Οι γραμμές δεν ταιριάζουν με τις στήλες.");
+const readResult = z.object({ok: z.boolean(), log: z.string().max(MAX_LOG), data: z.object({history: table.optional(), items: table.optional()}).strict().default({})}).strict();
+const readSummary = r => ({readId: r.id, status: r.status, what: r.what.split(","), counts: r.counts ?? null, createdAt: r.createdAt, startedAt: r.startedAt ?? null, finishedAt: r.finishedAt ?? null});
+const plain = value => String(value).normalize("NFD").replace(/\p{Mn}/gu, "").toUpperCase();
 
 const summary = b => ({batchId: b.id, status: b.status, invoiceCount: b.invoiceCount, gross: Number(b.grossCents) / 100, doneCount: b.doneCount ?? null,
   createdAt: b.createdAt, startedAt: b.startedAt ?? null, finishedAt: b.finishedAt ?? null});
@@ -99,7 +113,8 @@ export function createInvoicePassRouter({db = prisma, authenticate = auth, store
       WHERE "storeId"=${id} AND "revokedAt" IS NULL AND ("deviceHash" IS NOT NULL OR "pairingExpiresAt">NOW()) ORDER BY "createdAt"`;
     const batches = await db.$queryRaw`SELECT "id","status","invoiceCount","grossCents","doneCount","createdAt","startedAt","finishedAt" FROM "InvoicePassBatch"
       WHERE "storeId"=${id} ORDER BY "createdAt" DESC LIMIT 20`;
-    res.json({store: req.ipStore.name, devices, batches: batches.map(summary)});
+    const reads = await db.$queryRaw`SELECT "id","status","what","counts","createdAt","startedAt","finishedAt" FROM "InvoicePassRead" WHERE "storeId"=${id} ORDER BY "createdAt" DESC LIMIT 5`;
+    res.json({store: req.ipStore.name, devices, batches: batches.map(summary), reads: reads.map(readSummary)});
   }));
   manage.get("/batches/:batchId", run(async (req, res) => {
     const [b] = await db.$queryRaw`SELECT * FROM "InvoicePassBatch" WHERE "id"=${req.params.batchId} AND "storeId"=${req.ipStore.id}`;
@@ -148,6 +163,36 @@ export function createInvoicePassRouter({db = prisma, authenticate = auth, store
     const n = await db.$executeRaw`UPDATE "InvoicePassBatch" SET "status"='CANCELLED',"finishedAt"=NOW() WHERE "id"=${req.params.batchId} AND "storeId"=${req.ipStore.id} AND "status"='READY'`;
     return n ? res.json({ok: true}) : res.status(409).json({error: "Ακυρώνεται μόνο παρτίδα που δεν έχει ξεκινήσει."});
   }));
+  manage.post("/reads", run(async (req, res) => {
+    const input = z.object({what: z.array(z.enum(READ_SETS)).min(1).max(READ_SETS.length)}).strict().safeParse(req.body);
+    if (!input.success) return res.status(400).json({error: "Διάλεξε τι να διαβάσει: αγορές (history) ή είδη (items)."});
+    const {id, companyId} = req.ipStore, what = READ_SETS.filter(k => input.data.what.includes(k)).join(",");
+    const row = await db.$transaction(async tx => {
+      await tx.$queryRaw`SELECT 1::integer FROM pg_advisory_xact_lock(hashtext(${"invoicepass:" + id}))`;
+      const [open] = await tx.$queryRaw`SELECT "id" FROM "InvoicePassRead" WHERE "storeId"=${id} AND "status" IN ('READY','RUNNING') LIMIT 1`;
+      if (open) return null;
+      const [r] = await tx.$queryRaw`INSERT INTO "InvoicePassRead" ("id","companyId","storeId","what","createdBy") VALUES (${randomUUID()},${companyId},${id},${what},${req.user.id ?? req.user.userId ?? null}) RETURNING *`;
+      return r;
+    });
+    return row ? res.status(201).json(readSummary(row)) : res.status(409).json({error: "Υπάρχει ήδη διάβασμα που περιμένει ή τρέχει."});
+  }));
+  manage.post("/reads/:readId/cancel", run(async (req, res) => {
+    const n = await db.$executeRaw`UPDATE "InvoicePassRead" SET "status"='CANCELLED',"finishedAt"=NOW() WHERE "id"=${req.params.readId} AND "storeId"=${req.ipStore.id} AND "status" IN ('READY','RUNNING')`;
+    return n ? res.json({ok: true}) : res.status(409).json({error: "Το διάβασμα έχει ήδη τελειώσει."});
+  }));
+  manage.get("/reads/:readId", run(async (req, res) => {
+    const [r] = await db.$queryRaw`SELECT * FROM "InvoicePassRead" WHERE "id"=${req.params.readId} AND "storeId"=${req.ipStore.id}`;
+    if (!r) return res.status(404).json({error: "Δεν βρέθηκε το διάβασμα."});
+    const set = req.query.set;
+    if (set === undefined) return res.json({...readSummary(r), columns: Object.fromEntries(Object.entries(r.data ?? {}).map(([k, t]) => [k, t.cols])), log: r.log ?? null});
+    const t = READ_SETS.includes(set) ? r.data?.[set] : null;
+    if (!t) return res.status(404).json({error: "Αυτά τα στοιχεία δεν έχουν διαβαστεί."});
+    const offset = Math.max(0, Number.parseInt(req.query.offset, 10) || 0), limit = Math.min(1000, Math.max(1, Number.parseInt(req.query.limit, 10) || 200));
+    const words = plain(req.query.q ?? "").split(/\s+/).filter(Boolean), wanted = String(req.query.cols ?? "").split("|").filter(c => t.cols.includes(c));
+    const pick = (wanted.length ? wanted : t.cols).map(c => t.cols.indexOf(c));
+    const rows = words.length ? t.rows.filter(row => {const x = plain(row.join(" ")); return words.every(w => x.includes(w));}) : t.rows;
+    res.json({readId: r.id, set, readAt: r.finishedAt, total: rows.length, offset, cols: pick.map(i => t.cols[i]), rows: rows.slice(offset, offset + limit).map(row => pick.map(i => row[i]))});
+  }));
   router.use("/stores/:storeId", manage);
 
   // --- Ο υπολογιστής του καταστήματος: μόνο με το δικό του κλειδί ---
@@ -179,9 +224,10 @@ export function createInvoicePassRouter({db = prisma, authenticate = auth, store
     await db.$executeRaw`UPDATE "InvoicePassDevice" SET "lastSeenAt"=NOW(),"version"=${version} WHERE "id"=${d.id}`;
     const [b] = await db.$queryRaw`SELECT * FROM "InvoicePassBatch" WHERE "storeId"=${d.storeId} AND ("status"='READY' OR ("status"='RUNNING' AND "deviceId"=${d.id}))
       ORDER BY ("status"='RUNNING') DESC,"createdAt" LIMIT 1`;
+    const [read] = await db.$queryRaw`SELECT "id" AS "readId","status","what" FROM "InvoicePassRead" WHERE "storeId"=${d.storeId} AND ("status"='READY' OR ("status"='RUNNING' AND "deviceId"=${d.id})) ORDER BY "createdAt" LIMIT 1`;
     let latest = null;
     try {latest = current().version;} catch (error) {console.error("InvoicePass release:", error.message);}
-    res.json({store: d.store, name: d.name, latest, batch: b ? {...summary(b), ...b.payload} : null});
+    res.json({store: d.store, name: d.name, latest, read: read ?? null, batch: b ? {...summary(b), ...b.payload} : null});
   }));
   router.post("/device/update", device, run(async (_req, res) => {res.json(current());}));
   router.post("/device/batches/:batchId/start", device, run(async (req, res) => {
@@ -200,6 +246,25 @@ export function createInvoicePassRouter({db = prisma, authenticate = auth, store
       "doneCount"=LEAST(${done}::integer,"invoiceCount"),"log"=${log.replaceAll("\u0000", "")},"finishedAt"=NOW()
       WHERE "id"=${req.params.batchId} AND "storeId"=${d.storeId} AND "deviceId"=${d.id} AND "status" IN ('RUNNING','DONE','PARTIAL')`;
     return n ? res.json({ok: true}) : res.status(409).json({error: "Η παρτίδα δεν τρέχει σε αυτόν τον υπολογιστή."});
+  }));
+  router.post("/device/reads/:readId/start", device, run(async (req, res) => {
+    const d = req.ipDevice;
+    const n = await db.$executeRaw`UPDATE "InvoicePassRead" SET "status"='RUNNING',"deviceId"=${d.id},"startedAt"=COALESCE("startedAt",NOW())
+      WHERE "id"=${req.params.readId} AND "storeId"=${d.storeId} AND ("status"='READY' OR ("status"='RUNNING' AND "deviceId"=${d.id}))`;
+    return n ? res.json({ok: true}) : res.status(409).json({error: "Το διάβασμα έχει ήδη γίνει ή ακυρώθηκε."});
+  }));
+  router.post("/device/reads/:readId/result", device, run(async (req, res) => {
+    const input = readResult.safeParse(req.body);
+    if (!input.success) return res.status(400).json({error: issue(input.error)});
+    const d = req.ipDevice, {ok, log, data} = input.data, counts = Object.fromEntries(Object.entries(data).map(([k, t]) => [k, t.rows.length]));
+    const json = value => JSON.stringify(value).replaceAll("\\u0000", "");
+    const n = await db.$executeRaw`UPDATE "InvoicePassRead" SET "status"=${ok ? "DONE" : "FAILED"},"counts"=${json(counts)}::jsonb,"data"=${json(data)}::jsonb,"log"=${log.replaceAll("\u0000", "")},"finishedAt"=NOW()
+      WHERE "id"=${req.params.readId} AND "storeId"=${d.storeId} AND "deviceId"=${d.id} AND "status" IN ('RUNNING','DONE','FAILED')`;
+    if (!n) return res.status(409).json({error: "Το διάβασμα δεν τρέχει σε αυτόν τον υπολογιστή."});
+    // Τα στοιχεία είναι μεγάλα: κρατά μόνο τα δύο τελευταία διαβάσματα του καταστήματος
+    await db.$executeRaw`UPDATE "InvoicePassRead" SET "data"=NULL WHERE "storeId"=${d.storeId} AND "data" IS NOT NULL AND "id" NOT IN
+      (SELECT "id" FROM "InvoicePassRead" WHERE "storeId"=${d.storeId} AND "data" IS NOT NULL ORDER BY "finishedAt" DESC LIMIT 2)`;
+    res.json({ok: true, counts});
   }));
   return router;
 }

@@ -72,6 +72,26 @@ test('InvoicePass over HTTP/PG: pairing once, own store only, one runner, repeat
     assert.equal(update.status, 200); assert.deepEqual(update.data, invoicePassRelease());
     assert.equal((await call('POST', '/device/next', {token: one.token, body: {version: '1'}})).data.latest, update.data.version);
 
+    // Διάβασμα από το Kiosk Manager: ένα κάθε φορά, δικό του κατάστημα, σελίδες και αναζήτηση
+    assert.equal((await call('POST', '/stores/kat/reads', {user: 'manager', body: {what: ['items']}})).status, 403);
+    assert.equal((await call('POST', '/stores/kat/reads', {user: 'owner', body: {what: ['payments']}})).status, 400);
+    const ask = await call('POST', '/stores/kat/reads', {user: 'owner', body: {what: ['items', 'history']}}); assert.equal(ask.status, 201); assert.deepEqual(ask.data.what, ['history', 'items']);
+    assert.equal((await call('POST', '/stores/kat/reads', {user: 'owner', body: {what: ['items']}})).status, 409);
+    assert.deepEqual((await call('POST', '/device/next', {token: one.token})).data.read, {readId: ask.data.readId, status: 'READY', what: 'history,items'});
+    const read = `/device/reads/${ask.data.readId}`, data = {items: {cols: ['ID', 'Περιγραφή'], rows: [['1', 'ΝΕΡΌ 500ML'], ['2', 'Κεφίρ φράουλα'], ['3', 'Κεφίρ']]}};
+    assert.equal((await call('POST', read + '/result', {token: one.token, body: {ok: true, log: 'x', data}})).status, 409);
+    assert.equal((await call('POST', read + '/start', {token: one.token})).status, 200);
+    assert.equal((await call('POST', read + '/start', {token: two.token})).status, 409);
+    assert.equal((await call('POST', read + '/result', {token: one.token, body: {ok: true, log: 'x', data: {items: {cols: ['ID'], rows: [['1', '2']]}}}})).status, 400);
+    assert.deepEqual((await call('POST', read + '/result', {token: one.token, body: {ok: true, log: 'x\u0000', data}})).data, {ok: true, counts: {items: 3}});
+    const page = async query => (await call('GET', `/stores/kat/reads/${ask.data.readId}?${new URLSearchParams(query)}`, {user: 'owner'})).data;
+    assert.deepEqual((await page({set: 'items', q: 'ΚΕΦΙΡ φραουλα'})).rows, [['2', 'Κεφίρ φράουλα']]);
+    const p2 = await page({set: 'items', offset: 1, limit: 1, cols: 'Περιγραφή|ΑΛΛΟ'}); assert.deepEqual([p2.total, p2.cols, p2.rows], [3, ['Περιγραφή'], [['Κεφίρ φράουλα']]]);
+    assert.equal((await call('GET', `/stores/kat/reads/${ask.data.readId}?set=history`, {user: 'owner'})).status, 404);
+    assert.equal((await call('GET', `/stores/foreign/reads/${ask.data.readId}`, {user: 'foreign'})).status, 404);
+    assert.equal((await call('GET', '/stores/kat/overview', {user: 'owner'})).data.reads[0].status, 'DONE');
+    assert.equal((await call('POST', '/device/next', {token: one.token})).data.read, null);
+
     const sent = await call('POST', '/stores/kat/batches', {user: 'owner', body: {invoices: [invoice(), invoice('102')], fix: [{Name: 'Χ', Bad: '1 A1', Good: '1'}]}});
     assert.equal(sent.status, 201); assert.equal(sent.data.gross, 23.28);
     assert.equal((await call('POST', '/stores/kat/batches', {user: 'owner', body: {invoices: [invoice('102')]}})).status, 409);

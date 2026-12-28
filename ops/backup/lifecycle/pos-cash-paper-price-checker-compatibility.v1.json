@@ -2313,6 +2313,111 @@
           "expression": "(status = ANY (ARRAY['READY'::text, 'RUNNING'::text, 'DONE'::text, 'PARTIAL'::text, 'CANCELLED'::text]))"
         }
       ]
+    },
+    {
+      "name": "InvoicePassRead",
+      "source": "server/src/routes/invoice-pass.js",
+      "columns": [
+        [
+          "id",
+          "text",
+          true,
+          null
+        ],
+        [
+          "companyId",
+          "text",
+          true,
+          null
+        ],
+        [
+          "storeId",
+          "text",
+          true,
+          null
+        ],
+        [
+          "status",
+          "text",
+          true,
+          "'READY'::text"
+        ],
+        [
+          "what",
+          "text",
+          true,
+          null
+        ],
+        [
+          "createdBy",
+          "text",
+          false,
+          null
+        ],
+        [
+          "createdAt",
+          "timestamp with time zone",
+          true,
+          "now()"
+        ],
+        [
+          "deviceId",
+          "text",
+          false,
+          null
+        ],
+        [
+          "startedAt",
+          "timestamp with time zone",
+          false,
+          null
+        ],
+        [
+          "finishedAt",
+          "timestamp with time zone",
+          false,
+          null
+        ],
+        [
+          "counts",
+          "jsonb",
+          false,
+          null
+        ],
+        [
+          "data",
+          "jsonb",
+          false,
+          null
+        ],
+        [
+          "log",
+          "text",
+          false,
+          null
+        ]
+      ],
+      "primaryKey": [
+        "id"
+      ],
+      "indexes": [
+        {
+          "name": "InvoicePassRead_store_idx",
+          "columns": [
+            "storeId",
+            "createdAt"
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "name": "InvoicePassRead_status_check",
+          "columns": [
+            "status"
+          ],
+          "expression": "(status = ANY (ARRAY['READY'::text, 'RUNNING'::text, 'DONE'::text, 'FAILED'::text, 'CANCELLED'::text]))"
+        }
+      ]
     }
   ]
 }
