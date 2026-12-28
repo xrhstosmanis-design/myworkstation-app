@@ -378,6 +378,27 @@ export async function readImpactCreditOriginal(row,attachment){
 // Entersoft originals through e-invoicing.gr (e.g. ΚΑΠΝΟΠΟΛΙΣ): myDATA has one bare
 // aggregate per VAT category. Returns the groups {rate,net,vat,category} only when
 // they are numbered 1..n, distinct, and add up to the document totals.
+// 28/12/2026: Entersoft retail originals (JUMBO) print the environmental fee (myDATA recType 2, e.g.
+// «ΠΕΡΙΒΑΛΛΟΝΤΙΚΟ ΤΕΛΟΣ» 0,15 €) as an ordinary row of its VAT group. Fold each such fee line into the
+// one item aggregate of the same VAT category; any other shape leaves the XML lines unchanged.
+export function entersoftLinesWithFees(xml){
+  const lines=invoiceDetailLines(xml);
+  const recTypes=[...String(xml||"").matchAll(/<(?:[A-Za-z0-9_-]+:)?invoiceDetails(?:\s[^>]*)?>([\s\S]*?)<\/(?:[A-Za-z0-9_-]+:)?invoiceDetails>/gi)]
+    .map(([,detail])=>/<(?:[A-Za-z0-9_-]+:)?recType>\s*([0-9]+)\s*</i.exec(detail)?.[1]||null);
+  if(recTypes.length!==lines.length||!recTypes.includes('2'))return lines;
+  const items=lines.filter((_,index)=>recTypes[index]===null);
+  if(recTypes.some(type=>type!==null&&type!=='2'))return lines;
+  const cents=value=>Math.round(Number(value)*100);
+  const merged=items.map(line=>({...line}));
+  for(const [index,fee] of lines.entries()){
+    if(recTypes[index]!=='2')continue;
+    const owners=merged.filter(line=>line.vatCategory===fee.vatCategory);
+    if(owners.length!==1||fee.description||fee.itemCode||fee.netValue==null||fee.vatAmount==null||cents(fee.netValue)<=0||cents(fee.vatAmount)<0)return lines;
+    owners[0].netValue=(cents(owners[0].netValue)+cents(fee.netValue))/100;
+    owners[0].vatAmount=(cents(owners[0].vatAmount)+cents(fee.vatAmount))/100;
+  }
+  return merged.map((line,index)=>({...line,lineNumber:index+1}));
+}
 export function entersoftAggregateGroups(lines,row){
   const cents=value=>Math.round(Number(value)*100);
   if(!Array.isArray(lines)||!lines.length||lines.length>4)return null;
@@ -409,7 +430,7 @@ export async function readEntersoftOriginal(row,attachment){
     const xml=row.rawPayload?.xml??row.xml;
     const provider=new URL(originalDownloadUrl(xml,row.issuerVat));
     if(provider.hostname!=='e-invoicing.gr')return null;
-    const groups=entersoftAggregateGroups(invoiceDetailLines(xml),row);
+    const groups=entersoftAggregateGroups(entersoftLinesWithFees(xml),row);
     if(!groups)return null;
     const prefix='data:application/pdf;base64,';
     const data=attachment?.contentData;
@@ -1097,7 +1118,7 @@ export async function prefillMyDataDraftFromXml(db,{companyId,storeId,orderId,ac
 // 25/12/2026: version of the local PDF line readers. Raise it whenever a reader is added or widened,
 // so empty drafts whose PDF was stored before that reader existed are retried once, automatically,
 // by the myDATA sync (also the 15′ sweep) — not by hand.
-export const LOCAL_PDF_READERS_VERSION='2026-12-28-impact-credit-variants';
+export const LOCAL_PDF_READERS_VERSION='2026-12-28-entersoft-retail';
 export async function prefillStoredMyDataDraft(db,{companyId,storeId,orderId,actorId,operatorId=null},verify){
   return db.$transaction(async tx=>{
     await verify(tx);
@@ -1262,7 +1283,7 @@ async function prefillReviewDraft(tx,row,job,companyId,storeId,orderId,supplierI
   // Entersoft (e-invoicing.gr) 1.1 with one aggregate per VAT category: the
   // reconciled printed rows replace the aggregates.
   if(!viewerLines&&source.rawPayload.source==='AADE_MYDATA_PRODUCTION'&&['1.1','1.4'].includes(String(source.invoiceType))&&!aggregatePdf
-    &&diagnostics.prefillSource!=='PROVIDER_PDF'&&source.rawPayload.xml.includes('://e-invoicing.gr/')&&entersoftAggregateGroups(xmlLines,source)){
+    &&diagnostics.prefillSource!=='PROVIDER_PDF'&&source.rawPayload.xml.includes('://e-invoicing.gr/')&&entersoftAggregateGroups(entersoftLinesWithFees(source.rawPayload.xml),source)){
     const [original]=await tx.$queryRaw`SELECT a."checksum",a."contentData" FROM "DocumentAttachment" a JOIN "DocumentInbox" i
       ON i."attachmentId"=a."id" AND i."companyId"=a."companyId" AND i."storeId"=a."storeId"
       WHERE i."id"=${row.inboxId} AND i."companyId"=${companyId} AND i."storeId"=${storeId}
