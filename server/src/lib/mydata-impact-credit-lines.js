@@ -6,6 +6,10 @@ const headerWithoutUnitCode = header.filter((_,index)=>index<header.indexOf('Μ�
 // column: the row then has the second quantity (0,00) but no second unit name.
 const headerWithoutSecondUnit = header.filter((_,index)=>index!==header.indexOf('M.M')&&index!==header.indexOf('(2)'));
 const end = ['Εκπτώσεις','/','Χρεώσεις'];
+// 27/12/2026: Impact invoices (1.1, e.g. ΤΙΜ 1261 blu/OLD HOLBORN) print the stock unit as
+// «Πακέτο» or «Τεμάχιο» and the second unit also as «Κούτα». The quantity read is always the first one.
+const primaryUnits = new Set(['Τεμάχια','Τεμάχιο','Πακέτο']);
+const secondaryUnits = new Set(['Τεμάχια','Κιβώτια','KYTIO','Τεμάχιο','Πακέτο','Κούτα']);
 const vatRates = new Set([0,4,6,9,13,17,24]);
 const at = (tokens, offset, pattern) => pattern.every((value,index) => tokens[offset+index] === value);
 const moneyPattern = /^-?(?:\d{1,3}(?:\.\d{3})+|\d{1,9}),\d{2}$/;
@@ -27,7 +31,8 @@ export function parseImpactCreditLines(text,pageCount,totals){
   const secondUnitColumn=!withoutSecondUnit.length;
   const layout=withCode.length?header:withoutCode.length?headerWithoutUnitCode:headerWithoutSecondUnit;
   const headers=withCode.length?withCode:withoutCode.length?withoutCode:withoutSecondUnit;
-  if(headers.length!==pageCount)return null;
+  // The last page may carry only the totals (e.g. ΤΙΜ 1261), without a repeated table header.
+  if(headers.length!==pageCount&&!(pageCount>1&&headers.length===pageCount-1))return null;
   const lastEnd=tokens.findIndex((_,index)=>index>headers.at(-1)&&at(tokens,index,end));
   if(lastEnd<0)return null;
   const lines=[];
@@ -44,7 +49,7 @@ export function parseImpactCreditLines(text,pageCount,totals){
       if(!(/^(?=[A-Z]{0,4}\d)[A-Z]{0,4}\d{1,15}[A-Z]{0,2}$/.test(code)||/^[Α-Ω]-\d{1,15}$/.test(code)||/^\d{1,6}\.\d{1,6}$/.test(code))
         ||lines.length>=250)return null;
       const description=[];
-      while(offset<stop&&!(moneyPattern.test(tokens[offset])&&tokens[offset+1]==='Τεμάχια')){
+      while(offset<stop&&!(moneyPattern.test(tokens[offset])&&primaryUnits.has(tokens[offset+1]))){
         description.push(tokens[offset++]);
         if(description.length>30)return null;
       }
@@ -55,13 +60,14 @@ export function parseImpactCreditLines(text,pageCount,totals){
       const [qty,unit,secondaryQty,secondaryUnit,unitCode,price,d1,a1,d2,a2,d3,a3,net,discount,vatRate,vat,gross]=row;
       offset+=width;
       const [quantity,secondary,unitCost,netCents,totalDiscount,vatCents,grossCents]=[qty,secondaryQty,price,net,discount,vat,gross].map(amount);
-      if(offset>stop||!description.length||description.join(' ').length>250||unit!=='Τεμάχια'
-        ||!(secondUnitColumn?['Τεμάχια','Κιβώτια','KYTIO'].includes(secondaryUnit):secondaryUnit==='')||unitCode!=='H87'
+      if(offset>stop||!description.length||description.join(' ').length>250||!primaryUnits.has(unit)
+        ||!(secondUnitColumn?secondaryUnits.has(secondaryUnit):secondaryUnit==='')||unitCode!=='H87'
         ||!(quantity>0&&(secondUnitColumn?secondary>0:secondary>=0)&&unitCost>=0&&netCents>=0&&vatCents>=0&&grossCents>=0)
         ||!vatRates.has(Number(vatRate))||!/^\d{1,2}$/.test(vatRate)||grossCents!==netCents+vatCents
         ||![d1,a1,d2,a2,d3,a3].every(value=>moneyPattern.test(value||''))
         ||!close(amount(a1)+amount(a2)+amount(a3),totalDiscount)
-        ||!close(Math.round(quantity*unitCost/100)-totalDiscount,netCents)
+        // The unit price is printed rounded to cents: allow half a cent per unit (20 × 0,266 → 0,27).
+        ||Math.abs(Math.round(quantity*unitCost/100)-totalDiscount-netCents)>Math.max(5,Math.ceil(quantity/200))
         ||!close(Math.round(netCents*Number(vatRate)/100),vatCents))return null;
       lines.push({lineNumber:lines.length+1,itemCode:code,description:description.join(' '),
         quantity:quantity/100,unit:'τεμ.',netAmount:netCents/100,vatRate:Number(vatRate),vatAmount:vatCents/100,grossAmount:grossCents/100});
