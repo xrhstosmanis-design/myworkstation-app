@@ -184,6 +184,8 @@ router.get("/stores/:storeId/sales/recent",async(req,res,next)=>{
         CROSS JOIN LATERAL regexp_matches(st."description",'[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}','g') AS found(ids)
         JOIN page ON page."id"=found.ids[1]
         WHERE st."companyId"=${req.user.companyId} AND st."storeId"=${store.id}
+          -- A movement cannot name a sale before the sale exists; one day covers clock differences.
+          AND st."occurredAt">=(SELECT MIN(LEAST(COALESCE(ps."occurredAt",ps."createdAt"),ps."createdAt")) FROM page JOIN "Sale" ps ON ps."id"=page."id")-INTERVAL '1 day'
         ORDER BY page."id",st."occurredAt",st."id"
       )
       SELECT s."id",s."operatorEmployeeId",s."receiptNumber",s."total",s."subtotal",s."discount",s."audience",s."occurredAt",s."createdAt",
@@ -269,6 +271,7 @@ router.get("/sales/journal",async(req,res,next)=>{
         JOIN page ON page."id"=found.ids[1]
         WHERE tx."companyId"=${req.user.companyId}
           AND (${storeId}::text IS NULL OR tx."storeId"=${storeId})
+          AND tx."occurredAt">=(SELECT MIN(LEAST(COALESCE(ps."occurredAt",ps."createdAt"),ps."createdAt")) FROM page JOIN "Sale" ps ON ps."id"=page."id")-INTERVAL '1 day'
         ORDER BY page."id",tx."storeId",tx."occurredAt"
       )
       SELECT s."id",s."receiptNumber",s."total",s."subtotal",s."discount",s."audience",s."occurredAt",s."createdAt",s."status",

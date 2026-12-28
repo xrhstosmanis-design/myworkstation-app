@@ -67,6 +67,8 @@ test('recent sales keep the first movement of each sale and read the ledger once
   try{
     for(const sql of TABLES)await db.$executeRawUnsafe(sql);
     await fill(sql=>db.$executeRawUnsafe(sql),900);
+    // The ledger is read only from the oldest displayed sale on: older rows cannot belong to these sales.
+    await db.$executeRawUnsafe(`INSERT INTO "StoreTransaction" SELECT 'ancient'||id,"companyId","storeId",'ancient','Παλιά κίνηση '||id,'Αρχαίος',"occurredAt"-interval '400 days','OTHER' FROM "Sale" WHERE id<>'legacy-sale'`);
     check(await readAll(mount({store:{findFirst:async()=>({id:'store',name:'Virtual'})},$executeRawUnsafe:async()=>0,$queryRaw:(...args)=>db.$queryRaw(...args)})));
   }finally{await db.$disconnect();await admin.$executeRawUnsafe(`DROP SCHEMA IF EXISTS "${schema}" CASCADE`);await admin.$disconnect()}
 });
