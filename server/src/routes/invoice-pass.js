@@ -52,7 +52,7 @@ export async function ensureInvoicePassSchema(db) {
     "payload" JSONB NOT NULL, "invoiceCount" INTEGER NOT NULL, "grossCents" BIGINT NOT NULL,
     "createdBy" TEXT, "createdAt" TIMESTAMPTZ NOT NULL DEFAULT NOW(), "deviceId" TEXT, "startedAt" TIMESTAMPTZ,
     "finishedAt" TIMESTAMPTZ, "doneCount" INTEGER, "log" TEXT)`);
-  await db.$executeRawUnsafe(`CREATE INDEX IF NOT EXISTS "InvoicePassBatch_store_idx" ON "InvoicePassBatch" ("storeId","createdAt" DESC)`);
+  await db.$executeRawUnsafe(`CREATE INDEX IF NOT EXISTS "InvoicePassBatch_store_idx" ON "InvoicePassBatch" ("storeId","createdAt")`);
 }
 
 const summary = b => ({batchId: b.id, status: b.status, invoiceCount: b.invoiceCount, gross: Number(b.grossCents) / 100, doneCount: b.doneCount ?? null,

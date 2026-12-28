@@ -107,8 +107,8 @@
     "server/src/backoffice-partner-bootstrap.js": "703a6eab6738aaf6346d7ff4f51aea94b6280dcb49b0c03001eaa9fd43d1173b",
     "server/src/extended-modules-bootstrap.js": "85b05528520a07bbd80ab0198ae9291eab42fda44f6ffc9ce824d5f8950dba3d",
     "server/src/services/dispatch-exchange.js": "2c2862be05b48436d1d300363f199a98c3793a58c82c4af7e36bf2fd3b77af43",
-    "server/src/services/pos-cash-paper-price-checker-compatibility.js": "d2843f2e5762ad7e245431d67f874baf4c7cbc49fa90abe5bc64dc5babf3fa95",
-    "ops/backup/lifecycle/pos-cash-paper-price-checker-compatibility.v1.json": "a72763e89c0d7d2542f11d5af97f61a9bbb61b9094d2a869755eedb86d8b72ae"
+    "server/src/services/pos-cash-paper-price-checker-compatibility.js": "c20f75f50e22541ce4d30d784ed79c4c50ec5e897abc8683c5a02616cee453c9",
+    "ops/backup/lifecycle/pos-cash-paper-price-checker-compatibility.v1.json": "c24603ecc2e41c564453c83969b0429840360f27aea552d770167df91a25317b"
   },
   "runtimeProfilesUnchanged": [
     "BASE",

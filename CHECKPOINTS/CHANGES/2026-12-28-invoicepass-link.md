@@ -13,3 +13,5 @@
 Κατάσταση: CODE / AWAITING CI · LAB NOT TESTED. Αποδοχή: ζεύξη υπολογιστή ΚΑΤ, λήψη παρτίδας, πέρασμα στο Kiosk Manager, επιστροφή αναφοράς.
 
 Έλεγχοι: `invoice-pass-postgres.test.js`, `claude-workstation-invoice-pass.test.js`.
+
+- Οι πίνακες InvoicePassDevice και InvoicePassBatch δηλώθηκαν στον κατάλογο εκκίνησης (pos-cash-paper-price-checker-compatibility.v1.json), ώστε η επόμενη έκδοση να μη σταματά σε άγνωστο πίνακα.
