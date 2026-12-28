@@ -2,6 +2,10 @@
 
 Συνέχεια του [`ACTIVE_WORK_2026.md`](ACTIVE_WORK_2026.md), που έφτασε τα ~460 KB και παραμένει **ανέπαφο ιστορικό** (358 εγγραφές έως 18/12/2026). Εφαρμογή του κοινού κανόνα συνέχειας στο [`COMMON_WORK_RULE.md`](../docs/roadmap/COMMON_WORK_RULE.md): όταν το Markdown μεγαλώσει, συνεχίζουμε σε νέο αρχείο με σύνδεσμο προς το προηγούμενο.
 
+## 28/12/2026 — Super Admin: άδειασμα καταλόγου καταστήματος · ASSIGNED Claude · AWAITING CI
+
+Branch `feat/store-catalog-empty-20261228`. Για παράδοση κενού καταστήματος (ΠΑΝΟΡΜΟΥ). Η έκδοση δεν διαγράφει τίποτα μόνη της. [Checkpoint](CHANGES/2026-12-28-store-catalog-empty.md)
+
 ## 28/12/2026 — Αναγνώστης Entersoft «Paperless» (ΚΑΡΑΔΗΜΑΣ 1.4) · ASSIGNED Claude · AWAITING LAB
 
 Branch `claude/entersoft-paperless-1798447536`. 0 52115239 ΠΑΝΟΡΜΟΥ (027001254). [Checkpoint](CHANGES/2026-12-28-entersoft-paperless-lines.md)
