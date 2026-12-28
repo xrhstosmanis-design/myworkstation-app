@@ -6,6 +6,9 @@
 
 Branch `feat/store-catalog-empty-20261228`. Για παράδοση κενού καταστήματος (ΠΑΝΟΡΜΟΥ). Η έκδοση δεν διαγράφει τίποτα μόνη της. [Checkpoint](CHANGES/2026-12-28-store-catalog-empty.md)
 
+## 28/12/2026 — Αναγνώστης Entersoft «Paperless» (ΚΑΡΑΔΗΜΑΣ 1.4) · ASSIGNED Claude · AWAITING LAB
+
+Branch `claude/entersoft-paperless-1798447536`. 0 52115239 ΠΑΝΟΡΜΟΥ (027001254). [Checkpoint](CHANGES/2026-12-28-entersoft-paperless-lines.md)
 ## 28/12/2026 — Κουμπί «Μοίρασε τον ΕΦΚ» · ASSIGNED Claude · AWAITING CI
 
 Branch `feat/excise-line-allocate-20261228`. Η γραμμή ΕΦΚ μοιράζεται στα είδη από το κατάστημα, σε μία κίνηση. [Checkpoint](CHANGES/2026-12-28-excise-split-button.md)
