@@ -1121,7 +1121,7 @@ export async function prefillMyDataDraftFromXml(db,{companyId,storeId,orderId,ac
 // 25/12/2026: version of the local PDF line readers. Raise it whenever a reader is added or widened,
 // so empty drafts whose PDF was stored before that reader existed are retried once, automatically,
 // by the myDATA sync (also the 15′ sweep) — not by hand.
-export const LOCAL_PDF_READERS_VERSION='2026-12-28-softone-simple';
+export const LOCAL_PDF_READERS_VERSION='2026-12-28-entersoft-nounit';
 export async function prefillStoredMyDataDraft(db,{companyId,storeId,orderId,actorId,operatorId=null},verify){
   return db.$transaction(async tx=>{
     await verify(tx);

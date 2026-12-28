@@ -52,11 +52,16 @@ export function parseEntersoftPaperlessLines(text, pageCount, totals) {
     if (Number.isFinite(rate(token))) { rows.push(row); row = []; }
   }
   if (row.length || !rows.length || rows.length > 250) return null;
+  // 28/12/2026: older originals leave the MM cell empty on every row (e.g. NIKOLOPOULOS 05–06/2026):
+  // read with the unit first, else with no unit on every row.
+  const readRows = withUnit => {
   const lines = [];
   let valueSum = 0, discountSum = 0;
   for (const cells of rows) {
-    if (cells.length < 9 || cells.length > 11) return null;
-    const code = cells[0], words = cells.slice(1, -7), unit = cells.at(-7);
+    if (cells.length < (withUnit ? 9 : 8) || cells.length > (withUnit ? 11 : 10)) return null;
+    const code = cells[0], words = cells.slice(1, withUnit ? -7 : -6), unit = withUnit ? cells.at(-7) : 'τεμ.';
+    // Without a unit, a description must not end in a unit word (rows with and without units do not mix).
+    if (!withUnit && /^(τεμάχι[οα]|τεμ\.?|κιβώτι[οα]|συσκευασία|κιλό|λίτρο)$/i.test(cells.at(-7))) return null;
     const description = words.join(' ');
     const quantityCell = decimal(cells.at(-6), quantityDecimals), priceCell = decimal(cells.at(-5), priceDecimals);
     // Quantity and price as exact multiples of 1/10000 and 1/100000.
@@ -65,7 +70,7 @@ export function parseEntersoftPaperlessLines(text, pageCount, totals) {
     const [value, discount, net] = cells.slice(-4, -1).map(token => cents(token));
     const vatRate = rate(cells.at(-1));
     if (!/^[0-9A-Za-z][0-9A-Za-z.\-/]{0,29}$/.test(code) || !description || description.length > 250
-      || !/^[A-Za-zΑ-Ωα-ωάέήίόύώ]{1,10}\.?$/.test(unit)
+      || (withUnit && !/^[A-Za-zΑ-Ωα-ωάέήίόύώ]{1,10}\.?$/.test(unit))
       || words.some(word => Number.isFinite(cents(word)) || Number.isFinite(scaled(word, 4)) || Number.isFinite(rate(word)))
       || ![quantity, price, value, discount, net, vatRate].every(Number.isFinite)) return null;
     // qty × price = value (2 dp) within one cent; value − discount = net exactly.
@@ -73,6 +78,11 @@ export function parseEntersoftPaperlessLines(text, pageCount, totals) {
     lines.push({lineNumber: lines.length + 1, itemCode: code, description, quantity: quantity / 10000, unit, netCents: net, vatRate});
     valueSum += value; discountSum += discount;
   }
+  return {lines, valueSum, discountSum};
+  };
+  const read = readRows(true) || readRows(false);
+  if (!read) return null;
+  const {lines, valueSum, discountSum} = read;
 
   // Footer labels, each followed by its amount in EUR.
   const footer = layout.totals.map((label, offset) => (tokens[first + offset * 2] === label ? cents(tokens[first + 1 + offset * 2], 'EUR') : NaN));
