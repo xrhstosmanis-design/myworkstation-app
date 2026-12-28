@@ -146,6 +146,7 @@ import posSaleActionsRoutes,{ensurePosSaleActionSchema} from "./routes/pos-sale-
 import storePosCatalogRoutes from "./routes/store-pos-catalog.js";
 import storePosRoutes,{readStorePriceCheckerQuote} from "./routes/store-pos.js";
 import priceCheckerRoutes from "./routes/price-checker.js";
+import invoicePassRoutes from "./routes/invoice-pass.js";
 import {createShelfLabelTrackerHandlers} from "./routes/shelf-label-tracker.js";
 import {createPriceCheckerBackground} from "./services/price-checker-background.js";
 import paymentDeviceAttemptRoutes from "./routes/payment-device-attempts.js";
@@ -308,6 +309,7 @@ app.use("/api/backoffice-staff",createBackofficeStaffRouter({db:prisma,authentic
 app.use("/api/lifecycle",storeLifecycleStateRoutes);
 app.use("/api/public/inventory-v2",inventoryV2PublicRoutes);
 app.use("/api/price-checker",priceCheckerRoutes);
+app.use("/api/invoicepass",invoicePassRoutes);
 const shelfLabelTracker=createShelfLabelTrackerHandlers();
 app.get("/api/shelf-labels/stores/:storeId/pending",auth,requireCompanyModule("INVENTORY"),shelfLabelTracker.pending);
 app.post("/api/shelf-labels/stores/:storeId/start",auth,requireCompanyModule("INVENTORY"),shelfLabelTracker.start);

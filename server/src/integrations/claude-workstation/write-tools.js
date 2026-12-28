@@ -4,6 +4,7 @@ import {purchaseFixConfirm} from './purchase-fix-tools.js';
 import {productConfirm} from './product-tools.js';
 import {mydataPrefillConfirm} from './mydata-prefill-tools.js';
 import {priceCheckerConfirm, shelfLabelConfirm} from './price-checker-tools.js';
+import {invoicePassConfirm} from './invoice-pass-tools.js';
 import {athensDay} from './cash-tools.js';
 import {duplicateConfirm} from './duplicate-tools.js';
 import {archiveConfirm} from './archive-tools.js';
@@ -426,6 +427,7 @@ export const writeTools = [
         if (Object.hasOwn(productConfirm, item.action)) return productConfirm[item.action](grant, ctx, item);
         if (Object.hasOwn(mydataPrefillConfirm, item.action)) return mydataPrefillConfirm[item.action](grant, ctx, item);
         if (Object.hasOwn(priceCheckerConfirm, item.action)) return priceCheckerConfirm[item.action](grant, ctx, item);
+        if (Object.hasOwn(invoicePassConfirm, item.action)) return invoicePassConfirm[item.action](grant, ctx, item);
         if (Object.hasOwn(shelfLabelConfirm, item.action)) return shelfLabelConfirm[item.action](grant, ctx, item);
         if (Object.hasOwn(duplicateConfirm, item.action)) return duplicateConfirm[item.action](grant, ctx, item);
         if (Object.hasOwn(archiveConfirm, item.action)) return archiveConfirm[item.action](grant, ctx, item);

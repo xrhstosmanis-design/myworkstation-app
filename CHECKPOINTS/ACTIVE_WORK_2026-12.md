@@ -6,6 +6,11 @@
 
 Branch `fix/mydata-owner-drafts-20261228`. Μόνο μετά από αίτημα ιδιοκτήτη· όλα τα καταστήματα. [Checkpoint](CHANGES/2026-12-28-mydata-owner-drafts.md)
 
+## 28/12/2026 — Πιστωτικά impact: παραλλαγές φόρμας (GLYKAKI, ΠΡΑΤΤΕΙΝ, ΛΕΥΚΑΔΙΤΗΣ, ΠΡΟΤΥΠΟ ΚΕΝΤΡΟ) · ASSIGNED Claude · AWAITING LAB
+
+Branch `claude/impact-credit-variants-1798474223`. 10 πρόχειρα με αποθηκευμένο PDF. [Checkpoint](CHANGES/2026-12-28-impact-credit-variants.md)
+
+
 ## 28/12/2026 — Super Admin: άδειασμα καταλόγου καταστήματος · ASSIGNED Claude · AWAITING CI
 
 Branch `feat/store-catalog-empty-20261228`. Για παράδοση κενού καταστήματος (ΠΑΝΟΡΜΟΥ). Η έκδοση δεν διαγράφει τίποτα μόνη της. [Checkpoint](CHANGES/2026-12-28-store-catalog-empty.md)
@@ -1249,3 +1254,7 @@ Owner: σελίδα Claude. Branch `fix/advance-mydata-invoice-20261227`. Λεπ
 Owner: σελίδα Claude. Branch `fix/duplicate-payment-closed-shift-20261227`. Λεπτομέρειες: `CHECKPOINTS/CHANGES/2026-12-27-duplicate-payment-closed-shift.md`.
 ## 2026-12-27 — Ταμπελάκια προσφορών (POS ετικέτες)
 - Branch `promo-shelf-tags`. Checkpoint: `CHECKPOINTS/CHANGES/2026-12-27-promo-shelf-tags.md`. Μόνο ανάγνωση· PDF για καταστήματα.
+
+## 28/12/2026 — InvoicePass: σύνδεση προγράμματος καταστήματος (μόνο ΚΑΤ) · CODE / AWAITING CI · LAB NOT TESTED
+
+Owner: σελίδα Claude. Branch `feat/invoicepass-link-20261228`. Λεπτομέρειες: `CHECKPOINTS/CHANGES/2026-12-28-invoicepass-link.md`.

@@ -1,0 +1,188 @@
+import {Router} from "express";
+import {createHash, randomBytes, randomInt, randomUUID} from "node:crypto";
+import {z} from "zod";
+import {auth} from "../middleware/auth.js";
+import {isPlatformSuperAdmin} from "../middleware/module-access.js";
+import {prisma} from "../prisma.js";
+
+// InvoicePass (28/12/2026, εντολή ιδιοκτήτη): το πρόγραμμα στον υπολογιστή του καταστήματος παίρνει από εδώ
+// έτοιμες παρτίδες τιμολογίων αγοράς για το Kiosk Manager και στέλνει πίσω το αποτέλεσμα.
+// Δεν διαβάζει και δεν αλλάζει αγορές, απόθεμα, πληρωμές ή ταμεία του MyWorkStation.
+// Δοκιμαστικά ανοιχτό μόνο στα καταστήματα του INVOICEPASS_STORE_IDS (προεπιλογή: ΚΑΤ).
+export const invoicePassStores = (raw = process.env.INVOICEPASS_STORE_IDS) =>
+  new Set(String(raw ?? "kat-store").split(",").map(s => s.trim()).filter(Boolean));
+const MAX_DEVICES = 3, MAX_LOG = 400_000;
+const ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
+const hash = value => createHash("sha256").update(value).digest("hex");
+const newToken = () => randomBytes(32).toString("base64url");
+const newCode = () => Array.from({length: 12}, () => ALPHABET[randomInt(ALPHABET.length)]).join("");
+const cents = value => Math.round(value * 100);
+
+const money = z.number().finite().min(0).max(1_000_000);
+const text = max => z.string().trim().min(1).max(max);
+const line = z.object({
+  Name: text(200), Barcodes: z.array(text(120)).min(1).max(20), Qty: z.number().int().min(1).max(1_000_000), Total: money.refine(v => v > 0),
+  InvText: z.string().max(300).optional(), Code: z.string().max(80).optional(), NoSale: z.boolean().optional(), VatRate: z.number().min(0).max(100).optional()
+}).strict();
+const invoice = z.object({
+  Afm: z.string().regex(/^\d{9}$/), SupCode: z.string().regex(/^\d{1,9}$/).optional(), Label: text(200), Number: z.string().regex(/^\d{1,20}$/),
+  Date: z.string().regex(/^\d{2}\/\d{2}\/\d{4}$/), Net: money, Vat: money, Gross: money, Lines: z.array(line).min(1).max(200)
+}).strict().superRefine((v, ctx) => {
+  const [d, m, y] = v.Date.split("/").map(Number), date = new Date(Date.UTC(y, m - 1, d));
+  if (date.getUTCFullYear() !== y || date.getUTCMonth() !== m - 1 || date.getUTCDate() !== d) ctx.addIssue({code: "custom", message: `${v.Label} ${v.Number}: λάθος ημερομηνία.`});
+  if (v.Lines.reduce((sum, l) => sum + cents(l.Total), 0) !== cents(v.Net)) ctx.addIssue({code: "custom", message: `${v.Label} ${v.Number}: οι γραμμές δεν βγάζουν την καθαρή αξία.`});
+  if (cents(v.Net) + cents(v.Vat) !== cents(v.Gross)) ctx.addIssue({code: "custom", message: `${v.Label} ${v.Number}: καθαρή αξία και ΦΠΑ δεν βγάζουν το σύνολο.`});
+});
+export const batchInput = z.object({
+  invoices: z.array(invoice).min(1).max(40),
+  fix: z.array(z.object({Name: text(200), Bad: text(200), Good: text(200)}).strict()).max(200).default([])
+}).strict().superRefine((v, ctx) => {
+  const keys = v.invoices.map(i => `${i.Afm}:${i.Number}`);
+  if (new Set(keys).size !== keys.length) ctx.addIssue({code: "custom", message: "Το ίδιο τιμολόγιο υπάρχει δύο φορές στην παρτίδα."});
+});
+
+export async function ensureInvoicePassSchema(db) {
+  await db.$executeRawUnsafe(`CREATE TABLE IF NOT EXISTS "InvoicePassDevice" (
+    "id" TEXT PRIMARY KEY, "companyId" TEXT NOT NULL, "storeId" TEXT NOT NULL, "name" TEXT NOT NULL,
+    "pairingHash" TEXT UNIQUE, "pairingExpiresAt" TIMESTAMPTZ NOT NULL, "deviceHash" TEXT UNIQUE,
+    "version" TEXT, "lastSeenAt" TIMESTAMPTZ, "revokedAt" TIMESTAMPTZ, "createdAt" TIMESTAMPTZ NOT NULL DEFAULT NOW())`);
+  await db.$executeRawUnsafe(`CREATE TABLE IF NOT EXISTS "InvoicePassBatch" (
+    "id" TEXT PRIMARY KEY, "companyId" TEXT NOT NULL, "storeId" TEXT NOT NULL,
+    "status" TEXT NOT NULL DEFAULT 'READY' CHECK ("status" IN ('READY','RUNNING','DONE','PARTIAL','CANCELLED')),
+    "payload" JSONB NOT NULL, "invoiceCount" INTEGER NOT NULL, "grossCents" BIGINT NOT NULL,
+    "createdBy" TEXT, "createdAt" TIMESTAMPTZ NOT NULL DEFAULT NOW(), "deviceId" TEXT, "startedAt" TIMESTAMPTZ,
+    "finishedAt" TIMESTAMPTZ, "doneCount" INTEGER, "log" TEXT)`);
+  await db.$executeRawUnsafe(`CREATE INDEX IF NOT EXISTS "InvoicePassBatch_store_idx" ON "InvoicePassBatch" ("storeId","createdAt")`);
+}
+
+const summary = b => ({batchId: b.id, status: b.status, invoiceCount: b.invoiceCount, gross: Number(b.grossCents) / 100, doneCount: b.doneCount ?? null,
+  createdAt: b.createdAt, startedAt: b.startedAt ?? null, finishedAt: b.finishedAt ?? null});
+const issue = error => error.issues?.[0]?.message || "Μη έγκυρα στοιχεία.";
+
+export function createInvoicePassRouter({db = prisma, authenticate = auth, stores = invoicePassStores} = {}) {
+  const router = Router();
+  let ready;
+  const ensure = () => (ready ||= ensureInvoicePassSchema(db).catch(error => {ready = undefined; throw error;}));
+  const run = fn => (req, res, next) => Promise.resolve().then(() => fn(req, res, next)).catch(next);
+  router.use((_req, res, next) => {res.set("Cache-Control", "private, no-store"); next();});
+
+  // --- Διαχείριση: μόνο Super Admin ή ο Ιδιοκτήτης της εταιρείας ---
+  const manage = Router({mergeParams: true});
+  manage.use(authenticate, run(async (req, res, next) => {
+    const user = req.user, admin = isPlatformSuperAdmin(user);
+    if (user?.staffAccess || user?.tokenType === "STORE_OPERATOR" || !(admin || user?.role === "OWNER")) return res.status(403).json({error: "Το InvoicePass το διαχειρίζεται μόνο ο Ιδιοκτήτης."});
+    const store = stores().has(req.params.storeId) && await db.store.findFirst({where: {id: req.params.storeId, active: true, company: {active: true}}, select: {id: true, companyId: true, name: true}});
+    if (!store || (!admin && user.companyId !== store.companyId)) return res.status(404).json({error: "Το InvoicePass δεν είναι ανοιχτό σε αυτό το κατάστημα."});
+    req.ipStore = store;
+    await ensure();
+    next();
+  }));
+  manage.get("/overview", run(async (req, res) => {
+    const {id} = req.ipStore;
+    const devices = await db.$queryRaw`SELECT "id" AS "deviceId","name","version","lastSeenAt",("deviceHash" IS NOT NULL) AS "paired" FROM "InvoicePassDevice"
+      WHERE "storeId"=${id} AND "revokedAt" IS NULL AND ("deviceHash" IS NOT NULL OR "pairingExpiresAt">NOW()) ORDER BY "createdAt"`;
+    const batches = await db.$queryRaw`SELECT "id","status","invoiceCount","grossCents","doneCount","createdAt","startedAt","finishedAt" FROM "InvoicePassBatch"
+      WHERE "storeId"=${id} ORDER BY "createdAt" DESC LIMIT 20`;
+    res.json({store: req.ipStore.name, devices, batches: batches.map(summary)});
+  }));
+  manage.get("/batches/:batchId", run(async (req, res) => {
+    const [b] = await db.$queryRaw`SELECT * FROM "InvoicePassBatch" WHERE "id"=${req.params.batchId} AND "storeId"=${req.ipStore.id}`;
+    if (!b) return res.status(404).json({error: "Δεν βρέθηκε η παρτίδα."});
+    res.json({...summary(b), invoices: b.payload.Invoices.map(i => ({supplier: i.Label, number: i.Number, date: i.Date, gross: i.Gross, lines: i.Lines.length})), log: b.log ?? null});
+  }));
+  manage.post("/devices", run(async (req, res) => {
+    const input = z.object({name: text(64)}).strict().safeParse(req.body);
+    if (!input.success) return res.status(400).json({error: "Δώσε όνομα υπολογιστή (έως 64 χαρακτήρες)."});
+    const {id, companyId} = req.ipStore, code = newCode();
+    const row = await db.$transaction(async tx => {
+      await tx.$queryRaw`SELECT 1::integer FROM pg_advisory_xact_lock(hashtext(${"invoicepass:" + id}))`;
+      const [{count}] = await tx.$queryRaw`SELECT COUNT(*)::integer AS count FROM "InvoicePassDevice"
+        WHERE "storeId"=${id} AND "revokedAt" IS NULL AND ("deviceHash" IS NOT NULL OR "pairingExpiresAt">NOW())`;
+      if (count >= MAX_DEVICES) return null;
+      const [r] = await tx.$queryRaw`INSERT INTO "InvoicePassDevice" ("id","companyId","storeId","name","pairingHash","pairingExpiresAt")
+        VALUES (${randomUUID()},${companyId},${id},${input.data.name},${hash(code)},NOW()+INTERVAL '30 minutes') RETURNING "id","name","pairingExpiresAt"`;
+      return r;
+    });
+    if (!row) return res.status(409).json({error: `Το κατάστημα έχει ήδη ${MAX_DEVICES} υπολογιστές InvoicePass. Αποσύνδεσε πρώτα έναν.`});
+    res.status(201).json({deviceId: row.id, name: row.name, pairingCode: code.match(/.{4}/g).join("-"), expiresAt: row.pairingExpiresAt});
+  }));
+  manage.post("/devices/:deviceId/revoke", run(async (req, res) => {
+    const n = await db.$executeRaw`UPDATE "InvoicePassDevice" SET "revokedAt"=NOW(),"pairingHash"=NULL,"deviceHash"=NULL
+      WHERE "id"=${req.params.deviceId} AND "storeId"=${req.ipStore.id} AND "revokedAt" IS NULL`;
+    return n ? res.json({ok: true}) : res.status(404).json({error: "Δεν βρέθηκε ο υπολογιστής."});
+  }));
+  manage.post("/batches", run(async (req, res) => {
+    const input = batchInput.safeParse(req.body);
+    if (!input.success) return res.status(400).json({error: issue(input.error)});
+    const {id, companyId} = req.ipStore, {invoices, fix} = input.data, keys = new Set(invoices.map(i => `${i.Afm}:${i.Number}`));
+    const gross = invoices.reduce((sum, i) => sum + cents(i.Gross), 0);
+    const result = await db.$transaction(async tx => {
+      await tx.$queryRaw`SELECT 1::integer FROM pg_advisory_xact_lock(hashtext(${"invoicepass:" + id}))`;
+      const open = await tx.$queryRaw`SELECT "payload" FROM "InvoicePassBatch" WHERE "storeId"=${id} AND "status" IN ('READY','RUNNING')`;
+      const twice = open.flatMap(b => b.payload.Invoices).find(i => keys.has(`${i.Afm}:${i.Number}`));
+      if (twice) return {twice};
+      const [row] = await tx.$queryRaw`INSERT INTO "InvoicePassBatch" ("id","companyId","storeId","payload","invoiceCount","grossCents","createdBy")
+        VALUES (${randomUUID()},${companyId},${id},${JSON.stringify({Fix: fix, Invoices: invoices})}::jsonb,${invoices.length},${BigInt(gross)},${req.user.id ?? req.user.userId ?? null}) RETURNING *`;
+      return {row};
+    });
+    if (result.twice) return res.status(409).json({error: `${result.twice.Label} ${result.twice.Number} (${result.twice.Date}): περιμένει ήδη σε άλλη παρτίδα.`});
+    res.status(201).json(summary(result.row));
+  }));
+  manage.post("/batches/:batchId/cancel", run(async (req, res) => {
+    const n = await db.$executeRaw`UPDATE "InvoicePassBatch" SET "status"='CANCELLED',"finishedAt"=NOW() WHERE "id"=${req.params.batchId} AND "storeId"=${req.ipStore.id} AND "status"='READY'`;
+    return n ? res.json({ok: true}) : res.status(409).json({error: "Ακυρώνεται μόνο παρτίδα που δεν έχει ξεκινήσει."});
+  }));
+  router.use("/stores/:storeId", manage);
+
+  // --- Ο υπολογιστής του καταστήματος: μόνο με το δικό του κλειδί ---
+  router.post("/device/pair", run(async (req, res) => {
+    const code = String(req.body?.code ?? "").toUpperCase().replace(/[\s-]/g, "");
+    if (!/^[A-Z0-9]{12}$/.test(code)) return res.status(400).json({error: "Ο κωδικός σύνδεσης έχει 12 γράμματα και αριθμούς."});
+    await ensure();
+    const token = newToken();
+    const [d] = await db.$queryRaw`UPDATE "InvoicePassDevice" SET "deviceHash"=${hash(token)},"pairingHash"=NULL,"lastSeenAt"=NOW()
+      WHERE "pairingHash"=${hash(code)} AND "pairingExpiresAt">NOW() AND "revokedAt" IS NULL RETURNING "storeId","name"`;
+    if (!d || !stores().has(d.storeId)) return res.status(410).json({error: "Ο κωδικός σύνδεσης έληξε ή έχει ήδη χρησιμοποιηθεί."});
+    const store = await db.store.findUnique({where: {id: d.storeId}, select: {name: true}});
+    res.json({deviceToken: token, name: d.name, store: store?.name ?? null});
+  }));
+  const device = run(async (req, res, next) => {
+    const token = req.get("authorization")?.match(/^Bearer ([A-Za-z0-9_-]{43})$/)?.[1];
+    if (!token) return res.status(401).json({error: "Ο υπολογιστής δεν είναι συνδεδεμένος."});
+    await ensure();
+    const [d] = await db.$queryRaw`SELECT d."id",d."storeId",d."name",s."name" AS "store" FROM "InvoicePassDevice" d
+      JOIN "Store" s ON s."id"=d."storeId" AND s."companyId"=d."companyId" JOIN "Company" c ON c."id"=s."companyId"
+      WHERE d."deviceHash"=${hash(token)} AND d."revokedAt" IS NULL AND s."active"=TRUE AND c."active"=TRUE`;
+    if (!d || !stores().has(d.storeId)) return res.status(401).json({error: "Η σύνδεση αυτού του υπολογιστή δεν ισχύει."});
+    req.ipDevice = d;
+    next();
+  });
+  // Επιστρέφει την επόμενη παρτίδα χωρίς να τη δεσμεύει. Αν διακόπηκε στη μέση, ο ίδιος υπολογιστής την ξαναβρίσκει.
+  router.post("/device/next", device, run(async (req, res) => {
+    const d = req.ipDevice, version = String(req.body?.version ?? "").slice(0, 40) || null;
+    await db.$executeRaw`UPDATE "InvoicePassDevice" SET "lastSeenAt"=NOW(),"version"=${version} WHERE "id"=${d.id}`;
+    const [b] = await db.$queryRaw`SELECT * FROM "InvoicePassBatch" WHERE "storeId"=${d.storeId} AND ("status"='READY' OR ("status"='RUNNING' AND "deviceId"=${d.id}))
+      ORDER BY ("status"='RUNNING') DESC,"createdAt" LIMIT 1`;
+    res.json({store: d.store, name: d.name, batch: b ? {...summary(b), ...b.payload} : null});
+  }));
+  router.post("/device/batches/:batchId/start", device, run(async (req, res) => {
+    const d = req.ipDevice;
+    const n = await db.$executeRaw`UPDATE "InvoicePassBatch" SET "status"='RUNNING',"deviceId"=${d.id},"startedAt"=COALESCE("startedAt",NOW())
+      WHERE "id"=${req.params.batchId} AND "storeId"=${d.storeId} AND ("status"='READY' OR ("status"='RUNNING' AND "deviceId"=${d.id}))
+        AND NOT EXISTS (SELECT 1 FROM "InvoicePassBatch" o WHERE o."storeId"=${d.storeId} AND o."status"='RUNNING' AND o."deviceId"<>${d.id})`;
+    return n ? res.json({ok: true}) : res.status(409).json({error: "Η παρτίδα έχει ήδη τρέξει ή τρέχει τώρα σε άλλον υπολογιστή."});
+  }));
+  router.post("/device/batches/:batchId/result", device, run(async (req, res) => {
+    const input = z.object({done: z.number().int().min(0).max(40), log: z.string().max(MAX_LOG)}).strict().safeParse(req.body);
+    if (!input.success) return res.status(400).json({error: "Μη έγκυρο αποτέλεσμα."});
+    const d = req.ipDevice, {done, log} = input.data;
+    // Το ίδιο αποτέλεσμα μπορεί να σταλεί ξανά αν χάθηκε η απάντηση. Κρατά το τελευταίο του ίδιου υπολογιστή.
+    const n = await db.$executeRaw`UPDATE "InvoicePassBatch" SET "status"=CASE WHEN ${done}::integer>="invoiceCount" THEN 'DONE' ELSE 'PARTIAL' END,
+      "doneCount"=LEAST(${done}::integer,"invoiceCount"),"log"=${log.replaceAll("\u0000", "")},"finishedAt"=NOW()
+      WHERE "id"=${req.params.batchId} AND "storeId"=${d.storeId} AND "deviceId"=${d.id} AND "status" IN ('RUNNING','DONE','PARTIAL')`;
+    return n ? res.json({ok: true}) : res.status(409).json({error: "Η παρτίδα δεν τρέχει σε αυτόν τον υπολογιστή."});
+  }));
+  return router;
+}
+
+export default createInvoicePassRouter();
