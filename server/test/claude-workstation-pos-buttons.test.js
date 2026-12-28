@@ -74,3 +74,25 @@ test('POS category buttons: replaceLabel renames another button in place and kee
   const missing = await callClaudeTool(grant(), 'mws_prepare_pos_category_buttons', {...args, replaceLabel: 'ΑΝΥΠΑΡΚΤΟ'}, ctx);
   assert.equal(missing.ok, false);
 });
+
+test('POS category follow: replaces every category button in order, keeps quick keys, refuses unknown and stale', async () => {
+  const cats = [{id: 'category-fixed-1', label: 'ΠΟΤΑ', categoryName: 'ΠΟΤΑ', productCodes: [], color: '#111111', visible: true}, {id: 'quick-1', label: 'ΠΑΛΙΟ', color: 'red'}, {id: 'x', label: 'ΤΡΙΤΟ'}];
+  const {calls, state, ctx} = stub(cats);
+  const native = ctx.native;
+  ctx.native = async (g, r) => {const out = await native(g, r); if (r.method === 'GET' && out.ok) out.data.products = [{id: 'a', categoryName: 'ΓΛΥΚΑ', subcategoryName: 'MOCHI'}, {id: 'b', categoryName: 'ΓΛΥΚΑ', subcategoryName: 'ΖΕΛΕ'}, {id: 'c', categoryName: 'ΠΑΓΩΤΑ', subcategoryName: null}, {id: 'd', categoryName: 'ΥΛΙΚΑ'}]; return out;};
+  const follow = {storeId: 'st1', categories: ['παγωτα', 'ΓΛΥΚΑ']};
+  assert.deepEqual((await callClaudeTool(grant(), 'mws_prepare_pos_category_follow', {...follow, categories: ['ΓΛΥΚΑ', 'ΛΑΘΟΣ']}, ctx)).unknownCategories, ['ΛΑΘΟΣ']);
+  assert.equal((await callClaudeTool(grant(), 'mws_prepare_pos_category_follow', {...follow, categories: ['ΓΛΥΚΑ', 'γλυκα']}, ctx)).ok, false);
+  const p = await callClaudeTool(grant(), 'mws_prepare_pos_category_follow', follow, ctx);
+  assert.deepEqual(p.after, [{position: 1, label: 'ΠΑΓΩΤΑ', products: 1, subcategories: 1}, {position: 2, label: 'ΓΛΥΚΑ', products: 2, subcategories: 2}]);
+  assert.deepEqual(p.categoriesWithoutButton, [{name: 'ΥΛΙΚΑ', products: 1}]);
+  assert.equal(calls.filter(c => c.method === 'PUT').length, 0);
+  const done = await callClaudeTool(grant(), 'mws_confirm', {confirmationId: p.confirmationId}, ctx);
+  assert.equal(done.ok, true);
+  assert.deepEqual(state.layout.quickKeys, [{id: 'quick-1', label: 'ΝΕΡΟ'}]);
+  assert.deepEqual(state.layout.categories.map(b => [b.id, b.label, b.categoryName, b.color, b.groupBySubcategory, b.productCodes.length]), [['category-fixed-1', 'ΠΑΓΩΤΑ', 'ΠΑΓΩΤΑ', '#111111', true, 0], ['category-2', 'ΓΛΥΚΑ', 'ΓΛΥΚΑ', '#168ca0', true, 0]]);
+  const again = await callClaudeTool(grant(), 'mws_prepare_pos_category_follow', follow, ctx);
+  state.version = 50;
+  assert.equal((await callClaudeTool(grant(), 'mws_confirm', {confirmationId: again.confirmationId}, ctx)).ok, false);
+  assert.equal(calls.filter(c => c.method === 'PUT').length, 1);
+});

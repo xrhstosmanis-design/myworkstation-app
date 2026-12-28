@@ -7,9 +7,9 @@ import PosLayoutDivider from "./PosLayoutDivider.jsx";
 const PAGE_SIZE = 20;
 const euro=value=>Number(value||0).toLocaleString("el-GR",{style:"currency",currency:"EUR"});
 function ProductPicture({product,label}){const [failed,setFailed]=useState(false),source=product?.imageUrl||product?.photoUrl||"";useEffect(()=>setFailed(false),[source]);const safe=/^https?:\/\//i.test(source)||/^data:image\/(png|jpeg|webp|gif);base64,/i.test(source);const text=String(product?.categoryName||label||product?.name||"").toLocaleLowerCase("el-GR"),Icon=/καφ|coffee|espresso/.test(text)?Coffee:/μπυρ|beer/.test(text)?Beer:/χυμ|νερ|ποτ|αναψ|drink/.test(text)?CupSoda:/σνακ|μπισκ|γλυκ/.test(text)?Cookie:/φαγ|σαντ|τοστ|food/.test(text)?Utensils:Package;return <span className="pos-modern-picture">{safe&&!failed?<img src={source} alt="" loading="lazy" referrerPolicy="no-referrer" onError={()=>setFailed(true)}/>:<Icon aria-hidden="true"/>}</span>}
-export default function PosModernCatalog({storeId,quickButtons,categoryButtons,quickProduct,categoryProducts,categoryCount,onQuick,onProduct,search,query,searchRows,onManageCategory}){
+export default function PosModernCatalog({storeId,quickButtons,categoryButtons,quickProduct,categoryProducts,categoryChildren=storedChildren,categoryCount,onQuick,onProduct,search,query,searchRows,onManageCategory}){
  const categorySize=button=>button?.emptySlot===true?0:categoryCount(button);
- const [path,setPath]=useState([]);useEffect(()=>setPath([]),[storeId]);const selected=path.at(-1),children=selected?storedChildren(selected):[],rows=query?searchRows:selected?orderPosBeverageDisplay(categoryProducts(selected),selected):[];
+ const [path,setPath]=useState([]);useEffect(()=>setPath([]),[storeId]);const selected=path.at(-1),children=selected?categoryChildren(selected):[],rows=query?searchRows:selected?orderPosBeverageDisplay(categoryProducts(selected),selected):[];
  const [page,setPage]=useState(0);
  const hasSecondPage=quickButtons.length>PAGE_SIZE;
  const activePage=hasSecondPage?page:0;

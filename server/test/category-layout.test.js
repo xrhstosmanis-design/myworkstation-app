@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import {randomUUID} from 'node:crypto';
-import {applyCategoryLayout,normalizeCategoryGroups} from '../src/services/category-layout.js';
+import {applyCategoryLayout,hideEmptyCategories,normalizeCategoryGroups} from '../src/services/category-layout.js';
 import {parseCategoryLayout} from '../src/integrations/claude-workstation/category-layout-tools.js';
 import {callClaudeTool} from '../src/integrations/claude-workstation/tools.js';
 import {createConfirmations} from '../src/integrations/claude-workstation/confirmations.js';
@@ -33,10 +33,23 @@ test('connector: Super Admin only, preview first, one write after confirmation',
  assert.equal(writes().length,1);assert.equal(writes()[0].authorization,'Bearer scoped');
 });
 
+test('connector: hiding empty categories previews first and sends the previewed ids once',async()=>{
+ const calls=[],grant=kind=>({kind,displayName:'Δ',identity:{userId:'u1',companyId:'c1',sessionId:'s1',sessionVersion:1,kind,authorization:'Bearer n'}});
+ const native=async(g,r)=>{calls.push(r);return {ok:true,data:{ok:true,categories:['ΠΟΤΑ'],subcategories:['ΑΛΜΥΡΑ › ΠΑΛΙΑ'],remainingCategories:2,ids:['k1','k2']}}};
+ const ctx={native,platform:{scoped:async()=>'Bearer scoped'},confirmations:createConfirmations()};
+ assert.equal((await callClaudeTool(grant('OWNER'),'mws_prepare_hide_empty_categories',{storeId:'st1'},ctx)).ok,false);
+ const p=await callClaudeTool(grant('SUPER_ADMIN'),'mws_prepare_hide_empty_categories',{storeId:'st1'},ctx);
+ assert.deepEqual(p.categories,['ΠΟΤΑ']);const writes=()=>calls.filter(c=>c.path==='/api/owner-products/category-hide-empty'&&c.body.preview===false);
+ assert.equal(writes().length,0);
+ for(let i=0;i<2;i++)await callClaudeTool(grant('SUPER_ADMIN'),'mws_confirm',{confirmationId:p.confirmationId},ctx);
+ assert.equal(writes().length,1);assert.deepEqual(writes()[0].body.ids,['k1','k2']);
+});
+
 test('KAT startup seed keeps the category somebody chose for an existing card',async()=>{
  const source=await readFile(new URL('../src/kat-preparation-bootstrap.js',import.meta.url),'utf8');
  assert.doesNotMatch(source,/UPDATE "Product" SET "categoryId"=\$\{main\.id\}/);
  assert.equal(source.match(/"categoryId"=COALESCE\("categoryId",\$\{main\.id\}\)/g).length,2);
+ assert.doesNotMatch(source,/UPDATE "Product(Sub)?[Cc]ategory" SET "active"=true/);
 });
 
 test('PostgreSQL: creates, moves, clears the store override, all or nothing, other company untouched',{skip:!isolated()},async()=>{
@@ -50,7 +63,7 @@ test('PostgreSQL: creates, moves, clears the store override, all or nothing, oth
    Store:'"id" text primary key,"companyId" text',
    ProductCategory:`"id" text primary key,"companyId" text,"name" text,"active" bool default true,${stamps}`,
    ProductSubcategory:`"id" text primary key,"companyId" text,"categoryId" text,"name" text,"active" bool default true,${stamps}`,
-   Product:`"id" text primary key,"companyId" text,"categoryId" text,"subcategoryId" text,"salePrice" numeric,${stamps}`,
+   Product:`"id" text primary key,"companyId" text,"categoryId" text,"subcategoryId" text,"salePrice" numeric,"active" bool default true,${stamps}`,
    StoreProduct:`"storeId" text,"productId" text,"salePrice" numeric,"currentStock" numeric,"active" bool default true,"categoryIdOverride" text,"subcategoryIdOverride" text,${stamps}`,
    StoreCategoryCompanion:'"companyId" text,"storeId" text,"categoryId" text'
   }))await db.$executeRawUnsafe(`CREATE TABLE "${name}"(${columns})`);
@@ -77,5 +90,16 @@ test('PostgreSQL: creates, moves, clears the store override, all or nothing, oth
   await assert.rejects(applyCategoryLayout(db,{...rule,preview:false}),{status:409});
   assert.equal((await db.$queryRaw`SELECT 1 AS n FROM "ProductCategory" WHERE "name"='ΝΕΑ'`).length,0);
   await assert.rejects(applyCategoryLayout(db,{...base,companyId:'other'}),{status:404});
+  await db.$executeRaw`INSERT INTO "ProductCategory" ("id","companyId","name") VALUES ('sys','co','ΧΩΡΙΣ ΚΑΤΗΓΟΡΙΑ'),('gone','co','ΠΟΤΑ')`;
+  await db.$executeRaw`INSERT INTO "ProductSubcategory" ("id","companyId","categoryId","name") VALUES ('dup','co',(SELECT "id" FROM "ProductCategory" WHERE "companyId"='co' AND "name"='ΓΛΥΚΑ'),'ΚΕΙΚ ΚΑΙ ΑΛΛΑ')`;
+  const empty=await hideEmptyCategories(db,{companyId:'co',storeId:'st'});
+  assert.deepEqual(empty.categories,['Παγωτά','ΠΟΤΑ','ΦΑΓΩΣΙΜΑ'].sort((a,b)=>empty.categories.indexOf(a)-empty.categories.indexOf(b)));assert.equal(empty.categories.length,3);
+  assert.deepEqual([...empty.subcategories].sort(),['ΓΛΥΚΑ › ΖΕΛΕ','ΓΛΥΚΑ › ΚΕΙΚ ΚΑΙ ΑΛΛΑ']);
+  await db.$executeRaw`UPDATE "Product" SET "categoryId"='gone' WHERE "id"='b'`;
+  const hid=await hideEmptyCategories(db,{companyId:'co',storeId:'st',ids:empty.ids,preview:false,actorName:'T'});
+  assert.equal(hid.categories.includes('ΠΟΤΑ'),false);assert.equal(hid.categories.length,2);assert.equal(hid.subcategories.length,2);
+  assert.deepEqual((await db.$queryRaw`SELECT "id" FROM "ProductCategory" WHERE "active" ORDER BY "id"`).map(r=>r.id).filter(id=>['cards','gone','ice','old','sys','x'].includes(id)),['cards','gone','sys','x']);
+  assert.equal((await hideEmptyCategories(db,{companyId:'co',storeId:'st'})).ids.length,0);
+  await assert.rejects(hideEmptyCategories(db,{companyId:'co',storeId:'st',preview:false}),{status:400});
  }finally{await db.$disconnect();await admin.$executeRawUnsafe(`DROP SCHEMA IF EXISTS "${schema}" CASCADE`).catch(()=>{});await admin.$disconnect()}
 });

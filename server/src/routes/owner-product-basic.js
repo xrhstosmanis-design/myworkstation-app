@@ -6,7 +6,7 @@ import crypto from "crypto";
 import {Router} from "express";
 import {z} from "zod";
 import {prisma} from "../prisma.js";
-import {applyCategoryLayout} from "../services/category-layout.js";
+import {applyCategoryLayout,hideEmptyCategories} from "../services/category-layout.js";
 
 const router=Router();
 const owned=async(db,companyId,productId)=>(await db.$queryRaw`SELECT "id","name","categoryId","subcategoryId","active" FROM "Product" WHERE "id"=${productId} AND "companyId"=${companyId} LIMIT 1`)[0]||null;
@@ -59,6 +59,14 @@ router.post("/category-layout",async(req,res,next)=>{try{
   if(!isSuperAdmin(req.user))return res.status(403).json({error:"Η μαζική διάταξη κατηγοριών γίνεται μόνο από Super Admin."});
   const b=layout.parse(req.body||{});
   res.json(await applyCategoryLayout(prisma,{companyId:req.user.companyId,...b,actorId:req.user.id||null,actorName:req.user.fullName||req.user.name||req.user.email||"Super Admin"}));
+}catch(error){if(error?.status)return res.status(error.status).json({error:error.message});next(error)}});
+
+// 29/12/2026: απόκρυψη άδειων κατηγοριών μετά τη νέα διάταξη. preview:true δεν γράφει τίποτα.
+const hideEmpty=z.object({storeId:z.string().min(1).max(180),preview:z.boolean().default(true),ids:z.array(z.string().min(1).max(180)).max(5000).optional()}).strict();
+router.post("/category-hide-empty",async(req,res,next)=>{try{
+  if(!isSuperAdmin(req.user))return res.status(403).json({error:"Η απόκρυψη κατηγοριών γίνεται μόνο από Super Admin."});
+  const b=hideEmpty.parse(req.body||{});
+  res.json(await hideEmptyCategories(prisma,{companyId:req.user.companyId,...b,actorId:req.user.id||null,actorName:req.user.fullName||req.user.name||req.user.email||"Super Admin"}));
 }catch(error){if(error?.status)return res.status(error.status).json({error:error.message});next(error)}});
 
 export default router;
