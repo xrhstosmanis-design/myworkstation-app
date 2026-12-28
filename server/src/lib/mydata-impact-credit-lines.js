@@ -5,11 +5,19 @@ const headerWithoutUnitCode = header.filter((_,index)=>index<header.indexOf('Μ�
 // 27/12/2026: other Impact templates (e.g. NATURALS ΠΤ- 838) omit the second unit «M.M (2)»
 // column: the row then has the second quantity (0,00) but no second unit name.
 const headerWithoutSecondUnit = header.filter((_,index)=>index!==header.indexOf('M.M')&&index!==header.indexOf('(2)'));
+// 28/12/2026: GLYKAKI (5ΠΤΔ) prints neither the second quantity nor the unit code: «Ποσότητα M.M. M.M (2) Τιμή».
+const headerWithoutSecondQuantity = headerWithoutUnitCode.filter((_,index)=>index!==headerWithoutUnitCode.lastIndexOf('Ποσότητα')&&index!==headerWithoutUnitCode.indexOf('2'));
 const end = ['Εκπτώσεις','/','Χρεώσεις'];
 // 27/12/2026: Impact invoices (1.1, e.g. ΤΙΜ 1261 blu/OLD HOLBORN) print the stock unit as
 // «Πακέτο» or «Τεμάχιο» and the second unit also as «Κούτα». The quantity read is always the first one.
-const primaryUnits = new Set(['Τεμάχια','Τεμάχιο','Πακέτο']);
-const secondaryUnits = new Set(['Τεμάχια','Κιβώτια','KYTIO','Τεμάχιο','Πακέτο','Κούτα']);
+// 28/12/2026: also «ST» and «Κυτίο» (ΠΡΟΤΥΠΟ ΚΕΝΤΡΟ ΛΧ), «Display Box» (ΛΕΥΚΑΔΙΤΗΣ) and
+// «ΚΙΒΩΤΙΟ»/«ΤΕΜΑΧΙΟ»/«DISPLAY»/«6 ΤΕΜΑΧΙΑ» (ΠΡΑΤΤΕΙΝ).
+const primaryUnits = new Set(['Τεμάχια','Τεμάχιο','Πακέτο','ST','Κυτίο','Display Box','ΚΙΒΩΤΙΟ','ΤΕΜΑΧΙΟ','DISPLAY']);
+const secondaryUnits = new Set(['Τεμάχια','Κιβώτια','KYTIO','Τεμάχιο','Πακέτο','Κούτα','Κυτίο','ΤΕΜΑΧΙΟ','ΚΙΒΩΤΙΟ','ΠΑΚΕΤΟ','Display Box']);
+const primaryUnit = unit => primaryUnits.has(unit)||/^\d{1,2} ΤΕΜΑΧΙΑ$/.test(unit||'');
+// ΠΡΑΤΤΕΙΝ prints the box quantity with up to 6 decimals (0,642857 ΚΙΒΩΤΙΟ = 9,00 ΤΕΜΑΧΙΟ).
+const quantityPattern = /^\d{1,6},\d{2,6}$/;
+const quantityValue = value => quantityPattern.test(value || '') ? Number(value.replace(',','.'))*100 : NaN;
 const vatRates = new Set([0,4,6,9,13,17,24]);
 const at = (tokens, offset, pattern) => pattern.every((value,index) => tokens[offset+index] === value);
 const moneyPattern = /^-?(?:\d{1,3}(?:\.\d{3})+|\d{1,9}),\d{2}$/;
@@ -21,16 +29,26 @@ const close = (actual,expected) => Math.abs(actual-expected)<=5;
 // VAT and gross columns, retaining the original signs in the source preview.
 export function parseImpactCreditLines(text,pageCount,totals){
   if(typeof text!=='string'||text.length>200000||!Number.isInteger(pageCount)||pageCount<1||pageCount>20)return null;
-  const tokens=text.trim().split(/\s+/);
+  const tokens=[];
+  for(const token of text.trim().split(/\s+/)){
+    const last=tokens.at(-1);
+    // pdf.js splits «Display Box» and ΠΡΑΤΤΕΙΝ codes «99-19-012-0» into two items.
+    if(last==='Display'&&token==='Box')tokens[tokens.length-1]='Display Box';
+    else if(/^\d{1,2}$/.test(last||'')&&token==='ΤΕΜΑΧΙΑ')tokens[tokens.length-1]=last+' '+token;
+    else if(/^\d{2}-\d{2}-$/.test(last||'')&&/^\d{3}-\d$/.test(token))tokens[tokens.length-1]=last+token;
+    else tokens.push(token);
+  }
   const withCode=tokens.flatMap((_,index)=>at(tokens,index,header)?[index]:[]);
   const withoutCode=tokens.flatMap((_,index)=>at(tokens,index,headerWithoutUnitCode)?[index]:[]);
   const withoutSecondUnit=tokens.flatMap((_,index)=>at(tokens,index,headerWithoutSecondUnit)?[index]:[]);
+  const withoutSecondQuantity=tokens.flatMap((_,index)=>at(tokens,index,headerWithoutSecondQuantity)?[index]:[]);
   // One template per document: never mix the layouts.
-  if([withCode,withoutCode,withoutSecondUnit].filter(found=>found.length).length>1)return null;
-  const unitCodeColumn=!withoutCode.length;
+  if([withCode,withoutCode,withoutSecondUnit,withoutSecondQuantity].filter(found=>found.length).length>1)return null;
+  const secondQuantityColumn=!withoutSecondQuantity.length;
+  const unitCodeColumn=!withoutCode.length&&secondQuantityColumn;
   const secondUnitColumn=!withoutSecondUnit.length;
-  const layout=withCode.length?header:withoutCode.length?headerWithoutUnitCode:headerWithoutSecondUnit;
-  const headers=withCode.length?withCode:withoutCode.length?withoutCode:withoutSecondUnit;
+  const layout=withCode.length?header:withoutCode.length?headerWithoutUnitCode:withoutSecondUnit.length?headerWithoutSecondUnit:headerWithoutSecondQuantity;
+  const headers=withCode.length?withCode:withoutCode.length?withoutCode:withoutSecondUnit.length?withoutSecondUnit:withoutSecondQuantity;
   // The last page may carry only the totals (e.g. ΤΙΜ 1261), without a repeated table header.
   if(headers.length!==pageCount&&!(pageCount>1&&headers.length===pageCount-1))return null;
   const lastEnd=tokens.findIndex((_,index)=>index>headers.at(-1)&&at(tokens,index,end));
@@ -46,31 +64,43 @@ export function parseImpactCreditLines(text,pageCount,totals){
       if(/^[Α-Ω]$/.test(code)&&/^-\d{1,15}$/.test(tokens[offset]||''))code+=tokens[offset++];
       // Supplier item codes may carry a letter prefix (e.g. AR20101486), end in a letter
       // suffix (0112C), carry a Greek prefix (Κ-4055934) or a dot (600.262, NATURALS).
-      if(!(/^(?=[A-Z]{0,4}\d)[A-Z]{0,4}\d{1,15}[A-Z]{0,2}$/.test(code)||/^[Α-Ω]-\d{1,15}$/.test(code)||/^\d{1,6}\.\d{1,6}$/.test(code))
+      // GLYKAKI prints «ΓΛ 015» (two items).
+      if(!secondQuantityColumn&&/^[Α-Ω]{2}$/.test(code)&&/^\d{3}$/.test(tokens[offset]||''))code+=' '+tokens[offset++];
+      if(!(/^(?=[A-Z]{0,4}\d)[A-Z]{0,4}\d{1,15}[A-Z]{0,2}$/.test(code)||/^[Α-Ω]-\d{1,15}$/.test(code)||/^\d{1,6}\.\d{1,6}$/.test(code)
+        ||/^\d{2}-\d{2}-\d{3}-\d$/.test(code)||(!secondQuantityColumn&&/^[Α-Ω]{2} \d{3}$/.test(code)))
         ||lines.length>=250)return null;
       const description=[];
-      while(offset<stop&&!(moneyPattern.test(tokens[offset])&&primaryUnits.has(tokens[offset+1]))){
+      while(offset<stop&&!(quantityPattern.test(tokens[offset])&&primaryUnit(tokens[offset+1]))){
         description.push(tokens[offset++]);
         if(description.length>30)return null;
       }
-      const width=unitCodeColumn&&secondUnitColumn?17:16;
+      const width=!secondQuantityColumn?15:unitCodeColumn&&secondUnitColumn?17:16;
       const row=tokens.slice(offset,offset+width);
+      if(!secondQuantityColumn)row.splice(2,0,'');
       if(!unitCodeColumn)row.splice(4,0,'H87');
       if(!secondUnitColumn)row.splice(3,0,'');
       const [qty,unit,secondaryQty,secondaryUnit,unitCode,price,d1,a1,d2,a2,d3,a3,net,discount,vatRate,vat,gross]=row;
       offset+=width;
-      const [quantity,secondary,unitCost,netCents,totalDiscount,vatCents,grossCents]=[qty,secondaryQty,price,net,discount,vat,gross].map(amount);
-      if(offset>stop||!description.length||description.join(' ').length>250||!primaryUnits.has(unit)
-        ||!(secondUnitColumn?secondaryUnits.has(secondaryUnit):secondaryUnit==='')||unitCode!=='H87'
-        ||!(quantity>0&&(secondUnitColumn?secondary>0:secondary>=0)&&unitCost>=0&&netCents>=0&&vatCents>=0&&grossCents>=0)
+      const [unitCost,netCents,totalDiscount,vatCents,grossCents]=[price,net,discount,vat,gross].map(amount);
+      const quantity=quantityValue(qty),secondary=secondQuantityColumn?quantityValue(secondaryQty):0;
+      if(offset>stop||!description.length||description.join(' ').length>250||!primaryUnit(unit)
+        ||!(secondUnitColumn?secondaryUnits.has(secondaryUnit):secondaryUnit==='')||!/^(H87|XCT|XIB|XIC)$/.test(unitCode)
+        ||!(quantity>0&&(secondUnitColumn&&secondQuantityColumn?secondary>0:secondary>=0)&&unitCost>=0&&netCents>=0&&vatCents>=0&&grossCents>=0)
         ||!vatRates.has(Number(vatRate))||!/^\d{1,2}$/.test(vatRate)||grossCents!==netCents+vatCents
         ||![d1,a1,d2,a2,d3,a3].every(value=>moneyPattern.test(value||''))
         ||!close(amount(a1)+amount(a2)+amount(a3),totalDiscount)
         // The unit price is printed rounded to cents: allow half a cent per unit (20 × 0,266 → 0,27).
         ||Math.abs(Math.round(quantity*unitCost/100)-totalDiscount-netCents)>Math.max(5,Math.ceil(quantity/200))
         ||!close(Math.round(netCents*Number(vatRate)/100),vatCents))return null;
+      // ΠΡΑΤΤΕΙΝ sells by container (0,642857 ΚΙΒΩΤΙΟ, 0,08 DISPLAY, 5 × «6 ΤΕΜΑΧΙΑ») and prints the
+      // pieces next to it (9 ΤΕΜΑΧΙΟ, 18 ΠΑΚΕΤΟ): always store those whole pieces, so a product reads the same.
+      const container=['ΚΙΒΩΤΙΟ','DISPLAY'].includes(unit)||/^\d{1,2} ΤΕΜΑΧΙΑ$/.test(unit);
+      const pieces=container&&['ΤΕΜΑΧΙΟ','ΠΑΚΕΤΟ'].includes(secondaryUnit)&&Number.isInteger(Math.round(secondary)/100)&&secondary>0?Math.round(secondary)/100:null;
+      if(container&&pieces===null)return null;
+      // Without printed whole pieces, keep the earlier behaviour (2-decimal quantity); never round more decimals.
+      if(pieces===null&&!Number.isInteger(Math.round(quantity*10000)/10000))return null;
       lines.push({lineNumber:lines.length+1,itemCode:code,description:description.join(' '),
-        quantity:quantity/100,unit:'τεμ.',netAmount:netCents/100,vatRate:Number(vatRate),vatAmount:vatCents/100,grossAmount:grossCents/100});
+        quantity:pieces??quantity/100,unit:'τεμ.',netAmount:netCents/100,vatRate:Number(vatRate),vatAmount:vatCents/100,grossAmount:grossCents/100});
     }
     if(lines.length===before)return null;
   }
