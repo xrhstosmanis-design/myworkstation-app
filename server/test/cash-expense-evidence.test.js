@@ -31,7 +31,7 @@ test('missing document, image-only, unavailable, invalid and reversed data canno
 });
 test('reader is bounded/read-only, one owned aggregate across periods, unavailable source remains explicit',async()=>{
  const calls=[],db={$queryRaw:async(strings,...values)=>{calls.push({sql:strings.join(''),values});return [doc]}};
- const checks=await readCashExpenseEvidence(db,{companyId:'c',storeId:'s'},[row,{...row,id:'second'},{...row,id:'sale',type:'SALE_CASH'}]);assert.equal(checks.length,2);assert(checks.every(c=>c.status==='MATCHED'));assert.equal(calls.length,1);assert.deepEqual(calls[0].values.slice(-4),['c','s',['doc'],[]]);assert(!/INSERT|UPDATE|DELETE/.test(calls[0].sql));
+ const checks=await readCashExpenseEvidence(db,{companyId:'c',storeId:'s'},[row,{...row,id:'second'},{...row,id:'sale',type:'SALE_CASH'}]);assert.equal(checks.length,2);assert(checks.every(c=>c.status==='MATCHED'));assert.equal(calls.length,1);assert.deepEqual(calls[0].values.slice(0,6),['c','s','c','s',['doc'],[]]);assert(!/INSERT|UPDATE|DELETE/.test(calls[0].sql));
  const fail=await readCashExpenseEvidence({$queryRaw:async()=>{throw Error('missing table')}},{companyId:'c',storeId:'s'},[row]);assert.equal(fail[0].status,'SOURCE_UNAVAILABLE');
  assert.equal((await readCashExpenseEvidence(db,{storeId:'s'},[row]))[0].status,'SOURCE_UNAVAILABLE');
 });

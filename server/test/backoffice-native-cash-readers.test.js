@@ -25,6 +25,9 @@ test('cash canonical reader bodies match the reviewed report contracts outside i
       '  const allocationsByPayment=new Map(expenseChecks.filter(row=>row.allocations).map(row=>[row.id,row.allocations]));\n  findings.push(...cashExpenseFindings(expenseChecks));')
     .replace('amount:money(row.amount)})),auditEvents','amount:money(row.amount),allocations:allocationsByPayment.get(row.id)})),auditEvents'):body
     .replace(/prisma\.\$queryRaw`SELECT f\."saleId" FROM "FiscalDocument"[^`]*`/,()=>source.match(/prisma\.\$queryRaw`SELECT DISTINCT s\."id" AS "saleId"[^`]*`/)[0])
+    // 28/12/2026: same Athens days, written as an instant range so the store/date index is used.
+    .replaceAll(`("createdAt" AT TIME ZONE 'Europe/Athens')::date BETWEEN \${period.from}::date AND \${period.to}::date`,
+      ()=>`"createdAt">=(\${period.from}::date::timestamp AT TIME ZONE 'Europe/Athens') AND "createdAt"<((\${period.to}::date+1)::timestamp AT TIME ZONE 'Europe/Athens')`)
     .replace('  res.json({date,',()=>'  const receiptNumbering=await readReceiptNumbering(prisma,{companyId:req.user.companyId,storeId:store.id,from:period.from,to:period.to});\n  res.json({date,')
     .replace('alerts,reconciliation,recalculatedAt','alerts,reconciliation,receiptNumbering,recalculatedAt');
   assert.equal(normalize(source.slice(start,end)),expected,name);
