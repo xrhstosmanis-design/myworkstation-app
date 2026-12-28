@@ -20,6 +20,7 @@ import {parseAlphapsifiakiViewerLines} from './lib/mydata-alphapsifiaki-viewer-l
 import {parochosDetailUrl,parseParochosDetailXml} from './lib/mydata-parochos-detail.js';
 import {parseEntersoftSimpleLines} from './lib/mydata-entersoft-simple-lines.js';
 import {parseSoftoneCartonLines} from './lib/mydata-softone-carton-lines.js';
+import {parseSoftoneSimpleLines} from './lib/mydata-softone-simple-lines.js';
 import {parseEpsilonTmLines} from './lib/mydata-epsilon-tm-lines.js';
 import {parseEntersoftPaperlessLines} from './lib/mydata-entersoft-paperless-lines.js';
 import {parseEntersoftReturnLines,parseIlydaLines,parseEpsilonCreditLines} from './lib/mydata-aggregate-original-lines.js';
@@ -457,7 +458,9 @@ export async function readAggregateOriginal(row,attachment){
     const {text,pageCount}=await readOriginalPdf(bytes);
     if(epsilon8)verifyAirtimeOriginalIdentity(text,row);else verifyOriginalText(text,row);
     const totals={netAmount:row.totalNet,vatAmount:row.totalVat,grossAmount:row.totalGross};
-    const preview=parser(text,pageCount,totals,groups)||(parser===parseEntersoftReturnLines?parseEntersoftSimpleLines(text,pageCount,totals):null);
+    const preview=parser(text,pageCount,totals,groups)||(parser===parseEntersoftReturnLines?parseEntersoftSimpleLines(text,pageCount,totals)
+      // 28/12/2026: Softone simple rows through s1ecos (e.g. ΚΩΣΤΑΡΟΓΛΟΥ).
+      :parser===parseSoftoneCartonLines?parseSoftoneSimpleLines(text,pageCount,totals):null);
     if(!preview)return null;
     // Every printed VAT group must equal its myDATA aggregate.
     const cents=value=>Math.round(Number(value)*100);
@@ -1097,7 +1100,7 @@ export async function prefillMyDataDraftFromXml(db,{companyId,storeId,orderId,ac
 // 25/12/2026: version of the local PDF line readers. Raise it whenever a reader is added or widened,
 // so empty drafts whose PDF was stored before that reader existed are retried once, automatically,
 // by the myDATA sync (also the 15′ sweep) — not by hand.
-export const LOCAL_PDF_READERS_VERSION='2026-12-28-impact-credit-variants';
+export const LOCAL_PDF_READERS_VERSION='2026-12-28-softone-simple';
 export async function prefillStoredMyDataDraft(db,{companyId,storeId,orderId,actorId,operatorId=null},verify){
   return db.$transaction(async tx=>{
     await verify(tx);
