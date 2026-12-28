@@ -192,6 +192,8 @@ export async function prefillEmptyDraftsFromXml(db,req,storeId,{limit=20,prefill
 // 25/12/2026: πρόχειρα myDATA με αποθηκευμένο PDF και χωρίς γραμμές ξαναδοκιμάζονται μία φορά
 // με τους τοπικούς αναγνώστες κάθε φορά που αλλάζει η έκδοσή τους (νέος πάροχος/μορφή), κεντρικά
 // σε κάθε λήψη myDATA (και στην αυτόματη ανά 15′). Χωρίς AI/wallet, χωρίς απόθεμα, το πρόχειρο μένει NEW.
+// 28/12/2026: τα νεότερα πρώτα. Με εκατοντάδες παλιά άδεια πρόχειρα (ΚΑΤ: 211, από τον Οκτώβριο) η ουρά
+// ξεκινούσε από τα παλαιότερα σε κάθε νέα έκδοση και δεν έφτανε ποτέ στα πρόσφατα τιμολόγια.
 export async function prefillEmptyDraftsFromStoredPdf(db,req,storeId,{limit=20,prefill=prefillStoredMyDataDraft,version=LOCAL_PDF_READERS_VERSION}={}){
   const modules=req.license?.activeModules||[];
   if(!(req.license?.superAdminBypass||modules.includes("INVENTORY")))return 0;
@@ -206,7 +208,7 @@ export async function prefillEmptyDraftsFromStoredPdf(db,req,storeId,{limit=20,p
       AND m."invoiceType" ~ '^(1[.][1-6]|2[.][1-4]|5[.][12])$'
       AND m."rawPayload"->>'pdfLinesPrefillVersion' IS DISTINCT FROM ${version}
       AND NOT EXISTS (SELECT 1 FROM "PurchaseOrderLine" l WHERE l."orderId"=o."id")
-    ORDER BY m."fetchedAt",m."id" LIMIT ${limit}`;
+    ORDER BY m."issueDate" DESC,m."fetchedAt" DESC,m."id" LIMIT ${limit}`;
   let filled=0;
   for(const row of rows){
     let lineCount=0,transient=false;
