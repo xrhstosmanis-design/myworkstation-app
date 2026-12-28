@@ -1,6 +1,7 @@
 import {installChatgptWorkstation} from './chatgpt-workstation-bootstrap.js';
 import {installClaudeWorkstation} from './claude-workstation-bootstrap.js';
 import {installChatgptLab} from "./chatgpt-lab-bootstrap.js";
+import {startReadIndexBootstrap} from "./read-index-bootstrap.js";
 import slowStockFinancialRoutes from './routes/slow-stock-financial.js';
 import negativeMarginFinancialRoutes from './routes/negative-margin-financial.js';
 import {INVOICE_STOCK_EXCLUSION_REPORT} from './services/automatic-report-kinds.js';
@@ -693,5 +694,6 @@ const server=app.listen(process.env.PORT||8080,()=>{
   if(process.env.MYDATA_SYNC_ALERT_ENABLED!=="false")myDataSyncAlertScheduler.start();
   if(process.env.REGISTER_RETURNS_REPORT_ENABLED!=="false")registerReturnsScheduler.start();
   priceCheckerBackground.start();
+  if(process.env.READ_INDEXES_ENABLED!=="false")startReadIndexBootstrap(prisma);
 });
 shutdown.install(server);

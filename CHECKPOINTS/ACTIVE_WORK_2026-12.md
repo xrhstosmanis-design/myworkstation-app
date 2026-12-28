@@ -22,6 +22,10 @@ Branch `feat/label-designer-20261227`. Super Admin → Ρυθμίσεις ετι
 
 Branch `claude/softone-carton-1798396613`. ΤΙΜ 7523 PREMIUM BRANDS (Λυκόβρυση, 92,93 €). Το Γ 087887 μένει όπως είναι: οι γραμμές του σβήστηκαν από τον χειριστή. [Checkpoint](CHANGES/2026-12-27-softone-carton-lines.md)
 
+## 28/12/2026 — Ευρετήρια για διορθώσεις κόστους αγοράς · ASSIGNED Claude · AWAITING CI
+
+Branch `fix/cost-correction-index-20261228`. Δύο μερικά ευρετήρια (`StoreOperatorAudit`, `StockMovement`) με CONCURRENTLY μετά την εκκίνηση. Merge μόνο με ναι του ιδιοκτήτη. [Checkpoint](CHANGES/2026-12-28-cost-correction-indexes.md)
+
 ## 27/12/2026 — Καταχώρηση τιμολογίου: αργός έλεγχος διπλού έβγαζε εσωτερικό σφάλμα · ASSIGNED Claude · AWAITING CI
 
 Branch `fix/invoice-duplicate-check-speed-20261227`. Όλα τα καταστήματα. [Checkpoint](CHANGES/2026-12-27-invoice-duplicate-check-speed.md)
