@@ -14,6 +14,10 @@ Branch `claude/softone-carton-1798396613`. ΤΙΜ 7523 PREMIUM BRANDS (Λυκό�
 
 Branch `fix/invoice-duplicate-check-speed-20261227`. Όλα τα καταστήματα. [Checkpoint](CHANGES/2026-12-27-invoice-duplicate-check-speed.md)
 
+## 28/12/2026 — Λίστα ειδών: πρώτα η σελίδα, μία ανάγνωση ιστορικού · ASSIGNED Claude · AWAITING CI
+
+Branch `fix/product-list-margin-speed-20261228`. `inventory-archive.js`, χωρίς αλλαγή σχήματος. [Checkpoint](CHANGES/2026-12-28-product-list-page-first.md)
+
 ## 27/12/2026 — Πιστωτικά impact: δύο ακόμη παραλλαγές φόρμας · ASSIGNED Claude · AWAITING LAB
 
 Branch `claude/impact-credits-1798359434`. ΠΤΠ1 8392 και ΠΤ- 838 (Λυκόβρυση). Το ΠΕΚΠ- 326 είναι πιστωτικό τζίρου (αξίας) και σκόπιμα δεν διαβάζεται. [Checkpoint](CHANGES/2026-12-27-impact-credit-templates.md)
