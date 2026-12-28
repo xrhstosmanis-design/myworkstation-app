@@ -1,4 +1,6 @@
 import {shelfLabelBarcodeFormat} from "../../../shared/shelf-label-barcode.mjs";
+import {normalizeLabelDesign} from "../../../shared/label-design.mjs";
+import {writeDesignedLabels} from "./label-design-print.js";
 
 const left = ["0001101", "0011001", "0010011", "0111101", "0100011", "0110001", "0101111", "0111011", "0110111", "0001011"];
 const even = ["0100111", "0110011", "0011011", "0100001", "0011101", "0111001", "0000101", "0010001", "0001001", "0010111"];
@@ -175,12 +177,27 @@ async function prepareRasterLabel(labels, printWhenReady) {
   }
 }
 
+export function labelRow({barcode, productName, price, unitPrice, uniformPriceText}) {
+  return {
+    barcode, ...encodeShelfLabelBarcode(barcode), productName:String(productName ?? ''),
+    priceText:Number(price || 0).toLocaleString('el-GR', {style:'currency', currency:'EUR'}),
+    ...(unitPrice ? {unitPriceText:`${Number(unitPrice.price).toLocaleString('el-GR', {style:'currency',currency:'EUR'})}/${unitPrice.unit}`} : {}),
+    uniformPriceText: uniformPriceText === true,
+  };
+}
+
 export function writeEan13Label(printWindow, {settings, ...label}) {
   writeEan13LabelBatch(printWindow, [label], settings);
 }
 
 export function writeEan13LabelBatch(printWindow, labels, settings, {printWhenReady = false} = {}) {
   if (!labels.length || labels.length > 50) throw new Error('Η λίστα πρέπει να έχει από 1 έως 50 ετικέτες.');
+  // Κατάστημα με δικό του σχέδιο: ίδια δεδομένα, δική του διάταξη, χαρτί και ανάλυση εκτυπωτή.
+  const design = normalizeLabelDesign(settings?.design);
+  if (design) {
+    writeDesignedLabels(printWindow, labels.map(labelRow), design, {printerName:settings.printerName, printWhenReady});
+    return;
+  }
   const dimension = (value, fallback, min, max) => {
     const number = Number(value);
     return Number.isFinite(number) && number >= min && number <= max ? number : fallback;
@@ -188,12 +205,7 @@ export function writeEan13LabelBatch(printWindow, labels, settings, {printWhenRe
   const widthMm = dimension(settings?.widthMm, 60, 30, 100);
   const heightMm = dimension(settings?.heightMm, 38, 25, 80);
   const escapeHtml = text => String(text ?? '').replace(/[&<>"']/g, char => ({'&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;'}[char]));
-  const rows = labels.map(({barcode, productName, price, unitPrice, uniformPriceText}) => ({
-    barcode, ...encodeShelfLabelBarcode(barcode), productName:String(productName ?? ''),
-    priceText:Number(price || 0).toLocaleString('el-GR', {style:'currency', currency:'EUR'}),
-    ...(unitPrice ? {unitPriceText:`${Number(unitPrice.price).toLocaleString('el-GR', {style:'currency',currency:'EUR'})}/${unitPrice.unit}`} : {}),
-    uniformPriceText: uniformPriceText === true, widthMm, heightMm,
-  }));
+  const rows = labels.map(label => ({...labelRow(label), widthMm, heightMm}));
   const data = JSON.stringify(rows).replace(/</g, '\\u003c');
   const images = rows.map(({productName, barcode, priceText}, index) =>
     `<img id="${index === 0 ? 'label-image' : 'label-image-' + index}" class="label" hidden alt="${escapeHtml([productName, barcode, priceText].join(' · '))}">`

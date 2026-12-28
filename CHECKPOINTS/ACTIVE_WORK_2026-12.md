@@ -2,6 +2,10 @@
 
 Συνέχεια του [`ACTIVE_WORK_2026.md`](ACTIVE_WORK_2026.md), που έφτασε τα ~460 KB και παραμένει **ανέπαφο ιστορικό** (358 εγγραφές έως 18/12/2026). Εφαρμογή του κοινού κανόνα συνέχειας στο [`COMMON_WORK_RULE.md`](../docs/roadmap/COMMON_WORK_RULE.md): όταν το Markdown μεγαλώσει, συνεχίζουμε σε νέο αρχείο με σύνδεσμο προς το προηγούμενο.
 
+## 27/12/2026 — Σχεδιασμός ετικέτας ραφιού ανά κατάστημα · ASSIGNED Claude · AWAITING LAB
+
+Branch `feat/label-designer-20261227`. Super Admin → Ρυθμίσεις ετικέτας. Χωρίς αποθηκευμένο σχέδιο η ετικέτα μένει όπως ήταν. [Checkpoint](CHANGES/2026-12-27-label-designer.md)
+
 ## 27/12/2026 — Αναγνώστης Softone (s1ecos) κιβώτια/τεμάχια · ASSIGNED Claude · AWAITING LAB
 
 Branch `claude/softone-carton-1798396613`. ΤΙΜ 7523 PREMIUM BRANDS (Λυκόβρυση, 92,93 €). Το Γ 087887 μένει όπως είναι: οι γραμμές του σβήστηκαν από τον χειριστή. [Checkpoint](CHANGES/2026-12-27-softone-carton-lines.md)
