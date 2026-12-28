@@ -337,6 +337,10 @@ Branch `feat/store-email-20261225`. Αντικαθιστά το #4606. Κεντ�
 
 Σε PR, περιμένει έγκριση. Λεπτομέρειες: `CHECKPOINTS/CHANGES/2026-12-28-recent-sales-bounded-ledger.md`.
 
+## 28/12/2026 — Ελαφρύτερες περιοδικές αναγνώσεις (myDATA, αρνητικό margin)
+
+Σε PR, περιμένει έγκριση. Λεπτομέρειες: `CHECKPOINTS/CHANGES/2026-12-28-lighter-periodic-reads.md`.
+
 ## 24/12/2026 — POS: άσκοπες κλήσεις και σφάλματα που δεν φαίνονταν · ASSIGNED Claude · AWAITING CI
 
 Branch `fix/pos-needless-calls-20261224`. Τραπέζια χωρίς 403, ελαφρύτερος έλεγχος αρνητικού περιθωρίου, καταμέτρηση απορρίψεων ανά λεπτό. Κεντρικά, για όλα τα καταστήματα. Καλύπτει το #4677. [Checkpoint](CHANGES/2026-12-24-pos-needless-calls.md)

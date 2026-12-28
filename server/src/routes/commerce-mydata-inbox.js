@@ -523,6 +523,9 @@ async function performSync(req,branch=null){
     && req.user.companyId==="cmx7kprho0010szft3ug10fg1"
     && store.id==="cmx7kprhr0012szftv1dgiblv";
   const pending=await prisma.$queryRaw`SELECT m."inboxId" FROM "MyDataInboundDocument" m JOIN "DocumentInbox" i ON i."id"=m."inboxId" AND i."companyId"=m."companyId" AND i."storeId"=m."storeId" WHERE m."companyId"=${req.user.companyId} AND m."storeId"=${store.id} AND m."rawPayload"->>'originalPending'='true' AND i."attachmentId" IS NULL
+    -- Same start-day limit as below, in a form the store/date index can use, so the XML
+    -- of older history is never unpacked. Received documents always carry an issue date.
+    AND m."issueDate">=COALESCE(${originalsFromDate}::date,DATE '1900-01-01')
     -- 21/12/2026: XML drafts (inbox IN_REVIEW) also get the one bounded Impact/SoftOne
     -- recheck below; acquireOriginal already attaches to the same stored XML draft.
     AND (i."status"='RECEIVED' OR (${productionOriginals} AND i."status"='IN_REVIEW'
