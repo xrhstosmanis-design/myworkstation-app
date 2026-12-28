@@ -219,7 +219,7 @@ export function createInvoicePassRouter({db = prisma, authenticate = auth, store
     if (!r) return res.status(404).json({error: "Δεν βρέθηκε το διάβασμα."});
     const set = req.query.set;
     if (set === undefined) return res.json({...readSummary(r), columns: Object.fromEntries(Object.entries(r.data ?? {}).map(([k, t]) => [k, t.cols])), log: r.log ?? null});
-    const t = READ_SETS.includes(set) ? r.data?.[set] : null;
+    const t = [...READ_SETS, "prices"].includes(set) ? r.data?.[set] : null;
     if (!t) return res.status(404).json({error: "Αυτά τα στοιχεία δεν έχουν διαβαστεί."});
     const offset = Math.max(0, Number.parseInt(req.query.offset, 10) || 0), limit = Math.min(1000, Math.max(1, Number.parseInt(req.query.limit, 10) || 200));
     const words = plain(req.query.q ?? "").split(/\s+/).filter(Boolean), wanted = String(req.query.cols ?? "").split("|").filter(c => t.cols.includes(c));
@@ -296,9 +296,18 @@ export function createInvoicePassRouter({db = prisma, authenticate = auth, store
       WHERE "id"=${req.params.readId} AND "storeId"=${d.storeId} AND "deviceId"=${d.id} AND "status" IN ('RUNNING','DONE','FAILED')`;
     if (!n) return res.status(409).json({error: "Το διάβασμα δεν τρέχει σε αυτόν τον υπολογιστή."});
     // Τα στοιχεία είναι μεγάλα: κρατά μόνο τα δύο τελευταία διαβάσματα του καταστήματος
-    await db.$executeRaw`UPDATE "InvoicePassRead" SET "data"=NULL WHERE "storeId"=${d.storeId} AND "data" IS NOT NULL AND "id" NOT IN
-      (SELECT "id" FROM "InvoicePassRead" WHERE "storeId"=${d.storeId} AND "data" IS NOT NULL ORDER BY "finishedAt" DESC LIMIT 2)`;
+    await db.$executeRaw`UPDATE "InvoicePassRead" SET "data"=NULL WHERE "storeId"=${d.storeId} AND "what"<>'prices' AND "data" IS NOT NULL AND "id" NOT IN
+      (SELECT "id" FROM "InvoicePassRead" WHERE "storeId"=${d.storeId} AND "what"<>'prices' AND "data" IS NOT NULL ORDER BY "finishedAt" DESC LIMIT 2)`;
     res.json({ok: true, counts});
+  }));
+  // Λιανικές που άλλαξε ο χρήστης από το παράθυρο του InvoicePass. Μόνο ενημέρωση, δεν αλλάζει τιμές στο MyWorkStation.
+  router.post("/device/prices", device, run(async (req, res) => {
+    const price = money.refine(v => v > 0), input = z.object({rows: z.array(z.object({name: text(200), from: price, to: price}).strict()).min(1).max(500)}).strict().safeParse(req.body);
+    if (!input.success) return res.status(400).json({error: "Μη έγκυρες τιμές."});
+    const d = req.ipDevice, table = {cols: ["Είδος", "Λιανική πριν", "Λιανική τώρα"], rows: input.data.rows.map(r => [r.name, r.from.toFixed(2), r.to.toFixed(2)])};
+    await db.$executeRaw`INSERT INTO "InvoicePassRead" ("id","companyId","storeId","status","what","deviceId","startedAt","finishedAt","counts","data")
+      SELECT ${randomUUID()},"companyId","storeId",'DONE','prices',"id",NOW(),NOW(),${JSON.stringify({prices: table.rows.length})}::jsonb,${JSON.stringify({prices: table})}::jsonb FROM "InvoicePassDevice" WHERE "id"=${d.id}`;
+    res.json({ok: true});
   }));
   return router;
 }

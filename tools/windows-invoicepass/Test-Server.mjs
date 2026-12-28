@@ -9,7 +9,8 @@ const server = createServer((req, res) => {
     const mode = readFileSync(dir + "/mode", "utf8").trim(), version = JSON.parse(body || "{}").version ?? "";
     appendFileSync(dir + "/log", `${req.url} ${version} ${req.headers.authorization}\n`);
     if (req.url.includes("/device/reads/")) writeFileSync(dir + "/read.json", body);
-    let data = {store: "ΚΑΤ", name: "Δοκιμή", latest: "9.9", batch: null};
+    if (req.url.endsWith("/device/prices")) writeFileSync(dir + "/prices.json", body);
+    let data = {store: "ΚΑΤ", name: "Δοκιμή", latest: mode === "same" ? "1.0" : "9.9", batch: null};
     if (req.url.endsWith("/device/update")) data = {version: "9.9", files: ["InvoicePass.ps1", "perasma.ps1", "syndesi.ps1"].map(name => {
       let text = read(name);
       if (name === "syndesi.ps1") text = text.replace(/\$IpVersion = '[^']+'/, "$IpVersion = '9.9'");

@@ -59,5 +59,22 @@ try {
   Must (-not (Test-Path "$d/stoixeia-abc-1.json")) 'το αρχείο σβήστηκε μετά την αποστολή'
   $x = [IO.File]::ReadAllText("$root/read.json") | ConvertFrom-Json
   Must ($x.ok -eq $true -and $x.log -eq "αναφορά`r`nτέλος" -and $x.data.history.rows.Count -eq 3000 -and $x.data.history.rows[2999][1] -ceq "ΚΕΦΙΡ ""1%"" \ 2999`t" -and $x.data.items.rows[0][0] -eq '7') 'έφτασαν ίδια'
+  # Είδη που ακρίβυναν: μένουν μέχρι να αποφασίσει ο χρήστης
+  $log = "== ΔΗΜΗΤΡΙΟΥ 21340 (10/12/2026), 62,43 €`r`n   ΑΚΡΙΒΥΝΕ: ΜΟΥΣΤΟΚΟΥΛΟΥΡΟ 460ΓΡ: αγορά 2,5 -> 2,65 € (+6%) | λιανική 5 €, κέρδος 77% -> 67%, για το ίδιο κέρδος 5,30 €`r`n   ΑΚΡΙΒΥΝΕ: ΠΟΤΗΡΙ: αγορά 0,42 -> 0,77 € (+83,3%) | χωρίς λιανική στην κάρτα`r`n"
+  $dear = Dear-FromLog $log
+  Must ($dear.Count -eq 1 -and $dear[0].Name -eq 'ΜΟΥΣΤΟΚΟΥΛΟΥΡΟ 460ΓΡ' -and $dear[0].New -eq 2.65 -and $dear[0].Vat -eq 0.13 -and $dear[0].From -like 'ΔΗΜΗΤΡΙΟΥ 21340*') 'βρίσκει όσα είχαν ακριβύνει σε παλιά αναφορά'
+  Must ((Same-Profit $dear[0]) -eq 5.3 -and (Profit $dear[0] 5) -eq 67) 'προτείνει λιανική με το ίδιο κέρδος'
+  Must ((Read-Money '5,3') -eq 5.3 -and (Read-Money '5.30 €') -eq 5.3 -and $null -eq (Read-Money '5,333') -and $null -eq (Read-Money '0') -and $null -eq (Read-Money '-2') -and $null -eq (Read-Money 'α')) 'διαβάζει μόνο σωστές τιμές'
+  $more = Merge-Dear $dear @([pscustomobject]@{ Name = 'ΜΟΥΣΤΟΚΟΥΛΟΥΡΟ 460ΓΡ'; Old = 2.65; New = 2.8; Sale = 5; Vat = 0.13; From = 'β' }, [pscustomobject]@{ Name = 'ΚΕΙΚ'; Old = 1; New = 1.1; Sale = 2; Vat = 0.13; From = 'γ' })
+  Must ($more.Count -eq 2 -and $more[0].Old -eq 2.5 -and $more[0].New -eq 2.8) 'δεύτερη ακρίβυνση κρατά την πρώτη παλιά τιμή'
+  # Παράθυρο: τικ, νέα τιμή, «Αλλαγή τιμών». Στη θέση του Kiosk Manager ένα πρόγραμμα που απαντά ότι άλλαξε.
+  $d = New-Install 'prices'; [IO.File]::WriteAllText("$root/mode", 'same'); Save-Dear $d $more
+  [IO.File]::WriteAllText("$d/perasma.ps1", 'param([string]$File, [switch]$Auto, [switch]$Prices); $a = [IO.File]::ReadAllText((Join-Path $PSScriptRoot $File)) | ConvertFrom-Json; [IO.File]::WriteAllText((Join-Path $PSScriptRoot ("apotelesma-" + $File)), (@{ items = @(@{ Name = $a.Items[0].Name; Ok = ($a.Items[0].NewSale -eq 5.4 -and $a.Items[0].Sale -eq 5); Why = "λάθος τιμή" }); stop = "" } | ConvertTo-Json -Depth 4))', (New-Object Text.UTF8Encoding $true))
+  $env:INVOICEPASS_TEST_PRICE = '5,40'; $env:INVOICEPASS_TEST_SHOT = Join-Path $(if ($env:RUNNER_TEMP) { $env:RUNNER_TEMP } else { $root }) 'invoicepass-prices.png'
+  $log = Start-Program $d; Remove-Item Env:INVOICEPASS_TEST_PRICE, Env:INVOICEPASS_TEST_SHOT
+  $left = Read-Dear $d
+  Must ($left.Count -eq 1 -and $left[0].Name -eq 'ΚΕΙΚ') 'έφυγε από τη λίστα μόνο όσο άλλαξε'
+  $x = [IO.File]::ReadAllText("$root/prices.json") | ConvertFrom-Json
+  Must ($x.rows.Count -eq 1 -and $x.rows[0].name -eq 'ΜΟΥΣΤΟΚΟΥΛΟΥΡΟ 460ΓΡ' -and $x.rows[0].from -eq 5 -and $x.rows[0].to -eq 5.4 -and -not @(Get-ChildItem $d -Filter 'allages-*.json').Count) 'ο server έμαθε ποια τιμή άλλαξε'
   Write-Host 'InvoicePass: όλα εντάξει'
 } finally { if (-not $node.HasExited) { $node.Kill() }; Remove-Item Env:INVOICEPASS_TEST_SERVER, Env:INVOICEPASS_TEST_EXIT -ErrorAction SilentlyContinue }

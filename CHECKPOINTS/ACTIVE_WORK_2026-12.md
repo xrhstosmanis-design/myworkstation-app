@@ -1289,3 +1289,7 @@ Owner: σελίδα Claude. Branch `feat/invoicepass-read-20261228`. Λεπτο�
 ## 28/12/2026 — InvoicePass 1.4: Τιμοκατάλογος και παρτίδες από τα τιμολόγια του MyWorkStation (μόνο ΚΑΤ) · CODE / AWAITING CI · LAB NOT TESTED
 
 Owner: σελίδα Claude. Branch `fix/invoicepass-items-20261228`. Λεπτομέρειες: `CHECKPOINTS/CHANGES/2026-12-28-invoicepass-orders.md`.
+
+## 28/12/2026 — InvoicePass 1.5: καρτέλα «Ακρίβυναν» και αλλαγή λιανικής (μόνο ΚΑΤ) · CODE / AWAITING CI · LAB NOT TESTED
+
+Owner: σελίδα Claude. Branch `feat/invoicepass-prices-20261228`. Λεπτομέρειες: `CHECKPOINTS/CHANGES/2026-12-28-invoicepass-prices.md`.

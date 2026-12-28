@@ -1,8 +1,8 @@
 ﻿# InvoicePass - περνάει εγκεκριμένα τιμολόγια αγοράς στο Kiosk Manager, από την αρχή ως το τέλος
 # 1. Ελέγχει ότι δεν υπάρχει ήδη (Τιμολόγια και Παραγγελίες). 2. Ανοίγει πρόχειρο. 3. Γράφει τα είδη. 4. Ελέγχει τα σύνολα.
 # 5. Τιμολόγηση με πληρωμή ΟΧΙ. 6. Ξαναδιαβάζει το τιμολόγιο. Σε ό,τι δεν ξέρει, σταματάει και δεν απαντάει.
-# ΔΕΝ πατάει Διαγραφή, Οριστικοποίηση ή Αποστολή email. ΔΕΝ καταχωρεί πληρωμή. ΔΕΝ αλλάζει τιμές πώλησης.
-param([string]$File = 'partida.json', [switch]$Auto, [switch]$ReadOnly)
+# ΔΕΝ πατάει Διαγραφή, Οριστικοποίηση ή Αποστολή email. ΔΕΝ καταχωρεί πληρωμή. Λιανική αλλάζει μόνο με -Prices, για όσα είδη διάλεξε ο χρήστης.
+param([string]$File = 'partida.json', [switch]$Auto, [switch]$ReadOnly, [switch]$Prices)
 # -Auto: το έχει ήδη εγκρίνει ο χρήστης στο παράθυρο του InvoicePass. Δεν ρωτά ξανά και γράφει και σύνοψη .json
 $OutFile = Join-Path $PSScriptRoot ('apotelesma-' + [IO.Path]::GetFileNameWithoutExtension($File) + '.txt')
 $SumFile = [IO.Path]::ChangeExtension($OutFile, '.json')
@@ -764,7 +764,11 @@ function Add-Line($win, [int]$procId, $line) {
       Log "ΜΠΗΚΕ: $($hit[0]['ΚΩΔ']) $($hit[0]['Περιγραφή']) | $($line.Qty) τεμ. | $(Dec (Num $hit[0]['Σύνολο'])) €" 'Green'
       $net1 = Num $hit[0]['Σύνολο']; $vat1 = [decimal]0; if ($net1) { $vat1 = (Num $hit[0]['Σύνολο με ΦΠΑ']) / $net1 - 1 }
       $rise = Price-Rise "$($hit[0]['Περιγραφή'])".Trim() $oldCost ([decimal]$line.Total / [decimal]$line.Qty) $(if ($line.NoSale) { $null } else { Num $hit[0]['Λιανική'] }) $vat1
-      if ($rise) { Log "   ΑΚΡΙΒΥΝΕ: $rise" 'Yellow'; $script:rises["$($hit[0]['Περιγραφή'])".Trim()] = "$rise [$Supplier $InvoiceNo, $InvoiceDate]" }
+      if ($rise) {
+        $rn = "$($hit[0]['Περιγραφή'])".Trim(); Log "   ΑΚΡΙΒΥΝΕ: $rise" 'Yellow'; $script:rises[$rn] = "$rise [$Supplier $InvoiceNo, $InvoiceDate]"
+        $rs = Num $hit[0]['Λιανική']
+        if (-not $line.NoSale -and $rs -gt [decimal]0.02) { $script:dearer[$rn] = @{ Name = $rn; Barcode = "$(@($line.Barcodes)[0])"; Old = [double]$oldCost; New = [double]([decimal]$line.Total / [decimal]$line.Qty); Sale = [double]$rs; Vat = [double][Math]::Round($vat1, 4); From = "$Supplier $InvoiceNo ($InvoiceDate)" } }
+      }
       Sync-Code $win $procId $line $hit[0]
       return $true
     }
@@ -1017,7 +1021,7 @@ function Read-History($main, [int]$procId) {
 }
 
 # Κάρτες: ανοίγει τον Τιμοκατάλογο και διαβάζει τη μεγαλύτερη λίστα που δείχνει. Αν δεν βγει λίστα, γράφει στην αναφορά τι έχει το παράθυρο.
-function Read-Items($main, [int]$procId) {
+function Open-Catalog($main, [int]$procId) {
   $before = Mine $procId; $name = 'Τιμοκατάλογος'
   $b = @([IpWin2]::Kids($main) | Where-Object { $_.Text.Trim() -eq $name -and $_.On })
   if (-not [IpWin2]::Front($main)) { throw 'Δεν ήρθε μπροστά το Kiosk Manager.' }
@@ -1029,7 +1033,10 @@ function Read-Items($main, [int]$procId) {
   }
   $new = @(); for ($i = 0; $i -lt 40 -and -not $new.Count; $i++) { Start-Sleep -Milliseconds 500; $new = Fresh $procId $before }
   if ($new.Count -ne 1) { foreach ($x in $new) { Describe $x }; throw "Δεν άνοιξε ο «$name» (παράθυρα: $($new.Count))." }
-  $w = $new[0]; Start-Sleep -Seconds 2
+  Start-Sleep -Seconds 2; return $new[0]
+}
+function Read-Items($main, [int]$procId) {
+  $name = 'Τιμοκατάλογος'; $w = Open-Catalog $main $procId
   try {
     # Ανοίγει άδειος. Η «Ανανέωση» φέρνει τη λίστα· αν χωρίς περιγραφή δεν φέρει τίποτα, ψάχνει γράμμα γράμμα.
     $list = [ordered]@{}; $cols = New-Object Collections.ArrayList
@@ -1055,8 +1062,11 @@ function Load-List($w, [int]$procId, [string]$text) {
   if (-not [IpWin2]::Front($w)) { throw 'Δεν ήρθε μπροστά ο Τιμοκατάλογος.' }
   $kids = [IpWin2]::Kids($w); $fld = Field $kids 'Περιγραφή:'
   if ($fld.Text -ne $text) { Type-In $w $fld $text '{TAB}' }
-  $go = @([IpWin2]::Kids($w) | Where-Object { $_.Cls -like '*.BUTTON.*' -and $_.On -and $_.Text.Trim() -eq 'Ανανέωση' })
-  if ($go.Count -ne 1) { throw "Δεν βρήκα την «Ανανέωση» (βρήκα $($go.Count))." }
+  # Ο φακός: το πιο δεξί κουμπί χωρίς κείμενο στο ύψος της περιγραφής. Αν δεν βρεθεί, η «Ανανέωση».
+  $all = [IpWin2]::Kids($w); $box = [IpWin2]::Get($w); $mid = ($fld.T + $fld.B) / 2
+  $go = @($all | Where-Object { $_.Cls -like '*.BUTTON.*' -and $_.On -and -not $_.Text.Trim() -and $_.L -gt ($box.L + 0.85 * ($box.R - $box.L)) -and [Math]::Abs(($_.T + $_.B) / 2 - $mid) -le 45 } | Sort-Object R -Descending)
+  if (-not $go.Count) { $go = @($all | Where-Object { $_.Cls -like '*.BUTTON.*' -and $_.On -and $_.Text.Trim() -eq 'Ανανέωση' }) }
+  if (-not $go.Count) { throw 'Δεν βρήκα την αναζήτηση στον Τιμοκατάλογο.' }
   $before = Mine $procId; Safe-Press $go[0]; $last = -1; $n = 0
   for ($i = 0; $i -lt 40; $i++) {
     Start-Sleep -Milliseconds 1500
@@ -1120,7 +1130,108 @@ function Do-Read($ask) {
   Write-Read (Join-Path $PSScriptRoot "stoixeia-$($ask.Id).json") ($bad -eq 0) ([IO.File]::ReadAllText($OutFile)) $sets
 }
 
+# --- Αλλαγή λιανικής (-Prices): μόνο όσα τίκαρε ο χρήστης στο παράθυρο του InvoicePass, με την τιμή που έγραψε ---
+$SaleCol = 'Πώληση (με ΦΠΑ)'
+function Find-Item($w, [int]$procId, [string]$name) {
+  $null = Load-List $w $procId $name
+  for ($i = 0; $i -lt 8; $i++) {
+    $big = Big-List $w; $hit = @()
+    if ($big.El) {
+      foreach ($row in $big.El.FindAll($TS::Children, $IsItem)) {
+        if ($row.Current.AutomationId -eq '-1') { continue }
+        $c = Cells $row; if ((Plain "$($c['Περιγραφή'])") -eq (Plain $name)) { $hit += @{ El = $row; Cells = $c } }
+      }
+    }
+    if ($hit.Count) { break }; Start-Sleep -Milliseconds 800
+  }
+  if ($hit.Count -ne 1) { throw "ΑΚΡΗ: Βρήκα $($hit.Count) είδη με αυτό το όνομα στον Τιμοκατάλογο." }
+  if (-not $hit[0].Cells.ContainsKey($SaleCol)) { throw "Δεν βρήκα τη στήλη «$SaleCol». Στήλες: $((@($hit[0].Cells.Keys) | Sort-Object) -join ' | ')" }
+  return $hit[0]
+}
+function Back-Out($d) {
+  $b = @([IpWin2]::Kids($d) | Where-Object { $_.Cls -like '*.BUTTON.*' -and $_.On -and $_.Text.Trim() -eq 'Επιστροφή' })
+  if ($b.Count -ne 1) { throw 'Δεν βρήκα την «Επιστροφή» στο παράθυρο της τιμής.' }
+  Safe-Press $b[0]; for ($i = 0; $i -lt 12 -and [IpWin2]::IsWindowVisible($d); $i++) { Start-Sleep -Milliseconds 400 }
+  if ([IpWin2]::IsWindowVisible($d)) { throw 'Το παράθυρο της τιμής δεν έκλεισε.' }
+}
+# Επιστρέφει κενό αν άλλαξε, αλλιώς τον λόγο. Ό,τι δεν ξέρει, δεν το αποθηκεύει.
+function Set-Price($w, [int]$procId, $it) {
+  $old = [Math]::Round([decimal]$it.Sale, 2); $new = [Math]::Round([decimal]$it.NewSale, 2); $name = [string]$it.Name
+  $hit = Find-Item $w $procId $name; $now = Num $hit.Cells[$SaleCol]
+  if (Same $now $new) { return '' }
+  if (-not (Same $now $old)) { throw "ΑΚΡΗ: Η λιανική στο Kiosk Manager είναι $(Dec $now) € και όχι $(Dec $old) €. Δεν την άλλαξα." }
+  $p = $null; if ($hit.El.TryGetCurrentPattern([Windows.Automation.ScrollItemPattern]::Pattern, [ref]$p)) { try { $p.ScrollIntoView() } catch { }; Start-Sleep -Milliseconds 400 }
+  $cell = @($hit.El.FindAll($TS::Children, (Cond ($AE::NameProperty) $SaleCol)))[0]; $r = $cell.Current.BoundingRectangle
+  if ($r.IsEmpty -or $r.Height -lt 8) { throw 'Δεν φαίνεται το κελί της τιμής.' }
+  if (-not [IpWin2]::Front($w)) { throw 'Δεν ήρθε μπροστά ο Τιμοκατάλογος.' }
+  # Το μολυβάκι είναι στην αριστερή άκρη του κελιού
+  $before = Mine $procId
+  if (-not [IpWin2]::ClickPid([uint32]$procId, [int]($r.Left + $r.Height / 2), [int]($r.Top + $r.Height / 2))) { throw 'Κάτι είναι πάνω από το μολυβάκι της τιμής.' }
+  $win = @(); for ($i = 0; $i -lt 14 -and -not $win.Count; $i++) { Start-Sleep -Milliseconds 500; $win = Fresh $procId $before }
+  if (-not $win.Count) {
+    $names = @($hit.El.FindAll($TS::Children, [Windows.Automation.Condition]::TrueCondition) | ForEach-Object { $q = $_.Current.BoundingRectangle; "$($_.Current.Name) $([int]$q.Left)-$([int]$q.Right)" }) -join ' | '
+    throw "Δεν άνοιξε το παράθυρο της τιμής. Κελιά: $names"
+  }
+  $d = $win[0]; Start-Sleep -Milliseconds 700; $kids = [IpWin2]::Kids($d)
+  $right = $win.Count -eq 1 -and @($kids | Where-Object { $_.Text.Trim() -like 'Αλλαγή τιμής Λιανικής*' }).Count -eq 1 -and @($kids | Where-Object { (Plain $_.Text) -eq (Plain $name) }).Count -ge 1
+  if (-not $right) { foreach ($x in $win) { Describe $x }; Back-Out $d; throw 'Άνοιξε άλλο παράθυρο από αυτό που ξέρω. Δεν αποθήκευσα.' }
+  $f = Field $kids 'Νέα Λιανική:'
+  if (-not (Same (Num $f.Text) $old)) { Back-Out $d; throw "ΑΚΡΗ: Το παράθυρο έδειξε λιανική $($f.Text) και όχι $(Dec $old). Δεν αποθήκευσα." }
+  $whole = (Field $kids 'Χονδρική:').Text
+  if (-not [IpWin2]::Front($d) -or -not [IpWin2]::Click($f.H, [int](($f.L + $f.R) / 2), [int](($f.T + $f.B) / 2)) -or [IpWin2]::Focus($d) -ne $f.H) { Back-Out $d; throw 'Ο κέρσορας δεν μπήκε στη «Νέα Λιανική». Δεν αποθήκευσα.' }
+  # Το πεδίο κρατά τα παλιά ψηφία αν δεν σβηστούν ένα ένα
+  [Windows.Forms.SendKeys]::SendWait('{END}{BACKSPACE 12}'); Start-Sleep -Milliseconds 300
+  [Windows.Forms.SendKeys]::SendWait($new.ToString('0.00', [Globalization.CultureInfo]::InvariantCulture).Replace('.', ',')); Start-Sleep -Milliseconds 300
+  [Windows.Forms.SendKeys]::SendWait('{TAB}'); Start-Sleep -Milliseconds 700
+  $kids = [IpWin2]::Kids($d); $got = (Field $kids 'Νέα Λιανική:').Text
+  if (-not (Same (Num $got) $new) -or (Field $kids 'Χονδρική:').Text -ne $whole) { Back-Out $d; throw "Έγραψα $(Dec $new) και διάβασα «$got». Δεν αποθήκευσα." }
+  $save = @($kids | Where-Object { $_.Cls -like '*.BUTTON.*' -and $_.On -and $_.Text.Trim() -eq 'Καταχώρηση' })
+  if ($save.Count -ne 1) { Back-Out $d; throw 'Δεν βρήκα το κουμπί «Καταχώρηση».' }
+  $before = Mine $procId; Safe-Press $save[0]
+  for ($i = 0; $i -lt 20 -and [IpWin2]::IsWindowVisible($d); $i++) {
+    Start-Sleep -Milliseconds 500; $q = Fresh $procId $before
+    if ($q.Count) { foreach ($x in $q) { Describe $x }; throw 'Το Kiosk Manager ρώτησε κάτι για την τιμή. Δεν απάντησα.' }
+  }
+  if ([IpWin2]::IsWindowVisible($d)) { throw 'Το παράθυρο της τιμής δεν έκλεισε μετά την «Καταχώρηση».' }
+  Start-Sleep -Seconds 1
+  $after = Num (Find-Item $w $procId $name).Cells[$SaleCol]
+  if (-not (Same $after $new)) { throw "Μετά την αλλαγή το Kiosk Manager δείχνει $(Dec $after) € αντί για $(Dec $new) €." }
+  return ''
+}
+function Do-Prices($ask) {
+  Write-Host 'InvoicePass: αλλάζω τις λιανικές που διάλεξες.' -ForegroundColor Cyan
+  Write-Host 'Μην αγγίξεις ποντίκι και πληκτρολόγιο μέχρι να κλείσει αυτό το παράθυρο.'
+  $res = @(); $procId = 0; $stop = ''
+  try {
+    $main = @((Owned '*| *BackOffice*| *Kiosk Manager') | Where-Object { ((([IpWin2]::Text($_)) -split '\|')[0]).Trim() -match $ask.StoreRegex })
+    if ($main.Count -ne 1) { throw "Περίμενα ένα ανοιχτό Kiosk Manager του καταστήματος και βρήκα $($main.Count)." }
+    $main = $main[0]; $procId = [int][IpWin2]::Pid($main); Close-Catalog $procId
+    $other = @([IpWin2]::Tops() | Where-Object { [IpWin2]::Pid($_) -eq $procId -and $_ -ne $main -and [IpWin2]::Text($_) -and [IpWin2]::Get($_).Cls -notlike '*tooltips*' })
+    if ($other.Count) { throw "Είναι ανοιχτό κι άλλο παράθυρο: «$([IpWin2]::Text($other[0]))». Κλείσε το και ξαναδοκίμασε." }
+    if (-not [IpWin2]::Front($main)) { throw 'Δεν ήρθε μπροστά το Kiosk Manager.' }
+    $w = Open-Catalog $main $procId
+    foreach ($it in @($ask.Items)) {
+      try {
+        $null = Set-Price $w $procId $it
+        Log "ΑΛΛΑΞΕ: $($it.Name): $(Dec ([decimal]$it.Sale)) -> $(Dec ([decimal]$it.NewSale)) €" 'Green'; $res += @{ Name = [string]$it.Name; Ok = $true; Why = '' }
+      } catch {
+        $why = $_.Exception.Message -replace '^ΑΚΡΗ: ', ''; Log "ΔΕΝ ΑΛΛΑΞΕ: $($it.Name): $why" 'Yellow'; $res += @{ Name = [string]$it.Name; Ok = $false; Why = $why }
+        # Μόνο όσα ξέρει ότι έμειναν ανέγγιχτα τα προσπερνά. Σε οτιδήποτε άλλο σταματά.
+        if ($_.Exception.Message -notlike 'ΑΚΡΗ:*') { throw 'Σταμάτησα εδώ, τα υπόλοιπα δεν τα άγγιξα.' }
+      }
+    }
+    Close-Catalog $procId
+  } catch { $stop = $_.Exception.Message; Log "ΣΤΑΜΑΤΗΣΕ: $stop" 'Red' }
+  Log "ΑΛΛΑΞΑΝ: $(@($res | Where-Object { $_.Ok }).Count) από $(@($ask.Items).Count)"
+  [IO.File]::WriteAllText($SumFile, (@{ items = @($res); stop = $stop } | ConvertTo-Json -Depth 4), (New-Object Text.UTF8Encoding $false))
+}
+
 if ($env:IP_FUNCTIONS_ONLY) { return }
+if ($Prices) {
+  [IO.File]::WriteAllText($OutFile, "InvoicePass, αλλαγή τιμών, $(Get-Date -Format 'dd/MM/yyyy HH:mm')`r`n", (New-Object Text.UTF8Encoding $true))
+  Do-Prices ([IO.File]::ReadAllText((Join-Path $PSScriptRoot $File)) | ConvertFrom-Json)
+  return
+}
 if ($ReadOnly) {
   [IO.File]::WriteAllText($OutFile, "InvoicePass, διάβασμα, $(Get-Date -Format 'dd/MM/yyyy HH:mm')`r`n", (New-Object Text.UTF8Encoding $true))
   Do-Read ([IO.File]::ReadAllText((Join-Path $PSScriptRoot $File)) | ConvertFrom-Json)
@@ -1134,7 +1245,7 @@ Write-Host "InvoicePass, Κυλικείο ΚΑΤ, ΕΚΔΟΣΗ 16. Θα περα
 foreach ($v in $Invoices) { Write-Host "   $($v.Label) $($v.Number) ($($v.Date)): $(@($v.Lines).Count) είδη, $(Dec ([decimal]$v.Gross)) €" }
 Write-Host 'Μην αγγίξεις ποντίκι και πληκτρολόγιο μέχρι να γράψει «Τέλος».'
 if (-not $Auto) { $null = Read-Host 'Να περαστούν; Πάτα Enter για Ναι. Αλλιώς κλείσε αυτό το παράθυρο' }
-$sw = [Diagnostics.Stopwatch]::StartNew(); $opened = @(); $done = @(); $resumed = $null; $aside = @(); $warn = @(); $rises = [ordered]@{}; $wrote = @(); $vats = @(); $vatGap = [decimal]0; $already = 0
+$sw = [Diagnostics.Stopwatch]::StartNew(); $opened = @(); $done = @(); $resumed = $null; $aside = @(); $warn = @(); $rises = [ordered]@{}; $dearer = [ordered]@{}; $wrote = @(); $vats = @(); $vatGap = [decimal]0; $already = 0
 try {
   $all = Owned '*| *BackOffice*| *Kiosk Manager'
   $main = @($all | Where-Object { ((([IpWin2]::Text($_)) -split '\|')[0]).Trim() -match $Batch.StoreRegex })
@@ -1216,7 +1327,7 @@ if ($vats.Count) { Log ''; Log "ΑΛΛΟΣ ΦΠΑ ΣΤΗΝ ΚΑΡΤΑ: $($vats.C
 if ($aside.Count) { Log ''; Log "ΣΤΗΝ ΑΚΡΗ: $($aside.Count)" 'Yellow'; foreach ($x in $aside) { Log "   $x" } }
 Log ''; Log "ΠΕΡΑΣΤΗΚΑΝ: $($done.Count) από $($Invoices.Count). Χρόνος: $([int]$sw.Elapsed.TotalSeconds) δευτερόλεπτα"
 if ($Auto) {
-  [IO.File]::WriteAllText($SumFile, (@{ done = $done.Count + $already; entered = $done.Count; total = $Invoices.Count; rises = @($rises.Values); aside = @($aside); vats = @($vats) } | ConvertTo-Json -Depth 4), (New-Object Text.UTF8Encoding $false))
+  [IO.File]::WriteAllText($SumFile, (@{ done = $done.Count + $already; entered = $done.Count; total = $Invoices.Count; rises = @($rises.Values); prices = @($dearer.Values); aside = @($aside); vats = @($vats) } | ConvertTo-Json -Depth 4), (New-Object Text.UTF8Encoding $false))
   Start-Sleep -Seconds 2
   return
 }
