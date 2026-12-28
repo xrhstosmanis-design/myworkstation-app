@@ -54,3 +54,19 @@ test('new catalog/layout resolver invalidates cached names, membership and compa
  assert.equal(second.categoryProducts(category).length,0);assert.equal(second.quickProduct(quick).name,'NEW NAME');
  assert.equal(createPosCatalogResolver([{id:'foreign',name:'Foreign',barcodes:[]}],true).quickProduct(quick),undefined);
 });
+test('a category-following button derives its subcategories from live products, and new products appear without a layout change',()=>{
+ const goods=[{id:'1',name:'COLA',categoryName:'ΝΕΡΑ ΚΑΙ ΧΥΜΟΙ',subcategoryName:'ΧΥΜΟΙ'},{id:'2',name:'ΝΕΡΟ',categoryName:'ΝΕΡΑ ΚΑΙ ΧΥΜΟΙ',subcategoryName:'ΝΕΡΑ'},{id:'3',name:'ΑΛΛΟ',categoryName:'ΝΕΡΑ ΚΑΙ ΧΥΜΟΙ',subcategoryName:null},{id:'4',name:'ΞΕΝΟ',categoryName:'ΓΛΥΚΑ',subcategoryName:'ΝΕΡΑ'}];
+ const button={id:'c1',label:'ΝΕΡΑ ΚΑΙ ΧΥΜΟΙ',categoryName:'ΝΕΡΑ ΚΑΙ ΧΥΜΟΙ',children:[],productCodes:[],groupBySubcategory:true,color:'#112233'};
+ const r=createPosCatalogResolver(goods,true),kids=r.categoryChildren(button);
+ assert.deepEqual(kids.map(k=>[k.label,k.color,r.categoryProducts(k).map(p=>p.id)]),[['ΝΕΡΑ','#112233',['2']],['ΧΥΜΟΙ','#112233',['1']],['ΧΩΡΙΣ ΥΠΟΚΑΤΗΓΟΡΙΑ','#112233',['3']]]);
+ assert.equal(r.categoryCount(button),3);assert.equal(r.categoryChildren(button),kids);
+ const next=createPosCatalogResolver([...goods,{id:'5',name:'ΝΕΟ',categoryName:'ΝΕΡΑ ΚΑΙ ΧΥΜΟΙ',subcategoryName:'ΑΝΑΨΥΚΤΙΚΑ'}],true);
+ assert.deepEqual(next.categoryChildren(button).map(k=>k.label),['ΑΝΑΨΥΚΤΙΚΑ','ΝΕΡΑ','ΧΥΜΟΙ','ΧΩΡΙΣ ΥΠΟΚΑΤΗΓΟΡΙΑ']);assert.equal(next.categoryCount(button),4);
+});
+test('buttons without the follow flag, with stored children, or with one subcategory behave as before',()=>{
+ const goods=[{id:'1',name:'A',categoryName:'X',subcategoryName:'S1'},{id:'2',name:'B',categoryName:'X',subcategoryName:'S2'},{id:'3',name:'C',categoryName:'Y',subcategoryName:'S1'}],r=createPosCatalogResolver(goods,true);
+ assert.deepEqual(r.categoryChildren({label:'X',categoryName:'X'}),[]);
+ const own=[{label:'δικό μου',productCodes:['1']}];assert.equal(r.categoryChildren({label:'X',categoryName:'X',groupBySubcategory:true,children:own}),own);
+ assert.deepEqual(r.categoryChildren({label:'Y',categoryName:'Y',groupBySubcategory:true}),[]);
+ assert.deepEqual(r.categoryChildren({label:'X',categoryName:'X',groupBySubcategory:true,productCodes:['1']}),[]);
+});
