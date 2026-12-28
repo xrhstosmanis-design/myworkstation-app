@@ -21,6 +21,7 @@ import {parochosDetailUrl,parseParochosDetailXml} from './lib/mydata-parochos-de
 import {parseEntersoftSimpleLines} from './lib/mydata-entersoft-simple-lines.js';
 import {parseSoftoneCartonLines} from './lib/mydata-softone-carton-lines.js';
 import {parseEpsilonTmLines} from './lib/mydata-epsilon-tm-lines.js';
+import {parseEntersoftPaperlessLines} from './lib/mydata-entersoft-paperless-lines.js';
 import {parseEntersoftReturnLines,parseIlydaLines,parseEpsilonCreditLines} from './lib/mydata-aggregate-original-lines.js';
 import {myDataPrintedEconomicsRowsFingerprint} from './lib/mydata-printed-economics-review.js';
 import {verifiedMyDataDraftPrintedEconomics} from './lib/mydata-draft-source-lines.js';
@@ -398,7 +399,8 @@ function simpleLinesMatchingGroups(preview,groups){
 }
 export async function readEntersoftOriginal(row,attachment){
   try{
-    if(String(row.invoiceType)!=='1.1'||(row.currency&&row.currency!=='EUR'))return null;
+    // 28/12/2026: also 1.4 (sale on behalf of third parties, e.g. ΚΑΡΑΔΗΜΑΣ for Froneri).
+    if(!['1.1','1.4'].includes(String(row.invoiceType))||(row.currency&&row.currency!=='EUR'))return null;
     const xml=row.rawPayload?.xml??row.xml;
     const provider=new URL(originalDownloadUrl(xml,row.issuerVat));
     if(provider.hostname!=='e-invoicing.gr')return null;
@@ -413,7 +415,9 @@ export async function readEntersoftOriginal(row,attachment){
     verifyAirtimeOriginalIdentity(text,row);
     const totals={netAmount:row.totalNet,vatAmount:row.totalVat,grossAmount:row.totalGross};
     // 22/12/2026: the Entersoft ONE simple layout (e.g. ΜΑΝΕΤΑΣ) is read when the returns layout does not match.
-    const preview=parseEntersoftLines(text,pageCount,totals,groups)||simpleLinesMatchingGroups(parseEntersoftSimpleLines(text,pageCount,totals),groups);
+    const preview=parseEntersoftLines(text,pageCount,totals,groups)||simpleLinesMatchingGroups(parseEntersoftSimpleLines(text,pageCount,totals),groups)
+      // 28/12/2026: Entersoft «Paperless» layout (4-decimal quantity and price).
+      ||simpleLinesMatchingGroups(parseEntersoftPaperlessLines(text,pageCount,totals),groups);
     return preview?{...preview,groups,canPrefill:true}:null;
   }catch{return null}
 }
@@ -1088,7 +1092,7 @@ export async function prefillMyDataDraftFromXml(db,{companyId,storeId,orderId,ac
 // 25/12/2026: version of the local PDF line readers. Raise it whenever a reader is added or widened,
 // so empty drafts whose PDF was stored before that reader existed are retried once, automatically,
 // by the myDATA sync (also the 15′ sweep) — not by hand.
-export const LOCAL_PDF_READERS_VERSION='2026-12-28-epsilon-tm';
+export const LOCAL_PDF_READERS_VERSION='2026-12-28-entersoft-paperless';
 export async function prefillStoredMyDataDraft(db,{companyId,storeId,orderId,actorId,operatorId=null},verify){
   return db.$transaction(async tx=>{
     await verify(tx);
@@ -1252,7 +1256,7 @@ async function prefillReviewDraft(tx,row,job,companyId,storeId,orderId,supplierI
   }
   // Entersoft (e-invoicing.gr) 1.1 with one aggregate per VAT category: the
   // reconciled printed rows replace the aggregates.
-  if(!viewerLines&&source.rawPayload.source==='AADE_MYDATA_PRODUCTION'&&String(source.invoiceType)==='1.1'&&!aggregatePdf
+  if(!viewerLines&&source.rawPayload.source==='AADE_MYDATA_PRODUCTION'&&['1.1','1.4'].includes(String(source.invoiceType))&&!aggregatePdf
     &&diagnostics.prefillSource!=='PROVIDER_PDF'&&source.rawPayload.xml.includes('://e-invoicing.gr/')&&entersoftAggregateGroups(xmlLines,source)){
     const [original]=await tx.$queryRaw`SELECT a."checksum",a."contentData" FROM "DocumentAttachment" a JOIN "DocumentInbox" i
       ON i."attachmentId"=a."id" AND i."companyId"=a."companyId" AND i."storeId"=a."storeId"
