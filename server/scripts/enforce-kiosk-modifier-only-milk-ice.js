@@ -1,7 +1,7 @@
 import fs from "node:fs";
+import { pathToFileURL } from "node:url";
 import { PrismaClient } from "@prisma/client";
 
-const prisma = new PrismaClient();
 const root = new URL("../", import.meta.url);
 const defaultsPath = new URL("src/kat-preparation-defaults.js", root);
 const cleanupPath = new URL("src/kat-preparation-cleanup.js", root);
@@ -32,7 +32,7 @@ function patchDefaults(source) {
   return s;
 }
 
-function patchCleanup(source) {
+export function patchCleanup(source) {
   let s = source;
 
   // Cleanup must never recreate fixed milk mappings.
@@ -45,7 +45,7 @@ function patchCleanup(source) {
   // Therefore remove milk and ice again here, after seeding, so BackOffice can never show them in base recipes.
   if (!s.includes('FINAL_KIOSK_MILK_ICE_CLEANUP')) {
     const anchor=' const repairedModifiers=await repairModifierConsumption(store.companyId);';
-    const block=` const repairedModifiers=await repairModifierConsumption(store.companyId);\n // FINAL_KIOSK_MILK_ICE_CLEANUP\n await prisma.$executeRawUnsafe(\`\n   DELETE FROM "PreparationRecipeLine" r\n   USING "Product" source, "Product" ingredient\n   WHERE r."companyId"=$1\n     AND source."id"=r."productId" AND source."companyId"=r."companyId"\n     AND ingredient."id"=r."ingredientProductId" AND ingredient."companyId"=r."companyId"\n     AND source."sku" LIKE 'MWS-KAT-BEV-%'\n     AND r."automatic"=TRUE\n     AND ingredient."sku" IN (\n       'MWS-PREP-MILK','MWS-PREP-MILK-SLOT','MWS-PREP-MILK-EVAP','MWS-PREP-MILK-LF',\n       'MWS-PREP-MILK-ALMOND','MWS-PREP-MILK-OAT','MWS-PREP-MILK-SOY','MWS-PREP-ICE'\n     )\`,store.companyId);\n await prisma.$executeRawUnsafe(\`\n   DELETE FROM "PreparationModifierConsumption" c\n   USING "ManagementModifier" m,"ManagementModifierGroup" g\n   WHERE c."companyId"=$1\n     AND m."id"=c."modifierId" AND m."companyId"=c."companyId"\n     AND g."id"=m."groupId" AND g."companyId"=m."companyId"\n     AND UPPER(TRIM(g."description"))='ΓΑΛΑ'\`,store.companyId);`;
+    const block=` const repairedModifiers=await repairModifierConsumption(store.companyId);\n // FINAL_KIOSK_MILK_ICE_CLEANUP\n await prisma.$executeRawUnsafe(\`\n   DELETE FROM "PreparationRecipeLine" r\n   USING "Product" source, "Product" ingredient\n   WHERE r."companyId"=$1\n     AND source."id"=r."productId" AND source."companyId"=r."companyId"\n     AND ingredient."id"=r."ingredientProductId" AND ingredient."companyId"=r."companyId"\n     AND source."sku" LIKE 'MWS-KAT-BEV-%'\n     AND r."automatic"=TRUE\n     AND ingredient."sku" IN (\n       'MWS-PREP-MILK','MWS-PREP-MILK-SLOT','MWS-PREP-MILK-EVAP','MWS-PREP-MILK-LF',\n       'MWS-PREP-MILK-ALMOND','MWS-PREP-MILK-OAT','MWS-PREP-MILK-SOY','MWS-PREP-ICE'\n     )\n     AND NOT EXISTS (SELECT 1 FROM "PreparationProductSettings" own WHERE own."companyId"=r."companyId" AND own."productId"=r."productId" AND own."recipeProfileVersion">=1000000)\`,store.companyId);\n await prisma.$executeRawUnsafe(\`\n   DELETE FROM "PreparationModifierConsumption" c\n   USING "ManagementModifier" m,"ManagementModifierGroup" g\n   WHERE c."companyId"=$1\n     AND m."id"=c."modifierId" AND m."companyId"=c."companyId"\n     AND g."id"=m."groupId" AND g."companyId"=m."companyId"\n     AND UPPER(TRIM(g."description"))='ΓΑΛΑ'\`,store.companyId);`;
     s=s.replace(anchor,block);
   }
   return s;
@@ -81,7 +81,11 @@ function patchEngine(source) {
   return s;
 }
 
-async function cleanDatabase() {
+// Recipes the store defined itself (preparation-store-setup.js stores version 1000000) are never reset or trimmed:
+// until 28/12/2026 every restart deleted them and put the first template back.
+const STORE_RECIPE_VERSION = 1000000;
+
+export async function cleanDatabase(prisma) {
   const companies = await prisma.$queryRawUnsafe(`SELECT "id" FROM "Company"`);
   for (const company of companies) {
     await prisma.$executeRawUnsafe(`
@@ -95,7 +99,9 @@ async function cleanDatabase() {
         AND ingredient."sku" IN (
           'MWS-PREP-MILK','MWS-PREP-MILK-SLOT','MWS-PREP-MILK-EVAP','MWS-PREP-MILK-LF',
           'MWS-PREP-MILK-ALMOND','MWS-PREP-MILK-OAT','MWS-PREP-MILK-SOY','MWS-PREP-ICE'
-        )`, company.id);
+        )
+        AND NOT EXISTS (SELECT 1 FROM "PreparationProductSettings" own WHERE own."companyId"=r."companyId"
+          AND own."productId"=r."productId" AND own."recipeProfileVersion">=$2)`, company.id, STORE_RECIPE_VERSION);
 
     await prisma.$executeRawUnsafe(`
       DELETE FROM "PreparationModifierConsumption" c
@@ -110,16 +116,19 @@ async function cleanDatabase() {
       SET "recipeProfileVersion"=0,"updatedAt"=NOW()
       FROM "Product" p
       WHERE s."companyId"=$1 AND p."id"=s."productId" AND p."companyId"=s."companyId"
-        AND p."sku" LIKE 'MWS-KAT-BEV-%'`, company.id);
+        AND p."sku" LIKE 'MWS-KAT-BEV-%' AND s."recipeProfileVersion"<$2`, company.id, STORE_RECIPE_VERSION);
   }
 }
 
-async function main() {
+async function main(prisma) {
   patchFile(defaultsPath, patchDefaults);
   patchFile(cleanupPath, patchCleanup);
   patchFile(enginePath, patchEngine);
-  await cleanDatabase();
+  await cleanDatabase(prisma);
   console.log('Kiosk modifier-only model v7: milk and ice removed before and after KAT seed.');
 }
 
-main().catch((error)=>{console.error(error);process.exitCode=1;}).finally(async()=>prisma.$disconnect());
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  const prisma = new PrismaClient();
+  main(prisma).catch((error)=>{console.error(error);process.exitCode=1;}).finally(async()=>prisma.$disconnect());
+}
