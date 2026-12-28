@@ -137,5 +137,5 @@ test('26/12: drafts from stored myDATA — confirm rechecks, creates through the
   assert.equal(by.a4.ok, false); assert.equal(by.a5.ok, false);
   const posts = calls.filter(c => c.method === 'POST');
   assert.deepEqual(posts.map(c => c.path.split('/').slice(-2).join('/')), ['a1/original', 'n1/local-prefill', 'a4/original']);
-  assert.deepEqual(posts[0].body, {storeId: 'st1', storedXmlReview: true}); assert.equal(posts[2].body.includeCredits, true);
+  assert.deepEqual(posts[0].body, {storeId: 'st1', storedXmlReview: true, ownerDraft: true}); assert.equal(posts[2].body.includeCredits, true);
 });

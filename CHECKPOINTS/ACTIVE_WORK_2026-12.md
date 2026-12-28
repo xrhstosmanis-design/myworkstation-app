@@ -2,6 +2,10 @@
 
 Συνέχεια του [`ACTIVE_WORK_2026.md`](ACTIVE_WORK_2026.md), που έφτασε τα ~460 KB και παραμένει **ανέπαφο ιστορικό** (358 εγγραφές έως 18/12/2026). Εφαρμογή του κοινού κανόνα συνέχειας στο [`COMMON_WORK_RULE.md`](../docs/roadmap/COMMON_WORK_RULE.md): όταν το Markdown μεγαλώσει, συνεχίζουμε σε νέο αρχείο με σύνδεσμο προς το προηγούμενο.
 
+## 28/12/2026 — Πρόχειρα myDATA χωρίς προμηθευτή ή με κατεβασμένο PDF · ASSIGNED Claude · AWAITING CI
+
+Branch `fix/mydata-owner-drafts-20261228`. Μόνο μετά από αίτημα ιδιοκτήτη· όλα τα καταστήματα. [Checkpoint](CHANGES/2026-12-28-mydata-owner-drafts.md)
+
 ## 28/12/2026 — Super Admin: άδειασμα καταλόγου καταστήματος · ASSIGNED Claude · AWAITING CI
 
 Branch `feat/store-catalog-empty-20261228`. Για παράδοση κενού καταστήματος (ΠΑΝΟΡΜΟΥ). Η έκδοση δεν διαγράφει τίποτα μόνη της. [Checkpoint](CHANGES/2026-12-28-store-catalog-empty.md)

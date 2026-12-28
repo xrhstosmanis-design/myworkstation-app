@@ -118,7 +118,7 @@ export async function prepareMyDataXmlReviewDraft(tx,row,userId,provider){
 const storedXmlReviewSource="AADE_STORED_XML";
 const isStoredXmlDraft=row=>row?.status==="IN_REVIEW"&&row.rawPayload?.mydataViewerProvider===storedXmlReviewSource&&Boolean(row.rawPayload.mydataDraftOrderId);
 
-export async function createStoredMyDataReviewDraft(db,{companyId,storeId,inboxId,actorId,allowMissingSupplier=false,includeCredits=false}){
+export async function createStoredMyDataReviewDraft(db,{companyId,storeId,inboxId,actorId,allowMissingSupplier=false,includeCredits=false,includeStoredPdf=false}){
   await ensureInvoiceCommonDraftSchema(db);
   return db.$transaction(async tx=>{
     await lockInvoiceStore(tx,companyId,storeId);
@@ -133,7 +133,11 @@ export async function createStoredMyDataReviewDraft(db,{companyId,storeId,inboxI
       ||totals.some(value=>!Number.isSafeInteger(value)||value<0)||totals[2]<=0||totals[0]+totals[1]!==totals[2]){
       throw error("Τα αποθηκευμένα στοιχεία myDATA χρειάζονται έλεγχο πριν δημιουργηθεί πρόχειρο.",409);
     }
-    if(row.attachmentId||(row.status!=="RECEIVED"&&!isStoredXmlDraft(row))){
+    // 28/12/2026: the provider PDF is already stored but no draft was ever made
+    // (documents before 01/12). On the owner's explicit request it follows the same
+    // path as «Πρωτότυπο»: no download, no assistant, no charge.
+    const storedPdf=Boolean(includeStoredPdf&&row.attachmentId&&row.status==="RECEIVED"&&!row.rawPayload?.mydataDraftOrderId);
+    if((row.attachmentId&&!storedPdf)||(row.status!=="RECEIVED"&&!isStoredXmlDraft(row))){
       throw error("Χρησιμοποίησε το συνδεδεμένο παραστατικό ή τη ροή πρωτοτύπου.",409);
     }
     const suppliers=await tx.$queryRaw`SELECT "id" FROM "Supplier" WHERE "companyId"=${companyId}
@@ -141,6 +145,7 @@ export async function createStoredMyDataReviewDraft(db,{companyId,storeId,inboxI
     // A viewer-only original may draft without a supplier, exactly like the PDF
     // path; the operator chooses it in the draft. Ambiguous VATs never draft.
     if(suppliers.length>1||(suppliers.length===0&&!allowMissingSupplier))throw error("Απαιτείται μοναδικός ενεργός προμηθευτής με το ΑΦΜ του myDATA.",409);
+    if(storedPdf)return {...await attachReviewDraft(tx,row,companyId,storeId,inboxId,actorId,true),storedPdfDraft:true};
     const result=await prepareMyDataXmlReviewDraft(tx,row,actorId,storedXmlReviewSource);
     return {...result,xmlReviewDraft:true};
   },{timeout:30000});
