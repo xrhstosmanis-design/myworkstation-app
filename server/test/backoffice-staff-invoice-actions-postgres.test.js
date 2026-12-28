@@ -107,6 +107,16 @@ test('native delegated invoice metadata and canonical approval preserve one post
   assert.deepEqual(await db.$queryRaw`SELECT "orderId","productId","resolutionStatus","supplierCode" FROM "PurchaseOrderLine" WHERE "id"=${unmatchedId}`,
     [{orderId:'pos',productId:null,resolutionStatus:'UNRESOLVED',supplierCode:'MANUAL-5'}]);
   assert.equal(await f.snapshot(),beforeApproval);
+  // 28/12/2026: the excise row moves into an unmatched item, which stays unmatched.
+  const tax=await invoke(transferLines,'invoices.edit',{...payload,snapshot:await draftSnapshot(),updates:[],
+    additions:[{description:'Ειδικός Φόρος Κατανάλωσης',supplierCode:'ΕΦΚ',quantity:1,unitCost:1.3,vatRate:13}]});
+  assert.ifError(tax.failure);
+  const orderGross=async()=>Number((await db.$queryRaw`SELECT ROUND(SUM("grossAmount")::numeric,4) AS total FROM "PurchaseOrderLine" WHERE "orderId"='pos'`)[0].total),grossBefore=await orderGross();
+  const moved=await invoke(transferLines,'invoices.edit',{...payload,snapshot:await draftSnapshot(),updates:[{id:unmatchedId,patch:{exciseTotal:1.3}}],additions:[],deletions:tax.result.addedIds});
+  assert.ifError(moved.failure);
+  const [taxed]=await db.$queryRaw`SELECT "exciseTotal","netAmount","productId","resolutionStatus" FROM "PurchaseOrderLine" WHERE "id"=${unmatchedId}`;
+  assert.deepEqual([Number(taxed.exciseTotal),Number(taxed.netAmount),taxed.productId,taxed.resolutionStatus],[1.3,5.5,null,'UNRESOLVED']);
+  assert.equal(await orderGross(),grossBefore);assert.equal(await f.snapshot(),beforeApproval);
   const cleanup=await invoke(transferLines,'invoices.edit',{...payload,snapshot:await draftSnapshot(),updates:[],additions:[],deletions:[unmatchedId]});
   assert.ifError(cleanup.failure);
   const handlers={},router={use:()=>{},post:()=>{},delete:()=>{},patch:(path,h)=>handlers[path]=h};
