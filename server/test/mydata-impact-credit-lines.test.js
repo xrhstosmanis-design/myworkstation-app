@@ -83,3 +83,32 @@ test('reads Impact invoice rows in packs and pieces with a totals-only last page
   assert.equal(parseImpactCreditLines(invoice.replace('20,00 Τεμάχιο 1,00 Κούτα','20,00 Λίτρο 1,00 Κούτα'),1,sums),null);
   assert.equal(parseImpactCreditLines(invoice.replace('20,00 Τεμάχιο 1,00 Κούτα 0,27','20,00 Τεμάχιο 1,00 Κούτα 0,28'),1,sums),null);
 });
+
+// 28/12/2026: template without the second quantity and unit code (GLYKAKI 5ΠΤΔ), two-item codes
+// «ΓΛ 015» (synthetic rows).
+test('reads Impact credit template without the second quantity column',()=>{
+  const short=header.replace('Ποσότητα M.M. Ποσότητα 2 M.M (2) Μονάδα μέτρησης EN Τιμή','Ποσότητα M.M. M.M (2) Τιμή');
+  const rows=['ΓΛ 901 ΠΑΣΤΑ ΔΟΚΙΜΗΣ 150 ΓΡ 1,00 Τεμάχια Τεμάχια 1,99 0,00 0,00 0,00 0,00 0,00 0,00 1,99 0,00 13 0,26 2,25',
+    'ΓΛ 902 ΚΕΪΚ ΔΟΚΙΜΗΣ 200 ΓΡ 2,00 Τεμάχια Τεμάχια 1,85 0,00 0,00 0,00 0,00 0,00 0,00 3,70 0,00 13 0,48 4,18'];
+  const sums={netAmount:5.69,vatAmount:0.74,grossAmount:6.43};
+  const credit=[short,...rows,'Εκπτώσεις / Χρεώσεις Σύνολο Καθαρού Ποσού 5,69 Σύνολο Φ . Π . Α 0,74 Συνολική Αξία 6,43'].join('\n');
+  assert.deepEqual(parseImpactCreditLines(credit,1,sums)?.lines.map(x=>[x.itemCode,x.description,x.quantity,x.netAmount,x.vatAmount]),
+    [['ΓΛ 901','ΠΑΣΤΑ ΔΟΚΙΜΗΣ 150 ΓΡ',1,1.99,0.26],['ΓΛ 902','ΚΕΪΚ ΔΟΚΙΜΗΣ 200 ΓΡ',2,3.7,0.48]]);
+  assert.equal(parseImpactCreditLines(credit.replace('2,00 Τεμάχια Τεμάχια 1,85','2,00 Τεμάχια Τεμάχια 1,95'),1,sums),null);
+});
+
+// 28/12/2026: ΠΡΑΤΤΕΙΝ / ΛΕΥΚΑΔΙΤΗΣ / ΠΡΟΤΥΠΟ ΚΕΝΤΡΟ units: container quantities (fractional box,
+// «6 ΤΕΜΑΧΙΑ») are stored as the printed whole pieces; «Display Box» and split codes (synthetic rows).
+test('reads Impact container rows as printed pieces and multi-word units',()=>{
+  const rows=['99-19- 901-0 ΜΠΙΣΚΟΤΟ ΔΟΚΙΜΗΣ 64G X14T 0,642857 ΚΙΒΩΤΙΟ 9,00 ΤΕΜΑΧΙΟ XIB 12,32 30,00 2,38 0,00 0,00 0,00 0,00 5,54 2,38 13 0,72 6,26',
+    '20-21- 902-0 ΤΣΑΪ ΔΟΚΙΜΗΣ 500ML 2*6PACK 5,00 6 ΤΕΜΑΧΙΑ 30,00 ΤΕΜΑΧΙΟ H87 8,70 35,00 15,22 0,00 0,00 0,00 0,00 28,28 15,22 13 3,68 31,96',
+    '10000903 Τσίχλα δοκιμής (12 τεμ .) 2,00 Display Box 0,12 Κιβώτια H87 0,35 0,00 0,00 0,00 0,00 0,00 0,00 0,69 0,00 13 0,09 0,78',
+    '904 Σοκοφρέτα δοκιμής 38g. 3,00 ST 0,30 Κυτίο H87 4,07 14,99 1,83 15,03 1,56 0,00 0,00 8,82 3,39 13 1,15 9,97'];
+  const sums={netAmount:43.33,vatAmount:5.64,grossAmount:48.97};
+  const credit=[header,...rows,'Εκπτώσεις / Χρεώσεις Σύνολο Καθαρού Ποσού 43,33 Σύνολο Φ . Π . Α 5,64 Συνολική Αξία 48,97'].join('\n');
+  assert.deepEqual(parseImpactCreditLines(credit,1,sums)?.lines.map(x=>[x.itemCode,x.quantity,x.netAmount,x.vatAmount]),
+    [['99-19-901-0',9,5.54,0.72],['20-21-902-0',30,28.28,3.68],['10000903',2,0.69,0.09],['904',3,8.82,1.15]]);
+  // A container without whole printed pieces, or more decimals without a container, is refused.
+  assert.equal(parseImpactCreditLines(credit.replace('9,00 ΤΕΜΑΧΙΟ XIB','9,50 ΤΕΜΑΧΙΟ XIB'),1,sums),null);
+  assert.equal(parseImpactCreditLines(credit.replace('3,00 ST 0,30','3,001 ST 0,30'),1,sums),null);
+});
