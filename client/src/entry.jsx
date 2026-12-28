@@ -14,6 +14,7 @@ import MasterCatalogCenter from "./components/platform/MasterCatalogCenter.jsx";
 import PlatformPromotionCenter from "./components/platform/PlatformPromotionCenter.jsx";
 import PlatformStoreCatalogTransfer from "./components/platform/PlatformStoreCatalogTransfer.jsx";
 import PlatformStoreCatalogReplace from "./components/platform/PlatformStoreCatalogReplace.jsx";
+import PlatformStoreCatalogEmpty from "./components/platform/PlatformStoreCatalogEmpty.jsx";
 import KatTestCenter from "./components/platform/KatTestCenter.jsx";
 import CommerceLauncher from "./components/commerce/CommerceLauncher.jsx";
 import CommercialPosApp from "./components/commerce/CommercialPosApp.jsx";
@@ -156,7 +157,7 @@ else if(inspectionMatch){document.title="MyWorkStation POS Inspection";createRoo
 else if(remoteAssistMatch){document.title="MyWorkStation REMOTE";createRoot(document.getElementById("root")).render(<RemoteAssistAcceptance jobId={decodeURIComponent(remoteAssistMatch[1])}/>)}
 else if(katTestMatch){document.title="MyWorkStation TEST";createRoot(document.getElementById("root")).render(<KatTestCenter/>)}
 else if(inventoryMatch){document.title="MyWorkStation Inventory";createRoot(document.getElementById("root")).render(<InventoryMobileApp stocktakeId={decodeURIComponent(inventoryMatch[1])}/>)}
-else if(platformMatch){document.title="MyWorkStation Platform Admin";createRoot(document.getElementById("root")).render(<><PlatformAdminApp/><CommercialLicenseCenter/><MasterCatalogCenter/><PlatformPromotionCenter/><PlatformStoreCatalogTransfer/><PlatformStoreCatalogReplace/></>)}
+else if(platformMatch){document.title="MyWorkStation Platform Admin";createRoot(document.getElementById("root")).render(<><PlatformAdminApp/><CommercialLicenseCenter/><MasterCatalogCenter/><PlatformPromotionCenter/><PlatformStoreCatalogTransfer/><PlatformStoreCatalogReplace/><PlatformStoreCatalogEmpty/></>)}
 else if(posMatch){const storeId=decodeURIComponent(posMatch[1]);const stored=readStored("storeOperatorSession");const staleTestSession=stored&&(stored.store?.id!==TEST_STORE_ID||stored.company?.id!==TEST_COMPANY_ID||stored.store?.name!=="TEST"||stored.company?.name!=="TEST"||storeId!==TEST_STORE_ID);document.title="MyWorkStation POS";if(staleTestSession)returnFromStaleTestPos();else createRoot(document.getElementById("root")).render(<><CommercialPosApp api={storeApi} storeId={storeId}/><PosSaleActionsPanel api={storeApi} storeId={storeId}/></>)}
 else if(storeMatch){const storeId=decodeURIComponent(storeMatch[1]);document.title="MyWorkStation Store Mode";createRoot(document.getElementById("root")).render(<StoreOperatorApp api={storeApi} storeId={storeId}/>)}
 else{installOwnerPasswordChangeGate();installModuleUiEnforcement();import("./main.jsx");const commerceRoot=document.createElement("div");commerceRoot.id="commerce-root";document.body.appendChild(commerceRoot);commerceReactRoot=createRoot(commerceRoot);commerceReactRoot.render(<CommerceLauncher/>)}
