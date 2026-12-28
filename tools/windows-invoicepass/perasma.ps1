@@ -932,6 +932,16 @@ function Set-Aside($main, [int]$procId, [string]$why) {
   if ($left.Count) { foreach ($x in $left) { Describe $x }; throw 'Έμεινε ανοιχτό παράθυρο. Δεν απάντησα.' }
 }
 
+# Ο Τιμοκατάλογος δεν κλείνει με το Χ των Windows, μόνο με το δικό του «Κλείσιμο». Δεν έχει τίποτα να χαθεί: το InvoicePass μόνο τον διαβάζει.
+function Close-Catalog([int]$procId) {
+  foreach ($w in @([IpWin2]::Tops() | Where-Object { [IpWin2]::Pid($_) -eq $procId -and [IpWin2]::Text($_).Trim() -eq 'Τιμοκατάλογος' })) {
+    $b = @([IpWin2]::Kids($w) | Where-Object { $_.Cls -like '*.BUTTON.*' -and $_.On -and $_.Text.Trim() -eq 'Κλείσιμο' })
+    if ($b.Count -eq 1) { Safe-Press $b[0] } else { [IpWin2]::Shut($w) }
+    for ($i = 0; $i -lt 10 -and [IpWin2]::IsWindowVisible($w); $i++) { Start-Sleep -Milliseconds 500 }
+    if ([IpWin2]::IsWindowVisible($w)) { Log 'Ο Τιμοκατάλογος έμεινε ανοιχτός.' 'Yellow' }
+  }
+}
+
 # --- Διάβασμα (-ReadOnly): αγορές ενός έτους και κάρτες ειδών. Δεν γράφει και δεν αποθηκεύει τίποτα στο Kiosk Manager ---
 function Tab-Click($main, [string]$name) {
   $t = @($AE::FromHandle($main).FindAll($TS::Descendants, $IsTab) | Where-Object { $_.Current.Name -eq $name })
@@ -1019,27 +1029,54 @@ function Read-Items($main, [int]$procId) {
   }
   $new = @(); for ($i = 0; $i -lt 40 -and -not $new.Count; $i++) { Start-Sleep -Milliseconds 500; $new = Fresh $procId $before }
   if ($new.Count -ne 1) { foreach ($x in $new) { Describe $x }; throw "Δεν άνοιξε ο «$name» (παράθυρα: $($new.Count))." }
-  $w = $new[0]; Start-Sleep -Seconds 3
+  $w = $new[0]; Start-Sleep -Seconds 2
   try {
-    $best = $null; $last = -1
-    for ($i = 0; $i -lt 20; $i++) {
-      $best = $null; $max = 0
-      foreach ($t in $AE::FromHandle($w).FindAll($TS::Descendants, $IsTree)) { $k = $t.FindAll($TS::Children, $IsItem).Count; if ($k -gt $max) { $max = $k; $best = $t } }
-      if ($max -gt 1 -and $max -eq $last) { break }; $last = $max; Start-Sleep -Milliseconds 1500
-    }
-    if ($max -lt 2) { Describe $w; throw "Ο «$name» άνοιξε χωρίς λίστα ειδών. Έγραψα τι έχει το παράθυρο." }
-    $cols = New-Object Collections.ArrayList; $list = New-Object Collections.ArrayList
-    foreach ($row in $best.FindAll($TS::Children, $IsItem)) {
-      if ($row.Current.AutomationId -eq '-1') { continue }
-      $c = Cells $row; if ($c.Count -lt 2) { continue }
-      foreach ($k in $c.Keys) { if ($k -and $cols -notcontains $k) { $null = $cols.Add($k) } }; $null = $list.Add($c)
-    }
-    $cols = @($cols | Sort-Object | Select-Object -First 60); $all = New-Object Collections.ArrayList
-    foreach ($c in $list) { $null = $all.Add(@($cols | ForEach-Object { "$($c[$_])".Trim() })) }
-    if ($list.Count -lt 300) { Describe $w }
-    Log "ΕΙΔΗ: $($all.Count) κάρτες. Στήλες: $($cols -join ' | ')" 'Green'
-    return @{ Cols = $cols; Rows = $all }
-  } finally { [IpWin2]::Shut($w); Start-Sleep -Seconds 2 }
+    # Ανοίγει άδειος. Η «Ανανέωση» φέρνει τη λίστα· αν χωρίς περιγραφή δεν φέρει τίποτα, ψάχνει γράμμα γράμμα.
+    $list = [ordered]@{}; $cols = New-Object Collections.ArrayList
+    $n = Load-List $w $procId ''
+    if ($n -lt 2) {
+      Log '   Χωρίς περιγραφή δεν έφερε λίστα, ψάχνω με γράμματα' 'Yellow'
+      foreach ($x in 'Α', 'Ε', 'Ι', 'Ο', 'Υ', 'Η', 'A', 'E', 'I', 'O', 'U', '0', '1', '2') { $n = Load-List $w $procId $x; if ($n -gt 1) { Take-List $w $list $cols }; Log "   «$($x)»: $n γραμμές, σύνολο $($list.Count)" }
+    } else { Take-List $w $list $cols }
+    if ($list.Count -lt 2) { Describe $w; throw "Ο «$name» δεν έδειξε λίστα ειδών. Έγραψα τι έχει το παράθυρο." }
+    $names = @($cols | Sort-Object | Select-Object -First 60); $all = New-Object Collections.ArrayList
+    foreach ($c in $list.Values) { $null = $all.Add(@($names | ForEach-Object { "$($c[$_])".Trim() })) }
+    Log "ΕΙΔΗ: $($all.Count) κάρτες. Στήλες: $($names -join ' | ')" 'Green'
+    return @{ Cols = $names; Rows = $all }
+  } finally { Close-Catalog $procId }
+}
+function Big-List($w) {
+  $best = $null; $max = 0
+  foreach ($t in $AE::FromHandle($w).FindAll($TS::Descendants, $IsTree)) { $k = $t.FindAll($TS::Children, $IsItem).Count; if ($k -gt $max) { $max = $k; $best = $t } }
+  return @{ El = $best; Count = $max }
+}
+# Γράφει την περιγραφή, πατά «Ανανέωση» και περιμένει τη λίστα να σταθεροποιηθεί. Επιστρέφει πόσες γραμμές έχει.
+function Load-List($w, [int]$procId, [string]$text) {
+  if (-not [IpWin2]::Front($w)) { throw 'Δεν ήρθε μπροστά ο Τιμοκατάλογος.' }
+  $kids = [IpWin2]::Kids($w); $fld = Field $kids 'Περιγραφή:'
+  if ($fld.Text -ne $text) { Type-In $w $fld $text '{TAB}' }
+  $go = @([IpWin2]::Kids($w) | Where-Object { $_.Cls -like '*.BUTTON.*' -and $_.On -and $_.Text.Trim() -eq 'Ανανέωση' })
+  if ($go.Count -ne 1) { throw "Δεν βρήκα την «Ανανέωση» (βρήκα $($go.Count))." }
+  $before = Mine $procId; Safe-Press $go[0]; $last = -1; $n = 0
+  for ($i = 0; $i -lt 40; $i++) {
+    Start-Sleep -Milliseconds 1500
+    $new = Fresh $procId $before
+    if ($new.Count) { foreach ($x in $new) { Describe $x }; throw 'Ο Τιμοκατάλογος ρώτησε κάτι. Δεν απάντησα.' }
+    $n = (Big-List $w).Count
+    if ($n -gt 1 -and $n -eq $last) { break }
+    if ($n -le 1 -and $i -ge 12) { break }
+    $last = $n
+  }
+  return $n
+}
+function Take-List($w, $list, $cols) {
+  foreach ($row in (Big-List $w).El.FindAll($TS::Children, $IsItem)) {
+    if ($row.Current.AutomationId -eq '-1') { continue }
+    $c = Cells $row; if ($c.Count -lt 2) { continue }
+    $key = (@($c.Keys | Sort-Object | ForEach-Object { "$_=$($c[$_])" }) -join '|'); if ($list.Contains($key)) { continue }
+    foreach ($k in $c.Keys) { if ($k -and $cols -notcontains $k) { $null = $cols.Add($k) } }
+    $list[$key] = $c
+  }
 }
 # Δικό της γράψιμο JSON: το ConvertTo-Json των Windows αργεί πολύ σε χιλιάδες γραμμές
 function Json-Text([string]$t) {
@@ -1070,7 +1107,7 @@ function Do-Read($ask) {
   try {
     $main = @((Owned '*| *BackOffice*| *Kiosk Manager') | Where-Object { ((([IpWin2]::Text($_)) -split '\|')[0]).Trim() -match $ask.StoreRegex })
     if ($main.Count -ne 1) { throw "Περίμενα ένα ανοιχτό Kiosk Manager του καταστήματος και βρήκα $($main.Count)." }
-    $main = $main[0]; $procId = [int][IpWin2]::Pid($main)
+    $main = $main[0]; $procId = [int][IpWin2]::Pid($main); Close-Catalog $procId
     $other = @([IpWin2]::Tops() | Where-Object { [IpWin2]::Pid($_) -eq $procId -and $_ -ne $main -and [IpWin2]::Text($_) -and [IpWin2]::Get($_).Cls -notlike '*tooltips*' })
     if ($other.Count) { throw "Είναι ανοιχτό κι άλλο παράθυρο: «$([IpWin2]::Text($other[0]))». Κλείσε το και ξαναδοκίμασε." }
     if (-not [IpWin2]::Front($main)) { throw 'Δεν ήρθε μπροστά το Kiosk Manager.' }
@@ -1102,7 +1139,7 @@ try {
   $all = Owned '*| *BackOffice*| *Kiosk Manager'
   $main = @($all | Where-Object { ((([IpWin2]::Text($_)) -split '\|')[0]).Trim() -match $Batch.StoreRegex })
   if ($main.Count -ne 1) { throw "Περίμενα ένα ανοιχτό Kiosk Manager του ΚΑΤ και βρήκα $($main.Count)." }
-  $main = $main[0]; $StoreName = ((([IpWin2]::Text($main)) -split '\|')[0]).Trim(); $procId = [int][IpWin2]::Pid($main)
+  $main = $main[0]; $StoreName = ((([IpWin2]::Text($main)) -split '\|')[0]).Trim(); $procId = [int][IpWin2]::Pid($main); Close-Catalog $procId
   $other = @([IpWin2]::Tops() | Where-Object { [IpWin2]::Pid($_) -eq $procId -and $_ -ne $main -and [IpWin2]::Text($_) -and [IpWin2]::Get($_).Cls -notlike '*tooltips*' })
   # Οι Παραγγελίες που άνοιξε για να συνεχίσει ένα πρόχειρο: αν είναι μόνες τους κλείνουν, αλλιώς κλείνουν μαζί με το πρόχειρο
   $ord = @(Owned "$StoreName*| *Αγορές" $procId | ForEach-Object { $_ })

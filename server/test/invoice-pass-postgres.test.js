@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
 import express from 'express';
 import {createHash} from 'node:crypto';
+import {buildInvoicePassInvoice, lastKioskPrices} from '../src/services/invoicepass-orders.js';
 import {createInvoicePassRouter, batchInput, invoicePassRelease, invoicePassStores} from '../src/routes/invoice-pass.js';
 
 const isolated = () => {try {const u = new URL(process.env.DATABASE_URL); return process.env.NODE_ENV === 'test' && ['localhost', '127.0.0.1', 'postgres'].includes(u.hostname) && /test/i.test(u.pathname);} catch {return false;}};
@@ -26,6 +27,21 @@ test('release: the three program files of this server revision, Windows encoding
     assert.equal(text.lastIndexOf('\ufeff'), 0); assert.doesNotMatch(text, /[^\r]\n/);
   }
   assert.match(Buffer.from(files[2].content, 'base64').toString('utf8'), new RegExp(`IpVersion = '${version}'`));
+});
+
+test('orders: ready invoices add up to the cent, everything doubtful stays out with its reason', () => {
+  const line = (extra = {}) => ({description: 'ΚΕΦΙΡ', code: 'A1', quantity: 2, units: 6, net: 10.004, vat: 1.3, vatRate: 13, product: 'ΚΕΦΙΡ 330ML', sku: 'KAT-7', sale: 2, barcodes: ['9999000000001', '5200000000001'], ...extra});
+  const order = (lines, extra = {}) => ({id: 'o1', invoiceNumber: 'ΤΔΑ 101', taxId: '123456789', supplier: 'ΠΡΟΜΗΘΕΥΤΗΣ  Α', documentType: 'INVOICE', date: '2026-12-01', lines, ...extra});
+  const ok = buildInvoicePassInvoice(order([line(), line({net: 5.004, vat: 0.65}), line({sku: 'KAT-8', product: 'ΑΛΛΟ', net: 3.004, vat: 0.39})]));
+  assert.deepEqual(ok.why, []); assert.equal(batchInput.safeParse({invoices: [ok.invoice]}).success, true);
+  assert.deepEqual([ok.invoice.Number, ok.invoice.Date, ok.invoice.Net, ok.invoice.Gross, ok.invoice.Lines[0].Qty, ok.invoice.Lines[0].Barcodes[0]], ['101', '01/12/2026', 18.01, 20.35, 24, '5200000000001']);
+  const prices = lastKioskPrices({cols: ['ID', 'Ημερομηνία', 'Ποσότητα', 'Σύνολο (Χ)'], rows: [['7', '2/3/2026 8:00', '10,000', '8,3000'], ['7', '1/2/2026 8:00', '1,000', '99,0']]});
+  assert.equal(prices.get('7').price.toFixed(2), '0.83');
+  const why = (lines, extra, p) => buildInvoicePassInvoice(order(lines, extra), p).why.join(' | ');
+  assert.equal(why([line()], {}, prices), ''); assert.match(why([line({units: 1})], {}, prices), /άλλη συσκευασία/);
+  assert.match(why([line({units: 1})]), /πάνω από τη λιανική/); assert.match(why([line({product: null, sku: null})]), /χωρίς αντιστοίχιση/);
+  assert.match(why([line({sku: 'MWS-1'})]), /δεν έχει κάρτα/); assert.match(why([line({barcodes: null})]), /χωρίς barcode/); assert.match(why([line({quantity: 0.5, units: 1})]), /ποσότητα 0.5/);
+  assert.match(why([line()], {documentType: 'CREDIT_NOTE'}), /πιστωτικό/); assert.match(why([line()], {taxId: null}), /ΑΦΜ/); assert.match(why([]), /δεν έχει γραμμές/); assert.match(why([line({net: 0})]), /μηδενική/);
 });
 
 test('InvoicePass over HTTP/PG: pairing once, own store only, one runner, repeatable result', {skip: !isolated()}, async () => {
@@ -91,6 +107,30 @@ test('InvoicePass over HTTP/PG: pairing once, own store only, one runner, repeat
     assert.equal((await call('GET', `/stores/foreign/reads/${ask.data.readId}`, {user: 'foreign'})).status, 404);
     assert.equal((await call('GET', '/stores/kat/overview', {user: 'owner'})).data.reads[0].status, 'DONE');
     assert.equal((await call('POST', '/device/next', {token: one.token})).data.read, null);
+
+    // Παρτίδα από τα τιμολόγια του MyWorkStation, και ξανά αν έμεινε στη μέση
+    for (const sql of [`CREATE TABLE "Supplier"("id" text PRIMARY KEY,"name" text,"taxId" text)`, `CREATE TABLE "Product"("id" text PRIMARY KEY,"name" text,"sku" text,"salePrice" numeric)`,
+      `CREATE TABLE "StoreProduct"("productId" text,"storeId" text,"salePrice" numeric)`, `CREATE TABLE "ProductBarcode"("productId" text,"barcode" text,"unitMultiplier" numeric)`,
+      `CREATE TABLE "PurchaseOrder"("id" text PRIMARY KEY,"companyId" text,"storeId" text,"supplierId" text,"status" text,"invoiceNumber" text,"sourceDocumentId" text,"createdAt" timestamp DEFAULT '2026-12-05')`,
+      `CREATE TABLE "PurchaseDocument"("id" text,"purchaseOrderId" text,"documentType" text,"documentDate" timestamp,"createdAt" timestamp DEFAULT now())`,
+      `CREATE TABLE "PurchaseOrderLine"("id" text,"orderId" text,"productId" text,"supplierCode" text,"description" text,"quantity" numeric,"stockUnitsPerInvoiceUnit" numeric,"netAmount" numeric,"vatAmount" numeric,"vatRate" numeric,"ocrSequence" int)`,
+      `INSERT INTO "Supplier" VALUES ('s','ΠΡΟΜΗΘΕΥΤΗΣ','123456789')`, `INSERT INTO "Product" VALUES ('p','ΕΙΔΟΣ','KAT-7',5),('q','ΝΕΟ','X-1',5)`, `INSERT INTO "ProductBarcode" VALUES ('p','5200000000001',1),('p','5200000000099',6)`,
+      `INSERT INTO "PurchaseOrder"("id","companyId","storeId","supplierId","status","invoiceNumber") VALUES ('o1','a','kat','s','INVOICED','Τ 501'),('o2','a','kat','s','NEW','Τ 502'),('o3','a','other','s','NEW','Τ 503'),('o4','a','kat','s','ARCHIVED','Τ 504')`,
+      `INSERT INTO "PurchaseDocument" VALUES ('d1','o1','INVOICE','2026-12-01'),('d2','o2','INVOICE','2026-12-02'),('d3','o3','INVOICE','2026-12-02'),('d4','o4','INVOICE','2026-12-02')`,
+      `INSERT INTO "PurchaseOrderLine" VALUES ('l1','o1','p','A','ΕΙΔΟΣ',2,1,4,0.52,13,1),('l2','o2','q','B','ΝΕΟ',1,1,4,0.52,13,1),('l3','o3','p','A','ΕΙΔΟΣ',1,1,4,0.52,13,1)`]) await db.$executeRawUnsafe(sql);
+    const orders = async () => (await call('GET', '/stores/kat/orders?from=2026-12-01&to=2026-12-31', {user: 'owner'})).data;
+    const first = await orders(); assert.deepEqual([first.ready.map(o => o.orderId), first.missing.map(o => o.orderId), first.sent], [['o1'], ['o2'], []]); assert.match(first.missing[0].why[0], /δεν έχει κάρτα/);
+    assert.equal((await call('GET', '/stores/kat/orders', {user: 'owner'})).status, 400);
+    assert.equal((await call('POST', '/stores/kat/batches/from-orders', {user: 'owner', body: {orderIds: ['o1', 'o3']}})).status, 404);
+    assert.equal((await call('POST', '/stores/kat/batches/from-orders', {user: 'owner', body: {orderIds: ['o2']}})).status, 409);
+    const auto = await call('POST', '/stores/kat/batches/from-orders', {user: 'owner', body: {orderIds: ['o1']}}); assert.equal(auto.status, 201); assert.equal(auto.data.gross, 4.52);
+    assert.deepEqual((await orders()).sent.map(o => o.orderId), ['o1']);
+    const got = (await call('POST', '/device/next', {token: one.token})).data.batch; assert.deepEqual(got.Invoices[0].Lines, [{Name: 'ΕΙΔΟΣ', Qty: 2, Code: 'A', Total: 4, VatRate: 13, Barcodes: ['5200000000001']}]);
+    const autoPath = `/device/batches/${auto.data.batchId}`, retry = `/stores/kat/batches/${auto.data.batchId}/retry`;
+    assert.equal((await call('POST', retry, {user: 'owner'})).status, 409);
+    await call('POST', autoPath + '/start', {token: one.token}); await call('POST', autoPath + '/result', {token: one.token, body: {done: 0, log: 'κόπηκε'}});
+    assert.equal((await call('POST', retry, {user: 'foreign'})).status, 404); assert.equal((await call('POST', retry, {user: 'owner'})).data.status, 'READY');
+    assert.equal((await call('POST', autoPath + '/start', {token: two.token})).status, 200); await call('POST', autoPath + '/result', {token: two.token, body: {done: 1, log: 'όλα'}});
 
     const sent = await call('POST', '/stores/kat/batches', {user: 'owner', body: {invoices: [invoice(), invoice('102')], fix: [{Name: 'Χ', Bad: '1 A1', Good: '1'}]}});
     assert.equal(sent.status, 201); assert.equal(sent.data.gross, 23.28);

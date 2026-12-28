@@ -14,6 +14,12 @@ test('InvoicePass tools: nothing is sent before approval, one call after it, sta
   assert.equal(posts.length, 1); assert.equal(posts[0].path, '/api/invoicepass/stores/kat/batches'); assert.deepEqual(posts[0].body, body);
   assert.equal((await callClaudeTool(grant(), 'mws_prepare_invoicepass', {storeId: 'kat', action: 'cancelBatch', batchId: 'b1'}, ctx)).ok, false);
   assert.equal((await callClaudeTool(grant(), 'mws_prepare_invoicepass', {storeId: 'kat', action: 'sendBatch', content: '{'}, ctx)).ok, false);
+  const listed = {ready: [{orderId: 'o1', supplier: 'Α', number: '1', date: '01/12/2026', lines: 1, gross: 4.52}], sent: [], missing: []}, orderCtx = {native: async (_g, r) => {calls.push(r); return r.path.includes('/orders?') ? {ok: true, data: listed} : native(_g, r);}, confirmations: createConfirmations()};
+  const orders = await callClaudeTool(grant(), 'mws_prepare_invoicepass', {storeId: 'kat', action: 'sendOrders', orderIds: ['o1'], from: '2026-12-01', to: '2026-12-31'}, orderCtx);
+  assert.equal(orders.totalGross, 4.52); await callClaudeTool(grant(), 'mws_confirm', {confirmationId: orders.confirmationId}, orderCtx);
+  assert.deepEqual([calls.at(-1).path, calls.at(-1).body], ['/api/invoicepass/stores/kat/batches/from-orders', {orderIds: ['o1']}]);
+  assert.equal((await callClaudeTool(grant(), 'mws_prepare_invoicepass', {storeId: 'kat', action: 'sendOrders', orderIds: ['o9'], from: '2026-12-01', to: '2026-12-31'}, orderCtx)).ok, false);
+  assert.equal((await callClaudeTool(grant(), 'mws_prepare_invoicepass', {storeId: 'kat', action: 'retryBatch', batchId: 'b1'}, ctx)).ok, false);
   const read = await callClaudeTool(grant(), 'mws_prepare_invoicepass', {storeId: 'kat', action: 'requestRead', what: ['items']}, ctx);
   await callClaudeTool(grant(), 'mws_confirm', {confirmationId: read.confirmationId}, ctx);
   assert.deepEqual([calls.at(-1).path, calls.at(-1).body], ['/api/invoicepass/stores/kat/reads', {what: ['items']}]);
