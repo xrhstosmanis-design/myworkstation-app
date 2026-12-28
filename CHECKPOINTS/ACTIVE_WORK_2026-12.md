@@ -37,6 +37,10 @@ Branch `feat/excise-line-allocate-20261228`. Η γραμμή ΕΦΚ μοιράζ
 
 Branch `claude/epsilon-tm-lines-1798445652`. 8 πρόχειρα ΠΑΝΟΡΜΟΥ (094031399). [Checkpoint](CHANGES/2026-12-28-epsilon-tm-lines.md)
 
+## 28/12/2026 — Μαζική διάταξη κατηγοριών (Super Admin) · ASSIGNED Claude · AWAITING LAB
+
+Branch `feat/category-layout-20261228`. Δημιουργία κατηγοριών και μετακίνηση καρτών ΚΑΤ και DAILY BITE· το seed εκκίνησης του ΚΑΤ δεν ξαναγράφει κατηγορία. [Checkpoint](CHANGES/2026-12-28-category-layout.md)
+
 ## 27/12/2026 — Αναγνώστης impact για τιμολόγια 1.1 (πακέτα/τεμάχια) · ASSIGNED Claude · AWAITING LAB
 
 Branch `claude/impact-invoices-1798405776`. ΤΙΜ 1261 και ΤΙΜ 1485 (ΠΑΝΟΡΜΟΥ, 999802052). [Checkpoint](CHANGES/2026-12-27-impact-invoice-lines.md)

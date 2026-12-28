@@ -10,6 +10,7 @@ import {purchaseFixTools} from './purchase-fix-tools.js';
 import {supplierTools} from './supplier-tools.js';
 import {productUpdateTools, productCardTools} from './product-update-tools.js';
 import {companionTools} from './category-companion-tools.js';
+import {categoryLayoutTools} from './category-layout-tools.js';
 import {mappingTools} from './mapping-tools.js';
 import {coffeeRecipeTools} from './coffee-recipe-tools.js';
 import {lineCardTools} from './line-card-tools.js';
@@ -118,7 +119,7 @@ export const claudeTools = [
     }},
 ];
 
-const allTools = [...claudeTools, ...cashTools, ...phase2Tools, ...reportTools, ...phase3bTools, ...workforceTools, ...purchaseFixTools, ...productTools, ...duplicateTools, ...archiveTools, ...posButtonTools, ...supplierTools, ...productUpdateTools, ...productCardTools, ...companionTools, ...coffeeRecipeTools, ...mappingTools, ...lineCardTools, ...priceCheckerTools, ...shelfLabelTools, ...invoicePassTools, ...mydataPrefillTools, ...promotionTools, ...writeTools, ...weeklyOrderTools, ...cheaperSupplierTools, ...profitGuardTools, ...invoiceReadinessTools, ...supplierReconciliationTools];
+const allTools = [...claudeTools, ...cashTools, ...phase2Tools, ...reportTools, ...phase3bTools, ...workforceTools, ...purchaseFixTools, ...productTools, ...duplicateTools, ...archiveTools, ...posButtonTools, ...supplierTools, ...productUpdateTools, ...productCardTools, ...companionTools, ...categoryLayoutTools, ...coffeeRecipeTools, ...mappingTools, ...lineCardTools, ...priceCheckerTools, ...shelfLabelTools, ...invoicePassTools, ...mydataPrefillTools, ...promotionTools, ...writeTools, ...weeklyOrderTools, ...cheaperSupplierTools, ...profitGuardTools, ...invoiceReadinessTools, ...supplierReconciliationTools];
 
 export function listClaudeTools() {
   return allTools.map(t => ({name: t.name, title: t.title, description: t.description, inputSchema: t.inputSchema,
