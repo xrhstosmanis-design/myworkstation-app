@@ -27,8 +27,8 @@ export const invoicePassTools = [
       return r.ok ? {ok: true, storeId, ...r.data} : refusal(r);
     }},
   {name: 'mws_invoicepass_read', title: 'InvoicePass: είδη και αγορές του Kiosk Manager', readOnly: true,
-    description: 'Στοιχεία που διάβασε το InvoicePass από το Kiosk Manager του καταστήματος. Χωρίς set: κατάσταση, στήλες, αναφορά. set=history: αγορές ανά προμηθευτή και είδος. set=items: κάρτες ειδών. q: λέξεις που πρέπει να υπάρχουν στη γραμμή. cols: μόνο αυτές οι στήλες, χωρισμένες με |. Σελίδες με offset/limit (έως 1000). Το readId είναι στο mws_invoicepass_overview.',
-    inputSchema: {type: 'object', additionalProperties: false, required: ['storeId', 'readId'], properties: {storeId: {type: 'string'}, readId: {type: 'string'}, set: {type: 'string', enum: ['history', 'items']},
+    description: 'Στοιχεία που διάβασε το InvoicePass από το Kiosk Manager του καταστήματος. Χωρίς set: κατάσταση, στήλες, αναφορά. set=history: αγορές ανά προμηθευτή και είδος. set=items: κάρτες ειδών. set=prices: λιανικές που άλλαξε ο χρήστης από το παράθυρο (διάβασμα με what=prices). q: λέξεις που πρέπει να υπάρχουν στη γραμμή. cols: μόνο αυτές οι στήλες, χωρισμένες με |. Σελίδες με offset/limit (έως 1000). Το readId είναι στο mws_invoicepass_overview.',
+    inputSchema: {type: 'object', additionalProperties: false, required: ['storeId', 'readId'], properties: {storeId: {type: 'string'}, readId: {type: 'string'}, set: {type: 'string', enum: ['history', 'items', 'prices']},
       q: {type: 'string', maxLength: 200}, cols: {type: 'string', maxLength: 1000}, offset: {type: 'integer', minimum: 0}, limit: {type: 'integer', minimum: 1, maximum: 1000}}},
     async run(grant, args, ctx) {
       only(args, ['storeId', 'readId', 'set', 'q', 'cols', 'offset', 'limit']); const storeId = id(args.storeId), no = staffNo(grant); if (no) return no;

@@ -1,5 +1,5 @@
 ﻿# InvoicePass - επικοινωνία με τον server και τοπικές ρυθμίσεις
-$IpVersion = '1.4'
+$IpVersion = '1.5'
 $IpServer = 'https://myworkstation-app.onrender.com/api/invoicepass'
 if ($env:INVOICEPASS_TEST_SERVER) { $IpServer = $env:INVOICEPASS_TEST_SERVER }
 [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
@@ -66,7 +66,51 @@ function Send-Results([string]$dir, [string]$token) {
     if ($r.Ok -or $r.Status -in 400, 409, 413) { Remove-Item $f.FullName }
     if (-not $r.Ok) { $bad = $r.Error }
   }
+  foreach ($f in @(Get-ChildItem $dir -Filter 'allages-*.json')) {
+    $r = Call-Server '/device/prices' $null $token $f.FullName
+    if ($r.Ok -or $r.Status -eq 400) { Remove-Item $f.FullName }
+    if (-not $r.Ok) { $bad = $r.Error }
+  }
   return $bad
+}
+# --- Είδη που ακρίβυναν: μένουν στο akrivynan.json μέχρι να αποφασίσει ο χρήστης ---
+function Read-Dear([string]$dir) {
+  $f = Join-Path $dir 'akrivynan.json'; if (-not (Test-Path $f)) { return , @() }
+  try { return , @(([IO.File]::ReadAllText($f) | ConvertFrom-Json).items | Where-Object { $_ }) } catch { return , @() }
+}
+function Save-Dear([string]$dir, $items) {
+  $f = Join-Path $dir 'akrivynan.json'; [IO.File]::WriteAllText("$f.neo", (@{ items = @($items) } | ConvertTo-Json -Depth 4), (New-Object Text.UTF8Encoding $false)); Move-Item "$f.neo" $f -Force
+}
+# Αν το είδος περιμένει ήδη, κρατά την παλιότερη τιμή αγοράς και ανανεώνει τα υπόλοιπα
+function Merge-Dear($have, $new) {
+  $out = [ordered]@{}; foreach ($x in @($have)) { $out[[string]$x.Name] = $x }
+  foreach ($x in @($new)) {
+    if (-not $x -or -not $x.Name -or -not ([decimal]$x.Sale -gt 0)) { continue }
+    $old = [double]$x.Old; if ($out.Contains([string]$x.Name)) { $old = [double]$out[[string]$x.Name].Old }
+    if ([double]$x.New -le $old) { $out.Remove([string]$x.Name); continue }
+    $out[[string]$x.Name] = [pscustomobject]@{ Name = [string]$x.Name; Old = $old; New = [double]$x.New; Sale = [double]$x.Sale; Vat = [double]$x.Vat; From = [string]$x.From }
+  }
+  return , @($out.Values)
+}
+# Ό,τι είχε ακριβύνει πριν από αυτή την έκδοση, από τις αναφορές που υπάρχουν στον φάκελο
+function Dear-FromLog([string]$text) {
+  $n = { param($t) [double]::Parse($t.Replace(',', '.'), [Globalization.CultureInfo]::InvariantCulture) }; $out = @(); $from = ''
+  foreach ($l in ($text -split "`r?`n")) {
+    if ($l -match '^== (.+?), [\d,]+ €$') { $from = $Matches[1] }
+    if ($l -match '^\s+ΑΚΡΙΒΥΝΕ: (.+): αγορά ([\d,]+) -> ([\d,]+) € .*\| λιανική ([\d,]+) €, κέρδος -?\d+% -> (-?\d+)%') {
+      $new = & $n $Matches[3]; $sale = & $n $Matches[4]; $vat = 0.13; if ([Math]::Abs($sale / ($new * (1 + [int]$Matches[5] / 100)) - 1.24) -lt 0.03) { $vat = 0.24 }
+      $out += [pscustomobject]@{ Name = $Matches[1]; Old = (& $n $Matches[2]); New = $new; Sale = $sale; Vat = $vat; From = $from }
+    }
+  }
+  return , @($out)
+}
+# Λιανική που κρατά το ίδιο ποσοστό κέρδους, προς τα πάνω στα 10 λεπτά
+function Same-Profit($x) { return [Math]::Ceiling([Math]::Round([decimal]$x.Sale * [decimal]$x.New / [decimal]$x.Old * 10, 4)) / 10 }
+function Profit($x, [double]$sale) { return [int][Math]::Round(($sale / (1 + [double]$x.Vat) / [double]$x.New - 1) * 100) }
+# Τιμή όπως τη γράφει ο χρήστης: 5,3 ή 5.30. Κενό αν δεν είναι τιμή.
+function Read-Money([string]$t) {
+  $t = ($t -replace '[€\s]', '').Replace(',', '.'); if ($t -notmatch '^\d{1,4}(\.\d{1,2})?$') { return $null }
+  $v = [decimal]::Parse($t, [Globalization.CultureInfo]::InvariantCulture); if ($v -le 0) { return $null }; return $v
 }
 function Save-ReadAsk([string]$dir, $read, [string]$regex) {
   $id = ([string]$read.readId) -replace '[^A-Za-z0-9-]', ''; $name = "diavasma-$id.json"

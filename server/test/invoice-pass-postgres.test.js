@@ -108,6 +108,14 @@ test('InvoicePass over HTTP/PG: pairing once, own store only, one runner, repeat
     assert.equal((await call('GET', '/stores/kat/overview', {user: 'owner'})).data.reads[0].status, 'DONE');
     assert.equal((await call('POST', '/device/next', {token: one.token})).data.read, null);
 
+    // Λιανικές που άλλαξε ο χρήστης: καταγράφονται και δεν διώχνουν τα διαβάσματα
+    assert.equal((await call('POST', '/device/prices', {body: {rows: [{name: 'ΚΕΪΚ', from: 5, to: 5.3}]}})).status, 401);
+    assert.equal((await call('POST', '/device/prices', {token: one.token, body: {rows: [{name: 'ΚΕΪΚ', from: 5, to: 0}]}})).status, 400);
+    for (let n = 0; n < 3; n++) assert.equal((await call('POST', '/device/prices', {token: one.token, body: {rows: [{name: 'ΚΕΪΚ', from: 5, to: 5.3}]}})).status, 200);
+    const [changed] = (await call('GET', '/stores/kat/overview', {user: 'owner'})).data.reads; assert.deepEqual([changed.what, changed.counts], [['prices'], {prices: 1}]);
+    assert.deepEqual((await call('GET', `/stores/kat/reads/${changed.readId}?set=prices`, {user: 'owner'})).data.rows, [['ΚΕΪΚ', '5.00', '5.30']]);
+    assert.equal((await page({set: 'items'})).total, 3);
+
     // Παρτίδα από τα τιμολόγια του MyWorkStation, και ξανά αν έμεινε στη μέση
     for (const sql of [`CREATE TABLE "Supplier"("id" text PRIMARY KEY,"name" text,"taxId" text)`, `CREATE TABLE "Product"("id" text PRIMARY KEY,"name" text,"sku" text,"salePrice" numeric)`,
       `CREATE TABLE "StoreProduct"("productId" text,"storeId" text,"salePrice" numeric)`, `CREATE TABLE "ProductBarcode"("productId" text,"barcode" text,"unitMultiplier" numeric)`,

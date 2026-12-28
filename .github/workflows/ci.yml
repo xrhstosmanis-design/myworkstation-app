@@ -94,6 +94,13 @@ jobs:
       - name: Test InvoicePass automatic update and rollback on Windows PowerShell 5.1
         shell: powershell
         run: ./tools/windows-invoicepass/Test-InvoicePass.ps1
+      - name: Preserve InvoicePass window preview
+        uses: actions/upload-artifact@v4
+        with:
+          name: invoicepass-window-preview
+          path: ${{ runner.temp }}/invoicepass-prices.png
+          if-no-files-found: error
+          retention-days: 7
       - name: Preserve guided Windows setup preview
         uses: actions/upload-artifact@v4
         with:
