@@ -6,6 +6,8 @@ import {auth} from "../middleware/auth.js";
 import {isPlatformSuperAdmin} from "../middleware/module-access.js";
 import {prisma} from "../prisma.js";
 import {readInvoicePassOrders} from "../services/invoicepass-orders.js";
+import {checkPhoto, createPhotoReader, matchPhoto, preparePhoto} from "../services/invoicepass-photos.js";
+import QRCode from "qrcode";
 
 // InvoicePass (28/12/2026, εντολή ιδιοκτήτη): το πρόγραμμα στον υπολογιστή του καταστήματος παίρνει από εδώ
 // έτοιμες παρτίδες τιμολογίων αγοράς για το Kiosk Manager και στέλνει πίσω το αποτέλεσμα.
@@ -63,6 +65,12 @@ export async function ensureInvoicePassSchema(db) {
   await db.$executeRawUnsafe(`CREATE TABLE IF NOT EXISTS "InvoicePassClient" (
     "id" TEXT PRIMARY KEY, "name" TEXT NOT NULL, "taxId" TEXT NOT NULL, "active" BOOLEAN NOT NULL DEFAULT TRUE,
     "createdBy" TEXT, "createdAt" TIMESTAMPTZ NOT NULL DEFAULT NOW(), "changedAt" TIMESTAMPTZ)`);
+  await db.$executeRawUnsafe(`CREATE TABLE IF NOT EXISTS "InvoicePassPhoto" (
+    "id" TEXT PRIMARY KEY, "companyId" TEXT NOT NULL, "storeId" TEXT NOT NULL, "source" TEXT NOT NULL, "hash" TEXT NOT NULL,
+    "status" TEXT NOT NULL DEFAULT 'NEW' CHECK ("status" IN ('NEW','READING','READ','FAILED','DISMISSED')),
+    "images" JSONB, "result" JSONB, "usage" JSONB, "error" TEXT, "createdAt" TIMESTAMPTZ NOT NULL DEFAULT NOW(), "readAt" TIMESTAMPTZ, UNIQUE ("storeId","hash"))`);
+  await db.$executeRawUnsafe(`CREATE TABLE IF NOT EXISTS "InvoicePassPhone" (
+    "storeId" TEXT PRIMARY KEY, "companyId" TEXT NOT NULL, "token" TEXT NOT NULL UNIQUE, "createdAt" TIMESTAMPTZ NOT NULL DEFAULT NOW())`);
   await db.$executeRawUnsafe(`CREATE INDEX IF NOT EXISTS "InvoicePassRead_store_idx" ON "InvoicePassRead" ("storeId","createdAt")`);
 }
 
@@ -96,7 +104,7 @@ const CLIENT = /^ipc_[a-f0-9]{32}$/, CLIENT_COMPANY = "invoicepass-clients";
 const clientView = c => ({storeId: c.id, name: c.name, taxId: c.taxId, active: c.active, createdAt: c.createdAt, devices: c.devices ?? 0, lastSeenAt: c.lastSeenAt ?? null, invoicesDone: c.invoicesDone ?? 0});
 const issue = error => error.issues?.[0]?.message || "Μη έγκυρα στοιχεία.";
 
-export function createInvoicePassRouter({db = prisma, authenticate = auth, stores = invoicePassStores, release = invoicePassRelease} = {}) {
+export function createInvoicePassRouter({db = prisma, authenticate = auth, stores = invoicePassStores, release = invoicePassRelease, readPhoto = createPhotoReader(), publicOrigin = process.env.INVOICEPASS_PUBLIC_ORIGIN || "https://myworkstation-app.onrender.com"} = {}) {
   const router = Router();
   let ready;
   const ensure = () => (ready ||= ensureInvoicePassSchema(db).catch(error => {ready = undefined; throw error;}));
@@ -292,7 +300,7 @@ export function createInvoicePassRouter({db = prisma, authenticate = auth, store
     const token = req.get("authorization")?.match(/^Bearer ([A-Za-z0-9_-]{43})$/)?.[1];
     if (!token) return res.status(401).json({error: "Ο υπολογιστής δεν είναι συνδεδεμένος."});
     await ensure();
-    const [d] = await db.$queryRaw`SELECT d."id",d."storeId",d."name",COALESCE(k."name",s."name") AS "store",(k."active"=FALSE) AS "closed" FROM "InvoicePassDevice" d
+    const [d] = await db.$queryRaw`SELECT d."id",d."storeId",d."companyId",k."taxId" AS "taxId",d."name",COALESCE(k."name",s."name") AS "store",(k."active"=FALSE) AS "closed" FROM "InvoicePassDevice" d
       LEFT JOIN "InvoicePassClient" k ON k."id"=d."storeId"
       LEFT JOIN "Store" s ON s."id"=d."storeId" AND s."companyId"=d."companyId" LEFT JOIN "Company" c ON c."id"=s."companyId"
       WHERE d."deviceHash"=${hash(token)} AND d."revokedAt" IS NULL AND (k."id" IS NOT NULL OR (s."active"=TRUE AND c."active"=TRUE))`;
@@ -359,6 +367,89 @@ export function createInvoicePassRouter({db = prisma, authenticate = auth, store
       SELECT ${randomUUID()},"companyId","storeId",${table.rows.length >= (input.data.asked ?? 0) ? "DONE" : "FAILED"},'prices',"id",NOW(),NOW(),${JSON.stringify({prices: table.rows.length, ...(input.data.asked ? {asked: input.data.asked} : {})})}::jsonb,
         ${JSON.stringify({prices: table})}::jsonb,${input.data.log.replaceAll("\u0000", "")} FROM "InvoicePassDevice" WHERE "id"=${d.id}`;
     res.json({ok: true});
+  }));
+
+  // --- Φωτογραφίες τιμολογίων: από τον υπολογιστή ή από κινητό με το QR του καταστήματος ---
+  const PER_DAY = 100, KEEP = "60 days";
+  const photosInput = z.object({images: z.array(z.string().min(100).max(9_000_000).regex(/^[A-Za-z0-9+/]+=*$/)).min(1).max(6)}).strict();
+  async function addPhoto(res, {storeId, companyId, taxId}, source, body) {
+    const input = photosInput.safeParse(body); if (!input.success) return res.status(400).json({error: "Στείλε από 1 έως 6 φωτογραφίες του ίδιου τιμολογίου."});
+    const originals = input.data.images.map(i => Buffer.from(i, "base64")), key = hash(Buffer.concat(originals));
+    let images; try {images = await Promise.all(originals.map(preparePhoto));} catch {return res.status(400).json({error: "Κάποιο αρχείο δεν είναι φωτογραφία."});}
+    const row = await db.$transaction(async tx => {
+      await tx.$queryRaw`SELECT 1::integer FROM pg_advisory_xact_lock(hashtext(${"invoicepass-photo:" + storeId}))`;
+      const [old] = await tx.$queryRaw`SELECT "id","status" FROM "InvoicePassPhoto" WHERE "storeId"=${storeId} AND "hash"=${key}`;
+      if (old && old.status !== "FAILED") return {id: old.id, again: true};
+      const [{n}] = await tx.$queryRaw`SELECT COUNT(*)::integer AS n FROM "InvoicePassPhoto" WHERE "storeId"=${storeId} AND "createdAt">NOW()-INTERVAL '1 day'`;
+      if (n >= PER_DAY) return {full: true};
+      const data = JSON.stringify(images.map(b => b.toString("base64")));
+      if (old) {await tx.$executeRaw`UPDATE "InvoicePassPhoto" SET "status"='NEW',"error"=NULL,"images"=${data}::jsonb,"createdAt"=NOW() WHERE "id"=${old.id}`; return {id: old.id};}
+      const id = randomUUID();
+      await tx.$executeRaw`INSERT INTO "InvoicePassPhoto" ("id","companyId","storeId","source","hash","images") VALUES (${id},${companyId},${storeId},${source},${key},${data}::jsonb)`;
+      await tx.$executeRawUnsafe(`UPDATE "InvoicePassPhoto" SET "images"=NULL WHERE "images" IS NOT NULL AND "createdAt"<NOW()-INTERVAL '${KEEP}'`);
+      return {id};
+    });
+    if (row.full) return res.status(429).json({error: `Έφτασαν ήδη ${PER_DAY} φωτογραφίες σήμερα. Συνέχισε αύριο.`});
+    if (!row.again) readOne(row.id, storeId, taxId).catch(error => console.error("InvoicePass photo:", error.message));
+    return res.status(row.again ? 200 : 202).json({photoId: row.id, again: Boolean(row.again)});
+  }
+  async function readOne(id, storeId, taxId) {
+    // Μία φορά η καθεμία: το διάβασμα πληρώνεται. Αν έκλεισε ο server στη μέση, ξαναπιάνεται μετά από 5 λεπτά.
+    const [p] = await db.$queryRaw`UPDATE "InvoicePassPhoto" SET "status"='READING',"readAt"=NOW() WHERE "id"=${id} AND "images" IS NOT NULL AND ("status"='NEW' OR ("status"='READING' AND "readAt"<NOW()-INTERVAL '5 minutes')) RETURNING "images"`;
+    if (!p) return;
+    try {
+      const {photo, usage} = await readPhoto(p.images.map(i => Buffer.from(i, "base64")));
+      await db.$executeRaw`UPDATE "InvoicePassPhoto" SET "status"='READ',"readAt"=NOW(),"error"=NULL,"usage"=${JSON.stringify(usage)}::jsonb,"result"=${JSON.stringify({photo, why: checkPhoto(photo, {taxId})}).replaceAll("\\u0000", "")}::jsonb WHERE "id"=${id}`;
+    } catch (error) {await db.$executeRaw`UPDATE "InvoicePassPhoto" SET "status"='FAILED',"error"=${"retry" in error ? error.message : "Το διάβασμα απέτυχε. Ξαναδοκίμασε."} WHERE "id"=${id}`; if (!("retry" in error)) throw error;}
+  }
+  const photoHead = p => {const f = p.result?.photo; return {photoId: p.id, status: p.status, source: p.source, at: new Date(p.createdAt).toLocaleString("el-GR", {timeZone: "Europe/Athens", day: "numeric", month: "numeric", hour: "2-digit", minute: "2-digit", hour12: false}), error: p.error ?? null,
+    supplier: f?.supplierName ?? null, number: f?.number ?? null, date: f?.date ?? null, gross: f?.gross ?? null, lines: f?.lines?.length ?? 0, why: p.result?.why ?? []};};
+  async function listPhotos(storeId, taxId, limit) {
+    const rows = await db.$queryRaw`SELECT "id","status","source","createdAt","readAt","error","result" FROM "InvoicePassPhoto" WHERE "storeId"=${storeId} AND "status"<>'DISMISSED' ORDER BY "createdAt" DESC LIMIT ${limit}`;
+    for (const p of rows) if (p.status === "NEW" || p.status === "READING") readOne(p.id, storeId, taxId).catch(error => console.error("InvoicePass photo:", error.message));
+    return rows;
+  }
+  async function photoDetail(storeId, photoId) {
+    const [p] = await db.$queryRaw`SELECT "id","status","source","createdAt","error","result" FROM "InvoicePassPhoto" WHERE "storeId"=${storeId} AND "id"=${photoId}`; if (!p) return null;
+    const pick = async set => (await db.$queryRaw`SELECT "data"->${set}::text AS "t" FROM "InvoicePassRead" WHERE "storeId"=${storeId} AND "data"->${set}::text IS NOT NULL ORDER BY "finishedAt" DESC LIMIT 1`)[0]?.t;
+    const f = p.result?.photo, match = f ? matchPhoto(f, {history: await pick("history"), items: await pick("items")}) : [];
+    return {...photoHead(p), photo: f ? {...f, lines: f.lines.map((l, i) => ({...l, ...match[i]}))} : null};
+  }
+  const phoneUrl = token => `${publicOrigin}/api/invoicepass/foto#k=${token}`;
+  router.post("/device/photos", device, run(async (req, res) => {const d = req.ipDevice; res.json({photos: (await listPhotos(d.storeId, d.taxId, 60)).map(photoHead)});}));
+  router.post("/device/photos/add", device, run((req, res) => addPhoto(res, req.ipDevice, "COMPUTER", req.body)));
+  router.post("/device/photos/qr", device, run(async (req, res) => {
+    const d = req.ipDevice, fresh = newToken();
+    const [p] = req.body?.renew === true
+      ? await db.$queryRaw`INSERT INTO "InvoicePassPhone" ("storeId","companyId","token") VALUES (${d.storeId},${d.companyId},${fresh}) ON CONFLICT ("storeId") DO UPDATE SET "token"=EXCLUDED."token","createdAt"=NOW() RETURNING "token"`
+      : await db.$queryRaw`INSERT INTO "InvoicePassPhone" ("storeId","companyId","token") VALUES (${d.storeId},${d.companyId},${fresh}) ON CONFLICT ("storeId") DO UPDATE SET "token"="InvoicePassPhone"."token" RETURNING "token"`;
+    res.json({store: d.store, url: phoneUrl(p.token), png: (await QRCode.toBuffer(phoneUrl(p.token), {width: 720, margin: 3, errorCorrectionLevel: "M"})).toString("base64")});
+  }));
+  router.post("/device/photos/:photoId", device, run(async (req, res) => {const p = await photoDetail(req.ipDevice.storeId, req.params.photoId); return p ? res.json(p) : res.status(404).json({error: "Δεν βρέθηκε η φωτογραφία."});}));
+  router.post("/device/photos/:photoId/dismiss", device, run(async (req, res) => {
+    const n = await db.$executeRaw`UPDATE "InvoicePassPhoto" SET "status"='DISMISSED',"images"=NULL WHERE "id"=${req.params.photoId} AND "storeId"=${req.ipDevice.storeId} AND "status"<>'READING'`;
+    return n ? res.json({ok: true}) : res.status(409).json({error: "Η φωτογραφία διαβάζεται ακόμα."});
+  }));
+  manage.get("/photos", run(async (req, res) => {
+    const taxId = (await findClient(req.ipStore.id))?.taxId ?? null; res.json({photos: (await listPhotos(req.ipStore.id, taxId, 60)).map(photoHead)});
+  }));
+  manage.get("/photos/:photoId", run(async (req, res) => {const p = await photoDetail(req.ipStore.id, req.params.photoId); return p ? res.json(p) : res.status(404).json({error: "Δεν βρέθηκε η φωτογραφία."});}));
+
+  // Η σελίδα του κινητού. Το κλειδί μένει μετά το # και δεν φτάνει στα αρχεία καταγραφής. Στέλνει φωτογραφίες και βλέπει μόνο τι έγινε με αυτές.
+  const page = name => readFileSync(new URL(name, import.meta.url), "utf8");
+  router.get("/foto", (_req, res) => res.set({"Content-Security-Policy": "default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; img-src blob: data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'", "Referrer-Policy": "no-referrer", "X-Content-Type-Options": "nosniff"}).type("html").send(page("./invoice-pass-phone.html")));
+  router.get("/foto.js", (_req, res) => res.set("X-Content-Type-Options", "nosniff").type("application/javascript").send(page("./invoice-pass-phone.js.txt")));
+  const phone = run(async (req, res, next) => {
+    const token = req.get("authorization")?.match(/^Bearer ([A-Za-z0-9_-]{43})$/)?.[1]; if (!token) return res.status(401).json({error: "Σκάναρε ξανά το QR του καταστήματος."});
+    await ensure();
+    const [p] = await db.$queryRaw`SELECT p."storeId",p."companyId",k."taxId",COALESCE(k."name",s."name") AS "store" FROM "InvoicePassPhone" p LEFT JOIN "InvoicePassClient" k ON k."id"=p."storeId"
+      LEFT JOIN "Store" s ON s."id"=p."storeId" AND s."companyId"=p."companyId" WHERE p."token"=${token} AND ((k."id" IS NOT NULL AND k."active"=TRUE) OR (k."id" IS NULL AND s."active"=TRUE))`;
+    if (!p) return res.status(401).json({error: "Αυτό το QR δεν ισχύει πια. Σκάναρε το καινούριο."});
+    req.ipPhone = p; next();
+  });
+  router.post("/foto/send", phone, run((req, res) => addPhoto(res, req.ipPhone, "PHONE", req.body)));
+  router.post("/foto/list", phone, run(async (req, res) => {
+    const p = req.ipPhone; res.json({store: p.store, photos: (await listPhotos(p.storeId, p.taxId, 60)).filter(x => x.source === "PHONE").slice(0, 8).map(photoHead).map(({status, at, error, supplier, number, gross}) => ({status, at, error, supplier, number, gross}))});
   }));
   return router;
 }

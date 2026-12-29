@@ -82,6 +82,14 @@ try {
   $two = Read-Stores $d
   Must ($two.Count -eq 2 -and $two[0].Store -eq 'ΚΑΤ' -and $two[1].Store -eq 'ΒΟΥΛΑ' -and $two[1].Dir -eq $d2 -and (Read-Dear $d2)[0].Name -eq 'ΝΕΡΟ' -and (New-StoreDir $d) -like '*3') 'τα στοιχεία των καταστημάτων δεν ανακατεύονται'
   Must ((Kiosk-Name 'ΚΥΛ. ΒΟΥΛΑΣ (2) | BackOffice 1.2 | Kiosk Manager') -eq 'ΚΥΛ. ΒΟΥΛΑΣ (2)' -and -not (Kiosk-Name 'Τιμοκατάλογος') -and 'ΚΥΛ. ΒΟΥΛΑΣ (2)' -match (Exact 'ΚΥΛ. ΒΟΥΛΑΣ (2)') -and 'ΚΑΤ 2' -notmatch (Exact 'ΚΑΤ')) 'ξεχωρίζει τα Kiosk Manager από το όνομα'
+  # Φωτογραφίες: μικραίνουν, γυρίζουν όρθιες, και ο φάκελος δείχνει μόνο τις νέες
+  Must (Test-Path ([IO.Path]::ChangeExtension($shot, '.photos.png'))) 'η καρτέλα με τις φωτογραφίες ανοίγει'
+  Add-Type -AssemblyName System.Drawing; $pf = Join-Path $root 'viber'; $null = New-Item -ItemType Directory $pf; $b = New-Object Drawing.Bitmap 3600, 1800; $rnd = New-Object Random 1; $gr = [Drawing.Graphics]::FromImage($b); for ($i = 0; $i -lt 900; $i++) { $gr.FillRectangle((New-Object Drawing.SolidBrush ([Drawing.Color]::FromArgb($rnd.Next(255), $rnd.Next(255), $rnd.Next(255)))), $rnd.Next(3600), $rnd.Next(1800), 120, 60) }; $gr.Dispose(); $b.Save("$pf/a.jpg", [Drawing.Imaging.ImageFormat]::Jpeg)
+  $pi = [Runtime.Serialization.FormatterServices]::GetUninitializedObject([Drawing.Imaging.PropertyItem]); $pi.Id = 274; $pi.Type = 3; $pi.Len = 2; $pi.Value = [byte[]](6, 0); $b.SetPropertyItem($pi); $b.Save("$pf/b.jpg", [Drawing.Imaging.ImageFormat]::Jpeg); $b.Dispose(); [IO.File]::WriteAllText("$pf/c.txt", 'x' * 40000)
+  $im = [Drawing.Image]::FromStream((New-Object IO.MemoryStream (, [Convert]::FromBase64String((Photo-Text "$pf/a.jpg"))))); $im2 = [Drawing.Image]::FromStream((New-Object IO.MemoryStream (, [Convert]::FromBase64String((Photo-Text "$pf/b.jpg")))))
+  Must ($im.Width -eq 2400 -and $im.Height -eq 1200 -and $im2.Width -eq 1200 -and $im2.Height -eq 2400) 'η φωτογραφία μικραίνει και γυρίζει όρθια'
+  Save-Folder $d $pf ([DateTime]::UtcNow.AddDays(-1).Ticks); $np = New-Photos (Read-Folder $d); Save-Folder $d $pf ([DateTime]::UtcNow.AddMinutes(1).Ticks)
+  Must ($np.Count -eq 2 -and (New-Photos (Read-Folder $d)).Count -eq 0 -and (New-Photos $null).Count -eq 0) 'ο φάκελος δείχνει μόνο τις νέες φωτογραφίες'
   # Μήνυμα για την ομαδική: μόνο όσα άλλαξαν σήμερα σε αυτό το κατάστημα
   Must (Test-Path ([IO.Path]::ChangeExtension($shot, '.message.png'))) 'μετά την αλλαγή ανοίγει το μήνυμα για την ομάδα'
   [IO.File]::WriteAllText("$d2/apotelesma-times-1.txt", "ΑΛΛΑΞΕ: ΚΕΦΙΡ 1%: 2,5 -> 2,6 €`r`nΔΕΝ ΑΛΛΑΞΕ: ΓΑΛΑ: 1 -> 2 €`r`nΑΛΛΑΞΑΝ: 1 από 2"); [IO.File]::WriteAllText("$d2/apotelesma-times-2.txt", "ΑΛΛΑΞΕ: ΚΕΦΙΡ 1%: 2,6 -> 2,8 €`r`nΑΛΛΑΞΕ: ΝΕΡΟ: 1 -> 1,2 €"); [IO.File]::WriteAllText("$d2/apotelesma-times-0.txt", 'ΑΛΛΑΞΕ: ΠΑΛΙΟ: 1 -> 3 €')

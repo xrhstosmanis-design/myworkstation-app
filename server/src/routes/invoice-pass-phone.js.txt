@@ -1,0 +1,37 @@
+(() => {
+  const $ = id => document.getElementById(id), key = new URLSearchParams(location.hash.slice(1)).get('k') || '', pages = [];
+  const call = async (path, body) => {
+    const r = await fetch(path, {method: 'POST', headers: {'content-type': 'application/json', authorization: 'Bearer ' + key}, body: JSON.stringify(body || {})});
+    const d = await r.json().catch(() => ({})); if (!r.ok) throw new Error(d.error || 'Δεν στάλθηκε. Δοκίμασε ξανά.'); return d;
+  };
+  const say = (t, c) => {$('say').textContent = t; $('say').className = c || '';};
+  const draw = () => {
+    $('pages').replaceChildren(...pages.map((p, i) => {const d = document.createElement('div'), m = new Image(), b = document.createElement('button'); m.src = p; m.alt = 'Σελίδα ' + (i + 1); b.textContent = '✕'; b.setAttribute('aria-label', 'Αφαίρεση σελίδας ' + (i + 1)); b.onclick = () => {pages.splice(i, 1); draw();}; d.append(m, b); return d;}));
+    $('send').hidden = !pages.length; $('send').textContent = pages.length > 1 ? 'Αποστολή: 1 τιμολόγιο, ' + pages.length + ' σελίδες' : 'Αποστολή';
+  };
+  const shrink = async file => {
+    const url = URL.createObjectURL(file);
+    try {const m = new Image(); m.src = url; await m.decode(); const k = Math.min(1, 2400 / Math.max(m.naturalWidth, m.naturalHeight)), c = document.createElement('canvas'); c.width = Math.round(m.naturalWidth * k); c.height = Math.round(m.naturalHeight * k); c.getContext('2d').drawImage(m, 0, 0, c.width, c.height); return c.toDataURL('image/jpeg', .85);}
+    finally {URL.revokeObjectURL(url);}
+  };
+  const add = async e => {
+    say(''); for (const f of [...e.target.files]) {if (pages.length >= 6) {say('Έως 6 σελίδες σε κάθε τιμολόγιο.', 'bad'); break;} try {pages.push(await shrink(f));} catch {say('Αυτό το αρχείο δεν ανοίγει ως φωτογραφία.', 'bad');}}
+    e.target.value = ''; draw(); if (pages.length) say('Αν το τιμολόγιο έχει κι άλλη σελίδα, πρόσθεσέ την πριν την αποστολή.');
+  };
+  $('cam').onchange = add; $('lib').onchange = add;
+  $('send').onclick = async () => {
+    $('send').disabled = true; say('Στέλνω...');
+    try {const r = await call('foto/send', {images: pages.map(p => p.split(',')[1])}); pages.length = 0; draw(); say(r.again ? 'Αυτή η φωτογραφία είχε ήδη σταλεί.' : 'Στάλθηκε! Μπορείς να βγάλεις το επόμενο.', 'ok'); load();}
+    catch (x) {say(x.message, 'bad');} finally {$('send').disabled = false;}
+  };
+  let timer; const load = async () => {
+    clearTimeout(timer);
+    try {
+      const d = await call('foto/list'); $('store').textContent = 'InvoicePass | ' + d.store; let wait = false;
+      $('list').replaceChildren(...d.photos.map(p => {const l = document.createElement('li'), b = document.createElement('b'); const busy = p.status === 'NEW' || p.status === 'READING'; wait = wait || busy;
+        b.textContent = p.supplier ? p.supplier + ' ' + (p.number || '') : 'Φωτογραφία ' + p.at; l.append(b, busy ? 'Διαβάζεται...' : p.status === 'FAILED' ? p.error : 'Διαβάστηκε' + (p.gross != null ? ', ' + p.gross.toFixed(2).replace('.', ',') + ' €' : '')); return l;}));
+      if (wait) timer = setTimeout(load, 5000);
+    } catch (x) {say(x.message, 'bad'); if (!key) document.querySelectorAll('label').forEach(l => l.hidden = true);}
+  };
+  load();
+})();

@@ -1,5 +1,5 @@
 ﻿# InvoicePass - επικοινωνία με τον server και τοπικές ρυθμίσεις
-$IpVersion = '1.8'
+$IpVersion = '1.9'
 $IpServer = 'https://myworkstation-app.onrender.com/api/invoicepass'
 if ($env:INVOICEPASS_TEST_SERVER) { $IpServer = $env:INVOICEPASS_TEST_SERVER }
 [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
@@ -146,6 +146,30 @@ function Group-Text($rows) {
   $list = @($rows | ForEach-Object { "• $($_.Name): $(& $e $_.Old) → $(& $e $_.New) €" }) -join "`r`n"
   $hi = 'Καλημέρα'; if ((Get-Date).Hour -ge 13) { $hi = 'Καλησπέρα' }
   return "$hi σε όλους!`r`n$top`r`n`r`n$list`r`n`r`nΣτο Kiosk Manager έχουν ήδη αλλάξει. Παρακαλώ αλλάξτε και τα καρτελάκια στα ράφια και γράψτε εδώ «έγινε» μόλις τελειώσετε, για να μη βλέπει ο πελάτης άλλη τιμή. Ευχαριστώ!"
+}
+# --- Φωτογραφίες τιμολογίων ---
+# Μικραίνει τη φωτογραφία και τη γυρίζει όρθια, όπως την είχε το κινητό. Επιστρέφει JPEG σε base64.
+function Photo-Text([string]$path) {
+  Add-Type -AssemblyName System.Drawing
+  $ms = New-Object IO.MemoryStream (, [IO.File]::ReadAllBytes($path)); $img = $null; $bmp = $null
+  try {
+    $img = [Drawing.Image]::FromStream($ms)
+    if ($img.PropertyIdList -contains 274) { switch ([int]$img.GetPropertyItem(274).Value[0]) { 3 { $img.RotateFlip('Rotate180FlipNone') } 6 { $img.RotateFlip('Rotate90FlipNone') } 8 { $img.RotateFlip('Rotate270FlipNone') } } }
+    $k = [Math]::Min(1.0, 2400 / [Math]::Max($img.Width, $img.Height)); $bmp = New-Object Drawing.Bitmap ([int]($img.Width * $k)), ([int]($img.Height * $k))
+    $g = [Drawing.Graphics]::FromImage($bmp); $g.Clear([Drawing.Color]::White); $g.InterpolationMode = 'HighQualityBicubic'; $g.DrawImage($img, 0, 0, $bmp.Width, $bmp.Height); $g.Dispose()
+    $enc = @([Drawing.Imaging.ImageCodecInfo]::GetImageEncoders() | Where-Object { $_.MimeType -eq 'image/jpeg' })[0]; $p = New-Object Drawing.Imaging.EncoderParameters 1; $p.Param[0] = New-Object Drawing.Imaging.EncoderParameter ([Drawing.Imaging.Encoder]::Quality, [long]85)
+    $o = New-Object IO.MemoryStream; $bmp.Save($o, $enc, $p); return [Convert]::ToBase64String($o.ToArray())
+  } finally { if ($bmp) { $bmp.Dispose() }; if ($img) { $img.Dispose() }; $ms.Dispose() }
+}
+# Ο φάκελος όπου το Viber αποθηκεύει τις φωτογραφίες. Ό,τι έδειξε ήδη δεν το ξαναδείχνει.
+function Read-Folder([string]$dir) {
+  $f = Join-Path $dir 'fakelos-foto.json'; if (-not (Test-Path $f)) { return $null }
+  try { $x = [IO.File]::ReadAllText($f) | ConvertFrom-Json; return @{ Path = [string]$x.Path; Since = [long]$x.Since } } catch { return $null }
+}
+function Save-Folder([string]$dir, [string]$path, [long]$since) { [IO.File]::WriteAllText((Join-Path $dir 'fakelos-foto.json'), (@{ Path = $path; Since = $since } | ConvertTo-Json), (New-Object Text.UTF8Encoding $false)) }
+function New-Photos($folder) {
+  if (-not $folder -or -not (Test-Path -LiteralPath $folder.Path)) { return , @() }
+  return , @(Get-ChildItem -LiteralPath $folder.Path -File | Where-Object { $_.Extension -match '^\.(jpe?g|png)$' -and $_.Length -gt 30000 -and $_.CreationTimeUtc.Ticks -gt $folder.Since } | Sort-Object CreationTimeUtc -Descending | Select-Object -First 60)
 }
 function Save-ReadAsk([string]$dir, $read, [string]$regex) {
   $id = ([string]$read.readId) -replace '[^A-Za-z0-9-]', ''; $name = "diavasma-$id.json"
