@@ -157,6 +157,19 @@ export function withCreated(items, made) {
 }
 
 // --- Τιμολόγια από το myDATA του Kiosk Manager: ίδια μορφή με της φωτογραφίας, ώστε να περνούν από τον ίδιο έλεγχο και την ίδια αντιστοίχιση ---
+// Σε κιλά: όταν το όνομα γράφει πόσα κιλά έχει το τεμάχιο και βγαίνει ακέραιο, γίνεται τεμάχια (9 κιλά ESPRESSO 3KGR = 3). Αλλιώς το αποφασίζει ο χρήστης.
+function inPieces(l) {
+  if (!/^(ΚΙΛ|ΚΓ|ΚG)/.test(flat(l.unit))) return l;
+  const grams = /^(\d+)g$/.exec(sizeOf(l.name) ?? '')?.[1], n = grams > 0 && l.quantity ? Math.round(l.quantity * 1000 / grams * 1000) / 1000 : null;
+  return n && Number.isInteger(n) ? {...l, byWeight: true, quantity: n, unit: `Τεμάχια (${String(l.quantity).replace('.', ',')} κιλά)`} : {...l, byWeight: true, uncertain: true};
+}
+export const toPieces = p => ({...p, lines: p.lines.map(inPieces)});
+// Σελίδες του ίδιου τιμολογίου: όλες οι γραμμές με τη σειρά, μία φορά η καθεμία, και τα σύνολα από όποια τα έχει
+export function joinPages(pages) {
+  const seen = new Set(), pick = k => pages.map(p => p[k]).find(v => v !== null && v !== undefined) ?? null;
+  return {...pages[0], ...Object.fromEntries(['supplierName', 'supplierTaxId', 'customerTaxId', 'customerName', 'date', 'net', 'vat', 'gross', 'notes'].map(k => [k, pick(k)])),
+    lines: pages.flatMap((p, i) => p.lines.filter(l => {const k = [l.code, l.name, l.quantity, l.net].join('|'), again = i > 0 && seen.has(k); seen.add(k); return !again;})).slice(0, 200)};
+}
 export const AMOUNT_ONLY = 'στο myDATA έχει μόνο ποσό, θέλει φωτογραφία';
 export function myDataInvoices(t, taxId) {
   const at = Object.fromEntries((t?.cols ?? []).map((c, i) => [c, i])), docs = new Map();
@@ -169,12 +182,7 @@ export function myDataInvoices(t, taxId) {
       number: g('Αριθμός') || null, date: day ? `${day[3]}-${day[2]}-${day[1]}` : null, net: amount(g('Καθαρή')), vat: amount(g('ΦΠΑ')), gross: amount(g('Σύνολο')), lines: [], notes: null}});
     const name = g('Είδος'); if (!name && !g('Αξία')) continue;
     const l = {code: g('Κωδικός είδους') || null, name, quantity: amount(g('Ποσότητα')), unit: g('ΜΜ') || null, piecesPerUnit: null, net: amount(g('Αξία')), vatRate: amount(g('ΦΠΑ %')), uncertain: false};
-    // Σε κιλά: όταν το όνομα γράφει πόσα κιλά έχει το τεμάχιο και βγαίνει ακέραιο, γίνεται τεμάχια (9 κιλά ESPRESSO 3KGR = 3). Αλλιώς το αποφασίζει ο χρήστης.
-    if (/^(ΚΙΛ|ΚΓ|ΚG)/.test(flat(l.unit))) {
-      l.byWeight = true; const grams = /^(\d+)g$/.exec(sizeOf(name) ?? '')?.[1], n = grams > 0 && l.quantity ? Math.round(l.quantity * 1000 / grams * 1000) / 1000 : null;
-      if (n && Number.isInteger(n)) {l.unit = `Τεμάχια (${g('Ποσότητα')} κιλά)`; l.quantity = n;} else l.uncertain = true;
-    }
-    docs.get(key).photo.lines.push(l);
+    docs.get(key).photo.lines.push(inPieces(l));
   }
   // Γραμμή χωρίς όνομα: ο προμηθευτής έστειλε μόνο το ποσό, άρα δεν ξέρουμε τι είδη είναι. Αν όσες έχουν όνομα βγάζουν μόνες τους την καθαρή αξία, η κενή ήταν η γραμμή των συνόλων.
   return [...docs.values()].map(d => {

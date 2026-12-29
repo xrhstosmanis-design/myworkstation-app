@@ -38,8 +38,8 @@ foreach ($c in @(@('Είδος', 268), @('Αγορά πριν', 76), @('Αγορ
 $grid.Columns[6].DefaultCellStyle.BackColor = [Drawing.Color]::FromArgb(255, 249, 219); $grid.Columns[6].DefaultCellStyle.Font = Font 11 'Bold'; $t2.Controls.Add($grid)
 $change = Button 'Αλλαγή τιμών' 16 176 $true; $group = Button 'Μήνυμα' 198 96 $false; $keep = Button 'Δεν αλλάζουν' 300 120 $false
 foreach ($b in $change, $group, $keep) { $b.Font = Font 11 $(if ($b -eq $change) { 'Bold' } else { 'Regular' }); $b.Visible = $false }
-$mine = Button 'Από myDATA' 16 126 $true; $photo = Button 'Φωτογραφία' 146 104 $false; $viber = Button 'Viber' 254 64 $false; $qr = Button 'Κινητό QR' 322 98 $false
-foreach ($b in $mine, $photo, $viber, $qr) { $b.Font = Font 11 $(if ($b -eq $mine) { 'Bold' } else { 'Regular' }); $b.Visible = $false }; $f.Controls.AddRange(@($mine, $photo, $viber, $qr))
+$mine = Button 'Από myDATA' 16 118 $true; $photo = Button 'Φωτογραφία' 138 114 $false; $viber = Button 'Viber' 256 62 $false; $qr = Button 'Κινητό QR' 322 98 $false
+foreach ($b in $mine, $photo, $viber, $qr) { $b.Font = Font 10 $(if ($b -eq $mine) { 'Bold' } else { 'Regular' }); $b.Visible = $false }; $f.Controls.AddRange(@($mine, $photo, $viber, $qr))
 $f.Controls.AddRange(@($auto, $head, $msg, $tabs, $yes, $later, $check, $report, $change, $group, $keep))
 $tray = New-Object Windows.Forms.NotifyIcon; $tray.Icon = [Drawing.SystemIcons]::Information; $tray.Text = "InvoicePass $IpVersion"; $tray.Visible = $true
 $menu = New-Object Windows.Forms.ContextMenuStrip; $mOpen = $menu.Items.Add('Άνοιγμα'); $mAuto = $menu.Items.Add('Αυτόματα κάθε 4 ώρες'); $mExit = $menu.Items.Add('Έξοδος'); $tray.ContextMenuStrip = $menu
@@ -147,7 +147,7 @@ function Check-Now([bool]$byUser) {
       if (-not $why) { $S.Code = 42; $S.Quit = $true; $f.Close(); return }
       $S.UpdateNote = "Η έκδοση $($r.Data.latest) δεν μπήκε: $why."
     } else { $S.UpdateNote = '' }
-    $S.Batch = $r.Data.batch; $S.Read = $r.Data.read; $c.TaxId = [string]$r.Data.taxId
+    $S.Batch = $r.Data.batch; $S.Read = $r.Data.read; $c.TaxId = [string]$r.Data.taxId; $c.Central = [bool]$r.Data.central
     $c.Note = "$($c.Store): δεν υπάρχουν νέα τιμολόγια. Τελευταίος έλεγχος $at, ξαναελέγχω κάθε ώρα."
     if ($bad) { $c.Note = "$($c.Store): δεν στάλθηκε ακόμα η τελευταία αναφορά: $bad" } elseif ($S.UpdateNote) { $c.Note = $S.UpdateNote }
     $now = ''; if ($S.Batch) { $now = [string]$S.Batch.batchId } elseif ($S.Read) { $now = [string]$S.Read.readId }
@@ -183,6 +183,8 @@ function Start-Read {
 # Ζητά και ξεκινά αμέσως το διάβασμα του myDATA. Ό,τι λείπει από το Kiosk Manager εμφανίζεται μετά στη λίστα.
 function Start-Mine {
   if ($S.Proc -or -not $S.Cfg) { return }
+  # Κατάστημα του MyWorkStation: τα τιμολόγια του myDATA είναι ήδη στον server, δεν χρειάζεται το ποντίκι
+  if ($S.Cfg.Central) { Say 'Φέρνω τα τιμολόγια του myDATA από το MyWorkStation...'; Load-Photos; Say "$($S.Cfg.Store): η λίστα ενημερώθηκε. Διπλό κλικ σε ένα τιμολόγιο για να δεις τα είδη του."; return }
   if ([Windows.Forms.MessageBox]::Show("Θα διαβάσω το myDATA στο Kiosk Manager του «$($S.Cfg.Store)» και θα δείξω εδώ όσα τιμολόγια λείπουν. Δεν περνάω τίποτα.`r`n`r`nΘέλει περίπου 5 λεπτά χωρίς ποντίκι και πληκτρολόγιο. Να ξεκινήσω;", 'InvoicePass', 'YesNo', 'Question') -ne 'Yes') { return }
   $null = Begin-Mine
 }
@@ -249,8 +251,9 @@ function End-Read {
   # Kiosk Manager χωρίς myDATA: δεν ξαναζητά το ποντίκι κάθε 4 ώρες για κάτι που δεν υπάρχει, παρά σε ένα μήνα. Σε άλλη αποτυχία, αύριο.
   $why = ''; if ($mydata -and (Test-Path ($S.Out + '.txt'))) { $why = [IO.File]::ReadAllText($S.Out + '.txt') }
   if ($why -and $why -notmatch 'myDATA: \d+ περασμένα') { $wait = 1; if ($why -match 'δεν έχει πλακίδιο myDATA') { $wait = 30 }; $S.Auto.Next[[string]$S.Cfg.Store] = (Get-Date).AddDays($wait).Ticks; Save-Auto $Dir $S.Auto }
+  $none = $why -match 'δεν έχει πλακίδιο myDATA'
   Say 'Στέλνω τα στοιχεία...'; $bad = Send-Results $S.Cfg.Dir $S.Cfg.Token
-  if ($bad) { Say "Τα στοιχεία δεν στάλθηκαν ακόμα: $bad" } else { Say 'Το διάβασμα τελείωσε και τα στοιχεία στάλθηκαν.'; if ($mydata) { $tabs.SelectedTab = $t3; Load-Photos; $miss = @($pics.Items).Count; Say "$($S.Cfg.Store): το διάβασμα τελείωσε. Στη λίστα είναι $miss τιμολόγια. Διπλό κλικ σε ένα για να δεις τα είδη του." } }
+  if ($bad) { Say "Τα στοιχεία δεν στάλθηκαν ακόμα: $bad" } else { Say 'Το διάβασμα τελείωσε και τα στοιχεία στάλθηκαν.'; if ($mydata) { $tabs.SelectedTab = $t3; Load-Photos; Say "$($S.Cfg.Store): το διάβασμα τελείωσε. Διπλό κλικ σε ένα τιμολόγιο της λίστας για να δεις τα είδη του." }; if ($none) { Say "$($S.Cfg.Store): αυτό το Kiosk Manager δεν έχει myDATA. Τα τιμολόγιά του έρχονται από φωτογραφίες." } elseif ($why -and $why -notmatch 'myDATA: \d+ περασμένα') { Say "$($S.Cfg.Store): το myDATA δεν διαβάστηκε. Πάτα «Αναφορά» για να δεις γιατί." } }
   Buttons; Show-Front
 }
 # --- Φωτογραφίες: ανεβαίνουν στον server, διαβάζονται εκεί και εδώ φαίνεται τι βγήκε. Δεν περνάει τίποτα στο Kiosk Manager. ---

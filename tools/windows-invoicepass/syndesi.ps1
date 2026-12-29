@@ -1,5 +1,5 @@
 ﻿# InvoicePass - επικοινωνία με τον server και τοπικές ρυθμίσεις
-$IpVersion = '1.15'
+$IpVersion = '1.16'
 $IpServer = 'https://myworkstation-app.onrender.com/api/invoicepass'
 if ($env:INVOICEPASS_TEST_SERVER) { $IpServer = $env:INVOICEPASS_TEST_SERVER }
 [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
@@ -38,7 +38,7 @@ function Read-Config([string]$dir) {
     $c = [IO.File]::ReadAllText($f) | ConvertFrom-Json
     $p = [Runtime.InteropServices.Marshal]::SecureStringToBSTR((ConvertTo-SecureString $c.Key))
     try { $t = [Runtime.InteropServices.Marshal]::PtrToStringBSTR($p) } finally { [Runtime.InteropServices.Marshal]::ZeroFreeBSTR($p) }
-    return @{ Token = $t; Name = $c.Name; Store = $c.Store; StoreRegex = $c.StoreRegex; Dir = $dir; Batch = $null; Read = $null; Dear = @(); Last = ''; Note = ''; TaxId = '' }
+    return @{ Token = $t; Name = $c.Name; Store = $c.Store; StoreRegex = $c.StoreRegex; Dir = $dir; Batch = $null; Read = $null; Dear = @(); Last = ''; Note = ''; TaxId = ''; Central = $false }
   } catch { return $null }
 }
 # Κάθε κατάστημα έχει δικό του κλειδί και δικό του φάκελο. Το πρώτο μένει στον κεντρικό, τα υπόλοιπα στο katastimata.
