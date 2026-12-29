@@ -105,9 +105,9 @@ export function searchCards(items, q, limit = 40) {
   return items.rows.filter(r => r[n] && (r[c] === String(q).trim() || ask.every(w => flat(r[n]).includes(w)))).sort((x, y) => x[n].length - y[n].length).slice(0, limit).map(r => ({name: r[n], code: r[c] || null, category: r[k] || null, sale: money(r[s]), cost: money(r[b])}));
 }
 export function matchPhoto(p, tables, choices = []) {
-  const cards = buildCards(tables), exists = c => !tables.items || cards.list.some(x => x.name === c.card);
+  const cards = buildCards(tables), exists = c => !tables.items || cards.list.some(x => x.name === c.card), cost = name => r2(cards.list.find(x => x.name === name)?.cost);
   const done = p.lines.map(l => {const c = recall(l, choices); if (!c || (c.card && !exists(c))) return null; const pieces = c.pieces || l.piecesPerUnit || 1;
-    return c.card ? {state: 'FOUND', card: {name: c.card, code: c.cardCode ?? null}, near: [], pieces, by: c.by ?? 'CHOICE'} : {state: 'CREATE', card: null, near: [], pieces, by: 'CHOICE'};});
+    return c.card ? {state: 'FOUND', card: {name: c.card, code: c.cardCode ?? cards.list.find(x => x.name === c.card)?.code ?? null, cost: cost(c.card)}, near: [], pieces, by: c.by ?? 'CHOICE'} : {state: 'CREATE', card: null, near: [], pieces, by: 'CHOICE'};});
   return guess(p, tables, cards).map((m, i) => done[i] ?? {...m, pieces: p.lines[i].piecesPerUnit || 1, by: null});
 }
 function guess(p, tables, cards) {
@@ -115,6 +115,32 @@ function guess(p, tables, cards) {
   const names = new Set(cards.list.flatMap(c => [...c.suppliers])), w = words(p.supplierName ?? '').filter(x => x.length > 3), mine = new Set([...names].filter(n => words(n).some(x => x.length > 3 && w.some(y => same(x, y)))));
   // Χωρίς ολόκληρη τη λίστα ειδών δεν λέει ποτέ «δεν υπάρχει»: η κάρτα μπορεί απλώς να μην έχει παλιά αγορά
   return p.lines.map(l => {const m = matchLine(l, cards, mine); return m.state === 'NEW' && !tables.items ? {...m, state: 'UNREAD'} : m;});
+}
+
+// Ο αριθμός χωρίς τη σειρά. Κενό όταν δεν είναι βέβαιο ποια ψηφία είναι ο αριθμός (π.χ. 55/2026).
+export function numberOf(v) {const m = /^(.*\D)?(\d{1,20})$/.exec(String(v ?? '').trim()); return !m || /\//.test(m[1] ?? '') || /^\d+[^\p{L}\d]+$/u.test(m[1] ?? '') ? '' : m[2];}
+// Τιμολόγιο έτοιμο για παρτίδα: μόνο όταν όλα στέκουν και κάθε γραμμή έχει κάρτα. why = δεν περνάει, ask = περνάει μόνο αν το επιβεβαιώσει ο χρήστης.
+export function photoInvoice(p, match, {why = [], barcodes = new Map(), twins = new Set()} = {}) {
+  const stop = [...why], ask = [], cards = new Map(), number = numberOf(p.number);
+  if (!number) stop.push(`δεν είναι βέβαιος ο αριθμός (${p.number ?? 'κενό'})`);
+  p.lines.forEach((l, i) => {
+    const m = match[i]; if (l.net === 0) {stop.push(`έχει δώρο με μηδενική αξία: ${l.name}`); return;}
+    if (m?.state !== 'FOUND') {stop.push(m?.state === 'CREATE' ? `θέλει νέο είδος: ${l.name}` : `δεν έχει κάρτα: ${l.name}`); return;}
+    if (twins.has(m.card.name)) {stop.push(`υπάρχουν δύο κάρτες με το ίδιο όνομα: ${m.card.name}`); return;}
+    const c = cards.get(m.card.name) ?? {name: m.card.name, code: m.card.code, qty: 0, net: 0, cost: m.card.cost ?? 0, sup: String(l.code ?? '').trim().slice(0, 80), vat: l.vatRate};
+    c.qty += (l.quantity ?? 0) * (m.pieces || 1); c.net += l.net ?? 0; cards.set(m.card.name, c);
+  });
+  if (stop.length) return {why: stop, ask, invoice: null};
+  const rows = [...cards.values()].map(c => ({...c, total: r2(c.net)})), diff = r2(p.net - rows.reduce((s, c) => s + c.total, 0));
+  if (diff) {if (Math.abs(diff) > 0.05) stop.push('οι γραμμές δεν βγάζουν την καθαρή αξία'); else {const big = rows.reduce((a, b) => (b.total > a.total ? b : a)); big.total = r2(big.total + diff);}}
+  for (const c of rows) {
+    c.qty = Math.round(c.qty * 1000) / 1000; if (!Number.isInteger(c.qty) || c.qty <= 0) stop.push(`ποσότητα ${c.qty}: ${c.name}`);
+    const price = c.net / c.qty; if (c.cost > 0 && (price / c.cost > 1.67 || price / c.cost < 0.6)) ask.push(`${c.name}: ${price.toFixed(2)} € το τεμάχιο, ενώ στην κάρτα είναι ${c.cost.toFixed(2)} €. Μήπως είναι άλλα τα τεμάχια;`);
+  }
+  if (stop.length) return {why: stop, ask, invoice: null};
+  const [y, m, d] = p.date.split('-'), net = r2(p.net), gross = r2(p.gross), good = v => typeof v === 'number' && v >= 0 && v <= 100;
+  return {why: [], ask, invoice: {Afm: taxDigits(p.supplierTaxId), Label: (p.supplierName ?? 'Προμηθευτής').replace(/\s+/g, ' ').trim().slice(0, 200), Number: number, Date: `${d}/${m}/${y}`, Net: net, Vat: r2(gross - net), Gross: gross,
+    Lines: rows.map(c => ({Name: c.name.trim().slice(0, 200), Exact: true, Barcodes: [...new Set([...(barcodes.get(c.name) ?? []), ...(/^(?!0+$)[\w-]{2,40}$/.test(c.code ?? '') ? [c.code] : []), c.name.trim().slice(0, 120)])].slice(0, 20), Qty: c.qty, Total: c.total, ...(c.sup ? {Code: c.sup} : {}), ...(good(c.vat) ? {VatRate: c.vat} : {})}))}};
 }
 
 export async function preparePhoto(bytes) {

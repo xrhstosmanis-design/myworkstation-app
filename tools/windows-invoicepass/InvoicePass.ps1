@@ -190,6 +190,7 @@ function End-Read {
 # --- Φωτογραφίες: ανεβαίνουν στον server, διαβάζονται εκεί και εδώ φαίνεται τι βγήκε. Δεν περνάει τίποτα στο Kiosk Manager. ---
 function Photo-State($p) {
   if ($p.status -in 'NEW', 'READING') { return 'Διαβάζεται...' }
+  switch ([string]$p.pass) { 'READY' { return 'Περιμένει το «Ναι» σου στα Τιμολόγια' } 'RUNNING' { return 'Περνάει τώρα' } 'DONE' { return 'Πέρασε στο Kiosk Manager' } 'PARTIAL' { return 'Δεν πέρασε. Δες την αναφορά' } }
   if ($p.status -eq 'FAILED') { return [string]$p.error }
   if (@($p.why).Count) { return 'Θέλει έλεγχο: ' + (@($p.why) -join ', ') }
   return "Διαβάστηκε, $($p.lines) είδη"
@@ -317,17 +318,26 @@ function Show-Photo([string]$id) {
       foreach ($t in [string]$x.quantity, $all, $net, (Card-Text $x)) { $null = $i.SubItems.Add($t) }; if ([string]$x.state -ne 'FOUND') { $left++; $i.ForeColor = [Drawing.Color]::FromArgb(160, 80, 0) }; $null = $lv.Items.Add($i)
     }
     $l.Text = (Photo-State $st.P) + $(if ($left) { "`r`nΔιπλό κλικ σε ένα είδος για να διαλέξεις κάρτα. Μένουν $left." } elseif ($n) { "`r`nΌλα τα είδη έχουν κάρτα." })
+    $pass.Enabled = $n -gt 0 -and -not $left -and -not @($st.P.why).Count -and [string]$st.P.pass -notin 'READY', 'RUNNING', 'DONE'
   }
-  $st = @{ P = $p }; & $fill
+  $pass = New-Object Windows.Forms.Button; $pass.Text = 'Να περαστεί στο Kiosk Manager'; $pass.Font = Font 12 'Bold'; $pass.FlatStyle = 'Flat'; $pass.BackColor = $blue; $pass.ForeColor = 'White'; $pass.SetBounds(400, 502, 330, 44)
+  $st = @{ P = $p; Sent = $false }; & $fill
   $lv.Add_DoubleClick({
     if ($lv.SelectedItems.Count) {
       $n = [int]$lv.SelectedItems[0].Tag; $line = @($st.P.photo.lines)[$n]; $did = Choose-Card $id $n $line
       if ($did) { $r = Call-Server "/device/photos/$id" @{} $S.Cfg.Token; if ($r.Ok) { $st.P = $r.Data; & $fill; if ($n -lt $lv.Items.Count) { $lv.EnsureVisible($n) } } }
     }
   })
+  $pass.Add_Click({
+    $r = Call-Server "/device/photos/$id/pass" @{ sure = $false } $S.Cfg.Token
+    if ($r.Ok -and $r.Data.ask) { if ([Windows.Forms.MessageBox]::Show((@($r.Data.ask) -join "`r`n") + "`r`n`r`nΕίναι σωστά;", 'InvoicePass', 'YesNo', 'Question', 'Button2') -ne 'Yes') { return }; $r = Call-Server "/device/photos/$id/pass" @{ sure = $true } $S.Cfg.Token }
+    if ($r.Ok) { $st.Sent = $true; $q.Close() } else { $null = [Windows.Forms.MessageBox]::Show($r.Error, 'InvoicePass', 'OK', 'Warning') }
+  })
   $del = New-Object Windows.Forms.Button; $del.Text = 'Αφαίρεση από τη λίστα'; $del.Font = Font 11; $del.FlatStyle = 'Flat'; $del.SetBounds(14, 502, 230, 44); $del.DialogResult = 'Abort'
   $end = New-Object Windows.Forms.Button; $end.Text = 'Κλείσιμο'; $end.Font = Font 11; $end.FlatStyle = 'Flat'; $end.SetBounds(806, 502, 200, 44); $end.DialogResult = 'Cancel'; $q.CancelButton = $end
-  $q.Controls.AddRange(@($l, $lv, $del, $end)); $a = $q.ShowDialog(); $q.Dispose()
+  $q.Controls.AddRange(@($l, $lv, $del, $pass, $end)); $a = $q.ShowDialog(); $q.Dispose()
+  # Ήρθε ως παρτίδα: ο έλεγχος τη φέρνει στα «Τιμολόγια» και από εκεί ο χρήστης πατά «Ναι, να περαστούν»
+  if ($st.Sent) { Check-Now $true; return }
   if ($a -eq 'Abort') { $r = Call-Server "/device/photos/$id/dismiss" @{} $S.Cfg.Token; if (-not $r.Ok) { Say $r.Error }; Load-Photos }
 }
 # Παράθυρο με έτοιμο μήνυμα για την ομαδική του καταστήματος. Δεν στέλνει τίποτα, μόνο αντιγράφει.

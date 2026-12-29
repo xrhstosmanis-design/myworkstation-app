@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
 import express from 'express';
 import sharp from 'sharp';
-import {checkPhoto, createPhotoReader, buildCards, matchLine, matchPhoto, validTaxId} from '../src/services/invoicepass-photos.js';
+import {checkPhoto, createPhotoReader, buildCards, matchLine, matchPhoto, numberOf, validTaxId} from '../src/services/invoicepass-photos.js';
 import {createHash} from 'node:crypto';
 import {buildInvoicePassInvoice, lastKioskPrices} from '../src/services/invoicepass-orders.js';
 import {createInvoicePassRouter, batchInput, invoicePassRelease, invoicePassStores} from '../src/routes/invoice-pass.js';
@@ -59,6 +59,7 @@ test('photos: totals and tax ids are checked, cards are proposed only when one s
   assert.notEqual(matchLine(line({net: 60}), cards).state, 'FOUND'); assert.notEqual(matchLine(line({uncertain: true}), cards).state, 'FOUND'); assert.equal(matchLine(line({name: 'ΚΕΦΙΡ 330ML'}), cards).state, 'PENDING'); assert.equal(matchLine(line({name: 'ΟΔΟΝΤΟΚΡΕΜΑ'}), cards).state, 'NEW');
   const near = (name, ...rows) => matchLine(line({name, net: null}), buildCards({items: {cols: ['Περιγραφή'], rows: [...rows, ...filler.map(f => [f[0]])].map(x => [x].flat())}})).state;
   assert.equal(near('MILKO FREE 450ML', ['MILKO 450ML'], ['COLA FREE 1L']), 'PENDING'); assert.equal(near('ALOE ΑΝΑΝΑΣ 500ML', ['ALOE ΡΟΔΙ 500ML']), 'PENDING'); assert.notEqual(near('BARISTA GOLD 0% 1L', ['BARISTA GOLD 3,6% 1L']), 'FOUND'); assert.equal(near('BARISTA GOLD 0% 1L', ['BARISTA GOLD 0% 1L']), 'FOUND');
+  assert.deepEqual(['ΤΔΑ 31390', 'Σ10_ΤΔΑ 84604', '55', '55/2026', '55-2026', 'Α', null].map(numberOf), ['31390', '84604', '55', '', '', '', '']);
   const old = {cols: ['Προμηθευτής', 'ID', 'Περιγραφή είδους', 'Ποσότητα', 'Σύνολο (Χ)'], rows: [['Α', '7', 'ΚΕΦΙΡ ΡΟΔΙ 330ML', '10', '10']]}, soap = {supplierName: 'Α', lines: [line({name: 'ΟΔΟΝΤΟΚΡΕΜΑ'})]};
   assert.equal(matchPhoto(soap, {history: old})[0].state, 'UNREAD'); assert.equal(matchPhoto(soap, {history: old, items: {cols: ['Περιγραφή'], rows: [['ΚΕΦΙΡ ΡΟΔΙ 330ML']]}})[0].state, 'NEW');
   const sent = [], reader = createPhotoReader({env: {OPENAI_API_KEY: 'k'}, alert: async () => null, transport: async (_u, o) => {sent.push(JSON.parse(o.body)); return new Response(JSON.stringify({status: 'completed', output: [{content: [{type: 'output_text', text: sent.length === 1 ? JSON.stringify(p) : '{}'}]}], usage: {input_tokens: 5, output_tokens: 6}}));}});
@@ -142,8 +143,13 @@ test('InvoicePass over HTTP/PG: pairing once, own store only, one runner, repeat
     assert.deepEqual((await call('POST', '/device/cards', {token: ctoken, body: {q: 'ονομασια αλλη'}})).data.cards.map(c => c.code), ['77']); assert.deepEqual((await call('POST', '/device/cards', {token: ctoken, body: {q: '78'}})).data.cards.map(c => c.name), ['ΝΕΡΟ']);
     const line1 = async () => (await call('POST', `/device/photos/${shot.data.photoId}`, {token: ctoken})).data.photo.lines[0], choose = body => call('POST', `/device/photos/${shot.data.photoId}/choose`, {token: ctoken, body: {line: 0, card: 'ΑΛΛΗ  ΟΝΟΜΑΣΙΑ ', cardCode: '77', pieces: 24, ...body}});
     assert.equal((await choose({card: 'ΔΕΝ ΥΠΑΡΧΕΙ'})).status, 409); assert.equal((await choose({line: 9})).status, 404); assert.equal((await choose({pieces: 0})).status, 400); assert.equal((await line1()).by, null);
-    assert.equal((await choose({})).status, 200); let l1 = await line1(); assert.deepEqual([l1.state, l1.card, l1.pieces, l1.by], ['FOUND', {name: 'ΑΛΛΗ  ΟΝΟΜΑΣΙΑ ', code: '77'}, 24, 'CHOICE']);
-    assert.equal((await choose({card: null, cardCode: null, pieces: 1})).status, 200); l1 = await line1(); assert.deepEqual([l1.state, l1.card], ['CREATE', null]);
+    assert.equal((await choose({})).status, 200); let l1 = await line1(); assert.deepEqual([l1.state, l1.card, l1.pieces, l1.by], ['FOUND', {name: 'ΑΛΛΗ  ΟΝΟΜΑΣΙΑ ', code: '77', cost: 1}, 24, 'CHOICE']);
+    // Από φωτογραφία σε παρτίδα: ρωτά όταν η τιμή δεν ταιριάζει με την κάρτα, και φτάνει στο πρόγραμμα με ακριβές όνομα
+    const pass = body => call('POST', `/device/photos/${shot.data.photoId}/pass`, {token: ctoken, body}); assert.match((await pass({})).data.ask[0], /τεμάχια/);
+    assert.equal((await choose({pieces: 1})).status, 200); const passed = await pass({}); assert.equal(passed.status, 201); assert.equal((await pass({})).status, 409);
+    const [pinv] = (await call('POST', '/device/next', {token: ctoken})).data.batch.Invoices; assert.deepEqual([pinv.Afm, pinv.Number, pinv.Date, pinv.Vat, pinv.Lines[0].Name, pinv.Lines[0].Exact, pinv.Lines[0].Barcodes, pinv.Lines[0].Total], ['094043325', '55', '28/12/2026', 1.3, 'ΑΛΛΗ  ΟΝΟΜΑΣΙΑ', true, ['77', 'ΑΛΛΗ  ΟΝΟΜΑΣΙΑ'], 10]);
+    assert.equal((await call('POST', '/device/photos', {token: ctoken})).data.photos.find(x => x.photoId === shot.data.photoId).pass, 'READY'); assert.equal((await call('POST', `/stores/${cid}/batches/${passed.data.batchId}/cancel`, {user: 'root'})).status, 200);
+    assert.equal((await choose({card: null, cardCode: null, pieces: 1})).status, 200); assert.match((await pass({})).data.error, /νέο είδος/); l1 = await line1(); assert.deepEqual([l1.state, l1.card], ['CREATE', null]);
     assert.equal((await call('GET', `/stores/kat/photos/${shot.data.photoId}`, {user: 'owner'})).status, 404); assert.equal((await call('GET', `/stores/${cid}/photos`, {user: 'owner'})).status, 404);
     assert.equal((await call('POST', `/device/photos/${shot.data.photoId}/dismiss`, {token: ctoken})).status, 200); assert.equal((await call('POST', '/device/photos', {token: ctoken})).data.photos.length, 1);
     assert.notEqual((await call('POST', '/device/photos/qr', {token: ctoken, body: {renew: true}})).data.url, qr.data.url); assert.equal((await call('POST', '/foto/list', {token: ptoken})).status, 401);

@@ -581,9 +581,11 @@ function New-Draft($main, [int]$procId, [string]$code) {
 }
 
 # Φέρνει την κάρτα με barcode. $true αν βρέθηκε η σωστή.
+function Card-Fits([string]$name, $line) { if ($line.Exact) { return (Plain $name) -eq (Plain ([string]$line.Name)) }; return (Name-Fits $name ([string]$line.Name)) }
 function Load-Card($win, [int]$procId, $line) {
   # Αν τα barcodes του είδους είναι σε δύο κάρτες, προτιμά αυτήν με ακριβώς το ίδιο όνομα
-  $all = @($line.Barcodes); $near = $null
+  # Exact: από φωτογραφία, όπου μπορεί να γράψει κωδικό ή όνομα. Δέχεται μόνο κάρτα με ακριβώς το ίδιο όνομα, αλλιώς δοκιμάζει το επόμενο.
+  $all = @($line.Barcodes); $near = $null; $exact = [bool]$line.Exact
   for ($bi = 0; $bi -le $all.Count; $bi++) {
     if ($bi -eq $all.Count) { if (-not $near) { break }; $bc = $near } else { $bc = $all[$bi] }
     if (-not [IpWin2]::Front($win)) { throw 'Δεν ήρθε μπροστά η φόρμα.' }
@@ -591,7 +593,7 @@ function Load-Card($win, [int]$procId, $line) {
     $old = ''; $c = Card $kids; if ($c) { $old = $c.Text }
     $code = Field $kids 'Είδος:'
     # Από διακοπή: η ίδια κάρτα είναι ήδη φορτωμένη
-    if ($c -and $code.Text.Trim() -eq $bc -and (Name-Fits $c.Name $line.Name)) { $line | Add-Member -NotePropertyName Card -NotePropertyValue $c.Name -Force; Log "Κάρτα (ήδη ανοιχτή): $($c.Text)"; return $true }
+    if ($c -and ($exact -or $code.Text.Trim() -eq $bc) -and (Card-Fits $c.Name $line)) { $line | Add-Member -NotePropertyName Card -NotePropertyValue $c.Name -Force; Log "Κάρτα (ήδη ανοιχτή): $($c.Text)"; return $true }
     $before = Mine $procId
     Type-In $win $code $bc '{ENTER}'
     for ($i = 0; $i -lt 12; $i++) {
@@ -602,6 +604,11 @@ function Load-Card($win, [int]$procId, $line) {
         if ($pick.Count) {
           Start-Sleep -Milliseconds 700
           $opts = @((Grid $pick[0] 'Περιγραφή') | ForEach-Object { $_.Cells })
+          if ($exact) {
+            $hit = @((Grid $pick[0] 'Περιγραφή') | Where-Object { Card-Fits "$($_.Cells['Περιγραφή'])" $line })
+            if ($hit.Count -ne 1) { Log "   $($bc): η λίστα έχει $($opts.Count) είδη και $($hit.Count) με αυτό το όνομα"; [IpWin2]::Shut($pick[0]); Start-Sleep -Seconds 1; if ([IpWin2]::IsWindowVisible($pick[0])) { throw 'Η λίστα επιλογής είδους δεν έκλεισε.' }; break }
+            Click-Element $pick[0] $hit[0].El; Start-Sleep -Milliseconds 500; $opts = @($hit[0].Cells)
+          }
           $names = @($opts | ForEach-Object { "$($_['Περιγραφή'])".Trim() } | Select-Object -Unique)
           if ($names.Count -ne 1 -or -not (Name-Fits $names[0] $line.Name)) { throw "Η λίστα επιλογής για το $bc έχει: $($names -join ', '). Δεν διάλεξα." }
           $ok = @([IpWin2]::Kids($pick[0]) | Where-Object { $_.Cls -like '*.BUTTON.*' -and $_.Text.Trim() -eq 'Επιλογή' })
@@ -621,15 +628,16 @@ function Load-Card($win, [int]$procId, $line) {
       }
       $c = Card ([IpWin2]::Kids($win))
       if ($c -and $c.Text -ne $old) {
-        if ($bi -lt ($all.Count - 1) -and (Name-Fits $c.Name $line.Name) -and (Plain $c.Name) -ne (Plain $line.Name)) { if (-not $near) { $near = $bc }; Log "   $($bc): $($c.Name), δοκιμάζω και το άλλο barcode"; break }
-        if (Name-Fits $c.Name $line.Name) { $line | Add-Member -NotePropertyName Card -NotePropertyValue $c.Name -Force; Log "Κάρτα: $($c.Text)"; return $true }
+        if (-not $exact -and $bi -lt ($all.Count - 1) -and (Name-Fits $c.Name $line.Name) -and (Plain $c.Name) -ne (Plain $line.Name)) { if (-not $near) { $near = $bc }; Log "   $($bc): $($c.Name), δοκιμάζω και το άλλο barcode"; break }
+        if (Card-Fits $c.Name $line) { $line | Add-Member -NotePropertyName Card -NotePropertyValue $c.Name -Force; Log "Κάρτα: $($c.Text)"; return $true }
+        if ($exact) { Log "   $($bc): βγάζει «$($c.Name)», δεν είναι αυτό"; break }
         throw "ΑΚΡΗ: Το barcode $bc είναι στο Kiosk Manager το «$($c.Name)» και όχι το «$($line.Name)». Δεν πρόσθεσα τη γραμμή."
       }
     }
     # Κανένα μήνυμα «δεν βρέθηκε» και ίδια κάρτα με πριν: και τα δύο barcodes είναι στην ίδια κάρτα
     if ($i -ge 12 -and $near) {
       $c = Card ([IpWin2]::Kids($win))
-      if ($c -and (Name-Fits $c.Name $line.Name)) { $line | Add-Member -NotePropertyName Card -NotePropertyValue $c.Name -Force; Log "Κάρτα: $($c.Text)"; return $true }
+      if ($c -and (Card-Fits $c.Name $line)) { $line | Add-Member -NotePropertyName Card -NotePropertyValue $c.Name -Force; Log "Κάρτα: $($c.Text)"; return $true }
     }
     # Δεν βρέθηκε με αυτό: καθαρίζω το πεδίο και δοκιμάζω το επόμενο barcode
     $code = Field ([IpWin2]::Kids($win)) 'Είδος:'
