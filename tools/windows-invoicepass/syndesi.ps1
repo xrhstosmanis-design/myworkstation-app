@@ -1,5 +1,5 @@
 ﻿# InvoicePass - επικοινωνία με τον server και τοπικές ρυθμίσεις
-$IpVersion = '1.15'
+$IpVersion = '1.17'
 $IpServer = 'https://myworkstation-app.onrender.com/api/invoicepass'
 if ($env:INVOICEPASS_TEST_SERVER) { $IpServer = $env:INVOICEPASS_TEST_SERVER }
 [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
@@ -38,7 +38,7 @@ function Read-Config([string]$dir) {
     $c = [IO.File]::ReadAllText($f) | ConvertFrom-Json
     $p = [Runtime.InteropServices.Marshal]::SecureStringToBSTR((ConvertTo-SecureString $c.Key))
     try { $t = [Runtime.InteropServices.Marshal]::PtrToStringBSTR($p) } finally { [Runtime.InteropServices.Marshal]::ZeroFreeBSTR($p) }
-    return @{ Token = $t; Name = $c.Name; Store = $c.Store; StoreRegex = $c.StoreRegex; Dir = $dir; Batch = $null; Read = $null; Dear = @(); Last = ''; Note = ''; TaxId = '' }
+    return @{ Token = $t; Name = $c.Name; Store = $c.Store; StoreRegex = $c.StoreRegex; Dir = $dir; Batch = $null; Read = $null; Dear = @(); Last = ''; Note = ''; TaxId = ''; Central = $false }
   } catch { return $null }
 }
 # Κάθε κατάστημα έχει δικό του κλειδί και δικό του φάκελο. Το πρώτο μένει στον κεντρικό, τα υπόλοιπα στο katastimata.
@@ -185,6 +185,13 @@ function New-Photos($folder, $sent = @()) {
   if (-not $folder -or -not (Test-Path -LiteralPath $folder.Path)) { return , @() }
   return , @(Get-ChildItem -LiteralPath $folder.Path -File | Where-Object { $_.Extension -match '^\.(jpe?g|png)$' -and $_.Length -gt 30000 -and $_.CreationTimeUtc.Ticks -gt $folder.Since -and $sent -notcontains $_.Name } | Sort-Object CreationTimeUtc -Descending | Select-Object -First 60)
 }
+# Αντίγραφο της φωτογραφίας στον φάκελο του καταστήματός της, ανά μήνα. Το Viber τα κατεβάζει όλα μαζί σε έναν. Το αρχικό δεν πειράζεται.
+function Photo-Root { return (Join-Path ([Environment]::GetFolderPath('MyDocuments')) 'InvoicePass Φωτογραφίες') }
+function Keep-Photo([string]$path, [string]$store, [string]$root = (Photo-Root)) {
+  $name = (($store -replace '[\\/:*?"<>|]', ' ') -replace '\s+', ' ').Trim(' ', '.'); if (-not $name) { return $null }
+  $x = Get-Item -LiteralPath $path; $to = Join-Path (Join-Path $root $name) $x.CreationTime.ToString('yyyy-MM'); $null = New-Item -ItemType Directory -Force $to
+  $file = Join-Path $to $x.Name; if (-not (Test-Path -LiteralPath $file)) { Copy-Item -LiteralPath $path -Destination $file }; return $file
+}
 # --- Αυτόματα κάθε 4 ώρες ---
 # On: ο διακόπτης. Next: πότε ξαναδιαβάζει το myDATA κάθε κατάστημα. Sent και Seen: φωτογραφίες του Viber που στάλθηκαν ή που δεν είναι τιμολόγια των καταστημάτων.
 function Read-Auto([string]$dir) {
@@ -244,9 +251,10 @@ function Photo-Store([string]$path, $stores) {
   }
   return $null
 }
-function Save-ReadAsk([string]$dir, $read, [string]$regex) {
+# From και Have: από ποια μέρα ξεκινά το κατάστημα, και ποια τιμολόγια του myDATA έχουν ήδη διαβαστεί και δεν χρειάζεται να ανοίξουν πάλι
+function Save-ReadAsk([string]$dir, $read, [string]$regex, [string]$from = '', $have = @()) {
   $id = ([string]$read.readId) -replace '[^A-Za-z0-9-]', ''; $name = "diavasma-$id.json"
-  [IO.File]::WriteAllText((Join-Path $dir $name), (@{ Id = $id; What = [string]$read.what; StoreRegex = $regex } | ConvertTo-Json), (New-Object Text.UTF8Encoding $false))
+  [IO.File]::WriteAllText((Join-Path $dir $name), (@{ Id = $id; What = [string]$read.what; StoreRegex = $regex; From = $from; Have = @($have) } | ConvertTo-Json), (New-Object Text.UTF8Encoding $false))
   return $name
 }
 

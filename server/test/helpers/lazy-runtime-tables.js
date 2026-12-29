@@ -20,7 +20,7 @@ export const lazyRuntimeTables={
  InvoicePassDevice:'routes/invoice-pass.js',
  InvoicePassBatch:'routes/invoice-pass.js',
  InvoicePassRead:'routes/invoice-pass.js',
- InvoicePassClient:'routes/invoice-pass.js',
+ InvoicePassClient:'routes/invoice-pass.js',InvoicePassStart:'routes/invoice-pass.js',
  InvoicePassPhoto:'routes/invoice-pass.js',
  InvoicePassPhone:'routes/invoice-pass.js',
  InvoicePassChoice:'routes/invoice-pass.js',

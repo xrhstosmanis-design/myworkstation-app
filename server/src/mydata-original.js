@@ -496,7 +496,9 @@ export async function readAggregateOriginal(row,attachment){
     const totals={netAmount:row.totalNet,vatAmount:row.totalVat,grossAmount:row.totalGross};
     const preview=parser(text,pageCount,totals,groups)||(parser===parseEntersoftReturnLines?parseEntersoftSimpleLines(text,pageCount,totals)
       // 28/12/2026: Softone simple rows through s1ecos (e.g. ΚΩΣΤΑΡΟΓΛΟΥ).
-      :parser===parseSoftoneCartonLines?parseSoftoneSimpleLines(text,pageCount,totals):null);
+      :parser===parseSoftoneCartonLines?parseSoftoneSimpleLines(text,pageCount,totals)
+        // 29/12/2026: s1ecos 1.1 in the impact/Softone table (e.g. 801910289 ΤΔΑ 129).
+        ??parseImpactCreditLines(text,pageCount,totals):null);
     if(!preview)return null;
     // Every printed VAT group must equal its myDATA aggregate.
     const cents=value=>Math.round(Number(value)*100);
@@ -1136,7 +1138,7 @@ export async function prefillMyDataDraftFromXml(db,{companyId,storeId,orderId,ac
 // 25/12/2026: version of the local PDF line readers. Raise it whenever a reader is added or widened,
 // so empty drafts whose PDF was stored before that reader existed are retried once, automatically,
 // by the myDATA sync (also the 15′ sweep) — not by hand.
-export const LOCAL_PDF_READERS_VERSION='2026-12-29-impact-multi-aggregate';
+export const LOCAL_PDF_READERS_VERSION='2026-12-29-pdf-kg-lines';
 export async function prefillStoredMyDataDraft(db,{companyId,storeId,orderId,actorId,operatorId=null},verify){
   return db.$transaction(async tx=>{
     await verify(tx);
@@ -1239,7 +1241,8 @@ async function prefillReviewDraft(tx,row,job,companyId,storeId,orderId,supplierI
   }
   const vatRates = invoiceVatRates;
   const impactInvoice=String(source.invoiceType)==='1.1'&&source.rawPayload.xml.includes('://einvoice.impact.gr/');
-  if(!viewerLines&&source.rawPayload.source==='AADE_MYDATA_PRODUCTION'&&(impactInvoice||/^5\.[12]$/.test(String(source.invoiceType)))&&xmlLines.length===1&&!xmlLines[0].description&&!xmlLines[0].itemCode
+  // 29/12/2026: one or more bare aggregates (ΛΧ 7190 sends one per unit), same rule as the reader.
+  if(!viewerLines&&source.rawPayload.source==='AADE_MYDATA_PRODUCTION'&&(impactInvoice||/^5\.[12]$/.test(String(source.invoiceType)))&&impactAggregatesMatch(xmlLines,source)
     &&source.rawPayload.xml.includes('://einvoice.')){
     const [original]=await tx.$queryRaw`SELECT a."checksum",a."contentData" FROM "DocumentAttachment" a JOIN "DocumentInbox" i
       ON i."attachmentId"=a."id" AND i."companyId"=a."companyId" AND i."storeId"=a."storeId"
@@ -1249,8 +1252,10 @@ async function prefillReviewDraft(tx,row,job,companyId,storeId,orderId,supplierI
     // An unread 1.1 keeps its earlier path (the bare aggregate is then refused as before).
     if(!pdf&&!impactInvoice)return skip("Το XML έχει μόνο σύνολα και οι γραμμές του πρωτότυπου PDF δεν επιβεβαιώθηκαν.");
     if(pdf){
+    const category=new Map(xmlLines.map(line=>[invoiceVatRates.get(line.vatCategory),line.vatCategory]));
     lines=pdf.lines.map(line=>({description:line.description,itemCode:line.itemCode,measurementUnit:1,quantity:line.quantity,
-      netValue:line.netAmount,vatAmount:line.vatAmount,vatCategory:xmlLines[0].vatCategory}));
+      netValue:line.netAmount,vatAmount:line.vatAmount,vatCategory:category.get(line.vatRate),
+      ...(line.printedMeasureUnit?{printedMeasureUnit:line.printedMeasureUnit,pdfMeasured:true}:{})}));
     diagnostics.prefillSource='PROVIDER_PDF';
     }
   }
@@ -1326,7 +1331,8 @@ async function prefillReviewDraft(tx,row,job,companyId,storeId,orderId,supplierI
     if(pdf){
       const category=new Map(pdf.groups.map(group=>[group.rate,group.category]));
       lines=pdf.lines.map(line=>({description:line.description,itemCode:line.itemCode,measurementUnit:1,quantity:line.quantity,
-        netValue:line.netAmount,vatAmount:line.vatAmount,vatCategory:category.get(line.vatRate)}));
+        netValue:line.netAmount,vatAmount:line.vatAmount,vatCategory:category.get(line.vatRate),
+        ...(line.printedMeasureUnit?{printedMeasureUnit:line.printedMeasureUnit,pdfMeasured:true}:{})}));
       diagnostics.prefillSource='PROVIDER_PDF';
     }
   }
@@ -1359,7 +1365,8 @@ async function prefillReviewDraft(tx,row,job,companyId,storeId,orderId,supplierI
         line.printedMeasureUnit=null;line.stockMeasureUnit=null;line.measureFactor=1;
         continue;
       }
-      if(!line.measureFactor&&xmlMeasured.includes(line)){
+      // 29/12/2026: kilograms printed by the impact/Softone layout follow the same rule as myDATA units.
+      if(!line.measureFactor&&(xmlMeasured.includes(line)||line.pdfMeasured)){
         line.measurePending=true;line.stockMeasureUnit=null;line.measureFactor=0;
         continue;
       }

@@ -14,7 +14,9 @@ const end = ['Εκπτώσεις','/','Χρεώσεις'];
 // «Πακέτο» or «Τεμάχιο» and the second unit also as «Κούτα». The quantity read is always the first one.
 // 28/12/2026: also «ST» and «Κυτίο» (ΠΡΟΤΥΠΟ ΚΕΝΤΡΟ ΛΧ), «Display Box» (ΛΕΥΚΑΔΙΤΗΣ) and
 // «ΚΙΒΩΤΙΟ»/«ΤΕΜΑΧΙΟ»/«DISPLAY»/«6 ΤΕΜΑΧΙΑ» (ΠΡΑΤΤΕΙΝ).
-const primaryUnits = new Set(['Τεμάχια','Τεμάχιο','Πακέτο','ST','Κυτίο','Display Box','ΚΙΒΩΤΙΟ','ΤΕΜΑΧΙΟ','DISPLAY']);
+// 29/12/2026: also «Κιλά» (ΦΕΛΛΑΧΙΔΗΣ ΠΤ 31, VF PLUS ΠΤ 2416/2458, ΤΔΑ 129): the row keeps the kilograms
+// and is marked KG, so the draft line stays unmatched until a compatible item is confirmed.
+const primaryUnits = new Set(['Τεμάχια','Τεμάχιο','Πακέτο','ST','Κυτίο','Display Box','ΚΙΒΩΤΙΟ','ΤΕΜΑΧΙΟ','DISPLAY','Κιλά']);
 // 29/12/2026: also «ΔΕΜΑ» (ΠΤ 2431).
 const secondaryUnits = new Set(['Τεμάχια','Κιβώτια','KYTIO','Τεμάχιο','Πακέτο','Κούτα','Κυτίο','ΤΕΜΑΧΙΟ','ΚΙΒΩΤΙΟ','ΠΑΚΕΤΟ','Display Box','ΔΕΜΑ']);
 const primaryUnit = unit => primaryUnits.has(unit)||/^\d{1,2} ΤΕΜΑΧΙΑ$/.test(unit||'');
@@ -106,8 +108,10 @@ export function parseImpactCreditLines(text,pageCount,totals){
       if(container&&pieces===null)return null;
       // Without printed whole pieces, keep the earlier behaviour (2-decimal quantity); never round more decimals.
       if(pieces===null&&!Number.isInteger(Math.round(quantity*10000)/10000))return null;
+      const kilograms=unit==='Κιλά';
       lines.push({lineNumber:lines.length+1,itemCode:code,description:description.join(' '),
-        quantity:pieces??quantity/100,unit:'τεμ.',netAmount:netCents/100,vatRate:Number(vatRate),vatAmount:vatCents/100,grossAmount:grossCents/100});
+        quantity:pieces??quantity/100,unit:kilograms?'κιλά':'τεμ.',...(kilograms?{printedMeasureUnit:'KG'}:{}),
+        netAmount:netCents/100,vatRate:Number(vatRate),vatAmount:vatCents/100,grossAmount:grossCents/100});
     }
     if(lines.length===before)return null;
   }

@@ -6,6 +6,10 @@
 
 Branch `feat/sales-analysis-category-filter-20261229`. Μόνο προβολή στο BackOffice (χωρίς αλλαγή API). LAB NOT TESTED. [Checkpoint](CHANGES/2026-12-29-sales-analysis-category-filter.md)
 
+## 29/12/2026 — Γραμμές σε κιλά από PDF impact/Softone · πολλές συγκεντρωτικές στο γέμισμα · ASSIGNED Claude · AWAITING LAB
+
+Branch `claude/pdf-kg-lines-1798571389`. ΛΧ 7190, ΠΤ 31, ΠΤ 2416/2458, ΤΔΑ 129. [Checkpoint](CHANGES/2026-12-29-pdf-kg-lines.md)
+
 ## 29/12/2026 — impact: πολλές συγκεντρωτικές γραμμές myDATA (ΛΧ 7190) · ASSIGNED Claude · AWAITING LAB
 
 Branch `claude/impact-multi-aggregate-1798568205`. Κυλικείο ΚΑΤ, 094537374. [Checkpoint](CHANGES/2026-12-29-impact-multi-aggregate.md)
@@ -1396,3 +1400,15 @@ Owner: σελίδα Claude. Branch `feat/invoicepass-new-item-20261229`. Λεπ�
 ## 29/12/2026 — InvoicePass 1.15: αυτόματα κάθε 4 ώρες, myDATA και φωτογραφίες Viber · CODE / AWAITING CI · LAB NOT TESTED
 
 Owner: σελίδα Claude. Branch `feat/invoicepass-auto-20261229`. Λεπτομέρειες: `CHECKPOINTS/CHANGES/2026-12-29-invoicepass-auto.md`.
+
+## 29/12/2026 — InvoicePass 1.16: τιμολόγια του MyWorkStation χωρίς φωτογραφία, και ένωση σελίδων · CODE / AWAITING CI · LAB NOT TESTED
+
+Owner: σελίδα Claude. Branch `feat/invoicepass-central-20261229`. Λεπτομέρειες: `CHECKPOINTS/CHANGES/2026-12-29-invoicepass-central.md`.
+
+## 29/12/2026 — InvoicePass 1.17: κάρτες από τον κωδικό του προμηθευτή, φάκελος φωτογραφιών ανά κατάστημα · CODE / AWAITING CI · LAB NOT TESTED
+
+Owner: σελίδα Claude. Branch `feat/invoicepass-codes-20261229`. Λεπτομέρειες: `CHECKPOINTS/CHANGES/2026-12-29-invoicepass-codes.md`.
+
+## 29/12/2026 — InvoicePass: διάβασμα φωτογραφιών με το Claude API, μόνο αν μπει κλειδί · CODE / AWAITING CI
+
+Owner: σελίδα Claude. Branch `feat/invoicepass-claude-reader-20261229`. Λεπτομέρειες: `CHECKPOINTS/CHANGES/2026-12-29-invoicepass-claude-reader.md`.

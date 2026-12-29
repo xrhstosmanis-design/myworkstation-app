@@ -130,7 +130,22 @@ test('reads Impact templates without second unit and unit code, ΔΕΜΑ, zero s
   assert.deepEqual(parseImpactCreditLines(mixed,1,{netAmount:89.16,vatAmount:15.38,grossAmount:104.54})?.lines.map(x=>[x.itemCode,x.quantity,x.netAmount,x.vatRate]),[
     ['21.537.1',36,42.84,13],['ΓΛ 015',2,3.98,13],['ANXA00026',4,34.4,24],['1227',3,7.94,13],
   ]);
-  // Kilograms stay unread; a wrong net is refused in the new template too.
-  assert.equal(parseImpactCreditLines(mixed.replace('4,00 Τεμάχια 2,00 ΔΕΜΑ','4,00 Κιλά 2,00 ΔΕΜΑ'),1,{netAmount:89.16,vatAmount:15.38,grossAmount:104.54}),null);
+  // A wrong net is refused in the new template too.
   assert.equal(parseImpactCreditLines(plain.replace('6,84 2,04 13','6,94 2,04 13'),1,{netAmount:6.84,vatAmount:0.89,grossAmount:7.73}),null);
+});
+
+// 29/12/2026: rows in «Κιλά» (ΦΕΛΛΑΧΙΔΗΣ ΠΤ 31, VF PLUS ΠΤ 2458, 801910289 ΤΔΑ 129) keep the kilograms and
+// are marked KG; the draft keeps them unmatched until a compatible item is confirmed. Synthetic rows.
+test('reads Impact rows in kilograms and marks them KG',()=>{
+  const sums={netAmount:60.10,vatAmount:7.81,grossAmount:67.91};
+  const credit=[header,
+    '21.537.1 ΚΡΟΥΑΣΑΝ ΔΟΚΙΜΗΣ 36,00 Τεμάχια 1,00 Κιβώτια H87 1,40 15,00 7,56 0,00 0,00 0,00 0,00 42,84 7,56 13 5,57 48,41',
+    '15.008.0 ΚΡΟΥΑΣΙΝΙ ΔΟΚΙΜΗΣ (10kg) 2,50 Κιλά 1,00 Κιβώτια H87 8,12 15,00 3,04 0,00 0,00 0,00 0,00 17,26 3,04 13 2,24 19,50',
+    'Εκπτώσεις / Χρεώσεις Σύνολο Καθαρού Ποσού 60,10 Σύνολο Φ . Π . Α 7,81 Συνολική Αξία 67,91'].join('\n');
+  assert.deepEqual(parseImpactCreditLines(credit,1,sums)?.lines.map(x=>[x.itemCode,x.quantity,x.unit,x.printedMeasureUnit,x.netAmount]),[
+    ['21.537.1',36,'τεμ.',undefined,42.84],['15.008.0',2.5,'κιλά','KG',17.26]]);
+  // The kilograms must still reconcile with price, discount and net.
+  assert.equal(parseImpactCreditLines(credit.replace('2,50 Κιλά 1,00 Κιβώτια H87 8,12','2,60 Κιλά 1,00 Κιβώτια H87 8,12'),1,sums),null);
+  // Other measured units stay unread.
+  assert.equal(parseImpactCreditLines(credit.replace('2,50 Κιλά','2,50 Λίτρα'),1,sums),null);
 });
