@@ -5,8 +5,9 @@ import {z} from "zod";
 import {auth} from "../middleware/auth.js";
 import {isPlatformSuperAdmin} from "../middleware/module-access.js";
 import {prisma} from "../prisma.js";
-import {orderPhoto, readInvoicePassOrders, readInvoicePassSource} from "../services/invoicepass-orders.js";
+import {orderPhoto, readInvoicePassOrders, readInvoicePassSource, readMyDataOrders} from "../services/invoicepass-orders.js";
 import {checkPhoto, codeKey, createPhotoReader, categoriesOf, kmSupplier, lineKey, matchPhoto, newItem, numberOf, photoInvoice, preparePhoto, searchCards, taxDigits, validTaxId, withCreated, AMOUNT_ONLY, joinPages, myDataInvoices, toPieces} from "../services/invoicepass-photos.js";
+import {compareSources} from "../services/invoicepass-compare.js";
 import QRCode from "qrcode";
 import JSZip from "jszip";
 
@@ -534,6 +535,18 @@ export function createInvoicePassRouter({db = prisma, authenticate = auth, store
     if (f) p.pass = (await passState(storeId)).get(passKey(f)) ?? null;
     return {...photoHead(p), photo: f ? {...f, lines: f.lines.map((l, i) => ({...l, ...match[i]}))} : null};
   }
+  // Αναφορά: ποια τιμολόγια υπάρχουν μόνο σε φωτογραφία, μόνο στο myDATA ή και στα δύο
+  async function compare({storeId, companyId, taxId, store}, days) {
+    const from = new Date(Date.now() - days * 864e5).toISOString().slice(0, 10), passed = await passState(storeId), pass = f => passed.get(passKey(f)) ?? null;
+    const photos = (await db.$queryRaw`SELECT "status","result"->'photo' AS "f" FROM "InvoicePassPhoto" WHERE "storeId"=${storeId} AND "source"<>'MYDATA' AND "result" IS NOT NULL ORDER BY "createdAt" LIMIT 5000`).map(p => ({f: p.f, gone: p.status === "DISMISSED", pass: p.f ? pass(p.f) : null}));
+    let digital;
+    if (central(storeId)) digital = (await readMyDataOrders(db, {companyId, storeId, from})).map(f => ({f, pass: pass(f)}));
+    else {const table = await lastRead(storeId, "mydata"); digital = table ? myDataInvoices(table, taxId).filter(v => v.state !== "ΟΧΙ ΤΙΜΟΛΟΓΙΟ ΑΓΟΡΑΣ" && v.photo.kind === "INVOICE").map(v => ({f: v.photo, pass: v.state === "ΠΕΡΑΣΜΕΝΟ" ? "DONE" : pass(v.photo)})) : null;}
+    return compareSources({photos, digital, from, store});
+  }
+  const daysOf = v => Math.min(60, Math.max(1, Number.parseInt(v, 10) || 30));
+  router.post("/device/compare", device, run(async (req, res) => res.json(await compare(req.ipDevice, daysOf(req.body?.days)))));
+  manage.get("/compare", run(async (req, res) => res.json(await compare({storeId: req.ipStore.id, companyId: req.ipStore.companyId, store: req.ipStore.name, taxId: null}, daysOf(req.query.days)))));
   const phoneUrl = token => `${publicOrigin}/api/invoicepass/foto#k=${token}`;
   router.post("/device/photos", device, run(async (req, res) => {const d = req.ipDevice; res.json({photos: (await listPhotos(d.storeId, d.taxId, 60, d.companyId)).map(photoHead)});}));
   router.post("/device/photos/add", device, run((req, res) => {const {source, ...body} = req.body ?? {}; return addPhoto(res, req.ipDevice, source === "VIBER" ? "VIBER" : "COMPUTER", body);}));

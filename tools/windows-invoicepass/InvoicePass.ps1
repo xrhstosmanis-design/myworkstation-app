@@ -47,7 +47,7 @@ $menu = New-Object Windows.Forms.ContextMenuStrip; $mOpen = $menu.Items.Add('Ά�
 $S = @{ Stores = @(); Shown = $null; Filling = $false; Code = 0; UpdateNote = ''; Cfg = $null; Batch = $null; Read = $null; Reading = $false; Pricing = $null; Dear = @(); Proc = $null; Quit = $false; Last = ''; Auto = $null; Queue = $null; Hits = 0 }
 function Say([string]$t) { $msg.Text = $t; $f.Refresh() }
 function Euro($v) { return ([decimal]$v).ToString('N2', [Globalization.CultureInfo]::GetCultureInfo('el-GR')) + ' €' }
-function Buttons { $run = [bool]$S.Proc; $yes.Enabled = ([bool]$S.Batch -or [bool]$S.Read) -and -not $run; $yes.Text = $(if ($S.Read -and -not $S.Batch) { 'Ναι, διάβασε' } else { 'Ναι, να περαστούν' }); $later.Enabled = $yes.Enabled; $check.Enabled = -not $run; $pick.Enabled = -not $run; $report.Enabled = [bool]$S.Last -and -not $run; Pick-Tab }
+function Buttons { $run = [bool]$S.Proc; $yes.Enabled = ([bool]$S.Batch -or [bool]$S.Read) -and -not $run; $yes.Text = $(if ($S.Read -and -not $S.Batch) { 'Ναι, διάβασε' } else { 'Ναι, να περαστούν' }); $later.Enabled = $yes.Enabled; $check.Enabled = -not $run; $pick.Enabled = -not $run; $report.Enabled = -not $run -and ([bool]$S.Last -or $tabs.SelectedTab -eq $t3); Pick-Tab }
 function Money($v) { return ([decimal]$v).ToString('N2', [Globalization.CultureInfo]::GetCultureInfo('el-GR')) }
 # Ξαναγεμίζει τη λίστα κρατώντας τα τικ και τις τιμές που έχει ήδη γράψει ο χρήστης
 function Fill-Dear {
@@ -489,9 +489,9 @@ function Show-Message {
   if (-not $rows.Count) { $null = [Windows.Forms.MessageBox]::Show('Σήμερα δεν άλλαξε καμία τιμή σε αυτό το κατάστημα.', 'InvoicePass'); return }
   Show-Text (Group-Text $rows) 'Μήνυμα για την ομάδα'
 }
-function Show-Text([string]$body, [string]$title) {
+function Show-Text([string]$body, [string]$title, [string]$hint = 'Πάτα «Αντιγραφή» και επικόλλησέ το στην ομαδική σας. Μπορείς να το αλλάξεις πριν.') {
   $q = New-Object Windows.Forms.Form; $q.Text = "InvoicePass - $title, $($S.Cfg.Store)"; $q.ClientSize = New-Object Drawing.Size 580, 460; $q.StartPosition = 'CenterScreen'; $q.FormBorderStyle = 'FixedDialog'; $q.MaximizeBox = $false; $q.MinimizeBox = $false; $q.TopMost = $true; $q.AutoScaleMode = 'Dpi'
-  $l = New-Object Windows.Forms.Label; $l.Text = 'Πάτα «Αντιγραφή» και επικόλλησέ το στην ομαδική σας. Μπορείς να το αλλάξεις πριν.'; $l.Font = Font 10; $l.SetBounds(14, 12, 552, 26)
+  $l = New-Object Windows.Forms.Label; $l.Text = $hint; $l.Font = Font 10; $l.SetBounds(14, 12, 552, 26)
   $x = New-Object Windows.Forms.TextBox; $x.Multiline = $true; $x.ScrollBars = 'Vertical'; $x.Font = Font 11; $x.SetBounds(14, 42, 552, 350); $x.Text = $body; $x.Select(0, 0)
   $copy = New-Object Windows.Forms.Button; $copy.Text = 'Αντιγραφή'; $copy.Font = Font 12 'Bold'; $copy.FlatStyle = 'Flat'; $copy.BackColor = $blue; $copy.ForeColor = 'White'; $copy.SetBounds(14, 404, 270, 44)
   $end = New-Object Windows.Forms.Button; $end.Text = 'Κλείσιμο'; $end.Font = Font 12; $end.FlatStyle = 'Flat'; $end.SetBounds(296, 404, 270, 44); $end.DialogResult = 'Cancel'; $q.CancelButton = $end
@@ -499,6 +499,11 @@ function Show-Text([string]$body, [string]$title) {
   $q.Controls.AddRange(@($l, $x, $copy, $end)); $q.ActiveControl = $copy
   if ($env:INVOICEPASS_TEST_SHOT) { $q.Show(); $q.Refresh(); $bmp = New-Object Drawing.Bitmap $q.Width, $q.Height; $q.DrawToBitmap($bmp, (New-Object Drawing.Rectangle 0, 0, $q.Width, $q.Height)); $bmp.Save([IO.Path]::ChangeExtension($env:INVOICEPASS_TEST_SHOT, '.message.png')); $bmp.Dispose() } else { $null = $q.ShowDialog() }
   $q.Dispose()
+}
+# Ποια τιμολόγια δεν κατέβηκαν στο myDATA και ήρθαν από φωτογραφία, και το αντίθετο. Τα σύγκρινε ο server.
+function Show-Compare {
+  if (-not $S.Cfg) { return }; $r = Call-Server '/device/compare' @{ days = 30 } $S.Cfg.Token
+  if ($r.Ok) { Show-Text ([string]$r.Data.text) 'Φωτογραφίες και myDATA' 'Τι υπάρχει στις φωτογραφίες και τι στο myDATA, τις τελευταίες 30 μέρες.' } else { Say $r.Error }
 }
 function Start-Prices {
   $null = $grid.EndEdit(); $items = @(); $bad = @()
@@ -564,7 +569,7 @@ $S.Auto = Read-Auto $Dir; $auto.Checked = $S.Auto.On; $mAuto.Checked = $S.Auto.O
 $slow = New-Object Windows.Forms.Timer; $slow.Interval = 6000; $slow.Add_Tick({ if ($tabs.SelectedTab -ne $t3) { $slow.Stop() } elseif ($f.Visible -and -not $S.Proc) { Load-Photos } })
 $mine.Add_Click({ Start-Mine }); $photo.Add_Click({ Choose-Photos }); $viber.Add_Click({ Viber-Photos $true }); $qr.Add_Click({ Show-Qr }); $pics.Add_DoubleClick({ if ($pics.SelectedItems.Count) { Show-Photo ([string]$pics.SelectedItems[0].Tag) } })
 $yes.Add_Click({ if ($S.Batch) { Start-Batch } elseif ($S.Read) { Start-Read } })
-$tabs.Add_SelectedIndexChanged({ Pick-Tab; if ($tabs.SelectedTab -eq $t3) { Load-Photos } })
+$tabs.Add_SelectedIndexChanged({ Buttons; if ($tabs.SelectedTab -eq $t3) { Load-Photos } })
 $grid.Add_CurrentCellDirtyStateChanged({ if ($grid.IsCurrentCellDirty -and $grid.CurrentCell.ColumnIndex -eq 0) { $null = $grid.CommitEdit('CurrentCellChange') } })
 $grid.Add_CellValueChanged({ if ($_.ColumnIndex -eq 0) { Pick-Tab } })
 # Όποιος γράφει τιμή, θέλει να αλλάξει: το τικάρει μόνο του
@@ -577,7 +582,7 @@ $pick.Add_SelectedIndexChanged({
   $c = Pair $null; if ($c) { Show-Store $c; Check-Now $true } else { Fill-Stores }
 })
 $later.Add_Click({ $f.Hide() }); $check.Add_Click({ Check-Now $true })
-$report.Add_Click({ if ($S.Last -and (Test-Path $S.Last)) { Start-Process notepad.exe "`"$($S.Last)`"" } })
+$report.Add_Click({ if ($tabs.SelectedTab -eq $t3) { Show-Compare } elseif ($S.Last -and (Test-Path $S.Last)) { Start-Process notepad.exe "`"$($S.Last)`"" } })
 $tray.Add_DoubleClick({ Show-Front }); $mOpen.Add_Click({ Show-Front })
 $mExit.Add_Click({ if ($S.Proc) { $null = [Windows.Forms.MessageBox]::Show('Περνάω τιμολόγια αυτή τη στιγμή. Περίμενε να τελειώσω.', 'InvoicePass'); return }; $S.Quit = $true; $f.Close() })
 $f.Add_FormClosing({ if (-not $S.Quit -and $_.CloseReason -eq 'UserClosing') { $_.Cancel = $true; $f.Hide(); $tray.ShowBalloonTip(4000, 'InvoicePass', 'Συνεχίζω να ελέγχω κάθε ώρα. Θα με βρεις εδώ, δίπλα στην ώρα.', 'Info') } })

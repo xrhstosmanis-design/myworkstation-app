@@ -6,6 +6,7 @@ import express from 'express';
 import sharp from 'sharp';
 import {checkPhoto, createPhotoReader, buildCards, matchLine, matchPhoto, numberOf, validTaxId, AMOUNT_ONLY, joinPages, myDataInvoices, toPieces} from '../src/services/invoicepass-photos.js';
 import {createHash} from 'node:crypto';
+import {compareSources} from '../src/services/invoicepass-compare.js';
 import {buildInvoicePassInvoice, lastKioskPrices} from '../src/services/invoicepass-orders.js';
 import {createInvoicePassRouter, batchInput, invoicePassRelease, invoicePassStores} from '../src/routes/invoice-pass.js';
 
@@ -89,6 +90,15 @@ test('photos: pages of one invoice join, kilos become pieces', () => {
   const all = joinPages([page({lines: [l('Α', 4), l('Α', 4)]}), page({net: 10, vat: 1.3, gross: 11.3, lines: [l('Α', 4), l('Β', 2)]})]);
   assert.deepEqual([all.gross, all.lines.map(x => x.name)], [11.3, ['Α', 'Α', 'Β']]); assert.deepEqual(checkPhoto(all, {taxId: '801770043'}), []);
   const [tin, loose] = toPieces(page({lines: [l('ESPRESSO 3KGR', 428.43, {quantity: 18, unit: 'Κιλά'}), l('ΝΗΣΙΩΤΙΚΟ', 26.8, {quantity: 4, unit: 'ΚΙΛ'})]})).lines; assert.deepEqual([tin.quantity, tin.uncertain, loose.quantity, loose.uncertain], [6, false, 4, true]);
+});
+
+test('compare: photos against myDATA, wrong tax id still matches, passed ones are counted', () => {
+  const f = (number, gross, extra = {}) => ({kind: 'INVOICE', supplierName: 'Α', supplierTaxId: '094043325', number, date: '2026-12-28', gross, ...extra});
+  const out = compareSources({store: 'ΚΑΤ', from: '2026-12-01', digital: [{f: f('18624', 592.81)}, {f: f('7', 5)}, {f: f('8', 5, {date: '2026-11-01'})}],
+    photos: [{f: f('0018624', 592.81, {supplierTaxId: '094142360'}), gone: true}, {f: f('31', 1250.5), pass: 'DONE'}, {f: f('32', 9)}, {f: f('32', 9), gone: true}, {f: f('33', 9, {kind: 'CREDIT_NOTE'})}]});
+  assert.deepEqual(out.counts, {myData: 2, both: 1, photoOnly: 2, photoOnlyPassed: 1, myDataOnly: 1}); assert.deepEqual(out.photoOnly.map(x => [x.number, x.state]), [['31', 'DONE'], ['32', null]]);
+  assert.match(out.text, /ΔΕΝ ΚΑΤΕΒΗΚΑΝ ΣΤΟ myDATA \(2\), πέρασαν από φωτογραφία 1/); assert.match(out.text, /Α 31, 28\/12\/2026, 1\.250,50 €: πέρασε από φωτογραφία/);
+  assert.match(compareSources({from: '2026-12-01', digital: null, photos: [{f: f('1', 2)}]}).text, /δεν έχει myDATA/);
 });
 
 test('InvoicePass over HTTP/PG: pairing once, own store only, one runner, repeatable result', {skip: !isolated()}, async () => {
@@ -298,6 +308,8 @@ test('InvoicePass over HTTP/PG: pairing once, own store only, one runner, repeat
     const cl = (await call('POST', `/device/photos/${central[0].photoId}`, {token: two.token})).data.photo.lines; assert.deepEqual(cl.map(l => [l.quantity, l.pieces, l.net]), [[6, 1, 428.43], [2, 12, 4]]);
     const copy = await call('POST', '/device/photos/add', {token: two.token, body: {images: [await jpg('pink')], source: 'VIBER'}}); assert.equal(copy.status, 202);
     for (let n = 0; n < 60; n++) {const [x] = await db.$queryRaw`SELECT "status" FROM "InvoicePassPhoto" WHERE "id"=${copy.data.photoId}`; if (x.status === 'DISMISSED') break; if (n === 59) assert.fail(x.status); await new Promise(r => setTimeout(r, 40));}
+    await db.$executeRawUnsafe(`ALTER TABLE "PurchaseOrder" ADD COLUMN "description" text`); await db.$executeRawUnsafe(`UPDATE "PurchaseOrder" SET "description"='myDATA • MARK 1' WHERE "id"='n2'`);
+    assert.deepEqual((await call('GET', '/stores/kat/compare', {user: 'owner'})).data.counts, {myData: 1, both: 0, photoOnly: 1, photoOnlyPassed: 0, myDataOnly: 1}); assert.equal((await call('GET', '/stores/kat/compare', {user: 'foreign'})).status, 404); assert.match((await call('POST', '/device/compare', {token: two.token, body: {days: 5}})).data.text, /ΧΩΡΙΣ ΦΩΤΟΓΡΑΦΙΑ \(1\)/);
 
     const sent = await call('POST', '/stores/kat/batches', {user: 'owner', body: {invoices: [invoice(), invoice('102')], fix: [{Name: 'Χ', Bad: '1 A1', Good: '1'}]}});
     assert.equal(sent.status, 201); assert.equal(sent.data.gross, 23.28);

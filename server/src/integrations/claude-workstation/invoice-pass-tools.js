@@ -50,6 +50,14 @@ export const invoicePassTools = [
       const r = await call(grant, ctx, storeId, {method: 'GET', path: `${base(storeId)}/photos${args.photoId === undefined ? '' : '/' + encodeURIComponent(id(args.photoId))}`});
       return r.ok ? {ok: true, storeId, ...r.data} : refusal(r);
     }},
+  {name: 'mws_invoicepass_compare', title: 'InvoicePass: φωτογραφίες και myDATA', readOnly: true,
+    description: 'Σύγκριση των τιμολογίων από φωτογραφία (Viber, κινητό, υπολογιστής) με το myDATA για ένα κατάστημα: πόσα υπάρχουν και στα δύο, ποια δεν κατέβηκαν στο myDATA (photoOnly) και αν πέρασαν από φωτογραφία, ποια είναι στο myDATA χωρίς φωτογραφία (myDataOnly). days: πόσες μέρες πίσω, 1 έως 60, αλλιώς 30.',
+    inputSchema: {type: 'object', additionalProperties: false, required: ['storeId'], properties: {storeId: {type: 'string'}, days: {type: 'integer', minimum: 1, maximum: 60}}},
+    async run(grant, args, ctx) {
+      only(args, ['storeId', 'days']); const storeId = id(args.storeId), no = staffNo(grant); if (no) return no;
+      const r = await call(grant, ctx, storeId, {method: 'GET', path: `${base(storeId)}/compare${args.days === undefined ? '' : `?days=${Number(args.days)}`}`});
+      return r.ok ? {ok: true, storeId, ...r.data} : refusal(r);
+    }},
   {name: 'mws_invoicepass_orders', title: 'InvoicePass: ποια τιμολόγια είναι έτοιμα', readOnly: true,
     description: 'Τιμολόγια αγοράς του MyWorkStation για το Kiosk Manager, από/έως ημερομηνία τιμολογίου: ready (έτοιμα, με orderId για το sendOrders), sent (έχουν ήδη σταλεί), missing (τι λείπει στο καθένα). Το πρόγραμμα ελέγχει ξανά για διπλό πριν περάσει κάτι.',
     inputSchema: {type: 'object', additionalProperties: false, required: ['storeId', 'from', 'to'], properties: {storeId: {type: 'string'}, from: {type: 'string'}, to: {type: 'string'}}},
