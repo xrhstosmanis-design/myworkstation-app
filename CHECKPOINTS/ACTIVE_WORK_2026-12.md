@@ -2,6 +2,10 @@
 
 Συνέχεια του [`ACTIVE_WORK_2026.md`](ACTIVE_WORK_2026.md), που έφτασε τα ~460 KB και παραμένει **ανέπαφο ιστορικό** (358 εγγραφές έως 18/12/2026). Εφαρμογή του κοινού κανόνα συνέχειας στο [`COMMON_WORK_RULE.md`](../docs/roadmap/COMMON_WORK_RULE.md): όταν το Markdown μεγαλώσει, συνεχίζουμε σε νέο αρχείο με σύνδεσμο προς το προηγούμενο.
 
+## 29/12/2026 — impact: πολλές συγκεντρωτικές γραμμές myDATA (ΛΧ 7190) · ASSIGNED Claude · AWAITING LAB
+
+Branch `claude/impact-multi-aggregate-1798568205`. Κυλικείο ΚΑΤ, 094537374. [Checkpoint](CHANGES/2026-12-29-impact-multi-aggregate.md)
+
 ## 29/12/2026 — Διπλό τιμολόγιο: χειροκίνητο και myDATA · ASSIGNED Claude · AWAITING CI
 
 Branch `claude/manual-duplicate-guard-1798563000`. Όλα τα καταστήματα. [Checkpoint](CHANGES/2026-12-29-manual-mydata-duplicate.md)
