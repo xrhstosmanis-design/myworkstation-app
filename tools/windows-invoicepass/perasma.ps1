@@ -938,6 +938,8 @@ function Set-Aside($main, [int]$procId, [string]$why) {
 
 # Ο Τιμοκατάλογος δεν κλείνει με το Χ των Windows, μόνο με το δικό του «Κλείσιμο». Δεν έχει τίποτα να χαθεί: το InvoicePass μόνο τον διαβάζει.
 function Close-Catalog([int]$procId) {
+  # Πρώτα το παράθυρο της τιμής, αν έμεινε ανοιχτό: «Επιστροφή», ποτέ «Καταχώρηση»
+  foreach ($d in @([IpWin2]::Tops() | Where-Object { [IpWin2]::Pid($_) -eq $procId -and [IpWin2]::Text($_).Trim() -eq 'Kiosk Manager' -and (Is-PriceWin $_) })) { Back-Out $d }
   foreach ($w in @([IpWin2]::Tops() | Where-Object { [IpWin2]::Pid($_) -eq $procId -and [IpWin2]::Text($_).Trim() -eq 'Τιμοκατάλογος' })) {
     $b = @([IpWin2]::Kids($w) | Where-Object { $_.Cls -like '*.BUTTON.*' -and $_.On -and $_.Text.Trim() -eq 'Κλείσιμο' })
     if ($b.Count -eq 1) { Safe-Press $b[0] } else { [IpWin2]::Shut($w) }
@@ -1040,10 +1042,10 @@ function Read-Items($main, [int]$procId) {
   try {
     # Ανοίγει άδειος. Η «Ανανέωση» φέρνει τη λίστα· αν χωρίς περιγραφή δεν φέρει τίποτα, ψάχνει γράμμα γράμμα.
     $list = [ordered]@{}; $cols = New-Object Collections.ArrayList
-    $n = Load-List $w $procId ''
+    $n = Load-List $w $procId ''; if ($PriceWin) { Back-Out $PriceWin }
     if ($n -lt 2) {
       Log '   Χωρίς περιγραφή δεν έφερε λίστα, ψάχνω με γράμματα' 'Yellow'
-      foreach ($x in 'Α', 'Ε', 'Ι', 'Ο', 'Υ', 'Η', 'A', 'E', 'I', 'O', 'U', '0', '1', '2') { $n = Load-List $w $procId $x; if ($n -gt 1) { Take-List $w $list $cols }; Log "   «$($x)»: $n γραμμές, σύνολο $($list.Count)" }
+      foreach ($x in 'Α', 'Ε', 'Ι', 'Ο', 'Υ', 'Η', 'A', 'E', 'I', 'O', 'U', '0', '1', '2') { $n = Load-List $w $procId $x; if ($PriceWin) { Back-Out $PriceWin }; if ($n -gt 1) { Take-List $w $list $cols }; Log "   «$($x)»: $n γραμμές, σύνολο $($list.Count)" }
     } else { Take-List $w $list $cols }
     if ($list.Count -lt 2) { Describe $w; throw "Ο «$name» δεν έδειξε λίστα ειδών. Έγραψα τι έχει το παράθυρο." }
     $names = @($cols | Sort-Object | Select-Object -First 60); $all = New-Object Collections.ArrayList
@@ -1058,20 +1060,30 @@ function Big-List($w) {
   return @{ El = $best; Count = $max }
 }
 # Γράφει την περιγραφή, πατά «Ανανέωση» και περιμένει τη λίστα να σταθεροποιηθεί. Επιστρέφει πόσες γραμμές έχει.
+# Όταν η αναζήτηση βρίσκει ένα μόνο είδος, το Kiosk Manager ανοίγει μόνο του το παράθυρο της τιμής του.
+# Ένα παράθυρο που φεύγει μόνο του (π.χ. «περιμένετε») το αφήνει να τελειώσει. Σε οτιδήποτε άλλο σταματά.
+function Is-PriceWin($d) { return @([IpWin2]::Kids($d) | Where-Object { $_.Text.Trim() -like 'Αλλαγή τιμής Λιανικής*' }).Count -ge 1 }
+function Price-Opened([int]$procId, $before) {
+  for ($k = 0; $k -lt 20; $k++) {
+    $new = Fresh $procId $before; if (-not $new.Count) { return $false }
+    if ($new.Count -eq 1 -and (Is-PriceWin $new[0])) { $script:PriceWin = $new[0]; return $true }
+    Start-Sleep -Milliseconds 600
+  }
+  foreach ($x in $new) { Describe $x }; throw 'Ο Τιμοκατάλογος ρώτησε κάτι. Δεν απάντησα.'
+}
 function Load-List($w, [int]$procId, [string]$text) {
   if (-not [IpWin2]::Front($w)) { throw 'Δεν ήρθε μπροστά ο Τιμοκατάλογος.' }
-  $kids = [IpWin2]::Kids($w); $fld = Field $kids 'Περιγραφή:'
-  if ($fld.Text -ne $text) { Type-In $w $fld $text '{TAB}' }
+  $before = Mine $procId; $kids = [IpWin2]::Kids($w); $fld = Field $kids 'Περιγραφή:'; $script:PriceWin = $null
+  if ($fld.Text -ne $text) { Type-In $w $fld $text '{TAB}'; if (Price-Opened $procId $before) { return 1 } }
   # Ο φακός: το πιο δεξί κουμπί χωρίς κείμενο στο ύψος της περιγραφής. Αν δεν βρεθεί, η «Ανανέωση».
   $all = [IpWin2]::Kids($w); $box = [IpWin2]::Get($w); $mid = ($fld.T + $fld.B) / 2
   $go = @($all | Where-Object { $_.Cls -like '*.BUTTON.*' -and $_.On -and -not $_.Text.Trim() -and $_.L -gt ($box.L + 0.85 * ($box.R - $box.L)) -and [Math]::Abs(($_.T + $_.B) / 2 - $mid) -le 45 } | Sort-Object R -Descending)
   if (-not $go.Count) { $go = @($all | Where-Object { $_.Cls -like '*.BUTTON.*' -and $_.On -and $_.Text.Trim() -eq 'Ανανέωση' }) }
   if (-not $go.Count) { throw 'Δεν βρήκα την αναζήτηση στον Τιμοκατάλογο.' }
-  $before = Mine $procId; Safe-Press $go[0]; $last = -1; $n = 0
+  Safe-Press $go[0]; $last = -1; $n = 0
   for ($i = 0; $i -lt 40; $i++) {
     Start-Sleep -Milliseconds 1500
-    $new = Fresh $procId $before
-    if ($new.Count) { foreach ($x in $new) { Describe $x }; throw 'Ο Τιμοκατάλογος ρώτησε κάτι. Δεν απάντησα.' }
+    if (Price-Opened $procId $before) { return 1 }
     $n = (Big-List $w).Count
     if ($n -gt 1 -and $n -eq $last) { break }
     if ($n -le 1 -and $i -ge 12) { break }
@@ -1133,7 +1145,7 @@ function Do-Read($ask) {
 # --- Αλλαγή λιανικής (-Prices): μόνο όσα τίκαρε ο χρήστης στο παράθυρο του InvoicePass, με την τιμή που έγραψε ---
 $SaleCol = 'Πώληση (με ΦΠΑ)'
 function Find-Item($w, [int]$procId, [string]$name) {
-  $null = Load-List $w $procId $name
+  $null = Load-List $w $procId $name; if ($PriceWin) { return $null }
   for ($i = 0; $i -lt 8; $i++) {
     $big = Big-List $w; $hit = @()
     if ($big.El) {
@@ -1154,29 +1166,35 @@ function Back-Out($d) {
   Safe-Press $b[0]; for ($i = 0; $i -lt 12 -and [IpWin2]::IsWindowVisible($d); $i++) { Start-Sleep -Milliseconds 400 }
   if ([IpWin2]::IsWindowVisible($d)) { throw 'Το παράθυρο της τιμής δεν έκλεισε.' }
 }
-# Επιστρέφει κενό αν άλλαξε, αλλιώς τον λόγο. Ό,τι δεν ξέρει, δεν το αποθηκεύει.
+# Ανοίγει το παράθυρο της τιμής του είδους και ελέγχει ότι είναι το σωστό είδος
+function Open-Price($w, [int]$procId, [string]$name) {
+  $hit = Find-Item $w $procId $name; $win = @()
+  if ($PriceWin) { $win = @($PriceWin) } else {
+    $p = $null; if ($hit.El.TryGetCurrentPattern([Windows.Automation.ScrollItemPattern]::Pattern, [ref]$p)) { try { $p.ScrollIntoView() } catch { }; Start-Sleep -Milliseconds 400 }
+    $cell = @($hit.El.FindAll($TS::Children, (Cond ($AE::NameProperty) $SaleCol)))[0]; $r = $cell.Current.BoundingRectangle
+    if ($r.IsEmpty -or $r.Height -lt 8) { throw 'Δεν φαίνεται το κελί της τιμής.' }
+    if (-not [IpWin2]::Front($w)) { throw 'Δεν ήρθε μπροστά ο Τιμοκατάλογος.' }
+    # Το μολυβάκι είναι στην αριστερή άκρη του κελιού
+    $before = Mine $procId
+    if (-not [IpWin2]::ClickPid([uint32]$procId, [int]($r.Left + $r.Height / 2), [int]($r.Top + $r.Height / 2))) { throw 'Κάτι είναι πάνω από το μολυβάκι της τιμής.' }
+    for ($i = 0; $i -lt 14 -and -not $win.Count; $i++) { Start-Sleep -Milliseconds 500; $win = Fresh $procId $before }
+    if (-not $win.Count) {
+      $names = @($hit.El.FindAll($TS::Children, [Windows.Automation.Condition]::TrueCondition) | ForEach-Object { $q = $_.Current.BoundingRectangle; "$($_.Current.Name) $([int]$q.Left)-$([int]$q.Right)" }) -join ' | '
+      throw "Δεν άνοιξε το παράθυρο της τιμής. Κελιά: $names"
+    }
+  }
+  $d = $win[0]; Start-Sleep -Milliseconds 700
+  if ($win.Count -ne 1 -or -not (Is-PriceWin $d)) { foreach ($x in $win) { Describe $x }; throw 'Άνοιξε άλλο παράθυρο από αυτό που ξέρω. Δεν απάντησα.' }
+  if (-not @([IpWin2]::Kids($d) | Where-Object { (Plain $_.Text) -eq (Plain $name) }).Count) { Describe $d; Back-Out $d; throw 'ΑΚΡΗ: Άνοιξε η τιμή άλλου είδους. Δεν αποθήκευσα.' }
+  return $d
+}
+# Αν άλλαξε γυρίζει κανονικά, αλλιώς σταματά με τον λόγο. Ό,τι δεν ξέρει, δεν το αποθηκεύει.
 function Set-Price($w, [int]$procId, $it) {
   $old = [Math]::Round([decimal]$it.Sale, 2); $new = [Math]::Round([decimal]$it.NewSale, 2); $name = [string]$it.Name
-  $hit = Find-Item $w $procId $name; $now = Num $hit.Cells[$SaleCol]
-  if (Same $now $new) { return '' }
-  if (-not (Same $now $old)) { throw "ΑΚΡΗ: Η λιανική στο Kiosk Manager είναι $(Dec $now) € και όχι $(Dec $old) €. Δεν την άλλαξα." }
-  $p = $null; if ($hit.El.TryGetCurrentPattern([Windows.Automation.ScrollItemPattern]::Pattern, [ref]$p)) { try { $p.ScrollIntoView() } catch { }; Start-Sleep -Milliseconds 400 }
-  $cell = @($hit.El.FindAll($TS::Children, (Cond ($AE::NameProperty) $SaleCol)))[0]; $r = $cell.Current.BoundingRectangle
-  if ($r.IsEmpty -or $r.Height -lt 8) { throw 'Δεν φαίνεται το κελί της τιμής.' }
-  if (-not [IpWin2]::Front($w)) { throw 'Δεν ήρθε μπροστά ο Τιμοκατάλογος.' }
-  # Το μολυβάκι είναι στην αριστερή άκρη του κελιού
-  $before = Mine $procId
-  if (-not [IpWin2]::ClickPid([uint32]$procId, [int]($r.Left + $r.Height / 2), [int]($r.Top + $r.Height / 2))) { throw 'Κάτι είναι πάνω από το μολυβάκι της τιμής.' }
-  $win = @(); for ($i = 0; $i -lt 14 -and -not $win.Count; $i++) { Start-Sleep -Milliseconds 500; $win = Fresh $procId $before }
-  if (-not $win.Count) {
-    $names = @($hit.El.FindAll($TS::Children, [Windows.Automation.Condition]::TrueCondition) | ForEach-Object { $q = $_.Current.BoundingRectangle; "$($_.Current.Name) $([int]$q.Left)-$([int]$q.Right)" }) -join ' | '
-    throw "Δεν άνοιξε το παράθυρο της τιμής. Κελιά: $names"
-  }
-  $d = $win[0]; Start-Sleep -Milliseconds 700; $kids = [IpWin2]::Kids($d)
-  $right = $win.Count -eq 1 -and @($kids | Where-Object { $_.Text.Trim() -like 'Αλλαγή τιμής Λιανικής*' }).Count -eq 1 -and @($kids | Where-Object { (Plain $_.Text) -eq (Plain $name) }).Count -ge 1
-  if (-not $right) { foreach ($x in $win) { Describe $x }; Back-Out $d; throw 'Άνοιξε άλλο παράθυρο από αυτό που ξέρω. Δεν αποθήκευσα.' }
+  $d = Open-Price $w $procId $name; $kids = [IpWin2]::Kids($d)
   $f = Field $kids 'Νέα Λιανική:'
-  if (-not (Same (Num $f.Text) $old)) { Back-Out $d; throw "ΑΚΡΗ: Το παράθυρο έδειξε λιανική $($f.Text) και όχι $(Dec $old). Δεν αποθήκευσα." }
+  if (Same (Num $f.Text) $new) { Back-Out $d; return '' }
+  if (-not (Same (Num $f.Text) $old)) { Back-Out $d; throw "ΑΚΡΗ: Η λιανική στο Kiosk Manager είναι $($f.Text) € και όχι $(Dec $old) €. Δεν την άλλαξα." }
   $whole = (Field $kids 'Χονδρική:').Text
   if (-not [IpWin2]::Front($d) -or -not [IpWin2]::Click($f.H, [int](($f.L + $f.R) / 2), [int](($f.T + $f.B) / 2)) -or [IpWin2]::Focus($d) -ne $f.H) { Back-Out $d; throw 'Ο κέρσορας δεν μπήκε στη «Νέα Λιανική». Δεν αποθήκευσα.' }
   # Το πεδίο κρατά τα παλιά ψηφία αν δεν σβηστούν ένα ένα
@@ -1194,7 +1212,7 @@ function Set-Price($w, [int]$procId, $it) {
   }
   if ([IpWin2]::IsWindowVisible($d)) { throw 'Το παράθυρο της τιμής δεν έκλεισε μετά την «Καταχώρηση».' }
   Start-Sleep -Seconds 1
-  $after = Num (Find-Item $w $procId $name).Cells[$SaleCol]
+  $d = Open-Price $w $procId $name; $after = Num (Field ([IpWin2]::Kids($d)) 'Νέα Λιανική:').Text; Back-Out $d
   if (-not (Same $after $new)) { throw "Μετά την αλλαγή το Kiosk Manager δείχνει $(Dec $after) € αντί για $(Dec $new) €." }
   return ''
 }
@@ -1223,7 +1241,7 @@ function Do-Prices($ask) {
     Close-Catalog $procId
   } catch { $stop = $_.Exception.Message; Log "ΣΤΑΜΑΤΗΣΕ: $stop" 'Red' }
   Log "ΑΛΛΑΞΑΝ: $(@($res | Where-Object { $_.Ok }).Count) από $(@($ask.Items).Count)"
-  [IO.File]::WriteAllText($SumFile, (@{ items = @($res); stop = $stop } | ConvertTo-Json -Depth 4), (New-Object Text.UTF8Encoding $false))
+  [IO.File]::WriteAllText($SumFile, (@{ items = @($res); stop = $stop; log = [IO.File]::ReadAllText($OutFile) } | ConvertTo-Json -Depth 4), (New-Object Text.UTF8Encoding $false))
 }
 
 if ($env:IP_FUNCTIONS_ONLY) { return }

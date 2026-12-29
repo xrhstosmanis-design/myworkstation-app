@@ -33,7 +33,7 @@ foreach ($c in @(@('Είδος', 268), @('Αγορά πριν', 76), @('Αγορ
   if ($c[0] -ne 'Είδος') { $col.DefaultCellStyle.Alignment = 'MiddleRight' }; $null = $grid.Columns.Add($col)
 }
 $grid.Columns[6].DefaultCellStyle.BackColor = [Drawing.Color]::FromArgb(255, 249, 219); $grid.Columns[6].DefaultCellStyle.Font = Font 11 'Bold'; $t2.Controls.Add($grid)
-$change = Button 'Αλλαγή τιμών' 16 260 $true; $keep = Button 'Μένουν ως έχουν' 286 200 $false; $change.Visible = $false; $keep.Visible = $false
+$change = Button 'Αλλαγή τιμών' 16 260 $true; $keep = Button 'Δεν αλλάζουν' 286 130 $false; $change.Visible = $false; $keep.Visible = $false
 $f.Controls.AddRange(@($head, $msg, $tabs, $yes, $later, $check, $report, $change, $keep))
 $tray = New-Object Windows.Forms.NotifyIcon; $tray.Icon = [Drawing.SystemIcons]::Information; $tray.Text = "InvoicePass $IpVersion"; $tray.Visible = $true
 $menu = New-Object Windows.Forms.ContextMenuStrip; $mOpen = $menu.Items.Add('Άνοιγμα'); $mExit = $menu.Items.Add('Έξοδος'); $tray.ContextMenuStrip = $menu
@@ -157,11 +157,11 @@ function Start-Prices {
 function Finish-Prices($res) {
   $ok = @{}; foreach ($x in @($res.items | Where-Object { $_ -and $_.Ok })) { $ok[[string]$x.Name] = 1 }
   $did = @($S.Pricing.Items | Where-Object { $ok.ContainsKey([string]$_.Name) })
-  if ($did.Count) {
-    $S.Dear = @($S.Dear | Where-Object { -not $ok.ContainsKey([string]$_.Name) }); Save-Dear $Dir $S.Dear
-    $body = @{ rows = @($did | ForEach-Object { @{ name = $_.Name; from = $_.Sale; to = $_.NewSale } }) } | ConvertTo-Json -Depth 4
-    [IO.File]::WriteAllText((Join-Path $Dir "allages-$($S.Pricing.Id).json"), $body, (New-Object Text.UTF8Encoding $false))
-  }
+  if ($did.Count) { $S.Dear = @($S.Dear | Where-Object { -not $ok.ContainsKey([string]$_.Name) }); Save-Dear $Dir $S.Dear }
+  # Στέλνει και την αναφορά, για να φαίνεται γιατί δεν άλλαξε κάποια τιμή
+  $log = [string]$res.log; if ($log.Length -gt 100000) { $log = $log.Substring(0, 100000) }
+  $body = @{ rows = @($did | ForEach-Object { @{ name = $_.Name; from = $_.Sale; to = $_.NewSale } }); asked = $S.Pricing.Items.Count; log = $log } | ConvertTo-Json -Depth 4
+  [IO.File]::WriteAllText((Join-Path $Dir "allages-$($S.Pricing.Id).json"), $body, (New-Object Text.UTF8Encoding $false))
   return $did.Count
 }
 function End-Prices {

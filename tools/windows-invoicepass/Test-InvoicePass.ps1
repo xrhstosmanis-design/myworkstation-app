@@ -69,12 +69,12 @@ try {
   Must ($more.Count -eq 2 -and $more[0].Old -eq 2.5 -and $more[0].New -eq 2.8) 'δεύτερη ακρίβυνση κρατά την πρώτη παλιά τιμή'
   # Παράθυρο: τικ, νέα τιμή, «Αλλαγή τιμών». Στη θέση του Kiosk Manager ένα πρόγραμμα που απαντά ότι άλλαξε.
   $d = New-Install 'prices'; [IO.File]::WriteAllText("$root/mode", 'same'); Save-Dear $d $more
-  [IO.File]::WriteAllText("$d/perasma.ps1", 'param([string]$File, [switch]$Auto, [switch]$Prices); $a = [IO.File]::ReadAllText((Join-Path $PSScriptRoot $File)) | ConvertFrom-Json; [IO.File]::WriteAllText((Join-Path $PSScriptRoot ("apotelesma-" + $File)), (@{ items = @(@{ Name = $a.Items[0].Name; Ok = ($a.Items[0].NewSale -eq 5.4 -and $a.Items[0].Sale -eq 5); Why = "λάθος τιμή" }); stop = "" } | ConvertTo-Json -Depth 4))', (New-Object Text.UTF8Encoding $true))
+  [IO.File]::WriteAllText("$d/perasma.ps1", 'param([string]$File, [switch]$Auto, [switch]$Prices); $a = [IO.File]::ReadAllText((Join-Path $PSScriptRoot $File)) | ConvertFrom-Json; [IO.File]::WriteAllText((Join-Path $PSScriptRoot ("apotelesma-" + $File)), (@{ items = @(@{ Name = $a.Items[0].Name; Ok = ($a.Items[0].NewSale -eq 5.4 -and $a.Items[0].Sale -eq 5); Why = "λάθος τιμή" }); stop = ""; log = "αναφορά" } | ConvertTo-Json -Depth 4))', (New-Object Text.UTF8Encoding $true))
   $env:INVOICEPASS_TEST_PRICE = '5,40'; $env:INVOICEPASS_TEST_SHOT = Join-Path $(if ($env:RUNNER_TEMP) { $env:RUNNER_TEMP } else { $root }) 'invoicepass-prices.png'
   $log = Start-Program $d; Remove-Item Env:INVOICEPASS_TEST_PRICE, Env:INVOICEPASS_TEST_SHOT
   $left = Read-Dear $d
   Must ($left.Count -eq 1 -and $left[0].Name -eq 'ΚΕΙΚ') 'έφυγε από τη λίστα μόνο όσο άλλαξε'
   $x = [IO.File]::ReadAllText("$root/prices.json") | ConvertFrom-Json
-  Must ($x.rows.Count -eq 1 -and $x.rows[0].name -eq 'ΜΟΥΣΤΟΚΟΥΛΟΥΡΟ 460ΓΡ' -and $x.rows[0].from -eq 5 -and $x.rows[0].to -eq 5.4 -and -not @(Get-ChildItem $d -Filter 'allages-*.json').Count) 'ο server έμαθε ποια τιμή άλλαξε'
+  Must ($x.rows.Count -eq 1 -and $x.rows[0].name -eq 'ΜΟΥΣΤΟΚΟΥΛΟΥΡΟ 460ΓΡ' -and $x.rows[0].from -eq 5 -and $x.rows[0].to -eq 5.4 -and $x.asked -eq 1 -and $x.log -eq 'αναφορά' -and -not @(Get-ChildItem $d -Filter 'allages-*.json').Count) 'ο server έμαθε ποια τιμή άλλαξε'
   Write-Host 'InvoicePass: όλα εντάξει'
 } finally { if (-not $node.HasExited) { $node.Kill() }; Remove-Item Env:INVOICEPASS_TEST_SERVER, Env:INVOICEPASS_TEST_EXIT -ErrorAction SilentlyContinue }
