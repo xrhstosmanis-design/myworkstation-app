@@ -69,8 +69,8 @@ try {
   Must ($more.Count -eq 2 -and $more[0].Old -eq 2.5 -and $more[0].New -eq 2.8) 'δεύτερη ακρίβυνση κρατά την πρώτη παλιά τιμή'
   # Παράθυρο: τικ, νέα τιμή, «Αλλαγή τιμών». Στη θέση του Kiosk Manager ένα πρόγραμμα που απαντά ότι άλλαξε.
   $d = New-Install 'prices'; [IO.File]::WriteAllText("$root/mode", 'same'); Save-Dear $d $more
-  [IO.File]::WriteAllText("$d/perasma.ps1", 'param([string]$File, [switch]$Auto, [switch]$Prices, [string]$Dir); $a = [IO.File]::ReadAllText((Join-Path $Dir $File)) | ConvertFrom-Json; [IO.File]::WriteAllText((Join-Path $Dir ("apotelesma-" + $File)), (@{ items = @(@{ Name = $a.Items[0].Name; Ok = ($a.Items[0].NewSale -eq 5.4 -and $a.Items[0].Sale -eq 5); Why = "λάθος τιμή" }); stop = ""; log = "αναφορά" } | ConvertTo-Json -Depth 4))', (New-Object Text.UTF8Encoding $true))
-  $env:INVOICEPASS_TEST_PRICE = '5,40'; $env:INVOICEPASS_TEST_SHOT = Join-Path $(if ($env:RUNNER_TEMP) { $env:RUNNER_TEMP } else { $root }) 'invoicepass-prices.png'
+  [IO.File]::WriteAllText("$d/perasma.ps1", 'param([string]$File, [switch]$Auto, [switch]$Prices, [string]$Dir); $a = [IO.File]::ReadAllText((Join-Path $Dir $File)) | ConvertFrom-Json; [IO.File]::WriteAllText((Join-Path $Dir ("apotelesma-" + $File)), (@{ items = @(@{ Name = $a.Items[0].Name; Ok = ($a.Items[0].NewSale -eq 5.4 -and $a.Items[0].Sale -eq 5); Why = "λάθος τιμή" }); stop = ""; log = "αναφορά" } | ConvertTo-Json -Depth 4)); [IO.File]::WriteAllText((Join-Path $Dir ([IO.Path]::ChangeExtension("apotelesma-" + $File, ".txt"))), "ΑΛΛΑΞΕ: ΜΟΥΣΤΟΚΟΥΛΟΥΡΟ 460ΓΡ: 5 -> 5,4 €")', (New-Object Text.UTF8Encoding $true))
+  $env:INVOICEPASS_TEST_PRICE = '5,40'; $env:INVOICEPASS_TEST_SHOT = Join-Path $(if ($env:RUNNER_TEMP) { $env:RUNNER_TEMP } else { $root }) 'invoicepass-prices.png'; $shot = $env:INVOICEPASS_TEST_SHOT
   # Δεύτερο κατάστημα στον ίδιο υπολογιστή: δικό του κλειδί, φάκελος και λίστα
   $d2 = New-StoreDir $d; Save-Config $d2 ('m' * 43) 'Δοκιμή' 'ΒΟΥΛΑ' (Exact 'ΒΟΥΛΑ'); Save-Dear $d2 @([pscustomobject]@{ Name = 'ΝΕΡΟ'; Old = 1; New = 1.1; Sale = 2; Vat = 0.13; From = 'δ' })
   $log = Start-Program $d; Remove-Item Env:INVOICEPASS_TEST_PRICE, Env:INVOICEPASS_TEST_SHOT
@@ -82,6 +82,12 @@ try {
   $two = Read-Stores $d
   Must ($two.Count -eq 2 -and $two[0].Store -eq 'ΚΑΤ' -and $two[1].Store -eq 'ΒΟΥΛΑ' -and $two[1].Dir -eq $d2 -and (Read-Dear $d2)[0].Name -eq 'ΝΕΡΟ' -and (New-StoreDir $d) -like '*3') 'τα στοιχεία των καταστημάτων δεν ανακατεύονται'
   Must ((Kiosk-Name 'ΚΥΛ. ΒΟΥΛΑΣ (2) | BackOffice 1.2 | Kiosk Manager') -eq 'ΚΥΛ. ΒΟΥΛΑΣ (2)' -and -not (Kiosk-Name 'Τιμοκατάλογος') -and 'ΚΥΛ. ΒΟΥΛΑΣ (2)' -match (Exact 'ΚΥΛ. ΒΟΥΛΑΣ (2)') -and 'ΚΑΤ 2' -notmatch (Exact 'ΚΑΤ')) 'ξεχωρίζει τα Kiosk Manager από το όνομα'
+  # Μήνυμα για την ομαδική: μόνο όσα άλλαξαν σήμερα σε αυτό το κατάστημα
+  Must (Test-Path ([IO.Path]::ChangeExtension($shot, '.message.png'))) 'μετά την αλλαγή ανοίγει το μήνυμα για την ομάδα'
+  [IO.File]::WriteAllText("$d2/apotelesma-times-1.txt", "ΑΛΛΑΞΕ: ΚΕΦΙΡ 1%: 2,5 -> 2,6 €`r`nΔΕΝ ΑΛΛΑΞΕ: ΓΑΛΑ: 1 -> 2 €`r`nΑΛΛΑΞΑΝ: 1 από 2"); [IO.File]::WriteAllText("$d2/apotelesma-times-2.txt", "ΑΛΛΑΞΕ: ΚΕΦΙΡ 1%: 2,6 -> 2,8 €`r`nΑΛΛΑΞΕ: ΝΕΡΟ: 1 -> 1,2 €"); [IO.File]::WriteAllText("$d2/apotelesma-times-0.txt", 'ΑΛΛΑΞΕ: ΠΑΛΙΟ: 1 -> 3 €')
+  (Get-Item "$d2/apotelesma-times-0.txt").LastWriteTime = (Get-Date).AddDays(-1); (Get-Item "$d2/apotelesma-times-1.txt").LastWriteTime = (Get-Date).Date.AddSeconds(1)
+  $g = Changed-On $d2 (Get-Date); $text = Group-Text $g
+  Must ($g.Count -eq 2 -and $text -match 'σε 2 είδη' -and $text -match 'ΚΕΦΙΡ 1%: 2,50 → 2,80 €' -and $text -match 'ΝΕΡΟ: 1,00 → 1,20 €' -and $text -notmatch 'ΠΑΛΙΟ|ΓΑΛΑ' -and -not (Changed-On $d2 (Get-Date).AddDays(-5)).Count) 'το μήνυμα έχει τις σωστές τιμές'
   # myDATA μέσα στο Kiosk Manager: τι έχει περαστεί και τι λείπει
   $day = (Get-Date -Year 2026 -Month 12 -Day 28).Date; $sup = @(@{ Code = '5'; Afm = '123456789' }); $ent = @(@{ Number = '0101'; Date = $day; Code = '5'; Net = [decimal]10; Mark = '900' }, @{ Number = '77'; Date = $day; Code = '9'; Net = [decimal]20; Mark = '' })
   function State($h) { $x = @{ Mark = ''; Afm = '123456789'; Number = '1'; Date = $day; Type = '1.1'; Net = [decimal]50 }; foreach ($k in $h.Keys) { $x[$k] = $h[$k] }; return (Find-Entered $x $ent $sup).State }

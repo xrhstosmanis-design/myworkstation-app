@@ -98,7 +98,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: invoicepass-window-preview
-          path: ${{ runner.temp }}/invoicepass-prices.png
+          path: ${{ runner.temp }}/invoicepass-prices*.png
           if-no-files-found: error
           retention-days: 7
       - name: Preserve guided Windows setup preview

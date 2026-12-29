@@ -1333,3 +1333,7 @@ Owner: σελίδα Claude. Branch `feat/invoicepass-stores-20261229`. Λεπτ�
 ## 29/12/2026 — InvoicePass: πελάτες χωρίς κατάστημα στο MyWorkStation · CODE / AWAITING CI · LAB NOT TESTED
 
 Owner: σελίδα Claude. Branch `feat/invoicepass-clients-20261229`. Λεπτομέρειες: `CHECKPOINTS/CHANGES/2026-12-29-invoicepass-clients.md`.
+
+## 29/12/2026 — InvoicePass 1.8: μήνυμα για την ομαδική μετά την αλλαγή τιμών · CODE / AWAITING CI · LAB NOT TESTED
+
+Owner: σελίδα Claude. Branch `feat/invoicepass-message-20261229`. Λεπτομέρειες: `CHECKPOINTS/CHANGES/2026-12-29-invoicepass-message.md`.
