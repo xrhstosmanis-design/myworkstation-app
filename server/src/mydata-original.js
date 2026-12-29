@@ -1321,7 +1321,9 @@ async function prefillReviewDraft(tx,row,job,companyId,storeId,orderId,supplierI
   }
   // Other providers with aggregate-only XML whose printed rows are read locally.
   if(!viewerLines&&source.rawPayload.source==='AADE_MYDATA_PRODUCTION'&&/^(?:1\.1|5\.[12])$/.test(String(source.invoiceType))&&!aggregatePdf
-    &&diagnostics.prefillSource!=='PROVIDER_PDF'&&entersoftAggregateGroups(xmlLines,source)
+    &&diagnostics.prefillSource!=='PROVIDER_PDF'
+    // 29/12/2026: same groups as readAggregateOriginal (e-invoicing fee rows fold into their VAT group, ΤΙΜ 20254).
+    &&entersoftAggregateGroups(source.rawPayload.xml.includes('://e-invoicing.gr/')?entersoftLinesWithFees(source.rawPayload.xml):xmlLines,source)
     &&/:\/\/(?:e-invoicing\.gr|vs\.gr|epsilondigital\.epsilonnet\.gr|einvoice\.s1ecos\.gr|epsilondigital-3rdpartd\.epsilonnet\.gr)\//.test(source.rawPayload.xml)){
     const [original]=await tx.$queryRaw`SELECT a."checksum",a."contentData" FROM "DocumentAttachment" a JOIN "DocumentInbox" i
       ON i."attachmentId"=a."id" AND i."companyId"=a."companyId" AND i."storeId"=a."storeId"

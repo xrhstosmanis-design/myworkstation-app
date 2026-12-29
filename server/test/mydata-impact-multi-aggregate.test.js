@@ -42,3 +42,12 @@ test('the stored-PDF prefill calls the impact reader with the shared aggregate r
   assert.doesNotMatch(call,/xmlLines\.length===1/);
   assert.match(source,/xmlMeasured\.includes\(line\)\|\|line\.pdfMeasured/);
 });
+
+// 29/12/2026: ΤΙΜ 20254 (e-invoicing, recType 2 fee) stayed empty because the aggregate call site
+// grouped the raw XML lines while the reader folds the fee into its VAT group.
+test('the aggregate prefill groups e-invoicing lines with their fee rows, like the reader',async()=>{
+  const {readFile}=await import('node:fs/promises');
+  const source=await readFile(new URL('../src/mydata-original.js',import.meta.url),'utf8');
+  const call=source.slice(source.indexOf('// Other providers with aggregate-only XML'),source.indexOf('await readAggregateOriginal(source,original)'));
+  assert.match(call,/entersoftAggregateGroups\(source\.rawPayload\.xml\.includes\(':\/\/e-invoicing\.gr\/'\)\?entersoftLinesWithFees\(source\.rawPayload\.xml\):xmlLines,source\)/);
+});
