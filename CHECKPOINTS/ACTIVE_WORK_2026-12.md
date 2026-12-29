@@ -1325,3 +1325,7 @@ Owner: σελίδα Claude. Branch `feat/invoicepass-prices-20261228`. Λεπτ�
 ## 29/12/2026 — InvoicePass 1.6: παράθυρο τιμής που ανοίγει μόνο του (μόνο ΚΑΤ) · CODE / AWAITING CI · LAB NOT TESTED
 
 Owner: σελίδα Claude. Branch `fix/invoicepass-price-window-20261229`. Λεπτομέρειες: `CHECKPOINTS/CHANGES/2026-12-28-invoicepass-prices.md`.
+
+## 29/12/2026 — InvoicePass 1.7: πολλά καταστήματα και διάβασμα myDATA από το Kiosk Manager · CODE / AWAITING CI · LAB NOT TESTED
+
+Owner: σελίδα Claude. Branch `feat/invoicepass-stores-20261229`. Λεπτομέρειες: `CHECKPOINTS/CHANGES/2026-12-29-invoicepass-stores.md`.

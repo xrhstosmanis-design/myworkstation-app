@@ -73,6 +73,18 @@ test('InvoicePass over HTTP/PG: pairing once, own store only, one runner, repeat
     assert.equal((await call('GET', '/stores/other/overview', {user: 'owner'})).status, 404);
     assert.equal((await call('GET', '/stores/kat/overview', {user: 'root'})).status, 200);
 
+    // Κατάστημα έξω από τη λίστα: το ανοίγει μόνο ο Super Admin, και μετά το βλέπει ο Ιδιοκτήτης του
+    assert.equal((await call('POST', '/stores/other/devices', {user: 'owner', body: {name: 'X'}})).status, 404);
+    const opened = await call('POST', '/stores/other/devices', {user: 'root', body: {name: 'Laptop'}}); assert.equal(opened.status, 201);
+    assert.equal((await call('GET', '/stores/other/overview', {user: 'owner'})).status, 404);
+    const second2 = await call('POST', '/device/pair', {body: {code: opened.data.pairingCode}}); assert.equal(second2.data.store, 'ΑΛΛΟ');
+    assert.equal((await call('POST', '/device/next', {token: second2.data.deviceToken})).data.store, 'ΑΛΛΟ');
+    assert.equal((await call('GET', '/stores/other/overview', {user: 'owner'})).status, 200); assert.equal((await call('GET', '/stores/other/overview', {user: 'foreign'})).status, 404);
+    const mine2 = await call('POST', '/stores/other/reads', {user: 'owner', body: {what: ['mydata']}}); assert.equal(mine2.status, 201);
+    await call('POST', `/device/reads/${mine2.data.readId}/start`, {token: second2.data.deviceToken});
+    assert.deepEqual((await call('POST', `/device/reads/${mine2.data.readId}/result`, {token: second2.data.deviceToken, body: {ok: true, log: '', data: {mydata: {cols: ['Κατάσταση', 'Αριθμός'], rows: [['ΛΕΙΠΕΙ', '7']]}}}})).data.counts, {mydata: 1});
+    assert.deepEqual((await call('GET', `/stores/other/reads/${mine2.data.readId}?set=mydata&q=ΛΕΙΠΕΙ`, {user: 'owner'})).data.rows, [['ΛΕΙΠΕΙ', '7']]);
+
     const pair = async name => {
       const d = await call('POST', '/stores/kat/devices', {user: 'owner', body: {name}}); assert.equal(d.status, 201);
       const p = await call('POST', '/device/pair', {body: {code: d.data.pairingCode.toLowerCase()}}); assert.equal(p.status, 200); assert.equal(p.data.store, 'ΚΑΤ');

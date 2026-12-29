@@ -1,5 +1,5 @@
 ﻿# InvoicePass - επικοινωνία με τον server και τοπικές ρυθμίσεις
-$IpVersion = '1.6'
+$IpVersion = '1.7'
 $IpServer = 'https://myworkstation-app.onrender.com/api/invoicepass'
 if ($env:INVOICEPASS_TEST_SERVER) { $IpServer = $env:INVOICEPASS_TEST_SERVER }
 [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
@@ -28,9 +28,9 @@ function Call-Server([string]$path, $body, [string]$token, [string]$jsonFile = '
 }
 
 # Το κλειδί κρυπτογραφείται από τα Windows και διαβάζεται μόνο από τον ίδιο χρήστη στον ίδιο υπολογιστή
-function Save-Config([string]$dir, [string]$token, [string]$name, [string]$store) {
+function Save-Config([string]$dir, [string]$token, [string]$name, [string]$store, [string]$regex) {
   $sec = ConvertTo-SecureString $token -AsPlainText -Force | ConvertFrom-SecureString
-  [IO.File]::WriteAllText((Join-Path $dir 'rythmiseis.json'), (@{ Key = $sec; Name = $name; Store = $store; StoreRegex = '^[KΚ][AΑ][TΤ]$' } | ConvertTo-Json), (New-Object Text.UTF8Encoding $false))
+  [IO.File]::WriteAllText((Join-Path $dir 'rythmiseis.json'), (@{ Key = $sec; Name = $name; Store = $store; StoreRegex = $regex } | ConvertTo-Json), (New-Object Text.UTF8Encoding $false))
 }
 function Read-Config([string]$dir) {
   $f = Join-Path $dir 'rythmiseis.json'; if (-not (Test-Path $f)) { return $null }
@@ -38,13 +38,28 @@ function Read-Config([string]$dir) {
     $c = [IO.File]::ReadAllText($f) | ConvertFrom-Json
     $p = [Runtime.InteropServices.Marshal]::SecureStringToBSTR((ConvertTo-SecureString $c.Key))
     try { $t = [Runtime.InteropServices.Marshal]::PtrToStringBSTR($p) } finally { [Runtime.InteropServices.Marshal]::ZeroFreeBSTR($p) }
-    return @{ Token = $t; Name = $c.Name; Store = $c.Store; StoreRegex = $c.StoreRegex }
+    return @{ Token = $t; Name = $c.Name; Store = $c.Store; StoreRegex = $c.StoreRegex; Dir = $dir; Batch = $null; Read = $null; Dear = @(); Last = ''; Note = '' }
   } catch { return $null }
 }
+# Κάθε κατάστημα έχει δικό του κλειδί και δικό του φάκελο. Το πρώτο μένει στον κεντρικό, τα υπόλοιπα στο katastimata.
+function Read-Stores([string]$dir) {
+  $dirs = @($dir); $more = Join-Path $dir 'katastimata'
+  if (Test-Path $more) { $dirs += @(Get-ChildItem $more -Directory | Sort-Object { [int]($_.Name -replace '\D', '0') } | ForEach-Object { $_.FullName }) }
+  return , @($dirs | ForEach-Object { Read-Config $_ } | Where-Object { $_ })
+}
+function New-StoreDir([string]$dir) {
+  if (-not (Test-Path (Join-Path $dir 'rythmiseis.json'))) { return $dir }
+  $more = Join-Path $dir 'katastimata'; $i = 2; while (Test-Path (Join-Path $more "$i")) { $i++ }
+  $d = Join-Path $more "$i"; $null = New-Item -ItemType Directory -Force $d; return $d
+}
+# Τα ονόματα των ανοιχτών Kiosk Manager, όπως γράφονται στην αρχή του τίτλου τους
+function Kiosk-Name([string]$title) { if ($title -match '^\s*([^|]+?)\s*\|.*BackOffice.*\|\s*Kiosk Manager\s*$') { return $Matches[1] }; return '' }
+function Open-Kiosks { return , @(Get-Process -Name 'kioskmanager.rep*' -ErrorAction SilentlyContinue | ForEach-Object { Kiosk-Name $_.MainWindowTitle } | Where-Object { $_ } | Sort-Object -Unique) }
+function Exact([string]$name) { return '^' + [regex]::Escape($name) + '$' }
 # Αποθηκεύει την παρτίδα όπως τη θέλει το perasma.ps1
-function Save-Batch([string]$dir, $batch, [string]$regex) {
+function Save-Batch([string]$dir, $batch, [string]$regex, [string]$store) {
   $name = 'partida-' + (([string]$batch.batchId) -replace '[^A-Za-z0-9-]', '') + '.json'
-  $o = [ordered]@{ StoreRegex = $regex; Fix = @($batch.Fix); Invoices = @($batch.Invoices) }
+  $o = [ordered]@{ Store = $store; StoreRegex = $regex; Fix = @($batch.Fix); Invoices = @($batch.Invoices) }
   [IO.File]::WriteAllText((Join-Path $dir $name), ($o | ConvertTo-Json -Depth 8), (New-Object Text.UTF8Encoding $false))
   return $name
 }

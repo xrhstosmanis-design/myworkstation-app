@@ -10,7 +10,7 @@ import {readInvoicePassOrders} from "../services/invoicepass-orders.js";
 // InvoicePass (28/12/2026, εντολή ιδιοκτήτη): το πρόγραμμα στον υπολογιστή του καταστήματος παίρνει από εδώ
 // έτοιμες παρτίδες τιμολογίων αγοράς για το Kiosk Manager και στέλνει πίσω το αποτέλεσμα.
 // Δεν διαβάζει και δεν αλλάζει αγορές, απόθεμα, πληρωμές ή ταμεία του MyWorkStation.
-// Δοκιμαστικά ανοιχτό μόνο στα καταστήματα του INVOICEPASS_STORE_IDS (προεπιλογή: ΚΑΤ).
+// Ανοιχτό στα καταστήματα του INVOICEPASS_STORE_IDS (προεπιλογή: ΚΑΤ). Τα υπόλοιπα τα ανοίγει ένα ένα ο Super Admin, συνδέοντας τον πρώτο υπολογιστή τους.
 export const invoicePassStores = (raw = process.env.INVOICEPASS_STORE_IDS) =>
   new Set(String(raw ?? "kat-store").split(",").map(s => s.trim()).filter(Boolean));
 const MAX_DEVICES = 3, MAX_LOG = 400_000;
@@ -77,10 +77,11 @@ export function invoicePassRelease(root = new URL("../../../tools/windows-invoic
 }
 
 // Διάβασμα από το Kiosk Manager: πίνακες όπως τους δείχνει το πρόγραμμα (στήλες και γραμμές), χωρίς καμία αλλαγή εκεί
-export const READ_SETS = ["history", "items"];
+// mydata: τα παραστατικά myDATA που έχει κατεβάσει το ίδιο το Kiosk Manager, και ποια δεν έχουν περαστεί
+export const READ_SETS = ["history", "items", "mydata"];
 const table = z.object({cols: z.array(text(80)).min(1).max(60), rows: z.array(z.array(z.string().max(400)).max(60)).max(30_000)}).strict()
   .refine(t => t.rows.every(row => row.length === t.cols.length), "Οι γραμμές δεν ταιριάζουν με τις στήλες.");
-const readResult = z.object({ok: z.boolean(), log: z.string().max(MAX_LOG), data: z.object({history: table.optional(), items: table.optional()}).strict().default({})}).strict();
+const readResult = z.object({ok: z.boolean(), log: z.string().max(MAX_LOG), data: z.object({history: table.optional(), items: table.optional(), mydata: table.optional()}).strict().default({})}).strict();
 const readSummary = r => ({readId: r.id, status: r.status, what: r.what.split(","), counts: r.counts ?? null, createdAt: r.createdAt, startedAt: r.startedAt ?? null, finishedAt: r.finishedAt ?? null});
 const plain = value => String(value).normalize("NFD").replace(/\p{Mn}/gu, "").toUpperCase();
 
@@ -102,10 +103,12 @@ export function createInvoicePassRouter({db = prisma, authenticate = auth, store
   manage.use(authenticate, run(async (req, res, next) => {
     const user = req.user, admin = isPlatformSuperAdmin(user);
     if (user?.staffAccess || user?.tokenType === "STORE_OPERATOR" || !(admin || user?.role === "OWNER")) return res.status(403).json({error: "Το InvoicePass το διαχειρίζεται μόνο ο Ιδιοκτήτης."});
-    const store = stores().has(req.params.storeId) && await db.store.findFirst({where: {id: req.params.storeId, active: true, company: {active: true}}, select: {id: true, companyId: true, name: true}});
+    const store = await db.store.findFirst({where: {id: req.params.storeId, active: true, company: {active: true}}, select: {id: true, companyId: true, name: true}});
     if (!store || (!admin && user.companyId !== store.companyId)) return res.status(404).json({error: "Το InvoicePass δεν είναι ανοιχτό σε αυτό το κατάστημα."});
-    req.ipStore = store;
     await ensure();
+    if (!admin && !stores().has(store.id) && !(await db.$queryRaw`SELECT 1::integer AS "ok" FROM "InvoicePassDevice" WHERE "storeId"=${store.id} AND "deviceHash" IS NOT NULL AND "revokedAt" IS NULL LIMIT 1`).length)
+      return res.status(404).json({error: "Το InvoicePass δεν είναι ανοιχτό σε αυτό το κατάστημα."});
+    req.ipStore = store;
     next();
   }));
   manage.get("/overview", run(async (req, res) => {
@@ -199,7 +202,7 @@ export function createInvoicePassRouter({db = prisma, authenticate = auth, store
   }));
   manage.post("/reads", run(async (req, res) => {
     const input = z.object({what: z.array(z.enum(READ_SETS)).min(1).max(READ_SETS.length)}).strict().safeParse(req.body);
-    if (!input.success) return res.status(400).json({error: "Διάλεξε τι να διαβάσει: αγορές (history) ή είδη (items)."});
+    if (!input.success) return res.status(400).json({error: "Διάλεξε τι να διαβάσει: αγορές (history), είδη (items) ή τιμολόγια myDATA (mydata)."});
     const {id, companyId} = req.ipStore, what = READ_SETS.filter(k => input.data.what.includes(k)).join(",");
     const row = await db.$transaction(async tx => {
       await tx.$queryRaw`SELECT 1::integer FROM pg_advisory_xact_lock(hashtext(${"invoicepass:" + id}))`;
@@ -237,7 +240,7 @@ export function createInvoicePassRouter({db = prisma, authenticate = auth, store
     const token = newToken();
     const [d] = await db.$queryRaw`UPDATE "InvoicePassDevice" SET "deviceHash"=${hash(token)},"pairingHash"=NULL,"lastSeenAt"=NOW()
       WHERE "pairingHash"=${hash(code)} AND "pairingExpiresAt">NOW() AND "revokedAt" IS NULL RETURNING "storeId","name"`;
-    if (!d || !stores().has(d.storeId)) return res.status(410).json({error: "Ο κωδικός σύνδεσης έληξε ή έχει ήδη χρησιμοποιηθεί."});
+    if (!d) return res.status(410).json({error: "Ο κωδικός σύνδεσης έληξε ή έχει ήδη χρησιμοποιηθεί."});
     const store = await db.store.findUnique({where: {id: d.storeId}, select: {name: true}});
     res.json({deviceToken: token, name: d.name, store: store?.name ?? null});
   }));
@@ -248,7 +251,7 @@ export function createInvoicePassRouter({db = prisma, authenticate = auth, store
     const [d] = await db.$queryRaw`SELECT d."id",d."storeId",d."name",s."name" AS "store" FROM "InvoicePassDevice" d
       JOIN "Store" s ON s."id"=d."storeId" AND s."companyId"=d."companyId" JOIN "Company" c ON c."id"=s."companyId"
       WHERE d."deviceHash"=${hash(token)} AND d."revokedAt" IS NULL AND s."active"=TRUE AND c."active"=TRUE`;
-    if (!d || !stores().has(d.storeId)) return res.status(401).json({error: "Η σύνδεση αυτού του υπολογιστή δεν ισχύει."});
+    if (!d) return res.status(401).json({error: "Η σύνδεση αυτού του υπολογιστή δεν ισχύει."});
     req.ipDevice = d;
     next();
   });
