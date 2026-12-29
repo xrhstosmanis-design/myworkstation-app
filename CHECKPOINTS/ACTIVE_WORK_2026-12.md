@@ -49,6 +49,10 @@ Branch `claude/category-delete-empty`. Daily Bite. [Checkpoint](CHANGES/2026-12-
 
 Branch `feature/category-layout-short-ids`. Daily Bite: 8.432 είδη. [Checkpoint](CHANGES/2026-12-29-category-layout-short-ids.md)
 
+## 29/12/2026 — Μετακίνηση κουμπιού κατηγορίας POS · ASSIGNED Claude · AWAITING LAB
+
+Branch `feat/pos-category-order-20261229`. Αχαρνών 309: ΕΙΣΙΤΗΡΙΑ πρώτα. [Checkpoint](CHANGES/2026-12-29-pos-category-move.md)
+
 ## 29/12/2026 — Κουμπιά POS που ακολουθούν την κατηγορία · ASSIGNED Claude · AWAITING LAB
 
 Branch `feature/pos-category-follow`. ΚΑΤ: 20 κουμπιά. [Checkpoint](CHANGES/2026-12-29-pos-category-follow.md)

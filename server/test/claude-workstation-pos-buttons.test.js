@@ -96,3 +96,24 @@ test('POS category follow: replaces every category button in order, keeps quick 
   assert.equal((await callClaudeTool(grant(), 'mws_confirm', {confirmationId: again.confirmationId}, ctx)).ok, false);
   assert.equal(calls.filter(c => c.method === 'PUT').length, 1);
 });
+
+test('POS category move: shifts the others by one, changes no button content, refuses unknown, same place and stale', async () => {
+  const cats = ['ΜΠΥΡΕΣ', 'ΑΝΑΨΥΚΤΙΚΑ', 'ΕΙΣΙΤΗΡΙΑ', 'ΚΑΦΕΣ'].map((l, i) => ({id: `category-${i + 1}`, label: l, categoryName: l, color: `#00000${i}`, productCodes: [`x${i}`], children: [{label: `${l} 1`, productCodes: [`y${i}`]}]}));
+  const original = structuredClone(cats), {calls, state, ctx} = stub(cats);
+  const prepare = (label, position) => callClaudeTool(grant(), 'mws_prepare_pos_category_move', {storeId: 'st1', label, position}, ctx);
+  assert.equal((await prepare('ΛΑΘΟΣ', 1)).ok, false);
+  assert.equal((await prepare('ΕΙΣΙΤΗΡΙΑ', 3)).ok, false);
+  assert.equal((await prepare('ΕΙΣΙΤΗΡΙΑ', 5)).ok, false);
+  await assert.rejects(prepare('ΕΙΣΙΤΗΡΙΑ', 0), {code: 'MWS_INVALID_ARGUMENTS'});
+  const p = await prepare('εισιτηρια', 1);
+  assert.deepEqual(p.after, ['1. ΕΙΣΙΤΗΡΙΑ', '2. ΜΠΥΡΕΣ', '3. ΑΝΑΨΥΚΤΙΚΑ', '4. ΚΑΦΕΣ']);
+  assert.equal(calls.filter(c => c.method === 'PUT').length, 0);
+  assert.equal((await callClaudeTool(grant(), 'mws_confirm', {confirmationId: p.confirmationId}, ctx)).ok, true);
+  assert.deepEqual(state.layout.categories, [original[2], original[0], original[1], original[3]]);
+  assert.deepEqual(state.layout.quickKeys, [{id: 'quick-1', label: 'ΝΕΡΟ'}]);
+  const down = await prepare('ΕΙΣΙΤΗΡΙΑ', 4);
+  assert.deepEqual(down.after, ['1. ΜΠΥΡΕΣ', '2. ΑΝΑΨΥΚΤΙΚΑ', '3. ΚΑΦΕΣ', '4. ΕΙΣΙΤΗΡΙΑ']);
+  state.version = 50;
+  assert.equal((await callClaudeTool(grant(), 'mws_confirm', {confirmationId: down.confirmationId}, ctx)).ok, false);
+  assert.equal(calls.filter(c => c.method === 'PUT').length, 1);
+});
