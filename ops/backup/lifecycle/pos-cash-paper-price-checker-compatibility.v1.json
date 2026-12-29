@@ -2611,6 +2611,77 @@
           ]
         }
       ]
+    },
+    {
+      "name": "InvoicePassChoice",
+      "source": "server/src/routes/invoice-pass.js",
+      "columns": [
+        [
+          "storeId",
+          "text",
+          true,
+          null
+        ],
+        [
+          "companyId",
+          "text",
+          true,
+          null
+        ],
+        [
+          "supplierTaxId",
+          "text",
+          true,
+          null
+        ],
+        [
+          "lineKey",
+          "text",
+          true,
+          null
+        ],
+        [
+          "lineCode",
+          "text",
+          true,
+          null
+        ],
+        [
+          "lineName",
+          "text",
+          true,
+          null
+        ],
+        [
+          "card",
+          "text",
+          false,
+          null
+        ],
+        [
+          "cardCode",
+          "text",
+          false,
+          null
+        ],
+        [
+          "pieces",
+          "integer",
+          true,
+          null
+        ],
+        [
+          "changedAt",
+          "timestamp with time zone",
+          true,
+          "now()"
+        ]
+      ],
+      "primaryKey": [
+        "storeId",
+        "supplierTaxId",
+        "lineKey"
+      ]
     }
   ]
 }

@@ -109,5 +109,40 @@ try {
   $form = @((Ctl 'x.SysDateTimePick32.y' '28/12/2026' 60 10 200 40), (Ctl 'x.SysDateTimePick32.y' '29/12/2026' 60 50 200 80), (Ctl 'x.BUTTON.y' '' 210 20 260 70), (Ctl 'x.BUTTON.y' '' 280 5 420 85), (Ctl 'x.BUTTON.y' 'τρέχουσα εγκατάσταση (branch)' 430 10 700 35), (Ctl 'x.BUTTON.y' '' 900 10 940 60))
   Must ((Fetch-Button $form).L -eq 280 -and $null -eq (Fetch-Button @($form | Where-Object { $_.L -ne 280 })) -and $null -eq (Fetch-Button @($form | Where-Object { $_.L -ne 430 }))) 'myDATA: βρίσκει τη λήψη ή δεν πατά τίποτα'
   Must ((Fetch-Count 'Βρέθηκαν 9 εγγραφές στο διάστημα από myDATA') -eq 9 -and (Fetch-Count 'Δεν βρέθηκαν εγγραφές') -eq 0 -and $null -eq (Fetch-Count 'Θέλετε να διαγραφούν 9 εγγραφές;')) 'myDATA: γνωστό μήνυμα λήψης'
+  # Επιλογή κάρτας: ανοίγουν τα αληθινά παράθυρα με ψεύτικο server, και πατιούνται όπως θα τα πατούσε ο χρήστης
+  Add-Type -AssemblyName System.Windows.Forms, System.Drawing; $blue = [Drawing.Color]::Blue
+  $ast = [Management.Automation.Language.Parser]::ParseFile("$src/InvoicePass.ps1", [ref]$null, [ref]$null)
+  foreach ($fn in $ast.FindAll({ $args[0] -is [Management.Automation.Language.FunctionDefinitionAst] }, $true)) { if ($fn.Name -in 'Font', 'Money', 'Photo-State', 'Card-Text', 'Choose-Card', 'Show-Photo') { . ([scriptblock]::Create($fn.Extent.Text)) } }
+  $S = @{ Cfg = @{ Token = 't' } }; $script:calls = New-Object Collections.ArrayList; $script:chosen = $false; $script:seen = @(); $script:ticks = 0; $script:wrong = ''
+  function Say([string]$t) { }
+  function Load-Photos { }
+  function Call-Server([string]$path, $body, [string]$token) {
+    $null = $script:calls.Add(@($path, ($body | ConvertTo-Json -Compress)))
+    if ($path -like '*/choose') { $script:chosen = $true; return @{ Ok = $true; Data = @{ ok = $true } } }
+    if ($path -eq '/device/cards') { return @{ Ok = $true; Data = [pscustomobject]@{ cards = @([pscustomobject]@{ name = 'ΜΑΣΤΟΡΑΣ ΚΡΙΚΟΣ ΖΕΑΣ  200g'; code = '1003975'; cost = 1.8; sale = 3 }) } } }
+    $line = [pscustomobject]@{ name = 'ΚΡΙΤΣΙΝΙ ΖΕΑΣ 200g'; quantity = 5; unit = 'τεμ'; net = 9; pieces = 1; by = $null; state = 'PENDING'; card = $null; near = @([pscustomobject]@{ name = 'ΚΡΙΤΣΙΝΙ ΤΥΡΙ'; code = '1'; cost = 1; sale = 2 }) }
+    if ($script:chosen) { $line.state = 'FOUND'; $line.by = 'CHOICE'; $line.near = @(); $line.card = [pscustomobject]@{ name = 'ΜΑΣΤΟΡΑΣ ΚΡΙΚΟΣ ΖΕΑΣ  200g'; code = '1003975' } }
+    return @{ Ok = $true; Data = [pscustomobject]@{ status = 'READ'; supplier = 'ΔΟΚΙΜΗ'; number = '1'; lines = 1; why = @(); photo = [pscustomobject]@{ lines = @($line) } } }
+  }
+  $raise = [Windows.Forms.Control].GetMethod('OnDoubleClick', [Reflection.BindingFlags]'NonPublic, Instance'); $tick = New-Object Windows.Forms.Timer; $tick.Interval = 300
+  $tick.Add_Tick({
+    try {
+      $script:ticks++; $forms = @([Windows.Forms.Application]::OpenForms); if ($script:ticks -gt 60) { throw 'δεν έκλεισαν τα παράθυρα' }
+      $ask = @($forms | Where-Object { $_.Text -like '*Ποια κάρτα*' }); $main = @($forms | Where-Object { $_.Text -like '*ΔΟΚΙΜΗ*' })
+      if ($ask.Count) {
+        $lv = @($ask[0].Controls | Where-Object { $_ -is [Windows.Forms.ListView] })[0]; $btn = { param($t) @($ask[0].Controls | Where-Object { $_.Text -eq $t })[0] }
+        if ($lv.Items[0].Text -ne 'ΜΑΣΤΟΡΑΣ ΚΡΙΚΟΣ ΖΕΑΣ  200g') { $script:seen += $lv.Items[0].Text; @($ask[0].Controls | Where-Object { $_ -is [Windows.Forms.TextBox] })[0].Text = 'ζεας'; (& $btn 'Αναζήτηση').PerformClick() }
+        elseif (-not $lv.SelectedItems.Count) { @($ask[0].Controls | Where-Object { $_ -is [Windows.Forms.NumericUpDown] })[0].Value = 12; $lv.Items[0].Selected = $true }
+        else { (& $btn 'Αυτή είναι').PerformClick() }
+      } elseif ($main.Count) {
+        $lv = @($main[0].Controls | Where-Object { $_ -is [Windows.Forms.ListView] })[0]
+        if ($script:chosen) { $script:seen += $lv.Items[0].SubItems[4].Text; $tick.Stop(); $main[0].Close() } else { $lv.Items[0].Selected = $true; $tick.Stop(); $tick.Start(); $null = $raise.Invoke($lv, @([EventArgs]::Empty)) }
+      }
+    } catch { $script:wrong = $_.Exception.Message; $tick.Stop(); foreach ($x in @([Windows.Forms.Application]::OpenForms)) { $x.Close() } }
+  })
+  $tick.Start(); Show-Photo '7'; $tick.Dispose()
+  $sentBody = @($script:calls | Where-Object { $_[0] -like '*/choose' })[0]
+  Must (-not $script:wrong -and $sentBody -and $sentBody[1] -match '"pieces":12' -and $sentBody[1] -match '"cardCode":"1003975"' -and $sentBody[1] -match '"line":0') "επιλογή κάρτας από το παράθυρο $($script:wrong)"
+  Must ($script:seen.Count -ge 2 -and $script:seen[0] -eq 'ΚΡΙΤΣΙΝΙ ΤΥΡΙ' -and $script:seen[-1] -eq '✓ ΜΑΣΤΟΡΑΣ ΚΡΙΚΟΣ ΖΕΑΣ  200g') 'η επιλογή φαίνεται αμέσως στη λίστα'
   Write-Host 'InvoicePass: όλα εντάξει'
 } finally { if (-not $node.HasExited) { $node.Kill() }; Remove-Item Env:INVOICEPASS_TEST_SERVER, Env:INVOICEPASS_TEST_EXIT -ErrorAction SilentlyContinue }

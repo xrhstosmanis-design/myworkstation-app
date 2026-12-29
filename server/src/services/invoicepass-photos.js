@@ -24,7 +24,8 @@ quantity = η τιμολογημένη ποσότητα. piecesPerUnit = πόσ�
 net, vat, gross: τα τελικά σύνολα του παραστατικού, όπως είναι τυπωμένα.`;
 
 export const validTaxId = v => {const d = String(v ?? ''); if (!/^\d{9}$/.test(d) || d === '000000000') return false; let s = 0; for (let i = 0; i < 8; i++) s += Number(d[i]) * 2 ** (8 - i); return s % 11 % 10 === Number(d[8]);};
-const digits = v => String(v ?? '').replace(/\D/g, '');
+export const taxDigits = v => String(v ?? '').replace(/\D/g, '');
+const digits = taxDigits;
 
 // Τι δεν βγαίνει στο χαρτί. Κενή λίστα σημαίνει ότι όλα τα σύνολα και τα ΑΦΜ στέκουν.
 export function checkPhoto(p, {taxId = null, today = new Date()} = {}) {
@@ -82,7 +83,7 @@ export function matchLine(line, cards, supplierNames = new Set()) {
     const all = own.reduce((s, y) => s + cards.weight(y), 0) || 1, back = 1 - left.reduce((s, y) => s + cards.weight(y), 0) / all;
     let score = 0.55 * (hit / total) + 0.45 * back; const mine = [...c.suppliers].some(s => supplierNames.has(s)); if (mine) score += 0.12; else if (c.suppliers.size) score += 0.06;
     const ratio = price && c.cost > 0 ? price / c.cost : null; if (ratio && (ratio > 1.67 || ratio < 0.6)) score -= 0.15; if (size && !c.size) score -= 0.08;
-    out.push({name: c.name, code: c.code, id: c.id ?? null, score: Math.round(score * 100) / 100, priceOk: ratio === null ? null : ratio <= 1.67 && ratio >= 0.6,
+    out.push({name: c.name, code: c.code, id: c.id ?? null, cost: r2(c.cost), sale: r2(c.sale), score: Math.round(score * 100) / 100, priceOk: ratio === null ? null : ratio <= 1.67 && ratio >= 0.6,
       clash: miss.some(x => left.length > 0 || cards.known(x)) || (!!share !== !!c.pct) || (!!size && !c.size)});
   }
   out.sort((a, b) => b.score - a.score); const [a, b] = out;
@@ -90,8 +91,27 @@ export function matchLine(line, cards, supplierNames = new Set()) {
   const show = ({clash, ...x}) => x;
   return {state, card: state === 'FOUND' ? show(a) : null, near: state === 'PENDING' ? out.slice(0, 4).map(show) : []};
 }
-export function matchPhoto(p, tables) {
-  const cards = buildCards(tables); if (!cards.list.length) return p.lines.map(() => ({state: 'UNREAD', card: null, near: []}));
+// --- Ό,τι έχει ήδη διαλέξει κάποιος για αυτόν τον προμηθευτή: πρώτα ο κωδικός του, μετά το ίδιο όνομα ---
+export const lineKey = name => flat(name).replace(/[^A-ZΑ-Ω0-9%]/g, '').slice(0, 300);
+export const codeKey = code => flat(code).replace(/[^A-ZΑ-Ω0-9]/g, '').slice(0, 120);
+export function recall(line, choices) {
+  const key = lineKey(line.name), code = codeKey(line.code);
+  const alike = c => {const a = sizeOf(line.name), b = sizeOf(c.name); return (!a || !b || a === b) && pct(line.name) === pct(c.name) && words(line.name).some(x => words(c.name).some(y => same(x, y)));};
+  return (key && choices.find(c => c.key === key)) || (code && choices.find(c => c.code === code && alike(c))) || null;
+}
+export function searchCards(items, q, limit = 40) {
+  if (!items?.cols) return [];
+  const [n, c, k, s, b] = ['Περιγραφή', 'Εσωτ. κωδικός', 'Κατηγορία', 'Πώληση (με ΦΠΑ)', 'Τελ. αγορά (με εκπτ)'].map(x => items.cols.indexOf(x)), ask = flat(q).split(/\s+/).filter(Boolean); if (!ask.length || n < 0) return [];
+  return items.rows.filter(r => r[n] && (r[c] === String(q).trim() || ask.every(w => flat(r[n]).includes(w)))).sort((x, y) => x[n].length - y[n].length).slice(0, limit).map(r => ({name: r[n], code: r[c] || null, category: r[k] || null, sale: money(r[s]), cost: money(r[b])}));
+}
+export function matchPhoto(p, tables, choices = []) {
+  const cards = buildCards(tables), exists = c => !tables.items || cards.list.some(x => x.name === c.card);
+  const done = p.lines.map(l => {const c = recall(l, choices); if (!c || (c.card && !exists(c))) return null; const pieces = c.pieces || l.piecesPerUnit || 1;
+    return c.card ? {state: 'FOUND', card: {name: c.card, code: c.cardCode ?? null}, near: [], pieces, by: c.by ?? 'CHOICE'} : {state: 'CREATE', card: null, near: [], pieces, by: 'CHOICE'};});
+  return guess(p, tables, cards).map((m, i) => done[i] ?? {...m, pieces: p.lines[i].piecesPerUnit || 1, by: null});
+}
+function guess(p, tables, cards) {
+  if (!cards.list.length) return p.lines.map(() => ({state: 'UNREAD', card: null, near: []}));
   const names = new Set(cards.list.flatMap(c => [...c.suppliers])), w = words(p.supplierName ?? '').filter(x => x.length > 3), mine = new Set([...names].filter(n => words(n).some(x => x.length > 3 && w.some(y => same(x, y)))));
   // Χωρίς ολόκληρη τη λίστα ειδών δεν λέει ποτέ «δεν υπάρχει»: η κάρτα μπορεί απλώς να μην έχει παλιά αγορά
   return p.lines.map(l => {const m = matchLine(l, cards, mine); return m.state === 'NEW' && !tables.items ? {...m, state: 'UNREAD'} : m;});
