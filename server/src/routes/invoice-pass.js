@@ -6,7 +6,7 @@ import {auth} from "../middleware/auth.js";
 import {isPlatformSuperAdmin} from "../middleware/module-access.js";
 import {prisma} from "../prisma.js";
 import {readInvoicePassOrders} from "../services/invoicepass-orders.js";
-import {checkPhoto, codeKey, createPhotoReader, lineKey, matchPhoto, numberOf, photoInvoice, preparePhoto, searchCards, taxDigits, validTaxId} from "../services/invoicepass-photos.js";
+import {checkPhoto, codeKey, createPhotoReader, categoriesOf, kmSupplier, lineKey, matchPhoto, newItem, numberOf, photoInvoice, preparePhoto, searchCards, taxDigits, validTaxId, withCreated, AMOUNT_ONLY, myDataInvoices} from "../services/invoicepass-photos.js";
 import QRCode from "qrcode";
 
 // InvoicePass (28/12/2026, εντολή ιδιοκτήτη): το πρόγραμμα στον υπολογιστή του καταστήματος παίρνει από εδώ
@@ -71,6 +71,9 @@ export async function ensureInvoicePassSchema(db) {
     "images" JSONB, "result" JSONB, "usage" JSONB, "error" TEXT, "createdAt" TIMESTAMPTZ NOT NULL DEFAULT NOW(), "readAt" TIMESTAMPTZ, UNIQUE ("storeId","hash"))`);
   await db.$executeRawUnsafe(`CREATE TABLE IF NOT EXISTS "InvoicePassPhone" (
     "storeId" TEXT PRIMARY KEY, "companyId" TEXT NOT NULL, "token" TEXT NOT NULL UNIQUE, "createdAt" TIMESTAMPTZ NOT NULL DEFAULT NOW())`);
+  await db.$executeRawUnsafe(`CREATE TABLE IF NOT EXISTS "InvoicePassItem" (
+    "storeId" TEXT NOT NULL, "companyId" TEXT NOT NULL, "name" TEXT NOT NULL, "barcode" TEXT NOT NULL, "needsBarcode" BOOLEAN NOT NULL, "category" TEXT NOT NULL, "sub" TEXT NOT NULL,
+    "vat" DOUBLE PRECISION NOT NULL, "cost" DOUBLE PRECISION NOT NULL, "sale" DOUBLE PRECISION NOT NULL, "staff" DOUBLE PRECISION, "supplier" TEXT, "createdAt" TIMESTAMPTZ NOT NULL DEFAULT NOW(), PRIMARY KEY ("storeId","name"))`);
   await db.$executeRawUnsafe(`CREATE TABLE IF NOT EXISTS "InvoicePassChoice" (
     "storeId" TEXT NOT NULL, "companyId" TEXT NOT NULL, "supplierTaxId" TEXT NOT NULL, "lineKey" TEXT NOT NULL, "lineCode" TEXT NOT NULL, "lineName" TEXT NOT NULL,
     "card" TEXT, "cardCode" TEXT, "pieces" INTEGER NOT NULL, "changedAt" TIMESTAMPTZ NOT NULL DEFAULT NOW(), PRIMARY KEY ("storeId","supplierTaxId","lineKey"))`);
@@ -308,7 +311,7 @@ export function createInvoicePassRouter({db = prisma, authenticate = auth, store
       LEFT JOIN "Store" s ON s."id"=d."storeId" AND s."companyId"=d."companyId" LEFT JOIN "Company" c ON c."id"=s."companyId"
       WHERE d."deviceHash"=${hash(token)} AND d."revokedAt" IS NULL AND (k."id" IS NOT NULL OR (s."active"=TRUE AND c."active"=TRUE))`;
     if (!d) return res.status(401).json({error: "Η σύνδεση αυτού του υπολογιστή δεν ισχύει."});
-    if (d.closed && !req.path.endsWith("/result") && req.path !== "/device/prices") return res.status(403).json({error: "Η συνδρομή του InvoicePass για αυτό το κατάστημα δεν είναι ενεργή."});
+    if (d.closed && !req.path.endsWith("/result") && !["/device/prices", "/device/created"].includes(req.path)) return res.status(403).json({error: "Η συνδρομή του InvoicePass για αυτό το κατάστημα δεν είναι ενεργή."});
     req.ipDevice = d;
     next();
   });
@@ -341,6 +344,18 @@ export function createInvoicePassRouter({db = prisma, authenticate = auth, store
       WHERE "id"=${req.params.batchId} AND "storeId"=${d.storeId} AND "deviceId"=${d.id} AND "status" IN ('RUNNING','DONE','PARTIAL')`;
     return n ? res.json({ok: true}) : res.status(409).json({error: "Η παρτίδα δεν τρέχει σε αυτόν τον υπολογιστή."});
   }));
+  // «Από myDATA»: το ίδιο το κατάστημα ζητά να διαβαστούν όσα τιμολόγια λείπουν. Αν περιμένει ήδη διάβασμα, γυρίζει αυτό.
+  router.post("/device/reads", device, run(async (req, res) => {
+    const d = req.ipDevice, read = await db.$transaction(async tx => {
+      await tx.$queryRaw`SELECT 1::integer FROM pg_advisory_xact_lock(hashtext(${"invoicepass:" + d.storeId}))`;
+      const [open] = await tx.$queryRaw`SELECT "id" AS "readId","status","what","deviceId" FROM "InvoicePassRead" WHERE "storeId"=${d.storeId} AND "status" IN ('READY','RUNNING') ORDER BY "createdAt" LIMIT 1`;
+      if (open) return open.status === "RUNNING" && open.deviceId !== d.id ? null : open;
+      const have = await tx.$queryRaw`SELECT 1::integer FROM "InvoicePassRead" WHERE "storeId"=${d.storeId} AND "data"->'items' IS NOT NULL LIMIT 1`;
+      const [r] = await tx.$queryRaw`INSERT INTO "InvoicePassRead" ("id","companyId","storeId","what","createdBy") VALUES (${randomUUID()},${d.companyId},${d.storeId},${have.length ? "mydata" : READ_SETS.join(",")},${"device:" + d.id}) RETURNING "id" AS "readId","status","what"`;
+      return r;
+    });
+    return read ? res.json({read: {readId: read.readId, status: read.status, what: read.what}}) : res.status(409).json({error: "Άλλος υπολογιστής διαβάζει τώρα αυτό το κατάστημα."});
+  }));
   router.post("/device/reads/:readId/start", device, run(async (req, res) => {
     const d = req.ipDevice;
     const n = await db.$executeRaw`UPDATE "InvoicePassRead" SET "status"='RUNNING',"deviceId"=${d.id},"startedAt"=COALESCE("startedAt",NOW())
@@ -355,9 +370,11 @@ export function createInvoicePassRouter({db = prisma, authenticate = auth, store
     const n = await db.$executeRaw`UPDATE "InvoicePassRead" SET "status"=${ok ? "DONE" : "FAILED"},"counts"=${json(counts)}::jsonb,"data"=${json(data)}::jsonb,"log"=${log.replaceAll("\u0000", "")},"finishedAt"=NOW()
       WHERE "id"=${req.params.readId} AND "storeId"=${d.storeId} AND "deviceId"=${d.id} AND "status" IN ('RUNNING','DONE','FAILED')`;
     if (!n) return res.status(409).json({error: "Το διάβασμα δεν τρέχει σε αυτόν τον υπολογιστή."});
-    // Τα στοιχεία είναι μεγάλα: κρατά μόνο τα δύο τελευταία διαβάσματα του καταστήματος
+    // Τα στοιχεία είναι μεγάλα: κρατά τα δύο τελευταία διαβάσματα, και πάντα το πιο πρόσφατο με είδη και με αγορές, γιατί από αυτά βρίσκονται οι κάρτες
     await db.$executeRaw`UPDATE "InvoicePassRead" SET "data"=NULL WHERE "storeId"=${d.storeId} AND "what"<>'prices' AND "data" IS NOT NULL AND "id" NOT IN
-      (SELECT "id" FROM "InvoicePassRead" WHERE "storeId"=${d.storeId} AND "what"<>'prices' AND "data" IS NOT NULL ORDER BY "finishedAt" DESC LIMIT 2)`;
+      (SELECT "id" FROM "InvoicePassRead" WHERE "storeId"=${d.storeId} AND "what"<>'prices' AND "data" IS NOT NULL ORDER BY "finishedAt" DESC LIMIT 2)
+      AND "id" NOT IN (SELECT DISTINCT ON (k."set") r."id" FROM "InvoicePassRead" r CROSS JOIN (VALUES ('items'),('history')) k("set") WHERE r."storeId"=${d.storeId} AND r."data"->k."set" IS NOT NULL ORDER BY k."set",r."finishedAt" DESC)`;
+    if (ok && data.mydata) await keepMyData(d, data.mydata);
     res.json({ok: true, counts});
   }));
   // Λιανικές που άλλαξε ο χρήστης από το παράθυρο του InvoicePass. Μόνο ενημέρωση, δεν αλλάζει τιμές στο MyWorkStation.
@@ -383,7 +400,7 @@ export function createInvoicePassRouter({db = prisma, authenticate = auth, store
       await tx.$queryRaw`SELECT 1::integer FROM pg_advisory_xact_lock(hashtext(${"invoicepass-photo:" + storeId}))`;
       const [old] = await tx.$queryRaw`SELECT "id","status" FROM "InvoicePassPhoto" WHERE "storeId"=${storeId} AND "hash"=${key}`;
       if (old && old.status !== "FAILED") return {id: old.id, again: true};
-      const [{n}] = await tx.$queryRaw`SELECT COUNT(*)::integer AS n FROM "InvoicePassPhoto" WHERE "storeId"=${storeId} AND "createdAt">NOW()-INTERVAL '1 day'`;
+      const [{n}] = await tx.$queryRaw`SELECT COUNT(*)::integer AS n FROM "InvoicePassPhoto" WHERE "storeId"=${storeId} AND "source"<>'MYDATA' AND "createdAt">NOW()-INTERVAL '1 day'`;
       if (n >= PER_DAY) return {full: true};
       const data = JSON.stringify(images.map(b => b.toString("base64")));
       if (old) {await tx.$executeRaw`UPDATE "InvoicePassPhoto" SET "status"='NEW',"error"=NULL,"images"=${data}::jsonb,"createdAt"=NOW() WHERE "id"=${old.id}`; return {id: old.id};}
@@ -395,6 +412,17 @@ export function createInvoicePassRouter({db = prisma, authenticate = auth, store
     if (row.full) return res.status(429).json({error: `Έφτασαν ήδη ${PER_DAY} φωτογραφίες σήμερα. Συνέχισε αύριο.`});
     if (!row.again) readOne(row.id, storeId, taxId).catch(error => console.error("InvoicePass photo:", error.message));
     return res.status(row.again ? 200 : 202).json({photoId: row.id, again: Boolean(row.again)});
+  }
+  // Ό,τι λείπει από το Kiosk Manager μπαίνει στη λίστα μαζί με τις φωτογραφίες. Ό,τι στο μεταξύ περάστηκε φεύγει. Όσα αφαίρεσε ο χρήστης δεν ξαναμπαίνουν.
+  async function keepMyData({storeId, companyId, taxId}, table) {
+    for (const v of myDataInvoices(table, taxId)) {
+      const key = hash("mydata:" + v.key);
+      if (v.state === "ΠΕΡΑΣΜΕΝΟ") await db.$executeRaw`DELETE FROM "InvoicePassPhoto" WHERE "storeId"=${storeId} AND "hash"=${key} AND "source"='MYDATA' AND "status"='READ'`;
+      if (v.state !== "ΛΕΙΠΕΙ") continue;
+      const result = JSON.stringify({photo: v.photo, why: v.why}).replaceAll("\\u0000", "");
+      await db.$executeRaw`INSERT INTO "InvoicePassPhoto" ("id","companyId","storeId","source","hash","status","result","readAt") VALUES (${randomUUID()},${companyId},${storeId},'MYDATA',${key},'READ',${result}::jsonb,NOW())
+        ON CONFLICT ("storeId","hash") DO UPDATE SET "result"=EXCLUDED."result","readAt"=NOW() WHERE "InvoicePassPhoto"."status"='READ' AND (jsonb_array_length(EXCLUDED."result"->'photo'->'lines')>0 OR jsonb_array_length("InvoicePassPhoto"."result"->'photo'->'lines')=0)`;
+    }
   }
   async function readOne(id, storeId, taxId) {
     // Μία φορά η καθεμία: το διάβασμα πληρώνεται. Αν έκλεισε ο server στη μέση, ξαναπιάνεται μετά από 5 λεπτά.
@@ -411,12 +439,17 @@ export function createInvoicePassRouter({db = prisma, authenticate = auth, store
   const photoHead = p => {const f = p.result?.photo; return {photoId: p.id, status: p.status, source: p.source, at: new Date(p.createdAt).toLocaleString("el-GR", {timeZone: "Europe/Athens", day: "numeric", month: "numeric", hour: "2-digit", minute: "2-digit", hour12: false}), error: p.error ?? null,
     supplier: f?.supplierName ?? null, number: f?.number ?? null, date: f?.date ?? null, gross: f?.gross ?? null, lines: f?.lines?.length ?? 0, why: p.result?.why ?? [], pass: p.pass ?? null};};
   async function listPhotos(storeId, taxId, limit) {
-    const rows = await db.$queryRaw`SELECT "id","status","source","createdAt","readAt","error","result" FROM "InvoicePassPhoto" WHERE "storeId"=${storeId} AND "status"<>'DISMISSED' ORDER BY "createdAt" DESC LIMIT ${limit}`;
+    const rows = await db.$queryRaw`SELECT "id","status","source","createdAt","readAt","error","result" FROM (SELECT *,ROW_NUMBER() OVER (PARTITION BY "source"='MYDATA' ORDER BY CASE WHEN "source"='MYDATA' THEN "result"->'photo'->>'date' END DESC NULLS LAST,"createdAt" DESC) AS "n"
+      FROM "InvoicePassPhoto" WHERE "storeId"=${storeId} AND "status"<>'DISMISSED') x WHERE "n"<=${limit}::integer ORDER BY ("source"='MYDATA'),"n"`;
     for (const p of rows) if (p.status === "NEW" || p.status === "READING") readOne(p.id, storeId, taxId).catch(error => console.error("InvoicePass photo:", error.message));
     const passed = rows.length ? await passState(storeId) : new Map(); for (const p of rows) p.pass = passed.get(passKey(p.result?.photo)) ?? null;
-    return rows;
+    // Το ίδιο τιμολόγιο και στο myDATA με μόνο ποσό και σε φωτογραφία: μένει η φωτογραφία, που έχει τα είδη
+    const shot = new Set(rows.filter(p => p.source !== "MYDATA" && p.status === "READ" && p.result?.photo?.lines?.length).map(p => passKey(p.result.photo)));
+    return rows.filter(p => !(p.source === "MYDATA" && p.result?.why?.includes(AMOUNT_ONLY) && shot.has(passKey(p.result.photo))));
   }
-  const pickRead = async (storeId, set) => (await db.$queryRaw`SELECT "data"->${set}::text AS "t" FROM "InvoicePassRead" WHERE "storeId"=${storeId} AND "data"->${set}::text IS NOT NULL ORDER BY "finishedAt" DESC LIMIT 1`)[0]?.t;
+  const madeItems = storeId => db.$queryRaw`SELECT "name","barcode","needsBarcode","category","sub","vat","cost","sale","staff","supplier","createdAt" FROM "InvoicePassItem" WHERE "storeId"=${storeId} ORDER BY "createdAt"`;
+  const pickRead = async (storeId, set) => {const t = await lastRead(storeId, set); return set === "items" && t ? withCreated(t, await madeItems(storeId)) : t;};
+  const lastRead = async (storeId, set) => (await db.$queryRaw`SELECT "data"->${set}::text AS "t" FROM "InvoicePassRead" WHERE "storeId"=${storeId} AND "data"->${set}::text IS NOT NULL ORDER BY "finishedAt" DESC LIMIT 1`)[0]?.t;
   // Ό,τι διάλεξε το κατάστημα στο InvoicePass, και για καταστήματα του MyWorkStation όσα έχουν ήδη αντιστοιχιστεί εκεί με κάρτα του Kiosk Manager
   async function readChoices(storeId, taxId, history) {
     if (!/^\d{9}$/.test(taxId ?? "")) return [];
@@ -477,8 +510,8 @@ export function createInvoicePassRouter({db = prisma, authenticate = auth, store
     const {history, items, match} = await matched(d.storeId, f), names = match.filter(m => m.state === "FOUND").map(m => m.card.name), n = items?.cols.indexOf("Περιγραφή") ?? -1;
     if (!items) return res.status(409).json({error: "Πρώτα πρέπει να διαβαστούν τα είδη του Kiosk Manager."});
     const count = new Map(); for (const r of items.rows) count.set(r[n], (count.get(r[n]) ?? 0) + 1);
-    // Τα barcode των καρτών που ξέρει το MyWorkStation. Στα υπόλοιπα γράφει κωδικό ή όνομα και δέχεται μόνο κάρτα με ακριβώς το ίδιο όνομα.
-    const barcodes = new Map();
+    // Όσα άνοιξε το ίδιο το πρόγραμμα έχουν γνωστό barcode. Μετά τα barcode των καρτών που ξέρει το MyWorkStation. Στα υπόλοιπα γράφει κωδικό ή όνομα και δέχεται μόνο κάρτα με ακριβώς το ίδιο όνομα.
+    const barcodes = new Map((await madeItems(d.storeId)).map(m => [m.name, [m.barcode]]));
     if (!d.storeId.startsWith("ipc_") && history?.cols) {
       const [i, h] = ["ID", "Περιγραφή είδους"].map(c => history.cols.indexOf(c)), ids = new Map(history.rows.filter(r => names.includes(r[h])).map(r => ["KAT-" + r[i], r[h]]));
       const rows = await db.$queryRaw`SELECT p."sku",b."barcode" FROM "Product" p JOIN "ProductBarcode" b ON b."productId"=p."id" AND b."unitMultiplier"=1 WHERE p."companyId"=${d.companyId} AND p."sku"=ANY(${[...ids.keys()]}::text[]) ORDER BY b."barcode"`;
@@ -488,6 +521,32 @@ export function createInvoicePassRouter({db = prisma, authenticate = auth, store
     if (!invoice) return res.status(409).json({error: `Δεν μπορεί να περαστεί ακόμα: ${why.slice(0, 3).join(", ")}.`});
     if (ask.length && req.body?.sure !== true) return res.json({ok: false, ask});
     return createBatch(req, res, {invoices: [invoice]}, {id: d.storeId, companyId: d.companyId}, "device:" + d.id);
+  }));
+  // Νέα είδη: πρόταση για κάθε γραμμή που ο χρήστης σημείωσε «θέλει νέο είδος»
+  router.post("/device/photos/:photoId/new-items", device, run(async (req, res) => {
+    const d = req.ipDevice, [p] = await db.$queryRaw`SELECT "result" FROM "InvoicePassPhoto" WHERE "storeId"=${d.storeId} AND "id"=${req.params.photoId} AND "status"='READ'`, f = p?.result?.photo;
+    if (!f) return res.status(404).json({error: "Δεν βρέθηκε η φωτογραφία."});
+    const {history, items, match} = await matched(d.storeId, f); if (!items) return res.status(409).json({error: "Πρώτα πρέπει να διαβαστούν τα είδη του Kiosk Manager."});
+    return res.json({supplier: f.supplierName ?? null, kmSupplier: kmSupplier(history, f.supplierName), afm: taxDigits(f.supplierTaxId), categories: categoriesOf(items), items: f.lines.map((l, line) => ({line, l, m: match[line]})).filter(x => x.m.state === "CREATE").map(({line, l, m}) => ({line, text: l.name, code: String(l.code ?? "").trim().slice(0, 80) || null, pieces: m.pieces, ...newItem(l, m.pieces, items, history, f.supplierName)}))});
+  }));
+  // Το πρόγραμμα άνοιξε το είδος: από εδώ και πέρα η γραμμή έχει κάρτα, και όσα πήραν barcode του Kiosk Manager μπαίνουν στη λίστα που περιμένει το κανονικό
+  const price = z.number().finite().positive().max(100_000);
+  const madeInput = z.object({photoId: z.string().uuid(), line: z.number().int().min(0).max(199), name: text(200), barcode: z.string().regex(/^[0-9A-Za-z-]{3,40}$/), needsBarcode: z.boolean(), category: text(200), sub: text(200), vat: z.number().min(0).max(100), cost: price, sale: price, staff: price.nullable().default(null)}).strict();
+  router.post("/device/created", device, run(async (req, res) => {
+    const input = z.object({items: z.array(madeInput).max(60), asked: z.number().int().min(1).max(200), log: z.string().max(MAX_LOG).default("")}).strict().safeParse(req.body), d = req.ipDevice; if (!input.success) return res.status(400).json({error: "Μη έγκυρα νέα είδη."});
+    for (const m of input.data.items) {
+      const [p] = await db.$queryRaw`SELECT "result" FROM "InvoicePassPhoto" WHERE "storeId"=${d.storeId} AND "id"=${m.photoId}`, f = p?.result?.photo, l = f?.lines?.[m.line], supplier = taxDigits(f?.supplierTaxId);
+      await db.$executeRaw`INSERT INTO "InvoicePassItem" ("storeId","companyId","name","barcode","needsBarcode","category","sub","vat","cost","sale","staff","supplier") VALUES (${d.storeId},${d.companyId},${m.name},${m.barcode},${m.needsBarcode},${m.category},${m.sub},${m.vat}::float8,${m.cost}::float8,${m.sale}::float8,${m.staff}::float8,${f?.supplierName ?? null})
+        ON CONFLICT ("storeId","name") DO NOTHING`;
+      if (l && lineKey(l.name) && validTaxId(supplier)) await db.$executeRaw`UPDATE "InvoicePassChoice" SET "card"=${m.name},"changedAt"=NOW() WHERE "storeId"=${d.storeId} AND "supplierTaxId"=${supplier} AND "lineKey"=${lineKey(l.name)} AND "card" IS NULL`;
+    }
+    const done = input.data.items.length, {asked, log} = input.data;
+    await db.$executeRaw`INSERT INTO "InvoicePassRead" ("id","companyId","storeId","status","what","deviceId","startedAt","finishedAt","counts","data","log")
+      SELECT ${randomUUID()},"companyId","storeId",${done >= asked ? "DONE" : "FAILED"},'newitems',"id",NOW(),NOW(),${JSON.stringify({newitems: done, asked})}::jsonb,NULL,${log.replaceAll("\u0000", "")} FROM "InvoicePassDevice" WHERE "id"=${d.id}`;
+    return res.json({ok: true});
+  }));
+  router.post("/device/missing-barcodes", device, run(async (req, res) => {
+    const all = await madeItems(req.ipDevice.storeId); return res.json({items: all.filter(m => m.needsBarcode).map(m => ({name: m.name, barcode: m.barcode, supplier: m.supplier, sale: m.sale}))});
   }));
   router.post("/device/cards", device, run(async (req, res) => {
     const input = z.object({q: text(120)}).strict().safeParse(req.body); if (!input.success) return res.status(400).json({error: "Γράψε τι ψάχνεις."});

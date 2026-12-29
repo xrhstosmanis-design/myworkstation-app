@@ -1369,3 +1369,7 @@ Owner: σελίδα Claude. Branch `feat/invoicepass-match-20261229`. Λεπτο
 ## 29/12/2026 — InvoicePass 1.13: πέρασμα τιμολογίου από φωτογραφία · CODE / AWAITING CI · LAB NOT TESTED
 
 Owner: σελίδα Claude. Branch `feat/invoicepass-photo-pass-20261229`. Λεπτομέρειες: `CHECKPOINTS/CHANGES/2026-12-29-invoicepass-photo-pass.md`.
+
+## 29/12/2026 — InvoicePass 1.14: άνοιγμα νέου είδους στο Kiosk Manager και τιμολόγια κατευθείαν από το myDATA · CODE / AWAITING CI · LAB NOT TESTED
+
+Owner: σελίδα Claude. Branch `feat/invoicepass-new-item-20261229`. Λεπτομέρειες: `CHECKPOINTS/CHANGES/2026-12-29-invoicepass-new-item.md`.
