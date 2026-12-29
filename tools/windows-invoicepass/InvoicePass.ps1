@@ -23,7 +23,7 @@ function Button([string]$t, [int]$x, [int]$w, [bool]$main) {
 }
 $yes = Button 'Ναι, να περαστούν' 16 260 $true; $later = Button 'Αργότερα' 286 130 $false; $check = Button 'Έλεγχος τώρα' 426 150 $false; $report = Button 'Αναφορά' 586 158 $false
 # Καρτέλες: τα τιμολόγια που ήρθαν, και τα είδη που ακρίβυναν και περιμένουν απόφαση
-$tabs = New-Object Windows.Forms.TabControl; $tabs.SetBounds(16, 118, 728, 298); $tabs.Font = Font 11
+$tabs = New-Object Windows.Forms.TabControl; $tabs.SetBounds(16, 118, 728, 298); $tabs.Font = Font 11; $auto = New-Object Windows.Forms.CheckBox; $auto.Text = 'Αυτόματα κάθε 4 ώρες: myDATA και φωτογραφίες Viber'; $auto.Font = Font 9; $auto.AutoSize = $true; $auto.Location = New-Object Drawing.Point 18, 478
 $t1 = New-Object Windows.Forms.TabPage 'Τιμολόγια'; $t2 = New-Object Windows.Forms.TabPage 'Ακρίβυναν'; $t3 = New-Object Windows.Forms.TabPage 'Από myDATA και φωτογραφίες'; $tabs.TabPages.AddRange(@($t1, $t2, $t3))
 $pics = New-Object Windows.Forms.ListView; $pics.Dock = 'Fill'; $pics.View = 'Details'; $pics.FullRowSelect = $true; $pics.MultiSelect = $false; $pics.Font = Font 10; $pics.HeaderStyle = 'Nonclickable'; $t3.Controls.Add($pics)
 foreach ($c in @(@('Προμηθευτής', 230, 'Left'), @('Αριθμός', 80, 'Left'), @('Ημερομηνία', 90, 'Left'), @('Σύνολο', 80, 'Right'), @('Κατάσταση', 215, 'Left'))) { $null = $pics.Columns.Add($c[0], $c[1], $c[2]) }
@@ -40,11 +40,11 @@ $change = Button 'Αλλαγή τιμών' 16 176 $true; $group = Button 'Μήν
 foreach ($b in $change, $group, $keep) { $b.Font = Font 11 $(if ($b -eq $change) { 'Bold' } else { 'Regular' }); $b.Visible = $false }
 $mine = Button 'Από myDATA' 16 126 $true; $photo = Button 'Φωτογραφία' 146 104 $false; $viber = Button 'Viber' 254 64 $false; $qr = Button 'Κινητό QR' 322 98 $false
 foreach ($b in $mine, $photo, $viber, $qr) { $b.Font = Font 11 $(if ($b -eq $mine) { 'Bold' } else { 'Regular' }); $b.Visible = $false }; $f.Controls.AddRange(@($mine, $photo, $viber, $qr))
-$f.Controls.AddRange(@($head, $msg, $tabs, $yes, $later, $check, $report, $change, $group, $keep))
+$f.Controls.AddRange(@($auto, $head, $msg, $tabs, $yes, $later, $check, $report, $change, $group, $keep))
 $tray = New-Object Windows.Forms.NotifyIcon; $tray.Icon = [Drawing.SystemIcons]::Information; $tray.Text = "InvoicePass $IpVersion"; $tray.Visible = $true
-$menu = New-Object Windows.Forms.ContextMenuStrip; $mOpen = $menu.Items.Add('Άνοιγμα'); $mExit = $menu.Items.Add('Έξοδος'); $tray.ContextMenuStrip = $menu
+$menu = New-Object Windows.Forms.ContextMenuStrip; $mOpen = $menu.Items.Add('Άνοιγμα'); $mAuto = $menu.Items.Add('Αυτόματα κάθε 4 ώρες'); $mExit = $menu.Items.Add('Έξοδος'); $tray.ContextMenuStrip = $menu
 
-$S = @{ Stores = @(); Shown = $null; Filling = $false; Code = 0; UpdateNote = ''; Cfg = $null; Batch = $null; Read = $null; Reading = $false; Pricing = $null; Dear = @(); Proc = $null; Quit = $false; Last = '' }
+$S = @{ Stores = @(); Shown = $null; Filling = $false; Code = 0; UpdateNote = ''; Cfg = $null; Batch = $null; Read = $null; Reading = $false; Pricing = $null; Dear = @(); Proc = $null; Quit = $false; Last = ''; Auto = $null; Queue = $null; Hits = 0 }
 function Say([string]$t) { $msg.Text = $t; $f.Refresh() }
 function Euro($v) { return ([decimal]$v).ToString('N2', [Globalization.CultureInfo]::GetCultureInfo('el-GR')) + ' €' }
 function Buttons { $run = [bool]$S.Proc; $yes.Enabled = ([bool]$S.Batch -or [bool]$S.Read) -and -not $run; $yes.Text = $(if ($S.Read -and -not $S.Batch) { 'Ναι, διάβασε' } else { 'Ναι, να περαστούν' }); $later.Enabled = $yes.Enabled; $check.Enabled = -not $run; $pick.Enabled = -not $run; $report.Enabled = [bool]$S.Last -and -not $run; Pick-Tab }
@@ -147,7 +147,7 @@ function Check-Now([bool]$byUser) {
       if (-not $why) { $S.Code = 42; $S.Quit = $true; $f.Close(); return }
       $S.UpdateNote = "Η έκδοση $($r.Data.latest) δεν μπήκε: $why."
     } else { $S.UpdateNote = '' }
-    $S.Batch = $r.Data.batch; $S.Read = $r.Data.read
+    $S.Batch = $r.Data.batch; $S.Read = $r.Data.read; $c.TaxId = [string]$r.Data.taxId
     $c.Note = "$($c.Store): δεν υπάρχουν νέα τιμολόγια. Τελευταίος έλεγχος $at, ξαναελέγχω κάθε ώρα."
     if ($bad) { $c.Note = "$($c.Store): δεν στάλθηκε ακόμα η τελευταία αναφορά: $bad" } elseif ($S.UpdateNote) { $c.Note = $S.UpdateNote }
     $now = ''; if ($S.Batch) { $now = [string]$S.Batch.batchId } elseif ($S.Read) { $now = [string]$S.Read.readId }
@@ -184,13 +184,71 @@ function Start-Read {
 function Start-Mine {
   if ($S.Proc -or -not $S.Cfg) { return }
   if ([Windows.Forms.MessageBox]::Show("Θα διαβάσω το myDATA στο Kiosk Manager του «$($S.Cfg.Store)» και θα δείξω εδώ όσα τιμολόγια λείπουν. Δεν περνάω τίποτα.`r`n`r`nΘέλει περίπου 5 λεπτά χωρίς ποντίκι και πληκτρολόγιο. Να ξεκινήσω;", 'InvoicePass', 'YesNo', 'Question') -ne 'Yes') { return }
-  $r = Call-Server '/device/reads' @{} $S.Cfg.Token; if (-not $r.Ok) { Say $r.Error; return }
-  $S.Read = $r.Data.read; Start-Read
+  $null = Begin-Mine
+}
+function Begin-Mine {
+  $r = Call-Server '/device/reads' @{} $S.Cfg.Token; if (-not $r.Ok) { Say "$($S.Cfg.Store): $($r.Error)"; return $false }
+  $S.Read = $r.Data.read; Start-Read; return [bool]$S.Proc
+}
+# --- Αυτόματα κάθε 4 ώρες ---
+# Το myDATA θέλει το ποντίκι: ξεκινά μόνο όταν δεν δουλεύει κανείς εδώ και 5 λεπτά, με το Kiosk Manager ανοιχτό και την οθόνη ξεκλείδωτη, και αφού προειδοποιήσει ένα λεπτό.
+# Διαβάζει μόνο. Τίποτα δεν περνάει στο Kiosk Manager χωρίς το «Ναι» του χρήστη.
+function Auto-Tick {
+  if (-not $S.Auto.On -or $S.Proc -or $S.Quit -or $S.Queue -or -not $S.Stores.Count -or @([Windows.Forms.Application]::OpenForms | Where-Object { $_ -ne $f }).Count) { return }
+  $now = Get-Date
+  if (Is-Due $S.Auto 'viber' $now) { $S.Auto.Next['viber'] = $now.AddHours(4).Ticks; Save-Auto $Dir $S.Auto; Auto-Viber; return }
+  $due = @($S.Stores | Where-Object { Is-Due $S.Auto ([string]$_.Store) $now }); if (-not $due.Count -or (Idle-Seconds) -lt 300 -or (Screen-Locked)) { return }
+  $open = Open-Kiosks; $due = @($due | Where-Object { $c = $_; @($open | Where-Object { $_ -match $c.StoreRegex }).Count -eq 1 }); if (-not $due.Count) { return }
+  $c = $due[0]; $key = [string]$c.Store; $S.Auto.Next[$key] = $now.AddHours(1).Ticks; Save-Auto $Dir $S.Auto
+  $r = Call-Server '/device/reads' @{ peek = $true } $c.Token; if (-not $r.Ok) { return }
+  if ($r.Data.fresh) { $S.Auto.Next[$key] = $now.AddHours(2).Ticks; Save-Auto $Dir $S.Auto; return }
+  if (-not (Ask-Auto $c)) { return }
+  Show-Store $c; if (Begin-Mine) { $S.Auto.Next[$key] = (Get-Date).AddHours(4).Ticks; Save-Auto $Dir $S.Auto }
+}
+# Χωρίς απάντηση σε ένα λεπτό προχωρά. Αν κάποιος κουνήσει το ποντίκι, το αφήνει για μία ώρα αργότερα.
+function Ask-Auto($c) {
+  $q = New-Object Windows.Forms.Form; $q.Text = 'InvoicePass - Αυτόματος έλεγχος'; $q.ClientSize = New-Object Drawing.Size 480, 170; $q.StartPosition = 'CenterScreen'; $q.FormBorderStyle = 'FixedDialog'; $q.MaximizeBox = $false; $q.MinimizeBox = $false; $q.TopMost = $true; $q.AutoScaleMode = 'Dpi'
+  $l = New-Object Windows.Forms.Label; $l.Font = Font 11; $l.SetBounds(16, 14, 448, 88)
+  $go = New-Object Windows.Forms.Button; $go.Text = 'Τώρα'; $go.Font = Font 11; $go.FlatStyle = 'Flat'; $go.SetBounds(16, 114, 216, 42); $go.DialogResult = 'OK'
+  $no = New-Object Windows.Forms.Button; $no.Text = 'Όχι τώρα'; $no.Font = Font 11; $no.FlatStyle = 'Flat'; $no.SetBounds(248, 114, 216, 42); $no.DialogResult = 'Cancel'; $q.CancelButton = $no
+  $st = @{ Left = 60 }; $say = { $l.Text = "Σε $($st.Left) δευτερόλεπτα ψάχνω στο myDATA ποια τιμολόγια λείπουν από το «$($c.Store)».`r`nΘέλω το ποντίκι για περίπου 5 λεπτά. Δεν περνάω τίποτα." }; & $say
+  $k = New-Object Windows.Forms.Timer; $k.Interval = 1000
+  $k.Add_Tick({ $st.Left--; & $say; if ($st.Left -le 0) { $q.DialogResult = $(if ((Idle-Seconds) -ge 50) { 'OK' } else { 'Cancel' }) } })
+  $q.Controls.AddRange(@($l, $go, $no)); $k.Start(); $a = $q.ShowDialog(); $k.Stop(); $k.Dispose(); $q.Dispose(); return $a -eq 'OK'
+}
+# Φωτογραφίες που κατέβασε το Viber: διαβάζονται εδώ, μία κάθε φορά, και φεύγουν μόνο όσες γράφουν το ΑΦΜ ενός συνδεμένου καταστήματος
+function Viber-Folder {
+  $c = Read-Folder $Dir; if ($c -and (Test-Path -LiteralPath $c.Path)) { return $c }
+  $guess = Join-Path ([Environment]::GetFolderPath('MyDocuments')) 'ViberDownloads'; if (-not (Test-Path $guess)) { return $null }
+  Save-Folder $Dir $guess ([DateTime]::UtcNow.AddDays(-3).Ticks); return (Read-Folder $Dir)
+}
+function Auto-Viber {
+  $c = Viber-Folder; if (-not $c) { return }; if (-not (Ocr-Engine)) { Viber-Photos $false; return }
+  $new = @((New-Photos $c $S.Auto.Sent) | Where-Object { $S.Auto.Seen -notcontains $_.Name }); if (-not $new.Count) { return }
+  $S.Queue = New-Object Collections.Queue; foreach ($x in $new) { $S.Queue.Enqueue($x) }; $S.Hits = 0; $eyes.Start()
+}
+function Auto-Photo {
+  if ($S.Proc) { return }
+  if (-not $S.Queue -or -not $S.Queue.Count) {
+    $eyes.Stop(); $S.Queue = $null; if ($S.Hits) { $tray.ShowBalloonTip(8000, 'InvoicePass', "Βρήκα $($S.Hits) τιμολόγια στις φωτογραφίες του Viber και διαβάζονται.", 'Info'); if ($tabs.SelectedTab -eq $t3) { Load-Photos } }; return
+  }
+  $eyes.Stop(); $x = $S.Queue.Dequeue()
+  try {
+    $c = Photo-Store $x.FullName $S.Stores
+    if (-not $c) { $S.Auto.Seen += $x.Name } else {
+      $r = Call-Server '/device/photos/add' @{ images = @(Photo-Text $x.FullName); source = 'VIBER' } $c.Token
+      if ($r.Ok) { $S.Auto.Sent += $x.Name; if (-not $r.Data.again) { $S.Hits++ } } elseif ($r.Status -eq 400) { $S.Auto.Seen += $x.Name }
+    }
+  } catch { if ($x.CreationTimeUtc -lt [DateTime]::UtcNow.AddHours(-1)) { $S.Auto.Seen += $x.Name } }
+  Save-Auto $Dir $S.Auto; $eyes.Start()
 }
 function End-Read {
   $mydata = [bool]$S.Read -and [string]$S.Read.what -match 'mydata'
   $watch.Stop(); $S.Proc = $null; $S.Reading = $false; $S.Read = $null; Fill-Stores
   if (Test-Path ($S.Out + '.txt')) { $S.Last = $S.Out + '.txt' }
+  # Kiosk Manager χωρίς myDATA: δεν ξαναζητά το ποντίκι κάθε 4 ώρες για κάτι που δεν υπάρχει, παρά σε ένα μήνα. Σε άλλη αποτυχία, αύριο.
+  $why = ''; if ($mydata -and (Test-Path ($S.Out + '.txt'))) { $why = [IO.File]::ReadAllText($S.Out + '.txt') }
+  if ($why -and $why -notmatch 'myDATA: \d+ περασμένα') { $wait = 1; if ($why -match 'δεν έχει πλακίδιο myDATA') { $wait = 30 }; $S.Auto.Next[[string]$S.Cfg.Store] = (Get-Date).AddDays($wait).Ticks; Save-Auto $Dir $S.Auto }
   Say 'Στέλνω τα στοιχεία...'; $bad = Send-Results $S.Cfg.Dir $S.Cfg.Token
   if ($bad) { Say "Τα στοιχεία δεν στάλθηκαν ακόμα: $bad" } else { Say 'Το διάβασμα τελείωσε και τα στοιχεία στάλθηκαν.'; if ($mydata) { $tabs.SelectedTab = $t3; Load-Photos; $miss = @($pics.Items).Count; Say "$($S.Cfg.Store): το διάβασμα τελείωσε. Στη λίστα είναι $miss τιμολόγια. Διπλό κλικ σε ένα για να δεις τα είδη του." } }
   Buttons; Show-Front
@@ -251,7 +309,7 @@ function Viber-Photos([bool]$byUser) {
     $d = New-Object Windows.Forms.FolderBrowserDialog; $guess = Join-Path ([Environment]::GetFolderPath('MyDocuments')) 'ViberDownloads'; if (Test-Path $guess) { $d.SelectedPath = $guess }
     if ($d.ShowDialog() -ne 'OK') { return }; $c = @{ Path = $d.SelectedPath; Since = [DateTime]::UtcNow.AddDays(-3).Ticks }; Save-Folder $Dir $c.Path $c.Since
   }
-  $new = New-Photos $c; if (-not $new.Count) { if ($byUser) { Say 'Δεν υπάρχουν νέες φωτογραφίες στον φάκελο του Viber.' }; return }
+  $new = New-Photos $c $S.Auto.Sent; if (-not $new.Count) { if ($byUser) { Say 'Δεν υπάρχουν νέες φωτογραφίες στον φάκελο του Viber.' }; return }
   if (-not $byUser) { $tray.ShowBalloonTip(8000, 'InvoicePass', "Ήρθαν $($new.Count) νέες φωτογραφίες στο Viber. Άνοιξε την καρτέλα «Από myDATA και φωτογραφίες», «Viber», για να διαλέξεις ποιες είναι τιμολόγια.", 'Info'); return }
   $q = New-Object Windows.Forms.Form; $q.Text = "InvoicePass - Φωτογραφίες από το Viber, $($S.Cfg.Store)"; $q.ClientSize = New-Object Drawing.Size 760, 560; $q.StartPosition = 'CenterScreen'; $q.FormBorderStyle = 'FixedDialog'; $q.MaximizeBox = $false; $q.MinimizeBox = $false; $q.AutoScaleMode = 'Dpi'
   $l = New-Object Windows.Forms.Label; $l.Text = "Τίκαρε ποιες είναι τιμολόγια για «$($S.Cfg.Store)». Οι υπόλοιπες δεν στέλνονται πουθενά."; $l.Font = Font 11; $l.SetBounds(14, 12, 732, 28)
@@ -496,7 +554,10 @@ function End-Batch {
 }
 $watch = New-Object Windows.Forms.Timer; $watch.Interval = 1500
 $watch.Add_Tick({ if ($S.Proc -and $S.Proc.HasExited) { if ($S.Making) { End-Create } elseif ($S.Pricing) { End-Prices } elseif ($S.Reading) { End-Read } else { End-Batch } } })
-$hour = New-Object Windows.Forms.Timer; $hour.Interval = 3600000; $hour.Add_Tick({ Check-Now $false; if (-not $S.Proc -and -not $S.Quit) { Viber-Photos $false } })
+$hour = New-Object Windows.Forms.Timer; $hour.Interval = 3600000; $hour.Add_Tick({ Check-Now $false; if (-not $S.Proc -and -not $S.Quit -and -not $S.Auto.On) { Viber-Photos $false } })
+$tick = New-Object Windows.Forms.Timer; $tick.Interval = 60000; $tick.Add_Tick({ $tick.Stop(); try { Auto-Tick } catch { Say "Αυτόματος έλεγχος: $($_.Exception.Message)" } finally { $tick.Start() } })
+$eyes = New-Object Windows.Forms.Timer; $eyes.Interval = 400; $eyes.Add_Tick({ Auto-Photo })
+$S.Auto = Read-Auto $Dir; $auto.Checked = $S.Auto.On; $mAuto.Checked = $S.Auto.On; $mAuto.Add_Click({ $auto.Checked = -not $auto.Checked }); $auto.Add_CheckedChanged({ $S.Auto.On = $auto.Checked; $mAuto.Checked = $auto.Checked; Save-Auto $Dir $S.Auto })
 $slow = New-Object Windows.Forms.Timer; $slow.Interval = 6000; $slow.Add_Tick({ if ($tabs.SelectedTab -ne $t3) { $slow.Stop() } elseif ($f.Visible -and -not $S.Proc) { Load-Photos } })
 $mine.Add_Click({ Start-Mine }); $photo.Add_Click({ Choose-Photos }); $viber.Add_Click({ Viber-Photos $true }); $qr.Add_Click({ Show-Qr }); $pics.Add_DoubleClick({ if ($pics.SelectedItems.Count) { Show-Photo ([string]$pics.SelectedItems[0].Tag) } })
 $yes.Add_Click({ if ($S.Batch) { Start-Batch } elseif ($S.Read) { Start-Read } })
@@ -529,7 +590,7 @@ $f.Add_Shown({
     if (Test-Path (Join-Path $Dir 'enimerosi.json')) { $S.Code = 43; $S.Quit = $true; $f.Close(); return }
     Say "Κάτι πήγε στραβά: $($_.Exception.Message)"
   }
-  $hour.Start()
+  $hour.Start(); if (-not $env:INVOICEPASS_TEST_EXIT) { $tick.Start() }
   if ($Quiet -and -not @($S.Stores | Where-Object { Has-Work $_ }).Count -and -not $S.Quit) { $f.Hide() }
   if ($env:INVOICEPASS_TEST_EXIT -and -not $S.Quit) {
     # Μόνο για το Test-InvoicePass.ps1: φωτογραφία του παραθύρου και αλλαγή τιμής χωρίς ερώτηση

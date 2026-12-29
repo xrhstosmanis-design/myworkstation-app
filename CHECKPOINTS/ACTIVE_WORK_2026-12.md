@@ -1380,3 +1380,7 @@ Owner: σελίδα Claude. Branch `feat/invoicepass-photo-pass-20261229`. Λε�
 ## 29/12/2026 — InvoicePass 1.14: άνοιγμα νέου είδους στο Kiosk Manager και τιμολόγια κατευθείαν από το myDATA · CODE / AWAITING CI · LAB NOT TESTED
 
 Owner: σελίδα Claude. Branch `feat/invoicepass-new-item-20261229`. Λεπτομέρειες: `CHECKPOINTS/CHANGES/2026-12-29-invoicepass-new-item.md`.
+
+## 29/12/2026 — InvoicePass 1.15: αυτόματα κάθε 4 ώρες, myDATA και φωτογραφίες Viber · CODE / AWAITING CI · LAB NOT TESTED
+
+Owner: σελίδα Claude. Branch `feat/invoicepass-auto-20261229`. Λεπτομέρειες: `CHECKPOINTS/CHANGES/2026-12-29-invoicepass-auto.md`.

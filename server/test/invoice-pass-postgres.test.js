@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
+import JSZip from 'jszip';
 import express from 'express';
 import sharp from 'sharp';
 import {checkPhoto, createPhotoReader, buildCards, matchLine, matchPhoto, numberOf, validTaxId, AMOUNT_ONLY, myDataInvoices} from '../src/services/invoicepass-photos.js';
@@ -146,6 +147,12 @@ test('InvoicePass over HTTP/PG: pairing once, own store only, one runner, repeat
 
     // Πελάτης μόνο του InvoicePass: χωρίς κατάστημα στο MyWorkStation, μόνο από Super Admin, σταματά όταν κλείσει η συνδρομή
     for (const user of ['owner', 'staff', 'pos', 'manager']) assert.equal((await call('GET', '/clients', {user})).status, 403);
+    // Η σελίδα του Super Admin: λίστα και εγκατάσταση, με τα ίδια αρχεία που παίρνει η ενημέρωση
+    assert.equal((await call('GET', '/clients/setup', {user: 'owner'})).status, 403); assert.deepEqual((await call('GET', '/clients', {user: 'root'})).data.stores.sort(), ['foreign', 'kat', 'other']);
+    const kit = (await call('GET', '/clients/setup', {user: 'root'})).data, unzipped = await JSZip.loadAsync(Buffer.from(kit.content, 'base64')), rel = invoicePassRelease(); assert.equal(kit.version, rel.version);
+    assert.deepEqual(Object.keys(unzipped.files).filter(n => !n.endsWith('/')).sort(), ['EGKATASTASI.cmd', 'InvoicePass.ps1', 'egkatastasi.ps1', 'ekkinisi.ps1', 'perasma.ps1', 'syndesi.ps1'].map(n => 'InvoicePass-Setup/' + n).sort());
+    for (const f of rel.files) assert.equal((await unzipped.file('InvoicePass-Setup/' + f.name).async('nodebuffer')).toString('base64'), f.content);
+    assert.deepEqual([...(await unzipped.file('InvoicePass-Setup/egkatastasi.ps1').async('nodebuffer')).subarray(0, 3)], [0xef, 0xbb, 0xbf]); assert.match(await unzipped.file('InvoicePass-Setup/EGKATASTASI.cmd').async('string'), /^@echo off\r\n/);
     assert.equal((await call('POST', '/clients', {user: 'root', body: {name: 'ΒΟΥΛΑ', taxId: '12'}})).status, 400);
     const client = await call('POST', '/clients', {user: 'root', body: {name: 'Κυλικείο Βούλας', taxId: '801770043'}}); assert.equal(client.status, 201);
     assert.equal((await call('POST', '/clients', {user: 'root', body: {name: 'ΚΥΛΙΚΕΙΟ ΒΟΥΛΑΣ', taxId: '801770043'}})).status, 409);
@@ -193,6 +200,14 @@ test('InvoicePass over HTTP/PG: pairing once, own store only, one runner, repeat
     assert.equal((await choose({card: null, cardCode: null, pieces: 1})).status, 200); l1 = await line1(); assert.deepEqual([l1.state, l1.card], ['CREATE', null]);
     assert.equal((await call('GET', `/stores/kat/photos/${shot.data.photoId}`, {user: 'owner'})).status, 404); assert.equal((await call('GET', `/stores/${cid}/photos`, {user: 'owner'})).status, 404);
     assert.equal((await call('POST', `/device/photos/${shot.data.photoId}/dismiss`, {token: ctoken})).status, 200); assert.equal((await call('POST', '/device/photos', {token: ctoken})).data.photos.length, 1);
+    // Αυτόματα από το Viber: μένει μόνο ό,τι δεν δίνει το myDATA. Όσες έστειλε ο χρήστης μένουν.
+    const peek = async () => (await call('POST', '/device/reads', {token: ctoken, body: {peek: true}})).data.fresh, viber = async tint => assert.ok((await call('POST', '/device/photos/add', {token: ctoken, body: {images: [await jpg(tint)], source: 'VIBER'}})).data.photoId);
+    const shown = async want => {let got; for (let n = 0; n < 60; n++) {got = (await call('POST', '/device/photos', {token: ctoken})).data.photos; if (got.every(x => x.status === 'READ') && String(got.map(x => x.source)) === String(want)) return got; await new Promise(r => setTimeout(r, 40));} assert.deepEqual(got.map(x => x.source), want);};
+    assert.equal((await call('POST', '/device/next', {token: ctoken})).data.taxId?.length, 9); assert.equal(await peek(), false);
+    await viber('gold'); const [manual] = await shown(['COMPUTER']); await call('POST', `/device/photos/${manual.photoId}/dismiss`, {token: ctoken}); await viber('navy'); await shown(['VIBER']); await viber('olive'); await shown(['VIBER']);
+    const known = await call('POST', '/device/reads', {token: ctoken}); await call('POST', `/device/reads/${known.data.read.readId}/start`, {token: ctoken});
+    assert.equal((await call('POST', `/device/reads/${known.data.read.readId}/result`, {token: ctoken, body: {ok: true, log: '', data: {mydata: {cols: MY, rows: myRow('500', ['55', '28/12/2026', '1.1', '10,00 €', '1,30 €', '11,30 €'], [['', '', '', '', '', '', '']], 'ΠΕΡΑΣΜΕΝΟ')}}}})).status, 200);
+    await shown([]); await viber('teal'); await shown([]); assert.equal(await peek(), true);
     assert.notEqual((await call('POST', '/device/photos/qr', {token: ctoken, body: {renew: true}})).data.url, qr.data.url); assert.equal((await call('POST', '/foto/list', {token: ptoken})).status, 401);
 
     const pair = async name => {
