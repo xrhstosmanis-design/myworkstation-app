@@ -590,11 +590,77 @@ function New-Draft($main, [int]$procId, [string]$code) {
 }
 
 # Φέρνει την κάρτα με barcode. $true αν βρέθηκε η σωστή.
+$script:codeMiss = 0
 function Card-Fits([string]$name, $line) { if ($line.Exact) { return (Plain $name) -eq (Plain ([string]$line.Name)) }; return (Name-Fits $name ([string]$line.Name)) }
+# Ο μεγάλος φακός δίπλα στο «Είδος»: το δεξιότερο εικονίδιο της ίδιας σειράς, κοντά στο πεδίο. Πιο δεξιά είναι τα εικονίδια της φόρμας, που δεν τα θέλουμε.
+function Item-Lens($kids, $field) {
+  $h = $field.B - $field.T; $mid = ($field.T + $field.B) / 2
+  $c = @($kids | Where-Object { $_.Cls -notlike '*EDIT*' -and $_.On -and -not $_.Text.Trim() -and $_.L -ge ($field.R - 4) -and $_.R -le ($field.R + 6 * $h) -and $_.T -le $mid -and $_.B -ge $mid -and ($_.R - $_.L) -ge 0.5 * $h -and ($_.R - $_.L) -le 3 * $h } | Sort-Object R -Descending)
+  if ($c.Count -lt 2) { return $null }; return $c[0]
+}
+# Πού είναι το τικ της γραμμής: το κελί ακριβώς αριστερά από την περιγραφή
+function Tick-Point($cells, $name, $row) {
+  $left = @($cells | Where-Object { $_.R -le ($name.L + 3) -and ($_.R - $_.L) -ge 8 } | Sort-Object R -Descending)
+  $y = [int](($name.T + $name.B) / 2)
+  if ($left.Count) { return @{ X = [int](($left[0].L + $left[0].R) / 2); Y = $y } }
+  return @{ X = [int]($name.L - 0.7 * ($row.B - $row.T)); Y = $y }
+}
+function Rect-Of($el) { $r = $el.Current.BoundingRectangle; if ($r.IsEmpty) { return $null }; return @{ L = $r.Left; T = $r.Top; R = $r.Right; B = $r.Bottom } }
+# Βρίσκει το είδος με το όνομα, όπως ο χρήστης: όνομα στο «Είδος», μεγάλος φακός, τικ στη γραμμή (βίντεο ιδιοκτήτη, Βούλα 29/12/2026). Το πεδίο με ENTER δέχεται μόνο barcode.
+# Δέχεται μόνο κάρτα με ακριβώς το ίδιο όνομα. Αν υπάρχουν δύο με το ίδιο όνομα, αποφασίζει ο εσωτερικός κωδικός.
+function Search-Item($win, [int]$procId, $line) {
+  $c = Card ([IpWin2]::Kids($win)); if ($c -and (Card-Fits $c.Name $line)) { $line | Add-Member -NotePropertyName Card -NotePropertyValue $c.Name -Force; Log "Κάρτα (ήδη ανοιχτή): $($c.Text)"; return $true }
+  $name = ([string]$line.Name).Trim(); $inner = @(@($line.Barcodes) | Where-Object { "$_".Trim() -and (Plain "$_") -ne (Plain $name) -and "$_" -notmatch '^\d{8,14}$' })
+  if (-not [IpWin2]::Front($win)) { throw 'Δεν ήρθε μπροστά η φόρμα.' }
+  $field = Field ([IpWin2]::Kids($win)) 'Είδος:'
+  # Αν το πεδίο δεν χωρά ολόκληρο το όνομα, φτάνει η αρχή του: η λίστα ελέγχεται μετά με το πλήρες όνομα
+  try { Type-In $win $field $name '' } catch { $got = [IpWin2]::Text($field.H); if ($got.Length -lt 4 -or -not $name.StartsWith($got)) { throw } }
+  $lens = Item-Lens ([IpWin2]::Kids($win)) $field; if (-not $lens) { Describe $win; throw 'Δεν βρήκα τον φακό δίπλα στο «Είδος».' }
+  $before = Mine $procId
+  if (-not [IpWin2]::ClickPid([uint32]$procId, [int](($lens.L + $lens.R) / 2), [int](($lens.T + $lens.B) / 2))) { throw 'Κάτι είναι πάνω από τον φακό του είδους.' }
+  $w = $null
+  for ($i = 0; $i -lt 24 -and -not $w; $i++) {
+    Start-Sleep -Milliseconds 500; $new = Fresh $procId $before
+    if ($new.Count -gt 1 -or ($new.Count -and $i -gt 4 -and -not @([IpWin2]::Kids($new[0]) | Where-Object { $_.Text.Trim() -eq 'Αναζήτηση είδους' }).Count)) { foreach ($n in $new) { Describe $n }; throw 'Ο φακός άνοιξε άλλο παράθυρο. Δεν απάντησα.' }
+    if ($new.Count -and @([IpWin2]::Kids($new[0]) | Where-Object { $_.Text.Trim() -eq 'Αναζήτηση είδους' }).Count) { $w = $new[0] }
+  }
+  if (-not $w) { throw 'Δεν άνοιξε η «Αναζήτηση είδους».' }
+  $rows = @(); $hit = @(); $last = -1
+  for ($i = 0; $i -lt 16; $i++) {
+    Start-Sleep -Milliseconds 600; $rows = @(Grid $w 'Περιγραφή'); $hit = @($rows | Where-Object { Card-Fits "$($_.Cells['Περιγραφή'])" $line })
+    if ($rows.Count -eq $last -and ($hit.Count -or $i -ge 6)) { break }; $last = $rows.Count
+  }
+  if ($hit.Count -gt 1 -and $inner.Count) { $same = @($hit | Where-Object { "$($_.Cells['Εσωτ. κωδικός'])".Trim() -eq "$($inner[0])".Trim() }); if ($same.Count) { $hit = $same } }
+  if ($hit.Count -ne 1) {
+    Log "   Αναζήτηση «$name»: $($rows.Count) είδη, $($hit.Count) με αυτό το όνομα" 'Yellow'
+    [IpWin2]::Shut($w); Start-Sleep -Seconds 1; if ([IpWin2]::IsWindowVisible($w)) { throw 'Η «Αναζήτηση είδους» δεν έκλεισε.' }
+    $field = Field ([IpWin2]::Kids($win)) 'Είδος:'; if ([IpWin2]::Text($field.H)) { $null = [IpWin2]::SetText($field.H, '') }; return $false
+  }
+  $el = $hit[0].El; $p = $null; if ($el.TryGetCurrentPattern([Windows.Automation.ScrollItemPattern]::Pattern, [ref]$p)) { try { $p.ScrollIntoView() } catch { }; Start-Sleep -Milliseconds 400 }
+  $row = Rect-Of $el; $desc = @($el.FindAll($TS::Children, (Cond ($AE::NameProperty) 'Περιγραφή'))); if (-not $desc.Count) { throw 'Δεν βρήκα την περιγραφή στη λίστα.' }; $nameAt = Rect-Of $desc[0]
+  if (-not $row -or -not $nameAt) { throw 'Η γραμμή του είδους δεν φαίνεται στη λίστα.' }
+  $cells = @($el.FindAll($TS::Children, [Windows.Automation.Condition]::TrueCondition) | ForEach-Object { Rect-Of $_ } | Where-Object { $_ })
+  $at = Tick-Point $cells $nameAt $row
+  for ($try = 0; $try -lt 2 -and [IpWin2]::IsWindowVisible($w); $try++) {
+    $null = [IpWin2]::Front($w); if (-not [IpWin2]::ClickPid([uint32]$procId, $at.X, $at.Y)) { throw 'Κάτι είναι πάνω από το τικ του είδους.' }
+    for ($i = 0; $i -lt 10 -and [IpWin2]::IsWindowVisible($w); $i++) { Start-Sleep -Milliseconds 400 }
+  }
+  if ([IpWin2]::IsWindowVisible($w)) {
+    Log "   Το τικ δεν έπιασε στο $($at.X),$($at.Y). Γραμμή $([int]$row.L)-$([int]$row.R), όνομα από $([int]$nameAt.L), κελιά: $(@($cells | ForEach-Object { "$([int]$_.L)-$([int]$_.R)" }) -join ' ')" 'Yellow'
+    [IpWin2]::Shut($w); throw 'Δεν μπόρεσα να διαλέξω το είδος από τη λίστα.'
+  }
+  for ($i = 0; $i -lt 15; $i++) {
+    $c = Card ([IpWin2]::Kids($win)); if ($c -and (Card-Fits $c.Name $line)) { $line | Add-Member -NotePropertyName Card -NotePropertyValue $c.Name -Force; Log "Κάρτα: $($c.Text)"; return $true }
+    Start-Sleep -Milliseconds 400
+  }
+  throw "Διάλεξα «$name» και η φόρμα δείχνει «$($c.Name)». Δεν πρόσθεσα τη γραμμή."
+}
 function Load-Card($win, [int]$procId, $line) {
   # Αν τα barcodes του είδους είναι σε δύο κάρτες, προτιμά αυτήν με ακριβώς το ίδιο όνομα
   # Exact: από φωτογραφία, όπου μπορεί να γράψει κωδικό ή όνομα. Δέχεται μόνο κάρτα με ακριβώς το ίδιο όνομα, αλλιώς δοκιμάζει το επόμενο.
   $all = @($line.Barcodes); $near = $null; $exact = [bool]$line.Exact
+  # Χωρίς barcode: πρώτα ο κωδικός του προμηθευτή, που το Kiosk Manager κρατά στην κάρτα, και μετά αναζήτηση με το όνομα. Αν δύο φορές δεν τον δέχτηκε, δεν τον ξαναδοκιμάζει σε αυτό το πέρασμα.
+  $own = ''; if ($exact) { $all = @($all | Where-Object { "$_" -match '^\d{8,14}$' }); if ($script:codeMiss -lt 2 -and "$($line.Code)" -match '^[\p{L}\p{Nd}][\p{L}\p{Nd}\-./]+$') { $own = "$($line.Code)"; $all += $own }; if (-not $all.Count) { return (Search-Item $win $procId $line) } }
   for ($bi = 0; $bi -le $all.Count; $bi++) {
     if ($bi -eq $all.Count) { if (-not $near) { break }; $bc = $near } else { $bc = $all[$bi] }
     if (-not [IpWin2]::Front($win)) { throw 'Δεν ήρθε μπροστά η φόρμα.' }
@@ -630,6 +696,7 @@ function Load-Card($win, [int]$procId, $line) {
         $okb = @($nk | Where-Object { $_.Cls -like '*BUTTON*' -and $_.Text.Trim() })
         if ($txt -match 'δεν (βρέθηκ|υπάρχ|εντοπίστηκ)' -and ($no.Count -eq 1 -or $okb.Count -eq 1)) {
           $b = $okb[0]; if ($no.Count -eq 1) { $b = $no[0] }
+          if ($own -and $bc -eq $own) { $script:codeMiss++ }
           Log "   $($bc): $($txt.Trim())"; Safe-Press $b; Start-Sleep -Milliseconds 800; break
         }
         foreach ($n in $new) { Describe $n }
@@ -638,7 +705,7 @@ function Load-Card($win, [int]$procId, $line) {
       $c = Card ([IpWin2]::Kids($win))
       if ($c -and $c.Text -ne $old) {
         if (-not $exact -and $bi -lt ($all.Count - 1) -and (Name-Fits $c.Name $line.Name) -and (Plain $c.Name) -ne (Plain $line.Name)) { if (-not $near) { $near = $bc }; Log "   $($bc): $($c.Name), δοκιμάζω και το άλλο barcode"; break }
-        if (Card-Fits $c.Name $line) { $line | Add-Member -NotePropertyName Card -NotePropertyValue $c.Name -Force; Log "Κάρτα: $($c.Text)"; return $true }
+        if (Card-Fits $c.Name $line) { if ($own -and $bc -eq $own) { $script:codeMiss = -1000; Log "   Βρέθηκε με τον κωδικό προμηθευτή $own" }; $line | Add-Member -NotePropertyName Card -NotePropertyValue $c.Name -Force; Log "Κάρτα: $($c.Text)"; return $true }
         if ($exact) { Log "   $($bc): βγάζει «$($c.Name)», δεν είναι αυτό"; break }
         throw "ΑΚΡΗ: Το barcode $bc είναι στο Kiosk Manager το «$($c.Name)» και όχι το «$($line.Name)». Δεν πρόσθεσα τη γραμμή."
       }
@@ -652,6 +719,7 @@ function Load-Card($win, [int]$procId, $line) {
     $code = Field ([IpWin2]::Kids($win)) 'Είδος:'
     if ([IpWin2]::Text($code.H)) { $null = [IpWin2]::SetText($code.H, ''); Start-Sleep -Milliseconds 300 }
   }
+  if ($exact) { return (Search-Item $win $procId $line) }
   return $false
 }
 

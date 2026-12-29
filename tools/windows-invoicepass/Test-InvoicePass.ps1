@@ -90,6 +90,12 @@ try {
   Must ($im.Width -eq 2400 -and $im.Height -eq 1200 -and $im2.Width -eq 1200 -and $im2.Height -eq 2400) 'η φωτογραφία μικραίνει και γυρίζει όρθια'
   Save-Folder $d $pf ([DateTime]::UtcNow.AddDays(-1).Ticks); $np = New-Photos (Read-Folder $d); Save-Folder $d $pf ([DateTime]::UtcNow.AddMinutes(1).Ticks)
   Must ($np.Count -eq 2 -and (New-Photos (Read-Folder $d)).Count -eq 0 -and (New-Photos $null).Count -eq 0) 'ο φάκελος δείχνει μόνο τις νέες φωτογραφίες'
+  # Αναζήτηση είδους με το όνομα: ποιος είναι ο φακός και πού είναι το τικ (θέσεις από φωτογραφία και βίντεο του ιδιοκτήτη)
+  $b = { param($l, $t, $r, $bt, $x = '', $c = 'WindowsForms10.BUTTON.app') @{ L = $l; T = $t; R = $r; B = $bt; Text = $x; Cls = $c; On = $true } }; $fl = & $b 222 166 430 198 '' 'WindowsForms10.EDIT.app'
+  $form = @($fl, (& $b 440 166 472 198), (& $b 484 162 525 202), (& $b 1846 142 1878 174), (& $b 1846 198 1878 230), (& $b 440 213 472 245), (& $b 122 164 219 199 'Είδος:'))
+  Must ((Item-Lens $form $fl).L -eq 484 -and -not (Item-Lens @($fl, (& $b 440 166 472 198)) $fl)) 'βρίσκει τον φακό δίπλα στο είδος'
+  $cl = @(@{ L = 0; T = 340; R = 90; B = 410 }, @{ L = 90; T = 340; R = 630; B = 375 }, @{ L = 90; T = 375; R = 630; B = 410 }, @{ L = 630; T = 340; R = 660; B = 410 }); $tp = Tick-Point $cl $cl[1] @{ L = 0; T = 340; R = 900; B = 410 }; $tq = Tick-Point @($cl[1]) $cl[1] @{ L = 0; T = 340; R = 900; B = 410 }
+  Must ($tp.X -eq 45 -and $tp.Y -eq 357 -and $tq.X -eq 41) 'βρίσκει το τικ της γραμμής'
   # Κάθε κατάστημα τον φάκελό του, και τα περασμένα που ανοίγει για να μάθει κωδικούς
   $k1 = Keep-Photo "$pf/a.jpg" 'ΚΥΛ. ΒΟΥΛΑΣ: 1/2.' "$root/foto"; $k2 = Keep-Photo "$pf/a.jpg" 'ΚΥΛ. ΒΟΥΛΑΣ: 1/2.' "$root/foto"
   Must ((Test-Path -LiteralPath $k1) -and $k1 -eq $k2 -and (Test-Path "$pf/a.jpg") -and (Split-Path (Split-Path (Split-Path $k1)) -Leaf) -eq 'ΚΥΛ. ΒΟΥΛΑΣ 1 2') 'η φωτογραφία αντιγράφεται στον φάκελο του καταστήματος'
