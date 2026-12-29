@@ -1,0 +1,38 @@
+// 28/12/2026 — Ευρετήρια ανάγνωσης για τον υπολογισμό κόστους αγοράς (είδη κάτω του κόστους, λίστα ειδών).
+// Χωρίς αυτά διαβάζεται όλο το ιστορικό ενεργειών και όλες οι κινήσεις των ειδών για λίγες ή καμία διόρθωση.
+//
+// CONCURRENTLY: δεν σταματά εγγραφές, άρα ούτε πωλήσεις, όσο χτίζεται. Γι' αυτό τρέχει έξω από συναλλαγή και
+// αφού έχει ξεκινήσει ο server. Αποτυχία δεν επηρεάζει τίποτα: τα ερωτήματα δουλεύουν όπως πριν και
+// ξαναδοκιμάζει στην επόμενη εκκίνηση. Ένα μισό (invalid) ευρετήριο αφαιρείται πριν ξαναχτιστεί.
+export const READ_INDEXES=Object.freeze([
+  {name:'StoreOperatorAudit_cost_correction_idx',table:'StoreOperatorAudit',
+    on:`("storeId") WHERE "eventType"='PURCHASE_HISTORICAL_COST_CORRECTED'`},
+  {name:'StockMovement_pack_correction_idx',table:'StockMovement',
+    on:`("storeId","productId") WHERE "movementType"='PURCHASE_PACK_CORRECTION'`}
+]);
+
+export async function ensureReadIndexes(db,{indexes=READ_INDEXES,log=console}={}){
+  const results=[];
+  for(const {name,table,on} of indexes){
+    try{
+      const [state]=await db.$queryRaw`
+        SELECT pg_catalog.to_regclass(${`"${table}"`}) IS NOT NULL AS "tableExists",
+          (SELECT i."indisvalid" FROM pg_catalog.pg_index i WHERE i."indexrelid"=pg_catalog.to_regclass(${`"${name}"`})) AS "valid",
+          EXISTS(SELECT 1 FROM pg_catalog.pg_stat_progress_create_index p WHERE p."relid"=pg_catalog.to_regclass(${`"${table}"`})) AS "building"`;
+      if(!state?.tableExists||state.valid===true||state.building){results.push({name,status:!state?.tableExists?'no-table':state.valid===true?'ready':'building'});continue}
+      if(state.valid===false)await db.$executeRawUnsafe(`DROP INDEX CONCURRENTLY IF EXISTS "${name}"`);
+      const started=Date.now();
+      await db.$executeRawUnsafe(`CREATE INDEX CONCURRENTLY IF NOT EXISTS "${name}" ON "${table}" ${on}`);
+      log.log('READ_INDEX_READY',name,`${Date.now()-started}ms`);results.push({name,status:'created'});
+    }catch(error){
+      log.error('READ_INDEX_SKIPPED',name,error?.meta?.code||error?.code||error?.name||'error');results.push({name,status:'failed'});
+    }
+  }
+  return results;
+}
+
+// Πέντε λεπτά μετά την εκκίνηση, όταν έχει τελειώσει η πίεση της νέας έκδοσης.
+export function startReadIndexBootstrap(db,{delayMs=300000,...options}={}){
+  const timer=setTimeout(()=>void ensureReadIndexes(db,options),delayMs);
+  timer.unref?.();return ()=>clearTimeout(timer);
+}

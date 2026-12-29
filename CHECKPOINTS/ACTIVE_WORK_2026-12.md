@@ -2,6 +2,157 @@
 
 Συνέχεια του [`ACTIVE_WORK_2026.md`](ACTIVE_WORK_2026.md), που έφτασε τα ~460 KB και παραμένει **ανέπαφο ιστορικό** (358 εγγραφές έως 18/12/2026). Εφαρμογή του κοινού κανόνα συνέχειας στο [`COMMON_WORK_RULE.md`](../docs/roadmap/COMMON_WORK_RULE.md): όταν το Markdown μεγαλώσει, συνεχίζουμε σε νέο αρχείο με σύνδεσμο προς το προηγούμενο.
 
+## 28/12/2026 — Entersoft «Paperless» χωρίς μονάδα (036891430) · ASSIGNED Claude · AWAITING LAB
+
+Branch `claude/entersoft-paperless-nounit-1798497081`. ΚΑΤ: 8 τιμολόγια 1.4 05–06/2026. [Checkpoint](CHANGES/2026-12-28-entersoft-paperless-nounit.md)
+
+## 28/12/2026 — Softone απλή φόρμα s1ecos (ΚΩΣΤΑΡΟΓΛΟΥ) · ASSIGNED Claude · AWAITING LAB
+
+Branch `claude/softone-simple-lines-1798484641`. ΚΑΤ: 30 τιμολόγια 082788067. [Checkpoint](CHANGES/2026-12-28-softone-simple-lines.md)
+
+## 28/12/2026 — Entersoft λιανικής (JUMBO Κ 85421) · ASSIGNED Claude · AWAITING LAB
+
+Branch `claude/entersoft-jumbo-1798481262`. Κυλικείο ΚΑΤ (094173365). [Checkpoint](CHANGES/2026-12-28-entersoft-retail-lines.md)
+## 28/12/2026 — Αυτόματη επανάγνωση πρόχειρων: τα νεότερα πρώτα · ASSIGNED Claude · AWAITING LAB
+
+Branch `claude/prefill-newest-first-1798481426`. ΚΑΤ: 211 παλιά άδεια πρόχειρα εμπόδιζαν τα πρόσφατα. [Checkpoint](CHANGES/2026-12-28-prefill-newest-first.md)
+
+## 28/12/2026 — Πρόχειρα myDATA χωρίς προμηθευτή ή με κατεβασμένο PDF · ASSIGNED Claude · AWAITING CI
+
+Branch `fix/mydata-owner-drafts-20261228`. Μόνο μετά από αίτημα ιδιοκτήτη· όλα τα καταστήματα. [Checkpoint](CHANGES/2026-12-28-mydata-owner-drafts.md)
+
+## 28/12/2026 — Πιστωτικά impact: παραλλαγές φόρμας (GLYKAKI, ΠΡΑΤΤΕΙΝ, ΛΕΥΚΑΔΙΤΗΣ, ΠΡΟΤΥΠΟ ΚΕΝΤΡΟ) · ASSIGNED Claude · AWAITING LAB
+
+Branch `claude/impact-credit-variants-1798474223`. 10 πρόχειρα με αποθηκευμένο PDF. [Checkpoint](CHANGES/2026-12-28-impact-credit-variants.md)
+
+
+## 28/12/2026 — Super Admin: άδειασμα καταλόγου καταστήματος · ASSIGNED Claude · AWAITING CI
+
+Branch `feat/store-catalog-empty-20261228`. Για παράδοση κενού καταστήματος (ΠΑΝΟΡΜΟΥ). Η έκδοση δεν διαγράφει τίποτα μόνη της. [Checkpoint](CHANGES/2026-12-28-store-catalog-empty.md)
+
+## 28/12/2026 — Αναγνώστης Entersoft «Paperless» (ΚΑΡΑΔΗΜΑΣ 1.4) · ASSIGNED Claude · AWAITING LAB
+
+Branch `claude/entersoft-paperless-1798447536`. 0 52115239 ΠΑΝΟΡΜΟΥ (027001254). [Checkpoint](CHANGES/2026-12-28-entersoft-paperless-lines.md)
+## 28/12/2026 — Κουμπί «Μοίρασε τον ΕΦΚ» · ASSIGNED Claude · AWAITING CI
+
+Branch `feat/excise-line-allocate-20261228`. Η γραμμή ΕΦΚ μοιράζεται στα είδη από το κατάστημα, σε μία κίνηση. [Checkpoint](CHANGES/2026-12-28-excise-split-button.md)
+
+## 28/12/2026 — Αναγνώστης Epsilon φόρμα 159 (Ε.Ι. ΠΑΠΑΔΟΠΟΥΛΟΣ) · ASSIGNED Claude · AWAITING LAB
+
+Branch `claude/epsilon-tm-lines-1798445652`. 8 πρόχειρα ΠΑΝΟΡΜΟΥ (094031399). [Checkpoint](CHANGES/2026-12-28-epsilon-tm-lines.md)
+
+## 29/12/2026 — Οριστική διαγραφή κρυμμένων κατηγοριών · ASSIGNED Claude · AWAITING LAB
+
+Branch `claude/category-delete-empty`. Daily Bite. [Checkpoint](CHANGES/2026-12-29-category-delete-hidden.md)
+
+## 29/12/2026 — Διάταξη κατηγοριών με σύντομους κωδικούς · ASSIGNED Claude · AWAITING LAB
+
+Branch `feature/category-layout-short-ids`. Daily Bite: 8.432 είδη. [Checkpoint](CHANGES/2026-12-29-category-layout-short-ids.md)
+
+## 29/12/2026 — Μετακίνηση κουμπιού κατηγορίας POS · ASSIGNED Claude · AWAITING LAB
+
+Branch `feat/pos-category-order-20261229`. Αχαρνών 309: ΕΙΣΙΤΗΡΙΑ πρώτα. [Checkpoint](CHANGES/2026-12-29-pos-category-move.md)
+
+## 29/12/2026 — Κουμπιά POS που ακολουθούν την κατηγορία · ASSIGNED Claude · AWAITING LAB
+
+Branch `feature/pos-category-follow`. ΚΑΤ: 20 κουμπιά. [Checkpoint](CHANGES/2026-12-29-pos-category-follow.md)
+
+## 28/12/2026 — Μαζική διάταξη κατηγοριών (Super Admin) · ASSIGNED Claude · AWAITING LAB
+
+Branch `feat/category-layout-20261228`. Δημιουργία κατηγοριών και μετακίνηση καρτών ΚΑΤ και DAILY BITE· το seed εκκίνησης του ΚΑΤ δεν ξαναγράφει κατηγορία. [Checkpoint](CHANGES/2026-12-28-category-layout.md)
+
+## 27/12/2026 — Αναγνώστης impact για τιμολόγια 1.1 (πακέτα/τεμάχια) · ASSIGNED Claude · AWAITING LAB
+
+Branch `claude/impact-invoices-1798405776`. ΤΙΜ 1261 και ΤΙΜ 1485 (ΠΑΝΟΡΜΟΥ, 999802052). [Checkpoint](CHANGES/2026-12-27-impact-invoice-lines.md)
+
+## 27/12/2026 — Σχεδιασμός ετικέτας ραφιού ανά κατάστημα · ASSIGNED Claude · AWAITING LAB
+
+Branch `feat/label-designer-20261227`. Super Admin → Ρυθμίσεις ετικέτας. Χωρίς αποθηκευμένο σχέδιο η ετικέτα μένει όπως ήταν. [Checkpoint](CHANGES/2026-12-27-label-designer.md)
+
+## 27/12/2026 — Αναγνώστης Softone (s1ecos) κιβώτια/τεμάχια · ASSIGNED Claude · AWAITING LAB
+
+Branch `claude/softone-carton-1798396613`. ΤΙΜ 7523 PREMIUM BRANDS (Λυκόβρυση, 92,93 €). Το Γ 087887 μένει όπως είναι: οι γραμμές του σβήστηκαν από τον χειριστή. [Checkpoint](CHANGES/2026-12-27-softone-carton-lines.md)
+
+## 28/12/2026 — Ευρετήρια για διορθώσεις κόστους αγοράς · ASSIGNED Claude · AWAITING CI
+
+Branch `fix/cost-correction-index-20261228`. Δύο μερικά ευρετήρια (`StoreOperatorAudit`, `StockMovement`) με CONCURRENTLY μετά την εκκίνηση. Merge μόνο με ναι του ιδιοκτήτη. [Checkpoint](CHANGES/2026-12-28-cost-correction-indexes.md)
+
+## 27/12/2026 — Καταχώρηση τιμολογίου: αργός έλεγχος διπλού έβγαζε εσωτερικό σφάλμα · ASSIGNED Claude · AWAITING CI
+
+Branch `fix/invoice-duplicate-check-speed-20261227`. Όλα τα καταστήματα. [Checkpoint](CHANGES/2026-12-27-invoice-duplicate-check-speed.md)
+
+## 28/12/2026 — Λίστα ειδών: πρώτα η σελίδα, μία ανάγνωση ιστορικού · ASSIGNED Claude · AWAITING CI
+
+Branch `fix/product-list-margin-speed-20261228`. `inventory-archive.js`, χωρίς αλλαγή σχήματος. [Checkpoint](CHANGES/2026-12-28-product-list-page-first.md)
+
+## 27/12/2026 — Πιστωτικά impact: δύο ακόμη παραλλαγές φόρμας · ASSIGNED Claude · AWAITING LAB
+
+Branch `claude/impact-credits-1798359434`. ΠΤΠ1 8392 και ΠΤ- 838 (Λυκόβρυση). Το ΠΕΚΠ- 326 είναι πιστωτικό τζίρου (αξίας) και σκόπιμα δεν διαβάζεται. [Checkpoint](CHANGES/2026-12-27-impact-credit-templates.md)
+
+## 27/12/2026 — Γραμμές ZAGKAS (srv2.parochos.gr) από αναλυτικό XML παρόχου · ASSIGNED Claude · AWAITING LAB
+
+Branch `claude/parochos-detail-1798352224`. 18 κενά πρόχειρα (DAILY BITE 4, Λυκόβρυση 3, ΠΑΝΟΡΜΟΥ 11) θα γεμίσουν αυτόματα στον συγχρονισμό myDATA. [Checkpoint](CHANGES/2026-12-27-parochos-detail-lines.md)
+## 27/12/2026 — Συνταγές καφέ: αφαίρεση από τις κάρτες των τιμολογίων · ASSIGNED Claude · AWAITING CI
+
+Branch `feat/coffee-material-links`. Όλα τα καταστήματα με καφέ, χωρίς αλλαγή μέχρι να ρυθμιστεί το καθένα. [Checkpoint](CHANGES/2026-12-27-coffee-purchase-cards.md)
+
+## 27/12/2026 — Τελευταίες πωλήσεις: μία ανάγνωση κινήσεων · ASSIGNED Claude · AWAITING CI
+
+Branch `fix/recent-sales-speed-20261227`. `store-pos-sale-display.js` (`/sales/recent`, `/sales/journal`), χωρίς αλλαγή σχήματος. [Checkpoint](CHANGES/2026-12-27-recent-sales-ledger-once.md)
+
+## 27/12/2026 — Ενεργοποίηση είδους: ανοίγει και η κεντρική καρτέλα · ASSIGNED Claude · AWAITING CI
+
+Branch `fix/product-activate-master`. Όλα τα καταστήματα. [Checkpoint](CHANGES/2026-12-27-product-activate-central-card.md)
+
+## 27/12/2026 — Αναγνώστης γραμμών invoiceportal.gr (DELI TERRA) κεντρικά · ASSIGNED Claude · AWAITING LAB
+
+Branch `claude/invoiceportal-lines-1798346293`. Περιγραφή από το PDF, ποσότητα/μονάδα/αξίες από το XML. 3 πρόχειρα Λυκόβρυσης (40,23 / 92,89 / 126,22 €). [Checkpoint](CHANGES/2026-12-27-invoiceportal-lines.md)
+
+## 27/12/2026 — Ψεύτικο διπλό σε σταθερές παραγγελίες · ASSIGNED Claude · AWAITING CI
+
+Branch `fix/line-duplicate-distinct-mark-20261227`. [Checkpoint](CHANGES/2026-12-27-line-duplicate-distinct-mark.md)
+
+## 27/12/2026 — Προτάσεις αντιστοίχισης: δικαίωμα Super Admin · ASSIGNED Claude · MERGED #5068
+
+Branch `fix/mapping-suggest-superadmin-20261227`. [Checkpoint](CHANGES/2026-12-27-mapping-suggest-superadmin.md)
+
+## 27/12/2026 — Τεμάχια ανά κιβώτιο: ισχύει η νεότερη διόρθωση · ASSIGNED Claude · AWAITING CI
+
+Branch `fix/newest-pack-rule-20261227`. Όλα τα καταστήματα. [Checkpoint](CHANGES/2026-12-27-newest-pack-rule.md)
+
+## 26/12/2026 — Απλήρωτα τιμολόγια προμηθευτή: από ~30 δευτερόλεπτα σε ~1 · ASSIGNED Claude · AWAITING CI
+
+Branch `fix/open-invoices-speed`. LAB NOT TESTED. [Checkpoint](CHANGES/2026-12-26-open-invoices-speed.md)
+
+## 26/12/2026 — Μαζική εφαρμογή αντιστοιχίσεων σε πρόχειρα και προτάσεις από άλλα καταστήματα · ASSIGNED Claude · AWAITING CI
+
+Branch `feat/bulk-saved-mappings-20261226`. Παίδων και κάθε κατάστημα· «Έτοιμα τιμολόγια» με τα νεότερα πρώτα. [Checkpoint](CHANGES/2026-12-26-bulk-saved-mappings.md)
+
+## 27/12/2026 — Ταμείο: «Πληρωμή βάρδιας / ρεπό» · ASSIGNED Claude · AWAITING CI
+
+Branch `feat/payroll-rest-label-20261227`. Κεντρικά. [Checkpoint](CHANGES/2026-12-27-payroll-rest-label.md)
+
+## 26/12/2026 — Τιμολόγια που έκλεισαν με διόρθωση υπολοίπου δεν βγαίνουν απλήρωτα · ASSIGNED Claude · AWAITING CI
+
+Branch `fix/adjustment-settled-invoices`. Η διόρθωση υπολοίπου προμηθευτή δηλώνει ποια τιμολόγια κλείνει· δεν ξαναπληρώνονται. LAB NOT TESTED. [Checkpoint](CHANGES/2026-12-26-adjustment-settled-invoices.md)
+
+## 26/12/2026 — Ανάλυση αποθέματος: τιμή ανά τεμάχιο, όχι ανά πακέτο · ASSIGNED Claude · DEPLOYED 22:29
+
+Branch `fix/stock-analysis-unit-cost-20261226`. Κοινός κανόνας κόστους με την Αποθήκη, για όλα τα καταστήματα. [Checkpoint](CHANGES/2026-12-26-stock-analysis-unit-cost.md)
+
+Συνέχεια, AWAITING CI: Καταστροφές και απόθεμα ημερομηνίας, branch `fix/waste-snapshot-unit-cost-20261226`. [Checkpoint](CHANGES/2026-12-26-waste-snapshot-unit-cost.md)
+
+## 27/12/2026 — Μισθοδοσία: ημερομηνίες εργασίας και αμοιβής · ASSIGNED Claude · AWAITING CI
+
+Branch `feat/payroll-prorata-20261227`. Κεντρικά. [Checkpoint](CHANGES/2026-12-27-payroll-dates.md)
+
+## 26/12/2026 — Αυτόματη ΠΑΡΟΧΗ σε όλες τις κάρτες (κανόνας κατηγορίας) · ASSIGNED Claude · AWAITING CI
+
+Ο μηχανισμός #5055 DEPLOYED. Ενεργοποίηση σε Διαδόχου, Δράκου, Ψυχικό: `fix/enable-card-fee-20261226`. Κάθε είδος μιας κατηγορίας φέρνει μόνο του στο ταμείο ένα συνοδευτικό είδος, ανά κατάστημα. LAB NOT TESTED. [Checkpoint](CHANGES/2026-12-26-category-companion.md)
+
+## 26/12/2026 — Email καταστήματος: εισερχόμενα διεύθυνσης καταστήματος + αντίγραφο αναφορών · ASSIGNED Claude · AWAITING CI
+
+Branch `feat/store-email-alias-inbox-20261226`. Ο ιδιοκτήτης/υπεύθυνος βλέπει στο σύστημα τα email της διεύθυνσης του καταστήματος· κάθε αναφορά πηγαίνει και εκεί. [Checkpoint](CHANGES/2026-12-26-store-email-inbox-and-copies.md)
 ## 26/12/2026 — Απλό PDF «Email καταστήματος» · ASSIGNED Claude · AWAITING CI
 
 Branch `docs/store-email-guide-20261226`. [Checkpoint](CHANGES/2026-12-26-store-email-guide.md)
@@ -14,6 +165,14 @@ Branch `fix/store-alias-off-20261226`. Το «+» δεν παραδίδεται�
 
 Branch `feat/store-plus-address-20261226`. Αντί για προωθήσεις, διευθύνσεις με «+» στο κεντρικό γραμματοκιβώτιο, ενεργές χωρίς ρύθμιση. [Checkpoint](CHANGES/2026-12-26-store-email-aliases.md)
 
+## 26/12/2026 — Κλείδωμα εισόδου email και 2FA μετά από πολλά λάθη · ASSIGNED Claude · AWAITING CI
+
+Branch `fix/login-attempt-lock-20261226`. 15 λεπτά κλείδωμα, χωρίς αλλαγή σχήματος. [Checkpoint](CHANGES/2026-12-26-login-attempt-lock.md)
+
+## 26/12/2026 — Ενημέρωση βιβλιοθηκών email, εικόνας και PDF · ASSIGNED Claude · AWAITING CI
+
+Branch `fix/library-updates-20261226`. nodemailer, sharp, pdfjs-dist. Το xlsx και το zod μένουν ανοιχτά. [Checkpoint](CHANGES/2026-12-26-library-updates.md)
+
 ## 26/12/2026 — Διεύθυνση email ανά κατάστημα (ψευδώνυμο) · ASSIGNED Claude · AWAITING CI
 
 Branch `feat/store-mailboxes-20261226`. diadoxou@…, kat@… κ.λπ. ως Reply-To στα αιτήματα καρτέλας· ανενεργό μέχρι τις προωθήσεις στη φιλοξενία. [Checkpoint](CHANGES/2026-12-26-store-email-aliases.md)
@@ -24,7 +183,7 @@ Branch `claude/supplier-expense-rule-1798282627`. Νέα πρόχειρα myDATA
 
 ## 26/12/2026 — Ένα barcode ανά εγγραφή (κεντρικά) · παλιές πωλήσεις Δράκου · ASSIGNED Claude · AWAITING CI
 
-Βήμα 1 #5038 DEPLOYED (152 από 156 παλιές γραμμές Δράκου συνδέθηκαν). Βήμα 2 #5040 DEPLOYED. Βήμα 3 `fix/merge-clean-barcodes-20261226`: καθαρά barcode μετά από συγχώνευση και κοινά barcode στη σωστή κάρτα. [Checkpoint](CHANGES/2026-12-26-one-barcode-per-row.md)
+Βήμα 1 #5038 DEPLOYED (152 από 156 παλιές γραμμές Δράκου συνδέθηκαν). Βήμα 2 #5040 DEPLOYED. Βήμα 3 #5045 DEPLOYED. Βήμα 4 #5050 DEPLOYED: υπόλοιπα κοινά barcode και κάρτα Veev One X Strawberry. [Checkpoint](CHANGES/2026-12-26-one-barcode-per-row.md)
 
 ## 26/12/2026 — rapidsign και αυτόματη «Συμπλήρωση»: PASS στην παραγωγή · Claude
 
@@ -57,6 +216,10 @@ Branch `fix/purchase-checks-20261226`. Πέντε διορθώσεις μαζί,
 ## 26/12/2026 — Ακυρωμένη αγορά: ξαναπερνά από το myDATA · ASSIGNED Claude · AWAITING CI
 
 Branch `fix/cancelled-purchase-reentry-20261226`. Οι ακυρωμένες αγορές δεν μετρούν ως «ήδη περασμένες». LAB NOT TESTED. [Checkpoint](CHANGES/2026-12-26-cancelled-purchase-reentry.md)
+
+## 26/12/2026 — Οριστική αγορά χωρίς προμηθευτή: συμπλήρωση από το myDATA · ASSIGNED Claude · AWAITING CI
+
+Branch `fix/missing-supplier-correction-20261226`. Και μετά από επαναφορά ή σε πιστωτικό, μόνο όταν λείπει ο προμηθευτής. LAB NOT TESTED. [Checkpoint](CHANGES/2026-12-26-missing-supplier-correction.md)
 
 ## 25/12/2026 — Αυτόματη «Συμπλήρωση» για πρόχειρα με PDF μετά από νέο αναγνώστη · PASS 26/12 (βλ. κορυφή)
 
@@ -190,6 +353,79 @@ Branch `feat/store-email-20261225`. Αντικαθιστά το #4606. Κεντ�
 ## 26/12/2026 — Chat: φωτογραφία από κινητό με QR (αντικαθιστά #4734)
 
 Κατάσταση: OPEN, αναμονή έγκρισης ιδιοκτήτη για merge. Το κινητό στέλνει φωτογραφία χωρίς σύνδεση και το μήνυμα φεύγει μόνο από την οθόνη του Chat. Λεπτομέρειες: `CHECKPOINTS/CHANGES/chat-phone-photo-qr.md`.
+
+## 26/12/2026 — Επιστροφές εκτός ταμειακής
+
+Κατάσταση: OPEN, αναμονή έγκρισης ιδιοκτήτη για merge. Ανοιχτές επιστροφές, αναμενόμενη διαφορά Ζ και «Τακτοποιήθηκε» στο BackOffice. Λεπτομέρειες: `CHECKPOINTS/CHANGES/register-returns-outside-fiscal.md`.
+
+## 26/12/2026 — myDATA: ένδειξη και προειδοποίηση όταν σταματά η λήψη
+
+Σε PR, περιμένει έγκριση. Λεπτομέρειες: `CHECKPOINTS/CHANGES/2026-12-26-mydata-sync-health.md`.
+
+## 26/12/2026 — Κλείδωμα εκδόσεων εξωτερικών πακέτων
+
+Σε PR, περιμένει έγκριση. Λεπτομέρειες: `CHECKPOINTS/CHANGES/2026-12-26-lock-dependencies.md`.
+
+## 27/12/2026 — Κλείσιμο βάρδιας την ώρα που ανεβαίνει νέα έκδοση
+
+Σε PR, περιμένει έγκριση. Λεπτομέρειες: `CHECKPOINTS/CHANGES/2026-12-27-startup-hot-table-locks.md`.
+
+## 27/12/2026 — Καρτέλες προμηθευτών από email: απομονωμένη ανάγνωση Excel
+
+Σε PR, περιμένει έγκριση. Λεπτομέρειες: `CHECKPOINTS/CHANGES/2026-12-27-statement-spreadsheet-isolation.md`.
+
+## 27/12/2026 — Αναβάθμιση του πακέτου Excel (SheetJS 0.20.3)
+
+Σε PR, περιμένει έγκριση. Λεπτομέρειες: `CHECKPOINTS/CHANGES/2026-12-27-xlsx-0203.md`.
+
+## 27/12/2026 — Αναβάθμιση σε Node 24
+
+Σε PR, περιμένει έγκριση. Λεπτομέρειες: `CHECKPOINTS/CHANGES/2026-12-27-node24.md`.
+
+## 27/12/2026 — Ταμείο: προειδοποίηση αρνητικού margin σε φορτωμένη βάση
+
+Σε PR, περιμένει έγκριση. Λεπτομέρειες: `CHECKPOINTS/CHANGES/2026-12-27-margin-notice-busy-database.md`.
+
+## 27/12/2026 — render.yaml: πραγματικά πακέτα και Node 24
+
+Σε PR, περιμένει έγκριση. Λεπτομέρειες: `CHECKPOINTS/CHANGES/2026-12-27-render-yaml-real-plans.md`.
+
+
+## 28/12/2026 — Υπόλοιπο AI στο POS: σύνδεση της ανάγνωσης
+
+Σε PR, περιμένει έγκριση. Λεπτομέρειες: `CHECKPOINTS/CHANGES/2026-12-28-pos-ai-balance-connected.md`.
+
+## 28/12/2026 — Τελευταίες πωλήσεις: μόνο οι πρόσφατες κινήσεις
+
+Σε PR, περιμένει έγκριση. Λεπτομέρειες: `CHECKPOINTS/CHANGES/2026-12-28-recent-sales-bounded-ledger.md`.
+
+## 28/12/2026 — Ελαφρύτερες περιοδικές αναγνώσεις (myDATA, αρνητικό margin)
+
+Σε PR, περιμένει έγκριση. Λεπτομέρειες: `CHECKPOINTS/CHANGES/2026-12-28-lighter-periodic-reads.md`.
+
+## 28/12/2026 — Αναφορά ταμείου: μία ανάγνωση κινήσεων
+
+Σε PR, περιμένει έγκριση. Λεπτομέρειες: `CHECKPOINTS/CHANGES/2026-12-28-cash-report-single-read.md`.
+
+## 28/12/2026 — Συνδέσεις προμηθευτών: η εκκίνηση προσθέτει μόνο ό,τι λείπει
+
+Σε PR, περιμένει έγκριση. Λεπτομέρειες: `CHECKPOINTS/CHANGES/2026-12-28-supplier-links-startup.md`.
+
+## 28/12/2026 — Εκκίνηση: αφαιρέθηκαν οι ολοκληρωμένες διορθώσεις μίας χρήσης
+
+Σε PR, περιμένει έγκριση. Σταματά και η αυτόματη αφαίρεση αποθέματος ΚΑΤ από παλιές online παραγγελίες. Εκκρεμεί απόφαση για τη διόρθωση των 20 κινήσεων της 27/12. Λεπτομέρειες: `CHECKPOINTS/CHANGES/2026-12-28-startup-one-off-corrections.md`.
+
+## 28/12/2026 — ΚΑΤ: οι συνταγές του καταστήματος μένουν μετά από επανεκκίνηση
+
+Σε PR, περιμένει έγκριση. Επαναφέρει 44 συνταγές και το απόθεμα έξι ειδών. Μετά την εφαρμογή αφαιρείται το `restore-kat-recipes-stock-20261228.js`. Λεπτομέρειες: `CHECKPOINTS/CHANGES/2026-12-28-kat-recipes-restart.md`.
+
+## 29/12/2026 — ΚΑΤ: η εκκίνηση δεν ξαναγράφει όσα άλλαξε το κατάστημα
+
+Σε PR, περιμένει έγκριση. Εκκρεμεί απόφαση για 9 δοκιμαστικούς εργαζόμενους. Λεπτομέρειες: `CHECKPOINTS/CHANGES/2026-12-29-kat-startup-store-choices.md`.
+
+## 29/12/2026 — ΚΑΤ: κλείσιμο 9 δοκιμαστικών καρτελών προσωπικού
+
+Σε PR, περιμένει έγκριση. Μετά την εφαρμογή αφαιρείται το `close-kat-example-staff-20261229.js`. Λεπτομέρειες: `CHECKPOINTS/CHANGES/2026-12-29-kat-example-staff.md`.
 
 ## 24/12/2026 — POS: άσκοπες κλήσεις και σφάλματα που δεν φαίνονταν · ASSIGNED Claude · AWAITING CI
 
@@ -531,9 +767,17 @@ CENTRAL-BACKOFFICE-ACCESS-01, ρητό αίτημα ιδιοκτήτη. Τέσσ
 
 Ο φρουρός των αγορών απέρριπτε το `invoices.create` του προσωπικού. [Checkpoint](CHANGES/2026-12-22-staff-invoice-photo-draft.md)
 
+## 26/12/2026 — «Σύνδεση συνεργατών με Claude» στο σωστό μενού · ASSIGNED Claude · AWAITING LAB
+
+Branch `fix/claude-connect-visible`. [Checkpoint](CHANGES/2026-12-26-claude-connect-visible.md)
+
+## 26/12/2026 — Super Admin: παλιός πελάτης μετά από νέα σύνδεση · ASSIGNED Claude · AWAITING LAB
+
+Branch `fix/stale-support-context`. Κάθε είσοδος/έξοδος Platform Admin σβήνει την προηγούμενη πρόσβαση υποστήριξης. [Checkpoint](CHANGES/2026-12-26-stale-support-context.md)
+
 ## 26/12/2026 — Εβδομαδιαία αναφορά BackOffice στον ιδιοκτήτη · ASSIGNED Claude · AWAITING LAB
 
-Branch `feature/backoffice-activity-report` (#5029). Χρόνος και εργασίες ανά χρήστη BackOffice, κάθε Δευτέρα, μόνο σε καταστήματα με «Σύνδεση με Claude». Κλειστή αρχικά, με ενημέρωση εργαζομένων. LAB NOT TESTED. [Checkpoint](CHANGES/2026-12-26-backoffice-activity-report.md)
+Branch `feature/backoffice-activity-report` (#5029). Χρόνος και εργασίες ανά χρήστη BackOffice, κάθε Δευτέρα, μόνο σε καταστήματα με «Σύνδεση με Claude». Κλειστή αρχικά, με ενημέρωση εργαζομένων. LAB NOT TESTED. [Checkpoint](CHANGES/2026-12-26-backoffice-activity-report.md) LAB 26/12: η ρύθμιση δεν φαινόταν στο μενού· διόρθωση `fix/backoffice-activity-settings-visible`. [Checkpoint διόρθωσης](CHANGES/2026-12-26-backoffice-activity-settings-visible.md)
 
 ## 2026-12-22 — Αποκατάσταση εκκίνησης production (mws_preserve_online_transaction_actor)
 - Κατάσταση: PR ανοιχτό. Τα deploys μετά το ba0a8f9 αποτύγχαναν στον έλεγχο reviewed database guard.
@@ -1050,3 +1294,77 @@ Owner: σελίδα Claude. Branch `fix/older-invoice-cost-20261226`. Έγκρι
 ### Tests
 
 `purchase-order-reopen.test.js` (έξι περιπτώσεις με πραγματική οριστικοποίηση), `owner-diadoxou-costs-postgres.test.js`.
+
+## 26/12/2026 — Ακυρωμένη αγορά δεν μένει στα απλήρωτα · CODE / AWAITING CI · LAB NOT TESTED
+
+Owner: σελίδα Claude. Branch `fix/cancelled-purchase-not-payable-20261226`. Λεπτομέρειες: `CHECKPOINTS/CHANGES/2026-12-26-cancelled-purchase-not-payable.md`.
+
+## 27/12/2026 — Πολλά τιμολόγια φωτογραφημένα σαν ένα · CODE / AWAITING CI · LAB NOT TESTED
+
+Owner: σελίδα Claude. Branch `fix/combined-invoices-duplicate-20261227`. Λεπτομέρειες: `CHECKPOINTS/CHANGES/2026-12-27-combined-invoices-duplicate.md`.
+
+## 27/12/2026 — Έναντι σε τιμολόγιο μόνο από myDATA · CODE / AWAITING CI · LAB NOT TESTED
+
+Owner: σελίδα Claude. Branch `fix/advance-mydata-invoice-20261227`. Λεπτομέρειες: `CHECKPOINTS/CHANGES/2026-12-27-advance-mydata-invoice.md`.
+
+## 27/12/2026 — Διπλή πληρωμή σε κλειστή βάρδια · CODE / AWAITING CI · LAB NOT TESTED
+
+Owner: σελίδα Claude. Branch `fix/duplicate-payment-closed-shift-20261227`. Λεπτομέρειες: `CHECKPOINTS/CHANGES/2026-12-27-duplicate-payment-closed-shift.md`.
+## 2026-12-27 — Ταμπελάκια προσφορών (POS ετικέτες)
+- Branch `promo-shelf-tags`. Checkpoint: `CHECKPOINTS/CHANGES/2026-12-27-promo-shelf-tags.md`. Μόνο ανάγνωση· PDF για καταστήματα.
+
+## 28/12/2026 — InvoicePass: σύνδεση προγράμματος καταστήματος (μόνο ΚΑΤ) · CODE / AWAITING CI · LAB NOT TESTED
+
+Owner: σελίδα Claude. Branch `feat/invoicepass-link-20261228`. Λεπτομέρειες: `CHECKPOINTS/CHANGES/2026-12-28-invoicepass-link.md`.
+
+## 28/12/2026 — InvoicePass: αυτόματη ενημέρωση προγράμματος (μόνο ΚΑΤ) · CODE / AWAITING CI · LAB NOT TESTED
+
+Owner: σελίδα Claude. Branch `feat/invoicepass-update-20261228`. Λεπτομέρειες: `CHECKPOINTS/CHANGES/2026-12-28-invoicepass-update.md`.
+
+## 28/12/2026 — InvoicePass: διάβασμα ειδών και αγορών από το Kiosk Manager (μόνο ΚΑΤ) · CODE / AWAITING CI · LAB NOT TESTED
+
+Owner: σελίδα Claude. Branch `feat/invoicepass-read-20261228`. Λεπτομέρειες: `CHECKPOINTS/CHANGES/2026-12-28-invoicepass-read.md`.
+
+## 28/12/2026 — InvoicePass 1.4: Τιμοκατάλογος και παρτίδες από τα τιμολόγια του MyWorkStation (μόνο ΚΑΤ) · CODE / AWAITING CI · LAB NOT TESTED
+
+Owner: σελίδα Claude. Branch `fix/invoicepass-items-20261228`. Λεπτομέρειες: `CHECKPOINTS/CHANGES/2026-12-28-invoicepass-orders.md`.
+
+## 28/12/2026 — InvoicePass 1.5: καρτέλα «Ακρίβυναν» και αλλαγή λιανικής (μόνο ΚΑΤ) · CODE / AWAITING CI · LAB NOT TESTED
+
+Owner: σελίδα Claude. Branch `feat/invoicepass-prices-20261228`. Λεπτομέρειες: `CHECKPOINTS/CHANGES/2026-12-28-invoicepass-prices.md`.
+
+## 29/12/2026 — InvoicePass 1.6: παράθυρο τιμής που ανοίγει μόνο του (μόνο ΚΑΤ) · CODE / AWAITING CI · LAB NOT TESTED
+
+Owner: σελίδα Claude. Branch `fix/invoicepass-price-window-20261229`. Λεπτομέρειες: `CHECKPOINTS/CHANGES/2026-12-28-invoicepass-prices.md`.
+
+## 29/12/2026 — InvoicePass 1.7: πολλά καταστήματα και διάβασμα myDATA από το Kiosk Manager · CODE / AWAITING CI · LAB NOT TESTED
+
+Owner: σελίδα Claude. Branch `feat/invoicepass-stores-20261229`. Λεπτομέρειες: `CHECKPOINTS/CHANGES/2026-12-29-invoicepass-stores.md`.
+
+## 29/12/2026 — InvoicePass: πελάτες χωρίς κατάστημα στο MyWorkStation · CODE / AWAITING CI · LAB NOT TESTED
+
+Owner: σελίδα Claude. Branch `feat/invoicepass-clients-20261229`. Λεπτομέρειες: `CHECKPOINTS/CHANGES/2026-12-29-invoicepass-clients.md`.
+
+## 29/12/2026 — InvoicePass 1.8: μήνυμα για την ομαδική μετά την αλλαγή τιμών · CODE / AWAITING CI · LAB NOT TESTED
+
+Owner: σελίδα Claude. Branch `feat/invoicepass-message-20261229`. Λεπτομέρειες: `CHECKPOINTS/CHANGES/2026-12-29-invoicepass-message.md`.
+
+## 29/12/2026 — InvoicePass 1.9: τιμολόγια από φωτογραφία, Viber και κινητό με QR · CODE / AWAITING CI · LAB NOT TESTED
+
+Owner: σελίδα Claude. Branch `feat/invoicepass-photos-20261229`. Λεπτομέρειες: `CHECKPOINTS/CHANGES/2026-12-29-invoicepass-photos.md`.
+
+## 29/12/2026 — InvoicePass 1.10: λήψη από το myDATA πριν διαβάσει · CODE / AWAITING CI · LAB NOT TESTED
+
+Owner: σελίδα Claude. Branch `feat/invoicepass-mydata-fetch-20261229`. Λεπτομέρειες: `CHECKPOINTS/CHANGES/2026-12-29-invoicepass-mydata-fetch.md`.
+
+## 29/12/2026 — InvoicePass 1.11: οι φωτογραφίες εμφανίζονται μόνες τους · CODE / AWAITING CI · LAB NOT TESTED
+
+Owner: σελίδα Claude. Branch `feat/invoicepass-photo-refresh-20261229`. Λεπτομέρειες: `CHECKPOINTS/CHANGES/2026-12-29-invoicepass-photo-refresh.md`.
+
+## 29/12/2026 — InvoicePass 1.12: επιλογή κάρτας και μνήμη ανά προμηθευτή · CODE / AWAITING CI · LAB NOT TESTED
+
+Owner: σελίδα Claude. Branch `feat/invoicepass-match-20261229`. Λεπτομέρειες: `CHECKPOINTS/CHANGES/2026-12-29-invoicepass-choices.md`.
+
+## 29/12/2026 — InvoicePass 1.13: πέρασμα τιμολογίου από φωτογραφία · CODE / AWAITING CI · LAB NOT TESTED
+
+Owner: σελίδα Claude. Branch `feat/invoicepass-photo-pass-20261229`. Λεπτομέρειες: `CHECKPOINTS/CHANGES/2026-12-29-invoicepass-photo-pass.md`.

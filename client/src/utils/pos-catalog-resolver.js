@@ -12,7 +12,7 @@ export const matchingStoredCodes=(product,codes)=>{const ids=new Set(productIden
 export function createPosCatalogResolver(products, companyCatalog) {
   const byId = new Map();
   const identifiers = new WeakMap(), names = new WeakMap();
-  const categoryCache = new WeakMap(), countCache = new WeakMap(), quickCache = new WeakMap();
+  const childrenCache = new WeakMap(), categoryCache = new WeakMap(), countCache = new WeakMap(), quickCache = new WeakMap();
   for (const product of products) {
     const rows = byId.get(product.id) || [];
     rows.push(product);
@@ -41,9 +41,25 @@ export function createPosCatalogResolver(products, companyCatalog) {
     } else {
       const name = String(storedCategoryName(button) || button?.label || "").toLocaleLowerCase("el-GR");
       rows = products.filter(product => String(product.categoryName || "").toLocaleLowerCase("el-GR") === name);
+      if (typeof button?.subcategoryName === "string") rows = rows.filter(product => String(product.subcategoryName || "") === button.subcategoryName);
     }
     categoryCache.set(button, rows);
     return rows;
+  };
+  // Κουμπί που ακολουθεί την κατηγορία: οι υποκατηγορίες βγαίνουν από τα είδη του καταστήματος,
+  // ώστε νέο είδος ή νέα υποκατηγορία να εμφανίζεται χωρίς αλλαγή στα πλήκτρα.
+  const categoryChildren = button => {
+    if (!button) return [];
+    if (childrenCache.has(button)) return childrenCache.get(button);
+    let children = storedChildren(button);
+    if (!children.length && button.groupBySubcategory === true && !storedCodes(button).length) {
+      const names = [...new Set(categoryProducts(button).map(product => String(product.subcategoryName || "")))]
+        .sort((a, b) => (a === "") - (b === "") || a.localeCompare(b, "el-GR"));
+      if (names.length > 1) children = names.map((name, index) => ({id: `${button.id || "category"}-sub-${index + 1}`, label: name || "ΧΩΡΙΣ ΥΠΟΚΑΤΗΓΟΡΙΑ",
+        categoryName: storedCategoryName(button) || button.label, subcategoryName: name, color: button.color, productCodes: [], visible: true}));
+    }
+    childrenCache.set(button, children);
+    return children;
   };
   const categoryCount = button => {
     if (countCache.has(button)) return countCache.get(button);
@@ -63,5 +79,5 @@ export function createPosCatalogResolver(products, companyCatalog) {
     quickCache.set(button, product);
     return product;
   };
-  return {categoryProducts, categoryCount, quickProduct};
+  return {categoryProducts, categoryChildren, categoryCount, quickProduct};
 }

@@ -99,7 +99,7 @@ export default function useWorkforceV2Manager({company,store,request}){
     setBusy(`employee-${employee.id}`);setError("");
     try{
       const result=await request(`${base}/employees/${employee.id}/status`,{method:"PATCH",body:JSON.stringify({active:next,confirmed:true,reason:reason.trim()})});
-      setMessage(next?`Ο εργαζόμενος ενεργοποιήθηκε.${result?.tillLogins?" Άνοιξε ξανά και η είσοδός του στο ταμείο.":""}`:`Ο εργαζόμενος απενεργοποιήθηκε χωρίς διαγραφή ιστορικού.${result?.tillLogins?" Έκλεισε και η είσοδός του στο ταμείο.":""}`);await load();
+      setMessage(next?`Ο εργαζόμενος ενεργοποιήθηκε.${result?.tillLogins?" Άνοιξε ξανά και η είσοδός του στο ταμείο.":""}`:`Ο εργαζόμενος απενεργοποιήθηκε χωρίς διαγραφή ιστορικού. Ως τελευταία ημέρα μπήκε η σημερινή, αν δεν υπήρχε άλλη. Αλλάζει από τη Μισθοδοσία.${result?.tillLogins?" Έκλεισε και η είσοδός του στο ταμείο.":""}`);await load();
     }catch(e){setError(e.message)}finally{setBusy("")}
   };
 

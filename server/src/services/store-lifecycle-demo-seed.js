@@ -19,6 +19,15 @@ export async function runLifecycleDemoSeed(db,{companyId,storeId},seed){
  return {skipped:false,value:await seed()};
 }
 
+// The KAT drinks template is written once. After that names, prices, extras, doses and buttons belong to the store,
+// so a restart must not write them again (29/12/2026). A first setup that stopped half way is still completed.
+export async function katPreparationReady(db,companyId){
+ const [column]=await db.$queryRaw`SELECT 1 AS found FROM information_schema.columns WHERE table_schema=current_schema() AND table_name='PreparationProductSettings' AND column_name='recipeProfileVersion'`;
+ if(!column)return false;
+ const [row]=await db.$queryRaw`SELECT COUNT(*)::int AS drinks,COUNT(*) FILTER (WHERE s."recipeProfileVersion">0)::int AS ready FROM "Product" p LEFT JOIN "PreparationProductSettings" s ON s."companyId"=p."companyId" AND s."productId"=p."id" WHERE p."companyId"=${companyId} AND p."sku" LIKE 'MWS-KAT-BEV-%'`;
+ return row.drinks>0&&row.ready===row.drinks;
+}
+
 export async function lifecycleDemoSeedDisabled(db,scope){return (await runLifecycleDemoSeed(db,scope,()=>null)).skipped}
 export async function lifecycleDemoSeedExclusions(tx){
  const schema=(await tx.$queryRawUnsafe('SELECT current_schema() AS name'))[0]?.name;if(!schema)throw Error('Demo seed lifecycle schema unavailable.');

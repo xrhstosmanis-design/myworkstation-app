@@ -19,7 +19,7 @@ async function readCard(grant, ctx, storeId, productId) {
   const row = r.ok && Array.isArray(r.data) ? r.data.find(p => p.id === productId) : null;
   if (!row) return null;
   const stores = (Array.isArray(row.stores) ? row.stores : []).map(s => ({storeId: s.storeId, storeName: s.storeName, salePrice: s.salePrice == null ? null : money(s.salePrice), active: s.active !== false}));
-  return {id: row.id, name: row.name, sku: row.sku ?? null, basePrice: money(row.salePrice || 0), vatRate: Number(row.vatRate ?? 0), vatVerified: Boolean(row.vatVerified), stores,
+  return {id: row.id, name: row.name, sku: row.sku ?? null, active: row.active !== false, basePrice: money(row.salePrice || 0), vatRate: Number(row.vatRate ?? 0), vatVerified: Boolean(row.vatVerified), stores,
     costPrice: row.costPrice == null ? null : Number(row.costPrice)};
 }
 // Περιθώριο: λιανική χωρίς ΦΠΑ έναντι κόστους (χωρίς ΦΠΑ) της καρτέλας.
@@ -28,7 +28,7 @@ const margin = (price, vat, cost) => {
   const net = price / (1 + vat / 100);
   return {netPrice: money(net), marginPercent: Math.round((net - cost) / net * 1000) / 10};
 };
-const fingerprint = card => JSON.stringify([card.basePrice, card.vatRate, card.stores.map(s => [s.storeId, s.salePrice, s.active]).sort()]);
+const fingerprint = card => JSON.stringify([card.active, card.basePrice, card.vatRate, card.stores.map(s => [s.storeId, s.salePrice, s.active]).sort()]);
 
 export const productUpdateTools = [
   {name: 'mws_prepare_product_update', title: 'Προετοιμασία αλλαγής τιμής/ΦΠΑ/κατάστασης ειδών', readOnly: true,
@@ -63,6 +63,10 @@ export const productUpdateTools = [
         const here = card.stores.find(s => s.storeId === storeId);
         if (scope === 'STORE' && !here) {rows.push({productId: item.productId, name: card.name, ok: false, why: 'Το είδος δεν υπάρχει σε αυτό το κατάστημα.'}); continue;}
         const targets = scope === 'STORE' ? [here] : card.stores;
+        // Ενεργό θέλει και την κεντρική καρτέλα: αλλιώς το είδος μένει ανενεργό παντού, ενώ το κατάστημα δείχνει ενεργό.
+        const openCard = item.active === true && !card.active;
+        const others = openCard && scope === 'STORE' ? card.stores.filter(s => s.storeId !== storeId && s.active) : [];
+        if (others.length) {rows.push({productId: item.productId, name: card.name, ok: false, why: `Η κεντρική καρτέλα είναι ανενεργή και θα άνοιγε και σε: ${others.map(s => s.storeName || s.storeId).join(', ')}. Κάνε την αλλαγή με scope=ALL_STORES.`}); continue;}
         const pct = item.changePercent;
         const bump = v => money(Number(v) * (1 + pct / 100));
         const price = item.salePrice !== undefined ? money(item.salePrice) : undefined;
@@ -70,14 +74,15 @@ export const productUpdateTools = [
         const stores = targets.map(s => ({storeId: s.storeId, active: item.active ?? s.active,
           salePrice: pct !== undefined ? bump(s.salePrice ?? card.basePrice) : price ?? s.salePrice}));
         const basePrice = scope === 'ALL_STORES' ? (pct !== undefined ? bump(card.basePrice) : price ?? card.basePrice) : card.basePrice;
-        const body = {basePrice, ...(item.vatRate !== undefined ? {vatRate: item.vatRate, vatVerified: true} : {}), stores};
+        const body = {basePrice, ...(openCard ? {active: true} : {}), ...(item.vatRate !== undefined ? {vatRate: item.vatRate, vatVerified: true} : {}), stores};
         const beforePrice = scope === 'STORE' ? here.salePrice ?? card.basePrice : card.basePrice;
         const afterPrice = scope === 'STORE' ? stores[0].salePrice ?? card.basePrice : basePrice;
         const vatAfter = item.vatRate ?? card.vatRate, mAfter = margin(afterPrice, vatAfter, card.costPrice);
         rows.push({productId: card.id, name: card.name, sku: card.sku, ok: true, ...(card.costPrice != null ? {costPrice: card.costPrice} : {}),
-          before: {salePrice: beforePrice, vatRate: card.vatRate, active: scope === 'STORE' ? here.active : undefined, margin: margin(beforePrice, card.vatRate, card.costPrice)},
+          before: {salePrice: beforePrice, vatRate: card.vatRate, active: scope === 'STORE' ? card.active && here.active : card.active ? undefined : false, margin: margin(beforePrice, card.vatRate, card.costPrice)},
           after: {salePrice: afterPrice, vatRate: vatAfter, ...(item.active !== undefined ? {active: item.active} : {}), margin: mAfter},
           ...(mAfter && mAfter.marginPercent < 0 ? {warning: 'Η νέα λιανική είναι κάτω από το κόστος.'} : {}),
+          ...(openCard ? {opensCard: 'Ενεργοποιείται και η κεντρική καρτέλα.'} : {}),
           stores: stores.length, ...(item.vatRate !== undefined && item.vatRate !== card.vatRate ? {note: 'Το ΦΠΑ αλλάζει σε όλα τα καταστήματα.'} : {})});
         plans.push({productId: card.id, fingerprint: fingerprint(card), body});
       }
@@ -100,7 +105,7 @@ export const productUpdateConfirm = {
       if (now !== plan.fingerprint) {
         // Επανάληψη μετά από επιτυχία: η καρτέλα έχει ήδη τις νέες τιμές.
         const applied = plan.body.stores.every(s => {const c = card.stores.find(x => x.storeId === s.storeId); return c && c.active === s.active && c.salePrice === s.salePrice;})
-          && card.basePrice === plan.body.basePrice && (plan.body.vatRate === undefined || card.vatRate === plan.body.vatRate);
+          && card.basePrice === plan.body.basePrice && (plan.body.active === undefined || card.active === plan.body.active) && (plan.body.vatRate === undefined || card.vatRate === plan.body.vatRate);
         results.push(applied ? {productId: plan.productId, ok: true, already: true} : {productId: plan.productId, ok: false, why: 'Η καρτέλα άλλαξε μετά την προεπισκόπηση· ξαναετοίμασε την αλλαγή.'});
         continue;
       }

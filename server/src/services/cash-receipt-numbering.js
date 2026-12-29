@@ -11,7 +11,7 @@ export async function readReceiptNumbering(db,{companyId,storeId,from,to}){
         SELECT r."serialNumber",r."result"->>'dayId' AS "dayId",(r."result"->>'dayCounter')::bigint AS "number",r."total",r."createdAt"
         FROM "FtextCashRequest" r
         WHERE r."companyId"=${companyId} AND r."storeId"=${storeId} AND r."status" IN ('CONFIRMED','SALE_COMMITTED')
-          AND (r."createdAt" AT TIME ZONE 'Europe/Athens')::date BETWEEN ${from}::date AND ${to}::date
+          AND r."createdAt">=(${from}::date::timestamp AT TIME ZONE 'Europe/Athens') AND r."createdAt"<((${to}::date+1)::timestamp AT TIME ZONE 'Europe/Athens')
           AND r."result"->>'dayId' IS NOT NULL AND r."result"->>'dayCounter' ~ '^[0-9]{1,15}$'
       ),ordered AS (
         SELECT receipts.*,LAG("number") OVER sequence AS "previous",LAG("createdAt") OVER sequence AS "previousAt"
@@ -25,7 +25,7 @@ export async function readReceiptNumbering(db,{companyId,storeId,from,to}){
       SELECT (r."saleId" IS NOT NULL) AS "hasSale",COUNT(*)::int AS "count",SUM(r."total") AS "total"
       FROM "FtextCashRequest" r
       WHERE r."companyId"=${companyId} AND r."storeId"=${storeId} AND r."status" IN ('REQUIRES_CHECK','CONFIRMED','SALE_COMMITTED')
-        AND (r."createdAt" AT TIME ZONE 'Europe/Athens')::date BETWEEN ${from}::date AND ${to}::date
+        AND r."createdAt">=(${from}::date::timestamp AT TIME ZONE 'Europe/Athens') AND r."createdAt"<((${to}::date+1)::timestamp AT TIME ZONE 'Europe/Athens')
         AND r."result"->>'dayCounter' IS NULL
       GROUP BY 1`
   ]);

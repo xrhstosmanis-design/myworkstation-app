@@ -1,3 +1,5 @@
+import {assertPurchasesNotCancelled} from "./cancelled-purchase-source.js";
+import {adjustmentSettledCents} from "./supplier-adjustment-settlement.js";
 import crypto from 'node:crypto';
 import {z} from 'zod';
 import {assertCreditCashUnlinked} from './supplier-credit-cash.js';
@@ -73,7 +75,12 @@ export async function allocateSupplierAdvance(db,scope,input){
  return db.$transaction(async tx=>{
   if(scope.authorize)await scope.authorize(tx);
   const documents=await tx.$queryRaw`SELECT "id","documentNumber","totalGross","supplierId" FROM "PurchaseDocument" WHERE "companyId"=${scope.companyId} AND "storeId"=${scope.storeId} AND "id"=ANY(${ids}::text[]) AND "status" IN ('DRAFT','APPROVED') AND "settlementMode"='CREDIT' AND "documentType"<>'CREDIT_NOTE' ORDER BY "id" FOR UPDATE`;
+  // Unpaid invoices that arrived only through myDATA are listed as open and payable, so an
+  // advance must reach them too (THE LOVE COMPANY Γ 1432, 27/12/2026). The route passes the same check.
+  const missing=ids.filter(id=>!documents.some(d=>d.id===id));
+  if(missing.length&&scope.openMyDataInvoices)documents.push(...await scope.openMyDataInvoices(tx,missing));
   if(documents.length!==ids.length)fail(409,'Τα τιμολόγια δεν είναι πλέον ανοιχτές οφειλές του καταστήματος.');
+  await assertPurchasesNotCancelled(tx,scope.companyId,ids);
   const settlements=await tx.$queryRaw`SELECT ss.*,t."amount",t."reversedAt",t."type",t."supplierId" AS "transactionSupplierId" FROM "SupplierPaymentSettlement" ss JOIN "StoreTransaction" t ON t."id"=ss."transactionId" AND t."companyId"=ss."companyId" AND t."storeId"=ss."storeId" WHERE ss."id"=${scope.settlementId} AND ss."companyId"=${scope.companyId} AND ss."storeId"=${scope.storeId} FOR UPDATE OF ss,t`;
   const settlement=settlements[0];if(!settlement||settlement.status!=='CONFIRMED'||settlement.reversedAt||settlement.type!=='SUPPLIER_PAYMENT'||settlement.transactionSupplierId!==settlement.supplierId||documents.some(d=>d.supplierId!==settlement.supplierId))fail(409,'Δεν υπάρχει επιβεβαιωμένο έναντι του ίδιου προμηθευτή.');
   const previous=await tx.$queryRaw`SELECT "actorId","details" FROM "StoreOperatorAudit" WHERE "companyId"=${scope.companyId} AND "storeId"=${scope.storeId} AND "eventType"='SUPPLIER_ADVANCE_ALLOCATED' AND "details"->>'settlementId'=${settlement.id} AND "details"->>'idempotencyKey'=${body.idempotencyKey} LIMIT 1`;
@@ -86,7 +93,7 @@ export async function allocateSupplierAdvance(db,scope,input){
   for(const a of body.allocations){
    const reserved=await tx.$queryRaw`SELECT COALESCE(SUM(a."amount"),0) AS amount FROM "SupplierPaymentAllocation" a JOIN "SupplierPaymentSettlement" ss ON ss."id"=a."settlementId" AND ss."companyId"=a."companyId" JOIN "StoreTransaction" t ON t."id"=ss."transactionId" AND t."companyId"=ss."companyId" WHERE a."companyId"=${scope.companyId} AND a."purchaseDocumentId"=${a.purchaseDocumentId} AND ss."status"<>'CANCELLED' AND t."reversedAt" IS NULL`;
    const credited=await tx.$queryRaw`SELECT COALESCE(SUM("amount"),0) AS amount FROM "SupplierTurnoverCreditAllocation" WHERE "companyId"=${scope.companyId} AND "purchaseDocumentId"=${a.purchaseDocumentId}`;
-   if(cents(a.amount)>cents(documents.find(d=>d.id===a.purchaseDocumentId).totalGross)-cents(reserved[0].amount)-cents(credited[0].amount))fail(409,'Η κατανομή υπερβαίνει το διαθέσιμο υπόλοιπο τιμολογίου.');
+   if(cents(a.amount)>cents(documents.find(d=>d.id===a.purchaseDocumentId).totalGross)-cents(reserved[0].amount)-cents(credited[0].amount)-await adjustmentSettledCents(tx,scope.companyId,a.purchaseDocumentId))fail(409,'Η κατανομή υπερβαίνει το διαθέσιμο υπόλοιπο τιμολογίου.');
    await tx.$executeRaw`INSERT INTO "SupplierPaymentAllocation" ("id","companyId","settlementId","purchaseDocumentId","amount") VALUES (${crypto.randomUUID()},${scope.companyId},${settlement.id},${a.purchaseDocumentId},${a.amount}) ON CONFLICT ("settlementId","purchaseDocumentId") DO UPDATE SET "amount"="SupplierPaymentAllocation"."amount"+EXCLUDED."amount"`;
   }
   const result={ok:true,settlementId:settlement.id,allocatedAmount:requested/100,advanceAmount:(available-requested)/100,cashDelta:0};

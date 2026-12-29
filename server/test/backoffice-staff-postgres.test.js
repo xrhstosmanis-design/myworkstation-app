@@ -10,6 +10,8 @@ import jwt from 'jsonwebtoken';
 import {z} from 'zod';
 import {PrismaClient,Prisma} from '@prisma/client';
 import {ensureBackofficeStaffSchema} from '../src/backoffice-staff-bootstrap.js';
+import {assertAdvanceNotDuplicate} from '../src/lib/duplicate-payment-cancel.js';
+import {assertPurchasesNotCancelled} from '../src/lib/cancelled-purchase-source.js';
 import {enforceBackofficeStaff,requireStaffGrant,requireStaffAction,requireStaffOrderAction} from '../src/services/backoffice-staff-access.js';
 import {createStaffAccount,updateStaffAccount,verifyStaffLogin} from '../src/services/backoffice-staff-accounts.js';
 import {createBackofficeStaffRouter} from '../src/routes/backoffice-staff.js';
@@ -510,7 +512,7 @@ test('native personal BackOffice identities, hashed PIN, scoped HTTP count, revo
       const principal={...jwt.verify(login.data.token,process.env.JWT_SECRET),storeId:'a1'};
       const source=await readFile(new URL('../src/routes/store-transactions.js',import.meta.url),'utf8'),start=source.indexOf('router.post("/stores/:storeId/supplier-settlements",'),end=source.indexOf('\nfunction isSuperAdminReview',start);let handler;
       const schema=source.slice(source.indexOf('const supplierSettlementSchema='),source.indexOf('function parseAttachment('));
-      const bindings={router:{post:(_path,h)=>handler=h},route:h=>h,z,crypto,prisma:db,requireStaffAction,
+      const bindings={router:{post:(_path,h)=>handler=h},route:h=>h,z,crypto,prisma:db,requireStaffAction,assertPurchasesNotCancelled,assertAdvanceNotDuplicate,
         assertStoreAccess:(req,id)=>assert.equal(req.user.storeId,id),ownedStore:async id=>({id}),requestTerminal:async()=> 'POS2',parseAttachment:()=>null,supplierProofMismatch:()=>null,
         paymentId:(company,store,key)=>'pay_'+crypto.createHash('sha256').update(`${company}:${store}:${key}`).digest('hex'),normalize:row=>({...row,amount:Number(row.amount)}),
         unsettledMyDataInvoice:new Function('Prisma',source.slice(source.indexOf('const openInvoiceEligible='),source.indexOf('// The operator sees only the still allocatable balance'))+';return unsettledMyDataInvoice;')(Prisma)};

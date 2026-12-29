@@ -1,5 +1,5 @@
 import {isShelfLabelBarcode} from "../../../shared/shelf-label-barcode.mjs";
-import {inventoryPurchaseUnitCostSql} from "../lib/inventory-purchase-unit-cost.js";
+import {inventoryPurchaseUnitCostSql,purchaseCostAuditsSql} from "../lib/inventory-purchase-unit-cost.js";
 import {Prisma} from "@prisma/client";
 import {productCardVatOptions} from '../lib/product-card-vat.js';
 import {getStoreLabelSettings} from "../services/store-label-settings.js";
@@ -8,7 +8,7 @@ import {Router} from "express";
 import {prisma} from "../prisma.js";
 import {z} from "zod";
 import crypto from "crypto";
-import XLSX from "xlsx";
+import XLSX from "../lib/xlsx.js";
 
 export function createInventoryArchiveRouter({db=prisma,scope=null}={}){
 const prisma=db;
@@ -193,7 +193,9 @@ router.get("/",async(req,res,next)=>{
       return res.status(400).json({error:"Συμπλήρωσε έγκυρο εύρος Margin."});
     const {marginMin,marginMax}=bounds.data;
     const filterMargin=marginMin!==undefined||marginMax!==undefined;
-    const purchaseUnitCost=inventoryPurchaseUnitCostSql();
+    // Read the store's cost corrections once; the list used to rescan its whole audit history per purchase line.
+    const costAudits=purchaseCostAuditsSql(companyId,storeId);
+    const purchaseUnitCost=inventoryPurchaseUnitCostSql(Prisma.sql`purchase_cost_audits`);
     const latestCostJoin=Prisma.sql`
       LEFT JOIN LATERAL (
         SELECT ${purchaseUnitCost} AS "unitCost",
@@ -221,6 +223,7 @@ router.get("/",async(req,res,next)=>{
       AND (${marginMax??null}::numeric IS NULL OR ${margin}<=${marginMax??null})`:Prisma.empty;
 
     const countRows=await prisma.$queryRaw`
+      ${filterMargin?Prisma.sql`WITH ${costAudits}`:Prisma.empty}
       SELECT COUNT(*)::int AS count
       FROM "StoreProduct" sp
       JOIN "Product" p ON p."id"=sp."productId" AND p."companyId"=${companyId}
@@ -242,13 +245,36 @@ router.get("/",async(req,res,next)=>{
     const total=Number(countRows[0]?.count||0);
 
     const rows=await prisma.$queryRaw`
+      WITH ${costAudits},page AS MATERIALIZED (
+      -- Pick the page first, so prices, suppliers and sales are read only for the products shown.
+      SELECT picked."productId",ROW_NUMBER() OVER () AS "position" FROM (
+      SELECT sp."productId"
+      FROM "StoreProduct" sp
+      JOIN "Product" p ON p."id"=sp."productId" AND p."companyId"=${companyId}
+      LEFT JOIN "ProductCategory" c ON c."id"=p."categoryId"
+      LEFT JOIN "ProductSubcategory" sc ON sc."id"=p."subcategoryId"
+      LEFT JOIN "MasterProduct" mp ON mp."id"=p."masterProductId"
+      ${filterMargin?latestCostJoin:Prisma.empty}
+      ${filterMargin?averageCostJoin:Prisma.empty}
+      WHERE sp."storeId"=${storeId}
+        AND (${productId}::text IS NULL OR p."id"=${productId})
+        AND (${text}::text IS NULL OR p."name" ILIKE ${text} OR COALESCE(p."sku",'') ILIKE ${text}
+          OR EXISTS (SELECT 1 FROM "ProductBarcode" pbx WHERE pbx."productId"=p."id" AND pbx."barcode" ILIKE ${text}))
+        AND (${category}::text IS NULL OR COALESCE(c."name",'ΧΩΡΙΣ ΚΑΤΗΓΟΡΙΑ')=${category})
+        AND (${subcategory}::text IS NULL OR COALESCE(sc."name",mp."subcategoryName",'ΧΩΡΙΣ ΥΠΟΚΑΤΗΓΟΡΙΑ')=${subcategory})
+        AND (${vatDepartment}::text IS NULL OR (${vatDepartment}='__NONE__' AND p."vatDepartmentId" IS NULL) OR p."vatDepartmentId"=${vatDepartment})
+        ${marginFilter}
+        AND (${status}='ALL' OR (${status}='ACTIVE' AND p."active"=TRUE AND sp."active"=TRUE) OR (${status}='INACTIVE' AND (p."active"=FALSE OR sp."active"=FALSE)))
+      ORDER BY p."name",p."sku" NULLS LAST
+      LIMIT ${pageSize} OFFSET ${offset}) picked
+      )
       SELECT p."id" AS "productId",p."sku",p."name",p."description",p."unit",p."vatRate",p."vatDepartmentId",vd."description" AS "vatDepartmentName",p."costPrice",p."active" AS "productActive",
         p."createdAt",p."updatedAt",p."eDeliveryEnabled",p."efoodEnabled",p."woltEnabled",p."publishStock",p."publishPrices",p."efoodPrice",p."woltPrice",
         c."name" AS "categoryName",COALESCE(sc."name",mp."subcategoryName") AS "subcategoryName",COALESCE(pc."name",mp."brandName") AS "brandName",
         sp."active" AS "storeActive",COALESCE(sp."salePrice",p."salePrice",0) AS "salePrice",COALESCE(sp."currentStock",0) AS "currentStock",sp."minStock",(SELECT bs."bakedQuantity" FROM "StoreBakedBalance" bs WHERE bs."companyId"=p."companyId" AND bs."storeId"=sp."storeId" AND bs."productId"=p."id" AND bs."enabled"=TRUE) AS "bakedStock",
         pb."barcode",lp."unitCost" AS "lastPurchasePrice",lp."documentDate" AS "lastPurchaseAt",COALESCE(lp."supplierName",linkedSupplier."name") AS "supplierName",lp."documentNumber" AS "lastPurchaseDocument",
         ap."averagePurchasePrice",COALESCE(sa."sales15Qty",0) AS "sales15Qty",sa."lastSaleAt"
-      FROM "StoreProduct" sp
+      FROM page JOIN "StoreProduct" sp ON sp."productId"=page."productId" AND sp."storeId"=${storeId}
       JOIN "Product" p ON p."id"=sp."productId" AND p."companyId"=${companyId}
       LEFT JOIN "ProductCategory" c ON c."id"=p."categoryId"
       LEFT JOIN "ProductSubcategory" sc ON sc."id"=p."subcategoryId"
@@ -272,17 +298,7 @@ router.get("/",async(req,res,next)=>{
         WHERE sl."productId"=p."id" AND s."companyId"=${companyId} AND s."storeId"=${storeId} AND s."status"='COMPLETED'
           AND s."occurredAt">=NOW()-INTERVAL '15 days'
       ) sa ON true
-      WHERE sp."storeId"=${storeId}
-        AND (${productId}::text IS NULL OR p."id"=${productId})
-        AND (${text}::text IS NULL OR p."name" ILIKE ${text} OR COALESCE(p."sku",'') ILIKE ${text}
-          OR EXISTS (SELECT 1 FROM "ProductBarcode" pbx WHERE pbx."productId"=p."id" AND pbx."barcode" ILIKE ${text}))
-        AND (${category}::text IS NULL OR COALESCE(c."name",'ΧΩΡΙΣ ΚΑΤΗΓΟΡΙΑ')=${category})
-        AND (${subcategory}::text IS NULL OR COALESCE(sc."name",mp."subcategoryName",'ΧΩΡΙΣ ΥΠΟΚΑΤΗΓΟΡΙΑ')=${subcategory})
-        AND (${vatDepartment}::text IS NULL OR (${vatDepartment}='__NONE__' AND p."vatDepartmentId" IS NULL) OR p."vatDepartmentId"=${vatDepartment})
-        ${marginFilter}
-        AND (${status}='ALL' OR (${status}='ACTIVE' AND p."active"=TRUE AND sp."active"=TRUE) OR (${status}='INACTIVE' AND (p."active"=FALSE OR sp."active"=FALSE)))
-      ORDER BY p."name",p."sku" NULLS LAST
-      LIMIT ${pageSize} OFFSET ${offset}
+      ORDER BY page."position"
     `;
 
     const items=rows.map(row=>{

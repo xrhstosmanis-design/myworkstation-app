@@ -1,6 +1,7 @@
 import {installChatgptWorkstation} from './chatgpt-workstation-bootstrap.js';
 import {installClaudeWorkstation} from './claude-workstation-bootstrap.js';
 import {installChatgptLab} from "./chatgpt-lab-bootstrap.js";
+import {startReadIndexBootstrap} from "./read-index-bootstrap.js";
 import slowStockFinancialRoutes from './routes/slow-stock-financial.js';
 import negativeMarginFinancialRoutes from './routes/negative-margin-financial.js';
 import {INVOICE_STOCK_EXCLUSION_REPORT} from './services/automatic-report-kinds.js';
@@ -60,6 +61,8 @@ import easAlarmRoutes from "./routes/eas-alarms.js";
 import katOnlineOrderingRoutes from "./routes/kat-online-ordering.js";
 import katOnlineOrderingModifierRoutes from "./routes/kat-online-ordering-modifiers.js";
 import cashControlRoutes,{ensureCashControlSchema} from "./routes/cash-control.js";
+import registerReturnsRoutes,{sendRegisterReturnsEmail} from "./routes/register-returns.js";
+import {createRegisterReturnsScheduler} from "./services/register-returns-report.js";
 import cashPaperRoutes from "./routes/cash-papers.js";
 import posCashPaperRoutes from "./routes/cash-paper-pos.js";
 import cashReconciliationRoutes from "./routes/cash-reconciliation.js";
@@ -76,6 +79,7 @@ import managementProfessionsRoutes from "./routes/management-professions.js";
 import managementBusinessUnitsRoutes from "./routes/management-business-units.js";
 import managementParametersRoutes from "./routes/management-parameters.js";
 import preparationRecipeRoutes from "./routes/preparation-recipes.js";
+import preparationStoreSetupRoutes from "./routes/preparation-store-setup.js";
 import storeTransactionRoutes from "./routes/store-transactions.js";
 import ownerCashWithdrawalRoutes from "./routes/owner-cash-withdrawal.js";
 import ownerPaymentsRoutes from "./routes/owner-payments.js";
@@ -142,6 +146,7 @@ import posSaleActionsRoutes,{ensurePosSaleActionSchema} from "./routes/pos-sale-
 import storePosCatalogRoutes from "./routes/store-pos-catalog.js";
 import storePosRoutes,{readStorePriceCheckerQuote} from "./routes/store-pos.js";
 import priceCheckerRoutes from "./routes/price-checker.js";
+import invoicePassRoutes from "./routes/invoice-pass.js";
 import {createShelfLabelTrackerHandlers} from "./routes/shelf-label-tracker.js";
 import {createPriceCheckerBackground} from "./services/price-checker-background.js";
 import paymentDeviceAttemptRoutes from "./routes/payment-device-attempts.js";
@@ -157,8 +162,10 @@ import pilotReportRoutes from "./routes/pilot-report.js";
 import commerceInvoiceDraftApprovalRoutes from "./routes/commerce-invoice-draft-approval.js";
 import commerceMyDataBranchRoutes from "./routes/commerce-mydata-branch.js";
 import commerceMyDataInboxRoutes,{startMyDataReceivingWorker} from "./routes/commerce-mydata-inbox.js";
+import {createMyDataSyncAlertScheduler} from "./services/mydata-sync-alert.js";
 import commerceVatLookupRoutes from "./routes/commerce-vat-lookup.js";
 import {createSupplierItemMappingSetHandler} from "./routes/supplier-item-mapping-set.js";
+import {createSupplierItemMappingSuggestHandler} from "./routes/supplier-item-mapping-suggest.js";
 import {createLineCardHandler} from "./services/purchase-line-card-correction.js";
 import {createSupplierMergeHandlers} from "./routes/supplier-merge.js";
 import {createWeeklyOrderHandler} from "./routes/weekly-order.js";
@@ -302,10 +309,12 @@ app.use("/api/backoffice-staff",createBackofficeStaffRouter({db:prisma,authentic
 app.use("/api/lifecycle",storeLifecycleStateRoutes);
 app.use("/api/public/inventory-v2",inventoryV2PublicRoutes);
 app.use("/api/price-checker",priceCheckerRoutes);
+app.use("/api/invoicepass",invoicePassRoutes);
 const shelfLabelTracker=createShelfLabelTrackerHandlers();
 app.get("/api/shelf-labels/stores/:storeId/pending",auth,requireCompanyModule("INVENTORY"),shelfLabelTracker.pending);
 app.post("/api/shelf-labels/stores/:storeId/start",auth,requireCompanyModule("INVENTORY"),shelfLabelTracker.start);
 app.post("/api/shelf-labels/stores/:storeId/printed",auth,requireCompanyModule("INVENTORY"),shelfLabelTracker.printed);
+app.get("/api/shelf-labels/stores/:storeId/promotions",auth,requireCompanyModule("INVENTORY"),shelfLabelTracker.promotions);
 app.use("/api/system/backup-monitor",backupMonitorRoutes);
 // Exact delegated sales reports do not execute legacy journal bootstrap.
 app.get(['/api/commerce/sales/unsold-products','/api/store-pos/sales/journal'],auth,async(req,res,next)=>{
@@ -359,6 +368,7 @@ app.use("/api/management/expense-categories",auth,requireCompanyModule("CASH_CON
 app.use("/api/management/product-companies",auth,requireCompanyModule("INVENTORY"),managementProductCompaniesRoutes);
 app.use("/api/management/modifiers",auth,requireCompanyModule("INVENTORY"),managementModifiersRoutes);
 app.use("/api/management/preparation",auth,requireCompanyModule("INVENTORY"),preparationRecipeRoutes);
+app.use("/api/management/preparation",auth,requireCompanyModule("INVENTORY"),preparationStoreSetupRoutes);
 app.use("/api/management/customer-categories",auth,requireCompanyModule("CORE"),managementCustomerCategoriesRoutes);
 app.use("/api/management/professions",auth,requireCompanyModule("CORE"),managementProfessionsRoutes);
 app.use("/api/management/business-units",auth,requireCompanyModule("CORE"),managementBusinessUnitsRoutes);
@@ -480,6 +490,7 @@ app.use("/api/cloud/v1",cloudV1Routes);
 app.use("/api/eas", auth, easAlarmRoutes);
 app.use("/api/ftext/v1",ftextRoutes);
 app.use("/mobile-invoice-upload",mobileInvoiceUploadRoutes);
+app.use("/api/cash",auth,requireCompanyModule("CASH_CONTROL"),registerReturnsRoutes);
 app.use("/api/cash",auth,requireCompanyModule("CASH_CONTROL"),cashControlRoutes);
 app.use("/api/cash-control",auth,requireCompanyModule("CASH_CONTROL"),cashControlRoutes);
 app.use("/api/cash-papers",auth,cashPaperRoutes);
@@ -507,6 +518,7 @@ app.use("/api/commerce",auth,commerceTenantGuard,invoiceAssistantPosRoutes);
 app.use("/api/commerce",auth,commerceTenantGuard,commerceInvoiceDraftApprovalRoutes);
 app.use("/api/commerce",auth,commerceTenantGuard,commerceMyDataBranchRoutes,commerceMyDataInboxRoutes);
 app.post("/api/commerce/supplier-item-mappings/set",auth,commerceTenantGuard,requireCompanyModule("INVENTORY"),createSupplierItemMappingSetHandler());
+app.get("/api/commerce/supplier-item-mappings/suggest",auth,commerceTenantGuard,requireCompanyModule("INVENTORY"),createSupplierItemMappingSuggestHandler());
 app.post("/api/commerce/purchase-line-card/preview",auth,commerceTenantGuard,requireCompanyModule("INVENTORY"),createLineCardHandler(prisma,"preview"));
 app.post("/api/commerce/purchase-line-card/apply",auth,commerceTenantGuard,requireCompanyModule("INVENTORY"),createLineCardHandler(prisma,"apply"));
 const supplierMerge=createSupplierMergeHandlers();
@@ -582,7 +594,7 @@ app.get("/b2b/:publicSlug",(req,res)=>{
   res.set({"Cache-Control":"no-store","Referrer-Policy":"no-referrer","X-Content-Type-Options":"nosniff"}).sendFile(path.join(dist,"b2b.html"));
 });
 app.get("*",(req,res,next)=>{if(req.path.startsWith("/api/")) return next();res.sendFile(path.join(dist,"index.html"))});
-try{await ensurePlatformSchema();await ensureCashControlSchema();await ensureAutomaticReportSettingsSchema(prisma);await ensurePlatformAuditSchema();await ensureCommercialSchema();await ensureExtendedModulesSchema();await ensureCommerceCompatibility();await ensureMasterCatalogSchema();await ensureOwnerProductSchema();await ensureProductDeliverySchema();await ensurePosPricingSchema();await ensurePosSaleSafetySchema();await ensurePosSaleActionSchema();await ensureKatAiReaderTestEntitlement();await ensurePurchaseOrderSchema();await ensureSupplierItemLearningSchema();await ensureKatPreparationSeed();await productionPrinting.ensure();await ensureKatPreparationCleanup();await ensureDailyBiteCoffeeBehavior();await ensureStoreBakingSchema(prisma);await ensureKatOnlineOrderingSchema();await ensureVideoEventsSchema()}catch(error){console.error("Platform/commercial schema bootstrap failed.",error);process.exit(1)}
+try{await ensurePlatformSchema();await ensureCashControlSchema();await ensureAutomaticReportSettingsSchema(prisma);await ensurePlatformAuditSchema();await ensureCommercialSchema();await ensureExtendedModulesSchema();await ensureCommerceCompatibility();await ensureMasterCatalogSchema();await ensureOwnerProductSchema();await ensureProductDeliverySchema();await ensurePosPricingSchema();await ensurePosSaleSafetySchema();await ensurePosSaleActionSchema();await ensureKatAiReaderTestEntitlement();await ensurePurchaseOrderSchema();await ensureSupplierItemLearningSchema();const katPreparation=await ensureKatPreparationSeed();await productionPrinting.ensure();if(!katPreparation.skipped)await ensureKatPreparationCleanup();await ensureDailyBiteCoffeeBehavior();await ensureStoreBakingSchema(prisma);await ensureKatOnlineOrderingSchema();await ensureVideoEventsSchema()}catch(error){console.error("Platform/commercial schema bootstrap failed.",error);process.exit(1)}
 await ensureStorePaidModulesSchema();
 await ensureStoreChatSchema();
 await ensureBackofficeStaffSchema(prisma);
@@ -638,6 +650,17 @@ const supplierStatementScheduler=createStatementScheduler({db:prisma,work:backgr
   send:({companyId,storeId,...message})=>createAutomaticReportSmtpTransport({companyId,storeId}).sendMail(message)});
 const supplierStatementRepliesScheduler=createStatementRepliesScheduler({db:prisma,work:backgroundDrain,moduleGate:createReadinessModuleGate({db:prisma}),
   send:({companyId,storeId,...message})=>createAutomaticReportSmtpTransport({companyId,storeId}).sendMail(message)});
+// 26/12/2026: Επιστροφές εκτός ταμειακής — Δευτέρα 08:00 Ελλάδας στον λογιστή, μόνο όπου το άνοιξε ο ιδιοκτήτης.
+const registerReturnsScheduler=createRegisterReturnsScheduler({db:prisma,work:backgroundDrain,send:sendRegisterReturnsEmail,
+  moduleEnabled:async({companyId,storeId})=>{
+    const state=await companyModuleState(companyId);
+    return Boolean(state?.licenseAllowed)&&effectiveModuleEnabled(state.activeModules.includes("CASH_CONTROL"),await storeModuleOverride(storeId,"CASH_CONTROL"));
+  }
+});
+// 26/12/2026: myDATA — email όταν η αυτόματη λήψη ενός καταστήματος σταματήσει για ώρες, και όταν αποκατασταθεί.
+const myDataSyncAlertScheduler=createMyDataSyncAlertScheduler({db:prisma,work:backgroundDrain,
+  licensed:async({companyId})=>{const state=await companyModuleState(companyId);return Boolean(state?.licenseAllowed&&state.activeModules.includes("DOCUMENTS"))},
+  send:({companyId,storeId,...message})=>createAutomaticReportSmtpTransport({companyId,storeId}).sendMail(message)});
 const priceCheckerBackground=createPriceCheckerBackground({
   db:prisma, work:backgroundDrain, readQuote:readStorePriceCheckerQuote,
   enabled:async ({companyId,storeId})=>{
@@ -670,6 +693,9 @@ const server=app.listen(process.env.PORT||8080,()=>{
   if(process.env.SUPPLIER_STATEMENT_REPLIES_ENABLED!=="false")supplierStatementRepliesScheduler.start();
   monthlyInventoryCaptureScheduler.start();
   weeklyStockAlarmScheduler.start();
+  if(process.env.MYDATA_SYNC_ALERT_ENABLED!=="false")myDataSyncAlertScheduler.start();
+  if(process.env.REGISTER_RETURNS_REPORT_ENABLED!=="false")registerReturnsScheduler.start();
   priceCheckerBackground.start();
+  if(process.env.READ_INDEXES_ENABLED!=="false")startReadIndexBootstrap(prisma);
 });
 shutdown.install(server);

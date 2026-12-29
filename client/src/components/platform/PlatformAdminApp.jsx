@@ -1,3 +1,4 @@
+import {clearSupportSession} from "../../utils/support-session-cleanup.mjs";
 import StoreEmail from "../store/StoreEmail.jsx";
 import LykovrysiCoffeeTransfer from './LykovrysiCoffeeTransfer.jsx';
 import PurchasePackRepairPanel from './PurchasePackRepairPanel.jsx';
@@ -274,7 +275,7 @@ export default function PlatformAdminApp(){
   const clearSession=(clearError=true)=>{
     overviewLoadSequence.current++;cancelStorePanelLoad();setLoading(false);
     setStoreCompany(null);setTerminalManager(null);setDeviceOperationsManager(null);setAccessMatrix(null);setReadiness(null);setShowInstallationCenter(false);
-    localStorage.removeItem("token");localStorage.removeItem("platformUser");
+    localStorage.removeItem("token");localStorage.removeItem("platformUser");clearSupportSession(localStorage,sessionStorage);
     setShowAssistantPage(false);setAssistantAllScope(false);setUser(null);setData(null);setShowSecurity(false);setAiTwinSelection(null);clearTwinOrigin();clearTwinReturn(sessionStorage);setShowAiCommandCenter(false);setCashReport(null);setAnalyticsResult(null);setShowSupplierSettlementReview(false);setShowBankLedgerReview(false);setVideoConnectionManager(null);setWorkforceTarget(null);if(clearError)setError("");
   };
   const logout=async(clearError=true)=>{
@@ -808,7 +809,7 @@ export default function PlatformAdminApp(){
 
     {productionPrinterTarget&&<PlatformProductionPrinterManager key={`${productionPrinterTarget.company.id}:${productionPrinterTarget.store.id}`} {...productionPrinterTarget} request={request} onClose={()=>setProductionPrinterTarget(null)}/>}
     {paidModulesTarget&&<StorePaidModulesManager key={`${paidModulesTarget.company.id}:${paidModulesTarget.store.id}`} {...paidModulesTarget} request={request} onClose={()=>setPaidModulesTarget(null)}/>}
-    {labelSettingsTarget&&<StoreLabelSettingsManager {...labelSettingsTarget} request={request} onClose={()=>setLabelSettingsTarget(null)} onSaved={()=>setMessage(`Αποθηκεύτηκαν οι διαστάσεις ετικέτας για ${labelSettingsTarget.store.name}.`)}/>}
+    {labelSettingsTarget&&<StoreLabelSettingsManager {...labelSettingsTarget} otherStores={(data?.companies||[]).flatMap(company=>(company.stores||[]).filter(store=>store.id!==labelSettingsTarget.store.id).map(store=>({companyId:company.id,storeId:store.id,name:store.name})))} request={request} onClose={()=>setLabelSettingsTarget(null)} onSaved={(_,copied=[])=>setMessage(`Αποθηκεύτηκε η ετικέτα για ${[labelSettingsTarget.store.name,...copied].join(", ")}.`)}/>}
     {reportSettingsStore&&<AutomaticReportSettingsManager key={`${reportSettingsStore.company.id}:${reportSettingsStore.store.id}`} company={reportSettingsStore.company} store={reportSettingsStore.store} request={request} onClose={()=>setReportSettingsStore(null)}/>}
     {storeCompany&&storeEdit&&<div className="platform-modal"><form className="small" onSubmit={saveStore}><button type="button" className="modal-close" onClick={()=>setStoreEdit(null)}><X/></button><h2>Επεξεργασία καταστήματος</h2><p>{storeCompany.name}</p><label>Όνομα καταστήματος<input name="name" defaultValue={storeEdit.name} required autoFocus/></label><label>Πόλη<input name="city" defaultValue={storeEdit.city||""}/></label><label>Διεύθυνση<input name="address" maxLength="220" defaultValue={storeEdit.address||""}/></label><ReportRecipientFields key={`${storeCompany.id}:${storeEdit.id}`} defaultValue={storeEdit.responsibleEmail||""} disabled={busy==="store"}/><p>Οι αναφορές στέλνονται μόνο όταν ο Super Admin πατήσει την αποστολή μετά τον ολοκληρωμένο έλεγχο.</p><div className="platform-form-actions"><button type="button" className="secondary" onClick={()=>setStoreEdit(null)}>Πίσω</button><button disabled={busy==="store"}>{busy==="store"?"Αποθήκευση…":"Αποθήκευση καταστήματος"}</button></div></form></div>}
     {readiness&&<form className="readiness-manager-floating" onSubmit={assignStoreModeManager}><select name="employeeId" defaultValue={readiness.operators?.find(row=>row.role==="MANAGER")?.employeeId||""} required><option value="" disabled>Υπεύθυνος Store Mode</option>{(readiness.operators||[]).filter(row=>row.hasCredential).map(row=><option key={row.employeeId} value={row.employeeId}>{row.displayName}{row.role==="MANAGER"?" — τρέχων":""}</option>)}</select><button disabled={busy==="store-mode-manager"}>{busy==="store-mode-manager"?"Αποθήκευση…":"Ορισμός υπευθύνου"}</button><small>Απομακρυσμένα · δεν αλλάζει PIN και δεν ανοίγει βάρδια</small></form>}

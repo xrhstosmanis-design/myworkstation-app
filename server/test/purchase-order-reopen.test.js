@@ -1,4 +1,5 @@
 import {cartonLinesAsPieces} from '../src/lib/pack-factor-guard.js';
+import {installExciseAllocation} from '../../client/src/components/commerce/exciseAllocation.js';
 import {installInvoiceShelfLabels} from '../../client/src/components/commerce/invoiceShelfLabels.js';
 import * as shelfLabels from '../src/services/invoice-shelf-labels.js';
 import {recordSupplierPurchaseChanges} from '../src/services/purchase-cost-increase-event.js';
@@ -358,7 +359,7 @@ test('synthetic full-stack BackOffice cancellation uses isolated HTTP and Postgr
    if(options.method==='POST')resolvePost(response.status);
    return response;
   };
-  const showCancel=new Function('installInvoiceShelfLabels','document','window','localStorage','fetch','greeceDateInput','installInvoiceProductMatcher',clientSource+';return showCancel;')(installInvoiceShelfLabels,doc,dom.window,dom.window.localStorage,clientFetch,()=> '2026-10-18',()=>{});
+  const showCancel=new Function('installExciseAllocation','installInvoiceShelfLabels','document','window','localStorage','fetch','greeceDateInput','installInvoiceProductMatcher',clientSource+';return showCancel;')(installExciseAllocation,installInvoiceShelfLabels,doc,dom.window,dom.window.localStorage,clientFetch,()=> '2026-10-18',()=>{});
   let refreshes=0;
   await showCancel(root,parent,{id:'pos',storeId:'s',status:'INVOICED',awaitingInvoice:false},()=>refreshes++,()=>true);
   const form=doc.querySelector('[data-cancel-form]');

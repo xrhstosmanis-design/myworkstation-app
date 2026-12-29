@@ -33,12 +33,8 @@ export async function ensureKatAiReaderTestEntitlement() {
     for (const moduleKey of KAT_TEST_MODULES) {
       await prisma.companyModule.upsert({
         where: { companyId_moduleKey: { companyId, moduleKey } },
-        update: {
-          active: true,
-          startsAt: null,
-          endsAt: null,
-          notes: "KAT TEST/PILOT · πραγματικές δοκιμές Standard/Premium",
-        },
+        // Created once; switching a module off in Super Admin must survive a restart.
+        update: {},
         create: {
           companyId,
           moduleKey,

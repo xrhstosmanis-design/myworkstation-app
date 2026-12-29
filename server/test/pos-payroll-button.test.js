@@ -176,6 +176,7 @@ test("a rest-day payment that mentions overtime asks once and respects the answe
   const {React,root,click,change}=env,f=payrollFixture();await React.act(async()=>root.render(React.createElement(Modal,f.props)));
   await payrollFilled(env,{kind:"REST_DAY",reason:"4 wres"});await click("Καταχώριση μισθοδοσίας");assert.ok(ask());
   await change(inputFor("Αιτιολογία"),"4 wres repo");assert.equal(ask(),null,"an edited reason is checked again");
-  await click("Καταχώριση μισθοδοσίας");await click("Όχι, είναι εξόφληση ρεπό");assert.equal(posted(f).length,1);assert.equal(JSON.parse(posted(f)[0].options.body).payroll.kind,"REST_DAY");
+  await click("Καταχώριση μισθοδοσίας");assert.ok([...document.querySelectorAll("option")].some(o=>o.value==="REST_DAY"&&o.textContent==="Πληρωμή βάρδιας / ρεπό"));await click("Όχι, είναι πληρωμή βάρδιας / ρεπό");assert.equal(posted(f).length,1);
+  assert.match(JSON.parse(posted(f)[0].options.body).description,/Είδος: Εξόφληση ρεπό — /,"cash reports read the saved word");assert.equal(JSON.parse(posted(f)[0].options.body).payroll.kind,"REST_DAY");
  });
 });

@@ -47,11 +47,14 @@ export function createStoreEmailRouter({db,ensureSchema=async()=>{},documents=(r
       next(error);
     }
   };
-  const inside=async(scope,work)=>mailbox(await connections.credentials(scope),work);
+  const inside=async(scope,work)=>{const credentials=await connections.credentials(scope);return mailbox(credentials,(client,box)=>work(client,box,credentials.onlyTo||null))};
   const manage=scope=>{if(!scope.manage)throw denied();return scope};
   const attachmentIndex=req=>{if(!/^\d{1,3}$/.test(req.params.index))throw mailboxError(404,'Το συνημμένο δεν βρέθηκε.');return Number(req.params.index)};
 
-  router.get('/:storeId/status',handle(async scope=>({address:await connections.address(scope),canManage:scope.manage})));
+  router.get('/:storeId/status',handle(async scope=>{
+    const found=connections.source?await connections.source(scope):{address:await connections.address(scope),source:'GMAIL'};
+    return {address:found.address,canManage:scope.manage,...(found.source==='MYWORKSTATION'?{source:'MYWORKSTATION'}:{})};
+  }));
   router.put('/:storeId/connection',handle(async(scope,req)=>{
     manage(scope);const value=connection.parse(req.body||{});
     await mailbox(value,async()=>{});
@@ -61,18 +64,18 @@ export function createStoreEmailRouter({db,ensureSchema=async()=>{},documents=(r
   router.delete('/:storeId/connection',handle(async scope=>{await connections.remove(manage(scope));return {address:null,canManage:true}}));
   router.get('/:storeId/messages',handle(async(scope,req)=>{
     const {before=null,attachments}=listQuery.parse(req.query);
-    return inside(scope,(client,box)=>listMessages(client,box,{before,onlyFiles:attachments==='1'}));
+    return inside(scope,(client,box,onlyTo)=>listMessages(client,box,{before,onlyFiles:attachments==='1',onlyTo}));
   }));
-  router.get('/:storeId/messages/:messageId',handle(async(scope,req)=>inside(scope,(client,box)=>readMessage(client,box,req.params.messageId))));
+  router.get('/:storeId/messages/:messageId',handle(async(scope,req)=>inside(scope,(client,box,onlyTo)=>readMessage(client,box,req.params.messageId,onlyTo))));
   router.get('/:storeId/messages/:messageId/attachments/:index',handle(async(scope,req)=>{
-    const index=attachmentIndex(req),file=await inside(scope,(client,box)=>readAttachment(client,box,req.params.messageId,index));
+    const index=attachmentIndex(req),file=await inside(scope,(client,box,onlyTo)=>readAttachment(client,box,req.params.messageId,index,onlyTo));
     return {filename:file.filename,data:file.bytes.toString('base64')};
   }));
   // Same inbox and same duplicate check as a manual upload. No purchase, payment or stock movement.
   router.post('/:storeId/messages/:messageId/attachments/:index/inbox',documents,handle(async(scope,req)=>{
-    const index=attachmentIndex(req),{file,subject}=await inside(scope,async(client,box)=>{
-      const file=await readAttachment(client,box,req.params.messageId,index);
-      return {file,subject:(await readMessage(client,box,req.params.messageId)).subject};
+    const index=attachmentIndex(req),{file,subject}=await inside(scope,async(client,box,onlyTo)=>{
+      const file=await readAttachment(client,box,req.params.messageId,index,onlyTo);
+      return {file,subject:(await readMessage(client,box,req.params.messageId,onlyTo)).subject};
     });
     const mime=invoiceMime(file.bytes),staff=scope.kind==='STAFF';
     const user=staff?{...req.user,storeId:scope.storeId}:{companyId:scope.companyId,id:scope.kind==='POS'?null:scope.actorId,fullName:scope.name};

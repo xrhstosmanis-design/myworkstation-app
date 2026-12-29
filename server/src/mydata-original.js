@@ -13,10 +13,16 @@ import {ALFA19_PROFILE,printedEconomicsProfileForUrl,parseMyDataPrintedLineEcono
 import {parseImpactCreditLines} from './lib/mydata-impact-credit-lines.js';
 import {parseEpsilonAirtimeLines} from './lib/mydata-epsilon-airtime-lines.js';
 import {parseRapidsignLines} from './lib/mydata-rapidsign-lines.js';
+import {parseInvoiceportalLines} from './lib/mydata-invoiceportal-lines.js';
 import {parseEntersoftLines} from './lib/mydata-entersoft-lines.js';
 import {parseImpactViewerLines} from './lib/mydata-impact-viewer-lines.js';
 import {parseAlphapsifiakiViewerLines} from './lib/mydata-alphapsifiaki-viewer-lines.js';
+import {parochosDetailUrl,parseParochosDetailXml} from './lib/mydata-parochos-detail.js';
 import {parseEntersoftSimpleLines} from './lib/mydata-entersoft-simple-lines.js';
+import {parseSoftoneCartonLines} from './lib/mydata-softone-carton-lines.js';
+import {parseSoftoneSimpleLines} from './lib/mydata-softone-simple-lines.js';
+import {parseEpsilonTmLines} from './lib/mydata-epsilon-tm-lines.js';
+import {parseEntersoftPaperlessLines} from './lib/mydata-entersoft-paperless-lines.js';
 import {parseEntersoftReturnLines,parseIlydaLines,parseEpsilonCreditLines} from './lib/mydata-aggregate-original-lines.js';
 import {myDataPrintedEconomicsRowsFingerprint} from './lib/mydata-printed-economics-review.js';
 import {verifiedMyDataDraftPrintedEconomics} from './lib/mydata-draft-source-lines.js';
@@ -113,7 +119,7 @@ export async function prepareMyDataXmlReviewDraft(tx,row,userId,provider){
 const storedXmlReviewSource="AADE_STORED_XML";
 const isStoredXmlDraft=row=>row?.status==="IN_REVIEW"&&row.rawPayload?.mydataViewerProvider===storedXmlReviewSource&&Boolean(row.rawPayload.mydataDraftOrderId);
 
-export async function createStoredMyDataReviewDraft(db,{companyId,storeId,inboxId,actorId,allowMissingSupplier=false,includeCredits=false}){
+export async function createStoredMyDataReviewDraft(db,{companyId,storeId,inboxId,actorId,allowMissingSupplier=false,includeCredits=false,includeStoredPdf=false}){
   await ensureInvoiceCommonDraftSchema(db);
   return db.$transaction(async tx=>{
     await lockInvoiceStore(tx,companyId,storeId);
@@ -128,7 +134,11 @@ export async function createStoredMyDataReviewDraft(db,{companyId,storeId,inboxI
       ||totals.some(value=>!Number.isSafeInteger(value)||value<0)||totals[2]<=0||totals[0]+totals[1]!==totals[2]){
       throw error("Τα αποθηκευμένα στοιχεία myDATA χρειάζονται έλεγχο πριν δημιουργηθεί πρόχειρο.",409);
     }
-    if(row.attachmentId||(row.status!=="RECEIVED"&&!isStoredXmlDraft(row))){
+    // 28/12/2026: the provider PDF is already stored but no draft was ever made
+    // (documents before 01/12). On the owner's explicit request it follows the same
+    // path as «Πρωτότυπο»: no download, no assistant, no charge.
+    const storedPdf=Boolean(includeStoredPdf&&row.attachmentId&&row.status==="RECEIVED"&&!row.rawPayload?.mydataDraftOrderId);
+    if((row.attachmentId&&!storedPdf)||(row.status!=="RECEIVED"&&!isStoredXmlDraft(row))){
       throw error("Χρησιμοποίησε το συνδεδεμένο παραστατικό ή τη ροή πρωτοτύπου.",409);
     }
     const suppliers=await tx.$queryRaw`SELECT "id" FROM "Supplier" WHERE "companyId"=${companyId}
@@ -136,6 +146,7 @@ export async function createStoredMyDataReviewDraft(db,{companyId,storeId,inboxI
     // A viewer-only original may draft without a supplier, exactly like the PDF
     // path; the operator chooses it in the draft. Ambiguous VATs never draft.
     if(suppliers.length>1||(suppliers.length===0&&!allowMissingSupplier))throw error("Απαιτείται μοναδικός ενεργός προμηθευτής με το ΑΦΜ του myDATA.",409);
+    if(storedPdf)return {...await attachReviewDraft(tx,row,companyId,storeId,inboxId,actorId,true),storedPdfDraft:true};
     const result=await prepareMyDataXmlReviewDraft(tx,row,actorId,storedXmlReviewSource);
     return {...result,xmlReviewDraft:true};
   },{timeout:30000});
@@ -340,11 +351,13 @@ export function verifyOriginalText(text,row){
 // Read the linked original locally. The provider URL and PDF identity must
 // independently match the same issuer, recipient, document number and MARK.
 export async function readImpactCreditOriginal(row,attachment){
-  if(!/^5\.[12]$/.test(String(row.invoiceType))||(row.currency&&row.currency!=='EUR'))return null;
+  // 27/12/2026: also Impact 1.1 invoices with one bare aggregate (same printed layout).
+  const invoice=String(row.invoiceType)==='1.1';
+  if(!(invoice||/^5\.[12]$/.test(String(row.invoiceType)))||(row.currency&&row.currency!=='EUR'))return null;
   try{
     const xml=row.rawPayload?.xml??row.xml;
     const provider=new URL(originalDownloadUrl(xml,row.issuerVat));
-    if(!['einvoice.impact.gr','einvoice.s1ecos.gr'].includes(provider.hostname))return null;
+    if(!['einvoice.impact.gr','einvoice.s1ecos.gr'].includes(provider.hostname)||(invoice&&provider.hostname!=='einvoice.impact.gr'))return null;
     const [aggregate,...remaining]=invoiceDetailLines(xml);
     const cents=value=>Math.round(Number(value)*100);
     if(!aggregate||remaining.length||aggregate.lineNumber!==1||aggregate.description||aggregate.itemCode
@@ -366,6 +379,27 @@ export async function readImpactCreditOriginal(row,attachment){
 // Entersoft originals through e-invoicing.gr (e.g. ΚΑΠΝΟΠΟΛΙΣ): myDATA has one bare
 // aggregate per VAT category. Returns the groups {rate,net,vat,category} only when
 // they are numbered 1..n, distinct, and add up to the document totals.
+// 28/12/2026: Entersoft retail originals (JUMBO) print the environmental fee (myDATA recType 2, e.g.
+// «ΠΕΡΙΒΑΛΛΟΝΤΙΚΟ ΤΕΛΟΣ» 0,15 €) as an ordinary row of its VAT group. Fold each such fee line into the
+// one item aggregate of the same VAT category; any other shape leaves the XML lines unchanged.
+export function entersoftLinesWithFees(xml){
+  const lines=invoiceDetailLines(xml);
+  const recTypes=[...String(xml||"").matchAll(/<(?:[A-Za-z0-9_-]+:)?invoiceDetails(?:\s[^>]*)?>([\s\S]*?)<\/(?:[A-Za-z0-9_-]+:)?invoiceDetails>/gi)]
+    .map(([,detail])=>/<(?:[A-Za-z0-9_-]+:)?recType>\s*([0-9]+)\s*</i.exec(detail)?.[1]||null);
+  if(recTypes.length!==lines.length||!recTypes.includes('2'))return lines;
+  const items=lines.filter((_,index)=>recTypes[index]===null);
+  if(recTypes.some(type=>type!==null&&type!=='2'))return lines;
+  const cents=value=>Math.round(Number(value)*100);
+  const merged=items.map(line=>({...line}));
+  for(const [index,fee] of lines.entries()){
+    if(recTypes[index]!=='2')continue;
+    const owners=merged.filter(line=>line.vatCategory===fee.vatCategory);
+    if(owners.length!==1||fee.description||fee.itemCode||fee.netValue==null||fee.vatAmount==null||cents(fee.netValue)<=0||cents(fee.vatAmount)<0)return lines;
+    owners[0].netValue=(cents(owners[0].netValue)+cents(fee.netValue))/100;
+    owners[0].vatAmount=(cents(owners[0].vatAmount)+cents(fee.vatAmount))/100;
+  }
+  return merged.map((line,index)=>({...line,lineNumber:index+1}));
+}
 export function entersoftAggregateGroups(lines,row){
   const cents=value=>Math.round(Number(value)*100);
   if(!Array.isArray(lines)||!lines.length||lines.length>4)return null;
@@ -392,11 +426,12 @@ function simpleLinesMatchingGroups(preview,groups){
 }
 export async function readEntersoftOriginal(row,attachment){
   try{
-    if(String(row.invoiceType)!=='1.1'||(row.currency&&row.currency!=='EUR'))return null;
+    // 28/12/2026: also 1.4 (sale on behalf of third parties, e.g. ΚΑΡΑΔΗΜΑΣ for Froneri).
+    if(!['1.1','1.4'].includes(String(row.invoiceType))||(row.currency&&row.currency!=='EUR'))return null;
     const xml=row.rawPayload?.xml??row.xml;
     const provider=new URL(originalDownloadUrl(xml,row.issuerVat));
     if(provider.hostname!=='e-invoicing.gr')return null;
-    const groups=entersoftAggregateGroups(invoiceDetailLines(xml),row);
+    const groups=entersoftAggregateGroups(entersoftLinesWithFees(xml),row);
     if(!groups)return null;
     const prefix='data:application/pdf;base64,';
     const data=attachment?.contentData;
@@ -407,7 +442,9 @@ export async function readEntersoftOriginal(row,attachment){
     verifyAirtimeOriginalIdentity(text,row);
     const totals={netAmount:row.totalNet,vatAmount:row.totalVat,grossAmount:row.totalGross};
     // 22/12/2026: the Entersoft ONE simple layout (e.g. ΜΑΝΕΤΑΣ) is read when the returns layout does not match.
-    const preview=parseEntersoftLines(text,pageCount,totals,groups)||simpleLinesMatchingGroups(parseEntersoftSimpleLines(text,pageCount,totals),groups);
+    const preview=parseEntersoftLines(text,pageCount,totals,groups)||simpleLinesMatchingGroups(parseEntersoftSimpleLines(text,pageCount,totals),groups)
+      // 28/12/2026: Entersoft «Paperless» layout (4-decimal quantity and price).
+      ||simpleLinesMatchingGroups(parseEntersoftPaperlessLines(text,pageCount,totals),groups);
     return preview?{...preview,groups,canPrefill:true}:null;
   }catch{return null}
 }
@@ -428,7 +465,11 @@ export async function readAggregateOriginal(row,attachment){
     const epsilon8=provider.hostname==='epsilondigital.epsilonnet.gr'&&/:8\/pdf$/.test(provider.pathname);
     const parser=provider.hostname==='e-invoicing.gr'?parseEntersoftReturnLines
       :provider.hostname==='vs.gr'?parseIlydaLines
-      :epsilon8&&type!=='1.1'?parseEpsilonCreditLines:null;
+      :epsilon8&&type!=='1.1'?parseEpsilonCreditLines
+      // 27/12/2026: Softone through s1ecos with sales unit + pieces per row (e.g. PREMIUM BRANDS).
+      :provider.hostname==='einvoice.s1ecos.gr'&&type==='1.1'?parseSoftoneCartonLines
+      // 28/12/2026: Epsilon format 159 rows «ΤΜ qty pieces price value disc% net VAT%» (e.g. Ε.Ι. ΠΑΠΑΔΟΠΟΥΛΟΣ).
+      :provider.hostname==='epsilondigital-3rdpartd.epsilonnet.gr'&&/:159\/pdf$/.test(provider.pathname)?parseEpsilonTmLines:null;
     if(!parser)return null;
     const prefix='data:application/pdf;base64,';
     const data=attachment?.contentData;
@@ -438,7 +479,9 @@ export async function readAggregateOriginal(row,attachment){
     const {text,pageCount}=await readOriginalPdf(bytes);
     if(epsilon8)verifyAirtimeOriginalIdentity(text,row);else verifyOriginalText(text,row);
     const totals={netAmount:row.totalNet,vatAmount:row.totalVat,grossAmount:row.totalGross};
-    const preview=parser(text,pageCount,totals)||(parser===parseEntersoftReturnLines?parseEntersoftSimpleLines(text,pageCount,totals):null);
+    const preview=parser(text,pageCount,totals,groups)||(parser===parseEntersoftReturnLines?parseEntersoftSimpleLines(text,pageCount,totals)
+      // 28/12/2026: Softone simple rows through s1ecos (e.g. ΚΩΣΤΑΡΟΓΛΟΥ).
+      :parser===parseSoftoneCartonLines?parseSoftoneSimpleLines(text,pageCount,totals):null);
     if(!preview)return null;
     // Every printed VAT group must equal its myDATA aggregate.
     const cents=value=>Math.round(Number(value)*100);
@@ -527,6 +570,28 @@ export async function readRapidsignOriginal(row,attachment){
     const {text,pageCount}=await readOriginalPdf(bytes);
     verifyOriginalText(text,row);
     const preview=parseRapidsignLines(text,pageCount,{xmlLines,totalNet:row.totalNet,totalVat:row.totalVat,totalGross:row.totalGross});
+    return preview?{...preview,canPrefill:true}:null;
+  }catch{return null}
+}
+
+// 27/12/2026: invoiceportal.gr 1.1 invoices whose XML lines carry quantity/unit/amounts but no
+// description (e.g. DELI TERRA). Only the description comes from the stored, checksummed original.
+export async function readInvoiceportalOriginal(row,attachment){
+  try{
+    const xml=row.rawPayload?.xml??row.xml;
+    if(String(row.invoiceType)!=='1.1')return null;
+    const provider=new URL(originalDownloadUrl(xml,row.issuerVat));
+    if(provider.hostname!=='invoiceportal.gr')return null;
+    const xmlLines=invoiceDetailLines(xml);
+    if(!isBareAmountXml(xmlLines,row.totalNet,row.totalVat)||!xmlLines.every(line=>[1,2,3].includes(Number(line.measurementUnit))&&Number(line.quantity)>0))return null;
+    const prefix='data:application/pdf;base64,';
+    const data=attachment?.contentData;
+    if(typeof data!=='string'||data.length>4533400||!data.startsWith(prefix)||!/^[a-f0-9]{64}$/.test(attachment.checksum))return null;
+    const bytes=Buffer.from(data.slice(prefix.length),'base64');
+    if(bytes.length<100||bytes.length>3400000||bytes.subarray(0,5).toString()!=='%PDF-'||textHash(bytes)!==attachment.checksum)return null;
+    const {text,pageCount}=await readOriginalPdf(bytes);
+    verifyOriginalText(text,row);
+    const preview=parseInvoiceportalLines(text,pageCount,{xmlLines,totalNet:row.totalNet,totalVat:row.totalVat,totalGross:row.totalGross});
     return preview?{...preview,canPrefill:true}:null;
   }catch{return null}
 }
@@ -957,6 +1022,63 @@ export async function prefillMyDataDraftFromProviderViewer(db,{companyId,storeId
   },{timeout:30000});
 }
 
+// 27/12/2026: srv2.parochos.gr (π.χ. ZAGKAS) — έκδοση με «Απώλεια Διασύνδεσης»: στο myDATA ένα σύνολο ανά ΦΠΑ,
+// χωρίς PDF. Ο πάροχος δίνει το αναλυτικό XML myDATA του ίδιου παραστατικού· γίνεται δεκτό μόνο όταν
+// είναι ακριβώς το ίδιο (lib/mydata-parochos-detail.js). Ίδιος writer και φρουροί με τη σελίδα του παρόχου.
+// `transient` = ο πάροχος δεν απάντησε (ξαναδοκιμάζεται στον επόμενο συγχρονισμό).
+export async function prefillMyDataDraftFromParochosDetail(db,{companyId,storeId,orderId,actorId,operatorId=null},verify,fetcher=fetch){
+  const select=async(q)=>q`SELECT m.*,i."attachmentId",o."supplierId",o."sourceDocumentId"
+      FROM "MyDataInboundDocument" m
+      JOIN "DocumentInbox" i ON i."id"=m."inboxId" AND i."companyId"=m."companyId" AND i."storeId"=m."storeId"
+      JOIN "PurchaseOrder" o ON o."id"=m."rawPayload"->>'mydataDraftOrderId' AND o."companyId"=m."companyId" AND o."storeId"=m."storeId"
+      JOIN "PurchaseDocument" d ON d."id"=o."sourceDocumentId" AND d."id"=m."rawPayload"->>'mydataDraftDocumentId'
+        AND d."companyId"=o."companyId" AND d."storeId"=o."storeId"
+      WHERE m."companyId"=${companyId} AND m."storeId"=${storeId} AND o."id"=${orderId} AND i."status"='IN_REVIEW' AND i."attachmentId" IS NULL
+        AND m."rawPayload"->>'source'='AADE_MYDATA_PRODUCTION'
+        AND o."status"='NEW' AND o."sourceType"='POS_OCR_DRAFT' AND d."status"='DRAFT' AND d."documentType"=CASE WHEN m."invoiceType" IN ('5.1','5.2') THEN 'CREDIT_NOTE' ELSE 'INVOICE' END
+        AND COALESCE(to_jsonb(o)->>'reopenVersion','0')='0'
+      LIMIT 2`;
+  const first=await select((...a)=>db.$queryRaw(...a));
+  const row=first[0];
+  if(first.length!==1||!/^(?:1\.[1-6]|2\.[1-4]|5\.[12])$/.test(String(row.invoiceType||""))||(row.currency&&row.currency!=="EUR")||!(Number(row.totalGross)>0))
+    throw error("Δεν βρέθηκε μοναδικό ανοιχτό πρόχειρο myDATA χωρίς πρωτότυπο.",409);
+  const xml=row.rawPayload?.xml;
+  const url=parochosDetailUrl(xml);
+  const xmlLines=invoiceDetailLines(xml);
+  if(!url)return {lineCount:0,prefillReason:"Δεν είναι σύνδεσμος srv2.parochos.gr."};
+  if(!xmlLines.length||xmlLines.some(line=>line.description||line.itemCode))return {lineCount:0,prefillReason:"Το XML έχει ήδη γραμμές ειδών."};
+  let text;
+  try{
+    const response=await fetcher(url,{redirect:"error",signal:AbortSignal.timeout(20000),headers:{Accept:"application/xml"}});
+    if(!response.ok||!/^(?:application|text)\/xml\b/i.test(response.headers.get("content-type")||""))return {lineCount:0,transient:true,prefillReason:"Ο πάροχος δεν έδωσε το αναλυτικό XML."};
+    const chunks=[];let size=0;
+    for await(const chunk of response.body){size+=chunk.length;if(size>1000000)return {lineCount:0,prefillReason:"Το αναλυτικό XML είναι πολύ μεγάλο."};chunks.push(Buffer.from(chunk))}
+    text=Buffer.concat(chunks).toString("utf8");
+  }catch{return {lineCount:0,transient:true,prefillReason:"Ο πάροχος δεν απάντησε."}}
+  const detailLines=parseParochosDetailXml(text,row);
+  if(!detailLines)return {lineCount:0,prefillReason:"Το αναλυτικό XML του παρόχου δεν συμφωνεί με το myDATA."};
+  return db.$transaction(async tx=>{
+    await verify(tx);
+    await lockInvoiceStore(tx,companyId,storeId);
+    const locked=await select((...a)=>tx.$queryRaw(...a));
+    const again=locked[0];
+    if(locked.length!==1||again.id!==row.id||again.rawPayload?.xml!==xml)throw error("Το πρόχειρο άλλαξε στο μεταξύ.",409);
+    const diagnostics={};
+    const filled=await prefillReviewDraft(tx,again,undefined,companyId,storeId,orderId,again.supplierId,diagnostics,detailLines);
+    const [count]=await tx.$queryRaw`SELECT COUNT(*)::int AS "lineCount" FROM "PurchaseOrderLine" WHERE "orderId"=${orderId}`;
+    if(!filled)return {lineCount:count.lineCount,...(!count.lineCount?diagnostics:{})};
+    if(Math.round((Number(again.totalNet)+Number(again.totalVat))*100)===Math.round(Number(again.totalGross)*100)){
+      await tx.$executeRaw`UPDATE "PurchaseDocument" SET "totalNet"=${Number(again.totalNet)},"totalVat"=${Number(again.totalVat)},"updatedAt"=CURRENT_TIMESTAMP
+        WHERE "id"=${again.sourceDocumentId} AND "companyId"=${companyId} AND "storeId"=${storeId} AND "status"='DRAFT'
+          AND "totalNet"=0 AND "totalVat"=0 AND "totalGross"=${Number(again.totalGross)}`;
+    }
+    const details=JSON.stringify({orderId,documentId:again.sourceDocumentId,inboxId:again.inboxId,lineCount:count.lineCount,source:'PROVIDER_DETAIL_XML'});
+    await tx.$executeRaw`INSERT INTO "StoreOperatorAudit" ("id","companyId","storeId","operatorId","actorId","eventType","details")
+      VALUES (${crypto.randomUUID()},${companyId},${storeId},${operatorId},${actorId},'PURCHASE_MYDATA_PREFILLED',${details}::jsonb)`;
+    return {lineCount:count.lineCount,prefillSource:'PROVIDER_DETAIL_XML'};
+  },{timeout:30000});
+}
+
 // 22/12/2026: κενό πρόχειρο myDATA ΧΩΡΙΣ πρωτότυπο PDF, όταν το ίδιο το XML έχει πλήρεις γραμμές (κωδικό/περιγραφή/ποσότητα):
 // γραμμές από το XML με τον ίδιο writer (prefillReviewDraft) και τους ίδιους φρουρούς. Κανένα AI, καμία λήψη.
 export function myDataXmlHasItemLines(xml){
@@ -999,7 +1121,7 @@ export async function prefillMyDataDraftFromXml(db,{companyId,storeId,orderId,ac
 // 25/12/2026: version of the local PDF line readers. Raise it whenever a reader is added or widened,
 // so empty drafts whose PDF was stored before that reader existed are retried once, automatically,
 // by the myDATA sync (also the 15′ sweep) — not by hand.
-export const LOCAL_PDF_READERS_VERSION='2026-12-25-rapidsign';
+export const LOCAL_PDF_READERS_VERSION='2026-12-28-entersoft-nounit';
 export async function prefillStoredMyDataDraft(db,{companyId,storeId,orderId,actorId,operatorId=null},verify){
   return db.$transaction(async tx=>{
     await verify(tx);
@@ -1101,17 +1223,21 @@ async function prefillReviewDraft(tx,row,job,companyId,storeId,orderId,supplierI
     diagnostics.prefillSource='PROVIDER_VIEWER';
   }
   const vatRates = invoiceVatRates;
-  if(!viewerLines&&source.rawPayload.source==='AADE_MYDATA_PRODUCTION'&&/^5\.[12]$/.test(String(source.invoiceType))&&xmlLines.length===1&&!xmlLines[0].description&&!xmlLines[0].itemCode
+  const impactInvoice=String(source.invoiceType)==='1.1'&&source.rawPayload.xml.includes('://einvoice.impact.gr/');
+  if(!viewerLines&&source.rawPayload.source==='AADE_MYDATA_PRODUCTION'&&(impactInvoice||/^5\.[12]$/.test(String(source.invoiceType)))&&xmlLines.length===1&&!xmlLines[0].description&&!xmlLines[0].itemCode
     &&source.rawPayload.xml.includes('://einvoice.')){
     const [original]=await tx.$queryRaw`SELECT a."checksum",a."contentData" FROM "DocumentAttachment" a JOIN "DocumentInbox" i
       ON i."attachmentId"=a."id" AND i."companyId"=a."companyId" AND i."storeId"=a."storeId"
       WHERE i."id"=${row.inboxId} AND i."companyId"=${companyId} AND i."storeId"=${storeId}
         AND a."mimeType"='application/pdf' AND length(a."contentData")<=4533400`;
     const pdf=await readImpactCreditOriginal(source,original);
-    if(!pdf)return skip("Το XML έχει μόνο σύνολα και οι γραμμές του πρωτότυπου PDF δεν επιβεβαιώθηκαν.");
+    // An unread 1.1 keeps its earlier path (the bare aggregate is then refused as before).
+    if(!pdf&&!impactInvoice)return skip("Το XML έχει μόνο σύνολα και οι γραμμές του πρωτότυπου PDF δεν επιβεβαιώθηκαν.");
+    if(pdf){
     lines=pdf.lines.map(line=>({description:line.description,itemCode:line.itemCode,measurementUnit:1,quantity:line.quantity,
       netValue:line.netAmount,vatAmount:line.vatAmount,vatCategory:xmlLines[0].vatCategory}));
     diagnostics.prefillSource='PROVIDER_PDF';
+    }
   }
   // The caller uses the same XML rule as the reader (one aggregate per VAT exemption).
   if(!viewerLines&&source.rawPayload.source==='AADE_MYDATA_PRODUCTION'&&String(source.invoiceType)==='2.1'&&isAirtimeAggregateXml(xmlLines,source.totalNet)
@@ -1142,10 +1268,25 @@ async function prefillReviewDraft(tx,row,job,companyId,storeId,orderId,supplierI
       diagnostics.prefillSource='PROVIDER_PDF';
     }
   }
+  // invoiceportal.gr 1.1 with XML lines without description: printed description per position;
+  // quantity, unit (κιλά/λίτρα όπως στο XML), net and VAT stay those of the XML line.
+  if(!viewerLines&&source.rawPayload.source==='AADE_MYDATA_PRODUCTION'&&String(source.invoiceType)==='1.1'&&!aggregatePdf
+    &&!diagnostics.prefillSource&&/:\/\/invoiceportal\.gr\/invoices\//i.test(source.rawPayload.xml)
+    &&isBareAmountXml(xmlLines,source.totalNet,source.totalVat)){
+    const [original]=await tx.$queryRaw`SELECT a."checksum",a."contentData" FROM "DocumentAttachment" a JOIN "DocumentInbox" i
+      ON i."attachmentId"=a."id" AND i."companyId"=a."companyId" AND i."storeId"=a."storeId"
+      WHERE i."id"=${row.inboxId} AND i."companyId"=${companyId} AND i."storeId"=${storeId}
+        AND a."mimeType"='application/pdf' AND length(a."contentData")<=4533400`;
+    const pdf=await readInvoiceportalOriginal(source,original);
+    if(pdf){
+      lines=xmlLines.map((line,index)=>({...line,description:pdf.lines[index].description}));
+      diagnostics.prefillSource='PROVIDER_PDF_DESCRIPTION';
+    }
+  }
   // Entersoft (e-invoicing.gr) 1.1 with one aggregate per VAT category: the
   // reconciled printed rows replace the aggregates.
-  if(!viewerLines&&source.rawPayload.source==='AADE_MYDATA_PRODUCTION'&&String(source.invoiceType)==='1.1'&&!aggregatePdf
-    &&diagnostics.prefillSource!=='PROVIDER_PDF'&&source.rawPayload.xml.includes('://e-invoicing.gr/')&&entersoftAggregateGroups(xmlLines,source)){
+  if(!viewerLines&&source.rawPayload.source==='AADE_MYDATA_PRODUCTION'&&['1.1','1.4'].includes(String(source.invoiceType))&&!aggregatePdf
+    &&diagnostics.prefillSource!=='PROVIDER_PDF'&&source.rawPayload.xml.includes('://e-invoicing.gr/')&&entersoftAggregateGroups(entersoftLinesWithFees(source.rawPayload.xml),source)){
     const [original]=await tx.$queryRaw`SELECT a."checksum",a."contentData" FROM "DocumentAttachment" a JOIN "DocumentInbox" i
       ON i."attachmentId"=a."id" AND i."companyId"=a."companyId" AND i."storeId"=a."storeId"
       WHERE i."id"=${row.inboxId} AND i."companyId"=${companyId} AND i."storeId"=${storeId}
@@ -1161,7 +1302,7 @@ async function prefillReviewDraft(tx,row,job,companyId,storeId,orderId,supplierI
   // Other providers with aggregate-only XML whose printed rows are read locally.
   if(!viewerLines&&source.rawPayload.source==='AADE_MYDATA_PRODUCTION'&&/^(?:1\.1|5\.[12])$/.test(String(source.invoiceType))&&!aggregatePdf
     &&diagnostics.prefillSource!=='PROVIDER_PDF'&&entersoftAggregateGroups(xmlLines,source)
-    &&/:\/\/(?:e-invoicing\.gr|vs\.gr|epsilondigital\.epsilonnet\.gr)\//.test(source.rawPayload.xml)){
+    &&/:\/\/(?:e-invoicing\.gr|vs\.gr|epsilondigital\.epsilonnet\.gr|einvoice\.s1ecos\.gr|epsilondigital-3rdpartd\.epsilonnet\.gr)\//.test(source.rawPayload.xml)){
     const [original]=await tx.$queryRaw`SELECT a."checksum",a."contentData" FROM "DocumentAttachment" a JOIN "DocumentInbox" i
       ON i."attachmentId"=a."id" AND i."companyId"=a."companyId" AND i."storeId"=a."storeId"
       WHERE i."id"=${row.inboxId} AND i."companyId"=${companyId} AND i."storeId"=${storeId}
@@ -1345,9 +1486,26 @@ export function sanitizePackMapping(mapping){
   return confirmed?{...mapping,unitsPerPackage:n,packFactorRepaired:{from:units,to:n}}:mapping;
 }
 
-export async function readConfirmedInvoiceMappings(tx,{companyId,storeId,supplierId,supplierCodes}){
+// 27/12/2026 (Λυκόβρυση): η διόρθωση γραμμής του προσωπικού (κανόνας καταστήματος) νικούσε πάντα τον κανόνα του
+// προμηθευτή, ακόμη κι όταν εκείνος διορθώθηκε αργότερα, οπότε το λάθος ξαναερχόταν στο επόμενο τιμολόγιο
+// (σοκοφρέτα 40 αντί 20). Ισχύει η νεότερη επιβεβαίωση. Αν λείπει ημερομηνία ή το είδος του προμηθευτή δεν είναι
+// ενεργό στο κατάστημα, μένει ο κανόνας του καταστήματος, όπως πριν.
+export function newestInvoiceMapping(supplierRule,storeRule){
+  if(!supplierRule||!storeRule)return storeRule||supplierRule;
+  const time=value=>value?new Date(value).getTime():NaN;
+  const supplierAt=time(supplierRule.confirmedAt),storeAt=time(storeRule.confirmedAt);
+  if(!supplierRule.productId||!(supplierAt>storeAt))return storeRule;
+  // Νεότερος κανόνας χωρίς τεμάχια για το ίδιο είδος: κρατάμε τα τεμάχια του καταστήματος.
+  return supplierRule.unitsPerPackage==null&&supplierRule.productId===storeRule.productId?storeRule:supplierRule;
+}
+
+// Κωδικός χωρίς γράμμα ή ψηφίο (π.χ. «-») δεν δείχνει κάποιο είδος: ο προμηθευτής τον βάζει σε όλες τις γραμμές.
+const isRealSupplierCode=code=>/[\p{L}\p{N}]/u.test(String(code??''));
+
+export async function readConfirmedInvoiceMappings(tx,{companyId,storeId,supplierId,supplierCodes:requestedCodes}){
+  const supplierCodes=requestedCodes.filter(isRealSupplierCode);
   const mappings = supplierId && supplierCodes.length ? await tx.$queryRaw`
-    SELECT m."supplierItemCode",m."unitsPerPackage",sp."productId",m."lastDescription" AS "mappingDescription",
+    SELECT m."supplierItemCode",m."unitsPerPackage",sp."productId",m."lastDescription" AS "mappingDescription",m."confirmedAt",
       COALESCE(sp."salePrice",p."salePrice")::float8 AS "salePrice"
     FROM "SupplierProductMapping" m
     LEFT JOIN "Product" p ON p."id"=m."productId" AND p."companyId"=m."companyId" AND p."active"
@@ -1365,6 +1523,7 @@ export async function readConfirmedInvoiceMappings(tx,{companyId,storeId,supplie
       a."details"->'after'->>'stockUnitsPerInvoiceUnit' AS "unitsPerPackage",
       a."details"->'after'->>'description' AS "mappingDescription",
       a."details"->'after'->>'quantity' AS "mappingQuantity",
+      a."createdAt" AS "confirmedAt",
       COALESCE(sp."salePrice",p."salePrice")::float8 AS "salePrice",
       sp."productId"
     FROM "StoreOperatorAudit" a
@@ -1375,5 +1534,7 @@ export async function readConfirmedInvoiceMappings(tx,{companyId,storeId,supplie
       AND a."details"->>'supplierId'=${supplierId}
       AND (a."details"->'after'->>'supplierCode')=ANY(${supplierCodes}::text[])
     ORDER BY a."details"->'after'->>'supplierCode',a."createdAt" DESC,a."id" DESC` : [];
-  return new Map([...mappings, ...storeMappings].map(mapping => [mapping.supplierItemCode, sanitizePackMapping(mapping)]));
+  const byCode=new Map(mappings.map(mapping=>[mapping.supplierItemCode,mapping]));
+  for(const mapping of storeMappings)byCode.set(mapping.supplierItemCode,newestInvoiceMapping(byCode.get(mapping.supplierItemCode),mapping));
+  return new Map([...byCode.values()].map(mapping => [mapping.supplierItemCode, sanitizePackMapping(mapping)]));
 }

@@ -6,7 +6,9 @@ import tls from 'node:tls';
 
 export function imapConfig(env = process.env) {
   const smtpHost = String(env.SMTP_HOST || '').trim();
-  const host = String(env.IMAP_HOST || (smtpHost.startsWith('smtp.') ? 'imap.' + smtpHost.slice(5) : '')).trim();
+  // 26/12/2026: Papaki 2.0 — εξερχόμενα smtp-gr.securemail.pro, εισερχόμενα mail-gr.securemail.pro (οδηγίες Papaki).
+  const known = {'smtp-gr.securemail.pro': 'mail-gr.securemail.pro'}[smtpHost.toLowerCase()];
+  const host = String(env.IMAP_HOST || known || (smtpHost.startsWith('smtp.') ? 'imap.' + smtpHost.slice(5) : '')).trim();
   const user = String(env.IMAP_USER || env.SMTP_USER || '').trim(), password = String(env.IMAP_PASSWORD || env.SMTP_PASSWORD || '');
   const port = Number(env.IMAP_PORT || 993);
   return host && user && password ? {host, port: Number.isInteger(port) && port > 0 && port < 65536 ? port : 993, user, password, mailbox: String(env.IMAP_MAILBOX || 'INBOX')} : null;

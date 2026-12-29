@@ -145,3 +145,25 @@ test('mounted window: connect, list, safe text, archive, denied and no settings 
     fail='Δεν έχετε δικαίωμα για αυτή τη λειτουργία.';await click('Email καταστήματος');assert.match(document.querySelector('[role=alert]').textContent,/Δεν έχετε δικαίωμα/);
   }finally{await act(async()=>root.unmount());dom.window.close();for(const[k,d]of prior)if(d)Object.defineProperty(globalThis,k,d);else delete globalThis[k]}
 });
+
+test('26/12: store without Gmail sees only mail addressed to its MyWorkStation address in the central mailbox',async()=>{
+  const box={uidValidity:7,exists:3},env=(to,cc=[])=>({envelope:{to:to.map(address=>({address})),cc:cc.map(address=>({address})),from:[{address:'sup@x.gr'}],subject:'Καρτέλα'},internalDate:new Date('2026-12-26T10:00:00Z'),flags:new Set(),bodyStructure:{type:'text/plain',part:'1'}});
+  const mail={1:env(['diadoxou@myworkstation.gr']),2:env(['kat@myworkstation.gr']),3:env(['other@x.gr'],['Diadoxou@myworkstation.gr'])},searches=[];
+  const c={async search(q){searches.push(q);return [1,2,3]},async fetchAll(list){return list.split(',').map(Number).map(uid=>({uid,...mail[uid]}))},async fetchOne(uid){return mail[uid]?{uid:Number(uid),...mail[uid]}:null},
+    async download(){return {content:(async function*(){yield Buffer.from('κείμενο')})()}}};
+  const list=await listMessages(c,box,{onlyTo:'diadoxou@myworkstation.gr'});
+  assert.deepEqual(searches[0],{or:[{to:'diadoxou@myworkstation.gr'},{cc:'diadoxou@myworkstation.gr'}]});
+  assert.deepEqual(list.messages.map(m=>m.id),['7-3','7-1']);
+  assert.equal((await readMessage(c,box,'7-1','diadoxou@myworkstation.gr')).text,'κείμενο');
+  await assert.rejects(readMessage(c,box,'7-2','diadoxou@myworkstation.gr'),{status:404});
+  await assert.rejects(readAttachment(c,box,'7-2',0,'diadoxou@myworkstation.gr'),{status:404});
+  const db={async $queryRaw(){return []}},prev=process.env.MAIL_FROM;
+  const envVars={MAIL_FROM:'support@myworkstation.gr',SMTP_HOST:'smtp.mail.gr',SMTP_USER:'support@myworkstation.gr',SMTP_PASSWORD:'p',IMAP_HOST:'imap.mail.gr'};
+  const conns=createMailboxConnections(db,{env:envVars}),scope={companyId:'c',storeId:'cmulmjjoc000qqlbf2bn2ifj0'};
+  assert.deepEqual(await conns.source(scope),{address:'diadoxou@myworkstation.gr',source:'MYWORKSTATION'});
+  const cred=await conns.credentials(scope);
+  assert.equal(cred.central,true);assert.equal(cred.onlyTo,'diadoxou@myworkstation.gr');assert.equal(cred.host,'imap.mail.gr');
+  assert.deepEqual(await conns.source({companyId:'c',storeId:'unknown'}),{address:null,source:null});
+  await assert.rejects(conns.credentials({companyId:'c',storeId:'unknown'}),{status:409});
+  assert.equal(prev,process.env.MAIL_FROM);
+});

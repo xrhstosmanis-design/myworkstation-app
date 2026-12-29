@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {EventEmitter} from 'node:events';
+import {readFileSync} from 'node:fs';
 import {summarizeDay, mondayOf, athensClock, activityEmail, activitySections, createActivityRecorder, setActivitySettings, runWeeklyActivity, ACTIVITY_DAY} from '../src/services/backoffice-activity.js';
 import {staffRequestCapability} from '../../shared/backoffice-staff.mjs';
 import {withUserAction} from '../../client/src/backoffice-activity-tracking.js';
@@ -110,4 +111,12 @@ test('one email per owner and week, from Monday 08:45, only to the owner address
   await go('2026-12-28T06:30:00Z'); assert.equal(sent.length, 0);
   await go('2026-12-28T06:50:00Z'); await go('2026-12-28T07:00:00Z'); await go('2026-12-30T07:00:00Z');
   assert.equal(sent.length, 1); assert.equal(sent[0].to, 'owner@example.com'); assert.match(sent[0].filename, /2026-12-21_2026-12-27/);
+});
+
+// Εύρημα LAB 26/12/2026: η ρύθμιση είχε μπει σε οθόνη που δεν ανοίγει από κανένα μενού.
+test('the owner setting is mounted on the reachable «Προσωπικό & Πρόγραμμα» page, never for staff sessions', () => {
+  const main = readFileSync(new URL('../../client/src/main.jsx', import.meta.url), 'utf8');
+  const at = main.indexOf('<ActivityReportSettings'), line = main.slice(main.lastIndexOf('\n', at), main.indexOf('\n', at));
+  assert.ok(at > 0); assert.match(line, /page==="workforce"&&\(user\.role==="OWNER"\|\|user\.role==="SUPER_ADMIN"\|\|supportContext\)/);
+  assert.ok(main.indexOf('if(user.staffAccess)return') < at, 'ο εργαζόμενος επιστρέφει νωρίτερα σε δική του οθόνη');
 });

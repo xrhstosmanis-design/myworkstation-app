@@ -21,6 +21,6 @@ jobs:
           fetch-depth: 1
       - uses: actions/setup-node@v4
         with:
-          node-version: '20'
+          node-version: '24'
       - name: Run fail-closed policy tests
         run: node --test docs/coord/claude-automation-policy.test.mjs

@@ -1,0 +1,261 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {randomUUID} from 'node:crypto';
+import express from 'express';
+import sharp from 'sharp';
+import {checkPhoto, createPhotoReader, buildCards, matchLine, matchPhoto, numberOf, validTaxId} from '../src/services/invoicepass-photos.js';
+import {createHash} from 'node:crypto';
+import {buildInvoicePassInvoice, lastKioskPrices} from '../src/services/invoicepass-orders.js';
+import {createInvoicePassRouter, batchInput, invoicePassRelease, invoicePassStores} from '../src/routes/invoice-pass.js';
+
+const isolated = () => {try {const u = new URL(process.env.DATABASE_URL); return process.env.NODE_ENV === 'test' && ['localhost', '127.0.0.1', 'postgres'].includes(u.hostname) && /test/i.test(u.pathname);} catch {return false;}};
+const invoice = (Number = '101', extra = {}) => ({Afm: '123456789', Label: 'ΠΡΟΜΗΘΕΥΤΗΣ ΔΟΚΙΜΗΣ', Number, Date: '01/12/2026', Net: 10.3, Vat: 1.34, Gross: 11.64,
+  Lines: [{Name: 'ΕΙΔΟΣ Α', Barcodes: ['5200000000001'], Qty: 2, Total: 10.1, Code: 'A1', VatRate: 13}, {Name: 'ΕΙΔΟΣ Β', Barcodes: ['5200000000002'], Qty: 1, Total: 0.2, NoSale: true}], ...extra});
+
+test('batch rules: totals, dates, duplicates and unknown fields are refused; only ΚΑΤ by default', () => {
+  assert.equal(batchInput.safeParse({invoices: [invoice()]}).success, true);
+  for (const bad of [invoice('1', {Net: 10}), invoice('1', {Gross: 12}), invoice('1', {Date: '31/02/2026'}), invoice('1', {Pay: true}), invoice('1', {Lines: []}), invoice('Α1')])
+    assert.equal(batchInput.safeParse({invoices: [bad]}).success, false);
+  assert.equal(batchInput.safeParse({invoices: [invoice(), invoice()]}).success, false);
+  assert.deepEqual([...invoicePassStores(undefined)], ['kat-store']); assert.equal(invoicePassStores('').size, 0);
+});
+
+test('release: the three program files of this server revision, Windows encoding, matching hashes', () => {
+  const {version, files} = invoicePassRelease();
+  assert.match(version, /^\d+\.\d+$/); assert.deepEqual(files.map(f => f.name), ['InvoicePass.ps1', 'perasma.ps1', 'syndesi.ps1']);
+  for (const f of files) {
+    const bytes = Buffer.from(f.content, 'base64'), text = bytes.toString('utf8');
+    assert.equal(createHash('sha256').update(bytes).digest('hex'), f.sha256);
+    assert.equal(text.lastIndexOf('\ufeff'), 0); assert.doesNotMatch(text, /[^\r]\n/);
+  }
+  assert.match(Buffer.from(files[2].content, 'base64').toString('utf8'), new RegExp(`IpVersion = '${version}'`));
+});
+
+test('orders: ready invoices add up to the cent, everything doubtful stays out with its reason', () => {
+  const line = (extra = {}) => ({description: 'ΚΕΦΙΡ', code: 'A1', quantity: 2, units: 6, net: 10.004, vat: 1.3, vatRate: 13, product: 'ΚΕΦΙΡ 330ML', sku: 'KAT-7', sale: 2, barcodes: ['9999000000001', '5200000000001'], ...extra});
+  const order = (lines, extra = {}) => ({id: 'o1', invoiceNumber: 'ΤΔΑ 101', taxId: '123456789', supplier: 'ΠΡΟΜΗΘΕΥΤΗΣ  Α', documentType: 'INVOICE', date: '2026-12-01', lines, ...extra});
+  const ok = buildInvoicePassInvoice(order([line(), line({net: 5.004, vat: 0.65}), line({sku: 'KAT-8', product: 'ΑΛΛΟ', net: 3.004, vat: 0.39})]));
+  assert.deepEqual(ok.why, []); assert.equal(batchInput.safeParse({invoices: [ok.invoice]}).success, true);
+  assert.deepEqual([ok.invoice.Number, ok.invoice.Date, ok.invoice.Net, ok.invoice.Gross, ok.invoice.Lines[0].Qty, ok.invoice.Lines[0].Barcodes[0]], ['101', '01/12/2026', 18.01, 20.35, 24, '5200000000001']);
+  const prices = lastKioskPrices({cols: ['ID', 'Ημερομηνία', 'Ποσότητα', 'Σύνολο (Χ)'], rows: [['7', '2/3/2026 8:00', '10,000', '8,3000'], ['7', '1/2/2026 8:00', '1,000', '99,0']]});
+  assert.equal(prices.get('7').price.toFixed(2), '0.83');
+  const why = (lines, extra, p) => buildInvoicePassInvoice(order(lines, extra), p).why.join(' | ');
+  assert.equal(why([line()], {}, prices), ''); assert.match(why([line({units: 1})], {}, prices), /άλλη συσκευασία/);
+  assert.match(why([line({units: 1})]), /πάνω από τη λιανική/); assert.match(why([line({product: null, sku: null})]), /χωρίς αντιστοίχιση/);
+  assert.match(why([line({sku: 'MWS-1'})]), /δεν έχει κάρτα/); assert.match(why([line({barcodes: null})]), /χωρίς barcode/); assert.match(why([line({quantity: 0.5, units: 1})]), /ποσότητα 0.5/);
+  assert.match(why([line()], {documentType: 'CREDIT_NOTE'}), /πιστωτικό/); assert.match(why([line()], {taxId: null}), /ΑΦΜ/); assert.match(why([]), /δεν έχει γραμμές/); assert.match(why([line({net: 0})]), /μηδενική/);
+});
+
+test('photos: totals and tax ids are checked, cards are proposed only when one stands out', async () => {
+  const line = (extra = {}) => ({code: null, name: 'ΚΕΦΙΡ ΦΡΑΟΥΛΑ 330 ml', quantity: 10, unit: null, piecesPerUnit: null, net: 10, vatRate: 13, uncertain: false, ...extra});
+  const p = {kind: 'INVOICE', supplierName: 'Α', supplierTaxId: '094043325', customerTaxId: '801770043', customerName: null, number: '5', date: '2026-12-28', net: 10, vat: 1.3, gross: 11.3, lines: [line()], notes: null}, today = new Date('2026-12-29');
+  const why = (x, taxId = '801770043') => checkPhoto({...p, ...x}, {taxId, today}).join(' | ');
+  assert.equal(validTaxId('801770043'), true); assert.equal(validTaxId('801770044'), false); assert.equal(why({}), '');
+  assert.match(why({kind: 'CREDIT_NOTE'}), /πιστωτικό/); assert.match(why({supplierTaxId: '123'}), /προμηθευτή/); assert.match(why({}, '094043325'), /άλλο ΑΦΜ/); assert.match(why({net: 12, gross: 13.3}), /10\.00 € και το τιμολόγιο γράφει 12\.00/);
+  assert.match(why({gross: 12}), /δεν βγάζουν το σύνολο/); assert.match(why({date: '2026-02-31'}), /ημερομηνία/); assert.match(why({date: '2027-03-01'}), /μέλλον/); assert.match(why({lines: [line({net: null})]}), /δεν διαβάζεται/); assert.match(why({lines: []}), /είδη/);
+  const filler = Array.from({length: 40}, (_, i) => [`ΑΛΛΟ ΠΡΟΙΟΝ ${i}`, String(i), '', '1,0', '0,5']);
+  const cards = buildCards({items: {cols: ['Περιγραφή', 'Εσωτ. κωδικός', 'Κατηγορία', 'Πώληση (με ΦΠΑ)', 'Τελ. αγορά (με εκπτ)'], rows: [['KEΦIP ΦPAOYΛA 330ML', '7', 'Γ', '2,0', '1,0'], ['ΚΕΦΙΡ ΦΡΑΟΥΛΑ 500ML', '8', 'Γ', '3,0', '1,5'], ['ΚΕΦΙΡ ΡΟΔΙ 330ML', '9', 'Γ', '2,0', '1,0'], ...filler]}});
+  const hit = matchLine(line(), cards); assert.deepEqual([hit.state, hit.card.code], ['FOUND', '7']);
+  assert.notEqual(matchLine(line({net: 60}), cards).state, 'FOUND'); assert.notEqual(matchLine(line({uncertain: true}), cards).state, 'FOUND'); assert.equal(matchLine(line({name: 'ΚΕΦΙΡ 330ML'}), cards).state, 'PENDING'); assert.equal(matchLine(line({name: 'ΟΔΟΝΤΟΚΡΕΜΑ'}), cards).state, 'NEW');
+  const near = (name, ...rows) => matchLine(line({name, net: null}), buildCards({items: {cols: ['Περιγραφή'], rows: [...rows, ...filler.map(f => [f[0]])].map(x => [x].flat())}})).state;
+  assert.equal(near('MILKO FREE 450ML', ['MILKO 450ML'], ['COLA FREE 1L']), 'PENDING'); assert.equal(near('ALOE ΑΝΑΝΑΣ 500ML', ['ALOE ΡΟΔΙ 500ML']), 'PENDING'); assert.notEqual(near('BARISTA GOLD 0% 1L', ['BARISTA GOLD 3,6% 1L']), 'FOUND'); assert.equal(near('BARISTA GOLD 0% 1L', ['BARISTA GOLD 0% 1L']), 'FOUND');
+  assert.deepEqual(['ΤΔΑ 31390', 'Σ10_ΤΔΑ 84604', '55', '55/2026', '55-2026', 'Α', null].map(numberOf), ['31390', '84604', '55', '', '', '', '']);
+  const old = {cols: ['Προμηθευτής', 'ID', 'Περιγραφή είδους', 'Ποσότητα', 'Σύνολο (Χ)'], rows: [['Α', '7', 'ΚΕΦΙΡ ΡΟΔΙ 330ML', '10', '10']]}, soap = {supplierName: 'Α', lines: [line({name: 'ΟΔΟΝΤΟΚΡΕΜΑ'})]};
+  assert.equal(matchPhoto(soap, {history: old})[0].state, 'UNREAD'); assert.equal(matchPhoto(soap, {history: old, items: {cols: ['Περιγραφή'], rows: [['ΚΕΦΙΡ ΡΟΔΙ 330ML']]}})[0].state, 'NEW');
+  const sent = [], reader = createPhotoReader({env: {OPENAI_API_KEY: 'k'}, alert: async () => null, transport: async (_u, o) => {sent.push(JSON.parse(o.body)); return new Response(JSON.stringify({status: 'completed', output: [{content: [{type: 'output_text', text: sent.length === 1 ? JSON.stringify(p) : '{}'}]}], usage: {input_tokens: 5, output_tokens: 6}}));}});
+  const out = await reader([Buffer.from('x'), Buffer.from('y')]); assert.equal(out.photo.number, '5'); assert.equal(sent[0].store, false); assert.equal(sent[0].input[0].content.filter(c => c.type === 'input_image').length, 2);
+  await assert.rejects(reader([Buffer.from('x')]), /ξανά/); await assert.rejects(createPhotoReader({env: {}})([]), /δεν είναι ενεργό/);
+});
+
+test('InvoicePass over HTTP/PG: pairing once, own store only, one runner, repeatable result', {skip: !isolated()}, async () => {
+  const {PrismaClient} = await import('@prisma/client'), admin = new PrismaClient(), schema = 'invoicepass_' + randomUUID().replaceAll('-', '');
+  const url = new URL(process.env.DATABASE_URL); url.searchParams.set('schema', schema);
+  const db = new PrismaClient({datasources: {db: {url: url.href}}}); let server;
+  try {
+    await admin.$executeRawUnsafe(`CREATE SCHEMA "${schema}"`);
+    await db.$executeRawUnsafe(`CREATE TABLE "Company"("id" text PRIMARY KEY,"taxId" text,"active" boolean)`);
+    await db.$executeRawUnsafe(`CREATE TABLE "Store"("id" text PRIMARY KEY,"name" text,"companyId" text,"active" boolean)`);
+    await db.$executeRaw`INSERT INTO "Company" VALUES ('a',NULL,true),('b',NULL,true)`;
+    await db.$executeRaw`INSERT INTO "Store" VALUES ('kat','ΚΑΤ','a',true),('other','ΑΛΛΟ','a',true),('foreign','ΞΕΝΟ','b',true)`;
+    const users = {owner: {id: 'u1', role: 'OWNER', companyId: 'a'}, foreign: {id: 'u2', role: 'OWNER', companyId: 'b'}, manager: {id: 'u3', role: 'MANAGER', companyId: 'a', storeId: 'kat'},
+      staff: {id: 'u4', role: 'OWNER', companyId: 'a', staffAccess: true}, pos: {id: 'u5', role: 'OWNER', companyId: 'a', tokenType: 'STORE_OPERATOR'}, root: {id: 'u6', role: 'SUPER_ADMIN'}};
+    const authenticate = (req, res, next) => {req.user = users[req.get('x-user')]; return req.user ? next() : res.sendStatus(401);};
+    const names = {kat: 'ΚΑΤ', other: 'ΑΛΛΟ', foreign: 'ΞΕΝΟ'}, company = {kat: 'a', other: 'a', foreign: 'b'};
+    const wrapped = new Proxy(db, {get: (t, k) => k === 'store' ? {findFirst: async ({where}) => names[where.id] ? {id: where.id, companyId: company[where.id], name: names[where.id]} : null,
+      findUnique: async ({where}) => ({name: names[where.id]})} : typeof t[k] === 'function' ? t[k].bind(t) : t[k]});
+    const reads = [], photo = {kind: 'INVOICE', supplierName: 'ΠΡΟΜΗΘΕΥΤΗΣ Α.Ε.', supplierTaxId: 'EL 094043325', customerTaxId: '801770043', customerName: 'ΒΟΥΛΑ', number: '55', date: '2026-12-28', net: 10, vat: 1.3, gross: 11.3, notes: null,
+      lines: [{code: 'A', name: 'ΚΕΦΙΡ ΦΡΑΟΥΛΑ 330ml', quantity: 10, unit: 'ΤΕΜ', piecesPerUnit: null, net: 10, vatRate: 13, uncertain: false}]};
+    const app = express(); app.use(express.json({limit: '12mb'})); app.use('/ip', createInvoicePassRouter({db: wrapped, authenticate, stores: () => new Set(['kat', 'foreign']), publicOrigin: 'https://test.local', readPhoto: async images => {reads.push(images.length); if (reads.length === 2) throw Object.assign(new Error('Δεν διαβάστηκε.'), {retry: false}); return {photo, usage: {model: 'x', input: 1, output: 1}};}}));
+    app.use((error, _req, res, _next) => res.status(500).json({error: error.message}));
+    server = app.listen(0, '127.0.0.1'); await new Promise(resolve => server.once('listening', resolve));
+    const call = async (method, path, {user, token, body} = {}) => {
+      const r = await fetch(`http://127.0.0.1:${server.address().port}/ip${path}`, {method, headers: {'content-type': 'application/json', ...(user ? {'x-user': user} : {}), ...(token ? {authorization: `Bearer ${token}`} : {})}, body: body ? JSON.stringify(body) : undefined});
+      return {status: r.status, data: await r.json().catch(() => null)};
+    };
+    for (const user of ['manager', 'staff', 'pos']) assert.equal((await call('GET', '/stores/kat/overview', {user})).status, 403);
+    assert.equal((await call('GET', '/stores/kat/overview')).status, 401);
+    assert.equal((await call('GET', '/stores/kat/overview', {user: 'foreign'})).status, 404);
+    assert.equal((await call('GET', '/stores/other/overview', {user: 'owner'})).status, 404);
+    assert.equal((await call('GET', '/stores/kat/overview', {user: 'root'})).status, 200);
+
+    // Κατάστημα έξω από τη λίστα: το ανοίγει μόνο ο Super Admin, και μετά το βλέπει ο Ιδιοκτήτης του
+    assert.equal((await call('POST', '/stores/other/devices', {user: 'owner', body: {name: 'X'}})).status, 404);
+    const opened = await call('POST', '/stores/other/devices', {user: 'root', body: {name: 'Laptop'}}); assert.equal(opened.status, 201);
+    assert.equal((await call('GET', '/stores/other/overview', {user: 'owner'})).status, 404);
+    const second2 = await call('POST', '/device/pair', {body: {code: opened.data.pairingCode}}); assert.equal(second2.data.store, 'ΑΛΛΟ');
+    assert.equal((await call('POST', '/device/next', {token: second2.data.deviceToken})).data.store, 'ΑΛΛΟ');
+    assert.equal((await call('GET', '/stores/other/overview', {user: 'owner'})).status, 200); assert.equal((await call('GET', '/stores/other/overview', {user: 'foreign'})).status, 404);
+    const mine2 = await call('POST', '/stores/other/reads', {user: 'owner', body: {what: ['mydata']}}); assert.equal(mine2.status, 201);
+    await call('POST', `/device/reads/${mine2.data.readId}/start`, {token: second2.data.deviceToken});
+    assert.deepEqual((await call('POST', `/device/reads/${mine2.data.readId}/result`, {token: second2.data.deviceToken, body: {ok: true, log: '', data: {mydata: {cols: ['Κατάσταση', 'Αριθμός'], rows: [['ΛΕΙΠΕΙ', '7']]}}}})).data.counts, {mydata: 1});
+    assert.deepEqual((await call('GET', `/stores/other/reads/${mine2.data.readId}?set=mydata&q=ΛΕΙΠΕΙ`, {user: 'owner'})).data.rows, [['ΛΕΙΠΕΙ', '7']]);
+
+    // Πελάτης μόνο του InvoicePass: χωρίς κατάστημα στο MyWorkStation, μόνο από Super Admin, σταματά όταν κλείσει η συνδρομή
+    for (const user of ['owner', 'staff', 'pos', 'manager']) assert.equal((await call('GET', '/clients', {user})).status, 403);
+    assert.equal((await call('POST', '/clients', {user: 'root', body: {name: 'ΒΟΥΛΑ', taxId: '12'}})).status, 400);
+    const client = await call('POST', '/clients', {user: 'root', body: {name: 'Κυλικείο Βούλας', taxId: '801770043'}}); assert.equal(client.status, 201);
+    assert.equal((await call('POST', '/clients', {user: 'root', body: {name: 'ΚΥΛΙΚΕΙΟ ΒΟΥΛΑΣ', taxId: '801770043'}})).status, 409);
+    const cid = client.data.storeId; assert.equal((await call('GET', `/stores/${cid}/overview`, {user: 'owner'})).status, 404); assert.equal((await call('GET', `/stores/ipc_${'0'.repeat(32)}/overview`, {user: 'root'})).status, 404);
+    const cdev = await call('POST', `/stores/${cid}/devices`, {user: 'root', body: {name: 'PC'}}), cp = await call('POST', '/device/pair', {body: {code: cdev.data.pairingCode}}); assert.equal(cp.data.store, 'Κυλικείο Βούλας');
+    const ctoken = cp.data.deviceToken; assert.equal((await call('POST', '/device/next', {token: ctoken})).data.store, 'Κυλικείο Βούλας');
+    const cb = await call('POST', `/stores/${cid}/batches`, {user: 'root', body: {invoices: [invoice('7')]}}); assert.equal(cb.status, 201);
+    assert.equal((await call('POST', `/device/batches/${cb.data.batchId}/start`, {token: ctoken})).status, 200);
+    assert.equal((await call('POST', `/clients/${cid}/close`, {user: 'owner'})).status, 403); assert.equal((await call('POST', `/clients/${cid}/close`, {user: 'root'})).status, 200); assert.equal((await call('POST', `/clients/${cid}/close`, {user: 'root'})).status, 409);
+    assert.equal((await call('POST', '/device/next', {token: ctoken})).status, 403); assert.equal((await call('POST', `/device/batches/${cb.data.batchId}/start`, {token: ctoken})).status, 403);
+    assert.equal((await call('POST', `/device/batches/${cb.data.batchId}/result`, {token: ctoken, body: {done: 1, log: 'x'}})).status, 200);
+    const [listed] = (await call('GET', '/clients', {user: 'root'})).data.clients; assert.deepEqual([listed.active, listed.devices, listed.invoicesDone, listed.taxId], [false, 1, 1, '801770043']);
+    assert.equal((await call('POST', `/clients/${cid}/open`, {user: 'root'})).status, 200); assert.equal((await call('POST', '/device/next', {token: ctoken})).status, 200);
+
+    // Φωτογραφίες: από κινητό με QR και από υπολογιστή, κάθε μία διαβάζεται μία φορά, το κλειδί του κινητού κάνει μόνο αυτό
+    const jpg = async tint => (await sharp({create: {width: 80, height: 120, channels: 3, background: tint}}).jpeg().toBuffer()).toString('base64'), settled = async (id, user = 'root') => {for (let n = 0; n < 50; n++) {const p = (await call('GET', `/stores/${cid}/photos/${id}`, {user})).data; if (!['NEW', 'READING'].includes(p.status)) return p; await new Promise(r => setTimeout(r, 40));} assert.fail('δεν διαβάστηκε');};
+    const pageHtml = await fetch(`http://127.0.0.1:${server.address().port}/ip/foto`); assert.match(pageHtml.headers.get('content-security-policy'), /default-src 'none'/); assert.match(await pageHtml.text(), /capture="environment"/); assert.equal((await fetch(`http://127.0.0.1:${server.address().port}/ip/foto.js`)).status, 200);
+    const qr = await call('POST', '/device/photos/qr', {token: ctoken}); assert.match(qr.data.url, /^https:\/\/test\.local\/api\/invoicepass\/foto#k=[\w-]{43}$/); assert.equal(Buffer.from(qr.data.png, 'base64').subarray(1, 4).toString(), 'PNG');
+    assert.equal((await call('POST', '/device/photos/qr', {token: ctoken})).data.url, qr.data.url); const ptoken = qr.data.url.split('#k=')[1];
+    assert.equal((await call('POST', '/device/next', {token: ptoken})).status, 401); assert.equal((await call('POST', '/device/photos', {token: ptoken})).status, 401); assert.equal((await call('POST', '/foto/send', {token: ctoken, body: {images: [await jpg('red')]}})).status, 401);
+    assert.equal((await call('POST', '/foto/send', {token: ptoken, body: {images: ['A'.repeat(200)]}})).status, 400);
+    const shot = await call('POST', '/foto/send', {token: ptoken, body: {images: [await jpg('red'), await jpg('blue')]}}); assert.equal(shot.status, 202); const seen = await settled(shot.data.photoId);
+    assert.deepEqual([seen.status, seen.why, seen.gross, seen.photo.lines[0].state], ['READ', [], 11.3, 'UNREAD']); assert.equal((await call('POST', '/foto/send', {token: ptoken, body: {images: [await jpg('red'), await jpg('blue')]}})).data.again, true); assert.deepEqual(reads, [2]);
+    const failed = await call('POST', '/device/photos/add', {token: ctoken, body: {images: [await jpg('green')]}}); assert.equal((await settled(failed.data.photoId)).error, 'Δεν διαβάστηκε.'); assert.equal((await call('POST', '/device/photos/add', {token: ctoken, body: {images: [await jpg('green')]}})).data.again, false); assert.equal((await settled(failed.data.photoId)).status, 'READ');
+    assert.equal((await call('POST', '/device/photos', {token: ctoken})).data.photos.length, 2); const mineOnly = (await call('POST', '/foto/list', {token: ptoken})).data; assert.deepEqual([mineOnly.store, mineOnly.photos.length], ['Κυλικείο Βούλας', 1]);
+    // Επιλογή κάρτας: μία φορά, θυμάται προμηθευτή, είδος και τεμάχια, μόνο κάρτα που υπάρχει
+    const cread = await call('POST', `/stores/${cid}/reads`, {user: 'root', body: {what: ['items']}}); await call('POST', `/device/reads/${cread.data.readId}/start`, {token: ctoken});
+    await call('POST', `/device/reads/${cread.data.readId}/result`, {token: ctoken, body: {ok: true, log: '', data: {items: {cols: ['Περιγραφή', 'Εσωτ. κωδικός', 'Κατηγορία', 'Πώληση (με ΦΠΑ)', 'Τελ. αγορά (με εκπτ)'], rows: [['ΑΛΛΗ  ΟΝΟΜΑΣΙΑ ', '77', 'Γ', '2,0', '1,0'], ['ΝΕΡΟ', '78', 'Γ', '2,0', '1,0']]}}}});
+    assert.deepEqual((await call('POST', '/device/cards', {token: ctoken, body: {q: 'ονομασια αλλη'}})).data.cards.map(c => c.code), ['77']); assert.deepEqual((await call('POST', '/device/cards', {token: ctoken, body: {q: '78'}})).data.cards.map(c => c.name), ['ΝΕΡΟ']);
+    const line1 = async () => (await call('POST', `/device/photos/${shot.data.photoId}`, {token: ctoken})).data.photo.lines[0], choose = body => call('POST', `/device/photos/${shot.data.photoId}/choose`, {token: ctoken, body: {line: 0, card: 'ΑΛΛΗ  ΟΝΟΜΑΣΙΑ ', cardCode: '77', pieces: 24, ...body}});
+    assert.equal((await choose({card: 'ΔΕΝ ΥΠΑΡΧΕΙ'})).status, 409); assert.equal((await choose({line: 9})).status, 404); assert.equal((await choose({pieces: 0})).status, 400); assert.equal((await line1()).by, null);
+    assert.equal((await choose({})).status, 200); let l1 = await line1(); assert.deepEqual([l1.state, l1.card, l1.pieces, l1.by], ['FOUND', {name: 'ΑΛΛΗ  ΟΝΟΜΑΣΙΑ ', code: '77', cost: 1}, 24, 'CHOICE']);
+    // Από φωτογραφία σε παρτίδα: ρωτά όταν η τιμή δεν ταιριάζει με την κάρτα, και φτάνει στο πρόγραμμα με ακριβές όνομα
+    const pass = body => call('POST', `/device/photos/${shot.data.photoId}/pass`, {token: ctoken, body}); assert.match((await pass({})).data.ask[0], /τεμάχια/);
+    assert.equal((await choose({pieces: 1})).status, 200); const passed = await pass({}); assert.equal(passed.status, 201); assert.equal((await pass({})).status, 409);
+    const [pinv] = (await call('POST', '/device/next', {token: ctoken})).data.batch.Invoices; assert.deepEqual([pinv.Afm, pinv.Number, pinv.Date, pinv.Vat, pinv.Lines[0].Name, pinv.Lines[0].Exact, pinv.Lines[0].Barcodes, pinv.Lines[0].Total], ['094043325', '55', '28/12/2026', 1.3, 'ΑΛΛΗ  ΟΝΟΜΑΣΙΑ', true, ['77', 'ΑΛΛΗ  ΟΝΟΜΑΣΙΑ'], 10]);
+    assert.equal((await call('POST', '/device/photos', {token: ctoken})).data.photos.find(x => x.photoId === shot.data.photoId).pass, 'READY'); assert.equal((await call('POST', `/stores/${cid}/batches/${passed.data.batchId}/cancel`, {user: 'root'})).status, 200);
+    assert.equal((await choose({card: null, cardCode: null, pieces: 1})).status, 200); assert.match((await pass({})).data.error, /νέο είδος/); l1 = await line1(); assert.deepEqual([l1.state, l1.card], ['CREATE', null]);
+    assert.equal((await call('GET', `/stores/kat/photos/${shot.data.photoId}`, {user: 'owner'})).status, 404); assert.equal((await call('GET', `/stores/${cid}/photos`, {user: 'owner'})).status, 404);
+    assert.equal((await call('POST', `/device/photos/${shot.data.photoId}/dismiss`, {token: ctoken})).status, 200); assert.equal((await call('POST', '/device/photos', {token: ctoken})).data.photos.length, 1);
+    assert.notEqual((await call('POST', '/device/photos/qr', {token: ctoken, body: {renew: true}})).data.url, qr.data.url); assert.equal((await call('POST', '/foto/list', {token: ptoken})).status, 401);
+
+    const pair = async name => {
+      const d = await call('POST', '/stores/kat/devices', {user: 'owner', body: {name}}); assert.equal(d.status, 201);
+      const p = await call('POST', '/device/pair', {body: {code: d.data.pairingCode.toLowerCase()}}); assert.equal(p.status, 200); assert.equal(p.data.store, 'ΚΑΤ');
+      assert.equal((await call('POST', '/device/pair', {body: {code: d.data.pairingCode}})).status, 410);
+      return {id: d.data.deviceId, token: p.data.deviceToken};
+    };
+    const one = await pair('Laptop'), two = await pair('Γραφείο');
+    assert.equal((await call('POST', '/device/next', {token: 'A'.repeat(43)})).status, 401);
+    assert.equal((await call('POST', '/device/next', {token: one.token, body: {version: '1'}})).data.batch, null);
+
+    assert.equal((await call('POST', '/device/update')).status, 401);
+    const update = await call('POST', '/device/update', {token: one.token, body: {version: '1'}});
+    assert.equal(update.status, 200); assert.deepEqual(update.data, invoicePassRelease());
+    assert.equal((await call('POST', '/device/next', {token: one.token, body: {version: '1'}})).data.latest, update.data.version);
+
+    // Διάβασμα από το Kiosk Manager: ένα κάθε φορά, δικό του κατάστημα, σελίδες και αναζήτηση
+    assert.equal((await call('POST', '/stores/kat/reads', {user: 'manager', body: {what: ['items']}})).status, 403);
+    assert.equal((await call('POST', '/stores/kat/reads', {user: 'owner', body: {what: ['payments']}})).status, 400);
+    const ask = await call('POST', '/stores/kat/reads', {user: 'owner', body: {what: ['items', 'history']}}); assert.equal(ask.status, 201); assert.deepEqual(ask.data.what, ['history', 'items']);
+    assert.equal((await call('POST', '/stores/kat/reads', {user: 'owner', body: {what: ['items']}})).status, 409);
+    assert.deepEqual((await call('POST', '/device/next', {token: one.token})).data.read, {readId: ask.data.readId, status: 'READY', what: 'history,items'});
+    const read = `/device/reads/${ask.data.readId}`, data = {items: {cols: ['ID', 'Περιγραφή'], rows: [['1', 'ΝΕΡΌ 500ML'], ['2', 'Κεφίρ φράουλα'], ['3', 'Κεφίρ']]}};
+    assert.equal((await call('POST', read + '/result', {token: one.token, body: {ok: true, log: 'x', data}})).status, 409);
+    assert.equal((await call('POST', read + '/start', {token: one.token})).status, 200);
+    assert.equal((await call('POST', read + '/start', {token: two.token})).status, 409);
+    assert.equal((await call('POST', read + '/result', {token: one.token, body: {ok: true, log: 'x', data: {items: {cols: ['ID'], rows: [['1', '2']]}}}})).status, 400);
+    assert.deepEqual((await call('POST', read + '/result', {token: one.token, body: {ok: true, log: 'x\u0000', data}})).data, {ok: true, counts: {items: 3}});
+    const page = async query => (await call('GET', `/stores/kat/reads/${ask.data.readId}?${new URLSearchParams(query)}`, {user: 'owner'})).data;
+    assert.deepEqual((await page({set: 'items', q: 'ΚΕΦΙΡ φραουλα'})).rows, [['2', 'Κεφίρ φράουλα']]);
+    const p2 = await page({set: 'items', offset: 1, limit: 1, cols: 'Περιγραφή|ΑΛΛΟ'}); assert.deepEqual([p2.total, p2.cols, p2.rows], [3, ['Περιγραφή'], [['Κεφίρ φράουλα']]]);
+    assert.equal((await call('GET', `/stores/kat/reads/${ask.data.readId}?set=history`, {user: 'owner'})).status, 404);
+    assert.equal((await call('GET', `/stores/foreign/reads/${ask.data.readId}`, {user: 'foreign'})).status, 404);
+    assert.equal((await call('GET', '/stores/kat/overview', {user: 'owner'})).data.reads[0].status, 'DONE');
+    assert.equal((await call('POST', '/device/next', {token: one.token})).data.read, null);
+
+    // Λιανικές που άλλαξε ο χρήστης: καταγράφονται και δεν διώχνουν τα διαβάσματα
+    assert.equal((await call('POST', '/device/prices', {body: {rows: [{name: 'ΚΕΪΚ', from: 5, to: 5.3}]}})).status, 401);
+    assert.equal((await call('POST', '/device/prices', {token: one.token, body: {rows: [{name: 'ΚΕΪΚ', from: 5, to: 0}]}})).status, 400);
+    for (let n = 0; n < 3; n++) assert.equal((await call('POST', '/device/prices', {token: one.token, body: {rows: [{name: 'ΚΕΪΚ', from: 5, to: 5.3}]}})).status, 200);
+    assert.equal((await call('POST', '/device/prices', {token: one.token, body: {rows: []}})).status, 400);
+    assert.equal((await call('POST', '/device/prices', {token: one.token, body: {rows: [], asked: 1, log: 'δεν άλλαξε'}})).status, 200);
+    const [missed] = (await call('GET', '/stores/kat/overview', {user: 'owner'})).data.reads; assert.deepEqual([missed.status, missed.counts], ['FAILED', {prices: 0, asked: 1}]);
+    assert.equal((await call('GET', `/stores/kat/reads/${missed.readId}`, {user: 'owner'})).data.log, 'δεν άλλαξε');
+    assert.equal((await call('POST', '/device/prices', {token: one.token, body: {rows: [{name: 'ΚΕΪΚ', from: 5, to: 5.3}]}})).status, 200);
+    const [changed] = (await call('GET', '/stores/kat/overview', {user: 'owner'})).data.reads; assert.deepEqual([changed.what, changed.counts], [['prices'], {prices: 1}]);
+    assert.deepEqual((await call('GET', `/stores/kat/reads/${changed.readId}?set=prices`, {user: 'owner'})).data.rows, [['ΚΕΪΚ', '5.00', '5.30']]);
+    assert.equal((await page({set: 'items'})).total, 3);
+
+    // Παρτίδα από τα τιμολόγια του MyWorkStation, και ξανά αν έμεινε στη μέση
+    for (const sql of [`CREATE TABLE "Supplier"("id" text PRIMARY KEY,"name" text,"taxId" text)`, `CREATE TABLE "Product"("id" text PRIMARY KEY,"name" text,"sku" text,"salePrice" numeric)`,
+      `CREATE TABLE "StoreProduct"("productId" text,"storeId" text,"salePrice" numeric)`, `CREATE TABLE "ProductBarcode"("productId" text,"barcode" text,"unitMultiplier" numeric)`,
+      `CREATE TABLE "PurchaseOrder"("id" text PRIMARY KEY,"companyId" text,"storeId" text,"supplierId" text,"status" text,"invoiceNumber" text,"sourceDocumentId" text,"createdAt" timestamp DEFAULT '2026-12-05')`,
+      `CREATE TABLE "PurchaseDocument"("id" text,"purchaseOrderId" text,"documentType" text,"documentDate" timestamp,"createdAt" timestamp DEFAULT now())`,
+      `CREATE TABLE "PurchaseOrderLine"("id" text,"orderId" text,"productId" text,"supplierCode" text,"description" text,"quantity" numeric,"stockUnitsPerInvoiceUnit" numeric,"netAmount" numeric,"vatAmount" numeric,"vatRate" numeric,"ocrSequence" int)`,
+      `INSERT INTO "Supplier" VALUES ('s','ΠΡΟΜΗΘΕΥΤΗΣ','123456789')`, `INSERT INTO "Product" VALUES ('p','ΕΙΔΟΣ','KAT-7',5),('q','ΝΕΟ','X-1',5)`, `INSERT INTO "ProductBarcode" VALUES ('p','5200000000001',1),('p','5200000000099',6)`,
+      `INSERT INTO "PurchaseOrder"("id","companyId","storeId","supplierId","status","invoiceNumber") VALUES ('o1','a','kat','s','INVOICED','Τ 501'),('o2','a','kat','s','NEW','Τ 502'),('o3','a','other','s','NEW','Τ 503'),('o4','a','kat','s','ARCHIVED','Τ 504')`,
+      `INSERT INTO "PurchaseDocument" VALUES ('d1','o1','INVOICE','2026-12-01'),('d2','o2','INVOICE','2026-12-02'),('d3','o3','INVOICE','2026-12-02'),('d4','o4','INVOICE','2026-12-02')`,
+      `INSERT INTO "PurchaseOrderLine" VALUES ('l1','o1','p','A','ΕΙΔΟΣ',2,1,4,0.52,13,1),('l2','o2','q','B','ΝΕΟ',1,1,4,0.52,13,1),('l3','o3','p','A','ΕΙΔΟΣ',1,1,4,0.52,13,1)`]) await db.$executeRawUnsafe(sql);
+    const orders = async () => (await call('GET', '/stores/kat/orders?from=2026-12-01&to=2026-12-31', {user: 'owner'})).data;
+    const first = await orders(); assert.deepEqual([first.ready.map(o => o.orderId), first.missing.map(o => o.orderId), first.sent], [['o1'], ['o2'], []]); assert.match(first.missing[0].why[0], /δεν έχει κάρτα/);
+    assert.equal((await call('GET', '/stores/kat/orders', {user: 'owner'})).status, 400);
+    assert.equal((await call('POST', '/stores/kat/batches/from-orders', {user: 'owner', body: {orderIds: ['o1', 'o3']}})).status, 404);
+    assert.equal((await call('POST', '/stores/kat/batches/from-orders', {user: 'owner', body: {orderIds: ['o2']}})).status, 409);
+    const auto = await call('POST', '/stores/kat/batches/from-orders', {user: 'owner', body: {orderIds: ['o1']}}); assert.equal(auto.status, 201); assert.equal(auto.data.gross, 4.52);
+    assert.deepEqual((await orders()).sent.map(o => o.orderId), ['o1']);
+    const got = (await call('POST', '/device/next', {token: one.token})).data.batch; assert.deepEqual(got.Invoices[0].Lines, [{Name: 'ΕΙΔΟΣ', Qty: 2, Code: 'A', Total: 4, VatRate: 13, Barcodes: ['5200000000001']}]);
+    const autoPath = `/device/batches/${auto.data.batchId}`, retry = `/stores/kat/batches/${auto.data.batchId}/retry`;
+    assert.equal((await call('POST', retry, {user: 'owner'})).status, 409);
+    await call('POST', autoPath + '/start', {token: one.token}); await call('POST', autoPath + '/result', {token: one.token, body: {done: 0, log: 'κόπηκε'}});
+    assert.equal((await call('POST', retry, {user: 'foreign'})).status, 404); assert.equal((await call('POST', retry, {user: 'owner'})).data.status, 'READY');
+    assert.equal((await call('POST', autoPath + '/start', {token: two.token})).status, 200); await call('POST', autoPath + '/result', {token: two.token, body: {done: 1, log: 'όλα'}});
+
+    const sent = await call('POST', '/stores/kat/batches', {user: 'owner', body: {invoices: [invoice(), invoice('102')], fix: [{Name: 'Χ', Bad: '1 A1', Good: '1'}]}});
+    assert.equal(sent.status, 201); assert.equal(sent.data.gross, 23.28);
+    assert.equal((await call('POST', '/stores/kat/batches', {user: 'owner', body: {invoices: [invoice('102')]}})).status, 409);
+    assert.equal((await call('POST', '/stores/kat/batches', {user: 'owner', body: {invoices: [invoice('103', {Net: 1})]}})).status, 400);
+    const next = await call('POST', '/device/next', {token: one.token, body: {version: '1'}});
+    assert.equal(next.data.batch.Invoices.length, 2); assert.equal(next.data.batch.Fix[0].Good, '1'); assert.equal(next.data.batch.status, 'READY');
+    const path = `/device/batches/${sent.data.batchId}`;
+    assert.equal((await call('POST', path + '/result', {token: one.token, body: {done: 2, log: 'x'}})).status, 409);
+    const starts = await Promise.all([one, two].map(d => call('POST', path + '/start', {token: d.token})));
+    assert.deepEqual(starts.map(s => s.status).sort(), [200, 409]);
+    const [mine, theirs] = starts[0].status === 200 ? [one, two] : [two, one];
+    assert.equal((await call('POST', path + '/start', {token: mine.token})).status, 200);
+    assert.equal((await call('POST', '/device/next', {token: theirs.token})).data.batch, null);
+    assert.equal((await call('POST', '/device/next', {token: mine.token})).data.batch.status, 'RUNNING');
+    assert.equal((await call('POST', `/stores/kat/batches/${sent.data.batchId}/cancel`, {user: 'owner'})).status, 409);
+    assert.equal((await call('POST', path + '/result', {token: theirs.token, body: {done: 2, log: 'x'}})).status, 409);
+    assert.equal((await call('POST', path + '/result', {token: mine.token, body: {done: 1, log: 'ΣΤΗΝ ΑΚΡΗ: 1'}})).status, 200);
+    assert.equal((await call('GET', `/stores/kat/batches/${sent.data.batchId}`, {user: 'owner'})).data.status, 'PARTIAL');
+    assert.equal((await call('POST', path + '/result', {token: mine.token, body: {done: 2, log: 'όλα'}})).status, 200);
+    const detail = await call('GET', `/stores/kat/batches/${sent.data.batchId}`, {user: 'owner'});
+    assert.equal(detail.data.status, 'DONE'); assert.equal(detail.data.log, 'όλα'); assert.equal(detail.data.invoices[0].number, '101');
+    assert.equal((await call('POST', path + '/start', {token: mine.token})).status, 409);
+
+    const second = await call('POST', '/stores/kat/batches', {user: 'owner', body: {invoices: [invoice('104')]}});
+    assert.equal((await call('POST', `/stores/kat/batches/${second.data.batchId}/cancel`, {user: 'owner'})).status, 200);
+    assert.equal((await call('POST', '/device/next', {token: one.token})).data.batch, null);
+    await call('POST', `/stores/kat/devices/${one.id}/revoke`, {user: 'owner'});
+    assert.equal((await call('POST', '/device/next', {token: one.token})).status, 401);
+    assert.equal((await call('GET', '/stores/kat/overview', {user: 'owner'})).data.devices.length, 1);
+  } finally {
+    server?.close(); await db.$disconnect(); await admin.$executeRawUnsafe(`DROP SCHEMA IF EXISTS "${schema}" CASCADE`); await admin.$disconnect();
+  }
+});

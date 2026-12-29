@@ -16,6 +16,8 @@ import {companyModuleState,effectiveModuleEnabled} from "../middleware/module-ac
 import {assertRemunerationCanBeDeferred} from "../workforce-pending-pay.js";
 import {existingAdditionalPosLink,revokeUnassignedPosSessions,syncTillLoginWithStatus} from "../services/workforce-pos-account.js";
 import {syncLegacyEmployeeName} from "../services/workforce-legacy-name-sync.js";
+import {recordPayChange,workDatesFollowStatus} from "../workforce-pay-timeline.js";
+import {payrollWorkDate} from "../workforce-v2-payroll.js";
 
 const router=Router({mergeParams:true});
 router.get("/:employeeId/chat-invitation",createChatStaffInvitation({db:prisma,contextFor,loadEmployee,chatEnabled,companyModuleState,effectiveModuleEnabled}));
@@ -215,6 +217,8 @@ router.put("/:employeeId",async(req,res,next)=>{
       if(currentRate&&body.effectiveFrom<=currentRate.validFrom&&(body.paymentType!=="HOURLY"||Number(currentRate.hourlyRate)!==Number(body.hourlyRate))){
         throw Object.assign(new Error("Η νέα ημερομηνία ισχύος πρέπει να είναι μετά από το ενεργό ωρομίσθιο."),{status:400});
       }
+      const newAmount=({HOURLY:body.hourlyRate,DAILY:body.dailyRate,FIXED_MONTHLY:body.fixedMonthlyAmount})[body.paymentType],oldAmount=({HOURLY:currentRate?.hourlyRate,DAILY:existing.dailyRate,FIXED_MONTHLY:existing.fixedMonthlyAmount})[existing.paymentType];
+      if(newAmount!=null&&(existing.paymentType!==body.paymentType||Number(oldAmount)!==Number(newAmount)))await recordPayChange(tx,{companyId:context.company.id,employee:existing,paymentType:body.paymentType,amount:Number(newAmount),effectiveDay:payrollWorkDate(body.effectiveFrom),actorId:req.user?.id});
       await tx.workforceEmployee.update({where:{id:existing.id,...(body.paymentType==="UNSET"?{paymentType:"UNSET"}:{})},data:{
         baseStoreId:body.baseStoreId,fullName:body.fullName,phone:cleanText(body.phone),email:cleanText(body.email)?.toLowerCase()||null,
         ...(body.pin?{pinHash:await bcrypt.hash(body.pin,12)}:{}),
@@ -289,6 +293,7 @@ router.patch("/:employeeId/status",async(req,res,next)=>{
       const updated=await tx.workforceEmployee.update({where:{id:existing.id},data:{active:body.active}});
       const changedLogins=await syncTillLoginWithStatus(tx,{employee:updated,active:body.active,actorId:req.user?.id,reason:body.reason});
       if(!body.active)await revokeUnassignedPosSessions(tx,context.company.id,existing.id);
+      await workDatesFollowStatus(tx,{companyId:context.company.id,employeeId:existing.id,active:body.active,actorId:req.user?.id});
       await audit(tx,req,{companyId:context.company.id,storeId:context.store.id,action:body.active?"WORKFORCE_EMPLOYEE_ACTIVATED":"WORKFORCE_EMPLOYEE_DEACTIVATED",entityType:"WORKFORCE_EMPLOYEE",entityId:existing.id,before:existing,after:updated,reason:body.reason});
       return changedLogins;
     });

@@ -6,7 +6,7 @@ import {requireStaffAction,requireStaffGrant} from '../services/backoffice-staff
 import {assertCustomerDemoOutboundAllowed,isCustomerDemoTenant} from "../customer-demo-runtime.js";
 import {backgroundDrain} from "../server-shutdown.js";
 import crypto from "crypto";
-import * as XLSX from "xlsx";
+import * as XLSX from "../lib/xlsx.js";
 import {z} from "zod";
 import {Router} from "express";
 import {prisma} from "../prisma.js";
@@ -18,7 +18,7 @@ import {myDataHttpError} from "../mydata-http-error.js";
 import {archiveQuery,archiveExportRows,archiveReportHtml} from "../invoice-archive.js";
 import {linkStoredPosInvoicePhotos} from "../lib/pos-unlinked-mydata.js";
 import {findEnteredPurchases} from "../lib/mydata-entered-purchases.js";
-import {LOCAL_PDF_READERS_VERSION,prefillMyDataDraftFromProviderViewer,prefillMyDataDraftFromXml,myDataXmlHasItemLines,myDataOriginalRetryPending,acquireOriginal,createStoredMyDataReviewDraft,createViewerOnlyXmlDrafts,myDataViewerOnlyMessage,myDataXmlDraftProvider,prepareMyDataXmlReviewDraft,replayPanormouNovemberXmlDrafts,fetchStaffMyDataInboxOriginal,prefillStoredMyDataDraft,providerOriginalRecoveryLinkPattern} from "../mydata-original.js";
+import {prefillMyDataDraftFromParochosDetail,LOCAL_PDF_READERS_VERSION,prefillMyDataDraftFromProviderViewer,prefillMyDataDraftFromXml,myDataXmlHasItemLines,myDataOriginalRetryPending,acquireOriginal,createStoredMyDataReviewDraft,createViewerOnlyXmlDrafts,myDataViewerOnlyMessage,myDataXmlDraftProvider,prepareMyDataXmlReviewDraft,replayPanormouNovemberXmlDrafts,fetchStaffMyDataInboxOriginal,prefillStoredMyDataDraft,providerOriginalRecoveryLinkPattern} from "../mydata-original.js";
 import {lifecycleContext,withLifecycleContext} from '../services/store-lifecycle-context.js';
 import {assertLifecycleMutation,readLifecycleGeneration,lifecycleMyDataLockKey} from '../services/store-lifecycle-generation.js';
 
@@ -66,7 +66,9 @@ router.post("/documents/inbox/:inboxId/original",requireCompanyModule("DOCUMENTS
   await ensureSchema();
   if(req.body?.storedXmlReview===true){
     // 26/12/2026: credit notes only when the caller asks for them explicitly (Claude tool).
-    const result=await createStoredMyDataReviewDraft(prisma,{companyId:req.user.companyId,storeId:store.id,inboxId:req.params.inboxId,actorId:req.user.id,includeCredits:req.body.includeCredits===true});
+    const result=await createStoredMyDataReviewDraft(prisma,{companyId:req.user.companyId,storeId:store.id,inboxId:req.params.inboxId,actorId:req.user.id,includeCredits:req.body.includeCredits===true,
+      // 28/12/2026: owner request from the Claude tool; the supplier is chosen later in the draft.
+      allowMissingSupplier:req.body.ownerDraft===true,includeStoredPdf:req.body.ownerDraft===true});
     return res.json(result);
   }
   const result=await acquireOriginal(prisma,req.user.companyId,store.id,req.params.inboxId,req.user.id,true);
@@ -190,6 +192,8 @@ export async function prefillEmptyDraftsFromXml(db,req,storeId,{limit=20,prefill
 // 25/12/2026: πρόχειρα myDATA με αποθηκευμένο PDF και χωρίς γραμμές ξαναδοκιμάζονται μία φορά
 // με τους τοπικούς αναγνώστες κάθε φορά που αλλάζει η έκδοσή τους (νέος πάροχος/μορφή), κεντρικά
 // σε κάθε λήψη myDATA (και στην αυτόματη ανά 15′). Χωρίς AI/wallet, χωρίς απόθεμα, το πρόχειρο μένει NEW.
+// 28/12/2026: τα νεότερα πρώτα. Με εκατοντάδες παλιά άδεια πρόχειρα (ΚΑΤ: 211, από τον Οκτώβριο) η ουρά
+// ξεκινούσε από τα παλαιότερα σε κάθε νέα έκδοση και δεν έφτανε ποτέ στα πρόσφατα τιμολόγια.
 export async function prefillEmptyDraftsFromStoredPdf(db,req,storeId,{limit=20,prefill=prefillStoredMyDataDraft,version=LOCAL_PDF_READERS_VERSION}={}){
   const modules=req.license?.activeModules||[];
   if(!(req.license?.superAdminBypass||modules.includes("INVENTORY")))return 0;
@@ -204,7 +208,7 @@ export async function prefillEmptyDraftsFromStoredPdf(db,req,storeId,{limit=20,p
       AND m."invoiceType" ~ '^(1[.][1-6]|2[.][1-4]|5[.][12])$'
       AND m."rawPayload"->>'pdfLinesPrefillVersion' IS DISTINCT FROM ${version}
       AND NOT EXISTS (SELECT 1 FROM "PurchaseOrderLine" l WHERE l."orderId"=o."id")
-    ORDER BY m."fetchedAt",m."id" LIMIT ${limit}`;
+    ORDER BY m."issueDate" DESC,m."fetchedAt" DESC,m."id" LIMIT ${limit}`;
   let filled=0;
   for(const row of rows){
     let lineCount=0,transient=false;
@@ -217,6 +221,41 @@ export async function prefillEmptyDraftsFromStoredPdf(db,req,storeId,{limit=20,p
   return filled;
 }
 // Ένα σφάλμα του κανόνα εξόδων δεν σταματά ποτέ τη λήψη myDATA· το πρόχειρο μένει για την επόμενη.
+// 27/12/2026: κενά πρόχειρα srv2.parochos.gr (π.χ. ZAGKAS, «Απώλεια Διασύνδεσης»): γραμμές από το αναλυτικό
+// XML του παρόχου, κεντρικά σε κάθε λήψη myDATA (και στην αυτόματη ανά 15′). Ένα πρόχειρο δοκιμάζεται
+// έως 3 φορές όταν ο πάροχος δεν απαντά· αλλιώς μία. Χωρίς AI, χωρίς απόθεμα, το πρόχειρο μένει NEW.
+export async function prefillEmptyDraftsFromParochosDetail(db,req,storeId,{limit=10,prefill=prefillMyDataDraftFromParochosDetail}={}){
+  const modules=req.license?.activeModules||[];
+  if(!(req.license?.superAdminBypass||modules.includes("INVENTORY")))return 0;
+  const companyId=req.user.companyId;
+  const rows=await db.$queryRaw`
+    SELECT m."inboxId",o."id" AS "orderId",COALESCE((m."rawPayload"->>'providerDetailAttempts')::int,0) AS "attempts" FROM "MyDataInboundDocument" m
+    JOIN "DocumentInbox" i ON i."id"=m."inboxId" AND i."companyId"=m."companyId" AND i."storeId"=m."storeId"
+    JOIN "PurchaseOrder" o ON o."id"=m."rawPayload"->>'mydataDraftOrderId' AND o."companyId"=m."companyId" AND o."storeId"=m."storeId"
+    WHERE m."companyId"=${companyId} AND m."storeId"=${storeId}
+      AND i."attachmentId" IS NULL AND i."status"='IN_REVIEW' AND o."status"='NEW' AND o."sourceType"='POS_OCR_DRAFT'
+      AND m."invoiceType" ~ '^(1[.][1-6]|2[.][1-4]|5[.][12])$'
+      AND m."rawPayload"->>'providerDetailChecked' IS NULL
+      AND m."rawPayload"->>'xml' ~ 'https://srv2[.]parochos[.]gr/fd/[0-9a-f]{32}:[0-9]'
+      AND NOT EXISTS (SELECT 1 FROM "PurchaseOrderLine" l WHERE l."orderId"=o."id")
+    ORDER BY m."fetchedAt",m."id" LIMIT ${limit}`;
+  let filled=0;
+  for(const row of rows){
+    let result={},transient=false;
+    try{result=(await prefill(db,{companyId,storeId,orderId:row.orderId,actorId:req.user.id},async()=>{}))||{}}
+    catch(cause){transient=!(Number(cause?.status)>=400&&Number(cause?.status)<500)}
+    if(result.lineCount>0)filled++;
+    if(transient)continue;
+    const attempts=Number(row.attempts)+1,done=!result.transient||attempts>=3;
+    await db.$executeRaw`UPDATE "MyDataInboundDocument" SET "rawPayload"="rawPayload"||jsonb_build_object('providerDetailAttempts',${attempts}::int)
+      ||CASE WHEN ${done} THEN jsonb_build_object('providerDetailChecked','true') ELSE '{}'::jsonb END
+      WHERE "companyId"=${companyId} AND "storeId"=${storeId} AND "inboxId"=${row.inboxId}`;
+  }
+  return filled;
+}
+async function parochosDetailForStore(db,req,storeId){
+  try{return await prefillEmptyDraftsFromParochosDetail(db,req,storeId)}catch{return 0}
+}
 async function supplierExpensesForStore(db,req,storeId){
   try{return await applySupplierExpenseRules(db,req,storeId)}catch{return 0}
 }
@@ -225,6 +264,26 @@ function markXmlLinesChecked(db,companyId,storeId,inboxId){
     WHERE "companyId"=${companyId} AND "storeId"=${storeId} AND "inboxId"=${inboxId}`;
 }
 
+// The receiving health lives with the connection, so a restart or deploy does not erase it.
+// It never blocks or fails a receiving run.
+// One failed check is retried in 15 minutes; only two hours without a success is an interruption.
+export function myDataSyncState({watched,lastSyncAt,lastSyncError,failingSince},now=Date.now()){
+  if(!watched)return "NOT_WATCHED";
+  const since=lastSyncAt||failingSince;
+  if(since&&now-Date.parse(since)>2*3600000)return "INTERRUPTED";
+  return lastSyncError?"RETRYING":lastSyncAt?"OK":"UNKNOWN";
+}
+export async function recordSyncHealth(db,{companyId,storeId},error=null){
+  const at=new Date().toISOString();
+  const lastError=!error?null:String(error.code==='MYDATA_HTTP_ERROR'||error.status===409?error.message:"Ο τελευταίος έλεγχος δεν ολοκληρώθηκε.").slice(0,400);
+  try{
+    if(!error)await db.$executeRaw`UPDATE "StoreIntegrationCredential" SET "metadataJson"=COALESCE("metadataJson",'{}'::jsonb)||jsonb_build_object('myDataSyncHealth',jsonb_build_object('lastSyncAt',${at}::text,'lastTriedAt',${at}::text,'failures',0))
+      WHERE "companyId"=${companyId} AND "storeId"=${storeId} AND "kind"='MYDATA'`;
+    else await db.$executeRaw`UPDATE "StoreIntegrationCredential" SET "metadataJson"=COALESCE("metadataJson",'{}'::jsonb)||jsonb_build_object('myDataSyncHealth',COALESCE("metadataJson"->'myDataSyncHealth','{}'::jsonb)||jsonb_build_object('lastTriedAt',${at}::text,'lastError',${lastError}::text,
+        'failures',COALESCE(("metadataJson"->'myDataSyncHealth'->>'failures')::int,0)+1,'failingSince',COALESCE("metadataJson"->'myDataSyncHealth'->>'failingSince',${at}::text)))
+      WHERE "companyId"=${companyId} AND "storeId"=${storeId} AND "kind"='MYDATA'`;
+  }catch{console.warn("myDATA receiving health was not recorded.")}
+}
 export function syncMyDataStore(req,{db=prisma}={}){
   assertCustomerDemoOutboundAllowed({companyId:req.user.companyId,storeId:req.body.storeId});
   const scope={companyId:req.user.companyId,storeId:req.body.storeId};
@@ -233,20 +292,22 @@ export function syncMyDataStore(req,{db=prisma}={}){
   const delegated=req.user.staffAccess===true,running=syncInFlight.get(key);
   if(running)return delegated||running.delegated
     ?Promise.reject(syncError("Υπάρχει ήδη λήψη myDATA σε εξέλιξη.",409)):running.promise;
-  let admitted=false;
+  let admitted=false,attempted=false;
   const run=db.$transaction(async lock=>{
     const held=await lock.$queryRaw`SELECT pg_try_advisory_xact_lock(hashtextextended(${lifecycleMyDataLockKey(scope)},0)) AS "held"`;
     if(!held[0]?.held)throw syncError("Υπάρχει ήδη λήψη myDATA σε εξέλιξη.",409);
     assertCustomerDemoOutboundAllowed({companyId:req.user.companyId,storeId:req.body.storeId});
     if(req.user.companyId!==scope.companyId||req.body.storeId!==scope.storeId)throw syncError('Η επιλογή καταστήματος άλλαξε πριν από τη λήψη.',409);
     await assertLifecycleMutation(lock,scope,generation);
+    // A refused staff grant says nothing about the connection; a missing branch mapping does.
+    attempted=!delegated;
     // Keep the live grant out of the long-lived advisory lock transaction:
     // revocations must be able to take effect between receiving pages.
     await ensureMyDataBranchSchema(db);
     const branch=delegated?await verifyDelegatedMyDataSync(db,req):await resolveMyDataRecipientBranch(db,scope.companyId,scope.storeId,false);
-    admitted=true;
+    admitted=attempted=true;
     return performSync(req,branch);
-  },{timeout:3600000,maxWait:5000}).then(result=>{syncStatus.set(key,{lastSyncAt:new Date().toISOString(),lastSyncError:null});return result},error=>{if(admitted)syncStatus.set(key,{...syncStatus.get(key),lastSyncError:error.code==='MYDATA_HTTP_ERROR'?error.message:"Ο τελευταίος έλεγχος δεν ολοκληρώθηκε."});throw error}).finally(()=>syncInFlight.delete(key));
+  },{timeout:3600000,maxWait:5000}).then(async result=>{syncStatus.set(key,{lastSyncAt:new Date().toISOString(),lastSyncError:null});await recordSyncHealth(db,scope);return result},async error=>{if(attempted&&![400,403,404].includes(error.status))await recordSyncHealth(db,scope,error);if(admitted)syncStatus.set(key,{...syncStatus.get(key),lastSyncError:error.code==='MYDATA_HTTP_ERROR'?error.message:"Ο τελευταίος έλεγχος δεν ολοκληρώθηκε."});throw error}).finally(()=>syncInFlight.delete(key));
   syncInFlight.set(key,{promise:run,delegated});return run;
 }
 // Historical recovery for verified provider URL formats. Panormou has a November-only rollout.
@@ -466,6 +527,9 @@ async function performSync(req,branch=null){
     && req.user.companyId==="cmx7kprho0010szft3ug10fg1"
     && store.id==="cmx7kprhr0012szftv1dgiblv";
   const pending=await prisma.$queryRaw`SELECT m."inboxId" FROM "MyDataInboundDocument" m JOIN "DocumentInbox" i ON i."id"=m."inboxId" AND i."companyId"=m."companyId" AND i."storeId"=m."storeId" WHERE m."companyId"=${req.user.companyId} AND m."storeId"=${store.id} AND m."rawPayload"->>'originalPending'='true' AND i."attachmentId" IS NULL
+    -- Same start-day limit as below, in a form the store/date index can use, so the XML
+    -- of older history is never unpacked. Received documents always carry an issue date.
+    AND m."issueDate">=COALESCE(${originalsFromDate}::date,DATE '1900-01-01')
     -- 21/12/2026: XML drafts (inbox IN_REVIEW) also get the one bounded Impact/SoftOne
     -- recheck below; acquireOriginal already attaches to the same stored XML draft.
     AND (i."status"='RECEIVED' OR (${productionOriginals} AND i."status"='IN_REVIEW'
@@ -598,9 +662,10 @@ async function performSync(req,branch=null){
   const xmlLinesPrefilled=await prefillEmptyDraftsFromXml(prisma,req,store.id).catch(()=>0);
   const pdfLinesPrefilled=await prefillEmptyDraftsFromStoredPdf(prisma,req,store.id).catch(()=>0);
   // 26/12/2026: προμηθευτές με κανόνα «πάντα έξοδο» (π.χ. κάρτες PAYSAFE/χρόνος ομιλίας) — βλ. lib/supplier-expense-rule.js.
+  const providerDetailPrefilled=await parochosDetailForStore(prisma,req,store.id);
   const supplierExpenses=await supplierExpensesForStore(prisma,req,store.id);
   const message=created.length?`${created.length} νέα παραστατικά μπήκαν στα Πρόχειρα.`:fetched===0?"Η ΑΑΔΕ δεν επέστρεψε εισερχόμενα παραστατικά για αυτή τη σύνδεση και αυτό το διάστημα ΜΑΡΚ.":`Η ΑΑΔΕ επέστρεψε ${fetched} παραστατικά: ${duplicates} υπήρχαν ήδη, ${ignoredVat} δεν ταίριαξαν με το ΑΦΜ εταιρείας, ${missingMark} δεν είχαν ΜΑΡΚ. Δεν δημιουργήθηκε πρόχειρο.`;
-  return {ok:true,environment:integration.environment,fetched,created:created.length,duplicates,ignored,ignoredVat,ignoredBranch,missingMark,documents:created,originalsDownloaded,originalsFailed,...(noAiJobs?{originalResults}:{}),xmlDraftsReplayed,viewerXmlDrafts:viewerDrafts.created,xmlLinesPrefilled,pdfLinesPrefilled,supplierExpenses,existingPhotosLinked,stockUpdated:false,fiscalTransmission:false,message:message+` Πρωτότυπα PDF: ${originalsDownloaded} λήψεις, ${originalsFailed} σε αναμονή/έλεγχο.`};
+  return {ok:true,environment:integration.environment,fetched,created:created.length,duplicates,ignored,ignoredVat,ignoredBranch,missingMark,documents:created,originalsDownloaded,originalsFailed,...(noAiJobs?{originalResults}:{}),xmlDraftsReplayed,viewerXmlDrafts:viewerDrafts.created,xmlLinesPrefilled,pdfLinesPrefilled,supplierExpenses,providerDetailPrefilled,existingPhotosLinked,stockUpdated:false,fiscalTransmission:false,message:message+` Πρωτότυπα PDF: ${originalsDownloaded} λήψεις, ${originalsFailed} σε αναμονή/έλεγχο.`};
 }
 
 // 21/12/2026: Claude connector (Ιδιοκτήτης/Super Admin) — myDATA χωρίς χρέωση βοηθού.
@@ -673,6 +738,7 @@ router.get("/documents/mydata/coverage",requireCompanyModule("DOCUMENTS"),async(
     let reason,action=null;
     const possible=entered.get(r.inboxId)||null;
     if(!r.orderId&&possible){reason=`Φαίνεται ήδη περασμένο: ${possible.invoiceNumber||"χωρίς αριθμό"} (${possible.status}).`}
+    else if(!r.orderId&&r.hasPdf){reason="Το πρωτότυπο PDF έχει κατέβει αλλά δεν έχει δημιουργηθεί πρόχειρο.";action="Πρόχειρο από τα στοιχεία myDATA (mws_prepare_mydata_xml_drafts)."}
     else if(!r.orderId&&!myDataOriginalRetryPending({host,attempts:r.attempts,failureStage:r.failureStage,xml:r.xml})){
       reason=`Δεν έχει δημιουργηθεί πρόχειρο και το πρωτότυπο δεν κατεβαίνει (προσπάθειες ${r.attempts}).`;
       action="Πρόχειρο από τα στοιχεία myDATA (mws_prepare_mydata_xml_drafts)."}
@@ -747,12 +813,12 @@ router.post("/documents/mydata/sync",requireCompanyModule("DOCUMENTS"),async(req
 
 // Uses the same receiving service and entitlement checks; never approves or pays.
 let workerStarted=false,workerBusy=false;
-export async function runMyDataReceivingSweep(){
+export async function runMyDataReceivingSweep({minAgeMs=0}={}){
     if(backgroundDrain.stopping||workerBusy)return;workerBusy=true;
     try{
       await Promise.all([ensureSchema(),ensureStoreIntegrationSchema()]);
-      const targets=await prisma.$queryRaw`SELECT c."companyId",c."storeId" FROM "StoreIntegrationCredential" c JOIN "Store" s ON s."id"=c."storeId" AND s."companyId"=c."companyId" WHERE c."kind"='MYDATA' AND c."enabled"=true AND (c."environment"='PRODUCTION' OR (c."environment"='SANDBOX' AND c."companyId"=${xmlDraftLabCompanyId} AND c."storeId"=${xmlDraftLabStoreId})) AND s."active"=true AND c."companyId" NOT ILIKE 'customer-demo-%' AND c."storeId" NOT ILIKE 'customer-demo-%' ORDER BY c."companyId",c."storeId"`;
-      for(const target of targets){if(backgroundDrain.stopping)break;if(isCustomerDemoTenant(target))continue;try{
+      const targets=await prisma.$queryRaw`SELECT c."companyId",c."storeId",c."metadataJson"->'myDataSyncHealth'->>'lastTriedAt' AS "lastTriedAt" FROM "StoreIntegrationCredential" c JOIN "Store" s ON s."id"=c."storeId" AND s."companyId"=c."companyId" WHERE c."kind"='MYDATA' AND c."enabled"=true AND (c."environment"='PRODUCTION' OR (c."environment"='SANDBOX' AND c."companyId"=${xmlDraftLabCompanyId} AND c."storeId"=${xmlDraftLabStoreId})) AND s."active"=true AND c."companyId" NOT ILIKE 'customer-demo-%' AND c."storeId" NOT ILIKE 'customer-demo-%' ORDER BY c."companyId",c."storeId"`;
+      for(const target of targets){if(backgroundDrain.stopping)break;if(isCustomerDemoTenant(target))continue;if(minAgeMs&&target.lastTriedAt&&Date.now()-Date.parse(target.lastTriedAt)<minAgeMs)continue;try{
         const state=await companyModuleState(target.companyId);
         if(!state?.licenseAllowed||!state.activeModules.includes("DOCUMENTS"))continue;
         const owners=await prisma.$queryRaw`SELECT u."id" FROM "User" u WHERE u."role"='OWNER' AND (u."companyId"=${target.companyId} OR EXISTS (SELECT 1 FROM "OwnerCompanyAccess" a WHERE a."ownerId"=u."id" AND a."companyId"=${target.companyId})) ORDER BY u."id" LIMIT 1`;
@@ -769,16 +835,21 @@ export async function runMyDataReceivingSweep(){
 export function startMyDataReceivingWorker(){
   if(backgroundDrain.stopping||workerStarted)return;workerStarted=true;
   const timer=setInterval(()=>backgroundDrain.track(runMyDataReceivingSweep()),15*60*1000);timer.unref?.();
-  backgroundDrain.onStop(()=>clearInterval(timer));
+  // Every restart used to start the 15 minutes again, so frequent deploys could keep postponing the receiving.
+  const early=setTimeout(()=>backgroundDrain.track(runMyDataReceivingSweep({minAgeMs:12*60*1000})),2*60*1000);early.unref?.();
+  backgroundDrain.onStop(()=>{clearInterval(timer);clearTimeout(early)});
 }
 
 router.get("/documents/mydata/status",requireCompanyModule("DOCUMENTS"),async(req,res,next)=>{try{
   await Promise.all([ensureSchema(),ensureStoreIntegrationSchema()]);const storeId=String(req.query.storeId||"");
   const store=await prisma.store.findFirst({where:{id:storeId,companyId:req.user.companyId},select:{id:true}});if(!store)return res.status(404).json({error:"Δεν βρέθηκε το κατάστημα."});
-  const configured=await prisma.$queryRaw`SELECT "environment","enabled" FROM "StoreIntegrationCredential" WHERE "companyId"=${req.user.companyId} AND "storeId"=${store.id} AND "kind"='MYDATA' LIMIT 1`;
+  const configured=await prisma.$queryRaw`SELECT "environment","enabled","metadataJson"->'myDataSyncHealth' AS "health" FROM "StoreIntegrationCredential" WHERE "companyId"=${req.user.companyId} AND "storeId"=${store.id} AND "kind"='MYDATA' LIMIT 1`;
   const stats=await prisma.$queryRaw`SELECT COUNT(*)::int AS "documents",MAX("fetchedAt") AS "lastSyncAt" FROM "MyDataInboundDocument" WHERE "companyId"=${req.user.companyId} AND "storeId"=${store.id}`;
   const lifecycle=await prisma.$transaction(tx=>readLifecycleGeneration(tx,{companyId:req.user.companyId,storeId:store.id})),status=syncStatus.get(syncStatusKey(req.user.companyId,store.id,lifecycle.generation));
-  const row=configured[0];res.json({configured:Boolean(row),enabled:Boolean(row?.enabled),environment:row?.environment||null,labLocked:!["SANDBOX","PRODUCTION"].includes(row?.environment),documents:stats[0]?.documents||0,lastSyncAt:status?.lastSyncAt||null,lastReceivedAt:stats[0]?.lastSyncAt||null,lastSyncError:status?.lastSyncError||null,serverAutomatic:row?.environment==="PRODUCTION",automaticIntervalMinutes:15,stockUpdated:false});
+  const row=configured[0],health=row?.health||{},lastSyncAt=health.lastSyncAt||status?.lastSyncAt||null,lastSyncError=health.lastTriedAt?health.lastError||null:status?.lastSyncError||null;
+  const watched=row?.environment==="PRODUCTION"&&row.enabled;
+  res.json({configured:Boolean(row),enabled:Boolean(row?.enabled),environment:row?.environment||null,labLocked:!["SANDBOX","PRODUCTION"].includes(row?.environment),documents:stats[0]?.documents||0,lastSyncAt,lastReceivedAt:stats[0]?.lastSyncAt||null,lastSyncError,lastTriedAt:health.lastTriedAt||null,failingSince:health.failingSince||null,
+    syncState:myDataSyncState({watched,lastSyncAt,lastSyncError,failingSince:health.failingSince}),serverAutomatic:row?.environment==="PRODUCTION",automaticIntervalMinutes:15,stockUpdated:false});
 }catch(error){next(error)}});
 
 export default router;

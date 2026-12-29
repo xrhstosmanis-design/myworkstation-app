@@ -1,4 +1,5 @@
 import {listManualAllocationDocuments,manualPaymentAllocation} from "../services/manual-payment-allocation.js";
+import {assertPurchasesNotCancelled,cancelledPurchaseSource} from "../lib/cancelled-purchase-source.js";
 import { findMyDataPurchase, hasMyDataPurchaseLines } from "../lib/mydata-pos-receipt.js";
 import {findExistingInvoicePaymentReview} from "../lib/pos-invoice-duplicate-review.js";
 import {ensureInvoiceCommonDraftSchema,lockInvoiceStore} from "../lib/invoice-common-draft.js";
@@ -24,6 +25,7 @@ import {recordShiftCashTransfer,isShiftCashTransfer,readShiftCashTransfers} from
 import {canCorrectPayment,correctPaymentAmount,paymentCorrectionContext} from "../lib/payment-amount-correction.js";
 import {closedShiftCreditCandidates,applyCreditToClosedShift} from "../lib/supplier-credit-closed-shift.js";
 import {paymentMethodCorrectionContext,correctPaymentMethod,paymentMethodCorrectionCandidates} from "../lib/payment-method-correction.js";
+import {duplicatePaymentCandidates,cancelDuplicatePayment,assertAdvanceNotDuplicate} from "../lib/duplicate-payment-cancel.js";
 
 const router=Router();
 let tablesPromise;
@@ -149,6 +151,12 @@ const tableStatements=[
   )`
   ,`CREATE INDEX IF NOT EXISTS "SupplierTurnoverCreditAllocation_invoice_idx"
     ON "SupplierTurnoverCreditAllocation" ("companyId","purchaseDocumentId")`
+  // Invoices closed by a supplier balance adjustment (lib/supplier-adjustment-settlement.js).
+  ,`CREATE TABLE IF NOT EXISTS "SupplierAdjustmentSettlement" (
+    "adjustmentId" TEXT NOT NULL,"purchaseDocumentId" TEXT NOT NULL,"companyId" TEXT NOT NULL,
+    "amount" NUMERIC(14,2) NOT NULL CHECK ("amount">0),"createdBy" TEXT NOT NULL,
+    "createdAt" TIMESTAMPTZ NOT NULL DEFAULT NOW(),PRIMARY KEY ("adjustmentId","purchaseDocumentId"))`
+  ,`CREATE INDEX IF NOT EXISTS "SupplierAdjustmentSettlement_document_idx" ON "SupplierAdjustmentSettlement" ("companyId","purchaseDocumentId")`
   ,`CREATE TABLE IF NOT EXISTS "OtherExpenseReview" (
     "id" TEXT PRIMARY KEY,
     "companyId" TEXT NOT NULL,
@@ -371,6 +379,7 @@ const supplierSettlementSchema=z.object({
   paymentMethod:z.enum(["CASH_SHIFT","CORPORATE_CARD","BANK_TRANSFER","EMPLOYEE_REIMBURSEMENT"]),
   totalAmount:z.coerce.number().finite().positive().max(999999999).refine(v=>Math.abs(v*100-Math.round(v*100))<0.00001).optional(),
   advanceAcknowledged:z.boolean().optional().default(false),
+  duplicateAcknowledged:z.boolean().optional().default(false),
   paidAt:z.coerce.date(),
   note:z.string().trim().max(500).optional().nullable(),
   idempotencyKey:z.string().trim().min(8).max(180),
@@ -558,6 +567,13 @@ router.post("/stores/:storeId/payments/:transactionId/correct-method",route(asyn
   res.json(await correctPaymentMethod(prisma,await correctionScope(req,'payments.correct-method'),req.body||{}));
 }));
 
+router.get("/stores/:storeId/payments/duplicate-candidates",route(async(req,res)=>{
+  res.json(await duplicatePaymentCandidates(prisma,await correctionScope(req,'payments.correct-method-closed'),{days:req.query?.days}));
+}));
+router.post("/stores/:storeId/payments/:transactionId/cancel-duplicate",route(async(req,res)=>{
+  res.json(await cancelDuplicatePayment(prisma,await correctionScope(req,'payments.correct-method-closed'),req.body||{}));
+}));
+
 router.get("/stores/:storeId/closed-shift-credits",route(async(req,res)=>{
   const creditDocumentId=z.string().trim().min(1).max(180).optional().parse(req.query?.creditDocumentId)||null;
   res.json(await closedShiftCreditCandidates(prisma,await correctionScope(req,'payments.correct-method-closed'),{days:req.query?.days,creditDocumentId}));
@@ -658,6 +674,10 @@ const unsettledMyDataInvoice=()=>Prisma.sql`(
       WHERE p."purchaseDocumentId"=d."id" AND p."companyId"=d."companyId" AND o."storeId"=d."storeId" AND o."status"='INVOICED'
         AND src."paymentTransactionId" IS NULL AND src."settlementMode" IS NULL
         AND NOT EXISTS(SELECT 1 FROM "SupplierPaymentAllocation" a WHERE a."purchaseDocumentId"=src."id")
+        AND NOT EXISTS(SELECT 1 FROM "SupplierAdjustmentSettlement" a WHERE a."purchaseDocumentId"=src."id")
+      -- Keeps the check per invoice. Without it PostgreSQL hashes the myDATA rows of
+      -- every store on the platform for each request (about 30 seconds, 26/12/2026).
+      OFFSET 0
     )
     AND NOT EXISTS(
       SELECT 1 FROM "PurchaseDocument" other WHERE other."companyId"=d."companyId" AND other."id"<>d."id" AND other."status"='APPROVED' AND other."supplierId"=d."supplierId"
@@ -686,7 +706,7 @@ router.get("/stores/:storeId/supplier-open-invoices",route(async(req,res)=>{
     : Prisma.empty;
   const rows=await prisma.$queryRaw`
     SELECT d."id",d."documentNumber",d."documentDate",round(d."totalGross",2) AS "totalGross",d."status",d."documentType",st."name" AS "storeName",
-      payment."amount" AS "reservedAmount", credit."amount" AS "creditAmount"${eligibility}
+      payment."amount" AS "reservedAmount", credit."amount" AS "creditAmount", adjusted."amount" AS "adjustmentAmount"${eligibility}
     FROM "PurchaseDocument" d
     JOIN "Store" st ON st."id"=d."storeId"
     CROSS JOIN LATERAL (
@@ -702,10 +722,15 @@ router.get("/stores/:storeId/supplier-open-invoices",route(async(req,res)=>{
       FROM "SupplierTurnoverCreditAllocation" a
       WHERE a."purchaseDocumentId"=d."id" AND a."companyId"=d."companyId"
     ) credit
+    CROSS JOIN LATERAL (
+      SELECT COALESCE(SUM(a."amount"),0) AS "amount"
+      FROM "SupplierAdjustmentSettlement" a
+      WHERE a."purchaseDocumentId"=d."id" AND a."companyId"=d."companyId"
+    ) adjusted
     WHERE d."companyId"=${req.user.companyId} AND d."storeId"=${req.params.storeId} AND d."supplierId"=${supplierId}
       AND d."documentType"<>'CREDIT_NOTE'
-      AND d."status" IN ('DRAFT','APPROVED') AND ${openInvoiceEligible()}
-      AND round(d."totalGross",2)>payment."amount"+credit."amount"
+      AND d."status" IN ('DRAFT','APPROVED') AND ${openInvoiceEligible()} AND NOT ${cancelledPurchaseSource()}
+      AND round(d."totalGross",2)>payment."amount"+credit."amount"+adjusted."amount"
     ORDER BY d."documentDate" ASC,d."id" ASC
   `;
   const advanceData=await availableSupplierAdvances(req.user.companyId,req.params.storeId,supplierId);
@@ -713,7 +738,8 @@ router.get("/stores/:storeId/supplier-open-invoices",route(async(req,res)=>{
   res.json({...advanceData,supplier:{id:supplier[0].id,name:supplier[0].name},items:rows.map(row=>({
     ...row,totalGross:Number(row.totalGross||0),reservedAmount:Number(row.reservedAmount||0),
     creditAmount:Number(row.creditAmount||0),
-    outstandingAmount:Number((Number(row.totalGross||0)-Number(row.reservedAmount||0)-Number(row.creditAmount||0)).toFixed(2))
+    adjustmentAmount:Number(row.adjustmentAmount||0),
+    outstandingAmount:Number((Number(row.totalGross||0)-Number(row.reservedAmount||0)-Number(row.creditAmount||0)-Number(row.adjustmentAmount||0)).toFixed(2))
   }))});
 }));
 
@@ -807,6 +833,9 @@ router.post("/stores/:storeId/supplier-turnover-credit",route(async(req,res)=>{
       ),0)+COALESCE((
         SELECT SUM("amount") FROM "SupplierTurnoverCreditAllocation"
         WHERE "purchaseDocumentId"=${body.invoiceId} AND "companyId"=${companyId}
+      ),0)+COALESCE((
+        SELECT SUM("amount") FROM "SupplierAdjustmentSettlement"
+        WHERE "purchaseDocumentId"=${body.invoiceId} AND "companyId"=${companyId}
       ),0) AS "amount"
     `;
     const available=Math.round(Number(invoices[0].totalGross)*100)-Math.round(Number(used.amount)*100);
@@ -833,9 +862,19 @@ async function availableSupplierAdvances(companyId,storeId,supplierId){
   return {advances:rows.slice(0,500).map(r=>({...r,amount:Number(r.amount),availableAmount:Number(r.availableAmount)})),hasMoreAdvances:rows.length>500};
 }
 
+async function openMyDataInvoicesForAdvance(tx,{companyId,storeId,ids}){
+  const [ready]=await tx.$queryRaw`SELECT to_regclass('"PurchaseOrderPosting"') IS NOT NULL AND to_regclass('"MyDataInboundDocument"') IS NOT NULL AS "ready"`;
+  if(ready?.ready!==true)return [];
+  return tx.$queryRaw`
+    SELECT d."id",d."documentNumber",round(d."totalGross",2) AS "totalGross",d."supplierId" FROM "PurchaseDocument" d
+    WHERE d."companyId"=${companyId} AND d."storeId"=${storeId} AND d."id"=ANY(${ids}::text[]) AND ${unsettledMyDataInvoice()}
+    ORDER BY d."id" FOR UPDATE OF d
+  `;
+}
+
 router.post("/stores/:storeId/supplier-advances/:settlementId/allocate",route(async(req,res)=>{
   assertStoreAccess(req,req.params.storeId);await ownedStore(req.params.storeId,req.user.companyId);
-  res.json(await allocateSupplierAdvance(prisma,{companyId:req.user.companyId,storeId:req.params.storeId,settlementId:req.params.settlementId,user:req.user,authorize:req.user.staffAccess===true?db=>requireStaffAction(db,req,req.params.storeId,'payments.advance-allocate'):null},req.body));
+  res.json(await allocateSupplierAdvance(prisma,{companyId:req.user.companyId,storeId:req.params.storeId,settlementId:req.params.settlementId,user:req.user,openMyDataInvoices:(tx,ids)=>openMyDataInvoicesForAdvance(tx,{companyId:req.user.companyId,storeId:req.params.storeId,ids}),authorize:req.user.staffAccess===true?db=>requireStaffAction(db,req,req.params.storeId,'payments.advance-allocate'):null},req.body));
 }));
 
 router.post("/stores/:storeId/supplier-settlements",route(async(req,res)=>{
@@ -884,6 +923,7 @@ router.post("/stores/:storeId/supplier-settlements",route(async(req,res)=>{
       FOR UPDATE OF d
     `);
     if(documents.length!==documentIds.length){const error=new Error("Επιλέχθηκε τιμολόγιο που δεν είναι πλέον ανοιχτή οφειλή του προμηθευτή.");error.status=409;throw error}
+    await assertPurchasesNotCancelled(tx,req.user.companyId,documentIds);
     const invoiceProofError=supplierProofMismatch(proof,{amount:total,method:body.paymentMethod,documentNumbers:documents.map(document=>document.documentNumber).filter(Boolean)});
     if(invoiceProofError){const error=new Error(invoiceProofError);error.status=400;throw error}
     for(const allocation of body.allocations){
@@ -897,7 +937,8 @@ router.post("/stores/:storeId/supplier-settlements",route(async(req,res)=>{
           AND ss."status"<>'CANCELLED' AND st."reversedAt" IS NULL
       `;
       const credited=await tx.$queryRaw`SELECT COALESCE(SUM("amount"),0) AS amount FROM "SupplierTurnoverCreditAllocation" WHERE "companyId"=${req.user.companyId} AND "purchaseDocumentId"=${document.id}`;
-      const remaining=Number(document.totalGross||0)-Number(allocated[0]?.amount||0)-Number(credited[0].amount);
+      const adjusted=await tx.$queryRaw`SELECT COALESCE(SUM("amount"),0) AS amount FROM "SupplierAdjustmentSettlement" WHERE "companyId"=${req.user.companyId} AND "purchaseDocumentId"=${document.id}`;
+      const remaining=Number(document.totalGross||0)-Number(allocated[0]?.amount||0)-Number(credited[0].amount)-Number(adjusted[0]?.amount||0);
       if(Number(allocation.amount)>remaining+.005){const error=new Error(`Το τιμολόγιο ${document.documentNumber||document.id} έχει διαθέσιμο υπόλοιπο ${remaining.toFixed(2)} €.`);error.status=409;throw error}
     }
     let sessionId=null;
@@ -911,6 +952,7 @@ router.post("/stores/:storeId/supplier-settlements",route(async(req,res)=>{
     }
     const existing=await tx.$queryRaw`SELECT "id" FROM "StoreTransaction" WHERE "id"=${transactionId} AND "companyId"=${req.user.companyId} LIMIT 1`;
     if(existing[0]){const error=new Error("Η ίδια πληρωμή έχει ήδη καταχωρηθεί.");error.status=409;throw error}
+    if(!body.allocations.length&&!body.duplicateAcknowledged)await assertAdvanceNotDuplicate(tx,{companyId:req.user.companyId,storeId:store.id,supplierId:body.supplierId,amount:total,paidAt:body.paidAt});
     const declaration=noDocument?supplierSettlementResponsibility(body,suppliers[0].name,total):null;
     const originalDescription=`Ετεροχρονισμένη πληρωμή ${suppliers[0].name} · ${body.allocations.length} τιμολόγιο${body.allocations.length===1?"":"α"}${advanceAmount>0?` · Έναντι ${advanceAmount.toFixed(2)} €`:""}`;
     const description=declaration?`ΧΩΡΙΣ ΑΠΟΔΕΙΚΤΙΚΟ — ${declaration} ${originalDescription}`:originalDescription;

@@ -4,6 +4,7 @@ import {purchaseFixConfirm} from './purchase-fix-tools.js';
 import {productConfirm} from './product-tools.js';
 import {mydataPrefillConfirm} from './mydata-prefill-tools.js';
 import {priceCheckerConfirm, shelfLabelConfirm} from './price-checker-tools.js';
+import {invoicePassConfirm} from './invoice-pass-tools.js';
 import {athensDay} from './cash-tools.js';
 import {duplicateConfirm} from './duplicate-tools.js';
 import {archiveConfirm} from './archive-tools.js';
@@ -11,7 +12,10 @@ import {posButtonConfirm} from './pos-button-tools.js';
 import {supplierConfirm} from './supplier-tools.js';
 import {supplierReconciliationConfirm} from './supplier-reconciliation-tools.js';
 import {productUpdateConfirm, productCardConfirm} from './product-update-tools.js';
+import {companionConfirm} from './category-companion-tools.js';
+import {categoryLayoutConfirm} from './category-layout-tools.js';
 import {mappingConfirm} from './mapping-tools.js';
+import {coffeeRecipeConfirm} from './coffee-recipe-tools.js';
 import {lineCardConfirm} from './line-card-tools.js';
 import {promotionConfirm} from './promotion-tools.js';
 
@@ -424,6 +428,7 @@ export const writeTools = [
         if (Object.hasOwn(productConfirm, item.action)) return productConfirm[item.action](grant, ctx, item);
         if (Object.hasOwn(mydataPrefillConfirm, item.action)) return mydataPrefillConfirm[item.action](grant, ctx, item);
         if (Object.hasOwn(priceCheckerConfirm, item.action)) return priceCheckerConfirm[item.action](grant, ctx, item);
+        if (Object.hasOwn(invoicePassConfirm, item.action)) return invoicePassConfirm[item.action](grant, ctx, item);
         if (Object.hasOwn(shelfLabelConfirm, item.action)) return shelfLabelConfirm[item.action](grant, ctx, item);
         if (Object.hasOwn(duplicateConfirm, item.action)) return duplicateConfirm[item.action](grant, ctx, item);
         if (Object.hasOwn(archiveConfirm, item.action)) return archiveConfirm[item.action](grant, ctx, item);
@@ -431,7 +436,10 @@ export const writeTools = [
         if (Object.hasOwn(supplierConfirm, item.action)) return supplierConfirm[item.action](grant, ctx, item);
         if (Object.hasOwn(productUpdateConfirm, item.action)) return productUpdateConfirm[item.action](grant, ctx, item);
         if (Object.hasOwn(productCardConfirm, item.action)) return productCardConfirm[item.action](grant, ctx, item);
+        if (Object.hasOwn(companionConfirm, item.action)) return companionConfirm[item.action](grant, ctx, item);
+        if (Object.hasOwn(categoryLayoutConfirm, item.action)) return categoryLayoutConfirm[item.action](grant, ctx, item);
         if (Object.hasOwn(lineCardConfirm, item.action)) return lineCardConfirm[item.action](grant, ctx, item);
+        if (Object.hasOwn(coffeeRecipeConfirm, item.action)) return coffeeRecipeConfirm[item.action](grant, ctx, item);
         if (Object.hasOwn(mappingConfirm, item.action)) return mappingConfirm[item.action](grant, ctx, item);
         if (Object.hasOwn(promotionConfirm, item.action)) return promotionConfirm[item.action](grant, ctx, item);
         if (Object.hasOwn(supplierReconciliationConfirm, item.action)) return supplierReconciliationConfirm[item.action](grant, ctx, item);

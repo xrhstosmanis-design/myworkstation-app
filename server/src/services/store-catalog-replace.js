@@ -46,7 +46,7 @@ async function columns(db,table){
 }
 
 // Every foreign key that would make a DELETE of "Product" fail.
-async function blockingProductIds(db,productIds){
+export async function blockingProductIds(db,productIds){
   if(!productIds.length)return new Map();
   const refs=await q(db,`SELECT c.conrelid::regclass::text AS tbl,quote_ident(a.attname) AS col
     FROM pg_constraint c

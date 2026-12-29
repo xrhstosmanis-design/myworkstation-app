@@ -10,7 +10,20 @@ export const lazyRuntimeTables={
  RetailRfidTag:'rfid-exit-bootstrap.js',
  RetailRfidExitRead:'rfid-exit-bootstrap.js',
  PurchaseDocumentAdjustment:'routes/purchase-document-adjustments.js',
- PlatformAiCreditEvent:'services/ai-provider-account-alert.js'
+ PlatformAiCreditEvent:'services/ai-provider-account-alert.js',
+ RegisterReturnSettlement:'services/register-returns.js',
+ RegisterReturnReportSettings:'services/register-returns.js',
+ RegisterReturnReport:'services/register-returns.js',
+ StoreCategoryCompanion:'lib/category-companion.js',
+ SupplierAdjustmentSettlement:'lib/supplier-adjustment-settlement.js',
+ WorkforcePayTimeline:'workforce-pay-timeline.js',
+ InvoicePassDevice:'routes/invoice-pass.js',
+ InvoicePassBatch:'routes/invoice-pass.js',
+ InvoicePassRead:'routes/invoice-pass.js',
+ InvoicePassClient:'routes/invoice-pass.js',
+ InvoicePassPhoto:'routes/invoice-pass.js',
+ InvoicePassPhone:'routes/invoice-pass.js',
+ InvoicePassChoice:'routes/invoice-pass.js'
 };
 export function lazyRuntimeTableStatements(){
  return [...new Set(Object.values(lazyRuntimeTables))].flatMap(file=>

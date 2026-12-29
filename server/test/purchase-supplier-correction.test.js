@@ -128,3 +128,49 @@ test('native unpaid myDATA credit draft accepts only the linked issuer VAT and k
   for(const key of ['StoreTransaction','StoreProduct','StockMovement','PurchaseOrderLine','PurchaseOrderPosting'])assert.deepEqual(after[key],before[key],key);
  }finally{await f.close()}
 });
+
+// Οριστικές αγορές χωρίς προμηθευτή: FRESH SNACK 6756 (επαναφερμένο τιμολόγιο) και COSMOS 43268 (εγκεκριμένο πιστωτικό).
+const linkIssuer=(f,type,vat)=>f.db.$executeRawUnsafe(`INSERT INTO "MyDataInboundDocument"("id","companyId","storeId","inboxId","mark","issuerVat","invoiceType","rawPayload") VALUES('linked','c','s','inbox','40001','${vat}','${type}','{"mydataDraftOrderId":"pos","mydataDraftDocumentId":"d-pos"}')`);
+const clearSupplier=async f=>{for(const table of ['PurchaseOrder','PurchaseDocument','PurchaseOrderPosting'])await f.db.$executeRawUnsafe(`UPDATE "${table}" SET "supplierId"=NULL`)};
+const unchanged=['PurchaseOrderLine','PurchaseDocumentLine','StoreProduct','StockMovement','StoreTransaction','InvoiceStockPosting'];
+test('native reopened posted purchase without supplier accepts only the linked issuer VAT; an existing supplier stays locked',{skip:!isolatedInvoiceDb()},async()=>{
+ const f=await fixture({payment:false});try{
+  await f.db.$executeRawUnsafe(`UPDATE "PurchaseOrder" SET "reopenVersion"=1`);
+  await linkIssuer(f,'1.1','099939837');
+  await assert.rejects(f.preview(),/χωριστό έλεγχο/);
+  await clearSupplier(f);
+  await f.db.$executeRawUnsafe(`UPDATE "MyDataInboundDocument" SET "issuerVat"='099999999'`);
+  await assert.rejects(f.preview(),/ΑΦΜ/);
+  await f.db.$executeRawUnsafe(`UPDATE "MyDataInboundDocument" SET "issuerVat"='099939837'`);
+  const before=await f.all(),body=request(await f.preview());await correction.correctPurchaseSupplier(f.db,actor,'pos',body);const after=await f.all();
+  assert.equal((await correction.correctPurchaseSupplier(f.db,actor,'pos',body)).idempotent,true);assert.deepEqual(await f.all(),after,'retry writes nothing');
+  for(const table of unchanged)assert.deepEqual(after[table],before[table],table);
+  for(const table of ['PurchaseOrder','PurchaseDocument','PurchaseOrderPosting'])assert.ok(after[table].length&&after[table].every(({row})=>row.supplierId==='target'),table);
+  assert.equal(after.PurchaseOrder[0].row.reopenVersion,1);assert.equal(after.PurchaseOrder[0].row.status,'FINAL');
+  await assert.rejects(correction.previewPurchaseSupplierCorrection(f.db,actor,'pos',{storeId:'s',supplierId:'sup'}),/χωριστό έλεγχο/);
+ }finally{await f.close()}
+});
+test('native approved credit without supplier accepts only the linked issuer VAT and refuses an applied credit',{skip:!isolatedInvoiceDb()},async()=>{
+ const f=await fixture({payment:false});try{
+  // Ίδια μορφή με το posting guard: ένα παραστατικό, εγκεκριμένο, με τις καταχωρίσεις να δείχνουν σε αυτό.
+  await f.db.$executeRawUnsafe(`DELETE FROM "PurchaseDocumentLine" WHERE "purchaseDocumentId"='pos'`);
+  await f.db.$executeRawUnsafe(`DELETE FROM "PurchaseDocument" WHERE "id"='pos'`);
+  await f.db.$executeRawUnsafe(`UPDATE "PurchaseDocument" SET "documentType"='CREDIT_NOTE',"status"='APPROVED' WHERE "id"='d-pos'`);
+  await f.db.$executeRawUnsafe(`UPDATE "PurchaseOrder" SET "status"='INVOICED'`);
+  await f.db.$executeRawUnsafe(`UPDATE "PurchaseOrderPosting" SET "purchaseDocumentId"='d-pos'`);
+  await f.db.$executeRawUnsafe(`UPDATE "InvoiceStockPosting" SET "postedDocumentId"='d-pos'`);
+  await linkIssuer(f,'5.2','099939837');
+  await assert.rejects(f.preview(),'credit with a supplier stays locked');
+  await clearSupplier(f);
+  await f.db.$executeRawUnsafe(`UPDATE "MyDataInboundDocument" SET "invoiceType"='1.1'`);await assert.rejects(f.preview(),/ΑΦΜ/);
+  await f.db.$executeRawUnsafe(`UPDATE "MyDataInboundDocument" SET "invoiceType"='5.2'`);
+  await f.db.$executeRawUnsafe(`INSERT INTO "StoreOperatorAudit"("id","companyId","storeId","eventType","details") VALUES('applied','c','s','SUPPLIER_CREDIT_CASH_APPLIED','{"creditDocumentId":"d-pos"}')`);
+  await assert.rejects(f.preview(),/συμψηφισμό/);
+  await f.db.$executeRawUnsafe(`DELETE FROM "StoreOperatorAudit"`);
+  const before=await f.all(),body=request(await f.preview());await correction.correctPurchaseSupplier(f.db,actor,'pos',body);const after=await f.all();
+  assert.equal((await correction.correctPurchaseSupplier(f.db,actor,'pos',body)).idempotent,true);assert.deepEqual(await f.all(),after,'retry writes nothing');
+  for(const table of unchanged)assert.deepEqual(after[table],before[table],table);
+  assert.equal(after.PurchaseDocument.length,1);assert.equal(after.PurchaseDocument[0].row.supplierId,'target');assert.equal(after.PurchaseDocument[0].row.status,'APPROVED');
+  assert.equal(after.PurchaseOrder[0].row.supplierId,'target');assert.equal(after.PurchaseOrder[0].row.status,'INVOICED');assert.equal(after.PurchaseOrderPosting[0].row.supplierId,'target');
+ }finally{await f.close()}
+});

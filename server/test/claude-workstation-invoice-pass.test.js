@@ -1,0 +1,42 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {callClaudeTool} from '../src/integrations/claude-workstation/tools.js';
+import {createConfirmations} from '../src/integrations/claude-workstation/confirmations.js';
+
+const grant = (kind = 'OWNER') => ({kind, displayName: 'Δ', identity: {userId: 'u1', companyId: 'c1', sessionId: 's1', sessionVersion: 1, kind, authorization: 'Bearer n'}});
+test('InvoicePass tools: nothing is sent before approval, one call after it, staff refused', async () => {
+  const calls = [], native = async (_g, r) => {calls.push(r); return r.method === 'GET' ? {ok: true, data: {store: 'ΚΑΤ', devices: [{deviceId: 'd1', name: 'Laptop'}], batches: [{batchId: 'b1', status: 'DONE'}]}} : {ok: true, data: {batchId: 'b2', status: 'READY'}};};
+  const ctx = {native, confirmations: createConfirmations()}, body = {invoices: [{Label: 'ΠΡΟΜΗΘΕΥΤΗΣ', Number: '1', Date: '01/12/2026', Gross: 10.1, Lines: [{}]}]};
+  const p = await callClaudeTool(grant(), 'mws_prepare_invoicepass', {storeId: 'kat', action: 'sendBatch', content: JSON.stringify(body)}, ctx);
+  assert.equal(p.count, 1); assert.equal(p.totalGross, 10.1); assert.equal(calls.filter(c => c.method === 'POST').length, 0);
+  for (let i = 0; i < 2; i++) assert.equal((await callClaudeTool(grant(), 'mws_confirm', {confirmationId: p.confirmationId}, ctx)).batchId, 'b2');
+  const posts = calls.filter(c => c.method === 'POST');
+  assert.equal(posts.length, 1); assert.equal(posts[0].path, '/api/invoicepass/stores/kat/batches'); assert.deepEqual(posts[0].body, body);
+  assert.equal((await callClaudeTool(grant(), 'mws_prepare_invoicepass', {storeId: 'kat', action: 'cancelBatch', batchId: 'b1'}, ctx)).ok, false);
+  assert.equal((await callClaudeTool(grant(), 'mws_prepare_invoicepass', {storeId: 'kat', action: 'sendBatch', content: '{'}, ctx)).ok, false);
+  const listed = {ready: [{orderId: 'o1', supplier: 'Α', number: '1', date: '01/12/2026', lines: 1, gross: 4.52}], sent: [], missing: []}, orderCtx = {native: async (_g, r) => {calls.push(r); return r.path.includes('/orders?') ? {ok: true, data: listed} : native(_g, r);}, confirmations: createConfirmations()};
+  const orders = await callClaudeTool(grant(), 'mws_prepare_invoicepass', {storeId: 'kat', action: 'sendOrders', orderIds: ['o1'], from: '2026-12-01', to: '2026-12-31'}, orderCtx);
+  assert.equal(orders.totalGross, 4.52); await callClaudeTool(grant(), 'mws_confirm', {confirmationId: orders.confirmationId}, orderCtx);
+  assert.deepEqual([calls.at(-1).path, calls.at(-1).body], ['/api/invoicepass/stores/kat/batches/from-orders', {orderIds: ['o1']}]);
+  assert.equal((await callClaudeTool(grant(), 'mws_prepare_invoicepass', {storeId: 'kat', action: 'sendOrders', orderIds: ['o9'], from: '2026-12-01', to: '2026-12-31'}, orderCtx)).ok, false);
+  assert.equal((await callClaudeTool(grant(), 'mws_prepare_invoicepass', {storeId: 'kat', action: 'retryBatch', batchId: 'b1'}, ctx)).ok, false);
+  const read = await callClaudeTool(grant(), 'mws_prepare_invoicepass', {storeId: 'kat', action: 'requestRead', what: ['items']}, ctx);
+  await callClaudeTool(grant(), 'mws_confirm', {confirmationId: read.confirmationId}, ctx);
+  assert.deepEqual([calls.at(-1).path, calls.at(-1).body], ['/api/invoicepass/stores/kat/reads', {what: ['items']}]);
+  await callClaudeTool(grant(), 'mws_invoicepass_read', {storeId: 'kat', readId: 'r1', set: 'items', q: 'ΚΕΦΙΡ', limit: 5}, ctx);
+  assert.equal(calls.at(-1).path, `/api/invoicepass/stores/kat/reads/r1?set=items&q=${encodeURIComponent('ΚΕΦΙΡ')}&limit=5`);
+  assert.equal((await callClaudeTool(grant('STAFF'), 'mws_invoicepass_read', {storeId: 'kat', readId: 'r1'}, ctx)).ok, false);
+  assert.equal((await callClaudeTool(grant('STAFF'), 'mws_invoicepass_overview', {storeId: 'kat'}, ctx)).ok, false);
+  // Πελάτες μόνο του InvoicePass: ο Super Admin χωρίς πρόσβαση υποστήριξης σε κατάστημα, οι υπόλοιποι καθόλου
+  const cid = 'ipc_' + 'a'.repeat(32), adminCtx = {confirmations: createConfirmations(), platform: {scoped: async () => assert.fail('δεν είναι κατάστημα')}, native: async (_g, r) => {calls.push(r); return {ok: true, data: r.path.endsWith('/clients') && r.method === 'GET' ? {clients: [{storeId: cid, name: 'ΒΟΥΛΑ', taxId: '123456789', active: true}]} : {store: 'ΒΟΥΛΑ', devices: [], batches: []}};}};
+  assert.equal((await callClaudeTool(grant('SUPER_ADMIN'), 'mws_invoicepass_overview', {}, adminCtx)).clients.length, 1);
+  assert.equal((await callClaudeTool(grant(), 'mws_invoicepass_overview', {}, ctx)).ok, false);
+  assert.equal((await callClaudeTool(grant('SUPER_ADMIN'), 'mws_prepare_invoicepass', {action: 'addClient', name: 'Χ', taxId: '1'}, adminCtx)).ok, false);
+  const add = await callClaudeTool(grant('SUPER_ADMIN'), 'mws_prepare_invoicepass', {action: 'addClient', name: 'ΝΕΟΣ', taxId: '123456789'}, adminCtx); assert.deepEqual(add.sameTaxId, ['ΒΟΥΛΑ']);
+  await callClaudeTool(grant('SUPER_ADMIN'), 'mws_confirm', {confirmationId: add.confirmationId}, adminCtx); assert.deepEqual([calls.at(-1).path, calls.at(-1).body], ['/api/invoicepass/clients', {name: 'ΝΕΟΣ', taxId: '123456789'}]);
+  const stop = await callClaudeTool(grant('SUPER_ADMIN'), 'mws_prepare_invoicepass', {action: 'closeClient', storeId: cid}, adminCtx);
+  await callClaudeTool(grant('SUPER_ADMIN'), 'mws_confirm', {confirmationId: stop.confirmationId}, adminCtx); assert.equal(calls.at(-1).path, `/api/invoicepass/clients/${cid}/close`);
+  const dev = await callClaudeTool(grant('SUPER_ADMIN'), 'mws_prepare_invoicepass', {action: 'addDevice', storeId: cid, name: 'PC'}, adminCtx);
+  await callClaudeTool(grant('SUPER_ADMIN'), 'mws_confirm', {confirmationId: dev.confirmationId}, adminCtx); assert.equal(calls.at(-1).path, `/api/invoicepass/stores/${cid}/devices`);
+  assert.equal((await callClaudeTool(grant(), 'mws_invoicepass_overview', {storeId: 'kat'}, ctx)).store, 'ΚΑΤ');
+});

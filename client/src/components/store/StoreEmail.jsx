@@ -32,22 +32,25 @@ function Mailbox({api,base,canArchive}){
   if(!status)return <p className="store-email-note" role="status">Φόρτωση…</p>;
   if(status.canManage&&(!status.address||settings))return <Connection request={request} base={base} status={status} onDone={value=>{setStatus(value);setSettings(false)}} onCancel={status.address?()=>setSettings(false):null}/>;
   if(!status.address)return <p className="store-email-note">Δεν έχει συνδεθεί email. Τη σύνδεση την κάνει ο ιδιοκτήτης από το BackOffice.</p>;
-  return <><div className="store-email-bar"><span>{status.address}</span>{status.canManage&&<button type="button" onClick={()=>setSettings(true)}>Σύνδεση email</button>}</div>
+  return <><div className="store-email-bar"><span>{status.address}</span>{status.canManage&&<button type="button" onClick={()=>setSettings(true)}>{status.source==="MYWORKSTATION"?"Σύνδεση δικού σας Gmail":"Σύνδεση email"}</button>}</div>
+    {status.source==="MYWORKSTATION"&&<p className="store-email-note">Η διεύθυνση email του καταστήματος. Εδώ φαίνονται τα email που στέλνουν οι προμηθευτές σε αυτή, π.χ. καρτέλες πελάτη.</p>}
     <Inbox request={request} base={base} canArchive={canArchive}/></>;
 }
 
 function Connection({request,base,status,onDone,onCancel}){
+  const gmail=status.source!=="MYWORKSTATION"&&status.address;
   const [busy,setBusy]=useState(false),[error,setError]=useState("");
   const send=async options=>{setBusy(true);setError("");try{onDone(await request.current(`${base}/connection`,options))}catch(e){setError(e.message);setBusy(false)}};
   return <form className="store-email-connect" onSubmit={event=>{event.preventDefault();const form=new FormData(event.currentTarget);send({method:"PUT",body:JSON.stringify({address:String(form.get("address")),password:String(form.get("password"))})})}}>
-    <h3>{status.address?"Αλλαγή σύνδεσης Gmail":"Σύνδεση Gmail του καταστήματος"}</h3>
+    <h3>{gmail?"Αλλαγή σύνδεσης Gmail":"Σύνδεση Gmail του καταστήματος"}</h3>
+    {status.source==="MYWORKSTATION"&&<p>Αν συνδέσετε Gmail, εδώ θα φαίνεται αυτό αντί για τη διεύθυνση {status.address}.</p>}
     <p>Χρησιμοποίησε ξεχωριστό Gmail του καταστήματος και όχι προσωπικό. Τα εισερχόμενά του θα τα βλέπει όποιος πάρει το δικαίωμα.</p>
     <ol><li>Στον λογαριασμό Google άνοιξε την «Επαλήθευση σε 2 βήματα».</li><li>Στη σελίδα <a href="https://myaccount.google.com/apppasswords" target="_blank" rel="noreferrer">Κωδικοί πρόσβασης εφαρμογών</a> φτιάξε νέο κωδικό με όνομα MyWorkStation.</li><li>Γράψε εδώ τα 16 γράμματα που δίνει η Google, όχι τον κανονικό κωδικό.</li></ol>
-    <label>Διεύθυνση Gmail<input name="address" type="email" required maxLength={200} defaultValue={status.address||""} autoComplete="off"/></label>
+    <label>Διεύθυνση Gmail<input name="address" type="email" required maxLength={200} defaultValue={gmail||""} autoComplete="off"/></label>
     <label>Κωδικός εφαρμογής<input name="password" type="password" required minLength={16} maxLength={24} autoComplete="new-password"/></label>
     {error&&<p role="alert">{error}</p>}
     <div className="store-email-actions"><button type="submit" className="primary" disabled={busy}>{busy?"Έλεγχος σύνδεσης…":"Έλεγχος και σύνδεση"}</button>{onCancel&&<button type="button" disabled={busy} onClick={onCancel}>Ακύρωση</button>}
-      {status.address&&<button type="button" disabled={busy} onClick={()=>{if(window.confirm("Να αποσυνδεθεί το email; Ο αποθηκευμένος κωδικός διαγράφεται."))send({method:"DELETE"})}}>Αποσύνδεση</button>}</div>
+      {gmail&&<button type="button" disabled={busy} onClick={()=>{if(window.confirm("Να αποσυνδεθεί το email; Ο αποθηκευμένος κωδικός διαγράφεται."))send({method:"DELETE"})}}>Αποσύνδεση</button>}</div>
     <p>Το πρόγραμμα μόνο διαβάζει. Δεν στέλνει, δεν διαγράφει και δεν σημειώνει email ως διαβασμένα.</p>
   </form>;
 }

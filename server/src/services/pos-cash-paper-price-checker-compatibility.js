@@ -2,7 +2,7 @@ import {createHash} from 'node:crypto';
 import {readFileSync} from 'node:fs';
 
 const fail=()=>{throw Object.assign(new Error('Reviewed POS cash paper PriceChecker catalogue changed.'),{status:409,code:'POS_CASH_PAPER_PRICE_CHECKER_CATALOGUE_CHANGED'})};
-const definitionSha256='928fb017fd8b6541d05bd8854de33885419f9de27510708d3524496418df109a';
+const definitionSha256='e1e3271f4f1ccfefdf2bf8a140c89a3a89a35a32e93a2a86c9a3026cf3bff2a9';
 const bytes=readFileSync(new URL('../../../ops/backup/lifecycle/pos-cash-paper-price-checker-compatibility.v1.json',import.meta.url));
 if(createHash('sha256').update(bytes).digest('hex')!==definitionSha256)fail();
 const definition=JSON.parse(bytes);
@@ -120,6 +120,7 @@ export function reviewedPosCashPaperPurchaseOrderLineColumns(plan, expected, act
 const lazyColumns={
  StoreTransaction:[['returnablePackagingOffset','numeric(12,2)'],['sourceRef','text'],['sourceHash','text'],['importedAt','timestamp with time zone']],
  Supplier:[['iban','text']],
+ StoreLabelSettings:[['design','text']],
  PaymentDeviceRouteAttempt:[['providerTransactionId','text'],['providerReference','text'],['errorCode','text'],['reconciliationNote','text'],['parentAttemptId','text'],
   ['attemptNo','integer',true,'1'],['resolvedAt','timestamp with time zone'],['updatedAt','timestamp with time zone',true,'now()']]
 };

@@ -46,7 +46,7 @@ jobs:
 
   rbs-capdriver-windows-script-parse:
     runs-on: windows-latest
-    timeout-minutes: 5
+    timeout-minutes: 10
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -91,6 +91,16 @@ jobs:
       - name: Test read-only physical spool inspection with isolated files
         shell: powershell
         run: ./tools/windows-rbs-capdriver-v1/Test-SpoolInspection.ps1
+      - name: Test InvoicePass automatic update and rollback on Windows PowerShell 5.1
+        shell: powershell
+        run: ./tools/windows-invoicepass/Test-InvoicePass.ps1
+      - name: Preserve InvoicePass window preview
+        uses: actions/upload-artifact@v4
+        with:
+          name: invoicepass-window-preview
+          path: ${{ runner.temp }}/invoicepass-prices*.png
+          if-no-files-found: error
+          retention-days: 7
       - name: Preserve guided Windows setup preview
         uses: actions/upload-artifact@v4
         with:
@@ -147,7 +157,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: 24
       - name: Build isolated wholesale runtime and embedded database
         run: docker build --file ops/wholesale-lab/Dockerfile --tag mws-wholesale-lab:ci .
       - name: Start synthetic-only wholesale lab
@@ -234,9 +244,21 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: 24
       - name: Install dependencies
-        run: npm install
+        run: npm ci
+      - name: Verify a production install like the one on Render
+        # Same command, same NODE_ENV, clean copy: a package that only tests receive must fail here, not at startup.
+        run: |
+          node tools/verify-production-dependencies.mjs
+          mkdir "$RUNNER_TEMP/production"
+          git archive HEAD | tar -x -C "$RUNNER_TEMP/production"
+          cd "$RUNNER_TEMP/production"
+          export NODE_ENV=production
+          npm install
+          cmp package-lock.json "$GITHUB_WORKSPACE/package-lock.json"
+          npm run build:production
+          node tools/verify-production-dependencies.mjs --installed
       - name: Verify active list and checkpoint were updated
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}

@@ -1,7 +1,7 @@
 import crypto from "crypto";
 import {Router} from "express";
 import {z} from "zod";
-import XLSX from "xlsx";
+import XLSX from "../lib/xlsx.js";
 import {prisma} from "../prisma.js";
 import {parsePromotionDate} from "../promotion-time.js";
 

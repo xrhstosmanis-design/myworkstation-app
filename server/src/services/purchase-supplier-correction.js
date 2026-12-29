@@ -30,27 +30,38 @@ async function load(tx,actor,orderId,{storeId,supplierId}){
  const companyId=actor.companyId;
  const [order]=await raw(tx,`SELECT o.* FROM "PurchaseOrder" o JOIN "Store" s ON s."id"=o."storeId" AND s."companyId"=o."companyId" WHERE o."id"=$1 AND o."companyId"=$2 AND o."storeId"=$3 FOR UPDATE OF o`,orderId,companyId,storeId);
  if(!order)throw fail("Δεν βρέθηκε η αγορά στο επιλεγμένο κατάστημα.",404);
- if(order.sourceType!=="POS_OCR_DRAFT"||!order.sourceDocumentId||order.sourceDocumentId===order.id||!['NEW','FINAL','INVOICED'].includes(order.status)||Number(order.reopenVersion||0)>0)throw fail("Η συγκεκριμένη αγορά χρειάζεται χωριστό έλεγχο· δεν έγινε αλλαγή προμηθευτή.");
+ // Οριστική αγορά που έμεινε χωρίς προμηθευτή δεν φαίνεται σε καμία καρτέλα (FRESH SNACK 6756, Διαδόχου). Συμπληρώνεται και μετά από
+ // επαναφορά ή σε εγκεκριμένο πιστωτικό, μόνο με το ΑΦΜ εκδότη του συνδεδεμένου myDATA. Διαφορετικός προμηθευτής που υπάρχει ήδη
+ // μένει κλειδωμένος· ο ίδιος γίνεται δεκτός για τον έλεγχο μετά την αλλαγή και την επανάληψη.
+ const missingSupplier=(!order.supplierId||order.supplierId===supplierId)&&['FINAL','INVOICED'].includes(order.status)&&actor.tokenType!=="STORE_OPERATOR";
+ const reopened=Number(order.reopenVersion||0)>0;
+ if(order.sourceType!=="POS_OCR_DRAFT"||!order.sourceDocumentId||order.sourceDocumentId===order.id||!['NEW','FINAL','INVOICED'].includes(order.status)||reopened&&!missingSupplier)throw fail("Η συγκεκριμένη αγορά χρειάζεται χωριστό έλεγχο· δεν έγινε αλλαγή προμηθευτή.");
  const suppliers=await raw(tx,'SELECT "id","name","taxId","active" FROM "Supplier" WHERE "companyId"=$1 AND "id"=ANY($2::text[]) ORDER BY "id" FOR SHARE',companyId,[order.supplierId,supplierId].filter(Boolean));
  const target=suppliers.find(s=>s.id===supplierId),beforeSupplier=suppliers.find(s=>s.id===order.supplierId)||null;
  if(!target?.active||!/^\d{9}$/.test(String(target.taxId||'').trim()))throw fail("Επίλεξε ενεργό προμηθευτή της ίδιας εταιρείας με καταχωρισμένο εννιαψήφιο ΑΦΜ.",400);
  if(actor.tokenType==="STORE_OPERATOR")await verifyPosInvoiceSupplierCorrectionDraft(tx,actor,order,target);
  const documents=await raw(tx,`SELECT * FROM "PurchaseDocument" WHERE "companyId"=$1 AND ("id"=$2 OR "id"=$3 OR "purchaseOrderId"=$2) ORDER BY "id" FOR UPDATE`,companyId,orderId,order.sourceDocumentId);
  const source=documents.find(d=>d.id===order.sourceDocumentId),projection=documents.find(d=>d.id===orderId),posted=order.status!=="NEW";
- if(!source||source.storeId!==storeId||source.purchaseOrderId!==orderId||source.sourceType!=="POS_OCR_DRAFT"||source.status!=="DRAFT")throw fail("Το αρχικό πρόχειρο δεν συμφωνεί με τη σύνδεση της αγοράς. Δεν έγινε αλλαγή.");
- if(documents.length!==(posted?2:1)||posted&&(!projection||projection.storeId!==storeId||projection.sourceType!=="PURCHASE_ORDER"||projection.status!=="APPROVED"))throw fail("Οι συνδεδεμένες εγγραφές δεν συμφωνούν με την κατάσταση της αγοράς. Δεν έγινε αλλαγή.");
+ // Το εγκεκριμένο πιστωτικό είναι το ίδιο το αρχικό παραστατικό· δεν έχει δεύτερη εγγραφή.
+ const postedCredit=missingSupplier&&source?.documentType==="CREDIT_NOTE"&&source.status==="APPROVED";
+ if(!source||source.storeId!==storeId||source.purchaseOrderId!==orderId||source.sourceType!=="POS_OCR_DRAFT"||!postedCredit&&source.status!=="DRAFT")throw fail("Το αρχικό πρόχειρο δεν συμφωνεί με τη σύνδεση της αγοράς. Δεν έγινε αλλαγή.");
+ if(documents.length!==(posted&&!postedCredit?2:1)||posted&&!postedCredit&&(!projection||projection.storeId!==storeId||projection.sourceType!=="PURCHASE_ORDER"||projection.status!=="APPROVED"))throw fail("Οι συνδεδεμένες εγγραφές δεν συμφωνούν με την κατάσταση της αγοράς. Δεν έγινε αλλαγή.");
  if(documents.some(d=>d.supplierId!==order.supplierId))throw fail("Ο προμηθευτής διαφέρει μεταξύ της αγοράς και συνδεδεμένου παραστατικού. Δεν έγινε αλλαγή.");
  const creditDraft=source.documentType==="CREDIT_NOTE"&&!posted&&actor.tokenType!=="STORE_OPERATOR"
   &&documents.every(d=>!d.paymentTransactionId);
- if(documents.some(d=>d.documentType!==(creditDraft?"CREDIT_NOTE":"INVOICE")))throw fail("Ο τύπος του συνδεδεμένου παραστατικού δεν υποστηρίζεται για αυτή τη διόρθωση. Δεν έγινε αλλαγή.");
+ if(documents.some(d=>d.documentType!==(creditDraft||postedCredit?"CREDIT_NOTE":"INVOICE")))throw fail("Ο τύπος του συνδεδεμένου παραστατικού δεν υποστηρίζεται για αυτή τη διόρθωση. Δεν έγινε αλλαγή.");
  if(!number(order.invoiceNumber)||documents.some(d=>number(d.documentNumber)!==number(order.invoiceNumber)))throw fail("Ο αριθμός συνδεδεμένου παραστατικού διαφέρει από την αγορά. Δεν έγινε αλλαγή.");
- if(creditDraft){
+ if(postedCredit){
+  const applied=await raw(tx,`SELECT "id" FROM "StoreOperatorAudit" WHERE "companyId"=$1 AND "storeId"=$2 AND "eventType"='SUPPLIER_CREDIT_CASH_APPLIED' AND "details"->>'creditDocumentId'=$3 LIMIT 1`,companyId,storeId,source.id);
+  if(source.paymentTransactionId||applied.length)throw fail("Το πιστωτικό έχει συνδεδεμένη πληρωμή ή συμψηφισμό. Χρειάζεται χωριστός έλεγχος.");
+ }
+ if(creditDraft||postedCredit||reopened){
   const origins=await raw(tx,`SELECT "issuerVat" FROM "MyDataInboundDocument"
-   WHERE "companyId"=$1 AND "storeId"=$2 AND "invoiceType" IN ('5.1','5.2')
+   WHERE "companyId"=$1 AND "storeId"=$2 AND ("invoiceType" IN ('5.1','5.2'))=$5
    AND "rawPayload"->>'mydataDraftOrderId'=$3 AND "rawPayload"->>'mydataDraftDocumentId'=$4
-   LIMIT 2 FOR SHARE`,companyId,storeId,orderId,source.id);
+   LIMIT 2 FOR SHARE`,companyId,storeId,orderId,source.id,source.documentType==="CREDIT_NOTE");
   if(origins.length!==1||String(origins[0].issuerVat||"").replace(/\D/g,"")!==String(target.taxId).trim())
-   throw fail("Το ΑΦΜ του προμηθευτή πρέπει να συμφωνεί με τον εκδότη του συνδεδεμένου πιστωτικού myDATA.");
+   throw fail("Το ΑΦΜ του προμηθευτή πρέπει να συμφωνεί με τον εκδότη του συνδεδεμένου παραστατικού myDATA.");
  }
  if(documents.some(d=>!(Number(d.totalGross)>0)))throw fail("Συνδεδεμένο παραστατικό δεν έχει θετικό συνολικό ποσό. Δεν έγινε αλλαγή.");
  const ids=documents.map(d=>d.id);
@@ -68,7 +79,8 @@ async function load(tx,actor,orderId,{storeId,supplierId}){
  if(lines.length>2500||documentLines.length>5000)throw fail("Το μεγάλο παραστατικό χρειάζεται χωριστό έλεγχο.");
  const postings=await raw(tx,'SELECT * FROM "PurchaseOrderPosting" WHERE "companyId"=$1 AND "orderId"=$2 FOR UPDATE',companyId,orderId);
  const stockPostings=await raw(tx,'SELECT * FROM "InvoiceStockPosting" WHERE "companyId"=$1 AND ("orderId"=$2 OR "sourceDocumentId"=$3) FOR UPDATE',companyId,orderId,source.id);
- if(posted?(postings.length!==1||postings[0].purchaseDocumentId!==orderId||postings[0].supplierId!==order.supplierId||stockPostings.length!==1||stockPostings[0].storeId!==storeId||stockPostings[0].orderId!==orderId||stockPostings[0].sourceDocumentId!==source.id||stockPostings[0].postedDocumentId!==orderId||stockPostings[0].path!=="PURCHASE_ORDER"):postings.length||stockPostings.length)throw fail("Το ιστορικό καταχώρισης δεν συμφωνεί. Δεν έγινε αλλαγή αποθήκης ή προμηθευτή.");
+ const postedDocumentId=postedCredit?source.id:orderId;
+ if(posted?(postings.length!==1||postings[0].purchaseDocumentId!==postedDocumentId||postings[0].supplierId!==order.supplierId||stockPostings.length!==1||stockPostings[0].storeId!==storeId||stockPostings[0].orderId!==orderId||stockPostings[0].sourceDocumentId!==source.id||stockPostings[0].postedDocumentId!==postedDocumentId||stockPostings[0].path!=="PURCHASE_ORDER"):postings.length||stockPostings.length)throw fail("Το ιστορικό καταχώρισης δεν συμφωνεί. Δεν έγινε αλλαγή αποθήκης ή προμηθευτή.");
  if(await exists(tx,'PurchaseDocumentAdjustment')){
   const adjustments=await raw(tx,'SELECT "id" FROM "PurchaseDocumentAdjustment" WHERE "companyId"=$1 AND "purchaseDocumentId"=ANY($2::text[]) LIMIT 1',companyId,ids);
   if(adjustments.length)throw fail("Υπάρχει συνδεδεμένη διόρθωση παραστατικού. Χρειάζεται χωριστός έλεγχος.");

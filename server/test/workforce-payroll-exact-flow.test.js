@@ -1,3 +1,4 @@
+import * as payTimeline from '../src/workforce-pay-timeline.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
@@ -21,6 +22,7 @@ test('draft payroll pays exact shift time, deducts money already taken once and 
   const db={
     $transaction:fn=>fn(db),$executeRaw:async()=>1,
     $queryRaw:async strings=>{const sql=strings.join('?');
+      if(sql.includes('to_regclass'))return [{ready:false}];
       if(sql.includes('FROM "WorkforceEmployeePayment" p'))return payments.map(p=>({...p,recordedAmount:p.amount,amount:p.live?.amount??p.amount,reversed:Boolean(p.live?.reversed),periodStart:period?.periodStart,periodEnd:period?.periodEnd}));
       if(sql.includes('FROM "CashShiftSession"')&&sql.includes('"closedAt"'))return [{id:'shift2',closedAt:new Date('2026-12-07T19:00:00Z')}];
       if(sql.includes('"WorkforcePayrollPeriod"'))return [];
@@ -40,7 +42,7 @@ test('draft payroll pays exact shift time, deducts money already taken once and 
     workforcePayrollClosing:{create:async({data})=>({...data,id:'closing',closedAt:touch()})}
   };
   const source=await readFile(new URL('../src/routes/platform-workforce-v2-payroll.js',import.meta.url),'utf8');
-  const deps={Router:express.Router,prisma:db,crypto:globalThis.crypto,PERSONNEL_PAYROLL:'P',requirePersonnelPackage:async()=>{},...payroll,posShiftEndTimes,assertNoPendingRemuneration,audit:async()=>{},contextFor:async()=>({company:{id:'company'},store:{id:'store'}}),requireStaffAction:async()=>{},requireStaffGrant:async()=>{},staffError:()=>new Error()};
+  const deps={Router:express.Router,prisma:db,crypto:globalThis.crypto,...payTimeline,PERSONNEL_PAYROLL:'P',requirePersonnelPackage:async()=>{},...payroll,posShiftEndTimes,assertNoPendingRemuneration,audit:async()=>{},contextFor:async()=>({company:{id:'company'},store:{id:'store'}}),requireStaffAction:async()=>{},requireStaffGrant:async()=>{},staffError:()=>new Error()};
   const router=new Function(...Object.keys(deps),source.replace(/^import .*;\s*$/gm,'').replace('export default router;','return router;'))(...Object.values(deps));
   const app=express();app.use(express.json());app.use('/companies/:companyId/stores/:storeId',router);app.use((error,_req,res,_next)=>res.status(error.status||500).json({error:error.message}));
   const server=await new Promise(resolve=>{const handle=app.listen(0,'127.0.0.1',()=>resolve(handle))});

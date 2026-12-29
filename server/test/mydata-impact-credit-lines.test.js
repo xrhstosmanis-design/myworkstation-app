@@ -43,3 +43,72 @@ test('reads Impact credit rows with letter-prefixed item codes and positive disc
   assert.equal(parseImpactCreditLines(credit.replace('AR20101486','STARBUCKS'),1,sums),null);
   assert.equal(parseImpactCreditLines(credit.replace('4,99 1,25 13','4,98 1,25 13'),1,sums),null);
 });
+
+// 27/12/2026: Greek-prefixed code split by pdf.js («Κ -4055934»), positive 50% discount (synthetic row).
+test('reads Impact credit rows whose Greek-prefixed item code is split in two tokens',()=>{
+  const row='Κ -1000001 ΚΑΦΕΣ ΔΟΚΙΜΗΣ 250GR 10,00 Τεμάχια 1,00 Κιβώτια H87 5,00 50,00 25,00 0,00 0,00 0,00 0,00 25,00 25,00 13 3,25 28,25';
+  const credit=[header,row,'Εκπτώσεις / Χρεώσεις Σύνολο Καθαρού Ποσού 25,00 Σύνολο Φ . Π . Α 3,25 Συνολική Αξία 28,25'].join('\n');
+  const parsed=parseImpactCreditLines(credit,1,{netAmount:25,vatAmount:3.25,grossAmount:28.25});
+  assert.deepEqual(parsed?.lines.map(x=>[x.itemCode,x.description,x.quantity,x.netAmount]),[['Κ-1000001','ΚΑΦΕΣ ΔΟΚΙΜΗΣ 250GR',10,25]]);
+  assert.equal(parseImpactCreditLines(credit.replace('Κ -1000001','ΚΑ -1000001'),1,{netAmount:25,vatAmount:3.25,grossAmount:28.25}),null);
+});
+
+// 27/12/2026: template without the second unit «M.M (2)» column and dotted codes (synthetic rows).
+test('reads Impact credit template without the second unit column',()=>{
+  const short=header.replace('Ποσότητα 2 M.M (2) Μονάδα','Ποσότητα 2 Μονάδα');
+  const rows=['600.001 ΜΠΙΣΚΟΤΟ ΔΟΚΙΜΗΣ 150g 2,00 Τεμάχια 0,00 H87 1,00 0,00 0,00 0,00 0,00 0,00 0,00 2,00 0,00 13 0,26 2,26',
+    '600.002 2 CRACK ΔΟΚΙΜΗΣ 190g 3,00 Τεμάχια 0,00 H87 1,00 0,00 0,00 0,00 0,00 0,00 0,00 3,00 0,00 13 0,39 3,39'];
+  const sums={netAmount:5,vatAmount:0.65,grossAmount:5.65};
+  const credit=[short,...rows,'Εκπτώσεις / Χρεώσεις Σύνολο Καθαρού Ποσού 5,00 Σύνολο Φ . Π . Α 0,65 Συνολική Αξία 5,65'].join('\n');
+  assert.deepEqual(parseImpactCreditLines(credit,1,sums)?.lines.map(x=>[x.itemCode,x.description,x.quantity,x.netAmount,x.grossAmount]),
+    [['600.001','ΜΠΙΣΚΟΤΟ ΔΟΚΙΜΗΣ 150g',2,2,2.26],['600.002','2 CRACK ΔΟΚΙΜΗΣ 190g',3,3,3.39]]);
+  // A second unit name in the short template, or a mix of both templates, is refused.
+  assert.equal(parseImpactCreditLines(credit.replace('2,00 Τεμάχια 0,00 H87','2,00 Τεμάχια 0,00 Κιβώτια H87'),1,sums),null);
+  assert.equal(parseImpactCreditLines([header,short].join('\n')+'\n'+credit,2,sums),null);
+});
+
+// 27/12/2026: Impact 1.1 invoice template (e.g. ΤΙΜ 1261): no unit-code column, units «Πακέτο» /
+// «Τεμάχιο» with a «Κούτα» second unit, rounded unit price and a totals-only last page (synthetic rows).
+test('reads Impact invoice rows in packs and pieces with a totals-only last page',()=>{
+  const invoiceHeader=header.replace('M.M (2) Μονάδα μέτρησης EN Τιμή','M.M (2) Τιμή');
+  const rows=['2001 ΣΤΙΚ ΔΟΚΙΜΗΣ MINT 20mg (6) 3,00 Πακέτο 3,00 Πακέτο 6,06 0,00 0,00 0,00 0,00 0,00 0,00 18,17 0,00 24 4,36 22,53',
+    '2002 ΦΙΛΤΡΑ ΔΟΚΙΜΗΣ 48\'s 20,00 Τεμάχιο 1,00 Κούτα 0,27 0,00 0,00 0,00 0,00 0,00 0,00 5,32 0,00 24 1,28 6,60'];
+  const sums={netAmount:23.49,vatAmount:5.64,grossAmount:29.13};
+  const invoice=[invoiceHeader,...rows,'Εκπτώσεις / Χρεώσεις Σύνολο Καθαρού Ποσού 23,49 Σύνολο Φ . Π . Α 5,64 Συνολική Αξία 29,13'].join('\n');
+  assert.deepEqual(parseImpactCreditLines(invoice,2,sums)?.lines.map(x=>[x.itemCode,x.description,x.quantity,x.netAmount,x.vatAmount]),
+    [['2001','ΣΤΙΚ ΔΟΚΙΜΗΣ MINT 20mg (6)',3,18.17,4.36],['2002',"ΦΙΛΤΡΑ ΔΟΚΙΜΗΣ 48's",20,5.32,1.28]]);
+  assert.ok(parseImpactCreditLines(invoice,1,sums));
+  // Two pages without a header, an unknown unit, or a price error beyond half a cent per unit are refused.
+  assert.equal(parseImpactCreditLines(invoice,3,sums),null);
+  assert.equal(parseImpactCreditLines(invoice.replace('20,00 Τεμάχιο 1,00 Κούτα','20,00 Λίτρο 1,00 Κούτα'),1,sums),null);
+  assert.equal(parseImpactCreditLines(invoice.replace('20,00 Τεμάχιο 1,00 Κούτα 0,27','20,00 Τεμάχιο 1,00 Κούτα 0,28'),1,sums),null);
+});
+
+// 28/12/2026: template without the second quantity and unit code (GLYKAKI 5ΠΤΔ), two-item codes
+// «ΓΛ 015» (synthetic rows).
+test('reads Impact credit template without the second quantity column',()=>{
+  const short=header.replace('Ποσότητα M.M. Ποσότητα 2 M.M (2) Μονάδα μέτρησης EN Τιμή','Ποσότητα M.M. M.M (2) Τιμή');
+  const rows=['ΓΛ 901 ΠΑΣΤΑ ΔΟΚΙΜΗΣ 150 ΓΡ 1,00 Τεμάχια Τεμάχια 1,99 0,00 0,00 0,00 0,00 0,00 0,00 1,99 0,00 13 0,26 2,25',
+    'ΓΛ 902 ΚΕΪΚ ΔΟΚΙΜΗΣ 200 ΓΡ 2,00 Τεμάχια Τεμάχια 1,85 0,00 0,00 0,00 0,00 0,00 0,00 3,70 0,00 13 0,48 4,18'];
+  const sums={netAmount:5.69,vatAmount:0.74,grossAmount:6.43};
+  const credit=[short,...rows,'Εκπτώσεις / Χρεώσεις Σύνολο Καθαρού Ποσού 5,69 Σύνολο Φ . Π . Α 0,74 Συνολική Αξία 6,43'].join('\n');
+  assert.deepEqual(parseImpactCreditLines(credit,1,sums)?.lines.map(x=>[x.itemCode,x.description,x.quantity,x.netAmount,x.vatAmount]),
+    [['ΓΛ 901','ΠΑΣΤΑ ΔΟΚΙΜΗΣ 150 ΓΡ',1,1.99,0.26],['ΓΛ 902','ΚΕΪΚ ΔΟΚΙΜΗΣ 200 ΓΡ',2,3.7,0.48]]);
+  assert.equal(parseImpactCreditLines(credit.replace('2,00 Τεμάχια Τεμάχια 1,85','2,00 Τεμάχια Τεμάχια 1,95'),1,sums),null);
+});
+
+// 28/12/2026: ΠΡΑΤΤΕΙΝ / ΛΕΥΚΑΔΙΤΗΣ / ΠΡΟΤΥΠΟ ΚΕΝΤΡΟ units: container quantities (fractional box,
+// «6 ΤΕΜΑΧΙΑ») are stored as the printed whole pieces; «Display Box» and split codes (synthetic rows).
+test('reads Impact container rows as printed pieces and multi-word units',()=>{
+  const rows=['99-19- 901-0 ΜΠΙΣΚΟΤΟ ΔΟΚΙΜΗΣ 64G X14T 0,642857 ΚΙΒΩΤΙΟ 9,00 ΤΕΜΑΧΙΟ XIB 12,32 30,00 2,38 0,00 0,00 0,00 0,00 5,54 2,38 13 0,72 6,26',
+    '20-21- 902-0 ΤΣΑΪ ΔΟΚΙΜΗΣ 500ML 2*6PACK 5,00 6 ΤΕΜΑΧΙΑ 30,00 ΤΕΜΑΧΙΟ H87 8,70 35,00 15,22 0,00 0,00 0,00 0,00 28,28 15,22 13 3,68 31,96',
+    '10000903 Τσίχλα δοκιμής (12 τεμ .) 2,00 Display Box 0,12 Κιβώτια H87 0,35 0,00 0,00 0,00 0,00 0,00 0,00 0,69 0,00 13 0,09 0,78',
+    '904 Σοκοφρέτα δοκιμής 38g. 3,00 ST 0,30 Κυτίο H87 4,07 14,99 1,83 15,03 1,56 0,00 0,00 8,82 3,39 13 1,15 9,97'];
+  const sums={netAmount:43.33,vatAmount:5.64,grossAmount:48.97};
+  const credit=[header,...rows,'Εκπτώσεις / Χρεώσεις Σύνολο Καθαρού Ποσού 43,33 Σύνολο Φ . Π . Α 5,64 Συνολική Αξία 48,97'].join('\n');
+  assert.deepEqual(parseImpactCreditLines(credit,1,sums)?.lines.map(x=>[x.itemCode,x.quantity,x.netAmount,x.vatAmount]),
+    [['99-19-901-0',9,5.54,0.72],['20-21-902-0',30,28.28,3.68],['10000903',2,0.69,0.09],['904',3,8.82,1.15]]);
+  // A container without whole printed pieces, or more decimals without a container, is refused.
+  assert.equal(parseImpactCreditLines(credit.replace('9,00 ΤΕΜΑΧΙΟ XIB','9,50 ΤΕΜΑΧΙΟ XIB'),1,sums),null);
+  assert.equal(parseImpactCreditLines(credit.replace('3,00 ST 0,30','3,001 ST 0,30'),1,sums),null);
+});

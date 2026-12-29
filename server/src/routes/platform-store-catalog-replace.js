@@ -3,6 +3,7 @@ import {z} from "zod";
 import {prisma} from "../prisma.js";
 import {auth} from "../middleware/auth.js";
 import {buildCatalogReplacePlan,commitCatalogReplace,publicPlan,catalogReplaceAuditDDL,CatalogReplaceError} from "../services/store-catalog-replace.js";
+import {buildCatalogEmptyPlan,commitCatalogEmpty,EMPTY_CONFIRMATION} from "../services/store-catalog-empty.js";
 
 // Super Admin only: /api/platform/master-catalog/catalog-replace
 const router=Router();
@@ -54,6 +55,39 @@ router.post("/commit",async(req,res,next)=>{
       if(!store||store.name.trim()!==body.destinationStoreName.trim())
         throw new CatalogReplaceError("Το όνομα του καταστήματος προορισμού δεν ταιριάζει.",400);
       return commitCatalogReplace(tx,{...body,actorId:req.user?.id});
+    },{maxWait:20000,timeout:600000});
+    res.json(result);
+  }catch(error){fail(res,next,error)}
+});
+
+// Empty a store's catalogue (hand over blank): preview, commit, status.
+const emptySchema=z.object({storeId:z.string().min(1)});
+const emptyCommitSchema=emptySchema.extend({token:z.string().length(64),storeName:z.string().min(1),confirmation:z.literal(EMPTY_CONFIRMATION)});
+
+router.post("/empty/preview",async(req,res,next)=>{
+  try{res.json(publicPlan(await buildCatalogEmptyPlan(prisma,emptySchema.parse(req.body||{}))))}
+  catch(error){fail(res,next,error)}
+});
+
+router.get("/empty/status",async(req,res,next)=>{
+  try{
+    const storeId=String(req.query.storeId||""),since=new Date(String(req.query.since||""));
+    if(!storeId||Number.isNaN(since.getTime()))return res.status(400).json({error:"Η αίτηση δεν είναι έγκυρη."});
+    const [row]=await prisma.$queryRawUnsafe(`SELECT "id","productIdsJson"->'summary' AS summary FROM "PlatformStoreCatalogTransferAudit"
+      WHERE "destinationStoreId"=$1 AND "createdAt">=$2::timestamptz AND "productIdsJson"->>'kind'='CATALOG_EMPTY' ORDER BY "createdAt" DESC LIMIT 1`,storeId,since.toISOString());
+    if(!row)return res.json({done:false});
+    res.json({done:true,result:{ok:true,auditId:row.id,store:row.summary?.store,deletedProducts:Number(row.summary?.toDelete||0),
+      archivedProducts:Number(row.summary?.toArchive||0),deletedBarcodes:Number(row.summary?.barcodes||0)}});
+  }catch(error){next(error)}
+});
+
+router.post("/empty/commit",async(req,res,next)=>{
+  try{
+    const body=emptyCommitSchema.parse(req.body||{});
+    const result=await prisma.$transaction(async tx=>{
+      const [store]=await tx.$queryRawUnsafe(`SELECT "name" FROM "Store" WHERE "id"=$1`,body.storeId);
+      if(!store||store.name.trim()!==body.storeName.trim())throw new CatalogReplaceError("Το όνομα του καταστήματος δεν ταιριάζει.",400);
+      return commitCatalogEmpty(tx,{storeId:body.storeId,token:body.token,actorId:req.user?.id});
     },{maxWait:20000,timeout:600000});
     res.json(result);
   }catch(error){fail(res,next,error)}

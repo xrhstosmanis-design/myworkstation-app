@@ -10,7 +10,7 @@ function bootstrap(raw){
   $executeRaw:async()=>0,$executeRawUnsafe:async()=>0,$queryRawUnsafe:raw
  };
  const code=source.replace(/^import .*;\n/gm,'').replace('export async function ensureKatPreparationSeed','async function ensureKatPreparationSeed');
- return new Function('prisma','crypto','ensureKatPreparationDefaults','executeHotTableBootstrap','lifecycleDemoSeedDisabled',code+'\nreturn ensureKatPreparationSeed;')(prisma,crypto,async()=>({ok:true}),async()=>0,async()=>false);
+ return new Function('prisma','crypto','ensureKatPreparationDefaults','executeHotTableBootstrap','lifecycleDemoSeedDisabled','katPreparationReady',code+'\nreturn ensureKatPreparationSeed;')(prisma,crypto,async()=>({ok:true}),async()=>0,async()=>false,async()=>false);
 }
 const reviewed=()=>({catalogCompanyId:'company-A',title:'Reviewed layout',quickKeys:[{id:'q',label:'Reviewed key',productCodes:['p'],color:'#1531a2'}],categories:Array.from({length:16},(_,i)=>({id:`c${i}`,label:`Reviewed group ${i}`,productCodes:['p'],children:i===0?[{id:'child',label:'Reviewed child',productCodes:['p']}]:[]}))});
 test('actual KAT startup leaves a reviewed company-scoped POS layout and its version untouched',async()=>{

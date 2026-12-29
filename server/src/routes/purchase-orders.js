@@ -684,7 +684,12 @@ router.post("/:orderId/assistant-line-transfer",async(req,res,next)=>{try{
       new Set(editedIds).size!==editedIds.length||editedIds.some(id=>!byId.has(id))){
       throw purchaseBatchError(409,"Οι γραμμές του προχείρου άλλαξαν. Άνοιξε ξανά τον βοηθό.");
     }
-    for(const {id,patch} of body.updates)await patchPurchaseLine(tx,req,found,byId.get(id),patch);
+    for(const {id,patch} of body.updates){
+      const before=byId.get(id);
+      await patchPurchaseLine(tx,req,found,before,patch);
+      // Μόνο ΕΦΚ: η γραμμή δεν ελέγχθηκε ούτε αντιστοιχίστηκε, άρα κρατά την κατάστασή της.
+      if(Object.keys(patch).join()==="exciseTotal")await tx.$executeRaw`UPDATE "PurchaseOrderLine" SET "resolutionStatus"=${before.resolutionStatus??null},"ocrReviewReasons"=${before.ocrReviewReasons??null} WHERE "id"=${id}`;
+    }
     const added=[];
     for(const line of body.additions){
       const created=await addPurchaseLine(tx,req,found,line);

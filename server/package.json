@@ -5,7 +5,7 @@
   "main": "src/index.js",
   "scripts": {
     "dev": "node scripts/patch-efood-pelican-routes.js && node --watch src/index.js",
-    "start": "node scripts/verify-startup-source.js && node src/seed-invoice-profile-dimotsios.js && node src/patch-online-pos-handoff-route.js && node src/patch-store-pos-online-checkout.js && node src/patch-store-transactions-online-reconcile.js && node src/patch-owner-products-price-sync.js && node src/patch-owner-shifts-transfer-report.js && node src/patch-close-shift-permission.js && node src/patch-multi-pos-shifts.js && node src/patch-multi-pos-close-guard.js && node src/patch-pilot-backup-verify.js && node src/patch-kat-offline-checkout-idempotency.js && node src/patch-safe-vault-adjustment-alert.js && node src/patch-safe-vault-close-alert.js && node src/patch-pos-sale-item-description.js && node src/online-transaction-actor-fix.js && node src/online-recipe-stock-repair.js && node src/repair-kat009-duplicate-sale.js && node src/index.js",
+    "start": "node scripts/verify-startup-source.js && node src/seed-invoice-profile-dimotsios.js && node src/patch-online-pos-handoff-route.js && node src/patch-store-pos-online-checkout.js && node src/patch-store-transactions-online-reconcile.js && node src/patch-owner-products-price-sync.js && node src/patch-owner-shifts-transfer-report.js && node src/patch-close-shift-permission.js && node src/patch-multi-pos-shifts.js && node src/patch-multi-pos-close-guard.js && node src/patch-pilot-backup-verify.js && node src/patch-kat-offline-checkout-idempotency.js && node src/patch-safe-vault-adjustment-alert.js && node src/patch-safe-vault-close-alert.js && node src/patch-pos-sale-item-description.js && node src/online-transaction-actor-fix.js && node src/index.js",
     "test": "node --test",
     "prisma:generate": "prisma generate",
     "prisma:migrate": "prisma migrate deploy",
@@ -26,14 +26,15 @@
     "imapflow": "^2.15.2",
     "jsonwebtoken": "^9.0.2",
     "jszip": "^3.10.1",
-    "nodemailer": "^7.0.6",
+    "nodemailer": "10.6.11",
     "pdfjs-dist": "4.10.38",
     "pdfkit": "^0.20.2",
-    "sharp": "^0.34.4",
+    "qrcode": "^1.5.4",
+    "sharp": "0.35.6",
     "tesseract.js": "6.0.1",
     "tesseract.js-core": "6.1.2",
     "web-push": "^3.6.7",
-    "xlsx": "^0.18.5",
+    "xlsx": "file:vendor/xlsx-0.20.3.tgz",
     "zod": "^3.24.2"
   },
   "devDependencies": {

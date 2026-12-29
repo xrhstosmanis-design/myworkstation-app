@@ -1,6 +1,8 @@
 import {greeceDateInput,greeceRangeDate} from "../../../shared/greece-time.mjs";
 import {Router} from "express";
+import {Prisma} from "@prisma/client";
 import {prisma} from "../prisma.js";
+import {latestPurchaseCostSql,purchaseCostAuditsSql} from "../lib/inventory-purchase-unit-cost.js";
 
 const router=Router();
 const roles=new Set(["SUPER_ADMIN","OWNER","ADMIN","MANAGER"]);
@@ -13,6 +15,7 @@ router.use((req,res,next)=>{if(req.user?.tokenType==="STORE_OPERATOR"||!roles.ha
 router.get("/destructions",async(req,res,next)=>{try{
   const companyId=req.user.companyId,from=dayStart(req.query.from),to=dayEnd(req.query.to),storeId=String(req.query.storeId||"")||null,q=String(req.query.q||"").trim(),text=q?`%${q}%`:null;
   const rows=await prisma.$queryRaw`
+    WITH ${purchaseCostAuditsSql(companyId,storeId)}
     SELECT sl."id",sa."occurredAt" AS "createdAt",audit."reason" AS "note",
       'PRODUCT_DESTRUCTION'::text AS "sourceType",sa."id" AS "sourceId",ABS(sl."quantity") AS "quantity",
       p."id" AS "productId",p."sku",p."name",ABS(sl."unitPrice") AS "salePrice",p."vatRate",p."unit",
@@ -35,13 +38,7 @@ router.get("/destructions",async(req,res,next)=>{try{
       ORDER BY a."createdAt" DESC LIMIT 1
     ) audit ON true
     LEFT JOIN LATERAL (
-      SELECT CASE WHEN l."unit"='PACKAGE' THEN l."unitCost"/NULLIF(l."unitsPerPackage",0) ELSE l."unitCost" END AS "unitCost",
-        d."documentDate",sup."name" AS "supplierName"
-      FROM "PurchaseDocumentLine" l JOIN "PurchaseDocument" d ON d."id"=l."purchaseDocumentId"
-      LEFT JOIN "Supplier" sup ON sup."id"=d."supplierId"
-      WHERE d."companyId"=${companyId} AND d."storeId"=sa."storeId" AND d."status"='APPROVED'
-        AND l."productId"=p."id" AND d."documentDate"<=sa."occurredAt"
-      ORDER BY d."documentDate" DESC,d."createdAt" DESC LIMIT 1
+      ${latestPurchaseCostSql({companyId,scope:Prisma.sql`AND d."storeId"=sa."storeId" AND d."documentDate"<=sa."occurredAt"`})}
     ) lp ON true
     WHERE sa."occurredAt">=${from} AND sa."occurredAt"<${to}
       AND (${storeId}::text IS NULL OR sa."storeId"=${storeId})

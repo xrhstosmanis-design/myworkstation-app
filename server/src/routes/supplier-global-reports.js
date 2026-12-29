@@ -1,7 +1,7 @@
 import {greeceRangeDate,greeceMonthStart,greeceExportRows} from "../../../shared/greece-time.mjs";
 import {Router} from "express";
 import {z} from "zod";
-import * as XLSX from "xlsx";
+import * as XLSX from "../lib/xlsx.js";
 import {prisma} from "../prisma.js";
 import {supplierReportDate} from "../lib/supplier-report-date.js";
 import {supplierInvoiceTotals} from "../lib/supplier-invoice-totals.js";

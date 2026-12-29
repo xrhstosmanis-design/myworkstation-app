@@ -1,3 +1,4 @@
+import {listAdjustmentSettlements,settleInvoicesWithAdjustment,settlementDocumentIds,supplierAdjustmentSettlementIndex,supplierAdjustmentSettlementTable,unlinkAdjustmentInvoice} from "../lib/supplier-adjustment-settlement.js";
 import {readSupplierPaymentAllocations} from "../services/cash-expense-evidence.js";
 import {createSupplierRelatedRecord,lockSupplierRelatedRecords,parseSupplierRelatedRecord,removeSupplierRelatedRecord} from '../services/supplier-related-records.js';
 import {greeceRangeDate,greeceMonthStart} from "../../../shared/greece-time.mjs";
@@ -42,6 +43,8 @@ export async function ensureSupplierControlSchema(){
       await prisma.$executeRawUnsafe(`CREATE TABLE IF NOT EXISTS "SupplierBalanceAdjustment" (
         "id" TEXT PRIMARY KEY,"companyId" TEXT NOT NULL,"supplierId" TEXT NOT NULL,"amount" NUMERIC(14,4) NOT NULL,"note" TEXT,"actorId" TEXT,"actorName" TEXT,"occurredAt" TIMESTAMPTZ NOT NULL DEFAULT NOW(),"createdAt" TIMESTAMPTZ NOT NULL DEFAULT NOW())`);
       await prisma.$executeRawUnsafe(`CREATE INDEX IF NOT EXISTS "SupplierBalanceAdjustment_supplier_idx" ON "SupplierBalanceAdjustment" ("supplierId","occurredAt" DESC)`);
+      await prisma.$executeRawUnsafe(supplierAdjustmentSettlementTable);
+      await prisma.$executeRawUnsafe(supplierAdjustmentSettlementIndex);
       await prisma.$executeRawUnsafe(`CREATE TABLE IF NOT EXISTS "SupplierPaymentSettlement" (
         "id" TEXT PRIMARY KEY,"companyId" TEXT NOT NULL,"storeId" TEXT NOT NULL,"transactionId" TEXT NOT NULL UNIQUE,"supplierId" TEXT NOT NULL,"status" TEXT NOT NULL DEFAULT 'PENDING_REVIEW',"paymentMethod" TEXT NOT NULL,"paidAt" TIMESTAMPTZ NOT NULL,"note" TEXT,"createdBy" TEXT NOT NULL,"createdByName" TEXT NOT NULL,"createdAt" TIMESTAMPTZ NOT NULL DEFAULT NOW(),"reviewedBy" TEXT,"reviewedAt" TIMESTAMPTZ,"reviewNote" TEXT)`);
       await prisma.$executeRawUnsafe(`CREATE TABLE IF NOT EXISTS "SupplierPaymentAllocation" (
@@ -115,7 +118,32 @@ for(const resource of ["addresses","units"]){
   res.json({ok:true});
  }catch(error){next(error)}});
 }
-router.post("/:supplierId/balance-adjustments",async(req,res,next)=>{try{const companyId=req.user.companyId,s=await owned(companyId,req.params.supplierId);if(!s)return res.status(404).json({error:"Δεν βρέθηκε ο προμηθευτής."});const b=z.object({amount:z.coerce.number().finite().min(-999999999).max(999999999),note:z.string().max(500).optional().nullable(),occurredAt:z.coerce.date().optional()}).parse(req.body||{});const rowId=id();await prisma.$executeRaw`INSERT INTO "SupplierBalanceAdjustment" ("id","companyId","supplierId","amount","note","actorId","actorName","occurredAt") VALUES (${rowId},${companyId},${s.id},${b.amount},${b.note||null},${req.user.id},${req.user.fullName||"Χρήστης"},${b.occurredAt||new Date()})`;res.status(201).json({id:rowId})}catch(error){next(error)}});
+const balanceAdjustmentInput=z.object({amount:z.coerce.number().finite().min(-999999999).max(999999999),note:z.string().max(500).optional().nullable(),occurredAt:z.coerce.date().optional(),documentIds:settlementDocumentIds.optional()});
+router.post("/:supplierId/balance-adjustments",async(req,res,next)=>{try{
+  const companyId=req.user.companyId,s=await owned(companyId,req.params.supplierId);
+  if(!s)return res.status(404).json({error:"Δεν βρέθηκε ο προμηθευτής."});
+  const b=balanceAdjustmentInput.parse(req.body||{}),rowId=id();
+  const result=await prisma.$transaction(async tx=>{
+    await tx.$executeRaw`INSERT INTO "SupplierBalanceAdjustment" ("id","companyId","supplierId","amount","note","actorId","actorName","occurredAt") VALUES (${rowId},${companyId},${s.id},${b.amount},${b.note||null},${req.user.id},${req.user.fullName||"Χρήστης"},${b.occurredAt||new Date()})`;
+    return b.documentIds?settleInvoicesWithAdjustment(tx,{companyId,supplierId:s.id,adjustmentId:rowId,documentIds:b.documentIds,actorId:req.user.id}):{};
+  });
+  res.status(201).json({id:rowId,...result});
+}catch(error){next(error)}});
+router.get("/:supplierId/adjustment-settlements",async(req,res,next)=>{try{
+  const companyId=req.user.companyId,s=await owned(companyId,req.params.supplierId);
+  if(!s)return res.status(404).json({error:"Δεν βρέθηκε ο προμηθευτής."});
+  res.json({adjustments:await listAdjustmentSettlements(prisma,{companyId,supplierId:s.id})});
+}catch(error){next(error)}});
+router.post("/:supplierId/balance-adjustments/:adjustmentId/invoices",async(req,res,next)=>{try{
+  const companyId=req.user.companyId,s=await owned(companyId,req.params.supplierId);
+  if(!s)return res.status(404).json({error:"Δεν βρέθηκε ο προμηθευτής."});
+  const {documentIds}=z.object({documentIds:settlementDocumentIds}).strict().parse(req.body||{});
+  res.status(201).json(await prisma.$transaction(tx=>settleInvoicesWithAdjustment(tx,{companyId,supplierId:s.id,adjustmentId:req.params.adjustmentId,documentIds,actorId:req.user.id})));
+}catch(error){next(error)}});
+router.delete("/:supplierId/balance-adjustments/:adjustmentId/invoices/:documentId",async(req,res,next)=>{try{
+  await unlinkAdjustmentInvoice(prisma,{companyId:req.user.companyId,supplierId:req.params.supplierId,adjustmentId:req.params.adjustmentId,documentId:req.params.documentId});
+  res.json({ok:true});
+}catch(error){next(error)}});
 
 router.get("/:supplierId/invoices",async(req,res,next)=>{try{const companyId=req.user.companyId,s=await owned(companyId,req.params.supplierId);if(!s)return res.status(404).json({error:"Δεν βρέθηκε ο προμηθευτής."});const{from,to}=dates(req.query);const rows=await prisma.$queryRaw`SELECT d."id",d."documentType",d."documentNumber",d."documentDate",d."totalNet",d."totalVat",d."totalGross",d."status",d."sourceType",st."name" AS "storeName" FROM "PurchaseDocument" d JOIN "Store" st ON st."id"=d."storeId" WHERE d."companyId"=${companyId} AND d."supplierId"=${s.id} AND d."documentDate">=${from} AND d."documentDate"<=${to} ORDER BY d."documentDate" DESC`;res.json(rows.map(r=>({...r,totalNet:n(r.totalNet),totalVat:n(r.totalVat),totalGross:n(r.totalGross)})))}catch(error){next(error)}});
 router.get("/:supplierId/payments",async(req,res,next)=>{try{const companyId=req.user.companyId,s=await owned(companyId,req.params.supplierId);if(!s)return res.status(404).json({error:"Δεν βρέθηκε ο προμηθευτής."});const{from,to}=dates(req.query);const rows=await prisma.$queryRaw`SELECT t."id",t."occurredAt",t."amount",t."description",t."actorName",t."storeId",st."name" AS "storeName",t."reversedAt" FROM "StoreTransaction" t JOIN "Store" st ON st."id"=t."storeId" WHERE t."companyId"=${companyId} AND t."supplierId"=${s.id} AND t."type"='SUPPLIER_PAYMENT' AND t."occurredAt">=${from} AND t."occurredAt"<=${to} ORDER BY t."occurredAt" DESC`;res.json(rows.map(r=>({...r,amount:n(r.amount)})))}catch(error){next(error)}});

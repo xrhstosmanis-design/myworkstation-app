@@ -1,7 +1,7 @@
 import {greeceDateTimeInput,greeceExportValue} from "../../../shared/greece-time.mjs";
 import PDFDocument from "pdfkit";
 import {Document,Packer,Paragraph,Table,TableRow,TableCell,WidthType,PageOrientation,TextRun} from "docx";
-import XLSX from "xlsx";
+import XLSX from "../lib/xlsx.js";
 import {fileURLToPath} from "node:url";
 import {assistantReportTables,spreadsheetSafeText} from "./assistant-report-table.js";
 const formats={xlsx:"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",csv:"text/csv;charset=utf-8",pdf:"application/pdf",docx:"application/vnd.openxmlformats-officedocument.wordprocessingml.document"};

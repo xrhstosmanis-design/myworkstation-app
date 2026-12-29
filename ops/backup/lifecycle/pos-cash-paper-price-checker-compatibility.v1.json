@@ -1720,6 +1720,968 @@
       "primaryKey": [
         "id"
       ]
+    },
+    {
+      "name": "RegisterReturnSettlement",
+      "source": "server/src/services/register-returns.js",
+      "columns": [
+        [
+          "id",
+          "text",
+          true,
+          null
+        ],
+        [
+          "companyId",
+          "text",
+          true,
+          null
+        ],
+        [
+          "storeId",
+          "text",
+          true,
+          null
+        ],
+        [
+          "saleId",
+          "text",
+          true,
+          null
+        ],
+        [
+          "action",
+          "text",
+          true,
+          null
+        ],
+        [
+          "method",
+          "text",
+          false,
+          null
+        ],
+        [
+          "documentNumber",
+          "text",
+          false,
+          null
+        ],
+        [
+          "documentDate",
+          "date",
+          false,
+          null
+        ],
+        [
+          "note",
+          "text",
+          false,
+          null
+        ],
+        [
+          "actorId",
+          "text",
+          true,
+          null
+        ],
+        [
+          "actorName",
+          "text",
+          true,
+          null
+        ],
+        [
+          "createdAt",
+          "timestamp with time zone",
+          true,
+          "now()"
+        ]
+      ],
+      "primaryKey": [
+        "id"
+      ],
+      "indexes": [
+        {
+          "name": "RegisterReturnSettlement_sale_idx",
+          "columns": [
+            "storeId",
+            "saleId",
+            "createdAt"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "RegisterReturnReportSettings",
+      "source": "server/src/services/register-returns.js",
+      "columns": [
+        [
+          "storeId",
+          "text",
+          true,
+          null
+        ],
+        [
+          "companyId",
+          "text",
+          true,
+          null
+        ],
+        [
+          "email",
+          "text",
+          true,
+          null
+        ],
+        [
+          "weekly",
+          "boolean",
+          true,
+          "false"
+        ],
+        [
+          "weeklySince",
+          "timestamp with time zone",
+          false,
+          null
+        ],
+        [
+          "updatedBy",
+          "text",
+          true,
+          null
+        ],
+        [
+          "updatedAt",
+          "timestamp with time zone",
+          true,
+          "now()"
+        ]
+      ],
+      "primaryKey": [
+        "storeId"
+      ]
+    },
+    {
+      "name": "RegisterReturnReport",
+      "source": "server/src/services/register-returns.js",
+      "columns": [
+        [
+          "id",
+          "text",
+          true,
+          null
+        ],
+        [
+          "companyId",
+          "text",
+          true,
+          null
+        ],
+        [
+          "storeId",
+          "text",
+          true,
+          null
+        ],
+        [
+          "periodKey",
+          "text",
+          true,
+          null
+        ],
+        [
+          "status",
+          "text",
+          true,
+          null
+        ],
+        [
+          "attempts",
+          "integer",
+          true,
+          "0"
+        ],
+        [
+          "email",
+          "text",
+          true,
+          null
+        ],
+        [
+          "saleIds",
+          "jsonb",
+          true,
+          "'[]'::jsonb"
+        ],
+        [
+          "total",
+          "numeric(14,2)",
+          true,
+          "0"
+        ],
+        [
+          "actorName",
+          "text",
+          true,
+          null
+        ],
+        [
+          "createdAt",
+          "timestamp with time zone",
+          true,
+          "now()"
+        ]
+      ],
+      "primaryKey": [
+        "id"
+      ],
+      "unique": [
+        {
+          "name": "RegisterReturnReport_storeId_periodKey_key",
+          "columns": [
+            "storeId",
+            "periodKey"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "StoreCategoryCompanion",
+      "source": "server/src/lib/category-companion.js",
+      "columns": [
+        [
+          "companyId",
+          "text",
+          true,
+          null
+        ],
+        [
+          "storeId",
+          "text",
+          true,
+          null
+        ],
+        [
+          "categoryId",
+          "text",
+          true,
+          null
+        ],
+        [
+          "relatedProductId",
+          "text",
+          true,
+          null
+        ],
+        [
+          "quantity",
+          "numeric(14,4)",
+          true,
+          "1"
+        ],
+        [
+          "updatedBy",
+          "text",
+          true,
+          null
+        ],
+        [
+          "updatedByName",
+          "text",
+          false,
+          null
+        ],
+        [
+          "updatedAt",
+          "timestamp with time zone",
+          true,
+          "now()"
+        ]
+      ],
+      "primaryKey": [
+        "storeId",
+        "categoryId"
+      ]
+    },
+    {
+      "name": "SupplierAdjustmentSettlement",
+      "source": "server/src/lib/supplier-adjustment-settlement.js",
+      "columns": [
+        [
+          "adjustmentId",
+          "text",
+          true,
+          null
+        ],
+        [
+          "purchaseDocumentId",
+          "text",
+          true,
+          null
+        ],
+        [
+          "companyId",
+          "text",
+          true,
+          null
+        ],
+        [
+          "amount",
+          "numeric(14,2)",
+          true,
+          null
+        ],
+        [
+          "createdBy",
+          "text",
+          true,
+          null
+        ],
+        [
+          "createdAt",
+          "timestamp with time zone",
+          true,
+          "now()"
+        ]
+      ],
+      "primaryKey": [
+        "adjustmentId",
+        "purchaseDocumentId"
+      ],
+      "indexes": [
+        {
+          "name": "SupplierAdjustmentSettlement_document_idx",
+          "columns": [
+            "companyId",
+            "purchaseDocumentId"
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "name": "SupplierAdjustmentSettlement_amount_check",
+          "columns": [
+            "amount"
+          ],
+          "expression": "(amount > (0)::numeric)"
+        }
+      ]
+    },
+    {
+      "name": "WorkforcePayTimeline",
+      "source": "server/src/workforce-pay-timeline.js",
+      "columns": [
+        [
+          "employeeId",
+          "text",
+          true,
+          null
+        ],
+        [
+          "companyId",
+          "text",
+          true,
+          null
+        ],
+        [
+          "terms",
+          "jsonb",
+          true,
+          null
+        ],
+        [
+          "spans",
+          "jsonb",
+          true,
+          null
+        ],
+        [
+          "updatedBy",
+          "text",
+          true,
+          null
+        ],
+        [
+          "updatedAt",
+          "timestamp with time zone",
+          true,
+          "now()"
+        ]
+      ],
+      "primaryKey": [
+        "employeeId"
+      ]
+    },
+    {
+      "name": "InvoicePassDevice",
+      "source": "server/src/routes/invoice-pass.js",
+      "columns": [
+        [
+          "id",
+          "text",
+          true,
+          null
+        ],
+        [
+          "companyId",
+          "text",
+          true,
+          null
+        ],
+        [
+          "storeId",
+          "text",
+          true,
+          null
+        ],
+        [
+          "name",
+          "text",
+          true,
+          null
+        ],
+        [
+          "pairingHash",
+          "text",
+          false,
+          null
+        ],
+        [
+          "pairingExpiresAt",
+          "timestamp with time zone",
+          true,
+          null
+        ],
+        [
+          "deviceHash",
+          "text",
+          false,
+          null
+        ],
+        [
+          "version",
+          "text",
+          false,
+          null
+        ],
+        [
+          "lastSeenAt",
+          "timestamp with time zone",
+          false,
+          null
+        ],
+        [
+          "revokedAt",
+          "timestamp with time zone",
+          false,
+          null
+        ],
+        [
+          "createdAt",
+          "timestamp with time zone",
+          true,
+          "now()"
+        ]
+      ],
+      "primaryKey": [
+        "id"
+      ],
+      "unique": [
+        {
+          "name": "InvoicePassDevice_deviceHash_key",
+          "columns": [
+            "deviceHash"
+          ]
+        },
+        {
+          "name": "InvoicePassDevice_pairingHash_key",
+          "columns": [
+            "pairingHash"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "InvoicePassBatch",
+      "source": "server/src/routes/invoice-pass.js",
+      "columns": [
+        [
+          "id",
+          "text",
+          true,
+          null
+        ],
+        [
+          "companyId",
+          "text",
+          true,
+          null
+        ],
+        [
+          "storeId",
+          "text",
+          true,
+          null
+        ],
+        [
+          "status",
+          "text",
+          true,
+          "'READY'::text"
+        ],
+        [
+          "payload",
+          "jsonb",
+          true,
+          null
+        ],
+        [
+          "invoiceCount",
+          "integer",
+          true,
+          null
+        ],
+        [
+          "grossCents",
+          "bigint",
+          true,
+          null
+        ],
+        [
+          "createdBy",
+          "text",
+          false,
+          null
+        ],
+        [
+          "createdAt",
+          "timestamp with time zone",
+          true,
+          "now()"
+        ],
+        [
+          "deviceId",
+          "text",
+          false,
+          null
+        ],
+        [
+          "startedAt",
+          "timestamp with time zone",
+          false,
+          null
+        ],
+        [
+          "finishedAt",
+          "timestamp with time zone",
+          false,
+          null
+        ],
+        [
+          "doneCount",
+          "integer",
+          false,
+          null
+        ],
+        [
+          "log",
+          "text",
+          false,
+          null
+        ]
+      ],
+      "primaryKey": [
+        "id"
+      ],
+      "indexes": [
+        {
+          "name": "InvoicePassBatch_store_idx",
+          "columns": [
+            "storeId",
+            "createdAt"
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "name": "InvoicePassBatch_status_check",
+          "columns": [
+            "status"
+          ],
+          "expression": "(status = ANY (ARRAY['READY'::text, 'RUNNING'::text, 'DONE'::text, 'PARTIAL'::text, 'CANCELLED'::text]))"
+        }
+      ]
+    },
+    {
+      "name": "InvoicePassRead",
+      "source": "server/src/routes/invoice-pass.js",
+      "columns": [
+        [
+          "id",
+          "text",
+          true,
+          null
+        ],
+        [
+          "companyId",
+          "text",
+          true,
+          null
+        ],
+        [
+          "storeId",
+          "text",
+          true,
+          null
+        ],
+        [
+          "status",
+          "text",
+          true,
+          "'READY'::text"
+        ],
+        [
+          "what",
+          "text",
+          true,
+          null
+        ],
+        [
+          "createdBy",
+          "text",
+          false,
+          null
+        ],
+        [
+          "createdAt",
+          "timestamp with time zone",
+          true,
+          "now()"
+        ],
+        [
+          "deviceId",
+          "text",
+          false,
+          null
+        ],
+        [
+          "startedAt",
+          "timestamp with time zone",
+          false,
+          null
+        ],
+        [
+          "finishedAt",
+          "timestamp with time zone",
+          false,
+          null
+        ],
+        [
+          "counts",
+          "jsonb",
+          false,
+          null
+        ],
+        [
+          "data",
+          "jsonb",
+          false,
+          null
+        ],
+        [
+          "log",
+          "text",
+          false,
+          null
+        ]
+      ],
+      "primaryKey": [
+        "id"
+      ],
+      "indexes": [
+        {
+          "name": "InvoicePassRead_store_idx",
+          "columns": [
+            "storeId",
+            "createdAt"
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "name": "InvoicePassRead_status_check",
+          "columns": [
+            "status"
+          ],
+          "expression": "(status = ANY (ARRAY['READY'::text, 'RUNNING'::text, 'DONE'::text, 'FAILED'::text, 'CANCELLED'::text]))"
+        }
+      ]
+    },
+    {
+      "name": "InvoicePassClient",
+      "source": "server/src/routes/invoice-pass.js",
+      "columns": [
+        [
+          "id",
+          "text",
+          true,
+          null
+        ],
+        [
+          "name",
+          "text",
+          true,
+          null
+        ],
+        [
+          "taxId",
+          "text",
+          true,
+          null
+        ],
+        [
+          "active",
+          "boolean",
+          true,
+          "true"
+        ],
+        [
+          "createdBy",
+          "text",
+          false,
+          null
+        ],
+        [
+          "createdAt",
+          "timestamp with time zone",
+          true,
+          "now()"
+        ],
+        [
+          "changedAt",
+          "timestamp with time zone",
+          false,
+          null
+        ]
+      ],
+      "primaryKey": [
+        "id"
+      ],
+      "indexes": [],
+      "checks": []
+    },
+    {
+      "name": "InvoicePassPhoto",
+      "source": "server/src/routes/invoice-pass.js",
+      "columns": [
+        [
+          "id",
+          "text",
+          true,
+          null
+        ],
+        [
+          "companyId",
+          "text",
+          true,
+          null
+        ],
+        [
+          "storeId",
+          "text",
+          true,
+          null
+        ],
+        [
+          "source",
+          "text",
+          true,
+          null
+        ],
+        [
+          "hash",
+          "text",
+          true,
+          null
+        ],
+        [
+          "status",
+          "text",
+          true,
+          "'NEW'::text"
+        ],
+        [
+          "images",
+          "jsonb",
+          false,
+          null
+        ],
+        [
+          "result",
+          "jsonb",
+          false,
+          null
+        ],
+        [
+          "usage",
+          "jsonb",
+          false,
+          null
+        ],
+        [
+          "error",
+          "text",
+          false,
+          null
+        ],
+        [
+          "createdAt",
+          "timestamp with time zone",
+          true,
+          "now()"
+        ],
+        [
+          "readAt",
+          "timestamp with time zone",
+          false,
+          null
+        ]
+      ],
+      "primaryKey": [
+        "id"
+      ],
+      "unique": [
+        {
+          "name": "InvoicePassPhoto_storeId_hash_key",
+          "columns": [
+            "storeId",
+            "hash"
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "name": "InvoicePassPhoto_status_check",
+          "columns": [
+            "status"
+          ],
+          "expression": "(status = ANY (ARRAY['NEW'::text, 'READING'::text, 'READ'::text, 'FAILED'::text, 'DISMISSED'::text]))"
+        }
+      ]
+    },
+    {
+      "name": "InvoicePassPhone",
+      "source": "server/src/routes/invoice-pass.js",
+      "columns": [
+        [
+          "storeId",
+          "text",
+          true,
+          null
+        ],
+        [
+          "companyId",
+          "text",
+          true,
+          null
+        ],
+        [
+          "token",
+          "text",
+          true,
+          null
+        ],
+        [
+          "createdAt",
+          "timestamp with time zone",
+          true,
+          "now()"
+        ]
+      ],
+      "primaryKey": [
+        "storeId"
+      ],
+      "unique": [
+        {
+          "name": "InvoicePassPhone_token_key",
+          "columns": [
+            "token"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "InvoicePassChoice",
+      "source": "server/src/routes/invoice-pass.js",
+      "columns": [
+        [
+          "storeId",
+          "text",
+          true,
+          null
+        ],
+        [
+          "companyId",
+          "text",
+          true,
+          null
+        ],
+        [
+          "supplierTaxId",
+          "text",
+          true,
+          null
+        ],
+        [
+          "lineKey",
+          "text",
+          true,
+          null
+        ],
+        [
+          "lineCode",
+          "text",
+          true,
+          null
+        ],
+        [
+          "lineName",
+          "text",
+          true,
+          null
+        ],
+        [
+          "card",
+          "text",
+          false,
+          null
+        ],
+        [
+          "cardCode",
+          "text",
+          false,
+          null
+        ],
+        [
+          "pieces",
+          "integer",
+          true,
+          null
+        ],
+        [
+          "changedAt",
+          "timestamp with time zone",
+          true,
+          "now()"
+        ]
+      ],
+      "primaryKey": [
+        "storeId",
+        "supplierTaxId",
+        "lineKey"
+      ]
     }
   ]
 }

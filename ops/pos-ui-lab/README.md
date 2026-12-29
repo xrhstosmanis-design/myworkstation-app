@@ -12,7 +12,7 @@
 
 ## Τοπική εκτέλεση
 
-Με Node 20 και τις εξαρτήσεις του repository:
+Με Node 24 και τις εξαρτήσεις του repository:
 
 ```sh
 node ops/pos-ui-lab/build.mjs
@@ -35,7 +35,7 @@ node ops/pos-ui-lab/runtime.mjs
 πραγματικά POS APIs, συνθετικό seed και μετρήσεις πριν/μετά. Δεν χρησιμοποιούμε
 το υπάρχον παραγωγικό κατάστημα LAB για να παρακάμψουμε αυτόν τον διαχωρισμό.
 
-Render: νέο `myworkstation-pos-ui-v2-lab`, Node 20, δωρεάν πλάνο,
+Render: νέο `myworkstation-pos-ui-v2-lab`, Node 24, δωρεάν πλάνο,
 branch `lab/pos-ui-v2-preview-3012`, auto-deploy off, χωρίς env groups.
 Build: `npm install --ignore-scripts --no-audit --no-fund && node ops/pos-ui-lab/build.mjs`.
 Start: `node ops/pos-ui-lab/runtime.mjs`.

@@ -11,7 +11,7 @@ from reportlab.platypus import Paragraph, SimpleDocTemplate
 F = "/usr/share/fonts/truetype/dejavu/"
 pdfmetrics.registerFont(TTFont("DV", F + "DejaVuSans.ttf"))
 pdfmetrics.registerFont(TTFont("DVB", F + "DejaVuSans-Bold.ttf"))
-OUT = Path(__file__).with_name("MyWorkStation_Odigies_Syndesi_Claude_2026-12-21.pdf")
+OUT = Path(__file__).with_name("MyWorkStation_Odigies_Syndesi_Claude_2026-12-26.pdf")
 title = ParagraphStyle("t", fontName="DVB", fontSize=15, leading=19, spaceAfter=3)
 sub = ParagraphStyle("s", fontName="DV", fontSize=9, leading=12, textColor="#555555", spaceAfter=8)
 h = ParagraphStyle("h", fontName="DVB", fontSize=11, leading=14, spaceBefore=7, spaceAfter=2)
@@ -23,7 +23,9 @@ sections = [
                   "τιμολόγια αγορών (διορθώσεις, οριστικοποίηση, τιμολόγηση, αρχειοθέτηση, πιστωτικά), είδη και τιμές λιανικής, "
                   "ετικέτες ραφιού, Price Checker, γραμμές από το myDATA χωρίς χρέωση βοηθού, πληρωμές προμηθευτών μέσα στο πρόγραμμα."]),
     ("Ποιος το χρησιμοποιεί", ["Ο ιδιοκτήτης, σε καταστήματα με ενεργό το module «Σύνδεση με Claude».",
-                               "Συνεργάτες και υπεύθυνοι, μόνο αν ο ιδιοκτήτης τους δώσει «Χρήση του Claude», και μόνο με τα δικά τους δικαιώματα."]),
+                               "Συνεργάτες, μόνο με «Χρήση του Claude» και με τα δικά τους δικαιώματα."]),
+    ("Πώς δίνει ο ιδιοκτήτης πρόσβαση", ["BackOffice → «Προσωπικό & Πρόγραμμα» → κάτω από τους εργαζόμενους, «Σύνδεση συνεργατών με Claude — οδηγίες». "
+                               "Επιλέγετε κατάστημα και πατάτε «Δώσε σε όλους». Για έναν μόνο: κάρτα εργαζομένου → «Δικαιώματα» → «Backoffice» → «Χρήση του Claude»."]),
     ("Πού συνδέεται", ["Στο Claude: Ρυθμίσεις → Συνδέσεις → προσθήκη MyWorkStation με τη διεύθυνση "
                        "<b>https://myworkstation-app.onrender.com/claude-workstation/mcp</b> και σύνδεση με τον λογαριασμό σας."]),
 ]
@@ -47,12 +49,12 @@ notes = ["Μετά από ενημέρωση του MyWorkStation αποσυνδ
          "Τράπεζες και πληρωμές εκτός προγράμματος δεν γίνονται από τον Claude."]
 
 story = [Paragraph("Σύνδεση MyWorkStation με Claude", title),
-         Paragraph("Οδηγίες για ιδιοκτήτες και συνεργάτες · 21/12/2026", sub)]
+         Paragraph("Οδηγίες για ιδιοκτήτες και συνεργάτες · 26/12/2026", sub)]
 for head, paras in sections:
     story.append(Paragraph(head, h))
     story += [Paragraph(x, p) for x in paras]
 story.append(Paragraph("Μόνο με το module Claude", h))
-story.append(Paragraph("Τα παρακάτω δεν έχουν κουμπί στο πρόγραμμα. Γίνονται μόνο μέσω Claude. Ό,τι υπάρχει ήδη στο πρόγραμμα μένει όπως είναι· ο Claude το κάνει απλώς πιο γρήγορα.", p))
+story.append(Paragraph("Τα παρακάτω δεν έχουν κουμπί στο πρόγραμμα. Γίνονται μόνο μέσω Claude.", p))
 story += [Paragraph("• " + x, li) for x in exclusive]
 story.append(Paragraph("Πώς λειτουργεί", h))
 story += [Paragraph(f"{i}. {x}", li) for i, x in enumerate(steps, 1)]

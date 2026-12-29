@@ -49,7 +49,7 @@ export default function StorePosButtonEditor({api,store,layout,products,enabled,
   const used=layoutIds(layout);used.add(draft.id);
   for(let index=0;index<target.index;index++)if(!next[key][index])next[key][index]=blankButton(target.kind,index,used);
   if(target.kind==="quick")next.quickKeys[target.index]={...draft,children:undefined};
-  else{const configuredName=String(draft.label||"").trim(),name=configuredName||String(baseCategory(draft)||"ΚΑΤΗΓΟΡΙΑ").trim();next.categories[target.index]={...draft,emptySlot:draft.emptySlot===true&&((configuredName&&configuredName!=="ΚΕΝΟ")||(draft.children||[]).length||(draft.productCodes||[]).length)?undefined:draft.emptySlot,categoryName:packChildren(name,draft.children||[]),children:draft.children||[],visible:true}}
+  else{const configuredName=String(draft.label||"").trim(),name=(draft.groupBySubcategory===true&&baseCategory(draft).trim())||configuredName||String(baseCategory(draft)||"ΚΑΤΗΓΟΡΙΑ").trim();next.categories[target.index]={...draft,emptySlot:draft.emptySlot===true&&((configuredName&&configuredName!=="ΚΕΝΟ")||(draft.children||[]).length||(draft.productCodes||[]).length)?undefined:draft.emptySlot,categoryName:packChildren(name,draft.children||[]),children:draft.children||[],visible:true}}
   await persist(next,original);
  };
  const addSecondPage=async()=>{

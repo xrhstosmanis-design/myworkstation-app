@@ -23,7 +23,7 @@ const explanations={
 // required here and again by the mutation services. Browser flags are not grants.
 export function createAutomaticReportDispatchRouter(db,{env=process.env,management}={}){
  const router=Router({mergeParams:true});
- const service=management||createAutomaticReportManagement({db,env,activationProvider:()=>readActivation(env),sendVerification:({companyId,storeId,to,subject,text})=>createAutomaticReportSmtpTransport({companyId,storeId,env}).sendMail({to,subject,text})});
+ const service=management||createAutomaticReportManagement({db,env,activationProvider:()=>readActivation(env),sendVerification:({companyId,storeId,to,subject,text})=>createAutomaticReportSmtpTransport({companyId,storeId,env,storeCopy:false}).sendMail({to,subject,text})});
  const scope=req=>({actorId:req.user.id,companyId:req.params.companyId,storeId:req.params.storeId});
  router.use(async(req,res,next)=>{
   res.set({'Cache-Control':'no-store','X-Content-Type-Options':'nosniff'});

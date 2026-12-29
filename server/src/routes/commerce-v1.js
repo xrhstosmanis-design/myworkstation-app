@@ -248,7 +248,7 @@ router.get("/supplier-price-comparison",requireStoreModule("INVENTORY"),async(re
         if(!normalize([first.productName,first.sku,...group.map(row=>row.supplierName)].join(" ")).includes(query))continue;
         for(const row of group)rows.push({"Είδος":row.productName,"Κωδικός":row.sku,"Μονάδα":row.unitLabel,"Προμηθευτής":row.supplierName,"Τελευταίο κόστος χωρίς ΦΠΑ":row.lastCost,"Ιστορικό ελάχιστο χωρίς ΦΠΑ":row.bestCost,"Παραστατικό":basis==="bestCost"?row.bestDocumentNumber:row.lastDocumentNumber});
       }
-      const imported=await import("xlsx");
+      const imported=await import("../lib/xlsx.js");
       const XLSX=imported.default??imported;
       const book=XLSX.utils.book_new();
       XLSX.utils.book_append_sheet(book,XLSX.utils.json_to_sheet(rows),"Σύγκριση");

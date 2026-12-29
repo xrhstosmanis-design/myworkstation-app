@@ -34,7 +34,7 @@ export function payrollWarnings({entries,sessions=[],payments=[],unlinked=[],eve
   const warnings=[],names=new Map(entries.map(row=>[row.employeeId,row.employeeName]));
   for(const row of entries){
     if(row.balanceAmount!==null&&row.balanceAmount<-0.009)warnings.push({code:"OVERPAID",employeeId:row.employeeId,employeeName:row.employeeName,amount:Number((-row.balanceAmount).toFixed(2))});
-    if(row.paymentType!=="FIXED_MONTHLY"||!everWorked.has(row.employeeId))continue;
+    if(row.paymentType!=="FIXED_MONTHLY"||row.payParts||!everWorked.has(row.employeeId))continue;
     // Five days a week, counted only up to today while the month is still running.
     const days=Math.max(0,(Math.min(new Date(to).getTime(),new Date(now).getTime())-new Date(from).getTime())/DAY),expected=days*5/7;
     if(expected>=5&&row.workDays<expected*0.4)warnings.push({code:"FIXED_FEW_SHIFTS",employeeId:row.employeeId,employeeName:row.employeeName,workDays:row.workDays,amount:row.grossAmount});

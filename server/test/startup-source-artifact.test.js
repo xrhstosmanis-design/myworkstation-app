@@ -73,9 +73,50 @@ test('build preparation keeps frontend-only build and all retained runtime opera
     'src/patch-multi-pos-close-guard.js', 'src/patch-pilot-backup-verify.js',
     'src/patch-kat-offline-checkout-idempotency.js', 'src/patch-safe-vault-adjustment-alert.js',
     'src/patch-safe-vault-close-alert.js', 'src/patch-pos-sale-item-description.js',
-    'src/online-transaction-actor-fix.js', 'src/online-recipe-stock-repair.js',
-    'src/repair-kat009-duplicate-sale.js', 'src/index.js',
+    'src/online-transaction-actor-fix.js', 'src/index.js',
   ];
   assert.deepEqual(serverPackage.scripts.start.split(' && '),
     ['node scripts/verify-startup-source.js', ...retained.map(file => `node ${file}`)]);
+});
+
+// 28/12/2026: finished one-off corrections ran again on every restart. The recipe repair used today's recipes on
+// August orders and took stock again; the register mapping could stop the start for every store.
+test('start keeps only the permanent steps, not finished one-off corrections', async () => {
+  const start = async path => JSON.parse(await readFile(new URL(path, import.meta.url))).scripts.start;
+  const [root, server] = [await start('../../package.json'), await start('../package.json')];
+  for (const name of [
+    'map-diadoxou-register-departments',
+    'drop-empty-catalog-replace-audit',
+    'migrate-purchase-pack-repair-markers',
+    'clear-catalog-replace-store-vat-overrides',
+    'deactivate-drakou-tickets-scratch',
+    'link-diadoxou-payroll-expenses',
+    'add-tonia-kaloudis-payroll-cards',
+    'move-kaloudis-shifts',
+    'set-papadimos-daily-rate',
+    'deactivate-papadimos',
+    'close-tsitsika-till-login',
+    'anastasiou-overtime-kind',
+    'restore-free-goods-costs',
+    'restore-token-goods-costs',
+    'fix-lykovrysi-piece-units',
+    'move-rizareiou-loose-gum-barcodes',
+    'fix-acharnon-loose-gum-pack',
+    'fix-diadoxou-drakou-pack-costs',
+    'fix-rizareiou-double-pack-stock',
+    'fix-merged-pos-buttons',
+    'fix-diadoxou-invoice-pack-units',
+    'relink-drakou-catalog-replace-purchases',
+    'relink-drakou-pack-history',
+    'restore-low-costs-20261226',
+    'link-drakou-old-sale-lines',
+    'split-joined-barcodes',
+    'fix-shared-barcodes-20261226',
+    'fix-shared-barcodes-2-20261226',
+    'enable-card-service-fee-20261226','restore-kat-recipes-stock-20261228',
+    'online-recipe-stock-repair',
+    'repair-kat009-duplicate-sale'])
+    assert.ok(!`${root} ${server}`.includes(`${name}.js`), name);
+  for (const [, file] of root.matchAll(/node (server\/\S+\.js)/g)) await readFile(new URL(`../../${file}`, import.meta.url));
+  for (const [, file] of server.matchAll(/node (\S+\.js)/g)) await readFile(new URL(`../${file}`, import.meta.url));
 });

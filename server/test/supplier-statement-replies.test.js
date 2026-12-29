@@ -163,3 +163,20 @@ test('26/12: a fresh email from the supplier (no code, e.g. to the store address
   assert.equal(r.processed, 1);
   assert.equal(r.results[0].token, 'ZZ99ZZ99');
 });
+
+test('26/12: Papaki 2.0 incoming server is mail-gr.securemail.pro when sending via smtp-gr', async () => {
+  const {imapConfig} = await import('../src/services/imap-mini.js');
+  assert.equal(imapConfig({SMTP_HOST: 'smtp-gr.securemail.pro', SMTP_USER: 'support@myworkstation.gr', SMTP_PASSWORD: 'p'}).host, 'mail-gr.securemail.pro');
+  assert.equal(imapConfig({SMTP_HOST: 'smtp.example.gr', SMTP_USER: 'u', SMTP_PASSWORD: 'p'}).host, 'imap.example.gr');
+  assert.equal(imapConfig({SMTP_HOST: 'smtp-gr.securemail.pro', IMAP_HOST: 'x.gr', SMTP_USER: 'u', SMTP_PASSWORD: 'p'}).host, 'x.gr');
+});
+
+test('ένα κακόβουλο ή χαλασμένο συνημμένο δεν παγώνει το πρόγραμμα', async () => {
+  const {spreadsheetLines} = await import('../src/services/supplier-statement-replies.js');
+  const started = Date.now();
+  await spreadsheetLines(Buffer.from('<!--'.repeat(300000))).catch(error => assert.match(error.message, /SPREADSHEET_/));
+  assert.ok(Date.now() - started < 10000);
+  await assert.rejects(spreadsheetLines(Buffer.from('a,b\n1,2\n'), {limits: {bytes: 1000, ms: 1, memoryMb: 384}}), /SPREADSHEET_TIMEOUT/);
+  await assert.rejects(spreadsheetLines(Buffer.alloc(0)), /SPREADSHEET_SIZE/);
+  await assert.rejects(spreadsheetLines(Buffer.alloc(20), {limits: {bytes: 10, ms: 1000, memoryMb: 64}}), /SPREADSHEET_SIZE/);
+});

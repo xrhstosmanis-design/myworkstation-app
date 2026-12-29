@@ -1,6 +1,8 @@
 import {greeceDateInput,greeceRangeDate} from "../../../shared/greece-time.mjs";
 import {Router} from "express";
+import {Prisma} from "@prisma/client";
 import {prisma} from "../prisma.js";
+import {latestPurchaseCostSql,purchaseCostAuditsSql} from "../lib/inventory-purchase-unit-cost.js";
 
 const router=Router();
 const roles=new Set(["SUPER_ADMIN","OWNER","ADMIN","MANAGER"]);
@@ -24,6 +26,7 @@ router.get("/lookups",async(req,res,next)=>{try{
 router.get("/destructions",async(req,res,next)=>{try{
   const {companyId,from,to,storeId,q}=filters(req),text=q?`%${q}%`:null;
   const rows=await prisma.$queryRaw`
+    WITH ${purchaseCostAuditsSql(companyId,null)}
     SELECT sm."id",sm."createdAt",sm."note",sm."sourceType",sm."sourceId",ABS(sm."quantity") AS "quantity",
       p."id" AS "productId",p."sku",p."name",p."salePrice",p."vatRate",p."unit",
       c."name" AS "categoryName",mp."subcategoryName",s."id" AS "storeId",s."name" AS "storeName",
@@ -38,12 +41,7 @@ router.get("/destructions",async(req,res,next)=>{try{
     LEFT JOIN "MasterProduct" mp ON mp."id"=p."masterProductId"
     LEFT JOIN "User" u ON u."id"=sm."createdByUserId"
     LEFT JOIN LATERAL (
-      SELECT CASE WHEN l."unit"='PACKAGE' THEN l."unitCost"/NULLIF(l."unitsPerPackage",0) ELSE l."unitCost" END AS "unitCost",
-        d."documentDate",sup."name" AS "supplierName"
-      FROM "PurchaseDocumentLine" l JOIN "PurchaseDocument" d ON d."id"=l."purchaseDocumentId"
-      LEFT JOIN "Supplier" sup ON sup."id"=d."supplierId"
-      WHERE d."companyId"=${companyId} AND d."status"='APPROVED' AND l."productId"=p."id" AND d."documentDate"<=sm."createdAt"
-      ORDER BY d."documentDate" DESC,d."createdAt" DESC LIMIT 1
+      ${latestPurchaseCostSql({companyId,scope:Prisma.sql`AND d."documentDate"<=sm."createdAt"`})}
     ) lp ON true
     WHERE sm."movementType"='WASTE' AND sm."createdAt">=${from} AND sm."createdAt"<${to}
       AND (${storeId}::text IS NULL OR sm."storeId"=${storeId})
@@ -110,7 +108,7 @@ async function stockSnapshot(req,res,{itemOnly=false}={}){
       SELECT sm."storeId",sm."productId",SUM(sm."quantity") AS "quantity"
       FROM "StockMovement" sm JOIN "Store" sx ON sx."id"=sm."storeId" AND sx."companyId"=${companyId}
       WHERE sm."createdAt"<=${snapshotAt} AND (${storeId}::text IS NULL OR sm."storeId"=${storeId}) GROUP BY sm."storeId",sm."productId"
-    )
+    ),${purchaseCostAuditsSql(companyId,null)}
     SELECT p."id" AS "productId",p."sku",p."name",p."salePrice",p."vatRate",p."unit",p."costPrice",c."name" AS "categoryName",mp."subcategoryName",
       s."id" AS "storeId",s."name" AS "storeName",COALESCE(qty."quantity",0) AS "quantity",
       COALESCE(lp."unitCost",p."costPrice",0) AS "purchasePrice",lp."supplierName",lp."documentDate" AS "lastPurchaseAt"
@@ -118,10 +116,7 @@ async function stockSnapshot(req,res,{itemOnly=false}={}){
     LEFT JOIN qty ON qty."productId"=p."id" AND qty."storeId"=s."id"
     LEFT JOIN "ProductCategory" c ON c."id"=p."categoryId" LEFT JOIN "MasterProduct" mp ON mp."id"=p."masterProductId"
     LEFT JOIN LATERAL (
-      SELECT CASE WHEN l."unit"='PACKAGE' THEN l."unitCost"/NULLIF(l."unitsPerPackage",0) ELSE l."unitCost" END AS "unitCost",d."documentDate",sup."name" AS "supplierName"
-      FROM "PurchaseDocumentLine" l JOIN "PurchaseDocument" d ON d."id"=l."purchaseDocumentId" LEFT JOIN "Supplier" sup ON sup."id"=d."supplierId"
-      WHERE d."companyId"=${companyId} AND d."status"='APPROVED' AND l."productId"=p."id" AND d."documentDate"<=${snapshotAt}
-      ORDER BY d."documentDate" DESC,d."createdAt" DESC LIMIT 1
+      ${latestPurchaseCostSql({companyId,scope:Prisma.sql`AND d."documentDate"<=${snapshotAt}`})}
     ) lp ON true
     WHERE p."companyId"=${companyId} AND s."companyId"=${companyId} AND (${storeId}::text IS NULL OR s."id"=${storeId})
       AND (${text}::text IS NULL OR p."name" ILIKE ${text} OR COALESCE(p."sku",'') ILIKE ${text})
@@ -135,6 +130,7 @@ router.get("/item-snapshot",async(req,res,next)=>{try{await stockSnapshot(req,re
 router.get("/stock-stats",async(req,res,next)=>{try{
   const {companyId,from,to,storeId,q}=filters(req),text=q?`%${q}%`:null;
   const rows=await prisma.$queryRaw`
+    WITH ${purchaseCostAuditsSql(companyId,storeId)}
     SELECT p."id" AS "productId",p."sku",p."name",p."salePrice",p."unit",c."name" AS "categoryName",mp."subcategoryName",s."name" AS "storeName",sp."currentStock",
       COALESCE(SUM(CASE WHEN sa."occurredAt">=${from} AND sa."occurredAt"<${to} AND sa."status"='COMPLETED' THEN sl."quantity" ELSE 0 END),0) AS "salesQuantity",
       MAX(CASE WHEN sa."status"='COMPLETED' THEN sa."occurredAt" END) AS "lastSaleAt",
@@ -144,10 +140,7 @@ router.get("/stock-stats",async(req,res,next)=>{try{
     LEFT JOIN "ProductCategory" c ON c."id"=p."categoryId" LEFT JOIN "MasterProduct" mp ON mp."id"=p."masterProductId"
     LEFT JOIN "SaleLine" sl ON sl."productId"=p."id" LEFT JOIN "Sale" sa ON sa."id"=sl."saleId" AND sa."storeId"=sp."storeId"
     LEFT JOIN LATERAL (
-      SELECT CASE WHEN l."unit"='PACKAGE' THEN l."unitCost"/NULLIF(l."unitsPerPackage",0) ELSE l."unitCost" END AS "unitCost",d."documentDate",sup."name" AS "supplierName"
-      FROM "PurchaseDocumentLine" l JOIN "PurchaseDocument" d ON d."id"=l."purchaseDocumentId" LEFT JOIN "Supplier" sup ON sup."id"=d."supplierId"
-      WHERE d."companyId"=${companyId} AND d."status"='APPROVED' AND d."storeId"=sp."storeId" AND l."productId"=p."id"
-      ORDER BY d."documentDate" DESC,d."createdAt" DESC LIMIT 1
+      ${latestPurchaseCostSql({companyId,scope:Prisma.sql`AND d."storeId"=sp."storeId"`})}
     ) lp ON true
     WHERE sp."active"=true AND p."active"=true AND (${storeId}::text IS NULL OR sp."storeId"=${storeId})
       AND (${text}::text IS NULL OR p."name" ILIKE ${text} OR COALESCE(p."sku",'') ILIKE ${text})

@@ -1,4 +1,5 @@
 import {lineEvidenceCandidates,assertNoLineEvidenceDuplicate} from "./invoice-line-evidence.js";
+import {assertNotCombinedInvoices} from "./invoice-combined-duplicate.js";
 import {acknowledgedDuplicates} from "./invoice-not-duplicate.js";
 import crypto from "node:crypto";
 import {assertReusableInvoicePayment} from "./invoice-payment-reuse.js";
@@ -581,7 +582,7 @@ export async function assertInvoiceStockAvailable(tx,{companyId,storeId,sourceDo
  const legacy=await tx.$queryRaw`SELECT "id" FROM "PurchaseDocument" WHERE "companyId"=${companyId} AND "storeId"=${storeId} AND ("id"=${sourceDocumentId} OR "id"=${orderId}) AND "status"='APPROVED' LIMIT 1`;
  const legacyOrders=await tx.$queryRaw`SELECT p."orderId" FROM "PurchaseOrderPosting" p JOIN "PurchaseOrder" o ON o."id"=p."orderId" AND o."companyId"=p."companyId" WHERE p."companyId"=${companyId} AND o."storeId"=${storeId} AND o."sourceDocumentId"=${sourceDocumentId} LIMIT 1`;
  if(legacy.length||legacyOrders.length)throw error("Το πρωτότυπο έχει ήδη εγκριθεί στην αποθήκη. Δεν έγινε δεύτερη καταχώρηση.","INVOICE_ALREADY_POSTED");
- if(await inboundTableExists(tx))await assertNoLineEvidenceDuplicate(tx,{companyId,storeId,sourceDocumentId});
+ if(await inboundTableExists(tx)){await assertNoLineEvidenceDuplicate(tx,{companyId,storeId,sourceDocumentId});await assertNotCombinedInvoices(tx,{companyId,storeId,sourceDocumentId});}
  // Check both approval entry points, even when no orderId was supplied. The
  // store lock serializes concurrent postings; aliases retain MERGED status.
  const current=await tx.$queryRaw`SELECT d."id",d."documentNumber",d."documentDate",d."documentType",d."totalGross",s."taxId" AS "supplierTaxId" FROM "PurchaseDocument" d

@@ -9,7 +9,10 @@ import {workforceTools} from './workforce-tools.js';
 import {purchaseFixTools} from './purchase-fix-tools.js';
 import {supplierTools} from './supplier-tools.js';
 import {productUpdateTools, productCardTools} from './product-update-tools.js';
+import {companionTools} from './category-companion-tools.js';
+import {categoryLayoutTools} from './category-layout-tools.js';
 import {mappingTools} from './mapping-tools.js';
+import {coffeeRecipeTools} from './coffee-recipe-tools.js';
 import {lineCardTools} from './line-card-tools.js';
 import {priceCheckerTools, shelfLabelTools} from './price-checker-tools.js';
 import {mydataPrefillTools} from './mydata-prefill-tools.js';
@@ -23,6 +26,7 @@ import {cheaperSupplierTools} from './cheaper-supplier-tools.js';
 import {profitGuardTools} from './profit-guard-tools.js';
 import {supplierReconciliationTools} from './supplier-reconciliation-tools.js';
 import {invoiceReadinessTools} from './invoice-readiness-tools.js';
+import {invoicePassTools} from './invoice-pass-tools.js';
 
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 const ID = /^[A-Za-z0-9_-]{1,180}$/;
@@ -115,7 +119,7 @@ export const claudeTools = [
     }},
 ];
 
-const allTools = [...claudeTools, ...cashTools, ...phase2Tools, ...reportTools, ...phase3bTools, ...workforceTools, ...purchaseFixTools, ...productTools, ...duplicateTools, ...archiveTools, ...posButtonTools, ...supplierTools, ...productUpdateTools, ...productCardTools, ...mappingTools, ...lineCardTools, ...priceCheckerTools, ...shelfLabelTools, ...mydataPrefillTools, ...promotionTools, ...writeTools, ...weeklyOrderTools, ...cheaperSupplierTools, ...profitGuardTools, ...invoiceReadinessTools, ...supplierReconciliationTools];
+const allTools = [...claudeTools, ...cashTools, ...phase2Tools, ...reportTools, ...phase3bTools, ...workforceTools, ...purchaseFixTools, ...productTools, ...duplicateTools, ...archiveTools, ...posButtonTools, ...supplierTools, ...productUpdateTools, ...productCardTools, ...companionTools, ...categoryLayoutTools, ...coffeeRecipeTools, ...mappingTools, ...lineCardTools, ...priceCheckerTools, ...shelfLabelTools, ...invoicePassTools, ...mydataPrefillTools, ...promotionTools, ...writeTools, ...weeklyOrderTools, ...cheaperSupplierTools, ...profitGuardTools, ...invoiceReadinessTools, ...supplierReconciliationTools];
 
 export function listClaudeTools() {
   return allTools.map(t => ({name: t.name, title: t.title, description: t.description, inputSchema: t.inputSchema,
