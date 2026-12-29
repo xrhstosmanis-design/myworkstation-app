@@ -237,7 +237,7 @@ export function myDataInvoices(t, taxId) {
 // Ο αριθμός χωρίς τη σειρά. Κενό όταν δεν είναι βέβαιο ποια ψηφία είναι ο αριθμός (π.χ. 55/2026).
 export function numberOf(v) {const m = /^(.*\D)?(\d{1,20})$/.exec(String(v ?? '').trim()); return !m || /\//.test(m[1] ?? '') || /^\d+[^\p{L}\d]+$/u.test(m[1] ?? '') ? '' : m[2];}
 // Τιμολόγιο έτοιμο για παρτίδα: μόνο όταν όλα στέκουν και κάθε γραμμή έχει κάρτα. why = δεν περνάει, ask = περνάει μόνο αν το επιβεβαιώσει ο χρήστης.
-export function photoInvoice(p, match, {why = [], barcodes = new Map(), twins = new Set()} = {}) {
+export function photoInvoice(p, match, {why = [], barcodes = new Map(), twins = new Set(), mark = null} = {}) {
   const stop = [...why], ask = [], cards = new Map(), number = numberOf(p.number);
   if (!number) stop.push(`δεν είναι βέβαιος ο αριθμός (${p.number ?? 'κενό'})`);
   p.lines.forEach((l, i) => {
@@ -256,8 +256,11 @@ export function photoInvoice(p, match, {why = [], barcodes = new Map(), twins = 
   }
   if (stop.length) return {why: stop, ask, invoice: null};
   const [y, m, d] = p.date.split('-'), net = r2(p.net), gross = r2(p.gross), good = v => typeof v === 'number' && v >= 0 && v <= 100;
-  return {why: [], ask, invoice: {Afm: taxDigits(p.supplierTaxId), Label: (p.supplierName ?? 'Προμηθευτής').replace(/\s+/g, ' ').trim().slice(0, 200), Number: number, Date: `${d}/${m}/${y}`, Net: net, Vat: r2(gross - net), Gross: gross,
-    Lines: rows.map(c => ({Name: c.name.trim().slice(0, 200), Exact: true, Barcodes: [...new Set([...(barcodes.get(c.name) ?? []), ...(/^(?!0+$)[\w-]{2,40}$/.test(c.code ?? '') ? [c.code] : []), c.name.trim().slice(0, 120)])].slice(0, 20), Qty: c.qty, Total: c.total, ...(c.sup ? {Code: c.sup} : {}), ...(good(c.vat) ? {VatRate: c.vat} : {})}))}};
+  // Mark: το πρόχειρο το φτιάχνει το ίδιο το Kiosk Manager από το myDATA, που θυμάται κάρτα και τεμάχια για κάθε κωδικό (Βούλα, ΛΑΣΙΘΙΩΤΑΚΗΣ 2234: 15 κιβώτια νερά = 360).
+  // Όχι όταν δύο γραμμές πάνε στην ίδια κάρτα: εκεί το πρόγραμμα τις ενώνει και το Kiosk Manager τις κρατά χωριστά.
+  const plain = p.lines.length === rows.length;
+  return {why: [], ask, invoice: {Afm: taxDigits(p.supplierTaxId), Label: (p.supplierName ?? 'Προμηθευτής').replace(/\s+/g, ' ').trim().slice(0, 200), Number: number, Date: `${d}/${m}/${y}`, Net: net, Vat: r2(gross - net), Gross: gross, ...(plain && /^\d{10,20}$/.test(mark ?? '') ? {Mark: mark} : {}),
+    Lines: rows.map(c => ({Name: c.name.trim().slice(0, 200), Exact: true, Barcodes: [...new Set([...(barcodes.get(c.name) ?? []), ...(/^(?!0+$)[\w-]{2,40}$/.test(c.code ?? '') ? [c.code] : []), c.name.trim().slice(0, 120)])].slice(0, 20), Qty: c.qty, Total: c.total, ...(c.sup ? {Code: c.sup} : {}), ...(good(c.vat) ? {VatRate: c.vat} : {}), ...(c.cost > 0 ? {OldCost: c.cost} : {})}))}};
 }
 
 export async function preparePhoto(bytes) {
