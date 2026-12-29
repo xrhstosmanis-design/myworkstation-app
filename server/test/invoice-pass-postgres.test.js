@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
 import express from 'express';
 import sharp from 'sharp';
-import {checkPhoto, createPhotoReader, buildCards, matchLine, validTaxId} from '../src/services/invoicepass-photos.js';
+import {checkPhoto, createPhotoReader, buildCards, matchLine, matchPhoto, validTaxId} from '../src/services/invoicepass-photos.js';
 import {createHash} from 'node:crypto';
 import {buildInvoicePassInvoice, lastKioskPrices} from '../src/services/invoicepass-orders.js';
 import {createInvoicePassRouter, batchInput, invoicePassRelease, invoicePassStores} from '../src/routes/invoice-pass.js';
@@ -57,6 +57,8 @@ test('photos: totals and tax ids are checked, cards are proposed only when one s
   const cards = buildCards({items: {cols: ['Περιγραφή', 'Εσωτ. κωδικός', 'Κατηγορία', 'Πώληση (με ΦΠΑ)', 'Τελ. αγορά (με εκπτ)'], rows: [['KEΦIP ΦPAOYΛA 330ML', '7', 'Γ', '2,0', '1,0'], ['ΚΕΦΙΡ ΦΡΑΟΥΛΑ 500ML', '8', 'Γ', '3,0', '1,5'], ['ΚΕΦΙΡ ΡΟΔΙ 330ML', '9', 'Γ', '2,0', '1,0'], ...filler]}});
   const hit = matchLine(line(), cards); assert.deepEqual([hit.state, hit.card.code], ['FOUND', '7']);
   assert.notEqual(matchLine(line({net: 60}), cards).state, 'FOUND'); assert.notEqual(matchLine(line({uncertain: true}), cards).state, 'FOUND'); assert.equal(matchLine(line({name: 'ΚΕΦΙΡ 330ML'}), cards).state, 'PENDING'); assert.equal(matchLine(line({name: 'ΟΔΟΝΤΟΚΡΕΜΑ'}), cards).state, 'NEW');
+  const old = {cols: ['Προμηθευτής', 'ID', 'Περιγραφή είδους', 'Ποσότητα', 'Σύνολο (Χ)'], rows: [['Α', '7', 'ΚΕΦΙΡ ΡΟΔΙ 330ML', '10', '10']]}, soap = {supplierName: 'Α', lines: [line({name: 'ΟΔΟΝΤΟΚΡΕΜΑ'})]};
+  assert.equal(matchPhoto(soap, {history: old})[0].state, 'UNREAD'); assert.equal(matchPhoto(soap, {history: old, items: {cols: ['Περιγραφή'], rows: [['ΚΕΦΙΡ ΡΟΔΙ 330ML']]}})[0].state, 'NEW');
   const sent = [], reader = createPhotoReader({env: {OPENAI_API_KEY: 'k'}, alert: async () => null, transport: async (_u, o) => {sent.push(JSON.parse(o.body)); return new Response(JSON.stringify({status: 'completed', output: [{content: [{type: 'output_text', text: sent.length === 1 ? JSON.stringify(p) : '{}'}]}], usage: {input_tokens: 5, output_tokens: 6}}));}});
   const out = await reader([Buffer.from('x'), Buffer.from('y')]); assert.equal(out.photo.number, '5'); assert.equal(sent[0].store, false); assert.equal(sent[0].input[0].content.filter(c => c.type === 'input_image').length, 2);
   await assert.rejects(reader([Buffer.from('x')]), /ξανά/); await assert.rejects(createPhotoReader({env: {}})([]), /δεν είναι ενεργό/);
@@ -68,9 +70,9 @@ test('InvoicePass over HTTP/PG: pairing once, own store only, one runner, repeat
   const db = new PrismaClient({datasources: {db: {url: url.href}}}); let server;
   try {
     await admin.$executeRawUnsafe(`CREATE SCHEMA "${schema}"`);
-    await db.$executeRawUnsafe(`CREATE TABLE "Company"("id" text PRIMARY KEY,"active" boolean)`);
+    await db.$executeRawUnsafe(`CREATE TABLE "Company"("id" text PRIMARY KEY,"taxId" text,"active" boolean)`);
     await db.$executeRawUnsafe(`CREATE TABLE "Store"("id" text PRIMARY KEY,"name" text,"companyId" text,"active" boolean)`);
-    await db.$executeRaw`INSERT INTO "Company" VALUES ('a',true),('b',true)`;
+    await db.$executeRaw`INSERT INTO "Company" VALUES ('a',NULL,true),('b',NULL,true)`;
     await db.$executeRaw`INSERT INTO "Store" VALUES ('kat','ΚΑΤ','a',true),('other','ΑΛΛΟ','a',true),('foreign','ΞΕΝΟ','b',true)`;
     const users = {owner: {id: 'u1', role: 'OWNER', companyId: 'a'}, foreign: {id: 'u2', role: 'OWNER', companyId: 'b'}, manager: {id: 'u3', role: 'MANAGER', companyId: 'a', storeId: 'kat'},
       staff: {id: 'u4', role: 'OWNER', companyId: 'a', staffAccess: true}, pos: {id: 'u5', role: 'OWNER', companyId: 'a', tokenType: 'STORE_OPERATOR'}, root: {id: 'u6', role: 'SUPER_ADMIN'}};

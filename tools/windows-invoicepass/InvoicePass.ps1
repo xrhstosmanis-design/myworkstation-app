@@ -196,17 +196,20 @@ function Photo-State($p) {
 }
 function Load-Photos {
   $slow.Stop(); if (-not $S.Cfg) { return }
-  $r = Call-Server '/device/photos' @{} $S.Cfg.Token; if (-not $r.Ok) { Say "$($S.Cfg.Store): $($r.Error)"; return }
+  $slow.Interval = 60000; $r = Call-Server '/device/photos' @{} $S.Cfg.Token; if (-not $r.Ok) { Say "$($S.Cfg.Store): $($r.Error)"; $slow.Start(); return }
+  # Ό,τι στέλνουν από το κινητό εμφανίζεται μόνο του: όσο είναι ανοιχτή η καρτέλα, κοιτά κάθε 15 δευτερόλεπτα, και κάθε 6 όσο διαβάζεται κάτι
+  $all = @($r.Data.photos); $slow.Interval = $(if (@($all | Where-Object { $_.status -in 'NEW', 'READING' }).Count) { 6000 } else { 15000 }); $slow.Start()
+  $sig = "$($S.Cfg.Store)|" + (ConvertTo-Json @($all) -Depth 5 -Compress); if ($sig -eq $S.PicSig -and $pics.Items.Count -eq $all.Count) { return }; $S.PicSig = $sig
   $keep = ''; if ($pics.SelectedItems.Count) { $keep = [string]$pics.SelectedItems[0].Tag }
-  $pics.BeginUpdate(); $pics.Items.Clear(); $busy = $false
-  foreach ($p in @($r.Data.photos)) {
+  $pics.BeginUpdate(); $pics.Items.Clear()
+  foreach ($p in $all) {
     $n = [string]$p.supplier; if (-not $n) { $n = "Φωτογραφία $($p.at)" }; $i = New-Object Windows.Forms.ListViewItem $n; $i.Tag = [string]$p.photoId
     $day = [string]$p.date; if ($day -match '^(\d{4})-(\d\d)-(\d\d)$') { $day = "$($Matches[3])/$($Matches[2])/$($Matches[1])" }; $sum = ''; if ($null -ne $p.gross) { $sum = Euro $p.gross }
     foreach ($x in [string]$p.number, $day, $sum, (Photo-State $p)) { $null = $i.SubItems.Add([string]$x) }
-    if ($p.status -eq 'FAILED' -or @($p.why).Count) { $i.ForeColor = [Drawing.Color]::FromArgb(160, 80, 0) }; if ($p.status -in 'NEW', 'READING') { $busy = $true }
+    if ($p.status -eq 'FAILED' -or @($p.why).Count) { $i.ForeColor = [Drawing.Color]::FromArgb(160, 80, 0) }
     $null = $pics.Items.Add($i); if ($i.Tag -eq $keep) { $i.Selected = $true }
   }
-  $pics.EndUpdate(); if ($busy) { $slow.Start() }
+  $pics.EndUpdate()
 }
 function Send-Photos($paths, [bool]$one) {
   $paths = @($paths); if (-not $paths.Count) { return }; $sets = New-Object Collections.ArrayList
@@ -357,7 +360,7 @@ function End-Batch {
 $watch = New-Object Windows.Forms.Timer; $watch.Interval = 1500
 $watch.Add_Tick({ if ($S.Proc -and $S.Proc.HasExited) { if ($S.Pricing) { End-Prices } elseif ($S.Reading) { End-Read } else { End-Batch } } })
 $hour = New-Object Windows.Forms.Timer; $hour.Interval = 3600000; $hour.Add_Tick({ Check-Now $false; if (-not $S.Proc -and -not $S.Quit) { Viber-Photos $false } })
-$slow = New-Object Windows.Forms.Timer; $slow.Interval = 6000; $slow.Add_Tick({ $slow.Stop(); if ($tabs.SelectedTab -eq $t3 -and -not $S.Proc) { Load-Photos } })
+$slow = New-Object Windows.Forms.Timer; $slow.Interval = 6000; $slow.Add_Tick({ if ($tabs.SelectedTab -ne $t3) { $slow.Stop() } elseif ($f.Visible -and -not $S.Proc) { Load-Photos } })
 $photo.Add_Click({ Choose-Photos }); $viber.Add_Click({ Viber-Photos $true }); $qr.Add_Click({ Show-Qr }); $pics.Add_DoubleClick({ if ($pics.SelectedItems.Count) { Show-Photo ([string]$pics.SelectedItems[0].Tag) } })
 $yes.Add_Click({ if ($S.Batch) { Start-Batch } elseif ($S.Read) { Start-Read } })
 $tabs.Add_SelectedIndexChanged({ Pick-Tab; if ($tabs.SelectedTab -eq $t3) { Load-Photos } })
