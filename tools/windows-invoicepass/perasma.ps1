@@ -1113,6 +1113,19 @@ function Get-Fresh-MyData($w, [int]$procId, [DateTime]$from, [DateTime]$to) {
   }
   throw 'Η λήψη από το myDATA δεν τελείωσε σε 3 λεπτά.'
 }
+# Οι γραμμές ειδών κάτω από ένα παραστατικό. Η λίστα δεν τις δείχνει πάντα «μέσα» στη γραμμή του: ψάχνει εκεί, μετά σε όλη τη λίστα, μετά στο παράθυρο.
+function Doc-Lines($w, $el, $seen) {
+  $raw = [Windows.Automation.TreeWalker]::RawViewWalker; $what = New-Object Windows.Automation.AndCondition (Cond ($AE::NameProperty) 'ονομασία'), (Cond ($AE::ControlTypeProperty) ([Windows.Automation.ControlType]::Edit)); $out = @()
+  foreach ($scope in $el, $raw.GetParent($el), $AE::FromHandle($w)) {
+    if (-not $scope) { continue }
+    foreach ($c in @($scope.FindAll($TS::Descendants, $what))) {
+      $row = $raw.GetParent($c); if (-not $row -or $row.Current.AutomationId -eq '-1') { continue }; $id = ($row.GetRuntimeId() -join '.'); if ($seen.ContainsKey($id)) { continue }
+      $seen[$id] = 1; $out += Cells $row
+    }
+    if ($out.Count) { break }
+  }
+  return , $out
+}
 function Read-MyData($main, [int]$procId, [int]$days = 45) {
   $to = (Get-Date).Date; $from = $to.AddDays(-$days); $script:opened = @(); $w = $null
   try {
@@ -1134,21 +1147,23 @@ function Read-MyData($main, [int]$procId, [int]$days = 45) {
     if (-not $docs.Count) { throw 'Δεν διάβασα κανένα παραστατικό στο myDATA.' }
     Log "Παραστατικά myDATA από $($from.ToString('dd/MM/yyyy')): $($docs.Count)"
     foreach ($d in $docs) { $f = Find-Entered $d $entered $suppliers; $d.State = $f.State; $d.Why = $f.Why }
-    $empty = 0
+    $empty = 0; $blank = 0; $seen = @{}
     foreach ($d in @($docs | Where-Object { $_.State -in 'ΛΕΙΠΕΙ', 'ΓΙΑ ΕΛΕΓΧΟ' })) {
       try {
+        $sp = $null; if ($d.El.TryGetCurrentPattern([Windows.Automation.ScrollItemPattern]::Pattern, [ref]$sp)) { try { $sp.ScrollIntoView() } catch { }; Start-Sleep -Milliseconds 250 }
         $p = $d.El.GetCurrentPattern([Windows.Automation.ExpandCollapsePattern]::Pattern); $p.Expand()
         for ($i = 0; $i -lt 10 -and -not $d.Lines.Count; $i++) {
           Start-Sleep -Milliseconds 500
-          $d.Lines = @($d.El.FindAll($TS::Descendants, $IsItem) | Where-Object { $_.Current.AutomationId -ne '-1' } | ForEach-Object { Cells $_ } | Where-Object { $_.ContainsKey('ονομασία') })
+          $d.Lines = Doc-Lines $w $d.El $seen
         }
         $p.Collapse()
       } catch { Log "Δεν άνοιξαν οι γραμμές: $($_.Exception.Message)" 'Yellow' }
-      if (-not $d.Lines.Count) { $empty++ }
+      # Χωρίς καμία γραμμή δεν το διάβασα. Με γραμμή αλλά χωρίς όνομα, ο προμηθευτής έστειλε μόνο το ποσό.
+      $named = @($d.Lines | Where-Object { "$($_['ονομασία'])".Trim() }).Count; if (-not $d.Lines.Count) { $empty++ } elseif (-not $named) { $blank++; $d.Why = "$($d.Why) χωρίς ονόματα ειδών".Trim() }
       Log "$($d.State): $($d.Cells['Προμηθευτής']) $($d.Number) ($($d.Cells['Ημερομηνία'])), $($d.Cells['σύνολο']) €, είδη $($d.Lines.Count) $($d.Why)" 'Yellow'
     }
     $all = New-Object Collections.ArrayList; foreach ($d in $docs) { foreach ($r in (My-Rows $d)) { $null = $all.Add($r) } }
-    Log "myDATA: $(@($docs | Where-Object { $_.State -eq 'ΠΕΡΑΣΜΕΝΟ' }).Count) περασμένα, $(@($docs | Where-Object { $_.State -eq 'ΛΕΙΠΕΙ' }).Count) λείπουν, $empty χωρίς είδη στο myDATA" 'Green'
+    Log "myDATA: $(@($docs | Where-Object { $_.State -eq 'ΠΕΡΑΣΜΕΝΟ' }).Count) περασμένα, $(@($docs | Where-Object { $_.State -eq 'ΛΕΙΠΕΙ' }).Count) λείπουν, $blank με ποσό χωρίς ονόματα ειδών, $empty που δεν άνοιξαν οι γραμμές τους" 'Green'
     return @{ Cols = $MyCols; Rows = $all }
   } finally {
     if ($w) { [IpWin2]::Shut($w) }; foreach ($h in @($script:opened)) { [IpWin2]::Shut($h) }; $script:opened = @(); Start-Sleep -Seconds 1
