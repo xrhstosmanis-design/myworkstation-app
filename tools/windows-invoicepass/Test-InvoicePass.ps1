@@ -90,6 +90,15 @@ try {
   Must ($im.Width -eq 2400 -and $im.Height -eq 1200 -and $im2.Width -eq 1200 -and $im2.Height -eq 2400) 'η φωτογραφία μικραίνει και γυρίζει όρθια'
   Save-Folder $d $pf ([DateTime]::UtcNow.AddDays(-1).Ticks); $np = New-Photos (Read-Folder $d); Save-Folder $d $pf ([DateTime]::UtcNow.AddMinutes(1).Ticks)
   Must ($np.Count -eq 2 -and (New-Photos (Read-Folder $d)).Count -eq 0 -and (New-Photos $null).Count -eq 0) 'ο φάκελος δείχνει μόνο τις νέες φωτογραφίες'
+  # Αναζήτηση είδους με το όνομα: ποιος είναι ο φακός και πού είναι το τικ (θέσεις από φωτογραφία και βίντεο του ιδιοκτήτη)
+  $b = { param($l, $t, $r, $bt, $x = '', $c = 'WindowsForms10.BUTTON.app') @{ L = $l; T = $t; R = $r; B = $bt; Text = $x; Cls = $c; On = $true } }; $fl = & $b 222 166 430 198 '' 'WindowsForms10.EDIT.app'
+  $form = @($fl, (& $b 440 166 472 198), (& $b 484 162 525 202), (& $b 1846 142 1878 174), (& $b 1846 198 1878 230), (& $b 440 213 472 245), (& $b 122 164 219 199 'Είδος:'))
+  Must ((Item-Lens $form $fl).L -eq 484 -and -not (Item-Lens @($fl, (& $b 440 166 472 198)) $fl)) 'βρίσκει τον φακό δίπλα στο είδος'
+  $cl = @(@{ L = 0; T = 340; R = 90; B = 410 }, @{ L = 90; T = 340; R = 630; B = 375 }, @{ L = 90; T = 375; R = 630; B = 410 }, @{ L = 630; T = 340; R = 660; B = 410 }); $tp = Tick-Point $cl $cl[1] @{ L = 0; T = 340; R = 900; B = 410 }; $tq = Tick-Point @($cl[1]) $cl[1] @{ L = 0; T = 340; R = 900; B = 410 }
+  Must ($tp.X -eq 45 -and $tp.Y -eq 358 -and $tq.X -eq 41) 'βρίσκει το τικ της γραμμής'
+  # Πρόχειρο που έφτιαξε το ίδιο το Kiosk Manager: δέχεται άλλη κάρτα μόνο με τον ίδιο κωδικό και τα ίδια ποσά, ποτέ άλλη ποσότητα
+  $mk = { param($n, $q, $t, $c) [pscustomobject]@{ Name = $n; Qty = $q; Total = [decimal]$t; Code = $c } }; $dr = { param($n, $q, $t, $c) @{ 'Περιγραφή' = $n; 'Ποσότητα' = $q; 'Σύνολο' = $t; 'ΚΩΔ' = $c } }
+  Must (-not (Match-Draft @((& $dr 'ΓΑΛΑ' '10' '5,00 €' 'Α-1'), (& $dr 'ΑΛΛΟ ΟΝΟΜΑ' '3' '6,00 €' 'Α-2')) @((& $mk 'ΓΑΛΑ' 10 5 'Α-1'), (& $mk 'ΤΥΡΟΠΙΤΑ' 3 6 'Α-2'))) -and (Match-Draft @(, (& $dr 'ΝΕΡΟ' '15' '31,50 €' 'Ν1')) @(, (& $mk 'ΝΕΡΟ' 360 31.5 'Ν1'))) -and (Match-Draft @(, (& $dr 'ΑΛΛΟ' '3' '6,00 €' 'Β-9')) @(, (& $mk 'ΤΥΡΟΠΙΤΑ' 3 6 'Α-2')))) 'ελέγχει κάθε γραμμή του πρόχειρου που έφτιαξε το Kiosk Manager'
   # Κάθε κατάστημα τον φάκελό του, και τα περασμένα που ανοίγει για να μάθει κωδικούς
   $k1 = Keep-Photo "$pf/a.jpg" 'ΚΥΛ. ΒΟΥΛΑΣ: 1/2.' "$root/foto"; $k2 = Keep-Photo "$pf/a.jpg" 'ΚΥΛ. ΒΟΥΛΑΣ: 1/2.' "$root/foto"
   Must ((Test-Path -LiteralPath $k1) -and $k1 -eq $k2 -and (Test-Path "$pf/a.jpg") -and (Split-Path (Split-Path (Split-Path $k1)) -Leaf) -eq 'ΚΥΛ. ΒΟΥΛΑΣ 1 2') 'η φωτογραφία αντιγράφεται στον φάκελο του καταστήματος'
