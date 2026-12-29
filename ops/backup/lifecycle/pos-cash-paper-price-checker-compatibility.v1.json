@@ -2471,6 +2471,146 @@
       ],
       "indexes": [],
       "checks": []
+    },
+    {
+      "name": "InvoicePassPhoto",
+      "source": "server/src/routes/invoice-pass.js",
+      "columns": [
+        [
+          "id",
+          "text",
+          true,
+          null
+        ],
+        [
+          "companyId",
+          "text",
+          true,
+          null
+        ],
+        [
+          "storeId",
+          "text",
+          true,
+          null
+        ],
+        [
+          "source",
+          "text",
+          true,
+          null
+        ],
+        [
+          "hash",
+          "text",
+          true,
+          null
+        ],
+        [
+          "status",
+          "text",
+          true,
+          "'NEW'::text"
+        ],
+        [
+          "images",
+          "jsonb",
+          false,
+          null
+        ],
+        [
+          "result",
+          "jsonb",
+          false,
+          null
+        ],
+        [
+          "usage",
+          "jsonb",
+          false,
+          null
+        ],
+        [
+          "error",
+          "text",
+          false,
+          null
+        ],
+        [
+          "createdAt",
+          "timestamp with time zone",
+          true,
+          "now()"
+        ],
+        [
+          "readAt",
+          "timestamp with time zone",
+          false,
+          null
+        ]
+      ],
+      "primaryKey": [
+        "id"
+      ],
+      "unique": [
+        {
+          "name": "InvoicePassPhoto_storeId_hash_key",
+          "columns": [
+            "storeId",
+            "hash"
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "name": "InvoicePassPhoto_status_check",
+          "columns": [
+            "status"
+          ],
+          "expression": "(status = ANY (ARRAY['NEW'::text, 'READING'::text, 'READ'::text, 'FAILED'::text, 'DISMISSED'::text]))"
+        }
+      ]
+    },
+    {
+      "name": "InvoicePassPhone",
+      "source": "server/src/routes/invoice-pass.js",
+      "columns": [
+        [
+          "storeId",
+          "text",
+          true,
+          null
+        ],
+        [
+          "companyId",
+          "text",
+          true,
+          null
+        ],
+        [
+          "token",
+          "text",
+          true,
+          null
+        ],
+        [
+          "createdAt",
+          "timestamp with time zone",
+          true,
+          "now()"
+        ]
+      ],
+      "primaryKey": [
+        "storeId"
+      ],
+      "unique": [
+        {
+          "name": "InvoicePassPhone_token_key",
+          "columns": [
+            "token"
+          ]
+        }
+      ]
     }
   ]
 }
