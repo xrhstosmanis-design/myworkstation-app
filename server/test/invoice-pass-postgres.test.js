@@ -193,6 +193,13 @@ test('InvoicePass over HTTP/PG: pairing once, own store only, one runner, repeat
     assert.equal((await choose({card: null, cardCode: null, pieces: 1})).status, 200); l1 = await line1(); assert.deepEqual([l1.state, l1.card], ['CREATE', null]);
     assert.equal((await call('GET', `/stores/kat/photos/${shot.data.photoId}`, {user: 'owner'})).status, 404); assert.equal((await call('GET', `/stores/${cid}/photos`, {user: 'owner'})).status, 404);
     assert.equal((await call('POST', `/device/photos/${shot.data.photoId}/dismiss`, {token: ctoken})).status, 200); assert.equal((await call('POST', '/device/photos', {token: ctoken})).data.photos.length, 1);
+    // Αυτόματα από το Viber: μένει μόνο ό,τι δεν δίνει το myDATA. Όσες έστειλε ο χρήστης μένουν.
+    const auto1 = await call('POST', '/device/photos/add', {token: ctoken, body: {images: [await jpg('gold')], source: 'VIBER'}}); assert.equal((await settled(auto1.data.photoId)).source, 'VIBER');
+    assert.equal((await call('POST', '/device/next', {token: ctoken})).data.taxId?.length, 9); const shown = async () => (await call('POST', '/device/photos', {token: ctoken})).data.photos.map(x => x.source); assert.deepEqual((await shown()).sort(), ['COMPUTER', 'VIBER']);
+    const known = await call('POST', '/device/reads', {token: ctoken}); await call('POST', `/device/reads/${known.data.read.readId}/start`, {token: ctoken});
+    assert.equal((await call('POST', `/device/reads/${known.data.read.readId}/result`, {token: ctoken, body: {ok: true, log: '', data: {mydata: {cols: MY, rows: myRow('500', ['55', '28/12/2026', '1.1', '10,00 €', '1,30 €', '11,30 €'], [['', '', '', '', '', '', '']], 'ΠΕΡΑΣΜΕΝΟ')}}}})).status, 200);
+    assert.deepEqual(await shown(), ['COMPUTER']); const auto2 = await call('POST', '/device/photos/add', {token: ctoken, body: {images: [await jpg('navy')], source: 'VIBER'}}); await settled(auto2.data.photoId);
+    for (let n = 0; n < 50 && (await shown()).length > 1; n++) await new Promise(r => setTimeout(r, 40)); assert.deepEqual(await shown(), ['COMPUTER']);
     assert.notEqual((await call('POST', '/device/photos/qr', {token: ctoken, body: {renew: true}})).data.url, qr.data.url); assert.equal((await call('POST', '/foto/list', {token: ptoken})).status, 401);
 
     const pair = async name => {
