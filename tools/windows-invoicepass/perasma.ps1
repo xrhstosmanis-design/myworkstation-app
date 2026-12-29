@@ -65,6 +65,13 @@ public static class IpWin2 {
     mouse_event(2, 0, 0, 0, UIntPtr.Zero); System.Threading.Thread.Sleep(60); mouse_event(4, 0, 0, 0, UIntPtr.Zero);
     System.Threading.Thread.Sleep(300); return true;
   }
+  public static bool RightClickPid(uint pid, int x, int y) {
+    var p = new POINT(); p.X = x; p.Y = y;
+    if (Pid(WindowFromPoint(p)) != pid) return false;
+    SetCursorPos(x, y); System.Threading.Thread.Sleep(150);
+    mouse_event(8, 0, 0, 0, UIntPtr.Zero); System.Threading.Thread.Sleep(60); mouse_event(16, 0, 0, 0, UIntPtr.Zero);
+    System.Threading.Thread.Sleep(300); return true;
+  }
   // Λίστες των Windows (COMBOBOX): διαβάζει τις επιλογές, δεν αλλάζει τίποτα
   static int Ask(IntPtr h, uint m, int w) { IntPtr r; return SendMessageTimeout(h, m, new IntPtr(w), (StringBuilder)null, 2, 3000, out r) == IntPtr.Zero ? -1 : (int)(long)r; }
   public static List<string> Options(IntPtr h) {
@@ -590,11 +597,77 @@ function New-Draft($main, [int]$procId, [string]$code) {
 }
 
 # Φέρνει την κάρτα με barcode. $true αν βρέθηκε η σωστή.
+$script:codeMiss = 0
 function Card-Fits([string]$name, $line) { if ($line.Exact) { return (Plain $name) -eq (Plain ([string]$line.Name)) }; return (Name-Fits $name ([string]$line.Name)) }
+# Ο μεγάλος φακός δίπλα στο «Είδος»: το δεξιότερο εικονίδιο της ίδιας σειράς, κοντά στο πεδίο. Πιο δεξιά είναι τα εικονίδια της φόρμας, που δεν τα θέλουμε.
+function Item-Lens($kids, $field) {
+  $h = $field.B - $field.T; $mid = ($field.T + $field.B) / 2
+  $c = @($kids | Where-Object { $_.Cls -notlike '*EDIT*' -and $_.On -and -not $_.Text.Trim() -and $_.L -ge ($field.R - 4) -and $_.R -le ($field.R + 6 * $h) -and $_.T -le $mid -and $_.B -ge $mid -and ($_.R - $_.L) -ge 0.5 * $h -and ($_.R - $_.L) -le 3 * $h } | Sort-Object R -Descending)
+  if ($c.Count -lt 2) { return $null }; return $c[0]
+}
+# Πού είναι το τικ της γραμμής: το κελί ακριβώς αριστερά από την περιγραφή
+function Tick-Point($cells, $name, $row) {
+  $left = @($cells | Where-Object { $_.R -le ($name.L + 3) -and ($_.R - $_.L) -ge 8 } | Sort-Object R -Descending)
+  $y = [int](($name.T + $name.B) / 2)
+  if ($left.Count) { return @{ X = [int](($left[0].L + $left[0].R) / 2); Y = $y } }
+  return @{ X = [int]($name.L - 0.7 * ($row.B - $row.T)); Y = $y }
+}
+function Rect-Of($el) { $r = $el.Current.BoundingRectangle; if ($r.IsEmpty) { return $null }; return @{ L = $r.Left; T = $r.Top; R = $r.Right; B = $r.Bottom } }
+# Βρίσκει το είδος με το όνομα, όπως ο χρήστης: όνομα στο «Είδος», μεγάλος φακός, τικ στη γραμμή (βίντεο ιδιοκτήτη, Βούλα 29/12/2026). Το πεδίο με ENTER δέχεται μόνο barcode.
+# Δέχεται μόνο κάρτα με ακριβώς το ίδιο όνομα. Αν υπάρχουν δύο με το ίδιο όνομα, αποφασίζει ο εσωτερικός κωδικός.
+function Search-Item($win, [int]$procId, $line) {
+  $c = Card ([IpWin2]::Kids($win)); if ($c -and (Card-Fits $c.Name $line)) { $line | Add-Member -NotePropertyName Card -NotePropertyValue $c.Name -Force; Log "Κάρτα (ήδη ανοιχτή): $($c.Text)"; return $true }
+  $name = ([string]$line.Name).Trim(); $inner = @(@($line.Barcodes) | Where-Object { "$_".Trim() -and (Plain "$_") -ne (Plain $name) -and "$_" -notmatch '^\d{8,14}$' })
+  if (-not [IpWin2]::Front($win)) { throw 'Δεν ήρθε μπροστά η φόρμα.' }
+  $field = Field ([IpWin2]::Kids($win)) 'Είδος:'
+  # Αν το πεδίο δεν χωρά ολόκληρο το όνομα, φτάνει η αρχή του: η λίστα ελέγχεται μετά με το πλήρες όνομα
+  try { Type-In $win $field $name '' } catch { $got = [IpWin2]::Text($field.H); if ($got.Length -lt 4 -or -not $name.StartsWith($got)) { throw } }
+  $lens = Item-Lens ([IpWin2]::Kids($win)) $field; if (-not $lens) { Describe $win; throw 'Δεν βρήκα τον φακό δίπλα στο «Είδος».' }
+  $before = Mine $procId
+  if (-not [IpWin2]::ClickPid([uint32]$procId, [int](($lens.L + $lens.R) / 2), [int](($lens.T + $lens.B) / 2))) { throw 'Κάτι είναι πάνω από τον φακό του είδους.' }
+  $w = $null
+  for ($i = 0; $i -lt 24 -and -not $w; $i++) {
+    Start-Sleep -Milliseconds 500; $new = Fresh $procId $before
+    if ($new.Count -gt 1 -or ($new.Count -and $i -gt 4 -and -not @([IpWin2]::Kids($new[0]) | Where-Object { $_.Text.Trim() -eq 'Αναζήτηση είδους' }).Count)) { foreach ($n in $new) { Describe $n }; throw 'Ο φακός άνοιξε άλλο παράθυρο. Δεν απάντησα.' }
+    if ($new.Count -and @([IpWin2]::Kids($new[0]) | Where-Object { $_.Text.Trim() -eq 'Αναζήτηση είδους' }).Count) { $w = $new[0] }
+  }
+  if (-not $w) { throw 'Δεν άνοιξε η «Αναζήτηση είδους».' }
+  $rows = @(); $hit = @(); $last = -1
+  for ($i = 0; $i -lt 16; $i++) {
+    Start-Sleep -Milliseconds 600; $rows = @(Grid $w 'Περιγραφή'); $hit = @($rows | Where-Object { Card-Fits "$($_.Cells['Περιγραφή'])" $line })
+    if ($rows.Count -eq $last -and ($hit.Count -or $i -ge 6)) { break }; $last = $rows.Count
+  }
+  if ($hit.Count -gt 1 -and $inner.Count) { $same = @($hit | Where-Object { "$($_.Cells['Εσωτ. κωδικός'])".Trim() -eq "$($inner[0])".Trim() }); if ($same.Count) { $hit = $same } }
+  if ($hit.Count -ne 1) {
+    Log "   Αναζήτηση «$name»: $($rows.Count) είδη, $($hit.Count) με αυτό το όνομα" 'Yellow'
+    [IpWin2]::Shut($w); Start-Sleep -Seconds 1; if ([IpWin2]::IsWindowVisible($w)) { throw 'Η «Αναζήτηση είδους» δεν έκλεισε.' }
+    $field = Field ([IpWin2]::Kids($win)) 'Είδος:'; if ([IpWin2]::Text($field.H)) { $null = [IpWin2]::SetText($field.H, '') }; return $false
+  }
+  $el = $hit[0].El; $p = $null; if ($el.TryGetCurrentPattern([Windows.Automation.ScrollItemPattern]::Pattern, [ref]$p)) { try { $p.ScrollIntoView() } catch { }; Start-Sleep -Milliseconds 400 }
+  $row = Rect-Of $el; $desc = @($el.FindAll($TS::Children, (Cond ($AE::NameProperty) 'Περιγραφή'))); if (-not $desc.Count) { throw 'Δεν βρήκα την περιγραφή στη λίστα.' }; $nameAt = Rect-Of $desc[0]
+  if (-not $row -or -not $nameAt) { throw 'Η γραμμή του είδους δεν φαίνεται στη λίστα.' }
+  $cells = @($el.FindAll($TS::Children, [Windows.Automation.Condition]::TrueCondition) | ForEach-Object { Rect-Of $_ } | Where-Object { $_ })
+  $at = Tick-Point $cells $nameAt $row
+  for ($try = 0; $try -lt 2 -and [IpWin2]::IsWindowVisible($w); $try++) {
+    $null = [IpWin2]::Front($w); if (-not [IpWin2]::ClickPid([uint32]$procId, $at.X, $at.Y)) { throw 'Κάτι είναι πάνω από το τικ του είδους.' }
+    for ($i = 0; $i -lt 10 -and [IpWin2]::IsWindowVisible($w); $i++) { Start-Sleep -Milliseconds 400 }
+  }
+  if ([IpWin2]::IsWindowVisible($w)) {
+    Log "   Το τικ δεν έπιασε στο $($at.X),$($at.Y). Γραμμή $([int]$row.L)-$([int]$row.R), όνομα από $([int]$nameAt.L), κελιά: $(@($cells | ForEach-Object { "$([int]$_.L)-$([int]$_.R)" }) -join ' ')" 'Yellow'
+    [IpWin2]::Shut($w); throw 'Δεν μπόρεσα να διαλέξω το είδος από τη λίστα.'
+  }
+  for ($i = 0; $i -lt 15; $i++) {
+    $c = Card ([IpWin2]::Kids($win)); if ($c -and (Card-Fits $c.Name $line)) { $line | Add-Member -NotePropertyName Card -NotePropertyValue $c.Name -Force; Log "Κάρτα: $($c.Text)"; return $true }
+    Start-Sleep -Milliseconds 400
+  }
+  throw "Διάλεξα «$name» και η φόρμα δείχνει «$($c.Name)». Δεν πρόσθεσα τη γραμμή."
+}
 function Load-Card($win, [int]$procId, $line) {
   # Αν τα barcodes του είδους είναι σε δύο κάρτες, προτιμά αυτήν με ακριβώς το ίδιο όνομα
   # Exact: από φωτογραφία, όπου μπορεί να γράψει κωδικό ή όνομα. Δέχεται μόνο κάρτα με ακριβώς το ίδιο όνομα, αλλιώς δοκιμάζει το επόμενο.
   $all = @($line.Barcodes); $near = $null; $exact = [bool]$line.Exact
+  # Χωρίς barcode: πρώτα ο κωδικός του προμηθευτή, που το Kiosk Manager κρατά στην κάρτα, και μετά αναζήτηση με το όνομα. Αν δύο φορές δεν τον δέχτηκε, δεν τον ξαναδοκιμάζει σε αυτό το πέρασμα.
+  $own = ''; if ($exact) { $all = @($all | Where-Object { "$_" -match '^\d{8,14}$' }); if ($script:codeMiss -lt 2 -and "$($line.Code)" -match '^[\p{L}\p{Nd}][\p{L}\p{Nd}\-./]+$') { $own = "$($line.Code)"; $all += $own }; if (-not $all.Count) { return (Search-Item $win $procId $line) } }
   for ($bi = 0; $bi -le $all.Count; $bi++) {
     if ($bi -eq $all.Count) { if (-not $near) { break }; $bc = $near } else { $bc = $all[$bi] }
     if (-not [IpWin2]::Front($win)) { throw 'Δεν ήρθε μπροστά η φόρμα.' }
@@ -630,6 +703,7 @@ function Load-Card($win, [int]$procId, $line) {
         $okb = @($nk | Where-Object { $_.Cls -like '*BUTTON*' -and $_.Text.Trim() })
         if ($txt -match 'δεν (βρέθηκ|υπάρχ|εντοπίστηκ)' -and ($no.Count -eq 1 -or $okb.Count -eq 1)) {
           $b = $okb[0]; if ($no.Count -eq 1) { $b = $no[0] }
+          if ($own -and $bc -eq $own) { $script:codeMiss++ }
           Log "   $($bc): $($txt.Trim())"; Safe-Press $b; Start-Sleep -Milliseconds 800; break
         }
         foreach ($n in $new) { Describe $n }
@@ -638,7 +712,7 @@ function Load-Card($win, [int]$procId, $line) {
       $c = Card ([IpWin2]::Kids($win))
       if ($c -and $c.Text -ne $old) {
         if (-not $exact -and $bi -lt ($all.Count - 1) -and (Name-Fits $c.Name $line.Name) -and (Plain $c.Name) -ne (Plain $line.Name)) { if (-not $near) { $near = $bc }; Log "   $($bc): $($c.Name), δοκιμάζω και το άλλο barcode"; break }
-        if (Card-Fits $c.Name $line) { $line | Add-Member -NotePropertyName Card -NotePropertyValue $c.Name -Force; Log "Κάρτα: $($c.Text)"; return $true }
+        if (Card-Fits $c.Name $line) { if ($own -and $bc -eq $own) { $script:codeMiss = -1000; Log "   Βρέθηκε με τον κωδικό προμηθευτή $own" }; $line | Add-Member -NotePropertyName Card -NotePropertyValue $c.Name -Force; Log "Κάρτα: $($c.Text)"; return $true }
         if ($exact) { Log "   $($bc): βγάζει «$($c.Name)», δεν είναι αυτό"; break }
         throw "ΑΚΡΗ: Το barcode $bc είναι στο Kiosk Manager το «$($c.Name)» και όχι το «$($line.Name)». Δεν πρόσθεσα τη γραμμή."
       }
@@ -652,6 +726,7 @@ function Load-Card($win, [int]$procId, $line) {
     $code = Field ([IpWin2]::Kids($win)) 'Είδος:'
     if ([IpWin2]::Text($code.H)) { $null = [IpWin2]::SetText($code.H, ''); Start-Sleep -Milliseconds 300 }
   }
+  if ($exact) { return (Search-Item $win $procId $line) }
   return $false
 }
 
@@ -729,6 +804,15 @@ function Sync-Code($win, [int]$procId, $line, $row) {
   $script:wrote += $item; Log "   ΚΩΔΙΚΟΣ: έγραψα $want" 'Green'
 }
 
+# Ακρίβυνε; Γράφεται στην αναφορά και στη λίστα για αλλαγή λιανικής
+function Note-Rise($row, $line, $oldCost) {
+  $net1 = Num $row['Σύνολο']; $vat1 = [decimal]0; if ($net1) { $vat1 = (Num $row['Σύνολο με ΦΠΑ']) / $net1 - 1 }; if ($null -ne $oldCost) { $oldCost = [decimal]$oldCost }
+  $rise = Price-Rise "$($row['Περιγραφή'])".Trim() $oldCost ([decimal]$line.Total / [decimal]$line.Qty) $(if ($line.NoSale) { $null } else { Num $row['Λιανική'] }) $vat1
+  if (-not $rise) { return }
+  $rn = "$($row['Περιγραφή'])".Trim(); Log "   ΑΚΡΙΒΥΝΕ: $rise" 'Yellow'; $script:rises[$rn] = "$rise [$Supplier $InvoiceNo, $InvoiceDate]"
+  $rs = Num $row['Λιανική']
+  if (-not $line.NoSale -and $rs -gt [decimal]0.02) { $script:dearer[$rn] = @{ Name = $rn; Barcode = "$(@($line.Barcodes)[0])"; Old = [double]$oldCost; New = [double]([decimal]$line.Total / [decimal]$line.Qty); Sale = [double]$rs; Vat = [double][Math]::Round($vat1, 4); From = "$Supplier $InvoiceNo ($InvoiceDate)" } }
+}
 function Add-Line($win, [int]$procId, $line) {
   $count = (Lines-Of $win).Count
   if (-not (Load-Card $win $procId $line)) { return $false }
@@ -785,13 +869,7 @@ function Add-Line($win, [int]$procId, $line) {
       $hit = Line-Hit $rows $line
       if ($hit.Count -ne 1 -or -not (Line-Good $hit[0] $line)) { throw "$($line.Name): η γραμμή που μπήκε δεν έχει το σωστό όνομα ή τα σωστά ποσά." }
       Log "ΜΠΗΚΕ: $($hit[0]['ΚΩΔ']) $($hit[0]['Περιγραφή']) | $($line.Qty) τεμ. | $(Dec (Num $hit[0]['Σύνολο'])) €" 'Green'
-      $net1 = Num $hit[0]['Σύνολο']; $vat1 = [decimal]0; if ($net1) { $vat1 = (Num $hit[0]['Σύνολο με ΦΠΑ']) / $net1 - 1 }
-      $rise = Price-Rise "$($hit[0]['Περιγραφή'])".Trim() $oldCost ([decimal]$line.Total / [decimal]$line.Qty) $(if ($line.NoSale) { $null } else { Num $hit[0]['Λιανική'] }) $vat1
-      if ($rise) {
-        $rn = "$($hit[0]['Περιγραφή'])".Trim(); Log "   ΑΚΡΙΒΥΝΕ: $rise" 'Yellow'; $script:rises[$rn] = "$rise [$Supplier $InvoiceNo, $InvoiceDate]"
-        $rs = Num $hit[0]['Λιανική']
-        if (-not $line.NoSale -and $rs -gt [decimal]0.02) { $script:dearer[$rn] = @{ Name = $rn; Barcode = "$(@($line.Barcodes)[0])"; Old = [double]$oldCost; New = [double]([decimal]$line.Total / [decimal]$line.Qty); Sale = [double]$rs; Vat = [double][Math]::Round($vat1, 4); From = "$Supplier $InvoiceNo ($InvoiceDate)" } }
-      }
+      Note-Rise $hit[0] $line $oldCost
       Sync-Code $win $procId $line $hit[0]
       return $true
     }
@@ -905,6 +983,8 @@ function Match-Draft($rows, $list) {
   }
   foreach ($r in $rest) {
     $m = @($list | Where-Object { $used -notcontains $_.Name -and (Name-Fits "$($r['Περιγραφή'])" $_.Name) -and (Line-Good $r $_) })
+    # Άλλο όνομα, αλλά ο ίδιος κωδικός προμηθευτή και τα ίδια ποσά: η κάρτα που έχει δέσει το ίδιο το Kiosk Manager
+    if (-not $m.Count) { $k = Code-Key "$($r['ΚΩΔ'])"; $m = @($list | Where-Object { $used -notcontains $_.Name -and $k -and $_.Code -and (Code-Key ([string]$_.Code)) -eq $k -and (Line-Good $r $_) }); if ($m.Count -eq 1) { Log "   Ο κωδικός $($r['ΚΩΔ']) είναι δεμένος στο «$("$($r['Περιγραφή'])".Trim())» (περίμενα «$($m[0].Name)»), κρατάω του Kiosk Manager" 'Yellow' } }
     if ($m.Count -ne 1) { return "$($r['ΚΩΔ']) $($r['Περιγραφή'])" }
     $m[0] | Add-Member -NotePropertyName Card -NotePropertyValue "$($r['Περιγραφή'])".Trim() -Force; $used += $m[0].Name
   }
@@ -914,14 +994,19 @@ function Match-Draft($rows, $list) {
 function Enter-Invoice($main, [int]$procId, $sup) {
   $win = $null; $script:dear = @()
   $f = Find-Form $procId
-  if ($f.Count -eq 1) { $win = $f[0]; Log 'Συνεχίζω το πρόχειρο που είναι ήδη ανοιχτό.' } elseif ($sup.Draft) { $win = Open-Draft $main $procId $sup } else { $win = New-Draft $main $procId $sup.Code }
+  if ($f.Count -eq 1) { $win = $f[0]; Log 'Συνεχίζω το πρόχειρο που είναι ήδη ανοιχτό.' } elseif ($sup.Draft) { $win = Open-Draft $main $procId $sup }
+  elseif ($Mark -and (Kiosk-Draft $main $procId $Mark $InvoiceDate)) {
+    $n = Count-Drafts $main $procId $sup
+    if ($n.All -and $n.Own -ne 1) { throw "ΑΚΡΗ: Βρήκα $($n.All) πρόχειρα με αυτόν τον αριθμό ($($n.Who)). Δεν άνοιξα κανένα. Δεν άνοιξα πρόχειρο." }
+    if ($n.Own -eq 1) { $sup.Draft = $true; $win = Open-Draft $main $procId $sup } else { Log '   Το Kiosk Manager δεν έφτιαξε πρόχειρο, το γράφω γραμμή γραμμή' 'Yellow'; $win = New-Draft $main $procId $sup.Code }
+  } else { $win = New-Draft $main $procId $sup.Code }
   $rows = Lines-Of $win
   $left = Match-Draft $rows $Lines
   if ($left) { throw "ΑΚΡΗ: Το πρόχειρο έχει γραμμή που δεν είναι του τιμολογίου: $left" }
   $miss = @()
   foreach ($line in $Lines) {
     $old = Line-Hit (Lines-Of $win) $line
-    if ($old.Count) { if ($old.Count -eq 1 -and -not (Get-Dialog $procId).Count) { Sync-Code $win $procId $line $old[0] }; continue }
+    if ($old.Count) { if ($old.Count -eq 1 -and $line.OldCost) { Note-Rise $old[0] $line $line.OldCost }; if ($old.Count -eq 1 -and -not (Get-Dialog $procId).Count) { Sync-Code $win $procId $line $old[0] }; continue }
     if (-not (Add-Line $win $procId $line)) { $miss += $line; Log "ΔΕΝ ΒΡΕΘΗΚΕ στο Kiosk Manager: $($line.Name) ($($line.InvText))" 'Yellow' }
   }
   $rows = Lines-Of $win; $sum = [decimal]0; $low = @()
@@ -1154,21 +1239,70 @@ function Past-Docs($docs, $have) {
   }
   return , @(@($first | Select-Object -First 80) + @($rest | Select-Object -First ([Math]::Max(0, 40 - $first.Count))))
 }
+function Open-MyData($main, [int]$procId) {
+  # Το πλακίδιο myDATA δεν έχει κείμενο: είναι αμέσως δεξιά από την «Κίνηση ταμείου»
+  if (-not [IpWin2]::Front($main)) { throw 'Δεν ήρθε μπροστά το Kiosk Manager.' }
+  $kids = [IpWin2]::Kids($main); $kin = @($kids | Where-Object { $_.Text.Trim() -eq 'Κίνηση ταμείου' })
+  if ($kin.Count -ne 1) { throw 'Δεν βρήκα το «Κίνηση ταμείου», άρα ούτε το πλακίδιο myDATA.' }
+  $kw = $kin[0].R - $kin[0].L; $y = [int](($kin[0].T + $kin[0].B) / 2)
+  $tile = @($kids | Where-Object { $_.L -ge ($kin[0].R - 4) -and $_.L -le ($kin[0].R + $kw) -and $_.T -le $y -and $_.B -ge $y -and ($_.R - $_.L) -gt 0.5 * $kw -and ($_.R - $_.L) -lt 2 * $kw } | Sort-Object L)
+  if (-not $tile.Count) { throw 'Αυτό το Kiosk Manager δεν έχει πλακίδιο myDATA.' }
+  if (-not [IpWin2]::ClickPid([uint32]$procId, [int](($tile[0].L + $tile[0].R) / 2), $y)) { throw 'Κάτι είναι πάνω από το πλακίδιο myDATA.' }
+  return (Wait-Window 'myDATA Live' $procId)
+}
+# Το ίδιο το Kiosk Manager φτιάχνει το πρόχειρο από το myDATA: δεξί κλικ στο τιμολόγιο, «καταχώρηση σαν παραγγελία-αγορά (με ανάλυση)» (βίντεο ιδιοκτήτη, Βούλα 29/12/2026 23:32).
+# Βάζει μόνο του κάρτες και τεμάχια από τους κωδικούς του προμηθευτή. $true αν το ζήτησε και απάντησε. $false αν δεν ζητήθηκε τίποτα, οπότε το πρόχειρο γράφεται με το χέρι.
+function Menu-Item([int]$procId, $known, [string]$like) {
+  foreach ($h in @([IpWin2]::Tops() | Where-Object { [IpWin2]::Pid($_) -eq $procId -and $known -notcontains $_ })) {
+    try { $el = $AE::FromHandle($h) } catch { continue }
+    $m = @($el.FindAll($TS::Descendants, [Windows.Automation.Condition]::TrueCondition) | Where-Object { "$($_.Current.Name)".Trim() -like $like -and -not $_.Current.BoundingRectangle.IsEmpty })
+    if ($m.Count) { return $m[0] }
+  }
+  return $null
+}
+function Kiosk-Draft($main, [int]$procId, [string]$mark, [string]$date) {
+  $w = $null; $day = To-Date $date; if (-not $day) { return $false }
+  try {
+    try { $w = Open-MyData $main $procId } catch { Log "   Το πρόχειρο θα γραφτεί γραμμή γραμμή: $($_.Exception.Message)" 'Yellow'; return $false }
+    $row = @((Search $w $day.AddDays(-1) (Get-Date).Date 'Mark') | Where-Object { "$($_.Cells['Mark'])".Trim() -eq $mark })
+    if ($row.Count -ne 1) { Log "   Στο myDATA βρήκα $($row.Count) γραμμές με αυτό το ΜΑΡΚ, γράφω το πρόχειρο γραμμή γραμμή" 'Yellow'; return $false }
+    $el = $row[0].El; $p = $null; if ($el.TryGetCurrentPattern([Windows.Automation.ScrollItemPattern]::Pattern, [ref]$p)) { try { $p.ScrollIntoView() } catch { }; Start-Sleep -Milliseconds 500 }
+    $c = @($el.FindAll($TS::Children, (Cond ($AE::NameProperty) 'Ημερομηνία')))[0]; $at = $null; if ($c) { $at = Rect-Of $c }; if (-not $at) { Log '   Η γραμμή δεν φαίνεται στη λίστα του myDATA' 'Yellow'; return $false }
+    $known = @([IpWin2]::Tops()); $before = Mine $procId; $null = [IpWin2]::Front($w)
+    if (-not [IpWin2]::RightClickPid([uint32]$procId, [int](($at.L + $at.R) / 2), [int](($at.T + $at.B) / 2))) { Log '   Κάτι είναι πάνω από τη γραμμή του myDATA' 'Yellow'; return $false }
+    $item = $null; for ($i = 0; $i -lt 8 -and -not $item; $i++) { Start-Sleep -Milliseconds 400; $item = Menu-Item $procId $known 'καταχώρηση σαν παραγγελία*' }
+    if (-not $item) {
+      foreach ($h in @([IpWin2]::Tops() | Where-Object { [IpWin2]::Pid($_) -eq $procId -and $known -notcontains $_ })) { Describe $h }
+      [Windows.Forms.SendKeys]::SendWait('{ESC}'); Start-Sleep -Milliseconds 500; Log '   Δεν διάβασα το μενού του δεξιού κλικ, γράφω το πρόχειρο γραμμή γραμμή' 'Yellow'; return $false
+    }
+    $q = $item.Current.BoundingRectangle; Log "   myDATA: $($item.Current.Name)"
+    if (-not [IpWin2]::ClickPid([uint32]$procId, [int]($q.Left + $q.Width / 2), [int]($q.Top + $q.Height / 2))) { [Windows.Forms.SendKeys]::SendWait('{ESC}'); return $false }
+    # Από εδώ και κάτω το Kiosk Manager έχει πάρει την εντολή: δεν ξαναγράφει ποτέ δεύτερο πρόχειρο χωρίς να κοιτάξει
+    for ($i = 0; $i -lt 90; $i++) {
+      Start-Sleep -Milliseconds 700
+      foreach ($h in (Fresh $procId $before)) {
+        $k = [IpWin2]::Kids($h); $ok = @($k | Where-Object { $_.Cls -eq 'Button' }); if (-not $ok.Count) { continue }
+        $text = (@($k | Where-Object { $_.Cls -eq 'Static' -and $_.Text.Trim() } | ForEach-Object { $_.Text }) -join ' ') -replace '\s+', ' '
+        if ($ok.Count -ne 1) { Describe $h; throw "Το Kiosk Manager ρώτησε κάτι για την καταχώρηση από το myDATA και δεν απάντησα: «$text»" }
+        Log "   Kiosk Manager: $text"; $null = [IpWin2]::Front($h); Safe-Press $ok[0]; for ($z = 0; $z -lt 20 -and [IpWin2]::IsWindowVisible($h); $z++) { Start-Sleep -Milliseconds 300 }
+        if ([IpWin2]::IsWindowVisible($h)) { throw 'Το μήνυμα της καταχώρησης δεν έκλεισε.' }; return $true
+      }
+    }
+    throw 'Το Kiosk Manager δεν απάντησε στην καταχώρηση από το myDATA σε ένα λεπτό.'
+  } finally { if ($w) { [IpWin2]::Shut($w); Start-Sleep -Seconds 1 } }
+}
+# Μετά την καταχώρηση από το myDATA: πόσα πρόχειρα έχουν αυτόν τον αριθμό, και πόσα από αυτά είναι του προμηθευτή
+function Count-Drafts($main, [int]$procId, $sup) {
+  $o = Open-Orders $main $procId; $m = @($o.Rows | Where-Object { (Bare "$($_.Cells['Αρ. τιμολογίου'])") -eq (Bare $InvoiceNo) }); Close-Orders $procId
+  return @{ All = $m.Count; Own = @($m | Where-Object { "$($_.Cells['Προμηθευτής'])".Trim() -eq $sup.Name }).Count; Who = (@($m | ForEach-Object { "$($_.Cells['Προμηθευτής'])".Trim() }) -join ', ') }
+}
 function Read-MyData($main, [int]$procId, [string]$start = '', $have = @()) {
   $to = (Get-Date).Date; $from = Start-Day $to $start; $script:opened = @(); $w = $null
   try {
     $e = Load-Entered $main $procId
     $suppliers = @($e.Sup | ForEach-Object { @{ Code = "$($_['Κωδικός'])".Trim(); Afm = "$($_['ΑΦΜ'])".Trim() } })
     $entered = @($e.Ent | ForEach-Object { @{ Number = "$($_['Παραστατικό'])"; Date = To-Date "$($_['Ημερομηνία'])"; Code = "$($_['Κωδικός'])".Trim(); Net = Num "$($_['Σύνολο αξίας'])"; Mark = "$($_['ΜΑΡΚ'])".Trim() } })
-    # Το πλακίδιο myDATA δεν έχει κείμενο: είναι αμέσως δεξιά από την «Κίνηση ταμείου»
-    if (-not [IpWin2]::Front($main)) { throw 'Δεν ήρθε μπροστά το Kiosk Manager.' }
-    $kids = [IpWin2]::Kids($main); $kin = @($kids | Where-Object { $_.Text.Trim() -eq 'Κίνηση ταμείου' })
-    if ($kin.Count -ne 1) { throw 'Δεν βρήκα το «Κίνηση ταμείου», άρα ούτε το πλακίδιο myDATA.' }
-    $kw = $kin[0].R - $kin[0].L; $y = [int](($kin[0].T + $kin[0].B) / 2)
-    $tile = @($kids | Where-Object { $_.L -ge ($kin[0].R - 4) -and $_.L -le ($kin[0].R + $kw) -and $_.T -le $y -and $_.B -ge $y -and ($_.R - $_.L) -gt 0.5 * $kw -and ($_.R - $_.L) -lt 2 * $kw } | Sort-Object L)
-    if (-not $tile.Count) { throw 'Αυτό το Kiosk Manager δεν έχει πλακίδιο myDATA.' }
-    if (-not [IpWin2]::ClickPid([uint32]$procId, [int](($tile[0].L + $tile[0].R) / 2), $y)) { throw 'Κάτι είναι πάνω από το πλακίδιο myDATA.' }
-    $w = Wait-Window 'myDATA Live' $procId
+    $w = Open-MyData $main $procId
     $fresh = $to.AddDays(-10); if ($from -gt $fresh) { $fresh = $from }; $null = Get-Fresh-MyData $w $procId $fresh $to
     $docs = @((Search $w $from $to 'Mark') | ForEach-Object { $c = $_.Cells
       @{ Cells = $c; El = $_.El; Mark = "$($c['Mark'])".Trim(); Afm = "$($c['ΑΦΜ'])".Trim(); Number = "$($c['αριθμός'])".Trim(); Date = To-Date "$($c['Ημερομηνία'])"; Type = "$($c['InvoiceType'])".Trim(); Net = Num "$($c['καθ. αξία'])"; Lines = @() } })
@@ -1656,7 +1790,7 @@ try {
   if ($resumed -and $resumedOk) { $done += @{ Number = $resumed.Number; Code = (Find-Supplier $state $resumed).Code } }
   foreach ($v in $Invoices) {
     if ($resumed -and $v.Number -eq $resumed.Number -and $v.Afm -eq $resumed.Afm) { continue }
-    $InvoiceNo = $v.Number; $InvoiceDate = $v.Date; $Lines = @($v.Lines)
+    $InvoiceNo = $v.Number; $InvoiceDate = $v.Date; $Lines = @($v.Lines); $Mark = [string]$v.Mark
     $Net = [decimal]$v.Net; $Vat = [decimal]$v.Vat; $Gross = [decimal]$v.Gross
     try { $s1 = Find-Supplier $state $v } catch { $aside += "$($v.Label) $($v.Number) ($($v.Date)): $($_.Exception.Message -replace '^ΑΚΡΗ: ', '')"; Log "ΣΤΗΝ ΑΚΡΗ: $($aside[-1])" 'Yellow'; continue }
     $Supplier = $s1.Name
