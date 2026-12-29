@@ -263,20 +263,39 @@ export function photoInvoice(p, match, {why = [], barcodes = new Map(), twins = 
 export async function preparePhoto(bytes) {
   return sharp(bytes, {limitInputPixels: 60_000_000}).rotate().resize({width: 2600, height: 2600, fit: 'inside', withoutEnlargement: true}).flatten({background: '#fff'}).jpeg({quality: 84}).toBuffer();
 }
-export function createPhotoReader({env = process.env, transport = (...a) => globalThis.fetch(...a), alert = (...a) => providerAccountAlert()(...a)} = {}) {
-  return async images => {
+// Με κλειδί INVOICEPASS_CLAUDE_KEY διαβάζει πρώτα το Claude (πιστώσεις της συνδρομής του ιδιοκτήτη). Αν δεν απαντήσει ή τελειώσουν οι πιστώσεις, διαβάζει η προηγούμενη υπηρεσία.
+export function createPhotoReader({env = process.env, transport = (...a) => globalThis.fetch(...a), alert = (...a) => providerAccountAlert()(...a), log = (...a) => console.error(...a)} = {}) {
+  const unread = () => Object.assign(new Error('Η φωτογραφία δεν διαβάστηκε. Βγάλ’ την ξανά, ίσια και με καλό φως.'), {retry: false});
+  const away = () => Object.assign(new Error('Η υπηρεσία που διαβάζει τις φωτογραφίες δεν απάντησε. Ξαναδοκίμασε σε λίγο.'), {retry: true});
+  const result = (text, usage) => {try {return {photo: parsed.parse(JSON.parse(text)), usage};} catch {throw unread();}};
+  async function claude(images) {
+    const model = env.INVOICEPASS_CLAUDE_MODEL || 'claude-sonnet-5-6';
+    const response = await transport('https://api.anthropic.com/v1/messages', {method: 'POST', headers: {'x-api-key': env.INVOICEPASS_CLAUDE_KEY, 'anthropic-version': '2026-10-21', 'Content-Type': 'application/json'}, signal: AbortSignal.timeout(100_000),
+      body: JSON.stringify({model, max_tokens: 16_000, system: INSTRUCTIONS, messages: [{role: 'user', content: [...images.map(b => ({type: 'image', source: {type: 'base64', media_type: 'image/jpeg', data: b.toString('base64')}})), {type: 'text', text: 'Διάβασε το παραστατικό.'}]}],
+        output_config: {format: {type: 'json_schema', schema: photoSchema}}})});
+    const raw = await response.json().catch(() => ({})); if (!response.ok) throw Object.assign(away(), {status: response.status, code: raw?.error?.type ?? null});
+    if (raw.stop_reason !== 'end_turn') throw Object.assign(unread(), {code: raw.stop_reason ?? null});
+    return result((raw.content || []).filter(x => x.type === 'text').map(x => x.text).join(''), {model, input: raw.usage?.input_tokens ?? null, output: raw.usage?.output_tokens ?? null});
+  }
+  async function openai(images) {
     const model = env.INVOICEPASS_PHOTO_MODEL || env.OPENAI_INVOICE_MODEL || 'gpt-5.6-sol';
-    if (!env.OPENAI_API_KEY) throw Object.assign(new Error('Το διάβασμα φωτογραφιών δεν είναι ενεργό.'), {retry: false});
     const response = await transport('https://api.openai.com/v1/responses', {method: 'POST', headers: {Authorization: `Bearer ${env.OPENAI_API_KEY}`, 'Content-Type': 'application/json'}, signal: AbortSignal.timeout(150_000),
       body: JSON.stringify({model, reasoning: {effort: 'low'}, max_output_tokens: 16_000, store: false, instructions: INSTRUCTIONS,
         input: [{role: 'user', content: [{type: 'input_text', text: 'Διάβασε το παραστατικό.'}, ...images.map(b => ({type: 'input_image', image_url: `data:image/jpeg;base64,${b.toString('base64')}`, detail: 'high'}))]}],
         text: {format: {type: 'json_schema', name: 'purchase_invoice_photo', strict: true, schema: photoSchema}}})});
     const raw = await response.json().catch(() => ({}));
-    if (!response.ok) {await alert({httpStatus: response.status, raw, feature: 'INVOICEPASS_PHOTO'}).catch(() => null); throw Object.assign(new Error('Η υπηρεσία που διαβάζει τις φωτογραφίες δεν απάντησε. Ξαναδοκίμασε σε λίγο.'), {retry: true});}
-    const text = (raw.output || []).flatMap(x => x.content || []).filter(x => x.type === 'output_text').map(x => x.text).join('') || raw.output_text;
-    try {
-      if (raw.status === 'incomplete') throw new Error('incomplete');
-      return {photo: parsed.parse(JSON.parse(text)), usage: {model, input: raw.usage?.input_tokens ?? null, output: raw.usage?.output_tokens ?? null}};
-    } catch {throw Object.assign(new Error('Η φωτογραφία δεν διαβάστηκε. Βγάλ’ την ξανά, ίσια και με καλό φως.'), {retry: false});}
+    if (!response.ok) {await alert({httpStatus: response.status, raw, feature: 'INVOICEPASS_PHOTO'}).catch(() => null); throw away();}
+    if (raw.status === 'incomplete') throw unread();
+    return result((raw.output || []).flatMap(x => x.content || []).filter(x => x.type === 'output_text').map(x => x.text).join('') || raw.output_text, {model, input: raw.usage?.input_tokens ?? null, output: raw.usage?.output_tokens ?? null});
+  }
+  return async images => {
+    if (!env.INVOICEPASS_CLAUDE_KEY && !env.OPENAI_API_KEY) throw Object.assign(new Error('Το διάβασμα φωτογραφιών δεν είναι ενεργό.'), {retry: false});
+    if (!env.INVOICEPASS_CLAUDE_KEY) return openai(images);
+    try {return await claude(images);} catch (error) {
+      // Χωρίς το περιεχόμενο της απάντησης ή το κλειδί: μόνο τι είδους σφάλμα ήταν
+      log('INVOICEPASS_CLAUDE_READ_FAILED', JSON.stringify({status: error.status ?? null, code: error.code ?? error.name ?? null}));
+      if (!env.OPENAI_API_KEY) throw typeof error.retry === 'boolean' ? error : away();
+      return openai(images);
+    }
   };
 }
