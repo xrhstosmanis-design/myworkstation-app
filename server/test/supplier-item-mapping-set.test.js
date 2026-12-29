@@ -26,7 +26,7 @@ test("mapping set: new, change product, unchanged, refused; audited; codes norma
   assert.equal(r.body.done,2);assert.equal(r.body.unchanged,1);assert.equal(r.body.refused,2);
   assert.equal(r.body.results[0].supplierItemCode,"N9");assert.equal(r.body.results[0].created,true);
   assert.equal(r.body.results[1].previousProductId,"p1");
-  assert.equal(db.writes.filter(w=>w.includes('INSERT INTO "StoreOperatorAudit"')).length,2);
+  assert.equal(db.writes.filter(w=>w.includes('INSERT INTO "StoreOperatorAudit"')).length,3,"an explicitly confirmed unchanged mapping is recorded too");
   assert.equal(db.writes.filter(w=>w.includes('INSERT INTO "SupplierProductMapping"')).length,1);
   assert.equal(db.writes.filter(w=>w.includes('UPDATE "SupplierProductMapping"')).length,1);
 });

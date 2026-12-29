@@ -1413,6 +1413,10 @@ Owner: σελίδα Claude. Branch `feat/invoicepass-auto-20261229`. Λεπτο�
 
 Owner: σελίδα Claude. Branch `feat/invoicepass-central-20261229`. Λεπτομέρειες: `CHECKPOINTS/CHANGES/2026-12-29-invoicepass-central.md`.
 
+## 30/12/2026 — Πιστωτικά χωρίς ανάλυση ΦΠΑ και επιβεβαίωση κάρτας · ASSIGNED Claude · AWAITING LAB
+
+Branch `fix/panormou-credits-cards-20261230`. ΠΑΝΟΡΜΟΥ: 64 πιστωτικά. [Checkpoint](CHANGES/2026-12-30-value-credit-mydata-amounts.md)
+
 ## 29/12/2026 — InvoicePass 1.17: κάρτες από τον κωδικό του προμηθευτή, φάκελος φωτογραφιών ανά κατάστημα · CODE / AWAITING CI · LAB NOT TESTED
 
 Owner: σελίδα Claude. Branch `feat/invoicepass-codes-20261229`. Λεπτομέρειες: `CHECKPOINTS/CHANGES/2026-12-29-invoicepass-codes.md`.

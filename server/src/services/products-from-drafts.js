@@ -30,7 +30,7 @@ async function buildPlan(tx,{companyId,storeId,content}){
   for(const vat of vats){
     const mine=own.get(vat);
     if(mine){if(mine.active)suppliers.set(vat,{id:mine.id,name:mine.name,isNew:false});else skipped.push(`${mine.name} (${vat}): ανενεργός προμηθευτής`);continue}
-    const name=(known.find(s=>s.taxId===vat&&s.active)?.name||invoiceIssuerName(xmlBy.get(sample.get(vat)))||"").trim().slice(0,180);
+    const name=(known.find(s=>s.taxId===vat&&s.active)?.name||invoiceIssuerName(xmlBy.get(sample.get(vat)))||"").replace(/\s+/g," ").trim().slice(0,180);
     if(name)suppliers.set(vat,{id:null,name,isNew:true});else skipped.push(`ΑΦΜ ${vat}: το myDATA δεν γράφει επωνυμία`);
   }
   // Πρόχειρο που έχει ήδη άλλον προμηθευτή μένει όπως είναι.
@@ -118,7 +118,10 @@ export async function productsFromDrafts(prisma,{companyId,storeId,content,finge
       if(m.length)await tx.$executeRaw`INSERT INTO "SupplierProductMapping" ("id","companyId","supplierId","supplierItemCode","productId","lastDescription","unitsPerPackage","usageCount","confirmedByUserId")
         SELECT x.i,${companyId},x.s,x.c,x.p,x.n,NULLIF(x.u,'')::numeric,0,${actorId} FROM unnest(${m.map(r=>r.id)}::text[],${m.map(r=>r.supplier)}::text[],${m.map(r=>r.code)}::text[],${m.map(r=>r.product)}::text[],${m.map(r=>r.name)}::text[],${m.map(r=>text(r.units))}::text[]) AS x(i,s,c,p,n,u)`;
       const l=cards.flatMap(c=>c.groups.flatMap(g=>g.assign.map(a=>({...a,product:c.id}))));
-      const done=Number(await tx.$executeRaw`UPDATE "PurchaseOrderLine" t SET "productId"=x.p,"invoiceUnit"=x.u,"stockUnitsPerInvoiceUnit"=x.n::numeric,"resolutionStatus"='MATCHED',"updatedAt"=NOW()
+      // Γραμμή «κιλών» με ακέραια ποσότητα (π.χ. 4 σακούλες πάγου) γίνεται κανονική γραμμή τεμαχίων, όπως όταν διαλέγεις είδος με το χέρι.
+      const done=Number(await tx.$executeRaw`UPDATE "PurchaseOrderLine" t SET "productId"=x.p,"stockUnitsPerInvoiceUnit"=x.n::numeric,
+          "invoiceUnit"=CASE WHEN t."printedMeasureUnit" IS NOT NULL AND t."quantity"=TRUNC(t."quantity") AND x.n::numeric<=1 THEN 'PIECE' ELSE x.u END,
+          "printedMeasureUnit"=CASE WHEN t."quantity"=TRUNC(t."quantity") THEN NULL ELSE t."printedMeasureUnit" END,"resolutionStatus"='MATCHED',"updatedAt"=NOW()
         FROM unnest(${l.map(r=>r.id)}::text[],${l.map(r=>r.product)}::text[],${l.map(r=>r.unit)}::text[],${l.map(r=>text(r.units))}::text[]) AS x(i,p,u,n) WHERE t."id"=x.i AND t."productId" IS NULL`);
       if(done!==l.length)throw refuse(409,"Κάποια γραμμή άλλαξε στο μεταξύ. Δεν έγινε τίποτα.");
     }

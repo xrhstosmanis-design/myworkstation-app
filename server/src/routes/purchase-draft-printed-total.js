@@ -6,6 +6,7 @@ import crypto from "crypto";
 import {z} from "zod";
 import {prisma} from "../prisma.js";
 import {lockInvoiceStore} from "../lib/invoice-common-draft.js";
+import {creditHeaderAmounts} from "../lib/credit-header-amounts.js";
 
 const roles=new Set(["SUPER_ADMIN","OWNER","ADMIN","MANAGER"]);
 const allowed=req=>req.user?.staffAccess!==true&&req.user?.tokenType!=="STORE_OPERATOR"&&roles.has(req.user?.role);
@@ -28,7 +29,7 @@ export function createPurchaseDraftPrintedTotalHandler({db=prisma,preview=false}
         WHERE o."id"=${String(req.params.orderId||"")} AND o."companyId"=${req.user.companyId} AND o."storeId"=${storeId} LIMIT 1`;
       if(!row)return res.sendStatus(404);
       return res.json({ok:true,orderId:row.id,status:row.status,invoiceNumber:row.invoiceNumber||null,documentType:row.documentType||null,documentStatus:row.documentStatus||null,
-        header:row.totalGross==null?null:{totalNet:Number(row.totalNet),totalVat:Number(row.totalVat),totalGross:Number(row.totalGross)},lineCount:row.lineCount});
+        header:row.totalGross==null?null:await creditHeaderAmounts(db,{companyId:req.user.companyId,storeId,orderId:row.id,doc:row}),lineCount:row.lineCount});
     }
     const raw=preview?{storeId:req.query.storeId,totalGross:Number(req.query.totalGross),reason:"προεπισκόπηση",
       ...(req.query.totalNet!==undefined?{totalNet:Number(req.query.totalNet),totalVat:Number(req.query.totalVat)}:{})}:req.body||{};

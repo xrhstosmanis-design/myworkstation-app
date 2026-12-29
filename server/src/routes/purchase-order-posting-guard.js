@@ -547,7 +547,7 @@ router.patch("/:orderId",async(req,res,next)=>{
       }
 
       return {ok:true};
-    });
+    },{timeout:30000});
     res.json(result);
   }catch(error){
     if(error?.status===409&&error?.duplicate)return res.status(409).json({error:error.message,duplicate:error.duplicate});

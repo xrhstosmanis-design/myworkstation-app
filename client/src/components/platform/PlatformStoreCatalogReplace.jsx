@@ -1,6 +1,7 @@
 import React,{useEffect,useMemo,useState} from "react";
 import {createPortal} from "react-dom";
 import {RefreshCcw,XCircle} from "lucide-react";
+import "./platform-promo-modal.css";
 
 const api=async(path,options={})=>{const token=localStorage.getItem("token");const r=await fetch(path,{...options,headers:{"Content-Type":"application/json",...(token?{Authorization:`Bearer ${token}`}:{}),...(options.headers||{})}});const d=await r.json().catch(()=>({}));if(!r.ok)throw Error(d.error||`Σφάλμα ${r.status}`);return d};
 const base="/api/platform/master-catalog/catalog-replace";
