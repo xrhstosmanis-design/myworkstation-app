@@ -300,7 +300,7 @@ export function createInvoicePassRouter({db = prisma, authenticate = auth, store
     const token = req.get("authorization")?.match(/^Bearer ([A-Za-z0-9_-]{43})$/)?.[1];
     if (!token) return res.status(401).json({error: "Ο υπολογιστής δεν είναι συνδεδεμένος."});
     await ensure();
-    const [d] = await db.$queryRaw`SELECT d."id",d."storeId",d."companyId",k."taxId" AS "taxId",d."name",COALESCE(k."name",s."name") AS "store",(k."active"=FALSE) AS "closed" FROM "InvoicePassDevice" d
+    const [d] = await db.$queryRaw`SELECT d."id",d."storeId",d."companyId",COALESCE(k."taxId",c."taxId") AS "taxId",d."name",COALESCE(k."name",s."name") AS "store",(k."active"=FALSE) AS "closed" FROM "InvoicePassDevice" d
       LEFT JOIN "InvoicePassClient" k ON k."id"=d."storeId"
       LEFT JOIN "Store" s ON s."id"=d."storeId" AND s."companyId"=d."companyId" LEFT JOIN "Company" c ON c."id"=s."companyId"
       WHERE d."deviceHash"=${hash(token)} AND d."revokedAt" IS NULL AND (k."id" IS NOT NULL OR (s."active"=TRUE AND c."active"=TRUE))`;
@@ -442,8 +442,8 @@ export function createInvoicePassRouter({db = prisma, authenticate = auth, store
   const phone = run(async (req, res, next) => {
     const token = req.get("authorization")?.match(/^Bearer ([A-Za-z0-9_-]{43})$/)?.[1]; if (!token) return res.status(401).json({error: "Σκάναρε ξανά το QR του καταστήματος."});
     await ensure();
-    const [p] = await db.$queryRaw`SELECT p."storeId",p."companyId",k."taxId",COALESCE(k."name",s."name") AS "store" FROM "InvoicePassPhone" p LEFT JOIN "InvoicePassClient" k ON k."id"=p."storeId"
-      LEFT JOIN "Store" s ON s."id"=p."storeId" AND s."companyId"=p."companyId" WHERE p."token"=${token} AND ((k."id" IS NOT NULL AND k."active"=TRUE) OR (k."id" IS NULL AND s."active"=TRUE))`;
+    const [p] = await db.$queryRaw`SELECT p."storeId",p."companyId",COALESCE(k."taxId",c."taxId") AS "taxId",COALESCE(k."name",s."name") AS "store" FROM "InvoicePassPhone" p LEFT JOIN "InvoicePassClient" k ON k."id"=p."storeId"
+      LEFT JOIN "Store" s ON s."id"=p."storeId" AND s."companyId"=p."companyId" LEFT JOIN "Company" c ON c."id"=s."companyId" WHERE p."token"=${token} AND ((k."id" IS NOT NULL AND k."active"=TRUE) OR (k."id" IS NULL AND s."active"=TRUE))`;
     if (!p) return res.status(401).json({error: "Αυτό το QR δεν ισχύει πια. Σκάναρε το καινούριο."});
     req.ipPhone = p; next();
   });

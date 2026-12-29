@@ -68,9 +68,9 @@ test('InvoicePass over HTTP/PG: pairing once, own store only, one runner, repeat
   const db = new PrismaClient({datasources: {db: {url: url.href}}}); let server;
   try {
     await admin.$executeRawUnsafe(`CREATE SCHEMA "${schema}"`);
-    await db.$executeRawUnsafe(`CREATE TABLE "Company"("id" text PRIMARY KEY,"active" boolean)`);
+    await db.$executeRawUnsafe(`CREATE TABLE "Company"("id" text PRIMARY KEY,"taxId" text,"active" boolean)`);
     await db.$executeRawUnsafe(`CREATE TABLE "Store"("id" text PRIMARY KEY,"name" text,"companyId" text,"active" boolean)`);
-    await db.$executeRaw`INSERT INTO "Company" VALUES ('a',true),('b',true)`;
+    await db.$executeRaw`INSERT INTO "Company" VALUES ('a',NULL,true),('b',NULL,true)`;
     await db.$executeRaw`INSERT INTO "Store" VALUES ('kat','ΚΑΤ','a',true),('other','ΑΛΛΟ','a',true),('foreign','ΞΕΝΟ','b',true)`;
     const users = {owner: {id: 'u1', role: 'OWNER', companyId: 'a'}, foreign: {id: 'u2', role: 'OWNER', companyId: 'b'}, manager: {id: 'u3', role: 'MANAGER', companyId: 'a', storeId: 'kat'},
       staff: {id: 'u4', role: 'OWNER', companyId: 'a', staffAccess: true}, pos: {id: 'u5', role: 'OWNER', companyId: 'a', tokenType: 'STORE_OPERATOR'}, root: {id: 'u6', role: 'SUPER_ADMIN'}};

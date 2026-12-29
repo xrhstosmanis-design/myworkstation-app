@@ -24,6 +24,8 @@
     try {const r = await call('foto/send', {images: pages.map(p => p.split(',')[1])}); pages.length = 0; draw(); say(r.again ? 'Αυτή η φωτογραφία είχε ήδη σταλεί.' : 'Στάλθηκε! Μπορείς να βγάλεις το επόμενο.', 'ok'); load();}
     catch (x) {say(x.message, 'bad');} finally {$('send').disabled = false;}
   };
+  // Κινητό σε «Ιστότοπος για υπολογιστές»: η σελίδα βγαίνει πιο φαρδιά από την οθόνη, οπότε μεγαλώνει ώστε να χωρά ακριβώς
+  const wide = document.documentElement.clientWidth / screen.width; if (navigator.maxTouchPoints && wide > 1.3) document.documentElement.style.zoom = wide;
   let timer; const load = async () => {
     clearTimeout(timer);
     try {
