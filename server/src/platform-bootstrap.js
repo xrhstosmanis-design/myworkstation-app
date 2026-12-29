@@ -118,21 +118,22 @@ export async function ensurePlatformSchema(){
   const company=await prisma.company.findUnique({where:{id:"pilot-company"}});
   if(!company) throw new Error("Δεν βρέθηκε η πιλοτική εταιρεία pilot-company.");
 
-  await prisma.company.update({
+  // First install only: later name, plan and licence changes belong to Super Admin.
+  if(!company.subscriptionStartsAt)await prisma.company.update({
     where:{id:company.id},
     data:{
       name:"Κυλικείο ΚΑΤ",
       active:true,
       plan:"PILOT",
       licenseStatus:"PILOT",
-      subscriptionStartsAt:company.subscriptionStartsAt||new Date()
+      subscriptionStartsAt:new Date()
     }
   });
 
   for(const moduleKey of katPilotModules){
     await prisma.companyModule.upsert({
       where:{companyId_moduleKey:{companyId:company.id,moduleKey}},
-      update:{active:true},
+      update:{},
       create:{companyId:company.id,moduleKey,active:true,notes:"Αρχικό πιλοτικό module ΚΑΤ"}
     });
   }
