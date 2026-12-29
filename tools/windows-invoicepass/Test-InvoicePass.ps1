@@ -113,7 +113,7 @@ try {
   # Επιλογή κάρτας: ανοίγουν τα αληθινά παράθυρα με ψεύτικο server, και πατιούνται όπως θα τα πατούσε ο χρήστης
   Add-Type -AssemblyName System.Windows.Forms, System.Drawing; $blue = [Drawing.Color]::Blue
   $ast = [Management.Automation.Language.Parser]::ParseFile("$src/InvoicePass.ps1", [ref]$null, [ref]$null)
-  foreach ($fn in $ast.FindAll({ $args[0] -is [Management.Automation.Language.FunctionDefinitionAst] }, $true)) { if ($fn.Name -in 'Font', 'Money', 'Photo-State', 'Card-Text', 'Choose-Card', 'Show-Photo') { . ([scriptblock]::Create($fn.Extent.Text)) } }
+  foreach ($fn in $ast.FindAll({ $args[0] -is [Management.Automation.Language.FunctionDefinitionAst] }, $true)) { if ($fn.Name -in 'Font', 'Money', 'Photo-State', 'Card-Text', 'Choose-Card', 'Show-Photo', 'Ask-Item', 'Made-Items') { . ([scriptblock]::Create($fn.Extent.Text)) } }
   $S = @{ Cfg = @{ Token = 't' } }; $script:calls = New-Object Collections.ArrayList; $script:chosen = $false; $script:seen = @(); $script:ticks = 0; $script:wrong = ''
   function Say([string]$t) { }
   function Load-Photos { }
@@ -145,5 +145,50 @@ try {
   $sentBody = @($script:calls | Where-Object { $_[0] -like '*/choose' })[0]
   Must (-not $script:wrong -and $sentBody -and $sentBody[1] -match '"pieces":12' -and $sentBody[1] -match '"cardCode":"1003975"' -and $sentBody[1] -match '"line":0') "επιλογή κάρτας από το παράθυρο $($script:wrong)"
   Must ($script:seen.Count -ge 2 -and $script:seen[0] -eq 'ΚΡΙΤΣΙΝΙ ΤΥΡΙ' -and $script:seen[-1] -eq '✓ ΜΑΣΤΟΡΑΣ ΚΡΙΚΟΣ ΖΕΑΣ  200g') 'η επιλογή φαίνεται αμέσως στη λίστα'
+  # Νέο είδος: το παράθυρο με την πρόταση, αλλαγή λιανικής και τιμή προσωπικού
+  Must ((Staff-Price 1) -eq 0.95 -and (Staff-Price 1.3) -eq 1.25 -and (Staff-Price 2.5) -eq 2.4 -and (Staff-Price 3.7) -eq 3.5) 'τιμή προσωπικού 5% κάτω, στρογγυλή'
+  Must ((Option-Index @('ΑΝΑΨΥΚΤΙΚΑ', 'ΦΑΓΩΣΙΜΑ') 'Φαγώσιμα') -eq 1 -and (Option-Index @('Α', 'Α') 'Α') -eq -1 -and (Vat-Index @('ΤΜΗΜΑ 1 (13%)', 'ΤΜΗΜΑ 2 (24%)', '0%') 13) -eq 0 -and (Vat-Index @('6,00', '13,00', '24,00') 13) -eq 1 -and (Vat-Index @('13%', '13 % Β') 13) -eq -1 -and (Vat-Index @('ΤΜΗΜΑ 13 (24%)') 13) -eq -1) 'διαλέγει μόνο βέβαιη επιλογή λίστας'
+  $script:ticks = 0; $script:wrong = ''; $script:staff = ''; $tick = New-Object Windows.Forms.Timer; $tick.Interval = 300
+  $tick.Add_Tick({
+    try {
+      $script:ticks++; if ($script:ticks -gt 40) { throw 'δεν έκλεισε το νέο είδος' }; $w = @(@([Windows.Forms.Application]::OpenForms) | Where-Object { $_.Text -like '*Νέο είδος*' }); if (-not $w.Count) { return }
+      $box = @($w[0].Controls | Where-Object { $_ -is [Windows.Forms.TextBox] }); $list = @($w[0].Controls | Where-Object { $_ -is [Windows.Forms.ComboBox] }); $ok = @($w[0].Controls | Where-Object { $_.Text -eq 'Να ανοιχτεί' })[0]
+      if ($script:ticks -eq 2) { $box[2].Focus() | Out-Null; $box[2].Text = '1,00'; $list[1].Focus() | Out-Null; $list[0].SelectedItem = 'ΨΙΛΙΚΑ'; $list[0].SelectedItem = 'ΦΑΓΩΣΙΜΑ'; $list[1].SelectedItem = 'ΣΝΑΚ'; $script:staff = $box[3].Text }
+      if ($script:ticks -eq 4) { $box[3].Text = '0,95'; $ok.PerformClick() }
+      if ($script:ticks -eq 5) { $script:low = @($w[0].Controls | Where-Object { $_.Text -like 'ΠΡΟΣΟΧΗ*' }).Count; $box[2].Text = '2,90'; $box[3].Text = '2,75'; $ok.PerformClick() }
+    } catch { $script:wrong = $_.Exception.Message; $tick.Stop(); foreach ($x in @([Windows.Forms.Application]::OpenForms)) { $x.Close() } }
+  })
+  $tick.Start(); $new = Ask-Item ([pscustomobject]@{ line = 5; text = 'ΚΑΡΥΔΑ ΑΤΟΜΙΚΗ 110gr'; code = 'ΕΙΔΗ-1'; name = 'ΚΑΡΥΔΑ ΑΤΟΜΙΚΗ 110GR'; category = 'ΦΑΓΩΣΙΜΑ'; sub = 'ΓΛΥΚΑ'; vat = 13; cost = 1.2; markup = 107; sale = 2.9; staff = 2.75 }) @([pscustomobject]@{ category = 'ΦΑΓΩΣΙΜΑ'; subs = @('ΓΛΥΚΑ', 'ΣΝΑΚ') }, [pscustomobject]@{ category = 'ΨΙΛΙΚΑ'; subs = @('ΔΙΑΦΟΡΑ') }) '1 από 1'; $tick.Dispose()
+  Must (-not $script:wrong -and $script:low -eq 1 -and $new.Name -eq 'ΚΑΡΥΔΑ ΑΤΟΜΙΚΗ 110GR' -and $new.Category -eq 'ΦΑΓΩΣΙΜΑ' -and $new.Sub -eq 'ΣΝΑΚ' -and $new.Sale -eq 2.9 -and $new.Staff -eq 2.75 -and $new.Vat -eq 13 -and $new.Line -eq 5 -and -not $new.Barcode) "νέο είδος: ο χρήστης βλέπει, αλλάζει και εγκρίνει $($script:wrong)"
+  $new.PhotoId = 'p'; $made = Made-Items ([pscustomobject]@{ items = @([pscustomobject]@{ Name = $new.Name; Ok = $true; Barcode = '2000000012345' }, [pscustomobject]@{ Name = 'ΑΛΛΟ'; Ok = $false; Barcode = '' }) }) @{ Items = @($new) }
+  Must ($made.Count -eq 1 -and $made[0].barcode -eq '2000000012345' -and $made[0].needsBarcode -and (Barcode-Text @([pscustomobject]@{ name = 'ΚΑΡΥΔΑ' })) -match '• ΚΑΡΥΔΑ') 'νέο είδος: μπαίνει στη λίστα που περιμένει barcode'
+  # Ένα ψεύτικο «Νέο είδος» σε άλλο πρόγραμμα: το συμπληρώνει με ποντίκι και πληκτρολόγιο όπως στο Kiosk Manager
+  $fake = Join-Path $root 'fake.ps1'; $got = Join-Path $root 'fake.json'
+  [IO.File]::WriteAllText($fake, @'
+param([string]$Out)
+Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+$f = New-Object Windows.Forms.Form; $f.Text = 'ΔΟΚΙΜΗ | Νέο είδος'; $f.ClientSize = New-Object Drawing.Size 1000, 560; $f.StartPosition = 'Manual'; $f.Location = New-Object Drawing.Point 10, 10; $c = @{}
+function L($t, $x, $y) { $l = New-Object Windows.Forms.Label; $l.Text = $t; $l.SetBounds($x, $y, 120, 24); $f.Controls.Add($l) }
+function E($k, $x, $y, $w) { L $k $x $y; $e = New-Object Windows.Forms.TextBox; $e.SetBounds($x + 124, $y, $w, 24); $c[$k] = $e; $f.Controls.Add($e) }
+function B($k, $x, $y, $w, $items) { L $k $x $y; $e = New-Object Windows.Forms.ComboBox; $e.DropDownStyle = 'DropDownList'; $e.SetBounds($x + 124, $y, $w, 24); foreach ($i in $items) { $null = $e.Items.Add($i) }; $c[$k] = $e; $f.Controls.Add($e) }
+$h = New-Object Windows.Forms.Label; $h.Text = 'Καταχώρηση νέου είδους'; $h.SetBounds(4, 4, 400, 24); $f.Controls.Add($h)
+E 'Barcode:' 10 40 160; E 'Περιγραφή:' 10 80 330; E 'Τιμή αγοράς:' 10 240 90; E 'ΚΩΔ. τιμολογίου:' 500 200 200; E 'Τιμή λιανικής:' 500 280 90; E 'τιμή προσωπικού:' 500 320 90
+B 'Κατηγορία:' 10 120 330 @('ΑΝΑΨΥΚΤΙΚΑ', 'ΦΑΓΩΣΙΜΑ', 'ΨΙΛΙΚΑ'); B 'Υποκατηγορία:' 500 120 200 @(); B 'Προμηθευτής:' 500 160 300 (@(1..60 | ForEach-Object { "ΠΡΟΜΗΘΕΥΤΗΣ $_" }) + 'BASHO  RENARD DEMO'); B 'Τμήμα ΦΠΑ:' 500 240 200 @('ΤΜΗΜΑ 1 (24%)', 'ΤΜΗΜΑ 2 (13%)')
+$c['Κατηγορία:'].Add_SelectedIndexChanged({ $s = $c['Υποκατηγορία:']; $s.Items.Clear(); if ($c['Κατηγορία:'].Text -eq 'ΦΑΓΩΣΙΜΑ') { foreach ($i in 'ΓΛΥΚΑ', 'ΣΝΑΚ', 'ΣΟΚΟΛΑΤΕΣ') { $null = $s.Items.Add($i) } } })
+$p = New-Object Windows.Forms.Button; $p.SetBounds(300, 38, 26, 26); $s1 = New-Object Windows.Forms.Button; $s1.SetBounds(334, 38, 70, 28); $s2 = New-Object Windows.Forms.Button; $s2.SetBounds(412, 38, 38, 28); $s1.Add_Click({ $c['Barcode:'].Text = '2000000012345' }); $f.Controls.AddRange(@($p, $s1, $s2))
+$back = New-Object Windows.Forms.Button; $back.Text = 'Επιστροφή'; $back.SetBounds(10, 510, 120, 40); $back.Add_Click({ $f.Close() }); $ok = New-Object Windows.Forms.Button; $ok.Text = 'Καταχώρηση'; $ok.SetBounds(860, 510, 120, 40)
+$ok.Add_Click({ $o = @{}; foreach ($k in $c.Keys) { $o[$k] = $c[$k].Text }; [IO.File]::WriteAllText($Out, ($o | ConvertTo-Json)); $f.Close() }); $f.Controls.AddRange(@($back, $ok)); $null = $f.ShowDialog()
+'@, (New-Object Text.UTF8Encoding $true))
+  function Fake-Add($it) {
+    $pr = Start-Process powershell.exe -PassThru -ArgumentList '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', "`"$fake`"", '-Out', "`"$got`""; $why = ''; $r = $null
+    function New-ItemWindow($main, [int]$procId) { $w = Wait-Window 'ΔΟΚΙΜΗ*| *Νέο είδος' 0 40; $null = [IpWin2]::Front($w); return $w }
+    try { $w0 = Wait-Window 'ΔΟΚΙΜΗ*| *Νέο είδος' 0 40; $r = Add-Item $null ([int][IpWin2]::Pid($w0)) $it } catch { $why = $_.Exception.Message }
+    $null = $pr.WaitForExit(8000); $open = -not $pr.HasExited; if ($open) { $pr.Kill() }; return @{ R = $r; Why = $why; Open = $open }
+  }
+  $ask = [pscustomobject]@{ Name = 'ΚΑΡΥΔΑ ΑΤΟΜΙΚΗ 110GR'; Category = 'ΦΑΓΩΣΙΜΑ'; Sub = 'ΣΝΑΚ'; Vat = 13; Cost = 1.2; Sale = 2.9; Staff = 2.75; Barcode = ''; Code = 'ΕΙΔΗ-00001171'; Supplier = 'BASHO RENARD DEMO' }
+  $OutFile = Join-Path $root 'fake.txt'; $a = Fake-Add $ask; $o = $null; if (Test-Path $got) { $o = [IO.File]::ReadAllText($got) | ConvertFrom-Json; Remove-Item $got }
+  Must ($o -and $a.R.Barcode -eq '2000000012345' -and $o.'Περιγραφή:' -eq 'ΚΑΡΥΔΑ ΑΤΟΜΙΚΗ 110GR' -and $o.'Υποκατηγορία:' -eq 'ΣΝΑΚ' -and $o.'Προμηθευτής:' -eq 'BASHO  RENARD DEMO' -and $o.'Τμήμα ΦΠΑ:' -eq 'ΤΜΗΜΑ 2 (13%)' -and $o.'ΚΩΔ. τιμολογίου:' -eq 'ΕΙΔΗ-00001171' -and $o.'Τιμή αγοράς:' -eq '1,2' -and $o.'Τιμή λιανικής:' -eq '2,9' -and $o.'τιμή προσωπικού:' -eq '2,75') "νέο είδος: γράφει όλη τη φόρμα και την αποθηκεύει $($a.Why)"
+  $ask.Sub = 'ΔΕΝ ΥΠΑΡΧΕΙ'; $a = Fake-Add $ask
+  Must ($a.Why -like 'ΑΚΥΡΟ:*Υποκατηγορία*' -and -not $a.Open -and -not (Test-Path $got)) "νέο είδος: σε ό,τι δεν βρίσκει, βγαίνει χωρίς να αποθηκεύσει $($a.Why)"
   Write-Host 'InvoicePass: όλα εντάξει'
 } finally { if (-not $node.HasExited) { $node.Kill() }; Remove-Item Env:INVOICEPASS_TEST_SERVER, Env:INVOICEPASS_TEST_EXIT -ErrorAction SilentlyContinue }

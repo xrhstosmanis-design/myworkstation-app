@@ -23,7 +23,8 @@ export const lazyRuntimeTables={
  InvoicePassClient:'routes/invoice-pass.js',
  InvoicePassPhoto:'routes/invoice-pass.js',
  InvoicePassPhone:'routes/invoice-pass.js',
- InvoicePassChoice:'routes/invoice-pass.js'
+ InvoicePassChoice:'routes/invoice-pass.js',
+ InvoicePassItem:'routes/invoice-pass.js'
 };
 export function lazyRuntimeTableStatements(){
  return [...new Set(Object.values(lazyRuntimeTables))].flatMap(file=>

@@ -117,6 +117,45 @@ function guess(p, tables, cards) {
   return p.lines.map(l => {const m = matchLine(l, cards, mine); return m.state === 'NEW' && !tables.items ? {...m, state: 'UNREAD'} : m;});
 }
 
+// --- Νέο είδος: τι θα γράψει στο Kiosk Manager. Όλα τα βλέπει και τα αλλάζει ο χρήστης πριν ανοίξει. ---
+const NONE = /^_?ΧΩΡΙΣ/;
+const COLS = ['Περιγραφή', 'Κατηγορία', 'Υποκατηγορία', '% ΦΠΑ', 'Τελ. αγορά (με εκπτ)', 'Πώληση (με ΦΠΑ)'];
+export const upTen = v => Math.ceil(Math.round(v * 1000) / 100 - 1e-9) / 10;
+export const staffPrice = sale => Math.round(Math.round(sale * 95 * 100) / 100 / 5 + 1e-9) * 5 / 100;
+const median = a => {const s = [...a].sort((x, y) => x - y), m = s.length >> 1; return s.length ? (s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2) : null;};
+export function categoriesOf(items) {
+  const [c, s] = ['Κατηγορία', 'Υποκατηγορία'].map(x => items.cols.indexOf(x)), all = new Map();
+  for (const r of items.rows) if (r[c]) {if (!all.has(r[c])) all.set(r[c], new Set()); if (r[s]) all.get(r[c]).add(r[s]);}
+  return [...all].map(([category, subs]) => ({category, subs: [...subs].sort()})).sort((a, b) => a.category.localeCompare(b.category, 'el'));
+}
+// Πώς λέγεται ο προμηθευτής στο Kiosk Manager. Κενό όταν ταιριάζουν δύο ή κανένας.
+export function kmSupplier(history, name) {
+  if (!history?.cols) return null; const s = history.cols.indexOf('Προμηθευτής'), w = words(name ?? '').filter(x => x.length > 3);
+  const hit = [...new Set(history.rows.map(r => r[s]))].filter(n => n && words(n).some(x => x.length > 3 && w.some(y => same(x, y)))); return hit.length === 1 ? hit[0] : null;
+}
+export function newItem(line, pieces, items, history, supplierName) {
+  const [n, c, s, v, b, p] = COLS.map(x => items.cols.indexOf(x)), w = words(line.name), qty = (line.quantity ?? 0) * (pieces || 1), cost = qty > 0 && line.net > 0 ? line.net / qty : null;
+  const sup = words(supplierName ?? '').filter(x => x.length > 3), [hs, hn] = history?.cols ? ['Προμηθευτής', 'Περιγραφή είδους'].map(x => history.cols.indexOf(x)) : [-1, -1];
+  const mine = new Set(hs < 0 ? [] : history.rows.filter(r => words(r[hs]).some(x => x.length > 3 && sup.some(y => same(x, y)))).map(r => r[hn]));
+  const rows = items.rows.filter(r => r[c] && r[s] && !NONE.test(r[c]) && !NONE.test(r[s])), seen = new Map(), bag = rows.map(r => words(r[n]));
+  for (const ws of bag) for (const x of new Set(ws)) seen.set(x, (seen.get(x) ?? 0) + 1);
+  // Ψηφίζουν οι κάρτες που μοιάζουν: σπάνιες κοινές λέξεις μετρούν πιο πολύ, και ο ίδιος προμηθευτής ακόμα περισσότερο
+  const near = rows.map((r, i) => ({r, k: w.reduce((t, x) => t + (x.length > 2 && bag[i].some(y => same(x, y)) ? 1 / Math.log2(2 + (seen.get(x) ?? 1)) : 0), 0) + (mine.has(r[n]) ? 0.2 : 0)})).filter(x => x.k > 0).sort((a, z) => z.k - a.k).slice(0, 12);
+  const votes = new Map(); for (const {r, k} of near) {const key = r[c] + '\u0001' + r[s]; votes.set(key, (votes.get(key) ?? 0) + k);}
+  const [category, sub] = ([...votes].sort((a, z) => z[1] - a[1])[0]?.[0] ?? '\u0001').split('\u0001'), vat = line.vatRate ?? null;
+  // Το συνηθισμένο κέρδος: πρώτα οι κάρτες του προμηθευτή στην ίδια υποκατηγορία, αλλιώς όλη η υποκατηγορία
+  const gain = r => {const buy = money(r[b]), sale = money(r[p]), t = money(r[v]); return buy > 0 && sale > 0 && t !== null ? sale / (1 + t / 100) / buy : null;}, fair = list => list.map(gain).filter(g => g > 1 && g < 6);
+  const group = rows.filter(r => r[c] === category && r[s] === sub), own = fair(group.filter(r => mine.has(r[n]))), g = median(own.length >= 5 ? own : fair(group));
+  const sale = cost && g && vat !== null ? upTen(cost * g * (1 + vat / 100)) : null;
+  return {name: String(line.name).normalize('NFD').replace(/\p{Mn}/gu, '').normalize('NFC').toUpperCase().replace(/\s+/g, ' ').trim().slice(0, 100), category: category || null, sub: sub || null, vat, cost: cost === null ? null : Math.round(cost * 10000) / 10000, markup: g ? Math.round((g - 1) * 100) : null, sale, staff: sale === null ? null : staffPrice(sale)};
+}
+// Είδη που άνοιξε το πρόγραμμα μετά το τελευταίο διάβασμα: υπάρχουν ήδη στο Kiosk Manager, άρα μετρούν σαν να διαβάστηκαν
+export function withCreated(items, made) {
+  if (!items?.cols || !made.length) return items;
+  const n = items.cols.indexOf('Περιγραφή'), have = new Set(items.rows.map(r => r[n])), of = {'Περιγραφή': 'name', 'Κατηγορία': 'category', 'Υποκατηγορία': 'sub', '% ΦΠΑ': 'vat', 'Τελ. αγορά (με εκπτ)': 'cost', 'Πώληση (με ΦΠΑ)': 'sale'};
+  return {cols: items.cols, rows: [...items.rows, ...made.filter(m => !have.has(m.name)).map(m => items.cols.map(c => (of[c] ? String(m[of[c]] ?? '').replace('.', ',') : '')))]};
+}
+
 // Ο αριθμός χωρίς τη σειρά. Κενό όταν δεν είναι βέβαιο ποια ψηφία είναι ο αριθμός (π.χ. 55/2026).
 export function numberOf(v) {const m = /^(.*\D)?(\d{1,20})$/.exec(String(v ?? '').trim()); return !m || /\//.test(m[1] ?? '') || /^\d+[^\p{L}\d]+$/u.test(m[1] ?? '') ? '' : m[2];}
 // Τιμολόγιο έτοιμο για παρτίδα: μόνο όταν όλα στέκουν και κάθε γραμμή έχει κάρτα. why = δεν περνάει, ask = περνάει μόνο αν το επιβεβαιώσει ο χρήστης.

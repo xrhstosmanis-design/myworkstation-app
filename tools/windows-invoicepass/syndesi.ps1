@@ -1,5 +1,5 @@
 ﻿# InvoicePass - επικοινωνία με τον server και τοπικές ρυθμίσεις
-$IpVersion = '1.13'
+$IpVersion = '1.14'
 $IpServer = 'https://myworkstation-app.onrender.com/api/invoicepass'
 if ($env:INVOICEPASS_TEST_SERVER) { $IpServer = $env:INVOICEPASS_TEST_SERVER }
 [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
@@ -81,6 +81,12 @@ function Send-Results([string]$dir, [string]$token) {
     if ($r.Ok -or $r.Status -in 400, 409, 413) { Remove-Item $f.FullName }
     if (-not $r.Ok) { $bad = $r.Error }
   }
+  # Νέα είδη που άνοιξαν και δεν το έμαθε ακόμα ο server
+  foreach ($f in @(Get-ChildItem $dir -Filter 'neaeidi-*.json')) {
+    $r = Call-Server '/device/created' $null $token $f.FullName
+    if ($r.Ok -or $r.Status -eq 400) { Remove-Item $f.FullName }
+    if (-not $r.Ok) { $bad = $r.Error }
+  }
   foreach ($f in @(Get-ChildItem $dir -Filter 'allages-*.json')) {
     $r = Call-Server '/device/prices' $null $token $f.FullName
     if ($r.Ok -or $r.Status -eq 400) { Remove-Item $f.FullName }
@@ -147,6 +153,14 @@ function Group-Text($rows) {
   $hi = 'Καλημέρα'; if ((Get-Date).Hour -ge 13) { $hi = 'Καλησπέρα' }
   return "$hi σε όλους!`r`n$top`r`n`r`n$list`r`n`r`nΣτο Kiosk Manager έχουν ήδη αλλάξει. Παρακαλώ αλλάξτε και τα καρτελάκια στα ράφια και γράψτε εδώ «έγινε» μόλις τελειώσετε, για να μη βλέπει ο πελάτης άλλη τιμή. Ευχαριστώ!"
 }
+# Το μήνυμα για τα είδη που άνοιξαν χωρίς το κανονικό τους barcode
+function Barcode-Text($rows) {
+  $list = @($rows | ForEach-Object { "• $($_.name)" }) -join "`r`n"; $hi = 'Καλημέρα'; if ((Get-Date).Hour -ge 13) { $hi = 'Καλησπέρα' }
+  $top = "Ανοίξαμε $(@($rows).Count) νέα είδη και τους λείπει το barcode της συσκευασίας:"; if (@($rows).Count -eq 1) { $top = 'Ανοίξαμε 1 νέο είδος και του λείπει το barcode της συσκευασίας:' }
+  return "$hi σε όλους!`r`n$top`r`n`r`n$list`r`n`r`nΠαρακαλώ προσθέστε το barcode στην κάρτα του είδους στο Kiosk Manager και γράψτε εδώ «έγινε» μόλις τελειώσετε. Ευχαριστώ!"
+}
+# Τιμή προσωπικού: 5% κάτω από τη λιανική, στρογγυλή στα 5 λεπτά
+function Staff-Price([decimal]$sale) { return [Math]::Round([Math]::Round($sale * [decimal]0.95, 4) / [decimal]0.05, 0, [MidpointRounding]::AwayFromZero) * [decimal]0.05 }
 # --- Φωτογραφίες τιμολογίων ---
 # Μικραίνει τη φωτογραφία και τη γυρίζει όρθια, όπως την είχε το κινητό. Επιστρέφει JPEG σε base64.
 function Photo-Text([string]$path) {
