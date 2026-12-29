@@ -8,6 +8,7 @@ import {prisma} from "../prisma.js";
 import {readInvoicePassOrders} from "../services/invoicepass-orders.js";
 import {checkPhoto, codeKey, createPhotoReader, categoriesOf, kmSupplier, lineKey, matchPhoto, newItem, numberOf, photoInvoice, preparePhoto, searchCards, taxDigits, validTaxId, withCreated, AMOUNT_ONLY, myDataInvoices} from "../services/invoicepass-photos.js";
 import QRCode from "qrcode";
+import JSZip from "jszip";
 
 // InvoicePass (28/12/2026, εντολή ιδιοκτήτη): το πρόγραμμα στον υπολογιστή του καταστήματος παίρνει από εδώ
 // έτοιμες παρτίδες τιμολογίων αγοράς για το Kiosk Manager και στέλνει πίσω το αποτέλεσμα.
@@ -93,6 +94,15 @@ export function invoicePassRelease(root = new URL("../../../tools/windows-invoic
   return {version, files};
 }
 
+// Η εγκατάσταση για νέο υπολογιστή: τα ίδια αρχεία με την ενημέρωση, μαζί με την εκκίνηση και το EGKATASTASI
+export async function invoicePassSetup(root = new URL("../../../tools/windows-invoicepass/", import.meta.url)) {
+  const {version, files} = invoicePassRelease(root), zip = new JSZip(), dir = zip.folder("InvoicePass-Setup"), win = name => readFileSync(new URL(name, root), "utf8").replace(/^\ufeff/, "").replace(/\r?\n/g, "\r\n");
+  for (const f of files) dir.file(f.name, Buffer.from(f.content, "base64"));
+  for (const name of ["ekkinisi.ps1", "egkatastasi.ps1"]) dir.file(name, "\ufeff" + win(name));
+  dir.file("EGKATASTASI.cmd", win("EGKATASTASI.cmd"));
+  return {version, name: "InvoicePass-Setup.zip", content: (await zip.generateAsync({type: "nodebuffer", compression: "DEFLATE"})).toString("base64")};
+}
+
 // Διάβασμα από το Kiosk Manager: πίνακες όπως τους δείχνει το πρόγραμμα (στήλες και γραμμές), χωρίς καμία αλλαγή εκεί
 // mydata: τα παραστατικά myDATA που έχει κατεβάσει το ίδιο το Kiosk Manager, και ποια δεν έχουν περαστεί
 export const READ_SETS = ["history", "items", "mydata"];
@@ -129,8 +139,11 @@ export function createInvoicePassRouter({db = prisma, authenticate = auth, store
     const rows = await db.$queryRaw`SELECT k.*,(SELECT COUNT(*)::integer FROM "InvoicePassDevice" d WHERE d."storeId"=k."id" AND d."deviceHash" IS NOT NULL AND d."revokedAt" IS NULL) AS "devices",
       (SELECT MAX(d."lastSeenAt") FROM "InvoicePassDevice" d WHERE d."storeId"=k."id") AS "lastSeenAt",
       (SELECT COALESCE(SUM(b."doneCount"),0)::integer FROM "InvoicePassBatch" b WHERE b."storeId"=k."id") AS "invoicesDone" FROM "InvoicePassClient" k ORDER BY k."createdAt" LIMIT 1000`;
-    res.json({clients: rows.map(clientView)});
+    // Καταστήματα του MyWorkStation που έχουν ή είχαν υπολογιστή InvoicePass, μαζί με όσα είναι ανοιχτά από τη ρύθμιση
+    const used = (await db.$queryRaw`SELECT DISTINCT "storeId" FROM "InvoicePassDevice" WHERE "storeId" NOT LIKE 'ipc\\_%' AND "revokedAt" IS NULL`).map(d => d.storeId);
+    res.json({clients: rows.map(clientView), stores: [...new Set([...stores(), ...used])]});
   }));
+  clients.get("/setup", run(async (_req, res) => res.json(await invoicePassSetup())));
   clients.post("/", run(async (req, res) => {
     const input = z.object({name: text(120), taxId: z.string().regex(/^\d{9}$/)}).strict().safeParse(req.body);
     if (!input.success) return res.status(400).json({error: "Δώσε όνομα καταστήματος και ΑΦΜ με 9 ψηφία."});

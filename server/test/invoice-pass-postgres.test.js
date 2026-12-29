@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
+import JSZip from 'jszip';
 import express from 'express';
 import sharp from 'sharp';
 import {checkPhoto, createPhotoReader, buildCards, matchLine, matchPhoto, numberOf, validTaxId, AMOUNT_ONLY, myDataInvoices} from '../src/services/invoicepass-photos.js';
@@ -146,6 +147,12 @@ test('InvoicePass over HTTP/PG: pairing once, own store only, one runner, repeat
 
     // Πελάτης μόνο του InvoicePass: χωρίς κατάστημα στο MyWorkStation, μόνο από Super Admin, σταματά όταν κλείσει η συνδρομή
     for (const user of ['owner', 'staff', 'pos', 'manager']) assert.equal((await call('GET', '/clients', {user})).status, 403);
+    // Η σελίδα του Super Admin: λίστα και εγκατάσταση, με τα ίδια αρχεία που παίρνει η ενημέρωση
+    assert.equal((await call('GET', '/clients/setup', {user: 'owner'})).status, 403); assert.deepEqual((await call('GET', '/clients', {user: 'root'})).data.stores.sort(), ['foreign', 'kat', 'other']);
+    const kit = (await call('GET', '/clients/setup', {user: 'root'})).data, unzipped = await JSZip.loadAsync(Buffer.from(kit.content, 'base64')), rel = invoicePassRelease(); assert.equal(kit.version, rel.version);
+    assert.deepEqual(Object.keys(unzipped.files).filter(n => !n.endsWith('/')).sort(), ['EGKATASTASI.cmd', 'InvoicePass.ps1', 'egkatastasi.ps1', 'ekkinisi.ps1', 'perasma.ps1', 'syndesi.ps1'].map(n => 'InvoicePass-Setup/' + n).sort());
+    for (const f of rel.files) assert.equal((await unzipped.file('InvoicePass-Setup/' + f.name).async('nodebuffer')).toString('base64'), f.content);
+    assert.deepEqual([...(await unzipped.file('InvoicePass-Setup/egkatastasi.ps1').async('nodebuffer')).subarray(0, 3)], [0xef, 0xbb, 0xbf]); assert.match(await unzipped.file('InvoicePass-Setup/EGKATASTASI.cmd').async('string'), /^@echo off\r\n/);
     assert.equal((await call('POST', '/clients', {user: 'root', body: {name: 'ΒΟΥΛΑ', taxId: '12'}})).status, 400);
     const client = await call('POST', '/clients', {user: 'root', body: {name: 'Κυλικείο Βούλας', taxId: '801770043'}}); assert.equal(client.status, 201);
     assert.equal((await call('POST', '/clients', {user: 'root', body: {name: 'ΚΥΛΙΚΕΙΟ ΒΟΥΛΑΣ', taxId: '801770043'}})).status, 409);
