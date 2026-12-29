@@ -31,3 +31,14 @@ test('printed rows must use the aggregate VAT rates, per rate when there are sev
   assert.equal(impactAggregatesMatch(mixed,row,[{vatRate:13,netAmount:197.76},{vatRate:24,netAmount:8.54}]),true);
   assert.equal(impactAggregatesMatch(mixed,row,[{vatRate:13,netAmount:190.00},{vatRate:24,netAmount:16.30}]),false);
 });
+
+// 29/12/2026: the draft prefill uses the same aggregate rule as the reader (ΛΧ 7190 stayed empty
+// because the caller still required exactly one aggregate), and PDF kilograms stay unmatched.
+test('the stored-PDF prefill calls the impact reader with the shared aggregate rule',async()=>{
+  const {readFile}=await import('node:fs/promises');
+  const source=await readFile(new URL('../src/mydata-original.js',import.meta.url),'utf8');
+  const call=source.slice(source.indexOf('const impactInvoice='),source.indexOf('await readImpactCreditOriginal(source,original)'));
+  assert.match(call,/impactAggregatesMatch\(xmlLines,source\)/);
+  assert.doesNotMatch(call,/xmlLines\.length===1/);
+  assert.match(source,/xmlMeasured\.includes\(line\)\|\|line\.pdfMeasured/);
+});
