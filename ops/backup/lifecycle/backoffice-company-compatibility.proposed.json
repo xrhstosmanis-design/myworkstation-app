@@ -78,7 +78,7 @@
     "server/src/services/automatic-report-event-schema.js": "3560ec998debbae9f74295536dbbc559f9aa529c171138034fb967fc054398ca",
     "ops/backup/lifecycle/automatic-report-consent-extension.proposed.json": "118d1ee7145c7e8672390da804a88fe6234eae3a701f745cd742505017ce7d23",
     "ops/backup/lifecycle/backoffice-company-current-columns.proposed.json": "918e6284cd66750215dc27b3df726b8537202e38b65db211daefbb3e9b81366f",
-    "server/src/routes/purchase-orders.js": "115f5d66360e7a92b8c640affc24922557088fec71a1ed0378f543290e457490",
+    "server/src/routes/purchase-orders.js": "34390b8e8ce996e834574f1c21eae80f18dba6b555984732064c7e53fbd9ff84",
     "server/src/commercial-bootstrap.js": "91069d5664d0ec0f1c04c665a3340dfa1546e01dd3c4db677db51f03ca121749",
     "server/src/routes/store-table-orders.js": "77b31f9cb85ebe072f90137479aa0ebd19feed57eed1774e0385d591f2832580",
     "ops/backup/lifecycle/backoffice-company-current-defaults.proposed.json": "d05ce8f9c422f6af0fb316fef012e9b5bc8ce54e585f5b74c1f8fb81444fc36f",
@@ -107,8 +107,8 @@
     "server/src/backoffice-partner-bootstrap.js": "703a6eab6738aaf6346d7ff4f51aea94b6280dcb49b0c03001eaa9fd43d1173b",
     "server/src/extended-modules-bootstrap.js": "85b05528520a07bbd80ab0198ae9291eab42fda44f6ffc9ce824d5f8950dba3d",
     "server/src/services/dispatch-exchange.js": "2c2862be05b48436d1d300363f199a98c3793a58c82c4af7e36bf2fd3b77af43",
-    "server/src/services/pos-cash-paper-price-checker-compatibility.js": "9c67b121afc23dcf3f4bb3b38d8f022def4b4ebd50ac04353e22c16af65cbfe5",
-    "ops/backup/lifecycle/pos-cash-paper-price-checker-compatibility.v1.json": "e1e3271f4f1ccfefdf2bf8a140c89a3a89a35a32e93a2a86c9a3026cf3bff2a9"
+    "server/src/services/pos-cash-paper-price-checker-compatibility.js": "9ad44e568bf52a110bd3dd499e5aad3972f53642352a241313f9b786a27a0ddd",
+    "ops/backup/lifecycle/pos-cash-paper-price-checker-compatibility.v1.json": "1a61915cb00480c79afe2ab13a164fa61ad8b7a29c10db58b0b4a8bff71afce9"
   },
   "runtimeProfilesUnchanged": [
     "BASE",

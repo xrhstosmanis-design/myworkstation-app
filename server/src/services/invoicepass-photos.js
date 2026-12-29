@@ -49,7 +49,7 @@ export function checkPhoto(p, {taxId = null, today = new Date()} = {}) {
 // --- Αντιστοίχιση με τις κάρτες που διαβάστηκαν από το Kiosk Manager ---
 const LOOK = {A: 'Α', B: 'Β', E: 'Ε', Z: 'Ζ', H: 'Η', I: 'Ι', K: 'Κ', M: 'Μ', N: 'Ν', O: 'Ο', P: 'Ρ', T: 'Τ', Y: 'Υ', X: 'Χ'};
 const flat = t => String(t ?? '').normalize('NFD').replace(/\p{Mn}/gu, '').toUpperCase().replace(/[ABEZHIKMNOPTYX]/g, c => LOOK[c]);
-const UNIT = [[/^(ΜL|ΜΛ)$/, 'ml', 1], [/^(L|LΤ|LΙΤ|LΙΤΡΟ|ΛΤ|ΛΙΤΡΟ|ΛΙΤΡΑ)$/, 'ml', 1000], [/^(G|GR|GΡ|ΓΡ|ΓΡΑΜ|ΓΡΑΜΜ)$/, 'g', 1], [/^(ΚG|ΚΓ|ΚΙΛΟ|ΚΙΛΑ)$/, 'g', 1000]];
+const UNIT = [[/^(ΜL|ΜΛ)$/, 'ml', 1], [/^(L|LΤ|LΙΤ|LΙΤΡΟ|ΛΤ|ΛΙΤΡΟ|ΛΙΤΡΑ)$/, 'ml', 1000], [/^(G|GR|GΡ|ΓΡ|ΓΡΑΜ|ΓΡΑΜΜ)$/, 'g', 1], [/^(ΚG|ΚGR|ΚΓ|ΚΓΡ|ΚΙΛΟ|ΚΙΛΑ)$/, 'g', 1000]];
 export function sizeOf(text) {
   for (const m of flat(text).matchAll(/(\d+(?:[.,]\d+)?)\s*([A-ZΑ-Ω]+)/g)) for (const [re, kind, by] of UNIT) if (re.test(m[2])) return `${Math.round(Number(m[1].replace(',', '.')) * by)}${kind}`;
   return null;
@@ -106,7 +106,7 @@ export function searchCards(items, q, limit = 40) {
 }
 export function matchPhoto(p, tables, choices = []) {
   const cards = buildCards(tables), exists = c => !tables.items || cards.list.some(x => x.name === c.card), cost = name => r2(cards.list.find(x => x.name === name)?.cost);
-  const done = p.lines.map(l => {const c = recall(l, choices); if (!c || (c.card && !exists(c))) return null; const pieces = c.pieces || l.piecesPerUnit || 1;
+  const done = p.lines.map(l => {const c = recall(l, choices); if (!c || (c.card && !exists(c))) return null; const pieces = l.byWeight && c.by === 'MWS' ? 1 : c.pieces || l.piecesPerUnit || 1;
     return c.card ? {state: 'FOUND', card: {name: c.card, code: c.cardCode ?? cards.list.find(x => x.name === c.card)?.code ?? null, cost: cost(c.card)}, near: [], pieces, by: c.by ?? 'CHOICE'} : {state: 'CREATE', card: null, near: [], pieces, by: 'CHOICE'};});
   return guess(p, tables, cards).map((m, i) => done[i] ?? {...m, pieces: p.lines[i].piecesPerUnit || 1, by: null});
 }
@@ -115,6 +115,72 @@ function guess(p, tables, cards) {
   const names = new Set(cards.list.flatMap(c => [...c.suppliers])), w = words(p.supplierName ?? '').filter(x => x.length > 3), mine = new Set([...names].filter(n => words(n).some(x => x.length > 3 && w.some(y => same(x, y)))));
   // Χωρίς ολόκληρη τη λίστα ειδών δεν λέει ποτέ «δεν υπάρχει»: η κάρτα μπορεί απλώς να μην έχει παλιά αγορά
   return p.lines.map(l => {const m = matchLine(l, cards, mine); return m.state === 'NEW' && !tables.items ? {...m, state: 'UNREAD'} : m;});
+}
+
+// --- Νέο είδος: τι θα γράψει στο Kiosk Manager. Όλα τα βλέπει και τα αλλάζει ο χρήστης πριν ανοίξει. ---
+const NONE = /^_?ΧΩΡΙΣ/;
+const COLS = ['Περιγραφή', 'Κατηγορία', 'Υποκατηγορία', '% ΦΠΑ', 'Τελ. αγορά (με εκπτ)', 'Πώληση (με ΦΠΑ)'];
+export const upTen = v => Math.ceil(Math.round(v * 1000) / 100 - 1e-9) / 10;
+export const staffPrice = sale => Math.round(Math.round(sale * 95 * 100) / 100 / 5 + 1e-9) * 5 / 100;
+const median = a => {const s = [...a].sort((x, y) => x - y), m = s.length >> 1; return s.length ? (s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2) : null;};
+export function categoriesOf(items) {
+  const [c, s] = ['Κατηγορία', 'Υποκατηγορία'].map(x => items.cols.indexOf(x)), all = new Map();
+  for (const r of items.rows) if (r[c]) {if (!all.has(r[c])) all.set(r[c], new Set()); if (r[s]) all.get(r[c]).add(r[s]);}
+  return [...all].map(([category, subs]) => ({category, subs: [...subs].sort()})).sort((a, b) => a.category.localeCompare(b.category, 'el'));
+}
+// Πώς λέγεται ο προμηθευτής στο Kiosk Manager. Κενό όταν ταιριάζουν δύο ή κανένας.
+export function kmSupplier(history, name) {
+  if (!history?.cols) return null; const s = history.cols.indexOf('Προμηθευτής'), w = words(name ?? '').filter(x => x.length > 3);
+  const hit = [...new Set(history.rows.map(r => r[s]))].filter(n => n && words(n).some(x => x.length > 3 && w.some(y => same(x, y)))); return hit.length === 1 ? hit[0] : null;
+}
+export function newItem(line, pieces, items, history, supplierName) {
+  const [n, c, s, v, b, p] = COLS.map(x => items.cols.indexOf(x)), w = words(line.name), qty = (line.quantity ?? 0) * (pieces || 1), cost = qty > 0 && line.net > 0 ? line.net / qty : null;
+  const sup = words(supplierName ?? '').filter(x => x.length > 3), [hs, hn] = history?.cols ? ['Προμηθευτής', 'Περιγραφή είδους'].map(x => history.cols.indexOf(x)) : [-1, -1];
+  const mine = new Set(hs < 0 ? [] : history.rows.filter(r => words(r[hs]).some(x => x.length > 3 && sup.some(y => same(x, y)))).map(r => r[hn]));
+  const rows = items.rows.filter(r => r[c] && r[s] && !NONE.test(r[c]) && !NONE.test(r[s])), seen = new Map(), bag = rows.map(r => words(r[n]));
+  for (const ws of bag) for (const x of new Set(ws)) seen.set(x, (seen.get(x) ?? 0) + 1);
+  // Ψηφίζουν οι κάρτες που μοιάζουν: σπάνιες κοινές λέξεις μετρούν πιο πολύ, και ο ίδιος προμηθευτής ακόμα περισσότερο
+  const near = rows.map((r, i) => ({r, k: w.reduce((t, x) => t + (x.length > 2 && bag[i].some(y => same(x, y)) ? 1 / Math.log2(2 + (seen.get(x) ?? 1)) : 0), 0) + (mine.has(r[n]) ? 0.2 : 0)})).filter(x => x.k > 0).sort((a, z) => z.k - a.k).slice(0, 12);
+  const votes = new Map(); for (const {r, k} of near) {const key = r[c] + '\u0001' + r[s]; votes.set(key, (votes.get(key) ?? 0) + k);}
+  const [category, sub] = ([...votes].sort((a, z) => z[1] - a[1])[0]?.[0] ?? '\u0001').split('\u0001'), vat = line.vatRate ?? null;
+  // Το συνηθισμένο κέρδος: πρώτα οι κάρτες του προμηθευτή στην ίδια υποκατηγορία, αλλιώς όλη η υποκατηγορία
+  const gain = r => {const buy = money(r[b]), sale = money(r[p]), t = money(r[v]); return buy > 0 && sale > 0 && t !== null ? sale / (1 + t / 100) / buy : null;}, fair = list => list.map(gain).filter(g => g > 1 && g < 6);
+  const group = rows.filter(r => r[c] === category && r[s] === sub), own = fair(group.filter(r => mine.has(r[n]))), g = median(own.length >= 5 ? own : fair(group));
+  const sale = cost && g && vat !== null ? upTen(cost * g * (1 + vat / 100)) : null;
+  return {name: String(line.name).normalize('NFD').replace(/\p{Mn}/gu, '').normalize('NFC').toUpperCase().replace(/\s+/g, ' ').trim().slice(0, 100), category: category || null, sub: sub || null, vat, cost: cost === null ? null : Math.round(cost * 10000) / 10000, markup: g ? Math.round((g - 1) * 100) : null, sale, staff: sale === null ? null : staffPrice(sale)};
+}
+// Είδη που άνοιξε το πρόγραμμα μετά το τελευταίο διάβασμα: υπάρχουν ήδη στο Kiosk Manager, άρα μετρούν σαν να διαβάστηκαν
+export function withCreated(items, made) {
+  if (!items?.cols || !made.length) return items;
+  const n = items.cols.indexOf('Περιγραφή'), have = new Set(items.rows.map(r => r[n])), of = {'Περιγραφή': 'name', 'Κατηγορία': 'category', 'Υποκατηγορία': 'sub', '% ΦΠΑ': 'vat', 'Τελ. αγορά (με εκπτ)': 'cost', 'Πώληση (με ΦΠΑ)': 'sale'};
+  return {cols: items.cols, rows: [...items.rows, ...made.filter(m => !have.has(m.name)).map(m => items.cols.map(c => (of[c] ? String(m[of[c]] ?? '').replace('.', ',') : '')))]};
+}
+
+// --- Τιμολόγια από το myDATA του Kiosk Manager: ίδια μορφή με της φωτογραφίας, ώστε να περνούν από τον ίδιο έλεγχο και την ίδια αντιστοίχιση ---
+export const AMOUNT_ONLY = 'στο myDATA έχει μόνο ποσό, θέλει φωτογραφία';
+export function myDataInvoices(t, taxId) {
+  const at = Object.fromEntries((t?.cols ?? []).map((c, i) => [c, i])), docs = new Map();
+  if (['Κατάσταση', 'ΑΦΜ', 'Αριθμός', 'Ημερομηνία', 'Είδος', 'Αξία'].some(c => at[c] === undefined)) return [];
+  const amount = v => {const x = String(v ?? '').replace(/[€\s]/g, ''); return /^-?\d{1,3}(\.\d{3})*(,\d+)?$|^-?\d+(,\d+)?$/.test(x) ? Number(x.replace(/\./g, '').replace(',', '.')) : null;};
+  for (const r of t.rows) {
+    const g = c => String(r[at[c]] ?? '').trim(), key = g('ΜΑΡΚ') || [g('ΑΦΜ'), g('Σειρά'), g('Αριθμός'), g('Ημερομηνία')].join('|');
+    const day = /^(\d{2})\/(\d{2})\/(\d{4})$/.exec(g('Ημερομηνία'));
+    if (!docs.has(key)) docs.set(key, {key, state: g('Κατάσταση'), photo: {kind: /^1\.[1236]$/.test(g('Τύπος')) ? 'INVOICE' : 'OTHER', supplierName: g('Προμηθευτής') || null, supplierTaxId: g('ΑΦΜ') || null, customerTaxId: taxId ?? null, customerName: null,
+      number: g('Αριθμός') || null, date: day ? `${day[3]}-${day[2]}-${day[1]}` : null, net: amount(g('Καθαρή')), vat: amount(g('ΦΠΑ')), gross: amount(g('Σύνολο')), lines: [], notes: null}});
+    const name = g('Είδος'); if (!name && !g('Αξία')) continue;
+    const l = {code: g('Κωδικός είδους') || null, name, quantity: amount(g('Ποσότητα')), unit: g('ΜΜ') || null, piecesPerUnit: null, net: amount(g('Αξία')), vatRate: amount(g('ΦΠΑ %')), uncertain: false};
+    // Σε κιλά: όταν το όνομα γράφει πόσα κιλά έχει το τεμάχιο και βγαίνει ακέραιο, γίνεται τεμάχια (9 κιλά ESPRESSO 3KGR = 3). Αλλιώς το αποφασίζει ο χρήστης.
+    if (/^(ΚΙΛ|ΚΓ|ΚG)/.test(flat(l.unit))) {
+      l.byWeight = true; const grams = /^(\d+)g$/.exec(sizeOf(name) ?? '')?.[1], n = grams > 0 && l.quantity ? Math.round(l.quantity * 1000 / grams * 1000) / 1000 : null;
+      if (n && Number.isInteger(n)) {l.unit = `Τεμάχια (${g('Ποσότητα')} κιλά)`; l.quantity = n;} else l.uncertain = true;
+    }
+    docs.get(key).photo.lines.push(l);
+  }
+  // Γραμμή χωρίς όνομα: ο προμηθευτής έστειλε μόνο το ποσό, άρα δεν ξέρουμε τι είδη είναι. Αν όσες έχουν όνομα βγάζουν μόνες τους την καθαρή αξία, η κενή ήταν η γραμμή των συνόλων.
+  return [...docs.values()].map(d => {
+    const p = d.photo, named = p.lines.filter(l => l.name), full = named.length > 0 && (named.length === p.lines.length || (p.net !== null && Math.abs(named.reduce((s, l) => s + (l.net ?? 0), 0) - p.net) <= 0.05));
+    const photo = {...p, lines: full ? named : []}; return {...d, photo, why: full ? checkPhoto(photo, {taxId}) : [AMOUNT_ONLY]};
+  });
 }
 
 // Ο αριθμός χωρίς τη σειρά. Κενό όταν δεν είναι βέβαιο ποια ψηφία είναι ο αριθμός (π.χ. 55/2026).

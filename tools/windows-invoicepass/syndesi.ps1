@@ -1,5 +1,5 @@
 ﻿# InvoicePass - επικοινωνία με τον server και τοπικές ρυθμίσεις
-$IpVersion = '1.13'
+$IpVersion = '1.15'
 $IpServer = 'https://myworkstation-app.onrender.com/api/invoicepass'
 if ($env:INVOICEPASS_TEST_SERVER) { $IpServer = $env:INVOICEPASS_TEST_SERVER }
 [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
@@ -38,7 +38,7 @@ function Read-Config([string]$dir) {
     $c = [IO.File]::ReadAllText($f) | ConvertFrom-Json
     $p = [Runtime.InteropServices.Marshal]::SecureStringToBSTR((ConvertTo-SecureString $c.Key))
     try { $t = [Runtime.InteropServices.Marshal]::PtrToStringBSTR($p) } finally { [Runtime.InteropServices.Marshal]::ZeroFreeBSTR($p) }
-    return @{ Token = $t; Name = $c.Name; Store = $c.Store; StoreRegex = $c.StoreRegex; Dir = $dir; Batch = $null; Read = $null; Dear = @(); Last = ''; Note = '' }
+    return @{ Token = $t; Name = $c.Name; Store = $c.Store; StoreRegex = $c.StoreRegex; Dir = $dir; Batch = $null; Read = $null; Dear = @(); Last = ''; Note = ''; TaxId = '' }
   } catch { return $null }
 }
 # Κάθε κατάστημα έχει δικό του κλειδί και δικό του φάκελο. Το πρώτο μένει στον κεντρικό, τα υπόλοιπα στο katastimata.
@@ -79,6 +79,12 @@ function Send-Results([string]$dir, [string]$token) {
   foreach ($f in @(Get-ChildItem $dir -Filter 'stoixeia-*.json')) {
     $r = Call-Server "/device/reads/$($f.BaseName -replace '^stoixeia-', '')/result" $null $token $f.FullName
     if ($r.Ok -or $r.Status -in 400, 409, 413) { Remove-Item $f.FullName }
+    if (-not $r.Ok) { $bad = $r.Error }
+  }
+  # Νέα είδη που άνοιξαν και δεν το έμαθε ακόμα ο server
+  foreach ($f in @(Get-ChildItem $dir -Filter 'neaeidi-*.json')) {
+    $r = Call-Server '/device/created' $null $token $f.FullName
+    if ($r.Ok -or $r.Status -eq 400) { Remove-Item $f.FullName }
     if (-not $r.Ok) { $bad = $r.Error }
   }
   foreach ($f in @(Get-ChildItem $dir -Filter 'allages-*.json')) {
@@ -147,6 +153,14 @@ function Group-Text($rows) {
   $hi = 'Καλημέρα'; if ((Get-Date).Hour -ge 13) { $hi = 'Καλησπέρα' }
   return "$hi σε όλους!`r`n$top`r`n`r`n$list`r`n`r`nΣτο Kiosk Manager έχουν ήδη αλλάξει. Παρακαλώ αλλάξτε και τα καρτελάκια στα ράφια και γράψτε εδώ «έγινε» μόλις τελειώσετε, για να μη βλέπει ο πελάτης άλλη τιμή. Ευχαριστώ!"
 }
+# Το μήνυμα για τα είδη που άνοιξαν χωρίς το κανονικό τους barcode
+function Barcode-Text($rows) {
+  $list = @($rows | ForEach-Object { "• $($_.name)" }) -join "`r`n"; $hi = 'Καλημέρα'; if ((Get-Date).Hour -ge 13) { $hi = 'Καλησπέρα' }
+  $top = "Ανοίξαμε $(@($rows).Count) νέα είδη και τους λείπει το barcode της συσκευασίας:"; if (@($rows).Count -eq 1) { $top = 'Ανοίξαμε 1 νέο είδος και του λείπει το barcode της συσκευασίας:' }
+  return "$hi σε όλους!`r`n$top`r`n`r`n$list`r`n`r`nΠαρακαλώ προσθέστε το barcode στην κάρτα του είδους στο Kiosk Manager και γράψτε εδώ «έγινε» μόλις τελειώσετε. Ευχαριστώ!"
+}
+# Τιμή προσωπικού: 5% κάτω από τη λιανική, στρογγυλή στα 5 λεπτά
+function Staff-Price([decimal]$sale) { return [Math]::Round([Math]::Round($sale * [decimal]0.95, 4) / [decimal]0.05, 0, [MidpointRounding]::AwayFromZero) * [decimal]0.05 }
 # --- Φωτογραφίες τιμολογίων ---
 # Μικραίνει τη φωτογραφία και τη γυρίζει όρθια, όπως την είχε το κινητό. Επιστρέφει JPEG σε base64.
 function Photo-Text([string]$path) {
@@ -167,9 +181,68 @@ function Read-Folder([string]$dir) {
   try { $x = [IO.File]::ReadAllText($f) | ConvertFrom-Json; return @{ Path = [string]$x.Path; Since = [long]$x.Since } } catch { return $null }
 }
 function Save-Folder([string]$dir, [string]$path, [long]$since) { [IO.File]::WriteAllText((Join-Path $dir 'fakelos-foto.json'), (@{ Path = $path; Since = $since } | ConvertTo-Json), (New-Object Text.UTF8Encoding $false)) }
-function New-Photos($folder) {
+function New-Photos($folder, $sent = @()) {
   if (-not $folder -or -not (Test-Path -LiteralPath $folder.Path)) { return , @() }
-  return , @(Get-ChildItem -LiteralPath $folder.Path -File | Where-Object { $_.Extension -match '^\.(jpe?g|png)$' -and $_.Length -gt 30000 -and $_.CreationTimeUtc.Ticks -gt $folder.Since } | Sort-Object CreationTimeUtc -Descending | Select-Object -First 60)
+  return , @(Get-ChildItem -LiteralPath $folder.Path -File | Where-Object { $_.Extension -match '^\.(jpe?g|png)$' -and $_.Length -gt 30000 -and $_.CreationTimeUtc.Ticks -gt $folder.Since -and $sent -notcontains $_.Name } | Sort-Object CreationTimeUtc -Descending | Select-Object -First 60)
+}
+# --- Αυτόματα κάθε 4 ώρες ---
+# On: ο διακόπτης. Next: πότε ξαναδιαβάζει το myDATA κάθε κατάστημα. Sent και Seen: φωτογραφίες του Viber που στάλθηκαν ή που δεν είναι τιμολόγια των καταστημάτων.
+function Read-Auto([string]$dir) {
+  $o = @{ On = $true; Next = @{}; Sent = @(); Seen = @() }; $f = Join-Path $dir 'aftomata.json'; if (-not (Test-Path $f)) { return $o }
+  try { $x = [IO.File]::ReadAllText($f) | ConvertFrom-Json; $o.On = [bool]$x.On; $o.Sent = @($x.Sent | Where-Object { $_ }); $o.Seen = @($x.Seen | Where-Object { $_ }); foreach ($k in $x.Next.PSObject.Properties) { $o.Next[$k.Name] = [long]$k.Value } } catch { }
+  return $o
+}
+function Save-Auto([string]$dir, $a) {
+  $f = Join-Path $dir 'aftomata.json'; $o = @{ On = [bool]$a.On; Next = $a.Next; Sent = @($a.Sent | Select-Object -Last 500); Seen = @($a.Seen | Select-Object -Last 1000) }
+  [IO.File]::WriteAllText("$f.neo", ($o | ConvertTo-Json -Depth 3), (New-Object Text.UTF8Encoding $false)); Move-Item "$f.neo" $f -Force
+}
+function Is-Due($a, [string]$key, [DateTime]$now) { return (-not $a.Next.ContainsKey($key) -or $a.Next[$key] -le $now.Ticks) }
+# Πόσα δευτερόλεπτα δεν άγγιξε κανείς ποντίκι ή πληκτρολόγιο
+function Idle-Seconds {
+  if (-not ('IpIdle' -as [type])) { Add-Type 'using System; using System.Runtime.InteropServices; public static class IpIdle { struct I { public uint S; public uint T; } [DllImport("user32.dll")] static extern bool GetLastInputInfo(ref I i); public static int Seconds() { var i = new I(); i.S = 8; if (!GetLastInputInfo(ref i)) return 0; return (int)(unchecked((uint)Environment.TickCount - i.T) / 1000); } }' }
+  return [IpIdle]::Seconds()
+}
+function Screen-Locked { $me = [Diagnostics.Process]::GetCurrentProcess().SessionId; return [bool]@(Get-Process -Name 'LogonUI' -ErrorAction SilentlyContinue | Where-Object { $_.SessionId -eq $me }).Count }
+# Γράφει η φωτογραφία αυτό το ΑΦΜ; Δέχεται κενά ανάμεσα στα ψηφία, και ένα λάθος ψηφίο μόνο σε καθαρό εννιαψήφιο.
+function Has-TaxId([string]$text, [string]$tax) {
+  if ($tax -notmatch '^\d{9}$') { return $false }
+  foreach ($l in ($text -split "`r?`n")) {
+    if (($l -replace '[\s.\-]', '').Contains($tax)) { return $true }
+    foreach ($m in [regex]::Matches($l, '(?<!\d)\d{9}(?!\d)')) { $bad = 0; for ($i = 0; $i -lt 9; $i++) { if ($m.Value[$i] -ne $tax[$i]) { $bad++ } }; if ($bad -le 1) { return $true } }
+  }
+  return $false
+}
+# Διαβάζει τα γράμματα της φωτογραφίας με τα ίδια τα Windows, μέσα στον υπολογιστή. Δεν στέλνει τίποτα πουθενά.
+$IpOcr = @{ Tried = $false; Engine = $null; Wait = $null }
+function Ocr-Engine {
+  if ($IpOcr.Tried) { return $IpOcr.Engine }; $IpOcr.Tried = $true
+  try {
+    Add-Type -AssemblyName System.Runtime.WindowsRuntime
+    $IpOcr.Wait = @([WindowsRuntimeSystemExtensions].GetMethods() | Where-Object { $_.Name -eq 'AsTask' -and $_.IsGenericMethod -and $_.GetParameters().Count -eq 1 -and $_.GetParameters()[0].ParameterType.Name -eq 'IAsyncOperation`1' })[0]
+    foreach ($n in 'Storage.StorageFile', 'Storage.FileAccessMode', 'Storage.Streams.IRandomAccessStream', 'Graphics.Imaging.BitmapDecoder', 'Graphics.Imaging.BitmapTransform', 'Graphics.Imaging.SoftwareBitmap', 'Graphics.Imaging.BitmapRotation', 'Graphics.Imaging.BitmapInterpolationMode', 'Graphics.Imaging.BitmapPixelFormat', 'Graphics.Imaging.BitmapAlphaMode', 'Graphics.Imaging.ExifOrientationMode', 'Graphics.Imaging.ColorManagementMode', 'Media.Ocr.OcrResult', 'Media.Ocr.OcrEngine') { $null = [Type]::GetType("Windows.$n, Windows, ContentType=WindowsRuntime", $true) }
+    $IpOcr.Engine = [Windows.Media.Ocr.OcrEngine]::TryCreateFromUserProfileLanguages()
+    if (-not $IpOcr.Engine) { $l = @([Windows.Media.Ocr.OcrEngine]::AvailableRecognizerLanguages)[0]; if ($l) { $IpOcr.Engine = [Windows.Media.Ocr.OcrEngine]::TryCreateFromLanguage($l) } }
+  } catch { $IpOcr.Engine = $null }
+  return $IpOcr.Engine
+}
+function Await-It($op, [type]$t) { $k = $IpOcr.Wait.MakeGenericMethod($t).Invoke($null, @($op)); if (-not $k.Wait(30000)) { throw 'Άργησε το διάβασμα.' }; return $k.Result }
+function Photo-Words([string]$path, [string]$turn = 'None') {
+  $file = Await-It ([Windows.Storage.StorageFile]::GetFileFromPathAsync($path)) ([Windows.Storage.StorageFile]); $st = Await-It ($file.OpenAsync([Windows.Storage.FileAccessMode]::Read)) ([Windows.Storage.Streams.IRandomAccessStream])
+  try {
+    $d = Await-It ([Windows.Graphics.Imaging.BitmapDecoder]::CreateAsync($st)) ([Windows.Graphics.Imaging.BitmapDecoder])
+    $k = [Math]::Min(1.0, [Math]::Min(2600, [int][Windows.Media.Ocr.OcrEngine]::MaxImageDimension) / [Math]::Max($d.PixelWidth, $d.PixelHeight)); $x = [Windows.Graphics.Imaging.BitmapTransform]::new()
+    $x.ScaledWidth = [uint32][Math]::Floor($d.PixelWidth * $k); $x.ScaledHeight = [uint32][Math]::Floor($d.PixelHeight * $k); $x.InterpolationMode = [Windows.Graphics.Imaging.BitmapInterpolationMode]::Fant; $x.Rotation = [Windows.Graphics.Imaging.BitmapRotation]::$turn
+    $b = Await-It ($d.GetSoftwareBitmapAsync([Windows.Graphics.Imaging.BitmapPixelFormat]::Bgra8, [Windows.Graphics.Imaging.BitmapAlphaMode]::Premultiplied, $x, [Windows.Graphics.Imaging.ExifOrientationMode]::RespectExifOrientation, [Windows.Graphics.Imaging.ColorManagementMode]::DoNotColorManage)) ([Windows.Graphics.Imaging.SoftwareBitmap])
+    try { return (@((Await-It ((Ocr-Engine).RecognizeAsync($b)) ([Windows.Media.Ocr.OcrResult])).Lines | ForEach-Object { $_.Text }) -join "`n") } finally { $b.Dispose() }
+  } finally { $st.Dispose() }
+}
+# Σε ποιο κατάστημα ανήκει η φωτογραφία: το μοναδικό που το ΑΦΜ του είναι τυπωμένο. Δοκιμάζει και πλάγια, γιατί πολλές βγαίνουν γυρισμένες.
+function Photo-Store([string]$path, $stores) {
+  foreach ($turn in 'None', 'Clockwise90Degrees', 'Clockwise270Degrees', 'Clockwise180Degrees') {
+    $t = Photo-Words $path $turn; $hit = @($stores | Where-Object { Has-TaxId $t ([string]$_.TaxId) })
+    if ($hit.Count -eq 1) { return $hit[0] }; if ($hit.Count) { return $null }
+  }
+  return $null
 }
 function Save-ReadAsk([string]$dir, $read, [string]$regex) {
   $id = ([string]$read.readId) -replace '[^A-Za-z0-9-]', ''; $name = "diavasma-$id.json"

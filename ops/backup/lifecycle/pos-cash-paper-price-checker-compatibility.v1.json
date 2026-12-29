@@ -2682,6 +2682,94 @@
         "supplierTaxId",
         "lineKey"
       ]
+    },
+    {
+      "name": "InvoicePassItem",
+      "source": "server/src/routes/invoice-pass.js",
+      "columns": [
+        [
+          "storeId",
+          "text",
+          true,
+          null
+        ],
+        [
+          "companyId",
+          "text",
+          true,
+          null
+        ],
+        [
+          "name",
+          "text",
+          true,
+          null
+        ],
+        [
+          "barcode",
+          "text",
+          true,
+          null
+        ],
+        [
+          "needsBarcode",
+          "boolean",
+          true,
+          null
+        ],
+        [
+          "category",
+          "text",
+          true,
+          null
+        ],
+        [
+          "sub",
+          "text",
+          true,
+          null
+        ],
+        [
+          "vat",
+          "double precision",
+          true,
+          null
+        ],
+        [
+          "cost",
+          "double precision",
+          true,
+          null
+        ],
+        [
+          "sale",
+          "double precision",
+          true,
+          null
+        ],
+        [
+          "staff",
+          "double precision",
+          false,
+          null
+        ],
+        [
+          "supplier",
+          "text",
+          false,
+          null
+        ],
+        [
+          "createdAt",
+          "timestamp with time zone",
+          true,
+          "now()"
+        ]
+      ],
+      "primaryKey": [
+        "storeId",
+        "name"
+      ]
     }
   ]
 }

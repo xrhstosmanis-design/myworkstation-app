@@ -60,3 +60,32 @@ test('clear restores prior proposal; reselect transfers zero price and missing r
  product.salePrice=0;document.querySelector('[data-product-search]').click();await tick();document.querySelector('[data-product-pick]').click();assert.equal(form.elements.proposedSalePrice.value,'0.00');assert.equal(form.elements.markupPercent.value,'-100.000');
  document.querySelector('[data-clear-product]').click();product.salePrice=null;document.querySelector('[data-product-search]').click();await tick();assert.match(document.querySelector('.po-match-retail').textContent,/Μη διαθέσιμη/);document.querySelector('[data-product-pick]').click();assert.equal(form.elements.proposedSalePrice.value,'9');
 }));
+
+// 29/12/2026: το όνομα που γράφεται στη γραμμή περνά στην κάρτα μόνο μετά από ερώτηση.
+const asOwner=()=>localStorage.setItem('user',JSON.stringify({role:'OWNER'}));
+const submit=async form=>{form.querySelector('button.primary[type="submit"]').click();await tick()};
+const patches=calls=>calls.filter(c=>c.options.method==='PATCH').map(c=>JSON.parse(c.options.body));
+const answer=async value=>{document.querySelector(`[data-card-name="${value}"]`).click();await tick()};
+
+test('typed description asks before renaming the card and sends the answer',async()=>{
+ for(const [value,expected] of [['yes',true],['no',undefined]])await fixture(async({form,input,calls})=>{
+  asOwner();document.querySelector('[data-product-pick]').click();input('description','LONG CHIPS TRUFFLE 75G');await submit(form);
+  const question=document.querySelector('[data-card-name-question]');
+  assert.match(question.textContent,/CAMEL ΚΑΠΝΟΣ BLUE 30GR/);assert.match(question.textContent,/LONG CHIPS TRUFFLE 75G/);assert.equal(patches(calls).length,0);
+  await answer(value);const [body]=patches(calls);
+  assert.equal(body.description,'LONG CHIPS TRUFFLE 75G');assert.equal(body.renameProduct,expected);
+ });
+});
+
+test('going back from the card-name question saves nothing and keeps the form usable',async()=>fixture(async({form,input,calls})=>{
+ asOwner();document.querySelector('[data-product-pick]').click();input('description','LONG CHIPS TRUFFLE 75G');await submit(form);await answer('back');
+ assert.equal(patches(calls).length,0);assert.equal(form.elements.description.value,'LONG CHIPS TRUFFLE 75G');assert.equal(form.querySelector('button.primary[type="submit"]').disabled,false);
+ await submit(form);await answer('no');assert.equal(patches(calls).length,1);
+}));
+
+test('no question without permission, without a typed change, or when the card already has that name',async()=>{
+ for(const [owner,description] of [[false,'LONG CHIPS TRUFFLE 75G'],[true,null],[true,'camel καπνός  blue 30gr'],[true,'CAMEL ΚΑΠΝΟΣ BLUE 30GR']])await fixture(async({form,input,calls})=>{
+  if(owner)asOwner();document.querySelector('[data-product-pick]').click();if(description)input('description',description);await submit(form);
+  assert.equal(document.querySelector('[data-card-name-question]'),null);assert.equal(patches(calls).length,1);assert.equal(patches(calls)[0].renameProduct,undefined);
+ });
+});

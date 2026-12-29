@@ -63,7 +63,7 @@ const invoiceAuditDescription=(eventType,details={})=>{
   const line=details.after||details.line||details.before||{};
   if(eventType==="PURCHASE_ORDER_LINE_ADDED")return `ΠΡΟΣΘΗΚΗ ΓΡΑΜΜΗΣ ΤΙΜΟΛΟΓΙΟΥ · ${invoiceNumber} · ${line.description||line.supplierCode||details.lineId||"—"} · ποσότητα ${n(line.quantity)} · χωρίς κίνηση stock`;
   if(eventType==="PURCHASE_ORDER_LINE_DELETED")return `ΔΙΑΓΡΑΦΗ ΓΡΑΜΜΗΣ ΤΙΜΟΛΟΓΙΟΥ · ${invoiceNumber} · ${line.description||line.supplierCode||details.lineId||"—"} · ποσότητα ${n(line.quantity)} · χωρίς κίνηση stock`;
-  if(eventType==="INVOICE_LINE_CORRECTED")return `ΔΙΟΡΘΩΣΗ ΓΡΑΜΜΗΣ ΤΙΜΟΛΟΓΙΟΥ · ${invoiceNumber} · ${line.description||line.supplierCode||details.lineId||"—"} · ποσότητα ${n(line.quantity)} · καθαρή αξία ${n(line.netAmount).toFixed(2)} € · χωρίς κίνηση stock`;
+  if(eventType==="INVOICE_LINE_CORRECTED")return `ΔΙΟΡΘΩΣΗ ΓΡΑΜΜΗΣ ΤΙΜΟΛΟΓΙΟΥ · ${invoiceNumber} · ${line.description||line.supplierCode||details.lineId||"—"} · ποσότητα ${n(line.quantity)} · καθαρή αξία ${n(line.netAmount).toFixed(2)} € · χωρίς κίνηση stock${details.productRenamed?` · ΟΝΟΜΑ ΚΑΡΤΑΣ: ${details.productRenamed.from} → ${details.productRenamed.to}`:""}`;
   return null;
 };
 const safeOperatorLifecycleDetails=details=>({

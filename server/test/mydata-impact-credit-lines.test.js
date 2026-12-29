@@ -112,3 +112,25 @@ test('reads Impact container rows as printed pieces and multi-word units',()=>{
   assert.equal(parseImpactCreditLines(credit.replace('9,00 ΤΕΜΑΧΙΟ XIB','9,50 ΤΕΜΑΧΙΟ XIB'),1,sums),null);
   assert.equal(parseImpactCreditLines(credit.replace('3,00 ST 0,30','3,001 ST 0,30'),1,sums),null);
 });
+
+// 29/12/2026: Softone templates without the second unit and without the unit code (FLINT ΠΤ 732),
+// a «ΔΕΜΑ» second unit (ΠΤ 2431), a zero second quantity (ΠΡΟΤΥΠΟ ΚΕΝΤΡΟ ΛΧ 7190), item codes with
+// two dots (21.537.1) and «ΓΛ 015» codes in the full template (5ΠΤΔ 1225). Synthetic rows.
+test('reads Impact templates without second unit and unit code, ΔΕΜΑ, zero second quantity and dotted codes',()=>{
+  const plainHeader='Κωδικός Περιγραφή Ποσότητα M.M. Ποσότητα 2 Τιμή Μονάδας Εκπτ . 1 % Έκπτ . 1 Εκπτ . 2 % Εκπτ . 2 Εκπτ . 3 % Εκπτ . 3 Καθαρή Αξία Σύνολο Εκπτώσεων Κατηγορία Φ . Π . Α Σύνολο Φ . Π . Α Τελικό';
+  const plain=[plainHeader,'ABC084 ΠΑΞΙΜΑΔΙ ΔΟΚΙΜΗΣ 90g 6,00 Τεμάχια 0,00 1,48 23,00 2,04 0,00 0,00 0,00 0,00 6,84 2,04 13 0,89 7,73',
+    'Εκπτώσεις / Χρεώσεις Σύνολο Καθαρού Ποσού 6,84 Σύνολο Φ . Π . Α 0,89 Συνολική Αξία 7,73'].join('\n');
+  assert.deepEqual(parseImpactCreditLines(plain,1,{netAmount:6.84,vatAmount:0.89,grossAmount:7.73})?.lines.map(x=>[x.itemCode,x.quantity,x.netAmount]),[['ABC084',6,6.84]]);
+  const mixed=[header,
+    '21.537.1 ΚΡΟΥΑΣΑΝ ΔΟΚΙΜΗΣ 36,00 Τεμάχια 1,00 Κιβώτια H87 1,40 15,00 7,56 0,00 0,00 0,00 0,00 42,84 7,56 13 5,57 48,41',
+    'ΓΛ 015 ΠΑΣΤΑ ΔΟΚΙΜΗΣ 2,00 Τεμάχια 2,00 Τεμάχια H87 1,99 0,00 0,00 0,00 0,00 0,00 0,00 3,98 0,00 13 0,52 4,50',
+    'ANXA00026 ΧΑΡΤΙ ΔΟΚΙΜΗΣ 4,00 Τεμάχια 2,00 ΔΕΜΑ H87 8,60 0,00 0,00 0,00 0,00 0,00 0,00 34,40 0,00 24 8,26 42,66',
+    '1227 ΚΡΑΚΕΡ ΔΟΚΙΜΗΣ 3,00 ST 0,00 Κυτίο H87 3,87 10,59 1,23 15,03 1,56 9,98 0,88 7,94 3,67 13 1,03 8,97',
+    'Εκπτώσεις / Χρεώσεις Σύνολο Καθαρού Ποσού 89,16 Σύνολο Φ . Π . Α 15,38 Συνολική Αξία 104,54'].join('\n');
+  assert.deepEqual(parseImpactCreditLines(mixed,1,{netAmount:89.16,vatAmount:15.38,grossAmount:104.54})?.lines.map(x=>[x.itemCode,x.quantity,x.netAmount,x.vatRate]),[
+    ['21.537.1',36,42.84,13],['ΓΛ 015',2,3.98,13],['ANXA00026',4,34.4,24],['1227',3,7.94,13],
+  ]);
+  // Kilograms stay unread; a wrong net is refused in the new template too.
+  assert.equal(parseImpactCreditLines(mixed.replace('4,00 Τεμάχια 2,00 ΔΕΜΑ','4,00 Κιλά 2,00 ΔΕΜΑ'),1,{netAmount:89.16,vatAmount:15.38,grossAmount:104.54}),null);
+  assert.equal(parseImpactCreditLines(plain.replace('6,84 2,04 13','6,94 2,04 13'),1,{netAmount:6.84,vatAmount:0.89,grossAmount:7.73}),null);
+});

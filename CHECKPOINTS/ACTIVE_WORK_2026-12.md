@@ -6,6 +6,21 @@
 
 Branch `feat/sales-analysis-category-filter-20261229`. Μόνο προβολή στο BackOffice (χωρίς αλλαγή API). LAB NOT TESTED. [Checkpoint](CHANGES/2026-12-29-sales-analysis-category-filter.md)
 
+## 29/12/2026 — impact: πολλές συγκεντρωτικές γραμμές myDATA (ΛΧ 7190) · ASSIGNED Claude · AWAITING LAB
+
+Branch `claude/impact-multi-aggregate-1798568205`. Κυλικείο ΚΑΤ, 094537374. [Checkpoint](CHANGES/2026-12-29-impact-multi-aggregate.md)
+
+## 29/12/2026 — Όνομα κάρτας από τη γραμμή τιμολογίου, με ερώτηση · ASSIGNED Claude · AWAITING CI
+
+Branch `claude/invoice-line-card-name-1798566000`. Όλα τα καταστήματα. [Checkpoint](CHANGES/2026-12-29-invoice-line-card-name.md)
+
+## 29/12/2026 — Διπλό τιμολόγιο: χειροκίνητο και myDATA · ASSIGNED Claude · AWAITING CI
+
+Branch `claude/manual-duplicate-guard-1798563000`. Όλα τα καταστήματα. [Checkpoint](CHANGES/2026-12-29-manual-mydata-duplicate.md)
+## 29/12/2026 — impact/Softone στήλες + e-invoicing τέλη σε σύνολα · ASSIGNED Claude · AWAITING LAB
+
+Branch `claude/impact-credit-columns-1798526027`. ΛΧ 7190, ΠΤ 2431, 5ΠΤΔ 1225/1250, ΤΙΜ 20254. [Checkpoint](CHANGES/2026-12-29-impact-columns-fees.md)
+
 ## 28/12/2026 — Entersoft «Paperless» χωρίς μονάδα (036891430) · ASSIGNED Claude · AWAITING LAB
 
 Branch `claude/entersoft-paperless-nounit-1798497081`. ΚΑΤ: 8 τιμολόγια 1.4 05–06/2026. [Checkpoint](CHANGES/2026-12-28-entersoft-paperless-nounit.md)
@@ -423,6 +438,10 @@ Branch `feat/store-email-20261225`. Αντικαθιστά το #4606. Κεντ�
 ## 29/12/2026 — ΚΑΤ: η εκκίνηση δεν ξαναγράφει όσα άλλαξε το κατάστημα
 
 Σε PR, περιμένει έγκριση. Εκκρεμεί απόφαση για 9 δοκιμαστικούς εργαζόμενους. Λεπτομέρειες: `CHECKPOINTS/CHANGES/2026-12-29-kat-startup-store-choices.md`.
+
+## 29/12/2026 — ΚΑΤ: κλείσιμο 9 δοκιμαστικών καρτελών προσωπικού
+
+Σε PR, περιμένει έγκριση. Μετά την εφαρμογή αφαιρείται το `close-kat-example-staff-20261229.js`. Λεπτομέρειες: `CHECKPOINTS/CHANGES/2026-12-29-kat-example-staff.md`.
 
 ## 24/12/2026 — POS: άσκοπες κλήσεις και σφάλματα που δεν φαίνονταν · ASSIGNED Claude · AWAITING CI
 
@@ -1365,3 +1384,15 @@ Owner: σελίδα Claude. Branch `feat/invoicepass-match-20261229`. Λεπτο
 ## 29/12/2026 — InvoicePass 1.13: πέρασμα τιμολογίου από φωτογραφία · CODE / AWAITING CI · LAB NOT TESTED
 
 Owner: σελίδα Claude. Branch `feat/invoicepass-photo-pass-20261229`. Λεπτομέρειες: `CHECKPOINTS/CHANGES/2026-12-29-invoicepass-photo-pass.md`.
+
+## 29/12/2026 — Νέα είδη χωρίς barcode από τα πρόχειρα τιμολόγια · ASSIGNED Claude · AWAITING LAB
+
+Branch `feat/products-from-drafts-20261229`. ΠΑΝΟΡΜΟΥ: 660 πρόχειρα, άδεια αποθήκη. [Checkpoint](CHANGES/2026-12-29-products-from-drafts.md)
+
+## 29/12/2026 — InvoicePass 1.14: άνοιγμα νέου είδους στο Kiosk Manager και τιμολόγια κατευθείαν από το myDATA · CODE / AWAITING CI · LAB NOT TESTED
+
+Owner: σελίδα Claude. Branch `feat/invoicepass-new-item-20261229`. Λεπτομέρειες: `CHECKPOINTS/CHANGES/2026-12-29-invoicepass-new-item.md`.
+
+## 29/12/2026 — InvoicePass 1.15: αυτόματα κάθε 4 ώρες, myDATA και φωτογραφίες Viber · CODE / AWAITING CI · LAB NOT TESTED
+
+Owner: σελίδα Claude. Branch `feat/invoicepass-auto-20261229`. Λεπτομέρειες: `CHECKPOINTS/CHANGES/2026-12-29-invoicepass-auto.md`.

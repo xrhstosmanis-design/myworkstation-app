@@ -14,6 +14,7 @@ import {supplierReconciliationConfirm} from './supplier-reconciliation-tools.js'
 import {productUpdateConfirm, productCardConfirm} from './product-update-tools.js';
 import {companionConfirm} from './category-companion-tools.js';
 import {categoryLayoutConfirm} from './category-layout-tools.js';
+import {productsFromDraftsConfirm} from './products-from-drafts-tools.js';
 import {mappingConfirm} from './mapping-tools.js';
 import {coffeeRecipeConfirm} from './coffee-recipe-tools.js';
 import {lineCardConfirm} from './line-card-tools.js';
@@ -437,6 +438,7 @@ export const writeTools = [
         if (Object.hasOwn(productUpdateConfirm, item.action)) return productUpdateConfirm[item.action](grant, ctx, item);
         if (Object.hasOwn(productCardConfirm, item.action)) return productCardConfirm[item.action](grant, ctx, item);
         if (Object.hasOwn(companionConfirm, item.action)) return companionConfirm[item.action](grant, ctx, item);
+        if (Object.hasOwn(productsFromDraftsConfirm, item.action)) return productsFromDraftsConfirm[item.action](grant, ctx, item);
         if (Object.hasOwn(categoryLayoutConfirm, item.action)) return categoryLayoutConfirm[item.action](grant, ctx, item);
         if (Object.hasOwn(lineCardConfirm, item.action)) return lineCardConfirm[item.action](grant, ctx, item);
         if (Object.hasOwn(coffeeRecipeConfirm, item.action)) return coffeeRecipeConfirm[item.action](grant, ctx, item);

@@ -350,6 +350,23 @@ export function verifyOriginalText(text,row){
 }
 // Read the linked original locally. The provider URL and PDF identity must
 // independently match the same issuer, recipient, document number and MARK.
+// 29/12/2026: impact may send one bare aggregate per unit (ΛΧ 7190: pieces + «Κυτίο»).
+// Every aggregate stays bare and numbered 1..n, the sums equal the header, and the
+// printed rows use only the aggregate VAT rates (per rate the net must match when several).
+export function impactAggregatesMatch(aggregates,row,lines=null){
+  const cents=value=>Math.round(Number(value)*100);
+  if(!aggregates.length||aggregates.some((line,index)=>line.lineNumber!==index+1||line.description||line.itemCode
+    ||line.netValue==null||line.vatAmount==null||!invoiceVatRates.has(line.vatCategory))
+    ||cents(aggregates.reduce((sum,line)=>sum+Number(line.netValue),0))!==cents(row.totalNet)
+    ||cents(aggregates.reduce((sum,line)=>sum+Number(line.vatAmount),0))!==cents(row.totalVat))return false;
+  if(!lines)return true;
+  const expected=new Map(),printed=new Map();
+  for(const line of aggregates){const rate=invoiceVatRates.get(line.vatCategory);expected.set(rate,(expected.get(rate)||0)+cents(line.netValue))}
+  for(const line of lines)printed.set(line.vatRate,(printed.get(line.vatRate)||0)+cents(line.netAmount));
+  if(!lines.length||lines.some(line=>!expected.has(line.vatRate)))return false;
+  return expected.size===1||[...expected].every(([rate,net])=>printed.get(rate)===net);
+}
+
 export async function readImpactCreditOriginal(row,attachment){
   // 27/12/2026: also Impact 1.1 invoices with one bare aggregate (same printed layout).
   const invoice=String(row.invoiceType)==='1.1';
@@ -358,11 +375,8 @@ export async function readImpactCreditOriginal(row,attachment){
     const xml=row.rawPayload?.xml??row.xml;
     const provider=new URL(originalDownloadUrl(xml,row.issuerVat));
     if(!['einvoice.impact.gr','einvoice.s1ecos.gr'].includes(provider.hostname)||(invoice&&provider.hostname!=='einvoice.impact.gr'))return null;
-    const [aggregate,...remaining]=invoiceDetailLines(xml);
-    const cents=value=>Math.round(Number(value)*100);
-    if(!aggregate||remaining.length||aggregate.lineNumber!==1||aggregate.description||aggregate.itemCode
-      ||aggregate.netValue==null||aggregate.vatAmount==null
-      ||cents(aggregate.netValue)!==cents(row.totalNet)||cents(aggregate.vatAmount)!==cents(row.totalVat))return null;
+    const aggregates=invoiceDetailLines(xml);
+    if(!impactAggregatesMatch(aggregates,row))return null;
     const prefix='data:application/pdf;base64,';
     const data=attachment?.contentData;
     if(typeof data!=='string'||data.length>4533400||!data.startsWith(prefix)||!/^[a-f0-9]{64}$/.test(attachment.checksum))return null;
@@ -371,7 +385,7 @@ export async function readImpactCreditOriginal(row,attachment){
     const {text,pageCount}=await readOriginalPdf(bytes);
     verifyOriginalText(text,row);
     const preview=parseImpactCreditLines(text,pageCount,{netAmount:row.totalNet,vatAmount:row.totalVat,grossAmount:row.totalGross});
-    if(!preview||preview.lines.some(line=>line.vatRate!==invoiceVatRates.get(aggregate.vatCategory)))return null;
+    if(!preview||!impactAggregatesMatch(aggregates,row,preview.lines))return null;
     return {...preview,canPrefill:true};
   }catch{return null}
 }
@@ -460,7 +474,8 @@ export async function readAggregateOriginal(row,attachment){
     if(!['1.1','5.1','5.2'].includes(type)||(row.currency&&row.currency!=='EUR'))return null;
     const xml=row.rawPayload?.xml??row.xml;
     const provider=new URL(originalDownloadUrl(xml,row.issuerVat));
-    const groups=entersoftAggregateGroups(invoiceDetailLines(xml),row);
+    // 29/12/2026: e-invoicing originals may also carry a recType 2 fee row (e.g. 094173365 ΤΙΜ 20254).
+    const groups=entersoftAggregateGroups(provider.hostname==='e-invoicing.gr'?entersoftLinesWithFees(xml):invoiceDetailLines(xml),row);
     if(!groups)return null;
     const epsilon8=provider.hostname==='epsilondigital.epsilonnet.gr'&&/:8\/pdf$/.test(provider.pathname);
     const parser=provider.hostname==='e-invoicing.gr'?parseEntersoftReturnLines
@@ -1121,7 +1136,7 @@ export async function prefillMyDataDraftFromXml(db,{companyId,storeId,orderId,ac
 // 25/12/2026: version of the local PDF line readers. Raise it whenever a reader is added or widened,
 // so empty drafts whose PDF was stored before that reader existed are retried once, automatically,
 // by the myDATA sync (also the 15′ sweep) — not by hand.
-export const LOCAL_PDF_READERS_VERSION='2026-12-28-entersoft-nounit';
+export const LOCAL_PDF_READERS_VERSION='2026-12-29-impact-multi-aggregate';
 export async function prefillStoredMyDataDraft(db,{companyId,storeId,orderId,actorId,operatorId=null},verify){
   return db.$transaction(async tx=>{
     await verify(tx);
