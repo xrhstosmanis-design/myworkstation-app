@@ -5,6 +5,9 @@
 ## 29/12/2026 — Διπλό τιμολόγιο: χειροκίνητο και myDATA · ASSIGNED Claude · AWAITING CI
 
 Branch `claude/manual-duplicate-guard-1798563000`. Όλα τα καταστήματα. [Checkpoint](CHANGES/2026-12-29-manual-mydata-duplicate.md)
+## 29/12/2026 — impact/Softone στήλες + e-invoicing τέλη σε σύνολα · ASSIGNED Claude · AWAITING LAB
+
+Branch `claude/impact-credit-columns-1798526027`. ΛΧ 7190, ΠΤ 2431, 5ΠΤΔ 1225/1250, ΤΙΜ 20254. [Checkpoint](CHANGES/2026-12-29-impact-columns-fees.md)
 
 ## 28/12/2026 — Entersoft «Paperless» χωρίς μονάδα (036891430) · ASSIGNED Claude · AWAITING LAB
 
