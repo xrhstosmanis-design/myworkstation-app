@@ -112,6 +112,11 @@ test('InvoicePass over HTTP/PG: pairing once, own store only, one runner, repeat
     assert.equal((await call('POST', '/device/prices', {body: {rows: [{name: 'ΚΕΪΚ', from: 5, to: 5.3}]}})).status, 401);
     assert.equal((await call('POST', '/device/prices', {token: one.token, body: {rows: [{name: 'ΚΕΪΚ', from: 5, to: 0}]}})).status, 400);
     for (let n = 0; n < 3; n++) assert.equal((await call('POST', '/device/prices', {token: one.token, body: {rows: [{name: 'ΚΕΪΚ', from: 5, to: 5.3}]}})).status, 200);
+    assert.equal((await call('POST', '/device/prices', {token: one.token, body: {rows: []}})).status, 400);
+    assert.equal((await call('POST', '/device/prices', {token: one.token, body: {rows: [], asked: 1, log: 'δεν άλλαξε'}})).status, 200);
+    const [missed] = (await call('GET', '/stores/kat/overview', {user: 'owner'})).data.reads; assert.deepEqual([missed.status, missed.counts], ['FAILED', {prices: 0, asked: 1}]);
+    assert.equal((await call('GET', `/stores/kat/reads/${missed.readId}`, {user: 'owner'})).data.log, 'δεν άλλαξε');
+    assert.equal((await call('POST', '/device/prices', {token: one.token, body: {rows: [{name: 'ΚΕΪΚ', from: 5, to: 5.3}]}})).status, 200);
     const [changed] = (await call('GET', '/stores/kat/overview', {user: 'owner'})).data.reads; assert.deepEqual([changed.what, changed.counts], [['prices'], {prices: 1}]);
     assert.deepEqual((await call('GET', `/stores/kat/reads/${changed.readId}?set=prices`, {user: 'owner'})).data.rows, [['ΚΕΪΚ', '5.00', '5.30']]);
     assert.equal((await page({set: 'items'})).total, 3);

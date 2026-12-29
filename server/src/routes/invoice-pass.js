@@ -302,11 +302,13 @@ export function createInvoicePassRouter({db = prisma, authenticate = auth, store
   }));
   // Λιανικές που άλλαξε ο χρήστης από το παράθυρο του InvoicePass. Μόνο ενημέρωση, δεν αλλάζει τιμές στο MyWorkStation.
   router.post("/device/prices", device, run(async (req, res) => {
-    const price = money.refine(v => v > 0), input = z.object({rows: z.array(z.object({name: text(200), from: price, to: price}).strict()).min(1).max(500)}).strict().safeParse(req.body);
+    const price = money.refine(v => v > 0), input = z.object({rows: z.array(z.object({name: text(200), from: price, to: price}).strict()).max(500), asked: z.number().int().min(1).max(500).optional(), log: z.string().max(MAX_LOG).default("")}).strict()
+      .refine(v => v.rows.length || v.asked).safeParse(req.body);
     if (!input.success) return res.status(400).json({error: "Μη έγκυρες τιμές."});
     const d = req.ipDevice, table = {cols: ["Είδος", "Λιανική πριν", "Λιανική τώρα"], rows: input.data.rows.map(r => [r.name, r.from.toFixed(2), r.to.toFixed(2)])};
-    await db.$executeRaw`INSERT INTO "InvoicePassRead" ("id","companyId","storeId","status","what","deviceId","startedAt","finishedAt","counts","data")
-      SELECT ${randomUUID()},"companyId","storeId",'DONE','prices',"id",NOW(),NOW(),${JSON.stringify({prices: table.rows.length})}::jsonb,${JSON.stringify({prices: table})}::jsonb FROM "InvoicePassDevice" WHERE "id"=${d.id}`;
+    await db.$executeRaw`INSERT INTO "InvoicePassRead" ("id","companyId","storeId","status","what","deviceId","startedAt","finishedAt","counts","data","log")
+      SELECT ${randomUUID()},"companyId","storeId",${table.rows.length >= (input.data.asked ?? 0) ? "DONE" : "FAILED"},'prices',"id",NOW(),NOW(),${JSON.stringify({prices: table.rows.length, ...(input.data.asked ? {asked: input.data.asked} : {})})}::jsonb,
+        ${JSON.stringify({prices: table})}::jsonb,${input.data.log.replaceAll("\u0000", "")} FROM "InvoicePassDevice" WHERE "id"=${d.id}`;
     res.json({ok: true});
   }));
   return router;

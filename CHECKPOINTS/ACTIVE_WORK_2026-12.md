@@ -1317,3 +1317,7 @@ Owner: σελίδα Claude. Branch `fix/invoicepass-items-20261228`. Λεπτο�
 ## 28/12/2026 — InvoicePass 1.5: καρτέλα «Ακρίβυναν» και αλλαγή λιανικής (μόνο ΚΑΤ) · CODE / AWAITING CI · LAB NOT TESTED
 
 Owner: σελίδα Claude. Branch `feat/invoicepass-prices-20261228`. Λεπτομέρειες: `CHECKPOINTS/CHANGES/2026-12-28-invoicepass-prices.md`.
+
+## 29/12/2026 — InvoicePass 1.6: παράθυρο τιμής που ανοίγει μόνο του (μόνο ΚΑΤ) · CODE / AWAITING CI · LAB NOT TESTED
+
+Owner: σελίδα Claude. Branch `fix/invoicepass-price-window-20261229`. Λεπτομέρειες: `CHECKPOINTS/CHANGES/2026-12-28-invoicepass-prices.md`.
