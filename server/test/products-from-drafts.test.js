@@ -51,7 +51,7 @@ CREATE TABLE "Supplier"("id" text PRIMARY KEY,"companyId" text NOT NULL,"name" t
 CREATE TABLE "PurchaseOrder"("id" text PRIMARY KEY,"companyId" text NOT NULL,"storeId" text NOT NULL,"supplierId" text,"status" text NOT NULL DEFAULT 'NEW',"invoiceNumber" text,"sourceDocumentId" text,"updatedAt" timestamptz);
 CREATE TABLE "PurchaseDocument"("id" text PRIMARY KEY,"companyId" text NOT NULL,"supplierId" text,"purchaseOrderId" text,"status" text NOT NULL DEFAULT 'DRAFT',"updatedAt" timestamp);
 CREATE TABLE "MyDataInboundDocument"("id" text PRIMARY KEY,"companyId" text NOT NULL,"storeId" text NOT NULL,"issuerVat" text,"invoiceType" text,"issueDate" date,"rawPayload" jsonb NOT NULL);
-CREATE TABLE "PurchaseOrderLine"("id" text PRIMARY KEY,"orderId" text NOT NULL,"productId" text,"supplierCode" text,"description" text NOT NULL,"quantity" numeric NOT NULL DEFAULT 10,"netAmount" numeric NOT NULL DEFAULT 10,"exciseTotal" numeric NOT NULL DEFAULT 0,"grossAmount" numeric NOT NULL DEFAULT 12.4,"vatRate" numeric NOT NULL DEFAULT 24,"invoiceUnit" text DEFAULT 'PIECE',"stockUnitsPerInvoiceUnit" numeric DEFAULT 1,"resolutionStatus" text NOT NULL DEFAULT 'MATCHED',"ocrLineType" text NOT NULL DEFAULT 'PRODUCT',"updatedAt" timestamptz);
+CREATE TABLE "PurchaseOrderLine"("id" text PRIMARY KEY,"orderId" text NOT NULL,"productId" text,"supplierCode" text,"description" text NOT NULL,"quantity" numeric NOT NULL DEFAULT 10,"netAmount" numeric NOT NULL DEFAULT 10,"exciseTotal" numeric NOT NULL DEFAULT 0,"grossAmount" numeric NOT NULL DEFAULT 12.4,"vatRate" numeric NOT NULL DEFAULT 24,"invoiceUnit" text DEFAULT 'PIECE',"stockUnitsPerInvoiceUnit" numeric DEFAULT 1,"resolutionStatus" text NOT NULL DEFAULT 'MATCHED',"ocrLineType" text NOT NULL DEFAULT 'PRODUCT',"printedMeasureUnit" text,"updatedAt" timestamptz);
 CREATE TABLE "Product"("id" text PRIMARY KEY,"companyId" text NOT NULL,"sku" text,"name" text NOT NULL,"categoryId" text,"subcategoryId" text,"vatDepartmentId" text,"unit" text,"vatRate" numeric,"vatVerified" boolean,"salePrice" numeric,"costPrice" numeric,"trackStock" boolean,"active" boolean NOT NULL DEFAULT true);
 CREATE TABLE "ProductBarcode"("id" text PRIMARY KEY,"productId" text NOT NULL,"barcode" text NOT NULL);
 CREATE TABLE "StoreProduct"("id" text PRIMARY KEY,"storeId" text NOT NULL,"productId" text NOT NULL,"salePrice" numeric,"currentStock" numeric,"active" boolean NOT NULL DEFAULT true,"updatedAt" timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP);
@@ -82,6 +82,7 @@ test('PostgreSQL: suppliers, barcode-free products, mappings and lines in one wr
     ('i2','c','s','222222222','1.1','2026-12-02','{"mydataDraftOrderId":"o2","xml":"<invoice><issuer><vatNumber>222222222</vatNumber><name>ΡΑΦΙΑ ΟΕ</name></issuer></invoice>"}'),
     ('i3','c','s','111111111','1.1','2026-12-02','{"mydataDraftOrderId":"o3"}'),('ic','c','s','111111111','5.2','2026-12-02','{"mydataDraftOrderId":"oc"}');
    INSERT INTO "PurchaseOrderLine"("id","orderId","supplierCode","description") VALUES ('l1','o1','A1','COLA 330'),('l2','o1','','ΧΥΜΟΣ ΧΩΡΙΣ ΚΩΔΙΚΟ'),('l3','o2','R1','ΡΑΦΙΕΡΑ'),('l4','o3','A1','COLA 330'),('lc','oc','Z','ΕΚΠΤΩΣΗ')`);
+  await exec(`UPDATE "PurchaseOrderLine" SET "printedMeasureUnit"='KG',"invoiceUnit"='PACKAGE' WHERE "id"='l2'`);
   const input={companyId:'c',storeId:'s',content:'@222222222 * => ΕΞΟΔΟ\n* => ΨΥΓΕΙΟ > ΑΝΑΨΥΚΤΙΚΑ',actorId:'admin'};
   const p=await productsFromDrafts(db,input);
   assert.deepEqual([p.products,p.withPrice,p.newSuppliers,p.draftsGetSupplier,p.linesLinked,p.supplierCodes],[2,1,2,3,2,1]);
@@ -94,6 +95,7 @@ test('PostgreSQL: suppliers, barcode-free products, mappings and lines in one wr
   await productsFromDrafts(db,{...input,preview:false,fingerprint:p.fingerprint});
   const made=await db.$queryRawUnsafe(`SELECT p."name",p."salePrice"::float8 AS s,p."costPrice"::float8 AS c,p."active",p."subcategoryId" AS u,p."vatDepartmentId" AS v,sp."currentStock"::float8 AS q FROM "Product" p JOIN "StoreProduct" sp ON sp."productId"=p."id" WHERE p."companyId"='c' ORDER BY 1`);
   assert.deepEqual(made,[{name:'COLA 330',s:2.5,c:1,active:true,u:'u',v:'v24',q:0},{name:'ΧΥΜΟΣ ΧΩΡΙΣ ΚΩΔΙΚΟ',s:0,c:1,active:true,u:'u',v:'v24',q:0}]);
+  assert.deepEqual((await db.$queryRawUnsafe(`SELECT "printedMeasureUnit" AS m,"invoiceUnit" AS u FROM "PurchaseOrderLine" WHERE "id"='l2'`))[0],{m:null,u:'PIECE'});
   assert.equal(await n('ProductBarcode'),1);assert.equal(await n('SupplierProductMapping'),2);
   assert.deepEqual((await db.$queryRawUnsafe(`SELECT "id" FROM "PurchaseOrderLine" WHERE "productId" IS NULL ORDER BY 1`)).map(r=>r.id),['l3','l4','lc']);
   assert.deepEqual((await db.$queryRawUnsafe(`SELECT "id" FROM "PurchaseOrder" WHERE "supplierId" IS NULL`)).map(r=>r.id),['o3']);
