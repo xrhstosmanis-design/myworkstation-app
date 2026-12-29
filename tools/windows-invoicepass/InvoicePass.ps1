@@ -238,6 +238,7 @@ function Auto-Photo {
   try {
     $c = Photo-Store $x.FullName $S.Stores
     if (-not $c) { $S.Auto.Seen += $x.Name } else {
+      try { $null = Keep-Photo $x.FullName ([string]$c.Store) } catch { }
       $r = Call-Server '/device/photos/add' @{ images = @(Photo-Text $x.FullName); source = 'VIBER' } $c.Token
       if ($r.Ok) { $S.Auto.Sent += $x.Name; if (-not $r.Data.again) { $S.Hits++ } } elseif ($r.Status -eq 400) { $S.Auto.Seen += $x.Name }
     }
@@ -326,7 +327,7 @@ function Viber-Photos([bool]$byUser) {
   $end = New-Object Windows.Forms.Button; $end.Text = 'Αργότερα'; $end.Font = Font 11; $end.FlatStyle = 'Flat'; $end.SetBounds(518, 502, 228, 44); $end.DialogResult = 'Cancel'; $q.CancelButton = $end
   $q.Controls.AddRange(@($l, $lv, $go, $no, $end)); $a = $q.ShowDialog(); $pick = @($lv.CheckedItems | ForEach-Object { [string]$_.Tag }); $q.Dispose(); $il.Dispose()
   if ($a -eq 'Cancel' -or ($a -eq 'OK' -and -not $pick.Count)) { return }
-  if ($a -eq 'OK') { $one = $false; if ($pick.Count -le 6) { $one = One-Or-Many $pick.Count }; Send-Photos $pick $one }
+  if ($a -eq 'OK') { foreach ($x in $pick) { try { $null = Keep-Photo $x ([string]$S.Cfg.Store) } catch { } }; $one = $false; if ($pick.Count -le 6) { $one = One-Or-Many $pick.Count }; Send-Photos $pick $one }
   Save-Folder $Dir $c.Path $new[0].CreationTimeUtc.Ticks
 }
 function Show-Qr {
@@ -370,7 +371,7 @@ function Card-Text($x) {
   switch ([string]$x.state) {
     'FOUND' { return "$(if ($x.by) { '✓ ' })$($x.card.name)" }
     'CREATE' { return 'Θέλει νέο είδος' }
-    'PENDING' { return 'Για επιβεβαίωση: ' + (@($x.near | Select-Object -First 2 | ForEach-Object { $_.name }) -join ' ή ') }
+    'PENDING' { if ($x.likely) { return "Μάλλον: $($x.likely.name)" }; return 'Για επιβεβαίωση: ' + (@($x.near | Select-Object -First 2 | ForEach-Object { $_.name }) -join ' ή ') }
     'NEW' { return 'Δεν βρέθηκε. Διπλό κλικ για αναζήτηση' }
     default { return 'Δεν βρέθηκε στις αγορές. Θέλει διάβασμα ειδών' }
   }
@@ -447,7 +448,8 @@ function End-Create {
 function Show-Photo([string]$id) {
   $r = Call-Server "/device/photos/$id" @{} $S.Cfg.Token; if (-not $r.Ok) { Say $r.Error; return }; $p = $r.Data
   $q = New-Object Windows.Forms.Form; $q.Text = "InvoicePass - $($p.supplier) $($p.number)"; $q.ClientSize = New-Object Drawing.Size 1020, 560; $q.StartPosition = 'CenterScreen'; $q.FormBorderStyle = 'FixedDialog'; $q.MaximizeBox = $false; $q.MinimizeBox = $false; $q.AutoScaleMode = 'Dpi'
-  $l = New-Object Windows.Forms.Label; $l.Font = Font 11; $l.SetBounds(14, 10, 992, 48)
+  $l = New-Object Windows.Forms.Label; $l.Font = Font 11; $l.SetBounds(14, 10, 700, 48)
+  $sureB = New-Object Windows.Forms.Button; $sureB.Font = Font 11 'Bold'; $sureB.FlatStyle = 'Flat'; $sureB.BackColor = $blue; $sureB.ForeColor = 'White'; $sureB.SetBounds(726, 10, 280, 42); $sureB.Visible = $false
   $lv = New-Object Windows.Forms.ListView; $lv.View = 'Details'; $lv.FullRowSelect = $true; $lv.MultiSelect = $false; $lv.Font = Font 10; $lv.HeaderStyle = 'Nonclickable'; $lv.SetBounds(14, 62, 992, 428)
   foreach ($c in @(@('Στο τιμολόγιο', 330, 'Left'), @('Ποσ.', 60, 'Right'), @('Τεμάχια', 70, 'Right'), @('Αξία', 80, 'Right'), @('Κάρτα στο Kiosk Manager', 430, 'Left'))) { $null = $lv.Columns.Add($c[0], $c[1], $c[2]) }
   $fill = {
@@ -457,12 +459,20 @@ function Show-Photo([string]$id) {
       foreach ($t in [string]$x.quantity, $all, $net, (Card-Text $x)) { $null = $i.SubItems.Add($t) }; if ([string]$x.state -ne 'FOUND') { $left++; $i.ForeColor = [Drawing.Color]::FromArgb(160, 80, 0) }; $null = $lv.Items.Add($i)
     }
     $l.Text = (Photo-State $st.P) + $(if ($left) { "`r`nΔιπλό κλικ σε ένα είδος για να διαλέξεις κάρτα. Μένουν $left." } elseif ($n) { "`r`nΌλα τα είδη έχουν κάρτα." })
+    $may = @($lines | Where-Object { $_.likely }).Count; $sureB.Visible = $may -gt 0; $sureB.Text = "Σωστά τα «Μάλλον» ($may)"
     $new.Visible = @($lines | Where-Object { [string]$_.state -eq 'CREATE' }).Count -gt 0
     $pass.Enabled = $n -gt 0 -and -not $left -and -not @($st.P.why).Count -and [string]$st.P.pass -notin 'READY', 'RUNNING', 'DONE'
   }
   $pass = New-Object Windows.Forms.Button; $pass.Text = 'Να περαστεί στο Kiosk Manager'; $pass.Font = Font 12 'Bold'; $pass.FlatStyle = 'Flat'; $pass.BackColor = $blue; $pass.ForeColor = 'White'; $pass.SetBounds(470, 502, 320, 44)
   $new = New-Object Windows.Forms.Button; $new.Text = 'Άνοιγμα νέων ειδών'; $new.Font = Font 11 'Bold'; $new.FlatStyle = 'Flat'; $new.SetBounds(254, 502, 206, 44)
   $st = @{ P = $p; Sent = $false; New = $false }; & $fill
+  # Όσα έχουν ίδια τιμή αγοράς και μοιάζουν: τα δείχνει όλα μαζί και τα επιβεβαιώνει ο χρήστης μία φορά. Μετά τα θυμάται.
+  $sureB.Add_Click({
+    $n = -1; $go = @(); foreach ($x in @($st.P.photo.lines)) { $n++; if ($x.likely) { $go += @{ Line = $n; Name = [string]$x.name; Card = [string]$x.likely.name; Code = $(if ($x.likely.code) { [string]$x.likely.code } else { $null }); Pieces = [Math]::Max(1, [int]$x.pieces) } } }
+    if ([Windows.Forms.MessageBox]::Show((@($go | ForEach-Object { "$($_.Name)`r`n      → $($_.Card)" }) -join "`r`n") + "`r`n`r`nΕίναι όλα σωστά; Αν έστω ένα είναι λάθος, πάτα «Όχι» και διόρθωσέ το πρώτα με διπλό κλικ.", 'InvoicePass', 'YesNo', 'Question', 'Button2') -ne 'Yes') { return }
+    foreach ($g in $go) { $r = Call-Server "/device/photos/$id/choose" @{ line = $g.Line; card = $g.Card; cardCode = $g.Code; pieces = $g.Pieces } $S.Cfg.Token; if (-not $r.Ok) { $null = [Windows.Forms.MessageBox]::Show("$($g.Name): $($r.Error)", 'InvoicePass', 'OK', 'Warning'); break } }
+    $r = Call-Server "/device/photos/$id" @{} $S.Cfg.Token; if ($r.Ok) { $st.P = $r.Data; & $fill }
+  })
   $new.Add_Click({ if ($S.Proc) { $null = [Windows.Forms.MessageBox]::Show('Περίμενε να τελειώσει αυτό που τρέχει.', 'InvoicePass'); return }; $st.New = $true; $q.Close() })
   $lv.Add_DoubleClick({
     if ($lv.SelectedItems.Count) {
@@ -477,7 +487,7 @@ function Show-Photo([string]$id) {
   })
   $del = New-Object Windows.Forms.Button; $del.Text = 'Αφαίρεση από τη λίστα'; $del.Font = Font 11; $del.FlatStyle = 'Flat'; $del.SetBounds(14, 502, 230, 44); $del.DialogResult = 'Abort'
   $end = New-Object Windows.Forms.Button; $end.Text = 'Κλείσιμο'; $end.Font = Font 11; $end.FlatStyle = 'Flat'; $end.SetBounds(806, 502, 200, 44); $end.DialogResult = 'Cancel'; $q.CancelButton = $end
-  $q.Controls.AddRange(@($l, $lv, $del, $new, $pass, $end)); $a = $q.ShowDialog(); $q.Dispose()
+  $q.Controls.AddRange(@($l, $sureB, $lv, $del, $new, $pass, $end)); $a = $q.ShowDialog(); $q.Dispose()
   # Ήρθε ως παρτίδα: ο έλεγχος τη φέρνει στα «Τιμολόγια» και από εκεί ο χρήστης πατά «Ναι, να περαστούν»
   if ($st.Sent) { Check-Now $true; return }
   if ($st.New) { if (-not (New-Items $id)) { Show-Photo $id }; return }
