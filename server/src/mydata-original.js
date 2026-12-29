@@ -460,7 +460,8 @@ export async function readAggregateOriginal(row,attachment){
     if(!['1.1','5.1','5.2'].includes(type)||(row.currency&&row.currency!=='EUR'))return null;
     const xml=row.rawPayload?.xml??row.xml;
     const provider=new URL(originalDownloadUrl(xml,row.issuerVat));
-    const groups=entersoftAggregateGroups(invoiceDetailLines(xml),row);
+    // 29/12/2026: e-invoicing originals may also carry a recType 2 fee row (e.g. 094173365 ΤΙΜ 20254).
+    const groups=entersoftAggregateGroups(provider.hostname==='e-invoicing.gr'?entersoftLinesWithFees(xml):invoiceDetailLines(xml),row);
     if(!groups)return null;
     const epsilon8=provider.hostname==='epsilondigital.epsilonnet.gr'&&/:8\/pdf$/.test(provider.pathname);
     const parser=provider.hostname==='e-invoicing.gr'?parseEntersoftReturnLines
@@ -1121,7 +1122,7 @@ export async function prefillMyDataDraftFromXml(db,{companyId,storeId,orderId,ac
 // 25/12/2026: version of the local PDF line readers. Raise it whenever a reader is added or widened,
 // so empty drafts whose PDF was stored before that reader existed are retried once, automatically,
 // by the myDATA sync (also the 15′ sweep) — not by hand.
-export const LOCAL_PDF_READERS_VERSION='2026-12-28-entersoft-nounit';
+export const LOCAL_PDF_READERS_VERSION='2026-12-29-impact-columns-fees';
 export async function prefillStoredMyDataDraft(db,{companyId,storeId,orderId,actorId,operatorId=null},verify){
   return db.$transaction(async tx=>{
     await verify(tx);

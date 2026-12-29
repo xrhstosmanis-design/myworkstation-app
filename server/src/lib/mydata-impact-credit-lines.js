@@ -7,13 +7,16 @@ const headerWithoutUnitCode = header.filter((_,index)=>index<header.indexOf('Μ�
 const headerWithoutSecondUnit = header.filter((_,index)=>index!==header.indexOf('M.M')&&index!==header.indexOf('(2)'));
 // 28/12/2026: GLYKAKI (5ΠΤΔ) prints neither the second quantity nor the unit code: «Ποσότητα M.M. M.M (2) Τιμή».
 const headerWithoutSecondQuantity = headerWithoutUnitCode.filter((_,index)=>index!==headerWithoutUnitCode.lastIndexOf('Ποσότητα')&&index!==headerWithoutUnitCode.indexOf('2'));
+// 29/12/2026: Softone templates without the second unit and without the unit code (e.g. FLINT ΠΤ 732).
+const headerWithoutSecondUnitOrCode = headerWithoutUnitCode.filter((_,index)=>index!==headerWithoutUnitCode.indexOf('M.M')&&index!==headerWithoutUnitCode.indexOf('(2)'));
 const end = ['Εκπτώσεις','/','Χρεώσεις'];
 // 27/12/2026: Impact invoices (1.1, e.g. ΤΙΜ 1261 blu/OLD HOLBORN) print the stock unit as
 // «Πακέτο» or «Τεμάχιο» and the second unit also as «Κούτα». The quantity read is always the first one.
 // 28/12/2026: also «ST» and «Κυτίο» (ΠΡΟΤΥΠΟ ΚΕΝΤΡΟ ΛΧ), «Display Box» (ΛΕΥΚΑΔΙΤΗΣ) and
 // «ΚΙΒΩΤΙΟ»/«ΤΕΜΑΧΙΟ»/«DISPLAY»/«6 ΤΕΜΑΧΙΑ» (ΠΡΑΤΤΕΙΝ).
 const primaryUnits = new Set(['Τεμάχια','Τεμάχιο','Πακέτο','ST','Κυτίο','Display Box','ΚΙΒΩΤΙΟ','ΤΕΜΑΧΙΟ','DISPLAY']);
-const secondaryUnits = new Set(['Τεμάχια','Κιβώτια','KYTIO','Τεμάχιο','Πακέτο','Κούτα','Κυτίο','ΤΕΜΑΧΙΟ','ΚΙΒΩΤΙΟ','ΠΑΚΕΤΟ','Display Box']);
+// 29/12/2026: also «ΔΕΜΑ» (ΠΤ 2431).
+const secondaryUnits = new Set(['Τεμάχια','Κιβώτια','KYTIO','Τεμάχιο','Πακέτο','Κούτα','Κυτίο','ΤΕΜΑΧΙΟ','ΚΙΒΩΤΙΟ','ΠΑΚΕΤΟ','Display Box','ΔΕΜΑ']);
 const primaryUnit = unit => primaryUnits.has(unit)||/^\d{1,2} ΤΕΜΑΧΙΑ$/.test(unit||'');
 // ΠΡΑΤΤΕΙΝ prints the box quantity with up to 6 decimals (0,642857 ΚΙΒΩΤΙΟ = 9,00 ΤΕΜΑΧΙΟ).
 const quantityPattern = /^\d{1,6},\d{2,6}$/;
@@ -42,13 +45,16 @@ export function parseImpactCreditLines(text,pageCount,totals){
   const withoutCode=tokens.flatMap((_,index)=>at(tokens,index,headerWithoutUnitCode)?[index]:[]);
   const withoutSecondUnit=tokens.flatMap((_,index)=>at(tokens,index,headerWithoutSecondUnit)?[index]:[]);
   const withoutSecondQuantity=tokens.flatMap((_,index)=>at(tokens,index,headerWithoutSecondQuantity)?[index]:[]);
+  const withoutSecondUnitOrCode=tokens.flatMap((_,index)=>at(tokens,index,headerWithoutSecondUnitOrCode)?[index]:[]);
   // One template per document: never mix the layouts.
-  if([withCode,withoutCode,withoutSecondUnit,withoutSecondQuantity].filter(found=>found.length).length>1)return null;
+  if([withCode,withoutCode,withoutSecondUnit,withoutSecondQuantity,withoutSecondUnitOrCode].filter(found=>found.length).length>1)return null;
   const secondQuantityColumn=!withoutSecondQuantity.length;
-  const unitCodeColumn=!withoutCode.length&&secondQuantityColumn;
-  const secondUnitColumn=!withoutSecondUnit.length;
-  const layout=withCode.length?header:withoutCode.length?headerWithoutUnitCode:withoutSecondUnit.length?headerWithoutSecondUnit:headerWithoutSecondQuantity;
-  const headers=withCode.length?withCode:withoutCode.length?withoutCode:withoutSecondUnit.length?withoutSecondUnit:withoutSecondQuantity;
+  const unitCodeColumn=!withoutCode.length&&secondQuantityColumn&&!withoutSecondUnitOrCode.length;
+  const secondUnitColumn=!withoutSecondUnit.length&&!withoutSecondUnitOrCode.length;
+  const layout=withCode.length?header:withoutCode.length?headerWithoutUnitCode:withoutSecondUnit.length?headerWithoutSecondUnit
+    :withoutSecondQuantity.length?headerWithoutSecondQuantity:headerWithoutSecondUnitOrCode;
+  const headers=withCode.length?withCode:withoutCode.length?withoutCode:withoutSecondUnit.length?withoutSecondUnit
+    :withoutSecondQuantity.length?withoutSecondQuantity:withoutSecondUnitOrCode;
   // The last page may carry only the totals (e.g. ΤΙΜ 1261), without a repeated table header.
   if(headers.length!==pageCount&&!(pageCount>1&&headers.length===pageCount-1))return null;
   const lastEnd=tokens.findIndex((_,index)=>index>headers.at(-1)&&at(tokens,index,end));
@@ -64,28 +70,29 @@ export function parseImpactCreditLines(text,pageCount,totals){
       if(/^[Α-Ω]$/.test(code)&&/^-\d{1,15}$/.test(tokens[offset]||''))code+=tokens[offset++];
       // Supplier item codes may carry a letter prefix (e.g. AR20101486), end in a letter
       // suffix (0112C), carry a Greek prefix (Κ-4055934) or a dot (600.262, NATURALS).
-      // GLYKAKI prints «ΓΛ 015» (two items).
-      if(!secondQuantityColumn&&/^[Α-Ω]{2}$/.test(code)&&/^\d{3}$/.test(tokens[offset]||''))code+=' '+tokens[offset++];
-      if(!(/^(?=[A-Z]{0,4}\d)[A-Z]{0,4}\d{1,15}[A-Z]{0,2}$/.test(code)||/^[Α-Ω]-\d{1,15}$/.test(code)||/^\d{1,6}\.\d{1,6}$/.test(code)
-        ||/^\d{2}-\d{2}-\d{3}-\d$/.test(code)||(!secondQuantityColumn&&/^[Α-Ω]{2} \d{3}$/.test(code)))
+      // GLYKAKI prints «ΓΛ 015» (two items), in either template.
+      if(/^[Α-Ω]{2}$/.test(code)&&/^\d{3}$/.test(tokens[offset]||''))code+=' '+tokens[offset++];
+      if(!(/^(?=[A-Z]{0,4}\d)[A-Z]{0,4}\d{1,15}[A-Z]{0,2}$/.test(code)||/^[Α-Ω]-\d{1,15}$/.test(code)||/^\d{1,6}(?:\.\d{1,6}){1,2}$/.test(code)
+        ||/^\d{2}-\d{2}-\d{3}-\d$/.test(code)||/^[Α-Ω]{2} \d{3}$/.test(code))
         ||lines.length>=250)return null;
       const description=[];
       while(offset<stop&&!(quantityPattern.test(tokens[offset])&&primaryUnit(tokens[offset+1]))){
         description.push(tokens[offset++]);
         if(description.length>30)return null;
       }
-      const width=!secondQuantityColumn?15:unitCodeColumn&&secondUnitColumn?17:16;
+      const width=14+Number(secondQuantityColumn)+Number(secondUnitColumn)+Number(unitCodeColumn);
       const row=tokens.slice(offset,offset+width);
+      // Fill the missing columns in their printed order: second quantity, second unit, unit code.
       if(!secondQuantityColumn)row.splice(2,0,'');
-      if(!unitCodeColumn)row.splice(4,0,'H87');
       if(!secondUnitColumn)row.splice(3,0,'');
+      if(!unitCodeColumn)row.splice(4,0,'H87');
       const [qty,unit,secondaryQty,secondaryUnit,unitCode,price,d1,a1,d2,a2,d3,a3,net,discount,vatRate,vat,gross]=row;
       offset+=width;
       const [unitCost,netCents,totalDiscount,vatCents,grossCents]=[price,net,discount,vat,gross].map(amount);
       const quantity=quantityValue(qty),secondary=secondQuantityColumn?quantityValue(secondaryQty):0;
       if(offset>stop||!description.length||description.join(' ').length>250||!primaryUnit(unit)
         ||!(secondUnitColumn?secondaryUnits.has(secondaryUnit):secondaryUnit==='')||!/^(H87|XCT|XIB|XIC)$/.test(unitCode)
-        ||!(quantity>0&&(secondUnitColumn&&secondQuantityColumn?secondary>0:secondary>=0)&&unitCost>=0&&netCents>=0&&vatCents>=0&&grossCents>=0)
+        ||!(quantity>0&&secondary>=0&&unitCost>=0&&netCents>=0&&vatCents>=0&&grossCents>=0)
         ||!vatRates.has(Number(vatRate))||!/^\d{1,2}$/.test(vatRate)||grossCents!==netCents+vatCents
         ||![d1,a1,d2,a2,d3,a3].every(value=>moneyPattern.test(value||''))
         ||!close(amount(a1)+amount(a2)+amount(a3),totalDiscount)
