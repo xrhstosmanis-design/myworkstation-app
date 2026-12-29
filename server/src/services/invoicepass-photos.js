@@ -54,6 +54,7 @@ export function sizeOf(text) {
   return null;
 }
 const words = t => [...new Set(flat(t).replace(/(\d)([A-ZΑ-Ω])/g, '$1 $2').replace(/([A-ZΑ-Ω])(\d)/g, '$1 $2').split(/[^A-ZΑ-Ω0-9]+/).filter(w => w.length > 1 && !UNIT.some(([re]) => re.test(w)) && !/^(ΤΕΜ|ΤΜΧ|ΚΙΒ|ΣΥΣΚ|ΡΕΤ|ΡΕΤ)$/.test(w)))];
+const pct = t => [...flat(t).matchAll(/(\d+(?:[.,]\d+)?)\s*%/g)].map(m => m[1].replace(',', '.')).sort().join();
 const same = (a, b) => a === b || (Math.min(a.length, b.length) >= 4 && !/\d/.test(a + b) && (a.startsWith(b) || b.startsWith(a)));
 const money = t => Number(String(t ?? '').replace(/[^0-9,-]/g, '').replace(',', '.')) || 0;
 
@@ -64,25 +65,30 @@ export function buildCards({history, items} = {}) {
   if (history) {const [s, i, n, q, t] = ['Προμηθευτής', 'ID', 'Περιγραφή είδους', 'Ποσότητα', 'Σύνολο (Χ)'].map(x => col(history, x));
     for (const r of history.rows) {if (!r[n]) continue; const c = cards.get(r[n]) ?? {name: r[n], code: null, category: null, sale: 0, cost: 0, suppliers: new Set()}; c.id = r[i]; c.suppliers.add(r[s]); if (!c.cost && money(r[q]) > 0) c.cost = money(r[t]) / money(r[q]); cards.set(r[n], c);}}
   const list = [...cards.values()], seen = new Map();
-  for (const c of list) {c.words = words(c.name); c.size = sizeOf(c.name); for (const w of c.words) seen.set(w, (seen.get(w) ?? 0) + 1);}
-  return {list, weight: w => Math.log(1 + list.length / (1 + (seen.get(w) ?? 0)))};
+  for (const c of list) {c.words = words(c.name); c.size = sizeOf(c.name); c.pct = pct(c.name); for (const w of c.words) seen.set(w, (seen.get(w) ?? 0) + 1);}
+  return {list, known: w => seen.has(w), weight: w => Math.log(1 + list.length / (1 + (seen.get(w) ?? 0)))};
 }
-// FOUND: μία κάρτα ξεχωρίζει καθαρά. PENDING: ταιριάζουν περισσότερες ή δεν είναι σίγουρο. NEW: δεν υπάρχει τίποτα κοντινό.
+// FOUND: μία κάρτα ξεχωρίζει καθαρά και δεν έχουν και οι δύο πλευρές λέξη που δεν ταιριάζει (ανανάς εδώ, ρόδι εκεί).
+// Ούτε όταν λείπει από την κάρτα λέξη του τιμολογίου που ξεχωρίζει άλλες κάρτες (MILKO FREE δεν είναι MILKO). PENDING: ταιριάζουν περισσότερες ή δεν είναι σίγουρο. NEW: δεν υπάρχει τίποτα κοντινό.
 export function matchLine(line, cards, supplierNames = new Set()) {
-  const w = words(line.name), size = sizeOf(line.name), total = w.reduce((s, x) => s + cards.weight(x), 0) || 1;
+  const w = words(line.name), size = sizeOf(line.name), share = pct(line.name), brand = [...supplierNames].flatMap(words), total = w.reduce((s, x) => s + cards.weight(x), 0) || 1;
   const pieces = (line.quantity ?? 0) * (line.piecesPerUnit || 1), price = pieces > 0 && line.net > 0 ? line.net / pieces : null, out = [];
   for (const c of cards.list) {
-    if (size && c.size && size !== c.size) continue;
+    if ((size && c.size && size !== c.size) || (share && c.pct && share !== c.pct)) continue;
     let hit = 0; for (const x of w) if (c.words.some(y => same(x, y))) hit += cards.weight(x);
     if (!hit) continue;
-    const back = c.words.reduce((s, y) => s + (w.some(x => same(x, y)) ? cards.weight(y) : 0), 0) / (c.words.reduce((s, y) => s + cards.weight(y), 0) || 1);
+    // Η μάρκα του προμηθευτή στην κάρτα δεν μετρά ως διαφορά: το τιμολόγιό του συχνά δεν τη γράφει
+    const own = c.words.filter(y => w.some(x => same(x, y)) || !brand.some(x => same(x, y))), left = own.filter(y => !w.some(x => same(x, y))), miss = w.filter(x => !c.words.some(y => same(x, y)) && !brand.some(y => same(x, y)));
+    const all = own.reduce((s, y) => s + cards.weight(y), 0) || 1, back = 1 - left.reduce((s, y) => s + cards.weight(y), 0) / all;
     let score = 0.55 * (hit / total) + 0.45 * back; const mine = [...c.suppliers].some(s => supplierNames.has(s)); if (mine) score += 0.12; else if (c.suppliers.size) score += 0.06;
-    const ratio = price && c.cost > 0 ? price / c.cost : null; if (ratio && (ratio > 1.67 || ratio < 0.6)) score -= 0.15;
-    out.push({name: c.name, code: c.code, id: c.id ?? null, score: Math.round(score * 100) / 100, priceOk: ratio === null ? null : ratio <= 1.67 && ratio >= 0.6});
+    const ratio = price && c.cost > 0 ? price / c.cost : null; if (ratio && (ratio > 1.67 || ratio < 0.6)) score -= 0.15; if (size && !c.size) score -= 0.08;
+    out.push({name: c.name, code: c.code, id: c.id ?? null, score: Math.round(score * 100) / 100, priceOk: ratio === null ? null : ratio <= 1.67 && ratio >= 0.6,
+      clash: miss.some(x => left.length > 0 || cards.known(x)) || (!!share !== !!c.pct) || (!!size && !c.size)});
   }
   out.sort((a, b) => b.score - a.score); const [a, b] = out;
-  const state = a && a.score >= 0.72 && a.score - (b?.score ?? 0) >= 0.12 && a.priceOk !== false && !line.uncertain ? 'FOUND' : a && a.score >= 0.4 ? 'PENDING' : 'NEW';
-  return {state, card: state === 'FOUND' ? a : null, near: state === 'PENDING' ? out.slice(0, 4) : []};
+  const state = a && a.score >= 0.72 && a.score - (b?.score ?? 0) >= 0.12 && a.priceOk !== false && !a.clash && !line.uncertain ? 'FOUND' : a && a.score >= 0.4 ? 'PENDING' : 'NEW';
+  const show = ({clash, ...x}) => x;
+  return {state, card: state === 'FOUND' ? show(a) : null, near: state === 'PENDING' ? out.slice(0, 4).map(show) : []};
 }
 export function matchPhoto(p, tables) {
   const cards = buildCards(tables); if (!cards.list.length) return p.lines.map(() => ({state: 'UNREAD', card: null, near: []}));
