@@ -270,21 +270,63 @@ function Show-Qr {
   $renew.Add_Click({ if ([Windows.Forms.MessageBox]::Show('Το παλιό QR θα σταματήσει να ισχύει σε όλα τα κινητά. Να βγει καινούριο;', 'InvoicePass', 'YesNo', 'Question', 'Button2') -eq 'Yes') { $n = Call-Server '/device/photos/qr' @{ renew = $true } $S.Cfg.Token; if ($n.Ok) { $S.Png = [Convert]::FromBase64String([string]$n.Data.png); $x.Image = [Drawing.Image]::FromStream((New-Object IO.MemoryStream (, $S.Png))) } else { $m.Text = $n.Error } } })
   $q.Controls.AddRange(@($l, $x, $keepIt, $renew, $m)); $null = $q.ShowDialog(); $q.Dispose()
 }
+# Ποια κάρτα είναι μια γραμμή του τιμολογίου. Η επιλογή αποθηκεύεται στον server και ισχύει για κάθε επόμενο τιμολόγιο του ίδιου προμηθευτή. $true αν άλλαξε κάτι.
+function Choose-Card([string]$id, [int]$n, $x) {
+  $q = New-Object Windows.Forms.Form; $q.Text = 'InvoicePass - Ποια κάρτα είναι;'; $q.ClientSize = New-Object Drawing.Size 820, 520; $q.StartPosition = 'CenterScreen'; $q.FormBorderStyle = 'FixedDialog'; $q.MaximizeBox = $false; $q.MinimizeBox = $false; $q.AutoScaleMode = 'Dpi'
+  $qty = ''; if ($null -ne $x.quantity) { $qty = "$($x.quantity) $($x.unit)".Trim() }; $net = ''; if ($null -ne $x.net) { $net = "$(Money $x.net) €" }
+  $l = New-Object Windows.Forms.Label; $l.Text = "$($x.name)`r`nΣτο τιμολόγιο: $qty, αξία $net"; $l.Font = Font 12 'Bold'; $l.SetBounds(14, 10, 792, 52)
+  $find = New-Object Windows.Forms.TextBox; $find.Font = Font 12; $find.SetBounds(14, 68, 640, 30)
+  $go = New-Object Windows.Forms.Button; $go.Text = 'Αναζήτηση'; $go.Font = Font 11; $go.FlatStyle = 'Flat'; $go.SetBounds(664, 66, 142, 34)
+  $lv = New-Object Windows.Forms.ListView; $lv.View = 'Details'; $lv.FullRowSelect = $true; $lv.MultiSelect = $false; $lv.HideSelection = $false; $lv.Font = Font 11; $lv.HeaderStyle = 'Nonclickable'; $lv.SetBounds(14, 108, 792, 290)
+  foreach ($c in @(@('Κάρτα στο Kiosk Manager', 480, 'Left'), @('Κωδικός', 110, 'Left'), @('Αγορά', 85, 'Right'), @('Λιανική', 85, 'Right'))) { $null = $lv.Columns.Add($c[0], $c[1], $c[2]) }
+  $say = New-Object Windows.Forms.Label; $say.Font = Font 10; $say.ForeColor = [Drawing.Color]::FromArgb(160, 80, 0); $say.SetBounds(400, 408, 406, 42)
+  $t = New-Object Windows.Forms.Label; $t.Text = 'Τεμάχια που έχει η κάθε μία:'; $t.Font = Font 11; $t.SetBounds(14, 414, 234, 26)
+  $many = New-Object Windows.Forms.NumericUpDown; $many.Minimum = 1; $many.Maximum = 10000; $many.Font = Font 12; $many.SetBounds(250, 410, 90, 30); $many.Value = [Math]::Min(10000, [Math]::Max(1, [int]$x.pieces))
+  $ok = New-Object Windows.Forms.Button; $ok.Text = 'Αυτή είναι'; $ok.Font = Font 12 'Bold'; $ok.FlatStyle = 'Flat'; $ok.BackColor = $blue; $ok.ForeColor = 'White'; $ok.SetBounds(14, 460, 220, 46); $ok.Enabled = $false
+  $none = New-Object Windows.Forms.Button; $none.Text = 'Δεν υπάρχει, θέλει νέο είδος'; $none.Font = Font 11; $none.FlatStyle = 'Flat'; $none.SetBounds(246, 460, 280, 46)
+  $end = New-Object Windows.Forms.Button; $end.Text = 'Άκυρο'; $end.Font = Font 11; $end.FlatStyle = 'Flat'; $end.SetBounds(656, 460, 150, 46); $end.DialogResult = 'Cancel'; $q.CancelButton = $end; $q.AcceptButton = $go
+  $st = @{ Done = $false }
+  $show = { param($cards) $lv.Items.Clear(); foreach ($c in @($cards)) { if (-not $c) { continue }; $i = New-Object Windows.Forms.ListViewItem ([string]$c.name); $i.Tag = $c; $buy = ''; if ($c.cost) { $buy = Money $c.cost }; $sale = ''; if ($c.sale) { $sale = Money $c.sale }; foreach ($v in [string]$c.code, $buy, $sale) { $null = $i.SubItems.Add($v) }; $null = $lv.Items.Add($i) }; $ok.Enabled = $false }
+  $search = { if ($find.Text.Trim()) { $r = Call-Server '/device/cards' @{ q = $find.Text.Trim() } $S.Cfg.Token; if (-not $r.Ok) { $say.Text = $r.Error } else { & $show $r.Data.cards; $say.Text = $(if (@($r.Data.cards).Count) { '' } else { 'Δεν βρήκα κάρτα με αυτές τις λέξεις. Δοκίμασε λιγότερες.' }) } } }
+  $save = { param($card, $code) $r = Call-Server "/device/photos/$id/choose" @{ line = $n; card = $card; cardCode = $code; pieces = [int]$many.Value } $S.Cfg.Token; if ($r.Ok) { $st.Done = $true; $q.Close() } else { $say.Text = $r.Error } }
+  $take = { if ($lv.SelectedItems.Count) { $c = $lv.SelectedItems[0].Tag; $code = $null; if ($c.code) { $code = [string]$c.code }; & $save ([string]$c.name) $code } }
+  $go.Add_Click({ & $search }); $lv.Add_SelectedIndexChanged({ $ok.Enabled = $lv.SelectedItems.Count -gt 0 }); $lv.Add_DoubleClick({ & $take }); $ok.Add_Click({ & $take })
+  $none.Add_Click({ if ([Windows.Forms.MessageBox]::Show("Να σημειωθεί ότι το «$($x.name)» δεν υπάρχει και θέλει νέο είδος;", 'InvoicePass', 'YesNo', 'Question', 'Button2') -eq 'Yes') { & $save $null $null } })
+  $near = @($x.near); if ($x.card) { $near = @($x.card) }; & $show $near
+  $q.Controls.AddRange(@($l, $find, $go, $lv, $t, $many, $say, $ok, $none, $end)); $null = $q.ShowDialog(); $q.Dispose(); return $st.Done
+}
+function Card-Text($x) {
+  switch ([string]$x.state) {
+    'FOUND' { return "$(if ($x.by) { '✓ ' })$($x.card.name)" }
+    'CREATE' { return 'Θέλει νέο είδος' }
+    'PENDING' { return 'Για επιβεβαίωση: ' + (@($x.near | Select-Object -First 2 | ForEach-Object { $_.name }) -join ' ή ') }
+    'NEW' { return 'Δεν βρέθηκε. Διπλό κλικ για αναζήτηση' }
+    default { return 'Δεν βρέθηκε στις αγορές. Θέλει διάβασμα ειδών' }
+  }
+}
 function Show-Photo([string]$id) {
   $r = Call-Server "/device/photos/$id" @{} $S.Cfg.Token; if (-not $r.Ok) { Say $r.Error; return }; $p = $r.Data
-  $q = New-Object Windows.Forms.Form; $q.Text = "InvoicePass - $($p.supplier) $($p.number)"; $q.ClientSize = New-Object Drawing.Size 980, 560; $q.StartPosition = 'CenterScreen'; $q.FormBorderStyle = 'FixedDialog'; $q.MaximizeBox = $false; $q.MinimizeBox = $false; $q.AutoScaleMode = 'Dpi'
-  $l = New-Object Windows.Forms.Label; $l.Text = Photo-State $p; $l.Font = Font 11; $l.SetBounds(14, 10, 952, 48)
-  $lv = New-Object Windows.Forms.ListView; $lv.View = 'Details'; $lv.FullRowSelect = $true; $lv.Font = Font 10; $lv.SetBounds(14, 62, 952, 428)
-  foreach ($c in @(@('Στο τιμολόγιο', 340, 'Left'), @('Ποσ.', 70, 'Right'), @('Αξία', 80, 'Right'), @('Κάρτα στο Kiosk Manager', 440, 'Left'))) { $null = $lv.Columns.Add($c[0], $c[1], $c[2]) }
-  if ($p.photo) {
-    foreach ($x in @($p.photo.lines)) {
-      $i = New-Object Windows.Forms.ListViewItem ([string]$x.name); $net = ''; if ($null -ne $x.net) { $net = Money $x.net }
-      $k = switch ([string]$x.state) { 'FOUND' { [string]$x.card.name } 'PENDING' { 'Για επιβεβαίωση: ' + (@($x.near | Select-Object -First 2 | ForEach-Object { $_.name }) -join ' ή ') } 'NEW' { 'Δεν υπάρχει, νέο είδος' } default { 'Δεν έχουν διαβαστεί ακόμα τα είδη του Kiosk Manager' } }
-      foreach ($t in [string]$x.quantity, $net, $k) { $null = $i.SubItems.Add($t) }; if ([string]$x.state -ne 'FOUND') { $i.ForeColor = [Drawing.Color]::FromArgb(160, 80, 0) }; $null = $lv.Items.Add($i)
+  $q = New-Object Windows.Forms.Form; $q.Text = "InvoicePass - $($p.supplier) $($p.number)"; $q.ClientSize = New-Object Drawing.Size 1020, 560; $q.StartPosition = 'CenterScreen'; $q.FormBorderStyle = 'FixedDialog'; $q.MaximizeBox = $false; $q.MinimizeBox = $false; $q.AutoScaleMode = 'Dpi'
+  $l = New-Object Windows.Forms.Label; $l.Font = Font 11; $l.SetBounds(14, 10, 992, 48)
+  $lv = New-Object Windows.Forms.ListView; $lv.View = 'Details'; $lv.FullRowSelect = $true; $lv.MultiSelect = $false; $lv.Font = Font 10; $lv.HeaderStyle = 'Nonclickable'; $lv.SetBounds(14, 62, 992, 428)
+  foreach ($c in @(@('Στο τιμολόγιο', 330, 'Left'), @('Ποσ.', 60, 'Right'), @('Τεμάχια', 70, 'Right'), @('Αξία', 80, 'Right'), @('Κάρτα στο Kiosk Manager', 430, 'Left'))) { $null = $lv.Columns.Add($c[0], $c[1], $c[2]) }
+  $fill = {
+    $lv.Items.Clear(); $n = 0; $left = 0; $lines = @(); if ($st.P.photo) { $lines = @($st.P.photo.lines) }
+    foreach ($x in $lines) {
+      $i = New-Object Windows.Forms.ListViewItem ([string]$x.name); $i.Tag = $n; $n++; $net = ''; if ($null -ne $x.net) { $net = Money $x.net }; $all = ''; if ($null -ne $x.quantity) { $all = ([decimal]$x.quantity * [decimal]$(if ($x.pieces) { $x.pieces } else { 1 })).ToString('0.###') }
+      foreach ($t in [string]$x.quantity, $all, $net, (Card-Text $x)) { $null = $i.SubItems.Add($t) }; if ([string]$x.state -ne 'FOUND') { $left++; $i.ForeColor = [Drawing.Color]::FromArgb(160, 80, 0) }; $null = $lv.Items.Add($i)
     }
+    $l.Text = (Photo-State $st.P) + $(if ($left) { "`r`nΔιπλό κλικ σε ένα είδος για να διαλέξεις κάρτα. Μένουν $left." } elseif ($n) { "`r`nΌλα τα είδη έχουν κάρτα." })
   }
+  $st = @{ P = $p }; & $fill
+  $lv.Add_DoubleClick({
+    if ($lv.SelectedItems.Count) {
+      $n = [int]$lv.SelectedItems[0].Tag; $line = @($st.P.photo.lines)[$n]; $did = Choose-Card $id $n $line
+      if ($did) { $r = Call-Server "/device/photos/$id" @{} $S.Cfg.Token; if ($r.Ok) { $st.P = $r.Data; & $fill; if ($n -lt $lv.Items.Count) { $lv.EnsureVisible($n) } } }
+    }
+  })
   $del = New-Object Windows.Forms.Button; $del.Text = 'Αφαίρεση από τη λίστα'; $del.Font = Font 11; $del.FlatStyle = 'Flat'; $del.SetBounds(14, 502, 230, 44); $del.DialogResult = 'Abort'
-  $end = New-Object Windows.Forms.Button; $end.Text = 'Κλείσιμο'; $end.Font = Font 11; $end.FlatStyle = 'Flat'; $end.SetBounds(766, 502, 200, 44); $end.DialogResult = 'Cancel'; $q.CancelButton = $end
+  $end = New-Object Windows.Forms.Button; $end.Text = 'Κλείσιμο'; $end.Font = Font 11; $end.FlatStyle = 'Flat'; $end.SetBounds(806, 502, 200, 44); $end.DialogResult = 'Cancel'; $q.CancelButton = $end
   $q.Controls.AddRange(@($l, $lv, $del, $end)); $a = $q.ShowDialog(); $q.Dispose()
   if ($a -eq 'Abort') { $r = Call-Server "/device/photos/$id/dismiss" @{} $S.Cfg.Token; if (-not $r.Ok) { Say $r.Error }; Load-Photos }
 }
