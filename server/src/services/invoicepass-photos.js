@@ -49,7 +49,7 @@ export function checkPhoto(p, {taxId = null, today = new Date()} = {}) {
 // --- Αντιστοίχιση με τις κάρτες που διαβάστηκαν από το Kiosk Manager ---
 const LOOK = {A: 'Α', B: 'Β', E: 'Ε', Z: 'Ζ', H: 'Η', I: 'Ι', K: 'Κ', M: 'Μ', N: 'Ν', O: 'Ο', P: 'Ρ', T: 'Τ', Y: 'Υ', X: 'Χ'};
 const flat = t => String(t ?? '').normalize('NFD').replace(/\p{Mn}/gu, '').toUpperCase().replace(/[ABEZHIKMNOPTYX]/g, c => LOOK[c]);
-const UNIT = [[/^(ΜL|ΜΛ)$/, 'ml', 1], [/^(L|LΤ|LΙΤ|LΙΤΡΟ|ΛΤ|ΛΙΤΡΟ|ΛΙΤΡΑ)$/, 'ml', 1000], [/^(G|GR|GΡ|ΓΡ|ΓΡΑΜ|ΓΡΑΜΜ)$/, 'g', 1], [/^(ΚG|ΚΓ|ΚΙΛΟ|ΚΙΛΑ)$/, 'g', 1000]];
+const UNIT = [[/^(ΜL|ΜΛ)$/, 'ml', 1], [/^(L|LΤ|LΙΤ|LΙΤΡΟ|ΛΤ|ΛΙΤΡΟ|ΛΙΤΡΑ)$/, 'ml', 1000], [/^(G|GR|GΡ|ΓΡ|ΓΡΑΜ|ΓΡΑΜΜ)$/, 'g', 1], [/^(ΚG|ΚGR|ΚΓ|ΚΓΡ|ΚΙΛΟ|ΚΙΛΑ)$/, 'g', 1000]];
 export function sizeOf(text) {
   for (const m of flat(text).matchAll(/(\d+(?:[.,]\d+)?)\s*([A-ZΑ-Ω]+)/g)) for (const [re, kind, by] of UNIT) if (re.test(m[2])) return `${Math.round(Number(m[1].replace(',', '.')) * by)}${kind}`;
   return null;
@@ -106,7 +106,7 @@ export function searchCards(items, q, limit = 40) {
 }
 export function matchPhoto(p, tables, choices = []) {
   const cards = buildCards(tables), exists = c => !tables.items || cards.list.some(x => x.name === c.card), cost = name => r2(cards.list.find(x => x.name === name)?.cost);
-  const done = p.lines.map(l => {const c = recall(l, choices); if (!c || (c.card && !exists(c))) return null; const pieces = c.pieces || l.piecesPerUnit || 1;
+  const done = p.lines.map(l => {const c = recall(l, choices); if (!c || (c.card && !exists(c))) return null; const pieces = l.byWeight && c.by === 'MWS' ? 1 : c.pieces || l.piecesPerUnit || 1;
     return c.card ? {state: 'FOUND', card: {name: c.card, code: c.cardCode ?? cards.list.find(x => x.name === c.card)?.code ?? null, cost: cost(c.card)}, near: [], pieces, by: c.by ?? 'CHOICE'} : {state: 'CREATE', card: null, near: [], pieces, by: 'CHOICE'};});
   return guess(p, tables, cards).map((m, i) => done[i] ?? {...m, pieces: p.lines[i].piecesPerUnit || 1, by: null});
 }
@@ -154,6 +154,33 @@ export function withCreated(items, made) {
   if (!items?.cols || !made.length) return items;
   const n = items.cols.indexOf('Περιγραφή'), have = new Set(items.rows.map(r => r[n])), of = {'Περιγραφή': 'name', 'Κατηγορία': 'category', 'Υποκατηγορία': 'sub', '% ΦΠΑ': 'vat', 'Τελ. αγορά (με εκπτ)': 'cost', 'Πώληση (με ΦΠΑ)': 'sale'};
   return {cols: items.cols, rows: [...items.rows, ...made.filter(m => !have.has(m.name)).map(m => items.cols.map(c => (of[c] ? String(m[of[c]] ?? '').replace('.', ',') : '')))]};
+}
+
+// --- Τιμολόγια από το myDATA του Kiosk Manager: ίδια μορφή με της φωτογραφίας, ώστε να περνούν από τον ίδιο έλεγχο και την ίδια αντιστοίχιση ---
+export const AMOUNT_ONLY = 'στο myDATA έχει μόνο ποσό, θέλει φωτογραφία';
+export function myDataInvoices(t, taxId) {
+  const at = Object.fromEntries((t?.cols ?? []).map((c, i) => [c, i])), docs = new Map();
+  if (['Κατάσταση', 'ΑΦΜ', 'Αριθμός', 'Ημερομηνία', 'Είδος', 'Αξία'].some(c => at[c] === undefined)) return [];
+  const amount = v => {const x = String(v ?? '').replace(/[€\s]/g, ''); return /^-?\d{1,3}(\.\d{3})*(,\d+)?$|^-?\d+(,\d+)?$/.test(x) ? Number(x.replace(/\./g, '').replace(',', '.')) : null;};
+  for (const r of t.rows) {
+    const g = c => String(r[at[c]] ?? '').trim(), key = g('ΜΑΡΚ') || [g('ΑΦΜ'), g('Σειρά'), g('Αριθμός'), g('Ημερομηνία')].join('|');
+    const day = /^(\d{2})\/(\d{2})\/(\d{4})$/.exec(g('Ημερομηνία'));
+    if (!docs.has(key)) docs.set(key, {key, state: g('Κατάσταση'), photo: {kind: /^1\.[1236]$/.test(g('Τύπος')) ? 'INVOICE' : 'OTHER', supplierName: g('Προμηθευτής') || null, supplierTaxId: g('ΑΦΜ') || null, customerTaxId: taxId ?? null, customerName: null,
+      number: g('Αριθμός') || null, date: day ? `${day[3]}-${day[2]}-${day[1]}` : null, net: amount(g('Καθαρή')), vat: amount(g('ΦΠΑ')), gross: amount(g('Σύνολο')), lines: [], notes: null}});
+    const name = g('Είδος'); if (!name && !g('Αξία')) continue;
+    const l = {code: g('Κωδικός είδους') || null, name, quantity: amount(g('Ποσότητα')), unit: g('ΜΜ') || null, piecesPerUnit: null, net: amount(g('Αξία')), vatRate: amount(g('ΦΠΑ %')), uncertain: false};
+    // Σε κιλά: όταν το όνομα γράφει πόσα κιλά έχει το τεμάχιο και βγαίνει ακέραιο, γίνεται τεμάχια (9 κιλά ESPRESSO 3KGR = 3). Αλλιώς το αποφασίζει ο χρήστης.
+    if (/^(ΚΙΛ|ΚΓ|ΚG)/.test(flat(l.unit))) {
+      l.byWeight = true; const grams = /^(\d+)g$/.exec(sizeOf(name) ?? '')?.[1], n = grams > 0 && l.quantity ? Math.round(l.quantity * 1000 / grams * 1000) / 1000 : null;
+      if (n && Number.isInteger(n)) {l.unit = `Τεμάχια (${g('Ποσότητα')} κιλά)`; l.quantity = n;} else l.uncertain = true;
+    }
+    docs.get(key).photo.lines.push(l);
+  }
+  // Γραμμή χωρίς όνομα: ο προμηθευτής έστειλε μόνο το ποσό, άρα δεν ξέρουμε τι είδη είναι. Αν όσες έχουν όνομα βγάζουν μόνες τους την καθαρή αξία, η κενή ήταν η γραμμή των συνόλων.
+  return [...docs.values()].map(d => {
+    const p = d.photo, named = p.lines.filter(l => l.name), full = named.length > 0 && (named.length === p.lines.length || (p.net !== null && Math.abs(named.reduce((s, l) => s + (l.net ?? 0), 0) - p.net) <= 0.05));
+    const photo = {...p, lines: full ? named : []}; return {...d, photo, why: full ? checkPhoto(photo, {taxId}) : [AMOUNT_ONLY]};
+  });
 }
 
 // Ο αριθμός χωρίς τη σειρά. Κενό όταν δεν είναι βέβαιο ποια ψηφία είναι ο αριθμός (π.χ. 55/2026).
