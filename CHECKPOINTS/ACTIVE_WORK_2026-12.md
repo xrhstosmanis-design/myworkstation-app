@@ -2,6 +2,10 @@
 
 Συνέχεια του [`ACTIVE_WORK_2026.md`](ACTIVE_WORK_2026.md), που έφτασε τα ~460 KB και παραμένει **ανέπαφο ιστορικό** (358 εγγραφές έως 18/12/2026). Εφαρμογή του κοινού κανόνα συνέχειας στο [`COMMON_WORK_RULE.md`](../docs/roadmap/COMMON_WORK_RULE.md): όταν το Markdown μεγαλώσει, συνεχίζουμε σε νέο αρχείο με σύνδεσμο προς το προηγούμενο.
 
+## 29/12/2026 — Ανάλυση πωλήσεων και κέρδος: φίλτρο κατηγορίας/υποκατηγορίας · ASSIGNED Claude · AWAITING CI
+
+Branch `feat/sales-analysis-category-filter-20261229`. Μόνο προβολή στο BackOffice (χωρίς αλλαγή API). LAB NOT TESTED. [Checkpoint](CHANGES/2026-12-29-sales-analysis-category-filter.md)
+
 ## 28/12/2026 — Entersoft «Paperless» χωρίς μονάδα (036891430) · ASSIGNED Claude · AWAITING LAB
 
 Branch `claude/entersoft-paperless-nounit-1798497081`. ΚΑΤ: 8 τιμολόγια 1.4 05–06/2026. [Checkpoint](CHANGES/2026-12-28-entersoft-paperless-nounit.md)
