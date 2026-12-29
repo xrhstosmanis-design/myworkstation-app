@@ -402,7 +402,7 @@ export function createInvoicePassRouter({db = prisma, authenticate = auth, store
       await db.$executeRaw`UPDATE "InvoicePassPhoto" SET "status"='READ',"readAt"=NOW(),"error"=NULL,"usage"=${JSON.stringify(usage)}::jsonb,"result"=${JSON.stringify({photo, why: checkPhoto(photo, {taxId})}).replaceAll("\\u0000", "")}::jsonb WHERE "id"=${id}`;
     } catch (error) {await db.$executeRaw`UPDATE "InvoicePassPhoto" SET "status"='FAILED',"error"=${"retry" in error ? error.message : "Το διάβασμα απέτυχε. Ξαναδοκίμασε."} WHERE "id"=${id}`; if (!("retry" in error)) throw error;}
   }
-  const photoHead = p => {const f = p.result?.photo; return {photoId: p.id, status: p.status, source: p.source, at: new Date(p.createdAt).toLocaleString("el-GR", {timeZone: "Europe/Athens", day: "numeric", month: "numeric", hour: "2-digit", minute: "2-digit"}), error: p.error ?? null,
+  const photoHead = p => {const f = p.result?.photo; return {photoId: p.id, status: p.status, source: p.source, at: new Date(p.createdAt).toLocaleString("el-GR", {timeZone: "Europe/Athens", day: "numeric", month: "numeric", hour: "2-digit", minute: "2-digit", hour12: false}), error: p.error ?? null,
     supplier: f?.supplierName ?? null, number: f?.number ?? null, date: f?.date ?? null, gross: f?.gross ?? null, lines: f?.lines?.length ?? 0, why: p.result?.why ?? []};};
   async function listPhotos(storeId, taxId, limit) {
     const rows = await db.$queryRaw`SELECT "id","status","source","createdAt","readAt","error","result" FROM "InvoicePassPhoto" WHERE "storeId"=${storeId} AND "status"<>'DISMISSED' ORDER BY "createdAt" DESC LIMIT ${limit}`;
