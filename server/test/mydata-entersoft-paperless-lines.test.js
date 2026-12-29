@@ -70,3 +70,15 @@ test('entersoft fee lines (recType 2) fold into the one item aggregate of their 
   assert.equal(entersoftLinesWithFees(`<invoice>${detail(1, '61.2', 2, '7.96')}${detail(2, '0.15', 1, '0.04', '<recType>2</recType>')}</invoice>`).length, 2);
   assert.equal(entersoftLinesWithFees(`<invoice>${detail(1, '52.33', 1, '12.55')}${detail(2, '0.15', 1, '0.04', '<recType>3</recType>')}</invoice>`).length, 2);
 });
+
+// 28/12/2026: older originals leave the MM cell empty on every row (synthetic rows).
+test('entersoft paperless: rows without a unit read as pieces; a row missing only its unit does not', () => {
+  const unitless = [...header, ...rows.map(row => row.filter(cell => cell !== 'τεμάχιο')).flat(), ...footer].join('\n');
+  assert.deepEqual(parseEntersoftPaperlessLines(unitless, 1, totals)?.lines.map(l => [l.itemCode, l.description, l.unit, l.quantity, l.netAmount]), [
+    ['10000001', 'ΠΑΓΩΤΟ ΔΟΚΙΜΗΣ 24x150ml', 'τεμ.', 24, 28.56],
+    ['10000002', 'ΠΑΓΩΤΟ ΔΟΚΙΜΗΣ 6x750ml', 'τεμ.', 6, 36.45],
+  ]);
+  assert.equal(parseEntersoftPaperlessLines(unitless.replace('2,3800', '2,3900'), 1, totals), null, 'qty × price');
+  const mixed = [...header, ...rows[0], ...rows[1].filter(cell => cell !== 'τεμάχιο'), ...footer].join('\n');
+  assert.equal(parseEntersoftPaperlessLines(mixed, 1, totals), null, 'mixed rows');
+});
