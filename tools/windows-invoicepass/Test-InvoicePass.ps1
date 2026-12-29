@@ -181,8 +181,10 @@ $ok.Add_Click({ $o = @{}; foreach ($k in $c.Keys) { $o[$k] = $c[$k].Text }; [IO.
 '@, (New-Object Text.UTF8Encoding $true))
   function Fake-Add($it) {
     $pr = Start-Process powershell.exe -PassThru -ArgumentList '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', "`"$fake`"", '-Out', "`"$got`""; $why = ''; $r = $null
-    function New-ItemWindow($main, [int]$procId) { $w = Wait-Window 'ΔΟΚΙΜΗ*| *Νέο είδος' 0 40; $null = [IpWin2]::Front($w); return $w }
-    try { $w0 = Wait-Window 'ΔΟΚΙΜΗ*| *Νέο είδος' 0 40; $r = Add-Item $null ([int][IpWin2]::Pid($w0)) $it } catch { $why = $_.Exception.Message }
+    # Το αληθινό ψάχνει μόνο παράθυρα του Kiosk Manager
+    function Fake-Window { for ($i = 0; $i -lt 80; $i++) { $w = @([IpWin2]::Tops() | Where-Object { [IpWin2]::Text($_) -like 'ΔΟΚΙΜΗ*| *Νέο είδος' }); if ($w.Count) { Start-Sleep -Milliseconds 800; return $w[0] }; Start-Sleep -Milliseconds 500 }; throw 'Δεν άνοιξε το ψεύτικο παράθυρο.' }
+    function New-ItemWindow($main, [int]$procId) { $w = Fake-Window; $null = [IpWin2]::Front($w); return $w }
+    try { $w0 = Fake-Window; $r = Add-Item $null ([int][IpWin2]::Pid($w0)) $it } catch { $why = $_.Exception.Message }
     $null = $pr.WaitForExit(8000); $open = -not $pr.HasExited; if ($open) { $pr.Kill() }; return @{ R = $r; Why = $why; Open = $open }
   }
   $ask = [pscustomobject]@{ Name = 'ΚΑΡΥΔΑ ΑΤΟΜΙΚΗ 110GR'; Category = 'ΦΑΓΩΣΙΜΑ'; Sub = 'ΣΝΑΚ'; Vat = 13; Cost = 1.2; Sale = 2.9; Staff = 2.75; Barcode = ''; Code = 'ΕΙΔΗ-00001171'; Supplier = 'BASHO RENARD DEMO' }
