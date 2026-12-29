@@ -28,11 +28,11 @@ const money = z.number().finite().min(0).max(1_000_000);
 const text = max => z.string().trim().min(1).max(max);
 const line = z.object({
   Name: text(200), Barcodes: z.array(text(120)).min(1).max(20), Qty: z.number().int().min(1).max(1_000_000), Total: money.refine(v => v > 0),
-  Exact: z.boolean().optional(), InvText: z.string().max(300).optional(), Code: z.string().max(80).optional(), NoSale: z.boolean().optional(), VatRate: z.number().min(0).max(100).optional()
+  Exact: z.boolean().optional(), InvText: z.string().max(300).optional(), Code: z.string().max(80).optional(), NoSale: z.boolean().optional(), VatRate: z.number().min(0).max(100).optional(), OldCost: z.number().positive().max(100_000).optional()
 }).strict();
 const invoice = z.object({
   Afm: z.string().regex(/^\d{9}$/), SupCode: z.string().regex(/^\d{1,9}$/).optional(), Label: text(200), Number: z.string().regex(/^\d{1,20}$/),
-  Date: z.string().regex(/^\d{2}\/\d{2}\/\d{4}$/), Net: money, Vat: money, Gross: money, Lines: z.array(line).min(1).max(200)
+  Date: z.string().regex(/^\d{2}\/\d{2}\/\d{4}$/), Net: money, Vat: money, Gross: money, Mark: z.string().regex(/^\d{10,20}$/).optional(), Lines: z.array(line).min(1).max(200)
 }).strict().superRefine((v, ctx) => {
   const [d, m, y] = v.Date.split("/").map(Number), date = new Date(Date.UTC(y, m - 1, d));
   if (date.getUTCFullYear() !== y || date.getUTCMonth() !== m - 1 || date.getUTCDate() !== d) ctx.addIssue({code: "custom", message: `${v.Label} ${v.Number}: λάθος ημερομηνία.`});
@@ -626,7 +626,7 @@ export function createInvoicePassRouter({db = prisma, authenticate = auth, store
       const rows = await db.$queryRaw`SELECT p."sku",b."barcode" FROM "Product" p JOIN "ProductBarcode" b ON b."productId"=p."id" AND b."unitMultiplier"=1 WHERE p."companyId"=${d.companyId} AND p."sku"=ANY(${[...ids.keys()]}::text[]) ORDER BY b."barcode"`;
       for (const r of rows) barcodes.set(ids.get(r.sku), [...(barcodes.get(ids.get(r.sku)) ?? []), r.barcode]);
     }
-    const {why, ask, invoice} = photoInvoice(f, match, {why: checkPhoto(f, {taxId: d.taxId}), barcodes, twins: new Set([...count].filter(([, c]) => c > 1).map(([name]) => name))});
+    const {why, ask, invoice} = photoInvoice(f, match, {why: checkPhoto(f, {taxId: d.taxId}), barcodes, mark: p.result?.mark ?? null, twins: new Set([...count].filter(([, c]) => c > 1).map(([name]) => name))});
     if (!invoice) return res.status(409).json({error: `Δεν μπορεί να περαστεί ακόμα: ${why.slice(0, 3).join(", ")}.`});
     if (ask.length && req.body?.sure !== true) return res.json({ok: false, ask});
     return createBatch(req, res, {invoices: [invoice]}, {id: d.storeId, companyId: d.companyId}, "device:" + d.id);

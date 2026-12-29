@@ -4,7 +4,7 @@ import {randomUUID} from 'node:crypto';
 import JSZip from 'jszip';
 import express from 'express';
 import sharp from 'sharp';
-import {checkPhoto, createPhotoReader, buildCards, matchLine, matchPhoto, numberOf, validTaxId, AMOUNT_ONLY, joinPages, learnCards, myDataInvoices, toPieces} from '../src/services/invoicepass-photos.js';
+import {checkPhoto, createPhotoReader, buildCards, matchLine, matchPhoto, numberOf, photoInvoice, validTaxId, AMOUNT_ONLY, joinPages, learnCards, myDataInvoices, toPieces} from '../src/services/invoicepass-photos.js';
 import {createHash} from 'node:crypto';
 import {compareSources} from '../src/services/invoicepass-compare.js';
 import {buildInvoicePassInvoice, lastKioskPrices} from '../src/services/invoicepass-orders.js';
@@ -108,6 +108,13 @@ test('supplier codes are learned from invoices already entered, same price finds
   const cup = matchLine(l(null, 'ΧΑΡΤΙΝΑ ΜΟΝΟΤΟΙΧΑ 8OZ (100ΤΕΜ)', 2, 11.7), items([['ΧΑΡΤΙΝΑ ΜΟΝΟΤΟΙΧΑ 4OZ 100ΤΜΧ', '3,69'], ['ΧΑΡΤΙΝΑ ΜΟΝΟΤΟΙΧΑ 8OZ 100ΤΜΧ', '5,85']])); assert.deepEqual([cup.state, cup.card.name], ['FOUND', 'ΧΑΡΤΙΝΑ ΜΟΝΟΤΟΙΧΑ 8OZ 100ΤΜΧ']);
   // Άλλη γεύση με την ίδια τιμή: το πολύ πρόταση, ποτέ μόνο του
   assert.notEqual(matchLine(l(null, 'LIFE TSAI ΙΒΙΣΚΟΣ 500ML', 2, 2.06), items([['LIFE TSAI ΦΡΑΟΥΛΑ 500ML', '1,03']])).state, 'FOUND');
+});
+
+test('pass: the Kiosk Manager builds the draft only when every line is in pieces', () => {
+  const l = (name, quantity, net, extra = {}) => ({code: 'Κ1', name, quantity, net, unit: null, piecesPerUnit: null, vatRate: 13, uncertain: false, ...extra}), card = (name, pieces = 1) => ({state: 'FOUND', card: {name, code: '7', cost: 0.5}, pieces});
+  const p = lines => ({supplierName: 'Α', supplierTaxId: '094043325', number: '5', date: '2026-12-28', net: 10, vat: 1.3, gross: 11.3, lines}), make = (lines, match) => photoInvoice(p(lines), match, {mark: '400001234567890'}).invoice;
+  const one = make([l('Α', 10, 5), l('Β', 10, 5)], [card('Α'), card('Β')]); assert.deepEqual([one.Mark, one.Lines[0].OldCost], ['400001234567890', 0.5]); assert.equal(batchInput.safeParse({invoices: [one]}).success, true);
+  const water = make([l('ΝΕΡΟ Τ.24', 1, 10)], [card('ΝΕΡΟ', 24)]); assert.deepEqual([water.Mark, water.Lines[0].Qty], [undefined, 24]); assert.equal(make([l('Α', 10, 5), l('Α', 10, 5)], [card('Α'), card('Α')]).Mark, undefined); assert.equal(make([l('Α', 20, 10, {byWeight: true})], [card('Α')]).Mark, undefined);
 });
 
 test('photos: pages of one invoice join, kilos become pieces', () => {
