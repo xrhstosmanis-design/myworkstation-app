@@ -1,5 +1,5 @@
 ﻿# InvoicePass - επικοινωνία με τον server και τοπικές ρυθμίσεις
-$IpVersion = '1.16'
+$IpVersion = '1.17'
 $IpServer = 'https://myworkstation-app.onrender.com/api/invoicepass'
 if ($env:INVOICEPASS_TEST_SERVER) { $IpServer = $env:INVOICEPASS_TEST_SERVER }
 [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
@@ -184,6 +184,13 @@ function Save-Folder([string]$dir, [string]$path, [long]$since) { [IO.File]::Wri
 function New-Photos($folder, $sent = @()) {
   if (-not $folder -or -not (Test-Path -LiteralPath $folder.Path)) { return , @() }
   return , @(Get-ChildItem -LiteralPath $folder.Path -File | Where-Object { $_.Extension -match '^\.(jpe?g|png)$' -and $_.Length -gt 30000 -and $_.CreationTimeUtc.Ticks -gt $folder.Since -and $sent -notcontains $_.Name } | Sort-Object CreationTimeUtc -Descending | Select-Object -First 60)
+}
+# Αντίγραφο της φωτογραφίας στον φάκελο του καταστήματός της, ανά μήνα. Το Viber τα κατεβάζει όλα μαζί σε έναν. Το αρχικό δεν πειράζεται.
+function Photo-Root { return (Join-Path ([Environment]::GetFolderPath('MyDocuments')) 'InvoicePass Φωτογραφίες') }
+function Keep-Photo([string]$path, [string]$store, [string]$root = (Photo-Root)) {
+  $name = (($store -replace '[\\/:*?"<>|]', ' ') -replace '\s+', ' ').Trim(' ', '.'); if (-not $name) { return $null }
+  $x = Get-Item -LiteralPath $path; $to = Join-Path (Join-Path $root $name) $x.CreationTime.ToString('yyyy-MM'); $null = New-Item -ItemType Directory -Force $to
+  $file = Join-Path $to $x.Name; if (-not (Test-Path -LiteralPath $file)) { Copy-Item -LiteralPath $path -Destination $file }; return $file
 }
 # --- Αυτόματα κάθε 4 ώρες ---
 # On: ο διακόπτης. Next: πότε ξαναδιαβάζει το myDATA κάθε κατάστημα. Sent και Seen: φωτογραφίες του Viber που στάλθηκαν ή που δεν είναι τιμολόγια των καταστημάτων.

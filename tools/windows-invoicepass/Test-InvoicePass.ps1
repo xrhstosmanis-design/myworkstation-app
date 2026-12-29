@@ -90,6 +90,11 @@ try {
   Must ($im.Width -eq 2400 -and $im.Height -eq 1200 -and $im2.Width -eq 1200 -and $im2.Height -eq 2400) 'η φωτογραφία μικραίνει και γυρίζει όρθια'
   Save-Folder $d $pf ([DateTime]::UtcNow.AddDays(-1).Ticks); $np = New-Photos (Read-Folder $d); Save-Folder $d $pf ([DateTime]::UtcNow.AddMinutes(1).Ticks)
   Must ($np.Count -eq 2 -and (New-Photos (Read-Folder $d)).Count -eq 0 -and (New-Photos $null).Count -eq 0) 'ο φάκελος δείχνει μόνο τις νέες φωτογραφίες'
+  # Κάθε κατάστημα τον φάκελό του, και τα περασμένα που ανοίγει για να μάθει κωδικούς
+  $k1 = Keep-Photo "$pf/a.jpg" 'ΚΥΛ. ΒΟΥΛΑΣ: 1/2.' "$root/foto"; $k2 = Keep-Photo "$pf/a.jpg" 'ΚΥΛ. ΒΟΥΛΑΣ: 1/2.' "$root/foto"
+  Must ((Test-Path -LiteralPath $k1) -and $k1 -eq $k2 -and (Test-Path "$pf/a.jpg") -and (Split-Path (Split-Path (Split-Path $k1)) -Leaf) -eq 'ΚΥΛ. ΒΟΥΛΑΣ 1 2') 'η φωτογραφία αντιγράφεται στον φάκελο του καταστήματος'
+  $dd = { param($m, $a, $st, $day) @{ Mark = $m; Afm = $a; State = $st; Type = '1.1'; Date = (Get-Date).Date.AddDays(-$day) } }; $pp = @((& $dd 'x' '1' 'ΛΕΙΠΕΙ' 0)); 1..10 | ForEach-Object { $pp += & $dd "a$_" '1' 'ΠΕΡΑΣΜΕΝΟ' $_; $pp += & $dd "b$_" '2' 'ΠΕΡΑΣΜΕΝΟ' $_ }; $got = Past-Docs $pp @('a1')
+  Must ($got.Count -eq 11 -and $got[0].Mark -eq 'a2' -and $got[8].Mark -eq 'b1' -and (Past-Docs @((& $dd 'x' '1' 'ΛΕΙΠΕΙ' 0)) @()).Count -eq 0) 'μαθαίνει πρώτα τους προμηθευτές που λείπουν'
   # Αυτόματα κάθε 4 ώρες: τι θυμάται, πότε ξανακοιτά, και ποιες φωτογραφίες ανήκουν στο κατάστημα
   $au = Read-Auto $d2; Must ($au.On -and (Is-Due $au 'ΚΑΤ' (Get-Date))) 'αυτόματα: ξεκινά ενεργό'
   $au.On = $false; $au.Next['ΚΑΤ'] = (Get-Date).AddHours(4).Ticks; $au.Sent += 'a.jpg'; $au.Seen += 'z.jpg'; Save-Auto $d2 $au; $au = Read-Auto $d2; Save-Folder $d $pf ([DateTime]::UtcNow.AddDays(-1).Ticks)

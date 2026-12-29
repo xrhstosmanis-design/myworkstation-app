@@ -1146,6 +1146,14 @@ function Start-Day([DateTime]$to, [string]$start, [int]$days = 45) {
   if ([DateTime]::TryParseExact($start, 'yyyy-MM-dd', [Globalization.CultureInfo]::InvariantCulture, 'None', [ref]$d) -and $d -gt $from) { $from = $d }
   if ($from -gt $to) { $from = $to }; return $from
 }
+# Ποια περασμένα τιμολόγια αξίζει να ανοίξει, για να μάθει ποια κάρτα πήρε κάθε κωδικός προμηθευτή: πρώτα των προμηθευτών που έχουν τώρα τιμολόγιο που λείπει
+function Past-Docs($docs, $have) {
+  $want = @($docs | Where-Object { $_.State -eq 'ΛΕΙΠΕΙ' } | ForEach-Object { $_.Afm }); $n = @{}; $first = @(); $rest = @()
+  foreach ($d in @($docs | Where-Object { $_.State -eq 'ΠΕΡΑΣΜΕΝΟ' -and $_.Type -like '1.*' -and $_.Afm -and $_.Mark -and @($have) -notcontains $_.Mark } | Sort-Object { $_.Date } -Descending)) {
+    $n[$d.Afm] = 1 + [int]$n[$d.Afm]; if ($want -contains $d.Afm) { if ($n[$d.Afm] -le 8) { $first += $d } } elseif ($n[$d.Afm] -le 3) { $rest += $d }
+  }
+  return , @(@($first | Select-Object -First 80) + @($rest | Select-Object -First ([Math]::Max(0, 40 - $first.Count))))
+}
 function Read-MyData($main, [int]$procId, [string]$start = '', $have = @()) {
   $to = (Get-Date).Date; $from = Start-Day $to $start; $script:opened = @(); $w = $null
   try {
@@ -1169,7 +1177,8 @@ function Read-MyData($main, [int]$procId, [string]$start = '', $have = @()) {
     foreach ($d in $docs) { $f = Find-Entered $d $entered $suppliers; $d.State = $f.State; $d.Why = $f.Why }
     $old = @($docs | Where-Object { $_.State -in 'ΛΕΙΠΕΙ', 'ΓΙΑ ΕΛΕΓΧΟ' -and $_.Mark -and @($have) -contains $_.Mark }).Count; if ($old) { Log "Έχουν ήδη διαβαστεί με τα είδη τους: $old. Δεν τα ξανανοίγω." }
     $empty = 0; $blank = 0; $seen = @{}; $script:docWhere = ''
-    foreach ($d in @($docs | Where-Object { $_.State -in 'ΛΕΙΠΕΙ', 'ΓΙΑ ΕΛΕΓΧΟ' -and -not ($_.Mark -and @($have) -contains $_.Mark) } | Sort-Object { $_.Date } -Descending)) {
+    $past = Past-Docs $docs $have; $learned = 0; if ($past.Count) { Log "Θα ανοίξω και $($past.Count) περασμένα, για να μάθω τους κωδικούς των προμηθευτών" }
+    foreach ($d in (@($docs | Where-Object { $_.State -in 'ΛΕΙΠΕΙ', 'ΓΙΑ ΕΛΕΓΧΟ' -and -not ($_.Mark -and @($have) -contains $_.Mark) } | Sort-Object { $_.Date } -Descending) + @($past))) {
       try {
         # Ό,τι είναι ήδη ανοιχτό ανήκει σε άλλο τιμολόγιο: το σημειώνει πριν πατήσει
         $null = Doc-Lines $w $d.El $seen
@@ -1181,11 +1190,13 @@ function Read-MyData($main, [int]$procId, [string]$start = '', $have = @()) {
         if (@($d.Lines | Where-Object { "$($_['ονομασία'])".Trim() }).Count -and -not (Lines-Fit $d.Lines $d.Net)) { $d.Lines = @(); $d.Why = "$($d.Why) οι γραμμές δεν βγάζουν την αξία του".Trim() }
       } catch { Log "Δεν άνοιξαν οι γραμμές: $($_.Exception.Message)" 'Yellow' }
       # Χωρίς καμία γραμμή δεν το διάβασα. Με γραμμή αλλά χωρίς όνομα, ο προμηθευτής έστειλε μόνο το ποσό.
-      $named = @($d.Lines | Where-Object { "$($_['ονομασία'])".Trim() }).Count; if (-not $d.Lines.Count) { $empty++ } elseif (-not $named) { $blank++; $d.Why = "$($d.Why) χωρίς ονόματα ειδών".Trim() }
+      $named = @($d.Lines | Where-Object { "$($_['ονομασία'])".Trim() }).Count
+      if ($d.State -eq 'ΠΕΡΑΣΜΕΝΟ') { if ($named) { $learned++ } elseif ($d.Lines.Count) { $d.Why = "$($d.Why) χωρίς ονόματα ειδών".Trim() }; continue }
+      if (-not $d.Lines.Count) { $empty++ } elseif (-not $named) { $blank++; $d.Why = "$($d.Why) χωρίς ονόματα ειδών".Trim() }
       Log "$($d.State): $($d.Cells['Προμηθευτής']) $($d.Number) ($($d.Cells['Ημερομηνία'])), $($d.Cells['σύνολο']) €, είδη $($d.Lines.Count) $($d.Why)" 'Yellow'
     }
     $all = New-Object Collections.ArrayList; foreach ($d in $docs) { foreach ($r in (My-Rows $d)) { $null = $all.Add($r) } }
-    Log "myDATA: $(@($docs | Where-Object { $_.State -eq 'ΠΕΡΑΣΜΕΝΟ' }).Count) περασμένα, $(@($docs | Where-Object { $_.State -eq 'ΛΕΙΠΕΙ' }).Count) λείπουν, $blank με ποσό χωρίς ονόματα ειδών, $empty που δεν άνοιξαν οι γραμμές τους" 'Green'
+    Log "myDATA: $(@($docs | Where-Object { $_.State -eq 'ΠΕΡΑΣΜΕΝΟ' }).Count) περασμένα, $(@($docs | Where-Object { $_.State -eq 'ΛΕΙΠΕΙ' }).Count) λείπουν, $blank με ποσό χωρίς ονόματα ειδών, $empty που δεν άνοιξαν οι γραμμές τους, κωδικοί από $learned περασμένα" 'Green'
     return @{ Cols = $MyCols; Rows = $all }
   } finally {
     if ($w) { [IpWin2]::Shut($w) }; foreach ($h in @($script:opened)) { [IpWin2]::Shut($h) }; $script:opened = @(); Start-Sleep -Seconds 1
