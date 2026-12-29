@@ -87,7 +87,8 @@ export function matchLine(line, cards, supplierNames = new Set()) {
 export function matchPhoto(p, tables) {
   const cards = buildCards(tables); if (!cards.list.length) return p.lines.map(() => ({state: 'UNREAD', card: null, near: []}));
   const names = new Set(cards.list.flatMap(c => [...c.suppliers])), w = words(p.supplierName ?? '').filter(x => x.length > 3), mine = new Set([...names].filter(n => words(n).some(x => x.length > 3 && w.some(y => same(x, y)))));
-  return p.lines.map(l => matchLine(l, cards, mine));
+  // Χωρίς ολόκληρη τη λίστα ειδών δεν λέει ποτέ «δεν υπάρχει»: η κάρτα μπορεί απλώς να μην έχει παλιά αγορά
+  return p.lines.map(l => {const m = matchLine(l, cards, mine); return m.state === 'NEW' && !tables.items ? {...m, state: 'UNREAD'} : m;});
 }
 
 export async function preparePhoto(bytes) {
