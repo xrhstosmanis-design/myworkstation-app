@@ -1140,8 +1140,14 @@ function Lines-Fit($lines, $net) {
   $sum = [decimal]0; $n = 0; foreach ($l in @($lines | Where-Object { "$($_['ονομασία'])".Trim() })) { $v = Num "$($l['καθ. αξία'])"; if ($null -eq $v) { return $false }; $sum += $v; $n++ }
   return ($n -gt 0 -and $null -ne $net -and [Math]::Abs($sum - [decimal]$net) -le [decimal]0.05)
 }
-function Read-MyData($main, [int]$procId, [int]$days = 45) {
-  $to = (Get-Date).Date; $from = $to.AddDays(-$days); $script:opened = @(); $w = $null
+# Από πότε κοιτά: 45 μέρες πίσω, ή από την αρχή που έχει ορίσει το κατάστημα αν είναι πιο πρόσφατη (π.χ. μετά την απογραφή)
+function Start-Day([DateTime]$to, [string]$start, [int]$days = 45) {
+  $from = $to.AddDays(-$days); $d = [DateTime]::MinValue
+  if ([DateTime]::TryParseExact($start, 'yyyy-MM-dd', [Globalization.CultureInfo]::InvariantCulture, 'None', [ref]$d) -and $d -gt $from) { $from = $d }
+  if ($from -gt $to) { $from = $to }; return $from
+}
+function Read-MyData($main, [int]$procId, [string]$start = '', $have = @()) {
+  $to = (Get-Date).Date; $from = Start-Day $to $start; $script:opened = @(); $w = $null
   try {
     $e = Load-Entered $main $procId
     $suppliers = @($e.Sup | ForEach-Object { @{ Code = "$($_['Κωδικός'])".Trim(); Afm = "$($_['ΑΦΜ'])".Trim() } })
@@ -1155,14 +1161,15 @@ function Read-MyData($main, [int]$procId, [int]$days = 45) {
     if (-not $tile.Count) { throw 'Αυτό το Kiosk Manager δεν έχει πλακίδιο myDATA.' }
     if (-not [IpWin2]::ClickPid([uint32]$procId, [int](($tile[0].L + $tile[0].R) / 2), $y)) { throw 'Κάτι είναι πάνω από το πλακίδιο myDATA.' }
     $w = Wait-Window 'myDATA Live' $procId
-    $null = Get-Fresh-MyData $w $procId $to.AddDays(-10) $to
+    $fresh = $to.AddDays(-10); if ($from -gt $fresh) { $fresh = $from }; $null = Get-Fresh-MyData $w $procId $fresh $to
     $docs = @((Search $w $from $to 'Mark') | ForEach-Object { $c = $_.Cells
       @{ Cells = $c; El = $_.El; Mark = "$($c['Mark'])".Trim(); Afm = "$($c['ΑΦΜ'])".Trim(); Number = "$($c['αριθμός'])".Trim(); Date = To-Date "$($c['Ημερομηνία'])"; Type = "$($c['InvoiceType'])".Trim(); Net = Num "$($c['καθ. αξία'])"; Lines = @() } })
     if (-not $docs.Count) { throw 'Δεν διάβασα κανένα παραστατικό στο myDATA.' }
     Log "Παραστατικά myDATA από $($from.ToString('dd/MM/yyyy')): $($docs.Count)"
     foreach ($d in $docs) { $f = Find-Entered $d $entered $suppliers; $d.State = $f.State; $d.Why = $f.Why }
+    $old = @($docs | Where-Object { $_.State -in 'ΛΕΙΠΕΙ', 'ΓΙΑ ΕΛΕΓΧΟ' -and $_.Mark -and @($have) -contains $_.Mark }).Count; if ($old) { Log "Έχουν ήδη διαβαστεί με τα είδη τους: $old. Δεν τα ξανανοίγω." }
     $empty = 0; $blank = 0; $seen = @{}; $script:docWhere = ''
-    foreach ($d in @($docs | Where-Object { $_.State -in 'ΛΕΙΠΕΙ', 'ΓΙΑ ΕΛΕΓΧΟ' } | Sort-Object { $_.Date } -Descending)) {
+    foreach ($d in @($docs | Where-Object { $_.State -in 'ΛΕΙΠΕΙ', 'ΓΙΑ ΕΛΕΓΧΟ' -and -not ($_.Mark -and @($have) -contains $_.Mark) } | Sort-Object { $_.Date } -Descending)) {
       try {
         # Ό,τι είναι ήδη ανοιχτό ανήκει σε άλλο τιμολόγιο: το σημειώνει πριν πατήσει
         $null = Doc-Lines $w $d.El $seen
@@ -1297,7 +1304,7 @@ function Do-Read($ask) {
     if ($other.Count) { throw "Είναι ανοιχτό κι άλλο παράθυρο: «$([IpWin2]::Text($other[0]))». Κλείσε το και ξαναδοκίμασε." }
     if (-not [IpWin2]::Front($main)) { throw 'Δεν ήρθε μπροστά το Kiosk Manager.' }
     foreach ($k in ([string]$ask.What -split ',')) {
-      try { if ($k -eq 'history') { $sets[$k] = Read-History $main $procId } elseif ($k -eq 'items') { $sets[$k] = Read-Items $main $procId } elseif ($k -eq 'mydata') { $sets[$k] = Read-MyData $main $procId } else { throw 'Δεν ξέρω να το διαβάσω. Θέλει νεότερη έκδοση.' } }
+      try { if ($k -eq 'history') { $sets[$k] = Read-History $main $procId } elseif ($k -eq 'items') { $sets[$k] = Read-Items $main $procId } elseif ($k -eq 'mydata') { $sets[$k] = Read-MyData $main $procId ([string]$ask.From) @($ask.Have) } else { throw 'Δεν ξέρω να το διαβάσω. Θέλει νεότερη έκδοση.' } }
       catch { $bad++; Log "ΔΕΝ ΔΙΑΒΑΣΤΗΚΕ ($k): $($_.Exception.Message) (γραμμή $($_.InvocationInfo.ScriptLineNumber))" 'Red' }
     }
   } catch { $bad++; Log "ΣΤΑΜΑΤΗΣΕ: $($_.Exception.Message)" 'Red' }

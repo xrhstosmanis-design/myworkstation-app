@@ -22,3 +22,5 @@
 .invoicepass-code strong{display:inline-block;margin-right:12px;font-size:26px;letter-spacing:2px;font-variant-numeric:tabular-nums}
 .invoicepass-code p{margin:8px 0 0}
 @media(max-width:720px){.invoicepass-body{grid-template-columns:minmax(0,1fr)}.invoicepass-code strong{font-size:21px}}
+.invoicepass-center .invoicepass-start{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:12px}
+.invoicepass-center .invoicepass-start input{width:auto}

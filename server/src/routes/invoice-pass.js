@@ -67,6 +67,8 @@ export async function ensureInvoicePassSchema(db) {
   await db.$executeRawUnsafe(`CREATE TABLE IF NOT EXISTS "InvoicePassClient" (
     "id" TEXT PRIMARY KEY, "name" TEXT NOT NULL, "taxId" TEXT NOT NULL, "active" BOOLEAN NOT NULL DEFAULT TRUE,
     "createdBy" TEXT, "createdAt" TIMESTAMPTZ NOT NULL DEFAULT NOW(), "changedAt" TIMESTAMPTZ)`);
+  await db.$executeRawUnsafe(`CREATE TABLE IF NOT EXISTS "InvoicePassStart" (
+    "storeId" TEXT PRIMARY KEY, "startDate" TEXT NOT NULL, "changedAt" TIMESTAMPTZ NOT NULL DEFAULT NOW())`);
   await db.$executeRawUnsafe(`CREATE TABLE IF NOT EXISTS "InvoicePassPhoto" (
     "id" TEXT PRIMARY KEY, "companyId" TEXT NOT NULL, "storeId" TEXT NOT NULL, "source" TEXT NOT NULL, "hash" TEXT NOT NULL,
     "status" TEXT NOT NULL DEFAULT 'NEW' CHECK ("status" IN ('NEW','READING','READ','FAILED','DISMISSED')),
@@ -118,7 +120,7 @@ const summary = b => ({batchId: b.id, status: b.status, invoiceCount: b.invoiceC
 // Πελάτες μόνο του InvoicePass (εντολή ιδιοκτήτη 29/12/2026): έχουν δική τους λίστα και δεν ανοίγουν κατάστημα στο MyWorkStation.
 // Τους ανοίγει και τους κλείνει μόνο ο Super Admin. Κλειστός πελάτης δεν παίρνει ούτε ξεκινά τίποτα, αλλά στέλνει το αποτέλεσμα όσων έτρεχαν.
 const CLIENT = /^ipc_[a-f0-9]{32}$/, CLIENT_COMPANY = "invoicepass-clients";
-const clientView = c => ({storeId: c.id, name: c.name, taxId: c.taxId, active: c.active, createdAt: c.createdAt, devices: c.devices ?? 0, lastSeenAt: c.lastSeenAt ?? null, invoicesDone: c.invoicesDone ?? 0});
+const clientView = c => ({storeId: c.id, startDate: c.day ?? null, name: c.name, taxId: c.taxId, active: c.active, createdAt: c.createdAt, devices: c.devices ?? 0, lastSeenAt: c.lastSeenAt ?? null, invoicesDone: c.invoicesDone ?? 0});
 const issue = error => error.issues?.[0]?.message || "Μη έγκυρα στοιχεία.";
 
 export function createInvoicePassRouter({db = prisma, authenticate = auth, stores = invoicePassStores, release = invoicePassRelease, readPhoto = createPhotoReader(), publicOrigin = process.env.INVOICEPASS_PUBLIC_ORIGIN || "https://myworkstation-app.onrender.com"} = {}) {
@@ -137,7 +139,7 @@ export function createInvoicePassRouter({db = prisma, authenticate = auth, store
     await ensure(); next();
   }));
   clients.get("/", run(async (_req, res) => {
-    const rows = await db.$queryRaw`SELECT k.*,(SELECT COUNT(*)::integer FROM "InvoicePassDevice" d WHERE d."storeId"=k."id" AND d."deviceHash" IS NOT NULL AND d."revokedAt" IS NULL) AS "devices",
+    const rows = await db.$queryRaw`SELECT k.*,(SELECT t."startDate" FROM "InvoicePassStart" t WHERE t."storeId"=k."id") AS "day",(SELECT COUNT(*)::integer FROM "InvoicePassDevice" d WHERE d."storeId"=k."id" AND d."deviceHash" IS NOT NULL AND d."revokedAt" IS NULL) AS "devices",
       (SELECT MAX(d."lastSeenAt") FROM "InvoicePassDevice" d WHERE d."storeId"=k."id") AS "lastSeenAt",
       (SELECT COALESCE(SUM(b."doneCount"),0)::integer FROM "InvoicePassBatch" b WHERE b."storeId"=k."id") AS "invoicesDone" FROM "InvoicePassClient" k ORDER BY k."createdAt" LIMIT 1000`;
     // Καταστήματα του MyWorkStation που έχουν ή είχαν υπολογιστή InvoicePass, μαζί με όσα είναι ανοιχτά από τη ρύθμιση
@@ -158,11 +160,26 @@ export function createInvoicePassRouter({db = prisma, authenticate = auth, store
     });
     return row ? res.status(201).json(clientView(row)) : res.status(409).json({error: "Υπάρχει ήδη πελάτης με αυτό το όνομα και ΑΦΜ."});
   }));
+  // Από ποια ημερομηνία τιμολογίου και μετά δουλεύει το κατάστημα (π.χ. την επόμενη της απογραφής). Ό,τι είναι παλιότερο φεύγει από τη λίστα.
+  clients.post("/:clientId/start-date", run(async (req, res) => {
+    const input = z.object({startDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).refine(v => {const t = new Date(v + "T00:00:00Z"); return !Number.isNaN(t.getTime()) && t.toISOString().slice(0, 10) === v;}).nullable()}).strict().safeParse(req.body); if (!input.success) return res.status(400).json({error: "Δώσε σωστή ημερομηνία."});
+    const {startDate} = input.data; if (!await findClient(req.params.clientId)) return res.status(404).json({error: "Δεν βρέθηκε ο πελάτης του InvoicePass."});
+    if (startDate) await db.$executeRaw`INSERT INTO "InvoicePassStart" ("storeId","startDate") VALUES (${req.params.clientId},${startDate}) ON CONFLICT ("storeId") DO UPDATE SET "startDate"=EXCLUDED."startDate","changedAt"=NOW()`;
+    else await db.$executeRaw`DELETE FROM "InvoicePassStart" WHERE "storeId"=${req.params.clientId}`;
+    await dropOld(req.params.clientId, startDate); return res.json({ok: true, startDate});
+  }));
   clients.post("/:clientId/:to", run(async (req, res) => {
     const active = req.params.to === "open"; if (!active && req.params.to !== "close") return res.status(404).json({error: "Άγνωστη ενέργεια."});
     const n = await db.$executeRaw`UPDATE "InvoicePassClient" SET "active"=${active},"changedAt"=NOW() WHERE "id"=${req.params.clientId} AND "active"<>${active}`;
     return n ? res.json({ok: true, active}) : res.status(409).json({error: active ? "Ο πελάτης είναι ήδη ανοιχτός ή δεν υπάρχει." : "Ο πελάτης είναι ήδη κλειστός ή δεν υπάρχει."});
   }));
+  // Τιμολόγια πριν από την αρχή του καταστήματος: του myDATA σβήνονται, των αυτόματων φωτογραφιών αφαιρούνται. Όσα έστειλε ο χρήστης με το χέρι μένουν.
+  async function dropOld(storeId, startDate) {
+    if (!startDate) return;
+    await db.$executeRaw`DELETE FROM "InvoicePassPhoto" WHERE "storeId"=${storeId} AND "source"='MYDATA' AND "status"='READ' AND "result"->'photo'->>'date'<${startDate}`;
+    await db.$executeRaw`UPDATE "InvoicePassPhoto" SET "status"='DISMISSED',"images"=NULL WHERE "storeId"=${storeId} AND "source"='VIBER' AND "status"='READ' AND "result"->'photo'->>'date'<${startDate}`;
+  }
+  const startOf = async storeId => (await db.$queryRaw`SELECT "startDate" FROM "InvoicePassStart" WHERE "storeId"=${storeId}`)[0]?.startDate ?? null;
   router.use("/clients", clients);
   const findClient = async id => CLIENT.test(id) ? (await db.$queryRaw`SELECT * FROM "InvoicePassClient" WHERE "id"=${id}`)[0] ?? null : null;
 
@@ -381,7 +398,10 @@ export function createInvoicePassRouter({db = prisma, authenticate = auth, store
     const d = req.ipDevice;
     const n = await db.$executeRaw`UPDATE "InvoicePassRead" SET "status"='RUNNING',"deviceId"=${d.id},"startedAt"=COALESCE("startedAt",NOW())
       WHERE "id"=${req.params.readId} AND "storeId"=${d.storeId} AND ("status"='READY' OR ("status"='RUNNING' AND "deviceId"=${d.id}))`;
-    return n ? res.json({ok: true}) : res.status(409).json({error: "Το διάβασμα έχει ήδη γίνει ή ακυρώθηκε."});
+    if (!n) return res.status(409).json({error: "Το διάβασμα έχει ήδη γίνει ή ακυρώθηκε."});
+    // Πού έχουμε μείνει: από ποια μέρα και μετά, και ποια τιμολόγια έχουν ήδη διαβαστεί με τα είδη τους
+    const have = await db.$queryRaw`SELECT "result"->>'mark' AS "mark" FROM "InvoicePassPhoto" WHERE "storeId"=${d.storeId} AND "source"='MYDATA' AND "result"->>'mark' IS NOT NULL AND (jsonb_array_length("result"->'photo'->'lines')>0 AND "result"->'why'='[]'::jsonb OR "result"->>'blank'='true' OR "status"='DISMISSED') LIMIT 2000`;
+    return res.json({ok: true, from: await startOf(d.storeId), have: have.map(x => x.mark)});
   }));
   router.post("/device/reads/:readId/result", device, run(async (req, res) => {
     const input = readResult.safeParse(req.body);
@@ -436,13 +456,15 @@ export function createInvoicePassRouter({db = prisma, authenticate = auth, store
   }
   // Ό,τι λείπει από το Kiosk Manager μπαίνει στη λίστα μαζί με τις φωτογραφίες. Ό,τι στο μεταξύ περάστηκε φεύγει. Όσα αφαίρεσε ο χρήστης δεν ξαναμπαίνουν.
   async function keepMyData({storeId, companyId, taxId}, table) {
+    const start = await startOf(storeId);
     for (const v of myDataInvoices(table, taxId)) {
+      if (start && v.photo.date && v.photo.date < start) continue;
       const key = hash("mydata:" + v.key);
       if (v.state === "ΠΕΡΑΣΜΕΝΟ") await db.$executeRaw`DELETE FROM "InvoicePassPhoto" WHERE "storeId"=${storeId} AND "hash"=${key} AND "source"='MYDATA' AND "status"='READ'`;
       if (v.state !== "ΛΕΙΠΕΙ") continue;
-      const result = JSON.stringify({photo: v.photo, why: v.why}).replaceAll("\\u0000", "");
+      const result = JSON.stringify({photo: v.photo, why: v.why, mark: v.mark, blank: v.blank}).replaceAll("\\u0000", "");
       await db.$executeRaw`INSERT INTO "InvoicePassPhoto" ("id","companyId","storeId","source","hash","status","result","readAt") VALUES (${randomUUID()},${companyId},${storeId},'MYDATA',${key},'READ',${result}::jsonb,NOW())
-        ON CONFLICT ("storeId","hash") DO UPDATE SET "result"=EXCLUDED."result","readAt"=NOW() WHERE "InvoicePassPhoto"."status"='READ' AND (jsonb_array_length(EXCLUDED."result"->'photo'->'lines')>0 OR jsonb_array_length("InvoicePassPhoto"."result"->'photo'->'lines')=0)`;
+        ON CONFLICT ("storeId","hash") DO UPDATE SET "result"=EXCLUDED."result","readAt"=NOW() WHERE "InvoicePassPhoto"."status"='READ' AND (jsonb_array_length(EXCLUDED."result"->'photo'->'lines')>0 OR (jsonb_array_length("InvoicePassPhoto"."result"->'photo'->'lines')=0 AND NOT ("InvoicePassPhoto"."result"->>'blank' IS NOT DISTINCT FROM 'true' AND EXCLUDED."result"->>'blank'='false')))`;
     }
   }
   // Από τις φωτογραφίες που ήρθαν μόνες τους από το Viber μένει μόνο ό,τι δεν δίνει το myDATA. Όσες έστειλε κάποιος με το χέρι δεν πειράζονται.
@@ -463,6 +485,7 @@ export function createInvoicePassRouter({db = prisma, authenticate = auth, store
     const same = f => f?.gross && numberOf(f.number) ? `${bare(numberOf(f.number))}|${f.date}|${Number(f.gross).toFixed(2)}` : null, sure = new Set(others.filter(p => p.source === "MYDATA" && p.f?.lines?.length).map(p => same(p.f)).filter(Boolean));
     const table = await lastRead(storeId, "mydata"), known = new Set((table ? myDataInvoices(table, null) : []).filter(v => v.state === "ΠΕΡΑΣΜΕΝΟ" || (v.state === "ΛΕΙΠΕΙ" && v.photo.lines.length)).map(v => passKey(v.photo)));
     for (const p of shots) {const k = key(p.f); if ((k && (have.has(k) || known.has(k))) || (same(p.f) && sure.has(same(p.f)))) gone.add(p.id); else if (k) have.add(k);}
+    await dropOld(storeId, await startOf(storeId));
     if (gone.size) await db.$executeRaw`UPDATE "InvoicePassPhoto" SET "status"='DISMISSED',"images"=NULL WHERE "id"=ANY(${[...gone]}::text[]) AND "status"='READ'`;
   }
   // Κατάστημα του MyWorkStation: τα τιμολόγια του myDATA είναι ήδη εκεί, ελεγμένα. Μπαίνουν στη λίστα χωρίς φωτογραφία και χωρίς διάβασμα από το Kiosk Manager.
@@ -509,7 +532,7 @@ export function createInvoicePassRouter({db = prisma, authenticate = auth, store
     const passed = rows.length ? await passState(storeId) : new Map(); for (const p of rows) p.pass = passed.get(passKey(p.result?.photo)) ?? null;
     // Το ίδιο τιμολόγιο και στο myDATA με μόνο ποσό και σε φωτογραφία: μένει η φωτογραφία, που έχει τα είδη
     const shot = new Set(rows.filter(p => p.source !== "MYDATA" && p.status === "READ" && p.result?.photo?.lines?.length).map(p => passKey(p.result.photo)));
-    return rows.filter(p => !(p.source === "MYDATA" && p.result?.why?.includes(AMOUNT_ONLY) && shot.has(passKey(p.result.photo))));
+    return rows.filter(p => !(p.source === "MYDATA" && p.result?.photo?.lines?.length === 0 && shot.has(passKey(p.result.photo))));
   }
   const madeItems = storeId => db.$queryRaw`SELECT "name","barcode","needsBarcode","category","sub","vat","cost","sale","staff","supplier","createdAt" FROM "InvoicePassItem" WHERE "storeId"=${storeId} ORDER BY "createdAt"`;
   const pickRead = async (storeId, set) => {const t = await lastRead(storeId, set); return set === "items" && t ? withCreated(t, await madeItems(storeId)) : t;};
@@ -537,7 +560,7 @@ export function createInvoicePassRouter({db = prisma, authenticate = auth, store
   }
   // Αναφορά: ποια τιμολόγια υπάρχουν μόνο σε φωτογραφία, μόνο στο myDATA ή και στα δύο
   async function compare({storeId, companyId, taxId, store}, days) {
-    const from = new Date(Date.now() - days * 864e5).toISOString().slice(0, 10), passed = await passState(storeId), pass = f => passed.get(passKey(f)) ?? null;
+    const back = new Date(Date.now() - days * 864e5).toISOString().slice(0, 10), start = await startOf(storeId), from = start && start > back ? start : back, passed = await passState(storeId), pass = f => passed.get(passKey(f)) ?? null;
     const photos = (await db.$queryRaw`SELECT "status","result"->'photo' AS "f" FROM "InvoicePassPhoto" WHERE "storeId"=${storeId} AND "source"<>'MYDATA' AND "result" IS NOT NULL ORDER BY "createdAt" LIMIT 5000`).map(p => ({f: p.f, gone: p.status === "DISMISSED", pass: p.f ? pass(p.f) : null}));
     let digital;
     if (central(storeId)) digital = (await readMyDataOrders(db, {companyId, storeId, from})).map(f => ({f, pass: pass(f)}));

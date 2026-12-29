@@ -77,7 +77,7 @@ const soap = myRow('401', ['13999', '28/12/2026', '1.1', '58,76 €', '7,64 €'
 test('myDATA: lines become an invoice, kilos become pieces only when they divide exactly, amount-only asks for a photo', () => {
   const [c, s] = myDataInvoices({cols: MY, rows: [...coffee, ...soap]}, '801770043');
   assert.deepEqual(c.why, []); assert.deepEqual([c.photo.net, c.photo.gross, c.photo.date, c.photo.lines.map(l => [l.quantity, l.net, l.vatRate, l.uncertain])], [1245.98, 1279.25, '2026-12-28', [[2, 11.7, 24, false], [3, 1234.28, 13, false]]]);
-  assert.equal(c.photo.lines[1].name, 'ESPRESSO 3KGR. CLASSIC TIN'); assert.deepEqual([s.why, s.photo.lines], [[AMOUNT_ONLY], []]);
+  assert.equal(c.photo.lines[1].name, 'ESPRESSO 3KGR. CLASSIC TIN'); assert.deepEqual([s.why, s.photo.lines, s.blank], [[AMOUNT_ONLY], [], true]);
   assert.equal(myDataInvoices({cols: MY, rows: [...coffee, ...myRow('400', ['18602', '28/12/2026', '1.1', '1.245,98 €', '33,27 €', '1.279,25 €'], [['', '', '', '', '', '1.245,98 €', '']])]}, null)[0].photo.lines.length, 2);
   const [odd] = myDataInvoices({cols: MY, rows: myRow('402', ['1', '28/12/2026', '1.1', '10,00 €', '1,30 €', '11,30 €'], [['', 'ΚΟΥΛΟΥΡΙΝΙΑ', '', '2,350', 'Κιλά', '10,00 €', '13']])}, '801770043');
   assert.deepEqual([odd.photo.lines[0].quantity, odd.photo.lines[0].uncertain], [2.35, true]);
@@ -161,6 +161,12 @@ test('InvoicePass over HTTP/PG: pairing once, own store only, one runner, repeat
       for (const [line, card] of [[0, 'ΠΟΤΗΡΙ 8OZ'], [1, 'ESPRESSO 3KG']]) assert.equal((await call('POST', mp + '/choose', {token: tk, body: {line, card, pieces: 1}})).status, 200);
       const went = await call('POST', mp + '/pass', {token: tk, body: {sure: true}}); assert.equal(went.status, 201);
       const wb = (await call('POST', '/device/next', {token: tk})).data.batch; assert.deepEqual(wb.Invoices[0].Lines.map(l => [l.Name, l.Qty, l.Total, l.Code]), [['ΠΟΤΗΡΙ 8OZ', 2, 11.7, 'FR1610'], ['ESPRESSO 3KG', 3, 1234.28, 'ES01000']]);
+      // Θυμάται πού έχει μείνει: αρχή του καταστήματος, και όσα έχουν ήδη διαβαστεί δεν ξανανοίγουν
+      const begun = async () => {const a = await call('POST', '/device/reads', {token: tk}), b = await call('POST', `/device/reads/${a.data.read.readId}/start`, {token: tk}); await call('POST', `/device/reads/${a.data.read.readId}/result`, {token: tk, body: {ok: false, log: '', data: {}}}); return b.data;};
+      assert.deepEqual([(await begun()).from, (await begun()).have], [null, ['400']]); assert.equal((await call('POST', `/clients/${mc}/start-date`, {user: 'owner', body: {startDate: '2026-11-28'}})).status, 403); assert.equal((await call('POST', `/clients/${mc}/start-date`, {user: 'root', body: {startDate: '2026-02-31'}})).status, 400);
+      assert.equal((await call('POST', `/clients/${mc}/start-date`, {user: 'root', body: {startDate: '2026-12-28'}})).status, 200); assert.equal((await begun()).from, '2026-12-28');
+      found = await read({mydata: {cols: MY, rows: [...coffee.map(r => r.map((v, i) => (i > 11 ? '' : v))), ...myRow('403', ['9', '27/12/2026', '1.1', '4,00 €', '0,52 €', '4,52 €'], [['', 'Α', '', '1', 'Τεμάχια', '4,00 €', '13']])]}}, 'mydata'); assert.deepEqual(found.map(p => [p.number, p.lines]), [['18602', 2]]);
+      assert.equal((await call('GET', '/clients', {user: 'root'})).data.clients.find(c => c.storeId === mc).startDate, '2026-12-28');
       await call('POST', mp + '/dismiss', {token: tk}); assert.deepEqual(await read({mydata: {cols: MY, rows: coffee}}, 'mydata'), []);
     }
 

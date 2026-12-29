@@ -244,9 +244,10 @@ function Photo-Store([string]$path, $stores) {
   }
   return $null
 }
-function Save-ReadAsk([string]$dir, $read, [string]$regex) {
+# From και Have: από ποια μέρα ξεκινά το κατάστημα, και ποια τιμολόγια του myDATA έχουν ήδη διαβαστεί και δεν χρειάζεται να ανοίξουν πάλι
+function Save-ReadAsk([string]$dir, $read, [string]$regex, [string]$from = '', $have = @()) {
   $id = ([string]$read.readId) -replace '[^A-Za-z0-9-]', ''; $name = "diavasma-$id.json"
-  [IO.File]::WriteAllText((Join-Path $dir $name), (@{ Id = $id; What = [string]$read.what; StoreRegex = $regex } | ConvertTo-Json), (New-Object Text.UTF8Encoding $false))
+  [IO.File]::WriteAllText((Join-Path $dir $name), (@{ Id = $id; What = [string]$read.what; StoreRegex = $regex; From = $from; Have = @($have) } | ConvertTo-Json), (New-Object Text.UTF8Encoding $false))
   return $name
 }
 

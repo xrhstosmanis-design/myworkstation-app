@@ -170,7 +170,7 @@ export function joinPages(pages) {
   return {...pages[0], ...Object.fromEntries(['supplierName', 'supplierTaxId', 'customerTaxId', 'customerName', 'date', 'net', 'vat', 'gross', 'notes'].map(k => [k, pick(k)])),
     lines: pages.flatMap((p, i) => p.lines.filter(l => {const k = [l.code, l.name, l.quantity, l.net].join('|'), again = i > 0 && seen.has(k); seen.add(k); return !again;})).slice(0, 200)};
 }
-export const AMOUNT_ONLY = 'στο myDATA έχει μόνο ποσό, θέλει φωτογραφία';
+export const AMOUNT_ONLY = 'στο myDATA έχει μόνο ποσό, θέλει φωτογραφία', NOT_OPENED = 'δεν διαβάστηκαν ακόμα τα είδη του, πάτα «Από myDATA»';
 export function myDataInvoices(t, taxId) {
   const at = Object.fromEntries((t?.cols ?? []).map((c, i) => [c, i])), docs = new Map();
   if (['Κατάσταση', 'ΑΦΜ', 'Αριθμός', 'Ημερομηνία', 'Είδος', 'Αξία'].some(c => at[c] === undefined)) return [];
@@ -178,7 +178,7 @@ export function myDataInvoices(t, taxId) {
   for (const r of t.rows) {
     const g = c => String(r[at[c]] ?? '').trim(), key = g('ΜΑΡΚ') || [g('ΑΦΜ'), g('Σειρά'), g('Αριθμός'), g('Ημερομηνία')].join('|');
     const day = /^(\d{2})\/(\d{2})\/(\d{4})$/.exec(g('Ημερομηνία'));
-    if (!docs.has(key)) docs.set(key, {key, state: g('Κατάσταση'), photo: {kind: /^1\.[1236]$/.test(g('Τύπος')) ? 'INVOICE' : 'OTHER', supplierName: g('Προμηθευτής') || null, supplierTaxId: g('ΑΦΜ') || null, customerTaxId: taxId ?? null, customerName: null,
+    if (!docs.has(key)) docs.set(key, {key, mark: g('ΜΑΡΚ') || null, blank: /χωρίς ονόματα/.test(g('Λόγος')), state: g('Κατάσταση'), photo: {kind: /^1\.[1236]$/.test(g('Τύπος')) ? 'INVOICE' : 'OTHER', supplierName: g('Προμηθευτής') || null, supplierTaxId: g('ΑΦΜ') || null, customerTaxId: taxId ?? null, customerName: null,
       number: g('Αριθμός') || null, date: day ? `${day[3]}-${day[2]}-${day[1]}` : null, net: amount(g('Καθαρή')), vat: amount(g('ΦΠΑ')), gross: amount(g('Σύνολο')), lines: [], notes: null}});
     const name = g('Είδος'); if (!name && !g('Αξία')) continue;
     const l = {code: g('Κωδικός είδους') || null, name, quantity: amount(g('Ποσότητα')), unit: g('ΜΜ') || null, piecesPerUnit: null, net: amount(g('Αξία')), vatRate: amount(g('ΦΠΑ %')), uncertain: false};
@@ -187,7 +187,7 @@ export function myDataInvoices(t, taxId) {
   // Γραμμή χωρίς όνομα: ο προμηθευτής έστειλε μόνο το ποσό, άρα δεν ξέρουμε τι είδη είναι. Αν όσες έχουν όνομα βγάζουν μόνες τους την καθαρή αξία, η κενή ήταν η γραμμή των συνόλων.
   return [...docs.values()].map(d => {
     const p = d.photo, named = p.lines.filter(l => l.name), full = named.length > 0 && (named.length === p.lines.length || (p.net !== null && Math.abs(named.reduce((s, l) => s + (l.net ?? 0), 0) - p.net) <= 0.05));
-    const photo = {...p, lines: full ? named : []}; return {...d, photo, why: full ? checkPhoto(photo, {taxId}) : [AMOUNT_ONLY]};
+    const photo = {...p, lines: full ? named : []}; return {...d, photo, blank: !full && (d.blank || p.lines.length > 0), why: full ? checkPhoto(photo, {taxId}) : [d.blank || p.lines.length ? AMOUNT_ONLY : NOT_OPENED]};
   });
 }
 

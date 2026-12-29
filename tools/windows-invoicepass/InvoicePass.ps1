@@ -173,7 +173,7 @@ function Start-Batch {
 function Start-Read {
   $r = Call-Server "/device/reads/$($S.Read.readId)/start" @{} $S.Cfg.Token
   if (-not $r.Ok) { Say $r.Error; return }
-  $name = Save-ReadAsk $S.Cfg.Dir $S.Read $S.Cfg.StoreRegex
+  $name = Save-ReadAsk $S.Cfg.Dir $S.Read $S.Cfg.StoreRegex ([string]$r.Data.from) @($r.Data.have | Where-Object { $_ })
   Say 'Διαβάζω από το Kiosk Manager. Μην αγγίξεις ποντίκι και πληκτρολόγιο.'
   $S.Out = Join-Path $S.Cfg.Dir ('apotelesma-' + [IO.Path]::GetFileNameWithoutExtension($name)); $S.Reading = $true
   $f.WindowState = 'Minimized'
