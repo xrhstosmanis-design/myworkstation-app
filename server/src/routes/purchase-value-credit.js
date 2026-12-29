@@ -9,6 +9,7 @@ import {z} from "zod";
 import {prisma} from "../prisma.js";
 import {lockInvoiceStore} from "../lib/invoice-common-draft.js";
 import {archiveOne} from "./purchase-archive.js";
+import {creditHeaderAmounts} from "../lib/credit-header-amounts.js";
 
 const roles=new Set(["SUPER_ADMIN","OWNER","ADMIN","MANAGER"]);
 const allowed=req=>req.user?.staffAccess!==true&&req.user?.tokenType!=="STORE_OPERATOR"&&roles.has(req.user?.role);
@@ -33,7 +34,8 @@ export async function valueCreditOne(tx,req,{storeId,orderId,reason,category=nul
   if(doc.documentType!=="CREDIT_NOTE")return {orderId,ok:false,reason:"NOT_CREDIT_NOTE"};
   const supplierId=doc.supplierId||order.supplierId;
   if(!supplierId)return {orderId,ok:false,reason:"NO_SUPPLIER"};
-  const net=cents(doc.totalNet),vat=cents(doc.totalVat),gross=cents(doc.totalGross);
+  const amounts=await creditHeaderAmounts(tx,{companyId,storeId,orderId,doc});
+  const net=cents(amounts.totalNet),vat=cents(amounts.totalVat),gross=cents(amounts.totalGross);
   if(gross<=0||net<0||vat<0||Math.abs(net+vat-gross)>1)return {orderId,ok:false,reason:"BAD_AMOUNTS"};
   if(!String(doc.documentNumber||"").trim())return {orderId,ok:false,reason:"NO_NUMBER"};
   // Να μην υπάρχει ήδη εγκεκριμένο πιστωτικό με τον ίδιο αριθμό στον ίδιο προμηθευτή.

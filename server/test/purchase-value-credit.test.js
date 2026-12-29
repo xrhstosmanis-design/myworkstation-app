@@ -9,6 +9,7 @@ function fakeDb(state){
     $queryRaw:async(strings,...v)=>{const sql=strings.join("?");
       if(/FROM "PurchaseOrder"\s+WHERE "id"/.test(sql))return state.orders[v[0]]?[state.orders[v[0]]]:[];
       if(sql.includes('FROM "PurchaseOrderPosting"'))return [];
+      if(sql.includes('FROM "MyDataInboundDocument"'))return state.mydata||[];
       if(sql.includes('"documentType"=\'CREDIT_NOTE\' AND "status"=\'APPROVED\''))return state.twin?[{}]:[];
       if(sql.includes('FROM "PurchaseDocument" WHERE "id"=? AND "companyId"=?')&&!sql.includes('"storeId"'))return state.done?.includes(v[0])?[{id:v[0]}]:[];
       if(sql.includes('FROM "PurchaseDocument"'))return state.docs[v[0]]?[state.docs[v[0]]]:[];
@@ -42,4 +43,13 @@ test("value-only credit: idempotent replay, duplicate number refused, staff refu
   await createPurchaseValueCreditHandler({db:twin})({user:owner,body:{storeId:"st1",orderIds:["k1"],reason:"έκπτωση",category:"TURNOVER_DISCOUNT"}},r2,e=>{throw e});
   assert.equal(r2.body.results[0].reason,"ALREADY_POSTED");assert.equal(twin.writes.length,0);
   const s=res();await createPurchaseValueCreditHandler({db:twin})({user:{...owner,staffAccess:true},body:{}},s,e=>{throw e});assert.equal(s.statusCode,403);
+});
+
+test("value-only credit: header with only the total takes net and VAT from its own myDATA record, never from a different total",async()=>{
+  const run=async mydata=>{const db=fakeDb({orders:{k1:{status:"NEW",sourceDocumentId:"d1",awaitingInvoice:false,reopenVersion:0}},docs:{d1:{...credit,totalNet:0,totalVat:0}},mydata}),r=res();
+    await createPurchaseValueCreditHandler({db})({user:owner,body:{storeId:"st1",orderIds:["k1"],reason:"χωρίς απόθεμα",category:"OTHER"}},r,e=>{throw e});
+    return {r:r.body.results[0],insert:db.writes.find(w=>w.sql.includes('INSERT INTO "PurchaseDocument"'))}};
+  const ok=await run([{totalNet:"10.00",totalVat:"2.40",totalGross:"12.40"}]);
+  assert.equal(ok.r.ok,true);assert.deepEqual(ok.insert.v.filter(v=>typeof v==="number"),[10,2.4,12.4]);
+  for(const bad of [[],[{totalNet:20,totalVat:4.8,totalGross:24.8}],[{totalNet:1,totalVat:1,totalGross:12.4}]])assert.equal((await run(bad)).r.reason,"BAD_AMOUNTS");
 });

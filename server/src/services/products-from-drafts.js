@@ -30,7 +30,7 @@ async function buildPlan(tx,{companyId,storeId,content}){
   for(const vat of vats){
     const mine=own.get(vat);
     if(mine){if(mine.active)suppliers.set(vat,{id:mine.id,name:mine.name,isNew:false});else skipped.push(`${mine.name} (${vat}): ανενεργός προμηθευτής`);continue}
-    const name=(known.find(s=>s.taxId===vat&&s.active)?.name||invoiceIssuerName(xmlBy.get(sample.get(vat)))||"").trim().slice(0,180);
+    const name=(known.find(s=>s.taxId===vat&&s.active)?.name||invoiceIssuerName(xmlBy.get(sample.get(vat)))||"").replace(/\s+/g," ").trim().slice(0,180);
     if(name)suppliers.set(vat,{id:null,name,isNew:true});else skipped.push(`ΑΦΜ ${vat}: το myDATA δεν γράφει επωνυμία`);
   }
   // Πρόχειρο που έχει ήδη άλλον προμηθευτή μένει όπως είναι.

@@ -41,6 +41,10 @@ export function createSupplierItemMappingSetHandler({db=prisma}={}){
           WHERE "companyId"=${companyId} AND "supplierId"=${m.supplierId} AND "supplierItemCode"=${code} FOR UPDATE`;
         const units=m.unitsPerPackage===undefined?(current?.unitsPerPackage==null?null:Number(current.unitsPerPackage)):m.unitsPerPackage;
         if(current&&current.productId===m.productId&&(current.unitsPerPackage==null?null:Number(current.unitsPerPackage))===units){
+          // Ίδια αντιστοίχιση, αλλά την επιβεβαίωσε άνθρωπος: γράφεται, ώστε να σταματήσει η ερώτηση «δεν μοιάζει η κάρτα» (30/12/2026).
+          await tx.$executeRaw`INSERT INTO "StoreOperatorAudit" ("id","companyId","storeId","operatorId","actorId","eventType","details")
+            VALUES (${crypto.randomUUID()},${companyId},${input.storeId},${req.user.operatorId||null},${req.user.id},'SUPPLIER_ITEM_MAPPING_SET',
+              ${JSON.stringify({supplierId:m.supplierId,supplierItemCode:code,productId:m.productId,previousProductId:m.productId,unitsPerPackage:units,reason:input.reason,confirmedUnchanged:true,stockChanged:false})}::jsonb)`;
           out.push({supplierId:m.supplierId,supplierItemCode:code,productId:m.productId,ok:true,unchanged:true});continue}
         if(current)await tx.$executeRaw`UPDATE "SupplierProductMapping" SET "productId"=${m.productId},"unitsPerPackage"=${units},
             "confirmedByUserId"=${req.user.id},"confirmedAt"=CURRENT_TIMESTAMP,"updatedAt"=CURRENT_TIMESTAMP WHERE "id"=${current.id}`;
