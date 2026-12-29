@@ -27,8 +27,8 @@ export const invoicePassTools = [
       return r.ok ? {ok: true, storeId, ...r.data} : refusal(r);
     }},
   {name: 'mws_invoicepass_read', title: 'InvoicePass: είδη και αγορές του Kiosk Manager', readOnly: true,
-    description: 'Στοιχεία που διάβασε το InvoicePass από το Kiosk Manager του καταστήματος. Χωρίς set: κατάσταση, στήλες, αναφορά. set=history: αγορές ανά προμηθευτή και είδος. set=items: κάρτες ειδών. set=prices: λιανικές που άλλαξε ο χρήστης από το παράθυρο (διάβασμα με what=prices). q: λέξεις που πρέπει να υπάρχουν στη γραμμή. cols: μόνο αυτές οι στήλες, χωρισμένες με |. Σελίδες με offset/limit (έως 1000). Το readId είναι στο mws_invoicepass_overview.',
-    inputSchema: {type: 'object', additionalProperties: false, required: ['storeId', 'readId'], properties: {storeId: {type: 'string'}, readId: {type: 'string'}, set: {type: 'string', enum: ['history', 'items', 'prices']},
+    description: 'Στοιχεία που διάβασε το InvoicePass από το Kiosk Manager του καταστήματος. Χωρίς set: κατάσταση, στήλες, αναφορά. set=history: αγορές ανά προμηθευτή και είδος. set=items: κάρτες ειδών. set=mydata: τιμολόγια myDATA που έχει κατεβάσει το ίδιο το Kiosk Manager, με κατάσταση (ΠΕΡΑΣΜΕΝΟ, ΛΕΙΠΕΙ, ΓΙΑ ΕΛΕΓΧΟ) και μία γραμμή ανά είδος. set=prices: λιανικές που άλλαξε ο χρήστης από το παράθυρο (διάβασμα με what=prices). q: λέξεις που πρέπει να υπάρχουν στη γραμμή. cols: μόνο αυτές οι στήλες, χωρισμένες με |. Σελίδες με offset/limit (έως 1000). Το readId είναι στο mws_invoicepass_overview.',
+    inputSchema: {type: 'object', additionalProperties: false, required: ['storeId', 'readId'], properties: {storeId: {type: 'string'}, readId: {type: 'string'}, set: {type: 'string', enum: ['history', 'items', 'mydata', 'prices']},
       q: {type: 'string', maxLength: 200}, cols: {type: 'string', maxLength: 1000}, offset: {type: 'integer', minimum: 0}, limit: {type: 'integer', minimum: 1, maximum: 1000}}},
     async run(grant, args, ctx) {
       only(args, ['storeId', 'readId', 'set', 'q', 'cols', 'offset', 'limit']); const storeId = id(args.storeId), no = staffNo(grant); if (no) return no;
@@ -45,10 +45,10 @@ export const invoicePassTools = [
       return r.ok ? {ok: true, storeId, ...r.data} : refusal(r);
     }},
   {name: 'mws_prepare_invoicepass', title: 'Προετοιμασία ενέργειας InvoicePass', readOnly: true,
-    description: 'Ετοιμάζει (ΔΕΝ εκτελεί): addDevice (νέος υπολογιστής, κωδικός σύνδεσης 30 λεπτών), removeDevice, sendOrders (παρτίδα από έτοιμα τιμολόγια του MyWorkStation· orderIds από το mws_invoicepass_orders, με from/to), sendBatch (παρτίδα γραμμένη με το χέρι· content = JSON {invoices, fix}), retryBatch (ξανά παρτίδα που έμεινε στη μέση), cancelBatch (μόνο πριν ξεκινήσει), requestRead (διάβασμα αγορών/ειδών από το Kiosk Manager, χωρίς καμία αλλαγή εκεί· what), cancelRead. Το πρόγραμμα ρωτά το κατάστημα πριν περάσει την παρτίδα και τη βάζει πάντα χωρίς πληρωμή. Εκτέλεση μόνο με mws_confirm μετά από ρητό ναι.',
+    description: 'Ετοιμάζει (ΔΕΝ εκτελεί): addDevice (νέος υπολογιστής, κωδικός σύνδεσης 30 λεπτών), removeDevice, sendOrders (παρτίδα από έτοιμα τιμολόγια του MyWorkStation· orderIds από το mws_invoicepass_orders, με from/to), sendBatch (παρτίδα γραμμένη με το χέρι· content = JSON {invoices, fix}), retryBatch (ξανά παρτίδα που έμεινε στη μέση), cancelBatch (μόνο πριν ξεκινήσει), requestRead (διάβασμα αγορών, ειδών ή τιμολογίων myDATA από το Kiosk Manager, χωρίς καμία αλλαγή εκεί· what), cancelRead. Το πρόγραμμα ρωτά το κατάστημα πριν περάσει την παρτίδα και τη βάζει πάντα χωρίς πληρωμή. Εκτέλεση μόνο με mws_confirm μετά από ρητό ναι.',
     inputSchema: {type: 'object', additionalProperties: false, required: ['storeId', 'action'], properties: {storeId: {type: 'string'},
       action: {type: 'string', enum: ['addDevice', 'removeDevice', 'sendBatch', 'sendOrders', 'retryBatch', 'cancelBatch', 'requestRead', 'cancelRead']}, name: {type: 'string', maxLength: 64, description: 'addDevice: όνομα υπολογιστή'},
-      deviceId: {type: 'string'}, batchId: {type: 'string'}, orderIds: {type: 'array', items: {type: 'string'}, minItems: 1, maxItems: 40}, from: {type: 'string'}, to: {type: 'string'}, readId: {type: 'string'}, what: {type: 'array', items: {type: 'string', enum: ['history', 'items']}, minItems: 1, maxItems: 2}, content: {type: 'string', maxLength: 60000, description: 'sendBatch: JSON {invoices, fix}'}}},
+      deviceId: {type: 'string'}, batchId: {type: 'string'}, orderIds: {type: 'array', items: {type: 'string'}, minItems: 1, maxItems: 40}, from: {type: 'string'}, to: {type: 'string'}, readId: {type: 'string'}, what: {type: 'array', items: {type: 'string', enum: ['history', 'items', 'mydata']}, minItems: 1, maxItems: 3}, content: {type: 'string', maxLength: 60000, description: 'sendBatch: JSON {invoices, fix}'}}},
     async run(grant, args, ctx) {
       only(args, ['storeId', 'action', 'name', 'deviceId', 'batchId', 'readId', 'what', 'content', 'orderIds', 'from', 'to']); const storeId = id(args.storeId), no = staffNo(grant); if (no) return no;
       const o = await call(grant, ctx, storeId, {method: 'GET', path: base(storeId) + '/overview'}); if (!o.ok) return refusal(o);
@@ -79,7 +79,7 @@ export const invoicePassTools = [
         return {ok: true, action: 'Ξανά η παρτίδα που έμεινε στη μέση', store: o.data.store, batch: b, effect: 'Όσα πέρασαν δεν ξαναμπαίνουν.', ...ask({kind: 'RETRY_BATCH', batchId: b.batchId})};
       }
       if (args.action === 'requestRead') {
-        const what = ['history', 'items'].filter(k => Array.isArray(args.what) && args.what.includes(k)); if (!what.length) return {ok: false, reason: 'Διάλεξε τι να διαβάσει: history, items.'};
+        const what = ['history', 'items', 'mydata'].filter(k => Array.isArray(args.what) && args.what.includes(k)); if (!what.length) return {ok: false, reason: 'Διάλεξε τι να διαβάσει: history, items, mydata.'};
         return {ok: true, action: 'Διάβασμα από το Kiosk Manager', store: o.data.store, what, effect: 'Το πρόγραμμα του καταστήματος θα ρωτήσει και θα διαβάσει. Δεν αλλάζει τίποτα στο Kiosk Manager.', ...ask({kind: 'REQUEST_READ', what})};
       }
       if (args.action === 'cancelRead') {

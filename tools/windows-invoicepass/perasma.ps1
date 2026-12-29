@@ -2,9 +2,11 @@
 # 1. Ελέγχει ότι δεν υπάρχει ήδη (Τιμολόγια και Παραγγελίες). 2. Ανοίγει πρόχειρο. 3. Γράφει τα είδη. 4. Ελέγχει τα σύνολα.
 # 5. Τιμολόγηση με πληρωμή ΟΧΙ. 6. Ξαναδιαβάζει το τιμολόγιο. Σε ό,τι δεν ξέρει, σταματάει και δεν απαντάει.
 # ΔΕΝ πατάει Διαγραφή, Οριστικοποίηση ή Αποστολή email. ΔΕΝ καταχωρεί πληρωμή. Λιανική αλλάζει μόνο με -Prices, για όσα είδη διάλεξε ο χρήστης.
-param([string]$File = 'partida.json', [switch]$Auto, [switch]$ReadOnly, [switch]$Prices)
+param([string]$File = 'partida.json', [switch]$Auto, [switch]$ReadOnly, [switch]$Prices, [string]$Dir = '')
+# -Dir: ο φάκελος του καταστήματος. Κάθε κατάστημα έχει δικές του παρτίδες, αναφορές και τιμές.
+$Base = $PSScriptRoot; if ($Dir) { $Base = $Dir }
 # -Auto: το έχει ήδη εγκρίνει ο χρήστης στο παράθυρο του InvoicePass. Δεν ρωτά ξανά και γράφει και σύνοψη .json
-$OutFile = Join-Path $PSScriptRoot ('apotelesma-' + [IO.Path]::GetFileNameWithoutExtension($File) + '.txt')
+$OutFile = Join-Path $Base ('apotelesma-' + [IO.Path]::GetFileNameWithoutExtension($File) + '.txt')
 $SumFile = [IO.Path]::ChangeExtension($OutFile, '.json')
 if ($Auto -and (Test-Path $SumFile)) { Remove-Item $SumFile }
 $Forbidden = 'Διαγραφή Όλων', 'Διαγραφή', 'Αποστολή email', 'Επαναφορά', 'Οριστικοποίηση'
@@ -465,8 +467,8 @@ function Pick-Pencil($cells) {
   return $x[0]
 }
 
-# Διαβάζει μία φορά: προμηθευτές, περασμένα τιμολόγια από 1/9 και πρόχειρα
-function Load-State($main, [int]$procId) {
+# Προμηθευτές και περασμένα τιμολόγια των τελευταίων 4 μηνών
+function Load-Entered($main, [int]$procId) {
   $w = Open-Tool $main $procId { $AE::FromHandle($main).FindAll($TS::Descendants, (Cond ($AE::NameProperty) 'Προμηθευτές')) | Where-Object { $_.Current.AutomationId -like '*UltraToolbar1*' } } "$StoreName*| *Προμηθευτές" 'Προμηθευτές'
   $script:opened += $w
   $sup = @()
@@ -475,15 +477,19 @@ function Load-State($main, [int]$procId) {
   $tab = @($AE::FromHandle($w).FindAll($TS::Descendants, $IsTab) | Where-Object { $_.Current.Name -eq 'Τιμολόγια' })
   if ($tab.Count -ne 1) { throw 'Δεν βρήκα την καρτέλα «Τιμολόγια».' }
   Click-Element $w $tab[0]; Start-Sleep -Seconds 2
-  # Από 1/9 υπάρχουν σίγουρα εγγραφές, οπότε άδεια λίστα σημαίνει ότι δεν διάβασα σωστά
-  $ent = @((Search $w (Get-Date -Year 2026 -Month 9 -Day 1).Date (Get-Date).Date 'Παραστατικό') | ForEach-Object { $_.Cells })
+  # Σε 4 μήνες υπάρχουν σίγουρα εγγραφές, οπότε άδεια λίστα σημαίνει ότι δεν διάβασα σωστά
+  $ent = @((Search $w (Get-Date).Date.AddMonths(-4) (Get-Date).Date 'Παραστατικό') | ForEach-Object { $_.Cells })
   if (-not $ent.Count) { throw 'Δεν διάβασα κανένα περασμένο τιμολόγιο, άρα δεν μπορώ να ελέγξω για διπλό.' }
   [IpWin2]::Shut($w); Start-Sleep -Seconds 2; $script:opened = @()
-
+  return @{ Sup = $sup; Ent = $ent }
+}
+# Διαβάζει μία φορά: προμηθευτές, περασμένα τιμολόγια και πρόχειρα
+function Load-State($main, [int]$procId) {
+  $e = Load-Entered $main $procId; $sup = $e.Sup; $ent = $e.Ent
   $o = Open-Orders $main $procId; $w = $o.Win; $dra = @($o.Rows | ForEach-Object { $_.Cells })
   if (-not $dra.Count) { throw 'Δεν διάβασα τις πρόχειρες παραγγελίες, άρα δεν μπορώ να ελέγξω για διπλό.' }
   [IpWin2]::Shut($w); Start-Sleep -Seconds 2; $script:opened = @()
-  Log "Διάβασα $($sup.Count) προμηθευτές, $($ent.Count) περασμένα από 1/9 και $($dra.Count) πρόχειρα."
+  Log "Διάβασα $($sup.Count) προμηθευτές, $($ent.Count) περασμένα και $($dra.Count) πρόχειρα."
   return @{ Sup = $sup; Ent = $ent; Dra = $dra }
 }
 function Find-Supplier($state, $v) {
@@ -854,7 +860,7 @@ function Verify($main, [int]$procId, $done) {
   $script:opened += $w
   $tab = @($AE::FromHandle($w).FindAll($TS::Descendants, $IsTab) | Where-Object { $_.Current.Name -eq 'Τιμολόγια' })
   Click-Element $w $tab[0]; Start-Sleep -Seconds 2
-  $list = @((Search $w (Get-Date -Year 2026 -Month 9 -Day 1).Date (Get-Date).Date 'Παραστατικό') | ForEach-Object { $_.Cells })
+  $list = @((Search $w (Get-Date).Date.AddMonths(-4) (Get-Date).Date 'Παραστατικό') | ForEach-Object { $_.Cells })
   Log 'ΤΕΛΙΚΟΣ ΕΛΕΓΧΟΣ ΣΤΑ ΤΙΜΟΛΟΓΙΑ:'
   foreach ($x in $done) {
     $hit = @($list | Where-Object { (Bare "$($_['Παραστατικό'])") -eq (Bare $x.Number) -and "$($_['Κωδικός'])".Trim() -eq $x.Code })
@@ -1022,6 +1028,69 @@ function Read-History($main, [int]$procId) {
   return @{ Cols = @(@('Προμηθευτής') + $cols); Rows = $all }
 }
 
+# myDATA μέσα στο Kiosk Manager: ποια τιμολόγια δεν έχουν περαστεί, με τα είδη τους. Δεν πατά «λήψη» και δεν καταχωρεί.
+# Σύγκριση με τα περασμένα: ίδιο ΜΑΡΚ, ίδιος προμηθευτής και αριθμός, ή ίδιος αριθμός και ποσό σε κάρτα χωρίς αυτό το ΑΦΜ.
+function Find-Entered($inv, $entered, $suppliers) {
+  if ($inv.Mark -and @($entered | Where-Object { $_.Mark -eq $inv.Mark }).Count) { return @{ State = 'ΠΕΡΑΣΜΕΝΟ'; Why = 'ίδιο ΜΑΡΚ' } }
+  $codes = @($suppliers | Where-Object { $_.Afm -and $_.Afm -eq $inv.Afm } | ForEach-Object { $_.Code }); $num = Bare $inv.Number
+  if (@($entered | Where-Object { $codes -contains $_.Code -and (Bare $_.Number) -eq $num }).Count) { return @{ State = 'ΠΕΡΑΣΜΕΝΟ'; Why = 'ίδιος προμηθευτής και αριθμός' } }
+  $near = @($entered | Where-Object { $null -ne $_.Net -and $null -ne $inv.Net -and $_.Date -and $inv.Date -and [Math]::Abs($_.Net - $inv.Net) -le [decimal]0.05 -and [Math]::Abs(($_.Date - $inv.Date).TotalDays) -le 5 })
+  if (@($near | Where-Object { (Bare $_.Number) -eq $num }).Count) { return @{ State = 'ΠΕΡΑΣΜΕΝΟ'; Why = 'ίδιος αριθμός και ποσό, σε κάρτα χωρίς αυτό το ΑΦΜ' } }
+  $m = @($near | Where-Object { $codes -contains $_.Code })
+  if ($m.Count) { return @{ State = 'ΓΙΑ ΕΛΕΓΧΟ'; Why = "ίδιος προμηθευτής και ποσό, άλλος αριθμός ($($m[0].Number))" } }
+  if ("$($inv.Type)" -notlike '1.*') { return @{ State = 'ΟΧΙ ΤΙΜΟΛΟΓΙΟ ΑΓΟΡΑΣ'; Why = '' } }
+  if (-not $codes.Count) { return @{ State = 'ΛΕΙΠΕΙ'; Why = 'ο προμηθευτής δεν υπάρχει με αυτό το ΑΦΜ' } }
+  return @{ State = 'ΛΕΙΠΕΙ'; Why = '' }
+}
+$MyCols = 'Κατάσταση', 'Λόγος', 'ΜΑΡΚ', 'ΑΦΜ', 'Προμηθευτής', 'Σειρά', 'Αριθμός', 'Ημερομηνία', 'Τύπος', 'Καθαρή', 'ΦΠΑ', 'Σύνολο', 'Κωδικός είδους', 'Είδος', 'Σχόλιο', 'Ποσότητα', 'ΜΜ', 'Αξία', 'ΦΠΑ %'
+function My-Rows($d) {
+  $c = $d.Cells; $day = ''; if ($d.Date) { $day = $d.Date.ToString('dd/MM/yyyy') }
+  $h = @($d.State, $d.Why, $d.Mark, $d.Afm, $c['Προμηθευτής'], $c['σειρά'], $d.Number, $day, $d.Type, $c['καθ. αξία'], $c['ΦΠΑ'], $c['σύνολο']); $out = New-Object Collections.ArrayList
+  foreach ($l in @($d.Lines)) { $null = $out.Add(@(($h + @($l['κωδικός'], $l['ονομασία'], $l['σχόλια κωδικού τιμολογίου'], $l['ποσότητα'], $l['μον. μέτρησης'], $l['καθ. αξία'], $l['ΦΠΑ (%)'])) | ForEach-Object { "$_".Trim() })) }
+  if (-not $out.Count) { $null = $out.Add(@(($h + @('', '', '', '', '', '', '')) | ForEach-Object { "$_".Trim() })) }
+  return , $out
+}
+function Read-MyData($main, [int]$procId, [int]$days = 45) {
+  $to = (Get-Date).Date; $from = $to.AddDays(-$days); $script:opened = @(); $w = $null
+  try {
+    $e = Load-Entered $main $procId
+    $suppliers = @($e.Sup | ForEach-Object { @{ Code = "$($_['Κωδικός'])".Trim(); Afm = "$($_['ΑΦΜ'])".Trim() } })
+    $entered = @($e.Ent | ForEach-Object { @{ Number = "$($_['Παραστατικό'])"; Date = To-Date "$($_['Ημερομηνία'])"; Code = "$($_['Κωδικός'])".Trim(); Net = Num "$($_['Σύνολο αξίας'])"; Mark = "$($_['ΜΑΡΚ'])".Trim() } })
+    # Το πλακίδιο myDATA δεν έχει κείμενο: είναι αμέσως δεξιά από την «Κίνηση ταμείου»
+    if (-not [IpWin2]::Front($main)) { throw 'Δεν ήρθε μπροστά το Kiosk Manager.' }
+    $kids = [IpWin2]::Kids($main); $kin = @($kids | Where-Object { $_.Text.Trim() -eq 'Κίνηση ταμείου' })
+    if ($kin.Count -ne 1) { throw 'Δεν βρήκα το «Κίνηση ταμείου», άρα ούτε το πλακίδιο myDATA.' }
+    $kw = $kin[0].R - $kin[0].L; $y = [int](($kin[0].T + $kin[0].B) / 2)
+    $tile = @($kids | Where-Object { $_.L -ge ($kin[0].R - 4) -and $_.L -le ($kin[0].R + $kw) -and $_.T -le $y -and $_.B -ge $y -and ($_.R - $_.L) -gt 0.5 * $kw -and ($_.R - $_.L) -lt 2 * $kw } | Sort-Object L)
+    if (-not $tile.Count) { throw 'Αυτό το Kiosk Manager δεν έχει πλακίδιο myDATA.' }
+    if (-not [IpWin2]::ClickPid([uint32]$procId, [int](($tile[0].L + $tile[0].R) / 2), $y)) { throw 'Κάτι είναι πάνω από το πλακίδιο myDATA.' }
+    $w = Wait-Window 'myDATA Live' $procId
+    $docs = @((Search $w $from $to 'Mark') | ForEach-Object { $c = $_.Cells
+      @{ Cells = $c; El = $_.El; Mark = "$($c['Mark'])".Trim(); Afm = "$($c['ΑΦΜ'])".Trim(); Number = "$($c['αριθμός'])".Trim(); Date = To-Date "$($c['Ημερομηνία'])"; Type = "$($c['InvoiceType'])".Trim(); Net = Num "$($c['καθ. αξία'])"; Lines = @() } })
+    if (-not $docs.Count) { throw 'Δεν διάβασα κανένα παραστατικό στο myDATA.' }
+    Log "Παραστατικά myDATA από $($from.ToString('dd/MM/yyyy')): $($docs.Count)"
+    foreach ($d in $docs) { $f = Find-Entered $d $entered $suppliers; $d.State = $f.State; $d.Why = $f.Why }
+    $empty = 0
+    foreach ($d in @($docs | Where-Object { $_.State -in 'ΛΕΙΠΕΙ', 'ΓΙΑ ΕΛΕΓΧΟ' })) {
+      try {
+        $p = $d.El.GetCurrentPattern([Windows.Automation.ExpandCollapsePattern]::Pattern); $p.Expand()
+        for ($i = 0; $i -lt 10 -and -not $d.Lines.Count; $i++) {
+          Start-Sleep -Milliseconds 500
+          $d.Lines = @($d.El.FindAll($TS::Descendants, $IsItem) | Where-Object { $_.Current.AutomationId -ne '-1' } | ForEach-Object { Cells $_ } | Where-Object { $_.ContainsKey('ονομασία') })
+        }
+        $p.Collapse()
+      } catch { Log "Δεν άνοιξαν οι γραμμές: $($_.Exception.Message)" 'Yellow' }
+      if (-not $d.Lines.Count) { $empty++ }
+      Log "$($d.State): $($d.Cells['Προμηθευτής']) $($d.Number) ($($d.Cells['Ημερομηνία'])), $($d.Cells['σύνολο']) €, είδη $($d.Lines.Count) $($d.Why)" 'Yellow'
+    }
+    $all = New-Object Collections.ArrayList; foreach ($d in $docs) { foreach ($r in (My-Rows $d)) { $null = $all.Add($r) } }
+    Log "myDATA: $(@($docs | Where-Object { $_.State -eq 'ΠΕΡΑΣΜΕΝΟ' }).Count) περασμένα, $(@($docs | Where-Object { $_.State -eq 'ΛΕΙΠΕΙ' }).Count) λείπουν, $empty χωρίς είδη στο myDATA" 'Green'
+    return @{ Cols = $MyCols; Rows = $all }
+  } finally {
+    if ($w) { [IpWin2]::Shut($w) }; foreach ($h in @($script:opened)) { [IpWin2]::Shut($h) }; $script:opened = @(); Start-Sleep -Seconds 1
+  }
+}
+
 # Κάρτες: ανοίγει τον Τιμοκατάλογο και διαβάζει τη μεγαλύτερη λίστα που δείχνει. Αν δεν βγει λίστα, γράφει στην αναφορά τι έχει το παράθυρο.
 function Open-Catalog($main, [int]$procId) {
   $before = Mine $procId; $name = 'Τιμοκατάλογος'
@@ -1129,17 +1198,17 @@ function Do-Read($ask) {
   try {
     $main = @((Owned '*| *BackOffice*| *Kiosk Manager') | Where-Object { ((([IpWin2]::Text($_)) -split '\|')[0]).Trim() -match $ask.StoreRegex })
     if ($main.Count -ne 1) { throw "Περίμενα ένα ανοιχτό Kiosk Manager του καταστήματος και βρήκα $($main.Count)." }
-    $main = $main[0]; $procId = [int][IpWin2]::Pid($main); Close-Catalog $procId
+    $main = $main[0]; $StoreName = ((([IpWin2]::Text($main)) -split '\|')[0]).Trim(); $procId = [int][IpWin2]::Pid($main); Close-Catalog $procId
     $other = @([IpWin2]::Tops() | Where-Object { [IpWin2]::Pid($_) -eq $procId -and $_ -ne $main -and [IpWin2]::Text($_) -and [IpWin2]::Get($_).Cls -notlike '*tooltips*' })
     if ($other.Count) { throw "Είναι ανοιχτό κι άλλο παράθυρο: «$([IpWin2]::Text($other[0]))». Κλείσε το και ξαναδοκίμασε." }
     if (-not [IpWin2]::Front($main)) { throw 'Δεν ήρθε μπροστά το Kiosk Manager.' }
     foreach ($k in ([string]$ask.What -split ',')) {
-      try { if ($k -eq 'history') { $sets[$k] = Read-History $main $procId } elseif ($k -eq 'items') { $sets[$k] = Read-Items $main $procId } }
+      try { if ($k -eq 'history') { $sets[$k] = Read-History $main $procId } elseif ($k -eq 'items') { $sets[$k] = Read-Items $main $procId } elseif ($k -eq 'mydata') { $sets[$k] = Read-MyData $main $procId } else { throw 'Δεν ξέρω να το διαβάσω. Θέλει νεότερη έκδοση.' } }
       catch { $bad++; Log "ΔΕΝ ΔΙΑΒΑΣΤΗΚΕ ($k): $($_.Exception.Message) (γραμμή $($_.InvocationInfo.ScriptLineNumber))" 'Red' }
     }
   } catch { $bad++; Log "ΣΤΑΜΑΤΗΣΕ: $($_.Exception.Message)" 'Red' }
   Log "Χρόνος: $([int]$sw.Elapsed.TotalSeconds) δευτερόλεπτα"
-  Write-Read (Join-Path $PSScriptRoot "stoixeia-$($ask.Id).json") ($bad -eq 0) ([IO.File]::ReadAllText($OutFile)) $sets
+  Write-Read (Join-Path $Base "stoixeia-$($ask.Id).json") ($bad -eq 0) ([IO.File]::ReadAllText($OutFile)) $sets
 }
 
 # --- Αλλαγή λιανικής (-Prices): μόνο όσα τίκαρε ο χρήστης στο παράθυρο του InvoicePass, με την τιμή που έγραψε ---
@@ -1247,19 +1316,19 @@ function Do-Prices($ask) {
 if ($env:IP_FUNCTIONS_ONLY) { return }
 if ($Prices) {
   [IO.File]::WriteAllText($OutFile, "InvoicePass, αλλαγή τιμών, $(Get-Date -Format 'dd/MM/yyyy HH:mm')`r`n", (New-Object Text.UTF8Encoding $true))
-  Do-Prices ([IO.File]::ReadAllText((Join-Path $PSScriptRoot $File)) | ConvertFrom-Json)
+  Do-Prices ([IO.File]::ReadAllText((Join-Path $Base $File)) | ConvertFrom-Json)
   return
 }
 if ($ReadOnly) {
   [IO.File]::WriteAllText($OutFile, "InvoicePass, διάβασμα, $(Get-Date -Format 'dd/MM/yyyy HH:mm')`r`n", (New-Object Text.UTF8Encoding $true))
-  Do-Read ([IO.File]::ReadAllText((Join-Path $PSScriptRoot $File)) | ConvertFrom-Json)
+  Do-Read ([IO.File]::ReadAllText((Join-Path $Base $File)) | ConvertFrom-Json)
   return
 }
-$Batch = [IO.File]::ReadAllText((Join-Path $PSScriptRoot $File)) | ConvertFrom-Json
+$Batch = [IO.File]::ReadAllText((Join-Path $Base $File)) | ConvertFrom-Json
 $Invoices = @($Batch.Invoices)
-[IO.File]::WriteAllText($OutFile, "InvoicePass, Κυλικείο ΚΑΤ, $(Get-Date -Format 'dd/MM/yyyy HH:mm')`r`n", (New-Object Text.UTF8Encoding $true))
+[IO.File]::WriteAllText($OutFile, "InvoicePass, $($Batch.Store), $(Get-Date -Format 'dd/MM/yyyy HH:mm')`r`n", (New-Object Text.UTF8Encoding $true))
 Write-Host ''
-Write-Host "InvoicePass, Κυλικείο ΚΑΤ, ΕΚΔΟΣΗ 16. Θα περαστούν $($Invoices.Count) τιμολόγια, ΧΩΡΙΣ πληρωμή:" -ForegroundColor Cyan
+Write-Host "InvoicePass, $($Batch.Store). Θα περαστούν $($Invoices.Count) τιμολόγια, ΧΩΡΙΣ πληρωμή:" -ForegroundColor Cyan
 foreach ($v in $Invoices) { Write-Host "   $($v.Label) $($v.Number) ($($v.Date)): $(@($v.Lines).Count) είδη, $(Dec ([decimal]$v.Gross)) €" }
 Write-Host 'Μην αγγίξεις ποντίκι και πληκτρολόγιο μέχρι να γράψει «Τέλος».'
 if (-not $Auto) { $null = Read-Host 'Να περαστούν; Πάτα Enter για Ναι. Αλλιώς κλείσε αυτό το παράθυρο' }
@@ -1267,7 +1336,7 @@ $sw = [Diagnostics.Stopwatch]::StartNew(); $opened = @(); $done = @(); $resumed 
 try {
   $all = Owned '*| *BackOffice*| *Kiosk Manager'
   $main = @($all | Where-Object { ((([IpWin2]::Text($_)) -split '\|')[0]).Trim() -match $Batch.StoreRegex })
-  if ($main.Count -ne 1) { throw "Περίμενα ένα ανοιχτό Kiosk Manager του ΚΑΤ και βρήκα $($main.Count)." }
+  if ($main.Count -ne 1) { throw "Περίμενα ένα ανοιχτό Kiosk Manager για το κατάστημα «$($Batch.Store)» και βρήκα $($main.Count)." }
   $main = $main[0]; $StoreName = ((([IpWin2]::Text($main)) -split '\|')[0]).Trim(); $procId = [int][IpWin2]::Pid($main); Close-Catalog $procId
   $other = @([IpWin2]::Tops() | Where-Object { [IpWin2]::Pid($_) -eq $procId -and $_ -ne $main -and [IpWin2]::Text($_) -and [IpWin2]::Get($_).Cls -notlike '*tooltips*' })
   # Οι Παραγγελίες που άνοιξε για να συνεχίσει ένα πρόχειρο: αν είναι μόνες τους κλείνουν, αλλιώς κλείνουν μαζί με το πρόχειρο
@@ -1300,9 +1369,9 @@ try {
     $b = @([IpWin2]::Kids($other[0]) | Where-Object { $_.Cls -like '*.BUTTON.*' -and $_.On -and $_.Text.Trim() -eq 'Επιστροφή' })
     if ($b.Count -eq 1) { Log 'Κλείνω την άδεια φόρμα που είχε μείνει.'; Safe-Press $b[0]; Start-Sleep -Seconds 3; if (-not [IpWin2]::IsWindowVisible($other[0])) { $other = @() } }
   }
-  if ($other.Count) { throw "Είναι ανοιχτό κι άλλο παράθυρο του ΚΑΤ: «$([IpWin2]::Text($other[0]))». Κλείσε το και ξανατρέξε με." }
+  if ($other.Count) { throw "Είναι ανοιχτό κι άλλο παράθυρο του καταστήματος: «$([IpWin2]::Text($other[0]))». Κλείσε το και ξανατρέξε με." }
   # Αν είναι ελαχιστοποιημένο, το ανοίγει και περιμένει να εμφανιστούν τα κουμπιά
-  if (-not [IpWin2]::Front($main)) { throw 'Δεν ήρθε μπροστά το Kiosk Manager του ΚΑΤ.' }
+  if (-not [IpWin2]::Front($main)) { throw 'Δεν ήρθε μπροστά το Kiosk Manager του καταστήματος.' }
   for ($i = 0; $i -lt 20; $i++) {
     if (@($AE::FromHandle($main).FindAll($TS::Descendants, (Cond ($AE::NameProperty) 'Προμηθευτές')) | Where-Object { $_.Current.AutomationId -like '*UltraToolbar1*' }).Count) { break }
     Start-Sleep -Milliseconds 500

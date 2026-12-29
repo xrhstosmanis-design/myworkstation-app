@@ -17,7 +17,7 @@ try {
     $d = Join-Path $root $name; $null = New-Item -ItemType Directory $d
     foreach ($n in 'ekkinisi.ps1', 'InvoicePass.ps1', 'perasma.ps1', 'syndesi.ps1') { Copy-Item (Join-Path $src $n) $d }
     $p = Join-Path $d 'syndesi.ps1'; $x = [IO.File]::ReadAllText($p) -replace "\`$IpVersion = '[^']+'", "`$IpVersion = '1.0'"; [IO.File]::WriteAllText($p, $x, (New-Object Text.UTF8Encoding $true))
-    . $p; Save-Config $d ('k' * 43) 'Δοκιμή' 'ΚΑΤ'
+    . $p; Save-Config $d ('k' * 43) 'Δοκιμή' 'ΚΑΤ' (Exact 'ΚΑΤ')
     return $d
   }
   function Start-Program([string]$d) {
@@ -69,12 +69,26 @@ try {
   Must ($more.Count -eq 2 -and $more[0].Old -eq 2.5 -and $more[0].New -eq 2.8) 'δεύτερη ακρίβυνση κρατά την πρώτη παλιά τιμή'
   # Παράθυρο: τικ, νέα τιμή, «Αλλαγή τιμών». Στη θέση του Kiosk Manager ένα πρόγραμμα που απαντά ότι άλλαξε.
   $d = New-Install 'prices'; [IO.File]::WriteAllText("$root/mode", 'same'); Save-Dear $d $more
-  [IO.File]::WriteAllText("$d/perasma.ps1", 'param([string]$File, [switch]$Auto, [switch]$Prices); $a = [IO.File]::ReadAllText((Join-Path $PSScriptRoot $File)) | ConvertFrom-Json; [IO.File]::WriteAllText((Join-Path $PSScriptRoot ("apotelesma-" + $File)), (@{ items = @(@{ Name = $a.Items[0].Name; Ok = ($a.Items[0].NewSale -eq 5.4 -and $a.Items[0].Sale -eq 5); Why = "λάθος τιμή" }); stop = ""; log = "αναφορά" } | ConvertTo-Json -Depth 4))', (New-Object Text.UTF8Encoding $true))
+  [IO.File]::WriteAllText("$d/perasma.ps1", 'param([string]$File, [switch]$Auto, [switch]$Prices, [string]$Dir); $a = [IO.File]::ReadAllText((Join-Path $Dir $File)) | ConvertFrom-Json; [IO.File]::WriteAllText((Join-Path $Dir ("apotelesma-" + $File)), (@{ items = @(@{ Name = $a.Items[0].Name; Ok = ($a.Items[0].NewSale -eq 5.4 -and $a.Items[0].Sale -eq 5); Why = "λάθος τιμή" }); stop = ""; log = "αναφορά" } | ConvertTo-Json -Depth 4))', (New-Object Text.UTF8Encoding $true))
   $env:INVOICEPASS_TEST_PRICE = '5,40'; $env:INVOICEPASS_TEST_SHOT = Join-Path $(if ($env:RUNNER_TEMP) { $env:RUNNER_TEMP } else { $root }) 'invoicepass-prices.png'
+  # Δεύτερο κατάστημα στον ίδιο υπολογιστή: δικό του κλειδί, φάκελος και λίστα
+  $d2 = New-StoreDir $d; Save-Config $d2 ('m' * 43) 'Δοκιμή' 'ΒΟΥΛΑ' (Exact 'ΒΟΥΛΑ'); Save-Dear $d2 @([pscustomobject]@{ Name = 'ΝΕΡΟ'; Old = 1; New = 1.1; Sale = 2; Vat = 0.13; From = 'δ' })
   $log = Start-Program $d; Remove-Item Env:INVOICEPASS_TEST_PRICE, Env:INVOICEPASS_TEST_SHOT
   $left = Read-Dear $d
   Must ($left.Count -eq 1 -and $left[0].Name -eq 'ΚΕΙΚ') 'έφυγε από τη λίστα μόνο όσο άλλαξε'
   $x = [IO.File]::ReadAllText("$root/prices.json") | ConvertFrom-Json
   Must ($x.rows.Count -eq 1 -and $x.rows[0].name -eq 'ΜΟΥΣΤΟΚΟΥΛΟΥΡΟ 460ΓΡ' -and $x.rows[0].from -eq 5 -and $x.rows[0].to -eq 5.4 -and $x.asked -eq 1 -and $x.log -eq 'αναφορά' -and -not @(Get-ChildItem $d -Filter 'allages-*.json').Count) 'ο server έμαθε ποια τιμή άλλαξε'
+  Must ($log -match '/device/next 1\.0 Bearer k{43}' -and $log -match '/device/next 1\.0 Bearer m{43}' -and $log -match '/device/prices  Bearer k{43}' -and $log -notmatch '/device/prices  Bearer m') 'κάθε κατάστημα ρωτά με το δικό του κλειδί'
+  $two = Read-Stores $d
+  Must ($two.Count -eq 2 -and $two[0].Store -eq 'ΚΑΤ' -and $two[1].Store -eq 'ΒΟΥΛΑ' -and $two[1].Dir -eq $d2 -and (Read-Dear $d2)[0].Name -eq 'ΝΕΡΟ' -and (New-StoreDir $d) -like '*3') 'τα στοιχεία των καταστημάτων δεν ανακατεύονται'
+  Must ((Kiosk-Name 'ΚΥΛ. ΒΟΥΛΑΣ (2) | BackOffice 1.2 | Kiosk Manager') -eq 'ΚΥΛ. ΒΟΥΛΑΣ (2)' -and -not (Kiosk-Name 'Τιμοκατάλογος') -and 'ΚΥΛ. ΒΟΥΛΑΣ (2)' -match (Exact 'ΚΥΛ. ΒΟΥΛΑΣ (2)') -and 'ΚΑΤ 2' -notmatch (Exact 'ΚΑΤ')) 'ξεχωρίζει τα Kiosk Manager από το όνομα'
+  # myDATA μέσα στο Kiosk Manager: τι έχει περαστεί και τι λείπει
+  $day = (Get-Date -Year 2026 -Month 12 -Day 28).Date; $sup = @(@{ Code = '5'; Afm = '123456789' }); $ent = @(@{ Number = '0101'; Date = $day; Code = '5'; Net = [decimal]10; Mark = '900' }, @{ Number = '77'; Date = $day; Code = '9'; Net = [decimal]20; Mark = '' })
+  function State($h) { $x = @{ Mark = ''; Afm = '123456789'; Number = '1'; Date = $day; Type = '1.1'; Net = [decimal]50 }; foreach ($k in $h.Keys) { $x[$k] = $h[$k] }; return (Find-Entered $x $ent $sup).State }
+  Must ((State @{ Mark = '900' }) -eq 'ΠΕΡΑΣΜΕΝΟ' -and (State @{ Number = '101' }) -eq 'ΠΕΡΑΣΜΕΝΟ' -and (State @{ Number = '77'; Net = [decimal]20; Afm = '999999999' }) -eq 'ΠΕΡΑΣΜΕΝΟ') 'myDATA: βρίσκει τα περασμένα'
+  Must ((State @{ Net = [decimal]10 }) -eq 'ΓΙΑ ΕΛΕΓΧΟ' -and (State @{}) -eq 'ΛΕΙΠΕΙ' -and (State @{ Afm = '999999999' }) -eq 'ΛΕΙΠΕΙ' -and (State @{ Type = '5.1' }) -eq 'ΟΧΙ ΤΙΜΟΛΟΓΙΟ ΑΓΟΡΑΣ') 'myDATA: βρίσκει όσα λείπουν'
+  $doc = @{ State = 'ΛΕΙΠΕΙ'; Why = ''; Mark = '1'; Afm = '2'; Number = '3'; Date = $day; Type = '1.1'; Cells = @{ 'Προμηθευτής' = 'Α'; 'σύνολο' = '11,30' }; Lines = @(@{ 'ονομασία' = 'ΝΕΡΟ'; 'ποσότητα' = '6' }, @{ 'ονομασία' = 'ΓΑΛΑ' }) }
+  $r2 = My-Rows $doc; $doc.Lines = @(); $r1 = My-Rows $doc
+  Must ($r2.Count -eq 2 -and $r2[1].Count -eq $MyCols.Count -and $r2[0][13] -eq 'ΝΕΡΟ' -and $r2[0][11] -eq '11,30' -and $r1.Count -eq 1 -and $r1[0].Count -eq $MyCols.Count) 'myDATA: μία γραμμή για κάθε είδος'
   Write-Host 'InvoicePass: όλα εντάξει'
 } finally { if (-not $node.HasExited) { $node.Kill() }; Remove-Item Env:INVOICEPASS_TEST_SERVER, Env:INVOICEPASS_TEST_EXIT -ErrorAction SilentlyContinue }
