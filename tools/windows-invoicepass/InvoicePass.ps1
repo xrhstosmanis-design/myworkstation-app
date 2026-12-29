@@ -34,8 +34,9 @@ foreach ($c in @(@('Είδος', 268), @('Αγορά πριν', 76), @('Αγορ
   if ($c[0] -ne 'Είδος') { $col.DefaultCellStyle.Alignment = 'MiddleRight' }; $null = $grid.Columns.Add($col)
 }
 $grid.Columns[6].DefaultCellStyle.BackColor = [Drawing.Color]::FromArgb(255, 249, 219); $grid.Columns[6].DefaultCellStyle.Font = Font 11 'Bold'; $t2.Controls.Add($grid)
-$change = Button 'Αλλαγή τιμών' 16 260 $true; $keep = Button 'Δεν αλλάζουν' 286 130 $false; $change.Visible = $false; $keep.Visible = $false
-$f.Controls.AddRange(@($head, $msg, $tabs, $yes, $later, $check, $report, $change, $keep))
+$change = Button 'Αλλαγή τιμών' 16 176 $true; $group = Button 'Μήνυμα' 198 96 $false; $keep = Button 'Δεν αλλάζουν' 300 120 $false
+foreach ($b in $change, $group, $keep) { $b.Font = Font 11 $(if ($b -eq $change) { 'Bold' } else { 'Regular' }); $b.Visible = $false }
+$f.Controls.AddRange(@($head, $msg, $tabs, $yes, $later, $check, $report, $change, $group, $keep))
 $tray = New-Object Windows.Forms.NotifyIcon; $tray.Icon = [Drawing.SystemIcons]::Information; $tray.Text = "InvoicePass $IpVersion"; $tray.Visible = $true
 $menu = New-Object Windows.Forms.ContextMenuStrip; $mOpen = $menu.Items.Add('Άνοιγμα'); $mExit = $menu.Items.Add('Έξοδος'); $tray.ContextMenuStrip = $menu
 
@@ -56,8 +57,8 @@ function Fill-Dear {
 }
 function Ticked { return , @($grid.Rows | Where-Object { [bool]$_.Cells[0].Value }) }
 function Pick-Tab {
-  $p = $tabs.SelectedTab -eq $t2; foreach ($b in $yes, $later) { $b.Visible = -not $p }; $change.Visible = $p; $keep.Visible = $p
-  $n = (Ticked).Count; $free = -not $S.Proc -and $n -gt 0; $change.Enabled = $free; $keep.Enabled = $free; $change.Text = $(if ($n) { "Αλλαγή τιμών ($n)" } else { 'Αλλαγή τιμών' })
+  $p = $tabs.SelectedTab -eq $t2; foreach ($b in $yes, $later) { $b.Visible = -not $p }; $change.Visible = $p; $keep.Visible = $p; $group.Visible = $p
+  $n = (Ticked).Count; $free = -not $S.Proc -and $n -gt 0; $change.Enabled = $free; $keep.Enabled = $free; $group.Enabled = -not $S.Proc -and [bool]$S.Cfg; $change.Text = $(if ($n) { "Αλλαγή τιμών ($n)" } else { 'Αλλαγή τιμών' })
 }
 function Show-Front { $f.Show(); $f.WindowState = 'Normal'; $f.TopMost = $true; $f.Activate(); $f.TopMost = $false }
 
@@ -182,6 +183,20 @@ function End-Read {
   if ($bad) { Say "Τα στοιχεία δεν στάλθηκαν ακόμα: $bad" } else { Say 'Το διάβασμα τελείωσε και τα στοιχεία στάλθηκαν.' }
   Buttons; Show-Front
 }
+# Παράθυρο με έτοιμο μήνυμα για την ομαδική του καταστήματος. Δεν στέλνει τίποτα, μόνο αντιγράφει.
+function Show-Message {
+  $rows = Changed-On $S.Cfg.Dir (Get-Date)
+  if (-not $rows.Count) { $null = [Windows.Forms.MessageBox]::Show('Σήμερα δεν άλλαξε καμία τιμή σε αυτό το κατάστημα.', 'InvoicePass'); return }
+  $q = New-Object Windows.Forms.Form; $q.Text = "InvoicePass - Μήνυμα για την ομάδα, $($S.Cfg.Store)"; $q.ClientSize = New-Object Drawing.Size 580, 460; $q.StartPosition = 'CenterScreen'; $q.FormBorderStyle = 'FixedDialog'; $q.MaximizeBox = $false; $q.MinimizeBox = $false; $q.TopMost = $true; $q.AutoScaleMode = 'Dpi'
+  $l = New-Object Windows.Forms.Label; $l.Text = 'Πάτα «Αντιγραφή» και επικόλλησέ το στην ομαδική σας. Μπορείς να το αλλάξεις πριν.'; $l.Font = Font 10; $l.SetBounds(14, 12, 552, 26)
+  $x = New-Object Windows.Forms.TextBox; $x.Multiline = $true; $x.ScrollBars = 'Vertical'; $x.Font = Font 11; $x.SetBounds(14, 42, 552, 350); $x.Text = Group-Text $rows; $x.Select(0, 0)
+  $copy = New-Object Windows.Forms.Button; $copy.Text = 'Αντιγραφή'; $copy.Font = Font 12 'Bold'; $copy.FlatStyle = 'Flat'; $copy.BackColor = $blue; $copy.ForeColor = 'White'; $copy.SetBounds(14, 404, 270, 44)
+  $end = New-Object Windows.Forms.Button; $end.Text = 'Κλείσιμο'; $end.Font = Font 12; $end.FlatStyle = 'Flat'; $end.SetBounds(296, 404, 270, 44); $end.DialogResult = 'Cancel'; $q.CancelButton = $end
+  $copy.Add_Click({ try { [Windows.Forms.Clipboard]::SetText($x.Text); $copy.Text = 'Αντιγράφηκε' } catch { $copy.Text = 'Δεν αντιγράφηκε, ξαναπάτα' } })
+  $q.Controls.AddRange(@($l, $x, $copy, $end)); $q.ActiveControl = $copy
+  if ($env:INVOICEPASS_TEST_SHOT) { $q.Show(); $q.Refresh(); $bmp = New-Object Drawing.Bitmap $q.Width, $q.Height; $q.DrawToBitmap($bmp, (New-Object Drawing.Rectangle 0, 0, $q.Width, $q.Height)); $bmp.Save([IO.Path]::ChangeExtension($env:INVOICEPASS_TEST_SHOT, '.message.png')); $bmp.Dispose() } else { $null = $q.ShowDialog() }
+  $q.Dispose()
+}
 function Start-Prices {
   $null = $grid.EndEdit(); $items = @(); $bad = @()
   foreach ($row in (Ticked)) {
@@ -220,6 +235,7 @@ function End-Prices {
   $t = "Άλλαξαν $n από $all τιμές."; $no = @(); if ($res) { $no = @($res.items | Where-Object { $_ -and -not $_.Ok }) }
   if ($no.Count) { $t += " $($no[0].Name): $($no[0].Why)" } elseif ($res -and $res.stop) { $t += " $($res.stop)" } elseif (-not $res) { $t += ' Το πρόγραμμα έκλεισε χωρίς αναφορά.' }
   $S.Pricing = $null; $null = Send-Results $S.Cfg.Dir $S.Cfg.Token; Fill-Dear; Say $t; Buttons; Show-Front
+  if ($n) { Show-Message }
   if ($env:INVOICEPASS_TEST_EXIT) { $S.Quit = $true; $f.Close() }
 }
 function End-Batch {
@@ -245,7 +261,7 @@ $grid.Add_CurrentCellDirtyStateChanged({ if ($grid.IsCurrentCellDirty -and $grid
 $grid.Add_CellValueChanged({ if ($_.ColumnIndex -eq 0) { Pick-Tab } })
 # Όποιος γράφει τιμή, θέλει να αλλάξει: το τικάρει μόνο του
 $grid.Add_CellEndEdit({ if ($_.ColumnIndex -eq 6 -and $_.RowIndex -ge 0) { $row = $grid.Rows[$_.RowIndex]; $v = Read-Money ([string]$row.Cells[6].Value); if ($null -ne $v -and $v -ne (Same-Profit $row.Tag)) { $row.Cells[0].Value = $true }; if ($null -ne $v) { $row.Cells[6].Value = Money $v; $row.Cells[5].Value = "$(Profit $row.Tag ([double]$v))%" } } })
-$change.Add_Click({ Start-Prices })
+$change.Add_Click({ Start-Prices }); $group.Add_Click({ Show-Message })
 $keep.Add_Click({ $null = $grid.EndEdit(); $out = @(Ticked | ForEach-Object { $_ } | ForEach-Object { [string]$_.Tag.Name }); $S.Dear = @($S.Dear | Where-Object { $out -notcontains [string]$_.Name }); Save-Dear $S.Cfg.Dir $S.Dear; Fill-Dear })
 $pick.Add_SelectedIndexChanged({
   if ($S.Filling -or $pick.SelectedIndex -lt 0) { return }

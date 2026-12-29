@@ -1,5 +1,5 @@
 ﻿# InvoicePass - επικοινωνία με τον server και τοπικές ρυθμίσεις
-$IpVersion = '1.7'
+$IpVersion = '1.8'
 $IpServer = 'https://myworkstation-app.onrender.com/api/invoicepass'
 if ($env:INVOICEPASS_TEST_SERVER) { $IpServer = $env:INVOICEPASS_TEST_SERVER }
 [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
@@ -126,6 +126,26 @@ function Profit($x, [double]$sale) { return [int][Math]::Round(($sale / (1 + [do
 function Read-Money([string]$t) {
   $t = ($t -replace '[€\s]', '').Replace(',', '.'); if ($t -notmatch '^\d{1,4}(\.\d{1,2})?$') { return $null }
   $v = [decimal]::Parse($t, [Globalization.CultureInfo]::InvariantCulture); if ($v -le 0) { return $null }; return $v
+}
+# Λιανικές που άλλαξαν μια μέρα, από τις αναφορές του φακέλου. Αν ένα είδος άλλαξε δύο φορές: η πρώτη παλιά και η τελευταία νέα τιμή.
+function Changed-On([string]$dir, [DateTime]$day) {
+  $out = [ordered]@{}
+  foreach ($f in @(Get-ChildItem $dir -Filter 'apotelesma-times-*.txt' | Where-Object { $_.LastWriteTime.Date -eq $day.Date } | Sort-Object LastWriteTime)) {
+    foreach ($l in ([IO.File]::ReadAllText($f.FullName) -split "`r?`n")) {
+      if ($l -notmatch '^ΑΛΛΑΞΕ: (.+): ([\d,]+) -> ([\d,]+) €$') { continue }
+      $name = $Matches[1]; $a = Read-Money $Matches[2]; $b = Read-Money $Matches[3]
+      if ($out.Contains($name)) { $out[$name].New = $b } else { $out[$name] = @{ Name = $name; Old = $a; New = $b } }
+    }
+  }
+  return , @($out.Values | Where-Object { $_.Old -ne $_.New })
+}
+# Το μήνυμα που αντιγράφει ο χρήστης για την ομαδική του καταστήματος
+function Group-Text($rows) {
+  $e = { param($v) ([decimal]$v).ToString('N2', [Globalization.CultureInfo]::GetCultureInfo('el-GR')) }
+  $top = "Άλλαξαν οι τιμές σε $(@($rows).Count) είδη:"; if (@($rows).Count -eq 1) { $top = 'Άλλαξε η τιμή σε 1 είδος:' }
+  $list = @($rows | ForEach-Object { "• $($_.Name): $(& $e $_.Old) → $(& $e $_.New) €" }) -join "`r`n"
+  $hi = 'Καλημέρα'; if ((Get-Date).Hour -ge 13) { $hi = 'Καλησπέρα' }
+  return "$hi σε όλους!`r`n$top`r`n`r`n$list`r`n`r`nΣτο Kiosk Manager έχουν ήδη αλλάξει. Παρακαλώ αλλάξτε και τα καρτελάκια στα ράφια και γράψτε εδώ «έγινε» μόλις τελειώσετε, για να μη βλέπει ο πελάτης άλλη τιμή. Ευχαριστώ!"
 }
 function Save-ReadAsk([string]$dir, $read, [string]$regex) {
   $id = ([string]$read.readId) -replace '[^A-Za-z0-9-]', ''; $name = "diavasma-$id.json"
