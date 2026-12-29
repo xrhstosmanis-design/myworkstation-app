@@ -200,6 +200,8 @@ function Auto-Tick {
   $due = @($S.Stores | Where-Object { Is-Due $S.Auto ([string]$_.Store) $now }); if (-not $due.Count -or (Idle-Seconds) -lt 300 -or (Screen-Locked)) { return }
   $open = Open-Kiosks; $due = @($due | Where-Object { $c = $_; @($open | Where-Object { $_ -match $c.StoreRegex }).Count -eq 1 }); if (-not $due.Count) { return }
   $c = $due[0]; $key = [string]$c.Store; $S.Auto.Next[$key] = $now.AddHours(1).Ticks; Save-Auto $Dir $S.Auto
+  $r = Call-Server '/device/reads' @{ peek = $true } $c.Token; if (-not $r.Ok) { return }
+  if ($r.Data.fresh) { $S.Auto.Next[$key] = $now.AddHours(2).Ticks; Save-Auto $Dir $S.Auto; return }
   if (-not (Ask-Auto $c)) { return }
   Show-Store $c; if (Begin-Mine) { $S.Auto.Next[$key] = (Get-Date).AddHours(4).Ticks; Save-Auto $Dir $S.Auto }
 }
@@ -244,6 +246,9 @@ function End-Read {
   $mydata = [bool]$S.Read -and [string]$S.Read.what -match 'mydata'
   $watch.Stop(); $S.Proc = $null; $S.Reading = $false; $S.Read = $null; Fill-Stores
   if (Test-Path ($S.Out + '.txt')) { $S.Last = $S.Out + '.txt' }
+  # Kiosk Manager χωρίς myDATA: δεν ξαναζητά το ποντίκι κάθε 4 ώρες για κάτι που δεν υπάρχει, παρά σε ένα μήνα. Σε άλλη αποτυχία, αύριο.
+  $why = ''; if ($mydata -and (Test-Path ($S.Out + '.txt'))) { $why = [IO.File]::ReadAllText($S.Out + '.txt') }
+  if ($why -and $why -notmatch 'myDATA: \d+ περασμένα') { $wait = 1; if ($why -match 'δεν έχει πλακίδιο myDATA') { $wait = 30 }; $S.Auto.Next[[string]$S.Cfg.Store] = (Get-Date).AddDays($wait).Ticks; Save-Auto $Dir $S.Auto }
   Say 'Στέλνω τα στοιχεία...'; $bad = Send-Results $S.Cfg.Dir $S.Cfg.Token
   if ($bad) { Say "Τα στοιχεία δεν στάλθηκαν ακόμα: $bad" } else { Say 'Το διάβασμα τελείωσε και τα στοιχεία στάλθηκαν.'; if ($mydata) { $tabs.SelectedTab = $t3; Load-Photos; $miss = @($pics.Items).Count; Say "$($S.Cfg.Store): το διάβασμα τελείωσε. Στη λίστα είναι $miss τιμολόγια. Διπλό κλικ σε ένα για να δεις τα είδη του." } }
   Buttons; Show-Front

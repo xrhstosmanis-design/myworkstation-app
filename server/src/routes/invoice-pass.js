@@ -346,7 +346,13 @@ export function createInvoicePassRouter({db = prisma, authenticate = auth, store
   }));
   // «Από myDATA»: το ίδιο το κατάστημα ζητά να διαβαστούν όσα τιμολόγια λείπουν. Αν περιμένει ήδη διάβασμα, γυρίζει αυτό.
   router.post("/device/reads", device, run(async (req, res) => {
-    const d = req.ipDevice, read = await db.$transaction(async tx => {
+    const d = req.ipDevice;
+    // Το ίδιο κατάστημα μπορεί να είναι σε δύο υπολογιστές: στον αυτόματο έλεγχο διαβάζει μόνο ο ένας. Η ερώτηση δεν ξεκινά τίποτα.
+    if (req.body?.peek === true) {
+      const [r] = await db.$queryRaw`SELECT 1::integer AS "x" FROM "InvoicePassRead" WHERE "storeId"=${d.storeId} AND (("status"='RUNNING' AND "startedAt">NOW()-INTERVAL '1 hour') OR ("status"='DONE' AND 'mydata'=ANY(string_to_array("what",',')) AND "finishedAt">NOW()-INTERVAL '210 minutes')) LIMIT 1`;
+      return res.json({fresh: Boolean(r)});
+    }
+    const read = await db.$transaction(async tx => {
       await tx.$queryRaw`SELECT 1::integer FROM pg_advisory_xact_lock(hashtext(${"invoicepass:" + d.storeId}))`;
       const [open] = await tx.$queryRaw`SELECT "id" AS "readId","status","what","deviceId" FROM "InvoicePassRead" WHERE "storeId"=${d.storeId} AND "status" IN ('READY','RUNNING') ORDER BY "createdAt" LIMIT 1`;
       if (open) return open.status === "RUNNING" && open.deviceId !== d.id ? null : open;
@@ -426,10 +432,14 @@ export function createInvoicePassRouter({db = prisma, authenticate = auth, store
   }
   // Από τις φωτογραφίες που ήρθαν μόνες τους από το Viber μένει μόνο ό,τι δεν δίνει το myDATA. Όσες έστειλε κάποιος με το χέρι δεν πειράζονται.
   async function dropKnown(storeId) {
-    const shots = await db.$queryRaw`SELECT "id","result"->'photo' AS "f" FROM "InvoicePassPhoto" WHERE "storeId"=${storeId} AND "source"='VIBER' AND "status"='READ'`; if (!shots.length) return;
-    const table = await lastRead(storeId, "mydata"); if (!table) return;
-    const known = new Set(myDataInvoices(table, null).filter(v => v.state === "ΠΕΡΑΣΜΕΝΟ" || (v.state === "ΛΕΙΠΕΙ" && v.photo.lines.length)).map(v => passKey(v.photo)));
-    const gone = shots.filter(p => numberOf(p.f?.number) && taxDigits(p.f.supplierTaxId) && known.has(passKey(p.f))).map(p => p.id);
+    const shots = await db.$queryRaw`SELECT "id","result"->'photo' AS "f" FROM "InvoicePassPhoto" WHERE "storeId"=${storeId} AND "source"='VIBER' AND "status"='READ' ORDER BY "createdAt"`; if (!shots.length) return;
+    const key = f => numberOf(f?.number) && taxDigits(f.supplierTaxId) ? passKey(f) : null;
+    // Η ίδια φωτογραφία από δύο υπολογιστές, ή το ίδιο τιμολόγιο φωτογραφημένο δύο φορές: μένει η πρώτη
+    const others = await db.$queryRaw`SELECT "result"->'photo' AS "f" FROM "InvoicePassPhoto" WHERE "storeId"=${storeId} AND "source" NOT IN ('VIBER','MYDATA') AND "status"='READ'`, have = new Set(others.map(p => key(p.f)).filter(Boolean)), twins = [];
+    for (const p of shots) {const k = key(p.f); if (k && have.has(k)) twins.push(p.id); else if (k) have.add(k);}
+    const table = await lastRead(storeId, "mydata");
+    const known = new Set((table ? myDataInvoices(table, null) : []).filter(v => v.state === "ΠΕΡΑΣΜΕΝΟ" || (v.state === "ΛΕΙΠΕΙ" && v.photo.lines.length)).map(v => passKey(v.photo)));
+    const gone = shots.filter(p => twins.includes(p.id) || (key(p.f) && known.has(key(p.f)))).map(p => p.id);
     if (gone.length) await db.$executeRaw`UPDATE "InvoicePassPhoto" SET "status"='DISMISSED',"images"=NULL WHERE "id"=ANY(${gone}::text[]) AND "status"='READ'`;
   }
   async function readOne(id, storeId, taxId) {
