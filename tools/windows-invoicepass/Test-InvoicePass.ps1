@@ -90,6 +90,18 @@ try {
   Must ($im.Width -eq 2400 -and $im.Height -eq 1200 -and $im2.Width -eq 1200 -and $im2.Height -eq 2400) 'η φωτογραφία μικραίνει και γυρίζει όρθια'
   Save-Folder $d $pf ([DateTime]::UtcNow.AddDays(-1).Ticks); $np = New-Photos (Read-Folder $d); Save-Folder $d $pf ([DateTime]::UtcNow.AddMinutes(1).Ticks)
   Must ($np.Count -eq 2 -and (New-Photos (Read-Folder $d)).Count -eq 0 -and (New-Photos $null).Count -eq 0) 'ο φάκελος δείχνει μόνο τις νέες φωτογραφίες'
+  # Αυτόματα κάθε 4 ώρες: τι θυμάται, πότε ξανακοιτά, και ποιες φωτογραφίες ανήκουν στο κατάστημα
+  $au = Read-Auto $d2; Must ($au.On -and (Is-Due $au 'ΚΑΤ' (Get-Date))) 'αυτόματα: ξεκινά ενεργό'
+  $au.On = $false; $au.Next['ΚΑΤ'] = (Get-Date).AddHours(4).Ticks; $au.Sent += 'a.jpg'; $au.Seen += 'z.jpg'; Save-Auto $d2 $au; $au = Read-Auto $d2; Save-Folder $d $pf ([DateTime]::UtcNow.AddDays(-1).Ticks)
+  Must (-not $au.On -and -not (Is-Due $au 'ΚΑΤ' (Get-Date)) -and (Is-Due $au 'ΚΑΤ' (Get-Date).AddHours(5)) -and (Is-Due $au 'ΒΟΥΛΑ' (Get-Date)) -and $au.Seen[0] -eq 'z.jpg' -and @(New-Photos (Read-Folder $d) $au.Sent).Count -eq 1) 'αυτόματα: θυμάται ώρα, διακόπτη και φωτογραφίες'
+  Must ((Has-TaxId "ΑΦΜ: 801 770 043" '801770043') -and (Has-TaxId 'AOM 801770048' '801770043') -and -not (Has-TaxId 'ΑΦΜ 094043325 τηλ 2108012345' '801770043') -and -not (Has-TaxId 'κάτι' '')) 'αυτόματα: βρίσκει το ΑΦΜ του καταστήματος'
+  Must ((Idle-Seconds) -ge 0 -and (Screen-Locked) -in $true, $false) 'αυτόματα: βλέπει αν δουλεύει κάποιος'
+  if (Ocr-Engine) {
+    function Paper([string]$to, [string]$tax, [string]$turn) { $b = New-Object Drawing.Bitmap 1600, 1000; $g = [Drawing.Graphics]::FromImage($b); $g.Clear([Drawing.Color]::White); $k = 0; foreach ($t in 'INVOICE 1234', "VAT NUMBER $tax", 'WATER 500ML  24  12,00', 'TOTAL 13,56') { $g.DrawString($t, (New-Object Drawing.Font 'Arial', 40), [Drawing.Brushes]::Black, 80, (120 + 180 * $k)); $k++ }; $g.Dispose(); $b.RotateFlip($turn); $b.Save($to, [Drawing.Imaging.ImageFormat]::Jpeg); $b.Dispose() }
+    $pd = (Get-Item $pf).FullName; Paper "$pd\p1.jpg" '801770043' 'RotateNoneFlipNone'; Paper "$pd\p2.jpg" '801770043' 'Rotate90FlipNone'; Paper "$pd\p3.jpg" '094043325' 'RotateNoneFlipNone'
+    $shops = @(@{ Store = 'ΒΟΥΛΑ'; TaxId = '801770043' }, @{ Store = 'ΚΑΤ'; TaxId = '997788665' }); $w = Photo-Words "$pd\p1.jpg"
+    Must ((Photo-Store "$pd\p1.jpg" $shops).Store -eq 'ΒΟΥΛΑ' -and (Photo-Store "$pd\p2.jpg" $shops).Store -eq 'ΒΟΥΛΑ' -and -not (Photo-Store "$pd\p3.jpg" $shops)) "αυτόματα: ξεχωρίζει τα τιμολόγια του καταστήματος μέσα στον υπολογιστή ($($w -replace "`n", ' | '))"
+  } else { Write-Host 'ΠΡΟΣΟΧΗ: αυτά τα Windows δεν έχουν αναγνώριση κειμένου' }
   # Μήνυμα για την ομαδική: μόνο όσα άλλαξαν σήμερα σε αυτό το κατάστημα
   Must (Test-Path ([IO.Path]::ChangeExtension($shot, '.message.png'))) 'μετά την αλλαγή ανοίγει το μήνυμα για την ομάδα'
   [IO.File]::WriteAllText("$d2/apotelesma-times-1.txt", "ΑΛΛΑΞΕ: ΚΕΦΙΡ 1%: 2,5 -> 2,6 €`r`nΔΕΝ ΑΛΛΑΞΕ: ΓΑΛΑ: 1 -> 2 €`r`nΑΛΛΑΞΑΝ: 1 από 2"); [IO.File]::WriteAllText("$d2/apotelesma-times-2.txt", "ΑΛΛΑΞΕ: ΚΕΦΙΡ 1%: 2,6 -> 2,8 €`r`nΑΛΛΑΞΕ: ΝΕΡΟ: 1 -> 1,2 €"); [IO.File]::WriteAllText("$d2/apotelesma-times-0.txt", 'ΑΛΛΑΞΕ: ΠΑΛΙΟ: 1 -> 3 €')
