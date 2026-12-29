@@ -104,5 +104,10 @@ try {
   $doc = @{ State = 'ΛΕΙΠΕΙ'; Why = ''; Mark = '1'; Afm = '2'; Number = '3'; Date = $day; Type = '1.1'; Cells = @{ 'Προμηθευτής' = 'Α'; 'σύνολο' = '11,30' }; Lines = @(@{ 'ονομασία' = 'ΝΕΡΟ'; 'ποσότητα' = '6' }, @{ 'ονομασία' = 'ΓΑΛΑ' }) }
   $r2 = My-Rows $doc; $doc.Lines = @(); $r1 = My-Rows $doc
   Must ($r2.Count -eq 2 -and $r2[1].Count -eq $MyCols.Count -and $r2[0][13] -eq 'ΝΕΡΟ' -and $r2[0][11] -eq '11,30' -and $r1.Count -eq 1 -and $r1[0].Count -eq $MyCols.Count) 'myDATA: μία γραμμή για κάθε είδος'
+  # myDATA: βρίσκει το κουμπί «λήψη» και όχι το Χ, και δέχεται μόνο το γνωστό μήνυμα
+  function Ctl($cls, $t, $l, $tp, $r, $b) { return [pscustomobject]@{ Cls = $cls; Text = $t; L = $l; T = $tp; R = $r; B = $b; On = $true } }
+  $form = @((Ctl 'x.SysDateTimePick32.y' '28/12/2026' 60 10 200 40), (Ctl 'x.SysDateTimePick32.y' '29/12/2026' 60 50 200 80), (Ctl 'x.BUTTON.y' '' 210 20 260 70), (Ctl 'x.BUTTON.y' '' 280 5 420 85), (Ctl 'x.BUTTON.y' 'τρέχουσα εγκατάσταση (branch)' 430 10 700 35), (Ctl 'x.BUTTON.y' '' 900 10 940 60))
+  Must ((Fetch-Button $form).L -eq 280 -and $null -eq (Fetch-Button @($form | Where-Object { $_.L -ne 280 })) -and $null -eq (Fetch-Button @($form | Where-Object { $_.L -ne 430 }))) 'myDATA: βρίσκει τη λήψη ή δεν πατά τίποτα'
+  Must ((Fetch-Count 'Βρέθηκαν 9 εγγραφές στο διάστημα από myDATA') -eq 9 -and (Fetch-Count 'Δεν βρέθηκαν εγγραφές') -eq 0 -and $null -eq (Fetch-Count 'Θέλετε να διαγραφούν 9 εγγραφές;')) 'myDATA: γνωστό μήνυμα λήψης'
   Write-Host 'InvoicePass: όλα εντάξει'
 } finally { if (-not $node.HasExited) { $node.Kill() }; Remove-Item Env:INVOICEPASS_TEST_SERVER, Env:INVOICEPASS_TEST_EXIT -ErrorAction SilentlyContinue }
