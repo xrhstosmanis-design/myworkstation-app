@@ -48,14 +48,19 @@ export function checkPhoto(p, {taxId = null, today = new Date()} = {}) {
 
 // --- Αντιστοίχιση με τις κάρτες που διαβάστηκαν από το Kiosk Manager ---
 const LOOK = {A: 'Α', B: 'Β', E: 'Ε', Z: 'Ζ', H: 'Η', I: 'Ι', K: 'Κ', M: 'Μ', N: 'Ν', O: 'Ο', P: 'Ρ', T: 'Τ', Y: 'Υ', X: 'Χ'};
-const flat = t => String(t ?? '').normalize('NFD').replace(/\p{Mn}/gu, '').toUpperCase().replace(/[ABEZHIKMNOPTYX]/g, c => LOOK[c]);
-const UNIT = [[/^(ΜL|ΜΛ)$/, 'ml', 1], [/^(L|LΤ|LΙΤ|LΙΤΡΟ|ΛΤ|ΛΙΤΡΟ|ΛΙΤΡΑ)$/, 'ml', 1000], [/^(G|GR|GΡ|ΓΡ|ΓΡΑΜ|ΓΡΑΜΜ)$/, 'g', 1], [/^(ΚG|ΚGR|ΚΓ|ΚΓΡ|ΚΙΛΟ|ΚΙΛΑ)$/, 'g', 1000]];
+const flat = t => String(t ?? '').replace(/&amp;/gi, '&').normalize('NFD').replace(/\p{Mn}/gu, '').toUpperCase().replace(/[ABEZHIKMNOPTYX]/g, c => LOOK[c]);
+const UNIT = [[/^(ΜL|ΜΛ)$/, 'ml', 1], [/^(L|LΤ|LΙΤ|LΙΤΡΟ|ΛΤ|ΛΙΤΡΟ|ΛΙΤΡΑ)$/, 'ml', 1000], [/^(G|GR|GΡ|ΓΡ|ΓΡΑΜ|ΓΡΑΜΜ)$/, 'g', 1], [/^(ΚG|ΚGR|ΚΓ|ΚΓΡ|ΚΙΛΟ|ΚΙΛΑ)$/, 'g', 1000], [/^ΟΖ$/, 'oz', 1], [/^(CΜ|ΕΚ)$/, 'cm', 1]];
 export function sizeOf(text) {
   for (const m of flat(text).matchAll(/(\d+(?:[.,]\d+)?)\s*([A-ZΑ-Ω]+)/g)) for (const [re, kind, by] of UNIT) if (re.test(m[2])) return `${Math.round(Number(m[1].replace(',', '.')) * by)}${kind}`;
   return null;
 }
-const words = t => [...new Set(flat(t).replace(/(\d)([A-ZΑ-Ω])/g, '$1 $2').replace(/([A-ZΑ-Ω])(\d)/g, '$1 $2').split(/[^A-ZΑ-Ω0-9]+/).filter(w => w.length > 1 && !UNIT.some(([re]) => re.test(w)) && !/^(ΤΕΜ|ΤΜΧ|ΚΙΒ|ΣΥΣΚ|ΡΕΤ|ΡΕΤ)$/.test(w)))];
+// Ίδια λέξη στα ελληνικά και στα αγγλικά (όπως βγαίνει από το flat), και χρώματα: άλλο χρώμα είναι πάντα άλλο είδος
+const ALIAS = {'ΖΕRΟ': 'ΖΕΡΟ', 'LΙGΗΤ': 'ΛΑΙΤ', 'LΙΤΕ': 'ΛΑΙΤ'}, COLOR = /^(ΒLΑCΚ|WΗΙΤΕ|GRΕΥ|GRΑΥ|SΙLVΕR|GΟLD|ΝΑVΥ|ΒLUΕ|ΡΙΝΚ|ΟRΑΝGΕ|ΥΕLLΟW|GRΕΕΝ|RΕD|ΜΑΥΡΟ|ΛΕΥΚΟ|ΑΣΠΡΟ|ΜΠΛΕ|ΚΟΚΚΙΝΟ|ΠΡΑΣΙΝΟ)$/;
+const colors = ws => ws.filter(w => COLOR.test(w)).sort().join();
+const words = t => [...new Set(flat(t).replace(/(\d)([A-ZΑ-Ω])/g, '$1 $2').replace(/([A-ZΑ-Ω])(\d)/g, '$1 $2').split(/[^A-ZΑ-Ω0-9]+/).filter(w => w.length > 1 && !UNIT.some(([re]) => re.test(w)) && !/^(ΤΕΜ|ΤΜΧ|ΚΙΒ|ΣΥΣΚ|ΡΕΤ|ΡΕΤ)$/.test(w)).map(w => ALIAS[w] ?? w))];
 const pct = t => [...flat(t).matchAll(/(\d+(?:[.,]\d+)?)\s*%/g)].map(m => m[1].replace(',', '.')).sort().join();
+// Το νούμερο του προϊόντος (πάνα No3, λεκάνη Νο60). Τα μονοψήφια δεν μετρούν ως λέξεις, άρα συγκρίνονται εδώ.
+const numero = t => /(?:^|[^A-ZΑ-Ω])ΝΟ?\.?\s*(\d+)(?![\d.,]*\s*(?:ΜL|ΜΛ|G|ΓΡ|Χ))/.exec(flat(t))?.[1] ?? null;
 const same = (a, b) => a === b || (Math.min(a.length, b.length) >= 4 && !/\d/.test(a + b) && (a.startsWith(b) || b.startsWith(a)));
 const money = t => Number(String(t ?? '').replace(/[^0-9,-]/g, '').replace(',', '.')) || 0;
 
@@ -66,16 +71,16 @@ export function buildCards({history, items} = {}) {
   if (history) {const [s, i, n, q, t] = ['Προμηθευτής', 'ID', 'Περιγραφή είδους', 'Ποσότητα', 'Σύνολο (Χ)'].map(x => col(history, x));
     for (const r of history.rows) {if (!r[n]) continue; const c = cards.get(r[n]) ?? {name: r[n], code: null, category: null, sale: 0, cost: 0, suppliers: new Set()}; c.id = r[i]; c.suppliers.add(r[s]); if (!c.cost && money(r[q]) > 0) c.cost = money(r[t]) / money(r[q]); cards.set(r[n], c);}}
   const list = [...cards.values()], seen = new Map();
-  for (const c of list) {c.words = words(c.name); c.size = sizeOf(c.name); c.pct = pct(c.name); for (const w of c.words) seen.set(w, (seen.get(w) ?? 0) + 1);}
+  for (const c of list) {c.words = words(c.name); c.size = sizeOf(c.name); c.pct = pct(c.name); c.no = numero(c.name); c.tint = colors(c.words); for (const w of c.words) seen.set(w, (seen.get(w) ?? 0) + 1);}
   return {list, known: w => seen.has(w), weight: w => Math.log(1 + list.length / (1 + (seen.get(w) ?? 0)))};
 }
 // FOUND: μία κάρτα ξεχωρίζει καθαρά και δεν έχουν και οι δύο πλευρές λέξη που δεν ταιριάζει (ανανάς εδώ, ρόδι εκεί).
 // Ούτε όταν λείπει από την κάρτα λέξη του τιμολογίου που ξεχωρίζει άλλες κάρτες (MILKO FREE δεν είναι MILKO). PENDING: ταιριάζουν περισσότερες ή δεν είναι σίγουρο. NEW: δεν υπάρχει τίποτα κοντινό.
 export function matchLine(line, cards, supplierNames = new Set()) {
-  const w = words(line.name), size = sizeOf(line.name), share = pct(line.name), brand = [...supplierNames].flatMap(words), total = w.reduce((s, x) => s + cards.weight(x), 0) || 1;
+  const w = words(line.name), size = sizeOf(line.name), share = pct(line.name), no = numero(line.name), tint = colors(w), brand = [...supplierNames].flatMap(words), total = w.reduce((s, x) => s + cards.weight(x), 0) || 1;
   const pieces = (line.quantity ?? 0) * (line.piecesPerUnit || 1), price = pieces > 0 && line.net > 0 ? line.net / pieces : null, out = [];
   for (const c of cards.list) {
-    if ((size && c.size && size !== c.size) || (share && c.pct && share !== c.pct)) continue;
+    if ((size && c.size && size !== c.size) || (share && c.pct && share !== c.pct) || (no && c.no && no !== c.no) || (tint && c.tint && tint !== c.tint)) continue;
     let hit = 0; for (const x of w) if (c.words.some(y => same(x, y))) hit += cards.weight(x);
     if (!hit) continue;
     // Η μάρκα του προμηθευτή στην κάρτα δεν μετρά ως διαφορά: το τιμολόγιό του συχνά δεν τη γράφει
@@ -83,13 +88,18 @@ export function matchLine(line, cards, supplierNames = new Set()) {
     const all = own.reduce((s, y) => s + cards.weight(y), 0) || 1, back = 1 - left.reduce((s, y) => s + cards.weight(y), 0) / all;
     let score = 0.55 * (hit / total) + 0.45 * back; const mine = [...c.suppliers].some(s => supplierNames.has(s)); if (mine) score += 0.12; else if (c.suppliers.size) score += 0.06;
     const ratio = price && c.cost > 0 ? price / c.cost : null; if (ratio && (ratio > 1.67 || ratio < 0.6)) score -= 0.15; if (size && !c.size) score -= 0.08;
-    out.push({name: c.name, code: c.code, id: c.id ?? null, cost: r2(c.cost), sale: r2(c.sale), score: Math.round(score * 100) / 100, priceOk: ratio === null ? null : ratio <= 1.67 && ratio >= 0.6,
+    out.push({name: c.name, code: c.code, id: c.id ?? null, cost: r2(c.cost), sale: r2(c.sale), score: Math.round(score * 100) / 100, priceOk: ratio === null ? null : ratio <= 1.67 && ratio >= 0.6, exact: !!ratio && Math.abs(ratio - 1) <= 0.012, left: left.length, miss: miss.length,
       clash: miss.some(x => left.length > 0 || cards.known(x)) || (!!share !== !!c.pct) || (!!size && !c.size)});
   }
   out.sort((a, b) => b.score - a.score); const [a, b] = out;
-  const state = a && a.score >= 0.72 && a.score - (b?.score ?? 0) >= 0.12 && a.priceOk !== false && !a.clash && !line.uncertain ? 'FOUND' : a && a.score >= 0.4 ? 'PENDING' : 'NEW';
-  const show = ({clash, ...x}) => x;
-  return {state, card: state === 'FOUND' ? show(a) : null, near: state === 'PENDING' ? out.slice(0, 4).map(show) : []};
+  // Ίδια τιμή αγοράς με την τελευταία φορά: αρκεί μικρότερη ομοιότητα, αν καμία άλλη κάρτα με την ίδια τιμή δεν της μοιάζει και δεν μένουν λέξεις και από τις δύο πλευρές.
+  // likely: η ίδια ένδειξη με λιγότερη σιγουριά. Τη βλέπει ο χρήστης και την επιβεβαιώνει, δεν περνά μόνη της.
+  const [e, f] = out.filter(x => x.exact), lead = e ? e.score - (f?.score ?? 0) : 0;
+  const near = e && !line.uncertain && e.score >= 0.5 && a.score - e.score <= 0.05, sure = near && lead >= 0.12 && !e.clash && !(e.left && e.miss);
+  const plain = a && a.score >= 0.72 && a.score - (b?.score ?? 0) >= 0.12 && a.priceOk !== false && !a.clash && !line.uncertain ? 'FOUND' : a && a.score >= 0.4 ? 'PENDING' : 'NEW';
+  const show = ({clash, exact, left, miss, ...x}) => x;
+  if (plain !== 'FOUND' && sure) return {state: 'FOUND', card: show(e), near: []};
+  return {state: plain, card: plain === 'FOUND' ? show(a) : null, near: plain === 'PENDING' ? out.slice(0, 4).map(show) : [], ...(plain === 'PENDING' && near && lead >= 0.05 ? {likely: show(e)} : {})};
 }
 // --- Ό,τι έχει ήδη διαλέξει κάποιος για αυτόν τον προμηθευτή: πρώτα ο κωδικός του, μετά το ίδιο όνομα ---
 export const lineKey = name => flat(name).replace(/[^A-ZΑ-Ω0-9%]/g, '').slice(0, 300);
@@ -99,6 +109,37 @@ export function recall(line, choices) {
   const alike = c => {const a = sizeOf(line.name), b = sizeOf(c.name); return (!a || !b || a === b) && pct(line.name) === pct(c.name) && words(line.name).some(x => words(c.name).some(y => same(x, y)));};
   return (key && choices.find(c => c.key === key)) || (code && choices.find(c => c.code === code && alike(c))) || null;
 }
+// Ποια κάρτα πήρε κάθε κωδικός του προμηθευτή στα τιμολόγια που έχουν ήδη περαστεί (ιδέα ιδιοκτήτη 29/12/2026): το ίδιο τιμολόγιο υπάρχει στο myDATA με κωδικούς
+// και στις αγορές του Kiosk Manager με κάρτες. Βρίσκει την αγορά από τις αξίες των γραμμών και ζευγαρώνει μόνο ό,τι έχει μία κάρτα.
+export function learnCards(past, history) {
+  if (!history?.cols || !past.length) return [];
+  const [s, i, d, n, q, t, gift] = ['Προμηθευτής', 'ID', 'Ημερομηνία', 'Περιγραφή είδους', 'Ποσότητα', 'Σύνολο (Χ)', 'ΔΩΡΟ'].map(c => history.cols.indexOf(c)), buys = new Map(), votes = new Map(); if ([s, d, n, q, t].some(x => x < 0)) return [];
+  for (const r of history.rows) {
+    const m = /^(\d{1,2})\/(\d{1,2})\/(\d{4})/.exec(r[d] ?? ''); if (!m || !r[n] || r[gift] === 'True') continue; const k = r[s] + '|' + r[d];
+    if (!buys.has(k)) buys.set(k, {supplier: r[s], day: Date.UTC(m[3], m[2] - 1, m[1]) / 864e5, rows: []}); buys.get(k).rows.push({card: r[n], id: i < 0 ? null : r[i], qty: money(r[q]), net: money(r[t])});
+  }
+  const close = (l, r) => Math.abs(l.net - r.net) <= 0.03, all = [...buys.values()];
+  for (const p of past) {
+    const day = Date.parse(p.date + 'T00:00:00Z') / 864e5, lines = p.lines.filter(l => l.net > 0 && l.quantity > 0); if (!Number.isFinite(day) || !lines.length) continue;
+    const w = words(p.supplierName ?? '').filter(x => x.length > 3), own = b => words(b.supplier).some(x => x.length > 3 && w.some(y => same(x, y)));
+    const fits = all.filter(b => b.day >= day - 1 && b.day <= day + 35).map(b => ({b, hits: lines.filter(l => b.rows.some(r => close(l, r))).length, own: own(b)})).filter(x => x.hits >= 0.6 * lines.length && (x.own || x.hits >= 4)).sort((x, y) => y.hits - x.hits || y.own - x.own || x.b.day - y.b.day);
+    // Δύο ίδιες παραγγελίες του ίδιου προμηθευτή (ίδια είδη, ίδιες αξίες) δεν πειράζουν. Δύο διαφορετικοί προμηθευτές με τις ίδιες αξίες, ναι.
+    const [best] = fits; if (!best || fits.some(x => x.hits === best.hits && x.own === best.own && x.b.supplier !== best.b.supplier)) continue;
+    for (const l of lines) {
+      let rows = best.b.rows.filter(r => r.qty > 0 && close(l, r)); const exact = rows.filter(r => Math.abs(r.qty - l.quantity) < 0.001); if (exact.length) rows = exact; if (!rows.length) continue;
+      const k = codeKey(l.code) || lineKey(l.name); if (!votes.has(k)) votes.set(k, {line: l, sets: 0, cards: new Map()}); const v = votes.get(k); v.line = l; v.sets++;
+      for (const c of new Map(rows.map(r => [r.card, r])).values()) {const x = v.cards.get(c.card) ?? {n: 0}; v.cards.set(c.card, {n: x.n + 1, per: c.qty / l.quantity});}
+    }
+  }
+  // Η κάρτα που εμφανίζεται πιο συχνά για τον κωδικό. Αν δύο ισοβαθμούν ή αλλάζει συνέχεια, δεν μαθαίνει τίποτα.
+  const out = [];
+  for (const {line, sets, cards} of votes.values()) {
+    const [a, b] = [...cards].sort((x, y) => y[1].n - x[1].n); if (a[1].n === b?.[1].n || a[1].n < 0.7 * sets) continue;
+    const per = Math.round(a[1].per); if (per < 1 || Math.abs(a[1].per - per) > 0.001) continue;
+    out.push({key: lineKey(line.name), code: codeKey(line.code), name: line.name, card: a[0], cardCode: null, pieces: per, by: 'PAST'});
+  }
+  return out;
+}
 export function searchCards(items, q, limit = 40) {
   if (!items?.cols) return [];
   const [n, c, k, s, b] = ['Περιγραφή', 'Εσωτ. κωδικός', 'Κατηγορία', 'Πώληση (με ΦΠΑ)', 'Τελ. αγορά (με εκπτ)'].map(x => items.cols.indexOf(x)), ask = flat(q).split(/\s+/).filter(Boolean); if (!ask.length || n < 0) return [];
@@ -107,6 +148,8 @@ export function searchCards(items, q, limit = 40) {
 export function matchPhoto(p, tables, choices = []) {
   const cards = buildCards(tables), exists = c => !tables.items || cards.list.some(x => x.name === c.card), cost = name => r2(cards.list.find(x => x.name === name)?.cost);
   const done = p.lines.map(l => {const c = recall(l, choices); if (!c || (c.card && !exists(c))) return null; const pieces = l.byWeight && c.by === 'MWS' ? 1 : c.pieces || l.piecesPerUnit || 1;
+    // Μαθημένη από παλιό τιμολόγιο, αλλά με πολύ διαφορετική τιμή: άλλαξε η συσκευασία ή ο κωδικός, το αποφασίζει ο χρήστης
+    if (c.by === 'PAST') {const old = cost(c.card), now = l.quantity > 0 && l.net > 0 ? l.net / l.quantity / pieces : null; if (l.uncertain || (old && now && (now / old > 1.67 || now / old < 0.6))) return null;}
     return c.card ? {state: 'FOUND', card: {name: c.card, code: c.cardCode ?? cards.list.find(x => x.name === c.card)?.code ?? null, cost: cost(c.card)}, near: [], pieces, by: c.by ?? 'CHOICE'} : {state: 'CREATE', card: null, near: [], pieces, by: 'CHOICE'};});
   return guess(p, tables, cards).map((m, i) => done[i] ?? {...m, pieces: p.lines[i].piecesPerUnit || 1, by: null});
 }

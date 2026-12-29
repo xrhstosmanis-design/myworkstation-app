@@ -6,7 +6,7 @@ import {auth} from "../middleware/auth.js";
 import {isPlatformSuperAdmin} from "../middleware/module-access.js";
 import {prisma} from "../prisma.js";
 import {orderPhoto, readInvoicePassOrders, readInvoicePassSource, readMyDataOrders} from "../services/invoicepass-orders.js";
-import {checkPhoto, codeKey, createPhotoReader, categoriesOf, kmSupplier, lineKey, matchPhoto, newItem, numberOf, photoInvoice, preparePhoto, searchCards, taxDigits, validTaxId, withCreated, AMOUNT_ONLY, joinPages, myDataInvoices, toPieces} from "../services/invoicepass-photos.js";
+import {checkPhoto, codeKey, createPhotoReader, categoriesOf, kmSupplier, learnCards, lineKey, matchPhoto, newItem, numberOf, photoInvoice, preparePhoto, searchCards, taxDigits, validTaxId, withCreated, AMOUNT_ONLY, joinPages, myDataInvoices, toPieces} from "../services/invoicepass-photos.js";
 import {compareSources} from "../services/invoicepass-compare.js";
 import QRCode from "qrcode";
 import JSZip from "jszip";
@@ -460,6 +460,12 @@ export function createInvoicePassRouter({db = prisma, authenticate = auth, store
     for (const v of myDataInvoices(table, taxId)) {
       if (start && v.photo.date && v.photo.date < start) continue;
       const key = hash("mydata:" + v.key);
+      // Περασμένο, με τα είδη του: δεν φαίνεται στη λίστα, μένει για να μάθει ποια κάρτα πήρε κάθε κωδικός προμηθευτή. Αν σβηστεί από το Kiosk Manager, ξαναφαίνεται ότι λείπει.
+      if (v.state === "ΛΕΙΠΕΙ") await db.$executeRaw`UPDATE "InvoicePassPhoto" SET "status"='READ',"result"="result"-'past' WHERE "storeId"=${storeId} AND "hash"=${key} AND "source"='MYDATA' AND "status"='DISMISSED' AND "result"->>'past'='true'`;
+      else {
+        if (v.photo.lines.length || v.blank) await db.$executeRaw`INSERT INTO "InvoicePassPhoto" ("id","companyId","storeId","source","hash","status","result","readAt") VALUES (${randomUUID()},${companyId},${storeId},'MYDATA',${key},'DISMISSED',${JSON.stringify({photo: v.photo, why: v.why, mark: v.mark, blank: v.blank, past: true}).replaceAll("\\u0000", "")}::jsonb,NOW()) ON CONFLICT ("storeId","hash") DO NOTHING`;
+        await db.$executeRaw`UPDATE "InvoicePassPhoto" SET "status"='DISMISSED',"result"="result"||'{"past":true}'::jsonb WHERE "storeId"=${storeId} AND "hash"=${key} AND "source"='MYDATA' AND "status"='READ' AND jsonb_array_length("result"->'photo'->'lines')>0`;
+      }
       if (v.state === "ΠΕΡΑΣΜΕΝΟ") await db.$executeRaw`DELETE FROM "InvoicePassPhoto" WHERE "storeId"=${storeId} AND "hash"=${key} AND "source"='MYDATA' AND "status"='READ'`;
       if (v.state !== "ΛΕΙΠΕΙ") continue;
       const result = JSON.stringify({photo: v.photo, why: v.why, mark: v.mark, blank: v.blank}).replaceAll("\\u0000", "");
@@ -541,7 +547,11 @@ export function createInvoicePassRouter({db = prisma, authenticate = auth, store
   async function readChoices(storeId, taxId, history) {
     if (!/^\d{9}$/.test(taxId ?? "")) return [];
     const own = await db.$queryRaw`SELECT "lineKey" AS "key","lineCode" AS "code","lineName" AS "name","card","cardCode","pieces" FROM "InvoicePassChoice" WHERE "storeId"=${storeId} AND "supplierTaxId"=${taxId}`;
-    if (storeId.startsWith("ipc_") || !history?.cols) return own;
+    if (!history?.cols) return own;
+    if (storeId.startsWith("ipc_")) {
+      const past = await db.$queryRaw`SELECT "result"->'photo' AS "f" FROM "InvoicePassPhoto" WHERE "storeId"=${storeId} AND "source"='MYDATA' AND "status"='DISMISSED' AND "result"->>'past'='true' AND "result"->'photo'->>'supplierTaxId'=${taxId} ORDER BY "result"->'photo'->>'date' DESC LIMIT 60`;
+      return [...own, ...learnCards(past.map(p => p.f).reverse(), history)];
+    }
     const [id, name] = ["ID", "Περιγραφή είδους"].map(c => history.cols.indexOf(c)), cards = new Map(history.rows.map(r => [r[id], r[name]]));
     const old = await db.$queryRaw`SELECT DISTINCT ON (l."description") l."description" AS "name",l."supplierCode" AS "code",p."sku",l."stockUnitsPerInvoiceUnit"::float8 AS "pieces" FROM "PurchaseOrderLine" l
       JOIN "PurchaseOrder" o ON o."id"=l."orderId" JOIN "Supplier" s ON s."id"=o."supplierId" JOIN "Product" p ON p."id"=l."productId"
