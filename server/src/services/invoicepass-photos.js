@@ -256,8 +256,9 @@ export function photoInvoice(p, match, {why = [], barcodes = new Map(), twins = 
   }
   if (stop.length) return {why: stop, ask, invoice: null};
   const [y, m, d] = p.date.split('-'), net = r2(p.net), gross = r2(p.gross), good = v => typeof v === 'number' && v >= 0 && v <= 100;
-  // Mark: το πρόχειρο μπορεί να το φτιάξει το ίδιο το Kiosk Manager από το myDATA. Μόνο όταν όλα είναι τεμάχια: στα κιβώτια βάζει την ποσότητα του τιμολογίου (15 κιβώτια νερά = 15 νερά).
-  const plain = p.lines.length === rows.length && p.lines.every((l, i) => !l.byWeight && (match[i]?.pieces || 1) === 1);
+  // Mark: το πρόχειρο το φτιάχνει το ίδιο το Kiosk Manager από το myDATA, που θυμάται κάρτα και τεμάχια για κάθε κωδικό (Βούλα, ΛΑΣΙΘΙΩΤΑΚΗΣ 2234: 15 κιβώτια νερά = 360).
+  // Όχι όταν δύο γραμμές πάνε στην ίδια κάρτα: εκεί το πρόγραμμα τις ενώνει και το Kiosk Manager τις κρατά χωριστά.
+  const plain = p.lines.length === rows.length;
   return {why: [], ask, invoice: {Afm: taxDigits(p.supplierTaxId), Label: (p.supplierName ?? 'Προμηθευτής').replace(/\s+/g, ' ').trim().slice(0, 200), Number: number, Date: `${d}/${m}/${y}`, Net: net, Vat: r2(gross - net), Gross: gross, ...(plain && /^\d{10,20}$/.test(mark ?? '') ? {Mark: mark} : {}),
     Lines: rows.map(c => ({Name: c.name.trim().slice(0, 200), Exact: true, Barcodes: [...new Set([...(barcodes.get(c.name) ?? []), ...(/^(?!0+$)[\w-]{2,40}$/.test(c.code ?? '') ? [c.code] : []), c.name.trim().slice(0, 120)])].slice(0, 20), Qty: c.qty, Total: c.total, ...(c.sup ? {Code: c.sup} : {}), ...(good(c.vat) ? {VatRate: c.vat} : {}), ...(c.cost > 0 ? {OldCost: c.cost} : {})}))}};
 }

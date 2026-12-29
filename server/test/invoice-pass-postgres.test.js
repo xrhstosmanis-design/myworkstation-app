@@ -110,11 +110,11 @@ test('supplier codes are learned from invoices already entered, same price finds
   assert.notEqual(matchLine(l(null, 'LIFE TSAI ΙΒΙΣΚΟΣ 500ML', 2, 2.06), items([['LIFE TSAI ΦΡΑΟΥΛΑ 500ML', '1,03']])).state, 'FOUND');
 });
 
-test('pass: the Kiosk Manager builds the draft only when every line is in pieces', () => {
+test('pass: the Kiosk Manager builds the draft, except when two lines share a card', () => {
   const l = (name, quantity, net, extra = {}) => ({code: 'Κ1', name, quantity, net, unit: null, piecesPerUnit: null, vatRate: 13, uncertain: false, ...extra}), card = (name, pieces = 1) => ({state: 'FOUND', card: {name, code: '7', cost: 0.5}, pieces});
   const p = lines => ({supplierName: 'Α', supplierTaxId: '094043325', number: '5', date: '2026-12-28', net: 10, vat: 1.3, gross: 11.3, lines}), make = (lines, match) => photoInvoice(p(lines), match, {mark: '400001234567890'}).invoice;
   const one = make([l('Α', 10, 5), l('Β', 10, 5)], [card('Α'), card('Β')]); assert.deepEqual([one.Mark, one.Lines[0].OldCost], ['400001234567890', 0.5]); assert.equal(batchInput.safeParse({invoices: [one]}).success, true);
-  const water = make([l('ΝΕΡΟ Τ.24', 1, 10)], [card('ΝΕΡΟ', 24)]); assert.deepEqual([water.Mark, water.Lines[0].Qty], [undefined, 24]); assert.equal(make([l('Α', 10, 5), l('Α', 10, 5)], [card('Α'), card('Α')]).Mark, undefined); assert.equal(make([l('Α', 20, 10, {byWeight: true})], [card('Α')]).Mark, undefined);
+  const water = make([l('ΝΕΡΟ Τ.24', 1, 10)], [card('ΝΕΡΟ', 24)]); assert.deepEqual([water.Mark, water.Lines[0].Qty], ['400001234567890', 24]); assert.equal(make([l('Α', 10, 5), l('Α', 10, 5)], [card('Α'), card('Α')]).Mark, undefined);
 });
 
 test('photos: pages of one invoice join, kilos become pieces', () => {
