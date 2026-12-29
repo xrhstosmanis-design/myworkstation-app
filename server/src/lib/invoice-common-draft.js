@@ -1,6 +1,7 @@
 import {lineEvidenceCandidates,assertNoLineEvidenceDuplicate} from "./invoice-line-evidence.js";
 import {assertNotCombinedInvoices} from "./invoice-combined-duplicate.js";
 import {acknowledgedDuplicates} from "./invoice-not-duplicate.js";
+import {findManualDuplicate,manualDuplicateError} from "./invoice-manual-duplicate.js";
 import crypto from "node:crypto";
 import {assertReusableInvoicePayment} from "./invoice-payment-reuse.js";
 
@@ -610,6 +611,8 @@ export async function assertInvoiceStockAvailable(tx,{companyId,storeId,sourceDo
    if(duplicates.length>20||flagged.length)throw Object.assign(error(`Πιθανό διπλό τιμολόγιο ${doc.documentNumber}: υπάρχουν δύο ενεργά πρόχειρα με κοινά στοιχεία προμηθευτή ή αριθμού, ημερομηνία, τύπο και κοντινό ποσό.${other?` Θεωρείται διπλό με το ${other.documentNumber||"χωρίς αριθμό"}${when?` της ${when}`:""} (${Number(other.totalGross).toFixed(2).replace(".",",")} €).`:""} Έλεγξε τα πρωτότυπα και τον προμηθευτή πριν από την καταχώρηση. Δεν έγινε κίνηση αποθήκης.`,"INVOICE_DUPLICATE_REVIEW_REQUIRED"),other?{duplicateOf:{documentId:other.id,orderId:other.orderId,documentNumber:other.documentNumber,documentDate:other.documentDate,totalGross:Number(other.totalGross)}}:{});
   }
  }
+ const manualDuplicate=await findManualDuplicate(tx,{companyId,storeId,orderId},{numberParts:invoiceNumberParts,seriesReadingOf});
+ if(manualDuplicate)throw manualDuplicateError(manualDuplicate);
  if(orderId&&await inboundTableExists(tx)){
   const originals=await tx.$queryRaw`SELECT m.* FROM "MyDataInboundDocument" m
    JOIN "Supplier" s ON REGEXP_REPLACE(COALESCE(s."taxId",''),'[^0-9]','','g')=m."issuerVat" AND s."companyId"=m."companyId"
