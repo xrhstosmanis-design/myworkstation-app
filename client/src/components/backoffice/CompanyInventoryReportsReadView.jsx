@@ -1,5 +1,6 @@
 import React,{useEffect,useRef,useState} from 'react';
 import {reportReadScope} from './reportReadScope.js';
+import {salesCategoryOptions,filterSalesByCategory,catLabel} from './salesCategoryFilter.js';
 import {greeceDateInput,greeceRangeDate} from '../../../../shared/greece-time.mjs';
 import {storesValid,validateInventoryReport,validateInventoryDetail,endedRange} from './companyInventoryReportValidation.js';
 import {formatRecordedPayrollExpenseCents,recordedPayrollPaymentLabel,recordedPayrollAttributionLabel,recordedPayrollReasonLabel} from '../commerce/recordedPayrollExpenseView.js';
@@ -8,18 +9,6 @@ const titles={'reports-stocktakes.read':'Αναφορά απογραφών','rep
 const money=value=>value===null?'Μη διαθέσιμο':value.toLocaleString('el-GR',{style:'currency',currency:'EUR'});
 const date=value=>value===null?'—':new Date(value).toLocaleString('el-GR',{timeZone:'Europe/Athens',hour12:false});
 // 29/12/2026: φίλτρο κατηγορίας/υποκατηγορίας στην «Ανάλυση πωλήσεων και κέρδος» (μόνο προβολή των γραμμών που ήρθαν).
-const NO_CATEGORY='__none__';
-const catKey=v=>v==null||v===''?NO_CATEGORY:String(v);
-const catLabel=v=>v===NO_CATEGORY?'Χωρίς κατηγορία':v;
-export function salesCategoryOptions(items,category){
- const sort=(a,b)=>catLabel(a).localeCompare(catLabel(b),'el');
- const categories=[...new Set(items.map(r=>catKey(r.categoryName)))].sort(sort);
- const subcategories=category?[...new Set(items.filter(r=>catKey(r.categoryName)===category).map(r=>catKey(r.subcategoryName)))].sort(sort):[];
- return {categories,subcategories};
-}
-export function filterSalesByCategory(items,category,subcategory){
- return items.filter(r=>(!category||catKey(r.categoryName)===category)&&(!subcategory||catKey(r.subcategoryName)===subcategory));
-}
 function SalesCategoryTable({label,items,columns}){
  const [category,setCategory]=useState(''),[subcategory,setSubcategory]=useState('');
  const {categories,subcategories}=salesCategoryOptions(items,category);
