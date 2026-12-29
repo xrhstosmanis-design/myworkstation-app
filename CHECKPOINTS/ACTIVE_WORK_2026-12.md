@@ -1404,3 +1404,7 @@ Owner: σελίδα Claude. Branch `feat/invoicepass-central-20261229`. Λεπτ
 ## 29/12/2026 — InvoicePass 1.17: κάρτες από τον κωδικό του προμηθευτή, φάκελος φωτογραφιών ανά κατάστημα · CODE / AWAITING CI · LAB NOT TESTED
 
 Owner: σελίδα Claude. Branch `feat/invoicepass-codes-20261229`. Λεπτομέρειες: `CHECKPOINTS/CHANGES/2026-12-29-invoicepass-codes.md`.
+
+## 29/12/2026 — InvoicePass: διάβασμα φωτογραφιών με το Claude API, μόνο αν μπει κλειδί · CODE / AWAITING CI
+
+Owner: σελίδα Claude. Branch `feat/invoicepass-claude-reader-20261229`. Λεπτομέρειες: `CHECKPOINTS/CHANGES/2026-12-29-invoicepass-claude-reader.md`.

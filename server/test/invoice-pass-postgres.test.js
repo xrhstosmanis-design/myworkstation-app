@@ -74,6 +74,17 @@ const myRow = (mark, head, lines, state = 'ΛΕΙΠΕΙ') => lines.map(l => [sta
 const coffee = myRow('400', ['18602', '28/12/2026', '1.1', '1.245,98 €', '33,27 €', '1.279,25 €'], [['FR1610', 'ΧΑΡΤΙΝΑ 8OZ (100ΤΕΜ)', '', '2', 'Τεμάχια', '11,70 €', '24'], ['ES01000', 'ESPRESSO 3KGR. CLASSIC TIN', '', '9,000', 'Κιλά', '1.234,28 €', '13']]);
 const soap = myRow('401', ['13999', '28/12/2026', '1.1', '58,76 €', '7,64 €', '66,40 €'], [['', '', '', '1', 'Τεμάχια', '58,76 €', '13']]);
 
+test('photos: Claude reads first when its key is set, the other service is the backup', async () => {
+  const p = {kind: 'INVOICE', supplierName: 'Α', supplierTaxId: '094043325', customerTaxId: '801770043', customerName: null, number: '5', date: '2026-12-28', net: 10, vat: 1.3, gross: 11.3, lines: [], notes: null}, logs = [];
+  const run = async (reply, env = {INVOICEPASS_CLAUDE_KEY: 'c', OPENAI_API_KEY: 'k'}) => {const sent = []; const read = createPhotoReader({env, alert: async () => null, log: (...x) => logs.push(x.join(' ')), transport: async (url, o) => {sent.push({host: new URL(url).host, body: JSON.parse(o.body), headers: o.headers});
+    return url.includes('anthropic') ? reply() : new Response(JSON.stringify({status: 'completed', output: [{content: [{type: 'output_text', text: JSON.stringify({...p, number: '6'})}]}]}));}}); const got = await read([Buffer.from('x'), Buffer.from('y')]).catch(e => e); return {got, sent};};
+  const ok = (stop = 'end_turn') => () => new Response(JSON.stringify({stop_reason: stop, content: [{type: 'text', text: JSON.stringify(p)}], usage: {input_tokens: 5, output_tokens: 6}}));
+  const one = await run(ok()); assert.deepEqual([one.got.photo.number, one.got.usage.model, one.sent.length, one.sent[0].host], ['5', 'claude-sonnet-5-6', 1, 'api.anthropic.com']); assert.equal(one.sent[0].body.messages[0].content.filter(c => c.type === 'image').length, 2); assert.equal(one.sent[0].headers['x-api-key'], 'c');
+  for (const bad of [ok('max_tokens'), () => new Response(JSON.stringify({error: {type: 'billing_error', message: 'secret-text'}}), {status: 402}), () => {throw new TypeError('fetch failed');}]) {const b = await run(bad); assert.deepEqual([b.got.photo.number, b.sent.map(x => x.host)], ['6', ['api.anthropic.com', 'api.openai.com']]);}
+  assert.equal(logs.length, 3); assert.match(logs[1], /402.*billing_error/); assert.doesNotMatch(logs.join(), /secret-text/);
+  const only = await run(() => {throw new TypeError('fetch failed');}, {INVOICEPASS_CLAUDE_KEY: 'c'}); assert.match(only.got.message, /δεν απάντησε/); assert.equal(only.got.retry, true);
+});
+
 test('myDATA: lines become an invoice, kilos become pieces only when they divide exactly, amount-only asks for a photo', () => {
   const [c, s] = myDataInvoices({cols: MY, rows: [...coffee, ...soap]}, '801770043');
   assert.deepEqual(c.why, []); assert.deepEqual([c.photo.net, c.photo.gross, c.photo.date, c.photo.lines.map(l => [l.quantity, l.net, l.vatRate, l.uncertain])], [1245.98, 1279.25, '2026-12-28', [[2, 11.7, 24, false], [3, 1234.28, 13, false]]]);
