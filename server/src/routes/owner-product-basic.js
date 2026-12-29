@@ -7,6 +7,7 @@ import {Router} from "express";
 import {z} from "zod";
 import {prisma} from "../prisma.js";
 import {applyCategoryLayout,deleteHiddenCategories,hideEmptyCategories} from "../services/category-layout.js";
+import {productsFromDrafts} from "../services/products-from-drafts.js";
 
 const router=Router();
 const owned=async(db,companyId,productId)=>(await db.$queryRaw`SELECT "id","name","categoryId","subcategoryId","active" FROM "Product" WHERE "id"=${productId} AND "companyId"=${companyId} LIMIT 1`)[0]||null;
@@ -74,6 +75,14 @@ router.post("/category-delete-hidden",async(req,res,next)=>{try{
   if(!isSuperAdmin(req.user))return res.status(403).json({error:"Η διαγραφή κατηγοριών γίνεται μόνο από Super Admin."});
   const b=hideEmpty.parse(req.body||{});
   res.json(await deleteHiddenCategories(prisma,{companyId:req.user.companyId,...b,actorId:req.user.id||null,actorName:req.user.fullName||req.user.name||req.user.email||"Super Admin"}));
+}catch(error){if(error?.status)return res.status(error.status).json({error:error.message});next(error)}});
+
+// 29/12/2026: νέα είδη χωρίς barcode από τα πρόχειρα του myDATA (άδειο κατάστημα). preview:true δεν γράφει τίποτα.
+const fromDrafts=z.object({storeId:z.string().min(1).max(180),content:z.string().min(1).max(60000),fingerprint:z.string().length(64).optional(),preview:z.boolean()}).strict();
+router.post("/products-from-drafts",async(req,res,next)=>{try{
+  if(!isSuperAdmin(req.user))return res.status(403).json({error:"Η μαζική δημιουργία ειδών γίνεται μόνο από Super Admin."});
+  const b=fromDrafts.parse(req.body||{});
+  res.json(await productsFromDrafts(prisma,{companyId:req.user.companyId,...b,actorId:req.user.id||null,actorName:req.user.fullName||req.user.name||req.user.email||"Super Admin"}));
 }catch(error){if(error?.status)return res.status(error.status).json({error:error.message});next(error)}});
 
 export default router;
