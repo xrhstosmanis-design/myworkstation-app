@@ -1113,18 +1113,32 @@ function Get-Fresh-MyData($w, [int]$procId, [DateTime]$from, [DateTime]$to) {
   }
   throw 'Η λήψη από το myDATA δεν τελείωσε σε 3 λεπτά.'
 }
-# Οι γραμμές ειδών κάτω από ένα παραστατικό. Η λίστα δεν τις δείχνει πάντα «μέσα» στη γραμμή του: ψάχνει εκεί, μετά σε όλη τη λίστα, μετά στο παράθυρο.
+# Οι γραμμές ειδών που έχουν ανοίξει στη λίστα του myDATA και δεν τις έχει ξαναδεί. Θυμάται αν τις βρίσκει μέσα στη γραμμή, στη λίστα ή στο παράθυρο.
 function Doc-Lines($w, $el, $seen) {
   $raw = [Windows.Automation.TreeWalker]::RawViewWalker; $what = New-Object Windows.Automation.AndCondition (Cond ($AE::NameProperty) 'ονομασία'), (Cond ($AE::ControlTypeProperty) ([Windows.Automation.ControlType]::Edit)); $out = @()
-  foreach ($scope in $el, $raw.GetParent($el), $AE::FromHandle($w)) {
-    if (-not $scope) { continue }
-    foreach ($c in @($scope.FindAll($TS::Descendants, $what))) {
+  $scopes = [ordered]@{ 'γραμμή' = $el; 'λίστα' = $raw.GetParent($el); 'παράθυρο' = $AE::FromHandle($w) }
+  foreach ($k in $scopes.Keys) {
+    if (-not $scopes[$k] -or ($script:docWhere -and $script:docWhere -ne $k)) { continue }
+    foreach ($c in @($scopes[$k].FindAll($TS::Descendants, $what))) {
       $row = $raw.GetParent($c); if (-not $row -or $row.Current.AutomationId -eq '-1') { continue }; $id = ($row.GetRuntimeId() -join '.'); if ($seen.ContainsKey($id)) { continue }
       $seen[$id] = 1; $out += Cells $row
     }
-    if ($out.Count) { break }
+    if ($out.Count) { $script:docWhere = $k; break }
   }
   return , $out
+}
+# Ανοίγει ή κλείνει ένα παραστατικό πατώντας τον φακό του, όπως ο χρήστης. Η εντολή «άνοιξε» των Windows δεν κάνει τίποτα σε αυτή τη λίστα (Βούλα, 29/12/2026).
+function Doc-Click($w, [int]$procId, $el) {
+  $p = $null; if ($el.TryGetCurrentPattern([Windows.Automation.ScrollItemPattern]::Pattern, [ref]$p)) { try { $p.ScrollIntoView() } catch { }; Start-Sleep -Milliseconds 350 }
+  $cell = @($el.FindAll($TS::Children, (Cond ($AE::NameProperty) 'παραστατικό')))[0]; if (-not $cell) { return $false }
+  $r = $cell.Current.BoundingRectangle; if ($r.IsEmpty -or $r.Height -lt 8) { return $false }
+  $null = [IpWin2]::Front($w)
+  return [IpWin2]::ClickPid([uint32]$procId, [int]($r.Left + $r.Height / 2), [int]($r.Top + $r.Height / 2))
+}
+# Οι γραμμές ανήκουν στο παραστατικό μόνο αν βγάζουν την καθαρή του αξία. Έτσι δεν μπαίνουν ποτέ είδη άλλου τιμολογίου που έτυχε να είναι ανοιχτό.
+function Lines-Fit($lines, $net) {
+  $sum = [decimal]0; $n = 0; foreach ($l in @($lines | Where-Object { "$($_['ονομασία'])".Trim() })) { $v = Num "$($l['καθ. αξία'])"; if ($null -eq $v) { return $false }; $sum += $v; $n++ }
+  return ($n -gt 0 -and $null -ne $net -and [Math]::Abs($sum - [decimal]$net) -le [decimal]0.05)
 }
 function Read-MyData($main, [int]$procId, [int]$days = 45) {
   $to = (Get-Date).Date; $from = $to.AddDays(-$days); $script:opened = @(); $w = $null
@@ -1147,16 +1161,17 @@ function Read-MyData($main, [int]$procId, [int]$days = 45) {
     if (-not $docs.Count) { throw 'Δεν διάβασα κανένα παραστατικό στο myDATA.' }
     Log "Παραστατικά myDATA από $($from.ToString('dd/MM/yyyy')): $($docs.Count)"
     foreach ($d in $docs) { $f = Find-Entered $d $entered $suppliers; $d.State = $f.State; $d.Why = $f.Why }
-    $empty = 0; $blank = 0; $seen = @{}
-    foreach ($d in @($docs | Where-Object { $_.State -in 'ΛΕΙΠΕΙ', 'ΓΙΑ ΕΛΕΓΧΟ' })) {
+    $empty = 0; $blank = 0; $seen = @{}; $script:docWhere = ''
+    foreach ($d in @($docs | Where-Object { $_.State -in 'ΛΕΙΠΕΙ', 'ΓΙΑ ΕΛΕΓΧΟ' } | Sort-Object { $_.Date } -Descending)) {
       try {
-        $sp = $null; if ($d.El.TryGetCurrentPattern([Windows.Automation.ScrollItemPattern]::Pattern, [ref]$sp)) { try { $sp.ScrollIntoView() } catch { }; Start-Sleep -Milliseconds 250 }
-        $p = $d.El.GetCurrentPattern([Windows.Automation.ExpandCollapsePattern]::Pattern); $p.Expand()
-        for ($i = 0; $i -lt 10 -and -not $d.Lines.Count; $i++) {
-          Start-Sleep -Milliseconds 500
-          $d.Lines = Doc-Lines $w $d.El $seen
+        # Ό,τι είναι ήδη ανοιχτό ανήκει σε άλλο τιμολόγιο: το σημειώνει πριν πατήσει
+        $null = Doc-Lines $w $d.El $seen
+        for ($try = 0; $try -lt 2 -and -not $d.Lines.Count; $try++) {
+          if (-not (Doc-Click $w $procId $d.El)) { throw 'δεν μπόρεσα να πατήσω τον φακό' }
+          for ($i = 0; $i -lt 5 -and -not $d.Lines.Count; $i++) { Start-Sleep -Milliseconds 500; $d.Lines = Doc-Lines $w $d.El $seen }
         }
-        $p.Collapse()
+        if ($d.Lines.Count) { Start-Sleep -Milliseconds 300; $more = Doc-Lines $w $d.El $seen; $d.Lines = @($d.Lines) + $more; $null = Doc-Click $w $procId $d.El }
+        if (@($d.Lines | Where-Object { "$($_['ονομασία'])".Trim() }).Count -and -not (Lines-Fit $d.Lines $d.Net)) { $d.Lines = @(); $d.Why = "$($d.Why) οι γραμμές δεν βγάζουν την αξία του".Trim() }
       } catch { Log "Δεν άνοιξαν οι γραμμές: $($_.Exception.Message)" 'Yellow' }
       # Χωρίς καμία γραμμή δεν το διάβασα. Με γραμμή αλλά χωρίς όνομα, ο προμηθευτής έστειλε μόνο το ποσό.
       $named = @($d.Lines | Where-Object { "$($_['ονομασία'])".Trim() }).Count; if (-not $d.Lines.Count) { $empty++ } elseif (-not $named) { $blank++; $d.Why = "$($d.Why) χωρίς ονόματα ειδών".Trim() }
