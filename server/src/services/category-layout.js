@@ -24,16 +24,30 @@ export function normalizeCategoryGroups(raw){
   return [...groups.values()];
 }
 
+// Σύντομος κωδικός: τα πρώτα 7–16 ψηφία του id, για μεγάλα καταστήματα. Πρέπει να ταιριάζει σε ένα μόνο είδος του καταστήματος.
+const SHORT=/^[0-9a-f]{7,16}$/;
+async function expandShortIds(tx,groups,{companyId,storeId}){
+  const short=groups.flatMap(g=>g.productIds).filter(id=>SHORT.test(id));
+  if(!short.length)return groups;
+  const rows=await tx.$queryRaw`SELECT w."short",p."id" FROM unnest(${short}::text[]) AS w("short")
+    JOIN "Product" p ON left(p."id",7)=left(w."short",7) AND left(p."id",length(w."short"))=w."short" AND p."companyId"=${companyId}
+    JOIN "StoreProduct" sp ON sp."productId"=p."id" AND sp."storeId"=${storeId}`;
+  const full=new Map();
+  for(const r of rows){if(full.has(r.short)&&full.get(r.short)!==r.id)throw refuse(400,`Ο σύντομος κωδικός ${r.short} ταιριάζει σε περισσότερα είδη.`);full.set(r.short,r.id)}
+  return normalizeCategoryGroups(groups.map(g=>({...g,productIds:g.productIds.map(id=>full.get(id)||id)})));
+}
+
 // preview:true διαβάζει μόνο. Αλλιώς όλα σε μία συναλλαγή: ή γίνονται όλα ή τίποτα.
 export async function applyCategoryLayout(prisma,{companyId,storeId,groups:raw,preview=true,actorId=null,actorName=null}){
   const audit=preview?null:await import("../kiosk-report-audit.js");
-  const groups=normalizeCategoryGroups(raw),ids=groups.flatMap(g=>g.productIds);
+  const given=normalizeCategoryGroups(raw);
   if(!preview)await audit.ensureKioskReportAuditSchema();
   return prisma.$transaction(async tx=>{
     await tx.$executeRaw`SELECT set_config('lock_timeout','5s',true),set_config('statement_timeout','30s',true)`;
     if(!preview)await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${companyId+":category-layout"}))`;
     const [store]=await tx.$queryRaw`SELECT "id" FROM "Store" WHERE "id"=${storeId} AND "companyId"=${companyId}`;
     if(!store)throw refuse(404,"Δεν βρέθηκε το κατάστημα.");
+    const groups=await expandShortIds(tx,given,{companyId,storeId}),ids=groups.flatMap(g=>g.productIds);
     const cats=await tx.$queryRaw`SELECT "id","name","active" FROM "ProductCategory" WHERE "companyId"=${companyId} ORDER BY "active" DESC,"createdAt","id"`;
     const subs=await tx.$queryRaw`SELECT "id","categoryId","name","active" FROM "ProductSubcategory" WHERE "companyId"=${companyId} ORDER BY "active" DESC,"createdAt","id"`;
     const catBy=new Map(),subBy=new Map(),catName=new Map(cats.map(c=>[c.id,c.name])),subName=new Map(subs.map(s=>[s.id,s.name]));
