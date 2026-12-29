@@ -2,6 +2,14 @@
 
 Συνέχεια του [`ACTIVE_WORK_2026.md`](ACTIVE_WORK_2026.md), που έφτασε τα ~460 KB και παραμένει **ανέπαφο ιστορικό** (358 εγγραφές έως 18/12/2026). Εφαρμογή του κοινού κανόνα συνέχειας στο [`COMMON_WORK_RULE.md`](../docs/roadmap/COMMON_WORK_RULE.md): όταν το Markdown μεγαλώσει, συνεχίζουμε σε νέο αρχείο με σύνδεσμο προς το προηγούμενο.
 
+## 29/12/2026 — CI: test concurrency 2 και όριο 60 λεπτά · ASSIGNED Claude · AWAITING CI
+
+Branch `ci/test-concurrency-20261229`. Μόνο CI (runner shutdown στο PR #5135). [Checkpoint](CHANGES/2026-12-29-ci-test-concurrency.md)
+
+## 29/12/2026 — e-invoicing με τέλος: ίδιες ομάδες ΦΠΑ στο γέμισμα (ΤΙΜ 20254) · ASSIGNED Claude · AWAITING LAB
+
+Branch `claude/einvoicing-fee-callsite-1798577400`. Κυλικείο ΚΑΤ, 094173365. [Checkpoint](CHANGES/2026-12-29-einvoicing-fee-callsite.md)
+
 ## 29/12/2026 — Γραμμές σε κιλά από PDF impact/Softone · πολλές συγκεντρωτικές στο γέμισμα · ASSIGNED Claude · AWAITING LAB
 
 Branch `claude/pdf-kg-lines-1798571389`. ΛΧ 7190, ΠΤ 31, ΠΤ 2416/2458, ΤΔΑ 129. [Checkpoint](CHANGES/2026-12-29-pdf-kg-lines.md)

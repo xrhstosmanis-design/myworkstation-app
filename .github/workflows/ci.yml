@@ -209,8 +209,9 @@ jobs:
     needs: classify-changes
     if: needs.classify-changes.outputs.full_ci == 'true'
     runs-on: ubuntu-24.04
-    # The complete suite alone takes about 21 minutes on slower runners.
-    timeout-minutes: 40
+    # The complete suite alone takes about 21 minutes on slower runners;
+    # with test concurrency capped at 2 it can take longer, so allow 60.
+    timeout-minutes: 60
     services:
       postgres:
         # Docker Official PostgreSQL 16; ECR mirror hit a data limit on 11 Oct.
@@ -280,7 +281,9 @@ jobs:
       - name: Run security and licensing tests
         env:
           MWS_LIFECYCLE_RECOVERY_IMAGE: mws-lifecycle-recovery:ci
-        run: npm test -w server
+          # 29/12/2026: with the default concurrency the runner was shut down
+          # (out of resources) during the backup/restore Postgres tests, 7 times.
+        run: npm test -w server -- --test-concurrency=2
       - name: Build Work-compatible client bundle
         run: npm run build
       - name: Preserve isolated encrypted wholesale offline evidence
