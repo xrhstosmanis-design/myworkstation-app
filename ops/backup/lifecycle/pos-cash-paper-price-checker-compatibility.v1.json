@@ -2770,6 +2770,33 @@
         "storeId",
         "name"
       ]
+    },
+    {
+      "name": "InvoicePassStart",
+      "source": "server/src/routes/invoice-pass.js",
+      "columns": [
+        [
+          "storeId",
+          "text",
+          true,
+          null
+        ],
+        [
+          "startDate",
+          "text",
+          true,
+          null
+        ],
+        [
+          "changedAt",
+          "timestamp with time zone",
+          true,
+          "now()"
+        ]
+      ],
+      "primaryKey": [
+        "storeId"
+      ]
     }
   ]
 }

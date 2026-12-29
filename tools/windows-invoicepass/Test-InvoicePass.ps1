@@ -116,6 +116,10 @@ try {
   $doc = @{ State = 'ΛΕΙΠΕΙ'; Why = ''; Mark = '1'; Afm = '2'; Number = '3'; Date = $day; Type = '1.1'; Cells = @{ 'Προμηθευτής' = 'Α'; 'σύνολο' = '11,30' }; Lines = @(@{ 'ονομασία' = 'ΝΕΡΟ'; 'ποσότητα' = '6' }, @{ 'ονομασία' = 'ΓΑΛΑ' }) }
   $r2 = My-Rows $doc; $doc.Lines = @(); $r1 = My-Rows $doc
   Must ($r2.Count -eq 2 -and $r2[1].Count -eq $MyCols.Count -and $r2[0][13] -eq 'ΝΕΡΟ' -and $r2[0][11] -eq '11,30' -and $r1.Count -eq 1 -and $r1[0].Count -eq $MyCols.Count) 'myDATA: μία γραμμή για κάθε είδος'
+  $end = (Get-Date -Year 2026 -Month 12 -Day 29).Date
+  Must ((Start-Day $end '2026-11-28').ToString('dd/MM') -eq '28/11' -and (Start-Day $end '').ToString('dd/MM') -eq '14/11' -and (Start-Day $end '2026-01-01').ToString('dd/MM') -eq '14/11') 'myDATA: ξεκινά από την ημερομηνία του καταστήματος'
+  $ln = @(@{ 'ονομασία' = 'Α'; 'καθ. αξία' = '1.044,80 €' }, @{ 'ονομασία' = 'Β'; 'καθ. αξία' = '14,24 €' }, @{ 'ονομασία' = ''; 'καθ. αξία' = '1.059,04 €' })
+  Must ((Lines-Fit $ln ([decimal]1059.04)) -and -not (Lines-Fit $ln ([decimal]31.5)) -and -not (Lines-Fit @() ([decimal]0))) 'myDATA: δεν δέχεται είδη άλλου τιμολογίου'
   # myDATA: βρίσκει το κουμπί «λήψη» και όχι το Χ, και δέχεται μόνο το γνωστό μήνυμα
   function Ctl($cls, $t, $l, $tp, $r, $b) { return [pscustomobject]@{ Cls = $cls; Text = $t; L = $l; T = $tp; R = $r; B = $b; On = $true } }
   $form = @((Ctl 'x.SysDateTimePick32.y' '28/12/2026' 60 10 200 40), (Ctl 'x.SysDateTimePick32.y' '29/12/2026' 60 50 200 80), (Ctl 'x.BUTTON.y' '' 210 20 260 70), (Ctl 'x.BUTTON.y' '' 280 5 420 85), (Ctl 'x.BUTTON.y' 'τρέχουσα εγκατάσταση (branch)' 430 10 700 35), (Ctl 'x.BUTTON.y' '' 900 10 940 60))

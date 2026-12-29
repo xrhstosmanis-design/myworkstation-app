@@ -66,3 +66,29 @@ export async function readInvoicePassOrders(db, {companyId, storeId, orderIds = 
   const prices = lastKioskPrices(read?.history);
   return rows.map(o => buildInvoicePassInvoice(o, prices));
 }
+
+// Τιμολόγια του MyWorkStation που έχουν ήδη ελεγχθεί εκεί, με τις γραμμές όπως τις έγραψε ο προμηθευτής. Τα πρόχειρα μένουν έξω μέχρι να ελεγχθούν.
+export async function readInvoicePassSource(db, {companyId, storeId, days}) {
+  return db.$queryRaw`SELECT o."id",o."invoiceNumber" AS "number",s."taxId",s."name" AS "supplier",x."date"::text AS "date",
+      (SELECT jsonb_agg(jsonb_build_object('code',l."supplierCode",'name',COALESCE(NULLIF(TRIM(l."description"),''),p."name"),'quantity',l."quantity",'units',l."stockUnitsPerInvoiceUnit",'net',l."netAmount",'vat',l."vatAmount",'vatRate',l."vatRate") ORDER BY l."ocrSequence" NULLS LAST,l."id")
+        FROM "PurchaseOrderLine" l LEFT JOIN "Product" p ON p."id"=l."productId" WHERE l."orderId"=o."id") AS "lines"
+    FROM "PurchaseOrder" o JOIN "Supplier" s ON s."id"=o."supplierId"
+      CROSS JOIN LATERAL (SELECT COALESCE((SELECT d."documentDate" FROM "PurchaseDocument" d WHERE d."purchaseOrderId"=o."id" OR d."id"=o."sourceDocumentId" ORDER BY d."createdAt" DESC LIMIT 1),o."createdAt")::date AS "date",
+        (SELECT d."documentType"::text FROM "PurchaseDocument" d WHERE d."purchaseOrderId"=o."id" OR d."id"=o."sourceDocumentId" ORDER BY d."createdAt" DESC LIMIT 1) AS "type") x
+    WHERE o."companyId"=${companyId} AND o."storeId"=${storeId} AND o."status"::text NOT IN ('ARCHIVED','NEW') AND s."taxId" ~ '^[0-9]{9}$' AND x."type" IS DISTINCT FROM 'CREDIT_NOTE'
+      AND x."date">=CURRENT_DATE-${days}::integer AND EXISTS (SELECT 1 FROM "PurchaseOrderLine" l WHERE l."orderId"=o."id") ORDER BY x."date" DESC,o."id" LIMIT 60`;
+}
+export function orderPhoto(o, taxId) {
+  const n = v => (v === null || v === undefined ? null : Number(v)), net = r2(o.lines.reduce((t, l) => t + (n(l.net) ?? 0), 0)), vat = r2(o.lines.reduce((t, l) => t + (n(l.vat) ?? 0), 0));
+  return {kind: 'INVOICE', supplierName: o.supplier?.replace(/\s+/g, ' ').trim() ?? null, supplierTaxId: o.taxId, customerTaxId: taxId, customerName: null, number: String(o.number ?? '').trim().split(/\s+/).at(-1) || null, date: o.date, net, vat, gross: r2(net + vat), notes: null,
+    lines: o.lines.slice(0, 200).map(l => ({code: l.code || null, name: String(l.name ?? '').slice(0, 400), quantity: n(l.quantity), unit: null, piecesPerUnit: Number.isInteger(n(l.units)) && n(l.units) > 1 ? n(l.units) : null, net: n(l.net) === null ? null : r2(n(l.net)), vatRate: n(l.vatRate), uncertain: false}))};
+}
+// Ό,τι κατέβηκε από το myDATA στο MyWorkStation, σε όποια κατάσταση κι αν είναι. Μόνο για τη σύγκριση με τις φωτογραφίες.
+export async function readMyDataOrders(db, {companyId, storeId, from}) {
+  const rows = await db.$queryRaw`SELECT o."invoiceNumber" AS "number",s."taxId",s."name" AS "supplier",x."date"::text AS "date",(SELECT SUM(l."netAmount"+COALESCE(l."vatAmount",0))::float8 FROM "PurchaseOrderLine" l WHERE l."orderId"=o."id") AS "gross"
+    FROM "PurchaseOrder" o LEFT JOIN "Supplier" s ON s."id"=o."supplierId"
+      CROSS JOIN LATERAL (SELECT COALESCE((SELECT d."documentDate" FROM "PurchaseDocument" d WHERE d."purchaseOrderId"=o."id" OR d."id"=o."sourceDocumentId" ORDER BY d."createdAt" DESC LIMIT 1),o."createdAt")::date AS "date",
+        (SELECT d."documentType"::text FROM "PurchaseDocument" d WHERE d."purchaseOrderId"=o."id" OR d."id"=o."sourceDocumentId" ORDER BY d."createdAt" DESC LIMIT 1) AS "type") x
+    WHERE o."companyId"=${companyId} AND o."storeId"=${storeId} AND o."description" LIKE 'myDATA%' AND x."type" IS DISTINCT FROM 'CREDIT_NOTE' AND x."date">=${from}::date ORDER BY x."date" DESC,o."id" LIMIT 2000`;
+  return rows.map(o => ({kind: 'INVOICE', supplierName: o.supplier, supplierTaxId: o.taxId, number: String(o.number ?? '').trim().split(/\s+/).at(-1) || null, date: o.date, gross: o.gross === null ? null : r2(o.gross)}));
+}

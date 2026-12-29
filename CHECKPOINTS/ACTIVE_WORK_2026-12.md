@@ -1392,3 +1392,7 @@ Owner: σελίδα Claude. Branch `feat/invoicepass-new-item-20261229`. Λεπ�
 ## 29/12/2026 — InvoicePass 1.15: αυτόματα κάθε 4 ώρες, myDATA και φωτογραφίες Viber · CODE / AWAITING CI · LAB NOT TESTED
 
 Owner: σελίδα Claude. Branch `feat/invoicepass-auto-20261229`. Λεπτομέρειες: `CHECKPOINTS/CHANGES/2026-12-29-invoicepass-auto.md`.
+
+## 29/12/2026 — InvoicePass 1.16: τιμολόγια του MyWorkStation χωρίς φωτογραφία, και ένωση σελίδων · CODE / AWAITING CI · LAB NOT TESTED
+
+Owner: σελίδα Claude. Branch `feat/invoicepass-central-20261229`. Λεπτομέρειες: `CHECKPOINTS/CHANGES/2026-12-29-invoicepass-central.md`.

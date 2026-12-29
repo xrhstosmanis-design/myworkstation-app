@@ -50,6 +50,14 @@ export const invoicePassTools = [
       const r = await call(grant, ctx, storeId, {method: 'GET', path: `${base(storeId)}/photos${args.photoId === undefined ? '' : '/' + encodeURIComponent(id(args.photoId))}`});
       return r.ok ? {ok: true, storeId, ...r.data} : refusal(r);
     }},
+  {name: 'mws_invoicepass_compare', title: 'InvoicePass: φωτογραφίες και myDATA', readOnly: true,
+    description: 'Σύγκριση των τιμολογίων από φωτογραφία (Viber, κινητό, υπολογιστής) με το myDATA για ένα κατάστημα: πόσα υπάρχουν και στα δύο, ποια δεν κατέβηκαν στο myDATA (photoOnly) και αν πέρασαν από φωτογραφία, ποια είναι στο myDATA χωρίς φωτογραφία (myDataOnly). days: πόσες μέρες πίσω, 1 έως 60, αλλιώς 30.',
+    inputSchema: {type: 'object', additionalProperties: false, required: ['storeId'], properties: {storeId: {type: 'string'}, days: {type: 'integer', minimum: 1, maximum: 60}}},
+    async run(grant, args, ctx) {
+      only(args, ['storeId', 'days']); const storeId = id(args.storeId), no = staffNo(grant); if (no) return no;
+      const r = await call(grant, ctx, storeId, {method: 'GET', path: `${base(storeId)}/compare${args.days === undefined ? '' : `?days=${Number(args.days)}`}`});
+      return r.ok ? {ok: true, storeId, ...r.data} : refusal(r);
+    }},
   {name: 'mws_invoicepass_orders', title: 'InvoicePass: ποια τιμολόγια είναι έτοιμα', readOnly: true,
     description: 'Τιμολόγια αγοράς του MyWorkStation για το Kiosk Manager, από/έως ημερομηνία τιμολογίου: ready (έτοιμα, με orderId για το sendOrders), sent (έχουν ήδη σταλεί), missing (τι λείπει στο καθένα). Το πρόγραμμα ελέγχει ξανά για διπλό πριν περάσει κάτι.',
     inputSchema: {type: 'object', additionalProperties: false, required: ['storeId', 'from', 'to'], properties: {storeId: {type: 'string'}, from: {type: 'string'}, to: {type: 'string'}}},
@@ -59,18 +67,23 @@ export const invoicePassTools = [
       return r.ok ? {ok: true, storeId, ...r.data} : refusal(r);
     }},
   {name: 'mws_prepare_invoicepass', title: 'Προετοιμασία ενέργειας InvoicePass', readOnly: true,
-    description: 'Ετοιμάζει (ΔΕΝ εκτελεί): addClient (νέος πελάτης μόνο για InvoicePass, χωρίς κατάστημα στο MyWorkStation· name, taxId, χωρίς storeId), closeClient και openClient (διακοπή ή ξανάνοιγμα συνδρομής), addDevice (νέος υπολογιστής, κωδικός σύνδεσης 30 λεπτών), removeDevice, sendOrders (παρτίδα από έτοιμα τιμολόγια του MyWorkStation· orderIds από το mws_invoicepass_orders, με from/to), sendBatch (παρτίδα γραμμένη με το χέρι· content = JSON {invoices, fix}), retryBatch (ξανά παρτίδα που έμεινε στη μέση), cancelBatch (μόνο πριν ξεκινήσει), requestRead (διάβασμα αγορών, ειδών ή τιμολογίων myDATA από το Kiosk Manager, χωρίς καμία αλλαγή εκεί· what), cancelRead. Το πρόγραμμα ρωτά το κατάστημα πριν περάσει την παρτίδα και τη βάζει πάντα χωρίς πληρωμή. Εκτέλεση μόνο με mws_confirm μετά από ρητό ναι.',
+    description: 'Ετοιμάζει (ΔΕΝ εκτελεί): addClient (νέος πελάτης μόνο για InvoicePass, χωρίς κατάστημα στο MyWorkStation· name, taxId, χωρίς storeId), setStart (από ποια ημερομηνία τιμολογίου και μετά δουλεύει ο πελάτης, π.χ. μετά την απογραφή· from), closeClient και openClient (διακοπή ή ξανάνοιγμα συνδρομής), addDevice (νέος υπολογιστής, κωδικός σύνδεσης 30 λεπτών), removeDevice, sendOrders (παρτίδα από έτοιμα τιμολόγια του MyWorkStation· orderIds από το mws_invoicepass_orders, με from/to), sendBatch (παρτίδα γραμμένη με το χέρι· content = JSON {invoices, fix}), retryBatch (ξανά παρτίδα που έμεινε στη μέση), cancelBatch (μόνο πριν ξεκινήσει), requestRead (διάβασμα αγορών, ειδών ή τιμολογίων myDATA από το Kiosk Manager, χωρίς καμία αλλαγή εκεί· what), cancelRead. Το πρόγραμμα ρωτά το κατάστημα πριν περάσει την παρτίδα και τη βάζει πάντα χωρίς πληρωμή. Εκτέλεση μόνο με mws_confirm μετά από ρητό ναι.',
     inputSchema: {type: 'object', additionalProperties: false, required: ['action'], properties: {storeId: {type: 'string', description: 'Όλα εκτός από addClient'}, taxId: {type: 'string', description: 'addClient: ΑΦΜ'},
-      action: {type: 'string', enum: ['addClient', 'closeClient', 'openClient', 'addDevice', 'removeDevice', 'sendBatch', 'sendOrders', 'retryBatch', 'cancelBatch', 'requestRead', 'cancelRead']}, name: {type: 'string', maxLength: 120, description: 'addDevice: όνομα υπολογιστή, addClient: όνομα καταστήματος'},
+      action: {type: 'string', enum: ['addClient', 'closeClient', 'openClient', 'setStart', 'addDevice', 'removeDevice', 'sendBatch', 'sendOrders', 'retryBatch', 'cancelBatch', 'requestRead', 'cancelRead']}, name: {type: 'string', maxLength: 120, description: 'addDevice: όνομα υπολογιστή, addClient: όνομα καταστήματος'},
       deviceId: {type: 'string'}, batchId: {type: 'string'}, orderIds: {type: 'array', items: {type: 'string'}, minItems: 1, maxItems: 40}, from: {type: 'string'}, to: {type: 'string'}, readId: {type: 'string'}, what: {type: 'array', items: {type: 'string', enum: ['history', 'items', 'mydata']}, minItems: 1, maxItems: 3}, content: {type: 'string', maxLength: 60000, description: 'sendBatch: JSON {invoices, fix}'}}},
     async run(grant, args, ctx) {
       only(args, ['storeId', 'action', 'taxId', 'name', 'deviceId', 'batchId', 'readId', 'what', 'content', 'orderIds', 'from', 'to']); const no = staffNo(grant); if (no) return no;
-      if (['addClient', 'closeClient', 'openClient'].includes(args.action)) {
+      if (['addClient', 'closeClient', 'openClient', 'setStart'].includes(args.action)) {
         const list = await call(grant, ctx, null, {method: 'GET', path: '/api/invoicepass/clients'}); if (!list.ok) return refusal(list);
         const keep = payload => ctx.confirmations.create(grant, {action: 'INVOICE_PASS', storeId: null, payload});
         if (args.action === 'addClient') {
           const name = typeof args.name === 'string' ? args.name.trim() : ''; if (!name || name.length > 120 || !/^\d{9}$/.test(args.taxId ?? '')) return {ok: false, reason: 'Δώσε όνομα καταστήματος και ΑΦΜ με 9 ψηφία.'};
           return {ok: true, action: `Νέος πελάτης InvoicePass «${name}», ΑΦΜ ${args.taxId}`, sameTaxId: list.data.clients.filter(c => c.taxId === args.taxId).map(c => c.name), effect: 'Μπαίνει μόνο στη λίστα του InvoicePass. Δεν ανοίγει κατάστημα στο MyWorkStation.', ...keep({kind: 'ADD_CLIENT', name, taxId: args.taxId})};
+        }
+        if (args.action === 'setStart') {
+          const c = list.data.clients.find(x => x.storeId === args.storeId); if (!c) return {ok: false, reason: 'Δεν υπάρχει πελάτης InvoicePass με αυτό το storeId.'};
+          if (!/^\d{4}-\d{2}-\d{2}$/.test(args.from ?? '')) return {ok: false, reason: 'Δώσε ημερομηνία από (YYYY-MM-DD).'};
+          return {ok: true, action: `«${c.name}»: τιμολόγια από ${args.from.split('-').reverse().join('/')} και μετά`, before: c.startDate, effect: 'Όσα είναι παλιότερα φεύγουν από τη λίστα του InvoicePass. Δεν αλλάζει τίποτα στο Kiosk Manager.', ...keep({kind: 'SET_START', clientId: c.storeId, startDate: args.from})};
         }
         const on = args.action === 'openClient', c = list.data.clients.find(x => x.storeId === args.storeId && x.active !== on); if (!c) return {ok: false, reason: on ? 'Δεν υπάρχει κλειστός πελάτης με αυτό το storeId.' : 'Δεν υπάρχει ενεργός πελάτης με αυτό το storeId.'};
         return {ok: true, action: `${on ? 'Ξανάνοιγμα' : 'Διακοπή'} συνδρομής InvoicePass «${c.name}»`, client: c, effect: on ? 'Το πρόγραμμα δουλεύει ξανά με την ίδια σύνδεση.' : 'Το πρόγραμμα σταματά να παίρνει και να περνάει τιμολόγια σε αυτό το κατάστημα. Τίποτα δεν διαγράφεται.', ...keep({kind: on ? 'OPEN_CLIENT' : 'CLOSE_CLIENT', clientId: c.storeId})};
@@ -124,6 +137,7 @@ export const invoicePassTools = [
 
 export const invoicePassConfirm = {
   async INVOICE_PASS(grant, ctx, {storeId, payload: p}) {
+    if (p.kind === 'SET_START') {const r = await call(grant, ctx, null, {method: 'POST', path: `/api/invoicepass/clients/${encodeURIComponent(p.clientId)}/start-date`, body: {startDate: p.startDate}}); return r.ok ? {...r.data, ok: true} : refusal(r);}
     if (['ADD_CLIENT', 'OPEN_CLIENT', 'CLOSE_CLIENT'].includes(p.kind)) {
       const r = await call(grant, ctx, null, {method: 'POST', path: '/api/invoicepass/clients' + (p.kind === 'ADD_CLIENT' ? '' : `/${encodeURIComponent(p.clientId)}/${p.kind === 'OPEN_CLIENT' ? 'open' : 'close'}`), body: p.kind === 'ADD_CLIENT' ? {name: p.name, taxId: p.taxId} : {}});
       return r.ok ? {...r.data, ok: true, done: `INVOICE_PASS_${p.kind}`} : refusal(r);
