@@ -109,6 +109,7 @@ try {
   $form = @((Ctl 'x.SysDateTimePick32.y' '28/12/2026' 60 10 200 40), (Ctl 'x.SysDateTimePick32.y' '29/12/2026' 60 50 200 80), (Ctl 'x.BUTTON.y' '' 210 20 260 70), (Ctl 'x.BUTTON.y' '' 280 5 420 85), (Ctl 'x.BUTTON.y' 'τρέχουσα εγκατάσταση (branch)' 430 10 700 35), (Ctl 'x.BUTTON.y' '' 900 10 940 60))
   Must ((Fetch-Button $form).L -eq 280 -and $null -eq (Fetch-Button @($form | Where-Object { $_.L -ne 280 })) -and $null -eq (Fetch-Button @($form | Where-Object { $_.L -ne 430 }))) 'myDATA: βρίσκει τη λήψη ή δεν πατά τίποτα'
   Must ((Fetch-Count 'Βρέθηκαν 9 εγγραφές στο διάστημα από myDATA') -eq 9 -and (Fetch-Count 'Δεν βρέθηκαν εγγραφές') -eq 0 -and $null -eq (Fetch-Count 'Θέλετε να διαγραφούν 9 εγγραφές;')) 'myDATA: γνωστό μήνυμα λήψης'
+  Must ((Card-Fits 'ΝΕΡΟ  500ml' @{ Name = 'ΝΕΡΟ 500ML'; Exact = $true }) -and -not (Card-Fits 'ΝΕΡΟ 500ML ΖΑΓΟΡΙ' @{ Name = 'ΝΕΡΟ 500ML'; Exact = $true }) -and (Card-Fits 'ΝΕΡΟ 500ML ΖΑΓΟΡΙ' @{ Name = 'ΝΕΡΟ 500ML' })) 'από φωτογραφία δέχεται μόνο την ίδια κάρτα'
   # Επιλογή κάρτας: ανοίγουν τα αληθινά παράθυρα με ψεύτικο server, και πατιούνται όπως θα τα πατούσε ο χρήστης
   Add-Type -AssemblyName System.Windows.Forms, System.Drawing; $blue = [Drawing.Color]::Blue
   $ast = [Management.Automation.Language.Parser]::ParseFile("$src/InvoicePass.ps1", [ref]$null, [ref]$null)

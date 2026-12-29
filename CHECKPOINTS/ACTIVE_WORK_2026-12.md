@@ -1353,3 +1353,7 @@ Owner: σελίδα Claude. Branch `feat/invoicepass-photo-refresh-20261229`. Λ
 ## 29/12/2026 — InvoicePass 1.12: επιλογή κάρτας και μνήμη ανά προμηθευτή · CODE / AWAITING CI · LAB NOT TESTED
 
 Owner: σελίδα Claude. Branch `feat/invoicepass-match-20261229`. Λεπτομέρειες: `CHECKPOINTS/CHANGES/2026-12-29-invoicepass-choices.md`.
+
+## 29/12/2026 — InvoicePass 1.13: πέρασμα τιμολογίου από φωτογραφία · CODE / AWAITING CI · LAB NOT TESTED
+
+Owner: σελίδα Claude. Branch `feat/invoicepass-photo-pass-20261229`. Λεπτομέρειες: `CHECKPOINTS/CHANGES/2026-12-29-invoicepass-photo-pass.md`.
