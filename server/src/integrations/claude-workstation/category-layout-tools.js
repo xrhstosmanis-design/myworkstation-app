@@ -19,7 +19,7 @@ export function parseCategoryLayout(content) {
 
 export const categoryLayoutTools = [
   {name: 'mws_prepare_category_layout', title: 'Προετοιμασία μαζικής διάταξης κατηγοριών', readOnly: true,
-    description: 'Ετοιμάζει (ΔΕΝ εκτελεί) μαζική δημιουργία κατηγοριών/υποκατηγοριών και μετακίνηση έως 2.000 ειδών σε αυτές. content: μία γραμμή ανά υποκατηγορία, «ΚΑΤΗΓΟΡΙΑ > ΥΠΟΚΑΤΗΓΟΡΙΑ: productId,productId» (χωρίς ids = μόνο δημιουργία). Υπάρχουσες με το ίδιο όνομα χρησιμοποιούνται ξανά. Αλλάζει μόνο κατηγορία/υποκατηγορία· όχι τιμές, ΦΠΑ, απόθεμα, barcode. Μόνο Super Admin. Εκτέλεση μόνο με mws_confirm μετά από ρητό ναι.',
+    description: 'Ετοιμάζει (ΔΕΝ εκτελεί) μαζική δημιουργία κατηγοριών/υποκατηγοριών και μετακίνηση έως 2.000 ειδών σε αυτές. content: μία γραμμή ανά υποκατηγορία, «ΚΑΤΗΓΟΡΙΑ > ΥΠΟΚΑΤΗΓΟΡΙΑ: productId,productId» (χωρίς ids = μόνο δημιουργία). Αντί για ολόκληρο productId δέχεται τα πρώτα 7–16 ψηφία του, αν ταιριάζουν σε ένα μόνο είδος. Υπάρχουσες με το ίδιο όνομα χρησιμοποιούνται ξανά. Αλλάζει μόνο κατηγορία/υποκατηγορία· όχι τιμές, ΦΠΑ, απόθεμα, barcode. Μόνο Super Admin. Εκτέλεση μόνο με mws_confirm μετά από ρητό ναι.',
     inputSchema: {type: 'object', additionalProperties: false, required: ['storeId', 'content'], properties: {storeId: {type: 'string'}, content: {type: 'string', maxLength: 60000}}},
     async run(grant, args, ctx) {
       if (!args || typeof args !== 'object' || Object.keys(args).some(k => !['storeId', 'content'].includes(k)) || typeof args.storeId !== 'string' || !ID.test(args.storeId)) fail('MWS_INVALID_ARGUMENTS', 422);

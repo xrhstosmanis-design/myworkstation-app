@@ -90,6 +90,15 @@ test('PostgreSQL: creates, moves, clears the store override, all or nothing, oth
   await assert.rejects(applyCategoryLayout(db,{...rule,preview:false}),{status:409});
   assert.equal((await db.$queryRaw`SELECT 1 AS n FROM "ProductCategory" WHERE "name"='ΝΕΑ'`).length,0);
   await assert.rejects(applyCategoryLayout(db,{...base,companyId:'other'}),{status:404});
+  await db.$executeRaw`INSERT INTO "Product" ("id","companyId","categoryId") VALUES ('abcdef1-one','co','cards'),('abcdef12-two','co','cards'),('bbbbbbb-three','co','old'),('ccccccc-four','co','old')`;
+  await db.$executeRaw`INSERT INTO "StoreProduct" ("storeId","productId") VALUES ('st','abcdef1-one'),('st','abcdef12-two'),('st','bbbbbbb-three'),('st2','ccccccc-four')`;
+  const brief=(...productIds)=>({companyId:'co',storeId:'st',groups:[{category:'ΓΛΥΚΑ',subcategory:'ΚΕΙΚ',productIds}]});
+  const three=await applyCategoryLayout(db,brief('bbbbbbb','ccccccc'));assert.equal(three.moved,1);assert.deepEqual(three.missing,['ccccccc']);
+  assert.equal((await applyCategoryLayout(db,{...brief('bbbbbbb'),preview:false})).moved,1);
+  assert.equal((await db.$queryRaw`SELECT c."name" AS n FROM "Product" p JOIN "ProductCategory" c ON c."id"=p."categoryId" WHERE p."id"='bbbbbbb-three'`)[0].n,'ΓΛΥΚΑ');
+  await assert.rejects(applyCategoryLayout(db,brief('abcdef1')),{status:400});
+  await assert.rejects(applyCategoryLayout(db,{...base,groups:[{category:'Α',subcategory:'Β',productIds:['bbbbbbb']},{category:'Α',subcategory:'Γ',productIds:['bbbbbbb-three']}]}),{status:400});
+  await db.$executeRaw`DELETE FROM "StoreProduct" WHERE "productId" LIKE '%-%'`;
   await db.$executeRaw`INSERT INTO "ProductCategory" ("id","companyId","name") VALUES ('sys','co','ΧΩΡΙΣ ΚΑΤΗΓΟΡΙΑ'),('gone','co','ΠΟΤΑ')`;
   await db.$executeRaw`INSERT INTO "ProductSubcategory" ("id","companyId","categoryId","name") VALUES ('dup','co',(SELECT "id" FROM "ProductCategory" WHERE "companyId"='co' AND "name"='ΓΛΥΚΑ'),'ΚΕΙΚ ΚΑΙ ΑΛΛΑ')`;
   const empty=await hideEmptyCategories(db,{companyId:'co',storeId:'st'});
