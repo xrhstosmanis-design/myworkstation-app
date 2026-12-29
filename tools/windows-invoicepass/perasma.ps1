@@ -1028,7 +1028,7 @@ function Read-History($main, [int]$procId) {
   return @{ Cols = @(@('Προμηθευτής') + $cols); Rows = $all }
 }
 
-# myDATA μέσα στο Kiosk Manager: ποια τιμολόγια δεν έχουν περαστεί, με τα είδη τους. Δεν πατά «λήψη» και δεν καταχωρεί.
+# myDATA μέσα στο Kiosk Manager: ποια τιμολόγια δεν έχουν περαστεί, με τα είδη τους. Πρώτα πατά «λήψη» για τις τελευταίες μέρες. Δεν καταχωρεί τίποτα.
 # Σύγκριση με τα περασμένα: ίδιο ΜΑΡΚ, ίδιος προμηθευτής και αριθμός, ή ίδιος αριθμός και ποσό σε κάρτα χωρίς αυτό το ΑΦΜ.
 function Find-Entered($inv, $entered, $suppliers) {
   if ($inv.Mark -and @($entered | Where-Object { $_.Mark -eq $inv.Mark }).Count) { return @{ State = 'ΠΕΡΑΣΜΕΝΟ'; Why = 'ίδιο ΜΑΡΚ' } }
@@ -1050,6 +1050,52 @@ function My-Rows($d) {
   if (-not $out.Count) { $null = $out.Add(@(($h + @('', '', '', '', '', '', '')) | ForEach-Object { "$_".Trim() })) }
   return , $out
 }
+# Το «myDATA λήψη» είναι εικόνα χωρίς κείμενο: το πλησιέστερο στοιχείο αριστερά από το «τρέχουσα εγκατάσταση», δεξιά από τις ημερομηνίες.
+# Ανάμεσα υπάρχει και το Χ, που είναι στενό. Αν δεν είναι σίγουρο ποιο είναι, γυρίζει $null και δεν πατά τίποτα.
+function Fetch-Button($kids) {
+  $pick = @($kids | Where-Object { $_.Cls -like '*SysDateTimePick32*' } | Sort-Object T); $box = @($kids | Where-Object { $_.Text -like '*εγκατάσταση*branch*' })
+  if ($pick.Count -ne 2 -or $box.Count -ne 1) { return $null }
+  $right = [Math]::Max($pick[0].R, $pick[1].R); $h = $pick[0].B - $pick[0].T
+  $c = @($kids | Where-Object { $m = ($_.T + $_.B) / 2; $_.On -and (-not $_.Text.Trim() -or $_.Text -like '*λήψη*') -and $_.L -ge ($right - 4) -and $_.R -le ($box[0].L + 8) -and $m -ge $pick[0].T -and $m -le $pick[1].B -and ($_.B - $_.T) -ge $h } | Sort-Object R -Descending)
+  if (-not $c.Count) { return $null }
+  # Το ίδιο σημείο μπορεί να το πιάνουν δύο στοιχεία (κουμπί και εικόνα μέσα του): κρατά το μεγαλύτερο
+  $x = ($c[0].L + $c[0].R) / 2; $same = @($c | Where-Object { $_.L -le $x -and $_.R -ge $x } | Sort-Object { ($_.R - $_.L) * ($_.B - $_.T) } -Descending)
+  $rest = @($c | Where-Object { $_.R -le ($same[0].L + 8) })
+  if (-not $rest.Count -or ($same[0].R - $same[0].L) -lt 1.2 * ($rest[0].R - $rest[0].L)) { return $null }
+  return $same[0]
+}
+# Πόσα έφερε η λήψη. $null όταν το μήνυμα δεν είναι το γνωστό.
+function Fetch-Count([string]$t) {
+  $t = Plain $t
+  if ($t -match 'ΔΕΝ ΒΡ\S+ΘΗΚ') { return 0 }
+  if ($t -match 'ΒΡ\S+ΘΗΚ(ΑΝ|Ε) (\d+) ΕΓΓΡ') { return [int]$Matches[2] }
+  return $null
+}
+function Get-Fresh-MyData($w, [int]$procId, [DateTime]$from, [DateTime]$to) {
+  $kids = [IpWin2]::Kids($w); $btn = Fetch-Button $kids
+  if (-not $btn) { Log 'Δεν βρήκα με σιγουριά το κουμπί «λήψη» του myDATA. Διαβάζω ό,τι έχει ήδη κατέβει.' 'Yellow'; Describe $w; return $false }
+  $pick = @($kids | Where-Object { $_.Cls -like '*SysDateTimePick32*' } | Sort-Object T)
+  Set-Date $w $pick[0] $from
+  if ((To-Date ([IpWin2]::Text($pick[1].H))) -ne $to.Date) { Set-Date $w $pick[1] $to }
+  $before = Mine $procId
+  if (-not [IpWin2]::Front($w)) { throw 'Δεν ήρθε μπροστά το παράθυρο myDATA.' }
+  if (-not [IpWin2]::ClickPid([uint32]$procId, [int](($btn.L + $btn.R) / 2), [int](($btn.T + $btn.B) / 2))) { throw 'Κάτι είναι πάνω από το κουμπί «λήψη».' }
+  $sw = [Diagnostics.Stopwatch]::StartNew()
+  while ($sw.Elapsed.TotalSeconds -lt 180) {
+    Start-Sleep -Milliseconds 700
+    foreach ($h in (Fresh $procId $before)) {
+      $k = [IpWin2]::Kids($h); $ok = @($k | Where-Object { $_.Cls -eq 'Button' }); if (-not $ok.Count) { continue }
+      $text = (@($k | Where-Object { $_.Cls -eq 'Static' -and $_.Text.Trim() } | ForEach-Object { $_.Text }) -join ' ') -replace '\s+', ' '
+      $n = Fetch-Count $text
+      if ($null -eq $n -or $ok.Count -ne 1) { Describe $h; throw "Το myDATA έδειξε άλλο μήνυμα και δεν απάντησα: «$text»" }
+      $null = [IpWin2]::Front($h); Safe-Press $ok[0]
+      for ($i = 0; $i -lt 20 -and [IpWin2]::IsWindowVisible($h); $i++) { Start-Sleep -Milliseconds 300 }
+      if ([IpWin2]::IsWindowVisible($h)) { throw 'Το μήνυμα της λήψης δεν έκλεισε.' }
+      Log "Λήψη από myDATA ($($from.ToString('dd/MM/yyyy')) έως $($to.ToString('dd/MM/yyyy'))): $n εγγραφές" 'Green'; Start-Sleep -Seconds 2; return $true
+    }
+  }
+  throw 'Η λήψη από το myDATA δεν τελείωσε σε 3 λεπτά.'
+}
 function Read-MyData($main, [int]$procId, [int]$days = 45) {
   $to = (Get-Date).Date; $from = $to.AddDays(-$days); $script:opened = @(); $w = $null
   try {
@@ -1065,6 +1111,7 @@ function Read-MyData($main, [int]$procId, [int]$days = 45) {
     if (-not $tile.Count) { throw 'Αυτό το Kiosk Manager δεν έχει πλακίδιο myDATA.' }
     if (-not [IpWin2]::ClickPid([uint32]$procId, [int](($tile[0].L + $tile[0].R) / 2), $y)) { throw 'Κάτι είναι πάνω από το πλακίδιο myDATA.' }
     $w = Wait-Window 'myDATA Live' $procId
+    $null = Get-Fresh-MyData $w $procId $to.AddDays(-10) $to
     $docs = @((Search $w $from $to 'Mark') | ForEach-Object { $c = $_.Cells
       @{ Cells = $c; El = $_.El; Mark = "$($c['Mark'])".Trim(); Afm = "$($c['ΑΦΜ'])".Trim(); Number = "$($c['αριθμός'])".Trim(); Date = To-Date "$($c['Ημερομηνία'])"; Type = "$($c['InvoiceType'])".Trim(); Net = Num "$($c['καθ. αξία'])"; Lines = @() } })
     if (-not $docs.Count) { throw 'Δεν διάβασα κανένα παραστατικό στο myDATA.' }
