@@ -9,12 +9,12 @@ import {JSDOM} from 'jsdom';
 test('manual draft transfer retains page warnings and requires fresh human confirmation',async()=>{
  const compiled=await build({entryPoints:[fileURLToPath(new URL('../../client/src/invoice-assistant-pos-client.js',import.meta.url))],bundle:true,write:false,format:'cjs',platform:'node',external:['pdfjs-dist/build/pdf.worker.min.mjs?url','pdfjs-dist/build/pdf.mjs'],loader:{'.css':'empty'}});
  const row={sequence:1,supplierCode:'FIXTURE',description:'Fixture product',quantity:2,unitCost:1,discount1:0,discount2:0,discount3:0,exciseTotal:0,vatRate:24,netAmount:2,grossAmount:2.48,invoiceUnit:'PIECE',stockUnitsPerInvoiceUnit:1,confidence:'certain'};
- async function scenario(overrides,check){
+ async function scenario({draftLines=[],...overrides},check){
   const dom=new JSDOM('<main>POS</main>',{url:'https://isolated.invalid'}),keys=['window','document','MutationObserver','FormData','localStorage'];
   const previous=new Map(keys.map(k=>[k,Object.getOwnPropertyDescriptor(globalThis,k)]));
   for(const key of keys)Object.defineProperty(globalThis,key,{configurable:true,writable:true,value:dom.window[key]});
   const module={exports:{}};new Function('require','module','exports',compiled.outputFiles[0].text)(createRequire(import.meta.url),module,module.exports);
-  let preview={pagesComplete:false,pageWarning:'PAGE WARNING. Οι προτάσεις δεν εφαρμόζονται.',printedTotal:2.48,printedLines:[{...row}],corrections:[],...overrides},lines=[],confirmation=false,confirms=0,closed=false;
+  let preview={pagesComplete:false,pageWarning:'PAGE WARNING. Οι προτάσεις δεν εφαρμόζονται.',printedTotal:2.48,printedLines:[{...row}],corrections:[],...overrides},lines=draftLines,confirmation=false,confirms=0,closed=false;
   const writes=[],calls=[],order={invoiceNumber:'FIXTURE',supplierName:'Fixture',status:'NEW',sourceType:'POS_OCR_DRAFT'};
   const api=async(path,options={})=>{
    calls.push({path,options});
@@ -51,6 +51,13 @@ test('manual draft transfer retains page warnings and requires fresh human confi
   s.preview({pagesComplete:false,pageWarning:'SECOND WARNING',printedTotal:2.48,printedLines:[{...row,matchingLineId:'line-1',description:'Corrected'}],corrections:[]});s.q('[data-ask]').click();await s.tick();s.select();s.q('[data-apply]').click();await s.tick();assert.equal(s.confirms(),3);assert.equal(s.writes.length,2);assert.equal(JSON.parse(s.writes[1].body).updates[0].patch.description,'Corrected');
  });
  await scenario({pagesComplete:true},async s=>{s.select();s.q('[data-apply]').click();await s.tick();assert.equal(s.writes.length,1);assert.equal(s.confirms(),0)});
+ // 29/12/2026: αντιστοιχισμένη γραμμή κρατά την περιγραφή της· η ανάγνωση την αλλάζει μόνο αν γραφτεί εδώ άλλη.
+ await scenario({draftLines:[{...row,id:'line-1',updatedAt:new Date().toISOString(),productId:'card',description:'LONG CHIPS TRUFFLE 75G'}],pagesComplete:true,printedTotal:4.96,printedLines:[{...row,matchingLineId:'line-1',description:'CHIPS 75g',unitCost:2,netAmount:4,grossAmount:4.96}]},async s=>{
+  s.select();s.q('[data-apply]').click();await s.tick();
+  assert.equal(s.writes.length,1);const patch=JSON.parse(s.writes[0].body).updates[0].patch;assert.equal(patch.unitCost,2);assert.equal('description' in patch,false);
+  s.edit('description','LONG CHIPS BLACK TRUFFLE 75G');s.select();s.q('[data-apply]').click();await s.tick();
+  assert.equal(JSON.parse(s.writes[1].body).updates[0].patch.description,'LONG CHIPS BLACK TRUFFLE 75G');
+ });
  await scenario({printedLines:[{...row,unitCost:2,netAmount:4,grossAmount:4.96}]},async s=>{assert.equal(s.q('[data-apply]').hidden,false);s.confirm();s.select();s.q('[data-apply]').click();await s.tick();assert.equal(s.writes.length,0);assert.equal(s.confirms(),0);s.edit('discount1',50);s.q('[data-apply]').click();await s.tick();assert.equal(s.writes.length,1);assert.equal(JSON.parse(s.writes[0].body).additions[0].discount1,50)});
  await scenario({printedLines:[{...row,invoiceUnit:''}]},async s=>{s.confirm();s.select();s.q('[data-apply]').click();await s.tick();assert.equal(s.writes.length,0);assert.equal(s.confirms(),0);s.edit('invoiceUnit','PIECE');s.q('[data-apply]').click();await s.tick();assert.equal(s.writes.length,1)});
  await scenario({printedQuantityTotal:3},async s=>{s.confirm();s.select();assert.equal(s.q('[data-apply]').disabled,true);s.q('[data-confirm-quantity]').checked=true;s.q('[data-confirm-quantity]').dispatchEvent(new s.dom.window.Event('change',{bubbles:true}));assert.equal(s.q('[data-apply]').disabled,false);s.q('[data-apply]').click();await s.tick();assert.equal(s.writes.length,1);assert.equal(s.confirms(),1)});
