@@ -6,7 +6,7 @@ import crypto from "crypto";
 import {Router} from "express";
 import {z} from "zod";
 import {prisma} from "../prisma.js";
-import {applyCategoryLayout,hideEmptyCategories} from "../services/category-layout.js";
+import {applyCategoryLayout,deleteHiddenCategories,hideEmptyCategories} from "../services/category-layout.js";
 
 const router=Router();
 const owned=async(db,companyId,productId)=>(await db.$queryRaw`SELECT "id","name","categoryId","subcategoryId","active" FROM "Product" WHERE "id"=${productId} AND "companyId"=${companyId} LIMIT 1`)[0]||null;
@@ -67,6 +67,13 @@ router.post("/category-hide-empty",async(req,res,next)=>{try{
   if(!isSuperAdmin(req.user))return res.status(403).json({error:"Η απόκρυψη κατηγοριών γίνεται μόνο από Super Admin."});
   const b=hideEmpty.parse(req.body||{});
   res.json(await hideEmptyCategories(prisma,{companyId:req.user.companyId,...b,actorId:req.user.id||null,actorName:req.user.fullName||req.user.name||req.user.email||"Super Admin"}));
+}catch(error){if(error?.status)return res.status(error.status).json({error:error.message});next(error)}});
+
+// 29/12/2026: οριστική διαγραφή ήδη κρυμμένων κατηγοριών χωρίς κανένα είδος. preview:true δεν γράφει τίποτα.
+router.post("/category-delete-hidden",async(req,res,next)=>{try{
+  if(!isSuperAdmin(req.user))return res.status(403).json({error:"Η διαγραφή κατηγοριών γίνεται μόνο από Super Admin."});
+  const b=hideEmpty.parse(req.body||{});
+  res.json(await deleteHiddenCategories(prisma,{companyId:req.user.companyId,...b,actorId:req.user.id||null,actorName:req.user.fullName||req.user.name||req.user.email||"Super Admin"}));
 }catch(error){if(error?.status)return res.status(error.status).json({error:error.message});next(error)}});
 
 export default router;
