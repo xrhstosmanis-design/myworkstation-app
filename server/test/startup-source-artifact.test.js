@@ -113,7 +113,7 @@ test('start keeps only the permanent steps, not finished one-off corrections', a
     'split-joined-barcodes',
     'fix-shared-barcodes-20261226',
     'fix-shared-barcodes-2-20261226',
-    'enable-card-service-fee-20261226',
+    'enable-card-service-fee-20261226','restore-kat-recipes-stock-20261228',
     'online-recipe-stock-repair',
     'repair-kat009-duplicate-sale'])
     assert.ok(!`${root} ${server}`.includes(`${name}.js`), name);

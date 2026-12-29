@@ -26,14 +26,17 @@ async function main() {
   const seeded=await runLifecycleDemoSeed(prisma,{companyId:"pilot-company",storeId:"kat-store"},async()=>{
   const company = await prisma.company.upsert({
     where: { id: "pilot-company" },
-    update: { name:"Κυλικείο ΚΑΤ", active:true, plan:"PILOT" },
+    update: {},
     create: { id:"pilot-company", name:"Κυλικείο ΚΑΤ", active:true, plan:"PILOT" }
   });
 
-  const store = await prisma.store.upsert({
-    where: { id: "kat-store" },
-    update: { name:"Κυλικείο ΚΑΤ", companyId:company.id },
-    create: { id:"kat-store", name:"Κυλικείο ΚΑΤ", companyId:company.id, city:"Αθήνα" }
+  // An installed store keeps its own name, shifts and staff. Until 29/12/2026 every restart reset the shifts and
+  // created the example employees again when the store had renamed them.
+  const installed = await prisma.store.findUnique({ where:{ id:"kat-store" } });
+  if(installed) return {company,store:installed};
+
+  const store = await prisma.store.create({
+    data: { id:"kat-store", name:"Κυλικείο ΚΑΤ", companyId:company.id, city:"Αθήνα" }
   });
 
   const shiftData = [
@@ -48,7 +51,7 @@ async function main() {
   for (const [code,name,startTime,endTime,requiredCount] of shiftData) {
     shifts[code] = await prisma.shiftType.upsert({
       where:{storeId_code:{storeId:store.id,code}},
-      update:{name,startTime,endTime,requiredCount},
+      update:{},
       create:{storeId:store.id,code,name,startTime,endTime,requiredCount}
     });
   }
@@ -80,12 +83,7 @@ async function main() {
   const katOwnerEmail=process.env.KAT_OWNER_EMAIL||"nikirazatou@hotmail.gr";
   const katOwnerName=process.env.KAT_OWNER_NAME||"Νίκη Ραζάτου";
   const katOwner=await prisma.user.findUnique({where:{email:katOwnerEmail}});
-  if(katOwner){
-    await prisma.user.update({
-      where:{id:katOwner.id},
-      data:{fullName:katOwnerName,role:UserRole.OWNER,companyId:company.id}
-    });
-  }else{
+  if(!katOwner){
     const lockedPasswordHash=await bcrypt.hash(crypto.randomBytes(32).toString("hex"),12);
     await prisma.user.create({
       data:{email:katOwnerEmail,passwordHash:lockedPasswordHash,fullName:katOwnerName,role:UserRole.OWNER,companyId:company.id}
