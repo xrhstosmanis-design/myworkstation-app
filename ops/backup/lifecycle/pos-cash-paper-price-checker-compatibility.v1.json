@@ -2418,6 +2418,59 @@
           "expression": "(status = ANY (ARRAY['READY'::text, 'RUNNING'::text, 'DONE'::text, 'FAILED'::text, 'CANCELLED'::text]))"
         }
       ]
+    },
+    {
+      "name": "InvoicePassClient",
+      "source": "server/src/routes/invoice-pass.js",
+      "columns": [
+        [
+          "id",
+          "text",
+          true,
+          null
+        ],
+        [
+          "name",
+          "text",
+          true,
+          null
+        ],
+        [
+          "taxId",
+          "text",
+          true,
+          null
+        ],
+        [
+          "active",
+          "boolean",
+          true,
+          "true"
+        ],
+        [
+          "createdBy",
+          "text",
+          false,
+          null
+        ],
+        [
+          "createdAt",
+          "timestamp with time zone",
+          true,
+          "now()"
+        ],
+        [
+          "changedAt",
+          "timestamp with time zone",
+          false,
+          null
+        ]
+      ],
+      "primaryKey": [
+        "id"
+      ],
+      "indexes": [],
+      "checks": []
     }
   ]
 }

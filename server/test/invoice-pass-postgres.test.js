@@ -85,6 +85,22 @@ test('InvoicePass over HTTP/PG: pairing once, own store only, one runner, repeat
     assert.deepEqual((await call('POST', `/device/reads/${mine2.data.readId}/result`, {token: second2.data.deviceToken, body: {ok: true, log: '', data: {mydata: {cols: ['Κατάσταση', 'Αριθμός'], rows: [['ΛΕΙΠΕΙ', '7']]}}}})).data.counts, {mydata: 1});
     assert.deepEqual((await call('GET', `/stores/other/reads/${mine2.data.readId}?set=mydata&q=ΛΕΙΠΕΙ`, {user: 'owner'})).data.rows, [['ΛΕΙΠΕΙ', '7']]);
 
+    // Πελάτης μόνο του InvoicePass: χωρίς κατάστημα στο MyWorkStation, μόνο από Super Admin, σταματά όταν κλείσει η συνδρομή
+    for (const user of ['owner', 'staff', 'pos', 'manager']) assert.equal((await call('GET', '/clients', {user})).status, 403);
+    assert.equal((await call('POST', '/clients', {user: 'root', body: {name: 'ΒΟΥΛΑ', taxId: '12'}})).status, 400);
+    const client = await call('POST', '/clients', {user: 'root', body: {name: 'Κυλικείο Βούλας', taxId: '123456789'}}); assert.equal(client.status, 201);
+    assert.equal((await call('POST', '/clients', {user: 'root', body: {name: 'ΚΥΛΙΚΕΙΟ ΒΟΥΛΑΣ', taxId: '123456789'}})).status, 409);
+    const cid = client.data.storeId; assert.equal((await call('GET', `/stores/${cid}/overview`, {user: 'owner'})).status, 404); assert.equal((await call('GET', `/stores/ipc_${'0'.repeat(32)}/overview`, {user: 'root'})).status, 404);
+    const cdev = await call('POST', `/stores/${cid}/devices`, {user: 'root', body: {name: 'PC'}}), cp = await call('POST', '/device/pair', {body: {code: cdev.data.pairingCode}}); assert.equal(cp.data.store, 'Κυλικείο Βούλας');
+    const ctoken = cp.data.deviceToken; assert.equal((await call('POST', '/device/next', {token: ctoken})).data.store, 'Κυλικείο Βούλας');
+    const cb = await call('POST', `/stores/${cid}/batches`, {user: 'root', body: {invoices: [invoice('7')]}}); assert.equal(cb.status, 201);
+    assert.equal((await call('POST', `/device/batches/${cb.data.batchId}/start`, {token: ctoken})).status, 200);
+    assert.equal((await call('POST', `/clients/${cid}/close`, {user: 'owner'})).status, 403); assert.equal((await call('POST', `/clients/${cid}/close`, {user: 'root'})).status, 200); assert.equal((await call('POST', `/clients/${cid}/close`, {user: 'root'})).status, 409);
+    assert.equal((await call('POST', '/device/next', {token: ctoken})).status, 403); assert.equal((await call('POST', `/device/batches/${cb.data.batchId}/start`, {token: ctoken})).status, 403);
+    assert.equal((await call('POST', `/device/batches/${cb.data.batchId}/result`, {token: ctoken, body: {done: 1, log: 'x'}})).status, 200);
+    const [listed] = (await call('GET', '/clients', {user: 'root'})).data.clients; assert.deepEqual([listed.active, listed.devices, listed.invoicesDone, listed.taxId], [false, 1, 1, '123456789']);
+    assert.equal((await call('POST', `/clients/${cid}/open`, {user: 'root'})).status, 200); assert.equal((await call('POST', '/device/next', {token: ctoken})).status, 200);
+
     const pair = async name => {
       const d = await call('POST', '/stores/kat/devices', {user: 'owner', body: {name}}); assert.equal(d.status, 201);
       const p = await call('POST', '/device/pair', {body: {code: d.data.pairingCode.toLowerCase()}}); assert.equal(p.status, 200); assert.equal(p.data.store, 'ΚΑΤ');

@@ -1329,3 +1329,7 @@ Owner: σελίδα Claude. Branch `fix/invoicepass-price-window-20261229`. Λε
 ## 29/12/2026 — InvoicePass 1.7: πολλά καταστήματα και διάβασμα myDATA από το Kiosk Manager · CODE / AWAITING CI · LAB NOT TESTED
 
 Owner: σελίδα Claude. Branch `feat/invoicepass-stores-20261229`. Λεπτομέρειες: `CHECKPOINTS/CHANGES/2026-12-29-invoicepass-stores.md`.
+
+## 29/12/2026 — InvoicePass: πελάτες χωρίς κατάστημα στο MyWorkStation · CODE / AWAITING CI · LAB NOT TESTED
+
+Owner: σελίδα Claude. Branch `feat/invoicepass-clients-20261229`. Λεπτομέρειες: `CHECKPOINTS/CHANGES/2026-12-29-invoicepass-clients.md`.

@@ -60,6 +60,9 @@ export async function ensureInvoicePassSchema(db) {
     "status" TEXT NOT NULL DEFAULT 'READY' CHECK ("status" IN ('READY','RUNNING','DONE','FAILED','CANCELLED')),
     "what" TEXT NOT NULL, "createdBy" TEXT, "createdAt" TIMESTAMPTZ NOT NULL DEFAULT NOW(), "deviceId" TEXT,
     "startedAt" TIMESTAMPTZ, "finishedAt" TIMESTAMPTZ, "counts" JSONB, "data" JSONB, "log" TEXT)`);
+  await db.$executeRawUnsafe(`CREATE TABLE IF NOT EXISTS "InvoicePassClient" (
+    "id" TEXT PRIMARY KEY, "name" TEXT NOT NULL, "taxId" TEXT NOT NULL, "active" BOOLEAN NOT NULL DEFAULT TRUE,
+    "createdBy" TEXT, "createdAt" TIMESTAMPTZ NOT NULL DEFAULT NOW(), "changedAt" TIMESTAMPTZ)`);
   await db.$executeRawUnsafe(`CREATE INDEX IF NOT EXISTS "InvoicePassRead_store_idx" ON "InvoicePassRead" ("storeId","createdAt")`);
 }
 
@@ -87,6 +90,10 @@ const plain = value => String(value).normalize("NFD").replace(/\p{Mn}/gu, "").to
 
 const summary = b => ({batchId: b.id, status: b.status, invoiceCount: b.invoiceCount, gross: Number(b.grossCents) / 100, doneCount: b.doneCount ?? null,
   createdAt: b.createdAt, startedAt: b.startedAt ?? null, finishedAt: b.finishedAt ?? null});
+// Πελάτες μόνο του InvoicePass (εντολή ιδιοκτήτη 29/12/2026): έχουν δική τους λίστα και δεν ανοίγουν κατάστημα στο MyWorkStation.
+// Τους ανοίγει και τους κλείνει μόνο ο Super Admin. Κλειστός πελάτης δεν παίρνει ούτε ξεκινά τίποτα, αλλά στέλνει το αποτέλεσμα όσων έτρεχαν.
+const CLIENT = /^ipc_[a-f0-9]{32}$/, CLIENT_COMPANY = "invoicepass-clients";
+const clientView = c => ({storeId: c.id, name: c.name, taxId: c.taxId, active: c.active, createdAt: c.createdAt, devices: c.devices ?? 0, lastSeenAt: c.lastSeenAt ?? null, invoicesDone: c.invoicesDone ?? 0});
 const issue = error => error.issues?.[0]?.message || "Μη έγκυρα στοιχεία.";
 
 export function createInvoicePassRouter({db = prisma, authenticate = auth, stores = invoicePassStores, release = invoicePassRelease} = {}) {
@@ -98,11 +105,48 @@ export function createInvoicePassRouter({db = prisma, authenticate = auth, store
   const run = fn => (req, res, next) => Promise.resolve().then(() => fn(req, res, next)).catch(next);
   router.use((_req, res, next) => {res.set("Cache-Control", "private, no-store"); next();});
 
+  // --- Πελάτες μόνο του InvoicePass: μόνο Super Admin ---
+  const clients = Router();
+  clients.use(authenticate, run(async (req, res, next) => {
+    if (req.user?.staffAccess || req.user?.tokenType === "STORE_OPERATOR" || !isPlatformSuperAdmin(req.user)) return res.status(403).json({error: "Τους πελάτες του InvoicePass τους διαχειρίζεται μόνο ο Super Admin."});
+    await ensure(); next();
+  }));
+  clients.get("/", run(async (_req, res) => {
+    const rows = await db.$queryRaw`SELECT k.*,(SELECT COUNT(*)::integer FROM "InvoicePassDevice" d WHERE d."storeId"=k."id" AND d."deviceHash" IS NOT NULL AND d."revokedAt" IS NULL) AS "devices",
+      (SELECT MAX(d."lastSeenAt") FROM "InvoicePassDevice" d WHERE d."storeId"=k."id") AS "lastSeenAt",
+      (SELECT COALESCE(SUM(b."doneCount"),0)::integer FROM "InvoicePassBatch" b WHERE b."storeId"=k."id") AS "invoicesDone" FROM "InvoicePassClient" k ORDER BY k."createdAt" LIMIT 1000`;
+    res.json({clients: rows.map(clientView)});
+  }));
+  clients.post("/", run(async (req, res) => {
+    const input = z.object({name: text(120), taxId: z.string().regex(/^\d{9}$/)}).strict().safeParse(req.body);
+    if (!input.success) return res.status(400).json({error: "Δώσε όνομα καταστήματος και ΑΦΜ με 9 ψηφία."});
+    const {name, taxId} = input.data;
+    const row = await db.$transaction(async tx => {
+      await tx.$queryRaw`SELECT 1::integer FROM pg_advisory_xact_lock(hashtext('invoicepass:clients'))`;
+      const same = await tx.$queryRaw`SELECT "name" FROM "InvoicePassClient" WHERE "taxId"=${taxId}`;
+      if (same.some(c => plain(c.name) === plain(name))) return null;
+      const [r] = await tx.$queryRaw`INSERT INTO "InvoicePassClient" ("id","name","taxId","createdBy") VALUES (${"ipc_" + randomBytes(16).toString("hex")},${name},${taxId},${req.user.id ?? req.user.userId ?? null}) RETURNING *`;
+      return r;
+    });
+    return row ? res.status(201).json(clientView(row)) : res.status(409).json({error: "Υπάρχει ήδη πελάτης με αυτό το όνομα και ΑΦΜ."});
+  }));
+  clients.post("/:clientId/:to", run(async (req, res) => {
+    const active = req.params.to === "open"; if (!active && req.params.to !== "close") return res.status(404).json({error: "Άγνωστη ενέργεια."});
+    const n = await db.$executeRaw`UPDATE "InvoicePassClient" SET "active"=${active},"changedAt"=NOW() WHERE "id"=${req.params.clientId} AND "active"<>${active}`;
+    return n ? res.json({ok: true, active}) : res.status(409).json({error: active ? "Ο πελάτης είναι ήδη ανοιχτός ή δεν υπάρχει." : "Ο πελάτης είναι ήδη κλειστός ή δεν υπάρχει."});
+  }));
+  router.use("/clients", clients);
+  const findClient = async id => CLIENT.test(id) ? (await db.$queryRaw`SELECT * FROM "InvoicePassClient" WHERE "id"=${id}`)[0] ?? null : null;
+
   // --- Διαχείριση: μόνο Super Admin ή ο Ιδιοκτήτης της εταιρείας ---
   const manage = Router({mergeParams: true});
   manage.use(authenticate, run(async (req, res, next) => {
     const user = req.user, admin = isPlatformSuperAdmin(user);
     if (user?.staffAccess || user?.tokenType === "STORE_OPERATOR" || !(admin || user?.role === "OWNER")) return res.status(403).json({error: "Το InvoicePass το διαχειρίζεται μόνο ο Ιδιοκτήτης."});
+    if (admin && CLIENT.test(req.params.storeId)) {
+      await ensure(); const c = await findClient(req.params.storeId); if (!c) return res.status(404).json({error: "Δεν βρέθηκε ο πελάτης του InvoicePass."});
+      req.ipStore = {id: c.id, companyId: CLIENT_COMPANY, name: c.name}; return next();
+    }
     const store = await db.store.findFirst({where: {id: req.params.storeId, active: true, company: {active: true}}, select: {id: true, companyId: true, name: true}});
     if (!store || (!admin && user.companyId !== store.companyId)) return res.status(404).json({error: "Το InvoicePass δεν είναι ανοιχτό σε αυτό το κατάστημα."});
     await ensure();
@@ -241,17 +285,19 @@ export function createInvoicePassRouter({db = prisma, authenticate = auth, store
     const [d] = await db.$queryRaw`UPDATE "InvoicePassDevice" SET "deviceHash"=${hash(token)},"pairingHash"=NULL,"lastSeenAt"=NOW()
       WHERE "pairingHash"=${hash(code)} AND "pairingExpiresAt">NOW() AND "revokedAt" IS NULL RETURNING "storeId","name"`;
     if (!d) return res.status(410).json({error: "Ο κωδικός σύνδεσης έληξε ή έχει ήδη χρησιμοποιηθεί."});
-    const store = await db.store.findUnique({where: {id: d.storeId}, select: {name: true}});
+    const store = await findClient(d.storeId) ?? await db.store.findUnique({where: {id: d.storeId}, select: {name: true}});
     res.json({deviceToken: token, name: d.name, store: store?.name ?? null});
   }));
   const device = run(async (req, res, next) => {
     const token = req.get("authorization")?.match(/^Bearer ([A-Za-z0-9_-]{43})$/)?.[1];
     if (!token) return res.status(401).json({error: "Ο υπολογιστής δεν είναι συνδεδεμένος."});
     await ensure();
-    const [d] = await db.$queryRaw`SELECT d."id",d."storeId",d."name",s."name" AS "store" FROM "InvoicePassDevice" d
-      JOIN "Store" s ON s."id"=d."storeId" AND s."companyId"=d."companyId" JOIN "Company" c ON c."id"=s."companyId"
-      WHERE d."deviceHash"=${hash(token)} AND d."revokedAt" IS NULL AND s."active"=TRUE AND c."active"=TRUE`;
+    const [d] = await db.$queryRaw`SELECT d."id",d."storeId",d."name",COALESCE(k."name",s."name") AS "store",(k."active"=FALSE) AS "closed" FROM "InvoicePassDevice" d
+      LEFT JOIN "InvoicePassClient" k ON k."id"=d."storeId"
+      LEFT JOIN "Store" s ON s."id"=d."storeId" AND s."companyId"=d."companyId" LEFT JOIN "Company" c ON c."id"=s."companyId"
+      WHERE d."deviceHash"=${hash(token)} AND d."revokedAt" IS NULL AND (k."id" IS NOT NULL OR (s."active"=TRUE AND c."active"=TRUE))`;
     if (!d) return res.status(401).json({error: "Η σύνδεση αυτού του υπολογιστή δεν ισχύει."});
+    if (d.closed && !req.path.endsWith("/result") && req.path !== "/device/prices") return res.status(403).json({error: "Η συνδρομή του InvoicePass για αυτό το κατάστημα δεν είναι ενεργή."});
     req.ipDevice = d;
     next();
   });
