@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import {randomUUID} from 'node:crypto';
-import {applyCategoryLayout,hideEmptyCategories,normalizeCategoryGroups} from '../src/services/category-layout.js';
+import {applyCategoryLayout,deleteHiddenCategories,hideEmptyCategories,normalizeCategoryGroups} from '../src/services/category-layout.js';
 import {parseCategoryLayout} from '../src/integrations/claude-workstation/category-layout-tools.js';
 import {callClaudeTool} from '../src/integrations/claude-workstation/tools.js';
 import {createConfirmations} from '../src/integrations/claude-workstation/confirmations.js';
@@ -43,6 +43,17 @@ test('connector: hiding empty categories previews first and sends the previewed 
  assert.equal(writes().length,0);
  for(let i=0;i<2;i++)await callClaudeTool(grant('SUPER_ADMIN'),'mws_confirm',{confirmationId:p.confirmationId},ctx);
  assert.equal(writes().length,1);assert.deepEqual(writes()[0].body.ids,['k1','k2']);
+});
+
+test('connector: deleting hidden categories is Super Admin only, previewed, sent once',async()=>{
+ const calls=[],grant=kind=>({kind,displayName:'Δ',identity:{userId:'u1',companyId:'c1',sessionId:'s1',sessionVersion:1,kind,authorization:'Bearer n'}});
+ const native=async(g,r)=>{calls.push(r);return {ok:true,data:{ok:true,categories:['ΠΟΤΑ'],subcategories:[],keptCategories:['ΝΕΡΑ'],keptSubcategories:[],ids:['k1']}}};
+ const ctx={native,platform:{scoped:async()=>'Bearer scoped'},confirmations:createConfirmations()},name='mws_prepare_delete_hidden_categories';
+ assert.equal((await callClaudeTool(grant('OWNER'),name,{storeId:'st1'},ctx)).ok,false);assert.equal(calls.length,0);
+ const p=await callClaudeTool(grant('SUPER_ADMIN'),name,{storeId:'st1'},ctx);assert.equal(p.categoryCount,1);assert.deepEqual(p.keptCategories,['ΝΕΡΑ']);
+ const writes=()=>calls.filter(c=>c.path==='/api/owner-products/category-delete-hidden'&&c.body.preview===false);assert.equal(writes().length,0);
+ for(let i=0;i<2;i++)await callClaudeTool(grant('SUPER_ADMIN'),'mws_confirm',{confirmationId:p.confirmationId},ctx);
+ assert.equal(writes().length,1);assert.deepEqual(writes()[0].body.ids,['k1']);
 });
 
 test('KAT startup seed keeps the category somebody chose for an existing card',async()=>{
@@ -110,5 +121,24 @@ test('PostgreSQL: creates, moves, clears the store override, all or nothing, oth
   assert.deepEqual((await db.$queryRaw`SELECT "id" FROM "ProductCategory" WHERE "active" ORDER BY "id"`).map(r=>r.id).filter(id=>['cards','gone','ice','old','sys','x'].includes(id)),['cards','gone','sys','x']);
   assert.equal((await hideEmptyCategories(db,{companyId:'co',storeId:'st'})).ids.length,0);
   await assert.rejects(hideEmptyCategories(db,{companyId:'co',storeId:'st',preview:false}),{status:400});
+  // Οριστική διαγραφή: μόνο κρυμμένες χωρίς κανένα είδος, ούτε ανενεργό. Ό,τι γέμισε μετά την προεπισκόπηση μένει.
+  await db.$executeRaw`INSERT INTO "ProductCategory" ("id","companyId","name","active") VALUES ('h1','co','ΚΕΝΗ',false),('h2','co','ΜΕ ΑΝΕΝΕΡΓΟ',false),('h3','co','ΜΕ ΥΠΟ ΣΕ ΧΡΗΣΗ',false),('h4','co','ΓΕΜΙΣΕ',false),('v1','co','ΟΡΑΤΗ ΑΔΕΙΑ',true),('hx','other','ΞΕΝΗ',false),('h5','co','ΑΠΟΓΡΑΦΗ',false)`;
+  await db.$executeRaw`INSERT INTO "ProductSubcategory" ("id","companyId","categoryId","name","active") VALUES ('h1s','co','h1','ΥΠΟ',true),('h3s','co','h3','ΥΠΟ',false),('h3e','co','h3','ΑΔΕΙΑ',false),('v1s','co','v1','ΟΡΑΤΗ',true)`;
+  await db.$executeRaw`INSERT INTO "Product" ("id","companyId","categoryId","subcategoryId","active") VALUES ('dead','co','h2',NULL,false),('dead2','co',NULL,'h3s',false)`;
+  await db.$executeRawUnsafe(`CREATE TABLE "Stocktake"("companyId" text,"scopeType" text,"scopeJson" jsonb)`);
+  await db.$executeRaw`INSERT INTO "Stocktake" VALUES ('co','PARTIAL_CATEGORIES','{"categoryIds":["h5"]}'::jsonb)`;
+  const del=await deleteHiddenCategories(db,{companyId:'co',storeId:'st'}),has=id=>del.ids.includes(id);
+  for(const id of ['h1','h1s','h3e','h4'])assert.equal(has(id),true,id);
+  for(const id of ['h2','h3','h3s','h5','v1','v1s','hx','x','sys','cards'])assert.equal(has(id),false,id);
+  assert.ok(del.keptCategories.includes('ΜΕ ΑΝΕΝΕΡΓΟ')&&del.keptSubcategories.includes('ΜΕ ΥΠΟ ΣΕ ΧΡΗΣΗ › ΥΠΟ'));
+  const exists=async id=>(await db.$queryRaw`SELECT "id" FROM "ProductCategory" WHERE "id"=${id} UNION ALL SELECT "id" FROM "ProductSubcategory" WHERE "id"=${id}`).length>0;
+  assert.equal(await exists('h1'),true);
+  await db.$executeRaw`INSERT INTO "Product" ("id","companyId","categoryId") VALUES ('late','co','h4')`;
+  await deleteHiddenCategories(db,{companyId:'co',storeId:'st',ids:del.ids,preview:false,actorName:'T'});
+  for(const id of ['h1','h1s','h3e'])assert.equal(await exists(id),false,id);
+  for(const id of ['h2','h3','h3s','h4','h5','v1','v1s','hx','x','sys','cards'])assert.equal(await exists(id),true,id);
+  assert.equal((await deleteHiddenCategories(db,{companyId:'co',storeId:'st'})).ids.length,0);
+  assert.equal((await db.$queryRaw`SELECT 1 FROM "KioskAuditEvent" WHERE "sourceType"='CATEGORY_DELETE_HIDDEN'`).length,1);
+  await assert.rejects(deleteHiddenCategories(db,{companyId:'co',storeId:'st',preview:false}),{status:400});
  }finally{await db.$disconnect();await admin.$executeRawUnsafe(`DROP SCHEMA IF EXISTS "${schema}" CASCADE`).catch(()=>{});await admin.$disconnect()}
 });

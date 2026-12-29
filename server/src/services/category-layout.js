@@ -129,3 +129,49 @@ export async function hideEmptyCategories(prisma,{companyId,storeId,ids=null,pre
     return {ok:true,preview:false,...result};
   },{timeout:60000,maxWait:10000});
 }
+
+// Οριστική διαγραφή (εντολή ιδιοκτήτη 29/12/2026): ΜΟΝΟ ήδη κρυμμένες, χωρίς κανένα είδος (ούτε ανενεργό), εξαίρεση καταστήματος, συνοδευτικό ή απογραφή.
+// Κατηγορία σβήνεται μόνο αν σβήνονται και όλες οι υποκατηγορίες της. Οι σβησμένες γράφονται με τα ids τους στο ιστορικό.
+export async function deleteHiddenCategories(prisma,{companyId,storeId,ids=null,preview=true,actorId=null,actorName=null}){
+  if(!preview&&(!Array.isArray(ids)||!ids.length))throw refuse(400,"Λείπει η προεπισκόπηση.");
+  const audit=preview?null:await import("../kiosk-report-audit.js");
+  if(!preview)await audit.ensureKioskReportAuditSchema();
+  return prisma.$transaction(async tx=>{
+    await tx.$executeRaw`SELECT set_config('lock_timeout','5s',true),set_config('statement_timeout','30s',true)`;
+    if(!preview)await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${companyId+":category-layout"}))`;
+    const [store]=await tx.$queryRaw`SELECT "id" FROM "Store" WHERE "id"=${storeId} AND "companyId"=${companyId}`;
+    if(!store)throw refuse(404,"Δεν βρέθηκε το κατάστημα.");
+    // Το κλείδωμα εμποδίζει νέο είδος να μπει στην κατηγορία όσο γίνεται η διαγραφή.
+    if(!preview){
+      await tx.$queryRaw`SELECT "id" FROM "ProductCategory" WHERE "companyId"=${companyId} ORDER BY "id" FOR UPDATE`;
+      await tx.$queryRaw`SELECT "id" FROM "ProductSubcategory" WHERE "companyId"=${companyId} ORDER BY "id" FOR UPDATE`;
+    }
+    const cats=await tx.$queryRaw`SELECT "id","name","active" FROM "ProductCategory" WHERE "companyId"=${companyId} ORDER BY "name","id"`;
+    const subs=await tx.$queryRaw`SELECT s."id",s."categoryId",s."name",s."active" FROM "ProductSubcategory" s WHERE s."companyId"=${companyId} OR s."categoryId" IN (SELECT "id" FROM "ProductCategory" WHERE "companyId"=${companyId}) ORDER BY s."name",s."id"`;
+    const all=[...cats,...subs].map(r=>r.id);
+    const inUse=new Set((await tx.$queryRaw`SELECT "categoryId" AS id FROM "Product" WHERE "categoryId"=ANY(${all}::text[]) UNION SELECT "subcategoryId" FROM "Product" WHERE "subcategoryId"=ANY(${all}::text[])
+      UNION SELECT "categoryIdOverride" FROM "StoreProduct" WHERE "categoryIdOverride"=ANY(${all}::text[]) UNION SELECT "subcategoryIdOverride" FROM "StoreProduct" WHERE "subcategoryIdOverride"=ANY(${all}::text[])`).map(r=>r.id));
+    const [has]=await tx.$queryRaw`SELECT to_regclass('"StoreCategoryCompanion"')::text AS companion,to_regclass('"Stocktake"')::text AS stocktake`;
+    if(has.companion)for(const r of await tx.$queryRaw`SELECT "categoryId" FROM "StoreCategoryCompanion" WHERE "companyId"=${companyId}`)inUse.add(r.categoryId);
+    if(has.stocktake)for(const r of await tx.$queryRaw`SELECT DISTINCT x."id" FROM "Stocktake" st,unnest(${all}::text[]) AS x("id") WHERE st."companyId"=${companyId} AND st."scopeType"='PARTIAL_CATEGORIES' AND strpos(st."scopeJson"::text,x."id")>0`)inUse.add(r.id);
+    const allowed=preview?null:new Set(ids),catBy=new Map(cats.map(c=>[c.id,c]));
+    const free=r=>!inUse.has(r.id)&&!system(r.name)&&(!allowed||allowed.has(r.id));
+    const kids=new Map();for(const s of subs){if(!kids.has(s.categoryId))kids.set(s.categoryId,[]);kids.get(s.categoryId).push(s)}
+    const hiddenCats=cats.filter(c=>!c.active&&!system(c.name)),delCats=hiddenCats.filter(c=>free(c)&&(kids.get(c.id)||[]).every(s=>!inUse.has(s.id)&&(!allowed||allowed.has(s.id))));
+    const gone=new Set(delCats.map(c=>c.id));
+    const hiddenSubs=subs.filter(s=>catBy.has(s.categoryId)&&(!s.active||!catBy.get(s.categoryId).active)&&!system(s.name)),delSubs=subs.filter(s=>gone.has(s.categoryId)||(hiddenSubs.includes(s)&&!s.active&&free(s)));
+    const label=s=>`${catBy.get(s.categoryId).name} › ${s.name}`,subGone=new Set(delSubs.map(s=>s.id));
+    const result={categories:delCats.map(c=>c.name),subcategories:delSubs.map(label),
+      keptCategories:hiddenCats.filter(c=>!gone.has(c.id)).map(c=>c.name),keptSubcategories:hiddenSubs.filter(s=>!subGone.has(s.id)).map(label)};
+    if(preview)return {ok:true,preview:true,...result,ids:[...delCats,...delSubs].map(r=>r.id)};
+    // Οι έλεγχοι ξαναγίνονται μέσα στις ίδιες τις διαγραφές. Αν κάτι άλλαξε, δεν σβήνεται τίποτα.
+    if(delSubs.length){const n=await tx.$executeRaw`DELETE FROM "ProductSubcategory" s WHERE s."id"=ANY(${delSubs.map(s=>s.id)}::text[]) AND NOT EXISTS (SELECT 1 FROM "Product" p WHERE p."subcategoryId"=s."id")`;
+      if(Number(n)!==delSubs.length)throw refuse(409,"Κάποια υποκατηγορία άλλαξε στο μεταξύ. Δεν διαγράφηκε τίποτα.")}
+    if(delCats.length){const n=await tx.$executeRaw`DELETE FROM "ProductCategory" c WHERE c."companyId"=${companyId} AND c."active"=false AND c."id"=ANY(${delCats.map(c=>c.id)}::text[]) AND NOT EXISTS (SELECT 1 FROM "Product" p WHERE p."categoryId"=c."id")`;
+      if(Number(n)!==delCats.length)throw refuse(409,"Κάποια κατηγορία άλλαξε στο μεταξύ. Δεν διαγράφηκε τίποτα.")}
+    await audit.insertKioskAuditEvent({companyId,storeId,eventType:"PRODUCT_CATEGORY_LAYOUT",sourceType:"CATEGORY_DELETE_HIDDEN",actorId,actorName,quantity:delCats.length+delSubs.length,
+      reason:`Οριστική διαγραφή κρυμμένων κατηγοριών: ${delCats.length} κατηγορίες, ${delSubs.length} υποκατηγορίες`,
+      details:{categories:delCats.map(({id,name})=>({id,name})),subcategories:delSubs.map(({id,categoryId,name})=>({id,categoryId,name}))}},tx);
+    return {ok:true,preview:false,...result};
+  },{timeout:60000,maxWait:10000});
+}

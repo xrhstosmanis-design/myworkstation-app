@@ -41,6 +41,10 @@ Branch `feat/excise-line-allocate-20261228`. Η γραμμή ΕΦΚ μοιράζ
 
 Branch `claude/epsilon-tm-lines-1798445652`. 8 πρόχειρα ΠΑΝΟΡΜΟΥ (094031399). [Checkpoint](CHANGES/2026-12-28-epsilon-tm-lines.md)
 
+## 29/12/2026 — Οριστική διαγραφή κρυμμένων κατηγοριών · ASSIGNED Claude · AWAITING LAB
+
+Branch `claude/category-delete-empty`. Daily Bite. [Checkpoint](CHANGES/2026-12-29-category-delete-hidden.md)
+
 ## 29/12/2026 — Διάταξη κατηγοριών με σύντομους κωδικούς · ASSIGNED Claude · AWAITING LAB
 
 Branch `feature/category-layout-short-ids`. Daily Bite: 8.432 είδη. [Checkpoint](CHANGES/2026-12-29-category-layout-short-ids.md)
