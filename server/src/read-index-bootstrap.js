@@ -8,7 +8,10 @@ export const READ_INDEXES=Object.freeze([
   {name:'StoreOperatorAudit_cost_correction_idx',table:'StoreOperatorAudit',
     on:`("storeId") WHERE "eventType"='PURCHASE_HISTORICAL_COST_CORRECTED'`},
   {name:'StockMovement_pack_correction_idx',table:'StockMovement',
-    on:`("storeId","productId") WHERE "movementType"='PURCHASE_PACK_CORRECTION'`}
+    on:`("storeId","productId") WHERE "movementType"='PURCHASE_PACK_CORRECTION'`},
+  // 30/12/2026: κάθε έλεγχος προχείρου ψάχνει το myDATA του· χωρίς ευρετήριο ξεδιπλώνεται όλο το XML του καταστήματος (~1 δευτ. ανά πρόχειρο).
+  {name:'MyDataInboundDocument_draft_order_idx',table:'MyDataInboundDocument',
+    on:`(("rawPayload"->>'mydataDraftOrderId')) WHERE "rawPayload"->>'mydataDraftOrderId' IS NOT NULL`}
 ]);
 
 export async function ensureReadIndexes(db,{indexes=READ_INDEXES,log=console}={}){
