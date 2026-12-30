@@ -2,6 +2,10 @@
 
 Συνέχεια του [`ACTIVE_WORK_2026.md`](ACTIVE_WORK_2026.md), που έφτασε τα ~460 KB και παραμένει **ανέπαφο ιστορικό** (358 εγγραφές έως 18/12/2026). Εφαρμογή του κοινού κανόνα συνέχειας στο [`COMMON_WORK_RULE.md`](../docs/roadmap/COMMON_WORK_RULE.md): όταν το Markdown μεγαλώσει, συνεχίζουμε σε νέο αρχείο με σύνδεσμο προς το προηγούμενο.
 
+## 30/12/2026 — Μαζικό πέρασμα παλιών τιμολογίων · ASSIGNED Claude · AWAITING LAB
+
+Branch `fix/expense-mydata-amounts-20261230`. ΠΑΝΟΡΜΟΥ Αύγουστος–Οκτώβριος. LAB NOT TESTED. [Checkpoint](CHANGES/2026-12-30-bulk-past-invoices.md)
+
 ## 30/12/2026 — Βίντεο του Audit από τον σύνδεσμο Claude · ASSIGNED Claude · AWAITING CI
 
 Branch `claude/connector-video-audit-20261230`. `mws_video_events`, `mws_video_clip`. LAB NOT TESTED. [Checkpoint](CHANGES/2026-12-30-connector-video-audit.md)

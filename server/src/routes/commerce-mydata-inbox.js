@@ -705,7 +705,7 @@ router.get("/documents/mydata/orders/:orderId/local-prefill",requireCompanyModul
 // 22/12/2026: κάλυψη γραμμών myDATA (Claude, μόνο ανάγνωση): ποια εισερχόμενα δεν έχουν γραμμές, ανά πάροχο, και γιατί.
 router.get("/documents/mydata/coverage",requireCompanyModule("DOCUMENTS"),async(req,res,next)=>{try{
   connectorOwnerOnly(req);
-  const q=z.object({storeId:z.string().min(1).max(160),from:z.string().regex(/^\d{4}-\d{2}-\d{2}$/),to:z.string().regex(/^\d{4}-\d{2}-\d{2}$/)}).parse(req.query||{});
+  const q=z.object({storeId:z.string().min(1).max(160),from:z.string().regex(/^\d{4}-\d{2}-\d{2}$/),to:z.string().regex(/^\d{4}-\d{2}-\d{2}$/),undrafted:z.literal("1").optional()}).parse(req.query||{});
   const storeId=await connectorStore(req,q.storeId);
   if(q.from>q.to||(Date.parse(q.to)-Date.parse(q.from))>93*86400000)throw syncError("Διάστημα έως 93 ημέρες.",400);
   await ensureSchema();
@@ -756,7 +756,8 @@ router.get("/documents/mydata/coverage",requireCompanyModule("DOCUMENTS"),async(
   res.json({storeId,from:q.from,to:q.to,total,withLines,missing:missing.length,notNeeded,archived,
     coveragePercent:total-notNeeded-archived>0?Math.round(withLines*1000/(total-notNeeded-archived))/10:null,
     byProvider:[...byHost.values()].sort((a,b)=>b.missing-a.missing||b.documents-a.documents),
-    documents:missing.slice(0,200),truncated:missing.length>200||rows.length>=3000});
+    // undrafted=1: μόνο όσα δεν έχουν ακόμα πρόχειρο, χωρίς το όριο των 200 (μαζική δημιουργία προχείρων).
+    documents:q.undrafted?missing.filter(d=>!d.orderId):missing.slice(0,200),truncated:(!q.undrafted&&missing.length>200)||rows.length>=3000});
 }catch(error){next(error)}});
 
 router.post("/documents/mydata/orders/:orderId/local-prefill",requireCompanyModule("DOCUMENTS"),requireCompanyModule("INVENTORY"),async(req,res,next)=>{try{
