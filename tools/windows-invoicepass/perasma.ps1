@@ -662,6 +662,17 @@ function Search-Item($win, [int]$procId, $line) {
   }
   throw "Διάλεξα «$name» και η φόρμα δείχνει «$($c.Name)». Δεν πρόσθεσα τη γραμμή."
 }
+# Δύο κάρτες με το ίδιο barcode (ΚΑΤ 30/12/2026, MONO CREATINE RASPBERRY): είναι το ίδιο προϊόν. Παίρνει αυτήν από όπου φεύγουν οι πωλήσεις, δηλαδή τη μόνη με αρνητική αποθήκη.
+# Αλλιώς τη μόνη με το ίδιο όνομα, αλλιώς τη μόνη με τον κωδικό του τιμολογίου. Αν δεν ξεχωρίζει, -1.
+function Twin-Pick($cells, $line, [string]$bc) {
+  $cells = @($cells); if ($cells.Count -lt 2) { return -1 }
+  foreach ($c in $cells) { if (@("$($c['BARCODE'])" -split '[,;\s]+') -notcontains $bc) { return -1 } }
+  $all = 0..($cells.Count - 1); $code = Code-Key "$($line.Code)"
+  $sold = @($all | Where-Object { $n = Num "$($cells[$_]['Αποθήκη'])"; $null -ne $n -and $n -lt 0 }); if ($sold.Count -eq 1) { return $sold[0] }
+  $same = @($all | Where-Object { (Plain "$($cells[$_]['Περιγραφή'])") -eq (Plain "$($line.Name)") }); if ($same.Count -eq 1) { return $same[0] }
+  if ($code) { $own = @($all | Where-Object { @("$($cells[$_]['Κωδικός τιμολόγιο'])" -split '[,\s]+' | Where-Object { $_ } | ForEach-Object { Code-Key $_ }) -contains $code }); if ($own.Count -eq 1) { return $own[0] } }
+  return -1
+}
 function Load-Card($win, [int]$procId, $line) {
   # Αν τα barcodes του είδους είναι σε δύο κάρτες, προτιμά αυτήν με ακριβώς το ίδιο όνομα
   # Exact: από φωτογραφία, όπου μπορεί να γράψει κωδικό ή όνομα. Δέχεται μόνο κάρτα με ακριβώς το ίδιο όνομα, αλλιώς δοκιμάζει το επόμενο.
@@ -691,8 +702,18 @@ function Load-Card($win, [int]$procId, $line) {
             if ($hit.Count -ne 1) { Log "   $($bc): η λίστα έχει $($opts.Count) είδη και $($hit.Count) με αυτό το όνομα"; [IpWin2]::Shut($pick[0]); Start-Sleep -Seconds 1; if ([IpWin2]::IsWindowVisible($pick[0])) { throw 'Η λίστα επιλογής είδους δεν έκλεισε.' }; break }
             Click-Element $pick[0] $hit[0].El; Start-Sleep -Milliseconds 500; $opts = @($hit[0].Cells)
           }
+          if (-not $exact) {
+            $list = @(Grid $pick[0] 'Περιγραφή'); $at = Twin-Pick @($list | ForEach-Object { $_.Cells }) $line "$bc"
+            if ($at -ge 0) {
+              $mine = "$($list[$at].Cells['Περιγραφή'])".Trim(); $rest = @(0..($list.Count - 1) | Where-Object { $_ -ne $at } | ForEach-Object { "$($list[$_].Cells['Περιγραφή'])".Trim() }) -join ', '
+              Log "   Δύο κάρτες με barcode $($bc): παίρνω «$mine» (αποθήκη $($list[$at].Cells['Αποθήκη'])), όχι «$rest»" 'Yellow'
+              $script:twins += "$mine | $bc | και στην κάρτα «$rest»"
+              $line.Name = $mine; $line | Add-Member -NotePropertyName Twin -NotePropertyValue $true -Force
+              Click-Element $pick[0] $list[$at].El; Start-Sleep -Milliseconds 500; $opts = @($list[$at].Cells)
+            }
+          }
           $names = @($opts | ForEach-Object { "$($_['Περιγραφή'])".Trim() } | Select-Object -Unique)
-          if ($names.Count -ne 1 -or -not (Name-Fits $names[0] $line.Name)) { throw "Η λίστα επιλογής για το $bc έχει: $($names -join ', '). Δεν διάλεξα." }
+          if ($names.Count -ne 1 -or -not (Name-Fits $names[0] $line.Name)) { [IpWin2]::Shut($pick[0]); Start-Sleep -Seconds 1; $aside = ''; if (-not [IpWin2]::IsWindowVisible($pick[0])) { $aside = 'ΑΚΡΗ: ' }; throw "$($aside)Η λίστα επιλογής για το $bc έχει: $($names -join ', '). Δεν διάλεξα." }
           $ok = @([IpWin2]::Kids($pick[0]) | Where-Object { $_.Cls -like '*.BUTTON.*' -and $_.Text.Trim() -eq 'Επιλογή' })
           if ($ok.Count -ne 1) { throw 'Δεν βρήκα το κουμπί «Επιλογή».' }
           Safe-Press $ok[0]; Start-Sleep -Seconds 1; continue
@@ -796,7 +817,7 @@ function Want-Code([string]$has, [string]$new, [string]$card) {
 }
 function Sync-Code($win, [int]$procId, $line, $row) {
   $has = "$($row['ΚΩΔ'])".Trim(); $card = "$($row['Περιγραφή'])".Trim()
-  $want = Want-Code $has "$($line.Code)" $card
+  $want = Want-Code $has $(if ($line.Twin) { '' } else { "$($line.Code)" }) $card  # Ο κωδικός μένει στη δίδυμη κάρτα: όχι ο ίδιος σε δύο
   if ($want -eq $has) { return }
   $no = Write-Code $win $procId $line $has $want
   if ($no) { $script:warn += "$Supplier | $card | $want | $no"; return }
@@ -1833,7 +1854,7 @@ Write-Host "InvoicePass, $($Batch.Store). Θα περαστούν $($Invoices.Co
 foreach ($v in $Invoices) { Write-Host "   $($v.Label) $($v.Number) ($($v.Date)): $(@($v.Lines).Count) είδη, $(Dec ([decimal]$v.Gross)) €" }
 Write-Host 'Μην αγγίξεις ποντίκι και πληκτρολόγιο μέχρι να γράψει «Τέλος».'
 if (-not $Auto) { $null = Read-Host 'Να περαστούν; Πάτα Enter για Ναι. Αλλιώς κλείσε αυτό το παράθυρο' }
-$sw = [Diagnostics.Stopwatch]::StartNew(); $opened = @(); $done = @(); $resumed = $null; $aside = @(); $warn = @(); $rises = [ordered]@{}; $dearer = [ordered]@{}; $wrote = @(); $vats = @(); $vatGap = [decimal]0; $already = 0
+$sw = [Diagnostics.Stopwatch]::StartNew(); $opened = @(); $done = @(); $resumed = $null; $aside = @(); $warn = @(); $twins = @(); $rises = [ordered]@{}; $dearer = [ordered]@{}; $wrote = @(); $vats = @(); $vatGap = [decimal]0; $already = 0
 try {
   $all = Owned '*| *BackOffice*| *Kiosk Manager'
   $main = @($all | Where-Object { ((([IpWin2]::Text($_)) -split '\|')[0]).Trim() -match $Batch.StoreRegex })
@@ -1909,6 +1930,7 @@ if ($done.Count) {
 }
 $warn = @($warn | Select-Object -Unique)
 if ($wrote.Count) { Log ''; Log "ΚΩΔΙΚΟΙ ΠΡΟΜΗΘΕΥΤΗ ΠΟΥ ΕΓΡΑΨΑ: $($wrote.Count)" 'Green'; foreach ($x in $wrote) { Log "   $x" } }
+$twins = @($twins | Select-Object -Unique); if ($twins.Count) { Log ''; Log "ΔΙΠΛΕΣ ΚΑΡΤΕΣ ΜΕ ΙΔΙΟ BARCODE: $($twins.Count)" 'Yellow'; foreach ($x in $twins) { Log "   $x" } }
 if ($warn.Count) { Log ''; Log "ΚΩΔΙΚΟΙ ΠΡΟΜΗΘΕΥΤΗ ΠΟΥ ΔΕΝ ΓΡΑΦΤΗΚΑΝ: $($warn.Count)" 'Yellow'; foreach ($x in $warn) { Log "   $x" } }
 if ($rises.Count) { Log ''; Log "ΑΚΡΙΒΥΝΑΝ, ΕΛΕΓΞΕ ΤΗ ΛΙΑΝΙΚΗ: $($rises.Count)" 'Yellow'; foreach ($x in $rises.Values) { Log "   $x" } }
 if ($vats.Count) { Log ''; Log "ΑΛΛΟΣ ΦΠΑ ΣΤΗΝ ΚΑΡΤΑ: $($vats.Count)" 'Yellow'; foreach ($x in $vats) { Log "   $x" } }

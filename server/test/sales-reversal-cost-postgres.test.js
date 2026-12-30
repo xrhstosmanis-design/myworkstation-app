@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import {greeceDateInput,greeceRangeDate} from '../../shared/greece-time.mjs';
+import {readSaleRecipeCosts} from '../src/services/recipe-cost.js';
 import {optionalSalesCalendar,salesReportCalendar} from '../src/services/sales-report-calendar.js';
 
 test('native sales summary and drilldown preserve original-date reversal cost and unknown originals',{
@@ -56,9 +57,9 @@ test('native sales summary and drilldown preserve original-date reversal cost an
 
    const handlers=new Map(),router={use(){},get(path,handler){handlers.set(path,handler)}};
    const source=await readFile(new URL('../src/routes/kiosk-reports-sales-v4.js',import.meta.url),'utf8');
-   const {readSalesAnalysisReport}=new Function('Router','prisma','greeceDateInput','greeceRangeDate','optionalSalesCalendar','salesReportCalendar',
+   const {readSalesAnalysisReport}=new Function('Router','prisma','greeceDateInput','greeceRangeDate','optionalSalesCalendar','salesReportCalendar','readSaleRecipeCosts',
     source.replace(/^import .*;\s*$/gm,'').replace(/export default router;?/,'').replace(/^export /gm,'')+'\nreturn {readSalesAnalysisReport};'
-   )(()=>router,db,greeceDateInput,greeceRangeDate,optionalSalesCalendar,salesReportCalendar);
+   )(()=>router,db,greeceDateInput,greeceRangeDate,optionalSalesCalendar,salesReportCalendar,readSaleRecipeCosts);
    const summary=day=>readSalesAnalysisReport({
     companyId:'c',storeId:'s',from:new Date(day+'T00:00Z'),to:new Date(new Date(day+'T00:00Z').getTime()+86400000)
    },{db});
@@ -106,6 +107,15 @@ test('native sales summary and drilldown preserve original-date reversal cost an
     assert.equal(drill.items[0].margin,null);
     assert.equal(drill.items[0].supplierName,null);
    }
+   // Συνταγή: το κόστος της πώλησης είναι όσα υλικά ξόδεψε (με την καστανή ζάχαρη), όχι το κόστος της κάρτας (3).
+   await db.$executeRawUnsafe(`CREATE TEMP TABLE "PreparationStockConsumption" ("companyId" text,"saleId" text,"sourceProductId" text,"ingredientProductId" text,"quantity" numeric,"unit" text) ON COMMIT DROP`);
+   await db.$executeRawUnsafe(`INSERT INTO "Product" VALUES ('sugar','c','Sugar','SG','KG',NULL,NULL,2)`);
+   await sale('recipe-sale','2032-01-18',{product:'fallback'});
+   await db.$executeRawUnsafe(`INSERT INTO "PreparationStockConsumption" VALUES ('c','recipe-sale','fallback','sugar',0.5,'KG')`);
+   const recipeDay=await summary('2032-01-18'),recipeDrill=await detail('2032-01-18','fallback');
+   assert.deepEqual([recipeDay.items[0].costValue,recipeDay.totalProfit,recipeDrill.items[0].unitCost,recipeDrill.items[0].profit],[1,9,1,9]);
+   assert.equal(recipeDay.items[0]._hasConsumption,undefined);assert.equal(recipeDrill.items[0]._hasConsumption,undefined);
+
    await sale('catalog-only','2032-01-20',{product:'fallback'});
    const fallback=await summary('2032-01-20');
    assert.equal(fallback.totalCost,3);

@@ -27,6 +27,9 @@ test('store recipes: preview writes nothing, one approval links purchase cards a
    'CREATE TEMP TABLE "StoreProduct" ("id" TEXT,"storeId" TEXT,"productId" TEXT,"active" BOOLEAN,"currentStock" NUMERIC)',
    'CREATE TEMP TABLE "PreparationProductSettings" ("companyId" TEXT,"productId" TEXT,"preparationEnabled" BOOLEAN,"recipeProfileVersion" INTEGER,"updatedAt" TIMESTAMPTZ)',
    'CREATE TEMP TABLE "PreparationRecipeLine" ("id" TEXT,"companyId" TEXT,"productId" TEXT,"ingredientProductId" TEXT,"quantity" NUMERIC(14,4),"unit" TEXT,"automatic" BOOLEAN)',
+   'CREATE TEMP TABLE "ManagementModifierGroup" ("id" TEXT,"companyId" TEXT,"description" TEXT,"active" BOOLEAN)','CREATE TEMP TABLE "ManagementModifier" ("id" TEXT,"companyId" TEXT,"groupId" TEXT,"description" TEXT,"active" BOOLEAN)',
+   'CREATE TEMP TABLE "PreparationModifierConsumption" ("id" TEXT,"companyId" TEXT,"modifierId" TEXT,"ingredientProductId" TEXT,"quantity" NUMERIC(14,4),"unit" TEXT,"multiplierMode" TEXT)',
+   `INSERT INTO "ManagementModifierGroup" VALUES ('g1','c1','ΖΑΧΑΡΗ',true),('g2','c2','ΖΑΧΑΡΗ',true)`,`INSERT INTO "ManagementModifier" VALUES ('brown','c1','g1','ΚΑΣΤΑΝΗ ΖΑΧΑΡΗ',true),('foreign','c2','g2','ΚΑΣΤΑΝΗ ΖΑΧΑΡΗ',true)`,
    'CREATE TEMP TABLE "StoreOperatorAudit" ("id" TEXT,"companyId" TEXT,"storeId" TEXT,"operatorId" TEXT,"actorId" TEXT,"eventType" TEXT,"details" JSONB)',
    `INSERT INTO "Store" VALUES ('s1','c1',true),('s2','c1',true),('sx','c2',true)`,
    `INSERT INTO "Product" VALUES ('drink','c1','CAPPUCCINO','D1','PIECE',true),('shared','c1','ΚΟΙΝΟ','D2','PIECE',true),
@@ -87,6 +90,12 @@ test('store recipes: preview writes nothing, one approval links purchase cards a
    const late=await callClaudeTool(grant(),'mws_confirm',{confirmationId:b.confirmationId},ctx);assert.equal(late.ok,false);assert.match(late.reason,/άλλαξαν/);
    const off=await run({contents:[{materialProductId:null,stockProductId:'lid',quantity:0,unit:'PCS'}]});await callClaudeTool(grant(),'mws_confirm',{confirmationId:off.confirmationId},ctx);
    assert.deepEqual(await at('lid',1,'PCS'),['lid',1]);
+   const sugar=quantity=>run({modifiers:[{modifierId:'brown',ingredientProductId:'bag',quantity,unit:'GR'}]}),spent=async()=>Number((await tx.$queryRawUnsafe('SELECT COALESCE(SUM("quantity"),0) AS q FROM "PreparationModifierConsumption"'))[0].q);
+   const m=await sugar(8);assert.equal(m.ok,true,m.reason);assert.deepEqual(m.modifiers,[{name:'ΖΑΧΑΡΗ · ΚΑΣΤΑΝΗ ΖΑΧΑΡΗ',before:'δεν ξόδευε τίποτα',after:'ESPRESSO 1KG 8 GR'}]);assert.equal(await spent(),0,'preview writes nothing');
+   assert.equal((await callClaudeTool(grant(),'mws_confirm',{confirmationId:m.confirmationId},ctx)).modifiers,1);assert.equal(await spent(),8);
+   await callClaudeTool(grant(),'mws_confirm',{confirmationId:(await sugar(4)).confirmationId},ctx);assert.equal(await spent(),4,'replaces, never adds');
+   assert.match((await run({modifiers:[{modifierId:'foreign',ingredientProductId:'bag',quantity:8,unit:'GR'}]})).reason,/Δεν βρέθηκε η επιλογή/);
+   assert.match((await run({modifiers:[{modifierId:'brown',ingredientProductId:'bag',quantity:8,unit:'ML'}]})).reason,/δεν μετατρέπεται/);
    user={id:'e1',companyId:'c1',role:'EMPLOYEE'};assert.equal((await native(null,{method:'GET',path:'/api/management/preparation/stores/s1/setup'})).status,403);
    user={id:'o2',companyId:'c2',role:'OWNER'};assert.equal((await native(null,{method:'GET',path:'/api/management/preparation/stores/s1/setup'})).status,404);
   }finally{server.closeAllConnections?.();server.close()}
