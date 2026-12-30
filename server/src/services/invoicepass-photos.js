@@ -250,7 +250,7 @@ export const goodMark = v => /^\d{10,20}$/.test(v ?? '');
 // Όταν το Kiosk Manager ξέρει όλους τους κωδικούς του τιμολογίου, φτιάχνει μόνο του το πρόχειρο με τις δικές του κάρτες και τεμάχια. Τότε ο χρήστης δεν διαλέγει τίποτα (30/12/2026).
 export const kioskKnows = (p, mark) => goodMark(mark) && p.lines.length > 0 && p.lines.every(l => l.known === true && l.code && l.net > 0);
 export const kioskMatch = (p, match, mark) => !kioskKnows(p, mark) ? match : match.map(m => m.state === 'FOUND' && m.by ? m : {...m, state: 'KIOSK', card: null, likely: undefined, near: [...(m.card ? [m.card] : []), ...m.near]});
-export function photoInvoice(p, match, {why = [], barcodes = new Map(), twins = new Set(), mark = null} = {}) {
+export function photoInvoice(p, match, {why = [], barcodes = new Map(), twins = new Set(), mark = null, kilos = true} = {}) {
   const stop = [...why], ask = [], cards = new Map(), number = numberOf(p.number), kiosk = kioskKnows(p, mark);
   if (!number) stop.push(`δεν είναι βέβαιος ο αριθμός (${p.number ?? 'κενό'})`);
   p.lines.forEach((l, i) => {
@@ -262,14 +262,16 @@ export function photoInvoice(p, match, {why = [], barcodes = new Map(), twins = 
     if (m?.state !== 'FOUND') {stop.push(m?.state === 'CREATE' ? `θέλει νέο είδος: ${l.name}` : `δεν έχει κάρτα: ${l.name}`); return;}
     if (twins.has(m.card.name)) {stop.push(`υπάρχουν δύο κάρτες με το ίδιο όνομα: ${m.card.name}`); return;}
     const c = cards.get(m.card.name) ?? {name: m.card.name, code: m.card.code, qty: 0, net: 0, cost: m.card.cost ?? 0, sup: String(l.code ?? '').trim().slice(0, 80), vat: l.vatRate};
-    c.qty += (l.quantity ?? 0) * (m.pieces || 1); c.net += l.net ?? 0; cards.set(m.card.name, c);
+    c.qty += (l.quantity ?? 0) * (m.pieces || 1); c.net += l.net ?? 0; c.kilos = (c.kilos ?? true) && Boolean(l.byWeight) && (m.pieces || 1) === 1; cards.set(m.card.name, c);
   });
   if (stop.length) return {why: stop, ask, invoice: null};
   const rows = [...cards.values()].map(c => ({...c, total: r2(c.net)})), diff = r2(p.net - rows.reduce((s, c) => s + c.total, 0));
   if (diff) {if (Math.abs(diff) > 0.05) stop.push('οι γραμμές δεν βγάζουν την καθαρή αξία'); else {const big = rows.reduce((a, b) => (b.total > a.total ? b : a)); big.total = r2(big.total + diff);}}
   for (const c of rows) {
     if (c.kiosk) continue;
-    c.qty = Math.round(c.qty * 1000) / 1000; if (!Number.isInteger(c.qty) || c.qty <= 0) stop.push(`ποσότητα ${c.qty}: ${c.name}`);
+    c.qty = Math.round(c.qty * 1000) / 1000; // Ζυγισμένα (σακούλες 5,645 κιλά, Βούλα 30/12/2026): περνούν σε κιλά, όπως τα έχει η κάρτα τους
+    if (!(c.qty > 0) || (!Number.isInteger(c.qty) && !c.kilos)) stop.push(`ποσότητα ${c.qty}: ${c.name}`);
+    else if (!Number.isInteger(c.qty) && !kilos) stop.push(`${c.name} σε κιλά: θέλει τη νέα έκδοση, πάτα «Έλεγχος τώρα»`);
     const price = c.net / c.qty; if (c.cost > 0 && (price / c.cost > 1.67 || price / c.cost < 0.6)) ask.push(`${c.name}: ${price.toFixed(2)} € το τεμάχιο, ενώ στην κάρτα είναι ${c.cost.toFixed(2)} €. Μήπως είναι άλλα τα τεμάχια;`);
   }
   if (stop.length) return {why: stop, ask, invoice: null};
