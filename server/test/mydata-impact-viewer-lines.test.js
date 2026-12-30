@@ -37,3 +37,20 @@ test('refuses another document, other issuer, totals mismatch or bad VAT',()=>{
   assert.equal(parseImpactViewerLines(page([{...crate,'Καθαρή Αξία':'12.92'}]),ctx),null);
   assert.equal(parseImpactViewerLines('<html></html>',ctx),null);
 });
+
+// 30/12/2026 (ΠΤΠ1 8238): the «Εμπορική Προβολή» table prints the column titles «Ποσότητα»,
+// «Καθαρή Αξία», «Ποσό ΦΠΑ» before the lines; each line then starts with «ΑΑ Γραμμής».
+test('column titles of the commercial table do not join the first line',()=>{
+  const titles=`<table><tr><th>Κωδικός</th><th>Περιγραφή</th><th>Ποσότητα</th><th>M.M.</th><th>Καθαρή Αξία</th><th>Σύνολο Εκπτώσεων</th><th>Ποσό ΦΠΑ</th><th>13,00%</th></tr></table>`;
+  const numbered=lines=>lines.map((l,i)=>({'ΑΑ Γραμμής':String(i+1),...l}));
+  const soda={'Κωδικός Είδους':'050080','Περιγραφή Είδους':'ΣΟΔΑ ΔΟΚΙΜΗΣ','Ποσότητα':'3,0000','Καθαρή Αξία':'9,89','Κατηγορία ΦΠΑ':'2','Ποσό ΦΠΑ':'1,29'};
+  const cola={...soda,'Κωδικός Είδους':'050081','Περιγραφή Είδους':'ΚΟΛΑ ΔΟΚΙΜΗΣ','Ποσότητα':'6,0000','Καθαρή Αξία':'7,95','Ποσό ΦΠΑ':'1,03'};
+  const html=page(numbered([soda,cola])).replace('<table>',titles+'<table>');
+  const groups=[{rate:13,net:17.84,vat:2.32,category:2}];
+  assert.deepEqual(parseImpactViewerLines(html,{...ctx,groups})?.map(l=>[l.itemCode,l.quantity,l.netValue,l.vatAmount]),
+    [['050080',3,9.89,1.29],['050081',6,7.95,1.03]]);
+  // Without «ΑΑ Γραμμής» the titles still make the page unreadable, as before.
+  assert.equal(parseImpactViewerLines(page([soda,cola]).replace('<table>',titles+'<table>'),{...ctx,groups}),null);
+  // Totals are still checked.
+  assert.equal(parseImpactViewerLines(html,{...ctx,groups:[{rate:13,net:17.85,vat:2.32,category:2}]}),null);
+});
