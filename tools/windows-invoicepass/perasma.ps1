@@ -707,7 +707,7 @@ function Load-Card($win, [int]$procId, $line) {
             if ($at -ge 0) {
               $mine = "$($list[$at].Cells['Περιγραφή'])".Trim(); $rest = @(0..($list.Count - 1) | Where-Object { $_ -ne $at } | ForEach-Object { "$($list[$_].Cells['Περιγραφή'])".Trim() }) -join ', '
               Log "   Δύο κάρτες με barcode $($bc): παίρνω «$mine» (αποθήκη $($list[$at].Cells['Αποθήκη'])), όχι «$rest»" 'Yellow'
-              $script:warn += "$Supplier | $mine | $($line.Code) | ίδιο barcode $bc και στην κάρτα «$rest»"
+              $script:twins += "$mine | $bc | και στην κάρτα «$rest»"
               $line.Name = $mine; $line | Add-Member -NotePropertyName Twin -NotePropertyValue $true -Force
               Click-Element $pick[0] $list[$at].El; Start-Sleep -Milliseconds 500; $opts = @($list[$at].Cells)
             }
@@ -1854,7 +1854,7 @@ Write-Host "InvoicePass, $($Batch.Store). Θα περαστούν $($Invoices.Co
 foreach ($v in $Invoices) { Write-Host "   $($v.Label) $($v.Number) ($($v.Date)): $(@($v.Lines).Count) είδη, $(Dec ([decimal]$v.Gross)) €" }
 Write-Host 'Μην αγγίξεις ποντίκι και πληκτρολόγιο μέχρι να γράψει «Τέλος».'
 if (-not $Auto) { $null = Read-Host 'Να περαστούν; Πάτα Enter για Ναι. Αλλιώς κλείσε αυτό το παράθυρο' }
-$sw = [Diagnostics.Stopwatch]::StartNew(); $opened = @(); $done = @(); $resumed = $null; $aside = @(); $warn = @(); $rises = [ordered]@{}; $dearer = [ordered]@{}; $wrote = @(); $vats = @(); $vatGap = [decimal]0; $already = 0
+$sw = [Diagnostics.Stopwatch]::StartNew(); $opened = @(); $done = @(); $resumed = $null; $aside = @(); $warn = @(); $twins = @(); $rises = [ordered]@{}; $dearer = [ordered]@{}; $wrote = @(); $vats = @(); $vatGap = [decimal]0; $already = 0
 try {
   $all = Owned '*| *BackOffice*| *Kiosk Manager'
   $main = @($all | Where-Object { ((([IpWin2]::Text($_)) -split '\|')[0]).Trim() -match $Batch.StoreRegex })
@@ -1930,6 +1930,7 @@ if ($done.Count) {
 }
 $warn = @($warn | Select-Object -Unique)
 if ($wrote.Count) { Log ''; Log "ΚΩΔΙΚΟΙ ΠΡΟΜΗΘΕΥΤΗ ΠΟΥ ΕΓΡΑΨΑ: $($wrote.Count)" 'Green'; foreach ($x in $wrote) { Log "   $x" } }
+$twins = @($twins | Select-Object -Unique); if ($twins.Count) { Log ''; Log "ΔΙΠΛΕΣ ΚΑΡΤΕΣ ΜΕ ΙΔΙΟ BARCODE: $($twins.Count)" 'Yellow'; foreach ($x in $twins) { Log "   $x" } }
 if ($warn.Count) { Log ''; Log "ΚΩΔΙΚΟΙ ΠΡΟΜΗΘΕΥΤΗ ΠΟΥ ΔΕΝ ΓΡΑΦΤΗΚΑΝ: $($warn.Count)" 'Yellow'; foreach ($x in $warn) { Log "   $x" } }
 if ($rises.Count) { Log ''; Log "ΑΚΡΙΒΥΝΑΝ, ΕΛΕΓΞΕ ΤΗ ΛΙΑΝΙΚΗ: $($rises.Count)" 'Yellow'; foreach ($x in $rises.Values) { Log "   $x" } }
 if ($vats.Count) { Log ''; Log "ΑΛΛΟΣ ΦΠΑ ΣΤΗΝ ΚΑΡΤΑ: $($vats.Count)" 'Yellow'; foreach ($x in $vats) { Log "   $x" } }
