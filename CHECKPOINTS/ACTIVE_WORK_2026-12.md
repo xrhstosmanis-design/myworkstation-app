@@ -14,6 +14,10 @@ Branch `docs/claude-permissions-guide-20261230`, PR #5173. LAB NOT TESTED. [Chec
 
 Branch `feat/claude-store-permissions-20261230`. LAB NOT TESTED. [Checkpoint](CHANGES/2026-12-30-claude-store-permissions-usage.md)
 
+## 30/12/2026 — Ευρετήρια για πλήρεις αναγνώσεις πινάκων · ASSIGNED Claude · AWAITING CI
+
+Branch `fix/heavy-table-scans-20261230`. Μόνο `read-index-bootstrap.js` και το τεστ του. Merge μόνο με ναι του ιδιοκτήτη. [Checkpoint](CHANGES/2026-12-30-heavy-table-scans.md)
+
 ## 30/12/2026 — ΑΑΔΕ «timologio»: XML με μία γραμμή ανά προϊόν (0 3601) · ASSIGNED Claude · AWAITING LAB
 
 Branch `claude/aade-timologio-rows-1798633164`. [Checkpoint](CHANGES/2026-12-30-aade-timologio-rows.md)

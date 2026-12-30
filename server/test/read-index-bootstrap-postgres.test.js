@@ -8,13 +8,13 @@ import {isGuardedSchemaStatement} from '../src/ddl-lock-timeout.js';
 const quiet={log(){},error(){}};
 test('a failed index never reaches the application and leaves the other one to be built',async()=>{
   const ran=[],db={$queryRaw:async()=>[{tableExists:true,valid:null,building:false}],$executeRawUnsafe:async sql=>{ran.push(sql);if(ran.length===1)throw Object.assign(Error('x'),{code:'P2010'})}};
-  assert.deepEqual((await ensureReadIndexes(db,{log:quiet})).map(row=>row.status),['failed','created','created']);
+  assert.deepEqual((await ensureReadIndexes(db,{log:quiet})).map(row=>row.status),['failed',...Array(READ_INDEXES.length-1).fill('created')]);
   assert.ok(ran.every(sql=>/^CREATE INDEX CONCURRENTLY IF NOT EXISTS /.test(sql)&&!isGuardedSchemaStatement(sql)),'must run outside a transaction');
 });
 test('ready, missing-table and in-progress states change nothing',async()=>{
   for(const [state,status] of [[{tableExists:true,valid:true},'ready'],[{tableExists:false},'no-table'],[{tableExists:true,valid:false,building:true},'building']]){
     const db={$queryRaw:async()=>[state],$executeRawUnsafe:async()=>assert.fail('no DDL')};
-    assert.deepEqual((await ensureReadIndexes(db,{log:quiet})).map(row=>row.status),[status,status,status]);
+    assert.deepEqual((await ensureReadIndexes(db,{log:quiet})).map(row=>row.status),READ_INDEXES.map(()=>status));
   }
 });
 test('the server starts it only after listening and it can be switched off',async()=>{
@@ -27,18 +27,23 @@ test('the server starts it only after listening and it can be switched off',asyn
 export const TABLES=[
   `CREATE TABLE "StoreOperatorAudit"("id" text primary key,"companyId" text,"storeId" text,"eventType" text,"details" jsonb,"createdAt" timestamptz)`,
   `CREATE TABLE "StockMovement"("id" text primary key,"storeId" text,"productId" text,"sourceType" text,"sourceId" text,"movementType" text,"unitCost" numeric,"createdAt" timestamptz)`,
-  `CREATE TABLE "MyDataInboundDocument"("id" text primary key,"storeId" text,"rawPayload" jsonb not null)`
+  `CREATE TABLE "MyDataInboundDocument"("id" text primary key,"companyId" text,"storeId" text,"rawPayload" jsonb not null)`,
+  `CREATE TABLE "FtextCashRequest"("id" text primary key,"companyId" text,"storeId" text,"terminalPos" text,"serialNumber" text,"status" text,"checkoutJson" jsonb,"result" jsonb,"saleId" text,"createdAt" timestamptz)`,
+  `CREATE TABLE "CloudAudit"("id" text primary key,"companyId" text,"storeId" text,"actorType" text,"actorId" text,"eventType" text,"details" jsonb,"createdAt" timestamptz)`,
+  `CREATE TABLE "PosSaleActionAudit"("id" text primary key,"companyId" text,"storeId" text,"saleId" text,"actionType" text,"reason" text,"actorName" text,"details" jsonb,"createdAt" timestamptz)`,
+  `CREATE TABLE "PurchaseDocument"("id" text primary key,"companyId" text,"storeId" text,"purchaseOrderId" text,"documentType" text,"documentDate" timestamptz,"createdAt" timestamptz)`,
+  `CREATE TABLE "AiReaderJob"("id" text primary key,"companyId" text,"purchaseDocumentId" text,"status" text,"updatedAt" timestamptz)`
 ];
 export async function scenario(db){
-  assert.deepEqual((await ensureReadIndexes(db,{log:quiet})).map(row=>row.status),['created','created','created']);
-  assert.deepEqual((await ensureReadIndexes(db,{log:quiet})).map(row=>row.status),['ready','ready','ready']);
+  assert.deepEqual((await ensureReadIndexes(db,{log:quiet})).map(row=>row.status),READ_INDEXES.map(()=>'created'));
+  assert.deepEqual((await ensureReadIndexes(db,{log:quiet})).map(row=>row.status),READ_INDEXES.map(()=>'ready'));
   // An interrupted CONCURRENTLY build leaves an invalid index: a failing unique build reproduces it.
   await db.$executeRawUnsafe(`DROP INDEX "${READ_INDEXES[1].name}"`);
   await db.$executeRawUnsafe(`INSERT INTO "StockMovement"("id","storeId") VALUES ('a','s'),('b','s')`);
   await assert.rejects(db.$executeRawUnsafe(`CREATE UNIQUE INDEX CONCURRENTLY "${READ_INDEXES[1].name}" ON "StockMovement"("storeId")`));
-  assert.deepEqual((await ensureReadIndexes(db,{log:quiet})).map(row=>row.status),['ready','created','ready']);
-  const rows=await db.$queryRaw`SELECT c."relname",i."indisvalid",pg_get_expr(i."indpred",i."indrelid") AS "predicate" FROM pg_index i JOIN pg_class c ON c."oid"=i."indexrelid" WHERE i."indrelid" IN (to_regclass('"StoreOperatorAudit"'),to_regclass('"StockMovement"'),to_regclass('"MyDataInboundDocument"')) AND NOT i."indisprimary" ORDER BY 1`;
-  assert.equal(rows.length,3);assert.ok(rows.every(row=>row.indisvalid&&row.predicate));
+  assert.deepEqual((await ensureReadIndexes(db,{log:quiet})).map(row=>row.status),READ_INDEXES.map((_,index)=>index===1?'created':'ready'));
+  const rows=await db.$queryRaw`SELECT c."relname",i."indisvalid",pg_get_expr(i."indpred",i."indrelid") AS "predicate" FROM pg_index i JOIN pg_class c ON c."oid"=i."indexrelid" WHERE c."relname"=ANY(${READ_INDEXES.map(row=>row.name)}::text[]) AND c."relnamespace"=current_schema()::regnamespace`;
+  assert.equal(rows.length,READ_INDEXES.length);assert.ok(rows.every(row=>row.indisvalid&&row.predicate));
 }
 const isolated=()=>{try{const u=new URL(process.env.DATABASE_URL);return process.env.NODE_ENV==='test'&&['localhost','127.0.0.1','postgres'].includes(u.hostname)&&/test/i.test(u.pathname)}catch{return false}};
 test('real PostgreSQL builds, keeps and repairs the indexes',{skip:!isolated(),timeout:60000},async()=>{
