@@ -99,6 +99,10 @@ try {
   # Πρόχειρο που έφτιαξε το ίδιο το Kiosk Manager: δέχεται άλλη κάρτα μόνο με τον ίδιο κωδικό και τα ίδια ποσά, ποτέ άλλη ποσότητα
   $mk = { param($n, $q, $t, $c) [pscustomobject]@{ Name = $n; Qty = $q; Total = [decimal]$t; Code = $c } }; $dr = { param($n, $q, $t, $c) @{ 'Περιγραφή' = $n; 'Ποσότητα' = $q; 'Σύνολο' = $t; 'ΚΩΔ' = $c } }
   Must (-not (Match-Draft @((& $dr 'ΓΑΛΑ' '10' '5,00 €' 'Α-1'), (& $dr 'ΑΛΛΟ ΟΝΟΜΑ' '3' '6,00 €' 'Α-2')) @((& $mk 'ΓΑΛΑ' 10 5 'Α-1'), (& $mk 'ΤΥΡΟΠΙΤΑ' 3 6 'Α-2'))) -and (Match-Draft @(, (& $dr 'ΝΕΡΟ' '15' '31,50 €' 'Ν1')) @(, (& $mk 'ΝΕΡΟ' 360 31.5 'Ν1'))) -and (Match-Draft @(, (& $dr 'ΑΛΛΟ' '3' '6,00 €' 'Β-9')) @(, (& $mk 'ΤΥΡΟΠΙΤΑ' 3 6 'Α-2')))) 'ελέγχει κάθε γραμμή του πρόχειρου που έφτιαξε το Kiosk Manager'
+  # Γραμμές που τις ξέρει μόνο το Kiosk Manager: κρατά την κάρτα και τα τεμάχια που έβαλε, μόνο με την ίδια αξία
+  $kk = { param($n, $t, $c) [pscustomobject]@{ Name = $n; Qty = 15; Total = [decimal]$t; Code = $c; Kiosk = $true; OldCosts = @([pscustomobject]@{ Name = 'ΝΕΡΟ 500ML'; Cost = 0.08 }) } }; $k1 = & $kk 'ΖΑΓΟΡΙ Τ.24' 31.5 '26-01-000158'; $k2 = & $kk 'ΑΛΛΟ' 5 'Ω-7'
+  $okk = Match-Draft @((& $dr 'ΝΕΡΟ 500ML' '360' '31,50 €' '26-01-000158'), (& $dr 'ΓΑΛΑ' '10' '5,50 €' 'Α-1')) @($k1, (& $mk 'ΓΑΛΑ' 10 5.5 'Α-1'))
+  Must (-not $okk -and $k1.Card -eq 'ΝΕΡΟ 500ML' -and $k1.Qty -eq 360 -and $k1.OldCost -eq 0.08 -and (Match-Draft @(, (& $dr 'ΚΑΤΙ' '1' '9,00 €' 'Ω-7')) @(, $k2)) -and -not $k2.Card) 'δέχεται τις κάρτες που ξέρει το ίδιο το Kiosk Manager'
   # Κάθε κατάστημα τον φάκελό του, και τα περασμένα που ανοίγει για να μάθει κωδικούς
   $k1 = Keep-Photo "$pf/a.jpg" 'ΚΥΛ. ΒΟΥΛΑΣ: 1/2.' "$root/foto"; $k2 = Keep-Photo "$pf/a.jpg" 'ΚΥΛ. ΒΟΥΛΑΣ: 1/2.' "$root/foto"
   Must ((Test-Path -LiteralPath $k1) -and $k1 -eq $k2 -and (Test-Path "$pf/a.jpg") -and (Split-Path (Split-Path (Split-Path $k1)) -Leaf) -eq 'ΚΥΛ. ΒΟΥΛΑΣ 1 2') 'η φωτογραφία αντιγράφεται στον φάκελο του καταστήματος'
