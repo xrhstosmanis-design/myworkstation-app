@@ -17,3 +17,20 @@
 .store-paid-fields button{display:flex;gap:6px;align-items:center;padding:9px 14px}
 .store-paid-fields button svg{width:16px}
 @media(max-width:820px){.store-paid-fields{grid-template-columns:1fr 1fr}.store-paid-fields .wide,.store-paid-fields button{grid-column:1/-1}}
+
+.store-paid-modules-list,.store-paid-modules-list article{grid-template-columns:minmax(0,1fr)}
+.claude-controls{border-top:1px solid #dbe4ef;margin-top:8px;padding-top:12px;display:grid;grid-template-columns:minmax(0,1fr);gap:10px;min-width:0}
+.claude-controls details{min-width:0}
+.claude-controls h3{margin:0;font-size:16px}.claude-controls h4{margin:14px 0 6px;font-size:14px}.claude-controls p{margin:0;color:#4b5d75;font-size:14px;line-height:1.45}
+.claude-switches{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.platform-modal .claude-switches label{display:flex;margin:0;gap:10px;align-items:flex-start;padding:11px 12px;border:1px solid #dbe4ef;border-radius:11px;background:#fff;cursor:pointer}
+.platform-modal .claude-switches label.on{border-color:#7cc4a6;background:#eefaf4}
+.platform-modal .claude-switches input{width:20px;height:20px;padding:0;margin-top:1px;flex:none}
+.claude-switches span{display:grid;gap:3px}
+.claude-actions{display:flex;gap:12px;align-items:center}
+.claude-controls summary{cursor:pointer;font-weight:700;padding:6px 0}
+.platform-modal .claude-days{display:flex;gap:8px;align-items:center;font-size:13px;margin:6px 0 10px}
+.platform-modal .claude-days select{width:auto;padding:8px 10px}
+.claude-attention{background:#fff6e5;border:1px solid #f0cf8e;border-radius:11px;padding:10px 12px;margin-bottom:10px;font-size:14px}.claude-attention ul{margin:6px 0 0;padding-left:18px}
+.claude-table{overflow-x:auto}.claude-table table{width:100%;border-collapse:collapse;font-size:13px}.claude-table th,.claude-table td{text-align:left;padding:7px 8px;border-bottom:1px solid #e6ecf3;white-space:nowrap}.claude-table .bad{color:#b42318;font-weight:700}
+@media(max-width:820px){.claude-switches{grid-template-columns:minmax(0,1fr)}}

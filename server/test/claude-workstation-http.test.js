@@ -1,3 +1,4 @@
+import {TERMS_VERSION} from '../src/integrations/claude-workstation/store-controls.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
@@ -49,7 +50,10 @@ async function host(t) {
     assert.equal((await ctx.json()).kind, kind);
     const foreign = await fetch(origin + '/claude-workstation/oauth/consent', {method: 'POST', headers: {...headers, Origin: 'https://evil.example'}, body: JSON.stringify({...binding, decision: 'allow'})});
     assert.equal(foreign.status, 403);
-    const consent = await fetch(origin + '/claude-workstation/oauth/consent', {method: 'POST', headers, body: JSON.stringify({...binding, decision: 'allow'})});
+    // Όροι χρήσης 30/12/2026: χωρίς αποδοχή της τρέχουσας έκδοσης η σύνδεση δεν ολοκληρώνεται.
+    const noTerms = await fetch(origin + '/claude-workstation/oauth/consent', {method: 'POST', headers, body: JSON.stringify({...binding, decision: 'allow'})});
+    assert.equal(noTerms.status, 400);
+    const consent = await fetch(origin + '/claude-workstation/oauth/consent', {method: 'POST', headers, body: JSON.stringify({...binding, decision: 'allow', terms: TERMS_VERSION})});
     const redirect = new URL((await consent.json()).redirect);
     assert.equal(redirect.searchParams.get('state'), 'abc');
     const token = await fetch(origin + '/claude-workstation/oauth/token', {method: 'POST', headers: {'Content-Type': 'application/x-www-form-urlencoded'},

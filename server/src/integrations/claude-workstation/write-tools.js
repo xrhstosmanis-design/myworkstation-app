@@ -1,5 +1,6 @@
 import {fail} from './errors.js';
 import {MODULE_INACTIVE_REASON, claudeEnabledFor} from './module-gate.js';
+import {TOOL_PERMISSIONS, permissionReason} from './store-controls.js';
 import {purchaseFixConfirm} from './purchase-fix-tools.js';
 import {productConfirm} from './product-tools.js';
 import {mydataPrefillConfirm} from './mydata-prefill-tools.js';
@@ -377,9 +378,17 @@ export const writeTools = [
         return {ok: results.every(r => r.ok !== false), done: results.filter(r => r.ok !== false).length, failed: results.filter(r => r.ok === false).length, results};
       }
       return ctx.confirmations.run(grant, args.confirmationId, async item => {
-        // Το module μπορεί να απενεργοποιήθηκε μετά την προετοιμασία.
-        if (item.storeId) {const on = await claudeEnabledFor(grant, ctx, [item.storeId]);
-          if (on && !on.has(item.storeId)) return {ok: false, code: 'MWS_MODULE_NOT_ACTIVE', reason: MODULE_INACTIVE_REASON};}
+        const note = (outcome, code) => ctx.usage && grant.kind !== 'SUPER_ADMIN' ? ctx.usage.record({grant, event: 'ACTION', tool: item.tool, permission: TOOL_PERMISSIONS[item.tool] ?? null,
+          storeIds: item.stores || (item.storeId ? [item.storeId] : []), outcome, code: code ?? null, details: {action: item.action}}) : undefined;
+        // Το module ή ο διακόπτης μπορεί να έκλεισε μετά την προετοιμασία.
+        const stores = item.stores?.length ? item.stores : item.storeId ? [item.storeId] : [];
+        if (stores.length) {const on = await claudeEnabledFor(grant, ctx, stores);
+          if (on && stores.some(id => !on.has(id))) {await note('DENIED', 'MWS_MODULE_NOT_ACTIVE'); return {ok: false, code: 'MWS_MODULE_NOT_ACTIVE', reason: MODULE_INACTIVE_REASON};}
+          if (ctx.controls && grant.kind !== 'SUPER_ADMIN') {
+            const permission = TOOL_PERMISSIONS[item.tool], allowed = await ctx.controls.permissions(stores);
+            if (!permission || stores.some(id => !allowed.get(id)?.has(permission))) {await note('DENIED', 'MWS_NOT_PERMITTED'); return {ok: false, code: 'MWS_NOT_PERMITTED', permission, reason: permissionReason(permission)};}
+          }}
+        const perform = async () => {
         if (item.action === 'PURCHASE_DRAFT') {
           const head = await storeCall(grant, ctx, item.storeId, {method: 'POST', path: '/api/purchase-orders', body: item.payload.header});
           if (!head.ok || typeof head.data?.id !== 'string') return failure(head);
@@ -448,6 +457,12 @@ export const writeTools = [
         if (Object.hasOwn(promotionConfirm, item.action)) return promotionConfirm[item.action](grant, ctx, item);
         if (Object.hasOwn(supplierReconciliationConfirm, item.action)) return supplierReconciliationConfirm[item.action](grant, ctx, item);
         fail('MWS_UNKNOWN_TOOL', 404);
+        };
+        try {
+          const result = await perform();
+          await note(result?.ok === false ? 'FAILED' : 'OK', result?.ok === false ? result.code : null);
+          return result;
+        } catch (error) {await note('FAILED', typeof error?.code === 'string' ? error.code.slice(0, 60) : null); throw error;}
       });
     }},
 ];

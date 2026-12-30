@@ -1,5 +1,6 @@
 import React,{useEffect,useRef,useState} from "react";
 import {Save,X} from "lucide-react";
+import ClaudeStoreControls from "./ClaudeStoreControls.jsx";
 import "./store-paid-modules.css";
 
 // Super Admin: χρεώσιμα modules ανά κατάστημα (ενεργοποίηση, μηνιαία τιμή, ημερομηνίες).
@@ -78,6 +79,7 @@ export default function StorePaidModulesManager({company,store,request,onClose})
           <label className="wide">Σημειώσεις<input maxLength={500} value={draft.notes||""} onChange={e=>update(module.key,{notes:e.target.value})}/></label>
           <button type="button" onClick={()=>save(module)} disabled={busy===module.key}><Save/>{busy===module.key?"Αποθήκευση…":"Αποθήκευση"}</button>
         </div>
+        {module.key==="CLAUDE_CONNECTOR"&&<ClaudeStoreControls base={base} request={request} moduleActive={Boolean(module.effectiveActive)}/>}
       </article>})}
     </div>}
   </section></div>;

@@ -1,3 +1,5 @@
+import {TERMS, TERMS_VERSION} from './store-controls.js';
+
 const esc = value => String(value).replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
 
 // Runs inside the nonce-protected first-party page. The native token stays in
@@ -5,9 +7,9 @@ const esc = value => String(value).replace(/[&<>"']/g, c => ({'&': '&amp;', '<':
 function consentScript(binding) {
   const byId = id => document.getElementById(id);
   const message = byId('message'), allow = byId('allow'), deny = byId('deny');
-  let mode = 'owner', token = null, busy = false, challenge = null;
+  let mode = 'owner', needsTerms = false, token = null, busy = false, challenge = null;
   const lock = value => {busy = value; for (const el of document.querySelectorAll('button,input,select')) el.disabled = value;};
-  const reset = () => {token = null; allow.hidden = true; byId('company-panel').hidden = true;};
+  const reset = () => {token = null; allow.hidden = true; byId('terms-panel').hidden = true; byId('company-panel').hidden = true;};
   const native = async (path, body, bearer) => {
     const response = await fetch(path, {method: body ? 'POST' : 'GET', credentials: 'same-origin',
       headers: {'Content-Type': 'application/json', ...(bearer ? {Authorization: 'Bearer ' + bearer} : {})},
@@ -21,6 +23,8 @@ function consentScript(binding) {
     token = candidate;
     const role = ctx.kind === 'STAFF' ? 'Προσωπικό, με τα δικαιώματα που έχεις ήδη' : ctx.kind === 'SUPER_ADMIN' ? 'Super Admin, με καταγεγραμμένη πρόσβαση υποστήριξης ανά κατάστημα' : 'Ιδιοκτήτης';
     message.textContent = 'Συνδέθηκε: ' + ctx.displayName + ' (' + role + '). Πάτησε «Επιτρέπω» για να συνδεθεί το Claude.';
+    needsTerms = ctx.kind !== 'SUPER_ADMIN'; byId('terms-panel').hidden = !needsTerms; byId('terms').checked = false;
+    if (needsTerms) message.textContent += ' Διάβασε πρώτα τους όρους χρήσης.';
     allow.hidden = false;
   };
   for (const button of document.querySelectorAll('[data-mode]')) button.onclick = () => {
@@ -68,7 +72,8 @@ function consentScript(binding) {
     if (busy) return; lock(true);
     try {
       if (decision === 'allow' && !token) throw Error('Συνδέσου πρώτα.');
-      const result = await native('/claude-workstation/oauth/consent', {...binding, decision}, decision === 'allow' ? token : null);
+      if (decision === 'allow' && needsTerms && !byId('terms').checked) throw Error('Βάλε το τικ ότι αποδέχεσαι τους όρους χρήσης.');
+      const result = await native('/claude-workstation/oauth/consent', {...binding, decision, ...(decision === 'allow' && needsTerms ? {terms: byId('terms').value} : {})}, decision === 'allow' ? token : null);
       message.textContent = decision === 'allow' ? 'Έτοιμο. Επιστροφή στο Claude...' : 'Ακυρώθηκε.';
       window.location.assign(result.redirect);
     } catch (error) {message.textContent = error.message; lock(false);}
@@ -77,7 +82,7 @@ function consentScript(binding) {
 
 export function consentPage({requestId, csrf, nonce, clientName}) {
   return '<!doctype html><html lang="el"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">' +
-    '<title>Σύνδεση Claude με MyWorkStation</title><style nonce="' + nonce + '">body{font:17px system-ui;max-width:560px;margin:24px auto;padding:16px;line-height:1.5;background:#f4f6fb;color:#1c2433}main{background:#fff;padding:24px;border-radius:16px}label{display:block;margin-top:10px}input,select{display:block;width:100%;font:inherit;padding:12px;box-sizing:border-box;margin-top:4px}button{font:inherit;padding:12px 16px;margin:12px 8px 0 0;border-radius:10px;border:1px solid #c5cbe0;background:#fff}button[aria-pressed=true],#allow,#submit{background:#2f4bd6;color:#fff;border-color:#2f4bd6}#message{white-space:pre-wrap;margin-top:16px}</style>' +
+    '<title>Σύνδεση Claude με MyWorkStation</title><style nonce="' + nonce + '">body{font:17px system-ui;max-width:560px;margin:24px auto;padding:16px;line-height:1.5;background:#f4f6fb;color:#1c2433}main{background:#fff;padding:24px;border-radius:16px}label{display:block;margin-top:10px}input,select{display:block;width:100%;font:inherit;padding:12px;box-sizing:border-box;margin-top:4px}button{font:inherit;padding:12px 16px;margin:12px 8px 0 0;border-radius:10px;border:1px solid #c5cbe0;background:#fff}button[aria-pressed=true],#allow,#submit{background:#2f4bd6;color:#fff;border-color:#2f4bd6}#message{white-space:pre-wrap;margin-top:16px}h2{font-size:18px;margin:18px 0 6px}#terms-panel ol{margin:0;padding-left:20px}#terms-panel li{margin:6px 0}.check{display:flex;gap:10px;align-items:flex-start}.check input{width:22px;height:22px;flex:none;margin-top:2px}[hidden]{display:none!important}</style>' +
     '<main><h1>Σύνδεση του Claude με το MyWorkStation</h1>' +
     '<p>Το <strong>' + esc(clientName || 'Claude') + '</strong> ζητά πρόσβαση στον λογαριασμό σου. Θα μπορεί να κάνει μόνο ό,τι επιτρέπει ήδη ο λογαριασμός σου στο MyWorkStation, στα καταστήματα που έχεις πρόσβαση.</p>' +
     '<p>Κάθε καταχώρηση γίνεται πρώτα ως πρόχειρο και μόνο αφού την επιβεβαιώσεις στη συνομιλία. Η σύνδεση ανακαλείται όποτε θέλεις.</p>' +
@@ -87,6 +92,8 @@ export function consentPage({requestId, csrf, nonce, clientName}) {
     '<div id="mfa-fields" hidden><label>Κωδικός 2FA<input id="mfa" inputmode="numeric" autocomplete="one-time-code"></label></div>' +
     '<button id="submit" type="submit">Σύνδεση</button></form>' +
     '<div id="company-panel" hidden><label>Εταιρεία<select id="company"></select></label></div>' +
+    '<div id="terms-panel" hidden><h2>Όροι χρήσης του Claude</h2><ol>' + TERMS.map(t => '<li>' + esc(t) + '</li>').join('') + '</ol>' +
+    '<label class="check"><input id="terms" type="checkbox" value="' + esc(TERMS_VERSION) + '"> Διάβασα και αποδέχομαι τους όρους χρήσης</label></div>' +
     '<p role="status" id="message"></p><button id="allow" type="button" hidden>Επιτρέπω</button><button id="deny" type="button">Δεν επιτρέπω</button></main>' +
     '<script nonce="' + nonce + '">(' + consentScript.toString() + ')(' + JSON.stringify({requestId, csrf}).replace(/</g, '\\u003c') + ');</script></html>';
 }

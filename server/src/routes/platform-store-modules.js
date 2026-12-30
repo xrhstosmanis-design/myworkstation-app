@@ -21,6 +21,8 @@ import {
 import {withStoreModuleMutation} from "../services/store-module-mutation.js";
 import {storeSetupFees,recordSetupFeeOnce} from "../services/store-module-setup-fee.js";
 
+import {CLAUDE_PERMISSIONS,PERMISSION_KEYS,TERMS_VERSION,claudeUsageReport,readStorePermissions,writeStorePermissions} from "../integrations/claude-workstation/store-controls.js";
+
 const router=Router();
 router.use(auth);
 
@@ -142,6 +144,23 @@ router.put("/companies/:companyId/stores/:storeId",async(req,res,next)=>{
 
     res.json(await moduleResponse(store));
   }catch(error){next(error)}
+});
+
+// 30/12/2026: διακόπτες και αναφορά χρήσης του Claude ανά κατάστημα. Μόνο Super Admin (guard παραπάνω).
+router.get("/companies/:companyId/stores/:storeId/claude",async(req,res,next)=>{
+  try{const store=await ownedStore(req.params.companyId,req.params.storeId);res.json({store,catalog:CLAUDE_PERMISSIONS,termsVersion:TERMS_VERSION,...await readStorePermissions(prisma,store.id)})}catch(error){next(error)}
+});
+router.put("/companies/:companyId/stores/:storeId/claude",async(req,res,next)=>{
+  try{
+    const store=await ownedStore(req.params.companyId,req.params.storeId);
+    const body=z.object({permissions:z.array(z.enum(PERMISSION_KEYS)).max(PERMISSION_KEYS.length)}).strict().parse(req.body||{});
+    await writeStorePermissions(prisma,{storeId:store.id,companyId:store.companyId,permissions:body.permissions,actorId:req.user.id});
+    await prisma.authAudit.create({data:{userId:req.user.id,email:req.user.email||"super-admin",event:"CLAUDE_STORE_PERMISSIONS",success:true,deviceName:store.name,userAgent:req.headers["user-agent"]||null,ipAddress:req.ip||null}});
+    res.json({store,catalog:CLAUDE_PERMISSIONS,termsVersion:TERMS_VERSION,...await readStorePermissions(prisma,store.id)});
+  }catch(error){next(error)}
+});
+router.get("/companies/:companyId/stores/:storeId/claude/usage",async(req,res,next)=>{
+  try{const store=await ownedStore(req.params.companyId,req.params.storeId);res.json({store,...await claudeUsageReport(prisma,{storeId:store.id,days:req.query.days})})}catch(error){next(error)}
 });
 
 router.get("/online-radio/stations",async(req,res,next)=>{try{const rows=await prisma.$queryRaw`SELECT "id","name","streamUrl","active","sortOrder","createdAt","updatedAt" FROM "OnlineRadioStation" ORDER BY "sortOrder","name"`;res.json({rows})}catch(error){next(error)}});

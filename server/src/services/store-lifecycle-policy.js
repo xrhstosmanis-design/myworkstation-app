@@ -13,6 +13,8 @@ export const STORE_TABLES=new Set([
   "CashControlReview",
   "CashControlStoreRule",
   "CashShiftSession",
+  "ClaudeStorePermission",
+  "ClaudeUsageLog",
   "CloudAudit",
   "CloudCatalogItem",
   "CloudChange",
@@ -134,9 +136,9 @@ export const STORE_TABLES=new Set([
   "WorkforceShiftTemplate",
   "WorkforceTimeClockEntry"
 ]);
-export const RESET_KEEP=new Set(["MonthlyInventorySnapshot", "BackofficeStaffGrant", "AiOwnerWalletEntry", "Store", "ShiftType", "StorePaidModule", "StoreInstallationTerminal", "StoreFiscalDevice", "StoreEftposDevice", "StoreRbsInstallationSettings", "StoreIntegrationCredential", "StoreLabelSettings", "StorePosLayout", "CloudDevice", "ConnectorDevice", "OnlineOrderingConfig", "StoreTableServiceConfig", "StoreVideoCamera", "StoreVideoConnection", "AutomaticReportSettings", "StoreOnlineRadioConfig", "StoreChatSettings", "InventoryZone", "StoreBakingPolicy"]);
+export const RESET_KEEP=new Set(["ClaudeStorePermission", "ClaudeUsageLog", "MonthlyInventorySnapshot", "BackofficeStaffGrant", "AiOwnerWalletEntry", "Store", "ShiftType", "StorePaidModule", "StoreInstallationTerminal", "StoreFiscalDevice", "StoreEftposDevice", "StoreRbsInstallationSettings", "StoreIntegrationCredential", "StoreLabelSettings", "StorePosLayout", "CloudDevice", "ConnectorDevice", "OnlineOrderingConfig", "StoreTableServiceConfig", "StoreVideoCamera", "StoreVideoConnection", "AutomaticReportSettings", "StoreOnlineRadioConfig", "StoreChatSettings", "InventoryZone", "StoreBakingPolicy"]);
 // Explicit latest new-start profile. The original prospective RESET remains
 // unchanged for historical callers; this profile removes business configuration
 // such as shifts/zones/baking rules while retaining both register installations.
 // Only effective in an explicitly reviewed manifest containing this history relation.
-export const FRESH_STORE_KEEP=new Set(['MonthlyInventorySnapshot','BackofficeStaffGrant','AiOwnerWalletEntry','Store','StorePaidModule','StoreInstallationTerminal','StoreFiscalDevice','StoreEftposDevice','StoreRbsInstallationSettings','StoreLabelSettings','StorePosLayout','CloudDevice','CloudDeviceCursor','ConnectorDevice','NetlinkStoreConfig','PilotStoreProfile']);
+export const FRESH_STORE_KEEP=new Set(['ClaudeStorePermission','ClaudeUsageLog','MonthlyInventorySnapshot','BackofficeStaffGrant','AiOwnerWalletEntry','Store','StorePaidModule','StoreInstallationTerminal','StoreFiscalDevice','StoreEftposDevice','StoreRbsInstallationSettings','StoreLabelSettings','StorePosLayout','CloudDevice','CloudDeviceCursor','ConnectorDevice','NetlinkStoreConfig','PilotStoreProfile']);
