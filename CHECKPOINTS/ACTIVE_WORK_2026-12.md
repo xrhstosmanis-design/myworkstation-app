@@ -2,6 +2,10 @@
 
 Συνέχεια του [`ACTIVE_WORK_2026.md`](ACTIVE_WORK_2026.md), που έφτασε τα ~460 KB και παραμένει **ανέπαφο ιστορικό** (358 εγγραφές έως 18/12/2026). Εφαρμογή του κοινού κανόνα συνέχειας στο [`COMMON_WORK_RULE.md`](../docs/roadmap/COMMON_WORK_RULE.md): όταν το Markdown μεγαλώσει, συνεχίζουμε σε νέο αρχείο με σύνδεσμο προς το προηγούμενο.
 
+## 30/12/2026 — Epsilon Digital μορφή 232 (epsilondigital29, ATHENS PRINTPACK) · ASSIGNED Claude · AWAITING LAB
+
+Branch `claude/epsilon29-format232-1798662902`. [Checkpoint](CHANGES/2026-12-30-epsilon-232-lines.md)
+
 ## 30/12/2026 — γραμμές από τη σελίδα eskap.gr (BAZAAR EXPRESS / ΜΑΡΗΣ 046938415) · ASSIGNED Claude · AWAITING LAB
 
 Branch `claude/eskap-viewer-lines-1798655219`. [Checkpoint](CHANGES/2026-12-30-eskap-viewer-lines.md)

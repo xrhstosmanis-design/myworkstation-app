@@ -23,6 +23,7 @@ import {parseEntersoftSimpleLines} from './lib/mydata-entersoft-simple-lines.js'
 import {parseSoftoneCartonLines} from './lib/mydata-softone-carton-lines.js';
 import {parseSoftoneSimpleLines} from './lib/mydata-softone-simple-lines.js';
 import {parseEpsilonTmLines} from './lib/mydata-epsilon-tm-lines.js';
+import {parseEpsilon232Lines} from './lib/mydata-epsilon-232-lines.js';
 import {parseEntersoftPaperlessLines} from './lib/mydata-entersoft-paperless-lines.js';
 import {parseEntersoftReturnLines,parseIlydaLines,parseEpsilonCreditLines,parseAadeTimologioLines} from './lib/mydata-aggregate-original-lines.js';
 import {myDataPrintedEconomicsRowsFingerprint} from './lib/mydata-printed-economics-review.js';
@@ -62,6 +63,8 @@ const epsilonOriginalFormats = new Map([
   ["epsilondigital18.epsilonnet.gr", "172"],
   ["epsilondigital-3rdpartd.epsilonnet.gr", "159"],
   ["epsilondigital24.epsilonnet.gr", "209"],
+  // 30/12/2026: ATHENS PRINTPACK 802908600 (ΤΔΑ 662, ΤΔΑ 753); PDF and identity verified.
+  ["epsilondigital29.epsilonnet.gr", "232"],
 ]);
 
 function originalRecoveryLinkPattern(formats) {
@@ -532,7 +535,9 @@ export async function readAggregateOriginal(row,attachment){
       // 28/12/2026: Epsilon format 159 rows «ΤΜ qty pieces price value disc% net VAT%» (e.g. Ε.Ι. ΠΑΠΑΔΟΠΟΥΛΟΣ).
       :provider.hostname==='epsilondigital-3rdpartd.epsilonnet.gr'&&/:159\/pdf$/.test(provider.pathname)?parseEpsilonTmLines
       // 30/12/2026: AADE «timologio» application PDF (e.g. ΚΟΣΣΙΕΡΗ 0 3601).
-      :provider.hostname==='mydatapi.aade.gr'?parseAadeTimologioLines:null;
+      :provider.hostname==='mydatapi.aade.gr'?parseAadeTimologioLines
+      // 30/12/2026: Epsilon format 232 «VAT% price net code … unit qty disc%» (e.g. ATHENS PRINTPACK).
+      :provider.hostname==='epsilondigital29.epsilonnet.gr'&&/:232\/pdf$/.test(provider.pathname)?parseEpsilon232Lines:null;
     if(!parser)return null;
     const prefix='data:application/pdf;base64,';
     const data=attachment?.contentData;
@@ -1389,7 +1394,7 @@ async function prefillReviewDraft(tx,row,job,companyId,storeId,orderId,supplierI
     // 29/12/2026: same groups as readAggregateOriginal (e-invoicing fee rows fold into their VAT group, ΤΙΜ 20254).
     &&(/:\/\/mydatapi\.aade\.gr\/myDATA\/TimologioQR\/ViewTimologioAade\?/.test(source.rawPayload.xml)?aadeTimologioGroups(xmlLines,source)
       :entersoftAggregateGroups(source.rawPayload.xml.includes('://e-invoicing.gr/')?entersoftLinesWithFees(source.rawPayload.xml):xmlLines,source))
-    &&/:\/\/(?:e-invoicing\.gr|vs\.gr|epsilondigital\.epsilonnet\.gr|einvoice\.s1ecos\.gr|epsilondigital-3rdpartd\.epsilonnet\.gr|mydatapi\.aade\.gr)\//.test(source.rawPayload.xml)){
+    &&/:\/\/(?:e-invoicing\.gr|vs\.gr|epsilondigital\.epsilonnet\.gr|einvoice\.s1ecos\.gr|epsilondigital-3rdpartd\.epsilonnet\.gr|mydatapi\.aade\.gr|epsilondigital29\.epsilonnet\.gr)\//.test(source.rawPayload.xml)){
     const [original]=await tx.$queryRaw`SELECT a."checksum",a."contentData" FROM "DocumentAttachment" a JOIN "DocumentInbox" i
       ON i."attachmentId"=a."id" AND i."companyId"=a."companyId" AND i."storeId"=a."storeId"
       WHERE i."id"=${row.inboxId} AND i."companyId"=${companyId} AND i."storeId"=${storeId}

@@ -52,7 +52,7 @@ test("links that failed as unsupported get one more bounded attempt",()=>{
   const route=readFileSync(new URL("../src/routes/commerce-mydata-inbox.js",import.meta.url),"utf8");
   assert.equal(route.split("https://mydatapi[.]aade[.]gr/myDATA/TimologioQR/ViewTimologioAade[?]q=").length-1,2);
   const original=readFileSync(new URL("../src/mydata-original.js",import.meta.url),"utf8");
-  assert.ok(original.includes("epsilondigital-3rdpartd\\.epsilonnet\\.gr|mydatapi\\.aade\\.gr)\\//.test(source.rawPayload.xml)"));
+  assert.ok(original.includes("epsilondigital-3rdpartd\\.epsilonnet\\.gr|mydatapi\\.aade\\.gr|"));
 });
 
 const doc=(rows,footer)=>`ΚΟΣΣΙΕΡΗ Α.Φ.Μ. 053811977 ${HEADER} ${rows.join(" ")} Σύνολα ${footer} Συνολ. Αξία`;
