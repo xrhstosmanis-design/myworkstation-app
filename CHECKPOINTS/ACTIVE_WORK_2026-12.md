@@ -1548,3 +1548,7 @@ Owner: σελίδα Claude. Branch `feat/invoicepass-auto-pieces-20261230`. Λε
 ## 30/12/2026 — InvoicePass 1.25: λιανική ενός ποτηριού · CODE / AWAITING CI · LAB NOT TESTED
 
 Owner: σελίδα Claude. Branch `feat/invoicepass-cup-retail-20261230`. Λεπτομέρειες: `CHECKPOINTS/CHANGES/2026-12-30-invoicepass-cup-retail.md`.
+
+## 30/12/2026 — POS-VOICE-SEARCH-01 · ανάληψη · /root
+
+Ανάληψη για φωνητική αναζήτηση προϊόντος στο POS· ολοκληρώνεται με PASS μόνο μετά από LAB σε Chrome. Checkpoint: CHECKPOINTS/CHANGES/2026-12-30-pos-voice-search.md.
