@@ -1,3 +1,4 @@
+import {ALL_NOTE, bulkOffset, pickDrafts} from './bulk-pick.js';
 import {fail} from './errors.js';
 import {summarizeOrder} from './purchase-fix-tools.js';
 
@@ -97,7 +98,7 @@ export const archiveTools = [
         const why = o.status !== 'NEW' ? `Κατάσταση ${o.status}.` : o.awaitingInvoice ? REFUSAL.AWAITING_INVOICE : o.reopenVersion ? REFUSAL.REOPENED
           : credit ? 'Πιστωτικό: δεν γίνεται έξοδο.' : !(cents(t.net) > 0 && cents(t.gross) > 0) ? 'Χωρίς θετικά ποσά.' : cents(t.net) + cents(t.vat) !== cents(t.gross) ? 'Καθαρή + ΦΠΑ ≠ σύνολο.' : null;
         const date = String(o.invoiceIssueDate || r.data?.order?.createdAt || '').slice(0, 10);
-        return {orderId, invoiceNumber: o.invoiceNumber, supplier: o.supplierName, date, net: t.net, vat: t.vat, gross: t.gross,
+        return {orderId, invoiceNumber: o.invoiceNumber, supplier: o.supplierName ?? (h?.issuerVat ? `ΑΦΜ ${h.issuerVat}` : null), date, net: t.net, vat: t.vat, gross: t.gross,
           eligible: !why && /^\d{4}-\d{2}-\d{2}$/.test(date), ...(why ? {why} : /^\d{4}-\d{2}-\d{2}$/.test(date) ? {} : {why: 'Χωρίς ημερομηνία.'})};
       });
       const ok = rows.filter(r => r.eligible);
@@ -139,7 +140,7 @@ export const archiveTools = [
   {name: 'mws_prepare_value_credit_notes', title: 'Προετοιμασία πιστωτικών «μόνο αξίας»', readOnly: true,
     description: 'Ετοιμάζει (ΔΕΝ εκτελεί) καταχώριση έως 50 πρόχειρων ΠΙΣΤΩΤΙΚΩΝ αγοράς ως «μόνο αξίας» (έκπτωση, διαφορά τιμής, bonus): εγκεκριμένο πιστωτικό στην καρτέλα του προμηθευτή, χωρίς είδη και χωρίς κίνηση αποθήκης· το πρόχειρο με τις ποσότητες αρχειοθετείται. Μόνο Ιδιοκτήτης/Super Admin. Εκτέλεση μόνο με mws_confirm μετά από ρητό ναι.',
     inputSchema: {type: 'object', additionalProperties: false, required: ['storeId', 'orderIds', 'reason'], properties: {storeId: {type: 'string'},
-      orderIds: {type: 'array', minItems: 1, maxItems: 50, items: {type: 'string'}}, reason: {type: 'string', minLength: 3, maxLength: 250, description: 'π.χ. «Red Bull Νοέμβριος», «BLU return program»'},
+      orderIds: {type: 'array', minItems: 1, maxItems: 50, items: {type: 'string'}, description: 'Κωδικοί πρόχειρων.' + ALL_NOTE}, reason: {type: 'string', minLength: 3, maxLength: 250, description: 'π.χ. «Red Bull Νοέμβριος», «BLU return program»'},
       category: {type: 'string', enum: Object.keys(CREDIT_CATEGORIES)}}},
     async run(grant, args, ctx) {
       only(args, ['storeId', 'orderIds', 'reason', 'category']);
@@ -147,7 +148,11 @@ export const archiveTools = [
       if (grant.kind === 'STAFF') return {ok: false, reason: 'Γίνεται από Ιδιοκτήτη ή Super Admin.'};
       const storeId = str(args.storeId, {pattern: ID, required: true}), reason = str(args.reason, {min: 3, max: 250, required: true}), category = args.category;
       if (!Array.isArray(args.orderIds) || !args.orderIds.length || args.orderIds.length > 50) fail('MWS_INVALID_ARGUMENTS', 422);
-      const orderIds = args.orderIds.map(x => str(x, {pattern: ID, required: true}));
+      const offset = bulkOffset(args.orderIds), picked = offset === null ? null
+        : await pickDrafts(req => storeCall(grant, ctx, storeId, req), {storeId, kind: 'CREDIT', offset, limit: 50});
+      if (picked && !picked.ok) return picked;
+      if (picked && !picked.ids.length) return {ok: false, reason: 'Δεν υπάρχουν άλλα πρόχειρα πιστωτικά με προμηθευτή.', total: picked.total};
+      const orderIds = (picked ? picked.ids : args.orderIds).map(x => str(x, {pattern: ID, required: true}));
       if (new Set(orderIds).size !== orderIds.length) fail('MWS_INVALID_ARGUMENTS', 422);
       const rows = await mapLimit(orderIds, 5, async orderId => {
         const r = await storeCall(grant, ctx, storeId, {method: 'GET', path: `/api/purchase-orders/${encodeURIComponent(orderId)}/detail`, query: {storeId}});
@@ -165,7 +170,7 @@ export const archiveTools = [
       const ok = rows.filter(r => r.eligible);
       if (!ok.length) return {ok: false, reason: 'Κανένα πρόχειρο πιστωτικό δεν μπορεί να καταχωριστεί «μόνο αξίας».', rows};
       const c = ctx.confirmations.create(grant, {action: 'VALUE_CREDIT_NOTES', storeId, payload: {storeId, orderIds: ok.map(r => r.orderId), reason, category}});
-      return {ok: true, action: 'Πιστωτικά «μόνο αξίας»', storeId, category: CREDIT_CATEGORIES[category], reason, count: ok.length, totalGross: Math.round(ok.reduce((t, r) => t + Math.abs(r.gross || 0), 0) * 100) / 100,
+      return {ok: true, action: 'Πιστωτικά «μόνο αξίας»', storeId, category: CREDIT_CATEGORIES[category], reason, count: ok.length, ...(picked ? {readyInStore: picked.total, offset} : {}), totalGross: Math.round(ok.reduce((t, r) => t + Math.abs(r.gross || 0), 0) * 100) / 100,
         creditNotes: ok, notAllowed: rows.filter(r => !r.eligible),
         effect: 'Για καθένα: εγκεκριμένο πιστωτικό (ίδιος αριθμός, ημερομηνία, ποσά) στην καρτέλα του προμηθευτή, χωρίς είδη και χωρίς κίνηση αποθήκης· το πρόχειρο αρχειοθετείται με την αιτιολογία. Μειώνει το υπόλοιπο του προμηθευτή.', ...c};
     }},

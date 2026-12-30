@@ -1,3 +1,4 @@
+import {ALL_NOTE, bulkOffset, pickDrafts} from './bulk-pick.js';
 import {fail} from './errors.js';
 import {planNotDuplicate, applyNotDuplicate} from './duplicate-tools.js';
 import {call, mapLimit, n2} from './cash-tools.js';
@@ -341,7 +342,7 @@ export const purchaseFixTools = [
   {name: 'mws_prepare_finalize_purchase_drafts', title: 'Προετοιμασία μαζικής οριστικοποίησης προχείρων', readOnly: true,
     description: 'Ετοιμάζει (ΔΕΝ εκτελεί) οριστικοποίηση έως 50 ΠΡΟΧΕΙΡΩΝ τιμολογίων αγοράς χωρίς καμία αλλαγή γραμμής. Εξαιρούνται όσα δεν είναι πρόχειρα, δεν έχουν προμηθευτή ή γραμμές, ή έχουν γραμμή χωρίς είδος. Η οριστικοποίηση καταχωρεί απόθεμα όπως στο BackOffice (ή αφήνει το τιμολόγιο σε αναμονή τιμολόγησης). Δείξε την προεπισκόπηση και κάλεσε mws_confirm μόνο μετά από ρητό ναι.',
     inputSchema: {type: 'object', additionalProperties: false, required: ['storeId', 'orderIds'], properties: {
-      storeId: {type: 'string'}, orderIds: {type: 'array', minItems: 1, maxItems: MAX_ORDERS, items: {type: 'string'}}, ...NO_STOCK_PROPS, confirmNotDuplicate: {type: 'array', maxItems: MAX_ORDERS, description: 'Παράκαμψη ελέγχου διπλού για συγκεκριμένα τιμολόγια: μόνο όταν τα δύο έχουν διαφορετικό αριθμό και διαφορετικό MARK. Αιτιολογία και MARK του πρωτοτύπου υποχρεωτικά.',
+      storeId: {type: 'string'}, orderIds: {type: 'array', minItems: 1, maxItems: MAX_ORDERS, items: {type: 'string'}, description: 'Κωδικοί πρόχειρων.' + ALL_NOTE}, ...NO_STOCK_PROPS, confirmNotDuplicate: {type: 'array', maxItems: MAX_ORDERS, description: 'Παράκαμψη ελέγχου διπλού για συγκεκριμένα τιμολόγια: μόνο όταν τα δύο έχουν διαφορετικό αριθμό και διαφορετικό MARK. Αιτιολογία και MARK του πρωτοτύπου υποχρεωτικά.',
         items: {type: 'object', additionalProperties: false, required: ['orderId', 'originalMark', 'reason'], properties: {orderId: {type: 'string'}, originalMark: {type: 'string'}, reason: {type: 'string', minLength: 10, maxLength: 500}}}}}},
     async run(grant, args, ctx) {
       only(args, ['storeId', 'orderIds', 'confirmNotDuplicate', 'postStock', 'stockReason']);
@@ -350,7 +351,11 @@ export const purchaseFixTools = [
       if (noStock?.missing) return {ok: false, reason: 'Για τιμολόγηση χωρίς κίνηση αποθήκης χρειάζεται αιτιολογία (stockReason).'};
       if (noStock && grant.kind === 'STAFF') return {ok: false, reason: 'Η τιμολόγηση χωρίς κίνηση αποθήκης γίνεται από Ιδιοκτήτη ή Super Admin.'};
       if (!Array.isArray(args.orderIds) || !args.orderIds.length || args.orderIds.length > MAX_ORDERS) fail('MWS_INVALID_ARGUMENTS', 422);
-      const ids = args.orderIds.map(id);
+      const offset = bulkOffset(args.orderIds), picked = offset === null ? null
+        : await pickDrafts(req => call(grant, ctx, storeId, req), {storeId, kind: 'INVOICE', offset, limit: MAX_ORDERS});
+      if (picked && !picked.ok) return picked;
+      if (picked && !picked.ids.length) return {ok: false, reason: 'Δεν υπάρχουν άλλα πρόχειρα τιμολόγια με όλες τις γραμμές σε κάρτα.', total: picked.total};
+      const ids = (picked ? picked.ids : args.orderIds).map(id);
       if (new Set(ids).size !== ids.length) fail('MWS_INVALID_ARGUMENTS', 422);
       const rows = await mapLimit(ids, 4, async orderId => {
         const r = await readDetail(grant, ctx, storeId, orderId);
@@ -379,7 +384,7 @@ export const purchaseFixTools = [
         const c = ctx.confirmations.create(grant, {action: 'PURCHASE_FINALIZE_NO_STOCK', storeId, payload: {reason: noStock.reason,
           orders: ready.map(r => ({orderId: r.orderId, kind: r.kind, reopenVersion: r.reopenVersion, ...(r.excludeStockLineIds ? {excludeStockLineIds: r.excludeStockLineIds} : {}),
             ...(nd.acks[r.orderId] ? {notDuplicate: nd.acks[r.orderId]} : {})}))}});
-        return {ok: true, action: 'Οριστικοποίηση και τιμολόγηση ΧΩΡΙΣ κίνηση αποθήκης', storeId, count: ready.length, stockReason: noStock.reason,
+        return {ok: true, action: 'Οριστικοποίηση και τιμολόγηση ΧΩΡΙΣ κίνηση αποθήκης', storeId, count: ready.length, ...(picked ? {readyInStore: picked.total, offset} : {}), stockReason: noStock.reason,
           gross: n2(ready.reduce((sum, r) => sum + (r.gross || 0), 0)),
           ready: ready.map(({excludeStockLineIds, ...r}) => ({...r, kind: r.kind === 'CREDIT_NOTE' ? 'Πιστωτικό' : 'Τιμολόγιο'})), skipped,
           ...(nd.preview.length ? {notDuplicate: nd.preview} : {}),

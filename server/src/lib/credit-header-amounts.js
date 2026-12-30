@@ -1,9 +1,9 @@
-// 30/12/2026: πρόχειρα πιστωτικά του myDATA που έχουν στην επικεφαλίδα μόνο το σύνολο (καθαρή 0, ΦΠΑ 0) παίρνουν καθαρή αξία και ΦΠΑ
+// 30/12/2026: πρόχειρα (πιστωτικά, και λογαριασμοί/προμήθειες που γίνονται έξοδα) του myDATA που έχουν στην επικεφαλίδα μόνο το σύνολο (καθαρή 0, ΦΠΑ 0) παίρνουν καθαρή αξία και ΦΠΑ
 // από το ίδιο παραστατικό του myDATA. Μόνο ανάγνωση, και μόνο όταν το σύνολο είναι ίδιο και βγαίνει καθαρή + ΦΠΑ = σύνολο.
 const cents=v=>Math.round(Number(v||0)*100);
 export async function creditHeaderAmounts(db,{companyId,storeId,orderId,doc}){
   const header={totalNet:Number(doc.totalNet||0),totalVat:Number(doc.totalVat||0),totalGross:Number(doc.totalGross||0)};
-  if(doc.documentType!=="CREDIT_NOTE"||cents(header.totalNet)||cents(header.totalVat)||cents(header.totalGross)<=0)return header;
+  if(cents(header.totalNet)||cents(header.totalVat)||cents(header.totalGross)<=0)return header;
   const rows=await db.$queryRaw`SELECT "totalNet","totalVat","totalGross" FROM "MyDataInboundDocument"
     WHERE "companyId"=${companyId} AND "storeId"=${storeId} AND "rawPayload"->>'mydataDraftOrderId'=${orderId} LIMIT 2`;
   if(rows.length!==1)return header;
