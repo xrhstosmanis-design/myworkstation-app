@@ -1532,3 +1532,7 @@ Owner: σελίδα Claude. Branch `fix/recipe-cost-round-20261230`. Λεπτο�
 ## 30/12/2026 — InvoicePass: τεμάχια πακέτου χωρίς ερώτηση · CODE / AWAITING CI · LAB NOT TESTED
 
 Owner: σελίδα Claude. Branch `feat/invoicepass-auto-pieces-20261230`. Λεπτομέρειες: `CHECKPOINTS/CHANGES/2026-12-30-invoicepass-auto-pieces.md`.
+
+## 30/12/2026 — InvoicePass 1.25: λιανική ενός ποτηριού · CODE / AWAITING CI · LAB NOT TESTED
+
+Owner: σελίδα Claude. Branch `feat/invoicepass-cup-retail-20261230`. Λεπτομέρειες: `CHECKPOINTS/CHANGES/2026-12-30-invoicepass-cup-retail.md`.

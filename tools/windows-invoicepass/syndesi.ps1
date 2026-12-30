@@ -1,5 +1,5 @@
 ﻿# InvoicePass - επικοινωνία με τον server και τοπικές ρυθμίσεις
-$IpVersion = '1.24'
+$IpVersion = '1.25'
 $IpServer = 'https://myworkstation-app.onrender.com/api/invoicepass'
 if ($env:INVOICEPASS_TEST_SERVER) { $IpServer = $env:INVOICEPASS_TEST_SERVER }
 [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
@@ -107,6 +107,7 @@ function Merge-Dear($have, $new) {
   $out = [ordered]@{}; foreach ($x in @($have)) { $out[[string]$x.Name] = $x }
   foreach ($x in @($new)) {
     if (-not $x -or -not $x.Name -or -not ([decimal]$x.Sale -gt 0)) { continue }
+    if ($x.Want) { $out[[string]$x.Name] = [pscustomobject]@{ Name = [string]$x.Name; Old = [double]$x.Old; New = [double]$x.New; Sale = [double]$x.Sale; Want = [double]$x.Want; Vat = [double]$x.Vat; From = [string]$x.From }; continue }
     $old = [double]$x.Old; if ($out.Contains([string]$x.Name)) { $old = [double]$out[[string]$x.Name].Old }
     if ([double]$x.New -le $old) { $out.Remove([string]$x.Name); continue }
     $out[[string]$x.Name] = [pscustomobject]@{ Name = [string]$x.Name; Old = $old; New = [double]$x.New; Sale = [double]$x.Sale; Vat = [double]$x.Vat; From = [string]$x.From }
@@ -126,7 +127,7 @@ function Dear-FromLog([string]$text) {
   return , @($out)
 }
 # Λιανική που κρατά το ίδιο ποσοστό κέρδους, προς τα πάνω στα 10 λεπτά
-function Same-Profit($x) { return [Math]::Ceiling([Math]::Round([decimal]$x.Sale * [decimal]$x.New / [decimal]$x.Old * 10, 4)) / 10 }
+function Same-Profit($x) { if ($x.Want) { return [decimal]$x.Want }; return [Math]::Ceiling([Math]::Round([decimal]$x.Sale * [decimal]$x.New / [decimal]$x.Old * 10, 4)) / 10 }
 function Profit($x, [double]$sale) { return [int][Math]::Round(($sale / (1 + [double]$x.Vat) / [double]$x.New - 1) * 100) }
 # Τιμή όπως τη γράφει ο χρήστης: 5,3 ή 5.30. Κενό αν δεν είναι τιμή.
 function Read-Money([string]$t) {
