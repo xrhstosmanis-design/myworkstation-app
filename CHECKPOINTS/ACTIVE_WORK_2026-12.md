@@ -1444,3 +1444,7 @@ Owner: σελίδα Claude. Branch `fix/invoicepass-kiosk-pieces-20261230`. Λε
 ## 30/12/2026 — InvoicePass 1.20: πέρασμα χωρίς «Ναι» (κλειστό από την αρχή) · CODE / AWAITING CI · LAB NOT TESTED
 
 Owner: σελίδα Claude. Branch `fix/invoicepass-kiosk-pieces-20261230`. Λεπτομέρειες: `CHECKPOINTS/CHANGES/2026-12-30-invoicepass-auto-pass.md`.
+
+## 30/12/2026 — InvoicePass: όσα διαλέγει ο χρήστης μαζεύονται σε μία λίστα · CODE / AWAITING CI
+
+Owner: σελίδα Claude. Branch `fix/invoicepass-one-list-20261230`. Λεπτομέρειες: `CHECKPOINTS/CHANGES/2026-12-30-invoicepass-one-list.md`.

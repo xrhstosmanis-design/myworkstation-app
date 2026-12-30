@@ -248,6 +248,12 @@ export function createInvoicePassRouter({db = prisma, authenticate = auth, store
       await tx.$queryRaw`SELECT 1::integer FROM pg_advisory_xact_lock(hashtext(${"invoicepass:" + id}))`;
       const [twice] = await taken(tx, id, keys, ["READY", "RUNNING"]);
       if (twice) return {twice};
+      // Όσα διαλέγει ο χρήστης ένα ένα στο InvoicePass μαζεύονται στην ίδια παρτίδα που περιμένει, για να περνούν όλα με ένα «Ναι»
+      if (String(by).startsWith("device:") && !fix?.length) {
+        const [open] = await tx.$queryRaw`UPDATE "InvoicePassBatch" SET "payload"=jsonb_set("payload",'{Invoices}',("payload"->'Invoices')||${JSON.stringify(invoices)}::jsonb),"invoiceCount"="invoiceCount"+${invoices.length}::integer,"grossCents"="grossCents"+${BigInt(gross)}::bigint
+          WHERE "id"=(SELECT "id" FROM "InvoicePassBatch" WHERE "storeId"=${id} AND "status"='READY' AND "createdBy"=${by} AND "invoiceCount"+${invoices.length}::integer<=40 AND jsonb_array_length(COALESCE("payload"->'Fix','[]'::jsonb))=0 ORDER BY "createdAt" LIMIT 1) AND "status"='READY' RETURNING *`;
+        if (open) return {row: open};
+      }
       const [row] = await tx.$queryRaw`INSERT INTO "InvoicePassBatch" ("id","companyId","storeId","payload","invoiceCount","grossCents","createdBy")
         VALUES (${randomUUID()},${companyId},${id},${JSON.stringify({Fix: fix, Invoices: invoices})}::jsonb,${invoices.length},${BigInt(gross)},${by}) RETURNING *`;
       return {row};
