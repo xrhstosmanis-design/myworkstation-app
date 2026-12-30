@@ -182,3 +182,65 @@ export function parseEpsilonCreditLines(text, pageCount, totals) {
     vatAmount: vat / 100, grossAmount: (net + vat) / 100 }];
   return totalsMatch(lines, totals) ? { source: 'PROVIDER_PDF', lines, totalGross: Number(totals.grossAmount) } : null;
 }
+
+// 30/12/2026: PDF of the free AADE «timologio» application (mydatapi.aade.gr), e.g. ΚΟΣΣΙΕΡΗ 0 3601.
+// Header «Κωδ. Περιγραφή Ποσότητα Μ.Μ. Τιμή (€) Έκπτωση (€) Αξία (€) ΦΠΑ % ΦΠΑ (€) Τελ. Αξία (€) A/A», then rows
+//   A/A · code · description… · qty · [unit] · price · discount · net · NN% · VAT · total
+// and «Σύνολα discount net VAT total». The unit is empty on service rows (e.g. «ΜΕΤΑΦΟΡΙΚΑ 1 6,05 …»).
+const AADE_HEADER = 'Κωδ. Περιγραφή Ποσότητα Μ.Μ. Τιμή (€) Έκπτωση (€) Αξία (€) ΦΠΑ % ΦΠΑ (€) Τελ. Αξία (€) A/A'.split(' ');
+const AADE_PIECES = new Set(['τμχ', 'τμχ.', 'τεμ', 'τεμ.', 'ΤΕΜ', 'ΤΜΧ']);
+const AADE_KILOS = new Set(['κιλ', 'κιλ.', 'κιλά', 'Κιλά', 'ΚΙΛ', 'ΚΙΛΑ', 'kg', 'Kg', 'KG']);
+const aadeQuantity = token => {
+  const match = /^(\d{1,7})(?:,(\d{1,6}))?$/.exec(token || '');
+  return match ? Number(`${match[1]}.${match[2] || '0'}`) : NaN;
+};
+const aadeRate = token => {
+  const match = /^(\d{1,2})%$/.exec(token || '');
+  return match && RATES.has(Number(match[1])) ? Number(match[1]) : NaN;
+};
+
+export function parseAadeTimologioLines(text, pageCount, totals) {
+  const tokens = tokensOf(text);
+  if (!tokens.length || pageCount !== 1) return null;
+  const start = indexOf(tokens, AADE_HEADER);
+  const end = start < 0 ? -1 : indexOf(tokens, ['Σύνολα'], start);
+  if (start < 0 || end < 0 || indexOf(tokens, AADE_HEADER, start + 1) >= 0) return null;
+  const lines = [];
+  let offset = start + AADE_HEADER.length;
+  while (offset < end) {
+    if (tokens[offset] !== String(lines.length + 1) || lines.length >= 250) return null;
+    const code = tokens[offset + 1];
+    if (!/^[A-Za-zΑ-Ωα-ω0-9][A-Za-zΑ-Ωα-ω0-9./-]{0,29}$/.test(code || '')) return null;
+    let row = null;
+    for (let index = offset + 3; index < Math.min(end, offset + 60); index++) {
+      const quantity = aadeQuantity(tokens[index]);
+      if (!(quantity > 0)) continue;
+      const unit = AADE_PIECES.has(tokens[index + 1]) || AADE_KILOS.has(tokens[index + 1]) ? tokens[index + 1] : null;
+      const first = index + (unit ? 2 : 1);
+      const price = commaDecimal(tokens[first]);
+      const [discount, net] = [commaMoney(tokens[first + 1]), commaMoney(tokens[first + 2])];
+      const rate = aadeRate(tokens[first + 3]);
+      const [vat, total] = [commaMoney(tokens[first + 4]), commaMoney(tokens[first + 5])];
+      if (!(price >= 0) || ![discount, net, vat, total, rate].every(Number.isFinite) || first + 6 > end) continue;
+      if (net <= 0 || discount < 0 || Math.abs(Math.round(quantity * price * 100) - discount - net) > 1
+        || Math.abs(Math.round(net * rate / 100) - vat) > 1 || net + vat !== total) continue;
+      row = {index, quantity, unit, net, rate, vat, total, next: first + 6};
+      break;
+    }
+    if (!row) return null;
+    const kilograms = AADE_KILOS.has(row.unit);
+    // Pieces are whole; a fractional quantity is only accepted in kilograms.
+    if (!kilograms && !Number.isInteger(row.quantity)) return null;
+    const description = tokens.slice(offset + 2, row.index).join(' ');
+    if (!description || description.length > 250) return null;
+    lines.push({ lineNumber: lines.length + 1, itemCode: code, description, quantity: row.quantity,
+      unit: kilograms ? 'κιλά' : 'τεμ.', ...(kilograms ? { printedMeasureUnit: 'KG' } : {}),
+      netAmount: row.net / 100, vatRate: row.rate, vatAmount: row.vat / 100, grossAmount: row.total / 100 });
+    offset = row.next;
+  }
+  if (!lines.length || offset !== end) return null;
+  const [discount, net, vat, gross] = tokens.slice(end + 1, end + 5).map(commaMoney);
+  if (![discount, net, vat, gross].every(Number.isFinite) || net !== cents(totals.netAmount)
+    || vat !== cents(totals.vatAmount) || gross !== cents(totals.grossAmount)) return null;
+  return totalsMatch(lines, totals) ? { source: 'PROVIDER_PDF', lines, totalGross: Number(totals.grossAmount) } : null;
+}

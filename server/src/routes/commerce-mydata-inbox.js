@@ -538,7 +538,11 @@ async function performSync(req,branch=null){
       AND m."rawPayload"->>'originalFailureStage' IN ('transport','other','http','content_type')
       AND m."issueDate">=DATE '2026-11-01'
       AND (m."rawPayload"->>'xml' ~* '<(?:[[:alnum:]_]+:)?downloadingInvoiceUrl[^>]*>[[:space:]]*https://einvoice[.](?:impact|s1ecos)[.]gr/p/'
-        OR (m."rawPayload"->>'originalFailureStage'='other' AND m."rawPayload"->>'xml' ~* '<(?:[[:alnum:]_]+:)?downloadingInvoiceUrl[^>]*>[[:space:]]*https://(?:invoiceportal[.]gr/invoices/|www[.]iview[.]gr/el[0-9]{9}-|invoices[.]rapidsign[.]gr/invoices/preview/qr/)'))))
+        OR (m."rawPayload"->>'originalFailureStage'='other' AND m."rawPayload"->>'xml' ~* '<(?:[[:alnum:]_]+:)?downloadingInvoiceUrl[^>]*>[[:space:]]*https://(?:invoiceportal[.]gr/invoices/|www[.]iview[.]gr/el[0-9]{9}-|invoices[.]rapidsign[.]gr/invoices/preview/qr/)'))
+      OR (COALESCE((m."rawPayload"->>'originalAttempts')::int,0)=3
+        AND COALESCE(m."rawPayload"->>'originalFailureStage','other')='other'
+        AND m."issueDate">=DATE '2026-11-01'
+        AND m."rawPayload"->>'xml' ~* '<(?:[[:alnum:]_]+:)?downloadingInvoiceUrl[^>]*>[[:space:]]*https://mydatapi[.]aade[.]gr/myDATA/TimologioQR/ViewTimologioAade[?]q=')))
     AND (
       COALESCE((m."rawPayload"->>'originalAttempts')::int,0)<3
       OR (${productionOriginals} AND m."rawPayload"->>'source'=${source}
@@ -570,6 +574,14 @@ async function performSync(req,branch=null){
         AND m."issueDate">=DATE '2026-11-01'
         AND m."invoiceType" ~ '^(1[.][1-6]|2[.][1-4]|5[.][12])$'
         AND m."rawPayload"->>'xml' ~* '<(?:[[:alnum:]_]+:)?downloadingInvoiceUrl[^>]*>[[:space:]]*https://(?:invoiceportal[.]gr/invoices/|www[.]iview[.]gr/el[0-9]{9}-|invoices[.]rapidsign[.]gr/invoices/preview/qr/)')
+      -- 30/12/2026: AADE «timologio» links (mydatapi.aade.gr) became a supported original;
+      -- links that failed as unsupported get one attempt (4).
+      OR (${productionOriginals} AND m."rawPayload"->>'source'=${source}
+        AND COALESCE((m."rawPayload"->>'originalAttempts')::int,0)=3
+        AND COALESCE(m."rawPayload"->>'originalFailureStage','other')='other'
+        AND m."issueDate">=DATE '2026-11-01'
+        AND m."invoiceType" ~ '^(1[.][1-6]|2[.][1-4]|5[.][12])$'
+        AND m."rawPayload"->>'xml' ~* '<(?:[[:alnum:]_]+:)?downloadingInvoiceUrl[^>]*>[[:space:]]*https://mydatapi[.]aade[.]gr/myDATA/TimologioQR/ViewTimologioAade[?]q=')
       -- One bounded recheck of identity failures since 01/11/2026, now that
       -- the Epsilon Digital 8 / e-invoicing header read and the impact
       -- series-prefixed number are central; the attempt becomes 4.

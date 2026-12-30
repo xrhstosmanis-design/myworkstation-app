@@ -23,7 +23,7 @@ import {parseSoftoneCartonLines} from './lib/mydata-softone-carton-lines.js';
 import {parseSoftoneSimpleLines} from './lib/mydata-softone-simple-lines.js';
 import {parseEpsilonTmLines} from './lib/mydata-epsilon-tm-lines.js';
 import {parseEntersoftPaperlessLines} from './lib/mydata-entersoft-paperless-lines.js';
-import {parseEntersoftReturnLines,parseIlydaLines,parseEpsilonCreditLines} from './lib/mydata-aggregate-original-lines.js';
+import {parseEntersoftReturnLines,parseIlydaLines,parseEpsilonCreditLines,parseAadeTimologioLines} from './lib/mydata-aggregate-original-lines.js';
 import {myDataPrintedEconomicsRowsFingerprint} from './lib/mydata-printed-economics-review.js';
 import {verifiedMyDataDraftPrintedEconomics} from './lib/mydata-draft-source-lines.js';
 import {packSizeFromDescription,pieceLinePackSize} from './lib/pack-factor-guard.js';
@@ -180,6 +180,8 @@ export function myDataOriginalRetryPending({host,attempts,failureStage,xml}={}){
   if(h.endsWith(".epsilonnet.gr")&&["transport","other"].includes(stage)&&/<(?:\w+:)?downloadingInvoiceUrl[^>]*>\s*https:\/\/[a-z0-9-]+\.epsilonnet\.gr\/fd\//i.test(String(xml||"")))return true;
   if(["einvoice.impact.gr","einvoice.s1ecos.gr"].includes(h)&&["transport","other","http","content_type"].includes(stage))return true;
   if(directPdfProviderHosts.includes(h)&&stage==="other")return true;
+  // 30/12/2026: AADE «timologio» links were unsupported until today («other», or no stage recorded).
+  if(h==="mydatapi.aade.gr"&&(stage==="other"||!stage))return true;
   return false;
 }
 const fallbackDraftFromDate="2026-12-01";
@@ -280,6 +282,17 @@ export function alphapsifiakiViewerUrl(xml){
   const token=url.pathname.match(/^\/invoices\/([A-Fa-f0-9]{40})(?:\/pdf)?\/?$/)?.[1];
   return token?`https://alphapsifiaki.gr/invoices/${token}/pdf`:null;
 }
+const aadeQuery=search=>/^\?q=[A-Za-z0-9%+\/=]{20,400}$/.test(search);
+export function aadeTimologioViewUrl(url){
+  return url.protocol==="https:"&&url.hostname==="mydatapi.aade.gr"&&!url.username&&!url.password&&!url.port&&!url.hash
+    &&url.pathname==="/myDATA/TimologioQR/ViewTimologioAade"&&aadeQuery(url.search);
+}
+// Only the AADE print page on the same host is followed, never another location.
+export function aadeTimologioPrintUrl(location){
+  let url;try{url=new URL(String(location||""),"https://mydatapi.aade.gr")}catch{return null}
+  return url.protocol==="https:"&&url.hostname==="mydatapi.aade.gr"&&!url.username&&!url.password&&!url.port&&!url.hash
+    &&url.pathname==="/myDATA/timologioPub/PrintInvoiceByEmail"&&aadeQuery(url.search)?url.href:null;
+}
 export function originalDownloadUrl(xml,issuerVat,storeId){
   const raw=String(xml||"").match(/<(?:\w+:)?downloadingInvoiceUrl\b[^>]*>([\s\S]*?)<\/(?:\w+:)?downloadingInvoiceUrl>/i)?.[1];
   if(!raw)throw error("Ο πάροχος δεν έχει διαβιβάσει σύνδεσμο πρωτοτύπου.");
@@ -287,6 +300,9 @@ export function originalDownloadUrl(xml,issuerVat,storeId){
   if(/[\u0000-\u0020\u007f]/.test(decoded))throw error("Μη έγκυρος σύνδεσμος πρωτοτύπου.");
   let url;try{url=new URL(decoded)}catch{throw error("Μη έγκυρος σύνδεσμος πρωτοτύπου.")}
   const validIssuer = /^\d{9}$/.test(issuerVat);
+  // 30/12/2026: the free AADE «timologio» application. Its link redirects once to the PDF on the
+  // same host (see downloadOriginalPdf); the PDF identity (MARK, both VATs, number) is still verified.
+  if (validIssuer && aadeTimologioViewUrl(url)) return url.href;
   if (validIssuer && megasoftOriginalUrl.test(decoded)) {
     return decoded.endsWith("/pdf") ? decoded : decoded + "/pdf";
   }
@@ -484,7 +500,9 @@ export async function readAggregateOriginal(row,attachment){
       // 27/12/2026: Softone through s1ecos with sales unit + pieces per row (e.g. PREMIUM BRANDS).
       :provider.hostname==='einvoice.s1ecos.gr'&&type==='1.1'?parseSoftoneCartonLines
       // 28/12/2026: Epsilon format 159 rows «ΤΜ qty pieces price value disc% net VAT%» (e.g. Ε.Ι. ΠΑΠΑΔΟΠΟΥΛΟΣ).
-      :provider.hostname==='epsilondigital-3rdpartd.epsilonnet.gr'&&/:159\/pdf$/.test(provider.pathname)?parseEpsilonTmLines:null;
+      :provider.hostname==='epsilondigital-3rdpartd.epsilonnet.gr'&&/:159\/pdf$/.test(provider.pathname)?parseEpsilonTmLines
+      // 30/12/2026: AADE «timologio» application PDF (e.g. ΚΟΣΣΙΕΡΗ 0 3601).
+      :provider.hostname==='mydatapi.aade.gr'?parseAadeTimologioLines:null;
     if(!parser)return null;
     const prefix='data:application/pdf;base64,';
     const data=attachment?.contentData;
@@ -665,11 +683,12 @@ async function downloadOriginalPdf(row,fetcher,reader,signal,identityReader,allo
   const primer = sourceUrl.hostname === "mydata.primer.gr";
   const megasoft = sourceUrl.hostname === "invoicelink.megasoft.gr";
   const epsilon = sourceUrl.hostname.endsWith(".epsilonnet.gr");
+  const aade = sourceUrl.hostname === "mydatapi.aade.gr";
   const options = {redirect:"error",signal,headers:{Accept:"application/pdf"}};
   const impactViewer = ["einvoice.impact.gr","einvoice.s1ecos.gr"].includes(sourceUrl.hostname);
   let response;
   try {
-    response = await fetcher(url, (primer || megasoft || epsilon) ? {...options,redirect:"manual"} : options);
+    response = await fetcher(url, (primer || megasoft || epsilon || aade) ? {...options,redirect:"manual"} : options);
   } catch (cause) {
     if (signal.aborted || cause?.name === "TimeoutError" || Number.isInteger(cause?.status)) throw cause;
     const alternate = impactViewer ? await impactViewerOriginalResponse(sourceUrl,fetcher,options).catch(()=>null) : null;
@@ -691,6 +710,12 @@ async function downloadOriginalPdf(row,fetcher,reader,signal,identityReader,allo
       originalStage:viewer ? "viewer" : "redirect",
       originalHttpStatus:response.status,
     });
+  }
+  if (aade && [301,302,303,307,308].includes(response.status)) {
+    const print = aadeTimologioPrintUrl(response.headers.get("location"));
+    await response.body?.cancel?.().catch(()=>{});
+    if (!print) throw Object.assign(error("Η ΑΑΔΕ επέστρεψε μη αναμενόμενη ανακατεύθυνση για το PDF."), {originalStage:"redirect",originalHttpStatus:response.status});
+    response = await fetcher(print, options);
   }
   if (primer && response.status === 301) {
     const expected = `https://mydata-backend.primer.gr/invoice${sourceUrl.pathname}`;
@@ -1324,7 +1349,7 @@ async function prefillReviewDraft(tx,row,job,companyId,storeId,orderId,supplierI
     &&diagnostics.prefillSource!=='PROVIDER_PDF'
     // 29/12/2026: same groups as readAggregateOriginal (e-invoicing fee rows fold into their VAT group, ΤΙΜ 20254).
     &&entersoftAggregateGroups(source.rawPayload.xml.includes('://e-invoicing.gr/')?entersoftLinesWithFees(source.rawPayload.xml):xmlLines,source)
-    &&/:\/\/(?:e-invoicing\.gr|vs\.gr|epsilondigital\.epsilonnet\.gr|einvoice\.s1ecos\.gr|epsilondigital-3rdpartd\.epsilonnet\.gr)\//.test(source.rawPayload.xml)){
+    &&/:\/\/(?:e-invoicing\.gr|vs\.gr|epsilondigital\.epsilonnet\.gr|einvoice\.s1ecos\.gr|epsilondigital-3rdpartd\.epsilonnet\.gr|mydatapi\.aade\.gr)\//.test(source.rawPayload.xml)){
     const [original]=await tx.$queryRaw`SELECT a."checksum",a."contentData" FROM "DocumentAttachment" a JOIN "DocumentInbox" i
       ON i."attachmentId"=a."id" AND i."companyId"=a."companyId" AND i."storeId"=a."storeId"
       WHERE i."id"=${row.inboxId} AND i."companyId"=${companyId} AND i."storeId"=${storeId}
