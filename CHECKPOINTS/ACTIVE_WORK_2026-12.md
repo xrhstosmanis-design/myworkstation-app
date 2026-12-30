@@ -1528,3 +1528,7 @@ Owner: σελίδα Claude. Branch `feat/mydata-prefill-download-20261230`. Λε
 ## 30/12/2026 — Κόστος από συνταγή: γράφεται σε κάθε παλιά τιμή · CODE / AWAITING CI
 
 Owner: σελίδα Claude. Branch `fix/recipe-cost-round-20261230`. Λεπτομέρειες: `CHECKPOINTS/CHANGES/2026-12-30-recipe-cost.md`.
+
+## 30/12/2026 — InvoicePass: τεμάχια πακέτου χωρίς ερώτηση · CODE / AWAITING CI · LAB NOT TESTED
+
+Owner: σελίδα Claude. Branch `feat/invoicepass-auto-pieces-20261230`. Λεπτομέρειες: `CHECKPOINTS/CHANGES/2026-12-30-invoicepass-auto-pieces.md`.

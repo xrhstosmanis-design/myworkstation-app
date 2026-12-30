@@ -4,7 +4,7 @@ import {randomUUID} from 'node:crypto';
 import JSZip from 'jszip';
 import express from 'express';
 import sharp from 'sharp';
-import {checkPhoto, createPhotoReader, buildCards, matchLine, matchPhoto, kioskMatch, withBefore, numberOf, photoInvoice, validTaxId, AMOUNT_ONLY, joinPages, learnCards, myDataInvoices, toPieces} from '../src/services/invoicepass-photos.js';
+import {checkPhoto, createPhotoReader, buildCards, matchLine, matchPhoto, kioskMatch, withBefore, numberOf, photoInvoice, autoPieces, codeKey, packSizes, validTaxId, AMOUNT_ONLY, joinPages, learnCards, myDataInvoices, toPieces} from '../src/services/invoicepass-photos.js';
 import {createHash} from 'node:crypto';
 import {compareSources} from '../src/services/invoicepass-compare.js';
 import {buildInvoicePassInvoice, lastKioskPrices} from '../src/services/invoicepass-orders.js';
@@ -440,4 +440,16 @@ test('weighed goods pass in kilos; decimals of anything else, or an older progra
   assert.equal(photoInvoice(doc(), match(1)).invoice.Lines[0].Qty, 5.645);
   assert.match(photoInvoice(doc({byWeight: false}), match(1)).why[0], /ποσότητα 5.645/); assert.match(photoInvoice(doc(), match(3)).why[0], /ποσότητα 16.935/);
   assert.match(photoInvoice(doc(), match(1), {kilos: false}).why[0], /νέα έκδοση/);
+});
+
+test('pieces without asking: cups, lids and straws one by one, the rest only when it would sell at a loss', () => {
+  const n = (name, quantity, net, vatRate, sale, pieces) => autoPieces({name, quantity, net, vatRate}, {sale}, pieces);
+  assert.deepEqual(packSizes('ΜΩΡΟΜΑΝΤΗΛΑ "MINI" 48Τ (8ΤΜΧ/ΣΥΣΚ) (6ΣΥΣΚ/ΚΙΒ)'), [48, 8]); assert.deepEqual(packSizes('ΜΠΥΡΑ (500ML) T.1'), []); assert.deepEqual(packSizes('ΑΝΑΨ/ΚΟ(1,5ΛΤΡ) Τ,24'), []);
+  assert.equal(n('ΚΑΠΑΚΙ ΠΟΜΠΕ 95mm (20x100Τ) THR', 6, 9.9, 24, 2), 100); assert.equal(n('ΧΑΡΤΙΝΑ ΜΟΝΟΤΟΙΧΑ 8OZ (100ΤΕΜ)', 2, 11.7, 24, 7), 100); assert.equal(n('ΠΟΤ ΧΑΡΤ. 4oz (60x50Τ)', 2, 0.99, 24, 0), 50);
+  assert.equal(n('ΚΑΠΑΚΙ (20x100Τ)', 600, 9.9, 24, 0.1), 1); assert.equal(n('ΚΑΠΑΚΙ (20x100Τ)', 6, 9.9, 24, 2, 50), 50);
+  assert.equal(n('ΜΩΡΟΜΑΝΤΗΛΑ "MINI" 48Τ (8ΤΜΧ/ΣΥΣΚ) (6ΣΥΣΚ/ΚΙΒ)', 3, 5.4, 6, 0.7), 8); assert.equal(n('ΠΑΝΑ No3 10Τ (15Π/ΔΕΜΑ)', 7, 25.76, 24, 5.5), 1); assert.equal(n('ΧΑΡΤ/ΛΑ ΤΣΕΠΗΣ (24x10Τ)', 30, 1.8, 24, 0), 1);
+  const items = {cols: ['Περιγραφή', 'Εσωτ. κωδικός', 'Κατηγορία', 'Πώληση (με ΦΠΑ)', 'Τελ. αγορά (με εκπτ)'], rows: [['ΚΑΠΑΚΙ ΠΟΜΠΕ', '1', '', '2,00 €', '1,65 €']]}, line = {name: 'ΚΑΠΑΚΙ ΠΟΜΠΕ 95mm (20x100Τ)', code: 'A1', quantity: 6, net: 9.9, vatRate: 24, known: true}, doc = {number: '7', date: '2026-12-30', supplierTaxId: '800738186', net: 9.9, vat: 2.38, gross: 12.28, lines: [line]};
+  const pick = by => matchPhoto(doc, {items}, [{key: 'X', code: codeKey('A1'), name: line.name, card: 'ΚΑΠΑΚΙ ΠΟΜΠΕ', cardCode: '1', pieces: 1, by}]);
+  assert.deepEqual([pick('PAST')[0].pieces, pick('PAST')[0].auto], [100, true]); assert.deepEqual([pick(undefined)[0].pieces, pick(undefined)[0].auto], [1, undefined], 'what the user chose stays');
+  const mark = '400016542942036'; assert.equal(photoInvoice(doc, kioskMatch(doc, pick('PAST'), mark), {mark}).invoice.Lines[0].Want, 600);
 });
