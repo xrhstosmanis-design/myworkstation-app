@@ -1036,7 +1036,7 @@ function Pick-Edit($cells) {
   $k = @($cells | Where-Object { $_.Name -eq 'ΚΩΔ' }); if ($k.Count -ne 1) { return $null }
   $x = @($cells | Where-Object { $_.R -le ($k[0].L + 3) -and ($_.R - $_.L) -ge 12 -and ($_.B - $_.T) -ge 8 } | Sort-Object { $_.L })
   if ($x.Count -ne 3 -or $x[0].Name -notmatch '^\s*[αa]\s*/\s*[αa]\s*$') { return $null }
-  $w = @($x | ForEach-Object { $_.R - $_.L }); if ($w[1] -ge $w[0] -or $w[2] -ge $w[0] -or [Math]::Abs($w[1] - $w[2]) -gt 12) { return $null }
+  $w = @($x | ForEach-Object { $_.R - $_.L }); if ($w[1] -ge $w[0] -or $w[2] -ge $w[0] -or [Math]::Abs($w[1] - $w[2]) -gt 24) { return $null }
   return $x[1]
 }
 # Αλλάζει τεμάχια και τιμή μονάδας μιας γραμμής του πρόχειρου, με την ίδια αξία. '' αν έγινε, αλλιώς ο λόγος και η γραμμή μένει όπως ήταν.
