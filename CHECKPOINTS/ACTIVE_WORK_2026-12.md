@@ -14,6 +14,10 @@ Branch `claude/connector-video-audit-20261230`. `mws_video_events`, `mws_video_c
 
 Branch `fix/mapping-confirm-same-card-20261230`. Συνέχεια του #5149 (ΠΑΝΟΡΜΟΥ, COSMOS). LAB NOT TESTED. [Checkpoint](CHANGES/2026-12-30-mapping-confirm-same-card.md)
 
+## 30/12/2026 — Κινήσεις βάρδιας και εκκρεμότητες από τον σύνδεσμο Claude · ASSIGNED Claude · AWAITING CI
+
+Branch `claude/connector-activity-20261230`. `mws_store_activity`, `mws_store_pending`. Μόνο ανάγνωση. LAB NOT TESTED. [Checkpoint](CHANGES/2026-12-30-connector-activity.md)
+
 ## 29/12/2026 — Ανάλυση πωλήσεων και κέρδος: φίλτρο κατηγορίας/υποκατηγορίας · ASSIGNED Claude · AWAITING CI
 
 Branch `feat/sales-analysis-category-filter-20261229`. Μόνο προβολή στο BackOffice (χωρίς αλλαγή API). LAB NOT TESTED. [Checkpoint](CHANGES/2026-12-29-sales-analysis-category-filter.md)
