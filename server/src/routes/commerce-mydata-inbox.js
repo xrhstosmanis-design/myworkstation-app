@@ -580,7 +580,12 @@ async function performSync(req,branch=null){
       OR (COALESCE((m."rawPayload"->>'originalAttempts')::int,0)=3
         AND COALESCE(m."rawPayload"->>'originalFailureStage','other')='other'
         AND m."issueDate">=DATE '2026-11-01'
-        AND m."rawPayload"->>'xml' ~* '<(?:[[:alnum:]_]+:)?downloadingInvoiceUrl[^>]*>[[:space:]]*https://mydatapi[.]aade[.]gr/myDATA/TimologioQR/ViewTimologioAade[?]q=')))
+        AND m."rawPayload"->>'xml' ~* '<(?:[[:alnum:]_]+:)?downloadingInvoiceUrl[^>]*>[[:space:]]*https://mydatapi[.]aade[.]gr/myDATA/TimologioQR/ViewTimologioAade[?]q=')
+      OR (COALESCE((m."rawPayload"->>'originalAttempts')::int,0) IN (3,4)
+        AND COALESCE(m."rawPayload"->>'originalFailureStage','other')='other'
+        AND COALESCE((m."rawPayload"->>'epsilon232Recheck')::boolean,false)=false
+        AND m."issueDate">=DATE '2026-11-01'
+        AND m."rawPayload"->>'xml' ~* '<(?:[[:alnum:]_]+:)?downloadingInvoiceUrl[^>]*>[[:space:]]*https://epsilondigital29[.]epsilonnet[.]gr/fd/[a-f0-9]{32}:232[[:space:]]*<')))
     AND (
       COALESCE((m."rawPayload"->>'originalAttempts')::int,0)<3
       OR (${productionOriginals} AND m."rawPayload"->>'source'=${source}
@@ -620,6 +625,15 @@ async function performSync(req,branch=null){
         AND m."issueDate">=DATE '2026-11-01'
         AND m."invoiceType" ~ '^(1[.][1-6]|2[.][1-4]|5[.][12])$'
         AND m."rawPayload"->>'xml' ~* '<(?:[[:alnum:]_]+:)?downloadingInvoiceUrl[^>]*>[[:space:]]*https://mydatapi[.]aade[.]gr/myDATA/TimologioQR/ViewTimologioAade[?]q=')
+      -- 30/12/2026: Epsilon Digital format 232 (epsilondigital29) became a supported original;
+      -- links that failed as unsupported get one more attempt (marked epsilon232Recheck).
+      OR (${productionOriginals} AND m."rawPayload"->>'source'=${source}
+        AND COALESCE((m."rawPayload"->>'originalAttempts')::int,0) IN (3,4)
+        AND COALESCE(m."rawPayload"->>'originalFailureStage','other')='other'
+        AND COALESCE((m."rawPayload"->>'epsilon232Recheck')::boolean,false)=false
+        AND m."issueDate">=DATE '2026-11-01'
+        AND m."invoiceType" ~ '^(1[.][1-6]|2[.][1-4]|5[.][12])$'
+        AND m."rawPayload"->>'xml' ~* '<(?:[[:alnum:]_]+:)?downloadingInvoiceUrl[^>]*>[[:space:]]*https://epsilondigital29[.]epsilonnet[.]gr/fd/[a-f0-9]{32}:232[[:space:]]*<')
       -- One bounded recheck of identity failures since 01/11/2026, now that
       -- the Epsilon Digital 8 / e-invoicing header read and the impact
       -- series-prefixed number are central; the attempt becomes 4.
@@ -662,7 +676,10 @@ async function performSync(req,branch=null){
       ? cause.originalStage : cause?.status===504 ? "timeout" : "other";
     const originalHttpStatus=Number.isInteger(cause?.originalHttpStatus)
       && cause.originalHttpStatus>=100 && cause.originalHttpStatus<=599 ? cause.originalHttpStatus : null;
-    await prisma.$executeRaw`UPDATE "MyDataInboundDocument" SET "rawPayload"="rawPayload"||jsonb_build_object('originalAttempts',COALESCE(("rawPayload"->>'originalAttempts')::int,0)+1,'originalError',${originalStage==="viewer"?myDataViewerOnlyMessage:"Το πρωτότυπο δεν κατέβηκε. Ελέγξτε τη διαθεσιμότητα και τον πάροχο."}::text,'originalFailureStage',${originalStage}::text,'originalFailureHttpStatus',${originalHttpStatus}::int) WHERE "companyId"=${req.user.companyId} AND "storeId"=${store.id} AND "inboxId"=${item.inboxId}`;
+    await prisma.$executeRaw`UPDATE "MyDataInboundDocument" SET "rawPayload"="rawPayload"||jsonb_build_object('originalAttempts',COALESCE(("rawPayload"->>'originalAttempts')::int,0)+1,'originalError',${originalStage==="viewer"?myDataViewerOnlyMessage:"Το πρωτότυπο δεν κατέβηκε. Ελέγξτε τη διαθεσιμότητα και τον πάροχο."}::text,'originalFailureStage',${originalStage}::text,'originalFailureHttpStatus',${originalHttpStatus}::int)
+      -- 30/12/2026: the one Epsilon format 232 recheck is spent after a failure (see pending query).
+      ||CASE WHEN "rawPayload"->>'xml' ~ 'https://epsilondigital29[.]epsilonnet[.]gr/fd/[a-f0-9]{32}:232' THEN jsonb_build_object('epsilon232Recheck',true) ELSE '{}'::jsonb END
+      WHERE "companyId"=${req.user.companyId} AND "storeId"=${store.id} AND "inboxId"=${item.inboxId}`;
     originalResults.push({inboxId:item.inboxId,downloaded:false,originalFailureStage:originalStage,originalFailureHttpStatus:originalHttpStatus});
   }}
   const canPrepareDraft=!noAiJobs&&Boolean(req.license?.superAdminBypass||(req.license?.activeModules?.includes("AI_READER")&&req.license?.activeModules?.includes("INVENTORY")));
