@@ -105,3 +105,12 @@ test("stored-XML draft without a job accepts one POS receipt, creates one review
     await assert.rejects(findMyDataPurchase(odb,identity),/δεν συμφωνούν/);
   }
 });
+
+test("myDATA draft without linked supplier matches by issuer VAT and gets the paying supplier",async()=>{
+  const f=fixture({supplierId:null});assert.ok(await findMyDataPurchase(f.db,identity));
+  const result=await attachMyDataPosReceipt(f.db,identity,[page],payment,{id:"operator"});
+  assert.equal(result.purchaseDocumentId,"document");
+  const links=f.writes.filter(w=>/SET "supplierId"=/.test(w.sql));
+  assert.equal(links.length,2);assert.ok(links.every(w=>w.values[0]==="supplier"&&/"supplierId" IS NULL/.test(w.sql)));
+  const g=fixture({supplierId:"other"});await assert.rejects(findMyDataPurchase(g.db,identity));
+});
