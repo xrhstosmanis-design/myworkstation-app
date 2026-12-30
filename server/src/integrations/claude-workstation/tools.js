@@ -26,6 +26,7 @@ import {weeklyOrderTools} from './weekly-order-tools.js';
 import {cheaperSupplierTools} from './cheaper-supplier-tools.js';
 import {profitGuardTools} from './profit-guard-tools.js';
 import {supplierReconciliationTools} from './supplier-reconciliation-tools.js';
+import {activityTools} from './activity-tools.js';
 import {invoiceReadinessTools} from './invoice-readiness-tools.js';
 import {invoicePassTools} from './invoice-pass-tools.js';
 import {videoTools} from './video-tools.js';
@@ -121,7 +122,7 @@ export const claudeTools = [
     }},
 ];
 
-const allTools = [...claudeTools, ...videoTools, ...cashTools, ...phase2Tools, ...reportTools, ...phase3bTools, ...workforceTools, ...purchaseFixTools, ...productTools, ...duplicateTools, ...archiveTools, ...posButtonTools, ...supplierTools, ...productUpdateTools, ...productCardTools, ...companionTools, ...categoryLayoutTools, ...productsFromDraftsTools, ...coffeeRecipeTools, ...mappingTools, ...lineCardTools, ...priceCheckerTools, ...shelfLabelTools, ...invoicePassTools, ...mydataPrefillTools, ...promotionTools, ...writeTools, ...weeklyOrderTools, ...cheaperSupplierTools, ...profitGuardTools, ...invoiceReadinessTools, ...supplierReconciliationTools];
+const allTools = [...claudeTools, ...videoTools, ...cashTools, ...phase2Tools, ...reportTools, ...phase3bTools, ...workforceTools, ...purchaseFixTools, ...productTools, ...duplicateTools, ...archiveTools, ...posButtonTools, ...supplierTools, ...productUpdateTools, ...productCardTools, ...companionTools, ...categoryLayoutTools, ...productsFromDraftsTools, ...coffeeRecipeTools, ...mappingTools, ...lineCardTools, ...priceCheckerTools, ...shelfLabelTools, ...invoicePassTools, ...mydataPrefillTools, ...promotionTools, ...writeTools, ...weeklyOrderTools, ...cheaperSupplierTools, ...profitGuardTools, ...invoiceReadinessTools, ...activityTools, ...supplierReconciliationTools];
 
 export function listClaudeTools() {
   return allTools.map(t => ({name: t.name, title: t.title, description: t.description, inputSchema: t.inputSchema,
