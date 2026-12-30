@@ -7,8 +7,10 @@ const DELETE_ALLOWED = [
   /^\/api\/price-checker\/stores\/[A-Za-z0-9_-]{1,180}\/devices\/[A-Za-z0-9_-]{1,180}$/,
   /^\/api\/price-checker\/stores\/[A-Za-z0-9_-]{1,180}\/shelf-checks\/\d{6,18}$/,
 ];
-// PUT μόνο για την καταγραφή τιμής καρτελακιού ραφιού και τη διάταξη πλήκτρων POS (με expectedVersion).
-const PUT_ALLOWED = [/^\/api\/price-checker\/stores\/[A-Za-z0-9_-]{1,180}\/shelf-checks$/, /^\/api\/store-pos\/stores\/[A-Za-z0-9_-]{1,180}\/layout$/];
+// PUT μόνο για την καταγραφή τιμής καρτελακιού ραφιού, τη διάταξη πλήκτρων POS (με expectedVersion)
+// και τον κανόνα αυτόματου συνοδευτικού κατηγορίας (mws_prepare_category_companion → mws_confirm).
+const PUT_ALLOWED = [/^\/api\/price-checker\/stores\/[A-Za-z0-9_-]{1,180}\/shelf-checks$/, /^\/api\/store-pos\/stores\/[A-Za-z0-9_-]{1,180}\/layout$/,
+  /^\/api\/owner-products\/category-companion$/];
 // Δυαδική απάντηση μόνο από την προβολή βίντεο του Audit και τα συνημμένα του Chat καταστήματος.
 const BINARY_ALLOWED = [/^\/api\/reports\/video-media\/[0-9a-f-]{36}$/,
   /^\/api\/store-chat\/stores\/[A-Za-z0-9_-]{1,180}\/messages\/[A-Za-z0-9_.%:-]{1,200}\/attachment$/];
