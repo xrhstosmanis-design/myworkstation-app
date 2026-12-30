@@ -6,6 +6,10 @@
 
 Branch `claude/aade-timologio-original-1798625460`. [Checkpoint](CHANGES/2026-12-30-aade-timologio-original.md)
 
+## 30/12/2026 — σελίδα προβολής impact: κάθε γραμμή από το «ΑΑ Γραμμής» (ΠΤΠ1 8238) · ASSIGNED Claude · AWAITING LAB
+
+Branch `claude/impact-viewer-line-start-1798623704`. [Checkpoint](CHANGES/2026-12-30-impact-viewer-line-start.md)
+
 ## 30/12/2026 — POS πληρωμή: πρόχειρο myDATA χωρίς προμηθευτή · ASSIGNED Claude · AWAITING CI
 
 Branch `fix/mydata-draft-null-supplier-20261230`. Αχαρνών 309, DS MP CONSULTANTS ΤΔΑ 1566 (28/12/2026). Όλα τα καταστήματα. [Checkpoint](CHANGES/2026-12-30-mydata-draft-null-supplier.md)
@@ -1500,3 +1504,7 @@ Owner: σελίδα Claude. Branch `feat/recipe-cost-20261230`. Λεπτομέρ
 ## 30/12/2026 — InvoicePass 1.23: δύο κάρτες με το ίδιο barcode · CODE / AWAITING CI · LAB NOT TESTED
 
 Owner: σελίδα Claude. Branch `feat/recipe-cost-20261230`. Λεπτομέρειες: `CHECKPOINTS/CHANGES/2026-12-30-invoicepass-twin-cards.md`.
+
+## 30/12/2026 — InvoicePass: όσα πέρασαν σε παρτίδα που έμεινε στη μέση δείχνουν «Πέρασε» · CODE / AWAITING CI
+
+Owner: σελίδα Claude. Branch `fix/invoicepass-passed-20261230`. Λεπτομέρειες: `CHECKPOINTS/CHANGES/2026-12-30-invoicepass-twin-cards.md`.

@@ -246,6 +246,10 @@ test('InvoicePass over HTTP/PG: pairing once, own store only, one runner, repeat
       await db.$executeRawUnsafe(`DELETE FROM "InvoicePassBatch" WHERE "id"='${apart.data.batchId}'`); await read({mydata: {cols: MY, rows: ['3', '4'].flatMap(n => myRow('4000000000008' + n, head('8' + n, 29), [['', '', '', '', '', '', '']], 'ΠΕΡΑΣΜΕΝΟ'))}}, 'mydata');
       // Δοκιμάστηκε και δεν πέρασε: δεν ξαναπερνά ποτέ μόνο του, μόνο με το χέρι
       await db.$executeRawUnsafe(`UPDATE "InvoicePassBatch" SET "status"='PARTIAL' WHERE "payload"->'Invoices'->0->>'Number'='81'`); assert.deepEqual(await auto(), []); assert.ok((await call('POST', '/device/ready', {token: tk, body: {go: false}})).data.ready.some(x => x.number === '81'));
+      // Στη μέση της παρτίδας, αλλά ο τελικός έλεγχος το είδε στα τιμολόγια: έχει περάσει
+      const [due] = await db.$queryRawUnsafe(`SELECT i->>'Date' AS d FROM "InvoicePassBatch" b, jsonb_array_elements(b."payload"->'Invoices') i WHERE i->>'Number'='81'`), dayOf = d => d.replace(/^0/, '').replace('/0', '/'), offered = async () => (await call('POST', '/device/ready', {token: tk, body: {go: false}})).data.ready.some(x => x.number === '81');
+      await db.$executeRaw`UPDATE "InvoicePassBatch" SET "log"=${'ΤΕΛΙΚΟΣ ΕΛΕΓΧΟΣ ΣΤΑ ΤΙΜΟΛΟΓΙΑ:\r\n   ΑΛΛΟΣ 181 ' + dayOf(due.d) + ' 7:05:00 πμ | 9,30 + 1,21'} WHERE "payload"->'Invoices'->0->>'Number'='81'`; assert.equal(await offered(), true);
+      await db.$executeRaw`UPDATE "InvoicePassBatch" SET "log"=${'ΤΕΛΙΚΟΣ ΕΛΕΓΧΟΣ ΣΤΑ ΤΙΜΟΛΟΓΙΑ:\r\n   ΑΓΝΩΣΤΟΣ 81 ' + dayOf(due.d) + ' 7:05:00 πμ | 9,30 + 1,21'} WHERE "payload"->'Invoices'->0->>'Number'='81'`; assert.equal(await offered(), false);
       await db.$executeRawUnsafe(`DELETE FROM "InvoicePassBatch" WHERE "payload"->'Invoices'->0->>'Number'='81'`); await read({mydata: {cols: MY, rows: [...myRow(big, head('81', 29), [['', '', '', '', '', '', '']], 'ΠΕΡΑΣΜΕΝΟ'), ...myRow('40000000000082', head('82', 29), [['', '', '', '', '', '', '']], 'ΠΕΡΑΣΜΕΝΟ')]}}, 'mydata');
     }
 
