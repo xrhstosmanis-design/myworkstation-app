@@ -18,6 +18,7 @@ import {myDataHttpError} from "../mydata-http-error.js";
 import {archiveQuery,archiveExportRows,archiveReportHtml} from "../invoice-archive.js";
 import {linkStoredPosInvoicePhotos} from "../lib/pos-unlinked-mydata.js";
 import {findEnteredPurchases} from "../lib/mydata-entered-purchases.js";
+import {downloadDraftOriginal,originalCanBeDownloaded} from "../lib/mydata-draft-original.js";
 import {prefillMyDataDraftFromParochosDetail,LOCAL_PDF_READERS_VERSION,prefillMyDataDraftFromProviderViewer,prefillMyDataDraftFromXml,myDataXmlHasItemLines,myDataOriginalRetryPending,acquireOriginal,createStoredMyDataReviewDraft,createViewerOnlyXmlDrafts,myDataViewerOnlyMessage,myDataXmlDraftProvider,prepareMyDataXmlReviewDraft,replayPanormouNovemberXmlDrafts,fetchStaffMyDataInboxOriginal,prefillStoredMyDataDraft,providerOriginalRecoveryLinkPattern} from "../mydata-original.js";
 import {lifecycleContext,withLifecycleContext} from '../services/store-lifecycle-context.js';
 import {assertLifecycleMutation,readLifecycleGeneration,lifecycleMyDataLockKey} from '../services/store-lifecycle-generation.js';
@@ -701,18 +702,18 @@ router.get("/documents/mydata/orders/:orderId/local-prefill",requireCompanyModul
       s."name" AS "supplierName",m."mark",m."invoiceType",m."totalGross",i."status" AS "inboxStatus",(i."attachmentId" IS NOT NULL) AS "hasOriginalPdf",
       (i."attachmentId" IS NULL AND COALESCE((m."rawPayload"->>'originalAttempts')::int,0)>=3
         AND m."rawPayload"->>'xml' ~* '<(?:[[:alnum:]_]+:)?downloadingInvoiceUrl[^>]*>[[:space:]]*https://(?:einvoice[.](?:impact|s1ecos)[.]gr/p/|alphapsifiaki[.]gr/invoices/[[:xdigit:]]{40})') AS "viewerFallback",
-      (SELECT COUNT(*)::int FROM "PurchaseOrderLine" l WHERE l."orderId"=o."id") AS "lineCount",m."rawPayload"->>'xml' AS "xml"
+      (SELECT COUNT(*)::int FROM "PurchaseOrderLine" l WHERE l."orderId"=o."id") AS "lineCount",m."rawPayload"->>'xml' AS "xml",m."rawPayload"->>'originalAttempts' AS "attempts"
     FROM "PurchaseOrder" o
     LEFT JOIN "Supplier" s ON s."id"=o."supplierId"
     LEFT JOIN "MyDataInboundDocument" m ON m."companyId"=o."companyId" AND m."storeId"=o."storeId" AND m."rawPayload"->>'mydataDraftOrderId'=o."id"
     LEFT JOIN "DocumentInbox" i ON i."id"=m."inboxId" AND i."companyId"=m."companyId" AND i."storeId"=m."storeId"
     WHERE o."id"=${orderId} AND o."companyId"=${req.user.companyId} AND o."storeId"=${storeId} LIMIT 2`;
   if(!rows.length)return res.status(404).json({error:"Δεν βρέθηκε το πρόχειρο στο κατάστημα."});
-  const r=rows[0],xmlItems=myDataXmlHasItemLines(r.xml),why=rows.length>1?"Περισσότερα από ένα παραστατικά myDATA.":!r.mark?"Δεν προέρχεται από myDATA.":r.status!=="NEW"?`Κατάσταση ${r.status}.`
+  const r=rows[0],xmlItems=myDataXmlHasItemLines(r.xml),canDownload=originalCanBeDownloaded(r),why=rows.length>1?"Περισσότερα από ένα παραστατικά myDATA.":!r.mark?"Δεν προέρχεται από myDATA.":r.status!=="NEW"?`Κατάσταση ${r.status}.`
     :r.sourceType!=="POS_OCR_DRAFT"?"Δεν είναι πρόχειρο myDATA.":r.reopenVersion!=="0"?"Έχει ξανανοιχτεί.":r.lineCount?`Έχει ήδη ${r.lineCount} γραμμές.`
-    :!r.hasOriginalPdf&&!r.viewerFallback&&!xmlItems?"Δεν υπάρχει αποθηκευμένο πρωτότυπο PDF (πρώτα λήψη πρωτοτύπων).":r.inboxStatus!=="IN_REVIEW"?"Το παραστατικό δεν είναι σε έλεγχο.":null;
+    :!r.hasOriginalPdf&&!r.viewerFallback&&!xmlItems&&!canDownload?"Δεν υπάρχει αποθηκευμένο πρωτότυπο PDF (πρώτα λήψη πρωτοτύπων).":r.inboxStatus!=="IN_REVIEW"?"Το παραστατικό δεν είναι σε έλεγχο.":null;
   res.json({orderId:r.id,invoiceNumber:r.invoiceNumber,supplierName:r.supplierName||null,mark:r.mark||null,invoiceType:r.invoiceType||null,
-    totalGross:r.totalGross==null?null:Number(r.totalGross),lineCount:r.lineCount,hasOriginalPdf:Boolean(r.hasOriginalPdf),...(!r.hasOriginalPdf&&xmlItems?{source:"MYDATA_XML"}:r.viewerFallback?{source:"PROVIDER_VIEWER"}:{}),eligible:!why,...(why?{why}:{})});
+    totalGross:r.totalGross==null?null:Number(r.totalGross),lineCount:r.lineCount,hasOriginalPdf:Boolean(r.hasOriginalPdf),...(!r.hasOriginalPdf&&xmlItems?{source:"MYDATA_XML"}:r.viewerFallback?{source:"PROVIDER_VIEWER"}:canDownload?{source:"PROVIDER_ORIGINAL"}:{}),eligible:!why,...(why?{why}:{})});
 }catch(error){next(error)}});
 // 22/12/2026: κάλυψη γραμμών myDATA (Claude, μόνο ανάγνωση): ποια εισερχόμενα δεν έχουν γραμμές, ανά πάροχο, και γιατί.
 router.get("/documents/mydata/coverage",requireCompanyModule("DOCUMENTS"),async(req,res,next)=>{try{
@@ -776,17 +777,21 @@ router.post("/documents/mydata/orders/:orderId/local-prefill",requireCompanyModu
   connectorOwnerOnly(req);
   const storeId=await connectorStore(req,req.body?.storeId),orderId=String(req.params.orderId||"").slice(0,180);
   await ensureSchema();
-  const [state]=await prisma.$queryRaw`SELECT (i."attachmentId" IS NOT NULL) AS "hasOriginalPdf",m."rawPayload"->>'xml' AS "xml" FROM "MyDataInboundDocument" m
+  const readState=async()=>(await prisma.$queryRaw`SELECT (i."attachmentId" IS NOT NULL) AS "hasOriginalPdf",m."rawPayload"->>'xml' AS "xml",m."rawPayload"->>'originalAttempts' AS "attempts" FROM "MyDataInboundDocument" m
     JOIN "DocumentInbox" i ON i."id"=m."inboxId" AND i."companyId"=m."companyId" AND i."storeId"=m."storeId"
-    WHERE m."companyId"=${req.user.companyId} AND m."storeId"=${storeId} AND m."rawPayload"->>'mydataDraftOrderId'=${orderId} LIMIT 1`;
+    WHERE m."companyId"=${req.user.companyId} AND m."storeId"=${storeId} AND m."rawPayload"->>'mydataDraftOrderId'=${orderId} LIMIT 1`)[0];
   const params={companyId:req.user.companyId,storeId,orderId,actorId:req.user.id};
+  const state=await readState();
   // Without a stored PDF (provider original unavailable), read the impact viewer page.
   // 22/12/2026: χωρίς PDF αλλά με πλήρεις γραμμές στο XML → γραμμές από το XML (καμία λήψη, κανένα AI).
-  const result=state&&!state.hasOriginalPdf
-    ?(myDataXmlHasItemLines(state.xml)
-      ?await prefillMyDataDraftFromXml(prisma,params,async()=>{})
-      :await prefillMyDataDraftFromProviderViewer(prisma,params,async()=>{}))
-    :await prefillStoredMyDataDraft(prisma,params,async()=>{});
+  // 30/12/2026: αλλιώς κατεβαίνει πρώτα το πρωτότυπο του παρόχου για αυτό το πρόχειρο και διαβάζεται τοπικά.
+  let result=state&&!state.hasOriginalPdf&&myDataXmlHasItemLines(state.xml)?await prefillMyDataDraftFromXml(prisma,params,async()=>{}):null;
+  if(!result?.lineCount){
+    const canDownload=Boolean(state&&originalCanBeDownloaded(state)),original=canDownload?await downloadDraftOriginal(prisma,params,acquireOriginal):null;
+    if(!state||state.hasOriginalPdf||original?.downloaded)result=await prefillStoredMyDataDraft(prisma,params,async()=>{});
+    else if(!result&&!canDownload)result=await prefillMyDataDraftFromProviderViewer(prisma,params,async()=>{});
+    else if(!result)result={lineCount:0,prefillReason:`Το πρωτότυπο δεν κατέβηκε από τον πάροχο${original.stage?` (στάδιο ${original.stage})`:""}.`};
+  }
   res.json({lineCount:result.lineCount,...(result.prefillSource?{prefillSource:result.prefillSource}:{}),...(!result.lineCount&&result.prefillReason?{prefillReason:result.prefillReason}:{})});
 }catch(error){next(error)}});
 router.post("/documents/mydata/sync-originals",requireCompanyModule("DOCUMENTS"),async(req,res,next)=>{try{
