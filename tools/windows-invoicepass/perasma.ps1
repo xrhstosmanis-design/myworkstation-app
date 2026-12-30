@@ -973,6 +973,8 @@ function Form-Supplier($texts) {
   return ''
 }
 function Match-Draft($rows, $list) {
+  # Γραμμές που τις ξέρει μόνο το Kiosk Manager (Kiosk): δεκτή η κάρτα και τα τεμάχια που έβαλε, με τον ίδιο κωδικό και την ίδια αξία
+  $free = New-Object Collections.ArrayList; foreach ($x in @($list | Where-Object { $_.Kiosk })) { $null = $free.Add($x) }; $list = @($list | Where-Object { -not $_.Kiosk })
   $used = @(); $rest = @()
   foreach ($r in $rows) {
     $m = @($list | Where-Object { $used -notcontains $_.Name -and (Plain "$($r['Περιγραφή'])") -eq (Plain $_.Name) })
@@ -985,6 +987,16 @@ function Match-Draft($rows, $list) {
     $m = @($list | Where-Object { $used -notcontains $_.Name -and (Name-Fits "$($r['Περιγραφή'])" $_.Name) -and (Line-Good $r $_) })
     # Άλλο όνομα, αλλά ο ίδιος κωδικός προμηθευτή και τα ίδια ποσά: η κάρτα που έχει δέσει το ίδιο το Kiosk Manager
     if (-not $m.Count) { $k = Code-Key "$($r['ΚΩΔ'])"; $m = @($list | Where-Object { $used -notcontains $_.Name -and $k -and $_.Code -and (Code-Key ([string]$_.Code)) -eq $k -and (Line-Good $r $_) }); if ($m.Count -eq 1) { Log "   Ο κωδικός $($r['ΚΩΔ']) είναι δεμένος στο «$("$($r['Περιγραφή'])".Trim())» (περίμενα «$($m[0].Name)»), κρατάω του Kiosk Manager" 'Yellow' } }
+    if (-not $m.Count) {
+      $k = Code-Key "$($r['ΚΩΔ'])"; $t = Num $r['Σύνολο']; $q = Num $r['Ποσότητα']
+      $o = @($free | Where-Object { $k -and (Code-Key ([string]$_.Code)) -eq $k -and [Math]::Abs($t - [decimal]$_.Total) -le [decimal]0.06 })
+      if (-not $o.Count) { $o = @($free | Where-Object { [Math]::Abs($t - [decimal]$_.Total) -le [decimal]0.01 }); if ($o.Count -gt 1) { $o = @() } }
+      if ($o.Count -and $q -gt 0) {
+        $free.Remove($o[0]); $name = "$($r['Περιγραφή'])".Trim(); $o[0].Qty = $q; $o[0] | Add-Member -NotePropertyName Card -NotePropertyValue $name -Force
+        $c = @($o[0].OldCosts | Where-Object { $_ -and (Plain $_.Name) -eq (Plain $name) }); if ($c.Count) { $o[0] | Add-Member -NotePropertyName OldCost -NotePropertyValue $c[0].Cost -Force }
+        continue
+      }
+    }
     if ($m.Count -ne 1) { return "$($r['ΚΩΔ']) $($r['Περιγραφή'])" }
     $m[0] | Add-Member -NotePropertyName Card -NotePropertyValue "$($r['Περιγραφή'])".Trim() -Force; $used += $m[0].Name
   }
@@ -998,13 +1010,15 @@ function Enter-Invoice($main, [int]$procId, $sup) {
   elseif ($Mark -and (Kiosk-Draft $main $procId $Mark $InvoiceDate)) {
     $n = Count-Drafts $main $procId $sup
     if ($n.All -and $n.Own -ne 1) { throw "ΑΚΡΗ: Βρήκα $($n.All) πρόχειρα με αυτόν τον αριθμό ($($n.Who)). Δεν άνοιξα κανένα. Δεν άνοιξα πρόχειρο." }
+    if (-not $n.All -and @($Lines | Where-Object { $_.Kiosk }).Count) { throw 'ΑΚΡΗ: Δεν άνοιξα πρόχειρο: το Kiosk Manager δεν ξέρει πια όλους τους κωδικούς. Πάτα «Από myDATA» και διάλεξε τις κάρτες που λείπουν.' }
     if ($n.Own -eq 1) { $sup.Draft = $true; $win = Open-Draft $main $procId $sup } else { Log '   Το Kiosk Manager δεν έφτιαξε πρόχειρο, το γράφω γραμμή γραμμή' 'Yellow'; $win = New-Draft $main $procId $sup.Code }
-  } else { $win = New-Draft $main $procId $sup.Code }
+  } elseif (@($Lines | Where-Object { $_.Kiosk }).Count) { throw 'ΑΚΡΗ: Δεν άνοιξα πρόχειρο: δεν έγινε η καταχώρηση από το myDATA. Ξαναδοκίμασε.' } else { $win = New-Draft $main $procId $sup.Code }
   $rows = Lines-Of $win
   $left = Match-Draft $rows $Lines
   if ($left) { throw "ΑΚΡΗ: Το πρόχειρο έχει γραμμή που δεν είναι του τιμολογίου: $left" }
   $miss = @()
   foreach ($line in $Lines) {
+    if ($line.Kiosk -and -not $line.Card) { $miss += $line; continue }
     $old = Line-Hit (Lines-Of $win) $line
     if ($old.Count) { if ($old.Count -eq 1 -and $line.OldCost) { Note-Rise $old[0] $line $line.OldCost }; if ($old.Count -eq 1 -and -not (Get-Dialog $procId).Count) { Sync-Code $win $procId $line $old[0] }; continue }
     if (-not (Add-Line $win $procId $line)) { $miss += $line; Log "ΔΕΝ ΒΡΕΘΗΚΕ στο Kiosk Manager: $($line.Name) ($($line.InvText))" 'Yellow' }

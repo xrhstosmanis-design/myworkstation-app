@@ -119,12 +119,13 @@ export const mappingTools = [
         const p = r.ok && Array.isArray(r.data) ? r.data.find(x => x.id === productId) : null;
         if (p) names.set(productId, {name: p.name, sku: p.sku ?? null, active: p.active !== false});
       }
+      // Η ίδια κάρτα δεν αλλάζει τίποτα, αλλά η ρητή επιβεβαίωση σταματά την προειδοποίηση «δεν μοιάζει η κάρτα».
       const rows = mappings.map(m => {
         const before = current.get(`${m.supplierId}|${m.supplierItemCode}`), product = names.get(m.productId);
         const why = !product ? 'Δεν βρέθηκε το είδος.' : !product.active ? 'Το είδος είναι ανενεργό.' : null;
         const same = before && before.productId === m.productId && (m.unitsPerPackage === undefined || Number(before.unitsPerPackage) === m.unitsPerPackage);
-        return {...m, product: product?.name ?? null, sku: product?.sku ?? null, eligible: !why && !same,
-          change: !before ? 'Νέα αντιστοίχιση' : before.productId === m.productId ? (same ? 'Ήδη έτσι' : 'Αλλαγή τεμαχίων ανά μονάδα') : 'Αλλαγή είδους',
+        return {...m, product: product?.name ?? null, sku: product?.sku ?? null, eligible: !why,
+          change: !before ? 'Νέα αντιστοίχιση' : before.productId === m.productId ? (same ? 'Ίδια κάρτα: επιβεβαίωση' : 'Αλλαγή τεμαχίων ανά μονάδα') : 'Αλλαγή είδους',
           ...(before ? {currentProduct: before.productName ?? before.productId, currentUnitsPerPackage: before.unitsPerPackage == null ? null : Number(before.unitsPerPackage)} : {}),
           ...(why ? {why} : {})};
       });

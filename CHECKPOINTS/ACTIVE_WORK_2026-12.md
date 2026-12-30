@@ -6,6 +6,14 @@
 
 Branch `claude/impact-one-discount-1798615028`. Κυλικείο ΚΑΤ, 099913190 1ΠΠΛ 86141. [Checkpoint](CHANGES/2026-12-30-impact-one-discount.md)
 
+## 30/12/2026 — Βίντεο του Audit από τον σύνδεσμο Claude · ASSIGNED Claude · AWAITING CI
+
+Branch `claude/connector-video-audit-20261230`. `mws_video_events`, `mws_video_clip`. LAB NOT TESTED. [Checkpoint](CHANGES/2026-12-30-connector-video-audit.md)
+
+## 30/12/2026 — Επιβεβαίωση ίδιας κάρτας προμηθευτή από το Claude · ASSIGNED Claude · AWAITING LAB
+
+Branch `fix/mapping-confirm-same-card-20261230`. Συνέχεια του #5149 (ΠΑΝΟΡΜΟΥ, COSMOS). LAB NOT TESTED. [Checkpoint](CHANGES/2026-12-30-mapping-confirm-same-card.md)
+
 ## 29/12/2026 — Ανάλυση πωλήσεων και κέρδος: φίλτρο κατηγορίας/υποκατηγορίας · ASSIGNED Claude · AWAITING CI
 
 Branch `feat/sales-analysis-category-filter-20261229`. Μόνο προβολή στο BackOffice (χωρίς αλλαγή API). LAB NOT TESTED. [Checkpoint](CHANGES/2026-12-29-sales-analysis-category-filter.md)
@@ -1432,3 +1440,7 @@ Owner: σελίδα Claude. Branch `feat/invoicepass-claude-reader-20261229`. Λ
 ## 29/12/2026 — InvoicePass 1.18: το είδος βρίσκεται με το όνομα από τον φακό · CODE / AWAITING CI · LAB NOT TESTED
 
 Owner: σελίδα Claude. Branch `feat/invoicepass-find-by-name-20261229`. Λεπτομέρειες: `CHECKPOINTS/CHANGES/2026-12-29-invoicepass-find-by-name.md`.
+
+## 30/12/2026 — InvoicePass 1.19: πέρασμα χωρίς επιλογή κάρτας όταν τα ξέρει το Kiosk Manager · CODE / AWAITING CI · LAB NOT TESTED
+
+Owner: σελίδα Claude. Branch `feat/invoicepass-trust-kiosk-20261230`. Λεπτομέρειες: `CHECKPOINTS/CHANGES/2026-12-30-invoicepass-trust-kiosk.md`.

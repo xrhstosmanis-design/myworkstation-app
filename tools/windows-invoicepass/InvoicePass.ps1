@@ -39,6 +39,7 @@ $grid.Columns[6].DefaultCellStyle.BackColor = [Drawing.Color]::FromArgb(255, 249
 $change = Button 'Αλλαγή τιμών' 16 176 $true; $group = Button 'Μήνυμα' 198 96 $false; $keep = Button 'Δεν αλλάζουν' 300 120 $false
 foreach ($b in $change, $group, $keep) { $b.Font = Font 11 $(if ($b -eq $change) { 'Bold' } else { 'Regular' }); $b.Visible = $false }
 $mine = Button 'Από myDATA' 16 118 $true; $photo = Button 'Φωτογραφία' 138 114 $false; $viber = Button 'Viber' 256 62 $false; $qr = Button 'Κινητό QR' 322 98 $false
+$ready = Button 'Πέρασμα έτοιμων' 566 178 $true; $ready.Font = Font 11 'Bold'; $ready.SetBounds(566, 84, 178, 34); $ready.Visible = $false; $f.Controls.Add($ready)
 foreach ($b in $mine, $photo, $viber, $qr) { $b.Font = Font 10 $(if ($b -eq $mine) { 'Bold' } else { 'Regular' }); $b.Visible = $false }; $f.Controls.AddRange(@($mine, $photo, $viber, $qr))
 $f.Controls.AddRange(@($auto, $head, $msg, $tabs, $yes, $later, $check, $report, $change, $group, $keep))
 $tray = New-Object Windows.Forms.NotifyIcon; $tray.Icon = [Drawing.SystemIcons]::Information; $tray.Text = "InvoicePass $IpVersion"; $tray.Visible = $true
@@ -61,7 +62,7 @@ function Fill-Dear {
 }
 function Ticked { return , @($grid.Rows | Where-Object { [bool]$_.Cells[0].Value }) }
 function Pick-Tab {
-  $p = $tabs.SelectedTab -eq $t2; $w = $tabs.SelectedTab -eq $t3; foreach ($b in $yes, $later) { $b.Visible = -not $p -and -not $w }; foreach ($b in $mine, $photo, $viber, $qr) { $b.Visible = $w; $b.Enabled = -not $S.Proc -and [bool]$S.Cfg }; $change.Visible = $p; $keep.Visible = $p; $group.Visible = $p
+  $p = $tabs.SelectedTab -eq $t2; $w = $tabs.SelectedTab -eq $t3; foreach ($b in $yes, $later) { $b.Visible = -not $p -and -not $w }; foreach ($b in $mine, $photo, $viber, $qr, $ready) { $b.Visible = $w; $b.Enabled = -not $S.Proc -and [bool]$S.Cfg }; $change.Visible = $p; $keep.Visible = $p; $group.Visible = $p; $msg.Width = $(if ($w) { 540 } else { 728 })
   $n = (Ticked).Count; $free = -not $S.Proc -and $n -gt 0; $change.Enabled = $free; $keep.Enabled = $free; $group.Enabled = -not $S.Proc -and [bool]$S.Cfg; $change.Text = $(if ($n) { "Αλλαγή τιμών ($n)" } else { 'Αλλαγή τιμών' })
 }
 function Show-Front { $f.Show(); $f.WindowState = 'Normal'; $f.TopMost = $true; $f.Activate(); $f.TopMost = $false }
@@ -370,6 +371,7 @@ function Choose-Card([string]$id, [int]$n, $x) {
 function Card-Text($x) {
   switch ([string]$x.state) {
     'FOUND' { return "$(if ($x.by) { '✓ ' })$($x.card.name)" }
+    'KIOSK' { return '✓ Την ξέρει το Kiosk Manager από τον κωδικό' }
     'CREATE' { return 'Θέλει νέο είδος' }
     'PENDING' { if ($x.likely) { return "Μάλλον: $($x.likely.name)" }; return 'Για επιβεβαίωση: ' + (@($x.near | Select-Object -First 2 | ForEach-Object { $_.name }) -join ' ή ') }
     'NEW' { return 'Δεν βρέθηκε. Διπλό κλικ για αναζήτηση' }
@@ -456,7 +458,7 @@ function Show-Photo([string]$id) {
     $lv.Items.Clear(); $n = 0; $left = 0; $lines = @(); if ($st.P.photo) { $lines = @($st.P.photo.lines) }
     foreach ($x in $lines) {
       $i = New-Object Windows.Forms.ListViewItem ([string]$x.name); $i.Tag = $n; $n++; $net = ''; if ($null -ne $x.net) { $net = Money $x.net }; $all = ''; if ($null -ne $x.quantity) { $all = ([decimal]$x.quantity * [decimal]$(if ($x.pieces) { $x.pieces } else { 1 })).ToString('0.###') }
-      foreach ($t in [string]$x.quantity, $all, $net, (Card-Text $x)) { $null = $i.SubItems.Add($t) }; if ([string]$x.state -ne 'FOUND') { $left++; $i.ForeColor = [Drawing.Color]::FromArgb(160, 80, 0) }; $null = $lv.Items.Add($i)
+      foreach ($t in [string]$x.quantity, $all, $net, (Card-Text $x)) { $null = $i.SubItems.Add($t) }; if ([string]$x.state -notin 'FOUND', 'KIOSK') { $left++; $i.ForeColor = [Drawing.Color]::FromArgb(160, 80, 0) }; $null = $lv.Items.Add($i)
     }
     $l.Text = (Photo-State $st.P) + $(if ($left) { "`r`nΔιπλό κλικ σε ένα είδος για να διαλέξεις κάρτα. Μένουν $left." } elseif ($n) { "`r`nΌλα τα είδη έχουν κάρτα." })
     $may = @($lines | Where-Object { $_.likely }).Count; $sureB.Visible = $may -gt 0; $sureB.Text = "Σωστά τα «Μάλλον» ($may)"
@@ -511,6 +513,15 @@ function Show-Text([string]$body, [string]$title, [string]$hint = 'Πάτα «Α
   $q.Dispose()
 }
 # Ποια τιμολόγια δεν κατέβηκαν στο myDATA και ήρθαν από φωτογραφία, και το αντίθετο. Τα σύγκρινε ο server.
+function Pass-Ready {
+  if (-not $S.Cfg -or $S.Proc) { return }; Say 'Βλέπω ποια είναι έτοιμα...'; [Windows.Forms.Application]::DoEvents()
+  $r = Call-Server '/device/ready' @{ go = $false } $S.Cfg.Token; if (-not $r.Ok) { Say $r.Error; return }
+  $all = @($r.Data.ready); if (-not $all.Count) { Say 'Δεν υπάρχει έτοιμο τιμολόγιο. Στα υπόλοιπα λείπουν κάρτες ή χρειάζονται έλεγχο.'; return }
+  Say "Έτοιμα: $($all.Count) τιμολόγια."; $text = @($all | ForEach-Object { "$($_.supplier) $($_.number) ($($_.date)), $(Euro $_.gross)" }) -join "`r`n"
+  if ([Windows.Forms.MessageBox]::Show("$text`r`n`r`nΝα μπουν στα «Τιμολόγια» για πέρασμα;", "Έτοιμα τιμολόγια: $($all.Count)", 'YesNo', 'Question') -ne 'Yes') { return }
+  $r = Call-Server '/device/ready' @{ go = $true; ids = @($all | ForEach-Object { [string]$_.photoId }) } $S.Cfg.Token
+  if ($r.Ok) { Check-Now $true } else { Say $r.Error }
+}
 function Show-Compare {
   if (-not $S.Cfg) { return }; $r = Call-Server '/device/compare' @{ days = 30 } $S.Cfg.Token
   if ($r.Ok) { Show-Text ([string]$r.Data.text) 'Φωτογραφίες και myDATA' 'Τι υπάρχει στις φωτογραφίες και τι στο myDATA, τις τελευταίες 30 μέρες.' } else { Say $r.Error }
@@ -577,7 +588,7 @@ $tick = New-Object Windows.Forms.Timer; $tick.Interval = 60000; $tick.Add_Tick({
 $eyes = New-Object Windows.Forms.Timer; $eyes.Interval = 400; $eyes.Add_Tick({ Auto-Photo })
 $S.Auto = Read-Auto $Dir; $auto.Checked = $S.Auto.On; $mAuto.Checked = $S.Auto.On; $mAuto.Add_Click({ $auto.Checked = -not $auto.Checked }); $auto.Add_CheckedChanged({ $S.Auto.On = $auto.Checked; $mAuto.Checked = $auto.Checked; Save-Auto $Dir $S.Auto })
 $slow = New-Object Windows.Forms.Timer; $slow.Interval = 6000; $slow.Add_Tick({ if ($tabs.SelectedTab -ne $t3) { $slow.Stop() } elseif ($f.Visible -and -not $S.Proc) { Load-Photos } })
-$mine.Add_Click({ Start-Mine }); $photo.Add_Click({ Choose-Photos }); $viber.Add_Click({ Viber-Photos $true }); $qr.Add_Click({ Show-Qr }); $pics.Add_DoubleClick({ if ($pics.SelectedItems.Count) { Show-Photo ([string]$pics.SelectedItems[0].Tag) } })
+$mine.Add_Click({ Start-Mine }); $photo.Add_Click({ Choose-Photos }); $viber.Add_Click({ Viber-Photos $true }); $qr.Add_Click({ Show-Qr }); $ready.Add_Click({ Pass-Ready }); $pics.Add_DoubleClick({ if ($pics.SelectedItems.Count) { Show-Photo ([string]$pics.SelectedItems[0].Tag) } })
 $yes.Add_Click({ if ($S.Batch) { Start-Batch } elseif ($S.Read) { Start-Read } })
 $tabs.Add_SelectedIndexChanged({ Buttons; if ($tabs.SelectedTab -eq $t3) { Load-Photos } })
 $grid.Add_CurrentCellDirtyStateChanged({ if ($grid.IsCurrentCellDirty -and $grid.CurrentCell.ColumnIndex -eq 0) { $null = $grid.CommitEdit('CurrentCellChange') } })

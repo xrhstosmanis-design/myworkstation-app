@@ -11,6 +11,7 @@ import {z} from "zod";
 import {prisma} from "../prisma.js";
 import {ensureKioskReportAuditSchema,insertKioskAuditEvent} from "../kiosk-report-audit.js";
 import {jumboCameraKey,JUMBO_CONNECTOR_TYPE,JUMBO_LAB_POS1_PATTERN} from "../services/jumbo-lab-video-command.js";
+import {createVideoTimeRequest,VIDEO_TIME_SOURCE} from "../services/video-time-clips.js";
 import {buildVendorClientFallback} from "../services/video-adapters.js";
 import {enqueueVideoCommand,latestEventArtifact,readyVideoArtifact,videoCommandStatus,videoConnectorStatus} from "../services/video-connector-commands.js";
 
@@ -442,11 +443,20 @@ router.get("/audit-events",requireManagement,async(req,res,next)=>{
   }catch(error){next(error)}
 });
 
+// Απόσπασμα κάμερας για συγκεκριμένη ώρα. Η λήψη γίνεται μετά από το ίδιο video-context με τα συμβάντα.
+router.post("/video-time-requests",requireManagement,requireVideoAccess,async(req,res,next)=>{
+  try{
+    const body=z.object({storeId:z.string().trim().min(1).max(180),cameraKey:z.string().trim().min(1).max(80),from:z.string().datetime(),to:z.string().datetime()}).strict().safeParse(req.body||{});
+    if(!body.success)return res.status(400).json({error:"Χρειάζονται κατάστημα, κάμερα και ώρα από/έως."});
+    res.status(201).json(await createVideoTimeRequest({...body.data,companyId:req.user.companyId,superAdmin:isSuperAdmin(req),boundStoreId:req.user.storeId||null,actorId:req.user.id||null}));
+  }catch(error){next(error)}
+});
+
 router.get("/audit-events/:sourceType/:sourceId/video-context",requireManagement,requireVideoAccess,async(req,res,next)=>{
   try{
-    const sourceType=z.enum(["StoreTransaction","PosSaleActionAudit","StoreOperatorAudit","ONLINE_ORDERS",CAMERA_ZONE_SOURCE]).parse(req.params.sourceType),sourceId=z.string().trim().min(1).max(200).parse(req.params.sourceId);
+    const sourceType=z.enum(["StoreTransaction","PosSaleActionAudit","StoreOperatorAudit","ONLINE_ORDERS",CAMERA_ZONE_SOURCE,VIDEO_TIME_SOURCE]).parse(req.params.sourceType),sourceId=z.string().trim().min(1).max(200).parse(req.params.sourceId);
     let selectedCamera=z.string().trim().min(1).max(80).optional().parse(req.query.cameraKey);
-    if(sourceType===CAMERA_ZONE_SOURCE&&!selectedCamera){
+    if([CAMERA_ZONE_SOURCE,VIDEO_TIME_SOURCE].includes(sourceType)&&!selectedCamera){
       const zone=await prisma.$queryRaw`SELECT "details"->>'cameraKey' AS "cameraKey" FROM "VideoOperationalEvent" WHERE "sourceType"=${sourceType} AND "sourceId"=${sourceId} AND (${isSuperAdmin(req)}=TRUE OR "companyId"=${req.user.companyId}) LIMIT 1`;
       selectedCamera=zone[0]?.cameraKey||undefined;
     }
@@ -515,7 +525,7 @@ router.get("/audit-events/:sourceType/:sourceId/video-context",requireManagement
 });
 
 router.get("/video-commands/:commandId",requireManagement,requireVideoAccess,async(req,res,next)=>{
-  try{const commandId=z.string().uuid().parse(req.params.commandId),rows=await prisma.$queryRaw`SELECT "companyId","storeId" FROM "VideoConnectorCommand" WHERE "id"=${commandId} LIMIT 1`,scope=rows[0];if(!scope||!isSuperAdmin(req)&&scope.companyId!==req.user.companyId)return res.status(404).json({error:"Δεν βρέθηκε η εντολή video."});const command=await videoCommandStatus({companyId:scope.companyId,storeId:scope.storeId,commandId});res.json({...command,mediaUrl:command?.artifactStatus==="READY"?`/api/reports/video-media/${encodeURIComponent(command.artifactId)}`:null})}catch(error){next(error)}
+  try{const commandId=z.string().uuid().parse(req.params.commandId),rows=await prisma.$queryRaw`SELECT c."companyId",c."storeId",c."cameraKey",e."sourceType",e."sourceId" FROM "VideoConnectorCommand" c LEFT JOIN "VideoOperationalEvent" e ON e."id"=c."videoEventId" WHERE c."id"=${commandId} LIMIT 1`,scope=rows[0];if(!scope||!isSuperAdmin(req)&&scope.companyId!==req.user.companyId)return res.status(404).json({error:"Δεν βρέθηκε η εντολή video."});const command=await videoCommandStatus({companyId:scope.companyId,storeId:scope.storeId,commandId});res.json({...command,storeId:scope.storeId,cameraKey:scope.cameraKey,sourceType:scope.sourceType,sourceId:scope.sourceId,mediaUrl:command?.artifactStatus==="READY"?`/api/reports/video-media/${encodeURIComponent(command.artifactId)}`:null})}catch(error){next(error)}
 });
 
 router.get("/video-media/:artifactId",requireManagement,requireVideoAccess,async(req,res,next)=>{
@@ -524,7 +534,7 @@ router.get("/video-media/:artifactId",requireManagement,requireVideoAccess,async
 
 router.post("/audit-events/:sourceType/:sourceId/video-access",requireManagement,requireVideoAccess,async(req,res,next)=>{
   try{
-    const sourceType=z.enum(["StoreTransaction","PosSaleActionAudit","StoreOperatorAudit","ONLINE_ORDERS",CAMERA_ZONE_SOURCE]).parse(req.params.sourceType),sourceId=z.string().trim().min(1).max(200).parse(req.params.sourceId),body=z.object({action:z.enum(["VIEW","EXPORT"]),outcome:z.enum(["CONTEXT_ONLY","OPENED","EXPORTED","UNAVAILABLE"])}).parse(req.body||{});
+    const sourceType=z.enum(["StoreTransaction","PosSaleActionAudit","StoreOperatorAudit","ONLINE_ORDERS",CAMERA_ZONE_SOURCE,VIDEO_TIME_SOURCE]).parse(req.params.sourceType),sourceId=z.string().trim().min(1).max(200).parse(req.params.sourceId),body=z.object({action:z.enum(["VIEW","EXPORT"]),outcome:z.enum(["CONTEXT_ONLY","OPENED","EXPORTED","UNAVAILABLE"])}).parse(req.body||{});
     const events=await prisma.$queryRaw`SELECT "id","companyId","storeId","eventType" FROM "VideoOperationalEvent" WHERE (${isSuperAdmin(req)}=TRUE OR "companyId"=${req.user.companyId}) AND "sourceType"=${sourceType} AND "sourceId"=${sourceId} LIMIT 1`,event=events[0];
     if(!event)return res.status(404).json({error:"Δεν βρέθηκε συνδεδεμένο Video Event."});
     await prisma.$executeRaw`INSERT INTO "VideoAccessAudit" ("id","companyId","storeId","actorId","action","details") VALUES (${crypto.randomUUID()},${event.companyId},${event.storeId},${req.user.id||null},${body.action==="VIEW"?'VIDEO_VIEW':'VIDEO_EXPORT'},${JSON.stringify({videoEventId:event.id,eventType:event.eventType,sourceType,sourceId,outcome:body.outcome,actualVideoAccess:body.outcome==="OPENED"||body.outcome==="EXPORTED"})}::jsonb)`;
