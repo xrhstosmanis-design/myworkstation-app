@@ -1560,3 +1560,7 @@ Owner: σελίδα Claude. Branch `feat/invoicepass-cup-retail-20261230`. Λε�
 ## 31/12/2026 — Claude: PUT κανόνα συνοδευτικού κατηγορίας · ολοκληρώθηκε
 
 Branch `fix/native-put-category-companion`. Λεπτομέρειες: `CHECKPOINTS/CHANGES/2026-12-31-native-put-category-companion.md`.
+
+## 31/12/2026 — Τεστ αναφορών χωρίς σταθερή ημερομηνία · ολοκληρώθηκε
+
+Branch `fix/report-ui-tests-today-date`. Λεπτομέρειες: `CHECKPOINTS/CHANGES/2026-12-31-report-ui-tests-today-date.md`.
