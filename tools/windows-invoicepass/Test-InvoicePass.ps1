@@ -174,7 +174,7 @@ try {
         else { (& $btn 'Αυτή είναι').PerformClick() }
       } elseif ($main.Count) {
         $lv = @($main[0].Controls | Where-Object { $_ -is [Windows.Forms.ListView] })[0]
-        if ($script:chosen) { $script:seen += $lv.Items[0].SubItems[4].Text; $tick.Stop(); $main[0].Close() } else { $lv.Items[0].Selected = $true; $tick.Stop(); $tick.Start(); $null = $raise.Invoke($lv, @([EventArgs]::Empty)) }
+        if ($script:chosen) { $script:seen += $lv.Items[0].SubItems[5].Text; $tick.Stop(); $main[0].Close() } else { $lv.Items[0].Selected = $true; $tick.Stop(); $tick.Start(); $null = $raise.Invoke($lv, @([EventArgs]::Empty)) }
       }
     } catch { $script:wrong = $_.Exception.Message; $tick.Stop(); foreach ($x in @([Windows.Forms.Application]::OpenForms)) { $x.Close() } }
   })
