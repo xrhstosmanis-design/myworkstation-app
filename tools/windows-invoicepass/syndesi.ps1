@@ -1,5 +1,5 @@
 ﻿# InvoicePass - επικοινωνία με τον server και τοπικές ρυθμίσεις
-$IpVersion = '1.19'
+$IpVersion = '1.22'
 $IpServer = 'https://myworkstation-app.onrender.com/api/invoicepass'
 if ($env:INVOICEPASS_TEST_SERVER) { $IpServer = $env:INVOICEPASS_TEST_SERVER }
 [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
@@ -194,13 +194,14 @@ function Keep-Photo([string]$path, [string]$store, [string]$root = (Photo-Root))
 }
 # --- Αυτόματα κάθε 4 ώρες ---
 # On: ο διακόπτης. Next: πότε ξαναδιαβάζει το myDATA κάθε κατάστημα. Sent και Seen: φωτογραφίες του Viber που στάλθηκαν ή που δεν είναι τιμολόγια των καταστημάτων.
+function Unit-Price([decimal]$v) { return $v.ToString($(if ($v -lt 1) { '0.0000' } else { '0.00##' }), [Globalization.CultureInfo]::GetCultureInfo('el-GR')) }
 function Read-Auto([string]$dir) {
-  $o = @{ On = $true; Next = @{}; Sent = @(); Seen = @() }; $f = Join-Path $dir 'aftomata.json'; if (-not (Test-Path $f)) { return $o }
-  try { $x = [IO.File]::ReadAllText($f) | ConvertFrom-Json; $o.On = [bool]$x.On; $o.Sent = @($x.Sent | Where-Object { $_ }); $o.Seen = @($x.Seen | Where-Object { $_ }); foreach ($k in $x.Next.PSObject.Properties) { $o.Next[$k.Name] = [long]$k.Value } } catch { }
+  $o = @{ On = $true; Pass = $false; Next = @{}; Sent = @(); Seen = @() }; $f = Join-Path $dir 'aftomata.json'; if (-not (Test-Path $f)) { return $o }
+  try { $x = [IO.File]::ReadAllText($f) | ConvertFrom-Json; $o.On = [bool]$x.On; $o.Pass = [bool]$x.Pass; $o.Sent = @($x.Sent | Where-Object { $_ }); $o.Seen = @($x.Seen | Where-Object { $_ }); foreach ($k in $x.Next.PSObject.Properties) { $o.Next[$k.Name] = [long]$k.Value } } catch { }
   return $o
 }
 function Save-Auto([string]$dir, $a) {
-  $f = Join-Path $dir 'aftomata.json'; $o = @{ On = [bool]$a.On; Next = $a.Next; Sent = @($a.Sent | Select-Object -Last 500); Seen = @($a.Seen | Select-Object -Last 1000) }
+  $f = Join-Path $dir 'aftomata.json'; $o = @{ On = [bool]$a.On; Pass = [bool]$a.Pass; Next = $a.Next; Sent = @($a.Sent | Select-Object -Last 500); Seen = @($a.Seen | Select-Object -Last 1000) }
   [IO.File]::WriteAllText("$f.neo", ($o | ConvertTo-Json -Depth 3), (New-Object Text.UTF8Encoding $false)); Move-Item "$f.neo" $f -Force
 }
 function Is-Due($a, [string]$key, [DateTime]$now) { return (-not $a.Next.ContainsKey($key) -or $a.Next[$key] -le $now.Ticks) }

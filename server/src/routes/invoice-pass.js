@@ -6,7 +6,7 @@ import {auth} from "../middleware/auth.js";
 import {isPlatformSuperAdmin} from "../middleware/module-access.js";
 import {prisma} from "../prisma.js";
 import {orderPhoto, readInvoicePassOrders, readInvoicePassSource, readMyDataOrders} from "../services/invoicepass-orders.js";
-import {checkPhoto, codeKey, createPhotoReader, categoriesOf, kioskMatch, kmSupplier, learnCards, lineKey, matchPhoto, newItem, numberOf, photoInvoice, preparePhoto, searchCards, taxDigits, validTaxId, withCreated, AMOUNT_ONLY, joinPages, myDataInvoices, toPieces} from "../services/invoicepass-photos.js";
+import {checkPhoto, codeKey, createPhotoReader, categoriesOf, kioskMatch, kmSupplier, learnCards, lineKey, matchPhoto, newItem, numberOf, photoInvoice, withBefore, preparePhoto, searchCards, taxDigits, validTaxId, withCreated, AMOUNT_ONLY, joinPages, myDataInvoices, toPieces} from "../services/invoicepass-photos.js";
 import {compareSources} from "../services/invoicepass-compare.js";
 import QRCode from "qrcode";
 import JSZip from "jszip";
@@ -29,7 +29,8 @@ const text = max => z.string().trim().min(1).max(max);
 const line = z.object({
   Name: text(200), Barcodes: z.array(text(120)).min(1).max(20), Qty: z.number().int().min(1).max(1_000_000), Total: money.refine(v => v > 0),
   Exact: z.boolean().optional(), InvText: z.string().max(300).optional(), Code: z.string().max(80).optional(), NoSale: z.boolean().optional(), VatRate: z.number().min(0).max(100).optional(), OldCost: z.number().positive().max(100_000).optional(),
-  Kiosk: z.boolean().optional(), OldCosts: z.array(z.object({Name: text(200), Cost: z.number().positive().max(100_000)}).strict()).max(6).optional()
+  Kiosk: z.boolean().optional(), OldCosts: z.array(z.object({Name: text(200), Cost: z.number().positive().max(100_000)}).strict()).max(6).optional(),
+  Want: z.number().int().positive().max(100_000).optional(), Before: z.object({Name: text(200), Qty: z.number().int().positive().max(100_000)}).strict().optional()
 }).strict();
 const invoice = z.object({
   Afm: z.string().regex(/^\d{9}$/), SupCode: z.string().regex(/^\d{1,9}$/).optional(), Label: text(200), Number: z.string().regex(/^\d{1,20}$/),
@@ -248,6 +249,12 @@ export function createInvoicePassRouter({db = prisma, authenticate = auth, store
       await tx.$queryRaw`SELECT 1::integer FROM pg_advisory_xact_lock(hashtext(${"invoicepass:" + id}))`;
       const [twice] = await taken(tx, id, keys, ["READY", "RUNNING"]);
       if (twice) return {twice};
+      // Όσα διαλέγει ο χρήστης ένα ένα στο InvoicePass μαζεύονται στην ίδια παρτίδα που περιμένει, για να περνούν όλα με ένα «Ναι»
+      if (String(by).startsWith("device:") && !fix?.length) {
+        const [open] = await tx.$queryRaw`UPDATE "InvoicePassBatch" SET "payload"=jsonb_set("payload",'{Invoices}',("payload"->'Invoices')||${JSON.stringify(invoices)}::jsonb),"invoiceCount"="invoiceCount"+${invoices.length}::integer,"grossCents"="grossCents"+${BigInt(gross)}::bigint
+          WHERE "id"=(SELECT "id" FROM "InvoicePassBatch" WHERE "storeId"=${id} AND "status"='READY' AND "createdBy"=${by} AND "invoiceCount"+${invoices.length}::integer<=40 AND jsonb_array_length(COALESCE("payload"->'Fix','[]'::jsonb))=0 ORDER BY "createdAt" LIMIT 1) AND "status"='READY' RETURNING *`;
+        if (open) return {row: open};
+      }
       const [row] = await tx.$queryRaw`INSERT INTO "InvoicePassBatch" ("id","companyId","storeId","payload","invoiceCount","grossCents","createdBy")
         VALUES (${randomUUID()},${companyId},${id},${JSON.stringify({Fix: fix, Invoices: invoices})}::jsonb,${invoices.length},${BigInt(gross)},${by}) RETURNING *`;
       return {row};
@@ -551,7 +558,7 @@ export function createInvoicePassRouter({db = prisma, authenticate = auth, store
     if (!history?.cols) return own;
     if (storeId.startsWith("ipc_")) {
       const past = await db.$queryRaw`SELECT "result"->'photo' AS "f" FROM "InvoicePassPhoto" WHERE "storeId"=${storeId} AND "source"='MYDATA' AND "status"='DISMISSED' AND "result"->>'past'='true' AND "result"->'photo'->>'supplierTaxId'=${taxId} ORDER BY "result"->'photo'->>'date' DESC LIMIT 60`;
-      return [...own, ...learnCards(past.map(p => p.f).reverse(), history)];
+      const old = past.map(p => p.f).reverse(); return Object.assign([...own, ...learnCards(old, history)], {before: learnCards(old, history, true)});
     }
     const [id, name] = ["ID", "Περιγραφή είδους"].map(c => history.cols.indexOf(c)), cards = new Map(history.rows.map(r => [r[id], r[name]]));
     const old = await db.$queryRaw`SELECT DISTINCT ON (l."description") l."description" AS "name",l."supplierCode" AS "code",p."sku",l."stockUnitsPerInvoiceUnit"::float8 AS "pieces" FROM "PurchaseOrderLine" l
@@ -561,7 +568,8 @@ export function createInvoicePassRouter({db = prisma, authenticate = auth, store
   }
   async function matched(storeId, f, reads = null) {
     const history = reads ? reads.history : await pickRead(storeId, "history"), items = reads ? reads.items : await pickRead(storeId, "items");
-    return {history, items, match: matchPhoto(f, {history, items}, await readChoices(storeId, taxDigits(f.supplierTaxId), history))};
+    const choices = await readChoices(storeId, taxDigits(f.supplierTaxId), history);
+    return {history, items, match: withBefore(f, matchPhoto(f, {history, items}, choices), choices.before)};
   }
   async function photoDetail(storeId, photoId) {
     const [p] = await db.$queryRaw`SELECT "id","status","source","createdAt","error","result" FROM "InvoicePassPhoto" WHERE "storeId"=${storeId} AND "id"=${photoId}`; if (!p) return null;
@@ -623,14 +631,15 @@ export function createInvoicePassRouter({db = prisma, authenticate = auth, store
     if (ask.length && req.body?.sure !== true) return res.json({ok: false, ask});
     return createBatch(req, res, {invoices: [invoice]}, {id: d.storeId, companyId: d.companyId}, "device:" + d.id);
   }));
+  // Με sure=true (πέρασμα χωρίς «Ναι», 30/12/2026): μόνο όσα ξέρει ολόκληρα το Kiosk Manager και δεν έχουν ξαναδοκιμαστεί ποτέ. Ό,τι απέτυχε μία φορά περιμένει τον χρήστη.
   // Όλα όσα είναι έτοιμα χωρίς καμία ερώτηση, σε μία παρτίδα. Με go=false μόνο τα δείχνει. Με go=true περνούν μόνο όσα είδε ο χρήστης.
   router.post("/device/ready", device, run(async (req, res) => {
     const d = req.ipDevice, passed = await passState(d.storeId), rows = await db.$queryRaw`SELECT "id","result" FROM "InvoicePassPhoto" WHERE "storeId"=${d.storeId} AND "status"='READ' AND "result" IS NOT NULL ORDER BY "result"->'photo'->>'date',"createdAt" LIMIT 200`;
     const reads = {history: await pickRead(d.storeId, "history"), items: await pickRead(d.storeId, "items")}; if (!reads.items) return res.status(409).json({error: "Πρώτα πρέπει να διαβαστούν τα είδη του Kiosk Manager."});
-    const only = req.body?.go === true ? new Set(Array.isArray(req.body.ids) ? req.body.ids.map(String) : []) : null, ready = [], seen = new Set();
+    const sure = req.body?.sure === true, only = req.body?.go === true ? new Set(Array.isArray(req.body.ids) ? req.body.ids.map(String) : []) : null, ready = [], seen = new Set();
     for (const p of rows) {
-      const f = p.result.photo; if (!f?.lines?.length || (only && !only.has(p.id)) || ["READY", "RUNNING", "DONE"].includes(passed.get(passKey(f)))) continue;
-      const {ask, invoice} = await toInvoice(d, p.result, reads), key = invoice && `${invoice.Afm}:${invoice.Number}`; if (!invoice || ask.length || seen.has(key)) continue;
+      const f = p.result.photo; if (!f?.lines?.length || (only && !only.has(p.id)) || (sure && passed.has(passKey(f))) || ["READY", "RUNNING", "DONE"].includes(passed.get(passKey(f)))) continue;
+      const {ask, invoice} = await toInvoice(d, p.result, reads), key = invoice && `${invoice.Afm}:${invoice.Number}`; if (!invoice || ask.length || seen.has(key) || (sure && !(invoice.Mark && invoice.Lines.every(l => l.Kiosk)))) continue;
       seen.add(key); ready.push({photoId: p.id, invoice}); if (ready.length === 40) break;
     }
     if (!only) return res.json({ready: ready.map(({photoId, invoice: v}) => ({photoId, supplier: v.Label, number: v.Number, date: v.Date, gross: v.Gross}))});

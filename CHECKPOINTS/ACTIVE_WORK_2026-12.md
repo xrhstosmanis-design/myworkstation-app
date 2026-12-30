@@ -729,6 +729,10 @@ Branch `feat/ai-model-test-20261223`. Σύγκριση έως 3 μοντέλων
 Έλεγχος καταλόγου με `SHARE` αντί για `EXCLUSIVE` και Workforce χωρίς DDL όταν όλα υπάρχουν. [Checkpoint](CHANGES/2026-12-22-startup-locks-during-sales.md)
 
 
+## 30/12/2026 — Λιανική σε είδος με συμβολική χρέωση (0,01 €) · ASSIGNED Claude · AWAITING LAB
+
+Branch `claude/markup-near-gift-1798615000`. Όλα τα καταστήματα. [Checkpoint](CHANGES/2026-12-30-token-price-markup.md)
+
 ## 22/12/2026 — Αναγνώστης γραμμών alphapsifiaki.gr κεντρικά · AWAITING LAB
 
 Το alphapsifiaki δίνει σελίδα HTML αντί για PDF. Ο νέος τοπικός αναγνώστης διαβάζει τις γραμμές από τη σελίδα και τις δέχεται μόνο αν κάθε γραμμή ταιριάζει με το XML του myDATA. Αφορά τα Β 6363 και Β 6173 της Λυκόβρυσης. Το #4923 επιτρέπει τη «Συμπλήρωση» και σε πρόχειρα alphapsifiaki χωρίς PDF. Checkpoint: [`CHANGES/2026-12-22-alphapsifiaki-viewer-lines.md`](CHANGES/2026-12-22-alphapsifiaki-viewer-lines.md).
@@ -1453,10 +1457,26 @@ Owner: σελίδα Claude. Branch `feat/invoicepass-find-by-name-20261229`. Λ�
 
 Owner: σελίδα Claude. Branch `feat/invoicepass-trust-kiosk-20261230`. Λεπτομέρειες: `CHECKPOINTS/CHANGES/2026-12-30-invoicepass-trust-kiosk.md`.
 
+## 30/12/2026 — InvoicePass: τα τεμάχια από τη συσχέτιση του Kiosk Manager · CODE / AWAITING CI · LAB NOT TESTED
+
+Owner: σελίδα Claude. Branch `fix/invoicepass-kiosk-pieces-20261230`. Λεπτομέρειες: `CHECKPOINTS/CHANGES/2026-12-30-invoicepass-trust-kiosk.md`.
+
+## 30/12/2026 — InvoicePass 1.20: πέρασμα χωρίς «Ναι» (κλειστό από την αρχή) · CODE / AWAITING CI · LAB NOT TESTED
+
+Owner: σελίδα Claude. Branch `fix/invoicepass-kiosk-pieces-20261230`. Λεπτομέρειες: `CHECKPOINTS/CHANGES/2026-12-30-invoicepass-auto-pass.md`.
+
+## 30/12/2026 — InvoicePass: όσα διαλέγει ο χρήστης μαζεύονται σε μία λίστα · CODE / AWAITING CI
+
+Owner: σελίδα Claude. Branch `fix/invoicepass-one-list-20261230`. Λεπτομέρειες: `CHECKPOINTS/CHANGES/2026-12-30-invoicepass-one-list.md`.
+
 ## 30/12/2026 — Chat καταστήματος από τον σύνδεσμο Claude · ASSIGNED Claude · AWAITING CI
 
 Branch `claude/connector-store-chat-20261230`. `mws_store_chat`, `mws_prepare_chat_message`. LAB NOT TESTED. [Checkpoint](CHANGES/2026-12-30-connector-store-chat.md)
 
-## 30/12/2026 — Λιανική σε είδος με συμβολική χρέωση (0,01 €) · ASSIGNED Claude · AWAITING LAB
+## 30/12/2026 — InvoicePass 1.21: τιμή μονάδας, μήνυμα για πρόχειρα, μνήμη τεμαχίων · CODE / AWAITING CI · LAB NOT TESTED
 
-Branch `claude/markup-near-gift-1798615000`. Όλα τα καταστήματα. [Checkpoint](CHANGES/2026-12-30-token-price-markup.md)
+Owner: σελίδα Claude. Branch `feat/invoicepass-memory-20261230`. Λεπτομέρειες: `CHECKPOINTS/CHANGES/2026-12-30-invoicepass-memory.md`.
+
+## 30/12/2026 — InvoicePass 1.22: διορθώνει μόνο του τα τεμάχια στο πρόχειρο · CODE / AWAITING CI · LAB NOT TESTED
+
+Owner: σελίδα Claude. Branch `feat/invoicepass-edit-line-20261230`. Λεπτομέρειες: `CHECKPOINTS/CHANGES/2026-12-30-invoicepass-edit-line.md`.
