@@ -2,6 +2,10 @@
 
 Συνέχεια του [`ACTIVE_WORK_2026.md`](ACTIVE_WORK_2026.md), που έφτασε τα ~460 KB και παραμένει **ανέπαφο ιστορικό** (358 εγγραφές έως 18/12/2026). Εφαρμογή του κοινού κανόνα συνέχειας στο [`COMMON_WORK_RULE.md`](../docs/roadmap/COMMON_WORK_RULE.md): όταν το Markdown μεγαλώσει, συνεχίζουμε σε νέο αρχείο με σύνδεσμο προς το προηγούμενο.
 
+## 30/12/2026 — Κάμερες ζώνης: δεύτερη οθόνη με κλιπ στο POS · `feat/zone-alert-second-screen` · CODE / AWAITING CI · LAB NOT TESTED
+
+Το μήνυμα κίνησης ζώνης ανοίγει το κλιπ της κάμερας σε παράθυρο δεύτερης οθόνης, μετά από κλικ του χειριστή. Χωρίς ζωντανή εικόνα. Δεν αλλάζει βάση ή δικαιώματα. [Checkpoint](CHANGES/2026-12-30-zone-alert-second-screen.md)
+
 ## 30/12/2026 — Claude: διακόπτες ανά κατάστημα, όροι χρήσης, αναφορά χρήσης · ASSIGNED Claude · AWAITING OWNER APPROVAL
 
 Branch `feat/claude-store-permissions-20261230`. LAB NOT TESTED. [Checkpoint](CHANGES/2026-12-30-claude-store-permissions-usage.md)
