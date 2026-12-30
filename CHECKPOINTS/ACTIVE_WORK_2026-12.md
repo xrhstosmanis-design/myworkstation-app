@@ -1532,3 +1532,7 @@ Owner: σελίδα Claude. Branch `fix/recipe-cost-round-20261230`. Λεπτο�
 ## 30/12/2026 — InvoicePass: τεμάχια πακέτου χωρίς ερώτηση · CODE / AWAITING CI · LAB NOT TESTED
 
 Owner: σελίδα Claude. Branch `feat/invoicepass-auto-pieces-20261230`. Λεπτομέρειες: `CHECKPOINTS/CHANGES/2026-12-30-invoicepass-auto-pieces.md`.
+
+## 30/12/2026 — POS-VOICE-SEARCH-01 · ανάληψη · /root
+
+Ανάληψη για φωνητική αναζήτηση προϊόντος στο POS· ολοκληρώνεται με PASS μόνο μετά από LAB σε Chrome. Checkpoint: CHECKPOINTS/CHANGES/2026-12-30-pos-voice-search.md.
