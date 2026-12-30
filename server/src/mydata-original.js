@@ -956,8 +956,7 @@ async function attachReviewDraft(tx,row,companyId,storeId,inboxId,userId,enabled
   const suppliers=await tx.$queryRaw`SELECT "id" FROM "Supplier" WHERE "companyId"=${companyId} AND "active"=true AND regexp_replace(COALESCE("taxId",''),'[^0-9]','','g')=${row.issuerVat} LIMIT 2`;
   const supplierId=suppliers.length===1?suppliers[0].id:null;
   const number=[row.series,row.documentNumber].filter(Boolean).join(" ");
-  const duplicate=await tx.$queryRaw`SELECT "id" FROM "PurchaseDocument" WHERE "companyId"=${companyId} AND "supplierId" IS NOT DISTINCT FROM ${supplierId} AND UPPER(regexp_replace("documentNumber",'\\s','','g'))=UPPER(regexp_replace(${number},'\\s','','g')) AND "status" IN ('DRAFT','APPROVED')
-    AND ("supplierId" IS NOT NULL OR NOT EXISTS (SELECT 1 FROM "MyDataInboundDocument" x WHERE x."companyId"=${companyId} AND x."rawPayload"->>'mydataDraftOrderId'="PurchaseDocument"."purchaseOrderId" AND x."issuerVat"<>${row.issuerVat})) LIMIT 1`;
+  const duplicate=await tx.$queryRaw`SELECT "id" FROM "PurchaseDocument" WHERE "companyId"=${companyId} AND "supplierId" IS NOT DISTINCT FROM ${supplierId} AND UPPER(regexp_replace("documentNumber",'\\s','','g'))=UPPER(regexp_replace(${number},'\\s','','g')) AND "status" IN ('DRAFT','APPROVED') LIMIT 1`;
   if(duplicate.length&&xmlProvider)return {reconciliationRequired:true};
   if(duplicate.length)throw error("Υπάρχει ήδη αγορά με τον ίδιο προμηθευτή και αριθμό. Ελέγξτε την υπάρχουσα εγγραφή.");
   const documentId=crypto.randomUUID(),orderId=crypto.randomUUID(),jobId=job?.id||(xmlProvider?null:crypto.randomUUID());
