@@ -1,3 +1,4 @@
+import {readSaleRecipeCosts} from "../services/recipe-cost.js";
 import {greeceDateInput,greeceRangeDate} from "../../../shared/greece-time.mjs";
 import {Router} from "express";
 import {prisma} from "../prisma.js";
@@ -178,7 +179,7 @@ export async function readSalesAnalysisReport({companyId,from,to,storeId,q,calen
     ), limited AS (
       SELECT *,true AS "_hasGroup" FROM grouped ORDER BY "grossSales" DESC,"name" ASC LIMIT 10000
     )
-    SELECT limited.*,source_counts.*,group_counts."_totalGroupCount",
+    SELECT limited.*,source_counts.*,group_counts."_totalGroupCount",to_regclass('"PreparationStockConsumption"') IS NOT NULL AS "_hasConsumption",
       CASE WHEN ${includeHourly} AND ROW_NUMBER() OVER(ORDER BY limited."grossSales" DESC,limited."name" ASC)=1 THEN
         jsonb_build_object('storeValid',hourly_meta."_hourlyStoreValid",'bucketCount',hourly_meta."_hourlyBucketCount",'maxUnitCount',hourly_meta."_hourlyMaxUnitCount",'hours',hourly_meta."_hourlyHours") END AS "_hourlyMetadata"
     FROM source_counts CROSS JOIN (SELECT COUNT(*)::int AS "_totalGroupCount" FROM grouped) group_counts CROSS JOIN hourly_meta
@@ -195,7 +196,12 @@ export async function readSalesAnalysisReport({companyId,from,to,storeId,q,calen
   const complete=groups.length===totalGroupCount;
   const sourceCoverage={complete,returnedGroupCount:groups.length,totalGroupCount,limit,totalsScope:complete?"COMPLETE_SOURCE":"RETURNED_GROUPS"};
   const hourlyActivity=includeHourly?validatedHourlyActivity(rows,{from,to,normalSaleCount:metadata._overallNormalSaleCount,reversalCount:metadata._overallReversalCount}):null;
-  const items=groups.map(({_costIncomplete,_hourlyMetadata,_hasGroup,_totalGroupCount,_overallNormalSaleCount,_overallReversalCount,...r})=>{
+  // Συνταγές: μέτριος, γλυκός, καστανή, άλλο γάλα. Διορθώνει το κόστος κάρτας με ό,τι πραγματικά ξοδεύτηκε σε κάθε πώληση.
+  if(metadata._hasConsumption===true&&!promotionsOnly){
+    const extra=new Map();for(const x of await readSaleRecipeCosts(db,{companyId,from,to,storeId,productIds,observedThrough})){const key=x.productId+"|"+x.storeId;extra.set(key,(extra.get(key)||0)+x.quantity*(x.unitCost-n(x.cardCost)))}
+    for(const g of groups){const add=extra.get(g.productId+"|"+g.storeId);if(add&&g.costValue!==null)g.costValue=n(g.costValue)+add}
+  }
+  const items=groups.map(({_costIncomplete,_hasConsumption,_hourlyMetadata,_hasGroup,_totalGroupCount,_overallNormalSaleCount,_overallReversalCount,...r})=>{
     const grossSales=n(r.grossSales),netSales=n(r.netSales),vatValue=n(r.vatValue);
     const costValue=r.costValue===null?null:n(r.costValue);
     const profit=costValue==null?null:netSales-costValue;
@@ -233,7 +239,7 @@ export async function readSalesAnalysisProductReport({companyId,productId,from,t
         ELSE COALESCE(pc."unitCost",p."costPrice",0) END AS "unitCost",
       COALESCE(sa."source"='POS_REVERSAL' AND original."id" IS NULL,false) AS "missingOriginalCost",
         (COALESCE(pc."unitCost",p."costPrice") IS NULL OR COALESCE(sa."source"='POS_REVERSAL' AND original."id" IS NULL,false)) AS "_costIncomplete",pc."supplierName",
-      COALESCE(pay."methods",'') AS "paymentMethods"
+      COALESCE(pay."methods",'') AS "paymentMethods",to_regclass('"PreparationStockConsumption"') IS NOT NULL AS "_hasConsumption"
     FROM "SaleLine" sl
     JOIN "Sale" sa ON sa."id"=sl."saleId" AND sa."companyId"=${companyId} AND sa."status"='COMPLETED' AND COALESCE(sa."transactionMode",'NORMAL')<>'CREDIT'
     LEFT JOIN "Sale" original ON sa."source"='POS_REVERSAL' AND original."id"=sa."originalSaleId"
@@ -277,7 +283,9 @@ export async function readSalesAnalysisProductReport({companyId,productId,from,t
     ) pay ON true
     WHERE sl."productId"=${productId} AND sa."occurredAt">=${from} AND sa."occurredAt"<${to} AND (${storeId}::text IS NULL OR sa."storeId"=${storeId})
     ORDER BY sa."occurredAt" DESC LIMIT 5000`;
-  const items=rows.map(({_costIncomplete,...r})=>{
+  const spent=new Map(rows[0]?._hasConsumption===true?(await readSaleRecipeCosts(db,{companyId,from,to,storeId,productIds:[productId]})).map(x=>[x.saleId,x.unitCost]):[]);
+  const items=rows.map(({_costIncomplete,_hasConsumption,...r})=>{
+    if(r.unitCost!==null&&spent.has(r.saleId))r.unitCost=spent.get(r.saleId);
     const quantity=n(r.quantity),lineTotal=n(r.lineTotal),vatRate=n(r.vatRate);
     const netValue=vatRate?lineTotal/(1+vatRate/100):lineTotal,vatValue=lineTotal-netValue;
     const unitCost=r.unitCost===null?null:n(r.unitCost);

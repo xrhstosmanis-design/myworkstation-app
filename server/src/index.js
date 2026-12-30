@@ -182,6 +182,7 @@ import {createSupplierReconciliationHandler,createSupplierEmailCandidatesHandler
 import {createStatementRepliesScheduler} from "./services/supplier-statement-replies.js";
 import {createStatementScheduler} from "./services/supplier-statements.js";
 import {createProfitGuardScheduler} from "./services/profit-guard.js";
+import {createRecipeCostScheduler} from "./services/recipe-cost.js";
 import {createModuleGate as createClaudeModuleGate} from "./integrations/claude-workstation/module-gate.js";
 import {createInvoiceReadinessHandler} from "./routes/invoice-readiness.js";
 import {createInvoiceReadinessScheduler} from "./services/invoice-readiness.js";
@@ -644,6 +645,8 @@ const cashGuardScheduler=createCashGuardScheduler({db:prisma,work:backgroundDrai
 // 23/12/2026: Φύλακας κέρδους — ημερήσιο email 08:30 Ελλάδας σε καταστήματα με «Σύνδεση με Claude».
 const profitGuardScheduler=createProfitGuardScheduler({db:prisma,work:backgroundDrain,moduleGate:createClaudeModuleGate({db:prisma}),
   send:({companyId,storeId,...message})=>createAutomaticReportSmtpTransport({companyId,storeId}).sendMail(message)});
+// 30/12/2026: Κόστος από συνταγή — κάθε 5 λεπτά, για κάθε είδος με συνταγή σε όλα τα καταστήματα.
+const recipeCostScheduler=createRecipeCostScheduler({db:prisma,work:backgroundDrain});
 // 23/12/2026: Έτοιμα τιμολόγια — email 08:00/16:00 Ελλάδας σε καταστήματα με «Σύνδεση με Claude», μόνο όταν αλλάζει η εικόνα.
 const invoiceReadinessScheduler=createInvoiceReadinessScheduler({db:prisma,work:backgroundDrain,moduleGate:createReadinessModuleGate({db:prisma}),
   send:({companyId,storeId,...message})=>createAutomaticReportSmtpTransport({companyId,storeId}).sendMail(message)});
@@ -689,6 +692,7 @@ const server=app.listen(process.env.PORT||8080,()=>{
   if(process.env.CHEAPER_SUPPLIER_ENABLED!=="false")cheaperSupplierScheduler.start();
   if(process.env.CASH_GUARD_ENABLED!=="false")cashGuardScheduler.start();
   if(process.env.PROFIT_GUARD_ENABLED!=="false")profitGuardScheduler.start();
+  if(process.env.RECIPE_COST_ENABLED!=="false")recipeCostScheduler.start();
   if(process.env.INVOICE_READINESS_ENABLED!=="false")invoiceReadinessScheduler.start();
   if(process.env.BACKOFFICE_ACTIVITY_ENABLED!=="false"){activityRecorder.start();activityReportScheduler.start();}
   if(process.env.SUPPLIER_STATEMENTS_ENABLED!=="false")supplierStatementScheduler.start();

@@ -1476,3 +1476,7 @@ Owner: σελίδα Claude. Branch `feat/invoicepass-memory-20261230`. Λεπτ�
 ## 30/12/2026 — InvoicePass 1.22: διορθώνει μόνο του τα τεμάχια στο πρόχειρο · CODE / AWAITING CI · LAB NOT TESTED
 
 Owner: σελίδα Claude. Branch `feat/invoicepass-edit-line-20261230`. Λεπτομέρειες: `CHECKPOINTS/CHANGES/2026-12-30-invoicepass-edit-line.md`.
+
+## 30/12/2026 — Κόστος από τη συνταγή για κάθε είδος με συνταγή · CODE / AWAITING CI · LAB NOT TESTED
+
+Owner: σελίδα Claude. Branch `feat/recipe-cost-20261230`. Λεπτομέρειες: `CHECKPOINTS/CHANGES/2026-12-30-recipe-cost.md`.

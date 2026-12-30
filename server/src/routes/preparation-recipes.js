@@ -2,6 +2,7 @@ import crypto from "crypto";
 import {Router} from "express";
 import {z} from "zod";
 import {prisma} from "../prisma.js";
+import {readRecipeCosts} from "../services/recipe-cost.js";
 
 const router=Router();
 const roles=new Set(["SUPER_ADMIN","OWNER","ADMIN","MANAGER"]);
@@ -35,10 +36,10 @@ router.get("/catalog",async(req,res,next)=>{try{const companyId=req.user.company
   ORDER BY p."name"`
  ]);res.json({groups:groups.map(g=>({...g,items:(g.items||[]).map(m=>({...m,price:n(m.price)}))})),ingredients})}catch(e){next(e)}});
 
-router.get("/products/:productId",async(req,res,next)=>{try{const companyId=req.user.companyId,productId=req.params.productId;const product=(await prisma.$queryRaw`SELECT "id","name","sku" FROM "Product" WHERE "id"=${productId} AND "companyId"=${companyId} LIMIT 1`)[0];if(!product)return res.status(404).json({error:"Δεν βρέθηκε προϊόν."});const [settings,recipe,groups]=await Promise.all([
+router.get("/products/:productId",async(req,res,next)=>{try{const companyId=req.user.companyId,productId=req.params.productId;const product=(await prisma.$queryRaw`SELECT "id","name","sku" FROM "Product" WHERE "id"=${productId} AND "companyId"=${companyId} LIMIT 1`)[0];if(!product)return res.status(404).json({error:"Δεν βρέθηκε προϊόν."});const cost=(await readRecipeCosts(prisma,{companyId})).items.find(i=>i.productId===productId)||null;const [settings,recipe,groups]=await Promise.all([
  prisma.$queryRaw`SELECT * FROM "PreparationProductSettings" WHERE "companyId"=${companyId} AND "productId"=${productId} LIMIT 1`,
  prisma.$queryRaw`SELECT r.*,p."name" AS "ingredientName",p."sku" AS "ingredientSku" FROM "PreparationRecipeLine" r JOIN "Product" p ON p."id"=r."ingredientProductId" WHERE r."companyId"=${companyId} AND r."productId"=${productId} ORDER BY p."name"`,
- prisma.$queryRaw`SELECT pg.*,g."description" AS "groupName" FROM "PreparationProductModifierGroup" pg JOIN "ManagementModifierGroup" g ON g."id"=pg."groupId" WHERE pg."companyId"=${companyId} AND pg."productId"=${productId} ORDER BY pg."sequence",g."description"`]);res.json({product,settings:settings[0]||{preparationEnabled:false,environmentalFee:0,productionStation:null,autoPrint:true},recipe:recipe.map(x=>({...x,quantity:n(x.quantity)})),groups})}catch(e){next(e)}});
+ prisma.$queryRaw`SELECT pg.*,g."description" AS "groupName" FROM "PreparationProductModifierGroup" pg JOIN "ManagementModifierGroup" g ON g."id"=pg."groupId" WHERE pg."companyId"=${companyId} AND pg."productId"=${productId} ORDER BY pg."sequence",g."description"`]);res.json({product,cost,settings:settings[0]||{preparationEnabled:false,environmentalFee:0,productionStation:null,autoPrint:true},recipe:recipe.map(x=>({...x,quantity:n(x.quantity)})),groups})}catch(e){next(e)}});
 
 const settingsSchema=z.object({preparationEnabled:z.boolean().default(false),environmentalFee:z.coerce.number().min(0).max(100).default(0),productionStation:z.string().trim().max(120).optional().nullable(),autoPrint:z.boolean().default(true)});
 router.put("/products/:productId/settings",async(req,res,next)=>{try{if(!canWrite(req))return res.status(403).json({error:"Μόνο η διαχείριση μπορεί να αλλάζει συνταγές."});const b=settingsSchema.parse(req.body||{});await prisma.$executeRaw`INSERT INTO "PreparationProductSettings" ("companyId","productId","preparationEnabled","environmentalFee","productionStation","autoPrint") VALUES (${req.user.companyId},${req.params.productId},${b.preparationEnabled},${b.environmentalFee},${b.productionStation||null},${b.autoPrint}) ON CONFLICT ("companyId","productId") DO UPDATE SET "preparationEnabled"=EXCLUDED."preparationEnabled","environmentalFee"=EXCLUDED."environmentalFee","productionStation"=EXCLUDED."productionStation","autoPrint"=EXCLUDED."autoPrint","updatedAt"=NOW()`;res.json({ok:true})}catch(e){next(e)}});
