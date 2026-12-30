@@ -6,6 +6,7 @@ import {CallToolRequestSchema, ListToolsRequestSchema} from '@modelcontextprotoc
 import {BASE} from './config.js';
 import {createClaudeOAuth, CLAUDE_SCOPE} from './oauth.js';
 import {consentPage} from './consent-page.js';
+import {TERMS_VERSION} from './store-controls.js';
 import {listClaudeTools, callClaudeTool, MWS_USAGE_POLICY} from './tools.js';
 import {createConfirmations} from './confirmations.js';
 
@@ -33,8 +34,8 @@ const toolError = error => {
   return {isError: true, content: [{type: 'text', text}]};
 };
 
-export function createClaudeWorkstationRouter({config, authority, native, platform, reportMail, moduleGate, now = Date.now, oauthFactory = createClaudeOAuth, oauthOptions = {}}) {
-  const tools = {native, platform, reportMail, moduleGate, publicOrigin: config.publicOrigin, confirmations: createConfirmations({now})};
+export function createClaudeWorkstationRouter({config, authority, native, platform, reportMail, moduleGate, controls, usage, usageReport, now = Date.now, oauthFactory = createClaudeOAuth, oauthOptions = {}}) {
+  const tools = {native, platform, reportMail, moduleGate, controls, usage, usageReport, publicOrigin: config.publicOrigin, confirmations: createConfirmations({now})};
   const router = express.Router();
   const oauth = oauthFactory({config, authority, now, ...oauthOptions});
   const challenge = `Bearer resource_metadata="${config.protectedMetadata}", scope="${CLAUDE_SCOPE}"`;
@@ -66,7 +67,17 @@ export function createClaudeWorkstationRouter({config, authority, native, platfo
     res.json(await oauth.context(pendingInput(req), bearer(req)));
   }));
   router.post(`${BASE}/oauth/consent`, sameOrigin, wrapped(async (req, res) => {
-    if (Object.keys(req.body || {}).some(k => !['requestId', 'csrf', 'decision'].includes(k))) return res.status(400).json({error: 'invalid_request'});
+    if (Object.keys(req.body || {}).some(k => !['requestId', 'csrf', 'decision', 'terms'].includes(k))) return res.status(400).json({error: 'invalid_request'});
+    // Όροι χρήσης (30/12/2026): χωρίς ρητή αποδοχή της τρέχουσας έκδοσης δεν γίνεται σύνδεση. Super Admin εξαιρείται.
+    if (req.body?.decision === 'allow') {
+      const who = await authority.fromAuthorization(bearer(req));
+      if (who.kind !== 'SUPER_ADMIN') {
+        if (req.body?.terms !== TERMS_VERSION) return res.status(400).json({error: 'Διάβασε και αποδέξου πρώτα τους όρους χρήσης.'});
+        const result = await oauth.consent(pendingInput(req), bearer(req), 'allow');
+        if (usage) await usage.record({grant: who, event: 'TERMS', outcome: 'OK', code: TERMS_VERSION});
+        return res.json(result);
+      }
+    }
     res.json(await oauth.consent(pendingInput(req), bearer(req), req.body?.decision));
   }));
   router.post(`${BASE}/oauth/token`, wrapped(async (req, res) => res.json(await oauth.token(req.body))));

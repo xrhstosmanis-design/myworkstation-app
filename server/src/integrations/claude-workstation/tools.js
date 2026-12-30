@@ -1,4 +1,6 @@
 import {fail} from './errors.js';
+import {TOOL_PERMISSIONS, UNGROUPED_TOOLS, permissionReason, permissionName, usageDetails} from './store-controls.js';
+import {usageTools} from './usage-tools.js';
 import {requestedStoreIds, MODULE_INACTIVE_REASON, STAFF_NOT_ALLOWED_REASON, claudeEnabledFor} from './module-gate.js';
 import {writeTools} from './write-tools.js';
 import {cashTools} from './cash-tools.js';
@@ -123,19 +125,27 @@ export const claudeTools = [
     }},
 ];
 
-const allTools = [...claudeTools, ...videoTools, ...cashTools, ...phase2Tools, ...reportTools, ...phase3bTools, ...workforceTools, ...purchaseFixTools, ...productTools, ...duplicateTools, ...archiveTools, ...posButtonTools, ...storeChatTools, ...supplierTools, ...productUpdateTools, ...productCardTools, ...companionTools, ...categoryLayoutTools, ...productsFromDraftsTools, ...coffeeRecipeTools, ...mappingTools, ...lineCardTools, ...priceCheckerTools, ...shelfLabelTools, ...invoicePassTools, ...mydataPrefillTools, ...promotionTools, ...writeTools, ...weeklyOrderTools, ...cheaperSupplierTools, ...profitGuardTools, ...invoiceReadinessTools, ...activityTools, ...supplierReconciliationTools];
+const allTools = [...claudeTools, ...usageTools, ...videoTools, ...cashTools, ...phase2Tools, ...reportTools, ...phase3bTools, ...workforceTools, ...purchaseFixTools, ...productTools, ...duplicateTools, ...archiveTools, ...posButtonTools, ...storeChatTools, ...supplierTools, ...productUpdateTools, ...productCardTools, ...companionTools, ...categoryLayoutTools, ...productsFromDraftsTools, ...coffeeRecipeTools, ...mappingTools, ...lineCardTools, ...priceCheckerTools, ...shelfLabelTools, ...invoicePassTools, ...mydataPrefillTools, ...promotionTools, ...writeTools, ...weeklyOrderTools, ...cheaperSupplierTools, ...profitGuardTools, ...invoiceReadinessTools, ...activityTools, ...supplierReconciliationTools];
 
 export function listClaudeTools() {
   return allTools.map(t => ({name: t.name, title: t.title, description: t.description, inputSchema: t.inputSchema,
     annotations: {title: t.title, readOnlyHint: t.readOnly, destructiveHint: t.destructive === true, idempotentHint: true, openWorldHint: false}}));
 }
 
-export async function callClaudeTool(grant, name, args, ctx) {
+async function runClaudeTool(grant, name, args, ctx) {
   const tool = allTools.find(t => t.name === name);
   if (!tool) fail('MWS_UNKNOWN_TOOL', 404);
   // Module ανά κατάστημα: χωρίς ενεργό «Σύνδεση με Claude» δεν διαβάζεται ούτε αλλάζει τίποτα.
   // Ο Super Admin βλέπει όλα τα καταστήματα (απόφαση ιδιοκτήτη 21/12/2026). Προσωπικό: και δικαίωμα "claude.use".
-  const ids = requestedStoreIds(args ?? {});
+  const ids = requestedStoreIds(args ?? {}), permission = TOOL_PERMISSIONS[name];
+  // Κάθε εργαλείο ανήκει σε ομάδα διακόπτη· άγνωστο = κλειστό για όλους εκτός Super Admin.
+  if (grant.kind !== 'SUPER_ADMIN' && !permission && !UNGROUPED_TOOLS.includes(name)) return {ok: false, code: 'MWS_NOT_PERMITTED', reason: permissionReason(name)};
+  // Αλλαγή σε ΟΛΑ τα καταστήματα: χρειάζεται module και διακόπτη σε κάθε κατάστημα του ιδιοκτήτη.
+  if (grant.kind !== 'SUPER_ADMIN' && args?.scope === 'ALL_STORES' && (ctx.moduleGate || ctx.controls)) {
+    const own = await ctx.native(grant, {method: 'GET', path: '/api/stores'});
+    if (!own.ok || !Array.isArray(own.data)) return {ok: false, code: 'MWS_NOT_PERMITTED', reason: 'Δεν επιβεβαιώθηκαν τα καταστήματα για αλλαγή σε όλα. Δοκίμασε ανά κατάστημα.'};
+    for (const s of own.data) if (s.active !== false && !ids.includes(s.id)) ids.push(s.id);
+  }
   if (ids.length) {
     const on = await claudeEnabledFor(grant, ctx, ids);
     const off = on ? [...new Set(ids)].filter(id => !on.has(id)) : [];
@@ -144,14 +154,46 @@ export async function callClaudeTool(grant, name, args, ctx) {
       return {ok: false, code: 'MWS_MODULE_NOT_ACTIVE', reason: off.every(id => moduleOn.has(id)) ? STAFF_NOT_ALLOWED_REASON : MODULE_INACTIVE_REASON, stores: off};
     }
   }
-  const result = await tool.run(grant, args ?? {}, ctx);
+  if (ids.length && permission && ctx.controls && grant.kind !== 'SUPER_ADMIN') {
+    const allowed = await ctx.controls.permissions(ids), closed = [...new Set(ids)].filter(id => !allowed.get(id)?.has(permission));
+    if (closed.length) return {ok: false, code: 'MWS_NOT_PERMITTED', permission, reason: permissionReason(permission), stores: closed};
+  }
+  // Η προετοιμασία θυμάται ποιο εργαλείο και ποια καταστήματα την έφτιαξαν, για νέο έλεγχο στην εκτέλεση.
+  const scoped = ctx.confirmations ? {...ctx, confirmations: {...ctx.confirmations,
+    create: (g, item) => ctx.confirmations.create(g, {...item, tool: name, stores: [...new Set([...ids, ...(item.storeId ? [item.storeId] : [])])]})}} : ctx;
+  const result = await tool.run(grant, args ?? {}, scoped);
   if (name === 'mws_who_am_i' && Array.isArray(result?.stores)) {
     const on = await claudeEnabledFor(grant, ctx, result.stores.map(s => s.storeId));
     const policy = grant.kind === 'SUPER_ADMIN' ? {} : {usagePolicy: MWS_USAGE_POLICY};
+    if (ctx.controls && grant.kind !== 'SUPER_ADMIN') {
+      const allowed = await ctx.controls.permissions(result.stores.map(s => s.storeId));
+      result.stores = result.stores.map(s => ({...s, claudeAllowed: [...(allowed.get(s.storeId) || [])].map(permissionName)}));
+    }
     if (!on) return {...result, ...policy};
     const hidden = result.stores.filter(s => !on.has(s.storeId));
     return {...result, ...policy, stores: result.stores.filter(s => on.has(s.storeId)),
       ...(hidden.length ? {storesWithoutClaude: hidden.map(s => ({storeId: s.storeId, name: s.name})), note2: grant.kind === 'STAFF' ? `${MODULE_INACTIVE_REASON} ${STAFF_NOT_ALLOWED_REASON}` : MODULE_INACTIVE_REASON} : {})};
   }
   return result;
+}
+
+const DENIED = new Set(['MWS_NOT_PERMITTED', 'MWS_MODULE_NOT_ACTIVE', 'MWS_UNKNOWN_TOOL']);
+export const usageOutcome = result => result?.ok === false ? DENIED.has(result.code) || result.status === 403 ? 'DENIED' : 'FAILED' : 'OK';
+// Κάθε κλήση χρήστη (εκτός Super Admin) καταγράφεται για την αναφορά χρήσης.
+export async function callClaudeTool(grant, name, args, ctx) {
+  if (!ctx.usage || grant.kind === 'SUPER_ADMIN') return runClaudeTool(grant, name, args, ctx);
+  const known = allTools.some(t => t.name === name);
+  const entry = {grant, tool: known ? name : 'unknown', permission: TOOL_PERMISSIONS[name] ?? null, storeIds: requestedStoreIds(args ?? {}).filter(id => id.length <= 200), details: usageDetails(args)};
+  try {
+    const result = await runClaudeTool(grant, name, args, ctx);
+    // Οι εκτελέσεις καταγράφονται μία μία από το mws_confirm, με το κατάστημα και την ενέργειά τους.
+    if (name !== 'mws_confirm') {
+      if (!entry.storeIds.length && args?.all === true) {entry.storeIds = (Array.isArray(result?.stores) ? result.stores : []).map(s => s?.storeId ?? s?.store?.storeId).filter(id => typeof id === 'string'); entry.details.all = true;}
+      await ctx.usage.record({...entry, outcome: usageOutcome(result), code: result?.ok === false ? result.code ?? null : null});
+    }
+    return result;
+  } catch (error) {
+    await ctx.usage.record({...entry, outcome: DENIED.has(error?.code) ? 'DENIED' : 'FAILED', code: typeof error?.code === 'string' ? error.code.slice(0, 60) : null});
+    throw error;
+  }
 }

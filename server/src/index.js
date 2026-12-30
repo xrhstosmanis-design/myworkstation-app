@@ -276,6 +276,7 @@ import { ensureKatPreparationSeed } from "./kat-preparation-bootstrap.js";
 import { ensureKatOnlineOrderingSchema } from "./kat-online-ordering-bootstrap.js";
 import { ensureVideoEventsSchema } from "./video-events-bootstrap.js";
 import {ensureStorePaidModulesSchema} from "./store-paid-modules.js";
+import {ensureClaudeControlsSchema} from "./integrations/claude-workstation/store-controls.js";
 import videoConnectorDeviceRoutes from "./routes/video-connector-device.js";
 import {rfidRouter, rfidDeviceRouter} from "./routes/rfid-exit.js";
 import backofficeVideoAdminRoutes from "./routes/backoffice-video-admin.js";
@@ -599,6 +600,7 @@ app.get("/b2b/:publicSlug",(req,res)=>{
 app.get("*",(req,res,next)=>{if(req.path.startsWith("/api/")) return next();res.sendFile(path.join(dist,"index.html"))});
 try{await ensurePlatformSchema();await ensureCashControlSchema();await ensureAutomaticReportSettingsSchema(prisma);await ensurePlatformAuditSchema();await ensureCommercialSchema();await ensureExtendedModulesSchema();await ensureCommerceCompatibility();await ensureMasterCatalogSchema();await ensureOwnerProductSchema();await ensureProductDeliverySchema();await ensurePosPricingSchema();await ensurePosSaleSafetySchema();await ensurePosSaleActionSchema();await ensureKatAiReaderTestEntitlement();await ensurePurchaseOrderSchema();await ensureSupplierItemLearningSchema();const katPreparation=await ensureKatPreparationSeed();await productionPrinting.ensure();if(!katPreparation.skipped)await ensureKatPreparationCleanup();await ensureDailyBiteCoffeeBehavior();await ensureStoreBakingSchema(prisma);await ensureKatOnlineOrderingSchema();await ensureVideoEventsSchema()}catch(error){console.error("Platform/commercial schema bootstrap failed.",error);process.exit(1)}
 await ensureStorePaidModulesSchema();
+await ensureClaudeControlsSchema(prisma);
 await ensureStoreChatSchema();
 await ensureBackofficeStaffSchema(prisma);
 await ensurePosInvoiceBackgroundWorkerSchema();

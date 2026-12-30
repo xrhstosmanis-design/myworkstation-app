@@ -43,7 +43,11 @@ export async function call(grant, ctx, storeId, request) {
 async function allowedStores(grant, ctx) {
   const list = await allowedStoresAll(grant, ctx);
   const on = await claudeEnabledFor(grant, ctx, list.map(s => s.storeId));
-  return on ? list.filter(s => on.has(s.storeId)) : list;
+  const open = on ? list.filter(s => on.has(s.storeId)) : list;
+  // «Όλα τα καταστήματα»: μόνο όσα έχουν ανοιχτές τις αναφορές.
+  if (!ctx.controls || grant.kind === 'SUPER_ADMIN') return open;
+  const allowed = await ctx.controls.permissions(open.map(s => s.storeId));
+  return open.filter(s => allowed.get(s.storeId)?.has('REPORTS'));
 }
 async function allowedStoresAll(grant, ctx) {
   if (grant.kind === 'SUPER_ADMIN') return (await ctx.platform.listStores()).map(s => ({storeId: s.storeId, name: s.storeName, company: s.companyName}));

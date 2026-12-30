@@ -2797,6 +2797,156 @@
       "primaryKey": [
         "storeId"
       ]
+    },
+    {
+      "name": "ClaudeStorePermission",
+      "source": "server/src/integrations/claude-workstation/store-controls.js",
+      "columns": [
+        [
+          "storeId",
+          "text",
+          true,
+          null
+        ],
+        [
+          "companyId",
+          "text",
+          true,
+          null
+        ],
+        [
+          "permissions",
+          "jsonb",
+          true,
+          null
+        ],
+        [
+          "updatedBy",
+          "text",
+          false,
+          null
+        ],
+        [
+          "updatedAt",
+          "timestamp with time zone",
+          true,
+          "now()"
+        ]
+      ],
+      "primaryKey": [
+        "storeId"
+      ]
+    },
+    {
+      "name": "ClaudeUsageLog",
+      "source": "server/src/integrations/claude-workstation/store-controls.js",
+      "columns": [
+        [
+          "id",
+          "text",
+          true,
+          null
+        ],
+        [
+          "at",
+          "timestamp with time zone",
+          true,
+          "now()"
+        ],
+        [
+          "event",
+          "text",
+          true,
+          null
+        ],
+        [
+          "companyId",
+          "text",
+          false,
+          null
+        ],
+        [
+          "storeId",
+          "text",
+          false,
+          null
+        ],
+        [
+          "userId",
+          "text",
+          true,
+          null
+        ],
+        [
+          "userName",
+          "text",
+          false,
+          null
+        ],
+        [
+          "userKind",
+          "text",
+          true,
+          null
+        ],
+        [
+          "tool",
+          "text",
+          false,
+          null
+        ],
+        [
+          "permission",
+          "text",
+          false,
+          null
+        ],
+        [
+          "outcome",
+          "text",
+          true,
+          null
+        ],
+        [
+          "code",
+          "text",
+          false,
+          null
+        ],
+        [
+          "details",
+          "jsonb",
+          false,
+          null
+        ]
+      ],
+      "primaryKey": [
+        "id"
+      ],
+      "indexes": [
+        {
+          "name": "ClaudeUsageLog_at_idx",
+          "columns": [
+            "at"
+          ],
+          "options": [
+            0
+          ],
+          "predicate": null
+        },
+        {
+          "name": "ClaudeUsageLog_store_at_idx",
+          "columns": [
+            "storeId",
+            "at"
+          ],
+          "options": [
+            0,
+            0
+          ],
+          "predicate": null
+        }
+      ]
     }
   ]
 }

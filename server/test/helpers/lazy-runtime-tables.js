@@ -24,7 +24,9 @@ export const lazyRuntimeTables={
  InvoicePassPhoto:'routes/invoice-pass.js',
  InvoicePassPhone:'routes/invoice-pass.js',
  InvoicePassChoice:'routes/invoice-pass.js',
- InvoicePassItem:'routes/invoice-pass.js'
+ InvoicePassItem:'routes/invoice-pass.js',
+ ClaudeStorePermission:'integrations/claude-workstation/store-controls.js',
+ ClaudeUsageLog:'integrations/claude-workstation/store-controls.js'
 };
 export function lazyRuntimeTableStatements(){
  return [...new Set(Object.values(lazyRuntimeTables))].flatMap(file=>
