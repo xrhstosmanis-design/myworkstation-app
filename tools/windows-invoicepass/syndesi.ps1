@@ -194,6 +194,7 @@ function Keep-Photo([string]$path, [string]$store, [string]$root = (Photo-Root))
 }
 # --- Αυτόματα κάθε 4 ώρες ---
 # On: ο διακόπτης. Next: πότε ξαναδιαβάζει το myDATA κάθε κατάστημα. Sent και Seen: φωτογραφίες του Viber που στάλθηκαν ή που δεν είναι τιμολόγια των καταστημάτων.
+function Unit-Price([decimal]$v) { return $v.ToString($(if ($v -lt 1) { '0.0000' } else { '0.00##' }), [Globalization.CultureInfo]::GetCultureInfo('el-GR')) }
 function Read-Auto([string]$dir) {
   $o = @{ On = $true; Pass = $false; Next = @{}; Sent = @(); Seen = @() }; $f = Join-Path $dir 'aftomata.json'; if (-not (Test-Path $f)) { return $o }
   try { $x = [IO.File]::ReadAllText($f) | ConvertFrom-Json; $o.On = [bool]$x.On; $o.Pass = [bool]$x.Pass; $o.Sent = @($x.Sent | Where-Object { $_ }); $o.Seen = @($x.Seen | Where-Object { $_ }); foreach ($k in $x.Next.PSObject.Properties) { $o.Next[$k.Name] = [long]$k.Value } } catch { }

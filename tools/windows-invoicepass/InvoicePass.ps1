@@ -370,7 +370,6 @@ function Choose-Card([string]$id, [int]$n, $x) {
   $near = @($x.near); if ($x.card) { $near = @($x.card) }; & $show $near
   $q.Controls.AddRange(@($l, $find, $go, $lv, $t, $many, $say, $ok, $none, $end)); $null = $q.ShowDialog(); $q.Dispose(); return $st.Done
 }
-function Unit-Price([decimal]$v) { return $v.ToString($(if ($v -lt 1) { '0.0000' } else { '0.00##' }), [Globalization.CultureInfo]::GetCultureInfo('el-GR')) }
 function Card-Text($x) {
   switch ([string]$x.state) {
     'FOUND' { return "$(if ($x.by) { '✓ ' })$($x.card.name)" }
