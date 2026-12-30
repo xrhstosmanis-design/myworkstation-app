@@ -134,3 +134,23 @@ test('saved mappings require confirmation in the selected store and stay hidden 
  assert.equal(calls[3].path,'/api/purchase-orders/old/detail');
  dom.window.close();
 });
+
+test('a cancelled invoice offers one confirmed return to the drafts and the cancel dialog points to the correction',async()=>{
+ const dom=new JSDOM('<div id="root"></div><div id="parent"></div>',{url:'https://fixture.invalid'}),doc=dom.window.document,calls=[];
+ dom.window.localStorage.setItem('user',JSON.stringify({role:'OWNER'}));
+ const source=(await readFile(new URL('../../client/src/components/commerce/installPurchaseOrdersSuite.js',import.meta.url),'utf8')).replace(/^import .*;\n/gm,'').replace(/export /g,'');
+ let resolvePost,refreshes=0;
+ const fetch=async(path,options={})=>{calls.push({path,options});return new Promise(resolve=>resolvePost=resolve)};
+ const {show,views}=new Function('installExciseAllocation','installInvoiceShelfLabels','installMyDataPrintedEconomicsNotice','invoiceMarginNoticeHtml','confirmOrderMargin','document','window','localStorage','fetch','greeceDateInput','installInvoiceProductMatcher',source+';return {show:showRestoreCancelled,views:orderViews};')(installExciseAllocation,installInvoiceShelfLabels,installMyDataPrintedEconomicsNotice,invoiceMarginNoticeHtml,confirmOrderMargin,doc,dom.window,dom.window.localStorage,fetch,()=> '2026-10-18',()=>{});
+ assert.ok(views.some(([value])=>value==='CANCELLED'));
+ assert.match(source,/data-cancel-hint[^>]*>[^<]*Επαναφορά για διόρθωση/);
+ const root=doc.querySelector('#root'),parent=doc.querySelector('#parent'),order={id:'fixture',storeId:'s',status:'CANCELLED',invoiceNumber:'<img src=x>'};
+ show(root,parent,{...order,status:'INVOICED'},()=>{},()=>true);assert.equal(doc.querySelector('[data-restore-form]'),null);
+ show(root,parent,order,()=>refreshes++,()=>true);
+ const form=doc.querySelector('[data-restore-form]');assert.ok(form);assert.equal(form.querySelectorAll('img').length,0);assert.equal(calls.length,0);
+ form.dispatchEvent(new dom.window.Event('submit',{cancelable:true}));form.dispatchEvent(new dom.window.Event('submit',{cancelable:true}));await tick();
+ assert.equal(calls.length,1);assert.equal(calls[0].path,'/api/purchase-orders/fixture/restore-cancelled');assert.deepEqual(JSON.parse(calls[0].options.body),{storeId:'s',confirm:true});
+ resolvePost({ok:true,json:async()=>({ok:true,status:'NEW'})});await tick();await tick();assert.equal(refreshes,1);
+ dom.window.localStorage.setItem('user',JSON.stringify({role:'CASHIER'}));show(root,parent,order,()=>{},()=>true);assert.equal(doc.querySelector('[data-restore-form]'),null);
+ dom.window.close();
+});

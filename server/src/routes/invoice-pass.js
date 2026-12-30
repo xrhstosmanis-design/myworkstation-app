@@ -6,7 +6,7 @@ import {auth} from "../middleware/auth.js";
 import {isPlatformSuperAdmin} from "../middleware/module-access.js";
 import {prisma} from "../prisma.js";
 import {orderPhoto, readInvoicePassOrders, readInvoicePassSource, readMyDataOrders} from "../services/invoicepass-orders.js";
-import {checkPhoto, codeKey, createPhotoReader, categoriesOf, kioskMatch, kmSupplier, learnCards, lineKey, matchPhoto, newItem, numberOf, photoInvoice, withBefore, preparePhoto, searchCards, taxDigits, validTaxId, withCreated, AMOUNT_ONLY, joinPages, myDataInvoices, toPieces} from "../services/invoicepass-photos.js";
+import {checkPhoto, codeKey, createPhotoReader, categoriesOf, kioskMatch, kmSupplier, learnCards, lineKey, matchPhoto, newItem, numberOf, photoInvoice, usedCards, withBefore, preparePhoto, searchCards, taxDigits, validTaxId, withCreated, AMOUNT_ONLY, joinPages, myDataInvoices, toPieces} from "../services/invoicepass-photos.js";
 import {compareSources} from "../services/invoicepass-compare.js";
 import QRCode from "qrcode";
 import JSZip from "jszip";
@@ -29,8 +29,8 @@ const text = max => z.string().trim().min(1).max(max);
 const line = z.object({
   Name: text(200), Barcodes: z.array(text(120)).min(1).max(20), Qty: z.number().positive().max(1_000_000).refine(v => Math.abs(v * 1000 - Math.round(v * 1000)) < 1e-6), Total: money.refine(v => v > 0),
   Exact: z.boolean().optional(), InvText: z.string().max(300).optional(), Code: z.string().max(80).optional(), NoSale: z.boolean().optional(), VatRate: z.number().min(0).max(100).optional(), OldCost: z.number().positive().max(100_000).optional(),
-  Kiosk: z.boolean().optional(), OldCosts: z.array(z.object({Name: text(200), Cost: z.number().positive().max(100_000)}).strict()).max(6).optional(),
-  Want: z.number().int().positive().max(100_000).optional(), Before: z.object({Name: text(200), Qty: z.number().int().positive().max(100_000)}).strict().optional()
+  Kiosk: z.boolean().optional(), OldCosts: z.array(z.object({Name: text(200), Cost: z.number().positive().max(100_000), Used: z.boolean().optional()}).strict()).max(6).optional(),
+  Retail: z.number().positive().max(100).optional(), Want: z.number().int().positive().max(100_000).optional(), Before: z.object({Name: text(200), Qty: z.number().int().positive().max(100_000)}).strict().optional()
 }).strict();
 const invoice = z.object({
   Afm: z.string().regex(/^\d{9}$/), SupCode: z.string().regex(/^\d{1,9}$/).optional(), Label: text(200), Number: z.string().regex(/^\d{1,20}$/),
@@ -667,7 +667,7 @@ export function createInvoicePassRouter({db = prisma, authenticate = auth, store
       for (const r of rows) barcodes.set(ids.get(r.sku), [...(barcodes.get(ids.get(r.sku)) ?? []), r.barcode]);
     }
     const [pc] = await db.$queryRaw`SELECT "version" FROM "InvoicePassDevice" WHERE "id"=${d.id}`, [major, minor] = String(pc?.version ?? "").split(".").map(Number), kilos = major > 1 || (major === 1 && minor >= 24);
-    return {items, ...photoInvoice(f, match, {kilos, why: checkPhoto(f, {taxId: d.taxId}), barcodes, mark: result.mark ?? null, twins: new Set([...count].filter(([, c]) => c > 1).map(([name]) => name))})};
+    return {items, ...photoInvoice(f, match, {kilos, used: usedCards(items), why: checkPhoto(f, {taxId: d.taxId}), barcodes, mark: result.mark ?? null, twins: new Set([...count].filter(([, c]) => c > 1).map(([name]) => name))})};
   }
   // Νέα είδη: πρόταση για κάθε γραμμή που ο χρήστης σημείωσε «θέλει νέο είδος»
   router.post("/device/photos/:photoId/new-items", device, run(async (req, res) => {

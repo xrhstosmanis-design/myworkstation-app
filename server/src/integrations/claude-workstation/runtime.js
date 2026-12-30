@@ -6,6 +6,8 @@ import {createClaudeWorkstationRouter} from './http-app.js';
 import {createPlatformAccess} from './platform.js';
 import {createModuleGate} from './module-gate.js';
 import {claudeUsageReport, createStoreControls, createUsageLog} from './store-controls.js';
+import {createMisuseAlert} from './usage-alerts.js';
+import {platformAlertRecipients, recordPlatformAiEvent, sendPlatformAlertMail} from '../../services/ai-provider-account-alert.js';
 import {listReportRecipients, buildReportPdf, createReportMailer} from './report-email.js';
 
 // Durable OAuth key: derived from the existing server secret, separate purpose.
@@ -32,8 +34,15 @@ export function createRuntimeRouter({env, db, authenticate}) {
     return {companyId: row.companyId, storeId: row.id, storeName: row.name};
   };
   const reportMail = {scope, recipients: s => listReportRecipients(db, s), pdf: buildReportPdf, send};
+  const alert = createMisuseAlert({db, recipients: () => platformAlertRecipients(db, env), send: m => sendPlatformAlertMail(m, env), mark: (id, detail) => recordPlatformAiEvent(db, id, detail)});
+  // Βίντεο μόνο με ενεργό το module «Συμβάντα βίντεο / Κάμερες», όπως στο POS.
+  const videoEnabled = async (grant, storeId) => {
+    const {companyModuleState, effectiveModuleEnabled, storeModuleOverride} = await import('../../middleware/module-access.js');
+    const state = await companyModuleState((await scope(grant, storeId)).companyId);
+    return state?.licenseAllowed === true && effectiveModuleEnabled(state.activeModules.includes('VIDEO_EVENTS'), await storeModuleOverride(storeId, 'VIDEO_EVENTS'));
+  };
   return createClaudeWorkstationRouter({config, authority: createClaudeAuthority({authenticate, db}), native,
-    platform, reportMail, moduleGate: createModuleGate({db}), controls: createStoreControls({db}), usage: createUsageLog({db}),
+    platform, reportMail, moduleGate: createModuleGate({db}), controls: createStoreControls({db}), usage: createUsageLog({db, alert}), videoEnabled,
     usageReport: options => claudeUsageReport(db, options),
     oauthOptions: {secret: deriveOAuthKey(env.CLAUDE_WORKSTATION_SECRET || env.JWT_SECRET), renewNative, logoutNative}});
 }

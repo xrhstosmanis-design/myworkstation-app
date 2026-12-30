@@ -56,7 +56,7 @@ function Fill-Dear {
   $typed = @{}; foreach ($row in $grid.Rows) { $typed[[string]$row.Tag.Name] = @([bool]$row.Cells[0].Value, [string]$row.Cells[6].Value) }
   $grid.Rows.Clear()
   foreach ($x in $S.Dear) {
-    $on = $false; $v = Money (Same-Profit $x); if ($typed.ContainsKey([string]$x.Name)) { $on = $typed[[string]$x.Name][0]; $v = $typed[[string]$x.Name][1] }
+    $on = [bool]$x.Want; $v = Money (Same-Profit $x); if ($typed.ContainsKey([string]$x.Name)) { $on = $typed[[string]$x.Name][0]; $v = $typed[[string]$x.Name][1] }
     $k = $grid.Rows.Add($on, [string]$x.Name, (Money $x.Old), (Money $x.New), (Money $x.Sale), "$(Profit $x ([double]$x.Sale))%", $v); $grid.Rows[$k].Tag = $x; $grid.Rows[$k].Cells[1].ToolTipText = "$($x.From)"
   }
   $t2.Text = $(if ($S.Dear.Count) { "Ακρίβυναν ($($S.Dear.Count))" } else { 'Ακρίβυναν' }); Pick-Tab
@@ -545,13 +545,13 @@ function Start-Prices {
   foreach ($row in (Ticked)) {
     $v = Read-Money ([string]$row.Cells[6].Value); if ($null -eq $v) { $bad += "$($row.Tag.Name): «$($row.Cells[6].Value)» δεν είναι τιμή"; continue }
     if ($v -eq [decimal]$row.Tag.Sale) { $bad += "$($row.Tag.Name): η νέα λιανική είναι ίδια με την παλιά"; continue }
-    $items += @{ Name = [string]$row.Tag.Name; Sale = [double]$row.Tag.Sale; NewSale = [double]$v; Cost = [double]$row.Tag.New; Vat = [double]$row.Tag.Vat }
+    $items += @{ Name = [string]$row.Tag.Name; Sale = [double]$row.Tag.Sale; NewSale = [double]$v; Cost = [double]$row.Tag.New; Vat = [double]$row.Tag.Vat; Cup = [bool]$row.Tag.Want }
   }
   if ($bad.Count) { $null = [Windows.Forms.MessageBox]::Show(($bad -join "`r`n"), 'Διόρθωσε πρώτα αυτά', 'OK', 'Warning'); return }
   if (-not $items.Count) { return }
   $txt = (@($items | Select-Object -First 25 | ForEach-Object {
     $l = "$($_.Name): $(Money $_.Sale) -> $(Money $_.NewSale) €"
-    if ($_.NewSale / (1 + $_.Vat) -lt $_.Cost) { $l += '   ΠΡΟΣΟΧΗ: κάτω από το κόστος' } elseif ($_.NewSale -gt 2 * $_.Sale -or $_.NewSale -lt $_.Sale / 2) { $l += '   ΠΡΟΣΟΧΗ: μεγάλη διαφορά' }; $l }) -join "`r`n")
+    if ($_.Cup) { $l += '   το ένα τεμάχιο' } elseif ($_.NewSale / (1 + $_.Vat) -lt $_.Cost) { $l += '   ΠΡΟΣΟΧΗ: κάτω από το κόστος' } elseif ($_.NewSale -gt 2 * $_.Sale -or $_.NewSale -lt $_.Sale / 2) { $l += '   ΠΡΟΣΟΧΗ: μεγάλη διαφορά' }; $l }) -join "`r`n")
   if ($items.Count -gt 25) { $txt += "`r`nκαι άλλα $($items.Count - 25)" }
   if (-not $env:INVOICEPASS_TEST_EXIT -and [Windows.Forms.MessageBox]::Show("Να αλλάξουν αυτές οι λιανικές στο Kiosk Manager;`r`n`r`n$txt", 'InvoicePass - Αλλαγή τιμών', 'YesNo', 'Question', 'Button2') -ne 'Yes') { return }
   $id = [Guid]::NewGuid().ToString('N'); $S.Pricing = @{ Id = $id; Items = $items }
@@ -590,7 +590,7 @@ function End-Batch {
   $t = "Πέρασαν $done από $total τιμολόγια."
   if ($sum -and @($sum.aside).Count) { $t += " Έμειναν στα πρόχειρα: $(@($sum.aside).Count). Πάτα «Αναφορά»." } elseif ($done -lt $total) { $t += ' Σταμάτησε πριν τελειώσει.' }
   $fresh = @(); if ($sum) { $fresh = @($sum.prices | Where-Object { $_ }) }
-  if ($fresh.Count) { $S.Dear = Merge-Dear $S.Dear $fresh; Save-Dear $S.Cfg.Dir $S.Dear; Fill-Dear; if ($S.Dear.Count) { $tabs.SelectedTab = $t2; $t += " Ακρίβυναν $($fresh.Count) είδη: τίκαρε όσα θέλεις, γράψε τη λιανική και πάτα «Αλλαγή τιμών»." } }
+  if ($fresh.Count) { $S.Dear = Merge-Dear $S.Dear $fresh; Save-Dear $S.Cfg.Dir $S.Dear; Fill-Dear; if ($S.Dear.Count) { $tabs.SelectedTab = $t2; $t += $(if (@($fresh | Where-Object { -not $_.Want }).Count) { " Ακρίβυναν $(@($fresh | Where-Object { -not $_.Want }).Count) είδη: τίκαρε όσα θέλεις, γράψε τη λιανική και πάτα «Αλλαγή τιμών»." }); if (@($fresh | Where-Object { $_.Want }).Count) { $t += " Λιανική ενός τεμαχίου σε $(@($fresh | Where-Object { $_.Want }).Count) ποτήρια ή καπάκια: είναι τικαρισμένα, πάτα «Αλλαγή τιμών»." } } }
   if ($bad) { $t += ' Η αναφορά θα σταλεί μόλις υπάρξει σύνδεση.' }
   $S.Batch = $null; $list.Items.Clear(); $more = @($S.Stores | Where-Object { Has-Work $_ } | ForEach-Object { $_.Store }); if ($more.Count) { $t += " Περιμένει και: $($more -join ', ')." }
   Fill-Stores; Say $t; Buttons; Show-Front; $alone = [bool]$S.Alone; $S.Alone = $false

@@ -358,7 +358,7 @@ export function staffRequestCapability(method,path,body={},query={}){
   if(method==='POST'&&/^\/api\/purchase-orders\/[^/]+\/archive$/.test(path))return 'invoices.archive';
   if(method==='DELETE'&&/^\/api\/(?:purchase-orders|commerce\/documents\/inbox)\/[^/]+$/.test(path))return 'invoices.delete-draft';
   if ((method==='GET'&&/^\/api\/purchase-orders\/[^/]+\/reopen-preview$/.test(path))||
-      (method==='POST'&&/^\/api\/purchase-orders\/[^/]+\/(?:reopen|correct-historical-cost)$/.test(path)))return 'invoices.reopen';
+      (method==='POST'&&/^\/api\/purchase-orders\/[^/]+\/(?:reopen|restore-cancelled|correct-historical-cost)$/.test(path)))return 'invoices.reopen';
   if(method==='GET'&&/^\/api\/(?:cash|cash-control)\/stores\/[^/]+\/reporting-overview$/.test(path))return 'shifts.read';
   if(method==='GET'&&(/^(?:\/api\/backoffice-staff\/shifts\/stores\/[^/]+\/terminals|\/api\/cash\/stores\/[^/]+\/close-context)$/.test(path)))return 'shifts.close';
   if(method==='GET'&&/^\/api\/backoffice-staff\/sales\/stores\/[^/]+\/terminals$/.test(path))return 'sales.read';

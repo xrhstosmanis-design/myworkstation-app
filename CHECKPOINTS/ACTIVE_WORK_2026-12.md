@@ -2,7 +2,15 @@
 
 Συνέχεια του [`ACTIVE_WORK_2026.md`](ACTIVE_WORK_2026.md), που έφτασε τα ~460 KB και παραμένει **ανέπαφο ιστορικό** (358 εγγραφές έως 18/12/2026). Εφαρμογή του κοινού κανόνα συνέχειας στο [`COMMON_WORK_RULE.md`](../docs/roadmap/COMMON_WORK_RULE.md): όταν το Markdown μεγαλώσει, συνεχίζουμε σε νέο αρχείο με σύνδεσμο προς το προηγούμενο.
 
-## 30/12/2026 — Claude: διακόπτες ανά κατάστημα, όροι χρήσης, αναφορά χρήσης · ASSIGNED Claude · AWAITING OWNER APPROVAL
+## 30/12/2026 — γραμμές από τη σελίδα eskap.gr (BAZAAR EXPRESS / ΜΑΡΗΣ 046938415) · ASSIGNED Claude · AWAITING LAB
+
+Branch `claude/eskap-viewer-lines-1798655219`. [Checkpoint](CHANGES/2026-12-30-eskap-viewer-lines.md)
+
+## 30/12/2026 — Claude: ειδοποίηση κατάχρησης, βίντεο με ενεργό module, επίσημος κανονισμός · ASSIGNED Claude · AWAITING CI
+
+Branch `docs/claude-permissions-guide-20261230`, PR #5173. LAB NOT TESTED. [Checkpoint](CHANGES/2026-12-30-claude-misuse-alert.md)
+
+## 30/12/2026 — Claude: διακόπτες ανά κατάστημα, όροι χρήσης, αναφορά χρήσης · ASSIGNED Claude · MERGED #5171, απλό PDF
 
 Branch `feat/claude-store-permissions-20261230`. LAB NOT TESTED. [Checkpoint](CHANGES/2026-12-30-claude-store-permissions-usage.md)
 
@@ -724,6 +732,10 @@ Branch `feat/ai-model-test-20261223`. Σύγκριση έως 3 μοντέλων
 
 ## 2026-12-23 — Προσωπικό BackOffice: «Δεν υπάρχει δικαίωμα» στην καταχώριση με νέες λιανικές
 - Branch `staff-invoice-retail-selections`. Checkpoint: `CHECKPOINTS/CHANGES/2026-12-23-staff-invoice-retail-selections.md`. Αναφορά Αχαρνών (theo, ΤΔΑ 3445).
+## 30/12/2026 — Ακυρωμένο τιμολόγιο: επιστροφή στα πρόχειρα · ASSIGNED Claude · AWAITING CI
+
+Branch `claude/restore-cancelled-invoice-20261230`. Όλα τα καταστήματα. [Checkpoint](CHANGES/2026-12-30-restore-cancelled-invoice.md)
+
 ## 2026-12-23 — Κιβώτια δηλωμένα «τεμάχιο» στο myDATA → ΚΒ × N από την αντιστοίχιση
 - Branch `pack-mapping-piece-lines`. Checkpoint: `CHECKPOINTS/CHANGES/2026-12-23-piece-declared-boxes.md`. Αναφορά Αχαρνών (ΠΡΑΤΤΕΙΝ ΤΔΑ 116557, ΝΤΑΒΟΥ 03ΤΔΑ 132820).
 
@@ -1532,6 +1544,10 @@ Owner: σελίδα Claude. Branch `fix/recipe-cost-round-20261230`. Λεπτο�
 ## 30/12/2026 — InvoicePass: τεμάχια πακέτου χωρίς ερώτηση · CODE / AWAITING CI · LAB NOT TESTED
 
 Owner: σελίδα Claude. Branch `feat/invoicepass-auto-pieces-20261230`. Λεπτομέρειες: `CHECKPOINTS/CHANGES/2026-12-30-invoicepass-auto-pieces.md`.
+
+## 30/12/2026 — InvoicePass 1.25: λιανική ενός ποτηριού · CODE / AWAITING CI · LAB NOT TESTED
+
+Owner: σελίδα Claude. Branch `feat/invoicepass-cup-retail-20261230`. Λεπτομέρειες: `CHECKPOINTS/CHANGES/2026-12-30-invoicepass-cup-retail.md`.
 
 ## 30/12/2026 — POS-VOICE-SEARCH-01 · ανάληψη · /root
 
