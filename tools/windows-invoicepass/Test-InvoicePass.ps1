@@ -150,6 +150,9 @@ try {
   Must ((Fetch-Button $form).L -eq 280 -and $null -eq (Fetch-Button @($form | Where-Object { $_.L -ne 280 })) -and $null -eq (Fetch-Button @($form | Where-Object { $_.L -ne 430 }))) 'myDATA: βρίσκει τη λήψη ή δεν πατά τίποτα'
   Must ((Fetch-Count 'Βρέθηκαν 9 εγγραφές στο διάστημα από myDATA') -eq 9 -and (Fetch-Count 'Δεν βρέθηκαν εγγραφές') -eq 0 -and $null -eq (Fetch-Count 'Θέλετε να διαγραφούν 9 εγγραφές;')) 'myDATA: γνωστό μήνυμα λήψης'
   Must ((Card-Fits 'ΝΕΡΟ  500ml' @{ Name = 'ΝΕΡΟ 500ML'; Exact = $true }) -and -not (Card-Fits 'ΝΕΡΟ 500ML ΖΑΓΟΡΙ' @{ Name = 'ΝΕΡΟ 500ML'; Exact = $true }) -and (Card-Fits 'ΝΕΡΟ 500ML ΖΑΓΟΡΙ' @{ Name = 'ΝΕΡΟ 500ML' })) 'από φωτογραφία δέχεται μόνο την ίδια κάρτα'
+  $tw = @(@{ 'Περιγραφή' = 'MONO CREAETINE WATER RASPBERRY 500ML'; 'Αποθήκη' = '-7,000'; 'Κωδικός τιμολόγιο' = ''; 'BARCODE' = '7350089438137' }, @{ 'Περιγραφή' = 'MONO RASPBERRY CREATINE WATER 500ML'; 'Αποθήκη' = '0,000'; 'Κωδικός τιμολόγιο' = '000MRCW'; 'BARCODE' = '7350089438137' }); $tl = @{ Name = 'MONO RASPBERRY CREATINE WATER 500ML'; Code = '000MRCW' }
+  $t1 = Twin-Pick $tw $tl '7350089438137'; $t4 = Twin-Pick $tw $tl '111'; $tw[0]['Αποθήκη'] = '5,000'; $t2 = Twin-Pick $tw $tl '7350089438137'; $tl.Name = 'ΑΛΛΟ'; $t3 = Twin-Pick $tw $tl '7350089438137'; $tl.Code = 'X9'; $t5 = Twin-Pick $tw $tl '7350089438137'
+  Must ($t1 -eq 0 -and $t2 -eq 1 -and $t3 -eq 1 -and $t4 -eq -1 -and $t5 -eq -1) 'δύο κάρτες με το ίδιο barcode: πρώτα αυτή που πουλάει, αλλιώς όνομα, αλλιώς κωδικός, αλλιώς δεν μαντεύει'
   # Επιλογή κάρτας: ανοίγουν τα αληθινά παράθυρα με ψεύτικο server, και πατιούνται όπως θα τα πατούσε ο χρήστης
   Add-Type -AssemblyName System.Windows.Forms, System.Drawing; $blue = [Drawing.Color]::Blue
   $ast = [Management.Automation.Language.Parser]::ParseFile("$src/InvoicePass.ps1", [ref]$null, [ref]$null)

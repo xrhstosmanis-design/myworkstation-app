@@ -1480,3 +1480,7 @@ Owner: σελίδα Claude. Branch `feat/invoicepass-edit-line-20261230`. Λεπ
 ## 30/12/2026 — Κόστος από τη συνταγή για κάθε είδος με συνταγή · CODE / AWAITING CI · LAB NOT TESTED
 
 Owner: σελίδα Claude. Branch `feat/recipe-cost-20261230`. Λεπτομέρειες: `CHECKPOINTS/CHANGES/2026-12-30-recipe-cost.md`.
+
+## 30/12/2026 — InvoicePass 1.23: δύο κάρτες με το ίδιο barcode · CODE / AWAITING CI · LAB NOT TESTED
+
+Owner: σελίδα Claude. Branch `feat/recipe-cost-20261230`. Λεπτομέρειες: `CHECKPOINTS/CHANGES/2026-12-30-invoicepass-twin-cards.md`.
