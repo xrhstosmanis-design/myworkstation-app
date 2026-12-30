@@ -41,7 +41,8 @@ foreach ($b in $change, $group, $keep) { $b.Font = Font 11 $(if ($b -eq $change)
 $mine = Button 'Από myDATA' 16 118 $true; $photo = Button 'Φωτογραφία' 138 114 $false; $viber = Button 'Viber' 256 62 $false; $qr = Button 'Κινητό QR' 322 98 $false
 $ready = Button 'Πέρασμα έτοιμων' 566 178 $true; $ready.Font = Font 11 'Bold'; $ready.SetBounds(566, 84, 178, 34); $ready.Visible = $false; $f.Controls.Add($ready)
 foreach ($b in $mine, $photo, $viber, $qr) { $b.Font = Font 10 $(if ($b -eq $mine) { 'Bold' } else { 'Regular' }); $b.Visible = $false }; $f.Controls.AddRange(@($mine, $photo, $viber, $qr))
-$f.Controls.AddRange(@($auto, $head, $msg, $tabs, $yes, $later, $check, $report, $change, $group, $keep))
+$self = New-Object Windows.Forms.CheckBox; $self.Text = 'Πέρασμα χωρίς «Ναι»'; $self.Font = Font 9; $self.AutoSize = $true; $self.Location = New-Object Drawing.Point 560, 478
+$f.Controls.AddRange(@($auto, $self, $head, $msg, $tabs, $yes, $later, $check, $report, $change, $group, $keep))
 $tray = New-Object Windows.Forms.NotifyIcon; $tray.Icon = [Drawing.SystemIcons]::Information; $tray.Text = "InvoicePass $IpVersion"; $tray.Visible = $true
 $menu = New-Object Windows.Forms.ContextMenuStrip; $mOpen = $menu.Items.Add('Άνοιγμα'); $mAuto = $menu.Items.Add('Αυτόματα κάθε 4 ώρες'); $mExit = $menu.Items.Add('Έξοδος'); $tray.ContextMenuStrip = $menu
 
@@ -186,7 +187,7 @@ function Start-Mine {
   if ($S.Proc -or -not $S.Cfg) { return }
   # Κατάστημα του MyWorkStation: τα τιμολόγια του myDATA είναι ήδη στον server, δεν χρειάζεται το ποντίκι
   if ($S.Cfg.Central) { Say 'Φέρνω τα τιμολόγια του myDATA από το MyWorkStation...'; Load-Photos; Say "$($S.Cfg.Store): η λίστα ενημερώθηκε. Διπλό κλικ σε ένα τιμολόγιο για να δεις τα είδη του."; return }
-  if ([Windows.Forms.MessageBox]::Show("Θα διαβάσω το myDATA στο Kiosk Manager του «$($S.Cfg.Store)» και θα δείξω εδώ όσα τιμολόγια λείπουν. Δεν περνάω τίποτα.`r`n`r`nΘέλει περίπου 5 λεπτά χωρίς ποντίκι και πληκτρολόγιο. Να ξεκινήσω;", 'InvoicePass', 'YesNo', 'Question') -ne 'Yes') { return }
+  if ([Windows.Forms.MessageBox]::Show("Θα διαβάσω το myDATA στο Kiosk Manager του «$($S.Cfg.Store)» και θα δείξω εδώ όσα τιμολόγια λείπουν. $(if ($S.Auto.Pass) { 'Μετά περνάω, χωρίς πληρωμή, όσα ξέρει ολόκληρα το Kiosk Manager.' } else { 'Δεν περνάω τίποτα.' })`r`n`r`nΘέλει περίπου 5 λεπτά χωρίς ποντίκι και πληκτρολόγιο. Να ξεκινήσω;", 'InvoicePass', 'YesNo', 'Question') -ne 'Yes') { return }
   $null = Begin-Mine
 }
 function Begin-Mine {
@@ -209,14 +210,14 @@ function Auto-Tick {
   Show-Store $c; if (Begin-Mine) { $S.Auto.Next[$key] = (Get-Date).AddHours(4).Ticks; Save-Auto $Dir $S.Auto }
 }
 # Χωρίς απάντηση σε ένα λεπτό προχωρά. Αν κάποιος κουνήσει το ποντίκι, το αφήνει για μία ώρα αργότερα.
-function Ask-Auto($c) {
+function Ask-Auto($c, [int]$pass = 0) {
   $q = New-Object Windows.Forms.Form; $q.Text = 'InvoicePass - Αυτόματος έλεγχος'; $q.ClientSize = New-Object Drawing.Size 480, 170; $q.StartPosition = 'CenterScreen'; $q.FormBorderStyle = 'FixedDialog'; $q.MaximizeBox = $false; $q.MinimizeBox = $false; $q.TopMost = $true; $q.AutoScaleMode = 'Dpi'
   $l = New-Object Windows.Forms.Label; $l.Font = Font 11; $l.SetBounds(16, 14, 448, 88)
   $go = New-Object Windows.Forms.Button; $go.Text = 'Τώρα'; $go.Font = Font 11; $go.FlatStyle = 'Flat'; $go.SetBounds(16, 114, 216, 42); $go.DialogResult = 'OK'
   $no = New-Object Windows.Forms.Button; $no.Text = 'Όχι τώρα'; $no.Font = Font 11; $no.FlatStyle = 'Flat'; $no.SetBounds(248, 114, 216, 42); $no.DialogResult = 'Cancel'; $q.CancelButton = $no
-  $st = @{ Left = 60 }; $say = { $l.Text = "Σε $($st.Left) δευτερόλεπτα ψάχνω στο myDATA ποια τιμολόγια λείπουν από το «$($c.Store)».`r`nΘέλω το ποντίκι για περίπου 5 λεπτά. Δεν περνάω τίποτα." }; & $say
+  $st = @{ Left = $(if ($pass) { 30 } else { 60 }) }; $free = $(if ($pass) { 20 } else { 50 }); $then = $(if ($S.Auto.Pass) { 'Μετά περνάω όσα ξέρει ολόκληρα το Kiosk Manager.' } else { 'Δεν περνάω τίποτα.' }); $say = { $l.Text = "Σε $($st.Left) δευτερόλεπτα ψάχνω στο myDATA ποια τιμολόγια λείπουν από το «$($c.Store)».`r`nΘέλω το ποντίκι για περίπου 5 λεπτά. $then"; if ($pass) { $l.Text = "Σε $($st.Left) δευτερόλεπτα περνάω $pass τιμολόγια στο «$($c.Store)», χωρίς πληρωμή.`r`nΘέλω το ποντίκι για περίπου $([Math]::Max(3, 2 * $pass)) λεπτά." } }; & $say
   $k = New-Object Windows.Forms.Timer; $k.Interval = 1000
-  $k.Add_Tick({ $st.Left--; & $say; if ($st.Left -le 0) { $q.DialogResult = $(if ((Idle-Seconds) -ge 50) { 'OK' } else { 'Cancel' }) } })
+  $k.Add_Tick({ $st.Left--; & $say; if ($st.Left -le 0) { $q.DialogResult = $(if ((Idle-Seconds) -ge $free) { 'OK' } else { 'Cancel' }) } })
   $q.Controls.AddRange(@($l, $go, $no)); $k.Start(); $a = $q.ShowDialog(); $k.Stop(); $k.Dispose(); $q.Dispose(); return $a -eq 'OK'
 }
 # Φωτογραφίες που κατέβασε το Viber: διαβάζονται εδώ, μία κάθε φορά, και φεύγουν μόνο όσες γράφουν το ΑΦΜ ενός συνδεμένου καταστήματος
@@ -257,6 +258,7 @@ function End-Read {
   Say 'Στέλνω τα στοιχεία...'; $bad = Send-Results $S.Cfg.Dir $S.Cfg.Token
   if ($bad) { Say "Τα στοιχεία δεν στάλθηκαν ακόμα: $bad" } else { Say 'Το διάβασμα τελείωσε και τα στοιχεία στάλθηκαν.'; if ($mydata) { $tabs.SelectedTab = $t3; Load-Photos; Say "$($S.Cfg.Store): το διάβασμα τελείωσε. Διπλό κλικ σε ένα τιμολόγιο της λίστας για να δεις τα είδη του." }; if ($none) { Say "$($S.Cfg.Store): αυτό το Kiosk Manager δεν έχει myDATA. Τα τιμολόγιά του έρχονται από φωτογραφίες." } elseif ($why -and $why -notmatch 'myDATA: \d+ περασμένα') { Say "$($S.Cfg.Store): το myDATA δεν διαβάστηκε. Πάτα «Αναφορά» για να δεις γιατί." } }
   Buttons; Show-Front
+  if ($mydata -and -not $bad -and $why -match 'myDATA: \d+ περασμένα') { Auto-Pass }
 }
 # --- Φωτογραφίες: ανεβαίνουν στον server, διαβάζονται εκεί και εδώ φαίνεται τι βγήκε. Δεν περνάει τίποτα στο Kiosk Manager. ---
 function Photo-State($p) {
@@ -513,6 +515,17 @@ function Show-Text([string]$body, [string]$title, [string]$hint = 'Πάτα «Α
   $q.Dispose()
 }
 # Ποια τιμολόγια δεν κατέβηκαν στο myDATA και ήρθαν από φωτογραφία, και το αντίθετο. Τα σύγκρινε ο server.
+# Πέρασμα χωρίς «Ναι»: αμέσως μετά το διάβασμα, μόνο όσα ξέρει ολόκληρα το Kiosk Manager και δεν έχουν ξαναδοκιμαστεί. Πληρωμή πάντα ΟΧΙ.
+function Auto-Pass {
+  if (-not $S.Auto.Pass -or $S.Proc -or $S.Batch -or -not $S.Cfg -or $S.Cfg.Central) { return }
+  $r = Call-Server '/device/ready' @{ go = $false; sure = $true } $S.Cfg.Token; if (-not $r.Ok) { return }
+  $all = @($r.Data.ready | Where-Object { $_ }); if (-not $all.Count) { return }
+  if (-not (Ask-Auto $S.Cfg $all.Count)) { Say "$($S.Cfg.Store): δεν πέρασα τα $($all.Count) έτοιμα. Πάτα «Πέρασμα έτοιμων» όταν θέλεις."; return }
+  $r = Call-Server '/device/ready' @{ go = $true; sure = $true; ids = @($all | ForEach-Object { [string]$_.photoId }) } $S.Cfg.Token; if (-not $r.Ok) { Say $r.Error; return }
+  $id = [string]$r.Data.batchId; $r = Call-Server '/device/next' @{ version = $IpVersion } $S.Cfg.Token; if (-not $r.Ok) { Say $r.Error; return }
+  if (-not $id -or -not $r.Data.batch -or [string]$r.Data.batch.batchId -ne $id) { Say 'Τα έτοιμα μπήκαν στα «Τιμολόγια» και περιμένουν το «Ναι».'; return }
+  $S.Batch = $r.Data.batch; Start-Batch
+}
 function Pass-Ready {
   if (-not $S.Cfg -or $S.Proc) { return }; Say 'Βλέπω ποια είναι έτοιμα...'; [Windows.Forms.Application]::DoEvents()
   $r = Call-Server '/device/ready' @{ go = $false } $S.Cfg.Token; if (-not $r.Ok) { Say $r.Error; return }
@@ -587,6 +600,9 @@ $hour = New-Object Windows.Forms.Timer; $hour.Interval = 3600000; $hour.Add_Tick
 $tick = New-Object Windows.Forms.Timer; $tick.Interval = 60000; $tick.Add_Tick({ $tick.Stop(); try { Auto-Tick } catch { Say "Αυτόματος έλεγχος: $($_.Exception.Message)" } finally { $tick.Start() } })
 $eyes = New-Object Windows.Forms.Timer; $eyes.Interval = 400; $eyes.Add_Tick({ Auto-Photo })
 $S.Auto = Read-Auto $Dir; $auto.Checked = $S.Auto.On; $mAuto.Checked = $S.Auto.On; $mAuto.Add_Click({ $auto.Checked = -not $auto.Checked }); $auto.Add_CheckedChanged({ $S.Auto.On = $auto.Checked; $mAuto.Checked = $auto.Checked; Save-Auto $Dir $S.Auto })
+$self.Checked = [bool]$S.Auto.Pass; $self.Add_CheckedChanged({
+  if ($self.Checked -and -not $S.Auto.Pass -and [Windows.Forms.MessageBox]::Show("Μετά από κάθε διάβασμα myDATA θα τιμολογώ μόνος μου όσα έχουν ΟΛΟΥΣ τους κωδικούς γνωστούς στο Kiosk Manager, χωρίς πληρωμή.`r`n`r`nΚρατάω τις κάρτες και τα τεμάχια που έχει το Kiosk Manager στις συσχετίσεις του, άρα πρέπει να είναι σωστές (π.χ. ποτήρια σε τεμάχια). Όποιο δεν περάσει με την πρώτη, περιμένει εσένα.`r`n`r`nΝα το ανοίξω;", 'Πέρασμα χωρίς «Ναι»', 'YesNo', 'Question') -ne 'Yes') { $self.Checked = $false; return }
+  $S.Auto.Pass = $self.Checked; Save-Auto $Dir $S.Auto })
 $slow = New-Object Windows.Forms.Timer; $slow.Interval = 6000; $slow.Add_Tick({ if ($tabs.SelectedTab -ne $t3) { $slow.Stop() } elseif ($f.Visible -and -not $S.Proc) { Load-Photos } })
 $mine.Add_Click({ Start-Mine }); $photo.Add_Click({ Choose-Photos }); $viber.Add_Click({ Viber-Photos $true }); $qr.Add_Click({ Show-Qr }); $ready.Add_Click({ Pass-Ready }); $pics.Add_DoubleClick({ if ($pics.SelectedItems.Count) { Show-Photo ([string]$pics.SelectedItems[0].Tag) } })
 $yes.Add_Click({ if ($S.Batch) { Start-Batch } elseif ($S.Read) { Start-Read } })

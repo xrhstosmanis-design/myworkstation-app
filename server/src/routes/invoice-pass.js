@@ -623,14 +623,15 @@ export function createInvoicePassRouter({db = prisma, authenticate = auth, store
     if (ask.length && req.body?.sure !== true) return res.json({ok: false, ask});
     return createBatch(req, res, {invoices: [invoice]}, {id: d.storeId, companyId: d.companyId}, "device:" + d.id);
   }));
+  // Με sure=true (πέρασμα χωρίς «Ναι», 30/12/2026): μόνο όσα ξέρει ολόκληρα το Kiosk Manager και δεν έχουν ξαναδοκιμαστεί ποτέ. Ό,τι απέτυχε μία φορά περιμένει τον χρήστη.
   // Όλα όσα είναι έτοιμα χωρίς καμία ερώτηση, σε μία παρτίδα. Με go=false μόνο τα δείχνει. Με go=true περνούν μόνο όσα είδε ο χρήστης.
   router.post("/device/ready", device, run(async (req, res) => {
     const d = req.ipDevice, passed = await passState(d.storeId), rows = await db.$queryRaw`SELECT "id","result" FROM "InvoicePassPhoto" WHERE "storeId"=${d.storeId} AND "status"='READ' AND "result" IS NOT NULL ORDER BY "result"->'photo'->>'date',"createdAt" LIMIT 200`;
     const reads = {history: await pickRead(d.storeId, "history"), items: await pickRead(d.storeId, "items")}; if (!reads.items) return res.status(409).json({error: "Πρώτα πρέπει να διαβαστούν τα είδη του Kiosk Manager."});
-    const only = req.body?.go === true ? new Set(Array.isArray(req.body.ids) ? req.body.ids.map(String) : []) : null, ready = [], seen = new Set();
+    const sure = req.body?.sure === true, only = req.body?.go === true ? new Set(Array.isArray(req.body.ids) ? req.body.ids.map(String) : []) : null, ready = [], seen = new Set();
     for (const p of rows) {
-      const f = p.result.photo; if (!f?.lines?.length || (only && !only.has(p.id)) || ["READY", "RUNNING", "DONE"].includes(passed.get(passKey(f)))) continue;
-      const {ask, invoice} = await toInvoice(d, p.result, reads), key = invoice && `${invoice.Afm}:${invoice.Number}`; if (!invoice || ask.length || seen.has(key)) continue;
+      const f = p.result.photo; if (!f?.lines?.length || (only && !only.has(p.id)) || (sure && passed.has(passKey(f))) || ["READY", "RUNNING", "DONE"].includes(passed.get(passKey(f)))) continue;
+      const {ask, invoice} = await toInvoice(d, p.result, reads), key = invoice && `${invoice.Afm}:${invoice.Number}`; if (!invoice || ask.length || seen.has(key) || (sure && !(invoice.Mark && invoice.Lines.every(l => l.Kiosk)))) continue;
       seen.add(key); ready.push({photoId: p.id, invoice}); if (ready.length === 40) break;
     }
     if (!only) return res.json({ready: ready.map(({photoId, invoice: v}) => ({photoId, supplier: v.Label, number: v.Number, date: v.Date, gross: v.Gross}))});

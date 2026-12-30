@@ -224,7 +224,10 @@ test('InvoicePass over HTTP/PG: pairing once, own store only, one runner, repeat
       const big = '40000000000081', knownDoc = myRow(big, head('81', 29), [['ΞΞ-9', 'ΑΓΝΩΣΤΟ ΣΕ ΕΜΑΣ &amp; ΣΙΑ', '', '3', 'Τεμάχια', '10,00 €', '13']]), notKnown = myRow('40000000000082', head('82', 29), [['ΞΞ-8', 'ΑΛΛΟ ΑΓΝΩΣΤΟ', 'δεν βρέθηκε ο κωδικός τιμολογίου', '3', 'Τεμάχια', '10,00 €', '13']]);
       found = await read({mydata: {cols: MY, rows: [...knownDoc, ...notKnown]}}, 'mydata'); const id81 = found.find(p => p.number === '81').photoId, seen81 = (await call('POST', `/device/photos/${id81}`, {token: tk})).data.photo.lines[0]; assert.deepEqual([seen81.state, seen81.name], ['KIOSK', 'ΑΓΝΩΣΤΟ ΣΕ ΕΜΑΣ & ΣΙΑ']);
       const can = (await call('POST', '/device/ready', {token: tk, body: {go: false}})).data.ready; assert.ok(can.some(x => x.number === '81') && !can.some(x => x.number === '82'));
+      const auto = async () => (await call('POST', '/device/ready', {token: tk, body: {go: false, sure: true}})).data.ready.map(x => x.number); assert.deepEqual(await auto(), ['81']);
       const sentAll = await call('POST', '/device/ready', {token: tk, body: {go: true, ids: [id81]}}); assert.equal(sentAll.status, 201); assert.equal((await call('POST', '/device/ready', {token: tk, body: {go: false}})).data.ready.some(x => x.number === '81'), false);
+      // Δοκιμάστηκε και δεν πέρασε: δεν ξαναπερνά ποτέ μόνο του, μόνο με το χέρι
+      await db.$executeRawUnsafe(`UPDATE "InvoicePassBatch" SET "status"='PARTIAL' WHERE "payload"->'Invoices'->0->>'Number'='81'`); assert.deepEqual(await auto(), []); assert.ok((await call('POST', '/device/ready', {token: tk, body: {go: false}})).data.ready.some(x => x.number === '81'));
       await db.$executeRawUnsafe(`DELETE FROM "InvoicePassBatch" WHERE "payload"->'Invoices'->0->>'Number'='81'`); await read({mydata: {cols: MY, rows: [...myRow(big, head('81', 29), [['', '', '', '', '', '', '']], 'ΠΕΡΑΣΜΕΝΟ'), ...myRow('40000000000082', head('82', 29), [['', '', '', '', '', '', '']], 'ΠΕΡΑΣΜΕΝΟ')]}}, 'mydata');
     }
 

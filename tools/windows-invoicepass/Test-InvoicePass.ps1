@@ -109,9 +109,9 @@ try {
   $dd = { param($m, $a, $st, $day) @{ Mark = $m; Afm = $a; State = $st; Type = '1.1'; Date = (Get-Date).Date.AddDays(-$day) } }; $pp = @((& $dd 'x' '1' 'ΛΕΙΠΕΙ' 0)); 1..10 | ForEach-Object { $pp += & $dd "a$_" '1' 'ΠΕΡΑΣΜΕΝΟ' $_; $pp += & $dd "b$_" '2' 'ΠΕΡΑΣΜΕΝΟ' $_ }; $got = Past-Docs $pp @('a1')
   Must ($got.Count -eq 11 -and $got[0].Mark -eq 'a2' -and $got[8].Mark -eq 'b1' -and (Past-Docs @((& $dd 'x' '1' 'ΛΕΙΠΕΙ' 0)) @()).Count -eq 0) 'μαθαίνει πρώτα τους προμηθευτές που λείπουν'
   # Αυτόματα κάθε 4 ώρες: τι θυμάται, πότε ξανακοιτά, και ποιες φωτογραφίες ανήκουν στο κατάστημα
-  $au = Read-Auto $d2; Must ($au.On -and (Is-Due $au 'ΚΑΤ' (Get-Date))) 'αυτόματα: ξεκινά ενεργό'
-  $au.On = $false; $au.Next['ΚΑΤ'] = (Get-Date).AddHours(4).Ticks; $au.Sent += 'a.jpg'; $au.Seen += 'z.jpg'; Save-Auto $d2 $au; $au = Read-Auto $d2; Save-Folder $d $pf ([DateTime]::UtcNow.AddDays(-1).Ticks)
-  Must (-not $au.On -and -not (Is-Due $au 'ΚΑΤ' (Get-Date)) -and (Is-Due $au 'ΚΑΤ' (Get-Date).AddHours(5)) -and (Is-Due $au 'ΒΟΥΛΑ' (Get-Date)) -and $au.Seen[0] -eq 'z.jpg' -and @(New-Photos (Read-Folder $d) $au.Sent).Count -eq 1) 'αυτόματα: θυμάται ώρα, διακόπτη και φωτογραφίες'
+  $au = Read-Auto $d2; Must ($au.On -and -not $au.Pass -and (Is-Due $au 'ΚΑΤ' (Get-Date))) 'αυτόματα: ξεκινά ενεργό'
+  $au.On = $false; $au.Pass = $true; $au.Next['ΚΑΤ'] = (Get-Date).AddHours(4).Ticks; $au.Sent += 'a.jpg'; $au.Seen += 'z.jpg'; Save-Auto $d2 $au; $au = Read-Auto $d2; Save-Folder $d $pf ([DateTime]::UtcNow.AddDays(-1).Ticks)
+  Must (-not $au.On -and $au.Pass -and -not (Is-Due $au 'ΚΑΤ' (Get-Date)) -and (Is-Due $au 'ΚΑΤ' (Get-Date).AddHours(5)) -and (Is-Due $au 'ΒΟΥΛΑ' (Get-Date)) -and $au.Seen[0] -eq 'z.jpg' -and @(New-Photos (Read-Folder $d) $au.Sent).Count -eq 1) 'αυτόματα: θυμάται ώρα, διακόπτη και φωτογραφίες'
   Must ((Has-TaxId "ΑΦΜ: 801 770 043" '801770043') -and (Has-TaxId 'AOM 801770048' '801770043') -and -not (Has-TaxId 'ΑΦΜ 094043325 τηλ 2108012345' '801770043') -and -not (Has-TaxId 'κάτι' '')) 'αυτόματα: βρίσκει το ΑΦΜ του καταστήματος'
   Must ((Idle-Seconds) -ge 0 -and (Screen-Locked) -in $true, $false) 'αυτόματα: βλέπει αν δουλεύει κάποιος'
   if (Ocr-Engine) {
