@@ -10,5 +10,4 @@
 .mws-voice-input-compact[aria-pressed="true"]{background:#fde2e2}
 .mws-voice-input-compact:disabled{opacity:.45;cursor:default}
 .standard-search:has(.mws-voice-overlay){position:relative}
-.standard-search:has(.mws-voice-overlay) input{padding-right:40px}
 .mws-voice-overlay{position:absolute;top:50%;transform:translateY(-50%);z-index:1;display:inline-flex}
