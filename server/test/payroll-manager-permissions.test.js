@@ -1,3 +1,4 @@
+import * as holidayRules from '../src/workforce-holidays.js';
 import * as payTimeline from '../src/workforce-pay-timeline.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -48,7 +49,7 @@ test('delegated managers write payroll only with the live permission of the sele
   const source=await readFile(new URL('../src/routes/platform-workforce-v2-payroll.js',import.meta.url),'utf8');
   const action=async(_db,req,storeId,capability)=>{if(req.user.storeId!==storeId||req.staffGrant?.capability!==capability||!capabilities.includes(capability))throw staffError()};
   const grant=async(_db,_user,_store,capability)=>{if(!capabilities.includes(capability)||!packages.includes('PERSONNEL_PAYROLL'))throw staffError()};
-  const deps={Router:express.Router,prisma:db,crypto:globalThis.crypto,...payTimeline,PERSONNEL_PAYROLL:'P',requirePersonnelPackage:async()=>assert.fail('staff must not use the owner path'),...payroll,posShiftEndTimes:async()=>new Map(),assertNoPendingRemuneration,audit:async(_tx,_req,entry)=>{done.push(['audit',entry.action])},contextFor:async()=>({company:{id:'company'},store:{id:'store'}}),requireStaffAction:action,requireStaffGrant:grant,staffError};
+  const deps={Router:express.Router,prisma:db,crypto:globalThis.crypto,...payTimeline,...holidayRules,PERSONNEL_PAYROLL:'P',requirePersonnelPackage:async()=>assert.fail('staff must not use the owner path'),...payroll,posShiftEndTimes:async()=>new Map(),assertNoPendingRemuneration,audit:async(_tx,_req,entry)=>{done.push(['audit',entry.action])},contextFor:async()=>({company:{id:'company'},store:{id:'store'}}),requireStaffAction:action,requireStaffGrant:grant,staffError};
   const router=new Function(...Object.keys(deps),source.replace(/^import .*;\s*$/gm,'').replace('export default router;','return router;'))(...Object.values(deps));
   const app=express();app.use(express.json());
   app.use((req,_res,next)=>{const capability=staffRequestCapability(req.method,req.originalUrl.split('?')[0]);req.user={id:'staff',companyId:'company',storeId:'store',staffAccess:true};req.staffGrant={capability};next()});

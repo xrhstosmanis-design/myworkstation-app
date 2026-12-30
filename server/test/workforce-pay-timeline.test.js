@@ -5,6 +5,7 @@ import {readFile} from 'node:fs/promises';
 import express from 'express';
 import * as timeline from '../src/workforce-pay-timeline.js';
 import * as payroll from '../src/workforce-v2-payroll.js';
+import * as holidayRules from '../src/workforce-holidays.js';
 import * as warningRules from '../src/workforce-payroll-warnings.js';
 import {ensureWorkforceSchema} from '../src/ensure-workforce-v2-schema.js';
 import {assertNoPendingRemuneration} from '../src/workforce-pending-pay.js';
@@ -62,7 +63,7 @@ test('dates and wages reach the payroll of this store and month only',{skip:!iso
     for(const day of ['12-01','12-02','12-03'])await shift('fix',day,8);
     for(const day of ['11-20','12-09','12-10'])await shift('day',day,8);
     const audits=[],source=(await readFile(new URL('../src/routes/platform-workforce-v2-payroll.js',import.meta.url),'utf8')).replace(/^import .*;\s*$/gm,'').replace('export default router;','return router;');
-    const deps={Router:express.Router,prisma:db,crypto,PERSONNEL_PAYROLL:'P',requirePersonnelPackage:async()=>{},...payroll,...timeline,...warningRules,posShiftEndTimes,assertNoPendingRemuneration,audit:async(_tx,_req,row)=>{audits.push(row.action)},contextFor:async()=>({company:{id:'c'},store:{id:'st'}}),requireStaffAction:async()=>{},requireStaffGrant:async()=>{},staffError:()=>Error('staff')};
+    const deps={Router:express.Router,prisma:db,crypto,PERSONNEL_PAYROLL:'P',requirePersonnelPackage:async()=>{},...payroll,...timeline,...holidayRules,...warningRules,posShiftEndTimes,assertNoPendingRemuneration,audit:async(_tx,_req,row)=>{audits.push(row.action)},contextFor:async()=>({company:{id:'c'},store:{id:'st'}}),requireStaffAction:async()=>{},requireStaffGrant:async()=>{},staffError:()=>Error('staff')};
     const app=express();app.use(express.json());app.use('/companies/:companyId/stores/:storeId',new Function(...Object.keys(deps),source)(...Object.values(deps)));app.use((error,_req,res,_next)=>res.status(error.status||500).json({error:error.message}));
     server=await new Promise(resolve=>{const handle=app.listen(0,'127.0.0.1',()=>resolve(handle))});
     const call=async(method,path,body)=>{const response=await fetch(`http://127.0.0.1:${server.address().port}/companies/c/stores/st${path}`,{method,headers:{'content-type':'application/json'},...(body?{body:JSON.stringify(body)}:{})});return {status:response.status,body:await response.json()}};
@@ -89,9 +90,19 @@ test('dates and wages reach the payroll of this store and month only',{skip:!iso
     const [hourly,again]=[await call('PATCH','/employees/day/rate',{paymentType:'HOURLY',amount:10,effectiveFrom:'2026-12-10',reason:'Synthetic',confirmed:true}),await december()];
     assert.equal(hourly.status,200,JSON.stringify(hourly.body));assert.deepEqual([again.day.grossAmount,again.day.hourlyRate,again.day.dailyRate],[140,10,null]);
 
+    await db.workforceEmployee.create({data:{id:'eve',companyId:'c',baseStoreId:'st',fullName:'Δοκιμή eve',paymentType:'DAILY',dailyRate:50}});
+    await db.workforceEmployee.create({data:{id:'xmas',companyId:'c',baseStoreId:'st',fullName:'Δοκιμή xmas',paymentType:'FIXED_MONTHLY',fixedMonthlyAmount:782}});
+    await db.workforceAttendanceSession.create({data:{id:'eve1',companyId:'c',storeId:'st',employeeId:'eve',startedAt:new Date('2026-12-24T20:00:00Z'),endedAt:new Date('2026-12-25T04:00:00Z'),workedMinutes:480,status:'CLOSED'}});
+    await db.workforceAttendanceSession.create({data:{id:'xmas1',companyId:'c',storeId:'st',employeeId:'xmas',startedAt:new Date('2026-12-25T04:00:00Z'),endedAt:new Date('2026-12-25T16:00:00Z'),workedMinutes:720,status:'NEEDS_APPROVAL'}});
+    rows=await december();
+    assert.deepEqual([rows.eve.grossAmount,rows.eve.holidayPay.amount,rows.eve.holidayPay.days.map(row=>[row.day,row.seconds])],[87.5,37.5,[['2026-12-25',21600]]],'only the hours after midnight are doubled');
+    assert.deepEqual([rows.xmas.grossAmount,rows.xmas.payParts],[Math.round((782+782*12*H/fullMonthSeconds('2026-12-25'))*100)/100,undefined]);
+    const value=(holidayDayValue,amount=782)=>call('PATCH','/employees/xmas/rate',{paymentType:'FIXED_MONTHLY',amount,holidayDayValue,effectiveFrom:'2026-12-01',reason:'Synthetic',confirmed:true});
+    assert.equal((await value(-1)).status,400);assert.equal((await value(60)).status,200);rows=await december();
+    assert.deepEqual([rows.xmas.grossAmount,rows.xmas.holidayPay.amount,rows.xmas.holidayDayValue,rows.xmas.payParts],[872,90,60,undefined]);
     const period=await call('POST','/periods',{from:'2026-12-01',to:'2027-01-01',name:'Δεκέμβριος'});assert.equal(period.status,201,JSON.stringify(period.body));
     const lines=(await call('GET',`/periods/${period.body.id}`)).body.lines,line=id=>lines.find(row=>row.employeeId===id);
-    assert.equal(Number(line('fix').grossAmount),rows.fix.grossAmount);assert.equal(line('day').calculationJson.payParts.length,2);
+    assert.equal(Number(line('fix').grossAmount),rows.fix.grossAmount);assert.equal(line('day').calculationJson.payParts.length,2);assert.deepEqual([Number(line('xmas').grossAmount),line('xmas').calculationJson.holidayPay.amount],[872,90]);
     assert.ok(audits.includes('WORKFORCE_EMPLOYEE_WORK_DATES_UPDATED'));
 
     const follow=(active,today)=>db.$transaction(tx=>timeline.workDatesFollowStatus(tx,{companyId:'c',employeeId:'day',active,today})),spans=result=>result.after.spans;

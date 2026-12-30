@@ -16,7 +16,7 @@ const clock = seconds => [Math.floor(seconds / 3600), Math.floor(seconds / 60) %
 export function summarizeWorkforce(preview, revenue) {
   const entries = (preview?.entries || []).map(e => ({employee: e.employeeName, paymentType: e.paymentType, workDays: e.workDays ?? 0,
     hours: n2((e.actualSeconds ?? (e.actualMinutes || 0) * 60) / 3600), ...(e.actualSeconds === undefined ? {} : {exactTime: clock(e.actualSeconds)}),
-    overtimeHours: n2((e.overtimeMinutes || 0) / 60), hourlyRate: e.hourlyRate ?? null, grossAmount: n2(e.grossAmount),
+    overtimeHours: n2((e.overtimeMinutes || 0) / 60), hourlyRate: e.hourlyRate ?? null, grossAmount: n2(e.grossAmount), ...(e.holidayPay ? {holidayPay: e.holidayPay} : {}),
     ...(e.deductions ? {alreadyPaid: e.deductions, balance: e.balanceAmount} : {}), ...(e.missingEndCount ? {shiftsWithoutRealEnd: e.missingEndCount} : {})}))
     .sort((a, b) => (b.hours || 0) - (a.hours || 0));
   const totalHours = n2(entries.reduce((s, e) => s + (e.hours || 0), 0));

@@ -23,9 +23,13 @@ export function cardTerms(employee,hourlyRates=[]){
   const amount=cardAmount(employee);
   return amount==null?[]:[{from:null,paymentType:employee.paymentType,amount:Number(amount)}];
 }
-export const withPayChange=(terms,{from,paymentType,amount})=>{
-  const kept=terms.filter(term=>term.from===null||term.from<from),last=kept.at(-1);
-  return last&&last.paymentType===paymentType&&last.amount===amount?kept:[...kept,{from,paymentType,amount}];
+// «dayValue» is what 8 hours of a fixed wage are worth on a public holiday. It is optional and
+// belongs to the wage, so setting it alone never splits a month. Undefined keeps what was there.
+export const withPayChange=(terms,{from,paymentType,amount,dayValue})=>{
+  const kept=terms.filter(term=>term.from===null||term.from<from),last=kept.at(-1),same=last&&last.paymentType===paymentType&&last.amount===amount;
+  const value=paymentType!=="FIXED_MONTHLY"?null:dayValue===undefined?last?.dayValue:dayValue;
+  const {dayValue:_old,...plain}=same?last:{from,paymentType,amount},term=value?{...plain,dayValue:value}:plain;
+  return same?[...kept.slice(0,-1),term]:[...kept,term];
 };
 
 const joined=spans=>[...spans].sort((a,b)=>(a.from||"")<(b.from||"")?-1:1).reduce((list,span)=>{
@@ -87,12 +91,13 @@ async function saveTimeline(tx,{companyId,employeeId,actorId},change){
 }
 
 // Call it before the card itself changes: the old wage is read from the card the first time.
-export async function recordPayChange(tx,{companyId,employee,paymentType,amount,effectiveDay,actorId}){
+export async function recordPayChange(tx,{companyId,employee,paymentType,amount,dayValue,effectiveDay,actorId}){
   const hourlyRates=employee.paymentType==="HOURLY"?await tx.workforceHourlyRate.findMany({where:{employeeId:employee.id},select:{hourlyRate:true,validFrom:true},orderBy:{validFrom:"asc"}}):[];
   return saveTimeline(tx,{companyId,employeeId:employee.id,actorId},before=>{
     const known=before.terms.length?before.terms:cardTerms(employee,hourlyRates);
     // The first wage ever set has no earlier wage to protect. The card alone is enough.
-    return known.length?{...before,terms:withPayChange(known,{from:effectiveDay,paymentType,amount})}:before;
+    if(known.length)return {...before,terms:withPayChange(known,{from:effectiveDay,paymentType,amount,dayValue})};
+    return dayValue?{...before,terms:[{from:null,paymentType,amount,dayValue}]}:before;
   });
 }
 

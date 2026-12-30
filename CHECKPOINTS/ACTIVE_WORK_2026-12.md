@@ -26,6 +26,10 @@ Branch `claude/aade-timologio-rows-1798633164`. [Checkpoint](CHANGES/2026-12-30-
 
 Branch `claude/aade-timologio-original-1798625460`. [Checkpoint](CHANGES/2026-12-30-aade-timologio-original.md)
 
+## 31/12/2026 — Μισθοδοσία: επίσημες αργίες · ASSIGNED Claude · AWAITING CI
+
+Branch `feat/payroll-holidays-20261230`. Κεντρικά. [Checkpoint](CHANGES/2026-12-31-payroll-holidays.md)
+
 ## 30/12/2026 — σελίδα προβολής impact: κάθε γραμμή από το «ΑΑ Γραμμής» (ΠΤΠ1 8238) · ASSIGNED Claude · AWAITING LAB
 
 Branch `claude/impact-viewer-line-start-1798623704`. [Checkpoint](CHANGES/2026-12-30-impact-viewer-line-start.md)
