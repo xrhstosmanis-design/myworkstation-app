@@ -1488,3 +1488,7 @@ Owner: σελίδα Claude. Branch `feat/recipe-cost-20261230`. Λεπτομέρ
 ## 30/12/2026 — InvoicePass 1.23: δύο κάρτες με το ίδιο barcode · CODE / AWAITING CI · LAB NOT TESTED
 
 Owner: σελίδα Claude. Branch `feat/recipe-cost-20261230`. Λεπτομέρειες: `CHECKPOINTS/CHANGES/2026-12-30-invoicepass-twin-cards.md`.
+
+## 30/12/2026 — InvoicePass: όσα πέρασαν σε παρτίδα που έμεινε στη μέση δείχνουν «Πέρασε» · CODE / AWAITING CI
+
+Owner: σελίδα Claude. Branch `fix/invoicepass-passed-20261230`. Λεπτομέρειες: `CHECKPOINTS/CHANGES/2026-12-30-invoicepass-twin-cards.md`.

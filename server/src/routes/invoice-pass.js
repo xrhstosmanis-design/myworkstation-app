@@ -534,7 +534,16 @@ export function createInvoicePassRouter({db = prisma, authenticate = auth, store
     } catch (error) {await db.$executeRaw`UPDATE "InvoicePassPhoto" SET "status"='FAILED',"error"=${"retry" in error ? error.message : "Το διάβασμα απέτυχε. Ξαναδοκίμασε."} WHERE "id"=${id}`; if (!("retry" in error)) throw error;}
   }
   // Πού βρίσκεται κάθε τιμολόγιο που στάλθηκε για πέρασμα: η τελευταία παρτίδα που το έχει
-  const passState = async storeId => new Map((await db.$queryRaw`SELECT b."status",i->>'Afm' AS "afm",i->>'Number' AS "number" FROM "InvoicePassBatch" b, jsonb_array_elements(b."payload"->'Invoices') i WHERE b."storeId"=${storeId} AND b."status"<>'CANCELLED' ORDER BY b."createdAt"`).map(b => [`${b.afm}:${bare(b.number)}`, b.status]));
+  // Παρτίδα που έμεινε στη μέση: ό,τι είδε ο τελικός έλεγχος στα τιμολόγια του Kiosk Manager έχει περάσει, και δεν ξαναπροτείνεται
+  const passState = async storeId => {
+    const out = new Map();
+    for (const b of await db.$queryRaw`SELECT b."status",i->>'Afm' AS "afm",i->>'Number' AS "number",i->>'Date' AS "date",CASE WHEN b."status"='PARTIAL' THEN split_part(b."log",'ΤΕΛΙΚΟΣ ΕΛΕΓΧΟΣ ΣΤΑ ΤΙΜΟΛΟΓΙΑ:',2) END AS "seen" FROM "InvoicePassBatch" b, jsonb_array_elements(b."payload"->'Invoices') i WHERE b."storeId"=${storeId} AND b."status"<>'CANCELLED' ORDER BY b."createdAt"`) {
+      const key = `${b.afm}:${bare(b.number)}`, day = String(b.date ?? "").replace(/^0/, "").replace("/0", "/");
+      const done = b.status === "DONE" || Boolean(b.seen && day && String(b.seen).split(/\r?\n/).some(l => l.includes(` ${b.number} ${day} `) && l.includes(" | ")));
+      if (out.get(key) !== "DONE") out.set(key, done ? "DONE" : b.status);
+    }
+    return out;
+  };
   const bare = n => String(n ?? "").replace(/^0+(?=.)/, ""), passKey = f => `${taxDigits(f?.supplierTaxId)}:${bare(numberOf(f?.number))}`;
   const photoHead = p => {const f = p.result?.photo; return {photoId: p.id, status: p.status, source: p.source, at: new Date(p.createdAt).toLocaleString("el-GR", {timeZone: "Europe/Athens", day: "numeric", month: "numeric", hour: "2-digit", minute: "2-digit", hour12: false}), error: p.error ?? null,
     supplier: f?.supplierName ?? null, number: f?.number ?? null, date: f?.date ?? null, gross: f?.gross ?? null, lines: f?.lines?.length ?? 0, why: p.result?.why ?? [], pass: p.pass ?? null};};
