@@ -224,7 +224,7 @@ const lineSchema=z.object({packFactorConfirmed:z.boolean().optional(),productTax
 
 router.get("/report",async(req,res,next)=>{try{
   res.set("Cache-Control","no-store");
-  const q=z.object({from:z.string().optional(),to:z.string().optional(),supplierId:z.string().optional(),storeId:z.string().optional(),status:z.enum(["ALL","NEW","FINAL","INVOICED","ARCHIVED"]).optional().default("ALL"),q:z.string().max(160).optional()}).parse(req.query||{});const companyId=req.user.companyId;
+  const q=z.object({from:z.string().optional(),to:z.string().optional(),supplierId:z.string().optional(),storeId:z.string().optional(),status:z.enum(["ALL","NEW","FINAL","INVOICED","ARCHIVED","CANCELLED"]).optional().default("ALL"),q:z.string().max(160).optional()}).parse(req.query||{});const companyId=req.user.companyId;
   if(req.user.staffAccess===true)q.storeId=req.user.storeId;
   const to=q.to?greeceRangeDate(q.to,true):new Date(),from=q.from?greeceRangeDate(q.from):greeceMonthStart(to);if(!Number.isFinite(from.getTime())||!Number.isFinite(to.getTime())||from>to)return res.status(400).json({error:"Μη έγκυρο διάστημα ημερομηνιών."});
   const stores=await prisma.store.findMany({where:{companyId,active:true,...(req.user.staffAccess===true?{id:req.user.storeId}:req.posPurchaseOrderAccess?{id:req.posPurchaseOrderAccess.storeId}:{})},select:{id:true,name:true},orderBy:{name:"asc"}});const suppliers=await prisma.$queryRaw`SELECT "id","name","taxId" FROM "Supplier" WHERE "companyId"=${companyId} AND "active"=true ORDER BY "name"`;

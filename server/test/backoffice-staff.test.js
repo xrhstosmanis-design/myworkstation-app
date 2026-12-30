@@ -141,6 +141,8 @@ test('invoice cancellation admits only the exact preview and submit routes and r
   assert.equal(staffRequestCapability('GET','/api/purchase-orders/order/cancel-preview'),cancel);
   assert.equal(staffRequestCapability('POST','/api/purchase-orders/order/cancel'),cancel);
   assert.equal(staffRequestCapability('GET','/api/purchase-orders/order/cancel'),null);
+  assert.equal(staffRequestCapability('POST','/api/purchase-orders/order/restore-cancelled'),'invoices.reopen');
+  assert.equal(staffRequestCapability('GET','/api/purchase-orders/order/restore-cancelled'),null);
   assert.equal(staffRequestCapability('POST','/api/purchase-orders/order/cancel-preview'),null);
   assert.equal(staffRequestCapability('POST','/api/purchase-orders/order/cancel/extra'),null);
   assert.equal(validStaffCapabilities([cancel]),false);

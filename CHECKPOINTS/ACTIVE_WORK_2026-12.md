@@ -728,6 +728,10 @@ Branch `feat/ai-model-test-20261223`. Σύγκριση έως 3 μοντέλων
 
 ## 2026-12-23 — Προσωπικό BackOffice: «Δεν υπάρχει δικαίωμα» στην καταχώριση με νέες λιανικές
 - Branch `staff-invoice-retail-selections`. Checkpoint: `CHECKPOINTS/CHANGES/2026-12-23-staff-invoice-retail-selections.md`. Αναφορά Αχαρνών (theo, ΤΔΑ 3445).
+## 30/12/2026 — Ακυρωμένο τιμολόγιο: επιστροφή στα πρόχειρα · ASSIGNED Claude · AWAITING CI
+
+Branch `claude/restore-cancelled-invoice-20261230`. Όλα τα καταστήματα. [Checkpoint](CHANGES/2026-12-30-restore-cancelled-invoice.md)
+
 ## 2026-12-23 — Κιβώτια δηλωμένα «τεμάχιο» στο myDATA → ΚΒ × N από την αντιστοίχιση
 - Branch `pack-mapping-piece-lines`. Checkpoint: `CHECKPOINTS/CHANGES/2026-12-23-piece-declared-boxes.md`. Αναφορά Αχαρνών (ΠΡΑΤΤΕΙΝ ΤΔΑ 116557, ΝΤΑΒΟΥ 03ΤΔΑ 132820).
 

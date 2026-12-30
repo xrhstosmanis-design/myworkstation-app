@@ -1,7 +1,7 @@
 import {executeHotTableBootstrap} from "../hot-table-schema.js";
 import crypto from "node:crypto";
 import {z} from "zod";
-import {lockInvoiceStore} from "../lib/invoice-common-draft.js";
+import {lockInvoiceStore,invoiceNumberParts} from "../lib/invoice-common-draft.js";
 import {mappingConfirmationUserId} from "../lib/supplier-mapping-confirmation-actor.js";
 
 import {requireStaffGrant} from "./backoffice-staff-access.js";
@@ -203,6 +203,46 @@ async function transitionPurchaseOrder(db,actor,orderId,input,target){
   await run(tx,`INSERT INTO "StoreOperatorAudit" ("id","companyId","storeId","operatorId","actorId","eventType","details") VALUES ($1,$2,$3,NULL,$4,$5,$6::jsonb)`,crypto.randomUUID(),actor.companyId,body.storeId,actor.id,cancel?'PURCHASE_ORDER_CANCELLED':'PURCHASE_ORDER_REOPENED',JSON.stringify({orderId,invoiceNumber:data.order.invoiceNumber,auditId,reason:body.reason,actorName,actorRole:actor.role,before:data.order.status,after:target,reopenVersion,stockChanges:data.stockChanges,paymentChanged:false,catalogPricesChanged:false,lineAudit:summarizeReopenLines(data.snapshot.lines)}));
   return result;
  },{timeout:30000});
+}
+// 30/12/2026: μια ακύρωση που έγινε κατά λάθος γυρίζει στα πρόχειρα. Η ακύρωση έχει ήδη αντιστρέψει την αποθήκη,
+// οπότε εδώ δεν γίνεται καμία κίνηση: η αγορά μένει ακριβώς όπως μετά από «Επαναφορά για διόρθωση».
+const restoreSchema=z.object({storeId:z.string().min(1).max(160),confirm:z.literal(true)}).strict();
+const cents=v=>Math.round(n(v)*100);
+const reenteredAs=(order,other)=>{
+ const a=invoiceNumberParts(order.invoiceNumber),b=invoiceNumberParts(other.invoiceNumber),sameTotal=cents(order.gross)>0&&Math.abs(cents(order.gross)-cents(other.gross))<=5;
+ if(a.number&&b.number)return a.number===b.number&&(a.series===b.series||sameTotal);
+ return sameTotal&&Math.abs(new Date(order.createdAt)-new Date(other.createdAt))<=10*86400000;
+};
+export async function restoreCancelledPurchaseOrder(db,actor,orderId,input){
+ const capability="invoices.reopen";
+ await authorizeTransition(db,actor,input?.storeId,capability);const body=restoreSchema.parse(input);await ensurePurchaseOrderReopenSchema(db);
+ return db.$transaction(async tx=>{
+  await authorizeTransition(tx,actor,body.storeId,capability);
+  await lockInvoiceStore(tx,actor.companyId,body.storeId);
+  const [order]=await raw(tx,`SELECT o.*,REGEXP_REPLACE(COALESCE(s."taxId",''),'[^0-9]','','g') AS "taxId",
+    (SELECT COALESCE(SUM(l."grossAmount"),0) FROM "PurchaseOrderLine" l WHERE l."orderId"=o."id") AS "gross"
+   FROM "PurchaseOrder" o LEFT JOIN "Supplier" s ON s."id"=o."supplierId" AND s."companyId"=o."companyId"
+   WHERE o."id"=$1 AND o."companyId"=$2 AND o."storeId"=$3 FOR UPDATE OF o`,orderId,actor.companyId,body.storeId);
+  if(!order)throw fail("Δεν βρέθηκε το τιμολόγιο στο επιλεγμένο κατάστημα.",404);
+  const [audit]=await raw(tx,'SELECT "id","result" FROM "PurchaseOrderReopenAudit" WHERE "companyId"=$1 AND "storeId"=$2 AND "orderId"=$3 AND "orderVersion"=$4',actor.companyId,body.storeId,orderId,n(order.reopenVersion));
+  const result={ok:true,status:"NEW",orderId,storeId:body.storeId,reopenVersion:n(order.reopenVersion),stockChanged:false,paymentChanged:false};
+  if(order.status==="NEW"&&audit?.result?.status==="CANCELLED")return {...result,idempotent:true};
+  if(order.status!=="CANCELLED")throw fail("Στα πρόχειρα επιστρέφει μόνο ακυρωμένο τιμολόγιο. Ανανέωσε την προβολή.");
+  const [document]=await raw(tx,'SELECT "id","status","sourceType","documentType" FROM "PurchaseDocument" WHERE "id"=$1 AND "companyId"=$2 AND "storeId"=$3 FOR UPDATE',orderId,actor.companyId,body.storeId);
+  if(audit?.result?.status!=="CANCELLED"||document?.status!=="CANCELLED"||document.sourceType!=="PURCHASE_ORDER"||document.documentType!=="INVOICE")throw fail("Αυτό το παραστατικό δεν επιστρέφει αυτόματα στα πρόχειρα (π.χ. πιστωτικό). Πέρασέ το ξανά από το myDATA ή από φωτογραφία.");
+  const others=order.supplierId?await raw(tx,`SELECT o."id",o."status",o."invoiceNumber",o."createdAt",
+    (SELECT COALESCE(SUM(l."grossAmount"),0) FROM "PurchaseOrderLine" l WHERE l."orderId"=o."id") AS "gross"
+   FROM "PurchaseOrder" o LEFT JOIN "Supplier" s ON s."id"=o."supplierId" AND s."companyId"=o."companyId"
+   WHERE o."companyId"=$1 AND o."storeId"=$2 AND o."id"<>$3 AND o."status" IN ('NEW','FINAL','INVOICED')
+    AND (o."supplierId"=$4 OR ($5<>'' AND REGEXP_REPLACE(COALESCE(s."taxId",''),'[^0-9]','','g')=$5))`,actor.companyId,body.storeId,orderId,order.supplierId,order.taxId):[];
+  const again=others.find(other=>reenteredAs(order,other));
+  if(again)throw fail(`Το ίδιο τιμολόγιο έχει ήδη ξαναπεραστεί (${again.invoiceNumber||"χωρίς αριθμό"}, ${again.status==="NEW"?"στα πρόχειρα":"καταχωρισμένο"}). Συνέχισε από εκείνο.`);
+  const actorName=actor.fullName||actor.name||actor.email||actor.id;
+  await run(tx,'UPDATE "PurchaseDocument" SET "status"=\'REOPENED\',"updatedAt"=NOW() WHERE "id"=$1 AND "companyId"=$2 AND "storeId"=$3',orderId,actor.companyId,body.storeId);
+  await run(tx,'UPDATE "PurchaseOrder" SET "status"=\'NEW\',"awaitingInvoice"=FALSE,"updatedByName"=$1,"updatedAt"=NOW() WHERE "id"=$2 AND "companyId"=$3 AND "storeId"=$4',actorName,orderId,actor.companyId,body.storeId);
+  await run(tx,`INSERT INTO "StoreOperatorAudit" ("id","companyId","storeId","operatorId","actorId","eventType","details") VALUES ($1,$2,$3,NULL,$4,'PURCHASE_ORDER_CANCEL_RESTORED',$5::jsonb)`,crypto.randomUUID(),actor.companyId,body.storeId,actor.id,JSON.stringify({orderId,invoiceNumber:order.invoiceNumber,auditId:audit.id,actorName,actorRole:actor.role,before:"CANCELLED",after:"NEW",reopenVersion:n(order.reopenVersion),stockChanged:false,paymentChanged:false}));
+  return {...result,idempotent:false};
+ },{timeout:20000});
 }
 export function assertReopenedIdentity(order,body){
  // 24/12/2026: αγορά που οριστικοποιήθηκε χωρίς προμηθευτή δεν έχει αρχικό προμηθευτή να διατηρηθεί· επιτρέπεται να συμπληρωθεί.
