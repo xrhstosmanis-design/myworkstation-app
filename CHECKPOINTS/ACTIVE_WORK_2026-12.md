@@ -2,6 +2,10 @@
 
 Συνέχεια του [`ACTIVE_WORK_2026.md`](ACTIVE_WORK_2026.md), που έφτασε τα ~460 KB και παραμένει **ανέπαφο ιστορικό** (358 εγγραφές έως 18/12/2026). Εφαρμογή του κοινού κανόνα συνέχειας στο [`COMMON_WORK_RULE.md`](../docs/roadmap/COMMON_WORK_RULE.md): όταν το Markdown μεγαλώσει, συνεχίζουμε σε νέο αρχείο με σύνδεσμο προς το προηγούμενο.
 
+## 30/12/2026 — impact με μία στήλη έκπτωσης, TEM/KIB (ΚΑΛΑΜΑΙΑ) · ASSIGNED Claude · AWAITING LAB
+
+Branch `claude/impact-one-discount-1798615028`. Κυλικείο ΚΑΤ, 099913190 1ΠΠΛ 86141. [Checkpoint](CHANGES/2026-12-30-impact-one-discount.md)
+
 ## 30/12/2026 — Βίντεο του Audit από τον σύνδεσμο Claude · ASSIGNED Claude · AWAITING CI
 
 Branch `claude/connector-video-audit-20261230`. `mws_video_events`, `mws_video_clip`. LAB NOT TESTED. [Checkpoint](CHANGES/2026-12-30-connector-video-audit.md)
