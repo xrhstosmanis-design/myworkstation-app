@@ -103,15 +103,21 @@ try {
   $kk = { param($n, $t, $c) [pscustomobject]@{ Name = $n; Qty = 15; Total = [decimal]$t; Code = $c; Kiosk = $true; OldCosts = @([pscustomobject]@{ Name = 'ΝΕΡΟ 500ML'; Cost = 0.08 }) } }; $k1 = & $kk 'ΖΑΓΟΡΙ Τ.24' 31.5 '26-01-000158'; $k2 = & $kk 'ΑΛΛΟ' 5 'Ω-7'
   $okk = Match-Draft @((& $dr 'ΝΕΡΟ 500ML' '360' '31,50 €' '26-01-000158'), (& $dr 'ΓΑΛΑ' '10' '5,50 €' 'Α-1')) @($k1, (& $mk 'ΓΑΛΑ' 10 5.5 'Α-1'))
   Must (-not $okk -and $k1.Card -eq 'ΝΕΡΟ 500ML' -and $k1.Qty -eq 360 -and $k1.OldCost -eq 0.08 -and (Match-Draft @(, (& $dr 'ΚΑΤΙ' '1' '9,00 €' 'Ω-7')) @(, $k2)) -and -not $k2.Card) 'δέχεται τις κάρτες που ξέρει το ίδιο το Kiosk Manager'
+  # Αρνητικό κέρδος: προτείνει τα τεμάχια και την τιμή της προηγούμενης φοράς
+  $bl = [pscustomobject]@{ Total = 24.55; Before = [pscustomobject]@{ Name = 'MINI ΚΡΟΥΑΣΑΝ ΜΗΛΟ'; Qty = 117 } }; $br = { param($q, $sale) @{ 'Περιγραφή' = 'MINI ΚΡΟΥΑΣΑΝ ΜΗΛΟ'; 'Ποσότητα' = $q; 'Σύνολο' = '24,55 €'; 'Σύνολο με ΦΠΑ' = '27,74 €'; 'Λιανική' = $sale } }
+  Must ((Before-Fix (& $br '5' '0,60 €') @(, $bl)) -match 'ποσότητα 117, τιμή μονάδας 0[.,]209829' -and -not (Before-Fix (& $br '117' '0,60 €') @(, $bl)) -and -not (Before-Fix (& $br '5' '0,10 €') @(, $bl))) 'αρνητικό κέρδος: θυμάται τα τεμάχια της προηγούμενης φοράς'
+  Must ((Before-Qty (& $br '5' '0,60 €') @(, $bl)) -eq 117 -and -not (Before-Qty (& $br '117' '0,60 €') @(, $bl)) -and -not (Before-Qty (& $br '5' '9,00 €') @(, $bl))) 'διορθώνει τεμάχια μόνο σε αρνητικό κέρδος'
+  $pc = { param($n, $l, $r) @{ Name = $n; L = $l; R = $r; T = 10; B = 34 } }; $ok3 = @((& $pc 'α/α' 0 60), (& $pc 'c1' 60 94), (& $pc 'c2' 94 128), (& $pc 'ΚΩΔ' 128 200), (& $pc 'Περιγραφή' 200 400))
+  Must ((Pick-Edit $ok3).L -eq 60 -and -not (Pick-Edit @($ok3 | Select-Object -Skip 1)) -and -not (Pick-Edit @($ok3 | Where-Object { $_.Name -ne 'c1' })) -and -not (Pick-Edit @($ok3 | Where-Object { $_.Name -ne 'ΚΩΔ' }))) 'διόρθωση γραμμής: πατά μόνο το μολυβάκι, ποτέ το καλάθι'
   # Κάθε κατάστημα τον φάκελό του, και τα περασμένα που ανοίγει για να μάθει κωδικούς
   $k1 = Keep-Photo "$pf/a.jpg" 'ΚΥΛ. ΒΟΥΛΑΣ: 1/2.' "$root/foto"; $k2 = Keep-Photo "$pf/a.jpg" 'ΚΥΛ. ΒΟΥΛΑΣ: 1/2.' "$root/foto"
   Must ((Test-Path -LiteralPath $k1) -and $k1 -eq $k2 -and (Test-Path "$pf/a.jpg") -and (Split-Path (Split-Path (Split-Path $k1)) -Leaf) -eq 'ΚΥΛ. ΒΟΥΛΑΣ 1 2') 'η φωτογραφία αντιγράφεται στον φάκελο του καταστήματος'
   $dd = { param($m, $a, $st, $day) @{ Mark = $m; Afm = $a; State = $st; Type = '1.1'; Date = (Get-Date).Date.AddDays(-$day) } }; $pp = @((& $dd 'x' '1' 'ΛΕΙΠΕΙ' 0)); 1..10 | ForEach-Object { $pp += & $dd "a$_" '1' 'ΠΕΡΑΣΜΕΝΟ' $_; $pp += & $dd "b$_" '2' 'ΠΕΡΑΣΜΕΝΟ' $_ }; $got = Past-Docs $pp @('a1')
   Must ($got.Count -eq 11 -and $got[0].Mark -eq 'a2' -and $got[8].Mark -eq 'b1' -and (Past-Docs @((& $dd 'x' '1' 'ΛΕΙΠΕΙ' 0)) @()).Count -eq 0) 'μαθαίνει πρώτα τους προμηθευτές που λείπουν'
   # Αυτόματα κάθε 4 ώρες: τι θυμάται, πότε ξανακοιτά, και ποιες φωτογραφίες ανήκουν στο κατάστημα
-  $au = Read-Auto $d2; Must ($au.On -and (Is-Due $au 'ΚΑΤ' (Get-Date))) 'αυτόματα: ξεκινά ενεργό'
-  $au.On = $false; $au.Next['ΚΑΤ'] = (Get-Date).AddHours(4).Ticks; $au.Sent += 'a.jpg'; $au.Seen += 'z.jpg'; Save-Auto $d2 $au; $au = Read-Auto $d2; Save-Folder $d $pf ([DateTime]::UtcNow.AddDays(-1).Ticks)
-  Must (-not $au.On -and -not (Is-Due $au 'ΚΑΤ' (Get-Date)) -and (Is-Due $au 'ΚΑΤ' (Get-Date).AddHours(5)) -and (Is-Due $au 'ΒΟΥΛΑ' (Get-Date)) -and $au.Seen[0] -eq 'z.jpg' -and @(New-Photos (Read-Folder $d) $au.Sent).Count -eq 1) 'αυτόματα: θυμάται ώρα, διακόπτη και φωτογραφίες'
+  $au = Read-Auto $d2; Must ($au.On -and -not $au.Pass -and (Is-Due $au 'ΚΑΤ' (Get-Date))) 'αυτόματα: ξεκινά ενεργό'
+  $au.On = $false; $au.Pass = $true; $au.Next['ΚΑΤ'] = (Get-Date).AddHours(4).Ticks; $au.Sent += 'a.jpg'; $au.Seen += 'z.jpg'; Save-Auto $d2 $au; $au = Read-Auto $d2; Save-Folder $d $pf ([DateTime]::UtcNow.AddDays(-1).Ticks)
+  Must (-not $au.On -and $au.Pass -and -not (Is-Due $au 'ΚΑΤ' (Get-Date)) -and (Is-Due $au 'ΚΑΤ' (Get-Date).AddHours(5)) -and (Is-Due $au 'ΒΟΥΛΑ' (Get-Date)) -and $au.Seen[0] -eq 'z.jpg' -and @(New-Photos (Read-Folder $d) $au.Sent).Count -eq 1) 'αυτόματα: θυμάται ώρα, διακόπτη και φωτογραφίες'
   Must ((Has-TaxId "ΑΦΜ: 801 770 043" '801770043') -and (Has-TaxId 'AOM 801770048' '801770043') -and -not (Has-TaxId 'ΑΦΜ 094043325 τηλ 2108012345' '801770043') -and -not (Has-TaxId 'κάτι' '')) 'αυτόματα: βρίσκει το ΑΦΜ του καταστήματος'
   Must ((Idle-Seconds) -ge 0 -and (Screen-Locked) -in $true, $false) 'αυτόματα: βλέπει αν δουλεύει κάποιος'
   if (Ocr-Engine) {
@@ -144,6 +150,9 @@ try {
   Must ((Fetch-Button $form).L -eq 280 -and $null -eq (Fetch-Button @($form | Where-Object { $_.L -ne 280 })) -and $null -eq (Fetch-Button @($form | Where-Object { $_.L -ne 430 }))) 'myDATA: βρίσκει τη λήψη ή δεν πατά τίποτα'
   Must ((Fetch-Count 'Βρέθηκαν 9 εγγραφές στο διάστημα από myDATA') -eq 9 -and (Fetch-Count 'Δεν βρέθηκαν εγγραφές') -eq 0 -and $null -eq (Fetch-Count 'Θέλετε να διαγραφούν 9 εγγραφές;')) 'myDATA: γνωστό μήνυμα λήψης'
   Must ((Card-Fits 'ΝΕΡΟ  500ml' @{ Name = 'ΝΕΡΟ 500ML'; Exact = $true }) -and -not (Card-Fits 'ΝΕΡΟ 500ML ΖΑΓΟΡΙ' @{ Name = 'ΝΕΡΟ 500ML'; Exact = $true }) -and (Card-Fits 'ΝΕΡΟ 500ML ΖΑΓΟΡΙ' @{ Name = 'ΝΕΡΟ 500ML' })) 'από φωτογραφία δέχεται μόνο την ίδια κάρτα'
+  $tw = @(@{ 'Περιγραφή' = 'MONO CREAETINE WATER RASPBERRY 500ML'; 'Αποθήκη' = '-7,000'; 'Κωδικός τιμολόγιο' = ''; 'BARCODE' = '7350089438137' }, @{ 'Περιγραφή' = 'MONO RASPBERRY CREATINE WATER 500ML'; 'Αποθήκη' = '0,000'; 'Κωδικός τιμολόγιο' = '000MRCW'; 'BARCODE' = '7350089438137' }); $tl = @{ Name = 'MONO RASPBERRY CREATINE WATER 500ML'; Code = '000MRCW' }
+  $t1 = Twin-Pick $tw $tl '7350089438137'; $t4 = Twin-Pick $tw $tl '111'; $tw[0]['Αποθήκη'] = '5,000'; $t2 = Twin-Pick $tw $tl '7350089438137'; $tl.Name = 'ΑΛΛΟ'; $t3 = Twin-Pick $tw $tl '7350089438137'; $tl.Code = 'X9'; $t5 = Twin-Pick $tw $tl '7350089438137'
+  Must ($t1 -eq 0 -and $t2 -eq 1 -and $t3 -eq 1 -and $t4 -eq -1 -and $t5 -eq -1) 'δύο κάρτες με το ίδιο barcode: πρώτα αυτή που πουλάει, αλλιώς όνομα, αλλιώς κωδικός, αλλιώς δεν μαντεύει'
   # Επιλογή κάρτας: ανοίγουν τα αληθινά παράθυρα με ψεύτικο server, και πατιούνται όπως θα τα πατούσε ο χρήστης
   Add-Type -AssemblyName System.Windows.Forms, System.Drawing; $blue = [Drawing.Color]::Blue
   $ast = [Management.Automation.Language.Parser]::ParseFile("$src/InvoicePass.ps1", [ref]$null, [ref]$null)
@@ -171,7 +180,7 @@ try {
         else { (& $btn 'Αυτή είναι').PerformClick() }
       } elseif ($main.Count) {
         $lv = @($main[0].Controls | Where-Object { $_ -is [Windows.Forms.ListView] })[0]
-        if ($script:chosen) { $script:seen += $lv.Items[0].SubItems[4].Text; $tick.Stop(); $main[0].Close() } else { $lv.Items[0].Selected = $true; $tick.Stop(); $tick.Start(); $null = $raise.Invoke($lv, @([EventArgs]::Empty)) }
+        if ($script:chosen) { $script:seen += $lv.Items[0].SubItems[5].Text; $tick.Stop(); $main[0].Close() } else { $lv.Items[0].Selected = $true; $tick.Stop(); $tick.Start(); $null = $raise.Invoke($lv, @([EventArgs]::Empty)) }
       }
     } catch { $script:wrong = $_.Exception.Message; $tick.Stop(); foreach ($x in @([Windows.Forms.Application]::OpenForms)) { $x.Close() } }
   })

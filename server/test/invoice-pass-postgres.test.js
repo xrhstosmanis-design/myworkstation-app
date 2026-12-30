@@ -4,7 +4,7 @@ import {randomUUID} from 'node:crypto';
 import JSZip from 'jszip';
 import express from 'express';
 import sharp from 'sharp';
-import {checkPhoto, createPhotoReader, buildCards, matchLine, matchPhoto, kioskMatch, numberOf, photoInvoice, validTaxId, AMOUNT_ONLY, joinPages, learnCards, myDataInvoices, toPieces} from '../src/services/invoicepass-photos.js';
+import {checkPhoto, createPhotoReader, buildCards, matchLine, matchPhoto, kioskMatch, withBefore, numberOf, photoInvoice, validTaxId, AMOUNT_ONLY, joinPages, learnCards, myDataInvoices, toPieces} from '../src/services/invoicepass-photos.js';
 import {createHash} from 'node:crypto';
 import {compareSources} from '../src/services/invoicepass-compare.js';
 import {buildInvoicePassInvoice, lastKioskPrices} from '../src/services/invoicepass-orders.js';
@@ -122,11 +122,22 @@ test('pass: when the Kiosk Manager knows every code nobody picks cards', () => {
   const p = lines => ({supplierName: 'Α', supplierTaxId: '094043325', number: '5', date: '2026-12-28', net: 10, vat: 1.3, gross: 11.3, lines}), near = {name: 'ΝΕΡΟ', code: '7', cost: 0.09};
   const all = [{state: 'PENDING', card: null, near: [near], likely: near, pieces: 1}, {state: 'FOUND', card: {name: 'ΓΑΛΑ', code: '8', cost: 1}, near: [], pieces: 2, by: 'PAST'}], two = p([l('Κ1', 'ΖΑΓΟΡΙ Τ.24', 3, 6), l('Κ2', 'ΓΑΛΑ', 2, 4)]);
   assert.deepEqual(kioskMatch(two, all, mark).map(m => m.state), ['KIOSK', 'FOUND']); assert.equal(kioskMatch(two, all, null), all);
-  const got = photoInvoice(two, kioskMatch(two, all, mark), {mark}).invoice; assert.deepEqual([got.Mark, got.Lines[0].Kiosk, got.Lines[0].Code, got.Lines[0].OldCosts, got.Lines[1].Qty], [mark, true, 'Κ1', [{Name: 'ΝΕΡΟ', Cost: 0.09}], 4]); assert.equal(batchInput.safeParse({invoices: [got]}).success, true);
+  const got = photoInvoice(two, kioskMatch(two, all, mark), {mark}).invoice; assert.deepEqual([got.Mark, got.Lines[0].Kiosk, got.Lines[0].Code, got.Lines[0].OldCosts, got.Lines[1].Kiosk], [mark, true, 'Κ1', [{Name: 'ΝΕΡΟ', Cost: 0.09}], true]); assert.equal(batchInput.safeParse({invoices: [got]}).success, true);
   // Ένας άγνωστος κωδικός: το Kiosk Manager δεν φτιάχνει πρόχειρο, άρα χρειάζεται κάρτα
   const one = p([l('Κ1', 'ΖΑΓΟΡΙ Τ.24', 3, 6, false), l('Κ2', 'ΓΑΛΑ', 2, 4)]); assert.equal(kioskMatch(one, all, mark), all); assert.match(photoInvoice(one, all, {mark}).why[0], /δεν έχει κάρτα/);
   // Ίδια κάρτα σε δύο γραμμές: δεν ενώνονται, γιατί το Kiosk Manager τις κρατά χωριστά
   const same = photoInvoice(two, [all[1], all[1]], {mark}).invoice; assert.deepEqual([same.Mark, same.Lines.length, same.Lines.every(x => x.Kiosk)], [mark, 2, true]);
+});
+
+test('pass: remembers how many pieces the same code gave last time', () => {
+  const history = {cols: ['Προμηθευτής', 'ID', 'Ημερομηνία', 'Περιγραφή είδους', 'Ποσότητα', 'Σύνολο (Χ)', 'ΔΩΡΟ'], rows: [['ALFA TASTY', '1', '7/12/2026 5:43:01 μμ', 'MINI ΚΡΟΥΑΣΑΝ ΜΗΛΟ', '117,000', '24,557013000', 'False'], ['ALFA TASTY', '2', '7/12/2026 5:43:01 μμ', 'ΜΠΟΥΓΑΤΣΑ ΤΥΡΙ', '19,000', '39,520000000', 'False']]};
+  const l = (code, name, quantity, net) => ({code, name, quantity, net, unit: null, piecesPerUnit: null, vatRate: 13, uncertain: false, known: true}), a = l('070103', 'ΜΙΝΙ ΚΡΟΥΑΣΑΝ ΜΗΛΟ 5k', 5, 24.55), past = [{supplierName: 'ALFA TASTY ΕΠΕ', date: '2026-12-04', lines: [a, l('220103', 'ΜΠΟΥΓΑΤΣΑ ΤΥΡΙ 19Τ', 19, 39.52)]}];
+  assert.deepEqual(learnCards(past, history).map(x => x.card), ['ΜΠΟΥΓΑΤΣΑ ΤΥΡΙ']); const before = learnCards(past, history, true), m = [{state: 'NEW', card: null, near: [], pieces: 1, by: null}];
+  const p = x => ({supplierName: 'ALFA', supplierTaxId: '094043325', number: '6', date: '2026-12-29', net: x.net, vat: 3.19, gross: Math.round((x.net + 3.19) * 100) / 100, lines: [x]}), mark = '400001234567890';
+  assert.deepEqual(withBefore(p(a), m, before)[0].before, {card: 'MINI ΚΡΟΥΑΣΑΝ ΜΗΛΟ', pieces: 117}); assert.equal(withBefore(p({...a, quantity: 10}), m, before)[0].before, undefined);
+  const got = photoInvoice(p(a), kioskMatch(p(a), withBefore(p(a), m, before), mark), {mark}).invoice; assert.deepEqual([got.Lines[0].Qty, got.Lines[0].Before], [5, {Name: 'MINI ΚΡΟΥΑΣΑΝ ΜΗΛΟ', Qty: 117}]); assert.equal(batchInput.safeParse({invoices: [got]}).success, true);
+  // Πακέτο ποτήρια = 100 τμχ, όπως το όρισε ο χρήστης: το πρόγραμμα διορθώνει το πρόχειρο σε 200
+  const cups = p({...a, quantity: 2, net: 11.7}), set = pieces => photoInvoice(cups, [{state: 'FOUND', card: {name: 'ΠΟΤΗΡΙ 8OZ', code: '1', cost: 5.85}, near: [], pieces, by: 'CHOICE'}], {mark}).invoice; assert.equal(set(100).Lines[0].Want, 200); assert.equal(set(1).Lines[0].Want, undefined); assert.equal(batchInput.safeParse({invoices: [set(100)]}).success, true);
 });
 
 test('photos: pages of one invoice join, kilos become pieces', () => {
@@ -224,7 +235,17 @@ test('InvoicePass over HTTP/PG: pairing once, own store only, one runner, repeat
       const big = '40000000000081', knownDoc = myRow(big, head('81', 29), [['ΞΞ-9', 'ΑΓΝΩΣΤΟ ΣΕ ΕΜΑΣ &amp; ΣΙΑ', '', '3', 'Τεμάχια', '10,00 €', '13']]), notKnown = myRow('40000000000082', head('82', 29), [['ΞΞ-8', 'ΑΛΛΟ ΑΓΝΩΣΤΟ', 'δεν βρέθηκε ο κωδικός τιμολογίου', '3', 'Τεμάχια', '10,00 €', '13']]);
       found = await read({mydata: {cols: MY, rows: [...knownDoc, ...notKnown]}}, 'mydata'); const id81 = found.find(p => p.number === '81').photoId, seen81 = (await call('POST', `/device/photos/${id81}`, {token: tk})).data.photo.lines[0]; assert.deepEqual([seen81.state, seen81.name], ['KIOSK', 'ΑΓΝΩΣΤΟ ΣΕ ΕΜΑΣ & ΣΙΑ']);
       const can = (await call('POST', '/device/ready', {token: tk, body: {go: false}})).data.ready; assert.ok(can.some(x => x.number === '81') && !can.some(x => x.number === '82'));
+      const auto = async () => (await call('POST', '/device/ready', {token: tk, body: {go: false, sure: true}})).data.ready.map(x => x.number); assert.deepEqual(await auto(), ['81']);
+      await db.$executeRawUnsafe(`UPDATE "InvoicePassBatch" SET "createdBy"='someone' WHERE "status"='READY'`);
       const sentAll = await call('POST', '/device/ready', {token: tk, body: {go: true, ids: [id81]}}); assert.equal(sentAll.status, 201); assert.equal((await call('POST', '/device/ready', {token: tk, body: {go: false}})).data.ready.some(x => x.number === '81'), false);
+      // Δεύτερο τιμολόγιο πριν από το «Ναι»: μπαίνει στην ίδια παρτίδα. Αφού ξεκινήσει, ανοίγει νέα.
+      const doc83 = n => myRow('4000000000008' + n, head('8' + n, 29), [['ΞΞ-9', 'ΑΓΝΩΣΤΟ ΣΕ ΕΜΑΣ', '', '3', 'Τεμάχια', '10,00 €', '13']]); found = await read({mydata: {cols: MY, rows: [...doc83(3), ...doc83(4)]}}, 'mydata'); const idOf = n => found.find(p => p.number === n).photoId;
+      const joined = await call('POST', `/device/photos/${idOf('83')}/pass`, {token: tk, body: {}}); assert.equal(joined.status, 201); assert.deepEqual([joined.data.batchId, joined.data.invoiceCount], [sentAll.data.batchId, 2]);
+      assert.equal((await call('POST', `/device/photos/${idOf('83')}/pass`, {token: tk, body: {}})).status, 409);
+      await db.$executeRawUnsafe(`UPDATE "InvoicePassBatch" SET "status"='RUNNING' WHERE "id"='${sentAll.data.batchId}'`); const apart = await call('POST', `/device/photos/${idOf('84')}/pass`, {token: tk, body: {}}); assert.equal(apart.status, 201); assert.notEqual(apart.data.batchId, sentAll.data.batchId);
+      await db.$executeRawUnsafe(`DELETE FROM "InvoicePassBatch" WHERE "id"='${apart.data.batchId}'`); await read({mydata: {cols: MY, rows: ['3', '4'].flatMap(n => myRow('4000000000008' + n, head('8' + n, 29), [['', '', '', '', '', '', '']], 'ΠΕΡΑΣΜΕΝΟ'))}}, 'mydata');
+      // Δοκιμάστηκε και δεν πέρασε: δεν ξαναπερνά ποτέ μόνο του, μόνο με το χέρι
+      await db.$executeRawUnsafe(`UPDATE "InvoicePassBatch" SET "status"='PARTIAL' WHERE "payload"->'Invoices'->0->>'Number'='81'`); assert.deepEqual(await auto(), []); assert.ok((await call('POST', '/device/ready', {token: tk, body: {go: false}})).data.ready.some(x => x.number === '81'));
       await db.$executeRawUnsafe(`DELETE FROM "InvoicePassBatch" WHERE "payload"->'Invoices'->0->>'Number'='81'`); await read({mydata: {cols: MY, rows: [...myRow(big, head('81', 29), [['', '', '', '', '', '', '']], 'ΠΕΡΑΣΜΕΝΟ'), ...myRow('40000000000082', head('82', 29), [['', '', '', '', '', '', '']], 'ΠΕΡΑΣΜΕΝΟ')]}}, 'mydata');
     }
 

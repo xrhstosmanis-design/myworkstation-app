@@ -17,6 +17,7 @@ import {prisma} from "../prisma.js";
 import {learnCentralInvoiceCorrection} from "../lib/invoice-correction-learning.js";
 import {advancedOnlineSearchEntitlement,advancedProviderConfigured} from "../advanced-online-product-search.js";
 import {isWholeMeasuredQuantity} from "../lib/assistant-measured-purchase-line.js";
+import {assertInvoiceMarkup} from "../lib/invoice-markup-limit.js";
 
 const router=Router();
 const roles=new Set(["SUPER_ADMIN","OWNER","ADMIN","MANAGER"]);
@@ -80,7 +81,7 @@ async function learnSupplierMapping(tx,{companyId,supplierId,supplierCode,produc
   if(!code)return;
   const confirmedByUserId=await mappingConfirmationUserId(tx,{actor,companyId});
   // Free goods teach the item match, never a 100% discount or a token price.
-  const terms=[discount1,discount2,discount3].some(value=>Number(value||0)>=100)?null:true;
+  const terms=[discount1,discount2,discount3].some(value=>Number(value||0)>=100)||Number(markupPercent||0)>10000?null:true;
   await tx.$executeRaw`
     INSERT INTO "SupplierProductMapping" (
       "id","companyId","supplierId","supplierItemCode","productId","supplierBarcode","lastDescription","unitsPerPackage","lastUnitCost","lastDiscount1","lastDiscount2","lastDiscount3","lastExcisePerInvoiceUnit","lastMarkupPercent","usageCount","confirmedByUserId","confirmedAt","lastSeenAt","createdAt","updatedAt"
@@ -250,7 +251,7 @@ router.post("/:orderId/ocr-lines/:lineId/resolve-existing",async(req,res,next)=>
 
 router.post("/:orderId/ocr-lines/:lineId/create-product",async(req,res,next)=>{
   try{
-    const body=z.object({packFactorConfirmed:z.boolean().optional(),storeId:z.string().min(1).max(160).optional(),name:z.string().trim().min(2).max(250),supplierCode:z.string().trim().max(100).optional().nullable(),barcodeMode:z.enum(["PROVIDED","GENERATED","NONE"]).optional().default("NONE"),barcode:z.string().trim().max(80).optional().nullable(),quantity:z.coerce.number().positive().max(1000000).optional(),gift:z.boolean().optional(),unitCost:z.coerce.number().min(0).max(1000000).optional(),invoiceUnit:z.enum(["PIECE","PACKAGE"]).optional().default("PIECE"),unitsPerPackage:z.coerce.number().min(1).max(100000).optional().default(1),discount1:z.coerce.number().min(0).max(100).default(0),discount2:z.coerce.number().min(0).max(100).default(0),discount3:z.coerce.number().min(0).max(100).default(0),exciseTotal:z.coerce.number().min(0).max(1000000).default(0),vatRate:z.coerce.number().min(0).max(100).default(24),markupPercent:z.coerce.number().min(-100).max(10000).default(0),salePrice:z.coerce.number().min(0).default(0),categoryId:z.string().optional().nullable(),subcategoryId:z.string().optional().nullable(),vatDepartmentId:z.string().optional().nullable()}).parse(req.body||{});
+    const body=z.object({packFactorConfirmed:z.boolean().optional(),storeId:z.string().min(1).max(160).optional(),name:z.string().trim().min(2).max(250),supplierCode:z.string().trim().max(100).optional().nullable(),barcodeMode:z.enum(["PROVIDED","GENERATED","NONE"]).optional().default("NONE"),barcode:z.string().trim().max(80).optional().nullable(),quantity:z.coerce.number().positive().max(1000000).optional(),gift:z.boolean().optional(),unitCost:z.coerce.number().min(0).max(1000000).optional(),invoiceUnit:z.enum(["PIECE","PACKAGE"]).optional().default("PIECE"),unitsPerPackage:z.coerce.number().min(1).max(100000).optional().default(1),discount1:z.coerce.number().min(0).max(100).default(0),discount2:z.coerce.number().min(0).max(100).default(0),discount3:z.coerce.number().min(0).max(100).default(0),exciseTotal:z.coerce.number().min(0).max(1000000).default(0),vatRate:z.coerce.number().min(0).max(100).default(24),markupPercent:z.coerce.number().min(-100).max(999999).default(0),salePrice:z.coerce.number().min(0).default(0),categoryId:z.string().optional().nullable(),subcategoryId:z.string().optional().nullable(),vatDepartmentId:z.string().optional().nullable()}).parse(req.body||{});
     const delegated=req.user.staffAccess===true,{companyId}=req.user;
     if(delegated&&(!body.storeId||body.storeId!==req.user.storeId))throw staffError();
     if(delegated&&body.barcodeMode==="NONE")throw staffError(400,"INVOICE_PRODUCT_BARCODE_REQUIRED","Επίλεξε κανονικό barcode ή δημιουργία barcode MyWorkStation.");
@@ -267,6 +268,7 @@ router.post("/:orderId/ocr-lines/:lineId/create-product",async(req,res,next)=>{
     if(body.barcodeMode==="GENERATED"&&barcode&&(!/^29\d{11}$/.test(barcode)||ean13(barcode.slice(0,12))!==barcode))return res.status(400).json({error:"Το εσωτερικό barcode δεν είναι έγκυρο. Πάτησε ξανά Generate Barcode."});
     if(body.categoryId){const c=(await prisma.$queryRaw`SELECT "id" FROM "ProductCategory" WHERE "id"=${body.categoryId} AND "companyId"=${req.user.companyId} AND "active"=true LIMIT 1`)[0];if(!c)return res.status(400).json({error:"Η Κατηγορία δεν είναι έγκυρη."})}if(body.subcategoryId){const s=(await prisma.$queryRaw`SELECT "id" FROM "ProductSubcategory" WHERE "id"=${body.subcategoryId} AND "categoryId"=${body.categoryId||''} AND "companyId"=${req.user.companyId} AND "active"=true LIMIT 1`)[0];if(!s)return res.status(400).json({error:"Η Υποκατηγορία δεν ανήκει στην Κατηγορία."})}
     const supplierCode=body.supplierCode!==undefined?body.supplierCode:line.supplierCode,unitCost=Math.max(0,Number(body.unitCost??line.unitCost??0)),packSize=body.invoiceUnit==="PACKAGE"?Math.max(1,Number(body.unitsPerPackage||1)):1,quantity=Math.max(0.0001,Number(body.quantity??line.quantity??1)),factor=(1-body.discount1/100)*(1-body.discount2/100)*(1-body.discount3/100),excise=Math.max(0,Number(body.exciseTotal||0)),net=quantity*unitCost*factor,pieceCost=(net+excise)/(quantity*packSize),vat=(net+excise)*body.vatRate/100;
+    assertInvoiceMarkup(body.markupPercent,(net+excise+vat)/(quantity*packSize));
     assertPackFactor({description:line.description||body.name,quantity,factor:packSize,invoiceUnit:body.invoiceUnit,confirmed:body.packFactorConfirmed,netAmount:net,salePrice:body.salePrice});
     const productId=id();
     const fingerprint=delegated?crypto.createHash("sha256").update(JSON.stringify(body)).digest("hex"):null;
@@ -303,7 +305,7 @@ router.post("/:orderId/ocr-lines/:lineId/create-product",async(req,res,next)=>{
           throw staffError(409,"INVOICE_PRODUCT_DUPLICATE_BARCODE",`Το barcode υπάρχει ήδη στο «${duplicate.name}». Χρησιμοποίησε αντιστοίχιση.`);
         }
       }
-      const nextSkuRows=await tx.$queryRaw`SELECT COALESCE(MAX(CASE WHEN "sku" ~ '^[0-9]+$' THEN "sku"::bigint END),10000)+1 AS "next" FROM "Product" WHERE "companyId"=${req.user.companyId}`;
+      const nextSkuRows=await tx.$queryRaw`SELECT COALESCE(MAX(CASE WHEN "sku" ~ '^[0-8]?[0-9]{1,6}$' THEN "sku"::bigint END),10000)+1 AS "next" FROM "Product" WHERE "companyId"=${req.user.companyId}`;
       const sku=String(nextSkuRows[0]?.next||10001);
       // Token-billed free goods (see purchase-order-unresolved-guard): cost unknown until paid.
       const tokenCost=pieceCost<0.03&&pieceCost<0.04*Number(body.salePrice||0);
