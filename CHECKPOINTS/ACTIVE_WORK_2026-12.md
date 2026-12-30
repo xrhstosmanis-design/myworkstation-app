@@ -2,9 +2,21 @@
 
 Συνέχεια του [`ACTIVE_WORK_2026.md`](ACTIVE_WORK_2026.md), που έφτασε τα ~460 KB και παραμένει **ανέπαφο ιστορικό** (358 εγγραφές έως 18/12/2026). Εφαρμογή του κοινού κανόνα συνέχειας στο [`COMMON_WORK_RULE.md`](../docs/roadmap/COMMON_WORK_RULE.md): όταν το Markdown μεγαλώσει, συνεχίζουμε σε νέο αρχείο με σύνδεσμο προς το προηγούμενο.
 
+## 30/12/2026 — impact με μία στήλη έκπτωσης, TEM/KIB (ΚΑΛΑΜΑΙΑ) · ASSIGNED Claude · AWAITING LAB
+
+Branch `claude/impact-one-discount-1798615028`. Κυλικείο ΚΑΤ, 099913190 1ΠΠΛ 86141. [Checkpoint](CHANGES/2026-12-30-impact-one-discount.md)
+
+## 30/12/2026 — Βίντεο του Audit από τον σύνδεσμο Claude · ASSIGNED Claude · AWAITING CI
+
+Branch `claude/connector-video-audit-20261230`. `mws_video_events`, `mws_video_clip`. LAB NOT TESTED. [Checkpoint](CHANGES/2026-12-30-connector-video-audit.md)
+
 ## 30/12/2026 — Επιβεβαίωση ίδιας κάρτας προμηθευτή από το Claude · ASSIGNED Claude · AWAITING LAB
 
 Branch `fix/mapping-confirm-same-card-20261230`. Συνέχεια του #5149 (ΠΑΝΟΡΜΟΥ, COSMOS). LAB NOT TESTED. [Checkpoint](CHANGES/2026-12-30-mapping-confirm-same-card.md)
+
+## 30/12/2026 — Κινήσεις βάρδιας και εκκρεμότητες από τον σύνδεσμο Claude · ASSIGNED Claude · AWAITING CI
+
+Branch `claude/connector-activity-20261230`. `mws_store_activity`, `mws_store_pending`. Μόνο ανάγνωση. LAB NOT TESTED. [Checkpoint](CHANGES/2026-12-30-connector-activity.md)
 
 ## 29/12/2026 — Ανάλυση πωλήσεων και κέρδος: φίλτρο κατηγορίας/υποκατηγορίας · ASSIGNED Claude · AWAITING CI
 
@@ -1448,3 +1460,7 @@ Owner: σελίδα Claude. Branch `fix/invoicepass-kiosk-pieces-20261230`. Λε
 ## 30/12/2026 — InvoicePass: όσα διαλέγει ο χρήστης μαζεύονται σε μία λίστα · CODE / AWAITING CI
 
 Owner: σελίδα Claude. Branch `fix/invoicepass-one-list-20261230`. Λεπτομέρειες: `CHECKPOINTS/CHANGES/2026-12-30-invoicepass-one-list.md`.
+
+## 30/12/2026 — Chat καταστήματος από τον σύνδεσμο Claude · ASSIGNED Claude · AWAITING CI
+
+Branch `claude/connector-store-chat-20261230`. `mws_store_chat`, `mws_prepare_chat_message`. LAB NOT TESTED. [Checkpoint](CHANGES/2026-12-30-connector-store-chat.md)
