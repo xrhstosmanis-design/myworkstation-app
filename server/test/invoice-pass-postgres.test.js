@@ -452,4 +452,7 @@ test('pieces without asking: cups, lids and straws one by one, the rest only whe
   const pick = by => matchPhoto(doc, {items}, [{key: 'X', code: codeKey('A1'), name: line.name, card: 'ΚΑΠΑΚΙ ΠΟΜΠΕ', cardCode: '1', pieces: 1, by}]);
   assert.deepEqual([pick('PAST')[0].pieces, pick('PAST')[0].auto], [100, true]); assert.deepEqual([pick(undefined)[0].pieces, pick(undefined)[0].auto], [1, undefined], 'what the user chose stays');
   const mark = '400016542942036'; assert.equal(photoInvoice(doc, kioskMatch(doc, pick('PAST'), mark), {mark}).invoice.Lines[0].Want, 600);
+  const got = photoInvoice(doc, kioskMatch(doc, pick('PAST'), mark), {mark}).invoice.Lines[0]; assert.equal(got.Retail, 0.1, 'one lid sells at 0,10');
+  assert.equal(photoInvoice({...doc, lines: [{...line, known: false}]}, pick('PAST'), {}).invoice.Lines[0].Retail, 0.1); assert.equal(photoInvoice({...doc, lines: [{...line, known: false}]}, pick(undefined), {}).invoice.Lines[0].Retail, undefined, 'packs keep their price');
+  assert.equal(batchInput.safeParse({invoices: [photoInvoice(doc, kioskMatch(doc, pick('PAST'), mark), {mark}).invoice]}).success, true);
 });

@@ -30,7 +30,7 @@ const line = z.object({
   Name: text(200), Barcodes: z.array(text(120)).min(1).max(20), Qty: z.number().positive().max(1_000_000).refine(v => Math.abs(v * 1000 - Math.round(v * 1000)) < 1e-6), Total: money.refine(v => v > 0),
   Exact: z.boolean().optional(), InvText: z.string().max(300).optional(), Code: z.string().max(80).optional(), NoSale: z.boolean().optional(), VatRate: z.number().min(0).max(100).optional(), OldCost: z.number().positive().max(100_000).optional(),
   Kiosk: z.boolean().optional(), OldCosts: z.array(z.object({Name: text(200), Cost: z.number().positive().max(100_000)}).strict()).max(6).optional(),
-  Want: z.number().int().positive().max(100_000).optional(), Before: z.object({Name: text(200), Qty: z.number().int().positive().max(100_000)}).strict().optional()
+  Retail: z.number().positive().max(100).optional(), Want: z.number().int().positive().max(100_000).optional(), Before: z.object({Name: text(200), Qty: z.number().int().positive().max(100_000)}).strict().optional()
 }).strict();
 const invoice = z.object({
   Afm: z.string().regex(/^\d{9}$/), SupCode: z.string().regex(/^\d{1,9}$/).optional(), Label: text(200), Number: z.string().regex(/^\d{1,20}$/),

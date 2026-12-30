@@ -67,6 +67,12 @@ try {
   Must ((Read-Money '5,3') -eq 5.3 -and (Read-Money '5.30 €') -eq 5.3 -and $null -eq (Read-Money '5,333') -and $null -eq (Read-Money '0') -and $null -eq (Read-Money '-2') -and $null -eq (Read-Money 'α')) 'διαβάζει μόνο σωστές τιμές'
   $more = Merge-Dear $dear @([pscustomobject]@{ Name = 'ΜΟΥΣΤΟΚΟΥΛΟΥΡΟ 460ΓΡ'; Old = 2.65; New = 2.8; Sale = 5; Vat = 0.13; From = 'β' }, [pscustomobject]@{ Name = 'ΚΕΙΚ'; Old = 1; New = 1.1; Sale = 2; Vat = 0.13; From = 'γ' })
   Must ($more.Count -eq 2 -and $more[0].Old -eq 2.5 -and $more[0].New -eq 2.8) 'δεύτερη ακρίβυνση κρατά την πρώτη παλιά τιμή'
+  $cw = @(Merge-Dear @() @([pscustomobject]@{ Name = 'ΚΑΠΑΚΙ'; Old = 0.02; New = 0.02; Sale = 2; Want = 0.1; Vat = 0.24; From = 'δ' }))
+  Must ($cw.Count -eq 1 -and $cw[0].Sale -eq 2 -and (Same-Profit $cw[0]) -eq 0.1) 'καπάκι: προτείνει τη λιανική του ενός'
+  $cl1 = [pscustomobject]@{ Name = 'ΚΑΠΑΚΙ (20x100Τ)'; Code = 'ANCA00296'; Total = [decimal]9.9; Retail = 0.1; Kiosk = $true }; $cr = @{ 'Περιγραφή' = 'ΚΑΠΑΚΙ ΠΟΜΠΕ'; 'ΚΩΔ' = '77,ANCA00296'; 'Ποσότητα' = '600'; 'Σύνολο' = '9,90'; 'Σύνολο με ΦΠΑ' = '12,28'; 'Λιανική' = '2,00' }
+  $script:dearer = [ordered]@{}; $Supplier = 'VF PLUS'; $InvoiceNo = '1'; $InvoiceDate = '30/12/2026'; Note-Cup $cr (Cup-Line $cr @($cl1))
+  Must ($script:dearer['ΚΑΠΑΚΙ ΠΟΜΠΕ'].Want -eq 0.1 -and $script:dearer['ΚΑΠΑΚΙ ΠΟΜΠΕ'].Sale -eq 2) 'καπάκι σε τεμάχια: μπαίνει στη λίστα με 0,10'
+  $cr['Ποσότητα'] = '6'; Must (-not (Cup-Line $cr @($cl1))) 'καπάκι σε πακέτα: δεν προτείνει λιανική τεμαχίου'
   # Παράθυρο: τικ, νέα τιμή, «Αλλαγή τιμών». Στη θέση του Kiosk Manager ένα πρόγραμμα που απαντά ότι άλλαξε.
   $d = New-Install 'prices'; [IO.File]::WriteAllText("$root/mode", 'same'); Save-Dear $d $more
   [IO.File]::WriteAllText("$d/perasma.ps1", 'param([string]$File, [switch]$Auto, [switch]$Prices, [string]$Dir); $a = [IO.File]::ReadAllText((Join-Path $Dir $File)) | ConvertFrom-Json; [IO.File]::WriteAllText((Join-Path $Dir ("apotelesma-" + $File)), (@{ items = @(@{ Name = $a.Items[0].Name; Ok = ($a.Items[0].NewSale -eq 5.4 -and $a.Items[0].Sale -eq 5); Why = "λάθος τιμή" }); stop = ""; log = "αναφορά" } | ConvertTo-Json -Depth 4)); [IO.File]::WriteAllText((Join-Path $Dir ([IO.Path]::ChangeExtension("apotelesma-" + $File, ".txt"))), "ΑΛΛΑΞΕ: ΜΟΥΣΤΟΚΟΥΛΟΥΡΟ 460ΓΡ: 5 -> 5,4 €")', (New-Object Text.UTF8Encoding $true))

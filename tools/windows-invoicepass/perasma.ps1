@@ -385,7 +385,7 @@ function Answer-Price([int]$procId, $before, $line, $sale) {
   if (-not $new.Count) { return $false }
   if ($new.Count -ne 1 -or -not (Price-Question ([IpWin2]::Kids($new[0])))) { foreach ($n in $new) { Describe $n }; throw 'Το Kiosk Manager άνοιξε παράθυρο που δεν ξέρω. Δεν απάντησα.' }
   Yes-Price $new[0]
-  if ($line.NoSale) { Log '   Αναλώσιμο ή πρώτη ύλη, συνεχίζω' }
+  if ($line.NoSale -or $line.Retail) { Log '   Αναλώσιμο ή πρώτη ύλη, συνεχίζω' }
   elseif ($null -ne $sale -and $sale -le [decimal]0.02) { Log "   Λιανική $(Dec $sale) € στην κάρτα, συνεχίζω" }
   else { $script:dear += "$($line.Name): τιμή αγοράς πάνω από τη λιανική ($sale €)"; Log "   Τιμή αγοράς πάνω από τη λιανική ($sale €), δεν θα το τιμολογήσω" 'Yellow' }
   return $true
@@ -832,7 +832,21 @@ function Note-Rise($row, $line, $oldCost) {
   if (-not $rise) { return }
   $rn = "$($row['Περιγραφή'])".Trim(); Log "   ΑΚΡΙΒΥΝΕ: $rise" 'Yellow'; $script:rises[$rn] = "$rise [$Supplier $InvoiceNo, $InvoiceDate]"
   $rs = Num $row['Λιανική']
-  if (-not $line.NoSale -and $rs -gt [decimal]0.02) { $script:dearer[$rn] = @{ Name = $rn; Barcode = "$(@($line.Barcodes)[0])"; Old = [double]$oldCost; New = [double]([decimal]$line.Total / [decimal]$line.Qty); Sale = [double]$rs; Vat = [double][Math]::Round($vat1, 4); From = "$Supplier $InvoiceNo ($InvoiceDate)" } }
+  if (-not $line.NoSale -and -not $line.Retail -and $rs -gt [decimal]0.02) { $script:dearer[$rn] = @{ Name = $rn; Barcode = "$(@($line.Barcodes)[0])"; Old = [double]$oldCost; New = [double]([decimal]$line.Total / [decimal]$line.Qty); Sale = [double]$rs; Vat = [double][Math]::Round($vat1, 4); From = "$Supplier $InvoiceNo ($InvoiceDate)" } }
+}
+# Ποτήρι, καπάκι ή καλαμάκι που μπήκε ένα ένα: η γραμμή του τιμολογίου που του ανήκει, με ίδιο ποσό και ίδιο κωδικό ή όνομα. $null σε ό,τι άλλο.
+function Cup-Line($row, $lines) {
+  $q = Num $row['Ποσότητα']; $t = Num $row['Σύνολο']; if (-not $q -or -not $t -or ($t / $q) -gt [decimal]0.5) { return $null }
+  $keys = @("$($row['ΚΩΔ'])" -split '[,\s]+' | Where-Object { $_ } | ForEach-Object { Code-Key $_ })
+  $hit = @($lines | Where-Object { $_.Retail -and [Math]::Abs([decimal]$_.Total - $t) -le [decimal]0.01 -and (($_.Code -and $keys -contains (Code-Key "$($_.Code)")) -or (Plain "$($row['Περιγραφή'])") -eq (Plain "$($_.Name)")) })
+  if ($hit.Count -eq 1) { return $hit[0] }; return $null
+}
+# Η κάρτα έχει ακόμα λιανική πακέτου: τη βάζει στη λίστα με έτοιμη τη λιανική του ενός. Την αλλαγή την πατάει ο χρήστης.
+function Note-Cup($row, $line) {
+  $rs = Num $row['Λιανική']; $new = [decimal]$line.Retail; if (-not $rs -or $rs -le [decimal]0.02 -or (Same $rs $new)) { return }
+  $rn = "$($row['Περιγραφή'])".Trim(); $c = [double]((Num $row['Σύνολο']) / (Num $row['Ποσότητα'])); $vat1 = [decimal]0; if (Num $row['Σύνολο με ΦΠΑ']) { $vat1 = (Num $row['Σύνολο με ΦΠΑ']) / (Num $row['Σύνολο']) - 1 }
+  Log "   ΛΙΑΝΙΚΗ ΤΕΜΑΧΙΟΥ: $($rn): $(Dec $rs) -> $(Dec $new) €" 'Yellow'
+  $script:dearer[$rn] = @{ Name = $rn; Barcode = ''; Old = $c; New = $c; Sale = [double]$rs; Want = [double]$new; Vat = [double][Math]::Round($vat1, 4); From = "$Supplier $InvoiceNo ($InvoiceDate)" }
 }
 function Add-Line($win, [int]$procId, $line) {
   $count = (Lines-Of $win).Count
@@ -1122,6 +1136,7 @@ function Enter-Invoice($main, [int]$procId, $sup) {
   foreach ($r in $rows) {
     $sum += Num $r['Σύνολο']; $sale = Num $r['Λιανική']; $q = Num $r['Ποσότητα']; $g = Num $r['Σύνολο με ΦΠΑ']
     $own = @($Lines | Where-Object { $_.NoSale -and (Plain "$($r['Περιγραφή'])") -eq (Plain $(if ($_.Card) { $_.Card } else { $_.Name })) }).Count
+    $cup = Cup-Line $r $Lines; if ($cup) { Note-Cup $r $cup; $own = 1 }
     if (-not $own -and $sale -gt [decimal]0.02 -and $q -and ($g / $q) -gt $sale) { $low += "$($r['Περιγραφή']): κόστος με ΦΠΑ $([Math]::Round($g / $q, 3)), λιανική $sale"; $fix = Before-Fix $r $Lines; if ($fix) { $low[-1] += ". $fix" } }
     Log "   $($r['ΚΩΔ']) $($r['Περιγραφή']) | $($r['Ποσότητα']) | $($r['Σύνολο']) | λιανική $($r['Λιανική']) | απόθεμα $($r['Αποθήκη'])"
   }

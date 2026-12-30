@@ -150,6 +150,8 @@ export function searchCards(items, q, limit = 40) {
 // Πόσα τεμάχια έχει το πακέτο, όπως το γράφει το ίδιο το τιμολόγιο: (20x100Τ) = 100, (100ΤΕΜ) = 100, «48Τ (8ΤΜΧ/ΣΥΣΚ)» = 48 ή 8
 export const packSizes = name => [...new Set([...flat(name).matchAll(/(?<![\d.,])(?:\d+\s*[XΧ]\s*)?(\d{1,4})\s*(?:ΤΕΜ|ΤΜΧ|TΕM|TMX|TM|[TΤ])(?![A-ZΑ-Ω]|[.,]\s*\d)/g)].map(m => Number(m[1])).filter(n => n > 1 && n <= 5000))];
 const SERVED = /ΠΟΤΗΡ|ΚΑΠΑΚ|ΠΙΠΙΛΑ|ΚΑΛΑΜ|ΧΑΡΤΙΝΑ (?:ΜΟΝΟ|ΔΙΠΛΟ)|\d\s*ΟΖ|\d\s*OZ/;
+// Λιανική του ενός ποτηριού, καπακιού ή καλαμακιού (ιδιοκτήτης 30/12/2026). Το πρόγραμμα την προτείνει και ο χρήστης την πατάει.
+export const CUP_RETAIL = 0.1;
 // Τεμάχια χωρίς να ρωτά (ιδιοκτήτης 30/12/2026): ποτήρια, καπάκια και καλαμάκια μετριούνται πάντα ένα ένα, γιατί έτσι τα χρεώνει η συνταγή του καφέ.
 // Σε κάθε άλλο είδος μόνο όταν η αγορά βγαίνει πάνω από τη λιανική και ένα μόνο μέγεθος πακέτου του τιμολογίου δίνει λογική τιμή. Ό,τι διάλεξε ο χρήστης δεν αλλάζει.
 export function autoPieces(line, card, pieces = 1) {
@@ -272,12 +274,12 @@ export function photoInvoice(p, match, {why = [], barcodes = new Map(), twins = 
     const m = match[i]; if (l.net === 0) {stop.push(`έχει δώρο με μηδενική αξία: ${l.name}`); return;}
     // Το πρόχειρο το φτιάχνει το ίδιο το Kiosk Manager: κρατιούνται πάντα η κάρτα και τα τεμάχια της δικής του συσχέτισης (πακέτο ποτήρια = 100 τμχ), όχι όσα θυμόμαστε από παλιά τιμολόγια
     if (kiosk) {
-      cards.set(i, {kiosk: true, name: l.name, qty: Math.max(1, Math.round(l.quantity || 1)), net: l.net, sup: String(l.code).trim().slice(0, 80), vat: l.vatRate, before: m?.before ?? null, want: (m?.by === 'CHOICE' || m?.auto) && m.pieces > 1 && Number.isInteger(l.quantity * m.pieces) ? l.quantity * m.pieces : null, costs: [...(m?.card ? [m.card] : []), ...(m?.near ?? [])].filter(c => c.cost > 0).slice(0, 6).map(c => ({Name: c.name.slice(0, 200), Cost: c.cost}))}); return;
+      cards.set(i, {kiosk: true, name: l.name, qty: Math.max(1, Math.round(l.quantity || 1)), net: l.net, sup: String(l.code).trim().slice(0, 80), vat: l.vatRate, cup: SERVED.test(flat(l.name)), before: m?.before ?? null, want: (m?.by === 'CHOICE' || m?.auto) && m.pieces > 1 && Number.isInteger(l.quantity * m.pieces) ? l.quantity * m.pieces : null, costs: [...(m?.card ? [m.card] : []), ...(m?.near ?? [])].filter(c => c.cost > 0).slice(0, 6).map(c => ({Name: c.name.slice(0, 200), Cost: c.cost}))}); return;
     }
     if (m?.state !== 'FOUND') {stop.push(m?.state === 'CREATE' ? `θέλει νέο είδος: ${l.name}` : `δεν έχει κάρτα: ${l.name}`); return;}
     if (twins.has(m.card.name)) {stop.push(`υπάρχουν δύο κάρτες με το ίδιο όνομα: ${m.card.name}`); return;}
     const c = cards.get(m.card.name) ?? {name: m.card.name, code: m.card.code, qty: 0, net: 0, cost: m.card.cost ?? 0, sup: String(l.code ?? '').trim().slice(0, 80), vat: l.vatRate};
-    c.qty += (l.quantity ?? 0) * (m.pieces || 1); c.net += l.net ?? 0; c.kilos = (c.kilos ?? true) && Boolean(l.byWeight) && (m.pieces || 1) === 1; cards.set(m.card.name, c);
+    c.qty += (l.quantity ?? 0) * (m.pieces || 1); c.net += l.net ?? 0; c.cup = (c.cup ?? true) && !l.byWeight && SERVED.test(flat(l.name)); c.kilos = (c.kilos ?? true) && Boolean(l.byWeight) && (m.pieces || 1) === 1; cards.set(m.card.name, c);
   });
   if (stop.length) return {why: stop, ask, invoice: null};
   const rows = [...cards.values()].map(c => ({...c, total: r2(c.net)})), diff = r2(p.net - rows.reduce((s, c) => s + c.total, 0));
@@ -295,7 +297,7 @@ export function photoInvoice(p, match, {why = [], barcodes = new Map(), twins = 
   // Όχι όταν δύο γραμμές πάνε στην ίδια κάρτα: εκεί το πρόγραμμα τις ενώνει και το Kiosk Manager τις κρατά χωριστά.
   const plain = p.lines.length === rows.length;
   return {why: [], ask, invoice: {Afm: taxDigits(p.supplierTaxId), Label: (p.supplierName ?? 'Προμηθευτής').replace(/\s+/g, ' ').trim().slice(0, 200), Number: number, Date: `${d}/${m}/${y}`, Net: net, Vat: r2(gross - net), Gross: gross, ...(plain && goodMark(mark) ? {Mark: mark} : {}),
-    Lines: rows.map(c => c.kiosk ? {Name: c.name.replace(/\s+/g, ' ').trim().slice(0, 200), Kiosk: true, Barcodes: [c.sup], Code: c.sup, Qty: c.qty, Total: c.total, ...(good(c.vat) ? {VatRate: c.vat} : {}), ...(c.costs.length ? {OldCosts: c.costs} : {}), ...(c.want ? {Want: c.want} : {}), ...(c.before ? {Before: {Name: c.before.card.slice(0, 200), Qty: c.before.pieces}} : {})} : ({Name: c.name.trim().slice(0, 200), Exact: true, Barcodes: [...new Set([...(barcodes.get(c.name) ?? []), ...(/^(?!0+$)[\w-]{2,40}$/.test(c.code ?? '') ? [c.code] : []), c.name.trim().slice(0, 120)])].slice(0, 20), Qty: c.qty, Total: c.total, ...(c.sup ? {Code: c.sup} : {}), ...(good(c.vat) ? {VatRate: c.vat} : {}), ...(c.cost > 0 ? {OldCost: c.cost} : {})}))}};
+    Lines: rows.map(c => c.kiosk ? {Name: c.name.replace(/\s+/g, ' ').trim().slice(0, 200), Kiosk: true, Barcodes: [c.sup], Code: c.sup, Qty: c.qty, Total: c.total, ...(good(c.vat) ? {VatRate: c.vat} : {}), ...(c.costs.length ? {OldCosts: c.costs} : {}), ...(c.want ? {Want: c.want} : {}), ...(c.cup ? {Retail: CUP_RETAIL} : {}), ...(c.before ? {Before: {Name: c.before.card.slice(0, 200), Qty: c.before.pieces}} : {})} : ({Name: c.name.trim().slice(0, 200), Exact: true, Barcodes: [...new Set([...(barcodes.get(c.name) ?? []), ...(/^(?!0+$)[\w-]{2,40}$/.test(c.code ?? '') ? [c.code] : []), c.name.trim().slice(0, 120)])].slice(0, 20), Qty: c.qty, Total: c.total, ...(c.sup ? {Code: c.sup} : {}), ...(good(c.vat) ? {VatRate: c.vat} : {}), ...(c.cost > 0 ? {OldCost: c.cost} : {}), ...(c.cup && c.net / c.qty <= 0.5 ? {Retail: CUP_RETAIL} : {})}))}};
 }
 
 export async function preparePhoto(bytes) {
