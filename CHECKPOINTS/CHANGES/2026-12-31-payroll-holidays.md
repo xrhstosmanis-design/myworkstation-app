@@ -13,4 +13,5 @@ ASSIGNED Claude · `feat/payroll-holidays-20261230` · εντολή Χρήστο
 Καμία αλλαγή σχήματος. Η αξία 8ώρου μπαίνει στο υπάρχον JSON `terms` του `WorkforcePayTimeline`. Αλλάζουν τα υπολογισμένα ποσά Δεκεμβρίου όσων δούλεψαν 25–26/12, σε όλα τα καταστήματα.
 
 ## Έλεγχοι
+Δύο άσχετα τεστ (`backoffice-staff-company-{owner,inventory}-reports-ui`) είχαν σταθερή την 31/12/2026 και αποτύγχαναν σε κάθε PR από σήμερα· παίρνουν πλέον ημερομηνία από το ρολόι.
 `workforce-holidays.test.js`, `workforce-pay-timeline.test.js` σε PostgreSQL 16, οθόνη σε Chrome 1200 και 390 px με συνθετικά στοιχεία. Δεν έγινε LAB PASS. Merge μόνο με ρητό ναι. Rollback: revert του PR.
