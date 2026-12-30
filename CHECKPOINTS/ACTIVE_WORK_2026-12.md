@@ -2,6 +2,10 @@
 
 Συνέχεια του [`ACTIVE_WORK_2026.md`](ACTIVE_WORK_2026.md), που έφτασε τα ~460 KB και παραμένει **ανέπαφο ιστορικό** (358 εγγραφές έως 18/12/2026). Εφαρμογή του κοινού κανόνα συνέχειας στο [`COMMON_WORK_RULE.md`](../docs/roadmap/COMMON_WORK_RULE.md): όταν το Markdown μεγαλώσει, συνεχίζουμε σε νέο αρχείο με σύνδεσμο προς το προηγούμενο.
 
+## 30/12/2026 — ΑΑΔΕ «timologio»: XML με μία γραμμή ανά προϊόν (0 3601) · ASSIGNED Claude · AWAITING LAB
+
+Branch `claude/aade-timologio-rows-1798633164`. [Checkpoint](CHANGES/2026-12-30-aade-timologio-rows.md)
+
 ## 30/12/2026 — πρωτότυπα και γραμμές από την εφαρμογή «timologio» της ΑΑΔΕ (mydatapi.aade.gr) · ASSIGNED Claude · AWAITING LAB
 
 Branch `claude/aade-timologio-original-1798625460`. [Checkpoint](CHANGES/2026-12-30-aade-timologio-original.md)
