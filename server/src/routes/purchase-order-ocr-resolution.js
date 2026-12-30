@@ -305,7 +305,7 @@ router.post("/:orderId/ocr-lines/:lineId/create-product",async(req,res,next)=>{
           throw staffError(409,"INVOICE_PRODUCT_DUPLICATE_BARCODE",`Το barcode υπάρχει ήδη στο «${duplicate.name}». Χρησιμοποίησε αντιστοίχιση.`);
         }
       }
-      const nextSkuRows=await tx.$queryRaw`SELECT COALESCE(MAX(CASE WHEN "sku" ~ '^[0-9]+$' THEN "sku"::bigint END),10000)+1 AS "next" FROM "Product" WHERE "companyId"=${req.user.companyId}`;
+      const nextSkuRows=await tx.$queryRaw`SELECT COALESCE(MAX(CASE WHEN "sku" ~ '^[0-8]?[0-9]{1,6}$' THEN "sku"::bigint END),10000)+1 AS "next" FROM "Product" WHERE "companyId"=${req.user.companyId}`;
       const sku=String(nextSkuRows[0]?.next||10001);
       // Token-billed free goods (see purchase-order-unresolved-guard): cost unknown until paid.
       const tokenCost=pieceCost<0.03&&pieceCost<0.04*Number(body.salePrice||0);
