@@ -6,6 +6,10 @@
 
 Branch `feat/claude-store-permissions-20261230`. LAB NOT TESTED. [Checkpoint](CHANGES/2026-12-30-claude-store-permissions-usage.md)
 
+## 30/12/2026 — ΑΑΔΕ «timologio»: XML με μία γραμμή ανά προϊόν (0 3601) · ASSIGNED Claude · AWAITING LAB
+
+Branch `claude/aade-timologio-rows-1798633164`. [Checkpoint](CHANGES/2026-12-30-aade-timologio-rows.md)
+
 ## 30/12/2026 — πρωτότυπα και γραμμές από την εφαρμογή «timologio» της ΑΑΔΕ (mydatapi.aade.gr) · ASSIGNED Claude · AWAITING LAB
 
 Branch `claude/aade-timologio-original-1798625460`. [Checkpoint](CHANGES/2026-12-30-aade-timologio-original.md)

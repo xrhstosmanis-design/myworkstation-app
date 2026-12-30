@@ -79,3 +79,23 @@ test("AADE timologio rows are refused on any disagreement",()=>{
   assert.equal(parseAadeTimologioLines(doc(["1 22 ΚΡΙΤΣΙΝΙ 7 τμχ 0,95 0,00 6,65 13% 0,86 7,51"],"0,00 6,65 0,86 7,51 0,00"),1,{...totals,netAmount:6.66}),null);
   assert.equal(parseAadeTimologioLines(doc(["1 22 ΚΡΙΤΣΙΝΙ 7 τμχ 0,95 0,00 6,65 13% 0,86 7,51"],"0,00 6,65 0,86 7,51 0,00"),2,totals),null);
 });
+
+// 30/12/2026 (ΚΟΣΣΙΕΡΗ 0 3601 in production): the AADE XML has one line per printed row,
+// with quantity but no description, so several lines share a VAT rate.
+import {aadeTimologioGroups,aadeRowsMatch} from "../src/mydata-original.js";
+test("AADE per-row XML: groups per rate, and printed rows must equal the XML rows one by one",()=>{
+  const xmlLines=[{lineNumber:1,quantity:10,netValue:69,vatAmount:8.97,vatCategory:2},{lineNumber:2,quantity:10,netValue:76,vatAmount:9.88,vatCategory:2},
+    {lineNumber:3,quantity:1,netValue:6.05,vatAmount:1.45,vatCategory:1}];
+  const row={totalNet:151.05,totalVat:20.30};
+  assert.deepEqual(aadeTimologioGroups(xmlLines,row)?.map(g=>[g.rate,g.net,g.vat]),[[13,145,18.85],[24,6.05,1.45]]);
+  assert.equal(aadeTimologioGroups(xmlLines,{...row,totalNet:151.06}),null);
+  assert.equal(aadeTimologioGroups([{...xmlLines[0],description:"X"},...xmlLines.slice(1)],row),null);
+  assert.equal(aadeTimologioGroups([xmlLines[1],xmlLines[0],xmlLines[2]],row),null);
+  const printed=[{quantity:10,netAmount:69,vatAmount:8.97,vatRate:13},{quantity:10,netAmount:76,vatAmount:9.88,vatRate:13},{quantity:1,netAmount:6.05,vatAmount:1.45,vatRate:24}];
+  assert.equal(aadeRowsMatch(printed,xmlLines),true);
+  assert.equal(aadeRowsMatch([printed[1],printed[0],printed[2]],xmlLines),false);
+  assert.equal(aadeRowsMatch([{...printed[0],quantity:9},...printed.slice(1)],xmlLines),false);
+  assert.equal(aadeRowsMatch(printed.slice(0,2),xmlLines),false);
+  // One bare line per rate (no quantity) still matches by amounts.
+  assert.equal(aadeRowsMatch([printed[2]],[{lineNumber:1,netValue:6.05,vatAmount:1.45,vatCategory:1}]),true);
+});
