@@ -11,7 +11,15 @@ export const READ_INDEXES=Object.freeze([
     on:`("storeId","productId") WHERE "movementType"='PURCHASE_PACK_CORRECTION'`},
   // 30/12/2026: κάθε έλεγχος προχείρου ψάχνει το myDATA του· χωρίς ευρετήριο ξεδιπλώνεται όλο το XML του καταστήματος (~1 δευτ. ανά πρόχειρο).
   {name:'MyDataInboundDocument_draft_order_idx',table:'MyDataInboundDocument',
-    on:`(("rawPayload"->>'mydataDraftOrderId')) WHERE "rawPayload"->>'mydataDraftOrderId' IS NOT NULL`}
+    on:`(("rawPayload"->>'mydataDraftOrderId')) WHERE "rawPayload"->>'mydataDraftOrderId' IS NOT NULL`},
+  // 30/12/2026 (21:49–21:52): σύγκριση φωτογραφιών, τιμολόγια για InvoicePass και λίστα τιμολογίων διάβαζαν όλα τα έγγραφα
+  // και όλα τα myDATA του καταστήματος για κάθε τιμολόγιο (10–90 δευτ. το ένα) και καθυστερούσαν ταμεία και πωλήσεις.
+  {name:'PurchaseDocument_purchase_order_idx',table:'PurchaseDocument',
+    on:`("purchaseOrderId") WHERE "purchaseOrderId" IS NOT NULL`},
+  {name:'MyDataInboundDocument_draft_document_idx',table:'MyDataInboundDocument',
+    on:`(("rawPayload"->>'mydataDraftDocumentId')) WHERE "rawPayload"->>'mydataDraftDocumentId' IS NOT NULL`},
+  {name:'AiReaderJob_purchase_document_idx',table:'AiReaderJob',
+    on:`("purchaseDocumentId") WHERE "purchaseDocumentId" IS NOT NULL`}
 ]);
 
 export async function ensureReadIndexes(db,{indexes=READ_INDEXES,log=console}={}){
