@@ -30,9 +30,9 @@ Branch `fix/expense-mydata-amounts-20261230`. ΠΑΝΟΡΜΟΥ Αύγουστο�
 
 Branch `claude/impact-one-discount-1798615028`. Κυλικείο ΚΑΤ, 099913190 1ΠΠΛ 86141. [Checkpoint](CHANGES/2026-12-30-impact-one-discount.md)
 
-## 30/12/2026 — Βίντεο του Audit από τον σύνδεσμο Claude · ASSIGNED Claude · AWAITING CI
+## 30/12/2026 — Βίντεο του Audit από τον σύνδεσμο Claude · USER PASS για απόσπασμα με ώρα (Διαδόχου)
 
-Branch `claude/connector-video-audit-20261230`. `mws_video_events`, `mws_video_clip`. LAB NOT TESTED. [Checkpoint](CHANGES/2026-12-30-connector-video-audit.md)
+Branch `claude/connector-video-audit-20261230`. `mws_video_events`, `mws_video_clip`. Απόσπασμα από συμβάν: NOT TESTED. [Checkpoint](CHANGES/2026-12-30-connector-video-audit.md)
 
 ## 30/12/2026 — Επιβεβαίωση ίδιας κάρτας προμηθευτή από το Claude · ASSIGNED Claude · AWAITING LAB
 
@@ -1493,9 +1493,9 @@ Owner: σελίδα Claude. Branch `fix/invoicepass-kiosk-pieces-20261230`. Λε
 
 Owner: σελίδα Claude. Branch `fix/invoicepass-one-list-20261230`. Λεπτομέρειες: `CHECKPOINTS/CHANGES/2026-12-30-invoicepass-one-list.md`.
 
-## 30/12/2026 — Chat καταστήματος από τον σύνδεσμο Claude · ASSIGNED Claude · AWAITING CI
+## 30/12/2026 — Chat καταστήματος από τον σύνδεσμο Claude · USER PASS για ανάγνωση και αποστολή (Διαδόχου)
 
-Branch `claude/connector-store-chat-20261230`. `mws_store_chat`, `mws_prepare_chat_message`. LAB NOT TESTED. [Checkpoint](CHANGES/2026-12-30-connector-store-chat.md)
+Branch `claude/connector-store-chat-20261230`. `mws_store_chat`, `mws_prepare_chat_message`. Απάντηση και PDF: NOT TESTED. [Checkpoint](CHANGES/2026-12-30-connector-store-chat.md)
 
 ## 30/12/2026 — InvoicePass 1.21: τιμή μονάδας, μήνυμα για πρόχειρα, μνήμη τεμαχίων · CODE / AWAITING CI · LAB NOT TESTED
 
