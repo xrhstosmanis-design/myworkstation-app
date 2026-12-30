@@ -729,6 +729,10 @@ Branch `feat/ai-model-test-20261223`. Σύγκριση έως 3 μοντέλων
 Έλεγχος καταλόγου με `SHARE` αντί για `EXCLUSIVE` και Workforce χωρίς DDL όταν όλα υπάρχουν. [Checkpoint](CHANGES/2026-12-22-startup-locks-during-sales.md)
 
 
+## 30/12/2026 — Λιανική σε είδος με συμβολική χρέωση (0,01 €) · ASSIGNED Claude · AWAITING LAB
+
+Branch `claude/markup-near-gift-1798615000`. Όλα τα καταστήματα. [Checkpoint](CHANGES/2026-12-30-token-price-markup.md)
+
 ## 22/12/2026 — Αναγνώστης γραμμών alphapsifiaki.gr κεντρικά · AWAITING LAB
 
 Το alphapsifiaki δίνει σελίδα HTML αντί για PDF. Ο νέος τοπικός αναγνώστης διαβάζει τις γραμμές από τη σελίδα και τις δέχεται μόνο αν κάθε γραμμή ταιριάζει με το XML του myDATA. Αφορά τα Β 6363 και Β 6173 της Λυκόβρυσης. Το #4923 επιτρέπει τη «Συμπλήρωση» και σε πρόχειρα alphapsifiaki χωρίς PDF. Checkpoint: [`CHANGES/2026-12-22-alphapsifiaki-viewer-lines.md`](CHANGES/2026-12-22-alphapsifiaki-viewer-lines.md).

@@ -56,10 +56,11 @@ test("new, edit and inline purchase lines enforce the API markup range even on c
   calc(draft,"RETAIL");
   assert.equal(draft.fields.markupPercent.value,"19900.000");
   assert.equal(draft.fields.proposedSalePrice.value,"2.00");
+  assert.equal(draft.fields.markupPercent.max,"999999","token-billed piece");
   for(const input of inputs){
     assert.match(input,/\btype="number"/);
     assert.match(input,/\bmin="-100"/);
-    assert.match(input,/\bmax="10000"/);
+    assert.match(input,/\bmax="(10000|\$\{markupMax\(line\.markupPercent\)\})"/);
     assert.match(input,/\bstep="any"/);
   }
   draft.fields.unitCost.value="0.02";
