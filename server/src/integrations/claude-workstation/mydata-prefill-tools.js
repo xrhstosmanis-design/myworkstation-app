@@ -132,7 +132,8 @@ export const mydataPrefillConfirm = {
       const path = `/api/commerce/documents/mydata/orders/${encodeURIComponent(orderId)}/local-prefill`;
       const state = await call(grant, ctx, item.storeId, {method: 'GET', path, query: {storeId: item.storeId}});
       let lineCount = state.ok ? state.data?.lineCount ?? null : null, why = null;
-      if (state.ok && !lineCount && state.data?.eligible) {
+      // Μαζική δημιουργία: η λήψη πρωτοτύπων αργεί· γίνεται μετά με mws_prepare_mydata_prefill.
+      if (state.ok && !lineCount && state.data?.eligible && !(picked.drafts.length > MAX_XML_DRAFTS && state.data.source === 'PROVIDER_ORIGINAL')) {
         const f = await call(grant, ctx, item.storeId, {method: 'POST', path, body: {storeId: item.storeId}, timeout: 120_000});
         lineCount = f.ok ? f.data?.lineCount ?? 0 : 0; why = f.ok ? f.data?.prefillReason || null : f.message || null;
       }
