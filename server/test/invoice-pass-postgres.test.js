@@ -136,6 +136,8 @@ test('pass: remembers how many pieces the same code gave last time', () => {
   const p = x => ({supplierName: 'ALFA', supplierTaxId: '094043325', number: '6', date: '2026-12-29', net: x.net, vat: 3.19, gross: Math.round((x.net + 3.19) * 100) / 100, lines: [x]}), mark = '400001234567890';
   assert.deepEqual(withBefore(p(a), m, before)[0].before, {card: 'MINI ΚΡΟΥΑΣΑΝ ΜΗΛΟ', pieces: 117}); assert.equal(withBefore(p({...a, quantity: 10}), m, before)[0].before, undefined);
   const got = photoInvoice(p(a), kioskMatch(p(a), withBefore(p(a), m, before), mark), {mark}).invoice; assert.deepEqual([got.Lines[0].Qty, got.Lines[0].Before], [5, {Name: 'MINI ΚΡΟΥΑΣΑΝ ΜΗΛΟ', Qty: 117}]); assert.equal(batchInput.safeParse({invoices: [got]}).success, true);
+  // Πακέτο ποτήρια = 100 τμχ, όπως το όρισε ο χρήστης: το πρόγραμμα διορθώνει το πρόχειρο σε 200
+  const cups = p({...a, quantity: 2, net: 11.7}), set = pieces => photoInvoice(cups, [{state: 'FOUND', card: {name: 'ΠΟΤΗΡΙ 8OZ', code: '1', cost: 5.85}, near: [], pieces, by: 'CHOICE'}], {mark}).invoice; assert.equal(set(100).Lines[0].Want, 200); assert.equal(set(1).Lines[0].Want, undefined); assert.equal(batchInput.safeParse({invoices: [set(100)]}).success, true);
 });
 
 test('photos: pages of one invoice join, kilos become pieces', () => {

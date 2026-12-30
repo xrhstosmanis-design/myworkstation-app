@@ -257,7 +257,7 @@ export function photoInvoice(p, match, {why = [], barcodes = new Map(), twins = 
     const m = match[i]; if (l.net === 0) {stop.push(`έχει δώρο με μηδενική αξία: ${l.name}`); return;}
     // Το πρόχειρο το φτιάχνει το ίδιο το Kiosk Manager: κρατιούνται πάντα η κάρτα και τα τεμάχια της δικής του συσχέτισης (πακέτο ποτήρια = 100 τμχ), όχι όσα θυμόμαστε από παλιά τιμολόγια
     if (kiosk) {
-      cards.set(i, {kiosk: true, name: l.name, qty: Math.max(1, Math.round(l.quantity || 1)), net: l.net, sup: String(l.code).trim().slice(0, 80), vat: l.vatRate, before: m?.before ?? null, costs: [...(m?.card ? [m.card] : []), ...(m?.near ?? [])].filter(c => c.cost > 0).slice(0, 6).map(c => ({Name: c.name.slice(0, 200), Cost: c.cost}))}); return;
+      cards.set(i, {kiosk: true, name: l.name, qty: Math.max(1, Math.round(l.quantity || 1)), net: l.net, sup: String(l.code).trim().slice(0, 80), vat: l.vatRate, before: m?.before ?? null, want: m?.by === 'CHOICE' && m.pieces > 1 && Number.isInteger(l.quantity * m.pieces) ? l.quantity * m.pieces : null, costs: [...(m?.card ? [m.card] : []), ...(m?.near ?? [])].filter(c => c.cost > 0).slice(0, 6).map(c => ({Name: c.name.slice(0, 200), Cost: c.cost}))}); return;
     }
     if (m?.state !== 'FOUND') {stop.push(m?.state === 'CREATE' ? `θέλει νέο είδος: ${l.name}` : `δεν έχει κάρτα: ${l.name}`); return;}
     if (twins.has(m.card.name)) {stop.push(`υπάρχουν δύο κάρτες με το ίδιο όνομα: ${m.card.name}`); return;}
@@ -278,7 +278,7 @@ export function photoInvoice(p, match, {why = [], barcodes = new Map(), twins = 
   // Όχι όταν δύο γραμμές πάνε στην ίδια κάρτα: εκεί το πρόγραμμα τις ενώνει και το Kiosk Manager τις κρατά χωριστά.
   const plain = p.lines.length === rows.length;
   return {why: [], ask, invoice: {Afm: taxDigits(p.supplierTaxId), Label: (p.supplierName ?? 'Προμηθευτής').replace(/\s+/g, ' ').trim().slice(0, 200), Number: number, Date: `${d}/${m}/${y}`, Net: net, Vat: r2(gross - net), Gross: gross, ...(plain && goodMark(mark) ? {Mark: mark} : {}),
-    Lines: rows.map(c => c.kiosk ? {Name: c.name.replace(/\s+/g, ' ').trim().slice(0, 200), Kiosk: true, Barcodes: [c.sup], Code: c.sup, Qty: c.qty, Total: c.total, ...(good(c.vat) ? {VatRate: c.vat} : {}), ...(c.costs.length ? {OldCosts: c.costs} : {}), ...(c.before ? {Before: {Name: c.before.card.slice(0, 200), Qty: c.before.pieces}} : {})} : ({Name: c.name.trim().slice(0, 200), Exact: true, Barcodes: [...new Set([...(barcodes.get(c.name) ?? []), ...(/^(?!0+$)[\w-]{2,40}$/.test(c.code ?? '') ? [c.code] : []), c.name.trim().slice(0, 120)])].slice(0, 20), Qty: c.qty, Total: c.total, ...(c.sup ? {Code: c.sup} : {}), ...(good(c.vat) ? {VatRate: c.vat} : {}), ...(c.cost > 0 ? {OldCost: c.cost} : {})}))}};
+    Lines: rows.map(c => c.kiosk ? {Name: c.name.replace(/\s+/g, ' ').trim().slice(0, 200), Kiosk: true, Barcodes: [c.sup], Code: c.sup, Qty: c.qty, Total: c.total, ...(good(c.vat) ? {VatRate: c.vat} : {}), ...(c.costs.length ? {OldCosts: c.costs} : {}), ...(c.want ? {Want: c.want} : {}), ...(c.before ? {Before: {Name: c.before.card.slice(0, 200), Qty: c.before.pieces}} : {})} : ({Name: c.name.trim().slice(0, 200), Exact: true, Barcodes: [...new Set([...(barcodes.get(c.name) ?? []), ...(/^(?!0+$)[\w-]{2,40}$/.test(c.code ?? '') ? [c.code] : []), c.name.trim().slice(0, 120)])].slice(0, 20), Qty: c.qty, Total: c.total, ...(c.sup ? {Code: c.sup} : {}), ...(good(c.vat) ? {VatRate: c.vat} : {}), ...(c.cost > 0 ? {OldCost: c.cost} : {})}))}};
 }
 
 export async function preparePhoto(bytes) {

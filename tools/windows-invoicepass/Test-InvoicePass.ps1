@@ -106,6 +106,9 @@ try {
   # Αρνητικό κέρδος: προτείνει τα τεμάχια και την τιμή της προηγούμενης φοράς
   $bl = [pscustomobject]@{ Total = 24.55; Before = [pscustomobject]@{ Name = 'MINI ΚΡΟΥΑΣΑΝ ΜΗΛΟ'; Qty = 117 } }; $br = { param($q, $sale) @{ 'Περιγραφή' = 'MINI ΚΡΟΥΑΣΑΝ ΜΗΛΟ'; 'Ποσότητα' = $q; 'Σύνολο' = '24,55 €'; 'Σύνολο με ΦΠΑ' = '27,74 €'; 'Λιανική' = $sale } }
   Must ((Before-Fix (& $br '5' '0,60 €') @(, $bl)) -match 'ποσότητα 117, τιμή μονάδας 0[.,]209829' -and -not (Before-Fix (& $br '117' '0,60 €') @(, $bl)) -and -not (Before-Fix (& $br '5' '0,10 €') @(, $bl))) 'αρνητικό κέρδος: θυμάται τα τεμάχια της προηγούμενης φοράς'
+  Must ((Before-Qty (& $br '5' '0,60 €') @(, $bl)) -eq 117 -and -not (Before-Qty (& $br '117' '0,60 €') @(, $bl)) -and -not (Before-Qty (& $br '5' '9,00 €') @(, $bl))) 'διορθώνει τεμάχια μόνο σε αρνητικό κέρδος'
+  $pc = { param($n, $l, $r) @{ Name = $n; L = $l; R = $r; T = 10; B = 34 } }; $ok3 = @((& $pc 'α/α' 0 60), (& $pc 'c1' 60 94), (& $pc 'c2' 94 128), (& $pc 'ΚΩΔ' 128 200), (& $pc 'Περιγραφή' 200 400))
+  Must ((Pick-Edit $ok3).L -eq 60 -and -not (Pick-Edit @($ok3 | Select-Object -Skip 1)) -and -not (Pick-Edit @($ok3 | Where-Object { $_.Name -ne 'c1' })) -and -not (Pick-Edit @($ok3 | Where-Object { $_.Name -ne 'ΚΩΔ' }))) 'διόρθωση γραμμής: πατά μόνο το μολυβάκι, ποτέ το καλάθι'
   # Κάθε κατάστημα τον φάκελό του, και τα περασμένα που ανοίγει για να μάθει κωδικούς
   $k1 = Keep-Photo "$pf/a.jpg" 'ΚΥΛ. ΒΟΥΛΑΣ: 1/2.' "$root/foto"; $k2 = Keep-Photo "$pf/a.jpg" 'ΚΥΛ. ΒΟΥΛΑΣ: 1/2.' "$root/foto"
   Must ((Test-Path -LiteralPath $k1) -and $k1 -eq $k2 -and (Test-Path "$pf/a.jpg") -and (Split-Path (Split-Path (Split-Path $k1)) -Leaf) -eq 'ΚΥΛ. ΒΟΥΛΑΣ 1 2') 'η φωτογραφία αντιγράφεται στον φάκελο του καταστήματος'

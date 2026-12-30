@@ -1004,6 +1004,71 @@ function Match-Draft($rows, $list) {
 }
 
 # Όπως πέρασε το ίδιο είδος την προηγούμενη φορά (5 κιλά = 117 τεμάχια). '' όταν δεν το ξέρει ή όταν ούτε έτσι βγαίνει κέρδος.
+function Before-Qty($r, $list) {
+  $n = Plain "$($r['Περιγραφή'])"; $q = Num $r['Ποσότητα']; $t = Num $r['Σύνολο']; $g = Num $r['Σύνολο με ΦΠΑ']; $sale = Num $r['Λιανική']
+  $b = @($list | Where-Object { $_.Before -and (Plain ([string]$_.Before.Name)) -eq $n -and [Math]::Abs($t - [decimal]$_.Total) -le [decimal]0.06 }); if ($b.Count -ne 1) { return 0 }
+  $k = [decimal]$b[0].Before.Qty; if ($k -le 0 -or $k -eq $q -or $sale -le [decimal]0.02 -or -not $q -or ($g / $q) -le $sale -or ($g / $k) -gt $sale) { return 0 }
+  return $k
+}
+# Το μολυβάκι «Διόρθωση εγγραφής» μιας γραμμής: α/α, μολυβάκι, καλάθι, ΚΩΔ (βίντεο ιδιοκτήτη 30/12/2026). Σε κάθε άλλη διάταξη δεν πατά τίποτα, γιατί δίπλα είναι το καλάθι.
+function Pick-Edit($cells) {
+  $k = @($cells | Where-Object { $_.Name -eq 'ΚΩΔ' }); if ($k.Count -ne 1) { return $null }
+  $x = @($cells | Where-Object { $_.R -le ($k[0].L + 3) -and ($_.R - $_.L) -ge 12 -and ($_.B - $_.T) -ge 8 } | Sort-Object { $_.L })
+  if ($x.Count -ne 3 -or $x[0].Name -notmatch '^\s*[αa]\s*/\s*[αa]\s*$') { return $null }
+  $w = @($x | ForEach-Object { $_.R - $_.L }); if ($w[1] -ge $w[0] -or $w[2] -ge $w[0] -or [Math]::Abs($w[1] - $w[2]) -gt 12) { return $null }
+  return $x[1]
+}
+# Αλλάζει τεμάχια και τιμή μονάδας μιας γραμμής του πρόχειρου, με την ίδια αξία. '' αν έγινε, αλλιώς ο λόγος και η γραμμή μένει όπως ήταν.
+function Edit-Line($win, [int]$procId, $line, [decimal]$qty) {
+  $key = Plain ([string]$line.Card); $row = @((Grid $win 'Ποσότητα') | Where-Object { (Plain "$($_.Cells['Περιγραφή'])") -eq $key }); if ($row.Count -ne 1) { return 'δεν βρήκα μία γραμμή' }
+  $p = $null; if ($row[0].El.TryGetCurrentPattern([Windows.Automation.ScrollItemPattern]::Pattern, [ref]$p)) { try { $p.ScrollIntoView() } catch { }; Start-Sleep -Milliseconds 300 }
+  $cells = @($row[0].El.FindAll($TS::Children, [Windows.Automation.Condition]::TrueCondition) | ForEach-Object { $r = $_.Current.BoundingRectangle; if (-not $r.IsEmpty) { @{ Name = $_.Current.Name; L = $r.Left; T = $r.Top; R = $r.Right; B = $r.Bottom } } })
+  $pen = Pick-Edit $cells
+  if (-not $pen) { Log '   Δεν είμαι σίγουρος για το μολυβάκι της γραμμής. Τα κελιά:' 'Yellow'; foreach ($c in ($cells | Sort-Object { $_.L })) { Log "      '$($c.Name)' $([int]$c.L)-$([int]$c.R)" }; return 'δεν είμαι σίγουρος για το μολυβάκι' }
+  if (-not [IpWin2]::Front($win)) { throw 'Δεν ήρθε μπροστά η φόρμα.' }
+  $before = Mine $procId
+  if (-not [IpWin2]::ClickPid([uint32]$procId, [int](($pen.L + $pen.R) / 2), [int](($pen.T + $pen.B) / 2))) { return 'κάτι είναι πάνω από το μολυβάκι' }
+  $new = @(); for ($i = 0; $i -lt 10 -and -not $new.Count; $i++) { Start-Sleep -Milliseconds 400; $new = Fresh $procId $before }
+  if (-not $new.Count) { return 'δεν άνοιξε η διόρθωση της γραμμής' }
+  $d = $new[0]; $k = [IpWin2]::Kids($d)
+  if ($new.Count -ne 1 -or -not @($k | Where-Object { $_.Text.Trim() -eq 'Διόρθωση εγγραφής παραγγελίας' }).Count) { foreach ($n in $new) { Describe $n }; throw 'Άνοιξε άλλο παράθυρο αντί για τη διόρθωση της γραμμής. Δεν απάντησα.' }
+  # Η ερώτηση «τιμή αγοράς πάνω από λιανική» μπορεί να βγει ενδιάμεσα, όσο υπάρχει μόνο η μία αλλαγή. Το τελικό κόστος ελέγχεται παρακάτω, πριν από την τιμολόγηση.
+  $known = Mine $procId; $ask = { $n = Fresh $procId $known; if ($n.Count) { if ($n.Count -ne 1 -or -not (Price-Question ([IpWin2]::Kids($n[0])))) { foreach ($x in $n) { Describe $x }; throw 'ΑΓΝΩΣΤΟ: Το Kiosk Manager άνοιξε παράθυρο που δεν ξέρω. Δεν απάντησα.' }; Yes-Price $n[0] } }
+  $why = ''; $press = 'Επιστροφή'; $total = [decimal]$line.Total; $price = [Math]::Round($total / $qty, 6)
+  if (-not @($k | Where-Object { Has-Name $_.Text ([string]$line.Card) }).Count) { $why = 'άλλο είδος στο παράθυρο' }
+  if (-not $why) {
+    try {
+      $sale = (Field $k '(Νέα) Λιανική:').Text; foreach ($z in 'Έκπτωση1 (%):', 'Έκπτωση2 (%):', 'Έκπτωση3 (%):', 'σύνολο ΕΦΚ:') { if (Num (Field $k $z).Text) { throw "έχει $z" } }
+      if (-not [IpWin2]::Front($d)) { throw 'δεν ήρθε μπροστά το παράθυρο' }
+      Type-In $d (Field $k 'Τιμή μονάδος:') (Dec $price) '{TAB}'; & $ask
+      Type-In $d (Field ([IpWin2]::Kids($d)) 'Ποσότητα:') (Dec $qty) '{TAB}'; & $ask
+      for ($i = 0; $i -lt 10; $i++) { $k = [IpWin2]::Kids($d); $q = Num (Field $k 'Ποσότητα:').Text; $t = Num (Field $k 'Σύνολο:').Text; if ($q -eq $qty -and [Math]::Abs($t - $total) -le [decimal]0.01) { break }; Start-Sleep -Milliseconds 400; & $ask }
+      if ($q -ne $qty -or [Math]::Abs($t - $total) -gt [decimal]0.01) { throw "διάβασα ποσότητα $q και σύνολο $t" }
+      if ((Num (Field $k '(Νέα) Λιανική:').Text) -ne (Num $sale)) { throw 'άλλαξε η λιανική' }
+      $press = 'Καταχώρηση'
+    } catch { if ($_.Exception.Message -like 'ΑΓΝΩΣΤΟ:*') { throw }; $why = $_.Exception.Message }
+  }
+  $b = @([IpWin2]::Kids($d) | Where-Object { $_.Cls -like '*.BUTTON.*' -and $_.On -and $_.Text.Trim() -eq $press }); if ($b.Count -ne 1) { throw "Δεν βρήκα το «$press» στη διόρθωση της γραμμής." }
+  Safe-Press $b[0]
+  for ($i = 0; $i -lt 15; $i++) { Start-Sleep -Milliseconds 400; & $ask; if (-not [IpWin2]::IsWindowVisible($d)) { break } }
+  if ([IpWin2]::IsWindowVisible($d)) { throw 'Το παράθυρο διόρθωσης της γραμμής δεν έκλεισε.' }
+  if ($why) { return $why }
+  for ($i = 0; $i -lt 8; $i++) {
+    Start-Sleep -Milliseconds 400; $now = @((Lines-Of $win) | Where-Object { (Plain "$($_['Περιγραφή'])") -eq $key })
+    if ($now.Count -eq 1 -and (Num $now[0]['Ποσότητα']) -eq $qty -and [Math]::Abs((Num $now[0]['Σύνολο']) - $total) -le [decimal]0.01) { return '' }
+  }
+  throw "ΑΚΡΗ: $($line.Card): άλλαξα τα τεμάχια, αλλά η γραμμή δεν δείχνει $qty τεμάχια και $total €. Έλεγξέ την."
+}
+# Τεμάχια που όρισε ο χρήστης για τον κωδικό (πακέτο ποτήρια = 100), ή όσα πέρασαν την προηγούμενη φορά όταν το κέρδος βγαίνει αρνητικό
+function Fix-Pieces($win, [int]$procId, $list) {
+  foreach ($line in @($list | Where-Object { $_.Kiosk -and $_.Card })) {
+    $r = Line-Hit (Lines-Of $win) $line; if ($r.Count -ne 1) { continue }; $q = Num $r[0]['Ποσότητα']
+    $to = $(if ($line.Want) { [decimal]$line.Want } else { [decimal](Before-Qty $r[0] $list) }); if ($to -le 0 -or $to -eq $q) { continue }
+    $why = Edit-Line $win $procId $line $to
+    if ($why) { Log "   Δεν άλλαξα τα τεμάχια στο $($line.Card): $why" 'Yellow'; if ($line.Want) { throw "ΑΚΡΗ: $($line.Card): γράψε ποσότητα $to, τιμή μονάδας $(Dec ([Math]::Round([decimal]$line.Total / $to, 6))), σύνολο $($line.Total) ($why)" }; continue }
+    $line.Qty = $to; Log "ΔΙΟΡΘΩΣΑ ΤΕΜΑΧΙΑ: $($line.Card): $(Dec $q) σε $(Dec $to), $(Dec ([Math]::Round([decimal]$line.Total / $to, 6))) € το ένα" 'Green'
+  }
+}
 function Before-Fix($r, $list) {
   $n = Plain "$($r['Περιγραφή'])"; $q = Num $r['Ποσότητα']; $t = Num $r['Σύνολο']; $g = Num $r['Σύνολο με ΦΠΑ']; $sale = Num $r['Λιανική']
   $b = @($list | Where-Object { $_.Before -and (Plain ([string]$_.Before.Name)) -eq $n -and [Math]::Abs($t - [decimal]$_.Total) -le [decimal]0.06 }); if ($b.Count -ne 1) { return '' }
@@ -1024,6 +1089,7 @@ function Enter-Invoice($main, [int]$procId, $sup) {
   $rows = Lines-Of $win
   $left = Match-Draft $rows $Lines
   if ($left) { throw "ΑΚΡΗ: Το πρόχειρο έχει γραμμή που δεν είναι του τιμολογίου: $left" }
+  Fix-Pieces $win $procId $Lines
   $miss = @()
   foreach ($line in $Lines) {
     if ($line.Kiosk -and -not $line.Card) { $miss += $line; continue }
