@@ -51,7 +51,7 @@ export const mydataPrefillTools = [
           lineCount: d.lineCount ?? null, hasOriginalPdf: Boolean(d.hasOriginalPdf), ...(d.source ? {source: d.source} : {}), eligible: d.eligible === true, ...(d.why ? {why: d.why} : {})});
       }
       const ok = rows.filter(r => r.eligible);
-      if (!ok.length) return {ok: false, reason: 'Κανένα κενό πρόχειρο myDATA με αποθηκευμένο πρωτότυπο.', rows};
+      if (!ok.length) return {ok: false, reason: 'Κανένα κενό πρόχειρο myDATA με διαθέσιμο πρωτότυπο.', rows};
       const c = ctx.confirmations.create(grant, {action: 'MYDATA_PREFILL', storeId, payload: {orderIds: ok.map(r => r.orderId), local: true}});
       return {ok: true, action: 'Συμπλήρωση γραμμών από το πρωτότυπο myDATA (τοπικά, χωρίς βοηθό)', storeId, drafts: ok, notAllowed: rows.filter(r => !r.eligible),
         charge: 'Καμία χρέωση βοηθού/wallet.',
