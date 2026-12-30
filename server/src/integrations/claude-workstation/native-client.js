@@ -8,6 +8,8 @@ const DELETE_ALLOWED = [
   /^\/api\/price-checker\/stores\/[A-Za-z0-9_-]{1,180}\/shelf-checks\/\d{6,18}$/,
 ];
 // PUT μόνο για την καταγραφή τιμής καρτελακιού ραφιού και τη διάταξη πλήκτρων POS (με expectedVersion).
+// Δυαδική απάντηση μόνο για συνημμένο μηνύματος του Chat καταστήματος.
+const CHAT_FILE_ALLOWED = /^\/api\/store-chat\/stores\/[A-Za-z0-9_-]{1,180}\/messages\/[A-Za-z0-9_.%:-]{1,200}\/attachment$/;
 const PUT_ALLOWED = [/^\/api\/price-checker\/stores\/[A-Za-z0-9_-]{1,180}\/shelf-checks$/, /^\/api\/store-pos\/stores\/[A-Za-z0-9_-]{1,180}\/layout$/];
 
 // Calls ONLY allowlisted native MyWorkStation routes on the same process,
@@ -15,11 +17,12 @@ const PUT_ALLOWED = [/^\/api\/price-checker\/stores\/[A-Za-z0-9_-]{1,180}\/shelf
 // checks, BackofficeStaff grant/store enforcement, modules, licensing)
 // therefore decides exactly as in the normal screens. No generic URL access.
 export function createNativeClient({nativeOrigin, fetchImpl = fetch, timeoutMs = 30_000}) {
-  return async function call(grant, {method, path, query, body, storeId, authorization, terminalPos, maxBytes = MAX_BYTES, timeout}) {
+  return async function call(grant, {method, path, query, body, storeId, authorization, terminalPos, maxBytes = MAX_BYTES, timeout, chatFile = false}) {
     if (!['GET', 'POST', 'PATCH', 'PUT', 'DELETE'].includes(method) || typeof path !== 'string' || !path.startsWith('/api/')) fail('MWS_TOOL_INVALID', 500);
     // DELETE/PUT μόνο σε ρητά επιτρεπόμενες διαδρομές (ο native έλεγχος αποφασίζει δικαιώματα/κατάσταση).
     if (method === 'DELETE' && !DELETE_ALLOWED.some(r => r.test(path))) fail('MWS_TOOL_INVALID', 500);
     if (method === 'PUT' && !PUT_ALLOWED.some(r => r.test(path))) fail('MWS_TOOL_INVALID', 500);
+    if (chatFile && (method !== 'GET' || !CHAT_FILE_ALLOWED.test(path))) fail('MWS_TOOL_INVALID', 500);
     const url = new URL(path, nativeOrigin);
     if (url.origin !== nativeOrigin) fail('MWS_TOOL_INVALID', 500);
     for (const [k, v] of Object.entries(query || {})) if (v !== undefined && v !== null && v !== '') url.searchParams.set(k, String(v));
@@ -41,6 +44,12 @@ export function createNativeClient({nativeOrigin, fetchImpl = fetch, timeoutMs =
       response = await fetchImpl(url, {method, headers, body: body === undefined ? undefined : JSON.stringify(body),
         redirect: 'manual', signal: AbortSignal.timeout(Number.isFinite(timeout) ? Math.min(Math.max(timeout, 1_000), 180_000) : timeoutMs)});
     } catch {fail('MWS_NATIVE_UNAVAILABLE', 503);}
+    const type = String(response.headers?.get?.('content-type') || '').split(';')[0];
+    if (chatFile && response.ok && type !== 'application/json') {
+      const bytes = Buffer.from(await response.arrayBuffer());
+      if (bytes.length > Math.min(maxBytes, 32 * 1024 * 1024)) fail('MWS_RESULT_TOO_LARGE', 422);
+      return {ok: true, status: response.status, bytes, mimeType: type};
+    }
     const raw = await response.text();
     if (Buffer.byteLength(raw) > Math.min(maxBytes, 32 * 1024 * 1024)) fail('MWS_RESULT_TOO_LARGE', 422);
     let data = null;
