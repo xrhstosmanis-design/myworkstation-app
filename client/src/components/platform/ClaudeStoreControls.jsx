@@ -1,7 +1,7 @@
 import React,{useEffect,useRef,useState} from "react";
 
 // Super Admin (30/12/2026): τι επιτρέπεται να κάνει το Claude σε αυτό το κατάστημα και πώς το χρησιμοποιούν.
-const when=value=>value?new Date(value).toLocaleString("el-GR",{timeZone:"Europe/Athens",day:"2-digit",month:"2-digit",year:"numeric",hour:"2-digit",minute:"2-digit"}):"—";
+const when=value=>value?new Date(value).toLocaleString("el-GR",{timeZone:"Europe/Athens",day:"2-digit",month:"2-digit",year:"numeric",hour:"2-digit",minute:"2-digit",hour12:false}):"—";
 const OUTCOME={OK:"Έγινε",FAILED:"Δεν ολοκληρώθηκε",DENIED:"Δεν επιτράπηκε"};
 
 export default function ClaudeStoreControls({base,request,moduleActive}){
