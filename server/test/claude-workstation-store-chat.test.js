@@ -30,7 +30,7 @@ test('chat of a day: oldest first, Greek time, search without accents, nothing w
 test('photos come as pictures; a missing one is named', async () => {
   const f = fake(), r = await callClaudeTool(grant, 'mws_store_chat', {storeId: 'st1', messageIds: ['m2', 'bad']}, f.ctx);
   assert.equal(r._content.length, 1); assert.equal(r._content[0].mimeType, 'image/jpeg'); assert.deepEqual(r.files.map(x => x.shown), [true, false]);
-  assert.ok(f.calls.every(c => c.chatFile === true));
+  assert.ok(f.calls.every(c => c.binary === true));
 });
 
 test('message: preview sends nothing, confirm sends exactly the previewed text once', async () => {
@@ -56,9 +56,9 @@ test('unclear send is not repeated; read-only staff and bad input are refused', 
 
 test('file bytes only from the chat attachment route; the day filter is in the native query', async () => {
   const client = createNativeClient({nativeOrigin: 'http://127.0.0.1:1', fetchImpl: async () => new Response(PNG, {headers: {'content-type': 'image/png'}})});
-  const r = await client(grant, {method: 'GET', path: '/api/store-chat/stores/st1/messages/chat-1-a.b/attachment', chatFile: true});
+  const r = await client(grant, {method: 'GET', path: '/api/store-chat/stores/st1/messages/chat-1-a.b/attachment', binary: true});
   assert.deepEqual(r.bytes, PNG);
-  await assert.rejects(client(grant, {method: 'GET', path: '/api/stores', chatFile: true}), e => e.code === 'MWS_TOOL_INVALID');
+  await assert.rejects(client(grant, {method: 'GET', path: '/api/stores', binary: true}), e => e.code === 'MWS_TOOL_INVALID');
   const route = await readFile(new URL('../src/routes/store-chat.js', import.meta.url), 'utf8');
   assert.match(route, /candidate\."createdAt">=\(\$\{dayFrom\}::timestamptz AT TIME ZONE 'UTC'\)/);
 });

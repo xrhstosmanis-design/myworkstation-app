@@ -38,7 +38,7 @@ export const storeChatTools = [
         if (!Array.isArray(messageIds) || !messageIds.length || messageIds.length > MAX_FILES || messageIds.some(id => typeof id !== 'string' || !MESSAGE_ID.test(id))) bad();
         const files = [], content = [];
         for (const id of new Set(messageIds)) {
-          const r = await call(grant, ctx, storeId, {method: 'GET', path: `${base(storeId)}/${encodeURIComponent(id)}/attachment`, chatFile: true, maxBytes: 16 * 1024 * 1024});
+          const r = await call(grant, ctx, storeId, {method: 'GET', path: `${base(storeId)}/${encodeURIComponent(id)}/attachment`, binary: true, maxBytes: 16 * 1024 * 1024});
           if (!r.ok) {files.push({messageId: id, shown: false, reason: failure(r).reason}); continue;}
           // Το Προσωπικό με δικαίωμα ανάγνωσης παίρνει JSON αντί για αρχείο.
           const inline = r.bytes ? null : /^data:([^;,]+);base64,(.+)$/s.exec(String(r.data?.dataUrl || ''));
