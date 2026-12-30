@@ -430,6 +430,33 @@ export function entersoftLinesWithFees(xml){
   }
   return merged.map((line,index)=>({...line,lineNumber:index+1}));
 }
+// 30/12/2026: the AADE «timologio» XML has one line per printed row (quantity, net, VAT, no
+// description/code), so several lines share a VAT rate. Groups are their sums per rate; the printed
+// rows must then equal these lines one by one (see aadeRowsMatch).
+export function aadeTimologioGroups(lines,row){
+  const cents=value=>Math.round(Number(value)*100);
+  if(!Array.isArray(lines)||!lines.length||lines.length>250)return null;
+  const groups=[];
+  for(const [index,line] of lines.entries()){
+    const rate=invoiceVatRates.get(line.vatCategory);
+    if(line.lineNumber!==index+1||line.description||line.itemCode||rate===undefined
+      ||line.netValue==null||line.vatAmount==null||cents(line.netValue)<=0||cents(line.vatAmount)<0)return null;
+    const group=groups.find(item=>item.rate===rate);
+    if(group){group.net=(cents(group.net)+cents(line.netValue))/100;group.vat=(cents(group.vat)+cents(line.vatAmount))/100}
+    else groups.push({rate,net:Number(line.netValue),vat:Number(line.vatAmount),category:line.vatCategory});
+  }
+  const sum=key=>groups.reduce((total,group)=>total+cents(group[key]),0);
+  return sum('net')===cents(row.totalNet)&&sum('vat')===cents(row.totalVat)?groups:null;
+}
+export function aadeRowsMatch(printed,lines){
+  const cents=value=>Math.round(Number(value)*100);
+  return Array.isArray(printed)&&printed.length===lines.length&&printed.every((line,index)=>{
+    const xml=lines[index];
+    return cents(line.netAmount)===cents(xml.netValue)&&cents(line.vatAmount)===cents(xml.vatAmount)
+      &&line.vatRate===invoiceVatRates.get(xml.vatCategory)
+      &&(xml.quantity==null||Math.round(Number(xml.quantity)*1000)===Math.round(Number(line.quantity)*1000));
+  });
+}
 export function entersoftAggregateGroups(lines,row){
   const cents=value=>Math.round(Number(value)*100);
   if(!Array.isArray(lines)||!lines.length||lines.length>4)return null;
@@ -491,7 +518,9 @@ export async function readAggregateOriginal(row,attachment){
     const xml=row.rawPayload?.xml??row.xml;
     const provider=new URL(originalDownloadUrl(xml,row.issuerVat));
     // 29/12/2026: e-invoicing originals may also carry a recType 2 fee row (e.g. 094173365 ΤΙΜ 20254).
-    const groups=entersoftAggregateGroups(provider.hostname==='e-invoicing.gr'?entersoftLinesWithFees(xml):invoiceDetailLines(xml),row);
+    const aade=provider.hostname==='mydatapi.aade.gr';
+    const groups=aade?aadeTimologioGroups(invoiceDetailLines(xml),row)
+      :entersoftAggregateGroups(provider.hostname==='e-invoicing.gr'?entersoftLinesWithFees(xml):invoiceDetailLines(xml),row);
     if(!groups)return null;
     const epsilon8=provider.hostname==='epsilondigital.epsilonnet.gr'&&/:8\/pdf$/.test(provider.pathname);
     const parser=provider.hostname==='e-invoicing.gr'?parseEntersoftReturnLines
@@ -525,6 +554,7 @@ export async function readAggregateOriginal(row,attachment){
       if(lines.reduce((t,l)=>t+cents(l.netAmount),0)!==cents(group.net)||lines.reduce((t,l)=>t+cents(l.vatAmount),0)!==cents(group.vat))return null;
     }
     if(preview.lines.some(line=>!groups.some(group=>group.rate===line.vatRate)))return null;
+    if(aade&&!aadeRowsMatch(preview.lines,invoiceDetailLines(xml)))return null;
     return {...preview,groups,canPrefill:true};
   }catch{return null}
 }
@@ -1163,7 +1193,7 @@ export async function prefillMyDataDraftFromXml(db,{companyId,storeId,orderId,ac
 // 25/12/2026: version of the local PDF line readers. Raise it whenever a reader is added or widened,
 // so empty drafts whose PDF was stored before that reader existed are retried once, automatically,
 // by the myDATA sync (also the 15′ sweep) — not by hand.
-export const LOCAL_PDF_READERS_VERSION='2026-12-30-impact-one-discount';
+export const LOCAL_PDF_READERS_VERSION='2026-12-30-aade-timologio-rows';
 export async function prefillStoredMyDataDraft(db,{companyId,storeId,orderId,actorId,operatorId=null},verify){
   return db.$transaction(async tx=>{
     await verify(tx);
@@ -1348,7 +1378,8 @@ async function prefillReviewDraft(tx,row,job,companyId,storeId,orderId,supplierI
   if(!viewerLines&&source.rawPayload.source==='AADE_MYDATA_PRODUCTION'&&/^(?:1\.1|5\.[12])$/.test(String(source.invoiceType))&&!aggregatePdf
     &&diagnostics.prefillSource!=='PROVIDER_PDF'
     // 29/12/2026: same groups as readAggregateOriginal (e-invoicing fee rows fold into their VAT group, ΤΙΜ 20254).
-    &&entersoftAggregateGroups(source.rawPayload.xml.includes('://e-invoicing.gr/')?entersoftLinesWithFees(source.rawPayload.xml):xmlLines,source)
+    &&(/:\/\/mydatapi\.aade\.gr\/myDATA\/TimologioQR\/ViewTimologioAade\?/.test(source.rawPayload.xml)?aadeTimologioGroups(xmlLines,source)
+      :entersoftAggregateGroups(source.rawPayload.xml.includes('://e-invoicing.gr/')?entersoftLinesWithFees(source.rawPayload.xml):xmlLines,source))
     &&/:\/\/(?:e-invoicing\.gr|vs\.gr|epsilondigital\.epsilonnet\.gr|einvoice\.s1ecos\.gr|epsilondigital-3rdpartd\.epsilonnet\.gr|mydatapi\.aade\.gr)\//.test(source.rawPayload.xml)){
     const [original]=await tx.$queryRaw`SELECT a."checksum",a."contentData" FROM "DocumentAttachment" a JOIN "DocumentInbox" i
       ON i."attachmentId"=a."id" AND i."companyId"=a."companyId" AND i."storeId"=a."storeId"
