@@ -3,7 +3,7 @@ import {Mic, Square, X} from "lucide-react";
 import {createVoiceInput, speechRecognitionConstructor} from "./voice-input.js";
 import "./voice-input.css";
 
-export default function VoiceInputControls({value = "", onChange, onActiveChange, disabled = false, contextKey = "", maxLength = 600}) {
+export default function VoiceInputControls({value = "", onChange, onActiveChange, disabled = false, contextKey = "", maxLength = 600, compact = false}) {
   const [state, setState] = useState({status: "idle", preview: "", error: ""});
   const controller = useRef(null), callbacks = useRef({onChange, onActiveChange});
   callbacks.current = {onChange, onActiveChange};
@@ -22,6 +22,12 @@ export default function VoiceInputControls({value = "", onChange, onActiveChange
     return () => { document.removeEventListener("visibilitychange", hide); current.dispose(); if (controller.current === current) controller.current = null; };
   }, [contextKey, maxLength]);
   useEffect(() => { if (disabled) controller.current?.cancel(); }, [disabled]);
+  if (compact) return <button type="button" className="mws-voice-input-compact" aria-label={active ? "Διακοπή φωνητικής εισαγωγής" : "Φωνητική εισαγωγή"}
+    title={state.error || (active ? "Ακούω — πάτα για διακοπή" : "Φωνητική εισαγωγή")} aria-pressed={active}
+    disabled={disabled || !Recognition || state.status === "processing"}
+    onClick={() => active ? controller.current?.stop() : controller.current?.start(value)}>
+    {active ? <Square aria-hidden="true"/> : <Mic aria-hidden="true"/>}
+  </button>;
   return <div className="mws-voice-input">
     <div className="mws-voice-input-actions">
       <button type="button" aria-label={active ? "Διακοπή φωνητικής εισαγωγής" : "Φωνητική εισαγωγή"} aria-pressed={active}
