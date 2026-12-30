@@ -42,7 +42,7 @@ export async function createInventoryCard(db,user,input,context={}){
   if(supplierIds.length&&(await tx.$queryRaw`SELECT "id" FROM "Supplier" WHERE "companyId"=${company} AND "active"=true AND "id"=ANY(${supplierIds}::text[])`).length!==supplierIds.length)fail('Υπάρχει μη έγκυρος προμηθευτής.');
   const barcodeValues=body.barcodes.map(x=>x.barcode);
   if(barcodeValues.length&&(await tx.$queryRaw`SELECT pb."id" FROM "ProductBarcode" pb JOIN "Product" p ON p."id"=pb."productId" WHERE p."companyId"=${company} AND pb."barcode"=ANY(${barcodeValues}::text[]) LIMIT 1`)[0])fail('Το barcode χρησιμοποιείται ήδη σε άλλο προϊόν.',409);
-  const rows=await tx.$queryRaw`SELECT COALESCE(MAX(CASE WHEN "sku" ~ '^[0-9]+$' THEN "sku"::bigint END),10000)+1 AS next FROM "Product" WHERE "companyId"=${company}`;
+  const rows=await tx.$queryRaw`SELECT COALESCE(MAX(CASE WHEN "sku" ~ '^[0-8]?[0-9]{1,6}$' THEN "sku"::bigint END),10000)+1 AS next FROM "Product" WHERE "companyId"=${company}`;
   const sku=body.sku||String(rows[0]?.next||10001);
   if((await tx.$queryRaw`SELECT "id" FROM "Product" WHERE "companyId"=${company} AND "sku"=${sku} LIMIT 1`)[0])fail('Ο κωδικός/SKU χρησιμοποιείται ήδη.',409);
   const id=crypto.randomUUID();
