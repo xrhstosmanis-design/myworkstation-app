@@ -107,7 +107,7 @@ export function usageDetails(args) {
   for (const k of LIST_ARGS) if (Array.isArray(args?.[k])) out[k] = args[k].length;
   return out;
 }
-export function createUsageLog({db, onError = error => console.error('claude usage log', error?.code || error?.message)}) {
+export function createUsageLog({db, alert = null, onError = error => console.error('claude usage log', error?.code || error?.message)}) {
   return {
     async record({grant, event = 'TOOL', tool = null, permission = null, storeIds = [], outcome, code = null, details = {}}) {
       try {
@@ -116,6 +116,8 @@ export function createUsageLog({db, onError = error => console.error('claude usa
           ("id","event","companyId","storeId","userId","userName","userKind","tool","permission","outcome","code","details")
           VALUES (${randomUUID()},${event},${companyId ?? null},${storeId},${userId},${String(grant.displayName || '').slice(0, 120)},${grant.kind},
             ${tool},${permission},${outcome},${code},${JSON.stringify(details)}::jsonb)`;
+        // Η ειδοποίηση τρέχει στο παρασκήνιο: δεν καθυστερεί και δεν αλλάζει την απάντηση.
+        if (alert) for (const storeId of ids) void alert.check({grant, storeId, outcome});
       } catch (error) {onError(error);}
     },
   };

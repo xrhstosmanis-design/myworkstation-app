@@ -1,6 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
+import {createMisuseAlert} from '../src/integrations/claude-workstation/usage-alerts.js';
+import {recordPlatformAiEvent} from '../src/services/ai-provider-account-alert.js';
 import {ensureClaudeControlsSchema, createStoreControls, createUsageLog, claudeUsageReport, readStorePermissions, writeStorePermissions, PERMISSION_KEYS, TERMS_VERSION} from '../src/integrations/claude-workstation/store-controls.js';
 
 const isolated=()=>{try{const u=new URL(process.env.DATABASE_URL);return process.env.NODE_ENV==='test'&&['localhost','127.0.0.1','postgres'].includes(u.hostname)&&/test/i.test(u.pathname)}catch{return false}};
@@ -31,6 +33,10 @@ test('switches survive for stores already on Claude, new stores start with repor
     assert.deepEqual(errors,[]);
     await db.$executeRawUnsafe(`INSERT INTO "ClaudeUsageLog" ("id","event","storeId","userId","userName","userKind","tool","outcome") SELECT 'h'||g,'TOOL','old','u2','Χωρίς όρους','OWNER','mws_expenses','OK' FROM generate_series(1,300) g`);
 
+    const mails=[],alert=createMisuseAlert({db,recipients:async()=>['sa@example.gr'],send:async m=>{mails.push(m.text)},mark:(id,d)=>recordPlatformAiEvent(db,id,d),onError:e=>errors.push(e)});
+    for(let i=0;i<20;i++)await alert.check({grant:grant('u2','Χωρίς όρους'),storeId:'old',outcome:'OK'});
+    await alert.check({grant:grant('u1','Πάνος'),storeId:'new',outcome:'DENIED'});
+    assert.deepEqual(errors,[]);assert.equal(mails.length,1);assert.match(mails[0],/ζητήσεις σήμερα/);
     const one=await claudeUsageReport(db,{storeId:'new',days:'7'});
     assert.equal(one.days,7);assert.equal(one.users.length,1);
     assert.deepEqual([one.users[0].reads,one.users[0].actions,one.users[0].denied,one.users[0].termsAccepted,one.users[0].storeName],[1,1,1,true,'Νέο']);
