@@ -147,13 +147,28 @@ export function searchCards(items, q, limit = 40) {
   const [n, c, k, s, b] = ['Περιγραφή', 'Εσωτ. κωδικός', 'Κατηγορία', 'Πώληση (με ΦΠΑ)', 'Τελ. αγορά (με εκπτ)'].map(x => items.cols.indexOf(x)), ask = flat(q).split(/\s+/).filter(Boolean); if (!ask.length || n < 0) return [];
   return items.rows.filter(r => r[n] && (r[c] === String(q).trim() || ask.every(w => flat(r[n]).includes(w)))).sort((x, y) => x[n].length - y[n].length).slice(0, limit).map(r => ({name: r[n], code: r[c] || null, category: r[k] || null, sale: money(r[s]), cost: money(r[b])}));
 }
+// Πόσα τεμάχια έχει το πακέτο, όπως το γράφει το ίδιο το τιμολόγιο: (20x100Τ) = 100, (100ΤΕΜ) = 100, «48Τ (8ΤΜΧ/ΣΥΣΚ)» = 48 ή 8
+export const packSizes = name => [...new Set([...flat(name).matchAll(/(?<![\d.,])(?:\d+\s*[XΧ]\s*)?(\d{1,4})\s*(?:ΤΕΜ|ΤΜΧ|TΕM|TMX|TM|[TΤ])(?![A-ZΑ-Ω]|[.,]\s*\d)/g)].map(m => Number(m[1])).filter(n => n > 1 && n <= 5000))];
+const SERVED = /ΠΟΤΗΡ|ΚΑΠΑΚ|ΠΙΠΙΛΑ|ΚΑΛΑΜ|ΧΑΡΤΙΝΑ (?:ΜΟΝΟ|ΔΙΠΛΟ)|\d\s*ΟΖ|\d\s*OZ/;
+// Τεμάχια χωρίς να ρωτά (ιδιοκτήτης 30/12/2026): ποτήρια, καπάκια και καλαμάκια μετριούνται πάντα ένα ένα, γιατί έτσι τα χρεώνει η συνταγή του καφέ.
+// Σε κάθε άλλο είδος μόνο όταν η αγορά βγαίνει πάνω από τη λιανική και ένα μόνο μέγεθος πακέτου του τιμολογίου δίνει λογική τιμή. Ό,τι διάλεξε ο χρήστης δεν αλλάζει.
+export function autoPieces(line, card, pieces = 1) {
+  if (pieces !== 1 || line.byWeight || !Number.isInteger(line.quantity) || line.quantity <= 0 || !(line.net > 0)) return pieces;
+  const packs = packSizes(line.name); if (!packs.length) return 1;
+  if (SERVED.test(flat(line.name)) && packs.length === 1 && line.net / line.quantity / packs[0] <= 0.5) return line.net / line.quantity > 0.2 ? packs[0] : 1;
+  const sale = card?.sale ?? 0, cost = line.net / line.quantity * (1 + (line.vatRate ?? 0) / 100); if (!(sale > 0.02) || cost <= sale) return 1;
+  const fit = packs.filter(n => cost / n < sale && cost / n >= 0.2 * sale); return fit.length === 1 ? fit[0] : 1;
+}
 export function matchPhoto(p, tables, choices = []) {
-  const cards = buildCards(tables), exists = c => !tables.items || cards.list.some(x => x.name === c.card), cost = name => r2(cards.list.find(x => x.name === name)?.cost);
-  const done = p.lines.map(l => {const c = recall(l, choices); if (!c || (c.card && !exists(c))) return null; const pieces = l.byWeight && c.by === 'MWS' ? 1 : c.pieces || l.piecesPerUnit || 1;
+  const cards = buildCards(tables), exists = c => !tables.items || cards.list.some(x => x.name === c.card), of = name => cards.list.find(x => x.name === name), cost = name => r2(of(name)?.cost);
+  const done = p.lines.map(l => {const c = recall(l, choices); if (!c || (c.card && !exists(c))) return null; const told = l.byWeight && c.by === 'MWS' ? 1 : c.pieces || l.piecesPerUnit || 1, pieces = c.by && c.card ? autoPieces(l, of(c.card), told) : told;
     // Μαθημένη από παλιό τιμολόγιο, αλλά με πολύ διαφορετική τιμή: άλλαξε η συσκευασία ή ο κωδικός, το αποφασίζει ο χρήστης
-    if (c.by === 'PAST') {const old = cost(c.card), now = l.quantity > 0 && l.net > 0 ? l.net / l.quantity / pieces : null; if (l.uncertain || (old && now && (now / old > 1.67 || now / old < 0.6))) return null;}
-    return c.card ? {state: 'FOUND', card: {name: c.card, code: c.cardCode ?? cards.list.find(x => x.name === c.card)?.code ?? null, cost: cost(c.card)}, near: [], pieces, by: c.by ?? 'CHOICE'} : {state: 'CREATE', card: null, near: [], pieces, by: 'CHOICE'};});
-  return guess(p, tables, cards).map((m, i) => done[i] ?? {...m, pieces: p.lines[i].piecesPerUnit || 1, by: null});
+    if (c.by === 'PAST') {const old = of(c.card)?.cost ?? 0, now = l.quantity > 0 && l.net > 0 ? l.net / l.quantity : null, off = n => now / n / old > 1.67 || now / n / old < 0.6; if (l.uncertain || (old && now && off(told) && off(pieces))) return null;}
+    return c.card ? {state: 'FOUND', card: {name: c.card, code: c.cardCode ?? cards.list.find(x => x.name === c.card)?.code ?? null, cost: cost(c.card)}, near: [], pieces, by: c.by ?? 'CHOICE', ...(pieces !== told ? {auto: true} : {})} : {state: 'CREATE', card: null, near: [], pieces, by: 'CHOICE'};});
+  return guess(p, tables, cards).map((m, i) => {
+    if (done[i]) return done[i]; const told = p.lines[i].piecesPerUnit || 1, pieces = m.state === 'FOUND' ? autoPieces(p.lines[i], m.card, told) : told;
+    return {...m, pieces, by: null, ...(pieces !== told ? {auto: true} : {})};
+  });
 }
 function guess(p, tables, cards) {
   if (!cards.list.length) return p.lines.map(() => ({state: 'UNREAD', card: null, near: []}));
@@ -257,7 +272,7 @@ export function photoInvoice(p, match, {why = [], barcodes = new Map(), twins = 
     const m = match[i]; if (l.net === 0) {stop.push(`έχει δώρο με μηδενική αξία: ${l.name}`); return;}
     // Το πρόχειρο το φτιάχνει το ίδιο το Kiosk Manager: κρατιούνται πάντα η κάρτα και τα τεμάχια της δικής του συσχέτισης (πακέτο ποτήρια = 100 τμχ), όχι όσα θυμόμαστε από παλιά τιμολόγια
     if (kiosk) {
-      cards.set(i, {kiosk: true, name: l.name, qty: Math.max(1, Math.round(l.quantity || 1)), net: l.net, sup: String(l.code).trim().slice(0, 80), vat: l.vatRate, before: m?.before ?? null, want: m?.by === 'CHOICE' && m.pieces > 1 && Number.isInteger(l.quantity * m.pieces) ? l.quantity * m.pieces : null, costs: [...(m?.card ? [m.card] : []), ...(m?.near ?? [])].filter(c => c.cost > 0).slice(0, 6).map(c => ({Name: c.name.slice(0, 200), Cost: c.cost}))}); return;
+      cards.set(i, {kiosk: true, name: l.name, qty: Math.max(1, Math.round(l.quantity || 1)), net: l.net, sup: String(l.code).trim().slice(0, 80), vat: l.vatRate, before: m?.before ?? null, want: (m?.by === 'CHOICE' || m?.auto) && m.pieces > 1 && Number.isInteger(l.quantity * m.pieces) ? l.quantity * m.pieces : null, costs: [...(m?.card ? [m.card] : []), ...(m?.near ?? [])].filter(c => c.cost > 0).slice(0, 6).map(c => ({Name: c.name.slice(0, 200), Cost: c.cost}))}); return;
     }
     if (m?.state !== 'FOUND') {stop.push(m?.state === 'CREATE' ? `θέλει νέο είδος: ${l.name}` : `δεν έχει κάρτα: ${l.name}`); return;}
     if (twins.has(m.card.name)) {stop.push(`υπάρχουν δύο κάρτες με το ίδιο όνομα: ${m.card.name}`); return;}
