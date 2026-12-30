@@ -244,11 +244,12 @@ export const goodMark = v => /^\d{10,20}$/.test(v ?? '');
 export const kioskKnows = (p, mark) => goodMark(mark) && p.lines.length > 0 && p.lines.every(l => l.known === true && l.code && l.net > 0);
 export const kioskMatch = (p, match, mark) => !kioskKnows(p, mark) ? match : match.map(m => m.state === 'FOUND' && m.by ? m : {...m, state: 'KIOSK', card: null, likely: undefined, near: [...(m.card ? [m.card] : []), ...m.near]});
 export function photoInvoice(p, match, {why = [], barcodes = new Map(), twins = new Set(), mark = null} = {}) {
-  const stop = [...why], ask = [], cards = new Map(), number = numberOf(p.number), kiosk = kioskKnows(p, mark), shared = new Set(match.map(m => m?.card?.name).filter((n, i, all) => n && all.indexOf(n) !== i));
+  const stop = [...why], ask = [], cards = new Map(), number = numberOf(p.number), kiosk = kioskKnows(p, mark);
   if (!number) stop.push(`δεν είναι βέβαιος ο αριθμός (${p.number ?? 'κενό'})`);
   p.lines.forEach((l, i) => {
     const m = match[i]; if (l.net === 0) {stop.push(`έχει δώρο με μηδενική αξία: ${l.name}`); return;}
-    if (kiosk && (m?.state !== 'FOUND' || !m.by || twins.has(m.card.name) || shared.has(m.card.name))) {
+    // Το πρόχειρο το φτιάχνει το ίδιο το Kiosk Manager: κρατιούνται πάντα η κάρτα και τα τεμάχια της δικής του συσχέτισης (πακέτο ποτήρια = 100 τμχ), όχι όσα θυμόμαστε από παλιά τιμολόγια
+    if (kiosk) {
       cards.set(i, {kiosk: true, name: l.name, qty: Math.max(1, Math.round(l.quantity || 1)), net: l.net, sup: String(l.code).trim().slice(0, 80), vat: l.vatRate, costs: [...(m?.card ? [m.card] : []), ...(m?.near ?? [])].filter(c => c.cost > 0).slice(0, 6).map(c => ({Name: c.name.slice(0, 200), Cost: c.cost}))}); return;
     }
     if (m?.state !== 'FOUND') {stop.push(m?.state === 'CREATE' ? `θέλει νέο είδος: ${l.name}` : `δεν έχει κάρτα: ${l.name}`); return;}

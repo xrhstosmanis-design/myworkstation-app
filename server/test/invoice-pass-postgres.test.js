@@ -122,7 +122,7 @@ test('pass: when the Kiosk Manager knows every code nobody picks cards', () => {
   const p = lines => ({supplierName: 'Α', supplierTaxId: '094043325', number: '5', date: '2026-12-28', net: 10, vat: 1.3, gross: 11.3, lines}), near = {name: 'ΝΕΡΟ', code: '7', cost: 0.09};
   const all = [{state: 'PENDING', card: null, near: [near], likely: near, pieces: 1}, {state: 'FOUND', card: {name: 'ΓΑΛΑ', code: '8', cost: 1}, near: [], pieces: 2, by: 'PAST'}], two = p([l('Κ1', 'ΖΑΓΟΡΙ Τ.24', 3, 6), l('Κ2', 'ΓΑΛΑ', 2, 4)]);
   assert.deepEqual(kioskMatch(two, all, mark).map(m => m.state), ['KIOSK', 'FOUND']); assert.equal(kioskMatch(two, all, null), all);
-  const got = photoInvoice(two, kioskMatch(two, all, mark), {mark}).invoice; assert.deepEqual([got.Mark, got.Lines[0].Kiosk, got.Lines[0].Code, got.Lines[0].OldCosts, got.Lines[1].Qty], [mark, true, 'Κ1', [{Name: 'ΝΕΡΟ', Cost: 0.09}], 4]); assert.equal(batchInput.safeParse({invoices: [got]}).success, true);
+  const got = photoInvoice(two, kioskMatch(two, all, mark), {mark}).invoice; assert.deepEqual([got.Mark, got.Lines[0].Kiosk, got.Lines[0].Code, got.Lines[0].OldCosts, got.Lines[1].Kiosk], [mark, true, 'Κ1', [{Name: 'ΝΕΡΟ', Cost: 0.09}], true]); assert.equal(batchInput.safeParse({invoices: [got]}).success, true);
   // Ένας άγνωστος κωδικός: το Kiosk Manager δεν φτιάχνει πρόχειρο, άρα χρειάζεται κάρτα
   const one = p([l('Κ1', 'ΖΑΓΟΡΙ Τ.24', 3, 6, false), l('Κ2', 'ΓΑΛΑ', 2, 4)]); assert.equal(kioskMatch(one, all, mark), all); assert.match(photoInvoice(one, all, {mark}).why[0], /δεν έχει κάρτα/);
   // Ίδια κάρτα σε δύο γραμμές: δεν ενώνονται, γιατί το Kiosk Manager τις κρατά χωριστά
