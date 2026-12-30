@@ -34,8 +34,8 @@ const toolError = error => {
   return {isError: true, content: [{type: 'text', text}]};
 };
 
-export function createClaudeWorkstationRouter({config, authority, native, platform, reportMail, moduleGate, controls, usage, usageReport, now = Date.now, oauthFactory = createClaudeOAuth, oauthOptions = {}}) {
-  const tools = {native, platform, reportMail, moduleGate, controls, usage, usageReport, publicOrigin: config.publicOrigin, confirmations: createConfirmations({now})};
+export function createClaudeWorkstationRouter({config, authority, native, platform, reportMail, moduleGate, controls, usage, usageReport, videoEnabled, now = Date.now, oauthFactory = createClaudeOAuth, oauthOptions = {}}) {
+  const tools = {native, platform, reportMail, moduleGate, controls, usage, usageReport, videoEnabled, publicOrigin: config.publicOrigin, confirmations: createConfirmations({now})};
   const router = express.Router();
   const oauth = oauthFactory({config, authority, now, ...oauthOptions});
   const challenge = `Bearer resource_metadata="${config.protectedMetadata}", scope="${CLAUDE_SCOPE}"`;

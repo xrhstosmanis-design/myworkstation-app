@@ -71,6 +71,7 @@ export const videoTools = [
       let target = {sourceType: text(args.sourceType, /^\w+$/), sourceId: text(args.sourceId, SOURCE_ID), cameraKey};
       const byEvent = Boolean(target.sourceType || target.sourceId), byTime = Boolean(args.date || args.time || args.timeTo);
       if ([byEvent, byTime, Boolean(commandId)].filter(Boolean).length !== 1 || (byEvent && (!target.sourceId || !SOURCES.includes(target.sourceType))) || (byTime && !cameraKey)) bad();
+      if (ctx.videoEnabled && !(await ctx.videoEnabled(grant, storeId))) return {ok: false, code: 'MWS_VIDEO_NOT_ACTIVE', reason: 'Το module «Συμβάντα βίντεο / Κάμερες» δεν είναι ενεργό σε αυτό το κατάστημα.'};
       const api = request => call(grant, ctx, storeId, request);
       const context = () => api({method: 'GET', path: `/api/reports/audit-events/${target.sourceType}/${encodeURIComponent(target.sourceId)}/video-context`, query: {cameraKey: target.cameraKey}});
 
