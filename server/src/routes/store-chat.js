@@ -13,6 +13,7 @@ import {parseVoiceAttachment} from '../chat-voice.mjs';
 import {parseVideoAttachment} from '../chat-video.mjs';
 import {mobileUploads} from "./mobile-invoice-upload.js";
 import crypto from "node:crypto";
+import {greeceRangeDate} from "../../../shared/greece-time.mjs";
 import express from "express";
 import {prisma} from "../prisma.js";
 import {companyModuleState,effectiveModuleEnabled,isPlatformSuperAdmin,requireStoreModule} from "../middleware/module-access.js";
@@ -179,12 +180,16 @@ router.get("/stores/:storeId/unread",async(req,res,next)=>{try{
 router.get("/stores/:storeId/messages",async(req,res,next)=>{try{
   const store=await storeFor(req,res);if(!store)return;
   const topic=chatTopic(req.query.topic);
+  // Προαιρετικό διάστημα ημερών (ώρα Ελλάδας), ώστε παλιά αδιάβαστα να μην κρύβουν τα ζητούμενα.
+  const chatDay=(value,end)=>value==null||value===""?null:/^\d{4}-\d{2}-\d{2}$/.test(String(value))?greeceRangeDate(String(value),end):greeceRangeDate("");
+  const dayFrom=chatDay(req.query.from,false),dayTo=chatDay(req.query.to,true);
   const requested=Number(req.query.limit||100),limit=Number.isFinite(requested)?Math.min(Math.max(Math.trunc(requested),1),200):100;
   const fetched=await prisma.$queryRaw`
     WITH timeline AS MATERIALIZED (
       SELECT candidate."id" FROM "StoreChatMessage" candidate
       WHERE candidate."companyId"=${store.companyId} AND candidate."storeId"=${store.id}
       AND (${topic}::text IS NULL OR CASE WHEN candidate."category" IN ('CASH','SHIFT') THEN 'CASH' WHEN candidate."category" IN ('INVOICE','CLEANING_TASKS') THEN candidate."category" ELSE 'GENERAL' END=${topic})
+      AND (${dayFrom}::timestamptz IS NULL OR candidate."createdAt">=(${dayFrom}::timestamptz AT TIME ZONE 'UTC')) AND (${dayTo}::timestamptz IS NULL OR candidate."createdAt"<=(${dayTo}::timestamptz AT TIME ZONE 'UTC'))
       ORDER BY (candidate."senderId"=${req.user.id} OR EXISTS(SELECT 1 FROM "StoreChatRead" mine WHERE mine."messageId"=candidate."id" AND mine."userId"=${req.user.id})) ASC,candidate."pinned" DESC,candidate."createdAt" DESC
       LIMIT ${limit}
     ), pin_candidates AS MATERIALIZED (

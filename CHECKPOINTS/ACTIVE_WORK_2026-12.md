@@ -6,6 +6,10 @@
 
 Branch `claude/markup-near-gift-1798615000`. Όλα τα καταστήματα. [Checkpoint](CHANGES/2026-12-30-token-price-markup.md)
 
+## 30/12/2026 — impact με μία στήλη έκπτωσης, TEM/KIB (ΚΑΛΑΜΑΙΑ) · ASSIGNED Claude · AWAITING LAB
+
+Branch `claude/impact-one-discount-1798615028`. Κυλικείο ΚΑΤ, 099913190 1ΠΠΛ 86141. [Checkpoint](CHANGES/2026-12-30-impact-one-discount.md)
+
 ## 30/12/2026 — Βίντεο του Audit από τον σύνδεσμο Claude · ASSIGNED Claude · AWAITING CI
 
 Branch `claude/connector-video-audit-20261230`. `mws_video_events`, `mws_video_clip`. LAB NOT TESTED. [Checkpoint](CHANGES/2026-12-30-connector-video-audit.md)
@@ -1448,3 +1452,7 @@ Owner: σελίδα Claude. Branch `feat/invoicepass-find-by-name-20261229`. Λ�
 ## 30/12/2026 — InvoicePass 1.19: πέρασμα χωρίς επιλογή κάρτας όταν τα ξέρει το Kiosk Manager · CODE / AWAITING CI · LAB NOT TESTED
 
 Owner: σελίδα Claude. Branch `feat/invoicepass-trust-kiosk-20261230`. Λεπτομέρειες: `CHECKPOINTS/CHANGES/2026-12-30-invoicepass-trust-kiosk.md`.
+
+## 30/12/2026 — Chat καταστήματος από τον σύνδεσμο Claude · ASSIGNED Claude · AWAITING CI
+
+Branch `claude/connector-store-chat-20261230`. `mws_store_chat`, `mws_prepare_chat_message`. LAB NOT TESTED. [Checkpoint](CHANGES/2026-12-30-connector-store-chat.md)

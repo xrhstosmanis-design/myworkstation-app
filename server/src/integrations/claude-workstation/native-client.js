@@ -9,8 +9,9 @@ const DELETE_ALLOWED = [
 ];
 // PUT μόνο για την καταγραφή τιμής καρτελακιού ραφιού και τη διάταξη πλήκτρων POS (με expectedVersion).
 const PUT_ALLOWED = [/^\/api\/price-checker\/stores\/[A-Za-z0-9_-]{1,180}\/shelf-checks$/, /^\/api\/store-pos\/stores\/[A-Za-z0-9_-]{1,180}\/layout$/];
-// Δυαδική απάντηση (mp4) μόνο από την προβολή βίντεο του Audit.
-const BINARY_ALLOWED = /^\/api\/reports\/video-media\/[0-9a-f-]{36}$/;
+// Δυαδική απάντηση μόνο από την προβολή βίντεο του Audit και τα συνημμένα του Chat καταστήματος.
+const BINARY_ALLOWED = [/^\/api\/reports\/video-media\/[0-9a-f-]{36}$/,
+  /^\/api\/store-chat\/stores\/[A-Za-z0-9_-]{1,180}\/messages\/[A-Za-z0-9_.%:-]{1,200}\/attachment$/];
 
 // Calls ONLY allowlisted native MyWorkStation routes on the same process,
 // with the user's own native bearer. The native middleware (owner company
@@ -22,7 +23,7 @@ export function createNativeClient({nativeOrigin, fetchImpl = fetch, timeoutMs =
     // DELETE/PUT μόνο σε ρητά επιτρεπόμενες διαδρομές (ο native έλεγχος αποφασίζει δικαιώματα/κατάσταση).
     if (method === 'DELETE' && !DELETE_ALLOWED.some(r => r.test(path))) fail('MWS_TOOL_INVALID', 500);
     if (method === 'PUT' && !PUT_ALLOWED.some(r => r.test(path))) fail('MWS_TOOL_INVALID', 500);
-    if (binary && (method !== 'GET' || !BINARY_ALLOWED.test(path))) fail('MWS_TOOL_INVALID', 500);
+    if (binary && (method !== 'GET' || !BINARY_ALLOWED.some(r => r.test(path)))) fail('MWS_TOOL_INVALID', 500);
     const url = new URL(path, nativeOrigin);
     if (url.origin !== nativeOrigin) fail('MWS_TOOL_INVALID', 500);
     for (const [k, v] of Object.entries(query || {})) if (v !== undefined && v !== null && v !== '') url.searchParams.set(k, String(v));
@@ -44,7 +45,8 @@ export function createNativeClient({nativeOrigin, fetchImpl = fetch, timeoutMs =
       response = await fetchImpl(url, {method, headers, body: body === undefined ? undefined : JSON.stringify(body),
         redirect: 'manual', signal: AbortSignal.timeout(Number.isFinite(timeout) ? Math.min(Math.max(timeout, 1_000), 180_000) : timeoutMs)});
     } catch {fail('MWS_NATIVE_UNAVAILABLE', 503);}
-    if (binary && response.ok) {
+    // Το Προσωπικό με δικαίωμα ανάγνωσης παίρνει το συνημμένο ως JSON.
+    if (binary && response.ok && !String(response.headers.get('content-type') || '').startsWith('application/json')) {
       const limit = Math.min(maxBytes, 80 * 1024 * 1024);
       if (Number(response.headers.get('content-length') || 0) > limit) {await response.body?.cancel(); fail('MWS_RESULT_TOO_LARGE', 422);}
       const bytes = Buffer.from(await response.arrayBuffer());

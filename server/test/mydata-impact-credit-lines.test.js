@@ -149,3 +149,20 @@ test('reads Impact rows in kilograms and marks them KG',()=>{
   // Other measured units stay unread.
   assert.equal(parseImpactCreditLines(credit.replace('2,50 Κιλά','2,50 Λίτρα'),1,sums),null);
 });
+
+// 30/12/2026: ΚΑΛΑΜΑΙΑ (1ΠΠΛ 86141) prints only the first discount, units «TEM»/«KIB», and codes
+// split after the dash («RAW-J- 6444», «BM- 042701»). Synthetic rows in the printed token order.
+test('reads the Impact template with a single discount column and TEM/KIB units',()=>{
+  const oneHeader='Κωδικός Περιγραφή Ποσότητα M.M. Ποσότητα 2 M.M (2) Τιμή Μονάδας Εκπτ . 1 % Έκπτ . 1 Καθαρή Αξία Σύνολο Εκπτώσεων Κατηγορία Φ . Π . Α Σύνολο Φ . Π . Α Τελικό';
+  const sums={netAmount:15.91,vatAmount:2.07,grossAmount:17.98};
+  const credit=[oneHeader,
+    'BRG-6258 ΜΠΡΙΟΣ ΔΟΚΙΜΗΣ 8/300G# 4,00 TEM 0,50 KIB 3,41 24,00 3,27 10,37 3,27 13 1,35 11,72',
+    'RAW-J- 6444 ΧΥΜΟΣ ΔΟΚΙΜΗΣ 8/250ML # 3,00 TEM 0,38 KIB 2,43 24,00 1,75 5,54 1,75 13 0,72 6,26',
+    'Εκπτώσεις / Χρεώσεις Περιγραφή Ποσό Σύνολο Καθαρού Ποσού 15,91 Σύνολο Φ . Π . Α 2,07 Συνολική Αξία 17,98'].join('\n');
+  assert.deepEqual(parseImpactCreditLines(credit,1,sums)?.lines.map(x=>[x.itemCode,x.description,x.quantity,x.netAmount,x.vatAmount]),[
+    ['BRG-6258','ΜΠΡΙΟΣ ΔΟΚΙΜΗΣ 8/300G#',4,10.37,1.35],['RAW-J-6444','ΧΥΜΟΣ ΔΟΚΙΜΗΣ 8/250ML #',3,5.54,0.72]]);
+  // A wrong discount, a third template column, or a wrong net are refused.
+  assert.equal(parseImpactCreditLines(credit.replace('24,00 3,27 10,37','24,00 3,17 10,37'),1,sums),null);
+  assert.equal(parseImpactCreditLines(credit.replace('4,00 TEM 0,50 KIB','4,00 TEM 0,50 Λίτρα'),1,sums),null);
+  assert.equal(parseImpactCreditLines(credit.replace('10,37 3,27 13 1,35','10,47 3,27 13 1,35'),1,sums),null);
+});

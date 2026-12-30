@@ -42,9 +42,11 @@ try{
  await db.$executeRaw`INSERT INTO "StoreChatRead" ("messageId","userId") VALUES (${oldPin},${operator.id})`;
  const page=await call(staff,store,'?limit=1');assert.equal(page.status,200,JSON.stringify(page.body));assert.deepEqual(page.body.rows.map(r=>r.id),[parentId]);assert.equal(page.body.pinnedAnnouncements[0].id,oldPin);assert.equal(Object.hasOwn(page.body.rows[0],'inTimeline'),false);
  const querySource=fs.readFileSync(new URL('../src/routes/store-chat.js',import.meta.url),'utf8').match(/const fetched=await prisma\.\$queryRaw`([\s\S]*?)`;/)[1];
- const parts=querySource.split(/\$\{([^}]+)\}/),strings=[],values=[],bindings={'req.user.id':operator.id,'store.companyId':company.id,'store.id':store.id,limit:1,topic:null};
+ const parts=querySource.split(/\$\{([^}]+)\}/),strings=[],values=[],bindings={'req.user.id':operator.id,'store.companyId':company.id,'store.id':store.id,limit:1,topic:null,dayFrom:null,dayTo:null};
  for(let i=0;i<parts.length;i++)if(i%2){assert.ok(Object.hasOwn(bindings,parts[i]));values.push(bindings[parts[i]])}else strings.push(parts[i]);
  const enriched=await db.$queryRaw(Prisma.sql(strings,...values));assert.equal(enriched.length,2,'Only one timeline row plus the older pin are enriched, not the400-row history');assert.equal(enriched.filter(r=>r.inTimeline).length,1);
+ const oldDays=await call(staff,store,'?from=2020-01-01&to=2020-01-02');assert.equal(oldDays.status,200,JSON.stringify(oldDays.body));assert.deepEqual(oldDays.body.rows,[]);
+ const allDays=await call(staff,store,'?limit=1&from=2020-01-01');assert.deepEqual(allDays.body.rows.map(r=>r.id),[parentId]);assert.equal((await call(staff,store,'?from=yesterday')).status,400);
  const initial=await call(staff,store);assert.equal(initial.status,200,JSON.stringify(initial.body));assert.equal(initial.body.interactionsAvailable,true);assert.match(initial.cache,/no-store/);assert.equal(initial.body.rows.find(r=>r.id===parentId).deliveries.length,0,'server save/GET alone never claims delivery');
  const receipts=await Promise.all(Array.from({length:8},()=>call(staff,store,'/delivered','POST',{messageIds:[parentId,parentId]})));for(const r of receipts)assert.equal(r.status,200,JSON.stringify(r.body));assert.equal(receipts.reduce((sum,r)=>sum+r.body.received,0),1);
  const receipt=await db.$queryRaw`SELECT * FROM "StoreChatDelivery" WHERE "messageId"=${parentId}`;assert.equal(receipt.length,1);assert.equal(receipt[0].userId,operator.id);
