@@ -78,7 +78,7 @@ export async function applyRecipeCosts(db, {companyId}) {
   return db.$transaction(async tx => {
     const changed = [];
     for (const i of due) {
-      const n = await tx.$executeRaw`UPDATE "Product" SET "costPrice"=${i.recipeCost},"updatedAt"=NOW() WHERE "id"=${i.productId} AND "companyId"=${companyId} AND "costPrice" IS NOT DISTINCT FROM ${i.cardCost}::numeric`;
+      const n = await tx.$executeRaw`UPDATE "Product" SET "costPrice"=${i.recipeCost},"updatedAt"=NOW() WHERE "id"=${i.productId} AND "companyId"=${companyId} AND "costPrice" IS NOT DISTINCT FROM ${String(i.cardCost)}::numeric`;
       if (n) changed.push({productId: i.productId, name: i.name, before: i.cardCost, after: i.recipeCost});
     }
     if (changed.length) await tx.$executeRaw`INSERT INTO "StoreOperatorAudit" ("id","companyId","storeId","operatorId","actorId","eventType","details")

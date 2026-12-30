@@ -61,6 +61,8 @@ test('card cost follows the recipe and purchase prices, incomplete stays; each s
   const sold=(await readSaleRecipeCosts(db,{companyId:'c1',from:new Date('2032-01-01'),to:new Date('2032-02-01')})).map(x=>[x.saleId,x.quantity,Math.round(x.unitCost*1e6)/1e6]).sort();
   assert.deepEqual(sold,[['a',2,.476],['back',-1,.476]],'sugar counts, the return gives back the same cost, sale without consumption keeps the card');
   await tx.$executeRawUnsafe(`UPDATE "Product" SET "costPrice"=30 WHERE "id"='beans'`);await applyRecipeCosts(db,{companyId:'c1'});assert.equal(await cost('coffee'),.54,'new invoice price moves the recipe');
+  // Κάθε παλιό κόστος αλλάζει: ο αριθμός δεν χαλάει στη μεταφορά (0,932 και 0,884268 στην παραγωγή, 30/12/2026)
+  for(const old of ['0.932','0.884268','0.7155','19.2','0.1']){await tx.$executeRawUnsafe(`UPDATE "Product" SET "costPrice"=${old} WHERE "id"='coffee'`);assert.equal((await applyRecipeCosts(db,{companyId:'c1'})).changed.length,1,old);assert.equal(await cost('coffee'),.54)}
   throw rollback;
  },{timeout:40000}),error=>{if(error!==rollback)throw error;return true})}finally{await prisma.$disconnect()}
 });
