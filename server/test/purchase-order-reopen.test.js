@@ -480,3 +480,32 @@ test('native personal manager cancellation requires a live store grant and audit
   await f.close();
  }
 });
+
+test('a purchase cancelled by mistake returns to the drafts once, without stock movement, and can be posted again',{skip:!isolatedInvoiceDb()},async()=>{
+ const f=await fixture();try{
+  await f.finalize();assert.equal(await f.stock(),13);
+  const restore=(user=actor,body={storeId:'s',confirm:true})=>reopen.restoreCancelledPurchaseOrder(f.db,user,'pos',body);
+  const movements=async()=>(await f.db.$queryRawUnsafe('SELECT COUNT(*)::int AS n FROM "StockMovement"'))[0].n;
+  await assert.rejects(restore(),e=>e.status===409,'a posted purchase is not restored');
+  const p=await reopen.previewPurchaseOrderCancel(f.db,actor,'pos','s');
+  await reopen.cancelPurchaseOrder(f.db,actor,'pos',confirmed(p));
+  assert.equal(await f.stock(),10);const keep=await f.preserved(),before=await movements();
+  const lines=JSON.stringify(await f.db.$queryRawUnsafe(`SELECT * FROM "PurchaseOrderLine" WHERE "orderId"='pos' ORDER BY "id"`));
+  for(const user of [{...actor,role:'CASHIER'},{...actor,tokenType:'STORE_OPERATOR'},{...actor,storeId:'other'}])await assert.rejects(restore(user),e=>e.status===403);
+  await assert.rejects(restore({...actor,companyId:'foreign'}),e=>e.status===404);
+  await assert.rejects(restore(actor,{storeId:'s'}));
+  // The same invoice was entered again in the meantime: the old one stays cancelled.
+  await f.db.$executeRawUnsafe(`INSERT INTO "PurchaseOrder" SELECT (jsonb_populate_record(o,'{"id":"again","status":"NEW","sourceDocumentId":null,"sourceType":null}'::jsonb)).* FROM "PurchaseOrder" o WHERE o."id"='pos'`);
+  await assert.rejects(restore(),e=>e.status===409&&/ξαναπεραστεί/.test(e.message));
+  await f.db.$executeRawUnsafe(`DELETE FROM "PurchaseOrder" WHERE "id"='again'`);
+  const results=await Promise.all([restore(),restore()]);
+  assert.equal(results.filter(r=>!r.idempotent).length,1);assert.ok(results.every(r=>r.status==='NEW'));
+  assert.equal(await f.stock(),10);assert.equal(await movements(),before);assert.equal(await f.preserved(),keep);
+  assert.equal(JSON.stringify(await f.db.$queryRawUnsafe(`SELECT * FROM "PurchaseOrderLine" WHERE "orderId"='pos' ORDER BY "id"`)),lines);
+  assert.equal((await f.db.$queryRawUnsafe(`SELECT COUNT(*)::int AS n FROM "StoreOperatorAudit" WHERE "eventType"='PURCHASE_ORDER_CANCEL_RESTORED'`))[0].n,1);
+  const [order]=await f.db.$queryRawUnsafe(`SELECT "status","reopenVersion" FROM "PurchaseOrder" WHERE "id"='pos'`);assert.equal(order.status,'NEW');
+  await assert.rejects(reopen.cancelPurchaseOrder(f.db,actor,'pos',confirmed(p)),e=>e.status===409);
+  await f.finalize(Number(order.reopenVersion));assert.equal(await f.stock(),13);
+  assert.deepEqual((await f.db.$queryRawUnsafe(`SELECT "status" FROM "PurchaseDocument" WHERE "id"='pos'`)).map(d=>d.status),['APPROVED']);
+ }finally{await f.close()}
+});
