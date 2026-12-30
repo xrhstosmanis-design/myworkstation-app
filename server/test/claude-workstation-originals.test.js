@@ -139,3 +139,10 @@ test('26/12: drafts from stored myDATA — confirm rechecks, creates through the
   assert.deepEqual(posts.map(c => c.path.split('/').slice(-2).join('/')), ['a1/original', 'n1/local-prefill', 'a4/original']);
   assert.deepEqual(posts[0].body, {storeId: 'st1', storedXmlReview: true, ownerDraft: true}); assert.equal(posts[2].body.includeCredits, true);
 });
+
+test('30/12: ["ALL"] takes every document of the period without a draft and never what looks already entered', async () => {
+  const calls = []; const native = async (g, r) => {calls.push(r); return {ok: true, status: 200, data: {documents: coverageDocs}};};
+  const p = await callClaudeTool(grant(), 'mws_prepare_mydata_xml_drafts', {...xmlArgs, inboxIds: ['ALL']}, {native, confirmations: createConfirmations()});
+  assert.deepEqual(p.drafts.map(d => d.inboxId), ['a1', 'a4', 'a5']); assert.deepEqual(p.notAllowed.map(d => d.inboxId), ['a2']);
+  assert.equal(calls[0].query.undrafted, '1');
+});

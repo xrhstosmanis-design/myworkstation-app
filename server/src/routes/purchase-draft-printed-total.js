@@ -24,11 +24,12 @@ export function createPurchaseDraftPrintedTotalHandler({db=prisma,preview=false}
     if(preview&&req.query.totalGross===undefined){
       const storeId=z.string().min(1).max(180).parse(req.query.storeId);
       const [row]=await db.$queryRaw`SELECT o."id",o."status",o."invoiceNumber",d."documentType",d."status" AS "documentStatus",d."totalNet",d."totalVat",d."totalGross",
+          (SELECT m."issuerVat" FROM "MyDataInboundDocument" m WHERE m."companyId"=o."companyId" AND m."storeId"=o."storeId" AND m."rawPayload"->>'mydataDraftOrderId'=o."id" LIMIT 1) AS "issuerVat",
           (SELECT COUNT(*)::int FROM "PurchaseOrderLine" l WHERE l."orderId"=o."id") AS "lineCount"
         FROM "PurchaseOrder" o LEFT JOIN "PurchaseDocument" d ON d."id"=o."sourceDocumentId" AND d."companyId"=o."companyId"
         WHERE o."id"=${String(req.params.orderId||"")} AND o."companyId"=${req.user.companyId} AND o."storeId"=${storeId} LIMIT 1`;
       if(!row)return res.sendStatus(404);
-      return res.json({ok:true,orderId:row.id,status:row.status,invoiceNumber:row.invoiceNumber||null,documentType:row.documentType||null,documentStatus:row.documentStatus||null,
+      return res.json({ok:true,orderId:row.id,status:row.status,invoiceNumber:row.invoiceNumber||null,documentType:row.documentType||null,documentStatus:row.documentStatus||null,issuerVat:row.issuerVat||null,
         header:row.totalGross==null?null:await creditHeaderAmounts(db,{companyId:req.user.companyId,storeId,orderId:row.id,doc:row}),lineCount:row.lineCount});
     }
     const raw=preview?{storeId:req.query.storeId,totalGross:Number(req.query.totalGross),reason:"προεπισκόπηση",
