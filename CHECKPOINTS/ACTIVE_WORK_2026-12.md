@@ -26,6 +26,10 @@ Branch `claude/aade-timologio-rows-1798633164`. [Checkpoint](CHANGES/2026-12-30-
 
 Branch `claude/aade-timologio-original-1798625460`. [Checkpoint](CHANGES/2026-12-30-aade-timologio-original.md)
 
+## 31/12/2026 — Μισθοδοσία: επίσημες αργίες · ASSIGNED Claude · AWAITING CI
+
+Branch `feat/payroll-holidays-20261230`. Κεντρικά. [Checkpoint](CHANGES/2026-12-31-payroll-holidays.md)
+
 ## 30/12/2026 — σελίδα προβολής impact: κάθε γραμμή από το «ΑΑ Γραμμής» (ΠΤΠ1 8238) · ASSIGNED Claude · AWAITING LAB
 
 Branch `claude/impact-viewer-line-start-1798623704`. [Checkpoint](CHANGES/2026-12-30-impact-viewer-line-start.md)
@@ -1560,3 +1564,7 @@ Owner: σελίδα Claude. Branch `feat/invoicepass-cup-retail-20261230`. Λε�
 ## 30/12/2026 — POS-VOICE-SEARCH-01 · ανάληψη · /root
 
 Ανάληψη για φωνητική αναζήτηση προϊόντος στο POS· ολοκληρώνεται με PASS μόνο μετά από LAB σε Chrome. Checkpoint: CHECKPOINTS/CHANGES/2026-12-30-pos-voice-search.md.
+
+## 31/12/2026 — Claude: PUT κανόνα συνοδευτικού κατηγορίας · ολοκληρώθηκε
+
+Branch `fix/native-put-category-companion`. Λεπτομέρειες: `CHECKPOINTS/CHANGES/2026-12-31-native-put-category-companion.md`.
