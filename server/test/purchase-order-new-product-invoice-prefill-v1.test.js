@@ -60,7 +60,7 @@ test("create-product persists invoice supplier code and purchase economics",()=>
   assert.match(source,/invoiceUnit:z\.enum\(\["PIECE","PACKAGE"\]\)/);
   assert.match(source,/discount1:z\.coerce\.number\(\)\.min\(0\)\.max\(100\)/);
   assert.match(source,/exciseTotal:z\.coerce\.number\(\)\.min\(0\)/);
-  assert.match(source,/markupPercent:z\.coerce\.number\(\)\.min\(-100\)\.max\(10000\)/);
+  assert.match(source,/markupPercent:z\.coerce\.number\(\)\.min\(-100\)\.max\(999999\)/);
   assert.match(source,/pieceCost=\(net\+excise\)\/\(quantity\*packSize\)/);
   assert.match(source,/"discount1"=\$\{body\.discount1\}/);
   assert.match(source,/"exciseTotal"=\$\{excise\}/);
