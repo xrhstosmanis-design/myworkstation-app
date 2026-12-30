@@ -4,7 +4,7 @@ import {randomUUID} from 'node:crypto';
 import JSZip from 'jszip';
 import express from 'express';
 import sharp from 'sharp';
-import {checkPhoto, createPhotoReader, buildCards, matchLine, matchPhoto, numberOf, photoInvoice, validTaxId, AMOUNT_ONLY, joinPages, learnCards, myDataInvoices, toPieces} from '../src/services/invoicepass-photos.js';
+import {checkPhoto, createPhotoReader, buildCards, matchLine, matchPhoto, kioskMatch, numberOf, photoInvoice, validTaxId, AMOUNT_ONLY, joinPages, learnCards, myDataInvoices, toPieces} from '../src/services/invoicepass-photos.js';
 import {createHash} from 'node:crypto';
 import {compareSources} from '../src/services/invoicepass-compare.js';
 import {buildInvoicePassInvoice, lastKioskPrices} from '../src/services/invoicepass-orders.js';
@@ -117,6 +117,18 @@ test('pass: the Kiosk Manager builds the draft, except when two lines share a ca
   const water = make([l('ΝΕΡΟ Τ.24', 1, 10)], [card('ΝΕΡΟ', 24)]); assert.deepEqual([water.Mark, water.Lines[0].Qty], ['400001234567890', 24]); assert.equal(make([l('Α', 10, 5), l('Α', 10, 5)], [card('Α'), card('Α')]).Mark, undefined);
 });
 
+test('pass: when the Kiosk Manager knows every code nobody picks cards', () => {
+  const l = (code, name, quantity, net, known = true) => ({code, name, quantity, net, unit: null, piecesPerUnit: null, vatRate: 13, uncertain: false, known}), mark = '400001234567890';
+  const p = lines => ({supplierName: 'Α', supplierTaxId: '094043325', number: '5', date: '2026-12-28', net: 10, vat: 1.3, gross: 11.3, lines}), near = {name: 'ΝΕΡΟ', code: '7', cost: 0.09};
+  const all = [{state: 'PENDING', card: null, near: [near], likely: near, pieces: 1}, {state: 'FOUND', card: {name: 'ΓΑΛΑ', code: '8', cost: 1}, near: [], pieces: 2, by: 'PAST'}], two = p([l('Κ1', 'ΖΑΓΟΡΙ Τ.24', 3, 6), l('Κ2', 'ΓΑΛΑ', 2, 4)]);
+  assert.deepEqual(kioskMatch(two, all, mark).map(m => m.state), ['KIOSK', 'FOUND']); assert.equal(kioskMatch(two, all, null), all);
+  const got = photoInvoice(two, kioskMatch(two, all, mark), {mark}).invoice; assert.deepEqual([got.Mark, got.Lines[0].Kiosk, got.Lines[0].Code, got.Lines[0].OldCosts, got.Lines[1].Qty], [mark, true, 'Κ1', [{Name: 'ΝΕΡΟ', Cost: 0.09}], 4]); assert.equal(batchInput.safeParse({invoices: [got]}).success, true);
+  // Ένας άγνωστος κωδικός: το Kiosk Manager δεν φτιάχνει πρόχειρο, άρα χρειάζεται κάρτα
+  const one = p([l('Κ1', 'ΖΑΓΟΡΙ Τ.24', 3, 6, false), l('Κ2', 'ΓΑΛΑ', 2, 4)]); assert.equal(kioskMatch(one, all, mark), all); assert.match(photoInvoice(one, all, {mark}).why[0], /δεν έχει κάρτα/);
+  // Ίδια κάρτα σε δύο γραμμές: δεν ενώνονται, γιατί το Kiosk Manager τις κρατά χωριστά
+  const same = photoInvoice(two, [all[1], all[1]], {mark}).invoice; assert.deepEqual([same.Mark, same.Lines.length, same.Lines.every(x => x.Kiosk)], [mark, 2, true]);
+});
+
 test('photos: pages of one invoice join, kilos become pieces', () => {
   const l = (name, net, extra = {}) => ({code: null, name, quantity: 1, unit: 'τεμ', piecesPerUnit: null, net, vatRate: 13, uncertain: false, ...extra}), page = x => ({kind: 'INVOICE', supplierName: 'Α', supplierTaxId: '094043325', customerTaxId: '801770043', customerName: null, number: '5', date: '2026-12-28', net: null, vat: null, gross: null, notes: null, ...x});
   const all = joinPages([page({lines: [l('Α', 4), l('Α', 4)]}), page({net: 10, vat: 1.3, gross: 11.3, lines: [l('Α', 4), l('Β', 2)]})]);
@@ -208,6 +220,12 @@ test('InvoicePass over HTTP/PG: pairing once, own store only, one runner, repeat
       const learned = (await call('POST', `/device/photos/${found[0].photoId}`, {token: tk})).data.photo.lines[0]; assert.deepEqual([learned.state, learned.card.name, learned.by], ['FOUND', 'ΠΟΤΗΡΙ 8OZ', 'PAST']); assert.ok((await begun()).have.includes('404'));
       found = await read({mydata: {cols: MY, rows: [...myRow('404', head('71', 28), [['', '', '', '', '', '', '']]), ...next]}}, 'mydata'); assert.deepEqual(found.map(p => [p.number, p.lines]).sort(), [['71', 1], ['72', 1]]);
       found = await read({mydata: {cols: MY, rows: [...myRow('404', head('71', 28), [['', '', '', '', '', '', '']], 'ΠΕΡΑΣΜΕΝΟ'), ...next]}}, 'mydata'); assert.deepEqual(found.map(p => p.number), ['72']); assert.ok((await begun()).have.includes('404'));
+      // Όλοι οι κωδικοί γνωστοί στο Kiosk Manager: έτοιμο χωρίς καμία κάρτα, και περνούν όλα τα έτοιμα μαζί
+      const big = '40000000000081', knownDoc = myRow(big, head('81', 29), [['ΞΞ-9', 'ΑΓΝΩΣΤΟ ΣΕ ΕΜΑΣ &amp; ΣΙΑ', '', '3', 'Τεμάχια', '10,00 €', '13']]), notKnown = myRow('40000000000082', head('82', 29), [['ΞΞ-8', 'ΑΛΛΟ ΑΓΝΩΣΤΟ', 'δεν βρέθηκε ο κωδικός τιμολογίου', '3', 'Τεμάχια', '10,00 €', '13']]);
+      found = await read({mydata: {cols: MY, rows: [...knownDoc, ...notKnown]}}, 'mydata'); const id81 = found.find(p => p.number === '81').photoId, seen81 = (await call('POST', `/device/photos/${id81}`, {token: tk})).data.photo.lines[0]; assert.deepEqual([seen81.state, seen81.name], ['KIOSK', 'ΑΓΝΩΣΤΟ ΣΕ ΕΜΑΣ & ΣΙΑ']);
+      const can = (await call('POST', '/device/ready', {token: tk, body: {go: false}})).data.ready; assert.ok(can.some(x => x.number === '81') && !can.some(x => x.number === '82'));
+      const sentAll = await call('POST', '/device/ready', {token: tk, body: {go: true, ids: [id81]}}); assert.equal(sentAll.status, 201); assert.equal((await call('POST', '/device/ready', {token: tk, body: {go: false}})).data.ready.some(x => x.number === '81'), false);
+      await db.$executeRawUnsafe(`DELETE FROM "InvoicePassBatch" WHERE "payload"->'Invoices'->0->>'Number'='81'`); await read({mydata: {cols: MY, rows: [...myRow(big, head('81', 29), [['', '', '', '', '', '', '']], 'ΠΕΡΑΣΜΕΝΟ'), ...myRow('40000000000082', head('82', 29), [['', '', '', '', '', '', '']], 'ΠΕΡΑΣΜΕΝΟ')]}}, 'mydata');
     }
 
     // Πελάτης μόνο του InvoicePass: χωρίς κατάστημα στο MyWorkStation, μόνο από Super Admin, σταματά όταν κλείσει η συνδρομή

@@ -1428,3 +1428,7 @@ Owner: σελίδα Claude. Branch `feat/invoicepass-claude-reader-20261229`. Λ
 ## 29/12/2026 — InvoicePass 1.18: το είδος βρίσκεται με το όνομα από τον φακό · CODE / AWAITING CI · LAB NOT TESTED
 
 Owner: σελίδα Claude. Branch `feat/invoicepass-find-by-name-20261229`. Λεπτομέρειες: `CHECKPOINTS/CHANGES/2026-12-29-invoicepass-find-by-name.md`.
+
+## 30/12/2026 — InvoicePass 1.19: πέρασμα χωρίς επιλογή κάρτας όταν τα ξέρει το Kiosk Manager · CODE / AWAITING CI · LAB NOT TESTED
+
+Owner: σελίδα Claude. Branch `feat/invoicepass-trust-kiosk-20261230`. Λεπτομέρειες: `CHECKPOINTS/CHANGES/2026-12-30-invoicepass-trust-kiosk.md`.

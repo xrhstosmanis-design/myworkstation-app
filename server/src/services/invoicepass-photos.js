@@ -223,8 +223,10 @@ export function myDataInvoices(t, taxId) {
     const day = /^(\d{2})\/(\d{2})\/(\d{4})$/.exec(g('Ημερομηνία'));
     if (!docs.has(key)) docs.set(key, {key, mark: g('ΜΑΡΚ') || null, blank: /χωρίς ονόματα/.test(g('Λόγος')), state: g('Κατάσταση'), photo: {kind: /^1\.[1236]$/.test(g('Τύπος')) ? 'INVOICE' : 'OTHER', supplierName: g('Προμηθευτής') || null, supplierTaxId: g('ΑΦΜ') || null, customerTaxId: taxId ?? null, customerName: null,
       number: g('Αριθμός') || null, date: day ? `${day[3]}-${day[2]}-${day[1]}` : null, net: amount(g('Καθαρή')), vat: amount(g('ΦΠΑ')), gross: amount(g('Σύνολο')), lines: [], notes: null}});
-    const name = g('Είδος'); if (!name && !g('Αξία')) continue;
-    const l = {code: g('Κωδικός είδους') || null, name, quantity: amount(g('Ποσότητα')), unit: g('ΜΜ') || null, piecesPerUnit: null, net: amount(g('Αξία')), vatRate: amount(g('ΦΠΑ %')), uncertain: false};
+    const name = g('Είδος').replace(/&amp;/gi, '&'); if (!name && !g('Αξία')) continue;
+    const l = {code: g('Κωδικός είδους') || null, name, quantity: amount(g('Ποσότητα')), unit: g('ΜΜ') || null, piecesPerUnit: null, net: amount(g('Αξία')), vatRate: amount(g('ΦΠΑ %')), uncertain: false,
+      // Το Kiosk Manager έχει δεμένο αυτόν τον κωδικό σε κάρτα: όταν δεν τον ξέρει, το γράφει στα σχόλια της γραμμής
+      ...(at['Σχόλιο'] === undefined ? {} : {known: !!g('Κωδικός είδους') && !g('Σχόλιο')})};
     docs.get(key).photo.lines.push(inPieces(l));
   }
   // Γραμμή χωρίς όνομα: ο προμηθευτής έστειλε μόνο το ποσό, άρα δεν ξέρουμε τι είδη είναι. Αν όσες έχουν όνομα βγάζουν μόνες τους την καθαρή αξία, η κενή ήταν η γραμμή των συνόλων.
@@ -237,11 +239,18 @@ export function myDataInvoices(t, taxId) {
 // Ο αριθμός χωρίς τη σειρά. Κενό όταν δεν είναι βέβαιο ποια ψηφία είναι ο αριθμός (π.χ. 55/2026).
 export function numberOf(v) {const m = /^(.*\D)?(\d{1,20})$/.exec(String(v ?? '').trim()); return !m || /\//.test(m[1] ?? '') || /^\d+[^\p{L}\d]+$/u.test(m[1] ?? '') ? '' : m[2];}
 // Τιμολόγιο έτοιμο για παρτίδα: μόνο όταν όλα στέκουν και κάθε γραμμή έχει κάρτα. why = δεν περνάει, ask = περνάει μόνο αν το επιβεβαιώσει ο χρήστης.
+export const goodMark = v => /^\d{10,20}$/.test(v ?? '');
+// Όταν το Kiosk Manager ξέρει όλους τους κωδικούς του τιμολογίου, φτιάχνει μόνο του το πρόχειρο με τις δικές του κάρτες και τεμάχια. Τότε ο χρήστης δεν διαλέγει τίποτα (30/12/2026).
+export const kioskKnows = (p, mark) => goodMark(mark) && p.lines.length > 0 && p.lines.every(l => l.known === true && l.code && l.net > 0);
+export const kioskMatch = (p, match, mark) => !kioskKnows(p, mark) ? match : match.map(m => m.state === 'FOUND' && m.by ? m : {...m, state: 'KIOSK', card: null, likely: undefined, near: [...(m.card ? [m.card] : []), ...m.near]});
 export function photoInvoice(p, match, {why = [], barcodes = new Map(), twins = new Set(), mark = null} = {}) {
-  const stop = [...why], ask = [], cards = new Map(), number = numberOf(p.number);
+  const stop = [...why], ask = [], cards = new Map(), number = numberOf(p.number), kiosk = kioskKnows(p, mark), shared = new Set(match.map(m => m?.card?.name).filter((n, i, all) => n && all.indexOf(n) !== i));
   if (!number) stop.push(`δεν είναι βέβαιος ο αριθμός (${p.number ?? 'κενό'})`);
   p.lines.forEach((l, i) => {
     const m = match[i]; if (l.net === 0) {stop.push(`έχει δώρο με μηδενική αξία: ${l.name}`); return;}
+    if (kiosk && (m?.state !== 'FOUND' || !m.by || twins.has(m.card.name) || shared.has(m.card.name))) {
+      cards.set(i, {kiosk: true, name: l.name, qty: Math.max(1, Math.round(l.quantity || 1)), net: l.net, sup: String(l.code).trim().slice(0, 80), vat: l.vatRate, costs: [...(m?.card ? [m.card] : []), ...(m?.near ?? [])].filter(c => c.cost > 0).slice(0, 6).map(c => ({Name: c.name.slice(0, 200), Cost: c.cost}))}); return;
+    }
     if (m?.state !== 'FOUND') {stop.push(m?.state === 'CREATE' ? `θέλει νέο είδος: ${l.name}` : `δεν έχει κάρτα: ${l.name}`); return;}
     if (twins.has(m.card.name)) {stop.push(`υπάρχουν δύο κάρτες με το ίδιο όνομα: ${m.card.name}`); return;}
     const c = cards.get(m.card.name) ?? {name: m.card.name, code: m.card.code, qty: 0, net: 0, cost: m.card.cost ?? 0, sup: String(l.code ?? '').trim().slice(0, 80), vat: l.vatRate};
@@ -251,6 +260,7 @@ export function photoInvoice(p, match, {why = [], barcodes = new Map(), twins = 
   const rows = [...cards.values()].map(c => ({...c, total: r2(c.net)})), diff = r2(p.net - rows.reduce((s, c) => s + c.total, 0));
   if (diff) {if (Math.abs(diff) > 0.05) stop.push('οι γραμμές δεν βγάζουν την καθαρή αξία'); else {const big = rows.reduce((a, b) => (b.total > a.total ? b : a)); big.total = r2(big.total + diff);}}
   for (const c of rows) {
+    if (c.kiosk) continue;
     c.qty = Math.round(c.qty * 1000) / 1000; if (!Number.isInteger(c.qty) || c.qty <= 0) stop.push(`ποσότητα ${c.qty}: ${c.name}`);
     const price = c.net / c.qty; if (c.cost > 0 && (price / c.cost > 1.67 || price / c.cost < 0.6)) ask.push(`${c.name}: ${price.toFixed(2)} € το τεμάχιο, ενώ στην κάρτα είναι ${c.cost.toFixed(2)} €. Μήπως είναι άλλα τα τεμάχια;`);
   }
@@ -259,8 +269,8 @@ export function photoInvoice(p, match, {why = [], barcodes = new Map(), twins = 
   // Mark: το πρόχειρο το φτιάχνει το ίδιο το Kiosk Manager από το myDATA, που θυμάται κάρτα και τεμάχια για κάθε κωδικό (Βούλα, ΛΑΣΙΘΙΩΤΑΚΗΣ 2234: 15 κιβώτια νερά = 360).
   // Όχι όταν δύο γραμμές πάνε στην ίδια κάρτα: εκεί το πρόγραμμα τις ενώνει και το Kiosk Manager τις κρατά χωριστά.
   const plain = p.lines.length === rows.length;
-  return {why: [], ask, invoice: {Afm: taxDigits(p.supplierTaxId), Label: (p.supplierName ?? 'Προμηθευτής').replace(/\s+/g, ' ').trim().slice(0, 200), Number: number, Date: `${d}/${m}/${y}`, Net: net, Vat: r2(gross - net), Gross: gross, ...(plain && /^\d{10,20}$/.test(mark ?? '') ? {Mark: mark} : {}),
-    Lines: rows.map(c => ({Name: c.name.trim().slice(0, 200), Exact: true, Barcodes: [...new Set([...(barcodes.get(c.name) ?? []), ...(/^(?!0+$)[\w-]{2,40}$/.test(c.code ?? '') ? [c.code] : []), c.name.trim().slice(0, 120)])].slice(0, 20), Qty: c.qty, Total: c.total, ...(c.sup ? {Code: c.sup} : {}), ...(good(c.vat) ? {VatRate: c.vat} : {}), ...(c.cost > 0 ? {OldCost: c.cost} : {})}))}};
+  return {why: [], ask, invoice: {Afm: taxDigits(p.supplierTaxId), Label: (p.supplierName ?? 'Προμηθευτής').replace(/\s+/g, ' ').trim().slice(0, 200), Number: number, Date: `${d}/${m}/${y}`, Net: net, Vat: r2(gross - net), Gross: gross, ...(plain && goodMark(mark) ? {Mark: mark} : {}),
+    Lines: rows.map(c => c.kiosk ? {Name: c.name.replace(/\s+/g, ' ').trim().slice(0, 200), Kiosk: true, Barcodes: [c.sup], Code: c.sup, Qty: c.qty, Total: c.total, ...(good(c.vat) ? {VatRate: c.vat} : {}), ...(c.costs.length ? {OldCosts: c.costs} : {})} : ({Name: c.name.trim().slice(0, 200), Exact: true, Barcodes: [...new Set([...(barcodes.get(c.name) ?? []), ...(/^(?!0+$)[\w-]{2,40}$/.test(c.code ?? '') ? [c.code] : []), c.name.trim().slice(0, 120)])].slice(0, 20), Qty: c.qty, Total: c.total, ...(c.sup ? {Code: c.sup} : {}), ...(good(c.vat) ? {VatRate: c.vat} : {}), ...(c.cost > 0 ? {OldCost: c.cost} : {})}))}};
 }
 
 export async function preparePhoto(bytes) {
