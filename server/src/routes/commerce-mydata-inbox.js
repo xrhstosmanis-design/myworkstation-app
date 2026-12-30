@@ -257,6 +257,43 @@ export async function prefillEmptyDraftsFromParochosDetail(db,req,storeId,{limit
 async function parochosDetailForStore(db,req,storeId){
   try{return await prefillEmptyDraftsFromParochosDetail(db,req,storeId)}catch{return 0}
 }
+// 30/12/2026: κενά πρόχειρα eskap.gr (π.χ. BAZAAR EXPRESS / ΜΑΡΗΣ): ο πάροχος δεν δίνει PDF, μόνο σελίδα
+// με τις γραμμές. Κεντρικά σε κάθε λήψη myDATA· έως 3 φορές όταν η σελίδα δεν απαντά, αλλιώς μία.
+// Χωρίς AI, χωρίς απόθεμα, το πρόχειρο μένει NEW. Πρόχειρο με γραμμές (ή σβησμένες) δεν αγγίζεται.
+export async function prefillEmptyDraftsFromEskapViewer(db,req,storeId,{limit=10,prefill=prefillMyDataDraftFromProviderViewer}={}){
+  const modules=req.license?.activeModules||[];
+  if(!(req.license?.superAdminBypass||modules.includes("INVENTORY")))return 0;
+  const companyId=req.user.companyId;
+  const rows=await db.$queryRaw`
+    SELECT m."inboxId",o."id" AS "orderId",COALESCE((m."rawPayload"->>'eskapViewerAttempts')::int,0) AS "attempts" FROM "MyDataInboundDocument" m
+    JOIN "DocumentInbox" i ON i."id"=m."inboxId" AND i."companyId"=m."companyId" AND i."storeId"=m."storeId"
+    JOIN "PurchaseOrder" o ON o."id"=m."rawPayload"->>'mydataDraftOrderId' AND o."companyId"=m."companyId" AND o."storeId"=m."storeId"
+    WHERE m."companyId"=${companyId} AND m."storeId"=${storeId}
+      AND i."attachmentId" IS NULL AND i."status"='IN_REVIEW' AND o."status"='NEW' AND o."sourceType"='POS_OCR_DRAFT'
+      AND COALESCE(to_jsonb(o)->>'reopenVersion','0')='0'
+      AND m."invoiceType" ~ '^(1[.][1-6]|2[.][1-4]|5[.][12])$'
+      AND m."rawPayload"->>'eskapViewerChecked' IS NULL
+      AND m."rawPayload"->'printedEconomicsReview' IS NULL
+      AND m."rawPayload"->>'xml' ~ 'https://www[.]eskap[.]gr/invoice/[A-Za-z0-9]{20,64}<'
+      AND NOT EXISTS (SELECT 1 FROM "PurchaseOrderLine" l WHERE l."orderId"=o."id")
+    ORDER BY m."fetchedAt",m."id" LIMIT ${limit}`;
+  let filled=0;
+  for(const row of rows){
+    let result={},transient=false;
+    try{result=(await prefill(db,{companyId,storeId,orderId:row.orderId,actorId:req.user.id},async()=>{}))||{}}
+    catch(cause){transient=!(Number(cause?.status)>=400&&Number(cause?.status)<500)}
+    if(result.lineCount>0)filled++;
+    if(transient)continue;
+    const attempts=Number(row.attempts)+1,done=!result.transient||attempts>=3;
+    await db.$executeRaw`UPDATE "MyDataInboundDocument" SET "rawPayload"="rawPayload"||jsonb_build_object('eskapViewerAttempts',${attempts}::int)
+      ||CASE WHEN ${done} THEN jsonb_build_object('eskapViewerChecked','true') ELSE '{}'::jsonb END
+      WHERE "companyId"=${companyId} AND "storeId"=${storeId} AND "inboxId"=${row.inboxId}`;
+  }
+  return filled;
+}
+async function eskapViewerForStore(db,req,storeId){
+  try{return await prefillEmptyDraftsFromEskapViewer(db,req,storeId)}catch{return 0}
+}
 async function supplierExpensesForStore(db,req,storeId){
   try{return await applySupplierExpenseRules(db,req,storeId)}catch{return 0}
 }
@@ -676,9 +713,10 @@ async function performSync(req,branch=null){
   const pdfLinesPrefilled=await prefillEmptyDraftsFromStoredPdf(prisma,req,store.id).catch(()=>0);
   // 26/12/2026: προμηθευτές με κανόνα «πάντα έξοδο» (π.χ. κάρτες PAYSAFE/χρόνος ομιλίας) — βλ. lib/supplier-expense-rule.js.
   const providerDetailPrefilled=await parochosDetailForStore(prisma,req,store.id);
+  const eskapViewerPrefilled=await eskapViewerForStore(prisma,req,store.id);
   const supplierExpenses=await supplierExpensesForStore(prisma,req,store.id);
   const message=created.length?`${created.length} νέα παραστατικά μπήκαν στα Πρόχειρα.`:fetched===0?"Η ΑΑΔΕ δεν επέστρεψε εισερχόμενα παραστατικά για αυτή τη σύνδεση και αυτό το διάστημα ΜΑΡΚ.":`Η ΑΑΔΕ επέστρεψε ${fetched} παραστατικά: ${duplicates} υπήρχαν ήδη, ${ignoredVat} δεν ταίριαξαν με το ΑΦΜ εταιρείας, ${missingMark} δεν είχαν ΜΑΡΚ. Δεν δημιουργήθηκε πρόχειρο.`;
-  return {ok:true,environment:integration.environment,fetched,created:created.length,duplicates,ignored,ignoredVat,ignoredBranch,missingMark,documents:created,originalsDownloaded,originalsFailed,...(noAiJobs?{originalResults}:{}),xmlDraftsReplayed,viewerXmlDrafts:viewerDrafts.created,xmlLinesPrefilled,pdfLinesPrefilled,supplierExpenses,providerDetailPrefilled,existingPhotosLinked,stockUpdated:false,fiscalTransmission:false,message:message+` Πρωτότυπα PDF: ${originalsDownloaded} λήψεις, ${originalsFailed} σε αναμονή/έλεγχο.`};
+  return {ok:true,environment:integration.environment,fetched,created:created.length,duplicates,ignored,ignoredVat,ignoredBranch,missingMark,documents:created,originalsDownloaded,originalsFailed,...(noAiJobs?{originalResults}:{}),xmlDraftsReplayed,viewerXmlDrafts:viewerDrafts.created,xmlLinesPrefilled,pdfLinesPrefilled,supplierExpenses,providerDetailPrefilled,eskapViewerPrefilled,existingPhotosLinked,stockUpdated:false,fiscalTransmission:false,message:message+` Πρωτότυπα PDF: ${originalsDownloaded} λήψεις, ${originalsFailed} σε αναμονή/έλεγχο.`};
 }
 
 // 21/12/2026: Claude connector (Ιδιοκτήτης/Super Admin) — myDATA χωρίς χρέωση βοηθού.
@@ -700,7 +738,8 @@ router.get("/documents/mydata/orders/:orderId/local-prefill",requireCompanyModul
   const rows=await prisma.$queryRaw`
     SELECT o."id",o."status",o."sourceType",COALESCE(to_jsonb(o)->>'reopenVersion','0') AS "reopenVersion",o."invoiceNumber",
       s."name" AS "supplierName",m."mark",m."invoiceType",m."totalGross",i."status" AS "inboxStatus",(i."attachmentId" IS NOT NULL) AS "hasOriginalPdf",
-      (i."attachmentId" IS NULL AND COALESCE((m."rawPayload"->>'originalAttempts')::int,0)>=3
+      (i."attachmentId" IS NULL AND m."rawPayload"->>'xml' ~ 'https://www[.]eskap[.]gr/invoice/[A-Za-z0-9]{20,64}<'
+        OR i."attachmentId" IS NULL AND COALESCE((m."rawPayload"->>'originalAttempts')::int,0)>=3
         AND m."rawPayload"->>'xml' ~* '<(?:[[:alnum:]_]+:)?downloadingInvoiceUrl[^>]*>[[:space:]]*https://(?:einvoice[.](?:impact|s1ecos)[.]gr/p/|alphapsifiaki[.]gr/invoices/[[:xdigit:]]{40})') AS "viewerFallback",
       (SELECT COUNT(*)::int FROM "PurchaseOrderLine" l WHERE l."orderId"=o."id") AS "lineCount",m."rawPayload"->>'xml' AS "xml",m."rawPayload"->>'originalAttempts' AS "attempts"
     FROM "PurchaseOrder" o

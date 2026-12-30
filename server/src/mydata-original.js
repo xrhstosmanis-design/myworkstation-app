@@ -17,6 +17,7 @@ import {parseInvoiceportalLines} from './lib/mydata-invoiceportal-lines.js';
 import {parseEntersoftLines} from './lib/mydata-entersoft-lines.js';
 import {parseImpactViewerLines} from './lib/mydata-impact-viewer-lines.js';
 import {parseAlphapsifiakiViewerLines} from './lib/mydata-alphapsifiaki-viewer-lines.js';
+import {eskapViewerUrl,parseEskapViewerLines} from './lib/mydata-eskap-viewer-lines.js';
 import {parochosDetailUrl,parseParochosDetailXml} from './lib/mydata-parochos-detail.js';
 import {parseEntersoftSimpleLines} from './lib/mydata-entersoft-simple-lines.js';
 import {parseSoftoneCartonLines} from './lib/mydata-softone-carton-lines.js';
@@ -1038,7 +1039,9 @@ export async function prefillMyDataDraftFromProviderViewer(db,{companyId,storeId
       JOIN "PurchaseDocument" d ON d."id"=o."sourceDocumentId" AND d."id"=m."rawPayload"->>'mydataDraftDocumentId'
         AND d."companyId"=o."companyId" AND d."storeId"=o."storeId"
       WHERE m."companyId"=${companyId} AND m."storeId"=${storeId} AND o."id"=${orderId} AND i."status"='IN_REVIEW' AND i."attachmentId" IS NULL
-        AND COALESCE((m."rawPayload"->>'originalAttempts')::int,0)>=3
+        AND (COALESCE((m."rawPayload"->>'originalAttempts')::int,0)>=3
+          -- 30/12/2026: eskap.gr gives no PDF at all; its page is the only original.
+          OR (m."rawPayload"->>'source'='AADE_MYDATA_PRODUCTION' AND m."rawPayload"->>'xml' ~ 'https://www[.]eskap[.]gr/invoice/[A-Za-z0-9]{20,64}<'))
         AND o."status"='NEW' AND o."sourceType"='POS_OCR_DRAFT' AND d."status"='DRAFT' AND d."documentType"=CASE WHEN m."invoiceType" IN ('5.1','5.2') THEN 'CREDIT_NOTE' ELSE 'INVOICE' END
         AND COALESCE(to_jsonb(o)->>'reopenVersion','0')='0'
       LIMIT 2`;
@@ -1050,11 +1053,14 @@ export async function prefillMyDataDraftFromProviderViewer(db,{companyId,storeId
   const xmlLines=invoiceDetailLines(xml);
   // 22/12/2026: alphapsifiaki.gr answers a printable HTML page instead of a PDF; its XML has one row per printed row without description.
   const alpha=alphapsifiakiViewerUrl(xml);
-  const groups=alpha?null:entersoftAggregateGroups(xmlLines,row);
-  if(alpha&&!(xmlLines.length>0&&xmlLines.every(line=>!line.description)))return {lineCount:0,prefillReason:"Το XML έχει ήδη περιγραφές· δεν χρειάζεται η σελίδα του παρόχου."};
-  if(!alpha&&!groups)return {lineCount:0,prefillReason:"Το XML δεν έχει μόνο σύνολα ανά ΦΠΑ· δεν χρειάζεται η σελίδα του παρόχου."};
+  // 30/12/2026: eskap.gr (e.g. BAZAAR EXPRESS / ΜΑΡΗΣ) — same XML shape as alphapsifiaki, HTML page only.
+  const eskap=alpha?null:eskapViewerUrl(xml);
+  const rowPage=alpha||eskap;
+  const groups=rowPage?null:entersoftAggregateGroups(xmlLines,row);
+  if(rowPage&&!(xmlLines.length>0&&xmlLines.every(line=>!line.description)))return {lineCount:0,prefillReason:"Το XML έχει ήδη περιγραφές· δεν χρειάζεται η σελίδα του παρόχου."};
+  if(!rowPage&&!groups)return {lineCount:0,prefillReason:"Το XML δεν έχει μόνο σύνολα ανά ΦΠΑ· δεν χρειάζεται η σελίδα του παρόχου."};
   let viewer;
-  if(alpha)viewer=new URL(alpha);
+  if(rowPage)viewer=new URL(rowPage);
   else{
     try{viewer=new URL(originalDownloadUrl(xml,row.issuerVat))}catch{return {lineCount:0,prefillReason:"Μη υποστηριζόμενος σύνδεσμος παρόχου."}}
     if(!["einvoice.impact.gr","einvoice.s1ecos.gr"].includes(viewer.hostname))return {lineCount:0,prefillReason:"Η σελίδα γραμμών υποστηρίζεται μόνο για impact και alphapsifiaki."};
@@ -1063,12 +1069,15 @@ export async function prefillMyDataDraftFromProviderViewer(db,{companyId,storeId
   let html;
   try{
     const response=await fetcher(viewer.href,{redirect:"error",signal:AbortSignal.timeout(20000),headers:{Accept:"text/html"}});
-    if(!response.ok||!/^text\/html\b/i.test(response.headers.get("content-type")||""))return {lineCount:0,prefillReason:"Η σελίδα του παρόχου δεν απάντησε."};
+    if(!response.ok||!/^text\/html\b/i.test(response.headers.get("content-type")||""))return {lineCount:0,transient:true,prefillReason:"Η σελίδα του παρόχου δεν απάντησε."};
     const chunks=[];let size=0;
     for await(const chunk of response.body){size+=chunk.length;if(size>1500000)return {lineCount:0,prefillReason:"Η σελίδα του παρόχου είναι πολύ μεγάλη."};chunks.push(Buffer.from(chunk))}
     html=Buffer.concat(chunks).toString("utf8");
-  }catch{return {lineCount:0,prefillReason:"Η σελίδα του παρόχου δεν απάντησε."}}
-  const viewerLines=alpha
+  }catch{return {lineCount:0,transient:true,prefillReason:"Η σελίδα του παρόχου δεν απάντησε."}}
+  const viewerLines=eskap
+    ?parseEskapViewerLines(html,{mark:row.mark,issuerVat:row.issuerVat,counterpartVat:row.counterpartVat,series:row.series,documentNumber:row.documentNumber,
+      totalNet:row.totalNet,totalVat:row.totalVat,totalGross:row.totalGross,xmlLines,vatRates:invoiceVatRates})
+    :alpha
     ?parseAlphapsifiakiViewerLines(html,{mark:row.mark,issuerVat:row.issuerVat,series:row.series,documentNumber:row.documentNumber,totalGross:row.totalGross,xmlLines,vatRates:invoiceVatRates})
     :parseImpactViewerLines(html,{mark:row.mark,issuerVat:row.issuerVat,series:row.series,documentNumber:row.documentNumber,groups,vatRates:invoiceVatRates});
   if(!viewerLines)return {lineCount:0,prefillReason:"Οι γραμμές της σελίδας του παρόχου δεν συμφωνούν με το myDATA."};
