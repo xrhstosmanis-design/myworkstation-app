@@ -204,7 +204,7 @@ router.post("/ai-reader/jobs/:jobId/create-product",requireCompanyModule("AI_REA
         if(existing[0])return {...existing[0],barcode,reused:true};
       }
       await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${req.user.companyId+':product-sku'}))`;
-      const nextSkuRows=await tx.$queryRaw`SELECT COALESCE(MAX(CASE WHEN "sku" ~ '^[0-9]+$' THEN "sku"::bigint END),10000)+1 AS "next" FROM "Product" WHERE "companyId"=${req.user.companyId}`;
+      const nextSkuRows=await tx.$queryRaw`SELECT COALESCE(MAX(CASE WHEN "sku" ~ '^[0-8]?[0-9]{1,6}$' THEN "sku"::bigint END),10000)+1 AS "next" FROM "Product" WHERE "companyId"=${req.user.companyId}`;
       const productId=id(),sku=String(nextSkuRows[0]?.next||10001);
       await tx.$executeRaw`INSERT INTO "Product" ("id","companyId","sku","name","unit","vatRate","vatVerified","salePrice","costPrice","trackStock","active") VALUES (${productId},${req.user.companyId},${sku},${body.description},${body.unit},${body.vatRate},true,0,${body.unitCost},true,true)`;
       await fillDefaultVatDepartment(tx,{companyId:req.user.companyId,productId,vatRate:body.vatRate});

@@ -10,7 +10,7 @@ import {advancedOnlineProductSearch,advancedOnlineSearchEntitlement} from "../ad
 const router=Router(),uid=()=>crypto.randomUUID();
 const isPlatformSuper=req=>req.user?.isSuperAdmin===true||req.user?.platformRole==="SUPER_ADMIN"||req.user?.role==="SUPER_ADMIN";
 const isOwner=req=>req.user?.role==="OWNER";
-const nextSku=async(companyId,tx=prisma)=>String((await tx.$queryRaw`SELECT COALESCE(MAX(CASE WHEN "sku" ~ '^[0-9]+$' THEN "sku"::bigint END),10000)+1 AS next FROM "Product" WHERE "companyId"=${companyId}`)[0]?.next||10001);
+const nextSku=async(companyId,tx=prisma)=>String((await tx.$queryRaw`SELECT COALESCE(MAX(CASE WHEN "sku" ~ '^[0-8]?[0-9]{1,6}$' THEN "sku"::bigint END),10000)+1 AS next FROM "Product" WHERE "companyId"=${companyId}`)[0]?.next||10001);
 async function requireAdvanced(req,res){if(isPlatformSuper(req))return true;if(!isOwner(req)){res.status(403).json({error:"Η αναζήτηση Internet επιτρέπεται μόνο σε ιδιοκτήτη ή Super Admin.",code:"OWNER_ONLY"});return false}const ok=await advancedOnlineSearchEntitlement(req.user.companyId);if(!ok){res.status(403).json({error:"Το module Advanced Online Product Search δεν είναι ενεργό για την εταιρεία.",code:"MODULE_DISABLED",moduleKey:"ADVANCED_ONLINE_PRODUCT_SEARCH"});return false}return true}
 
 async function ensureSchema(){

@@ -104,7 +104,7 @@ export async function productsFromDrafts(prisma,{companyId,storeId,content,finge
     }
     const cards=plan.cards;
     if(cards.length){
-      const [{next}]=await tx.$queryRaw`SELECT (COALESCE(MAX(CASE WHEN "sku" ~ '^[0-9]{1,15}$' THEN "sku"::bigint END),10000)+1)::float8 AS "next" FROM "Product" WHERE "companyId"=${companyId}`;
+      const [{next}]=await tx.$queryRaw`SELECT (COALESCE(MAX(CASE WHEN "sku" ~ '^[0-8]?[0-9]{1,6}$' THEN "sku"::bigint END),10000)+1)::float8 AS "next" FROM "Product" WHERE "companyId"=${companyId}`;
       cards.forEach((c,i)=>{c.id=crypto.randomUUID();c.sku=String(next+i)});
       const col=f=>cards.map(c=>text(f(c)));
       await tx.$executeRaw`INSERT INTO "Product" ("id","companyId","sku","name","categoryId","subcategoryId","vatDepartmentId","unit","vatRate","vatVerified","salePrice","costPrice","trackStock","active")

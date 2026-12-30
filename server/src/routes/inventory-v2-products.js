@@ -47,7 +47,7 @@ router.post('/stocktakes/:stocktakeId/products',async(req,res,next)=>{
    if(!vats.length)throw failure('Το τμήμα ΦΠΑ δεν είναι έγκυρο.',400);
    const existing=await tx.$queryRaw`SELECT pb."productId" FROM "ProductBarcode" pb JOIN "Product" p ON p."id"=pb."productId" WHERE pb."barcode"=${body.barcode} AND p."companyId"=${st.companyId} LIMIT 1`;
    if(existing.length)throw failure('Το barcode υπάρχει ήδη. Χρησιμοποίησε σύνδεση με υπάρχον είδος.');
-   const next=await tx.$queryRaw`SELECT COALESCE(MAX(CASE WHEN "sku" ~ '^[0-9]+$' THEN "sku"::bigint END),10000)+1 AS next FROM "Product" WHERE "companyId"=${st.companyId}`;
+   const next=await tx.$queryRaw`SELECT COALESCE(MAX(CASE WHEN "sku" ~ '^[0-8]?[0-9]{1,6}$' THEN "sku"::bigint END),10000)+1 AS next FROM "Product" WHERE "companyId"=${st.companyId}`;
    const productId=crypto.randomUUID(),lineId=crypto.randomUUID(),sku=String(next[0]?.next||10001);
    await tx.$executeRaw`INSERT INTO "Product" ("id","companyId","categoryId","vatDepartmentId","sku","name","unit","vatRate","vatVerified","salePrice","costPrice","trackStock","active") VALUES (${productId},${st.companyId},${body.categoryId},${body.vatDepartmentId},${sku},${body.name},${body.unit},${Number(vats[0].vatRate)},true,${body.salePrice},${body.costPrice},true,true)`;
    await tx.$executeRaw`INSERT INTO "ProductBarcode" ("id","productId","barcode","unitMultiplier") VALUES (${crypto.randomUUID()},${productId},${body.barcode},1)`;

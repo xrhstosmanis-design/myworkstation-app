@@ -6,6 +6,10 @@
 
 Branch `claude/impact-viewer-line-start-1798623704`. [Checkpoint](CHANGES/2026-12-30-impact-viewer-line-start.md)
 
+## 30/12/2026 — POS πληρωμή: πρόχειρο myDATA χωρίς προμηθευτή · ASSIGNED Claude · AWAITING CI
+
+Branch `fix/mydata-draft-null-supplier-20261230`. Αχαρνών 309, DS MP CONSULTANTS ΤΔΑ 1566 (28/12/2026). Όλα τα καταστήματα. [Checkpoint](CHANGES/2026-12-30-mydata-draft-null-supplier.md)
+
 ## 30/12/2026 — Μαζικό πέρασμα παλιών τιμολογίων · ASSIGNED Claude · AWAITING LAB
 
 Branch `fix/expense-mydata-amounts-20261230`. ΠΑΝΟΡΜΟΥ Αύγουστος–Οκτώβριος. LAB NOT TESTED. [Checkpoint](CHANGES/2026-12-30-bulk-past-invoices.md)
@@ -713,6 +717,10 @@ Branch `feat/ai-model-test-20261223`. Σύγκριση έως 3 μοντέλων
 
 ## 2026-12-22 — Ετικέτες ραφιού μόνο με Price Checker + αυτόματη έναρξη
 - Branch `shelf-labels-price-checker`. Checkpoint: `CHECKPOINTS/CHANGES/2026-12-22-shelf-labels-price-checker-only.md`. LAB: εκκρεμεί.
+## 30/12/2026 — Αυτόματος κωδικός είδους αγνοεί τα barcode · ASSIGNED Claude · AWAITING CI
+
+Branch `claude/sku-ignore-barcodes-20261230`. Όλα τα καταστήματα. [Checkpoint](CHANGES/2026-12-30-auto-sku-ignores-barcodes.md)
+
 ## 22/12/2026 — «Χωρίς φορολογικό παραστατικό» και αρίθμηση αποδείξεων · ASSIGNED `fix/fiscal-indicator-receipt-gaps-20261222` · AWAITING CI
 
 Η σύνοψη ταμείων έβγαζε κάθε πώληση «χωρίς παραστατικό». Τώρα διαβάζει αν η πώληση εκδόθηκε και δείχνει χωριστά τους αριθμούς απόδειξης που λείπουν από το POS (FTEXT). [Checkpoint](CHANGES/2026-12-22-fiscal-indicator-receipt-numbering.md)
@@ -732,6 +740,10 @@ Branch `feat/ai-model-test-20261223`. Σύγκριση έως 3 μοντέλων
 
 Έλεγχος καταλόγου με `SHARE` αντί για `EXCLUSIVE` και Workforce χωρίς DDL όταν όλα υπάρχουν. [Checkpoint](CHANGES/2026-12-22-startup-locks-during-sales.md)
 
+
+## 30/12/2026 — Λιανική σε είδος με συμβολική χρέωση (0,01 €) · ASSIGNED Claude · AWAITING LAB
+
+Branch `claude/markup-near-gift-1798615000`. Όλα τα καταστήματα. [Checkpoint](CHANGES/2026-12-30-token-price-markup.md)
 
 ## 22/12/2026 — Αναγνώστης γραμμών alphapsifiaki.gr κεντρικά · AWAITING LAB
 
@@ -1480,3 +1492,11 @@ Owner: σελίδα Claude. Branch `feat/invoicepass-memory-20261230`. Λεπτ�
 ## 30/12/2026 — InvoicePass 1.22: διορθώνει μόνο του τα τεμάχια στο πρόχειρο · CODE / AWAITING CI · LAB NOT TESTED
 
 Owner: σελίδα Claude. Branch `feat/invoicepass-edit-line-20261230`. Λεπτομέρειες: `CHECKPOINTS/CHANGES/2026-12-30-invoicepass-edit-line.md`.
+
+## 30/12/2026 — Κόστος από τη συνταγή για κάθε είδος με συνταγή · CODE / AWAITING CI · LAB NOT TESTED
+
+Owner: σελίδα Claude. Branch `feat/recipe-cost-20261230`. Λεπτομέρειες: `CHECKPOINTS/CHANGES/2026-12-30-recipe-cost.md`.
+
+## 30/12/2026 — InvoicePass 1.23: δύο κάρτες με το ίδιο barcode · CODE / AWAITING CI · LAB NOT TESTED
+
+Owner: σελίδα Claude. Branch `feat/recipe-cost-20261230`. Λεπτομέρειες: `CHECKPOINTS/CHANGES/2026-12-30-invoicepass-twin-cards.md`.
