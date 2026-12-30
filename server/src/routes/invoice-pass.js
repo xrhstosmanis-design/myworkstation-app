@@ -27,7 +27,7 @@ const cents = value => Math.round(value * 100);
 const money = z.number().finite().min(0).max(1_000_000);
 const text = max => z.string().trim().min(1).max(max);
 const line = z.object({
-  Name: text(200), Barcodes: z.array(text(120)).min(1).max(20), Qty: z.number().int().min(1).max(1_000_000), Total: money.refine(v => v > 0),
+  Name: text(200), Barcodes: z.array(text(120)).min(1).max(20), Qty: z.number().positive().max(1_000_000).refine(v => Math.abs(v * 1000 - Math.round(v * 1000)) < 1e-6), Total: money.refine(v => v > 0),
   Exact: z.boolean().optional(), InvText: z.string().max(300).optional(), Code: z.string().max(80).optional(), NoSale: z.boolean().optional(), VatRate: z.number().min(0).max(100).optional(), OldCost: z.number().positive().max(100_000).optional(),
   Kiosk: z.boolean().optional(), OldCosts: z.array(z.object({Name: text(200), Cost: z.number().positive().max(100_000)}).strict()).max(6).optional(),
   Want: z.number().int().positive().max(100_000).optional(), Before: z.object({Name: text(200), Qty: z.number().int().positive().max(100_000)}).strict().optional()
@@ -666,7 +666,8 @@ export function createInvoicePassRouter({db = prisma, authenticate = auth, store
       const rows = await db.$queryRaw`SELECT p."sku",b."barcode" FROM "Product" p JOIN "ProductBarcode" b ON b."productId"=p."id" AND b."unitMultiplier"=1 WHERE p."companyId"=${d.companyId} AND p."sku"=ANY(${[...ids.keys()]}::text[]) ORDER BY b."barcode"`;
       for (const r of rows) barcodes.set(ids.get(r.sku), [...(barcodes.get(ids.get(r.sku)) ?? []), r.barcode]);
     }
-    return {items, ...photoInvoice(f, match, {why: checkPhoto(f, {taxId: d.taxId}), barcodes, mark: result.mark ?? null, twins: new Set([...count].filter(([, c]) => c > 1).map(([name]) => name))})};
+    const [pc] = await db.$queryRaw`SELECT "version" FROM "InvoicePassDevice" WHERE "id"=${d.id}`, [major, minor] = String(pc?.version ?? "").split(".").map(Number), kilos = major > 1 || (major === 1 && minor >= 24);
+    return {items, ...photoInvoice(f, match, {kilos, why: checkPhoto(f, {taxId: d.taxId}), barcodes, mark: result.mark ?? null, twins: new Set([...count].filter(([, c]) => c > 1).map(([name]) => name))})};
   }
   // Νέα είδη: πρόταση για κάθε γραμμή που ο χρήστης σημείωσε «θέλει νέο είδος»
   router.post("/device/photos/:photoId/new-items", device, run(async (req, res) => {

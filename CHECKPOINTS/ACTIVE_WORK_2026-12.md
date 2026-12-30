@@ -1524,3 +1524,7 @@ Owner: σελίδα Claude. Branch `fix/invoicepass-passed-20261230`. Λεπτο
 ## 30/12/2026 — Κενό πρόχειρο myDATA: κατεβαίνει μόνο του το πρωτότυπο · CODE / AWAITING CI · LAB NOT TESTED
 
 Owner: σελίδα Claude. Branch `feat/mydata-prefill-download-20261230`. Λεπτομέρειες: `CHECKPOINTS/CHANGES/2026-12-30-mydata-prefill-download-original.md`.
+
+## 30/12/2026 — Κόστος από συνταγή: γράφεται σε κάθε παλιά τιμή · CODE / AWAITING CI
+
+Owner: σελίδα Claude. Branch `fix/recipe-cost-round-20261230`. Λεπτομέρειες: `CHECKPOINTS/CHANGES/2026-12-30-recipe-cost.md`.

@@ -433,3 +433,11 @@ test('InvoicePass over HTTP/PG: pairing once, own store only, one runner, repeat
     server?.close(); await db.$disconnect(); await admin.$executeRawUnsafe(`DROP SCHEMA IF EXISTS "${schema}" CASCADE`); await admin.$disconnect();
   }
 });
+
+test('weighed goods pass in kilos; decimals of anything else, or an older program, stop with a reason', () => {
+  const doc = l => ({number: '104385', date: '2026-12-30', supplierTaxId: '800738186', supplierName: 'VF', net: 7.62, vat: 1.83, gross: 9.45, lines: [{name: 'ΣΑΚΟΙ', code: 'A1', quantity: 5.645, net: 7.62, vatRate: 24, byWeight: true, known: false, ...l}]});
+  const match = pieces => [{state: 'FOUND', by: 'CHOICE', pieces, card: {name: 'ΣΑΚΟΙ 80Χ100', code: '02803', cost: 1.55}}];
+  assert.equal(photoInvoice(doc(), match(1)).invoice.Lines[0].Qty, 5.645);
+  assert.match(photoInvoice(doc({byWeight: false}), match(1)).why[0], /ποσότητα 5.645/); assert.match(photoInvoice(doc(), match(3)).why[0], /ποσότητα 16.935/);
+  assert.match(photoInvoice(doc(), match(1), {kilos: false}).why[0], /νέα έκδοση/);
+});

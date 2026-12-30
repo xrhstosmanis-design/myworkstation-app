@@ -414,7 +414,7 @@ function Name-Fits([string]$a, [string]$b) {
 }
 function Lines-Of($win) { return , @((Grid $win 'Ποσότητα') | Where-Object { $_.Cells.ContainsKey('Περιγραφή') } | ForEach-Object { $_.Cells }) }
 function Line-Hit($rows, $line) { return , @($rows | Where-Object { (Plain "$($_['Περιγραφή'])") -eq (Plain $(if ($line.Card) { $line.Card } else { $line.Name })) }) }
-function Line-Good($r, $line) { return ((Num $r['Ποσότητα']) -eq $line.Qty -and [Math]::Abs((Num $r['Σύνολο']) - [decimal]$line.Total) -le [decimal]0.01) }
+function Line-Good($r, $line) { return ((Num $r['Ποσότητα']) -eq [decimal]$line.Qty -and [Math]::Abs((Num $r['Σύνολο']) - [decimal]$line.Total) -le [decimal]0.01) }
 
 function Has-Name([string]$text, [string]$name) { return (' ' + (Plain $text) + ' ').Contains(' ' + (Plain $name) + ' ') }
 
@@ -845,7 +845,7 @@ function Add-Line($win, [int]$procId, $line) {
     $f = Field ([IpWin2]::Kids($win)) $z
     if (Num $f.Text) { Log "   $z ήταν $($f.Text), το κάνω 0"; Type-In $win $f '0' '{TAB}'; $null = Answer-Price $procId $before $line $sale }
   }
-  Type-In $win (Field ([IpWin2]::Kids($win)) 'Ποσότητα:') "$($line.Qty)" '{TAB}'; $null = Answer-Price $procId $before $line $sale
+  Type-In $win (Field ([IpWin2]::Kids($win)) 'Ποσότητα:') (Dec ([decimal]$line.Qty)) '{TAB}'; $null = Answer-Price $procId $before $line $sale
   $price = [Math]::Round([decimal]$line.Total / [decimal]$line.Qty, 6)
   Type-In $win (Field ([IpWin2]::Kids($win)) 'Τιμή μονάδος:') (Dec $price) '{TAB}'
   # Περιμένει να ξαναϋπολογιστεί το σύνολο, ή να βγει η ερώτηση για την τιμή
@@ -856,7 +856,7 @@ function Add-Line($win, [int]$procId, $line) {
     if ($null -ne $t -and [Math]::Abs($t - [decimal]$line.Total) -le [decimal]0.01) { break }
     Start-Sleep -Milliseconds 400
   }
-  if ($q -ne $line.Qty -or $null -eq $t -or [Math]::Abs($t - [decimal]$line.Total) -gt [decimal]0.01) { throw "$($line.Name): ποσότητα $q και σύνολο $t, ενώ περίμενα $($line.Qty) και $($line.Total). Δεν πρόσθεσα τη γραμμή." }
+  if ($q -ne [decimal]$line.Qty -or $null -eq $t -or [Math]::Abs($t - [decimal]$line.Total) -gt [decimal]0.01) { throw "$($line.Name): ποσότητα $q και σύνολο $t, ενώ περίμενα $($line.Qty) και $($line.Total). Δεν πρόσθεσα τη γραμμή." }
   foreach ($z in 'Έκπτωση1 (%):', 'Έκπτωση2 (%):', 'Έκπτωση3 (%):', 'σύνολο ΕΦΚ:') { $v = Num (Field $kids $z).Text; if ($v) { throw "$($line.Name): το πεδίο $z έμεινε $v. Δεν πρόσθεσα τη γραμμή." } }
   if ((Field $kids '(Νέα) Λιανική:').Text.Trim()) { throw "$($line.Name): η νέα λιανική δεν είναι κενή. Δεν πρόσθεσα τη γραμμή." }
 
@@ -880,7 +880,7 @@ function Add-Line($win, [int]$procId, $line) {
     $quiet++
     if (-not $again -and $quiet -ge 10 -and $rows.Count -eq $count) {
       $kids = [IpWin2]::Kids($win); $c1 = Card $kids
-      if ($c0 -and $c1 -and $c1.Text -eq $c0.Text -and (Num (Field $kids 'Ποσότητα:').Text) -eq $line.Qty -and [Math]::Abs((Num (Field $kids 'Σύνολο:').Text) - [decimal]$line.Total) -le [decimal]0.01) {
+      if ($c0 -and $c1 -and $c1.Text -eq $c0.Text -and (Num (Field $kids 'Ποσότητα:').Text) -eq [decimal]$line.Qty -and [Math]::Abs((Num (Field $kids 'Σύνολο:').Text) - [decimal]$line.Total) -le [decimal]0.01) {
         $again = $true; Log '   Το πάτημα δεν έπιασε, ξαναπατάω'
         if (-not [IpWin2]::Front($win)) { throw 'Δεν ήρθε μπροστά η φόρμα.' }
         Safe-Press $add; continue
@@ -1036,7 +1036,7 @@ function Pick-Edit($cells) {
   $k = @($cells | Where-Object { $_.Name -eq 'ΚΩΔ' }); if ($k.Count -ne 1) { return $null }
   $x = @($cells | Where-Object { $_.R -le ($k[0].L + 3) -and ($_.R - $_.L) -ge 12 -and ($_.B - $_.T) -ge 8 } | Sort-Object { $_.L })
   if ($x.Count -ne 3 -or $x[0].Name -notmatch '^\s*[αa]\s*/\s*[αa]\s*$') { return $null }
-  $w = @($x | ForEach-Object { $_.R - $_.L }); if ($w[1] -ge $w[0] -or $w[2] -ge $w[0] -or [Math]::Abs($w[1] - $w[2]) -gt 12) { return $null }
+  $w = @($x | ForEach-Object { $_.R - $_.L }); if ($w[1] -ge $w[0] -or $w[2] -ge $w[0] -or [Math]::Abs($w[1] - $w[2]) -gt 24) { return $null }
   return $x[1]
 }
 # Αλλάζει τεμάχια και τιμή μονάδας μιας γραμμής του πρόχειρου, με την ίδια αξία. '' αν έγινε, αλλιώς ο λόγος και η γραμμή μένει όπως ήταν.
