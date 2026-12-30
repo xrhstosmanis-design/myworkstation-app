@@ -103,6 +103,9 @@ try {
   $kk = { param($n, $t, $c) [pscustomobject]@{ Name = $n; Qty = 15; Total = [decimal]$t; Code = $c; Kiosk = $true; OldCosts = @([pscustomobject]@{ Name = 'ΝΕΡΟ 500ML'; Cost = 0.08 }) } }; $k1 = & $kk 'ΖΑΓΟΡΙ Τ.24' 31.5 '26-01-000158'; $k2 = & $kk 'ΑΛΛΟ' 5 'Ω-7'
   $okk = Match-Draft @((& $dr 'ΝΕΡΟ 500ML' '360' '31,50 €' '26-01-000158'), (& $dr 'ΓΑΛΑ' '10' '5,50 €' 'Α-1')) @($k1, (& $mk 'ΓΑΛΑ' 10 5.5 'Α-1'))
   Must (-not $okk -and $k1.Card -eq 'ΝΕΡΟ 500ML' -and $k1.Qty -eq 360 -and $k1.OldCost -eq 0.08 -and (Match-Draft @(, (& $dr 'ΚΑΤΙ' '1' '9,00 €' 'Ω-7')) @(, $k2)) -and -not $k2.Card) 'δέχεται τις κάρτες που ξέρει το ίδιο το Kiosk Manager'
+  # Αρνητικό κέρδος: προτείνει τα τεμάχια και την τιμή της προηγούμενης φοράς
+  $bl = [pscustomobject]@{ Total = 24.55; Before = [pscustomobject]@{ Name = 'MINI ΚΡΟΥΑΣΑΝ ΜΗΛΟ'; Qty = 117 } }; $br = { param($q, $sale) @{ 'Περιγραφή' = 'MINI ΚΡΟΥΑΣΑΝ ΜΗΛΟ'; 'Ποσότητα' = $q; 'Σύνολο' = '24,55 €'; 'Σύνολο με ΦΠΑ' = '27,74 €'; 'Λιανική' = $sale } }
+  Must ((Before-Fix (& $br '5' '0,60 €') @(, $bl)) -match 'ποσότητα 117, τιμή μονάδας 0[.,]209829' -and -not (Before-Fix (& $br '117' '0,60 €') @(, $bl)) -and -not (Before-Fix (& $br '5' '0,10 €') @(, $bl))) 'αρνητικό κέρδος: θυμάται τα τεμάχια της προηγούμενης φοράς'
   # Κάθε κατάστημα τον φάκελό του, και τα περασμένα που ανοίγει για να μάθει κωδικούς
   $k1 = Keep-Photo "$pf/a.jpg" 'ΚΥΛ. ΒΟΥΛΑΣ: 1/2.' "$root/foto"; $k2 = Keep-Photo "$pf/a.jpg" 'ΚΥΛ. ΒΟΥΛΑΣ: 1/2.' "$root/foto"
   Must ((Test-Path -LiteralPath $k1) -and $k1 -eq $k2 -and (Test-Path "$pf/a.jpg") -and (Split-Path (Split-Path (Split-Path $k1)) -Leaf) -eq 'ΚΥΛ. ΒΟΥΛΑΣ 1 2') 'η φωτογραφία αντιγράφεται στον φάκελο του καταστήματος'

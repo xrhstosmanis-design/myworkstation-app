@@ -1003,6 +1003,14 @@ function Match-Draft($rows, $list) {
   return ''
 }
 
+# Όπως πέρασε το ίδιο είδος την προηγούμενη φορά (5 κιλά = 117 τεμάχια). '' όταν δεν το ξέρει ή όταν ούτε έτσι βγαίνει κέρδος.
+function Before-Fix($r, $list) {
+  $n = Plain "$($r['Περιγραφή'])"; $q = Num $r['Ποσότητα']; $t = Num $r['Σύνολο']; $g = Num $r['Σύνολο με ΦΠΑ']; $sale = Num $r['Λιανική']
+  $b = @($list | Where-Object { $_.Before -and (Plain ([string]$_.Before.Name)) -eq $n -and [Math]::Abs($t - [decimal]$_.Total) -le [decimal]0.06 }); if ($b.Count -ne 1) { return '' }
+  $k = [decimal]$b[0].Before.Qty; if ($k -le 0 -or $k -eq $q -or ($g / $k) -gt $sale) { return '' }
+  return "Την προηγούμενη φορά πέρασε σε τεμάχια: γράψε ποσότητα $k, τιμή μονάδας $(Dec ([Math]::Round([decimal]$b[0].Total / $k, 6))), σύνολο $($b[0].Total)"
+}
+
 function Enter-Invoice($main, [int]$procId, $sup) {
   $win = $null; $script:dear = @()
   $f = Find-Form $procId
@@ -1027,7 +1035,7 @@ function Enter-Invoice($main, [int]$procId, $sup) {
   foreach ($r in $rows) {
     $sum += Num $r['Σύνολο']; $sale = Num $r['Λιανική']; $q = Num $r['Ποσότητα']; $g = Num $r['Σύνολο με ΦΠΑ']
     $own = @($Lines | Where-Object { $_.NoSale -and (Plain "$($r['Περιγραφή'])") -eq (Plain $(if ($_.Card) { $_.Card } else { $_.Name })) }).Count
-    if (-not $own -and $sale -gt [decimal]0.02 -and $q -and ($g / $q) -gt $sale) { $low += "$($r['Περιγραφή']): κόστος με ΦΠΑ $([Math]::Round($g / $q, 3)), λιανική $sale" }
+    if (-not $own -and $sale -gt [decimal]0.02 -and $q -and ($g / $q) -gt $sale) { $low += "$($r['Περιγραφή']): κόστος με ΦΠΑ $([Math]::Round($g / $q, 3)), λιανική $sale"; $fix = Before-Fix $r $Lines; if ($fix) { $low[-1] += ". $fix" } }
     Log "   $($r['ΚΩΔ']) $($r['Περιγραφή']) | $($r['Ποσότητα']) | $($r['Σύνολο']) | λιανική $($r['Λιανική']) | απόθεμα $($r['Αποθήκη'])"
   }
   Log "Σύνολο πρόχειρου: $($rows.Count) είδη, $sum €. Τιμολόγιο: $($Lines.Count) είδη, $Net €"
@@ -1045,6 +1053,9 @@ function Enter-Invoice($main, [int]$procId, $sup) {
 }
 
 function Set-Aside($main, [int]$procId, [string]$why) {
+  # Δεν πέρασε: ό,τι φάνηκε να ακρίβυνε δεν ισχύει ακόμα, και με λάθος τεμάχια είναι ψεύτικο
+  foreach ($k in @($script:rises.Keys)) { if ("$($script:rises[$k])".EndsWith("[$Supplier $InvoiceNo, $InvoiceDate]")) { $script:rises.Remove($k) } }
+  foreach ($k in @($script:dearer.Keys)) { if ([string]$script:dearer[$k].From -eq "$Supplier $InvoiceNo ($InvoiceDate)") { $script:dearer.Remove($k) } }
   $script:aside += "$Supplier $InvoiceNo ($InvoiceDate), έμεινε πρόχειρο: $($why -replace '^ΑΚΡΗ: ', '')"
   Log "ΣΤΗΝ ΑΚΡΗ: $($script:aside[-1])" 'Yellow'
   $f = Find-Form $procId

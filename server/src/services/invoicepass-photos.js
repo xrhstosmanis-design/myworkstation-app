@@ -111,7 +111,8 @@ export function recall(line, choices) {
 }
 // Ποια κάρτα πήρε κάθε κωδικός του προμηθευτή στα τιμολόγια που έχουν ήδη περαστεί (ιδέα ιδιοκτήτη 29/12/2026): το ίδιο τιμολόγιο υπάρχει στο myDATA με κωδικούς
 // και στις αγορές του Kiosk Manager με κάρτες. Βρίσκει την αγορά από τις αξίες των γραμμών και ζευγαρώνει μόνο ό,τι έχει μία κάρτα.
-export function learnCards(past, history) {
+// last=true: πώς πέρασε την τελευταία φορά κάθε κωδικός, και με μη ακέραια αναλογία (5 κιλά ΜΙΝΙ ΚΡΟΥΑΣΑΝ = 117 τεμάχια, ALFA TASTY 7/12/2026)
+export function learnCards(past, history, last = false) {
   if (!history?.cols || !past.length) return [];
   const [s, i, d, n, q, t, gift] = ['Προμηθευτής', 'ID', 'Ημερομηνία', 'Περιγραφή είδους', 'Ποσότητα', 'Σύνολο (Χ)', 'ΔΩΡΟ'].map(c => history.cols.indexOf(c)), buys = new Map(), votes = new Map(); if ([s, d, n, q, t].some(x => x < 0)) return [];
   for (const r of history.rows) {
@@ -128,13 +129,14 @@ export function learnCards(past, history) {
     for (const l of lines) {
       let rows = best.b.rows.filter(r => r.qty > 0 && close(l, r)); const exact = rows.filter(r => Math.abs(r.qty - l.quantity) < 0.001); if (exact.length) rows = exact; if (!rows.length) continue;
       const k = codeKey(l.code) || lineKey(l.name); if (!votes.has(k)) votes.set(k, {line: l, sets: 0, cards: new Map()}); const v = votes.get(k); v.line = l; v.sets++;
-      for (const c of new Map(rows.map(r => [r.card, r])).values()) {const x = v.cards.get(c.card) ?? {n: 0}; v.cards.set(c.card, {n: x.n + 1, per: c.qty / l.quantity});}
+      for (const c of new Map(rows.map(r => [r.card, r])).values()) {const x = v.cards.get(c.card) ?? {n: 0}; v.cards.set(c.card, {n: x.n + 1, per: c.qty / l.quantity, cost: c.net / c.qty});}
     }
   }
   // Η κάρτα που εμφανίζεται πιο συχνά για τον κωδικό. Αν δύο ισοβαθμούν ή αλλάζει συνέχεια, δεν μαθαίνει τίποτα.
   const out = [];
   for (const {line, sets, cards} of votes.values()) {
     const [a, b] = [...cards].sort((x, y) => y[1].n - x[1].n); if (a[1].n === b?.[1].n || a[1].n < 0.7 * sets) continue;
+    if (last) {out.push({code: codeKey(line.code), card: a[0], per: a[1].per, cost: a[1].cost}); continue;}
     const per = Math.round(a[1].per); if (per < 1 || Math.abs(a[1].per - per) > 0.001) continue;
     out.push({key: lineKey(line.name), code: codeKey(line.code), name: line.name, card: a[0], cardCode: null, pieces: per, by: 'PAST'});
   }
@@ -239,6 +241,11 @@ export function myDataInvoices(t, taxId) {
 // Ο αριθμός χωρίς τη σειρά. Κενό όταν δεν είναι βέβαιο ποια ψηφία είναι ο αριθμός (π.χ. 55/2026).
 export function numberOf(v) {const m = /^(.*\D)?(\d{1,20})$/.exec(String(v ?? '').trim()); return !m || /\//.test(m[1] ?? '') || /^\d+[^\p{L}\d]+$/u.test(m[1] ?? '') ? '' : m[2];}
 // Τιμολόγιο έτοιμο για παρτίδα: μόνο όταν όλα στέκουν και κάθε γραμμή έχει κάρτα. why = δεν περνάει, ask = περνάει μόνο αν το επιβεβαιώσει ο χρήστης.
+// Τι τεμάχια βγαίνουν αν περάσει όπως την προηγούμενη φορά. Μόνο όταν και η τιμή μονάδας μένει κοντά στην παλιά.
+export const withBefore = (p, match, before = []) => match.map((m, i) => {
+  const l = p.lines[i], b = l.code && l.quantity > 0 && l.net > 0 ? before.find(x => x.code && x.code === codeKey(l.code)) : null, n = b ? Math.round(l.quantity * b.per) : 0;
+  return n >= 1 && Math.abs(l.net / n / b.cost - 1) <= 0.4 ? {...m, before: {card: b.card, pieces: n}} : m;
+});
 export const goodMark = v => /^\d{10,20}$/.test(v ?? '');
 // Όταν το Kiosk Manager ξέρει όλους τους κωδικούς του τιμολογίου, φτιάχνει μόνο του το πρόχειρο με τις δικές του κάρτες και τεμάχια. Τότε ο χρήστης δεν διαλέγει τίποτα (30/12/2026).
 export const kioskKnows = (p, mark) => goodMark(mark) && p.lines.length > 0 && p.lines.every(l => l.known === true && l.code && l.net > 0);
@@ -250,7 +257,7 @@ export function photoInvoice(p, match, {why = [], barcodes = new Map(), twins = 
     const m = match[i]; if (l.net === 0) {stop.push(`έχει δώρο με μηδενική αξία: ${l.name}`); return;}
     // Το πρόχειρο το φτιάχνει το ίδιο το Kiosk Manager: κρατιούνται πάντα η κάρτα και τα τεμάχια της δικής του συσχέτισης (πακέτο ποτήρια = 100 τμχ), όχι όσα θυμόμαστε από παλιά τιμολόγια
     if (kiosk) {
-      cards.set(i, {kiosk: true, name: l.name, qty: Math.max(1, Math.round(l.quantity || 1)), net: l.net, sup: String(l.code).trim().slice(0, 80), vat: l.vatRate, costs: [...(m?.card ? [m.card] : []), ...(m?.near ?? [])].filter(c => c.cost > 0).slice(0, 6).map(c => ({Name: c.name.slice(0, 200), Cost: c.cost}))}); return;
+      cards.set(i, {kiosk: true, name: l.name, qty: Math.max(1, Math.round(l.quantity || 1)), net: l.net, sup: String(l.code).trim().slice(0, 80), vat: l.vatRate, before: m?.before ?? null, costs: [...(m?.card ? [m.card] : []), ...(m?.near ?? [])].filter(c => c.cost > 0).slice(0, 6).map(c => ({Name: c.name.slice(0, 200), Cost: c.cost}))}); return;
     }
     if (m?.state !== 'FOUND') {stop.push(m?.state === 'CREATE' ? `θέλει νέο είδος: ${l.name}` : `δεν έχει κάρτα: ${l.name}`); return;}
     if (twins.has(m.card.name)) {stop.push(`υπάρχουν δύο κάρτες με το ίδιο όνομα: ${m.card.name}`); return;}
@@ -271,7 +278,7 @@ export function photoInvoice(p, match, {why = [], barcodes = new Map(), twins = 
   // Όχι όταν δύο γραμμές πάνε στην ίδια κάρτα: εκεί το πρόγραμμα τις ενώνει και το Kiosk Manager τις κρατά χωριστά.
   const plain = p.lines.length === rows.length;
   return {why: [], ask, invoice: {Afm: taxDigits(p.supplierTaxId), Label: (p.supplierName ?? 'Προμηθευτής').replace(/\s+/g, ' ').trim().slice(0, 200), Number: number, Date: `${d}/${m}/${y}`, Net: net, Vat: r2(gross - net), Gross: gross, ...(plain && goodMark(mark) ? {Mark: mark} : {}),
-    Lines: rows.map(c => c.kiosk ? {Name: c.name.replace(/\s+/g, ' ').trim().slice(0, 200), Kiosk: true, Barcodes: [c.sup], Code: c.sup, Qty: c.qty, Total: c.total, ...(good(c.vat) ? {VatRate: c.vat} : {}), ...(c.costs.length ? {OldCosts: c.costs} : {})} : ({Name: c.name.trim().slice(0, 200), Exact: true, Barcodes: [...new Set([...(barcodes.get(c.name) ?? []), ...(/^(?!0+$)[\w-]{2,40}$/.test(c.code ?? '') ? [c.code] : []), c.name.trim().slice(0, 120)])].slice(0, 20), Qty: c.qty, Total: c.total, ...(c.sup ? {Code: c.sup} : {}), ...(good(c.vat) ? {VatRate: c.vat} : {}), ...(c.cost > 0 ? {OldCost: c.cost} : {})}))}};
+    Lines: rows.map(c => c.kiosk ? {Name: c.name.replace(/\s+/g, ' ').trim().slice(0, 200), Kiosk: true, Barcodes: [c.sup], Code: c.sup, Qty: c.qty, Total: c.total, ...(good(c.vat) ? {VatRate: c.vat} : {}), ...(c.costs.length ? {OldCosts: c.costs} : {}), ...(c.before ? {Before: {Name: c.before.card.slice(0, 200), Qty: c.before.pieces}} : {})} : ({Name: c.name.trim().slice(0, 200), Exact: true, Barcodes: [...new Set([...(barcodes.get(c.name) ?? []), ...(/^(?!0+$)[\w-]{2,40}$/.test(c.code ?? '') ? [c.code] : []), c.name.trim().slice(0, 120)])].slice(0, 20), Qty: c.qty, Total: c.total, ...(c.sup ? {Code: c.sup} : {}), ...(good(c.vat) ? {VatRate: c.vat} : {}), ...(c.cost > 0 ? {OldCost: c.cost} : {})}))}};
 }
 
 export async function preparePhoto(bytes) {

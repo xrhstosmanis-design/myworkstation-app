@@ -6,7 +6,7 @@ import {auth} from "../middleware/auth.js";
 import {isPlatformSuperAdmin} from "../middleware/module-access.js";
 import {prisma} from "../prisma.js";
 import {orderPhoto, readInvoicePassOrders, readInvoicePassSource, readMyDataOrders} from "../services/invoicepass-orders.js";
-import {checkPhoto, codeKey, createPhotoReader, categoriesOf, kioskMatch, kmSupplier, learnCards, lineKey, matchPhoto, newItem, numberOf, photoInvoice, preparePhoto, searchCards, taxDigits, validTaxId, withCreated, AMOUNT_ONLY, joinPages, myDataInvoices, toPieces} from "../services/invoicepass-photos.js";
+import {checkPhoto, codeKey, createPhotoReader, categoriesOf, kioskMatch, kmSupplier, learnCards, lineKey, matchPhoto, newItem, numberOf, photoInvoice, withBefore, preparePhoto, searchCards, taxDigits, validTaxId, withCreated, AMOUNT_ONLY, joinPages, myDataInvoices, toPieces} from "../services/invoicepass-photos.js";
 import {compareSources} from "../services/invoicepass-compare.js";
 import QRCode from "qrcode";
 import JSZip from "jszip";
@@ -29,7 +29,8 @@ const text = max => z.string().trim().min(1).max(max);
 const line = z.object({
   Name: text(200), Barcodes: z.array(text(120)).min(1).max(20), Qty: z.number().int().min(1).max(1_000_000), Total: money.refine(v => v > 0),
   Exact: z.boolean().optional(), InvText: z.string().max(300).optional(), Code: z.string().max(80).optional(), NoSale: z.boolean().optional(), VatRate: z.number().min(0).max(100).optional(), OldCost: z.number().positive().max(100_000).optional(),
-  Kiosk: z.boolean().optional(), OldCosts: z.array(z.object({Name: text(200), Cost: z.number().positive().max(100_000)}).strict()).max(6).optional()
+  Kiosk: z.boolean().optional(), OldCosts: z.array(z.object({Name: text(200), Cost: z.number().positive().max(100_000)}).strict()).max(6).optional(),
+  Before: z.object({Name: text(200), Qty: z.number().int().positive().max(100_000)}).strict().optional()
 }).strict();
 const invoice = z.object({
   Afm: z.string().regex(/^\d{9}$/), SupCode: z.string().regex(/^\d{1,9}$/).optional(), Label: text(200), Number: z.string().regex(/^\d{1,20}$/),
@@ -557,7 +558,7 @@ export function createInvoicePassRouter({db = prisma, authenticate = auth, store
     if (!history?.cols) return own;
     if (storeId.startsWith("ipc_")) {
       const past = await db.$queryRaw`SELECT "result"->'photo' AS "f" FROM "InvoicePassPhoto" WHERE "storeId"=${storeId} AND "source"='MYDATA' AND "status"='DISMISSED' AND "result"->>'past'='true' AND "result"->'photo'->>'supplierTaxId'=${taxId} ORDER BY "result"->'photo'->>'date' DESC LIMIT 60`;
-      return [...own, ...learnCards(past.map(p => p.f).reverse(), history)];
+      const old = past.map(p => p.f).reverse(); return Object.assign([...own, ...learnCards(old, history)], {before: learnCards(old, history, true)});
     }
     const [id, name] = ["ID", "Περιγραφή είδους"].map(c => history.cols.indexOf(c)), cards = new Map(history.rows.map(r => [r[id], r[name]]));
     const old = await db.$queryRaw`SELECT DISTINCT ON (l."description") l."description" AS "name",l."supplierCode" AS "code",p."sku",l."stockUnitsPerInvoiceUnit"::float8 AS "pieces" FROM "PurchaseOrderLine" l
@@ -567,7 +568,8 @@ export function createInvoicePassRouter({db = prisma, authenticate = auth, store
   }
   async function matched(storeId, f, reads = null) {
     const history = reads ? reads.history : await pickRead(storeId, "history"), items = reads ? reads.items : await pickRead(storeId, "items");
-    return {history, items, match: matchPhoto(f, {history, items}, await readChoices(storeId, taxDigits(f.supplierTaxId), history))};
+    const choices = await readChoices(storeId, taxDigits(f.supplierTaxId), history);
+    return {history, items, match: withBefore(f, matchPhoto(f, {history, items}, choices), choices.before)};
   }
   async function photoDetail(storeId, photoId) {
     const [p] = await db.$queryRaw`SELECT "id","status","source","createdAt","error","result" FROM "InvoicePassPhoto" WHERE "storeId"=${storeId} AND "id"=${photoId}`; if (!p) return null;

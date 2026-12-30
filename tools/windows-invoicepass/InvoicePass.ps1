@@ -370,6 +370,7 @@ function Choose-Card([string]$id, [int]$n, $x) {
   $near = @($x.near); if ($x.card) { $near = @($x.card) }; & $show $near
   $q.Controls.AddRange(@($l, $find, $go, $lv, $t, $many, $say, $ok, $none, $end)); $null = $q.ShowDialog(); $q.Dispose(); return $st.Done
 }
+function Unit-Price([decimal]$v) { return $v.ToString($(if ($v -lt 1) { '0.0000' } else { '0.00##' }), [Globalization.CultureInfo]::GetCultureInfo('el-GR')) }
 function Card-Text($x) {
   switch ([string]$x.state) {
     'FOUND' { return "$(if ($x.by) { '✓ ' })$($x.card.name)" }
@@ -455,12 +456,13 @@ function Show-Photo([string]$id) {
   $l = New-Object Windows.Forms.Label; $l.Font = Font 11; $l.SetBounds(14, 10, 700, 48)
   $sureB = New-Object Windows.Forms.Button; $sureB.Font = Font 11 'Bold'; $sureB.FlatStyle = 'Flat'; $sureB.BackColor = $blue; $sureB.ForeColor = 'White'; $sureB.SetBounds(726, 10, 280, 42); $sureB.Visible = $false
   $lv = New-Object Windows.Forms.ListView; $lv.View = 'Details'; $lv.FullRowSelect = $true; $lv.MultiSelect = $false; $lv.Font = Font 10; $lv.HeaderStyle = 'Nonclickable'; $lv.SetBounds(14, 62, 992, 428)
-  foreach ($c in @(@('Στο τιμολόγιο', 330, 'Left'), @('Ποσ.', 60, 'Right'), @('Τεμάχια', 70, 'Right'), @('Αξία', 80, 'Right'), @('Κάρτα στο Kiosk Manager', 430, 'Left'))) { $null = $lv.Columns.Add($c[0], $c[1], $c[2]) }
+  foreach ($c in @(@('Στο τιμολόγιο', 310, 'Left'), @('Ποσ.', 60, 'Right'), @('Τεμάχια', 70, 'Right'), @('Τιμή μονάδας', 100, 'Right'), @('Αξία', 80, 'Right'), @('Κάρτα στο Kiosk Manager', 350, 'Left'))) { $null = $lv.Columns.Add($c[0], $c[1], $c[2]) }
   $fill = {
     $lv.Items.Clear(); $n = 0; $left = 0; $lines = @(); if ($st.P.photo) { $lines = @($st.P.photo.lines) }
     foreach ($x in $lines) {
-      $i = New-Object Windows.Forms.ListViewItem ([string]$x.name); $i.Tag = $n; $n++; $net = ''; if ($null -ne $x.net) { $net = Money $x.net }; $all = ''; if ($null -ne $x.quantity) { $all = ([decimal]$x.quantity * [decimal]$(if ($x.pieces) { $x.pieces } else { 1 })).ToString('0.###') }
-      foreach ($t in [string]$x.quantity, $all, $net, (Card-Text $x)) { $null = $i.SubItems.Add($t) }; if ([string]$x.state -notin 'FOUND', 'KIOSK') { $left++; $i.ForeColor = [Drawing.Color]::FromArgb(160, 80, 0) }; $null = $lv.Items.Add($i)
+      $i = New-Object Windows.Forms.ListViewItem ([string]$x.name); $i.Tag = $n; $n++; $net = ''; if ($null -ne $x.net) { $net = Money $x.net }; $all = ''; if ($null -ne $x.quantity) { $many = [decimal]$x.quantity * [decimal]$(if ($x.pieces) { $x.pieces } else { 1 }); if ($x.before -and -not $x.by) { $many = [decimal]$x.before.pieces }; $all = $many.ToString('0.###') }
+      $one = ''; if ($null -ne $x.net -and $all -and $many -gt 0) { $one = Unit-Price ([decimal]$x.net / $many) }
+      foreach ($t in [string]$x.quantity, $all, $one, $net, (Card-Text $x)) { $null = $i.SubItems.Add($t) }; if ([string]$x.state -notin 'FOUND', 'KIOSK') { $left++; $i.ForeColor = [Drawing.Color]::FromArgb(160, 80, 0) }; $null = $lv.Items.Add($i)
     }
     $l.Text = (Photo-State $st.P) + $(if ($left) { "`r`nΔιπλό κλικ σε ένα είδος για να διαλέξεις κάρτα. Μένουν $left." } elseif ($n) { "`r`nΌλα τα είδη έχουν κάρτα." })
     $may = @($lines | Where-Object { $_.likely }).Count; $sureB.Visible = $may -gt 0; $sureB.Text = "Σωστά τα «Μάλλον» ($may)"
@@ -524,7 +526,7 @@ function Auto-Pass {
   $r = Call-Server '/device/ready' @{ go = $true; sure = $true; ids = @($all | ForEach-Object { [string]$_.photoId }) } $S.Cfg.Token; if (-not $r.Ok) { Say $r.Error; return }
   $id = [string]$r.Data.batchId; $r = Call-Server '/device/next' @{ version = $IpVersion } $S.Cfg.Token; if (-not $r.Ok) { Say $r.Error; return }
   if (-not $id -or -not $r.Data.batch -or [string]$r.Data.batch.batchId -ne $id) { Say 'Τα έτοιμα μπήκαν στα «Τιμολόγια» και περιμένουν το «Ναι».'; return }
-  $S.Batch = $r.Data.batch; Start-Batch
+  $S.Batch = $r.Data.batch; $S.Alone = $true; Start-Batch; if (-not $S.Proc) { $S.Alone = $false }
 }
 function Pass-Ready {
   if (-not $S.Cfg -or $S.Proc) { return }; Say 'Βλέπω ποια είναι έτοιμα...'; [Windows.Forms.Application]::DoEvents()
@@ -587,12 +589,16 @@ function End-Batch {
   Save-Result $S.Cfg.Dir $S.Batch.batchId $done $log
   $bad = Send-Results $S.Cfg.Dir $S.Cfg.Token
   $t = "Πέρασαν $done από $total τιμολόγια."
-  if ($sum -and @($sum.aside).Count) { $t += " Στην άκρη: $(@($sum.aside).Count)." } elseif ($done -lt $total) { $t += ' Σταμάτησε πριν τελειώσει.' }
+  if ($sum -and @($sum.aside).Count) { $t += " Έμειναν στα πρόχειρα: $(@($sum.aside).Count). Πάτα «Αναφορά»." } elseif ($done -lt $total) { $t += ' Σταμάτησε πριν τελειώσει.' }
   $fresh = @(); if ($sum) { $fresh = @($sum.prices | Where-Object { $_ }) }
   if ($fresh.Count) { $S.Dear = Merge-Dear $S.Dear $fresh; Save-Dear $S.Cfg.Dir $S.Dear; Fill-Dear; if ($S.Dear.Count) { $tabs.SelectedTab = $t2; $t += " Ακρίβυναν $($fresh.Count) είδη: τίκαρε όσα θέλεις, γράψε τη λιανική και πάτα «Αλλαγή τιμών»." } }
   if ($bad) { $t += ' Η αναφορά θα σταλεί μόλις υπάρξει σύνδεση.' }
   $S.Batch = $null; $list.Items.Clear(); $more = @($S.Stores | Where-Object { Has-Work $_ } | ForEach-Object { $_.Store }); if ($more.Count) { $t += " Περιμένει και: $($more -join ', ')." }
-  Fill-Stores; Say $t; Buttons; Show-Front
+  Fill-Stores; Say $t; Buttons; Show-Front; $alone = [bool]$S.Alone; $S.Alone = $false
+  if ($sum -and @($sum.aside).Count) {
+    if ($alone) { $tray.ShowBalloonTip(15000, 'InvoicePass', "Δεν πέρασαν $(@($sum.aside).Count) τιμολόγια. Πάτα «Αναφορά».", 'Warning') }
+    else { Show-Text ((@($sum.aside) -join "`r`n`r`n") + "`r`n`r`nΌσα γράφουν «έμεινε πρόχειρο» τα βρίσκεις στο Kiosk Manager, στις «Παραγγελίες».") 'Δεν πέρασαν' 'Αυτά θέλουν διόρθωση στο Kiosk Manager:' }
+  }
 }
 $watch = New-Object Windows.Forms.Timer; $watch.Interval = 1500
 $watch.Add_Tick({ if ($S.Proc -and $S.Proc.HasExited) { if ($S.Making) { End-Create } elseif ($S.Pricing) { End-Prices } elseif ($S.Reading) { End-Read } else { End-Batch } } })

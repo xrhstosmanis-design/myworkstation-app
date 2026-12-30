@@ -1464,3 +1464,7 @@ Owner: σελίδα Claude. Branch `fix/invoicepass-one-list-20261230`. Λεπτ
 ## 30/12/2026 — Chat καταστήματος από τον σύνδεσμο Claude · ASSIGNED Claude · AWAITING CI
 
 Branch `claude/connector-store-chat-20261230`. `mws_store_chat`, `mws_prepare_chat_message`. LAB NOT TESTED. [Checkpoint](CHANGES/2026-12-30-connector-store-chat.md)
+
+## 30/12/2026 — InvoicePass 1.21: τιμή μονάδας, μήνυμα για πρόχειρα, μνήμη τεμαχίων · CODE / AWAITING CI · LAB NOT TESTED
+
+Owner: σελίδα Claude. Branch `feat/invoicepass-memory-20261230`. Λεπτομέρειες: `CHECKPOINTS/CHANGES/2026-12-30-invoicepass-memory.md`.

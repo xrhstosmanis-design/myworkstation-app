@@ -4,7 +4,7 @@ import {randomUUID} from 'node:crypto';
 import JSZip from 'jszip';
 import express from 'express';
 import sharp from 'sharp';
-import {checkPhoto, createPhotoReader, buildCards, matchLine, matchPhoto, kioskMatch, numberOf, photoInvoice, validTaxId, AMOUNT_ONLY, joinPages, learnCards, myDataInvoices, toPieces} from '../src/services/invoicepass-photos.js';
+import {checkPhoto, createPhotoReader, buildCards, matchLine, matchPhoto, kioskMatch, withBefore, numberOf, photoInvoice, validTaxId, AMOUNT_ONLY, joinPages, learnCards, myDataInvoices, toPieces} from '../src/services/invoicepass-photos.js';
 import {createHash} from 'node:crypto';
 import {compareSources} from '../src/services/invoicepass-compare.js';
 import {buildInvoicePassInvoice, lastKioskPrices} from '../src/services/invoicepass-orders.js';
@@ -127,6 +127,15 @@ test('pass: when the Kiosk Manager knows every code nobody picks cards', () => {
   const one = p([l('Κ1', 'ΖΑΓΟΡΙ Τ.24', 3, 6, false), l('Κ2', 'ΓΑΛΑ', 2, 4)]); assert.equal(kioskMatch(one, all, mark), all); assert.match(photoInvoice(one, all, {mark}).why[0], /δεν έχει κάρτα/);
   // Ίδια κάρτα σε δύο γραμμές: δεν ενώνονται, γιατί το Kiosk Manager τις κρατά χωριστά
   const same = photoInvoice(two, [all[1], all[1]], {mark}).invoice; assert.deepEqual([same.Mark, same.Lines.length, same.Lines.every(x => x.Kiosk)], [mark, 2, true]);
+});
+
+test('pass: remembers how many pieces the same code gave last time', () => {
+  const history = {cols: ['Προμηθευτής', 'ID', 'Ημερομηνία', 'Περιγραφή είδους', 'Ποσότητα', 'Σύνολο (Χ)', 'ΔΩΡΟ'], rows: [['ALFA TASTY', '1', '7/12/2026 5:43:01 μμ', 'MINI ΚΡΟΥΑΣΑΝ ΜΗΛΟ', '117,000', '24,557013000', 'False'], ['ALFA TASTY', '2', '7/12/2026 5:43:01 μμ', 'ΜΠΟΥΓΑΤΣΑ ΤΥΡΙ', '19,000', '39,520000000', 'False']]};
+  const l = (code, name, quantity, net) => ({code, name, quantity, net, unit: null, piecesPerUnit: null, vatRate: 13, uncertain: false, known: true}), a = l('070103', 'ΜΙΝΙ ΚΡΟΥΑΣΑΝ ΜΗΛΟ 5k', 5, 24.55), past = [{supplierName: 'ALFA TASTY ΕΠΕ', date: '2026-12-04', lines: [a, l('220103', 'ΜΠΟΥΓΑΤΣΑ ΤΥΡΙ 19Τ', 19, 39.52)]}];
+  assert.deepEqual(learnCards(past, history).map(x => x.card), ['ΜΠΟΥΓΑΤΣΑ ΤΥΡΙ']); const before = learnCards(past, history, true), m = [{state: 'NEW', card: null, near: [], pieces: 1, by: null}];
+  const p = x => ({supplierName: 'ALFA', supplierTaxId: '094043325', number: '6', date: '2026-12-29', net: x.net, vat: 3.19, gross: Math.round((x.net + 3.19) * 100) / 100, lines: [x]}), mark = '400001234567890';
+  assert.deepEqual(withBefore(p(a), m, before)[0].before, {card: 'MINI ΚΡΟΥΑΣΑΝ ΜΗΛΟ', pieces: 117}); assert.equal(withBefore(p({...a, quantity: 10}), m, before)[0].before, undefined);
+  const got = photoInvoice(p(a), kioskMatch(p(a), withBefore(p(a), m, before), mark), {mark}).invoice; assert.deepEqual([got.Lines[0].Qty, got.Lines[0].Before], [5, {Name: 'MINI ΚΡΟΥΑΣΑΝ ΜΗΛΟ', Qty: 117}]); assert.equal(batchInput.safeParse({invoices: [got]}).success, true);
 });
 
 test('photos: pages of one invoice join, kilos become pieces', () => {
