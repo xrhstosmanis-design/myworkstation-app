@@ -13,6 +13,9 @@ export default function WorkforcePayParts({parts}){
   return Array.isArray(parts)?parts.map((part,index)=><small className="workforce-payroll-extra" key={index}>{payPartText(part,parts.length>1)}</small>):null;
 }
 
+export const holidayPayText=pay=>`Μαζί ${money(pay.amount)} επιπλέον για αργίες: ${pay.days.map(item=>`${day(item.day)} ${time(item.seconds)} ώρες`).join(", ")}`;
+export function WorkforceHolidayPay({pay}){return pay?.days?.length?<small className="workforce-payroll-extra">{holidayPayText(pay)}</small>:null}
+
 export function WorkforceWorkDates({name,fixed,span,busy,onSave}){
   const [from,setFrom]=useState(span?.from||""),[to,setTo]=useState(span?.to||""),[reason,setReason]=useState("");
   const wrong=from&&to&&to<from,same=from===(span?.from||"")&&to===(span?.to||"");

@@ -1,3 +1,4 @@
+import * as holidayRules from '../src/workforce-holidays.js';
 import * as payTimeline from '../src/workforce-pay-timeline.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -42,7 +43,7 @@ test('draft payroll pays exact shift time, deducts money already taken once and 
     workforcePayrollClosing:{create:async({data})=>({...data,id:'closing',closedAt:touch()})}
   };
   const source=await readFile(new URL('../src/routes/platform-workforce-v2-payroll.js',import.meta.url),'utf8');
-  const deps={Router:express.Router,prisma:db,crypto:globalThis.crypto,...payTimeline,PERSONNEL_PAYROLL:'P',requirePersonnelPackage:async()=>{},...payroll,posShiftEndTimes,assertNoPendingRemuneration,audit:async()=>{},contextFor:async()=>({company:{id:'company'},store:{id:'store'}}),requireStaffAction:async()=>{},requireStaffGrant:async()=>{},staffError:()=>new Error()};
+  const deps={Router:express.Router,prisma:db,crypto:globalThis.crypto,...payTimeline,...holidayRules,PERSONNEL_PAYROLL:'P',requirePersonnelPackage:async()=>{},...payroll,posShiftEndTimes,assertNoPendingRemuneration,audit:async()=>{},contextFor:async()=>({company:{id:'company'},store:{id:'store'}}),requireStaffAction:async()=>{},requireStaffGrant:async()=>{},staffError:()=>new Error()};
   const router=new Function(...Object.keys(deps),source.replace(/^import .*;\s*$/gm,'').replace('export default router;','return router;'))(...Object.values(deps));
   const app=express();app.use(express.json());app.use('/companies/:companyId/stores/:storeId',router);app.use((error,_req,res,_next)=>res.status(error.status||500).json({error:error.message}));
   const server=await new Promise(resolve=>{const handle=app.listen(0,'127.0.0.1',()=>resolve(handle))});
