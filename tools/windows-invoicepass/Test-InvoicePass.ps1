@@ -73,6 +73,8 @@ try {
   $script:dearer = [ordered]@{}; $Supplier = 'VF PLUS'; $InvoiceNo = '1'; $InvoiceDate = '30/12/2026'; Note-Cup $cr (Cup-Line $cr @($cl1))
   Must ($script:dearer['ΚΑΠΑΚΙ ΠΟΜΠΕ'].Want -eq 0.1 -and $script:dearer['ΚΑΠΑΚΙ ΠΟΜΠΕ'].Sale -eq 2) 'καπάκι σε τεμάχια: μπαίνει στη λίστα με 0,10'
   $cr['Ποσότητα'] = '6'; Must (-not (Cup-Line $cr @($cl1))) 'καπάκι σε πακέτα: δεν προτείνει λιανική τεμαχίου'
+  $ul = [pscustomobject]@{ Total = [decimal]4.05; OldCosts = @([pscustomobject]@{ Name = 'ΧΑΡΤΙ'; Cost = 4.05; Used = $true }) }; $ur = @{ 'Περιγραφή' = 'ΧΑΡΤΙ'; 'Ποσότητα' = '1'; 'Σύνολο' = '4,05' }; $ub = @{ 'Περιγραφή' = 'ΧΑΡΤΙ'; 'Ποσότητα' = '9'; 'Σύνολο' = '4,05' }
+  Must ((Used-Row $ur @($ul)) -and -not (Used-Row $ub @($ul))) 'αναλώσιμο: δεν σταματά για τη λιανική, εκτός αν είναι λάθος τα τεμάχια'
   # Παράθυρο: τικ, νέα τιμή, «Αλλαγή τιμών». Στη θέση του Kiosk Manager ένα πρόγραμμα που απαντά ότι άλλαξε.
   $d = New-Install 'prices'; [IO.File]::WriteAllText("$root/mode", 'same'); Save-Dear $d $more
   [IO.File]::WriteAllText("$d/perasma.ps1", 'param([string]$File, [switch]$Auto, [switch]$Prices, [string]$Dir); $a = [IO.File]::ReadAllText((Join-Path $Dir $File)) | ConvertFrom-Json; [IO.File]::WriteAllText((Join-Path $Dir ("apotelesma-" + $File)), (@{ items = @(@{ Name = $a.Items[0].Name; Ok = ($a.Items[0].NewSale -eq 5.4 -and $a.Items[0].Sale -eq 5); Why = "λάθος τιμή" }); stop = ""; log = "αναφορά" } | ConvertTo-Json -Depth 4)); [IO.File]::WriteAllText((Join-Path $Dir ([IO.Path]::ChangeExtension("apotelesma-" + $File, ".txt"))), "ΑΛΛΑΞΕ: ΜΟΥΣΤΟΚΟΥΛΟΥΡΟ 460ΓΡ: 5 -> 5,4 €")', (New-Object Text.UTF8Encoding $true))

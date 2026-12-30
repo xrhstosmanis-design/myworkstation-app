@@ -841,6 +841,13 @@ function Cup-Line($row, $lines) {
   $hit = @($lines | Where-Object { $_.Retail -and [Math]::Abs([decimal]$_.Total - $t) -le [decimal]0.01 -and (($_.Code -and $keys -contains (Code-Key "$($_.Code)")) -or (Plain "$($row['Περιγραφή'])") -eq (Plain "$($_.Name)")) })
   if ($hit.Count -eq 1) { return $hit[0] }; return $null
 }
+# Η γραμμή πήγε σε κάρτα που καταναλώνει το κατάστημα, σε τιμή που μοιάζει με της κάρτας: η λιανική της δεν μετράει
+function Used-Row($row, $lines) {
+  $q = Num $row['Ποσότητα']; $t = Num $row['Σύνολο']; if (-not $q -or -not $t) { return $false }; $n = Plain "$($row['Περιγραφή'])"
+  foreach ($l in $lines) { if ([Math]::Abs([decimal]$l.Total - $t) -gt [decimal]0.01) { continue }
+    foreach ($o in @($l.OldCosts)) { if ($o -and $o.Used -and (Plain "$($o.Name)") -eq $n) { $k = $t / $q / [decimal]$o.Cost; if ($k -ge [decimal]0.6 -and $k -le [decimal]1.67) { return $true } } } }
+  return $false
+}
 # Η κάρτα έχει ακόμα λιανική πακέτου: τη βάζει στη λίστα με έτοιμη τη λιανική του ενός. Την αλλαγή την πατάει ο χρήστης.
 function Note-Cup($row, $line) {
   $rs = Num $row['Λιανική']; $new = [decimal]$line.Retail; if (-not $rs -or $rs -le [decimal]0.02 -or (Same $rs $new)) { return }
@@ -1136,7 +1143,7 @@ function Enter-Invoice($main, [int]$procId, $sup) {
   foreach ($r in $rows) {
     $sum += Num $r['Σύνολο']; $sale = Num $r['Λιανική']; $q = Num $r['Ποσότητα']; $g = Num $r['Σύνολο με ΦΠΑ']
     $own = @($Lines | Where-Object { $_.NoSale -and (Plain "$($r['Περιγραφή'])") -eq (Plain $(if ($_.Card) { $_.Card } else { $_.Name })) }).Count
-    $cup = Cup-Line $r $Lines; if ($cup) { Note-Cup $r $cup; $own = 1 }
+    $cup = Cup-Line $r $Lines; if ($cup) { Note-Cup $r $cup; $own = 1 } elseif (-not $own -and (Used-Row $r $Lines)) { $own = 1 }
     if (-not $own -and $sale -gt [decimal]0.02 -and $q -and ($g / $q) -gt $sale) { $low += "$($r['Περιγραφή']): κόστος με ΦΠΑ $([Math]::Round($g / $q, 3)), λιανική $sale"; $fix = Before-Fix $r $Lines; if ($fix) { $low[-1] += ". $fix" } }
     Log "   $($r['ΚΩΔ']) $($r['Περιγραφή']) | $($r['Ποσότητα']) | $($r['Σύνολο']) | λιανική $($r['Λιανική']) | απόθεμα $($r['Αποθήκη'])"
   }

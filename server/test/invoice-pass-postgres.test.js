@@ -4,7 +4,7 @@ import {randomUUID} from 'node:crypto';
 import JSZip from 'jszip';
 import express from 'express';
 import sharp from 'sharp';
-import {checkPhoto, createPhotoReader, buildCards, matchLine, matchPhoto, kioskMatch, withBefore, numberOf, photoInvoice, autoPieces, codeKey, packSizes, validTaxId, AMOUNT_ONLY, joinPages, learnCards, myDataInvoices, toPieces} from '../src/services/invoicepass-photos.js';
+import {checkPhoto, createPhotoReader, buildCards, matchLine, matchPhoto, kioskMatch, withBefore, numberOf, photoInvoice, usedCards, autoPieces, codeKey, packSizes, validTaxId, AMOUNT_ONLY, joinPages, learnCards, myDataInvoices, toPieces} from '../src/services/invoicepass-photos.js';
 import {createHash} from 'node:crypto';
 import {compareSources} from '../src/services/invoicepass-compare.js';
 import {buildInvoicePassInvoice, lastKioskPrices} from '../src/services/invoicepass-orders.js';
@@ -455,4 +455,11 @@ test('pieces without asking: cups, lids and straws one by one, the rest only whe
   const got = photoInvoice(doc, kioskMatch(doc, pick('PAST'), mark), {mark}).invoice.Lines[0]; assert.equal(got.Retail, 0.1, 'one lid sells at 0,10');
   assert.equal(photoInvoice({...doc, lines: [{...line, known: false}]}, pick('PAST'), {}).invoice.Lines[0].Retail, 0.1); assert.equal(photoInvoice({...doc, lines: [{...line, known: false}]}, pick(undefined), {}).invoice.Lines[0].Retail, undefined, 'packs keep their price');
   assert.equal(batchInput.safeParse({invoices: [photoInvoice(doc, kioskMatch(doc, pick('PAST'), mark), {mark}).invoice]}).success, true);
+});
+
+test('what the store itself uses up does not stop an invoice for its retail price', () => {
+  const items = {cols: ['Περιγραφή', 'Κατηγορία'], rows: [['ΣΑΚΟΙ', 'ΕΙΔΗ ΜΗ ΑΠΟΘΗΚΗΣ'], ['ΚΕΙΚ', 'ΓΛΥΚΑ']]}, used = usedCards(items); assert.deepEqual([...used], ['ΣΑΚΟΙ']); assert.equal(usedCards(null).size, 0);
+  const doc = {number: '7', date: '2026-12-30', supplierTaxId: '800738186', net: 4, vat: 0.96, gross: 4.96, lines: [{name: 'ΣΑΚΟΙ 80Χ110', code: 'A1', quantity: 2, net: 4, vatRate: 24, known: false}]}, m = (name, cost) => [{state: 'FOUND', card: {name, code: '1', cost}, near: [], pieces: 1, by: 'CHOICE'}];
+  assert.equal(photoInvoice(doc, m('ΣΑΚΟΙ', 1.9), {used}).invoice.Lines[0].NoSale, true); assert.equal(photoInvoice(doc, m('ΣΑΚΟΙ', 20), {used}).invoice.Lines[0].NoSale, undefined, 'wrong pieces still stop'); assert.equal(photoInvoice(doc, m('ΚΕΙΚ', 1.9), {used}).invoice.Lines[0].NoSale, undefined);
+  const mark = '400016542942036', known = {...doc, lines: [{...doc.lines[0], known: true}]}, inv = photoInvoice(known, kioskMatch(known, m('ΣΑΚΟΙ', 1.9), mark), {used, mark}).invoice; assert.deepEqual(inv.Lines[0].OldCosts, [{Name: 'ΣΑΚΟΙ', Cost: 1.9, Used: true}]); assert.equal(batchInput.safeParse({invoices: [inv]}).success, true);
 });
