@@ -6,6 +6,10 @@
 
 Branch `fix/expense-mydata-amounts-20261230`. ΠΑΝΟΡΜΟΥ Αύγουστος–Οκτώβριος. LAB NOT TESTED. [Checkpoint](CHANGES/2026-12-30-bulk-past-invoices.md)
 
+## 30/12/2026 — impact με μία στήλη έκπτωσης, TEM/KIB (ΚΑΛΑΜΑΙΑ) · ASSIGNED Claude · AWAITING LAB
+
+Branch `claude/impact-one-discount-1798615028`. Κυλικείο ΚΑΤ, 099913190 1ΠΠΛ 86141. [Checkpoint](CHANGES/2026-12-30-impact-one-discount.md)
+
 ## 30/12/2026 — Βίντεο του Audit από τον σύνδεσμο Claude · ASSIGNED Claude · AWAITING CI
 
 Branch `claude/connector-video-audit-20261230`. `mws_video_events`, `mws_video_clip`. LAB NOT TESTED. [Checkpoint](CHANGES/2026-12-30-connector-video-audit.md)
@@ -13,6 +17,10 @@ Branch `claude/connector-video-audit-20261230`. `mws_video_events`, `mws_video_c
 ## 30/12/2026 — Επιβεβαίωση ίδιας κάρτας προμηθευτή από το Claude · ASSIGNED Claude · AWAITING LAB
 
 Branch `fix/mapping-confirm-same-card-20261230`. Συνέχεια του #5149 (ΠΑΝΟΡΜΟΥ, COSMOS). LAB NOT TESTED. [Checkpoint](CHANGES/2026-12-30-mapping-confirm-same-card.md)
+
+## 30/12/2026 — Κινήσεις βάρδιας και εκκρεμότητες από τον σύνδεσμο Claude · ASSIGNED Claude · AWAITING CI
+
+Branch `claude/connector-activity-20261230`. `mws_store_activity`, `mws_store_pending`. Μόνο ανάγνωση. LAB NOT TESTED. [Checkpoint](CHANGES/2026-12-30-connector-activity.md)
 
 ## 29/12/2026 — Ανάλυση πωλήσεων και κέρδος: φίλτρο κατηγορίας/υποκατηγορίας · ASSIGNED Claude · AWAITING CI
 
