@@ -61,6 +61,13 @@ export function parseImpactViewerLines(html, {mark, issuerVat, series, documentN
   const lines = [];
   let current = null;
   for (let index = 0; index < segments.length; index++) {
+    // 30/12/2026 (ΠΤΠ1 8238): pages with the «Εμπορική Προβολή» table also print the column titles
+    // «Ποσότητα»/«Καθαρή Αξία»/«Ποσό ΦΠΑ» before the lines. A new «ΑΑ Γραμμής» always starts a new line.
+    if (segments[index] === 'ΑΑ Γραμμής') {
+      if (current) lines.push(current);
+      current = null;
+      continue;
+    }
     const key = LABELS.get(segments[index]);
     if (!key) continue;
     const next = segments[index + 1];
