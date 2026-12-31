@@ -197,6 +197,7 @@ function Cells($row) {
   return $r
 }
 
+# Επιστρέφει ολόκληρη τη λίστα ως ένα αντικείμενο: το @(Grid …) μετρά πάντα 1. Θέλει @((Grid …) | ForEach-Object { $_ }).
 function Grid($win, [string]$must) {
   $out = New-Object Collections.ArrayList
   foreach ($tree in $AE::FromHandle($win).FindAll($TS::Descendants, $IsTree)) {
@@ -684,7 +685,7 @@ function Search-Item($win, [int]$procId, $line) {
   }
   $rows = @(); $hit = @(); $last = -1
   for ($i = 0; $i -lt 16; $i++) {
-    Start-Sleep -Milliseconds 600; $rows = @(Grid $w 'Περιγραφή'); $hit = @($rows | Where-Object { Card-Fits "$($_.Cells['Περιγραφή'])" $line })
+    Start-Sleep -Milliseconds 600; $rows = @((Grid $w 'Περιγραφή') | ForEach-Object { $_ }); $hit = @($rows | Where-Object { Card-Fits "$($_.Cells['Περιγραφή'])" $line })
     if ($rows.Count -eq $last -and ($hit.Count -or $i -ge 12)) { break }; $last = $rows.Count
   }
   if ($hit.Count -gt 1) { $hit = Same-Pick $hit $line }
@@ -757,13 +758,13 @@ function Load-Card($win, [int]$procId, $line) {
           Start-Sleep -Milliseconds 700
           $opts = @((Grid $pick[0] 'Περιγραφή') | ForEach-Object { $_.Cells })
           if ($exact) {
-            $seen = @(Grid $pick[0] 'Περιγραφή'); $hit = @($seen | Where-Object { Card-Fits "$($_.Cells['Περιγραφή'])" $line })
+            $seen = @((Grid $pick[0] 'Περιγραφή') | ForEach-Object { $_ }); $hit = @($seen | Where-Object { Card-Fits "$($_.Cells['Περιγραφή'])" $line })
             if ($hit.Count -gt 1) { $hit = Same-Pick $hit $line; if ($hit.Count -eq 1) { Log "   $($bc): δύο κάρτες με το ίδιο όνομα, παίρνω αυτήν με κωδικό $($hit[0].Cells['Εσωτ. κωδικός']) και αποθήκη $($hit[0].Cells['Αποθήκη'])" 'Yellow' } }
             if ($hit.Count -ne 1) { Log "   $($bc): η λίστα έχει $($opts.Count) είδη και $($hit.Count) με αυτό το όνομα"; Log-Rows $seen; [IpWin2]::Shut($pick[0]); Start-Sleep -Seconds 1; if ([IpWin2]::IsWindowVisible($pick[0])) { throw 'Η λίστα επιλογής είδους δεν έκλεισε.' }; break }
             Click-Element $pick[0] $hit[0].El; Start-Sleep -Milliseconds 500; $opts = @($hit[0].Cells)
           }
           if (-not $exact) {
-            $list = @(Grid $pick[0] 'Περιγραφή'); $at = Twin-Pick @($list | ForEach-Object { $_.Cells }) $line "$bc"
+            $list = @((Grid $pick[0] 'Περιγραφή') | ForEach-Object { $_ }); $at = Twin-Pick @($list | ForEach-Object { $_.Cells }) $line "$bc"
             if ($at -ge 0) {
               $mine = "$($list[$at].Cells['Περιγραφή'])".Trim(); $rest = @(0..($list.Count - 1) | Where-Object { $_ -ne $at } | ForEach-Object { "$($list[$_].Cells['Περιγραφή'])".Trim() }) -join ', '
               Log "   Δύο κάρτες με barcode $($bc): παίρνω «$mine» (αποθήκη $($list[$at].Cells['Αποθήκη'])), όχι «$rest»" 'Yellow'
