@@ -685,11 +685,11 @@ function Search-Item($win, [int]$procId, $line) {
   $rows = @(); $hit = @(); $last = -1
   for ($i = 0; $i -lt 16; $i++) {
     Start-Sleep -Milliseconds 600; $rows = @(Grid $w 'Περιγραφή'); $hit = @($rows | Where-Object { Card-Fits "$($_.Cells['Περιγραφή'])" $line })
-    if ($rows.Count -eq $last -and ($hit.Count -or $i -ge 6)) { break }; $last = $rows.Count
+    if ($rows.Count -eq $last -and ($hit.Count -or $i -ge 12)) { break }; $last = $rows.Count
   }
-  if ($hit.Count -gt 1 -and $inner.Count) { $same = @($hit | Where-Object { "$($_.Cells['Εσωτ. κωδικός'])".Trim() -eq "$($inner[0])".Trim() }); if ($same.Count) { $hit = $same } }
+  if ($hit.Count -gt 1) { $hit = Same-Pick $hit $line }
   if ($hit.Count -ne 1) {
-    Log "   Αναζήτηση «$name»: $($rows.Count) είδη, $($hit.Count) με αυτό το όνομα" 'Yellow'
+    Log "   Αναζήτηση «$name»: $($rows.Count) είδη, $($hit.Count) με αυτό το όνομα" 'Yellow'; Log-Rows $rows
     [IpWin2]::Shut($w); Start-Sleep -Seconds 1; if ([IpWin2]::IsWindowVisible($w)) { throw 'Η «Αναζήτηση είδους» δεν έκλεισε.' }
     $field = Field ([IpWin2]::Kids($win)) 'Είδος:'; if ([IpWin2]::Text($field.H)) { $null = [IpWin2]::SetText($field.H, '') }; return $false
   }
@@ -723,6 +723,15 @@ function Twin-Pick($cells, $line, [string]$bc) {
   if ($code) { $own = @($all | Where-Object { @("$($cells[$_]['Κωδικός τιμολόγιο'])" -split '[,\s]+' | Where-Object { $_ } | ForEach-Object { Code-Key $_ }) -contains $code }); if ($own.Count -eq 1) { return $own[0] } }
   return -1
 }
+# Δύο κάρτες με ακριβώς το ίδιο όνομα στην ίδια λίστα (Βούλα 31/12/2026, VF PLUS 104385): πρώτα αυτή με τον εσωτερικό κωδικό του είδους, αλλιώς η μόνη με αρνητική αποθήκη, από όπου φεύγουν οι πωλήσεις. Αν δεν ξεχωρίζει, καμία.
+function Same-Pick($hits, $line) {
+  $hits = @($hits); $inner = @(@($line.Barcodes) | Where-Object { "$_".Trim() -and (Plain "$_") -ne (Plain ([string]$line.Name)) -and "$_" -notmatch '^\d{8,14}$' })
+  if ($inner.Count) { $own = @($hits | Where-Object { "$($_.Cells['Εσωτ. κωδικός'])".Trim() -eq "$($inner[0])".Trim() }); if ($own.Count -eq 1) { return , $own } }
+  $sold = @($hits | Where-Object { $n = Num "$($_.Cells['Αποθήκη'])"; $null -ne $n -and $n -lt 0 }); if ($sold.Count -eq 1) { return , $sold }
+  return , $hits
+}
+# Για την αναφορά: τι έδειχνε η λίστα όταν δεν διάλεξε
+function Log-Rows($rows) { foreach ($r in @($rows | Select-Object -First 6)) { Log "      $(@($r.Cells.Keys | Sort-Object | Where-Object { "$($r.Cells[$_])".Trim() } | ForEach-Object { "$($_): $($r.Cells[$_])" }) -join ' | ')" } }
 function Load-Card($win, [int]$procId, $line) {
   # Αν τα barcodes του είδους είναι σε δύο κάρτες, προτιμά αυτήν με ακριβώς το ίδιο όνομα
   # Exact: από φωτογραφία, όπου μπορεί να γράψει κωδικό ή όνομα. Δέχεται μόνο κάρτα με ακριβώς το ίδιο όνομα, αλλιώς δοκιμάζει το επόμενο.
@@ -748,8 +757,9 @@ function Load-Card($win, [int]$procId, $line) {
           Start-Sleep -Milliseconds 700
           $opts = @((Grid $pick[0] 'Περιγραφή') | ForEach-Object { $_.Cells })
           if ($exact) {
-            $hit = @((Grid $pick[0] 'Περιγραφή') | Where-Object { Card-Fits "$($_.Cells['Περιγραφή'])" $line })
-            if ($hit.Count -ne 1) { Log "   $($bc): η λίστα έχει $($opts.Count) είδη και $($hit.Count) με αυτό το όνομα"; [IpWin2]::Shut($pick[0]); Start-Sleep -Seconds 1; if ([IpWin2]::IsWindowVisible($pick[0])) { throw 'Η λίστα επιλογής είδους δεν έκλεισε.' }; break }
+            $seen = @(Grid $pick[0] 'Περιγραφή'); $hit = @($seen | Where-Object { Card-Fits "$($_.Cells['Περιγραφή'])" $line })
+            if ($hit.Count -gt 1) { $hit = Same-Pick $hit $line; if ($hit.Count -eq 1) { Log "   $($bc): δύο κάρτες με το ίδιο όνομα, παίρνω αυτήν με κωδικό $($hit[0].Cells['Εσωτ. κωδικός']) και αποθήκη $($hit[0].Cells['Αποθήκη'])" 'Yellow' } }
+            if ($hit.Count -ne 1) { Log "   $($bc): η λίστα έχει $($opts.Count) είδη και $($hit.Count) με αυτό το όνομα"; Log-Rows $seen; [IpWin2]::Shut($pick[0]); Start-Sleep -Seconds 1; if ([IpWin2]::IsWindowVisible($pick[0])) { throw 'Η λίστα επιλογής είδους δεν έκλεισε.' }; break }
             Click-Element $pick[0] $hit[0].El; Start-Sleep -Milliseconds 500; $opts = @($hit[0].Cells)
           }
           if (-not $exact) {
