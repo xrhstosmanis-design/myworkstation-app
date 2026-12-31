@@ -1568,3 +1568,7 @@ Owner: σελίδα Claude. Branch `feat/invoicepass-cup-retail-20261230`. Λε�
 ## 31/12/2026 — Claude: PUT κανόνα συνοδευτικού κατηγορίας · ολοκληρώθηκε
 
 Branch `fix/native-put-category-companion`. Λεπτομέρειες: `CHECKPOINTS/CHANGES/2026-12-31-native-put-category-companion.md`.
+
+## 31/12/2026 — InvoicePass 1.26: νέα προσπάθεια όταν δεν έρχεται μπροστά το Kiosk Manager · CODE / AWAITING CI · LAB NOT TESTED
+
+Owner: σελίδα Claude. Branch `feat/invoicepass-front-20261231`. Λεπτομέρειες: `CHECKPOINTS/CHANGES/2026-12-31-invoicepass-front-retry.md`.

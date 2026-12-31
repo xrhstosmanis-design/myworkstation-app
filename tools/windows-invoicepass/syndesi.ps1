@@ -1,5 +1,5 @@
 ﻿# InvoicePass - επικοινωνία με τον server και τοπικές ρυθμίσεις
-$IpVersion = '1.25'
+$IpVersion = '1.26'
 $IpServer = 'https://myworkstation-app.onrender.com/api/invoicepass'
 if ($env:INVOICEPASS_TEST_SERVER) { $IpServer = $env:INVOICEPASS_TEST_SERVER }
 [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
@@ -205,6 +205,8 @@ function Save-Auto([string]$dir, $a) {
   $f = Join-Path $dir 'aftomata.json'; $o = @{ On = [bool]$a.On; Pass = [bool]$a.Pass; Next = $a.Next; Sent = @($a.Sent | Select-Object -Last 500); Seen = @($a.Seen | Select-Object -Last 1000) }
   [IO.File]::WriteAllText("$f.neo", ($o | ConvertTo-Json -Depth 3), (New-Object Text.UTF8Encoding $false)); Move-Item "$f.neo" $f -Force
 }
+# Σε πόσες ώρες ξαναδοκιμάζει ένα διάβασμα που απέτυχε
+function Retry-Hours([string]$why, [int]$fails) { if ($why -match 'δεν έχει πλακίδιο myDATA') { return 720 }; if ($fails -ge 3) { return 24 }; return 1 }
 function Is-Due($a, [string]$key, [DateTime]$now) { return (-not $a.Next.ContainsKey($key) -or $a.Next[$key] -le $now.Ticks) }
 # Πόσα δευτερόλεπτα δεν άγγιξε κανείς ποντίκι ή πληκτρολόγιο
 function Idle-Seconds {
