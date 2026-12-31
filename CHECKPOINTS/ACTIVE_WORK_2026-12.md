@@ -1613,3 +1613,7 @@ Owner: σελίδα Claude. Branch `feat/invoicepass-lens-direct-20261231`. Λε
 ## 31/12/2026 — InvoicePass 1.29: πεδίο που το σκεπάζει ξένο παράθυρο · CODE / AWAITING CI · LAB NOT TESTED
 
 Owner: σελίδα Claude. Branch `feat/invoicepass-focus-20261231`. Λεπτομέρειες: `CHECKPOINTS/CHANGES/2026-12-31-invoicepass-covered-field.md`.
+
+## 31/12/2026 — InvoicePass 1.30: ημερομηνία που τη σκεπάζει άλλο παράθυρο · CODE / AWAITING CI · LAB NOT TESTED
+
+Owner: σελίδα Claude. Branch `feat/invoicepass-date-20261231`. Λεπτομέρειες: `CHECKPOINTS/CHANGES/2026-12-31-invoicepass-covered-date.md`.

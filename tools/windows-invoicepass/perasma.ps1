@@ -255,7 +255,16 @@ function Open-Tool($main, [int]$procId, [scriptblock]$find, [string]$pattern, [s
 function Set-Date($win, $pick, [DateTime]$date, [double]$at = 0.30) {
   if (-not [IpWin2]::Front($win)) { throw 'Δεν ήρθε μπροστά το παράθυρο.' }
   $x = [int]($pick.L + $at * ($pick.R - $pick.L)); $y = [int](($pick.T + $pick.B) / 2)
-  if (-not [IpWin2]::Click($pick.H, $x, $y)) { throw 'Κάτι είναι πάνω από την ημερομηνία.' }
+  $in = $false; $over = ''
+  for ($n = 0; $n -lt 8 -and -not $in; $n++) {
+    # Μια επεξήγηση ή ειδοποίηση σβήνει μόνη της όταν φύγει το ποντίκι από πάνω
+    if ($n) { [Windows.Forms.Cursor]::Position = New-Object Drawing.Point 5, 5; Start-Sleep -Milliseconds 900; $null = [IpWin2]::Front($win) }
+    foreach ($up in 0, 0.25, -0.25) { if ([IpWin2]::Click($pick.H, $x, [int]($y + $up * ($pick.B - $pick.T)))) { $in = $true; break } }
+    if (-not $in) { $over = Over-Name $x $y }
+  }
+  # Σκεπασμένη: μπαίνει χωρίς ποντίκι. Πιο κάτω διαβάζει την ημερομηνία και σταματά αν δεν γράφτηκε σωστά
+  if (-not $in -and [IpWin2]::GetForegroundWindow() -eq $win) { $in = [IpWin2]::Enter($pick.H); if ($in) { Log "   (η ημερομηνία ήταν σκεπασμένη: $over Μπήκα χωρίς ποντίκι)" } }
+  if (-not $in) { throw "Κάτι είναι πάνω από την ημερομηνία: $over" }
   if ([IpWin2]::GetForegroundWindow() -ne $win -or [IpWin2]::Focus($win) -ne $pick.H) { throw 'Ο κέρσορας δεν μπήκε στην ημερομηνία.' }
   foreach ($part in 'dd', 'MM', 'yyyy') {
     [Windows.Forms.SendKeys]::SendWait($date.ToString($part)); Start-Sleep -Milliseconds 200
@@ -442,7 +451,9 @@ function Name-Fits([string]$a, [string]$b) {
 }
 function Lines-Of($win) { return , @((Grid $win 'Ποσότητα') | Where-Object { $_.Cells.ContainsKey('Περιγραφή') } | ForEach-Object { $_.Cells }) }
 function Line-Hit($rows, $line) { return , @($rows | Where-Object { (Plain "$($_['Περιγραφή'])") -eq (Plain $(if ($line.Card) { $line.Card } else { $line.Name })) }) }
-function Line-Good($r, $line) { return ((Num $r['Ποσότητα']) -eq [decimal]$line.Qty -and [Math]::Abs((Num $r['Σύνολο']) - [decimal]$line.Total) -le [decimal]0.01) }
+# Κιλά με τρία δεκαδικά: η λίστα του Kiosk Manager δείχνει δύο. Μόνο τότε δέχεται διαφορά κάτω από 0,01, και το σύνολο πρέπει πάντα να συμφωνεί.
+function Qty-Good($shown, [decimal]$qty) { if ($null -eq $shown) { return $false }; if ($shown -eq $qty) { return $true }; return ([decimal]::Truncate($qty * 100) -ne $qty * 100 -and [Math]::Abs($shown - $qty) -lt [decimal]0.01) }
+function Line-Good($r, $line) { return ((Qty-Good (Num $r['Ποσότητα']) ([decimal]$line.Qty)) -and [Math]::Abs((Num $r['Σύνολο']) - [decimal]$line.Total) -le [decimal]0.01) }
 
 function Has-Name([string]$text, [string]$name) { return (' ' + (Plain $text) + ' ').Contains(' ' + (Plain $name) + ' ') }
 
@@ -674,11 +685,11 @@ function Search-Item($win, [int]$procId, $line) {
   $rows = @(); $hit = @(); $last = -1
   for ($i = 0; $i -lt 16; $i++) {
     Start-Sleep -Milliseconds 600; $rows = @(Grid $w 'Περιγραφή'); $hit = @($rows | Where-Object { Card-Fits "$($_.Cells['Περιγραφή'])" $line })
-    if ($rows.Count -eq $last -and ($hit.Count -or $i -ge 6)) { break }; $last = $rows.Count
+    if ($rows.Count -eq $last -and ($hit.Count -or $i -ge 12)) { break }; $last = $rows.Count
   }
-  if ($hit.Count -gt 1 -and $inner.Count) { $same = @($hit | Where-Object { "$($_.Cells['Εσωτ. κωδικός'])".Trim() -eq "$($inner[0])".Trim() }); if ($same.Count) { $hit = $same } }
+  if ($hit.Count -gt 1) { $hit = Same-Pick $hit $line }
   if ($hit.Count -ne 1) {
-    Log "   Αναζήτηση «$name»: $($rows.Count) είδη, $($hit.Count) με αυτό το όνομα" 'Yellow'
+    Log "   Αναζήτηση «$name»: $($rows.Count) είδη, $($hit.Count) με αυτό το όνομα" 'Yellow'; Log-Rows $rows
     [IpWin2]::Shut($w); Start-Sleep -Seconds 1; if ([IpWin2]::IsWindowVisible($w)) { throw 'Η «Αναζήτηση είδους» δεν έκλεισε.' }
     $field = Field ([IpWin2]::Kids($win)) 'Είδος:'; if ([IpWin2]::Text($field.H)) { $null = [IpWin2]::SetText($field.H, '') }; return $false
   }
@@ -712,6 +723,15 @@ function Twin-Pick($cells, $line, [string]$bc) {
   if ($code) { $own = @($all | Where-Object { @("$($cells[$_]['Κωδικός τιμολόγιο'])" -split '[,\s]+' | Where-Object { $_ } | ForEach-Object { Code-Key $_ }) -contains $code }); if ($own.Count -eq 1) { return $own[0] } }
   return -1
 }
+# Δύο κάρτες με ακριβώς το ίδιο όνομα στην ίδια λίστα (Βούλα 31/12/2026, VF PLUS 104385): πρώτα αυτή με τον εσωτερικό κωδικό του είδους, αλλιώς η μόνη με αρνητική αποθήκη, από όπου φεύγουν οι πωλήσεις. Αν δεν ξεχωρίζει, καμία.
+function Same-Pick($hits, $line) {
+  $hits = @($hits); $inner = @(@($line.Barcodes) | Where-Object { "$_".Trim() -and (Plain "$_") -ne (Plain ([string]$line.Name)) -and "$_" -notmatch '^\d{8,14}$' })
+  if ($inner.Count) { $own = @($hits | Where-Object { "$($_.Cells['Εσωτ. κωδικός'])".Trim() -eq "$($inner[0])".Trim() }); if ($own.Count -eq 1) { return , $own } }
+  $sold = @($hits | Where-Object { $n = Num "$($_.Cells['Αποθήκη'])"; $null -ne $n -and $n -lt 0 }); if ($sold.Count -eq 1) { return , $sold }
+  return , $hits
+}
+# Για την αναφορά: τι έδειχνε η λίστα όταν δεν διάλεξε
+function Log-Rows($rows) { foreach ($r in @($rows | Select-Object -First 6)) { Log "      $(@($r.Cells.Keys | Sort-Object | Where-Object { "$($r.Cells[$_])".Trim() } | ForEach-Object { "$($_): $($r.Cells[$_])" }) -join ' | ')" } }
 function Load-Card($win, [int]$procId, $line) {
   # Αν τα barcodes του είδους είναι σε δύο κάρτες, προτιμά αυτήν με ακριβώς το ίδιο όνομα
   # Exact: από φωτογραφία, όπου μπορεί να γράψει κωδικό ή όνομα. Δέχεται μόνο κάρτα με ακριβώς το ίδιο όνομα, αλλιώς δοκιμάζει το επόμενο.
@@ -737,8 +757,9 @@ function Load-Card($win, [int]$procId, $line) {
           Start-Sleep -Milliseconds 700
           $opts = @((Grid $pick[0] 'Περιγραφή') | ForEach-Object { $_.Cells })
           if ($exact) {
-            $hit = @((Grid $pick[0] 'Περιγραφή') | Where-Object { Card-Fits "$($_.Cells['Περιγραφή'])" $line })
-            if ($hit.Count -ne 1) { Log "   $($bc): η λίστα έχει $($opts.Count) είδη και $($hit.Count) με αυτό το όνομα"; [IpWin2]::Shut($pick[0]); Start-Sleep -Seconds 1; if ([IpWin2]::IsWindowVisible($pick[0])) { throw 'Η λίστα επιλογής είδους δεν έκλεισε.' }; break }
+            $seen = @(Grid $pick[0] 'Περιγραφή'); $hit = @($seen | Where-Object { Card-Fits "$($_.Cells['Περιγραφή'])" $line })
+            if ($hit.Count -gt 1) { $hit = Same-Pick $hit $line; if ($hit.Count -eq 1) { Log "   $($bc): δύο κάρτες με το ίδιο όνομα, παίρνω αυτήν με κωδικό $($hit[0].Cells['Εσωτ. κωδικός']) και αποθήκη $($hit[0].Cells['Αποθήκη'])" 'Yellow' } }
+            if ($hit.Count -ne 1) { Log "   $($bc): η λίστα έχει $($opts.Count) είδη και $($hit.Count) με αυτό το όνομα"; Log-Rows $seen; [IpWin2]::Shut($pick[0]); Start-Sleep -Seconds 1; if ([IpWin2]::IsWindowVisible($pick[0])) { throw 'Η λίστα επιλογής είδους δεν έκλεισε.' }; break }
             Click-Element $pick[0] $hit[0].El; Start-Sleep -Milliseconds 500; $opts = @($hit[0].Cells)
           }
           if (-not $exact) {
@@ -948,7 +969,7 @@ function Add-Line($win, [int]$procId, $line) {
     }
     if ($rows.Count -eq $count + 1) {
       $hit = Line-Hit $rows $line
-      if ($hit.Count -ne 1 -or -not (Line-Good $hit[0] $line)) { throw "$($line.Name): η γραμμή που μπήκε δεν έχει το σωστό όνομα ή τα σωστά ποσά." }
+      if ($hit.Count -ne 1 -or -not (Line-Good $hit[0] $line)) { throw "$($line.Name): η γραμμή που μπήκε δεν έχει το σωστό όνομα ή τα σωστά ποσά. Περίμενα $($line.Qty) τεμ. και $($line.Total) €. Βρήκα $($hit.Count) γραμμές$(if ($hit.Count) { ": $($hit[0]['Ποσότητα']) τεμ. και $($hit[0]['Σύνολο']) €" })." }
       Log "ΜΠΗΚΕ: $($hit[0]['ΚΩΔ']) $($hit[0]['Περιγραφή']) | $($line.Qty) τεμ. | $(Dec (Num $hit[0]['Σύνολο'])) €" 'Green'
       Note-Rise $hit[0] $line $oldCost
       Sync-Code $win $procId $line $hit[0]
