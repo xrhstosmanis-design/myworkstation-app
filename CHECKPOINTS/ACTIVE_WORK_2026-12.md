@@ -1651,3 +1651,6 @@ Owner: σελίδα Claude. Branch `claude/invoicepass-134`. Λεπτομέρε�
 ## 31/12/2026 — InvoicePass 1.35: δύο κάρτες προμηθευτή χωρίς πρόσφατα τιμολόγια · CODE / AWAITING CI · LAB NOT TESTED
 
 Owner: σελίδα Claude. Branch `claude/invoicepass-135`. Λεπτομέρειες: `CHECKPOINTS/CHANGES/2026-12-31-invoicepass-supplier-code.md`.
+
+## 31/12/2026 — POS-VOICE-QUANTITY-01 · ένδειξη φωνής και ψηφία χωρίς κενά · ASSIGNED /root · AWAITING LAB
+Έγκριση ιδιοκτήτη για συγχώνευση του PR #5203· η ένδειξη «άκουσα …» και τα ψηφία χωρίς κενά. Checkpoint: CHECKPOINTS/CHANGES/2026-12-31-pos-voice-quantity.md.
