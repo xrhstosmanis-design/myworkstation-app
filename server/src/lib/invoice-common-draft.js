@@ -476,10 +476,41 @@ export async function reconcileInvoiceDrafts(tx,scope,{posOrderId,expectedVersio
  await tx.$executeRaw`UPDATE "MyDataInboundDocument" SET "rawPayload"=COALESCE("rawPayload",'{}'::jsonb)||${JSON.stringify({mydataDraftOrderId:canonical.orderId,mydataDraftDocumentId:canonical.documentId,commonDraft:common,...(supplierCorrection||selectedRows?{reconciliationAudit:details}:{})})}::jsonb WHERE "inboxId"=${row.inboxId} AND "companyId"=${scope.companyId} AND "storeId"=${scope.storeId}`;
  return {ok:true,reused:false,orderId:canonical.orderId,documentId:canonical.documentId,aliasOrderIds:common.aliasOrderIds,paymentDifference:difference,requiresPaymentReview:common.requiresPaymentReview,supplierCorrection,paymentSupplierCorrection,stockUpdated:false,paymentChanged:false};
 }
+// 31/12/2026 (Πανόρμου): a purchase that is already the draft of ANOTHER myDATA
+// document (own, different MARK) is a different invoice, unless both carry the same
+// number and type: the same number under two MARKs is a correction and stays for review.
+export async function purchasesOfOtherMarks(db,row,orders){
+ const ids=orders.filter(o=>!o.isMyData).map(o=>o.orderId);
+ if(!ids.length||!row.mark)return new Set();
+ const linked=await db.$queryRaw`SELECT "mark","series","documentNumber","invoiceType","rawPayload"->>'mydataDraftOrderId' AS "orderId" FROM "MyDataInboundDocument"
+  WHERE "companyId"=${row.companyId} AND "storeId"=${row.storeId} AND "inboxId"<>${row.inboxId} AND "rawPayload"->>'mydataDraftOrderId'=ANY(${ids}::text[])`;
+ return new Set(ids.filter(id=>{
+  const own=linked.filter(x=>x.orderId===id);
+  return own.length>0&&own.every(x=>x.mark&&x.mark!==row.mark
+   &&(inboundType(x)!==inboundType(row)||!sameInvoiceNumber([x.series,x.documentNumber].filter(Boolean).join(" "),row.series,row.documentNumber)));
+ }));
+}
+// Suppliers often give a credit note the number of its invoice (ΚΑΡΑΔΗΜΑΣ, EURONET).
+// The other type blocks only while it is not known to be another myDATA document.
+export async function withoutOtherTypeOfOtherMark(db,row,documents){
+ const other=documents.filter(d=>d.documentType&&d.documentType!==inboundType(row)&&d.sourceType!=="VALUE_CREDIT");
+ const keep=documents.filter(d=>!d.documentType||d.documentType===inboundType(row));
+ if(!other.length)return keep;
+ // The posted copy of a purchase has the id of its order.
+ const orderOf=d=>d.purchaseOrderId||d.id;
+ const different=await purchasesOfOtherMarks(db,row,other.map(d=>({orderId:orderOf(d)})));
+ return [...keep,...other.filter(d=>!different.has(orderOf(d)))];
+}
+// Printed numbers of those look-alikes, for the warning on the new draft.
+export async function similarPurchasesOfOtherMarks(tx,scope){
+ const row=await inbound(tx,scope),orders=await candidateOrders(tx,row),others=await purchasesOfOtherMarks(tx,row,orders);
+ return orders.filter(o=>others.has(o.orderId)).slice(0,3).map(o=>o.documentNumber||o.invoiceNumber||"χωρίς αριθμό");
+}
 // Called during original acquisition. Exact POS-first headers can reuse its
 // existing draft; uncertain candidates keep the PDF for the review screen.
 export async function attachInboundToExistingDraft(tx,scope,actorId,{reviewOnly=false}={}){
- const row=await inbound(tx,scope),orders=await candidateOrders(tx,row),pos=orders.filter(o=>!o.isMyData);
+ const row=await inbound(tx,scope),orders=await candidateOrders(tx,row),others=await purchasesOfOtherMarks(tx,row,orders);
+ const pos=orders.filter(o=>!o.isMyData&&!others.has(o.orderId));
  if((row.rawPayload?.mydataDraftOrderId||row.jobDocumentId)&&!orders.some(o=>o.isMyData))throw error("Το συνδεδεμένο πρόχειρο έχει διαγραφεί. Δεν δημιουργείται δεύτερο.");
  if(!pos.length){
   const recorded=row.rawPayload?.commonDraft;
@@ -620,7 +651,8 @@ export async function assertInvoiceStockAvailable(tx,{companyId,storeId,sourceDo
    WHERE o."id"=${orderId} AND m."companyId"=${companyId} AND m."storeId"=${storeId}
     AND COALESCE(NULLIF(LTRIM(m."documentNumber",'0'),''),'0')=COALESCE(NULLIF(LTRIM(SUBSTRING(o."invoiceNumber" FROM '([0-9]+)[^0-9]*$'),'0'),''),'0') LIMIT 21`;
   if(originals.some(row=>row.rawPayload?.commonDraft?.completed&&row.rawPayload.commonDraft.orderId===orderId))return;
-  for(const row of originals){const others=await candidateOrders(tx,row);if(others.some(o=>o.orderId!==orderId))throw error("Υπάρχουν δύο ενεργά πρόχειρα για έλεγχο POS/myDATA. Κάνε πρώτα αντιστοίχιση των πρωτοτύπων· δεν έγινε κίνηση αποθήκης.");}
+  // A look-alike of another MARK has already passed the acknowledged check above.
+  for(const row of originals){const others=await candidateOrders(tx,row),different=await purchasesOfOtherMarks(tx,row,others);if(others.some(o=>o.orderId!==orderId&&!different.has(o.orderId)))throw error("Υπάρχουν δύο ενεργά πρόχειρα για έλεγχο POS/myDATA. Κάνε πρώτα αντιστοίχιση των πρωτοτύπων· δεν έγινε κίνηση αποθήκης.");}
  }
 }
 export async function recordInvoiceStockPosting(tx,{companyId,storeId,sourceDocumentId,orderId=null,postedDocumentId,path}){
