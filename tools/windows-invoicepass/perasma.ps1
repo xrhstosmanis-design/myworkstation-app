@@ -551,17 +551,37 @@ function Load-State($main, [int]$procId) {
   Log "Διάβασα $($sup.Count) προμηθευτές, $($ent.Count) περασμένα και $($dra.Count) πρόχειρα."
   return @{ Sup = $sup; Ent = $ent; Dra = $dra }
 }
+function Sup-List($m) { return (@($m | ForEach-Object { "$("$($_['Επωνυμία'])".Trim()) (κωδικός $("$($_['Κωδικός'])".Trim()), ΑΦΜ $("$($_['ΑΦΜ'])".Trim()))" }) -join ' | ') }
 function Find-Supplier($state, $v) {
   $afm = $v.Afm
-  $m = @($state.Sup | Where-Object { "$($_['ΑΦΜ'])".Trim() -eq $afm })
-  # Υπάρχει στο Kiosk Manager χωρίς ΑΦΜ: ίδιος κωδικός, κενό ΑΦΜ και ίδιο όνομα
-  if (-not $m.Count -and $v.SupCode) { $m = @($state.Sup | Where-Object { "$($_['Κωδικός'])".Trim() -eq $v.SupCode -and -not "$($_['ΑΦΜ'])".Trim() -and (Name-Fits "$($_['Επωνυμία'])" $v.Label) }) }
-  if ($m.Count -ne 1) { throw "ΑΚΡΗ: Περίμενα έναν προμηθευτή με ΑΦΜ $afm και βρήκα $($m.Count)." }
-  return @{ Code = "$($m[0]['Κωδικός'])".Trim(); Name = "$($m[0]['Επωνυμία'])".Trim() }
+  $m = @($state.Sup | Where-Object { "$($_['ΑΦΜ'])".Trim() -eq $afm }); $all = $m
+  # Δεν υπάρχει με αυτό το ΑΦΜ, αλλά η παρτίδα γράφει τον κωδικό του: κενό ή παλιό ΑΦΜ (COFFEE UNION, ΚΑΤ) και ίδιο όνομα
+  if (-not $m.Count -and $v.SupCode) {
+    $m = @($state.Sup | Where-Object { "$($_['Κωδικός'])".Trim() -eq $v.SupCode -and (Name-Fits "$($_['Επωνυμία'])" $v.Label) }); $all = $m
+    if ($m.Count -eq 1) { Log "   Προμηθευτής με τον κωδικό της παρτίδας, όχι με ΑΦΜ ${afm}: $(Sup-List $m)" }
+  }
+  # Ο ίδιος προμηθευτής σε δύο κάρτες με το ίδιο ΑΦΜ (ΡΑΠΤΟΔΗΜΟΣ, ΔΕΒΕΡΑΚΗ στο ΚΑΤ): αυτή που δέχεται τα τιμολόγια των τελευταίων μηνών
+  if ($m.Count -gt 1) {
+    $n = @{}; foreach ($x in $m) { $c = "$($x['Κωδικός'])".Trim(); $n[$c] = @($state.Ent | Where-Object { "$($_['Κωδικός'])".Trim() -eq $c }).Count }
+    $top = @($n.Values | Sort-Object -Descending)
+    if ($n.Count -eq $m.Count -and $top[0] -gt 0 -and $top[0] -gt $top[1]) {
+      $m = @($m | Where-Object { $n["$($_['Κωδικός'])".Trim()] -eq $top[0] })
+      Log "   ΑΦΜ $afm σε $($all.Count) κάρτες προμηθευτή. Παίρνω αυτή με τα $($top[0]) περασμένα τιμολόγια: $(Sup-List $m)"
+    }
+  }
+  if ($m.Count -ne 1) {
+    if ($m.Count) { throw "ΑΚΡΗ: Περίμενα έναν προμηθευτή με ΑΦΜ $afm και βρήκα $($m.Count): $(Sup-List $m)" }
+    $w1 = @((Plain $v.Label) -split ' ')[0]
+    $near = @(if ($w1.Length -ge 4) { $state.Sup | Where-Object { @((Plain "$($_['Επωνυμία'])") -split ' ') -contains $w1 } } ) | Select-Object -First 4
+    throw "ΑΚΡΗ: Περίμενα έναν προμηθευτή με ΑΦΜ $afm και βρήκα 0.$(if ($near) { " Μοιάζουν: $(Sup-List $near)" })"
+  }
+  return @{ Code = "$($m[0]['Κωδικός'])".Trim(); Name = "$($m[0]['Επωνυμία'])".Trim(); Codes = @($all | ForEach-Object { "$($_['Κωδικός'])".Trim() }); Names = @($all | ForEach-Object { "$($_['Επωνυμία'])".Trim() }) }
 }
+# Για διπλό κοιτάω όλες τις κάρτες του ίδιου ΑΦΜ, όχι μόνο αυτή που διάλεξα
 function Check-Duplicate($state, $sup) {
-  if (@($state.Ent | Where-Object { "$($_['Κωδικός'])".Trim() -eq $sup.Code -and (Bare "$($_['Παραστατικό'])") -eq (Bare $InvoiceNo) }).Count) { return 'στα Τιμολόγια' }
-  if (@($state.Dra | Where-Object { "$($_['Προμηθευτής'])".Trim() -eq $sup.Name -and (Bare "$($_['Αρ. τιμολογίου'])") -eq (Bare $InvoiceNo) }).Count) { return 'σε πρόχειρο' }
+  $codes = @(if ($sup.Codes) { $sup.Codes } else { $sup.Code }); $names = @(if ($sup.Names) { $sup.Names } else { $sup.Name })
+  if (@($state.Ent | Where-Object { $codes -contains "$($_['Κωδικός'])".Trim() -and (Bare "$($_['Παραστατικό'])") -eq (Bare $InvoiceNo) }).Count) { return 'στα Τιμολόγια' }
+  if (@($state.Dra | Where-Object { $names -contains "$($_['Προμηθευτής'])".Trim() -and (Bare "$($_['Αρ. τιμολογίου'])") -eq (Bare $InvoiceNo) }).Count) { return 'σε πρόχειρο' }
   return ''
 }
 
