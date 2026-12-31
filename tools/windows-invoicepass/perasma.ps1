@@ -49,7 +49,20 @@ public static class IpWin2 {
   public static void Press(IntPtr h) { PostMessage(h, 0x00F5, IntPtr.Zero, IntPtr.Zero); }
   [DllImport("user32.dll")] static extern bool IsIconic(IntPtr h);
   [DllImport("user32.dll")] static extern bool ShowWindow(IntPtr h, int c);
-  public static bool Front(IntPtr h) { if (IsIconic(h)) { ShowWindow(h, 9); System.Threading.Thread.Sleep(600); } SetForegroundWindow(h); System.Threading.Thread.Sleep(400); return GetForegroundWindow() == h; }
+  [DllImport("user32.dll")] static extern bool AttachThreadInput(uint a, uint b, bool on);
+  [DllImport("user32.dll")] static extern bool BringWindowToTop(IntPtr h);
+  [DllImport("kernel32.dll")] static extern uint GetCurrentThreadId();
+  // Τα Windows συχνά δεν αφήνουν πρόγραμμα που τρέχει πίσω να φέρει παράθυρο μπροστά: δοκιμάζει ξανά, δεμένο με το παράθυρο που είναι τώρα μπροστά
+  public static bool Front(IntPtr h) {
+    if (IsIconic(h)) { ShowWindow(h, 9); System.Threading.Thread.Sleep(600); }
+    SetForegroundWindow(h); System.Threading.Thread.Sleep(400);
+    for (int i = 0; i < 4 && GetForegroundWindow() != h; i++) {
+      uint p, me = GetCurrentThreadId(), top = GetWindowThreadProcessId(GetForegroundWindow(), out p); bool on = top != 0 && top != me && AttachThreadInput(me, top, true);
+      try { BringWindowToTop(h); SetForegroundWindow(h); } finally { if (on) AttachThreadInput(me, top, false); }
+      System.Threading.Thread.Sleep(500);
+    }
+    return GetForegroundWindow() == h;
+  }
   public static IntPtr Focus(IntPtr h) { uint p; var g = new GUI(); g.cb = Marshal.SizeOf(typeof(GUI)); GetGUIThreadInfo(GetWindowThreadProcessId(h, out p), ref g); return g.focus; }
   public static bool Click(IntPtr target, int x, int y) {
     var p = new POINT(); p.X = x; p.Y = y;
