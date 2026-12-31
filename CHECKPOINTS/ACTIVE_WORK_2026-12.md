@@ -18,6 +18,10 @@ Branch `docs/claude-permissions-guide-20261230`, PR #5173. LAB NOT TESTED. [Chec
 
 Branch `feat/claude-store-permissions-20261230`. LAB NOT TESTED. [Checkpoint](CHANGES/2026-12-30-claude-store-permissions-usage.md)
 
+## 30/12/2026 — Ευρετήρια για πλήρεις αναγνώσεις πινάκων · ASSIGNED Claude · AWAITING CI
+
+Branch `fix/heavy-table-scans-20261230`. Μόνο `read-index-bootstrap.js` και το τεστ του. Merge μόνο με ναι του ιδιοκτήτη. [Checkpoint](CHANGES/2026-12-30-heavy-table-scans.md)
+
 ## 30/12/2026 — ΑΑΔΕ «timologio»: XML με μία γραμμή ανά προϊόν (0 3601) · ASSIGNED Claude · AWAITING LAB
 
 Branch `claude/aade-timologio-rows-1798633164`. [Checkpoint](CHANGES/2026-12-30-aade-timologio-rows.md)
@@ -515,13 +519,10 @@ Branch `feat/store-email-20261225`. Αντικαθιστά το #4606. Κεντ�
 
 Σε PR, περιμένει έγκριση. Μετά την εφαρμογή αφαιρείται το `close-kat-example-staff-20261229.js`. Λεπτομέρειες: `CHECKPOINTS/CHANGES/2026-12-29-kat-example-staff.md`.
 
-## 30/12/2026 — Τιμολόγια: ευρετήρια ανάγνωσης για βαριές λίστες
-
-Σε PR, περιμένει έγκριση. Μετά το ανέβασμα: επιβεβαίωση των τριών READ_INDEX_READY και χρόνου σύγκρισης. Αφαιρέθηκε και η τελειωμένη διόρθωση των 9 καρτελών ΚΑΤ. Λεπτομέρειες: `CHECKPOINTS/CHANGES/2026-12-30-purchase-read-indexes.md`.
 
 ## 31/12/2026 — Σταθερότητα: βαριές αναφορές μία μία
 
-Σε PR #5182 μαζί με τα ευρετήρια, περιμένει έγκριση. Μετά το ανέβασμα: έλεγχος μνήμης και των τριών READ_INDEX_READY. Λεπτομέρειες: `CHECKPOINTS/CHANGES/2026-12-31-heavy-reports-memory.md`.
+Σε PR #5182, περιμένει έγκριση. Μετά το ανέβασμα: έλεγχος μνήμης. Τα ευρετήρια τιμολογίων πέρασαν με το #5181. Λεπτομέρειες: `CHECKPOINTS/CHANGES/2026-12-31-heavy-reports-memory.md`.
 
 ## 24/12/2026 — POS: άσκοπες κλήσεις και σφάλματα που δεν φαίνονταν · ASSIGNED Claude · AWAITING CI
 
@@ -1580,3 +1581,7 @@ Branch `fix/native-put-category-companion`. Λεπτομέρειες: `CHECKPOIN
 ## 31/12/2026 — InvoicePass 1.26: νέα προσπάθεια όταν δεν έρχεται μπροστά το Kiosk Manager · CODE / AWAITING CI · LAB NOT TESTED
 
 Owner: σελίδα Claude. Branch `feat/invoicepass-front-20261231`. Λεπτομέρειες: `CHECKPOINTS/CHANGES/2026-12-31-invoicepass-front-retry.md`.
+
+## 31/12/2026 — InvoicePass: δεν ρωτά για τεμάχια που έβαλε το ίδιο · CODE / AWAITING CI · LAB NOT TESTED
+
+Owner: σελίδα Claude. Branch `feat/invoicepass-no-ask-auto-20261231`. Λεπτομέρειες: `CHECKPOINTS/CHANGES/2026-12-31-invoicepass-no-ask-auto.md`.

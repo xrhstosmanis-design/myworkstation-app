@@ -463,3 +463,8 @@ test('what the store itself uses up does not stop an invoice for its retail pric
   assert.equal(photoInvoice(doc, m('ΣΑΚΟΙ', 1.9), {used}).invoice.Lines[0].NoSale, true); assert.equal(photoInvoice(doc, m('ΣΑΚΟΙ', 20), {used}).invoice.Lines[0].NoSale, undefined, 'wrong pieces still stop'); assert.equal(photoInvoice(doc, m('ΚΕΙΚ', 1.9), {used}).invoice.Lines[0].NoSale, undefined);
   const mark = '400016542942036', known = {...doc, lines: [{...doc.lines[0], known: true}]}, inv = photoInvoice(known, kioskMatch(known, m('ΣΑΚΟΙ', 1.9), mark), {used, mark}).invoice; assert.deepEqual(inv.Lines[0].OldCosts, [{Name: 'ΣΑΚΟΙ', Cost: 1.9, Used: true}]); assert.equal(batchInput.safeParse({invoices: [inv]}).success, true);
 });
+
+test('pieces the program filled in are not asked about when the card still has the pack cost', () => {
+  const doc = {number: '7', date: '2026-12-30', supplierTaxId: '800738186', net: 9.9, vat: 2.38, gross: 12.28, lines: [{name: 'ΚΑΠΑΚΙ ΠΟΜΠΕ 95mm (20x100Τ)', code: 'A1', quantity: 6, net: 9.9, vatRate: 24, known: false}]}, ask = (cost, auto) => photoInvoice(doc, [{state: 'FOUND', card: {name: 'ΚΑΠΑΚΙ', code: '1', cost}, near: [], pieces: 100, by: 'PAST', ...(auto ? {auto: true} : {})}]).ask.length;
+  assert.equal(ask(1.65, true), 0); assert.equal(ask(1.65, false), 1, 'what someone typed is still asked about'); assert.equal(ask(0.5, true), 1, 'a cost that fits neither pack nor piece is still asked about');
+});
