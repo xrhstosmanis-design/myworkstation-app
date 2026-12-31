@@ -1632,3 +1632,7 @@ Owner: σελίδα Claude. Branch `feat/invoicepass-samecard-20261231`. Λεπ�
 ## 31/12/2026 — InvoicePass 1.33: ο ίδιος προμηθευτής σε δύο κάρτες · CODE / AWAITING CI · LAB NOT TESTED
 
 Owner: σελίδα Claude. Branch `claude/invoicepass-133`. Λεπτομέρειες: `CHECKPOINTS/CHANGES/2026-12-31-invoicepass-two-supplier-cards.md`.
+
+## 31/12/2026 — InvoicePass 1.34: η μία παρτίδα μετά την άλλη · CODE / AWAITING CI · LAB NOT TESTED
+
+Owner: σελίδα Claude. Branch `claude/invoicepass-134`. Λεπτομέρειες: `CHECKPOINTS/CHANGES/2026-12-31-invoicepass-chain.md`.

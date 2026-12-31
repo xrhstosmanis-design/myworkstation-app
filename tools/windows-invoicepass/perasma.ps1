@@ -680,7 +680,7 @@ function Rect-Of($el) { $r = $el.Current.BoundingRectangle; if ($r.IsEmpty) { re
 # Δέχεται μόνο κάρτα με ακριβώς το ίδιο όνομα. Αν υπάρχουν δύο με το ίδιο όνομα, αποφασίζει ο εσωτερικός κωδικός.
 function Search-Item($win, [int]$procId, $line) {
   $c = Card ([IpWin2]::Kids($win)); if ($c -and (Card-Fits $c.Name $line)) { $line | Add-Member -NotePropertyName Card -NotePropertyValue $c.Name -Force; Log "Κάρτα (ήδη ανοιχτή): $($c.Text)"; return $true }
-  $name = ([string]$line.Name).Trim(); $inner = @(@($line.Barcodes) | Where-Object { "$_".Trim() -and (Plain "$_") -ne (Plain $name) -and "$_" -notmatch '^\d{8,14}$' })
+  $name = ([string]$line.Name).Trim(); $inner = @(@($line.Barcodes) | Where-Object { "$_".Trim() -and (Plain "$_") -ne (Plain $name) -and "$_" -notmatch '^(\d{8}|\d{12,14})$' })
   if (-not [IpWin2]::Front($win)) { throw 'Δεν ήρθε μπροστά η φόρμα.' }
   $field = Field ([IpWin2]::Kids($win)) 'Είδος:'
   # Αν το πεδίο δεν χωρά ολόκληρο το όνομα, φτάνει η αρχή του: η λίστα ελέγχεται μετά με το πλήρες όνομα
@@ -746,7 +746,7 @@ function Twin-Pick($cells, $line, [string]$bc) {
 }
 # Δύο κάρτες με ακριβώς το ίδιο όνομα στην ίδια λίστα (Βούλα 31/12/2026, VF PLUS 104385): πρώτα αυτή με τον εσωτερικό κωδικό του είδους, αλλιώς η μόνη με αρνητική αποθήκη, από όπου φεύγουν οι πωλήσεις. Αν δεν ξεχωρίζει, καμία.
 function Same-Pick($hits, $line) {
-  $hits = @($hits); $inner = @(@($line.Barcodes) | Where-Object { "$_".Trim() -and (Plain "$_") -ne (Plain ([string]$line.Name)) -and "$_" -notmatch '^\d{8,14}$' })
+  $hits = @($hits); $inner = @(@($line.Barcodes) | Where-Object { "$_".Trim() -and (Plain "$_") -ne (Plain ([string]$line.Name)) -and "$_" -notmatch '^(\d{8}|\d{12,14})$' })
   if ($inner.Count) { $own = @($hits | Where-Object { "$($_.Cells['Εσωτ. κωδικός'])".Trim() -eq "$($inner[0])".Trim() }); if ($own.Count -eq 1) { return , $own }; if ($own.Count) { $hits = $own } }
   # Η «Αναζήτηση είδους» δείχνει την ίδια κάρτα μία φορά για κάθε κωδικό τιμολογίου της (Βούλα 31/12/2026): ίδιος εσωτερικός κωδικός και ίδια λιανική είναι μία κάρτα. Προτιμά τη γραμμή με τον κωδικό του τιμολογίου.
   $keys = @($hits | ForEach-Object { "$($_.Cells['Εσωτ. κωδικός'])".Trim() + '|' + "$($_.Cells['Λιανική'])".Trim() } | Select-Object -Unique)
@@ -762,9 +762,10 @@ function Log-Rows($rows) { foreach ($r in @($rows | Select-Object -First 6)) { L
 function Load-Card($win, [int]$procId, $line) {
   # Αν τα barcodes του είδους είναι σε δύο κάρτες, προτιμά αυτήν με ακριβώς το ίδιο όνομα
   # Exact: από φωτογραφία, όπου μπορεί να γράψει κωδικό ή όνομα. Δέχεται μόνο κάρτα με ακριβώς το ίδιο όνομα, αλλιώς δοκιμάζει το επόμενο.
+  # Μόνο κανονικά μήκη barcode (8, 12, 13, 14). Οι εσωτερικοί κωδικοί του ΚΑΤ έχουν 9 ψηφία (100029858) και δεν βρίσκονταν ποτέ, απλώς αργούσαν.
   $all = @($line.Barcodes); $near = $null; $exact = [bool]$line.Exact
   # Χωρίς barcode: πρώτα ο κωδικός του προμηθευτή, που το Kiosk Manager κρατά στην κάρτα, και μετά αναζήτηση με το όνομα. Αν δύο φορές δεν τον δέχτηκε, δεν τον ξαναδοκιμάζει σε αυτό το πέρασμα.
-  $own = ''; if ($exact) { $all = @($all | Where-Object { "$_" -match '^\d{8,14}$' }); if ($script:codeMiss -lt 2 -and "$($line.Code)" -match '^[\p{L}\p{Nd}][\p{L}\p{Nd}\-./]+$') { $own = "$($line.Code)"; $all += $own }; if (-not $all.Count) { return (Search-Item $win $procId $line) } }
+  $own = ''; if ($exact) { $all = @($all | Where-Object { "$_" -match '^(\d{8}|\d{12,14})$' }); if ($script:codeMiss -lt 2 -and "$($line.Code)" -match '^[\p{L}\p{Nd}][\p{L}\p{Nd}\-./]+$') { $own = "$($line.Code)"; $all += $own }; if (-not $all.Count) { return (Search-Item $win $procId $line) } }
   for ($bi = 0; $bi -le $all.Count; $bi++) {
     if ($bi -eq $all.Count) { if (-not $near) { break }; $bc = $near } else { $bc = $all[$bi] }
     if (-not [IpWin2]::Front($win)) { throw 'Δεν ήρθε μπροστά η φόρμα.' }
@@ -943,7 +944,8 @@ function Note-Cup($row, $line) {
   $script:dearer[$rn] = @{ Name = $rn; Barcode = ''; Old = $c; New = $c; Sale = [double]$rs; Want = [double]$new; Vat = [double][Math]::Round($vat1, 4); From = "$Supplier $InvoiceNo ($InvoiceDate)" }
 }
 function Add-Line($win, [int]$procId, $line) {
-  $count = (Lines-Of $win).Count
+  # Οι γραμμές είναι ήδη διαβασμένες μετά το προηγούμενο είδος. Σε μεγάλο τιμολόγιο το διάβασμα της λίστας είναι το πιο αργό.
+  if ($null -eq $script:shown) { $script:shown = Lines-Of $win }; $count = @($script:shown).Count
   if (-not (Load-Card $win $procId $line)) { return $false }
   $sale = $null; $c0 = Card ([IpWin2]::Kids($win)); if ($c0) { $sale = Card-Sale $c0.Text }
   $oldCost = $null; if ($c0) { $oldCost = Old-Cost ([IpWin2]::Kids($win)) $c0.Text }
@@ -1000,6 +1002,7 @@ function Add-Line($win, [int]$procId, $line) {
       Log "ΜΠΗΚΕ: $($hit[0]['ΚΩΔ']) $($hit[0]['Περιγραφή']) | $($line.Qty) τεμ. | $(Dec (Num $hit[0]['Σύνολο'])) €" 'Green'
       Note-Rise $hit[0] $line $oldCost
       Sync-Code $win $procId $line $hit[0]
+      $script:shown = $rows
       return $true
     }
   }
@@ -1219,14 +1222,15 @@ function Enter-Invoice($main, [int]$procId, $sup) {
   $left = Match-Draft $rows $Lines
   if ($left) { throw "ΑΚΡΗ: Το πρόχειρο έχει γραμμή που δεν είναι του τιμολογίου: $left" }
   Fix-Pieces $win $procId $Lines
-  $miss = @()
+  $miss = @(); $script:shown = Lines-Of $win; $clock = [Diagnostics.Stopwatch]::StartNew(); $was = @($script:shown).Count
   foreach ($line in $Lines) {
     if ($line.Kiosk -and -not $line.Card) { $miss += $line; continue }
-    $old = Line-Hit (Lines-Of $win) $line
+    $old = Line-Hit $script:shown $line
     if ($old.Count) { if ($old.Count -eq 1 -and $line.OldCost) { Note-Rise $old[0] $line $line.OldCost }; if ($old.Count -eq 1 -and -not (Get-Dialog $procId).Count) { Sync-Code $win $procId $line $old[0] }; continue }
     if (-not (Add-Line $win $procId $line)) { $miss += $line; Log "ΔΕΝ ΒΡΕΘΗΚΕ στο Kiosk Manager: $($line.Name) ($($line.InvText))" 'Yellow' }
   }
-  $rows = Lines-Of $win; $sum = [decimal]0; $low = @()
+  $rows = Lines-Of $win; $sum = [decimal]0; $low = @(); $script:shown = $null; $new = @($rows).Count - $was
+  if ($new -gt 0) { Log "Χρόνος: $([int]$clock.Elapsed.TotalSeconds) δευτερόλεπτα για $new είδη" }
   foreach ($r in $rows) {
     $sum += Num $r['Σύνολο']; $sale = Num $r['Λιανική']; $q = Num $r['Ποσότητα']; $g = Num $r['Σύνολο με ΦΠΑ']
     $own = @($Lines | Where-Object { $_.NoSale -and (Plain "$($r['Περιγραφή'])") -eq (Plain $(if ($_.Card) { $_.Card } else { $_.Name })) }).Count
