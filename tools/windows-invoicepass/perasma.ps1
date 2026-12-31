@@ -569,6 +569,11 @@ function Find-Supplier($state, $v) {
       Log "   ΑΦΜ $afm σε $($all.Count) κάρτες προμηθευτή. Παίρνω αυτή με τα $($top[0]) περασμένα τιμολόγια: $(Sup-List $m)"
     }
   }
+  # Καμία δεν ξεχωρίζει από τα τιμολόγια (ΔΕΒΕΡΑΚΗ, ΚΑΤ 31/12/2026): μόνο με τον κωδικό της παρτίδας. Όχι με το όνομα: οι αγορές ήταν στην κάρτα που δεν ταίριαζε.
+  if ($m.Count -gt 1 -and $v.SupCode) {
+    $by = @($m | Where-Object { "$($_['Κωδικός'])".Trim() -eq $v.SupCode })
+    if ($by.Count -eq 1) { $m = $by; Log "   ΑΦΜ $afm σε $($all.Count) κάρτες προμηθευτή. Παίρνω αυτή με τον κωδικό της παρτίδας: $(Sup-List $m)" }
+  }
   if ($m.Count -ne 1) {
     if ($m.Count) { throw "ΑΚΡΗ: Περίμενα έναν προμηθευτή με ΑΦΜ $afm και βρήκα $($m.Count): $(Sup-List $m)" }
     $w1 = @((Plain $v.Label) -split ' ')[0]
