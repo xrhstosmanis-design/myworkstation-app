@@ -2,6 +2,13 @@
 
 Συνέχεια του [`ACTIVE_WORK_2026.md`](ACTIVE_WORK_2026.md), που έφτασε τα ~460 KB και παραμένει **ανέπαφο ιστορικό** (358 εγγραφές έως 18/12/2026). Εφαρμογή του κοινού κανόνα συνέχειας στο [`COMMON_WORK_RULE.md`](../docs/roadmap/COMMON_WORK_RULE.md): όταν το Markdown μεγαλώσει, συνεχίζουμε σε νέο αρχείο με σύνδεσμο προς το προηγούμενο.
 
+## 31/12/2026 — Αναγνώστης ΑΑΔΕ «timologio»: PDF πολλών σελίδων — AWAITING LAB
+
+- Owner: σελίδα αναγνωστών παρόχων. Αιτία: ΠΑΠΑΔΟΠΟΥΛΟΣ Α 277 (3 σελίδες, 20 γραμμές, 374,40 €) έμενε άδειο.
+- Αλλαγή: ο αναγνώστης ΑΑΔΕ συνεχίζει γραμμές σε πολλές σελίδες με αυστηρό έλεγχο «Σελίδα k από N»· version `2026-12-31-aade-multipage`.
+- Έλεγχοι: replay 20/20 γραμμές = myDATA· 12 παλιά PDF ΑΑΔΕ ίδια· tests 345/345. Checkpoint: `CHECKPOINTS/CHANGES/2026-12-31-aade-timologio-multipage.md`.
+- NOT TESTED: παραγωγή μετά το deploy, επιβεβαίωση χαρτιού.
+
 ## 30/12/2026 — Epsilon Digital μορφή 232 (epsilondigital29, ATHENS PRINTPACK) · ASSIGNED Claude · AWAITING LAB
 
 Branch `claude/epsilon29-format232-1798662902`. [Checkpoint](CHANGES/2026-12-30-epsilon-232-lines.md)
