@@ -359,7 +359,7 @@ export function createInvoicePassRouter({db = prisma, authenticate = auth, store
     const d = req.ipDevice, version = String(req.body?.version ?? "").slice(0, 40) || null;
     await db.$executeRaw`UPDATE "InvoicePassDevice" SET "lastSeenAt"=NOW(),"version"=${version} WHERE "id"=${d.id}`;
     const [b] = await db.$queryRaw`SELECT * FROM "InvoicePassBatch" WHERE "storeId"=${d.storeId} AND ("status"='READY' OR ("status"='RUNNING' AND "deviceId"=${d.id}))
-      ORDER BY ("status"='RUNNING') DESC,"createdAt" LIMIT 1`;
+      ORDER BY ("status"='RUNNING') DESC,("createdBy"=${"device:" + d.id}) DESC,"createdAt" LIMIT 1`; // Πρώτα αυτό που μόλις πάτησε ο χρήστης στο παράθυρο, μετά όσα περιμένουν από αλλού
     const [read] = await db.$queryRaw`SELECT "id" AS "readId","status","what" FROM "InvoicePassRead" WHERE "storeId"=${d.storeId} AND ("status"='READY' OR ("status"='RUNNING' AND "deviceId"=${d.id})) ORDER BY "createdAt" LIMIT 1`;
     let latest = null;
     try {latest = current().version;} catch (error) {console.error("InvoicePass release:", error.message);}
