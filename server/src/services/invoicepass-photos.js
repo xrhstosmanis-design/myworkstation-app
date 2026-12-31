@@ -281,7 +281,7 @@ export function photoInvoice(p, match, {why = [], barcodes = new Map(), twins = 
     if (m?.state !== 'FOUND') {stop.push(m?.state === 'CREATE' ? `θέλει νέο είδος: ${l.name}` : `δεν έχει κάρτα: ${l.name}`); return;}
     if (twins.has(m.card.name)) {stop.push(`υπάρχουν δύο κάρτες με το ίδιο όνομα: ${m.card.name}`); return;}
     const c = cards.get(m.card.name) ?? {name: m.card.name, code: m.card.code, qty: 0, net: 0, cost: m.card.cost ?? 0, sup: String(l.code ?? '').trim().slice(0, 80), vat: l.vatRate};
-    c.qty += (l.quantity ?? 0) * (m.pieces || 1); c.net += l.net ?? 0; c.cup = (c.cup ?? true) && !l.byWeight && SERVED.test(flat(l.name)); c.kilos = (c.kilos ?? true) && Boolean(l.byWeight) && (m.pieces || 1) === 1; cards.set(m.card.name, c);
+    c.qty += (l.quantity ?? 0) * (m.pieces || 1); c.packs = (c.packs ?? 0) + (l.quantity ?? 0); c.auto = (c.auto ?? true) && Boolean(m.auto); c.net += l.net ?? 0; c.cup = (c.cup ?? true) && !l.byWeight && SERVED.test(flat(l.name)); c.kilos = (c.kilos ?? true) && Boolean(l.byWeight) && (m.pieces || 1) === 1; cards.set(m.card.name, c);
   });
   if (stop.length) return {why: stop, ask, invoice: null};
   const rows = [...cards.values()].map(c => ({...c, total: r2(c.net)})), diff = r2(p.net - rows.reduce((s, c) => s + c.total, 0));
@@ -291,7 +291,8 @@ export function photoInvoice(p, match, {why = [], barcodes = new Map(), twins = 
     c.qty = Math.round(c.qty * 1000) / 1000; // Ζυγισμένα (σακούλες 5,645 κιλά, Βούλα 30/12/2026): περνούν σε κιλά, όπως τα έχει η κάρτα τους
     if (!(c.qty > 0) || (!Number.isInteger(c.qty) && !c.kilos)) stop.push(`ποσότητα ${c.qty}: ${c.name}`);
     else if (!Number.isInteger(c.qty) && !kilos) stop.push(`${c.name} σε κιλά: θέλει τη νέα έκδοση, πάτα «Έλεγχος τώρα»`);
-    const price = c.net / c.qty; if (c.cost > 0 && (price / c.cost > 1.67 || price / c.cost < 0.6)) ask.push(`${c.name}: ${price.toFixed(2)} € το τεμάχιο, ενώ στην κάρτα είναι ${c.cost.toFixed(2)} €. Μήπως είναι άλλα τα τεμάχια;`);
+    // Τα τεμάχια τα έβαλε το πρόγραμμα και η κάρτα έχει ακόμα το κόστος του πακέτου: η διαφορά εξηγείται, δεν ρωτά (VF PLUS 104385, Βούλα 31/12/2026)
+    const price = c.net / c.qty, far = v => v / c.cost > 1.67 || v / c.cost < 0.6; if (c.cost > 0 && far(price) && !(c.auto && c.packs > 0 && !far(c.net / c.packs))) ask.push(`${c.name}: ${price.toFixed(2)} € το τεμάχιο, ενώ στην κάρτα είναι ${c.cost.toFixed(2)} €. Μήπως είναι άλλα τα τεμάχια;`);
   }
   if (stop.length) return {why: stop, ask, invoice: null};
   const [y, m, d] = p.date.split('-'), net = r2(p.net), gross = r2(p.gross), good = v => typeof v === 'number' && v >= 0 && v <= 100;

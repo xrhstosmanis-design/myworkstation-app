@@ -1572,3 +1572,7 @@ Branch `fix/native-put-category-companion`. Λεπτομέρειες: `CHECKPOIN
 ## 31/12/2026 — InvoicePass 1.26: νέα προσπάθεια όταν δεν έρχεται μπροστά το Kiosk Manager · CODE / AWAITING CI · LAB NOT TESTED
 
 Owner: σελίδα Claude. Branch `feat/invoicepass-front-20261231`. Λεπτομέρειες: `CHECKPOINTS/CHANGES/2026-12-31-invoicepass-front-retry.md`.
+
+## 31/12/2026 — InvoicePass: δεν ρωτά για τεμάχια που έβαλε το ίδιο · CODE / AWAITING CI · LAB NOT TESTED
+
+Owner: σελίδα Claude. Branch `feat/invoicepass-no-ask-auto-20261231`. Λεπτομέρειες: `CHECKPOINTS/CHANGES/2026-12-31-invoicepass-no-ask-auto.md`.
