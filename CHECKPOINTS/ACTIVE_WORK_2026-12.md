@@ -2,6 +2,13 @@
 
 Συνέχεια του [`ACTIVE_WORK_2026.md`](ACTIVE_WORK_2026.md), που έφτασε τα ~460 KB και παραμένει **ανέπαφο ιστορικό** (358 εγγραφές έως 18/12/2026). Εφαρμογή του κοινού κανόνα συνέχειας στο [`COMMON_WORK_RULE.md`](../docs/roadmap/COMMON_WORK_RULE.md): όταν το Markdown μεγαλώσει, συνεχίζουμε σε νέο αρχείο με σύνδεσμο προς το προηγούμενο.
 
+## 31/12/2026 — Αναγνώστης ΑΑΔΕ «timologio»: PDF πολλών σελίδων — AWAITING LAB
+
+- Owner: σελίδα αναγνωστών παρόχων. Αιτία: ΠΑΠΑΔΟΠΟΥΛΟΣ Α 277 (3 σελίδες, 20 γραμμές, 374,40 €) έμενε άδειο.
+- Αλλαγή: ο αναγνώστης ΑΑΔΕ συνεχίζει γραμμές σε πολλές σελίδες με αυστηρό έλεγχο «Σελίδα k από N»· version `2026-12-31-aade-multipage`.
+- Έλεγχοι: replay 20/20 γραμμές = myDATA· 12 παλιά PDF ΑΑΔΕ ίδια· tests 345/345. Checkpoint: `CHECKPOINTS/CHANGES/2026-12-31-aade-timologio-multipage.md`.
+- NOT TESTED: παραγωγή μετά το deploy, επιβεβαίωση χαρτιού.
+
 ## 30/12/2026 — Epsilon Digital μορφή 232 (epsilondigital29, ATHENS PRINTPACK) · ASSIGNED Claude · AWAITING LAB
 
 Branch `claude/epsilon29-format232-1798662902`. [Checkpoint](CHANGES/2026-12-30-epsilon-232-lines.md)
@@ -9,6 +16,10 @@ Branch `claude/epsilon29-format232-1798662902`. [Checkpoint](CHANGES/2026-12-30-
 ## 30/12/2026 — γραμμές από τη σελίδα eskap.gr (BAZAAR EXPRESS / ΜΑΡΗΣ 046938415) · ASSIGNED Claude · AWAITING LAB
 
 Branch `claude/eskap-viewer-lines-1798655219`. [Checkpoint](CHANGES/2026-12-30-eskap-viewer-lines.md)
+
+## 31/12/2026 — myDATA ανά 15 λεπτά: ελαφρύτερα ερωτήματα · ASSIGNED Claude · AWAITING CI
+
+Branch `fix/mydata-empty-drafts-first-20261231`. `commerce-mydata-inbox.js` (δύο ερωτήματα) και `supplier-expense-rule.js`. Merge μόνο με ναι του ιδιοκτήτη. [Checkpoint](CHANGES/2026-12-31-mydata-empty-drafts-first.md)
 
 ## 30/12/2026 — Claude: ειδοποίηση κατάχρησης, βίντεο με ενεργό module, επίσημος κανονισμός · ASSIGNED Claude · AWAITING CI
 
@@ -1633,8 +1644,13 @@ Owner: σελίδα Claude. Branch `feat/invoicepass-samecard-20261231`. Λεπ�
 
 Owner: σελίδα Claude. Branch `claude/invoicepass-133`. Λεπτομέρειες: `CHECKPOINTS/CHANGES/2026-12-31-invoicepass-two-supplier-cards.md`.
 
-## 31/12/2026 — POS-VOICE-QUANTITY-01 · ενημέρωση ένδειξης φωνής · ASSIGNED /root · AWAITING LAB
-Νέα ένδειξη «άκουσα …» δίπλα από τη φωνή ποσότητας, για διάγνωση στο LAB (PR #5203). Checkpoint: CHECKPOINTS/CHANGES/2026-12-31-pos-voice-quantity.md.
+## 31/12/2026 — InvoicePass 1.34: η μία παρτίδα μετά την άλλη · CODE / AWAITING CI · LAB NOT TESTED
 
-## 31/12/2026 — POS-VOICE-QUANTITY-01 · φωνή αναζήτησης με ψηφία χωρίς κενά · ASSIGNED /root · AWAITING LAB
-Η φωνή που λέει μόνο ψηφία στην αναζήτηση αφαιρεί τα κενά (barcode). Checkpoint: CHECKPOINTS/CHANGES/2026-12-31-pos-voice-quantity.md.
+Owner: σελίδα Claude. Branch `claude/invoicepass-134`. Λεπτομέρειες: `CHECKPOINTS/CHANGES/2026-12-31-invoicepass-chain.md`.
+
+## 31/12/2026 — InvoicePass 1.35: δύο κάρτες προμηθευτή χωρίς πρόσφατα τιμολόγια · CODE / AWAITING CI · LAB NOT TESTED
+
+Owner: σελίδα Claude. Branch `claude/invoicepass-135`. Λεπτομέρειες: `CHECKPOINTS/CHANGES/2026-12-31-invoicepass-supplier-code.md`.
+
+## 31/12/2026 — POS-VOICE-QUANTITY-01 · ένδειξη φωνής και ψηφία χωρίς κενά · ASSIGNED /root · AWAITING LAB
+Έγκριση ιδιοκτήτη για συγχώνευση του PR #5203· η ένδειξη «άκουσα …» και τα ψηφία χωρίς κενά. Checkpoint: CHECKPOINTS/CHANGES/2026-12-31-pos-voice-quantity.md.

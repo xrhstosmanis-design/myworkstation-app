@@ -49,7 +49,7 @@ $f.Controls.AddRange(@($auto, $self, $head, $msg, $tabs, $yes, $later, $check, $
 $tray = New-Object Windows.Forms.NotifyIcon; $tray.Icon = [Drawing.SystemIcons]::Information; $tray.Text = "InvoicePass $IpVersion"; $tray.Visible = $true
 $menu = New-Object Windows.Forms.ContextMenuStrip; $mOpen = $menu.Items.Add('Άνοιγμα'); $mAuto = $menu.Items.Add('Αυτόματα κάθε 4 ώρες'); $mExit = $menu.Items.Add('Έξοδος'); $tray.ContextMenuStrip = $menu
 
-$S = @{ Stores = @(); Shown = $null; Filling = $false; Code = 0; UpdateNote = ''; Cfg = $null; Batch = $null; Read = $null; Reading = $false; Pricing = $null; Dear = @(); Proc = $null; Quit = $false; Last = ''; Auto = $null; Queue = $null; Hits = 0; Fails = @{} }
+$S = @{ Stores = @(); Shown = $null; Filling = $false; Code = 0; UpdateNote = ''; Cfg = $null; Batch = $null; Read = $null; Reading = $false; Pricing = $null; Dear = @(); Proc = $null; Quit = $false; Last = ''; Auto = $null; Queue = $null; Hits = 0; Fails = @{}; Chain = $false; Skipped = @(); Wait = 0; Before = '' }
 function Say([string]$t) { $msg.Text = $t; $f.Refresh() }
 function Euro($v) { return ([decimal]$v).ToString('N2', [Globalization.CultureInfo]::GetCultureInfo('el-GR')) + ' €' }
 function Buttons { $run = [bool]$S.Proc; $yes.Enabled = ([bool]$S.Batch -or [bool]$S.Read) -and -not $run; $yes.Text = $(if ($S.Read -and -not $S.Batch) { 'Ναι, διάβασε' } else { 'Ναι, να περαστούν' }); $later.Enabled = $yes.Enabled; $check.Enabled = -not $run; $pick.Enabled = -not $run; $report.Enabled = -not $run -and ([bool]$S.Last -or $tabs.SelectedTab -eq $t3); Pick-Tab }
@@ -86,6 +86,7 @@ function Fill-Stores {
   } finally { $S.Filling = $false }
 }
 function Show-Store($c) {
+  if ($next) { $next.Stop() }
   Use-Store $c; if ($S.Shown -ne $c) { $S.Shown = $c; $grid.Rows.Clear(); Fill-Dear; $pics.Items.Clear(); if ($tabs.SelectedTab -eq $t3) { Load-Photos } }; $list.Items.Clear(); $t = $c.Note
   if ($S.Batch) {
     foreach ($v in $S.Batch.Invoices) { $i = New-Object Windows.Forms.ListViewItem ([string]$v.Label); foreach ($x in $v.Number, $v.Date, "$(@($v.Lines).Count)", (Euro $v.Gross)) { $null = $i.SubItems.Add([string]$x) }; $null = $list.Items.Add($i) }
@@ -586,6 +587,30 @@ function End-Prices {
   if ($n) { Show-Message }
   if ($env:INVOICEPASS_TEST_EXIT) { $S.Quit = $true; $f.Close() }
 }
+function Show-Skipped {
+  $all = @($S.Skipped | Where-Object { $_ }); $S.Skipped = @(); if (-not $all.Count) { return }
+  Show-Text (($all -join "`r`n`r`n") + "`r`n`r`nΌσα γράφουν «έμεινε πρόχειρο» τα βρίσκεις στο Kiosk Manager, στις «Παραγγελίες».") 'Δεν πέρασαν' 'Αυτά θέλουν διόρθωση στο Kiosk Manager:'
+}
+# Βρίσκει την επόμενη παρτίδα και μετρά αντίστροφα. «Αργότερα» το σταματά. Αν στο μεταξύ μπει νέα έκδοση, συνεχίζει μόλις ξανανοίξει το παράθυρο.
+$chainFile = Join-Path $Dir 'synexeia.txt'
+function Next-Batch([string]$t) {
+  try { [IO.File]::WriteAllText($chainFile, (@($S.Skipped) -join "`n")); Check-Now $false } catch { Say "$t Δεν έλεγξα για άλλη παρτίδα: $($_.Exception.Message)" }
+  if ($S.Quit) { return $true }
+  if (Test-Path $chainFile) { Remove-Item $chainFile }
+  $ok = Count-Down $t; if (-not $ok) { Say $t }; return $ok
+}
+function Count-Down([string]$t) {
+  $to = $null; if ($S.Batch) { $to = $S.Cfg } else { $to = @($S.Stores | Where-Object { $_ -ne $S.Cfg -and $_.Batch })[0] }
+  if (-not $to) { return $false }
+  Show-Store $to; if ([string]$S.Batch.status -ne 'READY') { return $false }
+  $tabs.SelectedTab = $t1; $S.Before = $t; $S.Wait = 20; $next.Start(); return $true
+}
+$next = New-Object Windows.Forms.Timer; $next.Interval = 1000; $next.Add_Tick({
+  if ($S.Proc -or -not $S.Batch) { $next.Stop(); return }
+  $S.Wait--
+  if ($S.Wait -gt 0) { Say "$($S.Before) Συνεχίζω με $(@($S.Batch.Invoices).Count) τιμολόγια στο «$($S.Cfg.Store)» σε $($S.Wait) δευτερόλεπτα. Πάτα «Αργότερα» για να σταματήσω."; return }
+  $next.Stop(); $S.Chain = $true; Start-Batch; if (-not $S.Proc) { $S.Chain = $false; Show-Skipped }
+})
 function End-Batch {
   $watch.Stop(); $S.Proc = $null; $total = @($S.Batch.Invoices).Count; $done = 0; $sum = $null; $log = 'Το πρόγραμμα έκλεισε χωρίς αναφορά.'
   if (Test-Path ($S.Out + '.txt')) { $log = [IO.File]::ReadAllText($S.Out + '.txt'); $S.Last = $S.Out + '.txt' }
@@ -598,7 +623,13 @@ function End-Batch {
   if ($fresh.Count) { $S.Dear = Merge-Dear $S.Dear $fresh; Save-Dear $S.Cfg.Dir $S.Dear; Fill-Dear; if ($S.Dear.Count) { $tabs.SelectedTab = $t2; $t += $(if (@($fresh | Where-Object { -not $_.Want }).Count) { " Ακρίβυναν $(@($fresh | Where-Object { -not $_.Want }).Count) είδη: τίκαρε όσα θέλεις, γράψε τη λιανική και πάτα «Αλλαγή τιμών»." }); if (@($fresh | Where-Object { $_.Want }).Count) { $t += " Λιανική ενός τεμαχίου σε $(@($fresh | Where-Object { $_.Want }).Count) ποτήρια ή καπάκια: είναι τικαρισμένα, πάτα «Αλλαγή τιμών»." } } }
   if ($bad) { $t += ' Η αναφορά θα σταλεί μόλις υπάρξει σύνδεση.' }
   $S.Batch = $null; $list.Items.Clear(); $more = @($S.Stores | Where-Object { Has-Work $_ } | ForEach-Object { $_.Store }); if ($more.Count) { $t += " Περιμένει και: $($more -join ', ')." }
-  Fill-Stores; Say $t; Buttons; Show-Front; $alone = [bool]$S.Alone; $S.Alone = $false
+  Fill-Stores; Say $t; Buttons; Show-Front; $alone = [bool]$S.Alone; $S.Alone = $false; $chain = [bool]$S.Chain; $S.Chain = $false
+  # Μετά από «Ναι» συνεχίζει μόνο του με την επόμενη παρτίδα που περιμένει, αν αυτή έφτασε ως το τέλος. Όσα έμειναν στην άκρη τα δείχνει μαζί, στο τέλος.
+  if ($chain -and -not $alone) {
+    if ($sum) { $S.Skipped = @($S.Skipped) + @($sum.aside | Where-Object { $_ }) }
+    if ($sum -and ($done + @($sum.aside | Where-Object { $_ }).Count) -ge $total -and (Next-Batch $t)) { return }
+    Show-Skipped; return
+  }
   if ($sum -and @($sum.aside).Count) {
     if ($alone) { $tray.ShowBalloonTip(15000, 'InvoicePass', "Δεν πέρασαν $(@($sum.aside).Count) τιμολόγια. Πάτα «Αναφορά».", 'Warning') }
     else { Show-Text ((@($sum.aside) -join "`r`n`r`n") + "`r`n`r`nΌσα γράφουν «έμεινε πρόχειρο» τα βρίσκεις στο Kiosk Manager, στις «Παραγγελίες».") 'Δεν πέρασαν' 'Αυτά θέλουν διόρθωση στο Kiosk Manager:' }
@@ -616,7 +647,7 @@ $self.Checked = [bool]$S.Auto.Pass; $self.Add_CheckedChanged({
   $S.Auto.Pass = $self.Checked; Save-Auto $Dir $S.Auto })
 $slow = New-Object Windows.Forms.Timer; $slow.Interval = 6000; $slow.Add_Tick({ if ($tabs.SelectedTab -ne $t3) { $slow.Stop() } elseif ($f.Visible -and -not $S.Proc) { Load-Photos } })
 $mine.Add_Click({ Start-Mine }); $photo.Add_Click({ Choose-Photos }); $viber.Add_Click({ Viber-Photos $true }); $qr.Add_Click({ Show-Qr }); $ready.Add_Click({ Pass-Ready }); $pics.Add_DoubleClick({ if ($pics.SelectedItems.Count) { Show-Photo ([string]$pics.SelectedItems[0].Tag) } })
-$yes.Add_Click({ if ($S.Batch) { Start-Batch } elseif ($S.Read) { Start-Read } })
+$yes.Add_Click({ $next.Stop(); if ($S.Batch) { $S.Chain = $true; Start-Batch; if (-not $S.Proc) { $S.Chain = $false } } elseif ($S.Read) { Start-Read } })
 $tabs.Add_SelectedIndexChanged({ Buttons; if ($tabs.SelectedTab -eq $t3) { Load-Photos } })
 $grid.Add_CurrentCellDirtyStateChanged({ if ($grid.IsCurrentCellDirty -and $grid.CurrentCell.ColumnIndex -eq 0) { $null = $grid.CommitEdit('CurrentCellChange') } })
 $grid.Add_CellValueChanged({ if ($_.ColumnIndex -eq 0) { Pick-Tab } })
@@ -629,7 +660,7 @@ $pick.Add_SelectedIndexChanged({
   if ($pick.SelectedIndex -lt $S.Stores.Count) { Show-Store $S.Stores[$pick.SelectedIndex]; return }
   $c = Pair $null; if ($c) { Show-Store $c; Check-Now $true } else { Fill-Stores }
 })
-$later.Add_Click({ $f.Hide() }); $check.Add_Click({ Check-Now $true })
+$later.Add_Click({ if ($next.Enabled) { $next.Stop(); Say 'Σταμάτησα. Πάτα «Ναι» όταν θέλεις να συνεχίσω.'; Show-Skipped } else { $f.Hide() } }); $check.Add_Click({ Check-Now $true })
 $report.Add_Click({ if ($tabs.SelectedTab -eq $t3) { Show-Compare } elseif ($S.Last -and (Test-Path $S.Last)) { Start-Process notepad.exe "`"$($S.Last)`"" } })
 $tray.Add_DoubleClick({ Show-Front }); $mOpen.Add_Click({ Show-Front })
 $mExit.Add_Click({ if ($S.Proc) { $null = [Windows.Forms.MessageBox]::Show('Περνάω τιμολόγια αυτή τη στιγμή. Περίμενε να τελειώσω.', 'InvoicePass'); return }; $S.Quit = $true; $f.Close() })
@@ -641,7 +672,9 @@ $f.Add_Shown({
   }
   $S.Stores = Read-Stores $Dir; foreach ($c in $S.Stores) { $c.Dear = Read-Dear $c.Dir }
   if (-not $S.Stores.Count -and -not (Pair $null)) { $S.Quit = $true; $f.Close(); return }
-  try { Show-Store $S.Stores[0]; Check-Now $true } catch {
+  $go = (Test-Path $chainFile) -and (Get-Item $chainFile).LastWriteTime -gt (Get-Date).AddMinutes(-10)
+  if ($go) { $S.Skipped = @([IO.File]::ReadAllText($chainFile) -split "`n" | Where-Object { $_ }) }
+  try { Show-Store $S.Stores[0]; Check-Now $true; if (-not $S.Quit -and (Test-Path $chainFile)) { Remove-Item $chainFile }; if ($go -and -not $S.Quit -and -not (Count-Down 'Μπήκε η νέα έκδοση.')) { Show-Skipped } } catch {
     # Αμέσως μετά από ενημέρωση σημαίνει ότι η νέα έκδοση δεν δουλεύει
     if (Test-Path (Join-Path $Dir 'enimerosi.json')) { $S.Code = 43; $S.Quit = $true; $f.Close(); return }
     Say "Κάτι πήγε στραβά: $($_.Exception.Message)"

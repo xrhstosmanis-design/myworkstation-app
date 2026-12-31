@@ -99,3 +99,21 @@ test("AADE per-row XML: groups per rate, and printed rows must equal the XML row
   // One bare line per rate (no quantity) still matches by amounts.
   assert.equal(aadeRowsMatch([printed[2]],[{lineNumber:1,netValue:6.05,vatAmount:1.45,vatCategory:1}]),true);
 });
+
+// 31/12/2026: multi-page AADE timologio PDF (ΠΑΠΑΔΟΠΟΥΛΟΣ Α 277, 3 pages, 20 rows). Each page repeats
+// issuer block and header; «Σελίδα k από N» closes a page; «Σύνολα» comes after the last header.
+test("reads AADE timologio rows across pages and fails closed on a broken page sequence",()=>{
+  const head="ΔΟΚΙΜΗ Α.Φ.Μ. 046128664 Τιμολόγιο Πώλησης Σειρά Α.Α. "+HEADER;
+  const tail=k=>`Σελίδα ${k} από 3 Η ευθύνη για το περιεχόμενο του παραστατικού ανήκει αποκλειστικά στον εκδότη αυτού Εκδόθηκε από την εφαρμογή:`;
+  const pages=(p1,p2,k1=1,k2=2)=>`${head} ${p1} ${tail(k1)} ${head} ${p2} ${tail(k2)} ${head} Σύνολα 0,00 21,90 5,26 27,16 0,00 Συνολ. Αξία ${tail(3)}`;
+  const r1="1 CF001 ΦΙΛΤΡΑΚΙΑ ΔΟΚΙΜΗΣ ΚΙΤΡΙΝΑ 10 τμχ 0,50 0,00 5,00 24% 1,20 6,20";
+  const r2="2 CF002 ΦΙΛΤΡΑΚΙΑ ΔΟΚΙΜΗΣ ΚΟΚΚΙΝΑ 20 τμχ 0,49 0,00 9,80 24% 2,35 12,15";
+  const r3="3 PRS001 ΧΑΡΤΑΚΙΑ ΔΟΚΙΜΗΣ 50 τμχ 0,142 0,00 7,10 24% 1,71 8,81";
+  const totals={netAmount:21.90,vatAmount:5.26,grossAmount:27.16};
+  assert.deepEqual(parseAadeTimologioLines(pages(`${r1} ${r2}`,r3),3,totals)?.lines.map(l=>[l.itemCode,l.quantity,l.netAmount]),
+    [["CF001",10,5],["CF002",20,9.8],["PRS001",50,7.1]]);
+  assert.equal(parseAadeTimologioLines(pages(`${r1} ${r2}`,r3),2,totals),null);
+  assert.equal(parseAadeTimologioLines(pages(`${r1} ${r2}`,r3,2,1),3,totals),null);
+  assert.equal(parseAadeTimologioLines(pages(r1,r3),3,totals),null);
+  assert.equal(parseAadeTimologioLines(pages(`${r1} ${r2}`,r3),3,{...totals,netAmount:21.91}),null);
+});

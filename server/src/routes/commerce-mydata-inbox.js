@@ -1,3 +1,4 @@
+import {Prisma} from "@prisma/client";
 import {ensureInvoiceCommonDraftSchema} from "../lib/invoice-common-draft.js";
 import {ensureMyDataBranchSchema,hasMyDataBranchMappings,readMyDataBranchForStore} from "../services/mydata-store-branch.js";
 import {readMyDataPdfDraftReadiness} from '../lib/mydata-pdf-draft-readiness.js';
@@ -190,6 +191,13 @@ export async function prefillEmptyDraftsFromXml(db,req,storeId,{limit=20,prefill
   }
   return filled;
 }
+// 31/12/2026: πρώτα τα πρόχειρα χωρίς γραμμές και μετά το myDATA τους. Αλλιώς ανοίγει το XML κάθε προχείρου
+// του καταστήματος (ΚΑΤ: 1.200 πρόχειρα για 20 κενά, 2–4 δευτ. ανά ερώτημα, κάθε 15 λεπτά).
+const emptyMyDataDraftsSql=(companyId,storeId)=>Prisma.sql`"emptyDraft" AS MATERIALIZED (
+      SELECT o."id" FROM "PurchaseOrder" o
+      WHERE o."companyId"=${companyId} AND o."storeId"=${storeId} AND o."status"='NEW' AND o."sourceType"='POS_OCR_DRAFT'
+        AND COALESCE(to_jsonb(o)->>'reopenVersion','0')='0'
+        AND NOT EXISTS (SELECT 1 FROM "PurchaseOrderLine" l WHERE l."orderId"=o."id"))`;
 // 25/12/2026: πρόχειρα myDATA με αποθηκευμένο PDF και χωρίς γραμμές ξαναδοκιμάζονται μία φορά
 // με τους τοπικούς αναγνώστες κάθε φορά που αλλάζει η έκδοσή τους (νέος πάροχος/μορφή), κεντρικά
 // σε κάθε λήψη myDATA (και στην αυτόματη ανά 15′). Χωρίς AI/wallet, χωρίς απόθεμα, το πρόχειρο μένει NEW.
@@ -200,15 +208,13 @@ export async function prefillEmptyDraftsFromStoredPdf(db,req,storeId,{limit=20,p
   if(!(req.license?.superAdminBypass||modules.includes("INVENTORY")))return 0;
   const companyId=req.user.companyId;
   const rows=await db.$queryRaw`
-    SELECT m."inboxId",o."id" AS "orderId" FROM "MyDataInboundDocument" m
+    WITH ${emptyMyDataDraftsSql(companyId,storeId)}
+    SELECT m."inboxId",o."id" AS "orderId" FROM "emptyDraft" o
+    JOIN "MyDataInboundDocument" m ON m."rawPayload"->>'mydataDraftOrderId'=o."id" AND m."companyId"=${companyId} AND m."storeId"=${storeId}
     JOIN "DocumentInbox" i ON i."id"=m."inboxId" AND i."companyId"=m."companyId" AND i."storeId"=m."storeId"
-    JOIN "PurchaseOrder" o ON o."id"=m."rawPayload"->>'mydataDraftOrderId' AND o."companyId"=m."companyId" AND o."storeId"=m."storeId"
-    WHERE m."companyId"=${companyId} AND m."storeId"=${storeId}
-      AND i."attachmentId" IS NOT NULL AND i."status"='IN_REVIEW' AND o."status"='NEW' AND o."sourceType"='POS_OCR_DRAFT'
-      AND COALESCE(to_jsonb(o)->>'reopenVersion','0')='0'
+    WHERE i."attachmentId" IS NOT NULL AND i."status"='IN_REVIEW'
       AND m."invoiceType" ~ '^(1[.][1-6]|2[.][1-4]|5[.][12])$'
       AND m."rawPayload"->>'pdfLinesPrefillVersion' IS DISTINCT FROM ${version}
-      AND NOT EXISTS (SELECT 1 FROM "PurchaseOrderLine" l WHERE l."orderId"=o."id")
     ORDER BY m."issueDate" DESC,m."fetchedAt" DESC,m."id" LIMIT ${limit}`;
   let filled=0;
   for(const row of rows){
@@ -265,17 +271,15 @@ export async function prefillEmptyDraftsFromEskapViewer(db,req,storeId,{limit=10
   if(!(req.license?.superAdminBypass||modules.includes("INVENTORY")))return 0;
   const companyId=req.user.companyId;
   const rows=await db.$queryRaw`
-    SELECT m."inboxId",o."id" AS "orderId",COALESCE((m."rawPayload"->>'eskapViewerAttempts')::int,0) AS "attempts" FROM "MyDataInboundDocument" m
+    WITH ${emptyMyDataDraftsSql(companyId,storeId)}
+    SELECT m."inboxId",o."id" AS "orderId",COALESCE((m."rawPayload"->>'eskapViewerAttempts')::int,0) AS "attempts" FROM "emptyDraft" o
+    JOIN "MyDataInboundDocument" m ON m."rawPayload"->>'mydataDraftOrderId'=o."id" AND m."companyId"=${companyId} AND m."storeId"=${storeId}
     JOIN "DocumentInbox" i ON i."id"=m."inboxId" AND i."companyId"=m."companyId" AND i."storeId"=m."storeId"
-    JOIN "PurchaseOrder" o ON o."id"=m."rawPayload"->>'mydataDraftOrderId' AND o."companyId"=m."companyId" AND o."storeId"=m."storeId"
-    WHERE m."companyId"=${companyId} AND m."storeId"=${storeId}
-      AND i."attachmentId" IS NULL AND i."status"='IN_REVIEW' AND o."status"='NEW' AND o."sourceType"='POS_OCR_DRAFT'
-      AND COALESCE(to_jsonb(o)->>'reopenVersion','0')='0'
+    WHERE i."attachmentId" IS NULL AND i."status"='IN_REVIEW'
       AND m."invoiceType" ~ '^(1[.][1-6]|2[.][1-4]|5[.][12])$'
       AND m."rawPayload"->>'eskapViewerChecked' IS NULL
       AND m."rawPayload"->'printedEconomicsReview' IS NULL
       AND m."rawPayload"->>'xml' ~ 'https://www[.]eskap[.]gr/invoice/[A-Za-z0-9]{20,64}<'
-      AND NOT EXISTS (SELECT 1 FROM "PurchaseOrderLine" l WHERE l."orderId"=o."id")
     ORDER BY m."fetchedAt",m."id" LIMIT ${limit}`;
   let filled=0;
   for(const row of rows){
