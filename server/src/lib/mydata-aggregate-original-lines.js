@@ -201,18 +201,33 @@ const aadeRate = token => {
 
 export function parseAadeTimologioLines(text, pageCount, totals) {
   const tokens = tokensOf(text);
-  if (!tokens.length || pageCount !== 1) return null;
-  const start = indexOf(tokens, AADE_HEADER);
-  const end = start < 0 ? -1 : indexOf(tokens, ['Σύνολα'], start);
-  if (start < 0 || end < 0 || indexOf(tokens, AADE_HEADER, start + 1) >= 0) return null;
+  if (!tokens.length || !Number.isInteger(pageCount) || pageCount < 1 || pageCount > 20) return null;
+  // 31/12/2026: every page repeats the header (e.g. ΠΑΠΑΔΟΠΟΥΛΟΣ Α 277, 3 pages); rows continue after
+  // «Σελίδα k από N … header» and «Σύνολα» follows the last header.
+  const headers = [];
+  for (let at = indexOf(tokens, AADE_HEADER); at >= 0; at = indexOf(tokens, AADE_HEADER, at + 1)) headers.push(at);
+  if (headers.length !== pageCount) return null;
+  const start = headers[0];
+  const end = indexOf(tokens, ['Σύνολα'], headers.at(-1));
+  if (end < 0 || indexOf(tokens, ['Σύνολα'], end + 1) >= 0) return null;
+  let page = 1;
   const lines = [];
   let offset = start + AADE_HEADER.length;
   while (offset < end) {
+    if (tokens[offset] === 'Σελίδα') {
+      if (tokens[offset + 1] !== String(page) || tokens[offset + 2] !== 'από' || tokens[offset + 3] !== String(pageCount)
+        || page >= pageCount || headers[page] <= offset) return null;
+      offset = headers[page] + AADE_HEADER.length;
+      page++;
+      continue;
+    }
     if (tokens[offset] !== String(lines.length + 1) || lines.length >= 250) return null;
+    const pageEnd = page < pageCount ? indexOf(tokens, ['Σελίδα'], offset) : end;
+    if (pageEnd < 0) return null;
     const code = tokens[offset + 1];
     if (!/^[A-Za-zΑ-Ωα-ω0-9][A-Za-zΑ-Ωα-ω0-9./-]{0,29}$/.test(code || '')) return null;
     let row = null;
-    for (let index = offset + 3; index < Math.min(end, offset + 60); index++) {
+    for (let index = offset + 3; index < Math.min(pageEnd, offset + 60); index++) {
       const quantity = aadeQuantity(tokens[index]);
       if (!(quantity > 0)) continue;
       const unit = AADE_PIECES.has(tokens[index + 1]) || AADE_KILOS.has(tokens[index + 1]) ? tokens[index + 1] : null;
@@ -221,7 +236,7 @@ export function parseAadeTimologioLines(text, pageCount, totals) {
       const [discount, net] = [commaMoney(tokens[first + 1]), commaMoney(tokens[first + 2])];
       const rate = aadeRate(tokens[first + 3]);
       const [vat, total] = [commaMoney(tokens[first + 4]), commaMoney(tokens[first + 5])];
-      if (!(price >= 0) || ![discount, net, vat, total, rate].every(Number.isFinite) || first + 6 > end) continue;
+      if (!(price >= 0) || ![discount, net, vat, total, rate].every(Number.isFinite) || first + 6 > pageEnd) continue;
       if (net <= 0 || discount < 0 || Math.abs(Math.round(quantity * price * 100) - discount - net) > 1
         || Math.abs(Math.round(net * rate / 100) - vat) > 1 || net + vat !== total) continue;
       row = {index, quantity, unit, net, rate, vat, total, next: first + 6};
@@ -238,7 +253,7 @@ export function parseAadeTimologioLines(text, pageCount, totals) {
       netAmount: row.net / 100, vatRate: row.rate, vatAmount: row.vat / 100, grossAmount: row.total / 100 });
     offset = row.next;
   }
-  if (!lines.length || offset !== end) return null;
+  if (!lines.length || offset !== end || page !== pageCount) return null;
   const [discount, net, vat, gross] = tokens.slice(end + 1, end + 5).map(commaMoney);
   if (![discount, net, vat, gross].every(Number.isFinite) || net !== cents(totals.netAmount)
     || vat !== cents(totals.vatAmount) || gross !== cents(totals.grossAmount)) return null;
