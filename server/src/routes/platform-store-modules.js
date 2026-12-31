@@ -19,7 +19,7 @@ import {
 } from "../store-paid-modules.js";
 
 import {withStoreModuleMutation} from "../services/store-module-mutation.js";
-import {storeSetupFees,recordSetupFeeOnce} from "../services/store-module-setup-fee.js";
+import {storeSetupFees,recordSetupFeeOnce,setupFeeToRecord,cancelSetupFee} from "../services/store-module-setup-fee.js";
 
 import {CLAUDE_PERMISSIONS,PERMISSION_KEYS,TERMS_VERSION,claudeUsageReport,readStorePermissions,writeStorePermissions} from "../integrations/claude-workstation/store-controls.js";
 
@@ -128,8 +128,9 @@ router.put("/companies/:companyId/stores/:storeId",async(req,res,next)=>{
       // 23/12/2026: modules με εναλλακτικά πλάνα (Claude: εφάπαξ 1.500 € ή μηνιαία 100 €) — όχι και τα δύο.
       if(body.active&&catalogModule?.pricingPlans&&Number(body.setupFee||0)>0&&body.monthlyPrice>0)
         throw Object.assign(new Error(`Το «${catalogModule.name}» χρεώνεται είτε εφάπαξ είτε μηνιαία, όχι και τα δύο.`),{status:400});
-      if(body.active&&catalogModule?.setupFeeEur!==undefined&&!(catalogModule.pricingPlans&&Number(body.setupFee??catalogModule.setupFeeEur)<=0))
-        await recordSetupFeeOnce(tx,{store,moduleKey:body.moduleKey,amount:body.setupFee??catalogModule.setupFeeEur,actorId:req.user.id});
+      const setupFeeAmount=body.active?setupFeeToRecord(catalogModule,body.setupFee):null;
+      if(setupFeeAmount!==null)
+        await recordSetupFeeOnce(tx,{store,moduleKey:body.moduleKey,amount:setupFeeAmount,actorId:req.user.id});
       return store;
     });
     await prisma.authAudit.create({data:{
@@ -142,6 +143,20 @@ router.put("/companies/:companyId/stores/:storeId",async(req,res,next)=>{
       ipAddress:req.ip||null
     }});
 
+    res.json(await moduleResponse(store));
+  }catch(error){next(error)}
+});
+
+// 31/12/2026: ακύρωση εφάπαξ που γράφτηκε χωρίς να έχει συμφωνηθεί. Το module και η τιμή του δεν αλλάζουν.
+router.post("/companies/:companyId/stores/:storeId/setup-fee/cancel",async(req,res,next)=>{
+  try{
+    await ownedStore(req.params.companyId,req.params.storeId);
+    const body=z.object({moduleKey:z.enum(moduleKeys)}).strict().parse(req.body||{});
+    const store=await withStoreModuleMutation(prisma,{companyId:req.params.companyId,storeId:req.params.storeId},async({tx,store})=>{
+      await cancelSetupFee(tx,{store,moduleKey:body.moduleKey,actorId:req.user.id});
+      return store;
+    });
+    await prisma.authAudit.create({data:{userId:req.user.id,email:req.user.email||"super-admin",event:`STORE_MODULE_${body.moduleKey}_SETUP_FEE_CANCELLED`,success:true,deviceName:store.name,userAgent:req.headers["user-agent"]||null,ipAddress:req.ip||null}});
     res.json(await moduleResponse(store));
   }catch(error){next(error)}
 });

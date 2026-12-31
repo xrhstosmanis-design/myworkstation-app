@@ -519,6 +519,15 @@ Branch `feat/store-email-20261225`. Αντικαθιστά το #4606. Κεντ�
 
 Σε PR, περιμένει έγκριση. Μετά την εφαρμογή αφαιρείται το `close-kat-example-staff-20261229.js`. Λεπτομέρειες: `CHECKPOINTS/CHANGES/2026-12-29-kat-example-staff.md`.
 
+
+## 31/12/2026 — Σταθερότητα: βαριές αναφορές μία μία
+
+Σε PR #5182, περιμένει έγκριση. Μετά το ανέβασμα: έλεγχος μνήμης. Τα ευρετήρια τιμολογίων πέρασαν με το #5181. Λεπτομέρειες: `CHECKPOINTS/CHANGES/2026-12-31-heavy-reports-memory.md`.
+
+## 31/12/2026 — Αντίγραφα ασφαλείας: αυτόματη διαγραφή των παλιών
+
+Σε PR, περιμένει ρητή έγκριση διαγραφής. Μετά: έλεγχος της γραμμής BACKUP_RETENTION και του backup της επόμενης νύχτας. Λεπτομέρειες: `CHECKPOINTS/CHANGES/2026-12-31-backup-retention.md`.
+
 ## 24/12/2026 — POS: άσκοπες κλήσεις και σφάλματα που δεν φαίνονταν · ASSIGNED Claude · AWAITING CI
 
 Branch `fix/pos-needless-calls-20261224`. Τραπέζια χωρίς 403, ελαφρύτερος έλεγχος αρνητικού περιθωρίου, καταμέτρηση απορρίψεων ανά λεπτό. Κεντρικά, για όλα τα καταστήματα. Καλύπτει το #4677. [Checkpoint](CHANGES/2026-12-24-pos-needless-calls.md)
@@ -1580,6 +1589,38 @@ Owner: σελίδα Claude. Branch `feat/invoicepass-front-20261231`. Λεπτο
 ## 31/12/2026 — InvoicePass: δεν ρωτά για τεμάχια που έβαλε το ίδιο · CODE / AWAITING CI · LAB NOT TESTED
 
 Owner: σελίδα Claude. Branch `feat/invoicepass-no-ask-auto-20261231`. Λεπτομέρειες: `CHECKPOINTS/CHANGES/2026-12-31-invoicepass-no-ask-auto.md`.
+
+## 31/12/2026 — Claude module: τα 0 € δεν γίνονται ξανά 1.500 € · CODE / AWAITING CI · LAB NOT TESTED
+
+Owner: σελίδα Claude (module). Branch `fix/claude-setup-fee-prefill`. Λεπτομέρειες: `CHECKPOINTS/CHANGES/2026-12-31-claude-setup-fee-prefill.md`.
+
+## 31/12/2026 — InvoicePass 1.27: κατάστημα χωρίς πρόσφατα τιμολόγια, φακός είδους · CODE / AWAITING CI · LAB NOT TESTED
+
+Owner: σελίδα Claude. Branch `feat/invoicepass-search-20261231`. Λεπτομέρειες: `CHECKPOINTS/CHANGES/2026-12-31-invoicepass-first-store.md`.
+
+## 31/12/2026 — myDATA: παρόμοιο παραστατικό με άλλο ΜΑΡΚ δεν σταματά το πρόχειρο · MERGED #5191
+
+Owner: σελίδα Claude (Πανόρμου). Η εγγραφή έλειπε από το #5191. Λεπτομέρειες: `CHECKPOINTS/CHANGES/2026-12-31-mydata-different-mark.md`.
+
+## 31/12/2026 — Ακύρωση εφάπαξ module ανά κατάστημα · CODE / AWAITING CI · LAB NOT TESTED
+
+Owner: σελίδα Claude (module). Branch `feat/claude-setup-fee-cancel`. Λεπτομέρειες: `CHECKPOINTS/CHANGES/2026-12-31-claude-setup-fee-cancel.md`.
+
+## 31/12/2026 — InvoicePass 1.28: ο φακός βάζει την κάρτα χωρίς λίστα · CODE / AWAITING CI · LAB NOT TESTED
+
+Owner: σελίδα Claude. Branch `feat/invoicepass-lens-direct-20261231`. Λεπτομέρειες: `CHECKPOINTS/CHANGES/2026-12-31-invoicepass-lens-direct.md`.
+
+## 31/12/2026 — InvoicePass 1.29: πεδίο που το σκεπάζει ξένο παράθυρο · CODE / AWAITING CI · LAB NOT TESTED
+
+Owner: σελίδα Claude. Branch `feat/invoicepass-focus-20261231`. Λεπτομέρειες: `CHECKPOINTS/CHANGES/2026-12-31-invoicepass-covered-field.md`.
+
+## 31/12/2026 — InvoicePass 1.30: ημερομηνία που τη σκεπάζει άλλο παράθυρο · CODE / AWAITING CI · LAB NOT TESTED
+
+Owner: σελίδα Claude. Branch `feat/invoicepass-date-20261231`. Λεπτομέρειες: `CHECKPOINTS/CHANGES/2026-12-31-invoicepass-covered-date.md`.
+
+## 31/12/2026 — InvoicePass 1.31: λίστα ειδών με πολλά αποτελέσματα · CODE / AWAITING CI · LAB NOT TESTED
+
+Owner: σελίδα Claude. Branch `feat/invoicepass-list-20261231`. Λεπτομέρειες: `CHECKPOINTS/CHANGES/2026-12-31-invoicepass-item-list.md`.
 
 ## 31/12/2026 — POS-VOICE-QUANTITY-01 · ASSIGNED /root · AWAITING LAB
 Φωνητική ποσότητα ανά γραμμή καλαθιού στο POS (branch `feat/pos-voice-quantity-20261231`). Checkpoint: CHECKPOINTS/CHANGES/2026-12-31-pos-voice-quantity.md.

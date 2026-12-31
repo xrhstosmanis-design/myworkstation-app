@@ -5,6 +5,14 @@ storage every three hours when enabled. It checks size, SHA-256 and full archive
 decoding with pg_restore to /dev/null before reporting signed success. An
 actual restore requires an independent isolated destination.
 
+## Retention
+
+`prune-old.py` runs hourly at half past. It keeps every archive of the last 14
+days and the newest one of each older month, and deletes the exact versions of
+the rest. It deletes nothing when the newest archive is over 3 days old or fewer
+than 7 would remain, and ignores every object that run-backup.sh did not write.
+Each run logs one `BACKUP_RETENTION` line.
+
 ## Handling store lock conflicts
 
 The dump uses a unique application name and a 1.5 second lock acquisition

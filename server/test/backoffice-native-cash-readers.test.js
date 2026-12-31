@@ -28,6 +28,9 @@ test('cash canonical reader bodies match the reviewed report contracts outside i
     // 28/12/2026: same Athens days, written as an instant range so the store/date index is used.
     .replaceAll(`("createdAt" AT TIME ZONE 'Europe/Athens')::date BETWEEN \${period.from}::date AND \${period.to}::date`,
       ()=>`"createdAt">=(\${period.from}::date::timestamp AT TIME ZONE 'Europe/Athens') AND "createdAt"<((\${period.to}::date+1)::timestamp AT TIME ZONE 'Europe/Athens')`)
+    // 31/12/2026: only the fields the reconciliation reads, so a two-month report cannot fill the memory.
+    .replace('    prisma.$queryRaw`SELECT "details","createdAt" FROM "StoreOperatorAudit"',()=>`    // Only what the reconciliation reads: two months of full details once filled the server's memory (31/12/2026).\n    prisma.$queryRaw\`SELECT jsonb_build_object(${['saleId','sessionId','terminalPos','total','onlineOrderId','payments'].map(key=>`'${key}',"details"->'${key}'`).join(',')}) AS "details","createdAt" FROM "StoreOperatorAudit"`)
+    .replace('SELECT "actionType","details","createdAt" FROM "PosSaleActionAudit" WHERE "companyId"=${req.user.companyId} AND "storeId"=${store.id} AND ',()=>`SELECT "actionType",jsonb_build_object('reversalTotal',"details"->'reversalTotal','total',"details"->'total') AS "details","createdAt" FROM "PosSaleActionAudit" WHERE "companyId"=\${req.user.companyId} AND "storeId"=\${store.id} AND "actionType" ~* '(RETURN|VOID|CANCEL)' AND `)
     .replace('  res.json({date,',()=>'  const receiptNumbering=await readReceiptNumbering(prisma,{companyId:req.user.companyId,storeId:store.id,from:period.from,to:period.to});\n  res.json({date,')
     .replace('alerts,reconciliation,recalculatedAt','alerts,reconciliation,receiptNumbering,recalculatedAt');
   assert.equal(normalize(source.slice(start,end)),expected,name);

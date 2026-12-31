@@ -8,7 +8,8 @@ export function buildKatShiftReconciliation({sessions=[],auditEvents=[],paymentA
   const attemptBySale=new Map();
   for(const row of paymentAttempts)if(!attemptBySale.has(row.saleId))attemptBySale.set(row.saleId,row);
   const totals={store:0,delivery:0,online:0,cash:0,cards:0,returns:0,voids:0,pendingFiscalizations:0};
-  const eftposByDevice={},issues=[],sales=[];
+  const eftposByDevice={},issues=[],sales=[],review=new Set();
+  let checked=0;
   for(const event of auditEvents){
     const details=event.details&&typeof event.details==='object'?event.details:{},saleId=details.saleId;
     if(!saleId)continue;
@@ -24,7 +25,8 @@ export function buildKatShiftReconciliation({sessions=[],auditEvents=[],paymentA
     const cardAmount=payments.filter(row=>row.method==='CARD').reduce((sum,row)=>sum+amount(row.amount),0);
     if(cardAmount>0&&!attempt)issues.push({code:'EFTPOS_ATTEMPT_MISSING',saleId});
     if(attempt){eftposByDevice[attempt.eftposDeviceCode||'UNKNOWN']=round((eftposByDevice[attempt.eftposDeviceCode||'UNKNOWN']||0)+amount(attempt.amount));if(attempt.sessionId!==details.sessionId)issues.push({code:'SHIFT_SESSION_MISMATCH',saleId,expected:details.sessionId,actual:attempt.sessionId});if(details.terminalPos&&attempt.terminalPos!==details.terminalPos)issues.push({code:'EFTPOS_TERMINAL_MISMATCH',saleId,expected:details.terminalPos,actual:attempt.terminalPos});if(attempt.status!=='SUCCESS')issues.push({code:'EFTPOS_NOT_SETTLED',saleId,status:attempt.status})}
-    sales.push({saleId,sessionId:details.sessionId||null,terminalPos:details.terminalPos||null,total,fiscalCount,eftposAttemptId:attempt?.id||null,status:issues.some(row=>row.saleId===saleId)?'NEEDS_REVIEW':'AGREEMENT'});
+    for(;checked<issues.length;checked++)review.add(issues[checked].saleId);
+    sales.push({saleId,sessionId:details.sessionId||null,terminalPos:details.terminalPos||null,total,fiscalCount,eftposAttemptId:attempt?.id||null,status:review.has(saleId)?'NEEDS_REVIEW':'AGREEMENT'});
   }
   for(const event of actionEvents){const type=String(event.actionType||event.eventType||'').toUpperCase(),value=Math.abs(amount(event.amount||event.details?.reversalTotal||event.details?.total));if(type.includes('RETURN'))totals.returns=round(totals.returns+value);if(type.includes('VOID')||type.includes('CANCEL'))totals.voids=round(totals.voids+value)}
   const terminals=sessions.map(row=>{

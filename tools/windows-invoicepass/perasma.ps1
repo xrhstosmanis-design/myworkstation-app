@@ -71,6 +71,16 @@ public static class IpWin2 {
     mouse_event(2, 0, 0, 0, UIntPtr.Zero); System.Threading.Thread.Sleep(60); mouse_event(4, 0, 0, 0, UIntPtr.Zero);
     System.Threading.Thread.Sleep(300); return true;
   }
+  // Βάζει τον κέρσορα σε πεδίο χωρίς ποντίκι, για όταν ένα ξένο παράθυρο το σκεπάζει
+  [DllImport("user32.dll")] static extern IntPtr SetFocus(IntPtr h);
+  public static bool Enter(IntPtr h) {
+    uint p, me = GetCurrentThreadId(), t = GetWindowThreadProcessId(h, out p); if (t == 0 || !IsWindowVisible(h) || !IsWindowEnabled(h)) return false;
+    bool on = t != me && AttachThreadInput(me, t, true); try { SetFocus(h); } finally { if (on) AttachThreadInput(me, t, false); }
+    System.Threading.Thread.Sleep(300); return Focus(h) == h;
+  }
+  // Το παράθυρο που φαίνεται σε ένα σημείο της οθόνης
+  [DllImport("user32.dll")] static extern IntPtr GetAncestor(IntPtr h, uint f);
+  public static IntPtr At(int x, int y) { var p = new POINT(); p.X = x; p.Y = y; return GetAncestor(WindowFromPoint(p), 2); }
   public static bool ClickPid(uint pid, int x, int y) {
     var p = new POINT(); p.X = x; p.Y = y;
     if (Pid(WindowFromPoint(p)) != pid) return false;
@@ -141,12 +151,17 @@ function Field($kids, [string]$label) {
   return $e[0]
 }
 
+# Ποιο παράθυρο σκεπάζει το σημείο, για να ξέρει ο χρήστης τι να κλείσει
+function Over-Name([int]$x, [int]$y) { $h = [IpWin2]::At($x, $y); $p = Get-Process -Id ([int][IpWin2]::Pid($h)) -ErrorAction SilentlyContinue; return "«$([IpWin2]::Text($h))» του προγράμματος $(if ($p) { $p.ProcessName })." }
 function Type-In($win, $field, [string]$text, [string]$after) {
   # Αν μια ειδοποίηση των Windows πάρει για λίγο τον κέρσορα, ξαναπροσπαθεί. Δεν γράφει ποτέ αν δεν είναι στο σωστό πεδίο.
   $in = $false; $why = ''
-  for ($n = 0; $n -lt 5 -and -not $in; $n++) {
+  for ($n = 0; $n -lt 15 -and -not $in; $n++) {
     if ($n) { Start-Sleep -Milliseconds 1200; $null = [IpWin2]::Front($win) }
-    if (-not [IpWin2]::Click($field.H, [int](($field.L + $field.R) / 2), [int](($field.T + $field.B) / 2))) { $why = 'Κάτι είναι πάνω από το πεδίο.'; continue }
+    $got = $false; foreach ($at in 0.5, 0.15, 0.85) { if ([IpWin2]::Click($field.H, [int]($field.L + $at * ($field.R - $field.L)), [int](($field.T + $field.B) / 2))) { $got = $true; break } }
+    # Σκεπασμένο: γράφει μόνο αν το παράθυρο είναι μπροστά και ο κέρσορας μπήκε στο ίδιο πεδίο
+    if (-not $got -and [IpWin2]::GetForegroundWindow() -eq $win) { $over = Over-Name ([int](($field.L + $field.R) / 2)) ([int](($field.T + $field.B) / 2)); $got = [IpWin2]::Enter($field.H); if ($got) { Log "   (το πεδίο ήταν σκεπασμένο: $over Μπήκα χωρίς ποντίκι)" } }
+    if (-not $got) { $why = "Κάτι είναι πάνω από το πεδίο: $(Over-Name ([int](($field.L + $field.R) / 2)) ([int](($field.T + $field.B) / 2)))"; continue }
     if ($n) { Start-Sleep -Milliseconds 300 }
     $fg = [IpWin2]::GetForegroundWindow()
     $in = $fg -eq $win -and [IpWin2]::Focus($win) -eq $field.H
@@ -182,6 +197,7 @@ function Cells($row) {
   return $r
 }
 
+# Επιστρέφει ολόκληρη τη λίστα ως ένα αντικείμενο: το @(Grid …) μετρά πάντα 1. Θέλει @((Grid …) | ForEach-Object { $_ }).
 function Grid($win, [string]$must) {
   $out = New-Object Collections.ArrayList
   foreach ($tree in $AE::FromHandle($win).FindAll($TS::Descendants, $IsTree)) {
@@ -240,7 +256,16 @@ function Open-Tool($main, [int]$procId, [scriptblock]$find, [string]$pattern, [s
 function Set-Date($win, $pick, [DateTime]$date, [double]$at = 0.30) {
   if (-not [IpWin2]::Front($win)) { throw 'Δεν ήρθε μπροστά το παράθυρο.' }
   $x = [int]($pick.L + $at * ($pick.R - $pick.L)); $y = [int](($pick.T + $pick.B) / 2)
-  if (-not [IpWin2]::Click($pick.H, $x, $y)) { throw 'Κάτι είναι πάνω από την ημερομηνία.' }
+  $in = $false; $over = ''
+  for ($n = 0; $n -lt 8 -and -not $in; $n++) {
+    # Μια επεξήγηση ή ειδοποίηση σβήνει μόνη της όταν φύγει το ποντίκι από πάνω
+    if ($n) { [Windows.Forms.Cursor]::Position = New-Object Drawing.Point 5, 5; Start-Sleep -Milliseconds 900; $null = [IpWin2]::Front($win) }
+    foreach ($up in 0, 0.25, -0.25) { if ([IpWin2]::Click($pick.H, $x, [int]($y + $up * ($pick.B - $pick.T)))) { $in = $true; break } }
+    if (-not $in) { $over = Over-Name $x $y }
+  }
+  # Σκεπασμένη: μπαίνει χωρίς ποντίκι. Πιο κάτω διαβάζει την ημερομηνία και σταματά αν δεν γράφτηκε σωστά
+  if (-not $in -and [IpWin2]::GetForegroundWindow() -eq $win) { $in = [IpWin2]::Enter($pick.H); if ($in) { Log "   (η ημερομηνία ήταν σκεπασμένη: $over Μπήκα χωρίς ποντίκι)" } }
+  if (-not $in) { throw "Κάτι είναι πάνω από την ημερομηνία: $over" }
   if ([IpWin2]::GetForegroundWindow() -ne $win -or [IpWin2]::Focus($win) -ne $pick.H) { throw 'Ο κέρσορας δεν μπήκε στην ημερομηνία.' }
   foreach ($part in 'dd', 'MM', 'yyyy') {
     [Windows.Forms.SendKeys]::SendWait($date.ToString($part)); Start-Sleep -Milliseconds 200
@@ -427,7 +452,9 @@ function Name-Fits([string]$a, [string]$b) {
 }
 function Lines-Of($win) { return , @((Grid $win 'Ποσότητα') | Where-Object { $_.Cells.ContainsKey('Περιγραφή') } | ForEach-Object { $_.Cells }) }
 function Line-Hit($rows, $line) { return , @($rows | Where-Object { (Plain "$($_['Περιγραφή'])") -eq (Plain $(if ($line.Card) { $line.Card } else { $line.Name })) }) }
-function Line-Good($r, $line) { return ((Num $r['Ποσότητα']) -eq [decimal]$line.Qty -and [Math]::Abs((Num $r['Σύνολο']) - [decimal]$line.Total) -le [decimal]0.01) }
+# Κιλά με δεκαδικά: η λίστα του Kiosk Manager δείχνει στρογγυλή ποσότητα (5,645 κιλά φαίνονται 6, Βούλα 31/12/2026). Μόνο τότε δέχεται τη στρογγυλή, και το σύνολο πρέπει πάντα να συμφωνεί. Η ακριβής ποσότητα έχει ήδη ελεγχθεί στο πεδίο πριν μπει η γραμμή.
+function Qty-Good($shown, [decimal]$qty) { if ($null -eq $shown) { return $false }; if ($shown -eq $qty) { return $true }; return ([decimal]::Truncate($qty) -ne $qty -and [Math]::Abs($shown - $qty) -le [decimal]0.5) }
+function Line-Good($r, $line) { return ((Qty-Good (Num $r['Ποσότητα']) ([decimal]$line.Qty)) -and [Math]::Abs((Num $r['Σύνολο']) - [decimal]$line.Total) -le [decimal]0.01) }
 
 function Has-Name([string]$text, [string]$name) { return (' ' + (Plain $text) + ' ').Contains(' ' + (Plain $name) + ' ') }
 
@@ -506,17 +533,20 @@ function Load-Entered($main, [int]$procId) {
   $tab = @($AE::FromHandle($w).FindAll($TS::Descendants, $IsTab) | Where-Object { $_.Current.Name -eq 'Τιμολόγια' })
   if ($tab.Count -ne 1) { throw 'Δεν βρήκα την καρτέλα «Τιμολόγια».' }
   Click-Element $w $tab[0]; Start-Sleep -Seconds 2
-  # Σε 4 μήνες υπάρχουν σίγουρα εγγραφές, οπότε άδεια λίστα σημαίνει ότι δεν διάβασα σωστά
+  # Άδεια λίστα στους 4 μήνες: ή δεν διάβασα σωστά, ή το κατάστημα δεν περνούσε τιμολόγια (Εκάλη: τελευταίο 11/4/2026). Το δείχνουν τα παλιότερα.
   $ent = @((Search $w (Get-Date).Date.AddMonths(-4) (Get-Date).Date 'Παραστατικό') | ForEach-Object { $_.Cells })
+  if (-not $ent.Count) { $ent = @((Search $w (Get-Date).Date.AddMonths(-24) (Get-Date).Date 'Παραστατικό') | ForEach-Object { $_.Cells }); if ($ent.Count) { Log "Τους τελευταίους 4 μήνες δεν υπάρχει τιμολόγιο. Βρήκα $($ent.Count) στους 24 μήνες." } }
   if (-not $ent.Count) { throw 'Δεν διάβασα κανένα περασμένο τιμολόγιο, άρα δεν μπορώ να ελέγξω για διπλό.' }
   [IpWin2]::Shut($w); Start-Sleep -Seconds 2; $script:opened = @()
   return @{ Sup = $sup; Ent = $ent }
 }
+function Has-Header($win, [string]$name) { return $AE::FromHandle($win).FindAll($TS::Descendants, (Cond ($AE::NameProperty) $name)).Count -gt 0 }
 # Διαβάζει μία φορά: προμηθευτές, περασμένα τιμολόγια και πρόχειρα
 function Load-State($main, [int]$procId) {
   $e = Load-Entered $main $procId; $sup = $e.Sup; $ent = $e.Ent
   $o = Open-Orders $main $procId; $w = $o.Win; $dra = @($o.Rows | ForEach-Object { $_.Cells })
-  if (-not $dra.Count) { throw 'Δεν διάβασα τις πρόχειρες παραγγελίες, άρα δεν μπορώ να ελέγξω για διπλό.' }
+  # Κανένα πρόχειρο: δεκτό μόνο αν φαίνεται η επικεφαλίδα της λίστας, αλλιώς η λίστα δεν άνοιξε
+  if (-not $dra.Count -and -not (Has-Header $w 'Αρ. τιμολογίου')) { throw 'Δεν διάβασα τις πρόχειρες παραγγελίες, άρα δεν μπορώ να ελέγξω για διπλό.' }
   [IpWin2]::Shut($w); Start-Sleep -Seconds 2; $script:opened = @()
   Log "Διάβασα $($sup.Count) προμηθευτές, $($ent.Count) περασμένα και $($dra.Count) πρόχειρα."
   return @{ Sup = $sup; Ent = $ent; Dra = $dra }
@@ -641,18 +671,26 @@ function Search-Item($win, [int]$procId, $line) {
   $w = $null
   for ($i = 0; $i -lt 24 -and -not $w; $i++) {
     Start-Sleep -Milliseconds 500; $new = Fresh $procId $before
+    # Όταν το όνομα ταιριάζει σε ένα μόνο είδος, ο φακός βάζει την κάρτα κατευθείαν στη φόρμα, χωρίς λίστα (Βούλα 31/12/2026)
+    if (-not $new.Count) { $c = Card ([IpWin2]::Kids($win)); if ($c -and (Card-Fits $c.Name $line)) { $line | Add-Member -NotePropertyName Card -NotePropertyValue $c.Name -Force; Log "Κάρτα: $($c.Text)"; return $true } }
+    # Το πρώτο κλικ μπορεί να χαθεί, όσο η φόρμα φεύγει από το πεδίο: ένα δεύτερο, μόνο αν δεν άνοιξε τίποτα
+    if ($i -eq 11 -and -not $new.Count) { $null = [IpWin2]::Front($win); $null = [IpWin2]::ClickPid([uint32]$procId, [int](($lens.L + $lens.R) / 2), [int](($lens.T + $lens.B) / 2)) }
     if ($new.Count -gt 1 -or ($new.Count -and $i -gt 4 -and -not @([IpWin2]::Kids($new[0]) | Where-Object { $_.Text.Trim() -eq 'Αναζήτηση είδους' }).Count)) { foreach ($n in $new) { Describe $n }; throw 'Ο φακός άνοιξε άλλο παράθυρο. Δεν απάντησα.' }
     if ($new.Count -and @([IpWin2]::Kids($new[0]) | Where-Object { $_.Text.Trim() -eq 'Αναζήτηση είδους' }).Count) { $w = $new[0] }
   }
-  if (-not $w) { throw 'Δεν άνοιξε η «Αναζήτηση είδους».' }
+  if (-not $w) {
+    Log "   Πάτησα τον φακό στο $([int]$lens.L)-$([int]$lens.R), $([int]$lens.T)-$([int]$lens.B). Πεδίο «Είδος»: $([int]$field.L)-$([int]$field.R), $([int]$field.T)-$([int]$field.B). Γράφει «$([IpWin2]::Text($field.H))»." 'Yellow'
+    foreach ($k in @([IpWin2]::Kids($win) | Where-Object { $_.T -le $field.B -and $_.B -ge $field.T })) { Log "   [$($k.Cls)] '$($k.Text)' ενεργό=$($k.On) $([int]$k.L)-$([int]$k.R), $([int]$k.T)-$([int]$k.B)" }
+    throw 'Δεν άνοιξε η «Αναζήτηση είδους».'
+  }
   $rows = @(); $hit = @(); $last = -1
   for ($i = 0; $i -lt 16; $i++) {
-    Start-Sleep -Milliseconds 600; $rows = @(Grid $w 'Περιγραφή'); $hit = @($rows | Where-Object { Card-Fits "$($_.Cells['Περιγραφή'])" $line })
-    if ($rows.Count -eq $last -and ($hit.Count -or $i -ge 6)) { break }; $last = $rows.Count
+    Start-Sleep -Milliseconds 600; $rows = @((Grid $w 'Περιγραφή') | ForEach-Object { $_ }); $hit = @($rows | Where-Object { Card-Fits "$($_.Cells['Περιγραφή'])" $line })
+    if ($rows.Count -eq $last -and ($hit.Count -or $i -ge 12)) { break }; $last = $rows.Count
   }
-  if ($hit.Count -gt 1 -and $inner.Count) { $same = @($hit | Where-Object { "$($_.Cells['Εσωτ. κωδικός'])".Trim() -eq "$($inner[0])".Trim() }); if ($same.Count) { $hit = $same } }
+  if ($hit.Count -gt 1) { $hit = Same-Pick $hit $line }
   if ($hit.Count -ne 1) {
-    Log "   Αναζήτηση «$name»: $($rows.Count) είδη, $($hit.Count) με αυτό το όνομα" 'Yellow'
+    Log "   Αναζήτηση «$name»: $($rows.Count) είδη, $($hit.Count) με αυτό το όνομα" 'Yellow'; Log-Rows $rows
     [IpWin2]::Shut($w); Start-Sleep -Seconds 1; if ([IpWin2]::IsWindowVisible($w)) { throw 'Η «Αναζήτηση είδους» δεν έκλεισε.' }
     $field = Field ([IpWin2]::Kids($win)) 'Είδος:'; if ([IpWin2]::Text($field.H)) { $null = [IpWin2]::SetText($field.H, '') }; return $false
   }
@@ -686,6 +724,15 @@ function Twin-Pick($cells, $line, [string]$bc) {
   if ($code) { $own = @($all | Where-Object { @("$($cells[$_]['Κωδικός τιμολόγιο'])" -split '[,\s]+' | Where-Object { $_ } | ForEach-Object { Code-Key $_ }) -contains $code }); if ($own.Count -eq 1) { return $own[0] } }
   return -1
 }
+# Δύο κάρτες με ακριβώς το ίδιο όνομα στην ίδια λίστα (Βούλα 31/12/2026, VF PLUS 104385): πρώτα αυτή με τον εσωτερικό κωδικό του είδους, αλλιώς η μόνη με αρνητική αποθήκη, από όπου φεύγουν οι πωλήσεις. Αν δεν ξεχωρίζει, καμία.
+function Same-Pick($hits, $line) {
+  $hits = @($hits); $inner = @(@($line.Barcodes) | Where-Object { "$_".Trim() -and (Plain "$_") -ne (Plain ([string]$line.Name)) -and "$_" -notmatch '^\d{8,14}$' })
+  if ($inner.Count) { $own = @($hits | Where-Object { "$($_.Cells['Εσωτ. κωδικός'])".Trim() -eq "$($inner[0])".Trim() }); if ($own.Count -eq 1) { return , $own } }
+  $sold = @($hits | Where-Object { $n = Num "$($_.Cells['Αποθήκη'])"; $null -ne $n -and $n -lt 0 }); if ($sold.Count -eq 1) { return , $sold }
+  return , $hits
+}
+# Για την αναφορά: τι έδειχνε η λίστα όταν δεν διάλεξε
+function Log-Rows($rows) { foreach ($r in @($rows | Select-Object -First 6)) { Log "      $(@($r.Cells.Keys | Sort-Object | Where-Object { "$($r.Cells[$_])".Trim() } | ForEach-Object { "$($_): $($r.Cells[$_])" }) -join ' | ')" } }
 function Load-Card($win, [int]$procId, $line) {
   # Αν τα barcodes του είδους είναι σε δύο κάρτες, προτιμά αυτήν με ακριβώς το ίδιο όνομα
   # Exact: από φωτογραφία, όπου μπορεί να γράψει κωδικό ή όνομα. Δέχεται μόνο κάρτα με ακριβώς το ίδιο όνομα, αλλιώς δοκιμάζει το επόμενο.
@@ -711,12 +758,13 @@ function Load-Card($win, [int]$procId, $line) {
           Start-Sleep -Milliseconds 700
           $opts = @((Grid $pick[0] 'Περιγραφή') | ForEach-Object { $_.Cells })
           if ($exact) {
-            $hit = @((Grid $pick[0] 'Περιγραφή') | Where-Object { Card-Fits "$($_.Cells['Περιγραφή'])" $line })
-            if ($hit.Count -ne 1) { Log "   $($bc): η λίστα έχει $($opts.Count) είδη και $($hit.Count) με αυτό το όνομα"; [IpWin2]::Shut($pick[0]); Start-Sleep -Seconds 1; if ([IpWin2]::IsWindowVisible($pick[0])) { throw 'Η λίστα επιλογής είδους δεν έκλεισε.' }; break }
+            $seen = @((Grid $pick[0] 'Περιγραφή') | ForEach-Object { $_ }); $hit = @($seen | Where-Object { Card-Fits "$($_.Cells['Περιγραφή'])" $line })
+            if ($hit.Count -gt 1) { $hit = Same-Pick $hit $line; if ($hit.Count -eq 1) { Log "   $($bc): δύο κάρτες με το ίδιο όνομα, παίρνω αυτήν με κωδικό $($hit[0].Cells['Εσωτ. κωδικός']) και αποθήκη $($hit[0].Cells['Αποθήκη'])" 'Yellow' } }
+            if ($hit.Count -ne 1) { Log "   $($bc): η λίστα έχει $($opts.Count) είδη και $($hit.Count) με αυτό το όνομα"; Log-Rows $seen; [IpWin2]::Shut($pick[0]); Start-Sleep -Seconds 1; if ([IpWin2]::IsWindowVisible($pick[0])) { throw 'Η λίστα επιλογής είδους δεν έκλεισε.' }; break }
             Click-Element $pick[0] $hit[0].El; Start-Sleep -Milliseconds 500; $opts = @($hit[0].Cells)
           }
           if (-not $exact) {
-            $list = @(Grid $pick[0] 'Περιγραφή'); $at = Twin-Pick @($list | ForEach-Object { $_.Cells }) $line "$bc"
+            $list = @((Grid $pick[0] 'Περιγραφή') | ForEach-Object { $_ }); $at = Twin-Pick @($list | ForEach-Object { $_.Cells }) $line "$bc"
             if ($at -ge 0) {
               $mine = "$($list[$at].Cells['Περιγραφή'])".Trim(); $rest = @(0..($list.Count - 1) | Where-Object { $_ -ne $at } | ForEach-Object { "$($list[$_].Cells['Περιγραφή'])".Trim() }) -join ', '
               Log "   Δύο κάρτες με barcode $($bc): παίρνω «$mine» (αποθήκη $($list[$at].Cells['Αποθήκη'])), όχι «$rest»" 'Yellow'
@@ -922,7 +970,7 @@ function Add-Line($win, [int]$procId, $line) {
     }
     if ($rows.Count -eq $count + 1) {
       $hit = Line-Hit $rows $line
-      if ($hit.Count -ne 1 -or -not (Line-Good $hit[0] $line)) { throw "$($line.Name): η γραμμή που μπήκε δεν έχει το σωστό όνομα ή τα σωστά ποσά." }
+      if ($hit.Count -ne 1 -or -not (Line-Good $hit[0] $line)) { throw "$($line.Name): η γραμμή που μπήκε δεν έχει το σωστό όνομα ή τα σωστά ποσά. Περίμενα $($line.Qty) τεμ. και $($line.Total) €. Βρήκα $($hit.Count) γραμμές$(if ($hit.Count) { ": $($hit[0]['Ποσότητα']) τεμ. και $($hit[0]['Σύνολο']) €" })." }
       Log "ΜΠΗΚΕ: $($hit[0]['ΚΩΔ']) $($hit[0]['Περιγραφή']) | $($line.Qty) τεμ. | $(Dec (Num $hit[0]['Σύνολο'])) €" 'Green'
       Note-Rise $hit[0] $line $oldCost
       Sync-Code $win $procId $line $hit[0]
