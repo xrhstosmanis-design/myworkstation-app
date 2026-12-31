@@ -1625,3 +1625,6 @@ Owner: σελίδα Claude. Branch `feat/invoicepass-list-20261231`. Λεπτο�
 ## 31/12/2026 — InvoicePass 1.32: η ίδια κάρτα πολλές φορές στη λίστα ειδών · CODE / AWAITING CI · LAB NOT TESTED
 
 Owner: σελίδα Claude. Branch `feat/invoicepass-samecard-20261231`. Λεπτομέρειες: `CHECKPOINTS/CHANGES/2026-12-31-invoicepass-same-card.md`.
+
+## 31/12/2026 — POS-VOICE-QUANTITY-01 · ASSIGNED /root · AWAITING LAB
+Φωνητική ποσότητα ανά γραμμή καλαθιού στο POS (branch `feat/pos-voice-quantity-20261231`). Checkpoint: CHECKPOINTS/CHANGES/2026-12-31-pos-voice-quantity.md.
