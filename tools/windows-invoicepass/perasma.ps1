@@ -452,8 +452,8 @@ function Name-Fits([string]$a, [string]$b) {
 }
 function Lines-Of($win) { return , @((Grid $win 'Ποσότητα') | Where-Object { $_.Cells.ContainsKey('Περιγραφή') } | ForEach-Object { $_.Cells }) }
 function Line-Hit($rows, $line) { return , @($rows | Where-Object { (Plain "$($_['Περιγραφή'])") -eq (Plain $(if ($line.Card) { $line.Card } else { $line.Name })) }) }
-# Κιλά με τρία δεκαδικά: η λίστα του Kiosk Manager δείχνει δύο. Μόνο τότε δέχεται διαφορά κάτω από 0,01, και το σύνολο πρέπει πάντα να συμφωνεί.
-function Qty-Good($shown, [decimal]$qty) { if ($null -eq $shown) { return $false }; if ($shown -eq $qty) { return $true }; return ([decimal]::Truncate($qty * 100) -ne $qty * 100 -and [Math]::Abs($shown - $qty) -lt [decimal]0.01) }
+# Κιλά με δεκαδικά: η λίστα του Kiosk Manager δείχνει στρογγυλή ποσότητα (5,645 κιλά φαίνονται 6, Βούλα 31/12/2026). Μόνο τότε δέχεται τη στρογγυλή, και το σύνολο πρέπει πάντα να συμφωνεί. Η ακριβής ποσότητα έχει ήδη ελεγχθεί στο πεδίο πριν μπει η γραμμή.
+function Qty-Good($shown, [decimal]$qty) { if ($null -eq $shown) { return $false }; if ($shown -eq $qty) { return $true }; return ([decimal]::Truncate($qty) -ne $qty -and [Math]::Abs($shown - $qty) -le [decimal]0.5) }
 function Line-Good($r, $line) { return ((Qty-Good (Num $r['Ποσότητα']) ([decimal]$line.Qty)) -and [Math]::Abs((Num $r['Σύνολο']) - [decimal]$line.Total) -le [decimal]0.01) }
 
 function Has-Name([string]$text, [string]$name) { return (' ' + (Plain $text) + ' ').Contains(' ' + (Plain $name) + ' ') }
