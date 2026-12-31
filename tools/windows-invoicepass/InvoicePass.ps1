@@ -46,7 +46,7 @@ $f.Controls.AddRange(@($auto, $self, $head, $msg, $tabs, $yes, $later, $check, $
 $tray = New-Object Windows.Forms.NotifyIcon; $tray.Icon = [Drawing.SystemIcons]::Information; $tray.Text = "InvoicePass $IpVersion"; $tray.Visible = $true
 $menu = New-Object Windows.Forms.ContextMenuStrip; $mOpen = $menu.Items.Add('Άνοιγμα'); $mAuto = $menu.Items.Add('Αυτόματα κάθε 4 ώρες'); $mExit = $menu.Items.Add('Έξοδος'); $tray.ContextMenuStrip = $menu
 
-$S = @{ Stores = @(); Shown = $null; Filling = $false; Code = 0; UpdateNote = ''; Cfg = $null; Batch = $null; Read = $null; Reading = $false; Pricing = $null; Dear = @(); Proc = $null; Quit = $false; Last = ''; Auto = $null; Queue = $null; Hits = 0 }
+$S = @{ Stores = @(); Shown = $null; Filling = $false; Code = 0; UpdateNote = ''; Cfg = $null; Batch = $null; Read = $null; Reading = $false; Pricing = $null; Dear = @(); Proc = $null; Quit = $false; Last = ''; Auto = $null; Queue = $null; Hits = 0; Fails = @{} }
 function Say([string]$t) { $msg.Text = $t; $f.Refresh() }
 function Euro($v) { return ([decimal]$v).ToString('N2', [Globalization.CultureInfo]::GetCultureInfo('el-GR')) + ' €' }
 function Buttons { $run = [bool]$S.Proc; $yes.Enabled = ([bool]$S.Batch -or [bool]$S.Read) -and -not $run; $yes.Text = $(if ($S.Read -and -not $S.Batch) { 'Ναι, διάβασε' } else { 'Ναι, να περαστούν' }); $later.Enabled = $yes.Enabled; $check.Enabled = -not $run; $pick.Enabled = -not $run; $report.Enabled = -not $run -and ([bool]$S.Last -or $tabs.SelectedTab -eq $t3); Pick-Tab }
@@ -251,9 +251,9 @@ function End-Read {
   $mydata = [bool]$S.Read -and [string]$S.Read.what -match 'mydata'
   $watch.Stop(); $S.Proc = $null; $S.Reading = $false; $S.Read = $null; Fill-Stores
   if (Test-Path ($S.Out + '.txt')) { $S.Last = $S.Out + '.txt' }
-  # Kiosk Manager χωρίς myDATA: δεν ξαναζητά το ποντίκι κάθε 4 ώρες για κάτι που δεν υπάρχει, παρά σε ένα μήνα. Σε άλλη αποτυχία, αύριο.
+  # Kiosk Manager χωρίς myDATA: δεν ξαναζητά το ποντίκι κάθε 4 ώρες για κάτι που δεν υπάρχει, παρά σε ένα μήνα. Σε άλλη αποτυχία ξαναδοκιμάζει σε μία ώρα, και μετά από τρεις στη σειρά αύριο.
   $why = ''; if ($mydata -and (Test-Path ($S.Out + '.txt'))) { $why = [IO.File]::ReadAllText($S.Out + '.txt') }
-  if ($why -and $why -notmatch 'myDATA: \d+ περασμένα') { $wait = 1; if ($why -match 'δεν έχει πλακίδιο myDATA') { $wait = 30 }; $S.Auto.Next[[string]$S.Cfg.Store] = (Get-Date).AddDays($wait).Ticks; Save-Auto $Dir $S.Auto }
+  if ($why -and $why -notmatch 'myDATA: \d+ περασμένα') { $S.Fails[[string]$S.Cfg.Store] = 1 + [int]$S.Fails[[string]$S.Cfg.Store]; $S.Auto.Next[[string]$S.Cfg.Store] = (Get-Date).AddHours((Retry-Hours $why $S.Fails[[string]$S.Cfg.Store])).Ticks; Save-Auto $Dir $S.Auto } elseif ($mydata) { $S.Fails[[string]$S.Cfg.Store] = 0 }
   $none = $why -match 'δεν έχει πλακίδιο myDATA'
   Say 'Στέλνω τα στοιχεία...'; $bad = Send-Results $S.Cfg.Dir $S.Cfg.Token
   if ($bad) { Say "Τα στοιχεία δεν στάλθηκαν ακόμα: $bad" } else { Say 'Το διάβασμα τελείωσε και τα στοιχεία στάλθηκαν.'; if ($mydata) { $tabs.SelectedTab = $t3; Load-Photos; Say "$($S.Cfg.Store): το διάβασμα τελείωσε. Διπλό κλικ σε ένα τιμολόγιο της λίστας για να δεις τα είδη του." }; if ($none) { Say "$($S.Cfg.Store): αυτό το Kiosk Manager δεν έχει myDATA. Τα τιμολόγιά του έρχονται από φωτογραφίες." } elseif ($why -and $why -notmatch 'myDATA: \d+ περασμένα') { Say "$($S.Cfg.Store): το myDATA δεν διαβάστηκε. Πάτα «Αναφορά» για να δεις γιατί." } }

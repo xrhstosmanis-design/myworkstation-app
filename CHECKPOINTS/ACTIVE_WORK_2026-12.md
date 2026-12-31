@@ -26,6 +26,10 @@ Branch `claude/aade-timologio-rows-1798633164`. [Checkpoint](CHANGES/2026-12-30-
 
 Branch `claude/aade-timologio-original-1798625460`. [Checkpoint](CHANGES/2026-12-30-aade-timologio-original.md)
 
+## 31/12/2026 — Μισθοδοσία: επίσημες αργίες · ASSIGNED Claude · AWAITING CI
+
+Branch `feat/payroll-holidays-20261230`. Κεντρικά. [Checkpoint](CHANGES/2026-12-31-payroll-holidays.md)
+
 ## 30/12/2026 — σελίδα προβολής impact: κάθε γραμμή από το «ΑΑ Γραμμής» (ΠΤΠ1 8238) · ASSIGNED Claude · AWAITING LAB
 
 Branch `claude/impact-viewer-line-start-1798623704`. [Checkpoint](CHANGES/2026-12-30-impact-viewer-line-start.md)
@@ -37,6 +41,10 @@ Branch `fix/mydata-draft-null-supplier-20261230`. Αχαρνών 309, DS MP CONS
 ## 30/12/2026 — Μαζικό πέρασμα παλιών τιμολογίων · ASSIGNED Claude · AWAITING LAB
 
 Branch `fix/expense-mydata-amounts-20261230`. ΠΑΝΟΡΜΟΥ Αύγουστος–Οκτώβριος. LAB NOT TESTED. [Checkpoint](CHANGES/2026-12-30-bulk-past-invoices.md)
+
+## 31/12/2026 — Τεστ με ημερομηνία νέου έτους · ASSIGNED Claude · AWAITING CI
+
+Branch `fix/new-year-test-dates-20261231`. [Checkpoint](CHANGES/2026-12-31-new-year-test-dates.md)
 
 ## 30/12/2026 — impact με μία στήλη έκπτωσης, TEM/KIB (ΚΑΛΑΜΑΙΑ) · ASSIGNED Claude · AWAITING LAB
 
@@ -1560,3 +1568,11 @@ Owner: σελίδα Claude. Branch `feat/invoicepass-cup-retail-20261230`. Λε�
 ## 30/12/2026 — POS-VOICE-SEARCH-01 · ανάληψη · /root
 
 Ανάληψη για φωνητική αναζήτηση προϊόντος στο POS· ολοκληρώνεται με PASS μόνο μετά από LAB σε Chrome. Checkpoint: CHECKPOINTS/CHANGES/2026-12-30-pos-voice-search.md.
+
+## 31/12/2026 — Claude: PUT κανόνα συνοδευτικού κατηγορίας · ολοκληρώθηκε
+
+Branch `fix/native-put-category-companion`. Λεπτομέρειες: `CHECKPOINTS/CHANGES/2026-12-31-native-put-category-companion.md`.
+
+## 31/12/2026 — InvoicePass 1.26: νέα προσπάθεια όταν δεν έρχεται μπροστά το Kiosk Manager · CODE / AWAITING CI · LAB NOT TESTED
+
+Owner: σελίδα Claude. Branch `feat/invoicepass-front-20261231`. Λεπτομέρειες: `CHECKPOINTS/CHANGES/2026-12-31-invoicepass-front-retry.md`.
