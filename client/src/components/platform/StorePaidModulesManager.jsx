@@ -53,6 +53,17 @@ export default function StorePaidModulesManager({company,store,request,onClose})
     }catch(e){if(live.current)setError(e.message)}finally{if(live.current)setBusy("")}
   };
 
+  const cancelFee=async module=>{
+    if(!window.confirm(`Ακύρωση του εφάπαξ ${eur(module.setupFeeCharged.amount)} για «${module.name}» στο ${store.name}; Το module μένει όπως είναι.`))return;
+    setBusy(module.key);setError("");setMessage("");
+    try{
+      const result=await request(`${base}/setup-fee/cancel`,{method:"POST",body:JSON.stringify({moduleKey:module.key})});
+      if(!live.current)return;
+      apply(result);
+      setMessage(`Ακυρώθηκε το εφάπαξ: ${module.name}, ${store.name}.`);
+    }catch(e){if(live.current)setError(e.message)}finally{if(live.current)setBusy("")}
+  };
+
   const activeTotal=rows.reduce((sum,module)=>sum+(module.configured&&module.active?Number(module.monthlyPrice||0):0),0);
 
   return <div className="platform-modal"><section className="platform-security-dialog store-paid-modules-dialog">
@@ -72,7 +83,7 @@ export default function StorePaidModulesManager({company,store,request,onClose})
         <div className="store-paid-fields">
           {module.pricingPlans&&!module.setupFeeCharged&&<label className="wide">Χρέωση<span className="store-paid-plans">{module.pricingPlans.map(plan=>{const on=Number(String(draft.setupFee||0).replace(",","."))===plan.setupFeeEur&&Number(String(draft.monthlyPrice||0).replace(",","."))===plan.monthlyPriceEur;return <button type="button" key={plan.key} className={on?"on":""} aria-pressed={on} onClick={()=>update(module.key,{setupFee:String(plan.setupFeeEur),monthlyPrice:String(plan.monthlyPriceEur)})}>{plan.label}</button>})}</span></label>}
           {module.setupFeeEur!==undefined&&(module.setupFeeCharged
-            ?<label>Εφάπαξ ενεργοποίηση<span className="store-paid-charged">{eur(module.setupFeeCharged.amount)} · {new Date(module.setupFeeCharged.at).toLocaleDateString("el-GR")}</span></label>
+            ?<div className="store-paid-fee">Εφάπαξ ενεργοποίηση<span className="store-paid-charged">{eur(module.setupFeeCharged.amount)} · {new Date(module.setupFeeCharged.at).toLocaleDateString("el-GR")}</span><button type="button" className="secondary" disabled={busy===module.key} onClick={()=>cancelFee(module)}>Ακύρωση εφάπαξ</button></div>
             :<label>Εφάπαξ ενεργοποίηση €<input inputMode="decimal" value={draft.setupFee??""} onChange={e=>update(module.key,{setupFee:e.target.value})}/></label>)}
           <label>Μηνιαία τιμή €<input inputMode="decimal" value={draft.monthlyPrice??""} onChange={e=>update(module.key,{monthlyPrice:e.target.value})}/></label>
           <label>Έναρξη<input type="date" value={draft.startsAt||""} onChange={e=>update(module.key,{startsAt:e.target.value})}/></label>
