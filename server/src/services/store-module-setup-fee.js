@@ -2,6 +2,12 @@ import crypto from "crypto";
 // Εφάπαξ ενεργοποίησης module ανά κατάστημα: καταγράφεται ΜΙΑ φορά, στην πρώτη ενεργοποίηση,
 // στο ελεγμένο "StoreOperatorAudit" (καμία νέα σχέση). Δεν γίνεται αυτόματη χρέωση.
 export const SETUP_FEE_EVENT="STORE_MODULE_SETUP_FEE";
+// Ποσό προς καταγραφή ή null. Module με πλάνα: μόνο ποσό που στάλθηκε ρητά, ποτέ η τιμή καταλόγου.
+export function setupFeeToRecord(catalogModule,setupFee){
+  if(catalogModule?.setupFeeEur===undefined)return null;
+  if(catalogModule.pricingPlans)return Number(setupFee||0)>0?Number(setupFee):null;
+  return setupFee??catalogModule.setupFeeEur;
+}
 async function auditTable(db){const [row]=await db.$queryRaw`SELECT to_regclass('"StoreOperatorAudit"')::text AS "name"`;return Boolean(row?.name)}
 export async function storeSetupFees(db,storeId){
   if(!await auditTable(db))return new Map();
