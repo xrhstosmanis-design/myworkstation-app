@@ -1,6 +1,6 @@
 import {invoiceMeasureFactor, invoiceMeasureUnit, isExactInvoiceMeasureQuantity} from '../../shared/invoice-measured-units.mjs';
 import {isWholeMeasuredQuantity} from './lib/assistant-measured-purchase-line.js';
-import {ensureInvoiceCommonDraftSchema,lockInvoiceStore,attachInboundToExistingDraft} from "./lib/invoice-common-draft.js";
+import {ensureInvoiceCommonDraftSchema,lockInvoiceStore,attachInboundToExistingDraft,similarPurchasesOfOtherMarks,withoutOtherTypeOfOtherMark} from "./lib/invoice-common-draft.js";
 import {assertCustomerDemoOutboundAllowed} from "./customer-demo-runtime.js";
 import crypto from "node:crypto";
 import {invoiceDetailLines,invoiceRecipientBranch} from "./mydata-xml.js";
@@ -1017,13 +1017,16 @@ async function attachReviewDraft(tx,row,companyId,storeId,inboxId,userId,enabled
   const suppliers=await tx.$queryRaw`SELECT "id" FROM "Supplier" WHERE "companyId"=${companyId} AND "active"=true AND regexp_replace(COALESCE("taxId",''),'[^0-9]','','g')=${row.issuerVat} LIMIT 2`;
   const supplierId=suppliers.length===1?suppliers[0].id:null;
   const number=[row.series,row.documentNumber].filter(Boolean).join(" ");
-  const duplicate=await tx.$queryRaw`SELECT "id" FROM "PurchaseDocument" WHERE "companyId"=${companyId} AND "supplierId" IS NOT DISTINCT FROM ${supplierId} AND UPPER(regexp_replace("documentNumber",'\\s','','g'))=UPPER(regexp_replace(${number},'\\s','','g')) AND "status" IN ('DRAFT','APPROVED') LIMIT 1`;
+  const sameNumber=await tx.$queryRaw`SELECT "id","documentType","sourceType","purchaseOrderId" FROM "PurchaseDocument" WHERE "companyId"=${companyId} AND "supplierId" IS NOT DISTINCT FROM ${supplierId} AND UPPER(regexp_replace("documentNumber",'\\s','','g'))=UPPER(regexp_replace(${number},'\\s','','g')) AND "status" IN ('DRAFT','APPROVED') LIMIT 50`;
+  const duplicate=await withoutOtherTypeOfOtherMark(tx,{...row,companyId,storeId,inboxId},sameNumber);
   if(duplicate.length&&xmlProvider)return {reconciliationRequired:true};
   if(duplicate.length)throw error("Υπάρχει ήδη αγορά με τον ίδιο προμηθευτή και αριθμό. Ελέγξτε την υπάρχουσα εγγραφή.");
+  const similar=await similarPurchasesOfOtherMarks(tx,{companyId,storeId,inboxId});
+  const warning=similar.length?` — ΠΡΟΣΟΧΗ: μοιάζει με ${similar.join(", ")} (άλλο ΜΑΡΚ)`:"";
   const documentId=crypto.randomUUID(),orderId=crypto.randomUUID(),jobId=job?.id||(xmlProvider?null:crypto.randomUUID());
   if(!job&&jobId)await tx.$executeRaw`INSERT INTO "AiReaderJob" ("id","companyId","storeId","attachmentId","stage","status","localConfidence","resultJson","requestedByUserId") VALUES (${jobId},${companyId},${storeId},${inbox[0].attachmentId},'LOCAL','LOCAL_COMPLETE',0,${JSON.stringify({source:"MYDATA_PROVIDER_ORIGINAL",myDataMark:row.mark,requiresHumanReview:true})}::jsonb,${userId})`;
   await tx.$executeRaw`INSERT INTO "PurchaseDocument" ("id","companyId","storeId","supplierId","documentType","documentNumber","documentDate","totalNet","totalVat","totalGross","sourceType","status","createdByUserId","purchaseOrderId") VALUES (${documentId},${companyId},${storeId},${supplierId},${String(row.invoiceType).startsWith("5.")?"CREDIT_NOTE":"INVOICE"},${number},${new Date(row.issueDate)},0,0,${Number(row.totalGross)},'POS_OCR_DRAFT','DRAFT',${userId},${orderId})`;
-  await tx.$executeRaw`INSERT INTO "PurchaseOrder" ("id","companyId","storeId","supplierId","status","invoiceNumber","description","createdByUserId","createdByName","updatedByName","sourceType","sourceDocumentId") VALUES (${orderId},${companyId},${storeId},${supplierId},'NEW',${number},${"myDATA • MARK "+row.mark+(xmlProvider?" — Στοιχεία XML myDATA":" — Ανάγνωση από βοηθό")+" — ΠΡΟΣ ΕΛΕΓΧΟ"},${userId},'Λήψη myDATA','Λήψη myDATA','POS_OCR_DRAFT',${documentId})`;
+  await tx.$executeRaw`INSERT INTO "PurchaseOrder" ("id","companyId","storeId","supplierId","status","invoiceNumber","description","createdByUserId","createdByName","updatedByName","sourceType","sourceDocumentId") VALUES (${orderId},${companyId},${storeId},${supplierId},'NEW',${number},${"myDATA • MARK "+row.mark+(xmlProvider?" — Στοιχεία XML myDATA":" — Ανάγνωση από βοηθό")+" — ΠΡΟΣ ΕΛΕΓΧΟ"+warning},${userId},'Λήψη myDATA','Λήψη myDATA','POS_OCR_DRAFT',${documentId})`;
   const filled=await prefillReviewDraft(tx,row,job||(jobId?{id:jobId,companyId,storeId,attachmentId:inbox[0].attachmentId,resultJson:{}}:null),companyId,storeId,orderId,supplierId);
   if(jobId)await tx.$executeRaw`UPDATE "AiReaderJob" SET "purchaseDocumentId"=${documentId},"stage"='MYDATA_DRAFT_READY',"status"='AWAITING_APPROVAL',"resultJson"=COALESCE("resultJson",'{}'::jsonb)||${JSON.stringify({source:"MYDATA_PROVIDER_ORIGINAL",myDataMark:row.mark,requiresHumanReview:true,mydataDraftOrderId:orderId})}::jsonb,"updatedAt"=NOW() WHERE "id"=${jobId} AND "companyId"=${companyId} AND "storeId"=${storeId}`;
   await tx.$executeRaw`UPDATE "DocumentInbox" SET "status"='IN_REVIEW',"note"=${"myDATA • MARK "+row.mark+" • Πρόχειρο στις Παραγγελίες & Αγορές"+(xmlProvider?(filled?" — XML myDATA, προς έλεγχο":" — XML myDATA, χρειάζεται συμπλήρωση γραμμών"):" — Ανάγνωση από βοηθό")},"updatedAt"=NOW() WHERE "id"=${inboxId} AND "companyId"=${companyId} AND "storeId"=${storeId}`;
