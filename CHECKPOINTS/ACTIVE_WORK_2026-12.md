@@ -1593,3 +1593,7 @@ Owner: σελίδα Claude (module). Branch `fix/claude-setup-fee-prefill`. Λε
 ## 31/12/2026 — InvoicePass 1.27: κατάστημα χωρίς πρόσφατα τιμολόγια, φακός είδους · CODE / AWAITING CI · LAB NOT TESTED
 
 Owner: σελίδα Claude. Branch `feat/invoicepass-search-20261231`. Λεπτομέρειες: `CHECKPOINTS/CHANGES/2026-12-31-invoicepass-first-store.md`.
+
+## 31/12/2026 — myDATA: παρόμοιο παραστατικό με άλλο ΜΑΡΚ δεν σταματά το πρόχειρο · MERGED #5191
+
+Owner: σελίδα Claude (Πανόρμου). Η εγγραφή έλειπε από το #5191. Λεπτομέρειες: `CHECKPOINTS/CHANGES/2026-12-31-mydata-different-mark.md`.
