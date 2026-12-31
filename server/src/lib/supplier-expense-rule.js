@@ -61,19 +61,23 @@ export async function applySupplierExpenseRules(db,req,storeId,{limit=20}={}){
   if(!await parametersTableExists(db))return 0;
   const companyId=req.user.companyId;
   const rows=await db.$queryRaw`
+    WITH "ruleDraft" AS MATERIALIZED (
+      -- 31/12/2026: πρώτα τα πρόχειρα προμηθευτών με κανόνα, μετά το myDATA τους, ώστε να μην ανοίγει το XML όλων.
+      SELECT o."id",o."invoiceNumber",s."name" AS "supplierName",s."taxId",
+        p."settings"->${RULES}->o."supplierId"->>'category' AS "category",p."settings"->${RULES}->o."supplierId"->>'reason' AS "reason"
+      FROM "PurchaseOrder" o
+      JOIN "Supplier" s ON s."id"=o."supplierId" AND s."companyId"=o."companyId"
+      JOIN "ManagementParameters" p ON p."companyId"=o."companyId" AND jsonb_typeof(p."settings"->${RULES}->o."supplierId")='object'
+      WHERE o."companyId"=${companyId} AND o."storeId"=${storeId} AND o."status"='NEW' AND o."sourceType"='POS_OCR_DRAFT'
+        AND o."awaitingInvoice" IS NOT TRUE AND COALESCE(to_jsonb(o)->>'reopenVersion','0')='0' AND s."taxId" IS NOT NULL)
     SELECT m."inboxId",o."id" AS "orderId",o."invoiceNumber",m."series",m."documentNumber",m."issueDate",m."mark",
-      m."totalNet",m."totalVat",m."totalGross",s."name" AS "supplierName",
-      p."settings"->${RULES}->o."supplierId"->>'category' AS "category",p."settings"->${RULES}->o."supplierId"->>'reason' AS "reason"
-    FROM "MyDataInboundDocument" m
+      m."totalNet",m."totalVat",m."totalGross",o."supplierName",o."category",o."reason"
+    FROM "ruleDraft" o
+    JOIN "MyDataInboundDocument" m ON m."rawPayload"->>'mydataDraftOrderId'=o."id" AND m."companyId"=${companyId} AND m."storeId"=${storeId}
     JOIN "DocumentInbox" i ON i."id"=m."inboxId" AND i."companyId"=m."companyId" AND i."storeId"=m."storeId"
-    JOIN "PurchaseOrder" o ON o."id"=m."rawPayload"->>'mydataDraftOrderId' AND o."companyId"=m."companyId" AND o."storeId"=m."storeId"
-    JOIN "Supplier" s ON s."id"=o."supplierId" AND s."companyId"=o."companyId"
-    JOIN "ManagementParameters" p ON p."companyId"=o."companyId" AND jsonb_typeof(p."settings"->${RULES}->o."supplierId")='object'
-    WHERE m."companyId"=${companyId} AND m."storeId"=${storeId}
-      AND i."status"='IN_REVIEW' AND o."status"='NEW' AND o."sourceType"='POS_OCR_DRAFT' AND o."awaitingInvoice" IS NOT TRUE
-      AND COALESCE(to_jsonb(o)->>'reopenVersion','0')='0'
+    WHERE i."status"='IN_REVIEW'
       AND m."invoiceType" ~ ${SUPPLIER_EXPENSE_INVOICE_TYPES}
-      AND s."taxId" IS NOT NULL AND s."taxId"=m."issuerVat"
+      AND o."taxId"=m."issuerVat"
       AND m."rawPayload"->>'supplierExpenseRuleChecked' IS NULL
       AND COALESCE(m."rawPayload"->>'xml','') !~* ${SELF_PRICING}
     ORDER BY m."fetchedAt",m."id" LIMIT ${limit}`;

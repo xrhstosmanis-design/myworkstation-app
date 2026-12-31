@@ -17,6 +17,10 @@ Branch `claude/epsilon29-format232-1798662902`. [Checkpoint](CHANGES/2026-12-30-
 
 Branch `claude/eskap-viewer-lines-1798655219`. [Checkpoint](CHANGES/2026-12-30-eskap-viewer-lines.md)
 
+## 31/12/2026 — myDATA ανά 15 λεπτά: ελαφρύτερα ερωτήματα · ASSIGNED Claude · AWAITING CI
+
+Branch `fix/mydata-empty-drafts-first-20261231`. `commerce-mydata-inbox.js` (δύο ερωτήματα) και `supplier-expense-rule.js`. Merge μόνο με ναι του ιδιοκτήτη. [Checkpoint](CHANGES/2026-12-31-mydata-empty-drafts-first.md)
+
 ## 30/12/2026 — Claude: ειδοποίηση κατάχρησης, βίντεο με ενεργό module, επίσημος κανονισμός · ASSIGNED Claude · AWAITING CI
 
 Branch `docs/claude-permissions-guide-20261230`, PR #5173. LAB NOT TESTED. [Checkpoint](CHANGES/2026-12-30-claude-misuse-alert.md)
