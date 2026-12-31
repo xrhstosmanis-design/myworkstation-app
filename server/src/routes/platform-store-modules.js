@@ -19,7 +19,7 @@ import {
 } from "../store-paid-modules.js";
 
 import {withStoreModuleMutation} from "../services/store-module-mutation.js";
-import {storeSetupFees,recordSetupFeeOnce,setupFeeToRecord} from "../services/store-module-setup-fee.js";
+import {storeSetupFees,recordSetupFeeOnce,setupFeeToRecord,cancelSetupFee} from "../services/store-module-setup-fee.js";
 
 import {CLAUDE_PERMISSIONS,PERMISSION_KEYS,TERMS_VERSION,claudeUsageReport,readStorePermissions,writeStorePermissions} from "../integrations/claude-workstation/store-controls.js";
 
@@ -143,6 +143,20 @@ router.put("/companies/:companyId/stores/:storeId",async(req,res,next)=>{
       ipAddress:req.ip||null
     }});
 
+    res.json(await moduleResponse(store));
+  }catch(error){next(error)}
+});
+
+// 31/12/2026: ακύρωση εφάπαξ που γράφτηκε χωρίς να έχει συμφωνηθεί. Το module και η τιμή του δεν αλλάζουν.
+router.post("/companies/:companyId/stores/:storeId/setup-fee/cancel",async(req,res,next)=>{
+  try{
+    await ownedStore(req.params.companyId,req.params.storeId);
+    const body=z.object({moduleKey:z.enum(moduleKeys)}).strict().parse(req.body||{});
+    const store=await withStoreModuleMutation(prisma,{companyId:req.params.companyId,storeId:req.params.storeId},async({tx,store})=>{
+      await cancelSetupFee(tx,{store,moduleKey:body.moduleKey,actorId:req.user.id});
+      return store;
+    });
+    await prisma.authAudit.create({data:{userId:req.user.id,email:req.user.email||"super-admin",event:`STORE_MODULE_${body.moduleKey}_SETUP_FEE_CANCELLED`,success:true,deviceName:store.name,userAgent:req.headers["user-agent"]||null,ipAddress:req.ip||null}});
     res.json(await moduleResponse(store));
   }catch(error){next(error)}
 });
