@@ -6,7 +6,10 @@ Add-Type -AssemblyName System.Windows.Forms, System.Drawing, Microsoft.VisualBas
 . (Join-Path $PSScriptRoot 'syndesi.ps1')
 $Dir = $PSScriptRoot
 $first = $false; $mutex = New-Object Threading.Mutex ($true, 'Local\InvoicePass', [ref]$first)
-if (-not $first) { $null = [Windows.Forms.MessageBox]::Show('Το InvoicePass τρέχει ήδη. Θα το βρεις κάτω δεξιά, δίπλα στην ώρα.', 'InvoicePass'); exit }
+$call = New-Object Threading.EventWaitHandle ($false, 'AutoReset', 'Local\InvoicePassShow')
+# Τρέχει ήδη: δείχνει το παράθυρο που υπάρχει, αντί για μήνυμα
+if (-not $first) { $null = $call.Set(); exit }
+$showMe = Join-Path $PSScriptRoot 'deixe.txt'; $wasOpen = Test-Path $showMe; if ($wasOpen) { Remove-Item $showMe -Force }
 
 $blue = [Drawing.Color]::FromArgb(33, 114, 196)
 function Font([float]$size, [string]$style = 'Regular') { New-Object Drawing.Font ('Segoe UI', $size, [Drawing.FontStyle]$style) }
@@ -146,6 +149,8 @@ function Check-Now([bool]$byUser) {
     if ($r.Data.latest -and (Newer ([string]$r.Data.latest) $IpVersion)) {
       Say "Βάζω τη νέα έκδοση $($r.Data.latest) του InvoicePass..."
       try { $why = Install-Update $Dir $c.Token ([string]$r.Data.latest) } catch { $why = $_.Exception.Message }
+      # Αν το παράθυρο ήταν ανοιχτό, ανοίγει πάλι μετά την ενημέρωση
+      if (-not $why -and $f.Visible -and $f.WindowState -ne 'Minimized') { try { [IO.File]::WriteAllText($showMe, '1') } catch { } }
       if (-not $why) { $S.Code = 42; $S.Quit = $true; $f.Close(); return }
       $S.UpdateNote = "Η έκδοση $($r.Data.latest) δεν μπήκε: $why."
     } else { $S.UpdateNote = '' }
@@ -601,6 +606,7 @@ function End-Batch {
 }
 $watch = New-Object Windows.Forms.Timer; $watch.Interval = 1500
 $watch.Add_Tick({ if ($S.Proc -and $S.Proc.HasExited) { if ($S.Making) { End-Create } elseif ($S.Pricing) { End-Prices } elseif ($S.Reading) { End-Read } else { End-Batch } } })
+$knock = New-Object Windows.Forms.Timer; $knock.Interval = 700; $knock.Add_Tick({ if ($call.WaitOne(0)) { Show-Front } })
 $hour = New-Object Windows.Forms.Timer; $hour.Interval = 3600000; $hour.Add_Tick({ Check-Now $false; if (-not $S.Proc -and -not $S.Quit -and -not $S.Auto.On) { Viber-Photos $false } })
 $tick = New-Object Windows.Forms.Timer; $tick.Interval = 60000; $tick.Add_Tick({ $tick.Stop(); try { Auto-Tick } catch { Say "Αυτόματος έλεγχος: $($_.Exception.Message)" } finally { $tick.Start() } })
 $eyes = New-Object Windows.Forms.Timer; $eyes.Interval = 400; $eyes.Add_Tick({ Auto-Photo })
@@ -641,7 +647,7 @@ $f.Add_Shown({
     Say "Κάτι πήγε στραβά: $($_.Exception.Message)"
   }
   $hour.Start(); if (-not $env:INVOICEPASS_TEST_EXIT) { $tick.Start() }
-  if ($Quiet -and -not @($S.Stores | Where-Object { Has-Work $_ }).Count -and -not $S.Quit) { $f.Hide() }
+  $knock.Start(); if ($Quiet -and -not $wasOpen -and -not @($S.Stores | Where-Object { Has-Work $_ }).Count -and -not $S.Quit) { $f.Hide() }
   if ($env:INVOICEPASS_TEST_EXIT -and -not $S.Quit) {
     # Μόνο για το Test-InvoicePass.ps1: φωτογραφία του παραθύρου και αλλαγή τιμής χωρίς ερώτηση
     if ($env:INVOICEPASS_TEST_PRICE) { $tabs.SelectedTab = $t2; $grid.Rows[0].Cells[6].Value = $env:INVOICEPASS_TEST_PRICE; $grid.Rows[0].Cells[0].Value = $true; Pick-Tab }
