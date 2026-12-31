@@ -11,3 +11,5 @@
 .mws-voice-input-compact:disabled{opacity:.45;cursor:default}
 .standard-search:has(.mws-voice-overlay){position:relative}
 .mws-voice-overlay{position:absolute;top:50%;transform:translateY(-50%);z-index:1;display:inline-flex}
+.line-qty .mws-voice-input-compact{width:auto!important;min-width:0!important;height:auto!important;min-height:25px!important;padding:0 6px!important;gap:3px;font-size:12px;border:1px solid #9fb8d6!important;background:#eef5ff!important;color:#1d4f91;border-radius:6px;white-space:nowrap}
+.mws-voice-label{font-size:12px;font-weight:600}

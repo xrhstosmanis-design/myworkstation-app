@@ -3,7 +3,7 @@ import {Mic, Square, X} from "lucide-react";
 import {createVoiceInput, speechRecognitionConstructor} from "./voice-input.js";
 import "./voice-input.css";
 
-export default function VoiceInputControls({value = "", onChange, onActiveChange, disabled = false, contextKey = "", maxLength = 600, compact = false}) {
+export default function VoiceInputControls({value = "", onChange, onActiveChange, disabled = false, contextKey = "", maxLength = 600, compact = false, label = ""}) {
   const [state, setState] = useState({status: "idle", preview: "", error: ""});
   const controller = useRef(null), callbacks = useRef({onChange, onActiveChange});
   callbacks.current = {onChange, onActiveChange};
@@ -27,6 +27,7 @@ export default function VoiceInputControls({value = "", onChange, onActiveChange
     disabled={disabled || !Recognition || state.status === "processing"}
     onClick={() => active ? controller.current?.stop() : controller.current?.start(value)}>
     {active ? <Square aria-hidden="true"/> : <Mic aria-hidden="true"/>}
+    {label && <span className="mws-voice-label">{label}</span>}
   </button>;
   return <div className="mws-voice-input">
     <div className="mws-voice-input-actions">
