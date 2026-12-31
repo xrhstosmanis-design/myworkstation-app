@@ -71,6 +71,9 @@ public static class IpWin2 {
     mouse_event(2, 0, 0, 0, UIntPtr.Zero); System.Threading.Thread.Sleep(60); mouse_event(4, 0, 0, 0, UIntPtr.Zero);
     System.Threading.Thread.Sleep(300); return true;
   }
+  // Το παράθυρο που φαίνεται σε ένα σημείο της οθόνης
+  [DllImport("user32.dll")] static extern IntPtr GetAncestor(IntPtr h, uint f);
+  public static IntPtr At(int x, int y) { var p = new POINT(); p.X = x; p.Y = y; return GetAncestor(WindowFromPoint(p), 2); }
   public static bool ClickPid(uint pid, int x, int y) {
     var p = new POINT(); p.X = x; p.Y = y;
     if (Pid(WindowFromPoint(p)) != pid) return false;
@@ -141,12 +144,14 @@ function Field($kids, [string]$label) {
   return $e[0]
 }
 
+# Ποιο παράθυρο σκεπάζει το σημείο, για να ξέρει ο χρήστης τι να κλείσει
+function Over-Name([int]$x, [int]$y) { $h = [IpWin2]::At($x, $y); $p = Get-Process -Id ([int][IpWin2]::Pid($h)) -ErrorAction SilentlyContinue; return "«$([IpWin2]::Text($h))» του προγράμματος $(if ($p) { $p.ProcessName })." }
 function Type-In($win, $field, [string]$text, [string]$after) {
   # Αν μια ειδοποίηση των Windows πάρει για λίγο τον κέρσορα, ξαναπροσπαθεί. Δεν γράφει ποτέ αν δεν είναι στο σωστό πεδίο.
   $in = $false; $why = ''
-  for ($n = 0; $n -lt 5 -and -not $in; $n++) {
+  for ($n = 0; $n -lt 15 -and -not $in; $n++) {
     if ($n) { Start-Sleep -Milliseconds 1200; $null = [IpWin2]::Front($win) }
-    if (-not [IpWin2]::Click($field.H, [int](($field.L + $field.R) / 2), [int](($field.T + $field.B) / 2))) { $why = 'Κάτι είναι πάνω από το πεδίο.'; continue }
+    if (-not [IpWin2]::Click($field.H, [int](($field.L + $field.R) / 2), [int](($field.T + $field.B) / 2))) { $why = "Κάτι είναι πάνω από το πεδίο: $(Over-Name ([int](($field.L + $field.R) / 2)) ([int](($field.T + $field.B) / 2)))"; continue }
     if ($n) { Start-Sleep -Milliseconds 300 }
     $fg = [IpWin2]::GetForegroundWindow()
     $in = $fg -eq $win -and [IpWin2]::Focus($win) -eq $field.H
@@ -506,17 +511,20 @@ function Load-Entered($main, [int]$procId) {
   $tab = @($AE::FromHandle($w).FindAll($TS::Descendants, $IsTab) | Where-Object { $_.Current.Name -eq 'Τιμολόγια' })
   if ($tab.Count -ne 1) { throw 'Δεν βρήκα την καρτέλα «Τιμολόγια».' }
   Click-Element $w $tab[0]; Start-Sleep -Seconds 2
-  # Σε 4 μήνες υπάρχουν σίγουρα εγγραφές, οπότε άδεια λίστα σημαίνει ότι δεν διάβασα σωστά
+  # Άδεια λίστα στους 4 μήνες: ή δεν διάβασα σωστά, ή το κατάστημα δεν περνούσε τιμολόγια (Εκάλη: τελευταίο 11/4/2026). Το δείχνουν τα παλιότερα.
   $ent = @((Search $w (Get-Date).Date.AddMonths(-4) (Get-Date).Date 'Παραστατικό') | ForEach-Object { $_.Cells })
+  if (-not $ent.Count) { $ent = @((Search $w (Get-Date).Date.AddMonths(-24) (Get-Date).Date 'Παραστατικό') | ForEach-Object { $_.Cells }); if ($ent.Count) { Log "Τους τελευταίους 4 μήνες δεν υπάρχει τιμολόγιο. Βρήκα $($ent.Count) στους 24 μήνες." } }
   if (-not $ent.Count) { throw 'Δεν διάβασα κανένα περασμένο τιμολόγιο, άρα δεν μπορώ να ελέγξω για διπλό.' }
   [IpWin2]::Shut($w); Start-Sleep -Seconds 2; $script:opened = @()
   return @{ Sup = $sup; Ent = $ent }
 }
+function Has-Header($win, [string]$name) { return $AE::FromHandle($win).FindAll($TS::Descendants, (Cond ($AE::NameProperty) $name)).Count -gt 0 }
 # Διαβάζει μία φορά: προμηθευτές, περασμένα τιμολόγια και πρόχειρα
 function Load-State($main, [int]$procId) {
   $e = Load-Entered $main $procId; $sup = $e.Sup; $ent = $e.Ent
   $o = Open-Orders $main $procId; $w = $o.Win; $dra = @($o.Rows | ForEach-Object { $_.Cells })
-  if (-not $dra.Count) { throw 'Δεν διάβασα τις πρόχειρες παραγγελίες, άρα δεν μπορώ να ελέγξω για διπλό.' }
+  # Κανένα πρόχειρο: δεκτό μόνο αν φαίνεται η επικεφαλίδα της λίστας, αλλιώς η λίστα δεν άνοιξε
+  if (-not $dra.Count -and -not (Has-Header $w 'Αρ. τιμολογίου')) { throw 'Δεν διάβασα τις πρόχειρες παραγγελίες, άρα δεν μπορώ να ελέγξω για διπλό.' }
   [IpWin2]::Shut($w); Start-Sleep -Seconds 2; $script:opened = @()
   Log "Διάβασα $($sup.Count) προμηθευτές, $($ent.Count) περασμένα και $($dra.Count) πρόχειρα."
   return @{ Sup = $sup; Ent = $ent; Dra = $dra }
@@ -641,10 +649,16 @@ function Search-Item($win, [int]$procId, $line) {
   $w = $null
   for ($i = 0; $i -lt 24 -and -not $w; $i++) {
     Start-Sleep -Milliseconds 500; $new = Fresh $procId $before
+    # Το πρώτο κλικ μπορεί να χαθεί, όσο η φόρμα φεύγει από το πεδίο: ένα δεύτερο, μόνο αν δεν άνοιξε τίποτα
+    if ($i -eq 11 -and -not $new.Count) { $null = [IpWin2]::Front($win); $null = [IpWin2]::ClickPid([uint32]$procId, [int](($lens.L + $lens.R) / 2), [int](($lens.T + $lens.B) / 2)) }
     if ($new.Count -gt 1 -or ($new.Count -and $i -gt 4 -and -not @([IpWin2]::Kids($new[0]) | Where-Object { $_.Text.Trim() -eq 'Αναζήτηση είδους' }).Count)) { foreach ($n in $new) { Describe $n }; throw 'Ο φακός άνοιξε άλλο παράθυρο. Δεν απάντησα.' }
     if ($new.Count -and @([IpWin2]::Kids($new[0]) | Where-Object { $_.Text.Trim() -eq 'Αναζήτηση είδους' }).Count) { $w = $new[0] }
   }
-  if (-not $w) { throw 'Δεν άνοιξε η «Αναζήτηση είδους».' }
+  if (-not $w) {
+    Log "   Πάτησα τον φακό στο $([int]$lens.L)-$([int]$lens.R), $([int]$lens.T)-$([int]$lens.B). Πεδίο «Είδος»: $([int]$field.L)-$([int]$field.R), $([int]$field.T)-$([int]$field.B). Γράφει «$([IpWin2]::Text($field.H))»." 'Yellow'
+    foreach ($k in @([IpWin2]::Kids($win) | Where-Object { $_.T -le $field.B -and $_.B -ge $field.T })) { Log "   [$($k.Cls)] '$($k.Text)' ενεργό=$($k.On) $([int]$k.L)-$([int]$k.R), $([int]$k.T)-$([int]$k.B)" }
+    throw 'Δεν άνοιξε η «Αναζήτηση είδους».'
+  }
   $rows = @(); $hit = @(); $last = -1
   for ($i = 0; $i -lt 16; $i++) {
     Start-Sleep -Milliseconds 600; $rows = @(Grid $w 'Περιγραφή'); $hit = @($rows | Where-Object { Card-Fits "$($_.Cells['Περιγραφή'])" $line })
