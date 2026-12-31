@@ -9,6 +9,7 @@ import {phase2Tools} from './phase2-tools.js';
 import {reportTools} from './report-tools.js';
 import {phase3bTools} from './phase3b-tools.js';
 import {workforceTools} from './workforce-tools.js';
+import {scheduleTools} from './schedule-tools.js';
 import {purchaseFixTools} from './purchase-fix-tools.js';
 import {storeChatTools} from './store-chat-tools.js';
 import {supplierTools} from './supplier-tools.js';
@@ -126,7 +127,7 @@ export const claudeTools = [
     }},
 ];
 
-const allTools = [...claudeTools, ...usageTools, ...videoTools, ...cashTools, ...phase2Tools, ...reportTools, ...phase3bTools, ...workforceTools, ...purchaseFixTools, ...productTools, ...duplicateTools, ...archiveTools, ...posButtonTools, ...storeChatTools, ...supplierTools, ...productUpdateTools, ...productCardTools, ...companionTools, ...categoryLayoutTools, ...productsFromDraftsTools, ...coffeeRecipeTools, ...mappingTools, ...lineCardTools, ...priceCheckerTools, ...shelfLabelTools, ...invoicePassTools, ...mydataPrefillTools, ...promotionTools, ...writeTools, ...weeklyOrderTools, ...cheaperSupplierTools, ...profitGuardTools, ...invoiceReadinessTools, ...activityTools, ...supplierReconciliationTools];
+const allTools = [...claudeTools, ...usageTools, ...videoTools, ...cashTools, ...phase2Tools, ...reportTools, ...phase3bTools, ...workforceTools, ...scheduleTools, ...purchaseFixTools, ...productTools, ...duplicateTools, ...archiveTools, ...posButtonTools, ...storeChatTools, ...supplierTools, ...productUpdateTools, ...productCardTools, ...companionTools, ...categoryLayoutTools, ...productsFromDraftsTools, ...coffeeRecipeTools, ...mappingTools, ...lineCardTools, ...priceCheckerTools, ...shelfLabelTools, ...invoicePassTools, ...mydataPrefillTools, ...promotionTools, ...writeTools, ...weeklyOrderTools, ...cheaperSupplierTools, ...profitGuardTools, ...invoiceReadinessTools, ...activityTools, ...supplierReconciliationTools];
 
 export function listClaudeTools() {
   return allTools.map(t => ({name: t.name, title: t.title, description: t.description, inputSchema: t.inputSchema,

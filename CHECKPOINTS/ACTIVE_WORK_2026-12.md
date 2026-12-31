@@ -1654,3 +1654,7 @@ Owner: σελίδα Claude. Branch `claude/invoicepass-135`. Λεπτομέρε�
 
 ## 31/12/2026 — POS-VOICE-QUANTITY-01 · ένδειξη φωνής και ψηφία χωρίς κενά · ASSIGNED /root · AWAITING LAB
 Έγκριση ιδιοκτήτη για συγχώνευση του PR #5203· η ένδειξη «άκουσα …» και τα ψηφία χωρίς κενά. Checkpoint: CHECKPOINTS/CHANGES/2026-12-31-pos-voice-quantity.md.
+
+## 01/01/2027 — Claude: εβδομαδιαίο πρόγραμμα βαρδιών · CODE / AWAITING CI · LAB NOT TESTED
+
+Owner: σελίδα Claude (module). Branch `feat/claude-shift-schedule`. Λεπτομέρειες: `CHECKPOINTS/CHANGES/2027-01-01-claude-shift-schedule.md`.

@@ -71,10 +71,10 @@ async function loadEmployeeForAssignment(context,employeeId,db=prisma){
     return employee;
   }
   return loadEmployee({user:context.requestUser,params:{companyId:context.company.id,storeId:context.store.id}},context,employeeId)}
-async function assignmentChecks(context,{schedule,employeeId,template,date,excludeId=null},prismaDb=prisma){
+async function assignmentChecks(context,{schedule,employeeId,template,date,excludeId=null,employee:known=null},prismaDb=prisma){
   const prisma=prismaDb;
   if(!employeeId)return {warnings:[]};
-  const employee=await loadEmployeeForAssignment(context,employeeId,prisma);
+  const employee=known||await loadEmployeeForAssignment(context,employeeId,prisma);
   const access=employee.baseStoreId===context.store.id||employee.storeAccess.some(row=>row.storeId===context.store.id&&row.active&&row.canSchedule);
   if(!access)throw Object.assign(new Error("Ο εργαζόμενος δεν έχει δικαίωμα προγραμματισμού στο επιλεγμένο κατάστημα."),{status:409});
   const availability=availabilityError(employee,template,date)||ruleBlockingError(employee,template,date);
@@ -187,6 +187,74 @@ router.get("/",async(req,res,next)=>{try{
   }
   res.json({...(delegated?{companyId:context.company.id,storeId:context.store.id}:{}),items:result});
 }catch(error){next(error)}});
+
+// 01/01/2027: ολόκληρη εβδομάδα μαζί (Claude). Κάθε βάρδια περνά από τους ίδιους ελέγχους με την οθόνη
+// (διαθεσιμότητα, κανόνες, άδειες, ώρες, κάλυψη). Γράφονται όλες ή καμία. Με dryRun δεν μένει τίποτα στη βάση.
+const weekBody=z.object({periodStart:dateText,assignments:z.array(z.object({date:dateText,shiftTemplateId:z.string().min(1).max(180),employeeId:z.string().min(1).max(180)}).strict()).min(1).max(400),
+  publish:z.boolean().default(false),replace:z.boolean().default(false),approveWarnings:z.boolean().default(false),dryRun:z.boolean().default(false),confirmed,reason:z.string().trim().min(3).max(500)}).strict();
+class WeekPreview extends Error{constructor(result){super("preview");this.result=result}}
+router.post("/week",async(req,res,next)=>{try{
+  const context=await contextFor(req);context.requestUser=req.user;
+  if(req.user?.staffAccess===true||(!["SUPER_ADMIN","OWNER"].includes(req.user?.role)&&req.user?.platformRole!=="SUPER_ADMIN"))
+    throw Object.assign(new Error("Ολόκληρο πρόγραμμα εβδομάδας καταχωρεί μόνο ο Ιδιοκτήτης ή ο Super Admin."),{status:403});
+  const body=weekBody.parse(req.body||{}),start=weekStart(body.periodStart),end=new Date(start.getTime()+6*86400000),scope={companyId:context.company.id,storeId:context.store.id};
+  if(!Number.isFinite(+start))throw Object.assign(new Error("Μη έγκυρη εβδομάδα."),{status:400});
+  const [employees,templates]=await Promise.all([
+    prisma.workforceEmployee.findMany({where:scopedEmployee(context),include:employeeInclude}),
+    prisma.workforceShiftTemplate.findMany({where:{...scope,active:true},include:{requiredRole:true}})
+  ]),people=new Map(employees.map(row=>[row.id,row])),shifts=new Map(templates.map(row=>[row.id,row])),seen=new Set();
+  for(const item of body.assignments){
+    const date=dayStart(item.date),key=`${item.date}:${item.shiftTemplateId}:${item.employeeId}`;
+    if(!Number.isFinite(+date)||iso(date)!==item.date||date<start||date>end)throw Object.assign(new Error("Υπάρχει βάρδια εκτός της επιλεγμένης εβδομάδας."),{status:400});
+    if(!people.has(item.employeeId))throw Object.assign(new Error("Υπάρχει εργαζόμενος που δεν είναι ενεργός ή δεν προγραμματίζεται σε αυτό το κατάστημα."),{status:409});
+    if(!shifts.has(item.shiftTemplateId))throw Object.assign(new Error("Υπάρχει βάρδια που δεν είναι ενεργή στο κατάστημα."),{status:409});
+    if(seen.has(key))throw Object.assign(new Error("Ο ίδιος εργαζόμενος υπάρχει δύο φορές στην ίδια βάρδια."),{status:400});
+    seen.add(key);
+  }
+  const ordered=[...body.assignments].sort((a,b)=>a.date.localeCompare(b.date)||shifts.get(a.shiftTemplateId).startTime.localeCompare(shifts.get(b.shiftTemplateId).startTime));
+  const run=()=>prisma.$transaction(async tx=>{
+    await tx.$queryRaw`SELECT 1 AS locked FROM pg_advisory_xact_lock(hashtextextended(${"workforce-schedule:"+context.store.id},0))`;
+    const existing=await tx.workforceSchedule.findMany({where:{...scope,periodStart:{lte:end},periodEnd:{gte:start},status:{in:["DRAFT","PREVIEWED","APPROVED","PUBLISHED"]}},orderBy:{version:"desc"}});
+    if(existing.some(row=>+row.periodStart!==+start||+row.periodEnd!==+end))throw Object.assign(new Error("Υπάρχει πρόγραμμα άλλης περιόδου που καλύπτει αυτή την εβδομάδα. Άλλαξέ το από το Workforce."),{status:409});
+    if(existing.length&&!body.replace)throw Object.assign(new Error("Υπάρχει ήδη πρόγραμμα για αυτή την εβδομάδα."),{status:409,code:"SCHEDULE_EXISTS"});
+    // Πρόχειρο δεν κατεβάζει ποτέ δημοσιευμένο: το προσωπικό θα έμενε χωρίς πρόγραμμα.
+    if(!body.publish&&existing.some(row=>row.status==="PUBLISHED"))throw Object.assign(new Error("Το πρόγραμμα της εβδομάδας είναι δημοσιευμένο. Αλλάζει μόνο με νέα δημοσίευση."),{status:409,code:"SCHEDULE_PUBLISHED"});
+    for(const row of existing){
+      await tx.workforceSchedule.update({where:{id:row.id},data:{status:"SUPERSEDED"}});
+      await audit(tx,req,{...scope,action:"WORKFORCE_SCHEDULE_SUPERSEDED",entityType:"WORKFORCE_SCHEDULE",entityId:row.id,before:row,after:{status:"SUPERSEDED"},reason:body.reason});
+    }
+    const latest=await tx.workforceSchedule.findFirst({where:{storeId:context.store.id,periodStart:start,periodEnd:end},select:{version:true},orderBy:{version:"desc"}});
+    const schedule=await tx.workforceSchedule.create({data:{...scope,periodStart:start,periodEnd:end,periodType:"WEEK",version:(latest?.version||0)+1,createdByUserId:req.user.id}});
+    const slots=new Map(),blocked=[],warnings=[];
+    for(const item of ordered){
+      const template=shifts.get(item.shiftTemplateId),employee=people.get(item.employeeId),date=dayStart(item.date);
+      let checks;
+      try{checks=await assignmentChecks(context,{schedule,employeeId:employee.id,template,date,employee},tx)}
+      catch(error){if(![404,409].includes(error?.status))throw error;blocked.push({...item,message:error.message});continue}
+      const key=`${item.date}:${template.id}`,slot=(slots.get(key)||0)+1;slots.set(key,slot);
+      for(const warning of checks.warnings)warnings.push({...item,ruleCode:warning.ruleCode,message:warning.message});
+      const approved=body.publish&&body.approveWarnings&&checks.warnings.length>0;
+      await tx.workforceScheduleAssignment.create({data:{scheduleId:schedule.id,date,shiftTemplateId:template.id,employeeId:employee.id,slot,
+        warningState:!checks.warnings.length?"OK":approved?"APPROVED_EXCEPTION":"NEEDS_APPROVAL",
+        ...(checks.warnings.length?{warningJson:approved?{warnings:checks.warnings,approvedRuleCodes:[...new Set(checks.warnings.map(row=>row.ruleCode))],approvedBy:req.user.id,approvedAt:new Date().toISOString(),reason:body.reason}:checks.warnings}:{})}});
+    }
+    const draft=await readWorkforceScheduleForValidation(context,schedule.id,{db:tx});
+    const validation=await readWorkforceScheduleValidation(context,draft,{db:tx,employeeLoader:async(_,id)=>people.get(id)});
+    const plain=row=>({ruleCode:row.ruleCode,message:row.message,date:row.date,employeeId:row.employeeId}),unique=rows=>[...new Map(rows.map(row=>[JSON.stringify(row),row])).values()];
+    const result={blocked,warnings,errors:unique(validation.errors.map(plain)),approvals:unique(validation.approvals.map(plain)),replaces:existing.map(row=>({status:row.status,version:row.version}))};
+    if(body.dryRun)throw new WeekPreview({...result,canSave:!blocked.length,canPublish:!blocked.length&&!result.errors.length&&!result.approvals.length});
+    if(blocked.length)throw Object.assign(new Error(`${blocked.length} βάρδιες δεν επιτρέπονται: ${blocked[0].message} Δεν αποθηκεύτηκε τίποτα.`),{status:409});
+    await audit(tx,req,{...scope,action:"WORKFORCE_SCHEDULE_CREATED",entityType:"WORKFORCE_SCHEDULE",entityId:draft.id,after:draft,reason:body.reason});
+    if(!body.publish)return {item:draft,...result};
+    if(result.errors.length||result.approvals.length)throw Object.assign(new Error(`Δεν δημοσιεύεται: ${(result.errors[0]||result.approvals[0]).message} Δεν αποθηκεύτηκε τίποτα.`),{status:409});
+    const now=new Date(),item=await tx.workforceSchedule.update({where:{id:draft.id},data:{status:"PUBLISHED",approvedByUserId:req.user.id,approvedAt:now,publishedAt:now,lockedAt:now},include:scheduleInclude});
+    await audit(tx,req,{...scope,action:"WORKFORCE_SCHEDULE_PUBLISHED",entityType:"WORKFORCE_SCHEDULE",entityId:item.id,before:{status:"DRAFT"},after:item,reason:body.reason});
+    await publishScheduleToStoreChat(tx,req,context,item);
+    return {item,...result};
+  },{timeout:30000,maxWait:10000});
+  try{const {item,...result}=await run();res.status(201).json({schedule:{id:item.id,status:item.status,version:item.version,periodStart:iso(item.periodStart),periodEnd:iso(item.periodEnd),assignments:item.assignments.length},...result})}
+  catch(error){if(error instanceof WeekPreview)return res.json({dryRun:true,periodStart:iso(start),periodEnd:iso(end),...error.result});throw error}
+}catch(error){if(String(error?.code||"").startsWith("SCHEDULE_"))return res.status(error.status).json({error:error.message,code:error.code});next(error)}});
 
 router.get("/editor-options",async(req,res,next)=>{try{
   const context=await contextFor(req);
