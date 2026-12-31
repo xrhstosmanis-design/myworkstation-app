@@ -15,6 +15,8 @@ const args={domain:'TRANSFERS_TO_OWNER',from:'2026-10-01',to:'2026-10-15',query:
 const row=(extra={})=>({id:'one',companyId:'co',storeId:'store',recordedAt:new Date('2026-10-02T10:00:00Z'),recordType:'TRANSFER_OUT',label:'Ταμείο → Ιδιοκτήτης · παράδοση',amount:'20.10',operatorName:'Χειριστής',reversedAt:null,password:'SECRET',attachmentData:'SECRET',...extra});
 const read=(rows=[row()],a=args)=>readAssistantBusiness(a,scope,{db:{$queryRaw:async()=>rows},now});
 const response={response:{ok:true},raw:{status:'completed',output_text:JSON.stringify({answer:'BUSINESS_SNAPSHOT wrong cash',highlights:[],limitations:''})}};
+// Tests that read the real clock need a start date before today in every month of the year.
+const lastMonth=()=>{const d=new Date(Date.now()-30*86400000);return `${d.getUTCDate()}/${d.getUTCMonth()+1}/${d.getUTCFullYear()}`};
 test('business filters reject model scope, invalid calendar, mutation and unknown domains',()=>{
  for(const a of [{...args,companyId:'x'},{...args,domain:'DELETE'},{...args,from:null,to:null},{...args,from:'2026-02-30'},{...args,to:'2026-09-01'},{...args,from:'2024-01-01'},{...args,domain:'STAFF'}])assert.equal(businessArguments.safeParse(a).success,false);
  assert.equal(businessArguments.safeParse({...args,domain:'STAFF',from:null,to:null}).success,true);
@@ -59,7 +61,7 @@ test('exact transfer dispatch reads once without asking AI to infer dates/counts
  const out=await runOwnerAssistant({prompt:'fixture',question,tools:[businessTool],cashTool,now,readBusiness:async a=>{calls++;assert.deepEqual(a,args);return read()},requestProvider:()=>assert.fail('no model call needed for exact recorded count')});
  assert.equal(calls,1);assert.equal(out.reads[0].name,'business_records');const text=presentAssistantAnswer({...response.raw,evidence:out.evidence});assert.match(text.answer,/20,10/);assert.doesNotMatch(text.answer,/BUSINESS_SNAPSHOT|cash_details/);
  const tables=assistantReportTables(out.evidence);assert.equal(tables[0].rows[0][3],20.1);assert.match(tables[0].rows[0][1],/ιδιοκτήτη/);
- const noRead=checkedBusinessAnswer(question,{answer:'no transfers because no snapshot'},[]);assert.match(noRead.answer,/Δεν διαβάστηκε/);
+ const noRead=checkedBusinessAnswer(`μεταφορες στον ιδιοκτητη απο ${lastMonth()} εως σημερα`,{answer:'no transfers because no snapshot'},[]);assert.match(noRead.answer,/Δεν διαβάστηκε/);
 });
 test('provider cannot switch requested domain, dates, arbitrary scope or unrelated cash tool',async()=>{
  const question='μεταφορές στον ιδιοκτήτη από Λεωνίδα 1/10 έως σήμερα';
@@ -73,7 +75,7 @@ test('Platform replay/ask retains selected store and reauthorizes before and aft
 });
 test('Owner business source rechecks domain module and personnel package; denial prevents source read',async()=>{
  let result,reads=0,modules=[];const handlers=createOwnerAssistantHandlers({authorize:async(req,o)=>{modules.push(o.requiredModules);return scope},readBusiness:async()=>{reads++;return read()},requestProvider:()=>assert.fail('direct transfer uses source')});
- await handlers.ask({body:{question:'μεταφορές στον ιδιοκτήτη από 1/10 έως σήμερα'}},{json:v=>result=v},e=>{throw e});assert.equal(reads,1);assert.ok(modules.filter(m=>m.includes('CASH_CONTROL')).length>=4);assert.equal(result.evidence[0].kind,'business_records');
- let error;const limited=createOwnerAssistantHandlers({authorize:async(req,o)=>{if(o.requiredModules.includes('CASH_CONTROL'))throw Object.assign(Error('disabled'),{status:403,code:'MODULE_DISABLED'});return scope},readBusiness:()=>assert.fail(),requestProvider:()=>assert.fail()});await limited.ask({body:{question:'μεταφορές στον ιδιοκτήτη από 1/10 έως σήμερα'}},{},e=>error=e);assert.equal(error.status,403);
+ await handlers.ask({body:{question:`μεταφορές στον ιδιοκτήτη από ${lastMonth()} έως σήμερα`}},{json:v=>result=v},e=>{throw e});assert.equal(reads,1);assert.ok(modules.filter(m=>m.includes('CASH_CONTROL')).length>=4);assert.equal(result.evidence[0].kind,'business_records');
+ let error;const limited=createOwnerAssistantHandlers({authorize:async(req,o)=>{if(o.requiredModules.includes('CASH_CONTROL'))throw Object.assign(Error('disabled'),{status:403,code:'MODULE_DISABLED'});return scope},readBusiness:()=>assert.fail(),requestProvider:()=>assert.fail()});await limited.ask({body:{question:`μεταφορές στον ιδιοκτήτη από ${lastMonth()} έως σήμερα`}},{},e=>error=e);assert.equal(error.status,403);
  const staff={...args,domain:'STAFF',from:null,to:null};const denied=createOwnerAssistantHandlers({authorize:async()=>scope,authorizePersonnel:async()=>{throw Object.assign(Error('package'),{status:403})},readBusiness:()=>assert.fail(),requestProvider:async()=>({response:{ok:true},raw:{output:[{type:'function_call',call_id:'c',name:'business_records',arguments:JSON.stringify(staff)}]}})});await denied.ask({body:{question:'λίστα προσωπικού'}},{},e=>error=e);assert.equal(error.status,403);
 });

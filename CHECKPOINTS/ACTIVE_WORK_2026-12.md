@@ -42,6 +42,10 @@ Branch `fix/mydata-draft-null-supplier-20261230`. Αχαρνών 309, DS MP CONS
 
 Branch `fix/expense-mydata-amounts-20261230`. ΠΑΝΟΡΜΟΥ Αύγουστος–Οκτώβριος. LAB NOT TESTED. [Checkpoint](CHANGES/2026-12-30-bulk-past-invoices.md)
 
+## 31/12/2026 — Τεστ με ημερομηνία νέου έτους · ASSIGNED Claude · AWAITING CI
+
+Branch `fix/new-year-test-dates-20261231`. [Checkpoint](CHANGES/2026-12-31-new-year-test-dates.md)
+
 ## 30/12/2026 — impact με μία στήλη έκπτωσης, TEM/KIB (ΚΑΛΑΜΑΙΑ) · ASSIGNED Claude · AWAITING LAB
 
 Branch `claude/impact-one-discount-1798615028`. Κυλικείο ΚΑΤ, 099913190 1ΠΠΛ 86141. [Checkpoint](CHANGES/2026-12-30-impact-one-discount.md)
