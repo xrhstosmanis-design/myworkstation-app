@@ -1628,3 +1628,6 @@ Owner: σελίδα Claude. Branch `feat/invoicepass-samecard-20261231`. Λεπ�
 
 ## 31/12/2026 — POS-VOICE-QUANTITY-01 · ASSIGNED /root · AWAITING LAB
 Φωνητική ποσότητα ανά γραμμή καλαθιού στο POS (branch `feat/pos-voice-quantity-20261231`). Checkpoint: CHECKPOINTS/CHANGES/2026-12-31-pos-voice-quantity.md.
+
+## 31/12/2026 — POS-VOICE-QUANTITY-01 · ενημέρωση ένδειξης φωνής · ASSIGNED /root · AWAITING LAB
+Νέα ένδειξη «άκουσα …» δίπλα από τη φωνή ποσότητας, για διάγνωση στο LAB (PR #5203). Checkpoint: CHECKPOINTS/CHANGES/2026-12-31-pos-voice-quantity.md.
