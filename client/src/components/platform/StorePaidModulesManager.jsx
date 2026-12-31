@@ -1,6 +1,7 @@
 import React,{useEffect,useRef,useState} from "react";
 import {Save,X} from "lucide-react";
 import ClaudeStoreControls from "./ClaudeStoreControls.jsx";
+import {initialSetupFee} from "./store-module-pricing.js";
 import "./store-paid-modules.css";
 
 // Super Admin: χρεώσιμα modules ανά κατάστημα (ενεργοποίηση, μηνιαία τιμή, ημερομηνίες).
@@ -25,7 +26,7 @@ export default function StorePaidModulesManager({company,store,request,onClose})
       startsAt:dateInput(module.startsAt),
       endsAt:dateInput(module.endsAt),
       notes:module.notes||"",
-      setupFee:module.setupFeeEur!==undefined?String(module.pricingPlans?(module.configured&&Number(module.monthlyPrice)>0?0:module.setupFeeEur):module.setupFeeEur):"",
+      setupFee:initialSetupFee(module),
       ...(module.pricingPlans&&!module.configured?{monthlyPrice:"0"}:{})
     }])));
   };

@@ -1580,3 +1580,7 @@ Owner: σελίδα Claude. Branch `feat/invoicepass-front-20261231`. Λεπτο
 ## 31/12/2026 — InvoicePass: δεν ρωτά για τεμάχια που έβαλε το ίδιο · CODE / AWAITING CI · LAB NOT TESTED
 
 Owner: σελίδα Claude. Branch `feat/invoicepass-no-ask-auto-20261231`. Λεπτομέρειες: `CHECKPOINTS/CHANGES/2026-12-31-invoicepass-no-ask-auto.md`.
+
+## 31/12/2026 — Claude module: τα 0 € δεν γίνονται ξανά 1.500 € · CODE / AWAITING CI · LAB NOT TESTED
+
+Owner: σελίδα Claude (module). Branch `fix/claude-setup-fee-prefill`. Λεπτομέρειες: `CHECKPOINTS/CHANGES/2026-12-31-claude-setup-fee-prefill.md`.
