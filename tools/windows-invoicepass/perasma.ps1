@@ -71,6 +71,9 @@ public static class IpWin2 {
     mouse_event(2, 0, 0, 0, UIntPtr.Zero); System.Threading.Thread.Sleep(60); mouse_event(4, 0, 0, 0, UIntPtr.Zero);
     System.Threading.Thread.Sleep(300); return true;
   }
+  // Το παράθυρο που φαίνεται σε ένα σημείο της οθόνης
+  [DllImport("user32.dll")] static extern IntPtr GetAncestor(IntPtr h, uint f);
+  public static IntPtr At(int x, int y) { var p = new POINT(); p.X = x; p.Y = y; return GetAncestor(WindowFromPoint(p), 2); }
   public static bool ClickPid(uint pid, int x, int y) {
     var p = new POINT(); p.X = x; p.Y = y;
     if (Pid(WindowFromPoint(p)) != pid) return false;
@@ -141,12 +144,14 @@ function Field($kids, [string]$label) {
   return $e[0]
 }
 
+# Ποιο παράθυρο σκεπάζει το σημείο, για να ξέρει ο χρήστης τι να κλείσει
+function Over-Name([int]$x, [int]$y) { $h = [IpWin2]::At($x, $y); $p = Get-Process -Id ([int][IpWin2]::Pid($h)) -ErrorAction SilentlyContinue; return "«$([IpWin2]::Text($h))» του προγράμματος $(if ($p) { $p.ProcessName })." }
 function Type-In($win, $field, [string]$text, [string]$after) {
   # Αν μια ειδοποίηση των Windows πάρει για λίγο τον κέρσορα, ξαναπροσπαθεί. Δεν γράφει ποτέ αν δεν είναι στο σωστό πεδίο.
   $in = $false; $why = ''
-  for ($n = 0; $n -lt 5 -and -not $in; $n++) {
+  for ($n = 0; $n -lt 15 -and -not $in; $n++) {
     if ($n) { Start-Sleep -Milliseconds 1200; $null = [IpWin2]::Front($win) }
-    if (-not [IpWin2]::Click($field.H, [int](($field.L + $field.R) / 2), [int](($field.T + $field.B) / 2))) { $why = 'Κάτι είναι πάνω από το πεδίο.'; continue }
+    if (-not [IpWin2]::Click($field.H, [int](($field.L + $field.R) / 2), [int](($field.T + $field.B) / 2))) { $why = "Κάτι είναι πάνω από το πεδίο: $(Over-Name ([int](($field.L + $field.R) / 2)) ([int](($field.T + $field.B) / 2)))"; continue }
     if ($n) { Start-Sleep -Milliseconds 300 }
     $fg = [IpWin2]::GetForegroundWindow()
     $in = $fg -eq $win -and [IpWin2]::Focus($win) -eq $field.H
