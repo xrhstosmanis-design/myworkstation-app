@@ -11,7 +11,27 @@ export const READ_INDEXES=Object.freeze([
     on:`("storeId","productId") WHERE "movementType"='PURCHASE_PACK_CORRECTION'`},
   // 30/12/2026: κάθε έλεγχος προχείρου ψάχνει το myDATA του· χωρίς ευρετήριο ξεδιπλώνεται όλο το XML του καταστήματος (~1 δευτ. ανά πρόχειρο).
   {name:'MyDataInboundDocument_draft_order_idx',table:'MyDataInboundDocument',
-    on:`(("rawPayload"->>'mydataDraftOrderId')) WHERE "rawPayload"->>'mydataDraftOrderId' IS NOT NULL`}
+    on:`(("rawPayload"->>'mydataDraftOrderId')) WHERE "rawPayload"->>'mydataDraftOrderId' IS NOT NULL`},
+  // 30/12/2026: ερωτήματα που διάβαζαν ολόκληρο πίνακα κάθε φορά. Μόνο ευρετήρια· κανένα ερώτημα ή αποτέλεσμα δεν αλλάζει.
+  // Ταμειακή: ερώτηση για ανοιχτή εντολή κάθε λίγα δευτερόλεπτα, ενώ σχεδόν όλες οι γραμμές είναι κλειστές.
+  {name:'FtextCashRequest_open_terminal_idx',table:'FtextCashRequest',
+    on:`("companyId","storeId","terminalPos") WHERE "status"<>'SALE_COMMITTED'`},
+  {name:'FtextCashRequest_effective_receipt_idx',table:'FtextCashRequest',
+    on:`("storeId","serialNumber",(COALESCE("checkoutJson"->'ftextLateCashReceipt'->'result'->>'dayId',"result"->>'dayId')),(COALESCE("checkoutJson"->'ftextLateCashReceipt'->'result'->>'dayCounter',"result"->>'dayCounter'))) WHERE "status" IN ('CONFIRMED','SALE_COMMITTED')`},
+  {name:'FtextCashRequest_sale_idx',table:'FtextCashRequest',
+    on:`("saleId") WHERE "saleId" IS NOT NULL`},
+  {name:'CloudAudit_ftext_status_request_idx',table:'CloudAudit',
+    on:`(("details"->>'requestId')) WHERE "eventType"='FTEXT_STATUS_REPORTED'`},
+  // Επιστροφές ταμείου: ο λόγος και ο χειριστής κάθε πώλησης.
+  {name:'PosSaleActionAudit_sale_idx',table:'PosSaleActionAudit',
+    on:`("saleId") WHERE "saleId" IS NOT NULL`},
+  // Λίστα τιμολογίων αγορών και InvoicePass: το παραστατικό, η ανάγνωση και το myDATA κάθε τιμολογίου.
+  {name:'PurchaseDocument_purchase_order_idx',table:'PurchaseDocument',
+    on:`("purchaseOrderId") WHERE "purchaseOrderId" IS NOT NULL`},
+  {name:'AiReaderJob_purchase_document_idx',table:'AiReaderJob',
+    on:`("purchaseDocumentId") WHERE "purchaseDocumentId" IS NOT NULL`},
+  {name:'MyDataInboundDocument_draft_document_idx',table:'MyDataInboundDocument',
+    on:`(("rawPayload"->>'mydataDraftDocumentId')) WHERE "rawPayload"->>'mydataDraftDocumentId' IS NOT NULL`}
 ]);
 
 export async function ensureReadIndexes(db,{indexes=READ_INDEXES,log=console}={}){
