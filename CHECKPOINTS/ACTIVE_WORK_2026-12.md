@@ -1601,3 +1601,7 @@ Owner: σελίδα Claude. Branch `feat/invoicepass-search-20261231`. Λεπτ�
 ## 31/12/2026 — myDATA: παρόμοιο παραστατικό με άλλο ΜΑΡΚ δεν σταματά το πρόχειρο · MERGED #5191
 
 Owner: σελίδα Claude (Πανόρμου). Η εγγραφή έλειπε από το #5191. Λεπτομέρειες: `CHECKPOINTS/CHANGES/2026-12-31-mydata-different-mark.md`.
+
+## 31/12/2026 — InvoicePass 1.28: ο φακός βάζει την κάρτα χωρίς λίστα · CODE / AWAITING CI · LAB NOT TESTED
+
+Owner: σελίδα Claude. Branch `feat/invoicepass-lens-direct-20261231`. Λεπτομέρειες: `CHECKPOINTS/CHANGES/2026-12-31-invoicepass-lens-direct.md`.

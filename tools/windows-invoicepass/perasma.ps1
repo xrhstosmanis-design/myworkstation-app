@@ -649,6 +649,8 @@ function Search-Item($win, [int]$procId, $line) {
   $w = $null
   for ($i = 0; $i -lt 24 -and -not $w; $i++) {
     Start-Sleep -Milliseconds 500; $new = Fresh $procId $before
+    # Όταν το όνομα ταιριάζει σε ένα μόνο είδος, ο φακός βάζει την κάρτα κατευθείαν στη φόρμα, χωρίς λίστα (Βούλα 31/12/2026)
+    if (-not $new.Count) { $c = Card ([IpWin2]::Kids($win)); if ($c -and (Card-Fits $c.Name $line)) { $line | Add-Member -NotePropertyName Card -NotePropertyValue $c.Name -Force; Log "Κάρτα: $($c.Text)"; return $true } }
     # Το πρώτο κλικ μπορεί να χαθεί, όσο η φόρμα φεύγει από το πεδίο: ένα δεύτερο, μόνο αν δεν άνοιξε τίποτα
     if ($i -eq 11 -and -not $new.Count) { $null = [IpWin2]::Front($win); $null = [IpWin2]::ClickPid([uint32]$procId, [int](($lens.L + $lens.R) / 2), [int](($lens.T + $lens.B) / 2)) }
     if ($new.Count -gt 1 -or ($new.Count -and $i -gt 4 -and -not @([IpWin2]::Kids($new[0]) | Where-Object { $_.Text.Trim() -eq 'Αναζήτηση είδους' }).Count)) { foreach ($n in $new) { Describe $n }; throw 'Ο φακός άνοιξε άλλο παράθυρο. Δεν απάντησα.' }
