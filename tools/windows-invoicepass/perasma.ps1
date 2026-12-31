@@ -71,6 +71,13 @@ public static class IpWin2 {
     mouse_event(2, 0, 0, 0, UIntPtr.Zero); System.Threading.Thread.Sleep(60); mouse_event(4, 0, 0, 0, UIntPtr.Zero);
     System.Threading.Thread.Sleep(300); return true;
   }
+  // Βάζει τον κέρσορα σε πεδίο χωρίς ποντίκι, για όταν ένα ξένο παράθυρο το σκεπάζει
+  [DllImport("user32.dll")] static extern IntPtr SetFocus(IntPtr h);
+  public static bool Enter(IntPtr h) {
+    uint p, me = GetCurrentThreadId(), t = GetWindowThreadProcessId(h, out p); if (t == 0 || !IsWindowVisible(h) || !IsWindowEnabled(h)) return false;
+    bool on = t != me && AttachThreadInput(me, t, true); try { SetFocus(h); } finally { if (on) AttachThreadInput(me, t, false); }
+    System.Threading.Thread.Sleep(300); return Focus(h) == h;
+  }
   // Το παράθυρο που φαίνεται σε ένα σημείο της οθόνης
   [DllImport("user32.dll")] static extern IntPtr GetAncestor(IntPtr h, uint f);
   public static IntPtr At(int x, int y) { var p = new POINT(); p.X = x; p.Y = y; return GetAncestor(WindowFromPoint(p), 2); }
@@ -151,7 +158,10 @@ function Type-In($win, $field, [string]$text, [string]$after) {
   $in = $false; $why = ''
   for ($n = 0; $n -lt 15 -and -not $in; $n++) {
     if ($n) { Start-Sleep -Milliseconds 1200; $null = [IpWin2]::Front($win) }
-    if (-not [IpWin2]::Click($field.H, [int](($field.L + $field.R) / 2), [int](($field.T + $field.B) / 2))) { $why = "Κάτι είναι πάνω από το πεδίο: $(Over-Name ([int](($field.L + $field.R) / 2)) ([int](($field.T + $field.B) / 2)))"; continue }
+    $got = $false; foreach ($at in 0.5, 0.15, 0.85) { if ([IpWin2]::Click($field.H, [int]($field.L + $at * ($field.R - $field.L)), [int](($field.T + $field.B) / 2))) { $got = $true; break } }
+    # Σκεπασμένο: γράφει μόνο αν το παράθυρο είναι μπροστά και ο κέρσορας μπήκε στο ίδιο πεδίο
+    if (-not $got -and [IpWin2]::GetForegroundWindow() -eq $win) { $over = Over-Name ([int](($field.L + $field.R) / 2)) ([int](($field.T + $field.B) / 2)); $got = [IpWin2]::Enter($field.H); if ($got) { Log "   (το πεδίο ήταν σκεπασμένο: $over Μπήκα χωρίς ποντίκι)" } }
+    if (-not $got) { $why = "Κάτι είναι πάνω από το πεδίο: $(Over-Name ([int](($field.L + $field.R) / 2)) ([int](($field.T + $field.B) / 2)))"; continue }
     if ($n) { Start-Sleep -Milliseconds 300 }
     $fg = [IpWin2]::GetForegroundWindow()
     $in = $fg -eq $win -and [IpWin2]::Focus($win) -eq $field.H
@@ -649,6 +659,8 @@ function Search-Item($win, [int]$procId, $line) {
   $w = $null
   for ($i = 0; $i -lt 24 -and -not $w; $i++) {
     Start-Sleep -Milliseconds 500; $new = Fresh $procId $before
+    # Όταν το όνομα ταιριάζει σε ένα μόνο είδος, ο φακός βάζει την κάρτα κατευθείαν στη φόρμα, χωρίς λίστα (Βούλα 31/12/2026)
+    if (-not $new.Count) { $c = Card ([IpWin2]::Kids($win)); if ($c -and (Card-Fits $c.Name $line)) { $line | Add-Member -NotePropertyName Card -NotePropertyValue $c.Name -Force; Log "Κάρτα: $($c.Text)"; return $true } }
     # Το πρώτο κλικ μπορεί να χαθεί, όσο η φόρμα φεύγει από το πεδίο: ένα δεύτερο, μόνο αν δεν άνοιξε τίποτα
     if ($i -eq 11 -and -not $new.Count) { $null = [IpWin2]::Front($win); $null = [IpWin2]::ClickPid([uint32]$procId, [int](($lens.L + $lens.R) / 2), [int](($lens.T + $lens.B) / 2)) }
     if ($new.Count -gt 1 -or ($new.Count -and $i -gt 4 -and -not @([IpWin2]::Kids($new[0]) | Where-Object { $_.Text.Trim() -eq 'Αναζήτηση είδους' }).Count)) { foreach ($n in $new) { Describe $n }; throw 'Ο φακός άνοιξε άλλο παράθυρο. Δεν απάντησα.' }
