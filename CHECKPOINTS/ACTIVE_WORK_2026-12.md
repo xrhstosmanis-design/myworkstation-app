@@ -1605,3 +1605,7 @@ Owner: σελίδα Claude (Πανόρμου). Η εγγραφή έλειπε α
 ## 31/12/2026 — InvoicePass 1.28: ο φακός βάζει την κάρτα χωρίς λίστα · CODE / AWAITING CI · LAB NOT TESTED
 
 Owner: σελίδα Claude. Branch `feat/invoicepass-lens-direct-20261231`. Λεπτομέρειες: `CHECKPOINTS/CHANGES/2026-12-31-invoicepass-lens-direct.md`.
+
+## 31/12/2026 — InvoicePass 1.29: πεδίο που το σκεπάζει ξένο παράθυρο · CODE / AWAITING CI · LAB NOT TESTED
+
+Owner: σελίδα Claude. Branch `feat/invoicepass-focus-20261231`. Λεπτομέρειες: `CHECKPOINTS/CHANGES/2026-12-31-invoicepass-covered-field.md`.
