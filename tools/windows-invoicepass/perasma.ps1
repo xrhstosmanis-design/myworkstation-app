@@ -451,7 +451,9 @@ function Name-Fits([string]$a, [string]$b) {
 }
 function Lines-Of($win) { return , @((Grid $win 'Ποσότητα') | Where-Object { $_.Cells.ContainsKey('Περιγραφή') } | ForEach-Object { $_.Cells }) }
 function Line-Hit($rows, $line) { return , @($rows | Where-Object { (Plain "$($_['Περιγραφή'])") -eq (Plain $(if ($line.Card) { $line.Card } else { $line.Name })) }) }
-function Line-Good($r, $line) { return ((Num $r['Ποσότητα']) -eq [decimal]$line.Qty -and [Math]::Abs((Num $r['Σύνολο']) - [decimal]$line.Total) -le [decimal]0.01) }
+# Κιλά με τρία δεκαδικά: η λίστα του Kiosk Manager δείχνει δύο. Μόνο τότε δέχεται διαφορά κάτω από 0,01, και το σύνολο πρέπει πάντα να συμφωνεί.
+function Qty-Good($shown, [decimal]$qty) { if ($null -eq $shown) { return $false }; if ($shown -eq $qty) { return $true }; return ([decimal]::Truncate($qty * 100) -ne $qty * 100 -and [Math]::Abs($shown - $qty) -lt [decimal]0.01) }
+function Line-Good($r, $line) { return ((Qty-Good (Num $r['Ποσότητα']) ([decimal]$line.Qty)) -and [Math]::Abs((Num $r['Σύνολο']) - [decimal]$line.Total) -le [decimal]0.01) }
 
 function Has-Name([string]$text, [string]$name) { return (' ' + (Plain $text) + ' ').Contains(' ' + (Plain $name) + ' ') }
 
@@ -957,7 +959,7 @@ function Add-Line($win, [int]$procId, $line) {
     }
     if ($rows.Count -eq $count + 1) {
       $hit = Line-Hit $rows $line
-      if ($hit.Count -ne 1 -or -not (Line-Good $hit[0] $line)) { throw "$($line.Name): η γραμμή που μπήκε δεν έχει το σωστό όνομα ή τα σωστά ποσά." }
+      if ($hit.Count -ne 1 -or -not (Line-Good $hit[0] $line)) { throw "$($line.Name): η γραμμή που μπήκε δεν έχει το σωστό όνομα ή τα σωστά ποσά. Περίμενα $($line.Qty) τεμ. και $($line.Total) €. Βρήκα $($hit.Count) γραμμές$(if ($hit.Count) { ": $($hit[0]['Ποσότητα']) τεμ. και $($hit[0]['Σύνολο']) €" })." }
       Log "ΜΠΗΚΕ: $($hit[0]['ΚΩΔ']) $($hit[0]['Περιγραφή']) | $($line.Qty) τεμ. | $(Dec (Num $hit[0]['Σύνολο'])) €" 'Green'
       Note-Rise $hit[0] $line $oldCost
       Sync-Code $win $procId $line $hit[0]
