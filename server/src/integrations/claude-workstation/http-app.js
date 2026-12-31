@@ -22,6 +22,7 @@ const toolError = error => {
   const text = code === 'MWS_INVALID_ARGUMENTS' ? 'Μη έγκυρα στοιχεία αιτήματος (ένα από storeId/storeIds/all, ημερομηνίες YYYY-MM-DD, έως 62 ημέρες ή 31 για συμφωνία).'
     : code === 'MWS_STORE_REQUIRED' ? 'Χρειάζεται κατάστημα (storeId από το mws_who_am_i).'
     : code === 'MWS_RESULT_TOO_LARGE' ? 'Το αποτέλεσμα είναι πολύ μεγάλο. Ζήτησε μικρότερο διάστημα ή πιο στενό φίλτρο.'
+    : code === 'MWS_BUSY' ? 'Τρέχουν ήδη άλλες βαριές αναφορές. Ζήτησε τες μία μία και δοκίμασε ξανά σε ένα λεπτό.'
     : code === 'MWS_UNKNOWN_TOOL' ? 'Άγνωστο εργαλείο.'
     : code === 'MWS_SMTP_NOT_CONFIGURED' ? 'Η αποστολή email δεν είναι ρυθμισμένη στον server.'
     : code === 'MWS_TOO_MANY_RECIPIENTS' ? 'Πάνω από 100 παραλήπτες. Επίλεξε συγκεκριμένους (only).'

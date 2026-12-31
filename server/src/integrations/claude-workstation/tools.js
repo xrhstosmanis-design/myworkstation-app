@@ -1,4 +1,5 @@
 import {fail} from './errors.js';
+import {runGated} from './heavy-gate.js';
 import {TOOL_PERMISSIONS, UNGROUPED_TOOLS, permissionReason, permissionName, usageDetails} from './store-controls.js';
 import {usageTools} from './usage-tools.js';
 import {requestedStoreIds, MODULE_INACTIVE_REASON, STAFF_NOT_ALLOWED_REASON, claudeEnabledFor} from './module-gate.js';
@@ -161,7 +162,7 @@ async function runClaudeTool(grant, name, args, ctx) {
   // Η προετοιμασία θυμάται ποιο εργαλείο και ποια καταστήματα την έφτιαξαν, για νέο έλεγχο στην εκτέλεση.
   const scoped = ctx.confirmations ? {...ctx, confirmations: {...ctx.confirmations,
     create: (g, item) => ctx.confirmations.create(g, {...item, tool: name, stores: [...new Set([...ids, ...(item.storeId ? [item.storeId] : [])])]})}} : ctx;
-  const result = await tool.run(grant, args ?? {}, scoped);
+  const result = await runGated(name, () => tool.run(grant, args ?? {}, scoped), ctx.heavyGate);
   if (name === 'mws_who_am_i' && Array.isArray(result?.stores)) {
     const on = await claudeEnabledFor(grant, ctx, result.stores.map(s => s.storeId));
     const policy = grant.kind === 'SUPER_ADMIN' ? {} : {usagePolicy: MWS_USAGE_POLICY};
