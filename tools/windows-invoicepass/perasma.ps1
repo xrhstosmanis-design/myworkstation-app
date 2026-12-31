@@ -727,7 +727,13 @@ function Twin-Pick($cells, $line, [string]$bc) {
 # Δύο κάρτες με ακριβώς το ίδιο όνομα στην ίδια λίστα (Βούλα 31/12/2026, VF PLUS 104385): πρώτα αυτή με τον εσωτερικό κωδικό του είδους, αλλιώς η μόνη με αρνητική αποθήκη, από όπου φεύγουν οι πωλήσεις. Αν δεν ξεχωρίζει, καμία.
 function Same-Pick($hits, $line) {
   $hits = @($hits); $inner = @(@($line.Barcodes) | Where-Object { "$_".Trim() -and (Plain "$_") -ne (Plain ([string]$line.Name)) -and "$_" -notmatch '^\d{8,14}$' })
-  if ($inner.Count) { $own = @($hits | Where-Object { "$($_.Cells['Εσωτ. κωδικός'])".Trim() -eq "$($inner[0])".Trim() }); if ($own.Count -eq 1) { return , $own } }
+  if ($inner.Count) { $own = @($hits | Where-Object { "$($_.Cells['Εσωτ. κωδικός'])".Trim() -eq "$($inner[0])".Trim() }); if ($own.Count -eq 1) { return , $own }; if ($own.Count) { $hits = $own } }
+  # Η «Αναζήτηση είδους» δείχνει την ίδια κάρτα μία φορά για κάθε κωδικό τιμολογίου της (Βούλα 31/12/2026): ίδιος εσωτερικός κωδικός και ίδια λιανική είναι μία κάρτα. Προτιμά τη γραμμή με τον κωδικό του τιμολογίου.
+  $keys = @($hits | ForEach-Object { "$($_.Cells['Εσωτ. κωδικός'])".Trim() + '|' + "$($_.Cells['Λιανική'])".Trim() } | Select-Object -Unique)
+  if ($keys.Count -eq 1 -and -not $keys[0].StartsWith('|')) {
+    $k = Code-Key "$($line.Code)"; $mine = @($hits | Where-Object { $k -and (Code-Key "$($_.Cells['κωδ τιμολογίου'])") -eq $k }); if (-not $mine.Count) { $mine = $hits }
+    Log "   Η ίδια κάρτα $($hits.Count) φορές στη λίστα (κωδικός $("$($hits[0].Cells['Εσωτ. κωδικός'])".Trim()))"; return , @($mine[0])
+  }
   $sold = @($hits | Where-Object { $n = Num "$($_.Cells['Αποθήκη'])"; $null -ne $n -and $n -lt 0 }); if ($sold.Count -eq 1) { return , $sold }
   return , $hits
 }
