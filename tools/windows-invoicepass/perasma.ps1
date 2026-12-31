@@ -255,7 +255,16 @@ function Open-Tool($main, [int]$procId, [scriptblock]$find, [string]$pattern, [s
 function Set-Date($win, $pick, [DateTime]$date, [double]$at = 0.30) {
   if (-not [IpWin2]::Front($win)) { throw 'Δεν ήρθε μπροστά το παράθυρο.' }
   $x = [int]($pick.L + $at * ($pick.R - $pick.L)); $y = [int](($pick.T + $pick.B) / 2)
-  if (-not [IpWin2]::Click($pick.H, $x, $y)) { throw 'Κάτι είναι πάνω από την ημερομηνία.' }
+  $in = $false; $over = ''
+  for ($n = 0; $n -lt 8 -and -not $in; $n++) {
+    # Μια επεξήγηση ή ειδοποίηση σβήνει μόνη της όταν φύγει το ποντίκι από πάνω
+    if ($n) { [Windows.Forms.Cursor]::Position = New-Object Drawing.Point 5, 5; Start-Sleep -Milliseconds 900; $null = [IpWin2]::Front($win) }
+    foreach ($up in 0, 0.25, -0.25) { if ([IpWin2]::Click($pick.H, $x, [int]($y + $up * ($pick.B - $pick.T)))) { $in = $true; break } }
+    if (-not $in) { $over = Over-Name $x $y }
+  }
+  # Σκεπασμένη: μπαίνει χωρίς ποντίκι. Πιο κάτω διαβάζει την ημερομηνία και σταματά αν δεν γράφτηκε σωστά
+  if (-not $in -and [IpWin2]::GetForegroundWindow() -eq $win) { $in = [IpWin2]::Enter($pick.H); if ($in) { Log "   (η ημερομηνία ήταν σκεπασμένη: $over Μπήκα χωρίς ποντίκι)" } }
+  if (-not $in) { throw "Κάτι είναι πάνω από την ημερομηνία: $over" }
   if ([IpWin2]::GetForegroundWindow() -ne $win -or [IpWin2]::Focus($win) -ne $pick.H) { throw 'Ο κέρσορας δεν μπήκε στην ημερομηνία.' }
   foreach ($part in 'dd', 'MM', 'yyyy') {
     [Windows.Forms.SendKeys]::SendWait($date.ToString($part)); Start-Sleep -Milliseconds 200
