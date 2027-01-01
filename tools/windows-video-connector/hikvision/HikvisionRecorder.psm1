@@ -358,6 +358,7 @@ function Watch-HikvisionZones([hashtable]$Context,[scriptblock]$OnZone,[hashtabl
           foreach ($alert in @(Read-HikvisionZoneAlerts $text)) {
             # Every camera reports motion. Only the cameras chosen in MyWorkStation count.
             if (@($Status.Cameras) -notcontains [string]$alert.Channel) { continue }
+            if ($Status.ContainsKey('Active')) { $Status.Active[[string]$alert.Channel]=[DateTime]::UtcNow }
             $now=$clock.Elapsed.TotalSeconds; $last=$seen[$alert.Channel]
             # The recorder repeats an active detection. One visit gives one message.
             $fresh=!$last -or (($now-$last.Active) -gt 20 -and ($now-$last.Sent) -gt 45)

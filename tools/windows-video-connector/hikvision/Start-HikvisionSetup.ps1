@@ -18,6 +18,16 @@ function Protect-Folder([string]$Path){
   & icacls.exe $Path /inheritance:r /grant:r '*S-1-5-18:(OI)(CI)F' '*S-1-5-32-544:(OI)(CI)F'|Out-Null
   if($LASTEXITCODE -ne 0){throw 'Δεν προστατεύτηκε ο φάκελος εγκατάστασης.'}
 }
+function Show-LiveScreen{
+  # The camera program answers 403 to anyone but the POS page. An answer means that the second screen can work on this PC.
+  for($attempt=0;$attempt -lt 20;$attempt++){
+    Start-Sleep -Seconds 2
+    try{[void](Invoke-WebRequest -UseBasicParsing -Uri 'http://127.0.0.1:17862/live' -TimeoutSec 3)}catch{
+      if($_.Exception.Response -and [int]$_.Exception.Response.StatusCode -eq 403){Write-Host 'Οθόνη καμερών: ΟΚ σε αυτό το PC' -ForegroundColor Green;return}
+    }
+  }
+  Write-Host 'Η οθόνη καμερών δεν απάντησε ακόμη. Τα μηνύματα και τα βίντεο δουλεύουν όπως πριν.' -ForegroundColor Yellow
+}
 function Explain([string]$Code){
   switch -Regex ($Code){
     'HIKVISION_AUTH_FAILED' {return 'Λάθος χρήστης ή κωδικός καταγραφικού.'}
@@ -42,7 +52,7 @@ try{
 
   $stage=Join-Path $env:ProgramData ('MyWorkStation-Hikvision-'+[Guid]::NewGuid().ToString('N'))
   New-Item -ItemType Directory -Path $stage|Out-Null;Protect-Folder $stage
-  $payload=@{'VideoConnector.ps1'='__CONNECTOR__';'HikvisionRecorder.psm1'='__RECORDER__';'HikvisionPreflight.psm1'='__PREFLIGHT__'}
+  $payload=@{'VideoConnector.ps1'='__CONNECTOR__';'HikvisionRecorder.psm1'='__RECORDER__';'HikvisionPreflight.psm1'='__PREFLIGHT__';'LiveView.psm1'='__LIVE__'}
   foreach($name in $payload.Keys){[IO.File]::WriteAllBytes((Join-Path $stage $name),[Convert]::FromBase64String($payload[$name]))}
 
   $ffmpeg=Join-Path $stage 'ffmpeg.exe';$installedFfmpeg=Join-Path $root 'ffmpeg.exe'
@@ -76,6 +86,7 @@ try{
       foreach($name in $payload.Keys){Copy-Item -LiteralPath (Join-Path $stage $name) -Destination $root -Force}
       Start-ScheduledTask -TaskName $taskName -TaskPath '\'
       Write-Host 'Η ΕΝΗΜΕΡΩΣΗ ΕΓΙΝΕ. Δεν χρειάζεται κωδικός σύνδεσης.' -ForegroundColor Green
+      Show-LiveScreen
       return
     }
   }
@@ -125,6 +136,7 @@ try{
   Start-ScheduledTask -TaskName $taskName -TaskPath '\'
   Write-Host ''
   Write-Host 'ΕΤΟΙΜΟ. Σε ένα λεπτό η σύνδεση φαίνεται ONLINE στο MyWorkStation.' -ForegroundColor Green
+  Show-LiveScreen
 }catch{Write-Host $_.Exception.Message -ForegroundColor Red}finally{
   $password=$null;$pairBody=$null
   if($stage){Remove-Item -LiteralPath $stage -Recurse -Force -ErrorAction SilentlyContinue}

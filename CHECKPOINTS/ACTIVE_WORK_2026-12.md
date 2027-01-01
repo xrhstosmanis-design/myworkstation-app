@@ -543,6 +543,10 @@ Branch `feat/store-email-20261225`. Αντικαθιστά το #4606. Κεντ�
 
 Σε PR, περιμένει ρητή έγκριση διαγραφής. Μετά: έλεγχος της γραμμής BACKUP_RETENTION και του backup της επόμενης νύχτας. Λεπτομέρειες: `CHECKPOINTS/CHANGES/2026-12-31-backup-retention.md`.
 
+## 01/01/2027 — Ζωντανές κάμερες ζώνης στη δεύτερη οθόνη · ASSIGNED Claude · AWAITING CI
+
+Branch `feat/zone-live-second-screen-20270101`. Αντικαθιστά το #5177. Έως 9 κάμερες μαζί, από το PC του καταστήματος. LAB NOT TESTED. [Checkpoint](CHANGES/2027-01-01-live-camera-second-screen.md)
+
 ## 24/12/2026 — POS: άσκοπες κλήσεις και σφάλματα που δεν φαίνονταν · ASSIGNED Claude · AWAITING CI
 
 Branch `fix/pos-needless-calls-20261224`. Τραπέζια χωρίς 403, ελαφρύτερος έλεγχος αρνητικού περιθωρίου, καταμέτρηση απορρίψεων ανά λεπτό. Κεντρικά, για όλα τα καταστήματα. Καλύπτει το #4677. [Checkpoint](CHANGES/2026-12-24-pos-needless-calls.md)

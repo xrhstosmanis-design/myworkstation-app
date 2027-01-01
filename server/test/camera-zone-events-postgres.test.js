@@ -6,7 +6,7 @@ import {readFile} from 'node:fs/promises';
 const isolated=()=>{try{const u=new URL(process.env.DATABASE_URL);return process.env.NODE_ENV==='test'&&['localhost','127.0.0.1','postgres'].includes(u.hostname)&&/test/i.test(u.pathname)}catch{return false}};
 
 test('camera zone events stay inside the store and need a declared camera',{skip:!isolated()},async()=>{
- const {PrismaClient}=await import('@prisma/client'),{recordCameraZoneEvent,zoneAlertCameras,recentCameraZoneAlerts,cameraZoneAuditItems,operatorCameraClips,requestOperatorCameraClip,operatorCameraClipState,openOperatorCameraClip}=await import('../src/services/camera-zone-events.js');
+ const {PrismaClient}=await import('@prisma/client'),{recordCameraZoneEvent,zoneAlertCameras,zoneAlertCameraList,recentCameraZoneAlerts,cameraZoneAuditItems,operatorCameraClips,requestOperatorCameraClip,operatorCameraClipState,openOperatorCameraClip}=await import('../src/services/camera-zone-events.js');
  const schema='zones_'+crypto.randomUUID().replaceAll('-',''),url=new URL(process.env.DATABASE_URL);url.searchParams.set('schema',schema);
  const admin=new PrismaClient(),db=new PrismaClient({datasources:{db:{url:url.toString()}}});
  try{
@@ -28,6 +28,16 @@ test('camera zone events stay inside the store and need a declared camera',{skip
   assert.equal(await send({cameraKey:'4',detection:'MOTION'}),null,'camera without POS messages');
   assert.deepEqual(await zoneAlertCameras({companyId:'c',storeId:'s'},db),['10']);
   assert.deepEqual(await zoneAlertCameras({companyId:'x',storeId:'s'},db),[]);
+  assert.deepEqual(await zoneAlertCameraList({companyId:'c',storeId:'s'},db),[{key:'10',name:'Ψυγεία'}]);
+  // The second screen opens only for a store whose camera program sends live pictures now.
+  const live=await import('../src/services/camera-live.js'),place={companyId:'c',storeId:'s'};process.env.JWT_SECRET??='test-secret';
+  assert.deepEqual(await live.openLiveCameras({...place,actorId:'op'},db),{ready:false});
+  await db.$executeRawUnsafe(`UPDATE "ConnectorDevice" SET "healthJson"='{"protocol":"HIKVISION_ISAPI","deviceInfo":{"liveView":"ON"}}'`);
+  assert.deepEqual(await live.openLiveCameras({...place,actorId:'op'},db),{ready:true,key:live.cameraLiveKey({...place,cloudDeviceId:'d'})});
+  assert.equal(await live.liveCameraDevice({companyId:'x',storeId:'s'},db),null);
+  await db.$executeRawUnsafe(`UPDATE "ConnectorDevice" SET "lastSeenAt"=now()-interval '5 minutes'`);assert.equal(await live.liveCameraDevice(place,db),null);
+  await db.$executeRawUnsafe(`UPDATE "ConnectorDevice" SET "lastSeenAt"=now()`);
+  assert.deepEqual(await db.$queryRawUnsafe(`SELECT "action","actorId" FROM "VideoAccessAudit"`),[{action:'VIDEO_LIVE',actorId:'op'}]);await db.$executeRawUnsafe(`DELETE FROM "VideoAccessAudit"`);
   assert.equal(await send({cloudDeviceId:'other'}),null,'other device');
   assert.equal(await send({companyId:'x',storeId:'t'}),null,'other store');
   assert.ok(await send({}));
