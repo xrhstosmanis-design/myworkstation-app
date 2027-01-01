@@ -263,6 +263,9 @@ Branch `feat/payroll-prorata-20261227`. Κεντρικά. [Checkpoint](CHANGES/2
 ## 26/12/2026 — Email καταστήματος: εισερχόμενα διεύθυνσης καταστήματος + αντίγραφο αναφορών · ASSIGNED Claude · AWAITING CI
 
 Branch `feat/store-email-alias-inbox-20261226`. Ο ιδιοκτήτης/υπεύθυνος βλέπει στο σύστημα τα email της διεύθυνσης του καταστήματος· κάθε αναφορά πηγαίνει και εκεί. [Checkpoint](CHANGES/2026-12-26-store-email-inbox-and-copies.md)
+## 26/12/2026 — Απλό PDF «Email καταστήματος» · ASSIGNED Claude · AWAITING CI
+
+Branch `docs/store-email-guide-20261226`. [Checkpoint](CHANGES/2026-12-26-store-email-guide.md)
 
 ## 26/12/2026 — Διεύθυνση email καταστήματος: ψευδώνυμα Papaki (diadoxou@myworkstation.gr κ.λπ.) · ASSIGNED Claude · AWAITING CI
 
