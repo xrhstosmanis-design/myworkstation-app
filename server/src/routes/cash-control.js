@@ -200,7 +200,7 @@ async function authoritativeShiftTotals(db,companyId,storeId,sessionId){
       COALESCE(SUM("amount") FILTER (WHERE "type" IN ('SALE_CARD','SALE_IRIS','CUSTOMER_RECEIPT_CARD') AND "reversedAt" IS NULL),0) AS "cardSales",
       COALESCE(SUM("amount") FILTER (WHERE "type"='TRANSFER_AMOUNT' AND "reversedAt" IS NULL),0) AS "transferIn",
       COALESCE(SUM("amount") FILTER (WHERE "type"='TRANSFER_OUT' AND "reversedAt" IS NULL),0) AS "transferOut",
-      COALESCE(SUM("amount") FILTER (WHERE "type" IN ('SUPPLIER_PAYMENT','OTHER_EXPENSE') AND "subtractFromShift"=true AND "reversedAt" IS NULL),0) AS "expenses"
+      COALESCE(SUM("amount") FILTER (WHERE "type" IN ('SUPPLIER_PAYMENT','OTHER_EXPENSE','BANK_DEPOSIT') AND "subtractFromShift"=true AND "reversedAt" IS NULL),0) AS "expenses"
     FROM "StoreTransaction" WHERE "companyId"=${companyId} AND "storeId"=${storeId} AND "sessionId"=${sessionId}`;
   return {cashSales:money(rows[0]?.cashSales),cardSales:money(rows[0]?.cardSales),transferIn:money(rows[0]?.transferIn),transferOut:money(rows[0]?.transferOut),expenses:money(rows[0]?.expenses)};
 }
@@ -397,7 +397,7 @@ router.get("/stores/:storeId/reporting-overview",route(async(req,res)=>{
       SELECT "sessionId",
         SUM("amount") FILTER (WHERE "type" IN ('SALE_CASH','CUSTOMER_RECEIPT_CASH') AND "reversedAt" IS NULL) AS "cashSales",
         SUM("amount") FILTER (WHERE "type" IN ('SALE_CARD','SALE_IRIS','CUSTOMER_RECEIPT_CARD') AND "reversedAt" IS NULL) AS "cardSales",
-        SUM("amount") FILTER (WHERE "type" IN ('SUPPLIER_PAYMENT','OTHER_EXPENSE') AND "subtractFromShift"=TRUE AND "reversedAt" IS NULL) AS "expenses",
+        SUM("amount") FILTER (WHERE "type" IN ('SUPPLIER_PAYMENT','OTHER_EXPENSE','BANK_DEPOSIT') AND "subtractFromShift"=TRUE AND "reversedAt" IS NULL) AS "expenses",
         COUNT(*) FILTER (WHERE "reversedAt" IS NULL) AS "transactionCount"
       FROM "StoreTransaction"
       WHERE "companyId"=${req.user.companyId} AND "storeId"=${store.id}
