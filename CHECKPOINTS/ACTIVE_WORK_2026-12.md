@@ -1658,3 +1658,7 @@ Owner: σελίδα Claude. Branch `claude/invoicepass-135`. Λεπτομέρε�
 ## 01/01/2027 — Claude: εβδομαδιαίο πρόγραμμα βαρδιών · CODE / AWAITING CI · LAB NOT TESTED
 
 Owner: σελίδα Claude (module). Branch `feat/claude-shift-schedule`. Λεπτομέρειες: `CHECKPOINTS/CHANGES/2027-01-01-claude-shift-schedule.md`.
+
+## 01/01/2027 — Βοηθός: ημερομηνία χωρίς έτος στην αλλαγή του χρόνου · CODE / AWAITING CI · LAB NOT TESTED
+
+Owner: σελίδα Claude (module). Branch `feat/claude-shift-schedule`. Λεπτομέρειες: `CHECKPOINTS/CHANGES/2027-01-01-assistant-new-year-period.md`.

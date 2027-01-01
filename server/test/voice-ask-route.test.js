@@ -103,7 +103,7 @@ test("actual Platform Ask daily consumption list uses the supplied day without p
 
 test("actual Platform Ask uses transfer source and retains initial period on owner clarification without cash or provider calls",async()=>{
  const f=setup();const r=await f.invoke({question:"μεταφορα στον ιδιοκτητη",selection:{companyId:"c",storeId:"s"},history:[{role:"user",content:"ελενξε ποσες μεταφορες ποσου ειχαμε απο 1/10 εως σημερα"}]});
- assert.equal(r.error,undefined);assert.equal(r.result.readOnly,true);assert.deepEqual(f.reads,["TRANSFERS_TO_OWNER"]);assert.equal(f.calls.length,0);assert.match(r.result.answer,/20,10/);assert.doesNotMatch(r.result.answer,/BUSINESS_SNAPSHOT|cash_details/);assert.equal(r.result.evidence[0].from,new Date().getFullYear()+"-10-01");
+ assert.equal(r.error,undefined);assert.equal(r.result.readOnly,true);assert.deepEqual(f.reads,["TRANSFERS_TO_OWNER"]);assert.equal(f.calls.length,0);assert.match(r.result.answer,/20,10/);assert.doesNotMatch(r.result.answer,/BUSINESS_SNAPSHOT|cash_details/);const today=new Intl.DateTimeFormat("en-CA",{timeZone:"Europe/Athens",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date()),october=today.slice(0,4)+"-10-01";assert.equal(r.result.evidence[0].from,october<=today?october:Number(today.slice(0,4))-1+"-10-01");
 });
 
 test('actual Platform business follow-up reads the new day/direction, and relative month uses canonical dates without provider',async()=>{
