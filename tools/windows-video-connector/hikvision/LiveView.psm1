@@ -1,7 +1,8 @@
 # Live pictures of the cameras that see movement, only for a browser on this PC.
 # Listens on 127.0.0.1, reads snapshots from the recorder, keeps the last one in memory, writes nothing to disk.
 Set-StrictMode -Version 2
-Import-Module (Join-Path $PSScriptRoot 'HikvisionRecorder.psm1') -Force
+# Without -Force: a forced import here would take the recorder functions away from the camera program.
+Import-Module (Join-Path $PSScriptRoot 'HikvisionRecorder.psm1')
 $script:ShowSeconds=15
 $script:MaxCameras=9
 $script:FrameMilliseconds=250

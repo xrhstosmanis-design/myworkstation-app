@@ -88,5 +88,22 @@ try{
   $until=[DateTime]::UtcNow.AddSeconds(5);while([DateTime]::UtcNow -lt $until){$refused.ViewerAt=[DateTime]::UtcNow;1..3|ForEach-Object{$refused.Active[[string]$_]=[DateTime]::UtcNow};Start-Sleep -Milliseconds 200}
   $tries=(Invoke-RestMethod ($wrong+'/__state')).unauthorized;Assert ($tries -ge 1 -and $tries -le 2) ('Wrong logins: '+$tries)
   Stop-LiveView $refused $shells;Write-Host 'PASS a wrong password is tried once'
+
+  # The same two functions that the installed camera program runs, in the same order.
+  $program=if(Test-Path (Join-Path $PSScriptRoot 'VideoConnector.ps1')){Join-Path $PSScriptRoot 'VideoConnector.ps1'}else{Join-Path (Split-Path -Parent $PSScriptRoot) 'VideoConnector.ps1'}
+  $tree=[Management.Automation.Language.Parser]::ParseFile($program,[ref]$null,[ref]$null)
+  $wanted=$tree.FindAll({param($node) $node -is [Management.Automation.Language.FunctionDefinitionAst] -and @('Start-LiveScreen','Update-LiveScreen') -contains $node.Name},$true)
+  Assert (@($wanted).Count -eq 2) 'Live functions of the camera program'
+  Set-StrictMode -Off # as in the camera program
+  $Root=$PSScriptRoot;$script:Live=$null;$script:LiveShells=@();$script:Config=@{nvrEndpoint='http://192.168.1.100'};$script:NvrCredential=@{username='viewer';password='unused'}
+  Import-Module (Join-Path $Root 'HikvisionRecorder.psm1') -Force
+  . ([scriptblock]::Create((@($wanted|ForEach-Object{$_.Extent.Text}) -join "`n")))
+  Start-LiveScreen;$first=$script:Live;Start-LiveScreen;Assert ([object]::ReferenceEquals($first,$script:Live)) 'Started twice'
+  foreach($name in @('Get-HikvisionState','Get-HikvisionSnapshot','Save-HikvisionClip','Watch-HikvisionZones')){Assert ([bool](Get-Command $name -ErrorAction SilentlyContinue)) ('The camera program lost '+$name)}
+  Update-LiveScreen ('{"zoneCameras":["3","10"],"zoneCameraNames":[{"key":"3","name":"A"},{"key":"10","name":"B"}],"liveKey":"abc"}'|ConvertFrom-Json)
+  Assert (($script:Live.Cameras -join ',') -eq '3,10' -and $script:Live.Names['10'] -eq 'B' -and $script:Live.Key -eq 'abc') 'Settings from the server'
+  for($i=0;$i -lt 100 -and $script:Live.State -eq 'STARTING';$i++){Start-Sleep -Milliseconds 100};Assert ($script:Live.State -eq 'ON') ('Installed address '+$script:Live.State)
+  Update-LiveScreen ('{"ok":true}'|ConvertFrom-Json -ErrorAction Stop);Assert ($script:Live.Key -eq '') 'An older server gives no key'
+  Stop-LiveView $script:Live $script:LiveShells;Write-Host 'PASS the camera program keeps its own functions'
   Write-Host 'Live view tests PASS'
 }finally{foreach($process in $servers){try{$process.Kill()}catch{}};Remove-Item -LiteralPath $work -Recurse -Force -ErrorAction SilentlyContinue}
