@@ -70,7 +70,8 @@ function resolve(q,today){
   return {mentioned,period:validate(from,to)};
  }
  if(!tokens.length||tokens.length>2)return invalid;
- const endpoints=tokens.map(t=>{
+ // Ημερομηνία χωρίς έτος: defaultYear. Το explicitYear λέει αν το έτος γράφτηκε από τον χρήστη.
+ const endpoint=(t,year)=>{
   if(['σημερα','χθες','προχθες'].includes(t)){const date=shift(today,-['σημερα','χθες','προχθες'].indexOf(t));return {from:date,to:date}}
   if(/^\d{4}-/.test(t)){const [y,m,d]=t.split('-');const date=`${y}-${pad(m)}-${pad(d)}`;return {from:date,to:date}}
   if(/^\d{1,2}[/\.]/.test(t)){const [d,m,y]=t.split(/[/\.]/);const date=`${y?(y.length===2?'20'+y:y):year}-${pad(m)}-${pad(d)}`;return {from:date,to:date}}
@@ -79,7 +80,16 @@ function resolve(q,today){
   const mi=months.findIndex(p=>m[2].startsWith(p)),y=m[3]||year;
   const from=`${y}-${pad(mi+1)}-${pad(m[1]||1)}`;
   return {from,to:m[1]?from:format(new Date(Date.UTC(Number(y),mi+1,0,12)))};
- });
+ };
+ const explicitYear=t=>/^(?:σημερα|χθες|προχθες)$|\d{4}|[/\.]\d{1,2}[/\.]\d{2}$/.test(t),first=tokens[0],last=tokens.at(-1);
+ let endpoints=tokens.map(t=>endpoint(t,year));
+ // 01/01/2027: στην αλλαγή του χρόνου το «1/10» δεν είναι ο επόμενος Οκτώβριος. Η αρχή χωρίς έτος ακολουθεί
+ // το γραμμένο έτος του τέλους, αλλιώς παίρνει την πιο πρόσφατη φορά που δεν είναι στο μέλλον.
+ if(endpoints.every(Boolean)&&!explicitYear(first)){
+  const end=endpoints.at(-1),written=tokens.length===2&&explicitYear(last),limit=written?end.to:today;
+  const guess=endpoint(first,Number(limit.slice(0,4))),back=guess.from>limit?1:0,firstYear=Number(limit.slice(0,4))-back;
+  endpoints=tokens.length===1?[endpoint(first,firstYear)]:[endpoint(first,firstYear),written?end:endpoint(last,firstYear)];
+ }else if(endpoints.every(Boolean)&&tokens.length===2&&!explicitYear(last))endpoints=[endpoints[0],endpoint(last,Number(endpoints[0].from.slice(0,4)))];
  if(endpoints.some(e=>!e))return invalid;
  const firstTokenIndex=q.search(new RegExp(datePattern,'u'));
  if(tokens.length===1&&/(?:^|\s)(?:απο|εως|μεχρι)\s*$/.test(q.slice(0,firstTokenIndex)))return invalid;

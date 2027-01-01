@@ -8,6 +8,7 @@ export const CLAUDE_PERMISSIONS = Object.freeze([
   {key: 'PRODUCTS', name: 'Τιμές και είδη', description: 'Νέα είδη, τιμές, συγχωνεύσεις, προσφορές, ετικέτες, πλήκτρα POS και συνταγές.'},
   {key: 'PAYMENTS', name: 'Πληρωμές και ταμείο', description: 'Καταγράφει πληρωμές προμηθευτών, διορθώνει τρόπο πληρωμής και κλείνει ελέγχους βάρδιας.'},
   {key: 'MESSAGES', name: 'Μηνύματα και email', description: 'Διαβάζει και γράφει στο Chat του καταστήματος, στέλνει αναφορές και email σε προμηθευτές.'},
+  {key: 'SCHEDULE', name: 'Πρόγραμμα προσωπικού', description: 'Φτιάχνει, αλλάζει και δημοσιεύει το εβδομαδιαίο πρόγραμμα βαρδιών και ορίζει τύπους βαρδιών.'},
 ].map(Object.freeze));
 export const PERMISSION_KEYS = Object.freeze(CLAUDE_PERMISSIONS.map(p => p.key));
 // Κατάστημα χωρίς ρύθμιση: μόνο ανάγνωση.
@@ -22,7 +23,7 @@ export const TOOL_PERMISSIONS = Object.freeze(Object.fromEntries([
     price_checker_overview price_checker_quote shelf_labels_pending invoicepass_overview invoicepass_read invoicepass_photos invoicepass_compare
     invoicepass_orders mydata_coverage promotions find_supplier find_products supplier_mappings supplier_open_invoices weekly_order_proposal
     cheaper_suppliers profit_guard invoice_readiness store_activity store_pending supplier_reconciliation supplier_email_candidates
-    supplier_statement_results`),
+    supplier_statement_results schedule`),
   ...group('INVOICES', `prepare_invoice_purchase_orders prepare_purchase_invoice_correction prepare_finalize_purchase_drafts prepare_invoice_assistant
     prepare_confirm_not_duplicate prepare_archive_purchase_invoices prepare_drafts_as_expense prepare_supplier_expense_rule prepare_value_credit_notes
     prepare_new_supplier prepare_merge_suppliers prepare_apply_saved_mappings prepare_set_supplier_mappings prepare_move_purchase_lines
@@ -33,6 +34,7 @@ export const TOOL_PERMISSIONS = Object.freeze(Object.fromEntries([
     prepare_shelf_labels prepare_promotions`),
   ...group('PAYMENTS', 'prepare_supplier_payment prepare_payment_method_correction prepare_closed_shift_credit prepare_cash_review'),
   ...group('MESSAGES', 'store_chat prepare_chat_message prepare_report_email prepare_supplier_emails prepare_supplier_statement_requests'),
+  ...group('SCHEDULE', 'prepare_schedule prepare_shift_types'),
 ]));
 // Χωρίς κατάστημα στο αίτημα: ποιος είμαι, εκτέλεση έτοιμης ενέργειας (ελέγχεται από το εργαλείο που την ετοίμασε), αναφορά χρήσης.
 export const UNGROUPED_TOOLS = Object.freeze(['mws_who_am_i', 'mws_confirm', 'mws_claude_usage']);
