@@ -9,7 +9,8 @@ import {ensureVideoEventsSchema} from "../video-events-bootstrap.js";
 
 import {jumboCameraKey,JUMBO_CONNECTOR_TYPE,JUMBO_PROTOCOL,JUMBO_SNAPSHOT_MAX_BYTES,JUMBO_LAB_POS1_PATTERN} from "../services/jumbo-lab-video-command.js";
 
-import {recordCameraZoneEvent,zoneAlertCameras} from "../services/camera-zone-events.js";
+import {cameraLiveKey} from "../services/camera-live.js";
+import {recordCameraZoneEvent,zoneAlertCameraList} from "../services/camera-zone-events.js";
 
 const router=Router();
 const CONNECTOR_TYPE="VIDEO_DAHUA_READONLY";
@@ -98,8 +99,8 @@ router.post("/heartbeat",async(req,res,next)=>{
     const commands=jumbo&&!ready?[]:await prisma.$queryRaw`UPDATE "VideoConnectorCommand" SET "status"='CLAIMED',"claimedAt"=NOW(),"connectorDeviceId"=${connectorRows[0].id} WHERE "id" IN (SELECT "id" FROM "VideoConnectorCommand" WHERE "companyId"=${req.device.companyId} AND "storeId"=${req.device.storeId} AND "status"='PENDING' AND "expiresAt">NOW() AND
       (CASE WHEN ${jumbo} THEN ("commandType"='SNAPSHOT' OR (${eventClipReady} AND "commandType"='CLIP' AND "videoEventId" IS NOT NULL AND (NOT COALESCE(("payload"->>'bufferedClip')::boolean,false) OR ${body.bufferedClipReady}) AND NOW()-"createdAt"<INTERVAL '5 seconds')) AND "cameraKey"=${approvedKey} AND "payload"->>'jumboLabStoreId'=${req.device.storeId}
        ELSE NOT COALESCE("payload" ? 'jumboLabStoreId',false) END) ORDER BY "createdAt" LIMIT (CASE WHEN ${jumbo} THEN 1 ELSE 3 END) FOR UPDATE SKIP LOCKED) RETURNING "id","commandType","cameraKey","videoEventId","payload","expiresAt"`;
-    const zoneCameras=body.protocol==="HIKVISION_ISAPI"?await zoneAlertCameras(req.device):[];
-    res.json({ok:true,serverTime:new Date().toISOString(),timeResult,commands,zoneCameras});
+    const hikvision=body.protocol==="HIKVISION_ISAPI",zoneCameraNames=hikvision?await zoneAlertCameraList(req.device):[];
+    res.json({ok:true,serverTime:new Date().toISOString(),timeResult,commands,zoneCameras:zoneCameraNames.map(camera=>camera.key),zoneCameraNames,...(hikvision?{liveKey:cameraLiveKey({companyId:req.device.companyId,storeId:req.device.storeId,cloudDeviceId:req.device.id})}:{})});
   }catch(error){next(error)}
 });
 

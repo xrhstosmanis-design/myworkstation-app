@@ -41,12 +41,12 @@ const setupHeader=[
 ].join("\r\n");
 
 export async function buildHikvisionInstaller(store,{read=readFile}={}){
- const [setup,connector,recorder,preflight]=await Promise.all(
-  ["hikvision/Start-HikvisionSetup.ps1","VideoConnector.ps1","hikvision/HikvisionRecorder.psm1","hikvision/HikvisionPreflight.psm1"]
+ const [setup,connector,recorder,preflight,live]=await Promise.all(
+  ["hikvision/Start-HikvisionSetup.ps1","VideoConnector.ps1","hikvision/HikvisionRecorder.psm1","hikvision/HikvisionPreflight.psm1","hikvision/LiveView.psm1"]
    .map(name=>read(new URL(name,connectorRoot)))
  );
- const values={STORE_ID:base64Text(store.id),STORE_NAME:base64Text(store.name),CONNECTOR:encodeWindowsPowerShellScript(connector),RECORDER:encodeWindowsPowerShellScript(recorder),PREFLIGHT:encodeWindowsPowerShellScript(preflight)};
- const script=setup.toString("utf8").replace(/^\uFEFF/,"").replace(/__(STORE_ID|STORE_NAME|CONNECTOR|RECORDER|PREFLIGHT)__/g,(_,key)=>values[key]);
+ const values={STORE_ID:base64Text(store.id),STORE_NAME:base64Text(store.name),CONNECTOR:encodeWindowsPowerShellScript(connector),RECORDER:encodeWindowsPowerShellScript(recorder),PREFLIGHT:encodeWindowsPowerShellScript(preflight),LIVE:encodeWindowsPowerShellScript(live)};
+ const script=setup.toString("utf8").replace(/^\uFEFF/,"").replace(/__(STORE_ID|STORE_NAME|CONNECTOR|RECORDER|PREFLIGHT|LIVE)__/g,(_,key)=>values[key]);
  return Buffer.from(setupHeader+"\r\n"+script.replace(/\r?\n/g,"\r\n"),"utf8");
 }
 

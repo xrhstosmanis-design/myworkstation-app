@@ -10,8 +10,10 @@ const QUIET_SECONDS=30;
 export const CAMERA_ZONE_ALERT="ZONE_ALERT";
 
 export async function zoneAlertCameras({companyId,storeId},db=prisma){
-  const rows=await db.$queryRaw`SELECT "cameraKey" FROM "StoreVideoCamera" WHERE "companyId"=${companyId} AND "storeId"=${storeId} AND "active"=TRUE AND "streamReference"=${CAMERA_ZONE_ALERT} ORDER BY "sortOrder" LIMIT 64`;
-  return rows.map(row=>row.cameraKey);
+  return (await zoneAlertCameraList({companyId,storeId},db)).map(row=>row.key);
+}
+export async function zoneAlertCameraList({companyId,storeId},db=prisma){
+  return db.$queryRaw`SELECT "cameraKey" AS "key","displayName" AS "name" FROM "StoreVideoCamera" WHERE "companyId"=${companyId} AND "storeId"=${storeId} AND "active"=TRUE AND "streamReference"=${CAMERA_ZONE_ALERT} ORDER BY "sortOrder" LIMIT 64`;
 }
 
 // The recorder decides that somebody is in a zone. Only cameras chosen for POS messages are accepted.

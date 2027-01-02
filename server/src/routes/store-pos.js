@@ -1,6 +1,7 @@
 import {barcodeValues} from '../lib/product-barcode-codes.js';
 import {requireCameraClipAccess} from "../services/camera-clip-access.js";
 import {recentCameraZoneAlerts,operatorCameraClips,requestOperatorCameraClip,operatorCameraClipState,openOperatorCameraClip} from "../services/camera-zone-events.js";
+import {liveCameraDevice,openLiveCameras} from "../services/camera-live.js";
 import {assertNetlinkPrepaymentProof} from '../integrations/netlink/prepayment-proof.js';
 import {assertVodafoneAdjustmentCheckout} from '../integrations/netlink/vodafone-adjustment-checkout.js';
 import {VODAFONE_CASH_ADJUSTMENT_MODE} from '../integrations/netlink/vodafone-replacement.js';
@@ -69,6 +70,9 @@ router.get("/stores/:storeId/camera-clips/:eventId/media",async(req,res,next)=>{
   if(!clip||clip.mimeType!=="video/mp4")return cameraClipMissing(res);
   res.set({"Content-Type":"video/mp4","Content-Length":String(clip.bytes.length),"Content-Disposition":"inline","Cache-Control":"private, no-store"}).send(clip.bytes);
 }catch(error){next(error)}});
+// Live pictures stay on the store PC. The server only says whether they exist and gives the key of the day.
+router.get("/stores/:storeId/camera-live",async(req,res,next)=>{try{res.set("Cache-Control","no-store").json({ready:Boolean(await liveCameraDevice(await cameraClipScope(req)))})}catch(error){next(error)}});
+router.post("/stores/:storeId/camera-live",async(req,res,next)=>{try{res.set("Cache-Control","no-store").json(await openLiveCameras({...(await cameraClipScope(req)),actorId:req.user.id}))}catch(error){next(error)}});
 router.get("/stores/:storeId/camera-zone-alerts",async(req,res,next)=>{try{
   if(req.user?.tokenType!=="STORE_OPERATOR")return res.status(403).json({error:"Απαιτείται σύνδεση στο POS."});
   assertStore(req,req.params.storeId);

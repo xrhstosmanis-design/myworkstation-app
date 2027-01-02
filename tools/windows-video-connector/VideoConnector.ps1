@@ -2,7 +2,7 @@ param([switch]$Once)
 $ErrorActionPreference="Stop"
 Add-Type -AssemblyName System.Security
 Add-Type -AssemblyName System.Net.Http
-$Version="1.0.0"
+$Version="1.1.0"
 $Root=Split-Path -Parent $MyInvocation.MyCommand.Path
 $ConfigPath=Join-Path $Root "video-connector.config.json"
 $LogPath=Join-Path $Root "video-connector.log"
@@ -181,6 +181,7 @@ function Start-ZoneWatch {
     if($script:ZoneWatch.Handle.IsCompleted){try{$script:ZoneWatch.Shell.Dispose()}catch{};$script:ZoneWatch=$null}else{return}
   }
   $status=[hashtable]::Synchronized(@{State='STARTING';Cameras=@()})
+  if($script:Live){$status.Active=$script:Live.Active;$status.Cameras=$script:Live.Cameras}
   $shell=[PowerShell]::Create()
   [void]$shell.AddScript({
     param($Root,$Endpoint,$Username,$Password,$Api,$Token,$Status)
@@ -195,6 +196,21 @@ function Start-ZoneWatch {
     }.GetNewClosure() $Status
   }.ToString()).AddArgument($Root).AddArgument($script:Config.nvrEndpoint).AddArgument($script:NvrCredential.username).AddArgument($script:NvrCredential.password).AddArgument($script:Config.apiBase).AddArgument($script:Token).AddArgument($status)
   $script:ZoneWatch=@{Shell=$shell;Status=$status;Handle=$shell.BeginInvoke()}
+}
+function Start-LiveScreen {
+  # Pictures for the second screen stay on this PC. They never go through the MyWorkStation server.
+  if($script:Live){return}
+  $module=Join-Path $Root 'LiveView.psm1'
+  if(!(Test-Path -LiteralPath $module -PathType Leaf)){return}
+  Import-Module $module -Force
+  $script:Live=New-LiveState
+  $script:LiveShells=Start-LiveView $Root $script:Config.nvrEndpoint $script:NvrCredential.username $script:NvrCredential.password $script:Live
+}
+function Update-LiveScreen([object]$Heartbeat){
+  if(!$script:Live){return}
+  $script:Live.Cameras=@($Heartbeat.zoneCameras|Where-Object{$_}|ForEach-Object{[string]$_})
+  foreach($camera in @($Heartbeat.zoneCameraNames|Where-Object{$_})){$script:Live.Names[[string]$camera.key]=[string]$camera.name}
+  $script:Live.Key=[string]$Heartbeat.liveKey
 }
 function ConvertTo-Instant([object]$Value){
   # PowerShell 7 turns ISO dates into DateTime; Windows PowerShell 5.1 keeps the text.
@@ -320,6 +336,8 @@ $script:Config=Get-Content -LiteralPath $ConfigPath -Raw|ConvertFrom-Json
 $script:JumboMode=$script:Config.protocol -ceq "JUMBO_RTSP"
 $script:HikvisionMode=$script:Config.protocol -ceq "HIKVISION_ISAPI"
 $script:ZoneWatch=$null
+$script:Live=$null
+$script:LiveShells=@()
 if($script:JumboMode -and ($script:Config.apiBase.TrimEnd("/") -cne "https://myworkstation-app.onrender.com" -or
     $script:Config.storeId -cne "cmtpopbgo000trhb5ng9ytiru" -or
     $script:Config.labRtspSnapshot.cameraIp -cne "192.168.1.46" -or
@@ -355,6 +373,7 @@ do{
     try{$state=Get-NvrState}catch{$errorCode=if($script:HikvisionMode -and $_.Exception.Message -match "^HIKVISION_[A-Z0-9_]+$"){$_.Exception.Message}else{"NVR_HEALTH_FAILED"};Write-SafeLog ("NVR health failed: "+$_.Exception.Message)}
   }
   if($script:HikvisionMode -and !$Once -and $null -ne $state){
+    try{Start-LiveScreen;if($script:Live){$state.deviceInfo.liveView=[string]$script:Live.State;$state.deviceInfo.livePictureMs=[int]$script:Live.PictureMs}}catch{Write-SafeLog 'Live screen unavailable'}
     try{Start-ZoneWatch;$state.deviceInfo.zoneWatch=[string]$script:ZoneWatch.Status.State}catch{Write-SafeLog 'Zone watch unavailable'}
   }
   $heartbeatBody=@{version=$Version;processRunning=$true;nvrOnline=($null -ne $state);protocol=$script:Config.protocol;errorCode=$errorCode}
@@ -372,7 +391,7 @@ do{
     }
   }
   if($null -ne $state){$heartbeatBody.latencyMs=$state.latencyMs;$heartbeatBody.nvrTime=$state.nvrTime;$heartbeatBody.systemTime=$state.systemTime;$heartbeatBody.deviceInfo=$state.deviceInfo}
-  try{$heartbeat=Invoke-Backend "/api/cloud/v1/device/video/heartbeat" $heartbeatBody;if($script:ZoneWatch){$script:ZoneWatch.Status.Cameras=@($heartbeat.zoneCameras|Where-Object{$_}|ForEach-Object{[string]$_})};foreach($command in @($heartbeat.commands)){if($script:JumboMode -and $command.payload.bufferedClip -eq $true){$bufferedCommands.Enqueue($command)}elseif($script:HikvisionMode -and $command.commandType -eq "CLIP" -and (Get-ClipReadyAt $command) -gt [DateTimeOffset]::UtcNow){$waitingClips.Add($command)}else{Invoke-Command $command}};Write-SafeLog ("HEARTBEAT OK nvrOnline={0} commands={1}" -f ($null -ne $state),@($heartbeat.commands).Count)}catch{Write-SafeLog ("HEARTBEAT failed: "+$_.Exception.Message)}
+  try{$heartbeat=Invoke-Backend "/api/cloud/v1/device/video/heartbeat" $heartbeatBody;if($script:ZoneWatch){$script:ZoneWatch.Status.Cameras=@($heartbeat.zoneCameras|Where-Object{$_}|ForEach-Object{[string]$_})};Update-LiveScreen $heartbeat;foreach($command in @($heartbeat.commands)){if($script:JumboMode -and $command.payload.bufferedClip -eq $true){$bufferedCommands.Enqueue($command)}elseif($script:HikvisionMode -and $command.commandType -eq "CLIP" -and (Get-ClipReadyAt $command) -gt [DateTimeOffset]::UtcNow){$waitingClips.Add($command)}else{Invoke-Command $command}};Write-SafeLog ("HEARTBEAT OK nvrOnline={0} commands={1}" -f ($null -ne $state),@($heartbeat.commands).Count)}catch{Write-SafeLog ("HEARTBEAT failed: "+$_.Exception.Message)}
   if($bufferedCommands.Count){
     $nextCommand=$bufferedCommands.Peek()
     $eventAt=[DateTimeOffset]::Parse($nextCommand.payload.eventAt)
@@ -391,6 +410,7 @@ do{
     $script:JumboBuffer.Dispose()
   }
   if($script:JumboBufferPath){Remove-Item -LiteralPath $script:JumboBufferPath -Recurse -Force -ErrorAction SilentlyContinue}
+  if($script:Live){try{Stop-LiveView $script:Live $script:LiveShells}catch{}}
   if($script:ZoneWatch){try{$script:ZoneWatch.Shell.Stop();$script:ZoneWatch.Shell.Dispose()}catch{}}
   if($script:NvrClient){$script:NvrClient.Dispose()}
 }

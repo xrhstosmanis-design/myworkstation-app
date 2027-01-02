@@ -16,7 +16,7 @@ test('Hikvision setup is one Windows file bound to a single store',async()=>{
  const decoded=[...script.matchAll(/Decode '([^']+)'/g)].map(match=>Buffer.from(match[1],'base64').toString('utf8'));
  assert.deepEqual(decoded,['store-1','ΨΥΧΙΚΟ $& "x"']);
  assert.match(script,/expectedStoreId=\$storeId/);
- for(const [name,path] of [['VideoConnector.ps1','VideoConnector.ps1'],['HikvisionRecorder.psm1','hikvision/HikvisionRecorder.psm1'],['HikvisionPreflight.psm1','hikvision/HikvisionPreflight.psm1']]){
+ for(const [name,path] of [['VideoConnector.ps1','VideoConnector.ps1'],['HikvisionRecorder.psm1','hikvision/HikvisionRecorder.psm1'],['HikvisionPreflight.psm1','hikvision/HikvisionPreflight.psm1'],['LiveView.psm1','hikvision/LiveView.psm1']]){
   const embedded=Buffer.from(script.match(new RegExp(`'${name.replace('.','\\.')}'='([^']+)'`))[1],'base64').toString('utf8');
   assert.equal(embedded,'\uFEFF'+(await text(path)).replace(/^\uFEFF/,''));
  }

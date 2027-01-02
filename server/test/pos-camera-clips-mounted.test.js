@@ -32,7 +32,7 @@ test('POS camera clips: list, one request per tap, playback, offline and close',
 });
 test('every POS clip route needs a store operator session and never trusts the request for its scope',async()=>{
  const source=await readFile(new URL('../src/routes/store-pos.js',import.meta.url),'utf8'),routes=source.split('\n').filter(line=>/^router\.\w+\("\/stores\/:storeId\/camera-clips/.test(line));
- assert.equal(routes.length,4);assert.equal((source.match(/await cameraClipScope\(req\)/g)||[]).length,4);
+ assert.equal(routes.length,4);assert.equal((source.match(/await cameraClipScope\(req\)/g)||[]).length,6,'four clip routes and two live routes');
  assert.match(source,/tokenType!=="STORE_OPERATOR"[^\n]*\n\s*assertStore\(req,req\.params\.storeId\);\n\s*await requireCameraClipAccess\([^\n]*\n\s*return \{companyId:req\.user\.companyId/);
 });
 test('clips stay closed without the operator permission, the paid module or a valid licence',async()=>{
